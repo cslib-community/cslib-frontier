@@ -23,8 +23,10 @@ check that needs a nonempty interval tests it.
 
 * `Cslib.Electrical.RatInterval`, `RatInterval.toSet`: the interval, and its set of real numbers.
 * `RatInterval.mid`, `RatInterval.rad`: its middle and half its width.
-* `RatInterval.hull`: the least interval that contains the numbers of a list.
-* `RatInterval.mulMax`: the greatest product of numbers of two intervals.
+* `RatInterval.hull`: the least interval that contains the numbers of a nonempty list; `[0, 0]` for
+  the empty list.
+* `RatInterval.mulMax`: the greatest of the four products of the ends of two intervals, an upper
+  bound for the products of their members.
 
 ## Main results
 
@@ -68,8 +70,10 @@ theorem abs_sub_mid_le {r : RatInterval} {x : ℝ} (h : x ∈ r.toSet) : |x - r.
   rw [abs_le, mid, rad]
   constructor <;> cast_linarith only [h.1, h.2]
 
-/-- The greatest product of a number of the range `v` and a number of the range `i`: the greatest
-of the four products of their ends. -/
+/-- The greatest of the four products of the ends of `v` and `i`: an upper bound for the products of
+a member of `v` and a member of `i` (`mul_le_mulMax`). If both intervals are nonempty it is the
+greatest such product. If one is reversed it has no members, and the value is only the greatest
+product of the ends. -/
 @[expose] def mulMax (v i : RatInterval) : ℚ :=
   max (max (v.lo * i.lo) (v.lo * i.hi)) (max (v.hi * i.lo) (v.hi * i.hi))
 
@@ -88,7 +92,7 @@ theorem mul_le_mulMax {v i : RatInterval} {x y : ℝ} (hx : x ∈ v.toSet) (hy :
     · exact le_max_of_le_right (mul_le_mul_of_nonneg_left hy.2 ha)
     · exact le_max_of_le_left (mul_le_mul_of_nonpos_left hy.1 ha)
 
-/-- The least range that contains the numbers of a list; `[0, 0]` for the empty list. -/
+/-- The least interval that contains the numbers of a nonempty list; `[0, 0]` for the empty list. -/
 @[expose] def hull (l : List ℚ) : RatInterval :=
   l.foldl (fun r y => ⟨min r.lo y, max r.hi y⟩) ⟨l.headD 0, l.headD 0⟩
 
