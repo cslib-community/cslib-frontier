@@ -63,9 +63,11 @@ register_result "vadhan2016-traitor-tracing-dp-reduction" where
     shifts: (1) intractability is formalized as non-existence of a uniform strict-PPT multi-tape \
     probabilistic Turing machine (¬ IsPPTOn), and coalition security quantifies over uniform \
     strict-PPT coalition samplers (covering deterministic polynomial-time coalitions and \
-    Vadhan's random-erasure coalition on p. 53); (2) UniformStatefulTraitorTracing models gen, \
-    enc, traceQuery, and traceFinish semantically as PMFs without efficiency certificates; \
-    (3) under Definition 6.3 IsStatefulSecure alone, Theorem 6.5 rules out failure probability \
+    Vadhan's random-erasure coalition on p. 53); (2) UniformStatefulTraitorTracing carries no \
+    efficiency certificates (gen, enc, dec, traceQuery, and traceFinish are semantic \
+    PMFs/functions), and uniform Theorem 6.5 requires only polynomial-time compile and roundAns \
+    while remaining polymorphic in evalQ (it does not itself assert that evalQ is \
+    polynomial-time); (3) under Definition 6.3 IsStatefulSecure alone, Theorem 6.5 rules out \
     β = 0, while ruling out any constant β < 9 / 10 (such as β = 1 / 3 or β = 1 / 10) uses \
     two-part IsStronglyStatefulSecure."
 
@@ -117,7 +119,9 @@ register_result "vadhan2016-traitor-tracing-owf" where
     polynomial-time evaluable query descriptions List (List Bool) evaluated via cfnDec rather \
     than compiled De Morgan Boolean circuits; (4) intractability is formalized as ¬ IsPPTOn with \
     polynomially roundable answers (including ℤ × ℕ) and security quantifies over uniform \
-    strict-PPT coalition samplers; (5) Theorem 6.4 certifies ComputableInPolyTime for dec only \
-    (modeling gen, enc, traceQuery, and traceFinish semantically as PMFs) and has schedule-indexed \
-    quantifier order ∀ n, ∃ U rather than a single universal algorithm reading 1^n at runtime. \
-    Section 6.2 (differential privacy vs. cryptographic assumptions) is outside this entry."
+    strict-PPT coalition samplers; (5) UniformStatefulTraitorTracing carries no efficiency \
+    certificates (gen, enc, dec, traceQuery, and traceFinish are semantic PMFs/functions), while \
+    Theorem 6.4 additionally certifies ComputableInPolyTime for dec (used by Corollary 6.6 to \
+    supply a uniformly polynomial-time evalQ) with schedule-indexed quantifier order ∀ n, ∃ U \
+    rather than a single universal algorithm reading 1^n at runtime. Section 6.2 (Lower Bounds \
+    for Synthetic Data, printed p. 55 / PDF p. 56) is outside this entry."

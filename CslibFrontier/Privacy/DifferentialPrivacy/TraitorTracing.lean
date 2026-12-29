@@ -21,10 +21,9 @@ import Mathlib.Tactic.NormNum
 /-!
 # Traitor Tracing and Computational Lower Bounds for Differential Privacy (Vadhan 2016 §6.1)
 
-This module formalizes **Section 6.1** (*Traitor Tracing and Lower Bounds for Computational
-Differential Privacy*, Definitions 6.1–6.3, Theorem 6.4, Theorem 6.5, and Corollary 6.6, printed
-pp. 51–54 / PDF pp. 52–55) of Salil Vadhan's survey *The Complexity of Differential Privacy*
-(`[Vadhan2016]`).
+This module formalizes **Section 6.1** (*Traitor-tracing Lower Bounds*, Definitions 6.1–6.3,
+Theorem 6.4, Theorem 6.5, and Corollary 6.6, printed pp. 51–54 / PDF pp. 52–55) of Salil Vadhan's
+survey *The Complexity of Differential Privacy* (`[Vadhan2016]`).
 
 ## Main Results
 
@@ -86,16 +85,18 @@ pp. 51–54 / PDF pp. 52–55) of Salil Vadhan's survey *The Complexity of Diffe
    in `(Q, evalQ, compile)`; concrete Theorem 6.4 and Corollary 6.6 pass ciphertexts directly as
    uniformly polynomial-time evaluable query descriptions `List (List Bool)` evaluated via `cfnDec`
    rather than compiled De Morgan Boolean circuits.
-4. **Uniform strict-PPT model, `dec`-only efficiency certificate, and schedule indexing:**
-   Intractability is formalized as non-existence of a uniform strict-PPT multi-tape probabilistic
-   Turing machine (`¬ IsPPTOn`) with polynomially roundable answers (including binary-rational
-   `ℤ × ℕ`), and coalition security quantifies over uniform strict-PPT coalition samplers
-   (covering deterministic polynomial-time coalitions and Vadhan's random-erasure coalition on
-   p. 53). In `UniformStatefulTraitorTracing` and Theorem 6.4
-   (`exists_uniformStatefulTraitorTracing_of_oneWay`), only `dec` (`cfnDec`) carries a
-   `ComputableInPolyTime` certificate (the efficiency property required by Theorem 6.5 and
-   Corollary 6.6), while `gen`, `enc`, `traceQuery`, and `traceFinish` are modeled semantically as
-   `PMF`s, and Theorem 6.4 has quantifier order `∀ n, ∃ U` (a scheme family indexed by the unary
+4. **Uniform strict-PPT model, efficiency certificates, and schedule indexing:** Intractability is
+   formalized as non-existence of a uniform strict-PPT multi-tape probabilistic Turing machine
+   (`¬ IsPPTOn`) with polynomially roundable answers (including binary-rational `ℤ × ℕ`), and
+   coalition security quantifies over uniform strict-PPT coalition samplers (covering deterministic
+   polynomial-time coalitions and Vadhan's random-erasure coalition on p. 53). The abstract
+   structure `UniformStatefulTraitorTracing` carries no efficiency certificates (`gen`, `enc`,
+   `dec`, `traceQuery`, and `traceFinish` are semantic `PMF`s/functions); uniform Theorem 6.5
+   requires only polynomial-time `compile` and `roundAns` and is polymorphic in `evalQ` (it does
+   not itself assert `evalQ` is polynomial-time), while Theorem 6.4
+   (`exists_uniformStatefulTraitorTracing_of_oneWay`) additionally certifies `ComputableInPolyTime`
+   for `dec` (`cfnDec`), which Corollary 6.6 uses to supply a uniformly polynomial-time `evalQ`.
+   Theorem 6.4 has quantifier order `∀ n, ∃ U` (a scheme family indexed by the unary
    polynomial-time schedule `n`) rather than a single universal `(Gen, Enc, Dec, Trace)` reading
    `1^n` at runtime. Under Definition 6.3 `IsStatefulSecure` alone, Theorem 6.5 rules out failure
    probability `β = 0`; ruling out any constant `β < 9 / 10` (such as `β = 1 / 3` or `β = 1 / 10`,
