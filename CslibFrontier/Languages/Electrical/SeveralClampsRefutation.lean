@@ -218,7 +218,7 @@ private theorem volume_mode_eq_zero {R : Fin K.length → Rails} (hR : ∀ k, (R
   obtain ⟨Kf, hf⟩ := exists_lipschitzWith_field (A := (cert.model c K).toSystem.A)
     (B := (cert.model c K).toSystem.B) (C := (cert.model c K).toSystem.C)
     (fun k => (R k).lipschitzWith_current) f e
-  have hgrow := ClampRefutation.tendsto_norm_of_toLp
+  have hgrow := Cslib.ForMathlib.exists_lt_norm_of_tendsto_norm_toLp
     (InstabilityCert.tendsto_norm_of_check hinst hrate)
   have hopen : IsOpen {z : Fin cert.dec.k → ℝ | ∀ k,
       e k - ((cert.model c K).toSystem.C *ᵥ z) k ∈ (R k).interior (m k)} := by
@@ -228,7 +228,7 @@ private theorem volume_mode_eq_zero {R : Fin K.length → Rails} (hR : ∀ k, (R
     (A := (ofLists cert.dec.k cert.dec.k (cert.modeRows c K fun k => (R k).slope (m k))).map (↑))
     (f := (cert.model c K).toSystem.B *ᵥ (fun k => ((R k).slope (m k) : ℝ) * e k +
       (R k).offset (m k)) + f) (fun x hx => ?_)
-    fun C => ((eventually_ge_atTop 0).and (hgrow.eventually_gt_atTop C)).exists
+    hgrow
   have hw : (fun k => (R k).current (e k - ((cert.model c K).toSystem.C *ᵥ x) k)) =
       (fun k => ((R k).slope (m k) : ℝ) * e k + (R k).offset (m k)) -
         (diagonal (fun k => ((R k).slope (m k) : ℝ)) * (cert.model c K).toSystem.C) *ᵥ x := by
@@ -268,17 +268,18 @@ theorem ae_not_tendsto_of_check (h : cert.check c K R m = true) (u : Fin c.input
   simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨hc, hR⟩, hinst⟩, hrate⟩ := h
-  obtain ⟨f, e, X, Φ, I, hΦ, -, hX, hV, -, htraj, -, -, S, -, hS⟩ :=
-    ClampLoopCert.exists_coordinates hc (fun k => (R k).lipschitzWith_current.continuous) u
-  filter_upwards [Netlist.ae_notMem_of_volume_eq_zero hX
-    (ClampLoopCert.volume_mode_eq_zero hR hinst hrate f e)]
+  obtain ⟨S⟩ :=
+    ClampLoopCert.nonempty_coordinates hc (fun k => (R k).lipschitzWith_current.continuous) u
+  filter_upwards [Netlist.ae_notMem_of_volume_eq_zero S.surjective_state
+    (ClampLoopCert.volume_mode_eq_zero hR hinst hrate S.f S.e)]
     with s hs φ i hφ h₀ ⟨φ₁, i₁, hm, hφ₁, hi₁⟩
-  obtain ⟨hx, hr⟩ := htraj φ i hφ
-  have hlim := (X.continuous_of_finiteDimensional.tendsto _).comp (hφ₁.prodMk_nhds hi₁)
-  have hφX : φ₁ = Φ (X (φ₁, i₁)) := tendsto_nhds_unique hφ₁
-    (((hΦ.tendsto _).comp hlim).congr' ((eventually_ge_atTop 0).mono fun t ht => (hr t ht).1.symm))
-  refine hs ⟨_, by rw [hS, h₀, ← hS], hx, X (φ₁, i₁), fun k => ?_, hlim⟩
-  rw [← hV, ← hφX]
+  have hlim := (S.state.continuous_of_finiteDimensional.tendsto _).comp (hφ₁.prodMk_nhds hi₁)
+  have hφX : φ₁ = S.potentials (S.state (φ₁, i₁)) := tendsto_nhds_unique hφ₁
+    (((S.continuous_potentials.tendsto _).comp hlim).congr' ((eventually_ge_atTop 0).mono
+      fun t ht => (S.eq_of_isClippedTrajectoryOn φ i hφ t ht).1.symm))
+  refine hs ⟨_, by rw [S.state_eq_ofStored, h₀, ← S.state_eq_ofStored],
+    S.hasDerivWithinAt_state φ i hφ, S.state (φ₁, i₁), fun k => ?_, hlim⟩
+  rw [← S.clampVoltage_potentials, ← hφX]
   exact hm k
 
 end UnstableModeCert
@@ -481,15 +482,15 @@ theorem ae_not_tendsto_of_check {u : List ℚ} (h : cert.check c K R u = true) :
   have hz := exists_reference h
   simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies] at h
   obtain ⟨⟨⟨hc, hR⟩, -⟩, hall⟩ := h
-  obtain ⟨f, e, X, Φ, I, -, -, hX, -, -, htraj, href, -, S, hSc, hS⟩ :=
-    ClampLoopCert.exists_coordinates hc (fun k => (R k).lipschitzWith_current.continuous)
+  obtain ⟨S⟩ :=
+    ClampLoopCert.nonempty_coordinates hc (fun k => (R k).lipschitzWith_current.continuous)
       fun j => (u.getD j 0 : ℝ)
-  obtain ⟨x₀, hx₀, hv₀⟩ := href _ _ hz
-  replace hv₀ k : (cert.voltage c K k : ℝ) = e k - ((cert.model c K).toSystem.C *ᵥ x₀) k :=
+  obtain ⟨x₀, hx₀, hv₀⟩ := S.exists_state_eq _ _ hz
+  replace hv₀ k : (cert.voltage c K k : ℝ) = S.e k - ((cert.model c K).toSystem.C *ᵥ x₀) k :=
     (Netlist.nodeVoltage_cast (c := c.withClamps K) cert.z₀ _ _).symm.trans (hv₀ k)
   obtain ⟨Kf, hf⟩ := ClampLoopCert.exists_lipschitzWith_field (A := (cert.model c K).toSystem.A)
     (B := (cert.model c K).toSystem.B) (C := (cert.model c K).toSystem.C)
-    (fun k => (R k).lipschitzWith_current) f e
+    (fun k => (R k).lipschitzWith_current) S.f S.e
   have key (m : Fin K.length → RailMode) := by
     have hm := hall _ (RailMode.ofFn_mem_combinations m)
     split at hm
@@ -498,16 +499,18 @@ theorem ae_not_tendsto_of_check {u : List ℚ} (h : cert.check c K R u = true) :
       funext k
       simp [List.getD_eq_getElem?_getD]
     rw [hmk] at hm
-    exact ae_not_tendsto_mode hR hm hx₀ hv₀ hX
+    exact ae_not_tendsto_mode hR hm hx₀ hv₀ S.surjective_state
   filter_upwards [ae_all_iff.2 key] with s hs φ i hφ h₀ ⟨q, hq⟩
-  obtain ⟨hx, -⟩ := htraj φ i hφ
-  have hlim : Tendsto (fun t => X (φ t, i t)) atTop (𝓝 (S q)) := by
-    simpa only [hS, Function.comp_def] using (hSc.tendsto q).comp hq
+  have hx := S.hasDerivWithinAt_state φ i hφ
+  have hlim : Tendsto (fun t => S.state (φ t, i t)) atTop (𝓝 (S.ofStored q)) := by
+    simpa only [S.state_eq_ofStored, Function.comp_def] using
+      (S.continuous_ofStored.tendsto q).comp hq
   choose m hm using fun k => Rails.exists_mem_closure (hR k)
-    (e k - ((cert.model c K).toSystem.C *ᵥ S q) k)
-  refine hs m _ (by rw [hS, h₀, ← hS]) hx (S q) ?_ hm hlim
+    (S.e k - ((cert.model c K).toSystem.C *ᵥ S.ofStored q) k)
+  refine hs m _ (by rw [S.state_eq_ofStored, h₀, ← S.state_eq_ofStored]) hx (S.ofStored q) ?_ hm
+    hlim
   obtain ⟨y, hy₀, hy⟩ :=
-    Cslib.ForMathlib.exists_isIntegralCurve_of_lipschitzWith hf (X (φ 0, i 0))
+    Cslib.ForMathlib.exists_isIntegralCurve_of_lipschitzWith hf (S.state (φ 0, i 0))
   exact hy.apply_eq_zero_of_tendsto hf.continuous (hlim.congr' ((eventually_ge_atTop 0).mono
     fun t ht => (IsIntegralCurveOn.eqOn_Ici hf hx (hy.isIntegralCurveOn _)
       hy₀.symm) ht))
