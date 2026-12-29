@@ -104,24 +104,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Fact 6.8: Expected stable influence of a random Boolean function -/
 
-/-- The subsets of `ι` containing `i` are the image of `(univ.erase i).powerset` under
-`insert i`. -/
-private theorem filter_mem_univ_eq_image_insert (i : ι) :
-    (univ.filter fun S : Finset ι => i ∈ S) = (univ.erase i).powerset.image (insert i) := by
-  ext S
-  simp only [mem_filter, mem_univ, true_and, mem_image, mem_powerset]
-  refine ⟨fun hi => ⟨S.erase i, erase_subset_erase i (subset_univ S), insert_erase hi⟩, ?_⟩
-  rintro ⟨T, _, rfl⟩
-  exact mem_insert_self i T
-
-/-- `insert i` is injective on subsets of `univ.erase i`. -/
-private theorem injOn_insert_powerset_erase (i : ι) :
-    Set.InjOn (insert i) ((univ.erase i).powerset : Set (Finset ι)) := by
-  intro A hA B hB h
-  have hiA : i ∉ A := fun h' => (mem_erase.mp (mem_powerset.mp hA h')).left rfl
-  have hiB : i ∉ B := fun h' => (mem_erase.mp (mem_powerset.mp hB h')).left rfl
-  rw [← erase_insert hiA, ← erase_insert hiB, h]
-
 /-- **Expected stable influence of a random Boolean function**
 [O'Donnell, Fact 6.8][ODonnell2014]: for a uniformly random Boolean function
 `f : (ι → Bool) → Bool`, any coordinate `i : ι`, and any `δ ≠ 2` (in particular `δ ∈ [0, 1]`),
@@ -134,12 +116,13 @@ theorem expect_stableInfluence_signVal {δ : ℝ} (hδ : δ ≠ 2) (i : ι) :
   simp_rw [← mul_expect, expect_fourierCoeff_signVal_sq, inv_pow, ← one_div]
   have hbij : ∑ S with i ∈ S, (1 - δ) ^ (#S - 1) * (1 / (2 : ℝ) ^ Fintype.card ι) =
       (∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T) * (1 / (2 : ℝ) ^ Fintype.card ι) := by
-    rw [← sum_mul]
+    rw [← sum_mul, sum_filter_mem_eq_sum_filter_notMem i]
     congr 1
-    rw [filter_mem_univ_eq_image_insert i, sum_image (injOn_insert_powerset_erase i)]
-    refine sum_congr rfl fun T hT => ?_
-    have hiT : i ∉ T := fun h => (mem_erase.mp (mem_powerset.mp hT h)).left rfl
-    rw [card_insert_of_notMem hiT, Nat.add_sub_cancel]
+    have hfilt : (univ.filter fun T : Finset ι => i ∉ T) = (univ.erase i).powerset := by
+      ext T
+      simp only [mem_filter, mem_univ, true_and, mem_powerset, subset_erase, subset_univ]
+    rw [sum_congr rfl fun T hT => by
+      rw [card_insert_of_notMem (mem_filter.mp hT).right, Nat.add_sub_cancel], hfilt]
   rw [hbij]
   have hpow : ∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T = (2 - δ) ^ (Fintype.card ι - 1) := by
     have hprod := prod_one_add (s := univ.erase i) (f := fun _ : ι => (1 - δ))
@@ -291,14 +274,17 @@ theorem exists_isFourierRegular_two_pow_neg_not_influence_le {m : ℕ} (hm : 0 <
       have hterm : ∀ S : Finset (Fin (m + m)),
           fourierCoeff (fun z => signVal (f z)) S ^ 2 = (1 / (2 : ℝ) ^ m) ^ 2 := fun S => by
         rw [← sq_abs, abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits]
-      simp_rw [hterm, sum_const, nsmul_eq_mul]
-      have hcard : #{S : Finset (Fin (m + m)) | i0 ∈ S} = 2 ^ (m + m - 1) := by
-        rw [filter_mem_univ_eq_image_insert i0,
-          card_image_of_injOn (injOn_insert_powerset_erase i0),
-          card_powerset, card_erase_of_mem (mem_univ i0), card_univ, Fintype.card_fin]
+      simp_rw [hterm]
+      rw [sum_filter_mem_eq_sum_filter_notMem i0]
+      have hfilt : (univ.filter fun T : Finset (Fin (m + m)) => i0 ∉ T) =
+          (univ.erase i0).powerset := by
+        ext T
+        simp only [mem_filter, mem_univ, true_and, mem_powerset, subset_erase, subset_univ]
+      rw [hfilt, sum_const, nsmul_eq_mul, card_powerset, card_erase_of_mem (mem_univ i0),
+        card_univ, Fintype.card_fin]
       have hpow2 : (2 : ℝ) ^ (m + m) = (2 : ℝ) ^ (m + m - 1) * 2 := by
         rw [← pow_succ, show m + m - 1 + 1 = m + m by omega]
-      rw [hcard, Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow, ← pow_mul, mul_two, hpow2]
+      rw [Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow, ← pow_mul, mul_two, hpow2]
       have h2 : (2 : ℝ) ^ (m + m - 1) ≠ 0 := by positivity
       field_simp
     linarith [hall i0]
@@ -449,32 +435,22 @@ theorem stableInfluence_zero_xor_majority (m : ℕ) (δ : ℝ) :
     stableInfluence (1 - δ) 0
         (fun x : Fin (2 * m + 2) → Bool => signVal (x 0 ^^ majority (2 * m + 1) (Fin.tail x))) =
       noiseStability (1 - δ) (fun y => signVal (majority (2 * m + 1) y)) := by
-  rw [stableInfluence_eq_sum, noiseStability_eq_sum]
-  refine sum_bij (fun S _ => S.preimage Fin.succ (Fin.succ_injective (2 * m + 1)).injOn)
-    (fun _ _ => mem_univ _) ?_ ?_ ?_
-  · intro S₁ h₁ S₂ h₂ h
-    ext i
-    cases i using Fin.cases with
-    | zero => simp [(mem_filter.1 h₁).right, (mem_filter.1 h₂).right]
-    | succ j =>
-      have := Finset.ext_iff.1 h j
-      simpa [mem_preimage] using this
-  · intro T _
-    refine ⟨insert 0 (T.map ⟨Fin.succ, Fin.succ_injective (2 * m + 1)⟩),
-      mem_filter.2 ⟨mem_univ _, mem_insert_self _ _⟩, ?_⟩
+  rw [stableInfluence_eq_sum, noiseStability_eq_sum,
+    sum_filter_mem_eq_sum_filter_notMem (0 : Fin (2 * m + 2))]
+  have hnot0 : (univ.filter fun T : Finset (Fin (2 * m + 2)) => (0 : Fin (2 * m + 2)) ∉ T) =
+      univ.image (Finset.map (Fin.succEmb (2 * m + 1))) := by
+    ext T
+    simp only [mem_filter, mem_univ, true_and, mem_image]
+    exact ⟨fun h0 => ⟨T.preimage Fin.succ (Fin.succ_injective _).injOn,
+      Finset.ext (Fin.cases (by simp [h0]) fun _ => by simp)⟩, fun ⟨_, h⟩ => h ▸ by simp⟩
+  rw [hnot0, sum_image (fun _ _ _ _ h => map_injective _ h)]
+  refine sum_congr rfl fun T _ => ?_
+  have hpre : (insert (0 : Fin (2 * m + 2)) (T.map (Fin.succEmb (2 * m + 1)))).preimage
+      Fin.succ (Fin.succ_injective (2 * m + 1)).injOn = T := by
     ext j
     simp
-  · intro S hS
-    have h0 : 0 ∈ S := (mem_filter.1 hS).right
-    have hcard : #(S.preimage Fin.succ (Fin.succ_injective (2 * m + 1)).injOn) = #S - 1 := by
-      have hmap : (S.preimage Fin.succ (Fin.succ_injective (2 * m + 1)).injOn).map
-          ⟨Fin.succ, Fin.succ_injective (2 * m + 1)⟩ = S.erase 0 := by
-        ext i
-        cases i using Fin.cases with
-        | zero => simp
-        | succ j => simp
-      rw [← card_map ⟨Fin.succ, Fin.succ_injective (2 * m + 1)⟩, hmap, card_erase_of_mem h0]
-    rw [fourierCoeff_xor_tail, ite_eq_left h0, hcard]
+  rw [fourierCoeff_xor_tail, ite_eq_left (mem_insert_self _ _), hpre,
+    card_insert_of_notMem (by simp), card_map, Nat.add_sub_cancel]
 
 /-- **Exercise 6.5(d), lower bound** [O'Donnell, Exercise 6.5(d)][ODonnell2014]: for `δ ∈ [0, 1]`
 (in particular `δ ∈ (0, 1)`), `f(x) = x₀ · Maj_{2m+1}(x₁, …, x_{2m+1})` satisfies
