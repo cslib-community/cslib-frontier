@@ -39,7 +39,7 @@ variable {C C' D : Type}
 
 /-- The stored directed edges have exactly `d` outgoing and `d` incoming occurrences per
 declared vertex. The two bijections assign each occurrence to its endpoint and a slot there. -/
-def IsRegular (g : Graph C) (d : ℕ) : Prop :=
+@[expose] def IsRegular (g : Graph C) (d : ℕ) : Prop :=
   ∃ src dst : Fin g.edges.length ≃ Fin g.vertices × Fin d,
     ∀ i, (g.edges.get i).src = (src i).1.val ∧ (g.edges.get i).dst = (dst i).1.val
 
@@ -82,9 +82,5 @@ theorem isRegular_degreeReduce [Fintype D] (g : Graph C) (fallback : C)
   · change _ = (halfEdgeEquiv g.edges.length (R.graph.rot (e i)).1).val
     rw [halfEdgeEquiv_val]
     exact congrArg (fun G => G.dst i) hg
-
-private example : (⟨1, [⟨0, 0, ()⟩, ⟨0, 0, ()⟩]⟩ : Graph Unit).IsRegular 2 := by
-  let e : Fin 2 ≃ Fin 1 × Fin 2 := (@finProdFinEquiv 1 2).symm
-  exact ⟨e, e, fun i => by fin_cases i <;> decide⟩
 
 end Cslib.PCP.Encoded.Graph

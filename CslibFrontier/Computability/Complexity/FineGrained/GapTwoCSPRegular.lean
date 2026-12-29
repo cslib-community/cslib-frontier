@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSPAmplified
+public import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSP
 public import CslibFrontier.Computability.PCP.Encoded.RegularDegree
+import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSPAmplified
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 
@@ -37,6 +38,10 @@ private abbrev DegreeLabel := RotationMap.AffinePlaneFamilyLabel (ZMod 257) 257
 
 local instance : FinEnum (ZMod 257) :=
   FinEnum.ofEquiv (Fin 257) (ZMod.finEquiv 257).toEquiv.symm
+
+private example : (⟨1, [⟨0, 0, ()⟩, ⟨0, 0, ()⟩]⟩ : Graph Unit).IsRegular 2 := by
+  let e : Fin 2 ≃ Fin 1 × Fin 2 := (@finProdFinEquiv 1 2).symm
+  exact ⟨e, e, fun i => by fin_cases i <;> decide⟩
 
 /-- The regular 128-label gap problem inherits the amplified 2-CSP lower bound. Each vertex
 has `1 + 2 * 257 ^ 12` incoming and outgoing edge occurrences. The reduction preserves perfect
