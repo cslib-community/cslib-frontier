@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveHybridSimPPT
+public import CslibFrontier.Crypto.Protocols.UC.PPT.ReachableReplyBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
@@ -71,11 +72,9 @@ non-erasing storage ([Canetti2020], Section 7.1.1).
   `Cslib.Crypto.Protocols.UC.AdaptiveProtocol.IsReachableReplyBounded.replyCapOn_router`,
   `Cslib.Crypto.Protocols.UC.AdaptiveHybridProtocol.IsReachableReplyBounded.replyCapOn_absorb`:
   reachable reply-cap discharges for `.erasing` adaptive protocols and hybrid parents.
-* `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.IsReachableReplyBounded.of_isReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.IsReachableReplyBounded.to_isReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.IsReachableReplyBounded.replyCapOn_lift`,
-  `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.IsReachableReplyBounded.adaptiveHybridSim`:
-  reachable reply-bound API and `adaptiveHybridSim` closure for adaptive adversaries.
+* `Cslib.Crypto.Protocols.UC.AdaptiveAdversary.IsReachableReplyBounded.adaptiveHybridSim`:
+  `adaptiveHybridSim` closure for adaptive adversary reachable reply bounds (reusing
+  `Machine.IsReachableReplyBounded` from `ReachableReplyBound` for conversion and `liftRight`).
 
 ## References
 
@@ -224,27 +223,6 @@ private theorem length_erasing_corruptionReport_le {View : Type} {encView : View
   change (encProd encView (encSilentOption (encList encView)) (v, none)).length ≤ _
   enc_len
 
-private theorem replyCapOn_of_poly_inv {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin 0) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    (Z : ℕ → List Bool → ProbOracleComp E Bool)
-    (bound : PPTParam 0 → ℕ) (hpoly : PolyBounded (fun p => (encPPTParam 0 p).length) bound)
-    (inv : (p : PPTParam 0) → (M p.secParam ∅).State → Prop)
-    (hinit : ∀ (p : PPTParam 0) (s : (M p.secParam ∅).State),
-      s ∈ (M p.secParam ∅).init.eval.support → inv p s)
-    (hstep : ∀ (p : PPTParam 0) (q : ιE) (s : (M p.secParam ∅).State)
-      (x : E q × (M p.secParam ∅).State), inv p s →
-      x ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
-        (((M p.secParam ∅).handle q).run s)) →
-      (iE.reply q x.1).length ≤ bound p ∧ inv p x.2) :
-    Computational.ReplyCapOn M iI iE ∅ Z := by
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
-  let param : EnvParam → PPTParam 0 := fun e => ⟨e.secParam, e.replyBound, ∅⟩
-  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam 0 (param e)).length + 1) ^ d
-  refine ⟨cap, by realize_ppt [cap, param], fun e _ oracle sO s0 hs0 => ?_⟩
-  exact (RepliesFitOn.of_inv (M e.secParam ∅) iI iE e.replyBound (bound (param e))
-    (inv (param e)) (hstep (param e)) oracle (Z e.secParam e.aux) s0
-    (hinit (param e) s0 hs0) sO).mono_cap (hcd (param e))
-
 private theorem inv_foldl_onCorrupt {n : ℕ} {S : Type} (onC : Fin n → S → S)
     (C : Finset (Fin n)) (inv : S → Prop) (hC : ∀ i s, inv s → inv (onC i s))
     (l : List (Fin n)) {s : S} (hs : inv s) :
@@ -267,18 +245,6 @@ private theorem reply_le_of_mem_lowerWith_query {ι : Type} {E : ι → Type}
     (iE.reply q r).length ≤ b p := by
   obtain ⟨u, hu, rfl⟩ := iE.exists_word_of_mem_support_lowerWith_query p.replyBound q hr
   simpa only [List.take_of_length_le hu] using hle p q u
-
-private theorem eq_of_mem_lowerWith_pure {ι α : Type} {I : ι → Type} {iI : WordInterface I}
-    {b : ℕ} {x a : α} (h : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (pure a))) :
-    x = a :=
-  OracleComp.eq_of_mem_supportWith_pure (ProbOracleComp.lowerWith_pure iI b a ▸ h)
-
-private theorem mem_lowerWith_bind {ι α β : Type} {I : ι → Type} {iI : WordInterface I}
-    {b : ℕ} {p : ProbOracleComp I α} {k : α → ProbOracleComp I β} {x : β}
-    (h : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (p >>= k))) :
-    ∃ a ∈ OracleComp.support (ProbOracleComp.lowerWith iI b p),
-      x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (k a)) :=
-  OracleComp.mem_supportWith_bind_iff.mp (ProbOracleComp.lowerWith_bind iI b p k ▸ h)
 
 /-! ### 3. Closed strict-PPT execution of `adaptiveRouter` -/
 
@@ -490,21 +456,14 @@ abbrev AdaptiveHybridProtocol.IsReachableReplyBounded
   AdaptiveMachineReplyBounded ρ.machine ρ.view ρ.onCorrupt (WordInterface.net subParty)
     party net encView
 
-/-- Library construction (no cited definition): inductive reachable reply-length bound for an
-`AdaptiveAdversary`, weakening `Machine.IsReplyBounded` with a state invariant seeded by `init` and
-preserved by every `replyBound`-lowered activation. -/
-@[expose] def AdaptiveAdversary.IsReachableReplyBounded {AdvQ AdvR : Type}
+/-- Inductive reachable reply-length bound for an `AdaptiveAdversary`, specializing
+`Machine.IsReachableReplyBounded` at `n = 0`. -/
+abbrev AdaptiveAdversary.IsReachableReplyBounded {AdvQ AdvR : Type}
     (A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
     (net : WordPort (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View))
     (adv : WordPort AdvQ AdvR) : Prop :=
-  ∃ (bound : PPTParam 0 → ℕ) (inv : (p : PPTParam 0) → (A.machine p.secParam).State → Prop),
-    Turing.MultiTapeTM.PolyBounded (fun p => (encPPTParam 0 p).length) bound ∧
-    (∀ (p : PPTParam 0) (s : (A.machine p.secParam).State),
-      s ∈ (A.machine p.secParam).init.eval.support → inv p s) ∧
-    (∀ p q s, inv p s → ∀ x ∈ OracleComp.support
-        (ProbOracleComp.lowerWith (WordInterface.net net) p.replyBound
-          (((A.machine p.secParam).handle q).run s)),
-      (adv.reply x.1).length ≤ bound p ∧ inv p x.2)
+  Machine.IsReachableReplyBounded (n := 0) (fun κ _ => A.machine κ)
+    (WordInterface.net net) (WordInterface.net adv)
 
 /-- A global `Machine.IsReplyBounded` bound together with a polynomial view-length bound implies
 `AdaptiveMachineReplyBounded` (with the trivial invariant `True`). -/
@@ -554,8 +513,10 @@ theorem AdaptiveProtocol.IsReachableReplyBounded.replyCapOn_router
       (WordInterface.adaptiveExec party (WordPort.adaptiveNet party net dView)) ∅ Z := by
   obtain ⟨b, inv, hb, hinit, hcor, hview, hstep⟩ := hP
   let c0 := (party.reply none).length + Nat.card (Finset (Fin n)) + 6
-  refine replyCapOn_of_poly_inv Z (fun p => 2 * b p + c0) (by growth_poly [hb])
-    (fun p s => inv p s.inner) (fun p s hs => ?_) (fun p q s ⟨rx, sx⟩ hs hx => ?_)
+  refine Machine.IsReachableReplyBounded.replyCapOn
+    (M := fun κ _ => adaptiveRouter mode P κ (C₀ κ))
+    ⟨fun p => 2 * b p + c0, fun p s => inv p s.inner, by growth_poly [hb],
+      fun p s hs => ?_, fun p q s hs ⟨rx, sx⟩ hx => ?_⟩ Z ∅
   · supp_cases hs [adaptiveRouter, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨s0, hs0, rfl⟩
     exact inv_foldl_onCorrupt (P.onCorrupt p.secParam) (C₀ p.secParam) (inv p) (hcor p) _
       (hinit p s0 hs0)
@@ -624,39 +585,42 @@ theorem AdaptiveHybridProtocol.IsReachableReplyBounded.replyCapOn_absorb
   obtain ⟨bIn, hbIn, hleIn⟩ := iIn.exists_polyBounded_reply_take (n := 0)
   let c0 := (party.reply none).length + (subParty.reply none).length +
     Nat.card (Finset (Fin n)) + 20
-  refine replyCapOn_of_poly_inv Z (fun p => 8 * b p + 2 * bIn p + c0) (by growth_poly [hb, hbIn])
-    (fun p s => inv p s.inner) (fun p s hs => ?_) (fun p q s ⟨rx, sx⟩ hs hx => ?_)
+  refine Machine.IsReachableReplyBounded.replyCapOn
+    (M := fun κ _ => absorbAdaptiveMachine mode (C₀ κ) ρ κ)
+    ⟨fun p => 8 * b p + 2 * bIn p + c0, fun p s => inv p s.inner, by growth_poly [hb, hbIn],
+      fun p s hs => ?_, fun p q s hs ⟨rx, sx⟩ hx => ?_⟩ Z ∅
   · supp_cases hs [absorbAdaptiveMachine, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨s0, h0, rfl⟩
     exact inv_foldl_onCorrupt (ρ.onCorrupt p.secParam) (C₀ p.secParam) (inv p) (hcor p) _
       (hinit p s0 h0)
-  · have hsub := fun q₀ y hy => hstep p q₀ s.inner hs y
+  · dsimp only at hs ⊢
+    have hsub := fun q₀ y hy => hstep p q₀ s.inner hs y
       (support_lowerWith_liftSubParty subParty subNet p.replyBound _ ▸ hy)
     have hq := fun q₀ {r} hr => reply_le_of_mem_lowerWith_query iIn hleIn p q₀ (r := r) hr
     rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (qO | qS))
     · dsimp only [absorbAdaptiveMachine, StateT.run] at hx
       split_ifs at hx
-      · rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
+      · rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
         exact ⟨show (party.reply none).length ≤ _ by omega, hs⟩
-      · obtain ⟨y, hy, hr⟩ := mem_lowerWith_bind hx
-        rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
+      · obtain ⟨y, hy, hr⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+        rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
         exact ⟨(hsub (.inl (i, x)) y hy).1.trans (by omega), (hsub (.inl (i, x)) y hy).2⟩
-    · rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
+    · rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
       exact ⟨(length_encFinite_lt sx.corrupted).le.trans (by omega), hs⟩
     · dsimp only [absorbAdaptiveMachine, StateT.run] at hx
       split_ifs at hx
-      · obtain ⟨y, hy, hr⟩ := mem_lowerWith_bind hx
-        rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
+      · obtain ⟨y, hy, hr⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+        rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
         obtain ⟨hl, hi⟩ := hsub (.inl (i, x)) y hy
         exact ⟨(Nat.add_le_add_right hl 1).trans (by omega), hi⟩
-      · rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
+      · rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
         exact ⟨show (party.reply none).length + 1 ≤ _ by omega, hs⟩
     · rw [show ((absorbAdaptiveMachine mode (C₀ p.secParam) ρ p.secParam).handle
           (.inr (.corrupt i))).run s = _ from absorbAdaptiveMachine_handle_inr_corrupt ..] at hx
       split_ifs at hx
-      · rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
+      · rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hx) with ⟨rfl, rfl⟩
         exact ⟨show 2 ≤ _ by omega, hs⟩
-      · obtain ⟨rep, hrep, hret⟩ := mem_lowerWith_bind hx
-        rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hret) with ⟨rfl, rfl⟩
+      · obtain ⟨rep, hrep, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+        rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hret) with ⟨rfl, rfl⟩
         have hs' : inv p (corruptHybridState ρ p.secParam i s).inner := by
           by_cases hi : i ∈ s.corrupted <;> simp [corruptHybridState, hi, hs, hcor p i s.inner hs]
         have hcr := length_erasing_corruptionReport_le _ (hview p i _ hs')
@@ -665,80 +629,23 @@ theorem AdaptiveHybridProtocol.IsReachableReplyBounded.replyCapOn_absorb
           simp [AdaptiveHybridProtocol.corruptionReport, herasing]] at hcr
         exact ⟨(length_combineHybridCorruptRep_le party net subParty nq dViewρ dView₁ _ rep hcr
           (hq (.inr (.corrupt i)) hrep)).trans (by omega), hs'⟩
-    · obtain ⟨y, hy, hr⟩ := mem_lowerWith_bind hx
-      rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
+    · obtain ⟨y, hy, hr⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+      rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
       obtain ⟨hl, hi⟩ := hsub (.inr qO) y hy
       exact ⟨(Nat.add_le_add_right hl 3).trans (by omega), hi⟩
     · dsimp only [absorbAdaptiveMachine, StateT.run, StateT.lift] at hx
       rw [bind_map_left] at hx
-      obtain ⟨rep, hrep, hr⟩ := mem_lowerWith_bind hx
-      rcases Prod.mk.inj (eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
+      obtain ⟨rep, hrep, hr⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+      rcases Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr) with ⟨rfl, rfl⟩
       exact ⟨(length_toRoutedNetR_le party net subParty nq dViewρ dView₁ rep
         (hq (.inr (routedToAdaptiveNetQ qS)) hrep)).trans (by omega), hs⟩
 
 end ReachableBounds
 
-namespace AdaptiveAdversary.IsReachableReplyBounded
-
-variable {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
-  {A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR}
-  {net : WordPort (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View)}
-  {adv : WordPort AdvQ AdvR}
-
-/-- Every globally reply-bounded adaptive adversary is reachably reply-bounded. -/
-theorem of_isReplyBounded
-    (h : Machine.IsReplyBounded (n := 0) (fun κ _ => A.machine κ)
-      (WordInterface.net net) (WordInterface.net adv)) :
-    A.IsReachableReplyBounded net adv :=
-  let ⟨b, hb, hle⟩ := h
-  ⟨b, fun _ _ => True, hb, fun _ _ _ => trivial, fun p q s _ x hx => ⟨hle p q s x hx, trivial⟩⟩
-
-/-- On subsingleton-state adaptive adversaries, `IsReachableReplyBounded` implies
-`Machine.IsReplyBounded` because the unique state is reached by `init`. -/
-theorem to_isReplyBounded (h : A.IsReachableReplyBounded net adv)
-    (hsub : ∀ κ, Subsingleton (A.machine κ).State) :
-    Machine.IsReplyBounded (n := 0) (fun κ _ => A.machine κ)
-      (WordInterface.net net) (WordInterface.net adv) := by
-  obtain ⟨b, _, hb, hinit, hstep⟩ := h
-  refine ⟨b, hb, fun p q s x hx => ?_⟩
-  obtain ⟨s0, hs0⟩ := (A.machine p.secParam).init.eval.support_nonempty
-  exact (hstep p q s ((hsub p.secParam).elim s0 s ▸ hinit p s0 hs0) x hx).1
-
-/-- A reachably reply-bounded adaptive adversary yields `Computational.ReplyCapOn` for
-`liftAdaptiveAdversary` against every adaptive environment `Z`. -/
-theorem replyCapOn_lift (party : WordPort (Fin n × In) (Option Out))
-    (h : A.IsReachableReplyBounded net adv) (Z : AdaptiveEnvironment n In Out AdvQ AdvR) :
-    Computational.ReplyCapOn (n := 0) (fun κ _ => liftAdaptiveAdversary (A.machine κ))
-      (WordInterface.adaptiveExec party net) (WordInterface.adaptiveExec party adv) ∅ Z := by
-  obtain ⟨b, inv, hb, hinit, hstep⟩ := h
-  let iL := WordInterface.adaptiveParty party
-  obtain ⟨bL, hbL, hleL⟩ := iL.exists_polyBounded_reply_take (n := 0)
-  refine replyCapOn_of_poly_inv Z (fun p => b p + bL p) (hb.add hbL) inv hinit
-    fun p q s x hs hx => ?_
-  cases q with
-  | inl qL =>
-    change x ∈ OracleComp.support (ProbOracleComp.lowerWith (iL.sum (WordInterface.net net))
-      p.replyBound (ProbOracleComp.query
-        (spec := adaptivePartySpec n In Out ⊕ₒ
-          netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View)) (.inl qL) >>=
-        fun r => pure (r, s))) at hx
-    supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with ⟨r, hr, rfl⟩
-    obtain ⟨u, hu, rfl⟩ :=
-      (iL.sum (WordInterface.net net)).exists_word_of_mem_support_lowerWith_query
-        p.replyBound (.inl qL) hr
-    exact ⟨by simpa only [WordInterface.sum, List.take_of_length_le hu] using
-      (hleL p qL u).trans (Nat.le_add_left _ _), hs⟩
-  | inr qR =>
-    change x ∈ OracleComp.support (ProbOracleComp.lowerWith (iL.sum (WordInterface.net net))
-      p.replyBound (Machine.liftRightProgram (adaptivePartySpec n In Out)
-        (((A.machine p.secParam).handle qR).run s))) at hx
-    rw [support_lowerWith_liftRightProgram iL (WordInterface.net net)] at hx
-    obtain ⟨hl, hi⟩ := hstep p qR s hs x hx
-    exact ⟨hl.trans (Nat.le_add_right _ _), hi⟩
-
 /-- Library theorem (no cited result): `adaptiveHybridSim` preserves
 `AdaptiveAdversary.IsReachableReplyBounded`. -/
-theorem adaptiveHybridSim {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ Viewρ View₁ View₂ : Type}
+theorem AdaptiveAdversary.IsReachableReplyBounded.adaptiveHybridSim
+    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ Viewρ View₁ View₂ : Type}
     (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     {subParty : WordPort (Fin n × SubIn) (Option SubOut)}
@@ -779,11 +686,11 @@ theorem adaptiveHybridSim {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ Viewρ View₁ V
     · dsimp only [UC.adaptiveHybridSim] at hx
       rw [adaptiveHybridSimMachine_handle_corrupt] at hx
       split_ifs at hx
-      · cases eq_of_mem_lowerWith_pure hx
+      · cases WordInterface.eq_of_mem_lowerWith_pure hx
         exact ⟨show 2 ≤ _ by omega, hs⟩
-      · obtain ⟨y, hy, hx2⟩ := mem_lowerWith_bind hx
-        obtain ⟨oR, hoR, hret⟩ := mem_lowerWith_bind hx2
-        cases eq_of_mem_lowerWith_pure hret
+      · obtain ⟨y, hy, hx2⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+        obtain ⟨oR, hoR, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx2
+        cases WordInterface.eq_of_mem_lowerWith_pure hret
         obtain ⟨hly, hiy⟩ := hstep (sh p) (.corrupt i) sS hs y
           (support_lowerWith_liftSimSubNet party raw subParty nq₂ dViewρ dView₂ _ _ _ hy)
         refine ⟨?_, hiy⟩
@@ -811,7 +718,5 @@ theorem adaptiveHybridSim {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ Viewρ View₁ V
         (support_lowerWith_liftSimSubNet party raw subParty nq₂ dViewρ dView₂ _ _ _ hy)
       exact ⟨(length_toRoutedNetR_le party raw subParty nq₁ dViewρ dView₁ y.1 hly).trans
         (by omega), hiy⟩
-
-end AdaptiveAdversary.IsReachableReplyBounded
 
 end Cslib.Crypto.Protocols.UC

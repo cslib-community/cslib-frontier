@@ -15,8 +15,8 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.HetMultiSession.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
+import CslibFrontier.Crypto.Protocols.UC.PPT.EchoSeparation
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSessionSim
-import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -827,97 +827,14 @@ private theorem isPPT_echoEnv {n : ℕ} {In Out Q R : Type}
     (hr : ∀ v, getR (ctrl.replyDecoder.decode v) = getRep v) :
     Environment.IsPPT (fun κ _ => OracleComp.iterate (κ + 1) (fun w => getR <$>
       ProbOracleComp.query (spec := execSpec n In Out Q R) (.inr (mkQ w))) [true] >>=
-        fun _ => pure true) party ctrl := by
-  let st (e : EnvParam) (w : List Bool) := getRep <$> (List.take e.replyBound <$>
-    ProbOracleComp.query (spec := fun _ : (Unit ⊕ Unit) × List Bool => List Bool)
-      (.inr (), mkReq w))
-  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
-  have hstep : IsOraclePPTOn (Operation := Unit ⊕ Unit) (encProd encEnvParam encBits) encBits
-      (fun p => st p.1 p.2) :=
-    (IsOraclePPTOn.query_take (Sum.inr () : Unit ⊕ Unit)
-      (hreq.comp (.snd encEnvParam encBits)) (by polytime)).map hrep
-  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth (Operation := Unit ⊕ Unit)
-    (stateEncoding := encBits) (step := st) (count := fun e : EnvParam => e.secParam + 1)
-    (by fun_prop) (.const [true]) hstep
-    (by simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
-      hlim.polyBounded_length) fun e w _ hnext => by
-      supp_cases hnext [st] with ⟨_, ⟨u, _, rfl⟩, rfl⟩
-      exact ((hlen _).trans (List.length_take_le e.replyBound u)).trans (Nat.le_add_left _ w.length)
-  refine (hloop.map (ComputableInPolyTime.const true)).congr fun e _ o t =>
-    congrArg (fun prog => ProbOracleComp.runWith o prog t) ?_
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
-    map_eq_bind_pure_comp, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    OracleComp.interpret_iterate]
-  refine congrArg (· >>= fun _ => pure true) (congrArg (OracleComp.iterate _ · [true])
-    (funext fun w => ?_))
-  rw [← OracleComp.substitute_eq_interpret, ← ProbOracleComp.simulate, ProbOracleComp.simulate_map,
-    ProbOracleComp.simulate_query, WordInterface.lowerQuery, Functor.map_map, Functor.map_map]
-  exact congr (congrArg Functor.map (funext fun u => (hr (List.take e.replyBound u)).symm))
-    (congrArg (fun q => ProbOracleComp.query
-      (spec := fun _ : (Unit ⊕ Unit) × List Bool => List Bool) (Sum.inr (), q)) (hq w).symm)
-
-private theorem echoLoop_repliesFitOn_iff {ιI ιE State : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L c : ℕ}
-    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    (qOf : List Bool → ιE) (toBits : ∀ w, E (qOf w) → List Bool)
-    (ofBits : ∀ w, List Bool → E (qOf w)) (hto : ∀ w u, toBits w (ofBits w u) = u)
-    (hlen : ∀ w u, (iE.reply (qOf w) (ofBits w u)).length = u.length + c)
-    (hM : ∀ w s, ∃ s', (M.handle (qOf w)).run s = pure (ofBits w (w ++ w), s'))
-    (k : ℕ) (hk : 0 < k) (w : List Bool) (s : M.State) (sO : State) :
-    RepliesFitOn M iI iE b L o (OracleComp.iterate k (fun u => toBits u <$>
-      ProbOracleComp.query (qOf u)) w >>= fun _ => pure true) s sO ↔ 2 ^ k * w.length + c ≤ L := by
-  induction k generalizing w s with
-  | zero => omega
-  | succ k ih =>
-    obtain ⟨s', hs'⟩ := hM w s
-    rw [OracleComp.iterate_succ_bind, bind_assoc, bind_map_left]
-    have hrun : ProbOracleComp.runWith o
-        (ProbOracleComp.lowerWith iI b ((M.handle (qOf w)).run s)) sO =
-        PMF.pure ((ofBits w (w ++ w), s'), sO) := by
-      rw [hs', ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
-    have hstep : RepliesFitOn M iI iE b L o (ProbOracleComp.query (qOf w) >>= fun r =>
-          OracleComp.iterate k (fun u => toBits u <$> ProbOracleComp.query (qOf u)) (toBits w r) >>=
-            fun _ => pure true) s sO ↔ (w ++ w).length + c ≤ L ∧ RepliesFitOn M iI iE b L o
-          (OracleComp.iterate k (fun u => toBits u <$> ProbOracleComp.query (qOf u)) (w ++ w) >>=
-            fun _ => pure true) s' sO :=
-      ⟨fun h => by
-          cases h with | query fits next =>
-            have hm : ((ofBits w (w ++ w), s'), sO) ∈ _ :=
-              hrun.symm ▸ (PMF.mem_support_pure_iff _ _).mpr rfl
-            exact ⟨hlen w (w ++ w) ▸ fits _ hm,
-              by simpa only [PFunctor.FreeM.pure_bind, hto] using next _ hm⟩,
-        fun ⟨h1, h2⟩ => .query (fun _ hx => by
-            rw [hrun, PMF.mem_support_pure_iff] at hx
-            exact hx ▸ (hlen w (w ++ w)).le.trans h1)
-          (fun _ hx => by
-            rw [hrun, PMF.mem_support_pure_iff] at hx
-            subst hx
-            simpa only [PFunctor.FreeM.pure_bind, hto] using h2)⟩
-    rw [hstep]
-    rcases k.eq_zero_or_pos with rfl | hk'
-    · simp only [OracleComp.iterate_zero, pure_bind, List.length_append, Nat.zero_add, pow_one,
-        two_mul, and_iff_left_iff_imp]
-      exact fun _ => .pure true s' sO
-    · rw [ih hk' (w ++ w) s', List.length_append, ← two_mul, ← mul_assoc, ← pow_succ,
-        and_iff_right_iff_imp]
-      exact fun hbig => (Nat.add_le_add_right (Nat.mul_le_mul_right w.length
-        (by simpa only [pow_one] using Nat.pow_le_pow_right (by decide : 0 < 2) k.succ_pos))
-          c).trans hbig
-
-private theorem not_computable_ge_two_pow {cap : EnvParam → ℕ}
-    (hcap : ComputableInPolyTime cap encEnvParam encUnary)
-    (hge : ∀ κ : ℕ, 2 ^ (κ + 1) ≤ cap ⟨κ, 0, []⟩) : False := by
-  have hp : ComputableInPolyTime (fun κ : ℕ => (⟨κ, 0, []⟩ : EnvParam)) encUnary encEnvParam := by
-    have : ComputableInPolyTime (fun _ : ℕ => ([] : List Bool)) encUnary encBits := .const []
-    fun_prop
-  obtain ⟨c, d, hcd⟩ := (hcap.comp hp).polyBounded_length.exists_le
-  obtain ⟨κ, hκR⟩ := Filter.eventually_atTop.mp
-    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow (c : ℝ) d (by norm_num : (1 : ℝ) < 2))
-  have hκ : c * (κ + 1) ^ d < 2 ^ κ := by exact_mod_cast hκR κ le_rfl
-  have hle : cap ⟨κ, 0, []⟩ ≤ c * (κ + 1) ^ d := by
-    simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using hcd κ
-  have h2 : 2 ^ κ * 2 ≤ cap ⟨κ, 0, []⟩ := pow_succ 2 κ ▸ hge κ
-  omega
+        fun _ => pure true) party ctrl :=
+  isOraclePPTOn_echoLoop (WordInterface.exec party ctrl) (.inr ()) mkReq getRep hreq hrep hlen _
+    fun b w => by
+      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_query, WordInterface.lowerQuery, Functor.map_map]
+      exact congr (congrArg Functor.map (funext fun u => hr (List.take b u)))
+        (congrArg (fun q => ProbOracleComp.query
+          (spec := fun _ : (Unit ⊕ Unit) × List Bool => List Bool) (Sum.inr (), q)) (hq w))
 
 /-- Stateless adversary doubling every control-port bitstring with zero network calls (#10521). -/
 @[expose] def hetEchoDoubleAdv (n : ℕ) (NQ NR : Type) : Adversary n (List Bool) (List Bool) NQ NR :=
@@ -963,7 +880,7 @@ theorem hetCompose_echoDoubling_separation {m n : ℕ} {In Out NetQ NetR : Type}
       obtain ⟨s₀, hs₀⟩ := (T κ C).init.eval.support_nonempty
       have hiff := echoLoop_repliesFitOn_iff (M := liftAdversary (In := In) (Out := Out) (T κ C))
         (iI := WordInterface.exec party np) (iE := WordInterface.exec party bits) (b := 0)
-        (L := cap ⟨κ, 0, []⟩) (c := 0) (o := fun _ => (pure [] : StateT PUnit PMF (List Bool)))
+        (L := cap ⟨κ, 0, []⟩) (tag := 0) (o := fun _ => (pure [] : StateT PUnit PMF (List Bool)))
         (fun w => .inr w) (fun _ r => r) (fun _ r => r) (fun _ _ => rfl) (fun _ _ => rfl)
         (fun w st => let ⟨s', hs'⟩ := hT κ w st
           ⟨s', by
@@ -1074,7 +991,7 @@ theorem hetSlot0Echo_repliesFitOn_iff {State : Type} (κ b L : ℕ) (C : Finset 
     echoLoop_repliesFitOn_iff (M := corruptRouter C (composeHetFamily ρ σ κ C))
       (iI := WordInterface.empty) (iE := WordInterface.exec party (hetOuterNetPort party net
         subParty (singleSlotPort (WordPort.ofDecoder Decoder.bits Decoder.bits) tailBack)))
-      (b := b) (L := L) (c := 2 * (encFinite (Fin (m + 1)) 0).length + 4) (o := o)
+      (b := b) (L := L) (tag := 2 * (encFinite (Fin (m + 1)) 0).length + 4) (o := o)
       (fun w => .inr (.inr (.sub 0 (.inr w))))
       (fun _ r => match singleSlotSub0ReplyBack r with | .inr u => u | .inl _ => [])
       (fun _ u => .inr (.inr ⟨(0 : Fin (m + 1)), .inr u⟩)) (fun _ _ => rfl) (fun _ u => by

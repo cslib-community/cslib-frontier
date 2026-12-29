@@ -588,12 +588,6 @@ private theorem adaptiveHybridSim_preserve (mode : CorruptionMode) (C₀ : ℕ �
           (o₁.queryDecoder.decode w)).run (sc.decode (sc.enc (sS, C))))) := hres
   rw [sc.decode_enc] at hres'
   obtain ⟨⟨_, s'⟩, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres'
-  have hp := fun {α : Type} {x a : α}
-      (h : x ∈ OracleComp.support (ProbOracleComp.lowerWith iO p.replyBound (pure a))) =>
-    OracleComp.eq_of_mem_supportWith_pure (ProbOracleComp.lowerWith_pure _ _ _ ▸ h)
-  have hb := fun {α β : Type} {pr : ProbOracleComp _ α} {k : α → ProbOracleComp _ β} {x : β}
-      (h : x ∈ OracleComp.support (ProbOracleComp.lowerWith iO p.replyBound (pr >>= k))) =>
-    OracleComp.mem_supportWith_bind_iff.mp (ProbOracleComp.lowerWith_bind _ _ _ _ ▸ h)
   have hcor (w' : List Bool) (i : Fin n) {r'}
       (hy' : (r', s') ∈ OracleComp.support (ProbOracleComp.lowerWith iO p.replyBound
         (((adaptiveHybridSimMachine mode (C₀ p.secParam) (S.machine p.secParam)).handle
@@ -602,23 +596,26 @@ private theorem adaptiveHybridSim_preserve (mode : CorruptionMode) (C₀ : ℕ �
         (2 * cert.growth p' w' + Nat.card (Finset (Fin n))) := by
     rw [adaptiveHybridSimMachine_handle_corrupt] at hy'
     split_ifs at hy'
-    · exact (Prod.mk.inj (hp hy')).2.symm ▸ Nat.le_add_right _ _
-    · obtain ⟨y, hy1, hy2⟩ := hb hy'
-      obtain ⟨_, _, hret⟩ := hb hy2
-      exact (Prod.mk.inj (hp hret)).2.symm ▸ hinner w' _ (hd.symm ▸ hy1)
+    · exact (Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy')).2.symm ▸ Nat.le_add_right _ _
+    · obtain ⟨y, hy1, hy2⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy'
+      obtain ⟨_, _, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy2
+      exact (Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hret)).2.symm ▸
+        hinner w' _ (hd.symm ▸ hy1)
   dsimp only
   let dF := (Decoder.finite (Fin n)).decode
   match w with
   | [] | false :: _ | [true, true] | true :: true :: false :: _ =>
-    obtain ⟨_, _, hret⟩ := hb (k := fun a => pure (a, (sS, C))) hy
-    exact (Prod.mk.inj (hp hret)).2.symm ▸ Nat.le_add_right _ _
+    obtain ⟨_, _, hret⟩ :=
+      (WordInterface.mem_lowerWith_bind_iff (k := fun a => pure (a, (sS, C)))).mp hy
+    exact (Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hret)).2.symm ▸ Nat.le_add_right _ _
   | [true] => exact (hcor [true] (dF []) hy rfl).trans (by omega)
   | true :: false :: u => exact (hcor (true :: false :: u) (dF u) hy rfl).trans (by omega)
   | true :: true :: true :: u =>
-    obtain ⟨y, hy1, hret⟩ := hb hy
+    obtain ⟨y, hy1, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
     dsimp only [List.tail]
-    exact (Prod.mk.inj (hp hret)).2.symm ▸ (hinner (routedReqWord u) C
-      ((decode_routedReqWord subParty nq₁ dView₁ u).symm ▸ hy1)).trans (by omega)
+    exact (Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hret)).2.symm ▸
+      (hinner (routedReqWord u) C
+        ((decode_routedReqWord subParty nq₁ dView₁ u).symm ▸ hy1)).trans (by omega)
 
 end SimCert
 
