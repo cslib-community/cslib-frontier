@@ -198,7 +198,7 @@ theorem exists_lipschitzWith_field {L : m → ℝ≥0} (hg : ∀ k, LipschitzWit
   exact ⟨_, (LA.lipschitzWith.add (LB.lipschitzWith.comp hw)).add (LipschitzWith.const f)⟩
 
 /-- For locally Lipschitz laws the field is Lipschitz on every ball. -/
-private theorem exists_lipschitzOnWith_field (hl : ∀ k, LocallyLipschitz (g k)) (R : ℝ) :
+theorem exists_lipschitzOnWith_field (hl : ∀ k, LocallyLipschitz (g k)) (R : ℝ) :
     ∃ K, LipschitzOnWith K (field A B C g f e) (Metric.closedBall 0 R) := by
   let LA := A.mulVecLin.toContinuousLinearMap
   let LB := B.mulVecLin.toContinuousLinearMap
