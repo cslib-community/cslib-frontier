@@ -20,8 +20,6 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -29,10 +27,13 @@ import CslibFrontier.Tactic.SuppCases
 # Execution-capped computational joint-state UC composition (`Profile.execCut`)
 
 Lifts fixed-session joint-state UC composition (`JointState.lean`, `JointStateConcrete.lean`) to
-`Computational.Profile.execCut` (`Part of #6043, #10521`) in the fixed-session (`m ≥ 1`),
-fixed-party (`n ≥ 1`), static-corruption, pull-only, uniform strict-PPT word-port UC model (no ITM
-UC equivalence with [Canetti2020] or [CanettiRabin2003] is claimed); `jointDemuxRelay` is an
-`@[expose]` `PUnit` relay with matching reply encodings since `jointDemux` is non-exposed.
+`Computational.Profile.execCut` (follow-up to `#6043`, `#10521`) in the fixed-session (`m ≥ 1` where
+`Fin m` sub-session ports are decoded; all `m : ℕ` for `protocolCap_composeMulti_of_replyBounded`,
+and any `SSID` with `DecidableEq` for `Machine.IsReplyBounded.multiSessionProtocol` and
+`protocolCap_multiSessionProtocol_iff`), fixed-party (`n ≥ 1`), static-corruption, pull-only,
+uniform strict-PPT word-port UC model (no ITM UC equivalence with [Canetti2020] or
+[CanettiRabin2003] is claimed); `jointDemuxRelay` is an `@[expose]` `PUnit` relay with matching
+reply encodings since `jointDemux` is non-exposed.
 
 ## Main definitions
 
@@ -255,16 +256,22 @@ theorem Machine.IsReplyBounded.toJoint {ρ : MultiHybridProtocol m n In Out NetQ
   rw [← adapt_toJointPortMap subIn] at hx
   rwa [(toJointPortMap (m := m) (n := n) subIn).support_lowerWith_adapt (fun _ _ => rfl)] at hx
 
-/-- `Machine.IsReplyBounded` transfers from `F.toProtocol` to `F.multiSessionProtocol (Fin m)`. -/
-theorem Machine.IsReplyBounded.multiSessionProtocol
+end Certificates
+
+/-- `Machine.IsReplyBounded` transfers from `F.toProtocol` to `F.multiSessionProtocol SSID` for any
+session-identifier type `SSID` with decidable equality and decoder `sidDecoder`. -/
+theorem Machine.IsReplyBounded.multiSessionProtocol {n : ℕ} [NeZero n]
+    {SSID SubIn SubOut BackQ BackR : Type} [DecidableEq SSID]
+    {encSID : SSID ↪ List Bool} (sidDecoder : Decoder encSID)
     {F : IdealFunctionality n SubIn SubOut BackQ BackR} {subIn : WordPort SubIn SubOut}
     {back : WordPort BackQ BackR} (hFR : Machine.IsReplyBounded F.toProtocol WordInterface.empty
       (WordInterface.protocol (WordPort.party (n := n) subIn) back)) :
-    Machine.IsReplyBounded (F.multiSessionProtocol (Fin m)) WordInterface.empty
-      (WordInterface.protocol (jointSubPartyPort m n subIn) (jointSubBackPort m back)) := by
+    Machine.IsReplyBounded (F.multiSessionProtocol SSID) WordInterface.empty
+      (WordInterface.protocol (WordPort.party (n := n) (subSessionInputPort sidDecoder subIn))
+        (subSessionBackdoorPort sidDecoder back)) := by
   obtain ⟨bound, hpoly, hle⟩ := hFR
   refine ⟨bound, hpoly, fun p q s x hx => ?_⟩
-  have hmem {α : Type} {step : StateT F.State ProbComp α} {j : Fin m} {out : α} {s'}
+  have hmem {α : Type} {step : StateT F.State ProbComp α} {j : SSID} {out : α} {s'}
       (h : (out, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
         (ProbOracleComp.sample (lazySessionStep (F.init p.secParam p.corrupted) step j s
           _root_.id)))) : ∃ st st', (out, st') ∈ OracleComp.support (ProbOracleComp.lowerWith
@@ -279,7 +286,6 @@ theorem Machine.IsReplyBounded.multiSessionProtocol
   rcases q with ⟨i, req⟩ | req <;> obtain ⟨st, st', hst⟩ := hmem hx
   · exact hle p (.inl (i, req.input)) st (x.1, st') hst
   · exact hle p (.inr req.query) st (x.1, st') hst
-end Certificates
 
 /-! ### 3. Exact execution identities and `ProtocolCap` / `ExecCap` transfers -/
 
@@ -288,23 +294,15 @@ variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type
 
 private abbrev JSubQ (m n : ℕ) (SubIn BackQ : Type) :=
   RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ)
-private abbrev JSubSpec (m n : ℕ) (SubIn SubOut BackQ BackR : Type) := protocolSpec n
-  (SubSessionInput (Fin m) SubIn) SubOut (JSubQ m n SubIn BackQ) (RoutedNetR SubOut BackR)
-private abbrev MSubSpec (m n : ℕ) (SubIn SubOut BackQ BackR : Type) := hetSessionSpec n (fun _ :
-  Fin m => SubIn) (fun _ => SubOut) (fun _ => RoutedNetQ n SubIn BackQ) (fun _ => RoutedNetR SubOut
-  BackR)
-private abbrev JHybSpec (m n : ℕ) (In Out NetQ NetR SubIn SubOut BackQ BackR : Type) := execSpec n
-  In Out (RoutedNetQ n In (NetQ ⊕ JSubQ m n SubIn BackQ)) (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut
-  BackR))
 private abbrev relayMachine {Q₁ Q₂ R : Type} (f : Q₁ → Q₂) :
     Machine (netSpec Q₂ R) (netSpec Q₁ R) :=
   ⟨PUnit, pure PUnit.unit, fun q => StateT.lift (queryNet (f q))⟩
 private def mapExecProg {Q₁ Q₂ R α : Type} (f : Q₁ → Q₂)
     (prog : ProbOracleComp (execSpec n In Out Q₁ R) α) :
     ProbOracleComp (execSpec n In Out Q₂ R) α :=
-  ProbOracleComp.simulate (fun (q : (Fin n × In) ⊕ Q₁) => match q with
-    | .inl p => ProbOracleComp.query (spec := execSpec n In Out Q₂ R) (.inl p)
-    | .inr nq => ProbOracleComp.query (spec := execSpec n In Out Q₂ R) (.inr (f nq))) prog
+  ProbOracleComp.simulate (OracleComp.sumHandler
+    (fun p => ProbOracleComp.query (spec := execSpec n In Out Q₂ R) (Sum.inl p))
+    (fun nq => ProbOracleComp.query (spec := execSpec n In Out Q₂ R) (Sum.inr (f nq)))) prog
 
 private theorem link_liftAdversary_statelessRelay {Q₁ Q₂ R α : Type} (f : Q₁ → Q₂)
     (prog : ProbOracleComp (execSpec n In Out Q₁ R) α) :
@@ -342,211 +340,43 @@ private theorem link_liftAdversary_statelessRelay {Q₁ Q₂ R α : Type} (f : Q
   rw [ProbOracleComp.sample_pure, pure_bind, hrun prog, Functor.map_map]
   exact id_map _
 
-private def relabelSubQuery : ((Fin n × SubSessionInput (Fin m) SubIn) ⊕ JSubQ m n SubIn BackQ) →
-    (_ : Fin m) × ((Fin n × SubIn) ⊕ RoutedNetQ n SubIn BackQ)
-  | .inl (i, req) => ⟨req.ssid, .inl (i, req.input)⟩
-  | .inr (.inl (i, req)) => ⟨req.ssid, .inr (.inl (i, req.input))⟩
-  | .inr (.inr req) => ⟨req.ssid, .inr (.inr req.query)⟩
-private def relabelSubBack : ∀ q, MSubSpec m n SubIn SubOut BackQ BackR (relabelSubQuery q) →
-    JSubSpec m n SubIn SubOut BackQ BackR q
-  | .inl _ | .inr (.inl _) | .inr (.inr _) => _root_.id
-private def relabelSubProg {α : Type}
-    (prog : ProbOracleComp (JSubSpec m n SubIn SubOut BackQ BackR) α) :
-    ProbOracleComp (MSubSpec m n SubIn SubOut BackQ BackR) α :=
-  ProbOracleComp.simulate (fun q => relabelSubBack q <$> ProbOracleComp.query (relabelSubQuery q))
-    prog
-private def reindexClosedMachine {ι₁ ι₂ : Type} {E₁ : ι₁ → Type} {E₂ : ι₂ → Type} (f : ι₁ → ι₂)
-    (g : ∀ q, E₂ (f q) → E₁ q) (M : Machine OracleSpec.empty E₂) : Machine OracleSpec.empty E₁ :=
-  ⟨M.State, M.init, fun q => StateT.mk fun s => Prod.map (g q) _root_.id <$> (M.handle (f q)).run s⟩
+private def reindexClosedMachine {Q₁ Q₂ R : Type} (f : Q₁ → Q₂)
+    (M : Machine OracleSpec.empty (execSpec n In Out Q₂ R)) :
+    Machine OracleSpec.empty (execSpec n In Out Q₁ R) :=
+  ⟨M.State, M.init, fun | .inl p => M.handle (.inl p) | .inr nq => M.handle (.inr (f nq))⟩
 
-private theorem run_reindexClosedMachine_eq {ι₁ ι₂ α : Type} {E₁ : ι₁ → Type} {E₂ : ι₂ → Type}
-    (f : ι₁ → ι₂) (g : ∀ q, E₂ (f q) → E₁ q) (M : Machine OracleSpec.empty E₂)
-    (prog : ProbOracleComp E₁ α) : (reindexClosedMachine f g M).run prog =
-      M.run (ProbOracleComp.simulate (fun q => g q <$> ProbOracleComp.query (f q)) prog) := by
-  have hrun (s) (p : ProbOracleComp E₁ α) : (reindexClosedMachine f g M).runFrom p s =
-      M.runFrom (ProbOracleComp.simulate (fun q => g q <$> ProbOracleComp.query (f q)) p) s := by
-    induction p using OracleComp.induction generalizing s with
+private theorem run_reindexClosedMachine_eq {Q₁ Q₂ R α : Type} (f : Q₁ → Q₂)
+    (M : Machine OracleSpec.empty (execSpec n In Out Q₂ R))
+    (prog : ProbOracleComp (execSpec n In Out Q₁ R) α) :
+    (reindexClosedMachine f M).run prog = M.run (mapExecProg f prog) := by
+  have hrun (s) (p : ProbOracleComp (execSpec n In Out Q₁ R) α) :
+      (reindexClosedMachine f M).runFrom p s = M.runFrom (mapExecProg f p) s := by
+    induction p using ProbOracleComp.induction generalizing s with
     | pure _ => rfl
-    | query_bind op cont ih =>
-      rw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
-      rcases op with k | q
-      · uc_norm [← ProbOracleComp.sample_unifFin, Machine.runFrom_sample,
-          ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ih]
-      · rw [show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
-          Machine.runFrom_query]
-        change (Prod.map (g q) _root_.id <$> (M.handle (f q)).run s) >>=
-          (fun x => (reindexClosedMachine f g M).runFrom (cont x.1) x.2) = _
-        simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, bind_map_left]
-        exact bind_congr fun y => ih (g q y.1) y.2
+    | sample_bind _ _ ih =>
+      simp only [mapExecProg, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left]
+      exact bind_congr fun a => ih a s
+    | query_bind q _ ih =>
+      dsimp only [reindexClosedMachine] at s ⊢
+      rw [mapExecProg, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query]
+      rcases q with _ | _ <;>
+        (dsimp only [OracleComp.sumHandler]
+         rw [Machine.runFrom_query]
+         exact bind_congr fun y => ih y.1 y.2)
   simp only [Machine.run, Machine.link, hrun]
   rfl
 
-private theorem relabelSubProg_link_toJoint {α : Type}
-    (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut) (C : Finset (Fin n)) (κ : ℕ)
-    (prog : ProbOracleComp (JHybSpec m n In Out NetQ NetR SubIn SubOut BackQ BackR) α) :
-    relabelSubProg (BackR := BackR) ((routeCorrupt C (hybridWrap (ρ.toJoint κ C))).link prog) =
-      (routeCorrupt C (multiHybridWrap (NQ := RoutedNetQ n SubIn BackQ)
-        (NR := RoutedNetR SubOut BackR) (ρ κ C))).link (mapExecProg demuxNetQuery prog) := by
-  have hlift {β : Type} (p : ProbOracleComp (multiPartySpec m n SubIn SubOut) β) : relabelSubProg
-      (BackQ := BackQ) (BackR := BackR) (liftParty (OracleComp.interpret (OracleComp.sumHandler
-        (fun k => OracleComp.query (Sum.inl k)) fun c => ProbOracleComp.query (c.party, ⟨c.session,
-        c.input⟩)) p)) = liftMultiParty (NQ := RoutedNetQ n SubIn BackQ) (NR := RoutedNetR SubOut
-        BackR) p := by
-    simp only [relabelSubProg, liftParty, liftMultiParty, liftHetMultiParty,
-      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-    refine (OracleComp.interpret_interpret _ _ _).trans ((OracleComp.interpret_interpret _ _
-      p).trans (congrFun (congrArg (OracleComp.interpret (m := ProbOracleComp _)) (funext fun
-        | .inl _ => rfl | .inr c => (OracleComp.interpret_query _ _).trans (by
-            simp [OracleComp.sumHandler, relabelSubQuery, relabelSubBack, queryParty]))) p))
-  simp only [Machine.link, relabelSubProg, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map]
-  refine bind_congr fun s => congrArg (Prod.fst <$> ·) ?_
-  dsimp only [routeCorrupt, hybridWrap, multiHybridWrap, pkgMultiHybridWrap,
-    MultiHybridProtocol.toJoint] at s ⊢
-  induction prog using OracleComp.induction generalizing s with
-  | pure _ => rfl
-  | query_bind op cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, mapExecProg, ProbOracleComp.simulate_bind,
-      Machine.runFrom_bind, Machine.runFrom_bind, ProbOracleComp.simulate_bind]
-    rcases op with k | q
-    · uc_norm [← ProbOracleComp.sample_unifFin, ProbOracleComp.simulate_sample,
-        Machine.runFrom_sample, ProbOracleComp.simulate_map, ih]
-    · rw [show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
-        ProbOracleComp.simulate_query, Machine.runFrom_query]
-      refine congrArg₂ (· >>= ·) ?_ (funext fun y => ih y.1 y.2)
-      rcases q with ⟨i, x⟩ | ⟨i, x⟩ | u | ⟨i, req⟩ | req <;> rw [Machine.runFrom_query]
-      · by_cases hi : i ∈ C
-        · simp [hi]
-        · simpa only [hi, ↓reduceIte, StateT.run, relabelSubProg, liftMultiParty] using
-            hlift (((ρ κ C).handle (.inl (i, x))).run s)
-      · by_cases hi : i ∈ C
-        · simp only [demuxNetQuery, routeNet, hi, ↓reduceIte, StateT.run_map,
-            ProbOracleComp.simulate_map]
-          exact congrArg (Prod.map Sum.inl _root_.id <$> ·) (hlift (((ρ κ C).handle (.inl (i,
-            x))).run s))
-        · simp [demuxNetQuery, routeNet, hi]
-      · simp only [demuxNetQuery, routeNet, StateT.run_map, liftParty_map, liftHetMultiParty_map]
-        dsimp only [StateT.run]
-        rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_map]
-        exact congrArg (Prod.map Sum.inr _root_.id <$> Prod.map Sum.inl _root_.id <$> ·)
-          (hlift (((ρ κ C).handle (.inr u)).run s))
-      all_goals
-        dsimp only [demuxNetQuery, routeNet, queryAdv, StateT.run, StateT.lift, Functor.map,
-          StateT.map]
-        simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, relabelSubQuery,
-          relabelSubBack]
-
-private theorem run_multiSessionProtocol_eq_bool (F : IdealFunctionality n SubIn SubOut BackQ BackR)
-    (C : Finset (Fin n)) (κ : ℕ) (prog : ProbOracleComp (JSubSpec m n SubIn SubOut BackQ BackR)
-      Bool) : (corruptRouter C (F.multiSessionProtocol (Fin m) κ C)).run prog =
-      (corruptRouter C ((F.multiSession (Fin m)).toProtocol κ C)).run prog := by
-  have h := exec_multiSessionProtocol_eq (Fin m) F (dummyAdversary n _ _) C (fun _ _ => prog) κ []
+private theorem run_multiSessionProtocol_eq_bool (SSID : Type) [DecidableEq SSID]
+    (F : IdealFunctionality n SubIn SubOut BackQ BackR) (C : Finset (Fin n)) (κ : ℕ)
+    (prog : ProbOracleComp (protocolSpec n (SubSessionInput SSID SubIn) SubOut
+      (RoutedNetQ n (SubSessionInput SSID SubIn) (SubSessionBackdoor SSID BackQ))
+      (RoutedNetR SubOut BackR)) Bool) :
+    (corruptRouter C (F.multiSessionProtocol SSID κ C)).run prog =
+      (corruptRouter C ((F.multiSession SSID).toProtocol κ C)).run prog := by
+  have h := exec_multiSessionProtocol_eq SSID F (dummyAdversary n _ _) C (fun _ _ => prog) κ []
   rwa [exec_dummyAdversary, exec_dummyAdversary] at h
-
-private theorem lazyStep_relate_eq {β γ : Type} (F : IdealFunctionality n SubIn SubOut BackQ BackR)
-    (C : Finset (Fin n)) (κ : ℕ) (f : β → γ) (j : Fin m) (step : StateT F.State ProbComp β)
-    (s : Fin m → Option F.State) : (PMF.map (Prod.map f _root_.id) (lazySessionStep (F.init κ C)
-      step j s _root_.id).eval).bind (fun x => ((ProbComp.eval (OracleComp.pi fun _ : Fin m =>
-      F.init κ C)).map (fun t i => (x.2 i).getD (t i))).map (x.1, ·)) = ((ProbComp.eval
-      (OracleComp.pi fun _ : Fin m => F.init κ C)).map (fun t i => (s i).getD (t i))).bind fun t =>
-        ((step.run (t j)).eval).map fun x => (f x.1, Function.update t j x.2) := by
-  have hfill (t : Fin m → F.State) (st : F.State) : (fun i => (Function.update s j (some st)
-      i).getD (t i)) = Function.update (fun i => (s i).getD (t i)) j st :=
-    funext fun i => Function.apply_update (fun _ (o : Option F.State) => o.getD (t i)) s j _ i
-  simp only [lazySessionStep, ← PMF.bind_pure_comp, Function.comp_apply, PMF.bind_bind,
-    PMF.pure_bind, Prod.map_fst, Prod.map_snd, id_eq]
-  cases hs : s j with
-  | some _ =>
-    simp only [Option.getD_some]
-    pmf_swap
-    simp only [Function.comp_apply, hfill]
-  | none =>
-    have hupd (t : Fin m → F.State) (x : F.State) : (fun i => (s i).getD (Function.update t j x
-        i)) = Function.update (fun i => (s i).getD (t i)) j x :=
-      funext fun i => by simpa [hs] using Function.apply_update (fun i => (s i).getD) t j x i
-    conv_rhs => rw [← ProbComp.eval_bind_pi_update _ j]
-    simp only [PMF.bind_bind, Option.getD_none]
-    pmf_swap
-    simp only [Function.comp_def, hfill, hupd, Function.update_self, Function.update_idem]
-
-private theorem eval_run_corruptRouter_multiSession_eq_sessionRouter {α : Type}
-    (F : IdealFunctionality n SubIn SubOut BackQ BackR) (C : Finset (Fin n)) (κ : ℕ)
-    (prog : ProbOracleComp (JSubSpec m n SubIn SubOut BackQ BackR) α) :
-    ((corruptRouter C (F.multiSessionProtocol (Fin m) κ C)).run prog).eval =
-      ((sessionRouter C fun _ : Fin m => F.toProtocol κ C).run (relabelSubProg prog)).eval := by
-  let M₁ := corruptRouter C (F.multiSessionProtocol (Fin m) κ C)
-  let M₂ := reindexClosedMachine (E₁ := JSubSpec m n SubIn SubOut BackQ BackR)
-    (relabelSubQuery (m := m) (n := n)) relabelSubBack (sessionRouter C fun _ => F.toProtocol κ C)
-  rw [show (sessionRouter C fun _ : Fin m => F.toProtocol κ C).run (relabelSubProg prog) =
-      M₂.run prog from (run_reindexClosedMachine_eq _ _ _ prog).symm]
-  let relate (s : Fin m → Option F.State) : PMF (Fin m → F.State) :=
-    (ProbComp.eval (OracleComp.pi fun _ : Fin m => F.init κ C)).map fun t j => (s j).getD (t j)
-  have hMS {S β γ : Type} (f : β → γ) (step : S → ProbComp (β × S)) (s : S) :
-      Machine.closeEval (StateT.run (f <$> ((fun st => ProbOracleComp.sample (step st)) :
-        StateT S (ProbOracleComp OracleSpec.empty) β)) s) =
-        PMF.map (Prod.map f _root_.id) (step s).eval := by
-    change Machine.closeEval (ProbOracleComp.sample (step s) >>= fun x => pure (f x.1, x.2)) = _
-    simp only [Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
-      ← PMF.bind_pure_comp, Function.comp_def]
-    rfl
-  have hPure {γ : Type} (r : γ) (j : Fin m) (s : Fin m → Option F.State) :
-      (Machine.closeEval (pure (r, s))).bind (fun x => (relate x.2).map (x.1, ·)) =
-        (relate s).bind fun t => Machine.closeEval (Prod.map _root_.id _root_.id <$>
-          ((fun y : γ × F.State => (y.1, Function.update t j y.2)) <$> pure (r, t j))) := by
-    simp [relate, Function.update_eq_self, Function.comp_def, ← PMF.bind_pure_comp]
-  have hMap {β γ : Type} (f : β → γ) (step : StateT F.State ProbComp β) (j : Fin m)
-      (s : Fin m → Option F.State) : (Machine.closeEval (StateT.run (f <$> ((fun st =>
-        ProbOracleComp.sample (lazySessionStep (F.init κ C) step j st _root_.id)) :
-        StateT (Fin m → Option F.State) (ProbOracleComp OracleSpec.empty) β)) s)).bind
-        (fun x => (relate x.2).map (x.1, ·)) = (relate s).bind fun t => Machine.closeEval
-        (Prod.map _root_.id _root_.id <$> ((fun y : γ × F.State => (y.1, Function.update t j y.2))
-          <$> StateT.run (f <$> ((fun st => ProbOracleComp.sample (step.run st)) :
-            StateT F.State (ProbOracleComp OracleSpec.empty) β)) (t j))) := by
-    simp only [Prod.map_id, id_map, Machine.closeEval_map, hMS, PMF.map_comp, Function.comp_def]
-    exact lazyStep_relate_eq F C κ f j step s
-  rw [SSP.eval_run_eq_runWith_of_pure_init M₁ (fun _ => none) (ProbComp.eval_pure _),
-    SSP.eval_run_eq_runWith M₂]
-  refine (ProbOracleComp.runWith_map_fst_simulation (fun q st => Machine.closeEval
-      ((M₁.handle q).run st)) (fun q st => Machine.closeEval ((M₂.handle q).run st)) relate ?_ prog
-    (fun _ => none)).trans ?_
-  · intro q s
-    rcases q with ⟨i, req⟩ | (⟨i, req⟩ | req) <;> dsimp only [M₁, M₂, reindexClosedMachine,
-      relabelSubQuery, relabelSubBack, sessionRouter, hetSessionRouter, SSP.parFinDep,
-      corruptRouter, routeNet, IdealFunctionality.toProtocol,
-      IdealFunctionality.multiSessionProtocol, StateT.mk]
-    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-      · exact hPure none req.ssid s
-      · simpa only [id_map, StateT.run] using hMap _root_.id (F.onInput i req.input) req.ssid s
-    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-      · exact hMap Sum.inl (F.onInput i req.input) req.ssid s
-      · exact hPure (Sum.inl none) req.ssid s
-    · exact hMap Sum.inr (F.onBackdoor req.query) req.ssid s
-  · simp [relate, M₂, reindexClosedMachine, sessionRouter, hetSessionRouter, SSP.parFinDep,
-      corruptRouter, IdealFunctionality.toProtocol, Function.comp_def]
-
-private theorem eval_run_compose_toJoint_eq_composeMulti
-    (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
-    (F : IdealFunctionality n SubIn SubOut BackQ BackR) (C : Finset (Fin n)) (κ : ℕ)
-    (prog : ProbOracleComp (JHybSpec m n In Out NetQ NetR SubIn SubOut BackQ BackR) Bool) :
-    ((corruptRouter C (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol κ C)).run prog).eval =
-      ((corruptRouter C (composeMulti ρ F.toProtocol κ C)).run
-        (mapExecProg demuxNetQuery prog)).eval := by
-  simp only [compose, composeMulti, composeFamily, pkgComposeHetFamily, corruptRouter_comp,
-    Machine.run_comp]
-  rw [← run_multiSessionProtocol_eq_bool, eval_run_corruptRouter_multiSession_eq_sessionRouter,
-    relabelSubProg_link_toJoint]
-  rfl
-
-private def execSpec_mapBack {Q₁ Q₂ R : Type} (f : Q₁ → Q₂) :
-    ∀ q, execSpec n In Out Q₂ R (Sum.map _root_.id f q) → execSpec n In Out Q₁ R q
-  | .inl _ | .inr _ => _root_.id
-private theorem mapExecProg_eq_simulate {Q₁ Q₂ R α : Type} (f : Q₁ → Q₂)
-    (p : ProbOracleComp (execSpec n In Out Q₁ R) α) : mapExecProg f p =
-      ProbOracleComp.simulate (fun q => execSpec_mapBack f q <$>
-        ProbOracleComp.query (Sum.map _root_.id f q)) p := by
-  simp only [mapExecProg, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact congrArg (fun h => OracleComp.interpret (m := ProbOracleComp (execSpec n In Out Q₂ R)) h p)
-    (funext fun | .inl _ => rfl | .inr (.inl _) | .inr (.inr _) => (id_map _).symm)
 
 private theorem repliesFitOn_reindex_iff {b L : ℕ} {Q₁ Q₂ R α State : Type}
     {party : WordPort (Fin n × In) (Option Out)} (net₁ : WordPort Q₁ R) (net₂ : WordPort Q₂ R)
@@ -554,17 +384,10 @@ private theorem repliesFitOn_reindex_iff {b L : ℕ} {Q₁ Q₂ R α State : Typ
     (M : Machine OracleSpec.empty (execSpec n In Out Q₂ R))
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
     (prog : ProbOracleComp (execSpec n In Out Q₁ R) α) (s : M.State) (sO : State) :
-    RepliesFitOn (reindexClosedMachine (E₁ := execSpec n In Out Q₁ R) (Sum.map _root_.id f)
-        (execSpec_mapBack f) M) WordInterface.empty (WordInterface.exec party net₁) b L oracle
-        prog s sO ↔ RepliesFitOn M WordInterface.empty (WordInterface.exec party net₂) b L oracle
-        (mapExecProg f prog) s sO := by
-  let M' := reindexClosedMachine (E₁ := execSpec n In Out Q₁ R) (Sum.map _root_.id f)
-    (execSpec_mapBack f) M
-  have hC {ιE} {E : ιE → Type} {m : Machine OracleSpec.empty E} {iE : WordInterface E} {k}
-      {cont : Fin (k + 1) → ProbOracleComp E α} {st : m.State} {stO : State} :
-      RepliesFitOn m WordInterface.empty iE b L oracle (.liftBind (.inl k) cont) st stO ↔
-        ∀ a, RepliesFitOn m WordInterface.empty iE b L oracle (cont a) st stO :=
-    ⟨fun h => by cases h with | coin next => exact next, .coin⟩
+    RepliesFitOn (reindexClosedMachine f M) WordInterface.empty (WordInterface.exec party net₁) b L
+        oracle prog s sO ↔ RepliesFitOn M WordInterface.empty (WordInterface.exec party net₂) b L
+        oracle (mapExecProg f prog) s sO := by
+  let M' := reindexClosedMachine f M
   have hQ {ιE} {E : ιE → Type} {m : Machine OracleSpec.empty E} {iE : WordInterface E} {q}
       {cont : E q → ProbOracleComp E α} {st : m.State} {stO : State} :
       let S := (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b
@@ -572,32 +395,27 @@ private theorem repliesFitOn_reindex_iff {b L : ℕ} {Q₁ Q₂ R α State : Typ
       RepliesFitOn m WordInterface.empty iE b L oracle (.liftBind (.inr q) cont) st stO ↔
         (∀ x ∈ S, (iE.reply q x.1.1).length ≤ L) ∧
         (∀ x ∈ S, RepliesFitOn m WordInterface.empty iE b L oracle (cont x.1.1) x.1.2 x.2) :=
-    ⟨fun h => by cases h with | query fits next => exact ⟨fits, next⟩, fun ⟨h₁, h₂⟩ => .query h₁ h₂⟩
+    ⟨fun | .query fits next => ⟨fits, next⟩, fun ⟨h₁, h₂⟩ => .query h₁ h₂⟩
   induction prog generalizing s sO with
-  | pure a =>
-    rw [show mapExecProg f (.pure a) = .pure a from ProbOracleComp.simulate_pure _ a]
-    exact ⟨fun _ => .pure a s sO, fun _ => .pure (m := M') a s sO⟩
+  | pure a => exact ⟨fun _ => .pure a s sO, fun _ => .pure (m := M') a s sO⟩
   | liftBind op cont ih =>
     rcases op with k | (pq | nq)
     · rw [show mapExecProg f (.liftBind (.inl k) cont) = .liftBind (.inl k) (fun a => mapExecProg f
         (cont a)) from (ProbOracleComp.simulate_bind _ (ProbOracleComp.sample (ProbComp.unifFin k))
           cont).trans (congrArg (· >>= _) (ProbOracleComp.simulate_sample _ _))]
-      exact (hC (m := M')).trans ((forall_congr' fun a => ih a s sO).trans (hC (m := M)).symm)
+      exact ⟨fun | .coin next => .coin fun a => (ih a s sO).mp (next a),
+        fun | .coin next => .coin fun a => (ih a s sO).mpr (next a)⟩
     · rw [show mapExecProg f (.liftBind (.inr (.inl pq)) cont) = .liftBind (.inr (.inl pq)) (fun r
         => mapExecProg f (cont r)) from (ProbOracleComp.simulate_bind _ (ProbOracleComp.query
           (spec := execSpec n In Out Q₁ R) (.inl pq)) cont).trans (congrArg (· >>= _)
             (ProbOracleComp.simulate_query _ _))]
       refine (hQ (m := M')).trans (Iff.trans ?_ (hQ (m := M)).symm)
-      rw [show (M'.handle (.inl pq)).run s = (M.handle (.inl pq)).run s by
-        simp [M', reindexClosedMachine, execSpec_mapBack, StateT.run, StateT.mk]]
       exact and_congr Iff.rfl (forall₂_congr fun x _ => ih x.1.1 x.1.2 x.2)
     · rw [show mapExecProg f (.liftBind (.inr (.inr nq)) cont) = .liftBind (.inr (.inr (f nq)))
         (fun r => mapExecProg f (cont r)) from (ProbOracleComp.simulate_bind _ (ProbOracleComp.query
           (spec := execSpec n In Out Q₁ R) (.inr nq)) cont).trans (congrArg (· >>= _)
             (ProbOracleComp.simulate_query _ _))]
       refine (hQ (m := M')).trans (Iff.trans ?_ (hQ (m := M)).symm)
-      rw [show (M'.handle (.inr nq)).run s = (M.handle (.inr (f nq))).run s by
-        simp [M', reindexClosedMachine, execSpec_mapBack, StateT.run, StateT.mk]]
       exact and_congr (forall₂_congr fun _ _ => by
           simp only [WordInterface.exec, WordInterface.sum, WordInterface.net, hrep])
         (forall₂_congr fun x _ => ih x.1.1 x.1.2 x.2)
@@ -617,26 +435,104 @@ theorem exec_compose_toJoint_multiSession_relay
       (exec (composeMulti ρ F.toProtocol) (compSim jointDemuxRelay A) C Z κ z).eval := by
   rw [exec_eq_exec_dummy, exec_dummyAdversary, exec_compSim, exec_eq_exec_dummy,
     exec_dummyAdversary, absorbAdversary]
-  exact (eval_run_compose_toJoint_eq_composeMulti ρ F C κ (absorbAdversary C A Z κ z)).trans
+  exact (eval_run_compose_toJoint_multiSession ρ F C κ (absorbAdversary C A Z κ z)).trans
     (congrArg (fun p => ((corruptRouter C (composeMulti ρ F.toProtocol κ C)).run p).eval)
       (link_liftAdversary_statelessRelay demuxNetQuery (absorbAdversary C A Z κ z)).symm)
 
-/-- `Computational.ProtocolCap` is invariant between `F.multiSessionProtocol (Fin m)` and
-`(F.multiSession (Fin m)).toProtocol`. -/
-theorem protocolCap_multiSessionProtocol_iff
-    (party : WordPort (Fin n × SubSessionInput (Fin m) SubIn) (Option SubOut))
-    (back : WordPort (SubSessionBackdoor (Fin m) BackQ) BackR)
+/-- `Computational.ProtocolCap` is invariant between `F.multiSessionProtocol SSID` and
+`(F.multiSession SSID).toProtocol` for any session-identifier type `SSID` with decidable
+equality. -/
+theorem protocolCap_multiSessionProtocol_iff (SSID : Type) [DecidableEq SSID]
+    (party : WordPort (Fin n × SubSessionInput SSID SubIn) (Option SubOut))
+    (back : WordPort (SubSessionBackdoor SSID BackQ) BackR)
     (F : IdealFunctionality n SubIn SubOut BackQ BackR)
-    (A : ExecAdversary n (SubSessionInput (Fin m) SubIn) SubOut
-      (SubSessionBackdoor (Fin m) BackQ) BackR AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : Environment n (SubSessionInput (Fin m) SubIn) SubOut AdvQ AdvR) :
-    Computational.ProtocolCap party back (F.multiSessionProtocol (Fin m)) A C Z ↔
-      Computational.ProtocolCap party back (F.multiSession (Fin m)).toProtocol A C Z := by
+    (A : ExecAdversary n (SubSessionInput SSID SubIn) SubOut
+      (SubSessionBackdoor SSID BackQ) BackR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n (SubSessionInput SSID SubIn) SubOut AdvQ AdvR) :
+    Computational.ProtocolCap party back (F.multiSessionProtocol SSID) A C Z ↔
+      Computational.ProtocolCap party back (F.multiSession SSID).toProtocol A C Z := by
   constructor <;> rintro ⟨cap, hcap, hfit⟩ <;> refine ⟨cap, hcap, fun e σ o sO s₀ hs₀ => ?_⟩
   · exact RepliesFitOn.of_eval_run_eq (fun p => congrArg ProbComp.eval
-      (run_multiSessionProtocol_eq_bool F C e.secParam p).symm) hs₀ fun _ hs₁ => hfit e σ o sO _ hs₁
+      (run_multiSessionProtocol_eq_bool SSID F C e.secParam p).symm) hs₀ fun _ hs₁ =>
+      hfit e σ o sO _ hs₁
   · exact RepliesFitOn.of_eval_run_eq (fun p => congrArg ProbComp.eval
-      (run_multiSessionProtocol_eq_bool F C e.secParam p)) hs₀ fun _ hs₁ => hfit e σ o sO _ hs₁
+      (run_multiSessionProtocol_eq_bool SSID F C e.secParam p)) hs₀ fun _ hs₁ =>
+      hfit e σ o sO _ hs₁
+
+/-- Unconditional `ProtocolCap` for `composeMulti ρ F.toProtocol` from global reply bounds, for
+every fixed session count `m : ℕ` (including `m = 0`). -/
+theorem protocolCap_composeMulti_of_replyBounded [NeZero n]
+    {party : WordPort (Fin n × In) (Option Out)} {raw : WordPort NetQ NetR}
+    {subIn : WordPort SubIn SubOut} {back : WordPort BackQ BackR}
+    {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {F : IdealFunctionality n SubIn SubOut BackQ BackR}
+    (hρR : Machine.IsReplyBounded ρ
+      (hetMultiPartyInterface fun _ : Fin m => WordPort.party (n := n) subIn)
+      (WordInterface.protocol party raw))
+    (hFR : Machine.IsReplyBounded F.toProtocol WordInterface.empty
+      (WordInterface.protocol (WordPort.party (n := n) subIn) back))
+    (A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) :
+    Computational.ProtocolCap party (jointMultiNetPort m n raw subIn back)
+      (composeMulti ρ F.toProtocol) A C Z := by
+  cases m with
+  | zero =>
+    let iSess := SSP.depSessionInterface fun _ : Fin 0 => WordInterface.exec
+      (WordPort.party (n := n) subIn) (WordPort.sum (WordPort.party (n := n) subIn) back)
+    have hSess : Machine.IsReplyBounded (fun κ C => sessionRouter C fun _ : Fin 0 =>
+        F.toProtocol κ C) WordInterface.empty iSess :=
+      ⟨fun _ => 0, by growth_poly, fun _ q => q.1.elim0⟩
+    have h0 {α : Type} (b : ℕ) (prog : ProbOracleComp (multiPartySpec 0 n SubIn SubOut) α) {x}
+        (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iSess b
+          (liftHetMultiParty prog))) : x ∈ OracleComp.support (ProbOracleComp.lowerWith
+          (hetMultiPartyInterface fun _ : Fin 0 => WordPort.party (n := n) subIn) b prog) := by
+      induction prog using ProbOracleComp.induction with
+      | pure _ => exact hx
+      | sample_bind _ _ ih =>
+        simp only [liftHetMultiParty_bind, liftHetMultiParty_sample, ProbOracleComp.lowerWith_bind,
+          ProbOracleComp.lowerWith_sample] at hx ⊢
+        supp_cases hx with ⟨a, ha, hx'⟩
+        refine OracleComp.mem_supportWith_bind_iff.mpr ⟨a, ?_, ih a hx'⟩
+        change a ∈ OracleComp.support _ at ha ⊢
+        simpa only [ProbOracleComp.support_sample] using ha
+      | query_bind c _ _ => exact c.session.elim0
+    obtain ⟨bρ, hbρ, hleρ⟩ := hρR
+    have hWrap : Machine.IsReplyBounded (fun κ C => multiHybridWrap (ρ κ C)) iSess
+        (WordInterface.protocol party (jointMultiNetPort 0 n raw subIn back)) := by
+      refine ⟨fun p => bρ p + 1, by growth_poly, fun p q s x hx => ?_⟩
+      rcases q with pq | u | ⟨j, _⟩
+      · exact (hleρ p (.inl pq) s x (h0 p.replyBound _ hx)).trans (Nat.le_succ _)
+      · simp only [multiHybridWrap, pkgMultiHybridWrap, StateT.run_map, liftHetMultiParty_map] at hx
+        dsimp only [StateT.run] at hx
+        rw [ProbOracleComp.lowerWith_map] at hx
+        supp_cases hx with ⟨y, hy, rfl⟩
+        exact Nat.succ_le_succ (hleρ p (.inr u) s y (h0 p.replyBound _ hy))
+      · exact j.elim0
+    exact Computational.ReplyCap.of_global _ C (hWrap.comp hSess).routeCorrupt
+  | succ m' =>
+    obtain ⟨cap, hcap, hfit⟩ := Computational.ReplyCap.of_global (fun κ z => mapExecProg muxNetQuery
+      (absorbAdversary C A Z κ z)) C ((hρR.toJoint.hybridWrap (nq := WordPort.sum (jointSubPartyPort
+      (m' + 1) n subIn) (jointSubBackPort (m' + 1) back))).comp
+      (hFR.multiSessionProtocol (WordPort.finDecoder (m' + 1))).routeCorrupt).routeCorrupt
+    refine ⟨cap, hcap, fun e σ o sO s₀ hs₀ => ?_⟩
+    set prog := absorbAdversary C A Z e.secParam e.aux
+    rw [show prog = mapExecProg demuxNetQuery (mapExecProg muxNetQuery prog) by
+      simp only [mapExecProg, ProbOracleComp.simulate_simulate]
+      refine (ProbOracleComp.simulate_query_self prog).symm.trans
+        (congrArg (ProbOracleComp.simulate · prog) (funext fun
+          | .inl _ => (ProbOracleComp.simulate_query _ _).symm
+          | .inr q => by
+            simp only [OracleComp.sumHandler, ProbOracleComp.simulate_query]
+            rw [demuxNetQuery_muxNetQuery]))]
+    refine (repliesFitOn_reindex_iff (WordPort.sum party (jointHybridNetPort (m' + 1) n raw subIn
+        back)) (WordPort.sum party (jointMultiNetPort (m' + 1) n raw subIn back)) rfl demuxNetQuery
+        (corruptRouter C (composeMulti ρ F.toProtocol e.secParam C)) o _ s₀ sO).mp
+      (RepliesFitOn.of_eval_run_eq (fun p => ?_) hs₀ fun _ hs₁ => hfit e σ o sO _ hs₁)
+    rw [run_reindexClosedMachine_eq]
+    refine (eval_run_compose_toJoint_multiSession ρ F C e.secParam p).symm.trans ?_
+    simp only [compose, corruptRouter_comp, routeCorrupt_comp, Machine.run_comp]
+    exact congrArg ProbComp.eval (run_multiSessionProtocol_eq_bool _ F C e.secParam _).symm
 end ExecRelays
 
 section ExecCut
@@ -662,13 +558,13 @@ theorem protocolCap_compose_toJoint_multiSession_iff
       mapExecProg demuxNetQuery (absorbAdversary C A Z κ z) := by
     rw [absorbAdversary_compSim, absorbAdversary]
     exact link_liftAdversary_statelessRelay demuxNetQuery (absorbAdversary C A Z κ z)
-  have hRun (κ : ℕ) (p : ProbOracleComp (JHybSpec m n In Out NetQ NetR SubIn SubOut BackQ BackR)
-      Bool) : ((corruptRouter C (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol κ C)).run
-        p).eval = ((reindexClosedMachine (E₁ := JHybSpec m n In Out NetQ NetR SubIn SubOut BackQ
-        BackR) (Sum.map _root_.id demuxNetQuery) (execSpec_mapBack demuxNetQuery)
-        (corruptRouter C (composeMulti ρ F.toProtocol κ C))).run p).eval := by
-    rw [eval_run_compose_toJoint_eq_composeMulti, run_reindexClosedMachine_eq,
-      ← mapExecProg_eq_simulate]
+  have hRun (κ : ℕ) (p : ProbOracleComp (execSpec n In Out (RoutedNetQ n In (NetQ ⊕ JSubQ m n SubIn
+      BackQ)) (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut BackR))) Bool) :
+      ((corruptRouter C (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol κ C)).run p).eval =
+        ((reindexClosedMachine demuxNetQuery
+          (corruptRouter C (composeMulti ρ F.toProtocol κ C))).run p).eval := by
+    rw [run_reindexClosedMachine_eq]
+    exact eval_run_compose_toJoint_multiSession ρ F C κ p
   let nJ := WordPort.sum party (jointHybridNetPort m n raw subIn back)
   let nM := WordPort.sum party (jointMultiNetPort m n raw subIn back)
   constructor <;> rintro ⟨cap, hcap, hfit⟩ <;> refine ⟨cap, hcap, fun e σ o sO s₀ hs₀ => ?_⟩
@@ -714,42 +610,6 @@ theorem execCap_composeMulti_compSim_jointDemuxRelay {A : ExecAdversary n In Out
       (composeMulti ρ F.toProtocol) (compSim jointDemuxRelay A) C Z :=
   ⟨Computational.adversaryCap_compSim (isReplyBounded_jointDemuxRelay party raw subIn back) hcap.1,
     (protocolCap_compose_toJoint_multiSession_iff party raw subIn back ρ F A C Z).mp hcap.2⟩
-
-/-- Unconditional `ProtocolCap` for `composeMulti ρ F.toProtocol` from global reply bounds. -/
-theorem protocolCap_composeMulti_of_replyBounded (hρR : Machine.IsReplyBounded ρ
-    (hetMultiPartyInterface fun _ : Fin m => WordPort.party (n := n) subIn)
-      (WordInterface.protocol party raw)) (hFR : Machine.IsReplyBounded F.toProtocol
-      WordInterface.empty (WordInterface.protocol (WordPort.party (n := n) subIn) back))
-    (A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
-      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) :
-    Computational.ProtocolCap party (jointMultiNetPort m n raw subIn back)
-      (composeMulti ρ F.toProtocol) A C Z := by
-  obtain ⟨cap, hcap, hfit⟩ := Computational.ReplyCap.of_global (fun κ z => mapExecProg muxNetQuery
-    (absorbAdversary C A Z κ z)) C ((hρR.toJoint.hybridWrap (nq := WordPort.sum (jointSubPartyPort
-    m n subIn) (jointSubBackPort m back))).comp hFR.multiSessionProtocol.routeCorrupt).routeCorrupt
-  refine ⟨cap, hcap, fun e σ o sO s₀ hs₀ => ?_⟩
-  set prog := absorbAdversary C A Z e.secParam e.aux
-  rw [show prog = mapExecProg demuxNetQuery (mapExecProg muxNetQuery prog) by
-    simp only [mapExecProg, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-      OracleComp.interpret_interpret]
-    refine ((congrArg (OracleComp.interpret · prog) (funext fun x => ?_)).trans
-      (OracleComp.interpret_query_eq_self prog)).symm
-    rcases x with _ | _ | q
-    · rfl
-    · rfl
-    · simp only [ProbOracleComp.query, OracleComp.interpret_query, OracleComp.sumHandler]
-      rw [demuxNetQuery_muxNetQuery]]
-  refine (repliesFitOn_reindex_iff (WordPort.sum party (jointHybridNetPort m n raw subIn back))
-      (WordPort.sum party (jointMultiNetPort m n raw subIn back)) rfl demuxNetQuery
-      (corruptRouter C (composeMulti ρ F.toProtocol e.secParam C)) o _ s₀ sO).mp
-    (RepliesFitOn.of_eval_run_eq (fun p => ?_) hs₀ fun _ hs₁ => hfit e σ o sO _ hs₁)
-  rw [run_reindexClosedMachine_eq, ← mapExecProg_eq_simulate]
-  simp only [composeMulti, composeFamily, pkgComposeHetFamily, corruptRouter_comp,
-    routeCorrupt_comp, Machine.run_comp]
-  exact ((eval_run_corruptRouter_multiSession_eq_sessionRouter F C e.secParam _).trans
-    (congrArg (fun q => ((sessionRouter C fun _ => F.toProtocol e.secParam C).run q).eval)
-      (relabelSubProg_link_toJoint ρ C e.secParam p))).symm
 
 /-! ### 4. Asymptotic and concrete `Profile.execCut` JUC composition -/
 
@@ -874,8 +734,8 @@ end SharedPPTBounds
 /-- Concrete factor-`1` `RuntimeBudget` `Profile.execCut` JUC composition from `ucWithinCalls`. -/
 theorem concreteWitness_execCut_compose_toJoint_runtime_of_calls {minCap₁ minCap₂ : ℕ → ℕ}
     {A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) NQ)
-      (NetR ⊕ RoutedNetR SubOut NR) AdvQ AdvR} {qρ qD qA : ℕ → ℕ} {ε_joint : ℕ → ℕ → ℝ≥0}
-    (hρB : ∀ κ C, (ρ κ C).IsBounded (qρ κ)) (hSDB : ∀ κ C, (S_D κ C).IsBounded (qD κ))
+      (NetR ⊕ RoutedNetR SubOut NR) AdvQ AdvR} {qρ qA : ℕ → ℕ} {ε_joint : ℕ → ℕ → ℝ≥0}
+    (hρB : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
     (hReal : Game.IndistinguishableWithin (ucDummyGame ρHat)
       (ucGame (F.multiSessionProtocol (Fin m)) S_D) ucWithinCalls ε_joint)
     (hAB : ∀ κ C, (A κ C).IsBounded (qA κ))
@@ -911,7 +771,8 @@ theorem concreteWitness_execCut_compose_toJoint_runtime_of_calls {minCap₁ minC
         rw [← exec_compose_toJoint_multiSession_relay, exec_compSim, exec_compSim,
           exec_compose_toJoint_multiSession]
       simpa only [ucGame, hEq] using
-        (compose_toJoint_indistinguishableWithin hρB hSDB hReal A hAB).2 κ qZ test htest
+        compSim_indistinguishableWithin_of_dummy
+          (compose_toJoint_dummy_indistinguishableWithin hρB hReal) A hAB κ qZ test htest
   exact Computational.ConcreteWitness.of_ucWithinCalls_runtime hInd ⟨hsim, trivial⟩
     (fun κ _ C Z _ hCap hrc _ =>
       ⟨⟨Computational.adversaryCap_compSim (isReplyBounded_jointDemuxRelay party raw subIn back)
@@ -1189,12 +1050,11 @@ theorem juc_nonReplyBounded_protocolCap_separation {m n : ℕ} [NeZero m] [NeZer
   have hNotPC : ¬ Computational.ProtocolCap party (jointHybridNetPort m n up up bp) P
       (dummyAdversary n _ _) C (echoBackdoorEnv m n) := fun ⟨cap, hcap, hfit⟩ => by
     obtain ⟨κ, hκ1, hlt⟩ := exists_pow_two_gt_cap hcap
-    have hR := hfit ⟨κ, 0, []⟩ PUnit (fun cw _ => cw.1.elim) PUnit.unit
-      ((), { secParam := κ, corrupted := C, sessions := fun _ => none }) (by
-        simp only [P, compose, corruptRouter, hybridWrap, ρ, MultiHybridProtocol.toJoint,
-          echoIdealFunc, IdealFunctionality.multiSession, IdealFunctionality.toProtocol,
-          Machine.comp, pure_bind, ProbComp.eval_pure, PMF.support_pure]
-        rfl)
+    have hR := hfit ⟨κ, 0, []⟩ PUnit (fun cw _ => cw.1.elim) PUnit.unit ((), ⟨κ, C, fun _ => none⟩)
+      (by simp only [P, compose, corruptRouter, hybridWrap, ρ, MultiHybridProtocol.toJoint,
+            echoIdealFunc, IdealFunctionality.multiSession, IdealFunctionality.toProtocol,
+            Machine.comp, pure_bind, ProbComp.eval_pure, PMF.support_pure]
+          rfl)
     rw [absorbAdversary_dummy] at hR
     have hge := repliesFitOn_iterate_doubling (m := corruptRouter C (P κ C))
       (iE := WordInterface.exec party netJ) (fun w => .inr (.inr (.inr (.inr ⟨(0 : Fin m), w⟩))))
@@ -1202,8 +1062,8 @@ theorem juc_nonReplyBounded_protocolCap_separation {m n : ℕ} [NeZero m] [NeZer
       (fun st => ((), { st.2 with sessions := Function.update st.2.sessions 0 (some ()) }))
       (fun w => .inr (.inr (.inr (w ++ w)))) (fun w ⟨_, st⟩ => by
         change (Equiv.prodAssoc _ _ _ <$> ((corruptRouter C (((echoIdealFunc n).multiSession
-          (Fin m)).toProtocol κ C)).runFrom (ProbOracleComp.query (spec := JSubSpec m n Unit Unit
-          (List Bool) (List Bool)) (.inr (.inr ⟨(0 : Fin m), w⟩)) >>= fun r => pure ((Sum.inr r :
+          (Fin m)).toProtocol κ C)).runFrom (ProbOracleComp.query (spec := protocolSpec n _ _ _ _)
+          (.inr (.inr ⟨(0 : Fin m), w⟩)) >>= fun r => pure ((Sum.inr r :
           Unit ⊕ RoutedNetR Unit (List Bool)), ())) st) >>= fun p => pure (Sum.inr p.1, p.2)) = _
         rw [Machine.runFrom_bind, Machine.runFrom_query]
         dsimp only [corruptRouter, routeNet, IdealFunctionality.multiSession,
@@ -1215,10 +1075,10 @@ theorem juc_nonReplyBounded_protocolCap_separation {m n : ℕ} [NeZero m] [NeZer
           jointSubBackPort, WordPort.sum, subSessionBackdoorPort, bp, WordPort.ofDecoder]
         omega) PUnit.unit κ [true] _ hκ1 hR
     exact absurd (by simpa only [List.length_singleton, mul_one] using hge) (not_le.mpr hlt)
-  exact ⟨echoIdealFunc n, ρ, echoBackdoorEnv m n, echoIdealFunc_isPPT n,
-    fun h => hNotRBM h.multiSessionProtocol, hNotRBM, ⟨echoBackdoorEnv_isPPT m n, trivial⟩,
-    ⟨echoBackdoorEnv_isPPT m n, trivial⟩, hNotPC, fun h => hNotPC
-      ((protocolCap_compose_toJoint_multiSession_iff party up up bp ρ _ _ C _).mpr h)⟩
+  exact ⟨echoIdealFunc n, ρ, echoBackdoorEnv m n, echoIdealFunc_isPPT n, fun h =>
+    hNotRBM (h.multiSessionProtocol (WordPort.finDecoder m)), hNotRBM,
+    ⟨echoBackdoorEnv_isPPT m n, trivial⟩, ⟨echoBackdoorEnv_isPPT m n, trivial⟩, hNotPC,
+    fun h => hNotPC ((protocolCap_compose_toJoint_multiSession_iff party up up bp ρ _ _ C _).mpr h)⟩
 
 /-! ### 7. Negative emulation boundary check -/
 
