@@ -47,19 +47,23 @@ register_result "fm-index-backward-search" where
     FerraginaGonzalezNavarroVenturini2008 (Section 3.1, Figure 1, p. 1.12:10; Section 3.2, \
     p. 1.12:11), with supporting Section 2.5 matrix correspondence \
     (bwtMatrix_terminate_eq_map_rotate), unconditional endpoint equality \
-    (fmBackwardSearch_eq_search) covering absent and overlong patterns as well as matches, and a \
-    shift-by-1 rank correspondence with SuffixArray.search on unterminated w for nonempty \
-    patterns (fmCount_eq_length_occurrences_of_ne_nil). Unlike Figure 1 (Algorithm FM-count), \
-    which stops early as soon as sp > ep and literally writes two C[c] references per iteration \
-    (giving <= 2 * |p| Occ queries and <= |p| C queries, i.e., one C lookup per executed \
-    iteration when the shared C[c] entry is reused), backwardSearchWith and backwardSearchQuery \
-    always fold over all |p| characters with no early exit so absent and overlong patterns still \
-    return the exact (lo, lo) insertion point matching SuffixArray.search, performing one C(c) \
-    lookup and two Occ(c, _) lookups per step across all |p| steps (exact 2 * |p| Occ queries \
-    and |p| C queries). The step theorem backwardStepWith_spec and full specification \
-    backwardSearchWith_terminate_spec are parameterized over arbitrary (C, Occ) prefix-count \
-    oracles, separating the search logic from direct prefix counting (occ) and leaving compressed \
-    wavelet-tree rank structures and Word-RAM time/space bounds out of scope. Query complexity is \
-    modeled in FreeM (SumQuery (OccQuery β) (CQuery β)), linked directly to backwardSearchWith by \
-    eval_backwardSearchQuery, charging 2 * |p| Occ queries and |p| C queries separately from \
-    offline index preprocessing and with zero source text access at query time."
+    (fmBackwardSearch_eq_search) covering absent and overlong patterns as well as matches, a \
+    shift-by-1 rank correspondence with SuffixArray.search on unterminated w \
+    (fmBackwardSearch_mem_succ_iff_search, with rank 0 never matching nonempty patterns by \
+    not_fmBackwardSearch_zero_of_ne_nil), and equality of occurrence counts on unterminated w for \
+    nonempty patterns (fmCount_eq_length_occurrences_of_ne_nil). Figure 1 (Algorithm FM-count) \
+    stops early as soon as sp > ep; Section 3.2 states the <= 2 * |p| Occ (rank) call bound, and \
+    Figure 1 literally writes two C[c] references per iteration, so inferring at most |p| C-table \
+    reads assumes one shared read of C[c] per executed iteration. By contrast, backwardSearchWith \
+    is a pure no-early-exit fold over all |p| characters (whose pure step backwardStepWith writes \
+    C c in both endpoints) so absent and overlong patterns still return the exact (lo, lo) \
+    insertion point matching SuffixArray.search. The step theorem backwardStepWith_spec and full \
+    specification backwardSearchWith_terminate_spec are parameterized over arbitrary (C, Occ) \
+    prefix-count oracles, separating the search logic from direct prefix counting (occ) and \
+    leaving compressed wavelet-tree rank structures and Word-RAM time/space bounds out of scope. \
+    Query complexity is modeled separately by the explicit FreeM (SumQuery (OccQuery β) \
+    (CQuery β)) program backwardSearchQuery (linked directly to backwardSearchWith via \
+    eval_backwardSearchQuery), which also runs all |p| steps without early exit and binds one \
+    C(c) result per step in backwardStepQuery to reuse for both endpoints, issuing exactly \
+    2 * |p| Occ queries and |p| C queries across all |p| steps (separately from offline index \
+    preprocessing and with zero source text access at query time)."

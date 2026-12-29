@@ -51,14 +51,16 @@ backward search in `FreeM (SumQuery (OccQuery β) (CQuery β))` and proves exact
   `SuffixArray.search` on both endpoints unconditionally for all patterns (including absent and
   overlong patterns).
 * **No early exit and `C`-lookup sharing:** Figure 1 (`Algorithm FM-count`) of
-  [FerraginaGonzalezNavarroVenturini2008] stops early as soon as `sp > ep` and literally writes
-  two `C[c]` references per iteration, so the paper's `<= |p|` `C`-query bound counts one lookup
-  per executed iteration when the shared `C[c]` entry is reused (alongside `<= 2 * |p|` `Occ`
-  queries). By contrast, `backwardSearchWith` and `backwardSearchQuery` always fold over all `|p|`
-  characters with no early exit so that absent and overlong patterns still return the exact
-  `(lo, lo)` insertion point matching `SuffixArray.search`, performing one `C(c)` lookup and two
-  `Occ(c, _)` lookups per step across all `|p|` steps (exact `2 * |p|` `Occ` queries and `|p|` `C`
-  queries).
+  [FerraginaGonzalezNavarroVenturini2008] stops early as soon as `sp > ep`. Section 3.2 states
+  the `<= 2 * |p|` `Occ` (rank) call bound; Figure 1 literally writes two `C[c]` references per
+  iteration, so inferring at most `|p|` `C`-table reads assumes one shared read of `C[c]` per
+  executed iteration. By contrast, `backwardSearchWith` is a pure no-early-exit fold over all
+  `|p|` characters (whose pure step `backwardStepWith` writes `C c` in both endpoints) so that
+  absent and overlong patterns still return the exact `(lo, lo)` insertion point matching
+  `SuffixArray.search`. The explicit `FreeM` query program `backwardSearchQuery` (linked to
+  `backwardSearchWith` via `eval_backwardSearchQuery`) likewise runs all `|p|` steps without early
+  exit, binding one `C(c)` result per step (`backwardStepQuery`) and reusing it for both endpoints,
+  thereby issuing exactly `2 * |p|` `Occ` queries and `|p|` `C` queries across all `|p|` steps.
 * **Empty pattern:** `p = []` returns `(0, |w| + 1)` on `terminate w`, matching all `|w| + 1`
   suffix positions `0 .. |w|` (including the terminal sentinel suffix at position `|w|`). For
   nonempty patterns `p ≠ []`, rank `0` never matches and the remaining ranks shift by `1` to match
