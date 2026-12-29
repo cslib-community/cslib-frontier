@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Debate.SAT.Configurations
-import Mathlib.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Nat.Choose.Alternating
 import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # A lower bound on simplicity
@@ -36,18 +39,6 @@ noncomputable section
 
 variable {N : ℕ}
 
-private theorem truncation (d : ℕ) :
-    ∑ k ∈ range 10, (-1 : ℚ)^k * (d.choose k : ℚ) ≤ if d = 0 then 1 else 0 := by
-  cases d with
-  | zero => simp [show 10 = 9 + 1 from rfl, sum_range_succ']
-  | succ d =>
-    have h := congrArg (Int.cast (R := ℚ))
-      (Int.alternating_sum_range_choose_eq_choose (n := d) (m := 9))
-    push_cast at h
-    simp only [Nat.succ_ne_zero, ↓reduceIte]
-    apply le_of_eq_of_le h
-    norm_num
-
 open Classical in
 private theorem simple_lower (N : ℕ) :
     ∑ k ∈ range 10, (-1 : ℚ)^k * doubledMoment N k ≤
@@ -56,7 +47,8 @@ private theorem simple_lower (N : ℕ) :
   simp only [doubledMoment, div_eq_mul_inv, ← mul_assoc, ← sum_mul, mul_sum]
   rw [sum_comm]
   apply mul_le_mul_of_nonneg_right _ (by positivity)
-  refine (sum_le_sum fun σ _ => truncation (doubledPairs σ)).trans_eq ?_
+  refine (sum_le_sum fun σ _ =>
+    Cslib.ForMathlib.sum_neg_one_pow_mul_choose_even_le ℚ (doubledPairs σ) 5).trans_eq ?_
   simp only [sum_boole, cubicBipartite_stubGraph_iff]
 
 private def signedBound (k : ℕ) : ℚ :=
@@ -88,7 +80,7 @@ private theorem signedBound_le (hn : 2000 ≤ N) (k : ℕ) (hk : k < 10) :
     have h4 := mul_nonneg (show 0 ≤ (2 : ℚ)^k / k.factorial by positivity) h3
     gcongr <;> linarith
   · rw [(Nat.not_even_iff_odd.mp he).neg_one_pow, neg_one_mul, neg_le_neg_iff]
-    refine (hi (Nat.pos_of_ne_zero fun h => he (by simp [h]))).trans ?_
+    refine hi.trans ?_
     gcongr
     linarith
 

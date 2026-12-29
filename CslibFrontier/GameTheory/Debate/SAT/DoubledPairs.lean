@@ -414,18 +414,21 @@ private theorem moment_bounds (h : 10 * k ≤ N) (hp : 1 ≤ k) :
   exact ⟨div_le_div_of_nonneg_right ht.1 hn.le, div_le_div_of_nonneg_right ht.2 hn.le⟩
 
 /-- When `10 * k ≤ N`, the k-th binomial moment lies between two corrections to `2^k / k!`.
-The upper estimate is stated for positive k. Positive N excludes zero denominators at k = 0
+The paper states the upper estimate for positive k. At k = 0 it also holds since the moment
+is one and `3 * N - 1` is positive
 [HeckettCostaWaldchen2026, Appendix A.5, Lemma A.2, p. 35]. -/
 theorem doubledMoment_bounds {k : ℕ} (hpos : 0 < N) (hk : 10 * k ≤ N) :
     let c := (2 : ℚ) ^ k / Nat.factorial k
     let E := doubledMoment N k
     c * (1 - k * ((k : ℚ) - 1) / N) * (1 - 2 * (k : ℚ) / (9 * N - 6 * k)) ≤ E ∧
-      (1 ≤ k → E ≤ c * (1 + 1 / (3 * (N : ℚ) - 1))) := by
+      E ≤ c * (1 + 1 / (3 * (N : ℚ) - 1)) := by
   intro c E
   have hf : (0 : ℚ) < k.factorial := by positivity
   rcases Nat.eq_zero_or_pos k with rfl | hp
   · have hN : ((3*N).factorial : ℚ) ≠ 0 := by positivity
-    simp [E, doubledMoment, c, Fintype.card_perm, Fintype.card_prod, mul_comm N 3, hN]
+    suffices (1 : ℚ) ≤ 3 * N by
+      simpa [E, doubledMoment, c, Fintype.card_perm, Fintype.card_prod, mul_comm N 3, hN] using this
+    exact_mod_cast (show 1 ≤ 3 * N by omega)
   obtain ⟨hu,hl⟩ := moment_bounds hk hp
   have h : 10 * (k : ℚ) ≤ N := by exact_mod_cast hk
   have hn : 0 ≤ 1 - 2 * (k : ℚ) / (9 * N - 6 * k) := by
@@ -435,8 +438,7 @@ theorem doubledMoment_bounds {k : ℕ} (hpos : 0 < N) (hk : 10 * k ≤ N) :
   · unfold c E
     rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_le_iff₀ hf, mul_comm (doubledMoment N k)]
     exact (mul_le_mul_of_nonneg_right (rho_lower hk hp) hn).trans hl
-  · intro _
-    unfold c E
+  · unfold c E
     rw [div_mul_eq_mul_div, le_div_iff₀ hf, mul_comm (doubledMoment N k)]
     exact hu.trans (rho_upper hk hp)
 
