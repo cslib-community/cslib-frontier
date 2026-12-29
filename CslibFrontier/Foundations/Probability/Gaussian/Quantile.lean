@@ -41,8 +41,11 @@ is smooth on `(0, 1)` (`contDiffOn_gaussianQuantile`).
 * `ProbabilityTheory.strictMonoOn_gaussianQuantile`,
   `ProbabilityTheory.continuousAt_gaussianQuantile`,
   `ProbabilityTheory.continuousOn_gaussianQuantile`,
+  `ProbabilityTheory.tendsto_gaussianQuantile_nhdsGT_zero`,
+  `ProbabilityTheory.tendsto_gaussianQuantile_nhdsLT_one`,
   `ProbabilityTheory.hasDerivAt_gaussianQuantile`,
-  `ProbabilityTheory.contDiffOn_gaussianQuantile`: regularity of `Φ⁻¹` on `(0, 1)`.
+  `ProbabilityTheory.contDiffOn_gaussianQuantile`: regularity and endpoint limits of `Φ⁻¹` on
+  `(0, 1)`.
 -/
 
 public section
@@ -111,6 +114,26 @@ theorem continuousAt_gaussianQuantile {α : ℝ} (hα : α ∈ Ioo 0 1) :
 /-- `Φ⁻¹` is continuous on `(0, 1)`. -/
 theorem continuousOn_gaussianQuantile : ContinuousOn gaussianQuantile (Ioo 0 1) :=
   fun _ hα => (continuousAt_gaussianQuantile hα).continuousWithinAt
+
+/-- The standard Gaussian quantile tends to `-∞` as `α → 0⁺`. -/
+theorem tendsto_gaussianQuantile_nhdsGT_zero :
+    Tendsto gaussianQuantile (nhdsWithin 0 (Ioi 0)) atBot := by
+  refine tendsto_atBot.2 fun x => ?_
+  have h := gaussianReal_absolutelyContinuous' 0 one_ne_zero
+  have hx : Φ x ∈ Ioo 0 1 := ⟨cdf_pos h x, cdf_lt_one h x⟩
+  filter_upwards [Ioo_mem_nhdsGT hx.1, Ioo_mem_nhdsGT (zero_lt_one' ℝ)] with α hαx hα
+  exact (strictMonoOn_gaussianQuantile.monotoneOn hα hx hαx.2.le).trans_eq
+    (gaussianQuantile_cdf x)
+
+/-- The standard Gaussian quantile tends to `+∞` as `α → 1⁻`. -/
+theorem tendsto_gaussianQuantile_nhdsLT_one :
+    Tendsto gaussianQuantile (nhdsWithin 1 (Iio 1)) atTop := by
+  refine tendsto_atTop.2 fun x => ?_
+  have h := gaussianReal_absolutelyContinuous' 0 one_ne_zero
+  have hx : Φ x ∈ Ioo 0 1 := ⟨cdf_pos h x, cdf_lt_one h x⟩
+  filter_upwards [Ioo_mem_nhdsLT hx.2, Ioo_mem_nhdsLT (zero_lt_one' ℝ)] with α hαx hα
+  exact (gaussianQuantile_cdf x).symm.trans_le
+    (strictMonoOn_gaussianQuantile.monotoneOn hx hα hαx.1.le)
 
 /-- The **derivative of `Φ⁻¹`**: `(Φ⁻¹)' α = 1 / φ (Φ⁻¹ α)` for `α ∈ (0, 1)`, where `φ` is the
 standard Gaussian density. -/

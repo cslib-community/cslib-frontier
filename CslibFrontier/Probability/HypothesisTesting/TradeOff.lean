@@ -90,14 +90,14 @@ private theorem integrable_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ]
     Integrable φ μ :=
   Integrable.of_mem_Icc 0 1 hφm.aemeasurable (Filter.Eventually.of_forall fun ω => ⟨hφ0 ω, hφ1 ω⟩)
 
-/-- A measurable randomized test `φ : Ω → [0, 1]` has expectation at most `1` under any
-probability measure. -/
-theorem integral_le_one_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ] {φ : Ω → ℝ}
-    (hφm : Measurable φ) (hφ0 : ∀ ω, 0 ≤ φ ω) (hφ1 : ∀ ω, φ ω ≤ 1) :
+private theorem integral_le_one_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ] {φ : Ω → ℝ}
+    (hφ1 : ∀ ω, φ ω ≤ 1) :
     ∫ ω, φ ω ∂μ ≤ 1 := by
-  calc ∫ ω, φ ω ∂μ ≤ ∫ _ω, (1 : ℝ) ∂μ :=
-        integral_mono (integrable_of_bounds hφm hφ0 hφ1) (integrable_const 1) hφ1
-    _ = 1 := by simp
+  by_cases hi : Integrable φ μ
+  · calc ∫ ω, φ ω ∂μ ≤ ∫ _ω, (1 : ℝ) ∂μ := integral_mono hi (integrable_const 1) hφ1
+      _ = 1 := by simp
+  · rw [integral_undef hi]
+    exact zero_le_one
 
 private theorem tradeOff_eq_zero_of_neg (P Q : Measure Ω) {α : ℝ} (hα : ¬ 0 ≤ α) :
     tradeOff P Q α = 0 := by
@@ -113,8 +113,8 @@ private theorem tradeOffSet_bddBelow (P Q : Measure Ω) [IsProbabilityMeasure Q]
     BddBelow {β : ℝ | ∃ φ : Ω → ℝ, Measurable φ ∧ (∀ ω, 0 ≤ φ ω) ∧ (∀ ω, φ ω ≤ 1) ∧
       (∫ ω, φ ω ∂P) ≤ α ∧ β = 1 - ∫ ω, φ ω ∂Q} := by
   refine ⟨0, ?_⟩
-  rintro β ⟨φ, hφm, hφ0, hφ1, -, rfl⟩
-  linarith [integral_le_one_of_bounds (μ := Q) hφm hφ0 hφ1]
+  rintro β ⟨φ, _, _, hφ1, -, rfl⟩
+  linarith [integral_le_one_of_bounds (μ := Q) hφ1]
 
 private theorem tradeOffSet_nonempty (P Q : Measure Ω) {α : ℝ} (hα : 0 ≤ α) :
     {β : ℝ | ∃ φ : Ω → ℝ, Measurable φ ∧ (∀ ω, 0 ≤ φ ω) ∧ (∀ ω, φ ω ≤ 1) ∧
@@ -160,8 +160,8 @@ theorem le_tradeOff_iff (P Q : Measure Ω) [IsProbabilityMeasure Q] {α y : ℝ}
 theorem tradeOff_nonneg (P Q : Measure Ω) [IsProbabilityMeasure Q] (α : ℝ) :
     0 ≤ tradeOff P Q α := by
   by_cases hα : 0 ≤ α
-  · exact (le_tradeOff_iff P Q hα).mpr fun φ hφm hφ0 hφ1 _ =>
-      sub_nonneg.mpr (integral_le_one_of_bounds hφm hφ0 hφ1)
+  · exact (le_tradeOff_iff P Q hα).mpr fun φ _ _ hφ1 _ =>
+      sub_nonneg.mpr (integral_le_one_of_bounds hφ1)
   · rw [tradeOff_eq_zero_of_neg P Q hα]
 
 /-- `tradeOff P Q α ≤ 1` for every `α : ℝ` (witnessed by `φ = 0` for `0 ≤ α`, and `sInf ∅ = 0`
@@ -332,7 +332,7 @@ theorem tradeOff_bind_ge (P Q : Measure Ω) [IsProbabilityMeasure Q]
   rw [integral_bind_of_bounds P hK hφm hφ0 hφ1] at hP
   rw [integral_bind_of_bounds Q hK hφm hφ0 hφ1]
   exact tradeOff_le_of_test P Q (measurable_integral_bind hK hφm hφ0)
-    (fun _ => integral_nonneg hφ0) (fun _ => integral_le_one_of_bounds hφm hφ0 hφ1) hP
+    (fun _ => integral_nonneg hφ0) (fun _ => integral_le_one_of_bounds hφ1) hP
 
 /-- Tensoring both distributions with the same independent probability measure `R` leaves the
 trade-off function unchanged ([DongRothSu2022, Proposition D.1(3), p. 50]). -/
@@ -413,13 +413,6 @@ theorem tradeOff_eq_of_neymanPearson {ν : Measure Ω} {P Q : Measure Ω}
     · simp [heq]
     · rw [hhi ω hgt]
       exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hφ1 ω)) (sub_nonneg.mpr hgt.le)
-  have hint_diff : Integrable (fun ω => (φ ω - ψ ω) * (q ω - c * p ω)) ν := by
-    have heq : (fun ω => (φ ω - ψ ω) * (q ω - c * p ω)) =
-        fun ω => (φ ω * q ω - ψ ω * q ω) - (c * (φ ω * p ω) - c * (ψ ω * p ω)) := by
-      funext ω
-      ring
-    rw [heq]
-    exact (hφq.sub hψq).sub ((hφp.const_mul c).sub (hψp.const_mul c))
   have hle0 : ∫ ω, (φ ω - ψ ω) * (q ω - c * p ω) ∂ν ≤ 0 :=
     integral_nonpos hpt
   have hexpand : ∫ ω, (φ ω - ψ ω) * (q ω - c * p ω) ∂ν =
@@ -527,7 +520,7 @@ theorem tradeOffInv_le_tradeOff_swap {Ω : Type*} [MeasurableSpace Ω]
     tradeOffInv f α ≤ tradeOff P Q α := by
   rw [le_tradeOff_iff P Q hα.1]
   intro φ hφm hφ0 hφ1 hP
-  have hQ0 : 0 ≤ 1 - ∫ ω, φ ω ∂Q := sub_nonneg.mpr (integral_le_one_of_bounds hφm hφ0 hφ1)
+  have hQ0 : 0 ≤ 1 - ∫ ω, φ ω ∂Q := sub_nonneg.mpr (integral_le_one_of_bounds hφ1)
   have hQ1 : 1 - ∫ ω, φ ω ∂Q ≤ 1 := by
     have hQ0 : 0 ≤ ∫ ω, φ ω ∂Q := integral_nonneg hφ0
     linarith
@@ -669,7 +662,7 @@ theorem approxClose_iff_tradeOff_ge (P Q : Measure Ω) [IsProbabilityMeasure P]
   · intro h α hα
     rw [le_tradeOff_iff P Q hα.1]
     intro φ hφm hφ0 hφ1 hP
-    have hQ1 : 1 - ∫ ω, φ ω ∂Q ≥ 0 := sub_nonneg.mpr (integral_le_one_of_bounds hφm hφ0 hφ1)
+    have hQ1 : 1 - ∫ ω, φ ω ∂Q ≥ 0 := sub_nonneg.mpr (integral_le_one_of_bounds hφ1)
     have hQP := integral_le_exp_mul_add_of_measureReal_le (fun A hA => (h A hA).2) hφm hφ0 hφ1
     have h1m := integral_le_exp_mul_add_of_measureReal_le (fun A hA => (h A hA).1)
       (φ := fun ω => 1 - φ ω) (measurable_const.sub hφm) (fun ω => sub_nonneg.mpr (hφ1 ω))
@@ -902,7 +895,7 @@ theorem tradeOff_ge_comp_of_ge {Ω : Type*} [MeasurableSpace Ω]
   rw [le_tradeOff_iff P R hα.1]
   intro φ hφm hφ0 hφ1 hP
   have hQ0 : 0 ≤ ∫ ω, φ ω ∂Q := integral_nonneg hφ0
-  have hQ1 : ∫ ω, φ ω ∂Q ≤ 1 := integral_le_one_of_bounds hφm hφ0 hφ1
+  have hQ1 : ∫ ω, φ ω ∂Q ≤ 1 := integral_le_one_of_bounds hφ1
   have hf_le : f α ≤ 1 - ∫ ω, φ ω ∂Q := (hf α hα).trans (tradeOff_le_of_test P Q hφm hφ0 hφ1 hP)
   have hf_nonneg : 0 ≤ 1 - f α := by linarith [hQ0]
   have hf_le_one : 1 - f α ≤ 1 := by linarith [hf0 α hα]

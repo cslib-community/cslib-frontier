@@ -60,7 +60,7 @@ This module develops the pure-probability theory of `gaussianTradeOff`:
 public section
 
 open MeasureTheory ProbabilityTheory Set Filter
-open scoped ENNReal NNReal RealInnerProductSpace
+open scoped ENNReal NNReal
 
 namespace Cslib.Probability
 
@@ -356,30 +356,6 @@ theorem tradeOff_gaussianReal (m₁ m₂ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) {α
 
 /-! ### Continuity and symmetric trade-off structure of `gaussianTradeOff` -/
 
-private theorem tendsto_gaussianQuantile_one :
-    Tendsto gaussianQuantile (nhdsWithin 1 (Iio 1)) atTop := by
-  rw [tendsto_atTop]
-  intro M
-  have hlt : Φ M < 1 := cdf_lt_one (gaussianReal_absolutelyContinuous' 0 one_ne_zero) M
-  have hpos : 0 < Φ M := cdf_pos (gaussianReal_absolutelyContinuous' 0 one_ne_zero) M
-  have hmem : Ioo (Φ M) 1 ∈ nhdsWithin (1 : ℝ) (Iio 1) :=
-    mem_nhdsWithin.mpr ⟨Ioi (Φ M), isOpen_Ioi, hlt, fun _ h => ⟨h.1, h.2⟩⟩
-  refine mem_of_superset hmem fun u hu => ?_
-  have hq := strictMonoOn_gaussianQuantile.monotoneOn ⟨hpos, hlt⟩ ⟨hpos.trans hu.1, hu.2⟩ hu.1.le
-  rwa [gaussianQuantile_cdf] at hq
-
-private theorem tendsto_gaussianQuantile_zero :
-    Tendsto gaussianQuantile (nhdsWithin 0 (Ioi 0)) atBot := by
-  rw [tendsto_atBot]
-  intro M
-  have hlt : Φ M < 1 := cdf_lt_one (gaussianReal_absolutelyContinuous' 0 one_ne_zero) M
-  have hpos : 0 < Φ M := cdf_pos (gaussianReal_absolutelyContinuous' 0 one_ne_zero) M
-  have hmem : Ioo 0 (Φ M) ∈ nhdsWithin (0 : ℝ) (Ioi 0) :=
-    mem_nhdsWithin.mpr ⟨Iio (Φ M), isOpen_Iio, hpos, fun _ h => ⟨h.2, h.1⟩⟩
-  refine mem_of_superset hmem fun u hu => ?_
-  have hq := strictMonoOn_gaussianQuantile.monotoneOn ⟨hu.1, hu.2.trans hlt⟩ ⟨hpos, hlt⟩ hu.2.le
-  rwa [gaussianQuantile_cdf] at hq
-
 /-- `gaussianTradeOff μ` is continuous on `[0, 1]`. -/
 theorem continuousOn_gaussianTradeOff (μ : ℝ) :
     ContinuousOn (gaussianTradeOff μ) (Icc (0 : ℝ) 1) := by
@@ -397,7 +373,8 @@ theorem continuousOn_gaussianTradeOff (μ : ℝ) :
         (hsub_cont.continuousAt (x := (0 : ℝ))).tendsto.mono_left
           (nhdsWithin_le_nhds (s := Ioo 0 1))
     exact ((tendsto_cdf_atTop (gaussianReal 0 1)).comp
-      (tendsto_atTop_add_const_right _ (-μ) (tendsto_gaussianQuantile_one.comp hsub))).congr'
+      (tendsto_atTop_add_const_right _ (-μ)
+        (tendsto_gaussianQuantile_nhdsLT_one.comp hsub))).congr'
       (eventually_nhdsWithin_of_forall fun x hx => (gaussianTradeOff_apply_of_mem_Ioo μ hx).symm)
   rcases hα.2.eq_or_lt with rfl | hα1
   · rw [continuousWithinAt_Icc_iff_Iic zero_lt_one, ← continuousWithinAt_Iio_iff_Iic,
@@ -411,7 +388,8 @@ theorem continuousOn_gaussianTradeOff (μ : ℝ) :
         (hsub_cont.continuousAt (x := (1 : ℝ))).tendsto.mono_left
           (nhdsWithin_le_nhds (s := Ioo 0 1))
     exact ((tendsto_cdf_atBot (gaussianReal 0 1)).comp
-      (tendsto_atBot_add_const_right _ (-μ) (tendsto_gaussianQuantile_zero.comp hsub))).congr'
+      (tendsto_atBot_add_const_right _ (-μ)
+        (tendsto_gaussianQuantile_nhdsGT_zero.comp hsub))).congr'
       (eventually_nhdsWithin_of_forall fun x hx => (gaussianTradeOff_apply_of_mem_Ioo μ hx).symm)
   · have hq : ContinuousAt (fun x : ℝ => gaussianQuantile (1 - x)) α :=
       (continuousAt_gaussianQuantile ⟨by linarith, by linarith⟩).comp hsub_cont.continuousAt
@@ -555,86 +533,6 @@ theorem gaussianDelta_lt_one (μ ε : ℝ) : gaussianDelta μ ε < 1 := by
 
 /-! ### Rotational invariance and Gaussian tensor-product composition -/
 
-/-- **Rotational invariance of two-dimensional unit-variance Gaussians**: an orthogonal rotation
-`(x, y) ↦ (c x + s y, -s x + c y)` with `c² + s² = 1` sends `𝒩(a, 1) × 𝒩(b, 1)` to
-`𝒩(c a + s b, 1) × 𝒩(-s a + c b, 1)`. -/
-theorem gaussianReal_prod_map_rot {c s : ℝ} (hcs : c ^ 2 + s ^ 2 = 1) (a b : ℝ) :
-    ((gaussianReal a 1).prod (gaussianReal b 1)).map
-        (fun p : ℝ × ℝ => (c * p.1 + s * p.2, -s * p.1 + c * p.2)) =
-      (gaussianReal (c * a + s * b) 1).prod (gaussianReal (-s * a + c * b) 1) := by
-  have hstd : ((gaussianReal 0 1).prod (gaussianReal 0 1)).map
-      (fun p : ℝ × ℝ => (c * p.1 + s * p.2, -s * p.1 + c * p.2)) =
-      (gaussianReal 0 1).prod (gaussianReal 0 1) := by
-    let u : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 ![c, s]
-    let v : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 ![-s, c]
-    have huv : ⟪u, v⟫ = 0 := by
-      simp [u, v, EuclideanSpace.inner_toLp_toLp, dotProduct, Fin.sum_univ_two]
-      ring
-    have hu : ‖u‖₊ ^ 2 = 1 := by
-      ext
-      simp only [NNReal.coe_pow, coe_nnNorm, NNReal.coe_one, norm_eq_sqrt_real_inner,
-        Real.sq_sqrt (real_inner_self_nonneg (x := u))]
-      simp only [u, EuclideanSpace.inner_toLp_toLp, star_trivial, dotProduct, Fin.sum_univ_two,
-        Matrix.cons_val_zero, Matrix.cons_val_one]
-      linarith
-    have hv : ‖v‖₊ ^ 2 = 1 := by
-      ext
-      simp only [NNReal.coe_pow, coe_nnNorm, NNReal.coe_one, norm_eq_sqrt_real_inner,
-        Real.sq_sqrt (real_inner_self_nonneg (x := v))]
-      simp only [v, EuclideanSpace.inner_toLp_toLp, star_trivial, dotProduct, Fin.sum_univ_two,
-        Matrix.cons_val_zero, Matrix.cons_val_one]
-      linarith
-    have hinner := stdGaussian_map_inner_prod huv
-    rw [hu, hv] at hinner
-    let e : (Fin 2 → ℝ) ≃ᵐ ℝ × ℝ := MeasurableEquiv.finTwoArrow
-    have hprod_pi : (Measure.pi fun _ : Fin 2 => gaussianReal 0 1).map e =
-        (gaussianReal 0 1).prod (gaussianReal 0 1) :=
-      (measurePreserving_finTwoArrow (gaussianReal 0 1)).map_eq
-    conv_lhs => rw [← hprod_pi]
-    rw [Measure.map_map (by fun_prop) e.measurable]
-    have hfn : ((fun p : ℝ × ℝ => (c * p.1 + s * p.2, -s * p.1 + c * p.2)) ∘ e) =
-        (fun x : EuclideanSpace ℝ (Fin 2) => (⟪u, x⟫, ⟪v, x⟫)) ∘ WithLp.toLp 2 := by
-      funext x
-      simp only [Function.comp_apply, e, MeasurableEquiv.finTwoArrow_apply, u, v,
-        EuclideanSpace.inner_toLp_toLp, star_trivial, dotProduct, Fin.sum_univ_two,
-        Matrix.cons_val_zero, Matrix.cons_val_one]
-      ext <;> ring
-    rw [hfn, ← Measure.map_map (by fun_prop) (by fun_prop),
-      (measurePreserving_toLp_pi_gaussianReal (Fin 2)).map_eq, hinner]
-  have hshift : (gaussianReal a 1).prod (gaussianReal b 1) =
-      ((gaussianReal 0 1).prod (gaussianReal 0 1)).map (Prod.map (· + a) (· + b)) := by
-    rw [← Measure.map_prod_map _ _ (by fun_prop) (by fun_prop), gaussianReal_map_add_const,
-      gaussianReal_map_add_const, zero_add, zero_add]
-  have hshift_rhs : (gaussianReal (c * a + s * b) 1).prod (gaussianReal (-s * a + c * b) 1) =
-      ((gaussianReal 0 1).prod (gaussianReal 0 1)).map
-        (Prod.map (· + (c * a + s * b)) (· + (-s * a + c * b))) := by
-    rw [← Measure.map_prod_map _ _ (by fun_prop) (by fun_prop), gaussianReal_map_add_const,
-      gaussianReal_map_add_const, zero_add, zero_add]
-  let rotFn : ℝ × ℝ → ℝ × ℝ := fun p => (c * p.1 + s * p.2, -s * p.1 + c * p.2)
-  have hrot_m : Measurable rotFn := by
-    unfold rotFn
-    fun_prop
-  calc ((gaussianReal a 1).prod (gaussianReal b 1)).map rotFn
-      = (((gaussianReal 0 1).prod (gaussianReal 0 1)).map
-          (Prod.map (· + a) (· + b))).map rotFn := by
-        rw [hshift]
-    _ = ((gaussianReal 0 1).prod (gaussianReal 0 1)).map (rotFn ∘ Prod.map (· + a) (· + b)) :=
-        Measure.map_map hrot_m (by fun_prop)
-    _ = ((gaussianReal 0 1).prod (gaussianReal 0 1)).map
-          (Prod.map (· + (c * a + s * b)) (· + (-s * a + c * b)) ∘ rotFn) := by
-        congr 1
-        funext ⟨x, y⟩
-        simp only [Function.comp_apply, Prod.map_apply, rotFn]
-        ext <;> ring
-    _ = (((gaussianReal 0 1).prod (gaussianReal 0 1)).map rotFn).map
-          (Prod.map (· + (c * a + s * b)) (· + (-s * a + c * b))) :=
-        (Measure.map_map (by fun_prop) hrot_m).symm
-    _ = ((gaussianReal 0 1).prod (gaussianReal 0 1)).map
-          (Prod.map (· + (c * a + s * b)) (· + (-s * a + c * b))) := by
-        rw [hstd]
-    _ = (gaussianReal (c * a + s * b) 1).prod (gaussianReal (-s * a + c * b) 1) :=
-        hshift_rhs.symm
-
 /-- **Gaussian tensor-product identity** ([DongRothSu2022, Proposition D.1(5), pp. 50–51]):
 `T(𝒩(0, 1) × 𝒩(0, 1), 𝒩(μ₁, 1) × 𝒩(μ₂, 1))(α) = G_{√(μ₁² + μ₂²)}(α)` for `α ∈ [0, 1]`. -/
 theorem tradeOff_prod_gaussianReal (μ₁ μ₂ : ℝ) {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
@@ -753,8 +651,9 @@ theorem tradeOff_prod_gaussianReal_le_compProd {Ω₁ Ω₂ : Type*} [Measurable
     exact h₁m.ennreal_ofReal.lintegral_kernel_prod_right'.ennreal_toReal
   have hsec_le : ∀ (M : Kernel Ω₁ Ω₂) [IsMarkovKernel M] (x : Ω₁),
       ∫ y, φ₁ (x, y) ∂(M x) ≤ 1 := fun M _ x =>
-    integral_le_one_of_bounds (h₁m.comp measurable_prodMk_left)
-      (fun y => h₁0 (x, y)) (fun y => h₁1 (x, y))
+    (integral_mono (Integrable.of_mem_Icc 0 1 (h₁m.comp measurable_prodMk_left).aemeasurable
+      (Eventually.of_forall fun y => ⟨h₁0 (x, y), h₁1 (x, y)⟩)) (integrable_const 1)
+      fun y => h₁1 (x, y)).trans_eq (by simp)
   let g : Ω₁ → ℝ := fun x => ∫ y, φ₁ (x, y) ∂(K x)
   have hg0 : ∀ x, 0 ≤ g x := fun x => integral_nonneg fun y => h₁0 (x, y)
   have hg1 : ∀ x, g x ≤ 1 := hsec_le K

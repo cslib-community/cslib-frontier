@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import CslibFrontier.Probability.HypothesisTesting.GaussianTradeOff
-import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 
 /-!
@@ -166,13 +165,11 @@ theorem approxDP_iff_fdp_approxDPTradeOff {Adj : D → D → Prop} (hsym : ∀ �
     exact ((approxClose_iff_tradeOff_ge (M x) (M y) ε δ).mpr (h hxy) A hA).1
 
 private theorem pmf_toOuterMeasure_le_iff_toMeasure_real_le {R : Type*} [MeasurableSpace R]
-    [DiscreteMeasurableSpace R] (p q : PMF R) {ε δ : ℝ} (hδ : 0 ≤ δ) (A : Set R) :
+    (p q : PMF R) {ε δ : ℝ} (hδ : 0 ≤ δ) {A : Set R} (hA : MeasurableSet A) :
     p.toOuterMeasure A ≤ ENNReal.ofReal (Real.exp ε) * q.toOuterMeasure A + ENNReal.ofReal δ ↔
       p.toMeasure.real A ≤ Real.exp ε * q.toMeasure.real A + δ := by
-  have hp : p.toMeasure A = p.toOuterMeasure A :=
-    p.toMeasure_apply_eq_toOuterMeasure_apply MeasurableSet.of_discrete
-  have hq : q.toMeasure A = q.toOuterMeasure A :=
-    q.toMeasure_apply_eq_toOuterMeasure_apply MeasurableSet.of_discrete
+  have hp : p.toMeasure A = p.toOuterMeasure A := p.toMeasure_apply_eq_toOuterMeasure_apply hA
+  have hq : q.toMeasure A = q.toOuterMeasure A := q.toMeasure_apply_eq_toOuterMeasure_apply hA
   rw [← hp, ← hq, ← ofReal_measureReal (μ := p.toMeasure) (s := A),
     ← ofReal_measureReal (μ := q.toMeasure) (s := A),
     ← ENNReal.ofReal_mul (Real.exp_pos ε).le,
@@ -180,21 +177,44 @@ private theorem pmf_toOuterMeasure_le_iff_toMeasure_real_le {R : Type*} [Measura
     ENNReal.ofReal_le_ofReal_iff
       (add_nonneg (mul_nonneg (Real.exp_pos ε).le measureReal_nonneg) hδ)]
 
+private theorem pmf_forall_toOuterMeasure_le_iff {R : Type*} [MeasurableSpace R]
+    [MeasurableSingletonClass R] (p q : PMF R) {ε δ : ℝ} (hδ : 0 ≤ δ) :
+    (∀ A : Set R,
+      p.toOuterMeasure A ≤ ENNReal.ofReal (Real.exp ε) * q.toOuterMeasure A + ENNReal.ofReal δ) ↔
+      (∀ A : Set R, MeasurableSet A →
+        p.toMeasure.real A ≤ Real.exp ε * q.toMeasure.real A + δ) := by
+  constructor
+  · intro h A hA
+    exact (pmf_toOuterMeasure_le_iff_toMeasure_real_le p q hδ hA).mp (h A)
+  · intro h A
+    let S : Set R := p.support ∪ q.support
+    let A' : Set R := A ∩ S
+    have hA' : MeasurableSet A' :=
+      ((p.support_countable.union q.support_countable).mono inter_subset_right).measurableSet
+    have hEq : ∀ r : PMF R, r.support ⊆ S → r.toOuterMeasure A' = r.toOuterMeasure A := by
+      intro r hr
+      rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+      congr 1
+      funext a
+      by_cases ha : a ∈ r.support
+      · by_cases hA_a : a ∈ A
+        · simp [A', hA_a, hr ha]
+        · simp [A', hA_a]
+      · have hr0 : r a = 0 := (PMF.apply_eq_zero_iff r a).mpr ha
+        simp [Set.indicator, hr0]
+    rw [← hEq p subset_union_left, ← hEq q subset_union_right]
+    exact (pmf_toOuterMeasure_le_iff_toMeasure_real_le p q hδ hA').mpr (h A' hA')
+
 /-- **Equivalence with canonical `PMF` `(ε, δ)`-DP** ([DongRothSu2022, Proposition 2.5, p. 8]):
 for symmetric adjacency and `0 ≤ δ`, `DifferentiallyPrivate Adj M ε (ENNReal.ofReal δ)` holds if
 and only if `x ↦ (M x).toMeasure` is `approxDPTradeOff ε δ`-DP. -/
 theorem differentiallyPrivate_iff_fdp_approxDPTradeOff {R : Type*} [MeasurableSpace R]
-    [DiscreteMeasurableSpace R] {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y → Adj y x)
+    [MeasurableSingletonClass R] {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : D → PMF R} {ε δ : ℝ} (hδ : 0 ≤ δ) :
     DifferentiallyPrivate Adj M ε (ENNReal.ofReal δ) ↔
       FDP Adj (fun x => (M x).toMeasure) (approxDPTradeOff ε δ) := by
   rw [← approxDP_iff_fdp_approxDPTradeOff hsym ε δ]
-  constructor
-  · intro h x y hxy A _
-    exact (pmf_toOuterMeasure_le_iff_toMeasure_real_le (M x) (M y) hδ A).mp (h hxy A)
-  · intro h x y hxy A
-    exact (pmf_toOuterMeasure_le_iff_toMeasure_real_le (M x) (M y) hδ A).mpr
-      (h hxy A MeasurableSet.of_discrete)
+  exact forall₃_congr fun x y _ => pmf_forall_toOuterMeasure_le_iff (M x) (M y) hδ
 
 /-- **Dual to primal** ([DongRothSu2022, Proposition 2.11, p. 11]): for a nonempty index family
 `{(ε i, δ i)}_{i : I}` with `0 ≤ ε i` and `0 ≤ δ i` and symmetric adjacency, `M` satisfies
@@ -238,7 +258,7 @@ theorem fdp_iff_forall_approxDP {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, 
 
 /-- `PMF` specialization of primal–dual equivalence ([DongRothSu2022, Proposition 2.12, p. 11]). -/
 theorem fdp_toMeasure_iff_forall_differentiallyPrivate {R : Type*} [MeasurableSpace R]
-    [DiscreteMeasurableSpace R] {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y → Adj y x)
+    [MeasurableSingletonClass R] {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : D → PMF R} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f) :
     FDP Adj (fun x => (M x).toMeasure) f ↔
       ∀ ε ≥ (0 : ℝ), DifferentiallyPrivate Adj M ε
@@ -249,12 +269,7 @@ theorem fdp_toMeasure_iff_forall_differentiallyPrivate {R : Type*} [MeasurableSp
     have h0 := le_tradeOffConj hf.1 (-Real.exp ε) ⟨le_rfl, zero_le_one⟩
     have hf0 : f 0 ≤ 1 := (hf.1.2.2.2 0 ⟨le_rfl, zero_le_one⟩).2.trans_eq (sub_zero 1)
     linarith
-  constructor
-  · intro h x y hxy A
-    exact (pmf_toOuterMeasure_le_iff_toMeasure_real_le (M x) (M y) hδ0 A).mpr
-      (h hxy A MeasurableSet.of_discrete)
-  · intro h x y hxy A _
-    exact (pmf_toOuterMeasure_le_iff_toMeasure_real_le (M x) (M y) hδ0 A).mp (h hxy A)
+  exact forall₃_congr fun x y _ => (pmf_forall_toOuterMeasure_le_iff (M x) (M y) hδ0).symm
 
 end PrimalDual
 
@@ -334,7 +349,7 @@ theorem gaussianDP_iff_forall_approxDP {Adj : D → D → Prop} (hsym : ∀ ⦃x
 /-- `PMF` specialization of exact `μ`-GDP to `(ε, δ)`-DP equivalence
 ([DongRothSu2022, Corollary 2.13, p. 11]). -/
 theorem gaussianDP_toMeasure_iff_forall_differentiallyPrivate {R : Type*} [MeasurableSpace R]
-    [DiscreteMeasurableSpace R] {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y → Adj y x)
+    [MeasurableSingletonClass R] {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : D → PMF R} {μ : ℝ} (hμ : 0 < μ) :
     GaussianDP Adj (fun x => (M x).toMeasure) μ ↔
       ∀ ε ≥ (0 : ℝ), DifferentiallyPrivate Adj M ε (ENNReal.ofReal (gaussianDelta μ ε)) := by

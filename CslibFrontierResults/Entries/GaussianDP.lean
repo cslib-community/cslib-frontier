@@ -92,6 +92,7 @@ register_result "dong-roth-su-gaussian-tradeoff" where
   corollaries := [
     Cslib.Probability.gaussianTradeOff_comp,
     Cslib.Probability.gaussianTradeOff_group,
+    Cslib.Probability.tradeOff_prod_gaussianReal_le_compProd,
     Cslib.Probability.tradeOff_prod_gaussianTradeOff_ge
   ]
   review := .agentReviewed
@@ -159,7 +160,8 @@ register_result "dong-roth-su-fdp-gaussian-dp" where
     tradeOffConj, tradeOffGroup, gaussianTradeOff, and gaussianDelta; published JRSS-B \
     pagination not inspected."
   scope := "Measure-valued mechanisms M : D → Measure Ω over arbitrary (D, Adj) with explicit \
-    bridges to discrete PMF mechanisms via PMF.toMeasure and Cslib.Privacy.DifferentiallyPrivate. \
+    bridges to discrete PMF mechanisms over any [MeasurableSingletonClass R] via PMF.toMeasure \
+    and Cslib.Privacy.DifferentiallyPrivate. \
     FDP leaves IsTradeOffFunction f and symmetry of Adj unbundled; Propositions 2.4, 2.5, 2.11, \
     2.12, and Corollary 2.13 assume symmetric Adj explicitly; \
     differentiallyPrivate_iff_fdp_approxDPTradeOff requires 0 ≤ δ (guarding ENNReal.ofReal δ); \
