@@ -606,4 +606,73 @@ theorem outputs_toZetaChannel (y : ℤ → α) :
 
 end FullChannel
 
+/-! ### Bounds and convexity of the positions of an instance -/
+
+namespace AnySchema
+
+/-- An instance at time `n` is the instance at time `0`, shifted by `n`. -/
+theorem toInst_eq_toInst_zero (y : AnySchema α) (n i : ℤ) :
+    y.toInst n i = y.toInst 0 (i - n) := by
+  rcases y with (w | s) | s | y <;>
+    simp only [toInst, sub_zero, sub_nonneg, zero_sub, sub_nonpos, neg_sub]
+
+/-- The positions of the word schema are bounded above: it is finite (possibly empty) or
+left-infinite. -/
+def HasRightEnd : AnySchema α → Prop
+  | ofSchema (.fin _) => True
+  | ofSchema (.inf _) => False
+  | neg _ => True
+  | bi _ => False
+
+/-- The positions of the word schema are bounded below: it is finite (possibly empty) or
+right-infinite. -/
+def HasLeftEnd : AnySchema α → Prop
+  | ofSchema (.fin _) => True
+  | ofSchema (.inf _) => True
+  | neg _ => False
+  | bi _ => False
+
+/-- The positions of an instance are bounded above exactly for `HasRightEnd`. -/
+theorem bddAbove_inDom_iff (y : AnySchema α) (n : ℤ) :
+    BddAbove {i | y.InDom n i} ↔ y.HasRightEnd := by
+  rcases y with (w | s) | s | y <;> simp only [HasRightEnd, iff_true, iff_false]
+  · exact ⟨n + w.length, fun i hi => le_of_lt hi.2⟩
+  · rintro ⟨B, hB⟩
+    have : max n (B + 1) ≤ B := hB (show n ≤ max n (B + 1) from le_max_left _ _)
+    omega
+  · exact ⟨n, fun i hi => hi⟩
+  · rintro ⟨B, hB⟩
+    have : B + 1 ≤ B := hB (show (bi y).InDom n (B + 1) from trivial)
+    omega
+
+/-- The positions of an instance are bounded below exactly for `HasLeftEnd`. -/
+theorem bddBelow_inDom_iff (y : AnySchema α) (n : ℤ) :
+    BddBelow {i | y.InDom n i} ↔ y.HasLeftEnd := by
+  rcases y with (w | s) | s | y <;> simp only [HasLeftEnd, iff_true, iff_false]
+  · exact ⟨n, fun i hi => hi.1⟩
+  · exact ⟨n, fun i hi => hi⟩
+  · rintro ⟨B, hB⟩
+    have : B ≤ min n (B - 1) := hB (show min n (B - 1) ≤ n from min_le_left _ _)
+    omega
+  · rintro ⟨B, hB⟩
+    have : B ≤ B - 1 := hB (show (bi y).InDom n (B - 1) from trivial)
+    omega
+
+/-- The positions of an instance form a convex set. -/
+theorem ordConnected_inDom (y : AnySchema α) (n : ℤ) : Set.OrdConnected {i | y.InDom n i} := by
+  refine ⟨fun a ha b hb x hx => ?_⟩
+  rcases y with (w | s) | s | y <;> simp only [Set.mem_Icc, Set.mem_ofPred_eq, InDom] at ha hb hx ⊢
+  · omega
+  · omega
+  · omega
+
+/-- Two word schemata have the same type of index set exactly when both or neither are bounded
+above and both or neither are bounded below. -/
+theorem sameIndex_iff {y y' : AnySchema α} : FullChannel.SameIndex y' y ↔
+    ((y'.HasRightEnd ↔ y.HasRightEnd) ∧ (y'.HasLeftEnd ↔ y.HasLeftEnd)) := by
+  rcases y with (w | s) | s | y <;> rcases y' with (w' | s') | s' | y' <;>
+    simp [FullChannel.SameIndex, HasRightEnd, HasLeftEnd]
+
+end AnySchema
+
 end Cslib.Language

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.AnySchemaPlacement
-public import Mathlib.Order.Int.ConditionallyCompleteOrder
+import Mathlib.Order.Int.ConditionallyCompleteOrder
 
 /-!
 # The deletion channels on word schemata of all index sets are P-channels
@@ -23,7 +23,8 @@ Given a factorization `φ` of the input and a deletion `g` from the input onto t
 output factorization `φ'` has the index set of `φ`; its factor `φ'(k)` lists the letters of the
 output that come from letters of `φ(k)`. Factors of `φ'` may be empty.
 
-* `AnySchema.withFactors`: the factorization with the index set of `φ` and given factors.
+The output factorization is built with `AnySchema.withFactors` (module ChannelsAnySchemaPChannel).
+
 * `FullChannel.deletionCut`: the position of the output where the letters coming from the input
   positions from `p` on start.
 * `FullChannel.deletionWords`: the words read off the output between consecutive cuts.
@@ -44,7 +45,7 @@ output that come from letters of `φ(k)`. Factors of `φ'` may be empty.
   Formal Languages, Vol. 1, Ch. 8, §§3–4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
@@ -52,78 +53,11 @@ variable {α : Type*}
 
 namespace AnySchema
 
-/-- The factorization with the index set of `φ` and the factors `w k`. -/
-def withFactors {β γ : Type*} (φ : AnySchema β) (w : ℤ → γ) : AnySchema γ :=
-  match φ with
-  | ofSchema (.fin L) => ofSchema (.fin ((List.range L.length).map fun k : ℕ => w (k : ℤ)))
-  | ofSchema (.inf _) => ofSchema (.inf ⟨fun k => w k⟩)
-  | neg _ => neg ⟨fun k => w (-(k : ℤ))⟩
-  | bi _ => bi w
-
-theorem inDom_withFactors {β γ : Type*} (φ : AnySchema β) (w : ℤ → γ) (i : ℤ) :
-    (φ.withFactors w).InDom 0 i ↔ φ.InDom 0 i := by
-  rcases φ with (L | s) | s | y <;> simp [withFactors, InDom]
-
-theorem get_withFactors {β γ : Type*} [Inhabited γ] (φ : AnySchema β) (w : ℤ → γ) {i : ℤ}
-    (hi : φ.InDom 0 i) : (φ.withFactors w).get i = w i := by
-  rcases φ with (L | s) | s | y <;> simp only [InDom, zero_add] at hi <;>
-    simp only [withFactors, get, toInst, sub_zero, zero_sub]
-  · simp [hi.1, show i.toNat < L.length by omega, Int.toNat_of_nonneg hi.1]
-  · simp [hi, Int.toNat_of_nonneg hi]
-  · simp only [hi, ite_true, Option.getD_some]
-    change w (-((-i).toNat : ℤ)) = w i
-    rw [show -((-i).toNat : ℤ) = i by omega]
-  · rfl
-
-theorem forall_withFactors {β γ : Type*} (φ : AnySchema β) (w : ℤ → γ) {p : γ → Prop}
-    (h : ∀ i, φ.InDom 0 i → p (w i)) : (φ.withFactors w).Forall p := by
-  rcases φ with (L | s) | s | y
-  · simp only [withFactors, Forall, WordSchema.Forall, List.mem_map, List.mem_range]
-    rintro _ ⟨k, hk, rfl⟩
-    exact h k ⟨by omega, by omega⟩
-  · exact fun k => h k (show (0 : ℤ) ≤ k by omega)
-  · exact fun k => h _ (show -(k : ℤ) ≤ 0 by omega)
-  · exact fun i => h i trivial
-
-theorem Forall.get_mem {β : Type*} [Inhabited β] {φ : AnySchema β} {p : β → Prop}
-    (h : φ.Forall p) {i : ℤ} (hi : φ.InDom 0 i) : p (φ.get i) := by
-  rcases φ with (L | s) | s | y <;> simp only [InDom, zero_add] at hi
-  · have hL : i.toNat < L.length := by omega
-    simp only [get, toInst, sub_zero, hi.1, ite_true, List.getElem?_eq_getElem hL,
-      Option.getD_some]
-    exact h _ (List.getElem_mem hL)
-  · simp only [get, toInst, sub_zero, hi, ite_true, Option.getD_some]
-    exact h _
-  · simp only [get, toInst, zero_sub, hi, ite_true, Option.getD_some]
-    exact h _
-  · exact h _
-
-theorem exists_inDom_of_ne_nil {β : Type*} {φ : AnySchema β} (h : φ ≠ nil) :
-    ∃ k, φ.InDom 0 k := by
-  rcases φ with ((_ | ⟨a, L⟩) | s) | s | y
-  · exact absurd rfl h
-  · exact ⟨0, by simp [InDom]⟩
-  · exact ⟨0, le_rfl⟩
-  · exact ⟨0, le_rfl⟩
-  · exact ⟨0, trivial⟩
-
-theorem IsBlock.congr {β γ : Type*} {φ : AnySchema β} {ψ : AnySchema γ}
-    (h : ∀ i, φ.InDom 0 i ↔ ψ.InDom 0 i) {b : Block} (hb : φ.IsBlock b) : ψ.IsBlock b := by
-  rcases b with ⟨s, p⟩ | s | s | c
-  · exact ⟨hb.1, fun k hk => (h _).mp (hb.2 k hk)⟩
-  · exact fun k => (h _).mp (hb k)
-  · exact fun k => (h _).mp (hb k)
-  · exact fun i => (h _).mp (hb i)
-
-theorem IsBlock.zero_mem_dom {β : Type*} {φ : AnySchema β} {b : Block} (hb : φ.IsBlock b) :
-    0 ∈ b.dom := by
+private theorem IsBlock.zero_mem_dom {β : Type*} {φ : AnySchema β} {b : Block}
+    (hb : φ.IsBlock b) : 0 ∈ b.dom := by
   rcases b with ⟨s, p⟩ | s | s | c
   · exact ⟨le_rfl, by exact_mod_cast hb.1⟩
   all_goals simp [Block.dom]
-
-theorem flatten_segment_fin_one [Inhabited α] (φ : AnySchema (List α)) (k : ℤ) :
-    (φ.segment (.fin k 1)).flatten = ofSchema (.fin (φ.get k)) := by
-  simp [segment, flatten, WordSchema.flatten]
 
 end AnySchema
 
@@ -137,24 +71,6 @@ section Cut
 
 variable {E : Set ℤ} {g : ℤ → ℤ}
 
-private theorem le_of_strictMonoOn' (hE : E.OrdConnected) (hg : StrictMonoOn g E) {i : ℤ}
-    (hi : i ∈ E) : ∀ k : ℕ, i + k ∈ E → g i + k ≤ g (i + k)
-  | 0, _ => by simp
-  | k + 1, hk => by
-    have e : i + ((k + 1 : ℕ) : ℤ) = i + k + 1 := by omega
-    rw [e] at hk ⊢
-    have hk' : i + k ∈ E := hE.out hi hk ⟨by omega, by omega⟩
-    have := hg hk' hk (by omega)
-    have := le_of_strictMonoOn' hE hg hi k hk'
-    omega
-
-private theorem add_sub_le (hE : E.OrdConnected) (hg : StrictMonoOn g E) {i j : ℤ} (hi : i ∈ E)
-    (hj : j ∈ E) (hij : i ≤ j) : g i + (j - i) ≤ g j := by
-  have := le_of_strictMonoOn' hE hg hi (j - i).toNat
-    (by rwa [show i + ((j - i).toNat : ℤ) = j by omega])
-  rw [show i + ((j - i).toNat : ℤ) = j by omega] at this
-  omega
-
 open Classical in
 /-- The first position `i ∈ E` with `p ≤ g i`, or the position after `E` if there is none. For
 a deletion `g`, the positions of the output before `deletionCut E g p` are those that come from
@@ -167,7 +83,7 @@ private theorem bddBelow_cut (hE : E.OrdConnected) (hg : StrictMonoOn g E) {p : 
   obtain ⟨i₀, hi₀, hp⟩ := h
   refine ⟨i₀ - (g i₀ - p), fun i ⟨hi, hpi⟩ => ?_⟩
   rcases le_total i i₀ with hle | hle
-  · have := add_sub_le hE hg hi hi₀ hle
+  · have := add_sub_le_of_strictMonoOn hE hg hi hi₀ hle
     omega
   · omega
 
@@ -180,7 +96,7 @@ private theorem bddAbove_of_not_exists (hE : E.OrdConnected) (hg : StrictMonoOn 
   have h₀ := h i₀ hi₀
   rcases le_total i i₀ with hle | hle
   · omega
-  · have := add_sub_le hE hg hi₀ hi hle
+  · have := add_sub_le_of_strictMonoOn hE hg hi₀ hi hle
     have := h i hi
     omega
 
@@ -308,8 +224,9 @@ theorem IsDeletionOf.restrict {D : Set ℤ} {g : ℤ → ℤ} {f' f : ℤ → Op
 omit [Inhabited α] in
 /-- A deletion between two placements of words gives a deletion between word schemata that place
 the same words. -/
-theorem mem_outputs_deletion_of_isPlacement {m l : ℕ} {u u' : ℤ → List α} {J : Set ℤ} {k₀ : ℤ}
-    (hk₀ : k₀ ∈ J) {d d' e e' : ℤ → ℤ} {G G' : ℤ → Option α} {z z' : AnySchema α} {t t' : ℤ}
+private theorem mem_outputs_deletion_of_isPlacement {m l : ℕ} {u u' : ℤ → List α} {J : Set ℤ}
+    {k₀ : ℤ} (hk₀ : k₀ ∈ J) {d d' e e' : ℤ → ℤ} {G G' : ℤ → Option α} {z z' : AnySchema α}
+    {t t' : ℤ}
     (h : IsPlacement u J d G) (h' : IsPlacement u' J d' G')
     (hz : IsPlacement u J e (z.toInst t)) (hz' : IsPlacement u' J e' (z'.toInst t'))
     {D : Set ℤ} (hD : IsWindowedInt m l D) {g : ℤ → ℤ} (hd : IsDeletionOf D g G' G) :

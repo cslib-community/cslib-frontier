@@ -13,14 +13,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Shared word-level gate execution, PPT simulator, and oracle gate loop
@@ -452,12 +451,9 @@ private theorem eval_simGate {n N b d : ℕ}
   cases g with
   | switch _ _ _ =>
     cases b0
-    · simp only [Switch.simGate, simGateDet, ProbComp.eval_pure]
-      exact (PMF.map_const _ _).symm
-    · simp [Switch.simGate, simGateDet, ProbComp.eval_uniform]
-  | _ =>
-    simp only [Switch.simGate, simGateDet, ProbComp.eval_pure]
-    exact (PMF.map_const _ _).symm
+    · simp only [Switch.simGate, simGateDet, PMF.map, rhl_inline, PMF.bind_const]
+    · simp only [Switch.simGate, simGateDet, PMF.map, rhl_inline, ProbComp.eval_uniform]
+  | _ => simp only [Switch.simGate, simGateDet, PMF.map, rhl_inline, PMF.bind_const]
 
 private def simGatesDet {n N b d : ℕ}
     (H : (Fin (d + 1) → ZMod (2 ^ (b + 1))) → ℕ → (Fin (d + 1) → ZMod (2 ^ (b + 1))))
@@ -482,16 +478,18 @@ private theorem eval_simGates {n N b d : ℕ}
         (PMF.uniformOfFintype (Fin gs.length → Fin (d + 1) → ZMod (2 ^ (b + 1)))).map
           (fun seeds => simGatesDet H col i gs bs A seeds)
   | _, [], [], _, _ => by
-    simp only [Switch.simGates, simGatesDet, ProbComp.eval_pure]
-    exact (PMF.map_const _ _).symm
+    simp only [Switch.simGates, simGatesDet, PMF.map, rhl_inline, PMF.bind_const]
   | _, [], _ :: _, _, hbs => by simp at hbs
   | _, _ :: _, [], _, hbs => by simp at hbs
   | i, g :: gs, b0 :: bs, A, hbs => by
     have ih := eval_simGates H col (i + 1) gs bs
-    simp only [Switch.simGates, ProbComp.eval_bind, eval_simGate, ProbComp.eval_pure,
-      List.length_cons, ih _ (by simpa using hbs), PMF.bind_map]
-    relabel_uniform Fin.consEquiv
-      (fun _ : Fin (gs.length + 1) => Fin (d + 1) → ZMod (2 ^ (b + 1))) with r
+    simp only [Switch.simGates, eval_simGate, List.length_cons, ih _ (Nat.succ.inj hbs), rhl_inline]
+    simp only [← Function.comp_def PMF.pure, PMF.bind_pure_comp,
+      Probability.PMF.uniformOfFintype_bind_map]
+    rhl_prob_le
+    rhl_rnd using Fin.consEquiv
+      (fun _ : Fin (gs.length + 1) => Fin (d + 1) → ZMod (2 ^ (b + 1)))
+    rhl_pure
 
 private theorem simLoop_eq_simGatesDet {b d n N : ℕ} (hash : List Bool → List Bool → List Bool)
     (coins : List Bool)
@@ -514,24 +512,27 @@ private theorem simLoop_eq_simGatesDet {b d n N : ℕ} (hash : List Bool → Lis
   have hfa := List.mapM_eq_some_iff_forall₂.mp hmap
   clear hmap
   induction hfa generalizing bs st A with
-  | nil => simp [simGatesDet]
+  | nil => simp only [List.zip_nil_left, List.foldl_nil, simGatesDet, List.map_nil, List.append_nil]
   | cons hg _ ih =>
     cases bs with
-    | nil => simp at hbs
+    | nil => exact absurd hbs (Nat.succ_ne_zero _).symm
     | cons b0 bs =>
       obtain ⟨hmats, hrel'⟩ :=
         stepGateState_rel hash hrel hg (r := seeds 0)
           (rLbl := BitString.listRow ((d + 1) * (b + 1)) (n + st.mats.length) coins)
           (fun _ => by
             rw [show BitString.listRow ((d + 1) * (b + 1)) (n + st.mats.length) coins =
-                switchLabelBits b d (seeds 0) by simpa using hseeds 0,
+                switchLabelBits b d (seeds 0) by
+                  simpa only [Fin.val_zero, Nat.add_zero] using hseeds 0,
               switchLabelOfWord_switchLabelBits])
       rw [List.zip_cons_cons, List.foldl_cons,
-        ih (by simpa using hbs) hrel' (seeds := fun j => seeds j.succ) fun j => by
+        ih (Nat.succ.inj (by simpa only [List.length_cons] using hbs)) hrel'
+          (seeds := fun j => seeds j.succ) fun j => by
           simpa only [show (stepGateState b d n hash st _ b0 _).mats.length = st.mats.length + 1
             by grind, Fin.val_succ, Nat.add_assoc, Nat.add_comm 1 j.val] using hseeds j.succ,
         hmats]
-      simp [simGatesDet, List.append_assoc]
+      simp only [simGatesDet, List.map_cons, List.append_assoc, List.singleton_append,
+        List.length_append, List.length_singleton]
 
 private def splitSimCoinsEquiv (b d n m : ℕ) :
     (Fin (n + m) → Fin (d + 1) → ZMod (2 ^ (b + 1))) ≃
@@ -581,43 +582,34 @@ theorem eval_switchSimWord (ringBits labelDims : ℕ → ℕ)
       (ProbComp.eval (Switch.simulate S (hashAt (ringBits k) (labelDims k) hash)
         (colOf (ringBits k) (labelDims k)) (ch.controls (ringBits k)))).map
         (wordViewOf (ringBits k) (labelDims k)) := by
-  let b := ringBits k
-  let d := labelDims k
   have heq_len : S.gates.length = ch.gates.length :=
     (List.mapM_eq_some_iff_forall₂.mp (toSystem_eq_some_gates hs)).length_eq.symm
-  have hctrls : (ch.controls b).length = S.gates.length := by
-    simp [SwitchChallenge.controls, heq_len]
-  have hsim : (ProbComp.eval (Switch.simulate S (hashAt b d hash) (colOf b d)
-      (ch.controls b))).map (wordViewOf b d) =
-      (PMF.uniformOfFintype
-        ((Fin ch.numInputs → Fin (d + 1) → ZMod (2 ^ (b + 1))) ×
-        (Fin S.gates.length → Fin (d + 1) → ZMod (2 ^ (b + 1))))).map fun p =>
-        ⟨(simGatesDet (hashAt b d hash) (colOf b d) 0 S.gates (ch.controls b)
-            (Sum.elim p.1 0) p.2).map (wordMaterialOf b d),
-          List.ofFn fun i => switchLabelBits b d (p.1 i)⟩ := by
-    simp only [Switch.simulate, ProbComp.eval_uniform, eval_simGates _ _ _ _ _ _ hctrls, pmf_norm]
-    exact Probability.PMF.uniformOfFintype_bind_map
-      (fun a a_1 => wordViewOf b d
-        ⟨simGatesDet (hashAt b d hash) (colOf b d) 0 S.gates (ch.controls b) (Sum.elim a 0) a_1,
-          a⟩)
-  rw [hsim]
-  simp only [switchSimWord, ProbComp.eval_map, BitString.eval_sampleList]
-  conv_lhs =>
-    rw [show simViewWord b d hash (ch.toSimInput b) =
-      (fun p : (Fin ch.numInputs → Fin (d + 1) → ZMod (2 ^ (b + 1))) ×
-          (Fin ch.gates.length → Fin (d + 1) → ZMod (2 ^ (b + 1))) =>
-        ⟨(simGatesDet (hashAt b d hash) (colOf b d) 0 S.gates (ch.controls b)
-            (Sum.elim p.1 0) (fun j => p.2 (j.cast heq_len))).map (wordMaterialOf b d),
-          List.ofFn fun i => switchLabelBits b d (p.1 i)⟩) ∘
-        (splitSimCoinsEquiv b d ch.numInputs ch.gates.length) ∘
+  have hctrls : (ch.controls (ringBits k)).length = S.gates.length := by
+    simp only [SwitchChallenge.controls, List.length_map, heq_len]
+  simp only [switchSimWord, BitString.eval_sampleList, Switch.simulate, ProbComp.eval_uniform,
+    eval_simGates _ _ _ _ _ _ hctrls, rhl_inline]
+  simp only [← Function.comp_def PMF.pure, PMF.bind_pure_comp,
+    Probability.PMF.uniformOfFintype_bind_map]
+  rw [show simViewWord (ringBits k) (labelDims k) hash (ch.toSimInput (ringBits k)) =
+      (fun p : (Fin ch.numInputs → Fin (labelDims k + 1) → ZMod (2 ^ (ringBits k + 1))) ×
+          (Fin ch.gates.length → Fin (labelDims k + 1) → ZMod (2 ^ (ringBits k + 1))) =>
+        wordViewOf (ringBits k) (labelDims k)
+          ⟨simGatesDet (hashAt (ringBits k) (labelDims k) hash) (colOf (ringBits k) (labelDims k))
+            0 S.gates (ch.controls (ringBits k)) (Sum.elim p.1 0)
+            (fun j => p.2 (j.cast heq_len)), p.1⟩) ∘
+        (splitSimCoinsEquiv (ringBits k) (labelDims k) ch.numInputs ch.gates.length) ∘
         (fun coins (i : Fin (ch.numInputs + ch.gates.length)) =>
-          switchLabelOfWord b d (BitString.listRow ((d + 1) * (b + 1)) i.val coins)) from
-      funext (simViewWord_toSimInput_eq b d hash ch hs heq_len)]
-    simp only [SwitchChallenge.toSimInput]
-    rw [← PMF.map_comp, ← PMF.map_comp, uniformList_map_switchLabelOfWord]
-  relabel_uniform ((splitSimCoinsEquiv b d ch.numInputs ch.gates.length).trans
+          switchLabelOfWord (ringBits k) (labelDims k)
+            (BitString.listRow ((labelDims k + 1) * (ringBits k + 1)) i.val coins)) from
+      funext (simViewWord_toSimInput_eq (ringBits k) (labelDims k) hash ch hs heq_len)]
+  simp only [SwitchChallenge.toSimInput]
+  rw [← PMF.map_comp, ← PMF.map_comp, uniformList_map_switchLabelOfWord]
+  rhl_prob_le
+  rhl_rnd using (splitSimCoinsEquiv (ringBits k) (labelDims k) ch.numInputs ch.gates.length).trans
     (Equiv.prodCongr (Equiv.refl _)
-      (Equiv.piCongrLeft' (fun _ => Fin (d + 1) → ZMod (2 ^ (b + 1))) (finCongr heq_len.symm))))
+      (Equiv.piCongrLeft' (fun _ => Fin (labelDims k + 1) → ZMod (2 ^ (ringBits k + 1)))
+        (finCongr heq_len.symm)))
+  rhl_pure
 
 /-! ### Certified word-level oracle gate loop -/
 
@@ -685,10 +677,9 @@ theorem isCostBounded_runWordSwitchGates (b d t : ℕ) (hash : List Bool → Lis
     (ch : SwitchChallenge) (coins : List Bool) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (tweakCost b d t))
       (runWordSwitchGates b d hash ch coins) 1 := by
-  unfold runWordSwitchGates
-  refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (isCostBounded_iterate_wordGateStep hash b d ch t ch.gates.length _)).mono ?_
-  simp
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (isCostBounded_iterate_wordGateStep hash b d ch t ch.gates.length _)).mono
+    (by simp only [List.length_nil, Nat.zero_le, ↓reduceIte, le_rfl])
 
 private abbrev OracleCtx := (ℕ × ℕ) × SwitchChallenge
 
@@ -845,7 +836,7 @@ private theorem runWith_wordGateStep {State : Type} {b d : ℕ} {ch : SwitchChal
     obtain ⟨hmats, hrel'⟩ :=
       stepGateState_rel hash hrel hg (isOpen := false) (r := 0) (rLbl := []) (fun h => nomatch h)
     simp only [wordGateStep, hget, hcond, Bool.false_eq_true, ↓reduceIte, hred,
-      ProbOracleComp.runWith_pure, pmf_norm]
+      ProbOracleComp.runWith_pure, rhl_inline]
     rw [gateState_eq_of_mats hmats]
     exact hcont _ _ _ s hrel'
   rcases toGate?_eq_some_cases hg with
@@ -863,7 +854,7 @@ private theorem runWith_wordGateStep {State : Type} {b d : ℕ} {ch : SwitchChal
         (y := ⟨g.out, ho⟩) rfl
       simp only [wordGateStep, hget, hk1, decide_true, hopen, Bool.and_self, ↓reduceIte,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, reduceGate, hctrl0,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, hreq, pmf_norm]
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, hreq, rhl_inline]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, s'⟩ _ => ?_
       simp only [Prod.map_apply, id_eq]
       obtain ⟨hmats, hrel'⟩ := stepGateState_rel hash hrel hg (isOpen := true)
@@ -895,14 +886,15 @@ private theorem runWith_switchReductionLoop {State : Type} {b d : ℕ} {ch : Swi
   have hfa := List.mapM_eq_some_iff_forall₂.mp hmap
   clear hmap
   induction hfa generalizing matsPrefix labels A s with
-  | nil => simp [reduceGates, OracleComp.iterate_zero, ProbOracleComp.runWith_pure, pmf_norm]
+  | nil => simp only [List.length_nil, reduceGates, OracleComp.iterate_zero,
+      ProbOracleComp.runWith_pure, rhl_inline, List.map_nil, List.append_nil, Prod.map_apply, id_eq]
   | @cons g _ gs _ hg _ ih =>
     have hget : ch.gates.getD matsPrefix.length (WordSwitchGate.join (.inl 0) (.inl 0)) = g := by
       have h0 := congrArg (fun xs => xs[0]?) hdrop
       simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at h0
       simp [List.getD_eq_getElem?_getD, h0]
     simp only [List.length_cons, OracleComp.iterate_succ_bind, ProbOracleComp.runWith_bind,
-      reduceGates, pmf_norm]
+      reduceGates, rhl_inline]
     refine runWith_wordGateStep (st := ⟨labels, matsPrefix⟩) oracle hash hrel hg hget s
       fun m A' labels' s' hrel' => ?_
     have hdrop' : ch.gates.drop (matsPrefix ++ [wordMaterialOf b d m]).length = gs := by
@@ -911,7 +903,7 @@ private theorem runWith_switchReductionLoop {State : Type} {b d : ℕ} {ch : Swi
     have hrec := ih hdrop' hrel' s'
     simp only [List.length_append, List.length_singleton] at hrec
     simpa only [ProbOracleComp.runWith_pure, List.map_cons, List.append_assoc,
-      List.singleton_append, PMF.map, pmf_norm] using hrec
+      List.singleton_append, PMF.map, rhl_inline] using hrec
 
 /-- Running `runWordSwitchGates` against any stateful word oracle `oracle` matches running typed
 `Switch.reduceGates` against `oracle` queried through `(codec b d).encodeQuery` with replies decoded
@@ -953,17 +945,12 @@ theorem eval_runWordSwitchGates {b d : ℕ} {ch : SwitchChallenge}
   have hdec : (fun q u => (wordO ((codec b d).encodeQuery q) u).map fun p =>
       (switchLabelOfWord b d p.1, p.2)) = fun q u => (ProbComp.eval (O q)).map (·, u) := by
     funext q u
-    simp only [wordO, functionOracle_codec_encodeQuery, ProbComp.eval_map, PMF.map_comp,
-      Function.comp_def, switchLabelOfWord_switchLabelBits]
+    simp only [wordO, functionOracle_codec_encodeQuery, rhl_inline,
+      switchLabelOfWord_switchLabelBits]
   have h := congrArg (PMF.map Prod.fst)
     (runWith_runWordSwitchGates (d := d) wordO hash hmap coins ())
-  rw [hdec, ProbOracleComp.runWith_memoryless, ProbOracleComp.runWith_memoryless,
-    PMF.map_comp, PMF.map_comp, PMF.map_comp] at h
-  have h1 : (Prod.fst ∘ fun x : List WordMaterial => (x, ())) = id := rfl
-  have h2 : ((Prod.fst ∘ fun p : List (Material (Fin (d + 1) → ZMod (2 ^ (b + 1)))) × Unit =>
-      (p.1.map (wordMaterialOf b d), p.2)) ∘ fun x => (x, ())) =
-      List.map (wordMaterialOf b d) := rfl
-  rw [h1, h2, PMF.map_id] at h
-  simpa only [ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret] using h
+  rw [hdec, ProbOracleComp.runWith_memoryless, ProbOracleComp.runWith_memoryless] at h
+  simpa only [rhl_inline, PMF.map, ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret]
+    using h
 
 end Cslib.Crypto.Garbling.Switch

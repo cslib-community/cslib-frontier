@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationL
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
-# Remark 4.1 over P-channels
+# Remark 4.1 over P-channels of the `𝓘(X^{≤ω})` model
 
 [JurgensenKonstantinidis1997, Remark 4.1, p. 538] states, without proof, that under the
 hypotheses of Definition 4.4 (`η ∈ {*, ≤ω}`), if `K` is right `(γ, η)`-decodable then the
@@ -882,12 +882,12 @@ theorem exists_isPChannel_not_isAdmissibleForTail_of_isRightDecodableLeOmega {d 
 /-! ### What holds over every channel -/
 
 /-- **[JurgensenKonstantinidis1997, Remark 4.1]**, `η = *`, up to the times (original
-correction): over every channel, under the hypotheses of Definition 4.4, right
+weakening): over every channel, under the hypotheses of Definition 4.4, right
 `(γ, *)`-decodability gives `u = u'`, and each factor of `(x)(w')`, as well as `x w'`, is an
 output on the corresponding factor of `(u)(w)` at some times. This is the reading of the
 paragraph after the remark; that all three hold at the times at which `x w'` is received, as
-`γ`-admissibility asks, fails for some P-channels
-(`exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable`). -/
+`γ`-admissibility asks, fails for some P-channels of the `𝓘(X^{≤ω})` model
+(`Channel.IsPChannel`; `exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable`). -/
 theorem IsRightDecodable.mem_outputs {γ : Channel α} {K : Set (List α)} {d : ℕ}
     (h : γ.IsRightDecodable K d) {w w' x y u u' : List α} {v : List (List α)}
     (hw : WordSchema.fin w ∈ finMessages K) (hu : u ∈ K) (hu' : u' ∈ K) (hv : v.length = d)
@@ -899,7 +899,7 @@ theorem IsRightDecodable.mem_outputs {γ : Channel α} {K : Set (List α)} {d : 
   exact ⟨rfl, by simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp), hw', hxw⟩
 
 /-- **[JurgensenKonstantinidis1997, Remark 4.1]**, `η = ≤ω`, up to the times (original
-correction): the analogue of `IsRightDecodable.mem_outputs` for finite or right-infinite `w`
+weakening): the analogue of `IsRightDecodable.mem_outputs` for finite or right-infinite `w`
 and `w'`. -/
 theorem IsRightDecodableLeOmega.mem_outputs {γ : Channel α} {K : Set (List α)} {d : ℕ}
     (h : γ.IsRightDecodableLeOmega K d) {w w' : WordSchema α} {x y u u' : List α}
