@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Regularity
-import Mathlib.Basic.Complex.Basic
+import Mathlib.Basic.Complex.BigOperators
 
 /-!
 # Exact Fourier expansion and exponential regularity of `mod₃`
@@ -159,22 +159,15 @@ private theorem re_omega3_zpow_sum (x : ι → Bool) :
       card_univ, prod_one_add, powerset_univ]
     congr 1
     refine sum_congr rfl fun S _ => ?_
-    rw [prod_mul_distrib, prod_mul_distrib, prod_const, prod_const, chi_eq_prod_signVal]
-    have hofReal : (∏ i ∈ S, (signVal (x i) : ℂ)) = ((∏ i ∈ S, signVal (x i) : ℝ) : ℂ) := by
-      induction S using Finset.induction_on with
-      | empty => simp
-      | insert a s ha ih => simp [prod_insert ha, ih]
-    rw [hofReal, Complex.ofReal_mul, Complex.ofReal_pow]
+    rw [prod_mul_distrib, prod_mul_distrib, prod_const, prod_const, chi_eq_prod_signVal,
+      ← Complex.ofReal_prod, Complex.ofReal_mul, Complex.ofReal_pow]
     ring
   have h1 : (-1 / 2 : ℂ) ^ Fintype.card ι = (((-1 / 2 : ℝ) ^ Fintype.card ι : ℝ) : ℂ) := by
     push_cast
     rfl
   rw [hprod, h1, Complex.re_ofReal_mul]
   congr 1
-  rw [show (∑ S : Finset ι, (-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ)).re =
-      ∑ S : Finset ι, ((-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ)).re from
-    map_sum Complex.reAddGroupHom _ _]
-  rw [sum_filter]
+  rw [Complex.re_sum, sum_filter]
   refine sum_congr rfl fun S _ => ?_
   rw [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero, re_neg_I_pow]
   split_ifs <;> ring

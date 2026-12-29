@@ -75,12 +75,17 @@ strings modulo two. -/
 def powering (bits : F ≃+ BitString m) (n : ℕ) (s : F × F) : BitString n :=
   fun i => bits (s.1 ^ (i : ℕ)) ⬝ᵥ bits s.2
 
+/-- Decoding a `2 * m`-bit seed into a pair of field elements `(r, s) ∈ F × F` via
+`Fin.appendEquiv` and `bits : F ≃+ BitString m`. -/
+def poweringSeedEquiv (bits : F ≃+ BitString m) : BitString (2 * m) ≃ F × F :=
+  ((Equiv.arrowCongr (finCongr (two_mul m)) (Equiv.refl Bool)).trans
+    (Fin.appendEquiv m m).symm).trans
+    (Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
+
 /-- The powering sample space taking a `2 * m`-bit seed, split into its first `m` bits and last
-`m` bits and decoded through `bits : F ≃+ BitString m`. -/
+`m` bits and decoded through `poweringSeedEquiv bits`. -/
 def poweringBits (bits : F ≃+ BitString m) (n : ℕ) (s : BitString (2 * m)) : BitString n :=
-  powering bits n
-    (bits.symm fun i : Fin m => s ⟨i.val, by omega⟩,
-     bits.symm fun i : Fin m => s ⟨m + i.val, by omega⟩)
+  powering bits n (poweringSeedEquiv bits s)
 
 variable (bits : F ≃+ BitString m) {n : ℕ}
 
@@ -154,30 +159,40 @@ theorem isSmallBias_powering :
   exact_mod_cast card_filter_sum_pow_eq_zero_le (F := F) hS
 
 omit [Fintype F] in
+/-- Transporting a small-bias bound from `F × F` with `Fintype.card F = 2 ^ m` to uniform
+`2 * m`-bit seeds via `poweringSeedEquiv bits` and an output index equivalence `eOut : κ ≃ ι`. -/
+theorem isSmallBias_comp_poweringSeedEquiv {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] {ε : ℝ} (bits : F ≃+ BitString m)
+    {g : F × F → ι → Bool} (eOut : κ ≃ ι)
+    (hg : ∀ [Fintype F], Fintype.card F = 2 ^ m →
+      IsSmallBias ε ((PMF.uniformOfFintype (F × F)).map g)) :
+    IsSmallBias ε
+      ((PMF.uniformOfFintype (BitString (2 * m))).map
+        fun s k => g (poweringSeedEquiv bits s) (eOut k)) := by
+  let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
+  have hcard : Fintype.card F = 2 ^ m := by
+    rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  intro S hS
+  have h := hg hcard (S.map eOut.toEmbedding) hS.map
+  rw [bias_uniformOfFintype_map] at h ⊢
+  have hchi (x : BitString (2 * m)) :
+      chi ℝ S (fun k => g (poweringSeedEquiv bits x) (eOut k)) =
+        chi ℝ (S.map eOut.toEmbedding) (g (poweringSeedEquiv bits x)) := by
+    simp [chi, prod_map]
+  rw [Finset.expect_congr rfl fun x _ => hchi x,
+    Fintype.expect_equiv (poweringSeedEquiv bits)
+      (fun x => chi ℝ (S.map eOut.toEmbedding) (g (poweringSeedEquiv bits x)))
+      (fun s => chi ℝ (S.map eOut.toEmbedding) (g s)) fun _ => rfl]
+  exact h
+
+omit [Fintype F] in
 /-- **The bit-string powering space has small bias**: mapping uniform `2 * m`-bit seeds through
 `poweringBits bits n` yields an `((n - 1) / 2 ^ m)`-biased distribution. -/
 theorem isSmallBias_poweringBits (n : ℕ) :
     IsSmallBias (((n - 1 : ℕ) : ℝ) / 2 ^ m)
-      ((PMF.uniformOfFintype (BitString (2 * m))).map (poweringBits bits n)) := by
-  let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
-  have hcard : Fintype.card F = 2 ^ m := by
-    rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  let e : BitString (2 * m) ≃ F × F :=
-    ((Equiv.arrowCongr (finCongr (two_mul m)) (Equiv.refl Bool)).trans
-      ((Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl Bool)).trans
-        (Equiv.sumArrowEquivProdArrow _ _ _))).trans
-      (Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
-  have hcomp : poweringBits bits n = powering bits n ∘ e := by
-    funext s
-    dsimp only [Function.comp_apply, poweringBits]
-    congr 1
-  intro S hS
-  have h := isSmallBias_powering bits (n := n) S hS
-  rw [bias_uniformOfFintype_map, hcard] at h
-  push_cast at h
-  rwa [hcomp, bias_uniformOfFintype_map, Fintype.expect_equiv e
-    (fun s => chi ℝ S ((powering bits n ∘ e) s)) (fun s => chi ℝ S (powering bits n s))
-    fun _ => rfl]
+      ((PMF.uniformOfFintype (BitString (2 * m))).map (poweringBits bits n)) :=
+  isSmallBias_comp_poweringSeedEquiv bits (Equiv.refl (Fin n)) fun hcard => by
+    simpa [hcard] using isSmallBias_powering bits (n := n)
 
 /-- **Small-bias spaces from the powering construction**: for every `m ≠ 0` there is a map from
 `2 m` bits to `n` bits whose image of the uniform distribution is `((n - 1) / 2 ^ m)`-biased. -/

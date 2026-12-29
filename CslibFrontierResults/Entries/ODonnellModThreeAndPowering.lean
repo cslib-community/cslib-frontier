@@ -48,12 +48,16 @@ register_result "odonnell-aghp-powering-refinements" where
     Cslib.BitString.isSmallBias_blockPowering,
     Cslib.BitString.isSmallBias_blockPoweringBits,
     Cslib.BitString.exists_isSmallBias_blockPowering,
-    Cslib.BitString.exists_isSmallBias_blockPowering_sub_two_zpow
+    Cslib.BitString.exists_isSmallBias_blockPowering_sub_two_zpow,
+    Cslib.BitString.isSmallBias_blockPoweringPos,
+    Cslib.BitString.isSmallBias_blockPoweringPosBits,
+    Cslib.BitString.exists_isSmallBias_blockPoweringPos_two_zpow
   ]
   scope := "Refinements of the Alon–Goldreich–Håstad–Peralta powering small-bias construction \
     over finite fields of size 2^ℓ. Part (a) sharpens the bias bound from 2^(-t) to \
     2^(-t) - 2^(-ℓ) whenever n ≤ 2^(ℓ - t) and t ≤ ℓ (with ℓ ≠ 0 for the existential version). \
-    Part (b) defines the basis-block powering map y_{i,j} = ⟨bits (v j * r^i), bits s⟩ \
-    stretching 2ℓ uniform bits to nℓ bits with bias at most (n - 1) / 2^ℓ (hence at most \
-    2^(-t) - 2^(-ℓ) ≤ 2^(-t) when n ≤ 2^(ℓ - t) and t ≤ ℓ, for all n, ℓ : ℕ), proved as \
-    distributional statements without certified arithmetic time."
+    Part (b) formalizes both the literal Exercise 6.23(b) map using Theorem 6.30's powers 1..n \
+    (blockPoweringPos / blockPoweringPosBits, achieving bias at most n / 2^ℓ ≤ 2^(-t)) and the \
+    combined 6.23(a)+(b) variant using powers 0..n-1 (blockPowering / blockPoweringBits, \
+    achieving bias at most (n - 1) / 2^ℓ ≤ 2^(-t) - 2^(-ℓ)), stretching 2ℓ uniform bits to nℓ \
+    output bits as distributional statements without certified arithmetic time."
