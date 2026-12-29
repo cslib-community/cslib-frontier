@@ -11132,6 +11132,9 @@ Read in the arXiv edition on 2026-12-27: §2.6, pp. 66–67, Exercise 2.56 (corr
 Read in the arXiv edition on 2026-12-27: §2.6, p. 67, Exercise 2.58 (extending Fourier analysis on the Boolean cube to vector-valued functions `f : {-1, 1}^n → V` over real normed and inner-product spaces `V`).
 [VectorValuedFourier](../CslibFrontier/Foundations/BooleanAnalysis/VectorValuedFourier.lean) separates the three settings: general real vector spaces (Fourier expansion/uniqueness, `derivativeV`, `coordExpectV`, `coordLaplacianV`, `laplacianV`, `noiseOpV`, and scalar agreement at `V = ℝ`), general real seminormed spaces (`‖f̂(S)‖ ≤ ‖f‖_1`, `‖f(x)‖ ≤ ∑ ‖f̂(S)‖`, `L^p` contraction of `T_ρ`, `influenceV`/`totalInfluenceV` definitions and scalar agreement, and an `ℓ^∞(ℝ²)` counterexample to Parseval), and real inner-product spaces (Plancherel, Parseval, variance, spectral influence identities, Laplacian–influence, Poincaré inequality, `T_ρ` self-adjointness, and noise stability).
 
+§6.1, p. 145, Fact 6.8, and §6.6, pp. 163–164, Exercises 6.3 and 6.5(a–h): [StableInfluenceSeparations](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluenceSeparations.lean) proves the random-function expected stable influence `(1 - δ/2)^n / (2 - δ)` for `δ ≠ 2`, the nonconstant `k`-junta notable-coordinate bound `(1/2 - δ/2)^(k - 1) / k`, and all eight pseudorandomness comparisons and separations (requiring positive dimension in parts (b)–(c) and `0 ≤ ε` in part (g)).
+§6.6, p. 164, Exercise 6.7: [InnerProductSupport](../CslibFrontier/Probability/SmallBias/InnerProductSupport.lean) defines the uniform distribution on the support of `IP_{2m}` for `0 < m` and proves that every nonempty character has exact bias magnitude `2^(-m) / (1 - 2^(-m))`, characterizing `IsSmallBias ε`.
+
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
 
