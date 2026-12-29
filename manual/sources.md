@@ -10576,6 +10576,10 @@ The same identity yields the centered quadratic formula in CutoffStein and contr
 [ProjectionMoments](../CslibFrontier/Foundations/Probability/Gaussian/ProjectionMoments.lean) reduces the absolute first moment and all natural powers of a Gaussian projection to scalar Gaussian moments, including the zero direction.
 [ProjectionShift](../CslibFrontier/Foundations/Probability/Gaussian/ProjectionShift.lean) gives bounds of `2 B ‖u‖ ‖v‖` and `4 B ‖u‖² ‖v‖` for a test bounded in absolute value by B, shift v and respective weights `⟪u,G⟫` and `⟪u,G⟫² − ‖u‖²`.
 The [registry](../CslibFrontierResults/Entries/ODonnellProjectionShift.lean) records the general translation estimate and both projection bounds.
+[CutoffComparison](../CslibFrontier/Foundations/Probability/Gaussian/CutoffComparison.lean) applies the quadratic estimate when f is the difference of the cutoff averages at `t y + z` under two finite Borel measures within δ on measurable convex events.
+For any convex K and nonzero noise scale s the absolute value of the expectation of `(f(sG + a) − f(sG + b)) (⟪u,G⟫² − ‖u‖²)` is then at most `4δ ‖u‖² ‖a − b‖/|s|`.
+The linear estimate gives a derivative Lipschitz bound of `2/r²` for the cutoff of K averaged at `T G + z` when T is a linear map admitting the same controlled lifts as above and G is standard Gaussian in its domain.
+The [registry](../CslibFrontierResults/Entries/ODonnellCutoffComparison.lean) records both width-independent estimates.
 The general third-moment estimate in Theorem 5.38 remains open in this formalization.
 Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
 [HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
