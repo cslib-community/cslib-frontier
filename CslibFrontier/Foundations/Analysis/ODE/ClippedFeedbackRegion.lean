@@ -74,8 +74,9 @@ namespace IsRailLaw
 
 variable {r lo hi : ℝ} {g : ℝ → ℝ}
 
-/-- The generalized sector condition: if the voltage `v` exceeds `a` by at most the distance `d` of
-`v₀` from the rails, then the current has the sign of `a - v₀`, and drops at most `a - v₀`. -/
+/-- The generalized sector condition. The voltage changes by `s` from `v₀`, which is at least `d`
+away from the rails. If `s` differs from `a` by at most `d`, the current is zero or has the sign of
+`a`, and drops at most `|a|` over `r`. -/
 theorem mul_sub_nonpos (h : IsRailLaw r lo hi g) {v₀ d s a : ℝ} (hlo : lo + d ≤ v₀)
     (hhi : v₀ + d ≤ hi) (hs : |s - a| ≤ d) : g (v₀ + s) * (r * g (v₀ + s) - a) ≤ 0 := by
   obtain ⟨h₁, h₂⟩ := abs_le.1 hs

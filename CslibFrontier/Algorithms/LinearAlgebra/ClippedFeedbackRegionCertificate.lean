@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.ClippedFeedbackRegion
-import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -55,6 +54,8 @@ structure ClipRegionCert where
 
 namespace ClipRegionCert
 
+open FormProduct (pairRow formEval_pairRow)
+
 variable {n m : ℕ} (c : ClipRegionCert) (G : RatLTI n m m) (r d : List ℚ)
 
 /-- The products whose sum is `((C z) k + (H z) k) ^ 2 - d k ^ 2 * zᵀ P z`. -/
@@ -64,19 +65,16 @@ variable {n m : ℕ} (c : ClipRegionCert) (G : RatLTI n m m) (r d : List ℚ)
     ⟨List.ofFn fun j : Fin n => if j = i then -d.getD k 0 ^ 2 else 0,
       List.ofFn fun j : Fin n => rowsEntry c.P i j⟩
 
-/-- The coefficients of a linear form of the state and the clamp currents. -/
-@[expose] def stateCurrentRow (a : Fin n → ℚ) (b : Fin m → ℚ) : List ℚ := List.ofFn a ++ List.ofFn b
-
 /-- The products whose sum is half the left-hand side of the decrease of the storage, in the
 variables `(z, w)`. -/
 @[expose] def rateProducts : List FormProduct :=
   let CA := rowsMul m n n G.C G.A
   let CB := rowsMul m n m G.C G.B
   (List.ofFn fun i : Fin n => ⟨List.ofFn fun j : Fin n => rowsEntry c.P i j,
-      stateCurrentRow (fun j : Fin n => rowsEntry G.A i j) fun j : Fin m => rowsEntry G.B i j⟩) ++
+      pairRow (fun j : Fin n => rowsEntry G.A i j) fun j : Fin m => rowsEntry G.B i j⟩) ++
   List.ofFn fun k : Fin m =>
-    ⟨stateCurrentRow (n := n) 0 fun j : Fin m => if j = k then -1 else 0,
-      stateCurrentRow
+    ⟨pairRow (n := n) 0 fun j : Fin m => if j = k then -1 else 0,
+      pairRow
         (fun j : Fin n => c.energy.getD k 0 * rowsEntry CA k j -
           c.sector.getD k 0 * rowsEntry c.H k j)
         fun j : Fin m => c.energy.getD k 0 * rowsEntry CB k j +
@@ -92,12 +90,6 @@ the recomputed forms are negative. -/
     FormProduct.checkNeg (n + m) (c.rateProducts G r) c.rate []
 
 /-! ### Soundness -/
-
-private theorem formEval_stateCurrentRow (a : Fin n → ℚ) (b : Fin m → ℚ) (z : Fin n → ℝ)
-    (w : Fin m → ℝ) : formEval (stateCurrentRow a b) (Fin.append z w) =
-      ∑ j, (a j : ℝ) * z j + ∑ j, (b j : ℝ) * w j := by
-  rw [formEval, Fin.sum_univ_add]
-  simp [stateCurrentRow, List.getD_eq_getElem?_getD, List.getElem?_append]
 
 variable {c G r d}
 
@@ -127,7 +119,7 @@ private theorem sum_rateProducts (z : Fin n → ℝ) (w : Fin m → ℝ) :
   have hunit (k : Fin m) (a : ℚ) : ∑ j, ((if j = k then a else 0 : ℚ) : ℝ) * w j = a * w k := by
     simp [apply_ite, ite_mul]
   simp only [rateProducts, List.map_append, List.sum_append, List.map_ofFn, List.sum_ofFn,
-    Function.comp, formEval_stateCurrentRow, formEval_ofFn_append, dotProduct]
+    Function.comp, formEval_pairRow, formEval_ofFn_append, dotProduct]
   rw [sub_eq_add_neg, ← Finset.sum_neg_distrib]
   refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun i _ => ?_)
     (Finset.sum_congr rfl fun k _ => ?_)
@@ -149,13 +141,7 @@ theorem exists_isRegionStorage_of_check (h : c.check G r d = true) :
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨-, hP⟩, hk⟩, hr⟩ := h
   have hpos := c.storage.posDef_of_checkPosDef hP
-  obtain ⟨δ, hδ, hle⟩ := Cslib.ForMathlib.exists_pos_forall_mul_sq_norm_le
-    (f := fun ξ : Fin (n + m) → ℝ => -((c.rateProducts G r).map fun p =>
-      formEval p.left ξ * formEval p.right ξ).sum)
-    (Continuous.neg (continuous_list_sum _ fun p _ => by unfold formEval; fun_prop))
-    (fun a ξ => by
-      simp only [formEval_smul, mul_mul_mul_comm a, ← pow_two, List.sum_map_mul_left, mul_neg])
-    fun ξ hξ => neg_pos.2 (FormProduct.sum_neg_of_checkNeg hr hξ)
+  obtain ⟨δ, hδ, hle⟩ := FormProduct.exists_mul_sq_norm_le_of_checkNeg hr
   refine ⟨δ, hpos, fun k => Rat.cast_nonneg.2 (hk k).1.1.1, fun k => Rat.cast_nonneg.2
     (hk k).1.1.2, fun k => Rat.cast_nonneg.2 (hk k).1.2, hδ, fun z k => ?_, fun z w => ?_⟩
   · rcases eq_or_ne z 0 with rfl | hz

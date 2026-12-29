@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.ClippedFeedbackConvergence
-import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -243,13 +242,7 @@ theorem exists_isMultiplier_of_check (h : c.check G g = true) :
   simp only [check, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨-, hs⟩, -⟩, -⟩, hsymm⟩, -⟩, hr⟩ := h
   have hS := signs hs
-  obtain ⟨δ, hδ, hle⟩ := Cslib.ForMathlib.exists_pos_forall_mul_sq_norm_le
-    (f := fun ξ : Fin (n + m + m) → ℝ => -((c.rateProducts G).map fun p =>
-      formEval p.left ξ * formEval p.right ξ).sum)
-    (Continuous.neg (continuous_list_sum _ fun p _ => by unfold formEval; fun_prop))
-    (fun a ξ => by
-      simp only [formEval_smul, mul_mul_mul_comm a, ← pow_two, List.sum_map_mul_left, mul_neg])
-    fun ξ hξ => neg_pos.2 (FormProduct.sum_neg_of_checkNeg hr hξ)
+  obtain ⟨δ, hδ, hle⟩ := FormProduct.exists_mul_sq_norm_le_of_checkNeg hr
   refine ⟨multiplier n m c.Q, fun k => ((c.eps.getD k 0 : ℚ) : ℝ),
     fun k => ((c.sigma.getD k 0 : ℚ) : ℝ), fun k => ((c.sector.getD k 0 : ℚ) : ℝ),
     fun k => ((c.popov.getD k 0 : ℚ) : ℝ), fun k => ((c.filter.getD k 0 : ℚ) : ℝ), δ, ?_,
