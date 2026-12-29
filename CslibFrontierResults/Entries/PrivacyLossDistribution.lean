@@ -58,7 +58,25 @@ register_result "pld-dominating-pairs-discretization" where
     Cslib.Privacy.pldDelta_pldPow_ceilGrid_le_shift,
     Cslib.Privacy.pldDelta_shift_le_pldPow_floorGrid
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-pld-accounting at commit \
+    995c06203d3b90703e883e5916f6f0b391293c48 (meaning hash f0e440be75086fda): SOURCE PASS \
+    against (1) Doroshenko, Ghazi, Kamath, Kumar, and Manurangsi, Connect the Dots: Tighter \
+    Discrete Approximations of Privacy Loss Distributions, arXiv:2207.04380v1 (July 10, 2022; \
+    19 pp.; SHA-256 8d6db1259b3a2ec14887b8b1ea41a0314b3de44df9741ba3613dcedc35f3a9cf; \
+    §§2.2–2.5 & App. A, pp. 3–4, 18), (2) Zhu, Dong, and Wang, Optimal Accounting of \
+    Differential Privacy via Characteristic Function, arXiv:2106.08567v3 (May 31, 2022; \
+    43 pp.; SHA-256 f8d1f56a3beda8c31ac6663c5dffc9108033670f1656d9a047d9343fd4686322; \
+    §§2, 4.1, Apps. C.2 & D, pp. 4, 6–7, 23–24, 34; PMLR pagination not inspected), and \
+    (3) Koskela, Jälkö, Prediger, and Honkela, Tight Differential Privacy for Discrete-Valued \
+    Mechanisms and for the Subsampled Gaussian Mechanism Using FFT, arXiv:2006.07134v3 \
+    (June 21, 2021; 41 pp.; SHA-256 \
+    92cca17862b15e92e51bfea77ce3d78a2ff9e18bde6cc9626473f03fe345cc94; §§3.1–3.3, 4.2 & \
+    Apps. A–B, pp. 3–5, 7, 24–26; PMLR pagination not inspected), opening privacyLoss, \
+    privacyLossDist, pldWeight, pldDelta, pldConv, pldConvRange, pldPow, HockeyStickDominates, \
+    IsDominatingPair, ProdPrefix, indepPrefix, ceilGrid, floorGrid, DifferentiallyPrivate, \
+    adaptiveComposition, hockeyStick, indepCoupling, and StochasticallyDominates."
   scope := "Discrete PMF mechanisms M : D → PMF R over arbitrary (D, Adj) (including asymmetric \
     adjacency relations). Models the discrete privacy loss distribution privacyLossDist p q as a \
     single PMF (WithTop ℝ) bundling infinite privacy loss (p a > 0, q a = 0) into the ⊤ atom \
