@@ -110,17 +110,23 @@ theorem isPolyTime_arithmeticAmplify {Input : Type} {input : Input ↪ List Bool
   unfold arithmeticAmplify
   exact isPolyTime_arithmeticRounds hgraph hwellFormed (by fun_prop) (fun _ => le_rfl)
 
-/-- Valid endpoint indices are preserved, including when the program performs no rounds. -/
-theorem wellFormed_arithmeticAmplify {g : Graph Constraint} (hg : g.WellFormed) :
-    g.arithmeticAmplify.WellFormed := by
-  unfold arithmeticAmplify amplifyIter
-  cases Nat.clog 2 g.edges.length with
+private theorem wellFormed_arithmeticRounds (k : ℕ) {g : Graph Constraint} (hg : g.WellFormed) :
+    (amplifyIter (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
+      k g).WellFormed := by
+  unfold amplifyIter
+  cases k with
   | zero => exact hg
   | succ k =>
     rw [Function.iterate_succ_apply']
     exact wellFormed_amplify _ id (fun _ _ => true) RotationMap.arithmeticExpander
       RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq
       walkLength killRate
+
+/-- Valid endpoint indices are preserved, including when the program performs no rounds. -/
+theorem wellFormed_arithmeticAmplify {g : Graph Constraint} (hg : g.WellFormed) :
+    g.arithmeticAmplify.WellFormed := by
+  unfold arithmeticAmplify
+  exact wellFormed_arithmeticRounds _ hg
 
 /- The round's statements count labels with the `Fintype` instance of their enumeration. The
 arithmetic constants use the structural instance, so they are transferred by `convert` and
@@ -175,8 +181,8 @@ theorem gap_le_unsatVal_arithmeticAmplify {g : Graph Constraint}
 /-- Amplification step for the nearly linear PCP construction. A graph with unsatisfiability
 value `u` reaches the fixed gap when its supplied budget `b` satisfies `gap ≤ b * u`. The program
 takes the smaller of the ceiling logs of the budget and edge count. For fixed factor `a`, the
-output has at most `a ^ ⌈log₂ b⌉` times as many edges. A polylogarithmic budget thus lets
-the amplification preserve a nearly linear edge bound. -/
+output is well-formed. The edge count and the total vertex and edge count each grow by at most
+`a ^ ⌈log₂ b⌉`. A polylogarithmic budget thus preserves nearly linear growth. -/
 theorem exists_arithmeticAmplification_of_gap_budget {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph Constraint} {budget : Input → ℕ}
     (hgraph : ComputableInPolyTime graph input (encoding encConstraintTable))
@@ -187,12 +193,22 @@ theorem exists_arithmeticAmplification_of_gap_budget {Input : Type} {input : Inp
       (∀ x, ((f x).toGraph id).Satisfiable ↔ ((graph x).toGraph id).Satisfiable) ∧
       (∀ x, gap ≤ (budget x : ℝ) * ((graph x).toGraph id).unsatVal →
         gap ≤ ((f x).toGraph id).unsatVal) ∧
-      ∀ x, (f x).edges.length ≤ a ^ Nat.clog 2 (budget x) * (graph x).edges.length := by
+      (∀ x, (f x).WellFormed) ∧
+      (∀ x, (f x).edges.length ≤ a ^ Nat.clog 2 (budget x) * (graph x).edges.length) ∧
+      ∀ x, (f x).vertices + (f x).edges.length ≤
+        a ^ Nat.clog 2 (budget x) * ((graph x).vertices + (graph x).edges.length) := by
   let rounds x := min (Nat.clog 2 (budget x)) (Nat.clog 2 (graph x).edges.length)
-  let factor := amplifyEdgeFactor SelectedAlphabet Label walkLength killRate
+  let edgeFactor := amplifyEdgeFactor SelectedAlphabet Label walkLength killRate
+  let sizeFactor := amplifySizeFactor SelectedAlphabet Label walkLength killRate
+  let factor := max sizeFactor 1
   let f x := amplifyIter (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength
     killRate (rounds x) (graph x)
-  refine ⟨f, max factor 1, ?_, fun x => satisfiable_arithmeticRounds_iff _ (graph x), ?_, ?_⟩
+  have hpow (a : ℕ) (ha : a ≤ factor) (x : Input) :
+      a ^ rounds x ≤ factor ^ Nat.clog 2 (budget x) :=
+    (Nat.pow_le_pow_left ha _).trans
+      (Nat.pow_le_pow_right (Nat.zero_lt_one.trans_le (le_max_right _ _)) (min_le_left _ _))
+  refine ⟨f, factor, ?_, fun x => satisfiable_arithmeticRounds_iff _ (graph x), ?_,
+    fun x => wellFormed_arithmeticRounds _ (hwellFormed x), ?_, ?_⟩
   · have hrounds : ComputableInPolyTime rounds input encUnary := by
       unfold rounds
       exact ComputableInPolyTime.unary_min' (by fun_prop) (by fun_prop)
@@ -215,10 +231,22 @@ theorem exists_arithmeticAmplification_of_gap_budget {Input : Type} {input : Inp
       rw [hf]
       exact gap_le_unsatVal_arithmeticAmplify hunsat
   · intro x
-    rw [show (f x).edges.length = factor ^ rounds x * (graph x).edges.length from
+    rw [show (f x).edges.length = edgeFactor ^ rounds x * (graph x).edges.length from
       length_edges_amplifyIter _ _ _ _ _ _]
-    exact Nat.mul_le_mul_right _ ((Nat.pow_le_pow_left (le_max_left factor 1) _).trans
-      (Nat.pow_le_pow_right (le_max_right factor 1) (min_le_left _ _)))
+    have hle : edgeFactor ≤ sizeFactor := Nat.le_add_left _ _
+    exact Nat.mul_le_mul_right _ (hpow edgeFactor (hle.trans (le_max_left _ _)) x)
+  · intro x
+    let step : Graph Constraint → Graph Constraint :=
+      amplify id (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
+    let size (g : Graph Constraint) := g.vertices + g.edges.length
+    have hmono : Monotone (sizeFactor * ·) := fun _ _ h => Nat.mul_le_mul_left _ h
+    have hstep : size ∘ step ≤ (sizeFactor * ·) ∘ size := fun g =>
+      vertices_add_edges_amplify_le id (fun _ _ => true)
+        RotationMap.arithmeticExpanderRotate walkLength killRate g
+    have hiter := hmono.le_iterate_comp_of_le hstep (rounds x) (graph x)
+    simp only [Function.comp_apply, mul_left_iterate_apply] at hiter
+    unfold f amplifyIter
+    exact hiter.trans (Nat.mul_le_mul_right _ (hpow sizeFactor (le_max_left _ _) x))
 
 /-- If the starting graph has nearly linear edge count and its gap budget is polylogarithmic in
 the same size measure, amplification preserves a nearly linear edge count. The SAT-to-starting
@@ -237,7 +265,7 @@ theorem exists_nearLinear_arithmeticAmplification_of_gap_budget
       (∀ x, gap ≤ (budget x : ℝ) * ((graph x).toGraph id).unsatVal →
         gap ≤ ((f x).toGraph id).unsatVal) ∧
       ∀ x, (f x).edges.length ≤ C * (size x + 1) * ((size x).size + 1) ^ d := by
-  obtain ⟨f, factor, hf, hsat, hgap, hsize⟩ :=
+  obtain ⟨f, factor, hf, hsat, hgap, -, hsize, -⟩ :=
     exists_arithmeticAmplification_of_gap_budget hgraph hwellFormed hbudget
   let k := Nat.clog 2 (max factor 1)
   let K := 2 ^ k * (B + 1) ^ k

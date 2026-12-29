@@ -1678,7 +1678,6 @@ theorem close_bhOTPChannelSampled_fsmt_compAdaptiveSim_of_ddh (F : DecodablePrim
       (adaptiveExec .adaptive (bhOTPChannelSampled F d) A Z)
       (adaptiveExec .adaptive (fsmtGroupAdaptive F d)
         (compAdaptiveSim (bhOTPSimSampled F d A.initial) A) Z) :=
-  close_bh_compAdaptiveSim_of_dummy hA hZ hcap fun hAZ =>
-    close_bhOTPChannelSampled_fsmt_of_ddh F (C₀ := A.initial) hddh hAZ
+  close_compAdaptiveSim_of_dummy hA hZ hcap (close_bhOTPChannelSampled_fsmt_of_ddh F hddh)
 
 end Cslib.Crypto.Protocols.UC

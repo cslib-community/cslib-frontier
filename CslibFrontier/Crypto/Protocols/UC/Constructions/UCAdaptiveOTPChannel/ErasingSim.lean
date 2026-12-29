@@ -50,7 +50,7 @@ follow-up work under #8377.
 * `Cslib.Crypto.Protocols.UC.bhOTPSim_polyBounded`: `bhOTPSim` makes at most `9` calls per
   activation (`Polynomial.C 9`).
 * `Cslib.Crypto.Protocols.UC.fsmtRun_party`, `Cslib.Crypto.Protocols.UC.fsmtRun_backdoor`,
-  `Cslib.Crypto.Protocols.UC.fsmtRun_sample`, `Cslib.Crypto.Protocols.UC.fsmtRun_pure`,
+  `Cslib.Crypto.Protocols.UC.fsmtRun_sample`,
   `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_fsmt_eq_fsmtRun`: step and honest-start execution
   equations for `fsmtRun`.
 * `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_fsmt_bhOTPSim_honest_complete`: honest-run
@@ -375,7 +375,7 @@ abbrev FsmtRouterSpec :=
 
 /-- Run a program against the honest-start (`corrupted = ∅`) adaptive router of
 `fsmtGroupAdaptive F d` from inner state `s` and snapshot trace `tr`. -/
-def fsmtRun {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
+@[expose] def fsmtRun {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
     (prog : ProbOracleComp FsmtRouterSpec α) (s : AdaptiveSmtState)
     (tr : Fin 2 → List (Option (List Bool))) :
     ProbOracleComp OracleSpec.empty
