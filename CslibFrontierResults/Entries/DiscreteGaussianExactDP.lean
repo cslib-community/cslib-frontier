@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussianExactDP
 
 /-!
-# Collected results: exact discrete Gaussian `(ε, δ)`-DP and computable `sampleZ` approx-zCDP bridge
+# Collected results: exact discrete Gaussian `(ε, δ)`-DP
 -/
 
 register_result "cks20-discrete-gaussian-exact-dp" where
@@ -56,37 +56,3 @@ register_result "cks20-discrete-gaussian-exact-dp" where
     (smallest possible δ) is formalized as an iff under sensitivity attainment \
     (∃ x y, Adj x y ∧ |q x - q y| = Δ). Analytic upper bounds (CKS20 Lemmas 10–11) are not \
     formalized here."
-
-register_result "computable-samplez-approx-zcdp-bridge" where
-  title := "Midpoint-symmetric discrete Gaussian Rényi contraction and approximate-zCDP TV-slack \
-    bridge for computableDiscreteGaussian"
-  topic := "differential privacy"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Privacy.renyiDiv_filter_discreteGaussian_le,
-    Cslib.Privacy.approxZeroConcentratedDP_of_closeTo_discreteGaussian,
-    Cslib.Privacy.approxZeroConcentratedDP_computableDiscreteGaussian,
-    Cslib.Privacy.approxZeroConcentratedDP_adaptiveComposition_computableDiscreteGaussian,
-    Cslib.Privacy.differentiallyPrivate_exact_computableDiscreteGaussian
-  ]
-  corollaries := [
-    Cslib.Privacy.renyiMoment_filter_discreteGaussian_le
-  ]
-  review := .agentReviewed
-  reviewNote := "6-point statement and soundness check (SOURCE PASS; separate-context agent check, \
-    not human review) by tholop-source-cks20-thm7-exact-dp at commit \
-    2d02faeb4e6e6e1764dc7f317d8b9066c51a3484 (meaning hash 3c0fcc92adde0ed4; full 6-point report \
-    in https://github.com/cslib-community/cslib-frontier/pull/24062): confirmed original := true, \
-    sources := [] appropriateness, \
-    non-vacuity (adaptive 2-round witness with δ < 1 / 2), and standard-axiom purity across all \
-    6 registered theorems."
-  scope := "Library-original synthesis (original := true, sources := []) proving that \
-    midpoint-symmetric conditioning of 1-D discrete Gaussians contracts every finite-order Rényi \
-    divergence D_α (1 < α), transferring arbitrary CloseTo approximations of discreteGaussian \
-    into ApproxZeroConcentratedDP with the exact ideal zCDP parameter ρ = Δ² / (2 σ²) and \
-    explicit cutoff-radius R ≥ Δ / 2 failure slack, and specializing to computableDiscreteGaussian \
-    (1 ≤ sSq, 8 * (2 * tail + 6) ≤ 2 ^ prec) to yield (π Δ² / sSq, sampleZApproxZCDPDelta)-approx \
-    zCDP, k-round adaptive sequential composition via ApproxZeroConcentratedDP.adaptiveComposition \
-    (additive ρ_i and multiplicative survival failure 1 - ∏ (1 - δ_i)), and a sharper single-shot \
-    (ε, discreteGaussianDelta + (1 + exp ε) · sampleZTVSlack)-DP guarantee via CKS20 Theorem 7."
