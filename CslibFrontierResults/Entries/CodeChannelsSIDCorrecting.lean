@@ -32,7 +32,13 @@ register_result "sid-channel-correcting-decidable" where
     Cslib.Language.Channel.not_mem_outputs_substitution_zeroZero,
     Cslib.Language.Channel.not_mem_outputs_insertion_zero
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine checked Jürgensen and Konstantinidis, Codes \
+    (Springer, 1997), printed pp. 531 and 534–535, against the channel, the correcting-code \
+    predicate, the automaton interface, the decider and this entry at head 10dd9a8eac of PR \
+    #23445; later commits on that PR only reorganize proofs and helpers. References [59] and \
+    [70] were not checked. See \
+    https://github.com/cslib-community/cslib-frontier/pull/23445#pullrequestreview-6531964197"
   scope := "Theorem 4.2 (p. 535) says that for any finite K ⊆ X⁺ and any SID channel γ it is \
     decidable whether K is (γ, *)-correcting; the chapter cites [70], not consulted, and the \
     proof here is original. Channel.sid is our own reading of the informal description on \

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsSIDCorrecting
 import CslibFrontier.Computability.Languages.Code.Homophonic
-import CslibFrontier.Foundations.Data.List.SumTakeDrop
 
 /-!
 # Deciding correcting codes for all SID channels
@@ -53,37 +52,6 @@ namespace SIDDecide
 
 open SIDCorrecting
 
-/-! ### Window checks on value lists -/
-
-private theorem sum_take_reverse_take (v : List ℕ) {i : ℕ} (hi : i ≤ v.length) (l : ℕ) :
-    ((v.take i).reverse.take l).sum = ∑ k ∈ Finset.Ico (i - l) i, v.getD k 0 := by
-  rw [List.take_reverse, List.sum_reverse, List.length_take, min_eq_left hi,
-    Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico v hi]
-
-private theorem isWindowedSum_getD_iff (v : List ℕ) (m l : ℕ) :
-    IsWindowedSum m l (fun k => v.getD k 0) ↔
-      ∀ i ≤ v.length, ((v.take i).reverse.take l).sum ≤ m := by
-  constructor
-  · intro h i hi
-    rw [sum_take_reverse_take v hi]
-    exact (Finset.sum_le_sum_of_subset (Finset.Ico_subset_Ico le_rfl (by omega))).trans
-      (h (i - l))
-  · intro h a
-    have hz : ∀ k, v.length ≤ k → v.getD k 0 = 0 := fun k hk => by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none hk]
-    rcases le_or_gt (a + l) v.length with ha | ha
-    · have := h (a + l) ha
-      rwa [sum_take_reverse_take v ha, Nat.add_sub_cancel] at this
-    rcases le_or_gt v.length a with ha' | ha'
-    · rw [Finset.sum_eq_zero fun k hk => hz k (by simp at hk; omega)]
-      exact Nat.zero_le _
-    rw [← Finset.sum_Ico_consecutive _ ha'.le ha.le,
-      Finset.sum_eq_zero (s := Finset.Ico v.length (a + l)) fun k hk => hz k (by simp at hk; omega),
-      add_zero]
-    have := h v.length le_rfl
-    rw [sum_take_reverse_take v le_rfl] at this
-    exact (Finset.sum_le_sum_of_subset (Finset.Ico_subset_Ico (by omega) le_rfl)).trans this
-
 /-! ### Error profiles -/
 
 /-- The errors at one input position, with the number of insertions counted in `N`. -/
@@ -96,15 +64,10 @@ structure Profile (N : Type) where
   sub : Bool
   deriving DecidableEq
 
-/-- Profiles as tuples. -/
-@[expose] def Profile.equiv (N : Type) : Profile N ≃ N × Bool × Bool where
-  toFun x := (x.ins, x.del, x.sub)
-  invFun := fun (i, d, s) => ⟨i, d, s⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
 instance {N : Type} [Fintype N] : Fintype (Profile N) :=
-  Fintype.ofEquiv _ (Profile.equiv N).symm
+  Fintype.ofEquiv (N × Bool × Bool)
+    { toFun := fun (i, d, s) => ⟨i, d, s⟩, invFun := fun x => (x.ins, x.del, x.sub),
+      left_inv := fun _ => rfl, right_inv := fun _ => rfl }
 
 /-- A profile with an exact number of insertions. -/
 abbrev Prof := Profile ℕ
@@ -144,47 +107,15 @@ private theorem isAdmissible_iff_allBounds (bs : List SIDBound) (e : SIDPattern 
     cases κ <;> simp
 
 /-- The profiles `z` (the newest first) pass the window check of every bound of `allBounds bs`. -/
-@[expose] def Chk (bs : List SIDBound) (z : List Prof) : Prop :=
-  ∀ b ∈ allBounds bs, ((z.map (cnt b)).take b.l).sum ≤ b.m
+abbrev Chk (bs : List SIDBound) : List Prof → Prop := WindowSums (allBounds bs) (fun _ => True) cnt
 
-instance (bs : List SIDBound) : DecidablePred (Chk bs) := fun z => by
-  unfold Chk; infer_instance
-
-/-- The window checks along the profiles `P`, after the profiles `r` (the newest first). -/
-private def WinL (bs : List SIDBound) : List Prof → List Prof → Prop
-  | _, [] => True
-  | r, x :: P => Chk bs (x :: r) ∧ WinL bs (x :: r) P
-
-private theorem winL_iff (bs : List SIDBound) : ∀ (r P : List Prof),
-    WinL bs r P ↔ ∀ i, 0 < i → i ≤ P.length → Chk bs ((P.take i).reverse ++ r)
-  | r, [] => by simp only [WinL, List.length_nil, true_iff]; intro i _ _; omega
-  | r, x :: P => by
-    rw [WinL, winL_iff bs (x :: r) P]
-    constructor
-    · rintro ⟨h0, h1⟩ (_ | i) hi hi'
-      · omega
-      rcases Nat.eq_zero_or_pos i with rfl | hi0
-      · simpa using h0
-      · simpa using h1 i hi0 (by simpa using hi')
-    · intro h
-      exact ⟨by simpa using h 1 one_pos (by simp), fun i hi hi' => by
-        simpa using h (i + 1) (by omega) (by simpa using hi')⟩
-
-private theorem winL_nil_iff (bs : List SIDBound) (P : List Prof) :
-    WinL bs [] P ↔ ∀ b ∈ allBounds bs,
+private theorem winAll_chk_nil_iff (bs : List SIDBound) (P : List Prof) :
+    WinAll (Chk bs) [] P ↔ ∀ b ∈ allBounds bs,
       IsWindowedSum b.m b.l (fun k => cnt b (P.getD k ⟨0, false, false⟩)) := by
   have hg : ∀ b, (fun k => cnt b (P.getD k ⟨0, false, false⟩)) =
       fun k => (P.map (cnt b)).getD k 0 := fun b => funext fun k => by
     rcases h : P[k]? with _ | x <;> simp [List.getD_eq_getElem?_getD, h, cnt]
-  simp only [winL_iff, List.append_nil, Chk, hg, isWindowedSum_getD_iff, List.length_map,
-    ← List.map_take, ← List.map_reverse]
-  constructor
-  · intro h b hb i hi
-    rcases Nat.eq_zero_or_pos i with rfl | hi0
-    · simp
-    · exact h i hi0 hi b hb
-  · intro h i _ hi b hb
-    exact h b hb i hi
+  simp only [Chk, winAll_windowSums_nil_iff, hg, forall_const]
 
 /-! ### Kinds of actions and the window machine -/
 
@@ -228,13 +159,13 @@ private def WM (bs : List SIDBound) : ℕ → List Prof → List Kd → Prop
   | p, r, .pos d s :: ks => Chk bs (⟨p, d, s⟩ :: r) ∧ WM bs 0 (⟨p, d, s⟩ :: r) ks
 
 private theorem wm_iff (bs : List SIDBound) :
-    ∀ (ks : List Kd) (p : ℕ) (r : List Prof), WM bs p r ks ↔ WinL bs r (bumpBy p (profs ks))
-  | [], p, r => by simp [WM, profs, bumpBy, WinL]
+    ∀ (ks : List Kd) (p : ℕ) (r : List Prof), WM bs p r ks ↔ WinAll (Chk bs) r (bumpBy p (profs ks))
+  | [], p, r => by simp [WM, profs, bumpBy, WinAll]
   | .ins :: ks, p, r => by
     rw [WM, wm_iff bs ks, profs, bumpBy_bumpBy, Nat.add_comm]
   | .pos d s :: ks, p, r => by
     rw [WM, wm_iff bs ks, profs, bumpBy_zero]
-    simp [bumpBy, WinL]
+    simp [bumpBy, WinAll]
 
 /-! ### Actions of one side -/
 
@@ -269,25 +200,25 @@ inductive Act where
 
 namespace Act
 
-/-- Actions as a sum type. -/
-@[expose] def equiv : Act K ≃ syms K ⊕ (CodePos K × syms K) ⊕ CodePos K where
-  toFun
-    | ins c => .inl c
-    | pass p c => .inr (.inl (p, c))
-    | del p => .inr (.inr p)
-  invFun
-    | .inl c => ins c
-    | .inr (.inl (p, c)) => pass p c
-    | .inr (.inr p) => del p
-  left_inv a := by cases a <;> rfl
-  right_inv x := by rcases x with _ | _ | _ <;> rfl
+instance : DecidableEq (Act K)
+  | ins c, ins c' => decidable_of_iff (c = c') (by simp)
+  | pass p c, pass p' c' => decidable_of_iff (p = p' ∧ c = c') (by simp)
+  | del p, del p' => decidable_of_iff (p = p') (by simp)
+  | ins _, pass _ _ | ins _, del _ | pass _ _, ins _ | pass _ _, del _ | del _, ins _
+  | del _, pass _ _ => isFalse (by simp)
 
-instance : DecidableEq (Act K) :=
-  have : DecidableEq (syms K) := inferInstance
-  have : DecidableEq (CodePos K) := inferInstance
-  equiv.decidableEq
-
-instance : Fintype (Act K) := Fintype.ofEquiv _ equiv.symm
+instance : Fintype (Act K) :=
+  Fintype.ofEquiv (syms K ⊕ (CodePos K × syms K) ⊕ CodePos K)
+    { toFun := fun
+        | .inl c => ins c
+        | .inr (.inl (p, c)) => pass p c
+        | .inr (.inr p) => del p
+      invFun := fun
+        | ins c => .inl c
+        | pass p c => .inr (.inl (p, c))
+        | del p => .inr (.inr p)
+      left_inv := fun x => by rcases x with _ | _ | _ <;> rfl
+      right_inv := fun a => by cases a <;> rfl }
 
 /-- The emitted output symbol. -/
 @[expose, simp] def emit : Act K → Option α
@@ -351,7 +282,7 @@ private theorem profOf_patOf : ∀ (A : List (Act K)) (k : ℕ),
 private theorem isAdmissible_patOf_iff (bs : List SIDBound) (A : List (Act K)) :
     (patOf A).IsAdmissible bs ↔ WM bs 0 [] (A.map Act.kind) := by
   rw [isAdmissible_iff_allBounds, wm_iff]
-  rw [bumpBy_zero, winL_nil_iff]
+  rw [bumpBy_zero, winAll_chk_nil_iff]
   refine forall₂_congr fun b _ => ?_
   simp only [SIDPattern.Admits, count_eq_cnt, profOf_patOf]
 
@@ -457,11 +388,6 @@ private theorem le_patOf_actsOf : ∀ (e : SIDPattern α) (ps : List (CodePos K)
     · obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
       exact le_patOf_actsOf (fun k => e (k + 1)) ps k
 
-private theorem isAdmissible_patOf_actsOf {bs : List SIDBound} {e : SIDPattern α}
-    (he : e.IsAdmissible bs) (ps : List (CodePos K)) : (patOf (actsOf e ps)).IsAdmissible bs := by
-  rw [isAdmissible_iff_allBounds] at he ⊢
-  exact fun b hb => (he b hb).mono fun k => SIDEdit.count_le_count (le_patOf_actsOf e ps k) _
-
 /-! ### The side machine -/
 
 private theorem sum_le_iff_of_close {f g : Prof → ℕ} {m : ℕ}
@@ -513,27 +439,14 @@ structure SideState where
   hist : List.Vector (CProf bs) (histH bs)
   deriving DecidableEq
 
-variable (K) in
-/-- Side states as tuples. -/
-@[expose] def SideState.equiv :
-    SideState K bs ≃ Option (CodePos K) × Fin (capC bs + 1) × List.Vector (CProf bs) (histH bs)
-    where
-  toFun s := (s.last, s.pending, s.hist)
-  invFun := fun (q, pc, h) => ⟨q, pc, h⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-instance : Fintype (SideState K bs) := Fintype.ofEquiv _ (SideState.equiv K bs).symm
+instance : Fintype (SideState K bs) :=
+  Fintype.ofEquiv (Option (CodePos K) × Fin (capC bs + 1) × List.Vector (CProf bs) (histH bs))
+    { toFun := fun (q, pc, h) => ⟨q, pc, h⟩, invFun := fun s => (s.last, s.pending, s.hist),
+      left_inv := fun _ => rfl, right_inv := fun _ => rfl }
 
 /-- The history of the profiles `r` (the newest first). -/
 @[expose] def histOf (r : List Prof) : List.Vector (CProf bs) (histH bs) :=
-  ⟨((r ++ List.replicate (histH bs) (⟨0, false, false⟩ : Prof)).map (capP bs)).take (histH bs),
-    by simp⟩
-
-/-- Adds the newest profile `y` to the history `h`. -/
-@[expose] def pushH (y : CProf bs) (h : List.Vector (CProf bs) (histH bs)) :
-    List.Vector (CProf bs) (histH bs) :=
-  ⟨(y :: h.toList).take (histH bs), by simp⟩
+  pad (capP bs ⟨0, false, false⟩) (histH bs) (r.map (capP bs))
 
 /-- The window checks for the newest profile `y` after the history `h`. -/
 @[expose] def ChkC (y : CProf bs) (h : List.Vector (CProf bs) (histH bs)) : Prop :=
@@ -543,16 +456,14 @@ instance (y : CProf bs) (h : List.Vector (CProf bs) (histH bs)) :
     Decidable (ChkC bs y h) := by
   unfold ChkC; infer_instance
 
-private theorem pushH_histOf (x : Prof) (r : List Prof) :
-    pushH bs (capP bs x) (histOf bs r) = histOf bs (x :: r) := by
-  apply Subtype.ext
-  simp only [pushH, histOf, List.Vector.toList, List.cons_append, List.map_cons]
-  cases histH bs <;> simp [List.take_take]
+private theorem push_histOf (x : Prof) (r : List Prof) :
+    push (capP bs x) (histOf bs r) = histOf bs (x :: r) := by
+  simp only [histOf, push_pad, List.map_cons]
 
 private theorem chkC_iff (x : Prof) (r : List Prof) :
     ChkC bs (capP bs x) (histOf bs r) ↔ Chk bs (x :: r) := by
-  unfold ChkC Chk
-  refine forall₂_congr fun b hb => ?_
+  unfold ChkC Chk WindowSums
+  refine forall₂_congr fun b hb => imp_congr_right fun _ => ?_
   have hl := le_histH bs b hb
   have hm := lt_capC bs b hb
   have hclose : ∀ y, cnt b (toProf bs (capP bs y)) = cnt b y ∨
@@ -567,9 +478,13 @@ private theorem chkC_iff (x : Prof) (r : List Prof) :
   have key : ((((capP bs x :: (histOf bs r).toList).map (toProf bs)).map (cnt b)).take b.l) =
       (((x :: r).take b.l).map fun y => cnt b (toProf bs (capP bs y))) ++
         List.replicate (b.l - (r.length + 1)) 0 := by
+    have hh : (histOf bs r).toList =
+        ((r ++ List.replicate (histH bs) (⟨0, false, false⟩ : Prof)).map (capP bs)).take
+          (histH bs) := by
+      simp [histOf, pad, List.Vector.toList, List.map_replicate]
     rcases hb' : b.l with _ | l
     · simp
-    simp only [histOf, List.Vector.toList, List.map_cons, List.take_succ_cons, List.map_take,
+    simp only [hh, List.map_cons, List.take_succ_cons, List.map_take,
       List.map_map, List.take_take, min_eq_left (show l ≤ histH bs by omega), List.map_append,
       List.take_append, List.map_replicate, List.length_map, List.take_replicate]
     simp only [cnt, toProf, capP, capN, Function.comp_def, List.length_take, List.length_map,
@@ -590,7 +505,7 @@ private theorem capN_succ (p : ℕ) : capN bs ((capN bs p).val + 1) = capN bs (p
 @[expose] def posStep (s : SideState K bs) (p : CodePos K) (d sb : Bool) :
     Option (SideState K bs) :=
   if Follows s.last p ∧ ChkC bs ⟨s.pending, d, sb⟩ s.hist then
-    some ⟨some p, capN bs 0, pushH bs ⟨s.pending, d, sb⟩ s.hist⟩
+    some ⟨some p, capN bs 0, push ⟨s.pending, d, sb⟩ s.hist⟩
   else none
 
 /-- One step of a side. -/
@@ -625,7 +540,7 @@ private theorem sAcc_posStep (q : Option (CodePos K)) (p : ℕ) (r : List Prof) 
   simp only [capP] at hc
   rw [posStep]
   split_ifs with h
-  · rw [Option.bind_some, ← hc, ← pushH_histOf]
+  · rw [Option.bind_some, ← hc, ← push_histOf]
     exact ⟨fun h' => ⟨h.1, h.2, h'⟩, fun h' => h'.2.2⟩
   · simp only [Option.bind_none, SAcc, false_iff]
     rintro ⟨h₁, h₂, -⟩
@@ -824,14 +739,6 @@ open SIDCorrecting SIDDecide
 
 variable [DecidableEq α] [Inhabited α] {bs : List SIDBound}
 
-private theorem mem_finMessages_of_trace {K : Finset (List α)} {A : List (Act K)}
-    (h : Trace none (A.filterMap Act.pos?)) :
-    WordSchema.fin (consumed A) ∈ finMessages (K : Set (List α)) := by
-  obtain ⟨L, hL⟩ := (trace_none_iff _).1 h
-  refine ⟨L.map Subtype.val, fun w hw => ?_, by rw [consumed, hL, map_sym_flatMap_trace]⟩
-  obtain ⟨c, -, rfl⟩ := List.mem_map.1 hw
-  exact c.property
-
 private theorem mem_outputs_of_sAcc {K : Finset (List α)} {A : List (Act K)}
     (h : (patOf A).IsAdmissible bs) :
     WordSchema.fin (A.filterMap Act.emit) ∈ (sid bs).outputs (.fin (consumed A)) :=
@@ -847,7 +754,8 @@ private theorem exists_of_mem_accepts_editDFA {K : Finset (List α)} {z : List (
       (z.filterMap Prod.snd).filterMap Act.emit := by
     rw [filterMap_emit_filterMap, filterMap_emit_filterMap]
     exact List.filterMap_congr rfl hem
-  refine ⟨_, mem_finMessages_of_trace h₁.1, _, mem_finMessages_of_trace h₂.1, ?_,
+  refine ⟨_, mem_finMessages_iff_trace.2 ⟨_, h₁.1, rfl⟩, _,
+    mem_finMessages_iff_trace.2 ⟨_, h₂.1, rfl⟩, ?_,
     Set.not_disjoint_iff.2 ⟨_, mem_outputs_of_sAcc h₁.2, hout ▸ mem_outputs_of_sAcc h₂.2⟩⟩
   rw [filterMap_out₁, filterMap_out₂] at hne
   exact fun h => hne (WordSchema.fin.inj h)
@@ -856,30 +764,22 @@ private theorem mem_accepts_editDFA_of {K : Finset (List α)} {u w : WordSchema 
     (hu : u ∈ finMessages (K : Set (List α))) (hw : w ∈ finMessages (K : Set (List α)))
     (hne : u ≠ w) (hnd : ¬Disjoint ((sid bs).outputs u) ((sid bs).outputs w)) :
     ∃ z ∈ (editDFA K bs).accepts, z.filterMap out₁ ≠ z.filterMap out₂ := by
-  obtain ⟨L₁, hL₁, rfl⟩ := hu
-  obtain ⟨L₂, hL₂, rfl⟩ := hw
+  obtain ⟨ps₁, ht₁, rfl⟩ := mem_finMessages_iff_trace.1 hu
+  obtain ⟨ps₂, ht₂, rfl⟩ := mem_finMessages_iff_trace.1 hw
   obtain ⟨z', hz₁, hz₂⟩ := Set.not_disjoint_iff.1 hnd
   obtain ⟨e₁, he₁, rfl⟩ := mem_outputs_sid.1 hz₁
   obtain ⟨e₂, he₂, hz⟩ := mem_outputs_sid.1 hz₂
-  let ps₁ := (L₁.pmap Subtype.mk fun c h => by simpa using hL₁ c h).flatMap (trace (K := K))
-  let ps₂ := (L₂.pmap Subtype.mk fun c h => by simpa using hL₂ c h).flatMap (trace (K := K))
-  have ht₁ : ps₁.map CodePos.sym = L₁.flatten := by
-    simp only [ps₁, map_sym_flatMap_trace, List.map_pmap, List.pmap_eq_map, List.map_id']
-  have ht₂ : ps₂.map CodePos.sym = L₂.flatten := by
-    simp only [ps₂, map_sym_flatMap_trace, List.map_pmap, List.pmap_eq_map, List.map_id']
-  have hl₁ : ps₁.length = L₁.flatten.length := by rw [← ht₁, List.length_map]
-  have hl₂ : ps₂.length = L₂.flatten.length := by rw [← ht₂, List.length_map]
-  simp only [SIDPattern.edit, WordSchema.fin.injEq] at hz
+  simp only [SIDPattern.edit, WordSchema.fin.injEq, List.length_map] at hz
   obtain ⟨z, h₁, h₂, h₃⟩ := exists_merge (actsOf e₁ ps₁) (actsOf e₂ ps₂) (by
-    rw [filterMap_emit_actsOf, filterMap_emit_actsOf, ht₁, ht₂, hl₁, hl₂, hz])
+    rw [filterMap_emit_actsOf, filterMap_emit_actsOf, hz])
   refine ⟨z, (jAcc_evalFrom_iff bs z (some (sideStart bs)) (some (sideStart bs))).2
     ⟨h₃, ?_, ?_⟩, ?_⟩
   · simp only [Option.bind_some, sAcc_sideRun_start_iff, h₁, filterMap_pos_actsOf]
-    exact ⟨(trace_none_iff _).2 ⟨_, rfl⟩, isAdmissible_patOf_actsOf he₁ _⟩
+    exact ⟨ht₁, he₁.of_le (le_patOf_actsOf e₁ _)⟩
   · simp only [Option.bind_some, sAcc_sideRun_start_iff, h₂, filterMap_pos_actsOf]
-    exact ⟨(trace_none_iff _).2 ⟨_, rfl⟩, isAdmissible_patOf_actsOf he₂ _⟩
+    exact ⟨ht₂, he₂.of_le (le_patOf_actsOf e₂ _)⟩
   · rw [filterMap_out₁, filterMap_out₂, h₁, h₂, consumed, consumed, filterMap_pos_actsOf,
-      filterMap_pos_actsOf, ht₁, ht₂]
+      filterMap_pos_actsOf]
     exact fun h => hne (congrArg _ h)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 4.2, p. 535], for `η = *`.** For every SID channel
