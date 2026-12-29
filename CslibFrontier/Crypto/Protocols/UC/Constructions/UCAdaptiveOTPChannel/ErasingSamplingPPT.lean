@@ -273,20 +273,6 @@ private theorem bhSan_cor {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {
     bhSanitizeState F desc { s with corrupted := cor } = { s with corrupted := cor } :=
   bhSanitizeState_withFlags hs s.recvActive cor
 
-private theorem bhSan_ra {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
-    (hs : bhSanitizeState F desc s = s) :
-    bhSanitizeState F desc { s with recvActive := true } = { s with recvActive := true } :=
-  bhSanitizeState_withFlags hs true s.corrupted
-
-private theorem bhSan_pm {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
-    (hs : bhSanitizeState F desc s = s) {pm : Option (List Bool)}
-    (hpm : bhSanitizeOpt F desc pm = pm) :
-    bhSanitizeState F desc { s with pendingMsg := pm } = { s with pendingMsg := pm } :=
-  bhSanitizeState_with (congrArg BHState.pubA hs) (congrArg BHState.deliveredA hs)
-    (congrArg BHState.pubB hs) (congrArg BHState.deliveredB hs) (congrArg BHState.pubC hs)
-    (congrArg BHState.senderExp hs) hpm (congrArg BHState.recvKey hs)
-    (congrArg BHState.delivered hs)
-
 private theorem bhSan_rk {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
     (hs : bhSanitizeState F desc s = s) {rk : Option (List Bool)}
     (hrk : bhSanitizeOpt F desc rk = rk) :
@@ -304,30 +290,6 @@ private theorem bhSan_del {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {
     (congrArg BHState.pubB hs) (congrArg BHState.deliveredB hs) (congrArg BHState.pubC hs)
     (congrArg BHState.senderExp hs) (congrArg BHState.pendingMsg hs)
     (congrArg BHState.recvKey hs) hdel
-
-private theorem bhSan_sender {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
-    (hs : bhSanitizeState F desc s = s) {wA : List Bool} {a : ℕ}
-    (hwA : bhSanitizeOpt F desc (some wA) = some wA)
-    (ha : (some a).map (· % F.order desc) = some a) :
-    bhSanitizeState F desc { s with pubA := some wA, senderExp := some a } =
-      { s with pubA := some wA, senderExp := some a } :=
-  bhSanitizeState_with hwA (congrArg BHState.deliveredA hs) (congrArg BHState.pubB hs)
-    (congrArg BHState.deliveredB hs) (congrArg BHState.pubC hs) ha
-    (congrArg BHState.pendingMsg hs) (congrArg BHState.recvKey hs)
-    (congrArg BHState.delivered hs)
-
-private theorem bhSan_pubC {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
-    (hs : bhSanitizeState F desc s = s) {wC : List Bool}
-    (hwC : bhSanitizeOpt F desc (some wC) = some wC) :
-    bhSanitizeState F desc { s with
-        senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC,
-        recvKey := none } =
-      { s with
-        senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC,
-        recvKey := none } :=
-  bhSanitizeState_with (congrArg BHState.pubA hs) (congrArg BHState.deliveredA hs)
-    (congrArg BHState.pubB hs) (congrArg BHState.deliveredB hs) hwC rfl rfl rfl
-    (congrArg BHState.delivered hs)
 
 private theorem bhSenderStepSampled_out {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
     {desc : F.Desc} {x : SmtInput} {s : BHState} {p : Option (List Bool) × BHState}
@@ -364,23 +326,6 @@ private theorem bhDeliverASampled_out {F : DecodablePrimeOrderGroupFamily} {κ :
     (hp : p ∈ (bhDeliverASampled F κ desc w s).eval.support) : p.1 = .ack := by
   dsimp only [bhDeliverASampled] at hp
   split_ifs at hp <;> supp_cases hp [bhRecvDeriveSampled] <;> rfl
-
-private theorem bhWordSubOpt_san {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    (oC oM : Option (List Bool)) :
-    let rk := match oC, oM with
-      | some wC, some wM => if F.isElem (desc, wC) && F.isElem (desc, wM) then
-          some (F.toPrimeOrderGroupFamily.wordSub desc wC wM) else none
-      | _, _ => none
-    bhSanitizeOpt F desc rk = rk := by
-  cases oC <;> cases oM <;> try rfl
-  rename_i wC wM
-  dsimp only
-  split_ifs with h
-  · obtain ⟨hc, hm⟩ := Bool.and_eq_true _ _ |>.mp h
-    obtain ⟨c, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hc
-    obtain ⟨m, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hm
-    simp [bhSanitizeOpt, PrimeOrderGroupFamily.wordSub_encode]
-  · rfl
 
 @[local fun_prop] private theorem cpt_fin2_of_enum {α : Type} {enc : α ↪ List Bool} {i : α → Fin 2}
     (hi : ComputableInPolyTime i enc (encFinEnum (Fin 2))) :
@@ -480,26 +425,38 @@ private theorem cpt_bhRouter_tuple {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun a => bhDeliverB F (desc a) (w a) (s a)) enc encBHState := by
   realize_ppt [bhDeliverB]
 
+@[local fun_prop] private theorem cpt_bhWordSubOpt (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {desc : α → F.Desc} {o₁ o₂ : α → Option (List Bool)}
+    (hd : ComputableInPolyTime desc enc F.encDesc)
+    (h₁ : ComputableInPolyTime o₁ enc (encSilentOption encBits))
+    (h₂ : ComputableInPolyTime o₂ enc (encSilentOption encBits)) :
+    ComputableInPolyTime (fun a => bhWordSubOpt F (desc a) (o₁ a) (o₂ a)) enc
+      (encSilentOption encBits) := by
+  have hfn : (fun a => bhWordSubOpt F (desc a) (o₁ a) (o₂ a)) = fun a =>
+      if (o₁ a).isSome && (o₂ a).isSome && F.isElem (desc a, (o₁ a).getD []) &&
+          F.isElem (desc a, (o₂ a).getD []) then
+        some (F.toPrimeOrderGroupFamily.wordSub (desc a) ((o₁ a).getD []) ((o₂ a).getD []))
+      else none := funext fun a => by cases o₁ a <;> cases o₂ a <;> simp [bhWordSubOpt]
+  rw [hfn]
+  realize_ppt
+
 @[local fun_prop] private theorem cpt_bhDeliverCWord (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {desc : α → F.Desc} {w : α → List Bool} {s : α → BHState}
     (hd : ComputableInPolyTime desc enc F.encDesc) (hw : ComputableInPolyTime w enc encBits)
     (hs : ComputableInPolyTime s enc encBHState) :
     ComputableInPolyTime (fun a => bhDeliverCWord F (desc a) (w a) (s a)) enc encBHState := by
+  let oM (a : α) := bhWordSubOpt F (desc a) (some (w a)) (s a).recvKey
+  have _ : ComputableInPolyTime oM enc (encSilentOption encBits) :=
+    cpt_bhWordSubOpt F hd (by realize_ppt) (by realize_ppt)
   have hfn : (fun a => bhDeliverCWord F (desc a) (w a) (s a)) = fun a =>
       let t := s a
       if t.delivered.isNone &&
           (decide (t.pubC = some (w a)) || (t.pubC.isNone && decide ((0 : Fin 2) ∈ t.corrupted))) &&
-          t.recvKey.isSome && F.isElem (desc a, t.recvKey.getD []) && F.isElem (desc a, w a) then
-        { t with recvKey := none,
-                 delivered := some (F.toPrimeOrderGroupFamily.wordSub (desc a) (w a)
-                   (t.recvKey.getD [])) }
+          (oM a).isSome then
+        { t with recvKey := none, delivered := oM a }
       else t := funext fun a => by
-    dsimp only [bhDeliverCWord]
-    cases (s a).recvKey with
-    | none => simp
-    | some _ =>
-      simp only [Option.isSome_some, Bool.and_true, Option.getD_some]
-      split_ifs <;> simp_all
+    dsimp only [bhDeliverCWord, oM]
+    split_ifs <;> cases h : bhWordSubOpt F (desc a) (some (w a)) (s a).recvKey <;> simp_all
   rw [hfn]
   realize_ppt
 
@@ -922,7 +879,7 @@ private theorem len_routerSnap_le {F : DecodablePrimeOrderGroupFamily} {desc : F
       length_encProd] <;>
     dsimp only [bhBound, bhRouterGrowth] at * <;> omega
 
-private theorem bhRouter_snap_len {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
+private theorem bhRouter_snap_post {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
     {R : Type} (rs : AdaptiveRouterState BHState BHView 2)
     (q : (Fin 2 × SmtInput) ⊕ BHNetQ)
     (g : protocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR q → R)
@@ -930,13 +887,66 @@ private theorem bhRouter_snap_len {F : DecodablePrimeOrderGroupFamily} {d : ℕ 
     (hy : y ∈ OracleComp.support ((((bhOTPChannelSampled F d).machine κ).handle q).run rs.inner >>=
       fun z => pure (g z.1,
         (bhOTPChannelSampled F d).recordSnapshot κ z.2 rs.corrupted rs.trace))) :
+    (∃ r, y.1 = g r ∧ match q, r with
+      | .inl _, o => bhSanitizeOpt F (d κ) o = o
+      | .inr _, nr => SanAdaptiveReply F (d κ) (.net nr)) ∧
     (encBHRouterState y.2).length ≤
       (encBHRouterState rs).length + bhRouterGrowth F.toPrimeOrderGroupFamily (d κ) := by
   obtain ⟨z, hz, hzy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
   obtain rfl := OracleComp.eq_of_mem_supportWith_pure hzy
-  have hsan := (bhProto_step_san q rs.inner hz).1
-  simpa [AdaptiveProtocol.recordSnapshot, bhOTPChannelSampled, hsan] using
-    len_routerSnap_le hsan rs rs.corrupted true
+  obtain ⟨hsan, hrep⟩ := bhProto_step_san q rs.inner hz
+  exact ⟨⟨z.1, rfl, by cases q <;> exact hrep⟩, by
+    simpa [AdaptiveProtocol.recordSnapshot, bhOTPChannelSampled, hsan] using
+      len_routerSnap_le hsan rs rs.corrupted true⟩
+
+private theorem bhRouter_handle_post (mode : CorruptionMode) (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2))
+    (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput BHNetQ)
+    (rs : AdaptiveRouterState BHState BHView 2)
+    {y : adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR BHView q ×
+      AdaptiveRouterState BHState BHView 2}
+    (hsup : y ∈ OracleComp.support
+      (((adaptiveRouter mode (bhOTPChannelSampled F d) κ C).handle q).run rs)) :
+    (bhDummyInterface.reply q y.1).length ≤ bhBound F.toPrimeOrderGroupFamily (d κ) ∧
+    (encBHRouterState y.2).length ≤
+      (encBHRouterState rs).length + bhRouterGrowth F.toPrimeOrderGroupFamily (d κ) := by
+  rcases q with (⟨i, x⟩ | ⟨⟩) | (⟨i, x⟩ | i | nq)
+  · dsimp only [adaptiveRouter, StateT.run] at hsup
+    split_ifs at hsup
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hsup
+      refine ⟨?_, Nat.le_add_right _ _⟩
+      change (encSilentOption encBits none).length ≤ _
+      enc_len [bhBound]
+    · obtain ⟨⟨o, ho, hsan⟩, hlen⟩ := bhRouter_snap_post rs (.inl (i, x)) id hsup
+      refine ⟨?_, hlen⟩
+      have _ := len_opt_of_san hsan
+      rw [ho]
+      change (encSilentOption encBits o).length ≤ _
+      enc_len [bhBound]
+  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hsup
+    refine ⟨?_, Nat.le_add_right _ _⟩
+    change (encProd encBool encBool _).length ≤ _
+    enc_len [bhBound]
+  · dsimp only [adaptiveRouter, StateT.run] at hsup
+    split_ifs at hsup
+    · obtain ⟨⟨o, ho, hsan⟩, hlen⟩ := bhRouter_snap_post rs (.inl (i, x)) AdaptiveNetR.party hsup
+      exact ⟨ho ▸ len_adaptiveReply_of_san (r := .party o) hsan, hlen⟩
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hsup
+      exact ⟨len_adaptiveReply_of_san (r := .party none) rfl, Nat.le_add_right _ _⟩
+  · simp only [adaptiveRouter, StateT.run, bhOTPChannelSampled,
+      AdaptiveProtocol.corruptionReport, reduceCtorEq, ↓reduceIte] at hsup
+    have hs0 := bhSanitizeState_idemp F (d κ) rs.inner
+    have hsc := bhSan_cor hs0 (insert i rs.inner.corrupted)
+    cases mode <;> by_cases hi : i ∈ rs.corrupted <;> simp only [hi, ↓reduceIte] at hsup
+    all_goals
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hsup
+      first
+      | exact ⟨len_adaptiveReply_of_san (r := .corrupt none) trivial, Nat.le_add_right _ _⟩
+      | exact ⟨len_adaptiveReply_of_san ⟨rfl, i, _, hs0, rfl⟩, Nat.le_add_right _ _⟩
+      | exact ⟨len_adaptiveReply_of_san ⟨rfl, i, _, hsc, by rw [hsc]⟩,
+          len_routerSnap_le hsc rs (insert i rs.corrupted) false⟩
+  · obtain ⟨⟨r, hr, hsan⟩, hlen⟩ := bhRouter_snap_post rs (.inr nq) AdaptiveNetR.net hsup
+    exact ⟨hr ▸ len_adaptiveReply_of_san hsan, hlen⟩
 
 /-- Global reply-length bound for `adaptiveRouter mode (bhOTPChannelSampled F d)` over
 `bhDummyInterface` (in every `CorruptionMode`, since `memory = .erasing` omits `trace`). -/
@@ -944,45 +954,11 @@ theorem bhOTPChannelSampled_router_isReplyBounded (mode : CorruptionMode)
     (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hB : PolynomiallyBounded fun κ => F.elemLenBound (d κ)) :
     Machine.IsReplyBounded (fun κ C => adaptiveRouter mode (bhOTPChannelSampled F d) κ C)
-      WordInterface.empty bhDummyInterface := by
-  refine ⟨fun p => bhBound F.toPrimeOrderGroupFamily (d p.secParam),
-    polyBounded_bound_of_pb F.toPrimeOrderGroupFamily 64 256 hB, fun p q rs y hy => ?_⟩
-  have hsup := ProbOracleComp.support_lowerWith_subset _ _ _ hy
-  rcases q with (⟨i, x⟩ | ⟨⟩) | (⟨i, x⟩ | i | nq)
-  · dsimp only [adaptiveRouter, StateT.run] at hsup
-    split_ifs at hsup
-    · rw [OracleComp.eq_of_mem_supportWith_pure hsup]
-      change (encSilentOption encBits none).length ≤ _
-      enc_len [bhBound]
-    · obtain ⟨z, hz, hzy⟩ := OracleComp.mem_supportWith_bind_iff.mp hsup
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hzy
-      have _ := len_opt_of_san (bhProto_step_san (.inl (i, x)) rs.inner hz).2
-      change (encSilentOption encBits z.1).length ≤ _
-      enc_len [bhBound]
-  · rw [OracleComp.eq_of_mem_supportWith_pure hsup]
-    change (encProd encBool encBool _).length ≤ _
-    enc_len [bhBound]
-  · dsimp only [adaptiveRouter, StateT.run] at hsup
-    split_ifs at hsup
-    · obtain ⟨z, hz, hzy⟩ := OracleComp.mem_supportWith_bind_iff.mp hsup
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hzy
-      exact len_adaptiveReply_of_san (bhProto_step_san (.inl (i, x)) rs.inner hz).2
-    · rw [OracleComp.eq_of_mem_supportWith_pure hsup]
-      exact len_adaptiveReply_of_san (r := .party none) rfl
-  · simp only [adaptiveRouter, StateT.run, bhOTPChannelSampled,
-      AdaptiveProtocol.corruptionReport, reduceCtorEq, ↓reduceIte] at hsup
-    have hs0 := bhSanitizeState_idemp F (d p.secParam) rs.inner
-    cases mode <;> by_cases hi : i ∈ rs.corrupted <;> simp only [hi, ↓reduceIte] at hsup ⊢
-    all_goals
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hsup
-      first
-      | exact len_adaptiveReply_of_san (r := .corrupt none) trivial
-      | exact len_adaptiveReply_of_san ⟨rfl, i, _, hs0, rfl⟩
-      | exact len_adaptiveReply_of_san ⟨rfl, i, _, bhSan_cor hs0 (insert i rs.inner.corrupted),
-          by rw [bhSan_cor hs0 (insert i rs.inner.corrupted)]⟩
-  · obtain ⟨z, hz, hzy⟩ := OracleComp.mem_supportWith_bind_iff.mp hsup
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hzy
-    exact len_adaptiveReply_of_san (bhProto_step_san (.inr nq) rs.inner hz).2
+      WordInterface.empty bhDummyInterface :=
+  ⟨fun p => bhBound F.toPrimeOrderGroupFamily (d p.secParam),
+    polyBounded_bound_of_pb F.toPrimeOrderGroupFamily 64 256 hB,
+    fun p q rs _ hy => (bhRouter_handle_post mode F d p.secParam p.corrupted q rs
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).1⟩
 
 private theorem ppt_bhRouter_partyRun (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) {α : Type} {enc : α ↪ List Bool}
@@ -1106,51 +1082,28 @@ private theorem ppt_bhRouter_netBranch (mode : CorruptionMode)
   have hC : IsPPTOn eU encBHRouterOut fun u =>
       pure (bhRouterCorruptStep mode F (d u.1.1.secParam) u.2
         (bhRouterStateDecoder.decode u.1.2.2)) := by
-    have _ := cpt_fin2_of_enum (ComputableInPolyTime.snd encBHRouterCall (encFinEnum (Fin 2)))
-    have _ := hdesc.comp (ComputableInPolyTime.fst encBHRouterCall (encFinEnum (Fin 2)))
+    have hi' := cpt_fin2_of_enum (ComputableInPolyTime.snd encBHRouterCall (encFinEnum (Fin 2)))
+    have hdesc' := hdesc.comp (ComputableInPolyTime.fst encBHRouterCall (encFinEnum (Fin 2)))
     have hrs' := hrs.comp (ComputableInPolyTime.fst encBHRouterCall (encFinEnum (Fin 2)))
     cases mode <;> dsimp only [bhRouterCorruptStep]
     · exact (by realize_ppt : ComputableInPolyTime _ _ encBHRouterOut).isPPTOn
-    · have hstIns : ComputableInPolyTime (fun u : BHRouterCall × Fin 2 =>
-          let rs := bhRouterStateDecoder.decode u.1.2.2
-          { inner := { bhSanitizeState F (d u.1.1.secParam) rs.inner with
-              corrupted := insert u.2 rs.inner.corrupted }
-            corrupted := insert u.2 rs.corrupted, trace := rs.trace }) eU encBHRouterState :=
-        (cpt_bhRouter_mk
-          (by realize_ppt : ComputableInPolyTime (fun u : BHRouterCall × Fin 2 =>
-            { bhSanitizeState F (d u.1.1.secParam) (bhRouterStateDecoder.decode u.1.2.2).inner with
-              corrupted := insert u.2 (bhRouterStateDecoder.decode u.1.2.2).inner.corrupted })
-            eU encBHState)
-          (by realize_ppt : ComputableInPolyTime (fun u : BHRouterCall × Fin 2 =>
-            insert u.2 (bhRouterStateDecoder.decode u.1.2.2).corrupted)
-            eU (encFinite (Finset (Fin 2))))
+    · let rsIns (u : BHRouterCall × Fin 2) : AdaptiveRouterState BHState BHView 2 :=
+        let rs := bhRouterStateDecoder.decode u.1.2.2
+        { inner := { bhSanitizeState F (d u.1.1.secParam) rs.inner with
+            corrupted := insert u.2 rs.inner.corrupted }
+          corrupted := insert u.2 rs.corrupted, trace := rs.trace }
+      have hstIns : ComputableInPolyTime rsIns eU encBHRouterState :=
+        (cpt_bhRouter_mk (by realize_ppt) (by realize_ppt)
           (cpt_bhRouter_trace0 hrs') (cpt_bhRouter_trace1 hrs')).of_enc_eq fun _ => rfl
       have hst' : ComputableInPolyTime (fun u : BHRouterCall × Fin 2 =>
-          let rs := bhRouterStateDecoder.decode u.1.2.2
-          if u.2 ∈ rs.corrupted then rs
-          else { inner := { bhSanitizeState F (d u.1.1.secParam) rs.inner with
-                   corrupted := insert u.2 rs.inner.corrupted }
-                 corrupted := insert u.2 rs.corrupted, trace := rs.trace }) eU encBHRouterState :=
+          if u.2 ∈ (bhRouterStateDecoder.decode u.1.2.2).corrupted then
+            bhRouterStateDecoder.decode u.1.2.2 else rsIns u) eU encBHRouterState :=
         (ComputableInPolyTime.ite (c := fun u : BHRouterCall × Fin 2 =>
             decide (u.2 ∈ (bhRouterStateDecoder.decode u.1.2.2).corrupted))
           (by realize_ppt) hrs' hstIns).of_enc_eq fun u => by
-            by_cases hi : u.2 ∈ (bhRouterStateDecoder.decode u.1.2.2).corrupted <;> simp [hi]
-      have hrep : ComputableInPolyTime (fun u : BHRouterCall × Fin 2 =>
-          let rs := bhRouterStateDecoder.decode u.1.2.2
-          let s := bhSanitizeState F (d u.1.1.secParam) rs.inner
-          (AdaptiveNetR.corrupt (some ⟨bhViewOf u.2 (if u.2 ∈ rs.corrupted then s
-            else { s with corrupted := insert u.2 rs.inner.corrupted }), none⟩) :
-            AdaptiveNetR (List Bool) BHNetR BHView)) eU bhAdaptiveNetPort.reply := by realize_ppt
-      exact (hrep.prod hst').isPPTOn.congr fun u => by
-        dsimp only [bhRouterCorruptStep]
-        by_cases hi : u.2 ∈ (bhRouterStateDecoder.decode u.1.2.2).corrupted
-        · simp only [hi, ↓reduceIte]
-        · simp only [hi, ↓reduceIte, ProbComp.eval_pure]
-          have hsan := bhSan_cor (bhSanitizeState_idemp F (d u.1.1.secParam)
-            (bhRouterStateDecoder.decode u.1.2.2).inner)
-            (insert u.2 (bhRouterStateDecoder.decode u.1.2.2).inner.corrupted)
-          exact congrArg (fun x => PMF.pure (AdaptiveNetR.corrupt
-            (some ⟨bhViewOf u.2 x, none⟩), _)) hsan.symm
+            simp only [decide_eq_true_eq, Function.comp_apply]
+      exact ((cpt_bhAdaptiveNetReply_corrupt (cpt_bhViewOf hi'
+        (cpt_bhSanitizeState F hdesc' (cpt_bhRouter_inner hst')))).prod hst').isPPTOn
   let wrapN (u : BHRouterCall × BHNetQ) (p : BHNetR × BHState) :
       AdaptiveNetR (List Bool) BHNetR BHView × AdaptiveRouterState BHState BHView 2 :=
     (AdaptiveNetR.net p.1, ⟨p.2, (bhRouterStateDecoder.decode u.1.2.2).corrupted, fun j =>
@@ -1195,39 +1148,20 @@ theorem bhOTPChannelSampled_router_isPPT (mode : CorruptionMode)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     Machine.IsPPTFamily (fun κ C => adaptiveRouter mode (bhOTPChannelSampled F d) κ C)
       WordInterface.empty bhDummyInterface := by
-  have _ := bhRouterStateDecoder.computableInPolyTime
   have _ := smtParty.queryDecoder.computableInPolyTime
   have _ := cpt_bhRouterCall_state
-  refine ⟨⟨fun _ _ => WordCodec.ofDecoder bhRouterStateDecoder, ?_,
-    isOraclePPTOn_wordHandle_cases _ _ ?_,
+  refine ⟨⟨fun _ _ => .ofDecoder bhRouterStateDecoder, ?_, isOraclePPTOn_wordHandle_cases _ _ ?_,
     WordCodec.computable_normalize_ofDecoder bhRouterStateDecoder,
-    fun p _ => bhRouterGrowth F.toPrimeOrderGroupFamily (d p.secParam),
-    (polyBounded_bound_of_pb F.toPrimeOrderGroupFamily 256 1024
-      (polynomiallyBounded_elemLenBound F.toPrimeOrderGroupFamily hd)).comp (g := Prod.fst)
-      (ComputableInPolyTime.fst (encPPTParam 2) encBits).polyBounded_length, ?_⟩⟩
-  · refine ((cpt_bhRouter_mk
-      (by realize_ppt : ComputableInPolyTime (fun p : PPTParam 2 =>
-        ({ corrupted := p.corrupted } : BHState)) (encPPTParam 2) encBHState)
-      (by realize_ppt : ComputableInPolyTime (fun p : PPTParam 2 => p.corrupted) _ _)
-      (.const [bhViewOf 0 {}]) (.const [bhViewOf 1 {}])).encoding_comp).isPPTOn.congr fun p => by
-      have hcor := applyInitialCorruptions_bhOTPChannelSampled F d p.secParam p.corrupted
-      have htr : (fun i : Fin 2 => [(bhOTPChannelSampled F d).view p.secParam i
-          ((bhOTPChannelSampled F d).applyInitialCorruptions p.secParam p.corrupted {})]) =
-          fun i => if i = 0 then [bhViewOf 0 {}] else [bhViewOf 1 {}] := by
-        rw [hcor]
-        funext i
-        fin_cases i <;> rfl
+    fun p _ => bhRouterGrowth _ (d p.secParam),
+    (polyBounded_bound_of_pb _ 256 1024 (polynomiallyBounded_elemLenBound _ hd)).comp
+      (g := Prod.fst) (ComputableInPolyTime.fst (encPPTParam 2) encBits).polyBounded_length, ?_⟩⟩
+  · refine (cpt_bhRouter_mk (inn := fun p : PPTParam 2 => ({ corrupted := p.corrupted } : BHState))
+      (cor := fun p : PPTParam 2 => p.corrupted) (by realize_ppt) (by realize_ppt)
+      (.const [bhViewOf 0 {}]) (.const [bhViewOf 1 {}])).encoding_comp.isPPTOn.congr fun p => by
       change (pure _ : ProbComp _).eval =
-        (encBHRouterState <$> (adaptiveRouter mode (bhOTPChannelSampled F d) p.secParam
-          p.corrupted).init).eval
-      have hinit : (adaptiveRouter mode (bhOTPChannelSampled F d) p.secParam p.corrupted).init =
-          pure { inner := { corrupted := p.corrupted }, corrupted := p.corrupted,
-                 trace := fun i => if i = 0 then [bhViewOf 0 {}] else [bhViewOf 1 {}] } := by
-        dsimp only [adaptiveRouter]
-        change (pure {} : ProbComp BHState) >>= (fun s₀ => pure _) = pure _
-        rw [pure_bind, htr, hcor]
-      rw [hinit]
-      exact congrArg ProbComp.eval (map_pure _ _).symm
+        (encBHRouterState <$> ((pure {} : ProbComp BHState) >>= fun _ => pure _)).eval
+      simp only [pure_bind, applyInitialCorruptions_bhOTPChannelSampled, ProbComp.eval_pure]
+      rfl
   · rintro ((⟨⟩ | ⟨⟩) | ⟨⟩)
     · have hpq : ComputableInPolyTime (fun z : BHRouterCall => smtParty.queryDecoder.decode z.2.1.2)
           encBHRouterCall smtParty.query := by realize_ppt [encBHRouterCall, encHandlerCall]
@@ -1244,16 +1178,12 @@ theorem bhOTPChannelSampled_router_isPPT (mode : CorruptionMode)
           rfl
         · simp only [h, not_false_eq_true, decide_true, ↓reduceIte,
             AdaptiveProtocol.recordSnapshot, bhOTPChannelSampled, StateT.mk, bind_pure_comp,
-            Functor.map_map]
-          split_ifs <;> (rw [← ProbOracleComp.sample_map, Functor.map_map]
-                         rfl)
-    · have _ : ComputableInPolyTime (fun C : Finset (Fin 2) =>
-          bhAdaptivePartyInterface.reply .status C) (encFinite (Finset (Fin 2))) encBits :=
-        ComputableInPolyTime.of_finite _
-      exact isOraclePPTOn_router_branch mode F d (.inl (.inr ())) (by realize_ppt :
-        ComputableInPolyTime (fun z : BHRouterCall => (bhAdaptivePartyInterface.reply .status
-          (bhRouterStateDecoder.decode z.2.2).corrupted,
-          encBHRouterState (bhRouterStateDecoder.decode z.2.2))) _ _).isPPTOn fun _ => by
+            Functor.map_map, ← ProbOracleComp.sample_map]
+          split_ifs <;> simp only [Functor.map_map] <;> rfl
+    · exact isOraclePPTOn_router_branch mode F d (.inl (.inr ()))
+        (((ComputableInPolyTime.of_finite fun C : Finset (Fin 2) =>
+          bhAdaptivePartyInterface.reply .status C).comp (cpt_bhRouter_corrupted
+            cpt_bhRouterCall_state)).prod cpt_bhRouterCall_state.encoding_comp).isPPTOn fun _ => by
         simp only [bhDummyInterface, WordInterface.sum, bhAdaptivePartyInterface, adaptiveRouter,
           StateT.run, ProbOracleComp.sample_pure, map_pure]
         rfl
@@ -1262,61 +1192,22 @@ theorem bhOTPChannelSampled_router_isPPT (mode : CorruptionMode)
           dsimp only [bhDummyInterface, WordInterface.sum, WordInterface.net, adaptiveRouter,
             StateT.run, bhRouterNetStep, bhRouterCorruptStep, AdaptiveProtocol.recordSnapshot]
           rcases bhAdaptiveNetPort.queryDecoder.decode z.2.1.2 with ⟨i, x⟩ | i | nq
-          · by_cases h : i ∈ (bhRouterStateDecoder.decode z.2.2).corrupted
-            · simp only [h, decide_true, ↓reduceIte, bhOTPChannelSampled, StateT.mk,
-                bind_pure_comp, Functor.map_map]
-              split_ifs <;> (rw [← ProbOracleComp.sample_map]
-                             congr 1)
-            · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte,
-                ProbOracleComp.sample_pure, map_pure]
-              rfl
+          · by_cases h : i ∈ (bhRouterStateDecoder.decode z.2.2).corrupted <;>
+              simp only [h, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
+                bhOTPChannelSampled, StateT.mk, bind_pure_comp, Functor.map_map,
+                ← ProbOracleComp.sample_map, ProbOracleComp.sample_pure, map_pure] <;> rfl
           · cases mode <;> simp only [bhOTPChannelSampled, AdaptiveProtocol.corruptionReport,
               reduceCtorEq, ↓reduceIte, ProbOracleComp.sample_pure, map_pure] <;> split_ifs <;> rfl
-          · simp only [bhOTPChannelSampled, StateT.mk, bind_pure_comp, Functor.map_map]
-            rw [← ProbOracleComp.sample_map]
-            congr 1
-  · intro p ⟨c, w⟩ (rs : AdaptiveRouterState BHState BHView 2) res hres
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (by
-      simpa only [wordHandle, WordCodec.ofDecoder, bhRouterStateDecoder.decode_enc] using hres)
-    have hsup0 : y ∈ OracleComp.support (((adaptiveRouter mode (bhOTPChannelSampled F d) p.secParam
-        p.corrupted).handle (bhDummyInterface.decodeQuery c w)).run rs) := by
-      have h := ProbOracleComp.support_lowerWith_subset _ _ _ hy
-      change y ∈ OracleComp.support (((adaptiveRouter mode (bhOTPChannelSampled F d) p.secParam
-        p.corrupted).handle (bhDummyInterface.decodeQuery c w)).run
-        (bhRouterStateDecoder.decode (encBHRouterState rs))) at h
-      rwa [bhRouterStateDecoder.decode_enc] at h
-    rcases c with (⟨⟩ | ⟨⟩) | ⟨⟩
-    · dsimp only [bhDummyInterface, WordInterface.sum, bhAdaptivePartyInterface, adaptiveRouter,
-        StateT.run] at hsup0
-      by_cases hi : (smtParty.queryDecoder.decode w).1 ∈ rs.corrupted
-      · simp only [hi, ↓reduceIte] at hsup0
-        exact OracleComp.eq_of_mem_supportWith_pure hsup0 ▸ Nat.le_add_right _ _
-      · simp only [hi, ↓reduceIte] at hsup0
-        exact bhRouter_snap_len rs (.inl _) id hsup0
-    · exact OracleComp.eq_of_mem_supportWith_pure hsup0 ▸ Nat.le_add_right _ _
-    · rcases hnq : bhAdaptiveNetPort.queryDecoder.decode w with ⟨i, x⟩ | i | nq
-      · dsimp only [bhDummyInterface, WordInterface.sum, WordInterface.net, adaptiveRouter,
-          StateT.run] at hsup0
-        rw [hnq] at hsup0
-        by_cases hi : i ∈ rs.corrupted
-        · simp only [hi, ↓reduceIte] at hsup0
-          exact bhRouter_snap_len rs (.inl (i, x)) AdaptiveNetR.party hsup0
-        · simp only [hi, ↓reduceIte] at hsup0
-          exact OracleComp.eq_of_mem_supportWith_pure hsup0 ▸ Nat.le_add_right _ _
-      · dsimp only [bhDummyInterface, WordInterface.sum, WordInterface.net, adaptiveRouter,
-          StateT.run, bhOTPChannelSampled, AdaptiveProtocol.corruptionReport] at hsup0
-        rw [hnq] at hsup0
-        cases mode <;> by_cases hi : i ∈ rs.corrupted <;>
-          simp only [reduceCtorEq, hi, ↓reduceIte] at hsup0 <;>
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure hsup0
-        all_goals first
-          | exact Nat.le_add_right _ _
-          | exact len_routerSnap_le (bhSan_cor (bhSanitizeState_idemp F (d p.secParam) rs.inner)
-              (insert i rs.inner.corrupted)) rs (insert i rs.corrupted) false
-      · dsimp only [bhDummyInterface, WordInterface.sum, WordInterface.net, adaptiveRouter,
-          StateT.run] at hsup0
-        rw [hnq] at hsup0
-        exact bhRouter_snap_len rs (.inr nq) AdaptiveNetR.net hsup0
+          · simp only [bhOTPChannelSampled, StateT.mk, bind_pure_comp, Functor.map_map,
+              ← ProbOracleComp.sample_map]
+            rfl
+  · intro p ⟨c, w⟩ (rs : AdaptiveRouterState BHState BHView 2) _ hres
+    dsimp only [wordHandle, WordCodec.ofDecoder] at hres ⊢
+    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+    have h := (bhRouter_handle_post mode F d p.secParam p.corrupted
+      (bhDummyInterface.decodeQuery c w) (bhRouterStateDecoder.decode (encBHRouterState rs))
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2
+    rwa [bhRouterStateDecoder.decode_enc] at h
 
 /-! ### Simulator postconditions, reply bounds, and strict-PPT certificates -/
 
@@ -1337,39 +1228,25 @@ private theorem bhSimSyncSampled_allOut (F : DecodablePrimeOrderGroupFamily) (κ
     AllOut (fun st' => bhSanitizeState F desc st'.bh = st'.bh)
       (bhSimSyncSampled F κ desc st) := by
   refine allOut_bind fun _ =>
-    allOut_bind_of (P := fun bh => bhSanitizeState F desc bh = bh) (fun _ h1 => ?_) fun bh₁ hbh₁ =>
-      ?_
-  · dsimp only [bhSimSyncSenderSampled] at h1
-    split_ifs at h1
-    · obtain ⟨a, ha, hxeq⟩ := OracleComp.mem_supportWith_bind_iff.mp h1
-      change a ∈ OracleComp.support (ProbOracleComp.sample
-        (F.toPrimeOrderGroupFamily.sampleExp κ desc)) at ha
-      rw [ProbOracleComp.support_sample] at ha
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hxeq
-      have hm : (some a).map (· % F.order desc) = some a :=
-        congrArg some (Nat.mod_eq_of_lt (F.lt_order_of_mem_support_sampleExp ha))
-      exact bhSan_sender (wA := F.smul (desc, a, F.encode desc (F.generator desc))) hs
-        (bhSanitizeOpt_some_of_isElem (F.isElem_smul_of_isElem a (F.isElem_encode desc _))) hm
-    · exact OracleComp.eq_of_mem_supportWith_pure h1 ▸ hs
+    allOut_bind_of (P := fun bh => bhSanitizeState F desc bh = bh) ?_ fun bh₁ hbh₁ => ?_
+  · dsimp only [bhSimSyncSenderSampled]
+    exact allOut_ite (allOut_sample_pure fun a ha => bhSanitizeState_senderInit hs
+      (F.lt_order_of_mem_support_sampleExp ha) (congrArg BHState.pendingMsg hs)) (allOut_pure hs)
   · refine allOut_bind_of (P := fun bh => bhSanitizeState F desc bh = bh) (fun _ h2 => ?_)
       fun bh₂ hbh₂ => ?_
-    · have hact : bhSanitizeState F desc { bh₁ with recvActive := true } = _ := bhSan_ra hbh₁
-      dsimp only [bhSimSyncRecvSampled] at h2
+    · dsimp only [bhSimSyncRecvSampled] at h2
       split_ifs at h2
-      · cases hdA : bh₁.deliveredA <;> simp only [hdA] at h2
-        · exact OracleComp.eq_of_mem_supportWith_pure h2 ▸ (by simpa only [hdA] using hact)
-        · split_ifs at h2 with hwA
-          · exact bhSanitizeState_bhRecvDeriveSampled (by simpa [hdA] using hact) hwA
-              (by rwa [ProbOracleComp.support_sample] at h2)
-          · exact OracleComp.eq_of_mem_supportWith_pure h2 ▸ (by simpa [hdA] using hact)
-      · exact OracleComp.eq_of_mem_supportWith_pure h2 ▸ hact
+      · rw [ProbOracleComp.support_sample, ProbComp.eval_map, PMF.mem_support_map_iff] at h2
+        obtain ⟨p, hp, rfl⟩ := h2
+        exact bhSanitizeState_bhRecvStepSampled hbh₁ hp
       · exact OracleComp.eq_of_mem_supportWith_pure h2 ▸ hbh₁
     · dsimp only [bhSimSyncDeliverSampled]
       refine allOut_ite (allOut_ite ?_ ?_) (allOut_pure hbh₂)
-      · exact allOut_sample_pure fun _ _ => bhSan_pubC hbh₂
-          (by simp [bhSanitizeOpt, F.smul_encode])
+      · exact allOut_sample_pure fun z _ => bhSanitizeState_setLazyPubC hbh₂
+          (bhSanitizeOpt_some_of_isElem (F.isElem_smul_of_isElem z (F.isElem_encode desc _)))
       · exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure
-          (bhSanitizeState_bhFinishSenderWord (bhSan_pm hbh₂ (bhSanitizeOpt_idemp F desc _)))
+          (bhSanitizeState_bhFinishSenderWord
+            (bhSanitizeState_setPendingMsg hbh₂ (bhSanitizeOpt_idemp F desc _)))
 
 private theorem bhSimBodySampled_allOut (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (desc : F.Desc) (q : AdaptiveNetQ 2 SmtInput BHNetQ) {st : BHSimState}
@@ -1394,9 +1271,9 @@ private theorem bhSimBodySampled_allOut (F : DecodablePrimeOrderGroupFamily) (κ
     refine allOut_ite ?_ (allOut_ite (allOut_bind fun _ => allOut_bind fun rM => ?_)
       (allOut_ite ?_ (mkCor 1 h1)))
     · split_ifs
-      · exact mkCor 0 (bhSan_pm h1 (bhSanitizeOpt_idemp F desc _))
+      · exact mkCor 0 (bhSanitizeState_setPendingMsg h1 (bhSanitizeOpt_idemp F desc _))
       · exact mkCor 0 h1
-    · exact mkCor 1 (bhSan_rk h1 (bhWordSubOpt_san st.bh.pubC (fsmtPartyOutOf rM)))
+    · exact mkCor 1 (bhSan_rk h1 (bhWordSubOpt_san F desc st.bh.pubC (fsmtPartyOutOf rM)))
     · exact mkCor 1 (bhSan_del h1 (bhSanitizeOpt_idemp F desc _))
   · cases nq with
     | leakA => exact allOut_pure ⟨congrArg BHState.pubA hs, hs⟩
@@ -1574,36 +1451,15 @@ private theorem oppt_bhSimSyncSampled (F : DecodablePrimeOrderGroupFamily) {α :
         (by realize_ppt)) (P.lowerWith_pure (by realize_ppt)))
       (P.lowerWith_pure (by realize_ppt))
   refine P.lowerWith_bind hS ?_
-  let fR (p : (α × R) × BHState) : BHState :=
-    if decide ((1 : Fin 2) ∉ p.2.corrupted) && (fsmtStatusOf p.1.2).receiverActive then
-      { p.2 with recvActive := true } else p.2
   let eR := encProd (encProd enc P.reply) encBHState
   let pR := (ComputableInPolyTime.fst enc P.reply).comp (ComputableInPolyTime.fst _ encBHState)
-  have hfR : ComputableInPolyTime fR eR encBHState := by
-    dsimp only [fR]
-    realize_ppt
   have hR : IsOraclePPTOn (Operation := Unit) eR encBHState fun p =>
       ProbOracleComp.lowerWith (WordInterface.net P) (lim p.1.1)
         (bhSimSyncRecvSampled F (k p.1.1) (desc p.1.1) (fsmtStatusOf p.1.2) p.2) :=
-    (P.lowerWith_cond (lim := fun p => lim p.1.1)
-      (c := fun p : (α × R) × BHState => decide ((1 : Fin 2) ∉ p.2.corrupted) &&
-        (fsmtStatusOf p.1.2).receiverActive && p.2.pubB.isNone && p.2.deliveredA.isSome &&
-        F.isElem (desc p.1.1, p.2.deliveredA.getD [])) (by realize_ppt)
-      (P.lowerWith_sample (ppt_bhRecvDeriveSampled F (hk.comp pR) (hd.comp pR)
-        (by realize_ppt : ComputableInPolyTime (fun p : (α × R) × BHState =>
-          p.2.deliveredA.getD []) eR encBits) hfR))
-      (P.lowerWith_pure hfR)).congr fun p _ _ _ => by
-      dsimp only [bhSimSyncRecvSampled, fR]
-      cases p.2.deliveredA with
-      | none =>
-        by_cases h1 : (1 : Fin 2) ∉ p.2.corrupted <;>
-          by_cases h2 : (fsmtStatusOf p.1.2).receiverActive <;>
-          by_cases h3 : p.2.pubB.isNone <;> simp [h1, h2, h3]
-      | some wA =>
-        by_cases h1 : (1 : Fin 2) ∉ p.2.corrupted <;>
-          by_cases h2 : (fsmtStatusOf p.1.2).receiverActive <;>
-          by_cases h3 : p.2.pubB.isNone <;> by_cases h4 : F.isElem (desc p.1.1, wA) <;>
-          simp [h1, h2, h3, h4]
+    P.lowerWith_cond (by realize_ppt)
+      (P.lowerWith_sample ((ppt_bhRecvStepSampled F (hk.comp pR) (hd.comp pR)
+        (.snd _ _)).map (.snd _ _)))
+      (P.lowerWith_pure (.snd _ _))
   refine P.lowerWith_bind hR ?_
   let eD := encProd eR encBHState
   let pD := pR.comp (ComputableInPolyTime.fst eR encBHState)
@@ -1705,7 +1561,6 @@ private theorem oppt_bhSimBodySampled (F : DecodablePrimeOrderGroupFamily) {α :
       ProbOracleComp.lowerWith (WordInterface.net fsmtAdaptiveNetPort) (lim a)
         (bhSimBodySampled F (k a) (desc a) (q a) (st a)) := by
   let P := fsmtAdaptiveNetPort
-  let R := AdaptiveNetR (List Bool) SmtStatus (Option (List Bool))
   let eOut := encProd bhAdaptiveNetPort.reply encBHSimState
   have hP : IsOraclePPTOn (Operation := Unit) (encProd enc smtParty.query) eOut fun u =>
       ProbOracleComp.lowerWith (WordInterface.net P) (lim u.1)
@@ -1719,14 +1574,6 @@ private theorem oppt_bhSimBodySampled (F : DecodablePrimeOrderGroupFamily) {α :
       ProbOracleComp.lowerWith (WordInterface.net P) (lim u.1)
         (bhSimBodySampled F (k u.1) (desc u.1) (.corrupt u.2) (st u.1)) := by
     have _ := cpt_fin2_of_enum (ComputableInPolyTime.snd enc (encFinEnum (Fin 2)))
-    have hws (oC oM : Option (List Bool)) (ds : F.Desc) :
-        (match oC, oM with
-        | some wC, some wM => if F.isElem (ds, wC) && F.isElem (ds, wM) then
-            some (F.toPrimeOrderGroupFamily.wordSub ds wC wM) else none
-        | _, _ => none) = if oC.isSome && oM.isSome && F.isElem (ds, oC.getD []) &&
-            F.isElem (ds, oM.getD []) then
-          some (F.toPrimeOrderGroupFamily.wordSub ds (oC.getD []) (oM.getD [])) else none := by
-      cases oC <;> cases oM <;> simp
     refine P.lowerWith_ite (by realize_ppt) (P.lowerWith_pure (by realize_ppt))
       (P.lowerWith_bind (P.isOraclePPTOn_netCall (cpt_fsmtNetQ_corrupt (by realize_ppt))
           (by realize_ppt))
@@ -1734,21 +1581,7 @@ private theorem oppt_bhSimBodySampled (F : DecodablePrimeOrderGroupFamily) {α :
           (P.lowerWith_cond (by realize_ppt)
             (P.lowerWith_bind (oppt_fsmtNetCall (.net .deliver) (by realize_ppt))
               (P.lowerWith_bind (oppt_fsmtNetCall (.party 1 .recv) (by realize_ppt))
-                (P.lowerWith_pure (by
-                  dsimp only
-                  let eZ := encProd (encProd (encProd (encProd enc (encFinEnum (Fin 2))) P.reply)
-                    encUnit) P.reply
-                  have hrk := (by realize_ppt : ComputableInPolyTime (fun z : (((α × Fin 2) × R) ×
-                      Unit) × R =>
-                      let oC := (st z.1.1.1.1).bh.pubC
-                      let oM := fsmtPartyOutOf z.2
-                      if oC.isSome && oM.isSome && F.isElem (desc z.1.1.1.1, oC.getD []) &&
-                          F.isElem (desc z.1.1.1.1, oM.getD []) then
-                        some (F.toPrimeOrderGroupFamily.wordSub (desc z.1.1.1.1)
-                          (oC.getD []) (oM.getD [])) else none) eZ
-                    (encSilentOption encBits)).of_enc_eq fun _ =>
-                    congrArg (encSilentOption encBits) (hws _ _ _)
-                  realize_ppt))))
+                (P.lowerWith_pure (by realize_ppt))))
             (P.lowerWith_cond (by realize_ppt) (P.lowerWith_pure (by realize_ppt))
               (P.lowerWith_pure (by realize_ppt))))))
   have hDA : IsOraclePPTOn (Operation := Unit) (encProd enc encBits) eOut fun u =>

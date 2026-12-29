@@ -79,25 +79,6 @@ private theorem pure_bind_closeTo {γ α : Type} {μ ν : PMF γ} {x : γ} (k₁
   rw [h₁, h₂, PMF.pure_bind, PMF.pure_bind]
   exact h
 
-private theorem bhSan_pm {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
-    (hs : bhSanitizeState F desc s = s) {pm : Option (List Bool)}
-    (hpm : bhSanitizeOpt F desc pm = pm) (cor : Finset (Fin 2)) :
-    bhSanitizeState F desc { s with pendingMsg := pm, corrupted := cor } =
-      { s with pendingMsg := pm, corrupted := cor } := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, _, h8, h9⟩ := bhSanitizeState_iff.mp hs
-  exact bhSanitizeState_with h1 h2 h3 h4 h5 h6 hpm h8 h9
-
-private theorem bhSan_simPubC {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
-    (hs : bhSanitizeState F desc s = s) {wC : List Bool} (hwC : F.isElem (desc, wC) = true) :
-    bhSanitizeState F desc { s with
-        senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC,
-        recvKey := none } =
-      { s with
-        senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC,
-        recvKey := none } := by
-  obtain ⟨h1, h2, h3, h4, _, _, _, _, h9⟩ := bhSanitizeState_iff.mp hs
-  exact bhSanitizeState_with h1 h2 h3 h4 (bhSanitizeOpt_some_of_isElem hwC) rfl rfl rfl h9
-
 /-! ### Budgeted step-closeness combinators -/
 
 private noncomputable abbrev dyadicErr (k κ : ℕ) : ℝ≥0∞ :=
@@ -710,21 +691,19 @@ private theorem bhSimSyncRecv_eq {F : DecodablePrimeOrderGroupFamily} {d : ℕ �
       (if (1 : Fin 2) ∉ bh.corrupted && sm.receiverActive then
         (closeEval (bhRecvStep F (d κ) bh)).map fun p => (p.2, rs)
       else PMF.pure (bh, rs)) := by
-  dsimp only [bhSimSyncRecvSampled, bhSimSyncRecv, bhRecvStepSampled, bhRecvStep]
+  dsimp only [bhSimSyncRecvSampled, bhSimSyncRecv, bhRecvStep]
   by_cases h1 : ((1 : Fin 2) ∉ bh.corrupted && sm.receiverActive) = true
-  · simp only [h1, ↓reduceIte]
+  · simp only [h1, ↓reduceIte, bhEvalFsmtNet_sample, ProbComp.eval_map, PMF.map_comp,
+      Function.comp_def, true_and]
     by_cases hB : bh.pubB.isNone = true
     · simp only [hB, ↓reduceIte]
-      cases bh.deliveredA with
-      | none => simp [bhEvalFsmtNet_pure, ProbComp.eval_pure, closeEval_pure]
-      | some wA =>
-        cases hdec : F.decode (d κ) wA <;>
-          simp [isElem_of_decode_eq_none, isElem_of_decode_eq_some, hdec, bhEvalFsmtNet_sample,
-            bhEvalFsmtNet_recvDerive, closeEval_bhRecvDerive, ProbComp.eval_pure, closeEval_pure,
-            Function.comp_def, PMF.map_comp, bhEvalFsmtNet_pure, bhDeriveState,
-            bhRecvDeriveSampled_eval F κ (d κ)]
-    · simp only [hB, Bool.false_eq_true, ↓reduceIte, bhEvalFsmtNet_pure, ProbComp.eval_pure,
-        closeEval_pure, PMF.pure_map, and_self]
+      cases bh.deliveredA.bind (F.decode (d κ)) with
+      | none => simp [bhEvalFsmtNet_pure, closeEval_pure]
+      | some aElem =>
+        simp [bhEvalFsmtNet_recvDerive, closeEval_bhRecvDerive,
+          Function.comp_def, PMF.map_comp, bhDeriveState]
+    · simp only [hB, Bool.false_eq_true, ↓reduceIte, bhEvalFsmtNet_pure, closeEval_pure,
+        PMF.pure_map]
   · simp only [h1, Bool.false_eq_true, ↓reduceIte, bhEvalFsmtNet_pure, and_self]
 
 private theorem bhSimBody_party0_eq {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
@@ -936,11 +915,13 @@ private theorem bhSimStep_syncDeliver {β : Type} (F : DecodablePrimeOrderGroupF
         Finset.eq_empty_iff_forall_notMem.mpr fun j => by fin_cases j <;> assumption
       simp only [eq_true h1, ↓reduceIte, bhEvalFsmtNet_sample_pure, F.smul_encode]
       exact stepClose_sampleExp F (d κ) _ fun z _ => ⟨⟨hI.sec,
-        bhSan_simPubC hI.san (F.isElem_encode _ _), hI.cor, hI.msgValid, fun _ => Or.inl rfl⟩,
+        bhSanitizeState_setLazyPubC hI.san (bhSanitizeOpt_some_of_isElem (F.isElem_encode _ _)),
+        hI.cor, hI.msgValid, fun _ => Or.inl rfl⟩,
         by simp [bhSimBudgetCount, bhSimBudgetRest, pubBBud, hss, hem]⟩
     · have hI₃ := (hI.backdoor .deliver).smtInput 1 .recv
       have hIp : SimSampleInv F d κ { st with bh := { bh with pendingMsg := _ } } _ :=
-        ⟨hI₃.sec, bhSan_pm hI.san (bhSimDeliver_recv1_san hI) bh.corrupted, hI₃.cor, hI₃.msgValid,
+        ⟨hI₃.sec, bhSanitizeState_setPendingMsg hI.san (bhSimDeliver_recv1_san hI), hI₃.cor,
+          hI₃.msgValid,
           fun hpA => (hI₃.pubA_ok hpA).imp_right (Or.imp_right fun hc => absurd hc.1 h0)⟩
       simp only [eq_false h1, ↓reduceIte]
       exact simStep_deliverRecv1 id (hI.cor ▸ not_not.mp h1)
@@ -989,7 +970,9 @@ private theorem bhSimStep_corrupt0Pure {β : Type} {F : DecodablePrimeOrderGroup
       (bhEvalFsmtNet F d κ C₀ (pure (r, st')) rs') (bhSimBudgetCount st) := by
   intro bh' r st' rs'
   have hI' : SimSampleInv F d κ st' rs' :=
-    ⟨hI.sec, bhSan_pm hI.san hpm _, congrArg (insert 0) hI.cor, hI.msgValid,
+    ⟨hI.sec, bhSanitizeState_setPendingMsg
+        (bhSanitizeState_withFlags hI.san st.bh.recvActive (insert 0 st.bh.corrupted)) hpm,
+      congrArg (insert 0) hI.cor, hI.msgValid,
       fun hpA => (hpok hpA).imp_right fun hp => Or.inr ⟨Finset.mem_insert_self 0 _, hp⟩⟩
   exact simPureEval hI' (bhSimBudgetCount st) (by simp [st', bh', bhSimBudgetCount,
     bhSimBudgetRest, pubBBud])
@@ -1027,45 +1010,23 @@ private theorem bhSimStep_corrupt {β : Type} (F : DecodablePrimeOrderGroupFamil
       let mk (rk : Option (List Bool)) : AdaptiveNetR (List Bool) BHNetR BHView × BHSimState :=
         let b := { bh with corrupted := insert 1 bh.corrupted, recvKey := rk }
         (AdaptiveNetR.corrupt (some ⟨bhViewOf 1 b, none⟩), ⟨b, false, sd⟩)
-      let rawFn (o : Option (List Bool)) := match bh.pubC, o with
-        | some wC, some wM => if F.isElem (d κ, wC) && F.isElem (d κ, wM) then
-            some (F.toPrimeOrderGroupFamily.wordSub (d κ) wC wM) else none
-        | _, _ => none
-      let decFn (o : Option (List Bool)) := match bh.pubC.bind (F.decode (d κ)),
-          o.bind (F.decode (d κ)) with
-        | some cElem, some mElem => some (F.encode (d κ) (cElem - mElem))
-        | _, _ => none
       let rs₁ := (fsmtGroupAdaptive F d).recordSnapshot κ
         (AdaptiveSmtState.backdoor .deliver rs.inner).2 (insert 1 rs.corrupted) rs.trace
       let inp₁ := (AdaptiveSmtState.input (fun k w => F.isElem (d k, w)) 1 .recv rs₁.inner).1
-      have hsan : bhSanitizeOpt F (d κ) (decFn inp₁) = decFn inp₁ := by
-        dsimp only [decFn]
-        cases bh.pubC.bind (F.decode (d κ)) <;> cases inp₁.bind (F.decode (d κ)) <;>
-          simp [bhSanitizeOpt]
-      have hsub : rawFn inp₁ = decFn inp₁ := by
-        have h := bhWordSubOpt_eq F (d κ) bh.pubC inp₁
-        cases h1 : bh.pubC <;> cases h2 : inp₁
-        · simp [rawFn, decFn, h1]
-        · simp [rawFn, decFn, h1]
-        · simp only [rawFn, decFn, h1, Option.bind_none, Option.bind_some]
-          cases F.decode (d κ) _ <;> rfl
-        · simp only [rawFn, decFn, h1, h2, Option.bind_some] at h ⊢
-          rename_i wC wM
-          cases hd1 : F.decode (d κ) wC <;> cases hd2 : F.decode (d κ) wM <;>
-            simpa only [hd1, hd2] using h
-      have hc := hI.setCorrupt1 hsan (congrArg BHState.delivered hI.san) false sd
+      have hc := hI.setCorrupt1 (bhWordSubOpt_san F (d κ) bh.pubC inp₁)
+        (congrArg BHState.delivered hI.san) false sd
       have hres := simStep_deliverRecv1 (β := β) (C₀ := C₀)
         (rs := { inner := rs.inner, corrupted := insert 1 rs.corrupted, trace := rs.trace })
-        Prod.snd (by simp) (mk <| rawFn ·) (mk <| decFn ·) (congrArg mk hsub)
+        Prod.snd (by simp) (fun o => mk (bhWordSubOpt F (d κ) bh.pubC o))
+        (fun o => mk (bhWordSubOpt F (d κ) bh.pubC o)) rfl
         ((hc.1.backdoor .deliver).smtInput 1 .recv) hc.2
-      dsimp only [SimResClose, rawFn, decFn, mk] at hres ⊢
+      dsimp only [SimResClose, mk] at hres ⊢
       convert hres using 1
-      · refine congrArg (bhEvalFsmtNet F d κ C₀ · _) (congrArg _ (funext fun _ =>
-          congrArg _ (funext fun rM => by cases bh.pubC <;> cases fsmtPartyOutOf rM <;> rfl)))
-      · refine congrArg (bhEvalFsmtNet F d κ C₀ · _) (congrArg _ (funext fun _ =>
-          congrArg _ (funext fun rM => by
-            cases bh.pubC.bind (F.decode (d κ)) <;>
-              cases (fsmtPartyOutOf rM).bind (F.decode (d κ)) <;> rfl)))
+      refine congrArg (bhEvalFsmtNet F d κ C₀ · _) (congrArg _ (funext fun _ =>
+        congrArg _ (funext fun rM => ?_)))
+      rw [bhWordSubOpt_eq]
+      cases bh.pubC.bind (F.decode (d κ)) <;>
+        cases (fsmtPartyOutOf rM).bind (F.decode (d κ)) <;> rfl
 
 private theorem simBackdoorOrPure {β : Type} {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
     {κ b₀ : ℕ} {C₀ : Finset (Fin 2)} (c : Prop) [Decidable c] (q : SmtBackdoor)
@@ -1233,12 +1194,8 @@ private theorem closeTo_eval_bhOTPSimSampled_core (F : DecodablePrimeOrderGroupF
       ((adaptiveExecMachine .adaptive (fsmtGroupAdaptive F d)
         (bhOTPSim F d C₀) κ).run prog).eval
       (((if C₀ κ = ∅ then 3 else 2 : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0) := by
-  let hS : (q : AdaptiveNetQ 2 SmtInput BHNetQ) →
-      StateT BHSimState (ProbOracleComp FsmtNetSpec) (AdaptiveNetR (List Bool) BHNetR BHView) :=
-    ((bhOTPSimSampled F d C₀).machine κ).handle
-  let hU : (q : AdaptiveNetQ 2 SmtInput BHNetQ) →
-      StateT BHSimState (ProbOracleComp FsmtNetSpec) (AdaptiveNetR (List Bool) BHNetR BHView) :=
-    ((bhOTPSim F d C₀).machine κ).handle
+  let hS := ((bhOTPSimSampled F d C₀).machine κ).handle
+  let hU := ((bhOTPSim F d C₀).machine κ).handle
   refine Machine.closeTo_eval_run
     (adaptiveExecMachine .adaptive (fsmtGroupAdaptive F d) (bhOTPSimSampled F d C₀) κ)
     (adaptiveExecMachine .adaptive (fsmtGroupAdaptive F d) (bhOTPSim F d C₀) κ)
@@ -1293,9 +1250,8 @@ private theorem closeTo_eval_bhOTPSimSampled_core (F : DecodablePrimeOrderGroupF
         (bhSimStep_sync F d κ (C₀ κ) (st := ⟨bh, lz, sd⟩) hI)
         (fun p hI₁ => bhSimStep_body F d κ (C₀ κ) nq (st := p.1) (rs := p.2) hI₁) 0
         (fun p => k₁ (p.1.1, (p.1.2, p.2))) (fun p => k₂ (p.1.1, (p.1.2, p.2)))
-        (fun p hI₂ => (hk p.1.1 (p.1.2, p.2) _ ⟨rfl, hI₂⟩).mono (dyadicErr_mono (by
-          dsimp only
-          omega)))
+        (fun p hI₂ => (hk p.1.1 (p.1.2, p.2) _ ⟨rfl, hI₂⟩).mono
+          (dyadicErr_mono (Nat.le_add_left _ _)))
 
 /-- Original result in this library's model: `bhOTPSimSampled F d C₀` against `fsmtGroupAdaptive`
 is within statistical distance `3 / 2 ^ κ` of `bhOTPSim F d C₀` for every adaptive environment `Z`
@@ -1337,31 +1293,19 @@ private noncomputable def bhRunS {α : Type} (F : DecodablePrimeOrderGroupFamily
   (adaptiveRouter .adaptive (bhOTPChannelSampled F d) κ ∅).runFrom prog
     { inner := s, corrupted := ∅, trace := tr }
 
-private theorem bhRunS_party0 {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (x : SmtInput) (s : BHState) (tr : Fin 2 → List BHView)
+private theorem bhRunS_party {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) (i : Fin 2) (x : SmtInput) (s : BHState) (tr : Fin 2 → List BHView)
     (k : Option (List Bool) → ProbOracleComp BHDummySpec α) :
-    bhRunS F d κ (ProbOracleComp.query (spec := BHDummySpec) (.inl (.party 0 x)) >>= k) s tr =
-      ProbOracleComp.sample (bhSenderStepSampled F κ (d κ) x (bhSanitizeState F (d κ) s)) >>=
+    bhRunS F d κ (ProbOracleComp.query (spec := BHDummySpec) (.inl (.party i x)) >>= k) s tr =
+      ProbOracleComp.sample (if i = 0 then
+          bhSenderStepSampled F κ (d κ) x (bhSanitizeState F (d κ) s)
+        else bhRecvStepSampled F κ (d κ) (bhSanitizeState F (d κ) s)) >>=
         fun p => bhRunS F d κ (k p.1) p.2
           (fun j => tr j ++ [bhViewOf j (bhSanitizeState F (d κ) p.2)]) :=
   (Machine.runFrom_bind _ _ _ _).trans (by
     simp only [Machine.runFrom_query, adaptiveRouter, bhOTPChannelSampled,
       AdaptiveProtocol.recordSnapshot, StateT.run, Finset.notMem_empty, ↓reduceIte, bind_assoc,
       pure_bind]
-    rfl)
-
-private theorem bhRunS_party1 {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (x : SmtInput) (s : BHState) (tr : Fin 2 → List BHView)
-    (k : Option (List Bool) → ProbOracleComp BHDummySpec α) :
-    bhRunS F d κ (ProbOracleComp.query (spec := BHDummySpec) (.inl (.party 1 x)) >>= k) s tr =
-      ProbOracleComp.sample (bhRecvStepSampled F κ (d κ) (bhSanitizeState F (d κ) s)) >>=
-        fun p => bhRunS F d κ (k p.1) p.2
-          (fun j => tr j ++ [bhViewOf j (bhSanitizeState F (d κ) p.2)]) :=
-  (Machine.runFrom_bind _ _ _ _).trans (by
-    have hne : (1 : Fin 2) ≠ 0 := by decide
-    simp only [Machine.runFrom_query, adaptiveRouter, bhOTPChannelSampled,
-      AdaptiveProtocol.recordSnapshot, StateT.run, Finset.notMem_empty, hne, ↓reduceIte,
-      bind_assoc, pure_bind]
     rfl)
 
 private theorem bhRunS_net {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -1381,7 +1325,7 @@ private theorem bhRunS_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (d 
     bhRunS F d κ (pure a) s tr = pure (a, { inner := s, corrupted := ∅, trace := tr }) :=
   Machine.runFrom_pure _ a _
 
-attribute [local uc_norm] bhRunS_party0 bhRunS_party1 bhRunS_net bhRunS_pure
+attribute [local uc_norm] bhRunS_party bhRunS_net bhRunS_pure
 
 /-- Original result in this library's model: honest-run completeness of `bhOTPChannelSampled F d`
 on `bhHonestEnv` holds with exact probability `1`. -/
@@ -1405,18 +1349,19 @@ theorem eval_adaptiveExec_bhOTPChannelSampled_honest_complete
     Bool.and_self, Bool.and_false, ↓reduceIte, ProbOracleComp.sample_bind,
     ProbOracleComp.sample_pure, ProbComp.eval_bind, ProbComp.eval_pure]
   refine (PMF.bind_congr_on_support _ _ _ fun a ha => ?_).trans (PMF.bind_const _ _)
+  have hne : (1 : Fin 2) ≠ 0 := by decide
   have ha' : a % F.order (d κ) = a := Nat.mod_eq_of_lt (F.lt_order_of_mem_support_sampleExp ha)
   uc_norm [bhNetStepSampled, bhDeliverASampled, bhRecvStepSampled, bhRecvDeriveSampled,
-    bhSanitizeState, bhSanitizeOpt, F.isElem_encode, F.smul_encode, ha', Finset.notMem_empty,
+    bhSanitizeState, bhSanitizeOpt, F.isElem_encode, F.smul_encode, ha', hne, Finset.notMem_empty,
     not_false_eq_true, decide_true, Option.isNone_none, Option.isNone_some, Option.map_some,
     Option.map_none, Bool.true_or, Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false,
     Bool.false_and, Bool.and_self, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
     ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, ProbComp.eval_bind, ProbComp.eval_pure]
   refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
   uc_norm [bhNetStepSampled, bhDeliverB, bhSenderStepSampled, bhFinishSenderWord, bhDeliverCWord,
-    bhRecvStepSampled, bhSanitizeState, bhSanitizeOpt, F.isElem_encode, F.smul_encode,
+    bhWordSubOpt, bhRecvStepSampled, bhSanitizeState, bhSanitizeOpt, F.isElem_encode, F.smul_encode,
     F.add_encode, PrimeOrderGroupFamily.wordSub_encode, smul_smul, mul_comm, add_sub_cancel_right,
-    ha', decide_true, Option.isNone_none, Option.isNone_some, Option.map_some, Option.map_none,
+    ha', hne, decide_true, Option.isNone_none, Option.isNone_some, Option.map_some, Option.map_none,
     Bool.true_or, Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and,
     Bool.and_self, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, ProbComp.eval_bind, ProbComp.eval_pure]
@@ -1444,30 +1389,31 @@ theorem eval_adaptiveExec_fsmt_bhOTPSimSampled_honest_complete
   have ha' : a % F.order (d κ) = a := Nat.mod_eq_of_lt (F.lt_order_of_mem_support_sampleExp ha)
   uc_norm [queryNet, AdaptiveSmtState.input, AdaptiveSmtState.backdoor, SmtState.backdoor,
     bhSanitizeState, bhSanitizeOpt, bhSimSyncSampled, bhSimSyncSenderSampled, bhSimSyncRecvSampled,
-    bhSimSyncDeliverSampled, bhSimBodySampled, bhDeliverASampled, bhRecvDeriveSampled,
-    F.smul_encode, F.isElem_encode, ha', Finset.notMem_empty, not_false_eq_true, hne, decide_true,
-    Bool.true_or, Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and,
-    Bool.and_self, Bool.not_false, Bool.not_true, Bool.false_eq_true, Option.isNone_none,
-    Option.isNone_some, Option.isSome_some, Option.bind_some, Option.map_some, Option.map_none,
-    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+    bhRecvStepSampled, bhSimSyncDeliverSampled, bhSimBodySampled, bhDeliverASampled,
+    bhRecvDeriveSampled, F.smul_encode, F.isElem_encode, ha', Finset.notMem_empty,
+    not_false_eq_true, hne, decide_true, Bool.true_or, Bool.false_or, Bool.true_and, Bool.and_true,
+    Bool.and_false, Bool.false_and, Bool.and_self, Bool.not_false, Bool.not_true,
+    Bool.false_eq_true, Option.isNone_none, Option.isNone_some, Option.isSome_some,
+    Option.bind_some, Option.map_some, Option.map_none, ↓reduceIte, map_pure, map_bind,
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
   refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
   uc_norm [queryNet, AdaptiveSmtState.input, AdaptiveSmtState.backdoor, SmtState.backdoor,
     bhSanitizeState, bhSanitizeOpt, bhSimSyncSampled, bhSimSyncSenderSampled, bhSimSyncRecvSampled,
-    bhSimSyncDeliverSampled, bhSimBodySampled, bhDeliverB, F.smul_encode, F.isElem_encode, ha',
-    Finset.notMem_empty, not_false_eq_true, decide_true, Bool.true_or, Bool.false_or,
-    Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and, Bool.and_self, Bool.not_false,
-    Bool.not_true, Bool.false_eq_true, Option.isNone_none, Option.isNone_some, Option.isSome_some,
-    Option.bind_some, Option.map_some, Option.map_none, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_pure]
+    bhRecvStepSampled, bhSimSyncDeliverSampled, bhSimBodySampled, bhDeliverB, F.smul_encode,
+    F.isElem_encode, ha', Finset.notMem_empty, not_false_eq_true, decide_true, Bool.true_or,
+    Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and, Bool.and_self,
+    Bool.not_false, Bool.not_true, Bool.false_eq_true, Option.isNone_none, Option.isNone_some,
+    Option.isSome_some, Option.bind_some, Option.map_some, Option.map_none, ↓reduceIte, map_pure,
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
   refine (PMF.bind_congr_on_support _ _ _ fun c _ => ?_).trans (PMF.bind_const _ _)
   uc_norm [queryNet, AdaptiveSmtState.input, AdaptiveSmtState.backdoor, SmtState.backdoor,
     bhSanitizeState, bhSanitizeOpt, bhSimSyncSampled, bhSimSyncSenderSampled, bhSimSyncRecvSampled,
-    bhSimSyncDeliverSampled, bhSimBodySampled, bhSimDeliverCSampled, F.smul_encode,
-    F.isElem_encode, Finset.notMem_empty, not_false_eq_true, hne, decide_true, Bool.true_or,
-    Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and, Bool.and_self,
-    Bool.not_false, Bool.not_true, Bool.false_eq_true, Option.isNone_none, Option.isNone_some,
-    Option.isSome_some, Option.bind_some, Option.map_some, Option.map_none, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure]
+    bhRecvStepSampled, bhSimSyncDeliverSampled, bhSimBodySampled, bhSimDeliverCSampled,
+    F.smul_encode, F.isElem_encode, Finset.notMem_empty, not_false_eq_true, hne, decide_true,
+    Bool.true_or, Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and,
+    Bool.and_self, Bool.not_false, Bool.not_true, Bool.false_eq_true, Option.isNone_none,
+    Option.isNone_some, Option.isSome_some, Option.bind_some, Option.map_some, Option.map_none,
+    ↓reduceIte, map_pure, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
 
 /-! ### Chained concrete and asymptotic realization bounds -/
 

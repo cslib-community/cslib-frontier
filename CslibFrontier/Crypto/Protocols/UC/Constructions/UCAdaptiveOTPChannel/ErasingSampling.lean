@@ -36,8 +36,9 @@ certificates live in `UCAdaptiveOTPChannel.ErasingSamplingPPT`.
 
 * `Cslib.Crypto.Protocols.UC.bhSanitizeOpt`, `Cslib.Crypto.Protocols.UC.bhSanitizeState`:
   canonical-element and modulo-order state sanitization (identity on reachable states).
-* `Cslib.Crypto.Protocols.UC.bhFinishSenderWord`, `Cslib.Crypto.Protocols.UC.bhDeliverCWord`:
-  word-level deterministic group arithmetic matching `bhFinishSender` and `bhDeliverC`.
+* `Cslib.Crypto.Protocols.UC.bhWordSubOpt`, `Cslib.Crypto.Protocols.UC.bhFinishSenderWord`,
+  `Cslib.Crypto.Protocols.UC.bhDeliverCWord`: guarded optional word subtraction and word-level
+  deterministic group arithmetic matching `bhFinishSender` and `bhDeliverC`.
 * `Cslib.Crypto.Protocols.UC.bhRecvDeriveSampled`, `Cslib.Crypto.Protocols.UC.bhSenderStepSampled`,
   `Cslib.Crypto.Protocols.UC.bhRecvStepSampled`, `Cslib.Crypto.Protocols.UC.bhDeliverASampled`,
   `Cslib.Crypto.Protocols.UC.bhNetStepSampled`, `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled`:
@@ -60,6 +61,8 @@ certificates live in `UCAdaptiveOTPChannel.ErasingSamplingPPT`.
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_with`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_withFlags`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_setDeliveredA`,
+  `Cslib.Crypto.Protocols.UC.bhSanitizeState_setPendingMsg`,
+  `Cslib.Crypto.Protocols.UC.bhSanitizeState_setLazyPubC`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_senderInit`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_recvDerive`: idempotence and preservation lemmas for
   `bhSanitizeState`.
@@ -67,9 +70,10 @@ certificates live in `UCAdaptiveOTPChannel.ErasingSamplingPPT`.
   `Cslib.Crypto.Protocols.UC.isElem_of_decode_eq_none`: shared decode-to-membership bridges for
   `DecodablePrimeOrderGroupFamily.isElem` (reused by `UCAdaptiveOTPChannel.ErasingSamplingRealize`).
 * `Cslib.Crypto.Protocols.UC.bhWordSubOpt_eq`,
+  `Cslib.Crypto.Protocols.UC.bhWordSubOpt_san`,
   `Cslib.Crypto.Protocols.UC.bhFinishSenderWord_eq`,
   `Cslib.Crypto.Protocols.UC.bhDeliverCWord_eq`: pointwise agreement of word-level group steps with
-  `DecodablePrimeOrderGroupFamily.decode`-based arithmetic.
+  `DecodablePrimeOrderGroupFamily.decode`-based arithmetic and sanitization of `bhWordSubOpt`.
 * `Cslib.Crypto.Protocols.UC.applyInitialCorruptions_bhOTPChannelSampled`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_bhFinishSenderWord`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_bhDeliverB`,
@@ -131,17 +135,23 @@ open Cslib.Crypto Cslib.Probability
     | _, _, _ => s
   else s
 
-/-- Word-level ciphertext delivery matching `bhDeliverC` via `F.isElem` and `wordSub`. -/
+/-- Guarded word-level optional subtraction: returns `some (wordSub desc w₁ w₂)` when both inputs
+are present and pass `F.isElem`, and `none` otherwise. -/
+@[expose] def bhWordSubOpt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) :
+    Option (List Bool) → Option (List Bool) → Option (List Bool)
+  | some w₁, some w₂ =>
+    if F.isElem (desc, w₁) && F.isElem (desc, w₂) then
+      some (F.toPrimeOrderGroupFamily.wordSub desc w₁ w₂)
+    else none
+  | _, _ => none
+
+/-- Word-level ciphertext delivery matching `bhDeliverC` via `bhWordSubOpt`. -/
 @[expose] def bhDeliverCWord (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (w : List Bool) (s : BHState) : BHState :=
   if s.delivered.isNone &&
       (decide (s.pubC = some w) || (s.pubC.isNone && decide ((0 : Fin 2) ∈ s.corrupted))) then
-    match s.recvKey with
-    | some wK =>
-      if F.isElem (desc, wK) && F.isElem (desc, w) then
-        { s with recvKey := none,
-                 delivered := some (F.toPrimeOrderGroupFamily.wordSub desc w wK) }
-      else s
+    match bhWordSubOpt F desc (some w) s.recvKey with
+    | some wM => { s with recvKey := none, delivered := some wM }
     | none => s
   else s
 
@@ -238,18 +248,12 @@ statistical distance `2 / 2 ^ κ`. -/
     pure { bh with pubA := some wA, senderExp := some a }
   else pure bh
 
-/-- Fair-coin receiver-activation synchronization mirroring `bhSimSyncRecv`. -/
+/-- Fair-coin receiver-activation synchronization mirroring `bhSimSyncRecv` by sampling the state
+projection of `bhRecvStepSampled`. -/
 @[expose] noncomputable def bhSimSyncRecvSampled (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (desc : F.Desc) (sm : SmtStatus) (bh : BHState) : ProbOracleComp FsmtNetSpec BHState :=
   if (1 : Fin 2) ∉ bh.corrupted && sm.receiverActive then
-    let s₁ := { bh with recvActive := true }
-    if s₁.pubB.isNone then
-      match s₁.deliveredA with
-      | some wA =>
-        if F.isElem (desc, wA) then ProbOracleComp.sample (bhRecvDeriveSampled F κ desc wA s₁)
-        else pure s₁
-      | none => pure s₁
-    else pure s₁
+    ProbOracleComp.sample (Prod.snd <$> bhRecvStepSampled F κ desc bh)
   else pure bh
 
 /-- Fair-coin honest-sender ciphertext simulation or corrupt-receiver completion mirroring
@@ -336,12 +340,7 @@ statistical distance `2 / 2 ^ κ`. -/
       else if st.lazyRecvKey then do
         let _ ← queryNet (.net .deliver)
         let rM ← queryNet (.party 1 .recv)
-        let rk := match bh₁.pubC, fsmtPartyOutOf rM with
-          | some wC, some wM =>
-            if F.isElem (desc, wC) && F.isElem (desc, wM) then
-              some (F.toPrimeOrderGroupFamily.wordSub desc wC wM)
-            else none
-          | _, _ => none
+        let rk := bhWordSubOpt F desc bh₁.pubC (fsmtPartyOutOf rM)
         let bh₂ := { bh₁ with recvKey := rk }
         pure (.corrupt (some { current := bhViewOf 1 bh₂, history := none }),
           { st with bh := bh₂, lazyRecvKey := false })
@@ -446,15 +445,10 @@ theorem isElem_of_decode_eq_none {F : DecodablePrimeOrderGroupFamily} {desc : F.
     F.isElem (desc, w) = false := by
   simp [DecodablePrimeOrderGroupFamily.isElem, h]
 
-/-- Word-level optional subtraction matches decoded group subtraction via `F.decode`. -/
+/-- `bhWordSubOpt` matches decoded group subtraction via `F.decode`. -/
 theorem bhWordSubOpt_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (o₁ o₂ : Option (List Bool)) :
-    (match o₁, o₂ with
-      | some w₁, some w₂ =>
-        if F.isElem (desc, w₁) && F.isElem (desc, w₂) then
-          some (F.toPrimeOrderGroupFamily.wordSub desc w₁ w₂)
-        else none
-      | _, _ => none) =
+    bhWordSubOpt F desc o₁ o₂ =
       match o₁.bind (F.decode desc), o₂.bind (F.decode desc) with
       | some x₁, some x₂ => some (F.encode desc (x₁ - x₂))
       | _, _ => none := by
@@ -462,9 +456,9 @@ theorem bhWordSubOpt_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
   | none => rfl
   | some w₁ =>
     cases o₂ with
-    | none => simp
+    | none => simp [bhWordSubOpt]
     | some w₂ =>
-      simp only [Option.bind_some]
+      simp only [bhWordSubOpt, Option.bind_some]
       cases h₁ : F.decode desc w₁ with
       | none => simp [isElem_of_decode_eq_none h₁]
       | some x₁ =>
@@ -473,6 +467,14 @@ theorem bhWordSubOpt_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
         | some x₂ =>
           rw [F.encode_eq_of_decode_eq_some h₁, F.encode_eq_of_decode_eq_some h₂]
           simp [F.isElem_encode, PrimeOrderGroupFamily.wordSub_encode]
+
+/-- `bhWordSubOpt` always returns a sanitized optional group word. -/
+theorem bhWordSubOpt_san (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (o₁ o₂ : Option (List Bool)) :
+    bhSanitizeOpt F desc (bhWordSubOpt F desc o₁ o₂) = bhWordSubOpt F desc o₁ o₂ := by
+  rw [bhWordSubOpt_eq]
+  cases o₁.bind (F.decode desc) <;> cases o₂.bind (F.decode desc) <;>
+    simp [bhSanitizeOpt]
 
 /-- `bhFinishSenderWord` agrees pointwise with `bhFinishSender`. -/
 theorem bhFinishSenderWord_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -496,15 +498,8 @@ theorem bhDeliverCWord_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (w : List Bool) (s : BHState) : bhDeliverCWord F desc w s = bhDeliverC F desc w s := by
   dsimp only [bhDeliverCWord, bhDeliverC]
   split_ifs
-  · cases s.recvKey with
-    | none => rfl
-    | some wK =>
-      simp only [Option.bind_some]
-      have h := bhWordSubOpt_eq F desc (some w) (some wK)
-      rw [Bool.and_comm]
-      cases hK : F.decode desc wK <;> cases hw : F.decode desc w <;>
-        simp [hK, hw, isElem_of_decode_eq_none, isElem_of_decode_eq_some] at h <;>
-        simp [hK, hw, isElem_of_decode_eq_none, isElem_of_decode_eq_some, h]
+  · rw [bhWordSubOpt_eq, Option.bind_some]
+    cases F.decode desc w <;> cases s.recvKey.bind (F.decode desc) <;> rfl
   · rfl
 
 /-- Constructor form for `bhSanitizeState F desc s = s`. -/
@@ -534,6 +529,28 @@ theorem bhSanitizeState_setDeliveredA {F : DecodablePrimeOrderGroupFamily} {desc
     bhSanitizeState F desc { s with deliveredA := some w } = { s with deliveredA := some w } := by
   obtain ⟨h1, _, h3, h4, h5, h6, h7, h8, h9⟩ := bhSanitizeState_iff.mp hs
   exact bhSanitizeState_with h1 (bhSanitizeOpt_some_of_isElem hw) h3 h4 h5 h6 h7 h8 h9
+
+/-- Setting `pendingMsg := pm` for a sanitized `pm` preserves `bhSanitizeState`. -/
+theorem bhSanitizeState_setPendingMsg {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+    {s : BHState} (hs : bhSanitizeState F desc s = s) {pm : Option (List Bool)}
+    (hpm : bhSanitizeOpt F desc pm = pm) :
+    bhSanitizeState F desc { s with pendingMsg := pm } = { s with pendingMsg := pm } := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, _, h8, h9⟩ := bhSanitizeState_iff.mp hs
+  exact bhSanitizeState_with h1 h2 h3 h4 h5 h6 hpm h8 h9
+
+/-- Publishing a sanitized lazy ciphertext `some wC` while erasing `senderExp`, `pendingMsg`, and
+`recvKey` and setting `senderSent := true` preserves `bhSanitizeState`. -/
+theorem bhSanitizeState_setLazyPubC {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+    {s : BHState} (hs : bhSanitizeState F desc s = s) {wC : List Bool}
+    (hwC : bhSanitizeOpt F desc (some wC) = some wC) :
+    bhSanitizeState F desc { s with
+        senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC,
+        recvKey := none } =
+      { s with
+        senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC,
+        recvKey := none } := by
+  obtain ⟨h1, h2, h3, h4, _, _, _, _, h9⟩ := bhSanitizeState_iff.mp hs
+  exact bhSanitizeState_with h1 h2 h3 h4 hwC rfl rfl rfl h9
 
 /-- Recording `(a • g, a, w)` for `a < F.order desc` and sanitized `w` preserves
 `bhSanitizeState`. -/
@@ -602,17 +619,24 @@ theorem bhSanitizeState_bhDeliverCWord {F : DecodablePrimeOrderGroupFamily} {des
   exact bhSanitizeState_with h1 h2 h3 h4 h5 h6 h7 rfl
     (bhSanitizeOpt_some_of_isElem (F.isElem_encode _ _))
 
-/-- Applying `bhOTPChannelSampled`'s initial corruptions yields `{ corrupted := C₀ }`. -/
+/-- Applying `bhOTPChannelSampled`'s initial corruptions yields `{ corrupted := C₀ }`, reusing
+`applyInitialCorruptions_bhOTPChannel` since `onCorrupt` matches `bhOTPChannel` on empty-slot
+states. -/
 theorem applyInitialCorruptions_bhOTPChannelSampled (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (C₀ : Finset (Fin 2)) :
     (bhOTPChannelSampled F d).applyInitialCorruptions κ C₀ {} = { corrupted := C₀ } := by
-  simp only [AdaptiveProtocol.applyInitialCorruptions, show List.finRange 2 = [0, 1] by decide,
-    List.foldl_cons, List.foldl_nil, bhOTPChannelSampled]
-  by_cases h0 : (0 : Fin 2) ∈ C₀ <;> by_cases h1 : (1 : Fin 2) ∈ C₀ <;>
-    simp only [h0, h1, ↓reduceIte, bhSanitizeState, bhSanitizeOpt, Option.map_none] <;>
-    (refine BHState.ext rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_
-     ext i
-     fin_cases i <;> simp [h0, h1])
+  have hfold (l : List (Fin 2)) (C : Finset (Fin 2)) :
+      l.foldl (fun acc i => if i ∈ C₀ then (bhOTPChannelSampled F d).onCorrupt κ i acc else acc)
+        { corrupted := C } =
+      l.foldl (fun acc i => if i ∈ C₀ then (bhOTPChannel F d).onCorrupt κ i acc else acc)
+        { corrupted := C } := by
+    induction l generalizing C with
+    | nil => rfl
+    | cons i _ ih =>
+      by_cases hi : i ∈ C₀ <;>
+        simpa only [List.foldl_cons, hi, ↓reduceIte, bhOTPChannelSampled, bhOTPChannel,
+          bhSanitizeState_empty] using ih (if i ∈ C₀ then insert i C else C)
+  exact (hfold (List.finRange 2) ∅).trans (applyInitialCorruptions_bhOTPChannel F d κ C₀)
 
 /-- Every state in the support of `bhSenderStepSampled` preserves `bhSanitizeState`. -/
 theorem bhSanitizeState_bhSenderStepSampled {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}

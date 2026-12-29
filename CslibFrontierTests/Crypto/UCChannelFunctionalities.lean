@@ -3877,7 +3877,7 @@ example :
 
 -- Instantiated wraparound group subtraction modulo `q = 11` (`2 • g - 5 • g = 8 • g`), concrete
 -- nonidentity sender encryption and receiver delivery with key erasure, and rejection of the
--- malformed order-2 twist residue `badWord23` by `F23.decode`, optional `wordSub`, and
+-- malformed order-2 twist residue `badWord23` by `F23.decode`, `bhWordSubOpt`, and
 -- `bhDeliverCWord`.
 example :
     let desc : F23.Desc := d23
@@ -3890,14 +3890,8 @@ example :
     (2 : ℕ) • g - (5 : ℕ) • g = (8 : ℕ) • g ∧
     (8 : ℕ) • g ≠ 0 ∧
     F23.toPrimeOrderGroupFamily.wordSub desc wC wK = wM ∧
-    (match some wC, some wK with
-      | some w₁, some w₂ => if F23.isElem (desc, w₁) && F23.isElem (desc, w₂) then
-          some (F23.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
-      | _, _ => none) = some wM ∧
-    (match some wC, some badWord23 with
-      | some w₁, some w₂ => if F23.isElem (desc, w₁) && F23.isElem (desc, w₂) then
-          some (F23.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
-      | _, _ => none) = none ∧
+    bhWordSubOpt F23 desc (some wC) (some wK) = some wM ∧
+    bhWordSubOpt F23 desc (some wC) (some badWord23) = none ∧
     bhFinishSenderWord F23 desc sFin =
       { sFin with senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC } ∧
     bhDeliverCWord F23 desc wC sDel = { sDel with recvKey := none, delivered := some wM } ∧
@@ -3935,7 +3929,8 @@ example :
     simp only [bhDeliverC, sDel, wC, wK, wM, Option.isNone_none, Finset.mem_singleton,
       decide_true, Bool.and_self, Bool.or_true, ↓reduceIte, Option.bind_some, F23.decode_encode,
       hwrap]
-  · simp only [bhDeliverCWord, sDel, hbe, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ite_self]
+  · simp only [bhDeliverCWord, bhWordSubOpt, sDel, hbe, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, ite_self]
 
 -- Support sanitization on active sampled transitions and malformed-input rejection on `d23`.
 example (κ : ℕ) :
