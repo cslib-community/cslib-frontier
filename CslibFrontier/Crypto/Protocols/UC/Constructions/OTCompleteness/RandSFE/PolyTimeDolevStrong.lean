@@ -53,9 +53,11 @@ from `PolyTime.lean` without modifying either simulator.
    execution laws.
 3. **Zero-tape deterministic specialization.**
    Reuses `witness_fsfeRandPolyTime_fsfePolyTime_of_wRand_eq_zero` from `PolyTime.lean` to
-   specialize both protocols to deterministic `fsfePolyTime` whenever `∀ κ, wRand κ = 0`
-   (`exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_wRand_eq_zero` and
-   `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_wRand_eq_zero`).
+   specialize both protocols to emulate deterministic `fsfePolyTime` whenever `∀ κ, wRand κ = 0`
+   under the retained synchronous-barrier and corruption-threshold
+   (`Cset.card ≤ t ∨ Cset = Finset.univ`) boundary (`#1212`)
+   (`exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le` and
+   `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le`).
 
 ## Model boundary
 
@@ -88,12 +90,15 @@ All conclusions inherit the model boundary of `OfDolevStrong.lean` and
 In `Cslib.Crypto.Protocols.UC`:
 
 * `exists_randSFEOfDolevStrong_emulatesOn_fsfeRandPolyTime_of_syncBarrier_of_card_le`:
-  threshold Dolev–Strong realization of `fsfeRandPolyTime`.
+  threshold Dolev–Strong emulation of `fsfeRandPolyTime` under the retained synchronous barriers
+  and `Cset.card ≤ t ∨ Cset = Finset.univ`.
 * `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfeRandPolyTime_of_syncBarrier_of_card_le`:
-  commitment-free threshold Dolev–Strong and bit-OT realization of `fsfeRandPolyTime`.
-* `exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_wRand_eq_zero`,
-  `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_wRand_eq_zero`: zero-tape
-  deterministic `fsfePolyTime` specializations.
+  commitment-free threshold Dolev–Strong and bit-OT emulation of `fsfeRandPolyTime` under the
+  retained synchronous barriers and `Cset.card ≤ t ∨ Cset = Finset.univ`.
+* `exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le`,
+  `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le`:
+  zero-tape deterministic `fsfePolyTime` emulation specializations under the retained
+  synchronous barriers and `Cset.card ≤ t ∨ Cset = Finset.univ` (`#1212`).
 
 ## References
 
@@ -257,9 +262,12 @@ theorem exists_randSFEOfDolevStrong_emulatesOn_fsfeRandPolyTime_of_syncBarrier_o
 
 /-- Zero-tape deterministic specialization of
 `exists_randSFEOfDolevStrong_emulatesOn_fsfeRandPolyTime_of_syncBarrier_of_card_le`: whenever
-`∀ κ, wRand κ = 0`, `randSFEProtocolOfDolevStrong` realizes deterministic `fsfePolyTime` in both
-uncapped and `Computational.Profile.execCut` profiles (same model boundary). -/
-theorem exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_wRand_eq_zero
+`∀ κ, wRand κ = 0`, `randSFEProtocolOfDolevStrong` emulates deterministic `fsfePolyTime` in both
+uncapped and `Computational.Profile.execCut` profiles under the retained synchronous-barrier
+(`AuthGMWNetQ.finalizeWire` and `Finset.Nonempty`-gated `AuthGMWNetQ.abort`) and
+corruption-threshold (`Cset.card ≤ t ∨ Cset = Finset.univ`) boundary (`#1212`, same model
+boundary as above). -/
+theorem exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le
     (n t : ℕ) [NeZero n] (hwRand : ∀ κ, wRand κ = 0)
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hwOut : ComputableInPolyTime wOut encUnary encUnary)
@@ -380,9 +388,12 @@ theorem exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfeRandPolyTime_of_syncBarr
 
 /-- Zero-tape deterministic specialization of
 `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfeRandPolyTime_of_syncBarrier_of_card_le`: whenever
-`∀ κ, wRand κ = 0`, `randSFEProtocolOfDolevStrongBitOT` realizes deterministic `fsfePolyTime` in
-both uncapped and `Computational.Profile.execCut` profiles (same model boundary). -/
-theorem exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_wRand_eq_zero
+`∀ κ, wRand κ = 0`, `randSFEProtocolOfDolevStrongBitOT` emulates deterministic `fsfePolyTime` in
+both uncapped and `Computational.Profile.execCut` profiles under the retained synchronous-barrier
+(`AuthGMWNetQ.finalizeWire`, `AuthGMWNetQ.abort`, and slot-`1` `MultiHComNetQ.abort`) and
+corruption-threshold (`Cset.card ≤ t ∨ Cset = Finset.univ`) boundary (`#1212`, same model
+boundary as above). -/
+theorem exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le
     (n t : ℕ) [NeZero n] (hwRand : ∀ κ, wRand κ = 0)
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hwOut : ComputableInPolyTime wOut encUnary encUnary)

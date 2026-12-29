@@ -4404,8 +4404,9 @@ private example :
   exact ⟨⟨by decide, hnotdown⟩, by decide, ⟨C₁, hd₁⟩, ⟨C₂, hd₂⟩⟩
 
 -- Boundary witness: at `n = 1`, `wRand = 0`, `Cset = ∅`, both broadcast-free Dolev–Strong
--- protocols yield exact simulation of deterministic `fsfePolyTime`, realize it via the zero-tape
--- specialization theorems, and directly compose `witness_dummy_fsfeRandPolyTime` with
+-- protocols yield exact simulation of deterministic `fsfePolyTime`, emulate it via the zero-tape
+-- specialization theorems (under the retained synchronous-barrier and corruption-threshold
+-- boundary), and directly compose `witness_dummy_fsfeRandPolyTime` with
 -- `witness_fsfeRandPolyTime_fsfePolyTime_of_wRand_eq_zero`.
 private example {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
     (A : ExecAdversary 1 (SFEInput (List Bool)) (SFEOutput (List Bool))
@@ -4440,9 +4441,10 @@ private example {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
     unfold Fid
     realize_ppt
   obtain ⟨C₁, hcode₁, hC₁, hall₁⟩ :=
-    exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_wRand_eq_zero 1 0 (fun _ => rfl) hw hw hF
+    exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le
+      1 0 (fun _ => rfl) hw hw hF
   obtain ⟨C₂, -, -, hall₂⟩ :=
-    exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_wRand_eq_zero
+    exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le
       1 0 (fun _ => rfl) hw hw hF
   have hD₁ := randSFESimOfDolevStrong_isPPT (t := 0) C₁ hw (.const 0) hcode₁
   have hdw := (witness_dummy_fsfeRandPolyTime
