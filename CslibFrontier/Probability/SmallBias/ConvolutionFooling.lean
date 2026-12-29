@@ -7,12 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 public import CslibFrontier.Foundations.Probability.FourierFooling
 public import CslibFrontier.Probability.Fooling
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.RealExpect
-import Mathlib.Tactic.Linarith
 
 /-!
 # Convolution preserves fooling of translation-closed function classes

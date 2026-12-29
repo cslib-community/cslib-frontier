@@ -11,10 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
 public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
-import CslibFrontier.Foundations.Data.BitString.Weight
-import CslibFrontier.Probability.PMF
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
