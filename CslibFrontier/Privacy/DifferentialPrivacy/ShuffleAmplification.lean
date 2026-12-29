@@ -21,9 +21,11 @@ import CslibFrontier.Privacy.DifferentialPrivacy.SmoothedDP
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.HockeyStickMixture
+import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PoissonBinomial.Reflection
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
@@ -35,7 +37,7 @@ import Mathlib.Tactic.FieldSimp
 
 This module formalizes the clone reduction and closed-form privacy amplification bounds for
 shuffling adaptive and non-adaptive locally differentially private randomizers
-([FeldmanMcMillanTalwar2021], Section 3, Theorems 3.1, 3.2, 3.8, Lemmas 3.3, 3.4, 3.5, 3.7, and
+([FeldmanMcMillanTalwar2021], Section 3, Theorems 3.1, 3.2, 3.8, Lemmas 3.3, 3.4, 3.5, and
 Appendix A Lemma A.1).
 
 Given `n` users holding a dataset `x : Fin n → D`, `adaptiveShuffle R x` draws a uniformly random
@@ -49,9 +51,8 @@ releasing the anonymized multiset of reports (`shuffleReports_map_multiset`,
 
 ## Main definitions
 
-* `Cslib.Privacy.halfI`, `Cslib.Privacy.expNegI`, `Cslib.Privacy.rrBias`,
-  `Cslib.Privacy.rrSubsampleRate`: unit-interval weights `1 / 2`, `exp (-ε₀)`,
-  `exp ε₀ / (exp ε₀ + 1)`, and `(exp ε₀ - 1) / (exp ε₀ + 1)`.
+* `Cslib.Privacy.halfI`, `Cslib.Privacy.expNegI`, `Cslib.Privacy.rrBias`: unit-interval weights
+  `1 / 2`, `exp (-ε₀)`, and `exp ε₀ / (exp ε₀ + 1)`.
 * `Cslib.Privacy.clonePairLaw`, `Cslib.Privacy.cloneP0`, `Cslib.Privacy.cloneQ0`,
   `Cslib.Privacy.cloneP`, `Cslib.Privacy.cloneQ`: the two-coordinate binomial clone-count
   distributions `(A + 1, C - A)` / `(A, C - A + 1)` and their `rrBias ε₀`-mixed versions
@@ -86,12 +87,12 @@ releasing the anonymized multiset of reports (`shuffleReports_map_multiset`,
   `Cslib.Privacy.differentiallyPrivate_shuffleReports_randomizedResponseLaw`: closed-form
   `(shuffleEpsilon n ε₀ δ, δ)`-central DP amplification for adaptive and non-adaptive `ε₀`-LDP
   protocols and binary randomized response ([FeldmanMcMillanTalwar2021, Theorem 3.1]).
-* `Cslib.Privacy.exists_pure_closeTo_of_hockeyStick_le`: deletion `(ε, δ)`-DP to deletion `ε`-DP
-  projection within total variation distance `δ` ([FeldmanMcMillanTalwar2021, Lemma 3.7]).
 * `Cslib.Privacy.differentiallyPrivate_adaptiveShuffle_approx`: extension of adaptive shuffle
   amplification to `(ε₀, δ₀)`-DP local randomizers with additive failure slack
   `δ + (exp (shuffleEpsilon n ε₀ δ) + 1) * (1 + exp (-ε₀) / 2) * n * δ₀`
-  ([FeldmanMcMillanTalwar2021, Theorem 3.8]).
+  ([FeldmanMcMillanTalwar2021, Theorem 3.8]), invoking
+  `Cslib.Privacy.hockeyStick_le_iff_exists_closeTo` and
+  `Cslib.Privacy.DifferentiallyPrivate.exists_closeTo` from `SmoothedDP.lean` for Lemma 3.7.
 
 ## Model notes
 
@@ -117,8 +118,7 @@ public section
 
 namespace Cslib.Privacy
 
-open Cslib.Probability (CloseTo shuffleList shuffleList_perm
-  closeTo_iff_tsum_tsub_le)
+open Cslib.Probability (CloseTo shuffleList shuffleList_perm)
 open Cslib.Probability.PMF
   (bind_map_apply_eq_of_unique bind_mix chernoff_lower_tail coin coin_apply coin_apply_toReal
    efDiv efDiv_bind_le eq_of_le
@@ -129,10 +129,11 @@ open Cslib.Probability.PMF
    IsFDivGen map_apply_of_injective map_congr_on_support
    map_pi_count_eq_poissonBinomial_replicate mix mix_apply mix_bind mix_map mix_one
    mix_self mix_symm
-   pi piFin piFin_apply piFin_bind piFin_const piFin_eq_pi piFin_map pi_apply pi_bind_update
-   pi_map pi_sum_ge_mean_add pi_update_pure poissonBinomial poissonBinomial_cons
-   poissonBinomial_nil poissonBinomial_replicate_apply_toReal renyiDiv renyiDiv_bind_le
-   uniformOfFintype)
+   pi piFin piFin_apply piFin_bind piFin_const piFin_eq_pi piFin_map piFin_map_comp_perm
+   pi_apply pi_bind_update pi_map pi_sum_ge_mean_add pi_update_pure
+   poissonBinomial poissonBinomial_cons poissonBinomial_nil
+   poissonBinomial_replicate_apply_toReal poissonBinomial_replicate_map_sub
+   renyiDiv renyiDiv_bind_le uniformOfFintype)
 
 section CloneDistributions
 
@@ -151,7 +152,7 @@ section CloneDistributions
     (div_le_one (by linarith [Real.exp_pos ε₀])).mpr (by linarith)⟩
 
 /-- Subsampling amplification weight `(exp ε₀ - 1) / (exp ε₀ + 1)` in `[0, 1]` for `0 ≤ ε₀`. -/
-@[expose] noncomputable def rrSubsampleRate (ε₀ : ℝ) (hε₀ : 0 ≤ ε₀) : I :=
+private noncomputable def rrSubsampleRate (ε₀ : ℝ) (hε₀ : 0 ≤ ε₀) : I :=
   ⟨(Real.exp ε₀ - 1) / (Real.exp ε₀ + 1),
     div_nonneg (sub_nonneg.mpr (Real.one_le_exp hε₀)) (by linarith [Real.exp_pos ε₀]),
     (div_le_one (by linarith [Real.exp_pos ε₀])).mpr (by linarith)⟩
@@ -205,50 +206,18 @@ theorem shuffleEpsilon_nonneg (n : ℕ) {ε₀ : ℝ} (hε₀ : 0 ≤ ε₀) (δ
 @[simp] theorem shuffleEpsilon_zero (n : ℕ) (δ : ℝ) : shuffleEpsilon n 0 δ = 0 := by
   simp [shuffleEpsilon]
 
-/-- For `0 < n` and `0 < δ ≤ 1`, the logarithmic threshold
+/-- For `0 < n` and `0 < δ < 2`, the logarithmic threshold
 `ε₀ ≤ log (n / (16 * log (2 / δ)))` of [FeldmanMcMillanTalwar2021, Theorem 3.1] is equivalent to
 the division-free inequality `16 * log (2 / δ) ≤ exp (-ε₀) * n`. -/
 theorem le_log_div_iff_mul_log_le_exp_neg_mul {n : ℕ} (hn : 0 < n) {ε₀ δ : ℝ}
-    (hδ0 : 0 < δ) (hδ1 : δ ≤ 1) :
+    (hδ0 : 0 < δ) (hδ2 : δ < 2) :
     ε₀ ≤ Real.log ((n : ℝ) / (16 * Real.log (2 / δ))) ↔
       16 * Real.log (2 / δ) ≤ Real.exp (-ε₀) * n := by
-  have hlog : 0 < Real.log (2 / δ) := Real.log_pos (by
-    rw [one_lt_div hδ0]
-    linarith)
+  have hlog : 0 < Real.log (2 / δ) := Real.log_pos ((one_lt_div hδ0).mpr hδ2)
   have hden : 0 < 16 * Real.log (2 / δ) := by positivity
   have harg : 0 < (n : ℝ) / (16 * Real.log (2 / δ)) := div_pos (Nat.cast_pos.mpr hn) hden
   rw [Real.le_log_iff_exp_le harg, le_div_iff₀ hden, Real.exp_neg, inv_mul_eq_div,
     le_div_iff₀ (Real.exp_pos ε₀), mul_comm (Real.exp ε₀)]
-
-/-- Flipping every fair coin preserves `Bin(c, 1 / 2)` and sends `a` to `c - a`. -/
-private theorem map_sub_poissonBinomial_half (c : ℕ) :
-    (poissonBinomial (List.replicate c halfI)).map (fun a => c - a) =
-      poissonBinomial (List.replicate c halfI) := by
-  have hnot : (coin halfI).map Bool.not = coin halfI := by
-    ext b
-    cases b <;> simp only [PMF.map_apply, coin_apply, halfI]
-    · rw [tsum_bool]
-      simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, zero_add]
-    · rw [tsum_bool]
-      simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
-        show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, add_zero]
-  have hpi : (pi fun _ : Fin c => coin halfI).map (fun f i => !(f i)) =
-      pi fun _ : Fin c => coin halfI := by
-    rw [← pi_map]
-    simp only [hnot]
-  rw [← map_pi_count_eq_poissonBinomial_replicate (coin halfI) id (PMF.map_id _) c, PMF.map_comp]
-  conv_rhs => rw [← hpi, PMF.map_comp]
-  congr 1
-  funext f
-  simp only [Function.comp_apply, id_eq]
-  have hsum : (∑ i : Fin c, if !(f i) then 1 else 0) + (∑ i : Fin c, if f i then 1 else 0) = c := by
-    rw [← Finset.sum_add_distrib]
-    trans ∑ _i : Fin c, 1
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      cases f i <;> simp
-    · simp
-  omega
 
 /-- Swapping coordinates turns `cloneP0` into `cloneQ0`. -/
 theorem cloneQ0_eq_map_swap (m : ℕ) (p : I) :
@@ -257,7 +226,13 @@ theorem cloneQ0_eq_map_swap (m : ℕ) (p : I) :
     Prod.swap_prod_mk]
   congr 1
   funext c
-  conv_lhs => rw [← map_sub_poissonBinomial_half c, PMF.map_comp]
+  have hσ : σ halfI = halfI := Subtype.ext (by
+    simp only [unitInterval.coe_symm_eq, halfI]
+    norm_num)
+  have hhalf : (poissonBinomial (List.replicate c halfI)).map (fun a => c - a) =
+      poissonBinomial (List.replicate c halfI) := by
+    simpa only [hσ] using poissonBinomial_replicate_map_sub c halfI
+  conv_lhs => rw [← hhalf, PMF.map_comp]
   refine map_congr_on_support _ _ _ fun a ha => ?_
   have hac : a ≤ c := by
     simpa only [List.length_replicate] using
@@ -492,25 +467,6 @@ permutation of the resulting `n` reports. -/
 @[simp] theorem shuffleMultiset_coe (xs : List S) :
     shuffleMultiset (xs : Multiset S) = shuffleList xs :=
   rfl
-
-/-- Reindexing `piFin` along a permutation `π : Equiv.Perm (Fin n)` permutes the coordinate laws. -/
-private theorem piFin_map_comp_perm {n : ℕ} (p : Fin n → PMF S) (π : Equiv.Perm (Fin n)) :
-    (piFin p).map (fun z => z ∘ π) = piFin (p ∘ π) := by
-  ext w
-  rw [PMF.map_apply, piFin_apply]
-  have huniq : ∀ z : Fin n → S, w = z ∘ π ↔ z = w ∘ π.symm := fun z =>
-    ⟨fun h => by
-      funext i
-      simp [h],
-     fun h => by
-      funext i
-      simp [h]⟩
-  rw [tsum_eq_single (w ∘ π.symm) fun z hz => by
-    rw [ite_eq_right (fun h => hz ((huniq z).mp h))]]
-  rw [ite_eq_left ((huniq (w ∘ π.symm)).mpr rfl), piFin_apply]
-  exact (Equiv.prod_comp π fun i => p i (w (π.symm i))).symm.trans (by
-    refine Finset.prod_congr rfl fun i _ => ?_
-    simp only [Function.comp_apply, Equiv.symm_apply_apply])
 
 /-- For a history-independent randomizer `R`, `runAdaptiveAux (fun _ => R) hist (List.ofFn y)` draws
 independent outputs from `R ∘ y` and prepends them in reverse order onto `hist`. -/
@@ -1691,24 +1647,6 @@ section ApproxLocalDP
 
 variable {D S : Type*}
 
-/-- **[FeldmanMcMillanTalwar2021, Lemma 3.7]** (deletion `(ε, δ)`-DP to deletion `ε`-DP
-projection): if `p` and `ρ` satisfy `hockeyStick (exp ε) p ρ ≤ δ` and
-`hockeyStick (exp ε) ρ p ≤ δ` (with `0 ≤ ε`), there exists `p' : PMF S` that is
-`ε`-indistinguishable from `ρ` (`p' ≤ exp ε * ρ` and `ρ ≤ exp ε * p'`) and satisfies
-`CloseTo p p' δ`. -/
-theorem exists_pure_closeTo_of_hockeyStick_le {ε : ℝ} (hε : 0 ≤ ε) (p ρ : PMF S) {δ : ℝ≥0∞}
-    (hpρ : hockeyStick (ENNReal.ofReal (Real.exp ε)) p ρ ≤ δ)
-    (hρp : hockeyStick (ENNReal.ofReal (Real.exp ε)) ρ p ≤ δ) :
-    ∃ p' : PMF S,
-      (∀ s, p' s ≤ ENNReal.ofReal (Real.exp ε) * ρ s) ∧
-      (∀ s, ρ s ≤ ENNReal.ofReal (Real.exp ε) * p' s) ∧
-      CloseTo p p' δ := by
-  have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp ε) :=
-    ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
-  obtain ⟨p', hcl, hle1, hle2⟩ := (hockeyStick_le_iff_exists_closeTo p ρ hε δ).mp
-    ⟨hpρ, hρp.trans (le_mul_of_one_le_left' h1)⟩
-  exact ⟨p', hle1, hle2, hcl⟩
-
 /-- Statistical distance between `runIndexed` protocols accumulates at most additively across
 steps. -/
 private theorem closeTo_runIndexed {m : ℕ}
@@ -1737,20 +1675,11 @@ private theorem closeTo_runIndexed {m : ℕ}
 private theorem closeTo_mix_right {α : Type*} (γ : I) (μ ν₁ ν₂ : PMF α) {η : ℝ≥0∞}
     (h : CloseTo ν₁ ν₂ η) :
     CloseTo (mix γ μ ν₁) (mix γ μ ν₂) (ENNReal.ofReal (1 - (γ : ℝ)) * η) := by
-  rw [closeTo_iff_tsum_tsub_le] at h ⊢
-  calc ∑' a, (mix γ μ ν₁ a - mix γ μ ν₂ a)
-      ≤ ∑' a, ENNReal.ofReal (1 - (γ : ℝ)) * (ν₁ a - ν₂ a) := by
-        refine tsum_le_tsum fun a => ?_
-        rw [mix_apply, mix_apply, tsub_le_iff_left]
-        calc ENNReal.ofReal (γ : ℝ) * μ a + ENNReal.ofReal (1 - (γ : ℝ)) * ν₁ a
-            ≤ ENNReal.ofReal (γ : ℝ) * μ a +
-                ENNReal.ofReal (1 - (γ : ℝ)) * (ν₂ a + (ν₁ a - ν₂ a)) := by
-              gcongr
-              exact le_add_tsub
-          _ = ENNReal.ofReal (γ : ℝ) * μ a + ENNReal.ofReal (1 - (γ : ℝ)) * ν₂ a +
-                ENNReal.ofReal (1 - (γ : ℝ)) * (ν₁ a - ν₂ a) := by ring
-    _ = ENNReal.ofReal (1 - (γ : ℝ)) * ∑' a, (ν₁ a - ν₂ a) := ENNReal.tsum_mul_left
-    _ ≤ ENNReal.ofReal (1 - (γ : ℝ)) * η := mul_le_mul_right h _
+  rw [← hockeyStick_one_le_iff_closeTo] at h ⊢
+  refine (hockeyStick_bind_mixture_le 1 (coin γ) (fun b => if b then μ else ν₁)
+    (fun b => if b then μ else ν₂)).trans ?_
+  rw [tsum_bool, coin_apply, coin_apply]
+  simp [hockeyStick_self, mul_le_mul_right h]
 
 /-- Mixing preserves `CloseTo` in the first component with scaled error. -/
 private theorem closeTo_mix_left {α : Type*} (γ : I) (μ₁ μ₂ ν : PMF α) {η : ℝ≥0∞}
@@ -1773,8 +1702,8 @@ private theorem exists_approx_clone_decomp {m : ℕ} {ε₀ : ℝ} (hε₀ : 0 �
         CloseTo (R (rest j)) (mix (expNegI ε₀ hε₀) (mix halfI Q0 Q1) (LO j))
           (ENNReal.ofReal (1 + Real.exp (-ε₀) / 2) * δ₀) := by
   have hhs := DifferentiallyPrivate.iff_hockeyStick_le.mp hR
-  obtain ⟨R1', h1'0, h01', hclose1⟩ :=
-    exists_pure_closeTo_of_hockeyStick_le hε₀ (R a₁) (R a₀) (hhs trivial) (hhs trivial)
+  obtain ⟨R1', hclose1, h1'0, h01'⟩ :=
+    DifferentiallyPrivate.exists_closeTo hR hε₀ (x := a₁) (y := a₀) trivial trivial
   obtain ⟨Q0, Q1, hQ0, hQ1, hQmid⟩ := exists_binaryRR_decomp (R a₀) R1' h01' h1'0
   have hstep_rest (j : Fin m) :
       ∃ lo : PMF S,
@@ -1788,8 +1717,10 @@ private theorem exists_approx_clone_decomp {m : ℕ} {ε₀ : ℝ} (hε₀ : 0 �
         (rw [← mix_self halfI (R (rest j)), show mid = mix halfI (R a₀) (R a₁) from rfl, mix]
          exact hockeyStick_bind_mixture_le_of_le _ (coin halfI) _ _ fun b _ => by
            cases b <;> exact hhs trivial)
-    obtain ⟨R'', _, hmidR'', hclose_r⟩ :=
-      exists_pure_closeTo_of_hockeyStick_le hε₀ (R (rest j)) mid hboth.1 hboth.2
+    obtain ⟨R'', hclose_r, _, hmidR''⟩ :=
+      (hockeyStick_le_iff_exists_closeTo (R (rest j)) mid hε₀ δ₀).mp
+        ⟨hboth.1, hboth.2.trans
+          (le_mul_of_one_le_left' (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε₀)))⟩
     obtain ⟨lo, hlo⟩ := exists_mix_of_mul_le (expNegI ε₀ hε₀) R'' mid fun s => by
       have h1 := hmidR'' s
       have hmt := mid.apply_ne_top s
