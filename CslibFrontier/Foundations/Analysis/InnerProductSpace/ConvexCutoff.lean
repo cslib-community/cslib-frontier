@@ -12,9 +12,9 @@ public import Mathlib.Analysis.Calculus.FDeriv.Basic
 public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Topology.MetricSpace.Thickening
+import CslibFrontier.Foundations.Analysis.Calculus.LipschitzSmoothing
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.SquaredDistance
-import Mathlib.Analysis.Calculus.FDeriv.Add
-import Mathlib.Tactic.Linarith
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
 /-!
 # A differentiable cutoff around a convex set
@@ -24,10 +24,13 @@ Euclidean space with derivative Lipschitz constant at most `8/ε²`. We use the 
 quadratic profile of [Raič, Lemma 2.1, pp. 8–9][Raic2019] for the outer cutoff. The argument
 here applies in a real Hilbert space and gives the weaker constant `16/ε²`.
 
-The profile decreases quadratically on either side of the half-width. Writing
+The first smoothed step `Real.stepSmoothing` at half the width decreases
+quadratically on either side of the midpoint. Writing
 it as a second difference of squared distances to nested closed neighborhoods
 gives a Lipschitz derivative without differentiating at the join by hand.
 -/
+
+open intervalIntegral
 
 public section
 
@@ -35,25 +38,60 @@ open Metric Set
 
 namespace Cslib
 
-private noncomputable def profile (ε d : ℝ) : ℝ :=
-  if d ≤ ε / 2 then 1 - 2 * d ^ 2 / ε ^ 2 else 2 * max (ε - d) 0 ^ 2 / ε ^ 2
-
 variable {ε : ℝ}
 
-private theorem profile_anti (hε : 0 < ε) :
-    AntitoneOn (profile ε) (Ici 0) := by
-  intro x hx y hy hxy
-  change 0 ≤ x at hx
-  have he : 2 * (ε / 2) ^ 2 / ε ^ 2 = 1 / 2 := by field_simp
-  unfold profile
-  split_ifs with h₁ h₂ h₃
-  · exact sub_le_sub_left (by gcongr) _
-  · exact (h₂ (hxy.trans h₁)).elim
-  · have ha : max (ε - y) 0 ≤ ε / 2 := max_le (by linarith) (by positivity)
-    have hb : 2 * x ^ 2 / ε ^ 2 ≤ 2 * (ε / 2) ^ 2 / ε ^ 2 := by gcongr
-    have hc : 2 * max (ε - y) 0 ^ 2 / ε ^ 2 ≤ 2 * (ε / 2) ^ 2 / ε ^ 2 := by gcongr
-    linarith
-  · gcongr
+/-- On the sloping part of the ramp the integral is a trapezoid area. -/
+private theorem integral_ramp {a b : ℝ} (hε : 0 < ε) (ha : ε / 2 ≤ a)
+    (hab : a ≤ b) (hb : b ≤ ε) :
+    (∫ t in a..b, max 0 (min 1 ((ε - t) / (ε / 2)))) =
+      ((b - a) * ε - (b ^ 2 - a ^ 2) / 2) / (ε / 2) := by
+  have he : EqOn (fun t => max 0 (min 1 ((ε - t) / (ε / 2))))
+      (fun t => (ε - t) / (ε / 2)) (uIcc a b) := by
+    rw [uIcc_of_le hab]
+    intro t ht
+    dsimp only
+    rw [min_eq_right ((div_le_one (half_pos hε)).mpr (by linarith [ht.1])),
+      max_eq_right (div_nonneg (sub_nonneg.mpr (ht.2.trans hb)) (half_pos hε).le)]
+  rw [integral_congr he, integral_div, integral_sub intervalIntegrable_const
+    ((show Continuous (fun x : ℝ => x) from continuous_id).intervalIntegrable _ _),
+    integral_const, smul_eq_mul, integral_id]
+
+private theorem step_quadratic (hε : 0 < ε) {d : ℝ} (hd : 0 ≤ d) :
+    Real.stepSmoothing 1 0 (ε / 2) d = if d ≤ ε / 2 then 1 - 2 * d ^ 2 / ε ^ 2
+      else 2 * max (ε - d) 0 ^ 2 / ε ^ 2 := by
+  by_cases he : ε ≤ d
+  · rw [Real.stepSmoothing_eq_zero_of_le (half_pos hε) (by norm_num; linarith),
+      ite_eq_right (by linarith : ¬d ≤ ε / 2), max_eq_right (sub_nonpos.mpr he)]
+    simp
+  rw [Cslib.ForMathlib.Real.stepSmoothing_one_eq_integral, zero_add,
+    show 2 * (ε / 2) = ε by ring]
+  have hi : Continuous (fun t => max 0 (min 1 ((ε - t) / (ε / 2)))) := by fun_prop
+  split
+  · next h =>
+      have hleft : EqOn (fun t => max 0 (min 1 ((ε - t) / (ε / 2))))
+          (fun _ => 1) (uIcc d (ε / 2)) := by
+        rw [uIcc_of_le h]
+        intro t ht
+        dsimp only
+        rw [min_eq_left ((one_le_div (half_pos hε)).mpr (by linarith [ht.2])),
+          max_eq_right zero_le_one]
+      rw [← integral_add_adjacent_intervals (hi.intervalIntegrable d (ε / 2))
+        (hi.intervalIntegrable _ _), integral_congr hleft, integral_const, smul_eq_mul,
+        integral_ramp hε le_rfl (by linarith) (by linarith)]
+      field_simp
+      ring
+  · next h =>
+      have hright : EqOn (fun t => max 0 (min 1 ((ε - t) / (ε / 2))))
+          (fun _ => 0) (uIcc ε (d + ε / 2)) := by
+        rw [uIcc_of_le (by linarith : ε ≤ d + ε / 2)]
+        intro t ht
+        exact max_eq_left ((min_le_right _ _).trans
+          (div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr ht.1) (half_pos hε).le))
+      rw [← integral_add_adjacent_intervals (hi.intervalIntegrable d ε)
+        (hi.intervalIntegrable _ _), integral_congr hright, integral_const, smul_eq_mul,
+        integral_ramp hε (by linarith) (by linarith) le_rfl, max_eq_left (by linarith : 0 ≤ ε - d)]
+      field_simp
+      ring
 
 variable {X : Type*} [PseudoMetricSpace X] {s : Set X} {x : X}
 
@@ -61,88 +99,47 @@ variable {X : Type*} [PseudoMetricSpace X] {s : Set X} {x : X}
 `ε`-neighborhood. Empty sets and nonpositive widths give the zero function. -/
 noncomputable def convexCutoff (ε : ℝ) (s : Set X) (x : X) : ℝ :=
   open Classical in
-  if 0 < ε ∧ s.Nonempty then profile ε (infDist x s) else 0
+  if 0 < ε ∧ s.Nonempty then Real.stepSmoothing 1 0 (ε / 2) (infDist x s) else 0
 
 theorem convexCutoff_eq (hε : 0 < ε) (hs : s.Nonempty) (x : X) :
     convexCutoff ε s x =
       if infDist x s ≤ ε / 2 then 1 - 2 * infDist x s ^ 2 / ε ^ 2
       else 2 * max (ε - infDist x s) 0 ^ 2 / ε ^ 2 := by
-  rw [convexCutoff, ite_eq_left ⟨hε, hs⟩, profile]
+  rw [convexCutoff, ite_eq_left ⟨hε, hs⟩, step_quadratic hε infDist_nonneg]
 
 theorem convexCutoff_eq_one (hε : 0 < ε) (hx : x ∈ s) : convexCutoff ε s x = 1 := by
-  simp [convexCutoff_eq hε ⟨x, hx⟩, infDist_zero_of_mem hx, (half_pos hε).le]
-
-private theorem profile_zero {d : ℝ} (hε : 0 < ε) (hd : ε ≤ d) : profile ε d = 0 := by
-  rw [profile, ite_eq_right (by linarith : ¬d ≤ ε / 2), max_eq_right (sub_nonpos.mpr hd)]
-  simp
+  rw [convexCutoff, ite_eq_left ⟨hε, x, hx⟩, infDist_zero_of_mem hx]
+  exact Real.stepSmoothing_eq_one_of_le (half_pos hε) le_rfl
 
 theorem convexCutoff_eq_zero (hx : x ∉ thickening ε s) : convexCutoff ε s x = 0 := by
   unfold convexCutoff
   split
-  · next h => exact profile_zero h.1 (not_lt.mp (mt (mem_thickening_iff_infDist_lt h.2).mpr hx))
+  · next h =>
+      apply Real.stepSmoothing_eq_zero_of_le (half_pos h.1)
+      have := not_lt.mp (mt (mem_thickening_iff_infDist_lt h.2).mpr hx)
+      norm_num
+      linarith
   · rfl
 
 theorem convexCutoff_mem_Icc (ε : ℝ) (s : Set X) (x : X) : convexCutoff ε s x ∈ Icc 0 1 := by
   unfold convexCutoff
   split
-  · next h =>
-      have hz : profile ε 0 = 1 := by simp [profile, (half_pos h.1).le]
-      refine ⟨?_, (profile_anti h.1 (le_refl 0) infDist_nonneg infDist_nonneg).trans_eq hz⟩
-      rcases le_total ε (infDist x s) with he | he
-      · exact (profile_zero h.1 he).ge
-      · exact (profile_zero h.1 le_rfl).ge.trans
-          (profile_anti h.1 infDist_nonneg h.1.le he)
+  · next h => exact Real.stepSmoothing_mem_Icc _ _ (half_pos h.1) _
   · exact ⟨le_rfl, zero_le_one⟩
-
-private theorem profile_step {x y : ℝ} (hε : 0 < ε) (hxy : x ≤ y) :
-    profile ε x ≤ profile ε y + 2 / ε * (y - x) := by
-  have low {u v : ℝ} (huv : u ≤ v) (hv : v ≤ ε / 2) :
-      1 - 2 * u ^ 2 / ε ^ 2 ≤ 1 - 2 * v ^ 2 / ε ^ 2 + 2 / ε * (v - u) := by
-    field_simp
-    nlinarith [mul_nonneg (sub_nonneg.mpr huv) (show 0 ≤ ε - (u + v) by linarith)]
-  have high {u v : ℝ} (hu : ε / 2 ≤ u) (huv : u ≤ v) :
-      2 * max (ε - u) 0 ^ 2 / ε ^ 2 ≤
-        2 * max (ε - v) 0 ^ 2 / ε ^ 2 + 2 / ε * (v - u) := by
-    let a := max (ε - u) 0
-    let b := max (ε - v) 0
-    have ha : a ≤ ε / 2 := max_le (by linarith) (by positivity)
-    have hb : b ≤ a := max_le_max (by linarith) le_rfl
-    have hc : a - b ≤ v - u := by
-      have h₁ : ε - v ≤ b := le_max_left _ _
-      have h₂ : 0 ≤ b := le_max_right _ _
-      exact sub_le_iff_le_add.mpr (max_le (by linarith) (by linarith))
-    have hq := mul_le_mul_of_nonneg_right hc hε.le
-    change 2 * a ^ 2 / ε ^ 2 ≤ 2 * b ^ 2 / ε ^ 2 + 2 / ε * (v - u)
-    field_simp
-    nlinarith [mul_nonneg (sub_nonneg.mpr hb) (show 0 ≤ ε - (a + b) by linarith)]
-  unfold profile
-  split_ifs with h₁ h₂ h₃
-  · exact low hxy h₂
-  · have he : 1 - 2 * (ε / 2) ^ 2 / ε ^ 2 = 2 * max (ε - ε / 2) 0 ^ 2 / ε ^ 2 := by
-      rw [max_eq_left (by linarith : 0 ≤ ε - ε / 2)]
-      field_simp
-      ring
-    linarith [low h₁ le_rfl, high le_rfl (not_le.mp h₂).le]
-  · exact (h₁ (hxy.trans h₃)).elim
-  · exact high (not_le.mp h₁).le hxy
 
 /-- The transition has slope at most `2 / ε`, even for a nonconvex set. -/
 theorem lipschitzWith_convexCutoff (ε : ℝ) (s : Set X) :
     LipschitzWith (Real.toNNReal (2 / ε)) (convexCutoff ε s) := by
-  rw [LipschitzWith.iff_le_add_mul]
-  intro x y
   by_cases h : 0 < ε ∧ s.Nonempty
-  · simp only [convexCutoff, ite_eq_left h, Real.coe_toNNReal _ (div_nonneg zero_le_two h.1.le)]
-    rcases le_total (infDist x s) (infDist y s) with hxy | hxy
-    · have ht := (lipschitz_infDist_pt s).le_add_mul y x
-      rw [NNReal.coe_one, one_mul, dist_comm] at ht
-      exact (profile_step h.1 hxy).trans
-        (add_le_add_right (mul_le_mul_of_nonneg_left (by linarith)
-          (div_nonneg zero_le_two h.1.le)) _)
-    · exact (profile_anti h.1 infDist_nonneg infDist_nonneg hxy).trans
-        (le_add_of_nonneg_right (mul_nonneg (div_nonneg zero_le_two h.1.le) dist_nonneg))
-  · simp only [convexCutoff, ite_eq_right h, zero_add]
-    positivity
+  · have hl := (Cslib.ForMathlib.Real.antitone_lipschitzWith_stepSmoothing 1 0 (half_pos h.1)).2
+    have he : convexCutoff ε s = Real.stepSmoothing 1 0 (ε / 2) ∘ (fun x => infDist x s) := by
+      ext x
+      simp only [convexCutoff, ite_eq_left h, Function.comp_apply]
+    rw [he]
+    simpa only [mul_one, inv_div] using hl.comp (lipschitz_infDist_pt s)
+  · have he : convexCutoff ε s = fun _ => 0 := by ext; simp [convexCutoff, h]
+    rw [he]
+    exact (LipschitzWith.const _).weaken bot_le
 
 section Normed
 
@@ -155,12 +152,12 @@ theorem convex_superlevel_convexCutoff (hK : Convex ℝ K) (ε a : ℝ) :
   · intro x hx y hy b c hb hc hbc
     simp only [mem_ofPred_eq, convexCutoff, ite_eq_left h] at hx hy ⊢
     let t := max (infDist x K) (infDist y K)
-    have ht : a ≤ profile ε t := by
+    have ht : a ≤ Real.stepSmoothing 1 0 (ε / 2) t := by
       rcases max_choice (infDist x K) (infDist y K) with hxy | hxy
       · exact (show t = _ from hxy).symm ▸ hx
       · exact (show t = _ from hxy).symm ▸ hy
     apply ht.trans
-    apply profile_anti h.1 infDist_nonneg (le_max_of_le_left infDist_nonneg)
+    apply (Cslib.ForMathlib.Real.antitone_lipschitzWith_stepSmoothing 1 0 (half_pos h.1)).1
     by_contra! hlt
     obtain ⟨u, hu, hu'⟩ := exists_between hlt
     have hx' := (mem_thickening_iff_infDist_lt h.2).mpr ((le_max_left _ _).trans_lt hu)
@@ -183,10 +180,10 @@ theorem infDist_cthickening_eq_max (x : E) (K : Set E) (hε : 0 ≤ ε) :
   rw [← mem_thickening_iff_infDist_lt hn, thickening_cthickening ht hε,
     mem_thickening_iff_infDist_lt hK, max_lt_iff, and_iff_left ht, sub_lt_iff_lt_add]
 
-private theorem profile_eq_diff {d : ℝ} (hε : 0 < ε) :
-    profile ε d = 1 - (2 / ε ^ 2) * (d ^ 2 -
+private theorem step_eq_diff {d : ℝ} (hε : 0 < ε) (hd : 0 ≤ d) :
+    Real.stepSmoothing 1 0 (ε / 2) d = 1 - (2 / ε ^ 2) * (d ^ 2 -
       (max (d - ε / 2) 0 ^ 2 + max (d - ε / 2) 0 ^ 2) + max (d - ε) 0 ^ 2) := by
-  unfold profile
+  rw [step_quadratic hε hd]
   split
   · next h =>
       rw [max_eq_right (sub_nonpos.mpr h), max_eq_right (by linarith : d - ε ≤ 0)]
@@ -225,7 +222,7 @@ private theorem cutoff_deriv (hK : Convex ℝ K) (ε : ℝ) :
       ext x
       simp only [convexCutoff, ite_eq_left h, q, A, B, smul_eq_mul,
         infDist_cthickening_eq_max x K h.1.le,
-        infDist_cthickening_eq_max x K (half_pos h.1).le, profile_eq_diff h.1]
+        infDist_cthickening_eq_max x K (half_pos h.1).le, step_eq_diff h.1 infDist_nonneg]
     have hf (x : E) : HasFDerivAt (convexCutoff ε K) (-((2 / ε ^ 2) • L x)) x := by
       rw [he]
       exact ((((hd x).sub ((ha x).add (ha x))).add (hb x)).const_smul (2 / ε ^ 2)).const_sub 1

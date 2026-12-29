@@ -10545,7 +10545,8 @@ For the direct proof here it suffices to separate finite sets of witnesses near 
 The dilation step uses the shared [Hellinger affinity bound](../CslibFrontier/Foundations/MeasureTheory/Integral/Hellinger.lean).
 The [boundary registry entry](../CslibFrontierResults/Entries/ODonnellGaussianBoundary.lean) records this independent geometric estimate for the Gaussian law alone.
 [SquaredDistance](../CslibFrontier/Foundations/Analysis/InnerProductSpace/SquaredDistance.lean) proves that squared distance to a convex set in a real Hilbert space has a 2-Lipschitz derivative.
-[ConvexCutoff](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ConvexCutoff.lean) takes a second difference of squared distances to construct a differentiable test equal to one on the set and zero outside its open ε-neighborhood for ε > 0.
+[ConvexCutoff](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ConvexCutoff.lean) applies the first [smoothed step](../CslibFrontier/Foundations/Analysis/Calculus/LipschitzSmoothing.lean) at half-width to the distance from a nonempty set.
+The interval average equals a second difference of squared distances, giving a differentiable test for convex sets that equals one on the set and zero outside its open ε-neighborhood for ε > 0.
 It takes values in [0,1] and has convex upper levels, Lipschitz constant at most `2/ε` and derivative Lipschitz constant at most `16/ε²`.
 [ConvexSmoothing](../CslibFrontier/Foundations/Probability/Gaussian/ConvexSmoothing.lean) shows that a uniform bound δ on the difference of cutoff integrals for closed convex sets at one width gives a bound `δ + 7 d^(1/4) ε` on the mass gap on every convex set for a finite Borel measure against a standard Gaussian.
 Conversely a comparison on closed convex sets transfers to the cutoff integrals without loss for any two finite measures on a real normed space where every open set is measurable.
