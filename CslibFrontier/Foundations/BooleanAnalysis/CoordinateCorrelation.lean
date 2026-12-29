@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.Majority
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
 import CslibFrontier.Foundations.BooleanAnalysis.TransitiveSymmetric
 import Mathlib.Algebra.BigOperators.Field
@@ -18,14 +20,15 @@ import Mathlib.Algebra.BigOperators.Field
 In a single round of [O'Donnell, Exercise 5.7][ODonnell2014], the two words have
 independent coordinate pairs with possibly different correlations. The correlation
 of a message with a receiver parity factors into its Fourier coefficient and the
-product of the corresponding correlations. Majority maximizes the common singleton
-coefficient among Boolean messages whose singleton coefficients are equal.
+product of the corresponding correlations. Among Boolean messages with equal
+singleton coefficients, the maximizers of their common value are exactly the
+majority functions satisfying that constraint.
 
 ## Main results
 
 * `sum_pair_weight_mul_mul_chi` and `sum_pair_weight_mul_signVal_mul_signVal` give
   the parity identity and its specialization to single bits.
-* `fourierCoeff_singleton_le_majority_of_eq` proves optimality of majority.
+* `fourierCoeff_singleton_le_majority_of_eq` characterizes the maximizers.
 
 ## References
 
@@ -80,20 +83,28 @@ theorem sum_pair_weight_mul_signVal_mul_signVal (ρ : ι → ℝ) (f : (ι → B
     sum_pair_weight_mul_mul_chi ρ (fun x => signVal (f x)) {i}
 
 /-- **Majority maximizes the common singleton coefficient**
-[O'Donnell, Exercise 5.7(b)][ODonnell2014]. Majority has equal singleton coefficients,
-and no Boolean message with this property has a larger common value. -/
+[O'Donnell, Exercise 5.7(b)][ODonnell2014]. The canonical majority has equal singleton
+coefficients. Among Boolean functions with equal singleton coefficients, equality
+with this optimum holds exactly for majority rules in the sense of Definition 2.1.
+The sign condition leaves ties unrestricted. -/
 theorem fourierCoeff_singleton_le_majority_of_eq {n : ℕ} (i : Fin n) :
     (∀ j, fourierCoeff (fun x => signVal (majority n x)) {j} =
       fourierCoeff (fun x => signVal (majority n x)) {i}) ∧
     ∀ (f : BooleanFunction n) (c : ℝ), (∀ j, fourierCoeff (fun x => signVal (f x)) {j} = c) →
-      c ≤ fourierCoeff (fun x => signVal (majority n x)) {i} := by
+      c ≤ fourierCoeff (fun x => signVal (majority n x)) {i} ∧
+      (c = fourierCoeff (fun x => signVal (majority n x)) {i} ↔
+        ∀ x, 0 ≤ signVal (f x) * ∑ j, signVal (x j)) := by
   have hm (j : Fin n) : fourierCoeff (fun x => signVal (majority n x)) {j} =
       fourierCoeff (fun x => signVal (majority n x)) {i} :=
     fourierCoeff_eq_of_card_eq (fun _ _ h => congrArg signVal (isSymmetric_majority _ _ h))
       (by simp)
   refine ⟨hm, fun f c hf => ?_⟩
   have h := sum_fourierCoeff_singleton_le_majority f
-  simp_rw [hf, hm, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-  exact le_of_mul_le_mul_left h (Nat.cast_pos.mpr (Fin.pos i))
+  have he := sum_fourierCoeff_singleton_signVal_eq_iff f
+  rw [← sum_fourierCoeff_singleton_majority n] at he
+  simp_rw [hf, hm, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h he
+  have hn : (0 : ℝ) < n := Nat.cast_pos.mpr (Fin.pos i)
+  rw [mul_right_inj' hn.ne'] at he
+  exact ⟨le_of_mul_le_mul_left h hn, he⟩
 
 end Cslib.BitString

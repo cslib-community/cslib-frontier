@@ -25,5 +25,6 @@ register_result "odonnell-coordinate-correlation" where
   scope := "For independent fair bit pairs with correlations ρᵢ in [−1,1], the one-round \
     expectation E[f(a)bᵢ] in signs is f̂(i)ρᵢ. The product-mass identity extends algebraically \
     to all real parameters. Among Boolean messages with equal singleton coefficients, \
-    majority maximizes the common coefficient. This covers both questions, with no claim \
-    about estimation error or the number of rounds."
+    the common value is maximal exactly for majority rules. On tied inputs any \
+    choice consistent with equal singleton coefficients is allowed. No bound on \
+    estimation error or the number of rounds is claimed."

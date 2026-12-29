@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 94 | 0 | 23 | 0 | 19 | **69.1%** | 62.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 171 | 6 | 50 | 0 | 73 | **59.0%** | 57.3% |
 | Lemma | 142 | 76 | 53.5% | 66 | 41 | 0 | 10 | 0 | 15 | **62.1%** | 28.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 132 | 5 | 27 | 0 | 161 | **42.2%** | 31.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **438** | **11** | **110** | **0** | **268** | **54.3%** | **43.1%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 133 | 5 | 27 | 0 | 160 | **42.5%** | 31.4% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **439** | **11** | **110** | **0** | **267** | **54.4%** | **43.2%** |
 
 ### Rationale for non-reusable items
 
@@ -459,7 +459,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 | Ex. 5.4, Upper bound on the number of n-bit LTFs and degree-k PTFs | Exercise | 134 | **Not located.** Chow-parameter counting bound `2^{n^{k+1} + O(n)}` for PTFs is not located. |
 | Ex. 5.5, Homogenization of affine linear forms for Theorem 5.2 | Exercise | 134 | **Covered.** `Cslib.BitString.expect_signVal_none_mul_add_sum_eq` and `Cslib.BitString.expect_sq_le_two_mul_expect_abs_sq_of_mem_lowDegree_one` in [KhintchineKahane.lean](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKahane.lean). |
 | Ex. 5.6, Unbiased LTF has a coordinate with influence ≥ 1/√(2n) | Exercise | 134 | **Covered.** `Cslib.BitString.IsPTF.exists_le_influence_of_expect_eq_zero` in [LinearThresholdInfluence](../CslibFrontier/Foundations/BooleanAnalysis/LinearThresholdInfluence.lean) gives the printed bound `1/√(2n)` from the level-one weight. |
-| Ex. 5.7, Correlation distillation across Earth-Venus streams | Exercise | 134–135 | **Covered.** [CoordinateCorrelation.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateCorrelation.lean) proves the one-round identity `E[f(a)bᵢ] = f̂(i)ρᵢ` for independent coordinate pairs in `Cslib.BitString.sum_pair_weight_mul_signVal_mul_signVal`. For Boolean messages with equal singleton coefficients, `fourierCoeff_singleton_le_majority_of_eq` gives the optimal common value attained by majority. |
+| Ex. 5.7, Correlation distillation across Earth-Venus streams | Exercise | 134–135 | **Covered.** [CoordinateCorrelation.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateCorrelation.lean) proves the one-round identity `E[f(a)bᵢ] = f̂(i)ρᵢ` for independent coordinate pairs in `Cslib.BitString.sum_pair_weight_mul_signVal_mul_signVal`. Among Boolean messages with equal singleton coefficients, `fourierCoeff_singleton_le_majority_of_eq` proves that exactly the majority rules in this class maximize the common value, including every eligible tie choice. |
 | Ex. 5.8, Maximum Fourier coefficient of a random Boolean function | Exercise | 135 | **Not located.** High-probability `2 √n 2^{-n/2}` bound for random functions is not located. |
 | Ex. 5.9, Prove Theorem 5.8 | Exercise | 135 | **Not reusable.** Proof-completion exercise duplicating Theorem 5.8 (`Cslib.BitString.IsPTF.eq_of_fourierCoeff_eq`) with no separate reusable statement. |
 | Ex. 5.10, Only parity and its negation require PTF degree n | Exercise | 135 | **Covered.** [ParityPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTF.lean) proves (a) via `Cslib.BitString.isPTF_parity_iff` and `le_of_nonneg_mul_parity`. For (b), `isPTF_card_sub_one_of_ne_parity` drops the full-set character when the function differs from both parity and its negation. |

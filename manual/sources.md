@@ -10743,7 +10743,8 @@ For a balanced LTF the weight at level one is at least 1/2, so some singleton co
 [CoordinateCorrelation](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateCorrelation.lean) sums the product of the pair masses `(1 + ρᵢ)/4` on equal bits and `(1 − ρᵢ)/4` on unequal bits.
 For `−1 ≤ ρᵢ ≤ 1`, the resulting correlation with bit `i` is `f̂(i)ρᵢ`.
 The algebraic formula also holds for arbitrary real parameters, with any receiver parity and the product of its coordinates’ parameters.
-Among Boolean messages whose singleton Fourier coefficients are equal, [majority](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) maximizes their common value.
+Among Boolean messages whose singleton Fourier coefficients are equal, the maximizers are exactly the [majority functions](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) in this class.
+Definition 2.1 (p. 43) allows arbitrary tie choices, but a choice that makes the coefficients unequal leaves the comparison class.
 [ODonnellCoordinateCorrelation](../CslibFrontierResults/Entries/ODonnellCoordinateCorrelation.lean) registers both parts.
 §5.1, p. 115, Proposition 5.6 and §5.6, p. 135, Exercise 5.10(b) both use Fourier truncation.
 [ThresholdApproximation](../CslibFrontier/Computability/QueryComplexity/ApproximateDegree/ThresholdApproximation.lean) rounds the degree-`k` part to signs, with relative Hamming error at most the Fourier weight above `k`.
