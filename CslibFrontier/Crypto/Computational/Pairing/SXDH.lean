@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.SubExp.Basic
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.Pairing.Assumptions
@@ -20,8 +20,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sub-exponential DDH and Symmetric External Diffie-Hellman (`SubExpSXDH`)
@@ -34,16 +32,13 @@ pairing setup (`PrimePairingSetup`) with its specialized assumption `SubExpSXDH`
 [BonehShoup2023] (Attack Game 10.6 and Definition 10.8, pp. 410-411; Section 15.4, p. 625).
 
 All definitions reuse `PrimeOrderGroupFamily.encDDHInput`, `ddhRealTupleLaw`, `ddhRandomTupleLaw`,
-`elemLenBound`, `BiDecodablePairingGroupFamily`, and `SubExpCircuitIndistinguishable` with zero
-duplication.
+`BiDecodablePairingGroupFamily`, and `SubExpCircuitIndistinguishable` with zero duplication.
 
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddhRealWordEnsemble`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhRandomWordEnsemble`: real and random DDH word ensembles
   encoded via `PrimeOrderGroupFamily.encDDHInput`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.ddhWordWidth`: polynomial word-length upper bound on
-  `encDDHInput` derived from a description-length schedule and `elemLenBound`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.expectedInvOrder`: expected inverse group order
   `E_{d ← setup κ}[1 / order d]` as an `NNReal`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.SubExpDDH`: sub-exponential De Morgan circuit DDH assumption
@@ -52,16 +47,14 @@ duplication.
   `SubExpDDH` in both source groups `P.G₀` and `P.G₁.toFamily`.
 * `Cslib.Crypto.PrimePairingSetup`: efficient prime-order asymmetric bilinear group generator
   bundling a `BiDecodablePairingGroupFamily`, strict-PPT `setup`, and shared deterministic prime
-  order `primeOrder`.
+  order `primeOrder` (with primality and polynomial-time computability of `primeOrder` derived
+  automatically).
 * `Cslib.Crypto.PrimePairingSetup.HasBitLength`: exact `κ`-bit prime-order schedule predicate
   `2 ^ κ ≤ primeOrder κ < 2 ^ (κ + 1)` for `κ ≥ 1`.
 * `Cslib.Crypto.SubExpSXDH`: sub-exponential SXDH over a `PrimePairingSetup`.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.length_encDDHInput_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.polynomiallyBounded_ddhWordWidth`: polynomial bit-length
-  bounds for encoded DDH inputs.
 * `Cslib.Crypto.PrimeOrderGroupFamily.SubExpDDH.ddh`,
   `Cslib.Crypto.PrimeOrderGroupFamily.SubExpDDH.cdh`,
   `Cslib.Crypto.PrimeOrderGroupFamily.SubExpDDH.discreteLog`: sub-exponential circuit DDH implies
@@ -76,12 +69,15 @@ duplication.
   `Cslib.Crypto.PairingGroupFamily.not_subExpSXDH_of_symmetric`,
   `Cslib.Crypto.PairingGroupFamily.not_subExpSXDH_const`: uniform DDH implications and refutations
   on symmetric pairings and constant setups.
-* `Cslib.Crypto.PrimePairingSetup.exists_desc_len_le`,
+* `Cslib.Crypto.PrimePairingSetup.primeOrder_prime`,
+  `Cslib.Crypto.PrimePairingSetup.primeOrder_poly`,
+  `Cslib.Crypto.PrimePairingSetup.exists_desc_len_le`,
   `Cslib.Crypto.PrimePairingSetup.length_encDesc_le_descLenBound`,
   `Cslib.Crypto.PrimePairingSetup.polynomiallyBounded_descLenBound`,
   `Cslib.Crypto.PrimePairingSetup.expected_inv_order_eq`,
-  `Cslib.Crypto.PrimePairingSetup.expected_inv_order_le_inv_two_pow`: derived polynomial
-  description-length and inverse-order bounds from `setup_ppt` and `HasBitLength`.
+  `Cslib.Crypto.PrimePairingSetup.expected_inv_order_le_inv_two_pow`: derived primality,
+  deterministic polynomial-time computability of `primeOrder`, description-length bounds, and
+  inverse-order bounds from `setup_ppt`, `setup_order_eq`, and `HasBitLength`.
 * `Cslib.Crypto.SubExpSXDH.ddh_left`, `Cslib.Crypto.SubExpSXDH.ddh_right`,
   `Cslib.Crypto.SubExpSXDH.not_of_symmetric`, `Cslib.Crypto.SubExpSXDH.not_of_const`: consequences
   and refutations for `SubExpSXDH` on `PrimePairingSetup`.
@@ -107,7 +103,7 @@ namespace PrimeOrderGroupFamily
 
 variable (F : PrimeOrderGroupFamily)
 
-/-! ### Encoded DDH word ensembles and bit-length bounds -/
+/-! ### Encoded DDH word ensembles -/
 
 /-- Real DDH word ensemble over `F` and setup law `setup`: draw `d ← setup κ` and a real DDH
 triple `(u, v, w) ← F.ddhRealTupleLaw d`, then encode `(1^κ, d, u, v, w)` via `F.encDDHInput`. -/
@@ -123,81 +119,6 @@ triple `(u, v, w) ← F.ddhRandomTupleLaw d`, then encode `(1^κ, d, u, v, w)` v
     PMF (List Bool) :=
   (setup κ).bind fun d =>
     (F.ddhRandomTupleLaw d).map fun (u, v, w) => F.encDDHInput ⟨⟨κ, d, u, v⟩, w⟩
-
-private theorem length_encDDHInput_eq (x : F.DDHInput) :
-    (F.encDDHInput x).length =
-      2 * x.secParam + 2 * (F.encDesc x.groupParameters).length +
-        2 * (F.encode x.groupParameters x.leftPublic).length +
-        2 * (F.encode x.groupParameters x.rightPublic).length +
-        (F.encode x.groupParameters x.candidateShared).length + 4 := by
-  rw [F.encDDHInput_apply]
-  enc_len
-
-/-- Bit-length upper bound for any encoded DDH input in terms of `secParam`, description length,
-and `elemLenBound`. -/
-theorem length_encDDHInput_le (x : F.DDHInput) :
-    (F.encDDHInput x).length ≤
-      2 * x.secParam + 2 * (F.encDesc x.groupParameters).length +
-        5 * F.elemLenBound x.groupParameters + 4 := by
-  have hu := F.length_encode_le_elemLenBound x.groupParameters x.leftPublic
-  have hv := F.length_encode_le_elemLenBound x.groupParameters x.rightPublic
-  have hw := F.length_encode_le_elemLenBound x.groupParameters x.candidateShared
-  have hlen := F.length_encDDHInput_eq x
-  omega
-
-/-- Uniform polynomial word-length upper bound for `F.encDDHInput` given a description-length
-schedule `descLen`. -/
-noncomputable def ddhWordWidth (descLen : ℕ → ℕ) (κ : ℕ) : ℕ :=
-  let c := F.exists_length_encode_le.choose
-  let k := F.exists_length_encode_le.choose_spec.choose
-  2 * κ + 2 * descLen κ + 5 * (c * (descLen κ + 1) ^ k) + 4
-
-/-- `ddhWordWidth` is polynomially bounded whenever `descLen` is. -/
-theorem polynomiallyBounded_ddhWordWidth {descLen : ℕ → ℕ} (hdesc : PolynomiallyBounded descLen) :
-    PolynomiallyBounded (F.ddhWordWidth descLen) := by
-  unfold ddhWordWidth
-  dsimp only
-  fun_prop
-
-/-- Every DDH input whose description has length at most `descLen x.secParam` encodes to length at
-most `F.ddhWordWidth descLen x.secParam`. -/
-theorem length_encDDHInput_le_ddhWordWidth {descLen : ℕ → ℕ} (x : F.DDHInput)
-    (hdesc : (F.encDesc x.groupParameters).length ≤ descLen x.secParam) :
-    (F.encDDHInput x).length ≤ F.ddhWordWidth descLen x.secParam := by
-  have hspec := F.exists_length_encode_le.choose_spec.choose_spec x.groupParameters
-  have hu := hspec x.leftPublic
-  have hv := hspec x.rightPublic
-  have hw := hspec x.candidateShared
-  have hpow :
-      F.exists_length_encode_le.choose *
-        ((F.encDesc x.groupParameters).length + 1) ^ F.exists_length_encode_le.choose_spec.choose ≤
-      F.exists_length_encode_le.choose *
-        (descLen x.secParam + 1) ^ F.exists_length_encode_le.choose_spec.choose := by
-    gcongr
-  have hlen := F.length_encDDHInput_eq x
-  unfold ddhWordWidth
-  dsimp only
-  omega
-
-/-- Every word in the support of `F.ddhRealWordEnsemble setup κ` has length at most
-`F.ddhWordWidth descLen κ` whenever every supported description has length at most `descLen κ`. -/
-theorem length_le_ddhWordWidth_of_mem_support_ddhReal {setup : ℕ → PMF F.Desc}
-    {descLen : ℕ → ℕ} {κ : ℕ}
-    (hdesc : ∀ d ∈ (setup κ).support, (F.encDesc d).length ≤ descLen κ) :
-    ∀ bs ∈ (F.ddhRealWordEnsemble setup κ).support, bs.length ≤ F.ddhWordWidth descLen κ := by
-  intro bs hbs
-  supp_cases hbs [ddhRealWordEnsemble] with ⟨d, hd, ⟨u, v, w⟩, -, rfl⟩
-  exact F.length_encDDHInput_le_ddhWordWidth ⟨⟨κ, d, u, v⟩, w⟩ (hdesc d hd)
-
-/-- Every word in the support of `F.ddhRandomWordEnsemble setup κ` has length at most
-`F.ddhWordWidth descLen κ` whenever every supported description has length at most `descLen κ`. -/
-theorem length_le_ddhWordWidth_of_mem_support_ddhRandom {setup : ℕ → PMF F.Desc}
-    {descLen : ℕ → ℕ} {κ : ℕ}
-    (hdesc : ∀ d ∈ (setup κ).support, (F.encDesc d).length ≤ descLen κ) :
-    ∀ bs ∈ (F.ddhRandomWordEnsemble setup κ).support, bs.length ≤ F.ddhWordWidth descLen κ := by
-  intro bs hbs
-  supp_cases hbs [ddhRandomWordEnsemble] with ⟨d, hd, ⟨u, v, w⟩, -, rfl⟩
-  exact F.length_encDDHInput_le_ddhWordWidth ⟨⟨κ, d, u, v⟩, w⟩ (hdesc d hd)
 
 /-! ### Sub-exponential circuit DDH assumption and uniform / order consequences -/
 
@@ -225,8 +146,11 @@ private theorem ddhRealGame_eq_bind_word (setup : ℕ → PMF F.Desc)
   rw [distinguishingGame_eq_bind]
   simp only [ddhRealGame_eq, Game.withSetup, ddhRealExperiment, ddhRealWordEnsemble,
     ddhRealTupleLaw, ProbComp.eval_uniform, pmf_norm]
-  congr 1; funext d; congr 1; funext a; congr 1; funext b
-  exact (hext ⟨⟨κ, d, a • F.generator d, b • F.generator d⟩, (a * b) • F.generator d⟩).symm
+  refine congrArg _ (funext fun d =>
+    congrArg _ (funext fun a =>
+      congrArg _ (funext fun b =>
+        (hext ⟨⟨κ, d, a • F.generator d, b • F.generator d⟩,
+          (a * b) • F.generator d⟩).symm)))
 
 private theorem ddhRandomGame_eq_bind_word (setup : ℕ → PMF F.Desc)
     (distinguisher : F.DDHDistinguisher) (ext : List Bool → ProbComp Bool)
@@ -241,8 +165,11 @@ private theorem ddhRandomGame_eq_bind_word (setup : ℕ → PMF F.Desc)
   rw [distinguishingGame_eq_bind]
   simp only [ddhRandomGame_eq, Game.withSetup, ddhRandomExperiment, ddhRandomWordEnsemble,
     ddhRandomTupleLaw, ProbComp.eval_uniform, pmf_norm]
-  congr 1; funext d; congr 1; funext a; congr 1; funext b; congr 1; funext c
-  exact (hext ⟨⟨κ, d, a • F.generator d, b • F.generator d⟩, c • F.generator d⟩).symm
+  refine congrArg _ (funext fun d =>
+    congrArg _ (funext fun a =>
+      congrArg _ (funext fun b =>
+        congrArg _ (funext fun c =>
+          (hext ⟨⟨κ, d, a • F.generator d, b • F.generator d⟩, c • F.generator d⟩).symm))))
 
 /-- **Sub-exponential circuit DDH implies uniform strict-PPT `DDH`** ([JainLinSahai2021],
 Definition 2.1, p. 5; [BonehShoup2023], Definition 10.8, pp. 410-411). -/
@@ -403,13 +330,17 @@ end PairingGroupFamily
 /-- **Shared efficient prime-order bilinear group generator** ([JainLinSahai2021], §1.1 p. 2,
 Theorem 5.2 p. 21, Theorem 5.5 p. 22, Appendix B p. 38): packages a
 `BiDecodablePairingGroupFamily` `P`, a uniform strict-PPT setup algorithm
-`setup : ℕ → ProbComp P.G₀.Desc`, and a shared efficiently computable prime order
-`primeOrder : ℕ → ℕ` attained by every supported group description at parameter `κ`.
+`setup : ℕ → ProbComp P.G₀.Desc`, and a shared deterministic prime order `primeOrder : ℕ → ℕ`
+attained by every supported group description at parameter `κ`.
 
+Because `setup_order_eq` fixes one deterministic `primeOrder κ` across all coin tapes of the
+strict-PPT `setup`, both primality (`PrimePairingSetup.primeOrder_prime`) and deterministic
+polynomial-time computability (`PrimePairingSetup.primeOrder_poly`) follow automatically from
+`setup_ppt`, `setup_order_eq`, `P.G₀.prime_order`, and `P.G₀.computableInPolyTime_order`.
 Separating the `κ`-bit growth contract (`PrimePairingSetup.HasBitLength`) from the structure keeps
 `PrimePairingSetup` concretely inhabitable by small test setups (and prevents `κ = 0` vacuity since
-`1` is not prime) while deriving polynomial description-length bounds automatically from
-`setup_ppt`. -/
+`1` is not prime); combined with `HasBitLength`, deterministic `primeOrder` requires deterministic
+polynomial-time `κ`-bit prime generation (stronger than randomized PPT group generation). -/
 structure PrimePairingSetup where
   /-- Underlying bi-decodable asymmetric pairing group family (`G₀`, `G₁`, `GT`). -/
   P : BiDecodablePairingGroupFamily
@@ -419,14 +350,8 @@ structure PrimePairingSetup where
   setup_ppt : IsPPTOn encUnary P.G₀.encDesc setup
   /-- Deterministic prime order shared by `G₀`, `G₁`, and `GT` at security parameter `κ`. -/
   primeOrder : ℕ → ℕ
-  /-- Primality witness for `primeOrder κ`, registered as a `Fact` instance for `ZMod`. -/
-  [primeOrder_prime : ∀ κ, Fact (Nat.Prime (primeOrder κ))]
-  /-- `primeOrder` is computable in polynomial time from unary `1^κ` into binary `encNat`. -/
-  primeOrder_poly : ComputableInPolyTime primeOrder encUnary encNat
   /-- Every group description sampled by `setup κ` has order `primeOrder κ`. -/
   setup_order_eq : ∀ κ d, d ∈ (ProbComp.eval (setup κ)).support → P.G₀.order d = primeOrder κ
-
-attribute [instance] PrimePairingSetup.primeOrder_prime
 
 namespace PrimePairingSetup
 
@@ -445,6 +370,25 @@ matching [JainLinSahai2021] Theorem 5.5 p. 22 while avoiding the non-prime `κ =
 theorem order_eq_primeOrder {κ : ℕ} {d : S.P.G₀.Desc} (hd : d ∈ (S.setupLaw κ).support) :
     S.P.G₀.order d = S.primeOrder κ :=
   S.setup_order_eq κ d hd
+
+/-- Primality of `S.primeOrder κ`, derived from `S.setup_order_eq` and `S.P.G₀.prime_order` via
+non-emptiness of `(S.setupLaw κ).support`. -/
+instance primeOrder_prime (κ : ℕ) : Fact (Nat.Prime (S.primeOrder κ)) := by
+  obtain ⟨d, hd⟩ := (S.setupLaw κ).support_nonempty
+  exact ⟨S.order_eq_primeOrder hd ▸ S.P.G₀.prime_order d⟩
+
+/-- `S.primeOrder` is deterministically computable in polynomial time from unary `1^κ` into binary
+`encNat`, derived by evaluating a total seeded evaluator for `S.setup_ppt` on the empty coin tape
+and applying `S.P.G₀.computableInPolyTime_order`. -/
+theorem primeOrder_poly : ComputableInPolyTime S.primeOrder encUnary encNat := by
+  obtain ⟨_, _, evaluate, heval, hsupp, _⟩ := S.setup_ppt.exists_total_seeded_evaluator
+  have hord : S.primeOrder = fun κ => S.P.G₀.order (evaluate κ []) :=
+    funext fun κ => (S.setup_order_eq κ (evaluate κ []) (hsupp κ [])).symm
+  rw [hord]
+  have hpair : ComputableInPolyTime (fun κ : ℕ => (κ, ([] : List Bool)))
+      encUnary (encProd encUnary encBits) := by
+    fun_prop
+  exact S.P.G₀.computableInPolyTime_order_comp (heval.comp hpair)
 
 /-- Every supported description of `S.setupLaw κ` has polynomially bounded encoded length (derived
 directly from `S.setup_ppt.length_le`). -/

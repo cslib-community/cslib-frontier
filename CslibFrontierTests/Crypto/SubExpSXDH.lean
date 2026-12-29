@@ -59,8 +59,6 @@ noncomputable def constPrimePairingSetup : PrimePairingSetup where
   setup _ := pure d7
   setup_ppt := by realize_ppt
   primeOrder _ := 7
-  primeOrder_prime _ := ⟨d7.property⟩
-  primeOrder_poly := by fun_prop
   setup_order_eq _ d hd := by
     rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst hd
@@ -147,26 +145,6 @@ private theorem inv_seven_mul_inv_fortyNine :
   rw [← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
   norm_num
 
-private theorem iid_zero_apply {α : Type} (μ : PMF α) (f : Fin 0 → α) :
-    (PMF.iid μ 0) f = 1 := by
-  rw [PMF.iid, PMF.pure_apply, ite_eq_left (Subsingleton.elim _ _)]
-
-private theorem iid_one_apply {α : Type} (μ : PMF α) (f : Fin 1 → α) :
-    (PMF.iid μ 1) f = μ (f 0) := by
-  simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.bind_apply, PMF.map_apply, PMF.pure_apply]
-  rw [tsum_eq_single (f 0)]
-  · rw [tsum_eq_single Fin.elim0]
-    · have hf : f = Fin.cons (f 0) Fin.elim0 := by funext i; fin_cases i; rfl
-      rw [ite_eq_left hf, ite_eq_left rfl, mul_one]
-    · intro g hg
-      exact absurd (Subsingleton.elim g Fin.elim0) hg
-  · intro a ha
-    rw [tsum_eq_zero_iff.mpr, mul_zero]
-    intro g
-    rw [ite_eq_right]
-    intro hf
-    exact ha (by simpa using (congrFun hf 0).symm)
-
 private theorem singleSecretMultiDDHReal_d7_zero (κ : ℕ) :
     primeFields.singleSecretMultiDDHRealWordEnsemble (fun _ => PMF.pure d7) (fun _ => 1) κ
       (primeFields.encSingleSecretMultiDDHInput ⟨κ, d7, 0, [(0, 0)]⟩) = (49 : ℝ≥0∞)⁻¹ := by
@@ -243,7 +221,7 @@ private theorem iid_one_map_multiDDH_zero (κ : ℕ) (μ : PMF (ZMod 7 × List (
       (primeFields.encMultiDDHInput ⟨κ, d7, [(0, [(0, 0)])]⟩) =
     μ (0, [(0, 0)]) := by
   rw [PMF.map_apply, tsum_eq_single (fun _ : Fin 1 => ((0 : ZMod 7), [(0, 0)]))]
-  · simp only [List.ofFn_succ, List.ofFn_zero, ↓reduceIte, iid_one_apply]
+  · simp only [List.ofFn_succ, List.ofFn_zero, ↓reduceIte, PMF.iid_apply, Fin.prod_univ_one]
   · intro blks hblks
     rw [ite_eq_right]
     intro h
@@ -332,8 +310,8 @@ private theorem mddhReal_d7_zero (κ : ℕ) :
     · rw [tsum_eq_single (fun _ : Fin 1 => ([0] : List (ZMod 7)))]
       · simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card,
           pow_one, zero_smul, List.ofFn_succ, List.ofFn_zero, List.nil_append, ↓reduceIte,
-          iid_zero_apply, iid_one_apply, PMF.map_apply, mul_zero, one_mul, tsum_fintype,
-          Finset.sum_const, Finset.card_univ]
+          PMF.iid_apply, Fin.prod_univ_zero, Fin.prod_univ_one, PMF.map_apply, mul_zero, one_mul,
+          tsum_fintype, Finset.sum_const, Finset.card_univ]
         rw [nsmul_eq_mul, Nat.cast_ofNat, ENNReal.mul_inv_cancel (by norm_num) (by norm_num),
           mul_one]
       · intro suff hsuff
@@ -367,11 +345,10 @@ private theorem mddhRandom_d7_zero (κ : ℕ) :
     · rw [tsum_eq_single (Fin.elim0 : Fin 0 → List (ZMod 7))]
       · simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card,
           pow_one, zero_smul, List.ofFn_succ, List.ofFn_zero, List.append_nil, ↓reduceIte,
-          iid_one_apply, PMF.map_apply]
+          PMF.iid_apply, Fin.prod_univ_one, PMF.map_apply]
         rw [tsum_eq_single (fun _ : Fin 1 => (0 : ZMod 7))]
-        · simp only [zero_smul, ↓reduceIte]
-          change (7 : ℝ≥0∞)⁻¹ * ((7 : ℝ≥0∞)⁻¹ * (PMF.iid _ 0) Fin.elim0) = (49 : ℝ≥0∞)⁻¹
-          rw [iid_zero_apply, mul_one]
+        · simp only [zero_smul, ↓reduceIte, Nat.cast_ofNat]
+          rw [Fin.prod_univ_zero, mul_one]
           exact inv_seven_mul_inv_seven
         · intro u hu
           rw [ite_eq_right]
@@ -404,8 +381,8 @@ private theorem mddhRandom_d7_zero (κ : ℕ) :
 theorem not_subExpMDDH_const :
     ¬ primeFields.SubExpMDDH (fun _ => PMF.pure d7) (fun _ => 1) (fun _ => 1) := by
   let tail := Cslib.Encoding.delimit (primeFields.encDesc d7) ++
-    (Cslib.Encoding.delimit (encList (primeFields.encCarrier d7) [0]) ++
-      encList (encList (primeFields.encCarrier d7)) [[0]])
+    (Cslib.Encoding.delimit (encList (primeFields.encodeEmbedding d7) [0]) ++
+      encList (encList (primeFields.encodeEmbedding d7)) [[0]])
   refine not_subExp_of_fixed_tail_gap tail (δ := (6 : ℝ≥0) / 49) (by positivity) fun κ => ?_
   set w := Cslib.Encoding.delimit (encUnary κ) ++ tail
   have hw : w = primeFields.encMDDHInput ⟨κ, d7, [0], [[0]]⟩ := by
@@ -501,6 +478,10 @@ example (S : PrimePairingSetup) (h : SubExpSXDH S) {rows cols : ℕ → ℕ}
     S.P.G₀.SubExpMDDH S.setupLaw rows cols ∧
       S.P.G₁.toFamily.SubExpMDDH S.setupLaw rows cols :=
   ⟨h.subExpMDDH_left hrows hcols, h.subExpMDDH_right hrows hcols⟩
+
+example (S : PrimePairingSetup) (κ : ℕ) :
+    Fact (Nat.Prime (S.primeOrder κ)) ∧ ComputableInPolyTime S.primeOrder encUnary encNat :=
+  ⟨inferInstance, S.primeOrder_poly⟩
 
 example (S : PrimePairingSetup) (h : SubExpSXDH S) :
     S.P.G₀.SubExpMDDH S.setupLaw S.descLenBound S.descLenBound :=

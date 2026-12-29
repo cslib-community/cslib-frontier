@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Crypto.Computational.Pairing.SXDH
-import CslibFrontier.Computability.Circuit.Boolean.TMToCircuit
-import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.SubExp.Hybrid
+import CslibFrontier.Crypto.Computational.SubExp.Reduction
 import CslibFrontier.Crypto.Game.Repeat
-import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -63,11 +62,6 @@ Proves circuit-level random self-reductions from `SubExpDDH` and `SubExpSXDH` to
 
 ## Main results
 
-* `Cslib.Crypto.circuitIndistinguishableAt_bind_isPPTOn`: general uniform strict-PPT postprocessing
-  bridge lifting any `IsPPTOn` randomized reduction into `CircuitIndistinguishableAt` with an
-  explicit monotone polynomial circuit-size overhead.
-* `Cslib.Crypto.subExp_of_concrete_poly_reduction`: general integer-root lifting lemma turning a
-  concrete polynomial-overhead, polynomial-loss reduction into `SubExpCircuitIndistinguishable`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.circuitIndistinguishableAt_singleSecretMultiDDH_of_ddh`,
   `Cslib.Crypto.PrimeOrderGroupFamily.SubExpDDH.subExpSingleSecretMultiDDH`: tight concrete and
   sub-exponential reductions for single-secret Multi-DDH (`D₁`-MDDH).
@@ -107,16 +101,7 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Probability Turing.MultiTapeTM Filter
 open scoped ENNReal NNReal
 
-/-! ### General PPT-to-circuit postprocessing and integer-root lifting helpers -/
-
-/-- Lift a universal `Game.advantage` bound across all Boolean maps `List Bool → Bool` to
-`CircuitIndistinguishableAt` for every circuit size bound `sizeBound`. -/
-theorem circuitIndistinguishableAt_of_forall_advantage_le {w sizeBound : ℕ} {ε : ℝ≥0}
-    {X Y : PMF (List Bool)}
-    (hX : ∀ bs ∈ X.support, bs.length ≤ w) (hY : ∀ bs ∈ Y.support, bs.length ≤ w)
-    (hadv : ∀ f : List Bool → Bool, Game.advantage (X.map f) (Y.map f) ≤ ε) :
-    CircuitIndistinguishableAt w sizeBound ε X Y :=
-  ⟨hX, hY, fun D _ => hadv fun bs => D.eval interpretation (toFixedBitString w bs) 0⟩
+/-! ### File-local prefix-append helper -/
 
 private theorem circuitIndistinguishableAt_map_append {wX wTotal sizeBound : ℕ} {err : ℝ≥0}
     (pref : List Bool) {X Y : PMF (List Bool)} (hTotal : pref.length + wX ≤ wTotal)
@@ -126,194 +111,6 @@ private theorem circuitIndistinguishableAt_map_append {wX wTotal sizeBound : ℕ
     CircuitIndistinguishableAt.bind_map_append (wX := wX) (wTotal := wTotal)
       (sizeBound := sizeBound) (PMF.pure ()) (fun _ => pref) (fun _ => X) (fun _ => Y)
       (fun _ _ => hTotal) (fun _ _ => h)
-
-private theorem mem_support_iid_apply {α : Type} {μ : PMF α} :
-    ∀ {n : ℕ} {f : Fin n → α}, f ∈ (PMF.iid μ n).support → ∀ i : Fin n, f i ∈ μ.support
-  | 0, _, _, i => Fin.elim0 i
-  | _ + 1, _, hf, i => by
-    supp_cases hf [PMF.iid] with ⟨x, hx, g, hg, rfl⟩
-    exact Fin.cases hx (mem_support_iid_apply hg) i
-
-private theorem bind_map_eq_bind_coins {α β : Type}
-    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {prog : α → ProbComp β}
-    {evalRed : List Bool → List Bool → List Bool} {c dCoin wIn : ℕ}
-    (hlaw : ∀ a length, c * ((encIn a).length + 1) ^ dCoin ≤ length →
-      (ProbComp.eval (prog a)).map encOut =
-        (BitString.uniformList length).map fun coins => evalRed coins (encIn a))
-    (P : PMF α) (hP : ∀ bs ∈ (P.map encIn).support, bs.length ≤ wIn) :
-    P.bind (fun a => (ProbComp.eval (prog a)).map encOut) =
-      (BitString.uniformList (c * (wIn + 1) ^ dCoin)).bind fun coins =>
-        (P.map encIn).map (evalRed coins) := by
-  have hcongr :
-      P.bind (fun a => (ProbComp.eval (prog a)).map encOut) =
-        P.bind fun a =>
-          (BitString.uniformList (c * (wIn + 1) ^ dCoin)).map fun coins =>
-            evalRed coins (encIn a) := by
-    refine PMF.bind_congr_on_support P _ _ fun a ha => hlaw a _ ?_
-    have hlen : (encIn a).length ≤ wIn :=
-      hP (encIn a) ((PMF.mem_support_map_iff encIn P (encIn a)).mpr ⟨a, ha, rfl⟩)
-    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dCoin)
-  rw [hcongr]
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-  exact PMF.bind_comm P (BitString.uniformList (c * (wIn + 1) ^ dCoin)) _
-
-/-- **General PPT-to-circuit postprocessing lemma**: any uniform strict-PPT randomized reduction
-`prog : α → ProbComp β` (`IsPPTOn encIn encOut prog`) compiles into a monotone polynomially
-bounded circuit-size overhead `p (wIn + wOut)` transferring `CircuitIndistinguishableAt` across
-`bind (fun a => (ProbComp.eval (prog a)).map encOut)`. -/
-theorem circuitIndistinguishableAt_bind_isPPTOn {α β : Type}
-    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {prog : α → ProbComp β}
-    (hprog : IsPPTOn encIn encOut prog) :
-    ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧ Monotone p ∧
-      ∀ {wIn wOut sizeBound : ℕ} {err : ℝ≥0} {X Y : PMF α},
-        (∀ a ∈ X.support, ∀ b ∈ (ProbComp.eval (prog a)).support, (encOut b).length ≤ wOut) →
-        (∀ a ∈ Y.support, ∀ b ∈ (ProbComp.eval (prog a)).support, (encOut b).length ≤ wOut) →
-        CircuitIndistinguishableAt wIn (sizeBound + p (wIn + wOut)) err
-          (X.map encIn) (Y.map encIn) →
-        CircuitIndistinguishableAt wOut sizeBound err
-          (X.bind fun a => (ProbComp.eval (prog a)).map encOut)
-          (Y.bind fun a => (ProbComp.eval (prog a)).map encOut) := by
-  obtain ⟨c, dCoin, evalRed, hevalRed, hlaw⟩ := hprog.exists_padded_coin_evaluator
-  have hframed : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        Cslib.Encoding.delimit (evalRed p.1 (Cslib.Encoding.undelimit p.2)))
-      (encProd encBits encBits) encBits := by
-    fun_prop
-  obtain ⟨q, hqPoly, hqMono, hq⟩ :=
-    exists_multiOutput_circuit_of_computableInPolyTime_aux hframed
-  refine ⟨fun n => q (c * (n + 1) ^ dCoin + (2 * n + 2)), by fun_prop,
-    fun a b hab => hqMono (by gcongr), fun {wIn wOut sizeBound err X Y} hXout hYout hind => ?_⟩
-  have hXin := hind.1
-  have hYin := hind.2.1
-  rw [bind_map_eq_bind_coins hlaw X hXin, bind_map_eq_bind_coins hlaw Y hYin]
-  refine CircuitIndistinguishableAt.bind_of_support
-    (BitString.uniformList (c * (wIn + 1) ^ dCoin)) _ _ fun coins hcoins => ?_
-  obtain ⟨R, hRsize, hReval⟩ := hq coins (2 * wIn + 1) (2 * wOut + 1)
-  have hcoinLen : coins.length = c * (wIn + 1) ^ dCoin :=
-    BitString.length_of_mem_support_uniformList hcoins
-  have hRbound : R.size ≤ q (c * (wIn + wOut + 1) ^ dCoin + (2 * (wIn + wOut) + 2)) := by
-    refine hRsize.trans (hqMono ?_)
-    have hpow : c * (wIn + 1) ^ dCoin ≤ c * (wIn + wOut + 1) ^ dCoin := by gcongr; omega
-    simp only [encBits_apply, hcoinLen]
-    omega
-  have hout (P : PMF α)
-      (hPin : ∀ bs ∈ (P.map encIn).support, bs.length ≤ wIn)
-      (hPout : ∀ a ∈ P.support, ∀ b ∈ (ProbComp.eval (prog a)).support, (encOut b).length ≤ wOut) :
-      ∀ bs ∈ (P.map encIn).support, (evalRed coins bs).length ≤ wOut := by
-    intro bs hbs
-    supp_cases hbs with ⟨a, ha, rfl⟩
-    have hlenA : (encIn a).length ≤ wIn :=
-      hPin (encIn a) (by simp only [supp_norm]; exact ⟨a, ha, rfl⟩)
-    have hmem : evalRed coins (encIn a) ∈ ((ProbComp.eval (prog a)).map encOut).support := by
-      have hlenBound : c * ((encIn a).length + 1) ^ dCoin ≤ c * (wIn + 1) ^ dCoin :=
-        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlenA 1) dCoin)
-      rw [hlaw a _ hlenBound]
-      exact (PMF.mem_support_map_iff _ _ _).mpr ⟨coins, hcoins, rfl⟩
-    supp_cases hmem with ⟨b, hb, hbeq⟩
-    rw [← hbeq]
-    exact hPout a ha b hb
-  refine CircuitIndistinguishableAt.map_circuit R hRbound
-    (hout X hXin hXout) (hout Y hYin hYout) ?_ ?_ hind
-  · intro bs hbs
-    have h := hReval (toFixedBitString wIn bs)
-    rw [undelimit_ofFn_toFixedBitString (hXin bs hbs)] at h
-    exact h
-  · intro bs hbs
-    have h := hReval (toFixedBitString wIn bs)
-    rw [undelimit_ofFn_toFixedBitString (hYin bs hbs)] at h
-    exact h
-
-private theorem mul_inv_two_pow_le_quarter {a t m r : ℕ}
-    (ha : 4 * a ≤ 2 ^ t) (hmtr : m + t + 2 ≤ r) :
-    (a : ℝ≥0) * ((2 : ℝ≥0) ^ r)⁻¹ ≤ (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ := by
-  have hnat : 4 * a * 2 ^ m ≤ 2 ^ r := calc
-    4 * a * 2 ^ m ≤ 2 ^ t * 2 ^ m := Nat.mul_le_mul_right (2 ^ m) ha
-    _ = 2 ^ (m + t) := by rw [← pow_add, add_comm]
-    _ ≤ 2 ^ r := Nat.pow_le_pow_right (by omega) (by omega)
-  have h1 : (a : ℝ≥0) * ((2 : ℝ≥0) ^ m * 4) ≤ (2 : ℝ≥0) ^ r := by
-    have h1' : ((4 * a * 2 ^ m : ℕ) : ℝ≥0) ≤ ((2 ^ r : ℕ) : ℝ≥0) := by exact_mod_cast hnat
-    push_cast at h1'
-    calc
-      (a : ℝ≥0) * ((2 : ℝ≥0) ^ m * 4) = 4 * (a : ℝ≥0) * (2 : ℝ≥0) ^ m := by ring
-      _ ≤ (2 : ℝ≥0) ^ r := h1'
-  rw [← div_eq_mul_inv, one_div, mul_comm ((4 : ℝ≥0)⁻¹), ← mul_inv, ← one_div,
-    div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-  exact h1
-
-private theorem eventually_le_two_pow_nthRoot {d : ℕ} (hd : 0 < d) {f : ℕ → ℕ}
-    (hf : PolynomiallyBounded f) : ∀ᶠ κ in atTop, f κ ≤ 2 ^ Nat.nthRoot d κ := by
-  obtain ⟨C, k, hCk⟩ := polynomiallyBounded_iff_le.mp hf
-  filter_upwards [Nat.eventually_mul_pow_le_two_pow_nthRoot hd C k] with κ hκ
-  exact (hCk κ).trans hκ
-
-/-- **General integer-root sub-exponential lifting theorem**: if `(X_in, Y_in)` is
-`SubExpCircuitIndistinguishableWithExp d wIn` and a concrete reduction maps
-`CircuitIndistinguishableAt (wIn κ) (sizeBound + overhead κ) err` to
-`CircuitIndistinguishableAt (wOut κ) sizeBound (loss κ * err + invScale * (2 ^ Nat.nthRoot d κ)⁻¹ +
-sampPoly κ / 2 ^ κ)` with polynomially bounded `overhead`, `loss`, `invScale`, and `sampPoly`,
-then `(X_out, Y_out)` is `SubExpCircuitIndistinguishableWithExp (d + 1) wOut`. -/
-theorem subExp_of_concrete_poly_reduction {d : ℕ} {wIn wOut : ℕ → ℕ}
-    {X_in Y_in X_out Y_out : ℕ → PMF (List Bool)}
-    {overhead loss invScale sampPoly : ℕ → ℕ}
-    (hIn : SubExpCircuitIndistinguishableWithExp d wIn X_in Y_in)
-    (hXout : ∀ κ, ∀ bs ∈ (X_out κ).support, bs.length ≤ wOut κ)
-    (hYout : ∀ κ, ∀ bs ∈ (Y_out κ).support, bs.length ≤ wOut κ)
-    (hoverhead : PolynomiallyBounded overhead)
-    (hloss : PolynomiallyBounded loss)
-    (hinvScale : PolynomiallyBounded invScale)
-    (hsamp : PolynomiallyBounded sampPoly)
-    (hred : ∀ᶠ κ in atTop, ∀ (sizeBound : ℕ) (err : ℝ≥0),
-      CircuitIndistinguishableAt (wIn κ) (sizeBound + overhead κ) err (X_in κ) (Y_in κ) →
-      CircuitIndistinguishableAt (wOut κ) sizeBound
-        ((loss κ : ℝ≥0) * err +
-          (invScale κ : ℝ≥0) * ((2 : ℝ≥0) ^ Nat.nthRoot d κ)⁻¹ +
-          (sampPoly κ : ℝ≥0) / (2 : ℝ≥0) ^ κ)
-        (X_out κ) (Y_out κ)) :
-    SubExpCircuitIndistinguishableWithExp (d + 1) wOut X_out Y_out := by
-  obtain ⟨hd, -, -, hsecIn⟩ := hIn
-  have hd1 : 0 < d + 1 := Nat.succ_pos d
-  have hshift := Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 2 4
-  have hov := eventually_le_two_pow_nthRoot hd (show PolynomiallyBounded (fun κ => 2 * overhead κ)
-    by fun_prop)
-  have hlo := eventually_le_two_pow_nthRoot hd1 (show PolynomiallyBounded (fun κ => 4 * loss κ)
-    by fun_prop)
-  have hin := eventually_le_two_pow_nthRoot hd1 (show PolynomiallyBounded (fun κ => 4 * invScale κ)
-    by fun_prop)
-  have hsa := eventually_le_two_pow_nthRoot hd1 (show PolynomiallyBounded (fun κ => 4 * sampPoly κ)
-    by fun_prop)
-  refine ⟨hd1, hXout, hYout, ?_⟩
-  filter_upwards [hsecIn, hred, hshift, hov, hlo, hin, hsa] with
-    κ hκIn hκRed hκShift hκOv hκLo hκInSc hκSa m hm
-  set r := Nat.nthRoot d κ
-  set t := Nat.nthRoot (d + 1) κ
-  have hr : r ^ d ≤ κ := Nat.pow_nthRoot_le (Or.inl hd.ne')
-  have ht : t ^ (d + 1) ≤ κ := Nat.pow_nthRoot_le (Or.inl hd1.ne')
-  have hmt : m ≤ t := (Nat.le_nthRoot_iff hd1.ne').2 hm
-  have htr : 2 * t + 4 ≤ r := (Nat.le_nthRoot_iff hd.ne').2 (hκShift t ht)
-  have hrk : r ≤ κ := (Nat.le_self_pow (Nat.ne_of_gt hd) r).trans hr
-  have hsz : 2 ^ m + overhead κ ≤ 2 ^ r := by
-    have h2m : 2 * 2 ^ m ≤ 2 ^ r := by
-      rw [← pow_succ']
-      exact Nat.pow_le_pow_right (by omega) (by omega)
-    omega
-  have hind := hκRed (2 ^ m) ((2 : ℝ≥0) ^ r)⁻¹ ((hκIn r hr).mono hsz le_rfl)
-  refine hind.mono le_rfl ?_
-  have hb1 : (loss κ : ℝ≥0) * ((2 : ℝ≥0) ^ r)⁻¹ ≤ (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ :=
-    mul_inv_two_pow_le_quarter hκLo (by omega)
-  have hb2 : (invScale κ : ℝ≥0) * ((2 : ℝ≥0) ^ r)⁻¹ ≤ (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ :=
-    mul_inv_two_pow_le_quarter hκInSc (by omega)
-  have hb3 : (sampPoly κ : ℝ≥0) / (2 : ℝ≥0) ^ κ ≤ (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ := by
-    rw [div_eq_mul_inv]
-    exact mul_inv_two_pow_le_quarter hκSa (by omega)
-  calc
-    (loss κ : ℝ≥0) * ((2 : ℝ≥0) ^ r)⁻¹ + (invScale κ : ℝ≥0) * ((2 : ℝ≥0) ^ r)⁻¹ +
-        (sampPoly κ : ℝ≥0) / (2 : ℝ≥0) ^ κ
-      ≤ (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ + (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ +
-          (1 / 4 : ℝ≥0) * ((2 : ℝ≥0) ^ m)⁻¹ := add_le_add (add_le_add hb1 hb2) hb3
-    _ = ((1 / 4 : ℝ≥0) + 1 / 4 + 1 / 4) * ((2 : ℝ≥0) ^ m)⁻¹ := by ring
-    _ ≤ 1 * ((2 : ℝ≥0) ^ m)⁻¹ :=
-      mul_le_mul_of_nonneg_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num) zero_le
-    _ = ((2 : ℝ≥0) ^ m)⁻¹ := one_mul _
 
 /-! ### Prime-order group family Multi-DDH and `k = 1` MDDH -/
 
@@ -347,10 +144,6 @@ private theorem encode_le_of_descLen {descLen : ℕ → ℕ} {κ : ℕ} {d : F.D
         (descLen κ + 1) ^ F.exists_length_encode_le.choose_spec.choose :=
   (F.exists_length_encode_le.choose_spec.choose_spec d g).trans
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) _))
-
-private theorem length_of_mem_support_replicate {α : Type} {k : ℕ} {p : ProbComp α} {l : List α}
-    (hl : l ∈ (ProbComp.eval (OracleComp.replicate k p)).support) : l.length = k :=
-  ((ProbComp.mem_support_replicate_iff k p l).mp hl).1
 
 private theorem length_encList_encCarrierPair_le {d : F.Desc} {b : ℕ}
     (pairs : List (F.Carrier d × F.Carrier d)) (hb : ∀ g : F.Carrier d, (F.encode d g).length ≤ b) :
@@ -511,7 +304,7 @@ private theorem sampleSingleSecretMultiDDHInput_support_le {setup : ℕ → PMF 
   supp_cases hx [ddhInputLaw] with ⟨d, hd, ⟨u, v, w⟩, -, rfl⟩
   supp_cases hy [sampleSingleSecretMultiDDHInput] with ⟨pairs, hpairs, rfl⟩
   exact F.length_encSingleSecretMultiDDHInput_le _ (hdesc d hd)
-    (length_of_mem_support_replicate hpairs)
+    ((ProbComp.mem_support_replicate_iff _ _ _).mp hpairs).1
 
 /-- **Tight concrete circuit reduction for single-secret Multi-DDH (`Q`-fold `D₁`-MDDH)**:
 there is a monotone polynomially bounded circuit-size overhead `p` (depending only on `F`) such
@@ -714,7 +507,7 @@ private theorem multiDDH_support_le {setup : ℕ → PMF F.Desc}
   supp_cases hbs with ⟨d, hd, blks, hblks, rfl⟩
   refine F.length_encMultiDDHInput_le _ (hdesc d hd) (by simp) fun blk hblk => ?_
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hblk
-  exact hblock d (blks i) (mem_support_iid_apply hblks i)
+  exact hblock d (blks i) ((PMF.mem_support_iid_iff _ _).mp hblks i)
 
 private theorem mem_support_multiDDHBlockLaw_len {d : F.Desc} {m : ℕ}
     (law : ZMod (F.order d) → PMF (Fin m → F.Carrier d × F.Carrier d))
@@ -730,7 +523,7 @@ private theorem mem_support_ddhShiftAndRerandomizeComp_len {m n : ℕ} {d : F.De
     (h : blk ∈ (ProbComp.eval (F.ddhShiftAndRerandomizeComp m n d u v w)).support) :
     blk.2.length = m := by
   supp_cases h [ddhShiftAndRerandomizeComp] with ⟨ρ, -, pairs, hpairs, rfl⟩
-  exact length_of_mem_support_replicate hpairs
+  exact ((ProbComp.mem_support_replicate_iff _ _ _).mp hpairs).1
 
 /-- Executable PPT sampler turning `(secretCount, pairCount, x)` into a `MultiDDHInput` of
 `secretCount` blocks, each with `pairCount` rerandomized pairs via
@@ -925,16 +718,6 @@ theorem SubExpDDH.subExpMultiDDH {F : PrimeOrderGroupFamily}
 
 /-! #### 3. General `(rows, cols)` `k = 1` Matrix-DDH (`MDDH`) via `Hybrid` -/
 
-/-- Encoding of a single carrier element `F.Carrier d` as an embedding into `List Bool`. -/
-@[expose] def encCarrier (d : F.Desc) : F.Carrier d ↪ List Bool :=
-  ⟨F.encode d, F.encode_injective d⟩
-
-/-- Unfolding `encCarrier` to `F.encode`. -/
-@[simp, scoped grind =]
-theorem encCarrier_apply (d : F.Desc) (x : F.Carrier d) :
-    F.encCarrier d x = F.encode d x :=
-  rfl
-
 /-- Input of a `(rows, cols)` `k = 1` Matrix-DDH distinguisher: security parameter, group
 description `d`, rank-1 column basis `[a_0 • g, …, a_{rows-1} • g]`, and `cols` matrix columns
 each of length `rows` (either `[(s_j * a_i) • g]` or uniform `[u_{i,j} • g]`). -/
@@ -952,10 +735,10 @@ structure MDDHInput where
 enc_structure encMDDHInput (F : PrimeOrderGroupFamily) : MDDHInput F where
   secParam : encUnary,
   groupParameters : F.encDesc,
-  colBasis : (encList (F.encCarrier groupParameters)) using
-    ((encList (F.encCarrier groupParameters)).injective),
-  matrixCols : (encList (encList (F.encCarrier groupParameters))) using
-    ((encList (encList (F.encCarrier groupParameters))).injective)
+  colBasis : (encList (F.encodeEmbedding groupParameters)) using
+    ((encList (F.encodeEmbedding groupParameters)).injective),
+  matrixCols : (encList (encList (F.encodeEmbedding groupParameters))) using
+    ((encList (encList (F.encodeEmbedding groupParameters))).injective)
 
 /-- Distribution of one real rank-1 MDDH column `[(s * a_i) • g]` for fixed basis `a`. -/
 @[expose] noncomputable def mddhRealColLaw (d : F.Desc) {rows : ℕ}
@@ -997,10 +780,14 @@ are independent uniform vectors in `(F.Carrier d)^(rows κ)`). -/
     (rows cols : ℕ → ℕ) (κ : ℕ) : PMF (List Bool) :=
   F.mddhHybridWordEnsemble setup rows cols κ (cols κ)
 
-/-- **Sub-exponential `(rows, cols)` `k = 1` Matrix-DDH (`SubExpMDDH`)** ([BonehShoup2023],
-Exercise 10.11, p. 426; [JainLinSahai2021], §1.1 p. 2 and Definition 2.1 p. 5): the real rank-1
-matrix ensemble `(A • g, (A ⊗ S) • g)` and the random matrix ensemble `(A • g, U • g)` are
-sub-exponentially indistinguishable against De Morgan circuits at a polynomially bounded width. -/
+/-- **Sub-exponential `(rows, cols)` `k = 1` Matrix-DDH (`SubExpMDDH`)**: novel to this library,
+stating sub-exponential De Morgan circuit indistinguishability at a polynomially bounded width
+between the real rank-1 matrix ensemble `(A • g, (A ⊗ S) • g)` and the random matrix ensemble
+`(A • g, U • g)` encoded via `encMDDHInput`. Unconditionally proved from `SubExpDDH` for any
+polynomially bounded `rows` and `cols` (`SubExpDDH.subExpMDDH`) via tight
+`SubExpSingleSecretMultiDDH` ([BonehShoup2023], Exercise 10.11, p. 426) and a `cols`-step hybrid,
+and from `SubExpSXDH` in both source groups (`SubExpSXDH.subExpMDDH_left`,
+`SubExpSXDH.subExpMDDH_right`). -/
 @[expose] def SubExpMDDH (setup : ℕ → PMF F.Desc) (rows cols : ℕ → ℕ) : Prop :=
   ∃ width : ℕ → ℕ, PolynomiallyBounded width ∧
     SubExpCircuitIndistinguishable width
@@ -1035,19 +822,19 @@ private theorem length_encMDDHInput_le {descLen rows cols : ℕ → ℕ} (x : F.
   have helem (g : F.Carrier x.groupParameters) : (F.encode x.groupParameters g).length ≤ b :=
     F.encode_le_of_descLen hdesc g
   have hcolBound (l : List (F.Carrier x.groupParameters)) (hl : l.length = rows x.secParam) :
-      (encList (F.encCarrier x.groupParameters) l).length ≤ rows x.secParam * (2 * b + 1) := by
-    simpa only [hl] using length_encList_le (F.encCarrier x.groupParameters) l (b := b)
+      (encList (F.encodeEmbedding x.groupParameters) l).length ≤ rows x.secParam * (2 * b + 1) := by
+    simpa only [hl] using length_encList_le (F.encodeEmbedding x.groupParameters) l (b := b)
       fun g _ => helem g
   have hbLen := hcolBound x.colBasis hbasis
   have hmLen :
-      (encList (encList (F.encCarrier x.groupParameters)) x.matrixCols).length ≤
+      (encList (encList (F.encodeEmbedding x.groupParameters)) x.matrixCols).length ≤
         cols x.secParam * (2 * (rows x.secParam * (2 * b + 1)) + 1) := by
-    simpa only [hcols] using length_encList_le (encList (F.encCarrier x.groupParameters))
+    simpa only [hcols] using length_encList_le (encList (F.encodeEmbedding x.groupParameters))
       x.matrixCols (b := rows x.secParam * (2 * b + 1)) fun col hc => hcolBound col (hrowLen col hc)
   have htotal : (F.encMDDHInput x).length =
       2 * x.secParam + 2 * (F.encDesc x.groupParameters).length +
-        2 * (encList (F.encCarrier x.groupParameters) x.colBasis).length +
-        (encList (encList (F.encCarrier x.groupParameters)) x.matrixCols).length + 3 := by
+        2 * (encList (F.encodeEmbedding x.groupParameters) x.colBasis).length +
+        (encList (encList (F.encodeEmbedding x.groupParameters)) x.matrixCols).length + 3 := by
     rw [F.encMDDHInput_apply]
     enc_len
   unfold mddhWordWidth
@@ -1067,11 +854,11 @@ private theorem mddhHybridWordEnsemble_support_le {setup : ℕ → PMF F.Desc}
   refine F.length_encMDDHInput_le _ (hdesc d hd) (by simp) (by simp; omega) fun col hcol => ?_
   rcases List.mem_append.mp hcol with hL | hR
   · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hL
-    have hu := mem_support_iid_apply hpref i
+    have hu := (PMF.mem_support_iid_iff _ _).mp hpref i
     supp_cases hu [mddhUniformColLaw] with ⟨u, -, hu'⟩
     rw [← hu']; simp
   · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hR
-    have hs' := mem_support_iid_apply hsuff i
+    have hs' := (PMF.mem_support_iid_iff _ _).mp hsuff i
     supp_cases hs' [mddhRealColLaw] with ⟨s', hs''⟩
     rw [← hs'']; simp
 
@@ -1119,14 +906,14 @@ approximate-uniform columns of length `rows`, the challenge column `pairs.map Pr
     (F.sampleRealColComp x.secParam x.groupParameters colBasis)
   return ⟨x.secParam, x.groupParameters, colBasis, pref ++ midCol :: suff⟩
 
-private theorem encList_encCarrier (d : F.Desc) (l : List (F.Carrier d)) :
-    encList (F.encCarrier d) l = encList encBits (l.map (F.encode d)) := by
-  simp [encList, encCarrier, List.flatMap_map, Function.comp_def]
+private theorem encList_encodeEmbedding (d : F.Desc) (l : List (F.Carrier d)) :
+    encList (F.encodeEmbedding d) l = encList encBits (l.map (F.encode d)) := by
+  simp [encList, encodeEmbedding, List.flatMap_map, Function.comp_def]
 
-private theorem encList_encList_encCarrier (d : F.Desc) (mat : List (List (F.Carrier d))) :
-    encList (encList (F.encCarrier d)) mat =
+private theorem encList_encList_encodeEmbedding (d : F.Desc) (mat : List (List (F.Carrier d))) :
+    encList (encList (F.encodeEmbedding d)) mat =
       encList (encList encBits) (mat.map fun col => col.map (F.encode d)) := by
-  simp [encList, List.flatMap_map, Function.comp_def]
+  simp [encList, encodeEmbedding, List.flatMap_map, Function.comp_def]
 
 private theorem computableInPolyTime_mddhStepInput :
     ComputableInPolyTime
@@ -1201,8 +988,8 @@ theorem isPPTOn_mddhHybridStepComp :
     simp [sampleRealColComp, encRCol, List.map_map, Function.comp_def, F.smul_encode]
   simp only [sampRaw, mddhHybridStepComp, ← huEq, ← hrEq, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_map, PMF.map_bind, Function.comp_def, OracleComp.replicate_map, PMF.bind_map,
-    PMF.pure_map, F.encMDDHInput_apply, encRaw, encProd_apply, F.encList_encCarrier,
-    F.encList_encList_encCarrier, List.map_append, List.map_cons, List.map_map]
+    PMF.pure_map, F.encMDDHInput_apply, encRaw, encProd_apply, F.encList_encodeEmbedding,
+    F.encList_encList_encodeEmbedding, List.map_append, List.map_cons, List.map_map]
   rfl
 
 private theorem mddhHybridStepComp_support_le {descLen rows cols : ℕ → ℕ} {κ step : ℕ}
@@ -1224,7 +1011,7 @@ private theorem mddhHybridStepComp_support_le {descLen rows cols : ℕ → ℕ} 
     (hκ.symm ▸ hd) (by simp [hp, hκ])
     (by simp [hprefLen, hsuffLen, hqs, hqsu, hκ]; omega) fun col hcol => by
       rcases List.mem_append.mp hcol with hL' | hR'
-      · simpa [hqr, hκ] using length_of_mem_support_replicate (hprefMem col hL')
+      · simpa [hqr, hκ] using ((ProbComp.mem_support_replicate_iff _ _ _).mp (hprefMem col hL')).1
       · rcases List.mem_cons.mp hR' with rfl | hS
         · simp [hp, hκ]
         · have hs := hsuffMem col hS
