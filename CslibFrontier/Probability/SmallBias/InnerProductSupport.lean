@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
+import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import CslibFrontier.Probability.BitString.Density
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -16,17 +17,16 @@ import Mathlib.Tactic.Positivity
 /-!
 # Exact bias of the uniform distribution on the support of `IP_{2m}`
 
-For every positive `m`, the support `{z : BitString (m + m) | fstBits z ⬝ᵥ sndBits z = true}` of
-the `2 m`-bit inner product modulo two is nonempty (`BitString.nonempty_innerProductSupport`), so
-the uniform distribution on this support (`BitString.uniformInnerProductSupport`) is well-defined.
-Every nonempty character `χ_S` has exact bias magnitude
-`2⁻ᵐ / (1 - 2⁻ᵐ)` (`BitString.abs_bias_uniformInnerProductSupport`), so this distribution is
-`ε`-biased if and only if `2⁻ᵐ / (1 - 2⁻ᵐ) ≤ ε`
+For every positive `m`, the support `BitString.dotProductOneSet m` of the `2 m`-bit inner product
+modulo two is nonempty (`BitString.dotProductOneSet_nonempty`), so the uniform distribution on this
+support (`BitString.uniformInnerProductSupport`) is well-defined. Every nonempty character `χ_S`
+has exact bias magnitude `2⁻ᵐ / (1 - 2⁻ᵐ)` (`BitString.abs_bias_uniformInnerProductSupport`), so
+this distribution is `ε`-biased if and only if `2⁻ᵐ / (1 - 2⁻ᵐ) ≤ ε`
 (`BitString.isSmallBias_uniformInnerProductSupport_iff`) [O'Donnell, Exercise 6.7][ODonnell2014].
 
 ## Main definitions
 
-* `Cslib.BitString.uniformInnerProductSupport`: the uniform `PMF` on the support of `IP_{2m}` for
+* `Cslib.BitString.uniformInnerProductSupport`: the uniform `PMF` on `dotProductOneSet m` for
   `0 < m`.
 
 ## Main results
@@ -39,9 +39,9 @@ Every nonempty character `χ_S` has exact bias magnitude
 ## Usage
 
 Open `Cslib.BitString`. The dimension is written `m + m` (`n = 2 m`) to match
-`CslibFrontier.Foundations.BooleanAnalysis.InnerProduct` (`fstBits` and `sndBits`). The positivity
-hypothesis `0 < m` is necessary because on `0` bits `IP_0` is identically `false` (empty support)
-and `1 - 2⁻⁰ = 0`.
+`CslibFrontier.Foundations.BooleanAnalysis.InnerProduct` (`fstBits`, `sndBits`, and
+`dotProductOneSet`). The positivity hypothesis `0 < m` is necessary because on `0` bits `IP_0` is
+identically `false` (empty support) and `1 - 2⁻⁰ = 0`.
 
 ## References
 
@@ -55,30 +55,10 @@ namespace Cslib.BitString
 open Finset Probability
 open scoped BigOperators
 
-/-- For every `m > 0`, the support of `IP_{2m}` is nonempty (witnessed by the string with only
-coordinates `0` and `m` set to `true`). -/
-theorem nonempty_innerProductSupport {m : ℕ} (hm : 0 < m) :
-    (univ.filter fun z : BitString (m + m) => fstBits z ⬝ᵥ sndBits z = true).Nonempty := by
-  let z : BitString (m + m) := fun i => decide (i.val = 0 ∨ i.val = m)
-  refine ⟨z, mem_filter.2 ⟨mem_univ z, ?_⟩⟩
-  have hdot : fstBits z ⬝ᵥ sndBits z =
-      ∑ i : Fin m, (fstBits z i * sndBits z i) := rfl
-  rw [hdot, sum_eq_single (⟨0, hm⟩ : Fin m)]
-  · simp [z, fstBits, sndBits, Bool.mul_eq_and]
-  · intro j _ hj
-    have hj0 : j.val ≠ 0 := fun h => hj (Fin.ext h)
-    have hjm : j.val ≠ m := by omega
-    have h0 : (0 : Bool) = false := rfl
-    simp [z, fstBits, sndBits, hj0, hjm, Bool.mul_eq_and, h0]
-  · intro h
-    exact absurd (mem_univ _) h
-
-/-- The uniform probability distribution on the support of `IP_{2m}` (`0 < m`)
+/-- The uniform probability distribution on `dotProductOneSet m` (`0 < m`)
 [O'Donnell, Exercise 6.7][ODonnell2014]. -/
 noncomputable def uniformInnerProductSupport (m : ℕ) (hm : 0 < m) : PMF (BitString (m + m)) :=
-  PMF.uniformOfFinset
-    (univ.filter fun z : BitString (m + m) => fstBits z ⬝ᵥ sndBits z = true)
-    (nonempty_innerProductSupport hm)
+  PMF.uniformOfFinset (dotProductOneSet m) (dotProductOneSet_nonempty hm)
 
 /-- The average of `bitVal ℝ ∘ IP_{2m}` is `(1 - 2⁻ᵐ) / 2`. -/
 private theorem expect_bitVal_dotProduct (m : ℕ) :
@@ -89,11 +69,8 @@ private theorem expect_bitVal_dotProduct (m : ℕ) :
     rw [signVal_eq_one_sub_two_mul_bitVal]
     ring
   simp_rw [hbit]
-  rw [← expect_div, expect_sub_distrib, Fintype.expect_const, ← fourierCoeff_empty,
-    fourierCoeff_signVal_dotProduct_fstBits_sndBits]
-  have hzero : (fun _ : Fin m => false) ⬝ᵥ (fun _ : Fin m => false) = false := by
-    simp [dotProduct, Bool.mul_eq_and]
-  simp only [notMem_empty, decide_false, hzero, signVal_false]
+  rw [← expect_div, expect_sub_distrib, Fintype.expect_const,
+    expect_signVal_dotProduct_fstBits_sndBits]
 
 /-- **Exact bias of the uniform distribution on `supp(IP_{2m})`**
 [O'Donnell, Exercise 6.7][ODonnell2014]: for every `m > 0` and every nonempty `S`,
@@ -102,15 +79,13 @@ theorem abs_bias_uniformInnerProductSupport {m : ℕ} (hm : 0 < m) {S : Finset (
     (hS : S.Nonempty) :
     |bias (uniformInnerProductSupport m hm) S| =
       (1 / (2 : ℝ) ^ m) / (1 - 1 / (2 : ℝ) ^ m) := by
-  let A : Finset (BitString (m + m)) :=
-    univ.filter fun z : BitString (m + m) => fstBits z ⬝ᵥ sndBits z = true
-  let c : ℝ := (2 : ℝ) ^ (m + m) / (#A : ℝ)
+  let c : ℝ := (2 : ℝ) ^ (m + m) / (#(dotProductOneSet m) : ℝ)
   have hdens : density (uniformInnerProductSupport m hm) =
       fun z => c * bitVal ℝ (fstBits z ⬝ᵥ sndBits z) := by
     rw [uniformInnerProductSupport, density_uniformOfFinset]
     funext z
-    simp only [uniformDensity, uniformMass, A, c, Fintype.card_fin, mem_filter, mem_univ,
-      true_and]
+    simp only [uniformDensity, uniformMass, dotProductOneSet, c, Fintype.card_fin, mem_filter,
+      mem_univ, true_and]
     cases fstBits z ⬝ᵥ sndBits z <;> simp [div_eq_mul_inv]
   have hc_mul : c * 𝔼 z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z) = 1 := by
     have h0 := fourierCoeff_density (uniformInnerProductSupport m hm) ∅
