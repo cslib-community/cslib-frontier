@@ -61,8 +61,9 @@ register_result "pld-dominating-pairs-discretization" where
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
     (not human review) by tholop-source-pld-accounting at commit \
-    995c06203d3b90703e883e5916f6f0b391293c48 (meaning hash f0e440be75086fda): SOURCE PASS \
-    against (1) Doroshenko, Ghazi, Kamath, Kumar, and Manurangsi, Connect the Dots: Tighter \
+    7bf601486e8c74f1e3ef72d42d66abfb34215c1d (meaning hash cab000526da10b5a, \
+    https://github.com/cslib-community/cslib-frontier/pull/24376): SOURCE PASS against \
+    (1) Doroshenko, Ghazi, Kamath, Kumar, and Manurangsi, Connect the Dots: Tighter \
     Discrete Approximations of Privacy Loss Distributions, arXiv:2207.04380v1 (July 10, 2022; \
     19 pp.; SHA-256 8d6db1259b3a2ec14887b8b1ea41a0314b3de44df9741ba3613dcedc35f3a9cf; \
     §§2.2–2.5 & App. A, pp. 3–4, 18), (2) Zhu, Dong, and Wang, Optimal Accounting of \
@@ -75,7 +76,7 @@ register_result "pld-dominating-pairs-discretization" where
     92cca17862b15e92e51bfea77ce3d78a2ff9e18bde6cc9626473f03fe345cc94; §§3.1–3.3, 4.2 & \
     Apps. A–B, pp. 3–5, 7, 24–26; PMLR pagination not inspected), opening privacyLoss, \
     privacyLossDist, pldWeight, pldDelta, pldConv, pldConvRange, pldPow, HockeyStickDominates, \
-    IsDominatingPair, ProdPrefix, indepPrefix, ceilGrid, floorGrid, DifferentiallyPrivate, \
+    IsDominatingPair, Cslib.Probability.PMF.piFin, ceilGrid, floorGrid, DifferentiallyPrivate, \
     adaptiveComposition, hockeyStick, indepCoupling, and StochasticallyDominates."
   scope := "Discrete PMF mechanisms M : D → PMF R over arbitrary (D, Adj) (including asymmetric \
     adjacency relations). Models the discrete privacy loss distribution privacyLossDist p q as a \
