@@ -831,6 +831,7 @@ register_result "stnu-least-possibility-of-failure" where
       locator := "Section 5.2, pp. 146, 149, 153–154 and 158" }
   ]
   theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.IsLevelled.failureLevel_spec,
     Cslib.Algorithms.TemporalNetworks.STNU.failureLevel_le_possibility,
     Cslib.Algorithms.TemporalNetworks.STNU.exists_possibility_eq_failureLevel,
     Cslib.Algorithms.TemporalNetworks.STNU.failureLevel_eq_eval_and_countQueries_le
@@ -841,7 +842,8 @@ register_result "stnu-least-possibility-of-failure" where
     recorded on #24111 \
     (https://github.com/cslib-community/cslib-frontier/pull/24111#issuecomment-8168429480). \
     After it, a hypothesis that was not needed was removed, and the values were generalized \
-    from a complete linear order to a complete lattice."
+    from a complete linear order to a complete lattice, and the theorem on which levels are \
+    controllable was added."
   scope := "Finitely many numbered time-points and links, times in any linearly ordered \
     commutative group, and delayed reaction. The terms are those of \
     stnu-possibility-of-failure: a strategy is dynamic on all positive durations and gives \
@@ -852,8 +854,9 @@ register_result "stnu-least-possibility-of-failure" where
     in a nondecreasing sequence α 0 ≤ α 1 ≤ … in any complete lattice, where α 0 is the least \
     element. For each level below L, the bounds that are the cut of the profiles above it are \
     given, not computed, and make a well-formed network. The bounds of the network itself play \
-    no role. The program returns an index: every strategy fails with at least the possibility \
-    at that index, and if the index is below L, some strategy fails with exactly this \
-    possibility. At index L, where no level is controllable, attainment is not claimed. The \
-    bound counts calls of the controllability program, not its running time. The source has no \
-    temporal networks and no such search."
+    no role. The program returns an index that is at most L, and the levels below L that are \
+    dynamically controllable are those from this index on. Every strategy fails with at least \
+    the possibility at that index, and if the index is below L, some strategy fails with \
+    exactly this possibility. At index L, where no level is controllable, attainment is not \
+    claimed. The bound counts calls of the controllability program, not its running time. The \
+    source has no temporal networks and no such search."

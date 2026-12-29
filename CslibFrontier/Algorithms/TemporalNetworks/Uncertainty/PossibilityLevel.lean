@@ -36,6 +36,8 @@ states that they are the cuts of the profiles.
 
 ## Main results
 
+* `STNU.IsLevelled.failureLevel_spec`: the levels that can be controlled are those from the level
+  found on.
 * `STNU.failureLevel_le_possibility`: no strategy has a smaller possibility of failure than that of
   the level found.
 * `STNU.exists_possibility_eq_failureLevel`: if the level found is below `L`, some strategy attains
@@ -98,53 +100,62 @@ structure IsLevelled {A : Type*} [CompleteLattice A] (N : STNU V K G) (π : K �
 variable [IsOrderedAddMonoid G] {A : Type*} [CompleteLattice A] {n m L : ℕ}
   {N : STNU (Fin n) (Fin m) G} {π : Fin m → G → A} {α : ℕ → A} {lo hi : ℕ → Fin m → G}
 
-/-- No strategy meets the requirements for all durations within the bounds of a level before the one
-found, and some strategy does for the level found. -/
-private theorem IsLevelled.spec (h : N.IsLevelled π α lo hi L) :
-    (∀ i < N.failureLevel lo hi L, ∀ σ, N.IsTotalStrategy σ →
-      ¬ {ω | ∀ k, α i < π k (ω k)} ⊆ N.successes σ) ∧
-    (N.failureLevel lo hi L < L →
-      ∃ σ, N.IsTotalStrategy σ ∧ {ω | ∀ k, α (N.failureLevel lo hi L) < π k (ω k)} ⊆
-        N.successes σ) := by
-  have hc {i} (hi' : i < L) : (N.withBounds (lo i) (hi i)).isControllable = true ↔
+/-- A level can be controlled if and only if some strategy for all positive durations succeeds on
+the cut of the profiles. -/
+private theorem IsLevelled.isDynamicallyControllable_iff (h : N.IsLevelled π α lo hi L) {i : ℕ}
+    (hi' : i < L) : (N.withBounds (lo i) (hi i)).IsDynamicallyControllable ↔
       ∃ σ, N.IsTotalStrategy σ ∧ {ω | ∀ k, α i < π k (ω k)} ⊆ N.successes σ := by
-    rw [isControllable_iff (h.wellFormed i hi'),
-      isDynamicallyControllable_iff_exists_isTotalStrategy (h.wellFormed i hi')]
-    simp only [h.cut i hi', isTotalStrategy_withBounds]
-    rfl
+  rw [isDynamicallyControllable_iff_exists_isTotalStrategy (h.wellFormed i hi')]
+  simp only [h.cut i hi', isTotalStrategy_withBounds]
+  rfl
+
+/-- **The search finds the first controllable level**: the levels below `L` that can be controlled
+are those from the result on. The result is at most `L`, and it is `L` if no level can be
+controlled. -/
+theorem IsLevelled.failureLevel_spec (h : N.IsLevelled π α lo hi L) :
+    N.failureLevel lo hi L ≤ L ∧ ∀ i < L,
+      ((N.withBounds (lo i) (hi i)).IsDynamicallyControllable ↔ N.failureLevel lo hi L ≤ i) := by
   obtain ⟨-, h₁, h₂, h₃⟩ := lowerBound_spec
     (fun i => !(N.withBounds (lo i) (hi i)).isControllable) (lo := 0) (hi := L)
     fun i j _ hij hj => by
-      simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hc hj, hc (hij.trans_lt hj)]
+      have hi' := hij.trans_lt hj
+      simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
+        isControllable_iff (h.wellFormed j hj), isControllable_iff (h.wellFormed i hi'),
+        h.isDynamicallyControllable_iff hj, h.isDynamicallyControllable_iff hi']
       exact mt fun ⟨σ, hσ, hs⟩ =>
         ⟨σ, hσ, fun ω hω => hs fun k => (h.monotone hij).trans_lt (hω k)⟩
-  rw [Nat.zero_max] at h₁
-  refine ⟨fun i hi' σ hσ hs => ?_, fun hl => (hc hl).mp ?_⟩
-  · have := (hc (hi'.trans_le h₁)).mpr ⟨σ, hσ, hs⟩
-    simpa [this] using h₂ i i.zero_le hi'
-  · simpa [failureLevel] using h₃ _ le_rfl hl
+  refine ⟨by simpa [failureLevel] using h₁, fun i hi' => ?_⟩
+  rw [← isControllable_iff (h.wellFormed i hi')]
+  refine ⟨fun hc => le_of_not_gt fun hlt => ?_, fun hle => by simpa using h₃ i hle hi'⟩
+  simpa [hc] using h₂ i i.zero_le hlt
 
 /-- **No strategy does better than the level found**: every strategy for all positive durations
 fails with at least this possibility. -/
 theorem failureLevel_le_possibility (h : N.IsLevelled π α lo hi L) {σ : (Fin m → G) → Fin n → G}
     (hσ : N.IsTotalStrategy σ) :
     α (N.failureLevel lo hi L) ≤ possibility π (N.successes σ)ᶜ := by
-  generalize hl : N.failureLevel lo hi L = l
+  obtain ⟨hL, hspec⟩ := h.failureLevel_spec
+  generalize N.failureLevel lo hi L = l at hL hspec
   cases l with
   | zero => exact h.bot ▸ bot_le
   | succ l =>
-    obtain ⟨ω, hω, hf⟩ := Set.not_subset.mp (h.spec.1 l (by omega) σ hσ)
+    have hl : l < L := by omega
+    have hn : ¬ {ω | ∀ k, α l < π k (ω k)} ⊆ N.successes σ := fun hs => absurd
+      ((hspec l hl).mp ((h.isDynamicallyControllable_iff hl).mpr ⟨σ, hσ, hs⟩)) (by omega)
+    obtain ⟨ω, hω, hf⟩ := Set.not_subset.mp hn
     refine le_trans (le_iInf fun k => ?_) (possibility_le_iff.mp le_rfl ω hf)
     obtain ⟨j, hj⟩ := h.mem k (ω k)
     exact hj ▸ h.monotone (h.monotone.reflect_lt (hj ▸ hω k))
 
 /-- **The level found is attained**: if it is below `L`, some strategy for all positive durations
-fails with exactly this possibility. -/
+fails with exactly this possibility. By `IsLevelled.failureLevel_spec` it is below `L` if and only
+if some level can be controlled. -/
 theorem exists_possibility_eq_failureLevel (h : N.IsLevelled π α lo hi L)
     (hl : N.failureLevel lo hi L < L) :
     ∃ σ, N.IsTotalStrategy σ ∧
       possibility π (N.successes σ)ᶜ = α (N.failureLevel lo hi L) := by
-  obtain ⟨σ, hσ, hs⟩ := h.spec.2 hl
+  obtain ⟨σ, hσ, hs⟩ :=
+    (h.isDynamicallyControllable_iff hl).mp ((h.failureLevel_spec.2 _ hl).mpr le_rfl)
   refine ⟨σ, hσ, le_antisymm (possibility_le_iff.mpr fun ω hω => ?_)
     (failureLevel_le_possibility h hσ)⟩
   obtain ⟨k, hk⟩ := not_forall.mp fun h' => hω (hs h')
@@ -195,9 +206,8 @@ private theorem isLevelled_deadline :
       interval_cases i <;> simp [withBounds, least, greatest]
 
 /-- The outer durations cannot be controlled: a duration of `7` misses the deadline. -/
-private theorem not_isControllable_zero :
-    (deadline.withBounds (least 0) (greatest 0)).isControllable = false := by
-  rw [Bool.eq_false_iff, ne_eq, isControllable_iff (isLevelled_deadline.wellFormed 0 (by decide))]
+private theorem not_isDynamicallyControllable_zero :
+    ¬ (deadline.withBounds (least 0) (greatest 0)).IsDynamicallyControllable := by
   rintro ⟨σ, hv, -⟩
   have hs : (deadline.withBounds (least 0) (greatest 0)).IsSituation fun _ => 7 :=
     fun _ => by simp [withBounds, least, greatest]
@@ -208,9 +218,9 @@ private theorem not_isControllable_zero :
   omega
 
 /-- The durations from `2` to `5` can: they meet the deadline. -/
-private theorem isControllable_one :
-    (deadline.withBounds (least 1) (greatest 1)).isControllable = true := by
-  refine (isControllable_iff (isLevelled_deadline.wellFormed 1 (by decide))).mpr
+private theorem isDynamicallyControllable_one :
+    (deadline.withBounds (least 1) (greatest 1)).IsDynamicallyControllable := by
+  refine
     ⟨fun ω i => if i = 0 then 0 else ω 0, ⟨fun ω _ k => ?_, fun ω hω => ?_⟩, ?_⟩
   · simp [withBounds, deadline, Subsingleton.elim k 0]
   · have h : (ω 0 : WithTop ℤ) ≤ (5 : ℤ) := by exact_mod_cast (hω 0).2
@@ -224,7 +234,10 @@ private theorem isControllable_one :
 
 /-- The first level that can be controlled is that of the outer durations. -/
 private theorem failureLevel_deadline : deadline.failureLevel least greatest 3 = 1 := by
-  simp [failureLevel, lowerBound, not_isControllable_zero, isControllable_one]
+  have hs := isLevelled_deadline.failureLevel_spec.2
+  have h₀ := (hs 0 (by decide)).not.mp not_isDynamicallyControllable_zero
+  have h₁ := (hs 1 (by decide)).mp isDynamicallyControllable_one
+  omega
 
 /-- So the best strategy misses the deadline with the possibility of the outer durations. -/
 private example : ∃ σ, deadline.IsTotalStrategy σ ∧
@@ -232,6 +245,19 @@ private example : ∃ σ, deadline.IsTotalStrategy σ ∧
   have := exists_possibility_eq_failureLevel isLevelled_deadline
     (by simp [failureLevel_deadline])
   rwa [failureLevel_deadline] at this
+
+/-- For the cut above `1` alone (`exists_possibility_failure_le_iff`), some strategy fails with
+possibility at most `1`. -/
+private example : ∃ σ, (deadline.withBounds (least 1) (greatest 1)).IsTotalStrategy σ ∧
+    possibility profile ((deadline.withBounds (least 1) (greatest 1)).successes σ)ᶜ ≤ 1 :=
+  (exists_possibility_failure_le_iff (by decide) (isLevelled_deadline.wellFormed 1 (by decide))
+    (isLevelled_deadline.cut 1 (by decide))).mpr isDynamicallyControllable_one
+
+/-- For the cut above `0`, no strategy excludes failure. -/
+private example : ¬ ∃ σ, (deadline.withBounds (least 0) (greatest 0)).IsTotalStrategy σ ∧
+    possibility profile ((deadline.withBounds (least 0) (greatest 0)).successes σ)ᶜ ≤ 0 :=
+  (exists_possibility_failure_le_iff (by decide) (isLevelled_deadline.wellFormed 0 (by decide))
+    (isLevelled_deadline.cut 0 (by decide))).not.mpr not_isDynamicallyControllable_zero
 
 end STNU
 

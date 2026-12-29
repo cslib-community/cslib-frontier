@@ -49,8 +49,9 @@ namespace Cslib.Order
 variable {ι L : Type*} {X : ι → Type*}
 
 /-- The possibility of a set `S` of assignments, if the variables have the possibility profiles `π`
-and do not interact: the supremum over `x ∈ S` of the least possibility of a value `x i`
-([Klir2006][Klir2006], Section 5.2.5 and Equation (5.19)). The profiles need not be normalized. -/
+and do not interact: the supremum over `x ∈ S` of the infimum of the possibilities of the values
+`x i` ([Klir2006][Klir2006], Section 5.2.5 and Equation (5.19)). The profiles need not be
+normalized. -/
 noncomputable def possibility [CompleteLattice L] (π : ∀ i, X i → L) (S : Set (∀ i, X i)) : L :=
   ⨆ x ∈ S, ⨅ i, π i (x i)
 
