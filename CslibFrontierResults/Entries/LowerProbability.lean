@@ -28,7 +28,9 @@ register_result "lower-probability-product" where
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
-    Claude (Fable 5.2), 2026-12-28, recorded on the pull request that adds this entry."
+    Claude (Fable 5.2), 2026-12-28, at commit acedf268708a4c1516349c95aa2529d41f12d574, \
+    recorded on #24117 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24117#issuecomment-8169078059)."
   scope := "Finitely many variables on any measurable spaces, with arbitrary nonempty sets of \
     probability measures. The joint set has the products of one measure from each set. The \
     sides of the box need not be measurable. The right side has the lower probability of each \
@@ -63,7 +65,9 @@ register_result "stnu-success-probability" where
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
-    Claude (Fable 5.2), 2026-12-28, recorded on the pull request that adds this entry."
+    Claude (Fable 5.2), 2026-12-28, at commit acedf268708a4c1516349c95aa2529d41f12d574, \
+    recorded on #24117 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24117#issuecomment-8169078059)."
   scope := "Finitely many time-points, a well-formed network, times in any linearly ordered \
     commutative group with any sigma-algebra, and delayed or instantaneous reaction. The terms \
     are those of stnu-possibility-of-failure: a strategy is dynamic on all positive durations \
