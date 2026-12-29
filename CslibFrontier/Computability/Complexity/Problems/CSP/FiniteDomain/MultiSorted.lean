@@ -67,8 +67,10 @@ index are bounded by the encoded input length.
   `Cslib.Complexity.FinCSP.MultiSortedCSP.computableInPolyTime_isLocallyNonempty`: semantic
   characterization and uniform multi-tape polynomial-time certificate for `isLocallyNonempty`.
 * `Cslib.Complexity.FinCSP.filterConstraint_spec`,
-  `Cslib.Complexity.FinCSP.computableInPolyTime_filterConstraint`: semantic correctness and native
-  multi-tape polynomial-time computability of `filterConstraint`.
+  `Cslib.Complexity.FinCSP.isPolymorphism_filterConstraint`,
+  `Cslib.Complexity.FinCSP.computableInPolyTime_filterConstraint`: semantic correctness,
+  polymorphism preservation, and native multi-tape polynomial-time computability of
+  `filterConstraint`.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.isPath_append_iff`,
   `Cslib.Complexity.FinCSP.MultiSortedCSP.IsPath.reverse`,
   `Cslib.Complexity.FinCSP.MultiSortedCSP.isPath_endpoints_lt`: composition, reversal, and endpoint
@@ -88,8 +90,10 @@ index are bounded by the encoded input length.
   binary relation induced by any valid constraint path.
 * `Cslib.Complexity.FinCSP.linkedRel_equivalence`: closed-path linkedness `I.linkedRel d x` is an
   equivalence relation on `I.domSet d x`.
-* `Cslib.Complexity.FinCSP.MultiSortedCSP.exists_sync_path_of_isCycleConsistent`: two-endpoint
-  finite-set path synchronization on cycle-consistent instances.
+* `Cslib.Complexity.FinCSP.MultiSortedCSP.exists_sync_path_of_isCycleConsistent`,
+  `Cslib.Complexity.FinCSP.MultiSortedCSP.exists_pathRel_apply_of_isCycleConsistent`: two-endpoint
+  finite-set path synchronization and synchronized path-relation polymorphism closure on
+  cycle-consistent instances.
 
 ## References
 
@@ -601,6 +605,8 @@ public section
 
 namespace Cslib.Complexity.FinCSP
 
+open Cslib.Logic
+
 /-- Semantic specification of `filterConstraint d doms c`: filtering a well-formed constraint
 preserves well-formedness and retains exactly those tuples in `c.relSet d` whose coordinates lie in
 `doms` and agree on repeated scope variables. -/
@@ -641,6 +647,23 @@ theorem filterConstraint_spec {d n : ℕ} (doms : List (List ℕ))
       by_cases hij : c.scope[i] = c.scope[j]
       · exact Or.inr (congrArg Fin.val (h ⟨i, hi⟩ ⟨j, hj⟩ hij))
       · exact Or.inl hij
+
+/-- Filtering a well-formed constraint `c` against domain lists `doms` preserves any polymorphism
+`f` of `c.relSet d` that closes every target domain `doms.getD x []` for `x < n`. -/
+theorem isPolymorphism_filterConstraint {d n : ℕ} {doms : List (List ℕ)}
+    {c : MultiConstraint} (hc : c.WellFormed d n)
+    {K : Type*} {f : (K → Fin d) → Fin d}
+    (hpoly : IsPolymorphism f (c.relSet d))
+    (hdom : ∀ x < n, ∀ a : K → Fin d,
+      (∀ k, (a k).val ∈ doms.getD x []) → (f a).val ∈ doms.getD x []) :
+    IsPolymorphism f ((filterConstraint d doms c).relSet d) := by
+  have hspec := (filterConstraint_spec doms hc).2
+  intro t ht
+  have ht' := fun k => (hspec (t k)).mp (ht k)
+  exact (hspec _).mpr ⟨hpoly t fun k => (ht' k).1,
+    fun i => hdom c.scope[i.val] (hc.1 _ (List.getElem_mem i.isLt)) (fun k => t k i)
+      fun k => (ht' k).2.1 i,
+    fun i j hij => congrArg f (funext fun k => (ht' k).2.2 i j hij)⟩
 
 /-- Native multi-tape polynomial-time computability of `filterConstraint d` for fixed domain size
 `d : ℕ`. -/
@@ -689,6 +712,27 @@ theorem MultiSortedCSP.exists_sync_path_of_isCycleConsistent {d : ℕ} {I : Mult
     rcases Finset.mem_insert.mp hq with rfl | hqS
     · exact hsub₂ q ha₁ hap₂
     · exact hsub₁ q (hS q (Finset.mem_insert_of_mem hqS)).1 (hp₁S q hqS)
+
+/-- Synchronized path-relation polymorphism closure on cycle-consistent instances: given a valid
+source endpoint `x < I.numVars`, a base valid path `p₀` from `x` to `y`, and an operation
+`f : (K → Fin d) → Fin d` preserving every constraint relation of `I`, if every `a k ∈ I.domSet d x`
+is paired with `b k` along some valid path from `x` to `y`, then `(f a, f b)` is realized along a
+single valid path from `x` to `y`. -/
+theorem MultiSortedCSP.exists_pathRel_apply_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
+    (hcc : I.IsCycleConsistent d) {x y : ℕ} (hx : x < I.numVars)
+    {p₀ : List PathStep} (hp₀ : I.IsPath x y p₀)
+    {K : Type*} {f : (K → Fin d) → Fin d}
+    (hpoly : ∀ c ∈ I.constraints, IsPolymorphism f (c.relSet d))
+    {a b : K → Fin d}
+    (hab : ∀ k, a k ∈ I.domSet d x ∧ ∃ p, I.IsPath x y p ∧ (a k, b k) ∈ pathRel d p) :
+    ∃ p : List PathStep, I.IsPath x y p ∧ (f a, f b) ∈ pathRel d p := by
+  classical
+  let S : Finset (Fin d × Fin d) := Finset.univ.filter fun q => ∃ k, (a k, b k) = q
+  obtain ⟨p, hp, hSp⟩ := I.exists_sync_path_of_isCycleConsistent hcc hx hp₀ S fun q hq => by
+    obtain ⟨k, rfl⟩ := (Finset.mem_filter.mp hq).2
+    exact hab k
+  exact ⟨p, hp, isPolymorphism_pathRel hpoly hp (fun k => fun | 0 => a k | 1 => b k) fun k =>
+    hSp (a k, b k) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, k, rfl⟩)⟩
 
 end Cslib.Complexity.FinCSP
 
