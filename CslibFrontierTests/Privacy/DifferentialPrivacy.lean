@@ -1561,7 +1561,7 @@ example :
         {a | ∃ j, 41 * Real.sqrt (Real.sqrt (Real.log (Fintype.card (Fin 2)) *
               Real.log (1 / (1 / 10 : ℝ))) *
             Real.log (6 * (Fintype.card (Fin 2) : ℝ) / (1 / 10 : ℝ)) /
-            ((1 : ℝ) * Fintype.card (Fin 100000))) < |a j - empiricalMean (q j) x|} ≤
+            ((1 : ℝ) * Fintype.card (Fin 100000))) < |a j - queryAvg (q j) x|} ≤
         ENNReal.ofReal (1 / 10)) ∧
     pmwError (Fintype.card (Fin 2)) (Fintype.card (Fin 2)) (Fintype.card (Fin 100000))
       1 (1 / 10) (1 / 10) < 1 / 2 ∧

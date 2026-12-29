@@ -48,9 +48,9 @@ threshold `n · α / 2`:
 
 ## Main components and results
 
-* **Empirical distributions and query averages:** `empiricalDist`, `empiricalMean`,
-  `expect_empiricalDist`, and `Cslib.Probability.PMF.toReal_klDiv_uniformOfFintype_le`
-  (`D(p ‖ Unif(X)) ≤ log |X|`).
+* **Empirical distributions and query averages:** `empiricalDist`, `expect_empiricalDist`
+  (bridging `Probability.PMF.expect` and `queryAvg` from `Hamming.lean`), and
+  `Cslib.Probability.PMF.toReal_klDiv_uniformOfFintype_le` (`D(p ‖ Unif(X)) ≤ log |X|`).
 * **Multiplicative weights KL potential drop ([Vadhan2016, §4.2, Claim 4.4, p. 31]):**
   `mwUpdate`, `klDiv_mwUpdate_le` (using Hoeffding's lemma `log_sum_mul_exp_le` to show
   `D(p ‖ h') ≤ D(p ‖ h) - η · s · (q(p) - q(h)) + η² / 8` for every `η : ℝ`),
@@ -118,27 +118,22 @@ variable {ι X : Type*}
 noncomputable def empiricalDist [Fintype ι] [Nonempty ι] (x : ι → X) : PMF X :=
   (Probability.PMF.uniformOfFintype ι).map x
 
-/-- The empirical average `(1 / |ι|) ∑ i, q (x i)` of a query `q : X → ℝ` on a dataset
-`x : ι → X`. -/
-@[expose] noncomputable def empiricalMean [Fintype ι] (q : X → ℝ) (x : ι → X) : ℝ :=
-  (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, q (x i)
-
 /-- Unfolding `empiricalDist`. -/
 theorem empiricalDist_eq_map [Fintype ι] [Nonempty ι] (x : ι → X) :
     empiricalDist x = (Probability.PMF.uniformOfFintype ι).map x := by
   rw [empiricalDist]
 
 /-- Evaluating `Probability.PMF.expect` on the empirical distribution `empiricalDist x` recovers
-`empiricalMean q x`. -/
+`queryAvg q x`. -/
 theorem expect_empiricalDist [Fintype ι] [Nonempty ι] [Fintype X] (q : X → ℝ) (x : ι → X) :
-    Probability.PMF.expect (empiricalDist x) q = empiricalMean q x := by
+    Probability.PMF.expect (empiricalDist x) q = queryAvg q x := by
   rw [empiricalDist, Probability.PMF.expect, Probability.PMF.sum_uniformOfFintype_map_mul,
-    Fintype.expect_eq_sum_div_card, empiricalMean, div_eq_inv_mul]
+    Fintype.expect_eq_sum_div_card, queryAvg, div_eq_inv_mul]
 
 /-- The empirical average of a `[0, 1]`-valued query on a nonempty dataset lies in `[0, 1]`. -/
-theorem empiricalMean_mem_Icc [Fintype ι] [Nonempty ι] {q : X → ℝ}
+theorem queryAvg_mem_Icc [Fintype ι] [Nonempty ι] {q : X → ℝ}
     (hq : ∀ w, q w ∈ Set.Icc (0 : ℝ) 1) (x : ι → X) :
-    empiricalMean q x ∈ Set.Icc (0 : ℝ) 1 := by
+    queryAvg q x ∈ Set.Icc (0 : ℝ) 1 := by
   have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   refine ⟨mul_nonneg (inv_nonneg.mpr hn.le) (Finset.sum_nonneg fun i _ => (hq (x i)).1), ?_⟩
   calc (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, q (x i)
@@ -148,21 +143,23 @@ theorem empiricalMean_mem_Icc [Fintype ι] [Nonempty ι] {q : X → ℝ}
     _ = 1 := by simp [hn.ne']
 
 /-- For any `[0, 1]`-valued query `q` and constant `c`, the scaled discrepancy
-`n · |empiricalMean q x - c|` has Hamming sensitivity at most `1`. -/
-theorem sensitivity_scaled_abs_empiricalMean_sub [Fintype ι] [Nonempty ι] {q : X → ℝ}
+`n · |queryAvg q x - c|` has Hamming sensitivity at most `1`. -/
+theorem sensitivity_scaled_abs_queryAvg_sub [Fintype ι] {q : X → ℝ}
     (hq : ∀ w, q w ∈ Set.Icc (0 : ℝ) 1) (c : ℝ) :
     Sensitivity HammingAdjacent
-      (fun x : ι → X => (Fintype.card ι : ℝ) * |empiricalMean q x - c|) 1 := by
+      (fun x : ι → X => (Fintype.card ι : ℝ) * |queryAvg q x - c|) 1 := by
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · intro x y _; simp [Fintype.card_eq_zero]
   have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   intro x y hxy
   have hsens := sensitivity_average_unit (ι := ι) (fun w => (hq w).1) (fun w => (hq w).2) hxy
-  have htri : |(|empiricalMean q x - c| - |empiricalMean q y - c|)| ≤
-      |empiricalMean q x - empiricalMean q y| := by
+  have htri : |(|queryAvg q x - c| - |queryAvg q y - c|)| ≤
+      |queryAvg q x - queryAvg q y| := by
     simpa only [sub_sub_sub_cancel_right] using
-      abs_abs_sub_abs_le_abs_sub (empiricalMean q x - c) (empiricalMean q y - c)
+      abs_abs_sub_abs_le_abs_sub (queryAvg q x - c) (queryAvg q y - c)
   rw [← mul_sub, abs_mul, abs_of_pos hn]
-  calc (Fintype.card ι : ℝ) * |(|empiricalMean q x - c| - |empiricalMean q y - c|)|
-      ≤ (Fintype.card ι : ℝ) * |empiricalMean q x - empiricalMean q y| :=
+  calc (Fintype.card ι : ℝ) * |(|queryAvg q x - c| - |queryAvg q y - c|)|
+      ≤ (Fintype.card ι : ℝ) * |queryAvg q x - queryAvg q y| :=
         mul_le_mul_of_nonneg_left htri hn.le
     _ ≤ (Fintype.card ι : ℝ) * (1 / Fintype.card ι) :=
         mul_le_mul_of_nonneg_left hsens hn.le
@@ -372,22 +369,28 @@ theorem differentiallyPrivate_noisyGridQuery [Fintype ι] (k : ℕ) (hk : 0 < k)
     (q := gridQuery k q) hk' (sensitivity_gridQuery k hq) hε₀).map _
 
 /-- Two-sided accuracy tail of `noisyGridQuery`: discretization error is strictly below
-`1 / (k · n)` and discrete-Laplace noise exceeds `t ≥ 0` with probability at most
+`1 / (k · n)` and discrete-Laplace noise exceeds `t` with probability at most
 `2 exp (-ε₀ · n · t)`. -/
 theorem noisyGridQuery_toOuterMeasure_ge_le [Fintype ι] [Nonempty ι] (k : ℕ) (hk : 0 < k)
-    {ε₀ t : ℝ} (hε₀ : 0 < ε₀) (ht : 0 ≤ t) (q : X → ℝ) (x : ι → X) :
+    {ε₀ t : ℝ} (hε₀ : 0 < ε₀) (q : X → ℝ) (x : ι → X) :
     (noisyGridQuery k hk ε₀ hε₀ q x).toOuterMeasure
-        {a | 1 / ((k : ℝ) * Fintype.card ι) + t ≤ |a - empiricalMean q x|} ≤
+        {a | 1 / ((k : ℝ) * Fintype.card ι) + t ≤ |a - queryAvg q x|} ≤
       ENNReal.ofReal (2 * Real.exp (-(ε₀ * Fintype.card ι * t))) := by
   have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
   have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+  rcases lt_or_ge t 0 with ht | ht
+  · refine (Probability.PMF.toOuterMeasure_le_one _ _).trans ?_
+    exact ENNReal.one_le_ofReal.mpr <| by
+      have : 1 ≤ Real.exp (-(ε₀ * Fintype.card ι * t)) :=
+        Real.one_le_exp (by nlinarith [mul_pos hε₀ hn])
+      linarith
   have hkn : (0 : ℝ) < (k : ℝ) * Fintype.card ι := mul_pos hk' hn
   rw [noisyGridQuery, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply,
     ← (Equiv.addLeft (gridQuery k q x)).tsum_eq]
   have hle :
       (∑' v : ℤ,
         ((fun z : ℤ => (z : ℝ) / ((k : ℝ) * Fintype.card ι)) ⁻¹'
-          {a | 1 / ((k : ℝ) * Fintype.card ι) + t ≤ |a - empiricalMean q x|}).indicator
+          {a | 1 / ((k : ℝ) * Fintype.card ι) + t ≤ |a - queryAvg q x|}).indicator
           (addNoise (gridQuery k q) (discreteLaplace ((k : ℝ) / ε₀) (by positivity)) x)
           (gridQuery k q x + v)) ≤
       (discreteLaplace ((k : ℝ) / ε₀) (by positivity)).toOuterMeasure
@@ -395,16 +398,16 @@ theorem noisyGridQuery_toOuterMeasure_ge_le [Fintype ι] [Nonempty ι] (k : ℕ)
     rw [PMF.toOuterMeasure_apply]
     refine tsum_le_tsum fun v => ?_
     by_cases hv : 1 / ((k : ℝ) * Fintype.card ι) + t ≤
-        |((gridQuery k q x + v : ℤ) : ℝ) / ((k : ℝ) * Fintype.card ι) - empiricalMean q x|
+        |((gridQuery k q x + v : ℤ) : ℝ) / ((k : ℝ) * Fintype.card ι) - queryAvg q x|
     · have hgt : (k : ℝ) * Fintype.card ι * t < |(v : ℝ)| := by
         set S : ℝ := (k : ℝ) * ∑ i : ι, q (x i)
         have hfl1 : (gridQuery k q x : ℝ) ≤ S := Int.floor_le S
         have hfl2 : S - 1 < (gridQuery k q x : ℝ) := Int.sub_one_lt_floor S
         have hround : |(gridQuery k q x : ℝ) - S| < 1 := abs_lt.mpr ⟨by linarith, by linarith⟩
         have hdiff : ((gridQuery k q x + v : ℤ) : ℝ) / ((k : ℝ) * Fintype.card ι) -
-            empiricalMean q x =
+            queryAvg q x =
             (((gridQuery k q x : ℝ) - S) + (v : ℝ)) / ((k : ℝ) * Fintype.card ι) := by
-          simp only [empiricalMean, S, Int.cast_add]; field_simp; ring
+          simp only [queryAvg, S, Int.cast_add]; field_simp; ring
         rw [hdiff, abs_div, abs_of_pos hkn, le_div_iff₀ hkn] at hv
         have htri := abs_add_le ((gridQuery k q x : ℝ) - S) (v : ℝ)
         have hmul_eq : (1 / ((k : ℝ) * Fintype.card ι) + t) * ((k : ℝ) * Fintype.card ι) =
@@ -515,7 +518,7 @@ noncomputable def pmwRoundState [Fintype ι] [Fintype X]
     (st : PMWState X) (x : ι → X) : PMF (Option (ℕ × ℝ)) :=
   let rem := qs.drop st.pos
   let fs : List ((ι → X) → ℝ) :=
-    rem.map fun q y => (Fintype.card ι : ℝ) * |empiricalMean q y - Probability.PMF.expect st.hyp q|
+    rem.map fun q y => (Fintype.card ι : ℝ) * |queryAvg q y - Probability.PMF.expect st.hyp q|
   let noise := discreteLaplace (1 / ε₀) (by positivity)
   (aboveThresholdMechanism noise noise ((Fintype.card ι : ℝ) * (α / 2)) fs x).bind fun o =>
     match o with
@@ -554,7 +557,7 @@ theorem pmwRoundState_eq [Fintype ι] [Fintype X]
           (discreteLaplace (1 / ε₀) (by positivity)) ((Fintype.card ι : ℝ) * (α / 2))
           ((qs.drop st.pos).map fun q y =>
             (Fintype.card ι : ℝ) *
-              |empiricalMean q y - Probability.PMF.expect st.hyp q|) x).bind fun o =>
+              |queryAvg q y - Probability.PMF.expect st.hyp q|) x).bind fun o =>
         match o with
         | none => PMF.pure none
         | some j =>
@@ -589,7 +592,7 @@ end Mechanism
 
 section Privacy
 
-variable {ι X : Type*} [Fintype ι] [Nonempty ι] [Fintype X]
+variable {ι X : Type*} [Fintype ι] [Fintype X]
 
 /-- **Single outer-round privacy** ([Vadhan2016, §4.2, pp. 31–32]): each PMW outer round
 `pmwRoundState` is `(4 · ε₀, 0)`-differentially private under `HammingAdjacent`, regardless of
@@ -600,13 +603,13 @@ theorem differentiallyPrivate_pmwRoundState (α : ℝ) {ε₀ : ℝ} (hε₀ : 0
       (pmwRoundState (ι := ι) α ε₀ hε₀ k hk qs st) (4 * ε₀) 0 := by
   set rem := qs.drop st.pos
   set fs : List ((ι → X) → ℝ) :=
-    rem.map fun q y => (Fintype.card ι : ℝ) * |empiricalMean q y - Probability.PMF.expect st.hyp q|
+    rem.map fun q y => (Fintype.card ι : ℝ) * |queryAvg q y - Probability.PMF.expect st.hyp q|
   set noise := discreteLaplace (1 / ε₀) (by positivity)
   have hfs : ∀ f ∈ fs, Sensitivity HammingAdjacent f ((1 : ℤ) : ℝ) := by
     intro f hf
     obtain ⟨q, hqrem, rfl⟩ := List.mem_map.mp hf
     simpa only [Int.cast_one] using
-      sensitivity_scaled_abs_empiricalMean_sub (ι := ι) (hqs q (List.mem_of_mem_drop hqrem))
+      sensitivity_scaled_abs_queryAvg_sub (ι := ι) (hqs q (List.mem_of_mem_drop hqrem))
         (Probability.PMF.expect st.hyp q)
   have hρ : ∀ r, noise r ≤ ENNReal.ofReal (Real.exp ε₀) * noise (r + 1) := fun r => by
     have h := discreteLaplace_apply_le (1 / ε₀) (by positivity) (Δ := 1) r 1 (by norm_num)
@@ -725,7 +728,7 @@ private noncomputable def pmwInnerRun (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (k :
     PMF (List (Option (ℕ × ℝ))) :=
   ((aboveThresholdAux (discreteLaplace (1 / ε₀) (by positivity)) thresh
     ((qs.drop st.pos).map fun q =>
-      (Fintype.card ι : ℝ) * |empiricalMean q x - Probability.PMF.expect st.hyp q|)).bind
+      (Fintype.card ι : ℝ) * |queryAvg q x - Probability.PMF.expect st.hyp q|)).bind
     fun o => match o with
       | none => PMF.pure none
       | some j => match (qs.drop st.pos)[j]? with
@@ -761,7 +764,7 @@ private theorem pmwInnerRun_of_drop_cons (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (
     pmwInnerRun α ε₀ hε₀ k hk qs thresh ⟨pos, h⟩ T x =
       (discreteLaplace (1 / ε₀) (by positivity)).bind fun v =>
         if thresh ≤ (Fintype.card ι : ℝ) *
-            |empiricalMean qs[pos] x - Probability.PMF.expect h qs[pos]| + v then
+            |queryAvg qs[pos] x - Probability.PMF.expect h qs[pos]| + v then
           (noisyGridQuery k hk ε₀ hε₀ qs[pos] x).bind fun a =>
             (pmwTranscriptFrom α ε₀ hε₀ k hk qs
               ⟨pos + 1,
@@ -775,10 +778,10 @@ private theorem pmwInnerRun_of_drop_cons (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (
       shiftFirstRound ∘ (· ++ [o]) := fun o => funext fun hist => by simp [shiftFirstRound]
   unfold pmwInnerRun
   rw [show (qs.drop pos).map
-      (fun q => (Fintype.card ι : ℝ) * |empiricalMean q x - Probability.PMF.expect h q|) =
-    ((Fintype.card ι : ℝ) * |empiricalMean qs[pos] x - Probability.PMF.expect h qs[pos]|) ::
+      (fun q => (Fintype.card ι : ℝ) * |queryAvg q x - Probability.PMF.expect h q|) =
+    ((Fintype.card ι : ℝ) * |queryAvg qs[pos] x - Probability.PMF.expect h qs[pos]|) ::
       (qs.drop (pos + 1)).map
-        (fun q => (Fintype.card ι : ℝ) * |empiricalMean q x - Probability.PMF.expect h q|) by
+        (fun q => (Fintype.card ι : ℝ) * |queryAvg q x - Probability.PMF.expect h q|) by
     rw [hcons, List.map_cons], aboveThresholdAux_cons, PMF.bind_bind, PMF.bind_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun v _ => ?_
   split_ifs with hge
@@ -818,15 +821,15 @@ discrepancy `≤ 3 α / 4`, and any query triggering an update has discrepancy `
 answer error `< α / 8`. -/
 @[expose] def PMWRoundGood (qs : List (X → ℝ)) (x : ι → X) (α : ℝ) (st : PMWState X) :
     Option (ℕ × ℝ) → Prop
-  | none => ∀ q ∈ qs.drop st.pos, |empiricalMean q x - Probability.PMF.expect st.hyp q| ≤ 3 * α / 4
+  | none => ∀ q ∈ qs.drop st.pos, |queryAvg q x - Probability.PMF.expect st.hyp q| ≤ 3 * α / 4
   | some (j, a) =>
     ∃ hj : j < (qs.drop st.pos).length,
       (∀ i (hi : i < j),
-        |empiricalMean (qs.drop st.pos)[i] x - Probability.PMF.expect st.hyp (qs.drop st.pos)[i]| ≤
+        |queryAvg (qs.drop st.pos)[i] x - Probability.PMF.expect st.hyp (qs.drop st.pos)[i]| ≤
           3 * α / 4) ∧
       α / 4 ≤
-        |empiricalMean (qs.drop st.pos)[j] x - Probability.PMF.expect st.hyp (qs.drop st.pos)[j]| ∧
-      |a - empiricalMean (qs.drop st.pos)[j] x| < α / 8
+        |queryAvg (qs.drop st.pos)[j] x - Probability.PMF.expect st.hyp (qs.drop st.pos)[j]| ∧
+      |a - queryAvg (qs.drop st.pos)[j] x| < α / 8
 
 /-- Multi-round good-noise event for an oldest-first PMW transcript `trace` starting at `st`. -/
 @[expose] def PMWTraceGood (qs : List (X → ℝ)) (x : ι → X) (α : ℝ) :
@@ -901,7 +904,7 @@ theorem pmwReplayList_accurate {qs : List (X → ℝ)} {x : ι → X} {α : ℝ}
       none ∈ trace →
       ∀ i (hi : i < (qs.drop st.pos).length),
         |(pmwReplayList qs (α / 8) st trace)[i]'(by rw [pmwReplayList_length]; exact hi) -
-          empiricalMean (qs.drop st.pos)[i] x| ≤ 3 * α / 4 := by
+          queryAvg (qs.drop st.pos)[i] x| ≤ 3 * α / 4 := by
   intro st trace
   induction trace generalizing st with
   | nil => intro _ hnone; cases hnone
@@ -942,7 +945,7 @@ theorem pmwReplayList_accurate {qs : List (X → ℝ)} {x : ι → X} {α : ℝ}
             simp only [List.length_map, List.length_take]
             omega),
           List.getElem_singleton]
-        linarith [abs_nonneg (a - empiricalMean (qs.drop st.pos)[i] x)]
+        linarith [abs_nonneg (a - queryAvg (qs.drop st.pos)[i] x)]
       · have hi' : i - (j + 1) < (qs.drop st'.pos).length := by
           simp only [st', List.length_drop] at hi ⊢
           omega
@@ -957,7 +960,7 @@ theorem pmwReplayList_accurate {qs : List (X → ℝ)} {x : ι → X} {α : ℝ}
 omit [Nonempty ι] in
 private theorem pmwTraceGood_shiftFirstRound {qs : List (X → ℝ)} {x : ι → X} {α : ℝ}
     {pos : ℕ} {h : PMF X} (hpos : pos < qs.length)
-    (hsmall : |empiricalMean qs[pos] x - Probability.PMF.expect h qs[pos]| ≤ 3 * α / 4)
+    (hsmall : |queryAvg qs[pos] x - Probability.PMF.expect h qs[pos]| ≤ 3 * α / 4)
     {hist : List (Option (ℕ × ℝ))}
     (hgood : PMWTraceGood qs x α ⟨pos + 1, h⟩ hist.reverse) :
     PMWTraceGood qs x α ⟨pos, h⟩ (shiftFirstRound hist).reverse := by
@@ -996,14 +999,14 @@ private theorem pmwNoise_tail_le (α ε₀ : ℝ) (hα : 0 < α) (hε₀ : 0 < �
     (ENNReal.ofReal_le_ofReal (by gcongr; field_simp; nlinarith))
 
 omit [Fintype X] in
-private theorem pmwGrid_tail_le (α ε₀ : ℝ) (hα : 0 < α) (hε₀ : 0 < ε₀) (k : ℕ) (hk : 0 < k)
+private theorem pmwGrid_tail_le (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (k : ℕ) (hk : 0 < k)
     (hk_grid : 1 / ((k : ℝ) * Fintype.card ι) < α / 16) (q : X → ℝ) (x : ι → X) :
-    (noisyGridQuery k hk ε₀ hε₀ q x).toOuterMeasure {a | α / 8 ≤ |a - empiricalMean q x|} ≤
+    (noisyGridQuery k hk ε₀ hε₀ q x).toOuterMeasure {a | α / 8 ≤ |a - queryAvg q x|} ≤
       ENNReal.ofReal (2 * Real.exp (-(ε₀ * Fintype.card ι * α / 16))) :=
   (MeasureTheory.measure_mono fun a ha => by
     simp only [Set.mem_ofPred_eq] at ha ⊢
     linarith).trans
-    ((noisyGridQuery_toOuterMeasure_ge_le k hk hε₀ (t := α / 16) (by positivity) q x).trans_eq
+    ((noisyGridQuery_toOuterMeasure_ge_le k hk hε₀ (t := α / 16) q x).trans_eq
       (by congr 3; ring))
 
 omit [Nonempty ι] in
@@ -1018,8 +1021,8 @@ private theorem preimage_append_none_not_good {qs : List (X → ℝ)} {x : ι �
 omit [Nonempty ι] in
 private theorem preimage_append_some_zero_not_good {qs : List (X → ℝ)} {x : ι → X} {α a : ℝ}
     {pos : ℕ} {h : PMF X} (hpos : pos < qs.length)
-    (hgap : α / 4 ≤ |empiricalMean qs[pos] x - Probability.PMF.expect h qs[pos]|)
-    (ha : |a - empiricalMean qs[pos] x| < α / 8) :
+    (hgap : α / 4 ≤ |queryAvg qs[pos] x - Probability.PMF.expect h qs[pos]|)
+    (ha : |a - queryAvg qs[pos] x| < α / 8) :
     (· ++ [some (0, a)]) ⁻¹' {hist | ¬ PMWTraceGood qs x α ⟨pos, h⟩ hist.reverse} =
       {hist | ¬ PMWTraceGood qs x α
         ⟨pos + 1,
@@ -1083,16 +1086,16 @@ private theorem pmwInner_not_good_le (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (k : 
     have hr_abs := abs_le.mp hr
     have hv_abs := abs_le.mp (show |(v : ℝ)| ≤ (Fintype.card ι : ℝ) * (α / 8) from hv)
     split_ifs with hge
-    · have hgap : α / 4 ≤ |empiricalMean qs[pos] x - Probability.PMF.expect h qs[pos]| :=
+    · have hgap : α / 4 ≤ |queryAvg qs[pos] x - Probability.PMF.expect h qs[pos]| :=
         le_of_mul_le_mul_left (by linarith) hn
-      refine toOuterMeasure_bind_tail_step _ _ {a : ℝ | |a - empiricalMean qs[pos] x| < α / 8}
+      refine toOuterMeasure_bind_tail_step _ _ {a : ℝ | |a - queryAvg qs[pos] x| < α / 8}
         _ (3 * m) (by omega)
         (by simpa only [Set.compl_ofPred, not_lt] using
-          pmwGrid_tail_le α ε₀ hα hε₀ k hk hk_grid qs[pos] x)
+          pmwGrid_tail_le α ε₀ hε₀ k hk hk_grid qs[pos] x)
         fun a _ ha => ?_
       rw [PMF.toOuterMeasure_map_apply, preimage_append_some_zero_not_good hpos hgap ha]
       simpa only [hm_len] using houter (pos + 1) _
-    · have hsmall : |empiricalMean qs[pos] x - Probability.PMF.expect h qs[pos]| ≤ 3 * α / 4 :=
+    · have hsmall : |queryAvg qs[pos] x - Probability.PMF.expect h qs[pos]| ≤ 3 * α / 4 :=
         le_of_mul_le_mul_left (by linarith) hn
       rw [PMF.toOuterMeasure_map_apply]
       have hsub : shiftFirstRound ⁻¹' {hist | ¬ PMWTraceGood qs x α ⟨pos, h⟩ hist.reverse} ⊆
@@ -1157,13 +1160,13 @@ theorem pmwMechanism_accuracy [Nonempty X] {α ε₀ : ℝ} (hε₀ : 0 < ε₀)
     (pmwMechanism α ε₀ hε₀ k hk qs T x).toOuterMeasure
         {a | ¬ ∃ hlen : a.length = qs.length,
           ∀ i (hi : i < qs.length),
-            |a[i]'(hlen.symm ▸ hi) - empiricalMean qs[i] x| ≤ 3 * α / 4} ≤
+            |a[i]'(hlen.symm ▸ hi) - queryAvg qs[i] x| ≤ 3 * α / 4} ≤
       ENNReal.ofReal (6 * qs.length * Real.exp (-(ε₀ * Fintype.card ι * α / 16))) := by
   rw [pmwMechanism, PMF.toOuterMeasure_map_apply]
   set bad : Set (List (Option (ℕ × ℝ))) :=
     (pmwAnswers qs (α / 8)) ⁻¹'
       {a | ¬ ∃ hlen : a.length = qs.length,
-        ∀ i (hi : i < qs.length), |a[i]'(hlen.symm ▸ hi) - empiricalMean qs[i] x| ≤ 3 * α / 4}
+        ∀ i (hi : i < qs.length), |a[i]'(hlen.symm ▸ hi) - queryAvg qs[i] x| ≤ 3 * α / 4}
   have hsub : bad ∩ (pmwTranscript α ε₀ hε₀ k hk qs T x).support ⊆
       {hist | ¬ PMWTraceGood qs x α ⟨0, Probability.PMF.uniformOfFintype X⟩ hist.reverse} := by
     rintro hist ⟨hbad, hsupp⟩ hgood
@@ -1587,10 +1590,7 @@ theorem differentiallyPrivate_pmwTuned [Fintype ι] [Fintype X] [Nonempty X]
   by_cases hreg : 2 ≤ Fintype.card X ∧
       0 < pmwError (Fintype.card X) M (Fintype.card ι) ε δ β ∧
       pmwError (Fintype.card X) M (Fintype.card ι) ε δ β < 1
-  · have : Nonempty ι := Fintype.card_pos_iff.mp <| Nat.pos_of_ne_zero fun h0 => by
-      have hpos := hreg.2.1
-      simp [pmwError, h0] at hpos
-    have hfn : pmwTuned (ι := ι) M ε δ β hε hδ hδ1 qs =
+  · have hfn : pmwTuned (ι := ι) M ε δ β hε hδ hδ1 qs =
         pmwMechanism (pmwError (Fintype.card X) M (Fintype.card ι) ε δ β)
           (pmwPerRoundEps (pmwBudget (Fintype.card X)
             (pmwError (Fintype.card X) M (Fintype.card ι) ε δ β)) ε δ)
@@ -1635,7 +1635,7 @@ theorem pmwTuned_accuracy [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X]
     (pmwTuned M ε δ β hε hδ hδ1 qs x).toOuterMeasure
         {a | ¬ ∃ hlen : a.length = qs.length,
           ∀ i (hi : i < qs.length),
-            |a[i]'(hlen.symm ▸ hi) - empiricalMean qs[i] x| ≤
+            |a[i]'(hlen.symm ▸ hi) - queryAvg qs[i] x| ≤
               pmwError (Fintype.card X) M (Fintype.card ι) ε δ β} ≤
       ENNReal.ofReal β := by
   set α := pmwError (Fintype.card X) M (Fintype.card ι) ε δ β
@@ -1649,7 +1649,7 @@ theorem pmwTuned_accuracy [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X]
     rw [pmwTuned_eq_pmwMechanism M ε δ β hε hδ hδ1 ⟨hX, hα_pos, hα1⟩ qs x]
     set T := pmwBudget (Fintype.card X) α
     refine (MeasureTheory.measure_mono (t := {a : List ℝ | ¬ ∃ hlen : a.length = qs.length,
-        ∀ i (hi : i < qs.length), |a[i]'(hlen.symm ▸ hi) - empiricalMean qs[i] x| ≤ 3 * α / 4})
+        ∀ i (hi : i < qs.length), |a[i]'(hlen.symm ▸ hi) - queryAvg qs[i] x| ≤ 3 * α / 4})
       fun _ ha ⟨hlen, hg⟩ => ha ⟨hlen, fun i hi => (hg i hi).trans (by linarith)⟩).trans
       ((pmwMechanism_accuracy (pmwPerRoundEps_pos (Nat.succ_pos _) hε hδ hδ1)
         (pmwGrid (Fintype.card ι) α) (Nat.succ_pos _) (pmwGrid_inv_lt Fintype.card_pos hα_pos)
@@ -1663,7 +1663,7 @@ theorem pmwTuned_accuracy [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X]
   · rw [pmwTuned_eq_pure M ε δ β hε hδ hδ1 hreg qs x, PMF.toOuterMeasure_pure_apply]
     set out := qs.map fun q => Probability.PMF.expect (Probability.PMF.uniformOfFintype X) q
     have hgood : ∃ hlen : out.length = qs.length,
-        ∀ i (hi : i < qs.length), |out[i]'(hlen.symm ▸ hi) - empiricalMean qs[i] x| ≤ α := by
+        ∀ i (hi : i < qs.length), |out[i]'(hlen.symm ▸ hi) - queryAvg qs[i] x| ≤ α := by
       refine ⟨List.length_map _, fun i hi => ?_⟩
       by_cases hX : 2 ≤ Fintype.card X
       · have hMpos : 0 < M := lt_of_lt_of_le (Nat.pos_of_ne_zero (by omega)) hM
@@ -1674,7 +1674,7 @@ theorem pmwTuned_accuracy [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X]
           fun w _ => (hqi w).1
         have h1_hi := Probability.PMF.sum_toReal_mul_le_of_support
           (Probability.PMF.uniformOfFintype X) fun w _ => (hqi w).2
-        have h2 := empiricalMean_mem_Icc hqi x
+        have h2 := queryAvg_mem_Icc hqi x
         rw [List.getElem_map, Probability.PMF.expect]
         exact (abs_le.mpr ⟨by linarith [h1_lo, h2.2], by linarith [h1_hi, h2.1]⟩).trans hα1
       · have hsub : Subsingleton X := Fintype.card_le_one_iff_subsingleton.mp (by omega)
@@ -1730,7 +1730,7 @@ theorem pmwQueryFamily_accuracy [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty
     (pmwQueryFamily ε δ β hε hδ hδ1 q x).toOuterMeasure
         {a | ∃ j : Q,
           pmwError (Fintype.card X) (Fintype.card Q) (Fintype.card ι) ε δ β <
-            |a j - empiricalMean (q j) x|} ≤
+            |a j - queryAvg (q j) x|} ≤
       ENNReal.ofReal β := by
   set e := Fintype.equivFin Q
   set qs : List (X → ℝ) := (List.finRange (Fintype.card Q)).map fun i => q (e.symm i)
@@ -1744,10 +1744,10 @@ theorem pmwQueryFamily_accuracy [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty
       (fun a : List ℝ => fun j : Q => a.getD (e j).val 0) ⁻¹'
           {a | ∃ j : Q,
             pmwError (Fintype.card X) (Fintype.card Q) (Fintype.card ι) ε δ β <
-              |a j - empiricalMean (q j) x|} ⊆
+              |a j - queryAvg (q j) x|} ⊆
         {a : List ℝ | ¬ ∃ hlen : a.length = qs.length,
           ∀ i (hi : i < qs.length),
-            |a[i]'(hlen.symm ▸ hi) - empiricalMean qs[i] x| ≤
+            |a[i]'(hlen.symm ▸ hi) - queryAvg qs[i] x| ≤
               pmwError (Fintype.card X) (Fintype.card Q) (Fintype.card ι) ε δ β} := by
     rintro a ⟨j, hj⟩ ⟨hlen, hacc⟩
     have hi : (e j).val < qs.length := by rw [hqs_len]; exact (e j).isLt
@@ -1775,7 +1775,7 @@ theorem pmwQueryFamily_accuracy_standard [Fintype ι] [Nonempty ι] [Fintype X] 
           41 * Real.sqrt
               (Real.sqrt (Real.log (Fintype.card X) * Real.log (1 / δ)) *
                 Real.log (6 * Fintype.card Q / β) / (ε * Fintype.card ι)) <
-            |a j - empiricalMean (q j) x|} ≤
+            |a j - queryAvg (q j) x|} ≤
       ENNReal.ofReal β := by
   refine (MeasureTheory.measure_mono ?_).trans (pmwQueryFamily_accuracy hε hδ hδ1 hβ hq x)
   rintro a ⟨j, hj⟩
