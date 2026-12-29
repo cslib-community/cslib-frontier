@@ -11201,6 +11201,8 @@ Source issue: the printed statements of Theorem 6.25 on p. 151 and Exercise 6.14
 §6.6, p. 165, Exercise 6.12(a–b): [GranularDegree](../CslibFrontier/Foundations/BooleanAnalysis/GranularDegree.lean) proves that `2^(-k)`-granularity of `(bitVal ℝ ∘ f)^` implies `deg_{𝔽₂}(f) ≤ k` over every commutative ring of characteristic two, and deduces `deg_{𝔽₂}(f) ≤ Nat.log 2 (sparsity)` via `SparseGranularity`.
 §6.6, p. 167, Exercise 6.29: [ConvolutionFooling](../CslibFrontier/Probability/SmallBias/ConvolutionFooling.lean) proves that `xorPMF X Y` preserves `ε`-fooling for any translation-closed class of real functions on the cube, including `lowDegree R ι d` in characteristic two.
 §6.6, p. 164, Exercise 6.7: [InnerProductSupport](../CslibFrontier/Probability/SmallBias/InnerProductSupport.lean) defines the uniform distribution on the support of `IP_{2m}` for `0 < m` and proves that every nonempty character has exact bias magnitude `2^(-m) / (1 - 2^(-m))`, characterizing `IsSmallBias ε`.
+Read in the arXiv edition on 2026-12-29: §6.1, pp. 143–144, Proposition 6.1 (high-probability `(2√n · 2^(-n/2))`-regularity and mean concentration of a `p`-biased random Boolean function `f : {-1, 1}^n → {0, 1}` with failure probability at most `2^(-n)`) and §6.6, p. 163, Exercise 6.1 (exact variance `Var[f̂(S)] = p(1 - p) / 2^n`).
+[Probability/BitString/RandomRegularity](../CslibFrontier/Probability/BitString/RandomRegularity.lean) proves the mean, exact variance, per-character Hoeffding tail, simultaneous union bound, Proposition 6.1's `2^(-n)` failure bound for every finite coordinate type, and the existence corollary on every nonempty cube.
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
