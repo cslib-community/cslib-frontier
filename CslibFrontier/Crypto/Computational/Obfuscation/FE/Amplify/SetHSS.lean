@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Decoding
-public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.CompactFE
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.BitString
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Foundations.Data.List.InsertIdx
 import CslibFrontier.Foundations.Data.List.OfFnInsertNth
@@ -21,7 +22,6 @@ import CslibFrontier.Languages.Probabilistic.Sharing
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -46,9 +46,8 @@ underlying `JKMS20` unconditional functional-encryption security amplification (
    (`eval_sampleBernoulliSetSystem_all_marked`).
 3. **Parameterized `CircuitSetHSS` interface (`SetGen`, `InpEncode`, `FuncEncode`, `Decode`)**:
    carries a shared randomized parameter sampler `setup : ℕ → ProbComp Param` (matching
-   `JKMS20` / Kitagawa-Nishimaki Def. 2.15) together with `IsPPT`, `Correct`, `HasCompactParams`,
-   and the concrete multi-slot `xorEvalCircuitSetHSS` witness supporting arbitrary nonlinear
-   multi-output De Morgan circuits.
+   `JKMS20` / Kitagawa-Nishimaki Def. 2.15) together with `IsPPT`, `Correct`, and
+   `HasCompactParams`.
 
 ## Main definitions
 
@@ -61,10 +60,8 @@ underlying `JKMS20` unconditional functional-encryption security amplification (
   `Cslib.Crypto.Obfuscation.FE.Amplify.sampleBernoulliSetSystem`: `JKMS20` set systems and
   randomized `SetGen` sampler.
 * `Cslib.Crypto.Obfuscation.FE.Amplify.CircuitSplit`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.CircuitSetHSS`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.decArityCode`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.xorEvalCircuitSetHSS`: parameterized circuit `SetHSS`
-  interface with shared `setup` (`SetGen`) and concrete multi-slot nonlinear witness.
+  `Cslib.Crypto.Obfuscation.FE.Amplify.CircuitSetHSS`: parameterized circuit `SetHSS` interface
+  with shared `setup` (`SetGen`).
 
 ## Main results
 
@@ -79,10 +76,6 @@ underlying `JKMS20` unconditional functional-encryption security amplification (
 * `Cslib.Crypto.Obfuscation.FE.Amplify.sampleBernoulliSetSystem_isPPT`,
   `Cslib.Crypto.Obfuscation.FE.Amplify.eval_sampleBernoulliSetSystem_all_marked`: PPT efficiency
   and exact unmarked-element probability bound for randomized Bernoulli `SetGen`.
-* `Cslib.Crypto.Obfuscation.FE.Amplify.xorEvalCircuitSetHSS_isPPT`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.xorEvalCircuitSetHSS_correct`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.xorEvalCircuitSetHSS_hasCompactParams`: non-vacuity witness
-  for `CircuitSetHSS` on arbitrary nonlinear multi-output circuits and arbitrary `Q(κ) ≥ 1`.
 
 ## References
 
@@ -98,7 +91,7 @@ public section
 
 namespace Cslib.Crypto.Obfuscation.FE.Amplify
 
-open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+open Cslib Cslib.BitString Cslib.Complexity
 open Cslib.Crypto Cslib.Crypto.Obfuscation.FE Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
@@ -275,19 +268,14 @@ theorem eval_xorShare_eraseIdx_eq_uniform {Q j : ℕ} (hj : j < Q) (msg : List B
   simp only [Function.comp_apply, insertClosingShare, List.eraseIdx_insertIdx_self]
 
 private theorem eval_xorShare_map_subset {Q : ℕ} {idxs : List (Fin Q)}
-    (hproper : idxs.length < Q) (msg : List Bool) :
+    (hproper : idxs.toFinset ≠ Finset.univ) (msg : List Bool) :
     (ProbComp.eval (xorShare Q msg)).map (fun shares => idxs.map fun i => shares.getD i.val []) =
       (PMF.uniformOfFintype ((i : idxs.toFinset) → BitString msg.length)).map
         fun sub => idxs.attach.map fun ⟨i, hi⟩ =>
           List.ofFn (sub ⟨i, List.mem_toFinset.mpr hi⟩) := by
-  have : NeZero Q := ⟨by omega⟩
-  have hI : idxs.toFinset ≠ Finset.univ := fun h => by
-    have hcard := congrArg Finset.card h
-    have hle := List.toFinset_card_le idxs
-    rw [Finset.card_univ, Fintype.card_fin] at hcard
-    omega
+  have : NeZero Q := ⟨fun hQ => by subst hQ; exact hproper (by ext i; exact Fin.elim0 i)⟩
   rw [eval_xorShare_eq_sampleAdditiveShares msg, PMF.map_comp,
-    ← ProbComp.eval_restrict_sampleAdditiveShares idxs.toFinset hI (ofList msg.length msg),
+    ← ProbComp.eval_restrict_sampleAdditiveShares idxs.toFinset hproper (ofList msg.length msg),
     PMF.map_comp]
   refine congrArg (fun g => (ProbComp.eval _).map g) (funext fun s => ?_)
   refine List.ext_getElem (by simp) fun r h₁ _ => ?_
@@ -300,6 +288,11 @@ theorem eval_xorShare_subset_eq_uniform {Q : ℕ} {idxs : List (Fin Q)}
     (hnodup : idxs.Nodup) (hproper : idxs.length < Q) (msg : List Bool) :
     (ProbComp.eval (xorShare Q msg)).map (fun shares => idxs.map fun i => shares.getD i.val []) =
       uniformShares idxs.length msg.length := by
+  have hI : idxs.toFinset ≠ Finset.univ := fun h => by
+    have hcard := congrArg Finset.card h
+    have hle := List.toFinset_card_le idxs
+    rw [Finset.card_univ, Fintype.card_fin] at hcard
+    omega
   have he : Function.Bijective (fun r : Fin idxs.length =>
       (⟨idxs[r], List.mem_toFinset.mpr (List.getElem_mem r.isLt)⟩ : idxs.toFinset)) :=
     ⟨fun _ _ h => Fin.ext ((List.Nodup.getElem_inj_iff hnodup).mp (congrArg Subtype.val h)),
@@ -307,7 +300,7 @@ theorem eval_xorShare_subset_eq_uniform {Q : ℕ} {idxs : List (Fin Q)}
         obtain ⟨r, hr, rfl⟩ := List.getElem_of_mem (List.mem_toFinset.mp hx)
         exact ⟨⟨r, hr⟩, rfl⟩⟩
   let e := Equiv.ofBijective _ he
-  rw [eval_xorShare_map_subset hproper msg, uniformShares_eq_pi]
+  rw [eval_xorShare_map_subset hI msg, uniformShares_eq_pi]
   relabel_uniform ← (Equiv.piCongrLeft' (fun _ => BitString msg.length) e) with f
   refine List.ext_getElem (by simp) fun r h₁ _ => ?_
   have hr : r < idxs.length := by simpa using h₁
@@ -316,10 +309,11 @@ theorem eval_xorShare_subset_eq_uniform {Q : ℕ} {idxs : List (Fin Q)}
   simp [hsub]
 
 /-- **Exact proper-subset indistinguishability**: for any two equal-length secrets `msg₀` and
-`msg₁`, every list of fewer than `Q` share indices (even with repeats) has the exact same joint
-distribution. -/
+`msg₁`, every list of share indices missing at least one slot (`idxs.toFinset ≠ Finset.univ`,
+allowing arbitrary repeats even with `idxs.length ≥ Q`) has the exact same joint distribution. -/
 theorem eval_xorShare_subset_eq {Q : ℕ} {idxs : List (Fin Q)}
-    (hproper : idxs.length < Q) {msg₀ msg₁ : List Bool} (hlen : msg₀.length = msg₁.length) :
+    (hproper : idxs.toFinset ≠ Finset.univ) {msg₀ msg₁ : List Bool}
+    (hlen : msg₀.length = msg₁.length) :
     (ProbComp.eval (xorShare Q msg₀)).map
         (fun shares => idxs.map fun i => shares.getD i.val []) =
       (ProbComp.eval (xorShare Q msg₁)).map
@@ -409,7 +403,7 @@ Def. 2.15). -/
 /-- Executable Boolean test deciding `SetSystem.HasUnmarked`. -/
 @[expose] def hasUnmarked (S : SetSystem) (marked : List Bool) : Bool :=
   (List.range S.universeSize).any fun e =>
-    (List.range S.numSets).all fun i => !(marked.getD i false) || !(S.memSet i e)
+    (marked.zip S.sets).all fun (m, row) => !m || !(row.getD e false)
 
 /-- `hasUnmarked` decides `HasUnmarked`. -/
 @[simp]
@@ -417,17 +411,32 @@ theorem hasUnmarked_eq_true_iff (S : SetSystem) (marked : List Bool) :
     S.hasUnmarked marked = true ↔ S.HasUnmarked marked := by
   simp only [hasUnmarked, HasUnmarked, IsUnmarked, List.any_eq_true, List.all_eq_true,
     List.mem_range, Bool.or_eq_true, Bool.not_eq_true']
-  constructor
-  · rintro ⟨e, he, hall⟩
-    exact ⟨e, he, fun i hi hm => by
-      rcases hall i hi with h1 | h2
-      · rw [hm] at h1; cases h1
-      · exact h2⟩
-  · rintro ⟨e, he, hunm⟩
-    refine ⟨e, he, fun i hi => ?_⟩
-    cases hm : marked.getD i false
+  refine exists_congr fun e => and_congr_right fun _ =>
+    ⟨fun hall i hi hm => ?_, fun hunm p hp => ?_⟩
+  · have hiS : i < S.sets.length := hi
+    have hlt : i < marked.length := by
+      by_contra hge
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hm
+      cases hm
+    have hmem : (marked[i], S.sets[i]) ∈ marked.zip S.sets :=
+      List.mem_iff_getElem.mpr ⟨i, by simp [hlt, hiS], by rw [List.getElem_zip]⟩
+    rcases hall _ hmem with h1 | h2
+    · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hm
+      rw [hm] at h1
+      cases h1
+    · simp only [SetSystem.memSet, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiS,
+        Option.getD_some]
+      exact h2
+  · rw [List.mem_iff_getElem] at hp
+    obtain ⟨i, hi, rfl⟩ := hp
+    have hiM : i < marked.length := by simp at hi; omega
+    have hiS : i < S.sets.length := by simp at hi; omega
+    simp only [List.getElem_zip]
+    cases hm : marked[i]
     · exact Or.inl rfl
-    · exact Or.inr (hunm i hi hm)
+    · refine Or.inr ?_
+      have h' := hunm i hiS (by simp [List.getD_eq_getElem?_getD, hiM, hm])
+      simpa [SetSystem.memSet, List.getD_eq_getElem?_getD, hiS] using h'
 
 end SetSystem
 
@@ -756,10 +765,9 @@ structure Correct : Prop where
         fi.circuit.size ≤ H.slotSizeBound κ param C.numInputs sizeBound ∧
         fi.numOutputs ≤ H.slotOutBound κ param C.numInputs sizeBound
   /-- Evaluating each slot circuit on its share and reconstructing yields `C.evalList msg`. -/
-  reconstruct_eval : ∀ (κ sizeBound : ℕ) (param : H.Param),
+  reconstruct_eval : ∀ (κ : ℕ) (param : H.Param),
     param ∈ (ProbComp.eval (H.setup κ)).support →
-    ∀ (C : MultiBoolCircuit), C.circuit.size ≤ sizeBound →
-    ∀ msg : List Bool, msg.length = C.numInputs →
+    ∀ (C : MultiBoolCircuit) (msg : List Bool), msg.length = C.numInputs →
     ∀ sh ∈ (ProbComp.eval (H.share κ param msg)).support,
     ∀ sp ∈ (ProbComp.eval (H.splitCircuit κ param C)).support,
       H.reconstruct κ param sp.recAux
@@ -787,168 +795,5 @@ structure HasCompactParams : Prop where
   share_spec : H.HasShareShape
 
 end CircuitSetHSS
-
-/-! ### Concrete multi-slot nonlinear witness (`xorEvalCircuitSetHSS`) -/
-
-/-- Total polynomial-time decoder for `(numInputs, circuitCode)` pairs used by
-`xorEvalCircuitSetHSS` and downstream circuit-evaluation witnesses. -/
-@[expose] def decArityCode : Decoder (encProd encUnary encCode) :=
-  Decoder.pair Decoder.unary
-    (Decoder.pair (Decoder.list (Decoder.pair decOp (Decoder.list Decoder.nat)))
-      (Decoder.list Decoder.nat))
-
-/-- Concrete `Q(κ)`-slot `CircuitSetHSS` witness for arbitrary nonlinear multi-output De Morgan
-circuits: `setup` outputs `singletonSetSystem (Q κ)`, `share` runs additive `xorShare`, each slot
-circuit is the zero-gate identity wiring on `C.numInputs` bits (so `slotSizeBound = 0` and
-`slotOutBound = msgLen`, independent of `C.numOutputs` and `sizeBound`), and `reconstruct` XORs
-the slot outputs and evaluates `C` via `evalCircuitOutputs`. -/
-@[expose] noncomputable def xorEvalCircuitSetHSS (Q : ℕ → ℕ) : CircuitSetHSS where
-  Param := SetSystem
-  encParam := encSetSystem
-  decParam := decSetSystem
-  decParam_encParam := decSetSystem_encSetSystem
-  setup κ := pure (singletonSetSystem (Q κ))
-  numShares _ S := S.numSets
-  shareLen _ _ msgLen := msgLen
-  slotSizeBound _ _ _ _ := 0
-  slotOutBound _ _ msgLen _ := msgLen
-  share _ S msg := xorShare S.numSets msg
-  splitCircuit _ S C :=
-    pure ⟨List.replicate S.numSets ⟨C.numInputs, C.numInputs, Circuit.id signature C.numInputs⟩,
-      encProd encUnary encCode (C.numInputs, C.circuit.code)⟩
-  reconstruct _ _ recAux evalShares :=
-    let (n, code) := decArityCode.decode recAux
-    evalCircuitOutputs code (listXor n evalShares)
-
-private theorem encMultiBoolCircuit_to_arityCode_poly :
-    ComputableInPolyTime (fun C : MultiBoolCircuit => (C.numInputs, C.circuit.code))
-      encMultiBoolCircuit (encProd encUnary encCode) := by
-  have hbase : ComputableInPolyTime (fun C : MultiBoolCircuit => encMultiBoolCircuit C)
-      encMultiBoolCircuit encBits :=
-    ComputableInPolyTime.of_enc_eq
-      (by polytime : ComputableInPolyTime (fun C : MultiBoolCircuit => C)
-        encMultiBoolCircuit encMultiBoolCircuit) fun _ => rfl
-  have hcode : ComputableInPolyTime
-      (fun C : MultiBoolCircuit => encCircuit C.numOutputs ⟨C.numInputs, C.circuit⟩)
-      encMultiBoolCircuit encBits := by
-    have h := ComputableInPolyTime.dropDelimited.comp hbase
-    have heq : (Cslib.Encoding.dropDelimited ∘ fun C => encMultiBoolCircuit C) =
-        fun C => encCircuit C.numOutputs ⟨C.numInputs, C.circuit⟩ := funext fun C => by
-      simp [encMultiBoolCircuit, encProd_apply]
-    rwa [heq] at h
-  exact ComputableInPolyTime.of_enc_eq hcode fun C => by
-    simp [encCircuit_apply]
-
-private theorem encIdMultiBoolCircuit_poly :
-    ComputableInPolyTime
-      (fun n : ℕ => (⟨n, n, Circuit.id signature n⟩ : MultiBoolCircuit))
-      encUnary encMultiBoolCircuit := by
-  have hrange : ComputableInPolyTime (fun n : ℕ => List.range n) encUnary (encList encNat) := by
-    have h1 : ComputableInPolyTime (fun n : ℕ => List.range n) encUnary (encList encUnary) := by
-      polytime
-    have h2 : ComputableInPolyTime (List.map (id : ℕ → ℕ)) (encList encUnary) (encList encNat) :=
-      ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary
-    simpa only [Function.comp_def, List.map_id] using h2.comp h1
-  have hcode : ComputableInPolyTime
-      (fun n : ℕ => (Circuit.id signature n).code) encUnary encCode := by
-    have h0 : ComputableInPolyTime (fun _ : ℕ => ([] : List (Op × List ℕ)))
-        encUnary (encList encGate) := by polytime
-    have hp := h0.prod hrange
-    have heq : (fun n : ℕ => (([] : List (Op × List ℕ)), List.range n)) =
-        fun n => (Circuit.id signature n).code := funext fun n => by
-      simp [Circuit.id, Circuit.code_wiring_id]
-    rwa [heq] at hp
-  have hinner : ComputableInPolyTime
-      (fun n : ℕ => encCircuit n ⟨n, Circuit.id signature n⟩) encUnary encBits :=
-    ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id'.prod hcode) fun n => by
-      simp [encCircuit_apply]
-  exact ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id'.prod hinner) fun n => by
-    simp [encMultiBoolCircuit]
-
-/-- `xorEvalCircuitSetHSS Q` is uniform strict PPT whenever `Q` is polynomial-time computable. -/
-theorem xorEvalCircuitSetHSS_isPPT {Q : ℕ → ℕ} (hQ : ComputableInPolyTime Q encUnary encUnary) :
-    (xorEvalCircuitSetHSS Q).IsPPT where
-  decParam_poly := decSetSystem_polyTime
-  setup_ppt := by
-    have _ := singletonSetSystem_polyTime
-    realize_ppt [xorEvalCircuitSetHSS]
-  numShares_poly := by polytime [xorEvalCircuitSetHSS, SetSystem.numSets]
-  shareLen_poly := by polytime [xorEvalCircuitSetHSS]
-  slotSizeBound_poly := by polytime [xorEvalCircuitSetHSS]
-  slotOutBound_poly := by polytime [xorEvalCircuitSetHSS]
-  share_ppt := by
-    have _ : IsPPTOn (encProd encUnary encBits) (encList encBits)
-        (fun p : ℕ × List Bool => xorShare p.1 p.2) :=
-      xorShare_isPPT.preprocess (by polytime :
-        ComputableInPolyTime (fun p : ℕ × List Bool => (⟨p.1, p.2⟩ : ShareInput))
-          (encProd encUnary encBits) encShareInput)
-    realize_ppt [xorEvalCircuitSetHSS, SetSystem.numSets]
-  splitCircuit_ppt := by
-    have hAC := encMultiBoolCircuit_to_arityCode_poly
-    have hId := encIdMultiBoolCircuit_poly
-    have hRecAux : ComputableInPolyTime
-        (fun C : MultiBoolCircuit => encProd encUnary encCode (C.numInputs, C.circuit.code))
-        encMultiBoolCircuit encBits :=
-      ComputableInPolyTime.of_enc_eq hAC fun _ => rfl
-    have hIn : ComputableInPolyTime (fun C : MultiBoolCircuit => C.numInputs)
-        encMultiBoolCircuit encUnary := hAC.fst'
-    have _ := hId.comp hIn
-    have _ := hRecAux
-    realize_ppt [xorEvalCircuitSetHSS, SetSystem.numSets]
-  reconstruct_poly := by
-    have hdec := decArityCode.computableInPolyTime
-    polytime [xorEvalCircuitSetHSS]
-
-/-- `xorEvalCircuitSetHSS Q` satisfies exact multi-output `Correct` for arbitrary nonlinear
-circuits whenever `∀ κ, 0 < Q κ`. -/
-theorem xorEvalCircuitSetHSS_correct {Q : ℕ → ℕ} (hQ : ∀ κ, 0 < Q κ) :
-    (xorEvalCircuitSetHSS Q).Correct where
-  share_spec κ param hparam msg sh hsh := by
-    have hp : param = singletonSetSystem (Q κ) := (PMF.mem_support_pure_iff _ _).mp hparam
-    subst hp
-    exact mem_support_xorShare_spec hsh
-  split_spec κ _ param hparam C _ sp hsp := by
-    have hp : param = singletonSetSystem (Q κ) := (PMF.mem_support_pure_iff _ _).mp hparam
-    simp only [xorEvalCircuitSetHSS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsp
-    subst hp; subst hsp
-    refine ⟨by simp [xorEvalCircuitSetHSS], fun fi hfi => ?_⟩
-    simp only [List.mem_replicate] at hfi
-    obtain ⟨-, rfl⟩ := hfi
-    exact ⟨rfl, Nat.zero_le _, le_rfl⟩
-  reconstruct_eval κ _ param hparam C _ msg hmsg sh hsh sp hsp := by
-    have hp : param = singletonSetSystem (Q κ) := (PMF.mem_support_pure_iff _ _).mp hparam
-    simp only [xorEvalCircuitSetHSS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsp
-    subst hp; subst hsp
-    obtain ⟨hshLen, hshBits⟩ := mem_support_xorShare_spec hsh
-    have hzip : List.zipWith MultiBoolCircuit.evalList
-        (List.replicate (singletonSetSystem (Q κ)).numSets
-          ⟨C.numInputs, C.numInputs, Circuit.id signature C.numInputs⟩) sh = sh := by
-      refine List.ext_getElem (by simp [hshLen]) fun i h₁ _ => ?_
-      have hi : i < sh.length := by simpa [hshLen] using h₁
-      rw [List.getElem_zipWith, List.getElem_replicate]
-      simp only [MultiBoolCircuit.evalList, Circuit.id, Circuit.eval_wiring, Function.comp_id]
-      exact ofFn_ofList ((hshBits sh[i] (List.getElem_mem hi)).trans hmsg)
-    have hrec : listXor C.numInputs sh = msg := by
-      rw [← hmsg]
-      exact listXor_xorShare (by simpa using hQ κ) hsh
-    simp only [xorEvalCircuitSetHSS, decArityCode.decode_enc, hzip, hrec]
-    simpa [ofFn_ofList hmsg, MultiBoolCircuit.evalList] using
-      evalCircuitOutputs_code C.circuit (ofList C.numInputs msg)
-
-/-- `xorEvalCircuitSetHSS Q` satisfies `HasCompactParams` whenever `Q` is polynomially bounded. -/
-theorem xorEvalCircuitSetHSS_hasCompactParams {Q : ℕ → ℕ} (hQ : PolynomiallyBounded Q) :
-    (xorEvalCircuitSetHSS Q).HasCompactParams where
-  numShares_poly := ⟨Q, hQ, fun κ param hparam => by
-    have hp : param = singletonSetSystem (Q κ) := (PMF.mem_support_pure_iff _ _).mp hparam
-    subst hp; simp [xorEvalCircuitSetHSS]⟩
-  shareLen_poly := ⟨fun n => n, by fun_prop, fun _ _ _ _ => Nat.le_add_left _ _⟩
-  slotSizeBound_linear := ⟨fun _ => 1, by fun_prop, fun _ _ _ _ _ => by simp [xorEvalCircuitSetHSS]⟩
-  slotOutBound_linear := ⟨fun n => n + 1, by fun_prop, fun κ _ l S _ => by
-    have : l + 1 ≤ (κ + l + 1) * (S + 1) := by nlinarith
-    simpa [xorEvalCircuitSetHSS] using this⟩
-  share_spec κ param hparam msg sh hsh := by
-    have hp : param = singletonSetSystem (Q κ) := (PMF.mem_support_pure_iff _ _).mp hparam
-    subst hp
-    exact mem_support_xorShare_spec hsh
 
 end Cslib.Crypto.Obfuscation.FE.Amplify
