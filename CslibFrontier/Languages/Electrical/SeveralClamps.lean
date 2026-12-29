@@ -207,7 +207,8 @@ variable {g : Fin K.length → ℝ → ℝ} {u : Fin c.inputs → ℝ}
 
 /-- **The circuit and the system seen by the clamps have the same solutions.** The state `X (φ, i)`
 is a surjective linear function of the unknowns and a continuous function `S` of the charges and
-fluxes, and all unknowns are a continuous function `(Φ, I)` of it. -/
+fluxes, and all unknowns are a continuous function `(Φ, I)` of it. Constant solutions `z` with
+constant clamp currents `w` correspond too. -/
 theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (g k))
     (u : Fin c.inputs → ℝ) :
     ∃ (f : Fin cert.dec.k → ℝ) (e : Fin K.length → ℝ)
@@ -224,6 +225,12 @@ theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (
         (∀ t ≥ 0, HasDerivWithinAt (fun t => X (φ t, i t)) (field (cert.model c K).toSystem.A
           (cert.model c K).toSystem.B (cert.model c K).toSystem.C g f e (X (φ t, i t)))
           (Ici 0) t) ∧ ∀ t ≥ 0, φ t = Φ (X (φ t, i t)) ∧ i t = I (X (φ t, i t))) ∧
+      (∀ (w : Fin K.length → ℝ) (z : Fin (c.withClamps K).size → ℝ), (c.withClamps K).mna.F *ᵥ z +
+          (c.withClamps K).mna.G *ᵥ (Fin.append u w : Fin (c.inputs + K.length) → ℝ) +
+            (c.withClamps K).mna.b = 0 →
+        ∃ x, (cert.model c K).toSystem.A *ᵥ x + (cert.model c K).toSystem.B *ᵥ w + f = 0 ∧
+          ∀ k, Netlist.clampVoltage (c := c) (fun j => z (Fin.castAdd _ j)) k =
+            e k - ((cert.model c K).toSystem.C *ᵥ x) k) ∧
       (∀ φ₀ i₀, (c.withClamps K).stored (Φ (X (φ₀, i₀))) (I (X (φ₀, i₀))) =
         (c.withClamps K).stored φ₀ i₀) ∧
       ∃ S : (Fin (c.withClamps K).branches.length → ℝ) → Fin cert.dec.k → ℝ, Continuous S ∧
@@ -252,7 +259,7 @@ theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (
     ⟨X, hX, fun φ i => hXs (φ, i)⟩
   refine ⟨f, e, X, fun x j => Z x (Fin.castAdd _ j), fun x b => Z x (Fin.natAdd _ b),
     by fun_prop, by fun_prop, hX, fun x => (hD x (W x)).2, fun x hx => ?_, fun φ i hφ => ?_,
-    fun φ₀ i₀ => (hXs φ₀ i₀).symm ▸ Netlist.stored_reconstruct D φ₀ i₀ _ rfl,
+    fun w z hz => ?_, fun φ₀ i₀ => (hXs φ₀ i₀).symm ▸ Netlist.stored_reconstruct D φ₀ i₀ _ rfl,
     fun y => D.P₁ *ᵥ (Fin.append 0 y : Fin (c.withClamps K).size → ℝ),
     continuous_const.matrix_mulVec (by fun_prop), fun φ i => ?_⟩
   · have := Netlist.isTrajectoryOn_of_isSolutionOn hc (uniqueDiffOn_Ici 0)
@@ -280,6 +287,13 @@ theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (
         (hD _ _).1
     · exact (Fin.append_left (φ t) (i t) j).symm.trans (congrFun (hr' t ht).1 _)
     · exact (Fin.append_right (φ t) (i t) b).symm.trans (congrFun (hr' t ht).1 _)
+  · have hsol : (c.withClamps K).mna.IsSolutionOn (fun _ => ports u w) (fun _ => z) (Ici 0) :=
+      fun t _ => (hasDerivWithinAt_const t _ _).congr_deriv hz.symm
+    obtain ⟨hr, hx⟩ := (D.isSolutionOn_iff (uniqueDiffOn_Ici 0)).1 hsol
+    have hzero := (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _ (hx 0 self_mem_Ici)
+      (hasDerivWithinAt_const _ _ _)
+    refine ⟨D.Q₁' *ᵥ z, (hD _ w).1.symm.trans hzero, fun k => ?_⟩
+    rw [← (hD _ w).2 k, ← hr 0 self_mem_Ici]
   · exact (hXs φ i).trans (Netlist.state_eq_mulVec_stored D _ _)
 
 end
@@ -322,7 +336,7 @@ theorem exists_norm_le_of_check (h : cert.check c K = true)
     {i : ℝ → Fin (c.withClamps K).branches.length → ℝ}
     (hφ : c.IsClippedTrajectoryOn K g u φ i (Ici 0)) :
     ∃ M, ∀ t ≥ 0, ‖φ t‖ ≤ M ∧ ‖i t‖ ≤ M := by
-  obtain ⟨f, e, X, Φ, I, hΦ, hI, -, -, -, hX, -⟩ :=
+  obtain ⟨f, e, X, Φ, I, hΦ, hI, -, -, -, hX, -, -⟩ :=
     ClampLoopCert.exists_coordinates (loop_check h) (fun k => (hg k).continuous) u
   obtain ⟨hx, hr⟩ := hX φ i hφ
   obtain ⟨M, hM⟩ := (isStorage h).exists_norm_le hg f e (X (φ 0, i 0))
@@ -368,7 +382,7 @@ theorem exists_trajectory_of_check (h : cert.check c K = true)
     (i₀ : Fin (c.withClamps K).branches.length → ℝ) :
     ∃ φ i, c.IsClippedTrajectoryOn K g u φ i (Ici 0) ∧
       (c.withClamps K).stored (φ 0) (i 0) = (c.withClamps K).stored φ₀ i₀ := by
-  obtain ⟨f, e, X, Φ, I, -, -, -, -, hZ, -, hs, -⟩ :=
+  obtain ⟨f, e, X, Φ, I, -, -, -, -, hZ, -, -, hs, -⟩ :=
     ClampLoopCert.exists_coordinates (loop_check h) (fun k => (hg k).continuous) u
   obtain ⟨x, hx₀, hx⟩ := (isStorage h).exists_solution hg hl f e (X (φ₀, i₀))
   exact ⟨_, _, hZ x hx, by rw [hx₀, hs]⟩
