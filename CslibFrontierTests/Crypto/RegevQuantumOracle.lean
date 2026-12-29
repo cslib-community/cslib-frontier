@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Circuit.Quantum.CoherentUncompute
 public import CslibFrontier.Computability.Circuit.Quantum.MultiBitFromPPT
 public import CslibFrontier.Crypto.Computational.LWE.QuantumOracleWire
 public import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleLift
+public import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleStep
+public import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleDGS
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltrationClosure
@@ -19,12 +21,13 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete Boundary and Non-Vacuity Witnesses for Quantum-Oracle Regev Wire and Lift Layers
+# Concrete Boundary and Non-Vacuity Witnesses for Quantum-Oracle Regev Wire, Lift, Step, and DGS
 
 External `module` client verifying concrete boundary behavior, nontrivial mid-circuit channel
 preservation at probability `1 / 2`, classical multi-bit `IsPPTOn` recovery, parameterized
 input-reading `QuantumLWESolverCircuit` witnesses, positive `quantumDualBDDFromPool` evaluation,
-and stateless `q`-adic lifting / grid-target witnesses:
+stateless `q`-adic lifting / grid-target witnesses, coherent uncomputation failure mass, and
+dimension-zero iterative quantum `DGS` behavior:
 
 * `QuantumOracleWire`: `n = 0`/`m = 0` boundary lengths, `n = 2, q = 5, g = 2` sample packing
   round-trip, signed secret decoding modulo `q`, nontrivial mid-circuit channel event preservation
@@ -34,6 +37,10 @@ and stateless `q`-adic lifting / grid-target witnesses:
 * `RegevQuantumOracleLift`: concrete `qftGridTargetOfBits` encoding round-trip witness and a
   positive-probability (`≥ 2 / 5`) evaluation witness of
   `quantumDualBDDFromPool_succProb_ge_of_closeTo`.
+* `RegevQuantumOracleStep`: nontrivial `uncomputeFailProb = 1 / 2` on the 1-qubit Hadamard circuit
+  and exact `bddBallQuantumFailMass = 1 / 2` witness on the singleton zero-dimensional ball.
+* `RegevQuantumOracleDGS`: concrete `QuantumLWESolverCircuit` + dimension-zero `PMF.pure []`
+  boundary contract for `quantumDGSCoordsFromQuantumLWE` and `quantumDGSFromQuantumLWE`.
 -/
 
 public section
@@ -534,6 +541,100 @@ theorem witness_quantumDualBDDFromPool_positive :
   dsimp only at hbdd
   rw [hK] at hbdd
   exact le_trans (by norm_num) hbdd
+
+/-! ### 5. Coherent Uncomputation Failure Mass and Iterative Quantum `DGS` Witnesses -/
+
+/-- Exact nontrivial `uncomputeFailProb = 1 / 2` on the 1-qubit Hadamard circuit and matching
+`bddBallQuantumFailMass = 1 / 2` on the singleton zero-dimensional truncation ball. -/
+theorem witness_step_failProb_and_mass :
+    let fp : ℝ := uncomputeFailProb 1 1 0 le_rfl [⟨true, 0, []⟩] [] (fun _ => false)
+    fp = 1 / 2 ∧ bddBallQuantumFailMass (n := 0) 1 1 1 0 0 (fun _ _ => fp) = 1 / 2 := by
+  have hfp : uncomputeFailProb 1 1 0 le_rfl [⟨true, 0, []⟩] [] (fun _ => false) = 1 / 2 := by
+    unfold uncomputeFailProb measureProb
+    let g : PlacedGate 1 := ⟨1, Gate.hadamard, ⟨![0], fun _ _ _ => Subsingleton.elim _ _⟩⟩
+    have hg : GateCode.toPlacedGate? 1 ⟨true, 0, []⟩ = some g := by simp [GateCode.toPlacedGate?, g]
+    have hrun : (Circuit.ofCodes 1 [⟨true, 0, []⟩]).run (inputState 1 []) =
+        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • (ket (fun _ : Fin 1 => false) +
+          ket (fun _ : Fin 1 => true))) := by
+      rw [Circuit.run, Circuit.ofCodes, List.filterMap_cons, hg, List.filterMap_nil,
+        Circuit.eval_cons, Circuit.eval_nil,
+        GateCode.eval_toPlacedGate_hadamard_ket hg Nat.zero_lt_one, Fintype.sum_bool]
+      have h0 : inputState 1 [] = fun _ : Fin 1 => false := by funext i; simp [inputState]
+      have hf0 : Function.update (fun _ : Fin 1 => false) ⟨0, Nat.zero_lt_one⟩ false =
+          fun _ : Fin 1 => false := by funext i; fin_cases i; simp
+      have hf1 : Function.update (fun _ : Fin 1 => false) ⟨0, Nat.zero_lt_one⟩ true =
+          fun _ : Fin 1 => true := by funext i; fin_cases i; simp
+      rw [h0, hf0, hf1]
+      simp [smul_add, add_comm]
+    rw [hrun]
+    have hfilt : (Finset.univ.filter fun z : Fin 1 → Bool =>
+        z ∘ blockEmb 0 (le_refl (0 + 1)) ≠ fun _ => false) = {fun _ : Fin 1 => true} := by
+      ext z
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, ne_eq]
+      constructor
+      · intro hne
+        funext i; fin_cases i
+        by_contra h
+        apply hne
+        funext j; fin_cases j
+        simpa [blockEmb] using Bool.eq_false_iff.mpr h
+      · rintro rfl h
+        have := congrFun h ⟨0, Nat.zero_lt_one⟩
+        simp [blockEmb] at this
+    rw [hfilt, Finset.sum_singleton]
+    have hket : (ket (fun _ : Fin 1 => false)).ofLp (fun _ : Fin 1 => true) = 0 := by
+      simp [ket_apply, show (fun _ : Fin 1 => true) ≠ (fun _ : Fin 1 => false) by
+        intro h; exact Bool.noConfusion (congrFun h ⟨0, Nat.zero_lt_one⟩)]
+    have hket1 : (ket (fun _ : Fin 1 => true)).ofLp (fun _ : Fin 1 => true) = 1 := by
+      simp [ket_apply]
+    simp only [WithLp.ofLp_smul, WithLp.ofLp_add, Pi.smul_apply, Pi.add_apply, hket, hket1,
+      zero_add, smul_eq_mul, mul_one, Complex.norm_real, Real.norm_eq_abs, abs_inv,
+      abs_of_nonneg (Real.sqrt_nonneg 2), inv_pow, Real.sq_sqrt zero_le_two, one_div]
+  refine ⟨hfp, ?_⟩
+  rw [hfp]
+  dsimp only [bddBallQuantumFailMass]
+  rw [tsum_eq_single (0, 0) fun _ h => (h (Subsingleton.elim _ _)).elim,
+    tsum_eq_single (0, 0) fun _ h => (h (Subsingleton.elim _ _)).elim]
+  have h0 : SIS.MR07.toVecℤ (0 : Fin 0 → ℤ) = 0 := PiLp.ext fun i => Fin.elim0 i
+  dsimp only
+  rw [h0]
+  simp [ProbabilityTheory.gaussianWeight]
+
+/-- Concrete zero-dimensional `QuantumDGSInput` and trivial `QuantumLWESolverCircuit` witnessing
+the dimension-zero `PMF.pure []` boundary contract of `RegevQuantumOracleDGS`. -/
+@[expose] def testDimZeroDGSInput : QuantumDGSInput :=
+  ⟨1, ⟨0, 0, []⟩, 1, 2, 1, 1 / 4, 4, 4, 4⟩
+
+/-- Trivial 1-qubit `QuantumLWESolverCircuit` for the zero-dimensional witness input. -/
+def testDimZeroOracle :
+    QuantumLWESolverCircuit encUnary (fun _ => testDimZeroDGSInput.basisB.numRows)
+      (fun _ => testDimZeroDGSInput.modulus) (fun _ => 0)
+      (fun _ => testDimZeroDGSInput.sampleCount) where
+  coinLen _ := 0
+  width _ := 1
+  outOff _ := 0
+  gates _ := []
+  hcoinLen := const 0
+  hwidth := const 1
+  houtOff := const 0
+  hgates := const []
+  hin_le _ _ := by decide
+  hout_le _ _ := by decide
+  hwellFormed _ _ h := (List.not_mem_nil h).elim
+
+/-- Dimension-zero boundary witness exercising `quantumDGSFromQuantumLWE_of_numRows_eq_zero` and
+`isHybridQPTOn_quantumDGSFromQuantumLWE`. -/
+theorem witness_dgs_dim_zero :
+    quantumDGSCoordsFromQuantumLWE (const testDimZeroDGSInput) (const 0) testDimZeroOracle 0 =
+        PMF.pure [] ∧
+      quantumDGSFromQuantumLWE (const testDimZeroDGSInput) (const 0) testDimZeroOracle 0 =
+        PMF.pure [] ∧
+      IsHybridQPTOn encUnary (encList encIntBin)
+        (quantumDGSFromQuantumLWE (const testDimZeroDGSInput) (const 0) testDimZeroOracle) :=
+  let h := quantumDGSFromQuantumLWE_of_numRows_eq_zero (const testDimZeroDGSInput) (const 0)
+    testDimZeroOracle (a := 0) rfl
+  ⟨h.1, h.2, isHybridQPTOn_quantumDGSFromQuantumLWE (const testDimZeroDGSInput) (const 0)
+    testDimZeroOracle⟩
 
 end CslibFrontierTests.Crypto.RegevQuantumOracle
 
