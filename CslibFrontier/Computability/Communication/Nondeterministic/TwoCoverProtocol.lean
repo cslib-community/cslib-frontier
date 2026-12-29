@@ -25,15 +25,14 @@ overlap arbitrarily, and rectangles inside `C₁` may overlap arbitrarily.
 
 Totality of `f` ensures that no `0`-rectangle `C₀ i` can share both a row and a column with the
 same `1`-rectangle `C₁ j`: an intersection point `(x, y)` would force both `f x y = false` and
-`f x y = true`. Consequently, for any active candidate set `S : Finset κ₀`, the row-meeting
-subset `rowMeets C₀ C₁ S j` and column-meeting subset `colMeets C₀ C₁ S j` are disjoint
-(`disjoint_rowMeets_colMeets`), so at least one of them has size at most `#S / 2`
-(`two_mul_card_rowMeets_le_or_colMeets_le`).
+`f x y = true`. Consequently, for any active candidate set `S : Finset κ₀`, the candidates in `S`
+sharing a row with `C₁ j` and those sharing a column with `C₁ j` are disjoint, so at least one of
+the two subsets has size at most `#S / 2`.
 
-In each halving round, Alice searches for a `1`-rectangle `C₁ j` containing her input `x` with
-`2 * #(rowMeets C₀ C₁ S j) ≤ #S` and announces an `Option κ₁` (`some j` or `none`, in at most
+In each halving round, Alice searches for a `1`-rectangle `C₁ j` containing her input `x` that
+meets at most half of `S` in rows and announces an `Option κ₁` (`some j` or `none`, in at most
 `⌈log₂ (|κ₁| + 1)⌉` bits). If Alice passes, Bob symmetrically checks for a `1`-rectangle `C₁ j`
-containing `y` with `2 * #(colMeets C₀ C₁ S j) ≤ #S`. An announcement keeps every `0`-rectangle
+containing `y` that meets at most half of `S` in columns. An announcement keeps every `0`-rectangle
 covering `(x, y)` in the narrowed set while strictly halving the candidate budget `#S < 2 ^ r`
 (including the single-candidate round `#S = 1`, where `2 * #S' ≤ 1` forces `S' = ∅` and the
 `r = 0` base case outputs `true`). If both players pass, no `1`-rectangle can cover `(x, y)`, so
@@ -44,21 +43,8 @@ Specializing to covers of size `2 ^ a` and `2 ^ b` gives depth at most `2 * (a +
 `D(f) ≤ 2 * (N⁰(f) + 1) * (N¹(f) + 1)` (`ecomplexityFun_le_two_mul_nondeterministic`) with no
 finiteness hypothesis on `X` or `Y`.
 
-## Main definitions
-
-* `Cslib.Communication.Nondeterministic.rowMeets`: candidate `0`-rectangles in `S` whose row sets
-  intersect a given `1`-rectangle.
-* `Cslib.Communication.Nondeterministic.colMeets`: candidate `0`-rectangles in `S` whose column
-  sets intersect a given `1`-rectangle.
-
 ## Main results
 
-* `Cslib.Communication.Nondeterministic.disjoint_rowMeets_colMeets`: for a total Boolean function,
-  a `0`-rectangle cannot meet the same `1`-rectangle in both a row and a column.
-* `Cslib.Communication.Nondeterministic.card_rowMeets_add_card_colMeets_le`: row-meeting and
-  column-meeting candidates together have cardinality at most `#S`.
-* `Cslib.Communication.Nondeterministic.two_mul_card_rowMeets_le_or_colMeets_le`: every
-  `1`-rectangle meets at most half the candidates in rows or at most half in columns.
 * `Cslib.Communication.Nondeterministic.exists_protocol_of_isCover`: deterministic protocol of
   depth at most `2 * ⌈log₂ (|κ₀| + 1)⌉ * ⌈log₂ (|κ₁| + 1)⌉` from arbitrary finite opposite-color
   covers.
@@ -97,85 +83,77 @@ variable {X Y κ₀ κ₁ : Type*}
 
 /-- The candidate `0`-rectangles in `S` whose row sets intersect the row set of the
 `1`-rectangle `C₁ j`. -/
-noncomputable def rowMeets (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
+private noncomputable def rowMeets (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
     (S : Finset κ₀) (j : κ₁) : Finset κ₀ :=
   open Classical in
   S.filter fun i => ((C₀ i).1 ∩ (C₁ j).1).Nonempty
 
 /-- The candidate `0`-rectangles in `S` whose column sets intersect the column set of the
 `1`-rectangle `C₁ j`. -/
-noncomputable def colMeets (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
+private noncomputable def colMeets (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
     (S : Finset κ₀) (j : κ₁) : Finset κ₀ :=
   open Classical in
   S.filter fun i => ((C₀ i).2 ∩ (C₁ j).2).Nonempty
 
 /-- Membership in `rowMeets C₀ C₁ S j`: `i ∈ S` and the row sets of `C₀ i` and `C₁ j` meet. -/
-@[simp, scoped grind =]
-theorem mem_rowMeets {C₀ : κ₀ → Set X × Set Y} {C₁ : κ₁ → Set X × Set Y}
+private theorem mem_rowMeets {C₀ : κ₀ → Set X × Set Y} {C₁ : κ₁ → Set X × Set Y}
     {S : Finset κ₀} {j : κ₁} {i : κ₀} :
     i ∈ rowMeets C₀ C₁ S j ↔ i ∈ S ∧ ((C₀ i).1 ∩ (C₁ j).1).Nonempty := by
   simp only [rowMeets, mem_filter]
 
 /-- Membership in `colMeets C₀ C₁ S j`: `i ∈ S` and the column sets of `C₀ i` and `C₁ j` meet. -/
-@[simp, scoped grind =]
-theorem mem_colMeets {C₀ : κ₀ → Set X × Set Y} {C₁ : κ₁ → Set X × Set Y}
+private theorem mem_colMeets {C₀ : κ₀ → Set X × Set Y} {C₁ : κ₁ → Set X × Set Y}
     {S : Finset κ₀} {j : κ₁} {i : κ₀} :
     i ∈ colMeets C₀ C₁ S j ↔ i ∈ S ∧ ((C₀ i).2 ∩ (C₁ j).2).Nonempty := by
   simp only [colMeets, mem_filter]
 
 /-- Every candidate in `rowMeets C₀ C₁ S j` belongs to `S`. -/
-theorem rowMeets_subset (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
+private theorem rowMeets_subset (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
     (S : Finset κ₀) (j : κ₁) : rowMeets C₀ C₁ S j ⊆ S :=
   open Classical in
   filter_subset _ _
 
 /-- Every candidate in `colMeets C₀ C₁ S j` belongs to `S`. -/
-theorem colMeets_subset (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
+private theorem colMeets_subset (C₀ : κ₀ → Set X × Set Y) (C₁ : κ₁ → Set X × Set Y)
     (S : Finset κ₀) (j : κ₁) : colMeets C₀ C₁ S j ⊆ S :=
   open Classical in
   filter_subset _ _
 
 /-! ### One-round disjointness and halving invariant -/
 
-/-- For a total Boolean function `f`, no `0`-rectangle in `C₀` can share both a row and a column
-with the same `1`-rectangle `C₁ j`: the resulting intersection point would have to satisfy both
-`f x y = false` and `f x y = true`. -/
-theorem disjoint_rowMeets_colMeets {f : X → Y → Bool} {C₀ : κ₀ → Set X × Set Y}
-    {C₁ : κ₁ → Set X × Set Y}
-    (h₀ : IsCover false (fun x y b => f x y = b) Set.univ Set.univ C₀)
-    (h₁ : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C₁)
-    (S : Finset κ₀) (j : κ₁) :
+/-- If no `0`-rectangle in `S` intersects `C₁ j`, then no `0`-rectangle in `S` can share both a
+row and a column with `C₁ j`. -/
+private theorem disjoint_rowMeets_colMeets {C₀ : κ₀ → Set X × Set Y}
+    {C₁ : κ₁ → Set X × Set Y} {S : Finset κ₀} {j : κ₁}
+    (hdisj : ∀ i ∈ S, ∀ x y,
+      x ∈ (C₀ i).1 → y ∈ (C₀ i).2 → x ∈ (C₁ j).1 → y ∈ (C₁ j).2 → False) :
     Disjoint (rowMeets C₀ C₁ S j) (colMeets C₀ C₁ S j) := by
   rw [Finset.disjoint_left]
   intro i hrow hcol
-  obtain ⟨_, x, hx₀, hx₁⟩ := mem_rowMeets.mp hrow
+  obtain ⟨hiS, x, hx₀, hx₁⟩ := mem_rowMeets.mp hrow
   obtain ⟨_, y, hy₀, hy₁⟩ := mem_colMeets.mp hcol
-  have hf₀ : f x y = false := (isCover_fun_iff.mp h₀).1 i x trivial hx₀ y trivial hy₀
-  have hf₁ : f x y = true := (isCover_fun_iff.mp h₁).1 j x trivial hx₁ y trivial hy₁
-  exact Bool.false_ne_true (hf₀.symm.trans hf₁)
+  exact hdisj i hiS x y hx₀ hy₀ hx₁ hy₁
 
-/-- For a total Boolean function `f`, a `1`-rectangle `C₁ j` meets at most `#S` candidates from
+/-- If no `0`-rectangle in `S` intersects `C₁ j`, then `C₁ j` meets at most `#S` candidates from
 `S` in rows and in columns combined. -/
-theorem card_rowMeets_add_card_colMeets_le {f : X → Y → Bool} {C₀ : κ₀ → Set X × Set Y}
-    {C₁ : κ₁ → Set X × Set Y}
-    (h₀ : IsCover false (fun x y b => f x y = b) Set.univ Set.univ C₀)
-    (h₁ : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C₁)
-    (S : Finset κ₀) (j : κ₁) :
+private theorem card_rowMeets_add_card_colMeets_le {C₀ : κ₀ → Set X × Set Y}
+    {C₁ : κ₁ → Set X × Set Y} {S : Finset κ₀} {j : κ₁}
+    (hdisj : ∀ i ∈ S, ∀ x y,
+      x ∈ (C₀ i).1 → y ∈ (C₀ i).2 → x ∈ (C₁ j).1 → y ∈ (C₁ j).2 → False) :
     #(rowMeets C₀ C₁ S j) + #(colMeets C₀ C₁ S j) ≤ #S := by
   classical
-  rw [← card_union_of_disjoint (disjoint_rowMeets_colMeets h₀ h₁ S j)]
+  rw [← card_union_of_disjoint (disjoint_rowMeets_colMeets hdisj)]
   exact card_le_card (union_subset (rowMeets_subset C₀ C₁ S j) (colMeets_subset C₀ C₁ S j))
 
-/-- **Halving dichotomy for opposite-color covers.** Every `1`-rectangle `C₁ j` meets at most half
-the candidates in `S` in rows, or at most half in columns. In particular, when `#S = 1`, one of
-the two sides is empty. -/
-theorem two_mul_card_rowMeets_le_or_colMeets_le {f : X → Y → Bool} {C₀ : κ₀ → Set X × Set Y}
-    {C₁ : κ₁ → Set X × Set Y}
-    (h₀ : IsCover false (fun x y b => f x y = b) Set.univ Set.univ C₀)
-    (h₁ : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C₁)
-    (S : Finset κ₀) (j : κ₁) :
+/-- **Halving dichotomy for disjoint rectangles.** If no `0`-rectangle in `S` intersects `C₁ j`,
+then `C₁ j` meets at most half the candidates in `S` in rows, or at most half in columns. In
+particular, when `#S = 1`, one of the two sides is empty. -/
+private theorem two_mul_card_rowMeets_le_or_colMeets_le {C₀ : κ₀ → Set X × Set Y}
+    {C₁ : κ₁ → Set X × Set Y} {S : Finset κ₀} {j : κ₁}
+    (hdisj : ∀ i ∈ S, ∀ x y,
+      x ∈ (C₀ i).1 → y ∈ (C₀ i).2 → x ∈ (C₁ j).1 → y ∈ (C₁ j).2 → False) :
     2 * #(rowMeets C₀ C₁ S j) ≤ #S ∨ 2 * #(colMeets C₀ C₁ S j) ≤ #S := by
-  have hsum := card_rowMeets_add_card_colMeets_le h₀ h₁ S j
+  have hsum := card_rowMeets_add_card_colMeets_le hdisj
   omega
 
 /-! ### Halving protocol construction -/
@@ -231,7 +209,12 @@ private theorem exists_protocol_round [Fintype κ₁] {f : X → Y → Bool}
       | false => rfl
       | true =>
         obtain ⟨j, hxj, hyj⟩ := (isCover_fun_iff.mp h₁).2 x trivial y trivial hf
-        exact (two_mul_card_rowMeets_le_or_colMeets_le h₀ h₁ S j).elim
+        have hdisj : ∀ i ∈ S, ∀ x' y', x' ∈ (C₀ i).1 → y' ∈ (C₀ i).2 →
+            x' ∈ (C₁ j).1 → y' ∈ (C₁ j).2 → False := fun i _ x' y' hx₀ hy₀ hx₁ hy₁ =>
+          Bool.false_ne_true
+            (((isCover_fun_iff.mp h₀).1 i x' trivial hx₀ y' trivial hy₀).symm.trans
+              ((isCover_fun_iff.mp h₁).1 j x' trivial hx₁ y' trivial hy₁))
+        exact (two_mul_card_rowMeets_le_or_colMeets_le hdisj).elim
           (fun hrow => (hA ⟨j, hxj, hrow⟩).elim) (fun hcol => (hB ⟨j, hyj, hcol⟩).elim)
 
 /-- `r` rounds of the halving protocol, each costing at most `2 * ⌈log₂ (|κ₁| + 1)⌉` bits,

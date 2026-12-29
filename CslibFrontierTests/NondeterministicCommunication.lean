@@ -107,8 +107,7 @@ end CslibFrontierTests.NondeterministicCommunication
 
 namespace CslibFrontierTests.NondeterministicCommunication.TwoCoverProtocol
 
-open Finset Cslib Cslib.Communication Cslib.Communication.Nondeterministic
-open scoped Cslib.Communication.Nondeterministic
+open Cslib Cslib.Communication Cslib.Communication.Nondeterministic
 
 private def andZeroCover : BitString 1 → Set Bool × Set Bool :=
   fun w => if w 0 then (Set.univ, {false}) else ({false}, Set.univ)
@@ -135,9 +134,9 @@ private theorem andOneCover_isCover :
 private def partialRel (x y b : Bool) : Prop :=
   (x = false ∧ y = true → b = false) ∧ (x = true ∧ y = false → b = true)
 
-/-- Constant `true` and `false` functions: empty-cover `coverNumberFun` gives depth `0`, while
-`HasCover ... 0` gives depth at most `2` via `exists_protocol_of_hasCover`,
-`ecomplexityFun_le_of_nondeterministic`, and `ecomplexityFun_le_two_mul_nondeterministic`. -/
+/-- Constant `true` and `false` functions: empty-cover `coverNumberFun` gives depth `0` via
+`ecomplexityFun_le_of_coverNumberFun`, while `HasCover ... 0` gives depth at most `2` via
+`exists_protocol_of_hasCover`. -/
 example :
     Protocol.ecomplexityFun (fun _ _ : Bool => true) ≤ 0 ∧
     Protocol.ecomplexityFun (fun _ _ : Bool => false) ≤ 0 ∧
@@ -210,18 +209,14 @@ example :
   exact ⟨nonpos_iff_eq_zero.mp h₀, nonpos_iff_eq_zero.mp h₁, hlb, hub⟩
 
 /-- Boolean AND with its two natural `0`-rectangles overlapping at `(false, false)`: verifies the
-overlap witness, exact `rowMeets`/`colMeets` disjointness, `N⁰ = 1`, `N¹ = 0`, and the resulting
-deterministic protocol of depth at most `4`. -/
+overlap witness, `N⁰ = 1`, `N¹ = 0`, the deterministic protocol of depth at most `4` via
+`exists_protocol_of_hasCover`, and `D(AND) ≤ 4` via `ecomplexityFun_le_two_mul_nondeterministic`. -/
 example :
     let w₀ : BitString 1 := fun _ => false
     let w₁ : BitString 1 := fun _ => true
     w₀ ≠ w₁ ∧
     (false ∈ (andZeroCover w₀).1 ∧ false ∈ (andZeroCover w₀).2) ∧
     (false ∈ (andZeroCover w₁).1 ∧ false ∈ (andZeroCover w₁).2) ∧
-    rowMeets andZeroCover andOneCover univ 0 = {w₁} ∧
-    colMeets andZeroCover andOneCover univ 0 = {w₀} ∧
-    Disjoint (rowMeets andZeroCover andOneCover univ 0)
-      (colMeets andZeroCover andOneCover univ 0) ∧
     ecomplexityFun false (fun x y : Bool => x && y) Set.univ Set.univ = 1 ∧
     ecomplexityFun true (fun x y : Bool => x && y) Set.univ Set.univ = 0 ∧
     (∃ q : Protocol Bool Bool Bool, q.run = (fun x y => x && y) ∧ q.depth ≤ 4) ∧
@@ -229,26 +224,6 @@ example :
   let w₀ : BitString 1 := fun _ => false
   let w₁ : BitString 1 := fun _ => true
   have hne : w₀ ≠ w₁ := fun h => Bool.false_ne_true (congrFun h 0)
-  have hrow : rowMeets andZeroCover andOneCover univ 0 = {w₁} := by
-    ext w
-    simp only [mem_rowMeets, mem_univ, true_and, mem_singleton]
-    cases hw : w 0 with
-    | false =>
-      have hne_w : w ≠ w₁ := fun h => Bool.false_ne_true (hw.symm.trans (congrFun h 0))
-      simp [andZeroCover, andOneCover, hw, hne_w]
-    | true =>
-      have heq : w = w₁ := funext fun i => by rw [Fin.eq_zero i, hw]
-      simp [andZeroCover, andOneCover, heq, w₁]
-  have hcol : colMeets andZeroCover andOneCover univ 0 = {w₀} := by
-    ext w
-    simp only [mem_colMeets, mem_univ, true_and, mem_singleton]
-    cases hw : w 0 with
-    | false =>
-      have heq : w = w₀ := funext fun i => by rw [Fin.eq_zero i, hw]
-      simp [andZeroCover, andOneCover, heq, w₀]
-    | true =>
-      have hne_w : w ≠ w₀ := fun h => Bool.false_ne_true ((congrFun h 0).symm.trans hw)
-      simp [andZeroCover, andOneCover, hw, hne_w]
   have hN0 : ecomplexityFun false (fun x y : Bool => x && y) Set.univ Set.univ = 1 := by
     refine le_antisymm (ecomplexityFun_le_iff.mpr ⟨andZeroCover, andZeroCover_isCover⟩) ?_
     refine le_ecomplexityFun_of_isFoolingSet (S := {(false, true), (true, false)}) ?_
@@ -260,22 +235,21 @@ example :
     have hbound := ecomplexityFun_le_two_mul_nondeterministic (fun x y : Bool => x && y)
     rw [hN0, hN1] at hbound
     exact hbound.trans (by norm_num)
-  refine ⟨hne, by simp [andZeroCover], by simp [andZeroCover], hrow, hcol,
-    disjoint_rowMeets_colMeets andZeroCover_isCover andOneCover_isCover univ 0,
-    hN0, hN1, exists_protocol_of_hasCover ⟨andZeroCover, andZeroCover_isCover⟩
+  refine ⟨hne, by simp [andZeroCover], by simp [andZeroCover], hN0, hN1,
+    exists_protocol_of_hasCover ⟨andZeroCover, andZeroCover_isCover⟩
       ⟨andOneCover, andOneCover_isCover⟩, hub⟩
 
 /-- Boundary witness showing totality is required: on a partial relation with don't-care inputs
-`(false, false)` and `(true, true)`, a valid `false`-cover and a valid `true`-cover can overlap at
-`(false, false)`, so `rowMeets` and `colMeets` are no longer disjoint. -/
+`(false, false)` and `(true, true)`, a valid `false`-cover `C₀` and a valid `true`-cover `C₁`
+can share both a row and a column (overlapping at `(false, false)`). -/
 example :
     let C₀ : Fin 1 → Set Bool × Set Bool := fun _ => ({false}, Set.univ)
     let C₁ : Fin 1 → Set Bool × Set Bool := fun _ => (Set.univ, {false})
     IsCover false partialRel Set.univ Set.univ C₀ ∧
     IsCover true partialRel Set.univ Set.univ C₁ ∧
-    (0 : Fin 1) ∈ rowMeets C₀ C₁ {0} 0 ∧
-    (0 : Fin 1) ∈ colMeets C₀ C₁ {0} 0 ∧
-    ¬ Disjoint (rowMeets C₀ C₁ {0} 0) (colMeets C₀ C₁ {0} 0) := by
+    ((C₀ 0).1 ∩ (C₁ 0).1).Nonempty ∧
+    ((C₀ 0).2 ∩ (C₁ 0).2).Nonempty ∧
+    (false ∈ (C₀ 0).1 ∧ false ∈ (C₀ 0).2 ∧ false ∈ (C₁ 0).1 ∧ false ∈ (C₁ 0).2) := by
   let C₀ : Fin 1 → Set Bool × Set Bool := fun _ => ({false}, Set.univ)
   let C₁ : Fin 1 → Set Bool × Set Bool := fun _ => (Set.univ, {false})
   have hC₀ : IsCover false partialRel Set.univ Set.univ C₀ := by
@@ -288,12 +262,6 @@ example :
     · simp only [C₁, Set.mem_singleton_iff] at hy
       simp [partialRel, hy]
     · cases x <;> cases y <;> simp [partialRel, C₁] at hnot ⊢
-  have hrow_ne : ((C₀ 0).1 ∩ (C₁ 0).1).Nonempty := ⟨false, rfl, trivial⟩
-  have hcol_ne : ((C₀ 0).2 ∩ (C₁ 0).2).Nonempty := ⟨false, trivial, rfl⟩
-  have hrow : (0 : Fin 1) ∈ rowMeets C₀ C₁ {0} 0 := by grind
-  have hcol : (0 : Fin 1) ∈ colMeets C₀ C₁ {0} 0 := by grind
-  have hnd : ¬ Disjoint (rowMeets C₀ C₁ {0} 0) (colMeets C₀ C₁ {0} 0) := fun hd =>
-    (Finset.disjoint_left.mp hd hrow) hcol
-  exact ⟨hC₀, hC₁, hrow, hcol, hnd⟩
+  exact ⟨hC₀, hC₁, ⟨false, rfl, trivial⟩, ⟨false, trivial, rfl⟩, rfl, trivial, trivial, rfl⟩
 
 end CslibFrontierTests.NondeterministicCommunication.TwoCoverProtocol
