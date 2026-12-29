@@ -3784,9 +3784,9 @@ end CslibFrontierTests.Crypto.UCMultiSyncSig
 
 Non-vacuous positive and negative witnesses on the concrete prime-order Schnorr group
 `(p = 23, q = 11, g = 2)` via `schnorrDecodableGroups` (plus an abstract `F` assuming
-`F.toPrimeOrderGroupFamily.DDH`, never assuming DDH for toy `d23`), directly exercising all
-public definitions and theorems of `ErasingSampling`, `ErasingSamplingPPT`, and
-`ErasingSamplingRealize`.
+`F.toPrimeOrderGroupFamily.DDH`, never assuming DDH for toy `d23`), exercising the sanitization,
+wraparound arithmetic, word-port codec, strict-PPT, completeness, and realization contracts of
+`ErasingSampling`, `ErasingSamplingPPT`, and `ErasingSamplingRealize`.
 -/
 namespace CslibFrontierTests.Crypto.UCAdaptiveOTPChannelSampling
 
@@ -3848,136 +3848,160 @@ example :
     rw [hclean]
     exact hid
 
--- Direct coverage of `bhSanitizeState_iff`, `bhSanitizeState_with`, `bhSanitizeState_withFlags`,
--- `bhSanitizeState_setDeliveredA`, `bhSanitizeState_senderInit`, `bhSanitizeState_recvDerive`,
--- `bhSanitizeState_bhFinishSenderWord`, `bhSanitizeState_bhDeliverB`,
--- `bhSanitizeState_bhDeliverCWord`, and `applyInitialCorruptions_bhOTPChannelSampled`.
+-- Sanitization preservation across populated state updates, scalar multiplication, and initial
+-- corruptions on `d23`.
 example :
     let wG := F23.encode d23 g23
     let w2 := F23.smul (d23, 2, wG)
-    let base : BHState := { corrupted := ∅ }
-    let sWith := bhSanitizeState F23 d23
+    let sPop : BHState :=
       ⟨some wG, none, none, none, none, some 2, none, false, false, none, none, ∅⟩
-    sWith = ⟨some wG, none, none, none, none, some 2, none, false, false, none, none, ∅⟩ ∧
-    bhSanitizeState F23 d23 (bhDeliverB F23 d23 badWord23 base) =
-      bhDeliverB F23 d23 badWord23 base ∧
-    bhSanitizeState F23 d23 (bhFinishSenderWord F23 d23 base) = bhFinishSenderWord F23 d23 base ∧
-    bhSanitizeState F23 d23 (bhDeliverCWord F23 d23 wG base) = bhDeliverCWord F23 d23 wG base ∧
+    let sFlag := { sPop with recvActive := true, corrupted := {0} }
+    let sB : BHState := { pubB := some wG }
+    bhSanitizeState F23 d23 sPop = sPop ∧
+    bhSanitizeState F23 d23 sFlag = sFlag ∧
+    bhSanitizeState F23 d23 (bhDeliverB F23 d23 badWord23 sB) = bhDeliverB F23 d23 badWord23 sB ∧
     (bhOTPChannelSampled F23 constD23).applyInitialCorruptions 0 {1} {} = { corrupted := {1} } ∧
     bhSanitizeOpt F23 d23 (some w2) = some w2 := by
-  intro wG w2 base sWith
+  intro wG w2 sPop sFlag sB
   have hg : F23.isElem (d23, wG) = true := F23.isElem_encode d23 g23
-  have h0 : bhSanitizeState F23 d23 base = base := bhSanitizeState_empty F23 d23 ∅
   have hord : 2 < F23.order d23 := by decide
-  have hwith : sWith =
-      ⟨some wG, none, none, none, none, some 2, none, false, false, none, none, ∅⟩ :=
+  have hpop : bhSanitizeState F23 d23 sPop = sPop :=
     bhSanitizeState_with (bhSanitizeOpt_some_of_isElem hg) rfl rfl rfl rfl
       (by simp [Nat.mod_eq_of_lt hord]) rfl rfl rfl
-  have _ := bhSanitizeState_iff.mp h0
-  have _ := bhSanitizeState_withFlags h0 true {0}
-  have _ := bhSanitizeState_setDeliveredA h0 hg
-  have _ := bhSanitizeState_senderInit h0 hord (w := none) rfl
-  have _ := bhSanitizeState_recvDerive h0 hg 2
-  refine ⟨hwith, bhSanitizeState_bhDeliverB badWord23 h0,
-    bhSanitizeState_bhFinishSenderWord h0, bhSanitizeState_bhDeliverCWord wG h0,
+  have hsB : bhSanitizeState F23 d23 sB = sB :=
+    bhSanitizeState_with rfl rfl (bhSanitizeOpt_some_of_isElem hg) rfl rfl rfl rfl rfl rfl
+  exact ⟨hpop, bhSanitizeState_withFlags hpop true {0},
+    bhSanitizeState_bhDeliverB badWord23 hsB,
     applyInitialCorruptions_bhOTPChannelSampled F23 constD23 0 {1},
-    bhSanitizeOpt_some_of_isElem (by
-      exact (congrArg (fun x => F23.isElem (d23, x))
-        (F23.smul_encode d23 2 g23)).trans (F23.isElem_encode d23 _))⟩
+    bhSanitizeOpt_some_of_isElem (F23.isElem_smul_of_isElem 2 hg)⟩
 
--- Word-level subtraction and step equivalences on valid and twist-residue words.
-private theorem wordSub_wrap_test (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (bad : List Bool) (hbad : F.decode desc bad = none) :
-    let g := F.generator desc
-    let wC := F.encode desc (7 • g)
-    let wM := F.encode desc (2 • g)
-    let wK := F.encode desc (5 • g)
-    let sFin : BHState := { senderExp := some 2, pendingMsg := some wM, deliveredB := some wK }
+-- Instantiated wraparound group subtraction modulo `q = 11` (`2 • g - 5 • g = 8 • g`), concrete
+-- nonidentity sender encryption and receiver delivery with key erasure, and rejection of the
+-- malformed order-2 twist residue `badWord23` by `F23.decode`, optional `wordSub`, and
+-- `bhDeliverCWord`.
+example :
+    let desc : F23.Desc := d23
+    let g : F23.Carrier desc := F23.generator desc
+    let wC := F23.encode desc ((2 : ℕ) • g)
+    let wK := F23.encode desc ((5 : ℕ) • g)
+    let wM := F23.encode desc ((8 : ℕ) • g)
+    let sFin : BHState := { senderExp := some 2, pendingMsg := some wM, deliveredB := some wM }
     let sDel : BHState := { recvKey := some wK, pubC := none, corrupted := {0} }
-    bhFinishSenderWord F desc sFin = bhFinishSender F desc sFin ∧
-    bhDeliverCWord F desc wC sDel = bhDeliverC F desc wC sDel ∧
-    bhDeliverCWord F desc bad sDel = sDel ∧
-    F.isElem (desc, F.smul (desc, 2, F.encode desc g)) = true ∧
-    (match some wC, some wM with
-      | some w₁, some w₂ => if F.isElem (desc, w₁) && F.isElem (desc, w₂) then
-          some (F.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
-      | _, _ => none) = some wK ∧
-    (match some wC, some bad with
-      | some w₁, some w₂ => if F.isElem (desc, w₁) && F.isElem (desc, w₂) then
-          some (F.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
-      | _, _ => none) = none := by
-  intro g wC wM wK sFin sDel
-  have hsub1 := bhWordSubOpt_eq F desc (some wC) (some wM)
-  have hsub2 := bhWordSubOpt_eq F desc (some wC) (some bad)
-  simp only [Option.bind_some, hbad, wC, wM, F.decode_encode] at hsub1 hsub2
-  have h72 : 7 • g - 2 • g = 5 • g := sub_eq_iff_eq_add.mpr (by rw [← add_nsmul])
-  rw [h72] at hsub1
-  have hbe : F.isElem (desc, bad) = false := by
-    simp [DecodablePrimeOrderGroupFamily.isElem, hbad]
-  refine ⟨bhFinishSenderWord_eq F desc sFin, bhDeliverCWord_eq F desc wC sDel, ?_, ?_, hsub1, hsub2⟩
-  · simp [bhDeliverCWord, sDel, hbe]
-  · rw [F.smul_encode]
-    exact F.isElem_encode desc _
+    (2 : ℕ) • g - (5 : ℕ) • g = (8 : ℕ) • g ∧
+    (8 : ℕ) • g ≠ 0 ∧
+    F23.toPrimeOrderGroupFamily.wordSub desc wC wK = wM ∧
+    (match some wC, some wK with
+      | some w₁, some w₂ => if F23.isElem (desc, w₁) && F23.isElem (desc, w₂) then
+          some (F23.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
+      | _, _ => none) = some wM ∧
+    (match some wC, some badWord23 with
+      | some w₁, some w₂ => if F23.isElem (desc, w₁) && F23.isElem (desc, w₂) then
+          some (F23.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
+      | _, _ => none) = none ∧
+    bhFinishSenderWord F23 desc sFin =
+      { sFin with senderExp := none, pendingMsg := none, senderSent := true, pubC := some wC } ∧
+    bhDeliverCWord F23 desc wC sDel = { sDel with recvKey := none, delivered := some wM } ∧
+    bhDeliverCWord F23 desc badWord23 sDel = sDel ∧
+    F23.decode desc badWord23 = none ∧
+    F23.isElem (desc, badWord23) = false := by
+  intro desc g wC wK wM sFin sDel
+  have hbad : F23.decode desc badWord23 = none := badWord23_decode_none
+  have hwrap : (2 : ℕ) • g - (5 : ℕ) • g = (8 : ℕ) • g := by
+    rw [sub_eq_iff_eq_add, ← add_nsmul,
+      ← Nat.cast_smul_eq_nsmul (ZMod (F23.order desc)),
+      ← Nat.cast_smul_eq_nsmul (ZMod (F23.order desc))]
+    congr 1
+  have henc : (8 : ℕ) • g + (2 : ℕ) • ((8 : ℕ) • g) = (2 : ℕ) • g := by
+    rw [smul_smul, ← add_nsmul,
+      ← Nat.cast_smul_eq_nsmul (ZMod (F23.order desc)),
+      ← Nat.cast_smul_eq_nsmul (ZMod (F23.order desc))]
+    congr 1
+  have hne : (8 : ℕ) • g ≠ 0 := by
+    rw [← Nat.cast_smul_eq_nsmul (ZMod (F23.order desc))]
+    refine smul_ne_zero ?_ (F23.generator_ne_zero desc)
+    change ((8 : ℕ) : ZMod 11) ≠ 0
+    decide
+  have hws : F23.toPrimeOrderGroupFamily.wordSub desc wC wK = wM := by
+    simp only [wC, wK, wM, PrimeOrderGroupFamily.wordSub_encode, hwrap]
+  have hsub1 := bhWordSubOpt_eq F23 desc (some wC) (some wK)
+  have hsub2 := bhWordSubOpt_eq F23 desc (some wC) (some badWord23)
+  simp only [Option.bind_some, hbad, wC, wK, F23.decode_encode, hwrap] at hsub1 hsub2
+  have hbe : F23.isElem (desc, badWord23) = false := isElem_of_decode_eq_none hbad
+  refine ⟨hwrap, hne, hws, hsub1, hsub2, ?_, ?_, ?_, hbad, hbe⟩
+  · rw [bhFinishSenderWord_eq]
+    simp only [bhFinishSender, sFin, wM, wC, Bool.not_false, ↓reduceIte, F23.decode_encode,
+      Nat.cast_smul_eq_nsmul, henc]
+  · rw [bhDeliverCWord_eq]
+    simp only [bhDeliverC, sDel, wC, wK, wM, Option.isNone_none, Finset.mem_singleton,
+      decide_true, Bool.and_self, Bool.or_true, ↓reduceIte, Option.bind_some, F23.decode_encode,
+      hwrap]
+  · simp only [bhDeliverCWord, sDel, hbe, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ite_self]
 
-example : True := by
-  have _ := wordSub_wrap_test F23 d23 badWord23 badWord23_decode_none
-  trivial
-
--- Support sanitization for all four sampled transition functions, plus direct references to
--- `bhNetStepSampled`, `bhSimSyncSenderSampled`, `bhSimSyncRecvSampled`,
--- `bhSimSyncDeliverSampled`, `bhSimSyncSampled`, `bhSimDeliverCSampled`, `bhSimBodySampled`, and
--- `bhOTPSimSampled`.
+-- Support sanitization on active sampled transitions and malformed-input rejection on `d23`.
 example (κ : ℕ) :
     let wG := F23.encode d23 g23
     let base : BHState := { corrupted := ∅ }
-    let sm : SmtStatus := { submitted := false, live := false, receiverActive := false }
-    let st0 : BHSimState := { bh := base }
+    let sRecv : BHState := { deliveredA := some wG }
+    let sAct : BHState := { pubA := some wG, recvActive := true }
+    let sCor0 : BHState := { corrupted := {0} }
     (∀ p ∈ (bhSenderStepSampled F23 κ d23 (.send wG) base).eval.support,
       bhSanitizeState F23 d23 p.2 = p.2) ∧
     (∀ s' ∈ (bhRecvDeriveSampled F23 κ d23 wG base).eval.support,
       bhSanitizeState F23 d23 s' = s') ∧
-    (∀ p ∈ (bhRecvStepSampled F23 κ d23 base).eval.support,
+    (∀ p ∈ (bhRecvStepSampled F23 κ d23 sRecv).eval.support,
       bhSanitizeState F23 d23 p.2 = p.2) ∧
-    (∀ p ∈ (bhDeliverASampled F23 κ d23 wG base).eval.support,
+    (∀ p ∈ (bhDeliverASampled F23 κ d23 wG sAct).eval.support,
       bhSanitizeState F23 d23 p.2 = p.2) ∧
-    bhNetStepSampled F23 κ d23 .leakA base = pure (.leak none, base) ∧
-    bhSimSyncSenderSampled F23 κ d23 sm base = pure base ∧
-    bhSimSyncRecvSampled F23 κ d23 sm base = pure base ∧
-    bhSimSyncDeliverSampled F23 κ d23 sm st0 base = pure st0 ∧
-    bhSimSyncSampled F23 κ d23 { bh := { corrupted := {0, 1} } } =
-      (queryNet (.net .status) >>= fun _ => pure { bh := { corrupted := {0, 1} } }) ∧
-    bhSimDeliverCSampled F23 d23 wG { st0 with simDelivered := true } =
-      pure (.net .ack, { st0 with simDelivered := true }) ∧
-    bhSimBodySampled F23 κ d23 (.net .leakA) st0 = pure (.net (.leak none), st0) ∧
-    (bhOTPSimSampled F23 constD23 (fun _ => ∅)).initial κ = ∅ := by
-  intro wG base sm st0
+    bhSenderStepSampled F23 κ d23 (.send badWord23) base = pure (none, base) ∧
+    bhDeliverASampled F23 κ d23 badWord23 sCor0 = pure (.ack, sCor0) := by
+  intro wG base sRecv sAct sCor0
   have h0 : bhSanitizeState F23 d23 base = base := bhSanitizeState_empty F23 d23 ∅
-  have hg : F23.isElem (d23, wG) = true := F23.isElem_encode d23 g23
+  have hg : F23.isElem (d23, wG) = true := isElem_of_decode_eq_some (F23.decode_encode d23 g23)
+  have hRecv : bhSanitizeState F23 d23 sRecv = sRecv := bhSanitizeState_setDeliveredA h0 hg
+  have hAct : bhSanitizeState F23 d23 sAct = sAct :=
+    bhSanitizeState_with (bhSanitizeOpt_some_of_isElem hg) rfl rfl rfl rfl rfl rfl rfl rfl
   refine ⟨fun _ hp => bhSanitizeState_bhSenderStepSampled h0 hp,
     fun _ hp => bhSanitizeState_bhRecvDeriveSampled h0 hg hp,
-    fun _ hp => bhSanitizeState_bhRecvStepSampled h0 hp,
-    fun _ hp => bhSanitizeState_bhDeliverASampled h0 hp,
-    rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
-  simp only [bhSimSyncSampled, bhSimSyncSenderSampled, bhSimSyncRecvSampled,
-    bhSimSyncDeliverSampled]
-  congr 1
+    fun _ hp => bhSanitizeState_bhRecvStepSampled hRecv hp,
+    fun _ hp => bhSanitizeState_bhDeliverASampled hAct hp, ?_, ?_⟩
+  · simp only [bhSenderStepSampled, bhFinishSenderWord, base, badWord23_not_isElem,
+      Bool.and_false, Bool.false_eq_true, Bool.not_false, ↓reduceIte]
+  · simp only [bhDeliverASampled, sCor0, badWord23_not_isElem, Bool.false_eq_true, ↓reduceIte,
+      ite_self]
 
 /-! ### `ErasingSamplingPPT`: word-port round-trip, reply bounds, and strict-PPT certificates -/
 
--- `fsmtAdaptiveNetPort` round-trips a valid query and decodes a malformed word safely (negative).
+-- `fsmtAdaptiveNetPort` is a total `WordPort` (so malformed words outside the encoder image decode
+-- to deterministic defaults rather than `Option.none`, unlike `F23.decode` above): check a valid
+-- query round-trip, separation of two valid reply encodings, and fallback decoding of truncated
+-- out-of-range query words (`[]`, `[true, true, true]`) and reply words (`[]`, `[true]`).
 example :
     let q : AdaptiveNetQ 2 SmtInput SmtBackdoor := .net .deliver
     fsmtAdaptiveNetPort.queryDecoder.decode (fsmtAdaptiveNetPort.query q) = q ∧
     fsmtAdaptiveNetPort.reply (.net { submitted := true, live := false, receiverActive := false })
       ≠ fsmtAdaptiveNetPort.reply (.net { submitted := false, live := false,
-                                          receiverActive := false }) := by
+                                          receiverActive := false }) ∧
+    (∀ q', fsmtAdaptiveNetPort.query q' ≠ []) ∧
+    fsmtAdaptiveNetPort.queryDecoder.decode [] = .party 0 .recv ∧
+    (∀ q', fsmtAdaptiveNetPort.query q' ≠ [true, true, true]) ∧
+    fsmtAdaptiveNetPort.queryDecoder.decode [true, true, true] = .net .arm ∧
+    (∀ r', fsmtAdaptiveNetPort.reply r' ≠ []) ∧
+    fsmtAdaptiveNetPort.replyDecoder.decode [] = .party none ∧
+    (∀ r', fsmtAdaptiveNetPort.reply r' ≠ [true]) ∧
+    fsmtAdaptiveNetPort.replyDecoder.decode [true] = .corrupt none := by
   intro q
-  refine ⟨fsmtAdaptiveNetPort.queryDecoder.decode_enc q, fun h => ?_⟩
-  have hinj := fsmtAdaptiveNetPort.reply.injective h
-  cases hinj
+  refine ⟨fsmtAdaptiveNetPort.queryDecoder.decode_enc q, fun h => ?_, ?_, rfl, ?_, rfl,
+    ?_, rfl, ?_, rfl⟩
+  · have hinj := fsmtAdaptiveNetPort.reply.injective h
+    cases hinj
+  · rintro (_ | _ | _) <;> exact List.cons_ne_nil _ _
+  · rintro (_ | _ | (_ | _ | _)) h <;>
+      simp [fsmtAdaptiveNetPort, WordPort.adaptiveNet, smtBack, SmtBackdoor.equivOptionBool] at h
+  · rintro (_ | _ | _) <;> exact List.cons_ne_nil _ _
+  · rintro (_ | _ | _) h <;> simp [fsmtAdaptiveNetPort, WordPort.adaptiveNet] at h
 
--- Reply bounds and strict-PPT certificates on `constD23` for both `CorruptionMode.erasing` and
--- `CorruptionMode.nonErasing`, plus `isPPT_compAdaptiveSim_bhOTPSimSampled` on the dummy
+-- Reply bounds and strict-PPT certificates on `constD23` for both `CorruptionMode.static` and
+-- `CorruptionMode.adaptive`, plus `isPPT_compAdaptiveSim_bhOTPSimSampled` on the dummy
 -- adversary.
 example :
     let D0 := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool) (View := BHView)

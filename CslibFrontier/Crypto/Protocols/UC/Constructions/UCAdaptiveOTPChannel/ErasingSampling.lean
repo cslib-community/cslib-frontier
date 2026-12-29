@@ -63,6 +63,9 @@ certificates live in `UCAdaptiveOTPChannel.ErasingSamplingPPT`.
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_senderInit`,
   `Cslib.Crypto.Protocols.UC.bhSanitizeState_recvDerive`: idempotence and preservation lemmas for
   `bhSanitizeState`.
+* `Cslib.Crypto.Protocols.UC.isElem_of_decode_eq_some`,
+  `Cslib.Crypto.Protocols.UC.isElem_of_decode_eq_none`: shared decode-to-membership bridges for
+  `DecodablePrimeOrderGroupFamily.isElem` (reused by `UCAdaptiveOTPChannel.ErasingSamplingRealize`).
 * `Cslib.Crypto.Protocols.UC.bhWordSubOpt_eq`,
   `Cslib.Crypto.Protocols.UC.bhFinishSenderWord_eq`,
   `Cslib.Crypto.Protocols.UC.bhDeliverCWord_eq`: pointwise agreement of word-level group steps with
@@ -427,23 +430,18 @@ theorem bhSanitizeState_iff {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
    fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
       BHState.ext h1 h2 h3 h4 h5 h6 h7 rfl rfl h8 h9 rfl⟩
 
-private theorem isElem_smul_of_isElem {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    (a : ℕ) {w : List Bool} (hw : F.isElem (desc, w) = true) :
-    F.isElem (desc, F.smul (desc, a, w)) = true := by
-  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
-  rw [F.smul_encode]
-  exact F.isElem_encode desc _
-
 private theorem isElem_smul_gen (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ) :
     F.isElem (desc, F.smul (desc, a, F.encode desc (F.generator desc))) = true :=
-  isElem_smul_of_isElem a (F.isElem_encode desc _)
+  F.isElem_smul_of_isElem a (F.isElem_encode desc _)
 
-private theorem isElem_of_decode_eq_some {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+/-- A word that decodes to `some x` passes `F.isElem`. -/
+theorem isElem_of_decode_eq_some {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
     {w : List Bool} {x : F.Carrier desc} (h : F.decode desc w = some x) :
     F.isElem (desc, w) = true := by
   simp [DecodablePrimeOrderGroupFamily.isElem, h]
 
-private theorem isElem_of_decode_eq_none {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
+/-- A word that decodes to `none` fails `F.isElem`. -/
+theorem isElem_of_decode_eq_none {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
     {w : List Bool} (h : F.decode desc w = none) :
     F.isElem (desc, w) = false := by
   simp [DecodablePrimeOrderGroupFamily.isElem, h]
@@ -564,7 +562,7 @@ theorem bhSanitizeState_recvDerive {F : DecodablePrimeOrderGroupFamily} {desc : 
         recvKey := some (F.smul (desc, b, wA)) } := by
   obtain ⟨h1, h2, _, h4, h5, h6, h7, _, h9⟩ := bhSanitizeState_iff.mp hs
   exact bhSanitizeState_with h1 h2 (bhSanitizeOpt_some_of_isElem (isElem_smul_gen F desc b))
-    h4 h5 h6 h7 (bhSanitizeOpt_some_of_isElem (isElem_smul_of_isElem b hwA)) h9
+    h4 h5 h6 h7 (bhSanitizeOpt_some_of_isElem (F.isElem_smul_of_isElem b hwA)) h9
 
 /-- `bhFinishSenderWord` preserves sanitized states. -/
 theorem bhSanitizeState_bhFinishSenderWord {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}

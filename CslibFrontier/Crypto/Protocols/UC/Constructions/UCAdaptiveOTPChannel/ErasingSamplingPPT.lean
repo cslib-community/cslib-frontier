@@ -31,9 +31,17 @@ certification gap for `bhOTPChannel` and `bhOTPSim` using the fair-coin sampled 
 Because `bhOTPChannelSampled` and `bhOTPSimSampled` sanitize `BHState` on entry via
 `bhSanitizeState` (dropping non-canonical words via `DecodablePrimeOrderGroupFamily.isElem` and
 reducing `senderExp` modulo `F.order (d κ)`) and draw exponents with
-`PrimeOrderGroupFamily.sampleExp`, every activation from
-*any* (even unreachable) state finishes in a sanitized state of bit-length at most
-`64 * F.elemLenBound (d κ) + 256` and exports a reply of bit-length at most that same bound. Thus:
+`PrimeOrderGroupFamily.sampleExp`, every activation of `bhOTPChannelSampled`'s inner machine (and
+of `bhOTPSimSampled`, for its embedded `BHState` field) from *any* (even unreachable) state
+finishes with a sanitized inner protocol state `BHState` of encoded bit-length at most
+`64 * F.elemLenBound (d κ) + 256`. That `64 * F.elemLenBound (d κ) + 256` state bound applies
+strictly to the sanitized inner `BHState` (and also bounds every exported reply of the inner
+machine, the erasing `adaptiveRouter`, and `bhOTPSimSampled`): `bhOTPSimSampled` uses its own
+`BHSimState` bound of `256 * F.elemLenBound (d κ) + 1024` (covering the framed `BHState` and
+simulator flags), and the `adaptiveRouter` certificate does not bound total state length, instead
+tracking additive per-activation growth of at most `256 * F.elemLenBound (d κ) + 1024` bits for
+the retained append-only `trace` history (with router no-op branches leaving the state unchanged).
+Thus:
 
 * `Machine.IsReplyBounded` holds for `bhOTPChannelSampled`'s inner machine, its `adaptiveRouter`
   (in every `CorruptionMode`, since `memory = .erasing` omits `trace` from replies), and
@@ -42,8 +50,8 @@ reducing `senderExp` modulo `F.order (d κ)`) and draw exponents with
 * Uniform strict-PPT certificates hold for `bhOTPChannelSampled`'s inner machine (over
   `WordInterface.protocol smtParty bhNetPort`), its `toStatic` `Protocol`, and its `adaptiveRouter`
   over `bhDummyInterface` (combining `bhAdaptivePartyInterface` and `bhAdaptiveNetPort`, in every
-  `CorruptionMode`, accounting for append-only `trace` growth), assuming only
-  `ComputableInPolyTime d encUnary F.encDesc`.
+  `CorruptionMode`, tracking additive per-activation growth of the retained append-only `trace`
+  history), assuming only `ComputableInPolyTime d encUnary F.encDesc`.
 * `bhOTPSimSampled F d C₀` is uniform strict PPT (`AdaptiveAdversary.IsPPT`) over
   `fsmtAdaptiveNetPort` and `bhAdaptiveNetPort` whenever `d` and `C₀` are computable in polynomial
   time from unary `κ`, and composes via `compAdaptiveSim` with *every* strict-PPT adaptive
@@ -96,11 +104,6 @@ open scoped NNReal
 /-! ### Private codecs and sanitized-state length bounds -/
 
 noncomputable section
-
-private def encBHReport : CorruptionReport BHView ↪ List Bool :=
-  (port_equiv% (CorruptionReport BHView ≃ BHView × Option (List BHView))
-    | ⟨cur, hist⟩ <=> (cur, hist)).toEmbedding.trans
-    (encProd encBHView (encSilentOption (encList encBHView)))
 
 private dec_structure encBHState bhStateDecoder : BHState where
   pubA : (Decoder.option Decoder.bits),
@@ -268,18 +271,12 @@ private theorem polyBounded_bound_of_pb {n : ℕ} (F : PrimeOrderGroupFamily) {d
 private theorem bhSan_cor {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
     (hs : bhSanitizeState F desc s = s) (cor : Finset (Fin 2)) :
     bhSanitizeState F desc { s with corrupted := cor } = { s with corrupted := cor } :=
-  bhSanitizeState_with (congrArg BHState.pubA hs) (congrArg BHState.deliveredA hs)
-    (congrArg BHState.pubB hs) (congrArg BHState.deliveredB hs) (congrArg BHState.pubC hs)
-    (congrArg BHState.senderExp hs) (congrArg BHState.pendingMsg hs)
-    (congrArg BHState.recvKey hs) (congrArg BHState.delivered hs)
+  bhSanitizeState_withFlags hs s.recvActive cor
 
 private theorem bhSan_ra {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
     (hs : bhSanitizeState F desc s = s) :
     bhSanitizeState F desc { s with recvActive := true } = { s with recvActive := true } :=
-  bhSanitizeState_with (congrArg BHState.pubA hs) (congrArg BHState.deliveredA hs)
-    (congrArg BHState.pubB hs) (congrArg BHState.deliveredB hs) (congrArg BHState.pubC hs)
-    (congrArg BHState.senderExp hs) (congrArg BHState.pendingMsg hs)
-    (congrArg BHState.recvKey hs) (congrArg BHState.delivered hs)
+  bhSanitizeState_withFlags hs true s.corrupted
 
 private theorem bhSan_pm {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {s : BHState}
     (hs : bhSanitizeState F desc s = s) {pm : Option (List Bool)}
@@ -532,8 +529,9 @@ private theorem cpt_bhRouter_tuple {α : Type} {enc : α ↪ List Bool}
         Option (CorruptionReport BHView)) : α → AdaptiveNetR (List Bool) BHNetR BHView)
       enc bhAdaptiveNetPort.reply :=
   ((ComputableInPolyTime.sumInr smtParty.reply _).comp
-    ((ComputableInPolyTime.sumInl (encSilentOption encBHReport) bhNetPort.reply).comp
-      ((ComputableInPolyTime.optionSome encBHReport).comp
+    ((ComputableInPolyTime.sumInl
+        (encSilentOption (encCorruptionReport BHView encBHView)) bhNetPort.reply).comp
+      ((ComputableInPolyTime.optionSome (encCorruptionReport BHView encBHView)).comp
         ((hv.prod (ComputableInPolyTime.const (none : Option (List BHView)))).of_enc_eq
           (g := fun a => ({ current := v a, history := none } : CorruptionReport BHView))
           fun _ => rfl)))).of_enc_eq fun _ => rfl
@@ -544,7 +542,8 @@ private theorem cpt_bhRouter_tuple {α : Type} {enc : α ↪ List Bool}
       (fun a => (AdaptiveNetR.party (o a) : AdaptiveNetR (List Bool) BHNetR BHView))
       enc bhAdaptiveNetPort.reply :=
   ((ComputableInPolyTime.sumInl (encSilentOption encBits)
-    (encSum (encSilentOption encBHReport) bhNetPort.reply)).comp ho).of_enc_eq fun _ => rfl
+    (encSum (encSilentOption (encCorruptionReport BHView encBHView))
+      bhNetPort.reply)).comp ho).of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem cpt_bhAdaptiveNetReply_net {α : Type} {enc : α ↪ List Bool}
     {r : α → BHNetR} (hr : ComputableInPolyTime r enc bhNetPort.reply) :
@@ -552,8 +551,9 @@ private theorem cpt_bhRouter_tuple {α : Type} {enc : α ↪ List Bool}
       (fun a => (AdaptiveNetR.net (r a) : AdaptiveNetR (List Bool) BHNetR BHView))
       enc bhAdaptiveNetPort.reply :=
   ((ComputableInPolyTime.sumInr smtParty.reply _).comp
-    ((ComputableInPolyTime.sumInr (encSilentOption encBHReport) bhNetPort.reply).comp hr)).of_enc_eq
-    fun _ => rfl
+    ((ComputableInPolyTime.sumInr
+        (encSilentOption (encCorruptionReport BHView encBHView)) bhNetPort.reply).comp
+      hr)).of_enc_eq fun _ => rfl
 
 private theorem cpt_bhRouter_mk {α : Type} {enc : α ↪ List Bool}
     {inn : α → BHState} {cor : α → Finset (Fin 2)} {t0 t1 : α → List BHView}
@@ -1349,9 +1349,7 @@ private theorem bhSimSyncSampled_allOut (F : DecodablePrimeOrderGroupFamily) (κ
       have hm : (some a).map (· % F.order desc) = some a :=
         congrArg some (Nat.mod_eq_of_lt (F.lt_order_of_mem_support_sampleExp ha))
       exact bhSan_sender (wA := F.smul (desc, a, F.encode desc (F.generator desc))) hs
-        (bhSanitizeOpt_some_of_isElem (by
-          rw [F.smul_encode]
-          exact F.isElem_encode desc _)) hm
+        (bhSanitizeOpt_some_of_isElem (F.isElem_smul_of_isElem a (F.isElem_encode desc _))) hm
     · exact OracleComp.eq_of_mem_supportWith_pure h1 ▸ hs
   · refine allOut_bind_of (P := fun bh => bhSanitizeState F desc bh = bh) (fun _ h2 => ?_)
       fun bh₂ hbh₂ => ?_

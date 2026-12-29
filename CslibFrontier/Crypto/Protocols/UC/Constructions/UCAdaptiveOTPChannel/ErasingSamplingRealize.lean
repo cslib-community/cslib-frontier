@@ -68,16 +68,6 @@ open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample)
 open scoped ENNReal NNReal
 
-private theorem isElem_of_decode_eq_some {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    {w : List Bool} {x : F.Carrier desc} (h : F.decode desc w = some x) :
-    F.isElem (desc, w) = true := by
-  simp [DecodablePrimeOrderGroupFamily.isElem, h]
-
-private theorem isElem_of_decode_eq_none {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    {w : List Bool} (h : F.decode desc w = none) :
-    F.isElem (desc, w) = false := by
-  simp [DecodablePrimeOrderGroupFamily.isElem, h]
-
 private theorem bind_congr_closeTo {γ α : Type} {μ μ' ν ν' : PMF γ} (k₁ k₂ : γ → PMF α)
     {ε : ℝ≥0∞} (h₁ : μ = μ') (h₂ : ν = ν') (h : CloseTo (μ'.bind k₁) (ν'.bind k₂) ε) :
     CloseTo (μ.bind k₁) (ν.bind k₂) ε :=
@@ -1431,53 +1421,7 @@ theorem eval_adaptiveExec_bhOTPChannelSampled_honest_complete
     Bool.and_self, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, ProbComp.eval_bind, ProbComp.eval_pure]
 
-private abbrev FsmtRouterSpecS :=
-  adaptiveProtocolSpec 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool))
-
-private def fsmtRunS {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
-    (prog : ProbOracleComp FsmtRouterSpecS α) (s : AdaptiveSmtState)
-    (tr : Fin 2 → List (Option (List Bool))) :
-    ProbOracleComp OracleSpec.empty (α × BHFsmtRS F d κ) :=
-  (adaptiveRouter .adaptive (fsmtGroupAdaptive F d) κ ∅).runFrom prog
-    { inner := s, corrupted := ∅, trace := tr }
-
-private theorem fsmtRunS_party {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (i : Fin 2) (x : SmtInput) (s : AdaptiveSmtState)
-    (tr : Fin 2 → List (Option (List Bool)))
-    (k : FsmtRouterSpecS (.inl (.party i x)) → ProbOracleComp FsmtRouterSpecS α) :
-    fsmtRunS F d κ (ProbOracleComp.query (spec := FsmtRouterSpecS) (.inl (.party i x)) >>= k) s tr =
-      let p := AdaptiveSmtState.input (fun k w => F.isElem (d k, w)) i x s
-      fsmtRunS F d κ (k p.1) p.2 (fun j => tr j ++ [fsmtGroupReveal κ p.2 j]) :=
-  (Machine.runFrom_bind _ _ _ _).trans (by
-    simp only [Machine.runFrom_query, adaptiveRouter, fsmtGroupAdaptive,
-      AdaptiveProtocol.recordSnapshot, StateT.run, Finset.notMem_empty, ↓reduceIte, pure_bind]
-    rfl)
-
-private theorem fsmtRunS_backdoor {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (q : SmtBackdoor) (s : AdaptiveSmtState) (tr : Fin 2 → List (Option (List Bool)))
-    (k : FsmtRouterSpecS (.inr (.net q)) → ProbOracleComp FsmtRouterSpecS α) :
-    fsmtRunS F d κ (ProbOracleComp.query (spec := FsmtRouterSpecS) (.inr (.net q)) >>= k) s tr =
-      let p := AdaptiveSmtState.backdoor q s
-      fsmtRunS F d κ (k (.net p.1)) p.2 (fun j => tr j ++ [fsmtGroupReveal κ p.2 j]) :=
-  (Machine.runFrom_bind _ _ _ _).trans (by
-    simp only [Machine.runFrom_query, adaptiveRouter, fsmtGroupAdaptive,
-      AdaptiveProtocol.recordSnapshot, StateT.run, pure_bind]
-    rfl)
-
-private theorem fsmtRunS_sample {α β : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (p : ProbComp α) (s : AdaptiveSmtState) (tr : Fin 2 → List (Option (List Bool)))
-    (k : α → ProbOracleComp FsmtRouterSpecS β) :
-    fsmtRunS F d κ (ProbOracleComp.sample p >>= k) s tr =
-      ProbOracleComp.sample p >>= fun a => fsmtRunS F d κ (k a) s tr :=
-  (Machine.runFrom_bind _ _ _ _).trans
-    ((congrArg (· >>= _) (Machine.runFrom_sample _ p _)).trans (bind_map_left _ _ _))
-
-private theorem fsmtRunS_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (a : α) (s : AdaptiveSmtState) (tr : Fin 2 → List (Option (List Bool))) :
-    fsmtRunS F d κ (pure a) s tr = pure (a, { inner := s, corrupted := ∅, trace := tr }) :=
-  Machine.runFrom_pure _ a _
-
-attribute [local uc_norm] fsmtRunS_party fsmtRunS_backdoor fsmtRunS_sample fsmtRunS_pure
+attribute [local uc_norm] fsmtRun_party fsmtRun_backdoor fsmtRun_sample fsmtRun_pure
 
 /-- Original result in this library's model: honest-run completeness of `bhOTPSimSampled` against
 `fsmtGroupAdaptive` on `bhHonestEnv` holds with exact probability `1`. -/
@@ -1486,23 +1430,8 @@ theorem eval_adaptiveExec_fsmt_bhOTPSimSampled_honest_complete
     (κ : ℕ) (z : List Bool) :
     (adaptiveExec .adaptive (fsmtGroupAdaptive F d)
       (bhOTPSimSampled F d (fun _ => ∅)) (bhHonestEnv F d m) κ z).eval = PMF.pure true := by
-  rw [adaptiveExec, adaptiveExecMachine, Machine.run_comp]
+  rw [eval_adaptiveExec_fsmt_eq_fsmtRun _ _ _ _ _ _ rfl]
   have hne : (1 : Fin 2) ≠ 0 := by decide
-  change closeEval ((adaptiveRouter .adaptive (fsmtGroupAdaptive F d) κ ∅).link
-    ((liftAdaptiveAdversary ((bhOTPSimSampled F d (fun _ => ∅)).machine κ)).link
-      (bhHonestEnv F d m κ z))) = PMF.pure true
-  rw [show (adaptiveRouter .adaptive (fsmtGroupAdaptive F d) κ ∅).link
-      ((liftAdaptiveAdversary ((bhOTPSimSampled F d (fun _ => ∅)).machine κ)).link
-        (bhHonestEnv F d m κ z)) =
-      Prod.fst <$> fsmtRunS F d κ
-        ((liftAdaptiveAdversary ((bhOTPSimSampled F d (fun _ => ∅)).machine κ)).link
-          (bhHonestEnv F d m κ z))
-        { smt := { secParam := κ } }
-        (fun j => [fsmtGroupReveal κ { smt := { secParam := κ } } j]) by
-    simp only [Machine.link, fsmtRunS, adaptiveRouter, fsmtGroupAdaptive,
-      AdaptiveProtocol.applyInitialCorruptions, Finset.notMem_empty, ↓reduceIte,
-      ProbOracleComp.sample_pure, pure_bind]
-    rfl]
   uc_norm [Machine.link, bhHonestEnv, liftAdaptiveAdversary, Machine.liftRight, bhOTPSimSampled,
     StateT.run_lift, StateT.run, StateT.mk, queryNet, AdaptiveSmtState.input,
     AdaptiveSmtState.backdoor, SmtState.backdoor, bhSanitizeState_empty, bhSanitizeState,
@@ -1748,18 +1677,8 @@ theorem close_bhOTPChannelSampled_fsmt_compAdaptiveSim_of_ddh (F : DecodablePrim
     Computational.Close
       (adaptiveExec .adaptive (bhOTPChannelSampled F d) A Z)
       (adaptiveExec .adaptive (fsmtGroupAdaptive F d)
-        (compAdaptiveSim (bhOTPSimSampled F d A.initial) A) Z) := by
-  obtain ⟨cap, hcapPoly, hreach⟩ := hcap
-  have hAZ : IsOraclePPTOn encEnvParam encBool fun e =>
-      ProbOracleComp.lowerWith bhDummyInterface e.replyBound
-        (absorbAdaptiveAdversary A Z e.secParam e.aux) :=
-    Machine.isOraclePPTOn_lowerWith_link_of_reachable hZ
-      (hA.liftRight (iL := bhAdaptivePartyInterface)) ∅ cap hcapPoly hreach
-  intro draw hdraw
-  dsimp only [Computational.sampled]
-  simp_rw [adaptiveExec_eq_adaptiveExec_dummy .adaptive (bhOTPChannelSampled F d) A Z,
-    adaptiveExec_compAdaptiveSim .adaptive (fsmtGroupAdaptive F d)
-      (bhOTPSimSampled F d A.initial) A Z]
-  exact close_bhOTPChannelSampled_fsmt_of_ddh F (C₀ := A.initial) hddh hAZ draw hdraw
+        (compAdaptiveSim (bhOTPSimSampled F d A.initial) A) Z) :=
+  close_bh_compAdaptiveSim_of_dummy hA hZ hcap fun hAZ =>
+    close_bhOTPChannelSampled_fsmt_of_ddh F (C₀ := A.initial) hddh hAZ
 
 end Cslib.Crypto.Protocols.UC
