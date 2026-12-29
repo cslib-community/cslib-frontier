@@ -90,12 +90,12 @@ def poweringBits (bits : F ≃+ BitString m) (n : ℕ) (s : BitString (2 * m)) :
 variable (bits : F ≃+ BitString m) {n : ℕ}
 
 omit [Fintype F] in
-/-- The character of `S` at a point of the powering space is the sign of the inner product of
-`bits (∑_{i ∈ S} x ^ i)` with `bits y`. -/
-private theorem chi_powering (S : Finset (Fin n)) (s : F × F) :
-    chi ℝ S (powering bits n s) = signVal (bits (∑ i ∈ S, s.1 ^ (i : ℕ)) ⬝ᵥ bits s.2) := by
+/-- The character of `S` at a bit-string family `i ↦ ⟨bits (c r i), bits s⟩` is the sign of the
+inner product of `bits (∑ i ∈ S, c r i)` with `bits s`. -/
+theorem chi_dotProduct_bits {ι : Type*} (c : F → ι → F) (S : Finset ι) (r s : F) :
+    chi ℝ S (fun i => bits (c r i) ⬝ᵥ bits s) =
+      signVal (bits (∑ i ∈ S, c r i) ⬝ᵥ bits s) := by
   rw [chi_eq_signVal_parityOn, parityOn_eq_sum, map_sum, sum_dotProduct]
-  rfl
 
 /-- The inner product of `bits a` with the bits of a uniformly random field element is unbiased
 unless `a = 0`. -/
@@ -109,14 +109,22 @@ theorem expect_signVal_dotProduct [DecidableEq F] (a : F) :
   simp only [mem_univ, true_implies, Bool.not_eq_true, Pi.zero_apply]
   rfl
 
+/-- The bias at `S` of a uniform `(r, s) ∈ F × F` sample mapped to `i ↦ ⟨bits (c r i), bits s⟩` is
+the fraction of `r ∈ F` where `∑ i ∈ S, c r i = 0`. -/
+theorem bias_dotProduct_bits {ι : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq F]
+    (c : F → ι → F) (S : Finset ι) :
+    bias ((PMF.uniformOfFintype (F × F)).map fun s i => bits (c s.fst i) ⬝ᵥ bits s.snd) S =
+      dens {r : F | ∑ i ∈ S, c r i = 0} := by
+  rw [bias_uniformOfFintype_map, Fintype.expect_prod_type]
+  simp only [chi_dotProduct_bits, expect_signVal_dotProduct]
+  exact Fintype.expect_boole _
+
 /-- The bias of the powering space at `S` is the fraction of the roots of `∑_{i ∈ S} X ^ i` in
 `F`. -/
 theorem bias_powering [DecidableEq F] (S : Finset (Fin n)) :
     bias ((PMF.uniformOfFintype (F × F)).map (powering bits n)) S =
-      dens {x : F | ∑ i ∈ S, x ^ (i : ℕ) = 0} := by
-  rw [bias_uniformOfFintype_map, Fintype.expect_prod_type]
-  simp only [chi_powering, expect_signVal_dotProduct]
-  exact Fintype.expect_boole _
+      dens {x : F | ∑ i ∈ S, x ^ (i : ℕ) = 0} :=
+  bias_dotProduct_bits bits (fun x (i : Fin n) => x ^ (i : ℕ)) S
 
 /-- A nonzero linear combination `∑ i : Fin n, α i * x ^ i` over a field `F` vanishes at fewer than
 `n` points of `F`. -/
@@ -159,40 +167,28 @@ theorem isSmallBias_powering :
   exact_mod_cast card_filter_sum_pow_eq_zero_le (F := F) hS
 
 omit [Fintype F] in
-/-- Transporting a small-bias bound from `F × F` with `Fintype.card F = 2 ^ m` to uniform
-`2 * m`-bit seeds via `poweringSeedEquiv bits` and an output index equivalence `eOut : κ ≃ ι`. -/
-theorem isSmallBias_comp_poweringSeedEquiv {ι κ : Type*} [Fintype ι] [DecidableEq ι]
-    [Fintype κ] [DecidableEq κ] {ε : ℝ} (bits : F ≃+ BitString m)
-    {g : F × F → ι → Bool} (eOut : κ ≃ ι)
-    (hg : ∀ [Fintype F], Fintype.card F = 2 ^ m →
-      IsSmallBias ε ((PMF.uniformOfFintype (F × F)).map g)) :
-    IsSmallBias ε
-      ((PMF.uniformOfFintype (BitString (2 * m))).map
-        fun s k => g (poweringSeedEquiv bits s) (eOut k)) := by
+/-- Reparametrizing a map `g : F × F → α` through `poweringSeedEquiv bits` produces the same law
+as mapping uniform `2 * m`-bit seeds, supplying the `Fintype F` instance of cardinality
+`2 ^ m`. -/
+theorem uniformOfFintype_map_comp_poweringSeedEquiv {α : Type*} (bits : F ≃+ BitString m)
+    (g : F × F → α) :
+    ∃ (_ : Fintype F), Fintype.card F = 2 ^ m ∧
+      (PMF.uniformOfFintype (BitString (2 * m))).map (g ∘ poweringSeedEquiv bits) =
+        (PMF.uniformOfFintype (F × F)).map g := by
   let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
-  have hcard : Fintype.card F = 2 ^ m := by
-    rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  intro S hS
-  have h := hg hcard (S.map eOut.toEmbedding) hS.map
-  rw [bias_uniformOfFintype_map] at h ⊢
-  have hchi (x : BitString (2 * m)) :
-      chi ℝ S (fun k => g (poweringSeedEquiv bits x) (eOut k)) =
-        chi ℝ (S.map eOut.toEmbedding) (g (poweringSeedEquiv bits x)) := by
-    simp [chi, prod_map]
-  rw [Finset.expect_congr rfl fun x _ => hchi x,
-    Fintype.expect_equiv (poweringSeedEquiv bits)
-      (fun x => chi ℝ (S.map eOut.toEmbedding) (g (poweringSeedEquiv bits x)))
-      (fun s => chi ℝ (S.map eOut.toEmbedding) (g s)) fun _ => rfl]
-  exact h
+  refine ⟨inferInstance, ?_, ?_⟩
+  · rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  · rw [← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
 
 omit [Fintype F] in
 /-- **The bit-string powering space has small bias**: mapping uniform `2 * m`-bit seeds through
 `poweringBits bits n` yields an `((n - 1) / 2 ^ m)`-biased distribution. -/
 theorem isSmallBias_poweringBits (n : ℕ) :
     IsSmallBias (((n - 1 : ℕ) : ℝ) / 2 ^ m)
-      ((PMF.uniformOfFintype (BitString (2 * m))).map (poweringBits bits n)) :=
-  isSmallBias_comp_poweringSeedEquiv bits (Equiv.refl (Fin n)) fun hcard => by
-    simpa [hcard] using isSmallBias_powering bits (n := n)
+      ((PMF.uniformOfFintype (BitString (2 * m))).map (poweringBits bits n)) := by
+  obtain ⟨_, hcard, hlaw⟩ := uniformOfFintype_map_comp_poweringSeedEquiv bits (powering bits n)
+  rw [show poweringBits bits n = powering bits n ∘ poweringSeedEquiv bits from rfl, hlaw]
+  simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using isSmallBias_powering bits (n := n)
 
 /-- **Small-bias spaces from the powering construction**: for every `m ≠ 0` there is a map from
 `2 m` bits to `n` bits whose image of the uniform distribution is `((n - 1) / 2 ^ m)`-biased. -/

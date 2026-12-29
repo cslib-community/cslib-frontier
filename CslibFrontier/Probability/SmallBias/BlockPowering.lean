@@ -153,35 +153,28 @@ def blockPoweringPosBits (bits : F ≃+ BitString ℓ) (v : Fin ℓ → F) (n : 
     (s : BitString (2 * ℓ)) : BitString (n * ℓ) :=
   fun k => blockPoweringPos bits v n (poweringSeedEquiv bits s) (finProdFinEquiv.symm k)
 
-omit [Fintype F] in
-private theorem chi_blockPowering (bits : F ≃+ BitString ℓ) (v : Fin ℓ → F) {n : ℕ}
-    (S : Finset (Fin n × Fin ℓ)) (s : F × F) :
-    chi ℝ S (blockPowering bits v n s) =
-      signVal (bits (∑ i : Fin n, (∑ j : Fin ℓ with (i, j) ∈ S, v j) * s.fst ^ (i : ℕ)) ⬝ᵥ
-        bits s.snd) := by
-  rw [chi_eq_signVal_parityOn, parityOn_eq_sum]
-  have hsum : ∑ p ∈ S, v p.snd * s.fst ^ (p.fst : ℕ) =
-      ∑ i : Fin n, (∑ j : Fin ℓ with (i, j) ∈ S, v j) * s.fst ^ (i : ℕ) := by
-    calc ∑ p ∈ S, v p.snd * s.fst ^ (p.fst : ℕ)
-        = ∑ p : Fin n × Fin ℓ, if p ∈ S then v p.snd * s.fst ^ (p.fst : ℕ) else 0 := by
-            rw [sum_ite_mem, univ_inter]
-      _ = ∑ i : Fin n, ∑ j : Fin ℓ, if (i, j) ∈ S then v j * s.fst ^ (i : ℕ) else 0 :=
-            Fintype.sum_prod_type _
-      _ = ∑ i : Fin n, (∑ j : Fin ℓ with (i, j) ∈ S, v j) * s.fst ^ (i : ℕ) := by
-            refine sum_congr rfl fun i _ => ?_
-            rw [sum_mul, sum_filter]
-  rw [← hsum, map_sum, sum_dotProduct]
-  rfl
-
 /-- The bias of `blockPowering bits v n` at `S ⊆ Fin n × Fin ℓ` is the fraction of roots of
 `∑ i, (∑_{(i, j) ∈ S} v j) * X ^ i` in `F`. -/
 theorem bias_blockPowering [DecidableEq F] (bits : F ≃+ BitString ℓ) (v : Fin ℓ → F) {n : ℕ}
     (S : Finset (Fin n × Fin ℓ)) :
     bias ((PMF.uniformOfFintype (F × F)).map (blockPowering bits v n)) S =
       dens {r : F | ∑ i : Fin n, (∑ j : Fin ℓ with (i, j) ∈ S, v j) * r ^ (i : ℕ) = 0} := by
-  rw [bias_uniformOfFintype_map, Fintype.expect_prod_type]
-  simp only [chi_blockPowering, expect_signVal_dotProduct]
-  exact Fintype.expect_boole _
+  rw [show blockPowering bits v n =
+      fun s (p : Fin n × Fin ℓ) => bits (v p.snd * s.fst ^ (p.fst : ℕ)) ⬝ᵥ bits s.snd from rfl,
+    bias_dotProduct_bits bits (fun r (p : Fin n × Fin ℓ) => v p.snd * r ^ (p.fst : ℕ)) S]
+  congr 2
+  ext r
+  have hsum : ∑ p ∈ S, v p.snd * r ^ (p.fst : ℕ) =
+      ∑ i : Fin n, (∑ j : Fin ℓ with (i, j) ∈ S, v j) * r ^ (i : ℕ) := by
+    calc ∑ p ∈ S, v p.snd * r ^ (p.fst : ℕ)
+        = ∑ p : Fin n × Fin ℓ, if p ∈ S then v p.snd * r ^ (p.fst : ℕ) else 0 := by
+            rw [sum_ite_mem, univ_inter]
+      _ = ∑ i : Fin n, ∑ j : Fin ℓ, if (i, j) ∈ S then v j * r ^ (i : ℕ) else 0 :=
+            Fintype.sum_prod_type _
+      _ = ∑ i : Fin n, (∑ j : Fin ℓ with (i, j) ∈ S, v j) * r ^ (i : ℕ) := by
+            refine sum_congr rfl fun i _ => ?_
+            rw [sum_mul, sum_filter]
+  simp only [mem_filter, mem_univ, true_and, hsum]
 
 /-- **Combined `0..n-1` basis-block powering has bias at most `(n - 1) / |F|`**
 [O'Donnell, Exercise 6.23(a)–(b)][ODonnell2014]: if every nonempty subset sum of `v : Fin ℓ → F` is
@@ -208,17 +201,12 @@ onto the positive-exponent blocks `i.succ`. -/
 theorem isSmallBias_blockPoweringPos (bits : F ≃+ BitString ℓ) {v : Fin ℓ → F}
     (hv : ∀ T : Finset (Fin ℓ), T.Nonempty → ∑ j ∈ T, v j ≠ 0) {n : ℕ} :
     IsSmallBias ((n : ℝ) / Fintype.card F)
-      ((PMF.uniformOfFintype (F × F)).map (blockPoweringPos bits v n)) := fun S hS => by
+      ((PMF.uniformOfFintype (F × F)).map (blockPoweringPos bits v n)) := by
   let emb : Fin n × Fin ℓ ↪ Fin (n + 1) × Fin ℓ :=
     Function.Embedding.prodMap (Fin.succEmb n) (Function.Embedding.refl (Fin ℓ))
-  have h := isSmallBias_blockPowering bits hv (n := n + 1) (S.map emb) hS.map
-  rw [Nat.add_sub_cancel, bias_uniformOfFintype_map] at h
-  rw [bias_uniformOfFintype_map]
-  have hchi (s : F × F) :
-      chi ℝ S (blockPoweringPos bits v n s) =
-        chi ℝ (S.map emb) (blockPowering bits v (n + 1) s) := by
-    simp [chi, prod_map, emb, blockPoweringPos, blockPowering]
-  simpa only [hchi] using h
+  have h := (isSmallBias_blockPowering bits hv (n := n + 1)).map_comp_embedding emb
+  rw [Nat.add_sub_cancel, PMF.map_comp] at h
+  exact h
 
 omit [Fintype F] in
 /-- **Bit-string combined `0..n-1` basis-block powering has bias at most `(n - 1) / 2 ^ ℓ`**
@@ -228,9 +216,16 @@ omit [Fintype F] in
 theorem isSmallBias_blockPoweringBits (bits : F ≃+ BitString ℓ) {v : Fin ℓ → F}
     (hv : ∀ T : Finset (Fin ℓ), T.Nonempty → ∑ j ∈ T, v j ≠ 0) (n : ℕ) :
     IsSmallBias (((n - 1 : ℕ) : ℝ) / 2 ^ ℓ)
-      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringBits bits v n)) :=
-  isSmallBias_comp_poweringSeedEquiv bits finProdFinEquiv.symm fun hcard => by
-    simpa [hcard] using isSmallBias_blockPowering bits hv (n := n)
+      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringBits bits v n)) := by
+  obtain ⟨_, hcard, hlaw⟩ := uniformOfFintype_map_comp_poweringSeedEquiv bits
+    ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPowering bits v n)
+  have h := (isSmallBias_blockPowering bits hv (n := n)).map_comp_embedding
+    finProdFinEquiv.symm.toEmbedding
+  rw [PMF.map_comp] at h
+  rw [show blockPoweringBits bits v n =
+      ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPowering bits v n) ∘
+        poweringSeedEquiv bits from rfl, hlaw]
+  simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using h
 
 omit [Fintype F] in
 /-- **Bit-string combined `0..n-1` basis-block powering has bias at most `2⁻ᵗ - 2⁻ˡ`**
@@ -252,9 +247,16 @@ omit [Fintype F] in
 theorem isSmallBias_blockPoweringPosBits (bits : F ≃+ BitString ℓ) {v : Fin ℓ → F}
     (hv : ∀ T : Finset (Fin ℓ), T.Nonempty → ∑ j ∈ T, v j ≠ 0) (n : ℕ) :
     IsSmallBias ((n : ℝ) / 2 ^ ℓ)
-      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringPosBits bits v n)) :=
-  isSmallBias_comp_poweringSeedEquiv bits finProdFinEquiv.symm fun hcard => by
-    simpa [hcard] using isSmallBias_blockPoweringPos bits hv (n := n)
+      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringPosBits bits v n)) := by
+  obtain ⟨_, hcard, hlaw⟩ := uniformOfFintype_map_comp_poweringSeedEquiv bits
+    ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPoweringPos bits v n)
+  have h := (isSmallBias_blockPoweringPos bits hv (n := n)).map_comp_embedding
+    finProdFinEquiv.symm.toEmbedding
+  rw [PMF.map_comp] at h
+  rw [show blockPoweringPosBits bits v n =
+      ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPoweringPos bits v n) ∘
+        poweringSeedEquiv bits from rfl, hlaw]
+  simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using h
 
 omit [Fintype F] in
 /-- **Bit-string literal Exercise 6.23(b) basis-block powering (`1..n` powers) has bias at most
