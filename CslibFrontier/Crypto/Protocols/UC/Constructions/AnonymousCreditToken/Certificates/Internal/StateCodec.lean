@@ -44,8 +44,8 @@ the embedded `fanon` channel and reuses `certA.stateCodec` directly via
 
 * `length_encVOLEACTState_le`: linear encoded-state length bound in
   `voleACTStateBits s + (anonEnc certA s.anon).length + 1`.
-* `anonSendReply_enc_le`, `length_anonPartyPort_sendReply_le`, `resolveSpentEntries_eq`,
-  `resolveRejectedEntries_eq`: shared `fanon` growth and open-spend fold/map decompositions.
+* `length_anonPartyPort_sendReply_le`, `resolveSpentEntries_eq`, `resolveRejectedEntries_eq`:
+  shared `fanon` query-length and open-spend fold/map decompositions.
 * Scoped `fun_prop` polynomial-time certificates for `fanon` transitions, `fanonCanSendReply`,
   `resolveSpentEntries`, `resolveRejectedEntries`, `promoteQueuedNullifier`,
   `findVOLEACTNoteIdx`, `VOLEACTState.findSpentRecord`, `VOLEACTState.isRejectedSpend`,
@@ -408,7 +408,7 @@ private theorem length_fin_le {n : ℕ} (i : Fin (n + 1)) :
   Nat.lt_succ_iff.mp (by simpa [Nat.card_fin] using length_encFinEnum_lt i)
 
 /-- Encoded-length bound for `encClientIssueEntry n`. -/
-theorem length_encClientIssueEntry_le {n : ℕ} (e : ClientIssueEntry n) :
+private theorem length_encClientIssueEntry_le {n : ℕ} (e : ClientIssueEntry n) :
     (encClientIssueEntry n e).length ≤ (2 * n + 20) * ciBits e ∧ 1 ≤ ciBits e := by
   have h1 : 1 ≤ ciBits e := Nat.le_add_right 1 _
   have hlin : (encClientIssueEntry n e).length ≤ 2 * n + 20 * ciBits e := by
@@ -420,7 +420,7 @@ theorem length_encClientIssueEntry_le {n : ℕ} (e : ClientIssueEntry n) :
   exact ⟨by nlinarith, h1⟩
 
 /-- Encoded-length bound for `encIssuerIssueEntry n`. -/
-theorem length_encIssuerIssueEntry_le {n : ℕ} (e : IssuerIssueEntry n) :
+private theorem length_encIssuerIssueEntry_le {n : ℕ} (e : IssuerIssueEntry n) :
     (encIssuerIssueEntry n e).length ≤ (2 * n + 20) * iiBits e ∧ 1 ≤ iiBits e := by
   have h1 : 1 ≤ iiBits e := Nat.le_add_right 1 _
   have hlin : (encIssuerIssueEntry n e).length ≤ 2 * n + 20 * iiBits e := by
@@ -432,7 +432,7 @@ theorem length_encIssuerIssueEntry_le {n : ℕ} (e : IssuerIssueEntry n) :
   exact ⟨by nlinarith, h1⟩
 
 /-- Encoded-length bound for `encClientSpendEntry n`. -/
-theorem length_encClientSpendEntry_le {n : ℕ} (e : ClientSpendEntry n) :
+private theorem length_encClientSpendEntry_le {n : ℕ} (e : ClientSpendEntry n) :
     (encClientSpendEntry n e).length ≤ (2 * n + 20) * csBits e ∧ 1 ≤ csBits e := by
   have h1 : 1 ≤ csBits e := Nat.le_add_right 1 _
   have hlin : (encClientSpendEntry n e).length ≤ 2 * n + 20 * csBits e := by
@@ -445,7 +445,7 @@ theorem length_encClientSpendEntry_le {n : ℕ} (e : ClientSpendEntry n) :
   exact ⟨by nlinarith, h1⟩
 
 /-- Encoded-length bound for `encIssuerSpendPhase`. -/
-theorem length_encIssuerSpendPhase_le (ph : IssuerSpendPhase) :
+private theorem length_encIssuerSpendPhase_le (ph : IssuerSpendPhase) :
     (encIssuerSpendPhase ph).length ≤ 16 * isBits ph ∧ 1 ≤ isBits ph := by
   refine ⟨?_, Nat.le_add_right 1 _⟩
   rcases ph with ⟨_, ⟨_, _, _, _, _⟩⟩ | ⟨⟨_, _, _, _, _⟩⟩ | ⟨⟨_, _, _, _, _⟩⟩ | (_ | _) <;>
@@ -454,7 +454,7 @@ theorem length_encIssuerSpendPhase_le (ph : IssuerSpendPhase) :
       Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
 
 /-- Encoded-length bound for the per-party wallet table. -/
-theorem length_encWallets_le {n : ℕ} (w : Fin (n + 1) → List VOLEACTNote) :
+private theorem length_encWallets_le {n : ℕ} (w : Fin (n + 1) → List VOLEACTNote) :
     (encFinFn (n + 1) (encList encVOLEACTNote) w).length ≤
       34 * (∑ i : Fin (n + 1), ((w i).map noteBits).sum) + (n + 1) := by
   rw [length_encFinFn, Finset.mul_sum]
@@ -886,7 +886,7 @@ theorem computable_anonSendReply {γ : Type} {encIn : γ ↪ List Bool}
       encIn (anonEnc certA) by realize_ppt).of_enc_eq fun _ => rfl
 
 /-- Single-step `certA.growth` bound for `anonSendReply`. -/
-theorem anonSendReply_enc_le {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem anonSendReply_enc_le {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hAnon : ℕ) (repWord : List Bool) (a : AnonState n) :
     (anonEnc certA (anonSendReply cfg hAnon repWord a)).length ≤
       (anonEnc certA a).length +

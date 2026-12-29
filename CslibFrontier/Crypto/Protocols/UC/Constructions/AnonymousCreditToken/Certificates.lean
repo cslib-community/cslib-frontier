@@ -21,10 +21,10 @@ import CslibFrontier.Tactic.SuppCases
 # Relation, Subroutine, Reply-Cap, and Execution PPT Certificates for VOLE-ACT
 
 This module provides polynomial-time and uniform strict-PPT certificates for the VOLE-ACT relation
-`actNIZKRel`, its `fnizk` and `fanon` ideal-functionality instantiations, reachable reply caps
-(`ReplyCap`, `ParentCap`, `ProtocolCap`, `ExecCap`), absorbed-hybrid and `innerTester` strict-PPT
-certificates, and the closed untruncated `IsPPT encBool` output law of `voleACTProtocol` under
-polynomial request-cost bounds (original library infrastructure for `#8377` and `#10521`).
+`actNIZKRel`, its `fnizk` and `fanon` ideal-functionality instantiations, a computability-free
+reachable `ExecCap` certificate, absorbed-hybrid and `innerTester` strict-PPT certificates, and the
+closed untruncated `IsPPT encBool` output law of `voleACTProtocol` under polynomial request-cost
+bounds (original library infrastructure for `#8377` and `#10521`).
 
 ## Scope and why universal-state `Protocol.IsPPT` is not claimed
 
@@ -40,14 +40,16 @@ Accordingly, this module neither asserts nor refutes standalone universal-state
 Instead, privately imported internal modules under `Certificates/Internal/` certify a `VOLEACTState`
 codec (reusing `fanon`'s `PPTCertificate.stateCodec` without re-encoding `AnonState`), uniform
 strict-PPT initialization, single-activation strict oracle-PPT `wordHandle` for
-`routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C))`, and a step-indexed polynomial
-reachable-state invariant. Combining them via
+`routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C))`, and step-indexed polynomial
+reachable-state and direct query/reply-length invariants. Combining them via
 `IsOraclePPTOn.run_interpret_preprocess_open_of_budget` and `RepliesFitPost.runFrom_comp_of_inv`
-yields `ParentCap`, `absorbHybrid` / `innerTester` strict
-PPT, `ProtocolCap`, `ExecCap`, and the closed untruncated `IsPPT encBool` output law of
-`voleACTProtocol` without any `SteadyAdversaryAdmissible` or global `Machine.IsReplyBounded`
-assumption. All configuration computability hypotheses are passed explicitly (no `Prop`-valued
-bundling structures).
+yields `absorbHybrid` / `innerTester` strict PPT, `ExecCap`, and the closed untruncated
+`IsPPT encBool` output law of `voleACTProtocol` without any `SteadyAdversaryAdmissible` or global
+`Machine.IsReplyBounded` assumption. Reachable reply-length caps (`execCap_voleACTProtocol_of_cost`
+and its private `ReplyCap`/`ProtocolCap` helpers) bound replies directly from the reachable
+invariants, so they require only `IsPPTOn` for `cfg.nullifierSample` and zero computability
+assumptions on `VOLEACTConfig` admission bounds; the `IsPPT` theorems pass all required
+configuration computability hypotheses explicitly (no `Prop`-valued bundling structures).
 
 All results live in this library's fixed-`(n + 1)`-party, static-corruption, pull-based uniform
 strict-PPT word-port UC model; no equivalence to the interactive Turing machine model of
@@ -62,18 +64,12 @@ strict-PPT word-port UC model; no equivalence to the interactive Turing machine 
 * `Cslib.Crypto.Protocols.UC.VOLEACT.fnizk_actNIZKRel_isPPT`: uniform strict-PPT certificate for
   `fnizk` at `actNIZKRel`.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.fanon_actAnon_isPPT`: uniform strict-PPT certificate for
-  `fanon` at `actAnonReqDom` / `actAnonRepDom`.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.replyCap_voleACTHybrid_of_cost`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.parentCap_voleACTHybrid_of_cost`: reachable parent reply caps
-  for `voleACTHybrid` over any subroutine network port.
+  `fanon` at `actAnonReqDom` / `actAnonRepDom` given binary-encoded `encNat` bounds.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.isPPT_absorbHybrid_voleACTHybrid_of_cost`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.isPPT_innerTester_voleACTHybrid_of_cost`: strict-PPT
   preservation through `absorbHybrid` and `Computational.innerTester` for `voleACTHybrid`.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.replyCap_fnizk_absorbHybrid_voleACT_of_cost`: reachable
-  `fnizk` reply cap against `absorbHybrid C (voleACTHybrid cfg n) Z'`.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.protocolCap_voleACTProtocol_of_cost`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.execCap_voleACTProtocol_of_cost`: steadiness-free reachable
-  `ProtocolCap` and `ExecCap` for `voleACTProtocol`.
+* `Cslib.Crypto.Protocols.UC.VOLEACT.execCap_voleACTProtocol_of_cost`: steadiness-free reachable
+  `ExecCap` for `voleACTProtocol` with no computability assumptions on admission bounds.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.isPPT_real_exec_voleACT_of_cost`: closed untruncated
   `IsPPT encBool` output law of `exec (voleACTProtocol cfg n) A C Z`.
 
@@ -88,7 +84,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.VOLEACT
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Cslib.Probability.ControlTime
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Unlinkability
 open Turing.MultiTapeTM
 
@@ -173,81 +169,21 @@ theorem fnizk_actNIZKRel_isPPT (cfg : VOLEACTConfig) (n : ℕ)
   fnizk_isPPT n (computable_actNIZKRel cfg.toVOLEACTRelConfig hmax) hstmt hwit hproof
 
 /-- Library theorem (no cited result): uniform strict-PPT certificate for `fanon` instantiated at
-`actAnonReqDom cfg` and `actAnonRepDom cfg`. -/
+`actAnonReqDom cfg` and `actAnonRepDom cfg`, given binary-encoded `encNat` bounds
+`cfg.anonReqBound` and `cfg.anonRepBound`. -/
 theorem fanon_actAnon_isPPT (cfg : VOLEACTConfig) (n : ℕ)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary) :
-    (fanon n (actAnonReqDom cfg) (actAnonRepDom cfg)).IsPPT (anonPartyPort n) anonBackPort :=
-  fanon_isPPT n (by realize_ppt [actAnonReqDom]) (by realize_ppt [actAnonRepDom])
+    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encNat)
+    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encNat) :
+    (fanon n (actAnonReqDom cfg) (actAnonRepDom cfg)).IsPPT (anonPartyPort n) anonBackPort := by
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length)
+      (encProd encUnary encBits) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  exact fanon_isPPT n (by realize_ppt [actAnonReqDom]) (by realize_ppt [actAnonRepDom])
 
-/-! ### 2. Shared single-activation bounds and parent reply caps -/
+/-! ### 2. Computability-free parent reply cap for `voleACTHybrid` -/
 
-private theorem routedHybrid_act_bounds {cfg : VOLEACTConfig} {n : ℕ}
-    (certA : Internal.AnonCert cfg n)
+private theorem replyCap_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    {XQ XR : Type} (subNet : WordPort XQ XR) :
-    let iI := WordInterface.exec (nizkPartyPort n) (WordPort.sum (nizkPartyPort n) subNet)
-    let iE := WordInterface.exec (actPartyPort n)
-      (Computational.outerNetPort (actPartyPort n) (actNetPort n) (nizkPartyPort n) subNet)
-    ∃ cH dH : ℕ, ∀ (p : PPTParam (n + 1)) (q : _) (s : VOLEACTState n),
-      let M := gluePoly cH dH (4 * p.secParam + 4 * p.replyBound +
-        2 * Nat.card (Finset (Fin (n + 1))) + 4 * Nat.card iE.Channel +
-        2 * (iE.request q).length + (Internal.encVOLEACTState cfg n certA s).length + 8)
-      let prog := ProbOracleComp.lowerWith iI p.replyBound
-        (((routeCorrupt p.corrupted
-          (hybridWrap (voleACTHybrid cfg n p.secParam p.corrupted))).handle q).run s)
-      prog.QueriesSatisfy (fun cw => cw.2.length ≤ M) ∧
-        ∀ y ∈ OracleComp.support prog, (iE.reply q y.1).length ≤ M := by
-  intro iI iE
-  have hH := Internal.isOraclePPTOn_routedHybrid_wordHandle certA hnull hmax hctx subNet
-  obtain ⟨t, ht, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hH
-  obtain ⟨c, d, hcd⟩ := ht.exists_le
-  refine ⟨c, d, fun p q s => ?_⟩
-  let encS := Internal.encVOLEACTState cfg n certA
-  let codec : StateCodec (fun κ C => routeCorrupt C
-      (hybridWrap (NQ := RoutedNetQ (n + 1) NIZKInput XQ) (NR := RoutedNetR NIZKOutput XR)
-        (voleACTHybrid cfg n κ C))) :=
-    fun _ _ => WordCodec.ofDecoder (Internal.voleACTStateDecoder cfg n certA)
-  let x := (p, (iE.channel q, iE.request q), encS s)
-  let M := gluePoly c d (4 * p.secParam + 4 * p.replyBound +
-    2 * Nat.card (Finset (Fin (n + 1))) + 4 * Nat.card iE.Channel +
-    2 * (iE.request q).length + (encS s).length + 8)
-  have hxL : (encHandlerCall (encPPTParam (n + 1)) (encFinite iE.Channel) encBits x).length ≤
-      4 * p.secParam + 4 * p.replyBound + 2 * Nat.card (Finset (Fin (n + 1))) +
-        4 * Nat.card iE.Channel + 2 * (iE.request q).length + (encS s).length + 8 := by
-    have hcor := length_encFinite_lt p.corrupted
-    have hch := length_encFinite_lt (iE.channel q)
-    enc_len [x, encHandlerCall, encPPTParam_apply, encPPTParamFields]
-  have htM : t x ≤ M := (hcd x).trans (gluePoly_mono_right c d hxL)
-  have hcan := wordHandle_canonical
-    (fun κ C => routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C))) iI iE codec p q s
-  refine ⟨?_, fun y hy => ?_⟩
-  · have hqs := (hcomp.queriesSatisfy_length_le x).mono fun _ h => h.trans htM
-    dsimp only [x] at hqs
-    rw [show encS s = (codec p.secParam p.corrupted).enc s from rfl, hcan] at hqs
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mp hqs
-  · have hm : (iE.reply q y.1, encS y.2) ∈ OracleComp.support
-        (wordHandle (fun κ C => routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C)))
-          iI iE codec p (iE.channel q, iE.request q) (encS s)) := by
-      rw [show encS s = (codec p.secParam p.corrupted).enc s from rfl, hcan]
-      exact OracleComp.mem_supportWith_map_iff.mpr ⟨y, hy, rfl⟩
-    obtain ⟨_, oracle, sO, _, hrun⟩ := ProbOracleComp.mem_support_iff_exists.mp hm
-    rw [← ProbOracleComp.runWith_eq_run_interpret] at hrun
-    have hout := (hcomp.length_le x oracle sO _ hrun).trans htM
-    dsimp only [M, encS] at hout
-    enc_len at hout
-
-/-- Library theorem (no cited result): reachable `ReplyCap` for the statically routed,
-`hybridWrap`-lifted `voleACTHybrid cfg n` over any subroutine network port `subNet`, against any
-`HasPolyRequestCost` outer environment `Z'`. -/
-theorem replyCap_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
-    (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {XQ XR : Type} (subNet : WordPort XQ XR) (C : Finset (Fin (n + 1)))
     (Z' : Environment (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (ACTNetQ n ⊕ RoutedNetQ (n + 1) NIZKInput XQ))
@@ -260,20 +196,17 @@ theorem replyCap_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
       (actPartyPort n)
       (Computational.outerNetPort (actPartyPort n) (actNetPort n) (nizkPartyPort n) subNet)
       C Z' := by
-  let iI := WordInterface.exec (nizkPartyPort n) (WordPort.sum (nizkPartyPort n) subNet)
+  let subR := WordPort.sum (nizkPartyPort n) subNet
+  let iI := WordInterface.exec (nizkPartyPort n) subR
   let iE := WordInterface.exec (actPartyPort n)
     (Computational.outerNetPort (actPartyPort n) (actNetPort n) (nizkPartyPort n) subNet)
-  obtain ⟨certA⟩ := fanon_actAnon_isPPT cfg n hreq hrep
-  obtain ⟨cS, dS, inv, hinit, _, hlen, hstep⟩ :=
-    Internal.exists_voleACT_state_inv cfg n certA hnull hmax hreq hrep
-  obtain ⟨cH, dH, hact⟩ := routedHybrid_act_bounds certA hnull hmax hctx subNet
+  obtain ⟨cQ, dQ, inv, hinit, hsucc, hstep⟩ := Internal.exists_voleACT_cap_inv cfg n hnull
+  obtain ⟨cR, dR, hR⟩ := subR.exists_decodeReply_length_bound
   obtain ⟨B, hB, hZ⟩ := hCost
   let cap (e : EnvParam) : ℕ :=
-    gluePoly cH dH (4 * e.secParam + 4 * e.replyBound +
-      2 * Nat.card (Finset (Fin (n + 1))) + 4 * Nat.card iE.Channel +
-      2 * B (e.secParam, e.aux) +
-      cS * (e.secParam + e.replyBound + B (e.secParam, e.aux) + 1) ^ dS + 8)
-  refine ⟨cap, by realize_ppt [cap, gluePoly], fun e State oracle sO s0 hs0 => ?_⟩
+    cQ * (e.secParam + e.replyBound + B (e.secParam, e.aux) + 1) ^ dQ +
+      cR * (e.replyBound + 1) ^ dR + 2
+  refine ⟨cap, by realize_ppt [cap], fun e State oracle sO s0 hs0 => ?_⟩
   set Be := B (e.secParam, e.aux)
   have hrec : ∀ {α : Type} {prog : ProbOracleComp _ α} {rem : ℕ},
       OracleComp.IsCostBounded iE.requestCost prog rem →
@@ -293,41 +226,31 @@ theorem replyCap_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
         exact .coin fun u => ih u j s sO (by simpa [WordInterface.requestCost] using hj) hs
       | inr q =>
         dsimp only [WordInterface.requestCost, Sum.elim_inr] at hj
-        have hqL : (iE.request q).length ≤ Be := by omega
-        have hsL := hlen e.secParam e.replyBound Be j s (by omega) hs
-        have hrep := (hact ⟨e.secParam, e.replyBound, C⟩ q s).2
-        refine .query (fun ⟨y, _⟩ hy => ?_) (fun ⟨y, sO'⟩ hy => ?_)
-        · refine (hrep y (ProbOracleComp.mem_support_of_mem oracle hy)).trans
-            (gluePoly_mono_right cH dH ?_)
-          dsimp only [iE, Be] at hqL hsL ⊢
-          omega
-        · exact ih y.1 (j + 1) y.2 sO' (by omega)
-            (hstep e.secParam e.replyBound Be j C subNet q s y (by omega) hqL hs
-              (ProbOracleComp.mem_support_of_mem oracle hy))
+        have hone : ∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI e.replyBound
+            (((routeCorrupt C (hybridWrap (voleACTHybrid cfg n e.secParam C))).handle q).run s)),
+            (iE.reply q y.1).length ≤ cap e ∧ inv e.secParam e.replyBound Be (j + 1) y.2 := by
+          intro y hy
+          by_cases hsub : ∃ sq, q = .inr (.inr (.inr sq))
+          · rcases hsub with ⟨sq, rfl⟩
+            change y ∈ OracleComp.support (ProbOracleComp.lowerWith iI e.replyBound
+              ((fun r => (Sum.inr (Sum.inr r), s)) <$> ProbOracleComp.query (Sum.inr sq))) at hy
+            simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+              ProbOracleComp.simulate_query, WordInterface.lowerQuery, Functor.map_map] at hy
+            obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+            have hrL := hR e.replyBound (w.take e.replyBound) (List.length_take_le _ _)
+            refine ⟨?_, hsucc _ _ _ j s hs⟩
+            enc_len [iE, iI, subR, cap, WordInterface.exec, WordInterface.sum, WordInterface.net,
+              Computational.outerNetPort, WordPort.sum] at hrL ⊢
+          · have hqL : (iE.request q).length ≤ Be := by omega
+            obtain ⟨hrL, hs'⟩ := (hstep e.secParam e.replyBound Be j C subNet q s (by omega)
+              (fun sq h => hsub ⟨sq, h⟩) hqL hs).2.2 y hy
+            exact ⟨hrL.trans (by
+              dsimp only [cap, Be]
+              omega), hs'⟩
+        exact .query (fun ⟨y, _⟩ hy => (hone y (ProbOracleComp.mem_support_of_mem oracle hy)).1)
+          (fun ⟨y, sO'⟩ hy => ih y.1 (j + 1) y.2 sO' (by omega)
+            (hone y (ProbOracleComp.mem_support_of_mem oracle hy)).2)
   exact hrec (hZ e.secParam e.aux) 0 s0 sO (by omega) (hinit e.secParam e.replyBound Be C s0 hs0)
-
-/-- Library theorem (no cited result): reachable `Computational.ParentCap` for `voleACTHybrid cfg n`
-over any subroutine network port `subNet` under `AdversaryRequestCostBounded` and
-`HasPolyRequestCost` (without requiring `A.IsPPT`, `Z.IsPPT`, or steadiness). -/
-theorem parentCap_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
-    (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
-    {XQ XR Q R : Type} (subNet : WordPort XQ XR) (control : WordPort Q R)
-    {A : ExecAdversary (n + 1) ACTInput (ACTOutput n)
-      (ACTNetQ n ⊕ RoutedNetQ (n + 1) NIZKInput XQ)
-      (ACTNetR n ⊕ RoutedNetR NIZKOutput XR) Q R}
-    (hA_cost : AdversaryRequestCostBounded
-      (Computational.outerNetPort (actPartyPort n) (actNetPort n) (nizkPartyPort n) subNet)
-      control A)
-    (C : Finset (Fin (n + 1))) (Z : Environment (n + 1) ACTInput (ACTOutput n) Q R)
-    (hZ_cost : HasPolyRequestCost (actPartyPort n) control Z) :
-    Computational.ParentCap (voleACTHybrid cfg n) (actPartyPort n) (actNetPort n)
-      (nizkPartyPort n) subNet A C Z :=
-  replyCap_voleACTHybrid_of_cost cfg n hnull hmax hctx hreq hrep subNet C (absorbAdversary C A Z)
-    (hasPolyRequestCost_absorbAdversary (actPartyPort n) _ control hA_cost C Z hZ_cost)
 
 /-! ### 3. Strict-PPT `absorbHybrid` and `innerTester` for `voleACTHybrid` -/
 
@@ -336,8 +259,6 @@ private theorem isOraclePPTOn_run_voleACT_wordHandle {cfg : VOLEACTConfig} {n : 
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {XQ XR : Type} (subNet : WordPort XQ XR) (C : Finset (Fin (n + 1)))
     {Z' : Environment (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (ACTNetQ n ⊕ RoutedNetQ (n + 1) NIZKInput XQ))
@@ -363,8 +284,8 @@ private theorem isOraclePPTOn_run_voleACT_wordHandle {cfg : VOLEACTConfig} {n : 
         (ProbOracleComp.lowerWith iE (cap x.val.1)
           (Z' x.val.1.secParam x.val.1.aux))).run x.val.2 := by
   intro iI iE encS Valid encValid
-  obtain ⟨cS, dS, inv, hinit, _, hlen, hstep⟩ :=
-    Internal.exists_voleACT_state_inv cfg n certA hnull hmax hreq hrep
+  obtain ⟨cS, dS, inv, hinit, hlen, hstep⟩ :=
+    Internal.exists_voleACT_state_inv cfg n certA hnull
   have hH := Internal.isOraclePPTOn_routedHybrid_wordHandle certA hnull hmax hctx subNet
   obtain ⟨cD, dD, hbounds⟩ := hZ'.query_bounds
   obtain ⟨cN, dN, hN⟩ := iE.computable_requestNormalize.polyBounded_length.exists_le
@@ -408,8 +329,8 @@ theorem isPPT_absorbHybrid_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
+    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encNat)
+    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encNat)
     {XQ XR : Type} (subNet : WordPort XQ XR) (C : Finset (Fin (n + 1)))
     {Z' : Environment (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (ACTNetQ n ⊕ RoutedNetQ (n + 1) NIZKInput XQ))
@@ -423,7 +344,7 @@ theorem isPPT_absorbHybrid_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
   classical
   obtain ⟨certA⟩ := fanon_actAnon_isPPT cfg n hreq hrep
   obtain ⟨cap, hcap, hreach⟩ :=
-    replyCap_voleACTHybrid_of_cost cfg n hnull hmax hctx hreq hrep subNet C Z' hCost
+    replyCap_voleACTHybrid_of_cost cfg n hnull subNet C Z' hCost
   let encS := Internal.encVOLEACTState cfg n certA
   let Valid := { x : EnvParam × List Bool //
     ∃ s ∈ (voleACTInit cfg n x.1.secParam C).eval.support, x.2 = encS s }
@@ -446,7 +367,7 @@ theorem isPPT_absorbHybrid_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     refine PMF.bind_congr_on_support _ _ _ fun s hs => ?_
     simp only [tag, hs, ↓reduceDIte]
     rfl
-  have hsub := isOraclePPTOn_run_voleACT_wordHandle certA hnull hmax hctx hreq hrep
+  have hsub := isOraclePPTOn_run_voleACT_wordHandle certA hnull hmax hctx
     subNet C hZ' cap hcap
   refine ((hvalid.isOraclePPTOn.bind hsub).map (f := Prod.fst) (by realize_ppt)).congr
     fun e State oracle sO => ?_
@@ -473,8 +394,8 @@ theorem isPPT_innerTester_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
+    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encNat)
+    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encNat)
     {XQ XR Q R : Type} (subNet : WordPort XQ XR) (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n)
       (ACTNetQ n ⊕ RoutedNetQ (n + 1) NIZKInput XQ)
@@ -499,13 +420,6 @@ theorem isPPT_innerTester_voleACTHybrid_of_cost (cfg : VOLEACTConfig) (n : ℕ)
 
 private theorem voleACT_joint_replyCap_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     (C : Finset (Fin (n + 1)))
     (Z' : Environment (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (ACTFullNetQ n))
@@ -531,74 +445,34 @@ private theorem voleACT_joint_replyCap_of_cost (cfg : VOLEACTConfig) (n : ℕ)
             WordInterface.empty iE e.replyBound (cap e) oracle (Z' e.secParam e.aux) (sP, sN) sO :=
   by
     intro F iJ iE
-    obtain ⟨certA⟩ := fanon_actAnon_isPPT cfg n hreq hrep
-    obtain ⟨cS, dS, inv, hinit, hsucc, hlen, hstep⟩ :=
-      Internal.exists_voleACT_state_inv cfg n certA hnull hmax hreq hrep
-    obtain ⟨cH, dH, hact⟩ := routedHybrid_act_bounds certA hnull hmax hctx nizkBackPort
-    obtain ⟨certN⟩ := (fnizk_actNIZKRel_isPPT cfg n hmax hstmt hwit hproof).toProtocol.corruptRouter
-      (WordPort.computable_partyIndex nizkInputPort)
-    obtain ⟨cNI, dNI, _, _, hNinit⟩ := certN.init_length_le
-    obtain ⟨cNH, dNH, cNG, dNG, _, _, _, _, hNact⟩ := certN.exists_empty_handle_bounds
+    obtain ⟨cQ, dQ, inv, hinit, hsucc, hstep⟩ := Internal.exists_voleACT_cap_inv cfg n hnull
     obtain ⟨Bfn, hBfn, hZ⟩ := hCost
-    let kC := Nat.card (Finset (Fin (n + 1)))
-    let rbF (e : EnvParam) := max (cfg.proofBound e.secParam) (Bfn (e.secParam, e.aux)) + 5
-    let QPF (e : EnvParam) := gluePoly cH dH (4 * e.secParam + 4 * rbF e + 2 * kC +
-      4 * Nat.card iE.Channel + 2 * Bfn (e.secParam, e.aux) +
-      cS * (e.secParam + rbF e + Bfn (e.secParam, e.aux) + 1) ^ dS + 8)
-    let SN0F (e : EnvParam) := gluePoly cNI dNI (2 * e.secParam + kC + 2)
-    let GNF (e : EnvParam) := gluePoly cNG dNG
-      (4 * e.secParam + 2 * kC + (QPF e + Bfn (e.secParam, e.aux)) + 6)
-    let RNF (e : EnvParam) := gluePoly cNH dNH (4 * e.secParam + 2 * kC + 4 * Nat.card iJ.Channel +
-      2 * (QPF e + Bfn (e.secParam, e.aux)) + (SN0F e + Bfn (e.secParam, e.aux) * GNF e) + 8)
-    let cap (e : EnvParam) := QPF e + RNF e + rbF e + 2
-    refine ⟨cap, by realize_ppt [cap, RNF, GNF, SN0F, QPF, rbF, gluePoly],
+    let QPF (e : EnvParam) :=
+      cQ * (e.secParam + (Bfn (e.secParam, e.aux) + 5) + Bfn (e.secParam, e.aux) + 1) ^ dQ
+    let cap (e : EnvParam) :=
+      QPF e + Internal.nizkReplyBound (Bfn (e.secParam, e.aux)) (QPF e + Bfn (e.secParam, e.aux)) +
+        (Bfn (e.secParam, e.aux) + 5) + 2
+    refine ⟨cap, by realize_ppt [cap, QPF, Internal.nizkReplyBound],
       fun e sP0 sN0 hsP0 hsN0 => ?_⟩
     set κ := e.secParam
     set B := Bfn (κ, e.aux)
-    let sz (s : NIZKState n) := ((certN.codec κ C).enc s).length
     let jinv (rem : ℕ) (sP : VOLEACTState n) (sN : NIZKState n) : Prop :=
-      ∃ j, j + rem ≤ B ∧ inv κ (rbF e) B j sP ∧
-        Internal.NIZKStateBounded cfg.proofBound κ j sN ∧ sz sN ≤ SN0F e + j * GNF e
+      ∃ j, j + rem ≤ B ∧ inv κ (B + 5) B j sP ∧ Internal.NIZKStateBounded B (QPF e + B) j sN
     have hsN0_eq : sN0 = { secParam := κ } := by
       have h : sN0 ∈ (ProbComp.eval (pure ({ secParam := κ } : NIZKState n))).support := hsN0
       rwa [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-    refine RepliesFitPost.runFrom_comp_of_inv
+    exact RepliesFitPost.runFrom_comp_of_inv
       (W := routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C))) (P := corruptRouter C (F κ C))
-      jinv (fun rem q sP sN ⟨j, hj, hP, hN, hsz⟩ =>
-      Internal.voleACT_joint_step cfg C (rb := rbF e) (QP := QPF e) (SN0 := SN0F e) (GN := GNF e)
-        (RN := RNF e) le_rfl le_rfl (inv κ (rbF e) B) sz (hsucc κ (rbF e) B)
-        (fun t q' s y ht hqL hs hy => hstep κ (rbF e) B t C nizkBackPort q' s y ht hqL hs hy)
-        (fun t q' s ht hqL hs => ?_) (fun jq s y hqL hy => ?_) q sP sN
-        (Nat.add_comm rem _ ▸ hj) hP hN hsz)
-      (hZ κ e.aux) sP0 sN0 ⟨0, by omega, hinit κ (rbF e) B C sP0 hsP0,
-        hsN0_eq ▸ Internal.nizkStateBounded_init cfg.proofBound κ,
-        by simpa [sz, SN0F, kC] using hNinit κ C sN0 hsN0⟩
-    · have hsPL := hlen κ (rbF e) B t s ht hs
-      obtain ⟨hqs, hrep⟩ := hact ⟨κ, rbF e, C⟩ q' s
-      have hMle : gluePoly cH dH (4 * κ + 4 * rbF e + 2 * kC + 4 * Nat.card iE.Channel +
-          2 * (iE.request q').length + (Internal.encVOLEACTState cfg n certA s).length + 8) ≤
-          QPF e := gluePoly_mono_right cH dH (by
-            dsimp only [iE, B, κ] at hqL hsPL ⊢
-            omega)
-      exact ⟨hqs.mono fun _ h => h.trans hMle, fun y hy => (hrep y hy).trans hMle⟩
-    · obtain ⟨hr, hg⟩ := hNact ⟨κ, e.replyBound, C⟩ jq s y hy
-      dsimp only [GNF, RNF, iJ, kC, sz, B, κ, WordInterface.protocol, WordInterface.exec,
-        nizkRoutedNetPort, nizkPartyPort] at hqL hr hg ⊢
-      exact ⟨hg.trans (Nat.add_le_add_left (gluePoly_mono_right cNG dNG (by omega)) _), fun hsL =>
-        hr.trans (gluePoly_mono_right cNH dNH (by omega))⟩
+      jinv (fun rem q sP sN ⟨j, hj, hP, hN⟩ =>
+        Internal.voleACT_joint_step cfg C (QP := QPF e) le_rfl (inv κ (B + 5) B)
+          (hsucc κ (B + 5) B)
+          (fun t q' s ht hns hqL hs => hstep κ (B + 5) B t C nizkBackPort q' s ht hns hqL hs)
+          q sP sN (Nat.add_comm rem _ ▸ hj) hP hN)
+      (hZ κ e.aux) sP0 sN0 ⟨0, by omega, hinit κ (B + 5) B C sP0 hsP0,
+        hsN0_eq ▸ Internal.nizkStateBounded_init B (QPF e + B) κ⟩
 
-/-- Library theorem (no cited result): reachable `ReplyCap` for the routed `fnizk` subroutine
-against `absorbHybrid C (voleACTHybrid cfg n) Z'` for every `HasPolyRequestCost` outer environment
-`Z'`. -/
-theorem replyCap_fnizk_absorbHybrid_voleACT_of_cost (cfg : VOLEACTConfig) (n : ℕ)
+private theorem replyCap_fnizk_absorbHybrid_voleACT_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     (C : Finset (Fin (n + 1)))
     (Z' : Environment (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (ACTFullNetQ n))
@@ -610,25 +484,14 @@ theorem replyCap_fnizk_absorbHybrid_voleACT_of_cost (cfg : VOLEACTConfig) (n : �
           cfg.proofBound).toProtocol κ set))
       WordInterface.empty (nizkPartyPort n) (nizkRoutedNetPort n) C
       (absorbHybrid C (voleACTHybrid cfg n) Z') := by
-  obtain ⟨cap, hcap, hjoint⟩ := voleACT_joint_replyCap_of_cost cfg n
-    hnull hmax hctx hstmt hwit hproof hreq hrep C Z' hCost
+  obtain ⟨cap, hcap, hjoint⟩ := voleACT_joint_replyCap_of_cost cfg n hnull C Z' hCost
   refine ⟨cap, hcap, fun e State oracle sO sN hsN => ?_⟩
   exact (RepliesFitPost.sample_bind (post := fun _ _ => True) fun sP hsP =>
     RepliesFitPost.map (f := Prod.fst) (post := fun _ _ => True)
       (hjoint e sP sN hsP hsN).1).1 State oracle sO
 
-/-- Library theorem (no cited result): steadiness-free reachable `Computational.ProtocolCap` for
-`voleACTProtocol cfg n` under `AdversaryRequestCostBounded` and `HasPolyRequestCost` (requires
-neither `A.IsPPT`, `Z.IsPPT`, nor `SteadyAdversaryAdmissible`). -/
-theorem protocolCap_voleACTProtocol_of_cost (cfg : VOLEACTConfig) (n : ℕ)
+private theorem protocolCap_voleACTProtocol_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     (hA_cost : AdversaryRequestCostBounded (actRealNetPort n) control A)
@@ -636,8 +499,8 @@ theorem protocolCap_voleACTProtocol_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hZ_cost : HasPolyRequestCost (actPartyPort n) control Z) :
     Computational.ProtocolCap (actPartyPort n) (actFullNetPort n)
       (voleACTProtocol cfg n) A C Z := by
-  obtain ⟨cap, hcap, hjoint⟩ := voleACT_joint_replyCap_of_cost cfg n
-    hnull hmax hctx hstmt hwit hproof hreq hrep C (absorbAdversary C A Z)
+  obtain ⟨cap, hcap, hjoint⟩ := voleACT_joint_replyCap_of_cost cfg n hnull C
+    (absorbAdversary C A Z)
     (hasPolyRequestCost_absorbAdversary (actPartyPort n) (actRealNetPort n) control hA_cost C Z
       hZ_cost)
   refine ⟨cap, hcap, fun e State oracle sO => ?_⟩
@@ -661,16 +524,12 @@ theorem protocolCap_voleACTProtocol_of_cost (cfg : VOLEACTConfig) (n : ℕ)
 
 /-- Library theorem (no cited result): steadiness-free reachable `Computational.ExecCap` for
 `voleACTProtocol cfg n` for every strict-PPT `AdversaryRequestCostBounded` adversary `A` and
-`HasPolyRequestCost` environment `Z` (does not require `Z.IsPPT` or `SteadyAdversaryAdmissible`). -/
+`HasPolyRequestCost` environment `Z`. Requires only `IsPPTOn` for `cfg.nullifierSample` — no
+computability assumptions on `cfg.maxCredit`, `cfg.ctxBound`, `cfg.stmtBound`, `cfg.witBound`,
+`cfg.proofBound`, `cfg.anonReqBound`, or `cfg.anonRepBound`, and neither `Z.IsPPT` nor
+`SteadyAdversaryAdmissible`. -/
 theorem execCap_voleACTProtocol_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     (hA : A.IsPPT (actRealNetPort n) control)
@@ -680,8 +539,7 @@ theorem execCap_voleACTProtocol_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
       (voleACTProtocol cfg n) A C Z :=
   ⟨(hA.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C Z hZ_cost,
-    protocolCap_voleACTProtocol_of_cost cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
-      control hA_cost C Z hZ_cost⟩
+    protocolCap_voleACTProtocol_of_cost cfg n hnull control hA_cost C Z hZ_cost⟩
 
 /-- Library theorem (no cited result): the untruncated real UC execution
 `exec (voleACTProtocol cfg n) A C Z` has a uniform strict-PPT output law in `(1^κ, z)` for every
@@ -695,8 +553,8 @@ theorem isPPT_real_exec_voleACT_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
     (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
     (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
+    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encNat)
+    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     (hA : A.IsPPT (actRealNetPort n) control)
@@ -709,8 +567,7 @@ theorem isPPT_real_exec_voleACT_of_cost (cfg : VOLEACTConfig) (n : ℕ)
     nizkBackPort control hA hA_cost C hZ hZ_cost
   have hN := (fnizk_actNIZKRel_isPPT cfg n hmax hstmt hwit hproof).toProtocol.corruptRouter
     (WordPort.computable_partyIndex nizkInputPort)
-  have hcap := replyCap_fnizk_absorbHybrid_voleACT_of_cost cfg n
-    hnull hmax hctx hstmt hwit hproof hreq hrep C (absorbAdversary C A Z)
+  have hcap := replyCap_fnizk_absorbHybrid_voleACT_of_cost cfg n hnull C (absorbAdversary C A Z)
     (hasPolyRequestCost_absorbAdversary (actPartyPort n) (actRealNetPort n) control hA_cost C Z
       hZ_cost)
   refine (hInner.isPPT_run_of_reachable hN C hcap).congr fun κ z => congrArg ProbComp.eval ?_

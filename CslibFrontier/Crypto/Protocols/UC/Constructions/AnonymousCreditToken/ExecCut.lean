@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Execution-Capped Hardening (`Profile.execCut`) and Separations for VOLE-ACT
@@ -37,14 +38,17 @@ theorems here are original library infrastructure (not cited theorems of `[VOLEA
   nullifier-reuse linkability across retries and concurrent spends, and (7) non-confidential
   `fanon`/`fnizk` transport, in-flight replay, and client change-opening drop on rejection. This
   module lifts the exact advantage-`1` separations of `Concrete.lean` for Differences #1 and #5 to
-  uniform strict-PPT `¬ Close`, `¬ EmulatesOn` (from both `voleACTExecCutSource` and
-  `voleACTExecCutTarget` to any target profile), `¬ BoundedEmulation`, and concrete
-  `RuntimeBudget` `¬ ConcreteEmulates` (for every error `< 1`).
+  computability-free `¬ EmulatesOn` (from the intersected source profile
+  `(voleACTExecCutSource n control).andTester (ExecCap ...)` to any target profile, subsuming
+  `voleACTExecCutSource`, `voleACTExecCutTarget`, `Profile.all`, and `BoundedEmulation` via
+  `EmulatesOn.mono`) and concrete `RuntimeBudget` `¬ ConcreteEmulates` (for every error `< 1`).
 * **No universal-state `Protocol.IsPPT` is asserted or refuted** for `voleACTHybrid` or
   `voleACTProtocol` (see `Certificates.lean`; left open under `#8377`). Instead,
-  `voleACTExecCutTarget_tests_of_source` and `isPPT_real_exec_voleACT_execCut` obtain `ExecCap` and
-  a closed untruncated `IsPPT encBool` output law from `Certificates.lean` under explicit
-  configuration computability hypotheses (no `Prop`-valued bundling structures).
+  `voleACTExecCutTarget_tests_of_source` obtains `ExecCap` from `Certificates.lean` assuming only
+  `IsPPTOn` for `cfg.nullifierSample` (no computability assumptions on `VOLEACTConfig` admission
+  bounds), and `isPPT_real_exec_voleACT_execCut` obtains a closed untruncated `IsPPT encBool`
+  output law under explicit configuration computability hypotheses (no `Prop`-valued bundling
+  structures).
 * **No global `Machine.IsReplyBounded`:** both `voleACTProtocol` and `fact` fail state-independent
   `Machine.IsReplyBounded` (`not_isReplyBounded_voleACTProtocol`, `not_isReplyBounded_fact`), so
   reachable `ExecCap` profiles are required.
@@ -52,18 +56,17 @@ theorems here are original library infrastructure (not cited theorems of `[VOLEA
   `execCap_fact_of_cost` hold for arbitrary `maxCredit` and `ctxBound` (without computability
   assumptions, `Environment.IsPPT`, or `SteadyAdversaryAdmissible`) via a direct step-indexed
   `ACTState` invariant in the privately imported internal FactBounds module.
-* **Request-cost admission and `#10521` echo-doubling separations:** `voleACTExecCutSource`
+* **Request-cost admission and `#10521` `ProtocolCap` separation:** `voleACTExecCutSource`
   requires `AdversaryRequestCostBounded` on adversaries and `HasPolyRequestCost` on environments
   (both quantify over all states/untruncated replies, excluding reply-amplifying request growth,
-  without requiring `SteadyAdversaryAdmissible`). Both `#10521` boundaries are proved sharp:
-  `act_echoDoubling_adversaryCap_separation` exhibits a stateless steady strict-PPT doubling
-  adversary and strict-PPT looping environment admitted by `Profile.all` that fail `AdversaryCap`
-  (hence are rejected by `voleACTExecCutSource`, `voleACTExecCutTarget`, and `factExecCutTarget`),
-  and `fact_pollDoubling_protocolCap_separation` exhibits a stateless strict-PPT, globally
-  reply-bounded simulator `factPollDoublingSim` and `1`-query `HasPolyRequestCost` environment
-  admitted by `(Profile.all (actIdealNetPort n)).withAdversaryCap` that violate `ProtocolCap` on
-  `fact` (even at `ctxBound = 0`, whenever `client ≠ 0`, `client ∈ C`, and `2 ≤ maxCredit κ`
-  infinitely often) by repeatedly polling `openIssueViews` and duplicating the pending count.
+  without requiring `SteadyAdversaryAdmissible`). The `fact`-specific `ProtocolCap` boundary is
+  proved sharp here: `fact_pollDoubling_protocolCap_separation` exhibits a stateless strict-PPT,
+  globally reply-bounded simulator `factPollDoublingSim` and `1`-query `HasPolyRequestCost`
+  environment admitted by `(Profile.all (actIdealNetPort n)).withAdversaryCap` that violate
+  `ProtocolCap` on `fact` (even at `ctxBound = 0`, whenever `client ≠ 0`, `client ∈ C`, and
+  `2 ≤ maxCredit κ` infinitely often) by repeatedly polling `openIssueViews` and duplicating the
+  pending count. (The protocol-agnostic `AdversaryCap` echo-doubling witness is kept as a private
+  test in the UCVOLEACTProtocol test module, matching sibling UC modules.)
 * **Underlying UC model:** fixed `n + 1` parties, static corruption `C : Finset (Fin (n + 1))`,
   pull-based scheduling, uniform strict-PPT auxiliary-input samplers, embedded `fanon` (not
   directly replaceable via `UC.compose`) vs. composed `fnizk`. No equivalence to the interactive
@@ -76,11 +79,8 @@ theorems here are original library infrastructure (not cited theorems of `[VOLEA
 * `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTExecCutTarget`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.factExecCutTarget`: canonical `Profile.execCut` profiles for
   `voleACTProtocol` and `fact`.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.actDoubleAdv`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.actEchoEnv`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.actSinglePingEnv`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.factPollDoublingSim`: `#10521` echo-doubling separation
-  witnesses.
+* `Cslib.Crypto.Protocols.UC.VOLEACT.factPollDoublingSim`: `#10521` `ProtocolCap` separation
+  witness on `fact`.
 
 ## Main results
 
@@ -95,34 +95,21 @@ theorems here are original library infrastructure (not cited theorems of `[VOLEA
   closed strict-PPT execution.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.not_isReplyBounded_voleACTProtocol`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.not_isReplyBounded_fact`: failure of global reply bounds.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.voleACT_spendAuthSoundness_execCut`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.voleACT_spendAuthSoundness_succWithin_execCut`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.fact_spendOrderSwap_indistinguishable_ppt`: PPT-lifted `(V4)`
-  spend-authorization soundness and `fact` spend-order anonymity.
+* `Cslib.Crypto.Protocols.UC.VOLEACT.voleACT_spendAuthSoundness_execCut`: PPT-lifted `(V4)`
+  spend-authorization soundness on `voleACTExecCutSource`.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.actImmediateIssueEnv_isPPT`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.actImmediateIssueEnv_hasPolyRequestCost`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.actImmediateIssueEnv_tests_execCutSource`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_isPPT`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_hasPolyRequestCost`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_tests_execCutSource`: PPT and cost certificates
+  `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_hasPolyRequestCost`: PPT and cost certificates
   for the Difference #1 and #5 distinguishing environments.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.not_close_voleACT_fact_immediateIssue`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_immediateIssue`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_execCut_immediateIssue`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_boundedEmulation_voleACT_fact_immediateIssue`,
+* `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_execCut_immediateIssue`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.exists_runtimeBudget_not_concreteEmulates_immediateIssue`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_close_voleACT_fact_stmtBound`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_stmtBound`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_execCut_stmtBound`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_boundedEmulation_voleACT_fact_stmtBound`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.exists_runtimeBudget_not_concreteEmulates_stmtBound`:
-  PPT-lifted asymptotic and concrete `RuntimeBudget` UC separations (Differences #1 and #5).
-* `Cslib.Crypto.Protocols.UC.VOLEACT.actEchoEnv_isPPT`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.act_echoDoubling_adversaryCap_separation`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.factPollDoublingSim_isPPT`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.not_protocolCap_factPollDoublingSim`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.fact_pollDoubling_protocolCap_separation`: `#10521`
-  echo-doubling separations on both `AdversaryCap` and `ProtocolCap`.
+  computability-free asymptotic `¬ EmulatesOn` and concrete `RuntimeBudget` UC separations
+  (Differences #1 and #5).
+* `Cslib.Crypto.Protocols.UC.VOLEACT.fact_pollDoubling_protocolCap_separation`: `#10521`
+  `ProtocolCap` poll-doubling separation on `fact`.
 
 ## References
 
@@ -176,24 +163,17 @@ theorem voleACTExecCutSource_eligible_dummy (n : ℕ) :
 
 /-- Library theorem (no cited result): every `(A, C, Z)` eligible and admitted under
 `voleACTExecCutSource` is admitted by `voleACTExecCutTarget cfg n control` (carries `ExecCap` on
-`voleACTProtocol cfg n`), without requiring `SteadyAdversaryAdmissible`. -/
+`voleACTProtocol cfg n`), requiring only `IsPPTOn` for `cfg.nullifierSample` and no computability
+assumptions on `VOLEACTConfig` admission bounds or `SteadyAdversaryAdmissible`. -/
 theorem voleACTExecCutTarget_tests_of_source (cfg : VOLEACTConfig) (n : ℕ)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     (hA : (voleACTExecCutSource n control).Eligible control A)
     (C : Finset (Fin (n + 1))) {Z : Environment (n + 1) ACTInput (ACTOutput n) Q R}
     (hZ : (voleACTExecCutSource n control).Tests (actPartyPort n) control A C Z) :
     (voleACTExecCutTarget cfg n control).Tests (actPartyPort n) control A C Z :=
-  ⟨hZ.1, execCap_voleACTProtocol_of_cost cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
-    control hA.1 hA.2 C Z hZ.2⟩
+  ⟨hZ.1, execCap_voleACTProtocol_of_cost cfg n hnull control hA.1 hA.2 C Z hZ.2⟩
 
 /-- Library theorem (no cited result): every `(A, C, Z)` eligible and admitted under
 `voleACTExecCutSource` yields a closed untruncated `IsPPT encBool` output law for
@@ -205,8 +185,8 @@ theorem isPPT_real_exec_voleACT_execCut (cfg : VOLEACTConfig) (n : ℕ)
     (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
     (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
     (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
+    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encNat)
+    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     (hA : (voleACTExecCutSource n control).Eligible control A)
@@ -380,43 +360,28 @@ private def pureStatelessAdv (n : ℕ) {NQ NR Q R : Type} (f : Q → R) :
     init := pure PUnit.unit
     handle := fun q => pure (f q) }
 
-private theorem pureStatelessAdv_steady {n : ℕ} {NQ NR Q R : Type}
-    (net : WordPort NQ NR) (control : WordPort Q R) {f : Q → R}
-    (hf : ComputableInPolyTime (fun w => control.reply (f (control.queryDecoder.decode w)))
-      encBits encBits) :
-    SteadyAdversaryAdmissible net control (pureStatelessAdv n f) := by
+private theorem constAdv_eligible (n : ℕ) {Q R : Type} (control : WordPort Q R) :
+    let A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R :=
+      pureStatelessAdv n fun _ => control.replyDecoder.decode []
+    (voleACTExecCutSource n control).Eligible control A := by
   let EArg := encHandlerCall (encPPTParam (n + 1)) (encFinite Unit) encBits
-  have hreq : ComputableInPolyTime
-      ((fun ⟨_, ⟨_, w⟩, _⟩ => w) : PPTParam (n + 1) × (Unit × List Bool) × List Bool → List Bool)
-      EArg encBits := by
-    realize_ppt [EArg, encHandlerCall]
-  have hout := (hf.comp hreq).prod
-    (ComputableInPolyTime.const (encIn := EArg) (encOut := encBits) [])
+  let r0 := control.reply (control.replyDecoder.decode [])
   refine ⟨⟨{
     codec := fun _ _ => punitWordCodec
     init := (ComputableInPolyTime.const (encIn := encPPTParam (n + 1)) (encOut := encBits)
       []).isPPTOn
-    handle := hout.isOraclePPTOn.of_eq fun ⟨_, ⟨_, _⟩, _⟩ => by
+    handle := (ComputableInPolyTime.const (encIn := EArg) (encOut := encProd encBits encBits)
+      (r0, [])).isOraclePPTOn.of_eq fun ⟨_, ⟨_, _⟩, _⟩ => by
       simp only [wordHandle, pureStatelessAdv, punitWordCodec, WordInterface.net, StateT.run_pure,
-        ProbOracleComp.lowerWith_pure, Function.comp_apply]
+        ProbOracleComp.lowerWith_pure]
       rfl
     normalize := ComputableInPolyTime.const []
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
     preserve := fun _ _ _ _ hm => by
       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hm
-      exact Nat.le_refl 0 }, fun _ _ _ => le_rfl⟩,
-    ⟨fun _ _ => 0, ComputableInPolyTime.const 0, fun _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩⟩
-
-private theorem constAdv_eligible (n : ℕ) {Q R : Type} (control : WordPort Q R) :
-    let A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R :=
-      pureStatelessAdv n fun _ => control.replyDecoder.decode []
-    (voleACTExecCutSource n control).Eligible control A := by
-  have hs := pureStatelessAdv_steady (n := n) (actRealNetPort n) control
-    (f := fun _ => control.replyDecoder.decode [])
-    (ComputableInPolyTime.const (control.reply (control.replyDecoder.decode [])))
-  obtain ⟨cert, _⟩ := hs.steady
-  exact ⟨⟨cert⟩, hs.requestCostBounded⟩
+      exact Nat.le_refl 0 }⟩,
+    ⟨fun _ _ => 0, PolyBounded.const 0, fun _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩⟩
 
 private theorem isOraclePPTOn_constPartyQuery {n : ℕ} {Q R α : Type}
     (control : WordPort Q R) {ea : α ↪ List Bool} {lim : α → ℕ}
@@ -488,7 +453,7 @@ private theorem exists_runtimeBudget_not_concreteEmulates_of_adv {n : ℕ} {Q R 
   simp only [sampled, draw, ProbComp.eval_pure, PMF.pure_bind, hadv κ hP _ S] at hb
   exact not_lt_of_ge hb hε
 
-/-! ### 5. PPT-lifted `(V4)` spend-authorization soundness and `fact` spend-order anonymity -/
+/-! ### 5. PPT-lifted `(V4)` spend-authorization soundness -/
 
 /-- Library theorem (no cited result): PPT-lifted `(V4)` spend-authorization soundness on
 `voleACTExecCutSource`. For every eligible `A` and admitted `Z`, appending the final issuer
@@ -503,8 +468,8 @@ theorem voleACT_spendAuthSoundness_execCut (cfg : VOLEACTConfig) (n : ℕ)
     (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
     (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
     (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
+    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encNat)
+    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     (hA : (voleACTExecCutSource n control).Eligible control A)
@@ -538,56 +503,12 @@ theorem voleACT_spendAuthSoundness_execCut (cfg : VOLEACTConfig) (n : ℕ)
   have hsrc : (voleACTExecCutSource n control).Tests (actPartyPort n) control A C Zpoll :=
     ⟨hZp_ppt, hZp_cost⟩
   refine ⟨hsrc,
-    voleACTExecCutTarget_tests_of_source cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
-      control hA C hsrc,
+    voleACTExecCutTarget_tests_of_source cfg n hnull control hA C hsrc,
     isPPT_real_exec_voleACT_execCut cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
       control hA C hsrc,
     fun κ z => le_antisymm
       (voleACT_spendAuthSoundness_succWithin cfg n A C z
         (fun _ (_ : Unit) _ => True) κ () _ trivial) zero_le⟩
-
-/-- Library theorem (no cited result): `Game.SuccWithin` specialization of
-`voleACT_spendAuthSoundness_succWithin` (error `0`) to unit-projected environments admitted by
-`voleACTExecCutSource n control`. -/
-theorem voleACT_spendAuthSoundness_succWithin_execCut (cfg : VOLEACTConfig) (n : ℕ)
-    {Q R : Type} (control : WordPort Q R)
-    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R)
-    (C : Finset (Fin (n + 1))) (z : List Bool) :
-    Game.SuccWithin (voleACTSpendAuthGame cfg n A C z)
-      (fun _ (_ : Unit) env =>
-        ∃ Z : Environment (n + 1) ACTInput (ACTOutput n) Q R,
-          (voleACTExecCutSource n control).Tests (actPartyPort n) control A C Z ∧
-          env = fun κ z' => Z κ z' *> pure ())
-      (fun _ _ => 0) :=
-  voleACT_spendAuthSoundness_succWithin cfg n A C z _
-
-/-- Library theorem (no cited result): asymptotic `Game.Indistinguishable` lift of
-`fact_spendOrderSwap_indistinguishableWithin` over uniform strict-PPT `FactPollSpendOnly`
-distinguishing suffixes on `actPartyPort n` / `actIdealNetPort n` (exact advantage `0`, hence
-negligible). -/
-theorem fact_spendOrderSwap_indistinguishable_ppt (maxCredit ctxBound : ℕ → ℕ) {n : ℕ}
-    (C : Finset (Fin (n + 1))) (s₀ : ACTState n) (i j : Fin (n + 1)) (nid₁ nid₂ : ℕ)
-    (ctx : List Bool) (debit : ℕ) (z : List Bool)
-    (hfresh : ∀ e ∈ s₀.spendReqs, ∀ u c d, e.phase = .pending u c d → u ≠ nid₁ ∧ u ≠ nid₂) :
-    Game.Indistinguishable
-      (factSpendOrderGame maxCredit ctxBound C s₀ i j nid₁ nid₂ ctx debit false z)
-      (factSpendOrderGame maxCredit ctxBound C s₀ i j nid₁ nid₂ ctx debit true z)
-      (fun Z : Environment (n + 1) ACTInput (ACTOutput n)
-          (RoutedNetQ (n + 1) ACTInput ACTBackQ) (RoutedNetR (ACTOutput n) (ACTBackR n)) =>
-        Z.IsPPT (actPartyPort n) (actIdealNetPort n) ∧
-          ∀ κ, OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) FactPollSpendOnly) (Z κ z)) := by
-  intro Z ⟨_, honly⟩
-  have hw := fact_spendOrderSwap_indistinguishableWithin maxCredit ctxBound C s₀ i j nid₁ nid₂
-    ctx debit z (fun κ (_ : Unit) prog =>
-      OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) FactPollSpendOnly) (prog κ z))
-    (fun _ _ _ h => h) hfresh
-  have hzero : (fun κ => Game.advantage
-      (factSpendOrderGame maxCredit ctxBound C s₀ i j nid₁ nid₂ ctx debit false z Z κ)
-      (factSpendOrderGame maxCredit ctxBound C s₀ i j nid₁ nid₂ ctx debit true z Z κ)) =
-      fun _ => 0 :=
-    funext fun κ => le_antisymm (hw κ () Z (honly κ)) zero_le
-  rw [hzero]
-  simp
 
 /-! ### 6. PPT-lifted UC realizability separations (Differences #1 and #5) -/
 
@@ -621,16 +542,6 @@ theorem actImmediateIssueEnv_hasPolyRequestCost (n : ℕ) {Q R : Type} (control 
       (Sum.inr (Sum.inl q2))).bind fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by simp [iE])
 
-/-- Library theorem (no cited result): `actImmediateIssueEnv` is admitted by
-`voleACTExecCutSource n control` for every adversary `A` and corruption set `C`. -/
-theorem actImmediateIssueEnv_tests_execCutSource (n : ℕ) {Q R : Type} (control : WordPort Q R)
-    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R)
-    (C : Finset (Fin (n + 1))) (client : Fin (n + 1)) (ctx : List Bool) (amt : ℕ) :
-    (voleACTExecCutSource n control).Tests (actPartyPort n) control A C
-      (actImmediateIssueEnv n client ctx amt) :=
-  ⟨actImmediateIssueEnv_isPPT n control client ctx amt,
-    actImmediateIssueEnv_hasPolyRequestCost n control client ctx amt⟩
-
 /-- Library theorem (no cited result): `actIssueAckEnv` is uniform strict PPT over any control port
 `control`. -/
 theorem actIssueAckEnv_isPPT (n : ℕ) {Q R : Type} (control : WordPort Q R)
@@ -652,91 +563,139 @@ theorem actIssueAckEnv_hasPolyRequestCost (n : ℕ) {Q R : Type} (control : Word
     (Sum.inr (Sum.inl q1))).bind fun _ =>
     OracleComp.IsCostBounded.pure _ 0).mono (by simp [iE])
 
-/-- Library theorem (no cited result): `actIssueAckEnv` is admitted by
-`voleACTExecCutSource n control` for every adversary `A` and corruption set `C`. -/
-theorem actIssueAckEnv_tests_execCutSource (n : ℕ) {Q R : Type} (control : WordPort Q R)
-    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R)
-    (C : Finset (Fin (n + 1))) (client : Fin (n + 1)) (ctx : List Bool) (amt : ℕ) :
-    (voleACTExecCutSource n control).Tests (actPartyPort n) control A C
-      (actIssueAckEnv n client ctx amt) :=
-  ⟨actIssueAckEnv_isPPT n control client ctx amt,
-    actIssueAckEnv_hasPolyRequestCost n control client ctx amt⟩
+private theorem voleACT_init_issueReq_support {cfg : VOLEACTConfig} {n κ b : ℕ}
+    {C : Finset (Fin (n + 1))} {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
+    (ctx : List Bool) (amt : ℕ) {sP : VOLEACTState n} {sN : NIZKState n}
+    (hsec : sP.secParam = κ) (hci : sP.clientIssues = []) (hii : sP.issuerIssues = [])
+    {y : Option (ACTOutput n) × (VOLEACTState n × NIZKState n)}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
+      (((corruptRouter C (voleACTProtocol cfg n κ C)).handle
+        (.inl (client, .issueReq ctx amt))).run (sP, sN)))) :
+    (y.1 = none ∨ y.1 = some (.issueId 0)) ∧ y.2.1.issuerIssues = [] := by
+  let P := corruptRouter C ((fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound
+    cfg.witBound cfg.proofBound).toProtocol κ C)
+  let sN0 : P.State := sN
+  let f : (Option (ACTOutput n) × VOLEACTState n) × P.State →
+      Option (ACTOutput n) × VOLEACTState n × NIZKState n := fun p => (p.1.1, (p.1.2, p.2))
+  have hhd : ((corruptRouter C (voleACTProtocol cfg n κ C)).handle
+      (.inl (client, .issueReq ctx amt))).run (sP, sN) =
+      f <$> P.runFrom (liftParty (if sP.secParam = κ then
+        (voleACTOnInput cfg client (.issueReq ctx amt)).run sP else pure (none, sP))) sN0 := by
+    simp only [corruptRouter, hcC, ↓reduceIte]
+    rfl
+  rw [hhd] at hy
+  have hy' : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
+      (f <$> P.runFrom (liftParty (if sP.secParam = κ then
+        (voleACTOnInput cfg client (.issueReq ctx amt)).run sP else pure (none, sP))) sN0)) := hy
+  rw [ProbOracleComp.lowerWith_map] at hy'
+  obtain ⟨⟨⟨r, sP'⟩, sN'⟩, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy'
+  simp only [hsec, ↓reduceIte, voleACTOnInput, StateT.run, hc0] at hz
+  split_ifs at hz
+  · simp only [liftParty_bind, liftParty_pure, Machine.runFrom_bind, Machine.runFrom_pure] at hz
+    obtain ⟨_, _, hz⟩ := WordInterface.mem_lowerWith_bind_iff.mp hz
+    obtain ⟨_, _, hz⟩ := WordInterface.mem_lowerWith_bind_iff.mp hz
+    obtain ⟨⟨out, _⟩, _, hz⟩ := WordInterface.mem_lowerWith_bind_iff.mp hz
+    have heq := WordInterface.eq_of_mem_lowerWith_pure hz
+    rcases out with _ | (_ | _ | _ | _) <;>
+      simp only [Prod.mk.injEq] at heq <;>
+      rcases heq with ⟨⟨rfl, rfl⟩, _⟩ <;>
+      simp [f, hci, hii]
+  · rw [liftParty_pure, Machine.runFrom_pure] at hz
+    have heq := WordInterface.eq_of_mem_lowerWith_pure hz
+    cases heq
+    exact ⟨Or.inl rfl, hii⟩
 
-/-- Library theorem (no cited result): Difference #1 asymptotic `¬ Close` separation between
-`voleACTProtocol` and `fact` on `actImmediateIssueEnv` for every `A` and `S` whenever `(ctx, amt)`
-is admissible under `fact` infinitely often. -/
-theorem not_close_voleACT_fact_immediateIssue (cfg : VOLEACTConfig) {n : ℕ} {Q R : Type}
-    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R)
-    (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) Q R)
-    (C : Finset (Fin (n + 1))) (h0C : (0 : Fin (n + 1)) ∉ C)
-    {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
-    {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
-    (hfreq : ∃ᶠ κ in Filter.atTop, ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ) :
-    ¬ Close (exec (voleACTProtocol cfg n) A C (actImmediateIssueEnv n client ctx amt))
-      (exec (fact n cfg.maxCredit cfg.ctxBound).toProtocol S C
-        (actImmediateIssueEnv n client ctx amt)) :=
-  not_close_of_freq_adv_eq_one <| hfreq.mono fun _ ⟨hctx, hamt₂⟩ =>
-    advantage_voleACT_vs_fact_immediateIssue_eq_one cfg A S C h0C hc0 hcC hctx hamt₁ hamt₂ []
+private theorem protocolCap_constAdv_issue (cfg : VOLEACTConfig) {n : ℕ} {Q R : Type}
+    (control : WordPort Q R) (C : Finset (Fin (n + 1))) {client : Fin (n + 1)}
+    (hc0 : client ≠ 0) (hcC : client ∉ C) (ctx : List Bool) (amt : ℕ) (poll : Bool) :
+    ProtocolCap (actPartyPort n) (actFullNetPort n) (voleACTProtocol cfg n)
+      (pureStatelessAdv n fun _ : Q => control.replyDecoder.decode []) C
+      (if poll then actImmediateIssueEnv n client ctx amt
+        else actIssueAckEnv n client ctx amt) := by
+  let L := max ((actPartyPort n).reply none).length
+    ((actPartyPort n).reply (some (.issueId 0))).length
+  have hnone : ((actPartyPort n).reply none).length ≤ L := le_max_left _ _
+  have hzero : ((actPartyPort n).reply (some (.issueId 0))).length ≤ L := le_max_right _ _
+  refine ⟨fun _ => L, ComputableInPolyTime.const L, fun e State oracle sO s0 hs0 => ?_⟩
+  rcases s0 with ⟨sP0, sN0⟩
+  have hsP0 : sP0.secParam = e.secParam ∧ sP0.clientIssues = [] ∧ sP0.issuerIssues = [] := by
+    let Finit : ProbComp (NIZKState n) :=
+      ((fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
+        cfg.proofBound).toProtocol e.secParam C).init
+    have h0 : ((sP0, sN0) : VOLEACTState n × NIZKState n) ∈
+        (ProbComp.eval (do
+          let a ← Finit
+          let b ← voleACTInit cfg n e.secParam C
+          pure (b, a))).support := hs0
+    supp_cases h0 with ⟨_, _, sP, hsP, heq⟩
+    cases heq
+    dsimp only [voleACTInit] at hsP
+    supp_cases hsP with ⟨_, _, hbr⟩
+    split_ifs at hbr <;> supp_cases hbr <;> exact ⟨rfl, rfl, rfl⟩
+  let m := corruptRouter C (voleACTProtocol cfg n e.secParam C)
+  have hstep1 : ∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty e.replyBound
+      ((m.handle (.inl (client, .issueReq ctx amt))).run (sP0, sN0))),
+      ((actPartyPort n).reply y.1).length ≤ L ∧ y.2.1.issuerIssues = [] := fun y hy => by
+    obtain ⟨hr, hi⟩ := voleACT_init_issueReq_support hc0 hcC ctx amt hsP0.1 hsP0.2.1 hsP0.2.2 hy
+    exact ⟨hr.elim (fun h => h ▸ hnone) (fun h => h ▸ hzero), hi⟩
+  cases poll <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, absorbAdversary, Machine.link, actIssueAckEnv,
+      actImmediateIssueEnv, queryParty, pureStatelessAdv, liftAdversary, Machine.liftRight,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, ProbOracleComp.sample_pure,
+      StateT.run, map_bind, map_pure, pure_bind]
+  · exact .query (fun ⟨y, _⟩ hy => (hstep1 y (ProbOracleComp.mem_support_of_mem oracle hy)).1)
+      (fun ⟨y, sO'⟩ _ => RepliesFitOn.pure (m := m) y.1.isSome y.2 sO')
+  · refine .query (fun ⟨y, _⟩ hy => (hstep1 y (ProbOracleComp.mem_support_of_mem oracle hy)).1)
+      (fun ⟨⟨_, sP1, sN1⟩, sO'⟩ hy => ?_)
+    have hii1 : sP1.issuerIssues = [] :=
+      (hstep1 _ (ProbOracleComp.mem_support_of_mem oracle hy)).2
+    have hpoll : (m.handle (.inl (0, .pollPendingIssue))).run (sP1, sN1) =
+        pure (none, (sP1, sN1)) := by
+      let P := corruptRouter C ((fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound
+        cfg.witBound cfg.proofBound).toProtocol e.secParam C)
+      by_cases h0C : (0 : Fin (n + 1)) ∈ C
+      · simp only [m, corruptRouter, h0C, ↓reduceIte]
+        rfl
+      · simp only [m, corruptRouter, h0C, ↓reduceIte]
+        have hnp : sP1.nextPendingIssue = none := by simp [VOLEACTState.nextPendingIssue, hii1]
+        change (fun p : (Option (ACTOutput n) × VOLEACTState n) × P.State => (p.1.1, (p.1.2, p.2)))
+          <$> P.runFrom (liftParty (if sP1.secParam = e.secParam then
+            pure (sP1.nextPendingIssue, sP1) else pure (none, sP1))) sN1 = _
+        rw [hnp, ite_self]
+        rfl
+    refine .query (fun ⟨y2, _⟩ hy2 => ?_)
+      (fun ⟨y2, sO''⟩ _ => RepliesFitOn.pure (m := m) y2.1.isSome y2.2 sO'')
+    have hm2 := ProbOracleComp.mem_support_of_mem oracle hy2
+    rw [hpoll] at hm2
+    exact WordInterface.eq_of_mem_lowerWith_pure hm2 ▸ hnone
 
-/-- Library theorem (no cited result): Difference #1 `¬ EmulatesOn` separation from
-`voleACTExecCutSource n control` to any target profile `t` (no computability hypotheses on `cfg`).
--/
-theorem not_emulatesOn_voleACT_fact_immediateIssue (cfg : VOLEACTConfig) {n : ℕ} {Q R : Type}
-    (control : WordPort Q R)
-    (t : Profile (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) Q R)
-    (C : Finset (Fin (n + 1))) (h0C : (0 : Fin (n + 1)) ∉ C)
-    {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
-    {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
-    (hfreq : ∃ᶠ κ in Filter.atTop, ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ) :
-    ¬ EmulatesOn (actPartyPort n) control (voleACTExecCutSource n control) t
-      (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun hem => by
-  obtain ⟨S, w⟩ := hem _ (constAdv_eligible n control)
-  exact not_close_voleACT_fact_immediateIssue cfg _ S C h0C hc0 hcC hamt₁ hfreq
-    (w.close C _ (actImmediateIssueEnv_tests_execCutSource n control _ C client ctx amt))
-
-/-- Library theorem (no cited result): Difference #1 `¬ EmulatesOn` separation from the canonical
-`voleACTExecCutTarget cfg n control` to any target profile `t`. -/
+/-- Library theorem (no cited result): Difference #1 `¬ EmulatesOn` separation from the intersected
+source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)` to any target profile `t`,
+with **no** computability or PPT hypotheses on `cfg`. Subsumes `¬ EmulatesOn` from
+`voleACTExecCutSource`, `voleACTExecCutTarget`, and `Profile.all` (as well as `¬ BoundedEmulation`)
+via `EmulatesOn.mono`. -/
 theorem not_emulatesOn_voleACT_fact_execCut_immediateIssue (cfg : VOLEACTConfig) {n : ℕ}
-    (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
     (t : Profile (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) Q R)
     (C : Finset (Fin (n + 1))) (h0C : (0 : Fin (n + 1)) ∉ C)
     {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
     {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
     (hfreq : ∃ᶠ κ in Filter.atTop, ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ) :
-    ¬ EmulatesOn (actPartyPort n) control (voleACTExecCutTarget cfg n control) t
+    ¬ EmulatesOn (actPartyPort n) control
+      ((voleACTExecCutSource n control).andTester
+        (ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n))) t
       (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun hem => by
   have hA := constAdv_eligible n control
-  obtain ⟨S, w⟩ := hem _ ⟨hA.1, trivial⟩
-  have hT := voleACTExecCutTarget_tests_of_source cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
-    control hA C (actImmediateIssueEnv_tests_execCutSource n control _ C client ctx amt)
-  exact not_close_voleACT_fact_immediateIssue cfg _ S C h0C hc0 hcC hamt₁ hfreq (w.close C _ hT)
-
-/-- Library theorem (no cited result): Difference #1 `¬ BoundedEmulation` separation between
-`voleACTProtocol` and `fact` over any control port `control`, with **no** computability hypotheses
-on `cfg` (obtaining `ExecCap` directly from the assumed `BoundedEmulation.real`). -/
-theorem not_boundedEmulation_voleACT_fact_immediateIssue (cfg : VOLEACTConfig) {n : ℕ}
-    {Q R : Type} (control : WordPort Q R)
-    (C : Finset (Fin (n + 1))) (h0C : (0 : Fin (n + 1)) ∉ C)
-    {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
-    {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
-    (hfreq : ∃ᶠ κ in Filter.atTop, ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ) :
-    ¬ BoundedEmulation (actPartyPort n) control (actFullNetPort n) (actBackPort n)
-      (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun h => by
-  have hA := constAdv_eligible n control
-  obtain ⟨S, w⟩ := h.emulates _ ⟨hA.1, trivial⟩
-  have hcap := Computational.execCap_of_cost (actPartyPort n) (actFullNetPort n) control
-    h.routing h.real hA.1 hA.2 C _
-    (actImmediateIssueEnv_hasPolyRequestCost n control client ctx amt)
-  exact not_close_voleACT_fact_immediateIssue cfg _ S C h0C hc0 hcC hamt₁ hfreq
-    (w.close C _ ⟨actImmediateIssueEnv_isPPT n control client ctx amt, hcap⟩)
+  obtain ⟨S, w⟩ := hem _ hA
+  have hZp := actImmediateIssueEnv_isPPT n control client ctx amt
+  have hZc := actImmediateIssueEnv_hasPolyRequestCost n control client ctx amt
+  have hcap : ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n) _ C
+      (actImmediateIssueEnv n client ctx amt) :=
+    ⟨(hA.1.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C _ hZc,
+      protocolCap_constAdv_issue cfg control C hc0 hcC ctx amt true⟩
+  exact not_close_of_freq_adv_eq_one (hfreq.mono fun _ ⟨hctx, hamt₂⟩ =>
+    advantage_voleACT_vs_fact_immediateIssue_eq_one cfg _ S C h0C hc0 hcC hctx hamt₁ hamt₂ [])
+    (w.close C _ ⟨hZp, hZc, hcap⟩)
 
 /-- Library theorem (no cited result): Difference #1 concrete `RuntimeBudget` separation: for every
 polynomially bounded reply-cap floor `minCap`, there is a polynomial `RuntimeBudget` schedule
@@ -765,59 +724,12 @@ theorem exists_runtimeBudget_not_concreteEmulates_immediateIssue (cfg : VOLEACTC
     fun _ ⟨hctx, hamt₂⟩ A S =>
       advantage_voleACT_vs_fact_immediateIssue_eq_one cfg A S C h0C hc0 hcC hctx hamt₁ hamt₂ []
 
-/-- Library theorem (no cited result): Difference #5 asymptotic `¬ Close` separation between
-`voleACTProtocol` and `fact` on `actIssueAckEnv` (holds even when `0 ∈ C`) whenever `(ctx, amt)` is
-admissible under `fact` yet exceeds `cfg.stmtBound κ` infinitely often. -/
-theorem not_close_voleACT_fact_stmtBound (cfg : VOLEACTConfig) {n : ℕ} {Q R : Type}
-    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R)
-    (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) Q R)
-    (C : Finset (Fin (n + 1))) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
-    {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
-    (hfreq : ∃ᶠ κ in Filter.atTop,
-      ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ ∧
-        ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support,
-          ∀ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
-            ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
-              cfg.stmtBound κ < (encActNIZKStmt (ck,
-                .issue ⟨ctx, actCom cfg.toVOLEACTRelConfig κ ck nf ctx amt r, amt⟩)).length) :
-    ¬ Close (exec (voleACTProtocol cfg n) A C (actIssueAckEnv n client ctx amt))
-      (exec (fact n cfg.maxCredit cfg.ctxBound).toProtocol S C
-        (actIssueAckEnv n client ctx amt)) :=
-  not_close_of_freq_adv_eq_one <| hfreq.mono fun _ ⟨hctx, hamt₂, hsb⟩ =>
-    advantage_voleACT_vs_fact_stmtBound_eq_one cfg A S C hc0 hcC hctx hamt₁ hamt₂ hsb []
-
-/-- Library theorem (no cited result): Difference #5 `¬ EmulatesOn` separation from
-`voleACTExecCutSource n control` to any target profile `t` (holds even when `0 ∈ C`; no
-computability hypotheses on `cfg`). -/
-theorem not_emulatesOn_voleACT_fact_stmtBound (cfg : VOLEACTConfig) {n : ℕ} {Q R : Type}
-    (control : WordPort Q R)
-    (t : Profile (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) Q R)
-    (C : Finset (Fin (n + 1))) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
-    {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
-    (hfreq : ∃ᶠ κ in Filter.atTop,
-      ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ ∧
-        ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support,
-          ∀ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
-            ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
-              cfg.stmtBound κ < (encActNIZKStmt (ck,
-                .issue ⟨ctx, actCom cfg.toVOLEACTRelConfig κ ck nf ctx amt r, amt⟩)).length) :
-    ¬ EmulatesOn (actPartyPort n) control (voleACTExecCutSource n control) t
-      (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun hem => by
-  obtain ⟨S, w⟩ := hem _ (constAdv_eligible n control)
-  exact not_close_voleACT_fact_stmtBound cfg _ S C hc0 hcC hamt₁ hfreq
-    (w.close C _ (actIssueAckEnv_tests_execCutSource n control _ C client ctx amt))
-
-/-- Library theorem (no cited result): Difference #5 `¬ EmulatesOn` separation from the canonical
-`voleACTExecCutTarget cfg n control` to any target profile `t` (holds even when `0 ∈ C`). -/
+/-- Library theorem (no cited result): Difference #5 `¬ EmulatesOn` separation from the intersected
+source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)` to any target profile `t`
+(holds even when `0 ∈ C`), with **no** computability or PPT hypotheses on `cfg`. Subsumes
+`¬ EmulatesOn` from `voleACTExecCutSource`, `voleACTExecCutTarget`, and `Profile.all` (as well as
+`¬ BoundedEmulation`) via `EmulatesOn.mono`. -/
 theorem not_emulatesOn_voleACT_fact_execCut_stmtBound (cfg : VOLEACTConfig) {n : ℕ}
-    (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
-    (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
-    (hstmt : ComputableInPolyTime cfg.stmtBound encUnary encUnary)
-    (hwit : ComputableInPolyTime cfg.witBound encUnary encUnary)
-    (hproof : ComputableInPolyTime cfg.proofBound encUnary encUnary)
-    (hreq : ComputableInPolyTime cfg.anonReqBound encUnary encUnary)
-    (hrep : ComputableInPolyTime cfg.anonRepBound encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
     (t : Profile (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) Q R)
     (C : Finset (Fin (n + 1))) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
@@ -829,37 +741,21 @@ theorem not_emulatesOn_voleACT_fact_execCut_stmtBound (cfg : VOLEACTConfig) {n :
             ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
               cfg.stmtBound κ < (encActNIZKStmt (ck,
                 .issue ⟨ctx, actCom cfg.toVOLEACTRelConfig κ ck nf ctx amt r, amt⟩)).length) :
-    ¬ EmulatesOn (actPartyPort n) control (voleACTExecCutTarget cfg n control) t
+    ¬ EmulatesOn (actPartyPort n) control
+      ((voleACTExecCutSource n control).andTester
+        (ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n))) t
       (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun hem => by
   have hA := constAdv_eligible n control
-  obtain ⟨S, w⟩ := hem _ ⟨hA.1, trivial⟩
-  have hT := voleACTExecCutTarget_tests_of_source cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
-    control hA C (actIssueAckEnv_tests_execCutSource n control _ C client ctx amt)
-  exact not_close_voleACT_fact_stmtBound cfg _ S C hc0 hcC hamt₁ hfreq (w.close C _ hT)
-
-/-- Library theorem (no cited result): Difference #5 `¬ BoundedEmulation` separation between
-`voleACTProtocol` and `fact` over any control port `control` (holds even when `0 ∈ C`, with **no**
-computability hypotheses on `cfg`). -/
-theorem not_boundedEmulation_voleACT_fact_stmtBound (cfg : VOLEACTConfig) {n : ℕ}
-    {Q R : Type} (control : WordPort Q R)
-    (C : Finset (Fin (n + 1))) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
-    {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
-    (hfreq : ∃ᶠ κ in Filter.atTop,
-      ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ ∧
-        ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support,
-          ∀ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
-            ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
-              cfg.stmtBound κ < (encActNIZKStmt (ck,
-                .issue ⟨ctx, actCom cfg.toVOLEACTRelConfig κ ck nf ctx amt r, amt⟩)).length) :
-    ¬ BoundedEmulation (actPartyPort n) control (actFullNetPort n) (actBackPort n)
-      (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun h => by
-  have hA := constAdv_eligible n control
-  obtain ⟨S, w⟩ := h.emulates _ ⟨hA.1, trivial⟩
-  have hcap := Computational.execCap_of_cost (actPartyPort n) (actFullNetPort n) control
-    h.routing h.real hA.1 hA.2 C _
-    (actIssueAckEnv_hasPolyRequestCost n control client ctx amt)
-  exact not_close_voleACT_fact_stmtBound cfg _ S C hc0 hcC hamt₁ hfreq
-    (w.close C _ ⟨actIssueAckEnv_isPPT n control client ctx amt, hcap⟩)
+  obtain ⟨S, w⟩ := hem _ hA
+  have hZp := actIssueAckEnv_isPPT n control client ctx amt
+  have hZc := actIssueAckEnv_hasPolyRequestCost n control client ctx amt
+  have hcap : ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n) _ C
+      (actIssueAckEnv n client ctx amt) :=
+    ⟨(hA.1.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C _ hZc,
+      protocolCap_constAdv_issue cfg control C hc0 hcC ctx amt false⟩
+  exact not_close_of_freq_adv_eq_one (hfreq.mono fun _ ⟨hctx, hamt₂, hsb⟩ =>
+    advantage_voleACT_vs_fact_stmtBound_eq_one cfg _ S C hc0 hcC hctx hamt₁ hamt₂ hsb [])
+    (w.close C _ ⟨hZp, hZc, hcap⟩)
 
 /-- Library theorem (no cited result): Difference #5 concrete `RuntimeBudget` separation (holds even
 when `0 ∈ C`): for every polynomially bounded `minCap`, a polynomial `RuntimeBudget` schedule rules
@@ -892,7 +788,7 @@ theorem exists_runtimeBudget_not_concreteEmulates_stmtBound (cfg : VOLEACTConfig
     fun _ ⟨hctx, hamt₂, hsb⟩ A S =>
       advantage_voleACT_vs_fact_stmtBound_eq_one cfg A S C hc0 hcC hctx hamt₁ hamt₂ hsb []
 
-/-! ### 7. `#10521` echo-doubling separations (`AdversaryCap` and `ProtocolCap`) -/
+/-! ### 7. `#10521` `ProtocolCap` poll-doubling separation on `fact` -/
 
 private theorem eventually_envCap_lt_two_pow {cap : EnvParam → ℕ}
     (hcap : ComputableInPolyTime cap encEnvParam encUnary) :
@@ -932,164 +828,6 @@ private theorem lowerWith_iterate_eq {ι α : Type} {E : ι → Type} (I : WordI
       OracleComp.iterate k (fun y => ProbOracleComp.lowerWith I b (step y)) x := by
   simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
     OracleComp.interpret_iterate]
-
-/-- Library definition (no cited definition): stateless zero-network-query adversary over bitstring
-control port that echoes `w ++ w` on every query `w` (`#10521` `AdversaryCap` witness). -/
-@[expose] def actDoubleAdv (n : ℕ) (NQ NR : Type) :
-    Adversary (n + 1) (List Bool) (List Bool) NQ NR := fun _ _ =>
-  { State := PUnit
-    init := pure PUnit.unit
-    handle := fun w => pure (w ++ w) }
-
-/-- Library definition (no cited definition): `(κ + 1)`-round echo-doubling environment querying the
-adversary port starting from `[true]` (`#10521` `AdversaryCap` witness). -/
-@[expose] def actEchoEnv (n : ℕ) :
-    Environment (n + 1) ACTInput (ACTOutput n) (List Bool) (List Bool) :=
-  fun κ _ => do
-    let _ ← OracleComp.iterate (κ + 1) queryAdv [true]
-    return true
-
-/-- Library theorem (no cited result): `actEchoEnv n` is uniform strict PPT over the bitstring
-control port `WordPort.ofDecoder Decoder.bits Decoder.bits` (because each lowered reply is truncated
-to `EnvParam.replyBound`). -/
-theorem actEchoEnv_isPPT (n : ℕ) :
-    (actEchoEnv n).IsPPT (actPartyPort n) (WordPort.ofDecoder Decoder.bits Decoder.bits) := by
-  let bitsPort := WordPort.ofDecoder Decoder.bits Decoder.bits
-  let iE := WordInterface.exec (actPartyPort n) bitsPort
-  let stepFn (e : EnvParam) (w : List Bool) : FunctionOracleComp iE.Channel (List Bool) :=
-    List.take e.replyBound <$>
-      ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool) (Sum.inr (), w)
-  have hstep : IsOraclePPTOn (encProd encEnvParam encBits) encBits fun p => stepFn p.1 p.2 :=
-    IsOraclePPTOn.query_take (op := (Sum.inr () : iE.Channel))
-      (ComputableInPolyTime.snd encEnvParam encBits)
-      (by realize_ppt : ComputableInPolyTime (fun p : EnvParam × List Bool => p.1.replyBound)
-        (encProd encEnvParam encBits) encUnary)
-  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by realize_ppt
-  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth (input := encEnvParam)
-    (stateEncoding := encBits) (step := stepFn)
-    (by realize_ppt : ComputableInPolyTime (fun e : EnvParam => e.secParam + 1)
-      encEnvParam encUnary)
-    (ComputableInPolyTime.const [true]) hstep
-    (by simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
-      hlim.polyBounded_length)
-    (fun e _ next hnext => by
-      obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      have htk := List.length_take_le e.replyBound w
-      simpa only [encBits_apply] using htk.trans (Nat.le_add_left _ _))
-  refine (hloop.map (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) true)).of_eq
-    fun e => ?_
-  dsimp only [actEchoEnv]
-  rw [ProbOracleComp.lowerWith_bind, lowerWith_iterate_eq, map_eq_bind_pure_comp]
-  refine congrArg₂ Bind.bind (congrArg (fun st => OracleComp.iterate (e.secParam + 1) st [true])
-    (funext fun w => ?_)) (funext fun _ => by
-      rw [ProbOracleComp.lowerWith_pure]
-      rfl)
-  simp only [stepFn, queryAdv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
-    WordInterface.lowerQuery, iE, bitsPort, WordInterface.exec, WordInterface.sum,
-    WordInterface.net, WordPort.ofDecoder, Decoder.bits, Sum.map_inr, Sum.elim_inr, encBits_apply,
-    id_map]
-  rfl
-
-private theorem not_adversaryCap_actDoubleAdv {n : ℕ} {NQ NR : Type}
-    (net : WordPort NQ NR) (C : Finset (Fin (n + 1))) :
-    ¬ AdversaryCap (actPartyPort n) net (WordPort.ofDecoder Decoder.bits Decoder.bits)
-      (actDoubleAdv n NQ NR) C (actEchoEnv n) := by
-  rintro ⟨cap, hcap, hreach⟩
-  obtain ⟨κ, hκ⟩ := (Filter.eventually_atTop.mp (eventually_envCap_lt_two_pow hcap))
-  have hlt : cap ⟨κ, 0, []⟩ < 2 ^ κ := hκ κ le_rfl
-  let bitsPort := WordPort.ofDecoder Decoder.bits Decoder.bits
-  let iI := WordInterface.exec (actPartyPort n) net
-  let iE := WordInterface.exec (actPartyPort n) bitsPort
-  let oracle : iI.Channel × List Bool → StateT PUnit PMF (List Bool) :=
-    fun _ s => PMF.pure ([], s)
-  have hfit := hreach ⟨κ, 0, []⟩ PUnit oracle .unit .unit (by
-    change PUnit.unit ∈ (ProbComp.eval (pure PUnit.unit)).support
-    simp)
-  have hiter : ∀ (k : ℕ) {α : Type}
-      (cont : List Bool → ProbOracleComp (execSpec (n + 1) ACTInput (ACTOutput n)
-        (List Bool) (List Bool)) α),
-      RepliesFitOn (liftAdversary (actDoubleAdv n NQ NR κ C)) iI iE 0 (cap ⟨κ, 0, []⟩) oracle
-        (OracleComp.iterate k queryAdv [true] >>= cont) .unit .unit →
-      (0 < k → 2 ^ k ≤ cap ⟨κ, 0, []⟩) ∧
-        RepliesFitOn (liftAdversary (actDoubleAdv n NQ NR κ C)) iI iE 0 (cap ⟨κ, 0, []⟩) oracle
-          (cont (List.replicate (2 ^ k) true)) .unit .unit := by
-    intro k
-    induction k with
-    | zero =>
-      intro α cont hf
-      rw [OracleComp.iterate_zero, pure_bind] at hf
-      exact ⟨fun h => absurd h (Nat.lt_irrefl 0), hf⟩
-    | succ k ih =>
-      intro α cont hf
-      rw [OracleComp.iterate_succ, bind_assoc] at hf
-      have h1 := (ih (fun w => queryAdv w >>= cont) hf).2
-      obtain ⟨hlen, hnext⟩ := repliesFitOn_query_pure_inv h1
-        (r := List.replicate (2 ^ k) true ++ List.replicate (2 ^ k) true) (s1 := PUnit.unit) rfl
-      have hrep : List.replicate (2 ^ k) true ++ List.replicate (2 ^ k) true =
-          List.replicate (2 ^ (k + 1)) true := by
-        rw [← List.replicate_add, pow_succ, mul_two]
-      rw [hrep] at hlen hnext
-      refine ⟨fun _ => ?_, hnext⟩
-      simpa [iE, bitsPort, WordInterface.exec, WordInterface.sum, WordInterface.net,
-        WordPort.ofDecoder] using hlen
-  have hge := (hiter (κ + 1) (fun _ => pure true) hfit).1 (Nat.succ_pos κ)
-  have hpow : 2 ^ κ ≤ 2 ^ (κ + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ κ)
-  omega
-
-/-- Library theorem (no cited result): `#10521` `AdversaryCap` echo-doubling separation for
-VOLE-ACT and `fact`. Over `bitsPort := WordPort.ofDecoder Decoder.bits Decoder.bits`,
-`actDoubleAdv` is strict PPT, `SteadyAdversaryAdmissible`, and `AdversaryRequestCostBounded` on
-both `actRealNetPort n` and `actIdealNetPort n` (hence eligible in `voleACTExecCutSource`), and
-`actEchoEnv n` is admitted by `Profile.all` on both endpoints, yet `AdversaryCap` fails on both
-endpoints, so `(actDoubleAdv, C, actEchoEnv n)` is rejected by `voleACTExecCutSource`,
-`voleACTExecCutTarget`, and `factExecCutTarget`. -/
-theorem act_echoDoubling_adversaryCap_separation (cfg : VOLEACTConfig) (n : ℕ)
-    (maxCredit ctxBound : ℕ → ℕ) (C : Finset (Fin (n + 1))) :
-    let bitsPort := WordPort.ofDecoder Decoder.bits Decoder.bits
-    let Ar := actDoubleAdv n (RoutedNetQ (n + 1) ACTInput (ACTFullNetQ n))
-      (RoutedNetR (ACTOutput n) (ACTFullNetR n))
-    let Ai := actDoubleAdv n (RoutedNetQ (n + 1) ACTInput ACTBackQ)
-      (RoutedNetR (ACTOutput n) (ACTBackR n))
-    SteadyAdversaryAdmissible (actRealNetPort n) bitsPort Ar ∧
-      SteadyAdversaryAdmissible (actIdealNetPort n) bitsPort Ai ∧
-      (voleACTExecCutSource n bitsPort).Eligible bitsPort Ar ∧
-      (Profile.all (actRealNetPort n)).Tests (actPartyPort n) bitsPort Ar C (actEchoEnv n) ∧
-      (Profile.all (actIdealNetPort n)).Eligible bitsPort Ai ∧
-      (Profile.all (actIdealNetPort n)).Tests (actPartyPort n) bitsPort Ai C (actEchoEnv n) ∧
-      ¬ AdversaryCap (actPartyPort n) (actRealNetPort n) bitsPort Ar C (actEchoEnv n) ∧
-      ¬ AdversaryCap (actPartyPort n) (actIdealNetPort n) bitsPort Ai C (actEchoEnv n) ∧
-      ¬ (voleACTExecCutSource n bitsPort).Tests (actPartyPort n) bitsPort Ar C (actEchoEnv n) ∧
-      ¬ (voleACTExecCutTarget cfg n bitsPort).Tests (actPartyPort n) bitsPort Ar C (actEchoEnv n) ∧
-      ¬ (factExecCutTarget n maxCredit ctxBound bitsPort).Tests (actPartyPort n) bitsPort Ai C
-          (actEchoEnv n) := by
-  intro bitsPort Ar Ai
-  have hdup : ComputableInPolyTime
-      (fun w => bitsPort.reply (bitsPort.queryDecoder.decode w ++ bitsPort.queryDecoder.decode w))
-      encBits encBits := by
-    change ComputableInPolyTime (fun w : List Bool => w ++ w) encBits encBits
-    realize_ppt
-  have hSr : SteadyAdversaryAdmissible (actRealNetPort n) bitsPort Ar :=
-    pureStatelessAdv_steady (actRealNetPort n) bitsPort hdup
-  have hSi : SteadyAdversaryAdmissible (actIdealNetPort n) bitsPort Ai :=
-    pureStatelessAdv_steady (actIdealNetPort n) bitsPort hdup
-  obtain ⟨cR, _⟩ := hSr.steady
-  obtain ⟨cI, _⟩ := hSi.steady
-  have hZ := actEchoEnv_isPPT n
-  have hnr := not_adversaryCap_actDoubleAdv (actRealNetPort n) C
-  have hni := not_adversaryCap_actDoubleAdv (actIdealNetPort n) C
-  have hAr : Ar.IsPPT (actRealNetPort n) bitsPort := ⟨cR⟩
-  refine ⟨hSr, hSi, ⟨hAr, hSr.requestCostBounded⟩, ⟨hZ, trivial⟩, ⟨⟨cI⟩, trivial⟩, ⟨hZ, trivial⟩,
-    hnr, hni, fun hsrc => hnr ((hAr.liftAdversary
-      (party := actPartyPort n)).replyCapOn_of_cost C _ hsrc.2),
-    fun ht => hnr ht.2.1, fun ht => hni ht.2.1⟩
-
-/-- Library definition (no cited definition): `1`-query environment pinging the adversary once on
-`Unit` and returning `true` (`#10521` `ProtocolCap` witness). -/
-@[expose] def actSinglePingEnv (n : ℕ) :
-    Environment (n + 1) ACTInput (ACTOutput n) Unit Unit :=
-  fun _ _ => do
-    let _ ← queryAdv ()
-    return true
 
 private def factPollIssueCount {n : ℕ} (r : RoutedNetR (ACTOutput n) (ACTBackR n)) : ℕ :=
   match r with
@@ -1150,10 +888,7 @@ private theorem factPollDoublingSim_round_ppt (n : ℕ) (client : Fin (n + 1)) :
     (PolyBounded.const 0) (fun _ _ _ _ => by simp [encUnit_apply])).of_eq fun p =>
     (lowerWith_iterate_eq (WordInterface.net net) p.1 _ _ ()).symm
 
-/-- Library theorem (no cited result): `factPollDoublingSim n client` is uniform strict PPT over
-`actIdealNetPort n` and `WordPort.ofDecoder Decoder.unit Decoder.unit` (each lowered `.poll` reply
-is truncated to `PPTParam.replyBound`, capping the inner loop count). -/
-theorem factPollDoublingSim_isPPT (n : ℕ) (client : Fin (n + 1)) :
+private theorem factPollDoublingSim_isPPT (n : ℕ) (client : Fin (n + 1)) :
     (factPollDoublingSim n client).IsPPT (actIdealNetPort n)
       (WordPort.ofDecoder Decoder.unit Decoder.unit) := by
   let net := actIdealNetPort n
@@ -1295,14 +1030,11 @@ private theorem repliesFitOn_fact_doubleIter {n κ L : ℕ} {maxCredit ctxBound 
     simpa only [← mul_two, ← pow_succ] using
       repliesFitOn_fact_issueIter hc0 hcC hmax (2 ^ k) (2 ^ k) cont h2
 
-/-- Library theorem (no cited result): `factPollDoublingSim n client` paired with `actSinglePingEnv`
-violates `ProtocolCap` on `fact n maxCredit ctxBound` whenever `client ≠ 0`, `client ∈ C`, and
-`2 ≤ maxCredit κ` infinitely often (even when `ctxBound = fun _ => 0`). -/
-theorem not_protocolCap_factPollDoublingSim {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
+private theorem not_protocolCap_factPollDoublingSim {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     (C : Finset (Fin (n + 1))) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∈ C)
     (hmax : ∃ᶠ κ in Filter.atTop, 2 ≤ maxCredit κ) :
     ¬ ProtocolCap (actPartyPort n) (actBackPort n) (fact n maxCredit ctxBound).toProtocol
-      (factPollDoublingSim n client) C (actSinglePingEnv n) := by
+      (factPollDoublingSim n client) C (fun _ _ => queryAdv () >>= fun _ => pure true) := by
   rintro ⟨cap, hcap, hreach⟩
   obtain ⟨κ, hmaxκ, hlt⟩ := (hmax.and_eventually (eventually_envCap_lt_two_pow hcap)).exists
   have hfit := hreach ⟨κ, 0, []⟩ PUnit (fun q => q.1.elim) .unit (factPendingState κ C client 0)
@@ -1326,9 +1058,10 @@ theorem not_protocolCap_factPollDoublingSim {n : ℕ} (maxCredit ctxBound : ℕ 
       ProbOracleComp.query (Sum.inr (Sum.inr ACTBackQ.poll)) >>= fun r =>
         OracleComp.iterate (factPollIssueCount r) (fun _ => issQ) ()) () >>= fun _ =>
       ProbOracleComp.query (Sum.inr (Sum.inr ACTBackQ.poll)) >>= fun _ => pure true
-  have habs : absorbAdversary C (factPollDoublingSim n client) (actSinglePingEnv n) κ [] =
+  have habs : absorbAdversary C (factPollDoublingSim n client)
+        (fun _ _ => queryAdv () >>= fun _ => pure true) κ [] =
       (OracleComp.iterate 1 (fun _ => issQ) () >>= fun _ => rest) := by
-    simp only [absorbAdversary, Machine.link, actSinglePingEnv, queryAdv, Machine.runFrom_bind,
+    simp only [absorbAdversary, Machine.link, queryAdv, Machine.runFrom_bind,
       Machine.runFrom_query, Machine.runFrom_pure, liftAdversary, Machine.liftRight,
       factPollDoublingSim, StateT.run, StateT.lift, ProbOracleComp.sample_pure, pure_bind,
       Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.liftRightProgram_pure,
@@ -1349,16 +1082,17 @@ theorem not_protocolCap_factPollDoublingSim {n : ℕ} (maxCredit ctxBound : ℕ 
 
 /-- Library theorem (no cited result): `#10521` `ProtocolCap` separation on `fact`. Over
 `unitPort := WordPort.ofDecoder Decoder.unit Decoder.unit`, `factPollDoublingSim n client` is
-strict PPT and globally `Machine.IsReplyBounded`, and `actSinglePingEnv n` is strict PPT and
-`HasPolyRequestCost`, so the pair is admitted by
-`(Profile.all (actIdealNetPort n)).withAdversaryCap` (satisfying `AdversaryCap`), yet fails
-`ProtocolCap` and is rejected by `factExecCutTarget`. -/
+strict PPT and globally `Machine.IsReplyBounded`, and the `1`-query ping environment
+`Z := fun _ _ => queryAdv () >>= fun _ => pure true` is strict PPT and `HasPolyRequestCost`, so the
+pair is admitted by `(Profile.all (actIdealNetPort n)).withAdversaryCap` (satisfying
+`AdversaryCap`), yet fails `ProtocolCap` and is rejected by `factExecCutTarget`. -/
 theorem fact_pollDoubling_protocolCap_separation {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     (C : Finset (Fin (n + 1))) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∈ C)
     (hmax : ∃ᶠ κ in Filter.atTop, 2 ≤ maxCredit κ) :
     let unitPort := WordPort.ofDecoder Decoder.unit Decoder.unit
     let S := factPollDoublingSim n client
-    let Z := actSinglePingEnv n
+    let Z : Environment (n + 1) ACTInput (ACTOutput n) Unit Unit :=
+      fun _ _ => queryAdv () >>= fun _ => pure true
     let pAdv := (Profile.all (actIdealNetPort n)).withAdversaryCap (actPartyPort n) unitPort
     pAdv.Eligible unitPort S ∧
       Machine.IsReplyBounded S (WordInterface.net (actIdealNetPort n))
@@ -1380,7 +1114,7 @@ theorem fact_pollDoubling_protocolCap_separation {n : ℕ} (maxCredit ctxBound :
       (by realize_ppt : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary)
     refine (hq.map (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) true)).of_eq
       fun _ => ?_
-    simp only [Z, actSinglePingEnv, queryAdv, ProbOracleComp.lowerWith,
+    simp only [Z, queryAdv, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
       WordInterface.lowerQuery, WordInterface.exec, WordInterface.sum, WordInterface.net,
       Sum.map_inr, Sum.elim_inr, map_eq_bind_pure_comp, bind_assoc, pure_bind,

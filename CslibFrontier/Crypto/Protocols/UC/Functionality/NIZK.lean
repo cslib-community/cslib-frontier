@@ -178,8 +178,9 @@ realizing theorem's `Profile` and companion completeness guarantee.
   and handle-indexed verification soundness tracking.
 * `Cslib.Crypto.Protocols.UC.fnizkOnInput`, `Cslib.Crypto.Protocols.UC.fnizkOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fnizk`: deterministic transitions and ideal functionality.
-* `Cslib.Crypto.Protocols.UC.nizkInputEquiv`, `Cslib.Crypto.Protocols.UC.nizkOutputEquiv`:
-  exposed sum payload equivalences for `NIZKInput` and `NIZKOutput`.
+* `Cslib.Crypto.Protocols.UC.nizkInputEquiv`, `Cslib.Crypto.Protocols.UC.nizkOutputEquiv`,
+  `Cslib.Crypto.Protocols.UC.nizkBackQEquiv`, `Cslib.Crypto.Protocols.UC.nizkBackREquiv`:
+  exposed sum payload equivalences for `NIZKInput`, `NIZKOutput`, `NIZKBackQ`, and `NIZKBackR`.
 * `Cslib.Crypto.Protocols.UC.nizkInputPort`, `Cslib.Crypto.Protocols.UC.nizkPartyPort`,
   `Cslib.Crypto.Protocols.UC.nizkBackPort`: total binary word ports.
 
@@ -1075,13 +1076,15 @@ theorem fnizkOnInput_client_mapClients {n : ℕ} (R : ℕ → List Bool → List
   | .verifyHandle h <=> .inr (.inr (.inl h))
   | .verified ok <=> .inr (.inr (.inr ok))
 
-private port_equiv nizkBackQEquiv :
+/-- Bijective right-nested sum payload representation of `NIZKBackQ`. -/
+@[expose] port_equiv nizkBackQEquiv :
     NIZKBackQ ≃ Unit ⊕ (ℕ × List Bool) ⊕ (ℕ × Option (List Bool)) where
   | .poll <=> .inl ()
   | .deliverProof h p <=> .inr (.inl (h, p))
   | .deliverVerify h w? <=> .inr (.inr (h, w?))
 
-private port_equiv nizkBackREquiv :
+/-- Bijective sum payload representation of `NIZKBackR`. -/
+@[expose] port_equiv nizkBackREquiv :
     NIZKBackR ≃ (List (ℕ × List Bool) × List (ℕ × List Bool × List Bool)) ⊕ Unit where
   | .pending pr vr <=> .inl (pr, vr)
   | .ack <=> .inr ()
@@ -1100,7 +1103,7 @@ abbrev nizkPartyPort (n : ℕ) : WordPort (Fin (n + 1) × NIZKInput) (Option NIZ
 
 /-- Total binary backdoor word port for `fnizk` (independent of `n`, using binary `encNat`
 handles). -/
-def nizkBackPort : WordPort NIZKBackQ NIZKBackR :=
+@[expose] def nizkBackPort : WordPort NIZKBackQ NIZKBackR :=
   let decPr := Decoder.list (Decoder.pair Decoder.nat Decoder.bits)
   let decVr := Decoder.list (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.bits))
   WordPort.ofEquiv nizkBackQEquiv

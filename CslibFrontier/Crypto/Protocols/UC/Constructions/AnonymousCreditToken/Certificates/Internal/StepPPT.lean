@@ -23,11 +23,9 @@ Internal uniform strict-PPT initialization and single-activation strict oracle-P
 ## Main results
 
 * `isPPTOn_voleACTInit`: uniform strict-PPT certificate for `voleACTInit`.
-* `isOraclePPTOn_voleACTOnInput`, `isOraclePPTOn_voleACTOnNet`: uniform strict oracle-PPT
-  certificates for lowered party-port and network-port activations of `voleACTHybrid cfg n` (built
-  from the per-operation certificates for the issuance and spend transitions).
 * `isOraclePPTOn_routedHybrid_wordHandle`: uniform strict oracle-PPT certificate for `wordHandle`
-  of `routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C))` over any subroutine network port.
+  of `routeCorrupt C (hybridWrap (voleACTHybrid cfg n κ C))` over any subroutine network port (built
+  from private per-operation certificates for the party-port and network-port transitions).
 -/
 
 public section
@@ -282,7 +280,7 @@ theorem isPPTOn_voleACTInit {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cf
     (.of_eq fun _ => rfl)
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnInput` on `.issueReq`. -/
-theorem ppt_onInput_issueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onInput_issueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
@@ -324,7 +322,7 @@ theorem ppt_onInput_issueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert c
     congrArg _ (funext fun out => by rcases out with _ | (_ | _ | _ | _) <;> rfl)))
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnInput` on `.spendReq`. -/
-theorem ppt_onInput_spendReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onInput_spendReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
@@ -391,7 +389,7 @@ theorem ppt_onInput_spendReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert c
     congrArg _ (funext fun out => by rcases out with _ | (_ | _ | _ | _) <;> rfl)))
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnInput` on `.issueDecide`. -/
-theorem ppt_onInput_issueDecide {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem ppt_onInput_issueDecide {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     IsOraclePPTOn (encProd (encPartyCtx cfg n certA) (encProd encNat encBool)) (encPartyOut certA)
       fun ⟨pc, idx, acc⟩ =>
         ProbOracleComp.lowerWith (WordInterface.net (nizkPartyPort n)) pc.rb
@@ -431,7 +429,7 @@ theorem ppt_onInput_issueDecide {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCer
   · cases acc <;> rfl
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnInput` on `.spendRefund`. -/
-theorem ppt_onInput_spendRefund {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onInput_spendRefund {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat) :
     IsOraclePPTOn (encProd (encPartyCtx cfg n certA) (encProd encNat (encSilentOption encNat)))
       (encPartyOut certA) fun ⟨pc, sid, r?⟩ =>
@@ -493,7 +491,7 @@ theorem ppt_onInput_spendRefund {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCer
     cases decide (r < cfg.maxCredit pc.state.secParam) <;> cases pc.state.issuerSK <;> rfl
 
 /-- `VOLEACTState.nextPendingIssue` is polynomial-time. -/
-theorem computable_nextPendingIssue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem computable_nextPendingIssue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     ComputableInPolyTime (VOLEACTState.nextPendingIssue (n := n))
       (encVOLEACTState cfg n certA) (actPartyPort n).reply :=
   (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
@@ -507,7 +505,7 @@ theorem computable_nextPendingIssue {cfg : VOLEACTConfig} {n : ℕ} (certA : Ano
         (funext fun ⟨⟨_, _, _, _, _, ph⟩, _⟩ => by cases ph <;> rfl)
 
 /-- `VOLEACTState.nextPendingSpend` is polynomial-time. -/
-theorem computable_nextPendingSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem computable_nextPendingSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     ComputableInPolyTime (VOLEACTState.nextPendingSpend (n := n))
       (encVOLEACTState cfg n certA) (actPartyPort n).reply :=
   (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
@@ -521,7 +519,7 @@ theorem computable_nextPendingSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : Ano
         (funext fun ⟨ph, _⟩ => by cases ph <;> rfl)
 
 /-- Uniform strict oracle-PPT certificate for lowered `voleACTOnInput`. -/
-theorem isOraclePPTOn_voleACTOnInput {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem isOraclePPTOn_voleACTOnInput {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
@@ -584,7 +582,7 @@ theorem isOraclePPTOn_voleACTOnInput {cfg : VOLEACTConfig} {n : ℕ} (certA : An
 /-! ### 3. `voleACTOnNet` certificates -/
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.clientSendIssue`. -/
-theorem ppt_onNet_clientSendIssue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem ppt_onNet_clientSendIssue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) encNat) (encNetOut certA)
       fun ⟨nc, rid⟩ => ProbOracleComp.lowerWith (WordInterface.net (nizkPartyPort n)) nc.rb
         ((voleACTOnNet cfg (.clientSendIssue rid)).run nc.state) := by
@@ -612,7 +610,7 @@ theorem ppt_onNet_clientSendIssue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonC
   exact congrArg _ (funext fun out => by rcases out with _ | (_ | _ | _ | _) <;> rfl)
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.deliverIssueReq`. -/
-theorem ppt_onNet_deliverIssueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem ppt_onNet_deliverIssueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) encNat) (encNetOut certA)
       fun ⟨nc, rid⟩ => ProbOracleComp.lowerWith (WordInterface.net (nizkPartyPort n)) nc.rb
         ((voleACTOnNet cfg (.deliverIssueReq rid)).run nc.state) := by
@@ -646,7 +644,7 @@ theorem ppt_onNet_deliverIssueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonC
     exact congrArg _ (funext fun out => by rcases out with _ | (_ | _ | _ | _) <;> rfl)
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.corruptIssueReq`. -/
-theorem ppt_onNet_corruptIssueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onNet_corruptIssueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) (encIssueReqWire n)) (encNetOut certA)
@@ -676,7 +674,7 @@ theorem ppt_onNet_corruptIssueReq {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonC
   exact congrArg _ (funext fun out => by rcases out with _ | (_ | _ | _ | _) <;> rfl)
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.deliverIssueReply`. -/
-theorem ppt_onNet_deliverIssueReply {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem ppt_onNet_deliverIssueReply {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA)
         (encProd encNat (encProd encNat (encSilentOption encBits))))
       (encNetOut certA) fun ⟨nc, rid, idx, csig?⟩ =>
@@ -708,7 +706,7 @@ theorem ppt_onNet_deliverIssueReply {cfg : VOLEACTConfig} {n : ℕ} (certA : Ano
     rcases nc.state.issuerIssues[idx]? with _ | ⟨_ | _, _, _, _, _, _ | _ | _⟩ <;> rfl
 
 /-- Lowered strict oracle-PPT certificate for the named-issuance leg of `voleACTOnNet`. -/
-theorem ppt_onNet_issue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onNet_issue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA)
@@ -757,7 +755,7 @@ theorem ppt_onNet_issue {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     rcases q with _ | _ | ⟨_, _, _, _, _⟩ | _ | _ | ⟨_, _, _⟩ <;> rfl
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.clientSendSpend`. -/
-theorem ppt_onNet_clientSendSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem ppt_onNet_clientSendSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) encNat) (encNetOut certA)
       fun ⟨nc, sid⟩ => ProbOracleComp.lowerWith (WordInterface.net (nizkPartyPort n)) nc.rb
         ((voleACTOnNet cfg (.clientSendSpend sid)).run nc.state) := by
@@ -818,7 +816,7 @@ private def pollSpendClassify (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState 
   else .inr s
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.issuerPollSpend`. -/
-theorem ppt_onNet_issuerPollSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onNet_issuerPollSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) encUnit) (encNetOut certA)
@@ -876,7 +874,8 @@ theorem ppt_onNet_issuerPollSpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonC
     exact congrArg _ (funext fun out => by rcases out with _ | (_ | _ | _ | _) <;> rfl)
 
 /-- Lowered strict oracle-PPT certificate for `voleACTOnNet` on `.issuerFinishVerifySpend`. -/
-theorem ppt_onNet_issuerFinishVerifySpend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n) :
+private theorem ppt_onNet_issuerFinishVerifySpend {cfg : VOLEACTConfig} {n : ℕ}
+    (certA : AnonCert cfg n) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) encNat) (encNetOut certA)
       fun ⟨nc, sid⟩ => ProbOracleComp.lowerWith (WordInterface.net (nizkPartyPort n)) nc.rb
         ((voleACTOnNet cfg (.issuerFinishVerifySpend sid)).run nc.state) := by
@@ -922,7 +921,7 @@ theorem ppt_onNet_issuerFinishVerifySpend {cfg : VOLEACTConfig} {n : ℕ} (certA
     cases nc.state.hasPendingNullifier d.ctx d.nf <;> rfl
 
 /-- Lowered strict oracle-PPT certificate for the anonymous-spend leg of `voleACTOnNet`. -/
-theorem ppt_onNet_spend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_onNet_spend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA)
@@ -986,7 +985,7 @@ theorem ppt_onNet_spend {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     fun ⟨_, q⟩ => by rcases q with _ | _ | ⟨⟩ | _ | _ <;> rfl
 
 /-- Uniform strict oracle-PPT certificate for lowered `voleACTOnNet`. -/
-theorem isOraclePPTOn_voleACTOnNet {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem isOraclePPTOn_voleACTOnNet {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary) :
     IsOraclePPTOn (encProd (encNetCtx cfg n certA) (actNetPort n).query) (encNetOut certA)
@@ -1040,7 +1039,7 @@ private theorem liftParty_guarded_ppt {n : ℕ} {α β NQ NR : Type}
 
 /-- Guarded, `liftParty`-adapted party-port activation of `voleACTHybrid cfg n` is uniform strict
 oracle PPT. -/
-theorem ppt_lifted_onInput {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_lifted_onInput {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
@@ -1067,7 +1066,7 @@ theorem ppt_lifted_onInput {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg
 
 /-- Guarded, `liftParty`-adapted network-port activation of `voleACTHybrid cfg n` is uniform strict
 oracle PPT. -/
-theorem ppt_lifted_onNet {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_lifted_onNet {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)
     {NQ NR : Type} (subR : WordPort NQ NR) :
@@ -1092,7 +1091,8 @@ theorem ppt_lifted_onNet {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n
 
 /-- Subroutine-forwarding leg of the right-channel `wordHandle` for `voleACTHybrid` is uniform
 strict oracle PPT. -/
-theorem ppt_routedHybrid_wordHandle_sub {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_routedHybrid_wordHandle_sub {cfg : VOLEACTConfig} {n : ℕ}
+    (certA : AnonCert cfg n)
     {XQ XR : Type} (subNet : WordPort XQ XR) :
     let subR := WordPort.sum (nizkPartyPort n) subNet
     let outer := Computational.outerNetPort (actPartyPort n) (actNetPort n) (nizkPartyPort n) subNet
@@ -1139,7 +1139,8 @@ theorem ppt_routedHybrid_wordHandle_sub {cfg : VOLEACTConfig} {n : ℕ} (certA :
 
 /-- Right-channel (routed-network) `wordHandle` of `routeCorrupt C (hybridWrap (voleACTHybrid))`
 is uniform strict oracle PPT. -/
-theorem ppt_routedHybrid_wordHandle_inr {cfg : VOLEACTConfig} {n : ℕ} (certA : AnonCert cfg n)
+private theorem ppt_routedHybrid_wordHandle_inr {cfg : VOLEACTConfig} {n : ℕ}
+    (certA : AnonCert cfg n)
     (hnull : IsPPTOn encUnary encBits cfg.nullifierSample)
     (hmax : ComputableInPolyTime cfg.maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime cfg.ctxBound encUnary encUnary)

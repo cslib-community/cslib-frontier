@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.ExecCut
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -1585,15 +1586,20 @@ end CslibFrontierTests.Crypto.UCVOLEACTRelation
 
 Strictly additive private test section exercising all new authored public declarations of
 `Ports.lean`, `Certificates.lean`, and `ExecCut.lean` (excluding the 32 `dec_structure`-generated
-helper declarations of `encIssueReqWire`), together with the four newly promoted `port_equiv`
-declarations `anonInputEquiv`, `anonOutputEquiv`, `nizkInputEquiv`, and `nizkOutputEquiv` and the
-newly exposed `anonInputPort` and `nizkInputPort`. Covers
-concrete and `κ`-scaling configs (`maxCredit κ = 2 ^ (κ + 1)`), boundary cases (`n = 0, 1, 2`,
-`C = ∅, {0}, {1}, Finset.univ`, `κ = 0`, `z = []`, `maxCredit = 0, 1, 2`, `stmtBound = 0`,
-non-canonical decoding), `(κ, z)`-scaling environments, a non-steady adversary witness (proved
-`¬ SteadyAdversaryAdmissible` across all state codecs), `(V4)` soundness, `fact` spend-order
-anonymity, Difference #1 and #5 separations (including `0 ∈ C` and concrete `RuntimeBudget`),
-`Witness.isPPT_ideal_exec` compatibility, and both `#10521` echo-doubling separations.
+helper declarations of `encIssueReqWire`), together with the eight newly promoted `port_equiv`
+declarations (`anonInputEquiv`, `anonOutputEquiv`, `anonBackQEquiv`, `anonBackREquiv`,
+`nizkInputEquiv`, `nizkOutputEquiv`, `nizkBackQEquiv`, `nizkBackREquiv`) and the four newly exposed
+ports (`anonInputPort`, `anonBackPort`, `nizkInputPort`, `nizkBackPort`). Covers concrete and
+`κ`-scaling configs (`maxCredit κ = 2 ^ (κ + 1)` and exponential `encNat` `fanon` bounds),
+arbitrary (possibly uncomputable) admission bounds for `execCap_voleACTProtocol_of_cost`,
+`voleACTExecCutTarget_tests_of_source`, and `protocolCap_fact_of_cost`, boundary cases
+(`n = 0, 1, 2`, `C = ∅, {0}, {1}, Finset.univ`, `κ = 0`, `z = []`, `maxCredit = 0, 1, 2`,
+`stmtBound = 0`, non-canonical decoding), `(κ, z)`-scaling environments, a non-steady adversary
+witness (proved `¬ SteadyAdversaryAdmissible` across all state codecs), `(V4)` soundness,
+computability-free Difference #1 and #5 separations (including `0 ∈ C`, `EmulatesOn.mono`
+specializations to `voleACTExecCutSource`, `voleACTExecCutTarget`, and `BoundedEmulation`, and
+concrete `RuntimeBudget`), `Witness.isPPT_ideal_exec` compatibility, the private protocol-agnostic
+`#10521` `AdversaryCap` echo-doubling separation, and `fact_pollDoubling_protocolCap_separation`.
 -/
 namespace CslibFrontierTests.Crypto.UCVOLEACTExecCut
 
@@ -1646,22 +1652,38 @@ private theorem scaleCfg_lin_pt (a b : ℕ) :
     ComputableInPolyTime (fun κ : ℕ => a * κ + b) encUnary encUnary := by
   realize_ppt
 
+private theorem scaleCfg_lin_nat_pt (a b : ℕ) :
+    ComputableInPolyTime (fun κ : ℕ => a * κ + b) encUnary encNat :=
+  ComputableInPolyTime.unary_to_binary.comp (scaleCfg_lin_pt a b)
+
 /-! ### 2. Promoted `port_equiv`s and `Ports.lean` round-trips / non-canonical decoding -/
 
 private example :
     (∀ x : AnonInput, anonInputEquiv.symm (anonInputEquiv x) = x) ∧
     (∀ y : AnonOutput, anonOutputEquiv.symm (anonOutputEquiv y) = y) ∧
+    (∀ x : AnonBackQ, anonBackQEquiv.symm (anonBackQEquiv x) = x) ∧
+    (∀ y : AnonBackR, anonBackREquiv.symm (anonBackREquiv y) = y) ∧
     (∀ x : NIZKInput, nizkInputEquiv.symm (nizkInputEquiv x) = x) ∧
     (∀ y : NIZKOutput, nizkOutputEquiv.symm (nizkOutputEquiv y) = y) ∧
+    (∀ x : NIZKBackQ, nizkBackQEquiv.symm (nizkBackQEquiv x) = x) ∧
+    (∀ y : NIZKBackR, nizkBackREquiv.symm (nizkBackREquiv y) = y) ∧
     anonInputEquiv (.sendReq [true, false]) = .inl [true, false] ∧
     anonOutputEquiv (.req 3 [false]) = .inr (.inl (3, [false])) ∧
+    anonBackQEquiv (.deliverReq 2) = .inr (.inl 2) ∧
+    anonBackREquiv .ack = .inr () ∧
     nizkInputEquiv (.prove [true] []) = .inl ([true], []) ∧
     nizkOutputEquiv (.verified true) = .inr (.inr (.inr true)) ∧
+    nizkBackQEquiv (.deliverProof 1 [true]) = .inr (.inl (1, [true])) ∧
+    nizkBackREquiv .ack = .inr () ∧
     anonInputPort.queryDecoder.decode (anonInputPort.query .pollReq) = .pollReq ∧
-    nizkInputPort.queryDecoder.decode (nizkInputPort.query (.pollProof 7)) = .pollProof 7 :=
-  ⟨anonInputEquiv.left_inv, anonOutputEquiv.left_inv, nizkInputEquiv.left_inv,
-    nizkOutputEquiv.left_inv, rfl, rfl, rfl, rfl,
-    anonInputPort.queryDecoder.decode_enc _, nizkInputPort.queryDecoder.decode_enc _⟩
+    anonBackPort.queryDecoder.decode (anonBackPort.query .poll) = .poll ∧
+    nizkInputPort.queryDecoder.decode (nizkInputPort.query (.pollProof 7)) = .pollProof 7 ∧
+    nizkBackPort.queryDecoder.decode (nizkBackPort.query .poll) = .poll :=
+  ⟨anonInputEquiv.left_inv, anonOutputEquiv.left_inv, anonBackQEquiv.left_inv,
+    anonBackREquiv.left_inv, nizkInputEquiv.left_inv, nizkOutputEquiv.left_inv,
+    nizkBackQEquiv.left_inv, nizkBackREquiv.left_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    anonInputPort.queryDecoder.decode_enc _, anonBackPort.queryDecoder.decode_enc _,
+    nizkInputPort.queryDecoder.decode_enc _, nizkBackPort.queryDecoder.decode_enc _⟩
 
 private example :
     let w0 : IssueReqWire 0 := ⟨0, [], 0, [], []⟩
@@ -1745,7 +1767,13 @@ private example :
     (fanon 0 (actAnonReqDom baseCfg) (actAnonRepDom baseCfg)).IsPPT
       (anonPartyPort 0) anonBackPort ∧
     (fanon 2 (actAnonReqDom scaleCfg) (actAnonRepDom scaleCfg)).IsPPT
-      (anonPartyPort 2) anonBackPort :=
+      (anonPartyPort 2) anonBackPort ∧
+    (fanon 1
+      (actAnonReqDom { scaleCfg with
+        anonReqBound := scaleCfg.maxCredit, anonRepBound := scaleCfg.maxCredit })
+      (actAnonRepDom { scaleCfg with
+        anonReqBound := scaleCfg.maxCredit, anonRepBound := scaleCfg.maxCredit })).IsPPT
+      (anonPartyPort 1) anonBackPort :=
   ⟨computable_actCom scaleCfg.toVOLEACTRelConfig (scaleCfg_ctx_pt)
       (.const []) (.const []) (.const []) scaleCfg_max_pt (.const []),
     computable_actNIZKRel baseCfg.toVOLEACTRelConfig (.const 16),
@@ -1754,11 +1782,15 @@ private example :
     fnizk_actNIZKRel_isPPT scaleCfg 2 scaleCfg_max_pt (scaleCfg_lin_pt 8 64)
       (scaleCfg_lin_pt 8 64) (scaleCfg_lin_pt 1 16),
     fanon_actAnon_isPPT baseCfg 0 (.const 512) (.const 512),
-    fanon_actAnon_isPPT scaleCfg 2 (scaleCfg_lin_pt 8 64) (scaleCfg_lin_pt 8 64)⟩
+    fanon_actAnon_isPPT scaleCfg 2 (scaleCfg_lin_nat_pt 8 64) (scaleCfg_lin_nat_pt 8 64),
+    fanon_actAnon_isPPT _ 1 scaleCfg_max_pt scaleCfg_max_pt⟩
 
-private example (n : ℕ) (C : Finset (Fin (n + 1))) :
-    let outerU := Computational.outerNetPort (actPartyPort n) (actNetPort n)
-      (nizkPartyPort n) unitPort
+private example (n : ℕ) (C : Finset (Fin (n + 1)))
+    (anyMax anyCtx anyStmt anyWit anyProof anyReq anyRep : ℕ → ℕ) :
+    let arbCfg : VOLEACTConfig :=
+      { baseCfg with
+        maxCredit := anyMax, ctxBound := anyCtx, stmtBound := anyStmt, witBound := anyWit,
+        proofBound := anyProof, anonReqBound := anyReq, anonRepBound := anyRep }
     let ZU := actIssueAckEnv n (AdvQ := RoutedNetQ (n + 1) ACTInput
       (ACTNetQ n ⊕ RoutedNetQ (n + 1) NIZKInput Unit))
       (AdvR := RoutedNetR (ACTOutput n) (ACTNetR n ⊕ RoutedNetR NIZKOutput Unit)) 0 [] 1
@@ -1767,50 +1799,38 @@ private example (n : ℕ) (C : Finset (Fin (n + 1))) :
       (AdvR := RoutedNetR (ACTOutput n) (ACTFullNetR n)) 0 [] 1
     let dR := dummyAdversary (n + 1) (RoutedNetQ (n + 1) ACTInput (ACTFullNetQ n))
       (RoutedNetR (ACTOutput n) (ACTFullNetR n))
-    ReplyCap (fun κ set => routeCorrupt set (hybridWrap (voleACTHybrid scaleCfg n κ set)))
-      (WordInterface.exec (nizkPartyPort n) (WordPort.sum (nizkPartyPort n) unitPort))
-      (actPartyPort n) outerU C ZU ∧
-    ParentCap (voleACTHybrid scaleCfg n) (actPartyPort n) (actNetPort n)
-      (nizkPartyPort n) unitPort dU C ZU ∧
     (absorbHybrid C (voleACTHybrid scaleCfg n) ZU).IsPPT
       (nizkPartyPort n) (WordPort.sum (nizkPartyPort n) unitPort) ∧
     (innerTester (voleACTHybrid scaleCfg n) C dU ZU).IsPPT
       (nizkPartyPort n) (WordPort.sum (nizkPartyPort n) unitPort) ∧
-    ReplyCap (fun κ set => corruptRouter set
-        ((fnizk n (actNIZKRel scaleCfg.toVOLEACTRelConfig) scaleCfg.stmtBound scaleCfg.witBound
-          scaleCfg.proofBound).toProtocol κ set))
-      WordInterface.empty (nizkPartyPort n) (nizkRoutedNetPort n) C
-      (absorbHybrid C (voleACTHybrid scaleCfg n) ZR) ∧
-    ProtocolCap (actPartyPort n) (actFullNetPort n) (voleACTProtocol scaleCfg n) dR C ZR ∧
     ExecCap (actPartyPort n) (actFullNetPort n) (actRealNetPort n)
-      (voleACTProtocol scaleCfg n) dR C ZR ∧
+      (voleACTProtocol arbCfg n) dR C ZR ∧
+    (voleACTExecCutTarget arbCfg n (actRealNetPort n)).Tests
+      (actPartyPort n) (actRealNetPort n) dR C ZR ∧
     IsPPT encBool (fun κ z => exec (voleACTProtocol scaleCfg n) dR C ZR κ z) := by
-  intro outerU ZU dU ZR dR
+  intro arbCfg ZU dU ZR dR
+  let outerU := Computational.outerNetPort (actPartyPort n) (actNetPort n)
+    (nizkPartyPort n) unitPort
   have hctx := scaleCfg_ctx_pt
   have h8 := scaleCfg_lin_pt 8 64
+  have h8n := scaleCfg_lin_nat_pt 8 64
   have h1 := scaleCfg_lin_pt 1 16
   have hZUp := actIssueAckEnv_isPPT n outerU 0 [] 1
   have hZUc := actIssueAckEnv_hasPolyRequestCost n outerU 0 [] 1
   have hZRp := actImmediateIssueEnv_isPPT n (actRealNetPort n) 0 [] 1
   have hZRc := actImmediateIssueEnv_hasPolyRequestCost n (actRealNetPort n) 0 [] 1
   have hdR := voleACTExecCutSource_eligible_dummy n
-  exact ⟨replyCap_voleACTHybrid_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx h8 h8
-      unitPort C ZU hZUc,
-    parentCap_voleACTHybrid_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx h8 h8
-      unitPort outerU (adversaryRequestCostBounded_dummyAdversary (n + 1) outerU) C ZU hZUc,
-    isPPT_absorbHybrid_voleACTHybrid_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 unitPort C hZUp hZUc,
+  exact ⟨isPPT_absorbHybrid_voleACTHybrid_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
+      h8n h8n unitPort C hZUp hZUc,
     isPPT_innerTester_voleACTHybrid_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 unitPort outerU (Adversary.isPPT_dummyAdversary (n + 1) outerU)
+      h8n h8n unitPort outerU (Adversary.isPPT_dummyAdversary (n + 1) outerU)
       (adversaryRequestCostBounded_dummyAdversary (n + 1) outerU) C hZUp hZUc,
-    replyCap_fnizk_absorbHybrid_voleACT_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 h1 h8 h8 C ZR hZRc,
-    protocolCap_voleACTProtocol_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 h1 h8 h8 (actRealNetPort n) hdR.2 C ZR hZRc,
-    execCap_voleACTProtocol_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 h1 h8 h8 (actRealNetPort n) hdR.1 hdR.2 C ZR hZRc,
+    execCap_voleACTProtocol_of_cost arbCfg n baseCfg_null_ppt (actRealNetPort n) hdR.1 hdR.2 C ZR
+      hZRc,
+    voleACTExecCutTarget_tests_of_source arbCfg n baseCfg_null_ppt (actRealNetPort n) hdR C
+      ⟨hZRp, hZRc⟩,
     isPPT_real_exec_voleACT_of_cost scaleCfg n scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 h1 h8 h8 (actRealNetPort n) hdR.1 hdR.2 C hZRp hZRc⟩
+      h8 h8 h1 h8n h8n (actRealNetPort n) hdR.1 hdR.2 C hZRp hZRc⟩
 
 private example (anyMax anyCtx : ℕ → ℕ) :
     let d0 := dummyAdversary 1 (RoutedNetQ 1 ACTInput (ACTFullNetQ 0))
@@ -1850,9 +1870,9 @@ private example (anyMax anyCtx : ℕ → ℕ) :
   have hT1 : tF.Tests (actPartyPort 1) (actIdealNetPort 1) dI {1} ZI :=
     ⟨hZIp, execCap_fact_of_cost 1 _ _ (actIdealNetPort 1) hdIp hdIc {1} ZI hZIc⟩
   refine ⟨fun C => voleACTExecCutTarget_tests_of_source baseCfg 0 baseCfg_null_ppt
-      (.const 16) (.const 8) (.const 512) (.const 512) (.const 64) (.const 512) (.const 512)
       (actRealNetPort 0) (voleACTExecCutSource_eligible_dummy 0) C
-      (actIssueAckEnv_tests_execCutSource 0 (actRealNetPort 0) d0 C 0 [] 0),
+      ⟨actIssueAckEnv_isPPT 0 (actRealNetPort 0) 0 [] 0,
+        actIssueAckEnv_hasPolyRequestCost 0 (actRealNetPort 0) 0 [] 0⟩,
     fun C _ => ⟨protocolCap_fact_of_cost 1 anyMax anyCtx (actIdealNetPort 1) hdIc C ZI hZIc,
       execCap_fact_of_cost 1 _ _ (actIdealNetPort 1) hdIp hdIc C ZI hZIc,
       isPPT_exec_fact_of_execCut 1 scaleCfg_max_pt (scaleCfg_ctx_pt)
@@ -2024,16 +2044,16 @@ private example (C : Finset (Fin 2)) :
     ⟨scaleEnv_isPPT 1, scaleEnv_hasPolyRequestCost 1⟩
   have hctx := scaleCfg_ctx_pt
   have h8 := scaleCfg_lin_pt 8 64
+  have h8n := scaleCfg_lin_nat_pt 8 64
   have h1 := scaleCfg_lin_pt 1 16
   rcases voleACT_spendAuthSoundness_execCut scaleCfg 1 scaleCfg_null_ppt scaleCfg_max_pt hctx
-    h8 h8 h1 h8 h8 bitsPort ⟨hAp, hAc⟩ C hZ with ⟨_, _, _, hV4z⟩
+    h8 h8 h1 h8n h8n bitsPort ⟨hAp, hAc⟩ C hZ with ⟨_, _, _, hV4z⟩
   refine ⟨not_steady_storeReplyAdv _ _ (r := fun k => Sum.inl (some (.issueId k)))
       (fun _ _ h => by simpa using h),
     ⟨hAp, hAc⟩,
-    execCap_voleACTProtocol_of_cost scaleCfg 1 scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 h1 h8 h8 bitsPort hAp hAc C Z hZ.2,
+    execCap_voleACTProtocol_of_cost scaleCfg 1 scaleCfg_null_ppt bitsPort hAp hAc C Z hZ.2,
     isPPT_real_exec_voleACT_execCut scaleCfg 1 scaleCfg_null_ppt scaleCfg_max_pt hctx
-      h8 h8 h1 h8 h8 bitsPort ⟨hAp, hAc⟩ C hZ,
+      h8 h8 h1 h8n h8n bitsPort ⟨hAp, hAc⟩ C hZ,
     hV4z 0 []⟩
 
 private example (C : Finset (Fin 2)) :
@@ -2053,134 +2073,268 @@ private example (C : Finset (Fin 2)) :
     isPPT_exec_fact_of_cost 1 scaleCfg_max_pt (scaleCfg_ctx_pt) bitsPort
       hAp hAc C (scaleEnv_isPPT 1) (scaleEnv_hasPolyRequestCost 1)⟩
 
-/-! ### 5. `(V4)` `SuccWithin` and `fact` spend-order anonymity -/
+/-! ### 5. Difference #1 and #5 separations (including `0 ∈ C` and concrete `RuntimeBudget`) -/
 
-private example (C : Finset (Fin 3)) (z : List Bool) :
-    let dR := dummyAdversary 3 (RoutedNetQ 3 ACTInput (ACTFullNetQ 2))
-      (RoutedNetR (ACTOutput 2) (ACTFullNetR 2))
-    let s0 : ACTState 2 := { secParam := 0, corrupt := C }
-    let Zconst : Environment 3 ACTInput (ACTOutput 2)
-        (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2)) :=
-      fun _ _ => pure true
-    Game.succProbability (voleACTSpendAuthGame baseCfg 2 dR C z
-      (fun κ z' => actImmediateIssueEnv 2 1 [true] 1 κ z' *> pure ()) 0) ≤ 0 ∧
-    Negligible (fun κ => Game.advantage
-      (factSpendOrderGame scaleCfg.maxCredit scaleCfg.ctxBound C s0 1 2 0 2 [true] 1 false z
-        Zconst κ)
-      (factSpendOrderGame scaleCfg.maxCredit scaleCfg.ctxBound C s0 1 2 0 2 [true] 1 true z
-        Zconst κ)) := by
-  intro dR s0 Zconst
-  have hZconst : Zconst.IsPPT (actPartyPort 2) (actIdealNetPort 2) :=
-    (WordInterface.exec (actPartyPort 2) (actIdealNetPort 2)).isOraclePPTOn_lowerWith_pure
-      (ComputableInPolyTime.const true)
-  exact ⟨voleACT_spendAuthSoundness_succWithin_execCut baseCfg 2 (actRealNetPort 2) dR C z 0 () _
-      ⟨actImmediateIssueEnv 2 1 [true] 1,
-        actImmediateIssueEnv_tests_execCutSource 2 (actRealNetPort 2) dR C 1 [true] 1, rfl⟩,
-    fact_spendOrderSwap_indistinguishable_ppt scaleCfg.maxCredit scaleCfg.ctxBound C s0 1 2 0 2
-      [true] 1 z (fun _ h => by cases h) Zconst ⟨hZconst, fun _ => .pure true⟩⟩
-
-/-! ### 6. Difference #1 and #5 separations (including `0 ∈ C` and concrete `RuntimeBudget`) -/
-
-private example :
-    let t := factExecCutTarget 1 scaleCfg.maxCredit scaleCfg.ctxBound bitsPort
-    let Ar := actDoubleAdv 1 (RoutedNetQ 2 ACTInput (ACTFullNetQ 1))
-      (RoutedNetR (ACTOutput 1) (ACTFullNetR 1))
-    let Ai := actDoubleAdv 1 (RoutedNetQ 2 ACTInput ACTBackQ)
-      (RoutedNetR (ACTOutput 1) (ACTBackR 1))
-    ¬ Close (exec (voleACTProtocol scaleCfg 1) Ar ∅ (actImmediateIssueEnv 1 1 [] 1))
-      (exec (fact 1 scaleCfg.maxCredit scaleCfg.ctxBound).toProtocol Ai ∅
-        (actImmediateIssueEnv 1 1 [] 1)) ∧
+private example (anyNull : ℕ → ProbComp (List Bool)) :
+    let cfg := { scaleCfg with nullifierSample := anyNull }
+    let t := factExecCutTarget 1 cfg.maxCredit cfg.ctxBound bitsPort
     ¬ EmulatesOn (actPartyPort 1) bitsPort (voleACTExecCutSource 1 bitsPort) t
-      (voleACTProtocol scaleCfg 1) (fact 1 scaleCfg.maxCredit scaleCfg.ctxBound).toProtocol ∧
-    ¬ EmulatesOn (actPartyPort 1) bitsPort (voleACTExecCutTarget scaleCfg 1 bitsPort) t
-      (voleACTProtocol scaleCfg 1) (fact 1 scaleCfg.maxCredit scaleCfg.ctxBound).toProtocol ∧
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol ∧
+    ¬ EmulatesOn (actPartyPort 1) bitsPort (voleACTExecCutTarget cfg 1 bitsPort) t
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol ∧
     ¬ BoundedEmulation (actPartyPort 1) bitsPort (actFullNetPort 1) (actBackPort 1)
-      (voleACTProtocol scaleCfg 1) (fact 1 scaleCfg.maxCredit scaleCfg.ctxBound).toProtocol ∧
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol ∧
     ∃ budget : ℕ → RuntimeBudget, RuntimeBudget.IsPolynomial budget ∧
       ¬ ConcreteEmulates
         (ConcreteProfile.ofRuntime (actPartyPort 1) bitsPort
           (voleACTExecCutSource 1 bitsPort) (fun κ => κ + 1))
         (ConcreteProfile.ofRuntime (actPartyPort 1) bitsPort t (fun _ => 0))
-        (voleACTProtocol scaleCfg 1) (fact 1 scaleCfg.maxCredit scaleCfg.ctxBound).toProtocol
+        (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol
         (fun _ r => r) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  intro t Ar Ai
-  have hadm : ∀ κ, ([] : List Bool).length ≤ scaleCfg.ctxBound κ ∧ 1 < scaleCfg.maxCredit κ :=
+  intro cfg t
+  have hadm : ∀ κ, ([] : List Bool).length ≤ cfg.ctxBound κ ∧ 1 < cfg.maxCredit κ :=
     fun κ => ⟨Nat.zero_le _, by
-      dsimp only [scaleCfg]
+      dsimp only [cfg, scaleCfg]
       have h : 2 ^ 1 ≤ 2 ^ (κ + 1) := Nat.pow_le_pow_right (by omega) (by omega)
       omega⟩
   have hfreq : ∃ᶠ κ in Filter.atTop,
-      ([] : List Bool).length ≤ scaleCfg.ctxBound κ ∧ 1 < scaleCfg.maxCredit κ :=
+      ([] : List Bool).length ≤ cfg.ctxBound κ ∧ 1 < cfg.maxCredit κ :=
     (Filter.Eventually.of_forall hadm).frequently
-  have h8 := scaleCfg_lin_pt 8 64
-  have h1 := scaleCfg_lin_pt 1 16
+  have hsep := not_emulatesOn_voleACT_fact_execCut_immediateIssue cfg bitsPort t ∅ (by decide)
+    (client := 1) (by decide) (by decide) le_rfl hfreq
+  have hnoT : ¬ EmulatesOn (actPartyPort 1) bitsPort (voleACTExecCutTarget cfg 1 bitsPort) t
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol := fun h =>
+    hsep (h.mono (fun _ hA => ⟨hA.1, trivial⟩) (fun _ hS => hS)
+      (fun _ _ _ _ hZ => ⟨hZ.1, hZ.2.2⟩) (fun _ _ _ _ _ _ _ hT => hT))
   obtain ⟨budget, hpoly, _, hno⟩ :=
-    exists_runtimeBudget_not_concreteEmulates_immediateIssue scaleCfg (n := 1)
+    exists_runtimeBudget_not_concreteEmulates_immediateIssue cfg (n := 1)
       (Res := RuntimeBudget) bitsPort ∅ (by decide) (client := 1) (by decide) (by decide)
       [] (amt := 1) le_rfl (fun κ => κ + 1) (PolynomiallyBounded.id.add (.const 1))
-  exact ⟨not_close_voleACT_fact_immediateIssue scaleCfg Ar Ai ∅ (by decide) (by decide)
-      (by decide) le_rfl hfreq,
-    not_emulatesOn_voleACT_fact_immediateIssue scaleCfg bitsPort t ∅ (by decide) (client := 1)
-      (by decide) (by decide) le_rfl hfreq,
-    not_emulatesOn_voleACT_fact_execCut_immediateIssue scaleCfg scaleCfg_null_ppt scaleCfg_max_pt
-      (scaleCfg_ctx_pt) h8 h8 h1 h8 h8 bitsPort t ∅ (by decide) (client := 1)
-      (by decide) (by decide) le_rfl hfreq,
-    not_boundedEmulation_voleACT_fact_immediateIssue scaleCfg bitsPort ∅ (by decide) (client := 1)
-      (by decide) (by decide) le_rfl hfreq,
-    budget, hpoly, hno 0 (hadm 0) _ _ _ (by norm_num)⟩
+  exact ⟨fun h => hsep (h.mono (fun _ hA => hA) (fun _ hS => hS)
+      (fun _ _ _ _ hZ => ⟨hZ.1, hZ.2.1⟩) (fun _ _ _ _ _ _ _ hT => hT)),
+    hnoT, fun h => hnoT h.emulates, budget, hpoly, hno 0 (hadm 0) _ _ _ (by norm_num)⟩
 
-private example :
-    let C : Finset (Fin 2) := {0}
-    let t := factExecCutTarget 1 tightStmtCfg.maxCredit tightStmtCfg.ctxBound unitPort
-    let Ar : ExecAdversary 2 ACTInput (ACTOutput 1) (ACTFullNetQ 1) (ACTFullNetR 1) Unit Unit :=
-      fun _ _ => { State := PUnit, init := pure .unit, handle := fun _ => pure () }
-    let Ai := factPollDoublingSim 1 1
-    ¬ Close (exec (voleACTProtocol tightStmtCfg 1) Ar C (actIssueAckEnv 1 1 [true] 1))
-      (exec (fact 1 tightStmtCfg.maxCredit tightStmtCfg.ctxBound).toProtocol Ai C
-        (actIssueAckEnv 1 1 [true] 1)) ∧
+private example (anyNull : ℕ → ProbComp (List Bool)) :
+    let cfg := { tightStmtCfg with nullifierSample := anyNull }
+    let t := factExecCutTarget 1 cfg.maxCredit cfg.ctxBound unitPort
     ¬ EmulatesOn (actPartyPort 1) unitPort (voleACTExecCutSource 1 unitPort) t
-      (voleACTProtocol tightStmtCfg 1)
-      (fact 1 tightStmtCfg.maxCredit tightStmtCfg.ctxBound).toProtocol ∧
-    ¬ EmulatesOn (actPartyPort 1) unitPort (voleACTExecCutTarget tightStmtCfg 1 unitPort) t
-      (voleACTProtocol tightStmtCfg 1)
-      (fact 1 tightStmtCfg.maxCredit tightStmtCfg.ctxBound).toProtocol ∧
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol ∧
+    ¬ EmulatesOn (actPartyPort 1) unitPort (voleACTExecCutTarget cfg 1 unitPort) t
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol ∧
     ¬ BoundedEmulation (actPartyPort 1) unitPort (actFullNetPort 1) (actBackPort 1)
-      (voleACTProtocol tightStmtCfg 1)
-      (fact 1 tightStmtCfg.maxCredit tightStmtCfg.ctxBound).toProtocol ∧
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol ∧
     ∃ budget : ℕ → RuntimeBudget, RuntimeBudget.IsPolynomial budget ∧
       ¬ ConcreteEmulates
         (ConcreteProfile.ofRuntime (actPartyPort 1) unitPort
           (voleACTExecCutSource 1 unitPort) (fun _ => 0))
         (ConcreteProfile.ofRuntime (actPartyPort 1) unitPort t (fun _ => 0))
-        (voleACTProtocol tightStmtCfg 1)
-        (fact 1 tightStmtCfg.maxCredit tightStmtCfg.ctxBound).toProtocol
+        (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol
         (fun _ r => r) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  intro C t Ar Ai
-  have hsb : ∀ κ, [true].length ≤ tightStmtCfg.ctxBound κ ∧ 1 < tightStmtCfg.maxCredit κ ∧
-      ∀ ck ∈ (ProbComp.eval (tightStmtCfg.com.keyGen κ)).support,
-        ∀ nf ∈ (ProbComp.eval (tightStmtCfg.nullifierSample κ)).support,
-          ∀ r ∈ (ProbComp.eval (tightStmtCfg.com.openSample κ)).support,
-            tightStmtCfg.stmtBound κ < (encActNIZKStmt (ck,
-              .issue ⟨[true], actCom tightStmtCfg.toVOLEACTRelConfig κ ck nf [true] 1 r,
-                1⟩)).length := fun _ =>
-    ⟨show 1 ≤ 8 by decide, show 1 < 16 by decide,
-      fun _ _ _ _ _ _ => by enc_len [tightStmtCfg, encActNIZKStmt]⟩
+  intro cfg t
+  let C : Finset (Fin 2) := {0}
+  have hsb : ∀ κ, [true].length ≤ cfg.ctxBound κ ∧ 1 < cfg.maxCredit κ ∧
+      ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen κ)).support,
+        ∀ nf ∈ (ProbComp.eval (cfg.nullifierSample κ)).support,
+          ∀ r ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
+            cfg.stmtBound κ < (encActNIZKStmt (ck,
+              .issue ⟨[true], actCom cfg.toVOLEACTRelConfig κ ck nf [true] 1 r, 1⟩)).length :=
+    fun _ => ⟨show 1 ≤ 8 by decide, show 1 < 16 by decide,
+      fun _ _ _ _ _ _ => by enc_len [cfg, tightStmtCfg, encActNIZKStmt]⟩
   have hfreq : ∃ᶠ κ in Filter.atTop, _ := (Filter.Eventually.of_forall hsb).frequently
+  have hsep := not_emulatesOn_voleACT_fact_execCut_stmtBound cfg unitPort t C (client := 1)
+    (by decide) (by decide) le_rfl hfreq
+  have hnoT : ¬ EmulatesOn (actPartyPort 1) unitPort (voleACTExecCutTarget cfg 1 unitPort) t
+      (voleACTProtocol cfg 1) (fact 1 cfg.maxCredit cfg.ctxBound).toProtocol := fun h =>
+    hsep (h.mono (fun _ hA => ⟨hA.1, trivial⟩) (fun _ hS => hS)
+      (fun _ _ _ _ hZ => ⟨hZ.1, hZ.2.2⟩) (fun _ _ _ _ _ _ _ hT => hT))
   obtain ⟨budget, hpoly, _, hno⟩ :=
-    exists_runtimeBudget_not_concreteEmulates_stmtBound tightStmtCfg (n := 1)
+    exists_runtimeBudget_not_concreteEmulates_stmtBound cfg (n := 1)
       (Res := RuntimeBudget) unitPort C (client := 1) (by decide) (by decide)
       [true] (amt := 1) le_rfl (fun _ => 0) (.const 0)
-  exact ⟨not_close_voleACT_fact_stmtBound tightStmtCfg Ar Ai C (by decide) (by decide) le_rfl hfreq,
-    not_emulatesOn_voleACT_fact_stmtBound tightStmtCfg unitPort t C (client := 1) (by decide)
-      (by decide) le_rfl hfreq,
-    not_emulatesOn_voleACT_fact_execCut_stmtBound tightStmtCfg baseCfg_null_ppt
-      (.const 16) (.const 8) (.const 0) (.const 512) (.const 64) (.const 512) (.const 512)
-      unitPort t C (client := 1) (by decide) (by decide) le_rfl hfreq,
-    not_boundedEmulation_voleACT_fact_stmtBound tightStmtCfg unitPort C (client := 1) (by decide)
-      (by decide) le_rfl hfreq,
-    budget, hpoly, hno 0 (hsb 0) _ _ _ (by norm_num)⟩
+  exact ⟨fun h => hsep (h.mono (fun _ hA => hA) (fun _ hS => hS)
+      (fun _ _ _ _ hZ => ⟨hZ.1, hZ.2.1⟩) (fun _ _ _ _ _ _ _ hT => hT)),
+    hnoT, fun h => hnoT h.emulates, budget, hpoly, hno 0 (hsb 0) _ _ _ (by norm_num)⟩
 
-/-! ### 7. `#10521` echo-doubling separations and `maxCredit` threshold tightness -/
+/-! ### 6. `#10521` echo-doubling separations and `maxCredit` threshold tightness -/
+
+private def actDoubleAdv (n : ℕ) (NQ NR : Type) :
+    Adversary (n + 1) (List Bool) (List Bool) NQ NR := fun _ _ =>
+  { State := PUnit
+    init := pure PUnit.unit
+    handle := fun w => pure (w ++ w) }
+
+private def actEchoEnv (n : ℕ) :
+    Environment (n + 1) ACTInput (ACTOutput n) (List Bool) (List Bool) :=
+  fun κ _ => do
+    let _ ← OracleComp.iterate (κ + 1) queryAdv [true]
+    return true
+
+private def actSinglePingEnv (n : ℕ) :
+    Environment (n + 1) ACTInput (ACTOutput n) Unit Unit :=
+  fun _ _ => queryAdv () >>= fun _ => pure true
+
+private theorem actDoubleAdv_steady {n : ℕ} {NQ NR : Type} (net : WordPort NQ NR) :
+    SteadyAdversaryAdmissible net bitsPort (actDoubleAdv n NQ NR) := by
+  let EArg := encHandlerCall (encPPTParam (n + 1)) (encFinite Unit) encBits
+  have hout : ComputableInPolyTime
+      ((fun ⟨_, ⟨_, w⟩, _⟩ => (w ++ w, ([] : List Bool))) :
+        PPTParam (n + 1) × (Unit × List Bool) × List Bool → List Bool × List Bool)
+      EArg (encProd encBits encBits) := by
+    realize_ppt [EArg, encHandlerCall]
+  refine ⟨⟨{
+    codec := fun _ _ => punitWordCodec
+    init := (ComputableInPolyTime.const (encIn := encPPTParam (n + 1)) (encOut := encBits)
+      []).isPPTOn
+    handle := hout.isOraclePPTOn.of_eq fun ⟨_, ⟨_, _⟩, _⟩ => by
+      simp only [wordHandle, actDoubleAdv, punitWordCodec, WordInterface.net, StateT.run_pure,
+        ProbOracleComp.lowerWith_pure]
+      rfl
+    normalize := ComputableInPolyTime.const []
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun _ _ _ _ hm => by
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hm
+      exact Nat.le_refl 0 }, fun _ _ _ => le_rfl⟩,
+    ⟨fun _ _ => 0, ComputableInPolyTime.const 0, fun _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩⟩
+
+private theorem actEchoEnv_isPPT (n : ℕ) :
+    (actEchoEnv n).IsPPT (actPartyPort n) bitsPort := by
+  let iE := WordInterface.exec (actPartyPort n) bitsPort
+  let stepFn (e : EnvParam) (w : List Bool) : FunctionOracleComp iE.Channel (List Bool) :=
+    List.take e.replyBound <$>
+      ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool) (Sum.inr (), w)
+  have hstep : IsOraclePPTOn (encProd encEnvParam encBits) encBits fun p => stepFn p.1 p.2 :=
+    IsOraclePPTOn.query_take (op := (Sum.inr () : iE.Channel))
+      (ComputableInPolyTime.snd encEnvParam encBits)
+      (by realize_ppt : ComputableInPolyTime (fun p : EnvParam × List Bool => p.1.replyBound)
+        (encProd encEnvParam encBits) encUnary)
+  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by realize_ppt
+  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth (input := encEnvParam)
+    (stateEncoding := encBits) (step := stepFn)
+    (by realize_ppt : ComputableInPolyTime (fun e : EnvParam => e.secParam + 1)
+      encEnvParam encUnary)
+    (ComputableInPolyTime.const [true]) hstep
+    (by simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
+      hlim.polyBounded_length)
+    (fun e _ next hnext => by
+      obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+      simpa only [encBits_apply] using (List.length_take_le e.replyBound w).trans
+        (Nat.le_add_left _ _))
+  refine (hloop.map (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) true)).of_eq
+    fun e => ?_
+  dsimp only [actEchoEnv]
+  rw [ProbOracleComp.lowerWith_bind, map_eq_bind_pure_comp]
+  have hiter : ProbOracleComp.lowerWith iE e.replyBound
+      (OracleComp.iterate (e.secParam + 1) queryAdv [true]) =
+      OracleComp.iterate (e.secParam + 1)
+        (fun y => ProbOracleComp.lowerWith iE e.replyBound (queryAdv y)) [true] := by
+    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate,
+      OracleComp.substitute_eq_interpret, OracleComp.interpret_iterate]
+  rw [hiter]
+  refine congrArg₂ Bind.bind (congrArg (fun st => OracleComp.iterate (e.secParam + 1) st [true])
+    (funext fun w => ?_)) (funext fun _ => by
+      rw [ProbOracleComp.lowerWith_pure]
+      rfl)
+  simp only [stepFn, queryAdv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery, iE, bitsPort, WordInterface.exec, WordInterface.sum,
+    WordInterface.net, WordPort.ofDecoder, Decoder.bits, Sum.map_inr, Sum.elim_inr, encBits_apply,
+    id_map]
+  rfl
+
+private theorem not_adversaryCap_actDoubleAdv {n : ℕ} {NQ NR : Type}
+    (net : WordPort NQ NR) (C : Finset (Fin (n + 1))) :
+    ¬ AdversaryCap (actPartyPort n) net bitsPort (actDoubleAdv n NQ NR) C (actEchoEnv n) := by
+  rintro ⟨cap, hcap, hreach⟩
+  have hp : ComputableInPolyTime (fun κ : ℕ => (⟨κ, 0, []⟩ : EnvParam)) encUnary encEnvParam := by
+    realize_ppt
+  obtain ⟨c, d, hcd⟩ := (hcap.comp hp).polyBounded_length.exists_le
+  obtain ⟨κ, hκR⟩ := Filter.eventually_atTop.mp
+    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow (c : ℝ) d (by norm_num : (1 : ℝ) < 2))
+  have hle : cap ⟨κ, 0, []⟩ ≤ c * (κ + 1) ^ d := by
+    simpa only [Function.comp_apply, encUnary_apply, List.length_replicate] using hcd κ
+  have hlt : cap ⟨κ, 0, []⟩ < 2 ^ κ := lt_of_le_of_lt hle (by exact_mod_cast hκR κ le_rfl)
+  let iI := WordInterface.exec (actPartyPort n) net
+  let iE := WordInterface.exec (actPartyPort n) bitsPort
+  let oracle : iI.Channel × List Bool → StateT PUnit PMF (List Bool) := fun _ s => PMF.pure ([], s)
+  have hfit := hreach ⟨κ, 0, []⟩ PUnit oracle .unit .unit (by
+    change PUnit.unit ∈ (ProbComp.eval (pure PUnit.unit)).support
+    simp)
+  let m := liftAdversary (n := n + 1) (In := ACTInput) (Out := ACTOutput n)
+    (actDoubleAdv n NQ NR κ C)
+  have hiter : ∀ (k : ℕ) {α : Type} (sA : m.State) (sO : PUnit)
+      (cont : List Bool → ProbOracleComp (execSpec (n + 1) ACTInput (ACTOutput n)
+        (List Bool) (List Bool)) α),
+      RepliesFitOn m iI iE 0 (cap ⟨κ, 0, []⟩) oracle
+        (OracleComp.iterate k queryAdv [true] >>= cont) sA sO →
+      (0 < k → 2 ^ k ≤ cap ⟨κ, 0, []⟩) ∧
+        RepliesFitOn m iI iE 0 (cap ⟨κ, 0, []⟩) oracle
+          (cont (List.replicate (2 ^ k) true)) sA sO := by
+    intro k
+    induction k with
+    | zero =>
+      intro α sA sO cont hf
+      rw [OracleComp.iterate_zero, pure_bind] at hf
+      exact ⟨fun h => absurd h (Nat.lt_irrefl 0), hf⟩
+    | succ k ih =>
+      intro α sA sO cont hf
+      rw [OracleComp.iterate_succ, bind_assoc] at hf
+      have h1 := (ih sA sO (fun w => queryAdv w >>= cont) hf).2
+      generalize hpr : (queryAdv (List.replicate (2 ^ k) true) >>= cont) = prog at h1
+      dsimp only [queryAdv] at hpr
+      cases h1 with
+      | pure _ _ _ => cases hpr
+      | coin _ => cases hpr
+      | query fits next =>
+        cases hpr
+        let w2 := List.replicate (2 ^ k) true ++ List.replicate (2 ^ k) true
+        have hmem : ((w2, sA), sO) ∈ (ProbOracleComp.runWith oracle
+            (ProbOracleComp.lowerWith iI 0
+              ((m.handle (.inr (List.replicate (2 ^ k) true))).run sA)) sO).support := by
+          change ((w2, sA), sO) ∈ (ProbOracleComp.runWith oracle
+            (ProbOracleComp.lowerWith iI 0 (pure (w2, sA))) sO).support
+          simp [ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
+        have hrep : w2 = List.replicate (2 ^ (k + 1)) true := by
+          simp only [w2, ← List.replicate_add, pow_succ, mul_two]
+        have hlen := fits _ hmem
+        have hnext := next _ hmem
+        rw [hrep] at hlen hnext
+        exact ⟨fun _ => by simpa [iE, bitsPort, WordInterface.exec, WordInterface.sum,
+          WordInterface.net, WordPort.ofDecoder] using hlen, hnext⟩
+  have hge := (hiter (κ + 1) .unit .unit (fun _ => pure true) hfit).1 (Nat.succ_pos κ)
+  have hpow : 2 ^ κ ≤ 2 ^ (κ + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ κ)
+  omega
+
+private theorem act_echoDoubling_adversaryCap_separation (cfg : VOLEACTConfig) (n : ℕ)
+    (maxCredit ctxBound : ℕ → ℕ) (C : Finset (Fin (n + 1))) :
+    let Ar := actDoubleAdv n (RoutedNetQ (n + 1) ACTInput (ACTFullNetQ n))
+      (RoutedNetR (ACTOutput n) (ACTFullNetR n))
+    let Ai := actDoubleAdv n (RoutedNetQ (n + 1) ACTInput ACTBackQ)
+      (RoutedNetR (ACTOutput n) (ACTBackR n))
+    SteadyAdversaryAdmissible (actRealNetPort n) bitsPort Ar ∧
+      SteadyAdversaryAdmissible (actIdealNetPort n) bitsPort Ai ∧
+      (voleACTExecCutSource n bitsPort).Eligible bitsPort Ar ∧
+      (Profile.all (actRealNetPort n)).Tests (actPartyPort n) bitsPort Ar C (actEchoEnv n) ∧
+      (Profile.all (actIdealNetPort n)).Eligible bitsPort Ai ∧
+      (Profile.all (actIdealNetPort n)).Tests (actPartyPort n) bitsPort Ai C (actEchoEnv n) ∧
+      ¬ AdversaryCap (actPartyPort n) (actRealNetPort n) bitsPort Ar C (actEchoEnv n) ∧
+      ¬ AdversaryCap (actPartyPort n) (actIdealNetPort n) bitsPort Ai C (actEchoEnv n) ∧
+      ¬ (voleACTExecCutSource n bitsPort).Tests (actPartyPort n) bitsPort Ar C (actEchoEnv n) ∧
+      ¬ (voleACTExecCutTarget cfg n bitsPort).Tests (actPartyPort n) bitsPort Ar C (actEchoEnv n) ∧
+      ¬ (factExecCutTarget n maxCredit ctxBound bitsPort).Tests (actPartyPort n) bitsPort Ai C
+          (actEchoEnv n) := by
+  intro Ar Ai
+  have hSr := actDoubleAdv_steady (n := n) (actRealNetPort n)
+  have hSi := actDoubleAdv_steady (n := n) (actIdealNetPort n)
+  obtain ⟨cR, _⟩ := hSr.steady
+  obtain ⟨cI, _⟩ := hSi.steady
+  have hZ := actEchoEnv_isPPT n
+  have hnr := not_adversaryCap_actDoubleAdv (actRealNetPort n) C
+  have hni := not_adversaryCap_actDoubleAdv (actIdealNetPort n) C
+  have hAr : Ar.IsPPT (actRealNetPort n) bitsPort := ⟨cR⟩
+  exact ⟨hSr, hSi, ⟨hAr, hSr.requestCostBounded⟩, ⟨hZ, trivial⟩, ⟨⟨cI⟩, trivial⟩, ⟨hZ, trivial⟩,
+    hnr, hni, fun hsrc => hnr ((hAr.liftAdversary
+      (party := actPartyPort n)).replyCapOn_of_cost C _ hsrc.2),
+    fun ht => hnr ht.2.1, fun ht => hni ht.2.1⟩
 
 private example :
     (actEchoEnv 0).IsPPT (actPartyPort 0) bitsPort ∧
@@ -2193,12 +2347,11 @@ private example :
     (factOnInput (fun _ => 1) (fun _ => 0) (1 : Fin 2) (.issueReq [] 1)
       { secParam := 0, corrupt := {1} }).1 = none ∧
     (factOnInput (fun _ => 2) (fun _ => 0) (1 : Fin 2) (.issueReq [] 1)
-      { secParam := 0, corrupt := {1} }).1 = some (.issueId 0) :=
-  ⟨actEchoEnv_isPPT 0,
-    factPollDoublingSim_isPPT 1 1,
-    not_protocolCap_factPollDoublingSim (fun _ => 2) (fun _ => 0) {1} (by decide) (by decide)
-      (Filter.Eventually.of_forall fun _ => le_rfl).frequently,
-    rfl, rfl, rfl⟩
+      { secParam := 0, corrupt := {1} }).1 = some (.issueId 0) := by
+  rcases fact_pollDoubling_protocolCap_separation (n := 1) (fun _ => 2) (fun _ => 0) {1}
+    (client := 1) (by decide) (by decide)
+    (Filter.Eventually.of_forall fun _ => le_rfl).frequently with ⟨hE, _, _, _, hnp, _⟩
+  exact ⟨actEchoEnv_isPPT 0, hE.1, hnp, rfl, rfl, rfl⟩
 
 private example :
     ¬ (voleACTExecCutSource 0 bitsPort).Tests (actPartyPort 0) bitsPort

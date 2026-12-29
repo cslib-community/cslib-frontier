@@ -36,11 +36,9 @@ part of the public `VOLEACT` API). Uses no `Prop`-valued structures.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.VOLEACT.Internal.factStateBounded_init`: initial `fact` state.
-* `Cslib.Crypto.Protocols.UC.VOLEACT.Internal.factStateBounded_onInput_issuer`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.Internal.factStateBounded_onInput_client`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.Internal.factStateBounded_onBackdoor`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.Internal.factStateBounded_routed`: single-step preservation
-  and reply-length bounds for `fact`.
+* `Cslib.Crypto.Protocols.UC.VOLEACT.Internal.factStateBounded_routed`: single-step preservation
+  and reply-length bound for statically routed `fact` (combining private per-port issuer, client,
+  and backdoor lemmas).
 -/
 
 public section
@@ -83,7 +81,7 @@ their output-visible fields by `B` (a `def`, not a structure). -/
     s.spendReqs.length ≤ k ∧ (∀ e ∈ s.spendReqs, factSpendOK B e)
 
 /-- `FactStateBounded` is monotone from `k` to `k + 1`. -/
-theorem FactStateBounded.succ {n B k : ℕ} {s : ACTState n} (h : FactStateBounded B k s) :
+private theorem FactStateBounded.succ {n B k : ℕ} {s : ACTState n} (h : FactStateBounded B k s) :
     FactStateBounded B (k + 1) s := by
   rcases h with ⟨hiL, hiOK, hsL, hsOK⟩
   exact ⟨Nat.le_succ_of_le hiL, hiOK, Nat.le_succ_of_le hsL, hsOK⟩
@@ -94,7 +92,7 @@ theorem factStateBounded_init {n : ℕ} (B κ : ℕ) (C : Finset (Fin (n + 1))) 
   ⟨le_rfl, (fun _ h => by cases h), le_rfl, (fun _ h => by cases h)⟩
 
 /-- `ACTState.nextPendingIssue` and `ACTState.nextPendingSpend` fit in `factViewBound n B`. -/
-theorem fact_nextPending_len_le {n B k : ℕ} (hk : k ≤ B) {s : ACTState n}
+private theorem fact_nextPending_len_le {n B k : ℕ} (hk : k ≤ B) {s : ACTState n}
     (hs : FactStateBounded B k s) :
     ((actPartyPort n).reply s.nextPendingIssue).length ≤ factViewBound n B ∧
       ((actPartyPort n).reply s.nextPendingSpend).length ≤ factViewBound n B := by
@@ -132,7 +130,8 @@ theorem fact_nextPending_len_le {n B k : ℕ} (hk : k ≤ B) {s : ACTState n}
         factViewBound, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
 
 /-- Issuer-side `factOnInput` preserves `FactStateBounded` and replies within `factViewBound`. -/
-theorem factStateBounded_onInput_issuer {n B k : ℕ} (maxCredit ctxBound : ℕ → ℕ) (hk : k ≤ B)
+private theorem factStateBounded_onInput_issuer {n B k : ℕ} (maxCredit ctxBound : ℕ → ℕ)
+    (hk : k ≤ B)
     (x : ACTInput) (hq : ((actPartyPort n).query (0, x)).length ≤ B)
     {s : ACTState n} (hs : FactStateBounded B k s) :
     ((actPartyPort n).reply (factOnInput maxCredit ctxBound 0 x s).1).length ≤ factViewBound n B ∧
@@ -197,7 +196,8 @@ theorem factStateBounded_onInput_issuer {n B k : ℕ} (maxCredit ctxBound : ℕ 
   | _ => exact ⟨hnone, hs0.succ⟩
 
 /-- Client-side `factOnInput` preserves `FactStateBounded` and replies within `factViewBound`. -/
-theorem factStateBounded_onInput_client {n B k : ℕ} (maxCredit ctxBound : ℕ → ℕ) (hk : k ≤ B)
+private theorem factStateBounded_onInput_client {n B k : ℕ} (maxCredit ctxBound : ℕ → ℕ)
+    (hk : k ≤ B)
     {i : Fin (n + 1)} (hi : i ≠ 0) (x : ACTInput)
     (hq : ((actPartyPort n).query (i, x)).length ≤ B)
     {s : ACTState n} (hs : FactStateBounded B k s) :
@@ -257,7 +257,7 @@ theorem factStateBounded_onInput_client {n B k : ℕ} (maxCredit ctxBound : ℕ 
 
 /-- Encoded `ACTBackR.snapshot` of a `FactStateBounded B k` state (`k ≤ B`) fits in
 `factReplyBound n B - 1`. -/
-theorem fact_snapshot_len_le {n B k : ℕ} (hk : k ≤ B) {s : ACTState n}
+private theorem fact_snapshot_len_le {n B k : ℕ} (hk : k ≤ B) {s : ACTState n}
     (hs : FactStateBounded B k s) :
     ((actBackPort n).reply (.snapshot s.openIssueViews s.openSpendViews)).length + 1 ≤
       factReplyBound n B := by
@@ -301,7 +301,7 @@ theorem fact_snapshot_len_le {n B k : ℕ} (hk : k ≤ B) {s : ACTState n}
     Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
 
 /-- `factOnBackdoor` preserves `FactStateBounded` and replies within `factReplyBound n B - 1`. -/
-theorem factStateBounded_onBackdoor {n B k : ℕ} (maxCredit : ℕ → ℕ) (hk : k ≤ B)
+private theorem factStateBounded_onBackdoor {n B k : ℕ} (maxCredit : ℕ → ℕ) (hk : k ≤ B)
     (q : ACTBackQ) {s : ACTState n} (hs : FactStateBounded B k s) :
     ((actBackPort n).reply (factOnBackdoor maxCredit q s).1).length + 1 ≤ factReplyBound n B ∧
       FactStateBounded B (k + 1) (factOnBackdoor maxCredit q s).2 := by

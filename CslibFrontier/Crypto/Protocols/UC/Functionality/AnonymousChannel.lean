@@ -127,8 +127,9 @@ realizing theorem's `Profile` and companion completeness guarantee.
   `AnonState.pendingReqs`, `AnonState.pendingReplies`.
 * `Cslib.Crypto.Protocols.UC.fanonOnInput`, `Cslib.Crypto.Protocols.UC.fanonOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fanon`: deterministic transitions and ideal functionality.
-* `Cslib.Crypto.Protocols.UC.anonInputEquiv`, `Cslib.Crypto.Protocols.UC.anonOutputEquiv`:
-  exposed sum payload equivalences for `AnonInput` and `AnonOutput`.
+* `Cslib.Crypto.Protocols.UC.anonInputEquiv`, `Cslib.Crypto.Protocols.UC.anonOutputEquiv`,
+  `Cslib.Crypto.Protocols.UC.anonBackQEquiv`, `Cslib.Crypto.Protocols.UC.anonBackREquiv`:
+  exposed sum payload equivalences for `AnonInput`, `AnonOutput`, `AnonBackQ`, and `AnonBackR`.
 * `Cslib.Crypto.Protocols.UC.anonInputPort`, `Cslib.Crypto.Protocols.UC.anonPartyPort`,
   `Cslib.Crypto.Protocols.UC.anonBackPort`: total binary word ports.
 
@@ -405,12 +406,14 @@ theorem fanonOnInput_client_mapClients {n : ℕ} (reqDom repDom : ℕ → List B
   | .req h p <=> .inr (.inl (h, p))
   | .reply p <=> .inr (.inr p)
 
-private port_equiv anonBackQEquiv : AnonBackQ ≃ Unit ⊕ ℕ ⊕ ℕ where
+/-- Bijective right-nested sum payload representation of `AnonBackQ`. -/
+@[expose] port_equiv anonBackQEquiv : AnonBackQ ≃ Unit ⊕ ℕ ⊕ ℕ where
   | .poll <=> .inl ()
   | .deliverReq h <=> .inr (.inl h)
   | .deliverReply h <=> .inr (.inr h)
 
-private port_equiv anonBackREquiv :
+/-- Bijective sum payload representation of `AnonBackR`. -/
+@[expose] port_equiv anonBackREquiv :
     AnonBackR ≃ (List (ℕ × List Bool) × List (ℕ × List Bool)) ⊕ Unit where
   | .snapshot reqs reps <=> .inl (reqs, reps)
   | .ack <=> .inr ()
@@ -428,7 +431,7 @@ abbrev anonPartyPort (n : ℕ) : WordPort (Fin (n + 1) × AnonInput) (Option Ano
   WordPort.party anonInputPort
 
 /-- Total binary backdoor word port for `fanon`, using binary `encNat` for handles. -/
-def anonBackPort : WordPort AnonBackQ AnonBackR :=
+@[expose] def anonBackPort : WordPort AnonBackQ AnonBackR :=
   let decPairList := Decoder.list (Decoder.pair Decoder.nat Decoder.bits)
   WordPort.ofEquiv anonBackQEquiv
     (Decoder.sum Decoder.unit (Decoder.sum Decoder.nat Decoder.nat))
