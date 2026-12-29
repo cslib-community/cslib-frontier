@@ -32,13 +32,15 @@ and hence `√(θ² - ε) / √(1 - ε) ≤ |F̂(S)|` for `ε < 1`
 (`BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance`)
 [O'Donnell, Exercise 6.32(b)][ODonnell2014].
 
-By contrast, the printed statement of [O'Donnell, Exercise 6.33][ODonnell2014] — claiming that
-acceptance probability `1 - δ` yields `∃ γ^*, |f̂(γ^*)| ≥ √(1 - 2δ - ε) / √(1 - ε)` — is false
-even at `ε = 0` (the uniform distribution): on `Fin 4 → Bool`, the function
-`f(x) = (weight x = 1 ∨ weight x = 4)` passes the uniform BLR test with probability
+By contrast, while the first sentence of [O'Donnell, Exercise 6.33][ODonnell2014] restricts to
+acceptance probability near `1`, its second ("Specifically") clause states without restricting `δ`
+that acceptance probability `1 - δ` yields `∃ γ^*, |f̂(γ^*)| ≥ √(1 - 2δ - ε) / √(1 - ε)`. That
+unrestricted clause is false even at `ε = 0` (the uniform distribution): on `Fin 4 → Bool`, the
+function `f(x) = (weight x = 1 ∨ weight x = 4)` passes the uniform BLR test with probability
 `83 / 128 = 1 - 45 / 128`, so `√(1 - 2δ) = √(19 / 64) = √19 / 8`, whereas every Fourier
 coefficient of `signVal ∘ f` has magnitude at most `3 / 8` (`9 / 64 < 19 / 64`)
-(`BitString.exists_counterexample_odonnell_exercise_6_33`).
+(`BitString.exists_counterexample_odonnell_exercise_6_33`), leaving the near-`1` (`δ → 0`) regime
+untouched.
 
 ## Main results
 
@@ -47,8 +49,8 @@ coefficient of `signVal ∘ f` has magnitude at most `3 / 8` (`9 / 64 < 19 / 64`
 * `Cslib.BitString.exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR`
   and `Cslib.BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance`:
   Exercise 6.32(b).
-* `Cslib.BitString.exists_counterexample_odonnell_exercise_6_33`: formal refutation of the printed
-  bound of Exercise 6.33.
+* `Cslib.BitString.exists_counterexample_odonnell_exercise_6_33`: formal refutation of the
+  unrestricted "Specifically" clause of Exercise 6.33 at acceptance probability `83 / 128`.
 
 ## Usage
 
