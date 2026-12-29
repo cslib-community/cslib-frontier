@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetupReachable
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Crypto.Protocols.UC.PPT.EchoSeparation
+import CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -841,26 +842,9 @@ private theorem isPPTFamily_echoDouble {ιI : Type} {I : ιI → Type} (iI : Wor
       (fun _ _ =>
         { State := PUnit, init := pure PUnit.unit
           handle := fun (w : List Bool) _ => pure (w ++ w, PUnit.unit) })
-      iI (WordInterface.net (WordPort.ofDecoder Decoder.bits Decoder.bits)) := by
-  refine ⟨{
-    codec := fun _ _ => punitWordCodec
-    init := by
-      simp only [punitWordCodec, map_pure]
-      realize_ppt
-    handle := ?_
-    normalize := by realize_ppt [punitWordCodec]
-    growth := fun _ _ => 0
-    growth_poly := PolyBounded.const 0
-    preserve := fun _ _ _ _ hx => by
-      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-      exact le_rfl }⟩
-  have hdbl : ComputableInPolyTime
-      (fun (⟨_, ⟨_, w⟩, _⟩ : PPTParam n × (Unit × List Bool) × List Bool) =>
-        (w ++ w, ([] : List Bool)))
-      (encHandlerCall (encPPTParam n) (encFinite Unit) encBits) (encProd encBits encBits) := by
-    unfold encHandlerCall
-    realize_ppt
-  exact hdbl.isOraclePPTOn.congr fun _ _ _ _ => rfl
+      iI (WordInterface.net (WordPort.ofDecoder Decoder.bits Decoder.bits)) :=
+  Machine.isPPTFamily_punit_pure iI _ (fun w => w ++ w) (fun _ w => w ++ w)
+    (fun _ => by realize_ppt) fun _ _ => rfl
 
 /-- Stateless global-setup adversary doubling every control-port bitstring (`#10521`). -/
 @[expose] def gEchoDoubleAdv (n : ℕ) (NetQ NetR : Type) (GSpec : ιG → Type) :
@@ -901,12 +885,12 @@ theorem gEchoDouble_repliesFitOn_iff {State : Type} (party : WordPort (Fin n × 
       ((WordInterface.exec party (WordPort.ofDecoder Decoder.bits Decoder.bits)).sum iG)
       b L o (gEchoFeedbackEnv n In Out GSpec κ z) PUnit.unit sO ↔ 2 ^ (κ + 1) ≤ L := by
   simpa only [gEchoFeedbackEnv, id_map', List.length_singleton, mul_one, add_zero] using
-    echoLoop_repliesFitOn_iff
+    repliesFitOn_echo_iff
       (M := gLiftAdversary (n := n) (In := In) (Out := Out)
         (gEchoDoubleAdv n NetQ NetR GSpec κ C))
       (iI := (WordInterface.exec party net).sum iG)
       (iE := (WordInterface.exec party (WordPort.ofDecoder Decoder.bits Decoder.bits)).sum iG)
-      (b := b) (L := L) (tag := 0) (o := o) (fun w => .inl (.inr w)) (fun _ r => r) (fun _ r => r)
+      (b := b) (L := L) (c := 0) (o := o) (fun w => .inl (.inr w)) (fun _ r => r) (fun _ r => r)
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ s => ⟨s, rfl⟩)
       (κ + 1) κ.succ_pos [true] PUnit.unit sO
 
@@ -914,14 +898,9 @@ theorem gEchoDouble_repliesFitOn_iff {State : Type} (party : WordPort (Fin n × 
 theorem not_globalAdversaryCap_gEchoDouble (party : WordPort (Fin n × In) (Option Out))
     (net : WordPort NetQ NetR) (iG : WordInterface GSpec) (C : Finset (Fin n)) :
     ¬ Computational.GlobalAdversaryCap party net (WordPort.ofDecoder Decoder.bits Decoder.bits) iG
-        (gEchoDoubleAdv n NetQ NetR GSpec) C (gEchoFeedbackEnv n In Out GSpec) := by
-  rintro ⟨cap, hcap, hreach⟩
-  exact not_computable_ge_two_pow hcap fun κ =>
-    (gEchoDouble_repliesFitOn_iff party net iG κ 0 (cap ⟨κ, 0, []⟩) C []
-      (fun _ => (pure [] : StateT PUnit PMF (List Bool))) PUnit.unit).mp
-      (hreach ⟨κ, 0, []⟩ PUnit (fun _ => pure []) PUnit.unit PUnit.unit (by
-        change PUnit.unit ∈ (ProbComp.eval (pure PUnit.unit)).support
-        rw [ProbComp.eval_pure, PMF.mem_support_pure_iff]))
+        (gEchoDoubleAdv n NetQ NetR GSpec) C (gEchoFeedbackEnv n In Out GSpec) :=
+  Computational.not_replyCapOn_of_echo (fun _ => pure []) fun κ L _ h =>
+    (gEchoDouble_repliesFitOn_iff party net iG κ 0 L C [] _ ()).mp h
 
 /-- Control-port `#10521` separation: `gEchoDoubleAdv` is `execCut`-eligible and `GlobalProfile.all`
 admits `gEchoFeedbackEnv`, while `GlobalProfile.execCut` rejects the pair. -/
@@ -972,7 +951,6 @@ theorem not_globalSetupCap_gEchoDoubleSetup
         (WordInterface.net (WordPort.ofDecoder Decoder.bits Decoder.bits))
         gEchoDoubleSetup π (gDummyAdversary n _ _ _) C
         (gSetupEchoFeedbackEnv n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)) := by
-  rintro ⟨cap, hcap, hreach⟩
   have hfwd : ∀ {ιE : Type} {E : ιE → Type} (M : Machine (netSpec (List Bool) (List Bool)) E)
       (k : ℕ) (w : List Bool) (s : (shareRight M).State),
       Prod.fst <$> (shareRight M).runFrom (OracleComp.iterate k (fun u => ProbOracleComp.query
@@ -991,20 +969,16 @@ theorem not_globalSetupCap_gEchoDoubleSetup
       change Prod.fst <$> ((StateT.lift (ProbOracleComp.query w)).run s >>= _) = _
       rw [StateT.run_lift, bind_assoc, map_bind, OracleComp.iterate_succ_bind, bind_assoc]
       exact bind_congr fun r => by simpa only [pure_bind] using ih r s
-  refine not_computable_ge_two_pow hcap fun κ => ?_
+  refine Computational.not_replyCapOn_of_echo (fun _ => pure []) fun κ L s hfit => ?_
   obtain ⟨sπ, hsπ⟩ := (shareRight (routeCorrupt C (π κ C))).init.eval.support_nonempty
-  have hfit := hreach ⟨κ, 0, []⟩ PUnit (fun _ => pure []) PUnit.unit PUnit.unit (by
-    change PUnit.unit ∈ (ProbComp.eval (pure PUnit.unit)).support
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff])
   rw [gAbsorbAdversary_dummy] at hfit
   have hfit' := (RepliesFitOn.bind_sample_iff.mp hfit) sπ hsπ
-  dsimp only at hfit'
   rw [gSetupEchoFeedbackEnv, hfwd] at hfit'
-  have hiff := echoLoop_repliesFitOn_iff (M := gEchoDoubleSetup κ) (iI := WordInterface.empty)
+  have hiff := repliesFitOn_echo_iff (M := gEchoDoubleSetup κ) (iI := WordInterface.empty)
     (iE := WordInterface.net (WordPort.ofDecoder Decoder.bits Decoder.bits)) (b := 0)
-    (L := cap ⟨κ, 0, []⟩) (tag := 0) (o := fun _ => (pure [] : StateT PUnit PMF (List Bool)))
+    (L := L) (c := 0) (o := fun _ => (pure [] : StateT Unit PMF (List Bool)))
     (fun u => u) (fun _ r => r) (fun _ r => r) (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun _ s => ⟨s, rfl⟩) (κ + 1) κ.succ_pos [true] PUnit.unit PUnit.unit
+    (fun _ s => ⟨s, rfl⟩) (κ + 1) κ.succ_pos [true] s ()
   simpa only [id_map', List.length_singleton, mul_one, add_zero] using
     hiff.mp (by simpa only [id_map'] using hfit')
 

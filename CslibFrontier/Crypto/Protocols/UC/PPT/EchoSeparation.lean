@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
-import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shared echo-doubling separation helpers
 
 Original library infrastructure (no cited theorem; related context: #10521), factoring the
-repeated echo-doubling `IsOraclePPTOn`, `RepliesFitOn`, and super-polynomial reply-cap helper
-lemmas used across `GlobalSetupExecCut` and `AdaptiveExecCut.Separations`.
+repeated echo-doubling `IsOraclePPTOn` helper lemmas used across `GlobalSetupExecCut` and
+`AdaptiveExecCut.Separations`. (`RepliesFitOn` echo-threshold and `ReplyCapOn` refutation helpers
+live in `CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared`.)
 
 ## Main results
 
@@ -26,10 +25,6 @@ lemmas used across `GlobalSetupExecCut` and `AdaptiveExecCut.Separations`.
   bounded-growth `OracleComp.iterate` lowered over a `WordInterface`.
 * `Cslib.Crypto.Protocols.UC.isOraclePPTOn_echoLoop`: strict oracle-PPT closure for a
   `(κ + 1)`-round bitstring echo-feedback environment starting from `[true]`.
-* `Cslib.Crypto.Protocols.UC.echoLoop_repliesFitOn_iff`: exact `2 ^ k * w.length + tag ≤ L`
-  `RepliesFitOn` threshold for a `k`-round echo-doubling feedback loop.
-* `Cslib.Crypto.Protocols.UC.not_computable_ge_two_pow`: no unary polytime-computable `EnvParam`
-  cap can dominate `κ ↦ 2 ^ (κ + 1)`.
 -/
 
 public section
@@ -89,53 +84,5 @@ theorem isOraclePPTOn_echoLoop {ιE : Type} {E : ιE → Type} (iE : WordInterfa
     (ComputableInPolyTime.const true)).of_eq fun _ => by
       simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
         map_eq_bind_pure_comp, Function.comp_def]
-
-/-- Exact `RepliesFitOn` threshold `2 ^ k * w.length + tag ≤ L` for a `k`-round (`0 < k`) feedback
-loop against a machine whose pure handler doubles `w` with constant reply framing overhead `tag`. -/
-theorem echoLoop_repliesFitOn_iff {ιI ιE State : Type} {I : ιI → Type} {E : ιE → Type}
-    {iI : WordInterface I} {iE : WordInterface E} {M : Machine I E} {b L tag : ℕ}
-    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    (qOf : List Bool → ιE) (toBits : ∀ w, E (qOf w) → List Bool)
-    (ofBits : ∀ w, List Bool → E (qOf w)) (hto : ∀ w u, toBits w (ofBits w u) = u)
-    (hlen : ∀ w u, (iE.reply (qOf w) (ofBits w u)).length = u.length + tag)
-    (hM : ∀ w s, ∃ s', (M.handle (qOf w)).run s = pure (ofBits w (w ++ w), s'))
-    (k : ℕ) (hk : 0 < k) (w : List Bool) (s : M.State) (sO : State) :
-    RepliesFitOn M iI iE b L o
-      (OracleComp.iterate k (fun u => toBits u <$> ProbOracleComp.query (qOf u)) w >>=
-        fun _ => pure true) s sO ↔ 2 ^ k * w.length + tag ≤ L := by
-  induction k generalizing w s with
-  | zero => omega
-  | succ k ih =>
-    obtain ⟨s', hs'⟩ := hM w s
-    rw [OracleComp.iterate_succ_bind, bind_assoc, bind_map_left,
-      repliesFitOn_query_pure_iff hs', hlen, hto]
-    rcases k.eq_zero_or_pos with rfl | hk'
-    · simp only [OracleComp.iterate_zero, pure_bind, List.length_append, Nat.zero_add, pow_one,
-        two_mul, and_iff_left_iff_imp]
-      exact fun _ => .pure true s' sO
-    · rw [ih hk' (w ++ w) s', List.length_append, ← two_mul, ← mul_assoc, ← pow_succ,
-        and_iff_right_iff_imp]
-      intro hbig
-      have hpow : 2 ≤ 2 ^ (k + 1) := by
-        simpa only [pow_one] using Nat.pow_le_pow_right (by decide : 0 < 2) k.succ_pos
-      exact (Nat.add_le_add_right (Nat.mul_le_mul_right w.length hpow) tag).trans hbig
-
-/-- No unary polynomial-time `EnvParam → ℕ` reply cap satisfies `2 ^ (κ + 1) ≤ cap ⟨κ, 0, []⟩` for
-all `κ`. -/
-theorem not_computable_ge_two_pow {cap : EnvParam → ℕ}
-    (hcap : ComputableInPolyTime cap encEnvParam encUnary)
-    (hge : ∀ κ : ℕ, 2 ^ (κ + 1) ≤ cap ⟨κ, 0, []⟩) : False := by
-  have hp : ComputableInPolyTime (fun κ : ℕ => (⟨κ, 0, []⟩ : EnvParam)) encUnary encEnvParam := by
-    have _ : ComputableInPolyTime (fun _ : ℕ => ([] : List Bool)) encUnary encBits := .const []
-    fun_prop
-  obtain ⟨c, d, hcd⟩ := (hcap.comp hp).polyBounded_length.exists_le
-  obtain ⟨κ, hκR⟩ := Filter.eventually_atTop.mp
-    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow (c : ℝ) d (by norm_num : (1 : ℝ) < 2))
-  have hκ : c * (κ + 1) ^ d < 2 ^ κ := by exact_mod_cast hκR κ le_rfl
-  have hle : cap ⟨κ, 0, []⟩ ≤ c * (κ + 1) ^ d := by
-    simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using hcd κ
-  have h2 := hge κ
-  rw [pow_succ] at h2
-  omega
 
 end Cslib.Crypto.Protocols.UC

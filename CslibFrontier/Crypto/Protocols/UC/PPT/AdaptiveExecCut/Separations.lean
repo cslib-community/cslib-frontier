@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.PPT.EchoSeparation
+import CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared
 import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -79,11 +81,21 @@ private theorem not_protocolCap_dummy_of_ge {n : ℕ} {In Out NetQ NetR View : T
         (fun q => q.1.elim) (Z κ []) s₀ () → 2 ^ (κ + 1) ≤ L) :
     ¬ AdaptiveProtocolCap mode party net dView P (adaptiveDummyAdversary C₀ NetQ NetR) Z := by
   rintro ⟨cap, hcap, hfit⟩
-  refine not_computable_ge_two_pow hcap fun κ => ?_
-  obtain ⟨s₀, hs₀, hle⟩ := hge κ (cap ⟨κ, 0, []⟩)
+  have hp : ComputableInPolyTime (fun κ : ℕ => (⟨κ, 0, []⟩ : EnvParam)) encUnary encEnvParam := by
+    have _ : ComputableInPolyTime (fun _ : ℕ => ([] : List Bool)) encUnary encBits := .const []
+    fun_prop
+  obtain ⟨c, d, hcd⟩ := (hcap.comp hp).polyBounded_length.exists_le
+  obtain ⟨κ, hκR⟩ := Filter.eventually_atTop.mp
+    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow (c : ℝ) d (by norm_num : (1 : ℝ) < 2))
+  have hκ : c * (κ + 1) ^ d < 2 ^ κ := by exact_mod_cast hκR κ le_rfl
+  have hle : cap ⟨κ, 0, []⟩ ≤ c * (κ + 1) ^ d := by
+    simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using hcd κ
+  obtain ⟨s₀, hs₀, hgeκ⟩ := hge κ (cap ⟨κ, 0, []⟩)
   have hf := hfit ⟨κ, 0, []⟩ Unit (fun q => q.1.elim) () s₀ hs₀
   rw [absorbAdaptiveAdversary_dummy] at hf
-  exact hle hf
+  have h2 := hgeκ hf
+  rw [pow_succ] at h2
+  omega
 
 private theorem runFrom_iterate_pure {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
     (M : Machine I E) (step : α → ProbOracleComp E α) (next : α × M.State → α × M.State)
@@ -334,15 +346,15 @@ theorem exists_adaptive_dummy_echoDouble_separation {n : ℕ} {In Out : Type}
         (WordInterface.adaptiveExec party aNet) b L o (Z κ z) s₀ sO ↔ 2 ^ (κ + 1) + 2 ≤ L :=
     fun κ b L _ _ o sO s₀ => by
       simpa only [List.length_singleton, mul_one] using
-        echoLoop_repliesFitOn_iff (M := adaptiveRouter mode P κ (C₀ κ))
+        repliesFitOn_echo_iff (M := adaptiveRouter mode P κ (C₀ κ))
           (iI := WordInterface.empty) (iE := WordInterface.adaptiveExec party aNet)
-          (b := b) (L := L) (tag := 2) (o := o) (fun w => .inr (.net w)) (fun _ => toB)
+          (b := b) (L := L) (c := 2) (o := o) (fun w => .inr (.net w)) (fun _ => toB)
           (fun _ u => .net u) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ s => ⟨_, rfl⟩)
           (κ + 1) (Nat.succ_pos κ) [true] s₀ sO
   have hnot : ¬ AdaptiveProtocolCap mode party bits Decoder.unit P D Z :=
-    not_protocolCap_dummy_of_ge fun κ L =>
-      let ⟨s₀, hs₀⟩ := (adaptiveRouter mode P κ (C₀ κ)).init.eval.support_nonempty
-      ⟨s₀, hs₀, fun hf => Nat.le_of_add_right_le ((hiff κ 0 L [] Unit _ () s₀).mp hf)⟩
+    not_replyCapOn_of_echo (fun q => q.1.elim) fun κ L s₀ hf => by
+      rw [absorbAdaptiveAdversary_dummy] at hf
+      exact Nat.le_of_add_right_le ((hiff κ 0 L [] Unit _ () s₀).mp hf)
   exact ⟨P, Z, hP, rfl, fun _ => inferInstanceAs (Subsingleton PUnit),
     ⟨Machine.isPPTFamily_id (WordInterface.net aNet), hC₀, steadyAdversaryAdmissible_dummy 0 aNet⟩,
     ⟨hZ, trivial, adaptiveAdversaryCap_dummy party aNet C₀ Z⟩, hiff, hnot, fun h => hnot h.2.2⟩
@@ -416,16 +428,14 @@ theorem exists_adaptive_control_echoDouble_separation {n : ℕ} {In Out NetQ Net
         (WordInterface.adaptiveExec party aNet) (WordInterface.adaptiveExec party bits)
         b L o (Z κ z) s₀ sO ↔ 2 ^ (κ + 1) ≤ L := fun κ b L _ _ o sO s₀ => by
     simpa only [List.length_singleton, mul_one, add_zero] using
-      echoLoop_repliesFitOn_iff (M := liftAdaptiveAdversary (A.machine κ))
+      repliesFitOn_echo_iff (M := liftAdaptiveAdversary (A.machine κ))
         (iI := WordInterface.adaptiveExec party aNet) (iE := WordInterface.adaptiveExec party bits)
-        (b := b) (L := L) (tag := 0) (o := o) (fun w => .inr w) (fun _ => id) (fun _ u => u)
+        (b := b) (L := L) (c := 0) (o := o) (fun w => .inr w) (fun _ => id) (fun _ u => u)
         (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => ⟨PUnit.unit, rfl⟩)
         (κ + 1) (Nat.succ_pos κ) [true] s₀ sO
-  have hnot : ¬ AdaptiveAdversaryCap party aNet bits A Z := fun ⟨cap, hcap, hfit⟩ =>
-    not_computable_ge_two_pow hcap fun κ =>
-      (hiff κ 0 (cap ⟨κ, 0, []⟩) [] Unit (fun _ _ => PMF.pure ([], ())) () PUnit.unit).mp
-        (hfit ⟨κ, 0, []⟩ Unit _ () PUnit.unit
-          ((PMF.mem_support_pure_iff PUnit.unit PUnit.unit).mpr rfl))
+  have hnot : ¬ AdaptiveAdversaryCap party aNet bits A Z :=
+    not_replyCapOn_of_echo (fun _ _ => PMF.pure ([], ())) fun κ L s₀ hf =>
+      (hiff κ 0 L [] Unit _ () s₀).mp hf
   exact ⟨A, Z, rfl, ⟨⟨certA⟩, hC₀, hSteady⟩, ⟨hZ, trivial⟩, hcapP, hiff, hnot, fun h => hnot h.2.1⟩
 
 private abbrev tracePing (n : ℕ) (_ : Unit) :
