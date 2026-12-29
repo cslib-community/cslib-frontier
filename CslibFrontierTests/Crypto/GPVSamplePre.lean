@@ -1163,7 +1163,7 @@ private example
       ((1 / 2 : ℝ) ^ 12) ((1 / 2 : ℝ) ^ 12) ((1 / 2 : ℝ) ^ 12) < 1 := by
     have hlin := mp12SamplePreError_le_linear (n := 1) (mbar := 2) (w := 3)
       (tail := 4) (prec := 16) (maxTrials := 2688) (κ := 12)
-      (by norm_num) (by omega) (by norm_num) (by norm_num)
+      (by omega) (by norm_num) (by omega) (by norm_num)
     linarith [show (((2 + 1 * 3 + 1) * (16 * 4 + 74) : ℕ) : ℝ) * (1 / 2 : ℝ) ^ 12 < 1 by norm_num]
   exact ⟨fun x hx => mem_support_pptSamplePre_syndrome (by omega) (by norm_num) hTrap (mul_one _)
     u 1600 100 4 16 2688 hx, hclose, herr⟩
@@ -1252,7 +1252,7 @@ private example :
       ((1 / 2 : ℝ) ^ 12) ((1 / 2 : ℝ) ^ 12) ((1 / 2 : ℝ) ^ 12) < 1 := by
     have hlin := mp12SamplePreError_le_linear (n := 1) (mbar := 8) (w := 2)
       (tail := 4) (prec := 16) (maxTrials := 2688) (κ := 12)
-      (by norm_num) (by omega) (by norm_num) (by norm_num)
+      (by omega) (by norm_num) (by omega) (by norm_num)
     linarith [show (((8 + 1 * 2 + 1) * (16 * 4 + 74) : ℕ) : ℝ) * (1 / 2 : ℝ) ^ 12 < 1 by norm_num]
   exact ⟨hunif.1, hlhl, hunif.2.1, hsupp, hunif.2.2, herr⟩
 

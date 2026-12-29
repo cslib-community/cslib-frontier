@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Combinatorics.Janson
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -1087,63 +1088,59 @@ private theorem sampleDOneDimErr_le_linear {tail prec maxTrials κ : ℕ}
     linarith
   linarith
 
-private theorem mp12ConvError_le_linear {n w : ℕ} {ε : ℝ} (hε0 : 0 < ε)
-    (hsmall_w : (w : ℝ) * ε ≤ 1 / 4) (hsmall_nw : ((n * w : ℕ) : ℝ) * ε ≤ 1 / 4) :
+private theorem mp12ConvError_le_linear {n w : ℕ} {ε : ℝ} (hε0 : 0 ≤ ε) :
     mp12ConvError n w ε ε ≤ 8 * ((n * w : ℕ) : ℝ) * ε := by
-  have hδG_le : (1 + ε) ^ w - 1 ≤ 2 * (w : ℝ) * ε := by
-    have := Cslib.one_add_pow_le_one_add_two_mul hε0.le (N := w) (by linarith)
-    linarith
-  have hδz_le : (1 + ε) ^ (n * w) - 1 ≤ 2 * ((n * w : ℕ) : ℝ) * ε := by
-    have := Cslib.one_add_pow_le_one_add_two_mul hε0.le (N := n * w) (by linarith)
-    linarith
+  rcases eq_or_ne n 0 with rfl | hn
+  · simp [mp12ConvError]
   set δG := (1 + ε) ^ w - 1
   set δz := (1 + ε) ^ (n * w) - 1
-  have hδG0 : 0 ≤ δG := sub_nonneg.mpr (one_le_pow₀ (n := w) (by linarith))
-  have hδz0 : 0 ≤ δz := sub_nonneg.mpr (one_le_pow₀ (n := n * w) (by linarith))
-  have hδG_lt1 : δG < 1 := by linarith
-  have hsplit : mp12ConvError n w ε ε =
-      (1 - ((1 - δG) / (1 + δG)) ^ n) +
-        ((1 - δG) / (1 + δG)) ^ n * (1 - (1 - δz) / (1 + δz)) := by
-    simp only [mp12ConvError, δG, δz]
-    ring
-  have h1 := Cslib.one_sub_div_pow_le hδG0 n
-  have h2 : 1 - (1 - δz) / (1 + δz) ≤ 2 * δz := by
-    simpa using Cslib.one_sub_div_pow_le hδz0 1
-  have hpow1 : ((1 - δG) / (1 + δG)) ^ n ≤ 1 :=
-    pow_le_one₀ (div_nonneg (by linarith) (by linarith))
-      ((div_le_one (by linarith)).mpr (by linarith))
-  have h2' : 0 ≤ 1 - (1 - δz) / (1 + δz) :=
-    sub_nonneg.mpr ((div_le_one (by linarith)).mpr (by linarith))
-  have hprod : ((1 - δG) / (1 + δG)) ^ n * (1 - (1 - δz) / (1 + δz)) ≤ 2 * δz := by nlinarith
-  have hmul : 2 * (n : ℝ) * δG ≤ 4 * ((n * w : ℕ) : ℝ) * ε := by
-    cast_nlinarith [Nat.cast_nonneg (α := ℝ) n]
-  linarith
+  have hδG0 : 0 ≤ δG := sub_nonneg.mpr (one_le_pow₀ (by linarith))
+  have hδz0 : 0 ≤ δz := sub_nonneg.mpr (one_le_pow₀ (by linarith))
+  have habs {δ : ℝ} (hδ : 0 ≤ δ) : |(1 - δ) / (1 + δ)| ≤ 1 := by
+    rw [abs_div, abs_of_pos (by linarith : 0 < 1 + δ), div_le_one (by linarith : 0 < 1 + δ), abs_le]
+    constructor <;> linarith
+  have hpow_abs : |((1 - δG) / (1 + δG)) ^ n| ≤ 1 := by
+    rw [abs_pow]
+    exact pow_le_one₀ (abs_nonneg _) (habs hδG0)
+  by_cases hsmall : ((n * w : ℕ) : ℝ) * ε ≤ 1 / 4
+  · have hw_le : (w : ℝ) ≤ ((n * w : ℕ) : ℝ) := by
+      exact_mod_cast Nat.le_mul_of_pos_left w (Nat.pos_of_ne_zero hn)
+    have hδG_le : δG ≤ 2 * (w : ℝ) * ε := by
+      linarith [Cslib.one_add_pow_le_one_add_two_mul hε0 (N := w) (by nlinarith)]
+    have hδz_le : δz ≤ 2 * ((n * w : ℕ) : ℝ) * ε := by
+      linarith [Cslib.one_add_pow_le_one_add_two_mul hε0 (N := n * w) (by linarith)]
+    have hsplit : mp12ConvError n w ε ε =
+        (1 - ((1 - δG) / (1 + δG)) ^ n) +
+          ((1 - δG) / (1 + δG)) ^ n * (1 - (1 - δz) / (1 + δz)) := by
+      simp only [mp12ConvError, δG, δz]
+      ring
+    have h1 := Cslib.one_sub_div_pow_le hδG0 n
+    have h2 : 1 - (1 - δz) / (1 + δz) ≤ 2 * δz := by
+      simpa using Cslib.one_sub_div_pow_le hδz0 1
+    have h2' : 0 ≤ 1 - (1 - δz) / (1 + δz) :=
+      sub_nonneg.mpr (abs_le.mp (habs hδz0)).2
+    have hprod : ((1 - δG) / (1 + δG)) ^ n * (1 - (1 - δz) / (1 + δz)) ≤ 2 * δz := by
+      nlinarith [(abs_le.mp hpow_abs).2]
+    have hmul : 2 * (n : ℝ) * δG ≤ 4 * ((n * w : ℕ) : ℝ) * ε := by
+      cast_nlinarith [Nat.cast_nonneg (α := ℝ) n]
+    linarith
+  · have hprod_abs : |((1 - δG) / (1 + δG)) ^ n * ((1 - δz) / (1 + δz))| ≤ 1 := by
+      rw [abs_mul]
+      exact (mul_le_mul_of_nonneg_right hpow_abs (abs_nonneg _)).trans (by linarith [habs hδz0])
+    change 1 - ((1 - δG) / (1 + δG)) ^ n * ((1 - δz) / (1 + δz)) ≤ _
+    linarith [(abs_le.mp hprod_abs).1]
 
-/-- Linear-in-`2^(-κ)` upper bound on `mp12SamplePreError` under polynomial parameter growth. -/
+/-- Unconditional linear-in-`2^(-κ)` upper bound on `mp12SamplePreError` for all `1 <= κ`. -/
 theorem mp12SamplePreError_le_linear {n mbar w tail prec maxTrials κ : ℕ}
-    (ht : κ ≤ tail ^ 2) (hprec : κ ≤ prec)
-    (hmax : 16 * (2 * tail + 6) * κ ≤ maxTrials)
-    (hsmall : ((mbar + n * w + w + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ κ ≤ 1 / 4) :
+    (hκ1 : 1 ≤ κ) (ht : κ ≤ tail ^ 2) (hprec : κ ≤ prec)
+    (hmax : 16 * (2 * tail + 6) * κ ≤ maxTrials) :
     mp12SamplePreError n mbar w tail prec maxTrials
         ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ) ≤
       (((mbar + n * w + 1) * (16 * tail + 74) : ℕ) : ℝ) * (1 / 2 : ℝ) ^ κ := by
   set ε : ℝ := (1 / 2 : ℝ) ^ κ
   have hε0 : 0 < ε := by positivity
-  have hκ1 : 1 ≤ κ := by
-    by_contra h0
-    have hκ0 : κ = 0 := by omega
-    subst hκ0
-    norm_num at hsmall
-    linarith [show (0 : ℝ) ≤ (mbar : ℝ) + (n : ℝ) * (w : ℝ) + (w : ℝ) by positivity]
-  have hε_half : ε ≤ 1 / 2 :=
-    (pow_le_pow_of_le_one (by norm_num) (by norm_num) hκ1).trans_eq (pow_one _)
   have hstep_le := sampleDOneDimErr_le_linear hκ1 ht hprec hmax
-  have hw_le : (w : ℝ) ≤ ((mbar + n * w + w + 1 : ℕ) : ℝ) := by
-    exact_mod_cast (by omega : w ≤ mbar + n * w + w + 1)
-  have hnw_le : ((n * w : ℕ) : ℝ) ≤ ((mbar + n * w + w + 1 : ℕ) : ℝ) := by
-    exact_mod_cast (by omega : n * w ≤ mbar + n * w + w + 1)
-  have hconv_le := mp12ConvError_le_linear (n := n) (w := w) hε0
-    (by nlinarith) (by nlinarith)
+  have hconv_le := mp12ConvError_le_linear (n := n) (w := w) hε0.le
   have hp_rat := Cslib.one_sub_div_pow_le hε0.le (mbar + n * w)
   have hG_rat := Cslib.one_sub_div_pow_le hε0.le w
   have hm1 : ((mbar + n * w : ℕ) : ℝ) * sampleDOneDimErr tail prec maxTrials ε ≤
@@ -1179,44 +1176,15 @@ theorem negligible_mp12SamplePreError {n mbar w tail prec maxTrials : ℕ → �
       Real.toNNReal
         (mp12SamplePreError (n κ) (mbar κ) (w κ) (tail κ) (prec κ) (maxTrials κ)
           ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ)) := by
-  have hgeo : Negligible (fun κ : ℕ => ((1 / 2 : ℝ≥0) ^ κ)) :=
-    negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)
-  have hpoly_dim : PolynomiallyBounded (fun κ =>
-      (mbar κ + n κ * w κ + 1) * (16 * tail κ + 74)) :=
-    ((hmbar.add (hn.mul hw)).add (PolynomiallyBounded.const 1)).mul
-      (((PolynomiallyBounded.const 16).mul htail).add (PolynomiallyBounded.const 74))
-  have hbig : Negligible (fun κ =>
-      (((mbar κ + n κ * w κ + 1) * (16 * tail κ + 74) : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ κ)) := by
-    simpa only [mul_comm] using hgeo.polynomiallyBounded_mul hpoly_dim
-  have hsmall_ev : ∀ᶠ κ in Filter.atTop,
-      ((mbar κ + n κ * w κ + w κ + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ κ ≤ 1 / 4 := by
-    have hpoly_s : PolynomiallyBounded (fun κ => 4 * (mbar κ + n κ * w κ + w κ + 1)) :=
-      (PolynomiallyBounded.const 4).mul
-        ((((hmbar.add (hn.mul hw)).add hw).add (PolynomiallyBounded.const 1)))
-    have h := hgeo.eventually_le_inv_polynomial hpoly_s (fun _ => by positivity)
-    filter_upwards [h] with κ hκ
-    have hpos : (0 : ℝ) < (mbar κ + n κ * w κ + w κ + 1 : ℕ) := by positivity
-    rw [NNReal.coe_pow, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, Nat.cast_mul,
-      Nat.cast_ofNat] at hκ
-    calc ((mbar κ + n κ * w κ + w κ + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ κ
-        ≤ ((mbar κ + n κ * w κ + w κ + 1 : ℕ) : ℝ) *
-            (1 / (4 * ((mbar κ + n κ * w κ + w κ + 1 : ℕ) : ℝ))) :=
-          mul_le_mul_of_nonneg_left hκ hpos.le
-      _ = 1 / 4 := by field_simp
-  refine negligible_of_eventually_le hbig ?_
-  filter_upwards [ht_ge, hprec_ge, hmax_ge, hsmall_ev] with κ htκ hpκ hmκ hsmκ
-  rw [← NNReal.coe_le_coe]
-  have hle := mp12SamplePreError_le_linear htκ hpκ hmκ hsmκ
-  have hcoe : (Real.toNNReal (mp12SamplePreError (n κ) (mbar κ) (w κ) (tail κ) (prec κ)
-      (maxTrials κ) ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ)) : ℝ) ≤
-      (((mbar κ + n κ * w κ + 1) * (16 * tail κ + 74) : ℕ) : ℝ) * (1 / 2 : ℝ) ^ κ := by
-    by_cases h0 : 0 ≤ mp12SamplePreError (n κ) (mbar κ) (w κ) (tail κ) (prec κ) (maxTrials κ)
-        ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ)
-    · rwa [Real.coe_toNNReal _ h0]
-    · rw [Real.toNNReal_of_nonpos (le_of_not_ge h0), NNReal.coe_zero]
-      positivity
-  simpa only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_div,
-    NNReal.coe_one, NNReal.coe_ofNat] using hcoe
+  have hev : ∀ᶠ κ in Filter.atTop,
+      (Real.toNNReal
+          (mp12SamplePreError (n κ) (mbar κ) (w κ) (tail κ) (prec κ) (maxTrials κ)
+            ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ) ((1 / 2 : ℝ) ^ κ)) : ℝ) ≤
+        (((mbar κ + n κ * w κ + 1) * (16 * tail κ + 74) : ℕ) : ℝ) * (1 / 2 : ℝ) ^ κ := by
+    filter_upwards [Filter.eventually_ge_atTop 1, ht_ge, hprec_ge, hmax_ge] with κ hκ1 htκ hpκ hmκ
+    rw [Real.coe_toNNReal']
+    exact max_le (mp12SamplePreError_le_linear hκ1 htκ hpκ hmκ) (by positivity)
+  negligible eventually hev
 
 end DualRegevUpgrade
 
