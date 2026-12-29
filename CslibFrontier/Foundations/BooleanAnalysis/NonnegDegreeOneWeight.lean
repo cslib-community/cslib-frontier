@@ -12,11 +12,13 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
+import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
 import CslibFrontier.Foundations.BooleanAnalysis.MaxInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Polarization
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Data.Nat.Choose.Bounds
@@ -191,23 +193,13 @@ theorem sup'_abs_levelPart_le_sqrt_expect_mul_choose {g : (ι → Bool) → ℝ}
 
 private theorem sum_Icc_two_pow_le_two_mul_sq {r : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 1 / 2) (n : ℕ) :
     ∑ k ∈ Icc 2 n, r ^ k ≤ 2 * r ^ 2 := by
-  have hsub : (1 - r) * ∑ k ∈ Icc 2 n, r ^ k ≤ r ^ 2 := by
-    rcases lt_or_ge n 2 with hlt | hge
-    · simp [Icc_eq_empty (by omega : ¬2 ≤ n), sq_nonneg]
-    · have hshift : ∑ k ∈ Icc 2 n, r ^ k = r ^ 2 * ∑ j ∈ range (n - 1), r ^ j := by
-        rw [mul_sum]
-        refine Finset.sum_bij (fun k _ => k - 2) ?_ ?_ ?_ ?_
-        · intro k hk; simp only [mem_Icc, mem_range] at hk ⊢; omega
-        · intro k₁ hk₁ k₂ hk₂ heq; simp only [mem_Icc] at hk₁ hk₂; omega
-        · intro j hj; refine ⟨j + 2, ?_, by omega⟩; simp only [mem_Icc, mem_range] at hj ⊢; omega
-        · intro k hk; simp only [mem_Icc] at hk; rw [← pow_add, Nat.add_sub_cancel' hk.1]
-      have hprod : (1 - r) * ∑ k ∈ Icc 2 n, r ^ k = r ^ 2 * (1 - r ^ (n - 1)) := by
-        calc (1 - r) * ∑ k ∈ Icc 2 n, r ^ k
-            = r ^ 2 * ((∑ j ∈ range (n - 1), r ^ j) * (1 - r)) := by rw [hshift]; ring
-          _ = r ^ 2 * (1 - r ^ (n - 1)) := by rw [geom_sum_mul_neg]
-      have hpow0 : 0 ≤ r ^ (n - 1) := pow_nonneg hr0 _
-      nlinarith [sq_nonneg r]
-  nlinarith
+  rw [← Ico_succ_right_eq_Icc]
+  have hgeom : ∑ k ∈ Ico 2 (n + 1), r ^ k ≤ r ^ 2 / (1 - r) :=
+    geom_sum_Ico_le_of_lt_one hr0 (by linarith)
+  have hdiv : r ^ 2 / (1 - r) ≤ 2 * r ^ 2 := by
+    rw [div_le_iff₀ (by linarith)]
+    nlinarith [sq_nonneg r]
+  exact hgeom.trans hdiv
 
 /-- **Exercise 2.57(b), geometric tail bound**: for `{0, 1}`-valued `g` on `n = |ι| ≥ 1` bits and
 `0 ≤ ρ ≤ 1 / (2 √n)`, `ρ ∑_j |ĝ(j)| ≤ 𝔼[g] + 2 ρ^2 √(𝔼[g]) n`
@@ -420,17 +412,9 @@ private theorem mul_levelWeight_succ_eq_sum_levelWeight_derivative (k : ℕ) (f 
 omit [Fintype ι] in
 private theorem derivative_signVal_zero_or_one {f : (ι → Bool) → Bool} (hf : Monotone f)
     (i : ι) (x : ι → Bool) :
-    derivative i (fun y => signVal (f y)) x = 0 ∨ derivative i (fun y => signVal (f y)) x = 1 := by
-  have h0 : 0 ≤ derivative i (fun y => signVal (f y)) x :=
-    derivative_signVal_nonneg_of_monotone hf i x
-  have hsq : derivative i (fun y => signVal (f y)) x ^ 2 =
-      derivative i (fun y => signVal (f y)) x := by
-    rw [sq_derivative_signVal, abs_of_nonneg h0]
-  have hmul : derivative i (fun y => signVal (f y)) x *
-      (derivative i (fun y => signVal (f y)) x - 1) = 0 := by linarith
-  rcases mul_eq_zero.1 hmul with h | h
-  · exact Or.inl h
-  · exact Or.inr (sub_eq_zero.1 h)
+    derivative i (fun y => signVal (f y)) x = 0 ∨ derivative i (fun y => signVal (f y)) x = 1 :=
+  eq_zero_or_one_of_sq_eq_self <| by
+    rw [sq_derivative_signVal, abs_of_nonneg (derivative_signVal_nonneg_of_monotone hf i x)]
 
 /-- **Exercise 2.57(d)**: if `f : (ι → Bool) → Bool` is monotone and every coordinate has influence
 at most `δ`, then `W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι|` [O'Donnell, Exercise 2.57(d)][ODonnell2014].
@@ -451,10 +435,8 @@ theorem levelWeight_two_signVal_le_of_monotone {f : (ι → Bool) → Bool} (hf 
     set g := derivative i (fun x => signVal (f x))
     have hg01 : ∀ x, g x = 0 ∨ g x = 1 := derivative_signVal_zero_or_one hf i
     have hexp : 𝔼 x, g x = influence i (fun x => signVal (f x)) := by
-      rw [influence]
-      refine expect_congr rfl fun x _ => ?_
-      change g x = g x ^ 2
-      rcases hg01 x with h | h <;> simp [h]
+      rw [influence_eq_fourierCoeff_singleton_of_monotone hf,
+        fourierCoeff_singleton_eq_expect_derivative]
     have hinf0 : 0 ≤ influence i (fun x => signVal (f x)) := influence_nonneg i _
     have hW1 := levelWeight_one_le_of_zero_one hg01
     rw [hexp] at hW1
@@ -633,26 +615,19 @@ theorem exists_three_div_le_influence_of_expect_eq_zero {f : (ι → Bool) → B
         √2 * (3 / Fintype.card ι) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by positivity
     linarith
   have hD0 : 0 < D := by linarith
-  by_cases hbig : ∃ i : ι, 3 / (Fintype.card ι : ℝ) ≤ influence i (fun x => signVal (f x))
-  · obtain ⟨i, hi⟩ := hbig
-    refine ⟨i, le_trans ?_ hi⟩
-    exact div_le_div_of_nonneg_left (by norm_num) (by positivity)
-      (le_mul_of_one_le_right hn0.le hD1)
-  · push Not at hbig
-    have hinf : ∀ i : ι, influence i (fun x => signVal (f x)) ≤ 3 / (Fintype.card ι : ℝ) :=
-      fun i => (hbig i).le
+  obtain ⟨i, hi⟩ := Finite.exists_max fun j : ι => influence j (fun x => signVal (f x))
+  refine ⟨i, ?_⟩
+  by_cases hbig : 3 / (Fintype.card ι : ℝ) ≤ influence i (fun x => signVal (f x))
+  · exact (div_le_div_of_nonneg_left (by norm_num) (by positivity)
+      (le_mul_of_one_le_right hn0.le hD1)).trans hbig
+  · have hinf : ∀ j : ι, influence j (fun x => signVal (f x)) ≤ 3 / (Fintype.card ι : ℝ) :=
+      fun j => (hi j).trans (le_of_not_ge hbig)
     have htot := three_div_le_totalInfluence_of_expect_eq_zero hbal hinf
     rw [show 2 * (3 / (Fintype.card ι : ℝ)) = 6 / Fintype.card ι by ring] at htot
-    by_contra hall
-    push Not at hall
-    have hsum : totalInfluence (fun x => signVal (f x)) < 3 / D := by
-      rw [totalInfluence]
-      calc ∑ i : ι, influence i (fun x => signVal (f x))
-          < ∑ _i : ι, 3 / ((Fintype.card ι : ℝ) * D) :=
-            sum_lt_sum_of_nonempty univ_nonempty fun i _ => hall i
-        _ = 3 / D := by
-            simp only [sum_const, card_univ, nsmul_eq_mul]
-            field_simp
+    have hup := totalInfluence_le_card_mul_of_forall_influence_le hi
+    have hmul : 3 ≤ (Fintype.card ι : ℝ) * influence i (fun x => signVal (f x)) * D :=
+      (div_le_iff₀ hD0).1 (htot.trans hup)
+    rw [div_le_iff₀ (by positivity)]
     linarith
 
 /-- **Exercise 2.57(e), `MaxInf[f] ≥ 3/n - o(1/n)` (without monotonicity)**:

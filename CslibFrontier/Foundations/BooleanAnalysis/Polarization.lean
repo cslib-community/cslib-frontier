@@ -29,9 +29,10 @@ function `g : (ι → Bool) → Bool` is `Monotone` iff `fun x => signVal (g x)`
 nondecreasing as each coordinate moves from `-1` to `+1`), polarization satisfies all parts of
 [O'Donnell, Exercise 2.52][ODonnell2014]:
 * **(a)** For every `φ : ℝ → ℝ`, `𝔼[φ ∘ f^{σᵢ}] = 𝔼[φ ∘ f]` (`BitString.expect_comp_polarize`),
-  so `𝔼[f^{σᵢ}] = 𝔼[f]` (`BitString.expect_polarize`) and `‖f^{σᵢ}‖_p = ‖f‖_p` for every `p : ℝ`
-  (`BitString.lpNorm_polarize`), and `Set.range (polarize i f) = Set.range f`
-  (`BitString.range_polarize`), preserving the `L^∞` norm (`BitString.sup'_abs_polarize`).
+  so `𝔼[f^{σᵢ}] = 𝔼[f]` (`BitString.expect_polarize`) and the library `lpNorm` satisfies
+  `lpNorm p (polarize i f) = lpNorm p f` for every `p : ℝ` (`BitString.lpNorm_polarize`), and
+  `Set.range (polarize i f) = Set.range f` (`BitString.range_polarize`), preserving the `L^∞`
+  maximum-absolute-value norm (`BitString.sup'_abs_polarize`).
 * **(b)** `Inf_i[f^{σᵢ}] = Inf_i[f]` (`BitString.influence_polarize_self`) and
   `Inf_j[f^{σᵢ}] ≤ Inf_j[f]` for every `j : ι` (`BitString.influence_polarize_le`), hence
   `I[f^{σᵢ}] ≤ I[f]` (`BitString.totalInfluence_polarize_le`).
@@ -40,10 +41,11 @@ nondecreasing as each coordinate moves from `-1` to `+1`), polarization satisfie
 * **(d)** `f^{σᵢ}` is monotone in direction `i` in the `{-1, +1}` order
   (`BitString.polarize_update_true_le_false`), and preserves monotonicity in every direction `j`
   (`BitString.polarize_update_true_le_false_of`).
-* **(e)** Iterating over a list of coordinates (`BitString.polarizeList`) or all coordinates
-  (`BitString.monotonize`) yields a function `f*` that is `Antitone` in the `Bool` order (monotone
-  in `{-1, +1}` order, `BitString.antitone_monotonize`) while preserving `𝔼`, all `L^p` norms, and
-  the `L^∞` norm, not increasing any influence, and not decreasing `Stab_ρ` for `0 ≤ ρ ≤ 1`. For
+* **(e)** Iterating over a list containing every coordinate (`BitString.polarizeList`) or all
+  coordinates (`BitString.monotonize`) yields a function `f*` that is `Antitone` in the `Bool`
+  order (monotone in `{-1, +1}` order, `BitString.antitone_monotonize`) while preserving `𝔼`,
+  not increasing any influence, and not decreasing `Stab_ρ` for `0 ≤ ρ ≤ 1` (and, as additional
+  consequences of (a), preserving `lpNorm p` for every `p : ℝ` and the `L^∞` norm). For
   Boolean functions `g : (ι → Bool) → Bool`, `BitString.sortAlong` and `BitString.sortList`
   commute with `signVal` (`BitString.signVal_sortAlong`, `BitString.signVal_sortList`), and full
   Boolean monotonization `BitString.monotonizeBool` yields a `Monotone` Boolean function
