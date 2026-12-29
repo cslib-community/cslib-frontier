@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingRealize
 import CslibFrontier.Tactic.RealizePPT
@@ -23,25 +22,26 @@ Original results in the library's single-session, pull-only snapshot model (#837
 simulator runs the original adversary over `adaptiveHybridSim` with `bhOTPSim` underneath.
 
 * We cannot use all-states `AdaptiveAdversary.CorruptSync`: on a repeated corruption the
-  simulator may rely on its own record rather than querying the functionality. Instead, compose
-  the **perfect** random-key hybrid using the status-checked call bound. This gives equality of
-  output laws, hence the actual DDH distinguisher need not run the status checks.
+  simulator may rely on its own record rather than querying the functionality. Instead,
+  `eval_adaptiveExec_compose_sim_of_dummy_eq` transfers exact agreement of `bhMidPlainProtocol`
+  with the ideal execution without call-bound hypotheses, hence the actual DDH distinguisher need
+  not run status checks and no `IsBounded`/`IsQueryBounded` premise leaks onto the public theorems.
 * The strict oracle-PPT proof translates the canonical adaptive word interface to the original
-  `bhDummyInterface`, including truncated or malformed replies. Only the empty initial corruption
-  set needs a computational reduction; nonempty sets give exact agreement. No computability of
-  the initial schedule is required.
-* Call bounds and strict word-PPT certificates are separate conditions. `Computational.Close`
-  quantifies over uniform strict-PPT auxiliary samplers, not arbitrary advice. The inner simulator
-  has a nine-call budget, hence the hybrid simulator has ten calls per activation. This is **not**
-  strict-PPT certification of the channel or simulator (exact group sampling, #8377), nor a claim
-  about ITM UC or non-erasing storage.
+  `bhDummyInterface` (reusing `encBHView` and `bhViewDecoder` from `ErasingPPT`), including
+  truncated or malformed replies. Only the empty initial corruption set needs a computational
+  reduction; nonempty sets give exact agreement. No computability of the initial schedule is
+  required.
+* `Computational.Close` quantifies over uniform strict-PPT auxiliary samplers, not arbitrary
+  advice. The inner simulator has a nine-call budget, hence the hybrid simulator has ten calls per
+  activation. This is **not** strict-PPT certification of the channel or simulator (exact group
+  sampling, #8377), nor a claim about ITM UC or non-erasing storage.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.close_composeAdaptive_bhOTPChannel_fsmt_of_ddh`: sampled closeness
   under DDH for strict-PPT outer adversaries and environments with a reachable adversary reply cap.
 * `Cslib.Crypto.Protocols.UC.advantage_composeAdaptive_bhOTPChannel_fsmt_le_ddh`: pointwise
-  zero-slack reduction for arbitrary call-bounded participants.
+  zero-slack reduction with no call-bound or efficiency hypotheses.
 -/
 
 public section
@@ -56,35 +56,14 @@ variable {In Out NetQ NetR View AdvQ AdvR : Type}
     (NetR ⊕ RoutedNetR (List Bool) BHNetR) (AdaptiveHybridView View BHView) AdvQ AdvR}
   {Z : AdaptiveEnvironment 2 In Out AdvQ AdvR}
 
-/-! ### Exact ideal-world regrouping -/
-
-private theorem eval_compose_fsmt (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (C₀ : ℕ → Finset (Fin 2)) (hview : ρ.ViewStableOnCorrupt)
-    {E : AdaptiveEnvironment 2 In Out
-      (AdaptiveNetQ 2 In (NetQ ⊕ RoutedNetQ 2 SmtInput BHNetQ))
-      (AdaptiveNetR Out (NetR ⊕ RoutedNetR (List Bool) BHNetR) (AdaptiveHybridView View BHView))}
-    {κ qρ qE : ℕ} {z : List Bool} (hρ : (ρ.machine κ).IsBounded qρ)
-    (hE : OracleComp.IsQueryBounded (E κ z) qE) :
-    (adaptiveExec .adaptive (composeAdaptive ρ (fsmtGroupAdaptive F d))
-      (adaptiveHybridSim .adaptive C₀ (bhOTPSim F d C₀)) E κ z).eval =
-    (adaptiveExec .adaptive (fsmtGroupAdaptive F d) (bhOTPSim F d C₀)
-      (absorbAdaptiveHybrid .adaptive C₀ ρ E) κ z).eval := by
-  obtain ⟨E', -, hle⟩ := adaptiveAdvantage_compose_dummy_le_at .adaptive C₀
-    (π := bhMidPlainProtocol F d) (φ := fsmtGroupAdaptive F d) hview
-    (.of_erasing rfl) (.of_erasing rfl) (bhOTPSim F d C₀) E κ z hρ hE
-  rw [adaptiveAdvantage, adaptiveAdvantage, eval_adaptiveExec_bhMidPlainProtocol_dummy_eq,
-    eval_bhMidPlain_eq_fsmt_bhOTPSim,
-    adaptiveExec_compose_dummy .adaptive C₀ ρ _ hview (.of_erasing rfl),
-    eval_adaptiveExec_bhMidPlainProtocol_dummy_eq, eval_bhMidPlain_eq_fsmt_bhOTPSim] at hle
-  have hzero := hle.trans (Game.advantage_self _).le
-  exact (Game.advantage_eq_zero_iff.mp (nonpos_iff_eq_zero.mp hzero)).symm
+/-! ### Pointwise DDH reduction -/
 
 /-- Original pointwise reduction in the snapshot model. Only stability of the caller's view on
-corruption is needed here (automatic for erasing callers); budgets are local to `κ, z`. -/
+corruption is needed here (automatic for erasing callers), with no call-bound or efficiency
+hypotheses. -/
 theorem advantage_composeAdaptive_bhOTPChannel_fsmt_le_ddh
     (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (hview : ρ.ViewStableOnCorrupt)
-    {κ qρ qA qZ : ℕ} {z : List Bool} (hρ : (ρ.machine κ).IsBounded qρ)
-    (hA : (A.machine κ).IsBounded qA) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    {κ : ℕ} {z : List Bool} :
     let D := bhDDHDistinguisher F A.initial
       (absorbAdaptiveHybrid .adaptive A.initial ρ (absorbAdaptiveAdversary A Z)) z
     adaptiveAdvantage .adaptive (composeAdaptive ρ (bhOTPChannel F d))
@@ -95,28 +74,14 @@ theorem advantage_composeAdaptive_bhOTPChannel_fsmt_le_ddh
   intro D
   rw [adaptiveAdvantage_compAdaptiveSim, adaptiveAdvantage,
     adaptiveExec_compose_dummy .adaptive A.initial ρ _ hview (.of_erasing rfl),
-    eval_compose_fsmt F d A.initial hview hρ (absorbAdaptiveAdversary_isQueryBounded hA hZ)]
+    eval_adaptiveExec_compose_sim_of_dummy_eq .adaptive A.initial
+      (π := bhMidPlainProtocol F d) (φ := fsmtGroupAdaptive F d) hview (.of_erasing rfl)
+      (.of_erasing rfl) (bhOTPSim F d A.initial) (absorbAdaptiveAdversary A Z) κ z
+      fun E' => (eval_adaptiveExec_bhMidPlainProtocol_dummy_eq F d A.initial E' κ z).trans
+        (eval_bhMidPlain_eq_fsmt_bhOTPSim F d A.initial κ (E' κ z))]
   exact advantage_bhOTPChannel_fsmt_le_ddh F d A.initial _ κ z
 
 /-! ### Word-interface transport -/
-
-/-- The tagged sender/receiver view encoding used inside `bhAdaptiveNetPort`. -/
-abbrev encBHView : BHView ↪ List Bool :=
-  (port_equiv% (BHView ≃
-      (Option ℕ × Option (List Bool) × Bool) ⊕ (Option (List Bool) × Option (List Bool)))
-    | .sender e m s <=> .inl (e, m, s)
-    | .receiver k d <=> .inr (k, d)).toEmbedding.trans
-    (encSum (encProd (encSilentOption encNat) (encProd (encSilentOption encBits) encBool))
-      (encProd (encSilentOption encBits) (encSilentOption encBits)))
-
-/-- Total decoder for the subroutine view in an `AdaptiveHybridView` over `bhOTPChannel`. -/
-@[expose] def bhViewDecoder : Decoder encBHView :=
-  (Decoder.sum (Decoder.option .nat |>.pair ((Decoder.option .bits).pair .bool))
-    ((Decoder.option .bits).pair (.option .bits))).mapEquiv
-    (port_equiv% (BHView ≃
-        (Option ℕ × Option (List Bool) × Bool) ⊕ (Option (List Bool) × Option (List Bool)))
-      | .sender e m s <=> .inl (e, m, s)
-      | .receiver k d <=> .inr (k, d))
 
 noncomputable section
 
@@ -182,9 +147,8 @@ end
 /-! ### Sampled computational closeness -/
 
 /-- Original result in the pull-only snapshot model: under DDH, replacing `fsmtGroupAdaptive` in
-an erasing, reply-bounded strict-PPT hybrid caller by `bhOTPChannel` preserves sampled closeness.
-The caller, adversary and environment must also admit finite pointwise call bounds, independently
-of their word-PPT certificates. The simulator is explicit, not asserted strict PPT (#8377). -/
+an erasing, reply-bounded strict-PPT hybrid caller by `bhOTPChannel` preserves sampled closeness
+with no extra call-bound hypotheses. The simulator is explicit, not asserted strict PPT (#8377). -/
 theorem close_composeAdaptive_bhOTPChannel_fsmt_of_ddh
     (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
@@ -201,9 +165,7 @@ theorem close_composeAdaptive_bhOTPChannel_fsmt_of_ddh
     (hcap : Computational.ReplyCapOn (n := 0) (fun κ _ => liftAdaptiveAdversary (A.machine κ))
       (WordInterface.adaptiveExec party (WordPort.adaptiveNet party
         (net.sum (smtParty.sum bhNetPort)) (adaptiveHybridViewDecoder dv bhViewDecoder)))
-      (WordInterface.adaptiveExec party control) ∅ Z)
-    (bρ : ∀ κ, ∃ q, (ρ.machine κ).IsBounded q) (bA : ∀ κ, ∃ q, (A.machine κ).IsBounded q)
-    (bZ : ∀ κ z, ∃ q, OracleComp.IsQueryBounded (Z κ z) q) :
+      (WordInterface.adaptiveExec party control) ∅ Z) :
     Computational.Close
       (adaptiveExec .adaptive (composeAdaptive ρ (bhOTPChannel F d)) A Z)
       (adaptiveExec .adaptive (composeAdaptive ρ (fsmtGroupAdaptive F d))
@@ -218,8 +180,11 @@ theorem close_composeAdaptive_bhOTPChannel_fsmt_of_ddh
     (ppt_bhDummyInterface hP) draw hdraw
   refine Eq.mpr (congrArg Negligible ?_) hc
   funext κ
-  have heq (z : List Bool) := eval_compose_fsmt F d A.initial hv (bρ κ).choose_spec
-    (absorbAdaptiveAdversary_isQueryBounded (bA κ).choose_spec (bZ κ z).choose_spec)
+  have heq (z : List Bool) := eval_adaptiveExec_compose_sim_of_dummy_eq .adaptive A.initial
+    (π := bhMidPlainProtocol F d) (φ := fsmtGroupAdaptive F d) hv (.of_erasing rfl)
+    (.of_erasing rfl) (bhOTPSim F d A.initial) (absorbAdaptiveAdversary A Z) κ z
+    fun E' => (eval_adaptiveExec_bhMidPlainProtocol_dummy_eq F d A.initial E' κ z).trans
+      (eval_bhMidPlain_eq_fsmt_bhOTPSim F d A.initial κ (E' κ z))
   dsimp only [Computational.sampled]
   simp_rw [adaptiveExec_eq_adaptiveExec_dummy .adaptive (composeAdaptive ρ (bhOTPChannel F d)) A,
     adaptiveExec_compose_dummy .adaptive A.initial ρ (bhOTPChannel F d) hv (.of_erasing rfl),

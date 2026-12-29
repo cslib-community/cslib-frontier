@@ -2218,12 +2218,6 @@ private def relay : AdaptiveHybridProtocol 2 SmtInput (List Bool) Unit Unit
   onCorrupt _ _ s := s
   memory := .erasing
 
-private theorem relay_calls (κ : ℕ) : (relay.machine κ).IsBounded 1 := by
-  refine ⟨.pure _ _, fun q _ => ?_⟩
-  cases q with
-  | inl q => exact (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
-  | inr u => exact .pure _ _
-
 private abbrev RelayQ := AdaptiveNetQ 2 SmtInput (Unit ⊕ RoutedNetQ 2 SmtInput BHNetQ)
 private abbrev RelayR := AdaptiveNetR (List Bool) (Unit ⊕ RoutedNetR (List Bool) BHNetR)
   (AdaptiveHybridView Unit BHView)
@@ -2240,12 +2234,6 @@ private def relayProbe : AdaptiveEnvironment 2 SmtInput (List Bool) RelayQ Relay
       .corrupt (some ⟨⟨⟨(), none⟩, ⟨.sender (some b) (some v) false, none⟩⟩, none⟩) =>
         decide (a = b ∧ w = F23.encode d23 g23 ∧ v = w)
     | _, _ => false
-
-private theorem relayProbe_calls (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (relayProbe κ z) 3 :=
-  (OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
 
 private abbrev relayDummy := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool)
   (View := AdaptiveHybridView Unit BHView) (fun _ : ℕ => (∅ : Finset (Fin 2)))
@@ -2286,8 +2274,7 @@ example : adaptiveAdvantage .adaptive (composeAdaptive relay (bhOTPChannel F23 c
     (compAdaptiveSim (adaptiveHybridSim .adaptive (fun _ => ∅)
       (bhOTPSim F23 constD23 (fun _ => ∅))) relayDummy) relayProbe 0 [] < 1 := by
   refine lt_of_le_of_lt (advantage_composeAdaptive_bhOTPChannel_fsmt_le_ddh F23 constD23
-    (ρ := relay) (A := relayDummy) (Z := relayProbe) (.of_erasing rfl) (relay_calls 0)
-    (Machine.isBounded_id _) (relayProbe_calls 0 [])) ?_
+    (ρ := relay) (A := relayDummy) (Z := relayProbe) (.of_erasing rfl)) ?_
   rw [absorbAdaptiveAdversary_dummy, PrimeOrderGroupFamily.ddhRealGame_eq,
     PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, Game.withSetup_pure]
   simp only [ddhRealExperiment, ddhRandomExperiment, ProbComp.eval_bind, constD23,
@@ -2359,7 +2346,7 @@ example (v : BHView) : bhViewDecoder.decode (encBHView v) = v := bhViewDecoder.d
 example (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
     (C₀ : ℕ → Finset (Fin 2)) {Z : AdaptiveEnvironment 2 SmtInput (List Bool) RelayQ RelayR}
-    (hZ : Z.IsPPT smtParty relayPort) (hcall : ∀ κ z, ∃ q, OracleComp.IsQueryBounded (Z κ z) q) :
+    (hZ : Z.IsPPT smtParty relayPort) :
     Computational.Close
       (adaptiveExec .adaptive (composeAdaptive relay (bhOTPChannel F d))
         (adaptiveDummyAdversary C₀ _ _) Z)
@@ -2371,6 +2358,5 @@ example (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (Machine.isPPTFamily_id (WordInterface.net relayPort)) hZ
     (.of_global Z ∅ ((Machine.isReplyBounded_id (WordInterface.net relayPort)).liftRight
       (iL := WordInterface.adaptiveParty smtParty)))
-    (fun κ => ⟨1, relay_calls κ⟩) (fun _ => ⟨1, Machine.isBounded_id _⟩) hcall
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingRealize
