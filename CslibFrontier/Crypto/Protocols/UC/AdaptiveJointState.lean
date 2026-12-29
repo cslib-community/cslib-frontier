@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.PMFSwap
 
@@ -118,44 +119,25 @@ private theorem link_liftAdaptiveAdversary_demux {α : Type}
     (κ : ℕ) (prog : ProbOracleComp (adaptiveExecSpec n In Out AdvQ AdvR) α) :
     (liftAdaptiveAdversary (n := n) (In := In) (Out := Out)
         ((adaptiveJointDemux A).machine κ)).link prog =
-      ProbOracleComp.simulate (adaptiveDemuxRightHandler (In := In) (Out := Out))
+      ProbOracleComp.simulate (mapRightHandler adaptiveDemuxNetQ)
         ((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (A.machine κ)).link prog) := by
-  simp only [Machine.link, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map,
-    ProbOracleComp.simulate_sample]
-  refine congrArg _ (funext fun s => ?_)
-  dsimp only [liftAdaptiveAdversary, Machine.liftRight, adaptiveJointDemux] at s ⊢
-  induction prog using OracleComp.induction generalizing s with
-  | pure _ => rfl
-  | query_bind q _ ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind, Machine.runFrom_bind,
-      ProbOracleComp.simulate_bind]
-    rcases q with k | (p | adv)
-    · uc_norm [← ProbOracleComp.sample_unifFin, Machine.runFrom_sample,
-        ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample]
-      exact bind_congr fun a => ih a s
-    · uc_norm [StateT.run_lift, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-        adaptiveDemuxRightHandler]
-      exact bind_congr fun a => ih a s
-    · have hint : Machine.liftRightProgram (adaptivePartySpec n In Out)
-            (OracleComp.interpret (sumHandler (fun k => OracleComp.query (.inl k))
-              fun nq => ProbOracleComp.query (adaptiveDemuxNetQ nq))
-              (((A.machine κ).handle adv).run s)) =
-          ProbOracleComp.simulate (adaptiveDemuxRightHandler (In := In) (Out := Out))
-            (Machine.liftRightProgram (adaptivePartySpec n In Out)
-              (((A.machine κ).handle adv).run s)) := by
-        dsimp only [Machine.liftRightProgram, ProbOracleComp.simulate]
-        rw [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret,
-          OracleComp.interpret_interpret]
-        congr 1 with (k | nq) : 1
-        · exact (OracleComp.interpret_query _ _).trans (OracleComp.interpret_query _ _).symm
-        · rfl
-      rw [show OracleComp.query (spec := probOracleSpec (adaptiveExecSpec n In Out AdvQ AdvR))
-          (Sum.inr (Sum.inr adv)) =
-        ProbOracleComp.query (spec := adaptiveExecSpec n In Out AdvQ AdvR) (Sum.inr adv) from rfl,
-        Machine.runFrom_query, Machine.runFrom_query]
-      dsimp only [StateT.run] at hint ih ⊢
-      rw [hint, map_bind, map_bind]
-      exact bind_congr fun x => ih x.1 x.2
+  refine Machine.link_simulate
+    (liftAdaptiveAdversary (n := n) (In := In) (Out := Out) ((adaptiveJointDemux A).machine κ))
+    (liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (A.machine κ))
+    _root_.id _ (id_map _).symm (fun q s => ?_) prog
+  dsimp only [liftAdaptiveAdversary, Machine.liftRight, adaptiveJointDemux, mapNetMachine] at s ⊢
+  simp only [Prod.map_id, id_map, id_eq]
+  rcases q with p | adv
+  · simp only [StateT.run_lift, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+      ProbOracleComp.simulate_pure, mapRightHandler]
+  · dsimp only [StateT.run]
+    rw [Machine.liftRightProgram_eq_simulate, Machine.liftRightProgram_eq_simulate,
+      ProbOracleComp.simulate_simulate]
+    simp only [ProbOracleComp.simulate_query, mapRightHandler]
+    simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
+      ProbOracleComp.sample_unifFin, OracleComp.interpret_interpret,
+      OracleComp.interpret_sumHandler, ProbOracleComp.query, OracleComp.interpret_query,
+      sumHandler]
 
 private theorem run_simulate_demuxRouter {α : Type}
     (M : Machine OracleSpec.empty
@@ -165,22 +147,16 @@ private theorem run_simulate_demuxRouter {α : Type}
       (adaptiveProtocolSpec n In Out
         (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))
         (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View))) α) :
-    M.run (ProbOracleComp.simulate (adaptiveDemuxRightHandler (In := In) (Out := Out)) prog) =
+    M.run (ProbOracleComp.simulate (mapRightHandler adaptiveDemuxNetQ) prog) =
       (mapRightRouter adaptiveDemuxNetQ M).run prog := by
-  simp only [Machine.run, Machine.link]
-  refine congrArg Machine.closeProgram (congrArg (ProbOracleComp.sample M.init >>= ·)
-    (funext fun (s : (mapRightRouter adaptiveDemuxNetQ M).State) => congrArg (Prod.fst <$> ·) ?_))
-  induction prog using OracleComp.induction generalizing s with
-  | pure _ => rfl
-  | query_bind q _ ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.simulate_bind, Machine.runFrom_bind]
-    rcases q with k | q
-    · uc_norm [← ProbOracleComp.sample_unifFin, ProbOracleComp.simulate_sample]
-      exact bind_congr fun a => ih a s
-    · rw [show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl]
-      rcases q with p | q <;>
-        · uc_norm [ProbOracleComp.simulate_query, adaptiveDemuxRightHandler, mapRightRouter]
-          exact bind_congr fun x => ih x.1 x.2
+  refine congrArg Machine.closeProgram ?_
+  refine (Machine.link_simulate_left M (mapRightRouter adaptiveDemuxNetQ M) _root_.id _
+    ProbOracleComp.query (id_map _).symm (fun q s => ?_) prog).trans
+    (ProbOracleComp.simulate_query_self _)
+  rcases q with p | q <;>
+    · simp only [mapRightHandler, mapRightRouter, Machine.runFrom_query,
+        ProbOracleComp.simulate_query_self, Prod.map_id, id_map]
+      rfl
 
 private def fillMultiSub (F : AdaptiveIdealFunctionality n SubIn SubOut BackQ BackR View) (κ : ℕ)
     (sub : AdaptiveRouterState (AdaptiveMultiSessionState n (Fin m) F.State)
@@ -511,8 +487,7 @@ theorem eval_run_adaptiveRouter_compose_toJoint_multiSession {α : Type} (mode :
     ((adaptiveRouter mode
         (composeAdaptive ρ.toJoint (F.multiSession (Fin m)).toProtocol) κ C₀).run prog).eval =
       ((adaptiveRouter mode (composeMultiAdaptive ρ F) κ C₀).run
-        (ProbOracleComp.simulate (adaptiveDemuxRightHandler (In := In) (Out := Out))
-          prog)).eval := by
+        (ProbOracleComp.simulate (mapRightHandler adaptiveDemuxNetQ) prog)).eval := by
   rw [run_simulate_demuxRouter]
   refine (Machine.eval_run_eq_of_kernel _ _ (fun _ => True) (fun s => (ProbComp.eval (OracleComp.pi
     fun _ : Fin m => F.init κ)).map (fillRouterState ρ F κ s)) (fun q s _ => ?_)

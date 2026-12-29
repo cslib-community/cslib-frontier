@@ -55,9 +55,9 @@ pull-only adaptive-corruption UC model**. Re-exported publicly by
   `Cslib.Crypto.Protocols.UC.composeMultiAdaptive`: adaptive `m`-session hybrid protocols, joint
   relabelling, and eager multi-session `F`-hybrid composition.
 * `Cslib.Crypto.Protocols.UC.adaptiveDemuxNetQ`, `Cslib.Crypto.Protocols.UC.adaptiveMuxNetQ`,
-  `Cslib.Crypto.Protocols.UC.adaptiveDemuxRightHandler`,
   `Cslib.Crypto.Protocols.UC.adaptiveJointDemux`, `Cslib.Crypto.Protocols.UC.adaptiveJointMux`:
-  bijective adaptive network-query routing and demux/mux adaptive adversaries.
+  bijective adaptive network-query routing and demux/mux adaptive adversaries (built on
+  `mapNetMachine`; protocol-port routing uses `mapRightHandler` directly).
 
 ## Budget and routing lemmas
 
@@ -90,8 +90,6 @@ pull-only adaptive-corruption UC model**. Re-exported publicly by
 public section
 
 namespace Cslib.Crypto.Protocols.UC
-
-open OracleComp (sumHandler)
 
 /-! ### Adaptive ideal functionalities and lazy multi-session lifting -/
 
@@ -502,28 +500,6 @@ lifting `demuxNetQuery_muxNetQuery`. -/
     adaptiveMuxNetQ (adaptiveDemuxNetQ q) = q := by
   rcases q with _ | _ | (q | ⟨i, req⟩ | req) <;> rfl
 
-/-- Protocol-port simulation handler applying `adaptiveDemuxNetQ` to network queries while passing
-party and `.status` queries through unchanged. -/
-@[expose] def adaptiveDemuxRightHandler :
-    (q : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In
-      (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))) →
-      ProbOracleComp
-        (adaptiveProtocolSpec n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
-          (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View)))
-        (adaptiveProtocolSpec n In Out
-          (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
-            (SubSessionBackdoor (Fin m) BackQ))
-          (NetR ⊕ RoutedNetR SubOut BackR)
-          (AdaptiveHybridView Viewρ (Fin m → Option View)) q)
-  | .inl p => ProbOracleComp.query
-      (spec := adaptiveProtocolSpec n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
-        (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View)))
-      (Sum.inl p)
-  | .inr q => ProbOracleComp.query
-      (spec := adaptiveProtocolSpec n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
-        (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View)))
-      (Sum.inr (adaptiveDemuxNetQ q))
-
 /-- Demultiplexing adaptive adversary translating `composeAdaptive ρ.toJoint (F.multiSession (Fin
 m)).toProtocol` queries to `composeMultiAdaptive ρ F` while preserving `A.initial`, replies, and
 corruption reports. -/
@@ -536,21 +512,7 @@ corruption reports. -/
       (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View))
       AdvQ AdvR where
   initial := A.initial
-  machine κ :=
-    { State := (A.machine κ).State
-      init := (A.machine κ).init
-      handle q s :=
-        OracleComp.interpret
-          (sumHandler
-            (fun k => OracleComp.query (spec := probOracleSpec
-              (netSpec (AdaptiveNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ)))
-                (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut BackR)
-                  (AdaptiveHybridView Viewρ (Fin m → Option View))))) (Sum.inl k))
-            fun nq => ProbOracleComp.query (spec :=
-              netSpec (AdaptiveNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ)))
-                (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut BackR)
-                  (AdaptiveHybridView Viewρ (Fin m → Option View)))) (adaptiveDemuxNetQ nq))
-          (((A.machine κ).handle q).run s) }
+  machine κ := mapNetMachine adaptiveDemuxNetQ (A.machine κ)
 
 /-- Multiplexing adaptive adversary in the reverse direction, mapping `composeMultiAdaptive ρ F`
 queries to `composeAdaptive ρ.toJoint (F.multiSession (Fin m)).toProtocol`. -/
@@ -563,32 +525,7 @@ queries to `composeAdaptive ρ.toJoint (F.multiSession (Fin m)).toProtocol`. -/
       (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View))
       AdvQ AdvR where
   initial := A.initial
-  machine κ :=
-    { State := (A.machine κ).State
-      init := (A.machine κ).init
-      handle q s :=
-        OracleComp.interpret
-          (sumHandler
-            (fun k => OracleComp.query (spec := probOracleSpec
-              (netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
-                  (SubSessionBackdoor (Fin m) BackQ)))
-                (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut BackR)
-                  (AdaptiveHybridView Viewρ (Fin m → Option View))))) (Sum.inl k))
-            fun nq => ProbOracleComp.query (spec :=
-              netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
-                  (SubSessionBackdoor (Fin m) BackQ)))
-                (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut BackR)
-                  (AdaptiveHybridView Viewρ (Fin m → Option View)))) (adaptiveMuxNetQ nq))
-          (((A.machine κ).handle q).run s) }
-
-private theorem isBounded_mapNet {NQ₁ NQ₂ R AdvQ' AdvR' : Type} (f : NQ₁ → NQ₂)
-    {A : Machine (netSpec NQ₁ R) (netSpec AdvQ' AdvR')} {t : ℕ} (h : A.IsBounded t) :
-    ({ State := A.State, init := A.init,
-       handle := fun q s => OracleComp.interpret
-         (sumHandler (fun k => OracleComp.query (spec := probOracleSpec (netSpec NQ₂ R)) (.inl k))
-           fun nq => ProbOracleComp.query (spec := netSpec NQ₂ R) (f nq))
-         ((A.handle q).run s) } : Machine (netSpec NQ₂ R) (netSpec AdvQ' AdvR')).IsBounded t :=
-  ⟨h.1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) (h.2 q s)⟩
+  machine κ := mapNetMachine adaptiveMuxNetQ (A.machine κ)
 
 /-- `adaptiveJointDemux A` preserves `A`'s pointwise-at-`κ` call budget `qA`. -/
 theorem adaptiveJointDemux_isBounded_at {κ qA : ℕ}
@@ -598,7 +535,7 @@ theorem adaptiveJointDemux_isBounded_at {κ qA : ℕ}
       AdvQ AdvR}
     (hA : (A.machine κ).IsBounded qA) :
     ((adaptiveJointDemux A).machine κ).IsBounded qA :=
-  isBounded_mapNet adaptiveDemuxNetQ hA
+  isBounded_mapNetMachine adaptiveDemuxNetQ hA
 
 /-- `adaptiveJointMux A` preserves `A`'s pointwise-at-`κ` call budget `qA`. -/
 theorem adaptiveJointMux_isBounded_at {κ qA : ℕ}
@@ -607,7 +544,7 @@ theorem adaptiveJointMux_isBounded_at {κ qA : ℕ}
       AdvQ AdvR}
     (hA : (A.machine κ).IsBounded qA) :
     ((adaptiveJointMux A).machine κ).IsBounded qA :=
-  isBounded_mapNet adaptiveMuxNetQ hA
+  isBounded_mapNetMachine adaptiveMuxNetQ hA
 
 /-- `adaptiveJointDemux A` preserves `A`'s polynomial call budget `pA`. -/
 theorem adaptiveJointDemux_polyBounded {pA : Polynomial ℕ}
@@ -626,42 +563,15 @@ theorem adaptiveJointMux_polyBounded {pA : Polynomial ℕ}
     (hA : A.PolyBounded pA) : (adaptiveJointMux A).PolyBounded pA :=
   fun κ => adaptiveJointMux_isBounded_at (hA κ)
 
-private theorem interpret_mapNet_inv {NQ₁ NQ₂ R α : Type} (f : NQ₁ → NQ₂) (g : NQ₂ → NQ₁)
-    (hfg : ∀ q, f (g q) = q) (prog : ProbOracleComp (netSpec NQ₂ R) α) :
-    OracleComp.interpret
-      (sumHandler (fun k => OracleComp.query (spec := probOracleSpec (netSpec NQ₂ R)) (.inl k))
-        fun nq => ProbOracleComp.query (spec := netSpec NQ₂ R) (f nq))
-      (OracleComp.interpret
-        (sumHandler (fun k => OracleComp.query (spec := probOracleSpec (netSpec NQ₁ R)) (.inl k))
-          fun nq => ProbOracleComp.query (spec := netSpec NQ₁ R) (g nq))
-        prog) = prog := by
-  rw [OracleComp.interpret_interpret]
-  refine (congrFun (congrArg OracleComp.interpret ?_) prog).trans
-    (OracleComp.interpret_query_eq_self prog)
-  ext (_ | nq)
-  · rfl
-  · exact (OracleComp.interpret_query _ _).trans (by
-      dsimp only [sumHandler]
-      rw [hfg]
-      rfl)
-
 /-- Round-trip identity: `adaptiveJointDemux (adaptiveJointMux A) = A`. -/
 @[simp] theorem adaptiveJointDemux_adaptiveJointMux
     (A : AdaptiveAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
       (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View))
       AdvQ AdvR) :
     adaptiveJointDemux (adaptiveJointMux A) = A := by
-  cases A with
-  | mk initial machine =>
-    simp only [adaptiveJointDemux, adaptiveJointMux]
-    congr 1
-    funext κ
-    cases machine κ with
-    | mk State init handle =>
-      congr 1
-      funext q s
-      exact interpret_mapNet_inv adaptiveDemuxNetQ adaptiveMuxNetQ
-        adaptiveDemuxNetQ_adaptiveMuxNetQ ((handle q).run s)
+  cases A
+  simp only [adaptiveJointDemux, adaptiveJointMux,
+    mapNetMachine_left_inv adaptiveDemuxNetQ_adaptiveMuxNetQ]
 
 /-- Reverse round-trip identity: `adaptiveJointMux (adaptiveJointDemux A) = A`. -/
 @[simp] theorem adaptiveJointMux_adaptiveJointDemux
@@ -670,17 +580,9 @@ private theorem interpret_mapNet_inv {NQ₁ NQ₂ R α : Type} (f : NQ₁ → NQ
       (NetR ⊕ RoutedNetR SubOut BackR) (AdaptiveHybridView Viewρ (Fin m → Option View))
       AdvQ AdvR) :
     adaptiveJointMux (adaptiveJointDemux A) = A := by
-  cases A with
-  | mk initial machine =>
-    simp only [adaptiveJointDemux, adaptiveJointMux]
-    congr 1
-    funext κ
-    cases machine κ with
-    | mk State init handle =>
-      congr 1
-      funext q s
-      exact interpret_mapNet_inv adaptiveMuxNetQ adaptiveDemuxNetQ
-        adaptiveMuxNetQ_adaptiveDemuxNetQ ((handle q).run s)
+  cases A
+  simp only [adaptiveJointDemux, adaptiveJointMux,
+    mapNetMachine_left_inv adaptiveMuxNetQ_adaptiveDemuxNetQ]
 
 end AdaptiveMultiHybridDefs
 
