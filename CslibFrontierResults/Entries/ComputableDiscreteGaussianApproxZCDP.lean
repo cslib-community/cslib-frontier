@@ -29,7 +29,14 @@ register_result "computable-samplez-approx-zcdp-bridge" where
   corollaries := [
     Cslib.Privacy.renyiMoment_filter_discreteGaussian_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "6-point statement, originality, and soundness check (SOURCE PASS; \
+    separate-context agent check, not human review) by tholop-source-samplez-approx-zcdp at \
+    commit f73db89f875328e5982e115244c15074348b3d03 (meaning hash 3c0fcc92adde0ed4; full \
+    6-point report in PR description): confirmed original := true, sources := [] \
+    appropriateness, exact mechanism identity with IsPPTOn-certified computableDiscreteGaussian, \
+    non-vacuity (genuinely adaptive 2-round witness with δ < 1 / 2), and standard-axiom purity \
+    across all 6 registered theorems."
   scope := "Library-original synthesis (original := true, sources := []) proving that \
     midpoint-symmetric conditioning of 1-D discrete Gaussians contracts every finite-order Rényi \
     divergence D_α (1 < α), transferring arbitrary CloseTo approximations of discreteGaussian \
