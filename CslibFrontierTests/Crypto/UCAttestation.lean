@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
@@ -43,7 +44,7 @@ Positive, negative, and boundary witnesses covering:
 namespace CslibFrontierTests.Crypto.UCAttestation
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Attestation
-open Cslib.ForMathlib.List (upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc upsertAssoc_length_le)
 open Cslib.Probability Turing.MultiTapeTM
 
 private noncomputable def keyedSig : WordSignatureScheme where
@@ -516,7 +517,7 @@ end
 
 /-! ### `Profile.execCut` target hardening, minimal hypotheses, and separation tests (`#10521`) -/
 
-/-- Exercise the exposed `ForgerCertificate` codec/query bounds and `ExecCut` port/profile
+/-- Exercise the relocated `LookupUpdate` and `Ports` codec/query bounds and `ExecCut` port/profile
 definitions directly. -/
 example (k : List Bool) (v : EnclaveRecord) (xs : List (List Bool × EnclaveRecord))
     (stmt : QuoteClaim) {M : ℕ} (h1 : stmt.eid.length ≤ M) (h2 : stmt.prog.length ≤ M)
@@ -525,9 +526,10 @@ example (k : List Bool) (v : EnclaveRecord) (xs : List (List Bool × EnclaveReco
     (hinst : (attestIOPort.query (.install eid prog)).length ≤ M)
     (hseal : (attestIOPort.query (.sealState eid payload)).length ≤ M)
     (q : Fin 2 × AttestInput) :
-    (encList (encProd encBits encEnclaveRecord) (upsertAssoc k v xs)).length ≤
+    (upsertAssoc k v xs).length ≤ xs.length + 1 ∧
+      (encList (encProd encBits encEnclaveRecord) (upsertAssoc k v xs)).length ≤
         (encList (encProd encBits encEnclaveRecord) xs).length +
-          2 * ((encProd encBits encEnclaveRecord) (k, v)).length + 2 ∧
+          2 * ((encProd encBits encEnclaveRecord) (k, v)).length + 1 ∧
       (encQuoteClaim stmt).length ≤ 8 * M + 4 ∧
       (eid.length ≤ M ∧ prog.length ≤ M) ∧
       (eid.length ≤ M ∧ payload.length ≤ M) ∧
@@ -542,24 +544,13 @@ example (k : List Bool) (v : EnclaveRecord) (xs : List (List Bool × EnclaveReco
       attestExecCutTarget attestRealNetPort =
         Computational.Profile.execCut attestPartyPort attestBackPort attestRealNetPort
           fplatQuote.toProtocol := by
-  refine ⟨length_encList_upsertAssoc_le _ k v xs, length_encQuoteClaim_le h1 h2 h3 h4,
-    length_install_query_le hinst, length_sealState_query_le hseal,
-    length_attestIOPort_le_party q, length_attestIOPort_le_realNet q,
-    exists_attestQuery_poly_bound, rfl, rfl⟩
+  refine ⟨upsertAssoc_length_le k v xs, length_encList_upsertAssoc_le _ k v xs,
+    length_encQuoteClaim_le h1 h2 h3 h4, length_install_query_le hinst,
+    length_sealState_query_le hseal, length_attestIOPort_le_party q,
+    length_attestIOPort_le_realNet q, exists_attestQuery_poly_bound, rfl, rfl⟩
 
 private def attestBitsPort : WordPort (List Bool) (List Bool) :=
   ⟨encBits, Decoder.bits, encBits, Decoder.bits⟩
-
-open Classical in
-private noncomputable def noncompHash (hk x : List Bool) : List Bool :=
-  if ∃ n : ℕ, x.length = n then hk ++ x else []
-
-private theorem noncompHash_poly_bound :
-    ∃ ℓ : ℕ → ℕ, Cslib.PolynomiallyBounded ℓ ∧
-      ∀ hk x, (noncompHash hk x).length ≤ ℓ (hk.length + x.length) := by
-  refine ⟨fun n => n, ⟨1, Filter.Eventually.of_forall fun n => by simp⟩, fun hk x => ?_⟩
-  dsimp only [noncompHash]
-  split_ifs <;> simp
 
 private def stashAdv {NQ NR : Type} (net : WordPort NQ NR) (q0 : NQ) :
     ExecAdversary 2 AttestInput AttestOutput NQ NR (List Bool) (List Bool) := fun _ _ =>
@@ -634,35 +625,36 @@ private def attestStashAdv := stashAdv attestNetPort .getSecretKey
 
 private def attestIdealStashAdv := stashAdv attestBackPort .pollAttest
 
-open Classical in
-private noncomputable def noncompConstEnv :
-    Environment 2 AttestInput AttestOutput (List Bool) (List Bool) := fun _ z =>
-  if ∃ n : ℕ, z.length = n then pure true else pure false
-
 /-- Minimal-hypotheses coverage (`#10521`): `attestSim_isPPT`, `isPPT_compSim_attestSim`, and
-all three `protocolCap_*` theorems hold without `ComputableInPolyTime H`,
-`SteadyAdversaryAdmissible`, `A.IsPPT`, or `Z.IsPPT` (exercised with `noncompHash`,
-non-steady `attestStashAdv` / `attestIdealStashAdv`, and non-computable `noncompConstEnv`). -/
-example (S : WordSignatureScheme) (C : Finset (Fin 2)) :
+all three `protocolCap_*` theorems hold for an arbitrary polynomially length-bounded function `H`
+(no `ComputableInPolyTime H` hypothesis), non-steady `attestStashAdv` / `attestIdealStashAdv` (no
+`SteadyAdversaryAdmissible` or `A.IsPPT` hypothesis), and an arbitrary deterministic zero-query
+environment `fun κ z => pure (f κ z)` (no `Z.IsPPT` hypothesis). -/
+example (S : WordSignatureScheme) (C : Finset (Fin 2))
+    (H : List Bool → List Bool → List Bool)
+    (hH : ∃ ℓ : ℕ → ℕ, Cslib.PolynomiallyBounded ℓ ∧
+      ∀ hk x, (H hk x).length ≤ ℓ (hk.length + x.length))
+    (f : ℕ → List Bool → Bool) :
+    let Z : Environment 2 AttestInput AttestOutput (List Bool) (List Bool) :=
+      fun κ z => pure (f κ z)
     (attestSim S keyedHash).IsPPT attestIdealNetPort attestRealNetPort ∧
     (compSim (attestSim S keyedHash) (dummyAdversary 2 _ _)).IsPPT
       attestIdealNetPort attestRealNetPort ∧
     ¬ SteadyAdversaryAdmissible attestRealNetPort attestBitsPort attestStashAdv ∧
     ¬ SteadyAdversaryAdmissible attestIdealNetPort attestBitsPort attestIdealStashAdv ∧
-    Computational.ProtocolCap attestPartyPort attestNetPort (piPlatQuote S noncompHash)
-      attestStashAdv C noncompConstEnv ∧
+    Computational.ProtocolCap attestPartyPort attestNetPort (piPlatQuote S H)
+      attestStashAdv C Z ∧
     Computational.ProtocolCap attestPartyPort attestBackPort fplatQuote.toProtocol
-      attestIdealStashAdv C noncompConstEnv ∧
+      attestIdealStashAdv C Z ∧
     Computational.ProtocolCap attestPartyPort attestBackPort fplatQuote.toProtocol
-      (compSim (attestSim S noncompHash) attestStashAdv) C noncompConstEnv := by
+      (compSim (attestSim S H) attestStashAdv) C Z := by
+  intro Z
   have hkh : ComputableInPolyTime (fun p : List Bool × List Bool => keyedHash p.1 p.2)
       (encProd encBits encBits) encBits := by
     dsimp only [keyedHash]
     realize_ppt
-  have hZ : HasPolyRequestCost attestPartyPort attestBitsPort noncompConstEnv := by
-    refine ⟨fun _ => 0, ComputableInPolyTime.const 0, fun κ z => ?_⟩
-    dsimp only [noncompConstEnv]
-    split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  have hZ : HasPolyRequestCost attestPartyPort attestBitsPort Z :=
+    ⟨fun _ => 0, ComputableInPolyTime.const 0, fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
   have hnotReal : ¬ SteadyAdversaryAdmissible attestRealNetPort attestBitsPort attestStashAdv := by
     refine not_steady_stashAdv attestNetPort .getSecretKey
       (fun _ f => .secretKey (some (List.ofFn f))) fun _ f₁ f₂ eq => ?_
@@ -685,12 +677,12 @@ example (S : WordSignatureScheme) (C : Finset (Fin 2)) :
   exact ⟨attestSim_isPPT S hkh,
     isPPT_compSim_attestSim S hkh (steadyAdversaryAdmissible_dummy 2 attestRealNetPort),
     hnotReal, hnotIdeal,
-    protocolCap_piPlatQuote S noncompHash_poly_bound attestBitsPort
-      (stashAdv_costBounded attestNetPort .getSecretKey) C noncompConstEnv hZ,
+    protocolCap_piPlatQuote S hH attestBitsPort
+      (stashAdv_costBounded attestNetPort .getSecretKey) C Z hZ,
     protocolCap_fplatQuote attestBitsPort
-      (stashAdv_costBounded attestBackPort .pollAttest) C noncompConstEnv hZ,
-    protocolCap_fplatQuote_compSim_attestSim S noncompHash_poly_bound attestBitsPort
-      (stashAdv_costBounded attestNetPort .getSecretKey) C noncompConstEnv hZ⟩
+      (stashAdv_costBounded attestBackPort .pollAttest) C Z hZ,
+    protocolCap_fplatQuote_compSim_attestSim S hH attestBitsPort
+      (stashAdv_costBounded attestNetPort .getSecretKey) C Z hZ⟩
 
 /-- Scaling auxiliary-input sampler emitting `1^κ` for `attestExecCutSource` tests. -/
 private def attestExecCutDraw : Computational.Sampler := fun κ => pure (encUnary κ)

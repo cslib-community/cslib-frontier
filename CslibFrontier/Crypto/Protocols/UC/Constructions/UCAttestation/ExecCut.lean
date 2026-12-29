@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.Realize
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.SortedAssoc
@@ -44,7 +45,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC.Attestation
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
-open Cslib.ForMathlib.List (upsertAssoc mem_upsertAssoc_cases)
+open Cslib.ForMathlib.List (upsertAssoc mem_upsertAssoc_cases upsertAssoc_length_le)
 
 /-! ### Ideal backdoor encodings and word ports -/
 
@@ -427,14 +428,6 @@ private theorem length_encAttestSlots (p : AttestSlots) : (encAttestSlots p).len
   obtain ⟨_, _, _, _, _, _, _⟩ := p
   enc_len [encAttestSlots_apply, encAttestSlotsFields]
 
-private theorem upsertAssoc_length_le {α β : Type} [DecidableEq α] (k : α) (v : β) (xs :
-    List (α × β)) : (upsertAssoc k v xs).length ≤ xs.length + 1 := by
-  induction xs with
-  | nil => simp [upsertAssoc]
-  | cons _ _ ih =>
-    simp only [upsertAssoc]
-    split_ifs <;> simp [ih]
-
 private theorem length_encAttestSlots_enclaveViews_aux {M : ℕ} {xs : List (List Bool ×
     EnclaveRecord)} (hxs : ∀ e ∈ xs, e.1.length ≤ M ∧ e.2.prog.length ≤ M ∧ e.2.epoch ≤ M) :
     (encList (encProd encBits encEnclaveView) (xs.map fun e => (e.1, e.2.toView))).length ≤
@@ -474,144 +467,123 @@ private theorem attestSlots_stay16 {p : AttestSlots} {r : Option AttestOutput} (
     SlotsStepOK M k L_pk L_sig p (r, p) :=
   ⟨attestSlotsBound_mono (Nat.le_succ k) hinv, hr.trans (by omega), Nat.le_add_right _ _⟩
 
-private theorem attestSlots_setEnclave_bound {p : AttestSlots} (hinv : AttestSlotsBound M k L_sig
-    p) (eid : List Bool) (r : EnclaveRecord) (hr : eid.length ≤ M ∧ r.prog.length ≤ M ∧ r.epoch ≤
-    k + 1) : AttestSlotsBound M (k + 1) L_sig (p.setEnclave eid r) :=
-  ⟨(upsertAssoc_length_le eid r p.enclaves).trans (Nat.add_le_add_right hinv.enclaves_len 1),
-    fun _ he => (mem_upsertAssoc_cases he).elim (· ▸ hr)
-      ((attestSlotsBound_mono (Nat.le_succ k) hinv).enclaves _),
-    hinv.pendingAttest, hinv.quoteOut, hinv.pendingVerify⟩
-
 private theorem attestPartyReply_some_len (o : AttestOutput) :
     (attestPartyPort.reply (some o)).length = (encAttestOutput o).length + 1 := by
   enc_len [attestPartyPort, WordPort.party, attestIOPort, WordPort.ofDecoder]
 
-private theorem attestSlots_stay_some {p : AttestSlots} {o : AttestOutput}
-    (hinv : AttestSlotsBound M k L_sig p)
-    (ho : (encAttestOutput o).length + 1 ≤ 8 * L_pk + 4 * L_sig + 24 * M + 64) :
-    SlotsStepOK M k L_pk L_sig p (some o, p) :=
-  ⟨attestSlotsBound_mono (Nat.le_succ k) hinv, (attestPartyReply_some_len o).symm ▸ ho,
-    Nat.le_add_right _ _⟩
-
 private theorem attestSlots_stay_opt {α : Type} {p : AttestSlots} (o : Option α) (f : α →
-    AttestOutput) (hinv : AttestSlotsBound M k L_sig p) (hf : ∀ a, o = some a →
-    (encAttestOutput (f a)).length + 1 ≤ 8 * L_pk + 4 * L_sig + 24 * M + 64) :
-    SlotsStepOK M k L_pk L_sig p (o.map f, p) := by
-  cases o with
-  | none => exact attestSlots_stay16 hinv (r := none)
-  | some a => exact attestSlots_stay_some hinv (hf a rfl)
+    AttestOutput) (hinv : AttestSlotsBound M k L_sig p) (hf : ∀ a, o = some a → (encAttestOutput
+    (f a)).length + 1 ≤ 8 * L_pk + 4 * L_sig + 24 * M + 64) : SlotsStepOK M k L_pk L_sig p (o.map f,
+    p) := match o with
+  | none => attestSlots_stay16 hinv (r := none)
+  | some a => ⟨attestSlotsBound_mono (Nat.le_succ k) hinv,
+      (attestPartyReply_some_len _).symm ▸ hf a rfl, Nat.le_add_right _ _⟩
 
-private theorem length_encAttestSlots_setEnclave_le {M : ℕ} (p : AttestSlots) (eid : List Bool)
-    (r : EnclaveRecord) (sb : Option SealedBlob) (h : (encProd encBits encEnclaveRecord (eid,
-    r)).length ≤ 8 * M + 16) (hsb : ∀ b, sb = some b → (encSealedBlob b).length ≤ 8 * M + 8) :
-    (encAttestSlots { p.setEnclave eid r with sealedBlobs := sb.toList ++ (p.setEnclave eid
-      r).sealedBlobs }).length ≤ (encAttestSlots p).length + (64 * M + 96) := by
+private theorem attestSlots_setEnclave_ok {p : AttestSlots} (hinv : AttestSlotsBound M k L_sig p)
+    (eid) (r : EnclaveRecord) (sb : Option SealedBlob) (rep) (hr : eid.length ≤ M ∧ r.prog.length
+    ≤ M ∧ r.epoch ≤ k + 1) (he : (encProd encBits encEnclaveRecord (eid, r)).length ≤ 8 * M + 16)
+    (hsb : ∀ b, sb = some b → (encSealedBlob b).length ≤ 8 * M + 8) (hrep : (attestPartyPort.reply
+    rep).length ≤ 8 * L_pk + 4 * L_sig + 24 * M + 64) : SlotsStepOK M k L_pk L_sig p (rep,
+    { p.setEnclave eid r with sealedBlobs := sb.toList ++ (p.setEnclave eid r).sealedBlobs }) := by
   have _ := length_encList_upsertAssoc_le (encProd encBits encEnclaveRecord) eid r p.enclaves
+  refine ⟨⟨(upsertAssoc_length_le ..).trans (Nat.succ_le_succ hinv.enclaves_len), fun _ h =>
+    (mem_upsertAssoc_cases h).elim (· ▸ hr) ((attestSlotsBound_mono (Nat.le_succ k) hinv).enclaves
+      _), hinv.pendingAttest, hinv.quoteOut, hinv.pendingVerify⟩, hrep, ?_⟩
   cases sb with
   | none => enc_len [length_encAttestSlots, AttestSlots.setEnclave, Option.toList, List.nil_append]
   | some b =>
     have _ := hsb b rfl
     enc_len [length_encAttestSlots, AttestSlots.setEnclave, Option.toList, List.singleton_append]
 
-private theorem attestSlots_onHost_enclave_bounds (hk : k < M) (par : Option (List Bool ×
-    List Bool)) {p : AttestSlots} (x : AttestInput) (hx : (∃ e g, x = .install e g) ∨
-    (∃ e y, x = .sealState e y) ∨ ∃ e i o, x = .attest e i o) (hq : (attestIOPort.query x).length
-    ≤ M) (hinv : AttestSlotsBound M k L_sig p) : SlotsStepOK M k L_pk L_sig p (p.onHost true par
-    x) := by
+section
+variable (hk : k < M) (params : Option (List Bool × List Bool))
+  (hpar : ∀ pk hk', params = some (pk, hk') → pk.length ≤ L_pk ∧ hk'.length ≤ L_pk)
+include hk hpar
+
+private theorem attestSlots_onHost_bounds {p} (x) (hq : (attestIOPort.query x).length ≤ M) (hinv :
+    AttestSlotsBound M k L_sig p) : SlotsStepOK M k L_pk L_sig p (p.onHost true params x) := by
   have hm := attestSlotsBound_mono (Nat.le_succ k) hinv
-  rcases hx with ⟨eid, prog, rfl⟩ | ⟨eid, payload, rfl⟩ | ⟨eid, inp, out, rfl⟩
-  · obtain ⟨heid, hprog⟩ := length_install_query_le hq
+  cases x with
+  | keyGen =>
+    dsimp only [SlotsStepOK, AttestSlots.onHost]
+    split_ifs
+    exacts [⟨{ hm with }, attestPartyReply_le_of16,
+      by cases p.keyGenPending <;> enc_len [length_encAttestSlots]⟩, attestSlots_stay16 hinv]
+  | pollParams => exact attestSlots_stay_opt params (fun q => .params q.1 q.2) hinv fun q hp =>
+      (fun _ => by enc_len [encAttestOutput_apply, encAttestOutput_toSum]) (hpar q.1 q.2 hp)
+  | install eid prog =>
+    obtain ⟨h1, h2⟩ := length_install_query_le hq
     cases hget : p.getEnclave eid with
     | some _ => simpa only [AttestSlots.onHost, hget] using attestSlots_stay16 hinv
-    | none =>
-      have _ : (encNat 0).length ≤ 4 := by decide
-      have h1 := length_encAttestSlots_setEnclave_le (M := M) p eid { prog } none
-        (by enc_len [encEnclaveRecord_apply, encEnclaveRecordFields]) (fun _ h => by cases h)
-      simp only [SlotsStepOK, AttestSlots.onHost, hget]
-      exact ⟨attestSlots_setEnclave_bound hinv eid { prog } ⟨heid, hprog, Nat.zero_le _⟩,
-        attestPartyReply_le_of16, by simpa only [Option.toList_none, List.nil_append] using h1⟩
-  · obtain ⟨heid, _⟩ := length_sealState_query_le hq
+    | none => simpa only [AttestSlots.onHost, hget, Option.toList, List.nil_append] using
+        (attestSlots_setEnclave_ok hinv eid { prog } none (some (.installed true)) ⟨h1, h2,
+        Nat.zero_le _⟩ ((fun (_ : (encNat 0).length ≤ 4) => by enc_len [encEnclaveRecord_apply,
+        encEnclaveRecordFields]) (by decide)) (fun _ => by simp) attestPartyReply_le_of16)
+  | sealState eid payload =>
+    obtain ⟨h1, h2⟩ := length_sealState_query_le hq
     cases hget : p.getEnclave eid with
     | none => simpa only [AttestSlots.onHost, hget] using attestSlots_stay16 hinv
     | some r =>
       have hr : r.prog.length ≤ M ∧ r.epoch ≤ k :=
         (hinv.enclaves _ (List.mem_of_lookup_eq_some hget)).2
       have _ := (length_encNat_le_self (r.epoch + 1)).trans (by omega : r.epoch + 1 ≤ M)
-      let b : SealedBlob := ⟨eid, r.prog, r.epoch + 1, payload⟩
-      let r' : EnclaveRecord := { r with epoch := r.epoch + 1, sealed := some payload }
-      have hbl : (encSealedBlob b).length ≤ 8 * M + 8 := by enc_len [b, encSealedBlob_apply,
-        encSealedBlobFields]
-      have hb := attestSlots_setEnclave_bound hinv eid r' ⟨heid, hr.1, Nat.succ_le_succ hr.2⟩
-      have h1 := length_encAttestSlots_setEnclave_le (M := M) p eid r' (some b) (by enc_len [r',
-        encEnclaveRecord_apply, encEnclaveRecordFields]) (fun _ h => (Option.some.inj h) ▸ hbl)
-      simp only [SlotsStepOK, AttestSlots.onHost, hget]
-      exact ⟨⟨hb.enclaves_len, hb.enclaves, hb.pendingAttest, hb.quoteOut, hb.pendingVerify⟩,
-        (attestPartyReply_some_len (.sealed b)).symm ▸ by enc_len [encAttestOutput_apply,
-          encAttestOutput_toSum],
-        by simpa only [Option.toList_some, List.singleton_append] using h1⟩
-  · have _ : (attestIOPort.query (.attest eid inp out)).length = 2 * eid.length + 2 * inp.length +
-        out.length + 6 := by enc_len [attestIOPort, WordPort.ofDecoder, encAttestInput_apply,
-      encAttestInput_toSum, encAttestInputPayload]
+      have hbl : (encSealedBlob ⟨eid, r.prog, r.epoch + 1, payload⟩).length ≤ 8 * M + 8 := by
+        enc_len [encSealedBlob_apply, encSealedBlobFields]
+      simpa only [AttestSlots.onHost, hget, Option.toList, List.singleton_append] using
+        (attestSlots_setEnclave_ok hinv eid { r with epoch := r.epoch + 1, sealed := some payload }
+        (some _) _ ⟨h1, hr.1, Nat.succ_le_succ hr.2⟩ (by enc_len [encEnclaveRecord_apply,
+        encEnclaveRecordFields]) (fun _ h => Option.some.inj h ▸ hbl) ((attestPartyReply_some_len
+        _).symm ▸ by enc_len [encAttestOutput_apply, encAttestOutput_toSum]))
+  | attest eid inp out =>
+    have hq3 : 2 * eid.length + 2 * inp.length + out.length ≤ M := (by enc_len [attestIOPort,
+      WordPort.ofDecoder, encAttestInput_apply, encAttestInput_toSum, encAttestInputPayload] :
+      _ ≤ (attestIOPort.query (.attest eid inp out)).length).trans hq
     cases hget : p.getEnclave eid with
     | none => simpa only [AttestSlots.onHost, hget] using attestSlots_stay16 hinv
     | some r =>
-      have hrp := (hinv.enclaves _ (List.mem_of_lookup_eq_some hget)).2.1
+      have hrp : r.prog.length ≤ M := (hinv.enclaves _ (List.mem_of_lookup_eq_some hget)).2.1
+      have ⟨a, b, c⟩ : eid.length ≤ M ∧ inp.length ≤ M ∧ out.length ≤ M :=
+        ⟨by omega, by omega, by omega⟩
+      have _ := length_encQuoteClaim_le (stmt := ⟨eid, r.prog, inp, out⟩) a hrp b c
       simp only [AttestSlots.onHost, hget]
       split_ifs
-      · have hq3 : eid.length ≤ M ∧ inp.length ≤ M ∧ out.length ≤ M :=
-          ⟨by omega, by omega, by omega⟩
-        have _ := length_encQuoteClaim_le (stmt := ⟨eid, r.prog, inp, out⟩) hq3.1 hrp hq3.2.1
-          hq3.2.2
-        exact ⟨⟨hm.enclaves_len, hm.enclaves, fun _ h => (Option.some.inj h) ▸ ⟨hq3.1, hrp,
-          hq3.2.1, hq3.2.2⟩, (fun _ h => by cases h), hinv.pendingVerify⟩, attestPartyReply_le_of16
-          (r := none), by enc_len [length_encAttestSlots]⟩
-      · exact attestSlots_stay16 hinv
+      exacts [⟨⟨hm.enclaves_len, hm.enclaves, fun _ h => Option.some.inj h ▸ ⟨a, hrp, b, c⟩,
+        (fun _ h => by cases h), hm.pendingVerify⟩, attestPartyReply_le_of16 (r := none),
+        by enc_len [length_encAttestSlots]⟩, attestSlots_stay16 hinv]
+  | pollQuote => exact attestSlots_stay_opt p.quoteOut .quote hinv fun _ hqo =>
+      (fun _ => by enc_len [encAttestOutput_apply, encAttestOutput_toSum]) (hinv.quoteOut _ hqo)
+  | unsealState eid blob =>
+    have _ : blob.payload.length ≤ M := (by enc_len [attestIOPort, WordPort.ofDecoder,
+      encAttestInput_apply, encAttestInput_toSum, encAttestInputPayload, encSealedBlob_apply,
+      encSealedBlobFields] : _ ≤ (attestIOPort.query _).length).trans hq
+    exact ⟨AttestSlots.onHost_unsealState_snd .. ▸ hm, by cases h : p.getEnclave eid <;>
+      simp only [AttestSlots.onHost, h] <;> (try split_ifs) <;> enc_len [attestPartyPort,
+        WordPort.party, attestIOPort, WordPort.ofDecoder, encAttestOutput_apply,
+        encAttestOutput_toSum], AttestSlots.onHost_unsealState_snd .. ▸ Nat.le_add_right _ _⟩
+  | verify _ _ _ _ | pollVerify => exact attestSlots_stay16 hinv
 
-private theorem attestSlots_onInput_bounds (hk : k < M) (params : Option (List Bool × List Bool))
-    (hpar : ∀ pk hk', params = some (pk, hk') → pk.length ≤ L_pk ∧ hk'.length ≤ L_pk)
-    {p : AttestSlots} (i : Fin 2) (x : AttestInput) (hq : (attestIOPort.query x).length ≤ M)
-    (hinv : AttestSlotsBound M k L_sig p) : SlotsStepOK M k L_pk L_sig p (p.onInput true params i
-    x) := by
-  have hstay := attestSlotsBound_mono (Nat.le_succ k) hinv
+private theorem attestSlots_onInput_bounds {p} (i x) (hq : (attestIOPort.query x).length ≤ M)
+    (hinv : AttestSlotsBound M k L_sig p) :
+    SlotsStepOK M k L_pk L_sig p (p.onInput true params i x) := by
   by_cases hi : i = 0
-  · simp only [AttestSlots.onInput, hi, ↓reduceIte]
-    cases x with
-    | keyGen =>
-      dsimp only [SlotsStepOK, AttestSlots.onHost]
-      split_ifs
-      exacts [⟨⟨hstay.enclaves_len, hstay.enclaves, hinv.pendingAttest, hinv.quoteOut,
-        hinv.pendingVerify⟩, attestPartyReply_le_of16, by cases p.keyGenPending <;> enc_len
-          [length_encAttestSlots]⟩, attestSlots_stay16 hinv]
-    | pollParams => exact attestSlots_stay_opt params (fun q => .params q.1 q.2) hinv fun q hp =>
-        (fun (_ : q.1.length ≤ L_pk ∧ q.2.length ≤ L_pk) => by enc_len [encAttestOutput_apply,
-          encAttestOutput_toSum]) (hpar q.1 q.2 hp)
-    | install _ _ | sealState _ _ | attest _ _ _ =>
-      exact attestSlots_onHost_enclave_bounds (L_pk := L_pk) hk params _ (by simp) hq hinv
-    | pollQuote => exact attestSlots_stay_opt p.quoteOut .quote hinv fun _ hqo =>
-        (fun _ => by enc_len [encAttestOutput_apply, encAttestOutput_toSum]) (hinv.quoteOut _ hqo)
-    | unsealState eid blob =>
-      have _ : blob.payload.length ≤ M := (by enc_len [attestIOPort, WordPort.ofDecoder,
-        encAttestInput_apply, encAttestInput_toSum, encAttestInputPayload, encSealedBlob_apply,
-        encSealedBlobFields] : _ ≤ (attestIOPort.query (.unsealState eid blob)).length).trans hq
-      rw [SlotsStepOK, AttestSlots.onHost_unsealState_snd]
-      refine ⟨hstay, by dsimp only [AttestSlots.onHost]
-                        cases p.getEnclave eid <;> dsimp only <;> (try split_ifs) <;> enc_len
-                          [attestPartyPort, WordPort.party, attestIOPort, WordPort.ofDecoder,
-                          encAttestOutput_apply, encAttestOutput_toSum], Nat.le_add_right _ _⟩
-    | verify _ _ _ _ | pollVerify => exact attestSlots_stay16 hinv
+  · simpa only [AttestSlots.onInput, hi, ↓reduceIte] using
+      attestSlots_onHost_bounds hk params hpar x hq hinv
   · simp only [AttestSlots.onInput, hi, ↓reduceIte, AttestSlots.onVerifier]
     cases x with
     | verify pk hk' stmt quote =>
-      have hvq : (encVerifyRequest ⟨pk, hk', stmt, quote⟩).length ≤ M := (by enc_len
-        [attestIOPort, WordPort.ofDecoder, encAttestInput_apply, encAttestInput_toSum,
-        encAttestInputPayload, encVerifyRequest_apply, encVerifyRequestFields] : _ ≤
-        (attestIOPort.query (.verify pk hk' stmt quote)).length).trans hq
+      have hvq : (encVerifyRequest ⟨pk, hk', stmt, quote⟩).length ≤ M := (by enc_len [attestIOPort,
+        WordPort.ofDecoder, encAttestInput_apply, encAttestInput_toSum, encAttestInputPayload,
+        encVerifyRequest_apply, encVerifyRequestFields] : _ ≤ (attestIOPort.query _).length).trans
+        hq
       split_ifs
-      exacts [⟨⟨hstay.enclaves_len, hstay.enclaves, hinv.pendingAttest, hinv.quoteOut, fun _ h =>
-        (Option.some.inj h) ▸ hvq⟩, attestPartyReply_le_of16 (r := none), by enc_len
-          [length_encAttestSlots]⟩, attestSlots_stay16 hinv]
+      exacts [⟨⟨(attestSlotsBound_mono (Nat.le_succ k) hinv).enclaves_len,
+        (attestSlotsBound_mono (Nat.le_succ k) hinv).enclaves, hinv.pendingAttest, hinv.quoteOut,
+        fun _ h => Option.some.inj h ▸ hvq⟩, attestPartyReply_le_of16 (r := none),
+        by enc_len [length_encAttestSlots]⟩, attestSlots_stay16 hinv]
     | pollVerify => exact attestSlots_stay16 hinv (by rcases p.verifyOut with _ | _ | _ <;> decide)
     | _ => exact attestSlots_stay16 hinv
+
+end
 
 end
 
@@ -690,14 +662,6 @@ private theorem length_encAttestState (s : AttestState) : (encAttestState s).len
     4 := by
   obtain ⟨_, _, _, _, _⟩ := s
   enc_len [encAttestState_apply, encAttestStateFields]
-
-private theorem length_encIdealFull (st : IdealFull) : (encIdealFull st).length = 2 *
-    (encAttestKeys st.1).length + 2 * (encAttestSlots st.2.toAttestSlots).length + 2 * (encBool
-    st.2.platformCorrupt).length + 2 * (encOption encAttestPubKey st.2.params).length + 2 *
-    (encList (encProd encQuoteClaim encBits) st.2.quoteLog).length + (encList (encProd encBool
-    encVerifyRequest) st.2.verifyTable).length + 5 := by
-  rw [encIdealFull, length_encProd, length_encAttestState, length_encAttestSlots]
-  omega
 
 private structure AttestStateBound (M k : ℕ) (s : AttestState) : Prop where
   slots : AttestSlotsBound M k M s.toAttestSlots
@@ -1069,12 +1033,11 @@ private theorem attestExec_step_of_parts {St : Type} {encSt : St ↪ List Bool} 
         ((length_attestIOPort_le_party (i, x)).trans hq) hSlots
       obtain ⟨hp1, hp2, hpInv, hpLen⟩ := hParty false i x
       exact attestExec_partyStepOK hp1 hp2 hs.2.1 hs.2.2 (hpInv (hp2 ▸ hs.1)) hpLen false
-  · dsimp only [attestRealNetPort, WordPort.sum] at hq
-    have hr := hinrInl (i := i) (x := x)
+  · have hr := hinrInl (i := i) (x := x)
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hr <;>
       cases Machine.mem_support_closeEval_pure.mp (hr ▸ hy)
     · have hs := attestSlots_onInput_bounds (L_pk := L_k) hk (paramsOf st) hPar i x
-        ((length_attestIOPort_le_party (i, x)).trans (Nat.le_trans (Nat.le_succ _) hq)) hSlots
+        ((length_attestIOPort_le_realNet (i, x)).trans hq) hSlots
       obtain ⟨hp1, hp2, hpInv, hpLen⟩ := hParty true i x
       exact attestExec_partyStepOK hp1 hp2 hs.2.1 hs.2.2 (hpInv (hp2 ▸ hs.1)) hpLen true
     · exact ⟨(by decide : (attestRealNetPort.reply (.inl (none : Option AttestOutput))).length ≤
@@ -1452,218 +1415,6 @@ private theorem computable_attestSlots_onInput (checkEpoch : Bool) : ComputableI
   have _ := computable_attestSlots_onVerifier
   realize_ppt [AttestSlots.onInput, attestPartyPort, WordPort.party]
 
-private theorem attestExec_decodeQuery_le {c d B_q M : ℕ} (hdec : ∀ w : List Bool,
-    (attestPartyPort.query (attestPartyPort.queryDecoder.decode w)).length ≤ c * (w.length + 1) ^ d
-    ∧ (attestRealNetPort.query (attestRealNetPort.queryDecoder.decode w)).length ≤ c * (w.length +
-    1) ^ d) (hM : c * (B_q + 1) ^ d + 1 ≤ M) {req : attestExecIface.Channel × List Bool}
-    (hreq : req.2.length ≤ B_q) :
-    (attestExecIface.request (attestExecIface.decodeQuery req.1 req.2)).length ≤ M := by
-  have hw := hdec req.2
-  have hpow : c * (req.2.length + 1) ^ d + 1 ≤ M :=
-    (Nat.succ_le_succ (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))).trans hM
-  cases req.1 <;> dsimp only [attestExecIface, WordInterface.exec, WordInterface.sum,
-    WordInterface.net, WordInterface.decodeQuery, Sum.elim_inl, Sum.elim_inr] <;> omega
-
-private theorem mem_support_lowerWith_empty_to_closeEval {α : Type} {p : ProbOracleComp
-    OracleSpec.empty α} {y : α} (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
-    WordInterface.empty 0 p)) : y ∈ (Machine.closeEval p).support := by
-  rw [ProbOracleComp.mem_support_iff_exists (hne := fun q => q.1.elim)] at hy
-  obtain ⟨_, _, _, _, hrun⟩ := hy
-  rw [← ProbOracleComp.runWith_eq_run_interpret, runWith_lowerWith_empty] at hrun
-  obtain ⟨y', hy', hmk⟩ := (PMF.mem_support_map_iff _ _ _).mp hrun
-  cases hmk
-  exact hy'
-
-private noncomputable def attestWordStep {St : Type} (codec : WordCodec St)
-    (onParty : Bool → (Fin 2 × AttestInput) → St → Option AttestOutput × St)
-    (tick : AttestNetQ → St → ProbComp (AttestNetR × St))
-    (req : attestExecIface.Channel × List Bool) (state : List Bool) :
-    FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) :=
-  let st := codec.decode state
-  match req.1 with
-  | .inl ⟨⟩ => pure (attestPartyPort.reply (onParty false (attestPartyPort.queryDecoder.decode
-      req.2) st).1, codec.enc (onParty false (attestPartyPort.queryDecoder.decode req.2) st).2)
-  | .inr ⟨⟩ => match attestRealNetPort.queryDecoder.decode req.2 with
-    | .inl pq =>
-      let r := onParty true pq st
-      pure (attestRealNetPort.reply (.inl r.1), codec.enc r.2)
-    | .inr t => ProbOracleComp.sample ((fun p =>
-        (attestRealNetPort.reply (.inr p.1), codec.enc p.2)) <$> tick t st)
-
-private theorem wordHandle_attest_twoChan_ppt {St : Type} {encSt : St ↪ List Bool} (decSt :
-    Decoder encSt) (onParty : Bool → (Fin 2 × AttestInput) → St → Option AttestOutput × St)
-    (tick : AttestNetQ → St → ProbComp (AttestNetR × St)) (hP : ∀ fc : Bool,
-    ComputableInPolyTime (fun p : (Fin 2 × AttestInput) × St => onParty fc p.1 p.2)
-    (encProd attestPartyPort.query encSt) (encProd attestPartyPort.reply encSt)) (htick :
-    ∀ t : AttestNetQ, IsOraclePPTOn (Operation := WordInterface.empty.Channel) (encProd encSt
-    attestNetPort.query) (encProd encBits encBits) (fun p : St × AttestNetQ =>
-    ProbOracleComp.sample ((fun r => (attestRealNetPort.reply (.inr r.1), (WordCodec.ofDecoder
-    decSt).enc r.2)) <$> tick t p.1))) : IsOraclePPTOn (Operation :=
-    WordInterface.empty.Channel) (encHandlerCall (encProd (encProd encUnary encBits)
-    encAttestKeys) (encFinite attestExecIface.Channel) encBits) (encProd encBits encBits)
-    (fun x => attestWordStep (WordCodec.ofDecoder decSt) onParty tick x.2.1 x.2.2) := by
-  let codec := WordCodec.ofDecoder decSt
-  let EArg := encHandlerCall (encProd (encProd encUnary encBits) encAttestKeys)
-    (encFinite attestExecIface.Channel) encBits
-  have _ := attestPartyPort.queryDecoder.computableInPolyTime
-  have _ := attestRealNetPort.queryDecoder.computableInPolyTime
-  have _ := hP false
-  have _ := hP true
-  have _ : Finite AttestNetQ := Finite.of_equiv _ attestNetQEquiv.symm
-  have htickAll := IsOraclePPTOn.finite_cases (tagEncoding := attestNetPort.query) (branch :=
-    fun t (p : St × AttestNetQ) => ProbOracleComp.sample ((fun r => (attestRealNetPort.reply
-      (.inr r.1), codec.enc r.2)) <$> tick t p.1)) (.snd encSt attestNetPort.query) htick
-  refine IsOraclePPTOn.finite_cases (tagEncoding := encFinite attestExecIface.Channel)
-    (tag := (·.2.1.1)) (branch := fun ch x => attestWordStep codec onParty tick (ch, x.2.1.2)
-    x.2.2) (by realize_ppt [EArg, encHandlerCall]) fun
-    | .inl ⟨⟩ => (show ComputableInPolyTime _ EArg _ by realize_ppt [EArg, encHandlerCall, codec,
-        WordCodec.ofDecoder]).isPPTOn.isOraclePPTOn
-    | .inr ⟨⟩ => (IsOraclePPTOn.ite (condition := fun x =>
-        (attestRealNetPort.queryDecoder.decode x.2.1.2).isLeft)
-        (by realize_ppt [EArg, encHandlerCall, Sum.isLeft])
-        ((show ComputableInPolyTime (fun x => (fun r => (attestRealNetPort.reply (.inl r.1),
-          codec.enc r.2)) (onParty true ((attestRealNetPort.queryDecoder.decode x.2.1.2).elim id
-          fun _ => (0, .keyGen)) (codec.decode x.2.2))) EArg _ by realize_ppt [EArg, encHandlerCall,
-            attestRealNetPort, WordPort.sum, codec, WordCodec.ofDecoder]).isPPTOn.isOraclePPTOn)
-        (htickAll.preprocess (show ComputableInPolyTime (fun x => (codec.decode x.2.2,
-          (attestRealNetPort.queryDecoder.decode x.2.1.2).elim (fun _ => .tickKeyGen) id)) EArg
-          (encProd encSt attestNetPort.query) by realize_ppt [EArg, encHandlerCall,
-            attestRealNetPort, WordPort.sum, codec, WordCodec.ofDecoder]))).of_eq fun x => by
-        dsimp only [attestWordStep]
-        cases attestRealNetPort.queryDecoder.decode x.2.1.2 <;> rfl
-
-private theorem wordHandle_attestExec_eq {St : Type} (codec : WordCodec St) (init : ℕ →
-    Finset (Fin 2) → ProbComp St) (handle : ℕ → Finset (Fin 2) → AttestExecHandle St)
-    (onParty : Bool → (Fin 2 × AttestInput) → St → Option AttestOutput × St) (tick : AttestNetQ →
-    St → ProbComp (AttestNetR × St)) {κ : ℕ} {C : Finset (Fin 2)} (hinl : ∀ pq st, (handle κ C
-    (.inl pq)).run st = pure (onParty false pq st)) (hinrInl : ∀ pq st, (handle κ C (.inr (.inl
-    pq))).run st = pure (.inl (onParty true pq st).1, (onParty true pq st).2)) (hinrInr : ∀ t st,
-    (handle κ C (.inr (.inr t))).run st = (fun p => (.inr p.1, p.2)) <$> ProbOracleComp.sample
-    (tick t st)) (req : attestExecIface.Channel × List Bool) (state : List Bool) : wordHandle
-    (fun κ C => ({ State := St, init := init κ C, handle := handle κ C } : Machine _ _))
-    WordInterface.empty attestExecIface (fun _ _ => codec) ⟨κ, 0, C⟩ req state =
-    attestWordStep codec onParty tick req state := by
-  rcases req with ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, reqW⟩
-  · simp only [wordHandle, attestExecIface, WordInterface.exec, WordInterface.sum,
-      WordInterface.net, WordPort.sum, WordPort.party, hinl, ProbOracleComp.lowerWith_pure,
-      attestWordStep]
-    rfl
-  · dsimp only [wordHandle, attestExecIface, WordInterface.exec, WordInterface.sum,
-      WordInterface.decodeQuery, WordPort.sum, WordInterface.net, attestWordStep]
-    rcases attestRealNetPort.queryDecoder.decode reqW with pq | t
-    exacts [by simp only [hinrInl, ProbOracleComp.lowerWith_pure, map_pure],
-      by rw [hinrInr, ProbOracleComp.lowerWith_map, ProbOracleComp.lowerWith_sample,
-        Functor.map_map, ← ProbOracleComp.sample_map]]
-
-private theorem attestExec_eval_run_congr {St : Type} {encSt : St ↪ List Bool} (decSt :
-    Decoder encSt) (init : ProbComp St) (handle : AttestExecHandle St) {κ cut B0 : ℕ} (C :
-    Finset (Fin 2)) (Inv : ℕ → St → Prop) (keys : St) (hInv_mono : ∀ {k₁ k₂ st}, k₁ ≤ k₂ → Inv k₁
-    st → Inv k₂ st) (hStep : ∀ k q st, k < B0 + 1 → (attestExecIface.request q).length ≤ B0 + 1 →
-    Inv k st → ∀ y ∈ (Machine.closeEval ((handle q).run st)).support, (attestExecIface.reply q
-    y.1).length ≤ cut ∧ Inv (k + 1) y.2) {β : Type} (prog : AttestRealProg β) (hCost :
-    OracleComp.IsCostBounded attestExecIface.requestCost prog B0) (hInv0 : Inv 0 keys) :
-    ProbComp.eval (Prod.fst <$> (((OracleComp.interpret (OracleComp.sumHandler (fun k =>
-    StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) (wordHandle (fun _ _ =>
-      ({ State := St, init, handle } : Machine _ _)) WordInterface.empty attestExecIface (fun _ _
-      => WordCodec.ofDecoder decSt) ⟨κ, 0, C⟩)) (ProbOracleComp.lowerWith attestExecIface cut
-    prog)).run ((WordCodec.ofDecoder decSt).enc keys)).run (fun _ => pure []))) = (Machine.closeEval
-    (({ State := St, init, handle } : Machine _ _).runFrom prog keys)).map Prod.fst := by
-  have hrw := congrArg (PMF.map fun x => x.1.1)
-    (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit (fun _ _ =>
-      ({ State := St, init, handle } : Machine _ _)) WordInterface.empty attestExecIface (fun _ _
-      => WordCodec.ofDecoder decSt) ⟨κ, 0, C⟩ cut prog (·.1.elim) keys PUnit.unit
-      (attestExec_repliesFit_of_steps init handle (M := B0 + 1) Inv hInv_mono hStep (·.1.elim)
-        PUnit.unit (Nat.le_succ _) hCost (hInv_mono (Nat.zero_le _) hInv0)))
-  rw [runWith_lowerWith_empty, runWith_empty_eq_map_run] at hrw
-  simp only [PMF.map_comp, Function.comp_def, ProbComp.eval_map] at hrw ⊢
-  exact hrw
-
-private theorem attestExec_isPPT_of_source (S : WordSignatureScheme) (H : List Bool → List Bool →
-    List Bool) (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2) (encProd
-    encBits encBits) encBits) {Q R : Type} (control : WordPort Q R) {A : ExecAdversary 2 AttestInput
-    AttestOutput AttestNetQ AttestNetR Q R} (hAPPT : A.IsPPT attestRealNetPort control) (hACost :
-    AdversaryRequestCostBounded attestRealNetPort control A) (C : Finset (Fin 2)) {Z : Environment 2
-    AttestInput AttestOutput Q R} (hZ : (attestExecCutSource control).Tests attestPartyPort control
-    A C Z) {St : Type} {encSt : St ↪ List Bool} (decSt : Decoder encSt) (init : ℕ → ProbComp St)
-    (handle : ℕ → AttestExecHandle St) (onParty : Bool → (Fin 2 × AttestInput) → St →
-    Option AttestOutput × St) (tick : AttestNetQ → St → ProbComp (AttestNetR × St)) (hinl : ∀ κ pq
-    st, (handle κ (.inl pq)).run st = pure (onParty false pq st)) (hinrInl : ∀ κ pq st, (handle κ
-    (.inr (.inl pq))).run st = pure (.inl (onParty true pq st).1, (onParty true pq st).2))
-    (hinrInr : ∀ κ t st, (handle κ (.inr (.inr t))).run st = (fun p => (.inr p.1, p.2)) <$>
-    ProbOracleComp.sample (tick t st)) (hP : ∀ fc : Bool, ComputableInPolyTime (fun p : (Fin 2 ×
-    AttestInput) × St => onParty fc p.1 p.2) (encProd attestPartyPort.query encSt) (encProd
-    attestPartyPort.reply encSt)) (htickPPT : ∀ t : AttestNetQ, IsOraclePPTOn (Operation :=
-    WordInterface.empty.Channel) (encProd encSt attestNetPort.query) (encProd encBits encBits)
-    (fun p : St × AttestNetQ => ProbOracleComp.sample ((fun r => (attestRealNetPort.reply (.inr
-    r.1), (WordCodec.ofDecoder decSt).enc r.2)) <$> tick t p.1))) (mkInit : AttestKeys → St)
-    (hmkInit : ComputableInPolyTime mkInit encAttestKeys encSt) (hInit : ∀ κ, (init κ).eval =
-    (attestKeyGen S κ).eval.map mkInit) (Inv : ℕ → ℕ → ℕ → ℕ → St → Prop) (hInv_init : ∀ M L_k
-    L_sig keys, keys.pk.length ≤ L_k → keys.hk.length ≤ L_k → keys.sk.length ≤ L_k → Inv M L_k
-    L_sig 0 (mkInit keys)) (hInv_mono : ∀ {M L_k L_sig k₁ k₂ st}, k₁ ≤ k₂ → Inv M L_k L_sig k₁ st
-    → Inv M L_k L_sig k₂ st) (hStep : ∀ {sigBound : ℕ → ℕ → ℕ}, SigBoundOK S H sigBound → ∀ M L_k
-    k κ q st, k < M → (attestExecIface.request q).length ≤ M → Inv M L_k (sigBound L_k M) k st →
-    ∀ y ∈ (Machine.closeEval ((handle κ q).run st)).support, ExecStepOK (Inv M L_k (sigBound L_k
-    M)) encSt M L_k (sigBound L_k M) k (attestExecIface.reply q y.1).length st y.2) :
-    IsPPT encBool (fun κ z => (({ State := St, init := init κ, handle := handle κ } :
-      Machine _ _).run (absorbAdversary C A Z κ z))) := by
-  have hZ₁ := hZ.1.absorbAdversary_of_reachable hAPPT C
-    ((hAPPT.liftAdversary (party := attestPartyPort)).replyCapOn_of_cost C Z hZ.2)
-  obtain ⟨B, _, hCost⟩ :=
-    hasPolyRequestCost_absorbAdversary attestPartyPort attestRealNetPort control hACost C Z hZ.2
-  obtain ⟨sigBound, _, _, hsig⟩ :=
-    exists_attestSign_bound S (exists_polyBound_of_computable_hash hH)
-  obtain ⟨cQ, dQ, hdec⟩ := exists_attestQuery_poly_bound
-  obtain ⟨keyBound, _, hkey⟩ := exists_attestKey_bound S
-  let encC := encProd (encProd encUnary encBits) encAttestKeys
-  let prepare (a : (ℕ × List Bool) × AttestKeys) : EnvParam :=
-    ⟨a.1.1, 20 * (B a.1 + 1) ^ 2 + 8 * keyBound a.1.1 +
-      4 * sigBound (keyBound a.1.1) (B a.1 + 1) + 64 * (B a.1 + 1) + 128, a.1.2⟩
-  have hprep : ComputableInPolyTime prepare encC encEnvParam := by realize_ppt [prepare, encC]
-  obtain ⟨cD, dD, hqb⟩ := hZ₁.query_bounds
-  let D (a : (ℕ × List Bool) × AttestKeys) := cD * ((encEnvParam (prepare a)).length + 1) ^ dD
-  let M_x (a : (ℕ × List Bool) × AttestKeys) := max (D a) (cQ * (D a + 1) ^ dQ + 1) + 1
-  let L_k (a : (ℕ × List Bool) × AttestKeys) := a.2.pk.length + a.2.hk.length + a.2.sk.length
-  let G (a : (ℕ × List Bool) × AttestKeys) :=
-    160 * M_x a + 16 * L_k a + 16 * sigBound (L_k a) (M_x a) + 256
-  have _ := (ComputableInPolyTime.encoding_length encEnvParam).comp hprep
-  have whPPT := (wordHandle_attest_twoChan_ppt decSt onParty tick hP htickPPT).of_eq fun x =>
-    (wordHandle_attestExec_eq (WordCodec.ofDecoder decSt) (fun κ _ => init κ) (fun κ _ => handle κ)
-      onParty tick (C := C) (hinl x.1.1.1) (hinrInl x.1.1.1) (hinrInr x.1.1.1) x.2.1 x.2.2).symm
-  have hsub := hZ₁.run_interpret_preprocess_open_of_budget (input := encC) (operationEncoding
-    := encFinite attestExecIface.Channel) (stateEncoding := encBits) (initial := fun a => encSt
-    (mkInit a.2)) (handler := fun a => wordHandle (fun _ _ =>
-      ({ State := St, init := init a.1.1, handle := handle a.1.1 } : Machine OracleSpec.empty _))
-      WordInterface.empty attestExecIface (fun _ _ => WordCodec.ofDecoder decSt) ⟨a.1.1, 0, C⟩)
-    hprep whPPT (by realize_ppt) (by fun_prop) (fun a => (hqb (prepare a)).1) (fun a => (hqb
-    (prepare a)).2) (fun a k sw => ∃ st, sw = encSt st ∧ Inv (M_x a) (L_k a) (sigBound (L_k a)
-    (M_x a)) k st) (fun a => ⟨mkInit a.2, rfl, hInv_init _ _ _ a.2
-      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-      ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)) (Nat.le_add_left _ _)⟩)
-    (show ComputableInPolyTime G encC encUnary by realize_ppt [G, M_x, D, L_k,
-      encC]).polyBounded_length
-    (fun a k req sw hk hreq ⟨st, hsw, hinv⟩ res hres => by
-      subst hsw
-      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      obtain ⟨_, hinv', hlen'⟩ := hStep hsig (M_x a) (L_k a) k a.1.1
-        (attestExecIface.decodeQuery req.1 req.2) st (Nat.lt_of_lt_of_le hk (Nat.le_trans
-        (le_max_left _ _) (Nat.le_succ _))) (attestExec_decodeQuery_le hdec (Nat.le_trans
-        (le_max_right _ _) (Nat.le_succ _)) hreq) hinv y
-        (mem_support_lowerWith_empty_to_closeEval (decSt.decode_enc st ▸ hy))
-      simpa only [G, WordCodec.ofDecoder, encBits_apply, encUnary_apply, List.length_replicate]
-        using And.intro ⟨y.2, rfl, hinv'⟩ hlen')
-  have _ := S.keyGen_ppt
-  refine (((show IsPPTOn encUnary encAttestKeys (attestKeyGen S) by
-      realize_ppt [attestKeyGen]).preprocess (.fst encUnary encBits)).keep_input.bind
-    (hsub.isPPTOn_runEmptyOracle.map (.fst encBool encBits))).congr (fun ⟨κ, z⟩ => ?_) |>.isPPT
-  rw [Machine.eval_run_eq_bind_closeEval, hInit κ, ProbComp.eval_bind, ProbComp.eval_map,
-    PMF.bind_map, PMF.bind_map]
-  exact PMF.bind_congr_on_support _ _ _ fun keys hkeys => attestExec_eval_run_congr decSt (init κ)
-    (handle κ) C (Inv (B (κ, z) + 1) (keyBound κ) (sigBound (keyBound κ) (B (κ, z) + 1)))
-    (mkInit keys) hInv_mono (fun k q st hk' hq hinv y hy => ⟨(hStep hsig _ _ k κ q st hk' hq
-      hinv y hy).1, (hStep hsig _ _ k κ q st hk' hq hinv y hy).2.1⟩) (absorbAdversary C A Z κ z)
-    (hCost κ z) (hInv_init _ _ _ keys (hkey κ keys hkeys).1 (hkey κ keys hkeys).2.1
-      (hkey κ keys hkeys).2.2)
-
 private theorem attestExec_slotHelpers_ppt (C : Finset (Fin 2)) : ComputableInPolyTime
     AttestSlots.enclaveViews encAttestSlots (encList (encProd encBits encEnclaveView)) ∧
     ComputableInPolyTime (fun p : (Option (List Bool × List Bool) × AttestSlots) × (Fin 2 ×
@@ -1675,10 +1426,175 @@ private theorem attestExec_slotHelpers_ppt (C : Finset (Fin 2)) : ComputableInPo
     ComputableInPolyTime.finite_cases (tagEncoding := encFinEnum (Fin 2)) (tag := id) (branch :=
       fun i _ => decide (i ∈ C)) (.id') fun _ => .const _⟩
 
-private def piPlatOnParty (C : Finset (Fin 2)) (fc : Bool) (pq : Fin 2 × AttestInput) (st :
-    PiPlatFull) : Option AttestOutput × PiPlatFull := if (decide (pq.1 ∈ C) == fc) then
-    let r := st.1.onInput true (if st.2.2 then some (st.2.1.pk, st.2.1.hk) else none) pq.1 pq.2
-    (r.1, r.2, st.2) else (none, st)
+private def attestRouteParty {St : Type} (C : Finset (Fin 2))
+    (onParty : (Fin 2 × AttestInput) → St → Option AttestOutput × St) (fc : Bool)
+    (pq : Fin 2 × AttestInput) (st : St) : Option AttestOutput × St :=
+  if decide (pq.1 ∈ C) == fc then onParty pq st else (none, st)
+
+private noncomputable def attestWordStep {St : Type} (codec : WordCodec St)
+    (onParty : Bool → (Fin 2 × AttestInput) → St → Option AttestOutput × St)
+    (tick : AttestNetQ → St → ProbComp (AttestNetR × St))
+    (req : attestExecIface.Channel × List Bool) (state : List Bool) :
+    FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) :=
+  let st := codec.decode state
+  match req.1 with
+  | .inl ⟨⟩ => pure (attestPartyPort.reply (onParty false (attestPartyPort.queryDecoder.decode
+      req.2) st).1, codec.enc (onParty false (attestPartyPort.queryDecoder.decode req.2) st).2)
+  | .inr ⟨⟩ =>
+    let d := attestRealNetPort.queryDecoder.decode req.2
+    if d.isLeft then
+      let r := onParty true (d.elim id fun _ => (0, .keyGen)) st
+      pure (attestRealNetPort.reply (.inl r.1), codec.enc r.2)
+    else ProbOracleComp.sample ((fun p =>
+      (attestRealNetPort.reply (.inr p.1), codec.enc p.2)) <$> tick (d.elim (fun _ => .tickKeyGen)
+        id) st)
+
+private abbrev AttestAdv (Q R : Type) :=
+  ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR Q R
+
+private abbrev AttestEnv (Q R : Type) := Environment 2 AttestInput AttestOutput Q R
+
+private abbrev mkAttestMachine {St : Type} (init : ProbComp St) (handle : AttestExecHandle St) :
+    Machine OracleSpec.empty AttestExecSpec :=
+  { State := St, init, handle }
+
+private noncomputable abbrev attestExecHandler {St : Type} {encSt : St ↪ List Bool}
+    (decSt : Decoder encSt) (C : Finset (Fin 2)) (init : ProbComp St) (handle : AttestExecHandle St)
+    (κ : ℕ) :=
+  wordHandle (fun _ _ => mkAttestMachine init handle) WordInterface.empty attestExecIface
+    (fun _ _ => WordCodec.ofDecoder decSt) ⟨κ, 0, C⟩
+
+section
+variable {St : Type} {encSt : St ↪ List Bool} (decSt : Decoder encSt) (C : Finset (Fin 2))
+  (onParty : (Fin 2 × AttestInput) → St → Option AttestOutput × St)
+  (tick : AttestNetQ → St → ProbComp (AttestNetR × St))
+  (init : ℕ → ProbComp St) (handle : ℕ → ∀ q, StateT St (ProbOracleComp OracleSpec.empty)
+    (execSpec 2 AttestInput AttestOutput (RoutedNetQ 2 AttestInput AttestNetQ)
+      (RoutedNetR AttestOutput AttestNetR) q))
+  (hinlM : ∀ κ {i x} st, i ∈ C → (handle κ (.inl (i, x))).run st = pure (none, st))
+  (hinlN : ∀ κ {i x} st, i ∉ C → (handle κ (.inl (i, x))).run st = pure (onParty (i, x) st))
+  (hinrL : ∀ κ {i x} st, (handle κ (.inr (.inl (i, x)))).run st = if i ∈ C then
+    pure (.inl (onParty (i, x) st).1, (onParty (i, x) st).2) else pure (.inl none, st))
+  (hinrR : ∀ κ t st, (handle κ (.inr (.inr t))).run st =
+    (fun p => (.inr p.1, p.2)) <$> ProbOracleComp.sample (tick t st))
+  (hP : ComputableInPolyTime (fun p : (Fin 2 × AttestInput) × St => onParty p.1 p.2)
+    (encProd attestPartyPort.query encSt) (encProd attestPartyPort.reply encSt))
+  (htick : ∀ t, IsOraclePPTOn (Operation := WordInterface.empty.Channel)
+    (encProd encSt attestNetPort.query) (encProd encBits encBits) fun p => ProbOracleComp.sample
+      ((fun r => (attestRealNetPort.reply (.inr r.1), (WordCodec.ofDecoder decSt).enc r.2)) <$>
+        tick t p.1))
+include decSt C onParty tick init handle hinlM hinlN hinrL hinrR hP htick
+
+private theorem wordHandle_attestExec_ppt : IsOraclePPTOn (Operation := WordInterface.empty.Channel)
+    (encHandlerCall (encProd (encProd encUnary encBits) encAttestKeys)
+      (encFinite attestExecIface.Channel) encBits) (encProd encBits encBits) fun x =>
+    attestExecHandler decSt C (init x.1.1.1) (handle x.1.1.1) x.1.1.1 x.2.1 x.2.2 := by
+  let c := WordCodec.ofDecoder decSt
+  let E := encHandlerCall (encProd (encProd encUnary encBits) encAttestKeys)
+    (encFinite attestExecIface.Channel) encBits
+  have _ := (attestExec_slotHelpers_ppt C).2.2
+  have _ : Finite AttestNetQ := Finite.of_equiv _ attestNetQEquiv.symm
+  refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinite attestExecIface.Channel)
+    (tag := (·.2.1.1)) (branch := fun ch x => attestWordStep c (attestRouteParty C onParty) tick
+      (ch, x.2.1.2) x.2.2) (by realize_ppt [E, encHandlerCall]) fun
+    | .inl ⟨⟩ => (by realize_ppt [E, encHandlerCall, c, WordCodec.ofDecoder, attestRouteParty,
+        attestPartyPort, WordPort.party] : ComputableInPolyTime _ E _).isPPTOn.isOraclePPTOn
+    | .inr ⟨⟩ => IsOraclePPTOn.ite (condition := fun x =>
+        (attestRealNetPort.queryDecoder.decode x.2.1.2).isLeft)
+        (by realize_ppt [E, encHandlerCall, Sum.isLeft]) ((by realize_ppt [E, encHandlerCall,
+          attestRealNetPort, WordPort.sum, c, WordCodec.ofDecoder, attestRouteParty,
+          attestPartyPort, WordPort.party] : ComputableInPolyTime (fun x => (fun r =>
+          (attestRealNetPort.reply (.inl r.1), c.enc r.2)) (attestRouteParty C onParty true
+          ((attestRealNetPort.queryDecoder.decode x.2.1.2).elim id fun _ => (0, .keyGen))
+          (c.decode x.2.2))) E _).isPPTOn.isOraclePPTOn) ((IsOraclePPTOn.finite_cases
+          (tagEncoding := attestNetPort.query) (.snd encSt attestNetPort.query) htick).preprocess
+          (by realize_ppt [E, encHandlerCall, attestRealNetPort, WordPort.sum, c,
+            WordCodec.ofDecoder] : ComputableInPolyTime (fun x => (c.decode x.2.2,
+            (attestRealNetPort.queryDecoder.decode x.2.1.2).elim (fun _ => .tickKeyGen) id)) E _))
+    ).of_eq fun ⟨_, ⟨ch, w⟩, _⟩ => by
+      symm
+      rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> dsimp only [attestExecHandler, wordHandle, mkAttestMachine,
+        attestExecIface, WordInterface.exec, WordPort.sum, WordInterface.sum,
+        WordInterface.decodeQuery, WordInterface.net, attestWordStep, attestRouteParty, c,
+        WordCodec.ofDecoder]
+      · rcases attestPartyPort.queryDecoder.decode w with ⟨i, x⟩
+        by_cases hi : i ∈ C <;> simp [hi, hinlM, hinlN, ProbOracleComp.lowerWith_pure] <;> rfl
+      · rcases attestRealNetPort.queryDecoder.decode w with ⟨i, x⟩ | t
+        · by_cases hi : i ∈ C <;> simp [hi, hinrL, ProbOracleComp.lowerWith_pure] <;> rfl
+        · simp only [Sum.isLeft_inr, Bool.false_eq_true, ↓reduceIte, Sum.elim_inr, id_eq, hinrR,
+            ProbOracleComp.lowerWith_sample, Functor.map_map, ← ProbOracleComp.sample_map]
+          rfl
+
+private theorem attestExec_isPPT_of_source (S : WordSignatureScheme) {H} (hH : ComputableInPolyTime
+    (fun p : List Bool × List Bool => H p.1 p.2) (encProd encBits encBits) encBits) {Q R} (control :
+    WordPort Q R) {A : AttestAdv Q R} (hAPPT : A.IsPPT attestRealNetPort control) (hACost :
+    AdversaryRequestCostBounded attestRealNetPort control A) {Z : AttestEnv Q R} (hZ :
+    (attestExecCutSource control).Tests attestPartyPort control A C Z) (mkInit) (hmkInit :
+    ComputableInPolyTime mkInit encAttestKeys encSt) (hInit : ∀ κ, (init κ).eval =
+    (attestKeyGen S κ).eval.map mkInit) (Inv : ℕ → ℕ → ℕ → ℕ → St → Prop) (hInv0 : ∀ M L_k L_sig
+    keys, keys.pk.length ≤ L_k ∧ keys.hk.length ≤ L_k ∧ keys.sk.length ≤ L_k → Inv M L_k L_sig 0
+    (mkInit keys)) (hInvM : ∀ {M L_k L_sig k₁ k₂ st}, k₁ ≤ k₂ → Inv M L_k L_sig k₁ st → Inv M L_k
+    L_sig k₂ st) (hStep : ∀ {sB}, SigBoundOK S H sB → ∀ M L_k k κ q st, k < M →
+    (attestExecIface.request q).length ≤ M → Inv M L_k (sB L_k M) k st → ∀ y, y ∈
+    (Machine.closeEval ((handle κ q).run st)).support → ExecStepOK (Inv M L_k (sB L_k M)) encSt M
+    L_k (sB L_k M) k (attestExecIface.reply q y.1).length st y.2) : IsPPT encBool fun κ z =>
+    (mkAttestMachine (init κ) (handle κ)).run (absorbAdversary C A Z κ z) := by
+  have hZ₁ := hZ.1.absorbAdversary_of_reachable hAPPT C
+    ((hAPPT.liftAdversary (party := attestPartyPort)).replyCapOn_of_cost C Z hZ.2)
+  obtain ⟨B, _, hCost⟩ := hasPolyRequestCost_absorbAdversary _ _ _ hACost C Z hZ.2
+  obtain ⟨sB, _, _, hsig⟩ := exists_attestSign_bound S (exists_polyBound_of_computable_hash hH)
+  have ⟨⟨cQ, dQ, hdec⟩, ⟨cD, dD, hqb⟩⟩ := And.intro exists_attestQuery_poly_bound hZ₁.query_bounds
+  obtain ⟨kB, _, hkey⟩ := exists_attestKey_bound S
+  let encC := encProd (encProd encUnary encBits) encAttestKeys
+  let prep (a : (ℕ × List Bool) × AttestKeys) : EnvParam := ⟨a.1.1, 20 * (B a.1 + 1) ^ 2 +
+    8 * kB a.1.1 + 4 * sB (kB a.1.1) (B a.1 + 1) + 64 * (B a.1 + 1) + 128, a.1.2⟩
+  let D a := cD * ((encEnvParam (prep a)).length + 1) ^ dD
+  let Mx a := max (D a) (cQ * (D a + 1) ^ dQ + 1) + 1
+  let Lk (a : (ℕ × List Bool) × AttestKeys) := a.2.pk.length + a.2.hk.length + a.2.sk.length
+  let G a := 160 * Mx a + 16 * Lk a + 16 * sB (Lk a) (Mx a) + 256
+  have hprep : ComputableInPolyTime prep encC encEnvParam := by realize_ppt [prep, encC]
+  have _ := (ComputableInPolyTime.encoding_length encEnvParam).comp hprep
+  have hsub := hZ₁.run_interpret_preprocess_open_of_budget (stateEncoding := encBits)
+    (initial := fun a => encSt (mkInit a.2)) (handler := fun a => attestExecHandler decSt C
+      (init a.1.1) (handle a.1.1) a.1.1) hprep (wordHandle_attestExec_ppt decSt C onParty tick init
+      handle hinlM hinlN hinrL hinrR hP htick) (by realize_ppt) (by fun_prop) (fun a => (hqb _).1)
+    (fun a => (hqb _).2) (fun a k sw => ∃ st, sw = encSt st ∧ Inv (Mx a) (Lk a) (sB (Lk a) (Mx a))
+      k st) (fun a => ⟨mkInit a.2, rfl, hInv0 _ _ _ a.2 ⟨Nat.le_add_right_of_le (Nat.le_add_right
+      _ _), Nat.le_add_right_of_le (Nat.le_add_left _ _), Nat.le_add_left _ _⟩⟩) (by realize_ppt
+      [G, Mx, D, Lk, encC] : ComputableInPolyTime G encC encUnary).polyBounded_length
+    fun a k req sw hk hreq ⟨st, hsw, hinv⟩ res hres => by
+      subst hsw
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      have hpow := (Nat.mul_le_mul_left cQ (Nat.pow_le_pow_left (Nat.add_le_add_right hreq 1) dQ)
+        ).trans ((Nat.le_succ _).trans ((le_max_right (D a) _).trans (Nat.le_succ _)))
+      simp only [decSt.decode_enc] at hy
+      obtain ⟨_, hinv', hlen'⟩ := hStep hsig _ _ k a.1.1 _ st
+        (Nat.lt_of_lt_of_le hk ((le_max_left _ _).trans (Nat.le_succ _))) (by
+          cases req.1
+          exacts [(hdec req.2).1.trans hpow, (hdec req.2).2.trans hpow]) hinv y
+        (mem_closeEval_of_mem_lowerWith_empty hy)
+      simpa only [G, WordCodec.ofDecoder, encBits_apply, encUnary_apply, List.length_replicate]
+        using And.intro ⟨y.2, rfl, hinv'⟩ hlen'
+  have _ := S.keyGen_ppt
+  refine (((by realize_ppt [attestKeyGen] : IsPPTOn encUnary encAttestKeys (attestKeyGen S)
+    ).preprocess (.fst encUnary encBits)).keep_input.bind
+    (hsub.isPPTOn_runEmptyOracle.map (.fst encBool encBits))).congr (fun ⟨κ, z⟩ => ?_) |>.isPPT
+  rw [Machine.eval_run_eq_bind_closeEval, hInit κ, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.bind_map, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  have hrw := congrArg (PMF.map (·.1.1))
+    (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit (fun _ _ =>
+      mkAttestMachine (init κ) (handle κ)) WordInterface.empty attestExecIface (fun _ _ =>
+      WordCodec.ofDecoder decSt) ⟨κ, 0, C⟩ _ _ (·.1.elim) (mkInit keys) ()
+      (attestExec_repliesFit_of_steps (init κ) (handle κ) (M := B (κ, z) + 1)
+        (Inv (B (κ, z) + 1) (kB κ) (sB (kB κ) (B (κ, z) + 1))) hInvM
+        (fun _ _ st hk' hq h y hy => ⟨(hStep hsig _ _ _ κ _ st hk' hq h y hy).1,
+          (hStep hsig _ _ _ κ _ st hk' hq h y hy).2.1⟩) (·.1.elim) () (Nat.le_succ _) (hCost κ z)
+        (hInvM (Nat.zero_le _) (hInv0 _ _ _ keys (hkey κ keys hkeys)))))
+  rw [runWith_lowerWith_empty, runWith_empty_eq_map_run] at hrw
+  simpa only [PMF.map_comp, Function.comp_def, ProbComp.eval_map] using hrw
+
+end
 
 /-- Under `attestExecCutSource control` (`Tests`), the untruncated real UC execution of
 `piPlatQuote S H` with any strict-PPT, request-cost-bounded adversary `A` is closed strict PPT
@@ -1696,36 +1612,30 @@ theorem isPPT_real_exec_piPlatQuote_execCut (S : WordSignatureScheme) (H : List 
   have _ := S.verify_polyTime
   have _ := computableInPolyTime_quoteMsg hH
   have ⟨_, _, _⟩ := attestExec_slotHelpers_ppt C
-  refine (attestExec_isPPT_of_source S H hH control hAPPT hACost C hZ decPiPlatFull (fun κ =>
-    (corruptRouter C (piPlatQuote S H κ C)).init) (fun κ => (corruptRouter C (piPlatQuote S H κ
-    C)).handle) (piPlatOnParty C) (piPlatTick S H C)
-    (fun κ ⟨i, x⟩ st => by
-      by_cases hi : i ∈ C <;> simp only [piPlatOnParty, hi, decide_true, decide_false,
-        Bool.true_beq, Bool.false_beq, Bool.false_eq_true, Bool.not_false, ↓reduceIte]
-      exacts [(piPlat_handle_party_eq S H C κ i x st).1 hi,
-        (piPlat_handle_party_eq S H C κ i x st).2.1 hi])
-    (fun κ ⟨i, x⟩ st => by
-      by_cases hi : i ∈ C <;> simp only [piPlatOnParty, hi, decide_true, decide_false,
-        Bool.true_beq, Bool.false_beq, Bool.false_eq_true, Bool.not_true, ↓reduceIte]
+  refine (attestExec_isPPT_of_source decPiPlatFull C (fun pq st =>
+    let r := st.1.onInput true (if st.2.2 then some (st.2.1.pk, st.2.1.hk) else none) pq.1 pq.2
+    (r.1, r.2, st.2)) (piPlatTick S H C) (fun κ => (corruptRouter C (piPlatQuote S H κ C)).init)
+    (fun κ => (corruptRouter C (piPlatQuote S H κ C)).handle)
+    (fun κ {i x} st => (piPlat_handle_party_eq S H C κ i x st).1)
+    (fun κ {i x} st => (piPlat_handle_party_eq S H C κ i x st).2.1)
+    (fun κ {i x} st => by
+      by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
       exacts [(piPlat_handle_party_eq S H C κ i x st).2.2.1 hi,
-        (piPlat_handle_party_eq S H C κ i x st).2.2.2 hi]) (fun κ => piPlat_handle_inr_inr S H C κ)
-    (fun fc => by realize_ppt [piPlatOnParty, attestPartyPort, WordPort.party])
+        (piPlat_handle_party_eq S H C κ i x st).2.2.2 hi])
+    (fun κ => piPlat_handle_inr_inr S H C κ)
+    (by realize_ppt [attestPartyPort, WordPort.party])
     (fun t => by cases t <;> realize_ppt [piPlatTick, WordCodec.ofDecoder, attestRealNetPort,
       attestNetPort, WordPort.sum, WordPort.ofDecoder, attestSign, attestVerify])
+    S hH control hAPPT hACost hZ
     (fun keys => ({}, keys, false)) (by realize_ppt) (fun κ => by
       simp only [corruptRouter, piPlatQuote, HybridFunctionality.close, ProbComp.eval_bind,
         HybridFunctionality.toMachine, Machine.comp, attestHybrid, attestResource,
         ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp]
-      rfl) PiPlatInv (fun _ _ _ _ h1 h2 h3 => ⟨attestSlotsBound_default _ _, h1, h2, h3⟩)
+      rfl) PiPlatInv (fun _ _ _ _ h => ⟨attestSlotsBound_default _ _, h⟩)
     (fun hk hst => ⟨attestSlotsBound_mono hk hst.slots, hst.keys⟩) (fun hsig _ _ _ _ _ _ hk hq
       hst y hy => piPlat_step_bounds S hsig hk C _ _ _ hst hq y hy)).congr fun κ z => by
     rw [exec_eq_exec_dummy, exec_dummyAdversary]
     rfl
-
-private def idealOnParty (C : Finset (Fin 2)) (fc : Bool) (pq : Fin 2 × AttestInput) (st :
-    IdealFull) : Option AttestOutput × IdealFull := if (decide (pq.1 ∈ C) == fc) then
-    let r := fplatQuoteOnInputWith true pq.1 pq.2 st.2
-    (r.1, st.1, r.2) else (none, st)
 
 private def idealTick (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool) (C :
     Finset (Fin 2)) (t : AttestNetQ) (st : IdealFull) : ProbComp (AttestNetR × IdealFull) :=
@@ -1744,148 +1654,83 @@ private def idealTick (S : WordSignatureScheme) (H : List Bool → List Bool →
     | some req => pure (.ack, st.1, (fplatQuoteOnBackdoor
         (.deliverVerify (attestVerify S H req.hk req.pk req.stmt req.quote)) st.2).2)
 
-private theorem ideal_handle_inr_inr (S : WordSignatureScheme) (H : List Bool → List Bool → List
-    Bool) (C : Finset (Fin 2)) (κ : ℕ) (t : AttestNetQ) (st : IdealFull) : ((execMachine
-    fplatQuote.toProtocol (attestSim S H) κ C).handle (.inr (.inr t))).run st = (fun p =>
-    (.inr p.1, p.2)) <$> ProbOracleComp.sample (idealTick S H C t st) := by
-  rcases st with ⟨keys, s⟩
-  cases t with
-  | tickKeyGen => cases hkg : s.keyGenPending <;> uc_norm [execMachine, Machine.comp,
-      liftAdversary, Machine.liftRight, attestSim, corruptRouter, routeNet,
-      IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith, fplatQuoteOnBackdoor, idealTick,
-      queryNet, StateT.run, hkg]
-  | getSecretKey | listEnclaves => uc_norm [execMachine, Machine.comp, liftAdversary,
-      Machine.liftRight, attestSim, corruptRouter, routeNet, IdealFunctionality.toProtocol,
-      fplatQuote, fplatQuoteWith, fplatQuoteOnBackdoor, idealTick, queryNet, StateT.run]
-  | tickAttest => cases hpa : s.pendingAttest <;> uc_norm [execMachine, Machine.comp,
-      liftAdversary, Machine.liftRight, attestSim, corruptRouter, routeNet,
-      IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith, fplatQuoteOnBackdoor, idealTick,
-      queryNet, StateT.run, hpa]
-  | tickVerify => cases hpv : s.pendingVerify <;> uc_norm [execMachine, Machine.comp,
-      liftAdversary, Machine.liftRight, attestSim, corruptRouter, routeNet,
-      IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith, fplatQuoteOnBackdoor, idealTick,
-      queryNet, StateT.run, hpv]
-
-private theorem computable_attestState_helpers : ComputableInPolyTime (fun p : List (Bool ×
-    VerifyRequest) × VerifyRequest => lookupAttestVerify p.1 p.2) (encProd (encList (encProd
-    encBool encVerifyRequest)) encVerifyRequest) (encSilentOption encBool) ∧ ComputableInPolyTime
-    (fun p : List (Bool × VerifyRequest) × List Bool × List Bool => hasAcceptedParams p.1 p.2.1
-    p.2.2) (encProd (encList (encProd encBool encVerifyRequest)) encAttestPubKey) encBool ∧
-    ComputableInPolyTime (fun p : List (QuoteClaim × List Bool) × QuoteClaim × List Bool =>
-    hasQuotedPair p.1 p.2.1 p.2.2) (encProd (encList (encProd encQuoteClaim encBits)) (encProd
-    encQuoteClaim encBits)) encBool ∧ ComputableInPolyTime (fun p : List (QuoteClaim × List Bool)
-    × QuoteClaim => hasQuotedStmt p.1 p.2) (encProd (encList (encProd encQuoteClaim encBits))
-    encQuoteClaim) encBool := by
-  have h1 : (fun p : List (Bool × VerifyRequest) × VerifyRequest => lookupAttestVerify p.1 p.2) =
-      fun p => Option.map Prod.fst (p.1.find? fun e => decide (e.2 = p.2)) := funext fun ⟨t, _⟩ =>
-    by induction t with
-    | nil => rfl
-    | cons _ _ ih =>
-      simp only [lookupAttestVerify, List.find?_cons]
-      split_ifs with c <;> simp [ih, c]
-  have h2 : (fun p : List (Bool × VerifyRequest) × List Bool × List Bool => hasAcceptedParams p.1
-      p.2.1 p.2.2) = fun p => p.1.any fun e => e.1 && e.2.pk == p.2.1 && e.2.hk == p.2.2 :=
-    funext fun ⟨t, _⟩ => by induction t <;> simp [hasAcceptedParams, *]
-  have h3 : (fun p : List (QuoteClaim × List Bool) × QuoteClaim × List Bool => hasQuotedPair p.1
-      p.2.1 p.2.2) = fun p => p.1.any fun e => e.1 == p.2.1 && e.2 == p.2.2 := funext fun ⟨q, _⟩ =>
-    by induction q <;> simp [hasQuotedPair, *]
-  exact ⟨h1.symm ▸ by realize_ppt, h2.symm ▸ by realize_ppt, h3.symm ▸ by realize_ppt,
-    ComputableInPolyTime.anyWithInput (test := fun (q : List (QuoteClaim × List Bool) ×
-      QuoteClaim) (e : QuoteClaim × List Bool) => e.1 == q.2) (list := (·.1)) (by realize_ppt)
-      (by realize_ppt)⟩
-
 private structure IdealExecInv (M L_k L_sig k : ℕ) (st : IdealFull) : Prop where
   keys : st.1.pk.length ≤ L_k ∧ st.1.hk.length ≤ L_k ∧ st.1.sk.length ≤ L_k
   sim : AttestStateSimBound M L_k L_sig k st.1 st.2
 
-private theorem ideal_tick_bounds (S : WordSignatureScheme)
-    {H : List Bool → List Bool → List Bool} {sigBound : ℕ → ℕ → ℕ}
-    (hsig : SigBoundOK S H sigBound) {M L_k k : ℕ} (C : Finset (Fin 2)) (t : AttestNetQ) (ht :
-    t = .tickKeyGen ∨ t = .tickAttest ∨ t = .tickVerify) (st : IdealFull) (hst : IdealExecInv M L_k
-    (sigBound L_k M) k st) {nr : AttestNetR} {st' : IdealFull} (hmem : (nr, st') ∈ (ProbComp.eval
-    (idealTick S H C t st)).support) : ExecStepOK (IdealExecInv M L_k (sigBound L_k M)) encIdealFull
-    M L_k (sigBound L_k M) k (attestRealNetPort.reply (.inr nr)).length st st' := by
-  have hdel (q : AttestBackQ) hq :=
-    let ⟨hsim, hlen⟩ := fplatQuote_deliver_bounds ⟨hst.keys.1, hst.keys.2.1⟩ hst.sim q hq
-    (⟨(by decide : (attestRealNetPort.reply (.inr .ack)).length ≤ 16).trans (by omega),
-      ⟨hst.keys, hsim⟩, by
-        rw [encIdealFull, length_encProd, length_encProd]
-        dsimp only
-        omega⟩ : ExecStepOK (IdealExecInv M L_k (sigBound L_k M)) encIdealFull M L_k
-      (sigBound L_k M) k (attestRealNetPort.reply (.inr .ack)).length st
-      (st.1, (fplatQuoteOnBackdoor q st.2).2))
-  have hstay : IdealExecInv M L_k (sigBound L_k M) (k + 1) st :=
-    ⟨hst.keys, attestStateSimBound_mono (Nat.le_succ k) hst.sim⟩
-  rcases ht with rfl | rfl | rfl <;> dsimp only [idealTick] at hmem
-  · rcases (PMF.mem_support_pure_iff _ _).mp (by simpa only [ProbComp.eval_pure] using hmem)
-      with ⟨rfl, rfl⟩
-    cases st.2.keyGenPending <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    exacts [execStepOK_stay hstay, hdel _ (Or.inl rfl)]
-  · cases hpa : st.2.pendingAttest <;> simp only [hpa] at hmem
-    · rcases by simpa [ProbComp.eval_pure] using hmem with ⟨rfl, rfl⟩
-      exact execStepOK_stay hstay
-    · obtain ⟨sig, hsig', rfl, rfl⟩ := by simpa [ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] using hmem
-      have ⟨h1, h2, h3, h4⟩ := hst.sim.slots.pendingAttest _ hpa
-      exact hdel _ (Or.inr (Or.inl ⟨sig, rfl,
-        hsig L_k M st.1 _ sig hst.keys.2.1 hst.keys.2.2 h1 h2 h3 h4 hsig'⟩))
-  · cases hpv : st.2.pendingVerify <;> simp only [hpv] at hmem <;>
-      rcases by simpa [ProbComp.eval_pure] using hmem with ⟨rfl, rfl⟩
-    exacts [execStepOK_stay hstay, hdel _ (Or.inr (Or.inr ⟨_, rfl⟩))]
+private theorem attestExec_idealHelpers_ppt : ComputableInPolyTime (fun p : AttestState × List Bool
+    × List Bool => p.1.acceptsParams p.2.1 p.2.2) (encProd encAttestState encAttestPubKey) encBool
+    ∧ ComputableInPolyTime (fun p : AttestState × QuoteClaim × List Bool => p.1.acceptsQuote p.2.1
+    p.2.2) (encProd encAttestState (encProd encQuoteClaim encBits)) encBool ∧ ComputableInPolyTime
+    (fun p : (AttestState × VerifyRequest) × Bool => p.1.1.verdict p.1.2 p.2) (encProd (encProd
+    encAttestState encVerifyRequest) encBool) (encProd encBool (encList (encProd encBool
+    encVerifyRequest))) := by
+  let rec h1 : ∀ t r, lookupAttestVerify t r = (t.find? fun e => decide (e.2 = r)).map Prod.fst
+    | [], _ => rfl
+    | e :: _, r => by by_cases c : e.2 = r <;> simp [lookupAttestVerify, c, h1]
+  have h1e : (fun p : List (Bool × VerifyRequest) × VerifyRequest => lookupAttestVerify p.1 p.2) =
+      fun p => Option.map Prod.fst (p.1.find? fun e => decide (e.2 = p.2)) := funext fun p =>
+    h1 p.1 p.2
+  have _ : ComputableInPolyTime (fun p : List (Bool × VerifyRequest) × VerifyRequest =>
+      lookupAttestVerify p.1 p.2) (encProd (encList (encProd encBool encVerifyRequest))
+      encVerifyRequest) (encSilentOption encBool) := h1e.symm ▸ by realize_ppt
+  exact ⟨by realize_ppt [AttestState.acceptsParams, hasAcceptedParams],
+    by realize_ppt [AttestState.acceptsQuote],
+    by realize_ppt [AttestState.verdict, hasQuotedPair, hasQuotedStmt]⟩
 
-private theorem ideal_handle_party_eq (S : WordSignatureScheme) (H : List Bool → List Bool → List
-    Bool) (C : Finset (Fin 2)) (κ : ℕ) (i : Fin 2) (x : AttestInput) (st : IdealFull) :
+section
+variable (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool) (C : Finset (Fin 2))
+
+private theorem ideal_handle_inr_inr (κ : ℕ) (t : AttestNetQ) (st : IdealFull) : ((execMachine
+    fplatQuote.toProtocol (attestSim S H) κ C).handle (.inr (.inr t))).run st = (fun p => (.inr p.1,
+    p.2)) <$> ProbOracleComp.sample (idealTick S H C t st) := by
+  rcases st with ⟨_, ⟨⟨kp, _, pa, _, pv, _, _⟩, _, _, _, _⟩⟩
+  cases t
+  case' tickKeyGen => cases kp
+  case' tickAttest => cases pa
+  case' tickVerify => cases pv
+  all_goals uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, attestSim,
+    corruptRouter, routeNet, IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith,
+    fplatQuoteOnBackdoor, idealTick, queryNet, StateT.run]
+
+private theorem ideal_handle_party_eq (κ : ℕ) (i : Fin 2) (x : AttestInput) (st : IdealFull) :
+    let h := (execMachine fplatQuote.toProtocol (attestSim S H) κ C).handle
     let r := fplatQuoteOnInputWith true i x st.2
-    (i ∈ C → ((execMachine fplatQuote.toProtocol (attestSim S H) κ C).handle (.inl (i, x))).run st
-      = (pure (none, st) : ProbOracleComp OracleSpec.empty (Option AttestOutput × IdealFull))) ∧
-    (i ∉ C → ((execMachine fplatQuote.toProtocol (attestSim S H) κ C).handle (.inl (i, x))).run st
-      = (pure (r.1, st.1, r.2) : ProbOracleComp OracleSpec.empty (Option AttestOutput ×
-        IdealFull))) ∧
-    ((execMachine fplatQuote.toProtocol (attestSim S H) κ C).handle (.inr (.inl (i, x)))).run st =
-      ((if i ∈ C then pure (.inl r.1, st.1, r.2) else pure (.inl none, st)) :
-        ProbOracleComp OracleSpec.empty (RoutedNetR AttestOutput AttestNetR × IdealFull)) := by
-  refine ⟨fun hi => (congrArg (StateT.run · st) (execMachine_handle_inl_of_mem
-      fplatQuote.toProtocol (attestSim S H) κ C hi x)).trans (StateT.run_pure _ st),
-    fun hi => (execMachine_handle_inl_of_notMem fplatQuote.toProtocol (attestSim S H) κ C hi x
-      st).trans (by uc_norm [IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith,
-        StateT.run]),
-    by by_cases hi : i ∈ C <;> uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+    (i ∈ C → (h (.inl (i, x))).run st = pure (none, st)) ∧ (i ∉ C → (h (.inl (i, x))).run st =
+      pure (r.1, st.1, r.2)) ∧ (h (.inr (.inl (i, x)))).run st = if i ∈ C then
+      pure (.inl r.1, st.1, r.2) else pure (.inl none, st) :=
+  ⟨fun hi => (congrArg (StateT.run · st) (execMachine_handle_inl_of_mem fplatQuote.toProtocol
+      (attestSim S H) κ C hi x)).trans (StateT.run_pure _ st), fun hi =>
+    (execMachine_handle_inl_of_notMem fplatQuote.toProtocol (attestSim S H) κ C hi x st).trans
+      (by uc_norm [IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith, StateT.run]), by
+    by_cases hi : i ∈ C <;> uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight,
       attestSim, corruptRouter, routeNet, IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith,
       hi, Bool.false_eq_true, ↓reduceIte, queryNet, StateT.run]⟩
 
-private theorem ideal_exec_step_bounds (S : WordSignatureScheme) {H : List Bool → List Bool → List
-    Bool} {sigBound : ℕ → ℕ → ℕ} (hsig : SigBoundOK S H sigBound) {M L_k k : ℕ} (hk : k < M) (C :
-    Finset (Fin 2)) (κ : ℕ) (q : (Fin 2 × AttestInput) ⊕ RoutedNetQ 2 AttestInput AttestNetQ) (st :
-    IdealFull) (hst : IdealExecInv M L_k (sigBound L_k M) k st) (hq : (attestExecIface.request
-    q).length ≤ M) : ∀ y ∈ (Machine.closeEval (((execMachine fplatQuote.toProtocol (attestSim S H)
-    κ C).handle q).run st)).support, ExecStepOK (IdealExecInv M L_k (sigBound L_k M)) encIdealFull M
-    L_k (sigBound L_k M) k (attestExecIface.reply q y.1).length st y.2 := fun _ hy =>
-  attestExec_step_of_parts (IdealExecInv M L_k (sigBound L_k M)) (·.2.toAttestSlots) (·.2.params)
-    (·.1.sk) (fun _ pq s => ((fplatQuoteOnInputWith true pq.1 pq.2 s.2).1, s.1,
-      (fplatQuoteOnInputWith true pq.1 pq.2 s.2).2)) (idealTick S H C)
-    (execMachine fplatQuote.toProtocol (attestSim S H) κ C).handle hk C st hst.sim.slots
-    (attestStateSimBound_toStateBound ⟨hst.keys.1, hst.keys.2.1⟩ hst.sim) hst.keys.2.2
-    ⟨hst.keys, attestStateSimBound_mono (Nat.le_succ k) hst.sim⟩
-    (fun hi => (ideal_handle_party_eq S H C κ _ _ st).1 hi)
-    (fun hi => (ideal_handle_party_eq S H C κ _ _ st).2.1 hi)
-    (fun {i x} => (ideal_handle_party_eq S H C κ i x st).2.2)
-    (fun t => ideal_handle_inr_inr S H C κ t st) (fun _ _ _ => ⟨rfl, rfl, fun h => ⟨hst.keys,
-      ⟨h, hst.sim.params⟩⟩, by enc_len [fplatQuoteOnInputWith, length_encIdealFull,
-        length_encAttestState]⟩)
-    (fun _ _ _ hmem => ⟨fun ht => by simpa [idealTick, ProbComp.eval_pure, ht] using hmem,
-      fun ht => by simpa [idealTick, ProbComp.eval_pure, ht] using hmem,
-      fun ht => ideal_tick_bounds S hsig C _ ht st hst hmem⟩) hq hy
+private theorem ideal_tick_bounds {sB} (hsig : SigBoundOK S H sB) {M L_k k} (t)
+    (ht : t = .tickKeyGen ∨ t = .tickAttest ∨ t = .tickVerify) (st : IdealFull) (hst : IdealExecInv
+    M L_k (sB L_k M) k st) {nr st'} (hmem : (nr, st') ∈ (ProbComp.eval (idealTick S H C t
+    st)).support) : ExecStepOK (IdealExecInv M L_k (sB L_k M)) encIdealFull M L_k (sB L_k M) k
+    (attestRealNetPort.reply (.inr nr)).length st st' := by
+  let I := IdealExecInv M L_k (sB L_k M)
+  have hdel (q : AttestBackQ) hq :=
+    let ⟨hsim, _⟩ := fplatQuote_deliver_bounds ⟨hst.keys.1, hst.keys.2.1⟩ hst.sim q hq
+    (⟨(by decide : (attestRealNetPort.reply (.inr .ack)).length ≤ 16).trans (by omega),
+      ⟨hst.keys, hsim⟩, by enc_len [encIdealFull]⟩ : ExecStepOK I encIdealFull M L_k (sB L_k M) k
+      (attestRealNetPort.reply (.inr .ack)).length st (st.1, (fplatQuoteOnBackdoor q st.2).2))
+  have hstay : I (k + 1) st := ⟨hst.keys, attestStateSimBound_mono (Nat.le_succ k) hst.sim⟩
+  rcases ht with rfl | rfl | rfl <;> dsimp only [idealTick] at hmem
+  · supp_cases hmem
+    cases st.2.keyGenPending <;> simp only [Bool.false_eq_true, ↓reduceIte]
+    exacts [execStepOK_stay hstay, hdel _ (Or.inl rfl)]
+  · cases hpa : st.2.pendingAttest <;> simp only [hpa] at hmem <;> supp_cases hmem
+    · exact execStepOK_stay hstay
+    · have ⟨h1, h2, h3, h4⟩ := hst.sim.slots.pendingAttest _ hpa
+      exact hdel _ (.inr (.inl ⟨_, rfl, hsig _ _ _ _ _ hst.keys.2.1 hst.keys.2.2 h1 h2 h3 h4 ‹_›⟩))
+  · cases hpv : st.2.pendingVerify <;> simp only [hpv] at hmem <;> supp_cases hmem
+    exacts [execStepOK_stay hstay, hdel _ (Or.inr (Or.inr ⟨_, rfl⟩))]
 
-private theorem attestExec_idealHelpers_ppt : ComputableInPolyTime (fun p : AttestState × List
-    Bool × List Bool => p.1.acceptsParams p.2.1 p.2.2) (encProd encAttestState encAttestPubKey)
-    encBool ∧ ComputableInPolyTime (fun p : AttestState × QuoteClaim × List Bool =>
-    p.1.acceptsQuote p.2.1 p.2.2) (encProd encAttestState (encProd encQuoteClaim encBits))
-    encBool ∧ ComputableInPolyTime (fun p : (AttestState × VerifyRequest) × Bool => p.1.1.verdict
-    p.1.2 p.2) (encProd (encProd encAttestState encVerifyRequest) encBool) (encProd encBool
-    (encList (encProd encBool encVerifyRequest))) := by
-  have ⟨_, _, _, _⟩ := computable_attestState_helpers
-  exact ⟨by realize_ppt [AttestState.acceptsParams], by realize_ppt [AttestState.acceptsQuote],
-    by realize_ppt [AttestState.verdict]⟩
+end
 
 /-- Under `attestExecCutSource control` (`Tests`), the untruncated ideal UC execution of
 `fplatQuote.toProtocol` with `compSim (attestSim S H) A` (for any strict-PPT, request-cost-bounded
@@ -1899,35 +1744,36 @@ theorem isPPT_ideal_exec_piPlatQuote_execCut (S : WordSignatureScheme) (H : List
     AttestInput AttestOutput Q R} (hZ : (attestExecCutSource control).Tests attestPartyPort control
     A C Z) : IsPPT encBool (fun κ z => exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z
     κ z) := by
-  have _ := S.sign_ppt
-  have _ := S.verify_polyTime
-  have _ := computableInPolyTime_quoteMsg hH
+  have ⟨_, _, _, _, _⟩ := And.intro S.sign_ppt (And.intro S.verify_polyTime
+    (And.intro (computableInPolyTime_quoteMsg hH) attestExec_idealHelpers_ppt))
   have ⟨_, _, _⟩ := attestExec_slotHelpers_ppt C
-  have ⟨_, _, _⟩ := attestExec_idealHelpers_ppt
-  refine (attestExec_isPPT_of_source S H hH control hAPPT hACost C hZ decIdealFull
-    (fun κ => (execMachine fplatQuote.toProtocol (attestSim S H) κ C).init) (fun κ => (execMachine
-      fplatQuote.toProtocol (attestSim S H) κ C).handle) (idealOnParty C) (idealTick S H C)
-    (fun κ ⟨i, x⟩ st => by
-      by_cases hi : i ∈ C <;> simp only [idealOnParty, hi, decide_true, decide_false,
-        Bool.true_beq, Bool.false_beq, Bool.false_eq_true, Bool.not_false, ↓reduceIte]
-      exacts [(ideal_handle_party_eq S H C κ i x st).1 hi,
-        (ideal_handle_party_eq S H C κ i x st).2.1 hi])
-    (fun κ ⟨i, x⟩ st => (ideal_handle_party_eq S H C κ i x st).2.2.trans (by
-      by_cases hi : i ∈ C <;> simp only [idealOnParty, hi, decide_true, decide_false,
-        Bool.true_beq, Bool.false_beq, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;> rfl))
-    (fun κ => ideal_handle_inr_inr S H C κ) (fun fc => by realize_ppt [idealOnParty,
-      fplatQuoteOnInputWith, attestPartyPort, WordPort.party]) (fun t => by cases t <;>
-      realize_ppt [idealTick, fplatQuoteOnBackdoor, WordCodec.ofDecoder, attestRealNetPort,
-        attestNetPort, WordPort.sum, WordPort.ofDecoder, attestSign, attestVerify])
-    (fun keys => (keys, { platformCorrupt := decide ((0 : Fin 2) ∈ C) })) (by realize_ppt)
-    (fun κ => by
-      simp only [execMachine, Machine.comp, liftAdversary, attestSim, corruptRouter,
-        IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith, Machine.liftRight,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-      rfl) IdealExecInv (fun _ _ _ _ h1 h2 h3 => ⟨⟨h1, h2, h3⟩, ⟨attestSlotsBound_default _ _,
-    Or.inl rfl⟩⟩) (fun hk hst => ⟨hst.keys, attestStateSimBound_mono hk hst.sim⟩) (fun hsig _ _ _
-    _ _ _ hk hq hst y hy => ideal_exec_step_bounds S hsig hk C _ _ _ hst hq y hy)).congr fun κ z
-    => exec_compSim _ _ _ _ _ _ _ ▸ rfl
+  let em κ := execMachine fplatQuote.toProtocol (attestSim S H) κ C
+  let eh := ideal_handle_party_eq S H C
+  let onP (pq : Fin 2 × AttestInput) (s : IdealFull) : Option AttestOutput × IdealFull :=
+    (fun r => (r.1, s.1, r.2)) (fplatQuoteOnInputWith true pq.1 pq.2 s.2)
+  refine (attestExec_isPPT_of_source decIdealFull C onP (idealTick S H C) (fun κ => (em κ).init)
+    (fun κ => (em κ).handle) (fun κ {_ _} st => (eh κ _ _ st).1)
+    (fun κ {_ _} st => (eh κ _ _ st).2.1) (fun κ {_ _} st => (eh κ _ _ st).2.2)
+    (ideal_handle_inr_inr S H C)
+    (by realize_ppt [onP, fplatQuoteOnInputWith, attestPartyPort, WordPort.party])
+    (fun t => by cases t <;> realize_ppt [idealTick, fplatQuoteOnBackdoor, WordCodec.ofDecoder,
+      attestRealNetPort, attestNetPort, WordPort.sum, WordPort.ofDecoder, attestSign, attestVerify])
+    S hH control hAPPT hACost hZ (fun k => (k, { platformCorrupt := decide ((0 : Fin 2) ∈ C) }))
+    (by realize_ppt) (fun κ => by simp [em, execMachine, Machine.comp, liftAdversary, attestSim,
+      corruptRouter, IdealFunctionality.toProtocol, fplatQuote, fplatQuoteWith, Machine.liftRight])
+    IdealExecInv (fun _ _ _ _ h => ⟨h, ⟨attestSlotsBound_default _ _, Or.inl rfl⟩⟩)
+    (fun hk hst => ⟨hst.keys, attestStateSimBound_mono hk hst.sim⟩)
+    fun {sB} hsig M L_k k κ _ st hk hq hst _ hy => attestExec_step_of_parts (encSt := encIdealFull)
+      (IdealExecInv M L_k (sB L_k M)) (·.2.toAttestSlots) (·.2.params) (·.1.sk) (fun _ => onP)
+      (idealTick S H C) _ hk C st hst.sim.slots (attestStateSimBound_toStateBound
+        ⟨hst.keys.1, hst.keys.2.1⟩ hst.sim) hst.keys.2.2 ⟨hst.keys, attestStateSimBound_mono
+        (Nat.le_succ k) hst.sim⟩ (eh κ _ _ st).1 (eh κ _ _ st).2.1 (eh κ _ _ st).2.2
+      (ideal_handle_inr_inr S H C κ · st) (fun _ _ _ => ⟨rfl, rfl, fun h => ⟨hst.keys,
+        ⟨h, hst.sim.params⟩⟩, by enc_len [onP, fplatQuoteOnInputWith, encIdealFull,
+          length_encAttestState]⟩) (fun _ _ _ hm => ⟨fun ht => by simpa [idealTick, ht] using hm,
+        fun ht => by simpa [idealTick, ht] using hm,
+        fun ht => ideal_tick_bounds S H C hsig _ ht st hst hm⟩) hq hy).congr
+    fun _ _ => exec_compSim .. ▸ rfl
 
 end Cslib.Crypto.Protocols.UC.Attestation
 
