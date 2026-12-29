@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalPrologueReads
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalStaticRegionRead
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusCartierEntry
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalPrologueReads
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalStaticRegionFits
 
 /-!
@@ -59,8 +61,9 @@ exponents boxed at `entrySrc` through `param` and `axes`, `pinsGuess` to the pin
 entry template at destination `tier3Base`, and `sdN`, `uN` and `seU` to `sd n`, `U n` and
 `se (U n)`, where `n` is the number of guess pins. The template is taken at the representative
 pair `seed`, `seed` and the zero exponent; by `TorusEntryAddresses.nativePins_eq` it does not
-depend on that choice. Every other field is copied from `inp`. -/
-@[expose] noncomputable def installEntry (inp : StaticRegionInput) {h : ℕ} (param : ι ≃ Fin h)
+depend on that choice. The enumeration `param` has `inp.h` coordinates, the number that sizes the
+index rows and the exponent box at `entrySrc`. Every other field is copied from `inp`. -/
+@[expose] noncomputable def installEntry (inp : StaticRegionInput) (param : ι ≃ Fin inp.h)
     (axes : Option ι ≃ Fin c) (B : Module.Basis (Fin a) (ZMod p) k) (u S W I M : ℕ)
     (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
     (seed : Index ι (Fin a) H) (circuit : List (ArithOp ℕ × List ℕ) × List ℕ)
