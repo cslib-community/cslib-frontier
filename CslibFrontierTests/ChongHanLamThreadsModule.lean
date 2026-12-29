@@ -228,7 +228,7 @@ example {n m top R0 i : ℕ} {ends : Fin m → Sym2 (Fin n)} {lv rv : Fin m → 
     {S : Finset (Fin m)} {wt inS left right : ℕ → ℕ} {inI : ℕ → ℕ → ℕ}
     (hends : ∀ j, ends j = s(lv j, rv j)) (hleft : ∀ j : Fin m, left j = lv j)
     (hright : ∀ j : Fin m, right j = rv j) (hS : ∀ j : Fin m, inS j ≠ 0 ↔ j ∈ S)
-    (hw : Function.Injective fun j : Fin m => wt j) (hwt : ∀ j : Fin m, wt j < top)
+    (hw : Function.Injective fun j : Fin m => wt j) (hwt : ∀ e ∈ S, wt e < top)
     (hloop : ∀ e ∈ S, ¬(ends e).IsDiag) (hpar : Set.InjOn ends S) (hR0 : 2 * m ≤ 2 ^ R0)
     (hI : ∀ k < Nat.log 2 i, ∀ e ∈ S, inI k e ≠ 0 ↔
       e ∈ between (report ends (fun j : Fin m => wt j) S lengthTest) (reach i k)
@@ -240,8 +240,9 @@ example {n m top R0 i : ℕ} {ends : Fin m → Sym2 (Fin n)} {lv rv : Fin m → 
       (a.pres' (2 * e) ≠ 0 ∧ wt e < a.nthr (2 * e)) ∨
         (a.pres' (2 * e + 1) ≠ 0 ∧ wt e < a.nthr (2 * e + 1)) := by
   rw [report_eq]
-  exact (encodes_run hends hw (fun e _ => hwt e) hpar hR0
-    (encodes_initial hR0 hends hleft hright hS hloop)
-    hI).mem_output (hwt e)
+  have hreq := requirements_report hw hloop hpar sq_le_lengthTest i (Nat.log 2 i)
+  exact (encodes_run hends hw hwt hpar hR0
+    (encodes_initial hR0 hends hleft hright hS hloop) hI).mem_output
+      fun _ hx => hwt e (hreq.external hx).1
 
 end PhaseTables

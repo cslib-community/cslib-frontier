@@ -88,9 +88,10 @@ private theorem Encodes.card_mergedList_le (h : Encodes top pres succ thr ends l
     (Finset.card_image_le.trans_eq ((Finset.card_univ).trans (Fintype.card_fin _)))
 
 /-- **Reading the output of a state.** An edge belongs to `output` exactly when one of
-its entries is stored with a threshold above its weight. -/
+its entries is stored with a threshold above its weight. We need the weight bound only
+if the edge has a stored entry. -/
 theorem Encodes.mem_output {wt : ℕ → ℕ} (h : Encodes top pres succ thr ends lv rv σ)
-    {e : Fin m} (hwt : wt e < top) :
+    {e : Fin m} (hwt : ∀ x, (e, x) ∈ σ.darts → wt e < top) :
     e ∈ output (fun j : Fin m => wt j) σ ↔
       (pres (2 * e) ≠ 0 ∧ wt e < thr (2 * e)) ∨
         (pres (2 * e + 1) ≠ 0 ∧ wt e < thr (2 * e + 1)) := by
@@ -101,11 +102,11 @@ theorem Encodes.mem_output {wt : ℕ → ℕ} (h : Encodes top pres succ thr end
     obtain ⟨d, rfl, rfl⟩ := hst.exists_entry hx
     have hp : pres d ≠ 0 := (hst.mem_darts d).1 hx
     rw [h.threshold d hp] at hlt
-    exact ⟨d, rfl, hp, (coe_lt_decode hwt).1 hlt⟩
+    exact ⟨d, rfl, hp, (coe_lt_decode (hwt _ hx)).1 hlt⟩
   · rintro ⟨d, rfl, hp, hlt⟩
     refine ⟨_, (hst.mem_darts d).2 hp, ?_⟩
     rw [h.threshold d hp]
-    exact (coe_lt_decode hwt).2 hlt
+    exact (coe_lt_decode (hwt _ ((hst.mem_darts d).2 hp))).2 hlt
 
 variable {S : Finset (Fin m)} {w : Fin m → ℕ}
 
