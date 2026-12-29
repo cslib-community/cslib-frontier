@@ -30,8 +30,8 @@ This module formalizes zero-concentrated differential privacy (zCDP) and the exa
 `(ε, δ)`-differential privacy characterization of the continuous Gaussian mechanism over
 `ProbabilityTheory.gaussianReal` and its finite-dimensional isotropic products `Measure.pi`.
 
-* **Gaussian zCDP:** Using the exact all-order Gaussian Rényi divergence formulas from
-  `CslibFrontier.Probability.Divergence.Renyi.Gaussian` (`Probability.renyiDiv_gaussianReal`,
+* **Gaussian zCDP:** Using the exact Gaussian Rényi divergence formulas for finite orders `α > 1`
+  from `CslibFrontier.Probability.Divergence.Renyi.Gaussian` (`Probability.renyiDiv_gaussianReal`,
   `Probability.renyiDiv_pi_gaussianReal`, `Probability.renyiDiv_pi_gaussianReal_const`,
   [Mironov2017, Proposition 7, p. 8; BunSteinke2016, Lemmas 2.4–2.5, p. 13]), releasing a query of
   sensitivity `Δ` with 1-D or isotropic multivariate Gaussian noise of variance `v ≠ 0` satisfies

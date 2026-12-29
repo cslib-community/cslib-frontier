@@ -68,7 +68,8 @@ register_result "measure-renyi-divergence" where
     α = ∞ max-divergence endpoint, nor quasi-convexity or α < 1 properties."
 
 register_result "gaussian-renyi-divergence" where
-  title := "Exact all-order Rényi divergence for scalar and multivariate continuous Gaussians"
+  title := "Exact Rényi divergence for finite orders α > 1 of scalar and multivariate \
+    continuous Gaussians"
   topic := "differential privacy"
   sources := [
     { paper := Mironov2017,
@@ -95,8 +96,10 @@ register_result "gaussian-renyi-divergence" where
     BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7: §2.2 Lems. 2.4–2.5, p. 13). Verified all \
     4 theorems, 1 corollary, scope caveats, and standard axioms only."
   scope := "Exact real-valued Gaussian measures ProbabilityTheory.gaussianReal and finite \
-    products Measure.pi over [Fintype ι] with equal per-coordinate positive variances v ≠ 0 and \
-    finite orders 1 < α (no α → 1 KL limit or unequal-variance case)."
+    products Measure.pi over [Fintype ι] where the two laws share the same positive diagonal \
+    variance vector (coordinates may have different variances v i ≠ 0); the moment formula \
+    takes arbitrary real α, while the divergence formulas cover finite orders 1 < α (no α → 1 \
+    KL limit or unequal-variance pair)."
 
 register_result "measure-dp-rdp-zcdp" where
   title := "Measure-theoretic DP, Rényi DP, and zCDP: closures, Neyman–Pearson characterization, \

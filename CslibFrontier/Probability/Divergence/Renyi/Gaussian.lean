@@ -17,9 +17,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Measure-theoretic Rényi divergence of continuous Gaussian distributions
 
-This module establishes the exact all-order Rényi moment and Rényi divergence for 1-D real
-Gaussians (`ProbabilityTheory.gaussianReal`) and finite-dimensional product Gaussians
-(`Measure.pi`) with equal coordinate-wise positive variances (`v ≠ 0`).
+This module establishes the exact Rényi moment (for arbitrary real `α`) and Rényi divergence
+for finite orders `α > 1` of 1-D real Gaussians (`ProbabilityTheory.gaussianReal`) and
+finite-dimensional product Gaussians (`Measure.pi`) whose two laws share the same positive
+diagonal variance vector (`v i ≠ 0`; coordinates may have different variances).
 
 ## Main results
 
