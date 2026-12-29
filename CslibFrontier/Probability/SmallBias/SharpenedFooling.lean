@@ -114,56 +114,34 @@ theorem exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR
       (1 - ε) * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
   set G := convolution F F
-  set p : (ι → Bool) → ℝ := fun y => (X y).toReal
-  have hθ : 2 * derandomizedBLRAcceptance X f - 1 = ∑ y, p y * (F y * G y) := by
-    rw [derandomizedBLRAcceptance_eq_sum_mul_convolution]
-    ring
-  have hcs : (∑ y, p y * (F y * G y)) ^ 2 ≤ ∑ y, p y * G y ^ 2 := by
-    have h := sum_sq_le_sum_mul_sum_of_sq_le_mul univ (r := fun y => p y * (F y * G y))
-      (f := p) (g := fun y => p y * G y ^ 2) (fun y _ => ENNReal.toReal_nonneg)
-      (fun y _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)) fun y _ => by
-        have hF : F y ^ 2 = 1 := by simp only [F, sq, signVal_mul_self]
-        rw [mul_pow, mul_pow, hF, one_mul, sq (p y), mul_assoc]
-    rwa [show ∑ y, p y = 1 from Probability.PMF.sum_toReal X, one_mul] at h
-  have hnorm : ∑ S, |fourierCoeff G S| = 1 := by
-    simp only [G, fourierCoeff_convolution, ← sq, abs_sq]
-    exact sum_fourierCoeff_sq_signVal f
+  obtain ⟨hcs, hnorm, hG4⟩ := derandomizedBLRAcceptance_spectral_bounds X f
   have hfool := hX.fools_sq_sub_expect_sq G
-  rw [Fools, hnorm, one_pow, expect_sq_eq_sum_fourierCoeff_sq] at hfool
-  have hG4 : ∑ S, fourierCoeff G S ^ 2 = ∑ S, fourierCoeff F S ^ 4 := by
-    simp only [G, fourierCoeff_convolution]
-    exact sum_congr rfl fun S _ => by ring
+  rw [Fools, hnorm, one_pow, hG4] at hfool
   obtain ⟨S, hS⟩ := exists_sum_fourierCoeff_signVal_pow_four_le f
   refine ⟨S, ?_⟩
-  have hbound : ∑ y, p y * G y ^ 2 - ∑ S, fourierCoeff F S ^ 4 ≤
-      (1 - ∑ S, fourierCoeff F S ^ 4) * ε := by
-    rw [← hG4]
-    exact (abs_le.1 hfool).right
-  have h1m : 0 ≤ 1 - ε ∨ 1 - ε < 0 := le_or_gt 0 (1 - ε)
-  rcases h1m with h1m | h1m
+  have hbound : ∑ y, (X y).toReal * G y ^ 2 - ∑ T, fourierCoeff F T ^ 4 ≤
+      (1 - ∑ T, fourierCoeff F T ^ 4) * ε := (abs_le.1 hfool).right
+  rcases le_or_gt 0 (1 - ε) with h1m | h1m
   · have hmul : (1 - ε) * ∑ T, fourierCoeff F T ^ 4 ≤ (1 - ε) * fourierCoeff F S ^ 2 :=
       mul_le_mul_of_nonneg_left hS h1m
-    rw [hθ]
     linarith
   · have hFsq_le : fourierCoeff F S ^ 2 ≤ 1 := by
       rw [← sum_fourierCoeff_sq_signVal f]
       exact single_le_sum (fun _ _ => sq_nonneg _) (mem_univ S)
-    have hθ_sq_le : (2 * derandomizedBLRAcceptance X f - 1) ^ 2 ≤ 1 := by
-      have hG_le (y : ι → Bool) : |G y| ≤ 1 := by
-        calc |G y| = |𝔼 x, F x * F (y + x)| := rfl
-          _ ≤ 𝔼 x, |F x * F (y + x)| := abs_expect_le _ _
-          _ = 1 := by
-              have h1 (x : ι → Bool) : |F x * F (y + x)| = 1 := by
-                simp only [F, abs_mul, abs_signVal, mul_one]
-              simp_rw [h1, Fintype.expect_const]
-      have hGsq_le : ∑ y, p y * G y ^ 2 ≤ 1 := by
-        calc ∑ y, p y * G y ^ 2
-            ≤ ∑ y, p y * 1 := sum_le_sum fun y _ =>
-              mul_le_mul_of_nonneg_left
-                (by nlinarith [sq_abs (G y), hG_le y, abs_nonneg (G y)]) ENNReal.toReal_nonneg
-          _ = 1 := by simp [p, Probability.PMF.sum_toReal]
-      rw [hθ]
-      exact hcs.trans hGsq_le
+    have hG_le (y : ι → Bool) : |G y| ≤ 1 := by
+      calc |G y| = |𝔼 x, F x * F (y + x)| := rfl
+        _ ≤ 𝔼 x, |F x * F (y + x)| := abs_expect_le _ _
+        _ = 1 := by
+            have h1 (x : ι → Bool) : |F x * F (y + x)| = 1 := by
+              simp only [F, abs_mul, abs_signVal, mul_one]
+            simp_rw [h1, Fintype.expect_const]
+    have hGsq_le : ∑ y, (X y).toReal * G y ^ 2 ≤ 1 := by
+      calc ∑ y, (X y).toReal * G y ^ 2
+          ≤ ∑ y, (X y).toReal * 1 := sum_le_sum fun y _ =>
+            mul_le_mul_of_nonneg_left
+              (by nlinarith [sq_abs (G y), hG_le y, abs_nonneg (G y)]) ENNReal.toReal_nonneg
+        _ = 1 := by simp [Probability.PMF.sum_toReal]
+    have hθ_sq_le : (2 * derandomizedBLRAcceptance X f - 1) ^ 2 ≤ 1 := hcs.trans hGsq_le
     nlinarith
 
 /-- **Sharpened Theorem 6.44, correlation form** [O'Donnell, Exercise 6.32(b)][ODonnell2014]: if `X`
