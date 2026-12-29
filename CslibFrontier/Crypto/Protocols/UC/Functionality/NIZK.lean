@@ -178,6 +178,8 @@ realizing theorem's `Profile` and companion completeness guarantee.
   and handle-indexed verification soundness tracking.
 * `Cslib.Crypto.Protocols.UC.fnizkOnInput`, `Cslib.Crypto.Protocols.UC.fnizkOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fnizk`: deterministic transitions and ideal functionality.
+* `Cslib.Crypto.Protocols.UC.nizkInputEquiv`, `Cslib.Crypto.Protocols.UC.nizkOutputEquiv`:
+  exposed sum payload equivalences for `NIZKInput` and `NIZKOutput`.
 * `Cslib.Crypto.Protocols.UC.nizkInputPort`, `Cslib.Crypto.Protocols.UC.nizkPartyPort`,
   `Cslib.Crypto.Protocols.UC.nizkBackPort`: total binary word ports.
 
@@ -1058,14 +1060,16 @@ theorem fnizkOnInput_client_mapClients {n : ℕ} (R : ℕ → List Bool → List
 
 /-! ### Total `WordPort` codecs -/
 
-private port_equiv nizkInputEquiv :
+/-- Bijective right-nested sum payload representation of `NIZKInput`. -/
+@[expose] port_equiv nizkInputEquiv :
     NIZKInput ≃ (List Bool × List Bool) ⊕ ℕ ⊕ (List Bool × List Bool) ⊕ ℕ where
   | .prove s w <=> .inl (s, w)
   | .pollProof h <=> .inr (.inl h)
   | .verify s p <=> .inr (.inr (.inl (s, p)))
   | .pollVerify h <=> .inr (.inr (.inr h))
 
-private port_equiv nizkOutputEquiv : NIZKOutput ≃ ℕ ⊕ List Bool ⊕ ℕ ⊕ Bool where
+/-- Bijective right-nested sum payload representation of `NIZKOutput`. -/
+@[expose] port_equiv nizkOutputEquiv : NIZKOutput ≃ ℕ ⊕ List Bool ⊕ ℕ ⊕ Bool where
   | .proveHandle h <=> .inl h
   | .proof π <=> .inr (.inl π)
   | .verifyHandle h <=> .inr (.inr (.inl h))
@@ -1083,7 +1087,7 @@ private port_equiv nizkBackREquiv :
   | .ack <=> .inr ()
 
 /-- Total binary word port for `NIZKInput` / `NIZKOutput`, using binary `encNat` for handles. -/
-def nizkInputPort : WordPort NIZKInput NIZKOutput :=
+@[expose] def nizkInputPort : WordPort NIZKInput NIZKOutput :=
   let decBP := Decoder.pair Decoder.bits Decoder.bits
   WordPort.ofEquiv nizkInputEquiv
     (Decoder.sum decBP (Decoder.sum Decoder.nat (Decoder.sum decBP Decoder.nat)))

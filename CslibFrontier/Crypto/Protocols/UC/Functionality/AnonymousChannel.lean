@@ -127,6 +127,8 @@ realizing theorem's `Profile` and companion completeness guarantee.
   `AnonState.pendingReqs`, `AnonState.pendingReplies`.
 * `Cslib.Crypto.Protocols.UC.fanonOnInput`, `Cslib.Crypto.Protocols.UC.fanonOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fanon`: deterministic transitions and ideal functionality.
+* `Cslib.Crypto.Protocols.UC.anonInputEquiv`, `Cslib.Crypto.Protocols.UC.anonOutputEquiv`:
+  exposed sum payload equivalences for `AnonInput` and `AnonOutput`.
 * `Cslib.Crypto.Protocols.UC.anonInputPort`, `Cslib.Crypto.Protocols.UC.anonPartyPort`,
   `Cslib.Crypto.Protocols.UC.anonBackPort`: total binary word ports.
 
@@ -389,14 +391,16 @@ theorem fanonOnInput_client_mapClients {n : ℕ} (reqDom repDom : ℕ → List B
 
 /-! ### Total `WordPort` codecs -/
 
-private port_equiv anonInputEquiv :
+/-- Bijective right-nested sum payload representation of `AnonInput`. -/
+@[expose] port_equiv anonInputEquiv :
     AnonInput ≃ List Bool ⊕ ℕ ⊕ Unit ⊕ (ℕ × List Bool) where
   | .sendReq p <=> .inl p
   | .pollReply h <=> .inr (.inl h)
   | .pollReq <=> .inr (.inr (.inl ()))
   | .sendReply h r <=> .inr (.inr (.inr (h, r)))
 
-private port_equiv anonOutputEquiv : AnonOutput ≃ ℕ ⊕ (ℕ × List Bool) ⊕ List Bool where
+/-- Bijective right-nested sum payload representation of `AnonOutput`. -/
+@[expose] port_equiv anonOutputEquiv : AnonOutput ≃ ℕ ⊕ (ℕ × List Bool) ⊕ List Bool where
   | .handle h <=> .inl h
   | .req h p <=> .inr (.inl (h, p))
   | .reply p <=> .inr (.inr p)
@@ -412,7 +416,7 @@ private port_equiv anonBackREquiv :
   | .ack <=> .inr ()
 
 /-- Total binary word port for `AnonInput` / `AnonOutput`, using binary `encNat` for handles. -/
-def anonInputPort : WordPort AnonInput AnonOutput :=
+@[expose] def anonInputPort : WordPort AnonInput AnonOutput :=
   WordPort.ofEquiv anonInputEquiv
     (Decoder.sum Decoder.bits
       (Decoder.sum Decoder.nat (Decoder.sum Decoder.unit (Decoder.pair Decoder.nat Decoder.bits))))
