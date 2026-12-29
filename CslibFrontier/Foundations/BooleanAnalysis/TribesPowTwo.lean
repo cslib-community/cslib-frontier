@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
+import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.TribesInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -30,12 +31,11 @@ This module formalizes [O'Donnell, Exercise 2.13][ODonnell2014] for the tribes f
   * `BitString.expect_signVal_tribes` and `BitString.variance_signVal_tribes` compute the exact
     expectation `𝔼[f] = 2 (1 - 2^{-w})^s - 1` and variance
     `Var[f] = 4 (1 - 2^{-w})^s (1 - (1 - 2^{-w})^s)` for general `Tribes_{w, s}`.
-  * `BitString.exp_neg_one_sub_pow_two_pow_bounds` gives the explicit error bound
-    `0 ≤ e^{-1} - (1 - 2^{-w})^{2^w} ≤ e^{-1} 2^{-w}` for all `w : ℕ`, yielding
-    `BitString.tendsto_expect_signVal_tribes_two_pow` (`𝔼[f] → 2 e^{-1} - 1`),
-    `BitString.tendsto_variance_signVal_tribes_two_pow` (`Var[f] → 4 e^{-1} (1 - e^{-1})`),
-    and explicit `O((log n) / n)` error bounds in `n = w 2^w`
-    (`BitString.abs_expect_signVal_tribes_two_pow_sub_le`,
+  * Combining the explicit approximation `0 ≤ e^{-1} - (1 - 2^{-w})^{2^w} ≤ e^{-1} 2^{-w}`
+    with `Tribes.lean` yields `BitString.tendsto_expect_signVal_tribes_two_pow`
+    (`𝔼[f] → 2 e^{-1} - 1`), `BitString.tendsto_variance_signVal_tribes_two_pow`
+    (`Var[f] → 4 e^{-1} (1 - e^{-1})`), and explicit `O((log n) / n)` error bounds in
+    `n = w 2^w` (`BitString.abs_expect_signVal_tribes_two_pow_sub_le`,
     `BitString.abs_variance_signVal_tribes_two_pow_sub_le`).
 * **Part (b) — Discrete derivative:**
   * `BitString.derivative_finProdFinEquiv_tribes` characterizes `D_{(j₀, i₀)} Tribes_{w, s}(x)` as
@@ -53,7 +53,6 @@ This module formalizes [O'Donnell, Exercise 2.13][ODonnell2014] for the tribes f
 ## Main results
 
 * `Cslib.BitString.expect_signVal_tribes`, `Cslib.BitString.variance_signVal_tribes`,
-  `Cslib.BitString.exp_neg_one_sub_pow_two_pow_bounds`,
   `Cslib.BitString.tendsto_expect_signVal_tribes_two_pow`,
   `Cslib.BitString.tendsto_variance_signVal_tribes_two_pow`,
   `Cslib.BitString.abs_expect_signVal_tribes_two_pow_sub_le`,
@@ -92,9 +91,7 @@ theorem variance_signVal_tribes (w s : ℕ) :
   rw [expect_sub_expect_sq_signVal, expect_signVal_tribes]
   ring
 
-/-- **Quantitative approximation of `(1 - 2^{-w})^{2^w}` by `e^{-1}`**: for every `w : ℕ`,
-`0 ≤ e^{-1} - (1 - 2^{-w})^{2^w} ≤ e^{-1} 2^{-w}`. -/
-theorem exp_neg_one_sub_pow_two_pow_bounds (w : ℕ) :
+private theorem exp_neg_one_sub_pow_two_pow_bounds (w : ℕ) :
     0 ≤ exp (-1) - (1 - (2⁻¹ : ℝ) ^ w) ^ (2 ^ w) ∧
       exp (-1) - (1 - (2⁻¹ : ℝ) ^ w) ^ (2 ^ w) ≤ exp (-1) * (2⁻¹ : ℝ) ^ w := by
   have hprod : ((2 ^ w : ℕ) : ℝ) * (2⁻¹ : ℝ) ^ w = 1 := by
@@ -209,35 +206,22 @@ theorem derivative_finProdFinEquiv_tribes (w s : ℕ) (j₀ : Fin s) (i₀ : Fin
       if (∀ i ≠ i₀, x (finProdFinEquiv (j₀, i)) = true) ∧
           ∀ j ≠ j₀, ∃ i, x (finProdFinEquiv (j, i)) = false then 1 else 0 := by
   let k := finProdFinEquiv (j₀, i₀)
-  have hmono : tribes w s (Function.update x k false) ≤ tribes w s (Function.update x k true) :=
-    monotone_tribes w s fun l => by
-      by_cases hlk : l = k
-      · subst hlk; simp
-      · simp [Function.update_of_ne hlk]
-  have hpiv : tribes w s (Function.update x k (!x k)) ≠ tribes w s x ↔
-      (∀ i ≠ i₀, x (finProdFinEquiv (j₀, i)) = true) ∧
-        ∀ j ≠ j₀, ∃ i, x (finProdFinEquiv (j, i)) = false :=
-    tribes_update_ne_iff x j₀ i₀
-  have hupd : tribes w s (Function.update x k false) ≠ tribes w s (Function.update x k true) ↔
-      tribes w s (Function.update x k (!x k)) ≠ tribes w s x := by
-    simpa [ne_eq, eq_comm] using
-      not_congr (apply_update_false_eq_apply_update_true_iff (tribes w s) k x)
-  rw [derivative]
-  cases hf : tribes w s (Function.update x k false) <;>
-    cases ht : tribes w s (Function.update x k true)
+  have h0 : 0 ≤ derivative k (fun y => signVal (tribes w s y)) x :=
+    derivative_signVal_nonneg_of_monotone (monotone_tribes w s) k x
+  have hsq : derivative k (fun y => signVal (tribes w s y)) x =
+      derivative k (fun y => signVal (tribes w s y)) x ^ 2 := by
+    rw [sq_derivative_signVal, abs_of_nonneg h0]
+  rw [hsq, sq_derivative_signVal_eq_ite]
+  by_cases h : tribes w s (Function.update x k (!x k)) = tribes w s x
   · have hneg : ¬((∀ i ≠ i₀, x (finProdFinEquiv (j₀, i)) = true) ∧
         ∀ j ≠ j₀, ∃ i, x (finProdFinEquiv (j, i)) = false) := by
-      rw [← hpiv, ← hupd, hf, ht]; simp
-    rw [ite_eq_right hneg]; norm_num [signVal]
+      rw [← tribes_update_ne_iff]
+      exact not_not.2 h
+    rw [ite_eq_left h, ite_eq_right hneg]
   · have hpos : (∀ i ≠ i₀, x (finProdFinEquiv (j₀, i)) = true) ∧
-        ∀ j ≠ j₀, ∃ i, x (finProdFinEquiv (j, i)) = false := by
-      rw [← hpiv, ← hupd, hf, ht]; simp
-    rw [ite_eq_left hpos]; norm_num [signVal]
-  · rw [hf, ht] at hmono; exact absurd hmono (by decide)
-  · have hneg : ¬((∀ i ≠ i₀, x (finProdFinEquiv (j₀, i)) = true) ∧
-        ∀ j ≠ j₀, ∃ i, x (finProdFinEquiv (j, i)) = false) := by
-      rw [← hpiv, ← hupd, hf, ht]; simp
-    rw [ite_eq_right hneg]; norm_num [signVal]
+        ∀ j ≠ j₀, ∃ i, x (finProdFinEquiv (j, i)) = false :=
+      (tribes_update_ne_iff x j₀ i₀).1 h
+    rw [ite_eq_right h, ite_eq_left hpos]
 
 /-! ### Part (c): Asymptotic influences and total influence of `Tribes_{w, 2^w}` -/
 

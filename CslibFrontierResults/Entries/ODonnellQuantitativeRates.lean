@@ -18,7 +18,8 @@ register_result "odonnell-majority-quantitative-rates" where
   title := "Exact and quantitative asymptotic rates for Majority influences and degree-1 weight"
   topic := "analysis of Boolean functions"
   sources := [
-    { paper := ODonnell2014, theorem := "Theorem 2.33 and Exercise 2.22(b)–(f)",
+    { paper := ODonnell2014,
+      theorem := "Theorem 2.33 (O(n^{-1/2}) asymptotic error rate) and Exercise 2.22(b)–(f)",
       locator := "arXiv:2105.10386v1, §2.3 p. 51 and §2.6 pp. 62–63" }
   ]
   theorems := [
@@ -65,7 +66,6 @@ register_result "odonnell-tribes-pow-two-asymptotics" where
   theorems := [
     Cslib.BitString.expect_signVal_tribes,
     Cslib.BitString.variance_signVal_tribes,
-    Cslib.BitString.exp_neg_one_sub_pow_two_pow_bounds,
     Cslib.BitString.tendsto_expect_signVal_tribes_two_pow,
     Cslib.BitString.tendsto_variance_signVal_tribes_two_pow,
     Cslib.BitString.abs_expect_signVal_tribes_two_pow_sub_le,
