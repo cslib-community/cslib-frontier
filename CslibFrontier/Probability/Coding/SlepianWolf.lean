@@ -52,7 +52,6 @@ All entropies and rates are in base-2 bits, respecting `Cslib.Probability.PMF.co
   the closed boundary of the rate region.
 * `Cslib.Probability.Coding.slepianWolfAchievable_iff`,
   `Cslib.Probability.Coding.slepianWolfAchievableRegion_eq`,
-  `Cslib.Probability.Coding.mem_slepianWolfAchievableRegion_iff`,
   `Cslib.Probability.Coding.isClosed_slepianWolfAchievableRegion`: full Slepian-Wolf coding
   theorem (following [CoverThomas2006, Section 15.4]).
 * `Cslib.Probability.Coding.slepianWolfAchievable_map_graph_iff`,
@@ -458,17 +457,16 @@ private theorem exists_diag_stage {p : PMF (α × β)} {R_X R_Y δ : ℝ} (hδ :
         Real.logb 2 (N n) / n ≤ R_Y + δ ∧
         (c n).errProb p ≤ δ := by
   obtain ⟨M, N, c, hM, hN, hRX, hRY, herr⟩ := h
-  rw [Filter.limsup_le_iff'] at hRX hRY
   have hevX : ∀ᶠ n : ℕ in atTop, Real.logb 2 (M n) / n ≤ R_X + δ := by
-    simpa only [EReal.coe_le_coe_iff] using
-      hRX ((R_X + δ : ℝ) : EReal) (EReal.coe_lt_coe_iff.mpr (by linarith))
+    simpa only [add_assoc, add_halves] using
+      (limsup_coe_le_iff _ (R_X + δ / 2)).mp hRX (δ / 2) (half_pos hδ)
   have hevY : ∀ᶠ n : ℕ in atTop, Real.logb 2 (N n) / n ≤ R_Y + δ := by
-    simpa only [EReal.coe_le_coe_iff] using
-      hRY ((R_Y + δ : ℝ) : EReal) (EReal.coe_lt_coe_iff.mpr (by linarith))
+    simpa only [add_assoc, add_halves] using
+      (limsup_coe_le_iff _ (R_Y + δ / 2)).mp hRY (δ / 2) (half_pos hδ)
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp (hevX.and (hevY.and (herr.eventually (gt_mem_nhds hδ))))
-  refine ⟨N₀, M, N, c, hM, hN, fun n hn => ?_⟩
-  obtain ⟨h1, h2, h3⟩ := hN₀ n hn
-  exact ⟨h1, h2, h3.le⟩
+  exact ⟨N₀, M, N, c, hM, hN, fun n hn =>
+    let ⟨h1, h2, h3⟩ := hN₀ n hn
+    ⟨h1, h2, h3.le⟩⟩
 
 /-- **Diagonalization (closedness of achievability)**: if `(R_X + ε, R_Y + ε)` is achievable for
 every `ε > 0`, then `(R_X, R_Y)` itself is achievable. -/
@@ -499,27 +497,14 @@ theorem slepianWolfAchievable_of_forall_pos {p : PMF (α × β)} {R_X R_Y : ℝ}
       rw [one_div, inv_lt_comm₀ (by positivity) hε]
       exact hlt
     exact ⟨by linarith, by linarith, lt_of_le_of_lt h3 hKε⟩
-  have hlimsup : ∀ {u : ℕ → ℝ} {R : ℝ},
-      (∀ ε : ℝ, 0 < ε → ∃ K : ℕ, ∀ n, diagThresh N₀ K ≤ n → u n ≤ R + ε) →
-      Filter.limsup (fun n : ℕ => ((u n : ℝ) : EReal)) atTop ≤ (R : EReal) := by
-    intro u R hu
-    rw [Filter.limsup_le_iff']
-    intro b hb
-    cases b using EReal.rec with
-    | bot => exact absurd hb (not_lt_of_ge bot_le)
-    | top => exact Eventually.of_forall fun _ => le_top
-    | coe r =>
-      obtain ⟨K, hK⟩ := hu (r - R) (sub_pos.mpr (EReal.coe_lt_coe_iff.mp hb))
-      exact eventually_atTop.mpr ⟨diagThresh N₀ K, fun n hn =>
-        EReal.coe_le_coe_iff.mpr (by linarith [hK n hn])⟩
   refine ⟨fun n => M (idx n) n, fun n => N (idx n) n, fun n => c (idx n) n,
     fun n => hM (idx n) n, fun n => hN (idx n) n, ?_, ?_, ?_⟩
-  · exact hlimsup fun ε hε =>
+  · exact (limsup_coe_le_iff _ R_X).mpr fun ε hε =>
       let ⟨K, hK⟩ := hbound ε hε
-      ⟨K, fun n hn => (hK n hn).1⟩
-  · exact hlimsup fun ε hε =>
+      eventually_atTop.mpr ⟨diagThresh N₀ K, fun n hn => (hK n hn).1⟩
+  · exact (limsup_coe_le_iff _ R_Y).mpr fun ε hε =>
       let ⟨K, hK⟩ := hbound ε hε
-      ⟨K, fun n hn => (hK n hn).2.1⟩
+      eventually_atTop.mpr ⟨diagThresh N₀ K, fun n hn => (hK n hn).2.1⟩
   · rw [Metric.tendsto_atTop]
     intro ε hε
     obtain ⟨K, hK⟩ := hbound ε hε
@@ -551,15 +536,6 @@ theorem slepianWolfAchievableRegion_eq [Finite α] [Finite β] (p : PMF (α × �
     slepianWolfAchievableRegion p = slepianWolfRegion p := by
   ext ⟨R_X, R_Y⟩
   exact slepianWolfAchievable_iff p R_X R_Y
-
-/-- Explicit inequality characterization of membership in `slepianWolfAchievableRegion p`. -/
-theorem mem_slepianWolfAchievableRegion_iff [Finite α] [Finite β] (p : PMF (α × β))
-    (R_X R_Y : ℝ) :
-    (R_X, R_Y) ∈ slepianWolfAchievableRegion p ↔
-      conditionalEntropy (p.map Prod.swap) ≤ R_X ∧
-      conditionalEntropy p ≤ R_Y ∧
-      entropy p ≤ R_X + R_Y := by
-  rw [slepianWolfAchievableRegion_eq, mem_slepianWolfRegion]
 
 /-- The Slepian-Wolf achievable region is closed in `ℝ × ℝ`. -/
 theorem isClosed_slepianWolfAchievableRegion [Finite α] [Finite β] (p : PMF (α × β)) :
