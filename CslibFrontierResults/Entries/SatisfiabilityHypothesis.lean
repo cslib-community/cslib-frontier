@@ -9,11 +9,14 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.FineGrained.GapHittingSet
 import CslibFrontier.Computability.Complexity.FineGrained.GapIndependentSetClique
+import CslibFrontier.Computability.Complexity.FineGrained.GapLabelCover
 import CslibFrontier.Computability.Complexity.FineGrained.GapLin
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxCut
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxTwoSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapSetCover
 import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSP
+import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSPAmplified
+import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSPRegular
 import CslibFrontier.Computability.Complexity.FineGrained.GapVertexCover
 import CslibFrontier.Computability.Complexity.FineGrained.MaxThreeSATApproximation
 import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT
@@ -568,7 +571,7 @@ register_result "sh-max-cut-search-approximation" where
     preparation and holds on every seed."
 
 register_result "sh-gap-two-csp-eight-labels" where
-  title := "Eight-label gap 2-CSP edge-count lower bounds under SH and randomized SH"
+  title := "Eight-label gap 2-CSP lower bounds under SH and randomized SH"
   topic := "fine-grained complexity"
   original := true
   sources := [
@@ -576,12 +579,94 @@ register_result "sh-gap-two-csp-eight-labels" where
       theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
       locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
   ]
-  theorems := [Cslib.Complexity.gapTwoCSP_eightLabels_power_lower_bounds]
+  theorems := [
+    Cslib.Complexity.gapTwoCSP_eightLabels_power_lower_bounds,
+    Cslib.Complexity.gapTwoCSP_eightLabels_vertexCount_power_lower_bounds
+  ]
   scope := "For well-formed eight-label constraint graphs, distinguish satisfiable instances \
     from those in which every labelling satisfies at most an s fraction of the listed constraints, \
     for 1 − 1/(9 · 2^77) ≤ s < 1. Under SH and randomized SH respectively, deterministic and \
-    bounded-error seeded multitape solvers cannot run in time 2^O((m + 1)^p) times a polynomial \
-    in the input encoding length for 0 < p < 1, with m the number of listed constraints."
+    bounded-error seeded multitape solvers cannot run in time 2^O((k + 1)^p) times a polynomial \
+    in the input encoding length for 0 < p < 1, whether k counts listed constraints or declared \
+    vertices."
+
+register_result "sh-gap-two-csp-amplified" where
+  title := "Amplified 128-label gap 2-CSP lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.gapTwoCSP_amplified_power_lower_bounds,
+    Cslib.Complexity.gapTwoCSP_amplified_vertexCount_power_lower_bounds
+  ]
+  scope := "For well-formed 128-label constraint graphs, distinguish satisfiable instances \
+    from those in which every labelling satisfies at most fraction 1 − 2^(-61) of the constraints. \
+    Under SH and randomized SH respectively, deterministic and bounded-error seeded multitape \
+    solvers cannot run in time 2^O((k + 1)^p) times a polynomial in the input encoding length \
+    for 0 < p < 1, whether k counts the listed constraints or the declared vertices."
+
+register_result "sh-gap-two-csp-regular" where
+  title := "Regular 128-label gap 2-CSP lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.gapTwoCSP_regular_power_lower_bounds,
+    Cslib.Complexity.gapTwoCSP_regular_vertexCount_power_lower_bounds
+  ]
+  scope := "For well-formed 128-label constraint graphs with 1 + 2 · 257^12 incoming and \
+    outgoing occurrences per declared vertex, distinguish satisfiable instances from those of \
+    value at most 1 − 1/(2 · (1 + 2 · 257^12) · 2^61). Under SH and randomized SH respectively, \
+    deterministic and bounded-error seeded multitape solvers cannot run in time \
+    2^O((k + 1)^p) times a polynomial in the input encoding length for 0 < p < 1, where k \
+    counts the listed constraints or the declared vertices."
+
+register_result "sh-max-two-csp-regular-search-approximation" where
+  title := "Regular 128-label Max 2-CSP search lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.maxTwoCSP_regular_approximation_power_lower_bounds,
+    Cslib.Complexity.maxTwoCSP_regular_vertexCount_approximation_power_lower_bounds
+  ]
+  scope := "For 128-label graphs with 1 + 2 · 257^12 incoming and outgoing occurrences per vertex, \
+    return a vertex labelling retaining a fraction ρ of the optimum satisfied fraction. Under SH \
+    and randomized SH respectively, deterministic and bounded-error seeded multitape algorithms \
+    cannot guarantee ρ > 1 − 1/(2 · (1 + 2 · 257^12) · 2^61) in time 2^O((k + 1)^p) times a \
+    polynomial in the input encoding length for 0 < p < 1, where k counts the listed constraints \
+    or the declared vertices."
+
+register_result "sh-max-two-csp-amplified-search-approximation" where
+  title := "Amplified 128-label Max 2-CSP search lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.maxTwoCSP_amplified_approximation_power_lower_bounds,
+    Cslib.Complexity.maxTwoCSP_amplified_vertexCount_approximation_power_lower_bounds
+  ]
+  scope := "For well-formed 128-label constraint graphs, approximate the optimum satisfied \
+    fraction by returning a vertex label list. Under SH and randomized SH respectively, \
+    deterministic and bounded-error seeded multitape algorithms cannot guarantee a retained \
+    fraction ρ > 1 − 2^(-61) in time 2^O((k + 1)^p) times a polynomial in the input encoding \
+    length for 0 < p < 1, whether k counts the listed constraints or the declared vertices."
 
 register_result "sh-max-two-csp-eight-labels-search-approximation" where
   title := "Eight-label Max 2-CSP search approximation lower bounds under SH and randomized SH"
@@ -592,12 +677,31 @@ register_result "sh-max-two-csp-eight-labels-search-approximation" where
       theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
       locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
   ]
-  theorems := [Cslib.Complexity.maxTwoCSP_eightLabels_approximation_power_lower_bounds]
+  theorems := [
+    Cslib.Complexity.maxTwoCSP_eightLabels_approximation_power_lower_bounds,
+    Cslib.Complexity.maxTwoCSP_eightLabels_vertexCount_approximation_power_lower_bounds
+  ]
   scope := "For well-formed eight-label constraint graphs, approximate the optimum satisfied \
     fraction by returning a vertex label list. Under SH and randomized SH respectively, \
     deterministic and bounded-error seeded multitape algorithms cannot guarantee a retained \
-    fraction ρ > 1 − 1/(9 · 2^77) in time 2^O((m + 1)^p) times a polynomial in the input \
-    encoding length for 0 < p < 1, with m the number of listed constraints."
+    fraction ρ > 1 − 1/(9 · 2^77) in time 2^O((k + 1)^p) times a polynomial in the input \
+    encoding length for 0 < p < 1, whether k counts listed constraints or declared vertices."
+
+register_result "sh-gap-label-cover" where
+  title := "Label Cover edge-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapLabelCover_power_lower_bounds]
+  scope := "On well-formed total-projection instances with 128² left labels and 128 right labels, \
+    distinguish perfect completeness from value at most 1 − 2⁻⁶². Under SH and randomized SH, \
+    respectively, this rules out deterministic and bounded-error seeded multitape solvers in \
+    worst-case time 2^O((m + 1)^p) times a polynomial in the encoded input length for 0 < p < 1, \
+    where m counts listed projection edge occurrences."
 
 register_result "sh-gap-independent-set-clique" where
   title := "Gap Independent Set and Clique vertex-count lower bounds under SH and randomized SH"

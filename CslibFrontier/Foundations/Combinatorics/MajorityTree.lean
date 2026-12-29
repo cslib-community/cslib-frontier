@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Fin.BlockSplit
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -45,7 +45,6 @@ Lemma 3.7).
 ## Main definitions
 
 * `Cslib.maj3`, `Cslib.majTree`: majorities of three and majority trees.
-* `Cslib.blockSplit`: the splitting of `n ^ (d + 1)` indices into `n` blocks of `n ^ d`.
 
 ## Main results
 
@@ -80,10 +79,6 @@ theorem two_ne_of_maj3_ne {a b c y : α} (h : maj3 a b c ≠ y) :
   split_ifs at h with hab
   · exact Or.inl ⟨h, hab ▸ h⟩
   · exact if ha : a = y then Or.inr (Or.inr ⟨ha ▸ Ne.symm hab, h⟩) else Or.inr (Or.inl ⟨ha, h⟩)
-
-/-- Splitting `n ^ (d + 1)` leaves into `n` contiguous blocks of `n ^ d`. -/
-def blockSplit (n d : ℕ) : Fin n × Fin (n ^ d) ≃ Fin (n ^ (d + 1)) :=
-  finProdFinEquiv.trans (finCongr (pow_succ' n d).symm)
 
 /-- **A majority tree** of depth `L` over `3 ^ L` values: the majority of three of the trees over
 the three blocks. -/

@@ -23,9 +23,10 @@ turns the lists for the old forest into lists for the new one (§5.4, steps 1 to
    its own or a lighter edge is stored at both ends between the same two merged lists
    (`Redundant`).
    A list with no entry left below its threshold is dropped (`Survives`).
-3. A list keeps its `c'` lightest entries (`truncatedList`). Its threshold drops to the
-   weight of the lightest entry cut off (`newThreshold`), and entries not below the new
-   threshold are removed.
+3. A list keeps entries with fewer than `c'` strictly lighter entries (`truncatedList`).
+   This keeps at most `c'` entries when their weights are distinct. The threshold becomes
+   the minimum of the old threshold and the lightest weight cut off (`newThreshold`).
+   Entries at or above the new threshold are removed.
 
 `step` is the resulting state. It is a function of the lists alone and does not mention
 the forest. This file has the definitions and their membership and congruence lemmas;
@@ -68,6 +69,12 @@ variable (ends : E → Sym2 V) (w : E → W) (σ : State V E W) (I : Set E) (m c
 /-- The groups after merging lists along full edges. -/
 @[expose] def merged : Set E :=
   σ.group ∪ full ends σ I
+
+omit [LinearOrder W] in
+variable {ends σ} in
+/-- With no new forest edge the groups stay. -/
+theorem merged_empty : merged ends σ ∅ = σ.group :=
+  Set.union_eq_self_of_subset_right fun _ h => absurd h.1 (Set.notMem_empty _)
 
 open scoped Classical in
 /-- The merged list of `u`. -/
@@ -121,7 +128,7 @@ open scoped Classical in
 
 open scoped Classical in
 /-- The lists after a phase that receives the edges `I`, drops the merged lists with more
-than `m` entries, and truncates to `c'` entries. -/
+than `m` entries, and applies the rank cutoff `c'` and the new threshold. -/
 @[expose] noncomputable def step : State V E W where
   darts := {d ∈ σ.darts | Survives ends w σ I m d.2 ∧
     d ∈ truncatedList ends w σ I m c' d.2 ∧
@@ -194,8 +201,8 @@ theorem survives_congr {u v : V} (h : Joins ends (merged ends σ I) u v)
   obtain ⟨hk, d, hd, hlt⟩ := hu
   exact ⟨kept_congr h hk, d, cleanedList_congr h ▸ hd, mergedThreshold_congr h ▸ hlt⟩
 
-/-- Step 3(a) keeps an entry when fewer than `c'` entries of the cleaned list are
-lighter. -/
+/-- Step 3(a) keeps an entry of the cleaned list exactly when fewer than `c'` entries of
+that list are strictly lighter. -/
 @[simp] theorem mem_truncatedList {u : V} {d : E × V} :
     d ∈ truncatedList ends w σ I m c' u ↔ d ∈ cleanedList ends w σ I m u ∧
       #{d' ∈ cleanedList ends w σ I m u | w d'.1 < w d.1} < c' := by
@@ -219,14 +226,39 @@ theorem newThreshold_congr {u v : V} (h : Joins ends (merged ends σ I) u v) :
     truncatedList_congr h]
 
 /-- An entry is stored after the phase when it was stored before, its merged list
-survives, it is among the `c'` lightest of its cleaned list, and its weight is below the
-new threshold. -/
+survives, the entry remains in the cleaned list with fewer than `c'` strictly lighter entries,
+and its weight is below the new threshold. -/
 theorem mem_darts_step {d : E × V} :
     d ∈ (step ends w σ I m c').darts ↔ d ∈ σ.darts ∧ Survives ends w σ I m d.2 ∧
       d ∈ truncatedList ends w σ I m c' d.2 ∧
       (w d.1 : WithTop W) < newThreshold ends w σ I m c' d.2 := by
   classical
   simp [step]
+
+/-- Two length tests that keep the same merged lists give the same phase. -/
+theorem step_congr_test {m' : ℕ}
+    (h : ∀ u, #(mergedList ends σ I u) ≤ m ↔ #(mergedList ends σ I u) ≤ m') :
+    step ends w σ I m c' = step ends w σ I m' c' := by
+  classical
+  have hk (u : V) : Kept ends σ I m u ↔ Kept ends σ I m' u := and_congr_left' (h u)
+  have hr (d : E × V) : Redundant ends w σ I m d ↔ Redundant ends w σ I m' d := by
+    simp only [Redundant, hk]
+  have hc (u : V) : cleanedList ends w σ I m u = cleanedList ends w σ I m' u := by
+    ext d
+    rw [mem_cleanedList, mem_cleanedList, hr]
+  have hs (u : V) : Survives ends w σ I m u ↔ Survives ends w σ I m' u := by
+    simp only [Survives, hk, hc]
+  have ht (u : V) : truncatedList ends w σ I m c' u = truncatedList ends w σ I m' c' u := by
+    ext d
+    rw [mem_truncatedList, mem_truncatedList, hc]
+  have hn (u : V) : newThreshold ends w σ I m c' u = newThreshold ends w σ I m' c' u := by
+    rw [newThreshold, newThreshold, hc, ht]
+  unfold step
+  congr 1
+  · ext d
+    simp only [Finset.mem_filter, hs, ht, hn]
+  · exact Set.ext hs
+  · exact funext hn
 
 end Lists
 
