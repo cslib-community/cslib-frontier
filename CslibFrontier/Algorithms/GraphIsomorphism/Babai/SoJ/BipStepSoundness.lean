@@ -442,15 +442,7 @@ private theorem contBStep_const_twin_bound {t : ℕ} {fr : BipSoJFrame} {wraps :
           fr.toRel_cell hinv.cells_nodup _ (hC₂_lt j hj), ← hiy]
         exact (hAref i (hC₁_lt i hi) j (hC₂_lt j hj) i₀ (hC₁_lt i₀ hi₀) j (hC₂_lt j hj)
           (hconst i hi j hj i₀ hi₀ j hj)).symm
-      have hm_nd : (C₁Idx.map fun i => pts.getD i 0).Nodup :=
-        List.Nodup.map_on (fun a ha b hb e => by
-          have h1 := idxOf_getD_of_nodup hpts_nd (hC₁_lt a ha)
-          have h2 := idxOf_getD_of_nodup hpts_nd (hC₁_lt b hb)
-          rw [← h1, ← h2, e]) hC₁_nd
-      have hm_lt : ∀ u ∈ C₁Idx.map fun i => pts.getD i 0, u < fr.deg := fun _ hu =>
-        let ⟨i, hi, e⟩ := List.mem_map.mp hu
-        e ▸ hpts_lt _ (hmem_pt (hC₁_lt i hi))
-      simpa only [card_setOf_of_nodup hm_nd hm_lt, List.length_map] using card_le_card hsub
+      exact (cohMapSub_spec hpts_nd hpts_lt hC₁_nd hC₁_lt).2.2.2 ▸ card_le_card hsub
     have hpts_le : (setOf fr.deg pts).card ≤ 2 * t := (card_le_card hpts_sub).trans hinv.bInv.v₁_le
     have := h1 x₀ (mem_setOf.mpr (hmem_pt (hC₁_lt i₀ hi₀)))
     omega
@@ -835,7 +827,7 @@ private theorem tfDegD_props {fr : BipSoJFrame} (hpnd : fr.points.Nodup)
 private theorem bipStep_daryCol_eq {fr : BipSoJFrame}
     (hpnd : fr.points.Nodup) (hplt : ∀ u ∈ fr.points, u < fr.deg)
     (hcnd : (fr.cells.map (setOf fr.deg)).Nodup) {d₁ d : ℕ}
-    (hcap1 : 1 ≤ fr.tupleCap) (hcap_le : fr.cells.length ^ d ≤ fr.tupleCap) :
+    (hcap_le : fr.cells.length ^ d ≤ fr.tupleCap) :
     let eV := bipStep_cellEquiv hcnd
     let hyperedges := ((tfDegD fr d₁).map fun x => (List.range fr.cells.length).filter fun j =>
       if decide (fr.cells.length < 2 * d₁) then !(fr.edge x j) else fr.edge x j).eraseDupsBy
@@ -869,7 +861,7 @@ private theorem bipStep_daryCol_eq {fr : BipSoJFrame}
       fun ⟨u, hu, hE⟩ => ⟨_, ⟨_, ⟨u.val, hu, rfl⟩, rfl⟩, (bipStep_fOf_eq hcnd d₁ u).trans hE⟩⟩
   have hval_inj : Function.Injective (fun j : Fin fr.cells.length => (eV j).val) :=
     Subtype.val_injective.comp eV.injective
-  rw [decodeTupleCol_daryColList hcap1 hcap_le hH_nd rfl, daryCol_eq]
+  rw [decodeTupleCol_daryColList hcap_le hH_nd rfl, daryCol_eq]
   refine if_congr (by simpa [Function.comp_def, image_image] using
       (congrArg (· = d) (card_image_of_injective (univ.image x) hval_inj).symm).to_iff) ?_ rfl
   rw [← hH_img, filter_image, card_image_of_injective _ fun _ _ h => Finset.ext fun a => by
@@ -880,7 +872,7 @@ private theorem bipStep_daryCol_eq {fr : BipSoJFrame}
 private theorem bipStep_bigTwins_card_eq {fr : BipSoJFrame}
     (hcnd : (fr.cells.map (setOf fr.deg)).Nodup) {d : ℕ} {cd : List ℕ}
     {H : Finset (Finset (Finset (Fin fr.deg)))}
-    (hcap1 : 1 ≤ fr.tupleCap) (hcap_le : fr.cells.length ^ d ≤ fr.tupleCap)
+    (hcap_le : fr.cells.length ^ d ≤ fr.tupleCap)
     (hcol_eq : ∀ x : Fin d → Fin fr.cells.length,
       decodeTupleCol fr.cells.length d fr.tupleCap cd x =
         daryCol (famOf fr.deg fr.cells) H d (bipStep_cellEquiv hcnd ∘ x)) :
@@ -897,7 +889,7 @@ private theorem bipStep_bigTwins_card_eq {fr : BipSoJFrame}
   rw [← card_setOf_of_nodup (nodup_bigTwinsList fr.cells.length d fr.tupleCap cd)
       (fun _ hu => List.mem_range.mp (List.mem_filter.mp hu).1), bigTwins_eq, card_map]
   exact card_equiv eV fun u => by
-    simp only [mem_setOf, mem_bigTwinsList_iff hcap1 hcap_le cd, u.isLt, true_and, mem_filter,
+    simp only [mem_setOf, mem_bigTwinsList_iff hcap_le cd, u.isLt, true_and, mem_filter,
       mem_univ, card_famOf_of_nodup hcnd, htw_card u, Fin.eta, exists_const]
 
 private theorem bipStep_bigTwins_card_lt {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
@@ -920,10 +912,9 @@ private theorem bipStep_bigTwins_card_lt {t : ℕ} {fr : BipSoJFrame} {wraps : S
   have hd2 := hvc ▸ hpts_len.symm ▸ two_le_arity hinv.bInv (hvc.symm ▸ hnb) hd₁
   have hcap_le := (pow_arity_le (s := sOf fr.cells.length d₁) (by omega) (hvc ▸ hinv.bInv.v_le)
     (hpts_len.symm ▸ hpts_eq ▸ (card_le_card htf_sub).trans hinv.bInv.v₁_le)).trans hinv.cap_ge
-  have hcap1 : 1 ≤ fr.tupleCap := (Nat.one_le_pow _ _ (by omega)).trans hcap_le
   refine ⟨hv6, by omega, hcap_le, ?_⟩
-  rw [bipStep_bigTwins_card_eq hinv.cells_nodup hcap1 hcap_le
-    (bipStep_daryCol_eq hinv.points_nodup hinv.points_lt hinv.cells_nodup hcap1 hcap_le)]
+  rw [bipStep_bigTwins_card_eq hinv.cells_nodup hcap_le
+    (bipStep_daryCol_eq hinv.points_nodup hinv.points_lt hinv.cells_nodup hcap_le)]
   have hlt := bigTwins_card_lt hinv.bInv (hvc.symm ▸ hnb) hd₁
     (by simpa only [hvc, ← hpts_len] using hJ)
   rwa [hvc, ← hpts_len] at hlt
@@ -976,26 +967,25 @@ private theorem bipStep_design_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWra
       (∀ ch ∈ out.children, ch.kind = 1 ∧ ch.bip.deg = fr.deg ∧ BipFrameInv t ch.bip ch.wraps ∧
         ch.bip.cells.length < fr.cells.length) := by
   intro v W
-  have hcap1 : 1 ≤ fr.tupleCap := (Nat.one_le_pow d v (by omega)).trans hcap_le
-  have hWcoh := isCoherent_wlKStabilizeCapped hcap1 hcap_le cd
+  have hWcoh := isCoherent_wlKStabilizeCapped hcap_le cd
   obtain ⟨xs, _, hxs_g⟩ := design_lemma (V := Fin v) (t := 2 * v / 3) hWcoh
     ((Fintype.card_fin v).symm ▸ (by omega)) fun T hT => by_contra fun hlt => by
       obtain ⟨u, hu⟩ := Finset.card_pos.mp (by omega : 0 < T.card)
       have hle := card_le_card (show T ⊆ univ.filter fun w : Fin v =>
           IsTwin (decodeTupleCol v d fr.tupleCap cd) u w from fun w hw =>
         mem_filter.mpr ⟨mem_univ _, (isTwin_stableTupleWL_iff _ u w).mp (isTwin_iff.mpr fun y =>
-          (wlKStabilizeCapped_ker_eq_stableTupleWL hcap1 hcap_le cd _ _).mp
+          (wlKStabilizeCapped_ker_eq_stableTupleWL hcap_le cd _ _).mp
             (isTwin_iff.mp (hT u hu w hw) y))⟩)
-      exact (mem_bigTwinsList_iff hcap1 hcap_le cd u.val).not.mp
+      exact (mem_bigTwinsList_iff hcap_le cd u.val).not.mp
         (List.eq_nil_iff_forall_not_mem.mp hbt u.val)
         ⟨u.isLt, Nat.lt_of_lt_of_le (by omega : v < 2 * T.card)
           (by simpa only [Fin.eta] using Nat.mul_le_mul_left 2 hle)⟩
   refine mergeStepOuts_map_ok (List.ne_nil_of_mem
-      ((mem_goodListCapped_iff (by omega) hcap_le W xs).mpr ⟨by omega, hxs_g⟩)) fun xs' hxs' => ?_
-  obtain ⟨_, hlt_all⟩ := (mem_tuplesLtCapped_iff (by omega) hcap_le).mp (List.mem_filter.mp hxs').1
+      ((mem_goodListCapped_iff hcap_le W xs).mpr ⟨by omega, hxs_g⟩)) fun xs' hxs' => ?_
+  obtain ⟨_, hlt_all⟩ := (mem_tuplesLtCapped_iff hcap_le).mp (List.mem_filter.mp hxs').1
   have hmap : (xs'.pmap Fin.mk hlt_all).map Fin.val = xs' := by simp [List.map_pmap]
   have h := hmap ▸ dlContStep_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6 hWcoh
-    ((mem_goodListCapped_iff (by omega) hcap_le W (xs'.pmap Fin.mk hlt_all)).mp
+    ((mem_goodListCapped_iff hcap_le W (xs'.pmap Fin.mk hlt_all)).mp
       (hmap.symm ▸ hxs')).2
   exact ⟨h.1, h.2.1,
     fun l hl => ⟨(h.2.2.1 l hl).2, fun hj => absurd (hj ▸ (h.2.2.1 l hl).1) (by decide)⟩,

@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Coherent.DesignPolyTime
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.SoJ.BipOpsPolyTime
-public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.SoJ.DaryWLPolyTime
 
+import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Coherent.DesignPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -448,7 +447,9 @@ private theorem toFinset_colorCompList (cQ : PairColoring) (S : List ℕ) (r y :
     (colorCompList cQ S r y).toFinset = colorComp S.toFinset cQ.getColor r y :=
   Finset.ext fun _ => by simp [mem_colorCompList_iff]
 
-private theorem cohMapSub_spec {m : ℕ} {pts I : List ℕ}
+/-- Mapping a duplicate-free index list `I` into `pts` via `pts.getD · 0` yields a duplicate-free
+bounded subset of `setOf m pts` of cardinality `I.length`. -/
+theorem cohMapSub_spec {m : ℕ} {pts I : List ℕ}
     (hpts_nd : pts.Nodup) (hpts_lt : ∀ u ∈ pts, u < m)
     (hI_nd : I.Nodup) (hI_lt : ∀ i ∈ I, i < pts.length) :
     let mapped := I.map fun idx => pts.getD idx 0

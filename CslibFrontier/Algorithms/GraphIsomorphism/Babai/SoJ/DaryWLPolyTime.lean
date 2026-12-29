@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Coherent.WL2PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Combinatorics.CoherentConfig.DesignLemma
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
@@ -228,7 +227,7 @@ def isDesignGoodCapped (v d cap t₂ : ℕ) (W : List ℕ) (xs : List ℕ) : Boo
 
 /-! ### 3. Untruncated semantics: `IsCoherent`, `stableTupleWL` equivalence, and `DesignGood` -/
 
-private theorem tuplesOfLenCapped_exact {v cap : ℕ} (hcap1 : 1 ≤ cap) :
+private theorem tuplesOfLenCapped_exact {v cap : ℕ} :
     ∀ d, v ^ d ≤ cap →
       (tuplesOfLenCapped v d cap).length = v ^ d ∧
       (tuplesOfLenCapped v d cap).Nodup ∧
@@ -238,13 +237,16 @@ private theorem tuplesOfLenCapped_exact {v cap : ℕ} (hcap1 : 1 ≤ cap) :
       exact ⟨fun h => h ▸ ⟨rfl, fun _ ha => nomatch ha⟩,
         fun ⟨hl, _⟩ => List.eq_nil_of_length_eq_zero hl⟩⟩
   | d + 1, hcap => by
-    have hprev : v ^ d ≤ cap := by
-      rcases Nat.eq_zero_or_pos v with rfl | hv
-      · cases d
-        · simpa using hcap1
-        · simp
-      · exact (Nat.le_mul_of_pos_right _ hv).trans (by simpa [pow_succ] using hcap)
-    obtain ⟨hlen, hnd, hmem⟩ := tuplesOfLenCapped_exact hcap1 d hprev
+    rcases Nat.eq_zero_or_pos v with rfl | hv
+    · have heq : tuplesOfLenCapped 0 (d + 1) cap = [] := by
+        simp [tuplesOfLenCapped, Function.iterate_succ_apply', tupleStepCapped]
+      rw [heq]
+      exact ⟨by simp, List.nodup_nil, fun ds => ⟨(fun h => nomatch h), fun ⟨hl, ha⟩ =>
+        let ⟨a, ha'⟩ := List.exists_mem_of_ne_nil ds fun h => by simp [h] at hl
+        absurd (ha a ha') (Nat.not_lt_zero a)⟩⟩
+    have hprev : v ^ d ≤ cap :=
+      (Nat.le_mul_of_pos_right _ hv).trans (by simpa [pow_succ] using hcap)
+    obtain ⟨hlen, hnd, hmem⟩ := tuplesOfLenCapped_exact d hprev
     have hguard : (tuplesOfLenCapped v d cap).length * v ≤ cap := by
       rw [hlen, ← pow_succ]; exact hcap
     have heq : tuplesOfLenCapped v (d + 1) cap =
@@ -271,51 +273,62 @@ private theorem tuplesOfLenCapped_exact {v cap : ℕ} (hcap1 : 1 ≤ cap) :
     exact ⟨ds.dropLast, (hmem _).mpr ⟨by simp [hds], fun a h => ha a (List.dropLast_subset _ h)⟩,
       ds.getLast hne, ha _ (List.getLast_mem hne), List.dropLast_append_getLast hne⟩
 
-/-- Membership characterization for `tuplesOfLenCapped` when untruncated
-(`1 ≤ cap` and `v ^ d ≤ cap`). -/
-theorem mem_tuplesOfLenCapped_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+/-- Membership characterization for `tuplesOfLenCapped` when untruncated (`v ^ d ≤ cap`). -/
+theorem mem_tuplesOfLenCapped_iff {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     {ds : List ℕ} : ds ∈ tuplesOfLenCapped v d cap ↔ ds.length = d ∧ ∀ a ∈ ds, a < v :=
-  (tuplesOfLenCapped_exact hcap1 d hcap).2.2 ds
+  (tuplesOfLenCapped_exact d hcap).2.2 ds
 
 /-- Duplicate-freeness of `tuplesOfLenCapped` when untruncated. -/
-theorem nodup_tuplesOfLenCapped {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap) :
+theorem nodup_tuplesOfLenCapped {v d cap : ℕ} (hcap : v ^ d ≤ cap) :
     (tuplesOfLenCapped v d cap).Nodup :=
-  (tuplesOfLenCapped_exact hcap1 d hcap).2.1
+  (tuplesOfLenCapped_exact d hcap).2.1
 
 /-- Length of `tuplesOfLenCapped` when untruncated. -/
-theorem length_tuplesOfLenCapped {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap) :
+theorem length_tuplesOfLenCapped {v d cap : ℕ} (hcap : v ^ d ≤ cap) :
     (tuplesOfLenCapped v d cap).length = v ^ d :=
-  (tuplesOfLenCapped_exact hcap1 d hcap).1
+  (tuplesOfLenCapped_exact d hcap).1
 
-/-- Membership characterization for `tuplesLtCapped` when `v ^ d ≤ cap` (with `1 ≤ v`). -/
-theorem mem_tuplesLtCapped_iff {v d cap : ℕ} (hv : 1 ≤ v) (hcap : v ^ d ≤ cap) {ds : List ℕ} :
+/-- Membership characterization for `tuplesLtCapped` when `v ^ d ≤ cap`. -/
+theorem mem_tuplesLtCapped_iff {v d cap : ℕ} (hcap : v ^ d ≤ cap) {ds : List ℕ} :
     ds ∈ tuplesLtCapped v d cap ↔ ds.length < d ∧ ∀ a ∈ ds, a < v := by
-  have hcap1 : 1 ≤ cap := (Nat.one_le_pow d v hv).trans hcap
   simp only [tuplesLtCapped, List.mem_flatMap, List.mem_range]
-  exact ⟨fun ⟨l, hl, hds⟩ => let ⟨rfl, ha⟩ :=
-      (mem_tuplesOfLenCapped_iff hcap1 ((Nat.pow_le_pow_right hv hl.le).trans hcap)).mp hds
-      ⟨hl, ha⟩,
-    fun ⟨hl, ha⟩ => ⟨ds.length, hl,
-      (mem_tuplesOfLenCapped_iff hcap1 ((Nat.pow_le_pow_right hv hl.le).trans hcap)).mpr ⟨rfl, ha⟩⟩⟩
+  rcases Nat.eq_zero_or_pos v with rfl | hv
+  · constructor
+    · rintro ⟨l, hl, hds⟩
+      cases l with
+      | zero =>
+        obtain rfl := List.mem_singleton.mp (by simpa [tuplesOfLenCapped] using hds)
+        exact ⟨hl, fun _ ha => nomatch ha⟩
+      | succ l =>
+        simp [tuplesOfLenCapped, Function.iterate_succ_apply', tupleStepCapped] at hds
+    · rintro ⟨hl, ha⟩
+      cases ds with
+      | nil => exact ⟨0, hl, by simp [tuplesOfLenCapped]⟩
+      | cons a _ => exact absurd (ha a List.mem_cons_self) (Nat.not_lt_zero a)
+  · exact ⟨fun ⟨l, hl, hds⟩ => let ⟨rfl, ha⟩ :=
+        (mem_tuplesOfLenCapped_iff ((Nat.pow_le_pow_right hv hl.le).trans hcap)).mp hds
+        ⟨hl, ha⟩,
+      fun ⟨hl, ha⟩ => ⟨ds.length, hl,
+        (mem_tuplesOfLenCapped_iff ((Nat.pow_le_pow_right hv hl.le).trans hcap)).mpr ⟨rfl, ha⟩⟩⟩
 
-private theorem ofFn_mem_tuples {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+private theorem ofFn_mem_tuples {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (x : Fin d → Fin v) :
     (List.ofFn fun i : Fin d => (x i).val) ∈ tuplesOfLenCapped v d cap :=
-  (mem_tuplesOfLenCapped_iff hcap1 hcap).mpr ⟨List.length_ofFn, fun _ ha =>
+  (mem_tuplesOfLenCapped_iff hcap).mpr ⟨List.length_ofFn, fun _ ha =>
     let ⟨i, hi⟩ := List.mem_ofFn.mp ha; hi ▸ (x i).isLt⟩
 
-private theorem decode_map_tuples {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+private theorem decode_map_tuples {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (f : List ℕ → ℕ) (x : Fin d → Fin v) :
     decodeTupleCol v d cap ((tuplesOfLenCapped v d cap).map f) x =
       f (List.ofFn fun i => (x i).val) := by
-  have hlt := List.idxOf_lt_length_iff.mpr (ofFn_mem_tuples hcap1 hcap x)
+  have hlt := List.idxOf_lt_length_iff.mpr (ofFn_mem_tuples hcap x)
   rw [decodeTupleCol, List.getD_eq_getElem _ _ (by simpa using hlt), List.getElem_map,
     List.getElem_idxOf hlt]
 
 /-- Untruncated `daryColList` matches the `d`-ary hypergraph incidence coloring (`1 + #{e ∈ H |
 im x ⊆ e}` for injective `x`, `0` otherwise) whenever `hs` represents `H` without duplicate
 hyperedge sets. -/
-theorem decodeTupleCol_daryColList {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+theorem decodeTupleCol_daryColList {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     {hs : List (List ℕ)} {H : Finset (Finset (Fin v))}
     (hnd : (hs.map fun h => (univ : Finset (Fin v)).filter fun j => j.val ∈ h).Nodup)
     (hH : (hs.map fun h => (univ : Finset (Fin v)).filter fun j => j.val ∈ h).toFinset = H)
@@ -324,7 +337,7 @@ theorem decodeTupleCol_daryColList {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v
       if (univ.image x).card = d then
         1 + (H.filter fun e => univ.image x ⊆ e).card
       else 0 := by
-  rw [daryColList, decode_map_tuples hcap1 hcap]
+  rw [daryColList, decode_map_tuples hcap]
   have hnodup : (List.ofFn fun i : Fin d => (x i).val).Nodup ↔ (univ.image x).card = d := by
     rw [List.nodup_ofFn]
     have hinj : Function.Injective (fun i : Fin d => (x i).val) ↔ Function.Injective x :=
@@ -380,7 +393,7 @@ theorem nodup_bigTwinsList (v d cap : ℕ) (cols : List ℕ) : (bigTwinsList v d
   List.nodup_range.filter _
 
 /-- Exact untruncated characterization of `bigTwinsList` in terms of `CoherentConfig.IsTwin`. -/
-theorem mem_bigTwinsList_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+theorem mem_bigTwinsList_iff {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (cols : List ℕ) (u : ℕ) :
     u ∈ bigTwinsList v d cap cols ↔
       ∃ hu : u < v,
@@ -394,10 +407,10 @@ theorem mem_bigTwinsList_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d �
     rw [List.all_eq_true, isTwin_iff]
     constructor
     · intro h x
-      have hx := of_decide_eq_true (h _ (ofFn_mem_tuples hcap1 hcap x))
+      have hx := of_decide_eq_true (h _ (ofFn_mem_tuples hcap x))
       simpa only [Function.comp_apply, decodeTupleCol, swapVals_ofFn] using hx.symm
     · intro h ds hds
-      obtain ⟨hds_len, hds_lt⟩ := (mem_tuplesOfLenCapped_iff hcap1 hcap).mp hds
+      obtain ⟨hds_len, hds_lt⟩ := (mem_tuplesOfLenCapped_iff hcap).mp hds
       let x : Fin d → Fin v :=
         fun i => ⟨ds[i.val]'(hds_len ▸ i.isLt), hds_lt _ (List.getElem_mem _)⟩
       have hx_eq : (List.ofFn fun i : Fin d => (x i).val) = ds :=
@@ -524,16 +537,16 @@ private theorem wlKStepSig_eq_iff {v d cap : ℕ} (cols : List ℕ) (x y : Fin d
         listSetCoord_ofFn (j := fj) (z := y fi)]
       exact h3 fi fj
 
-private theorem wlKStep_eq_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+private theorem wlKStep_eq_iff {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (cols : List ℕ) (x y : Fin d → Fin v) :
     decodeTupleCol v d cap (wlKStepCapped v d cap cols) x =
       decodeTupleCol v d cap (wlKStepCapped v d cap cols) y ↔
     wlKStepSig v d (tuplesOfLenCapped v d cap) cols (List.ofFn fun i => (x i).val) =
       wlKStepSig v d (tuplesOfLenCapped v d cap) cols (List.ofFn fun i => (y i).val) := by
   dsimp only [wlKStepCapped, compressRanks]
-  rw [List.map_map, decode_map_tuples hcap1 hcap, decode_map_tuples hcap1 hcap]
-  exact idxOf_rankList_eq_iff (List.mem_map_of_mem (ofFn_mem_tuples hcap1 hcap x))
-    (List.mem_map_of_mem (ofFn_mem_tuples hcap1 hcap y))
+  rw [List.map_map, decode_map_tuples hcap, decode_map_tuples hcap]
+  exact idxOf_rankList_eq_iff (List.mem_map_of_mem (ofFn_mem_tuples hcap x))
+    (List.mem_map_of_mem (ofFn_mem_tuples hcap y))
 
 private theorem comp_eq_of_swap_and_update {V : Type*} {d : ℕ} {c : (Fin d → V) → ℕ}
     (hswap : ∀ {x y}, c x = c y → ∀ i j : Fin d, c (x ∘ Equiv.swap i j) = c (y ∘ Equiv.swap i j))
@@ -582,16 +595,16 @@ private theorem comp_eq_of_swap_and_update {V : Type*} {d : ℕ} {c : (Fin d →
       rw [hupd x, hupd y]
       exact hproj (ih _ hcard_lt τ' rfl) a b
 
-private theorem wlKInit_eq_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+private theorem wlKInit_eq_iff {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (initCols : List ℕ) {x y : Fin d → Fin v}
     (h : decodeTupleCol v d cap (wlKInitCapped v d cap initCols) x =
       decodeTupleCol v d cap (wlKInitCapped v d cap initCols) y) :
     decodeTupleCol v d cap initCols x = decodeTupleCol v d cap initCols y ∧
       ∀ i j : Fin d, x i = x j ↔ y i = y j := by
   dsimp only [wlKInitCapped, compressRanks] at h
-  rw [List.map_map, decode_map_tuples hcap1 hcap, decode_map_tuples hcap1 hcap] at h
-  have hsig := (idxOf_rankList_eq_iff (List.mem_map_of_mem (ofFn_mem_tuples hcap1 hcap x))
-    (List.mem_map_of_mem (ofFn_mem_tuples hcap1 hcap y))).mp h
+  rw [List.map_map, decode_map_tuples hcap, decode_map_tuples hcap] at h
+  have hsig := (idxOf_rankList_eq_iff (List.mem_map_of_mem (ofFn_mem_tuples hcap x))
+    (List.mem_map_of_mem (ofFn_mem_tuples hcap y))).mp h
   have hcons := List.cons.inj hsig
   refine ⟨hcons.1, fun i j => ?_⟩
   have hget := congrArg (fun l => l.getD (i.val * d + j.val) 0) hcons.2
@@ -602,7 +615,7 @@ private theorem wlKInit_eq_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d
   simp only [List.getElem_ofFn, Fin.val_inj, decide_eq_true_eq] at hget
   split_ifs at hget <;> simp_all
 
-private theorem wlKStep_iter_refines {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+private theorem wlKStep_iter_refines {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (cols : List ℕ) :
     ∀ r {x y : Fin d → Fin v},
       decodeTupleCol v d cap ((wlKStepCapped v d cap)^[r] cols) x =
@@ -611,8 +624,8 @@ private theorem wlKStep_iter_refines {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap :
   | 0, _, _, h => h
   | r + 1, x, y, h => by
     rw [Function.iterate_succ_apply'] at h
-    exact wlKStep_iter_refines hcap1 hcap cols r
-      ((wlKStepSig_eq_iff _ x y).mp ((wlKStep_eq_iff hcap1 hcap _ x y).mp h)).1
+    exact wlKStep_iter_refines hcap cols r
+      ((wlKStepSig_eq_iff _ x y).mp ((wlKStep_eq_iff hcap _ x y).mp h)).1
 
 private theorem perm_vecs_of_ker_eq {v d : ℕ} {f g : (Fin d → Fin v) → ℕ}
     (hker : ∀ a b, g a = g b ↔ f a = f b) {x y : Fin d → Fin v}
@@ -653,23 +666,23 @@ private theorem perm_vecs_of_ker_eq {v d : ℕ} {f g : (Fin d → Fin v) → ℕ
 
 /-- One further `wlKStepCapped` round after untruncated `wlKStabilizeCapped` induces the exact same
 tuple partition (analogous to `WL2PolyTime.wl2Step_wl2Stabilize_eq_iff`). -/
-theorem wlKStepCapped_wlKStabilizeCapped_eq_iff {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+theorem wlKStepCapped_wlKStabilizeCapped_eq_iff {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (initCols : List ℕ) (x y : Fin d → Fin v) :
     decodeTupleCol v d cap (wlKStepCapped v d cap (wlKStabilizeCapped v d cap initCols)) x =
       decodeTupleCol v d cap (wlKStepCapped v d cap (wlKStabilizeCapped v d cap initCols)) y ↔
     decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols) x =
       decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols) y := by
-  refine ⟨fun h => ((wlKStepSig_eq_iff _ x y).mp ((wlKStep_eq_iff hcap1 hcap _ x y).mp h)).1,
+  refine ⟨fun h => ((wlKStepSig_eq_iff _ x y).mp ((wlKStep_eq_iff hcap _ x y).mp h)).1,
     fun hxy => ?_⟩
   have : Nonempty (Fin d → Fin v) := ⟨x⟩
   set N := v ^ d
   have hmin : min (tuplesOfLenCapped v d cap).length cap = N := by
-    rw [length_tuplesOfLenCapped hcap1 hcap]
+    rw [length_tuplesOfLenCapped hcap]
     exact Nat.min_eq_left hcap
   let f (r : ℕ) : (Fin d → Fin v) → ℕ :=
     decodeTupleCol v d cap ((wlKStepCapped v d cap)^[r] (wlKInitCapped v d cap initCols))
   have href : ∀ r, Setoid.ker (f (r + 1)) ≤ Setoid.ker (f r) := fun r a b h =>
-    ((wlKStepSig_eq_iff _ a b).mp ((wlKStep_eq_iff hcap1 hcap _ a b).mp
+    ((wlKStepSig_eq_iff _ a b).mp ((wlKStep_eq_iff hcap _ a b).mp
       (by simpa [f, Function.iterate_succ_apply'] using h))).1
   have hex : ∃ m < N, Setoid.ker (f (m + 1)) = Setoid.ker (f m) := by
     by_contra! hne
@@ -692,9 +705,9 @@ theorem wlKStepCapped_wlKStabilizeCapped_eq_iff {v d cap : ℕ} (hcap1 : 1 ≤ c
     | succ k _ ih =>
       refine le_antisymm ((href k).trans ih.le) fun a b hab => ?_
       have heq : ∀ u w, f k u = f k w ↔ f m u = f m w := fun u w => Setoid.ext_iff.mp ih u w
-      obtain ⟨h1, h2, h3, h4⟩ := (wlKStepSig_eq_iff _ a b).mp ((wlKStep_eq_iff hcap1 hcap _ a b).mp
+      obtain ⟨h1, h2, h3, h4⟩ := (wlKStepSig_eq_iff _ a b).mp ((wlKStep_eq_iff hcap _ a b).mp
         (by simpa [f, Function.iterate_succ_apply'] using hmfix.symm.le hab))
-      have hstep := (wlKStep_eq_iff hcap1 hcap _ a b).mpr ((wlKStepSig_eq_iff _ a b).mpr
+      have hstep := (wlKStep_eq_iff hcap _ a b).mpr ((wlKStepSig_eq_iff _ a b).mpr
         ⟨(heq _ _).mpr h1, fun i j => (heq _ _).mpr (h2 i j),
           fun i j => (heq _ _).mpr (h3 i j), perm_vecs_of_ker_eq heq h4⟩)
       simpa [f, Function.iterate_succ_apply'] using hstep
@@ -704,23 +717,23 @@ theorem wlKStepCapped_wlKStabilizeCapped_eq_iff {v d cap : ℕ} (hcap1 : 1 ≤ c
     hfix.symm.le (by simpa [f, wlKStabilizeCapped, hmin] using hxy)
 
 /-- Untruncated `wlKStabilizeCapped` refines the input tuple coloring. -/
-theorem wlKStabilizeCapped_refines {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+theorem wlKStabilizeCapped_refines {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (initCols : List ℕ) {x y : Fin d → Fin v}
     (h : decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols) x =
       decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols) y) :
     decodeTupleCol v d cap initCols x = decodeTupleCol v d cap initCols y :=
-  (wlKInit_eq_iff hcap1 hcap initCols (wlKStep_iter_refines hcap1 hcap _ _ h)).1
+  (wlKInit_eq_iff hcap initCols (wlKStep_iter_refines hcap _ _ h)).1
 
 /-- Untruncated `wlKStabilizeCapped` produces a `d`-ary coherent configuration (`IsCoherent`). -/
-theorem isCoherent_wlKStabilizeCapped {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+theorem isCoherent_wlKStabilizeCapped {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (initCols : List ℕ) :
     IsCoherent (decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols)) := by
   set W := wlKStabilizeCapped v d cap initCols
   have hall {x y : Fin d → Fin v} (h : decodeTupleCol v d cap W x = decodeTupleCol v d cap W y) :=
-    (wlKStepSig_eq_iff W x y).mp ((wlKStep_eq_iff hcap1 hcap W x y).mp
-      ((wlKStepCapped_wlKStabilizeCapped_eq_iff hcap1 hcap initCols x y).mpr h))
+    (wlKStepSig_eq_iff W x y).mp ((wlKStep_eq_iff hcap W x y).mp
+      ((wlKStepCapped_wlKStabilizeCapped_eq_iff hcap initCols x y).mpr h))
   refine IsCoherent.of_card_filter
-    ⟨fun h => (wlKInit_eq_iff hcap1 hcap initCols (wlKStep_iter_refines hcap1 hcap _ _ h)).2,
+    ⟨fun h => (wlKInit_eq_iff hcap initCols (wlKStep_iter_refines hcap _ _ h)).2,
       fun h τ => comp_eq_of_swap_and_update (c := decodeTupleCol v d cap W)
         (fun h' => (hall h').2.1) (fun h' => (hall h').2.2.1) h τ⟩
     fun {x y} h r => ?_
@@ -764,7 +777,7 @@ private theorem tupleWLColoring_eq_of_isCoherent {v d : ℕ} {c W : (Fin d → F
                 congrArg Finset.val (Finset.map_univ_equiv e)
             rw [hmv]
 
-private theorem wlK_round_eq_of_stableTupleWL {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+private theorem wlK_round_eq_of_stableTupleWL {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (initCols : List ℕ) :
     ∀ r {a b : Fin d → Fin v},
       stableTupleWL (decodeTupleCol v d cap initCols) a =
@@ -774,9 +787,9 @@ private theorem wlK_round_eq_of_stableTupleWL {v d cap : ℕ} (hcap1 : 1 ≤ cap
   | 0, a, b, hab => by
     have hcoh := isCoherent_stableTupleWL (decodeTupleCol v d cap initCols)
     dsimp only [Function.iterate_zero_apply, wlKInitCapped, compressRanks]
-    rw [List.map_map, decode_map_tuples hcap1 hcap, decode_map_tuples hcap1 hcap]
-    refine (idxOf_rankList_eq_iff (List.mem_map_of_mem (ofFn_mem_tuples hcap1 hcap a))
-      (List.mem_map_of_mem (ofFn_mem_tuples hcap1 hcap b))).mpr ?_
+    rw [List.map_map, decode_map_tuples hcap, decode_map_tuples hcap]
+    refine (idxOf_rankList_eq_iff (List.mem_map_of_mem (ofFn_mem_tuples hcap a))
+      (List.mem_map_of_mem (ofFn_mem_tuples hcap b))).mpr ?_
     dsimp only [wlKInitSig]
     refine congrArg₂ List.cons (stableTupleWL_refines _ hab)
       (congrArg List.flatten (List.map_congr_left fun i hi => List.map_congr_left fun j hj => ?_))
@@ -789,8 +802,8 @@ private theorem wlK_round_eq_of_stableTupleWL {v d cap : ℕ} (hcap1 : 1 ≤ cap
       rfl rfl
   | r + 1, a, b, hab => by
     have hcoh := isCoherent_stableTupleWL (decodeTupleCol v d cap initCols)
-    have ih {u w} := wlK_round_eq_of_stableTupleWL hcap1 hcap initCols r (a := u) (b := w)
-    rw [Function.iterate_succ_apply', wlKStep_eq_iff hcap1 hcap, wlKStepSig_eq_iff]
+    have ih {u w} := wlK_round_eq_of_stableTupleWL hcap initCols r (a := u) (b := w)
+    rw [Function.iterate_succ_apply', wlKStep_eq_iff hcap, wlKStepSig_eq_iff]
     refine ⟨ih hab, fun i j => ih (hcoh.comp hab (Equiv.swap i j)), fun i j => ?_, ?_⟩
     · have hpr := hcoh.comp hab (Function.update id j i)
       have hc (w : Fin d → Fin v) : w ∘ Function.update id j i = Function.update w j (w i) :=
@@ -817,10 +830,10 @@ private theorem wlK_round_eq_of_stableTupleWL {v d cap : ℕ} (hcap1 : 1 ≤ cap
         exact ih (by simpa only [cvec_apply] using (congrFun (he z) ⟨j, by simpa using hj⟩).symm)
       exact hEq ▸ hpe.map _
 
-/-- **Exact kernel equivalence with `stableTupleWL`**: when `1 ≤ cap` and `v ^ d ≤ cap`, two
+/-- **Exact kernel equivalence with `stableTupleWL`**: when `v ^ d ≤ cap`, two
 tuples receive equal colors from `wlKStabilizeCapped` iff they receive equal colors from
 `CoherentConfig.stableTupleWL`. -/
-theorem wlKStabilizeCapped_ker_eq_stableTupleWL {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap : v ^ d ≤ cap)
+theorem wlKStabilizeCapped_ker_eq_stableTupleWL {v d cap : ℕ} (hcap : v ^ d ≤ cap)
     (initCols : List ℕ) (x y : Fin d → Fin v) :
     decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols) x =
       decodeTupleCol v d cap (wlKStabilizeCapped v d cap initCols) y ↔
@@ -828,9 +841,9 @@ theorem wlKStabilizeCapped_ker_eq_stableTupleWL {v d cap : ℕ} (hcap1 : 1 ≤ c
       stableTupleWL (decodeTupleCol v d cap initCols) y :=
   ⟨fun h => by
       rw [stableTupleWL_eq]
-      exact tupleWLColoring_eq_of_isCoherent (isCoherent_wlKStabilizeCapped hcap1 hcap initCols)
-        (wlKStabilizeCapped_refines hcap1 hcap initCols) _ h,
-    wlK_round_eq_of_stableTupleWL hcap1 hcap initCols _⟩
+      exact tupleWLColoring_eq_of_isCoherent (isCoherent_wlKStabilizeCapped hcap initCols)
+        (wlKStabilizeCapped_refines hcap initCols) _ h,
+    wlK_round_eq_of_stableTupleWL hcap initCols _⟩
 
 private theorem pad1List_map_val {v d : ℕ} (xs : List (Fin v)) (u : Fin v) :
     pad1List d (xs.map Fin.val) u.val = List.ofFn fun i : Fin d => (pad1 d xs u i).val := by
@@ -921,11 +934,11 @@ private theorem isNonCliqueOn_skel2_iff {v d cap : ℕ} (W : List ℕ) (xs : Lis
     exact hne.symm
 
 /-- Exact characterization of `goodListCapped` in terms of `CoherentConfig.DesignGood`. -/
-theorem mem_goodListCapped_iff {v d cap t₂ : ℕ} (hv : 1 ≤ v) (hcap : v ^ d ≤ cap)
+theorem mem_goodListCapped_iff {v d cap t₂ : ℕ} (hcap : v ^ d ≤ cap)
     (W : List ℕ) (xs : List (Fin v)) :
     xs.map Fin.val ∈ goodListCapped v d cap t₂ W ↔
       xs.length < d ∧ DesignGood (decodeTupleCol v d cap W) t₂ xs := by
-  rw [goodListCapped, List.mem_filter, mem_tuplesLtCapped_iff hv hcap, List.length_map]
+  rw [goodListCapped, List.mem_filter, mem_tuplesLtCapped_iff hcap, List.length_map]
   have hlt_all : ∀ a ∈ xs.map Fin.val, a < v := fun _ ha =>
     let ⟨u, _, hu⟩ := List.mem_map.mp ha; hu ▸ u.isLt
   rw [and_iff_left hlt_all, designGood_iff]

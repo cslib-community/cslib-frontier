@@ -99,7 +99,7 @@ private theorem erase_eq_filter_ne_of_nodup {α : Type*} [DecidableEq α] {l : L
 
 /-- Exact semantic faithfulness and invariant preservation for `baseEnumStep` (`kind = 2`). -/
 theorem baseEnumStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
-    (hinv : BipFrameInv t fr wraps) {ep er : List ℕ} (her_nd : er.Nodup)
+    (hinv : BipFrameInv t fr wraps) {ep er : List ℕ}
     (hperm : (ep ++ er).Perm (List.range fr.cells.length)) :
     let out := baseEnumStep fr wraps ep er
     out.failed = false ∧
@@ -109,6 +109,7 @@ theorem baseEnumStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
       (∀ ch ∈ out.children, ch.kind = 2 ∧ ch.bip = fr ∧ ch.wraps = wraps ∧
         ch.enumRest.Nodup ∧ (ch.enumPrefix ++ ch.enumRest).Perm (List.range fr.cells.length) ∧
         ch.enumRest.length < er.length) := by
+  have her_nd : er.Nodup := (List.nodup_append.mp (hperm.nodup_iff.mpr List.nodup_range)).2.1
   dsimp only [baseEnumStep]
   cases er with
   | nil =>
@@ -464,10 +465,10 @@ theorem sojStepFrame_sound {m t : ℕ} {f : SoJStackFrame} (hf : SoJFrameInv m t
           exact Prod.Lex.left _ _ (by decide)⟩
     · by_cases h2 : f.kind = 2
       · simp only [SoJFrameInv, h2, ↓reduceIte] at hf
-        obtain ⟨hdeg, hinv, hnd, hpm⟩ := hf
+        obtain ⟨hdeg, hinv, _, hpm⟩ := hf
         subst hdeg
         rw [ite_eq_right (by simp [h0]), ite_eq_right (by simp [h1])]
-        obtain ⟨hfl, hne, hlv, hch⟩ := baseEnumStep_spec hinv hnd hpm
+        obtain ⟨hfl, hne, hlv, hch⟩ := baseEnumStep_spec hinv hpm
         refine ⟨hfl, hne, fun leaf hleaf =>
             let h := hlv leaf hleaf; ⟨h.2, fun hj => by simp [hj] at h⟩,
           fun ch hch' => ?_⟩
