@@ -43,7 +43,7 @@ public structure Complete (Γ : Set (Ineq V)) (σ : A → B → V → Bool) : Pr
 /-- A line of a CP proof whose slack on the independent assignments is f. -/
 @[expose] public def Fact (Γ : Set (Ineq V)) (σ : A → B → V → Bool)
     (s : ℕ) (f : A → B → ℤ) :=
-  ∃ L, DerivableInSize Γ L s ∧ ∀ a b, L.lhs (σ a b) - L.bound = f a b
+  ∃ L, DerivableInSize Γ L s ∧ ∀ a b, L.slack (σ a b) = f a b
 
 public theorem Complete.mono (h : Complete Γ σ) (sub : Γ ⊆ Δ) : Complete Δ σ := by
   refine ⟨fun L ok => ?_, h.left, h.right⟩
@@ -65,13 +65,10 @@ public theorem Fact.add (h : Fact Γ σ s u) (g : Fact Γ σ t v) :
     Fact Γ σ (s + t + 1) (fun a b => u a b + v a b) := by
   obtain ⟨L, p, a⟩ := h
   obtain ⟨M, q, b⟩ := g
-  refine ⟨_, p.add q, fun x y => ?_⟩
-  dsimp only
-  rw [Ineq.lhs_add, Ineq.bound_add, ← a x y, ← b x y]
-  omega
+  exact ⟨_, p.add q, fun x y => by rw [Ineq.slack_add, a, b]⟩
 
 public theorem Fact.zero (h : Complete Γ σ) : Fact Γ σ 3 (fun _ _ => 0) :=
-  ⟨0, h.valid _ (by simp [Ineq.Holds]), by simp⟩
+  ⟨0, h.valid _ (by simp [Ineq.Holds]), by simp [Ineq.slack]⟩
 
 public theorem Fact.scale (h : Fact Γ σ s u) (ok : Complete Γ σ) (d : ℕ) :
     Fact Γ σ (s + 3) (fun x y => (d : ℤ) * u x y) := by
@@ -81,7 +78,8 @@ public theorem Fact.scale (h : Fact Γ σ s u) (ok : Complete Γ σ) (d : ℕ) :
   obtain ⟨L, pr, eq⟩ := h
   refine ⟨_, (pr.smul d (by omega)).mono (by omega), fun x y => ?_⟩
   dsimp only
-  rw [Ineq.lhs_nsmul, Ineq.bound_nsmul, nsmul_eq_mul, ← eq x y, mul_sub]
+  rw [← eq x y]
+  simp only [Ineq.slack, Ineq.lhs_nsmul, Ineq.bound_nsmul, nsmul_eq_mul, mul_sub]
 
 public theorem Fact.sum {ι : Type} (ok : Complete Γ σ) (S : Finset ι) (f : ι → A → B → ℤ)
     (h : ∀ i ∈ S, Fact Γ σ s (f i)) :
@@ -90,7 +88,7 @@ public theorem Fact.sum {ι : Type} (ok : Complete Γ σ) (S : Finset ι) (f : �
   have proof := (ok.valid 0 (by simp [Ineq.Holds])).add_sum S.attach fun i _ => pr i
   rw [card_attach] at proof
   refine ⟨_, proof, fun a b => ?_⟩
-  simp only [zero_add, Ineq.lhs_sum, Ineq.bound_sum, ← sum_sub_distrib, val]
+  simp only [zero_add, Ineq.slack_sum, val]
   exact sum_attach S fun i => f i a b
 
 public theorem Fact.refute (h : Fact Γ σ s u) (ok : Complete Γ σ)
@@ -102,6 +100,7 @@ public theorem Fact.refute (h : Fact Γ σ s u) (ok : Complete Γ σ)
     rw [Ineq.Holds, Ineq.bound_sub, Ineq.bound_contra]
     have := eq a b
     have := bad a b
+    unfold Ineq.slack at *
     omega)
   simpa [RefutableInSize, add_comm L] using pr.add neg
 
@@ -122,7 +121,7 @@ public theorem Fact.save (h : Fact Γ σ s u)
 /-- A line which is negative whenever a Boolean difference is negative
 yields that difference by adding a valid inequality and rounding once. -/
 public theorem Fact.force (h : Fact Γ σ s u)
-    (ok : Complete Γ σ) (G : Ineq V) (eq : ∀ a b, G.lhs (σ a b) - G.bound = v a b)
+    (ok : Complete Γ σ) (G : Ineq V) (eq : ∀ a b, G.slack (σ a b) = v a b)
     (lo : ∀ a b, -1 ≤ v a b) (bad : ∀ a b, v a b < 0 → u a b < 0) :
     Fact Γ σ (s + 5) v := by
   obtain ⟨L, pr, val⟩ := h
@@ -138,7 +137,7 @@ public theorem Fact.force (h : Fact Γ σ s u)
         rw [Ineq.lhs_eq_finsuppSum]
         exact sum_le_sum fun i _ => by cases e : σ a b i <;> simp [e, le_abs_self]
       have := neg_le_abs L.bound
-      rw [← val a b]
+      rw [← val a b, Ineq.slack]
       unfold d
       push_cast
       omega
@@ -157,7 +156,8 @@ public theorem Fact.force (h : Fact Γ σ s u)
       Ineq.lhs_contra, mul_zero] at H
     rw [Ineq.Holds, Ineq.bound_sub, show T.bound = _ from Ineq.bound_sub _ _,
       Ineq.bound_nsmul, Ineq.bound_nsmul, Ineq.bound_contra, nsmul_eq_mul, nsmul_eq_mul]
-    rw [← val a b, ← eq a b, mul_sub] at step
+    rw [← val a b, ← eq a b] at step
+    simp only [Ineq.slack, mul_sub] at step
     linarith
   have get := pr.add (ok.valid (T - L) valid)
   rw [add_comm, sub_add_cancel] at get
@@ -226,7 +226,7 @@ public theorem Equal.test (h : Equal Γ σ s f g) (ok : Complete Γ σ) (d : ℤ
   obtain ⟨l, hl⟩ := ok.right q
   constructor
   · refine h.1.force ok (Ineq.nonneg i + Ineq.leOne l + Ineq.contra)
-      (fun x y => by simp [hi, hl, sub_eq_add_neg]) ?_ ?_
+      (fun x y => by simp [Ineq.slack, hi, hl, sub_eq_add_neg]) ?_ ?_
     · intro x y
       dsimp only
       cases p x <;> cases q y <;> decide
@@ -237,7 +237,7 @@ public theorem Equal.test (h : Equal Γ σ s f g) (ok : Complete Γ σ) (d : ℤ
       cases e : p x <;> cases e' : q y <;> simp [e, e'] at h₁ h₂ ⊢
       omega
   · refine h.2.force ok (Ineq.nonneg l + Ineq.leOne i + Ineq.contra)
-      (fun x y => by simp [hi, hl, sub_eq_add_neg]) ?_ ?_
+      (fun x y => by simp [Ineq.slack, hi, hl, sub_eq_add_neg]) ?_ ?_
     · intro x y
       dsimp only
       cases p x <;> cases q y <;> decide
