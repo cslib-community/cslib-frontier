@@ -45,10 +45,11 @@ register_result "dong-roth-su-tradeoff-functions" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
-    (not human review) by tholop-source-fdp-gaussian-dp at commit \
-    aa44699b91110d1394c3a8b7527b4d1ce2d700e5 (full 6-point audit report embedded in PR body): \
-    SOURCE PASS against Jinshuo Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential \
-    Privacy, arXiv:1905.02383v3 (May 30, 2019; 86 pages; SHA-256 \
+    (not human review) by tholop-source-fdp-gaussian-dp / tholop-source-24186-r2 on PR #24186 \
+    at commit 3925ee11fb5809049c4164ef40efb9fe6c81094a \
+    (https://github.com/cslib-community/cslib-frontier/pull/24186): SOURCE PASS against Jinshuo \
+    Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential Privacy, arXiv:1905.02383v3 \
+    (May 30, 2019; 86 pages; SHA-256 \
     e14c6e526a925687f31d2c0553a7797d150d842fea651ec8028929c0048f39da; §§2.1, 2.3–2.4 & Apps. A, \
     D, printed pp. 6–8, 10–11, 33–38, 50), opening tradeOff, IsTradeOffFunction, tradeOffInv, \
     IsSymmetricTradeOff, approxDPTradeOff, tradeOffConj, and tradeOffComp; published JRSS-B \
@@ -97,10 +98,11 @@ register_result "dong-roth-su-gaussian-tradeoff" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
-    (not human review) by tholop-source-fdp-gaussian-dp at commit \
-    aa44699b91110d1394c3a8b7527b4d1ce2d700e5 (full 6-point audit report embedded in PR body): \
-    SOURCE PASS against Jinshuo Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential \
-    Privacy, arXiv:1905.02383v3 (May 30, 2019; 86 pages; SHA-256 \
+    (not human review) by tholop-source-fdp-gaussian-dp / tholop-source-24186-r2 on PR #24186 \
+    at commit 3925ee11fb5809049c4164ef40efb9fe6c81094a \
+    (https://github.com/cslib-community/cslib-frontier/pull/24186): SOURCE PASS against Jinshuo \
+    Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential Privacy, arXiv:1905.02383v3 \
+    (May 30, 2019; 86 pages; SHA-256 \
     e14c6e526a925687f31d2c0553a7797d150d842fea651ec8028929c0048f39da; §§2.2, 2.4–2.5, 3.1 & \
     Apps. A, C–D, printed pp. 8–9, 11–12, 15, 35–37, 39, 47–51), opening gaussianTradeOff, \
     gaussianDelta, tradeOff, IsSymmetricTradeOff, tradeOffConj, tradeOffComp, tradeOffGroup, and \
@@ -150,10 +152,11 @@ register_result "dong-roth-su-fdp-gaussian-dp" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
-    (not human review) by tholop-source-fdp-gaussian-dp at commit \
-    aa44699b91110d1394c3a8b7527b4d1ce2d700e5 (full 6-point audit report embedded in PR body): \
-    SOURCE PASS against Jinshuo Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential \
-    Privacy, arXiv:1905.02383v3 (May 30, 2019; 86 pages; SHA-256 \
+    (not human review) by tholop-source-fdp-gaussian-dp / tholop-source-24186-r2 on PR #24186 \
+    at commit 3925ee11fb5809049c4164ef40efb9fe6c81094a \
+    (https://github.com/cslib-community/cslib-frontier/pull/24186): SOURCE PASS against Jinshuo \
+    Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential Privacy, arXiv:1905.02383v3 \
+    (May 30, 2019; 86 pages; SHA-256 \
     e14c6e526a925687f31d2c0553a7797d150d842fea651ec8028929c0048f39da; §§2.1–2.5 & §3.1, \
     printed pp. 6–15), opening FDP, GaussianDP, gaussianMechanism, AdaptiveTranscript, \
     adaptiveCompose, Sensitivity, DifferentiallyPrivate, tradeOff, approxDPTradeOff, \
