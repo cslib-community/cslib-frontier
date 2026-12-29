@@ -1328,9 +1328,6 @@ private enc_structure encClosureInput : ClosureInput where
   u : encUnary,
   v : encUnary
 
-private theorem nat_le_of_encUnary_le {n m : ℕ} (h : (encUnary n).length ≤ m) : n ≤ m := by
-  enc_len at h
-
 private theorem computableInPolyTime_partitionClosure_raw :
     ComputableInPolyTime
       (fun inp : ClosureInput => partitionClosure inp.group inp.pts inp.labels inp.u inp.v)
@@ -1343,13 +1340,15 @@ private theorem computableInPolyTime_partitionClosure_raw :
       st.labels.length = inp.labels.length ∧ (∀ c ∈ st.labels, c ≤ L) ∧
         st.pending.length ≤ 1 + t * inp.group.gens.length ∧
         ∀ q ∈ st.pending, q.fst ≤ L ∧ q.snd ≤ L)
-    (fun inp => ⟨rfl, fun c hc => nat_le_of_encUnary_le
-        ((SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary)
-          inp.labels c hc).trans (encClosureInput_labels_length_le inp)),
+    (fun inp => ⟨rfl, fun c hc => by
+        have h := (SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary)
+          inp.labels c hc).trans (encClosureInput_labels_length_le inp)
+        enc_len at h,
       by simp only [List.length_singleton, zero_mul, Nat.add_zero, le_refl],
-      fun q hq => List.mem_singleton.1 hq ▸
-        ⟨nat_le_of_encUnary_le (encClosureInput_u_length_le inp),
-         nat_le_of_encUnary_le (encClosureInput_v_length_le inp)⟩⟩)
+      fun q hq => List.mem_singleton.1 hq ▸ by
+        have hu := encClosureInput_u_length_le inp
+        have hv := encClosureInput_v_length_le inp
+        exact ⟨by enc_len at hu, by enc_len at hv⟩⟩)
     (fun inp t st _ ⟨hlen, hcl, hplen, hpend⟩ => by
       refine ⟨(closeStep_labels_length inp.group st).trans hlen,
         closeStep_labels_mem_le inp.group st hcl, ?_⟩
