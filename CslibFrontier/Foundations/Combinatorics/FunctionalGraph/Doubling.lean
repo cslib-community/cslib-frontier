@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Order.Bounds.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Logic.Function.Iterate
 
 /-!
 # Pointer doubling

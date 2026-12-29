@@ -198,6 +198,11 @@ example : Encodes 1 oneInput.pres' (oneInput.succ' 1) oneInput.nthr oneEnds (fun
       rcases Sym2.eq_iff.1 hxy with ⟨h0, h1⟩ | ⟨h0, h1⟩ <;>
         exact absurd (h0.trans h1.symm) (by decide)
 
+-- Cleanup drops both entries of the internal edge. Relinking fixes an unstored entry
+-- even when both minima return the sentinel.
+example : oneInput.pres' 1 = 0 ∧ oneInput.up 1 1 = 2 ∧ oneInput.wrap 1 1 = 2 ∧
+    oneInput.succ' 1 1 = 1 := by decide
+
 -- Two equally light edges at a common vertex both pass the cutoff at rank one.
 private def tied : Input :=
   { oneInput with
