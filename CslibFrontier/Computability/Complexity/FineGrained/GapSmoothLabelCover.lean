@@ -55,7 +55,7 @@ theorem gapSmoothLabelCover_power_lower_bounds (t : ℕ) {k : ℕ} (hk : 0 < k)
     (false, fun _ : Fin 6 => false) (true, fun _ => false) (by decide)
     (encProd encBool (encPi encBool)) (ε := 1 / 2 ^ 61) (by norm_num) t hk
   rw [labelCover_smooth_logAlphabet_selectedAlphabet,
-    show Fintype.card SelectedAlphabet = 128 by simp [SelectedAlphabet], ← pow_mul 128 2 t,
+    ConstraintGraph.card_alphabet_composeSelected, ← pow_mul 128 2 t,
     show (1 - (1 / 2 ^ 61 / 2 : ℝ) ^ 3 / 6000) = 1 - 1 / (6000 * 2 ^ 186) by norm_num]
     at hy hn
   let degree := (t + 1) * k

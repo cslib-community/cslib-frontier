@@ -278,7 +278,8 @@ theorem labelCover_smooth_logAlphabet_selectedAlphabet (t : ℕ) :
     Real.logb 2 (Fintype.card (Fin (t + 1) → SelectedAlphabet × SelectedAlphabet) *
       Fintype.card ((Fin t → SelectedAlphabet × SelectedAlphabet) × SelectedAlphabet)) =
       28 * (t : ℝ) + 21 := by
-  have hc : Fintype.card SelectedAlphabet = 2 ^ 7 := by simp [SelectedAlphabet]
+  have hc : Fintype.card SelectedAlphabet = 2 ^ 7 := by
+    norm_num [ConstraintGraph.card_alphabet_composeSelected]
   rw [show (Fintype.card (Fin (t + 1) → SelectedAlphabet × SelectedAlphabet) : ℝ) *
       Fintype.card ((Fin t → SelectedAlphabet × SelectedAlphabet) × SelectedAlphabet) =
       (2 : ℝ) ^ (28 * t + 21) by
@@ -309,7 +310,7 @@ theorem GapSmoothLabelCover_npHard_pow (t : ℕ) {k : ℕ} (hk : 0 < k) :
     (false, fun _ : Fin 6 => false) (true, fun _ : Fin 6 => false) (by decide)
     (encProd encBool (encPi encBool)) (ε := 1 / 2 ^ 61) (by norm_num) t hk
   rw [labelCover_smooth_logAlphabet_selectedAlphabet,
-    show Fintype.card SelectedAlphabet = 128 by simp [SelectedAlphabet], ← pow_mul 128 2 t,
+    ConstraintGraph.card_alphabet_composeSelected, ← pow_mul 128 2 t,
     show (1 - (1 / 2 ^ 61 / 2 : ℝ) ^ 3 / 6000) = 1 - 1 / (6000 * 2 ^ 186) by norm_num] at hred
   convert GapTwoCSP_npHard.trans hred
 
