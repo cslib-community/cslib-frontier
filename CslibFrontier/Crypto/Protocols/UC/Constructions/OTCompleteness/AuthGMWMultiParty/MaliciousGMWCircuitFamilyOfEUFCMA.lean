@@ -54,6 +54,12 @@ holds for the execution-capped `Computational.Profile.execCut` target
   `maliciousGMWCircuitFamilyOfEUFCMA_emulatesOn_execCut_of_syncBarrier_of_eufCma`:
   explicit-simulator witness and emulation into `maliciousGMWCircuitFamilyExecCutTarget` under
   `S.EUFCMA`.
+* `advantage_authGMWWordProtocolOfEUFCMA_le_eufCma`,
+  `isQueryBounded_authGMWWordSlotSimsOfEUFCMA`,
+  `steadyAdversaryAdmissible_authGMWWordSlotSimsOfEUFCMA`,
+  `authGMWWordProtocolOfEUFCMA_isPPT`, `close_authGMWWordProtocolOfEUFCMA_of_eufCma`:
+  reusable authenticated-GMW layer bounds and certificates for outer `fAuthGMWWord`-hybrid
+  protocols.
 * `execCap_maliciousGMWCircuitFamilyProtocolOfEUFCMA_of_cost`,
   `isPPT_real_exec_maliciousGMWCircuitFamilyOfEUFCMA_of_cost`,
   `isPPT_ideal_exec_maliciousGMWCircuitFamilyOfEUFCMA_of_cost`: real execution cap and strict-PPT
@@ -315,7 +321,12 @@ private theorem advantage_multiHCom_le_eufCma (Z) (κ : ℕ) (z : List Bool) :
   exact (add_le_add (advantage_broadcast_le_eufCma S t _ hD _ _ κ z) (Finset.sum_le_sum fun _ _ =>
     (Game.advantage_self _).le)).trans_eq ((congrArg _ Finset.sum_const_zero).trans (add_zero _))
 
-private theorem advantage_authGMWWordProtocolOfEUFCMA_le_eufCma (Z) (κ : ℕ) (z : List Bool) :
+/-- Pointwise EUF-CMA bound for replacing both ideal broadcasts of `authGMWWordProtocolOfBCBitOT`
+by `DolevStrong.multiDSWordProtocolOfEUFCMA`, for every `n`, `t`, `cap`, unbounded environment `Z`,
+and static corruption set `D` with `D.card ≤ t ∨ D = Finset.univ`. -/
+theorem advantage_authGMWWordProtocolOfEUFCMA_le_eufCma
+    (Z : Environment n (AuthGMWInput n) AuthGMWOutput
+      (AuthGMWOfEUFCMARealQ n) (AuthGMWOfEUFCMARealR n)) (κ : ℕ) (z : List Bool) :
     advantage (authGMWWordProtocolOfEUFCMA S n t cap) (authGMWWordProtocolOfBCBitOT n cap)
       (dummyAdversary n _ _) (hetMultiHybridSim (authGMWWordSlotSimsOfEUFCMA S n t cap)) D Z κ z ≤
       authGMWEufCmaErr S t cap D Z κ z := by
@@ -391,22 +402,32 @@ private theorem isQueryBounded_hetMultiHybridSim {m : ℕ} {In Out NetQ NetR : T
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
 
 omit hD in
+/-- Each activation of `hetMultiHybridSim (authGMWWordSlotSimsOfEUFCMA S n t cap)` makes at most two
+external calls (private coins uncharged), for every `n`, `t`, `cap`, `D`, and `κ`. -/
+theorem isQueryBounded_authGMWWordSlotSimsOfEUFCMA (q : AuthGMWOfEUFCMARealQ n)
+    (s : (hetMultiHybridSim (In := AuthGMWInput n) (Out := AuthGMWOutput)
+      (NetQ := AuthGMWBCNetQ n) (NetR := AuthGMWNetR)
+      (authGMWWordSlotSimsOfEUFCMA S n t cap) κ D).State) :
+    ProbOracleComp.IsQueryBounded
+      (((hetMultiHybridSim (In := AuthGMWInput n) (Out := AuthGMWOutput)
+        (NetQ := AuthGMWBCNetQ n) (NetR := AuthGMWNetR)
+        (authGMWWordSlotSimsOfEUFCMA S n t cap) κ D).handle q).run s) 2 :=
+  have hdummy {X Y : Type} (r) (st : (dummyAdversary n X Y κ D).State) :
+      ProbOracleComp.IsQueryBounded (((dummyAdversary n X Y κ D).handle r).run st) 2 :=
+    (OracleComp.isCostBounded_run_lift _).mpr
+      ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_succ 1))
+  isQueryBounded_hetMultiHybridSim (κ := κ) (D := D) (Nat.le_succ 1)
+    (Fin.cases (isQueryBounded_multiDSWordSimOfEUFCMA S n t _ _ κ D)
+      (Fin.cases (isQueryBounded_hetMultiHybridSim (κ := κ) (D := D) (Nat.le_succ 1)
+        (Fin.cases (isQueryBounded_multiDSWordSimOfEUFCMA S n t _ _ κ D) fun _ => hdummy))
+        fun _ => hdummy)) q s
+
+omit hD in
 private theorem isQueryBounded_broadcastSim (q)
     (s : (maliciousGMWCircuitFamilyBroadcastSimOfEUFCMA S n t wIn wOut C κ D).State) :
     ProbOracleComp.IsQueryBounded
       (((maliciousGMWCircuitFamilyBroadcastSimOfEUFCMA S n t wIn wOut C κ D).handle q).run s)
       2 := by
-  have hdummy {X Y : Type} (r) (st : (dummyAdversary n X Y κ D).State) :
-      ProbOracleComp.IsQueryBounded (((dummyAdversary n X Y κ D).handle r).run st) 2 :=
-    (OracleComp.isCostBounded_run_lift _).mpr
-      ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_succ 1))
-  have hauth := isQueryBounded_hetMultiHybridSim (κ := κ) (D := D)
-    (In := AuthGMWInput n) (Out := AuthGMWOutput) (NetQ := AuthGMWBCNetQ n) (NetR := AuthGMWNetR)
-    (Sf := authGMWWordSlotSimsOfEUFCMA S n t (gmwCircuitFamilyCap n wIn wOut C)) (Nat.le_succ 1)
-    (Fin.cases (isQueryBounded_multiDSWordSimOfEUFCMA S n t _ _ κ D)
-      (Fin.cases (isQueryBounded_hetMultiHybridSim (κ := κ) (D := D) (Nat.le_succ 1)
-        (Fin.cases (isQueryBounded_multiDSWordSimOfEUFCMA S n t _ _ κ D) fun _ => hdummy))
-        fun _ => hdummy))
   rcases q with p | (u | u)
   · exact (OracleComp.isCostBounded_run_lift_map _).mpr
       ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_succ 1))
@@ -414,7 +435,9 @@ private theorem isQueryBounded_broadcastSim (q)
       ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_succ 1))
   · dsimp only [maliciousGMWCircuitFamilyBroadcastSimOfEUFCMA, hybridSim, hybridSimMachine,
       StateT.run, liftSubNet]
-    refine OracleComp.IsCostBounded.interpret ?_ ((hauth u s).bind fun _ => .pure _ 0)
+    refine OracleComp.IsCostBounded.interpret ?_
+      ((isQueryBounded_authGMWWordSlotSimsOfEUFCMA S t
+        (gmwCircuitFamilyCap n wIn wOut C) κ u s).bind fun _ => .pure _ 0)
     rintro (_ | _)
     · exact .query _
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
@@ -481,7 +504,10 @@ private theorem steady_multiHComSlotSims : ∀ j : Fin (pairCount n + 1), Steady
     (computable_multiHComBCCap n (ComputableInPolyTime.unary_to_binary.comp hcap)) (.const 1)
       (.const 1)) fun _ => steadyAdversaryAdmissible_dummy n _
 
-private theorem steady_authGMWSlotSims : ∀ j : Fin (pairCount n + 2), SteadyAdversaryAdmissible
+/-- Every slot simulator in `authGMWWordSlotSimsOfEUFCMA S n t cap` is `SteadyAdversaryAdmissible`
+for fixed `n ≥ 1`, `t`, and unary-to-unary polynomial-time `cap`. -/
+theorem steadyAdversaryAdmissible_authGMWWordSlotSimsOfEUFCMA :
+    ∀ j : Fin (pairCount n + 2), SteadyAdversaryAdmissible
     ((authGMWBCSubPartyPort n j).sum (authGMWOfBCBitOTSubBackPort n j))
     ((authGMWBCSubPartyPort n j).sum (authGMWOfEUFCMASubBackPort n j))
     (authGMWWordSlotSimsOfEUFCMA S n t cap j) :=
@@ -512,7 +538,9 @@ private theorem authGMW_subParty : ∀ j : Fin (pairCount n + 2), ComputableInPo
     (Fin.cases (WordPort.computable_partyIndex (multiHComIn n)) fun _ =>
       WordPort.computable_partyIndex hcomMulIn)
 
-private theorem authGMWWordProtocolOfEUFCMA_isPPT :
+/-- Uniform strict PPT of `authGMWWordProtocolOfEUFCMA S n t cap` for every signature scheme `S`,
+fixed `n ≥ 1` and `t`, and unary-to-unary polynomial-time `cap`. -/
+theorem authGMWWordProtocolOfEUFCMA_isPPT :
     (authGMWWordProtocolOfEUFCMA S n t cap).IsPPT (authGMWPartyPort n)
       ((authGMWBCNetPort n).hetMultiNet fun j =>
         (authGMWBCSubPartyPort n j).sum (authGMWOfEUFCMASubBackPort n j)) :=
@@ -568,7 +596,13 @@ private theorem close_multiHCom_of_eufCma {Z}
     (Fin.cases (close_broadcast_of_eufCma n eufCma hD (computable_multiHComBCCap n hbin) (.const 1))
       fun _ _ _ _ => Computational.Close.of_eval_eq fun _ _ => rfl)
 
-private theorem close_authGMW_of_eufCma {Z}
+/-- Computational closeness of `authGMWWordProtocolOfEUFCMA` to `authGMWWordProtocolOfBCBitOT`
+(with `hetMultiHybridSim (authGMWWordSlotSimsOfEUFCMA S n t cap)`) under `S.EUFCMA`, for fixed
+`n ≥ 1` and `t`, unary-to-unary polynomial-time `cap`, static corruption sets with
+`D.card ≤ t ∨ D = Finset.univ`, and strict-PPT `HasPolyRequestCost` environments. -/
+theorem close_authGMWWordProtocolOfEUFCMA_of_eufCma
+    {Z : Environment n (AuthGMWInput n) AuthGMWOutput
+      (AuthGMWOfEUFCMARealQ n) (AuthGMWOfEUFCMARealR n)}
     (hZ : Environment.IsPPT Z (authGMWPartyPort n) (authGMWOfEUFCMARealNetPort n))
     (hcost : HasPolyRequestCost (authGMWPartyPort n) (authGMWOfEUFCMARealNetPort n) Z) :
     Computational.Close (exec (authGMWWordProtocolOfEUFCMA S n t cap) (dummyAdversary n _ _) D Z)
@@ -576,7 +610,7 @@ private theorem close_authGMW_of_eufCma {Z}
         (hetMultiHybridSim (authGMWWordSlotSimsOfEUFCMA S n t cap)) D Z) := by
   have hbin := ComputableInPolyTime.unary_to_binary.comp hcap
   have hmulti := (computable_authGMWCaps_unary n hcap).1
-  have hs := steady_authGMWSlotSims S n t hcap
+  have hs := steadyAdversaryAdmissible_authGMWWordSlotSimsOfEUFCMA S n t hcap
   have hp := authGMW_subParty n
   exact close_composeHetFamily_of_cost D (nq₁ := authGMWOfEUFCMASubBackPort n)
     (WordPort.computable_partyIndex (authGMWInputPort n)) (fun j _ => hp j)
@@ -630,7 +664,8 @@ private theorem steadyAdversaryAdmissible_maliciousGMWCircuitFamilyBroadcastSimO
       (maliciousGMWCircuitFamilyBroadcastSimOfEUFCMA S n t wIn wOut C) :=
   .hybridSim (sfeFamilyPartyPort n) (WordPort.ofDecoder Decoder.unit Decoder.unit)
     (.hetMultiHybridSim (authGMWPartyPort n) (authGMWBCNetPort n) (authGMWBCSubPartyPort n)
-      (authGMWOfEUFCMASubBackPort n) (authGMWOfBCBitOTSubBackPort n) (steady_authGMWSlotSims S n t
+      (authGMWOfEUFCMASubBackPort n) (authGMWOfBCBitOTSubBackPort n)
+      (steadyAdversaryAdmissible_authGMWWordSlotSimsOfEUFCMA S n t
         (computableInPolyTime_gmwCircuitFamilyCap_unary n hwIn hC)))
 
 /-- Uniform strict PPT of the simulator, for every signature scheme and fixed `n ≥ 1` and `t`. -/
@@ -700,7 +735,7 @@ theorem maliciousGMWCircuitFamilyOfEUFCMA_execCut_witness_of_syncBarrier_of_eufC
   obtain ⟨hE, hEcost⟩ := absorb_outerHybrid n C hwIn hC (D := D) hZ₁
     (hasPolyRequestCost_absorbAdversary (sfeFamilyPartyPort n) port ctl
       hA.2.requestCostBounded D Z hZ.2.1)
-  have hbc := close_authGMW_of_eufCma n
+  have hbc := close_authGMWWordProtocolOfEUFCMA_of_eufCma n
     (computableInPolyTime_gmwCircuitFamilyCap_unary n hwIn hC) eufCma hZ.2.2 hE hEcost
   have hB : (maliciousGMWCircuitFamilyOfBCBitOTExecCutSource n ctl).Eligible ctl (compSim B A) :=
     have h := hA.2.compSim
