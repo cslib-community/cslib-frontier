@@ -240,13 +240,6 @@ theorem isKWiseSmallBias_card_iff {ε : ℝ} {X : PMF (ι → Bool)} :
 
 section Marginal
 
-omit [Fintype ι] [DecidableEq ι] in
-/-- Pulling back a bit string along an embedding `e : κ ↪ ι` maps the character of `S` to the
-character of `S.map e`. -/
-theorem chi_comp_embedding {κ : Type*} (e : κ ↪ ι) (S : Finset κ) (x : ι → Bool) :
-    chi ℝ S (x ∘ e) = chi ℝ (S.map e) x := by
-  simp [chi, prod_map]
-
 /-- Pulling back a distribution `X` on `ι → Bool` along an embedding `e : κ ↪ ι` maps the bias at
 `S` to the bias of `X` at `S.map e`. -/
 theorem bias_map_comp_embedding {κ : Type*} [Fintype κ] [DecidableEq κ]

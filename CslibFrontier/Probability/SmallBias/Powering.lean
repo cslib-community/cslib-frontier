@@ -89,14 +89,6 @@ def poweringBits (bits : F ≃+ BitString m) (n : ℕ) (s : BitString (2 * m)) :
 
 variable (bits : F ≃+ BitString m) {n : ℕ}
 
-omit [Fintype F] in
-/-- The character of `S` at a bit-string family `i ↦ ⟨bits (c r i), bits s⟩` is the sign of the
-inner product of `bits (∑ i ∈ S, c r i)` with `bits s`. -/
-theorem chi_dotProduct_bits {ι : Type*} (c : F → ι → F) (S : Finset ι) (r s : F) :
-    chi ℝ S (fun i => bits (c r i) ⬝ᵥ bits s) =
-      signVal (bits (∑ i ∈ S, c r i) ⬝ᵥ bits s) := by
-  rw [chi_eq_signVal_parityOn, parityOn_eq_sum, map_sum, sum_dotProduct]
-
 /-- The inner product of `bits a` with the bits of a uniformly random field element is unbiased
 unless `a = 0`. -/
 theorem expect_signVal_dotProduct [DecidableEq F] (a : F) :
@@ -116,7 +108,8 @@ theorem bias_dotProduct_bits {ι : Type*} [Fintype ι] [DecidableEq ι] [Decidab
     bias ((PMF.uniformOfFintype (F × F)).map fun s i => bits (c s.fst i) ⬝ᵥ bits s.snd) S =
       dens {r : F | ∑ i ∈ S, c r i = 0} := by
   rw [bias_uniformOfFintype_map, Fintype.expect_prod_type]
-  simp only [chi_dotProduct_bits, expect_signVal_dotProduct]
+  simp_rw [chi_eq_signVal_parityOn, parityOn_eq_sum, ← sum_dotProduct, ← map_sum,
+    expect_signVal_dotProduct]
   exact Fintype.expect_boole _
 
 /-- The bias of the powering space at `S` is the fraction of the roots of `∑_{i ∈ S} X ^ i` in

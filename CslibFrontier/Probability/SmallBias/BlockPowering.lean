@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SmallBias.Powering
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 
 /-!
@@ -209,6 +208,23 @@ theorem isSmallBias_blockPoweringPos (bits : F ≃+ BitString ℓ) {v : Fin ℓ 
   exact h
 
 omit [Fintype F] in
+/-- Transport a `(c / |F|)`-bias bound on a sample map `g : F × F → Fin n × Fin ℓ → Bool` to its
+`2 * ℓ`-bit-seed, `n * ℓ`-bit-output encoding via `poweringSeedEquiv` and `finProdFinEquiv.symm`. -/
+private theorem isSmallBias_blockPoweringBits_of_map (bits : F ≃+ BitString ℓ) {n : ℕ}
+    (g : F × F → Fin n × Fin ℓ → Bool) {c : ℝ}
+    (hg : ∀ [Fintype F], IsSmallBias (c / Fintype.card F) ((PMF.uniformOfFintype (F × F)).map g)) :
+    IsSmallBias (c / 2 ^ ℓ)
+      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map
+        fun s k => g (poweringSeedEquiv bits s) (finProdFinEquiv.symm k)) := by
+  obtain ⟨hF, hcard, hlaw⟩ := uniformOfFintype_map_comp_poweringSeedEquiv bits
+    ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ g)
+  have h := (@hg hF).map_comp_embedding finProdFinEquiv.symm.toEmbedding
+  rw [PMF.map_comp] at h
+  rw [show (fun s k => g (poweringSeedEquiv bits s) (finProdFinEquiv.symm k)) =
+      ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ g) ∘ poweringSeedEquiv bits from rfl, hlaw]
+  simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using h
+
+omit [Fintype F] in
 /-- **Bit-string combined `0..n-1` basis-block powering has bias at most `(n - 1) / 2 ^ ℓ`**
 [O'Donnell, Exercise 6.23(a)–(b)][ODonnell2014]: mapping uniform `2 * ℓ`-bit seeds through
 `blockPoweringBits bits v n` stretches `2 * ℓ` bits to `n * ℓ` bits with bias at most
@@ -216,16 +232,9 @@ omit [Fintype F] in
 theorem isSmallBias_blockPoweringBits (bits : F ≃+ BitString ℓ) {v : Fin ℓ → F}
     (hv : ∀ T : Finset (Fin ℓ), T.Nonempty → ∑ j ∈ T, v j ≠ 0) (n : ℕ) :
     IsSmallBias (((n - 1 : ℕ) : ℝ) / 2 ^ ℓ)
-      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringBits bits v n)) := by
-  obtain ⟨_, hcard, hlaw⟩ := uniformOfFintype_map_comp_poweringSeedEquiv bits
-    ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPowering bits v n)
-  have h := (isSmallBias_blockPowering bits hv (n := n)).map_comp_embedding
-    finProdFinEquiv.symm.toEmbedding
-  rw [PMF.map_comp] at h
-  rw [show blockPoweringBits bits v n =
-      ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPowering bits v n) ∘
-        poweringSeedEquiv bits from rfl, hlaw]
-  simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using h
+      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringBits bits v n)) :=
+  isSmallBias_blockPoweringBits_of_map bits (blockPowering bits v n)
+    (isSmallBias_blockPowering bits hv)
 
 omit [Fintype F] in
 /-- **Bit-string combined `0..n-1` basis-block powering has bias at most `2⁻ᵗ - 2⁻ˡ`**
@@ -247,16 +256,9 @@ omit [Fintype F] in
 theorem isSmallBias_blockPoweringPosBits (bits : F ≃+ BitString ℓ) {v : Fin ℓ → F}
     (hv : ∀ T : Finset (Fin ℓ), T.Nonempty → ∑ j ∈ T, v j ≠ 0) (n : ℕ) :
     IsSmallBias ((n : ℝ) / 2 ^ ℓ)
-      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringPosBits bits v n)) := by
-  obtain ⟨_, hcard, hlaw⟩ := uniformOfFintype_map_comp_poweringSeedEquiv bits
-    ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPoweringPos bits v n)
-  have h := (isSmallBias_blockPoweringPos bits hv (n := n)).map_comp_embedding
-    finProdFinEquiv.symm.toEmbedding
-  rw [PMF.map_comp] at h
-  rw [show blockPoweringPosBits bits v n =
-      ((fun x => x ∘ finProdFinEquiv.symm.toEmbedding) ∘ blockPoweringPos bits v n) ∘
-        poweringSeedEquiv bits from rfl, hlaw]
-  simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using h
+      ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (blockPoweringPosBits bits v n)) :=
+  isSmallBias_blockPoweringBits_of_map bits (blockPoweringPos bits v n)
+    (isSmallBias_blockPoweringPos bits hv)
 
 omit [Fintype F] in
 /-- **Bit-string literal Exercise 6.23(b) basis-block powering (`1..n` powers) has bias at most
