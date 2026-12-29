@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PRAM.JobStage
+public import CslibFrontier.Computability.PRAM.StageSpec
 public import CslibFrontier.Computability.PRAM.Tables
 import CslibFrontier.Computability.PRAM.IndexedRead
+import CslibFrontier.Computability.PRAM.JobStage
 
 /-!
 # Stages that fill tables from tables
@@ -180,9 +181,9 @@ structure StageSafe (w L steps registers : ℕ) (ρ : ι → ℕ → ℕ) (fs : 
   registers_le : ∀ f ∈ fs, ∀ x, (f.term x).registers ≤ registers
 
 /-- The view after a sequence of stages. -/
-@[expose] noncomputable def stagesView (ρ : ι → ℕ → ℕ) : List (List (Fill len)) → ι → ℕ → ℕ
-  | [] => ρ
-  | fs :: l => stagesView (stageView ρ fs) l
+@[expose] noncomputable def stagesView (ρ : ι → ℕ → ℕ) :
+    List (List (Fill len)) → ι → ℕ → ℕ :=
+  List.foldl stageView ρ
 
 /-- Every stage of the sequence can be run in the view it starts in. -/
 @[expose] def StagesSafe (w L steps registers : ℕ) (ρ : ι → ℕ → ℕ) :
@@ -193,10 +194,8 @@ structure StageSafe (w L steps registers : ℕ) (ρ : ι → ℕ → ℕ) (fs : 
 
 /-- The view after two sequences of stages run one after the other. -/
 theorem stagesView_append (ρ : ι → ℕ → ℕ) (l₁ l₂ : List (List (Fill len))) :
-    stagesView ρ (l₁ ++ l₂) = stagesView (stagesView ρ l₁) l₂ := by
-  induction l₁ generalizing ρ with
-  | nil => rfl
-  | cons fs l ih => exact ih _
+    stagesView ρ (l₁ ++ l₂) = stagesView (stagesView ρ l₁) l₂ :=
+  List.foldl_append
 
 /-- Two sequences of stages can be run one after the other when the first can be run and
 the second can be run in the view the first leaves. -/
@@ -278,12 +277,10 @@ theorem fillStage_spec (fs : List (Fill len)) {L steps registers : ℕ} (lanes :
       exact hex ⟨f, hf, (T.cell_eq_iff.1 hy).1⟩
   · rintro ⟨f, x⟩ hj
     have hf := (List.mem_sigma.1 hj).1
-    obtain ⟨result, run, ⟨wr, sent, addr, val⟩, time, live⟩ :=
-      (Evaluates.literal memory (Fin.val_lt_of_le ((T.block f.table).cell x) width)).store
+    simpa only [Fin.ext_iff, Nat.add_comm 1 steps, max_eq_right (Nat.le_add_left 1 registers)]
+      using (Evaluates.literal memory (Fin.val_lt_of_le ((T.block f.table).cell x) width)).store
         ((holds.evaluates width (safe.safe f hf x)).mono (safe.steps_le f hf x)
           (safe.registers_le f hf x)) (Fin.isLt _)
-    exact ⟨result, run, ⟨wr, sent, Fin.ext addr, val⟩, time.trans (by omega),
-      live.trans (max_le (Nat.succ_pos _) le_rfl)⟩
   · rintro ⟨f, x⟩ hj ⟨g, y⟩ hk h
     obtain ⟨hab, hxy⟩ := T.cell_eq_iff.1 h
     obtain rfl := List.inj_on_of_nodup_map safe.apart (List.mem_sigma.1 hj).1
