@@ -10617,7 +10617,7 @@ Shifting the density and weight together keeps this formula valid for discontinu
 The [registry](../CslibFrontierResults/Entries/ODonnellProjectionShift.lean) records the general translation estimate and both projection bounds.
 [CutoffComparison](../CslibFrontier/Foundations/Probability/Gaussian/CutoffComparison.lean) applies the quadratic estimate when f is the difference of the cutoff averages at `t y + z` under two finite Borel measures within δ on measurable convex events.
 For any convex K and nonzero noise scale s the absolute value of the expectation of `(f(sG + a) − f(sG + b)) (⟪u,G⟫² − ‖u‖²)` is then at most `4δ ‖u‖² ‖a − b‖/|s|`.
-[ShiftDerivative](../CslibFrontier/Foundations/Probability/Gaussian/ShiftDerivative.lean) uses the linear estimate to control the first-order remainder of the Gaussian average of a bounded measurable test h.
+[ShiftDerivative](../CslibFrontier/Foundations/Probability/Gaussian/ShiftDerivative.lean) uses the linear estimate to control the first-order remainder of the Gaussian average of a bounded measurable test `h`.
 For a surjective linear map T and G standard Gaussian in its domain, the derivative of `E[h(T G + z)]` in direction T u equals `E[h(T G + z) ⟪u,G⟫]`.
 The controlled lifts above give a derivative Lipschitz bound of `2 B/r²` for |h| ≤ B, hence `2/r²` for the cutoff of any set, irrespective of convexity.
 The [registry](../CslibFrontierResults/Entries/ODonnellCutoffComparison.lean) records both width-independent estimates.
