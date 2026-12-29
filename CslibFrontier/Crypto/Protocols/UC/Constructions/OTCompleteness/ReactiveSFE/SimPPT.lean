@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Simulator
 import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
@@ -21,11 +20,11 @@ import CslibFrontier.Tactic.RealizePPT
 # Uniform Strict-PPT Certificates and `compSim` Closure for `reactiveSFESim`
 
 Original library certification (no cited external theorem; part of `#1212`, `#5285`, and `#10521`)
-proving polynomial-time computability of `reactiveSFECap` and each public component of
-`reactiveSFESim`, the constant `3 * n + 14` global reply-length bound
-`reactiveSFESim_isReplyBounded`, the uniform strict-PPT certificate `reactiveSFESim_isPPT`, and
-**unrestricted** `compSim` closure `isPPT_compSim_reactiveSFESim` (no `SteadyAdversaryAdmissible` or
-request-cost condition), mirroring `MaliciousGMW.CircuitFamily.SimPPT`.
+proving polynomial-time computability of `reactiveSFECap` and `reactiveSFESyncWire`, the constant
+`3 * n + 14` global reply-length bound `reactiveSFESim_isReplyBounded`, the uniform strict-PPT
+certificate `reactiveSFESim_isPPT`, and **unrestricted** `compSim` closure
+`isPPT_compSim_reactiveSFESim` (no `SteadyAdversaryAdmissible` or request-cost condition), mirroring
+`MaliciousGMW.CircuitFamily.SimPPT`.
 
 ## Model boundary and encoding choices
 
@@ -36,28 +35,24 @@ request-cost condition), mirroring `MaliciousGMW.CircuitFamily.SimPPT`.
 * **Uniformity premises.** `reactiveSFESim_isPPT` and `isPPT_compSim_reactiveSFESim` require
   unary-to-unary `ReactiveSFEParams.maxRounds`, `ReactiveSFEParams.wState`, and
   `ReactiveSFEParams.wIn` (to initialize and normalize the `reactiveSFECap`-row `DenseAuthState`)
-  plus polynomial-time `κ ↦ (C κ).code`. Per-component theorems accept binary `encNat` capacity,
-  round, and wire indices. `reactiveSFESim_isReplyBounded` needs no uniformity or
+  plus polynomial-time `κ ↦ (C κ).code`. `computableInPolyTime_reactiveSFESyncWire` accepts binary
+  `encNat` capacity, round, and wire indices. `reactiveSFESim_isReplyBounded` needs no uniformity or
   `PolynomiallyBounded` output-width hypothesis because `reactiveSFESim` never emits
   `.inl (some (.output _))`.
 * **No finite-domain fallback on wires, states, or circuits.** State uses the computable
-  `denseAuthStateDecoder n`; wire lookups and updates use `ComputableInPolyTime.listGetD_binary` and
-  `ComputableInPolyTime.listSet_binary_with`; status decoding uses `sfeBackPort_reply_status` and
-  `Decoder.option` / `Decoder.bitString`; `Option AuthGMWOutput` replies branch over constants. Only
-  the fixed-`n` corruption set `Finset (Fin n)` and `Unit` channel tag use `encFinite`, matching
-  `encPPTParam n`. All public declarations in this module are theorems.
+  `denseAuthStateDecoder n`; wire lookups and updates reuse `computable_setRow_binary`,
+  `computable_dense_openedBit`, `computable_dense_wireAt`, and `computable_spec_lookupInBounds`
+  alongside `ComputableInPolyTime.listGetD_binary`; status and output-bit reply decoding reuse
+  `computable_idealReply_submitted`, `computable_sfeReply_openBit`, and
+  `computable_optBool_map_opened`; corruption-set nonemptiness reuses `computable_finset_nonempty`.
+  Only the fixed-`n` corruption set `Finset (Fin n)` and `Unit` channel tag use `encFinite`,
+  matching `encPPTParam n`. All public declarations in this module are theorems.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_reactiveSFECap_unary`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_reactiveSFESyncWire`: polynomial-time
   computability of the total capacity and single-wire synchronization (all `n`).
-* `Cslib.Crypto.Protocols.UC.isOraclePPTOn_reactiveSFEPollSubmitted`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_reactiveSFEFlushCorrupt`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_reactiveSFEDeliverOpenSync`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_reactiveSFECorruptOpenReply`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_reactiveSFESimBack`: lowered `IsOraclePPTOn`
-  certificates for the main public oracle-calling components of `reactiveSFESim`.
 * `Cslib.Crypto.Protocols.UC.reactiveSFESim_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.reactiveSFESim_isPPT`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_reactiveSFESim`: constant global reply bound, uniform
@@ -99,26 +94,6 @@ private enc_structure encRSimCtx (n : ℕ) : RSimCtx n where
   replyBound : encUnary,
   corrupted : (encCSet n),
   state : (encDenseAuthState n)
-
-private theorem comp_openedBit {n : ℕ} {γ : Type} {e : γ ↪ List Bool}
-    {s : γ → DenseAuthState n} {w : γ → ℕ} {p : γ → Fin n}
-    (hs : ComputableInPolyTime s e (encDenseAuthState n)) (hw : ComputableInPolyTime w e encNat)
-    (hp : ComputableInPolyTime p e (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => (s a).opened.getD (w a) (fun _ => false) (p a)) e encBool :=
-  computable_bitString_apply
-    (listGetD_binary (fun _ => false) (encDenseAuthState_opened_polyTime n hs) hw) hp
-
-private theorem comp_wireAt {n : ℕ} {γ : Type} {e : γ ↪ List Bool}
-    {s : γ → DenseAuthState n} {w : γ → ℕ}
-    (hs : ComputableInPolyTime s e (encDenseAuthState n)) (hw : ComputableInPolyTime w e encNat) :
-    ComputableInPolyTime (fun a => (s a).wires.getD (w a) none) e encOptBool :=
-  listGetD_binary none (encDenseAuthState_wires_polyTime n hs) hw
-
-private theorem comp_nonempty {n : ℕ} {γ : Type} {e : γ ↪ List Bool} {cs : γ → Finset (Fin n)}
-    (hcs : ComputableInPolyTime cs e (encFinite (Finset (Fin n)))) :
-    ComputableInPolyTime (fun a => decide (cs a).Nonempty) e encBool :=
-  (bool_not.comp (hcs.decide_eq' (const ∅))).of_enc_eq fun a =>
-    congrArg encBool (by by_cases h : cs a = ∅ <;> simp [h, ← Finset.ne_empty_iff_nonempty])
 
 private theorem comp_wrapSub (n : ℕ) [NeZero n] {γ : Type} {e : γ ↪ List Bool}
     {r : γ → RoutedNetR AuthGMWOutput (AuthGMWBackR n)} {s : γ → DenseAuthState n}
@@ -169,99 +144,61 @@ capacity, round, and wire indices (all `n : ℕ`, including `n = 0`). -/
     ComputableInPolyTime
       (fun a => reactiveSFESyncWire (M a) (wS a) (wI a) (code a) (cs a) (sub a) (r a) (w a) (s a))
       e (encDenseAuthState n) := by
-  have hset {α : Type} {eRow : (Fin n → α) ↪ List Bool} {l : γ → List (Fin n → α)}
-      {row : γ → Fin n → α} (hl : ComputableInPolyTime l e (encList eRow))
-      (hrow : ComputableInPolyTime row e eRow) :
-      ComputableInPolyTime (fun a => DenseAuthState.setRow (l a) (w a) (row a)) e (encList eRow) :=
-    (listSet_binary_with hl hw hrow).of_enc_eq fun a =>
-      congrArg (encList eRow) (congrArg ((l a).set (w a)) (funext (Vector.get_ofFn (row a))))
-  let eE := encProd encNat (encAuthGMWWireOp n)
-  have hfind := findWithInput (test := fun a (p : ℕ × AuthGMWWireOp n) => p.1 == w a)
-    (computableInPolyTime_reactiveSFERoundWireSpec n hwS hwI hcode hr)
-    (ComputableInPolyTime.beq (snd e eE).fst' (hw.comp (fst e eE)))
-  have hlook := optionMapWithInput (f := fun _ (p : ℕ × AuthGMWWireOp n) => p.2)
-    hfind (snd e eE).snd'
-  have hop : ComputableInPolyTime
-      (fun a => (reactiveSFERoundSpecOp n (wS a) (wI a) (code a) (r a) (w a)).filter
-        (·.inBounds (M a))) e (encSilentOption (encAuthGMWWireOp n)) :=
-    (optionElimWithInput (body := fun a (op : AuthGMWWireOp n) =>
-        if op.inBounds (M a) then some op else none)
-      hlook (const none)
-      ((computable_authGMWWireOp_inBounds n (hM.comp (fst _ _)) (snd _ _)).ite'
-        ((optionSome (encAuthGMWWireOp n)).comp (snd _ _)) (const none))).of_enc_eq fun a =>
-      congrArg _ (by
-        dsimp only [reactiveSFERoundSpecOp]
-        cases (reactiveSFERoundWireSpec n (wS a) (wI a) (code a) (r a)).find? (·.1 == w a) <;> rfl)
+  have hop := computable_spec_lookupInBounds n
+    (computableInPolyTime_reactiveSFERoundWireSpec n hwS hwI hcode hr) hM hw
   have hmem (j : Fin n) := computable_finset_mem hcs (const (encOut := encFinEnum (Fin n)) j)
   have hsubJ (j : Fin n) := computable_bitString_apply hsub (const j)
-  have hiv := hset (encDenseAuthState_inputVal_polyTime n hs) <| finFn fun j =>
-    (hmem j).ite_decide
-      ((finFn_apply encOptBool j).comp
-        (listGetD_binary (fun _ => none) (encDenseAuthState_inputVal_polyTime n hs) hw))
-      ((bool_and' (hsubJ j) (ComputableInPolyTime.beq hop (const (some (.input j))))).ite'
-        (const (some false)) (const none))
-  have hwc := hset (encDenseAuthState_wireCmd_polyTime n hs) <| finFn fun j =>
-    (hmem j).ite_decide
-      ((finFn_apply _ j).comp
-        (listGetD_binary (fun _ => none) (encDenseAuthState_wireCmd_polyTime n hs) hw))
-      ((hsubJ j).ite' hop (const none))
-  have hov := hset (encDenseAuthState_openVote_polyTime n hs) <| finFn fun p =>
-    (listToBits.comp (ofFn fun j : Fin n =>
+  have hiv := computable_setRow_binary (encDenseAuthState_inputVal_polyTime n hs) hw <|
+    finFn fun j =>
       (hmem j).ite_decide
-        (computable_bitString_apply ((finFn_apply _ p).comp
-          (listGetD_binary (fun _ _ => false) (encDenseAuthState_openVote_polyTime n hs) hw))
-          (const j))
-        ((hsubJ j).ite'
-          (ComputableInPolyTime.contains
-            (computableInPolyTime_reactiveSFERoundOpenWires n hwS hwI hcode hr (const p)) hw)
-          (const false)))).of_enc_eq fun _ => rfl
+        ((finFn_apply encOptBool j).comp
+          (listGetD_binary (fun _ => none) (encDenseAuthState_inputVal_polyTime n hs) hw))
+        ((bool_and' (hsubJ j) (ComputableInPolyTime.beq hop (const (some (.input j))))).ite'
+          (const (some false)) (const none))
+  have hwc := computable_setRow_binary (encDenseAuthState_wireCmd_polyTime n hs) hw <|
+    finFn fun j =>
+      (hmem j).ite_decide
+        ((finFn_apply _ j).comp
+          (listGetD_binary (fun _ => none) (encDenseAuthState_wireCmd_polyTime n hs) hw))
+        ((hsubJ j).ite' hop (const none))
+  have hov := computable_setRow_binary (encDenseAuthState_openVote_polyTime n hs) hw <|
+    finFn fun p =>
+      (listToBits.comp (ofFn fun j : Fin n =>
+        (hmem j).ite_decide
+          (computable_bitString_apply ((finFn_apply _ p).comp
+            (listGetD_binary (fun _ _ => false) (encDenseAuthState_openVote_polyTime n hs) hw))
+            (const j))
+          ((hsubJ j).ite'
+            (ComputableInPolyTime.contains
+              (computableInPolyTime_reactiveSFERoundOpenWires n hwS hwI hcode hr (const p)) hw)
+            (const false)))).of_enc_eq fun _ => rfl
+  dsimp only [reactiveSFESyncWire, reactiveSFERoundSpecOp]
+  simp only [Vector.get_ofFn, ← List.getD_eq_getElem?_getD]
   exact encDenseAuthState_mk_polyTime n (encDenseAuthState_wires_polyTime n hs) hiv hwc hov
     (encDenseAuthState_opened_polyTime n hs) (encDenseAuthState_aborted_polyTime n hs)
     (encDenseAuthState_canAbort_polyTime n hs)
 
 /-- Lowered `reactiveSFEPollSubmitted` is strict oracle PPT for binary round index `r`. -/
-theorem isOraclePPTOn_reactiveSFEPollSubmitted (n : ℕ) [NeZero n] {γ : Type} {e : γ ↪ List Bool}
-    {lim r : γ → ℕ} (hlim : ComputableInPolyTime lim e encUnary)
+private theorem isOraclePPTOn_reactiveSFEPollSubmitted (n : ℕ) [NeZero n] {γ : Type}
+    {e : γ ↪ List Bool} {lim r : γ → ℕ} (hlim : ComputableInPolyTime lim e encUnary)
     (hr : ComputableInPolyTime r e encNat) :
     IsOraclePPTOn (Operation := Unit) e (encBitString n) fun a =>
       ProbOracleComp.lowerWith (WordInterface.net (reactiveSFEIdealNetPort n)) (lim a)
         (reactiveSFEPollSubmitted n (r a)) := by
   let port := reactiveSFEIdealNetPort n
-  let dec := Decoder.option ((Decoder.bitString n).pair ((Decoder.bitString n).pair Decoder.bool))
-  have hraw : ComputableInPolyTime (sfeBackPort n).reply (sfeBackPort n).reply encBits :=
-    of_eq fun _ => rfl
-  have hdec := optionGetDWithInput
-    (optionMapWithInput (f := fun _ (t : BitString n × BitString n × Bool) => t.1)
-      (dec.computableInPolyTime.comp hraw) (snd _ _).fst') (const (fun _ : Fin n => false))
-  have hback := (hraw.decide_eq' (const ((sfeBackPort n).reply .ack))).ite'
-    (const fun _ : Fin n => false) hdec
-  have hsub : ComputableInPolyTime
-      (fun rep : ReactiveSFEIdealR n =>
-        match rep with | .inr (.status st) => st.submitted | _ => fun _ => false)
-      port.reply (encBitString n) :=
-    (sumElim (const fun _ => false) hback).of_enc_eq fun rep => congrArg (encBitString n) (by
-      rcases rep with _ | (st | _)
-      · rfl
-      · have hne : (sfeBackPort n).reply (.status st) ≠ (sfeBackPort n).reply .ack :=
-          (sfeBackPort n).reply.injective.ne (by simp)
-        simp only [Sum.elim_inr, decide_eq_false hne, Bool.false_eq_true, ↓reduceIte,
-          Function.comp_apply]
-        rw [sfeBackPort_reply_status]
-        exact (congrArg (fun o => (o.map Prod.fst).getD (fun _ => false))
-          (dec.decode_enc (some (st.submitted, st.delivered, st.aborted)))).symm
-      · simp)
   have hq : ComputableInPolyTime (fun a => (Sum.inr (.query (r a)) : ReactiveSFEIdealQ n))
       e port.query :=
     (sumInr (reactiveSFEPartyPort n).query (reactiveSFEBackPort n).query).comp
       (((optionSome _).comp (hr.prod (const (encOut := encSilentOption (encFinEnum (Fin n)))
         none))).of_enc_eq fun _ => rfl)
   exact port.lowerWith_bind (port.isOraclePPTOn_netCall hq hlim)
-    ((port.lowerWith_pure (lim := fun z => lim z.1) (hsub.comp (snd e port.reply))).of_eq
+    ((port.lowerWith_pure (lim := fun z => lim z.1)
+      ((computable_idealReply_submitted n).comp (snd e port.reply))).of_eq
       fun ⟨_, rep⟩ => by rcases rep with _ | (_ | _) <;> rfl)
 
 /-- Lowered `reactiveSFEFlushCorrupt` is strict oracle PPT for binary round index `r`. -/
-theorem isOraclePPTOn_reactiveSFEFlushCorrupt (n : ℕ) [NeZero n] {γ : Type} {e : γ ↪ List Bool}
-    {lim wS wI r : γ → ℕ} {code : γ → CircuitCode} {cs : γ → Finset (Fin n)}
+private theorem isOraclePPTOn_reactiveSFEFlushCorrupt (n : ℕ) [NeZero n] {γ : Type}
+    {e : γ ↪ List Bool} {lim wS wI r : γ → ℕ} {code : γ → CircuitCode} {cs : γ → Finset (Fin n)}
     {s : γ → DenseAuthState n}
     (hlim : ComputableInPolyTime lim e encUnary) (hwS : ComputableInPolyTime wS e encUnary)
     (hwI : ComputableInPolyTime wI e encUnary) (hcode : ComputableInPolyTime code e Boolean.encCode)
@@ -284,8 +221,10 @@ theorem isOraclePPTOn_reactiveSFEFlushCorrupt (n : ℕ) [NeZero n] {γ : Type} {
   have hf := fst (encProd e encUnit) encUnary
   have hext : ComputableInPolyTime
       (fun p : γ × Unit => reactiveSFEExtractInput (wS p.1) (wI p.1) (code p.1) (s p.1) (r p.1) c)
-      (encProd e encUnit) encBits :=
-    listToBits.comp (listTabulate (hwI.comp ha) (optionGetDWithInput
+      (encProd e encUnit) encBits := by
+    simp only [reactiveSFEExtractInput, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+      ← List.getD_eq_getElem?_getD]
+    exact listToBits.comp (listTabulate (hwI.comp ha) (optionGetDWithInput
       ((finFn_apply encOptBool c).comp (listGetD_binary (fun _ => none)
         (encDenseAuthState_inputVal_polyTime n ((hs.comp ha).comp hf))
         (binary_add' (hoff.comp hf) (unary_to_binary.comp (snd _ encUnary)))))
@@ -302,8 +241,8 @@ theorem isOraclePPTOn_reactiveSFEFlushCorrupt (n : ℕ) [NeZero n] {γ : Type} {
     (port.lowerWith_pure (const ()))
 
 /-- Lowered `reactiveSFEDeliverOpenSync` is strict oracle PPT for binary round and wire indices. -/
-theorem isOraclePPTOn_reactiveSFEDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type} {e : γ ↪ List Bool}
-    {lim wS wI r w : γ → ℕ} {code : γ → CircuitCode} {cs : γ → Finset (Fin n)}
+private theorem isOraclePPTOn_reactiveSFEDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type}
+    {e : γ ↪ List Bool} {lim wS wI r w : γ → ℕ} {code : γ → CircuitCode} {cs : γ → Finset (Fin n)}
     {s₁ s₂ : γ → DenseAuthState n} {p : γ → Fin n}
     (hlim : ComputableInPolyTime lim e encUnary) (hwS : ComputableInPolyTime wS e encUnary)
     (hwI : ComputableInPolyTime wI e encUnary) (hcode : ComputableInPolyTime code e Boolean.encCode)
@@ -319,35 +258,27 @@ theorem isOraclePPTOn_reactiveSFEDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type
   let port := reactiveSFEIdealNetPort n
   have hall := allWithInput (test := fun a u => (s₂ a).opened.getD u (fun _ => false) (p a))
     (computableInPolyTime_reactiveSFERoundOpenWires n hwS hwI hcode hr hp)
-    (comp_openedBit (hs₂.comp (fst e encNat)) (snd e encNat) (hp.comp (fst e encNat)))
+    (computable_dense_openedBit (hs₂.comp (fst e encNat)) (snd e encNat) (hp.comp (fst e encNat)))
   have hdelQ : ComputableInPolyTime
       (fun a => (Sum.inr (.deliver (r a) (p a)) : ReactiveSFEIdealQ n)) e port.query :=
     (sumInr _ _).comp (((optionSome _).comp (hr.prod ((optionSome _).comp hp))).of_enc_eq
       fun _ => rfl)
+  simp only [reactiveSFEDeliverOpenSync, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+    ← List.getD_eq_getElem?_getD]
   exact port.lowerWith_cond
-    (bool_and' (bool_and' (comp_openedBit hs₂ hw hp) (bool_not.comp (comp_openedBit hs₁ hw hp)))
-      (bool_or' (computable_finset_mem hcs hp) hall))
-    (port.lowerWith_queryPure hlim hdelQ (const ()))
+    (bool_and' (computable_dense_openedBit hs₂ hw hp)
+      (bool_not.comp (computable_dense_openedBit hs₁ hw hp)))
+    (port.lowerWith_cond ((computable_finset_mem hcs hp).ite_decide (const true) hall)
+      (port.lowerWith_queryPure hlim hdelQ (const ())) (port.lowerWith_pure (const ())))
     (port.lowerWith_pure (const ()))
-
-private theorem comp_mapOpened (n : ℕ) [NeZero n] {γ : Type} {e : γ ↪ List Bool}
-    {o : γ → Option Bool} (ho : ComputableInPolyTime o e encOptBool) :
-    ComputableInPolyTime (fun a => (o a).map AuthGMWOutput.opened) e (authGMWPartyPort n).reply :=
-  (optionElimWithInput (body := fun _ b =>
-      if b = true then some (AuthGMWOutput.opened true) else some (AuthGMWOutput.opened false))
-    ho (const none)
-    ((snd e encBool).ite'
-      (const (encOut := (authGMWPartyPort n).reply) (some (.opened true)))
-      (const (encOut := (authGMWPartyPort n).reply) (some (.opened false))))).of_enc_eq
-    fun a => congrArg _ (by rcases o a with _ | (_ | _) <;> rfl)
 
 /-- Lowered `reactiveSFECorruptOpenReply` is strict oracle PPT for binary capacity and wire index.
 -/
-theorem isOraclePPTOn_reactiveSFECorruptOpenReply (n : ℕ) [NeZero n] {γ : Type} {e : γ ↪ List Bool}
-    {lim M wS wI w : γ → ℕ} {code : γ → CircuitCode} {s : γ → DenseAuthState n} {i : γ → Fin n}
-    (hlim : ComputableInPolyTime lim e encUnary) (hM : ComputableInPolyTime M e encNat)
-    (hwS : ComputableInPolyTime wS e encUnary) (hwI : ComputableInPolyTime wI e encUnary)
-    (hcode : ComputableInPolyTime code e Boolean.encCode)
+private theorem isOraclePPTOn_reactiveSFECorruptOpenReply (n : ℕ) [NeZero n] {γ : Type}
+    {e : γ ↪ List Bool} {lim M wS wI w : γ → ℕ} {code : γ → CircuitCode} {s : γ → DenseAuthState n}
+    {i : γ → Fin n} (hlim : ComputableInPolyTime lim e encUnary)
+    (hM : ComputableInPolyTime M e encNat) (hwS : ComputableInPolyTime wS e encUnary)
+    (hwI : ComputableInPolyTime wI e encUnary) (hcode : ComputableInPolyTime code e Boolean.encCode)
     (hs : ComputableInPolyTime s e (encDenseAuthState n))
     (hi : ComputableInPolyTime i e (encFinEnum (Fin n))) (hw : ComputableInPolyTime w e encNat) :
     IsOraclePPTOn (Operation := Unit) e (authGMWPartyPort n).reply fun a =>
@@ -361,39 +292,17 @@ theorem isOraclePPTOn_reactiveSFECorruptOpenReply (n : ℕ) [NeZero n] {γ : Typ
     (unary_to_binary.comp hwS)
   have hwOB := unary_to_binary.comp ((unary_div_const n).comp
     (unary_sub' (length_list' hcode.snd') hwS))
-  have hzb := comp_zeroBarrier n hwS hwI
   have hloc := binary_mod' hw hstB
-  have hidx := binary_mod' (binary_sub' hloc hstart) hwOB
-  have hfall := comp_mapOpened n (comp_wireAt hs hw)
-  have hL : ComputableInPolyTime
-      (fun o : Option (SFEOutput (List Bool)) => o.map (sfeOutputEquiv (List Bool)))
-      (reactiveSFEPartyPort n).reply (encSilentOption (encSilentOption encBits)) :=
-    of_eq fun o => by rcases o with _ | (_ | _) <;> rfl
-  have hout := (sumElim (optionGetDWithInput hL (const none))
-    (const (encIn := (reactiveSFEBackPort n).reply) none)).comp (snd e port.reply)
-  have hbit := listGetD_binary (encA := encBool) false (snd (encProd e port.reply) encBits)
-    (hidx.comp ((fst e port.reply).comp (fst _ encBits)))
-  let idxFn (a : γ) := (w a % gmwCodeCap 1 (wS a + n * wI a) (code a) -
-    (gmwCodeOutBase 1 (wS a + n * wI a) (code a) + wS a)) % (((code a).2.length - wS a) / n)
-  have hpost : ComputableInPolyTime
-      (fun p : γ × ReactiveSFEIdealR n => match p.2 with
-        | .inl (some (.output y)) => some (AuthGMWOutput.opened (y.getD (idxFn p.1) false))
-        | _ => ((s p.1).wires.getD (w p.1) none).map .opened)
-      (encProd e port.reply) (authGMWPartyPort n).reply :=
-    (optionElimWithInput
-      (body := fun (p : γ × ReactiveSFEIdealR n) (y : List Bool) =>
-        some (AuthGMWOutput.opened (y.getD (idxFn p.1) false)))
-      hout (hfall.comp (fst e port.reply))
-      (comp_mapOpened n ((optionSome encBool).comp hbit))).of_enc_eq fun ⟨_, rep⟩ => by
-        rcases rep with (_ | (_ | _)) | _ <;> rfl
+  have hfall := computable_optBool_map_opened n (computable_dense_wireAt hs hw)
+  have hpost := computable_sfeReply_openBit n (binary_mod' (binary_sub' hloc hstart) hwOB) hfall
   have hq : ComputableInPolyTime
       (fun a => (Sum.inl (i a, .query (w a / gmwCodeCap 1 (wS a + n * wI a) (code a))) :
         ReactiveSFEIdealQ n)) e port.query :=
     (sumInl (reactiveSFEPartyPort n).query (reactiveSFEBackPort n).query).comp
       (hi.prod (((binary_div' hw hstB).prod
         (const (encOut := encSilentOption encBits) none)).of_enc_eq fun _ => rfl))
-  exact port.lowerWith_cond (bool_and' (binary_lt' hw hM) (comp_openedBit hs hw hi))
-    (port.lowerWith_ite (hloc.decide_eq' hzb)
+  exact port.lowerWith_cond (bool_and' (binary_lt' hw hM) (computable_dense_openedBit hs hw hi))
+    (port.lowerWith_ite (hloc.decide_eq' (comp_zeroBarrier n hwS hwI))
       (port.lowerWith_pure (const (some (AuthGMWOutput.opened false))))
       (port.lowerWith_ite (binary_le' hstart hloc)
         (port.lowerWith_bind (port.isOraclePPTOn_netCall hq hlim)
@@ -444,8 +353,8 @@ private theorem ppt_simBack_post {w : γ → ℕ} {sub : γ → BitString n}
     (const none) ((optionSome _).comp (snd _ _).snd') (const none)).comp ((const ()).prod hbq)
   have hdw := port.lowerWith_bind (k := fun a _ => pure (retFn a))
     (port.lowerWith_cond (bool_and' (bool_and' ((binary_mod' hw hstB).decide_eq'
-          (comp_zeroBarrier n hwS hwI)) (bool_not.comp (comp_wireAt hs₁ hw).optionIsSome))
-        (comp_wireAt hres.snd' hw).optionIsSome)
+          (comp_zeroBarrier n hwS hwI)) (computable_dense_wireAt hs₁ hw).optionIsNone)
+        (computable_dense_wireAt hres.snd' hw).optionIsSome)
       (isOraclePPTOn_reactiveSFEFlushCorrupt n hlim hwS hwI hcode hcs hs₁ hr)
       (port.lowerWith_pure (const ())))
     (hplain.preprocess (fst e encUnit))
@@ -460,26 +369,23 @@ private theorem ppt_simBack_post {w : γ → ℕ} {sub : γ → BitString n}
       (hs := fun a p => reactiveSFEDeliverOpenSync (wS a) (wI a) (code a) (cs a) (s₁Fn a)
         (retFn a).2 (w a / gmwCodeCap 1 (wS a + n * wI a) (code a)) (w a) p >>=
           fun _ => pure (retFn a)) hdoP hdo hplain)).of_eq fun a => ?_
-  have hns : ∀ o : Option Bool, (!o.isSome) = o.isNone := fun o => by cases o <;> rfl
   refine congrArg (ProbOracleComp.lowerWith (WordInterface.net port) (lim a)) ?_
   simp only [Function.comp_apply, reactiveSFESimBackPost, reactiveSFEDeliverWireSync, retFn, s₁Fn]
-  cases bq a <;> simp only [↓reduceIte, Bool.false_eq_true, hns, Option.elim, reactiveSFECodeStride]
+  cases bq a <;> simp only [↓reduceIte, Bool.false_eq_true, Option.elim, reactiveSFECodeStride]
   refine congrArg (· >>= _) (if_congr ?_ rfl rfl)
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   exact and_congr (and_congr ⟨@of_decide_eq_true _ _, @decide_eq_true _ _⟩ Iff.rfl) Iff.rfl
 
 /-- Lowered `reactiveSFESimBack` is strict oracle PPT for binary capacity `M`. -/
-theorem isOraclePPTOn_reactiveSFESimBack :
-    IsOraclePPTOn e (encProd (reactiveSFERealNetPort n).reply (encDenseAuthState n)) fun a =>
+private theorem isOraclePPTOn_reactiveSFESimBack :
+    IsOraclePPTOn e (encRSimOut n) fun a =>
       ProbOracleComp.lowerWith (WordInterface.net (reactiveSFEIdealNetPort n)) (lim a)
         (reactiveSFESimBack (M a) (wS a) (wI a) (code a) (cs a) (bq a) (s a)) := by
   let port := reactiveSFEIdealNetPort n
   have hst := DenseAuthState.computableInPolyTime_stepBackdoor n hM hbq hs
-  have hsAb := encDenseAuthState_mk_polyTime n (encDenseAuthState_wires_polyTime n hs)
-    (encDenseAuthState_inputVal_polyTime n hs) (encDenseAuthState_wireCmd_polyTime n hs)
-    (encDenseAuthState_openVote_polyTime n hs) (encDenseAuthState_opened_polyTime n hs)
-    (const true) (encDenseAuthState_canAbort_polyTime n hs)
-  have hab := port.lowerWith_ite (comp_nonempty hcs)
+  have hsAb : ComputableInPolyTime (fun a => ({ s a with aborted := true } : DenseAuthState n))
+      e (encDenseAuthState n) := by realize_ppt
+  have hab := port.lowerWith_ite (computable_finset_nonempty hcs)
     (port.lowerWith_queryPure hlim (const (.inr .abort)) (comp_wrapBack n (const .ack) hsAb))
     (port.lowerWith_pure (comp_wrapBack n (const .ack) hs))
   have hw? := (authGMWBackQ_elim_poly n (eg := encUnit) (ed := encSilentOption encNat)
@@ -589,7 +495,7 @@ private def reactiveSFESimCert :
   { codec _ _ := WordCodec.ofDecoder (denseAuthStateDecoder n)
     init := (DenseAuthState.computableInPolyTime_empty n
       (hMU.comp (encPPTParam_secParam_polyTime n .id'))
-      (comp_nonempty (encPPTParam_corrupted_polyTime n .id'))).encoding_comp.isPPTOn
+      (computable_finset_nonempty (encPPTParam_corrupted_polyTime n .id'))).encoding_comp.isPPTOn
     handle := by
       have hnoop {Q : Type} (eQ : Q ↪ List Bool) (r : ReactiveSFERealR n) :=
         port.lowerWith_pure (lim := fun p : RSimCtx n × Q => p.1.replyBound)

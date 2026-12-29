@@ -121,31 +121,43 @@ theorem reactiveSFERoundSpecOp_eq_some_iff {n wState wIn wOut : ℕ}
 
 /-- Refresh only row `w`'s honest-party (`j ∉ Cset`) slots in `s` from round `r`'s submission vector
 `sub`, leaving corrupted-party slots, all other rows, `wires`, `opened`, `aborted`, and `canAbort`
-unchanged. -/
+unchanged. Hoists the prior row lookups (as `Option`-valued `·[w]?` bindings so the compiler does
+not eta-expand and sink function-typed `List.getD` calls into the row lambdas) and per-recipient
+opening-list membership checks once, and materializes the full `openVote` row as a nested
+`Vector (Vector Bool n) n` (matching `DenseAuthState`'s strict-matrix invariant so the compiler
+cannot eta-expand an inner `Vector.get` across `p` and `j`) before storing via
+`DenseAuthState.setRow`, leaving zero stored closures capturing `s` or `code`. -/
 @[expose] def reactiveSFESyncWire {n : ℕ} (M wState wIn : ℕ) (code : CircuitCode)
     (Cset : Finset (Fin n)) (sub : Fin n → Bool) (r w : ℕ) (s : DenseAuthState n) :
     DenseAuthState n :=
   let op? := (reactiveSFERoundSpecOp n wState wIn code r w).filter (·.inBounds M)
+  let oldIv? := s.inputVal[w]?
+  let oldWc? := s.wireCmd[w]?
+  let oldOv? := s.openVote[w]?
   let ivRow : Fin n → Option Bool := fun j =>
-    if j ∈ Cset then s.inputVal.getD w (fun _ => none) j
+    if j ∈ Cset then oldIv?.getD (fun _ => none) j
     else if sub j && (op? == some (.input j)) then some false else none
   let wcRow : Fin n → Option (AuthGMWWireOp n) := fun j =>
-    if j ∈ Cset then s.wireCmd.getD w (fun _ => none) j
+    if j ∈ Cset then oldWc?.getD (fun _ => none) j
     else if sub j then op? else none
-  let ovRow : Fin n → Fin n → Bool := fun p j =>
-    if j ∈ Cset then s.openVote.getD w (fun _ _ => false) p j
-    else if sub j then (reactiveSFERoundOpenWires n wState wIn code r p).contains w else false
+  let ovMat : Vector (Vector Bool n) n := Vector.ofFn fun p =>
+    let openHit := (reactiveSFERoundOpenWires n wState wIn code r p).contains w
+    Vector.ofFn fun j =>
+      if j ∈ Cset then oldOv?.getD (fun _ _ => false) p j
+      else if sub j then openHit else false
   { s with
     inputVal := DenseAuthState.setRow s.inputVal w ivRow
     wireCmd := DenseAuthState.setRow s.wireCmd w wcRow
-    openVote := DenseAuthState.setRow s.openVote w ovRow }
+    openVote := DenseAuthState.setRow s.openVote w fun p j => (ovMat.get p).get j }
 
 /-- Extract party `c`'s `wIn`-bit committed round-`r` input from `s.inputVal` (defaulting missing
-bits to `false`). -/
+bits to `false`). Materializes `s.inputVal.toArray` once to avoid repeated linked-list indexing
+(matching `gmwFamilyExtractInput`). -/
 @[expose] def reactiveSFEExtractInput {n : ℕ} (wState wIn : ℕ) (code : CircuitCode)
     (s : DenseAuthState n) (r : ℕ) (c : Fin n) : List Bool :=
   let off := r * reactiveSFECodeStride n wState wIn code + wState + c.val * wIn
-  (List.range wIn).map fun k => (s.inputVal.getD (off + k) (fun _ => none) c).getD false
+  let rows := s.inputVal.toArray
+  (List.range wIn).map fun k => (rows.getD (off + k) (fun _ => none) c).getD false
 
 /-- Poll `fReactiveSFE`'s non-leaking round-`r` submission flags (1 ideal query). -/
 @[expose] def reactiveSFEPollSubmitted (n r : ℕ) :
@@ -179,17 +191,24 @@ bits to `false`). -/
 
 /-- Release round `r`'s ideal output to party `p` when `deliverOpen w p` flips `opened` at `(w, p)`
 from `false` to `true` and either `p ∈ Cset` or every wire in `reactiveSFERoundOpenWires` for
-`(r, p)` is now opened to `p` (`≤ 1` ideal query, mirroring `gmwFamilyDeliverOpenSync`). -/
+`(r, p)` is now opened to `p` (`≤ 1` ideal query, mirroring `gmwFamilyDeliverOpenSync`).
+Materializes `s₂.opened.toArray` once inside the flip/honest branch to avoid repeated linked-list
+indexing. -/
 @[expose] def reactiveSFEDeliverOpenSync {n : ℕ} (wState wIn : ℕ) (code : CircuitCode)
     (Cset : Finset (Fin n)) (s₁ s₂ : DenseAuthState n) (r w : ℕ) (p : Fin n) :
     ProbOracleComp (netSpec (ReactiveSFEIdealQ n) (ReactiveSFEIdealR n)) Unit :=
-  if s₂.opened.getD w (fun _ => false) p && !s₁.opened.getD w (fun _ => false) p &&
-      (decide (p ∈ Cset) ||
+  if s₂.opened.getD w (fun _ => false) p && !s₁.opened.getD w (fun _ => false) p then
+    let send :=
+      if p ∈ Cset then true
+      else
+        let opened := s₂.opened.toArray
         (reactiveSFERoundOpenWires n wState wIn code r p).all fun u =>
-          s₂.opened.getD u (fun _ => false) p) then do
-    let _ ← queryNet (NetQ := ReactiveSFEIdealQ n) (NetR := ReactiveSFEIdealR n)
-      (.inr (.deliver r p))
-    return ()
+          opened.getD u (fun _ => false) p
+    if send then do
+      let _ ← queryNet (NetQ := ReactiveSFEIdealQ n) (NetR := ReactiveSFEIdealR n)
+        (.inr (.deliver r p))
+      return ()
+    else return ()
   else return ()
 
 /-- Simulate a corrupted party `i`'s `queryOpen w` reply using `fReactiveSFE` on opened output wires
@@ -321,8 +340,7 @@ theorem reactiveSFESyncWire_valid {n M : ℕ} {s : DenseAuthState n} (hs : s.Val
     · exact hs.wireCmd_inBounds row hmem j op hop
     · rw [Vector.get_ofFn] at hop
       split_ifs at hop
-      · rw [List.getD_eq_getElem?_getD] at hop
-        by_cases hw : w < s.wireCmd.length
+      · by_cases hw : w < s.wireCmd.length
         · rw [List.getElem?_eq_getElem hw, Option.getD_some] at hop
           exact hs.wireCmd_inBounds _ (List.getElem_mem hw) j op hop
         · simp [List.getElem?_eq_none (Nat.le_of_not_lt hw)] at hop
@@ -404,9 +422,7 @@ theorem isQueryBounded_reactiveSFESimHandle (n : ℕ) (cfg : ReactiveSFEParams)
       OracleComp.IsQueryBounded
         (reactiveSFEDeliverOpenSync (cfg.wState κ) (cfg.wIn κ) (C κ).code Cset t₁ t₂ r w p) 1 := by
     dsimp only [reactiveSFEDeliverOpenSync]
-    split_ifs
-    · exact ((hq _).bind fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ 1
+    split_ifs <;> first | exact .pure _ 1 | exact ((hq _).bind fun _ => .pure _ 0).mono (by omega)
   dsimp only [reactiveSFESimHandle, StateT.run]
   rcases q with _ | (⟨⟩ | (⟨i, x⟩ | bq)) <;> dsimp only <;> try exact .pure _ _
   · split_ifs <;> try exact .pure _ _

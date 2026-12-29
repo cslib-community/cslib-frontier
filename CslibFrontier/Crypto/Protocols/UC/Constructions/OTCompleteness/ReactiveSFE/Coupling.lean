@@ -112,24 +112,6 @@ private theorem foldl_wireSpec_cmds {n : ℕ} (i : Fin n) (bit : ℕ → Bool)
         true_and, false_and, Option.map_none, Option.map_some, Option.none_or, Option.some_or,
         Option.some.injEq, reduceCtorEq]
 
-private theorem foldl_open_cmds {n : ℕ} (i : Fin n) (L : List (ℕ × Fin n)) (a : AuthGMWState n)
-    (hlt : ∀ q ∈ L, q.1 < a.cap) :
-    (L.map fun q => AuthGMWInput.openTo q.1 q.2).foldl (fun s cmd => (s.onInput i cmd).2) a =
-      { a with openVote := fun w p j =>
-        if j = i ∧ (w, p) ∈ L then true else a.openVote w p j } := by
-  induction L generalizing a with
-  | nil => simp only [List.map_nil, List.foldl_nil, List.not_mem_nil, and_false, ↓reduceIte]
-  | cons q rest ih =>
-    rcases q with ⟨w₀, p₀⟩
-    let a₁ := { a with openVote := fun w p j =>
-      if w = w₀ ∧ p = p₀ ∧ j = i then true else a.openVote w p j }
-    rw [List.map_cons, List.foldl_cons, show (a.onInput i (.openTo w₀ p₀)).2 = a₁ from by
-      simp [a₁, AuthGMWState.onInput, hlt (w₀, p₀) List.mem_cons_self]]
-    refine (ih a₁ fun x hx => hlt x (List.mem_cons_of_mem _ hx)).trans ?_
-    simp only [a₁, AuthGMWState.mk.injEq, true_and, and_true]
-    exact funext fun w => funext fun p => funext fun j => by
-      by_cases hj : j = i <;> by_cases hw : w = w₀ <;> by_cases hp : p = p₀ <;> simp [hj, hw, hp]
-
 /-- Closed-form `AuthGMWState` effect of folding party `i`'s `reactiveSFERoundPartyCmds` for round
 `r` when `(r + 1) * stride ≤ a.cap` and party `i`'s round-`r` specification slots are unoccupied
 (mirroring `foldl_gmwCodePartyCmds`). -/
@@ -160,8 +142,8 @@ theorem foldl_reactiveSFERoundPartyCmds {n wState wIn wOut : ℕ}
   rw [show ((List.finRange n).flatMap fun p =>
         (reactiveSFERoundOpenWires n wState wIn C.code r p).map fun w => AuthGMWInput.openTo w p) =
       ((List.finRange n).flatMap fun p => (ws p).map (·, p)).map fun q => .openTo q.1 q.2 from by
-        simp [ws, List.map_flatMap, List.map_map, Function.comp_def]]
-  refine (foldl_open_cmds i _ _ fun q hq => by
+        simp [ws, List.map_flatMap, List.map_map, Function.comp_def], List.foldl_map]
+  refine (foldl_openTo i _ _ fun q hq => by
     obtain ⟨p, _, hq'⟩ := List.mem_flatMap.mp hq
     obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hq'
     exact (reactiveSFERoundOpenWires_bounds C.code r p hw).2.trans_le hcap).trans ?_
@@ -540,12 +522,12 @@ theorem syncWire {st aR sS sfe} (hI : ReactiveSFEInv cfg C κ Cset st aR sS sfe)
     rw [ha₁]
     refine ⟨hI.cap_eq, hsm0.opened_eq, hsm0.aborted_eq, hsm0.canAbort_eq, hsm0.wires_isSome,
       fun u c hc => ?_, fun u c hc => ?_, fun u p c hc => ?_⟩
-    · simp only [s₁, reactiveSFESyncWire, hgetD (hI.sS_valid.wireCmd_length ▸ hw)]
-      by_cases hu : u = w <;> simp only [hu, ↓reduceIte, hc] <;> exact hsm0.cmd_corrupt _ c hc
-    · simp only [s₁, reactiveSFESyncWire, hgetD (hI.sS_valid.inputVal_length ▸ hw)]
-      by_cases hu : u = w <;> simp only [hu, ↓reduceIte, hc] <;> exact hsm0.in_corrupt _ c hc
-    · simp only [s₁, reactiveSFESyncWire, hgetD (hI.sS_valid.openVote_length ▸ hw)]
-      by_cases hu : u = w <;> simp only [hu, ↓reduceIte, hc] <;> exact hsm0.ov_corrupt _ p c hc
+    all_goals simp only [s₁, reactiveSFESyncWire, ← List.getD_eq_getElem?_getD, Vector.get_ofFn,
+      hgetD (hI.sS_valid.wireCmd_length ▸ hw), hgetD (hI.sS_valid.inputVal_length ▸ hw),
+      hgetD (hI.sS_valid.openVote_length ▸ hw)]
+    · by_cases hu : u = w <;> simp only [hu, ↓reduceIte, hc] <;> exact hsm0.cmd_corrupt _ c hc
+    · by_cases hu : u = w <;> simp only [hu, ↓reduceIte, hc] <;> exact hsm0.in_corrupt _ c hc
+    · by_cases hu : u = w <;> simp only [hu, ↓reduceIte, hc] <;> exact hsm0.ov_corrupt _ p c hc
   refine ⟨hv₁, hsm, fun j => ?_, fun j => ?_, fun p j => ?_⟩
   · by_cases hj : j ∈ Cset
     · exact hsm.cmd_corrupt w j hj
@@ -569,7 +551,8 @@ theorem syncWire {st aR sS sfe} (hI : ReactiveSFEInv cfg C κ Cset st aR sS sfe)
   · by_cases hj : j ∈ Cset
     · exact hsm.ov_corrupt w p j hj
     · rw [ha₁, hI.honest_ov w hw p j hj, hI.honest_sub r hr j hj]
-      simp only [s₁, reactiveSFESyncWire, hgetD (hI.sS_valid.openVote_length ▸ hw), ↓reduceIte, hj]
+      simp only [s₁, reactiveSFESyncWire, hgetD (hI.sS_valid.openVote_length ▸ hw), ↓reduceIte,
+        Vector.get_ofFn, hj]
       cases (sfe.inputs.lookup (r, j)).isSome <;> rfl
 
 /-! ### Party-port step preservation -/

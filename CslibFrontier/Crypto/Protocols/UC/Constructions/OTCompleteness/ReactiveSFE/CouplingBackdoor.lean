@@ -42,13 +42,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Circuits
 
-private theorem div_mod_add {stride r loc : ℕ} (hloc : loc < stride) :
-    (r * stride + loc) / stride = r ∧ (r * stride + loc) % stride = loc := by
-  have hpos : 0 < stride := Nat.lt_of_le_of_lt (Nat.zero_le _) hloc
-  rw [Nat.add_comm, Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt hloc, Nat.zero_add,
-    Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hloc]
-  exact ⟨rfl, rfl⟩
-
 private theorem zb_lt_stride {n wState wIn wOut : ℕ}
     (C : Circuit Boolean.signature (wState + n * wIn) (wState + n * wOut)) :
     gmwZeroBarrier 1 (wState + n * wIn) < reactiveSFECodeStride n wState wIn C.code := by
@@ -202,7 +195,8 @@ theorem onDeliverWire_flush {st aR sS s₁ s₂ sfe sfe'} (hne : Cset ≠ Finset
         rw [DenseAuthState.toAuthState_toBoundedAuthState_of_valid hv₁] at hs1
         dsimp only at hs1 hb ⊢
         simp only [reactiveSFEExtractInput, List.getD_eq_getElem?_getD, List.getElem?_map,
-          List.getElem?_range hk, Option.map_some, Option.getD_some]
+          List.getElem?_range hk, Option.map_some, Option.getD_some, Array.getD_eq_getD_getElem?,
+          List.getElem?_toArray]
         rw [← List.getD_eq_getElem?_getD]
         change aR.inputVal (r * stride + cfg.wState κ + c.val * cfg.wIn κ + k) c =
           some ((s₁.inputVal.getD (r * stride + cfg.wState κ + c.val * cfg.wIn κ + k)
@@ -214,7 +208,7 @@ theorem onDeliverWire_flush {st aR sS s₁ s₂ sfe sfe'} (hne : Cset ≠ Finset
     zb_flushed := fun r' hr' hzb' j => by
       dsimp only at hzb'
       by_cases he : r' * stride + zb = w
-      · have hrr : r' = r := (div_mod_add (r := r') hzb_lt).1.symm.trans (by rw [he])
+      · have hrr : r' = r := (div_mod_stride (r := r') hzb_lt).1.symm.trans (by rw [he])
         rw [hrr]
         by_cases hj : j ∈ Cset
         · rw [hlk]
@@ -251,7 +245,8 @@ theorem onDeliverWire_noFlush {st aR sS s₂ sfe} (hne : Cset ≠ Finset.univ)
     wire_deps := hdeps'
     wires_val := hval'
     zb_flushed := fun r' hr' hzb' => by
-      have hne' : r' * stride + zb ≠ w := fun he => hmod (he ▸ (div_mod_add (r := r') hzb_lt).2)
+      have hne' : r' * stride + zb ≠ w := fun he =>
+        hmod (he ▸ (div_mod_stride (r := r') hzb_lt).2)
       exact hI.zb_flushed r' hr' (by simpa [stride, zb, hne'] using hzb')
     opened_spec := hop' }
 
