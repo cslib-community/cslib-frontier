@@ -28,8 +28,8 @@ schemata.
   `[φ'ψ]`, as printed.
 * `FullChannel.HasAdmissibleFactorizations`: condition `𝒫₁` (p. 523), unguarded like the other
   conditions of module ChannelsAnySchema. Factorizations of bi-infinite word schemata are taken
-  up to equivalence (p. 517), as the origin of a bi-infinite word schema need not be the start of
-  a factor.
+  up to equivalence, as in Definition 2.1 (p. 519; `∼` of p. 517), since the origin of a
+  bi-infinite word schema need not be the start of a factor.
 * `FullChannel.IsPChannel`: Definition 3.3 (p. 524).
 * `FullChannel.IsTimeInvariant`: a channel whose relation does not depend on the times at all,
   as the channels with insertions and deletions of p. 524. For such channels Definition 3.2 and
@@ -153,7 +153,8 @@ a factorization of `y` with nonempty index set over a set `Y` of nonempty words,
 factorization over `⟨Y⟩_γ` that is `γ`-admissible for `φ`. As for
 `Channel.HasAdmissibleFactorizations`, the input-domain guard of p. 523 is omitted and the
 factors of the output factorization are finite words. Factorizations are taken up to the
-equivalence `∼` of p. 517, which matters only for bi-infinite word schemata. -/
+equivalence `∼` of p. 517, as Definition 2.1 (p. 519) does; this matters only for bi-infinite
+word schemata. -/
 def HasAdmissibleFactorizations [Inhabited α] : Prop :=
   ∀ y y' : AnySchema α, y' ∈ γ.outputs y → ∀ Y : Set (List α), [] ∉ Y →
     ∀ φ : AnySchema (List α), φ.Forall (· ∈ Y) → φ ≠ nil → φ.flatten.Equiv y →
