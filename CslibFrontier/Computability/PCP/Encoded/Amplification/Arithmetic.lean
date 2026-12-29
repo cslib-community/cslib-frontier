@@ -239,17 +239,14 @@ theorem exists_arithmeticAmplification_of_gap_budget {Input : Type} {input : Inp
     let step : Graph Constraint → Graph Constraint :=
       amplify id (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
     let size (g : Graph Constraint) := g.vertices + g.edges.length
-    have hiter (k : ℕ) : size (step^[k] (graph x)) ≤ sizeFactor ^ k * size (graph x) := by
-      induction k with
-      | zero => simp
-      | succ k ih =>
-        rw [Function.iterate_succ_apply', pow_succ', Nat.mul_assoc]
-        exact (vertices_add_edges_amplify_le id (fun _ _ => true)
-          RotationMap.arithmeticExpanderRotate walkLength killRate (step^[k] (graph x))).trans
-          (Nat.mul_le_mul_left _ ih)
+    have hmono : Monotone (sizeFactor * ·) := fun _ _ h => Nat.mul_le_mul_left _ h
+    have hstep : size ∘ step ≤ (sizeFactor * ·) ∘ size := fun g =>
+      vertices_add_edges_amplify_le id (fun _ _ => true)
+        RotationMap.arithmeticExpanderRotate walkLength killRate g
+    have hiter := hmono.le_iterate_comp_of_le hstep (rounds x) (graph x)
+    simp only [Function.comp_apply, mul_left_iterate_apply] at hiter
     unfold f amplifyIter
-    exact (hiter (rounds x)).trans
-      (Nat.mul_le_mul_right _ (hpow sizeFactor (le_max_left _ _) x))
+    exact hiter.trans (Nat.mul_le_mul_right _ (hpow sizeFactor (le_max_left _ _) x))
 
 /-- If the starting graph has nearly linear edge count and its gap budget is polylogarithmic in
 the same size measure, amplification preserves a nearly linear edge count. The SAT-to-starting
