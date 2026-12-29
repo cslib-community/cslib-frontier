@@ -10,17 +10,18 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.CardEmbedding
+import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
+import CslibFrontier.Foundations.Data.Fintype.EmbeddingPairs
+import CslibFrontier.Foundations.Data.Nat.DescFactorial
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 public import Mathlib.Data.Fintype.Prod
@@ -198,47 +199,35 @@ private theorem sum_mass (r c : Index k N) (B : Finset (Fin k)) :
   simp_rw [marked_count]
   norm_num [Fintype.card_fun, Mark, Fintype.card_prod, Fintype.card_perm, Nat.factorial]
 
-private theorem prod_error {α : Type} [DecidableEq α]
-    (x y z : α → ℚ) (hx : ∀ i, 0 ≤ x i) (hz : ∀ i, 0 ≤ z i)
-    (hy : ∀ i, y i = x i + 2 / 3 * z i) (s : Finset α) :
-    (∏ i ∈ s, x i) ≤ ∏ i ∈ s, y i ∧
-      (∏ i ∈ s, y i) - 2 / 3 *
-        (∑ i ∈ s, ∏ j ∈ s, if j = i then z j else y j) ≤ ∏ i ∈ s, x i := by
-  have hle (i) : x i ≤ y i := by rw [hy]; linarith [hz i]
-  have hnn (i) : 0 ≤ y i := (hx i).trans (hle i)
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    have hm : (∑ i ∈ insert a s, ∏ j ∈ insert a s, if j = i then z j else y j) =
-        z a * (∏ j ∈ s, y j) + y a * (∑ i ∈ s, ∏ j ∈ s, if j = i then z j else y j) := by
-      rw [sum_insert ha, prod_insert ha, ite_eq_left rfl, mul_sum]
-      congr 1
-      · congr 1
-        exact prod_congr rfl fun j hj => ite_eq_right (ne_of_mem_of_not_mem hj ha)
-      refine sum_congr rfl fun i hi => ?_
-      rw [prod_insert ha, ite_eq_right (ne_of_mem_of_not_mem hi ha).symm]
-    rw [hm, prod_insert ha, prod_insert ha]
-    constructor
-    · exact mul_le_mul (hle a) ih.1 (prod_nonneg fun i _ => hx i) (hnn a)
-    have herr := mul_le_mul_of_nonneg_left ih.2 (hnn a)
-    have hgap := mul_le_mul_of_nonneg_left ih.1 (hz a)
-    rw [hy a] at herr ⊢
-    linarith
-
 private def event (σ : Deal N) (r c : Index k N) : ℚ :=
   ∏ i, twiceHit σ (r i) (c i)
 
 private theorem pointwise (σ : Deal N) (r c : Index k N) :
     event σ r c ≤ mass σ r c ∅ ∧
       mass σ r c ∅ - 2 / 3 * (∑ i, mass σ r c {i}) ≤ event σ r c := by
-  have h := prod_error (fun i => twiceHit σ (r i) (c i)) (fun i => mult σ (r i) (c i) false)
-    (fun i => mult σ (r i) (c i) true) (fun i => (local_count σ _ _).1)
-    (fun i => (local_count σ _ _).2.1) (fun i => (local_count σ _ _).2.2) univ
-  have he (i j : Fin k) :
-      mult σ (r j) (c j) (decide (j ∈ ({i} : Finset _))) =
-        if j = i then mult σ (r j) (c j) true else mult σ (r j) (c j) false := by
-    by_cases hj : j = i <;> simp [hj]
-  simpa only [event, mass, he, notMem_empty, decide_false] using h
+  let x := fun i => twiceHit σ (r i) (c i)
+  let y := fun i => mult σ (r i) (c i) false
+  have hx : ∀ i ∈ univ, 0 ≤ x i := fun i _ => (local_count σ _ _).1
+  have hxy : ∀ i ∈ univ, x i ≤ y i := by
+    intro i _
+    obtain ⟨_, h, e⟩ := local_count σ (r i) (c i)
+    exact (le_add_of_nonneg_right (mul_nonneg (by norm_num) h)).trans_eq e.symm
+  have he : mass σ r c ∅ = ∏ i, y i := by simp [mass, y]
+  rw [he]
+  refine ⟨prod_le_prod₀ hx hxy, ?_⟩
+  refine le_of_eq_of_le ?_ (Cslib.ForMathlib.Finset.prod_sub_sum_le_prod univ hx hxy)
+  rw [mul_sum]
+  congr 1
+  refine sum_congr rfl fun i hi => ?_
+  have hm : mass σ r c {i} = mult σ (r i) (c i) true * ∏ j ∈ univ.erase i, y j := by
+    unfold mass
+    rw [← mul_prod_erase _ _ hi]
+    simp only [mem_singleton, decide_true]
+    congr 1
+    exact prod_congr rfl fun j hj => by simp [y, (mem_erase.mp hj).1]
+  rw [hm, ← mul_assoc]
+  congr 1
+  exact (eq_sub_iff_add_eq.mpr ((add_comm _ _).trans (local_count σ _ _).2.2.symm))
 
 private def ways (N k t : ℕ) : ℚ :=
   (18 : ℚ)^k * Nat.factorial (3 * N - (2 * k + t))
@@ -285,50 +274,24 @@ theorem doubledPairs_symm (σ : Equiv.Perm (Fin N × Fin 3)) :
   simp [card_stubs_symm]
 
 private theorem event_count (σ : Deal N) (k : ℕ) :
-    (∑ r : Index k N, ∑ c : Index k N, event σ r c) =
+    (∑ p : Index k N × Index k N, event σ p.1 p.2) =
       (Nat.factorial k : ℚ) * (doubledPairs σ).choose k := by
-  classical
   let D : Finset (Fin N × Fin N) := {p | 2 ≤ #(hits σ p.1 p.2)}
-  let A : Finset (Index k N × Index k N) :=
-    {p | ∀ i ∈ (univ : Finset (Fin k)), 2 ≤ #(hits σ (p.1 i) (p.2 i))}
-  let pair (p : ↥A) : Fin k ↪ ↥D :=
-    ⟨fun i => ⟨(p.val.1 i, p.val.2 i), mem_filter.mpr
-      ⟨mem_univ _, (mem_filter.mp p.property).2 i (mem_univ _)⟩⟩, by
-      intro i j he
-      exact p.val.1.injective (congrArg (fun q : ↥D => q.val.1) he)⟩
-  have hb : Function.Bijective pair := by
-    constructor
-    · intro p q he
-      apply Subtype.ext
-      exact Prod.ext (Function.Embedding.ext fun i =>
-        congrArg (fun f : Fin k ↪ ↥D => (f i).val.1) he)
-        (Function.Embedding.ext fun i => congrArg (fun f : Fin k ↪ ↥D => (f i).val.2) he)
-    intro f
-    have hh (i) : 2 ≤ #(hits σ (f i).val.1 (f i).val.2) := (mem_filter.mp (f i).property).2
-    let r : Index k N := ⟨fun i => (f i).val.1, by
-      intro i j he
-      change (f i).val.1 = (f j).val.1 at he
-      exact f.injective (Subtype.ext (Prod.ext he (row_unique (hh i) (he.symm ▸ hh j))))⟩
-    let c : Index k N := ⟨fun i => (f i).val.2, by
-      intro i j he
-      change (f i).val.2 = (f j).val.2 at he
-      have hx (i) := (hh i).trans (reverse_hits σ _ _)
-      exact f.injective (Subtype.ext (Prod.ext (row_unique (hx i) (he.symm ▸ hx j)) he))⟩
-    exact ⟨⟨(r, c), mem_filter.mpr ⟨mem_univ _, fun i _ => hh i⟩⟩,
-      Function.Embedding.ext fun _ => Subtype.ext rfl⟩
-  have hc := Fintype.card_congr (Equiv.ofBijective pair hb)
-  rw [Fintype.card_coe, Fintype.card_embedding_eq, Fintype.card_coe, Fintype.card_fin,
-    Nat.descFactorial_eq_factorial_mul_choose] at hc
-  rw [← Fintype.sum_prod_type (fun p : Index k N × Index k N => event σ p.1 p.2)]
-  calc
-    _ = (#A : ℚ) := by
-      unfold A
-      rw [← sum_boole]
-      refine sum_congr rfl fun p _ => ?_
-      unfold event twiceHit
-      rw [prod_boole]
-      congr 1
-    _ = _ := by rw [hc, Nat.cast_mul]; rfl
+  have h₁ : Set.InjOn Prod.fst (D : Set (Fin N × Fin N)) := by
+    rintro ⟨i, a⟩ hi ⟨j, b⟩ hj (e : i = j)
+    subst j
+    exact Prod.ext rfl (row_unique (mem_filter.mp hi).2 (mem_filter.mp hj).2)
+  have h₂ : Set.InjOn Prod.snd (D : Set (Fin N × Fin N)) := by
+    rintro ⟨i, a⟩ hi ⟨j, b⟩ hj (e : a = b)
+    subst b
+    exact Prod.ext (row_unique ((mem_filter.mp hi).2.trans (reverse_hits σ i a))
+      ((mem_filter.mp hj).2.trans (reverse_hits σ j a))) rfl
+  have hc := Cslib.ForMathlib.Finset.card_embedding_pairs_of_injOn (Fin k) D h₁ h₂
+  rw [Fintype.card_fin, Nat.descFactorial_eq_factorial_mul_choose] at hc
+  change _ = (k.factorial : ℚ) * D.card.choose k
+  rw [← Nat.cast_mul, ← hc, ← sum_boole]
+  refine sum_congr rfl fun p _ => ?_
+  simp [event, twiceHit, prod_boole, D]
 
 private def rho (N k : ℕ) : ℚ :=
   (N.descFactorial k : ℚ)^2 * ways N k 0 / (3 * N).factorial
@@ -338,38 +301,35 @@ private theorem total_bounds (N k : ℕ) :
         (N.descFactorial k : ℚ)^2 * ways N k 0 ∧
       (N.descFactorial k : ℚ)^2 * (ways N k 0 - 2 / 3 * (k * ways N k 1)) ≤
         (k.factorial : ℚ) * ∑ σ : Deal N, ((doubledPairs σ).choose k : ℚ) := by
-  let W (r c : Index k N) := ∑ σ : Deal N, event σ r c
-  have he : (∑ r, ∑ c, W r c) =
-      (k.factorial : ℚ) * ∑ σ : Deal N, ((doubledPairs σ).choose k : ℚ) := by
-    unfold W
-    have swap (r : Index k N) : (∑ c, ∑ σ, event σ r c) = ∑ σ, ∑ c, event σ r c :=
-      sum_comm
-    simp_rw [swap]
-    rw [sum_comm]
-    simp_rw [event_count]
-    rw [mul_sum]
-  rw [← he]
-  have h (x : ℚ) : (N.descFactorial k : ℚ)^2 * x =
-      ∑ _ : Index k N, ∑ _ : Index k N, x := by
-    simp [Index, Fintype.card_embedding_eq, sq, mul_assoc]
+  let I := Index k N × Index k N
+  have he : (k.factorial : ℚ) * ∑ σ : Deal N, ((doubledPairs σ).choose k : ℚ) =
+      ∑ p : I, ∑ σ, event σ p.1 p.2 := by
+    rw [sum_comm, mul_sum]
+    exact sum_congr rfl fun σ _ => (event_count σ k).symm
+  rw [he]
+  have h (x : ℚ) : (N.descFactorial k : ℚ)^2 * x = ∑ _ : I, x := by
+    simp [I, Index, Fintype.card_embedding_eq, sq]
   rw [h, h]
-  exact ⟨sum_le_sum fun r _ => sum_le_sum fun c _ => (event_bounds r c).1,
-    sum_le_sum fun r _ => sum_le_sum fun c _ => (event_bounds r c).2⟩
+  exact ⟨sum_le_sum fun p _ => (event_bounds p.1 p.2).1,
+    sum_le_sum fun p _ => (event_bounds p.1 p.2).2⟩
 
-private theorem fac_step {u v : ℕ} (h : v < u) :
-    ((u - v).factorial : ℚ) = (u - (v : ℚ)) * (u - (v + 1)).factorial := by
-  rw [← Nat.cast_sub h.le, show u - v = u - (v + 1) + 1 by omega, Nat.factorial_succ,
-    Nat.cast_mul]
+private theorem ways_step {t : ℕ} (h : 2 * k + t < 3 * N) :
+    ways N k t = (3 * N - (2 * k + (t : ℚ))) * ways N k (t+1) := by
+  have he := Nat.mul_factorial_pred (Nat.sub_ne_zero_of_lt h)
+  rw [Nat.sub_sub, Nat.add_assoc] at he
+  unfold ways
+  rw [← he, Nat.cast_mul, Nat.cast_sub h.le, mul_left_comm]
+  push_cast
+  rfl
 
 private theorem rho_step (h : 10 * (k + 1) ≤ N) :
     rho N (k+1) * ((3 * N - 2 * (k : ℚ)) * (3 * N - 2 * k - 1)) =
       rho N k * (18 * (N - (k : ℚ))^2) := by
-  have h₁ := fac_step (u := 3*N) (v := 2*k) (by omega)
-  have h₂ := fac_step (u := 3*N) (v := 2*k+1) (by omega)
-  rw [h₂, show 2*k+1+1 = 2*(k+1) by omega] at h₁
-  unfold rho ways
-  rw [Nat.descFactorial_succ, Nat.cast_mul, Nat.cast_sub (show k ≤ N by omega)]
-  simp only [Nat.add_zero, h₁, pow_succ]
+  have he : ways N (k+1) 0 = 18 * ways N k 2 := by
+    simp [ways, mul_add, pow_succ', mul_assoc]
+  unfold rho
+  rw [he, ways_step (t := 0) (k := k) (by omega), ways_step (t := 1) (by omega),
+    Nat.descFactorial_succ, Nat.cast_mul, Nat.cast_sub (show k ≤ N by omega)]
   push_cast
   ring
 
@@ -380,24 +340,6 @@ private theorem rho_zero (N : ℕ) : rho N 0 = 1 := by
 private theorem rho_nonneg (N k : ℕ) : 0 ≤ rho N k := by
   unfold rho ways
   positivity
-
-private theorem ratio_lower (h : 10 * (k + 1) ≤ N) :
-    2 * (1 - 2 * (k : ℚ) / N) * rho N k ≤ rho N (k + 1) := by
-  have hN : (0 : ℚ) < N := by exact_mod_cast (show 0 < N by omega)
-  have hk : 10 * ((k : ℚ) + 1) ≤ N := by exact_mod_cast h
-  have h₁ : 0 < 3 * (N : ℚ) - 2 * k := by linarith
-  have h₂ : 0 < 3 * (N : ℚ) - 2 * k - 1 := by linarith
-  have h₃ : 0 ≤ 2 * (1 - 2 * (k : ℚ) / N) := by
-    have : 2 * (k : ℚ) / N ≤ 1 := (div_le_one hN).mpr (by linarith)
-    linarith
-  apply (mul_le_mul_iff_left₀ (mul_pos h₁ h₂)).mp
-  rw [rho_step h, mul_comm _ (rho N k), mul_assoc]
-  apply mul_le_mul_of_nonneg_left _ (rho_nonneg _ _)
-  apply le_trans (b := 2 * (1 - 2 * (k : ℚ) / N) * (3 * N * (3 * N)))
-  · exact mul_le_mul_of_nonneg_left
-      (mul_le_mul (by linarith) (by linarith) h₂.le (by positivity)) h₃
-  · field_simp
-    nlinarith
 
 private theorem ratio_upper (h : 10 * (k + 1) ≤ N) (hp : 1 ≤ k) :
     rho N (k+1) ≤ 2 * rho N k := by
@@ -411,64 +353,59 @@ private theorem ratio_upper (h : 10 * (k + 1) ≤ N) (hp : 1 ≤ k) :
   nlinarith [mul_le_mul_of_nonneg_right hk (Nat.cast_nonneg (α := ℚ) k),
     mul_le_mul_of_nonneg_left hpk (Nat.cast_nonneg (α := ℚ) N)]
 
-private theorem rho_lower (h : 10 * k ≤ N) :
+private theorem rho_lower (h : 10 * k ≤ N) (hp : 1 ≤ k) :
     (2 : ℚ)^k * (1 - k * ((k : ℚ) - 1) / N) ≤ rho N k := by
-  induction k with
-  | zero => simp [rho_zero]
-  | succ k ih =>
-    have hN : (0 : ℚ) < N := by exact_mod_cast (show 0 < N by omega)
-    have hn : 0 ≤ 2 * (1 - 2 * (k : ℚ) / N) := by
-      refine mul_nonneg (by norm_num) (sub_nonneg.mpr ((div_le_one hN).mpr ?_))
-      exact_mod_cast (show 2 * k ≤ N by omega)
-    have hq : 0 ≤ (k : ℚ) * (k - 1) := by
-      rcases k with _ | k
-      · norm_num
-      · push_cast
-        nlinarith
-    refine le_trans ?_ ((mul_le_mul_of_nonneg_left (ih (by omega)) hn).trans (ratio_lower h))
-    have hx : 0 ≤ 2 * (k : ℚ) / N * (k * (k - 1) / N) := by positivity
-    rw [pow_succ]
-    push_cast
-    rw [show 2 * (1 - 2 * (k : ℚ) / N) * (2^k * (1 - k * (k - 1) / N)) =
-        2^k * 2 * ((1 - 2 * k / N) * (1 - k * (k - 1) / N)) by ring]
-    apply mul_le_mul_of_nonneg_left _ (by positivity)
-    linear_combination hx
+  have hN : 0 < N := by omega
+  have hcast := (Nat.cast_le (α := ℚ)).mpr (Nat.two_mul_pow_le_two_mul_descFactorial_add N k)
+  push_cast [Nat.cast_sub hp] at hcast
+  have he : (N : ℚ)^(k-1) * N = (N : ℚ)^k := by rw [← pow_succ, Nat.sub_add_cancel hp]
+  calc
+    _ ≤ 2^k * ((N.descFactorial k : ℚ) / (N : ℚ)^k)^2 := by
+      apply mul_le_mul_of_nonneg_left _ (by positivity)
+      field_simp
+      linear_combination (N : ℚ)^k * N * hcast +
+        (N : ℚ) * sq_nonneg ((N.descFactorial k : ℚ) - (N : ℚ)^k) +
+        (N : ℚ)^k * k * ((k : ℚ) - 1) * he
+    _ = (N.descFactorial k : ℚ)^2 * (18 : ℚ)^k / ((3*N : ℕ)^(2*k) : ℕ) := by
+      push_cast
+      rw [show (18 : ℚ) = 2 * 3^2 by norm_num, mul_pow, mul_pow, pow_mul]
+      field_simp
+      ring
+    _ ≤ rho N k := by
+      unfold rho ways
+      rw [div_le_div_iff₀ (by positivity) (by positivity), ← Nat.factorial_mul_descFactorial
+        (show 2*k ≤ 3*N by omega), Nat.cast_mul, Nat.add_zero, ← mul_assoc, ← mul_assoc]
+      exact mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (Nat.descFactorial_le_pow _ _))
+        (by positivity)
 
 private theorem rho_upper (h : 10 * k ≤ N) (hp : 1 ≤ k) :
     rho N k ≤ (2 : ℚ)^k * (1 + 1 / (3 * (N : ℚ) - 1)) := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    rcases Nat.eq_zero_or_pos k with rfl | hk
-    · have hN : 10 ≤ (N : ℚ) := by exact_mod_cast (show 10 ≤ N by omega)
-      have hs := rho_step (k := 0) h
-      rw [rho_zero] at hs
-      norm_num at hs ⊢
-      apply (mul_le_mul_iff_left₀ (show (0 : ℚ) < 3 * N * (3 * N - 1) by
-        exact mul_pos (by linarith) (by linarith))).mp
-      rw [hs]
-      have hh : (3 : ℚ) * N - 1 ≠ 0 := by linarith
-      apply le_of_eq
-      linear_combination -6 * (N : ℚ) * inv_mul_cancel₀ hh
-    · apply (ratio_upper h hk).trans
-      rw [pow_succ]
-      exact (mul_le_mul_of_nonneg_left (ih (by omega) hk) (by norm_num : (0 : ℚ) ≤ 2)).trans_eq
-        (by ring)
+  induction k, hp using Nat.le_induction with
+  | base =>
+    have hN : 10 ≤ (N : ℚ) := by exact_mod_cast (show 10 ≤ N by omega)
+    have hs := rho_step (k := 0) h
+    rw [rho_zero] at hs
+    norm_num at hs ⊢
+    have hn : 0 < 3 * (N : ℚ) := by linarith
+    have hd : 0 < 3 * (N : ℚ) - 1 := by linarith
+    apply (mul_le_mul_iff_left₀ (mul_pos hn hd)).mp
+    rw [hs]
+    apply le_of_eq
+    linear_combination -6 * (N : ℚ) * inv_mul_cancel₀ hd.ne'
+  | succ k hk ih =>
+    rw [pow_succ', mul_assoc]
+    exact (ratio_upper h hk).trans (mul_le_mul_of_nonneg_left (ih (by omega)) (by norm_num))
 
 private theorem moment_bounds (h : 10 * k ≤ N) (hp : 1 ≤ k) :
     (k.factorial : ℚ) * doubledMoment N k ≤ rho N k ∧
       rho N k * (1 - 2 * (k : ℚ) / (9 * N - 6 * k)) ≤ k.factorial * doubledMoment N k := by
-  have hs := fac_step (u := 3*N) (v := 2*k) (by omega)
   have hk : 10 * (k : ℚ) ≤ N := by exact_mod_cast h
   have hp' : 1 ≤ (k : ℚ) := by exact_mod_cast hp
   have hw : ways N k 0 - 2 / 3 * (k * ways N k 1) =
       ways N k 0 * (1 - 2 * (k : ℚ) / (9 * N - 6 * k)) := by
-    unfold ways
-    rw [Nat.add_zero, hs]
-    push_cast
+    rw [ways_step (t := 0) (by omega)]
     have hh : (9 : ℚ) * N - 6 * k ≠ 0 := by linarith
-    linear_combination (18:ℚ)^k * (3*N-(2*k+1)).factorial * 2 * (k:ℚ) / 3 *
-      inv_mul_cancel₀ hh
+    linear_combination ways N k 1 * 2 * (k : ℚ) / 3 * inv_mul_cancel₀ hh
   have ht := total_bounds N k
   rw [hw, ← mul_assoc _ (ways N k 0)] at ht
   have hn : (0 : ℚ) < (3 * N).factorial := by positivity
@@ -487,19 +424,17 @@ theorem doubledMoment_bounds {k : ℕ} (hpos : 0 < N) (hk : 10 * k ≤ N) :
   intro c E
   have hf : (0 : ℚ) < k.factorial := by positivity
   rcases Nat.eq_zero_or_pos k with rfl | hp
-  · obtain ⟨N, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-    have hN : ((3*(N+1)).factorial : ℚ) ≠ 0 := by positivity
-    simp [E, doubledMoment, c, Fintype.card_perm, Fintype.card_prod, mul_comm (N + 1) 3, hN]
+  · have hN : ((3*N).factorial : ℚ) ≠ 0 := by positivity
+    simp [E, doubledMoment, c, Fintype.card_perm, Fintype.card_prod, mul_comm N 3, hN]
   obtain ⟨hu,hl⟩ := moment_bounds hk hp
+  have h : 10 * (k : ℚ) ≤ N := by exact_mod_cast hk
   have hn : 0 ≤ 1 - 2 * (k : ℚ) / (9 * N - 6 * k) := by
-    have h : 10 * (k : ℚ) ≤ N := by exact_mod_cast hk
-    have h' : 1 ≤ (k : ℚ) := by exact_mod_cast hp
-    exact sub_nonneg.mpr ((div_le_one (by linarith : (0 : ℚ) < 9 * N - 6 * k)).mpr
-      (by linarith))
+    have hN : (0 : ℚ) < N := by positivity
+    exact sub_nonneg.mpr ((div_le_one (by linarith : (0 : ℚ) < 9 * N - 6 * k)).mpr (by linarith))
   constructor
   · unfold c E
     rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_le_iff₀ hf, mul_comm (doubledMoment N k)]
-    exact (mul_le_mul_of_nonneg_right (rho_lower hk) hn).trans hl
+    exact (mul_le_mul_of_nonneg_right (rho_lower hk hp) hn).trans hl
   · intro _
     unfold c E
     rw [div_mul_eq_mul_div, le_div_iff₀ hf, mul_comm (doubledMoment N k)]

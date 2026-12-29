@@ -27,6 +27,7 @@ the equal likelihood of simple graphs [HeckettCostaWaldchen2026, Appendix A.1, p
 
 * `cubicBipartite_stubGraph_iff`
 * `card_stubGraph_eq`
+* `card_stubGraph_mem`
 
 ## References
 
@@ -184,6 +185,15 @@ theorem card_stubGraph_eq (hd : CubicBipartite G) :
   have hdeg := (cubicBipartite_iff_card_filter G).mp hd
   rw [← Fintype.card_subtype, Fintype.card_congr (ordersEquiv hd), Fintype.card_prod,
     card_orders hdeg.1, card_orders (G := fun a i => G i a) hdeg.2, two_mul, pow_add]
+
+open Classical in
+/-- Counting matchings over a family of simple cubic graphs multiplies its size by
+the same factor for every family. -/
+theorem card_stubGraph_mem (S : Finset (Fin N → Fin N → Prop))
+    (h : ∀ G ∈ S, CubicBipartite G) :
+    #{σ : Equiv.Perm (Fin N × Fin 3) | stubGraph σ ∈ S} = #S * 6 ^ (2 * N) := by
+  rw [← sum_card_fiberwise_eq_card_filter]
+  exact sum_const_nat fun G hG => card_stubGraph_eq (h G hG)
 
 end
 

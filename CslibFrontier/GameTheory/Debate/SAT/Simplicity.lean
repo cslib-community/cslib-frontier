@@ -22,7 +22,6 @@ We use the lower bounds at even orders and the upper bounds at odd orders.
 ## Main results
 
 * `simple_probability_ge`
-* `card_stubGraph_mem`
 
 ## References
 
@@ -104,15 +103,6 @@ theorem simple_probability_ge (hn : 2000 ≤ N) :
     norm_num [sum_range_succ, signedBound, Nat.factorial, Nat.even_iff]
   exact h.trans ((sum_le_sum fun k hk => signedBound_le hn k (mem_range.mp hk)).trans
     (simple_lower N))
-
-open Classical in
-/-- Counting matchings over a family of simple cubic graphs multiplies its size by
-the same factor for every family. -/
-theorem card_stubGraph_mem (S : Finset (Fin N → Fin N → Prop))
-    (h : ∀ G ∈ S, CubicBipartite G) :
-    #{σ : Equiv.Perm (Fin N × Fin 3) | stubGraph σ ∈ S} = #S * 6 ^ (2 * N) := by
-  rw [← sum_card_fiberwise_eq_card_filter]
-  exact sum_const_nat fun G hG => card_stubGraph_eq (h G hG)
 
 end
 
