@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Probability.FourierFooling
-public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Probability.PMF.Expect
 
@@ -26,8 +25,6 @@ under any real-valued readout (`BitString.fools_xorPMF_of_lowDegree`).
 
 ## Main results
 
-* `Cslib.BitString.sum_xorPMF_toReal_mul`: expectation under `xorPMF X Y` is the `Y`-average of
-  `X`-expectations of translates.
 * `Cslib.BitString.fools_xorPMF_of_forall_fools_translate`: pointwise translation-fooling closure.
 * `Cslib.BitString.fools_xorPMF_of_translation_closed`: Exercise 6.29, convolution preserves
   `ε`-fooling for any translation-closed class `C`.
@@ -37,7 +34,7 @@ under any real-valued readout (`BitString.fools_xorPMF_of_lowDegree`).
 ## Usage
 
 Open `Cslib.BitString`. Independent convolution of two `PMF (ι → Bool)` distributions is
-`Cslib.BitString.xorPMF` from `CslibFrontier.Foundations.Probability.FourierFooling`. Because
+`Cslib.Probability.xorPMF` from `CslibFrontier.Foundations.Probability.FourierFooling`. Because
 `xorPMF` is commutative (`xorPMF_comm`), `fools_xorPMF_of_translation_closed` applies regardless of
 which factor fools `C`.
 
@@ -57,7 +54,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- The expectation of `f` under `xorPMF X Y` equals the `Y`-expectation of the `X`-expectation of
 the translates `x ↦ f (x + y)`. -/
-theorem sum_xorPMF_toReal_mul (X Y : PMF (ι → Bool)) (f : (ι → Bool) → ℝ) :
+private theorem sum_xorPMF_toReal_mul (X Y : PMF (ι → Bool)) (f : (ι → Bool) → ℝ) :
     ∑ w, ((xorPMF X Y) w).toReal * f w =
       ∑ y, (Y y).toReal * ∑ x, (X x).toReal * f (x + y) := by
   rw [xorPMF_eq, Probability.PMF.sum_bind_mul]

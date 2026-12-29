@@ -23,7 +23,6 @@ register_result "odonnell-f2-degree-granularity-sparsity" where
       locator := "arXiv:2105.10386v1, §6.6, printed p. 165" }
   ]
   theorems := [
-    Cslib.BitString.expect_restrict_false_eq_sum_fourierCoeff,
     Cslib.BitString.totalDegree_bitVal_le_of_granular,
     Cslib.BitString.totalDegree_bitVal_le_log_sparsity,
     Cslib.BitString.two_pow_totalDegree_bitVal_le_sparsity
@@ -43,7 +42,6 @@ register_result "odonnell-convolution-preserves-fooling" where
       locator := "arXiv:2105.10386v1, §6.6, printed p. 167" }
   ]
   theorems := [
-    Cslib.BitString.sum_xorPMF_toReal_mul,
     Cslib.BitString.fools_xorPMF_of_forall_fools_translate,
     Cslib.BitString.fools_xorPMF_of_translation_closed,
     Cslib.BitString.fools_xorPMF_of_lowDegree
@@ -62,16 +60,16 @@ register_result "odonnell-sharpened-small-bias-fooling-blr" where
       locator := "arXiv:2105.10386v1, §6.6, printed p. 168" }
   ]
   theorems := [
-    Cslib.BitString.IsSmallBias.fools_sub_abs_empty,
     Cslib.BitString.IsSmallBias.fools_sq_sub_expect_sq,
     Cslib.BitString.exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR,
     Cslib.BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance,
     Cslib.BitString.exists_counterexample_odonnell_exercise_6_33
   ]
-  scope := "Exercise 6.32(a): an ε-biased distribution X fools f up to (‖f̂‖₁ - |f̂(∅)|) ε \
-    (without needing 0 ≤ ε) and, for 0 ≤ ε, fools f^2 up to (‖f̂‖₁^2 - 𝔼[f^2]) ε. Exercise \
-    6.32(b): in the derandomized BLR test with ε-biased X (0 ≤ ε), θ^2 - ε ≤ (1 - ε) F̂(S)^2 for \
-    some S, giving √(θ^2 - ε) / √(1 - ε) ≤ |F̂(S)| for 0 ≤ ε < 1. Exercise 6.33 (source issue): \
-    the printed bound |f̂(γ*)| ≥ √(1 - 2δ - ε) / √(1 - ε) is formally refuted even at ε = 0 \
-    (uniform X) by f(x) = (weight x = 1 ∨ weight x = 4) on Fin 4 → Bool, which passes with \
-    probability 83/128 = 1 - 45/128 while max_S |F̂(S)| = 3/8 < √(19/64)."
+  scope := "Exercise 6.32(a): building on Cslib.Probability.fools_nonempty_L1_of_isSmallBias in \
+    FourierFooling (which fools f up to (‖f̂‖₁ - |f̂(∅)|) ε), an ε-biased distribution X fools f^2 \
+    up to (‖f̂‖₁^2 - 𝔼[f^2]) ε without needing 0 ≤ ε. Exercise 6.32(b): in the derandomized BLR \
+    test with ε-biased X, θ^2 - ε ≤ (1 - ε) F̂(S)^2 for some S (no 0 ≤ ε needed), giving \
+    √(θ^2 - ε) / √(1 - ε) ≤ |F̂(S)| for ε < 1. Exercise 6.33 (source issue): the printed bound \
+    |f̂(γ*)| ≥ √(1 - 2δ - ε) / √(1 - ε) is formally refuted even at ε = 0 (uniform X) by \
+    f(x) = (weight x = 1 ∨ weight x = 4) on Fin 4 → Bool, which passes with probability \
+    83/128 = 1 - 45/128 while max_S |F̂(S)| = 3/8 < √(19/64)."

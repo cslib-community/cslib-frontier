@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
 public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
+import CslibFrontier.Foundations.Probability.FourierFooling
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -18,15 +19,16 @@ import Mathlib.Tactic.Positivity
 # Sharpened small-bias fooling and derandomized BLR bounds
 
 Because the bias of any distribution at the empty set is `1`, the constant Fourier coefficient
-cancels before applying the `ε`-bias bound: an `ε`-biased distribution (`0 ≤ ε`) fools any real
-function `f` up to `(‖f̂‖₁ - |f̂(∅)|) ε` (`BitString.IsSmallBias.fools_sub_abs_empty`) and fools
-`f²` up to `(‖f̂‖₁² - ‖f‖₂²) ε` (`BitString.IsSmallBias.fools_sq_sub_expect_sq`)
-[O'Donnell, Exercise 6.32(a)][ODonnell2014].
+cancels before applying the `ε`-bias bound: an `ε`-biased distribution fools any real function `f`
+up to `(‖f̂‖₁ - |f̂(∅)|) ε` (`Cslib.Probability.fools_nonempty_L1_of_isSmallBias` in
+`CslibFrontier/Foundations/Probability/FourierFooling.lean`), and consequently fools `f²` up to
+`(‖f̂‖₁² - ‖f‖₂²) ε` (`BitString.IsSmallBias.fools_sq_sub_expect_sq`, with no separate `0 ≤ ε`
+hypothesis) [O'Donnell, Exercise 6.32(a)][ODonnell2014].
 
 Applying the sharpened square bound to `G = F ∗ F` in the proof of Theorem 6.44 improves the
 soundness of the derandomized BLR test from `θ² - ε ≤ F̂(S)²` to `θ² - ε ≤ (1 - ε) F̂(S)²`
 (`BitString.exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR`),
-and hence `√(θ² - ε) / √(1 - ε) ≤ |F̂(S)|` for `0 ≤ ε < 1`
+and hence `√(θ² - ε) / √(1 - ε) ≤ |F̂(S)|` for `ε < 1`
 (`BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance`)
 [O'Donnell, Exercise 6.32(b)][ODonnell2014].
 
@@ -40,8 +42,8 @@ coefficient of `signVal ∘ f` has magnitude at most `3 / 8` (`9 / 64 < 19 / 64`
 
 ## Main results
 
-* `Cslib.BitString.IsSmallBias.fools_sub_abs_empty`,
-  `Cslib.BitString.IsSmallBias.fools_sq_sub_expect_sq`: Exercise 6.32(a).
+* `Cslib.BitString.IsSmallBias.fools_sq_sub_expect_sq`: Exercise 6.32(a) (square bound; the linear
+  bound is `Cslib.Probability.fools_nonempty_L1_of_isSmallBias`).
 * `Cslib.BitString.exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR`
   and `Cslib.BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance`:
   Exercise 6.32(b).
@@ -52,9 +54,9 @@ coefficient of `signVal ∘ f` has magnitude at most `3 / 8` (`9 / 64 < 19 / 64`
 
 Open `Cslib.BitString`. All theorems reuse `Fools`, `IsSmallBias`, and `derandomizedBLRAcceptance`
 from `CslibFrontier.Probability.Fooling` and
-`CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR`. As in `Fooling`, the `0 ≤ ε`
-hypothesis is required because `IsSmallBias ε X` is vacuous on `0` coordinates; the division form
-of Exercise 6.32(b) additionally requires `ε < 1` so `√(1 - ε) > 0`.
+`CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR`. No `0 ≤ ε` hypothesis is needed (on
+nonempty `ι`, `IsSmallBias ε X` implies `0 ≤ ε`, while on empty `ι` both sides reduce to `0` or
+`1 - ε`); the division form of Exercise 6.32(b) requires only `ε < 1` so `√(1 - ε) > 0`.
 
 ## References
 
@@ -70,45 +72,44 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-! ### Exercise 6.32(a): Sharpened Lemma 6.38 and Corollary 6.39 -/
+/-! ### Exercise 6.32(a): Sharpened Corollary 6.39 -/
 
-/-- **Sharpened Lemma 6.38** [O'Donnell, Exercise 6.32(a)][ODonnell2014]: an `ε`-biased
-distribution `X` fools `f` up to `(‖f̂‖₁ - |f̂(∅)|) ε`. -/
-theorem IsSmallBias.fools_sub_abs_empty {ε : ℝ} {X : PMF (ι → Bool)}
-    (hX : IsSmallBias ε X) (f : (ι → Bool) → ℝ) :
-    Fools X (((∑ S, |fourierCoeff f S|) - |fourierCoeff f ∅|) * ε) f := by
-  rw [Fools, sum_mul_eq_sum_fourierCoeff_mul_bias, ← add_sum_erase _ _ (mem_univ ∅), bias_empty,
-    mul_one, ← fourierCoeff_empty, add_sub_cancel_left]
-  calc |∑ S ∈ univ.erase ∅, fourierCoeff f S * bias X S|
-      ≤ ∑ S ∈ univ.erase ∅, |fourierCoeff f S| * ε :=
-        (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun S hS => by
-          rw [abs_mul]
-          exact mul_le_mul_of_nonneg_left
-            (hX S (ne_empty_iff_nonempty.1 (ne_of_mem_erase hS))) (abs_nonneg _))
-    _ = (∑ S ∈ univ.erase ∅, |fourierCoeff f S|) * ε := (sum_mul _ _ _).symm
-    _ = ((∑ S, |fourierCoeff f S|) - |fourierCoeff f ∅|) * ε := by
-        rw [sum_erase_eq_sub (mem_univ ∅)]
-
-/-- **Sharpened Corollary 6.39** [O'Donnell, Exercise 6.32(a)][ODonnell2014]: for `0 ≤ ε`, an
-`ε`-biased distribution `X` fools `f²` up to `(‖f̂‖₁² - ‖f‖₂²) ε`. -/
-theorem IsSmallBias.fools_sq_sub_expect_sq {ε : ℝ} (hε : 0 ≤ ε) {X : PMF (ι → Bool)}
+/-- **Sharpened Corollary 6.39** [O'Donnell, Exercise 6.32(a)][ODonnell2014]: an `ε`-biased
+distribution `X` fools `f²` up to `(‖f̂‖₁² - ‖f‖₂²) ε`. -/
+theorem IsSmallBias.fools_sq_sub_expect_sq {ε : ℝ} {X : PMF (ι → Bool)}
     (hX : IsSmallBias ε X) (f : (ι → Bool) → ℝ) :
     Fools X (((∑ S, |fourierCoeff f S|) ^ 2 - 𝔼 x, f x ^ 2) * ε) fun x => f x ^ 2 := by
-  have hbase := hX.fools_sub_abs_empty (fun x => f x ^ 2)
-  refine hbase.mono (mul_le_mul_of_nonneg_right ?_ hε)
-  have hempty : |fourierCoeff (fun x => f x ^ 2) ∅| = 𝔼 x, f x ^ 2 := by
-    rw [fourierCoeff_empty]
-    exact abs_of_nonneg (expect_nonneg fun _ _ => sq_nonneg _)
-  rw [hempty]
-  exact sub_le_sub_right (sum_abs_fourierCoeff_sq_le_sq f) _
+  have hbase := fools_nonempty_L1_of_isSmallBias hX (fun x => f x ^ 2)
+  rcases isEmpty_or_nonempty ι with hEmpty | hne
+  · have huniv : (univ : Finset (Finset ι)) = {∅} := by
+      ext S
+      simp only [mem_univ, mem_singleton, true_iff, eq_empty_iff_forall_notMem]
+      exact fun i _ => hEmpty.elim i
+    have hcoeff : ∑ S, |fourierCoeff f S| = |fourierCoeff f ∅| := by
+      rw [huniv, sum_singleton]
+    have hsq : 𝔼 x, f x ^ 2 = fourierCoeff f ∅ ^ 2 := by
+      rw [expect_sq_eq_sum_fourierCoeff_sq, huniv, sum_singleton]
+    have hzero : ((∑ S, |fourierCoeff f S|) ^ 2 - 𝔼 x, f x ^ 2) * ε =
+        ε * ∑ S ∈ (univ : Finset (Finset ι)).erase ∅, |fourierCoeff (fun x => f x ^ 2) S| := by
+      rw [hcoeff, hsq, sq_abs, sub_self, zero_mul, huniv, erase_singleton, sum_empty, mul_zero]
+    rwa [hzero]
+  · obtain ⟨i₀⟩ := hne
+    have hε : 0 ≤ ε := (abs_nonneg _).trans (hX {i₀} (singleton_nonempty i₀))
+    rw [mul_comm, sum_erase_eq_sub (mem_univ ∅)] at hbase
+    refine hbase.mono (mul_le_mul_of_nonneg_right ?_ hε)
+    have hempty : |fourierCoeff (fun x => f x ^ 2) ∅| = 𝔼 x, f x ^ 2 := by
+      rw [fourierCoeff_empty]
+      exact abs_of_nonneg (expect_nonneg fun _ _ => sq_nonneg _)
+    rw [hempty]
+    exact sub_le_sub_right (sum_abs_fourierCoeff_sq_le_sq f) _
 
 /-! ### Exercise 6.32(b): Sharpened Theorem 6.44 -/
 
 /-- **Sharpened derandomized BLR soundness, spectral form**
-[O'Donnell, Exercise 6.32(b)][ODonnell2014]: if `X` is `ε`-biased (`0 ≤ ε`) and accepts `f` with
+[O'Donnell, Exercise 6.32(b)][ODonnell2014]: if `X` is `ε`-biased and accepts `f` with
 probability `1 / 2 + θ / 2`, then `θ² - ε ≤ (1 - ε) F̂(S)²` for some `S`. -/
 theorem exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR
-    {ε : ℝ} (hε : 0 ≤ ε) {X : PMF (ι → Bool)} (hX : IsSmallBias ε X) (f : (ι → Bool) → Bool) :
+    {ε : ℝ} {X : PMF (ι → Bool)} (hX : IsSmallBias ε X) (f : (ι → Bool) → Bool) :
     ∃ S, (2 * derandomizedBLRAcceptance X f - 1) ^ 2 - ε ≤
       (1 - ε) * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
@@ -127,7 +128,7 @@ theorem exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR
   have hnorm : ∑ S, |fourierCoeff G S| = 1 := by
     simp only [G, fourierCoeff_convolution, ← sq, abs_sq]
     exact sum_fourierCoeff_sq_signVal f
-  have hfool := hX.fools_sq_sub_expect_sq hε G
+  have hfool := hX.fools_sq_sub_expect_sq G
   rw [Fools, hnorm, one_pow, expect_sq_eq_sum_fourierCoeff_sq] at hfool
   have hG4 : ∑ S, fourierCoeff G S ^ 2 = ∑ S, fourierCoeff F S ^ 4 := by
     simp only [G, fourierCoeff_convolution]
@@ -166,15 +167,14 @@ theorem exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR
     nlinarith
 
 /-- **Sharpened Theorem 6.44, correlation form** [O'Donnell, Exercise 6.32(b)][ODonnell2014]: if `X`
-is `ε`-biased with `0 ≤ ε < 1` and `|θ| ≤ |2 * derandomizedBLRAcceptance X f - 1|`, then some
+is `ε`-biased with `ε < 1` and `|θ| ≤ |2 * derandomizedBLRAcceptance X f - 1|`, then some
 Fourier coefficient of `signVal ∘ f` satisfies `√(θ² - ε) / √(1 - ε) ≤ |F̂(S)|`. -/
 theorem exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance {ε θ : ℝ}
-    (hε₀ : 0 ≤ ε) (hε₁ : ε < 1) {X : PMF (ι → Bool)} (hX : IsSmallBias ε X)
+    (hε₁ : ε < 1) {X : PMF (ι → Bool)} (hX : IsSmallBias ε X)
     {f : (ι → Bool) → Bool} (h : |θ| ≤ |2 * derandomizedBLRAcceptance X f - 1|) :
     ∃ S, Real.sqrt (θ ^ 2 - ε) / Real.sqrt (1 - ε) ≤
       |fourierCoeff (fun x => signVal (f x)) S| := by
-  obtain ⟨S, hS⟩ :=
-    exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR hε₀ hX f
+  obtain ⟨S, hS⟩ := exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR hX f
   refine ⟨S, ?_⟩
   have h1m : 0 < 1 - ε := sub_pos.2 hε₁
   have hsq : θ ^ 2 - ε ≤ (1 - ε) * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by

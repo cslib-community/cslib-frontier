@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.SparseGranularity
-public import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
-import CslibFrontier.Foundations.Data.Finset.Expect
+public import CslibFrontier.Foundations.BooleanAnalysis.Degree
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.BooleanAnalysis.SparseGranularity
+import CslibFrontier.Foundations.BooleanAnalysis.Subcube
+import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -17,13 +19,13 @@ import Mathlib.Tactic.Positivity
 /-!
 # Bounding `𝔽₂`-degree by Fourier granularity and sparsity
 
-For a Boolean function `f : (ι → Bool) → Bool` read as `0 / 1` (`bitVal ℝ ∘ f`), averaging over
-the subcube `{x | ∀ i ∈ Sᶜ, x i = false}` yields `∑_{T ⊆ Sᶜ} f̂(T)`
-(`BitString.expect_restrict_false_eq_sum_fourierCoeff`). When every Fourier coefficient of
-`bitVal ℝ ∘ f` is an integer multiple of `2⁻ᵏ` (`2⁻ᵏ`-granular), multiplying by `2 ^ #S` shows
-that every subcube with `#S > k` contains an even number of true points, so all `𝔽₂`-monomials of
-degree above `k` vanish (`BitString.totalDegree_bitVal_le_of_granular`)
-[O'Donnell, Exercise 6.12(b)][ODonnell2014]. Combining this with granularity from Fourier sparsity
+By Plancherel against the subcube indicator `1_{∀ i ∈ Sᶜ, x i = false}`
+(`BitString.fourierCoeff_ite_forall_mem_eq`), the number of true points of a Boolean function `f`
+in that subcube equals `2 ^ #S * ∑_{T ⊆ Sᶜ} f̂(T)`. When every Fourier coefficient of
+`bitVal ℝ ∘ f` is an integer multiple of `2⁻ᵏ` (`2⁻ᵏ`-granular), every subcube with `#S > k`
+contains an even number of true points, so all `𝔽₂`-monomials of degree above `k` vanish
+(`BitString.totalDegree_bitVal_le_of_granular`) [O'Donnell, Exercise 6.12(b)][ODonnell2014].
+Combining this with granularity from Fourier sparsity
 (`BitString.exists_fourierCoeff_eq_intCast_of_card_lt` in `SparseGranularity`) yields
 `deg_{𝔽₂}(f) ≤ ⌊log₂(sparsity(f̂))⌋` (`BitString.totalDegree_bitVal_le_log_sparsity`), and hence
 `2 ^ deg_{𝔽₂}(f) ≤ sparsity(f̂)` whenever `f` is nonzero
@@ -31,7 +33,6 @@ degree above `k` vanish (`BitString.totalDegree_bitVal_le_of_granular`)
 
 ## Main results
 
-* `Cslib.BitString.expect_restrict_false_eq_sum_fourierCoeff`: subcube average as a Fourier sum.
 * `Cslib.BitString.totalDegree_bitVal_le_of_granular`: Exercise 6.12(b), `2⁻ᵏ`-granularity of
   `(bitVal ℝ ∘ f)^` implies `deg_{𝔽₂}(f) ≤ k`.
 * `Cslib.BitString.totalDegree_bitVal_le_log_sparsity`,
@@ -60,58 +61,6 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- Averaging `f` over the subcube `{x | ∀ i ∈ Sᶜ, x i = false}` sums its Fourier coefficients
-over subsets of `Sᶜ`. -/
-theorem expect_restrict_false_eq_sum_fourierCoeff (f : (ι → Bool) → ℝ) (S : Finset ι) :
-    (𝔼 y : S → Bool, f fun i => if hi : i ∈ S then y ⟨i, hi⟩ else false) =
-      ∑ T ∈ Sᶜ.powerset, fourierCoeff f T := by
-  let ext : (S → Bool) → (ι → Bool) := fun y i => if hi : i ∈ S then y ⟨i, hi⟩ else false
-  have hexp (y : S → Bool) : f (ext y) = ∑ T : Finset ι, fourierCoeff f T * chi ℝ T (ext y) :=
-    (sum_fourierCoeff_mul_chi f (ext y)).symm
-  change (𝔼 y : S → Bool, f (ext y)) = _
-  simp_rw [hexp]
-  rw [expect_sum_comm]
-  have hchi (T : Finset ι) :
-      𝔼 y : S → Bool, fourierCoeff f T * chi ℝ T (ext y) =
-        if T ⊆ Sᶜ then fourierCoeff f T else 0 := by
-    rw [← mul_expect]
-    let U : Finset S := univ.filter fun i : S => i.val ∈ T
-    have hchiU (y : S → Bool) : chi ℝ T (ext y) = chi ℝ U y := by
-      rw [chi, chi]
-      have hT : T = (T ∩ S) ∪ (T ∩ Sᶜ) := by
-        ext i
-        simp only [mem_union, mem_inter, mem_compl]
-        tauto
-      have hdisj : Disjoint (T ∩ S) (T ∩ Sᶜ) := disjoint_left.2 fun i h1 h2 =>
-        (mem_compl.1 (mem_inter.1 h2).right) (mem_inter.1 h1).right
-      rw [hT, prod_union hdisj]
-      have hout : ∏ i ∈ T ∩ Sᶜ, (-1 : ℝ) ^ (ext y i).toNat = 1 :=
-        prod_eq_one fun i hi => by
-          have hni : i ∉ S := mem_compl.1 (mem_inter.1 hi).right
-          simp [ext, hni]
-      rw [hout, mul_one]
-      refine prod_bij (fun i hi => ⟨i, (mem_inter.1 hi).right⟩)
-        (fun i hi => mem_filter.2 ⟨mem_univ _, (mem_inter.1 hi).left⟩)
-        (fun _ _ _ _ h => congrArg Subtype.val h)
-        (fun j hj => ⟨j.val, mem_inter.2 ⟨(mem_filter.1 hj).right, j.property⟩, rfl⟩)
-        (fun i hi => by simp [ext, (mem_inter.1 hi).right])
-    simp_rw [hchiU, expect_chi]
-    have hUiff : U = ∅ ↔ T ⊆ Sᶜ := by
-      rw [eq_empty_iff_forall_notMem, subset_iff]
-      constructor
-      · intro h i hiT
-        rw [mem_compl]
-        intro hiS
-        exact h ⟨i, hiS⟩ (mem_filter.2 ⟨mem_univ _, hiT⟩)
-      · intro h j hj
-        exact (mem_compl.1 (h (mem_filter.1 hj).right)) j.property
-    simp only [hUiff]
-    split_ifs <;> ring
-  simp_rw [hchi, ← sum_filter]
-  refine sum_congr ?_ fun _ _ => rfl
-  ext T
-  simp [mem_powerset]
-
 /-- **Granularity bounds `𝔽₂`-degree** [O'Donnell, Exercise 6.12(b)][ODonnell2014]: if every
 Fourier coefficient of `bitVal ℝ ∘ f` is an integer multiple of `2⁻ᵏ`, then `f` has `𝔽₂`-degree
 at most `k` over every commutative ring `R` of characteristic two. -/
@@ -123,54 +72,46 @@ theorem totalDegree_bitVal_le_of_granular {R : Type*} [CommRing R] [CharP R 2]
   intro S hSk
   rw [subsetMobius_bitVal_eq_zero_iff]
   choose m hm using hgran
-  let ext : (S → Bool) → (ι → Bool) := fun y i => if hi : i ∈ S then y ⟨i, hi⟩ else false
-  have havg := expect_restrict_false_eq_sum_fourierCoeff (fun x => bitVal ℝ (f x)) S
   let c : ℕ := #{x : ι → Bool | (∀ i ∈ Sᶜ, x i = false) ∧ f x = true}
-  have hcount : (𝔼 y : S → Bool, bitVal ℝ (f (ext y))) = (c : ℝ) / (2 : ℝ) ^ #S := by
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe,
-      Nat.cast_pow, Nat.cast_ofNat]
+  have hplanch := expect_mul_eq_sum_fourierCoeff_mul (fun x => bitVal ℝ (f x))
+    (fun x => if ∀ i ∈ Sᶜ, x i = false then (1 : ℝ) else 0)
+  have hlhs : 𝔼 x, bitVal ℝ (f x) * (if ∀ i ∈ Sᶜ, x i = false then (1 : ℝ) else 0) =
+      (c : ℝ) / (2 : ℝ) ^ Fintype.card ι := by
+    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow,
+      Nat.cast_ofNat]
     congr 1
-    have hsum_filter : ∑ y : S → Bool, bitVal ℝ (f (ext y)) =
-        (#{y : S → Bool | f (ext y) = true} : ℝ) := by
-      have h1 (y : S → Bool) : bitVal ℝ (f (ext y)) = if f (ext y) = true then 1 else 0 := by
-        cases f (ext y) <;> simp
-      simp_rw [h1, sum_boole]
-    rw [hsum_filter]
-    congr 1
-    refine card_bij (fun y _ => ext y) ?_ ?_ ?_
-    · intro y hy
-      refine mem_filter.2 ⟨mem_univ _, fun i hi => ?_, (mem_filter.1 hy).right⟩
-      simp [ext, mem_compl.1 hi]
-    · intro y₁ _ y₂ _ h
-      funext j
-      have := congrFun h j.val
-      simpa [ext, j.property] using this
-    · intro x hx
-      obtain ⟨hx0, hfx⟩ := (mem_filter.1 hx).right
-      have hext : ext (fun j => x j.val) = x := by
-        funext i
-        by_cases hi : i ∈ S
-        · simp [ext, hi]
-        · simp [ext, hi, hx0 i (mem_compl.2 hi)]
-      exact ⟨fun j => x j.val, mem_filter.2 ⟨mem_univ _, by rwa [hext]⟩, hext⟩
-  rw [hcount] at havg
-  simp_rw [hm, ← sum_div] at havg
+    have hterm (x : ι → Bool) :
+        bitVal ℝ (f x) * (if ∀ i ∈ Sᶜ, x i = false then (1 : ℝ) else 0) =
+          if (∀ i ∈ Sᶜ, x i = false) ∧ f x = true then 1 else 0 := by
+      cases f x <;> split_ifs <;> simp_all
+    simp_rw [hterm, sum_boole]
+    rfl
+  have hrhs : ∑ T : Finset ι, fourierCoeff (fun x => bitVal ℝ (f x)) T *
+        fourierCoeff (fun x => if ∀ i ∈ Sᶜ, x i = false then (1 : ℝ) else 0) T =
+      (∑ T ∈ Sᶜ.powerset, (m T : ℝ)) / ((2 : ℝ) ^ k * (2 : ℝ) ^ #Sᶜ) := by
+    have hchi0 (T : Finset ι) : chi ℝ T (fun _ => false) = 1 := by
+      simp [chi]
+    simp_rw [fourierCoeff_ite_forall_mem_eq, hchi0, mul_ite, mul_zero, ← sum_filter,
+      filter_subset_univ, hm, div_mul_div_comm, mul_one, ← sum_div]
+  rw [hlhs, hrhs] at hplanch
+  have hcard : (2 : ℝ) ^ Fintype.card ι = (2 : ℝ) ^ #S * (2 : ℝ) ^ #Sᶜ := by
+    rw [← pow_add, card_add_card_compl]
   have hpow : (2 : ℝ) ^ #S = (2 : ℝ) ^ k * (2 : ℝ) ^ (#S - k) := by
     rw [← pow_add, show k + (#S - k) = #S by omega]
   have hcast : (c : ℝ) = ((∑ T ∈ Sᶜ.powerset, m T) * (2 : ℤ) ^ (#S - k) : ℤ) := by
     push_cast
-    rw [hpow] at havg
+    rw [hcard, hpow] at hplanch
     have h2k : (2 : ℝ) ^ k ≠ 0 := by positivity
     have h2sk : (2 : ℝ) ^ (#S - k) ≠ 0 := by positivity
-    field_simp at havg
+    have h2sc : (2 : ℝ) ^ #Sᶜ ≠ 0 := by positivity
+    field_simp at hplanch
     linarith
   have hint : (c : ℤ) = (∑ T ∈ Sᶜ.powerset, m T) * (2 : ℤ) ^ (#S - k) := by
     exact_mod_cast hcast
   have h2dvd : (2 : ℤ) ∣ (c : ℤ) := by
     rw [hint, show (#S - k) = (#S - k - 1) + 1 by omega, pow_succ]
     exact ⟨(∑ T ∈ Sᶜ.powerset, m T) * (2 : ℤ) ^ (#S - k - 1), by ring⟩
-  have h2nat : 2 ∣ c := Int.ofNat_dvd.1 h2dvd
-  exact even_iff_two_dvd.2 h2nat
+  exact even_iff_two_dvd.2 (Int.ofNat_dvd.1 h2dvd)
 
 /-- **Fourier sparsity bounds `𝔽₂`-degree** [O'Donnell, Exercise 6.12(a)][ODonnell2014]: for every
 Boolean function `f` and every commutative ring `R` of characteristic two,
