@@ -124,6 +124,49 @@ private theorem mask_fits {w : ℕ} (hFit : Fits w (orb).arenaBase) (lam : Fin (
     (Nat.mul_pos (Nat.pos_of_ne_zero fun h => by simpa [h] using b.isLt) (Nat.two_pow_pos _))
   exact hE.trans (Nat.le_add_left _ _)
 
+/-- From the guard bits `cBBase` to `widthBase`, memory holds bits: the guess bits `c`, the
+directory bits and the payload bits of `dir`. Each fits a word if the arena does. -/
+private theorem guard_fits {w : ℕ} (hFit : Fits w (orb).arenaBase)
+    (c : BitString (guessBitCharge T T.fieldGrowth r depth k Wd))
+    (dir : DirectoryTape.Rec (T.outputBases depth k) (2 ^ T.degrees.headD T.port) r inp.qDir
+      inp.Rc) (mem : ℕ → ℕ)
+    (hCB : ∀ q : Fin (guessBitCharge T T.fieldGrowth r depth k Wd),
+      mem ((orb).cBBase + q.val) = (c q).toNat)
+    (hDir : ∀ a, Block.HoldsList
+      ((orb).dirBase + (arcNumber (T.outputBases depth k) _ r a).val * inp.qDir)
+      ((List.ofFn (dir.1 a)).map Bool.toNat) mem)
+    (hPay : Block.HoldsList (orb).payBase ((List.ofFn dir.2).map Bool.toNat) mem)
+    (q : ℕ) (hq : (orb).cBBase ≤ q) (hqW : q < (orb).widthBase) : Fits w (mem q) := by
+  have hOne : Fits w 1 := hFit.of_le (by
+    simp only [DiagonalLayout.arenaBase, DiagonalLayout.recsBase, DiagonalLayout.laneBuf,
+      DiagonalLayout.winBuf]
+    omega)
+  refine hOne.of_le ?_
+  have hD0 : (orb).dirBase = (orb).cBBase + guessBitCharge T T.fieldGrowth r depth k Wd := rfl
+  have hP0 : (orb).payBase = (orb).dirBase + inp.qDir * (orb).E := by
+    rw [Nat.mul_comm]
+    rfl
+  have hW0 : (orb).payBase + inp.Rc = (orb).widthBase := (orb).payBase_add_Rc
+  by_cases hD : q < (orb).dirBase
+  · have hlt : q - (orb).cBBase < guessBitCharge T T.fieldGrowth r depth k Wd := by omega
+    rw [← Nat.add_sub_cancel' hq, hCB ⟨_, hlt⟩]
+    exact Bool.toNat_le _
+  by_cases hP : q < (orb).payBase
+  · have hqD : 0 < inp.qDir := Nat.pos_of_ne_zero fun h => by
+      rw [h, Nat.zero_mul, Nat.add_zero] at hP0
+      omega
+    have ha : (q - (orb).dirBase) / inp.qDir < (orb).E := Nat.div_lt_of_lt_mul (by omega)
+    have h := (hDir ((arcNumber (T.outputBases depth k) _ r).symm ⟨_, ha⟩)).get
+      ((q - (orb).dirBase) % inp.qDir) (by simpa using Nat.mod_lt _ hqD)
+    rw [Equiv.apply_symm_apply, Nat.add_assoc, Nat.div_add_mod',
+      Nat.add_sub_cancel' (not_lt.mp hD)] at h
+    rw [h, List.getElem_map]
+    exact Bool.toNat_le _
+  have h := hPay.get (q - (orb).payBase) (by simp only [List.length_map, List.length_ofFn]; omega)
+  rw [Nat.add_sub_cancel' (not_lt.mp hP)] at h
+  rw [h, List.getElem_map]
+  exact Bool.toNat_le _
+
 /-- A receive row of a base, xor a lane, is the number of an arc of the terminal level. -/
 private theorem recv_lt (lam : Fin (orb).numLayouts) (b : Fin (orb).outB) (s : BitString r)
     (h : ℕ × ℕ) (hh : h ∈ (orb).recvs lam b) :
@@ -170,17 +213,17 @@ variable (inp Wd baseObjs) (idx : I)
 local notation "orb" =>
   StaticRegionInput.installOrbits e scalar fixed (hI := Nonempty.intro idx) inp Wd baseObjs
 
-/-- **The gather of the local jobs of a summand.** Install the orbit tables of the selection
-`fixed` in `inp` (`installOrbits`), and let memory `x.mem` hold the static region of the result
-(`rd`), which ends by tier 3 (`hend`), with `hdrBase` at its gather header and `basePtr` at the
-layout number of the summand `paths idx`. Let the words from `cABase` to `widthBase` fit a word, let
-the guard region hold the guess bits `c` and the directory and payload bits of the directory record
-`dir`, and the two following blocks the widths and the starts of its arcs, whose payloads fit in its
-`Rc` bits, and let the window records of the lane data `orbitLocalJobLane` and the lane data fit
-their buffers. Let the window header have `0 < winTwoLow`, and let the lane writer read, for every
-lane `ℓ < 2 ^ T.inputLanes r depth`, what `WriteLocalJobLane.WindowSpec` states for the window
-record `freeWindowForLane` of `ℓ`. Number job `i` by its base and lane through `finProdFinEquiv` and
-`BitString.equivFin`. If the end of the arena words of all jobs fits a word,
+/-- **The gather of the local jobs of a summand.** Install the orbit tables of the selection `fixed`
+in `inp` (`installOrbits`), and let memory `x.mem` hold the static region of the result (`rd`),
+which ends by tier 3 (`hend`), with `hdrBase` at its gather header and `basePtr` at the layout
+number of the summand `paths idx`. Let the claim words of column A, from `cABase` to `cBBase`, fit a
+word, let the guard region hold the guess bits `c` and the directory and payload bits of the
+directory record `dir`, and the two following blocks the widths and the starts of its arcs, whose
+payloads fit in its `Rc` bits, and let the window records of the lane data `orbitLocalJobLane` and
+the lane data fit their buffers. Let the window header have `0 < winTwoLow`, and let the lane writer
+read, for every lane `ℓ < 2 ^ T.inputLanes r depth`, what `WriteLocalJobLane.WindowSpec` states for
+the window record `freeWindowForLane` of `ℓ`. Number job `i` by its base and lane through
+`finProdFinEquiv` and `BitString.equivFin`. If the end of the arena words of all jobs fits a word,
 `LocalDirectoryGather.code` runs within `totalTicks` steps, stores at `recsBase + 12 * i` the
 segments `localJobSegments` of the local job of the summand `paths idx` at the base and lane
 numbered `i`, with the base `baseObjs` at the layout number of the summand, the lane data
@@ -201,7 +244,7 @@ theorem exec_installOrbits
     (hHdr : x.regs hdrBase = inp.topPtr + 25)
     (hLam : x.regs basePtr = (paths idx).layoutNumber.val)
     (hend : inp.topPtr + (packStaticRegion (orb)).rawWords.length ≤ (orb).tier3Base)
-    (hFit : ∀ q, inp.cABase ≤ q → q < (orb).widthBase → Fits wMem (x.mem q))
+    (hFit : ∀ q, inp.cABase ≤ q → q < (orb).cBBase → Fits wMem (x.mem q))
     (hExtent : (DirectoryTape.layout (DirectoryTape.width dir)).extent ≤ inp.Rc)
     (hDir : ∀ a, Block.HoldsList
       ((orb).dirBase + (arcNumber (T.outputBases depth k) _ r a).val * inp.qDir)
@@ -261,7 +304,10 @@ theorem exec_installOrbits
     jobSeg_eq e scalar fixed idx c dir x.mem hCB (lane b s).windowParams
       (List.ofFn fun q : Fin inp.Kcard => x.mem (inp.cABase + i.val + q.val * (orb).J)) b s
   have h := exec_packStaticRegion (inp := orb) (dir := dir) lam
-    (fun b s => (lane b s).windowParams) x hHdr hLam rd hend hFit hExtent hDir hPay hWidth hStart
+    (fun b s => (lane b s).windowParams) x hHdr hLam rd hend
+    (fun q hA hW => if hB : q < (orb).cBBase then hFit q hA hB else
+      guard_fits e scalar fixed hFitArena c dir x.mem hCB hDir hPay q (not_lt.mp hB) hW)
+    hExtent hDir hPay hWidth hStart
     (halo_lt e scalar fixed lam) (mask_fits e scalar fixed hFitArena lam)
     (fun _ => List.length_ofFn.trans (Nat.two_mul _).symm) (recv_lt e scalar fixed lam) hWinCap
     hLaneCap hSeeds
