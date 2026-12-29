@@ -11147,6 +11147,7 @@ Read in the arXiv edition on 2026-12-27: §2.6, p. 67, Exercise 2.58 (extending 
 
 §6.2, p. 151, Theorem 6.25, and §6.6, p. 165, Exercises 6.14(a–b) and 6.15(a–c): [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) proves the multilinear squaring lemma `fourierCoeff_sq_of_forall_card_gt_two_thirds`, the correlation-immunity bound (Fon-Der-Flaass, 2007) `IsCorrelationImmune.three_mul_succ_le_two_mul_card` (`3 (k + 1) ≤ 2 n`), and the three sharpness constructions `exists_isCorrelationImmune_unbiased_totalDegree_eq`, `exists_isCorrelationImmune_one_totalDegree_eq`, and `exists_isCorrelationImmune_biased_two_thirds`.
 Source issue: the printed statements of Theorem 6.25 on p. 151 and Exercise 6.14(b) on p. 165 omit the nonconstancy hypothesis, which is needed because constant functions are `k`th-order correlation immune and biased (`𝔼 f = ±1 ≠ 0`) for every `k` and violate `k + 1 ≤ (2/3) n`.
+§6.6, p. 164, Exercise 6.7: [InnerProductSupport](../CslibFrontier/Probability/SmallBias/InnerProductSupport.lean) defines the uniform distribution on the support of `IP_{2m}` for `0 < m` and proves that every nonempty character has exact bias magnitude `2^(-m) / (1 - 2^(-m))`, characterizing `IsSmallBias ε`.
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
