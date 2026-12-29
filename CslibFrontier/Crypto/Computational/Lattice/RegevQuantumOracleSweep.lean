@@ -660,24 +660,25 @@ private theorem quantumSweepPMF_eq_eval_sweepWidth {α : Type} {encCtx : α ↪ 
 with probability at least `1 - (1 / 2) ^ t` for every unknown width `0 ≤ β ≤ √alphaSq`. -/
 theorem succProb_sweptQuantumLWESolver_of_seven_eighths {α : Type} {encCtx : α ↪ List Bool}
     {n q g m : α → ℕ} (O : QuantumLWESolverCircuit encCtx n q g m)
-    {p t prec : α → ℕ} {alphaSq : α → ℚ}
+    {p t : α → ℕ} {prec : ℕ} {alphaSq : ℚ}
     (O_sw : QuantumLWESolverCircuit encCtx n q g (fun a => sweepTotalSamples (m a) (p a) (t a)))
-    (hsw : ∀ (a : α) (samples : List (List ℕ × ℕ)),
+    (a : α) [NeZero (q a)]
+    (hsw : ∀ (samples : List (List ℕ × ℕ)),
       samples.length = sweepTotalSamples (m a) (p a) (t a) →
       (∀ x ∈ samples, x.1.length = n a ∧ (∀ v ∈ x.1, v < q a) ∧ x.2 < q a * 2 ^ g a) →
       O_sw.evalPMF a samples =
-        (quantumSweepPMF O a (sweepRerandWidth (n a) (q a) (p a)) (prec a) (ampTrials (p a) (t a))
-          (sweepGridSteps (m a) (p a)) (sweepNoisePrec (m a) (p a)) (alphaSq a) samples).map
+        (quantumSweepPMF O a (sweepRerandWidth (n a) (q a) (p a)) prec (ampTrials (p a) (t a))
+          (sweepGridSteps (m a) (p a)) (sweepNoisePrec (m a) (p a)) alphaSq samples).map
           fun raw => decodeSecretFixed (n a) (q a) (packSecretFixed (n a) (q a) raw))
-    (a : α) [NeZero (q a)] (hp : 0 < p a) (s : Fin (n a) → ZMod (q a))
-    (halphaSq : 0 < alphaSq a) (halphaSq1 : alphaSq a ≤ 1)
-    (hg : sweepGridDepth (m a) (p a) (alphaSq a) ≤ g a) (hprec : 10 ≤ prec a)
-    {β : ℝ} (hβ0 : 0 ≤ β) (hβ : β ≤ √(alphaSq a : ℝ))
+    (hp : 0 < p a) (s : Fin (n a) → ZMod (q a))
+    (halphaSq : 0 < alphaSq) (halphaSq1 : alphaSq ≤ 1)
+    (hg : sweepGridDepth (m a) (p a) alphaSq ≤ g a) (hprec : 10 ≤ prec)
+    {β : ℝ} (hβ0 : 0 ≤ β) (hβ : β ≤ √(alphaSq : ℝ))
     (hO : (7 / 8 : ℝ) * (p a : ℝ)⁻¹ ≤
       (((PMF.uniformOfFintype (Fin (n a) → ZMod (q a))).bind fun s' =>
         (PMF.pi fun _ : Fin (m a) =>
             torusGridLWESample (q a) (g a) s'
-              (torusGridGaussian (q a) (g a) √(alphaSq a : ℝ))).bind fun X =>
+              (torusGridGaussian (q a) (g a) √(alphaSq : ℝ))).bind fun X =>
           (O.evalPMF a (List.ofFn fun i => torusGridSampleToList (X i))).map fun raw =>
             decide (∀ j : Fin (n a), (raw.getD j.val 0 : ZMod (q a)) = s' j)) true).toReal) :
     1 - (1 / 2 : ℝ) ^ t a ≤
@@ -691,11 +692,11 @@ theorem succProb_sweptQuantumLWESolver_of_seven_eighths {α : Type} {encCtx : α
       (Fin (n a) → ZMod (q a)) × ZMod (q a * 2 ^ g a)) :
       O_sw.evalPMF a (List.ofFn fun i => torusGridSampleToList (X i)) =
         (ProbComp.eval (sweepWidthTorusLWESolver (n a) (q a) (g a) (m a)
-          (sweepRerandWidth (n a) (q a) (p a)) (prec a) (ampTrials (p a) (t a))
-          (sweepGridSteps (m a) (p a)) (sweepNoisePrec (m a) (p a)) (alphaSq a) W
+          (sweepRerandWidth (n a) (q a) (p a)) prec (ampTrials (p a) (t a))
+          (sweepGridSteps (m a) (p a)) (sweepNoisePrec (m a) (p a)) alphaSq W
           (List.ofFn fun i => torusGridSampleToList (X i)))).map
             fun raw => decodeSecretFixed (n a) (q a) (packSecretFixed (n a) (q a) raw) := by
-    rw [hsw a _ (List.length_ofFn ..) fun x hx => by
+    rw [hsw _ (List.length_ofFn ..) fun x hx => by
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
       exact ⟨by simp [torusGridSampleToList], fun v hv => by
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv

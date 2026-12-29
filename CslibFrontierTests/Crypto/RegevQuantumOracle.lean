@@ -66,9 +66,10 @@ asymptotic reductions:
   input-reading `QuantumLWESolverCircuit` instantiating both
   `closeTo_quantumDGSCoordsFromQuantumLWE` and `closeTo_quantumDGSFromQuantumLWE` at
   `CloseTo ≤ 9 / 10 < 1`.
-* `RegevQuantumOracleSweep` / `RegevQuantumOracleReduction`: `padDim` on-dimension agreement,
-  channel average-probability equivalence, and simultaneous non-vacuous instantiation of the
-  asymptotic unitary, channel, and classical-recovery `DGS`, `SIVP`, and `GapSVP` reductions.
+* `RegevQuantumOracleSweep` / `RegevQuantumOracleReduction`: `padDim` on-dimension (`n = 0` and
+  `n ≥ 1`) and off-dimension fallback witnesses, channel average-probability equivalence, and
+  simultaneous non-vacuous instantiation of the asymptotic unitary, channel, and classical-recovery
+  `DGS`, `SIVP`, and `GapSVP` reductions.
 -/
 
 public section
@@ -1433,13 +1434,54 @@ private theorem witness_regevQuantumOracleDGS_dim_one :
 
 /-! ### 7. Unknown-Width Sweep and Asymptotic Reduction Non-Vacuity Witnesses -/
 
-/-- On-dimension `padDim` exact `evalPMF` agreement witness. -/
+/-- `padDim` witness exercising on-dimension `evalPMF` agreement at `n = 0` and `n = 1` (preserving
+input-reading separation) as well as the off-dimension empty-circuit fallback branch (`n' ≠ n`). -/
 theorem witness_padDim_evalPMF :
     (testDimZeroOracle.padDim (const 0) (const 2) (const 0) (const 1)
       (id' (encIn := encUnary)) (const 0)).evalPMF 0 [] =
-      testDimZeroOracle.evalPMF 0 [] :=
-  testDimZeroOracle.evalPMF_padDim (const 0) (const 2) (const 0) (const 1)
-    (id' (encIn := encUnary)) (const 0) rfl []
+      testDimZeroOracle.evalPMF 0 [] ∧
+    (testDimZeroOracle.padDim (const 0) (const 2) (const 0) (const 1)
+      (id' (encIn := encUnary)) (const 1)).evalPMF 0 [([0], 0)] =
+      PMF.pure [0] ∧
+    ∃ O : QuantumLWESolverCircuit encUnary (fun κ => κ + 1) (fun κ => 2 * κ + 3)
+      (fun _ => 1) (fun _ => 1),
+      let hn : ComputableInPolyTime (fun κ => κ + 1) encUnary encUnary :=
+        unary_add' (id' (encIn := encUnary)) (const 1)
+      let hq : ComputableInPolyTime (fun κ => 2 * κ + 3) encUnary encNat :=
+        binary_add' (binary_mul.comp ((const 2).prod (unary_to_binary.comp id'))) (const 3)
+      let O_on := O.padDim hn hq (const 1) (const 1) (id' (encIn := encUnary)) hn
+      let O_off := O.padDim hn hq (const 1) (const 1) (id' (encIn := encUnary))
+        (unary_add' (id' (encIn := encUnary)) (const 2))
+      O_on.evalPMF 0 [([1], 0)] = O.evalPMF 0 [([1], 0)] ∧
+      O_on.evalPMF 0 [([0], 0)] ≠ O_on.evalPMF 0 [([1], 0)] ∧
+      O_off.evalPMF 0 [([0, 0], 0)] = PMF.pure [0, 0] := by
+  refine ⟨testDimZeroOracle.evalPMF_padDim (const 0) (const 2) (const 0) (const 1)
+      (id' (encIn := encUnary)) (const 0) rfl [], ?_, ?_⟩
+  · simp only [QuantumLWESolverCircuit.evalPMF, QuantumLWESolverCircuit.padDim,
+      testDimZeroDGSInput, Function.comp_apply]
+    have hneq : ((1 : ℕ) == 0) = false := by decide
+    simp only [hneq, Bool.false_eq_true, ↓reduceIte, Circuit.ofCodes_nil, Circuit.run,
+      Circuit.eval_nil, measureOut_ket, inputState, Fin.val_cast, List.drop_zero]
+    rw [PMF.bind_const]
+    exact congrArg PMF.pure (by decide)
+  · obtain ⟨O, -, -, hsep⟩ := witness_quantumLWESolverCircuit_reads_input
+    let hn : ComputableInPolyTime (fun κ => κ + 1) encUnary encUnary :=
+      unary_add' (id' (encIn := encUnary)) (const 1)
+    let hq : ComputableInPolyTime (fun κ => 2 * κ + 3) encUnary encNat :=
+      binary_add' (binary_mul.comp ((const 2).prod (unary_to_binary.comp id'))) (const 3)
+    refine ⟨O,
+      O.evalPMF_padDim hn hq (const 1) (const 1) (id' (encIn := encUnary)) hn rfl [([1], 0)],
+      ?_, ?_⟩
+    · rw [O.evalPMF_padDim hn hq (const 1) (const 1) (id' (encIn := encUnary)) hn rfl [([0], 0)],
+        O.evalPMF_padDim hn hq (const 1) (const 1) (id' (encIn := encUnary)) hn rfl [([1], 0)]]
+      simpa using hsep 0
+    · simp only [QuantumLWESolverCircuit.evalPMF, QuantumLWESolverCircuit.padDim,
+        Function.comp_apply]
+      have hneq : ((0 + 2 : ℕ) == 0 + 1) = false := by decide
+      simp only [hneq, Bool.false_eq_true, ↓reduceIte, Circuit.ofCodes_nil, Circuit.run,
+        Circuit.eval_nil, measureOut_ket, inputState, Fin.val_cast, List.drop_zero]
+      rw [PMF.bind_const]
+      exact congrArg PMF.pure (by decide)
 
 /-- Concrete channel average-case success probability agreement with `toCircuitFamily`. -/
 theorem witness_channelTorusLWEAvgProb_eq :

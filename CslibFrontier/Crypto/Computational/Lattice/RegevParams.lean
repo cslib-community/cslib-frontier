@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSPool
 public import CslibFrontier.Crypto.Computational.Lattice.SIVPFromDGS
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
 import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSFromLWE
@@ -29,24 +30,34 @@ import Mathlib.Tactic.Ring
 # Shared Regev Parameter Schedules, LLL `DGS` Error Bounds, and Reduction Adapters
 
 Shared low-fan-out parameter schedules, basis-independent `3/4`-LLL `DGS` error bounds, asymptotic
-error-budget arithmetic, and generic `SIVP` / primal-`BDD` reduction wrappers shared between the
-rounded-Gaussian (`RegevReduction`) and fine-grid torus (`TorusQuantumDGS`, `RegevSingleWidth`)
-Regev worst-case-to-average-case reductions (after [Regev2009], [LenstraLenstraLovasz1982], and
+error-budget arithmetic, generic `SIVP` / primal-`BDD` reduction wrappers, and solver-agnostic
+asymptotic `PMF`-level reduction cores shared between the rounded-Gaussian (`RegevReduction`) and
+fine-grid torus (`TorusQuantumDGS`, `RegevSingleWidth`, `RegevQuantumOracleReduction`) Regev
+worst-case-to-average-case reductions (after [Regev2009], [LenstraLenstraLovasz1982], and
 [MicciancioRegev2007]).
 
 ## Main definitions
 
-* `Cslib.Crypto.RegevDGSParams`, `Cslib.Crypto.RegevDGSParams.PolyTime`: security-parameter-indexed
-  parameter schedule and polynomial-time certificate feeding `QuantumDGSInput`.
+* `Cslib.Crypto.RegevDGSParams`, `Cslib.Crypto.RegevDGSParams.PolyTime`,
+  `Cslib.Crypto.RegevDGSParams.baseBudget`, `Cslib.Crypto.RegevDGSParams.dgsBudget`,
+  `Cslib.Crypto.RegevDGSParams.ofBudget`: security-parameter-indexed parameter schedule,
+  shift-`1` budget schedules and constructor, and polynomial-time certificate feeding
+  `QuantumDGSInput`.
 * `Cslib.Crypto.regevLLLDGSError`: basis-, modulus-, and width-independent upper bound on the
   single-sample `CloseTo` error of iterative quantum `DGS` after `3/4`-LLL preprocessing.
 * `Cslib.Crypto.regevDGSCfg`, `Cslib.Crypto.regevDGSSolver`: `DGSInput`-indexed adapters feeding
   `QuantumDGSFromLWE` and `TorusQuantumDGS`.
-* `Cslib.Crypto.regevSIVPFromDGS`, `Cslib.Crypto.regevPrimalBDDFromPool`: generic LLL-preprocessed
-  hybrid-QPT `SIVP` and primal-`BDD` wrappers over any `DGS` sampler and pool-fed dual-`BDD` oracle.
+* `Cslib.Crypto.regevSIVPFromDGS`, `Cslib.Crypto.regevPrimalBDDFromPoolPMF`,
+  `Cslib.Crypto.regevPrimalBDDFromPool`: generic LLL-preprocessed hybrid-QPT `SIVP` and
+  primal-`BDD` wrappers over any `DGS` sampler and pool-fed dual-`BDD` oracle.
 
 ## Main results
 
+* `Cslib.Crypto.RegevDGSParams.polyTime_baseBudget`,
+  `Cslib.Crypto.RegevDGSParams.polyTime_dgsBudget`,
+  `Cslib.Crypto.RegevDGSParams.polyTime_ofBudget`,
+  `Cslib.Crypto.RegevDGSParams.polyTime_ofBaseBudget`: polynomial-time certificates for the
+  shift-`1` budget schedules and `RegevDGSParams.ofBudget`.
 * `Cslib.Crypto.dgsError_lll_le`: basis-independent LLL `DGS` error bound (holding for all moduli
   including `0`).
 * `Cslib.Crypto.regevAsymp_bddInner_le`, `Cslib.Crypto.regevAsymp_dgsError_le`,
@@ -55,9 +66,16 @@ Regev worst-case-to-average-case reductions (after [Regev2009], [LenstraLenstraL
   `Cslib.Crypto.sivp_prob_ge_of_dgsError`: unified asymptotic error-budget, `GapSVP`, and `SIVP`
   bounds.
 * `Cslib.Crypto.isHybridQPTOn_regevSIVPFromDGS`,
+  `Cslib.Crypto.isHybridQPTOn_regevPrimalBDDFromPoolPMF`,
+  `Cslib.Crypto.regevPrimalBDDFromPoolPMF_isSolution_prob_ge`,
   `Cslib.Crypto.isHybridQPTOn_regevPrimalBDDFromPool`,
   `Cslib.Crypto.regevPrimalBDDFromPool_isSolution_prob_ge`: generic hybrid-QPT certificates and
-  finite-parameter primal-`BDD` recovery bound.
+  finite-parameter primal-`BDD` recovery bounds.
+* `Cslib.Crypto.regevAsymp_eventually_coords_closeTo`,
+  `Cslib.Crypto.regevAsymp_exists_hybridQPT_dgs`,
+  `Cslib.Crypto.regevAsymp_exists_hybridQPT_sivp`,
+  `Cslib.Crypto.regevAsymp_exists_hybridQPT_gapSVP`: solver-agnostic asymptotic `PMF`-level
+  `DGS`, `SIVP`, and `GapSVP` reduction cores.
 
 ## References
 
@@ -81,7 +99,7 @@ open Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp Cslib.Quantum
 open Filter Module ProbabilityTheory ZLattice
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open scoped BigOperators ENNReal NNReal Real _root_.Matrix RealInnerProductSpace
-open scoped BDDInput DGSInput GIVPInput IntTable QuantumDGSInput
+open scoped BDDInput DGSInput GapSVPInput GIVPInput IntTable QuantumDGSInput
 
 /-! ### 1. Parameter Schedules and `DGSInput` Adapters -/
 
@@ -116,6 +134,63 @@ structure RegevDGSParams.PolyTime (P : RegevDGSParams) : Prop where
   precBits : ComputableInPolyTime P.precBits encUnary encUnary
   /-- Unary polynomial-time computability of `P.invStepEps`. -/
   invStepEps : ComputableInPolyTime P.invStepEps encUnary encUnary
+
+/-- Base budget schedule `n κ * (M κ + 1)` for shift-`1` asymptotic `SIVP` and `GapSVP`
+reductions. -/
+@[expose] def RegevDGSParams.baseBudget (n M : ℕ → ℕ) (κ : ℕ) : ℕ :=
+  n κ * (M κ + 1)
+
+/-- Polynomial-time certificate for `RegevDGSParams.baseBudget`. -/
+theorem RegevDGSParams.polyTime_baseBudget {n M : ℕ → ℕ}
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hM : ComputableInPolyTime M encUnary encUnary) :
+    ComputableInPolyTime (RegevDGSParams.baseBudget n M) encUnary encUnary :=
+  unary_mul' hn (unary_add' hM (const 1))
+
+/-- Error-scaled budget schedule `n κ * (M κ + 1) * (invErr κ + 1)` for shift-`1` asymptotic `DGS`
+reductions. -/
+@[expose] def RegevDGSParams.dgsBudget (n M invErr : ℕ → ℕ) (κ : ℕ) : ℕ :=
+  n κ * (M κ + 1) * (invErr κ + 1)
+
+/-- Polynomial-time certificate for `RegevDGSParams.dgsBudget`. -/
+theorem RegevDGSParams.polyTime_dgsBudget {n M invErr : ℕ → ℕ}
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hM : ComputableInPolyTime M encUnary encUnary)
+    (hinvErr : ComputableInPolyTime invErr encUnary encUnary) :
+    ComputableInPolyTime (RegevDGSParams.dgsBudget n M invErr) encUnary encUnary :=
+  unary_mul' (RegevDGSParams.polyTime_baseBudget hn hM) (unary_add' hinvErr (const 1))
+
+/-- Budget-indexed `RegevDGSParams` schedule at shift `s = 1` (`noiseBits = 34 + 8 * clog 2 U`,
+`precBits = 12 + 2 * clog 2 U`, `invStepEps = 2 ^ 15 * U ^ 3`) for sample-count schedule `M` and
+budget schedule `U`. -/
+@[expose] def RegevDGSParams.ofBudget (q M : ℕ → ℕ) (alphaSq : ℕ → ℚ) (U : ℕ → ℕ) :
+    RegevDGSParams where
+  q := q
+  m := M
+  alphaSq := alphaSq
+  noiseBits := fun κ => 34 + 8 * Nat.clog 2 (U κ)
+  precBits := fun κ => 12 + 2 * Nat.clog 2 (U κ)
+  invStepEps := fun κ => 2 ^ 15 * (U κ * U κ * U κ)
+
+/-- Polynomial-time certificate for `RegevDGSParams.ofBudget`. -/
+theorem RegevDGSParams.polyTime_ofBudget {q M U : ℕ → ℕ} {alphaSq : ℕ → ℚ}
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hM : ComputableInPolyTime M encUnary encUnary)
+    (hα : ComputableInPolyTime alphaSq encUnary encRat)
+    (hU : ComputableInPolyTime U encUnary encUnary) :
+    (RegevDGSParams.ofBudget q M alphaSq U).PolyTime := by
+  have _ := binary_clog_two.comp (unary_to_binary.comp hU)
+  exact ⟨hq, hM, hα, by polytime [RegevDGSParams.ofBudget],
+    by polytime [RegevDGSParams.ofBudget], by polytime [RegevDGSParams.ofBudget]⟩
+
+/-- Polynomial-time certificate for `RegevDGSParams.ofBudget` at the base budget schedule
+`RegevDGSParams.baseBudget n M`. -/
+theorem RegevDGSParams.polyTime_ofBaseBudget {n q M : ℕ → ℕ} {alphaSq : ℕ → ℚ}
+    (hn : ComputableInPolyTime n encUnary encUnary) (hq : ComputableInPolyTime q encUnary encNat)
+    (hM : ComputableInPolyTime M encUnary encUnary)
+    (hα : ComputableInPolyTime alphaSq encUnary encRat) :
+    (RegevDGSParams.ofBudget q M alphaSq (RegevDGSParams.baseBudget n M)).PolyTime :=
+  RegevDGSParams.polyTime_ofBudget hq hM hα (RegevDGSParams.polyTime_baseBudget hn hM)
 
 /-- Basis-, modulus-, and target-width-independent upper bound on the single-sample half-`L¹`
 `CloseTo` error of iterative quantum `DGS` after `3/4`-LLL preprocessing, using `K = 2 * n - 1`,
@@ -1028,8 +1103,8 @@ theorem regevAsymp_tail_bounds {n U : ℕ} (hU : 1 ≤ U) (hbud : 2 ^ 36 * U ^ 8
       (div_le_div_of_nonneg_right (by norm_num) (by positivity))
   exact ⟨hε_bud, hε32, hδ_bud⟩
 
-/-- Combined asymptotic `GapSVP` primal-`BDD` error bound for `qswParams` / `swParams`
-(`c = 1`, `noiseBits = 34 + 8 * clog 2 U`, `precBits = 12 + 2 * clog 2 U`,
+/-- Combined asymptotic `GapSVP` primal-`BDD` error bound for `RegevDGSParams.ofBudget`
+(`s = 1`, `noiseBits = 34 + 8 * clog 2 U`, `precBits = 12 + 2 * clog 2 U`,
 `invStepEps = 2 ^ 15 * U ^ 3`) under `n * (M + 1) ≤ U`, `1 ≤ U`, and `2 ^ 36 * U ^ 8 ≤ 2 ^ n`. -/
 theorem regevAsymp_gapSVP_bddErr_le {n M U : ℕ} (hU_ge : n * (M + 1) ≤ U) (hU : 1 ≤ U)
     (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
@@ -1070,6 +1145,285 @@ theorem regevAsymp_sivp_eps_delta_bounds {n U : ℕ} (hnU : n ≤ U) (hU : 1 ≤
   refine (mul_le_mul_of_nonneg_right h4 (by positivity)).trans ?_
   field_simp [show (U : ℝ) ≠ 0 by positivity]
   norm_num
+
+/-! ### 5. Shared Solver-Agnostic Asymptotic `PMF`-Level Reduction Cores -/
+
+/-- Solver-agnostic asymptotic `CloseTo` error bound for any `PMF`-valued LLL-preprocessed
+basis-coordinate `DGS` sampler `dgsCoords` satisfying `regevLLLDGSError` under
+`RegevDGSParams.ofBudget q M alphaSq U`. -/
+-- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
+theorem regevAsymp_eventually_coords_closeTo {n q M U : ℕ → ℕ} {alphaSq : ℕ → ℚ}
+    {Good : ℕ → Prop} {dgsCoords : DGSInput → PMF (List ℤ)}
+    (hU_pt : ComputableInPolyTime U encUnary encUnary)
+    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
+    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
+    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
+    (hU_ge : ∀ κ, n κ * (M κ + 1) ≤ U κ)
+    (hdgs_lll :
+      let P := RegevDGSParams.ofBudget q M alphaSq U
+      ∀ᶠ κ in atTop, Good κ →
+        2 ≤ q κ → 0 < alphaSq κ → alphaSq κ ≤ 1 →
+        2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) →
+        ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 / 2 → (alphaSq κ : ℝ) < Real.log (2 / ε) / π →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) (w : ℚ) (hw : 0 < w),
+          let B' := lllColsMatrix B
+          have hB' : B'.det ≠ 0 :=
+            abs_ne_zero.mp ((lllColsMatrix_spec hB).2.1 ▸ abs_ne_zero.mpr hB)
+          2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤ √(w : ℝ) →
+          CloseTo (dgsCoords ⟨κ, RowTable.ofMatrix B', w⟩)
+            ((discreteGaussian (intLattice B') √(w : ℝ)
+                (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map
+              fun v => List.ofFn fun j => (intLatticeBasis B' hB').repr v j)
+            (ENNReal.ofReal (regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ)
+              (P.invStepEps κ) ε ((1 / 2 : ℝ) ^ n κ)))) :
+    ∀ᶠ κ in atTop, 36 ≤ n κ ∧ 2 ^ 36 * (U κ) ^ 8 ≤ 2 ^ n κ ∧ 2 ≤ q κ ∧ 0 < alphaSq κ ∧
+      alphaSq κ ≤ 1 ∧ 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) ∧
+      (Good κ →
+        ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 / ((2 : ℝ) ^ 36 * (U κ : ℝ) ^ 8) →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) (w : ℚ) (hw : 0 < w),
+          let B' := lllColsMatrix B
+          have hB' : B'.det ≠ 0 :=
+            abs_ne_zero.mp ((lllColsMatrix_spec hB).2.1 ▸ abs_ne_zero.mpr hB)
+          2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤ √(w : ℝ) →
+          CloseTo (dgsCoords ⟨κ, RowTable.ofMatrix B', w⟩)
+            ((discreteGaussian (intLattice B') √(w : ℝ)
+                (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map
+              fun v => List.ofFn fun j => (intLatticeBasis B' hB').repr v j)
+            (ENNReal.ofReal (1 / (512 * (U κ : ℝ))))) := by
+  filter_upwards [eventually_budget_le_two_pow 36 hU_pt hn_grow, hα, hαq, hdgs_lll]
+    with κ ⟨hn36, hbud⟩ hα1 hαqκ hlll
+  have hα0 : 0 < alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge (by omega) hαqκ
+  have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
+  refine ⟨hn36, hbud, hq2, hα0, hα1, hαqκ, fun hG ε hε0 hε_bud B hB w hw htarget => ?_⟩
+  have hU1 : 1 ≤ U κ := (Nat.mul_pos (by omega) (Nat.succ_pos _)).trans_le (hU_ge κ)
+  obtain ⟨-, -, hδ_bud⟩ := regevAsymp_tail_bounds hU1 hbud
+  have hε32 : ε ≤ 1 / 32 := hε_bud.trans <|
+    one_div_le_one_div_of_le (by norm_num)
+      (by nlinarith [one_le_pow₀ (Nat.one_le_cast (α := ℝ).mpr hU1) (n := 8)])
+  have hcl := hlll hG hq2 hα0 hα1 hαqκ hε0 (by linarith)
+    (alphaSq_lt_log_of_le_one hε0 hε32 hα1) B hB w hw htarget
+  have herr := regevAsymp_dgsError_le 1 (M := M κ) (by omega) (hU_ge κ) hbud hε_bud hδ_bud
+  rw [show (2 : ℝ) ^ (8 + 1) = 512 by norm_num] at herr
+  exact hcl.mono (ENNReal.ofReal_le_ofReal herr)
+
+/-- Solver-agnostic asymptotic `IsHybridQPTOn` `DGS` reduction core over any `PMF`-valued
+basis-coordinate sampler `dgsCoords` and mapped ambient-vector sampler `dgs`. -/
+-- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
+theorem regevAsymp_exists_hybridQPT_dgs {n q M invErr : ℕ → ℕ} {alphaSq : ℕ → ℚ}
+    {Good : ℕ → Prop} {dgsCoords dgs : DGSInput → PMF (List ℤ)}
+    (hn_pt : ComputableInPolyTime n encUnary encUnary)
+    (hM_pt : ComputableInPolyTime M encUnary encUnary)
+    (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
+    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
+    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
+    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
+    (hdgs_pt : IsHybridQPTOn DGSInput.enc (encList encIntBin) dgs)
+    (hdgs_eq : ∀ d, dgs d = (dgsCoords d).map (intTableMulVec d.basisB))
+    (hdgs_lll :
+      let P := RegevDGSParams.ofBudget q M alphaSq (RegevDGSParams.dgsBudget n M invErr)
+      ∀ᶠ κ in atTop, Good κ →
+        2 ≤ q κ → 0 < alphaSq κ → alphaSq κ ≤ 1 →
+        2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) →
+        ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 / 2 → (alphaSq κ : ℝ) < Real.log (2 / ε) / π →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) (w : ℚ) (hw : 0 < w),
+          let B' := lllColsMatrix B
+          have hB' : B'.det ≠ 0 :=
+            abs_ne_zero.mp ((lllColsMatrix_spec hB).2.1 ▸ abs_ne_zero.mpr hB)
+          2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤ √(w : ℝ) →
+          CloseTo (dgsCoords ⟨κ, RowTable.ofMatrix B', w⟩)
+            ((discreteGaussian (intLattice B') √(w : ℝ)
+                (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map
+              fun v => List.ofFn fun j => (intLatticeBasis B' hB').repr v j)
+            (ENNReal.ofReal (regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ)
+              (P.invStepEps κ) ε ((1 / 2 : ℝ) ^ n κ)))) :
+    ∃ S : DGSInput → PMF (List ℤ), IsHybridQPTOn DGSInput.enc (encList encIntBin) S ∧
+      ∀ᶠ κ in atTop, Good κ →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ (w : ℚ) (hw : 0 < w),
+          2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) *
+              smoothingParameter (intLattice B) ((1 / 2 : ℝ) ^ n κ) ≤ √(w : ℝ) →
+          CloseTo (S ⟨κ, RowTable.ofMatrix B, w⟩)
+            ((discreteGaussian (intLattice B) √(w : ℝ)
+                (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map intLatticeCoords)
+            (ENNReal.ofReal (1 / ((invErr κ : ℝ) + 1))) := by
+  let U := RegevDGSParams.dgsBudget n M invErr
+  have hU_pt := RegevDGSParams.polyTime_dgsBudget hn_pt hM_pt hinvErr_pt
+  let prep : DGSInput → DGSInput := fun d => ⟨d.secParam, lllIntTableCols d.basisB, d.widthSq⟩
+  have hprep : ComputableInPolyTime prep DGSInput.enc DGSInput.enc := by
+    have _ := computableInPolyTime_lllIntTableCols
+    polytime [prep]
+  refine ⟨fun d => dgs (prep d), hdgs_pt.preprocess hprep, ?_⟩
+  have hev := regevAsymp_eventually_coords_closeTo hU_pt hn_grow hα hαq
+    (fun _ => Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) hdgs_lll
+  filter_upwards [hev] with κ ⟨hn36, hbud, _, _, _, _, hcoords⟩ hG B hB w hw htarget
+  obtain ⟨hB'_tbl, hB'_abs, hspan, -, -⟩ := lllColsMatrix_spec hB
+  have hB' : (lllColsMatrix B).det ≠ 0 := abs_ne_zero.mp (hB'_abs ▸ abs_ne_zero.mpr hB)
+  have hUpos : 0 < U κ :=
+    Nat.mul_pos (Nat.mul_pos (by omega) (Nat.succ_pos _)) (Nat.succ_pos _)
+  have hε_bud : (1 / 2 : ℝ) ^ n κ ≤ 1 / ((2 : ℝ) ^ 36 * (U κ : ℝ) ^ 8) := by
+    rw [one_div_pow]
+    exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hbud)
+  have hcl := (hcoords hG (by positivity) hε_bud B hB w hw (hspan.symm ▸ htarget)).map
+    (intTableMulVec (RowTable.ofMatrix (lllColsMatrix B)))
+  rw [PMF.map_comp, show intTableMulVec (RowTable.ofMatrix (lllColsMatrix B)) ∘
+      (fun v : intLattice (lllColsMatrix B) =>
+        List.ofFn fun j => (intLatticeBasis (lllColsMatrix B) hB').repr v j) = intLatticeCoords
+      from funext fun v => intTableMulVec_repr_eq_intLatticeCoords hB' v] at hcl
+  have herr : 1 / (512 * (U κ : ℝ)) ≤ 1 / ((invErr κ : ℝ) + 1) :=
+    one_div_le_one_div_of_le (by positivity) (by
+      have hle : ((invErr κ : ℝ) + 1) ≤ (U κ : ℝ) := by
+        exact_mod_cast Nat.le_mul_of_pos_left (invErr κ + 1)
+          (Nat.mul_pos (by omega) (Nat.succ_pos _))
+      linarith)
+  rw [show prep ⟨κ, RowTable.ofMatrix B, w⟩ = ⟨κ, RowTable.ofMatrix (lllColsMatrix B), w⟩ by
+    simp [prep, hB'_tbl], hdgs_eq,
+    ← map_intLatticeCoords_discreteGaussian_eq hspan (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw))]
+  exact hcl.mono (ENNReal.ofReal_le_ofReal herr)
+
+/-- Solver-agnostic asymptotic `IsHybridQPTOn` `SIVP` reduction core over any `PMF`-valued
+basis-coordinate sampler `dgsCoords` and mapped ambient-vector sampler `dgs`. -/
+-- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
+theorem regevAsymp_exists_hybridQPT_sivp {n q M V : ℕ → ℕ} {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
+    {Good : ℕ → Prop} {k : ℕ} {C : ℝ} {dgsCoords dgs : DGSInput → PMF (List ℤ)}
+    (hn_pt : ComputableInPolyTime n encUnary encUnary)
+    (hM_pt : ComputableInPolyTime M encUnary encUnary)
+    (hα_pt : ComputableInPolyTime alphaSq encUnary encRat)
+    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
+    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
+    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
+    (hC0 : 0 ≤ C) (hkC : 10 * (k : ℝ) ≤ 3 * C ^ 2)
+    (harg : ∀ᶠ κ in atTop, 36 ≤ n κ →
+      2 * (n κ : ℝ) *
+          (1 + 1 / (1 / ((2 : ℝ) ^ 36 * (RegevDGSParams.baseBudget n M κ : ℝ) ^ 8))) ≤
+        (V κ : ℝ) ^ k)
+    (hγ : ∀ᶠ κ in atTop, C * (n κ : ℝ) * √(Real.log (V κ : ℝ)) ≤ √(alphaSq κ : ℝ) * γ κ)
+    (hdgs_pt : IsHybridQPTOn DGSInput.enc (encList encIntBin) dgs)
+    (hdgs_eq : ∀ d, dgs d = (dgsCoords d).map (intTableMulVec d.basisB))
+    (hdgs_lll :
+      let P := RegevDGSParams.ofBudget q M alphaSq (RegevDGSParams.baseBudget n M)
+      ∀ᶠ κ in atTop, Good κ →
+        2 ≤ q κ → 0 < alphaSq κ → alphaSq κ ≤ 1 →
+        2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) →
+        ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 / 2 → (alphaSq κ : ℝ) < Real.log (2 / ε) / π →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) (w : ℚ) (hw : 0 < w),
+          let B' := lllColsMatrix B
+          have hB' : B'.det ≠ 0 :=
+            abs_ne_zero.mp ((lllColsMatrix_spec hB).2.1 ▸ abs_ne_zero.mpr hB)
+          2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤ √(w : ℝ) →
+          CloseTo (dgsCoords ⟨κ, RowTable.ofMatrix B', w⟩)
+            ((discreteGaussian (intLattice B') √(w : ℝ)
+                (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map
+              fun v => List.ofFn fun j => (intLatticeBasis B' hB').repr v j)
+            (ENNReal.ofReal (regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ)
+              (P.invStepEps κ) ε ((1 / 2 : ℝ) ^ n κ)))) :
+    ∃ A : GIVPInput → PMF IntTable, IsHybridQPTOn GIVPInput.enc IntTable.enc A ∧
+      ∀ᶠ κ in atTop, Good κ →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0),
+          (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B⟩).toOuterMeasure
+            {T | ∃ U : Matrix (Fin (n κ)) (Fin (n κ)) ℤ, T = RowTable.ofMatrix U ∧
+              SIVP.IsSolution (γ κ) (intLattice B) (intColCast B U hB)}).toReal := by
+  let U := RegevDGSParams.baseBudget n M
+  have hU_pt := RegevDGSParams.polyTime_baseBudget hn_pt hM_pt
+  have hinv_pt : ComputableInPolyTime (fun κ => 2 ^ 36 * (U κ) ^ 8) encUnary encNat :=
+    binary_mul.comp ((const (2 ^ 36)).prod (binary_pow' (unary_to_binary.comp hU_pt) (const 8)))
+  refine ⟨fun inp => regevSIVPFromDGS alphaSq dgs (2 ^ 36 * (U inp.secParam) ^ 8) 4 inp,
+    isHybridQPTOn_regevSIVPFromDGS hα_pt hdgs_pt hinv_pt (const 4), ?_⟩
+  have hev := regevAsymp_eventually_coords_closeTo hU_pt hn_grow hα hαq (fun _ => le_rfl) hdgs_lll
+  filter_upwards [hev, harg, hγ] with κ ⟨hn36, _, _, hα0, hα1, _, hcoords⟩ hargκ hγκ hG B hB
+  let B' := lllColsMatrix B
+  obtain ⟨hB'_tbl, hB'_abs, hspan, -, -⟩ := lllColsMatrix_spec hB
+  have hB' : B'.det ≠ 0 := abs_ne_zero.mp (hB'_abs ▸ abs_ne_zero.mpr hB)
+  have hU1_nat : 1 ≤ U κ := Nat.mul_pos (by omega) (Nat.succ_pos _)
+  set ε : ℝ := 1 / ((2 : ℝ) ^ 36 * (U κ : ℝ) ^ 8)
+  have hε0 : 0 < ε := by positivity
+  obtain ⟨hε10, h4nδ⟩ := regevAsymp_sivp_eps_delta_bounds
+    (Nat.le_mul_of_pos_right (n κ) (Nat.succ_pos _)) hU1_nat
+  obtain ⟨hsc_ge, hsc2_fn⟩ := sivp_scaleSq_bounds (n := n κ) hα0
+  set δ : ℝ := 1 / (512 * (U κ : ℝ))
+  have hinv_ok : 1 ≤ ((2 ^ 36 * (U κ) ^ 8 : ℕ) : ℝ) * ε := by
+    simp only [ε, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    exact (mul_one_div_cancel (by positivity)).ge
+  have hbase := sivpGridPMFOfDGS_isSolution_sivp_prob_ge dgs ⌈4 * (n κ : ℚ) / alphaSq κ⌉₊
+    (2 ^ 36 * (U κ) ^ 8) 4 κ B' hB' (hsc2_fn (by omega) hα1) hinv_ok hε10 δ.toNNReal
+    fun w hw1 hw_lo _ => by
+      have hw_pos : 0 < w := Rat.cast_pos.mp (Real.sqrt_pos.mp (lt_of_lt_of_le one_pos hw1))
+      have hcl := (hcoords hG hε0 le_rfl B hB w hw_pos
+        ((mul_le_mul_of_nonneg_right hsc_ge (smoothingParameter_nonneg _ _)).trans hw_lo)).map
+        (intTableMulVec (RowTable.ofMatrix B'))
+      rw [PMF.map_comp, show intTableMulVec (RowTable.ofMatrix B') ∘
+          (fun v : intLattice B' => List.ofFn fun j => (intLatticeBasis B' hB').repr v j) =
+          intLatticeCoords from
+            funext fun v => intTableMulVec_repr_eq_intLatticeCoords hB' v] at hcl
+      simpa only [hdgs_eq, ENNReal.ofReal, δ] using hcl
+  rw [Real.coe_toNNReal δ (by positivity)] at hbase
+  have hprob := sivp_prob_ge_of_dgsError (by omega) hα0 hα1 hε0.le hε10 h4nδ
+  rw [regevSIVPFromDGS_eq]
+  simp only [← hB'_tbl, RowTable.numRows_ofMatrix]
+  exact (hprob.trans hbase).trans (PMF.toOuterMeasure_toReal_mono _ fun _ ⟨V, hV, hsol⟩ =>
+    ⟨V, hV, sivp_isSolution_of_eq hspan _ _ _ (hsol.mono (sivp_factor_le_of_log_arg_le (by omega)
+      hα1 hε0 (hargκ hn36) hC0 hkC hγκ))⟩)
+
+/-- Solver-agnostic asymptotic `IsHybridQPTOn` `GapSVP` reduction core over any `PMF`-valued
+primal-`BDD` solver `primalBDD` meeting the `RegevDGSParams.ofBudget` recovery bound. -/
+theorem regevAsymp_exists_hybridQPT_gapSVP {n q M : ℕ → ℕ} {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
+    {Good : ℕ → Prop} {primalBDD : BDDInput → PMF (List ℤ)}
+    (hn_pt : ComputableInPolyTime n encUnary encUnary)
+    (hM_pt : ComputableInPolyTime M encUnary encUnary)
+    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
+    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
+    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
+    (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
+    (hprimal_pt : IsHybridQPTOn BDDInput.enc (encList encIntBin) primalBDD)
+    (hprimal_prob :
+      let P := RegevDGSParams.ofBudget q M alphaSq (RegevDGSParams.baseBudget n M)
+      ∀ᶠ κ in atTop, Good κ →
+        2 ≤ q κ → 0 < alphaSq κ → alphaSq κ ≤ 1 →
+        2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) →
+        (alphaSq κ : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ n κ) / π →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 →
+          ∀ (target : List ℚ), target.length = n κ → ∀ (distSq : ℚ), 0 < distSq →
+          2 * √(distSq : ℝ) * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * minimum (intLattice B) →
+          BDD.IsValidInstance (intLattice B) √(distSq : ℝ)
+            (WithLp.toLp 2 fun i : Fin (n κ) => (target.getD i.val 0 : ℝ)) →
+          let ε : ℝ := (1 / 2 : ℝ) ^ n κ
+          let δ_dgs : ℝ :=
+            regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ) (P.invStepEps κ) ε ε
+          1 - ((2 * n κ - 1 : ℕ) : ℝ) *
+              (ε + (P.m κ : ℝ) * (3 * ε + (δ_dgs + (1 / 2 : ℝ) ^ P.noiseBits κ))) ≤
+            ((primalBDD ⟨κ, RowTable.ofMatrix B, target, distSq⟩).toOuterMeasure
+              {x : List ℤ | BDD.IsSolution (intLattice B) √(distSq : ℝ)
+                (WithLp.toLp 2 fun i : Fin (n κ) => (target.getD i.val 0 : ℝ))
+                (WithLp.toLp 2 fun i : Fin (n κ) => (x.getD i.val 0 : ℝ))}).toReal) :
+    ∃ A : GapSVPInput → PMF Bool, IsHybridQPTOn GapSVPInput.enc encBool A ∧
+      ∀ᶠ κ in atTop, Good κ →
+        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ dSq : ℚ, 0 < dSq →
+          (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B, dSq⟩).toOuterMeasure
+            {b | GapSVP.IsCorrect (γ κ) (intLattice B) √(dSq : ℝ) b}).toReal := by
+  let U := RegevDGSParams.baseBudget n M
+  have hU_pt := RegevDGSParams.polyTime_baseBudget hn_pt hM_pt
+  refine ⟨gapSVPOfBDDPMF primalBDD 4,
+    isHybridQPTOn_gapSVPOfBDDPMF hprimal_pt (k := fun _ => 4) (const 4), ?_⟩
+  filter_upwards [eventually_budget_le_two_pow 36 hU_pt hn_grow, hα, hαq, hγ, hprimal_prob]
+    with κ ⟨hn36, hbud⟩ hα1 hαqκ hγκ hprobκ hG B hB dSq hdSq
+  have hα0 : 0 < alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge (by omega) hαqκ
+  obtain ⟨hγ_sqrt, hγ1, hγ_sm⟩ := gapSVP_factor_bounds (by omega) hα1 hγκ
+  refine GapSVP.isCorrect_prob_ge_of_yes_no hγ1 (by norm_num) (fun hyes => ?_) (fun hno => ?_)
+  · have hy := gapSVPOfBDDPMF_yes_prob_ge primalBDD (by omega) 4 κ B hB hdSq hyes
+    linarith [show (2 / 3 : ℝ) ≤ 1 - (2 / 3 : ℝ) ^ (4 : ℕ) by norm_num]
+  · have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
+    have hU1 : 1 ≤ U κ := Nat.mul_pos (by omega) (Nat.succ_pos _)
+    obtain ⟨-, hε32, -⟩ := regevAsymp_tail_bounds hU1 hbud
+    obtain ⟨hd'_pos, hd'_sqrt, -, hsmooth⟩ := gapSVP_no_primalBDD_bounds hdSq hγ_sqrt hγ_sm hno
+    have herr := regevAsymp_gapSVP_bddErr_le (M := M κ) (U := U κ) le_rfl hU1 hbud
+    have hno_p := gapSVPOfBDDPMF_no_prob_ge primalBDD 4 κ B hB hdSq hγ_sqrt hno
+      (δ_BDD := 1 / 32 + 1 / 128) fun target hlen hval => by
+        have hb := hprobκ hG hq2 hα0 hα1 hαqκ (alphaSq_lt_log_of_le_one (by positivity) hε32 hα1)
+          B hB target hlen (64 * (n κ : ℚ) * dSq) hd'_pos hsmooth (hd'_sqrt.symm ▸ hval)
+        rw [hd'_sqrt] at hb
+        exact (sub_le_sub_left herr 1).trans hb
+    have h4 : (1 / 4 : ℝ) ^ n κ ≤ 1 / 256 :=
+      (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 4 ≤ n κ)).trans (by norm_num)
+    rw [Nat.cast_ofNat] at hno_p
+    linarith
 
 end Cslib.Crypto
 

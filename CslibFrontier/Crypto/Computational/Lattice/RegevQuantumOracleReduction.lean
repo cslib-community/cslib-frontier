@@ -13,8 +13,6 @@ public import CslibFrontier.Crypto.Computational.LWE.WidthSweep
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPHard
 public import CslibFrontier.Crypto.Computational.Lattice.SIVPFromDGS
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
 import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSFromLWE
 import CslibFrontier.Crypto.Computational.Lattice.RegevParams
 import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleDGS
@@ -22,7 +20,6 @@ import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleLift
 import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleSweep
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Quantum-Oracle Single-Width `DGS`, `SIVP`, and `GapSVP` Reductions from Search-LWE
@@ -209,19 +206,6 @@ private theorem closeTo_quantumTorusDGSCoords_lll {κ : ℕ}
       (inp := regevDGSCfg P ⟨κ, RowTable.ofMatrix B', w⟩) hB hn_pos rfl hα0 hε0 hε hα_lt
       htarget))
 
-private noncomputable def quantumTorusSIVPFromLWE (invEps blockCount : ℕ) (inp : GIVPInput) :
-    PMF IntTable :=
-  regevSIVPFromDGS P.alphaSq (quantumTorusDGS P hP hn hg O) invEps blockCount inp
-
-private theorem isHybridQPTOn_quantumTorusSIVPFromLWE {invEps blockCount : ℕ → ℕ}
-    (hinvEps : ComputableInPolyTime invEps encUnary encNat)
-    (hblockCount : ComputableInPolyTime blockCount encUnary encUnary) :
-    IsHybridQPTOn GIVPInput.enc IntTable.enc
-      (fun inp => quantumTorusSIVPFromLWE P hP hn hg O (invEps inp.secParam)
-        (blockCount inp.secParam) inp) :=
-  isHybridQPTOn_regevSIVPFromDGS hP.alphaSq (isHybridQPTOn_quantumTorusDGS P hP hn hg O) hinvEps
-    hblockCount
-
 private noncomputable def quantumTorusPrimalBDDFromLWE (inp : BDDInput) : PMF (List ℤ) :=
   regevPrimalBDDFromPoolPMF P (quantumTorusDGSCoords P hP hn hg O)
     (fun κ pool b => quantumDualBDDFromPool O κ (P.alphaSq κ) (P.noiseBits κ) pool b) inp
@@ -389,35 +373,6 @@ private noncomputable abbrev qTorusAvgProb (n q g m : ℕ) [NeZero q] (alphaSq :
       (M (List.ofFn fun i => torusGridSampleToList (X i))).map fun raw =>
         decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) true).toReal
 
-private def qswBaseU (n m p : ℕ → ℕ) (κ : ℕ) : ℕ :=
-  n κ * (sweepTotalSamples (m κ) (p κ) (n κ) + 1)
-
-private theorem qsw_baseU_polyTime {n m p : ℕ → ℕ}
-    (hn_pt : ComputableInPolyTime n encUnary encUnary)
-    (hm_pt : ComputableInPolyTime m encUnary encUnary)
-    (hp_pt : ComputableInPolyTime p encUnary encUnary) :
-    ComputableInPolyTime (qswBaseU n m p) encUnary encUnary := by
-  have _ := computableInPolyTime_sweepTotalSamples hm_pt hp_pt hn_pt
-  realize_ppt [qswBaseU]
-
-private abbrev qswParams (n q m p : ℕ → ℕ) (alphaSq : ℕ → ℚ) (U : ℕ → ℕ) : RegevDGSParams where
-  q := q
-  m := fun κ => sweepTotalSamples (m κ) (p κ) (n κ)
-  alphaSq := alphaSq
-  noiseBits := fun κ => 34 + 8 * Nat.clog 2 (U κ)
-  precBits := fun κ => 12 + 2 * Nat.clog 2 (U κ)
-  invStepEps := fun κ => 2 ^ 15 * (U κ * U κ * U κ)
-
-private theorem qswParams_polyTime {n q m p U : ℕ → ℕ} {alphaSq : ℕ → ℚ}
-    (hn : ComputableInPolyTime n encUnary encUnary) (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime m encUnary encUnary) (hp : ComputableInPolyTime p encUnary encUnary)
-    (hα : ComputableInPolyTime alphaSq encUnary encRat)
-    (hU : ComputableInPolyTime U encUnary encUnary) :
-    (qswParams n q m p alphaSq U).PolyTime := by
-  have _ := binary_clog_two.comp (unary_to_binary.comp hU)
-  exact ⟨hq, computableInPolyTime_sweepTotalSamples hm hp hn, hα, by polytime [qswParams],
-    by polytime [qswParams], by polytime [qswParams]⟩
-
 section QuantumCircuitCore
 
 variable {n q g m p : ℕ → ℕ} {alphaSq : ℕ → ℚ}
@@ -451,53 +406,51 @@ private theorem qsw_exists_swept :
     (computableInPolyTime_sweepNoisePrec hm_pt hp_pt)
     (computableInPolyTime_sweepVerSamples hm_pt hp_pt hn_pt) hα_pt
   exact ⟨O_sw, fun κ _ hpκ hα0 hα1 hgκ hOκ s β hβ =>
-    succProb_sweptQuantumLWESolver_of_seven_eighths O O_sw hsw κ hpκ s hα0 hα1 hgκ le_rfl
+    succProb_sweptQuantumLWESolver_of_seven_eighths O O_sw κ (hsw κ) hpκ s hα0 hα1 hgκ le_rfl
       (le_trans (by positivity) hβ.1) hβ.2 hOκ⟩
 
-private theorem qsw_eventually_coords_closeTo [∀ κ, NeZero (q κ)] {U : ℕ → ℕ}
-    (hU_pt : ComputableInPolyTime U encUnary encUnary)
-    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
-    (hp_pos : ∀ᶠ κ in atTop, 0 < p κ) (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
-    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
+omit hq_pt hm_pt hp_pt hα_pt in
+private theorem qsw_hdgs_lll [∀ κ, NeZero (q κ)] {U : ℕ → ℕ}
+    (hP : (RegevDGSParams.ofBudget q
+      (fun κ => sweepTotalSamples (m κ) (p κ) (n κ)) alphaSq U).PolyTime)
+    (hp_pos : ∀ᶠ κ in atTop, 0 < p κ)
     (hg_ge : ∀ᶠ κ in atTop, sweepGridDepth (m κ) (p κ) (alphaSq κ) ≤ g κ)
-    (hU_ge : ∀ κ, n κ * (sweepTotalSamples (m κ) (p κ) (n κ) + 1) ≤ U κ) :
-    let P := qswParams n q m p alphaSq U
-    let hP := qswParams_polyTime hn_pt hq_pt hm_pt hp_pt hα_pt hU_pt
-    ∃ O_sw : QuantumLWESolverCircuit encUnary n q g
-      (fun κ => sweepTotalSamples (m κ) (p κ) (n κ)),
-      ∀ᶠ κ in atTop, 36 ≤ n κ ∧ 2 ^ 36 * (U κ) ^ 8 ≤ 2 ^ n κ ∧ 2 ≤ q κ ∧ 0 < alphaSq κ ∧
-        alphaSq κ ≤ 1 ∧ 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) ∧
-        ((7 / 8 : ℝ) * (p κ : ℝ)⁻¹ ≤
-          qTorusAvgProb (n κ) (q κ) (g κ) (m κ) (alphaSq κ) (O.evalPMF κ) →
-          ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 / ((2 : ℝ) ^ 36 * (U κ : ℝ) ^ 8) →
-          ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) (w : ℚ) (hw : 0 < w),
-            let B' := lllColsMatrix B
-            have hB' : B'.det ≠ 0 :=
-              abs_ne_zero.mp ((lllColsMatrix_spec hB).2.1 ▸ abs_ne_zero.mpr hB)
-            2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤ √(w : ℝ) →
-            CloseTo (quantumTorusDGSCoords P hP hn_pt hg_pt O_sw ⟨κ, RowTable.ofMatrix B', w⟩)
-              ((discreteGaussian (intLattice B') √(w : ℝ)
-                  (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map
-                fun v => List.ofFn fun j => (intLatticeBasis B' hB').repr v j)
-              (ENNReal.ofReal (1 / (512 * (U κ : ℝ))))) := by
-  intro P hP
-  obtain ⟨O_sw, hO_sw⟩ := qsw_exists_swept hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O
-  refine ⟨O_sw, ?_⟩
-  filter_upwards [eventually_budget_le_two_pow 36 hU_pt hn_grow, hp_pos, hα, hαq, hg_ge]
-    with κ ⟨hn36, hbud⟩ hpκ hα1 hαqκ hgκ
-  have hα0 : 0 < alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge (by omega) hαqκ
-  have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
-  refine ⟨hn36, hbud, hq2, hα0, hα1, hαqκ, fun hOκ ε hε0 hε_bud B hB w hw htarget => ?_⟩
-  have hU1 : 1 ≤ U κ := (Nat.mul_pos (by omega) (Nat.succ_pos _)).trans_le (hU_ge κ)
-  obtain ⟨-, -, hδ_bud⟩ := regevAsymp_tail_bounds hU1 hbud
-  have hε32 : ε ≤ 1 / 32 := hε_bud.trans <|
-    one_div_le_one_div_of_le (by norm_num)
-      (by nlinarith [one_le_pow₀ (Nat.one_le_cast (α := ℝ).mpr hU1) (n := 8)])
-  have hcl := closeTo_quantumTorusDGSCoords_lll P hP hn_pt hg_pt O_sw hB hq2 hw hαqκ hε0
-    (by linarith) (alphaSq_lt_log_of_le_one hε0 hε32 hα1) htarget (hO_sw κ hpκ hα0 hα1 hgκ hOκ)
-  have herr := regevAsymp_dgsError_le 1 (M := P.m κ) (by omega) (hU_ge κ) hbud hε_bud hδ_bud
-  rw [show (2 : ℝ) ^ (8 + 1) = 512 by norm_num] at herr
-  exact hcl.mono (ENNReal.ofReal_le_ofReal herr)
+    (O_sw : QuantumLWESolverCircuit encUnary n q g
+      (fun κ => sweepTotalSamples (m κ) (p κ) (n κ)))
+    (hO_sw : ∀ (κ : ℕ) [NeZero (q κ)], 0 < p κ → 0 < alphaSq κ → alphaSq κ ≤ 1 →
+      sweepGridDepth (m κ) (p κ) (alphaSq κ) ≤ g κ →
+      (7 / 8 : ℝ) * (p κ : ℝ)⁻¹ ≤
+        qTorusAvgProb (n κ) (q κ) (g κ) (m κ) (alphaSq κ) (O.evalPMF κ) →
+      ∀ (s : Fin (n κ) → ZMod (q κ)) (β : ℝ),
+        β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ) →
+        1 - (1 / 2 : ℝ) ^ n κ ≤
+          (((PMF.pi fun _ : Fin (sweepTotalSamples (m κ) (p κ) (n κ)) =>
+              torusGridLWESample (q κ) (g κ) s (torusGridGaussian (q κ) (g κ) β)).bind fun X =>
+            O_sw.evalPMF κ (List.ofFn fun i => torusGridSampleToList (X i))).toOuterMeasure
+            {raw | ∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j}).toReal) :
+    let P := RegevDGSParams.ofBudget q (fun κ => sweepTotalSamples (m κ) (p κ) (n κ)) alphaSq U
+    ∀ᶠ κ in atTop,
+      ((7 / 8 : ℝ) * (p κ : ℝ)⁻¹ ≤
+        qTorusAvgProb (n κ) (q κ) (g κ) (m κ) (alphaSq κ) (O.evalPMF κ)) →
+      2 ≤ q κ → 0 < alphaSq κ → alphaSq κ ≤ 1 →
+      2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ) →
+      ∀ {ε : ℝ}, 0 < ε → ε ≤ 1 / 2 → (alphaSq κ : ℝ) < Real.log (2 / ε) / π →
+      ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) (w : ℚ) (hw : 0 < w),
+        let B' := lllColsMatrix B
+        have hB' : B'.det ≠ 0 :=
+          abs_ne_zero.mp ((lllColsMatrix_spec hB).2.1 ▸ abs_ne_zero.mpr hB)
+        2 * √(n κ : ℝ) / √(alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤ √(w : ℝ) →
+        CloseTo (quantumTorusDGSCoords P hP hn_pt hg_pt O_sw ⟨κ, RowTable.ofMatrix B', w⟩)
+          ((discreteGaussian (intLattice B') √(w : ℝ)
+              (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map
+            fun v => List.ofFn fun j => (intLatticeBasis B' hB').repr v j)
+          (ENNReal.ofReal (regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ)
+            (P.invStepEps κ) ε ((1 / 2 : ℝ) ^ n κ))) := by
+  intro P
+  filter_upwards [hp_pos, hg_ge] with κ hpκ hgκ hOκ hq2 hα0 hα1 hαqκ _ hε0 hε2 hα_lt
+    _ hB _ hw _ _ htarget
+  exact closeTo_quantumTorusDGSCoords_lll P hP hn_pt hg_pt O_sw hB hq2 hw hαqκ hε0 hε2 hα_lt
+    htarget (hO_sw κ hpκ hα0 hα1 hgκ hOκ)
 
 private theorem qsw_dgs_core [∀ κ, NeZero (q κ)] {invErr : ℕ → ℕ}
     (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
@@ -515,43 +468,15 @@ private theorem qsw_dgs_core [∀ κ, NeZero (q κ)] {invErr : ℕ → ℕ}
           CloseTo (S ⟨κ, RowTable.ofMatrix B, w⟩)
             ((discreteGaussian (intLattice B) √(w : ℝ)
                 (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw)) 0).map intLatticeCoords)
-            (ENNReal.ofReal (1 / ((invErr κ : ℝ) + 1))) := by
-  let U (κ : ℕ) : ℕ := n κ * (sweepTotalSamples (m κ) (p κ) (n κ) + 1) * (invErr κ + 1)
-  have hU_pt : ComputableInPolyTime U encUnary encUnary := by
-    have _ := computableInPolyTime_sweepTotalSamples hm_pt hp_pt hn_pt
-    realize_ppt [U]
-  let P := qswParams n q m p alphaSq U
-  have hP := qswParams_polyTime hn_pt hq_pt hm_pt hp_pt hα_pt hU_pt
-  let lllPrep (d : DGSInput) : DGSInput := ⟨d.secParam, lllIntTableCols d.basisB, d.widthSq⟩
-  have hlllPrep : ComputableInPolyTime lllPrep DGSInput.enc DGSInput.enc := by
-    have _ := computableInPolyTime_lllIntTableCols
-    polytime [lllPrep]
-  obtain ⟨O_sw, hev⟩ := qsw_eventually_coords_closeTo hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hU_pt
-    hn_grow hp_pos hα hαq hg_ge (fun _ => Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-  refine ⟨fun d => quantumTorusDGS P hP hn_pt hg_pt O_sw (lllPrep d),
-    (isHybridQPTOn_quantumTorusDGS P hP hn_pt hg_pt O_sw).preprocess hlllPrep, ?_⟩
-  filter_upwards [hev] with κ ⟨hn36, hbud, _, _, _, _, hcoords⟩ hOκ B hB w hw htarget
-  obtain ⟨hB'_tbl, hB'_abs, hspan, -, -⟩ := lllColsMatrix_spec hB
-  have hB' : (lllColsMatrix B).det ≠ 0 := abs_ne_zero.mp (hB'_abs ▸ abs_ne_zero.mpr hB)
-  have hε_bud : (1 / 2 : ℝ) ^ n κ ≤ 1 / ((2 : ℝ) ^ 36 * (U κ : ℝ) ^ 8) := by
-    rw [one_div_pow]
-    exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hbud)
-  have hcl := (hcoords hOκ (by positivity) hε_bud B hB w hw (hspan.symm ▸ htarget)).map
-    (intTableMulVec (RowTable.ofMatrix (lllColsMatrix B)))
-  rw [PMF.map_comp, show intTableMulVec (RowTable.ofMatrix (lllColsMatrix B)) ∘
-      (fun v : intLattice (lllColsMatrix B) =>
-        List.ofFn fun j => (intLatticeBasis (lllColsMatrix B) hB').repr v j) = intLatticeCoords
-      from funext fun v => intTableMulVec_repr_eq_intLatticeCoords hB' v] at hcl
-  have herr : 1 / (512 * (U κ : ℝ)) ≤ 1 / ((invErr κ : ℝ) + 1) :=
-    one_div_le_one_div_of_le (by positivity) (by
-      have hle : ((invErr κ : ℝ) + 1) ≤ (U κ : ℝ) := by
-        exact_mod_cast Nat.le_mul_of_pos_left (invErr κ + 1)
-          (Nat.mul_pos (by omega) (Nat.succ_pos _))
-      linarith)
-  rw [show lllPrep ⟨κ, RowTable.ofMatrix B, w⟩ = ⟨κ, RowTable.ofMatrix (lllColsMatrix B), w⟩ by
-    simp [lllPrep, hB'_tbl], quantumTorusDGS_eq_map,
-    ← map_intLatticeCoords_discreteGaussian_eq hspan (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw))]
-  exact hcl.mono (ENNReal.ofReal_le_ofReal herr)
+            (ENNReal.ofReal (1 / ((invErr κ : ℝ) + 1))) :=
+  let ⟨O_sw, hO_sw⟩ := qsw_exists_swept hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O
+  let hM := computableInPolyTime_sweepTotalSamples hm_pt hp_pt hn_pt
+  let hP := RegevDGSParams.polyTime_ofBudget hq_pt hM hα_pt
+    (RegevDGSParams.polyTime_dgsBudget hn_pt hM hinvErr_pt)
+  regevAsymp_exists_hybridQPT_dgs hn_pt hM hinvErr_pt hn_grow hα hαq
+    (isHybridQPTOn_quantumTorusDGS _ hP hn_pt hg_pt O_sw)
+    (quantumTorusDGS_eq_map _ hP hn_pt hg_pt O_sw)
+    (qsw_hdgs_lll hn_pt hg_pt O hP hp_pos hg_ge O_sw hO_sw)
 
 private theorem qsw_sivp_core [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
@@ -568,51 +493,15 @@ private theorem qsw_sivp_core [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
         ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0),
           (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B⟩).toOuterMeasure
             {T | ∃ U : Matrix (Fin (n κ)) (Fin (n κ)) ℤ, T = RowTable.ofMatrix U ∧
-              SIVP.IsSolution (γ κ) (intLattice B) (intColCast B U hB)}).toReal := by
-  have hU_pt := qsw_baseU_polyTime hn_pt hm_pt hp_pt
-  have _ := unary_to_binary.comp hU_pt
-  let P := qswParams n q m p alphaSq (qswBaseU n m p)
-  have hP := qswParams_polyTime hn_pt hq_pt hm_pt hp_pt hα_pt hU_pt
-  obtain ⟨O_sw, hev⟩ := qsw_eventually_coords_closeTo hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hU_pt
-    hn_grow hp_pos hα hαq hg_ge (fun _ => le_rfl)
-  refine ⟨fun inp => quantumTorusSIVPFromLWE P hP hn_pt hg_pt O_sw
-      (2 ^ 36 * (qswBaseU n m p inp.secParam) ^ 8) 4 inp,
-    isHybridQPTOn_quantumTorusSIVPFromLWE P hP hn_pt hg_pt O_sw
-      (invEps := fun κ => 2 ^ 36 * (qswBaseU n m p κ) ^ 8) (by realize_ppt) (const 4), ?_⟩
-  filter_upwards [hev, hγ] with κ ⟨hn36, _, _, hα0, hα1, _, hcoords⟩ hγκ hOκ B hB
-  let B' := lllColsMatrix B
-  obtain ⟨hB'_tbl, hB'_abs, hspan, -, -⟩ := lllColsMatrix_spec hB
-  have hB' : B'.det ≠ 0 := abs_ne_zero.mp (hB'_abs ▸ abs_ne_zero.mpr hB)
-  have hU1_nat : 1 ≤ qswBaseU n m p κ := by
-    dsimp [qswBaseU]
-    nlinarith
-  set ε : ℝ := 1 / ((2 : ℝ) ^ 36 * (qswBaseU n m p κ : ℝ) ^ 8)
-  have hε0 : 0 < ε := by positivity
-  obtain ⟨(hε10 : ε ≤ 1 / 10), h4nδ⟩ := regevAsymp_sivp_eps_delta_bounds
-    (Nat.le_mul_of_pos_right (n κ) (Nat.succ_pos _)) hU1_nat
-  obtain ⟨hsc_ge, hsc2_fn⟩ := sivp_scaleSq_bounds (n := n κ) hα0
-  set δ : ℝ := 1 / (512 * (qswBaseU n m p κ : ℝ))
-  have hbase := sivpGridPMFOfDGS_isSolution_sivp_prob_ge (quantumTorusDGS P hP hn_pt hg_pt O_sw)
-    ⌈4 * (n κ : ℚ) / alphaSq κ⌉₊ (2 ^ 36 * (qswBaseU n m p κ) ^ 8) 4 κ B' hB'
-    (hsc2_fn (by omega) hα1) (by
-      simp only [ε, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-      exact (mul_one_div_cancel (by positivity)).ge) hε10 δ.toNNReal fun w hw1 hw_lo _ => by
-        have hw_pos : 0 < w := Rat.cast_pos.mp (Real.sqrt_pos.mp (lt_of_lt_of_le one_pos hw1))
-        have hcl := (hcoords hOκ hε0 le_rfl B hB w hw_pos
-          ((mul_le_mul_of_nonneg_right hsc_ge (smoothingParameter_nonneg _ _)).trans hw_lo)).map
-          (intTableMulVec (RowTable.ofMatrix B'))
-        rw [PMF.map_comp, show intTableMulVec (RowTable.ofMatrix B') ∘
-            (fun v : intLattice B' => List.ofFn fun j => (intLatticeBasis B' hB').repr v j) =
-            intLatticeCoords from
-              funext fun v => intTableMulVec_repr_eq_intLatticeCoords hB' v] at hcl
-        simpa only [quantumTorusDGS_eq_map, ENNReal.ofReal, δ] using hcl
-  rw [Real.coe_toNNReal δ (by positivity)] at hbase
-  have hprob := sivp_prob_ge_of_dgsError (by omega) hα0 hα1 hε0.le hε10 h4nδ
-  rw [quantumTorusSIVPFromLWE, regevSIVPFromDGS_eq]
-  simp only [← hB'_tbl, RowTable.numRows_ofMatrix]
-  exact (hprob.trans hbase).trans (toOuterMeasure_toReal_mono _ fun _ ⟨V, hV, hsol⟩ =>
-    ⟨V, hV, sivp_isSolution_of_eq hspan _ _ _ (hsol.mono (sivp_factor_le_of_log_arg_le (by omega)
-      hα1 hε0 (sweepTotalSamples_sivp_arg_le hn36) (by norm_num) (by norm_num) hγκ))⟩)
+              SIVP.IsSolution (γ κ) (intLattice B) (intColCast B U hB)}).toReal :=
+  let ⟨O_sw, hO_sw⟩ := qsw_exists_swept hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O
+  let hM := computableInPolyTime_sweepTotalSamples hm_pt hp_pt hn_pt
+  let hP := RegevDGSParams.polyTime_ofBaseBudget hn_pt hq_pt hM hα_pt
+  regevAsymp_exists_hybridQPT_sivp hn_pt hM hα_pt hn_grow hα hαq (by norm_num) (by norm_num)
+    (Eventually.of_forall fun _ hn36 => sweepTotalSamples_sivp_arg_le hn36) hγ
+    (isHybridQPTOn_quantumTorusDGS _ hP hn_pt hg_pt O_sw)
+    (quantumTorusDGS_eq_map _ hP hn_pt hg_pt O_sw)
+    (qsw_hdgs_lll hn_pt hg_pt O hP hp_pos hg_ge O_sw hO_sw)
 
 private theorem qsw_gapSVP_core [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
@@ -626,41 +515,16 @@ private theorem qsw_gapSVP_core [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
           qTorusAvgProb (n κ) (q κ) (g κ) (m κ) (alphaSq κ) (O.evalPMF κ)) →
         ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ dSq : ℚ, 0 < dSq →
           (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B, dSq⟩).toOuterMeasure
-            {b | GapSVP.IsCorrect (γ κ) (intLattice B) √(dSq : ℝ) b}).toReal := by
-  obtain ⟨O_sw, hO_sw⟩ := qsw_exists_swept hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O
-  have hU_pt := qsw_baseU_polyTime hn_pt hm_pt hp_pt
-  let P := qswParams n q m p alphaSq (qswBaseU n m p)
-  have hP := qswParams_polyTime hn_pt hq_pt hm_pt hp_pt hα_pt hU_pt
-  refine ⟨gapSVPOfBDDPMF (quantumTorusPrimalBDDFromLWE P hP hn_pt hg_pt O_sw) 4,
-    isHybridQPTOn_gapSVPOfBDDPMF (isHybridQPTOn_quantumTorusPrimalBDDFromLWE P hP hn_pt hg_pt O_sw)
-      (k := fun _ => 4) (const 4), ?_⟩
-  filter_upwards [eventually_budget_le_two_pow 36 hU_pt hn_grow, hp_pos, hα, hαq, hg_ge, hγ] with
-    κ ⟨hn36, hbud⟩ hpκ hα1 hαqκ hgκ hγκ hOκ B hB dSq hdSq
-  have hα0 : 0 < alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge (by omega) hαqκ
-  obtain ⟨hγ_sqrt, hγ1, hγ_sm⟩ := gapSVP_factor_bounds (by omega) hα1 hγκ
-  refine GapSVP.isCorrect_prob_ge_of_yes_no hγ1 (by norm_num) (fun hyes => by
-    have := gapSVPOfBDDPMF_yes_prob_ge (quantumTorusPrimalBDDFromLWE P hP hn_pt hg_pt O_sw)
-      (by omega) 4 κ B hB hdSq hyes
-    linarith [show (2 / 3 : ℝ) ≤ 1 - (2 / 3 : ℝ) ^ (4 : ℕ) by norm_num]) fun hno => ?_
-  set U := qswBaseU n m p κ
-  have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
-  have hU1 : 1 ≤ U := Nat.mul_pos (by omega) (Nat.succ_pos _)
-  obtain ⟨-, hε32, -⟩ := regevAsymp_tail_bounds hU1 hbud
-  obtain ⟨hd'_pos, hd'_sqrt, -, hsmooth⟩ := gapSVP_no_primalBDD_bounds hdSq hγ_sqrt hγ_sm hno
-  have herr := regevAsymp_gapSVP_bddErr_le (M := P.m κ) (U := U) le_rfl hU1 hbud
-  have hno_p := gapSVPOfBDDPMF_no_prob_ge (quantumTorusPrimalBDDFromLWE P hP hn_pt hg_pt O_sw) 4 κ
-    B hB hdSq hγ_sqrt hno (δ_BDD := 1 / 32 + 1 / 128) fun target hlen hval => by
-      have : NeZero (P.q κ) := inferInstanceAs (NeZero (q κ))
-      have hb := quantumTorusPrimalBDDFromLWE_isSolution_prob_ge P hP hn_pt hg_pt O_sw le_rfl hq2 B
-        hB target hlen (64 * (n κ : ℚ) * dSq) hd'_pos hαqκ
-        (alphaSq_lt_log_of_le_one (by positivity) hε32 hα1) hsmooth (hd'_sqrt.symm ▸ hval)
-        (hO_sw κ hpκ hα0 hα1 hgκ hOκ)
-      rw [hd'_sqrt] at hb
-      exact (sub_le_sub_left herr 1).trans hb
-  have h4 : (1 / 4 : ℝ) ^ n κ ≤ 1 / 256 :=
-    (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 4 ≤ n κ)).trans (by norm_num)
-  rw [Nat.cast_ofNat] at hno_p
-  linarith
+            {b | GapSVP.IsCorrect (γ κ) (intLattice B) √(dSq : ℝ) b}).toReal :=
+  let ⟨O_sw, hO_sw⟩ := qsw_exists_swept hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O
+  let hM := computableInPolyTime_sweepTotalSamples hm_pt hp_pt hn_pt
+  let hP := RegevDGSParams.polyTime_ofBaseBudget hn_pt hq_pt hM hα_pt
+  regevAsymp_exists_hybridQPT_gapSVP hn_pt hM hn_grow hα hαq hγ
+    (isHybridQPTOn_quantumTorusPrimalBDDFromLWE _ hP hn_pt hg_pt O_sw) <| by
+    filter_upwards [hp_pos, hg_ge] with κ hpκ hgκ hOκ hq2 hα0 hα1 hαqκ hα_lt
+      B hB target hlen dSq hdSq hsmooth hval
+    exact quantumTorusPrimalBDDFromLWE_isSolution_prob_ge _ hP hn_pt hg_pt O_sw le_rfl hq2 B hB
+      target hlen dSq hdSq hαqκ hα_lt hsmooth hval (hO_sw κ hpκ hα0 hα1 hgκ hOκ)
 
 end QuantumCircuitCore
 

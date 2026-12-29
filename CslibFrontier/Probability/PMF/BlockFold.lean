@@ -17,7 +17,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # Block-Sliced Uniform Coin Folds and Unit-Interval Expectation Helpers
@@ -280,49 +279,6 @@ theorem foldlM_append_eq_map_piFin {β : Type} (k : ℕ) (f : Fin k → PMF β) 
       change x = Fin.snoc (α := fun _ => β) v x (Fin.last i)
       exact (Fin.snoc_last (α := fun _ => β) x v).symm
 
-private theorem getElem_flatten_ofFn {β : Type} {T : ℕ} (hT : 0 < T) :
-    ∀ (M : ℕ) (rows : Fin M → List β) (hrows : ∀ j, (rows j).length = T)
-      (idx : ℕ) (hidx : idx < M * T),
-      (List.ofFn rows).flatten[idx]'(by
-        simpa [hrows, List.length_flatten, List.map_ofFn, List.sum_ofFn] using hidx) =
-      (rows ⟨idx / T, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩)[idx % T]'(by
-        rw [hrows]
-        exact Nat.mod_lt idx hT)
-  | 0, _, _, idx, hidx => (Nat.not_lt_zero idx (by simp at hidx)).elim
-  | M + 1, rows, hrows, idx, hidx => by
-    have hget : ∀ {l₁ l₂ : List β} (heq : l₁ = l₂) {i : ℕ} (h : i < l₁.length),
-        l₁[i] = l₂[i]'(heq ▸ h) := fun {_ _} heq {_} _ => by
-      cases heq
-      rfl
-    have hidx_eq : ∀ {l : List β} {a b : ℕ} (hab : a = b) (ha : a < l.length),
-        l[a] = l[b]'(hab ▸ ha) := fun {_ _ _} hab _ => by
-      cases hab
-      rfl
-    have hfl : (List.ofFn rows).flatten = rows 0 ++ (List.ofFn fun j => rows j.succ).flatten := by
-      rw [List.ofFn_succ, List.flatten_cons]
-    rw [hget hfl, List.getElem_append]
-    by_cases hlt : idx < T
-    · rw [dite_eq_left (by rwa [hrows])]
-      have hd : idx / T = 0 := Nat.div_eq_of_lt hlt
-      have hm : idx % T = idx := Nat.mod_eq_of_lt hlt
-      simp [hd, hm]
-    · rw [dite_eq_right (by rw [hrows]; exact hlt),
-        hidx_eq (by rw [hrows 0]),
-        getElem_flatten_ofFn hT M (fun j => rows j.succ) (fun j => hrows j.succ) (idx - T) (by
-          have : (M + 1) * T = T + M * T := by ring
-          omega)]
-      have hsub : (idx - T) / T + 1 = idx / T := by
-        have := Nat.div_eq_sub_div hT (Nat.le_of_not_lt hlt)
-        omega
-      have hmod : (idx - T) % T = idx % T := by
-        have := Nat.mod_eq_sub_mod (Nat.le_of_not_lt hlt)
-        omega
-      have hM : (M + 1) * T = T + M * T := by ring
-      have hfin : (⟨(idx - T) / T, Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; omega)⟩ :
-          Fin M).succ = ⟨idx / T, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩ :=
-        Fin.ext (by simpa using hsub)
-      rw [hget (congrArg rows hfin), hidx_eq hmod]
-
 /-- Flattening a `G × T` nested `PMF.piFin` table equals the `List.ofFn` pushforward of the
 `finProdFinEquiv`-indexed product `PMF.piFin`. -/
 theorem piFin_prod_map_flatten {β : Type} (G T : ℕ) (f : Fin G → Fin T → PMF β) :
@@ -350,21 +306,14 @@ theorem piFin_prod_map_flatten {β : Type} (G T : ℕ) (f : Fin G → Fin T → 
   rw [← hlaw, PMF.map_comp]
   refine congrArg (PMF.map · _) (funext fun C => ?_)
   dsimp only [Function.comp_apply]
-  have hlen : (List.ofFn fun j : Fin G => List.ofFn (C j)).flatten.length = G * T := by
-    simp [List.length_flatten, List.map_ofFn, List.sum_ofFn]
-  refine List.ext_getElem (by simp [hlen]) fun k hk _ => ?_
-  have hkGT : k < G * T := by simpa using hk
-  have hT : 0 < T := Nat.pos_of_ne_zero (by rintro rfl; simp at hkGT)
-  have hq : k / T < G := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-  have hr : k % T < T := Nat.mod_lt k hT
-  have hEq : finProdFinEquiv (⟨k / T, hq⟩, ⟨k % T, hr⟩) = ⟨k, hkGT⟩ := by
-    ext
-    simpa [finProdFinEquiv] using Nat.mod_add_div k T
-  have hsymm : finProdFinEquiv.symm ⟨k, hkGT⟩ = (⟨k / T, hq⟩, ⟨k % T, hr⟩) := by
-    rw [← hEq, Equiv.symm_apply_apply]
-  rw [List.getElem_ofFn, hsymm,
-    getElem_flatten_ofFn hT G (fun j => List.ofFn (C j)) (fun _ => List.length_ofFn ..) k hkGT,
-    List.getElem_ofFn]
+  rw [List.ofFn_mul]
+  refine congrArg List.flatten (congrArg List.ofFn (funext fun j => congrArg List.ofFn
+    (funext fun r => ?_)))
+  have hidx : (finProdFinEquiv (m := G) (n := T)).symm
+      ⟨j.val * T + r.val, by nlinarith [j.isLt, r.isLt]⟩ = (j, r) :=
+    finProdFinEquiv.symm_apply_eq.mpr
+      (Fin.ext (by simp [finProdFinEquiv, Nat.add_comm, Nat.mul_comm]))
+  simp [hidx]
 
 end Cslib.Probability.PMF
 
