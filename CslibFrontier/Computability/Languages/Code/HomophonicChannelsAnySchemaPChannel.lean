@@ -253,7 +253,7 @@ theorem mem_inputs_generated {y : AnySchema β} :
     exact ⟨0, y'.atTime 0, generated_atTime.mpr ⟨x, hx, hx'⟩⟩
 
 /-- A finite input of `γ_{g,f}` is the `g`-encoding of a finite word. -/
-theorem exists_eq_flatMap_of_mem_inputs (hg : ∀ a, g a ≠ []) {w : List β}
+private theorem exists_eq_flatMap_of_mem_inputs (hg : ∀ a, g a ≠ []) {w : List β}
     (hw : ofSchema (.fin w) ∈ (generated g f).inputs) : ∃ l : List α, w = l.flatMap g := by
   obtain ⟨x, hx, -⟩ := mem_inputs_generated.mp hw
   have hg' : ∀ a, [] ∉ ({g a} : Language β) := fun a h0 => hg a (h0 : [] = g a).symm
@@ -276,7 +276,7 @@ variable [Inhabited α]
 /-- The factors of a factorization over finite inputs of `γ_{g,f}` line up with the letters of
 the source message: the concatenation `ρ` of the source words of the factors is a shift of the
 source message, up to letters with the same code word. -/
-theorem exists_align (hK : IsZetaCode (Set.range g)) {x : AnySchema α} {y : AnySchema β}
+private theorem exists_align (hK : IsZetaCode (Set.range g)) {x : AnySchema α} {y : AnySchema β}
     (hx : IsEncoding (fun a => {g a}) x y) {φ : AnySchema (List β)} (hφy : φ.flatten.Equiv y)
     {χ : AnySchema (List α)} (hdom : ∀ k, χ.InDom 0 k ↔ φ.InDom 0 k)
     (hχ : ∀ k, χ.InDom 0 k → φ.get k = (χ.get k).flatMap g) :
@@ -313,7 +313,7 @@ theorem exists_align (hK : IsZetaCode (Set.range g)) {x : AnySchema α} {y : Any
 
 omit [Inhabited α] in
 /-- A factorization over finite inputs of `γ_{g,f}` has source words with the same index set. -/
-theorem exists_sourceWords (hg : ∀ a, g a ≠ []) {Y : Set (List β)} (hY : [] ∉ Y)
+private theorem exists_sourceWords (hg : ∀ a, g a ≠ []) {Y : Set (List β)} (hY : [] ∉ Y)
     (hYin : ∀ w ∈ Y, ofSchema (.fin w) ∈ (generated g f).inputs) {φ : AnySchema (List β)}
     (hφY : φ.Forall (· ∈ Y)) :
     ∃ χ : AnySchema (List α), (∀ k, χ.InDom 0 k ↔ φ.InDom 0 k) ∧
@@ -335,7 +335,7 @@ theorem exists_sourceWords (hg : ∀ a, g a ≠ []) {Y : Set (List β)} (hY : []
 
 /-- Factorizations whose factors encode the same groups of source letters, by `g` and by `f`,
 are `γ_{g,f}`-admissible. -/
-theorem isAdmissible_generated_of_pairs (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] ∉ f a)
+private theorem isAdmissible_generated_of_pairs (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] ∉ f a)
     {y y' : AnySchema β} {φ φ' : AnySchema (List β)} (Ψ : AnySchema (List (α × List β)))
     (hdom : ∀ k, φ.InDom 0 k ↔ Ψ.InDom 0 k) (hdom' : ∀ k, φ.InDom 0 k ↔ φ'.InDom 0 k)
     (hmem : ∀ k, Ψ.InDom 0 k → ∀ c ∈ Ψ.get k, c.2 ∈ f c.1)
