@@ -43,11 +43,14 @@ register_result "vadhan2016-discrepancy-lower-bounds" where
   ]
   review := .agentReviewed
   reviewNote := "Separate-context 6-point primary-source audit (checker \
-    tholop-source-23914-r2, 2026-12-28, commit ce282746147f, verdict SOURCE PASS, not human \
-    review; Round-1 full audit tholop-source-vadhan-discrepancy-dp + Round-2 delta check): \
-    verified firsthand against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
-    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 (printed pp. 33–39 / \
-    PDF pp. 34–40); full 6-point audit report and Round-2 delta check recorded in \
+    tholop-source-23914-layer3, 2026-12-29, commit a9d9d68c02, verdict SOURCE PASS, not human \
+    review; full Layer-3 audit following tholop-source-vadhan-discrepancy-dp and \
+    tholop-source-23914-r2): verified firsthand against Vadhan2016 August 9, 2016 tutorial \
+    manuscript PDF (SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), \
+    §5.1 (printed pp. 33–39 / PDF pp. 34–40); opened BlatantlyNonPrivate, normInnerProd, \
+    queryMatrix (via vertexVec), reconstructByPartialDiscrepancy, evenSubsetsLe, \
+    countingQueryVec, partialDiscrepancy, hereditaryPartialDiscrepancy, vcDim, and \
+    singularValues; full 6-point audit report recorded in \
     https://github.com/cslib-community/cslib-frontier/pull/23914."
   scope := "Discrete mechanisms M : (ι → X) → PMF R on fixed-size datasets ι → X under \
     HammingAdjacent. Definition 5.1 (BlatantlyNonPrivate) and its DP impossibility \
