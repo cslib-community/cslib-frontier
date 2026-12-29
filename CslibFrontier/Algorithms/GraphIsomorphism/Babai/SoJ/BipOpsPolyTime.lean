@@ -16,11 +16,10 @@ public import CslibFrontier.Foundations.Combinatorics.SplitOrJohnson.Uniprimitiv
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -50,13 +49,15 @@ Section 7; tracking issue `https://github.com/cslib-community/cslib-frontier/iss
 ## Main results
 
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.clogD_eq`, `arityD_eq`, `sOfD_eq`,
-  `isBaseD_eq_true_iff`, `chooseEqD_eq_true_iff`, `pow_arity_le_cap`: exact arithmetic specs and
-  polynomial cap sufficiency under `BInv`.
+  `isBaseD_eq_true_iff`, `chooseEqD_eq_true_iff`: exact arithmetic specs.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.card_famOf_of_nodup`, `cellsOf_subset_famOf`,
+  `cellsOf_compl_eq_sdiff`, `idxOf_getD_of_nodup`, `pts_idxOf_injOn`, `getD_range_map_idxOf`,
+  `minNatList_of_toFinset_eq`, `eq_nil_of_toFinset_eq`: shared list-to-finset and `idxOf` bridges.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.SoJPartData.toColoredPartitionAt_ofColoring`,
   `toColoredPartitionAt_addPiece`, `toColoredPartitionAt_extend`, `toCellJohnsonAt_trimData`,
   `toSplitJohnsonOutAt_applyWraps`, `minNatList_eq_min'`, `mem_bigDegsD_iff`, `twinPartData_col`,
   `twinPartData_blk`, `isColoredPartition_twinPartData`, `toCellJohnsonAt_johnsonData`,
-  `cellsOf_pickSideData`, `setOf_selThirdData_subset`, `selThirdData_nodup_subset`,
+  `cellsOf_pickSideData`, `selThirdData_nodup_subset`,
   `selThirdData_card_spec`, `restrictBipFrame_spec`: exact semantic agreement with `ChoiceTree`,
   `Bipartite`, and `Uniprimitive`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.computableInPolyTime_applyWraps`,
@@ -123,6 +124,11 @@ theorem setOf_filter (m : ℕ) (xs : List ℕ) (p : ℕ → Bool) :
     s ∈ famOf m cs ↔ ∃ c ∈ cs, setOf m c = s := by
   simp only [famOf, List.mem_toFinset, List.mem_map]
 
+/-- Cardinality of `famOf m cs` when decoded cells are duplicate-free. -/
+theorem card_famOf_of_nodup {m : ℕ} {cs : List (List ℕ)} (hcnd : (cs.map (setOf m)).Nodup) :
+    (famOf m cs).card = cs.length := by
+  rw [famOf, List.toFinset_card_of_nodup hcnd, List.length_map]
+
 /-- Decode a list of cell indices `js` relative to a cell table `cs`. -/
 @[expose] def cellsOf (m : ℕ) (cs : List (List ℕ)) (js : List ℕ) : Finset (Finset (Fin m)) :=
   (js.map fun j => setOf m (cs.getD j [])).toFinset
@@ -131,6 +137,59 @@ theorem setOf_filter (m : ℕ) (xs : List ℕ) (p : ℕ → Bool) :
 @[simp, scoped grind =] theorem mem_cellsOf {m : ℕ} {cs : List (List ℕ)} {js : List ℕ}
     {s : Finset (Fin m)} : s ∈ cellsOf m cs js ↔ ∃ j ∈ js, setOf m (cs.getD j []) = s := by
   simp only [cellsOf, List.mem_toFinset, List.mem_map]
+
+/-- `cellsOf m cs js` is contained in `famOf m cs` whenever every index lies in `[0, cs.length)`. -/
+theorem cellsOf_subset_famOf {m : ℕ} {cs : List (List ℕ)} {js : List ℕ}
+    (hjs : ∀ j ∈ js, j < cs.length) : cellsOf m cs js ⊆ famOf m cs := fun _ hs => by
+  obtain ⟨j, hj, rfl⟩ := mem_cellsOf.mp hs
+  exact mem_famOf.mpr ⟨_, List.getD_eq_getElem _ _ (hjs j hj) ▸ List.getElem_mem (hjs j hj), rfl⟩
+
+/-- Complementing an in-range cell-index list corresponds to set difference inside `famOf`. -/
+theorem cellsOf_compl_eq_sdiff {m : ℕ} {cs : List (List ℕ)} (hcnd : (cs.map (setOf m)).Nodup)
+    {js : List ℕ} (hjs : ∀ j ∈ js, j < cs.length) :
+    cellsOf m cs ((List.range cs.length).filter fun j => !(decide (j ∈ js))) =
+      famOf m cs \ cellsOf m cs js := by
+  ext s
+  simp only [mem_cellsOf, List.mem_filter, List.mem_range, Bool.not_eq_true',
+    decide_eq_false_iff_not, mem_sdiff, mem_famOf]
+  constructor
+  · rintro ⟨j, ⟨hj, hnj⟩, rfl⟩
+    refine ⟨⟨_, List.getD_eq_getElem _ _ hj ▸ List.getElem_mem hj, rfl⟩, fun ⟨k, hk, hkeq⟩ => ?_⟩
+    have hklt := hjs k hk
+    have hmap : (cs.map (setOf m))[k]'(by simpa using hklt) =
+        (cs.map (setOf m))[j]'(by simpa using hj) := by
+      rw [List.getD_eq_getElem _ _ hklt, List.getD_eq_getElem _ _ hj] at hkeq
+      simpa only [List.getElem_map] using hkeq
+    exact hnj ((List.Nodup.getElem_inj_iff hcnd).mp hmap ▸ hk)
+  · rintro ⟨⟨c, hc, rfl⟩, hns⟩
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
+    exact ⟨j, ⟨hj, fun hm => hns ⟨j, hm, by rw [List.getD_eq_getElem _ _ hj]⟩⟩,
+      by rw [List.getD_eq_getElem _ _ hj]⟩
+
+/-- For a duplicate-free list `pts`, `pts.idxOf (pts.getD i 0) = i` on in-range indices `i`. -/
+theorem idxOf_getD_of_nodup {pts : List ℕ} (hpts : pts.Nodup) {i : ℕ} (hi : i < pts.length) :
+    pts.idxOf (pts.getD i 0) = i := by
+  rw [List.getD_eq_getElem _ _ hi]
+  exact (List.Nodup.getElem_inj_iff hpts).mp
+    (List.getElem_idxOf (List.idxOf_lt_length_iff.mpr (List.getElem_mem hi)))
+
+/-- `x ↦ pts.idxOf x.val` is injective on `setOf m pts`. -/
+theorem pts_idxOf_injOn (m : ℕ) (pts : List ℕ) :
+    Set.InjOn (fun x : Fin m => pts.idxOf x.val) (setOf m pts) := fun x hx y hy heq => by
+  have h1 := List.idxOf_lt_length_iff.mpr (mem_setOf.mp (mem_coe.mp hx))
+  have h2 := List.idxOf_lt_length_iff.mpr (mem_setOf.mp (mem_coe.mp hy))
+  apply Fin.ext
+  rw [← List.getElem_idxOf h1, ← List.getElem_idxOf h2]
+  simp only [heq]
+
+/-- Evaluating a `List.range m` table gated by `u ∈ pts` recovers `f (pts.idxOf x.val)` on
+`x.val ∈ pts`. -/
+theorem getD_range_map_idxOf {α : Type*} {m : ℕ} {pts : List ℕ} (f : ℕ → α) (d : α) {x : Fin m}
+    (hx : x.val ∈ pts) :
+    (((List.range m).map fun u => if decide (u ∈ pts) then f (pts.idxOf u) else d).getD x.val d) =
+      f (pts.idxOf x.val) := by
+  rw [List.getD_eq_getElem _ _ (by simp [x.isLt]), List.getElem_map, List.getElem_range,
+    ite_eq_left (decide_eq_true hx)]
 
 /-- Concrete colored partition data on `Fin deg`. -/
 @[ext] structure SoJPartData where
@@ -146,7 +205,7 @@ theorem setOf_filter (m : ℕ) (xs : List ℕ) (p : ℕ → Bool) :
 enc_structure encSoJPartData : SoJPartData where
   deg : encUnary,
   colors : (encList encUnary),
-  blocks : (encList (encList encUnary))
+  blocks : encTupleTable
 
 attribute [fun_prop] encSoJPartData_deg_polyTime encSoJPartData_colors_polyTime
   encSoJPartData_blocks_polyTime encSoJPartData_mk_polyTime
@@ -278,9 +337,9 @@ end SoJPartData
 enc_structure encSoJJohnsonData : SoJJohnsonData where
   deg : encUnary,
   carrier : (encList encUnary),
-  cells : (encList (encList encUnary)),
+  cells : encTupleTable,
   subsetSize : encUnary,
-  cellIdx : (encList (encList encUnary))
+  cellIdx : encTupleTable
 
 attribute [fun_prop] encSoJJohnsonData_deg_polyTime encSoJJohnsonData_carrier_polyTime
   encSoJJohnsonData_cells_polyTime encSoJJohnsonData_subsetSize_polyTime
@@ -389,7 +448,7 @@ abbrev SoJLeaf.ofJohnson (J : SoJJohnsonData) : SoJLeaf := ⟨true, default, J�
 
 /-- Framed encoding of `SoJWrapState`. -/
 enc_structure encSoJWrapState : SoJWrapState where
-  pieces : (encList (encList encUnary)),
+  pieces : encTupleTable,
   hasRootExtend : encBool,
   rootKeep : (encList encUnary),
   rootFallback : (encList encUnary)
@@ -459,7 +518,7 @@ private theorem foldl_addPiece_bounds (m : ℕ) (p : SoJPartData) (ps : List (Li
       (∀ c ∈ acc.colors, c ≤ (encSoJPartData p).length + ps.length) ∧
       acc.blocks.length ≤ max m p.blocks.length ∧
       ∀ b ∈ acc.blocks, (encList encUnary b).length ≤
-        (encList (encList encUnary) ps).length + (encSoJPartData p).length := by
+        (encTupleTable ps).length + (encSoJPartData p).length := by
   induction ps using List.reverseRecOn with
   | nil =>
     refine ⟨le_max_right _ _, le_max_right _ _, fun c hc => ?_, le_max_right _ _, fun b hb => ?_⟩
@@ -468,7 +527,7 @@ private theorem foldl_addPiece_bounds (m : ℕ) (p : SoJPartData) (ps : List (Li
       have h2 := encSoJPartData_colors_length_le p
       enc_len at h1
     · have h1 := SizedListEncoding.length_elem_le (encA := encList encUnary)
-        (encL := encList (encList encUnary)) p.blocks b hb
+        (encL := encTupleTable) p.blocks b hb
       have h2 := encSoJPartData_blocks_length_le p
       omega
   | append_singleton qs D ih =>
@@ -493,12 +552,13 @@ private theorem foldl_addPiece_bounds (m : ℕ) (p : SoJPartData) (ps : List (Li
       obtain ⟨u, _, rfl⟩ := hb
       split_ifs
       · have h1 := SizedListEncoding.length_elem_le (encA := encList encUnary)
-          (encL := encList (encList encUnary)) (qs ++ [D]) D (List.mem_append_right _ (by simp))
+          (encL := encTupleTable) (qs ++ [D]) D (List.mem_append_right _ (by simp))
         omega
       · by_cases hu : u < prev.blocks.length
         · rw [List.getD_eq_getElem _ _ hu]
           have h1 := hblk _ (List.getElem_mem hu)
-          have h2 := length_encList_sublist (encList encUnary) (List.sublist_append_left qs [D])
+          have h2 : (encTupleTable qs).length ≤ (encTupleTable (qs ++ [D])).length :=
+            length_encList_sublist (encList encUnary) (List.sublist_append_left qs [D])
           omega
         · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hu)]
           simp only [encList]
@@ -512,14 +572,14 @@ private theorem foldl_addPiece_bounds (m : ℕ) (p : SoJPartData) (ps : List (Li
 
 private enc_structure encPiecesQuery : PiecesQuery where
   deg : encUnary,
-  pieces : (encList (encList encUnary)),
+  pieces : encTupleTable,
   part : encSoJPartData
 
 /-- `applyPiecesPart` is computable in polynomial time via `foldlWith`. -/
 @[fun_prop] theorem computableInPolyTime_applyPiecesPart {γ : Type} {encIn : γ ↪ List Bool}
     {m : γ → ℕ} {pieces : γ → List (List ℕ)} {p : γ → SoJPartData}
     (hm : ComputableInPolyTime m encIn encUnary)
-    (hps : ComputableInPolyTime pieces encIn (encList (encList encUnary)))
+    (hps : ComputableInPolyTime pieces encIn encTupleTable)
     (hp : ComputableInPolyTime p encIn encSoJPartData) :
     ComputableInPolyTime (fun a => applyPiecesPart (m a) (pieces a) (p a))
       encIn encSoJPartData := by
@@ -536,11 +596,11 @@ private enc_structure encPiecesQuery : PiecesQuery where
     set L := (encPiecesQuery q).length
     have hmL : q.deg ≤ L := by have h := encPiecesQuery_deg_length_le q; enc_len at h
     have hpL : (encSoJPartData q.part).length ≤ L := encPiecesQuery_part_length_le q
-    have hpsL : (encList (encList encUnary) q.pieces).length ≤ L :=
-      encPiecesQuery_pieces_length_le q
-    have hsub := length_encList_sublist (encList encUnary) (List.take_sublist i q.pieces)
+    have hpsL : (encTupleTable q.pieces).length ≤ L := encPiecesQuery_pieces_length_le q
+    have hsub : (encTupleTable (q.pieces.take i)).length ≤ (encTupleTable q.pieces).length :=
+      length_encList_sublist (encList encUnary) (List.take_sublist i q.pieces)
     have htlen : (q.pieces.take i).length ≤ L :=
-      (SizedListEncoding.length_le (encA := encList encUnary) (encL := encList (encList encUnary))
+      (SizedListEncoding.length_le (encA := encList encUnary) (encL := encTupleTable)
         (q.pieces.take i)).trans (hsub.trans hpsL)
     obtain ⟨hdeg, hclen, hcmem, hblen, hbmem⟩ :=
       foldl_addPiece_bounds q.deg q.part (q.pieces.take i)
@@ -551,8 +611,7 @@ private enc_structure encPiecesQuery : PiecesQuery where
       (SizedListEncoding.length_le (encA := encUnary) (encL := encList encUnary) _).trans
         ((encSoJPartData_colors_length_le q.part).trans hpL)
     have hpbl : q.part.blocks.length ≤ L :=
-      (SizedListEncoding.length_le (encA := encList encUnary)
-        (encL := encList (encList encUnary)) _).trans
+      (SizedListEncoding.length_le (encA := encList encUnary) (encL := encTupleTable) _).trans
         ((encSoJPartData_blocks_length_le q.part).trans hpL)
     have hcenc : (encList encUnary ((q.pieces.take i).foldl
         (fun a D => SoJPartData.addPiece q.deg D a) q.part).colors).length ≤ L * (4 * L + 1) := by
@@ -560,10 +619,10 @@ private enc_structure encPiecesQuery : PiecesQuery where
         (hcmem c hc).trans (by omega : (encSoJPartData q.part).length + (q.pieces.take i).length ≤
           2 * L)).trans ?_
       nlinarith
-    have hbenc : (encList (encList encUnary) ((q.pieces.take i).foldl
+    have hbenc : (encTupleTable ((q.pieces.take i).foldl
         (fun a D => SoJPartData.addPiece q.deg D a) q.part).blocks).length ≤ L * (4 * L + 1) := by
       refine (length_encList_le_mul (encList encUnary) (hblen.trans (max_le hmL hpbl)) fun b hb =>
-        (hbmem b hb).trans (by omega : (encList (encList encUnary) (q.pieces.take i)).length +
+        (hbmem b hb).trans (by omega : (encTupleTable (q.pieces.take i)).length +
           (encSoJPartData q.part).length ≤ 2 * L)).trans ?_
       nlinarith
     have hdeg' : ((q.pieces.take i).foldl
@@ -602,7 +661,7 @@ enc_structure encBipSoJFrame : BipSoJFrame where
   threshold : encUnary,
   tupleCap : encUnary,
   points : (encList encUnary),
-  cells : (encList (encList encUnary)),
+  cells : encTupleTable,
   adjBits : (encList encBool)
 
 attribute [fun_prop] encBipSoJFrame_deg_polyTime encBipSoJFrame_threshold_polyTime
@@ -842,23 +901,6 @@ encodings via `binary_choose` and `unary_to_binary`. -/
   have h2 : ComputableInPolyTime (fun a => (v a).choose (s a)) encIn encNat := binary_choose' hv hs
   polytime [chooseEqD]
 
-/-- Under `BInv` bounds (`2 ≤ v ≤ t`, `n₁ ≤ 2 * t`), `v ^ arity v s n₁ ≤ 64 * t ^ 12`, so any
-cap `≥ 64 * t ^ 12` guarantees untruncated `d`-ary tuple enumeration. -/
-theorem pow_arity_le_cap {v s n₁ t : ℕ} (hv : 2 ≤ v) (hvt : v ≤ t) (hn : n₁ ≤ 2 * t) :
-    v ^ arity v s n₁ ≤ 64 * t ^ 12 := by
-  have hj : v ^ Nat.clog v n₁ ≤ 2 * t ^ 2 := by
-    by_cases hn0 : n₁ = 0
-    · subst hn0
-      simp
-      nlinarith
-    · have := Nat.pow_clog_lt_mul (by omega : 1 < v) hn0
-      nlinarith
-  calc v ^ arity v s n₁ ≤ v ^ (6 * Nat.clog v n₁) :=
-        Nat.pow_le_pow_right (by omega) (by rw [arity_eq]; exact min_le_right _ _)
-    _ = (v ^ Nat.clog v n₁) ^ 6 := by rw [mul_comm, pow_mul]
-    _ ≤ (2 * t ^ 2) ^ 6 := Nat.pow_le_pow_left hj 6
-    _ = 64 * t ^ 12 := by ring
-
 /-- Degree of `x` into cell list `0 .. nCells - 1`. -/
 @[expose] def degD (fr : BipSoJFrame) (x : ℕ) : ℕ :=
   ((List.range fr.cells.length).filter fun j => fr.edge x j).length
@@ -900,6 +942,17 @@ theorem minNatList_eq_min' {l : List ℕ} (hl : l.toFinset.Nonempty) :
   cases l with
   | nil => simp at hl
   | cons a t => simpa only [minNatList, List.toFinset_cons] using hfold a t
+
+/-- When `l.toFinset = S` and `S` is nonempty, `l ≠ []` and `minNatList l = S.min' hS`. -/
+theorem minNatList_of_toFinset_eq {l : List ℕ} {S : Finset ℕ}
+    (heq : l.toFinset = S) (hS : S.Nonempty) : l ≠ [] ∧ minNatList l = S.min' hS :=
+  ⟨fun h => hS.ne_empty (heq.symm.trans (by simp [h])),
+    by simpa only [heq] using minNatList_eq_min' (l := l) (heq.symm ▸ hS)⟩
+
+/-- When `l.toFinset = S` and `S` is empty, `l = []`. -/
+theorem eq_nil_of_toFinset_eq {l : List ℕ} {S : Finset ℕ}
+    (heq : l.toFinset = S) (hS : ¬ S.Nonempty) : l = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun x hx => hS ⟨x, heq ▸ List.mem_toFinset.mpr hx⟩
 
 /-- `minNatList` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_minNatList {γ : Type} {encIn : γ ↪ List Bool}
@@ -1268,23 +1321,7 @@ theorem cellsOf_pickSideData {fr : BipSoJFrame}
         < pts.length + 2)) = false := Bool.eq_false_iff.mpr fun ht => hgood (hiff.mp ht)
     simp only [hfl, Bool.false_eq_true, ↓reduceIte]
     split_ifs
-    ext s
-    simp only [mem_cellsOf, List.mem_filter, List.mem_range, Bool.not_eq_true',
-      decide_eq_false_iff_not, mem_sdiff, mem_famOf]
-    constructor
-    · rintro ⟨j, ⟨hj, hnj⟩, rfl⟩
-      refine ⟨⟨_, List.getD_eq_getElem _ _ hj ▸ List.getElem_mem hj, rfl⟩,
-        fun ⟨k, hk, hkeq⟩ => ?_⟩
-      have hklt := hjs k hk
-      have hmap : (fr.cells.map (setOf fr.deg))[k]'(by simpa using hklt) =
-          (fr.cells.map (setOf fr.deg))[j]'(by simpa using hj) := by
-        rw [List.getD_eq_getElem _ _ hklt, List.getD_eq_getElem _ _ hj] at hkeq
-        simpa only [List.getElem_map] using hkeq
-      exact hnj ((List.Nodup.getElem_inj_iff hcnd).mp hmap ▸ hk)
-    · rintro ⟨⟨c, hc, rfl⟩, hns⟩
-      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
-      exact ⟨j, ⟨hj, fun hmem => hns ⟨j, hmem, by rw [List.getD_eq_getElem _ _ hj]⟩⟩,
-        by rw [List.getD_eq_getElem _ _ hj]⟩
+    exact cellsOf_compl_eq_sdiff hcnd hjs
 
 /-- `selThirdData dom col` preserves duplicate-freeness and selects elements from `dom`. -/
 theorem selThirdData_nodup_subset {dom col : List ℕ} (hnd : dom.Nodup) :
@@ -1295,34 +1332,12 @@ theorem selThirdData_nodup_subset {dom col : List ℕ} (hnd : dom.Nodup) :
   | none => exact ⟨hnd.filter _, fun _ hu => (List.mem_filter.mp hu).1⟩
   | some _ => exact ⟨hnd.filter _, fun _ hu => (List.mem_filter.mp hu).1⟩
 
-/-- `selThirdData dom col` always selects a subset of `setOf m dom`. -/
-theorem setOf_selThirdData_subset (m : ℕ) (dom col : List ℕ) :
-    setOf m (selThirdData dom col) ⊆ setOf m dom := by
-  dsimp only [selThirdData]
-  cases (rankList (dom.map fun x => col.getD x 0)).find? fun k =>
-      decide (dom.length < 3 * (dom.filter fun x => decide (col.getD x 0 = k)).length) with
-  | none => intro x hx; exact mem_setOf.mpr (List.mem_filter.mp (mem_setOf.mp hx)).1
-  | some _ => intro x hx; exact mem_setOf.mpr (List.mem_filter.mp (mem_setOf.mp hx)).1
-
 private theorem find?_range_lt_false {n j : ℕ} {p : ℕ → Bool}
     (hj : (List.range n).find? p = some j) {i : ℕ} (hi : i < j) : p i = false := by
-  obtain ⟨_, l₁, l₂, heq, hprev⟩ := List.find?_eq_some_iff_append.mp hj
-  have hlen : l₁.length = j := by
-    have hlt' : l₁.length < (List.range n).length := by
-      have := congrArg List.length heq
-      simp only [List.length_append, List.length_cons] at this
-      omega
-    have hget := congrArg (fun l => l[l₁.length]?) heq
-    simp only [List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero,
-      List.getElem?_eq_getElem hlt', List.getElem_range] at hget
-    exact Option.some.inj hget
-  have hlt : i < n := lt_trans hi (List.mem_range.mp (List.mem_of_find?_eq_some hj))
-  have hmem : i ∈ l₁ := by
-    have hget := congrArg (fun l => l[i]?) heq
-    rw [List.getElem?_eq_getElem (by simpa using hlt), List.getElem_range,
-      List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega)] at hget
-    exact Option.some.inj hget ▸ List.getElem_mem (by omega)
-  simpa only [Bool.not_eq_true'] using hprev i hmem
+  obtain ⟨_, k, hk, hget, hprev⟩ := List.find?_eq_some_iff_getElem.mp hj
+  rw [List.getElem_range] at hget
+  subst hget
+  simpa only [List.getElem_range, Bool.not_eq_true'] using hprev i hi
 
 private theorem filter_take_step_le (dom col cols : List ℕ) {j : ℕ}
     (h1 : 1 ≤ j) (h2 : j ≤ cols.length) :
@@ -1453,7 +1468,7 @@ theorem selThirdData_card_spec {dom col : List ℕ} (hpos : 1 ≤ dom.length)
     {encIn : γ ↪ List Bool} {l : γ → List ℕ}
     (hl : ComputableInPolyTime l encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => rankList (l x)) encIn (encList encUnary) := by
-  have hsort := computableInPolyTime_mergeSort_le hl unary_le
+  have hsort := mergeSort_le hl unary_le
   polytime [rankList]
 
 /-- `selThirdData` is computable in polynomial time. -/

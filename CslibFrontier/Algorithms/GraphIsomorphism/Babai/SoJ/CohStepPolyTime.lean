@@ -44,9 +44,11 @@ Also provides the shared step-output merge helper (`mergeStepOuts`), wrapper-sta
 ## Main results
 
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.mergeStepOuts_failed_eq_false_iff`,
-  `mem_mergeStepOuts_leaves`, `mem_mergeStepOuts_children`: exact behavior of `mergeStepOuts`.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.WrapValid.cons_piece`, `WrapValid.root_extend`:
-  soundness preservation for dropped-piece and root-extension wrappers.
+  `mem_mergeStepOuts_leaves`, `mem_mergeStepOuts_children`, `mergeStepOuts_map_ok`: exact behavior
+  and invariant preservation of `mergeStepOuts`.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.WrapValid.cons_piece`, `WrapValid.root_extend`,
+  `BipFrameInv.wrapValid_restrict`: soundness preservation for dropped-piece and root-extension
+  wrappers.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.cohSojStep_spec`: complete semantic faithfulness
   and soundness of `cohSojStep` under `CohHyp` (never fails, nonempty, valid wrapped partition
   leaves, and `kind = 1` bipartite children preserving `BipFrameInv` while shrinking `cells.length`
@@ -103,6 +105,33 @@ open Cslib.Algorithms.GraphIsomorphism.Babai.Coherent
     {c : SoJStackFrame} :
     c ∈ (mergeStepOuts outs).children ↔ ∃ o ∈ outs, c ∈ o.children := by
   simp [mergeStepOuts]
+
+/-- Merging a nonempty list of valid branch outputs preserves non-failure, non-emptiness, and
+arbitrary leaf/child invariants. -/
+theorem mergeStepOuts_map_ok {α : Type*} {PL : SoJLeaf → Prop} {PC : SoJStackFrame → Prop}
+    {l : List α} (hl : l ≠ []) {f : α → SoJStepOut}
+    (hf : ∀ a ∈ l, (f a).failed = false ∧ ((f a).leaves ≠ [] ∨ (f a).children ≠ []) ∧
+      (∀ leaf ∈ (f a).leaves, PL leaf) ∧ (∀ ch ∈ (f a).children, PC ch)) :
+    let out := mergeStepOuts (l.map f)
+    out.failed = false ∧ (out.leaves ≠ [] ∨ out.children ≠ []) ∧
+      (∀ leaf ∈ out.leaves, PL leaf) ∧ (∀ ch ∈ out.children, PC ch) := by
+  obtain ⟨a₀, ha₀⟩ := List.exists_mem_of_ne_nil l hl
+  refine ⟨(mergeStepOuts_failed_eq_false_iff _).mpr ⟨by simp [hl], fun o ho =>
+      let ⟨a, ha, e⟩ := List.mem_map.mp ho
+      e ▸ (hf a ha).1⟩, ?_,
+    fun leaf hleaf => let ⟨o, ho, hl'⟩ := mem_mergeStepOuts_leaves.mp hleaf
+      let ⟨a, ha, e⟩ := List.mem_map.mp ho
+      (hf a ha).2.2.1 leaf (e ▸ hl'),
+    fun ch hch => let ⟨o, ho, hc'⟩ := mem_mergeStepOuts_children.mp hch
+      let ⟨a, ha, e⟩ := List.mem_map.mp ho
+      (hf a ha).2.2.2 ch (e ▸ hc')⟩
+  rcases (hf a₀ ha₀).2.1 with h1 | h2
+  · obtain ⟨leaf, hleaf⟩ := List.exists_mem_of_ne_nil _ h1
+    exact Or.inl (List.ne_nil_of_mem (mem_mergeStepOuts_leaves.mpr
+      ⟨f a₀, List.mem_map_of_mem ha₀, hleaf⟩))
+  · obtain ⟨ch, hch⟩ := List.exists_mem_of_ne_nil _ h2
+    exact Or.inr (List.ne_nil_of_mem (mem_mergeStepOuts_children.mpr
+      ⟨f a₀, List.mem_map_of_mem ha₀, hch⟩))
 
 /-- Soundness invariant for a wrapper stack `w`: maps every valid leaf on `V₁` to a valid leaf on
 `univ : Finset (Fin m)`. -/
@@ -166,6 +195,19 @@ structure BipFrameInv (t : ℕ) (fr : BipSoJFrame) (w : SoJWrapState) : Prop whe
   bInv : BInv t (setOf fr.deg fr.points) (famOf fr.deg fr.cells) fr.toRel
   /-- Wrapper stack maps valid leaves on `setOf fr.deg fr.points` to valid leaves on `univ`. -/
   wrap_valid : WrapValid fr.deg t (setOf fr.deg fr.points) w
+
+/-- Restricting `BipFrameInv` to a subset `pts` of size `> t` preserves `WrapValid` after
+prepending the complement piece `fr.points \ pts`. -/
+theorem BipFrameInv.wrapValid_restrict {t : ℕ} {fr : BipSoJFrame} {w : SoJWrapState}
+    (hinv : BipFrameInv t fr w) {pts : List ℕ} (hnd : pts.Nodup) (hlt : ∀ u ∈ pts, u < fr.deg)
+    (hsub : setOf fr.deg pts ⊆ setOf fr.deg fr.points) (hcard : t < pts.length) :
+    WrapValid fr.deg t (setOf fr.deg pts)
+      { w with pieces := (fr.points.filter fun u => !(decide (u ∈ pts))) :: w.pieces } :=
+  hinv.wrap_valid.cons_piece hsub
+    (by rw [card_sdiff_of_subset hsub, card_setOf_of_nodup hnd hlt]
+        have := hinv.bInv.v₁_le
+        omega)
+    (D := fr.points.filter fun u => !(decide (u ∈ pts))) (by ext x; simp [mem_setOf])
 
 /-! ### 2. Coherent Split-or-Johnson expansion step -/
 
@@ -282,12 +324,6 @@ def cohSojStep (fr : BipSoJFrame) (wraps : SoJWrapState) (pts : List ℕ)
 
 /-! ### 3. Semantic faithfulness and soundness of `cohSojStep` -/
 
-private theorem idxOf_getD_of_nodup {pts : List ℕ} (hpts : pts.Nodup) {i : ℕ}
-    (hi : i < pts.length) : pts.idxOf (pts.getD i 0) = i := by
-  rw [List.getD_eq_getElem _ _ hi]
-  have hlt := List.idxOf_lt_length_iff.mpr (List.getElem_mem hi)
-  exact (List.Nodup.getElem_inj_iff hpts).mp (List.getElem_idxOf hlt)
-
 private theorem length_filter_eq_card_filter {l : List ℕ} (hnd : l.Nodup) (p : ℕ → Prop)
     [DecidablePred p] :
     (l.filter fun x => decide (p x)).length = (l.toFinset.filter p).card := by
@@ -296,14 +332,40 @@ private theorem length_filter_eq_card_filter {l : List ℕ} (hnd : l.Nodup) (p :
   ext x
   simp
 
-private theorem minNatList_of_toFinset_eq {l : List ℕ} {S : Finset ℕ}
-    (heq : l.toFinset = S) (hS : S.Nonempty) : l ≠ [] ∧ minNatList l = S.min' hS :=
-  ⟨fun h => hS.ne_empty (heq.symm.trans (by simp [h])),
-    by simpa only [heq] using minNatList_eq_min' (l := l) (heq.symm ▸ hS)⟩
+private theorem toFinset_filter_of_eq {l : List ℕ} {S : Finset ℕ} {p : ℕ → Bool} {q : ℕ → Prop}
+    [DecidablePred q] (hS : l.toFinset = S) (hpq : ∀ x ∈ S, p x = true ↔ q x) :
+    (l.filter p).toFinset = S.filter q := Finset.ext fun x => by
+  simp only [List.mem_toFinset, List.mem_filter, mem_filter]
+  rw [← List.mem_toFinset, hS]
+  exact and_congr_right (hpq x)
 
-private theorem eq_nil_of_toFinset_eq {l : List ℕ} {S : Finset ℕ}
-    (heq : l.toFinset = S) (hS : ¬ S.Nonempty) : l = [] :=
-  List.eq_nil_iff_forall_not_mem.mpr fun x hx => hS ⟨x, heq ▸ List.mem_toFinset.mpr hx⟩
+private theorem ite_not_isEmpty_pos {α : Type*} {l : List ℕ} {S : Finset ℕ}
+    (heq : l.toFinset = S) (hS : S.Nonempty) (t e : α) :
+    (if !l.isEmpty then t else e) = t :=
+  ite_eq_left (by simp [(minNatList_of_toFinset_eq heq hS).1])
+
+private theorem if_not_isEmpty_neg {α : Type*} {l : List ℕ} {S : Finset ℕ}
+    (heq : l.toFinset = S) (hS : ¬ S.Nonempty) (t e : α) :
+    (if !l.isEmpty then t else e) = e := by
+  rw [eq_nil_of_toFinset_eq heq hS, List.isEmpty_nil, Bool.not_true, ite_eq_right (by decide)]
+
+private theorem if_filter_pos_eq {α : Type*} {l : List ℕ} {S : Finset ℕ} {p : ℕ → Bool}
+    {q : ℕ → Prop} [DecidablePred q] (hS : l.toFinset = S) (hpq : ∀ x ∈ S, p x = true ↔ q x)
+    (hne : (S.filter q).Nonempty) (t e : α) :
+    (if !(l.filter p).isEmpty then t else e) = t :=
+  ite_not_isEmpty_pos (toFinset_filter_of_eq hS hpq) hne t e
+
+private theorem minNatList_filter_eq {l : List ℕ} {S : Finset ℕ} {p : ℕ → Bool}
+    {q : ℕ → Prop} [DecidablePred q] (hS : l.toFinset = S) (hpq : ∀ x ∈ S, p x = true ↔ q x)
+    (hne : (S.filter q).Nonempty) :
+    minNatList (l.filter p) = (S.filter q).min' hne :=
+  (minNatList_of_toFinset_eq (toFinset_filter_of_eq hS hpq) hne).2
+
+private theorem if_filter_neg {α : Type*} {l : List ℕ} {S : Finset ℕ} {p : ℕ → Bool}
+    {q : ℕ → Prop} [DecidablePred q] (hS : l.toFinset = S) (hpq : ∀ x ∈ S, p x = true ↔ q x)
+    (hne : ¬ (S.filter q).Nonempty) (t e : α) :
+    (if !(l.filter p).isEmpty then t else e) = e :=
+  if_not_isEmpty_neg (toFinset_filter_of_eq hS hpq) hne t e
 
 private theorem toFinset_offColsList (C : PairColoring) (S : List ℕ) :
     (offColsList C S).toFinset = offCols S.toFinset C.getColor := by
@@ -382,18 +444,26 @@ private theorem colorCompsList_spec (cQ : PairColoring) (C₂Idx : List ℕ) (re
   exact ⟨fun ⟨_, ⟨y, hy, rfl⟩, hB⟩ => ⟨y, hy, (hcf y).symm.trans hB⟩,
     fun ⟨y, hy, hB⟩ => ⟨_, ⟨y, hy, rfl⟩, (hcf y).trans hB⟩⟩
 
+private theorem toFinset_colorCompList (cQ : PairColoring) (S : List ℕ) (r y : ℕ) :
+    (colorCompList cQ S r y).toFinset = colorComp S.toFinset cQ.getColor r y :=
+  Finset.ext fun _ => by simp [mem_colorCompList_iff]
+
 private theorem cohMapSub_spec {m : ℕ} {pts I : List ℕ}
     (hpts_nd : pts.Nodup) (hpts_lt : ∀ u ∈ pts, u < m)
     (hI_nd : I.Nodup) (hI_lt : ∀ i ∈ I, i < pts.length) :
     let mapped := I.map fun idx => pts.getD idx 0
-    mapped.Nodup ∧ (∀ u ∈ mapped, u < m) ∧ setOf m mapped ⊆ setOf m pts := by
-  refine ⟨List.Nodup.map_on (fun i₁ hi₁ i₂ hi₂ heq => by
+    mapped.Nodup ∧ (∀ u ∈ mapped, u < m) ∧ setOf m mapped ⊆ setOf m pts ∧
+      (setOf m mapped).card = I.length := by
+  have hnd : (I.map fun idx => pts.getD idx 0).Nodup :=
+    List.Nodup.map_on (fun i₁ hi₁ i₂ hi₂ heq => by
       rw [List.getD_eq_getElem _ _ (hI_lt i₁ hi₁), List.getD_eq_getElem _ _ (hI_lt i₂ hi₂)] at heq
-      exact (List.Nodup.getElem_inj_iff hpts_nd).mp heq) hI_nd,
-    fun u hu => let ⟨i, hi, e⟩ := List.mem_map.mp hu
-      e ▸ hpts_lt _ (List.getD_eq_getElem _ _ (hI_lt i hi) ▸ List.getElem_mem (hI_lt i hi)),
-    fun x hx => let ⟨i, hi, e⟩ := List.mem_map.mp (mem_setOf.mp hx)
-      mem_setOf.mpr (e ▸ List.getD_eq_getElem _ _ (hI_lt i hi) ▸ List.getElem_mem (hI_lt i hi))⟩
+      exact (List.Nodup.getElem_inj_iff hpts_nd).mp heq) hI_nd
+  have hlt : ∀ u ∈ I.map fun idx => pts.getD idx 0, u < m := fun u hu =>
+    let ⟨i, hi, e⟩ := List.mem_map.mp hu
+    e ▸ hpts_lt _ (List.getD_eq_getElem _ _ (hI_lt i hi) ▸ List.getElem_mem (hI_lt i hi))
+  refine ⟨hnd, hlt, fun x hx => let ⟨i, hi, e⟩ := List.mem_map.mp (mem_setOf.mp hx)
+      mem_setOf.mpr (e ▸ List.getD_eq_getElem _ _ (hI_lt i hi) ▸ List.getElem_mem (hI_lt i hi)),
+    (card_setOf_of_nodup hnd hlt).trans (List.length_map _)⟩
 
 private abbrev cohWrapPart (fr : BipSoJFrame) (wraps : SoJWrapState) (pts C₁Idx : List ℕ) :
     SoJWrapState :=
@@ -425,26 +495,45 @@ private structure CohCtx (t : ℕ) (fr : BipSoJFrame) (wraps : SoJWrapState)
   wPart : WrapValid fr.deg t (setOf fr.deg (C₁Idx.map fun idx => pts.getD idx 0))
     (cohWrapPart fr wraps pts C₁Idx)
 
-private theorem mergeStepOuts_map_spec {α : Type*} {t m nc : ℕ} {l : List α} (hl : l ≠ [])
-    {f : α → SoJStepOut} (hf : ∀ a ∈ l, CohStepOK t m nc (f a)) :
-    CohStepOK t m nc (mergeStepOuts (l.map f)) := by
-  obtain ⟨a₀, ha₀⟩ := List.exists_mem_of_ne_nil l hl
-  refine ⟨(mergeStepOuts_failed_eq_false_iff _).mpr ⟨by simp [hl], fun o ho =>
-      let ⟨a, ha, e⟩ := List.mem_map.mp ho
-      e ▸ (hf a ha).1⟩, ?_,
-    fun leaf hleaf => let ⟨o, ho, hl'⟩ := mem_mergeStepOuts_leaves.mp hleaf
-      let ⟨a, ha, e⟩ := List.mem_map.mp ho
-      (hf a ha).2.2.1 leaf (e ▸ hl'),
-    fun ch hch => let ⟨o, ho, hc'⟩ := mem_mergeStepOuts_children.mp hch
-      let ⟨a, ha, e⟩ := List.mem_map.mp ho
-      (hf a ha).2.2.2 ch (e ▸ hc')⟩
-  rcases (hf a₀ ha₀).2.1 with h1 | h2
-  · obtain ⟨leaf, hleaf⟩ := List.exists_mem_of_ne_nil _ h1
-    exact Or.inl (List.ne_nil_of_mem (mem_mergeStepOuts_leaves.mpr
-      ⟨f a₀, List.mem_map_of_mem ha₀, hleaf⟩))
-  · obtain ⟨ch, hch⟩ := List.exists_mem_of_ne_nil _ h2
-    exact Or.inr (List.ne_nil_of_mem (mem_mergeStepOuts_children.mpr
-      ⟨f a₀, List.mem_map_of_mem ha₀, hch⟩))
+private theorem CohCtx.cell_mem_famOf {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
+    {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx : List ℕ}
+    (ctx : CohCtx t fr wraps pts cQ C₁Idx C₂Idx) {i : ℕ} (hi : i ∈ C₂Idx) :
+    setOf fr.deg (fr.cells.getD (i - pts.length) []) ∈ famOf fr.deg fr.cells := by
+  have hlt : i - pts.length < fr.cells.length := by
+    have := ctx.C₂_lo i hi
+    have := ctx.C₂_hi i hi
+    omega
+  exact mem_famOf.mpr ⟨_, List.getD_eq_getElem _ _ hlt ▸ List.getElem_mem hlt, rfl⟩
+
+private theorem CohCtx.cell_inj {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
+    {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx : List ℕ}
+    (ctx : CohCtx t fr wraps pts cQ C₁Idx C₂Idx) {i₁ i₂ : ℕ} (h1 : i₁ ∈ C₂Idx) (h2 : i₂ ∈ C₂Idx)
+    (heq : setOf fr.deg (fr.cells.getD (i₁ - pts.length) []) =
+      setOf fr.deg (fr.cells.getD (i₂ - pts.length) [])) : i₁ = i₂ := by
+  have hlo1 := ctx.C₂_lo i₁ h1
+  have hhi1 := ctx.C₂_hi i₁ h1
+  have hlo2 := ctx.C₂_lo i₂ h2
+  have hhi2 := ctx.C₂_hi i₂ h2
+  have hlt1 : i₁ - pts.length < fr.cells.length := by omega
+  have hlt2 : i₂ - pts.length < fr.cells.length := by omega
+  rw [List.getD_eq_getElem _ _ hlt1, List.getD_eq_getElem _ _ hlt2] at heq
+  have := (List.Nodup.getElem_inj_iff ctx.inv.cells_nodup).mp (show
+    (fr.cells.map (setOf fr.deg))[i₁ - pts.length]'(by simpa using hlt1) =
+    (fr.cells.map (setOf fr.deg))[i₂ - pts.length]'(by simpa using hlt2) by simpa using heq)
+  omega
+
+private theorem setOf_flatMap_cells (fr : BipSoJFrame) (pts blk : List ℕ) :
+    setOf fr.deg (blk.flatMap fun idx => fr.cells.getD (idx - pts.length) []) =
+      blk.toFinset.biUnion fun idx => setOf fr.deg (fr.cells.getD (idx - pts.length) []) :=
+  Finset.ext fun _ => by simp [mem_setOf]
+
+private theorem WrapValid.cons_filter {n t : ℕ} {P Q : List ℕ} {w : SoJWrapState}
+    (hw : WrapValid n t (setOf n P) w) (hsub : setOf n Q ⊆ setOf n P)
+    (hle : (setOf n P).card - (setOf n Q).card ≤ t) :
+    WrapValid n t (setOf n Q)
+      { w with pieces := (P.filter fun u => !(decide (u ∈ Q))) :: w.pieces } :=
+  hw.cons_piece hsub (by rw [card_sdiff_of_subset hsub]; exact hle)
+    (D := P.filter fun u => !(decide (u ∈ Q))) (by ext x; simp [mem_setOf])
 
 private theorem cohPartOutcome_blk_mem {fr : BipSoJFrame} {pts C₁Idx : List ℕ}
     {blkIdx : List (List ℕ)} (hpts_nd : pts.Nodup) (hC₁_lt : ∀ i ∈ C₁Idx, i < pts.length)
@@ -456,8 +545,8 @@ private theorem cohPartOutcome_blk_mem {fr : BipSoJFrame} {pts C₁Idx : List �
       if decide (z ∈ pts) then (blkIdx.getD (pts.idxOf z) []).map fun k => pts.getD k 0
       else []).getD x.val []) ↔
       y ∈ setOf fr.deg C₁ ∧ pts.idxOf y.val ∈ p.blk (pts.idxOf x.val) := by
-  rw [List.getD_eq_getElem _ _ (by simp [x.isLt]), List.getElem_map, List.getElem_range,
-    ite_eq_left (decide_eq_true hx), mem_setOf, List.mem_map]
+  rw [getD_range_map_idxOf (fun idx => (blkIdx.getD idx []).map fun k => pts.getD k 0) [] hx,
+    mem_setOf, List.mem_map]
   refine ⟨fun ⟨k, hk, hky⟩ => ?_, fun ⟨hy, hyk⟩ => ?_⟩
   · have hkP : k ∈ p.blk (pts.idxOf x.val) := hblk _ hxi ▸ List.mem_toFinset.mpr hk
     have hkC := List.mem_toFinset.mp (hp.blk_sub _ (List.mem_toFinset.mpr hxi) hkP)
@@ -489,9 +578,8 @@ private theorem cohPartOutcome_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWra
   have hpcol {x : Fin fr.deg} (hx : x ∈ setOf fr.deg C₁) :
       (pData.toColoredPartitionAt fr.deg).col x = p.col (pts.idxOf x.val) := by
     rw [SoJPartData.toColoredPartitionAt_col]
-    change ((List.range fr.deg).map _).getD x.val 0 = _
-    rw [List.getD_eq_getElem _ _ (by simp [x.isLt]), List.getElem_map, List.getElem_range,
-      ite_eq_left (decide_eq_true (hmi hx).1), hcol _ (hmi hx).2.1]
+    exact (getD_range_map_idxOf (fun idx => col.getD idx 0) 0 (hmi hx).1).trans
+      (hcol _ (hmi hx).2.1)
   have hpblk {x y : Fin fr.deg} (hx : x ∈ setOf fr.deg C₁) :
       y ∈ (pData.toColoredPartitionAt fr.deg).blk x ↔
         y ∈ setOf fr.deg C₁ ∧ pts.idxOf y.val ∈ p.blk (pts.idxOf x.val) :=
@@ -556,38 +644,6 @@ private theorem cohPartOutcome_ofColoring_spec {t : ℕ} {fr : BipSoJFrame} {wra
       ext z
       simp)
 
-private theorem cohBipCells_disj {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
-    {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx : List ℕ} {b₁ b₂ : List ℕ}
-    (ctx : CohCtx t fr wraps pts cQ C₁Idx C₂Idx)
-    (hb₁ : b₁.toFinset ⊆ C₂Idx.toFinset) (hb₂ : b₂.toFinset ⊆ C₂Idx.toFinset)
-    (hdisj : Disjoint b₁.toFinset b₂.toFinset) :
-    Disjoint (setOf fr.deg (b₁.flatMap fun idx => fr.cells.getD (idx - pts.length) []))
-      (setOf fr.deg (b₂.flatMap fun idx => fr.cells.getD (idx - pts.length) [])) := by
-  have hceq (blk : List ℕ) :
-      setOf fr.deg (blk.flatMap fun idx => fr.cells.getD (idx - pts.length) []) =
-        blk.toFinset.biUnion fun idx => setOf fr.deg (fr.cells.getD (idx - pts.length) []) :=
-    Finset.ext fun _ => by simp [mem_setOf]
-  rw [hceq, hceq, disjoint_biUnion_left]
-  intro i₁ hi₁
-  rw [disjoint_biUnion_right]
-  intro i₂ hi₂
-  have h1 := ctx.C₂_lo i₁ (List.mem_toFinset.mp (hb₁ hi₁))
-  have h1' := ctx.C₂_hi i₁ (List.mem_toFinset.mp (hb₁ hi₁))
-  have h2 := ctx.C₂_lo i₂ (List.mem_toFinset.mp (hb₂ hi₂))
-  have h2' := ctx.C₂_hi i₂ (List.mem_toFinset.mp (hb₂ hi₂))
-  have hlt1 : i₁ - pts.length < fr.cells.length := by omega
-  have hlt2 : i₂ - pts.length < fr.cells.length := by omega
-  have hm1 : setOf fr.deg (fr.cells.getD (i₁ - pts.length) []) ∈ famOf fr.deg fr.cells :=
-    mem_famOf.mpr ⟨_, List.getD_eq_getElem _ _ hlt1 ▸ List.getElem_mem hlt1, rfl⟩
-  have hm2 : setOf fr.deg (fr.cells.getD (i₂ - pts.length) []) ∈ famOf fr.deg fr.cells :=
-    mem_famOf.mpr ⟨_, List.getD_eq_getElem _ _ hlt2 ▸ List.getElem_mem hlt2, rfl⟩
-  refine ctx.inv.bInv.cells_disj _ hm1 _ hm2 fun heq => disjoint_left.mp hdisj hi₁ ?_
-  rw [List.getD_eq_getElem _ _ hlt1, List.getD_eq_getElem _ _ hlt2] at heq
-  have := (List.Nodup.getElem_inj_iff ctx.inv.cells_nodup).mp (show
-    (fr.cells.map (setOf fr.deg))[i₁ - pts.length]'(by simpa using hlt1) =
-    (fr.cells.map (setOf fr.deg))[i₂ - pts.length]'(by simpa using hlt2) by simpa using heq)
-  exact (by omega : i₁ = i₂) ▸ hi₂
-
 private theorem cohBipOutcome_cells_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
     {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx W₁ : List ℕ} {W₂ : List (List ℕ)} {g : ℕ}
     (ctx : CohCtx t fr wraps pts cQ C₁Idx C₂Idx) (hW₂_nd : (W₂.map List.toFinset).Nodup)
@@ -606,69 +662,45 @@ private theorem cohBipOutcome_cells_spec {t : ℕ} {fr : BipSoJFrame} {wraps : S
         fr'.toRel x (setOf fr.deg (newCells.getD k [])) =
           bipEdge cQ.getColor g (pts.idxOf x.val) W₂[k].toFinset := by
   intro newCells newAdj fr'
-  have hceq (blk : List ℕ) :
-      setOf fr.deg (blk.flatMap fun idx => fr.cells.getD (idx - pts.length) []) =
-        blk.toFinset.biUnion fun idx => setOf fr.deg (fr.cells.getD (idx - pts.length) []) :=
-    Finset.ext fun _ => by simp [mem_setOf]
-  have hfam {blk : List ℕ} (hb : blk ∈ W₂) {i : ℕ} (hi : i ∈ blk) :
-      setOf fr.deg (fr.cells.getD (i - pts.length) []) ∈ famOf fr.deg fr.cells := by
-    have hC := List.mem_toFinset.mp
-      ((hB _ (List.mem_toFinset.mpr (List.mem_map_of_mem hb))).2 (List.mem_toFinset.mpr hi))
-    have hlt : i - pts.length < fr.cells.length := by
-      have := ctx.C₂_lo i hC
-      have := ctx.C₂_hi i hC
-      omega
-    exact mem_famOf.mpr ⟨_, List.getD_eq_getElem _ _ hlt ▸ List.getElem_mem hlt, rfl⟩
-  have hne {blk : List ℕ} (hb : blk ∈ W₂) :
-      (setOf fr.deg (blk.flatMap fun idx => fr.cells.getD (idx - pts.length) [])).Nonempty := by
-    obtain ⟨i, hi⟩ := (hB _ (List.mem_toFinset.mpr (List.mem_map_of_mem hb))).1
-    obtain ⟨v, hv⟩ := ctx.inv.bInv.cells_ne _ (hfam hb (List.mem_toFinset.mp hi))
-    exact ⟨v, (hceq blk).symm ▸ mem_biUnion.mpr ⟨i, hi, hv⟩⟩
-  have hdisj {b₁ b₂ : List ℕ} (hb₁ : b₁ ∈ W₂) (hb₂ : b₂ ∈ W₂) (h : b₁.toFinset ≠ b₂.toFinset) :=
-    cohBipCells_disj ctx (hB _ (List.mem_toFinset.mpr (List.mem_map_of_mem hb₁))).2
-      (hB _ (List.mem_toFinset.mpr (List.mem_map_of_mem hb₂))).2
-      (hBd _ (List.mem_toFinset.mpr (List.mem_map_of_mem hb₁))
-        _ (List.mem_toFinset.mpr (List.mem_map_of_mem hb₂)) h)
+  have hmem {b} (hb : b ∈ W₂) := List.mem_toFinset.mpr (List.mem_map_of_mem (f := List.toFinset) hb)
+  have hmemC₂ {b} (hb : b ∈ W₂) {i} (hi : i ∈ b.toFinset) : i ∈ C₂Idx :=
+    List.mem_toFinset.mp ((hB _ (hmem hb)).2 hi)
+  have hne {b} (hb : b ∈ W₂) :
+      (setOf fr.deg (b.flatMap fun idx => fr.cells.getD (idx - pts.length) [])).Nonempty :=
+    let ⟨i, hi⟩ := (hB _ (hmem hb)).1
+    let ⟨v, hv⟩ := ctx.inv.bInv.cells_ne _ (ctx.cell_mem_famOf (hmemC₂ hb hi))
+    ⟨v, (setOf_flatMap_cells fr pts b).symm ▸ mem_biUnion.mpr ⟨i, hi, hv⟩⟩
+  have hdisj {b₁ b₂} (hb₁ : b₁ ∈ W₂) (hb₂ : b₂ ∈ W₂) (h : b₁.toFinset ≠ b₂.toFinset) :
+      Disjoint (setOf fr.deg (b₁.flatMap fun idx => fr.cells.getD (idx - pts.length) []))
+        (setOf fr.deg (b₂.flatMap fun idx => fr.cells.getD (idx - pts.length) [])) := by
+    simp only [setOf_flatMap_cells, disjoint_biUnion_left, disjoint_biUnion_right]
+    exact fun _ h₂ _ h₁ => ctx.inv.bInv.cells_disj _ (ctx.cell_mem_famOf (hmemC₂ hb₁ h₁)) _
+      (ctx.cell_mem_famOf (hmemC₂ hb₂ h₂)) fun e => disjoint_left.mp
+      (hBd _ (hmem hb₁) _ (hmem hb₂) h) h₁ (ctx.cell_inj (hmemC₂ hb₁ h₁) (hmemC₂ hb₂ h₂) e ▸ h₂)
   have hcnd' : (newCells.map (setOf fr.deg)).Nodup := by
     rw [List.map_map]
-    refine List.Nodup.map_on (fun b₁ hb₁ b₂ hb₂ heq => by_contra fun hne' => ?_)
+    exact List.Nodup.map_on (fun b₁ hb₁ b₂ hb₂ (heq : setOf fr.deg _ = setOf fr.deg _) =>
+      by_contra fun hne' => Finset.not_nonempty_empty ((disjoint_self.mp (heq ▸ hdisj hb₁ hb₂
+        fun e => hne' (List.inj_on_of_nodup_map hW₂_nd hb₁ hb₂ e))) ▸ hne hb₂))
       (List.Nodup.of_map List.toFinset hW₂_nd)
-    dsimp only [Function.comp_apply] at heq
-    have hneF : b₁.toFinset ≠ b₂.toFinset := fun e => hne' <| by
-      obtain ⟨i₁, hi₁, rfl⟩ := List.getElem_of_mem hb₁
-      obtain ⟨i₂, hi₂, rfl⟩ := List.getElem_of_mem hb₂
-      have := (List.Nodup.getElem_inj_iff hW₂_nd).mp (show
-        (W₂.map List.toFinset)[i₁]'(by simpa using hi₁) =
-        (W₂.map List.toFinset)[i₂]'(by simpa using hi₂) by simpa using e)
-      subst this
-      rfl
-    exact Finset.not_nonempty_empty ((disjoint_self.mp (heq ▸ hdisj hb₁ hb₂ hneF)) ▸ hne hb₂)
   refine ⟨hcnd', fun _ hs => ?_, fun _ hs _ hs' h => ?_, fun x hx k hk => ?_⟩
-  · obtain ⟨_, hc, rfl⟩ := mem_famOf.mp hs
-    obtain ⟨blk, hb, rfl⟩ := List.mem_map.mp hc
-    refine ⟨hne hb, ?_⟩
-    rw [hceq, disjoint_biUnion_left]
-    exact fun _ hi => ctx.inv.cells_disj_points _ (hfam hb (List.mem_toFinset.mp hi))
-  · obtain ⟨_, hc, rfl⟩ := mem_famOf.mp hs
-    obtain ⟨b₁, hb₁, rfl⟩ := List.mem_map.mp hc
-    obtain ⟨_, hc', rfl⟩ := mem_famOf.mp hs'
-    obtain ⟨b₂, hb₂, rfl⟩ := List.mem_map.mp hc'
-    exact hdisj hb₁ hb₂ fun e => h (by rw [hceq, hceq, e])
-  · rw [fr'.toRel_cell hcnd' x (show k < fr'.cells.length by rw [List.length_map]; exact hk)]
+  · obtain ⟨_, ⟨b, hb, rfl⟩, rfl⟩ := by simpa only [mem_famOf, newCells, List.mem_map] using hs
+    exact ⟨hne hb, (setOf_flatMap_cells _ _ _).symm ▸ (disjoint_biUnion_left _ _ _).mpr fun _ hi =>
+      ctx.inv.cells_disj_points _ (ctx.cell_mem_famOf (hmemC₂ hb hi))⟩
+  · obtain ⟨_, ⟨b₁, hb₁, rfl⟩, rfl⟩ := by simpa only [mem_famOf, newCells, List.mem_map] using hs
+    obtain ⟨_, ⟨b₂, hb₂, rfl⟩, rfl⟩ := by simpa only [mem_famOf, newCells, List.mem_map] using hs'
+    exact hdisj hb₁ hb₂ fun e => h (by rw [setOf_flatMap_cells, setOf_flatMap_cells, e])
+  · rw [fr'.toRel_cell hcnd' x (by simpa [fr', newCells] using hk)]
     change newAdj.getD (x.val * newCells.length + k) false = _
     rw [List.length_map, List.getD_eq_getElem?_getD,
-      List.getElem?_flatMap_mul_add (List.range fr.deg) _ W₂.length (fun _ _ => List.length_map _)
-        (by simp) hk,
-      List.getElem_range, List.getElem?_map, List.getElem?_eq_getElem hk, Option.map_some,
-      Option.getD_some, ite_eq_left (decide_eq_true hx), Bool.eq_iff_iff]
-    simp [bipEdge_eq_true]
+      List.getElem?_flatMap_mul_add _ _ _ (fun _ _ => List.length_map _) (by simp) hk,
+      Bool.eq_iff_iff]
+    simp [hx, List.getElem?_eq_getElem hk, bipEdge_eq_true]
 
 private theorem cohBipOutcome_twin_le {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
     {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx W₁ : List ℕ} {W₂ : List (List ℕ)} {g : ℕ}
     (ctx : CohCtx t fr wraps pts cQ C₁Idx C₂Idx)
-    (hW₁_nd : W₁.Nodup) (hW₁_lt : ∀ i ∈ W₁, i < pts.length)
-    (hw1_nd : (W₁.map fun idx => pts.getD idx 0).Nodup)
-    (hw1_lt : ∀ u ∈ W₁.map fun idx => pts.getD idx 0, u < fr.deg)
+    (hW₁_lt : ∀ i ∈ W₁, i < pts.length) (hW₁_le : W₁.toFinset.card ≤ 2 * t)
     (hw1_pts : setOf fr.deg (W₁.map fun idx => pts.getD idx 0) ⊆ setOf fr.deg pts)
     (htw : ∀ x ∈ W₁.toFinset,
       2 * (bipTwinClass W₁.toFinset (W₂.map List.toFinset).toFinset
@@ -683,36 +715,23 @@ private theorem cohBipOutcome_twin_le {t : ℕ} {fr : BipSoJFrame} {wraps : SoJW
       (famOf fr.deg newCells) rel' x).card ≤ t := by
   obtain ⟨ix, hix, hix_eq⟩ := List.mem_map.mp (mem_setOf.mp hx)
   have hidx_x : pts.idxOf x.val = ix := hix_eq ▸ idxOf_getD_of_nodup ctx.pts_nd (hW₁_lt ix hix)
-  have hcard_le : (bipTwinClass (setOf fr.deg (W₁.map fun idx => pts.getD idx 0))
+  have := htw ix (List.mem_toFinset.mpr hix)
+  suffices (bipTwinClass (setOf fr.deg (W₁.map fun idx => pts.getD idx 0))
       (famOf fr.deg newCells) rel' x).card ≤
-      (bipTwinClass W₁.toFinset (W₂.map List.toFinset).toFinset
-        (bipEdge cQ.getColor g) ix).card := by
-    refine Finset.card_le_card_of_injOn (fun y => pts.idxOf y.val) (fun y hy => ?_)
-      (fun y₁ hy₁ y₂ hy₂ heq => Fin.ext (by
-        obtain ⟨i₁, hi₁, h1⟩ := List.mem_map.mp (mem_setOf.mp (mem_bipTwinClass.mp hy₁).1)
-        obtain ⟨i₂, hi₂, h2⟩ := List.mem_map.mp (mem_setOf.mp (mem_bipTwinClass.mp hy₂).1)
-        have e1 : pts.idxOf y₁.val = i₁ := h1 ▸ idxOf_getD_of_nodup ctx.pts_nd (hW₁_lt i₁ hi₁)
-        have e2 : pts.idxOf y₂.val = i₂ := h2 ▸ idxOf_getD_of_nodup ctx.pts_nd (hW₁_lt i₂ hi₂)
-        dsimp only at heq
-        rw [← h1, ← h2, ← e1, ← e2, heq]))
-    obtain ⟨hyw, hyrel⟩ := mem_bipTwinClass.mp hy
-    obtain ⟨iy, hiy, hiy_eq⟩ := List.mem_map.mp (mem_setOf.mp hyw)
-    have hidx_y : pts.idxOf y.val = iy := hiy_eq ▸ idxOf_getD_of_nodup ctx.pts_nd (hW₁_lt iy hiy)
-    refine mem_bipTwinClass.mpr
-      ⟨List.mem_toFinset.mpr (by simpa only [hidx_y] using hiy), fun B hB' => ?_⟩
-    obtain ⟨blk, hblk, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hB')
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hblk
-    rw [← hrel' y (mem_setOf.mp (hw1_pts hyw)) hk, ← hidx_x,
-      ← hrel' x (mem_setOf.mp (hw1_pts hx)) hk]
-    have hk' : k < newCells.length := hlen.symm ▸ hk
-    exact hyrel _ (mem_famOf.mpr ⟨newCells.getD k [],
-      by rw [List.getD_eq_getElem _ _ hk']; exact List.getElem_mem hk', rfl⟩)
-  have htw_ix := htw ix (List.mem_toFinset.mpr hix)
-  have hW₁_le : W₁.toFinset.card ≤ 2 * t := by
-    rw [List.toFinset_card_of_nodup hW₁_nd, ← List.length_map (f := fun idx => pts.getD idx 0),
-      ← card_setOf_of_nodup hw1_nd hw1_lt]
-    exact (card_le_card (hw1_pts.trans ctx.pts_sub)).trans ctx.inv.bInv.v₁_le
-  omega
+      (bipTwinClass W₁.toFinset (W₂.map List.toFinset).toFinset (bipEdge cQ.getColor g) ix).card by
+    omega
+  refine Finset.card_le_card_of_injOn (fun y => pts.idxOf y.val) (fun y hy => ?_)
+    ((pts_idxOf_injOn fr.deg pts).mono fun _ hy => hw1_pts (mem_bipTwinClass.mp hy).1)
+  obtain ⟨hyw, hyrel⟩ := mem_bipTwinClass.mp hy
+  obtain ⟨iy, hiy, hiy_eq⟩ := List.mem_map.mp (mem_setOf.mp hyw)
+  refine mem_bipTwinClass.mpr
+    ⟨List.mem_toFinset.mpr (show pts.idxOf y.val ∈ W₁ from
+      (hiy_eq ▸ idxOf_getD_of_nodup ctx.pts_nd (hW₁_lt iy hiy)).symm ▸ hiy), fun _ hB' => ?_⟩
+  obtain ⟨_, hblk, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hB')
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hblk
+  simpa only [← hrel' y (mem_setOf.mp (hw1_pts hyw)) hk, ← hidx_x,
+    ← hrel' x (mem_setOf.mp (hw1_pts hx)) hk] using hyrel _ (mem_famOf.mpr ⟨_,
+    List.getD_eq_getElem _ _ (hlen.symm ▸ hk) ▸ List.getElem_mem (hlen.symm ▸ hk), rfl⟩)
 
 private theorem cohCtx_C₂_length_le {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
     {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx : List ℕ}
@@ -734,60 +753,50 @@ private theorem cohBipOutcome_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrap
     CohStepOK t fr.deg fr.cells.length
       (cohBipOutcome fr wraps pts (C₁Idx.map fun idx => pts.getD idx 0) cQ W₁ W₂ g) := by
   obtain ⟨hW₁_sub, hW₁_half, hB, hBd, hW₂_half, htw⟩ := hcoh
-  let C₁ := C₁Idx.map fun idx => pts.getD idx 0
-  let w1Pts := W₁.map fun idx => pts.getD idx 0
-  obtain ⟨hC₁_nd', hC₁_lt', _⟩ := cohMapSub_spec ctx.pts_nd ctx.pts_lt ctx.C₁_nd ctx.C₁_lt
-  have hW₁_lt : ∀ i ∈ W₁, i < pts.length := fun i hi =>
-    ctx.C₁_lt i (List.mem_toFinset.mp (hW₁_sub (List.mem_toFinset.mpr hi)))
-  obtain ⟨hw1_nd, hw1_lt, hw1_pts⟩ := cohMapSub_spec ctx.pts_nd ctx.pts_lt hW₁_nd hW₁_lt
-  have hw1_sub : setOf fr.deg w1Pts ⊆ setOf fr.deg C₁ := fun _ hx =>
+  obtain ⟨_, _, _, hC₁_card⟩ := cohMapSub_spec ctx.pts_nd ctx.pts_lt ctx.C₁_nd ctx.C₁_lt
+  have hW₁_lt := fun i hi => ctx.C₁_lt i (List.mem_toFinset.mp (hW₁_sub (List.mem_toFinset.mpr hi)))
+  obtain ⟨hw1_nd, hw1_lt, hw1_pts, hw1_card⟩ := cohMapSub_spec ctx.pts_nd ctx.pts_lt hW₁_nd hW₁_lt
+  have hw1_sub : setOf fr.deg (W₁.map fun idx => pts.getD idx 0) ⊆
+      setOf fr.deg (C₁Idx.map fun idx => pts.getD idx 0) := fun _ hx =>
     let ⟨i, hi, e⟩ := List.mem_map.mp (mem_setOf.mp hx)
     mem_setOf.mpr (List.mem_map.mpr
       ⟨i, List.mem_toFinset.mp (hW₁_sub (List.mem_toFinset.mpr hi)), e⟩)
-  have hw' : WrapValid fr.deg t (setOf fr.deg w1Pts)
-      { cohWrapPart fr wraps pts C₁Idx with
-        pieces := (C₁.filter fun u => !(decide (u ∈ w1Pts))) ::
-          (cohWrapPart fr wraps pts C₁Idx).pieces } := by
-    refine ctx.wPart.cons_piece hw1_sub ?_ (D := C₁.filter fun u => !(decide (u ∈ w1Pts)))
-      (by ext x; simp [C₁, mem_setOf])
-    rw [card_sdiff_of_subset hw1_sub, card_setOf_of_nodup hC₁_nd' hC₁_lt',
-      card_setOf_of_nodup hw1_nd hw1_lt, List.length_map, List.length_map]
+  have hw' := ctx.wPart.cons_filter hw1_sub (by
+    rw [hC₁_card, hw1_card]
     rw [List.toFinset_card_of_nodup ctx.C₁_nd, List.toFinset_card_of_nodup hW₁_nd] at hW₁_half
     have := ctx.C₁_le
-    omega
+    omega)
   dsimp only [cohBipOutcome]
   by_cases hsmall : W₁.length ≤ fr.threshold
   · rw [List.length_map, ite_eq_left (decide_eq_true hsmall)]
-    refine ⟨rfl, Or.inl (List.cons_ne_nil _ _), fun leaf hleaf => ?_, (fun _ h => nomatch h)⟩
-    obtain rfl := List.mem_singleton.mp hleaf
+    refine ⟨rfl, Or.inl (List.cons_ne_nil _ _), fun _ h => ?_, (fun _ h => nomatch h)⟩
+    obtain rfl := List.mem_singleton.mp h
     refine ⟨by simp [applyWraps], hw' _ ?_⟩
-    change IsColoredPartition (setOf fr.deg w1Pts) t (SoJPartData.toColoredPartitionAt fr.deg _)
-    rw [SoJPartData.toColoredPartitionAt_ofColoring]
-    refine isColoredPartition_ofColoring fun _ _ => (card_filter_le _ _).trans ?_
-    rw [card_setOf_of_nodup hw1_nd hw1_lt, List.length_map, ← ctx.inv.threshold_eq]
-    exact hsmall
+    rw [SoJLeaf.toSplitJohnsonOutAt_ofPart, ValidOut, SoJPartData.toColoredPartitionAt_ofColoring]
+    exact isColoredPartition_ofColoring fun _ _ =>
+      (card_filter_le _ _).trans (hw1_card.trans_le (ctx.inv.threshold_eq ▸ hsmall))
   · rw [List.length_map, ite_eq_right (by simp [hsmall])]
     have hC₂_le := cohCtx_C₂_length_le ctx
-    have hC₂_pos : 1 ≤ C₂Idx.length := Nat.pos_of_ne_zero (List.length_pos_iff.mpr ctx.C₂_ne).ne'
+    have hC₂_pos : 0 < C₂Idx.length := List.length_pos_iff.mpr ctx.C₂_ne
     rw [List.toFinset_card_of_nodup hW₂_nd, List.length_map,
       List.toFinset_card_of_nodup ctx.C₂_nd] at hW₂_half
     have hshrink : 3 * W₂.length ≤ 2 * fr.cells.length := by omega
     rw [List.length_map, ite_eq_left (decide_eq_true hshrink)]
     obtain ⟨hcnd', hne_disj, hdisj', hrel'⟩ :=
       cohBipOutcome_cells_spec (W₁ := W₁) (g := g) ctx hW₂_nd hB hBd
-    refine ⟨rfl, Or.inr (List.cons_ne_nil _ _), (fun _ h => nomatch h), fun ch hch => ?_⟩
-    obtain rfl := List.mem_singleton.mp hch
-    refine ⟨rfl, rfl, ⟨ctx.inv.threshold_eq, ctx.inv.cap_ge, hw1_nd, hw1_lt, hcnd',
+    refine ⟨rfl, Or.inr (List.cons_ne_nil _ _), (fun _ h => nomatch h), fun _ h => ?_⟩
+    obtain rfl := List.mem_singleton.mp h
+    have hv₁_le := (card_le_card (hw1_pts.trans ctx.pts_sub)).trans ctx.inv.bInv.v₁_le
+    have hW₁_le := (List.toFinset_card_of_nodup hW₁_nd).trans_le (hw1_card ▸ hv₁_le)
+    have hv_le := (card_famOf_of_nodup hcnd').trans_le
+      (by simpa using (by omega : W₂.length ≤ fr.cells.length))
+    exact ⟨rfl, rfl, ⟨ctx.inv.threshold_eq, ctx.inv.cap_ge, hw1_nd, hw1_lt, hcnd',
       fun s hs => (hne_disj s hs).2.mono_right (hw1_pts.trans ctx.pts_sub),
-      ⟨fun s hs => (hne_disj s hs).1, hdisj', ?_,
-        (card_le_card (hw1_pts.trans ctx.pts_sub)).trans ctx.inv.bInv.v₁_le,
-        fun x hx => cohBipOutcome_twin_le ctx hW₁_nd hW₁_lt hw1_nd hw1_lt hw1_pts htw
-          (by rw [List.length_map]) hrel' hx⟩, hw'⟩, by simpa using hshrink, by simp; omega⟩
-    rw [famOf, List.toFinset_card_of_nodup hcnd', List.length_map, List.length_map]
-    have hvc : (famOf fr.deg fr.cells).card = fr.cells.length := by
-      rw [famOf, List.toFinset_card_of_nodup ctx.inv.cells_nodup, List.length_map]
-    have := ctx.inv.bInv.v_le
-    omega
+      ⟨fun s hs => (hne_disj s hs).1, hdisj', hv_le.trans (card_famOf_of_nodup ctx.inv.cells_nodup ▸
+        ctx.inv.bInv.v_le), hv₁_le,
+        fun _ hx => cohBipOutcome_twin_le ctx hW₁_lt hW₁_le hw1_pts htw
+          (List.length_map _) hrel' hx⟩, hw'⟩,
+      by simpa using hshrink, (List.length_map _).trans_lt (by omega)⟩
 
 private theorem cohSojStep_imprim_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
     {pts : List ℕ} {cQ : PairColoring} {C₁Idx C₂Idx : List ℕ}
@@ -796,65 +805,52 @@ private theorem cohSojStep_imprim_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJ
     (h₂ : (disconn C₂Idx.toFinset cQ.getColor).Nonempty)
     (hHyp : CohHyp C₁Idx.toFinset C₂Idx.toFinset cQ.getColor) :
     CohStepOK t fr.deg fr.cells.length (cohSojStep fr wraps pts cQ C₁Idx C₂Idx) := by
-  obtain ⟨hd2_ne, hred⟩ := minNatList_of_toFinset_eq (toFinset_disconnList cQ C₂Idx) h₂
   have h2 := (coherent_split_or_johnson_cases hHyp).2.1 _ (min'_mem _ h₂)
   dsimp only [cohSojStep]
-  rw [eq_nil_of_toFinset_eq (toFinset_disconnList cQ C₁Idx) h₁, List.isEmpty_nil, Bool.not_true,
-    ite_eq_right (by decide), ite_eq_left (by simp [hd2_ne]), hred]
+  rw [if_not_isEmpty_neg (toFinset_disconnList cQ C₁Idx) h₁,
+    ite_not_isEmpty_pos (toFinset_disconnList cQ C₂Idx) h₂,
+    (minNatList_of_toFinset_eq (toFinset_disconnList cQ C₂Idx) h₂).2]
   set red := (disconn C₂Idx.toFinset cQ.getColor).min' h₂
-  set cols := (C₁Idx.toFinset ×ˢ C₂Idx.toFinset).image fun p => cQ.getColor p.1 p.2
-  set bigF := cols.filter fun k => ∃ w ∈ C₂Idx.toFinset,
-    C₁Idx.toFinset.card < 2 * (C₁Idx.toFinset.filter fun x => cQ.getColor x w = k).card
-  have hbig_eq : ((crossColsList cQ C₁Idx C₂Idx).filter fun k => C₂Idx.any fun w =>
-      decide (C₁Idx.length < 2 * (C₁Idx.filter fun x => decide (cQ.getColor x w = k)).length)
-      ).toFinset = bigF := Finset.ext fun k => by
-    simp only [bigF, cols, List.mem_toFinset, List.mem_filter, List.any_eq_true, decide_eq_true_eq,
-      mem_filter, length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]
-    rw [← List.mem_toFinset, toFinset_crossColsList]
+  set bigF := ((C₁Idx.toFinset ×ˢ C₂Idx.toFinset).image fun p => cQ.getColor p.1 p.2).filter
+    fun k => ∃ w ∈ C₂Idx.toFinset,
+      C₁Idx.toFinset.card < 2 * (C₁Idx.toFinset.filter fun x => cQ.getColor x w = k).card
   by_cases hv : bigF.Nonempty
-  · obtain ⟨hbig_ne, hv_eq⟩ := minNatList_of_toFinset_eq hbig_eq hv
-    rw [ite_eq_left (by simp [hbig_ne]), hv_eq]
+  · rw [if_filter_pos_eq (toFinset_crossColsList cQ C₁Idx C₂Idx) (fun _ _ => by
+        simp [length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]) hv,
+      minNatList_filter_eq (toFinset_crossColsList cQ C₁Idx C₂Idx) (fun _ _ => by
+        simp [length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]) hv]
     set violet := bigF.min' hv
     have hv_case := h2.1 violet (min'_mem _ hv)
-    have hcc (y : ℕ) : (colorCompList cQ C₂Idx red y).toFinset =
-        colorComp C₂Idx.toFinset cQ.getColor red y := Finset.ext fun _ => by
-      simp [mem_colorCompList_iff]
     set good := (C₂Idx.toFinset.image (colorComp C₂Idx.toFinset cQ.getColor red)).filter fun B =>
       ∀ x ∈ C₁Idx.toFinset,
         2 * (bipTwinClass C₁Idx.toFinset B (fun a b => decide (cQ.getColor a b = violet)) x).card ≤
           C₁Idx.toFinset.card
-    have hgo_eq : (C₂Idx.filter fun y =>
-        cohTwinOK cQ C₁Idx (colorCompList cQ C₂Idx red y) violet).toFinset =
-        C₂Idx.toFinset.filter fun y => colorComp C₂Idx.toFinset cQ.getColor red y ∈ good :=
-      Finset.ext fun y => by
-        simp only [List.mem_toFinset, List.mem_filter, cohTwinOK_eq_true_iff cQ ctx.C₁_nd,
-          mem_filter, good, hcc]
-        exact and_congr_right fun hy =>
-          ⟨fun h => ⟨mem_image_of_mem _ (List.mem_toFinset.mpr hy), h⟩, And.right⟩
+    have hgo_eq := toFinset_filter_of_eq (l := C₂Idx) rfl
+      (p := fun y => cohTwinOK cQ C₁Idx (colorCompList cQ C₂Idx red y) violet)
+      (q := fun y => colorComp C₂Idx.toFinset cQ.getColor red y ∈ good) fun y hy => by
+      simp [cohTwinOK_eq_true_iff cQ ctx.C₁_nd, good, toFinset_colorCompList, mem_image_of_mem _ hy]
     by_cases hgd : good.Nonempty
     · obtain ⟨_, hB⟩ := hgd
       obtain ⟨y₀, hy₀, rfl⟩ := mem_image.mp (mem_filter.mp hB).1
-      have hgo_ne : (C₂Idx.filter fun y =>
-          cohTwinOK cQ C₁Idx (colorCompList cQ C₂Idx red y) violet) ≠ [] := fun h =>
-        Finset.Nonempty.ne_empty ⟨y₀, mem_filter.mpr ⟨hy₀, hB⟩⟩ (hgo_eq.symm.trans (by simp [h]))
+      have hgo_ne := (minNatList_of_toFinset_eq hgo_eq ⟨y₀, mem_filter.mpr ⟨hy₀, hB⟩⟩).1
       rw [ite_eq_left (by simp [hgo_ne])]
-      refine mergeStepOuts_map_spec hgo_ne fun y hy => ?_
-      obtain ⟨hW₂_nd, hW₂_eq⟩ := singletonCells_spec (colorCompList_nodup ctx.C₂_nd red y) (hcc y)
+      refine mergeStepOuts_map_ok hgo_ne fun y hy => ?_
+      obtain ⟨hW₂_nd, hW₂_eq⟩ := singletonCells_spec (colorCompList_nodup ctx.C₂_nd red y)
+        (toFinset_colorCompList cQ C₂Idx red y)
       have hy_g := mem_filter.mp (hgo_eq ▸ List.mem_toFinset.mpr hy)
       exact cohBipOutcome_spec violet ctx ctx.C₁_nd hW₂_nd (hW₂_eq.symm ▸ hv_case.1 y hy_g.1 hy_g.2)
-    · rw [eq_nil_of_toFinset_eq hgo_eq fun ⟨_, hy⟩ => hgd ⟨_, (mem_filter.mp hy).2⟩,
-        List.isEmpty_nil, Bool.not_true, ite_eq_right (by decide)]
+    · rw [if_not_isEmpty_neg hgo_eq fun ⟨_, hy⟩ => hgd ⟨_, (mem_filter.mp hy).2⟩]
       obtain ⟨hg, hvalid⟩ := hv_case.2 hgd
-      have hot_eq : ((crossColsList cQ C₁Idx C₂Idx).filter fun k => decide (k ≠ violet)).toFinset =
-          cols.erase violet := Finset.ext fun k => by
-        simp only [cols, List.mem_toFinset, List.mem_filter, decide_eq_true_eq, mem_erase]
-        rw [← List.mem_toFinset, toFinset_crossColsList, and_comm]
-      obtain ⟨hot_ne, hg_eq⟩ := minNatList_of_toFinset_eq hot_eq hg
-      rw [List.isEmpty_eq_false_iff.mpr hot_ne, Bool.not_false, ite_eq_left rfl, hg_eq]
+      have hot : ((crossColsList cQ C₁Idx C₂Idx).filter fun k => decide (k ≠ violet)).toFinset =
+          ((C₁Idx.toFinset ×ˢ C₂Idx.toFinset).image fun p => cQ.getColor p.1 p.2).erase violet :=
+        (toFinset_filter_of_eq (toFinset_crossColsList cQ C₁Idx C₂Idx)
+          fun _ _ => decide_eq_true_iff).trans (Finset.ext fun _ => by simp [and_comm])
+      rw [ite_not_isEmpty_pos hot hg, (minNatList_of_toFinset_eq hot hg).2]
       obtain ⟨hcomps_nd, hcomps_eq⟩ := colorCompsList_spec cQ C₂Idx red
       exact cohBipOutcome_spec _ ctx ctx.C₁_nd hcomps_nd (hcomps_eq.symm ▸ hvalid _ (min'_mem _ hg))
-  · rw [eq_nil_of_toFinset_eq hbig_eq hv, List.isEmpty_nil, Bool.not_true, ite_eq_right (by decide)]
-    exact mergeStepOuts_map_spec ctx.C₂_ne fun w hw =>
+  · rw [if_filter_neg (toFinset_crossColsList cQ C₁Idx C₂Idx) (fun _ _ => by
+      simp [length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]) hv]
+    exact mergeStepOuts_map_ok ctx.C₂_ne fun w hw =>
       cohPartOutcome_ofColoring_spec ctx (h2.2 hv w (List.mem_toFinset.mpr hw))
 
 private theorem cohSojStep_prim_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
@@ -864,52 +860,32 @@ private theorem cohSojStep_prim_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWr
     (h₂ : ¬ (disconn C₂Idx.toFinset cQ.getColor).Nonempty)
     (hHyp : CohHyp C₁Idx.toFinset C₂Idx.toFinset cQ.getColor) :
     CohStepOK t fr.deg fr.cells.length (cohSojStep fr wraps pts cQ C₁Idx C₂Idx) := by
-  have hd1_e := eq_nil_of_toFinset_eq (toFinset_disconnList cQ C₁Idx) h₁
-  have hd2_e := eq_nil_of_toFinset_eq (toFinset_disconnList cQ C₂Idx) h₂
   have h3 := (coherent_split_or_johnson_cases hHyp).2.2 (not_nonempty_iff_eq_empty.mp h₂)
   dsimp only [cohSojStep]
-  rw [hd1_e, hd2_e, List.isEmpty_nil, Bool.not_true, ite_eq_right (by decide),
-    ite_eq_right (by decide)]
-  refine mergeStepOuts_map_spec ctx.C₂_ne fun y hy => ?_
+  rw [if_not_isEmpty_neg (toFinset_disconnList cQ C₁Idx) h₁,
+    if_not_isEmpty_neg (toFinset_disconnList cQ C₂Idx) h₂]
+  refine mergeStepOuts_map_ok ctx.C₂_ne fun y hy => ?_
   have hy3 := h3 y (List.mem_toFinset.mpr hy)
   set bigPF := ((C₁Idx.toFinset ×ˢ C₂Idx.toFinset).image fun p => cQ.getColor p.1 p.2).filter
     fun k => C₁Idx.toFinset.card < 2 * (C₁Idx.toFinset.filter fun x => cQ.getColor x y = k).card
-  have hbigP_eq : ((crossColsList cQ C₁Idx C₂Idx).filter fun k =>
-      decide (C₁Idx.length < 2 * (C₁Idx.filter fun x => decide (cQ.getColor x y = k)).length)
-      ).toFinset = bigPF := by
-    ext k
-    simp only [bigPF, List.mem_toFinset, List.mem_filter, decide_eq_true_eq, mem_filter,
-      length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]
-    rw [← List.mem_toFinset, toFinset_crossColsList]
   by_cases hv : bigPF.Nonempty
-  · obtain ⟨hbigP_ne, hv_eq⟩ := minNatList_of_toFinset_eq hbigP_eq hv
-    rw [ite_eq_left (by simp [hbigP_ne]), hv_eq]
+  · rw [if_filter_pos_eq (toFinset_crossColsList cQ C₁Idx C₂Idx) (fun _ _ => by
+        simp [length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]) hv,
+      minNatList_filter_eq (toFinset_crossColsList cQ C₁Idx C₂Idx) (fun _ _ => by
+        simp [length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]) hv]
     obtain ⟨hb, hvalid⟩ := hy3.1 _ (min'_mem _ hv)
-    set bluesF := (offCols C₂Idx.toFinset cQ.getColor).filter fun b =>
-      0 < (C₂Idx.toFinset.filter fun z => cQ.getColor y z = b).card ∧
-        2 * (C₂Idx.toFinset.filter fun z => cQ.getColor y z = b).card < C₂Idx.toFinset.card
-    let bluesL := (offColsList cQ C₂Idx).filter fun b =>
-      let d := (C₂Idx.filter fun z => decide (cQ.getColor y z = b)).length
-      decide (0 < d ∧ 2 * d < C₂Idx.length)
-    have hbl_eq : bluesL.toFinset = bluesF := by
-      ext b
-      simp only [bluesL, bluesF, List.mem_toFinset, List.mem_filter, decide_eq_true_eq, mem_filter,
-        length_filter_eq_card_filter ctx.C₂_nd, List.toFinset_card_of_nodup ctx.C₂_nd]
-      rw [← List.mem_toFinset, toFinset_offColsList]
-    obtain ⟨hbl_ne, hb_eq⟩ := minNatList_of_toFinset_eq hbl_eq hb
-    change (if !bluesL.isEmpty then _ else _) |> CohStepOK t fr.deg fr.cells.length
-    rw [ite_eq_left (by rw [List.isEmpty_eq_false_iff.mpr hbl_ne]; rfl), hb_eq]
-    have hW₁_eq : (C₁Idx.filter fun x => decide (cQ.getColor x y = bigPF.min' hv)).toFinset =
-        C₁Idx.toFinset.filter fun x => cQ.getColor x y = bigPF.min' hv :=
-      Finset.ext fun _ => by simp
-    obtain ⟨hW₂_nd, hW₂_eq⟩ := singletonCells_spec
-      (l := C₂Idx.filter fun z => decide (cQ.getColor y z = bluesF.min' hb))
-      (S := C₂Idx.toFinset.filter fun z => cQ.getColor y z = bluesF.min' hb)
-      (ctx.C₂_nd.filter _) (by ext z; simp)
+    rw [if_filter_pos_eq (toFinset_offColsList cQ C₂Idx) (fun _ _ => by
+        simp [length_filter_eq_card_filter ctx.C₂_nd, List.toFinset_card_of_nodup ctx.C₂_nd]) hb,
+      minNatList_filter_eq (toFinset_offColsList cQ C₂Idx) (fun _ _ => by
+        simp [length_filter_eq_card_filter ctx.C₂_nd, List.toFinset_card_of_nodup ctx.C₂_nd]) hb]
+    obtain ⟨hW₂_nd, hW₂_eq⟩ := singletonCells_spec (ctx.C₂_nd.filter _)
+      (toFinset_filter_of_eq (l := C₂Idx) rfl (q := fun z => cQ.getColor y z = _)
+        fun _ _ => decide_eq_true_iff)
     exact cohBipOutcome_spec (bigPF.min' hv) ctx (ctx.C₁_nd.filter _) hW₂_nd
-      (hW₁_eq.symm ▸ hW₂_eq.symm ▸ hvalid _ (min'_mem _ hb))
-  · rw [eq_nil_of_toFinset_eq hbigP_eq hv, List.isEmpty_nil, Bool.not_true,
-      ite_eq_right (by decide)]
+      ((toFinset_filter_of_eq (l := C₁Idx) rfl (q := fun x => cQ.getColor x y = bigPF.min' hv)
+        fun _ _ => decide_eq_true_iff).symm ▸ hW₂_eq.symm ▸ hvalid _ (min'_mem _ hb))
+  · rw [if_filter_neg (toFinset_crossColsList cQ C₁Idx C₂Idx) (fun _ _ => by
+      simp [length_filter_eq_card_filter ctx.C₁_nd, List.toFinset_card_of_nodup ctx.C₁_nd]) hv]
     exact cohPartOutcome_ofColoring_spec ctx (hy3.2 hv)
 
 /-- Exact semantic soundness and faithfulness of `cohSojStep` under `CohHyp` (instantiating
@@ -933,51 +909,26 @@ theorem cohSojStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
         ValidOut (univ : Finset (Fin fr.deg)) t (some (leaf.toSplitJohnsonOutAt fr.deg))) ∧
       (∀ ch ∈ out.children, ch.kind = 1 ∧ ch.bip.deg = fr.deg ∧ BipFrameInv t ch.bip ch.wraps ∧
         3 * ch.bip.cells.length ≤ 2 * fr.cells.length ∧ ch.bip.cells.length < fr.cells.length) := by
-  obtain ⟨hC₁_nd', hC₁_lt', hC₁_sub⟩ := cohMapSub_spec hpts_nd hpts_lt hC₁_nd hC₁_lt
-  have hpts_card : t < pts.length := by
-    have hle := card_le_card hC₁_sub
-    rw [card_setOf_of_nodup hC₁_nd' hC₁_lt', List.length_map,
-      card_setOf_of_nodup hpts_nd hpts_lt] at hle
-    omega
-  have hpts_le : pts.length ≤ 2 * t := by
-    rw [← card_setOf_of_nodup hpts_nd hpts_lt]
-    exact (card_le_card hpts_sub).trans hinv.bInv.v₁_le
-  have hC₁_le : C₁Idx.length ≤ 2 * t := by
-    have := (card_le_card (hC₁_sub.trans hpts_sub)).trans hinv.bInv.v₁_le
-    rwa [card_setOf_of_nodup hC₁_nd' hC₁_lt', List.length_map] at this
-  have hwPart : WrapValid fr.deg t (setOf fr.deg (C₁Idx.map fun idx => pts.getD idx 0))
-      (cohWrapPart fr wraps pts C₁Idx) :=
-    (hinv.wrap_valid.cons_piece hpts_sub
-      (by rw [card_sdiff_of_subset hpts_sub, card_setOf_of_nodup hpts_nd hpts_lt]
-          have := hinv.bInv.v₁_le
-          omega)
-      (D := fr.points.filter fun u => !(decide (u ∈ pts)))
-      (by ext x; simp [mem_setOf])).cons_piece hC₁_sub
-      (by rw [card_sdiff_of_subset hC₁_sub, card_setOf_of_nodup hpts_nd hpts_lt,
-        card_setOf_of_nodup hC₁_nd' hC₁_lt', List.length_map]
-          omega)
-      (D := pts.filter fun u => !(decide (u ∈ C₁Idx.map fun idx => pts.getD idx 0)))
-      (by ext x; simp [mem_setOf])
-  have hC₂_ne : C₂Idx ≠ [] := fun h0 => hHyp.noclique
-    (isClique_iff.mpr fun _ ha => nomatch ((by simp [h0] : C₂Idx.toFinset = ∅) ▸ ha))
+  obtain ⟨_, _, hC₁_sub, hC₁_card_eq⟩ := cohMapSub_spec hpts_nd hpts_lt hC₁_nd hC₁_lt
+  have hpts_card_eq := card_setOf_of_nodup hpts_nd hpts_lt
+  have hpts_le : pts.length ≤ 2 * t := hpts_card_eq ▸ (card_le_card hpts_sub).trans hinv.bInv.v₁_le
+  have hle : C₁Idx.length ≤ pts.length := hC₁_card_eq ▸ hpts_card_eq ▸ card_le_card hC₁_sub
   have ctx : CohCtx t fr wraps pts cQ C₁Idx C₂Idx :=
-    ⟨hinv, hpts_nd, hpts_lt, hpts_sub, hcQ_n, hC₁_nd, hC₁_lt, hC₁_le, hC₂_nd, hC₂_ne, hC₂_lo,
-      hC₂_hi, hwPart⟩
+    ⟨hinv, hpts_nd, hpts_lt, hpts_sub, hcQ_n, hC₁_nd, hC₁_lt, by omega, hC₂_nd,
+      fun h0 => hHyp.noclique (isClique_iff.mpr fun _ ha => by simp [h0] at ha),
+      hC₂_lo, hC₂_hi,
+      (hinv.wrapValid_restrict hpts_nd hpts_lt hpts_sub (by omega)).cons_filter hC₁_sub (by omega)⟩
   by_cases h₁ : (disconn C₁Idx.toFinset cQ.getColor).Nonempty
-  · obtain ⟨hd1_ne, hred⟩ := minNatList_of_toFinset_eq (toFinset_disconnList cQ C₁Idx) h₁
-    dsimp only [cohSojStep]
-    rw [ite_eq_left (by simp [hd1_ne]), hred]
+  · dsimp only [cohSojStep]
+    rw [ite_not_isEmpty_pos (toFinset_disconnList cQ C₁Idx) h₁,
+      (minNatList_of_toFinset_eq (toFinset_disconnList cQ C₁Idx) h₁).2]
     exact cohPartOutcome_spec ctx ((coherent_split_or_johnson_cases hHyp).1 _ (min'_mem _ h₁))
       (fun i hi => by
-        have h : i < cQ.numVerts := by have := hC₁_lt i hi; omega
-        rw [List.getD_eq_getElem _ _ (by rw [List.length_replicate]; exact h),
-          List.getElem_replicate, ColoredPartition.ofColorComp_col])
+        have hi' := Nat.lt_of_lt_of_le (hC₁_lt i hi) (hcQ_n ▸ Nat.le_add_right _ _)
+        simp [hi', ColoredPartition.ofColorComp_col])
       (fun i hi => by
-        have h : i < cQ.numVerts := by have := hC₁_lt i hi; omega
-        rw [List.getD_eq_getElem _ _ (by simp [h]), List.getElem_map, List.getElem_range,
-          ColoredPartition.ofColorComp_blk, ite_eq_left (List.mem_toFinset.mpr hi)]
-        ext y
-        simp [mem_colorCompList_iff])
+        have hi' := Nat.lt_of_lt_of_le (hC₁_lt i hi) (hcQ_n ▸ Nat.le_add_right _ _)
+        simp [hi', ColoredPartition.ofColorComp_blk, toFinset_colorCompList, hi])
   · by_cases h₂ : (disconn C₂Idx.toFinset cQ.getColor).Nonempty
     · exact cohSojStep_imprim_spec ctx h₁ h₂ hHyp
     · exact cohSojStep_prim_spec ctx h₁ h₂ hHyp
@@ -1011,14 +962,14 @@ private enc_structure encCohBipQuery : CohBipQuery where
     (hc1 : ComputableInPolyTime c1 encIn (encList encUnary))
     (hcQ : ComputableInPolyTime cQ encIn encPairColoring)
     (hw1 : ComputableInPolyTime w1 encIn (encList encUnary))
-    (hw2 : ComputableInPolyTime w2 encIn (encList (encList encUnary)))
+    (hw2 : ComputableInPolyTime w2 encIn encTupleTable)
     (hg : ComputableInPolyTime g encIn encUnary) :
     ComputableInPolyTime (fun a => cohBipOutcome (fr a) (wraps a) (pts a) (c1 a) (cQ a)
       (w1 a) (w2 a) (g a)) encIn encSoJStepOut := by
   have hfn : ComputableInPolyTime
       (fun p : CohBipQuery × (List (List ℕ) × ℕ) =>
         cohBipOutcome p.1.fr p.1.wraps p.1.pts p.1.c1 p.1.cQ p.1.w1 p.2.1 p.2.2)
-      (encProd encCohBipQuery (encProd (encList (encList encUnary)) encUnary)) encSoJStepOut := by
+      (encProd encCohBipQuery (encProd encTupleTable encUnary)) encSoJStepOut := by
     polytime [cohBipOutcome]
   exact hfn.comp ((encCohBipQuery_mk_polyTime hfr hw hpts hc1 hcQ hw1).prod (hw2.prod hg))
 
@@ -1030,7 +981,7 @@ private enc_structure encCohBipQuery : CohBipQuery where
     (hw : ComputableInPolyTime wPart encIn encSoJWrapState)
     (hpts : ComputableInPolyTime pts encIn (encList encUnary))
     (hcol : ComputableInPolyTime col encIn (encList encUnary))
-    (hblk : ComputableInPolyTime blk encIn (encList (encList encUnary))) :
+    (hblk : ComputableInPolyTime blk encIn encTupleTable) :
     ComputableInPolyTime (fun a => cohPartOutcome (fr a) (wPart a) (pts a) (col a) (blk a))
       encIn encSoJStepOut := by
   polytime [cohPartOutcome]

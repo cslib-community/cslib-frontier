@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.SoJ.CohStepPolyTime
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.PolyTime
@@ -55,7 +56,7 @@ companion module `CslibFrontier.Algorithms.GraphIsomorphism.Babai.SoJ.StepSoundn
 ## Main results
 
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.nbrCodeRankPart_col_eq_iff`,
-  `sojAtStep_no_big_eq`, `buildCodeColoring_valid`, `buildCodeColoring_toFun`,
+  `sojAtStep_no_big_eq`, `buildCodeColoring_toFun`,
   `minNatPairList_eq_unpair_min'`: core semantic agreement lemmas for base-case codes, bipartite
   pair-coloring construction, small-fiber uniprimitive leaves, and `Nat.pair`-ordered selection.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.computableInPolyTime_buildCodeColoring`,
@@ -277,8 +278,7 @@ theorem nbrCodeRankPart_col_eq_iff (fr : BipSoJFrame) (order : List ℕ) (x y : 
     ∀ j ∈ order, fr.edge x.val j = fr.edge y.val j := by
   set bits := (List.range fr.deg).map fun u => order.map fun j => if fr.edge u j then 1 else 0
   have hget (u : Fin fr.deg) : (compressRanks bits).getD u.val 0 =
-      @List.idxOf (List ℕ) instBEqOfDecidableEq
-        (order.map fun j => if fr.edge u.val j then 1 else 0) (rankList bits) := by
+      (rankList bits).idxOf (order.map fun j => if fr.edge u.val j then 1 else 0) := by
     rw [compressRanks, List.getD_eq_getElem _ _ (by simp [bits, u.isLt]), List.getElem_map,
       List.getElem_map, List.getElem_range]
   have hmem (u : Fin fr.deg) : (order.map fun j => if fr.edge u.val j then 1 else 0) ∈ bits :=
@@ -325,19 +325,6 @@ theorem sojAtStep_no_big_eq (C : PairColoring) (t cap : ℕ) (x : Fin C.numVerts
     simp only [decide_eq_true_eq, not_lt, hcard]
     exact hno ⟨y, hlt⟩
   simp [sojAtStep, hemp]
-
-/-- `buildCodeColoring` always constructs a valid `PairColoring` of size
-`pts.length + fr.cells.length`. -/
-theorem buildCodeColoring_valid (fr : BipSoJFrame) (pts : List ℕ) (Y : PairColoring) :
-    (buildCodeColoring fr pts Y).numVerts = pts.length + fr.cells.length ∧
-      (buildCodeColoring fr pts Y).Valid := by
-  refine ⟨rfl, ⟨?_⟩⟩
-  change ((List.range (pts.length + fr.cells.length)).flatMap fun a =>
-      (List.range (pts.length + fr.cells.length)).map _).length =
-    (pts.length + fr.cells.length) * (pts.length + fr.cells.length)
-  rw [List.length_flatMap,
-    List.map_congr_left (g := fun _ => pts.length + fr.cells.length) (fun _ _ => by simp),
-    List.map_const', List.sum_replicate, List.length_range, smul_eq_mul]
 
 /-- Exact quadrant-by-quadrant agreement between `buildCodeColoring fr pts Y` and `Bipartite.code`
 on `pts ++ fr.cells`. -/
@@ -474,7 +461,7 @@ theorem minNatPairList_eq_unpair_min' {ls : List (ℕ × ℕ)}
         (order a).map fun j => if (fr a).edge x j then 1 else 0)
       encIn (encList (encList encUnary)) := by
     polytime [BipSoJFrame.edge, adjGet]
-  have hcomp := computableInPolyTime_compressRanks hbits computableInPolyTime_leListNat
+  have hcomp := computableInPolyTime_compressRanks hbits list_lex_le_unary
   exact SoJPartData.computableInPolyTime_ofColoring (by fun_prop) (by fun_prop) hcomp
 
 /-- `baseEnumStep` is computable in polynomial time. -/

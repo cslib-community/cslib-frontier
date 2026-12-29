@@ -17,11 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -45,10 +44,10 @@ the tuple count `v ^ d` fits within the polynomial cap `cap`.
 
 ## Main definitions
 
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.rankList`, `compressRanks`: canonical
-  sort-and-deduplicate rank compression shared across `SoJ`.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.encTupleTable`: framed encoding for tables of
+  unary-encoded natural-number tuples (`List (List ℕ)`).
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.tuplesOfLenCapped`, `tuplesLtCapped`,
-  `listSwapCoord`, `listSetCoord`, `swapVals`: capped tuple enumeration and list-coordinate ops.
+  `swapVals`: capped tuple enumeration and vertex-value swap.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.daryColList`, `bigTwinsList`, `wlKInitCapped`,
   `wlKStepCapped`, `wlKStabilizeCapped`, `decodeTupleCol`: capped `d`-ary hypergraph coloring,
   twin detection, and `d`-ary WL stabilization.
@@ -101,110 +100,11 @@ open Cslib.Algorithms.GraphIsomorphism.Babai.Coherent
 open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_card_fiber_eq)
 open Cslib.SetPartition (blocks blocks_lt_of_lt blocks_le_card blocks_pos)
 
-/-! ### 1. Canonical sort-and-rank compression -/
-
-/-- Sorted duplicate-free palette of a list over any linear order. -/
-@[expose] def rankList {α : Type*} [DecidableEq α] [LinearOrder α] (sigs : List α) : List α :=
-  (sigs.mergeSort fun a b => decide (a ≤ b)).eraseDupsBy fun a b => decide (a = b)
-
-/-- Replace each entry of `sigs` by its canonical rank in `rankList sigs`. -/
-@[expose] def compressRanks {α : Type*} [DecidableEq α] [LinearOrder α] (sigs : List α) : List ℕ :=
-  let pal := rankList sigs
-  sigs.map fun s => pal.idxOf s
-
-/-- Membership in `rankList sigs` coincides with membership in `sigs`. -/
-@[simp, scoped grind =] theorem mem_rankList {α : Type*} [DecidableEq α] [LinearOrder α]
-    {sigs : List α} {a : α} : a ∈ rankList sigs ↔ a ∈ sigs := by
-  rw [rankList, List.mem_eraseDupsBy_eq,
-    (List.mergeSort_perm sigs fun a b => decide (a ≤ b)).mem_iff]
-
-/-- Palette size is bounded by input list length. -/
-theorem length_rankList_le {α : Type*} [DecidableEq α] [LinearOrder α] (sigs : List α) :
-    (rankList sigs).length ≤ sigs.length :=
-  List.eraseDupsBy_sublist.length_le.trans
-    (List.mergeSort_perm sigs fun a b => decide (a ≤ b)).length_eq.le
-
-/-- Equal ranks in `rankList sigs` characterize equal signatures. -/
-theorem idxOf_rankList_eq_iff {α : Type*} [DecidableEq α] [LinearOrder α]
-    {sigs : List α} {s₁ s₂ : α} (h₁ : s₁ ∈ sigs) (h₂ : s₂ ∈ sigs) :
-    (rankList sigs).idxOf s₁ = (rankList sigs).idxOf s₂ ↔ s₁ = s₂ := by
-  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
-  have hl₁ := List.idxOf_lt_length_iff.mpr (mem_rankList.mpr h₁)
-  have hl₂ := List.idxOf_lt_length_iff.mpr (mem_rankList.mpr h₂)
-  rw [← List.getElem_idxOf hl₁, ← List.getElem_idxOf hl₂]; simp [h]
-
-/-- Every compressed rank lies strictly below `sigs.length`. -/
-theorem lt_length_of_mem_compressRanks {α : Type*} [DecidableEq α] [LinearOrder α]
-    {sigs : List α} {r : ℕ} (hr : r ∈ compressRanks sigs) : r < sigs.length := by
-  obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-  exact (List.idxOf_lt_length_iff.mpr (mem_rankList.mpr hs)).trans_le (length_rankList_le sigs)
-
-private theorem mergeSort_le_eq_of_perm {α : Type*} [LinearOrder α] {l₁ l₂ : List α}
-    (h : l₁.Perm l₂) :
-    (l₁.mergeSort fun a b => decide (a ≤ b)) = l₂.mergeSort fun a b => decide (a ≤ b) := by
-  have htr : ∀ a b c : α, decide (a ≤ b) = true → decide (b ≤ c) = true →
-      decide (a ≤ c) = true :=
-    fun _ _ _ h1 h2 => decide_eq_true ((of_decide_eq_true h1).trans (of_decide_eq_true h2))
-  have htot : ∀ a b : α, (decide (a ≤ b) || decide (b ≤ a)) = true := fun a b =>
-    (Bool.or_eq_true _ _).mpr <| (le_total a b).imp decide_eq_true decide_eq_true
-  exact ((List.mergeSort_perm l₁ _).trans (h.trans (List.mergeSort_perm l₂ _).symm)).eq_of_pairwise'
-    ((List.pairwise_mergeSort htr htot l₁).imp fun hab => of_decide_eq_true hab)
-    ((List.pairwise_mergeSort htr htot l₂).imp fun hab => of_decide_eq_true hab)
+/-! ### 1. Tuple-table encoding and capped `d`-ary WL / Design Lemma definitions -/
 
 /-- Framed encoding for tables of unary-encoded natural-number tuples (`List (List ℕ)`). -/
 abbrev encTupleTable : List (List ℕ) ↪ List Bool :=
   encList (encList encUnary)
-
-/-- Lexicographic `≤` on unary `List ℕ` is computable in polynomial time. -/
-theorem computableInPolyTime_leListNat :
-    ComputableInPolyTime (fun p : List ℕ × List ℕ => decide (p.1 ≤ p.2))
-      (encProd (encList encUnary) (encList encUnary)) encBool :=
-  list_lex_le unary_lt
-
-/-- Lexicographic `≤` on unary `List (List ℕ)` is computable in polynomial time. -/
-theorem computableInPolyTime_leListListNat :
-    ComputableInPolyTime (fun p : List (List ℕ) × List (List ℕ) => decide (p.1 ≤ p.2))
-      (encProd encTupleTable encTupleTable) encBool := by
-  have hle := computableInPolyTime_leListNat
-  have hcmp : ComputableInPolyTime
-      (fun p : List ℕ × List ℕ => decide (p.1 ≤ p.2) && decide (p.1 ≠ p.2))
-      (encProd (encList encUnary) (encList encUnary)) encBool := by
-    polytime
-  have hlt : ComputableInPolyTime
-      (fun p : List ℕ × List ℕ => @decide (p.1 < p.2) (LinearOrder.toDecidableLT p.1 p.2))
-      (encProd (encList encUnary) (encList encUnary)) encBool :=
-    hcmp.of_enc_eq fun p => congrArg encBool <| by
-      rw [Bool.eq_iff_iff, Bool.and_eq_true,
-        @decide_eq_true_iff _ (LinearOrder.toDecidableLT p.1 p.2),
-        decide_eq_true_eq, decide_eq_true_eq]
-      exact lt_iff_le_and_ne
-  exact list_lex_le hlt
-
-/-- `List.mergeSort (decide (· ≤ ·))` is computable in polynomial time for any polytime `≤`. -/
-theorem computableInPolyTime_mergeSort_le {γ α : Type} [LinearOrder α]
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {sigs : γ → List α}
-    (hsigs : ComputableInPolyTime sigs encIn (encList encA))
-    (hle : ComputableInPolyTime (fun p : α × α => decide (p.1 ≤ p.2))
-      (encProd encA encA) encBool) :
-    ComputableInPolyTime (fun x => (sigs x).mergeSort fun a b => decide (a ≤ b))
-      encIn (encList encA) :=
-  mergeSortWithInput (r := fun (_ : γ) a b => a ≤ b) hsigs
-    (hle.comp (g := fun p : (γ × α) × α => (p.1.2, p.2)) (by fun_prop))
-    (fun _ _ _ _ => le_trans) (fun _ => le_total)
-
-/-- `compressRanks` is computable in polynomial time for any polytime linear order. -/
-theorem computableInPolyTime_compressRanks {γ α : Type} [DecidableEq α] [LinearOrder α]
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {sigs : γ → List α}
-    (hsigs : ComputableInPolyTime sigs encIn (encList encA))
-    (hle : ComputableInPolyTime (fun p : α × α => decide (p.1 ≤ p.2))
-      (encProd encA encA) encBool) :
-    ComputableInPolyTime (fun x => compressRanks (sigs x)) encIn (encList encUnary) := by
-  have hsort := computableInPolyTime_mergeSort_le hsigs hle
-  have hpal : ComputableInPolyTime (fun x => rankList (sigs x)) encIn (encList encA) := by
-    polytime [rankList]
-  exact mapWithInput hsigs (idxOfWithInput (hpal.comp (fst _ _)) (snd _ _))
-
-/-! ### 2. Capped tuple enumeration, `d`-ary WL, and Design Lemma definitions -/
 
 private def tupleStepCapped (v cap : ℕ) (acc : List (List ℕ)) : List (List ℕ) :=
   if decide (acc.length * v ≤ cap) then
@@ -219,13 +119,11 @@ def tuplesOfLenCapped (v d cap : ℕ) : List (List ℕ) :=
 def tuplesLtCapped (v d cap : ℕ) : List (List ℕ) :=
   (List.range d).flatMap fun l => tuplesOfLenCapped v l cap
 
-/-- Swap coordinates `i` and `j` of a list `ds`. -/
-@[expose] def listSwapCoord (ds : List ℕ) (i j : ℕ) : List ℕ :=
+private def listSwapCoord (ds : List ℕ) (i j : ℕ) : List ℕ :=
   (List.range ds.length).map fun k =>
     if decide (k = i) then ds.getD j 0 else if decide (k = j) then ds.getD i 0 else ds.getD k 0
 
-/-- Replace coordinate `j` of a list `ds` by `z`. -/
-@[expose] def listSetCoord (ds : List ℕ) (j z : ℕ) : List ℕ :=
+private def listSetCoord (ds : List ℕ) (j z : ℕ) : List ℕ :=
   (List.range ds.length).map fun k => if decide (k = j) then z else ds.getD k 0
 
 /-- Swap two vertex values `u, w` everywhere inside a tuple `ds`. -/
@@ -716,15 +614,6 @@ private theorem wlKStep_iter_refines {v d cap : ℕ} (hcap1 : 1 ≤ cap) (hcap :
     exact wlKStep_iter_refines hcap1 hcap cols r
       ((wlKStepSig_eq_iff _ x y).mp ((wlKStep_eq_iff hcap1 hcap _ x y).mp h)).1
 
-private theorem count_map_finRange {v : ℕ} {α : Type*} [BEq α] [LawfulBEq α] [DecidableEq α]
-    (g : Fin v → α) (r : α) :
-    ((List.finRange v).map g).count r = (univ.filter fun z : Fin v => g z = r).card := by
-  rw [List.count_eq_countP, List.countP_map, List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup ((List.nodup_finRange v).filter _)]
-  exact congrArg Finset.card (Finset.ext fun z => by
-    simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-      mem_filter, mem_univ, Function.comp_apply, beq_iff_eq])
-
 private theorem perm_vecs_of_ker_eq {v d : ℕ} {f g : (Fin d → Fin v) → ℕ}
     (hker : ∀ a b, g a = g b ↔ f a = f b) {x y : Fin d → Fin v}
     (hperm : ((List.finRange v).map fun z : Fin v => List.ofFn fun j : Fin d =>
@@ -1065,23 +954,6 @@ theorem mem_goodListCapped_iff {v d cap t₂ : ℕ} (hv : 1 ≤ v) (hcap : v ^ d
 
 /-! ### 4. `ComputableInPolyTime` certificates -/
 
-/-- Polynomial-time `List.idxOf` on unary-encoded `List ℕ`. -/
-@[fun_prop] theorem computableInPolyTime_idxOfNat {γ : Type}
-    {encIn : γ ↪ List Bool} {ls : γ → List ℕ} {a : γ → ℕ}
-    (hls : ComputableInPolyTime ls encIn (encList encUnary))
-    (ha : ComputableInPolyTime a encIn encUnary) :
-    ComputableInPolyTime (fun x => (ls x).idxOf (a x)) encIn encUnary :=
-  (idxOfWithInput hls ha).of_enc_eq fun x =>
-    congrArg encUnary (List.idxOf_beq_congr instBEqOfDecidableEq inferInstance (a x) (ls x))
-
-@[local fun_prop] private theorem computableInPolyTime_idxOfListNat {γ : Type}
-    {encIn : γ ↪ List Bool} {ls : γ → List (List ℕ)} {a : γ → List ℕ}
-    (hls : ComputableInPolyTime ls encIn encTupleTable)
-    (ha : ComputableInPolyTime a encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => (ls x).idxOf (a x)) encIn encUnary :=
-  (idxOfWithInput hls ha).of_enc_eq fun x =>
-    congrArg encUnary (List.idxOf_beq_congr List.instBEq instBEqOfDecidableEq (a x) (ls x))
-
 @[ext] private structure TupleCapQuery where
   v : ℕ
   d : ℕ
@@ -1110,17 +982,21 @@ private enc_structure encTupleCapQuery : TupleCapQuery where
       (fun q i acc => acc.length ≤ max 1 q.cap ∧
         ∀ ds ∈ acc, ds.length ≤ i ∧ ∀ a ∈ ds, a ≤ q.v)
       (fun _ => ⟨le_max_left _ _, fun ds hds => by
-        simp only [List.mem_singleton] at hds; subst hds; simp⟩)
+        simp only [List.mem_singleton] at hds
+        subst hds
+        simp⟩)
       (fun q i acc _ ⟨_, hds⟩ => by
-        dsimp only [tupleStepCapped]; split_ifs with hlt
+        dsimp only [tupleStepCapped]
+        split_ifs with hlt
         · refine ⟨by rw [List.length_flatMap_of_forall_length_eq (k := q.v) (fun _ _ => by simp)]
                      exact (of_decide_eq_true hlt).trans (le_max_right _ _),
             fun ds hmem => by
               simp only [List.mem_flatMap, List.mem_map, List.mem_range] at hmem
               obtain ⟨xs, hxs, k, hk, rfl⟩ := hmem
               obtain ⟨hlx, hax⟩ := hds xs hxs
-              exact ⟨by simp; omega, fun a ha => (List.mem_append.mp ha).elim (hax a) fun h =>
-                List.mem_singleton.mp h ▸ hk.le⟩⟩
+              refine ⟨by simp only [List.length_append, List.length_singleton]; omega, fun a ha =>
+                (List.mem_append.mp ha).elim (hax a) fun h =>
+                  List.mem_singleton.mp h ▸ hk.le⟩⟩
         · exact ⟨Nat.zero_le _, fun _ h => nomatch h⟩)
       (size := fun q =>
         let L := (encTupleCapQuery q).length
@@ -1128,9 +1004,15 @@ private enc_structure encTupleCapQuery : TupleCapQuery where
       (by growth_poly)
       fun q i acc hi ⟨hlen, hds⟩ => by
         set L := (encTupleCapQuery q).length
-        have hvL : q.v ≤ L := by have h := encTupleCapQuery_v_length_le q; enc_len at h
-        have hdL : q.d ≤ L := by have h := encTupleCapQuery_d_length_le q; enc_len at h
-        have hcL : q.cap ≤ L := by have h := encTupleCapQuery_cap_length_le q; enc_len at h
+        have hvL : q.v ≤ L := by
+          have h := encTupleCapQuery_v_length_le q
+          enc_len at h
+        have hdL : q.d ≤ L := by
+          have h := encTupleCapQuery_d_length_le q
+          enc_len at h
+        have hcL : q.cap ≤ L := by
+          have h := encTupleCapQuery_cap_length_le q
+          enc_len at h
         refine length_encList_le_mul (encList encUnary) (hlen.trans (by omega)) fun ds hmem => ?_
         obtain ⟨h1, h2⟩ := hds ds hmem
         exact length_encList_unary_le (h1.trans (hi.trans hdL)) fun a ha => (h2 a ha).trans hvL).1
@@ -1197,7 +1079,7 @@ private enc_structure encWLKQuery : WLKQuery where
         (wlKInitSig (initCols a) (tuplesOfLenCapped (v a) (d a) (cap a)) (d a)))
       encIn (encList (encList encUnary)) := by
     polytime [wlKInitSig]
-  exact computableInPolyTime_compressRanks hsigs computableInPolyTime_leListNat
+  exact computableInPolyTime_compressRanks hsigs list_lex_le_unary
 
 /-- `wlKStepCapped` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_wlKStepCapped {γ : Type} {encIn : γ ↪ List Bool}
@@ -1218,7 +1100,7 @@ private enc_structure encWLKQuery : WLKQuery where
             p.1.cols.getD ((tuplesOfLenCapped p.1.v p.1.d p.1.cap).idxOf
               (listSetCoord p.2 j z)) 0).mergeSort fun a b => decide (a ≤ b))
         (encProd encWLKQuery (encList encUnary)) (encList (encList encUnary)) :=
-      computableInPolyTime_mergeSort_le (by polytime [listSetCoord]) computableInPolyTime_leListNat
+      mergeSort_le (by polytime [listSetCoord]) list_lex_le_unary
     have hsigs : ComputableInPolyTime
         (fun q : WLKQuery => (tuplesOfLenCapped q.v q.d q.cap).map
           (wlKStepSig q.v q.d (tuplesOfLenCapped q.v q.d q.cap) q.cols))
@@ -1240,7 +1122,7 @@ private enc_structure encWLKQuery : WLKQuery where
             (encProd encWLKQuery (encList encUnary)) (encList encUnary) := by
           polytime [listSetCoord]
         exact cons' hcur (cons' hsw (cons' hpr hvecs)))
-    exact computableInPolyTime_compressRanks hsigs computableInPolyTime_leListListNat
+    exact computableInPolyTime_compressRanks hsigs list_lex_le_list_unary
   exact hfn.comp (encWLKQuery_mk_polyTime hv hd hcap hcols)
 
 /-- `wlKStabilizeCapped` is computable in polynomial time on unary `(v, d, cap)` and `initCols`. -/
