@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Perturbation.TrapG
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Janson
-import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
@@ -40,10 +39,9 @@ in `Perturbation.TrapGen`.
 * `Cslib.Crypto.LWE.Trapdoor.mp12SamplePreError`: explicit 3-term TV-distance bound combining
   perturbation sampling, gadget sampling, and MP12 Section 5.4 convolution error.
 * `Cslib.Crypto.LWE.Trapdoor.MP12TrapdoorPPT`,
-  `Cslib.Crypto.LWE.Trapdoor.MP12TrapdoorPPT.toDualRegev`: certified strict-PPT upgrade of
-  `MP12TrapdoorIdeal` into `DualRegev.GPVTrapdoor` (with `@[simp, scoped grind =]` unfolding
-  interface equations `MP12TrapdoorPPT.toDualRegev_trapGen` and
-  `MP12TrapdoorPPT.toDualRegev_samplePre`).
+  `Cslib.Crypto.LWE.Trapdoor.MP12TrapdoorPPT.toDualRegev`: certified strict-PPT trapdoor parameter
+  bundle and `DualRegev.GPVTrapdoor` adapter (with `@[simp, scoped grind =]` unfolding interface
+  equations `MP12TrapdoorPPT.toDualRegev_trapGen` and `MP12TrapdoorPPT.toDualRegev_samplePre`).
 
 ## Main results
 
@@ -464,42 +462,6 @@ theorem mem_support_pptSamplePre_syndrome {n mbar w q : ℕ} (hq : 1 ≤ q) (hqw
   rw [hlift, hGz, show H *ᵥ v = u - mpToModMatrix A *ᵥ (Int.cast ∘ fun c => p.getD c.val 0) by
     simp [v, _root_.Matrix.mulVec_mulVec, hH], add_sub_cancel]
 
-/-- Unconditional Euclidean norm bound on 100% of `pptSampleGadgetCoset` support. -/
-theorem mem_support_pptSampleGadgetCoset_norm_le {n q w : ℕ} (hq : 1 ≤ q) (hqw : q ≤ 2 ^ w)
-    (u : Fin n → ZMod q) (sGSq : ℚ) (sG : ℝ) (hsG : 0 < sG)
-    (hsG_eq : (sGSq : ℝ) = sG ^ 2) (tail prec maxTrials : ℕ) {z : List ℤ}
-    (hz : z ∈ (ProbComp.eval (pptSampleGadgetCoset
-      ⟨q, w, List.ofFn fun i => (u i).val, sGSq, tail, prec, maxTrials⟩)).support) :
-    ‖gpvIntToEuclid fun k : Fin (n * w) => z.getD k.val 0‖ ≤
-      Real.sqrt (n * w : ℕ) * ((tail : ℝ) * sG + 3 * Real.sqrt 5) := by
-  obtain ⟨blocks, rfl, _, hall, hlens⟩ :=
-    mem_support_pptSampleGadgetCoset_blocks u sGSq tail prec maxTrials hz
-  have hsq : ‖gpvIntToEuclid fun k : Fin (n * w) => blocks.flatten.getD k.val 0‖ ^ 2 ≤
-      (Real.sqrt (n * w : ℕ) * ((tail : ℝ) * sG + 3 * Real.sqrt 5)) ^ 2 := by
-    rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), EuclideanSpace.norm_sq_eq,
-      ← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
-    have hblock_sq (i : Fin n) :
-        (∑ j : Fin w, ‖gpvIntToEuclid (fun k : Fin (n * w) => blocks.flatten.getD k.val 0)
-            (finProdFinEquiv (i, j))‖ ^ 2) ≤
-          (w : ℝ) * ((tail : ℝ) * sG + 3 * Real.sqrt 5) ^ 2 := by
-      have hnorm := mem_support_pptSampleScalarCoset_norm_le hq hqw (u i) sGSq sG hsG hsG_eq
-        tail prec maxTrials (hall i)
-      have hsq' := pow_le_pow_left₀ (norm_nonneg _) hnorm 2
-      rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), EuclideanSpace.norm_sq_eq] at hsq'
-      refine le_trans (le_of_eq (Finset.sum_congr rfl fun j _ => ?_)) hsq'
-      have hflat := Cslib.ForMathlib.List.flatten_getD_of_length_eq blocks w hlens i.val j.val
-        j.isLt 0
-      simp only [gpvIntToEuclid, finProdFinEquiv, Equiv.coe_fn_mk]
-      rw [add_comm, mul_comm, hflat]
-    calc ∑ i : Fin n, ∑ j : Fin w,
-            ‖gpvIntToEuclid (fun k : Fin (n * w) => blocks.flatten.getD k.val 0)
-              (finProdFinEquiv (i, j))‖ ^ 2
-        ≤ ∑ _i : Fin n, (w : ℝ) * ((tail : ℝ) * sG + 3 * Real.sqrt 5) ^ 2 :=
-          Finset.sum_le_sum fun i _ => hblock_sq i
-      _ = ((n * w : ℕ) : ℝ) * ((tail : ℝ) * sG + 3 * Real.sqrt 5) ^ 2 := by
-          simp [Nat.cast_mul, mul_assoc]
-  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).mp hsq
-
 private theorem norm_perturbationLiftMatrix_mulVec_le {mbar n w : ℕ}
     (R : _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ) (z : Fin (n * w) → ℤ) :
     ‖gpvIntToEuclid (perturbationLiftMatrix (K := ℤ) (flattenTrapdoor R) *ᵥ z)‖ ≤
@@ -798,10 +760,9 @@ end PPTSamplePre
 
 section DualRegevUpgrade
 
-/-- Certified strict-PPT Micciancio-Peikert trapdoor parameter bundle upgrading
-`MP12TrapdoorIdeal` (`CslibFrontier/Crypto/Computational/LWE/Trapdoor/MP12.lean`) from
-lookup-table quantization to certified `IsPPTOn` (`pptTrapGen` + `pptSamplePre`) with zero
-truncation filter. -/
+/-- Certified strict-PPT Micciancio-Peikert trapdoor parameter bundle backed by certified
+`IsPPTOn` (`pptTrapGen` + `pptSamplePre`) with zero lookup-table quantization and zero truncation
+filter. -/
 structure MP12TrapdoorPPT (n mbar w : ℕ) where
   /-- Centered-binomial trapdoor entry bound `η_R`. -/
   trapdoorBound : ℕ
@@ -892,8 +853,8 @@ noncomputable def MP12TrapdoorPPT.toDualRegev {n mbar w : ℕ} (P : MP12Trapdoor
       return fun i => x.getD i.val 0 := by
   rfl
 
-/-- Two-way support characterization for `P.toDualRegev.trapGen`, matching
-`MP12TrapdoorIdeal.mem_support_toDualRegev_trapGen_iff`. -/
+/-- Two-way support characterization for `P.toDualRegev.trapGen`, allowing external callers to
+discharge keypair-support hypotheses without `import all`. -/
 theorem MP12TrapdoorPPT.mem_support_toDualRegev_trapGen_iff {n mbar w : ℕ}
     (P : MP12TrapdoorPPT n mbar w)
     (A : _root_.Matrix (Fin (mbar + n * w)) (Fin n) (ZMod (2 ^ w)))
@@ -1042,9 +1003,8 @@ theorem MP12TrapdoorPPT.closeTo_samplePre {n mbar w : ℕ} (P : MP12TrapdoorPPT 
   simpa only [MP12TrapdoorPPT.toDualRegev_samplePre, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.map, Function.comp_def] using hclose
 
-/-- **Unified soundness of `MP12TrapdoorPPT`** (strict-PPT replacement for
-`MP12TrapdoorIdeal.unified_soundness`, backed by `@[program_certificate]` `isPPTOn_pptTrapGen` and
-`isPPTOn_pptSamplePre`): simultaneously establishes:
+/-- **Unified soundness of `MP12TrapdoorPPT`** (backed by `@[program_certificate]`
+`isPPTOn_pptTrapGen` and `isPPTOn_pptSamplePre`): simultaneously establishes:
 1. Public-matrix regularity within `lhlBound n mbar w` of exact uniform on `DualRegev` matrices;
 2. Unconditional `P.toDualRegev.SamplesShortPreimages P.bound` (zero truncation filter);
 3. Concrete `CloseTo` closeness of every supported preimage sampler `P.toDualRegev.samplePre dat u`
