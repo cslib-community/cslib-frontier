@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.Parsing.Earley
 public import CslibFrontier.Computability.Languages.ContextFreePumping
 public import CslibFrontier.Computability.Languages.LinearGrammar
 public import Mathlib.Data.Fintype.Vector
-import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Data.Set.Finite.List
 

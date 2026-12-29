@@ -37,8 +37,10 @@ register_result "context-free-hypercode-uniform-decidability" where
     regular case is already covered (instDecidableIsHypercodeAccepts, \
     decidableExistsForallLengthEqAccepts). The source's unrestricted 'always' (any effectively \
     given language) is not formalized; read literally, it cannot hold for every effectively \
-    given language. IsHypercode (pre-existing) has no L ⊆ X⁺ condition, so {ε} is decided to \
-    be a hypercode, while the source defines L_h only for subsets of X⁺, where the two agree; \
+    given language: by Rice's theorem the property is undecidable for recursively enumerable \
+    presentations, since ∅ is a hypercode and a uniform code and X* is neither. IsHypercode \
+    (pre-existing) has no L ⊆ X⁺ condition, so {ε} is decided to be a hypercode, while the \
+    source defines L_h only for subsets of X⁺, where the two agree; \
     IsUniformCode requires a positive common length and so excludes ε. The procedure is not \
     taken from the source, which gives none: such a language is finite (Theorem 6.2(e), \
     IsHypercode.finite; IsUniformCode.finite), so isHypercode_language_iff and \

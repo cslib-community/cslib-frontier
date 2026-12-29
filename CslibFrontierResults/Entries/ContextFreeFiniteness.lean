@@ -25,7 +25,8 @@ register_result "context-free-finiteness-decidability" where
     Cslib.ForMathlib.ContextFreeGrammar.coe_shortLanguage_of_finite
   ]
   review := .recorded
-  scope := "For a Mathlib ContextFreeGrammar g, with p = pumpingBound g the explicit pumping \
+  scope := "For a Mathlib ContextFreeGrammar g with decidable equality on nonterminals \
+    (needed for pumpingBound), with p = pumpingBound g the explicit pumping \
     length (max 2 of the longest right-hand side, raised to one more than the number of \
     left-hand sides; pumping_lemma_of_le, which makes the existing pumping lemma's length \
     explicit): a word of g.language of length at least p makes the language infinite \
