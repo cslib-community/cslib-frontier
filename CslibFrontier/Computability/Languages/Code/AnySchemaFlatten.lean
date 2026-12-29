@@ -31,8 +31,8 @@ maps.
 * `AnySchema.toInst_flatten_inf`, `AnySchema.inDom_flatten_inf_iff`: the instance of a
   right-infinite concatenation, position by position; `AnySchema.toInst_flatten_inf_factor`:
   where each factor sits.
-* `AnySchema.eq_toInst_flatten_inf`: a partial map with these values and positions is that
-  instance.
+* `AnySchema.eq_toInst_flatten_inf`: a partial map with these values, defined only at such
+  positions, is that instance.
 * `AnySchema.toInst_reverse_flatten_inf`, `AnySchema.toInst_reverse_flatten_inf_factor`,
   `AnySchema.inDom_reverse_flatten_inf_iff`,
   `AnySchema.eq_toInst_reverse_flatten_inf`: the same for left-infinite concatenations, read
@@ -101,18 +101,18 @@ theorem inDom_flatten_inf_iff (f : ωSequence (List α)) (i : ℤ) :
     obtain ⟨N, hN⟩ := WordSchema.exists_le_length_flatten_take hf (i.toNat + 1)
     exact ⟨N, by omega⟩
 
-/-- A partial map with the values and positions of `toInst_flatten_inf` and
+/-- A partial map with the values of `toInst_flatten_inf` and with positions among those of
 `inDom_flatten_inf_iff` is the instance at time `0` of the concatenation of `f`. -/
 theorem eq_toInst_flatten_inf {f : ωSequence (List α)} {F : ℤ → Option α}
     (hv : ∀ N p : ℕ, p < (f.take N).flatten.length → F p = (f.take N).flatten[p]?)
-    (hd : ∀ i, (F i).isSome ↔ 0 ≤ i ∧ ∃ N, i < (f.take N).flatten.length) :
+    (hd : ∀ i, (F i).isSome → 0 ≤ i ∧ ∃ N, i < (f.take N).flatten.length) :
     F = (ofSchema (WordSchema.flatten (.inf f))).toInst 0 := by
   funext i
   by_cases hi : 0 ≤ i ∧ ∃ N, i < (f.take N).flatten.length
   · obtain ⟨h₀, N, hN⟩ := hi
     have hp : i.toNat < (f.take N).flatten.length := by omega
     rw [show i = (i.toNat : ℤ) by omega, hv N _ hp, toInst_flatten_inf f hp]
-  · rw [Option.not_isSome_iff_eq_none.mp (fun h => hi ((hd i).mp h)),
+  · rw [Option.not_isSome_iff_eq_none.mp (fun h => hi (hd i h)),
       Option.not_isSome_iff_eq_none.mp fun h =>
         hi ((inDom_flatten_inf_iff f i).mp ((isSome_toInst _ _ _).mp h))]
 
@@ -166,20 +166,20 @@ theorem inDom_reverse_flatten_inf_iff (f : ωSequence (List α)) (i : ℤ) :
   rw [← isSome_toInst, toInst_reverse, isSome_toInst, inDom_flatten_inf_iff]
   simp only [flatten_take_reverse, Left.nonneg_neg_iff]
 
-/-- A partial map with the values and positions of `toInst_reverse_flatten_inf` and
-`inDom_reverse_flatten_inf_iff` is the instance of the left-infinite concatenation of `f` at the
+/-- A partial map with the values of `toInst_reverse_flatten_inf` and with positions among those
+of `inDom_reverse_flatten_inf_iff` is the instance of the left-infinite concatenation of `f` at the
 time `negFlattenTime f`. -/
 theorem eq_toInst_reverse_flatten_inf {f : ωSequence (List α)} {F : ℤ → Option α}
     (hv : ∀ N p : ℕ, p < ((f.take N).map List.reverse).flatten.length →
       F (-p) = ((f.take N).map List.reverse).flatten[p]?)
-    (hd : ∀ i, (F i).isSome ↔ i ≤ 0 ∧ ∃ N, -i < ((f.take N).map List.reverse).flatten.length) :
+    (hd : ∀ i, (F i).isSome → i ≤ 0 ∧ ∃ N, -i < ((f.take N).map List.reverse).flatten.length) :
     F = (negFlatten f).toInst (negFlattenTime f) := by
   have key := eq_toInst_flatten_inf (f := ⟨fun k => (f k).reverse⟩) (F := fun i => F (-i))
     (fun N p hp => by
       rw [flatten_take_reverse] at hp ⊢
       exact hv N p hp)
-    (fun i => by
-      simp only [hd, flatten_take_reverse, neg_nonpos, neg_neg])
+    (fun i h => by
+      simpa only [flatten_take_reverse, neg_nonpos, neg_neg] using hd (-i) h)
   funext i
   rw [toInst_reverse, ← key]
   simp only [neg_neg]
