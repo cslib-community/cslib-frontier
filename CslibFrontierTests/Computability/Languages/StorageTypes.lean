@@ -17,6 +17,7 @@ meta import CslibFrontier.Computability.Languages.Code.StorageTypes
 Runs the decision procedure of Theorem 9.3 (Jürgensen–Konstantinidis, p. 579) for the storage type
 finite state on a two-tape automaton whose relation is `{(aⁿ, aⁿ)}`: its intersection with
 `(even length) × (odd length)` is empty, and its intersection with `(even) × (even)` is not.
+Also runs membership through emptiness and back (remark after Definition 9.1, p. 578).
 -/
 
 set_option linter.privateModule false
@@ -48,5 +49,18 @@ instance (r : Bool) : DecidablePred (· ∈ (parity r).accept) := fun b =>
 
 #guard !@decide _ (decidableTuplesInterPiEqEmpty emptinessDeciderFiniteState alternate
   fun _ : Fin 2 => parity false)
+
+/-! Membership from emptiness (remark after Definition 9.1, p. 578). -/
+
+#guard @decide _ (membershipDeciderOfEmptinessDecider emptinessDeciderFiniteState alternate
+  [(0, ()), (1, ())])
+
+#guard !@decide _ (membershipDeciderOfEmptinessDecider emptinessDeciderFiniteState alternate
+  [(0, ())])
+
+/-! Emptiness from membership, round trip. -/
+
+#guard !@decide _ (emptinessDeciderOfMembershipDecider
+  (membershipDeciderOfEmptinessDecider emptinessDeciderFiniteState) alternate)
 
 end CslibFrontierTests.StorageTypes

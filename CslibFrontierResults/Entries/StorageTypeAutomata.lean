@@ -19,7 +19,8 @@ register_result "storage-type-automaton-decidability" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definition 9.1; Theorems 9.3 and 9.4 (any abstract storage type, as computable \
+      theorem := "Definition 9.1 and the equivalence of membership and emptiness after it; \
+        Theorems 9.3 and 9.4 (any abstract storage type, as computable \
         reductions from an emptiness decider); Table 9.2: the storage type finite state has \
         decidable emptiness",
       locator := "Vol. 1, Ch. 8, §9, pp. 578–580" }
@@ -29,7 +30,9 @@ register_result "storage-type-automaton-decidability" where
     Cslib.Language.StorageType.Automaton.accepts_inter
   ]
   corollaries := [
-    Cslib.Language.StorageType.accepts_eq_empty_iff_guessDFA
+    Cslib.Language.StorageType.accepts_eq_empty_iff_guessDFA,
+    Cslib.Language.StorageType.accepts_wordDFA,
+    Cslib.Language.StorageType.Automaton.accepts_eq_empty_iff_eraseReads
   ]
   review := .recorded
   scope := "An abstract storage type (Cslib.Language.StorageType, p. 578) has configurations with \
@@ -58,8 +61,12 @@ register_result "storage-type-automaton-decidability" where
     multitape-automaton-dependence-decidability covers Theorems 9.3 and 9.4 for finite-state \
     storage in another automaton model (Mathlib NFAs over TapeAction n α); no bridge between the \
     two models is proved. The chapter cites [62] (not consulted) and gives no proofs; the proofs \
-    are original. The membership problem is defined but its equivalence with emptiness (p. 578, \
-    cited to [62]) is not proved. Not covered: the families of the finite-state row of Table 9.2 \
+    are original. The equivalence of the membership and the emptiness problem (p. 578, cited to \
+    [62]) is proved in both directions as computable reductions: \
+    membershipDeciderOfEmptinessDecider (product with the DFA of the word, accepts_wordDFA) \
+    and emptinessDeciderOfMembershipDecider (erase all input reads and ask for the empty word, \
+    Automaton.accepts_eq_empty_iff_eraseReads); \
+    both proofs are original. Not covered: the families of the finite-state row of Table 9.2 \
     (𝓛_3-ps, 𝓛_4-ps, 𝓛_pₙ, 𝓛_iₙ, 𝓛_oₙ, 𝓛_sₙ, 𝓛_b, 𝓛_h, 𝓛_u, 𝓛_solid, 𝓛_interₙ): no ω_D automaton \
     is given for any of them here; the storage types pushdown, stack, iterated pushdowns and \
     reversal-bounded counters; the stack row of Table 9.2; and Example 9.1."
