@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Prod
-import Mathlib.Tactic.Order
 
 /-!
 # A semi-reducible negative loop rules out dynamic controllability
@@ -95,19 +94,6 @@ private structure Plays (N : STNU V K G) (Ω : Set (K → G)) (π : T →+ G) (d
   map_dur : ∀ d, π (dur d) = d
   not_seen : ∀ {s t : T} {w : G}, r.Guard w → π t ≤ π s + w → ¬ r'.Seen s t
   meets : ∀ {ω}, ω ∈ Ω → ∀ i j, (π (σ ω j) : WithTop G) ≤ π (σ ω i) + N.req i j
-
-omit [AddCommGroup T] [IsOrderedAddMonoid T] in
-private theorem Reaction.Seen.of_lt {s t : T} (h : s < t) : r.Seen s t := by
-  cases r <;> simp [Seen, h, h.le]
-
-omit [AddCommGroup T] [IsOrderedAddMonoid T] in
-private theorem Reaction.Seen.le {s t : T} (h : r.Seen s t) : s ≤ t := by
-  cases r <;> simp only [Seen] at h <;> order
-
-omit [AddCommGroup T] [IsOrderedAddMonoid T] in
-private theorem Reaction.Seen.mono {s s' t t' : T} (h : r.Seen s t) (hs : s' ≤ s) (ht : t ≤ t') :
-    r.Seen s' t' := by
-  cases r <;> simp only [Seen] at h ⊢ <;> order
 
 private theorem Reaction.Guard.not_seen {s t w : G} (hw : r.Guard w) (h : t ≤ s + w) :
     ¬ r.Seen s t := by
