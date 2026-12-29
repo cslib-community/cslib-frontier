@@ -8,10 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceSeparations
-import CslibFrontier.Probability.SmallBias.InnerProductSupport
 
 /-!
-# Collected results: stable influences, pseudorandomness separations, and `supp(IP_n)` bias
+# Collected results: stable influences and pseudorandomness separations
 -/
 
 register_result "odonnell-stable-influence-random-and-junta" where
@@ -61,19 +60,3 @@ register_result "odonnell-pseudorandomness-separations" where
     influences imply (√(ε / (1 - δ)^(k - 1)), k)-regularity. (g) For 0 ≤ ε, (ε, 1)-small stable \
     influences are equivalent to (√ε, 1)-regularity. (h) A monotone (ε, 1)-regular Boolean \
     function is ε-regular and has ε-small influences."
-
-register_result "odonnell-inner-product-support-bias" where
-  title := "Exact small-bias threshold of the uniform distribution on supp(IP_n)"
-  topic := "analysis of Boolean functions"
-  sources := [
-    { paper := ODonnell2014, theorem := "Exercise 6.7",
-      locator := "arXiv:2105.10386v1, §6.6, printed p. 164" }
-  ]
-  theorems := [
-    Cslib.BitString.abs_bias_uniformInnerProductSupport,
-    Cslib.BitString.isSmallBias_uniformInnerProductSupport_iff
-  ]
-  scope := "For every positive m (dimension n = 2m), the uniform PMF on the nonempty support \
-    {z : BitString (m + m) | fstBits z ⬝ᵥ sndBits z = true} of IP_{2m} has exact bias magnitude \
-    2^(-m) / (1 - 2^(-m)) at every nonempty subset S, and hence is ε-biased if and only if \
-    2^(-m) / (1 - 2^(-m)) ≤ ε."
