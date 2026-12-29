@@ -14,6 +14,7 @@ public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
+import CslibFrontier.Foundations.BooleanAnalysis.SpectralLp
 import CslibFrontier.Foundations.BooleanAnalysis.SpectrumObstructions
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -220,25 +221,23 @@ theorem exists_stableInfluence_ge_of_dependsOn {f : (ι → Bool) → Bool} {J :
       rw [fourierCoeff_eq_zero_of_dependsOn hdepF fun hsub => hi (hsub (mem_filter.1 hS).right)]
       ring, ← totalStableInfluence_eq_sum_stableInfluence, totalStableInfluence_eq_sum]
   have hvar : (1 / 2 : ℝ) ^ (k - 1) ≤ 𝔼 x, (F x - 𝔼 y, F y) ^ 2 := by
-    rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq, show ∑ S with S ≠ ∅, fourierCoeff F S ^ 2 =
-        1 - (𝔼 x, signVal (f x)) ^ 2 by
-      rw [← sum_fourierCoeff_sq_signVal f, ← sum_erase_add _ _ (mem_univ ∅), fourierCoeff_empty,
-        filter_ne']
-      ring, expect_signVal_eq_restrict hdep]
+    rw [show 𝔼 x, (F x - 𝔼 y, F y) ^ 2 = 1 - (𝔼 x, signVal (f x)) ^ 2 from
+      expect_sub_expect_sq_signVal f, expect_signVal_eq_restrict hdep]
     obtain ⟨x, y, hxy⟩ := hnc
     have hncJ : ∃ a b : J → Bool,
         f (fun i => if hi : i ∈ J then a ⟨i, hi⟩ else false) ≠
           f (fun i => if hi : i ∈ J then b ⟨i, hi⟩ else false) :=
       ⟨fun i => x i.val, fun i => y i.val, fun h => hxy <|
-        (hdep fun i hi => by have hiJ : i ∈ J := hi; simp [hiJ]).trans
-          (h.trans (hdep fun i hi => by have hiJ : i ∈ J := hi; simp [hiJ]).symm)⟩
+        (hdep fun i hi => by simp [Finset.mem_coe.1 hi]).trans
+          (h.trans (hdep fun i hi => by simp [Finset.mem_coe.1 hi]).symm)⟩
     have h1 := variance_ge_of_nonconst hncJ
     rw [Fintype.card_coe] at h1
     exact (pow_le_pow_of_le_one (by norm_num) (by norm_num) (show #J - 1 ≤ k - 1 by omega)).trans h1
   have htotal : (1 / 2 - δ / 2) ^ (k - 1) ≤ ∑ i ∈ J, stableInfluence (1 - δ) i F := by
     rw [hsumJ]
     calc (1 / 2 - δ / 2) ^ (k - 1)
-        = (1 - δ) ^ (k - 1) * (1 / 2 : ℝ) ^ (k - 1) := by rw [← mul_pow]; congr 1; ring
+        = (1 - δ) ^ (k - 1) * (1 / 2 : ℝ) ^ (k - 1) := by
+          rw [show (1 / 2 - δ / 2 : ℝ) = (1 - δ) * (1 / 2) by ring, mul_pow]
       _ ≤ (1 - δ) ^ (k - 1) * 𝔼 x, (F x - 𝔼 y, F y) ^ 2 :=
           mul_le_mul_of_nonneg_left hvar (pow_nonneg (by linarith) _)
       _ ≤ ∑ S, (#S : ℝ) * (1 - δ) ^ (#S - 1) * fourierCoeff F S ^ 2 := by
@@ -427,58 +426,32 @@ private theorem fourierCoeff_xor_tail {n : ℕ} (g : (Fin n → Bool) → Bool)
         fourierCoeff (fun y => signVal (g y))
           (S.preimage Fin.succ (Fin.succ_injective n).injOn)
       else 0 := by
-  let e : (Fin (n + 1) → Bool) ≃ Bool × (Fin n → Bool) :=
-    { toFun := fun x => (x 0, Fin.tail x)
-      invFun := fun p => Fin.cons p.fst p.snd
-      left_inv := fun x => Fin.cons_self_tail x
-      right_inv := fun ⟨b, y⟩ => by simp }
   let T : Finset (Fin n) := S.preimage Fin.succ (Fin.succ_injective n).injOn
   have hchi (b : Bool) (y : Fin n → Bool) :
       chi ℝ S (Fin.cons b y) = (if 0 ∈ S then signVal b else 1) * chi ℝ T y := by
     rw [chi, chi]
     by_cases h0 : 0 ∈ S
-    · rw [ite_eq_left h0]
-      have hsplit : S = insert 0 (T.map ⟨Fin.succ, Fin.succ_injective n⟩) := by
+    · have hsplit : S = insert 0 (T.map (Fin.succEmb n)) := by
         ext i
         cases i using Fin.cases with
         | zero => simp [h0]
         | succ j => simp [T]
-      have h0not : (0 : Fin (n + 1)) ∉ T.map ⟨Fin.succ, Fin.succ_injective n⟩ := by simp
-      rw [hsplit, prod_insert h0not, prod_map]
+      rw [ite_eq_left h0, hsplit, prod_insert (by simp), prod_map]
       congr 1
       cases b <;> norm_num
-    · rw [ite_eq_right h0, one_mul]
-      have hsplit : S = T.map ⟨Fin.succ, Fin.succ_injective n⟩ := by
+    · have hsplit : S = T.map (Fin.succEmb n) := by
         ext i
         cases i using Fin.cases with
         | zero => simp [h0]
         | succ j => simp [T]
-      rw [hsplit, prod_map]
+      rw [ite_eq_right h0, one_mul, hsplit, prod_map]
       exact prod_congr rfl fun j _ => by simp
-  rw [fourierCoeff]
-  have heq := (Fintype.expect_equiv e
-    (fun x : Fin (n + 1) → Bool => signVal (x 0 ^^ g (Fin.tail x)) * chi ℝ S x)
-    (fun p : Bool × (Fin n → Bool) =>
-      signVal (p.fst ^^ g p.snd) * chi ℝ S (Fin.cons p.fst p.snd))
-    fun x => by simp [e]).trans
-    (Fintype.expect_prod_type _)
-  rw [heq]
-  dsimp only
-  simp_rw [hchi, signVal_xor]
+  rw [fourierCoeff, Fin.expect_univ_cons_bool]
+  simp only [Fin.cons_zero, Fin.tail_cons, signVal_xor, signVal_false, signVal_true, hchi]
   by_cases h0 : 0 ∈ S
-  · simp only [h0, ↓reduceIte]
-    have hstep (b : Bool) :
-        𝔼 y : Fin n → Bool, signVal b * signVal (g y) * (signVal b * chi ℝ T y) =
-          fourierCoeff (fun y => signVal (g y)) T := by
-      rw [fourierCoeff]
-      refine expect_congr rfl fun y _ => ?_
-      calc signVal b * signVal (g y) * (signVal b * chi ℝ T y)
-          = (signVal b * signVal b) * (signVal (g y) * chi ℝ T y) := by ring
-        _ = signVal (g y) * chi ℝ T y := by rw [signVal_mul_self, one_mul]
-    simp_rw [hstep, Fintype.expect_const]
-    rfl
-  · simp only [h0, ↓reduceIte, one_mul, Fintype.expect_bool, signVal_false, signVal_true,
-      neg_mul, expect_neg_distrib]
+  · simp only [h0, ↓reduceIte, one_mul, neg_mul, mul_neg, neg_neg, fourierCoeff]
+    ring
+  · simp only [h0, ↓reduceIte, one_mul, neg_mul, expect_neg_distrib]
     ring
 
 /-- **Exercise 6.5(d), exact identity** [O'Donnell, Exercise 6.5(d)][ODonnell2014]: for
@@ -614,27 +587,8 @@ Boolean function that is `(ε, 1)`-regular is `ε`-regular. -/
 theorem isFourierRegular_of_monotone_of_abs_fourierCoeff_singleton_le {ε : ℝ}
     {f : (ι → Bool) → Bool} (hf : Monotone f)
     (hreg : ∀ i, |fourierCoeff (fun x => signVal (f x)) {i}| ≤ ε) :
-    IsFourierRegular ε (fun x => signVal (f x)) := by
-  intro S hS
-  obtain ⟨i, hi⟩ := hS
-  have hderiv : fourierCoeff (fun x => signVal (f x)) S =
-      fourierCoeff (derivative i (fun x => signVal (f x))) (S.erase i) := by
-    rw [fourierCoeff_derivative, ite_eq_right (notMem_erase i S), insert_erase hi]
-  have hsing : 𝔼 x, derivative i (fun y => signVal (f y)) x =
-      fourierCoeff (fun x => signVal (f x)) {i} := by
-    rw [← fourierCoeff_empty, fourierCoeff_derivative, ite_eq_right (notMem_empty i),
-      insert_empty_eq]
-  rw [hderiv, fourierCoeff]
-  calc |𝔼 x, derivative i (fun y => signVal (f y)) x * chi ℝ (S.erase i) x|
-      ≤ 𝔼 x, |derivative i (fun y => signVal (f y)) x * chi ℝ (S.erase i) x| :=
-        abs_expect_le _ _
-    _ = 𝔼 x, derivative i (fun y => signVal (f y)) x := by
-        refine expect_congr rfl fun x _ => ?_
-        rw [abs_mul, abs_chi, mul_one,
-          abs_of_nonneg (derivative_signVal_nonneg_of_monotone hf i x)]
-    _ = fourierCoeff (fun x => signVal (f x)) {i} := hsing
-    _ ≤ |fourierCoeff (fun x => signVal (f x)) {i}| := le_abs_self _
-    _ ≤ ε := hreg i
+    IsFourierRegular ε (fun x => signVal (f x)) := fun _ ⟨i, hi⟩ =>
+  (abs_fourierCoeff_le_singleton_of_monotone hf hi).trans ((le_abs_self _).trans (hreg i))
 
 /-! ### Boundary witnesses -/
 

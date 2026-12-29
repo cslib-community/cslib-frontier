@@ -136,16 +136,8 @@ theorem stableInfluence_one (i : ι) (f : (ι → Bool) → ℝ) :
 /-- At `ρ = 0` the stable influence of `i` equals `f̂({i}) ^ 2`. -/
 theorem stableInfluence_zero (i : ι) (f : (ι → Bool) → ℝ) :
     stableInfluence 0 i f = fourierCoeff f {i} ^ 2 := by
-  rw [stableInfluence_eq_sum, sum_eq_single {i}]
-  · simp
-  · intro S hS hne
-    have hi : i ∈ S := (mem_filter.1 hS).right
-    have hgt : 1 < #S := by
-      have hsub : {i} ⊂ S := Finset.ssubset_iff_subset_ne.2 ⟨singleton_subset_iff.2 hi, hne.symm⟩
-      simpa using card_lt_card hsub
-    rw [zero_pow (by omega), zero_mul]
-  · intro h
-    exact absurd (mem_filter.2 ⟨mem_univ ({i} : Finset ι), mem_singleton_self i⟩) h
+  rw [stableInfluence, noiseStability_zero, ← fourierCoeff_empty, fourierCoeff_derivative,
+    ite_eq_right (notMem_empty i), insert_empty_eq]
 
 /-- Stable influences at a nonnegative rate are nonnegative. -/
 theorem stableInfluence_nonneg {ρ : ℝ} (hρ : 0 ≤ ρ) (i : ι) (f : (ι → Bool) → ℝ) :

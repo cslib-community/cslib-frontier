@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
+import CslibFrontier.Probability.BitString.Density
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -57,9 +58,9 @@ open scoped BigOperators
 /-- For every `m > 0`, the support of `IP_{2m}` is nonempty (witnessed by the string with only
 coordinates `0` and `m` set to `true`). -/
 theorem nonempty_innerProductSupport {m : ℕ} (hm : 0 < m) :
-    Nonempty {z : BitString (m + m) // fstBits z ⬝ᵥ sndBits z = true} := by
+    (univ.filter fun z : BitString (m + m) => fstBits z ⬝ᵥ sndBits z = true).Nonempty := by
   let z : BitString (m + m) := fun i => decide (i.val = 0 ∨ i.val = m)
-  refine ⟨⟨z, ?_⟩⟩
+  refine ⟨z, mem_filter.2 ⟨mem_univ z, ?_⟩⟩
   have hdot : fstBits z ⬝ᵥ sndBits z =
       ∑ i : Fin m, (fstBits z i * sndBits z i) := rfl
   rw [hdot, sum_eq_single (⟨0, hm⟩ : Fin m)]
@@ -75,9 +76,9 @@ theorem nonempty_innerProductSupport {m : ℕ} (hm : 0 < m) :
 /-- The uniform probability distribution on the support of `IP_{2m}` (`0 < m`)
 [O'Donnell, Exercise 6.7][ODonnell2014]. -/
 noncomputable def uniformInnerProductSupport (m : ℕ) (hm : 0 < m) : PMF (BitString (m + m)) :=
-  letI : Nonempty {z : BitString (m + m) // fstBits z ⬝ᵥ sndBits z = true} :=
-    nonempty_innerProductSupport hm
-  (PMF.uniformOfFintype {z : BitString (m + m) // fstBits z ⬝ᵥ sndBits z = true}).map Subtype.val
+  PMF.uniformOfFinset
+    (univ.filter fun z : BitString (m + m) => fstBits z ⬝ᵥ sndBits z = true)
+    (nonempty_innerProductSupport hm)
 
 /-- The average of `bitVal ℝ ∘ IP_{2m}` is `(1 - 2⁻ᵐ) / 2`. -/
 private theorem expect_bitVal_dotProduct (m : ℕ) :
@@ -94,17 +95,6 @@ private theorem expect_bitVal_dotProduct (m : ℕ) :
     simp [dotProduct, Bool.mul_eq_and]
   simp only [notMem_empty, decide_false, hzero, signVal_false]
 
-/-- Summing over `{z // f z = true}` equals summing `bitVal ℝ (f z) * g z` over all `z`. -/
-private theorem sum_subtype_eq_sum_bitVal_mul {α : Type*} [Fintype α] (f : α → Bool) (g : α → ℝ) :
-    ∑ z : {z : α // f z = true}, g z.val = ∑ z : α, bitVal ℝ (f z) * g z := by
-  have hbij : ∑ z : {z : α // f z = true}, g z.val = ∑ z with f z = true, g z :=
-    sum_bij (fun z _ => z.val) (fun z _ => mem_filter.2 ⟨mem_univ _, z.property⟩)
-      (fun _ _ _ _ h => Subtype.ext h)
-      (fun z hz => ⟨⟨z, (mem_filter.1 hz).right⟩, mem_univ _, rfl⟩) (fun _ _ => rfl)
-  rw [hbij, sum_filter]
-  refine sum_congr rfl fun z _ => ?_
-  cases f z <;> simp
-
 /-- **Exact bias of the uniform distribution on `supp(IP_{2m})`**
 [O'Donnell, Exercise 6.7][ODonnell2014]: for every `m > 0` and every nonempty `S`,
 `|bias (uniformInnerProductSupport m hm) S| = 2⁻ᵐ / (1 - 2⁻ᵐ)`. -/
@@ -112,37 +102,31 @@ theorem abs_bias_uniformInnerProductSupport {m : ℕ} (hm : 0 < m) {S : Finset (
     (hS : S.Nonempty) :
     |bias (uniformInnerProductSupport m hm) S| =
       (1 / (2 : ℝ) ^ m) / (1 - 1 / (2 : ℝ) ^ m) := by
-  let P : BitString (m + m) → Prop := fun z => fstBits z ⬝ᵥ sndBits z = true
-  have : Nonempty {z : BitString (m + m) // P z} := nonempty_innerProductSupport hm
-  have hbias : bias (uniformInnerProductSupport m hm) S =
-      𝔼 z : {z : BitString (m + m) // P z}, chi ℝ S z.val := by
-    rw [uniformInnerProductSupport, bias_uniformOfFintype_map]
-  rw [hbias, Fintype.expect_eq_sum_div_card]
-  have hnum : ∑ z : {z : BitString (m + m) // P z}, chi ℝ S z.val =
-      ∑ z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z) * chi ℝ S z :=
-    sum_subtype_eq_sum_bitVal_mul (fun z => fstBits z ⬝ᵥ sndBits z) (chi ℝ S)
-  have hden : (Fintype.card {z : BitString (m + m) // P z} : ℝ) =
-      ∑ z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z) := by
-    have hcard : (Fintype.card {z : BitString (m + m) // P z} : ℝ) =
-        ∑ z : {z : BitString (m + m) // P z}, (1 : ℝ) := by simp
-    rw [hcard, sum_subtype_eq_sum_bitVal_mul (fun z => fstBits z ⬝ᵥ sndBits z) (fun _ => (1 : ℝ))]
-    simp
-  rw [hnum, hden]
-  have hratio : (∑ z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z) * chi ℝ S z) /
-      (∑ z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z)) =
-      fourierCoeff (fun z => bitVal ℝ (fstBits z ⬝ᵥ sndBits z)) S /
-        𝔼 z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z) := by
-    rw [fourierCoeff, Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card]
-    have hcard_ne : (Fintype.card (BitString (m + m)) : ℝ) ≠ 0 := by positivity
-    field_simp
-  rw [hratio, fourierCoeff_bitVal_of_nonempty _ hS, expect_bitVal_dotProduct, abs_div, abs_div,
-    abs_neg, abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits, abs_two]
+  let A : Finset (BitString (m + m)) :=
+    univ.filter fun z : BitString (m + m) => fstBits z ⬝ᵥ sndBits z = true
+  let c : ℝ := (2 : ℝ) ^ (m + m) / (#A : ℝ)
+  have hdens : density (uniformInnerProductSupport m hm) =
+      fun z => c * bitVal ℝ (fstBits z ⬝ᵥ sndBits z) := by
+    rw [uniformInnerProductSupport, density_uniformOfFinset]
+    funext z
+    simp only [uniformDensity, uniformMass, A, c, Fintype.card_fin, mem_filter, mem_univ,
+      true_and]
+    cases fstBits z ⬝ᵥ sndBits z <;> simp [div_eq_mul_inv]
+  have hc_mul : c * 𝔼 z : BitString (m + m), bitVal ℝ (fstBits z ⬝ᵥ sndBits z) = 1 := by
+    have h0 := fourierCoeff_density (uniformInnerProductSupport m hm) ∅
+    rw [hdens, fourierCoeff_const_mul, fourierCoeff_empty, bias_empty] at h0
+    exact h0
   have hpos : (0 : ℝ) < 1 - 1 / (2 : ℝ) ^ m := by
     have h2 : (1 : ℝ) < (2 : ℝ) ^ m := by
       exact_mod_cast (show 1 < 2 ^ m from Nat.one_lt_two_pow hm.ne')
     rw [sub_pos, div_lt_one (by positivity)]
     exact h2
-  rw [abs_of_pos (div_pos hpos two_pos)]
+  have hc : c = ((1 - 1 / (2 : ℝ) ^ m) / 2)⁻¹ := by
+    rw [expect_bitVal_dotProduct] at hc_mul
+    exact eq_inv_of_mul_eq_one_left hc_mul
+  rw [← fourierCoeff_density, hdens, fourierCoeff_const_mul, fourierCoeff_bitVal_of_nonempty _ hS,
+    hc, abs_mul, abs_inv, abs_of_pos (div_pos hpos two_pos), abs_div, abs_neg,
+    abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits, abs_two]
   field_simp
 
 /-- **Exact small-bias threshold of `supp(IP_{2m})`**

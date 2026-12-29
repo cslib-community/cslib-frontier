@@ -29,9 +29,9 @@ register_result "odonnell-stable-influence-random-and-junta" where
     coordinate i and every δ ≠ 2 (in particular δ ∈ [0, 1]) satisfy \
     𝔼_f Inf_i^(1 - δ)[f] = (1 - δ/2)^n / (2 - δ) (using expect_fourierCoeff_signVal_sq from \
     SpectrumObstructions). \
-    Exercise 6.3: every nonconstant Boolean function f : (ι → Bool) → Bool depending on a set J \
-    of at most k coordinates (DependsOn f J, #J ≤ k) has some i ∈ J with \
-    Inf_i^(1 - δ)[f] ≥ (1/2 - δ/2)^(k - 1) / k for every δ ∈ [0, 1]."
+    Exercise 6.3: for every δ ∈ [0, 1], every nonconstant Boolean function f : (ι → Bool) → Bool \
+    depending on a set J of at most k coordinates (DependsOn f J, #J ≤ k) has some i ∈ J with \
+    Inf_i^(1 - δ)[f] ≥ (1/2 - δ/2)^(k - 1) / k."
 
 register_result "odonnell-pseudorandomness-separations" where
   title := "Comparisons and separations between regularity, small influences, and stable influences"
@@ -57,10 +57,10 @@ register_result "odonnell-pseudorandomness-separations" where
     influences for any ε < 1/2. (c) On any nonempty cube, full parity has ((1 - δ)^(n - 1), δ)- \
     small stable influences yet is not ε-regular for any ε < 1. (d–e) For \
     f(x) = x_0 Maj_{2m+1}(x'), Inf_0^(1 - δ)[f] = Stab_{1 - δ}[Maj_{2m+1}] ≥ 1 - √δ for \
-    δ ∈ [0, 1], while f is 1 / √(2m + 1)-regular. (f) (ε, δ)-small stable influences imply \
-    (√(ε / (1 - δ)^(k - 1)), k)-regularity. (g) For 0 ≤ ε, (ε, 1)-small stable influences are \
-    equivalent to (√ε, 1)-regularity. (h) A monotone (ε, 1)-regular Boolean function is ε-regular \
-    and has ε-small influences."
+    δ ∈ [0, 1], while f is 1 / √(2m + 1)-regular. (f) For 0 ≤ δ < 1, (ε, δ)-small stable \
+    influences imply (√(ε / (1 - δ)^(k - 1)), k)-regularity. (g) For 0 ≤ ε, (ε, 1)-small stable \
+    influences are equivalent to (√ε, 1)-regularity. (h) A monotone (ε, 1)-regular Boolean \
+    function is ε-regular and has ε-small influences."
 
 register_result "odonnell-inner-product-support-bias" where
   title := "Exact small-bias threshold of the uniform distribution on supp(IP_n)"
