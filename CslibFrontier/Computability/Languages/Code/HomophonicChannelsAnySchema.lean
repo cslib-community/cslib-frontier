@@ -47,9 +47,11 @@ right-infinite word schemata. This file extends it to left-infinite (`η = -ω`)
 * Theorem 5.2 for `η = ζ`: `Homophonic.isZetaUniquelyDecodable_iff_exists_isZetaCorrecting` and
   `Homophonic.IsZetaUniquelyDecodable.isZetaCorrecting_generated`, proved directly.
 
-The relations are assumed non-erasing (`[] ∉ f a`) where infinite schemata are concerned, as in
-HomophonicChannels; the source has `f ⊆ X × Y⁺` in Definition 5.2 and Theorem 5.2. The proofs
-for `η = -ω` and `η = ζ` are original adaptations of the source's proof of Theorem 5.2.
+In Theorem 5.2 and in `𝒫₀` the relations are assumed non-erasing (`[] ∉ f a`), as in
+HomophonicChannels; the bridge theorems `FullChannel.outputs_toChannel_generated` and
+`FullChannel.isNegOmegaCorrecting_generated_iff` need no such assumption. The source has
+`f ⊆ X × Y⁺` in Definition 5.2 and Theorem 5.2. The proofs for `η = -ω` and `η = ζ` are original
+adaptations of the source's proof of Theorem 5.2.
 
 ## References
 
