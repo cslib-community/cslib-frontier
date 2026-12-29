@@ -116,7 +116,7 @@ open DolevStrong (MultiSyncSigIn MultiSyncSigBackQ MultiSyncSigWordState fMultiS
 open DolevStrong.MultiSyncSigWordState (getSession onInput onBackdoor)
 open ProbOracleComp (runWith runWith_bind runWith_query runWith_pure runWith_map runWith_sample
   simulate_bind simulate_mapM simulate_sample simulate_pure simulate_query)
-open Turing.MultiTapeTM (sortedFinsetList sum_sortedFinsetList_eq)
+open Turing.MultiTapeTM (length_sortedFinsetList)
 open scoped NNReal BigOperators
 
 /-! ### 1. Exact concrete query and call budgets -/
@@ -124,29 +124,13 @@ open scoped NNReal BigOperators
 private def emptyBoundedKeys (S : WordSignatureScheme) (n κ : ℕ) : SyncSigBoundedKeys S n κ :=
   ⟨fun _ => ⟨[], []⟩, fun _ => ⟨Nat.zero_le _, Nat.zero_le _⟩⟩
 
-private theorem length_sortedFinsetList {α : Type} (enc : α ↪ List Bool) (s : Finset α) :
-    (sortedFinsetList enc s).length = s.card := by
-  simpa using sum_sortedFinsetList_eq enc s (fun _ => (1 : ℕ))
-
-private theorem signRoundBatch_empty {n : ℕ} (S : WordSignatureScheme) (sender i : Fin n)
-    (sk : List Bool) (pks : Fin n → Option (List Bool)) :
-    signRoundBatch S sender i sk 0 pks ∅ ∅ = pure ∅ := by
-  have hs : sortedFinsetList (encSyncSigChain n) ∅ = [] :=
-    List.eq_nil_iff_forall_not_mem.mpr fun _ ha => by simp at ha
-  simp [signRoundBatch, signRoundBatchM, validSendList, assembleSignedBatch,
-    show validSendChains S sender i 0 pks ∅ ∅ = ∅ from Finset.filter_empty _, hs]
-
 /-- Exact `(n - C.card) * qK` coin-call bound for `sampleHonestKeysBounded`. -/
 theorem isQueryBounded_sampleHonestKeysBounded (S : WordSignatureScheme) (n κ qK : ℕ)
     (C : Finset (Fin n)) (hK : OracleComp.IsQueryBounded (S.keyGen κ) qK) :
     OracleComp.IsQueryBounded (sampleHonestKeysBounded S n κ C) ((n - C.card) * qK) := by
   refine (OracleComp.isCostBounded_map_iff SyncSigBoundedKeys.keys _ _).mp ?_
   rw [keys_map_sampleHonestKeysBounded]
-  refine (OracleComp.isCostBounded_pi_sum (c := fun i => if i ∈ C then 0 else qK) fun i => ?_).mono
-    (by simp [Finset.sum_ite, Finset.filter_notMem_eq_sdiff, Finset.card_sdiff, Fintype.card_fin])
-  split_ifs
-  · exact .pure _ _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hK
+  exact isQueryBounded_sampleHonestKeys S n κ qK C hK
 
 /-- Total raw adversary-injected packets buffered across active sessions of `multiSyncSigSim`. -/
 @[expose] def MultiSyncSigSimState.bufferedCount {S : WordSignatureScheme} {n κ : ℕ}
@@ -225,14 +209,6 @@ theorem isExtQueryBounded_multiSyncSigProtocol :
     (multiSyncSigProtocol S n rounds cap msgCap κ C).IsExtQueryBounded 0 := fun _ _ =>
   multiSyncSigProtocol_handle_eq .. ▸ ProbOracleComp.IsQueryBounded.sample _
 
-private theorem isCostBounded_poll (m : ℕ) (cc : ℕ → ℕ) :
-    OracleComp.IsCostBounded (Sum.elim cc (fun _ => 1)) (pollSyncSigParties m) m :=
-  (OracleComp.isCostBounded_pi (cost := Sum.elim cc (fun _ => 1)) (c := 1) fun j =>
-    (OracleComp.isCostBounded_map_iff extractSyncSigPartyView _ _).mpr
-      (OracleComp.IsCostBounded.query
-        (spec := probOracleSpec (netSpec (SyncSigIdealQ m) (SyncSigIdealR m)))
-        (cost := Sum.elim cc (fun _ => 1)) (.inr (.inr (.inspectParty j))))).mono (mul_one m).le
-
 private theorem isCostBounded_liftSim {b : ℕ} {α : Type} (k : MultiBCSid n) (cc : ℕ → ℕ)
     {p : ProbOracleComp (netSpec (SyncSigIdealQ n) (SyncSigIdealR n)) α}
     (hp : OracleComp.IsCostBounded (Sum.elim cc (fun _ => 1)) p b) :
@@ -260,7 +236,9 @@ private theorem isCostBounded_multiSyncSigSim_inactive_handle (cc : ℕ → ℕ)
     · split_ifs <;> exact .pure _ _
     · by_cases hi : i ∈ C
       · simp only [hi, Finset.ne_empty_of_mem hi, ↓reduceIte]
-        cases x <;> first | exact .pure _ _ | exact (isCostBounded_poll n cc).bind_pure
+        cases x <;> first | exact .pure _ _ |
+          exact (isCostBounded_pollSyncSigParties n (Sum.elim cc fun _ => 1) (c := 1)
+            fun _ => le_rfl).bind_pure.mono (mul_one n).le
       · simp [hi, OracleComp.IsCostBounded.pure]
     · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> try exact .pure _ _
       exact (OracleComp.IsCostBounded.query (cost := Sum.elim cc (fun _ => 1))
@@ -303,12 +281,13 @@ theorem isExtQueryBounded_multiSyncSigSim_handle (q : MultiSyncSigRealQ n)
     simpa [MultiSyncSigSimState.getSession, MultiSyncSigSimState.bufferedCount, assocWeightSum]
       using assocWeightSum_getD_le (fun _ (net : SyncNetState n (SyncSignedChain n)) =>
         ∑ j : Fin n, (net.injected j).card) st.sessions kp.1 { corrupt := C }
+  have hpoll := isCostBounded_pollSyncSigParties n (Sum.elim (fun _ => 0) fun _ => 1) (c := 1)
+    fun _ => le_rfl
   rcases kp.2 with ⟨⟨_⟩⟩ | ⟨i, x⟩ | (_ | _ | _ | _) <;>
     dsimp only [syncSigSim, StateT.run] <;> try exact .pure _ _
   · split_ifs <;> exact .pure _ _
   · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> try exact .pure _ _
-    cases x <;> first | exact .pure _ _ |
-      exact (isCostBounded_poll n (fun _ => 0)).bind_pure.mono (by omega)
+    cases x <;> first | exact .pure _ _ | exact hpoll.bind_pure.mono (by omega)
   · split_ifs <;> first | exact .pure _ _ |
       exact (ProbOracleComp.IsQueryBounded.query _).bind_pure.mono (by omega)
   · split_ifs <;> try exact .pure _ _
@@ -316,8 +295,7 @@ theorem isExtQueryBounded_multiSyncSigSim_handle (q : MultiSyncSigRealQ n)
     split_ifs <;> first | exact .pure _ 0 |
       exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
   · split_ifs <;> try exact .pure _ _
-    refine ((isCostBounded_poll n (fun _ => 0)).bind (m := st.bufferedCount + 1)
-      fun _ => ?_).mono (by omega)
+    refine (hpoll.bind (m := st.bufferedCount + 1) fun _ => ?_).mono (by omega)
     split_ifs <;> try exact .pure _ _
     refine ((OracleComp.IsCostBounded.mapM fun p _ => ProbOracleComp.IsQueryBounded.query
         (spec := netSpec (SyncSigIdealQ n) (SyncSigIdealR n))
