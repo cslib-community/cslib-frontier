@@ -2466,9 +2466,10 @@ end DolevStrongOfEUFCMATests
 ## Multi-Session EUF-CMA Dolev–Strong and `Profile.execCut` Tests (`#1212`, `#10521`)
 
 Strictly additive private tests covering all 42 new or promoted non-`Internal` public declarations
-(38 across `MultiWordOfEUFCMA`, `MultiWordOfEUFCMARealize`, and `MultiWordOfEUFCMAExecCut`, plus
-`protocolCap_fMultiBCWord_multiDSWordSim`, `syncSigSim_handle_keyTagged`,
-`length_syncSigProtocolStep_reply_le`, and `exists_multiSyncSigProtocol_sessionBounds`) across
+(37 across `MultiWordOfEUFCMA`, `MultiWordOfEUFCMARealize`, and `MultiWordOfEUFCMAExecCut`, plus
+`sum_sortedFinsetList_eq`, `protocolCap_fMultiBCWord_multiDSWordSim`,
+`syncSigSim_handle_keyTagged`, `length_syncSigProtocolStep_reply_le`, and
+`exists_multiSyncSigProtocol_sessionBounds`) across
 `n = 0, 1, 2, 3`, `t = 0, 1, n - 1`, `C = ∅`, `C = Finset.univ`, partial `C` with `C.card ≤ t`,
 sharp over-threshold rejections, `cap = 0`, arbitrary (unconstrained) caps, super-polynomial `2 ^ κ`
 caps, interleaved multi-session `(κ, z)`-scaling environments, a non-steady adversary witness, the
@@ -2762,10 +2763,9 @@ private def mActs1 : List (MultiDSSigFullNetQ 1) :=
 
 /-! ### Generic `replyCaps_multiDSHybrid_of_sessionBounds` and cap-free / `echoSig` non-vacuity -/
 
-/-- Direct instantiation of `repliesFitPost_multiDSHybrid_stepParty`,
-`replyCaps_multiDSHybrid_of_sessionBounds`, and `multiDSRoutedHybrid` on a stateless silent
-subroutine with `SQ = MultiBCSid 2`, `SR = Unit`, and arbitrary `cap, msgCap`. -/
-example (t : ℕ) (cap msgCap : ℕ → ℕ) (C : Finset (Fin 2)) (k : MultiBCSid 2) (i : Fin 2) :
+/-- Direct instantiation of `replyCaps_multiDSHybrid_of_sessionBounds` and `multiDSRoutedHybrid` on
+a stateless silent subroutine with `SQ = MultiBCSid 2`, `SR = Unit`, and arbitrary `cap, msgCap`. -/
+example (t : ℕ) (cap msgCap : ℕ → ℕ) (C : Finset (Fin 2)) :
     let subNet : WordPort (MultiBCSid 2) Unit := WordPort.ofDecoder (multiBCSidDecoder 2) .unit
     let P : Protocol 2 (MultiSyncSigIn 2) (SyncSigOut 2 (List Bool)) (MultiBCSid 2) Unit :=
       fun _ _ =>
@@ -2773,25 +2773,13 @@ example (t : ℕ) (cap msgCap : ℕ → ℕ) (C : Finset (Fin 2)) (k : MultiBCSi
         handle := fun | .inl _ => fun _ => pure (none, ()) | .inr _ => fun _ => pure ((), ()) }
     let Z : MEnv 2 (RoutedNetQ 2 (MultiBCInput 2) (MultiDSNetQ 2 ⊕ MultiBCSid 2))
         (RoutedNetR (BroadcastOutput (List Bool)) (DSNetR ⊕ Unit)) := fun _ _ => pure false
-    RepliesFitPost (P 0 C) WordInterface.empty
-        (WordInterface.protocol (multiSyncSigPartyPort 2) subNet) 0
-        (8 * (encDSHybridState 2 {}).length + 4)
-        (liftParty (((multiDSHybrid 2 t cap msgCap 0 C).handle (.inr (k, .stepParty i))).run [])) ()
-        (fun y _ => ∀ k', k' ≠ k → y.2.lookup k' = none) ∧
-      Computational.ReplyCap P WordInterface.empty (multiSyncSigPartyPort 2) subNet C
+    Computational.ReplyCap P WordInterface.empty (multiSyncSigPartyPort 2) subNet C
         (fun κ z => (multiDSRoutedHybrid t cap msgCap κ C (MultiBCSid 2) Unit).link (Z κ z)) ∧
       Computational.ReplyCap
         (fun κ set => (multiDSRoutedHybrid t cap msgCap κ set (MultiBCSid 2) Unit).comp (P κ set))
         WordInterface.empty (multiBCPartyPort 2)
         (WordPort.sum (multiBCPartyPort 2) (WordPort.sum (multiDSNetPort 2) subNet)) C Z := by
   intro subNet P Z
-  refine ⟨(repliesFitPost_multiDSHybrid_stepParty (P := P 0 C) (iI := WordInterface.empty)
-      (subNet := subNet) (t := t) (κ := 0) (b := 0) (x := (encDSHybridState 2 {}).length)
-      (L := 8 * (encDSHybridState 2 {}).length + 4) (size := fun _ _ => 0) (grow := fun _ => 0)
-      (fun _ _ _ => le_rfl) cap msgCap C k i (fun _ _ _ hy => by
-        obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
-        exact ⟨le_rfl, le_rfl, fun _ _ => rfl⟩) [] () le_rfl le_rfl).mono
-      fun _ _ h => h.1, ?_⟩
   exact replyCaps_multiDSHybrid_of_sessionBounds (t := t) (P := P) (subNet := subNet)
     cap msgCap C id (fun _ => le_rfl) ⟨fun _ => 0, .const 0, fun _ _ => .pure false 0⟩
     (grow := fun _ _ => 0) (i₀ := fun _ _ => 0) (fun _ _ _ _ => le_rfl)
@@ -2877,7 +2865,8 @@ example (t : ℕ) (cap msgCap : ℕ → ℕ) (C : Finset (Fin 2)) :
       have := hgt K [] h
       simp at this⟩
 
-/-- Direct tests for the four sibling-module helper theorems:
+/-- Direct tests for the five sibling-module helper theorems:
+`sum_sortedFinsetList_eq` (empty, multi-element `ℕ`, and signed `ℤ` sums over `sortedFinsetList`),
 `protocolCap_fMultiBCWord_multiDSWordSim` (arbitrary `t, cap, msgCap, C`),
 `syncSigSim_handle_keyTagged` (key-tagging commutation on `syncSigSim`),
 `length_syncSigProtocolStep_reply_le` (linear reply-length bound on `syncSigProtocolStep`), and
@@ -2888,7 +2877,11 @@ example (S : WordSignatureScheme) (t κ : ℕ) (cap msgCap : ℕ → ℕ) (C : F
     (k : MultiBCSid 2) (nq : SyncSigFullNetQ 2) (st : SyncSigSimState 2)
     (q : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigFullNetQ 2) (y)
     (hy : y ∈ OracleComp.support (syncSigProtocolStep S k.sender (t + 1) C q (st.keys, st.net))) :
-    Computational.ProtocolCap (multiBCPartyPort 2) (multiBCBackPort 2)
+    ((sortedFinsetList encBits (∅ : Finset (List Bool))).map List.length).sum = 0 ∧
+      ((sortedFinsetList encBits ({[true, false], [false]} : Finset (List Bool))).map
+        List.length).sum = 3 ∧
+      ((sortedFinsetList encNat ({1, 3} : Finset ℕ)).map fun x : ℕ => (x : ℤ) - 2).sum = 0 ∧
+      Computational.ProtocolCap (multiBCPartyPort 2) (multiBCBackPort 2)
         (fMultiBCWord 2 cap msgCap).toProtocol (multiDSWordSim 2 t cap msgCap) C
         (fun _ _ => pure false) ∧
       (fun r => (Sum.map id (untagSyncSigFullNetR 2) r.1, r.2)) <$>
@@ -2908,7 +2901,10 @@ example (S : WordSignatureScheme) (t κ : ℕ) (cap msgCap : ℕ → ℕ) (C : F
         Monotone grow ∧ ComputableInPolyTime grow encUnary encUnary) :=
   let ⟨keyOf, grow, _, _, _, hk, hm, hg, _, _⟩ :=
     exists_multiSyncSigProtocol_sessionBounds echoSig 2 0 cap msgCap C
-  ⟨protocolCap_fMultiBCWord_multiDSWordSim 2 t cap msgCap C _
+  ⟨(sum_sortedFinsetList_eq encBits ∅ List.length).trans Finset.sum_empty,
+    (sum_sortedFinsetList_eq encBits {[true, false], [false]} List.length).trans (by decide),
+    (sum_sortedFinsetList_eq encNat {1, 3} fun x : ℕ => (x : ℤ) - 2).trans (by decide),
+    protocolCap_fMultiBCWord_multiDSWordSim 2 t cap msgCap C _
       ⟨fun _ => 0, .const 0, fun _ _ => .pure false 0⟩,
     syncSigSim_handle_keyTagged S k k.sender (t + 1) κ C nq st,
     length_syncSigProtocolStep_reply_le S k.sender C q (st.keys, st.net) hy,
@@ -2984,7 +2980,7 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) (C₁ : Finset (Fin 1)) (C₂ 
     S hS 3 1 expCap_cpt expCap_cpt p₃ hD₃
   exact ⟨wD₁.carry C₁ Z₁ ⟨mScaleEnv_isPPT 1 ⟨0, 0⟩ ⟨1, 0⟩ 0 mActs1,
       mScaleEnv_cost 1 ⟨0, 0⟩ ⟨1, 0⟩ 0 mActs1⟩,
-    multiDSWordOfEUFCMA_emulatesOn_execCut S hS 1 expCap_cpt expCap_cpt p₁,
+    multiDSWordOfEUFCMA_emulatesOn_execCut_admissible S hS 1 expCap_cpt expCap_cpt p₁,
     wA₂.close C₂ Z₂ ⟨hZ₂p, hZ₂c⟩ draw hdraw,
     wA₂.mono id (fun _ _ h => h) (fun _ _ _ h => ⟨h.1, trivial⟩),
     ⟨hZ₂p, hZ₂c, .inl (by decide)⟩,
@@ -2993,7 +2989,7 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) (C₁ : Finset (Fin 1)) (C₂ 
       ({0} : Finset (Fin 2)) = Finset.univ)) h.2.2,
     wD₃.carry {1} Z₃ ⟨hZ₃p, hZ₃c, .inl (by decide)⟩,
     wA₃.carry Finset.univ Z₃ ⟨hZ₃p, hZ₃c, .inr rfl⟩,
-    multiDSWordOfEUFCMA_emulatesOn_execCut_of_card_le S hS 3 1 expCap_cpt expCap_cpt p₃,
+    multiDSWordOfEUFCMA_emulatesOn_execCut_admissible_of_card_le S hS 3 1 expCap_cpt expCap_cpt p₃,
     fun h => (by decide : ¬ (({0, 1} : Finset (Fin 3)).card ≤ 1 ∨
       ({0, 1} : Finset (Fin 3)) = Finset.univ)) h.2.2,
     multiDSWordOfEUFCMAExecCutSource_eligible_dummy 1⟩

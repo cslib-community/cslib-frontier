@@ -31,9 +31,7 @@ Internal module backing `MultiWordOfEUFCMARealize` (`#1212`, `#10521`). Provides
 * the single-session transition summary `MSubPost` and reply-fitting theorem `mSub_fits` (including
   untouched-state preservation `s'.1 = false → s'.2 = st`) for the strict-PPT certificate;
 * the per-session signing-weight and round-`0` sender-outbox potential (`mSessBase`, `mSessPot`,
-  `mSessExcess`), its batch/advance/step bounds (`mBatch_bounds`, `mSessBase_advance_le`,
-  `mSessPot_sub_le`, `mSessPot_stepParty_le`), the single-session packing bound
-  `mJointPack_single_le`, and the two-table excess-padded `WordCodec` `mJointCodec` with additive
+  `mSessExcess`), and the two-table excess-padded `WordCodec` `mJointCodec` with additive
   per-activation growth `mJoint_preserve` (needing no off-support `2 ^ L` key guard because
   `SyncSigBoundedKeys` bounds every stored honest key by `syncSigKeyBound S κ`).
 
@@ -613,14 +611,6 @@ private theorem mMsgWeight_mono (cS dS K : ℕ) {k₁ k₂ l₁ l₂ : ℕ} (hk 
   4 * dsGrowthConst n t * (b + 1) + 64 * qlen + 32 * (n + 1) +
     mMsgWeight cS dS K qlen qlen + rb * mMsgWeight cS dS K qlen rb
 
-/-- Summing a function over `sortedFinsetList enc s` equals summing over `s`. -/
-theorem sum_sortedFinsetList_eq {α : Type} (enc : α ↪ List Bool)
-    (s : Finset α) (f : α → ℕ) :
-    ((sortedFinsetList enc s).map f).sum = ∑ a ∈ s, f a := by
-  classical
-  rw [← List.sum_toFinset _ (nodup_sortedFinsetList enc s),
-    show (sortedFinsetList enc s).toFinset = s from Finset.ext fun _ => by simp]
-
 private theorem mNetPot_reg {n : ℕ} (cS dS K kl : ℕ)
     (net : SyncNetState n (SyncSignedChain n)) (i : Fin n) (pk : List Bool) :
     mNetPot cS dS K kl (net.registerKey i pk) = mNetPot cS dS K kl net := by
@@ -730,9 +720,7 @@ private theorem mBatch_vc_le {m t cS dS K : ℕ} (ST : WordSignatureScheme)
     dsimp only [base, mSessBase, mNetPot, mSetPot, SyncNetState.prevInbox, kl, w] at hw hu hsi ⊢
     omega
 
-/-- Signing-weight potential and encoded-length bounds for one `signRoundBatch` under
-`taggedWordSig S k` and `SyncSigBoundedKeys`. -/
-theorem mBatch_bounds {m t cS dS κ : ℕ} {S : WordSignatureScheme}
+private theorem mBatch_bounds {m t cS dS κ : ℕ} {S : WordSignatureScheme}
     (hsign : ∀ x : List Bool × List Bool, ∀ sig ∈ (S.sign x.1 x.2).eval.support,
       sig.length ≤ cS * ((encProd encBits encBits x).length + 1) ^ dS)
     (bk : SyncSigBoundedKeys S (m + 1) κ) (k : MultiBCSid (m + 1)) (i : Fin (m + 1))
@@ -796,18 +784,15 @@ private theorem mVerifiedInj_sum_le {m : ℕ} (ST : WordSignatureScheme) (sd : F
       (2 * (m + 1) + 5) * (encSignedChainSet (m + 1) (net.injected j)).length)
     fun j _ => ?_).trans ?_
   · simp only [Function.comp_apply, List.map_map, sum_sortedFinsetList_eq]
-    refine sum_le_mul_encSortedFinset (encSyncSignedChain (m + 1)) (Finset.filter_subset _ _) _ _
-      fun sc _ => ?_
-    have := length_encSyncSigChain_toChain_le sc
-    nlinarith
+    exact sum_le_mul_encSortedFinset (encSyncSignedChain (m + 1)) (Finset.filter_subset _ _) _ _
+      fun sc _ => by nlinarith [length_encSyncSigChain_toChain_le sc]
   · rw [← List.sum_toFinset _ (List.nodup_finRange _),
       show (List.finRange (m + 1)).toFinset = Finset.univ from Finset.ext fun _ => by simp,
       ← Finset.mul_sum]
-    have hnl := length_encSyncNetState net
-    exact Nat.mul_le_mul_left _ ((sum_length_le_encFinFn _ net.injected).trans (by omega))
+    exact Nat.mul_le_mul_left _ ((sum_length_le_encFinFn _ net.injected).trans
+      (by linarith [length_encSyncNetState net]))
 
-/-- Advancing a round scales `mSessBase` by at most `mSessFactor (m + 1) t`. -/
-theorem mSessBase_advance_le {m t cS dS κ mc : ℕ} {S : WordSignatureScheme}
+private theorem mSessBase_advance_le {m t cS dS κ mc : ℕ} {S : WordSignatureScheme}
     (hsign : ∀ x : List Bool × List Bool, ∀ sig ∈ (S.sign x.1 x.2).eval.support,
       sig.length ≤ cS * ((encProd encBits encBits x).length + 1) ^ dS)
     (bk : SyncSigBoundedKeys S (m + 1) κ) (C : Finset (Fin (m + 1))) (k : MultiBCSid (m + 1))
@@ -843,12 +828,11 @@ theorem mSessBase_advance_le {m t cS dS κ mc : ℕ} {S : WordSignatureScheme}
       have hsp := Finset.single_le_sum (f := fun j => mSetPot cS dS K kl (net.outbox j))
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
       have hob := length_encFinFn_entry_le (encSignedChainSet (m + 1)) net.outbox i
-      exact ⟨by omega, (show _ ≤ base by omega).trans
+      exact ⟨by omega, (by omega : _ ≤ base).trans
         (Nat.le_mul_of_pos_left base (Nat.add_pos_right _ (by omega)))⟩
-  have hhoL : (encSignedChainSet (m + 1) (honestOutboxPkts C fo)).length ≤
-      (m + 1) * (mBatchFactor (m + 1) * base) :=
-    (length_honestOutboxPkts_le C fo).trans
-      ((Finset.sum_le_sum fun i _ => (hfi i).2).trans_eq (by simp))
+  have hnet' := length_advance_net_le C sA fo <| (length_honestOutboxPkts_le C fo).trans
+    ((Finset.sum_le_sum fun i _ => (hfi i).2).trans_eq
+      (show _ = (m + 1) * (mBatchFactor (m + 1) * base) by simp))
   have hhoP : mSetPot cS dS K kl (honestOutboxPkts C fo) ≤ (m + 1) * base :=
     ((Finset.sum_biUnion_le_of_nonneg _ fo fun _ _ => Nat.zero_le _).trans
       (Finset.sum_le_sum_of_subset (Finset.filter_subset _ _))).trans
@@ -858,7 +842,6 @@ theorem mSessBase_advance_le {m t cS dS κ mc : ℕ} {S : WordSignatureScheme}
       obtain ⟨h1, h2⟩ := bk.bounded i
       enc_len [encSyncSigKeyPair_apply, encSyncSigKeyPairFields]).trans
         ((Nat.mul_le_mul_left _ (show 2 * (3 * K + 1) + 1 ≤ 6 * base by omega)).trans_eq (by ring))
-  have hnet' := length_advance_net_le C sA fo hhoL
   set injs := syncSigVerifiedInjections (taggedWordSig S k) k.sender pksNow
     net.currentRound net.injected
   have hd1 := (mDS_applyInjects_le k.sender t mc st.1 injs st.2).trans
@@ -868,7 +851,6 @@ theorem mSessBase_advance_le {m t cS dS κ mc : ℕ} {S : WordSignatureScheme}
   have hd2 := (length_dsSyncSigStepRouted_le (t := t) k.sender ∅ (.inr .advanceRound)
     (st.1, mApplyInjects k.sender (t + 1) mc injs st.2)).2
   rw [show ((syncSigIdealNetPort (m + 1)).query (.inr .advanceRound)).length = 1 from rfl] at hd2
-  dsimp only [dsSyncSigStepRouted, routedPure_inr] at hd2
   have hG : 4 * (dsGrowthConst (m + 1) t * ((2 * (m + 1) + 5) * base)) +
       8 * dsGrowthConst (m + 1) t ≤ 16 * dsGrowthConst (m + 1) t * (m + 1 + 10) * base := by
     nlinarith [Nat.le_mul_of_pos_right (8 * dsGrowthConst (m + 1) t) (show 0 < base by omega)]
@@ -878,10 +860,9 @@ theorem mSessBase_advance_le {m t cS dS κ mc : ℕ} {S : WordSignatureScheme}
       512 * (m + 1 + 1) * base := by
     nlinarith [Nat.le_mul_of_pos_right (m + 1) (show 0 < base by omega)]
   rw [mSessFactor, Nat.add_mul, Nat.add_mul]
-  dsimp only [mSessBase, mNetPot, mR0Pot, SyncSigSimState.advance, sA, pksNow, mSetPot, kl]
-    at hnet' hhoP hbase ⊢
-  simp only [Finset.sum_empty, Finset.sum_const_zero, zero_add, Nat.succ_ne_zero, ↓reduceIte,
-    add_zero, Prod.mk.eta] at hd1 ⊢
+  simp only [mSessBase, mNetPot, mR0Pot, SyncSigSimState.advance, sA, pksNow, mSetPot, kl,
+    dsSyncSigStepRouted, routedPure_inr, Finset.sum_empty, Finset.sum_const_zero, zero_add,
+    Nat.succ_ne_zero, ↓reduceIte, add_zero, Prod.mk.eta] at hnet' hhoP hbase hd1 hd2 ⊢
   omega
 
 private theorem mSessPot_of_step {m t cS dS K δ : ℕ} (k : MultiBCSid (m + 1))
@@ -902,9 +883,7 @@ private theorem mSessPot_of_step {m t cS dS K δ : ℕ} (k : MultiBCSid (m + 1))
       (Nat.mul_le_mul_right _ ((pow_succ _ _).symm.le.trans
         (Nat.pow_le_pow_right hpos hs))))).trans (Nat.le_add_right _ _)
 
-/-- Every `MSubPost` transition of session `k` increases `mSessPot` by at most
-`mSessFactor ^ syncNetMaxSteps * mSessDelta`. -/
-theorem mSessPot_sub_le {m t cS dS κ mc b qlen : ℕ} {S : WordSignatureScheme}
+private theorem mSessPot_sub_le {m t cS dS κ mc b qlen : ℕ} {S : WordSignatureScheme}
     (hsign : ∀ x : List Bool × List Bool, ∀ sig ∈ (S.sign x.1 x.2).eval.support,
       sig.length ≤ cS * ((encProd encBits encBits x).length + 1) ^ dS)
     (bk : SyncSigBoundedKeys S (m + 1) κ) (C : Finset (Fin (m + 1)))
@@ -931,18 +910,16 @@ theorem mSessPot_sub_le {m t cS dS κ mc b qlen : ℕ} {S : WordSignatureScheme}
   · by_cases hc : net.currentRound = 0 ∧ net.pks i = none
     · have ⟨hpk, hr⟩ := And.intro (bk.bounded i).1
         (length_syncNet_registerKey_le net i (bk.keys i).pk)
-      have hnp := mNetPot_reg cS dS K kl net i (bk.keys i).pk
       refine .inr ⟨syncNetStepsLeft_registerKey_lt (t + 1) _ hc,
         le_trans ?_ (Nat.mul_le_mul_right base (show 33 ≤ _ by omega))⟩
-      simp only [base, mSessBase, kl, SyncNetState.registerKey_currentRound] at hnp ⊢
+      simp only [base, mSessBase, mNetPot_reg, SyncNetState.registerKey_currentRound]
       omega
     · exact .inl (by simp [SyncNetState.registerKey, hc])
   · obtain ⟨hs, hl⟩ := length_syncNet_onInput_le (t + 1) i (.registerKey pk) net
     have hq : ((syncNetPartyPort (m + 1)).query (i, .registerKey pk)).length + 2 ≤ qlen := hiq
-    have hnp := mNetPot_reg cS dS K kl net i pk
     refine .inl ⟨hs, ?_⟩
-    simp only [mSessBase, mSessDelta, SyncNetState.onInput, kl,
-      SyncNetState.registerKey_currentRound] at hl hnp ⊢
+    simp only [mSessBase, mSessDelta, SyncNetState.onInput, mNetPot_reg,
+      SyncNetState.registerKey_currentRound] at hl ⊢
     omega
   · obtain ⟨hs, hl⟩ := length_syncNet_onBackdoor_le (t + 1) (.inject j pkt) net
     have hq : ((syncNetBackPort (m + 1)).query (.inject j pkt)).length + 2 ≤ qlen := hiq
@@ -952,17 +929,16 @@ theorem mSessPot_sub_le {m t cS dS κ mc b qlen : ℕ} {S : WordSignatureScheme}
     dsimp only [SyncNetState.onBackdoor] at hl ⊢
     split_ifs at hl ⊢ <;> try exact Nat.le_add_right _ _
     have hu := sum_mSetPot_update_le cS dS K kl net.injected j (insert pkt (net.injected j))
-      (d := mMsgWeight cS dS K qlen qlen) (by
+      (d := mMsgWeight cS dS K qlen qlen) <| by
         by_cases hm : pkt ∈ net.injected j
         · simp [mSetPot, hm]
-        · simp only [mSetPot, Finset.sum_insert hm]
-          omega)
+        · exact ((Finset.sum_insert hm).trans (add_comm ..)).le.trans (Nat.add_le_add_left hwm _)
     dsimp only [mSessBase, mNetPot, mSessDelta, kl] at hl hu ⊢
     omega
-  · have hpk := (bk.bounded i).1
+  · have ⟨hpk, hr⟩ := And.intro (bk.bounded i).1
+      (length_syncNet_registerKey_le net i (bk.keys i).pk)
     obtain ⟨hp, hl⟩ : mSetPot cS dS K kl pkts ≤ base ∧ _ ≤ mBatchFactor (m + 1) * base :=
       mBatch_bounds (t := t) hsign bk k i net st hpkts
-    have hr := length_syncNet_registerKey_le net i (bk.keys i).pk
     have ho := length_syncNet_setOutbox_le (net.registerKey i (bk.keys i).pk) i pkts
     have hu := sum_mSetPot_update_le cS dS K kl (net.registerKey i (bk.keys i).pk).outbox i pkts
       (Nat.le_add_left _ _)
@@ -1202,13 +1178,11 @@ private theorem mTbl_upsert_balance {n : ℕ} {V : Type} (encV : Fin n → V ↪
     simp only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some, encMultiBCTable]
     cases hl : tbl.lookup k with
     | some v =>
-      have hb := length_encList_upsertAssoc_of_some (encMultiBCEntry encV) v' hl
-      simp only [he, Option.getD_some] at hb ⊢
-      omega
+      dsimp only [Option.getD_some]
+      linarith [length_encList_upsertAssoc_of_some (encMultiBCEntry encV) v' hl, he v, he v']
     | none =>
-      have hb := length_encList_upsertAssoc_of_none (encMultiBCEntry encV) v' hl
-      simp only [he, Option.getD_none] at hb ⊢
-      omega
+      dsimp only [Option.getD_none]
+      linarith [length_encList_upsertAssoc_of_none (encMultiBCEntry encV) v' hl, he v']
   · simp only [List.mem_toFinset, List.mem_map, Finset.mem_insert] at hj ⊢
     obtain ⟨e, hm, rfl⟩ := hj
     exact (mem_upsertAssoc_cases hm).imp (congrArg Prod.fst) fun h => ⟨e, h, rfl⟩
@@ -1231,9 +1205,7 @@ private theorem mInit_sessPot_le {m t cS dS K qlen : ℕ} (C : Finset (Fin (m + 
     add_zero, ↓reduceIte]
   omega
 
-/-- Updating at most session `k` in both tables while increasing its `mSessPot` by at most `δ`
-increases the packed `mJointPack` length by at most `δ` plus the fresh-session and framing slack. -/
-theorem mJointPack_single_le {m κ : ℕ} {S : WordSignatureScheme} (t cS dS qlen δ : ℕ)
+private theorem mJointPack_single_le {m κ : ℕ} {S : WordSignatureScheme} (t cS dS qlen δ : ℕ)
     (C : Finset (Fin (m + 1))) (s s' : MSimState S (m + 1) κ) (k : MultiBCSid (m + 1))
     (hk : (encMultiBCSid (m + 1) k).length ≤ qlen) (hkeys : s'.1.keys = s.1.keys)
     (hA : s'.1.sessions = s.1.sessions ∨ ∃ v, s'.1.sessions = upsertAssoc k v s.1.sessions)
@@ -1256,10 +1228,9 @@ theorem mJointPack_single_le {m κ : ℕ} {S : WordSignatureScheme} (t cS dS qle
       ((multiDSSimGetSession C u.2 j).hybrid, (multiDSSimGetSession C u.2 j).syncSig)
   set Ks := (s.1.sessions.map Prod.fst ++ s.2.map Prod.fst).toFinset
   set Ks' := (s'.1.sessions.map Prod.fst ++ s'.2.map Prod.fst).toFinset
-  have hsub : Ks' ⊆ insert k Ks := fun j hj => by
-    simp only [Ks', Ks, List.toFinset_append, Finset.mem_union, Finset.mem_insert] at hj ⊢
-    exact hj.elim (fun h => (Finset.mem_insert.mp (hsA h)).imp_right Or.inl)
-      (fun h => (Finset.mem_insert.mp (hsD h)).imp_right Or.inr)
+  have hsub : Ks' ⊆ insert k Ks := by
+    simpa only [Ks', Ks, List.toFinset_append, Finset.insert_union, Finset.union_insert,
+      Finset.insert_idem] using Finset.union_subset_union hsA hsD
   have hsum' : ∑ j ∈ Ks', ex s' j ≤ ex s' k + ∑ j ∈ Ks.erase k, ex s j :=
     (Finset.sum_le_sum_of_subset hsub).trans_eq <| by
       rw [← Finset.add_sum_erase _ _ (Finset.mem_insert_self k Ks), Finset.erase_insert_eq_erase]
@@ -1298,9 +1269,7 @@ theorem mJointPack_single_le {m κ : ℕ} {S : WordSignatureScheme} (t cS dS qle
     K, Ks, Ks', mInitNetB, mInitDSB] at hbD hiD he0 he1 hpot hsum' hsum0 ⊢
   omega
 
-/-- Every `stepParty` transition of session `k` increases `mSessPot` by at most
-`mSessFactor ^ syncNetMaxSteps * mSessDelta`. -/
-theorem mSessPot_stepParty_le {m t cS dS K b qlen : ℕ} (k : MultiBCSid (m + 1))
+private theorem mSessPot_stepParty_le {m t cS dS K b qlen : ℕ} (k : MultiBCSid (m + 1))
     (hk : (encMultiBCSid (m + 1) k).length ≤ qlen)
     (net : SyncNetState (m + 1) (SyncSignedChain (m + 1))) (st st' : DSWordState (m + 1))
     (hlen : (encDSWordState (m + 1) t k.sender st').length ≤
@@ -1311,19 +1280,16 @@ theorem mSessPot_stepParty_le {m t cS dS K b qlen : ℕ} (k : MultiBCSid (m + 1)
         mSessDelta (m + 1) t cS dS K b qlen := by
   refine mSessPot_of_step (t := t) (cS := cS) (dS := dS) (K := K) k (.inl ⟨le_rfl, ?_⟩)
   set rb := 4 * b + 4 * (m + 1) + 20
-  set kl := (encMultiBCSid (m + 1) k).length
-  have hrp : mR0Pot cS dS K kl t k.sender net.currentRound st' ≤
-      mR0Pot cS dS K kl t k.sender net.currentRound st + rb * mMsgWeight cS dS K qlen rb := by
+  have hrp : mR0Pot cS dS K (encMultiBCSid (m + 1) k).length t k.sender net.currentRound st' ≤
+      mR0Pot cS dS K (encMultiBCSid (m + 1) k).length t k.sender net.currentRound st +
+        rb * mMsgWeight cS dS K qlen rb := by
     dsimp only [mR0Pot]
-    split_ifs
-    · exact (le_max_iff.mp hr0).elim
-        (fun h => (Nat.mul_le_mul h (mMsgWeight_mono cS dS K le_rfl h)).trans
-          (Nat.le_add_right _ _))
-        (fun h => (Nat.mul_le_mul h (mMsgWeight_mono cS dS K hk h)).trans (Nat.le_add_left _ _))
-    · exact Nat.zero_le _
-  have h4 := Nat.mul_assoc 4 (dsGrowthConst (m + 1) t) (b + 1)
-  dsimp only [mSessBase, mSessDelta, kl, rb] at hrp ⊢
-  omega
+    split_ifs <;> try exact Nat.zero_le _
+    exact (le_max_iff.mp hr0).elim
+      (fun h => (Nat.mul_le_mul h (mMsgWeight_mono cS dS K le_rfl h)).trans (Nat.le_add_right _ _))
+      (fun h => (Nat.mul_le_mul h (mMsgWeight_mono cS dS K hk h)).trans (Nat.le_add_left _ _))
+  dsimp only [mSessBase, mSessDelta, rb] at hrp ⊢
+  linarith
 
 /-- Per-activation additive encoded-state growth of `multiDSWordSimOfEUFCMA` under `mJointCodec`. -/
 theorem mJoint_preserve {m t cS dS : ℕ} {S : WordSignatureScheme}
@@ -1345,59 +1311,51 @@ theorem mJoint_preserve {m t cS dS : ℕ} {S : WordSignatureScheme}
     (mIdealIface (m + 1)) p.replyBound (((multiDSWordSimOfEUFCMA S (m + 1) t cap msgCap
       p.secParam p.corrupted).handle q).run u)))
     (WordCodec.decode_enc (mJointCodec S t cS dS cap msgCap p.secParam p.corrupted) s)) hy
-  set K := syncSigKeyBound S p.secParam
   change (mJointPack S t cS dS p.secParam p.corrupted (mPartsOf t y.2)).length ≤
     (mJointPack S t cS dS p.secParam p.corrupted (mPartsOf t s)).length + _
   have hmap {α β} {f : α → β} {c} {z} (h : z ∈ OracleComp.support
       (ProbOracleComp.lowerWith (mIdealIface (m + 1)) p.replyBound (f <$> c))) :=
     OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.lowerWith_map _ _ f c ▸ h)
+  have ⟨h1, h2, h3⟩ := mHandle_outer_eq S t p.secParam cap msgCap p.corrupted s
   rcases q with pq | (⟨k, ⟨i⟩⟩ | (pq | nq))
-  · rw [(mHandle_outer_eq S t p.secParam cap msgCap p.corrupted s).1 pq] at hy
-    exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_right _ _
-  · rw [(mHandle_outer_eq S t p.secParam cap msgCap p.corrupted s).2.1 (k, .stepParty i)] at hy
-    obtain ⟨u, hu, rfl⟩ := hmap hy
+  · exact WordInterface.eq_of_mem_lowerWith_pure (h1 pq ▸ hy) ▸ Nat.le_add_right _ _
+  · obtain ⟨u, hu, rfl⟩ := hmap (h2 (k, .stepParty i) ▸ hy)
     dsimp only [multiDSWordSim, StateT.run] at hu
-    split_ifs at hu
-    · obtain ⟨v, hv, rfl⟩ := hmap hu
-      obtain ⟨-, hlen, hr0⟩ := mStepParty_support_le t (msgCap p.secParam) p k i
-        (multiDSSimGetSession p.corrupted s.2 k) hv
-      have hk : (encMultiBCSid (m + 1) k).length ≤
-          ((multiDSSigRoutedNetPort (m + 1)).query (.inr (.inl (k, .stepParty i)))).length := by
-        change _ ≤ (encProd (encMultiBCSid (m + 1)) (dsNetPort (m + 1)).query
-          (k, .stepParty i)).length + 2
-        enc_len
-      refine mJointPack_single_le t cS dS _ _ p.corrupted s
-        (s.1, upsertAssoc k ⟨v.2.hybrid, v.2.syncSig⟩ s.2) k hk rfl (.inl rfl) (.inr ⟨_, rfl⟩) ?_
-      simpa only [multiDSSimGetSession, lookup_upsertAssoc, ↓reduceIte, Option.getD_some] using
-        mSessPot_stepParty_le (cS := cS) (dS := dS) (K := K) k hk
-          (s.1.getSession p.corrupted k) _ (v.2.hybrid, v.2.syncSig) hlen hr0
-    · exact WordInterface.eq_of_mem_lowerWith_pure hu ▸ Nat.le_add_right _ _
-  · rw [(mHandle_outer_eq S t p.secParam cap msgCap p.corrupted s).2.2 pq] at hy
-    exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_right _ _
+    split_ifs at hu <;>
+      try exact WordInterface.eq_of_mem_lowerWith_pure hu ▸ Nat.le_add_right _ _
+    obtain ⟨v, hv, rfl⟩ := hmap hu
+    obtain ⟨-, hlen, hr0⟩ := mStepParty_support_le t (msgCap p.secParam) p k i
+      (multiDSSimGetSession p.corrupted s.2 k) hv
+    have hk : (encMultiBCSid (m + 1) k).length ≤
+        (encProd (encMultiBCSid (m + 1)) (dsNetPort (m + 1)).query (k, .stepParty i)).length + 2 :=
+      by enc_len
+    refine mJointPack_single_le t cS dS _ _ p.corrupted s
+      (s.1, upsertAssoc k ⟨v.2.hybrid, v.2.syncSig⟩ s.2) k hk rfl (.inl rfl) (.inr ⟨_, rfl⟩) ?_
+    simp only [multiDSSimGetSession, lookup_upsertAssoc, ↓reduceIte, Option.getD_some]
+    exact mSessPot_stepParty_le (cS := cS) (dS := dS) (K := syncSigKeyBound S p.secParam) k hk
+      (s.1.getSession p.corrupted k) _ (v.2.hybrid, v.2.syncSig) hlen hr0
+  · exact WordInterface.eq_of_mem_lowerWith_pure (h3 pq ▸ hy) ▸ Nat.le_add_right _ _
   · rw [mHandle_sub_inr_eq] at hy
-    split_ifs at hy
-    · obtain ⟨⟨⟨_, sA'⟩, ⟨fl, st'⟩⟩, hx, rfl⟩ := hmap hy
-      set kp := multiSyncSigFullNetQEquiv (m + 1) nq
-      set qlen := ((multiDSSigRoutedNetPort (m + 1)).query (.inr (.inr (.inr nq)))).length
-      obtain ⟨hpost, hfl⟩ := (mSub_fits (taggedWordSig S kp.1) kp.1.sender t p.secParam p.replyBound
-        msgCap p.corrupted kp.2 ⟨s.1.keys.keys, s.1.getSession p.corrupted kp.1⟩
-        ((multiDSSimGetSession p.corrupted s.2 kp.1).hybrid,
-          (multiDSSimGetSession p.corrupted s.2 kp.1).syncSig)).2 _ hx
-      have hnq : 2 * (encMultiBCSid (m + 1) kp.1).length +
-          ((syncSigFullNetPort (m + 1)).query kp.2).length + 1 ≤ qlen :=
-        (length_multiSyncSigFullNetQEquiv_le nq).trans (Nat.le_add_right _ 3)
-      have hpot := mSessPot_sub_le (b := p.replyBound) (qlen := qlen) hsign s.1.keys p.corrupted
-        kp.1 kp.2 (by omega) (by omega) _ _ hpost
-      refine mJointPack_single_le t cS dS qlen _ p.corrupted s
-        ({ s.1 with sessions := upsertAssoc kp.1 sA'.net s.1.sessions },
-          applyTouched kp.1 (fl, st') s.2) kp.1 (by omega) rfl (.inr ⟨sA'.net, rfl⟩)
-        (by cases fl <;> first | exact .inl rfl | exact .inr ⟨⟨st'.1, st'.2⟩, rfl⟩) ?_
-      cases fl
-      · simpa only [MultiSyncSigSimState.getSession, applyTouched, Bool.false_eq_true, ↓reduceIte,
-          lookup_upsertAssoc, Option.getD_some, show st' = _ from hfl rfl] using hpot
-      · simpa only [MultiSyncSigSimState.getSession, multiDSSimGetSession, applyTouched,
-          ↓reduceIte, lookup_upsertAssoc, Option.getD_some] using hpot
-    · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_right _ _
+    split_ifs at hy <;>
+      try exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_right _ _
+    obtain ⟨⟨⟨_, sA'⟩, ⟨fl, st'⟩⟩, hx, rfl⟩ := hmap hy
+    set kp := multiSyncSigFullNetQEquiv (m + 1) nq
+    set qlen := ((multiDSSigRoutedNetPort (m + 1)).query (.inr (.inr (.inr nq)))).length
+    obtain ⟨hpost, hfl⟩ := (mSub_fits (taggedWordSig S kp.1) kp.1.sender t p.secParam p.replyBound
+      msgCap p.corrupted kp.2 ⟨s.1.keys.keys, s.1.getSession p.corrupted kp.1⟩ _).2 _ hx
+    have hnq : 2 * (encMultiBCSid (m + 1) kp.1).length +
+        ((syncSigFullNetPort (m + 1)).query kp.2).length + 1 ≤ qlen :=
+      (length_multiSyncSigFullNetQEquiv_le nq).trans (Nat.le_add_right _ 3)
+    have hpot := mSessPot_sub_le (b := p.replyBound) (qlen := qlen) hsign s.1.keys p.corrupted
+      kp.1 kp.2 (by omega) (by omega) _ _ hpost
+    refine mJointPack_single_le t cS dS qlen _ p.corrupted s
+      ({ s.1 with sessions := upsertAssoc kp.1 sA'.net s.1.sessions },
+        applyTouched kp.1 (fl, st') s.2) kp.1 (by omega) rfl (.inr ⟨sA'.net, rfl⟩)
+      (by cases fl <;> first | exact .inl rfl | exact .inr ⟨⟨st'.1, st'.2⟩, rfl⟩) ?_
+    cases fl <;> simp only [MultiSyncSigSimState.getSession, multiDSSimGetSession, applyTouched,
+      Bool.false_eq_true, ↓reduceIte, lookup_upsertAssoc, Option.getD_some] at hpot ⊢
+    · exact (hfl rfl) ▸ hpot
+    · exact hpot
 
 end
 

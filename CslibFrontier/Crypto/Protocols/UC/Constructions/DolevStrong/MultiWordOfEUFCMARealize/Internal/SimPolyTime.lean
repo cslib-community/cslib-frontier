@@ -26,14 +26,11 @@ Internal module backing `MultiWordOfEUFCMARealize` (`#1212`). Certifies:
 
 * polynomial-time packing and unpacking of the two-table excess-padded state codec from
   `MultiWordOfEUFCMARealize.Internal.SimPotential` (`cpt_mJointUnpack` and `cpt_mJointPack`);
-* uniform strict oracle-PPT execution of a single `msgCap`-gated `stepParty` activation of
-  `dsWordSim` over `encDSWordState` (`oppt_mStep_single`);
-* uniform strict oracle-PPT execution of a single `k`-tagged `syncSigSim (keyTaggedWordSig S n)`
-  activation interpreted against `mDSSubMachine` via
-  `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth` and `mSub_fits`
-  (`oppt_mSub_single`);
 * the combined unpacked four-branch handler `mSimRawProg`, its strict oracle-PPT certificate
-  `oppt_mSim_raw`, and its exact `runWith` agreement `runWith_mSimRawProg_eq` with
+  `oppt_mSim_raw` (covering single-session `msgCap`-gated `stepParty` activations of `dsWordSim`
+  over `encDSWordState` and `k`-tagged `syncSigSim (keyTaggedWordSig S n)` activations interpreted
+  against `mDSSubMachine` via `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth` and
+  `mSub_fits`), and its exact `runWith` agreement `runWith_mSimRawProg_eq` with
   `multiDSWordSimOfEUFCMA`.
 
 External callers should import `MultiWordOfEUFCMARealize` rather than this module.
@@ -49,58 +46,38 @@ open Cslib.ForMathlib.List (upsertAssoc)
 
 /-! ### Argument and result records -/
 
-/-- Input bundle for a single-session `stepParty` simulator activation. -/
-structure MStepArg (m : ℕ) where
-  /-- Active PPT parameter. -/
+private structure MStepArg (m : ℕ) where
   param : PPTParam (m + 1)
-  /-- Target session key. -/
   key : MultiBCSid (m + 1)
-  /-- Stepped party index. -/
   party : Fin (m + 1)
-  /-- Decoded single-session `DSWordState`. -/
   st : DSWordState (m + 1)
 
-/-- Input bundle for a single-session `keyTaggedWordSig` `syncSigSim` activation. -/
-structure MSubArg (m : ℕ) where
-  /-- Active PPT parameter. -/
+private structure MSubArg (m : ℕ) where
   param : PPTParam (m + 1)
-  /-- Shared honest key table. -/
   keys : Fin (m + 1) → SyncSigKeyPair
-  /-- Target session key. -/
   key : MultiBCSid (m + 1)
-  /-- Session shadow `SyncNetState`. -/
   net : SyncNetState (m + 1) (SyncSignedChain (m + 1))
-  /-- Raw encoded session `DSWordState`. -/
   wD : List Bool
-  /-- Unkeyed `SyncSigFullNetQ` query. -/
   iq : SyncSigFullNetQ (m + 1)
 
-/-- Output bundle of a single-session `keyTaggedWordSig` `syncSigSim` activation. -/
-structure MSubOut (m : ℕ) where
-  /-- Untagged `SyncSigRealR` reply. -/
+private structure MSubOut (m : ℕ) where
   rep : SyncSigRealR (m + 1)
-  /-- Untagged updated shadow `SyncNetState`. -/
   net : SyncNetState (m + 1) (SyncSignedChain (m + 1))
-  /-- Whether `mDSSubMachine` executed at least one admitted step. -/
   touched : Bool
-  /-- Re-encoded updated `DSWordState`. -/
   wD : List Bool
 
 noncomputable section
 
-/-- Framed encoding of `MStepArg m` at threshold `t` and sender `sd`. -/
-enc_structure encMStepArg (m : ℕ) (t : ℕ) (sd : Fin (m + 1)) : MStepArg m where
+private enc_structure encMStepArg (m : ℕ) (t : ℕ) (sd : Fin (m + 1)) : MStepArg m where
   param : (encPPTParam (m + 1)), key : (encMultiBCSid (m + 1)),
   party : (encFinEnum (Fin (m + 1))), st : (encDSWordState (m + 1) t sd)
 
-/-- Framed encoding of `MSubArg m`. -/
-enc_structure encMSubArg (m : ℕ) : MSubArg m where
+private enc_structure encMSubArg (m : ℕ) : MSubArg m where
   param : (encPPTParam (m + 1)), keys : (encSyncSigKeys (m + 1)),
   key : (encMultiBCSid (m + 1)), net : (encSyncNetState m), wD : encBits,
   iq : (syncSigFullNetPort (m + 1)).query
 
-/-- Framed encoding of `MSubOut m`. -/
-enc_structure encMSubOut (m : ℕ) : MSubOut m where
+private enc_structure encMSubOut (m : ℕ) : MSubOut m where
   rep : (syncSigRealNetPort (m + 1)).reply, net : (encSyncNetState m),
   touched : encBool, wD : encBits
 
@@ -337,12 +314,13 @@ private theorem oppt_mStep_r0 {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → �
           else pure a.st
         | none => pure a.st) := by
   let port := multiBCNetPort (m + 1)
+  let eAR := encProd (encMStepArg m t sd) port.reply
   obtain ⟨hlim, hk, hi, hst, hmc⟩ := cpt_mStepArg_fields (t := t) sd hmsgCap
   refine port.lowerWith_bind
     (port.isOraclePPTOn_netCall (cpt_mBCBackQ hk (.const BroadcastBackQ.poll)) hlim) ?_
-  have hf := ComputableInPolyTime.fst (encMStepArg m t sd) port.reply
-  have hfa := hf.comp (ComputableInPolyTime.fst (encProd (encMStepArg m t sd) port.reply) encBits)
-  have hmsg := ComputableInPolyTime.snd (encProd (encMStepArg m t sd) port.reply) encBits
+  have hfa : ComputableInPolyTime (fun z : (MStepArg m × MBCIdealR (m + 1)) × List Bool => z.1.1)
+      (encProd eAR encBits) (encMStepArg m t sd) := by realize_ppt
+  have hmsg := ComputableInPolyTime.snd eAR encBits
   have hst' := (computable_stepHonestPartyWord sd).comp
     (((computable_dsWordState_setSenderInput (t := t) sd).comp
       ((hst.comp hfa).prod hmsg)).prod (hi.comp hfa))
@@ -356,13 +334,13 @@ private theorem oppt_mStep_r0 {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → �
           { z.1.st.1 with senderInput := some msg } z.1.st.2)
       else pure z.1.st)
     (hn := fun z => pure z.1.st)
-    ((computable_pollSubmitted (m + 1)).comp (.snd (encMStepArg m t sd) port.reply))
+    ((computable_pollSubmitted (m + 1)).comp (.snd _ _))
     (port.lowerWith_ite hle
       ((mIdealIface (m + 1)).isOraclePPTOn_lowerWith_queryIgnore _ (.const ())
         ((cpt_mBCBackQ hk (.const BroadcastBackQ.finalize)).comp hfa).encoding_comp (hlim.comp hfa)
         (port.lowerWith_pure hst'))
       (port.lowerWith_pure (hst.comp hfa)))
-    (port.lowerWith_pure (hst.comp hf))).of_eq fun ⟨_, r⟩ => by
+    (port.lowerWith_pure (hst.comp (.fst _ _)))).of_eq fun ⟨_, r⟩ => by
       dsimp only [Function.comp_apply]
       cases pollSubmitted r <;> rfl
 
@@ -381,23 +359,20 @@ private theorem oppt_mStep_fin {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → 
   let port := multiBCNetPort (m + 1)
   obtain ⟨hlim, hk, hi, hst, hmc⟩ := cpt_mStepArg_fields (t := t) sd hmsgCap
   have hstep := (computable_stepHonestPartyWord (t := t) sd).comp (hst.prod hi)
-  have hout := (by realize_ppt : ComputableInPolyTime
-    (fun o : Option (Option (List Bool)) => o.getD none)
-    (encSilentOption (encSilentOption encBits)) (encSilentOption encBits)).comp
-    ((computable_dsWordState_decided (t := t) sd).comp (hstep.prod hi))
+  have hdec := (computable_dsWordState_decided (t := t) sd).comp (hstep.prod hi)
   let eBQ := encSum (encSilentOption (encSilentOption encBits))
     (encSilentOption (encFinEnum (Fin (m + 1))))
   have hcb : ComputableInPolyTime (fun a : MStepArg m =>
       BroadcastBackQ.corruptBroadcast (n := m + 1)
         (((stepHonestPartyWord sd t a.party a.st.1 a.st.2).1.decided t a.party).getD none))
       (encMStepArg m t sd) (broadcastBackPort (m + 1) .bits).query :=
-    ((by realize_ppt : ComputableInPolyTime (fun o => Sum.inl (some o))
-      (encSilentOption encBits) eBQ).comp hout).of_enc_eq fun _ => rfl
+    (by realize_ppt : ComputableInPolyTime (fun o : Option (Option (List Bool)) =>
+      Sum.inl (some (o.getD none))) _ eBQ).comp hdec |>.of_enc_eq fun _ => rfl
   have hdl : ComputableInPolyTime (fun a : MStepArg m =>
       BroadcastBackQ.deliver (M := List Bool) a.party)
       (encMStepArg m t sd) (broadcastBackPort (m + 1) .bits).query :=
-    ((by realize_ppt : ComputableInPolyTime (fun i => Sum.inr (some i))
-      (encFinEnum (Fin (m + 1))) eBQ).comp hi).of_enc_eq fun _ => rfl
+    (by realize_ppt : ComputableInPolyTime (fun i => Sum.inr (some i)) _ eBQ).comp hi
+      |>.of_enc_eq fun _ => rfl
   have htail := (mIdealIface (m + 1)).isOraclePPTOn_lowerWith_queryIgnore _ (.const ())
     (cpt_mBCBackQ hk hdl).encoding_comp hlim (port.lowerWith_pure hstep)
   exact port.lowerWith_ite
@@ -406,9 +381,7 @@ private theorem oppt_mStep_fin {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → 
     ((mIdealIface (m + 1)).isOraclePPTOn_lowerWith_queryIgnore _ (.const ())
       (cpt_mBCBackQ hk hcb).encoding_comp hlim htail) htail
 
-/-- Uniform strict oracle-PPT certificate for one lifted `msgCap`-gated `stepParty` activation of
-`dsWordSim` over `encDSWordState`. -/
-theorem oppt_mStep_single {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → ℕ}
+private theorem oppt_mStep_single {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → ℕ}
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat) :
     IsOraclePPTOn (Operation := Unit) (encMStepArg m t sd) (encDSWordState (m + 1) t sd) fun a =>
       (fun r => (r.2.hybrid, r.2.syncSig)) <$>
@@ -452,9 +425,7 @@ theorem oppt_mStep_single {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → ℕ}
 
 /-! ### Single-session `keyTaggedWordSig` `syncSigSim` oracle-PPT certificate -/
 
-/-- Uniform strict oracle-PPT certificate for the pure `msgCap`-gated `mDSSubMachine` word handler
-indexed by `MSubArg m`. -/
-theorem oppt_mSub_handler {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → ℕ}
+private theorem oppt_mSub_handler {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → ℕ}
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat) :
     IsOraclePPTOn (Operation := Unit) (encHandlerCall (encMSubArg m) (encFinite Unit) encBits)
       (encProd encBits encBits) fun z =>
@@ -462,57 +433,53 @@ theorem oppt_mSub_handler {m t : ℕ} (sd : Fin (m + 1)) {msgCap : ℕ → ℕ}
         (fun _ _ => WordCodec.ofDecoder (Decoder.bool.pair (dsWordStateDecoder (m + 1) t sd)))
         z.1.param z.2.1 z.2.2 := by
   let n := m + 1
-  let eA := encMSubArg m
   let eR := encProd (encProd (encFinite Unit) encBits) encBits
-  have hhf := ComputableInPolyTime.fst eA eR
-  have hhr := ComputableInPolyTime.snd eA eR
+  let eCtx := encProd (encFinite (Finset (Fin n))) encNat
+  have hhr := ComputableInPolyTime.snd (encMSubArg m) eR
   have hhiq := (syncSigIdealNetPort n).queryDecoder.computableInPolyTime.comp hhr.fst'.snd'
   have hhs := (Decoder.bool.pair (dsWordStateDecoder n t sd)).computableInPolyTime.comp hhr.snd'
-  have hhC := (by realize_ppt : ComputableInPolyTime (fun a : MSubArg m => a.param.corrupted)
-    eA (encFinite (Finset (Fin n)))).comp hhf
-  have hhmc := hmsgCap.comp ((by realize_ppt : ComputableInPolyTime
-    (fun a : MSubArg m => a.param.secParam) eA encUnary).comp hhf)
-  have hlift : ComputableInPolyTime (fun iq : SyncSigIdealQ n =>
-      (Sum.inr (multiSyncSigLiftIdealQ ⟨0, 0⟩ iq) : MultiDSFullNetQ n))
-      (syncSigIdealNetPort n).query (multiDSFullNetPort n).query :=
-    ((ComputableInPolyTime.sumInr (multiDSNetPort n).query
-      (multiSyncSigIdealNetPort n).query).comp
-      (ComputableInPolyTime.sumElim
-        ((ComputableInPolyTime.sumInl (multiSyncSigPartyPort n).query
-          (multiSyncSigBackPort n).query).comp ((ComputableInPolyTime.fst _ _).prod
-          ((ComputableInPolyTime.const (⟨0, 0⟩ : MultiBCSid n)).prod (.snd _ _))))
-        ((ComputableInPolyTime.sumInr (multiSyncSigPartyPort n).query
-          (multiSyncSigBackPort n).query).comp
-          ((ComputableInPolyTime.const (⟨0, 0⟩ : MultiBCSid n)).prod .id')))).of_enc_eq fun iq => by
-      rcases iq with ⟨_, _⟩ | _ <;> rfl
-  have hfitC : ComputableInPolyTime (fun z => mSubFits z.1.param.corrupted
-      (msgCap z.1.param.secParam) ((syncSigIdealNetPort n).queryDecoder.decode z.2.1.2))
-      (encProd eA eR) encBool :=
-    ((computable_multiDSNetQFits n).comp
-      ((hhC.prod ((ComputableInPolyTime.const 1).prod hhmc)).prod (hlift.comp hhiq))).of_enc_eq
-      fun z => by
-        dsimp only [Function.comp_apply]
-        rcases (syncSigIdealNetPort n).queryDecoder.decode z.2.1.2 with ⟨_, _⟩ | _ <;>
-          simp [multiDSNetQFits, multiSyncSigLiftIdealQ, mSubFits]
-  have hrejC : ComputableInPolyTime (fun z =>
-      (syncSigIdealNetPort n).reply
-        (mSubReject ((syncSigIdealNetPort n).queryDecoder.decode z.2.1.2)))
-      (encProd eA eR) encBits :=
-    ((ComputableInPolyTime.sumElim (.const (.inl none)) .id').comp
-      ((computable_multiDSNetReject n).comp (hlift.comp hhiq))).encoding_comp.of_enc_eq fun z => by
-      dsimp only [Function.comp_apply]
-      rcases (syncSigIdealNetPort n).queryDecoder.decode z.2.1.2 with ⟨_, _⟩ | _ <;> rfl
+  have hhC : ComputableInPolyTime (fun z : MSubArg m × (Unit × List Bool) × List Bool =>
+      z.1.param.corrupted) (encProd (encMSubArg m) eR) (encFinite _) := by realize_ppt
+  have hhmc := hmsgCap.comp (by realize_ppt : ComputableInPolyTime
+    (fun z : MSubArg m × (Unit × List Bool) × List Bool => z.1.param.secParam)
+    (encProd (encMSubArg m) eR) encUnary)
+  let eP := encProd (encFinEnum (Fin n)) (syncSigInPort n).query
+  let eB := (syncSigBackPort n).query
+  have hfit := (ComputableInPolyTime.sumElimSnd (eg := eCtx) (ea := eP) (eb := eB) (ed := encBool)
+    (left := fun (c : Finset (Fin n) × ℕ) (pq : Fin n × SyncSigIn n (List Bool)) =>
+      decide (pq.1 ∈ c.1) && syncSigInFits c.2 pq.2)
+    (right := fun (c : Finset (Fin n) × ℕ) (bq : SyncSigBackQ n (List Bool)) =>
+      syncSigBackQFits c.2 bq)
+    ((computable_finset_mem (by realize_ppt) (by realize_ppt)).bool_and'
+      ((computable_syncSigInFits n).comp (by realize_ppt : ComputableInPolyTime
+        (fun p : (Finset (Fin n) × ℕ) × (Fin n × SyncSigIn n (List Bool)) => (p.1.2, p.2.2))
+        (encProd eCtx eP) (encProd encNat (syncSigInPort n).query))))
+    ((computable_syncSigBackQFits n).comp (by realize_ppt : ComputableInPolyTime
+      (fun p : (Finset (Fin n) × ℕ) × SyncSigBackQ n (List Bool) => (p.1.2, p.2))
+      (encProd eCtx eB) (encProd encNat eB)))).comp ((hhC.prod hhmc).prod hhiq)
+  have hrej := ((ComputableInPolyTime.sumElim
+    (ComputableInPolyTime.const (encIn := (syncSigPartyPort n).query)
+      (encOut := (syncSigIdealNetPort n).reply) (.inl none))
+    (ComputableInPolyTime.const (encIn := (syncSigBackPort n).query)
+      (encOut := (syncSigIdealNetPort n).reply) (.inr (.injected false)))).comp hhiq).encoding_comp
   have hdsC := (computable_dsSyncSigStepRouted (t := t) sd).comp ((hhC.prod hhs.snd').prod hhiq)
-  exact (ComputableInPolyTime.ite hfitC
-    (hdsC.fst'.encoding_comp.prod ((ComputableInPolyTime.const true).prod hdsC.snd').encoding_comp)
-    (hrejC.prod hhs.encoding_comp)).isOraclePPTOn.of_eq fun z => by
+  exact (ComputableInPolyTime.ite hfit
+    (hdsC.fst'.encoding_comp.prod
+      ((ComputableInPolyTime.const (encOut := encBool) true).prod hdsC.snd').encoding_comp)
+    (hrej.prod hhs.encoding_comp)).isOraclePPTOn.of_eq fun z => by
     simp only [wordHandle, mDSSubMachine, StateT.run, mSubStep, mSigSubIface, WordInterface.net,
-      ProbOracleComp.lowerWith_pure, map_pure]
-    split_ifs <;> rfl
+      ProbOracleComp.lowerWith_pure, map_pure, Function.comp_apply, n]
+    rcases (syncSigIdealNetPort (m + 1)).queryDecoder.decode z.2.1.2 with ⟨i, q⟩ | (_ | ⟨_, ch⟩ | _)
+    · simp only [mSubFits, mSubReject, Sum.elim_inl, Bool.and_eq_true, decide_eq_true_eq]
+      by_cases h : i ∈ z.1.param.corrupted ∧ syncSigInFits (msgCap z.1.param.secParam) q = true <;>
+        simp only [h, ↓reduceIte] <;> rfl
+    · rfl
+    · simp only [mSubFits, syncSigBackQFits, mSubReject, syncSigBackReject, Sum.elim_inr,
+        decide_eq_true_eq]
+      by_cases h : ch.msg.length ≤ msgCap z.1.param.secParam <;> simp only [h, ↓reduceIte] <;> rfl
+    · rfl
 
-/-- Single-session `keyTaggedWordSig` `syncSigSim` activation interpreted against `mDSSubMachine`,
-with reply and shadow public keys untagged into `MSubOut m`. -/
-def mSubSingleProg {m : ℕ} (S : WordSignatureScheme) (t : ℕ) (sd : Fin (m + 1))
+private def mSubSingleProg {m : ℕ} (S : WordSignatureScheme) (t : ℕ) (sd : Fin (m + 1))
     (msgCap : ℕ → ℕ) (a : MSubArg m) : FunctionOracleComp Unit (MSubOut m) :=
   let st0 := (dsWordStateDecoder (m + 1) t sd).decode a.wD
   (fun ((rep, sA'), (touched, st')) =>
@@ -541,28 +508,32 @@ private theorem cpt_mSub_prep {m t : ℕ} (sd : Fin (m + 1)) :
         (encMSubArg m) encBits := by
   let n := m + 1
   let eA := encMSubArg m
-  have hA : ComputableInPolyTime (fun a : MSubArg m => (a.param, a.keys, a.key, a.net, a.wD, a.iq))
-      eA (encProd (encPPTParam n) (encProd (encSyncSigKeys n) (encProd (encMultiBCSid n)
-        (encProd (encSyncNetState m) (encProd encBits (syncSigFullNetPort n).query))))) :=
-    ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
-  have hk := hA.snd'.snd'.fst'
-  have hst0 := (dsWordStateDecoder n t sd).computableInPolyTime.comp hA.snd'.snd'.snd'.snd'.fst'
+  have hid : ComputableInPolyTime id eA eA := .id'
+  have hk : ComputableInPolyTime MSubArg.key eA (encMultiBCSid (m + 1)) :=
+    encMSubArg_key_polyTime m hid
+  have hst0 := (dsWordStateDecoder n t sd).computableInPolyTime.comp (encMSubArg_wD_polyTime m hid)
   have hlim := ((ComputableInPolyTime.length_bits.comp hst0.encoding_comp).unary_add'
     (.const ((n + 8) * (n + 4)))).unary_add' (.const 4)
   have hsetP : ComputableInPolyTime
-      (fun z : PPTParam n × ℕ => (⟨z.1.secParam, z.2, z.1.corrupted⟩ : PPTParam n))
-      (encProd (encPPTParam n) encUnary) (encPPTParam n) := by realize_ppt
-  have htagW := (computable_tagSyncSigMsg n).comp
-    ((hk.comp (.fst eA encBits)).prod (.snd eA encBits))
+      (fun z : PPTParam (m + 1) × ℕ => (⟨z.1.secParam, z.2, z.1.corrupted⟩ : PPTParam (m + 1)))
+      (encProd (encPPTParam (m + 1)) encUnary) (encPPTParam (m + 1)) := by realize_ppt
+  have htagW : ComputableInPolyTime (fun z : MSubArg m × List Bool => tagSyncSigMsg z.1.key z.2)
+      (encProd eA encBits) encBits :=
+    ((computable_tagSyncSigMsg (m + 1)).comp
+      ((hk.comp (.fst eA encBits)).prod (.snd eA encBits))).of_enc_eq fun _ => by
+      simp only [Function.comp_apply]
   have hsA : ComputableInPolyTime (fun a : MSubArg m =>
       (⟨tagSyncSigKeys a.key a.keys, tagSyncSigNet a.key a.net⟩ : SyncSigSimState n))
       eA (encSyncSigSimRaw m) :=
-    ((cpt_mapKeys hA.snd'.fst' htagW).prod
-      (cpt_mapPks hA.snd'.snd'.snd'.fst' htagW)).of_enc_eq fun _ => rfl
+    ((cpt_mapKeys (eg := eA) (g := fun a w => tagSyncSigMsg a.key w)
+        (encMSubArg_keys_polyTime m hid) htagW).prod
+      (cpt_mapPks (eg := eA) (g := fun a w => tagSyncSigMsg a.key w)
+        (encMSubArg_net_polyTime m hid) htagW)).of_enc_eq fun _ => rfl
   have htagQ := (ComputableInPolyTime.sumInr (syncSigPartyPort n).query
     (syncSigFullNetPort n).query).comp
-      ((computable_tagSyncSigFullNetQ n).comp (hk.prod hA.snd'.snd'.snd'.snd'.snd'))
-  exact ⟨(((hsetP.comp (hA.fst'.prod hlim)).prod hsA).prod htagQ).of_enc_eq fun _ => rfl,
+      ((computable_tagSyncSigFullNetQ n).comp (hk.prod (encMSubArg_iq_polyTime m hid)))
+  exact ⟨(((hsetP.comp ((encMSubArg_param_polyTime m hid).prod hlim)).prod hsA).prod
+    htagQ).of_enc_eq fun _ => rfl,
     ((ComputableInPolyTime.const false).prod hst0).encoding_comp.of_enc_eq fun _ => rfl⟩
 
 private theorem cpt_mSub_fin {m t : ℕ} (sd : Fin (m + 1)) :
@@ -575,24 +546,21 @@ private theorem cpt_mSub_fin {m t : ℕ} (sd : Fin (m + 1)) :
       (encMSubOut m) := by
   let n := m + 1
   let eSR := encProd (syncSigRealNetPort n).reply (encSyncSigSimRaw m)
-  have huntagN := cpt_mapPks (g := fun _ w => untagKeyWord n w)
-    (ComputableInPolyTime.id' (encIn := encSyncNetState m))
-    (((multiBCSidDecoder n).pair Decoder.bits).computableInPolyTime.snd'.comp
-      (.snd (encSyncNetState m) encBits))
-  have huntagR := ComputableInPolyTime.sumElim
-    (ComputableInPolyTime.sumInl (syncSigPartyPort n).reply (syncSigFullNetPort n).reply)
-    ((ComputableInPolyTime.sumInr (syncSigPartyPort n).reply (syncSigFullNetPort n).reply).comp
-      (computable_untagSyncSigFullNetR m))
   have hsf := ComputableInPolyTime.fst eSR encBits
   have hsd' := (Decoder.bool.pair (dsWordStateDecoder n t sd)).computableInPolyTime.comp
-    (ComputableInPolyTime.snd eSR encBits)
-  have hnetP : ComputableInPolyTime SyncSigSimState.net (encSyncSigSimRaw m) (encSyncNetState m) :=
-    by realize_ppt
-  exact ((huntagR.comp hsf.fst').prod ((huntagN.comp (hnetP.comp hsf.snd')).prod
-    (hsd'.fst'.prod hsd'.snd'.encoding_comp))).of_enc_eq fun ⟨⟨r, _⟩, _⟩ => by cases r <;> rfl
+    (.snd eSR encBits)
+  have huntagN := cpt_mapPks (g := fun _ w => untagKeyWord n w)
+    ((by realize_ppt : ComputableInPolyTime SyncSigSimState.net (encSyncSigSimRaw m)
+      (encSyncNetState m)).comp hsf.snd')
+    (((multiBCSidDecoder n).pair Decoder.bits).computableInPolyTime.snd'.comp (.snd _ encBits))
+  have huntagR := (ComputableInPolyTime.sumElim
+    (ComputableInPolyTime.sumInl (syncSigPartyPort n).reply (syncSigFullNetPort n).reply)
+    ((ComputableInPolyTime.sumInr (syncSigPartyPort n).reply (syncSigFullNetPort n).reply).comp
+      (computable_untagSyncSigFullNetR m))).comp hsf.fst'
+  exact (encMSubOut_mk_polyTime m huntagR huntagN hsd'.fst' hsd'.snd'.encoding_comp).of_enc_eq
+    fun ⟨⟨r, _⟩, _⟩ => by cases r <;> rfl
 
-/-- Uniform strict oracle-PPT certificate for `mSubSingleProg`. -/
-theorem oppt_mSub_single {m t : ℕ} (S : WordSignatureScheme) (sd : Fin (m + 1))
+private theorem oppt_mSub_single {m t : ℕ} (S : WordSignatureScheme) (sd : Fin (m + 1))
     {msgCap : ℕ → ℕ} (hmsgCap : ComputableInPolyTime msgCap encUnary encNat) :
     IsOraclePPTOn (Operation := Unit) (encMSubArg m) (encMSubOut m)
       (mSubSingleProg S t sd msgCap) := by
@@ -616,31 +584,27 @@ theorem oppt_mSub_single {m t : ℕ} (S : WordSignatureScheme) (sd : Fin (m + 1)
         ProbOracleComp.lowerWith_pure, map_pure, mSigSubIface, WordInterface.net, mSubStep] at hres
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
       refine ⟨⟨_, rfl⟩, ?_⟩
-      split_ifs
-      · have hg := (length_dsSyncSigStepRouted_le (t := t) sd a.param.corrupted
-          ((syncSigIdealNetPort (m + 1)).queryDecoder.decode req.2) st.2).2
-        change (eSub (true, _)).length ≤ (eSub st).length + _
-        simp only [eSub, length_encProd]
-        exact (Nat.add_le_add_left hg 3).trans (Nat.add_assoc 3 _ _).ge
-      · exact Nat.le_add_right _ _
+      split_ifs <;> try exact Nat.le_add_right _ _
+      have hg := (length_dsSyncSigStepRouted_le (t := t) sd a.param.corrupted
+        ((syncSigIdealNetPort (m + 1)).queryDecoder.decode req.2) st.2).2
+      change (eSub (true, _)).length ≤ (eSub st).length + _
+      simp only [eSub, length_encProd]
+      exact (Nat.add_le_add_left hg 3).trans (Nat.add_assoc 3 _ _).ge
   refine (hsim.map (cpt_mSub_fin (t := t) sd)).congr fun a σ o sO => ?_
   set st0 := (dsWordStateDecoder (m + 1) t sd).decode a.wD
-  let lim := (encDSWordState (m + 1) t sd st0).length + (m + 1 + 8) * (m + 1 + 4) + 4
-  let sA0 : SyncSigSimState (m + 1) := ⟨tagSyncSigKeys a.key a.keys, tagSyncSigNet a.key a.net⟩
-  let prog := ((syncSigSim (keyTaggedWordSig S (m + 1)) (m + 1) sd (t + 1)
-    a.param.secParam a.param.corrupted).handle (.inr (tagSyncSigFullNetQ a.key a.iq))).run sA0
   have heq := runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
     (mDSSubMachine (m + 1) sd t msgCap) (mIdealIface (m + 1)) (mSigSubIface (m + 1)) subCod a.param
-    lim prog o (false, st0) sO
+    _ _ o (false, st0) sO
     ((mSub_fits (keyTaggedWordSig S (m + 1)) sd t a.param.secParam a.param.replyBound msgCap
-      a.param.corrupted (tagSyncSigFullNetQ a.key a.iq) sA0 st0).1 σ o sO)
+      a.param.corrupted (tagSyncSigFullNetQ a.key a.iq)
+      ⟨tagSyncSigKeys a.key a.keys, tagSyncSigNet a.key a.net⟩ st0).1 σ o sO)
   refine ((ProbOracleComp.runWith_map o _ _ sO).trans
-    ((congrArg (PMF.map _) heq).trans (PMF.map_comp _ _ _))).trans ?_
-  refine (congrArg (PMF.map · _) (funext fun ⟨⟨r, st'⟩, sO'⟩ => ?_)).trans
-    (ProbOracleComp.runWith_map o _ _ sO).symm
-  exact congrArg (fun p : Bool × DSWordState (m + 1) =>
-    ((⟨Sum.map id (untagSyncSigFullNetR (m + 1)) r.1, untagSyncNet (m + 1) r.2.net,
-      p.1, encDSWordState (m + 1) t sd p.2⟩ : MSubOut m), sO')) (subDec.decode_enc st')
+    ((congrArg (PMF.map _) heq).trans (PMF.map_comp _ _ _))).trans <|
+    (congrArg (PMF.map · _) (funext fun ⟨⟨r, st'⟩, sO'⟩ =>
+      congrArg (fun p : Bool × DSWordState (m + 1) =>
+        ((⟨Sum.map id (untagSyncSigFullNetR (m + 1)) r.1, untagSyncNet (m + 1) r.2.net,
+          p.1, encDSWordState (m + 1) t sd p.2⟩ : MSubOut m), sO'))
+        (subDec.decode_enc st'))).trans (ProbOracleComp.runWith_map o _ _ sO).symm
 
 /-! ### Combined unpacked four-branch handler -/
 
@@ -720,15 +684,9 @@ private theorem oppt_mSim_step {m t : ℕ} (S : WordSignatureScheme) {cap msgCap
       (encIn := encProd (encFinEnum (Fin n)) (encFinite (Finset (Fin n)))) (encOut := encBool)
       fun p => decide (p.1 ∉ p.2)).comp (hi.prod hcor))
   have hrun := IsOraclePPTOn.finite_cases (computable_multiBCSid_sender hk) fun sd =>
-    let hst := (dsWordStateDecoder n t sd).computableInPolyTime.comp
-      (cpt_lookupDSWord (t := t) sd hrawD hk hcor)
-    let harg : ComputableInPolyTime (fun x : MJointCtx m × MultiDSNetQ n =>
-        (⟨x.1.param, x.2.1, DSNetQ.equivFin n x.2.2,
-          (dsWordStateDecoder n t sd).decode ((x.1.parts.rawD.lookup x.2.1).getD
-            (encDSWordState n t sd (multiDSInitSession x.1.param.corrupted)))⟩ : MStepArg m))
-        eIn (encMStepArg m t sd) := (hp.prod (hk.prod (hi.prod hst))).of_enc_eq fun _ => rfl
-    ((oppt_mStep_single (t := t) sd hmsgCap).preprocess harg).map
-      ComputableInPolyTime.id'.encoding_comp
+    ((oppt_mStep_single (t := t) sd hmsgCap).preprocess (encMStepArg_mk_polyTime m t sd hp hk hi
+      ((dsWordStateDecoder n t sd).computableInPolyTime.comp
+        (cpt_lookupDSWord (t := t) sd hrawD hk hcor)))).map ComputableInPolyTime.id'.encoding_comp
   let post (x : MJointCtx m × MultiDSNetQ n) (w : List Bool) :=
     ((multiDSSigRoutedNetPort n).reply (.inr (.inl .ack)),
       { x.1.parts with rawD := upsertAssoc x.2.1 w x.1.parts.rawD })
@@ -758,39 +716,21 @@ private theorem oppt_mSim_sub {m t : ℕ} (S : WordSignatureScheme) {cap msgCap 
   have hg := (computable_multiSyncSigNetQFits n).comp ((hcor.prod (hcap.comp hκ)).prod hnq)
   have hnet0 := cpt_lookupNet htblA hkp.fst' hcor
   have hrun := IsOraclePPTOn.finite_cases (computable_multiBCSid_sender hkp.fst') fun sd =>
-    let hwD := cpt_lookupDSWord (t := t) sd hrawD hkp.fst' hcor
-    let harg : ComputableInPolyTime (fun x : MJointCtx m × MultiSyncSigFullNetQ n =>
-        (⟨x.1.param, x.1.parts.keys, (multiSyncSigFullNetQEquiv n x.2).1,
-          (x.1.parts.tblA.lookup (multiSyncSigFullNetQEquiv n x.2).1).getD
-            { corrupt := x.1.param.corrupted },
-          (x.1.parts.rawD.lookup (multiSyncSigFullNetQEquiv n x.2).1).getD
-            (encDSWordState n t sd (multiDSInitSession x.1.param.corrupted)),
-          (multiSyncSigFullNetQEquiv n x.2).2⟩ : MSubArg m)) eIn (encMSubArg m) :=
-      (hp.prod (hkeys.prod (hkp.fst'.prod (hnet0.prod (hwD.prod hkp.snd'))))).of_enc_eq fun _ => rfl
-    (oppt_mSub_single (t := t) S sd hmsgCap).preprocess harg
-  have hwrap := (ComputableInPolyTime.sumInr (multiBCPartyPort n).reply
-    (multiDSSigFullNetPort n).reply).comp
-    (ComputableInPolyTime.sumInr (multiDSNetPort n).reply (multiSyncSigRealNetPort n).reply)
-  have hpf := ComputableInPolyTime.fst eIn (encMSubOut m)
-  have hps := ComputableInPolyTime.snd eIn (encMSubOut m)
+    (oppt_mSub_single (t := t) S sd hmsgCap).preprocess (encMSubArg_mk_polyTime m hp hkeys
+      hkp.fst' hnet0 (cpt_lookupDSWord (t := t) sd hrawD hkp.fst' hcor) hkp.snd')
+  have hwrap : ComputableInPolyTime (fun r : SyncSigRealR n => (Sum.inr (Sum.inr r) : MDSSigR n))
+      (syncSigRealNetPort n).reply (multiDSSigRoutedNetPort n).reply := by
+    realize_ppt [multiDSSigRoutedNetPort, multiDSSigFullNetPort, multiSyncSigRealNetPort,
+      multiSyncSigPartyPort, multiSyncSigFullNetPort, WordPort.sum]
+  have ⟨hpf, hps⟩ := And.intro (ComputableInPolyTime.fst eIn (encMSubOut m))
+    (ComputableInPolyTime.snd eIn (encMSubOut m))
   have hupA := ComputableInPolyTime.upsertAssoc_with (hkp.fst'.comp hpf)
-    ((by realize_ppt : ComputableInPolyTime MSubOut.net (encMSubOut m) (encSyncNetState m)).comp
-      hps) (htblA.comp hpf)
-  have hupD := ComputableInPolyTime.ite
-    ((by realize_ppt : ComputableInPolyTime MSubOut.touched (encMSubOut m) encBool).comp hps)
+    (encMSubOut_net_polyTime m hps) (htblA.comp hpf)
+  have hupD := ComputableInPolyTime.ite (encMSubOut_touched_polyTime m hps)
     (ComputableInPolyTime.upsertAssoc_with (hkp.fst'.comp hpf)
-      ((by realize_ppt : ComputableInPolyTime MSubOut.wD (encMSubOut m) encBits).comp hps)
-      (hrawD.comp hpf)) (hrawD.comp hpf)
-  have hrep := (hwrap.comp ((by realize_ppt : ComputableInPolyTime MSubOut.rep (encMSubOut m)
-    (syncSigRealNetPort n).reply).comp hps)).encoding_comp
-  have hpost : ComputableInPolyTime (fun z : (MJointCtx m × MultiSyncSigFullNetQ n) × MSubOut m =>
-      ((multiDSSigRoutedNetPort n).reply (.inr (.inr z.2.rep)),
-        (⟨z.1.1.parts.keys, upsertAssoc (multiSyncSigFullNetQEquiv n z.1.2).1 z.2.net
-            z.1.1.parts.tblA,
-          if z.2.touched then upsertAssoc (multiSyncSigFullNetQEquiv n z.1.2).1 z.2.wD
-            z.1.1.parts.rawD else z.1.1.parts.rawD⟩ : MJointParts m)))
-      (encProd eIn (encMSubOut m)) (encProd encBits (encMJointParts m)) :=
-    hrep.prod (((hkeys.comp hpf).prod (hupA.prod hupD)).of_enc_eq fun _ => rfl)
+      (encMSubOut_wD_polyTime m hps) (hrawD.comp hpf)) (hrawD.comp hpf)
+  have hpost := (hwrap.comp (encMSubOut_rep_polyTime m hps)).encoding_comp.prod
+    (encMJointParts_mk_polyTime m (hkeys.comp hpf) hupA hupD)
   have hrej := (hwrap.comp ((ComputableInPolyTime.sumInr (multiSyncSigPartyPort n).reply
     (multiSyncSigFullNetPort n).reply).comp
       ((computable_multiSyncSigNetReject n).comp hnq))).encoding_comp

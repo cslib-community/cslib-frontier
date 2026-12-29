@@ -122,13 +122,12 @@ No equivalence with interactive Turing machine UC [Canetti2020] is claimed.
   sampled and pointwise `(n - C.card)`-loss concrete EUF-CMA bounds (threshold `t` and `t = n - 1`).
 * `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSHybrid_isPPT`: uniform strict-PPT certificate for
   `multiDSHybrid`.
-* `Cslib.Crypto.Protocols.UC.DolevStrong.repliesFitPost_multiDSHybrid_stepParty`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.replyCaps_multiDSHybrid_of_sessionBounds`,
+* `Cslib.Crypto.Protocols.UC.DolevStrong.replyCaps_multiDSHybrid_of_sessionBounds`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.replyCaps_multiDSHybrid_multiSyncSigProtocol`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.execCap_multiDSWordProtocolOfEUFCMA_of_cost`:
-  single-activation `stepParty` `RepliesFitPost` bound, per-session reachable reply caps (generic
-  and specialized to `multiSyncSigProtocol` via `exists_multiSyncSigProtocol_sessionBounds`), and
-  real-side `Computational.ExecCap` for arbitrary `cap, msgCap`.
+  per-session reachable reply caps (generic and specialized to `multiSyncSigProtocol` via
+  `exists_multiSyncSigProtocol_sessionBounds`) and real-side `Computational.ExecCap` for arbitrary
+  `cap, msgCap`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_absorbHybrid_multiDSHybrid`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_real_exec_multiDSWordOfEUFCMA`: strict PPT of the
   absorbed environment and the untruncated real execution's output law (no `S.EUFCMA`).
@@ -863,41 +862,30 @@ private def mSessInv {n : ℕ} {St : Type} (t B G : ℕ) (size : MultiBCSid n �
     (encDSHybridState n ((tbl.lookup k).getD {})).length + size k sP + rem * G ≤
       X (n * (t + 2) - dsStepsLeft n t ((tbl.lookup k).getD {}))
 
-private theorem mSessInv_of_single {n t B G rem c : ℕ} {St : Type} {size : MultiBCSid n → St → ℕ}
-    {grow X : ℕ → ℕ} (hXm : Monotone X) (hXstep : ∀ j, X (j + 1) = mActiveSize n t grow (X j) + X j)
-    {tbl tbl' : List (MultiBCSid n × DSHybridState n (List Bool))} {sP sP' : St}
-    (hinv : mSessInv t B G size X (rem + c) tbl sP) (k : MultiBCSid n)
-    (hoH : ∀ k', k' ≠ k → tbl'.lookup k' = tbl.lookup k')
-    (hoP : ∀ k', k' ≠ k → size k' sP' = size k' sP)
-    (hk : (encMultiBCSid n k).length ≤ B →
-      let s0 := (tbl.lookup k).getD {}
-      let s1 := (tbl'.lookup k).getD {}
-      (dsStepsLeft n t s1 ≤ dsStepsLeft n t s0 ∧
-        (encDSHybridState n s1).length + size k sP' ≤
-          (encDSHybridState n s0).length + size k sP + c * G) ∨
-      (dsStepsLeft n t s1 + 1 ≤ dsStepsLeft n t s0 ∧
-        (encDSHybridState n s1).length + size k sP' ≤
-          mActiveSize n t grow (X (n * (t + 2) - dsStepsLeft n t s0)))) :
-    mSessInv t B G size X rem tbl' sP' := by
-  refine ⟨(Nat.le_add_right _ _).trans hinv.1, fun k' hk' => ?_⟩
-  have hpot := Nat.add_mul rem c G ▸ hinv.2 k' hk'
-  rcases eq_or_ne k' k with rfl | hne
-  · rcases hk hk' with ⟨hs, hl⟩ | ⟨hs, hl⟩
-    · exact le_trans (by omega) (hXm (Nat.sub_le_sub_left hs _))
-    · have hle := dsStepsLeft_le n t ((tbl.lookup k').getD {})
-      exact (Nat.add_le_add hl (by omega)).trans ((hXstep _).symm.le.trans (hXm (by omega)))
-  · exact (hoH k' hne).symm ▸ (hoP k' hne).symm ▸ (by omega)
+private abbrev MSubStepBound {n : ℕ} [NeZero n] {SQ SR ιI : Type} {I : ιI → Type}
+    (b : ℕ) (iI : WordInterface I) (subNet : WordPort SQ SR)
+    (P : Machine I (protocolSpec n (MultiSyncSigIn n) (SyncSigOut n (List Bool)) SQ SR))
+    (keyOf : SQ → MultiBCSid n) (size : MultiBCSid n → P.State → ℕ) (grow : ℕ → ℕ) : Prop :=
+  ∀ q (s : P.State) y,
+    y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((P.handle q).run s)) →
+    ((WordInterface.protocol (multiSyncSigPartyPort n) subNet).reply q y.1).length ≤
+        size (mSubKey keyOf q) s + grow (mSubQLen subNet q) ∧
+      size (mSubKey keyOf q) y.2 ≤ size (mSubKey keyOf q) s + grow (mSubQLen subNet q) ∧
+      ∀ k', k' ≠ mSubKey keyOf q → size k' y.2 = size k' s
 
-private theorem mSub_query_fits {n b L M R : ℕ} [NeZero n] {SQ SR ιI : Type}
-    {I : ιI → Type} {iI : WordInterface I} {subNet : WordPort SQ SR}
-    {P : Machine I (protocolSpec n (MultiSyncSigIn n) (SyncSigOut n (List Bool)) SQ SR)}
-    {keyOf : SQ → MultiBCSid n} {size : MultiBCSid n → P.State → ℕ} {grow : ℕ → ℕ}
-    (hgm : Monotone grow) (q : (Fin n × MultiSyncSigIn n) ⊕ SQ) (s : P.State)
-    (hPq : ∀ y, y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((P.handle q).run s)) →
-      ((WordInterface.protocol (multiSyncSigPartyPort n) subNet).reply q y.1).length ≤
-          size (mSubKey keyOf q) s + grow (mSubQLen subNet q) ∧
-        size (mSubKey keyOf q) y.2 ≤ size (mSubKey keyOf q) s + grow (mSubQLen subNet q) ∧
-        ∀ k', k' ≠ mSubKey keyOf q → size k' y.2 = size k' s)
+open Function (iterate_succ_apply' monotone_iterate_of_id_le)
+open Nat (le_add_left le_add_right sub_le le_succ_of_le succ_le_succ zero_le)
+
+section
+
+variable {n t κ b : ℕ} [NeZero n] {SQ SR ιI : Type} {I : ιI → Type} {iI : WordInterface I}
+  {subNet : WordPort SQ SR}
+  {P : Machine I (protocolSpec n (MultiSyncSigIn n) (SyncSigOut n (List Bool)) SQ SR)}
+  {keyOf : SQ → MultiBCSid n} {size : MultiBCSid n → P.State → ℕ} {grow : ℕ → ℕ}
+
+private theorem mSub_query_fits {L M R : ℕ} (hgm : Monotone grow)
+    (hP : MSubStepBound b iI subNet P keyOf size grow)
+    (q : (Fin n × MultiSyncSigIn n) ⊕ SQ) (s : P.State)
     (hqM : mSubQLen subNet q ≤ M) (hR : size (mSubKey keyOf q) s + grow M ≤ R) (hRL : R ≤ L) :
     RepliesFitPost P iI (WordInterface.protocol (multiSyncSigPartyPort n) subNet) b L
       (ProbOracleComp.query q) s fun r s' =>
@@ -905,104 +893,90 @@ private theorem mSub_query_fits {n b L M R : ℕ} [NeZero n] {SQ SR ιI : Type}
           size (mSubKey keyOf q) s' ≤ size (mSubKey keyOf q) s + grow M ∧
           ∀ k', k' ≠ mSubKey keyOf q → size k' s' = size k' s :=
   .query fun y hy => by
-    obtain ⟨hr, hs, ho⟩ := hPq y hy
-    have hg := hgm hqM
+    obtain ⟨hr, hs, ho⟩ := hP q s y hy
+    have := hgm hqM
     exact ⟨by omega, by omega, by omega, ho⟩
 
-open Function (iterate_succ_apply' monotone_iterate_of_id_le)
+private abbrev mSessStepOk {n : ℕ} (t : ℕ) (grow : ℕ → ℕ) (δ x : ℕ)
+    (s0 s1 : DSHybridState n (List Bool)) (p0 p1 : ℕ) : Prop :=
+  (dsStepsLeft n t s1 ≤ dsStepsLeft n t s0 ∧
+    (encDSHybridState n s1).length + p1 ≤ (encDSHybridState n s0).length + p0 + δ) ∨
+  (dsStepsLeft n t s1 + 1 ≤ dsStepsLeft n t s0 ∧
+    (encDSHybridState n s1).length + p1 ≤ mActiveSize n t grow x)
 
-/-- Single-activation `RepliesFitPost` bound for a `stepParty` query to `multiDSHybrid` over any
-subroutine `P` whose party-port calls for `(i, k)` modify at most session `k` with monotone additive
-reply-excess and state-growth bound `grow`. Every other session `k' ≠ k` stays unchanged; session
-`k` either preserves its `DSHybridState` with subroutine growth at most `grow (2 * n + 1)`, or drops
-`dsStepsLeft` by at least `1` with combined size within the single-step relay bound. -/
-theorem repliesFitPost_multiDSHybrid_stepParty {n t κ b L x : ℕ} [NeZero n] {SQ SR ιI : Type}
-    {I : ιI → Type} {iI : WordInterface I} {subNet : WordPort SQ SR}
-    {P : Machine I (protocolSpec n (MultiSyncSigIn n) (SyncSigOut n (List Bool)) SQ SR)}
-    {size : MultiBCSid n → P.State → ℕ} {grow : ℕ → ℕ} (hgm : Monotone grow)
+omit [NeZero n] in
+private theorem mSessInv_of_single {B G rem c : ℕ} {X : ℕ → ℕ} (hXm : Monotone X)
+    (hXstep : ∀ j, X (j + 1) = mActiveSize n t grow (X j) + X j)
+    {tbl tbl' : List (MultiBCSid n × DSHybridState n (List Bool))} {sP sP' : P.State}
+    (hinv : mSessInv t B G size X (rem + c) tbl sP) (k : MultiBCSid n)
+    (hoH : ∀ k', k' ≠ k → tbl'.lookup k' = tbl.lookup k')
+    (hoP : ∀ k', k' ≠ k → size k' sP' = size k' sP)
+    (hk : mSessStepOk t grow (c * G) (X (n * (t + 2) - dsStepsLeft n t ((tbl.lookup k).getD {})))
+      ((tbl.lookup k).getD {}) ((tbl'.lookup k).getD {}) (size k sP) (size k sP')) :
+    mSessInv t B G size X rem tbl' sP' :=
+  ⟨(le_add_right _ _).trans hinv.1, fun k' hk' => by
+    have hp := Nat.add_mul rem c G ▸ hinv.2 k' hk'
+    rcases eq_or_ne k' k with rfl | hne
+    · rcases hk with ⟨hs, hl⟩ | ⟨hs, hl⟩
+      · exact le_trans (by omega) (hXm (Nat.sub_le_sub_left hs _))
+      · have := dsStepsLeft_le n t ((tbl.lookup k').getD {})
+        exact (Nat.add_le_add hl (by omega)).trans ((hXstep _).symm.le.trans (hXm (by omega)))
+    · exact (hoH k' hne).symm ▸ (hoP k' hne).symm ▸ (by omega)⟩
+
+private theorem repliesFitPost_multiDSHybrid_stepParty {L x : ℕ} (hgm : Monotone grow)
+    (hP : MSubStepBound b iI subNet P keyOf size grow)
     (cap msgCap : ℕ → ℕ) (C : Finset (Fin n)) (k : MultiBCSid n) (i : Fin n)
-    (hP : ∀ (inp : SyncSigIn n (List Bool)) (s : P.State) (y),
-      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
-        ((P.handle (.inl (i, (k, inp)))).run s)) →
-      let ql := ((syncSigPartyPort n).query (i, inp)).length
-      ((multiSyncSigPartyPort n).reply y.1).length ≤ size k s + grow ql ∧
-        size k y.2 ≤ size k s + grow ql ∧ ∀ k', k' ≠ k → size k' y.2 = size k' s)
     (tbl : List (MultiBCSid n × DSHybridState n (List Bool))) (sP : P.State)
     (hx : (encDSHybridState n ((tbl.lookup k).getD {})).length + size k sP ≤ x)
-    (hL : 8 * (x + grow (2 * n + 1)) + 4 +
-      grow ((2 * n + 6) * (x + grow (2 * n + 1)) + 6 * n + 2 * t + 10) ≤ L) :
+    (hL : mActiveSize n t grow x ≤ L) :
     RepliesFitPost P iI (WordInterface.protocol (multiSyncSigPartyPort n) subNet) b L
       (liftParty (((multiDSHybrid n t cap msgCap κ C).handle (.inr (k, .stepParty i))).run tbl)) sP
-      fun y s' =>
-        (∀ k', k' ≠ k → y.2.lookup k' = tbl.lookup k') ∧
+      fun y s' => (∀ k', k' ≠ k → y.2.lookup k' = tbl.lookup k') ∧
         (∀ k', k' ≠ k → size k' s' = size k' sP) ∧
-        let s0 := (tbl.lookup k).getD {}
-        let s1 := (y.2.lookup k).getD {}
-        ((s1 = s0 ∧ size k s' ≤ size k sP + grow (2 * n + 1)) ∨
-          (dsStepsLeft n t s1 + 1 ≤ dsStepsLeft n t s0 ∧
-            (encDSHybridState n s1).length + size k s' ≤
-              8 * (x + grow (2 * n + 1)) + 4 +
-                grow ((2 * n + 6) * (x + grow (2 * n + 1)) + 6 * n + 2 * t + 10))) := by
-  let J := x + grow (2 * n + 1)
+        mSessStepOk t grow (grow (2 * n + 1)) x ((tbl.lookup k).getD {}) ((y.2.lookup k).getD {})
+          (size k sP) (size k s') := by
   have hi := i.isLt
   let eQ := encProd (encFinEnum (Fin n)) (encSilentOption (encProd encNat (encChainSet n)))
-  dsimp only [multiDSHybrid, StateT.run]
-  split_ifs <;> try exact .pure ⟨fun _ _ => rfl, fun _ _ => rfl, .inl ⟨rfl, Nat.le_add_right _ _⟩⟩
+  dsimp only [multiDSHybrid, StateT.run, mSessStepOk, mActiveSize] at hL ⊢
+  split_ifs <;> try exact .pure ⟨fun _ _ => rfl, fun _ _ => rfl, .inl ⟨le_rfl, le_add_right _ _⟩⟩
   rw [liftParty_bind, liftParty_query]
-  refine (mSub_query_fits (keyOf := fun _ => k) hgm (.inl (i, (k, .readInbox))) sP
-    (hP .readInbox sP) (M := 2 * n + 1) (R := J)
+  refine (mSub_query_fits hgm hP (.inl (i, (k, .readInbox))) sP (M := 2 * n + 1)
+    (R := x + grow (2 * n + 1))
     (show (eQ (i, none)).length ≤ _ by enc_len [eQ, encFinEnum_fin_apply])
-    (Nat.add_le_add_right ((Nat.le_add_left _ _).trans hx) _) (by omega)).bind
+    (Nat.add_le_add_right ((le_add_left _ _).trans hx) _) (by omega)).bind
     fun r? s₁ ⟨hrep, hs₁, ho₁⟩ => ?_
-  dsimp only [mSubKey, WordInterface.protocol, WordInterface.sum, WordInterface.net] at hrep hs₁ ho₁
-  rcases r? with _ | (⟨rd, inbox⟩ | _) <;>
-    try exact .pure ⟨fun _ _ => rfl, ho₁, .inl ⟨rfl, hs₁⟩⟩
-  change ((syncSigPartyPort n).reply _).length ≤ J at hrep
+  have hs₁' : size k s₁ ≤ size k sP + grow (2 * n + 1) := hs₁
+  rcases r? with _ | (⟨rd, inbox⟩ | _) <;> try exact .pure ⟨fun _ _ => rfl, ho₁,
+    .inl ⟨le_rfl, (Nat.add_le_add_left hs₁' _).trans (Nat.add_assoc ..).ge⟩⟩
+  change ((syncSigPartyPort n).reply _).length ≤ _ at hrep
   simp only [length_syncSigPartyPort_reply] at hrep
   dsimp only
   rcases length_dsRoundCompute_le (t := t) k.sender i rd inbox ((tbl.lookup k).getD {}) with
     hnoop | ⟨hdrop, hrd, hH, hch⟩
-  · exact hnoop ▸ .pure ⟨fun _ h => by simp [h], ho₁, .inl ⟨by simp, hs₁⟩⟩
+  · exact hnoop ▸ .pure ⟨fun _ h => by simp [h], ho₁, .inl (by
+      simpa only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some] using ⟨le_rfl, by omega⟩)⟩
   cases hs2 : (dsRoundCompute k.sender t i rd inbox ((tbl.lookup k).getD {})).2 with
-  | none => exact .pure ⟨fun _ h => by simp [h], ho₁, .inr <| by
-      simp only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some]
-      omega⟩
+  | none => exact .pure ⟨fun _ h => by simp [h], ho₁, .inr (by
+      simpa only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some] using ⟨hdrop.ge, by omega⟩)⟩
   | some chains =>
     have ⟨hc, hrl⟩ := And.intro (hch chains hs2) ((length_encNat_le_self rd).trans hrd)
     have hmul : (2 * n + 2) * (encChainSet n inbox).length + 4 * x ≤
-        (2 * n + 6) * (x + grow (2 * n + 1)) := by
-      nlinarith [show (encChainSet n inbox).length ≤ x + grow (2 * n + 1) by omega]
+        (2 * n + 6) * (x + grow (2 * n + 1)) := by nlinarith
     have hsend : (eQ (i, some (rd, chains))).length ≤ mRelayLen n t grow x := by
       enc_len [eQ, mRelayLen, encFinEnum_fin_apply]
     rw [liftParty_bind, liftParty_query]
-    exact (mSub_query_fits (keyOf := fun _ => k) hgm (.inl (i, (k, .sendRound rd chains))) s₁
-      (hP (.sendRound rd chains) s₁) hsend (R := L)
-      (show size k s₁ + grow (mRelayLen n t grow x) ≤ L by
-        dsimp only [mRelayLen]
-        omega) le_rfl).bind
+    exact (mSub_query_fits hgm hP (.inl (i, (k, .sendRound rd chains))) s₁ hsend (R := L)
+      (show size k s₁ + grow (mRelayLen n t grow x) ≤ L by omega) le_rfl).bind
       fun _ s₂ ⟨_, hs₂, ho₂⟩ => .pure ⟨fun _ h => by simp [h],
         fun k' h => (ho₂ k' h).trans (ho₁ k' h), .inr <| by
-          simp only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some, mSubKey, mRelayLen] at hs₂ ⊢
+          simp only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some, mSubKey] at hs₂ ⊢
           omega⟩
 
-open Nat (le_add_left le_add_right sub_le le_succ_of_le succ_le_succ zero_le)
-
-private theorem mHyb_routed_step {n t κ b B rem : ℕ} [NeZero n] {SQ SR ιI : Type}
-    {I : ιI → Type} {iI : WordInterface I} {subNet : WordPort SQ SR}
-    {P : Machine I (protocolSpec n (MultiSyncSigIn n) (SyncSigOut n (List Bool)) SQ SR)}
-    {keyOf : SQ → MultiBCSid n}
+private theorem mHyb_routed_step {B rem : ℕ} {X : ℕ → ℕ}
     (hkeyOf : ∀ sq, (encMultiBCSid n (keyOf sq)).length ≤ (subNet.query sq).length)
-    {size : MultiBCSid n → P.State → ℕ} {grow X : ℕ → ℕ} (hgm : Monotone grow)
-    (hXm : Monotone X) (hXstep : ∀ j, X (j + 1) = mActiveSize n t grow (X j) + X j)
-    (hP : ∀ q (s : P.State) (y),
-      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((P.handle q).run s)) →
-      let k := match q with | .inl (_, (k, _)) => k | .inr sq => keyOf sq
-      let ql := match q with
-        | .inl (i, (_, x)) => ((syncSigPartyPort n).query (i, x)).length
-        | .inr sq => (subNet.query sq).length
-      ((WordInterface.protocol (multiSyncSigPartyPort n) subNet).reply q y.1).length ≤
-          size k s + grow ql ∧
-        size k y.2 ≤ size k s + grow ql ∧ ∀ k', k' ≠ k → size k' y.2 = size k' s)
+    (hgm : Monotone grow) (hXm : Monotone X)
+    (hXstep : ∀ j, X (j + 1) = mActiveSize n t grow (X j) + X j)
+    (hP : MSubStepBound b iI subNet P keyOf size grow)
     (cap msgCap : ℕ → ℕ) (C : Finset (Fin n)) (q)
     (tbl : List (MultiBCSid n × DSHybridState n (List Bool))) (sP : P.State)
     (hinv : mSessInv t B (grow (B + 2 * n + 1) + 2) size X
@@ -1012,18 +986,18 @@ private theorem mHyb_routed_step {n t κ b B rem : ℕ} [NeZero n] {SQ SR ιI : 
       (((multiDSRoutedHybrid t cap msgCap κ C SQ SR).handle q).run tbl) sP fun y s' =>
         ((mHybIface subNet).reply q y.1).length ≤ X (n * (t + 2) + 1) + grow B + 3 ∧
           mSessInv t B (grow (B + 2 * n + 1) + 2) size X rem y.2 s' := by
-  have hcB : (mHybIface subNet).requestCost (.inr q) ≤ B := (Nat.le_add_left _ _).trans hinv.1
-  have hadd {a u v M m : ℕ} (h1 : u ≤ v + grow M) (hM : M ≤ B + 2 * n + 1) :
-      a + u ≤ a + v + (m + 1) * (grow (B + 2 * n + 1) + 2) := by nlinarith [hgm hM]
+  have hcB : (mHybIface subNet).requestCost (.inr q) ≤ B := (le_add_left _ _).trans hinv.1
+  have hadd {u v M m : ℕ} (h1 : u ≤ v + grow M) (hM : M ≤ B + 2 * n + 1) :
+      u ≤ v + (m + 1) * (grow (B + 2 * n + 1) + 2) := by nlinarith [hgm hM]
   have hs0 {tbl' sP'} := mSessInv_of_single (tbl' := tbl') (sP' := sP') hXm hXstep hinv
-  have hkeep := hs0 ⟨0, 0⟩ (fun _ _ => rfl) (fun _ _ => rfl) fun _ => .inl ⟨le_rfl, by omega⟩
+  have hkeep := hs0 ⟨0, 0⟩ (fun _ _ => rfl) (fun _ _ => rfl) (.inl ⟨le_rfl, le_add_right _ _⟩)
   let W := hybridWrap (NQ := SQ) (NR := SR) (multiDSHybrid n t cap msgCap κ C)
   have hrw {α L} {p₁ p₂ : ProbOracleComp _ α} {post} (h : p₁ = p₂) := (congrArg (RepliesFitPost P
     iI (WordInterface.protocol (multiSyncSigPartyPort n) subNet) b L · sP post) h).mpr
   rcases q with ⟨i, k, x⟩ | (⟨i, k, x⟩ | (⟨k, ⟨i⟩⟩ | sq))
   · refine hrw (routeCorrupt_handle_inl C W i (k, x) tbl) ?_
     dsimp only [W, hybridWrap, multiDSHybrid, StateT.run]
-    split_ifs with _ hg <;> try exact .pure ⟨Nat.zero_le _, hkeep⟩
+    split_ifs with _ hg <;> try exact .pure ⟨zero_le _, hkeep⟩
     obtain ⟨u, hu, hst, hrep, hlen⟩ :=
       dsHybrid_handle_party (t := t) (κ := κ) k.sender i x C ((tbl.lookup k).getD {})
     simp only [dsHybrid, StateT.run, hg.1, ↓reduceIte] at hu
@@ -1032,37 +1006,37 @@ private theorem mHyb_routed_step {n t κ b B rem : ℕ} [NeZero n] {SQ SR ιI : 
       length_multiBCKeyedParty_query_le (broadcastInputPort .bits) i k x
     have hqB : ((multiBCPartyPort n).query (i, (k, x))).length + 1 ≤ B := hcB
     have hpot := (hinv.2 k (by omega)).trans (hXm (by omega : _ ≤ n * (t + 2) + 1))
-    have hc2 := Nat.mul_le_mul (Nat.succ_le_succ ((Nat.le_add_left _ _).trans hkl))
-      (Nat.le_add_left 2 (grow (B + 2 * n + 1)))
     cases x <;> dsimp only at hu <;> obtain rfl := OracleComp.eq_of_mem_supportWith_pure
         (Eq.mpr (congrArg (u ∈ OracleComp.support ·) hu) (by simp)) <;>
       dsimp only at hst hrep hlen <;>
-      exact .pure ⟨(show _ ≤ _ from hrep).trans (by omega), mSessInv_of_single hXm hXstep hinv k
-        (fun _ h => by simp [h]) (fun _ _ => rfl) fun _ => .inl <| by
-          simp only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some]
-          exact ⟨hst.le, (by omega : _ ≤ _ + _ +
-            ((multiBCPartyPort n).query (i, (k, _))).length.succ * (grow (B + 2 * n + 1) + 2))⟩⟩
+      exact .pure ⟨(show _ ≤ _ from hrep).trans (by omega), hs0 k (fun _ h => by simp [h])
+        (fun _ _ => rfl) (.inl (by
+          simpa only [lookup_upsertAssoc, ↓reduceIte, Option.getD_some] using ⟨hst.le,
+            (by nlinarith : _ ≤ _ + _ + ((multiBCPartyPort n).query (i, (k, _))).length.succ *
+              (grow (B + 2 * n + 1) + 2))⟩))⟩
   · refine hrw (routeCorrupt_handle_inr_inl C W i (k, x) tbl) ?_
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, W, hybridWrap, multiDSHybrid, StateT.run,
       not_true_eq_false, false_and] <;> exact .pure ⟨(le_rfl : _ ≤ 1).trans (by omega), hkeep⟩
   · have hqB : (encProd (encMultiBCSid n) (dsNetPort n).query (k, _)).length + 3 ≤ B := hcB
-    have hkB : (encMultiBCSid n k).length ≤ B := by enc_len at hqB
     refine hrw (routeCorrupt_handle_inr_inr C W _ tbl)
       (.map (hrw (hybridWrap_handle_inr_inl (multiDSHybrid n t cap msgCap κ C) _ tbl) (.map ?_)))
-    exact (repliesFitPost_multiDSHybrid_stepParty hgm cap msgCap C k i
-      (fun inp => hP (.inl (i, (k, inp)))) tbl sP ((le_add_right _ _).trans (hinv.2 k hkB))
+    exact (repliesFitPost_multiDSHybrid_stepParty hgm hP cap msgCap C k i tbl sP
+      ((le_add_right _ _).trans (hinv.2 k (by enc_len at hqB)))
       ((le_add_right _ _).trans <| (hXstep _).symm.le.trans <|
         (hXm (Nat.add_le_add_right (sub_le _ _) 1)).trans (by omega))).mono fun _ _ ⟨hH, hS, h⟩ =>
       ⟨(le_rfl : _ ≤ 2).trans (by omega),
-        hs0 k hH hS fun _ => h.imp (fun ⟨hs, hl⟩ => ⟨hs ▸ le_rfl, hs ▸ hadd hl (by omega)⟩) id⟩
+        hs0 k hH hS (h.imp_left fun ⟨hs, hl⟩ => ⟨hs, hadd hl (by omega)⟩)⟩
   · have hqB : (subNet.query sq).length + 3 ≤ B := hcB
     have hpot := (hinv.2 _ ((hkeyOf sq).trans (by omega))).trans (hXm (le_succ_of_le (sub_le _ _)))
     refine hrw (routeCorrupt_handle_inr_inr C W _ tbl)
       (.map (hrw (hybridWrap_handle_inr_inr (multiDSHybrid n t cap msgCap κ C) sq tbl) (.map ?_)))
-    exact (mSub_query_fits hgm (.inr sq) sP (hP _ sP) (M := B) (R := X (n * (t + 2)).succ + grow B)
+    exact (mSub_query_fits hgm hP (.inr sq) sP (M := B) (R := X (n * (t + 2)).succ + grow B)
       ((le_add_right _ 3).trans hqB) (by omega : size (keyOf sq) sP + grow B ≤ _)
       (le_add_right _ 3)).mono fun _ _ ⟨r, s, o⟩ => ⟨le_succ_of_le (succ_le_succ (succ_le_succ r)),
-        hs0 (keyOf sq) (fun _ _ => rfl) o fun _ => .inl ⟨le_rfl, hadd s (by omega)⟩⟩
+        hs0 (keyOf sq) (fun _ _ => rfl) o (.inl ⟨le_rfl,
+          hadd (M := B) ((Nat.add_le_add_left s _).trans (Nat.add_assoc ..).ge) (by omega)⟩)⟩
+
+end
 
 /-- Generic per-session reachable reply caps for `multiDSHybrid` over any subroutine family `P`
 whose activations each affect at most one `MultiBCSid n` session with monotone, polynomial-time
@@ -1111,29 +1085,27 @@ theorem replyCaps_multiDSHybrid_of_sessionBounds {n t : ℕ} [NeZero n] {SQ SR �
   let b (e : EnvParam) := B (e.secParam, e.aux)
   let X (e : EnvParam) (j : ℕ) := (fun x => mActiveSize n t (grow e) x + x)^[j]
     ((encDSHybridState n {}).length + i₀ e (b e) + b e * (grow e (b e + 2 * n + 1) + 2))
-  let lim (e : EnvParam) := X e (n * (t + 2) + 1) + grow e (b e) + 3
   have hb : ComputableInPolyTime b encEnvParam encUnary := by realize_ppt [b]
-  have hg0 := hgrow (fun _ => 2 * n + 1) (.const _)
+  have _ := hgrow (fun _ => 2 * n + 1) (.const _)
   have hX (j : ℕ) : ComputableInPolyTime (fun e => X e j) encEnvParam encUnary :=
     Nat.rec (((ComputableInPolyTime.const _).unary_add' (hi₀ b hb)).unary_add'
       (hb.unary_mul' ((hgrow _ (by realize_ppt)).unary_add' (.const 2)))) (fun k ih => by
-      have hr := hgrow _ (by realize_ppt [mRelayLen] :
-        ComputableInPolyTime (fun e => mRelayLen n t (grow e) (X e k)) encEnvParam encUnary)
-      rw [show (fun e => X e (k + 1)) = fun e => mActiveSize n t (grow e) (X e k) + X e k from
-        funext fun e => iterate_succ_apply' _ k _]
+      have _ := hgrow (fun e => mRelayLen n t (grow e) (X e k)) (by realize_ppt [mRelayLen])
+      simp only [show ∀ e, X e (k + 1) = mActiveSize n t (grow e) (X e k) + X e k from
+        fun _ => iterate_succ_apply' _ k _]
       realize_ppt [mActiveSize]) j
   have hlim := ((hX (n * (t + 2) + 1)).unary_add' (hgrow b hb)).unary_add' (.const 3)
-  have hXm (e) : Monotone (X e) := fun _ _ h => monotone_iterate_of_id_le (Nat.le_add_left · _) h _
+  have hXm (e) : Monotone (X e) := fun _ _ h => monotone_iterate_of_id_le (le_add_left · _) h _
   have hfit (e : EnvParam) (sP) (hs : sP ∈ (P e.secParam C).init.eval.support) :=
-    RepliesFitPost.runFrom_comp_of_inv (P := P e.secParam C) (iE := mHybIface subNet) (L := lim e)
+    RepliesFitPost.runFrom_comp_of_inv (P := P e.secParam C) (iE := mHybIface subNet)
       (W := multiDSRoutedHybrid t cap msgCap e.secParam C SQ SR) (iI := iI) (b := e.replyBound)
       (mSessInv t (b e) (grow e (b e + 2 * n + 1) + 2) (size e.secParam) (X e))
       (fun _ => mHyb_routed_step hkeyOf (hgm e) (hXm e) (iterate_succ_apply' _ · _)
-        (fun q' s' y hy => by rcases q' with ⟨_, _, _⟩ | _ <;> exact hP e _ s' y hy) cap msgCap C)
+        (fun q' => by rcases q' with ⟨_, _, _⟩ | _ <;> exact hP e _) cap msgCap C)
       (hZB e.secParam e.aux) [] sP ⟨le_rfl, fun k hk => (hXm e (zero_le _)).trans' <|
         Nat.add_le_add_right (Nat.add_le_add_left (hinit e sP hs k _ hk) _) _⟩
-  refine ⟨⟨lim, hlim, fun e _ o s p h => ((hfit e p h).1.map (post := fun _ _ => True)).1 _ o s⟩,
-    ⟨lim, hlim, fun e _ o sO ⟨_, sP⟩ hs0 => ?_⟩⟩
+  refine ⟨⟨_, hlim, fun e _ o s p h => ((hfit e p h).1.map (post := fun _ _ => True)).1 _ o s⟩,
+    ⟨_, hlim, fun e _ o sO ⟨_, sP⟩ hs0 => ?_⟩⟩
   supp_cases hs0 [Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨_, hsP, _, hsH, hEq⟩
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
   exact (PMF.mem_support_pure_iff _ _).mp hsH ▸ (hfit e sP hsP).2 _ o sO

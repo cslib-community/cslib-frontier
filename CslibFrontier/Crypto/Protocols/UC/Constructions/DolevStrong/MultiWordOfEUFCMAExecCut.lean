@@ -119,12 +119,12 @@ claimed.
   without `S.EUFCMA` or `SteadyAdversaryAdmissible`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_execCut_dummy_witness_of_card_le`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_execCut_admissible_witness_of_card_le`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_emulatesOn_execCut_of_card_le`:
+  `multiDSWordOfEUFCMA_emulatesOn_execCut_admissible_of_card_le`:
   threshold-`t` (`C.card ≤ t ∨ C = Finset.univ`) `Computational.Profile.execCut`-hardened witnesses
   and `Computational.EmulatesOn` into `multiDSExecCutTarget` under `S.EUFCMA`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_execCut_admissible_witness`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_emulatesOn_execCut`:
+  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordOfEUFCMA_emulatesOn_execCut_admissible`:
   dishonest-majority (`t = n - 1`) `Computational.Profile.execCut`-hardened witnesses and
   `Computational.EmulatesOn` across all static corruption sets under `S.EUFCMA`.
 
@@ -459,7 +459,7 @@ environments; static-corruption pull-based word-port UC under `S.EUFCMA`, not IT
 `Computational.Profile.execCut`-hardened uniform strict-PPT `Computational.EmulatesOn` of
 `(fMultiBCWord n cap msgCap).toProtocol` by `multiDSWordProtocolOfEUFCMA S n t cap msgCap` for
 arbitrary threshold `t` (`C.card ≤ t ∨ C = Finset.univ`) over any control port `control`. -/
-theorem multiDSWordOfEUFCMA_emulatesOn_execCut_of_card_le (S : WordSignatureScheme)
+theorem multiDSWordOfEUFCMA_emulatesOn_execCut_admissible_of_card_le (S : WordSignatureScheme)
     (hS : S.EUFCMA) (n t : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
@@ -509,14 +509,15 @@ theorem multiDSWordOfEUFCMA_execCut_admissible_witness (S : WordSignatureScheme)
     S hS n (n - 1) hcap hmsgCap control hA).mono id
     (fun C _ hZ => ⟨hZ.1, hZ.2, card_le_pred_or_eq_univ C⟩) (fun _ _ _ h => h)
 
-/-- Dishonest-majority (`t = n - 1`) case of `multiDSWordOfEUFCMA_emulatesOn_execCut_of_card_le`,
+/-- Dishonest-majority (`t = n - 1`) case of
+`multiDSWordOfEUFCMA_emulatesOn_execCut_admissible_of_card_le`,
 with the same model boundary (`#1212`, `#5293`, `#10521`; `SteadyAdversaryAdmissible`;
 `HasPolyRequestCost`; `S.EUFCMA`; not `Computational.BoundedEmulation`, `Computational.Realizes`,
 or ITM UC [Canetti2020]): `Computational.Profile.execCut`-hardened uniform strict-PPT
 `Computational.EmulatesOn` of `(fMultiBCWord n cap msgCap).toProtocol` by
 `multiDSWordProtocolOfEUFCMA S n (n - 1) cap msgCap` across all static corruption sets
 `C : Finset (Fin n)` over any control port `control`. -/
-theorem multiDSWordOfEUFCMA_emulatesOn_execCut (S : WordSignatureScheme) (hS : S.EUFCMA)
+theorem multiDSWordOfEUFCMA_emulatesOn_execCut_admissible (S : WordSignatureScheme) (hS : S.EUFCMA)
     (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
