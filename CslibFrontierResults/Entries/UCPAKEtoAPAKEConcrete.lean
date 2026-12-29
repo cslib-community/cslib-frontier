@@ -126,7 +126,7 @@ register_result "uc-pake-to-apake-stolen-verifier-and-global-ro-separations" whe
     proves exact advantage `1` against `pakeToApakeSim` for every `0 ∉ C` (`∅` and `{1}`) and \
     every `κ`; all arbitrary-simulator upper bounds, advantage lower bounds, and \
     `Game.IndistinguishableWithin`, fixed-`C` `ConcreteEmulates`, full `ucCallProfile` \
-    `ConcreteEmulates` (`1 ≤ qA k`), and single-`κ` `RealizesWithin` refutations are proved \
+    `ConcreteEmulates` (`1 ≤ qA κ`), and single-`κ` `RealizesWithin` refutations are proved \
     specifically at `C = {1}` (server honest, client corrupted, matching `StolenVerifier.lean`) \
     for `qZ ≥ 9`. Global-RO results use ideal bound \
     `pakeToApakeGlobalOfflineIdealBound qS κ bits = 2 * qS / 2 ^ κ + 1 / 2 ^ bits` and `5`-call \

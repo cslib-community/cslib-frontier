@@ -716,7 +716,7 @@ theorem not_indistinguishableWithin_pakeToApakeLocal_fapake {κ qS qZ : ℕ} {ε
 /-- Fixed-`C = {1}` `ConcreteEmulates` refutation for `pakeToApakeLocalProtocol` against unmodified
 `fapakeUniform`, contrasting with `pakeToApakeLocal_serverCorrupt_concreteEmulates` (`0 ∈ C`). -/
 theorem not_concreteEmulates_fixedC_pakeToApakeLocal_fapake (qA qS : ℕ → ℕ)
-    (hqA : ∀ k, 1 ≤ qA k) {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {κ qZ : ℕ} (hqZ : 9 ≤ qZ)
+    {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {κ qZ : ℕ} (hqA : 1 ≤ qA κ) (hqZ : 9 ≤ qZ)
     (hε : ε κ qZ < 1 - pakeToApakeStolenVerifierIdealBound (qS κ) κ) :
     ¬ Computational.ConcreteEmulates
         (ucFixedCorruptCallProfile 2 APAKEInput (APAKEOutput (List Bool))
@@ -730,18 +730,33 @@ theorem not_concreteEmulates_fixedC_pakeToApakeLocal_fapake (qA qS : ℕ → ℕ
         (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
         (fapakeUniform keyLen).toProtocol Φ ε := by
   intro hem
-  obtain ⟨S', w⟩ := hem (dummyAdversary 2 _ _) fun k C' =>
-    (dummyAdversary_polyBounded 2 _ _ k C').mono (by simpa only [Polynomial.eval_one] using hqA k)
+  let A₀ : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
+      PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR LocalRQ LocalRR :=
+    fun k C' => if k = κ then dummyAdversary 2 _ _ k C'
+      else { State := Unit, init := pure (), handle := fun _ => pure (.inl none) }
+  obtain ⟨S', w⟩ := hem A₀ fun k C' => by
+    dsimp only [A₀]
+    split_ifs with hk
+    · subst hk
+      exact (dummyAdversary_polyBounded 2 _ _ k C').mono
+        (by simpa only [Polynomial.eval_one] using hqA)
+    · exact ⟨.pure _ _, fun _ _ => .pure _ _⟩
   have hb := w.bound κ qZ {1} (stolenVerifierImpersonateEnv keyLen) (fun _ => pure [])
     ⟨rfl, fun z => (stolenVerifier_withinCalls keyLen {1} κ z).mono hqZ⟩
-  simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] at hb
+  have hA₀ : exec (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen) A₀ {1}
+      (stolenVerifierImpersonateEnv keyLen) κ [] =
+      exec (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen) (dummyAdversary 2 _ _) {1}
+        (stolenVerifierImpersonateEnv keyLen) κ [] := by
+    unfold exec execMachine
+    rw [show A₀ κ {1} = dummyAdversary 2 _ _ κ {1} from ite_eq_left rfl]
+  simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind, hA₀] at hb
   exact not_le_of_gt (hε.trans_le (advantage_pakeToApakeLocal_stolenVerifier_ge_of_isBounded
     saltLen outLen keyLen kcLen S' (w.eligible κ {1}) [])) hb
 
 /-- Full `ucCallProfile` `ConcreteEmulates` refutation for `pakeToApakeLocalProtocol` against
 unmodified `fapakeUniform`. -/
-theorem not_concreteEmulates_pakeToApakeLocal_fapake (qA qS : ℕ → ℕ) (hqA : ∀ k, 1 ≤ qA k)
-    {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {κ qZ : ℕ} (hqZ : 9 ≤ qZ)
+theorem not_concreteEmulates_pakeToApakeLocal_fapake (qA qS : ℕ → ℕ)
+    {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {κ qZ : ℕ} (hqA : 1 ≤ qA κ) (hqZ : 9 ≤ qZ)
     (hε : ε κ qZ < 1 - pakeToApakeStolenVerifierIdealBound (qS κ) κ) :
     ¬ Computational.ConcreteEmulates
         (ucCallProfile 2 APAKEInput (APAKEOutput (List Bool))
@@ -1257,7 +1272,7 @@ private example :
         (stolenVerifierImpersonateEnv id) 2 []).eval = 1 := by
   refine ⟨by norm_num [pakeToApakeLocalDummyError, Nat.choose],
     not_concreteEmulates_fixedC_pakeToApakeLocal_fapake id id id id (fun _ => 1) (fun _ => 7)
-      (fun _ => le_rfl) (κ := 10) (qZ := 9) le_rfl
+      (κ := 10) (qZ := 9) le_rfl le_rfl
       (lt_tsub_iff_right.mpr (by norm_num [pakeToApakeStolenVerifierIdealBound])),
     by simpa [show (2 : ℝ≥0) ^ 4 = 16 by norm_num] using
       eval_exec_fapake_stolenVerifierGuessSim id 4 3 [],
