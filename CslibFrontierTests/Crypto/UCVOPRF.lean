@@ -47,8 +47,8 @@ Concrete boundary and non-vacuity witnesses on the Schnorr prime-order group `d2
    `advantage_voprf_corruptServer_le` (`≤ 1 / 11 < 1`), and
    `voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin` (`≤ 3 / 11 < 1`).
 5. Concrete `fvoprf` bounds, negative separations (`fvoprfNoTicket`, `fvoprfLeakyTable`,
-   `fvoprfWrongKey`, `fvoprfMutableKey`, `fvoprfLeaky`), `mapVOPRFClientEvalInput` / erasure
-   boundaries, and `0`-query fresh-guess sharpness witnesses (`voprfZeroGuessEnv`).
+   `fvoprfWrongKey`, `fvoprfMutableKey`, `fvoprfLeaky`), `mapVOPRFClientEvalInput` boundaries, and
+   `0`-query fresh-guess sharpness witnesses (`voprfZeroGuessEnv`).
 -/
 
 set_option linter.privateModule false
@@ -1756,7 +1756,7 @@ private theorem offlineProbeEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
 
 private theorem succProbability_offlineProbe_leakyTable :
     Game.succProbability
-      (voprfHonestTableViolationGame (fvoprfLeakyTable unitGen out8) VOPRFState.serverCorrupt
+      (voprfHonestTableViolationGame (fvoprfLeakyTable unitGen out8)
         VOPRFState.table VDummy ∅ [] offlineProbeEnv 0) = 1 := by
   let F := fvoprfLeakyTable unitGen out8
   let s₀ : VState := {
@@ -1767,7 +1767,8 @@ private theorem succProbability_offlineProbe_leakyTable :
       (Machine.closeProgram do
         let (_, st₁) ← (execMachine F.toProtocol VDummy 0 ∅).runFrom
           (offlineProbeEnv 0 []) st₀
-        return !st₁.2.serverCorrupt && st₁.2.table.any fun ((tag, _), _) => tag.isSome).eval =
+        return decide ((0 : Fin 2) ∉ (∅ : Finset (Fin 2))) &&
+          st₁.2.table.any fun ((tag, _), _) => tag.isSome).eval =
       PMF.pure true := by
     dsimp only [offlineProbeEnv, queryAdv]
     rw [eval_closeProgram_eq, Machine.closeEval_bind, Machine.runFrom_bind, Machine.runFrom_query]
@@ -1790,7 +1791,7 @@ private theorem succProbability_offlineProbe_leakyTable :
     refine (PMF.pure_bind _ _).trans ((PMF.pure_bind _ _).trans ?_)
     exact congrArg PMF.pure rfl
   have hgame :
-      voprfHonestTableViolationGame F VOPRFState.serverCorrupt VOPRFState.table
+      voprfHonestTableViolationGame F VOPRFState.table
         VDummy ∅ [] offlineProbeEnv 0 = PMF.pure true := by
     dsimp only [voprfHonestTableViolationGame]
     rw [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
@@ -1799,13 +1800,13 @@ private theorem succProbability_offlineProbe_leakyTable :
     rw [hinit]
     exact (PMF.pure_bind _ _).trans hstep
   change Game.succProbability
-    (voprfHonestTableViolationGame F VOPRFState.serverCorrupt VOPRFState.table
+    (voprfHonestTableViolationGame F VOPRFState.table
       VDummy ∅ [] offlineProbeEnv 0) = 1
   simp [Game.succProbability, hgame]
 
 private example :
     Game.succProbability
-      (voprfHonestTableViolationGame (fvoprf unitGen out8) VOPRFState.serverCorrupt
+      (voprfHonestTableViolationGame (fvoprf unitGen out8)
         VOPRFState.table VDummy ∅ [] offlineProbeEnv 0) = 0 :=
   nonpos_iff_eq_zero.mp <|
     fvoprf_honestTable_succWithin unitGen out8 VDummy ∅ [] Game.WithinQueries 0 1
@@ -1813,7 +1814,7 @@ private example :
 
 private example :
     ¬ Game.SuccWithin
-      (voprfHonestTableViolationGame (fvoprfLeakyTable unitGen out8) VOPRFState.serverCorrupt
+      (voprfHonestTableViolationGame (fvoprfLeakyTable unitGen out8)
         VOPRFState.table VDummy ∅ [])
       Game.WithinQueries (fun _ _ => (1 : ℝ≥0) / 2) := by
   refine Game.SuccWithin.not_of_lt 0 1 offlineProbeEnv (offlineProbeEnv_isQueryBounded 0 []) ?_
@@ -2190,16 +2191,6 @@ private example :
     ⟨leakAttack_isQueryBounded [false] 0 [true], leakAttack_avoidsPoll [false] 0 [true]⟩ ?_
   rw [advantage_leakAttack_fvoprfLeaky swapHead [false] (by decide) 0 [true]]
   norm_num
-
-/-! ### 5b. Lazy-RO `OraclePkg` bridge -/
-
-private example :
-    let s : VState := {
-      secParam := 0, param := (), committedKey := none,
-      serverCorrupt := true, clientCorrupt := false, pending := some [true] }
-    let c : VOPRFCtrl Param Key := voprfToCtrl s
-    (voprfEraseCtrl c).pending = some [] ∧ (voprfEraseCtrl c).serverCorrupt = true := by
-  decide
 
 /-! ### 6. Fresh-guess bound and `0`-query sharpness witness (`voprfZeroGuessEnv`) -/
 
