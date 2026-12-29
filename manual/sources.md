@@ -10517,7 +10517,19 @@ The same bound holds for all measurable convex sets when the whitened sum has in
 The proof derives the directional second moments from the covariance entries and pulls the event back along the positive square root.
 [ConvexTest](../CslibFrontier/Foundations/Probability/ConvexTest.lean) extends a uniform comparison on finite intersections of closed halfspaces to every measurable convex set, even when both measures charge the boundary.
 Together with whitening, this reduces Theorem 5.38 to finite systems of weak linear inequalities for sums of identity covariance, with no loss in the coefficient.
-The general third-moment estimate in Theorem 5.38 remains open.
+[BerryEsseenDeletion](../CslibFrontier/Foundations/Probability/BerryEsseenDeletion.lean) studies deletion of a single summand from an independent centered sum of identity covariance, with `γ = ∑ⱼ 𝔼‖Xⱼ‖³`.
+If the removed vector has third absolute moment at most `1/6`, the remaining covariance is positive definite and whitening at most doubles the remaining third-moment sum.
+For any deletion, the probability gap against the centered Gaussian with the remaining covariance is at most `120γ` on every slab.
+For all measurable convex events, the bound `2 max(3,C) γ` assumes the isotropic estimate with coefficient C for finite systems of inequalities on one fewer summand.
+The [deletion registry entry](../CslibFrontierResults/Entries/ODonnellBerryEsseenDeletion.lean) records these as independent results.
+The general third-moment estimate in Theorem 5.38 remains open in this formalization.
+Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
+[HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
+[Quadrant](../CslibFrontier/Foundations/Probability/Gaussian/Quadrant.lean) gives both quadrant identities for two possibly different thresholds.
+At equal thresholds, `Λρ(μ, μ)` is the probability of both Gaussian coordinates exceeding `t`, and `Λρ(Φ(t), Φ(t))` is the probability of both being at most `t`.
+For any real unit vector with entries bounded in magnitude by `ε`, the strict upper halfspace has stability within `48√ε` of the Gaussian quadrant even at singular correlations.
+The proof uses Peres’s theorem to control changes in correlation and transfers that control to Gaussians through the pointwise Hamming ball limit.
+[ODonnellHammingBallStability](../CslibFrontierResults/Entries/ODonnellHammingBallStability.lean) registers the uniform limit with the upper quadrant identity as a corollary and the quantitative estimate separately.
 For the 2/π Theorem (§5.4, pp. 127–129), [RegularLevelOne](../CslibFrontier/Foundations/BooleanAnalysis/RegularLevelOne.lean) gives (5.16) with error `8ε` for functions valued in `[-1,1]` whose singleton coefficients have magnitude at most `ε`.
 When a Boolean function satisfies the same singleton bound and has degree-one weight at least `2/π − ε`, it disagrees with the sign of its degree-one part on at most a `23√ε` fraction of inputs, taking the sign of zero to be `+1` as on p. 113.
 The proof combines Theorem 5.16 with [Rademacher anti-concentration](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean) on a centered interval.
