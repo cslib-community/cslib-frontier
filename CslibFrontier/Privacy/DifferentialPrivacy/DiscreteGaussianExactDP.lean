@@ -229,7 +229,7 @@ theorem discreteGaussianDelta_eq_hockeyStick {σ : ℝ} (hσ : 0 < σ) {Δ : ℕ
     discreteGaussianDelta σ hσ Δ hΔ ε =
       Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε))
         (discreteGaussian σ hσ 0) (discreteGaussian σ hσ (Δ : ℝ)) := by
-  rw [Probability.PMF.hockeyStick_eq_toOuterMeasure_sub ENNReal.ofReal_ne_top]
+  rw [Probability.PMF.hockeyStick_eq_toOuterMeasure_sub]
   have hT : {y : ℤ | ENNReal.ofReal (Real.exp ε) * discreteGaussian σ hσ (Δ : ℝ) y <
         discreteGaussian σ hσ 0 y} =
       {y : ℤ | ε * σ ^ 2 / (Δ : ℝ) - (Δ : ℝ) / 2 < -(y : ℝ)} := by
@@ -400,8 +400,7 @@ private theorem discreteGaussianDelta_step_le {σ : ℝ} (hσ : 0 < σ) {d : ℕ
   have hvar := Probability.PMF.toOuterMeasure_le_mul_add_hockeyStick c P Qd1 T
   have hsplit :
       P.toOuterMeasure T = c * Qd.toOuterMeasure T + Probability.PMF.hockeyStick c P Qd := by
-    have hsub := Probability.PMF.hockeyStick_eq_toOuterMeasure_sub (c := c)
-      ENNReal.ofReal_ne_top P Qd
+    have hsub := Probability.PMF.hockeyStick_eq_toOuterMeasure_sub c P Qd
     have hle : c * Qd.toOuterMeasure T ≤ P.toOuterMeasure T := by
       rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
       refine tsum_le_tsum fun y => ?_
@@ -741,9 +740,7 @@ theorem approxZeroConcentratedDP_of_closeTo_discreteGaussian {D : Type*} {Adj : 
     have hJ : ∃ z ∈ J, z ∈ (discreteGaussian σ hσ (q u)).support :=
       ⟨q u, by simpa only [J, Set.mem_ofPred_eq, hmid, sub_self, zero_add] using hhalf.trans hR,
         discreteGaussian_mem_support hσ (q u) (q u)⟩
-    refine ⟨hJ, ApproxZeroConcentratedDP.one_sub_add_mul_filter_le_of_closeTo hJ ?_
-      (ENNReal.ofReal_pos.mpr (div_pos (Real.exp_pos _) hZ)).ne' ENNReal.ofReal_ne_top ?_
-      (hclose u)⟩
+    refine ⟨hJ, ApproxZeroConcentratedDP.one_sub_add_mul_filter_le_of_closeTo hJ ?_ ?_ (hclose u)⟩
     · rw [← addNoise_discreteGaussian q hσ u]
       refine (MeasureTheory.measure_mono fun z hz => ?_).trans
         (addNoise_discreteGaussian_toOuterMeasure_abs_sub_le q hσ (sub_nonneg.mpr hR) u)

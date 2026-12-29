@@ -250,9 +250,9 @@ theorem toOuterMeasure_le_mul_add_hockeyStick (c : ℝ≥0∞) (p q : PMF α) (S
     _ = c * q.toOuterMeasure S + hockeyStick c p q := by
       rw [tsum_add, ENNReal.tsum_mul_left, _root_.PMF.toOuterMeasure_apply, hockeyStick]
 
-/-- For a finite factor `c`, the hockey-stick divergence equals the excess on the optimal event
-`T = {a | c * q a < p a}`: `hockeyStick c p q = p.toOuterMeasure T - c * q.toOuterMeasure T`. -/
-theorem hockeyStick_eq_toOuterMeasure_sub {c : ℝ≥0∞} (hc : c ≠ ⊤) (p q : PMF α) :
+/-- The hockey-stick divergence equals the excess on the optimal event `T = {a | c * q a < p a}`:
+`hockeyStick c p q = p.toOuterMeasure T - c * q.toOuterMeasure T`. -/
+theorem hockeyStick_eq_toOuterMeasure_sub (c : ℝ≥0∞) (p q : PMF α) :
     hockeyStick c p q =
       p.toOuterMeasure {a | c * q a < p a} - c * q.toOuterMeasure {a | c * q a < p a} := by
   classical
@@ -265,16 +265,17 @@ theorem hockeyStick_eq_toOuterMeasure_sub {c : ℝ≥0∞} (hc : c ≠ ⊤) (p q
     · simpa only [Set.indicator_of_mem ha] using tsub_add_cancel_of_le ha.le
     · simpa only [Set.indicator_of_notMem ha, mul_zero, add_zero] using
         tsub_eq_zero_of_le (not_lt.mp ha)
-  exact ENNReal.eq_sub_of_add_eq (ENNReal.mul_ne_top hc (toOuterMeasure_ne_top q T)) hsplit
+  exact ENNReal.eq_sub_of_add_eq
+    (ne_top_of_le_ne_top (toOuterMeasure_ne_top p T) (le_add_self.trans_eq hsplit)) hsplit
 
 /-- For a finite factor `c`, the event bounds `p(S) ≤ c · q(S) + δ` hold for all events `S`
 if and only if `hockeyStick c p q ≤ δ`. The event `{a | c · q a < p a}` attains the excess. -/
-theorem forall_toOuterMeasure_le_iff_hockeyStick_le {c : ℝ≥0∞} (hc : c ≠ ⊤) (p q : PMF α)
+theorem forall_toOuterMeasure_le_iff_hockeyStick_le {c : ℝ≥0∞} (_hc : c ≠ ⊤) (p q : PMF α)
     (δ : ℝ≥0∞) :
     (∀ S : Set α, p.toOuterMeasure S ≤ c * q.toOuterMeasure S + δ) ↔ hockeyStick c p q ≤ δ := by
   constructor
   · intro h
-    rw [hockeyStick_eq_toOuterMeasure_sub hc p q]
+    rw [hockeyStick_eq_toOuterMeasure_sub c p q]
     exact tsub_le_iff_left.mpr (h _)
   · exact fun h S => (toOuterMeasure_le_mul_add_hockeyStick c p q S).trans (add_le_add le_rfl h)
 
