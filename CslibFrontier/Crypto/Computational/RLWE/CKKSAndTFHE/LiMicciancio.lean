@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
@@ -95,9 +95,13 @@ symmetric-key (`PK = Unit`) CKKS. These results do **not** establish a PPT or mu
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMaskCKKSScheme`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMaskCKKSDecodedScheme`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.standardCKKSScheme`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.matchesTarget`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.tryRecoverSecret`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.liMicciancioProgram`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.liMicciancioAdversary`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.liMicciancioDecodedAdversary`: symmetric-key CKKS
-  `ApproxHEScheme` instances and unbounded 2-Enc/1-Dec `IND-CPA^D` attack adversaries.
+  `ApproxHEScheme` instances, reusable attack building blocks, and unbounded 2-Enc/1-Dec `IND-CPA^D`
+  attack adversaries.
 
 ## Main results
 
@@ -114,7 +118,12 @@ symmetric-key (`PK = Unit`) CKKS. These results do **not** establish a PPT or mu
   `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMask_oneTime_indistinguishable_of_moduleLWEWith_two_pow_prime`:
   one-time passive indistinguishability of unit-mask CKKS from `DecisionModuleLWEWith` at
   power-of-two splitting primes.
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_unitMaskCKKSScheme_eq_one`,
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.isCostBounded_liMicciancioProgram`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.matchesTarget_encrypt_true`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.matchesTarget_encrypt_false`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.tryRecoverSecret_unit_encrypt`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.uniform_map_decide_isUnit_true`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_unitMaskCKKSScheme_eq_one`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_standardCKKSScheme_eq`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_standardCKKSScheme_two_pow_prime_eq`,
@@ -435,11 +444,7 @@ theorem unitMaskCiphertextLaw_eq_encrypt {d q : ℕ} [NeZero q]
       let a ← unitMaskLaw d q
       let e ← errorIntLaw
       return CKKS.encrypt s a m e := by
-  simp only [unitMaskCiphertextLaw, CKKS.encrypt_eq, pmf_norm, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun s => congrArg (PMF.bind _) (funext fun a =>
-    congrArg (PMF.bind _) (funext fun e => congrArg PMF.pure ?_)))
-  congr 1
-  ring
+  simp only [unitMaskCiphertextLaw, CKKS.encrypt_eq, rhl_inline, add_right_comm _ _ (castPoly m)]
 
 /-- **Unconditional one-time pad for a uniform secret**: for a single unit-mask ciphertext under a
 uniform secret `s ← Uniform(R_q)`, multiplying `s` by a unit `u` is a bijection on `R_q`, so
@@ -454,9 +459,9 @@ theorem unitMaskCiphertextLaw_uniformSecret_eq {d q : ℕ} [NeZero q]
       unitMaskCiphertextLaw (PMF.uniformOfFintype (Negacyclic (ZMod q) d)) errorLaw m =
         (PMF.uniformOfFintype (Negacyclic (ZMod q) d)ˣ).bind fun u =>
           (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).map fun b => ⟨u.val, b⟩ := by
-    unfold unitMaskCiphertextLaw unitMaskLaw
-    pmf_swap with u
-    pmf_hoist errorLaw
+    simp only [unitMaskCiphertextLaw, unitMaskLaw, rhl_inline]
+    rhl_swap left s after e
+    refine congrArg _ (funext fun u => ?_)
     drop_uniform with e
     let bij : Negacyclic (ZMod q) d ≃ Negacyclic (ZMod q) d :=
       { toFun := fun s => u.val * s + e + castPoly m
@@ -656,16 +661,21 @@ centered-lift approximate decryption `centerLiftPoly (ct.phase s)`. -/
   evalCt _ _ cts := cts.foldl (· + ·) 0
   dec s ct := PMF.pure (CKKS.decrypt (pow_ne_zero m two_ne_zero) Δ s ct)
 
-private def matchesTarget {d q : ℕ} (B_e : ℕ) (m₁ : Negacyclic ℤ d)
+/-- Tests whether the centered-lift phase of `ct` under `s` lies within `ℓ_∞` radius `B_e` of
+`m₁`. -/
+@[expose] def matchesTarget {d q : ℕ} (B_e : ℕ) (m₁ : Negacyclic ℤ d)
     (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) : Bool :=
   decide (∀ i : Fin d, |(centerLiftPoly (ct.phase s) - m₁).coeffs i| ≤ (B_e : ℤ))
 
 open Classical in
-private noncomputable def tryRecoverSecret {d q : ℕ} (ct₀ : Ciphertext d q)
+/-- Attempts algebraic secret-key recovery via `recoverSecret` whenever `ct₀.mask` is a unit. -/
+@[expose] noncomputable def tryRecoverSecret {d q : ℕ} (ct₀ : Ciphertext d q)
     (y : Negacyclic ℤ d) : Option (Negacyclic (ZMod q) d) :=
   if h : IsUnit ct₀.mask then some (recoverSecret h.unit ct₀ y) else none
 
-private def liMicciancioProgram {M Ct Op Out : Type} (zeroMsg m₀ m₁ : M)
+/-- Generic 2-`Enc`/1-`Dec` query program executing `Enc(zeroMsg, zeroMsg)`, `Dec(0)`, and
+`Enc(m₀, m₁)`, then applying `decideOut`. -/
+@[expose] def liMicciancioProgram {M Ct Op Out : Type} (zeroMsg m₀ m₁ : M)
     (decideOut : Ct → Option Out → Ct → Bool) :
     ProbOracleComp (indCPADSpec M Ct Op Out) Bool := do
   let ct₀ ← ProbOracleComp.query (INDCPADQuery.enc zeroMsg zeroMsg)
@@ -706,7 +716,8 @@ noncomputable def liMicciancioDecodedAdversary {m q : ℕ} (hm : 1 ≤ m) (Δ : 
         | none => false
     | none => false
 
-private theorem isCostBounded_liMicciancioProgram {M Ct Op Out : Type}
+/-- `liMicciancioProgram` makes at most `1` decryption query. -/
+theorem isCostBounded_liMicciancioProgram {M Ct Op Out : Type}
     (zeroMsg m₀ m₁ : M) (decideOut : Ct → Option Out → Ct → Bool) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) decQueryCost)
       (liMicciancioProgram (Op := Op) zeroMsg m₀ m₁ decideOut) 1 := by
@@ -733,7 +744,8 @@ theorem decQueryBounded_liMicciancioDecodedAdversary {m q : ℕ} (hm : 1 ≤ m) 
     DecQueryBounded (liMicciancioDecodedAdversary (q := q) hm Δ B_e m₀ m₁) 1 :=
   fun _ => isCostBounded_liMicciancioProgram 0 m₀ m₁ _
 
-private theorem matchesTarget_encrypt_true {d q : ℕ} {B_e : ℕ}
+/-- Under bounded error and no-wrap on `m₁ + e`, `matchesTarget` accepts `CKKS.encrypt s a m₁ e`. -/
+theorem matchesTarget_encrypt_true {d q : ℕ} {B_e : ℕ}
     {s a : Negacyclic (ZMod q) d} {m₁ e : Negacyclic ℤ d}
     (he : ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
     (hnowrap : ∀ i : Fin d, |((m₁ + e).coeffs i : ℝ)| < (q : ℝ) / 2) :
@@ -743,7 +755,9 @@ private theorem matchesTarget_encrypt_true {d q : ℕ} {B_e : ℕ}
   rw [CKKS.phase_encrypt, CKKS.centerLiftPoly_castPoly_eq_of_real hnowrap, add_sub_cancel_left]
   exact he i
 
-private theorem matchesTarget_encrypt_false {d q : ℕ} {B_e : ℕ}
+/-- Under bounded error, no-wrap on `m₀ + e`, and coordinate separation `2 * B_e < |m₁ - m₀|`,
+`matchesTarget` rejects `CKKS.encrypt s a m₀ e`. -/
+theorem matchesTarget_encrypt_false {d q : ℕ} {B_e : ℕ}
     {s a : Negacyclic (ZMod q) d} {m₀ m₁ e : Negacyclic ℤ d}
     (he : ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
     (hnowrap : ∀ i : Fin d, |((m₀ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
@@ -764,7 +778,9 @@ private theorem matchesTarget_encrypt_false {d q : ℕ} {B_e : ℕ}
     exact (abs_add_le _ _).trans (by rw [abs_neg])
   linarith [he i]
 
-private theorem tryRecoverSecret_unit_encrypt {d q : ℕ} (s : Negacyclic (ZMod q) d)
+/-- On a zero-message ciphertext with unit mask `u`, `tryRecoverSecret` recovers `some s` from the
+exact centered-lift phase. -/
+theorem tryRecoverSecret_unit_encrypt {d q : ℕ} (s : Negacyclic (ZMod q) d)
     (u : (Negacyclic (ZMod q) d)ˣ) (e : Negacyclic ℤ d) :
     let ct₀ := CKKS.encrypt s u.val 0 e
     tryRecoverSecret ct₀ (centerLiftPoly (ct₀.phase s)) = some s := by
@@ -798,7 +814,7 @@ theorem indCPADAdvantage_unitMaskCKKSScheme_eq_one {d q : ℕ} [NeZero q] (B_e :
     Game.advantage_eq_one_of_support Bool.false_ne_true (hbit false) (hbit true)
   intro b out hout
   simp only [indCPADRealGame, unitMaskCKKSScheme, liMicciancioAdversary, liMicciancioProgram,
-    indCPADOracle, unitMaskLaw, runWith_norm, pmf_norm, List.nil_append, List.getElem?_cons_zero,
+    indCPADOracle, unitMaskLaw, runWith_norm, rhl_inline, List.nil_append, List.getElem?_cons_zero,
     ite_self, ite_true] at hout
   supp_cases hout with ⟨s, -, u, e₀, -, _, e₁, he₁, rfl⟩
   rw [tryRecoverSecret_unit_encrypt s u e₀]
@@ -827,7 +843,7 @@ theorem indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one {m q : ℕ} [NeZero q]
     Game.advantage_eq_one_of_support Bool.false_ne_true (hbit false) (hbit true)
   intro b out hout
   simp only [indCPADRealGame, unitMaskCKKSDecodedScheme, liMicciancioDecodedAdversary,
-    liMicciancioProgram, indCPADOracle, unitMaskLaw, runWith_norm, pmf_norm, List.nil_append,
+    liMicciancioProgram, indCPADOracle, unitMaskLaw, runWith_norm, rhl_inline, List.nil_append,
     List.getElem?_cons_zero, ite_self, ite_true] at hout
   supp_cases hout with ⟨s, -, u, e₀, -, _, e₁, he₁, rfl⟩
   rw [encode_decrypt_eq_centerLiftPoly hm hΔ, tryRecoverSecret_unit_encrypt s u e₀]
@@ -835,16 +851,19 @@ theorem indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one {m q : ℕ} [NeZero q]
   · exact matchesTarget_encrypt_false (herr e₁ he₁) (hnwL e₁ he₁) hsep
   · exact matchesTarget_encrypt_true (herr e₁ he₁) (hnwR e₁ he₁)
 
-private theorem uniform_map_decide_isUnit_true (R : Type*) [CommRing R] [Fintype R] [DecidableEq R]
+/-- Probability that a uniformly random element of a finite commutative ring `R` is a unit equals
+`unitFraction R`. -/
+theorem uniform_map_decide_isUnit_true (R : Type*) [CommRing R] [Fintype R] [DecidableEq R]
     [DecidablePred (IsUnit : R → Prop)] :
-    ((PMF.uniformOfFintype R).map fun a => decide (IsUnit a)) true = (unitFraction R : ℝ≥0∞) := by
-  rw [PMF.map_apply, tsum_fintype]
+    Game.succProbability ((PMF.uniformOfFintype R).map fun a => decide (IsUnit a)) =
+      unitFraction R := by
+  rw [Game.succProbability, PMF.map_apply, tsum_fintype]
   have hcardR : 0 < Fintype.card R := Fintype.card_pos_iff.mpr ⟨0⟩
   simp only [PMF.uniformOfFintype_apply, eq_comm (a := true), decide_eq_true_iff,
     Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
     card_filter_isUnit R, unitFraction]
-  rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr hcardR.ne'), ENNReal.coe_natCast, ENNReal.coe_natCast,
-    div_eq_mul_inv]
+  rw [← div_eq_mul_inv, ← ENNReal.coe_natCast, ← ENNReal.coe_natCast,
+    ← ENNReal.coe_div (Nat.cast_ne_zero.mpr hcardR.ne'), ENNReal.toNNReal_coe]
 
 /-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
 unmodified `CKKS.ciphertextLaw` (uniform `a ∈ R_q`): falls short of and does not establish a PPT
@@ -865,7 +884,7 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
       Game.succProbability (indCPADRealGame scheme false (liMicciancioAdversary B_e m₀ m₁)) = 0 :=
     Game.succProbability_eq_zero_of_support fun out hout => by
       simp only [indCPADRealGame, scheme, standardCKKSScheme, liMicciancioAdversary,
-        liMicciancioProgram, indCPADOracle, runWith_norm, pmf_norm, List.nil_append,
+        liMicciancioProgram, indCPADOracle, runWith_norm, rhl_inline, List.nil_append,
         List.getElem?_cons_zero, ite_self, ite_true] at hout
       supp_cases hout with ⟨s, -, a₀, e₀, -, _, e₁, he₁, rfl⟩
       by_cases ha : IsUnit a₀
@@ -881,7 +900,7 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
           (liMicciancioAdversary B_e m₀ m₁ ()) ⟨[]⟩).map Prod.fst =
           (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).map fun a₀ => decide (IsUnit a₀) := by
       simp only [liMicciancioAdversary, liMicciancioProgram, indCPADOracle, scheme,
-        standardCKKSScheme, runWith_norm, pmf_norm, List.nil_append, List.getElem?_cons_zero,
+        standardCKKSScheme, runWith_norm, rhl_inline, List.nil_append, List.getElem?_cons_zero,
         ite_self, ite_true]
       rw [PMF.map]
       refine congrArg (PMF.bind _) (funext fun a₀ =>
@@ -894,13 +913,11 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
         rw [tryRecoverSecret_unit_encrypt s u e₀]
         simp [matchesTarget_encrypt_true (herr e₁ he₁) (hnwR e₁ he₁), u.isUnit]
       · simp [tryRecoverSecret, CKKS.encrypt_eq, ha]
-    unfold indCPADRealGame
-    simp only [scheme, standardCKKSScheme, pmf_norm]
+    simp only [indCPADRealGame, scheme, standardCKKSScheme, rhl_inline]
     drop_uniform with s
     exact hinner s
   rw [indCPADAdvantage, Game.advantage, hfalse, htrue, NNReal.nnDist_eq, zero_tsub, tsub_zero,
-    max_eq_right zero_le, Game.succProbability, uniform_map_decide_isUnit_true,
-    ENNReal.toNNReal_coe]
+    max_eq_right zero_le, uniform_map_decide_isUnit_true]
 
 /-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
 unmodified `CKKS.ciphertextLaw` at power-of-two splitting primes `2 * 2 ^ m ∣ q - 1`: falls short

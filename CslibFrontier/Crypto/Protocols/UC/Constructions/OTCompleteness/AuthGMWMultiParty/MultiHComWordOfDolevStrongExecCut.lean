@@ -70,8 +70,8 @@ assumption. No equivalence with interactive Turing machine UC [Canetti2020] is c
 remaining restrictions are:
 
 * **Synchronous abort (#1212):** `MultiHComNetQ.abort` aborts all honest parties at once through
-  `MultiHComHybridWordState.setAbortAll`, whatever the corruption set. The suffix `_of_syncAbort`
-  marks the witnesses and emulation theorems that depend on it.
+  `MultiHComHybridWordState.setAbortAll` when `C.Nonempty` (no-op when `C = ∅`). The suffix
+  `_of_syncAbort` marks the witnesses and emulation theorems that depend on it.
 * **Hybrid model (#1212):** `DolevStrong.fMultiSyncSigWord` and the pairwise
   `fHCom2Word (multiHComPairCap n cap)` sessions are local ideal functionalities, including their
   sender-identity guards. They are not realized here from signatures, a public-key infrastructure,
@@ -517,19 +517,11 @@ theorem isPPT_ideal_exec_multiHComWordOfDolevStrong_of_cost (n t : ℕ) [NeZero 
     (hZ : Z.IsPPT (multiHComPartyPort n) control)
     (hcost : HasPolyRequestCost (multiHComPartyPort n) control Z) :
     IsPPT encBool (fun κ z => exec (fMultiHComWord n cap).toProtocol
-      (compSim (multiHComWordSimOfDolevStrong n t cap) A) C Z κ z) := by
-  have hcaps := execCap_fMultiHComWord_of_cost n cap
+      (compSim (multiHComWordSimOfDolevStrong n t cap) A) C Z κ z) :=
+  isPPT_ideal_exec_fMultiHComWord_compSim_of_cost n hcap
     (multiHComWordSimOfDolevStrong_isPPT n t hcap)
-    (steadyAdversaryAdmissible_multiHComWordSimOfDolevStrong n t hcap).requestCostBounded C
-    (absorbAdversary C A Z)
-    (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n)
-      (multiHComOfDolevStrongRealNetPort n) control hcostA C Z hcost)
-  simp only [exec_compSim]
-  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiHComIn n))
-    (fMultiHComWord_isPPT n hcap).toProtocol (multiHComWordSimOfDolevStrong_isPPT n t hcap)
-    (hZ.absorbAdversary_of_reachable hA C
-      ((hA.liftAdversary (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost))
-    C hcaps.1 hcaps.2
+    (steadyAdversaryAdmissible_multiHComWordSimOfDolevStrong n t hcap).requestCostBounded
+    hA hcostA C hZ hcost
 
 /-- For an `AdversaryRequestCostBounded` strict-PPT adversary `A` and a strict-PPT environment of
 polynomially bounded request cost, one uniform closed strict-PPT machine in `(1^κ, z)` realizes the

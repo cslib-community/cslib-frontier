@@ -7,7 +7,14 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.FineGrained.GapHittingSet
+import CslibFrontier.Computability.Complexity.FineGrained.GapIndependentSetClique
+import CslibFrontier.Computability.Complexity.FineGrained.GapLin
+import CslibFrontier.Computability.Complexity.FineGrained.GapMaxCut
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxTwoSAT
+import CslibFrontier.Computability.Complexity.FineGrained.GapSetCover
+import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSP
+import CslibFrontier.Computability.Complexity.FineGrained.GapVertexCover
 import CslibFrontier.Computability.Complexity.FineGrained.MaxThreeSATApproximation
 import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT
 import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
@@ -433,6 +440,51 @@ register_result "sh-max-three-sat-search-approximation" where
     3CNF input allows clauses of width at most three and counts repetitions. Output bits use \
     first-occurrence assignment encoding."
 
+register_result "sh-gap-lin" where
+  title := "GapLin equation-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Goldreich2007DraftR5,
+      theorem := "Exercise 10.5 (seven-equation reduction background)",
+      locator := "§10.1 and Exercise 10.5" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.gapLin_widthThree_power_lower_bounds,
+    Cslib.Complexity.gapLin_power_lower_bounds
+  ]
+  scope := "On binary-encoded systems of Boolean linear equations, the promise separates \
+    optimum fractions at least 4/7 from optimum fractions strictly below s, for any \
+    (4/7) · (1 − 1/(3 · 2^77)) < s ≤ 4/7. Under SH and randomized SH, respectively, \
+    deterministic and bounded-error multitape solvers cannot run in time 2^O((m + 1)^p) \
+    times a polynomial in the encoded input length for 0 < p < 1, where m counts equations. \
+    The seeded clock includes seed preparation and holds on every seed. The bound already \
+    holds on systems with at most three variable occurrences per equation, counting repeats."
+
+register_result "sh-max-lin-search-approximation" where
+  title := "MaxLin assignment-search lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.maxLin_widthThree_approximation_power_lower_bounds,
+    Cslib.Complexity.maxLin_approximation_power_lower_bounds
+  ]
+  scope := "For any retained fraction ρ > 1 − 1/(3 · 2^77) and power 0 < p < 1, SH rules out \
+    an algorithm returning an assignment satisfying at least ρ times the optimum number of \
+    equations in time 2^O((m + 1)^p) times a polynomial in the binary input length. Randomized \
+    SH gives the same bound with failure probability at most one third. The output bits follow \
+    the distinct occurring labels, m counts equations with repetitions, and the worst-case \
+    seeded clock includes seed preparation. The same bound holds when the approximation \
+    guarantee is required only for systems with at most three occurrences per equation."
+
 register_result "sh-gap-max-two-sat" where
   title := "Gap Max-2SAT clause-count lower bounds under SH and randomized SH"
   topic := "fine-grained complexity"
@@ -473,6 +525,262 @@ register_result "sh-max-two-sat-search-approximation" where
     zero error, and under randomized SH it has error at most one third. The clock charges seed \
     preparation and bounds the time on every seed. Output uses first-occurrence assignment bits. \
     A unit clause rules out factors below one even without a time bound."
+
+register_result "sh-gap-simple-max-cut" where
+  title := "Gap Max-Cut edge-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := GareyJohnsonStockmeyer1976,
+      theorem := "Theorem 1.2 (Max-2SAT to simple Max-Cut background)",
+      locator := "pp. 240–242" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (Max-3SAT gap and transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapSimpleMaxCut_power_lower_bounds]
+  scope := "For unweighted simple graphs, distinguish a cut fraction of at least 97/105 from \
+    optimum at most 97/105 − 1/(315 · 2^77). The thresholds can be relaxed while preserving a \
+    positive gap. Under SH and randomized SH respectively, zero-error and bounded-error seeded \
+    multitape solvers cannot run in time 2^O((m + 1)^p) times a polynomial in the graph encoding \
+    length for 0 < p < 1, where m counts the distinct edges of the induced simple graph. The \
+    bound includes seed preparation and holds on every seed. A no-instance must have a strictly \
+    lower soundness threshold after scaling by m, so edgeless graphs belong to the yes side."
+
+register_result "sh-max-cut-search-approximation" where
+  title := "Max-Cut search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := GareyJohnsonStockmeyer1976,
+      theorem := "Theorem 1.2 (Max-2SAT to simple Max-Cut background)",
+      locator := "pp. 240–242" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap-to-search background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.maxCut_approximation_power_lower_bounds]
+  scope := "For any retained fraction ρ > 1 − 1/(291 · 2^77) and power 0 < p < 1, SH rules out \
+    a deterministic algorithm returning one side of a cut of at least ρ times optimum in time \
+    2^O((m + 1)^p) times a polynomial in the binary encoding length. Randomized SH gives the \
+    same bound with failure probability at most one third. The unweighted graph measure m \
+    counts distinct edges of the induced simple graph. The running time includes seed \
+    preparation and holds on every seed."
+
+register_result "sh-gap-two-csp-eight-labels" where
+  title := "Eight-label gap 2-CSP lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.gapTwoCSP_eightLabels_power_lower_bounds,
+    Cslib.Complexity.gapTwoCSP_eightLabels_vertexCount_power_lower_bounds
+  ]
+  scope := "For well-formed eight-label constraint graphs, distinguish satisfiable instances \
+    from those in which every labelling satisfies at most an s fraction of the listed constraints, \
+    for 1 − 1/(9 · 2^77) ≤ s < 1. Under SH and randomized SH respectively, deterministic and \
+    bounded-error seeded multitape solvers cannot run in time 2^O((k + 1)^p) times a polynomial \
+    in the input encoding length for 0 < p < 1, whether k counts listed constraints or declared \
+    vertices."
+
+register_result "sh-max-two-csp-eight-labels-search-approximation" where
+  title := "Eight-label Max 2-CSP search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.maxTwoCSP_eightLabels_approximation_power_lower_bounds]
+  scope := "For well-formed eight-label constraint graphs, approximate the optimum satisfied \
+    fraction by returning a vertex label list. Under SH and randomized SH respectively, \
+    deterministic and bounded-error seeded multitape algorithms cannot guarantee a retained \
+    fraction ρ > 1 − 1/(9 · 2^77) in time 2^O((m + 1)^p) times a polynomial in the input \
+    encoding length for 0 < p < 1, with m the number of listed constraints."
+
+register_result "sh-gap-independent-set-clique" where
+  title := "Gap Independent Set and Clique vertex-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Satisfiability to Clique (formula graph background)",
+      locator := "p. 97" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.gapIndependentSet_power_lower_bounds,
+    Cslib.Complexity.gapClique_power_lower_bounds
+  ]
+  scope := "The promise separates optimum at least the requested size from optimum at most \
+    (1 − 1/(3 · 2^77)) times that size, with strict separation of the thresholds on no-inputs. \
+    Under SH and randomized SH respectively, deterministic and bounded-error seeded multitape \
+    solvers cannot run in time 2^O((n + 1)^p) times a polynomial in the graph encoding length \
+    for 0 < p < 1, where n counts declared vertex entries. The clock includes seed preparation \
+    and holds on every seed."
+
+register_result "sh-independent-set-search-approximation" where
+  title := "Independent Set search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Satisfiability to Clique (formula graph background)", locator := "p. 97" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.independentSet_approximation_power_lower_bounds]
+  scope := "For any retained fraction ρ > 1 − 1/(3 · 2^77) and power 0 < p < 1, SH rules out a \
+    deterministic graph-only algorithm returning a vertex mask for an independent set of size at \
+    least ρ times optimum in time 2^O((n + 1)^p) times a polynomial in the encoding length. \
+    Randomized SH gives the same bound with failure probability at most one third. Here n counts \
+    declared vertex entries. The clock includes seed preparation and holds on every seed."
+
+register_result "sh-clique-search-approximation" where
+  title := "Clique search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Satisfiability to Clique (formula graph background)", locator := "p. 97" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.clique_approximation_power_lower_bounds]
+  scope := "For any retained fraction ρ > 1 − 1/(3 · 2^77) and power 0 < p < 1, SH rules out a \
+    deterministic graph-only algorithm returning a vertex mask for a clique of size at least \
+    ρ times optimum in time 2^O((n + 1)^p) times a polynomial in the encoding length. \
+    Randomized SH gives the same bound with failure probability at most one third. Here n counts \
+    declared vertex entries. The clock includes seed preparation and holds on every seed."
+
+register_result "sh-gap-vertex-cover" where
+  title := "Gap Vertex Cover vertex-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Satisfiability to Clique and Clique to Node Cover (formula graph background)",
+      locator := "pp. 97–98" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapVertexCover_power_lower_bounds]
+  scope := "The promise separates optimum at most the input budget from optimum at least \
+    (1 + 1/(3 · 2^78)) times that budget, with strict separation of thresholds on no-inputs. \
+    Under SH and randomized SH respectively, deterministic and bounded-error seeded multitape \
+    solvers cannot run in time 2^O((n + 1)^p) times a polynomial in the encoding length for \
+    0 < p < 1, where n counts declared vertex entries. The clock includes seed preparation \
+    and holds on every seed."
+
+register_result "sh-gap-hitting-set" where
+  title := "Gap Hitting Set ground-size lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Node Cover to Set Covering (dual incidence construction)",
+      locator := "p. 98" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapHittingSet_power_lower_bounds]
+  scope := "The promise separates existence of a hitting set within the input budget from a \
+    lower bound of (1 + 1/(3 · 2^78)) times the budget on every feasible hitting set, with \
+    strict threshold separation. Under SH and randomized SH respectively, deterministic and \
+    bounded-error seeded multitape solvers cannot run in time 2^O((n + 1)^p) times a polynomial \
+    in the full encoding length for 0 < p < 1, where n counts ground-list entries. The clock \
+    includes seed preparation and holds on every seed."
+
+register_result "sh-hitting-set-search-approximation" where
+  title := "Hitting Set search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Node Cover to Set Covering (incidence construction background)",
+      locator := "p. 98" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.hittingSet_approximation_power_lower_bounds]
+  scope := "For any ratio ρ < 1 + 1/(3 · 2^78) and power 0 < p < 1, SH rules out a \
+    deterministic algorithm returning a list of declared ground elements meeting every subset \
+    with length at most ρ times optimum, in time 2^O((n + 1)^p) times a polynomial in the encoding \
+    length. Randomized SH gives the same bound with failure probability at most one third. The \
+    input is a feasible set system without a budget, n counts ground-list entries, and the clock \
+    includes seed preparation and holds on every seed."
+
+register_result "sh-gap-set-cover" where
+  title := "Gap Set Cover candidate-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Node Cover to Set Covering (incidence construction)",
+      locator := "p. 98" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapSetCover_power_lower_bounds]
+  scope := "On coverable set systems, the promise separates optimum at most the budget from \
+    optimum at least (1 + 1/(3 · 2^78)) times the budget, with strict threshold separation. \
+    Under SH and randomized SH respectively, deterministic and bounded-error seeded multitape \
+    solvers cannot run in time 2^O((n + 1)^p) times a polynomial in the full encoding length for \
+    0 < p < 1, where n counts candidate-set entries. The clock includes seed preparation and \
+    holds on every seed."
+
+register_result "sh-set-cover-search-approximation" where
+  title := "Set Cover search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Node Cover to Set Covering (incidence construction background)",
+      locator := "p. 98" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.setCover_approximation_power_lower_bounds]
+  scope := "For any ratio ρ < 1 + 1/(3 · 2^78) and power 0 < p < 1, SH rules out a \
+    deterministic algorithm returning a covering list of binary candidate indices of length \
+    at most ρ times optimum on coverable systems in time 2^O((n + 1)^p) times a polynomial \
+    in the encoding length. Randomized SH gives the same bound with failure probability at \
+    most one third. Here n counts candidate-set entries. The clock includes seed preparation \
+    and holds on every seed."
+
+register_result "sh-vertex-cover-search-approximation" where
+  title := "Vertex Cover search approximation lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Satisfiability to Clique and Clique to Node Cover (formula graph background)",
+      locator := "pp. 97–98" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.vertexCover_approximation_power_lower_bounds]
+  scope := "For any ratio ρ < 1 + 1/(3 · 2^78) and power 0 < p < 1, SH rules out a \
+    deterministic algorithm returning a list of declared vertices that covers the graph and \
+    has length at most ρ times optimum in time 2^O((n + 1)^p) times a polynomial in the binary \
+    encoding length. Randomized SH gives the same bound with failure probability at most one \
+    third. Here n counts declared vertex entries. The clock includes seed preparation and \
+    holds on every seed."
 
 register_result "sharp-sh-three-occurrence-sharp-two-sat" where
   title := "The counting Satisfiability Hypothesis gives a bounded-degree #2SAT lower bound"

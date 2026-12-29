@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Ports
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopDensity
-import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init.StaticTables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.CoreStep
@@ -18,7 +17,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.RouteZero
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleTop
-import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.PMF.Independence
 import Mathlib.Tactic.Linarith
 
@@ -50,6 +48,8 @@ supported. It draws a good level-`0` seed with exact `queryGoodOrArb 0` law on
 
 ## Main results
 
+* `TopRouterSentinelPost.read_eq_pre_forest`: preserves `width ≤ w` bitstream reads in
+  `[0, seedRegionOffOf P)` and `[forestBitOffOf P, rootPoolValOff tl.fe)`.
 * `exists_sampleTopRouterSentinel_core`: parameter-free, `¬ReadsWidth` two-port `CodeExecDist`
   emitter sampling the initial sentinel top-level router seed under `Fits w U` and `V ≤ 2 ^ w` in
   `cTop * n * (routerRoundCostBound P 0 P.cap + 1)` expected steps.
@@ -77,9 +77,8 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.AddressSpace (CodeExecDist CodeExecPeak ofMem_bounded)
-open Cslib.WordRAM.AddressSpace.Code (readsWidth_mapPort readsWidth_ofCode readsWidth_op)
+open Cslib.WordRAM.AddressSpace.Code (readsWidth_ofCode readsWidth_op)
 open Cslib.WordRAM.AddressSpace.Data (embedWordRAM_addressSpaces_self)
-open Cslib.WordRAM.RegisterReduce (exactAdditiveSimExact)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
@@ -175,6 +174,21 @@ private theorem canonical_topGeom {w : ℕ} (h : ValidRegime U V n R p_min q_min
       (coreStreamCut_mono h (by decide : 18 ≤ 23))
     fbo_lt := hfbo_lt_tb
     rpv_lt := by omega }
+
+/-- `TopRouterSentinelPost` preserves every `width ≤ w` bitstream read in `[0, seedRegionOffOf P)`
+and in `[forestBitOffOf P, rootPoolValOff tl.fe)`. -/
+theorem TopRouterSentinelPost.read_eq_pre_forest {w off width : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {mem₀ mem₁ : ℕ → ℕ}
+    (hp : TopRouterSentinelPost h w mem₀ mem₁) (hU : U ≤ 2 ^ w) (hw : width ≤ w)
+    (hreg : off + width ≤ seedRegionOffOf (canonicalSchedule h) ∨
+      (forestBitOffOf (canonicalSchedule h) ≤ off ∧
+        off + width ≤ rootPoolValOff (canonicalTreeLayout h w 0).fe)) :
+    readBitsAt (canonicalTreeLayout h w 0).mm.streamBase off width w mem₁ =
+      readBitsAt (canonicalTreeLayout h w 0).mm.streamBase off width w mem₀ := by
+  obtain ⟨_, _, hs_lo, hs_alt, halt_wb, hwb_fbo, hfbo_lt, hrpv_lt⟩ := canonical_topGeom h hU
+  rcases hreg with hhi | ⟨hlo, hhi⟩
+  · exact hp.bit_frame off width (by omega) hw (Or.inl (by omega)) (Or.inl (by omega))
+  · exact hp.bit_frame off width (by omega) hw (Or.inr (by omega)) (Or.inr (by omega))
 
 private theorem sentinel_primSet_eq (P : TreeSchedule) :
     let S_prim : Finset (P.PrimId 0) :=
@@ -335,9 +349,7 @@ private theorem topTrial_enc_eq {U V n R p_min q_min p_max q_max w : ℕ}
 
 private def topLoadCode {r m : ℕ} (tmp : Fin m → Fin r) (hm : 20 ≤ m) :
     AddressSpace.Code coreSig .exact r :=
-  .seq (.seq (.seq (emitCfgWords 17 topSlots (fun i => tmp ⟨i.val, by omega⟩))
-      (.op (.const (tmp ⟨17, by omega⟩) 0)))
-    (.op (.const (tmp ⟨18, by omega⟩) 1)))
+  .seq (loadCfg01Code 17 topSlots tmp (by omega))
     (.op (.exactBin .add (tmp ⟨9, by omega⟩) (tmp ⟨9, by omega⟩) (tmp ⟨18, by omega⟩)))
 
 private theorem topLoad_exec {U V n R p_min q_min p_max q_max r m w : ℕ}
@@ -353,49 +365,27 @@ private theorem topLoad_exec {U V n R p_min q_min p_max q_max r m w : ℕ}
       x₁.regs (tmp ⟨18, by omega⟩) = 1 ∧
       x₁.regs ∘ (fun i => tmp ⟨(topDeIdx i).val, by omega⟩) =
         Ops.encDescLookupEnv (Ops.descEnvOf (canonicalTreeLayout h w 0)) := by
-  have hn2 := h.two_le_n
-  have h2n := h.two_mul_n_le_univ
-  have h1_fit : Fits w 1 := (show 1 ≤ U by omega).trans_lt hfitU
-  obtain ⟨y, hy, hys, hyout⟩ := loadCfg_step (L := coreWords h w) h hfitU.le hV topSlots
-    (by decide) htmp (by omega) hx hcfg
+  have ⟨hn2, h2n⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
+  obtain ⟨y, hy, hym, hyout, hy17, hy18⟩ := loadCfg01_exec (L := coreWords h w) h hfitU.le hV
+    topSlots (by decide) htmp (by omega) hx hcfg
   let r9 : Fin r := tmp ⟨9, by omega⟩
-  let r17 : Fin r := tmp ⟨17, by omega⟩
-  let r18 : Fin r := tmp ⟨18, by omega⟩
-  have h1 := (hy.setOp ⟨17, by omega⟩ (CodeExecPeak.const (fits_zero w))).setOp ⟨18, by omega⟩
-    (CodeExecPeak.const h1_fit)
-  have hss (d : AddressSpace.Data CorePort r) (i : Fin r) (v : ℕ) : (d.set i v).regs i = v := by
-    rw [AddressSpace.Data.set_regs, Function.update_self]
-  have hr9 : ((y.set r17 0).set r18 1).regs r9 = U - 1 :=
-    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 9 ≠ 18))) _ _).trans
-      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 9 ≠ 17))) _ _).trans
-        (hyout 9))
-  have h2 := h1.setOp ⟨9, by omega⟩ (CodeExecPeak.exactBin (f := .add) (i := r9) (j := r18)
-    (v := U) (congrArg some ((congrArg₂ (· + ·) hr9 (hss (y.set r17 0) r18 1)).trans
-      (Nat.sub_add_cancel (by omega)))) hfitU)
-  let x₁ := ((y.set r17 0).set r18 1).set r9 U
+  have hr9 : y.regs r9 = U - 1 := hyout 9
+  have h2 := hy.setOp ⟨9, by omega⟩ (CodeExecPeak.exactBin (f := .add) (i := r9)
+    (j := tmp ⟨18, by omega⟩) (v := U) (congrArg some
+      ((congrArg₂ (· + ·) hr9 hy18).trans (Nat.sub_add_cancel (by omega)))) hfitU)
+  let x₁ := y.set r9 U
   have ht (i : Fin 17) (hne : i.val ≠ 9) :
       x₁.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (topSlots i) :=
-    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne hne)) _ _).trans
-      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (Nat.lt_succ_of_lt i.isLt).ne)) _ _).trans
-        ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne i.isLt.ne)) _ _).trans (hyout i)))
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne hne)) _ _).trans (hyout i)
   have h17 : x₁.regs (tmp ⟨17, by omega⟩) = 0 :=
-    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 17 ≠ 9))) _ _).trans
-      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 17 ≠ 18))) _ _).trans
-        (hss y r17 0))
-  let de := Ops.descEnvOf (canonicalTreeLayout h w 0)
-  have hsc := encSharedEvalScalars_of_cfg h
-    (fun j => x₁.regs (tmp ⟨(topDeIdx (Fin.castAdd 2 j)).val,
-      (topDeIdx (Fin.castAdd 2 j)).isLt.trans_le hm⟩))
-    (ht 1 (by decide)) (ht 2 (by decide)) (ht 3 (by decide)) h17
-    (ht 4 (by decide)) (ht 5 (by decide)) (ht 6 (by decide))
-  refine ⟨x₁, h2, congrArg AddressSpace.mem (congrFun hys .core), ht, hss _ r9 U,
-    h17, (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 18 ≠ 9))) _ _).trans
-      (hss (y.set r17 0) r18 1),
-    funext (Fin.addCases (m := 7) (n := 2)
-      (fun j => (hsc j).trans (Ops.encDescLookupEnv_sc de j).symm)
-      (fun
-        | ⟨0, _⟩ => (ht 7 (by decide)).trans (Ops.encDescLookupEnv_coord_7 de).symm
-        | ⟨1, _⟩ => (ht 8 (by decide)).trans (Ops.encDescLookupEnv_coord_8 de).symm))⟩
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 17 ≠ 9))) _ _).trans hy17
+  refine ⟨x₁, h2, hym, ht,
+    show (y.set r9 U).regs r9 = U by rw [AddressSpace.Data.set_regs, Function.update_self], h17,
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 18 ≠ 9))) _ _).trans hy18,
+    funext (encDescLookupEnv_of_cfg h
+      (fun i => x₁.regs (tmp ⟨(topDeIdx i).val, (topDeIdx i).isLt.trans_le hm⟩))
+      (ht 1 (by decide)) (ht 2 (by decide)) (ht 3 (by decide)) h17 (ht 4 (by decide))
+      (ht 5 (by decide)) (ht 6 (by decide)) (ht 7 (by decide)) (ht 8 (by decide)))⟩
 
 private theorem exists_prepTopRouter_core :
     ∃ (nP cP : ℕ) (h62 : 62 ≤ nP)
@@ -432,8 +422,7 @@ private theorem exists_prepTopRouter_core :
   have ⟨hmB, hmR⟩ := And.intro (le_trans (le_max_left _ _) hm) (le_trans (le_max_right _ _) hm)
   have hnwB := spec_nrw_idx hB htmp hmB (by decide : 0 < 20) topDeIdx hde
   have hnwR := spec_nrw_idx hR htmp hmR (by decide : 0 < 38) topLocIdx hlc
-  refine ⟨nrw_seq (nrw_seq (nrw_seq (nrw_seq (nrw_seq (emitCfgWords_not_readsWidth _ _ _)
-      (mt (readsWidth_op _).mp id)) (mt (readsWidth_op _).mp id))
+  refine ⟨nrw_seq (nrw_seq (nrw_seq (loadCfg01_nrw topSlots tmp (by omega))
       (mt (readsWidth_op _).mp fun h => StandardOp.noConfusion h)) hnwB) hnwR,
     fun {_ _ _ _ _ _ _ _ w} h x hfitU hV hx hcfg hw hfr hdesc => ?_⟩
   let P := canonicalSchedule h
@@ -632,7 +621,6 @@ private theorem compose_init_top_witness {U V n R p_min q_min p_max q_max w : �
           ∀ z ∈ μ.support, StaticInitPost h w (exS (z.addressSpaces .core).mem)
             (z.addressSpaces .core).mem ∧
             P.IsGoodNodeSeed 0 (exG (z.addressSpaces .core).mem) S₀ := by
-  classical
   intro P sb S₀ exS exG q
   obtain ⟨n₁, c₁, e₁, h₁⟩ := exists_initStaticTables_core
   obtain ⟨n₂, c₂, e₂, h₂⟩ := exists_sampleTopRouterSentinel_core
@@ -641,104 +629,39 @@ private theorem compose_init_top_witness {U V n R p_min q_min p_max q_max w : �
   let t₂ := c₂ * n * (routerRoundCostBound P 0 P.cap + 1)
   refine ⟨max n₁ n₂, c₁ * n + t₂, .seq (e₁ h _) (e₂ _), nrw_seq nw₁ nw₂,
     fun x hx hcfg hw hfr => ?_⟩
-  have hg := canonical_topGeom h hfitU.le
   have hkeep {m₀ m₁ : ℕ → ℕ} (hp₁ : StaticInitPost h w (exS m₀) m₀)
-      (hp₂ : TopRouterSentinelPost h w m₀ m₁) : StaticInitPost h w (exS m₀) m₁ := by
-    have ⟨hs_lo, hs_alt, halt_wb, hwb_fbo, hfbo_lt, hrpv_lt⟩ :=
-      (⟨hg.seed0_lo, hg.seed0_alt, hg.alt_wb, hg.wb_fbo, hg.fbo_lt, hg.rpv_lt⟩ :
-        _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
-    exact hp₁.congr_of_bits hfitU.le hp₂.clmul
-      (fun o k hk _ hhi => hp₂.bit_frame o k (by omega) hk (Or.inl (by omega)) (Or.inl (by omega)))
-      (fun o k hk hlo hhi => hp₂.bit_frame o k (by omega) hk (Or.inr (by omega))
-        (Or.inr (by omega)))
+      (hp₂ : TopRouterSentinelPost h w m₀ m₁) : StaticInitPost h w (exS m₀) m₁ :=
+    hp₁.congr_of_bits hfitU.le hp₂.clmul
+      (fun _ _ hk _ hhi => hp₂.read_eq_pre_forest hfitU.le hk (Or.inl hhi))
+      (fun _ _ hk hlo hhi => hp₂.read_eq_pre_forest hfitU.le hk (Or.inr ⟨hlo, hhi⟩))
   obtain ⟨μ₁, hcd₁, hlaw₁, hsup₁⟩ := r₁ x hfitU.le hV hx hcfg hw hfr
-  let cTop := e₂ (Fin.castLE (le_max_right n₁ n₂))
-  have hstep (y : AddressSpace.Data CorePort (max n₁ n₂)) (hy : y ∈ μ₁.support) :
-      ∃ μ₂, CodeExecDist w cTop y (fun t => (y.addressSpaces t).frontier) (t₂ : ℝ≥0∞) μ₂ ∧
-        μ₂.map (fun z => exG (z.addressSpaces .core).mem) = q ∧
-        ∀ z ∈ μ₂.support, TopRouterSentinelPost h w (y.addressSpaces .core).mem
-          (z.addressSpaces .core).mem := by
-    obtain ⟨hbd, hce, hwe, hfe, _, _, hp₁⟩ := hsup₁ y hy
-    obtain ⟨μ₂, hc, hl, hs⟩ := r₂ h y hfitU hV hbd (Eq.mpr (congrArg (CfgRep h w) hce) hcfg) hwe
-      (hfr.trans_eq hfe.symm) hp₁.clmulRep hp₁.descRep
-    exact ⟨μ₂, hc, hl, fun z hz => match hs z hz with | ⟨_, _, _, _, _, hp₂⟩ => hp₂⟩
-  let k (y : AddressSpace.Data CorePort (max n₁ n₂)) :=
-    if hy : y ∈ μ₁.support then (hstep y hy).choose else PMF.pure y
-  have hcd := hcd₁.seq_const (μ₂ := k) (T₂ := fun _ => (t₂ : ℝ≥0∞)) (B₂ := (t₂ : ℝ≥0∞))
-    (fun y hy => by
-      obtain ⟨_, hce, _, hfe, _⟩ := hsup₁ y hy
-      dsimp only [k]
-      rw [dite_eq_left hy]
-      exact (hstep y hy).choose_spec.1.mono_peak fun
-        | .cfg => (congrArg AddressSpace.frontier hce).le | .core => hfe.le) (fun _ _ => le_rfl)
+  obtain ⟨k, hcd, hk⟩ := hcd₁.seq_const_exists (B₂ := (t₂ : ℝ≥0∞))
+    (Q := fun y μ₂ => μ₂.map (fun z => exG (z.addressSpaces .core).mem) = q ∧
+      ∀ z ∈ μ₂.support, TopRouterSentinelPost h w (y.addressSpaces .core).mem
+        (z.addressSpaces .core).mem)
+    fun y hy => by
+      obtain ⟨hbd, hce, hwe, hfe, _, _, hp₁⟩ := hsup₁ y hy
+      obtain ⟨μ₂, hc, hl, hs⟩ := r₂ h y hfitU hV hbd (Eq.mpr (congrArg (CfgRep h w) hce) hcfg) hwe
+        (hfr.trans_eq hfe.symm) hp₁.clmulRep hp₁.descRep
+      exact ⟨μ₂, hc.mono_peak fun
+          | .cfg => (congrArg AddressSpace.frontier hce).le | .core => hfe.le,
+        hl, fun z hz => match hs z hz with | ⟨_, _, _, _, _, hp₂⟩ => hp₂⟩
   refine ⟨μ₁.bind k, hcd.mono (Nat.cast_add _ _).symm.le, ?_, fun z hz => ?_⟩
   · refine Eq.trans (map_bind_pair_eq_of_fixed_second μ₁ k _
         (fun y => exS (y.addressSpaces .core).mem) q fun y hy => ?_)
       (congrArg (fun p => PMF.bind p fun sc => q.map (sc, ·)) hlaw₁)
     obtain ⟨_, _, _, _, _, _, hp₁⟩ := hsup₁ y hy
-    obtain ⟨_, hl₂, hs₂⟩ := (hstep y hy).choose_spec
-    dsimp only [k]
-    rw [dite_eq_left hy]
+    obtain ⟨hl₂, hs₂⟩ := hk y hy
     refine Eq.trans ?_ (congrArg (PMF.map (exS (y.addressSpaces .core).mem, ·)) hl₂)
     rw [PMF.map_comp]
-    exact map_congr_on_support (hstep y hy).choose _ _ fun z hz =>
+    exact map_congr_on_support (k y) _ _ fun z hz =>
       Prod.ext (hkeep hp₁ (hs₂ z hz)).schemeExtracted rfl
   · obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-    dsimp only [k] at hzy
-    rw [dite_eq_left hy] at hzy
     obtain ⟨_, _, _, _, _, _, hp₁⟩ := hsup₁ y hy
-    obtain ⟨_, _, hs₂⟩ := (hstep y hy).choose_spec
-    have hp₂ := hs₂ z hzy
+    have hp₂ := (hk y hy).2 z hzy
     have hp' := hkeep hp₁ hp₂
     exact ⟨Eq.mpr (congrArg (fun sc => StaticInitPost h w sc _) hp'.schemeExtracted) hp',
       hp₂.seed_good⟩
-
-private theorem depth_two_overflow_regime {V : ℕ} (hV1 : 1 ≤ V) :
-    let s := thresholdLogN 1 2
-    let L := 2 ^ (10 * s)
-    let w := 2 * L + 1
-    ∃ h : ValidRegime (2 ^ w - 1) V (2 ^ L) (2 ^ (L - s)) 1 1 2 1,
-      (canonicalSchedule h).depth = 2 ∧ Fits w (2 ^ w - 1) ∧ ¬Fits w ((2 ^ w - 1) + 2 ^ L) := by
-  intro s L w
-  have hs4 : 4 ≤ s := ValidRegime.four_le_thresholdLogN 1 2
-  have hsL : s ≤ L := Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  have hlog : Nat.log 2 (2 ^ L) = 2 ^ (10 * s) := Nat.log_pow Nat.one_lt_two L
-  have h : ValidRegime (2 ^ w - 1) V (2 ^ L) (2 ^ (L - s)) 1 1 2 1 :=
-    ⟨le_rfl, le_rfl, le_rfl, hV1, Nat.pow_le_pow_right Nat.two_pos hsL, by
-      rw [pow_one, ← Nat.pow_mul, show L * (1 + 1) = 2 * L by omega]
-      have hp : 2 ^ w = 2 ^ (2 * L) * 2 := Nat.pow_succ 2 (2 * L)
-      have hpos := Nat.two_pow_pos (2 * L)
-      omega,
-     by
-      rw [pow_one, ← Nat.pow_mul]
-      exact (Nat.sub_le _ _).trans (Nat.pow_le_pow_right Nat.two_pos (by omega)),
-     Nat.two_pow_pos _, Nat.pow_le_pow_right Nat.two_pos (Nat.sub_le _ _), by
-      rw [hlog, ← Nat.pow_mul, ← Nat.pow_mul, ← Nat.pow_add]
-      exact Nat.pow_le_pow_right Nat.two_pos (by omega)⟩
-  have hR_pos : 0 < 2 ^ (L - s) := Nat.two_pow_pos _
-  have hn_eq : 2 ^ L = 2 ^ (L - s) * 2 ^ s := by rw [← Nat.pow_add, Nat.sub_add_cancel hsL]
-  have hr_ge : 2 ^ s ≤ redundancyRatio (2 ^ L) (2 ^ (L - s)) :=
-    ((Nat.mul_div_cancel_left (2 ^ s) hR_pos).symm.trans
-      (congrArg (· / 2 ^ (L - s)) hn_eq.symm)).le.trans
-      (Nat.div_le_div_left (max_le (min_le_left _ _) hR_pos)
-        (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right _ _)))
-  have hl1 : Nat.log 2 (2 ^ w - 1) ≤ w :=
-    (Nat.log_mono_right (Nat.sub_le _ _)).trans_eq (Nat.log_pow Nat.one_lt_two w)
-  have hw_le : w ≤ 2 ^ (10 * s + 2) := by
-    have hp : 2 ^ (10 * s + 2) = L * 2 ^ 2 := Nat.pow_add 2 (10 * s) 2
-    omega
-  have hl2 : Nat.iterLog 2 (2 ^ w - 1) ≤ 10 * s + 2 :=
-    (Nat.log_mono_right (hl1.trans hw_le)).trans_eq (Nat.log_pow Nat.one_lt_two _)
-  have h4r : 10 * s + 2 ≤ 4 * redundancyRatio (2 ^ L) (2 ^ (L - s)) :=
-    (show 10 * s + 2 ≤ 4 * s ^ 2 by nlinarith).trans
-      (Nat.mul_le_mul_left 4 ((Nat.sq_le_two_pow hs4).trans hr_ge))
-  have hd_le : (canonicalSchedule h).depth ≤ 2 := Nat.le_of_not_lt fun hlt =>
-    Nat.not_lt_of_ge (hl2.trans h4r)
-      (lt_iterLog_of_lt_treeDepth le_rfl (hlt.trans_eq (canonicalSchedule_depth h)))
-  have hw_pos := Nat.two_pow_pos w
-  have hn2 := h.two_le_n
-  exact ⟨h, le_antisymm hd_le (canonicalSchedule h).two_le_depth,
-    Nat.sub_lt hw_pos Nat.one_pos, show ¬((2 ^ w - 1) + 2 ^ L < 2 ^ w) by omega⟩
 
 /-- Unconditional `depth = 2` overflow-boundary witness (`U = 2 ^ w - 1`, `¬Fits w (U + n)`) at
 both `V = 1` and `V = 2 ^ w - 1` over dirty (all-`1`) `CorePort.core` memory, composing
@@ -782,62 +705,12 @@ private example :
   have h2w : 2 ≤ 2 ^ w := (pow_one 2).symm.le.trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
   have hV1 : 1 ≤ V := hV.elim (fun he => he.ge) fun _ => by omega
   have hVle : V ≤ 2 ^ w := hV.elim (fun _ => by omega) fun _ => by omega
-  obtain ⟨h, hd2, hfitU, hnofit⟩ := depth_two_overflow_regime hV1
+  obtain ⟨h, hd2, hfitU, hnofit⟩ := Ops.exists_validRegime_depth_two_overflow hV1
   obtain ⟨nScr, T, code, hnw, hrun⟩ := compose_init_top_witness h hfitU hVle
-  let Lf := 2 + fullSpaceWords h w
-  let rg := CoreFlatRegs.mkContiguous nScr
-  obtain ⟨h5, hfs_fit⟩ := fits_fullSpaceWords (w := w) h hfitU.le hVle
-  have hLf : Fits w Lf := by
-    have h5' : fullSpaceWords h w < 5 * (2 ^ L * w) := h5.trans_eq (Nat.mul_assoc 5 (2 ^ L) w)
-    have h8 : 8 * (2 ^ L * w) < 2 ^ w := (Nat.mul_assoc 8 (2 ^ L) w).symm.le.trans_lt
-      (validRegime_eight_mul_n_mul_w_lt_two_pow (w := w) h hfitU.le)
-    have hpos : 1 ≤ 2 ^ L * w := Nat.mul_pos (Nat.two_pow_pos L) (Nat.succ_pos _)
-    exact show 2 + fullSpaceWords h w < 2 ^ w by omega
-  have h2 : Fits w 2 := (Nat.le_add_right 2 _).trans_lt hLf
-  have h1 : Fits w 1 := (by decide : 1 ≤ 2).trans_lt h2
-  let st (p : PhysPort) := AddressSpace.ofMem w (physPortWords h w p)
-    (if p = .cfg then canonicalCfgWord h w else fun _ => 1)
-  obtain ⟨mem, hmlt, hmpre, hmge, hhdr, hdec⟩ := exists_pack_decodePhysStore (base := 2) h
-    (fun _ => 1) (fun _ => 1) st (fun _ => h1)
-    (fun i => (physPrefixLens_le_fullSpaceWords h w i).trans_lt hfs_fit) (fun _ => rfl)
-    (fun _ => rfl) (fun p => ofMem_bounded fun a _ => by
-      cases p <;> first | exact h1 | exact canonicalCfgWord_fits h hfitU.le hVle a)
-  let x₀ : Cslib.WordRAM.Data (nScr + 2 * 6 + 2 + 1 + 2) :=
-    ⟨fun j => if j = rg.rm rg.rBase0 then 2 else if j = rg.rLen then Lf else 0, mem⟩
-  have hx₀ : x₀.Bounded w := ⟨fun j => by
-      dsimp only [x₀]
-      split_ifs <;> first | exact h2 | exact hLf | exact fits_zero w,
-    fun a => (Nat.lt_or_ge a Lf).elim (hmlt a) fun ha => (hmge a ha).le.trans_lt h1⟩
-  have hb0 : x₀.regs (rg.rm rg.rBase0) = 2 := ite_eq_left rfl
-  have hLen : x₀.regs rg.rLen = Lf := by
-    dsimp only [x₀]
-    rw [ite_eq_right (fun he => rg.rLen_notMem ⟨_, he.symm⟩), ite_eq_left rfl]
-  have hcfg : CfgRep h w (decodePhysStore h w 2 Lf mem .cfg) :=
-    Eq.mpr (congrArg (CfgRep h w) (congrFun hdec .cfg)) ⟨le_rfl, fun _ hi => ite_eq_left hi⟩
-  obtain ⟨hpre3, hx₃_bd, hx₃_rm, hx₃_Len, hxc_bd, hfr_ge, hext⟩ :=
-    CoreFlatRegs.loadCfgWidth_core h rg (fun he => Nat.succ_ne_self (nScr + 2 * 6 + 2 + 1)
-      (Fin.mk.inj he)) hx₀ hb0 hLen hhdr.1 hcfg
-  let st₀ := decodePhysStore h w 2 Lf mem
-  let x_c : AddressSpace.Data CorePort nScr :=
-    ⟨(x₀.set rg.rW w).regs ∘ rg.rm ∘ rg.pack.regMap, st₀ ∘ CorePort.toPhys⟩
-  obtain ⟨μ_c, hcore, hlaw, hsup⟩ := hrun x_c hxc_bd hcfg rfl hfr_ge
-  have hmap := hcore.mapPort CorePort.toPhys CorePort.toPhys_injective coreSig_le_physSig st₀
-  rw [show x_c.embedPort CorePort.toPhys st₀ = decodePhysData h w 2 Lf rg (x₀.set rg.rW w)
-    from AddressSpace.Data.ext rfl hext] at hmap
-  have hrW : (x₀.set rg.rW w).regs rg.rW = w := Function.update_self _ _ _
-  obtain ⟨ν, hfl, hrep⟩ := compilePhysToFlat_execDist (base := 2) (L := Lf) h exactAdditiveSimExact
-    rg hx₃_bd ((hx₃_rm _).trans hb0) hx₃_Len hrW hhdr hmap
-  refine ⟨h, nScr, T, .seq (loadCfgWidthCode (rg.rm rg.rBase0) rg.rW)
-      (compilePhysToFlat exactAdditiveSimExact rg
-        (code.mapPort CorePort.toPhys coreSig_le_physSig)),
-    x₀, μ_c, ν, hd2, hnofit,
-    fun hr => hr.elim (loadCfgWidth_not_readsWidth _ _)
-      (compilePhysToFlat_not_readsWidth _ _ (mt (readsWidth_mapPort ..).mp hnw)),
-    (ExecCodeDistBounded.of_execBounded hpre3).seq_pure hfl, hrep, hlaw, hsup, fun z hz => ?_⟩
-  have hf := hrep.support_inv z hz
-  exact ⟨hf.bounded, (hf.below_eq 0 (by decide : 0 < 2)).trans (hmpre 0),
-    (hf.below_eq 1 (by decide : 1 < 2)).trans (hmpre 1),
-    (hf.modifies Lf Finset.notMem_range_self).trans (hmge Lf le_rfl)⟩
+  obtain ⟨flat, x₀, μ_c, ν, hnw_f, hex_f, hrep, ⟨hlaw, hsup⟩, hbd_f⟩ :=
+    exists_lowerCore_dirty_base_two (T := T) h hfitU.le hVle hnw
+      (fun x hx hcfg hw hfr _ => hrun x hx hcfg hw hfr)
+  exact ⟨h, nScr, T, flat, x₀, μ_c, ν, hd2, hnofit, hnw_f, hex_f, hrep, hlaw, hsup, hbd_f⟩
 
 /-- Unconditional `4 ≤ depth` witness (via `Ops.exists_validRegime_four_le_depth`, `w = 2 * L + 1`)
 exercising the `3 ≤ depth` DFS lookup-table branch of `exists_initStaticTables_core` composed with
