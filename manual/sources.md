@@ -10536,6 +10536,14 @@ If the removed vector has third absolute moment at most `1/6`, the remaining cov
 For any deletion, the probability gap against the centered Gaussian with the remaining covariance is at most `120γ` on every slab.
 For all measurable convex events, the bound `2 max(3,C) γ` assumes the isotropic estimate with coefficient C for finite systems of inequalities on one fewer summand.
 The [deletion registry entry](../CslibFrontierResults/Entries/ODonnellBerryEsseenDeletion.lean) records these as independent results.
+[ConvexBoundary](../CslibFrontier/Foundations/Probability/Gaussian/ConvexBoundary.lean) bounds the standard Gaussian probability of lying within distance r of a convex set and distance t of its complement by `7 d^(1/4) (r + t)` for all nonnegative radii.
+[Bentkus, §1, (1.3)–(1.4), p. 401](https://doi.org/10.4213/tvp230) gives stronger one-sided strip bounds.
+[Raič, Proposition 1.1 and Theorem 1.2](https://arxiv.org/pdf/1802.06475v4#page=3) relates finite widths to perimeter and improves the constant.
+For the direct proof here it suffices to separate finite sets of witnesses near the two sides by a polyhedron.
+[PolyhedralShell](../CslibFrontier/Foundations/Probability/Gaussian/PolyhedralShell.lean) treats faces with low thresholds by disjoint translations along active normals and handles the high thresholds by dilation.
+[Dilation](../CslibFrontier/Foundations/Probability/Gaussian/Dilation.lean) bounds the change in Gaussian mass under these operations.
+The dilation step uses the shared [Hellinger affinity bound](../CslibFrontier/Foundations/MeasureTheory/Integral/Hellinger.lean).
+The [boundary registry entry](../CslibFrontierResults/Entries/ODonnellGaussianBoundary.lean) records this independent geometric estimate for the Gaussian law alone.
 The general third-moment estimate in Theorem 5.38 remains open in this formalization.
 Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
 [HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
@@ -10739,6 +10747,13 @@ For Exercise 5.2(a) the affine form must avoid zero as on p. 114, since an ident
 Antipodal pairs give the mean bounds, while Chow’s theorem and the odd part of a representative give the converse for balanced functions.
 Comparing opposite edges of each two-dimensional face orders influences by absolute weight.
 For a balanced LTF the weight at level one is at least 1/2, so some singleton coefficient has magnitude at least `1/√(2n)`, a lower bound for the corresponding influence.
+§5.6, pp. 134–135, Exercise 5.7 asks about the message sent in one round of correlation distillation.
+[CoordinateCorrelation](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateCorrelation.lean) sums the product of the pair masses `(1 + ρᵢ)/4` on equal bits and `(1 − ρᵢ)/4` on unequal bits.
+For `−1 ≤ ρᵢ ≤ 1`, the resulting correlation with bit `i` is `f̂(i)ρᵢ`.
+The algebraic formula also holds for arbitrary real parameters, with any receiver parity and the product of its coordinates’ parameters.
+Among Boolean messages whose singleton Fourier coefficients are equal, the maximizers are exactly the [majority functions](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) in this class.
+Definition 2.1 (p. 43) allows arbitrary tie choices, but a choice that makes the coefficients unequal leaves the comparison class.
+[ODonnellCoordinateCorrelation](../CslibFrontierResults/Entries/ODonnellCoordinateCorrelation.lean) registers both parts.
 §5.1, p. 115, Proposition 5.6 and §5.6, p. 135, Exercise 5.10(b) both use Fourier truncation.
 [ThresholdApproximation](../CslibFrontier/Computability/QueryComplexity/ApproximateDegree/ThresholdApproximation.lean) rounds the degree-`k` part to signs, with relative Hamming error at most the Fourier weight above `k`.
 The weak sign-rounding equivalence handles zeros by a constant shift that preserves the degree bound.
