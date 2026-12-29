@@ -19,15 +19,16 @@ import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
 
 Remove loops from amplified binary CSP and take the incidence projections before using parallel
 repetition. For each fixed number of rounds `k`, the resulting graph has at most
-`(2 * (m + 1)) ^ k` edges for `m) source edges. A target power `p` therefore pulls back
+`(2 * (m + 1)) ^ k` edges for `m` source edges. A target power `p` therefore pulls back
 to the source power `k * p`.
 
 ## Main results
 
 * `Cslib.Complexity.gapLabelCover_repeated_power_lower_bounds` transfers the amplified 2-CSP
   lower bound under SH and randomized SH to the repeated projection gap.
-* `Cslib.Complexity.exists_gapLabelCover_smallSoundness_power_lower_bounds` achieves any soundness
-  threshold strictly between zero and one by choosing the number of repetition rounds.
+* `Cslib.Complexity.exists_gapLabelCover_smallSoundness_power_lower_bounds` gives the lower bound
+  at a specified soundness threshold in `(0, 1)` by choosing a repetition count whose soundness
+  bound is at most that threshold.
 
 ## References
 
