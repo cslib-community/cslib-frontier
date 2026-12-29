@@ -96,8 +96,7 @@ private theorem weight_bound {w w' : E → ℝ} {M C : ℝ} (hg : Continuous g)
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem line_inner (u v x : E) :
     HasDerivAt (fun t : ℝ => ⟪u, x + t • v⟫) ⟪u, v⟫ 0 := by
-  simpa only [inner_add_right, real_inner_smul_right, id_eq, one_mul] using
-    ((hasDerivAt_id (0 : ℝ)).mul_const ⟪u, v⟫).const_add ⟪u, x⟫
+  exact (innerSL ℝ u).hasFDerivAt.hasLineDerivAt v
 
 /-- Weighted translation with a linear projection of the Gaussian. -/
 theorem abs_integral_sub_mul_inner_stdGaussian_le (hg : Continuous g)

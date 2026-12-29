@@ -34,6 +34,31 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
   {v : E} {g g' w w' : E → ℝ} {B L : ℝ}
 
+/-- Weighted directional Gaussian integration by parts. Transfer the derivative
+of `g` to the Gaussian density and the weight `w`. Only the products appearing
+in the integration by parts need to be integrable. -/
+theorem integral_lineDeriv_mul_stdGaussian
+    (hd : ∀ x, HasLineDerivAt ℝ g (g' x) x v)
+    (hw : ∀ x, HasLineDerivAt ℝ w (w' x) x v)
+    (hi : Integrable (fun x => g x * w x) (stdGaussian E))
+    (hj : Integrable (fun x => g' x * w x) (stdGaussian E))
+    (hk : Integrable (fun x => g x * w' x) (stdGaussian E))
+    (hl : Integrable (fun x => g x * (w x * ⟪v, x⟫)) (stdGaussian E)) :
+    (∫ x, g' x * w x ∂stdGaussian E) =
+      ∫ x, g x * (w x * ⟪v, x⟫ - w' x) ∂stdGaussian E := by
+  have hp (x) : HasLineDerivAt ℝ (fun y => g y * w y)
+      (g' x * w x + g x * w' x) x v := by
+    have h : HasDerivAt (fun a : ℝ => g (x + a • v)) (g' x) 0 := hd x
+    have k : HasDerivAt (fun a : ℝ => w (x + a • v)) (w' x) 0 := hw x
+    simpa only [HasLineDerivAt, zero_smul, add_zero] using! h.mul k
+  have hs := integral_mul_inner_stdGaussian hp hi (hj.add hk)
+    (by simpa only [mul_assoc] using hl)
+  simp only [mul_assoc] at hs
+  rw [integral_add hj hk] at hs
+  simp_rw [mul_sub]
+  rw [integral_sub hl hk]
+  exact (sub_eq_of_eq_add hs).symm
+
 /-- Translate a bounded test along a single direction under a weighted standard
 Gaussian integral. Only derivatives along the translation direction are needed. -/
 theorem abs_integral_sub_mul_stdGaussian_le (hg : Continuous g)
@@ -76,20 +101,8 @@ theorem abs_integral_sub_mul_stdGaussian_le (hg : Continuous g)
   have hbound (t) : ‖p' t‖ ≤ B * (∫ x, |w x * ⟪v, x⟫ - w' x| ∂G) := by
     have h₁ := hj.bdd_mul (hc t).aestronglyMeasurable (.of_forall fun _ => hb _)
     have h₂ := hk.bdd_mul (hc t).aestronglyMeasurable (.of_forall fun _ => hb _)
-    have hprod (x) : HasLineDerivAt ℝ (fun y => f t y * w y)
-        (d t x * w x + f t x * w' x) x v := by
-      have h : HasDerivAt (fun a : ℝ => f t (x + a • v)) (d t x) 0 := he t x
-      have k : HasDerivAt (fun a : ℝ => w (x + a • v)) (w' x) 0 := hw x
-      simpa only [HasLineDerivAt, zero_smul, add_zero] using! h.mul k
-    have hstein := integral_mul_inner_stdGaussian hprod (hf t) ((hD t).add h₁)
-      (by simpa only [mul_assoc] using h₂)
-    simp only [mul_assoc] at hstein
-    rw [integral_add (hD t) h₁] at hstein
-    have heq : p' t = ∫ x, f t x * (w x * ⟪v, x⟫ - w' x) ∂G := by
-      simp_rw [mul_sub]
-      rw [integral_sub h₂ h₁]
-      exact (sub_eq_of_eq_add hstein).symm
-    rw [heq, ← integral_const_mul]
+    unfold p'
+    rw [integral_lineDeriv_mul_stdGaussian (he t) hw (hf t) (hD t) h₁ h₂, ← integral_const_mul]
     apply norm_integral_le_of_norm_le ((hk.sub hj).abs.const_mul B)
     filter_upwards with x
     rw [norm_mul, Real.norm_eq_abs (_ - _)]
