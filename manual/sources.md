@@ -10610,7 +10610,7 @@ The [registry entries](../CslibFrontierResults/Entries/ODonnellCutoffStein.lean)
 [WeightedShift](../CslibFrontier/Foundations/Probability/Gaussian/WeightedShift.lean) proves the weighted directional integration by parts identity `E[Dᵥg(G) w(G)] = E[g(G) (w(G) ⟪v,G⟫ − Dᵥw(G))]` for directionally differentiable g and w along v, assuming integrability of `g w`, `(Dᵥg) w`, `g (Dᵥw)` and `g w ⟪v,·⟫` under the standard Gaussian.
 This identity yields the centered quadratic formula in CutoffStein.
 For finite translations of a bounded test g, it suffices that g be almost everywhere strongly measurable under the standard Gaussian.
-If w has derivative Dᵥw along v and both w and `w(G) ⟪v,G⟫ − Dᵥw(G)` are integrable, the expectation of `(g(G + v) − g(G)) w(G)` equals the integral over 0 ≤ t ≤ 1 of the expectation of `g(G + t v) (w(G) ⟪v,G⟫ − Dᵥw(G))`.
+If w has derivative `Dᵥw` along v and both w and `w(G) ⟪v,G⟫ − Dᵥw(G)` are integrable, the expectation of `(g(G + v) − g(G)) w(G)` equals the integral over 0 ≤ t ≤ 1 of the expectation of `g(G + t v) (w(G) ⟪v,G⟫ − Dᵥw(G))`.
 Shifting the density and weight together keeps this formula valid for discontinuous tests.
 [ProjectionMoments](../CslibFrontier/Foundations/Probability/Gaussian/ProjectionMoments.lean) reduces the absolute first moment and all natural powers of a Gaussian projection to scalar Gaussian moments, including the zero direction.
 [ProjectionShift](../CslibFrontier/Foundations/Probability/Gaussian/ProjectionShift.lean) gives bounds of `2 B ‖u‖ ‖v‖` and `4 B ‖u‖² ‖v‖` for a test bounded in absolute value by B, shift v and respective weights `⟪u,G⟫` and `⟪u,G⟫² − ‖u‖²`.
