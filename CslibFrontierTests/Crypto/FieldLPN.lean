@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.LPN.FieldLPN
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Computational.SubExp.CloseToHybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.StatisticalDistance.Product
 import Mathlib.Tactic.NormNum
@@ -37,7 +37,7 @@ open scoped NNReal ENNReal _root_.Matrix
 
 /-- Deterministic PPT distinguisher checking whether the encoded matrix word equals
 `PrimeLWE.encMatrix 1 (ℓ + 1) 2 0`. -/
-def isZeroMatrixWord (ℓ : ℕ) : ℕ → List Bool → ProbComp Bool :=
+private def isZeroMatrixWord (ℓ : ℕ) : ℕ → List Bool → ProbComp Bool :=
   fun _ word => pure (decide (word = PrimeLWE.encMatrix 1 (ℓ + 1) 2 0))
 
 private theorem isPPT_isZeroMatrixWord (ℓ : ℕ) : IsPPT encBool (isZeroMatrixWord ℓ) :=
@@ -219,18 +219,6 @@ private theorem closeTo_bernoulliFieldNoise_uniform {p : ℕ} [NeZero p] {r : �
     ENNReal.ofReal_coe_nnreal]
   exact le_add_self
 
-private theorem circuitIndistinguishableAt_of_closeTo {w sizeBound : ℕ} {ε : ℝ≥0}
-    {X Y : PMF (List Bool)}
-    (hX : ∀ bs ∈ X.support, bs.length ≤ w) (hY : ∀ bs ∈ Y.support, bs.length ≤ w)
-    (hclose : CloseTo X Y ε) :
-    CircuitIndistinguishableAt w sizeBound ε X Y := by
-  refine ⟨hX, hY, fun D _ => ?_⟩
-  rw [← NNReal.coe_le_coe, coe_circuitDistinguishingAdvantage]
-  have hmap := hclose.map (fun bs => D.eval Cslib.Circuits.Boolean.interpretation
-    (toFixedBitString w bs) 0)
-  rw [← ENNReal.ofReal_coe_nnreal] at hmap
-  simpa only [PMF.toOuterMeasure_apply_singleton] using hmap.abs_toReal_sub_le ε.coe_nonneg {true}
-
 private theorem closeTo_real_uniform_1x1 :
     let r : ℝ≥0 := 15 / 16
     have hr : r ≤ 1 := (div_le_one (by positivity)).mpr (by norm_num)
@@ -259,34 +247,37 @@ private theorem closeTo_real_uniform_1x1 :
   simpa only [PMF.monad_bind_eq_bind, Nat.cast_one, one_mul] using (h1.iid 1).bind_left _
 
 /-- **Concrete `k = 3` multi-secret batching boundary witness:**
-exercises `circuitIndistinguishableAt_multiSecret` on distinct single-secret ensembles
+exercises `PrimeLWE.circuitIndistinguishableAt_matrixSecret` on distinct single-secret ensembles
 (`bernoulliFieldNoise 2 (15 / 16)` vs uniform at `ℓ = 1, n = 1, p = 2`, statistical distance
 `≤ 1 / 16`), deriving the concrete `3`-secret bound `3 / 16 < 1` alongside `k = 1` agreement. -/
 theorem concrete_multiSecret_batching_witness (sizeBound : ℕ) :
     let r : ℝ≥0 := 15 / 16
     have hr : r ≤ 1 := (div_le_one (by positivity)).mpr (by norm_num)
-    multiRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2)
+    PrimeLWE.matrixRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2)
         (fun _ => bernoulliFieldNoise 2 r hr) 0 =
       PrimeLWE.realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2)
         (fun _ => bernoulliFieldNoise 2 r hr) 0 ∧
-    CircuitIndistinguishableAt (encMatrixMaxLen 1 (3 + 1) 2) sizeBound (3 / 16)
-      ((multiSecretMatrixLaw 1 1 3 2 (bernoulliFieldNoise 2 r hr)).map
+    PrimeLWE.matrixUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2) 0 =
+      PrimeLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) 0 ∧
+    CircuitIndistinguishableAt (PrimeLWE.encMatrixMaxLen 1 (3 + 1) 2) sizeBound (3 / 16)
+      ((PrimeLWE.publicMatrixMultiSecretLaw 1 1 3 2 (bernoulliFieldNoise 2 r hr)).map
         (PrimeLWE.encMatrix 1 (3 + 1) 2))
       ((PMF.uniformOfFintype (Matrix (Fin 1) (Fin (3 + 1)) (ZMod 2))).map
         (PrimeLWE.encMatrix 1 (3 + 1) 2)) := by
   intro r hr
-  obtain ⟨redPoly, -, -, hbatch⟩ := circuitIndistinguishableAt_multiSecret
+  obtain ⟨redPoly, -, -, hbatch⟩ := PrimeLWE.circuitIndistinguishableAt_matrixSecret
   have hsupp (μ : PMF (Matrix (Fin 1) (Fin (1 + 1)) (ZMod 2))) :
       ∀ bs ∈ (μ.map (PrimeLWE.encMatrix 1 (1 + 1) 2)).support,
-        bs.length ≤ encMatrixMaxLen 1 (1 + 1) 2 := fun bs hbs => by
+        bs.length ≤ PrimeLWE.encMatrixMaxLen 1 (1 + 1) 2 := fun bs hbs => by
     obtain ⟨M, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hbs
-    exact length_encMatrix_le M
-  have hsingle := circuitIndistinguishableAt_of_closeTo
-    (w := encMatrixMaxLen 1 (1 + 1) 2)
-    (sizeBound := sizeBound + redPoly (batchOverheadArg 1 1 3 2))
+    exact PrimeLWE.length_encMatrix_le M
+  have hsingle := SubExp.circuitIndistinguishableAt_of_closeTo
+    (w := PrimeLWE.encMatrixMaxLen 1 (1 + 1) 2)
+    (sizeBound := sizeBound + redPoly (PrimeLWE.multiSecretOverheadArg 1 1 3 2))
     (hsupp _) (hsupp _) closeTo_real_uniform_1x1
-  have hres := hbatch (k := 3) (sizeBound := sizeBound) (bernoulliFieldNoise 2 r hr) hsingle
+  have hres := hbatch (r := 3) (sizeBound := sizeBound) (bernoulliFieldNoise 2 r hr) hsingle
   rw [show ((3 : ℕ) : ℝ≥0) * (1 / 16 : ℝ≥0) = (3 / 16 : ℝ≥0) from NNReal.eq (by norm_num)] at hres
-  exact ⟨multiRealEnsemble_one _ _ _ _ 0, hres⟩
+  exact ⟨PrimeLWE.matrixRealEnsemble_one _ _ _ _ 0,
+    PrimeLWE.matrixUniformEnsemble_one _ _ _ 0, hres⟩
 
 end CslibFrontierTests.Crypto.FieldLPN
