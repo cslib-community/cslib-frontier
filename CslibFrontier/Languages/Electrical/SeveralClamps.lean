@@ -304,7 +304,6 @@ theorem nonempty_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous
   obtain ⟨D, f, e, hD⟩ := exists_loop h u
   simp only [check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨-, hc⟩, -⟩, -⟩, -⟩ := h
-  -- the clamp currents and all unknowns as functions of the state
   let W (x : Fin cert.dec.k → ℝ) (k : Fin K.length) : ℝ :=
     g k (e k - ((cert.model c K).toSystem.C *ᵥ x) k)
   let Z x := D.reconstruct x (ports u (W x))
@@ -354,7 +353,7 @@ theorem nonempty_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous
     state_eq_ofStored := fun φ i => (hXs φ i).trans (Netlist.state_eq_mulVec_stored D _ _)
     stored_state := fun φ i => (hXs φ i).symm ▸ Netlist.stored_reconstruct D φ i _ rfl
     clampVoltage_potentials := fun x => (hD x (W x)).2
-    exists_state_eq := fun w z hz => exists_constant_state hD hz
+    exists_state_eq := fun _ _ => exists_constant_state hD
     isClippedTrajectoryOn := fun x hx => by
       have := Netlist.isTrajectoryOn_of_isSolutionOn hc (uniqueDiffOn_Ici 0)
         (D.isSolutionOn_reconstruct (u := fun t => ports u (W (x t)))
