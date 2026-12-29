@@ -37,16 +37,28 @@ directories that disagree with the summand widths count zero. Finally the residu
 reduces the scalar monomials modulo `q`, and the flat guard array is split into the admission bits
 and the directory record.
 
+The right side, `NativeLocalJob.localGuardFlatSum`, depends on the input network only through its
+widths, when both selections have scalar banks at the bases of the orbits
+(`NativeLocalJob.localGuardFlatSum_congr`): the compact head and the seed table of every local job
+read the input network only through its widths. So the local guard sum of the coefficient network
+equals that of any network with the same widths, such as one with zero tensors, whose selection
+has these banks.
+
 ## Main definitions
 
 * `NativeLocalJob.decodedLevel`: the terminal level of the decoded summand.
 * `NativeLocalJob.flatAdmitBits`, `NativeLocalJob.flatDirectoryRec`: the admission bits and the
   directory record of the flat guard array.
+* `NativeLocalJob.flatGuardSum`: the sum over the claim array and the admitted flat guard arrays
+  of the evaluated claim totals times the private weight of given job bits.
+* `NativeLocalJob.localGuardFlatSum`: the flat guard sum of the local jobs of a width-level plan.
 
 ## Main results
 
 * `NativeLocalJob.freeDiagramCoefficient_eq_localGuardFlatSum`: the wiring count modulo `q` is
   the flat guard sum of the local jobs.
+* `NativeLocalJob.localGuardFlatSum_congr`: the local guard sum reads the input network only
+  through its widths, when both selections have scalar banks at the bases of the orbits.
 * `NativeLocalJob.flatGuard_read`: memory that holds the flat guard array holds its admission
   bits, the directory bits of each arc and the payload at their offsets.
 
@@ -151,13 +163,30 @@ private noncomputable def flatGuardEquiv (G outB deg r qDir Rc : ℕ) :
   (h1.trans (Equiv.prodCongr (h2.trans (Equiv.prodCongr (Equiv.refl _) h3)) (Equiv.refl _))).trans
     (Equiv.prodAssoc _ _ _)
 
+/-- **The flat guard sum** of the job bits `bits`: the sum, over the claim array `cA` and the guard
+array `cB` whose admission bits satisfy `admit` and whose directory record is public, of the
+evaluated claim totals times the private weight of the job bits of the positions, listed in the
+order `pos`. -/
+@[expose] def flatGuardSum (G outB deg r qDir Rc : ℕ) {scalars digits : ℕ}
+    (eval : (Fin scalars → ℕ) → ℕ) (admit : BitString G → Prop) [DecidablePred admit]
+    (bits : BitString G → DirectoryTape.Rec outB deg r qDir Rc → NumberedPosition outB r →
+      Claim scalars digits → List Bool)
+    (n : ℕ) (P : Desc) (pos : NumberedPosition outB r ≃ Fin (outB * 2 ^ r)) : ℤ :=
+  ∑ cA : Fin (scalars * (outB * 2 ^ r)) → BitString digits,
+    ∑ cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1,
+      if admit (flatAdmitBits G outB deg r qDir Rc cB) ∧
+          DirectoryTape.PubOK (flatDirectoryRec G outB deg r qDir Rc cB) then
+        (eval (totals (guessedClaims cA)) : ℤ) * privateWeight n P (List.ofFn fun idx =>
+          bits (flatAdmitBits G outB deg r qDir Rc cB) (flatDirectoryRec G outB deg r qDir Rc cB)
+            (pos.symm idx) (guessedClaims cA idx))
+      else 0
+
 /-- **The residue and flat reindexing step.** Let `k` be the tally, over admitted tapes `c`,
 public directories `dir` and claim assignments, of the products of the local counts `count`
 weighted by the scalar monomials of the claim totals. Let `eval` reduce these monomials modulo
 `q` (`hred`), and let the private weight of each job bit string `bits c dir u claim` be its count
 whenever `c` is admitted and `dir` is public (`hw`). Then `k` modulo `q` is the flat guard sum
-over the claim array `cA` and the guard array `cB` of the evaluated totals times the private
-weight of the jobs, listed in the order `pos` of the positions. -/
+`flatGuardSum` of the job bits, listed in the order `pos` of the positions. -/
 private theorem cast_eq_flatGuardSum {q : ℕ} {K : Type*} [CommSemiring K] {scalars : ℕ}
     {scalar : Fin scalars → K} {eval : (Fin scalars → ℕ) → ℕ}
     {G outB deg r qDir Rc digits : ℕ}
@@ -176,16 +205,7 @@ private theorem cast_eq_flatGuardSum {q : ℕ} {K : Type*} [CommSemiring K] {sca
       ∑ claims : NumberedPosition outB r → Claim scalars digits,
         (∏ u, (count c dir u (claims u) : K)) * ∏ i, scalar i ^ ∑ u, (claims u i).val
       else 0 else 0) :
-    (k : ZMod q) =
-      ((∑ cA : Fin (scalars * (outB * 2 ^ r)) → BitString digits,
-          ∑ cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1,
-            if admit (flatAdmitBits G outB deg r qDir Rc cB) ∧
-                DirectoryTape.PubOK (flatDirectoryRec G outB deg r qDir Rc cB) then
-              (eval (totals (guessedClaims cA)) : ℤ) * privateWeight n P (List.ofFn fun idx =>
-                bits (flatAdmitBits G outB deg r qDir Rc cB)
-                  (flatDirectoryRec G outB deg r qDir Rc cB) (pos.symm idx)
-                  (guessedClaims cA idx))
-            else 0 : ℤ) : ZMod q) := by
+    (k : ZMod q) = (flatGuardSum G outB deg r qDir Rc eval admit bits n P pos : ZMod q) := by
   classical
   refine (hred.directoryTally admit DirectoryTape.PubOK
     (fun c dir claims => ∏ u, count c dir u (claims u))
@@ -195,6 +215,7 @@ private theorem cast_eq_flatGuardSum {q : ℕ} {K : Type*} [CommSemiring K] {sca
     (by simpa only [Nat.cast_prod, totals] using hk)).trans ?_
   · rw [privateWeight_ofFn, Nat.cast_prod]
     exact Fintype.prod_equiv pos.symm _ _ fun idx => hw c hc dir hdir _ _
+  rw [flatGuardSum]
   push_cast
   rw [Finset.sum_comm]
   simp only [Finset.ite_sum_zero]
@@ -386,6 +407,94 @@ private theorem map_decide_map_toNat (bits : List Bool) :
     (bits.map Bool.toNat).map (fun w => decide (w ≠ 0)) = bits := by
   simp [Function.comp_def]
 
+/-- **The local guard sum** of the summands that `fixed` selects through the width-level plan of
+the input network `N` on the level `L`, with guess tapes of public widths `Wd` (`bound`): the flat
+guard sum `flatGuardSum` of the encoded local jobs `orbitLocalJob`. A guess tape is admitted when
+the charged decoder reads a summand from it, and the received bits of a position are read from the
+directory record on the terminal level of that summand (`decodedLevel`). -/
+@[expose] noncomputable def localGuardFlatSum {K D : Type} [CommSemiring K] [Nontrivial K]
+    [Fintype D] [DecidableEq D] (T : BlockTables K D) (v : T.Valid)
+    (e : D ≃ Fin (Fintype.card D)) {card : ℕ} (scalar : Fin card → K) {r depth k : ℕ}
+    {L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)} {N : L.Network K}
+    {M : (i : (T.widthIteration v r depth L N.width).Index) →
+      ((T.widthIteration v r depth L N.width).final i).Network K}
+    (fixed : ∀ i, ((T.widthIteration v r depth L N.width).paths i).MatchesGridWords T v N (M i)
+      ((T.widthIteration v r depth L N.width).decoder.write i))
+    {Wd : ℕ} (bound : ∀ i, TapeFits T e T.fieldGrowth r depth k Wd
+      ((T.widthIteration v r depth L N.width).decoder.write i))
+    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
+    (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
+    (dst : Fin 23) (checker innerProcessor : Desc)
+    (root m padded qDir R wc sz low clock kBus mLit : ℕ)
+    (startRow : PublicWiring.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ) (Rc digits : ℕ)
+    (pos : NumberedPosition (T.outputBases depth k) r ≃ Fin (T.outputBases depth k * 2 ^ r))
+    (eval : (Fin card → ℕ) → ℕ) (P_loc : Desc) : ℤ :=
+  let plan := T.widthIteration v r depth L N.width
+  let decode := (chargedDecoder T e T.fieldGrowth plan.decoder bound).read
+  let lam := fun c => (decode c).elim [] fun j => (plan.paths j).layouts
+  flatGuardSum (guessBitCharge T T.fieldGrowth r depth k Wd) (T.outputBases depth k)
+    (2 ^ T.degrees.headD T.port) r qDir Rc (digits := digits) eval (fun c => (decode c).isSome)
+    (fun c dir u claim => eLocalJob (orbitLocalJob e scalar fixed (widthRep T v L N.width) emit
+      addr sel cmp family alu w n t p pc origStartRow adviceV dst checker innerProcessor Wd root m
+      padded qDir R wc sz low clock kBus mLit startRow ν (lam c) c u
+      (DirectoryTape.recvList (decodedLevel T v L N.width (decode c)) u dir) claim))
+    n P_loc pos
+
+/-- **The local guard sum reads the input network only through its widths.** Let `fixed` and
+`fixed'` select the summands of the width-level plans of input networks `N` and `N'` with the same
+widths, with any output networks, and let their guess tapes have public widths `Wd` (`bound`,
+`bound'`). If every summand of both selections has a scalar bank into `scalar` at the base
+`(b, 0)` of every orbit `b` (`bank`, `bank'`), then the two local guard sums are equal. -/
+theorem localGuardFlatSum_congr {K D : Type} [CommSemiring K] [Nontrivial K] [Fintype D]
+    [DecidableEq D] {T : BlockTables K D} {v : T.Valid} (e : D ≃ Fin (Fintype.card D))
+    {card : ℕ} (scalar : Fin card → K) {r depth k : ℕ}
+    {L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)} {N N' : L.Network K}
+    {M : (i : (T.widthIteration v r depth L N.width).Index) →
+      ((T.widthIteration v r depth L N.width).final i).Network K}
+    {M' : (i : (T.widthIteration v r depth L N'.width).Index) →
+      ((T.widthIteration v r depth L N'.width).final i).Network K}
+    (fixed : ∀ i, ((T.widthIteration v r depth L N.width).paths i).MatchesGridWords T v N (M i)
+      ((T.widthIteration v r depth L N.width).decoder.write i))
+    (fixed' : ∀ i, ((T.widthIteration v r depth L N'.width).paths i).MatchesGridWords T v N'
+      (M' i) ((T.widthIteration v r depth L N'.width).decoder.write i))
+    {Wd : ℕ} (bound : ∀ i, TapeFits T e T.fieldGrowth r depth k Wd
+      ((T.widthIteration v r depth L N.width).decoder.write i))
+    (bound' : ∀ i, TapeFits T e T.fieldGrowth r depth k Wd
+      ((T.widthIteration v r depth L N'.width).decoder.write i))
+    (hw : ∀ a, N.width a = N'.width a)
+    (bank : ∀ b j, Nonempty (((NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords
+      (fixed j)).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar))
+    (bank' : ∀ b j, Nonempty (((NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords
+      (fixed' j)).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar))
+    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
+    (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
+    (dst : Fin 23) (checker innerProcessor : Desc)
+    (root m padded qDir R wc sz low clock kBus mLit : ℕ)
+    (startRow : PublicWiring.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ) (Rc digits : ℕ)
+    (pos : NumberedPosition (T.outputBases depth k) r ≃ Fin (T.outputBases depth k * 2 ^ r))
+    (eval : (Fin card → ℕ) → ℕ) (P_loc : Desc) :
+    localGuardFlatSum T v e scalar fixed bound emit addr sel cmp family alu w n t p pc
+        origStartRow adviceV dst checker innerProcessor root m padded qDir R wc sz low clock kBus
+        mLit startRow ν Rc digits pos eval P_loc =
+      localGuardFlatSum T v e scalar fixed' bound' emit addr sel cmp family alu w n t p pc
+        origStartRow adviceV dst checker innerProcessor root m padded qDir R wc sz low clock kBus
+        mLit startRow ν Rc digits pos eval P_loc := by
+  obtain ⟨width, f, hf⟩ := N
+  obtain ⟨width', g, hg⟩ := N'
+  obtain rfl : width = width' := funext hw
+  have hseed (b) := orbitSeedTable_congr (laneOrders canonicalOrders) scalar fixed fixed' b
+    (fun j => ⟨j, rfl, bank b j⟩) (fun j => ⟨j, rfl, bank' b j⟩)
+  have hhead (j) (b) := summandCompactHead_eq_of_width_eq e (laneOrders canonicalOrders) scalar
+    fixed fixed' (fun _ => rfl) Wd j b ⟨fun _ => bank' b j, fun _ => bank b j⟩
+  simp only [localGuardFlatSum, orbitLocalJob, orbitLocalJobBase, orbitLocalJobLane,
+    orbitCompactHead, hseed, hhead]
+
 /-- **The local guard sum of the free verifier diagram.** Let `N` be the coefficient clock of
 the augmented free diagram, and let the width-level plan `plan` of the padded butterfly level
 `Lp` expand it into the summand networks `M i` (`hd`, `hval`), whose directory widths are below
@@ -397,7 +506,7 @@ witness cap `padded`, and `root ^ 40` the clock `m`. Let the hidden fields of ev
 verdict count, and let `eval` reduce the scalar monomials modulo `q`. Then the number of wiring
 records of the verifier diagram, modulo `q`, is the sum over the claim array `cA` and the guard
 array `cB` that admit a tape and a public directory, of the evaluated claim totals times the
-private weight of the encoded local jobs, listed in the order `pos`. -/
+private weight of the encoded local jobs, listed in the order `pos` (`localGuardFlatSum`). -/
 theorem freeDiagramCoefficient_eq_localGuardFlatSum
     {q : ℕ} {K D : Type} [CommRing K] [Nontrivial K] [Fintype D] [DecidableEq D]
     (T : BlockTables K D) (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {card : ℕ}
@@ -508,20 +617,9 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
           (augmentedReadOutputIndex rV (w + 1) n t)
           (augmentedReadOutputIndex_injective rV (w + 1) n t) hcap
         ((wiringRecords sz (diagramWords Dg) ν).card : ZMod q) =
-          ((∑ cA : Fin (card * (outB * 2 ^ r)) → BitString digits,
-              ∑ cB : Fin (guardBitCount G outB (2 ^ T.degrees.headD T.port) r qDir Rc) →
-                  BitString 1,
-                if admit (flatAdmitBits G outB (2 ^ T.degrees.headD T.port) r qDir Rc cB) ∧
-                    DirectoryTape.PubOK
-                      (flatDirectoryRec G outB (2 ^ T.degrees.headD T.port) r qDir Rc cB) then
-                  (eval (totals (guessedClaims cA)) : ℤ) * privateWeight n P_loc
-                    (List.ofFn fun idx =>
-                      let c := flatAdmitBits G outB (2 ^ T.degrees.headD T.port) r qDir Rc cB
-                      let dir := flatDirectoryRec G outB (2 ^ T.degrees.headD T.port) r qDir Rc cB
-                      eLocalJob (job c (pos.symm idx)
-                        (DirectoryTape.recvList (finalAt c) (pos.symm idx) dir)
-                        (guessedClaims cA idx)))
-                else 0 : ℤ) : ZMod q) := by
+          (localGuardFlatSum T v e scalar fixed bound emit addr sel cmp family alu w n t p s.pc
+            origStartRow adviceV dst checker innerProcessor root m padded qDir R wc sz low clock
+            kBus m_lit startRow ν Rc digits pos eval P_loc : ZMod q) := by
   intro C Nl links free hcap wc sz r depth low clock m root Wd qDir Rc digits padded ν
     hhigh hdeg hop hspace hqν hclock F_aug m_lit hm_lit hb_lit adviceC hcapC cmpC controlC aluC
     N kBus xStart startRow W0 Lp plan rep M hd fixed hval bound hMwidth hMext bank profile
