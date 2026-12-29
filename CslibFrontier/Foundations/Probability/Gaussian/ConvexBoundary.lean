@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.Topology.MetricSpace.Thickening
+import CslibFrontier.Foundations.MeasureTheory.Measure.Regular
 import CslibFrontier.Foundations.Probability.ConvexTest
 import CslibFrontier.Foundations.Probability.Gaussian.PolyhedralShell
 import Mathlib.Analysis.InnerProductSpace.Dual
@@ -22,6 +23,12 @@ import Mathlib.Tactic.Linarith
 A uniform strip bound for polyhedra controls the Gaussian probability of the
 points near both a convex set and its complement. This is a Gaussian boundary
 estimate for the convex tests in [O'Donnell, Theorem 5.38][ODonnell2014].
+
+[Bentkus, §1, (1.3)–(1.4), p. 401][Bentkus2004] gives the two one-sided bounds
+with coefficient at most `4 d^(1/4)`. [Raič, Proposition 1.1 and Theorem 1.2][Raic2019]
+relates finite widths to Gaussian perimeter and improves the coefficient. Enlarging
+the widths and passing to the limit includes the closed edges and zero radii.
+Here a direct packing and dilation argument gives coefficient `7 d^(1/4)`.
 
 The compact approximation uses finite sets of witnesses on both sides. There is
 no measurability or interior assumption on the convex set itself.
@@ -91,7 +98,7 @@ private theorem open_strip (hs : Convex ℝ s) (hr : 0 ≤ r) (ht : 0 ≤ t) :
     (stdGaussian E).real (thickening r s ∩ thickening t sᶜ) ≤
       7 * √(√(finrank ℝ E)) * (r + t) := by
   by_contra! h
-  obtain ⟨K, hsub, hK, hl⟩ := Probability.exists_isCompact_lt_measureReal
+  obtain ⟨K, hsub, hK, hl⟩ := MeasureTheory.exists_isCompact_lt_measureReal
     (isOpen_thickening.inter isOpen_thickening).measurableSet h
   exact hl.not_ge (compact_strip hs hK hr ht hsub)
 

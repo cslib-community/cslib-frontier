@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
-import CslibFrontier.Foundations.Probability.ConvexTest
+import CslibFrontier.Foundations.MeasureTheory.Measure.Regular
 import CslibFrontier.Foundations.Probability.Gaussian.Dilation
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Order.Disjointed
@@ -260,7 +260,7 @@ theorem measureReal_stdGaussian_halfspace_strip_le (hε : 0 ≤ ε) :
     (stdGaussian E).real {x | (∀ i, ⟪v i, x⟫ ≤ b i + ‖v i‖ * ε) ∧ ∃ i, b i < ⟪v i, x⟫} ≤
       7 * √(√(finrank ℝ E)) * ε := by
   by_contra! h
-  obtain ⟨K, hK, hc, hl⟩ := Probability.exists_isCompact_lt_measureReal
+  obtain ⟨K, hK, hc, hl⟩ := MeasureTheory.exists_isCompact_lt_measureReal
     (measurableSet_band v b (fun i => b i + ‖v i‖ * ε)) h
   let I := {i // 0 < ‖v i‖}
   let U (i : I) := {x | b i < ⟪v i, x⟫}

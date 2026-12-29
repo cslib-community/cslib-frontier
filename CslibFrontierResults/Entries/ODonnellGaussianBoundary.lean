@@ -19,13 +19,17 @@ register_result "gaussian-convex-boundary" where
   original := true
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 5.33, Theorem 5.38 (background)",
-      locator := "arXiv:2105.10386v1, §5.6, printed p. 138" }
+      locator := "arXiv:2105.10386v1, §5.6, printed p. 138" },
+    { paper := Bentkus2004, theorem := "One-sided Gaussian strip estimates (background)",
+      locator := "§1, (1.3)–(1.4), p. 401" },
+    { paper := Raic2019, theorem := "Proposition 1.1 and Theorem 1.2 (background)",
+      locator := "arXiv:1802.06475v4, §1, p. 3" }
   ]
   theorems := [
     Cslib.ForMathlib.ProbabilityTheory.measureReal_stdGaussian_cthickening_inter_compl_le
   ]
   scope := "For a convex set in a finite-dimensional real inner product space and \
     nonnegative r and t, standard Gaussian mass within distance r of the set and \
-    distance t of its complement is at most 7 d^(1/4) (r + t). This independent \
+    distance t of its complement is at most 7 d^(1/4) (r + t). This direct \
     geometric estimate concerns only the Gaussian law. It does not establish the \
     third-moment comparison for sums of independent vectors in Theorem 5.38."

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Foundations.MeasureTheory.Integral.Hellinger
 import CslibFrontier.Foundations.Probability.Gaussian.LipschitzConcentration
 import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 import Mathlib.Tactic.Linarith
@@ -18,8 +19,8 @@ import Mathlib.Tactic.Linarith
 
 The mass of an event changes by at most `√d * |a - 1|` under scaling by any real
 factor `a` in dimension `d`. For positive factors, the geometric mean of the Lebesgue
-densities is a multiple of another Gaussian density. Integrating a square gives
-a probability bound in terms of the integral of this geometric mean.
+densities is a multiple of another Gaussian density. The Hellinger affinity bound
+then controls the change in mass, using a common measurable hull for both integrals.
 -/
 
 public section
@@ -28,45 +29,6 @@ open MeasureTheory ProbabilityTheory Real Module Set
 open scoped Pointwise RealInnerProductSpace
 
 namespace Cslib.ForMathlib.ProbabilityTheory
-
-private theorem density_square_bound {u v w : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v)
-    (hw : 0 ≤ w) (he : w ^ 2 = u * v) (r : ℝ) :
-    4 * r * (u - v) ≤ (1 + r ^ 2) * (u + v) - 2 * (1 - r ^ 2) * w + 2 * r * (u - v) ∧
-    0 ≤ (1 + r ^ 2) * (u + v) - 2 * (1 - r ^ 2) * w + 2 * r * (u - v) := by
-  have hm : √u * √v = w := by rw [← sqrt_mul hu, ← he, sqrt_sq hw]
-  have h (t : ℝ) := sq_nonneg ((1 - t) * √u - (1 + t) * √v)
-  have h' (t : ℝ) : 2 * t * (u - v) ≤ (1 + t ^ 2) * (u + v) - 2 * (1 - t ^ 2) * w := by
-    linear_combination h t + (1 - t) ^ 2 * sq_sqrt hu + (1 + t) ^ 2 * sq_sqrt hv -
-      2 * (1 - t ^ 2) * hm
-  exact ⟨by linarith [h' r], by linarith [h' (-r)]⟩
-
-private theorem setIntegral_sub_sq_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    {f g h : Ω → ℝ} (hf : Integrable f μ) (hg : Integrable g μ) (hh : Integrable h μ)
-    (hf₁ : ∫ x, f x ∂μ = 1) (hg₁ : ∫ x, g x ∂μ = 1)
-    (hf₀ : ∀ x, 0 ≤ f x) (hg₀ : ∀ x, 0 ≤ g x) (hh₀ : ∀ x, 0 ≤ h x)
-    (he : ∀ x, h x ^ 2 = f x * g x) (s : Set Ω) :
-    ((∫ x in s, f x ∂μ) - (∫ x in s, g x ∂μ)) ^ 2 ≤ 1 - (∫ x, h x ∂μ) ^ 2 := by
-  let D := (∫ x in s, f x ∂μ) - (∫ x in s, g x ∂μ)
-  let H := ∫ x, h x ∂μ
-  have hH : 0 < 1 + H := add_pos_of_pos_of_nonneg one_pos (integral_nonneg hh₀)
-  have haux (r : ℝ) : 2 * r * D ≤ (1 - H) + r ^ 2 * (1 + H) := by
-    have hp (x) := density_square_bound (hf₀ x) (hg₀ x) (hh₀ x) (he x) r
-    have hi := ((hf.add hg).const_mul (1 + r ^ 2)).sub (hh.const_mul (2 * (1 - r ^ 2)))
-    have hj := hi.add ((hf.sub hg).const_mul (2 * r))
-    have hle := (setIntegral_mono (s := s) (((hf.sub hg).const_mul (4 * r)).integrableOn)
-      hj.integrableOn (fun x => (hp x).1)).trans
-        (setIntegral_le_integral hj (.of_forall fun x => (hp x).2))
-    rw [integral_const_mul, integral_add' hi ((hf.sub hg).const_mul (2 * r)),
-      integral_sub' ((hf.add hg).const_mul (1 + r ^ 2)) (hh.const_mul (2 * (1 - r ^ 2)))] at hle
-    simp only [Pi.add_apply, Pi.sub_apply, integral_const_mul,
-      integral_sub hf.integrableOn hg.integrableOn, integral_sub hf hg, integral_add hf hg,
-      hf₁, hg₁] at hle
-    unfold D H
-    linarith
-  have h := haux (D / (1 + H))
-  field_simp at h
-  change D ^ 2 ≤ 1 - H ^ 2
-  linarith
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
@@ -144,11 +106,14 @@ theorem abs_measureReal_stdGaussian_smul_sub_le (a : ℝ) (s : Set E) :
   have hc : 0 ≤ c := sqrt_nonneg _
   have hc₂ : c ^ 2 = a / b ^ 2 := sq_sqrt (by positivity)
   let d := finrank ℝ E
-  have h := setIntegral_sub_sq_le (integrable_density ha) (integrable_density one_pos)
-    ((integrable_density hb).const_mul (c ^ d)) (integral_density_univ ha)
-    (integral_density_univ one_pos) (density_nonneg ha) (density_nonneg one_pos)
-    (fun x => mul_nonneg (by positivity) (density_nonneg hb x))
-    (density_geometric_mean ha hb hb₂ hc₂) s
+  have h := Cslib.Probability.sq_setIntegral_sub_le_of_affinity
+    (density_nonneg ha) (density_nonneg one_pos)
+    (integrable_density ha) (integrable_density one_pos)
+    (integral_density_univ ha) (integral_density_univ one_pos) (measurableSet_toMeasurable volume s)
+  have hmean (x : E) : √(density a x) * √(density 1 x) = c ^ d * density b x := by
+    rw [← sqrt_mul (density_nonneg ha x), ← density_geometric_mean ha hb hb₂ hc₂,
+      sqrt_sq (mul_nonneg (by positivity) (density_nonneg hb x))]
+  simp only [Measure.restrict_toMeasurable_of_sfinite, hmean] at h
   rw [integral_density ha, integral_density one_pos, one_smul, integral_const_mul,
     integral_density_univ hb, mul_one, ← pow_mul, mul_comm d, pow_mul] at h
   have hl : 1 - c ^ 2 ≤ (a - 1) ^ 2 := by

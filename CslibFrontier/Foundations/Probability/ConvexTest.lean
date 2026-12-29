@@ -12,8 +12,8 @@ public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Module.FiniteDimension
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic
 public import Mathlib.MeasureTheory.Measure.Real
-public import Mathlib.MeasureTheory.Measure.Regular
 import CslibFrontier.Foundations.Analysis.Convex.CompactConvexHull
+import CslibFrontier.Foundations.MeasureTheory.Measure.Regular
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Tactic.Linarith
 
@@ -59,22 +59,6 @@ theorem exists_finset_halfspaces_of_isCompact {K L : Set E} (hK : IsCompact K) (
 variable [MeasurableSpace E] [BorelSpace E] {μ ν : Measure E}
   [IsFiniteMeasure μ] [IsFiniteMeasure ν] {U : Set E} {δ : ℝ}
 
-/-- A strict lower bound on the real mass of a measurable set also holds for
-a compact subset. This includes negative lower bounds and the empty set. -/
-theorem exists_isCompact_lt_measureReal {Ω : Type*} [TopologicalSpace Ω]
-    [MeasurableSpace Ω] {P : Measure Ω} [Measure.InnerRegularCompactLTTop P]
-    {T : Set Ω} (hU : MeasurableSet T) {r : ℝ} (hr : r < P.real T) :
-    ∃ K, K ⊆ T ∧ IsCompact K ∧ r < P.real K := by
-  by_cases h : 0 ≤ r
-  · have hT : P T ≠ ⊤ := by
-      intro ht
-      exact h.not_gt (by simpa [measureReal_def, ht] using hr)
-    obtain ⟨K, hK, hc, hl⟩ := hU.exists_lt_isCompact_of_ne_top hT
-      ((ENNReal.ofReal_lt_iff_lt_toReal h hT).mpr hr)
-    have hk := (measure_mono hK).trans_lt (lt_top_iff_ne_top.mpr hT)
-    exact ⟨K, hK, hc, (ENNReal.ofReal_lt_iff_lt_toReal h hk.ne).mp hl⟩
-  exact ⟨∅, empty_subset _, isCompact_empty, (not_le.mp h).trans_le measureReal_nonneg⟩
-
 private theorem measureReal_le_of_halfspaces (hc : Convex ℝ U) (hU : MeasurableSet U)
     (h : ∀ t : Finset ((E →L[ℝ] ℝ) × ℝ),
       μ.real {x | ∀ a ∈ t, a.1 x ≤ a.2} ≤ ν.real {x | ∀ a ∈ t, a.1 x ≤ a.2} + δ) :
@@ -82,8 +66,10 @@ private theorem measureReal_le_of_halfspaces (hc : Convex ℝ U) (hU : Measurabl
   by_contra! hlt
   let ε := (μ.real U - ν.real U - δ) / 2
   have hε : 0 < ε := by unfold ε; linarith
-  obtain ⟨K, hKU, hK, hk⟩ := exists_isCompact_lt_measureReal hU (sub_lt_self (μ.real U) hε)
-  obtain ⟨L, hLU, hL, hl⟩ := exists_isCompact_lt_measureReal hU.compl (sub_lt_self (ν.real Uᶜ) hε)
+  obtain ⟨K, hKU, hK, hk⟩ :=
+    MeasureTheory.exists_isCompact_lt_measureReal hU (sub_lt_self (μ.real U) hε)
+  obtain ⟨L, hLU, hL, hl⟩ :=
+    MeasureTheory.exists_isCompact_lt_measureReal hU.compl (sub_lt_self (ν.real Uᶜ) hε)
   obtain ⟨t, ht, ht'⟩ := exists_finset_halfspaces_of_isCompact hK hL
     (hLU.trans (compl_subset_compl.mpr (convexHull_min hKU hc)))
   have hm : MeasurableSet {x | ∀ a ∈ t, a.1 x ≤ a.2} := by
