@@ -377,10 +377,14 @@ example :
       res.overheadStats.intervalVisitSteps ≤ edges.length * (4 * Nat.log 2 4 + 5) := by
   decide
 
--- Boundary cases across the public module boundary: self-loops, empty and reversed lifetimes,
--- lifetimes extending past `T`, `T = 1`, `n = 0`, and `n = 1`.
+-- Boundary cases across the public module boundary: `T = 0` skips union-find initialization
+-- (`verticesInit = 0`), plus self-loops, empty and reversed lifetimes, lifetimes extending past
+-- `T`, `T = 1`, `n = 0`, and `n = 1`.
 example :
-    (solve 0 1 [] []).answers = [] ∧
+    (solve 3 0 [⟨0, 1, 0, 5⟩] []).answers = [] ∧
+      (solve 3 0 [⟨0, 1, 0, 5⟩] []).overheadStats.verticesInit = 0 ∧
+      (solve 3 0 [⟨0, 1, 0, 5⟩] []).overheadStats.queryBucketSteps = 0 ∧
+      (solve 0 1 [] []).answers = [] ∧
       (solve 0 1 [] []).overheadStats.treeNodesBuilt = 1 ∧
       (solve 1 1 [⟨0, 0, 0, 5⟩] [⟨0, 0, 0⟩]).answers = [true] ∧
       (solve 1 1 [⟨0, 0, 0, 5⟩] [⟨0, 0, 0⟩]).forestStats.undos = 0 ∧
@@ -391,7 +395,8 @@ example :
 -- Scoped `grind` automation smoke test across the module boundary.
 example {n T : ℕ} (edges : List (TimedEdge n)) (queries : List (ConnectivityQuery n T)) :
     (solve n T edges queries).answers.length = queries.length ∧
-      (bucketQueries queries).size = T ∧
+      (bucketQueries queries).buckets.size = T ∧
+      (bucketQueries queries).steps = queries.length ∧
       (emptyTree n T).totalStoredEdges = 0 := by
   grind
 

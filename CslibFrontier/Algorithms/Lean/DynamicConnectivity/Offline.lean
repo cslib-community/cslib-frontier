@@ -49,7 +49,8 @@ arrays are shared.
   `TimeTree.totalStoredEdges`, `pathEdges`: midpoint-split binary interval tree over `[0, T)`.
 * `canonicalIntervals`, `InsertResult`, `insertEdge`, `insertEdges`: canonical interval
   decomposition and edge insertion into `TimeTree`.
-* `bucketQueries`: index-preserving grouping of queries by timestamp.
+* `BucketResult`, `bucketQueries`: index-preserving `O(T + Q)` grouping of queries by timestamp
+  with exact step accounting.
 * `ForestStats`, `OverheadStats`, `DfsResult`, `SolveResult`, `dfs`, `solve`: separated operation
   counters, DFS rollback solver, and top-level offline dynamic connectivity entry point.
 
@@ -66,8 +67,8 @@ arrays are shared.
   stored-edge count, and `4 * tree.height + 1` node-visit bound for `insertEdge`.
 * `pathEdges_insertEdge_perm`, `pathEdges_insertEdges_perm`: exact multiset (`List.Perm`)
   agreement between root-to-leaf stored edges at time `t` and `activeEdges edges t`.
-* `mem_bucketQueries_iff`, `sum_length_bucketQueries`: exact bucket membership and query-count
-  conservation.
+* `size_bucketQueries`, `steps_bucketQueries`, `mem_bucketQueries_iff`, `sum_length_bucketQueries`:
+  bucket array sizing, exact insertion-step accounting, membership, and query-count conservation.
 * `dfs_spec`: 5-part DFS invariant (exact `RollbackUnionFind` restoration `s' = s`, preservation
   of answers outside `[a, b)`, agreement with `Kruskal.edgePartitionFrom` inside `[a, b)`,
   separated `ForestStats` bounds, and exact `dfsNodesVisited = tree.nodeCount`).
@@ -300,7 +301,8 @@ private def buildTreeGo {n : ℕ} : ℕ → ℕ → ℕ → TimeTree n :=
       else
         .leaf a [])
 
-/-- Build an empty midpoint-split time interval tree covering `[0, T)`. -/
+/-- Build an empty midpoint-split time interval tree covering `[0, T)` in `O(log T)` recursion
+depth. -/
 @[expose] def emptyTree (n T : ℕ) : TimeTree n :=
   -- Inline `Nat.rec` so `emptyTree` stays `@[expose]` without exposing an arbitrary-fuel helper.
   let go : ℕ → ℕ → ℕ → TimeTree n :=
@@ -312,17 +314,18 @@ private def buildTreeGo {n : ℕ} : ℕ → ℕ → ℕ → TimeTree n :=
           .node a b [] (ih a m) (ih m b)
         else
           .leaf a [])
-  go T 0 T
+  go (Nat.clog 2 T) 0 T
 
 private theorem validTree_buildTreeGo {n : ℕ} :
-    ∀ (fuel a b : ℕ), a < b → b - a ≤ fuel + 1 → ValidTree a b (buildTreeGo (n := n) fuel a b)
+    ∀ (fuel a b : ℕ), a < b → b - a ≤ 2 ^ fuel → ValidTree a b (buildTreeGo (n := n) fuel a b)
   | 0, a, b, hlt, hle => by
     obtain rfl : b = a + 1 := by omega
     exact ValidTree.leaf a []
   | fuel + 1, a, b, hlt, hle => by
     dsimp only [buildTreeGo]
     split_ifs with h
-    · exact ValidTree.node h []
+    · have hpow : 2 ^ (fuel + 1) = 2 * 2 ^ fuel := by rw [Nat.pow_succ, Nat.mul_comm]
+      exact ValidTree.node h []
         (validTree_buildTreeGo fuel a ((a + b) / 2) (by omega) (by omega))
         (validTree_buildTreeGo fuel ((a + b) / 2) b (by omega) (by omega))
     · obtain rfl : b = a + 1 := by omega
@@ -330,13 +333,13 @@ private theorem validTree_buildTreeGo {n : ℕ} :
 
 /-- For every `0 < T`, `emptyTree n T` is a valid midpoint-split tree over `[0, T)`. -/
 theorem validTree_emptyTree (n : ℕ) {T : ℕ} (hT : 0 < T) : ValidTree 0 T (emptyTree n T) :=
-  validTree_buildTreeGo T 0 T hT (by omega)
+  validTree_buildTreeGo (Nat.clog 2 T) 0 T hT (by simpa using Nat.le_pow_clog (by decide) T)
 
 /-- Exact height of `emptyTree n T`: `Nat.clog 2 T`. -/
 theorem height_emptyTree (n T : ℕ) :
     (emptyTree n T).height = Nat.clog 2 T := by
   rcases Nat.eq_zero_or_pos T with rfl | hT
-  · rfl
+  · simp [emptyTree]
   · simpa using (validTree_emptyTree n hT).height_eq_clog
 
 /-- Exact node count of `emptyTree n T` for `0 < T`: `2 * T - 1`. -/
@@ -358,7 +361,7 @@ private theorem totalStoredEdges_buildTreeGo {n : ℕ} :
 /-- `emptyTree n T` stores `0` edges. -/
 @[simp, scoped grind =] theorem totalStoredEdges_emptyTree (n T : ℕ) :
     (emptyTree n T).totalStoredEdges = 0 :=
-  totalStoredEdges_buildTreeGo T 0 T
+  totalStoredEdges_buildTreeGo (Nat.clog 2 T) 0 T
 
 /-- Concatenate all edges stored along the root-to-leaf path for timestamp `t` in `tree`. -/
 @[expose] def pathEdges {n : ℕ} : TimeTree n → ℕ → List (TimedEdge n)
@@ -391,7 +394,7 @@ private theorem pathEdges_buildTreeGo {n : ℕ} :
 /-- Every root-to-leaf path in `emptyTree n T` has no edges. -/
 @[simp, scoped grind =] theorem pathEdges_emptyTree (n T t : ℕ) :
     pathEdges (emptyTree n T) t = [] :=
-  pathEdges_buildTreeGo T 0 T t
+  pathEdges_buildTreeGo (Nat.clog 2 T) 0 T t
 
 /-! ### Canonical interval decomposition and edge insertion -/
 
@@ -784,144 +787,200 @@ theorem pathEdges_insertEdges_perm {n T : ℕ} (edges : List (TimedEdge n)) {t :
 
 /-! ### Index-preserving query bucketing -/
 
-private def bucketQueriesGo {n T Q : ℕ} (acc : Array (List (IndexedQuery n Q)))
-    (items : List (Fin Q × ConnectivityQuery n T)) : Array (List (IndexedQuery n Q)) :=
-  items.foldl
-    (fun acc p =>
-      let t := p.2.time.val
-      let iq : IndexedQuery n Q := { idx := p.1, u := p.2.u, v := p.2.v }
-      acc.setIfInBounds t (iq :: acc.getD t []))
-    acc
+/-- Result of bucketing connectivity queries by timestamp, pairing the bucket array with the exact
+number of bucket-insertion steps executed. -/
+@[ext]
+structure BucketResult (n Q : ℕ) where
+  /-- Timestamp-indexed array of query buckets. -/
+  buckets : Array (List (IndexedQuery n Q))
+  /-- Number of query bucket-insertion steps executed. -/
+  steps : ℕ
+  deriving DecidableEq, Repr
 
-/-- Group `queries` into an array of `T` timestamp buckets while preserving each query's original
-position `idx : Fin queries.length`. -/
+private def bucketQueriesFin {n T Q : ℕ} (init : BucketResult n Q) :
+    (k : ℕ) → (Fin k → Fin Q × ConnectivityQuery n T) → BucketResult n Q :=
+  fun k g =>
+    Fin.foldl k
+      (fun res i =>
+        let p := g i
+        let t := p.2.time.val
+        let iq : IndexedQuery n Q := { idx := p.1, u := p.2.u, v := p.2.v }
+        { buckets := res.buckets.setIfInBounds t (iq :: res.buckets.getD t [])
+          steps := res.steps + 1 })
+      init
+
+/-- Group `queries` into an array of `T` timestamp buckets in `O(T + Q)` time while preserving each
+query's original position `idx : Fin queries.length` and tracking exact bucket-insertion steps. -/
 @[expose] def bucketQueries {n T : ℕ} (queries : List (ConnectivityQuery n T)) :
-    Array (List (IndexedQuery n queries.length)) :=
-  ((List.finRange queries.length).map fun i => (i, queries[i])).foldl
-    (fun acc p =>
-      let t := p.2.time.val
-      let iq : IndexedQuery n queries.length := { idx := p.1, u := p.2.u, v := p.2.v }
-      acc.setIfInBounds t (iq :: acc.getD t []))
-    (Array.replicate T [])
+    BucketResult n queries.length :=
+  let qArr := queries.toArray
+  Fin.foldl queries.length
+    (fun (res : BucketResult n queries.length) (i : Fin queries.length) =>
+      let cq := qArr[i.val]'(by rw [List.size_toArray]; exact i.isLt)
+      let t := cq.time.val
+      let iq : IndexedQuery n queries.length := { idx := i, u := cq.u, v := cq.v }
+      { buckets := res.buckets.setIfInBounds t (iq :: res.buckets.getD t [])
+        steps := res.steps + 1 })
+    { buckets := Array.replicate T [], steps := 0 }
 
-private theorem size_bucketQueriesGo {n T Q : ℕ} (acc : Array (List (IndexedQuery n Q)))
-    (items : List (Fin Q × ConnectivityQuery n T)) :
-    (bucketQueriesGo acc items).size = acc.size := by
-  induction items generalizing acc with
-  | nil => rfl
-  | cons p rest ih =>
-    simpa only [bucketQueriesGo, List.foldl_cons, Array.size_setIfInBounds] using
-      ih (acc.setIfInBounds p.2.time.val
-        ({ idx := p.1, u := p.2.u, v := p.2.v } :: acc.getD p.2.time.val []))
+private theorem bucketQueries_eq_fin {n T : ℕ} (queries : List (ConnectivityQuery n T)) :
+    bucketQueries queries =
+      bucketQueriesFin { buckets := Array.replicate T [], steps := 0 } queries.length
+        (fun i => (i, queries.toArray[i.val]'(by rw [List.size_toArray]; exact i.isLt))) :=
+  rfl
 
-/-- `bucketQueries queries` always has size `T`. -/
+private theorem bucketQueriesFin_succ {n T Q : ℕ} (init : BucketResult n Q) (k : ℕ)
+    (g : Fin (k + 1) → Fin Q × ConnectivityQuery n T) :
+    bucketQueriesFin init (k + 1) g =
+      let prev := bucketQueriesFin init k (fun i => g i.castSucc)
+      let p := g (Fin.last k)
+      let iq : IndexedQuery n Q := { idx := p.1, u := p.2.u, v := p.2.v }
+      { buckets := prev.buckets.setIfInBounds p.2.time.val (iq :: prev.buckets.getD p.2.time.val [])
+        steps := prev.steps + 1 } :=
+  Fin.foldl_succ_last _ init
+
+private theorem size_bucketQueriesFin {n T Q : ℕ} (init : BucketResult n Q) :
+    ∀ (k : ℕ) (g : Fin k → Fin Q × ConnectivityQuery n T),
+      (bucketQueriesFin init k g).buckets.size = init.buckets.size
+  | 0, _ => by simp [bucketQueriesFin]
+  | k + 1, g => by
+    rw [bucketQueriesFin_succ]
+    simp only [Array.size_setIfInBounds]
+    exact size_bucketQueriesFin init k (fun i => g i.castSucc)
+
+/-- `(bucketQueries queries).buckets` always has size `T`. -/
 @[simp, scoped grind =] theorem size_bucketQueries {n T : ℕ}
     (queries : List (ConnectivityQuery n T)) :
-    (bucketQueries queries).size = T := by
-  change (bucketQueriesGo (Array.replicate T []) _).size = T
-  rw [size_bucketQueriesGo, Array.size_replicate]
+    (bucketQueries queries).buckets.size = T := by
+  rw [bucketQueries_eq_fin, size_bucketQueriesFin, Array.size_replicate]
 
-private theorem mem_bucketQueriesGo_iff {n T Q : ℕ}
-    (acc : Array (List (IndexedQuery n Q))) (items : List (Fin Q × ConnectivityQuery n T))
-    {t : ℕ} (ht : t < acc.size) (q : IndexedQuery n Q) :
-    q ∈ (bucketQueriesGo acc items)[t]'(by rw [size_bucketQueriesGo]; exact ht) ↔
-      q ∈ acc[t] ∨
-        ∃ p ∈ items, p.2.time.val = t ∧ q = { idx := p.1, u := p.2.u, v := p.2.v } := by
-  induction items generalizing acc with
-  | nil => simp [bucketQueriesGo]
-  | cons p rest ih =>
-    rcases p with ⟨i, cq⟩
-    simp only [bucketQueriesGo, List.foldl_cons]
-    set iq₀ : IndexedQuery n Q := { idx := i, u := cq.u, v := cq.v }
-    set acc' := acc.setIfInBounds cq.time.val (iq₀ :: acc.getD cq.time.val [])
-    change q ∈ (bucketQueriesGo acc' rest)[t]'(by
-      rw [size_bucketQueriesGo, Array.size_setIfInBounds]; exact ht) ↔ _
-    rw [ih acc' (by rw [Array.size_setIfInBounds]; exact ht), Array.getElem_setIfInBounds ht]
-    by_cases hct : cq.time.val = t
-    · subst hct
-      simp only [↓reduceIte, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem ht,
+private theorem steps_bucketQueriesFin {n T Q : ℕ} (init : BucketResult n Q) :
+    ∀ (k : ℕ) (g : Fin k → Fin Q × ConnectivityQuery n T),
+      (bucketQueriesFin init k g).steps = init.steps + k
+  | 0, _ => by simp [bucketQueriesFin]
+  | k + 1, g => by
+    rw [bucketQueriesFin_succ]
+    have ih := steps_bucketQueriesFin init k (fun i => g i.castSucc)
+    dsimp only
+    omega
+
+/-- `bucketQueries queries` executes exactly `queries.length` bucket-insertion steps. -/
+@[simp, scoped grind =] theorem steps_bucketQueries {n T : ℕ}
+    (queries : List (ConnectivityQuery n T)) :
+    (bucketQueries queries).steps = queries.length := by
+  rw [bucketQueries_eq_fin, steps_bucketQueriesFin, Nat.zero_add]
+
+private theorem exists_fin_last {k : ℕ} {P : Fin (k + 1) → Prop} :
+    (∃ i : Fin (k + 1), P i) ↔ P (Fin.last k) ∨ ∃ i : Fin k, P i.castSucc :=
+  ⟨fun ⟨i, hi⟩ => Fin.lastCases (fun h => Or.inl h) (fun j h => Or.inr ⟨j, h⟩) i hi,
+   fun h => h.elim (fun h => ⟨Fin.last k, h⟩) (fun ⟨j, hj⟩ => ⟨j.castSucc, hj⟩)⟩
+
+private theorem mem_bucketQueriesFin_iff {n T Q : ℕ} (init : BucketResult n Q) :
+    ∀ (k : ℕ) (g : Fin k → Fin Q × ConnectivityQuery n T)
+      {t : ℕ} (ht : t < init.buckets.size) (q : IndexedQuery n Q),
+      q ∈ (bucketQueriesFin init k g).buckets[t]'(by rw [size_bucketQueriesFin]; exact ht) ↔
+        q ∈ init.buckets[t] ∨
+          ∃ i : Fin k, (g i).2.time.val = t ∧
+            q = { idx := (g i).1, u := (g i).2.u, v := (g i).2.v }
+  | 0, _, _, _, _ => by simp [bucketQueriesFin]
+  | k + 1, g, t, ht, q => by
+    have hprev_sz : t < (bucketQueriesFin init k (fun i => g i.castSucc)).buckets.size := by
+      rw [size_bucketQueriesFin]; exact ht
+    have ih := mem_bucketQueriesFin_iff init k (fun i => g i.castSucc) ht q
+    simp only [bucketQueriesFin_succ]
+    rw [Array.getElem_setIfInBounds hprev_sz]
+    by_cases hct : (g (Fin.last k)).2.time.val = t
+    · simp only [hct, ↓reduceIte, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hprev_sz,
         Option.getD_some, List.mem_cons]
+      rw [ih, exists_fin_last]
       refine ⟨fun h => ?_, fun h => ?_⟩
-      · rcases h with (rfl | h) | ⟨p, hp, hpt, hpq⟩
-        · exact Or.inr ⟨(i, cq), Or.inl rfl, rfl, rfl⟩
-        · exact Or.inl h
-        · exact Or.inr ⟨p, Or.inr hp, hpt, hpq⟩
-      · rcases h with h | ⟨p, rfl | hmem, hpt, hpq⟩
-        · exact Or.inl (Or.inr h)
-        · exact Or.inl (Or.inl hpq)
-        · exact Or.inr ⟨p, hmem, hpt, hpq⟩
-    · simp only [hct, ↓reduceIte, List.mem_cons]
-      exact ⟨fun h => h.elim Or.inl fun ⟨p, hp, hpt, hpq⟩ => Or.inr ⟨p, Or.inr hp, hpt, hpq⟩,
-        fun h => h.elim Or.inl fun ⟨p, hp, hpt, hpq⟩ =>
-          hp.elim (fun heq => by subst heq; exact absurd hpt hct)
-            (fun hmem => Or.inr ⟨p, hmem, hpt, hpq⟩)⟩
+      · rcases h with rfl | hinit | ⟨i, hti, hqi⟩
+        · exact Or.inr (Or.inl ⟨hct, rfl⟩)
+        · exact Or.inl hinit
+        · exact Or.inr (Or.inr ⟨i, hti, hqi⟩)
+      · rcases h with hinit | ⟨_, hql⟩ | ⟨i, hti, hqi⟩
+        · exact Or.inr (Or.inl hinit)
+        · exact Or.inl hql
+        · exact Or.inr (Or.inr ⟨i, hti, hqi⟩)
+    · simp only [hct, ↓reduceIte]
+      rw [ih, exists_fin_last]
+      exact ⟨fun h => h.elim Or.inl (fun h' => Or.inr (Or.inr h')),
+        fun h => h.elim Or.inl (fun h' => h'.elim (fun hlast => absurd hlast.1 hct) Or.inr)⟩
 
 /-- Exact characterization of query bucket membership: `q` appears in bucket `t` iff
 `queries[q.idx]` has timestamp `t` and matching endpoints. -/
 theorem mem_bucketQueries_iff {n T : ℕ} (queries : List (ConnectivityQuery n T))
     {t : ℕ} (ht : t < T) (q : IndexedQuery n queries.length) :
-    q ∈ (bucketQueries queries)[t]'(by rw [size_bucketQueries]; exact ht) ↔
+    q ∈ (bucketQueries queries).buckets[t]'(by rw [size_bucketQueries]; exact ht) ↔
       queries[q.idx].time.val = t ∧ q.u = queries[q.idx].u ∧ q.v = queries[q.idx].v := by
   have hrep : t < (Array.replicate T ([] : List (IndexedQuery n queries.length))).size := by
     simpa using ht
-  have hgo := mem_bucketQueriesGo_iff (Array.replicate T [])
-    ((List.finRange queries.length).map fun i => (i, queries[i])) hrep q
-  simp only [Array.getElem_replicate, List.not_mem_nil, false_or, List.mem_map, List.mem_finRange,
-    true_and, exists_exists_eq_and] at hgo
+  have hgo := mem_bucketQueriesFin_iff { buckets := Array.replicate T [], steps := 0 }
+    queries.length
+    (fun i : Fin queries.length =>
+      (i, queries.toArray[i.val]'(by rw [List.size_toArray]; exact i.isLt)))
+    hrep q
+  change q ∈ (bucketQueries queries).buckets[t]'(by rw [size_bucketQueries]; exact ht) ↔ _ at hgo
+  simp only [Array.getElem_replicate, List.not_mem_nil, false_or, List.getElem_toArray] at hgo
   exact hgo.trans
     ⟨fun ⟨i, htime, hq⟩ => by subst hq; exact ⟨htime, rfl, rfl⟩,
      fun ⟨htime, hu, hv⟩ => ⟨q.idx, htime, IndexedQuery.ext rfl hu hv⟩⟩
 
-private theorem sum_Ico_bucketQueriesGo {n T Q : ℕ}
-    (acc : Array (List (IndexedQuery n Q))) (hsz : acc.size = T)
-    (items : List (Fin Q × ConnectivityQuery n T)) :
-    (∑ t ∈ Finset.Ico 0 T, ((bucketQueriesGo acc items).getD t []).length) =
-      (∑ t ∈ Finset.Ico 0 T, (acc.getD t []).length) + items.length := by
-  induction items generalizing acc with
-  | nil => simp [bucketQueriesGo]
-  | cons p rest ih =>
-    rcases p with ⟨i, cq⟩
-    simp only [bucketQueriesGo, List.foldl_cons]
-    set iq₀ : IndexedQuery n Q := { idx := i, u := cq.u, v := cq.v }
-    set acc' := acc.setIfInBounds cq.time.val (iq₀ :: acc.getD cq.time.val [])
-    have hsz' : acc'.size = T := by simp [acc', hsz]
-    change (∑ t ∈ Finset.Ico 0 T, ((bucketQueriesGo acc' rest).getD t []).length) = _
-    rw [ih acc' hsz']
+private theorem sum_Ico_bucketQueriesFin {n T Q : ℕ} (init : BucketResult n Q)
+    (hsz : init.buckets.size = T) :
+    ∀ (k : ℕ) (g : Fin k → Fin Q × ConnectivityQuery n T),
+      (∑ t ∈ Finset.Ico 0 T, ((bucketQueriesFin init k g).buckets.getD t []).length) =
+        (∑ t ∈ Finset.Ico 0 T, (init.buckets.getD t []).length) + k
+  | 0, _ => by simp [bucketQueriesFin]
+  | k + 1, g => by
+    set prev := bucketQueriesFin init k (fun i => g i.castSucc)
+    have hprev_sz : prev.buckets.size = T := (size_bucketQueriesFin init k _).trans hsz
+    have ih := sum_Ico_bucketQueriesFin init hsz k (fun i => g i.castSucc)
+    set p := g (Fin.last k)
+    set iq₀ : IndexedQuery n Q := { idx := p.1, u := p.2.u, v := p.2.v }
+    set acc' := prev.buckets.setIfInBounds p.2.time.val (iq₀ :: prev.buckets.getD p.2.time.val [])
+    have hsz' : acc'.size = T := by simp [acc', hprev_sz]
     have hstep : ∀ t ∈ Finset.Ico 0 T,
         (acc'.getD t []).length =
-          (acc.getD t []).length + if t = cq.time.val then 1 else 0 := by
+          (prev.buckets.getD t []).length + if t = p.2.time.val then 1 else 0 := by
       intro t ht
-      have hta0 : t < acc.size := hsz ▸ (Finset.mem_Ico.mp ht).2
+      have hta0 : t < prev.buckets.size := hprev_sz ▸ (Finset.mem_Ico.mp ht).2
       rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (hsz' ▸ (Finset.mem_Ico.mp ht).2),
         Option.getD_some, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hta0,
         Option.getD_some, Array.getElem_setIfInBounds hta0]
-      by_cases hEq : cq.time.val = t
+      by_cases hEq : p.2.time.val = t
       · subst hEq
         simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hta0]
       · simp [hEq, Ne.symm hEq]
-    rw [Finset.sum_congr rfl hstep, Finset.sum_add_distrib, Finset.sum_ite_eq']
-    have hmem : cq.time.val ∈ Finset.Ico 0 T := Finset.mem_Ico.mpr ⟨Nat.zero_le _, cq.time.isLt⟩
-    simp only [hmem, ↓reduceIte, List.length_cons]
+    have hsum :
+        (∑ t ∈ Finset.Ico 0 T, ((bucketQueriesFin init (k + 1) g).buckets.getD t []).length) =
+          ∑ t ∈ Finset.Ico 0 T, (acc'.getD t []).length := by
+      simp only [bucketQueriesFin_succ]
+      rfl
+    rw [hsum, Finset.sum_congr rfl hstep, Finset.sum_add_distrib, Finset.sum_ite_eq']
+    have hmem : p.2.time.val ∈ Finset.Ico 0 T := Finset.mem_Ico.mpr ⟨Nat.zero_le _, p.2.time.isLt⟩
+    simp only [hmem, ↓reduceIte]
+    dsimp only [prev] at ih ⊢
     omega
 
 private theorem sum_Ico_bucketQueries {n T : ℕ} (queries : List (ConnectivityQuery n T)) :
-    (∑ t ∈ Finset.Ico 0 T, ((bucketQueries queries).getD t []).length) = queries.length := by
-  change (∑ t ∈ Finset.Ico 0 T, ((bucketQueriesGo (Array.replicate T []) _).getD t []).length) = _
-  rw [sum_Ico_bucketQueriesGo _ (by simp)]
+    (∑ t ∈ Finset.Ico 0 T, ((bucketQueries queries).buckets.getD t []).length) =
+      queries.length := by
+  rw [bucketQueries_eq_fin, sum_Ico_bucketQueriesFin _ (by simp)]
   have hzero : ∀ t ∈ Finset.Ico 0 T,
       ((Array.replicate T ([] : List (IndexedQuery n queries.length))).getD t []).length = 0 := by
     intro t ht
     have hrep : t < (Array.replicate T ([] : List (IndexedQuery n queries.length))).size := by
       simpa using (Finset.mem_Ico.mp ht).2
     simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hrep]
-  rw [Finset.sum_eq_zero hzero, Nat.zero_add, List.length_map, List.length_finRange]
+  rw [Finset.sum_eq_zero hzero, Nat.zero_add]
 
 /-- Sum of bucket lengths over `Fin T` equals `queries.length`. -/
 theorem sum_length_bucketQueries {n T : ℕ} (queries : List (ConnectivityQuery n T)) :
     (∑ t : Fin T,
-      ((bucketQueries queries)[t.val]'(by rw [size_bucketQueries]; exact t.isLt)).length) =
+      ((bucketQueries queries).buckets[t.val]'(by rw [size_bucketQueries]; exact t.isLt)).length) =
       queries.length := by
-  trans (∑ t ∈ Finset.Ico 0 T, ((bucketQueries queries).getD t []).length)
+  trans (∑ t ∈ Finset.Ico 0 T, ((bucketQueries queries).buckets.getD t []).length)
   · rw [Nat.Ico_zero_eq_range, ← Fin.sum_univ_eq_sum_range]
     refine Finset.sum_congr rfl fun t _ => ?_
     simp [Array.getD_eq_getD_getElem?]
@@ -951,7 +1010,7 @@ structure ForestStats where
 overhead counters (reported separately from `ForestStats`). -/
 @[ext]
 structure OverheadStats where
-  /-- Number of vertices initialized in `RollbackUnionFind.init n`. -/
+  /-- Vertices initialized in `RollbackUnionFind.init n` (`0` when `T = 0`, else `n`). -/
   verticesInit : ℕ
   /-- Number of timestamp buckets initialized for `[0, T)`. -/
   timeSlotsInit : ℕ
@@ -959,7 +1018,7 @@ structure OverheadStats where
   treeNodesBuilt : ℕ
   /-- Total tree nodes visited while inserting edge lifetimes into `TimeTree`. -/
   intervalVisitSteps : ℕ
-  /-- Number of queries inserted into timestamp buckets (`queries.length`). -/
+  /-- Number of query bucket-insertion steps executed by `bucketQueries` (`0` when `T = 0`). -/
   queryBucketSteps : ℕ
   /-- Number of tree nodes visited during the DFS rollback traversal. -/
   dfsNodesVisited : ℕ
@@ -1062,23 +1121,28 @@ saved mark on exit. -/
 @[expose] def dfs {n Q : ℕ} (buckets : Array (List (IndexedQuery n Q))) :
     TimeTree n → RollbackUnionFind.State n → Array Bool → DfsResult n
   | .leaf t es, s, ans =>
+    let m := s.mark
     let app := RollbackUnionFind.applyEdges s (es.map TimedEdge.endpoints)
+    let s₁ := app.state
+    let pi₀ := app.parentInspections
     let qs := buckets.getD t []
     let leafRes := qs.foldl
       (fun (acc : Array Bool × ℕ) (q : IndexedQuery n Q) =>
-        let res := RollbackUnionFind.same app.state q.u q.v
+        let res := RollbackUnionFind.same s₁ q.u q.v
         (acc.1.setIfInBounds q.idx.val res.answer, acc.2 + res.steps))
       (ans, 0)
-    let rb := RollbackUnionFind.rollbackTo app.state s.mark
+    let rb := RollbackUnionFind.rollbackTo s₁ m
     { state := rb.state, answers := leafRes.1, dfsNodesVisited := 1
       forestStats :=
         { unions := es.length, queries := qs.length, undos := rb.undos
-          parentInspections := app.parentInspections + leafRes.2 } }
+          parentInspections := pi₀ + leafRes.2 } }
   | .node _ _ es left right, s, ans =>
+    let m := s.mark
     let app := RollbackUnionFind.applyEdges s (es.map TimedEdge.endpoints)
+    let pi₀ := app.parentInspections
     let rl := dfs buckets left app.state ans
     let rr := dfs buckets right rl.state rl.answers
-    let rb := RollbackUnionFind.rollbackTo rr.state s.mark
+    let rb := RollbackUnionFind.rollbackTo rr.state m
     { state := rb.state, answers := rr.answers
       dfsNodesVisited := 1 + rl.dfsNodesVisited + rr.dfsNodesVisited
       forestStats :=
@@ -1086,7 +1150,7 @@ saved mark on exit. -/
           queries := rl.forestStats.queries + rr.forestStats.queries
           undos := rl.forestStats.undos + rr.forestStats.undos + rb.undos
           parentInspections :=
-            app.parentInspections + rl.forestStats.parentInspections +
+            pi₀ + rl.forestStats.parentInspections +
               rr.forestStats.parentInspections } }
 
 /-- `dfs` restores the exact entry `RollbackUnionFind.State` on exit. -/
@@ -1210,18 +1274,18 @@ private theorem applyEdges_rep_toWeightedEdge {n : ℕ} {p : Partition n}
 private theorem bucketQueries_idx_ne_of_outside {n T a b : ℕ}
     (queries : List (ConnectivityQuery n T)) (i : Fin queries.length)
     (hout : ¬(a ≤ queries[i].time.val ∧ queries[i].time.val < b)) :
-    ∀ t, a ≤ t → t < b → ∀ q ∈ (bucketQueries queries).getD t [], q.idx.val ≠ i.val := by
+    ∀ t, a ≤ t → t < b → ∀ q ∈ (bucketQueries queries).buckets.getD t [], q.idx.val ≠ i.val := by
   intro t ht1 ht2 q hq hv
   rcases q with ⟨idx', u', v'⟩
   have hqi : idx' = i := Fin.ext hv
   subst hqi
   by_cases htT : t < T
-  · have htSz : t < (bucketQueries queries).size := by rw [size_bucketQueries]; exact htT
+  · have htSz : t < (bucketQueries queries).buckets.size := by rw [size_bucketQueries]; exact htT
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem htSz, Option.getD_some] at hq
     have hqt : queries[idx'].time.val = t :=
       ((mem_bucketQueries_iff queries htT ⟨idx', u', v'⟩).mp hq).1
     exact hout ⟨hqt ▸ ht1, hqt ▸ ht2⟩
-  · have htGe : (bucketQueries queries).size ≤ t := by rw [size_bucketQueries]; omega
+  · have htGe : (bucketQueries queries).buckets.size ≤ t := by rw [size_bucketQueries]; omega
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none htGe, Option.getD_none] at hq
     cases hq
 
@@ -1243,7 +1307,7 @@ private theorem dfs_answers_inside {n T a b : ℕ} (queries : List (Connectivity
     {p : Partition n} {s : RollbackUnionFind.State n} (hr : RollbackUnionFind.Rep p s)
     (ans : Array Bool) (hsz : ans.size = queries.length)
     (i : Fin queries.length) (ha : a ≤ queries[i].time.val) (hb : queries[i].time.val < b) :
-    (dfs (bucketQueries queries) tree s ans).answers[i.val]'(by
+    (dfs (bucketQueries queries).buckets tree s ans).answers[i.val]'(by
         rw [dfs_answers_size, hsz]; exact i.isLt) =
       (Kruskal.edgePartitionFrom p
         ((pathEdges tree queries[i].time.val).map TimedEdge.toWeightedEdge)).rel
@@ -1252,11 +1316,12 @@ private theorem dfs_answers_inside {n T a b : ℕ} (queries : List (Connectivity
   | leaf a es =>
     have hta : queries[i].time.val = a := by omega
     have haLt : a < T := hta ▸ queries[i].time.isLt
-    have haT : a < (bucketQueries queries).size := by rw [size_bucketQueries]; exact haLt
-    have hget : (bucketQueries queries).getD a [] = (bucketQueries queries)[a]'haT := by
+    have haT : a < (bucketQueries queries).buckets.size := by rw [size_bucketQueries]; exact haLt
+    have hget :
+        (bucketQueries queries).buckets.getD a [] = (bucketQueries queries).buckets[a]'haT := by
       simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem haT]
     let iq : IndexedQuery n queries.length := { idx := i, u := queries[i].u, v := queries[i].v }
-    have hmem : iq ∈ (bucketQueries queries)[a]'haT :=
+    have hmem : iq ∈ (bucketQueries queries).buckets[a]'haT :=
       (mem_bucketQueries_iff queries haLt iq).mpr ⟨hta, rfl, rfl⟩
     simp only [dfs, pathEdges_leaf, hget]
     refine answerBucketGo_getElem_of_mem (applyEdges_rep_toWeightedEdge hr es) _ ans 0 hsz hmem ?_
@@ -1276,9 +1341,9 @@ private theorem dfs_answers_inside {n T a b : ℕ} (queries : List (Connectivity
     · simp only [htm, ↓reduceIte]
       have hr'' : RollbackUnionFind.Rep
           (Kruskal.edgePartitionFrom p (es.map TimedEdge.toWeightedEdge))
-          (dfs (bucketQueries queries) left
+          (dfs (bucketQueries queries).buckets left
             (RollbackUnionFind.applyEdges s (es.map TimedEdge.endpoints)).state ans).state :=
-        (dfs_state_eq (bucketQueries queries) left _ ans).symm ▸ hr'
+        (dfs_state_eq (bucketQueries queries).buckets left _ ans).symm ▸ hr'
       exact ihr hr'' _ (by rw [dfs_answers_size, hsz]) (by omega) hb
 
 /-- Five-part DFS rollback traversal specification on a valid tree over `[a, b)`:
@@ -1291,7 +1356,7 @@ theorem dfs_spec {n T a b : ℕ} (queries : List (ConnectivityQuery n T))
     {tree : TimeTree n} (ht : ValidTree a b tree)
     {p : Partition n} {s : RollbackUnionFind.State n} (hr : RollbackUnionFind.Rep p s)
     (ans : Array Bool) (hsz : ans.size = queries.length) :
-    let res := dfs (bucketQueries queries) tree s ans
+    let res := dfs (bucketQueries queries).buckets tree s ans
     res.state = s ∧
     res.answers.size = queries.length ∧
     (∀ i : Fin queries.length, ¬(a ≤ queries[i].time.val ∧ queries[i].time.val < b) →
@@ -1305,7 +1370,7 @@ theorem dfs_spec {n T a b : ℕ} (queries : List (ConnectivityQuery n T))
     (res.forestStats.unions = tree.totalStoredEdges ∧
       res.forestStats.undos ≤ tree.totalStoredEdges ∧
       res.forestStats.queries =
-        ∑ t ∈ Finset.Ico a b, ((bucketQueries queries).getD t []).length ∧
+        ∑ t ∈ Finset.Ico a b, ((bucketQueries queries).buckets.getD t []).length ∧
       res.forestStats.parentInspections ≤
         (res.forestStats.unions + res.forestStats.queries) * (2 * (Nat.log 2 n + 1))) ∧
     res.dfsNodesVisited = tree.nodeCount :=
@@ -1337,17 +1402,18 @@ union-find. -/
   if T = 0 then
     { answers := [], forestStats := ForestStats.zero
       overheadStats :=
-        { verticesInit := n, timeSlotsInit := 0, treeNodesBuilt := 0
+        { verticesInit := 0, timeSlotsInit := 0, treeNodesBuilt := 0
           intervalVisitSteps := 0, queryBucketSteps := 0, dfsNodesVisited := 0 } }
   else
     let initTree := emptyTree n T
     let ins := insertEdges edges initTree
-    let res := dfs (bucketQueries queries) ins.tree (RollbackUnionFind.init n)
+    let bq := bucketQueries queries
+    let res := dfs bq.buckets ins.tree (RollbackUnionFind.init n)
       (Array.replicate queries.length false)
     { answers := res.answers.toList, forestStats := res.forestStats
       overheadStats :=
         { verticesInit := n, timeSlotsInit := T, treeNodesBuilt := initTree.nodeCount
-          intervalVisitSteps := ins.visits, queryBucketSteps := queries.length
+          intervalVisitSteps := ins.visits, queryBucketSteps := bq.steps
           dfsNodesVisited := res.dfsNodesVisited } }
 
 private theorem queries_eq_nil_of_zero {n : ℕ} (queries : List (ConnectivityQuery n 0)) :
@@ -1424,7 +1490,7 @@ theorem solve_forestStats_bounds (n T : ℕ) (edges : List (TimedEdge n))
       simpa using insertEdges_totalStoredEdges_le htree0 edges
     rw [sum_Ico_bucketQueries] at hqueries
     simp only [solve, hT, ↓reduceIte]
-    set res := dfs (bucketQueries queries) (insertEdges edges (emptyTree n T)).tree
+    set res := dfs (bucketQueries queries).buckets (insertEdges edges (emptyTree n T)).tree
       (RollbackUnionFind.init n) (Array.replicate queries.length false)
     have hcomm :
         (res.forestStats.unions + res.forestStats.queries) * (2 * (Nat.log 2 n + 1)) =
@@ -1438,7 +1504,7 @@ theorem solve_forestStats_bounds (n T : ℕ) (edges : List (TimedEdge n))
 theorem solve_overheadStats_bounds (n T : ℕ) (edges : List (TimedEdge n))
     (queries : List (ConnectivityQuery n T)) :
     let os := (solve n T edges queries).overheadStats
-    os.verticesInit = n ∧
+    os.verticesInit = (if T = 0 then 0 else n) ∧
     os.timeSlotsInit = T ∧
     os.queryBucketSteps = queries.length ∧
     os.treeNodesBuilt = (if T = 0 then 0 else 2 * T - 1) ∧
@@ -1457,7 +1523,7 @@ theorem solve_overheadStats_bounds (n T : ℕ) (edges : List (TimedEdge n))
     have hnc : (insertEdges edges (emptyTree n T)).tree.nodeCount = 2 * T - 1 := by
       simpa using (insertEdges_validTree htree0 edges).nodeCount_eq
     simp only [solve, hT, ↓reduceIte, dfs_nodesVisited_eq, hnc,
-      nodeCount_emptyTree n hTpos, true_and]
+      nodeCount_emptyTree n hTpos, steps_bucketQueries, true_and]
     exact hvis.trans (Nat.mul_le_mul_left _ (by omega))
 
 /-! ### Inline boundary witnesses -/
@@ -1468,7 +1534,7 @@ private example :
       (solve 0 0 [] []).forestStats = ForestStats.zero ∧
       (solve 0 0 [] []).overheadStats.treeNodesBuilt = 0 ∧
       (solve 3 0 [⟨0, 1, 0, 5⟩] []).answers = [] ∧
-      (solve 3 0 [⟨0, 1, 0, 5⟩] []).overheadStats.verticesInit = 3 ∧
+      (solve 3 0 [⟨0, 1, 0, 5⟩] []).overheadStats.verticesInit = 0 ∧
       (solve 0 4 [] []).answers = [] ∧
       (solve 0 4 [] []).overheadStats.treeNodesBuilt = 7 ∧
       (solve 1 1 [⟨0, 0, 0, 1⟩] [⟨0, 0, 0⟩]).answers = [true] ∧
