@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.OrbitLoc
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryHalfArcXor
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalWindowSum
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalJobLengths
+import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
@@ -31,11 +32,16 @@ half-arcs of all positions read every arc twice (`sum_halfArc_eq_two_mul`), so t
 all jobs number twice the payload widths of the arcs.
 
 `diagonal_orbit_windows_le` bounds the window charge of all terminal positions of a vertex
-iteration: every lane's window record is charged once (`sum_orbitLocalJobLane_windowParams`),
-the sum of those charges is bounded by `diagonal_all_windows_le`, and every other entry costs the
-charge of an entry without a window. The premise of `diagonal_all_windows_le` that the gate offset
-of the window header is at least `2 ^ low` follows from `2 ^ low ≤ t`, since the advice sorter's
-gate offset is at least the number `t` of clock rows.
+iteration. The seed row of a terminal position `x` is empty (`BlockTables.orbitOwnerRow_eq_nil`)
+or lists the owners at the base of the orbit of `x` (`BlockTables.orbitOwnerRow_eq`), whose
+translates are the owners of `x`. So the charge at `x` is at most that of its owners: the window
+record of the lane of each owner with cursor zero, and the charge of no window for the others.
+Every position of the level is an owner at exactly one terminal position, so these sum to the
+charges of the window records of all lanes, which `diagonal_all_windows_le` bounds, plus the
+charge of no window for each position with a positive cursor. The premise of
+`diagonal_all_windows_le` that the gate offset of the window header is at least `2 ^ low` follows
+from `2 ^ low ≤ t + 2`, since the advice sorter's gate offset is at least `t + 2` for `t` clock
+rows.
 
 ## Main results
 
@@ -247,17 +253,18 @@ private theorem one_le_size_circuitry (emit : EventOutput.Family) {w k : ℕ} (h
     simp [Cslib.Circuits.Circuit.eval, h, Cslib.Circuits.Program.trace_input, hx] at inactive
   | gate g => exact Nat.zero_lt_of_lt g.isLt
 
-/-- The gate offset of the window header is at least the number `t` of clock rows: the clock node
-of the advice sorter realizes the event circuitry, which has a gate in each of its `t` rows. -/
+/-- The gate offset of the window header is at least `t + 2`, for `t` clock rows: it is two more
+than the gates of the clock node of the advice sorter, which realizes the event circuitry, and that
+has a gate in each of its `t` rows. -/
 private theorem t_le_gOff (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ) (dst : Fin 23)
     (headLen adviceLen R sz hLanes low clock mLit : ℕ) :
-    t ≤ (freeWindowConfig emit addr sel cmp family alu w n t p pc dst headLen adviceLen R sz
+    t + 2 ≤ (freeWindowConfig emit addr sel cmp family alu w n t p pc dst headLen adviceLen R sz
       hLanes low clock mLit 0 0 0 0 0).gOff := by
   let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen 0 [] []
-  change t ≤ D0.cache.size (augmentedDagAdviceSubIdx t p - 3) + 2
+  change t + 2 ≤ D0.cache.size (augmentedDagAdviceSubIdx t p - 3) + 2
   have clock := augmentedDagSlice_realizes_clock emit addr sel cmp family alu w n t p pc dst
     adviceLen 0 [] []
   have hCacheSize : D0.cache.size (augmentedDagAdviceSubIdx t p - 3) =
@@ -279,32 +286,75 @@ private theorem t_le_gOff (emit : EventOutput.Family) (addr : PublicWiring.Addre
       (emit.circuitry (w + 1) (RowAdjacency.busWidth rV (w + 1) pc t)).size by omega)
   omega
 
-/-- **The window charge of a vertex iteration.** Let every entry of the shrinking grid and of the
-port tables occur in `scalar`, let the level have `k` cursors and `h = T.inputLanes r depth` lane
-bits, and let `j` be a summand. If `2 ^ low ≤ t`, the window records of the `2 ^ h` lanes have the
-bit bounds `DiagonalWindowSizes rV wc`, `rV ≤ wc`, `d ≤ wc + 1` and the prefix length `pref` is at
-most that of the records, then the charges `diagonalWindowCost d pref` of the entries of
-`orbitLocalJobLane` at all terminal positions sum to at most
-`(wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * L + 149 * qSpan)`, for advice of
-length `L` and `qSpan = counterSpan (n * 2) sz n` query literals, plus `28` for each of the
-`(k - 1) * 2 ^ h` entries without a window. -/
-theorem diagonal_orbit_windows_le {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} {v : T.Valid} {card : ℕ} (scalar : Fin card → K)
-    (hS : ∀ z i, T.grid.scalar z i ∈ Set.range scalar)
-    (hR : ∀ z i u x y, (T.table z).entry i u x y ∈ Set.range scalar)
-    {r depth k : ℕ} {L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)}
-    {N : L.Network K} {I : Type}
-    {F : I → Level (T.outputBases depth k) (2 ^ T.degrees.headD T.port) r}
-    {M : (i : I) → (F i).Network K} {paths : (i : I) → VertexIteration T r depth L (F i)}
-    {dec : SelectionDecoder (T.IterationTape r depth k) I}
-    (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
-    (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (headLen R wc sz low clock mLit : ℕ) (ν : Param (n * 2) sz n →₀ ℕ) (j : I)
-    {d pref : ℕ} (hlow : 2 ^ low ≤ t) (hr : rV ≤ wc) (hd : d ≤ wc + 1)
+section Orbit
+
+variable {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
+  {T : BlockTables K D} {v : T.Valid} {card : ℕ} (scalar : Fin card → K)
+  {r depth k : ℕ} {L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)}
+  {N : L.Network K} {I : Type}
+  {F : I → Level (T.outputBases depth k) (2 ^ T.degrees.headD T.port) r}
+  {M : (i : I) → (F i).Network K} {paths : (i : I) → VertexIteration T r depth L (F i)}
+  {dec : SelectionDecoder (T.IterationTape r depth k) I}
+  (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
+  (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+  (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+  (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+  {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
+  (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
+  (dst : Fin 23) (headLen R wc sz low clock mLit : ℕ) (ν : Param (n * 2) sz n →₀ ℕ)
+
+omit [CommSemiring K] [DecidableEq D] in
+/-- Iterations with the same layout bits place alike. -/
+private theorem place_eq_of_layouts {F₁ F₂ : Level (T.outputBases depth k)
+    (2 ^ T.degrees.headD T.port) r} (h₁ : VertexIteration T r depth L F₁)
+    (h₂ : VertexIteration T r depth L F₂) (h : h₁.layouts = h₂.layouts) : h₁.place = h₂.place := by
+  obtain ⟨rfl, ⟨⟩⟩ := VertexIteration.eq_of_layouts h₁ h₂ h
+  rfl
+
+/-- A cost `f` summed over the windows of `orbitLocalJobLane` at a terminal position `x`, for the
+layout bits of a summand `j`, is at most its sum over the owners of `x` in `j`, of the window of
+the lane of a cursor-zero owner and of no window otherwise. The row of the seed table is empty, or
+lists the owners at the base `(x.1, 0)` of a summand with the layout bits of `j`, which places as
+`j` does; their translates by the input lane of `x.2` are the owners of `x`. -/
+private theorem sum_windowParams_le_fiber (j : I) (f : Option FreeWindowParams → ℕ)
+    (x : NumberedPosition (T.outputBases depth k) r) :
+    ((orbitLocalJobLane scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
+        adviceV dst headLen R wc sz low clock mLit ν (paths j).layouts x).windowParams.map
+          f).sum ≤
+      ∑ u : {u // (paths j).place u = x}, f (if u.val.1.val = 0 then
+        some (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV
+          headLen R wc sz (T.inputLanes r depth) low clock mLit ν
+          (BitString.equivFin _ u.val.2).val) else none) := by
+  rw [orbitLocalJobLane]
+  dsimp only
+  rw [getD_orbitSeedTable _ _ fixed j x.1]
+  by_cases hb : ∃ i, (paths i).layouts = (paths j).layouts ∧ Nonempty
+      (((NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords (fixed i)).prepared
+        (RecordFamily.original _)).ScalarBank (x.1, 0) scalar)
+  · obtain ⟨i, hlay, ⟨b₀⟩⟩ := hb
+    have hx : shiftNum x.2 (x.1, 0) = x := Prod.ext rfl (zero_add x.2)
+    rw [← hlay, orbitOwnerRow_eq _ _ fixed i x.1 ⟨b₀⟩,
+      NativeOwnerSchedule.SelectedBlocks.ownerList_eq_ofFn _ _ _ _ b₀, List.map_ofFn, List.map_ofFn,
+      List.map_ofFn, List.sum_ofFn]
+    let own := ((NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords (fixed i)).bundle
+      (laneOrders canonicalOrders) _ (AddrOrder.original _) (x.1, 0) b₀).owners
+    refine (Fintype.sum_equiv (own.symm.trans (((paths i).fiberShift x.2 (x.1, 0)).trans
+      (Equiv.subtypeEquivRight fun u => by rw [hx, place_eq_of_layouts _ _ hlay]))) _ _
+        fun a => ?_).le
+    simp only [Function.comp_apply, ← BitString.ofFn_add, BitString.lsbValue_ofFn]
+    rfl
+  · simp [orbitOwnerRow_eq_nil _ _ fixed _ _ hb]
+
+/-- **The window charge of a vertex iteration.** Let the level have `k` cursors and
+`h = T.inputLanes r depth` lane bits, and let `j` be a summand. If `2 ^ low ≤ t + 2`, the window
+records of the `2 ^ h` lanes have the bit bounds `DiagonalWindowSizes rV wc`, `rV ≤ wc`,
+`d ≤ wc + 1` and the prefix length `pref` is at most that of the records, then the charges
+`diagonalWindowCost d pref` of the entries of `orbitLocalJobLane` at all terminal positions sum to
+at most `(wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * L + 149 * qSpan)`, for
+advice of length `L` and `qSpan = counterSpan (n * 2) sz n` query literals, plus `28` for each of
+the `(k - 1) * 2 ^ h` entries without a window. -/
+theorem diagonal_orbit_windows_le (j : I) {d pref : ℕ} (hlow : 2 ^ low ≤ t + 2) (hr : rV ≤ wc)
+    (hd : d ≤ wc + 1)
     (hf : pref ≤ (freeWindowConstPrefix w n t pc origStartRow adviceV.length R sz wc).length)
     (hwin : ∀ ℓ : Fin (2 ^ T.inputLanes r depth), DiagonalWindowSizes rV wc
       (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV headLen
@@ -317,17 +367,26 @@ theorem diagonal_orbit_windows_le {K D : Type} [CommSemiring K] [Fintype D] [Dec
       (wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * adviceV.length +
         149 * counterSpan (n * 2) sz n) + (k - 1) * 2 ^ h * 28 := by
   intro h
+  refine (Finset.sum_le_sum fun x _ => sum_windowParams_le_fiber scalar fixed emit addr sel cmp
+    family alu w n t p pc origStartRow adviceV dst headLen R wc sz low clock mLit ν j _ x).trans ?_
+  rw [Fintype.sum_fiberwise (paths j).place (fun u : NumberedPosition k h =>
+    diagonalWindowCost d pref (if u.1.val = 0 then some (freeWindowForLane emit addr sel cmp family
+      alu w n t p pc dst origStartRow adviceV headLen R wc sz h low clock mLit ν
+      (BitString.equivFin h u.2).val) else none)), Fintype.sum_prod_type]
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · -- Without cursors there are no terminal positions.
-    have : IsEmpty (Fin (T.outputBases depth 0)) := by
-      rw [BlockTables.outputBases_eq_mul_pow, zero_mul]
-      infer_instance
-    simp only [Finset.univ_eq_empty, Finset.sum_empty, zero_le]
-  rw [sum_orbitLocalJobLane_windowParams scalar hS hR hk fixed emit addr sel cmp family alu w n t p
-    pc origStartRow adviceV dst headLen R wc sz low clock mLit ν j (diagonalWindowCost d pref)]
-  exact Nat.add_le_add (diagonal_all_windows_le emit addr sel cmp family alu w n t p pc dst
-    origStartRow adviceV headLen R wc sz h low clock mLit ν (hlow.trans (t_le_gOff emit addr sel
-      cmp family alu w n t p pc dst headLen adviceV.length R sz h low clock mLit)) hr hd hf hwin)
-    le_rfl
+  · simp
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero hk.ne'
+  rw [Fin.sum_univ_succ]
+  simp only [Fin.val_zero, Fin.val_succ, Nat.add_one_ne_zero, ↓reduceIte, Finset.sum_const,
+    Finset.card_univ, BitString.card, Fintype.card_fin, smul_eq_mul, Nat.add_sub_cancel]
+  refine Nat.add_le_add (((BitString.equivFin h).sum_comp fun ℓ => diagonalWindowCost d pref
+    (some (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV
+      headLen R wc sz h low clock mLit ν ℓ))).trans_le (diagonal_all_windows_le emit addr sel cmp
+        family alu w n t p pc dst origStartRow adviceV headLen R wc sz h low clock mLit ν
+        (hlow.trans (t_le_gOff emit addr sel cmp family alu w n t p pc dst headLen adviceV.length
+          R sz h low clock mLit)) hr hd hf hwin)) ?_
+  simp [diagonalWindowCost, WriteLocalJobLane.seedTicks, h, Nat.mul_assoc]
+
+end Orbit
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
