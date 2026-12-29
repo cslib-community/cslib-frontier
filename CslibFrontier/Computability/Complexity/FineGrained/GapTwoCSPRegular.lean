@@ -36,7 +36,8 @@ open Cslib.PCP Cslib.PCP.Encoded Turing.MultiTapeTM
 
 private abbrev DegreeLabel := RotationMap.AffinePlaneFamilyLabel (ZMod 257) 257
 
-local instance : FinEnum (ZMod 257) :=
+/-- Enumerate the fixed arithmetic field in `ZMod.finEquiv` order. -/
+private local instance instFinEnumZMod257 : FinEnum (ZMod 257) :=
   FinEnum.ofEquiv (Fin 257) (ZMod.finEquiv 257).toEquiv.symm
 
 private example : (⟨1, [⟨0, 0, ()⟩, ⟨0, 0, ()⟩]⟩ : Graph Unit).IsRegular 2 := by
