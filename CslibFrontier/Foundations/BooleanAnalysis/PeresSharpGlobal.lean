@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.NoiseSensitivityInfluence
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDerivative
 import CslibFrontier.Foundations.BooleanAnalysis.Unate
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Finset.Expect

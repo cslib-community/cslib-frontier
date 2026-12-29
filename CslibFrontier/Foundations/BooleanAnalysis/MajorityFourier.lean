@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDerivative
 import CslibFrontier.Foundations.BooleanAnalysis.TransitiveSymmetric
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
@@ -165,17 +166,6 @@ theorem fourierCoeff_signVal_majority_two_mul_empty (m : ℕ) :
     norm_num
   rw [expect_add_distrib, hcomp] at hsum
   linarith [fourierCoeff_empty f]
-
-/-- **The derivative of any threshold function `Th^n_j`** in coordinate `i`, read as signs: for
-`1 ≤ j`, flipping `i` is pivotal exactly when `j - 1` of the remaining `n - 1` bits are true. -/
-theorem derivative_signVal_threshold {n j : ℕ} (hj1 : 1 ≤ j) (i : Fin n) (x : BitString n) :
-    derivative i (fun y => signVal (threshold n j y)) x =
-      if #{l ∈ univ.erase i | x l = true} = j - 1 then 1 else 0 := by
-  have ht : weight (update x i true) = weight (update x i false) + 1 := by
-    rw [← weight_update_true (x := update x i false) (i := i) (by simp), update_idem]
-  rw [derivative, card_filter_erase_eq_weight_update_false, threshold_apply, threshold_apply, ht]
-  simp only [signVal, decide_eq_true_eq]
-  split_ifs <;> first | omega | norm_num
 
 /-- **The derivative of majority** in `i`, read as signs, is the indicator that exactly half of
 the other `2 m` bits are true, that is, that `i` is pivotal

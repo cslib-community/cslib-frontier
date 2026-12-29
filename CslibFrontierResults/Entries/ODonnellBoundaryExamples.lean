@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.BoundaryExamples
+import CslibFrontier.Foundations.BooleanAnalysis.InfluenceBasic
 import CslibFrontier.Foundations.BooleanAnalysis.RecursiveMajority
 
 /-!
@@ -56,8 +57,8 @@ register_result "odonnell-hypercube-boundary-influence" where
     edge fraction #(boundaryEdges f) / #(edgeFinset) equals I[f] / |ι| (Fact 2.29; at |ι| = 0 \
     both sides are 0 / 0 = 0)."
 
-register_result "odonnell-canonical-influence-examples" where
-  title := "Coordinate and total influences of constants, thresholds, OR, AND, and majority"
+register_result "odonnell-influence-const-neg" where
+  title := "Coordinate and total influences of constants and negated functions"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Example 2.15 and Example 2.30",
@@ -66,13 +67,32 @@ register_result "odonnell-canonical-influence-examples" where
   theorems := [
     Cslib.BitString.influence_const,
     Cslib.BitString.influence_neg,
+    Cslib.BitString.influence_signVal_not,
+    Cslib.BitString.totalInfluence_const,
+    Cslib.BitString.totalInfluence_neg,
+    Cslib.BitString.totalInfluence_signVal_not
+  ]
+  scope := "Covers the constant-function and negation invariance identities for coordinate and \
+    total influence used in Examples 2.15 (pp. 46–47) and 2.30 (p. 50), pairing with \
+    influence_chi/totalInfluence_chi for dictators, negated dictators, parities, and negated \
+    parities. Lean extensions beyond the printed Boolean examples: real-valued constant and \
+    sign-negation identities (influence_const, totalInfluence_const, influence_neg, \
+    totalInfluence_neg) alongside the Boolean negation corollaries (influence_signVal_not, \
+    totalInfluence_signVal_not)."
+
+register_result "odonnell-canonical-influence-examples" where
+  title := "Coordinate and total influences of thresholds, OR, AND, majority, and extremizers"
+  topic := "analysis of Boolean functions"
+  sources := [
+    { paper := ODonnell2014, theorem := "Example 2.15 and Example 2.30",
+      locator := "arXiv:2105.10386v1, §§2.2–2.3, printed pp. 46–47 and 50" }
+  ]
+  theorems := [
     Cslib.BitString.influence_signVal_threshold,
     Cslib.BitString.influence_signVal_threshold_one,
     Cslib.BitString.influence_signVal_threshold_self,
     Cslib.BitString.influence_signVal_majority_odd,
     Cslib.BitString.influence_signVal_majority_three,
-    Cslib.BitString.totalInfluence_const,
-    Cslib.BitString.totalInfluence_neg,
     Cslib.BitString.totalInfluence_signVal_threshold,
     Cslib.BitString.totalInfluence_signVal_threshold_one,
     Cslib.BitString.totalInfluence_signVal_threshold_self,
@@ -80,13 +100,11 @@ register_result "odonnell-canonical-influence-examples" where
     Cslib.BitString.totalInfluence_signVal_eq_zero_iff,
     Cslib.BitString.totalInfluence_signVal_eq_card_iff
   ]
-  scope := "Covers the printed coordinate and total influence examples of Examples 2.15 \
-    (pp. 46–47) and 2.30 (p. 50): constants (pairing with influence_chi/totalInfluence_chi for \
-    dictators and parities), OR_n = threshold n 1, AND_n = threshold n n, Maj_{2m+1}, Maj_3, and \
-    the 0 ≤ I[f] ≤ |ι| upper bound (pairing with totalInfluence_nonneg in Influence.lean). Lean \
-    extensions beyond the printed examples: general threshold formulas Th^n_j (1 ≤ j), real-valued \
-    constant and sign-negation identities (influence_const/totalInfluence_const/influence_neg/\
-    totalInfluence_neg), and exact converse characterizations of constant minimizers (I[f] = 0) \
-    and full-parity maximizers (I[f] = |ι|). Leading asymptotics Inf_i[Maj_{2m+1}] ~ √(2/(πn)) \
-    and I[Maj_n] ~ √(2/π) √n live in MajorityPeres.lean (via influence_eq_fourierCoeff_singleton_\
-    of_monotone in Monotone.lean) and MajorityInfluence.lean."
+  scope := "Covers the printed threshold, OR_n, AND_n, Maj_{2m+1}, Maj_3, and 0 ≤ I[f] ≤ |ι| \
+    upper-bound examples of Examples 2.15 (pp. 46–47) and 2.30 (p. 50) (pairing with \
+    odonnell-influence-const-neg in InfluenceBasic.lean and totalInfluence_nonneg / \
+    influence_chi / totalInfluence_chi in Influence.lean). Lean extensions beyond the printed \
+    examples: general threshold formulas Th^n_j (1 ≤ j) and exact converse characterizations of \
+    constant minimizers (I[f] = 0) and full-parity maximizers (I[f] = |ι|). Leading asymptotics \
+    Inf_i[Maj_{2m+1}] ~ √(2/(πn)) and I[Maj_n] ~ √(2/π) √n live in MajorityPeres.lean (via \
+    influence_eq_fourierCoeff_singleton_of_monotone in Monotone.lean) and MajorityInfluence.lean."

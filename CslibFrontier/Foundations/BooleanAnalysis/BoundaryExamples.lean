@@ -12,13 +12,14 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
+import CslibFrontier.Foundations.BooleanAnalysis.InfluenceBasic
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDerivative
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Hypercube boundary edges and canonical influence examples
@@ -37,9 +38,10 @@ total-influence examples from [O'Donnell, §§2.2–2.3][ODonnell2014]:
     edges that are boundary edges equals `I[f] / |ι|`.
 * **Canonical influence and total-influence examples**
   ([O'Donnell, Examples 2.15 and 2.30][ODonnell2014]):
-  * Constants (`BitString.influence_const`, `BitString.totalInfluence_const`) and sign negation
-    (`BitString.influence_neg`, `BitString.totalInfluence_neg`, pairing with `influence_chi` /
-    `totalInfluence_chi` for dictators, negated dictators, parities, and negated parities).
+  * Constants and sign negation live in `InfluenceBasic` (`BitString.influence_const`,
+    `BitString.totalInfluence_const`, `BitString.influence_neg`, `BitString.totalInfluence_neg`),
+    pairing with `influence_chi` / `totalInfluence_chi` for dictators, negated dictators, parities,
+    and negated parities.
   * General threshold functions (`BitString.influence_signVal_threshold`,
     `BitString.totalInfluence_signVal_threshold`), specializing to `OR_n = threshold n 1`
     (`BitString.influence_signVal_threshold_one`, `BitString.totalInfluence_signVal_threshold_one`),
@@ -64,18 +66,16 @@ total-influence examples from [O'Donnell, §§2.2–2.3][ODonnell2014]:
 
 * `Cslib.BitString.influence_signVal_eq_card_dimBoundaryEdges_div`: Fact 2.14.
 * `Cslib.BitString.card_boundaryEdges_div_eq_totalInfluence_div`: Fact 2.29.
-* `Cslib.BitString.influence_const`, `Cslib.BitString.influence_neg`,
-  `Cslib.BitString.influence_signVal_threshold`, `Cslib.BitString.influence_signVal_threshold_one`,
+* `Cslib.BitString.influence_signVal_threshold`, `Cslib.BitString.influence_signVal_threshold_one`,
   `Cslib.BitString.influence_signVal_threshold_self`,
   `Cslib.BitString.influence_signVal_majority_odd`,
-  `Cslib.BitString.influence_signVal_majority_three`: Example 2.15.
-* `Cslib.BitString.totalInfluence_const`, `Cslib.BitString.totalInfluence_neg`,
-  `Cslib.BitString.totalInfluence_signVal_threshold`,
+  `Cslib.BitString.influence_signVal_majority_three`: Example 2.15 (paired with `InfluenceBasic`).
+* `Cslib.BitString.totalInfluence_signVal_threshold`,
   `Cslib.BitString.totalInfluence_signVal_threshold_one`,
   `Cslib.BitString.totalInfluence_signVal_threshold_self`,
   `Cslib.BitString.totalInfluence_signVal_le_card`,
   `Cslib.BitString.totalInfluence_signVal_eq_zero_iff`,
-  `Cslib.BitString.totalInfluence_signVal_eq_card_iff`: Example 2.30.
+  `Cslib.BitString.totalInfluence_signVal_eq_card_iff`: Example 2.30 (paired with `InfluenceBasic`).
 
 ## References
 
@@ -122,19 +122,8 @@ theorem hypercubeGraph_adj_iff (x y : ι → Bool) :
   rw [hammingDist, Finset.card_eq_one]
   constructor
   · rintro ⟨i, hi⟩
-    refine ⟨i, funext fun j => ?_⟩
-    by_cases hji : j = i
-    · subst hji
-      have hne : x j ≠ y j := by
-        have hm : j ∈ univ.filter fun k => x k ≠ y k := by rw [hi]; simp
-        exact (mem_filter.1 hm).2
-      rw [update_self]
-      cases hx : x j <;> cases hy : y j <;> simp_all
-    · rw [update_of_ne hji]
-      by_contra hne
-      have hm : j ∈ univ.filter fun k => x k ≠ y k := mem_filter.2 ⟨mem_univ _, Ne.symm hne⟩
-      rw [hi, mem_singleton] at hm
-      exact hji hm
+    refine ⟨i, ?_⟩
+    rw [← flipOn_filter_ne x y, hi, flipOn_singleton]
   · rintro ⟨i, rfl⟩
     refine ⟨i, ?_⟩
     ext j
@@ -328,31 +317,6 @@ section CanonicalExamples
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- Constant functions have zero coordinate influence
-[O'Donnell, Example 2.15][ODonnell2014]. -/
-@[simp] theorem influence_const (i : ι) (c : ℝ) : influence i (fun _ => c) = 0 := by
-  simp [influence, derivative]
-
-/-- Constant functions have zero total influence
-[O'Donnell, Example 2.30][ODonnell2014]. -/
-@[simp] theorem totalInfluence_const (c : ℝ) :
-    totalInfluence (fun _ : ι → Bool => c) = 0 := by
-  simp [totalInfluence]
-
-/-- Negating a function preserves every coordinate influence
-[O'Donnell, Example 2.15][ODonnell2014]. -/
-@[simp] theorem influence_neg (i : ι) (f : (ι → Bool) → ℝ) :
-    influence i (-f) = influence i f := by
-  simp only [influence, derivative, Pi.neg_apply]
-  refine expect_congr rfl fun x _ => ?_
-  ring
-
-/-- Negating a function preserves total influence
-[O'Donnell, Example 2.30][ODonnell2014]. -/
-@[simp] theorem totalInfluence_neg (f : (ι → Bool) → ℝ) :
-    totalInfluence (-f) = totalInfluence f := by
-  simp [totalInfluence]
-
 /-- **Coordinate influence of any threshold function `Th^n_j`**: for `1 ≤ j` and `i : Fin n`,
 `Inf_i[Th^n_j] = C(n - 1, j - 1) / 2 ^ (n - 1)`. -/
 theorem influence_signVal_threshold {n j : ℕ} (hj1 : 1 ≤ j) (i : Fin n) :
@@ -424,22 +388,13 @@ theorem totalInfluence_signVal_eq_zero_iff (f : (ι → Bool) → Bool) :
     totalInfluence (fun x => signVal (f x)) = 0 ↔ ∃ c : Bool, ∀ x, f x = c := by
   constructor
   · intro h0
-    have hcoeff : ∀ S : Finset ι, S ≠ ∅ → fourierCoeff (fun x => signVal (f x)) S = 0 := by
-      rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq] at h0
-      have hall := (sum_eq_zero_iff_of_nonneg fun S _ => by positivity).1 h0
-      intro S hS
-      have hterm := hall S (mem_univ S)
-      have hpos : (0 : ℝ) < (#S : ℝ) := Nat.cast_pos.2 (card_pos.2 (ne_empty_iff_nonempty.1 hS))
-      exact sq_eq_zero_iff.1 ((mul_eq_zero.1 hterm).resolve_left hpos.ne')
-    refine ⟨f (fun _ => false), fun x => ?_⟩
-    have hval : (signVal (f x) : ℝ) = signVal (f (fun _ => false)) := by
-      rw [← sum_fourierCoeff_mul_chi (fun y => signVal (f y)) x,
-        ← sum_fourierCoeff_mul_chi (fun y => signVal (f y)) (fun _ => false),
-        sum_eq_single ∅ (fun S _ hS => by simp [hcoeff S hS]) (by simp),
-        sum_eq_single ∅ (fun S _ hS => by simp [hcoeff S hS]) (by simp)]
-      simp
-    cases h1 : f x <;> cases h2 : f (fun _ => false) <;>
-      simp [h1, h2, signVal] at hval ⊢ <;> norm_num at hval
+    have hinf (i : ι) : influence i (fun x => signVal (f x)) = 0 :=
+      (sum_eq_zero_iff_of_nonneg fun j _ => influence_nonneg j _).1 h0 i (mem_univ i)
+    have hinv (x : ι → Bool) (i : ι) : f (flipOn {i} x) = f x := by
+      rw [flipOn_singleton]
+      by_contra hne
+      exact (influence_signVal_ne_zero_iff f i).2 ⟨x, hne⟩ (hinf i)
+    exact ⟨f (fun _ => false), fun x => eq_of_singleton_invariant f hinv x (fun _ => false)⟩
   · rintro ⟨c, hc⟩
     simp [hc]
 
