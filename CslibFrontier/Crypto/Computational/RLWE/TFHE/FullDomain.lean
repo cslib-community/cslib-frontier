@@ -27,9 +27,11 @@ requirement (background: [ChillottiGamaGeorgievaIzabachene2016], [GentrySahaiWat
 2. **Full-domain PBS** (`fullDomainPBS`, `fullDomainPBSNoiseBound`, `fullDomainPBS_phase`,
    `fullDomainPBS_correct`, `fullDomainPBS_decode_correct`): composes a sign-extracting blind
    rotation (`constSignLUT`), one `circuitBootstrap` call (requiring `Odd q`), one `rgswCMux`
-   selecting between `⟨0, testPoly (negacyclicHi d q f)⟩` and `⟨0, testPoly (negacyclicLo d q f)⟩`,
-   and one encrypted-accumulator `blindRotateAcc` followed by `sampleExtract` and `lweKeySwitch`,
-   yielding an input-independent output noise bound and rounded `ZMod.modulusSwitch p` decoding.
+   selecting between `⟨0, testPoly (negacyclicHi d q f)⟩` and `⟨0, testPoly (negacyclicLo d q f)⟩`
+   (which annihilates `c_bit.maskPart` via `rgswCMux_circuitBootstrap_zero_mask`, avoiding `S` and
+   `pfksMask` bounds), and one encrypted-accumulator `blindRotateAcc` followed by `sampleExtract`
+   and `lweKeySwitch`, yielding an input-independent output noise bound and rounded
+   `ZMod.modulusSwitch p` decoding.
 
 ## Scope
 
@@ -55,6 +57,16 @@ No `CslibFrontierResults/` entry is claimed.
   lookup tables `f : ZMod (2 * d) → ZMod q`.
 * `Cslib.Crypto.RLWE.TFHE.fullDomainPBSNoiseBound`: input-independent worst-case output noise bound
   of `fullDomainPBS`.
+* `Cslib.Crypto.RLWE.TFHE.fullTorusLUT`, `Cslib.Crypto.RLWE.TFHE.TFHEFullDomainOp`,
+  `Cslib.Crypto.RLWE.TFHE.tfheFullDomainEvalPlain`: full-domain torus lookup table, arbitrary-depth
+  operation inductive, and plaintext evaluator shared across threshold TFHE schemes.
+* `Cslib.Crypto.RLWE.TFHE.FullDomainTFHEParams`,
+  `Cslib.Crypto.RLWE.TFHE.FullDomainTFHEParams.pbsNoiseBound`,
+  `Cslib.Crypto.RLWE.TFHE.FullDomainTFHEParams.maxErrBd`,
+  `Cslib.Crypto.RLWE.TFHE.fullDomainTFHEEvalCt`,
+  `Cslib.Crypto.RLWE.TFHE.ValidFullDomainTFHEKeys`,
+  `Cslib.Crypto.RLWE.TFHE.ValidFullDomainTFHEPair`: shared full-domain TFHE parameters, error
+  bounds, materialized ciphertext evaluator, and minimal key and ciphertext invariants.
 
 ## Main results
 
@@ -63,14 +75,21 @@ No `CslibFrontierResults/` entry is claimed.
   `negacyclicHi` for `[NeZero d]`.
 * `Cslib.Crypto.RLWE.TFHE.negacyclicSplit_eq`: `negacyclicLo` and `negacyclicHi` reconstruct `f` on
   `[0, d)` and `[d, 2 * d)` respectively.
-* `Cslib.Crypto.RLWE.TFHE.fullDomainPBS_phase`: exact phase and input-independent noise bound for
-  `fullDomainPBS` at the mod-switched phase `(lweModSwitch (2 * d) ct).phase (binarySecret _ s_in)`
-  without requiring `IsNegacyclicLUT`.
+* `Cslib.Crypto.RLWE.TFHE.fullDomainPBSNoiseBound_zero_le`,
+  `Cslib.Crypto.RLWE.TFHE.fullDomainPBS_phase`: monotonicity in `B_S` from `0`, and exact phase and
+  input-independent noise bound (`fullDomainPBSNoiseBound ... 0 ...`) for `fullDomainPBS` without
+  requiring `IsNegacyclicLUT`, `|S| ≤ B_S`, or `cbk.pfksMask` bounds (and guarding `em1` on
+  `n ≠ 0 →`).
 * `Cslib.Crypto.RLWE.TFHE.fullDomainPBS_correct`: end-to-end correctness of `fullDomainPBS` under a
   modulo-`2 * d` input approximation tolerance (supporting centered negative inputs and wraparound)
   and LUT flatness.
 * `Cslib.Crypto.RLWE.TFHE.fullDomainPBS_decode_correct`: rounded `ZMod.modulusSwitch p` decoding
   correctness for `fullDomainPBS` under the output noise budget.
+* `Cslib.Crypto.RLWE.TFHE.modulusSwitch_lweModSwitch_eq_of_budget`,
+  `Cslib.Crypto.RLWE.TFHE.add_sub_phase_wrap`,
+  `Cslib.Crypto.RLWE.TFHE.validFullDomainTFHEPair_eval`: modulus-switch decoding preservation,
+  modular addition/subtraction wrap-noise bounds, and depth-independent invariant preservation for
+  full-domain TFHE evaluation under the minimal `ValidFullDomainTFHEKeys` invariant.
 
 ## References
 
@@ -179,25 +198,35 @@ via `rgswCMux`, running `blindRotateAcc`, and finishing with `sampleExtract` and
       circuitBootNoiseBound n d b_br ℓ_br B_br B_S b_pf ℓ_pf B_pf +
     pbsNoiseBound n d b_br ℓ_br B_br b_ks ℓ_ks B_ks
 
+/-- `fullDomainPBSNoiseBound` is monotone in the RLWE secret bound `B_S` from `0`. -/
+theorem fullDomainPBSNoiseBound_zero_le
+    (n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) :
+    fullDomainPBSNoiseBound n d b_br ℓ_br B_br 0 b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out ≤
+      fullDomainPBSNoiseBound n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out := by
+  unfold fullDomainPBSNoiseBound circuitBootNoiseBound
+  gcongr
+  exact Nat.zero_le B_S
+
 /-- **Raw `fullDomainPBS` phase and noise bound (`fullDomainPBS_phase`)**: for any arbitrary lookup
 table `f : ZMod (2 * d) → ZMod q` (no `IsNegacyclicLUT` assumption), under `[NeZero d]`, `Odd q`,
-the four gadget coverages, valid `cbk` and `ksk`, and the internal quarter-modulus sign-bit margin,
-`fullDomainPBS` evaluates `f` at `(lweModSwitch (2 * d) ct).phase (binarySecret (2 * d) s_in)` up
-to additive integer noise whose magnitude is at most `fullDomainPBSNoiseBound`. -/
+the four gadget coverages, minimal `bk`/`pfksBody`/`ksk` validity (no `|S.coeffs r| ≤ B_S` or
+`cbk.pfksMask` bounds, and `em1` guarded on `n ≠ 0 →`), and the internal quarter-modulus sign-bit
+margin, `fullDomainPBS` evaluates `f` at `(lweModSwitch (2 * d) ct).phase (binarySecret (2 * d)
+s_in)` up to additive integer noise of magnitude at most `fullDomainPBSNoiseBound ... 0 ...`. -/
 theorem fullDomainPBS_phase {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
-    (b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf : ℕ) (hq_odd : Odd q)
+    (b_br b_ks b_pf b_out ℓ_out B_br B_ks B_pf : ℕ) (hq_odd : Odd q)
     (hq_br : q ≤ 2 ^ (ℓ_br * b_br)) (hq_ks : q ≤ 2 ^ (ℓ_ks * b_ks))
     (hq_pf : q ≤ 2 ^ (ℓ_pf * b_pf)) (hq_out : q ≤ 2 ^ (ℓ_out * b_out))
-    (s_in : Fin n → Bool) (S : Negacyclic ℤ d) (hS : ∀ r : Fin d, |S.coeffs r| ≤ B_S)
+    (s_in : Fin n → Bool) (S : Negacyclic ℤ d)
     (cbk : CircuitBootKey n d q ℓ_br ℓ_pf)
     (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
-    (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d)
-    (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d)
-    (hcbk : IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1)
+    (em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d) (eb1 : Fin ℓ_pf → Negacyclic ℤ d)
+    (hbk : ∀ i, IsRGSW b_br (castPoly S) (if s_in i then 1 else 0) (cbk.bk i) (e_br0 i) (e_br1 i))
     (he_br0 : ∀ k j r, |(e_br0 k j).coeffs r| ≤ B_br)
     (he_br1 : ∀ k j r, |(e_br1 k j).coeffs r| ≤ B_br)
-    (hem0 : ∀ i j r, |(em0 i j).coeffs r| ≤ B_pf) (heb0 : ∀ j r, |(eb0 j).coeffs r| ≤ B_pf)
-    (hem1 : ∀ i j r, |(em1 i j).coeffs r| ≤ B_pf) (heb1 : ∀ j r, |(eb1 j).coeffs r| ≤ B_pf)
+    (hpb : IsPrivFuncKSK b_pf (castPoly S) (castPoly S).coeffs 1 cbk.pfksBody em1 eb1)
+    (hem1 : n ≠ 0 → ∀ i j r, |(em1 i j).coeffs r| ≤ B_pf)
+    (heb1 : ∀ j r, |(eb1 j).coeffs r| ≤ B_pf)
     (ksk : LWEKeySwitchKey d n q ℓ_ks) (e_ksk : Fin d → Fin ℓ_ks → ℤ)
     (hksk : IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk)
     (he_ksk : ∀ j r, |e_ksk j r| ≤ B_ks)
@@ -208,12 +237,12 @@ theorem fullDomainPBS_phase {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
       (fullDomainPBS b_br b_ks b_pf b_out ℓ_out cbk ksk f ct).phase (binarySecret q s_in) =
         f ((lweModSwitch (2 * d) ct).phase (binarySecret (2 * d) s_in)) + (e_out : ZMod q) ∧
       |e_out| ≤ (fullDomainPBSNoiseBound
-        n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) := by
+        n d b_br ℓ_br B_br 0 b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) := by
   have : NeZero q := ⟨hq_odd.pos.ne'⟩
   set ct_ms := lweModSwitch (2 * d) ct
   set μ := ct_ms.phase (binarySecret (2 * d) s_in)
   obtain ⟨μ_ms, e_sgn, hμ_ms, _, hsgn_ph, hsgn_bd⟩ := phase_pbs b_br b_ks B_br B_ks hq_br hq_ks
-    (castPoly S) s_in cbk.bk e_br0 e_br1 hcbk.1 he_br0 he_br1 ksk e_ksk hksk he_ksk
+    (castPoly S) s_in cbk.bk e_br0 e_br1 hbk he_br0 he_br1 ksk e_ksk hksk he_ksk
     (constSignLUT d q ((q / 4 : ℕ) : ZMod q)) (isNegacyclicLUT_constSignLUT _)
     ct (ct.phase (binarySecret q s_in)).val (by simp)
   set ct_sgn := lweKeySwitch b_ks ksk (sampleExtract (blindRotate b_br cbk.bk
@@ -223,26 +252,25 @@ theorem fullDomainPBS_phase {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
         (e_sgn : ZMod q) := by
     rw [pbs_eq, ← hμ_ms] at hsgn_ph
     simpa only [ct_sgn, ct_ms, constSignLUT, decide_eq_true_eq] using hsgn_ph
-  obtain ⟨ec0, ec1, hc_bit, hec0, hec1⟩ := isRGSW_circuitBootstrap b_br b_pf b_out ℓ_out
-    B_S B_br B_pf (pbsNoiseBound n d b_br ℓ_br B_br b_ks ℓ_ks B_ks) hq_odd hq_br hq_pf s_in S hS
-    cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk he_br0 he_br1 hem0 heb0 hem1 heb1 ct_sgn
-    (decide (μ.val < d)) e_sgn hsgn_eq hsgn_bd hmargin
-  set c_bit := circuitBootstrap b_br b_pf b_out ℓ_out cbk ct_sgn
+  obtain ⟨c', ec1, hcmux_eq, hc', hec1⟩ := rgswCMux_circuitBootstrap_zero_mask b_br b_pf b_out
+    ℓ_out B_br B_pf (pbsNoiseBound n d b_br ℓ_br B_br b_ks ℓ_ks B_ks) hq_odd hq_br hq_pf
+    s_in S cbk e_br0 e_br1 em1 eb1 hbk he_br0 he_br1 hpb hem1 heb1 ct_sgn (decide (μ.val < d))
+    e_sgn hsgn_eq hsgn_bd hmargin (testPoly (negacyclicHi d q f)) (testPoly (negacyclicLo d q f))
   have hcmux := phase_rgswCMux_bool b_out ℓ_out
-    (circuitBootNoiseBound n d b_br ℓ_br B_br B_S b_pf ℓ_pf B_pf) hq_out (castPoly S)
-    (decide (μ.val < d)) c_bit ec0 ec1 hc_bit hec0 hec1
+    (circuitBootNoiseBound n d b_br ℓ_br B_br 0 b_pf ℓ_pf B_pf) hq_out (castPoly S)
+    (decide (μ.val < d)) c' 0 ec1 hc' (fun _ _ => by simp) hec1
     ⟨0, testPoly (negacyclicHi d q f)⟩ ⟨0, testPoly (negacyclicLo d q f)⟩
   let g := if μ.val < d then negacyclicLo d q f else negacyclicHi d q f
-  set acc₀ := rgswCMux b_out ℓ_out c_bit
+  set acc₀ := rgswCMux b_out ℓ_out c'
     ⟨0, testPoly (negacyclicHi d q f)⟩ ⟨0, testPoly (negacyclicLo d q f)⟩
   have hacc₀ : acc₀.phase (castPoly S) = testPoly g + castPoly
       (rgswExtNoise b_out ℓ_out
-        (⟨0, testPoly (negacyclicLo d q f)⟩ - ⟨0, testPoly (negacyclicHi d q f)⟩) ec0 ec1) := by
+        (⟨0, testPoly (negacyclicLo d q f)⟩ - ⟨0, testPoly (negacyclicHi d q f)⟩) 0 ec1) := by
     rw [hcmux.1]
     by_cases hlt : μ.val < d <;> simp [g, hlt, Ciphertext.phase]
   obtain ⟨e_br, hbr_ph, hbr_bd⟩ := phase_blindRotateAcc b_br B_br
-    (2 * ℓ_out * d * (2 ^ b_out - 1) * circuitBootNoiseBound n d b_br ℓ_br B_br B_S b_pf ℓ_pf B_pf)
-    hq_br (castPoly S) s_in cbk.bk e_br0 e_br1 hcbk.1 he_br0 he_br1 ct_ms.mask ct_ms.body
+    (2 * ℓ_out * d * (2 ^ b_out - 1) * circuitBootNoiseBound n d b_br ℓ_br B_br 0 b_pf ℓ_pf B_pf)
+    hq_br (castPoly S) s_in cbk.bk e_br0 e_br1 hbk he_br0 he_br1 ct_ms.mask ct_ms.body
     acc₀ (testPoly g) _ hacc₀ (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hcmux.2)
   set acc := blindRotateAcc b_br cbk.bk ct_ms.mask ct_ms.body acc₀
   have hg_lut : IsNegacyclicLUT d q g := by
@@ -254,7 +282,11 @@ theorem fullDomainPBS_phase {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
       dsimp only [g]
       split_ifs with hlt <;> simp [negacyclicLo, negacyclicHi, hlt]
     unfold fullDomainPBS
-    rw [phase_lweKeySwitch b_ks hq_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk hksk,
+    dsimp only
+    rw [show rgswCMux b_out ℓ_out (circuitBootstrap b_br b_pf b_out ℓ_out cbk ct_sgn)
+        ⟨0, testPoly (negacyclicHi d q f)⟩ ⟨0, testPoly (negacyclicLo d q f)⟩ = acc₀
+        from hcmux_eq,
+      phase_lweKeySwitch b_ks hq_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk hksk,
       phase_sampleExtract, hbr_ph, Negacyclic.coeffs_add, Pi.add_apply,
       coeffs_zero_negacyclicMonomial_mul_testPoly g hg_lut, ← LWECiphertext.phase, hgu,
       coeffs_mapPoly, Int.coe_castRingHom, Int.cast_sub, add_sub_assoc]
@@ -268,21 +300,21 @@ theorem fullDomainPBS_phase {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
 input approximation tolerance `∃ k_wrap : ℤ, |(2 * d / q) * μ_q - (m.val + k_wrap * (2 * d))| ≤ tol`
 (supporting centered negative inputs and torus wraparound) and LUT flatness on
 `|δ| ≤ tol + (1 + BitString.weight s_in) / 2`, `fullDomainPBS` outputs a fresh LWE ciphertext of
-`f m` with noise magnitude at most `fullDomainPBSNoiseBound`. -/
+`f m` with noise magnitude at most `fullDomainPBSNoiseBound ... 0 ...`. -/
 theorem fullDomainPBS_correct {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
-    (b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf : ℕ) (hq_odd : Odd q)
+    (b_br b_ks b_pf b_out ℓ_out B_br B_ks B_pf : ℕ) (hq_odd : Odd q)
     (hq_br : q ≤ 2 ^ (ℓ_br * b_br)) (hq_ks : q ≤ 2 ^ (ℓ_ks * b_ks))
     (hq_pf : q ≤ 2 ^ (ℓ_pf * b_pf)) (hq_out : q ≤ 2 ^ (ℓ_out * b_out))
-    (s_in : Fin n → Bool) (S : Negacyclic ℤ d) (hS : ∀ r : Fin d, |S.coeffs r| ≤ B_S)
+    (s_in : Fin n → Bool) (S : Negacyclic ℤ d)
     (cbk : CircuitBootKey n d q ℓ_br ℓ_pf)
     (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
-    (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d)
-    (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d)
-    (hcbk : IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1)
+    (em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d) (eb1 : Fin ℓ_pf → Negacyclic ℤ d)
+    (hbk : ∀ i, IsRGSW b_br (castPoly S) (if s_in i then 1 else 0) (cbk.bk i) (e_br0 i) (e_br1 i))
     (he_br0 : ∀ k j r, |(e_br0 k j).coeffs r| ≤ B_br)
     (he_br1 : ∀ k j r, |(e_br1 k j).coeffs r| ≤ B_br)
-    (hem0 : ∀ i j r, |(em0 i j).coeffs r| ≤ B_pf) (heb0 : ∀ j r, |(eb0 j).coeffs r| ≤ B_pf)
-    (hem1 : ∀ i j r, |(em1 i j).coeffs r| ≤ B_pf) (heb1 : ∀ j r, |(eb1 j).coeffs r| ≤ B_pf)
+    (hpb : IsPrivFuncKSK b_pf (castPoly S) (castPoly S).coeffs 1 cbk.pfksBody em1 eb1)
+    (hem1 : n ≠ 0 → ∀ i j r, |(em1 i j).coeffs r| ≤ B_pf)
+    (heb1 : ∀ j r, |(eb1 j).coeffs r| ≤ B_pf)
     (ksk : LWEKeySwitchKey d n q ℓ_ks) (e_ksk : Fin d → Fin ℓ_ks → ℤ)
     (hksk : IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk)
     (he_ksk : ∀ j r, |e_ksk j r| ≤ B_ks)
@@ -299,12 +331,12 @@ theorem fullDomainPBS_correct {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
       (fullDomainPBS b_br b_ks b_pf b_out ℓ_out cbk ksk f ct).phase (binarySecret q s_in) =
         f m + (e_out : ZMod q) ∧
       |e_out| ≤ (fullDomainPBSNoiseBound
-        n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) := by
+        n d b_br ℓ_br B_br 0 b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) := by
   obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
     phase_lweModSwitch_error_le (q' := 2 * d) hq_odd.pos s_in ct μ_q hct
-  obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_phase b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
-    hq_odd hq_br hq_ks hq_pf hq_out s_in S hS cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk he_br0 he_br1
-    hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk f ct hmargin
+  obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_phase b_br b_ks b_pf b_out ℓ_out B_br B_ks B_pf
+    hq_odd hq_br hq_ks hq_pf hq_out s_in S cbk e_br0 e_br1 em1 eb1 hbk he_br0 he_br1
+    hpb hem1 heb1 ksk e_ksk hksk he_ksk f ct hmargin
   have : NeZero (2 * d) := ⟨Nat.mul_ne_zero (by decide) (NeZero.ne d)⟩
   obtain ⟨δ, hδ, hwrap⟩ := exists_offset_mod_eq μ_ms m
     ((2 * d : ℚ) / q * μ_q) tol ((1 + (BitString.weight s_in : ℚ)) / 2)
@@ -315,22 +347,22 @@ theorem fullDomainPBS_correct {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
 
 /-- **End-to-end `fullDomainPBS` decoding correctness (`fullDomainPBS_decode_correct`)**: when
 `f m = ((outMsg.val * (q / p) : ℕ) : ZMod q)` and
-`2 * p * fullDomainPBSNoiseBound ... + 2 * (p - 1) * (q % p) < q`, nearest-integer modulus-switch
-decoding `ZMod.modulusSwitch p` recovers `outMsg`. -/
+`2 * p * fullDomainPBSNoiseBound ... 0 ... + 2 * (p - 1) * (q % p) < q`, nearest-integer
+modulus-switch decoding `ZMod.modulusSwitch p` recovers `outMsg`. -/
 theorem fullDomainPBS_decode_correct {n d q ℓ_br ℓ_ks ℓ_pf p : ℕ} [NeZero d] [NeZero p]
-    (b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf : ℕ) (hq_odd : Odd q)
+    (b_br b_ks b_pf b_out ℓ_out B_br B_ks B_pf : ℕ) (hq_odd : Odd q)
     (hq_br : q ≤ 2 ^ (ℓ_br * b_br)) (hq_ks : q ≤ 2 ^ (ℓ_ks * b_ks))
     (hq_pf : q ≤ 2 ^ (ℓ_pf * b_pf)) (hq_out : q ≤ 2 ^ (ℓ_out * b_out))
-    (s_in : Fin n → Bool) (S : Negacyclic ℤ d) (hS : ∀ r : Fin d, |S.coeffs r| ≤ B_S)
+    (s_in : Fin n → Bool) (S : Negacyclic ℤ d)
     (cbk : CircuitBootKey n d q ℓ_br ℓ_pf)
     (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
-    (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d)
-    (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d)
-    (hcbk : IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1)
+    (em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d) (eb1 : Fin ℓ_pf → Negacyclic ℤ d)
+    (hbk : ∀ i, IsRGSW b_br (castPoly S) (if s_in i then 1 else 0) (cbk.bk i) (e_br0 i) (e_br1 i))
     (he_br0 : ∀ k j r, |(e_br0 k j).coeffs r| ≤ B_br)
     (he_br1 : ∀ k j r, |(e_br1 k j).coeffs r| ≤ B_br)
-    (hem0 : ∀ i j r, |(em0 i j).coeffs r| ≤ B_pf) (heb0 : ∀ j r, |(eb0 j).coeffs r| ≤ B_pf)
-    (hem1 : ∀ i j r, |(em1 i j).coeffs r| ≤ B_pf) (heb1 : ∀ j r, |(eb1 j).coeffs r| ≤ B_pf)
+    (hpb : IsPrivFuncKSK b_pf (castPoly S) (castPoly S).coeffs 1 cbk.pfksBody em1 eb1)
+    (hem1 : n ≠ 0 → ∀ i j r, |(em1 i j).coeffs r| ≤ B_pf)
+    (heb1 : ∀ j r, |(eb1 j).coeffs r| ≤ B_pf)
     (ksk : LWEKeySwitchKey d n q ℓ_ks) (e_ksk : Fin d → Fin ℓ_ks → ℤ)
     (hksk : IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk)
     (he_ksk : ∀ j r, |e_ksk j r| ≤ B_ks)
@@ -345,18 +377,323 @@ theorem fullDomainPBS_decode_correct {n d q ℓ_br ℓ_ks ℓ_pf p : ℕ} [NeZer
       q * (1 + BitString.weight s_in) < d * q)
     (hfm : f m = ((outMsg.val * (q / p) : ℕ) : ZMod q))
     (hbudget : 2 * p * fullDomainPBSNoiseBound
-        n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out +
+        n d b_br ℓ_br B_br 0 b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out +
       2 * (p - 1) * (q % p) < q) :
     ZMod.modulusSwitch p
       ((fullDomainPBS b_br b_ks b_pf b_out ℓ_out cbk ksk f ct).phase (binarySecret q s_in)) =
       outMsg := by
   have : NeZero q := ⟨hq_odd.pos.ne'⟩
-  obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_correct b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
-    hq_odd hq_br hq_ks hq_pf hq_out s_in S hS cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk he_br0 he_br1
-    hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk f ct m μ_q tol hct htol hflat hmargin
+  obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_correct b_br b_ks b_pf b_out ℓ_out B_br B_ks B_pf
+    hq_odd hq_br hq_ks hq_pf hq_out s_in S cbk e_br0 e_br1 em1 eb1 hbk he_br0 he_br1
+    hpb hem1 heb1 ksk e_ksk hksk he_ksk f ct m μ_q tol hct htol hflat hmargin
   rw [hph, hfm, Nat.cast_mul, ← Int.cast_natCast outMsg.val, ← Int.cast_natCast (q / p),
     ← Int.cast_mul, ← Int.cast_add, mul_comm (outMsg.val : ℤ)]
   exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq hbd hbudget
+
+/-- Computable full-domain torus lookup table lifting arbitrary `g : ZMod p → ZMod p` without
+any `IsNegacyclicLUT` restriction or `p ∣ 2 * d` divisibility assumption. -/
+@[expose] def fullTorusLUT (d q p : ℕ) (g : ZMod p → ZMod p) (x : ZMod (2 * d)) : ZMod q :=
+  (((g (ZMod.modulusSwitch p x)).val * (q / p) : ℕ) : ZMod q)
+
+/-- Homomorphic operations supported at arbitrary depth by full-domain TFHE schemes (functionally
+complete over any `p` via `const`, `bootUnary`, `bootAdd`, and `bootSub`). -/
+inductive TFHEFullDomainOp (p : ℕ) : Type
+  /-- Public constant ciphertext with zero error. -/
+  | const (c : ZMod p)
+  /-- Full-domain bootstrapped unary gate `g : ZMod p → ZMod p`. -/
+  | bootUnary (g : ZMod p → ZMod p)
+  /-- Full-domain bootstrapped modular addition. -/
+  | bootAdd
+  /-- Full-domain bootstrapped modular subtraction. -/
+  | bootSub
+
+/-- Plaintext semantics of `TFHEFullDomainOp` on `Option`-wrapped `ZMod p` messages. -/
+@[expose] def tfheFullDomainEvalPlain (p : ℕ) (op : TFHEFullDomainOp p)
+    (inputs : List (Option (ZMod p))) : Option (ZMod p) :=
+  match op, inputs with
+  | .const c, [] => some c
+  | .bootUnary g, [some m] => some (g m)
+  | .bootAdd, [some m₁, some m₂] => some (m₁ + m₂)
+  | .bootSub, [some m₁, some m₂] => some (m₁ - m₂)
+  | _, _ => none
+
+/-- Modulus-switching a noisy `ZMod p` LWE ciphertext to `2 * d` and rounding back to `ZMod p`
+recovers `m` exactly under the full-domain flatness budget. -/
+theorem modulusSwitch_lweModSwitch_eq_of_budget {n_lwe d q p B_in : ℕ}
+    [NeZero p] (s_in : Fin n_lwe → Bool) (ct : LWECiphertext n_lwe q)
+    (m : ZMod p) (e_in : ℤ)
+    (hph : ct.phase (binarySecret q s_in) = ((m.val * (q / p) : ℕ) : ZMod q) + (e_in : ZMod q))
+    (he : |e_in| ≤ (B_in : ℤ))
+    (hflat : p * (1 + n_lwe) * q + 4 * d * (p * B_in + (p - 1) * (q % p)) < 2 * d * q) :
+    ZMod.modulusSwitch p ((lweModSwitch (2 * d) ct).phase (binarySecret (2 * d) s_in)) = m := by
+  have hd_nat : 0 < d := by
+    by_contra h
+    simp [Nat.eq_zero_of_not_pos h] at hflat
+  have hq : 0 < q := by
+    by_contra h
+    simp [Nat.eq_zero_of_not_pos h] at hflat
+  have : NeZero d := ⟨hd_nat.ne'⟩
+  let μ_q : ℤ := ((m.val * (q / p) : ℕ) : ℤ) + e_in
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (q' := 2 * d) hq s_in ct μ_q
+    (by simpa only [μ_q, Int.cast_add, Int.cast_natCast] using hph)
+  have h1 : |2 * (q : ℤ) * μ_ms - 4 * d * μ_q| ≤ q * (1 + n_lwe) := by
+    have ⟨hq0, hw⟩ : (0 : ℚ) < q ∧ (BitString.weight s_in : ℚ) ≤ n_lwe :=
+      ⟨Nat.cast_pos.mpr hq, Nat.cast_le.mpr (BitString.weight_le_length _)⟩
+    have hmul : (q : ℚ) * ((2 * d : ℚ) / q * μ_q) = 2 * d * μ_q :=
+      (mul_assoc (q : ℚ) _ _).symm.trans (by rw [mul_div_cancel₀ _ hq0.ne'])
+    rw [Nat.cast_mul, Nat.cast_ofNat] at hms_bd
+    have ⟨hl, hr⟩ := abs_le.mp hms_bd
+    exact_mod_cast (abs_le.mpr ⟨by nlinarith, by nlinarith⟩ :
+      |2 * (q : ℚ) * μ_ms - 4 * d * μ_q| ≤ q * (1 + n_lwe))
+  have hid : (q : ℤ) * (2 * p * μ_ms - 4 * d * m.val) =
+      (p : ℤ) * (2 * q * μ_ms - 4 * d * μ_q) + 4 * d * ((p : ℤ) * e_in - m.val * (q % p : ℕ)) := by
+    have hrem : (p : ℤ) * (q / p : ℕ) = q - (q % p : ℕ) :=
+      eq_sub_of_add_eq (by exact_mod_cast Nat.div_add_mod q p)
+    simp only [μ_q, Nat.cast_mul]
+    linear_combination 4 * (d : ℤ) * m.val * hrem
+  have hmv : (m.val : ℤ) ≤ (p - 1 : ℕ) := Int.ofNat_le.mpr (Nat.le_pred_of_lt m.val_lt)
+  have h2 : |(p : ℤ) * e_in - m.val * (q % p : ℕ)| ≤ (p : ℤ) * B_in + (p - 1 : ℕ) * (q % p : ℕ) :=
+    (abs_sub _ _).trans (by
+      simp only [abs_mul, Int.abs_natCast]
+      gcongr)
+  have ⟨hbl, hbr⟩ := abs_lt.mp (show |2 * (p : ℤ) * μ_ms - 4 * d * m.val| < 2 * d by
+    have hfl : (p : ℤ) * (1 + n_lwe) * q + 4 * d * ((p : ℤ) * B_in + (p - 1 : ℕ) * (q % p : ℕ)) <
+        2 * d * q := by exact_mod_cast hflat
+    have ha := abs_add_le ((p : ℤ) * (2 * q * μ_ms - 4 * d * μ_q))
+      (4 * d * ((p : ℤ) * e_in - m.val * (q % p : ℕ)))
+    rw [← hid, abs_mul, abs_mul, abs_mul, abs_of_pos (Int.natCast_pos.mpr hq), Int.abs_natCast,
+      abs_of_nonneg (by positivity : (0 : ℤ) ≤ 4 * d)] at ha
+    nlinarith [Int.natCast_pos.mpr hq])
+  have hd_pos : (0 : ℤ) < d := Int.natCast_pos.mpr (NeZero.pos d)
+  rw [hms_ph, ZMod.modulusSwitch_intCast (Nat.mul_ne_zero two_ne_zero (NeZero.ne d)),
+    ZMod.round_scale_eq_div (Nat.mul_pos two_pos (NeZero.pos d)), Nat.cast_mul, Nat.cast_ofNat,
+    show 2 * (p : ℤ) * μ_ms + 2 * d =
+      (2 * p * μ_ms - 4 * d * m.val + 2 * d) + (2 * (2 * d)) * m.val by ring,
+    Int.add_mul_ediv_left _ _ (by linarith), Int.ediv_eq_zero_of_lt (by linarith) (by linarith),
+    zero_add, Int.cast_natCast, ZMod.natCast_zmod_val]
+
+/-- Modular addition and subtraction of `B`-bounded `ZMod p`-encoded LWE ciphertexts incur error
+at most `2 * B + q % p` after accounting for torus wrap-around. -/
+theorem add_sub_phase_wrap {n_lwe p q B : ℕ}
+    (s : Fin n_lwe → ZMod q) (c₁ c₂ : LWECiphertext n_lwe q) (m₁ m₂ : ZMod p) (e₁ e₂ : ℤ)
+    (h1 : c₁.phase s = ((m₁.val * (q / p) : ℕ) : ZMod q) + (e₁ : ZMod q))
+    (h2 : c₂.phase s = ((m₂.val * (q / p) : ℕ) : ZMod q) + (e₂ : ZMod q))
+    (he₁ : |e₁| ≤ B) (he₂ : |e₂| ≤ B) :
+    (∃ e : ℤ, (c₁ + c₂).phase s = (((m₁ + m₂).val * (q / p) : ℕ) : ZMod q) + (e : ZMod q) ∧
+      |e| ≤ (2 * B + q % p : ℕ)) ∧
+    (∃ e : ℤ, (c₁ - c₂).phase s = (((m₁ - m₂).val * (q / p) : ℕ) : ZMod q) + (e : ZMod q) ∧
+      |e| ≤ (2 * B + q % p : ℕ)) := by
+  by_cases hp : p = 0
+  · subst hp
+    exact ⟨⟨e₁ + e₂, by rw [LWECiphertext.phase_add, h1, h2]; simp,
+        (abs_add_le e₁ e₂).trans (by omega)⟩,
+      ⟨e₁ - e₂, by rw [LWECiphertext.phase_sub, h1, h2]; simp,
+        (abs_sub e₁ e₂).trans (by omega)⟩⟩
+  have : NeZero p := ⟨hp⟩
+  have hdiv : (p : ZMod q) * (q / p : ℕ) = -((q % p : ℕ) : ZMod q) := eq_neg_of_add_eq_zero_left
+    (by simpa only [Nat.cast_add, Nat.cast_mul, ZMod.natCast_self] using
+      congrArg (fun n : ℕ => (n : ZMod q)) (Nat.div_add_mod q p))
+  have hmod (a b : ZMod p) : ∃ k : ℤ, |k| ≤ 1 ∧ (a.val : ℤ) + b.val = (a + b).val + k * p :=
+    ⟨((a.val + b.val) / p : ℕ),
+      by exact_mod_cast Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by linarith [a.val_lt, b.val_lt])),
+      by
+        rw [ZMod.val_add]
+        exact_mod_cast (Nat.div_add_mod' (a.val + b.val) p).symm.trans (add_comm _ _)⟩
+  have hz (m : ZMod p) (c : LWECiphertext n_lwe q) (k e₀ : ℤ) (hk : |k| ≤ 1) (he₀ : |e₀| ≤ 2 * B)
+      (h : c.phase s = ((((m.val : ℤ) + k * p) * (q / p : ℕ) : ℤ) : ZMod q) + (e₀ : ZMod q)) :
+      ∃ e : ℤ, c.phase s = ((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q) ∧
+        |e| ≤ (2 * B + q % p : ℕ) := ⟨e₀ - k * (q % p : ℕ),
+      by
+        rw [h]
+        simp only [Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
+        linear_combination (k : ZMod q) * hdiv,
+      by
+        rw [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+        nlinarith [abs_sub e₀ (k * (q % p : ℕ)), abs_mul k (q % p : ℕ), Int.abs_natCast (q % p)]⟩
+  obtain ⟨k₁, hk₁, hm₁⟩ := hmod m₁ m₂
+  obtain ⟨k₂, hk₂, hm₂⟩ := hmod (m₁ - m₂) m₂
+  rw [sub_add_cancel] at hm₂
+  exact ⟨hz (m₁ + m₂) (c₁ + c₂) k₁ (e₁ + e₂) hk₁ ((abs_add_le e₁ e₂).trans (by linarith)) (by
+      rw [LWECiphertext.phase_add, h1, h2]
+      simp only [← hm₁, Int.cast_add, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
+      ring),
+    hz (m₁ - m₂) (c₁ - c₂) (-k₂) (e₁ - e₂) (by simpa only [abs_neg] using hk₂)
+      ((abs_sub e₁ e₂).trans (by linarith)) (by
+        rw [LWECiphertext.phase_sub, h1, h2, ← show (m₁.val : ℤ) - m₂.val =
+          (m₁ - m₂).val + -k₂ * p by linarith]
+        simp only [Int.cast_sub, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
+        ring)⟩
+
+/-- Shared full-domain TFHE parameters for arbitrary-depth schemes over `LWECiphertext n_lwe q`
+with plaintext modulus `p` and bootstrapping ring dimension `d`. `Odd q` is required by
+`fullDomainPBS` / `circuitBootstrap`. -/
+structure FullDomainTFHEParams (d p q n_lwe : ℕ) where
+  /-- Positivity of the bootstrapping ring dimension `d`. -/
+  hd : 0 < d
+  /-- Positivity of the plaintext modulus `p`. -/
+  hp : 0 < p
+  /-- Odd ciphertext modulus required by `fullDomainPBS`. -/
+  hq_odd : Odd q
+  /-- Gadget base exponent for bootstrapping keys. -/
+  bBr : ℕ
+  /-- Gadget digit count for bootstrapping keys. -/
+  ℓBr : ℕ
+  /-- Gadget base exponent for LWE key-switching keys. -/
+  bKs : ℕ
+  /-- Gadget digit count for LWE key-switching keys. -/
+  ℓKs : ℕ
+  /-- Gadget base exponent for PFKS keys. -/
+  bPf : ℕ
+  /-- Gadget digit count for PFKS keys. -/
+  ℓPf : ℕ
+  /-- Gadget base exponent for circuit-bootstrapped RGSW outputs. -/
+  bOut : ℕ
+  /-- Gadget digit count for circuit-bootstrapped RGSW outputs. -/
+  ℓOut : ℕ
+  /-- Bootstrapping gadget completeness. -/
+  q_le_br : q ≤ 2 ^ (ℓBr * bBr)
+  /-- LWE key-switching gadget completeness. -/
+  q_le_ks : q ≤ 2 ^ (ℓKs * bKs)
+  /-- PFKS gadget completeness. -/
+  q_le_pf : q ≤ 2 ^ (ℓPf * bPf)
+  /-- Output RGSW gadget completeness. -/
+  q_le_out : q ≤ 2 ^ (ℓOut * bOut)
+  /-- Coefficientwise `ℓ_∞` bound on the RLWE secret `S`. -/
+  secretSBd : ℕ
+  /-- Coefficientwise `ℓ_∞` bound on bootstrapping-key errors. -/
+  brBd : ℕ
+  /-- `ℓ_∞` bound on LWE key-switching-key errors. -/
+  ksBd : ℕ
+  /-- Coefficientwise `ℓ_∞` bound on PFKS errors. -/
+  pfBd : ℕ
+  /-- `ℓ_∞` bound on fresh encryption errors. -/
+  freshErrBd : ℕ
+  /-- Quarter-modulus sign-bit margin required by `fullDomainPBS`. -/
+  signMargin :
+    d * (4 * pbsNoiseBound n_lwe d bBr ℓBr brBd bKs ℓKs ksBd + q % 4) +
+      q * (1 + n_lwe) < d * q
+  /-- Full-domain flatness budget covering `bootUnary`, `bootAdd`, and `bootSub` inputs. -/
+  pbsFlatBudget :
+    p * (1 + n_lwe) * q +
+      4 * d * (p * (2 * max freshErrBd
+        (fullDomainPBSNoiseBound n_lwe d bBr ℓBr brBd secretSBd bKs ℓKs ksBd
+          bPf ℓPf pfBd bOut ℓOut) + q % p) + (p - 1) * (q % p)) < 2 * d * q
+
+/-- Input-independent worst-case output noise bound of `fullDomainPBS` under `P`. -/
+@[expose] def FullDomainTFHEParams.pbsNoiseBound {d p q n_lwe : ℕ}
+    (P : FullDomainTFHEParams d p q n_lwe) : ℕ :=
+  fullDomainPBSNoiseBound n_lwe d P.bBr P.ℓBr P.brBd P.secretSBd P.bKs P.ℓKs P.ksBd
+    P.bPf P.ℓPf P.pfBd P.bOut P.ℓOut
+
+/-- Depth-independent ciphertext error clamp `max P.freshErrBd P.pbsNoiseBound`. -/
+@[expose] def FullDomainTFHEParams.maxErrBd {d p q n_lwe : ℕ}
+    (P : FullDomainTFHEParams d p q n_lwe) : ℕ :=
+  max P.freshErrBd P.pbsNoiseBound
+
+/-- Homomorphic ciphertext evaluation for `TFHEFullDomainOp`, materializing every bootstrapped
+output via `materializeLWECt` to prevent closure stacking across arbitrary depth. -/
+@[expose] def fullDomainTFHEEvalCt {d p q n_lwe : ℕ} (P : FullDomainTFHEParams d p q n_lwe)
+    (cbk : CircuitBootKey n_lwe d q P.ℓBr P.ℓPf) (ksk : LWEKeySwitchKey d n_lwe q P.ℓKs)
+    (op : TFHEFullDomainOp p) (inputs : List (Option (LWECiphertext n_lwe q))) :
+    Option (LWECiphertext n_lwe q) :=
+  haveI : NeZero d := ⟨P.hd.ne'⟩
+  match op, inputs with
+  | .const c, [] => some ⟨0, ((c.val * (q / p) : ℕ) : ZMod q)⟩
+  | .bootUnary g, [some ct] =>
+      some (materializeLWECt (fullDomainPBS P.bBr P.bKs P.bPf P.bOut P.ℓOut cbk ksk
+        (fullTorusLUT d q p g) ct))
+  | .bootAdd, [some ct₁, some ct₂] =>
+      some (materializeLWECt (fullDomainPBS P.bBr P.bKs P.bPf P.bOut P.ℓOut cbk ksk
+        (fullTorusLUT d q p id) (ct₁ + ct₂)))
+  | .bootSub, [some ct₁, some ct₂] =>
+      some (materializeLWECt (fullDomainPBS P.bBr P.bKs P.bPf P.bOut P.ℓOut cbk ksk
+        (fullTorusLUT d q p id) (ct₁ - ct₂)))
+  | _, _ => none
+
+/-- Minimal well-formedness and `ℓ_∞` error-bound invariant for `cbk.bk`, `cbk.pfksBody` (with
+`maskKeys` error guarded on `n_lwe ≠ 0 →`), and `ksk` under `sIn`. Requires no bound on `S` or
+`cbk.pfksMask` because `fullDomainPBS` invokes `rgswCMux` on zero-mask test polynomials. -/
+@[expose] def ValidFullDomainTFHEKeys {d p q n_lwe : ℕ} (P : FullDomainTFHEParams d p q n_lwe)
+    (cbk : CircuitBootKey n_lwe d q P.ℓBr P.ℓPf) (ksk : LWEKeySwitchKey d n_lwe q P.ℓKs)
+    (sIn : Fin n_lwe → Bool) : Prop :=
+  ∃ (S : Negacyclic ℤ d)
+    (e_br0 e_br1 : Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d)
+    (em1 : Fin d → Fin P.ℓPf → Negacyclic ℤ d)
+    (eb1 : Fin P.ℓPf → Negacyclic ℤ d)
+    (e_ksk : Fin d → Fin P.ℓKs → ℤ),
+    (∀ i, IsRGSW P.bBr (castPoly S) (if sIn i then 1 else 0) (cbk.bk i) (e_br0 i) (e_br1 i)) ∧
+    (∀ i j r, |(e_br0 i j).coeffs r| ≤ P.brBd) ∧ (∀ i j r, |(e_br1 i j).coeffs r| ≤ P.brBd) ∧
+    IsPrivFuncKSK P.bPf (castPoly S) (castPoly S).coeffs 1 cbk.pfksBody em1 eb1 ∧
+    (n_lwe ≠ 0 → ∀ i j r, |(em1 i j).coeffs r| ≤ P.pfBd) ∧
+    (∀ j r, |(eb1 j).coeffs r| ≤ P.pfBd) ∧
+    IsLWEKeySwitchKey P.bKs (binarySecret q sIn) (castPoly S).coeffs ksk e_ksk ∧
+    (∀ j r, |e_ksk j r| ≤ P.ksBd)
+
+/-- Depth-independent phase-error invariant pairing an optional `ZMod p` plaintext with an optional
+LWE ciphertext whose error magnitude is at most `P.maxErrBd`. -/
+@[expose] def ValidFullDomainTFHEPair {d p q n_lwe : ℕ} (P : FullDomainTFHEParams d p q n_lwe)
+    (sIn : Fin n_lwe → Bool) (msg : Option (ZMod p)) (ct : Option (LWECiphertext n_lwe q)) : Prop :=
+  match msg, ct with
+  | none, none => True
+  | some m, some lct =>
+      ∃ e : ℤ, lct.phase (binarySecret q sIn) = ((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q) ∧
+        |e| ≤ (P.maxErrBd : ℤ)
+  | some _, none => False
+  | none, some _ => False
+
+private theorem phase_fullDomainTFHE_pbs_step {d p q n_lwe : ℕ} [NeZero d]
+    (P : FullDomainTFHEParams d p q n_lwe)
+    {cbk : CircuitBootKey n_lwe d q P.ℓBr P.ℓPf} {ksk : LWEKeySwitchKey d n_lwe q P.ℓKs}
+    {sIn : Fin n_lwe → Bool} (hpk : ValidFullDomainTFHEKeys P cbk ksk sIn)
+    (g : ZMod p → ZMod p) (ct : LWECiphertext n_lwe q) (m : ZMod p) (e_in : ℤ)
+    (hph : ct.phase (binarySecret q sIn) = ((m.val * (q / p) : ℕ) : ZMod q) + (e_in : ZMod q))
+    (he : |e_in| ≤ (2 * P.maxErrBd + q % p : ℕ)) :
+    ValidFullDomainTFHEPair P sIn (some (g m)) (some (materializeLWECt
+      (fullDomainPBS P.bBr P.bKs P.bPf P.bOut P.ℓOut cbk ksk (fullTorusLUT d q p g) ct))) := by
+  have : NeZero p := ⟨P.hp.ne'⟩
+  obtain ⟨S, eb0', eb1', em1, eb1, ek, hbk, h0, h1, hpb, hm1, hb1, hk, hks⟩ := hpk
+  have hmgn := Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_left q
+    (Nat.add_le_add_left (BitString.weight_le_length sIn) 1)) _) P.signMargin
+  obtain ⟨e_out, hph_out, hbd_out⟩ := fullDomainPBS_phase P.bBr P.bKs P.bPf P.bOut
+    P.ℓOut P.brBd P.ksBd P.pfBd P.hq_odd P.q_le_br P.q_le_ks P.q_le_pf P.q_le_out sIn S
+    cbk eb0' eb1' em1 eb1 hbk h0 h1 hpb hm1 hb1 ksk ek hk hks (fullTorusLUT d q p g) ct hmgn
+  have hmono : fullDomainPBSNoiseBound n_lwe d P.bBr P.ℓBr P.brBd 0 P.bKs P.ℓKs P.ksBd
+      P.bPf P.ℓPf P.pfBd P.bOut P.ℓOut ≤ P.pbsNoiseBound :=
+    fullDomainPBSNoiseBound_zero_le ..
+  exact ⟨e_out, by simpa only [materializeLWECt_eq, fullTorusLUT,
+      modulusSwitch_lweModSwitch_eq_of_budget sIn ct m e_in hph he P.pbsFlatBudget]
+      using hph_out, hbd_out.trans (Int.ofNat_le.mpr (hmono.trans (le_max_right _ _)))⟩
+
+/-- Depth-independent preservation of `ValidFullDomainTFHEPair` across every `TFHEFullDomainOp p`
+(`const`, `bootUnary g`, `bootAdd`, and `bootSub`) under the minimal `ValidFullDomainTFHEKeys`
+invariant. -/
+theorem validFullDomainTFHEPair_eval {d p q n_lwe : ℕ} (P : FullDomainTFHEParams d p q n_lwe)
+    {cbk : CircuitBootKey n_lwe d q P.ℓBr P.ℓPf} {ksk : LWEKeySwitchKey d n_lwe q P.ℓKs}
+    {sIn : Fin n_lwe → Bool} (hpk : ValidFullDomainTFHEKeys P cbk ksk sIn)
+    (op : TFHEFullDomainOp p) (ms : List (Option (ZMod p)))
+    (cts : List (Option (LWECiphertext n_lwe q)))
+    (h : List.Forall₂ (ValidFullDomainTFHEPair P sIn) ms cts) :
+    ValidFullDomainTFHEPair P sIn (tfheFullDomainEvalPlain p op ms)
+      (fullDomainTFHEEvalCt P cbk ksk op cts) := by
+  have : NeZero d := ⟨P.hd.ne'⟩
+  rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩
+  · cases op <;> try trivial
+    exact ⟨0, by simp [LWECiphertext.phase], Int.natCast_nonneg _⟩
+  · rename_i a b
+    cases a <;> cases b <;> try first | exact h1.elim | (cases op <;> trivial)
+    cases op <;> try trivial
+    exact h1.elim fun e ⟨hp, hb⟩ =>
+      phase_fullDomainTFHE_pbs_step P hpk _ _ _ e hp (hb.trans (by omega))
+  · rename_i a₁ b₁ a₂ b₂
+    cases a₁ <;> cases a₂ <;> cases b₁ <;> cases b₂ <;>
+      try first | exact h1.elim | exact h2.elim | (cases op <;> trivial)
+    obtain ⟨e₁, hph₁, he₁⟩ := h1
+    obtain ⟨e₂, hph₂, he₂⟩ := h2
+    have hwrap := add_sub_phase_wrap (binarySecret q sIn) _ _ _ _ e₁ e₂ hph₁ hph₂ he₁ he₂
+    cases op <;> try trivial
+    · exact hwrap.1.elim fun e ⟨hph, hb⟩ => phase_fullDomainTFHE_pbs_step P hpk id _ _ e hph hb
+    · exact hwrap.2.elim fun e ⟨hph, hb⟩ => phase_fullDomainTFHE_pbs_step P hpk id _ _ e hph hb
+  · cases op <;> simp only [tfheFullDomainEvalPlain, fullDomainTFHEEvalCt, ValidFullDomainTFHEPair]
 
 /-! ### 3. Inline Witnesses -/
 
@@ -436,11 +773,11 @@ private example :
     dsimp only at hk
     rwa [show ((δ + 1).toNat : ℤ) - 1 = δ by omega] at hk
   refine ⟨hnot, hodd, hcov, hmgn, hbdg, ?_⟩
-  exact fullDomainPBS_decode_correct 1 1 1 1 19 1 1 1 1 hodd hcov hcov hcov hcov ![true] 1 h1
-    witCBK _ _ _ _ _ _ hcbk (fun _ _ => h1) (fun _ _ => h1) (fun _ _ => h1) (fun _ => h1)
-    (fun _ _ => h1) (fun _ => h1) witKSK _ hksk (fun _ _ => by decide) witF
+  exact fullDomainPBS_decode_correct 1 1 1 1 19 1 1 1 hodd hcov hcov hcov hcov ![true] 1
+    witCBK _ _ _ _ hcbk.1 (fun _ _ => h1) (fun _ _ => h1) hcbk.2.2 (fun _ => fun _ _ => h1)
+    (fun _ => h1) witKSK _ hksk (fun _ _ => by decide) witF
     ⟨0, ((-131072 : ℤ) : ZMod 524287)⟩ 6 (-131072) (1 / 2) 2 (by simp [LWECiphertext.phase])
-    htol hflat hmgn (by decide) hbdg
+    htol hflat hmgn (by decide) (by decide)
 
 -- Witness 2: Independent `decide` checks of `negacyclicLo` / `negacyclicHi` on lower half (`m = 1`)
 -- vs upper half (`m = 6`) for `witF` (including disagreement of the wrong half), plus a concrete

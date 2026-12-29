@@ -73,11 +73,6 @@ namespace Netlist
 
 variable (c : Netlist) (p q : ℕ)
 
-/-- The input values `v` are in the ranges `U`, one per port of `c`. A port without a range is at
-`0`. -/
-@[expose] def InputsWithin (U : List SignalRange) (v : Fin c.inputs → ℝ) : Prop :=
-  ∀ j : Fin c.inputs, v j ∈ (U.getD j default).toSet
-
 /-- **The supply holds up under the load, with inputs that vary within their ranges `U`**: from a
 start at rest with constant inputs in their ranges, the voltage from `p` to `q` stays above the
 floor for every load within its limits. The inputs `u k` and the load `w k` on `[τ k, τ (k + 1)]`
@@ -136,7 +131,7 @@ theorem HoldsUpWithin.floor_lt {L : SupplyLoad} {U : List SignalRange} {jumps : 
 private theorem eq_zero_of_inputsWithin {v : Fin c.inputs → ℝ} (hv : c.InputsWithin [] v) : v = 0 :=
   funext fun j => by
     have := hv j
-    simp only [List.getD_nil, SignalRange.toSet, default, Rat.cast_zero, Icc_self,
+    simp only [List.getD_nil, RatInterval.toSet, default, Rat.cast_zero, Icc_self,
       mem_singleton_iff] at this
     exact this
 
@@ -239,15 +234,15 @@ theorem holdsUpWithin_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps
       (hw : w ∈ Icc (L.minCurrent : ℝ) L.peak) (j : Fin (c₁.withClamp p q).inputs) :
       ClampCert.clampInput c₁ p q u w j ∈ (portRange c L U j).toSet := by
     refine Fin.lastCases (n := c₁.inputs) ?_ (fun j => ?_) j
-    · simpa [ClampCert.clampInput, portRange, hc₁.inputs, SignalRange.toSet] using hw
+    · simpa [ClampCert.clampInput, portRange, hc₁.inputs, RatInterval.toSet] using hw
     · simpa [ClampCert.clampInput, portRange, ← hc₁.inputs] using hu j
   intro τ u w φ i hτ ⟨u₁, hu₁, w₁, hw₁, φ₁, i₁, h₁, h₀⟩ hφ hu hs hw k hjump t ht
   rw [← hvolt _ (i k t)]
   refine H τ (fun k t => ClampCert.clampInput c₁ p q (u k t) (w k t))
     (fun k t => Fin.append (φ k t) (i k t)) hτ
     ⟨_, Fin.append φ₁ i₁, hport hu₁ hw₁, Netlist.IsTrajectoryOn.isSolutionOn hc₁' h₁,
-      ClampCert.stored_eq_iff.1 h₀⟩ (fun k => (hφ k).isSolutionOn hc₁')
-    (fun k => ClampCert.stored_eq_iff.1 (hs k))
+      Netlist.stored_eq_iff.1 h₀⟩ (fun k => (hφ k).isSolutionOn hc₁')
+    (fun k => Netlist.stored_eq_iff.1 (hs k))
     (fun k t ht hf => hport (hu k t ht) (SupplyFloorCert.mem_Icc_of_admits hL (hw k t ht)
       (hf.trans_eq (hvolt _ _))))
     k (fun hj l hl => ⟨(hjump hj l hl).1.congr fun t _ => hvolt _ _, hport

@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -180,17 +181,15 @@ private lemma map_histAnswer_eq_answer (q : PermQuery (R × C)) (h : Hist R C) :
     | some y =>
       simp [histAnswer, hq, RandomPermutation.answer_forward_of_some hq]
     | none =>
-      rw [RandomPermutation.answer_forward_of_none hq]
-      simp only [histAnswer, hq]
-      split_ifs <;> simp [PMF.map_comp, Function.comp_def, Hist.toCache]
+      simp only [RandomPermutation.answer_forward_of_none hq, histAnswer, hq]
+      split_ifs <;> simp only [rhl_inline, Hist.toCache, List.map_cons]
   | inverse y =>
     cases hq : invLookup (Hist.toCache h) y with
     | some x =>
       simp [histAnswer, hq, RandomPermutation.answer_inverse_of_some hq]
     | none =>
-      rw [RandomPermutation.answer_inverse_of_none hq]
-      simp only [histAnswer, hq]
-      split_ifs <;> simp [PMF.map_comp, Function.comp_def, Hist.toCache]
+      simp only [RandomPermutation.answer_inverse_of_none hq, histAnswer, hq]
+      split_ifs <;> simp only [rhl_inline, Hist.toCache, List.map_cons]
 
 private lemma run_interpret_histAnswer_complete {β : Type}
     (program : OracleComp (PermOracleSpec (R × C)) β) :
@@ -203,9 +202,7 @@ private lemma run_interpret_histAnswer_complete {β : Type}
   have hnil : Hist.toCache ([] : Hist R C) = [] := rfl
   simp only [hnil] at hsim
   have hcomp := run_interpret_answer_complete program ([] : Cache (R × C)) isPartialBijection_nil
-  simp only [complete_nil, PMF.monad_bind_eq_bind] at hcomp
-  rw [← hcomp, ← hsim, PMF.bind_map]
-  rfl
+  simpa only [complete_nil, ← hsim, rhl_inline] using hcomp
 
 /-- Single-step invariant preserved by `histAnswer`: the cache remains a partial bijection, grows by
 at most one entry, and retains all previously recorded pairs. -/
@@ -334,13 +331,8 @@ private lemma interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
         (withAbsorbEval A) =
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A := by
-  unfold withAbsorbEval
-  rw [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind]
-  conv_rhs => rw [← PMF.bind_pure (OracleComp.interpret _ A)]
-  refine congrArg _ (funext fun ⟨ms₁, ms₂⟩ => ?_)
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
-    Probability.PMF.monad_bind_eq_bind, PMF.bind_const]
-  rfl
+  simp only [withAbsorbEval, OracleComp.interpret_bind, OracleComp.interpret_pure, rhl_inline,
+    PMF.bind_const, Prod.mk.eta]
 
 variable [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
 
@@ -445,8 +437,7 @@ private lemma withAbsorbEval_fixCoins_mem_cache [Nonempty R] [Nonempty C]
       (fun _ => pure (ms₁', ms₂')) ω₂ h₁ hb₁ hm₂
   change ((ms₁, ms₂), h') ∈
     ((OracleComp.interpret histAnswer (pure (ms₁', ms₂'))).run h₂).support at hm₃
-  simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hm₃
+  simp only [run_interpret_pure, rhl_inline, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm₃
   rcases hm₃ with ⟨⟨rfl, rfl⟩, rfl⟩
   have hπ₁ : AgreesWith (Hist.toCache h₁) π := fun e he => hπ e (hsub₂ e he)
   have hc₁ := (hcov₁ π hπ₁).2
@@ -899,26 +890,6 @@ equal `out (absorb π ·)`. -/
       fun (ms₁, ms₂) =>
         decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂))
 
-private lemma spongeBlockCollisionExp_eq_coinLaw_bind (out : R × C → O)
-    (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)) :
-    spongeBlockCollisionExp out A =
-      (ProbOracleComp.coinLaw (withAbsorbEval A)).bind fun ω =>
-        (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
-          (OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-            (ProbOracleComp.fixCoins (withAbsorbEval A) ω)).map fun (ms₁, ms₂) =>
-              decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧
-                out (absorb π ms₁) = out (absorb π ms₂)) := by
-  unfold spongeBlockCollisionExp
-  have hinner (π : Equiv.Perm (R × C)) :
-      OracleComp.interpret
-          (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A =
-        (ProbOracleComp.coinLaw (withAbsorbEval A)).bind fun ω =>
-          OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-            (ProbOracleComp.fixCoins (withAbsorbEval A) ω) := by
-    rw [← interpret_evalPerm_withAbsorbEval π A, ProbOracleComp.bind_interpret_fixCoins]
-  simp_rw [hinner, PMF.map_bind]
-  exact PMF.bind_comm _ _ _
-
 private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
     [Nonempty R] [Nonempty C] (out : R × C → O)
     (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R))
@@ -943,9 +914,7 @@ private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
       ((((OracleComp.interpret histAnswer p).run []).bind fun (res, h') =>
         (complete (Hist.toCache h')).map (res, ·)).map win) true :=
     congrArg (fun μ : PMF Bool => μ true) (by
-      rw [run_interpret_histAnswer_complete p]
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-      rfl)
+      simp only [run_interpret_histAnswer_complete p, rhl_inline, win])
   rw [heq_lhs, PMF.map_bind, PMF.bind_apply, PMF.toOuterMeasure_apply]
   -- Compare termwise over reachable `(output, history)` pairs.
   refine tsum_le_tsum fun ⟨⟨ms₁, ms₂⟩, h'⟩ => ?_
@@ -990,7 +959,10 @@ theorem succProbability_spongeBlockCollisionExp_le_exact (out : R × C → O)
         ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0) := by
   have : Nonempty R := ⟨0⟩
   have : Nonempty C := ⟨0⟩
-  rw [Game.succProbability, spongeBlockCollisionExp_eq_coinLaw_bind]
+  simp only [spongeBlockCollisionExp, ← fun π => interpret_evalPerm_withAbsorbEval π A]
+  simp only [← ProbOracleComp.bind_interpret_fixCoins, PMF.map, rhl_inline]
+  rhl_swap left ω to_front
+  rw [Game.succProbability]
   -- Pick a worst-case coin tape `ω` attaining at least the expected winning probability.
   obtain ⟨ω, -, hω⟩ := Probability.PMF.exists_bind_apply_le
     (ProbOracleComp.coinLaw (withAbsorbEval A))
@@ -1154,10 +1126,8 @@ theorem isQueryBounded_withHashAbsorbEval_of_length_le {r c qA L : ℕ}
     (hL : ∀ m₁ m₂ : List Bool, (m₁, m₂) ∈ A.support →
       (toBlocks r (pad10star r m₁)).length + (toBlocks r (pad10star r m₂)).length ≤ L) :
     (withHashAbsorbEval r c A).IsQueryBounded (qA + L) := by
-  unfold withHashAbsorbEval withAbsorbEval
-  rw [bind_assoc]
+  simp only [withHashAbsorbEval, withAbsorbEval, rhl_inline]
   refine hA.bind_on_support fun ⟨m₁, m₂⟩ hsupp => ?_
-  rw [pure_bind]
   have h1 := isQueryBounded_absorbQueryFrom (R := BitString r) (C := BitString c) 0
     (toBlocks r (pad10star r m₁))
   have h2 := isQueryBounded_absorbQueryFrom (R := BitString r) (C := BitString c) 0
@@ -1175,8 +1145,8 @@ private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 
   unfold spongeHashCollisionExp spongeBlockCollisionExp
   simp only [PMF.bind_apply]
   refine tsum_le_tsum fun π => mul_le_mul_of_nonneg_left ?_ zero_le
-  rw [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind, PMF.map_bind,
-    PMF.map, PMF.bind_apply, PMF.bind_apply]
+  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, rhl_inline, PMF.map,
+    PMF.bind_apply]
   refine tsum_le_tsum fun ⟨m₁, m₂⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
   by_cases hwin : m₁ ≠ m₂ ∧ hash π out (k + 1) m₁ = hash π out (k + 1) m₂
   · have hblk : toBlocks r (pad10star r m₁) ≠ [] ∧ toBlocks r (pad10star r m₂) ≠ [] ∧
@@ -1186,8 +1156,8 @@ private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 
       refine ⟨toBlocks_pad10star_ne_nil hr m₁, toBlocks_pad10star_ne_nil hr m₂,
         (toBlocks_pad10star_injective hr).ne hwin.1, ?_⟩
       simpa [hash, hashBlocks_succ] using congrArg List.head? hwin.2
-    simp [PMF.map, hwin, hblk]
-  · simp [PMF.map, hwin]
+    simp only [decide_eq_true hwin, decide_eq_true hblk, le_refl]
+  · simp only [hwin, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
 /-- General ideal-permutation collision bound for padded bit-string sponge hashing (step after
 [KatzLindell2020], Section 7.3.3; leaves source-locator audit open under `#5293`): for any output

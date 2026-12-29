@@ -64,10 +64,16 @@ The basic universal-algebraic constructions follow Chapter II of
 
 ## Main results
 
+* `Cslib.Logic.Polymorphism.IdemAlg.map_eval`: every algebra homomorphism commutes with term
+  evaluation.
 * `Cslib.Logic.Polymorphism.IdemAlg.eval_star`: evaluation law for star-composition of terms.
 * `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_left`,
-  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`: projection preservation of Taylor
-  terms.
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.subtype`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pow`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.prod`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, and finite-product
+  preservation of Taylor terms.
 
 ## References
 
@@ -154,6 +160,18 @@ theorem pi_op {sig : AlgSig.{w}} {ι : Type u} {β : ι → Type v}
     (x : Fin n → ∀ i, β i) (i : ι) :
     (IdemAlg.pi F).op f x i = (F i).op f (fun j => x j i) := rfl
 
+/-- Updating coordinate `i` of `(IdemAlg.pi F).op f x` with `(F i).op f y` equals applying `f`
+coordinatewise to the updated tuples. -/
+theorem update_pi_op {sig : AlgSig.{w}} {ι : Type u} [DecidableEq ι] {β : ι → Type v}
+    (F : ∀ i, IdemAlg sig (β i)) {n : ℕ} (f : sig.toLanguage.Functions n)
+    (x : Fin n → ∀ i, β i) (i : ι) (y : Fin n → β i) :
+    Function.update ((IdemAlg.pi F).op f x) i ((F i).op f y) =
+      (IdemAlg.pi F).op f (fun k => Function.update (x k) i (y k)) := by
+  funext j
+  rcases eq_or_ne j i with rfl | hj
+  · simp only [Function.update_self, pi_op]
+  · simp only [Function.update_of_ne hj, pi_op]
+
 /-- `n`-th direct power `A^n` on `Fin n → α`. -/
 abbrev pow {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (n : ℕ) :
     IdemAlg sig (Fin n → α) :=
@@ -169,6 +187,15 @@ theorem eval_const {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {ι : T
   induction t with
   | var _ => rfl
   | func f _ ih => simp only [Term.realize_func, funMap_toStructure, ih, A.op_idem]
+
+/-- Every formal term `t : sig.toLanguage.Term (Fin k)` over an `AlgSig` has positive arity. -/
+theorem term_arity_pos {sig : AlgSig} {k : ℕ} (t : sig.toLanguage.Term (Fin k)) : 0 < k := by
+  induction t with
+  | var i => exact Nat.zero_lt_of_lt i.isLt
+  | @func l f _ ih =>
+    cases l with
+    | zero => exact sig.noNullary.elim f
+    | succ _ => exact ih ⟨0, Nat.zero_lt_succ _⟩
 
 theorem eval_prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
     (A : IdemAlg sig α) (B : IdemAlg sig β) {ι : Type*} (t : sig.toLanguage.Term ι)
@@ -191,6 +218,19 @@ theorem eval_pi {sig : AlgSig.{w}} {ι : Type u} {β : ι → Type v}
   | func _ _ ih =>
     simp only [Term.realize_func, funMap_toStructure, pi_op]
     congr 1; funext j; exact ih j
+
+/-- Every homomorphism between `IdemAlg`s commutes with evaluation of every formal term,
+delegating to `FirstOrder.Language.HomClass.realize_term`. -/
+theorem map_eval {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (g : α → β)
+    (hg : ∀ {n : ℕ} (f : sig.toLanguage.Functions n) (x : Fin n → α),
+      g (A.op f x) = B.op f (g ∘ x))
+    {ι : Type*} (t : sig.toLanguage.Term ι) (x : ι → α) :
+    g (A.eval t x) = B.eval t (g ∘ x) :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  let : sig.toLanguage.Structure β := B.toStructure
+  (HomClass.realize_term (F := sig.toLanguage.Hom α β)
+    ⟨g, hg, fun {n} r => (sig.isAlgebraic n).elim r⟩).symm
 
 /-- Star-composition `s * t` of an `m`-ary term `s` and an `n`-ary term `t`, yielding an
 `(m * n)`-ary term `(s * t)(x_{a,b}) = s(t(x_{0,·}), …, t(x_{m-1,·}))` indexed via
@@ -234,6 +274,18 @@ theorem eval_starFold_cons {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α)
   | 0 => 1
   | n + 1 => k * starPowArity k n
 
+/-- For `2 ≤ k` and `1 ≤ n`, the star-power arity `starPowArity k n` is at least `2`. -/
+theorem two_le_starPowArity {k n : ℕ} (hk : 2 ≤ k) (hn : 1 ≤ n) :
+    2 ≤ starPowArity k n := by
+  induction n with
+  | zero => exact absurd hn (Nat.not_succ_le_zero 0)
+  | succ m ih =>
+    cases m with
+    | zero => exact hk.trans_eq (Nat.mul_one k).symm
+    | succ m =>
+      exact (ih (Nat.succ_pos m)).trans
+        (Nat.le_mul_of_pos_left _ (Nat.lt_of_lt_of_le Nat.zero_lt_two hk))
+
 /-- `n`-fold star-power of a `k`-ary term `t`. -/
 @[expose] def starPow {sig : AlgSig.{w}} {k : ℕ} (t : sig.toLanguage.Term (Fin k)) :
     (n : ℕ) → sig.toLanguage.Term (Fin (starPowArity k n))
@@ -246,6 +298,57 @@ theorem eval_starPow_succ {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) 
     A.eval (starPow t (n + 1)) x =
       A.eval t (fun a => A.eval (starPow t n) (fun b => x (finProdFinEquiv (a, b)))) :=
   eval_star A t (starPow t n) x
+
+/-- If a subset property on `α × β` pulls back along slice maps `a ↦ (a, b₀)` and `b ↦ (a₀, b)`
+into properties admitting no proper nonempty witness on `α` or `β`, then it admits no proper
+nonempty witness on `α × β`. -/
+theorem prod_free_of_preimage {α : Type u} {β : Type v}
+    {PA : Set α → Prop} {PB : Set β → Prop} {PAB : Set (α × β) → Prop}
+    (hA : ∀ S : Set α, S.Nonempty → S ≠ Set.univ → ¬ PA S)
+    (hB : ∀ S : Set β, S.Nonempty → S ≠ Set.univ → ¬ PB S)
+    (hpreL : ∀ {S : Set (α × β)} (b₀ : β), PAB S → PA ((fun a => (a, b₀)) ⁻¹' S))
+    (hpreR : ∀ {S : Set (α × β)} (a₀ : α), PAB S → PB ((fun b => (a₀, b)) ⁻¹' S)) :
+    ∀ S : Set (α × β), S.Nonempty → S ≠ Set.univ → ¬ PAB S := by
+  rintro S ⟨⟨a₀, b₀⟩, hab₀⟩ hSneU hS
+  have hrow : ∀ a : α, (a, b₀) ∈ S := Set.eq_univ_iff_forall.mp <|
+    by_contra fun hne => hA _ ⟨a₀, hab₀⟩ hne (hpreL b₀ hS)
+  exact hSneU <| Set.eq_univ_of_forall fun ⟨a, b⟩ =>
+    Set.eq_univ_iff_forall.mp
+      (by_contra fun hne => hB _ ⟨b₀, hrow a⟩ hne (hpreR a hS)) b
+
+/-- If a subset property `P` on `IdemAlg sig` pulls back along every algebra homomorphism, then
+having no proper nonempty `P`-witness is preserved under finite indexed direct products
+`IdemAlg.pi B`. -/
+theorem pi_free_of_hom_preimage {sig : AlgSig.{w}}
+    (P : ∀ {γ : Type u}, IdemAlg sig γ → Set γ → Prop)
+    (hpre : ∀ {γ δ : Type u} {C : IdemAlg sig γ} {D : IdemAlg sig δ} {T : Set δ} (f : γ → δ),
+      (∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → γ),
+        f (C.op g x) = D.op g (f ∘ x)) →
+      P D T → P C (f ⁻¹' T))
+    {r : ℕ} {β : Fin r → Type u} {B : ∀ i, IdemAlg sig (β i)}
+    (hB : ∀ i, ∀ S : Set (β i), S.Nonempty → S ≠ Set.univ → ¬ P (B i) S) :
+    ∀ S : Set (∀ i, β i), S.Nonempty → S ≠ Set.univ → ¬ P (IdemAlg.pi B) S := by
+  induction r with
+  | zero =>
+    rintro S ⟨x₀, hx₀⟩ hSneU _
+    exact hSneU (Set.eq_univ_of_forall fun x => (funext fun i => Fin.elim0 i : x = x₀) ▸ hx₀)
+  | succ r ih =>
+    rintro S ⟨x₀, hx₀⟩ hSneU hS
+    let B' : IdemAlg sig (∀ i : Fin r, β i.succ) := IdemAlg.pi fun i => B i.succ
+    let φ : β 0 × (∀ i : Fin r, β i.succ) → (∀ i : Fin (r + 1), β i) :=
+      fun p => Fin.cons p.1 p.2
+    exact prod_free_of_preimage (PAB := P ((B 0).prod B')) (hB 0) (ih fun i => hB i.succ)
+      (fun b₀ hT => hpre (C := B 0) (D := (B 0).prod B') (fun a => (a, b₀))
+        (fun _ _ => Prod.ext rfl (B'.op_idem _ b₀).symm) hT)
+      (fun a₀ hT => hpre (C := B') (D := (B 0).prod B') (fun b => (a₀, b))
+        (fun _ _ => Prod.ext ((B 0).op_idem _ a₀).symm rfl) hT)
+      (φ ⁻¹' S)
+      ⟨(x₀ 0, Fin.tail x₀), by simpa only [Set.mem_preimage, φ, Fin.cons_self_tail] using hx₀⟩
+      (fun hU => hSneU (Set.eq_univ_of_forall fun x => by
+        simpa only [Set.mem_preimage, φ, Fin.cons_self_tail] using
+          Set.eq_univ_iff_forall.mp hU (x 0, Fin.tail x)))
+      (hpre (C := (B 0).prod B') (D := IdemAlg.pi B) φ
+        (fun _ _ => funext fun i => Fin.cases rfl (fun _ => rfl) i) hS)
 
 /-! ### Subalgebras and generated subalgebras -/
 
@@ -291,6 +394,30 @@ theorem IsSubalg.prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
     (hS : A.IsSubalg S) (hT : B.IsSubalg T) : (A.prod B).IsSubalg (S ×ˢ T) :=
   fun n f _ hx => ⟨hS n f _ (fun i => (hx i).1), hT n f _ (fun i => (hx i).2)⟩
 
+/-- The image of a subalgebra `S` of `A` under a homomorphism `f : A → B` is a subalgebra of `B`,
+delegating to `FirstOrder.Language.Substructure.map`. -/
+theorem IsSubalg.image {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (f : α → β)
+    (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = B.op g (f ∘ x))
+    {S : Set α} (hS : A.IsSubalg S) : B.IsSubalg (f '' S) :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  let : sig.toLanguage.Structure β := B.toStructure
+  let φ : sig.toLanguage.Hom α β := ⟨f, hf, fun {n} r => (sig.isAlgebraic n).elim r⟩
+  fun _ => (Substructure.map φ ⟨S, fun {n} => hS n⟩).fun_mem
+
+/-- The preimage of a subalgebra `T` of `B` under a homomorphism `f : A → B` is a subalgebra of `A`,
+delegating to `FirstOrder.Language.Substructure.comap`. -/
+theorem IsSubalg.preimage {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (f : α → β)
+    (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = B.op g (f ∘ x))
+    {T : Set β} (hT : B.IsSubalg T) : A.IsSubalg (f ⁻¹' T) :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  let : sig.toLanguage.Structure β := B.toStructure
+  let φ : sig.toLanguage.Hom α β := ⟨f, hf, fun {n} r => (sig.isAlgebraic n).elim r⟩
+  fun _ => (Substructure.comap φ ⟨T, fun {n} => hT n⟩).fun_mem
+
 /-- Restricting an `IdemAlg` to the subtype of a subalgebra `S`. -/
 @[expose] def IsSubalg.subtypeAlg {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
     {S : Set α} (hS : A.IsSubalg S) : IdemAlg sig S where
@@ -304,12 +431,8 @@ theorem IsSubalg.subtypeAlg_op_val {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg
 
 theorem IsSubalg.subtypeAlg_eval_val {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
     {S : Set α} (hS : A.IsSubalg S) {ι : Type*} (t : sig.toLanguage.Term ι) (x : ι → S) :
-    (hS.subtypeAlg.eval t x).val = A.eval t (Subtype.val ∘ x) := by
-  induction t with
-  | var _ => rfl
-  | func f _ ih =>
-    simp only [Term.realize_func, funMap_toStructure, IsSubalg.subtypeAlg_op_val]
-    congr 1; funext j; exact ih j
+    (hS.subtypeAlg.eval t x).val = A.eval t (Subtype.val ∘ x) :=
+  map_eval Subtype.val (fun _ _ => rfl) t x
 
 /-- Subalgebra of `A` generated by a subset `G ⊆ α`, delegating to
 `FirstOrder.Language.Substructure.closure` on `A.toStructure`. -/
@@ -382,6 +505,89 @@ theorem HasTaylorTerm.of_prod_right {sig : AlgSig.{w}} {α : Type u} {β : Type 
   refine ⟨u, v, huv, fun x y => ?_⟩
   have h := congrArg Prod.snd (heq (a₀, x) (a₀, y))
   simpa only [eval_prod, Function.comp_def, apply_ite Prod.snd] using h
+
+/-- Restricting a Taylor term of `A` to a subalgebra `S`. -/
+theorem HasTaylorTerm.subtype {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
+    (ht : A.HasTaylorTerm) {S : Set α} (hS : A.IsSubalg S) :
+    hS.subtypeAlg.HasTaylorTerm := by
+  obtain ⟨k, t, hT⟩ := ht
+  refine ⟨k, t, fun i => ?_⟩
+  obtain ⟨u, v, huv, heq⟩ := hT i
+  exact ⟨u, v, huv, fun x y => Subtype.ext <| by
+    simpa only [IsSubalg.subtypeAlg_eval_val, Function.comp_def, apply_ite Subtype.val] using
+      heq x.val y.val⟩
+
+/-- Every finite direct power `A.pow m` inherits a Taylor term from `A`. -/
+theorem HasTaylorTerm.pow {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
+    (ht : A.HasTaylorTerm) (m : ℕ) :
+    (A.pow m).HasTaylorTerm := by
+  obtain ⟨k, t, hT⟩ := ht
+  refine ⟨k, t, fun i => ?_⟩
+  obtain ⟨u, v, huv, heq⟩ := hT i
+  exact ⟨u, v, huv, fun x y => funext fun r => by
+    simpa only [pow, eval_pi, apply_ite (fun f : Fin m → α => f r)] using heq (x r) (y r)⟩
+
+/-- Direct products of two idempotent algebras admitting Taylor terms admit a Taylor term (via
+star-composition `star s t`). -/
+theorem HasTaylorTerm.prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β}
+    (htA : A.HasTaylorTerm) (htB : B.HasTaylorTerm) :
+    (A.prod B).HasTaylorTerm := by
+  obtain ⟨m, s, hs⟩ := htA
+  obtain ⟨n, t, ht⟩ := htB
+  refine ⟨m * n, star s t, fun i => ?_⟩
+  obtain ⟨⟨a₀, b₀⟩, rfl⟩ := finProdFinEquiv.surjective i
+  obtain ⟨uA, vA, huvA, heqA⟩ := hs a₀
+  obtain ⟨uB, vB, huvB, heqB⟩ := ht b₀
+  let mask (q : Fin m → Bool) (j : Fin (m * n)) : Bool :=
+    if q (finProdFinEquiv.symm j).1 then uB (finProdFinEquiv.symm j).2
+    else vB (finProdFinEquiv.symm j).2
+  refine ⟨mask uA, mask vA, ?_, fun x y => ?_⟩
+  · simp only [mask, Equiv.symm_apply_apply]
+    cases hu : uA a₀ <;> cases hv : vA a₀
+    · exact absurd (hu.trans hv.symm) huvA
+    · exact huvB.symm
+    · exact huvB
+    · exact absurd (hu.trans hv.symm) huvA
+  · simp only [mask, eval_prod, eval_star, Function.comp_def, apply_ite Prod.fst,
+      apply_ite Prod.snd, Equiv.symm_apply_apply]
+    refine Prod.ext ?_ ?_
+    · have hA (q : Fin m → Bool) :
+          (fun a => A.eval t (fun b =>
+            if (if q a then uB b else vB b) then x.1 else y.1)) =
+            fun a => if q a then A.eval t (fun b => if uB b then x.1 else y.1)
+              else A.eval t (fun b => if vB b then x.1 else y.1) :=
+        funext fun a => by cases q a <;> rfl
+      rw [hA uA, hA vA]
+      exact heqA _ _
+    · have hB (q : Fin m → Bool) (a : Fin m) :
+          B.eval t (fun b => if (if q a then uB b else vB b) then x.2 else y.2) =
+            B.eval t (fun b => if uB b then x.2 else y.2) := by
+        cases q a
+        · exact (heqB x.2 y.2).symm
+        · rfl
+      simp only [hB]
+
+/-- Every `Fin`-indexed direct product of idempotent algebras admitting Taylor terms admits a
+Taylor term. -/
+theorem HasTaylorTerm.pi {sig : AlgSig.{w}} {r : ℕ} {β : Fin r → Type u}
+    {B : ∀ i, IdemAlg sig (β i)} (hB : ∀ i, (B i).HasTaylorTerm) :
+    (IdemAlg.pi B).HasTaylorTerm := by
+  induction r with
+  | zero =>
+    have : Subsingleton (∀ i : Fin 0, β i) := ⟨fun _ _ => funext fun i => Fin.elim0 i⟩
+    exact HasTaylorTerm.of_subsingleton _
+  | succ r ih =>
+    obtain ⟨k, t, ht⟩ := (hB 0).prod (ih fun i => hB i.succ)
+    refine ⟨k, t, fun i => let ⟨u, v, huv, heq⟩ := ht i; ⟨u, v, huv, fun x y => ?_⟩⟩
+    have h := heq (x 0, Fin.tail x) (y 0, Fin.tail y)
+    refine funext <| Fin.cases ?_ fun j => ?_
+    · simpa only [eval_pi, eval_prod, Function.comp_def, apply_ite Prod.fst,
+        apply_ite (fun f : ∀ i, β i => f 0)] using congrArg Prod.fst h
+    · simpa only [eval_pi, eval_prod, Function.comp_def, apply_ite Prod.snd,
+        apply_ite (fun f : ∀ i, β i => f j.succ),
+        apply_ite (fun f : ∀ i : Fin r, β i.succ => f j), Fin.tail] using
+        congrFun (congrArg Prod.snd h) j
 
 end IdemAlg
 

@@ -15,11 +15,13 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Game.AttackReplay
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -507,10 +509,9 @@ noncomputable def csifishReuseCommitGame [DecidableEq G] [DecidableEq X] : Game 
 same commitment reveals the exact secret key with probability `1`. -/
 theorem succProbability_csifishReuseCommitGame [DecidableEq G] [DecidableEq X] :
     Game.succProbability H.csifishReuseCommitGame = 1 := by
-  have hlaw : H.csifishReuseCommitGame = PMF.pure true := by
-    simp only [csifishReuseCommitGame, csifishKeyGen, csifishSigma, csifishExtract,
-      Bool.false_eq_true, ↓reduceIte, sub_sub_cancel, decide_true, pmf_norm, PMF.bind_const]
-  simp [Game.succProbability, hlaw]
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [csifishReuseCommitGame, csifishKeyGen, csifishSigma, csifishExtract]
+  simp
 
 /-- **Relation non-vacuity**: whenever `2 ≤ |G|`, `csifishRel` has both a satisfying pair and a
 non-satisfying pair. -/
@@ -786,14 +787,11 @@ theorem isPPT_csifishRewind {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUn
     (List.map (F.encGroup input.params)) <$> A.respond input
   have hcom : IsPPTOn F.encCSIFiShCommitInput (encProd (encList encBits) encBits) comWord := by
     refine hA.1.congr_enc id (fun _ => rfl) fun i => ?_
-    simp only [comWord, ProbComp.eval_map, PMF.map_comp]
-    congr 1; funext cs
-    simp [encCSIFiShCommitOutput_apply, encList_eq_encList_bits_map]
+    simp only [comWord, rhl_inline, encCSIFiShCommitOutput_apply, encCSIFiShCommitOutputFields,
+      id_eq, encProd_apply, encBits_apply, ← encList_eq_encList_bits_map]
   have hresp : IsPPTOn F.encCSIFiShRespondInput (encList encBits) respWord := by
     refine hA.2.congr_enc id (fun _ => rfl) fun i => ?_
-    simp only [respWord, ProbComp.eval_map, PMF.map_comp]
-    congr 1; funext z
-    simp [encList_eq_encList_bits_map]
+    simp only [respWord, rhl_inline, id_eq, encBits_apply, ← encList_eq_encList_bits_map]
   suffices hword : IsPPTOn F.encVecInput encBits (fun input => do
       let cs ← comWord ⟨input.secParam, input.params, input.target⟩
       let c ← BitString.sampleList (k input.secParam)
@@ -1001,11 +999,12 @@ theorem closeTo_csifishRealRound_simRound (n : ℕ) (d : F.Desc) (s : F.Group d)
       (PMF.uniformOfFintype (F.Group d)).bind fun z =>
         PMF.pure ⟨F.act d z (if c then F.act d s (F.base d) else F.base d), c, z⟩
   have h1 : CloseTo (ProbComp.eval (F.csifishRealRound n d s)) idealHonest (F.sampleErr n) := by
-    simpa only [csifishRealRound, idealHonest, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform] using (F.closeTo_sampleGroup n d).bind_left _
+    simpa only [csifishRealRound, idealHonest, ProbComp.eval_uniform, rhl_inline] using
+      (F.closeTo_sampleGroup n d).bind_left _
   have hmid : idealHonest = idealSim := by
     simp only [idealHonest, idealSim]
-    pmf_swap with c
+    rhl_swap left c to_front
+    peel_binds c
     cases c
     · rfl
     · simp only [↓reduceIte]
@@ -1013,8 +1012,7 @@ theorem closeTo_csifishRealRound_simRound (n : ℕ) (d : F.Desc) (s : F.Group d)
       simp only [(F.space d).add_act, add_sub_cancel_right]
   have h2 : CloseTo idealSim (ProbComp.eval (F.csifishSimRound n d (F.act d s (F.base d))))
       (F.sampleErr n) := by
-    simp only [csifishSimRound, idealSim, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform]
+    simp only [csifishSimRound, idealSim, ProbComp.eval_uniform, rhl_inline]
     peel_binds c
     exact (F.closeTo_sampleGroup n d).symm.bind_left _
   rw [hmid] at h1
@@ -1076,11 +1074,11 @@ theorem isPPTOn_csifishSimulatedTranscript {k : ℕ → ℕ}
       simp only [simRoundWord, csifishSimRound, pmf_norm, F.baseWord_eq]
       congr 1; funext c; congr 1; funext z
       cases c <;> simp [F.evalActWord_encode]
-    simp only [csifishSimulatedTranscript, ProbComp.eval_map, ProbComp.eval_replicate_iid, hround,
-      PMF.iid_map, PMF.map_comp]
+    simp only [csifishSimulatedTranscript, ProbComp.eval_replicate_iid, hround, PMF.iid_map,
+      rhl_inline]
     congr 1; funext rs
     simp [Function.comp_def, csifishAssembleTranscript, encCSIFiShTranscript_apply,
-      encList_eq_encList_bits_map, List.map_map, List.map_ofFn]
+      encList_eq_encList_bits_map, List.map_ofFn]
   have _ := isPPTOn_uniform_bool F.encCSIFiShCommitInput
   realize_ppt [simRoundWord]
 
@@ -1119,8 +1117,7 @@ theorem isPPT_csifishEavesdropToDirect {k Q : ℕ → ℕ}
           (input.secParam, input.params, F.encElem input.params input.publicKey, vs)) <$>
         OracleComp.replicate (Q input.secParam) (simTrWord input)) by
       refine hword.congr_enc id (fun _ => rfl) fun input => ?_
-      simp only [simTrWord, ProbComp.eval_map, ProbComp.eval_replicate_iid, PMF.iid_map,
-        PMF.map_comp]
+      simp only [simTrWord, ProbComp.eval_replicate_iid, PMF.iid_map, rhl_inline]
       congr 1; funext vs
       simp [Function.comp_def, encCSIFiShEavesdropInput_apply, encList_eq_encList_bits_map,
         List.map_ofFn]
@@ -1240,11 +1237,9 @@ impersonator `emptyCSIFiShImpersonator` wins with probability `0` (strictly less
 theorem succProbability_csifishDirectProbGame_empty (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     {n : ℕ} (hk : 1 ≤ k n) :
     Game.succProbability (F.csifishDirectProbGame setup k F.emptyCSIFiShImpersonator n) = 0 := by
-  have hne : (0 == k n) = false := beq_false_of_ne (by omega)
-  have hlaw : F.csifishDirectProbGame setup k F.emptyCSIFiShImpersonator n = PMF.pure false := by
-    simp only [csifishDirectProbGame, emptyCSIFiShImpersonator, csifishVerifyList,
-      List.length_nil, hne, Bool.false_and, pmf_norm, PMF.bind_const]
-  simp [Game.succProbability, hlaw]
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [csifishDirectProbGame, emptyCSIFiShImpersonator]
+  simp [csifishVerifyList, show 0 ≠ k n by omega]
 
 /-- Dummy eavesdropping adversary that commits to the empty list and answers with the empty list.
 -/
@@ -1273,12 +1268,9 @@ theorem succProbability_csifishEavesdropProbGame_empty (setup : ℕ → PMF F.De
     {n : ℕ} (hk : 1 ≤ k n) :
     Game.succProbability (F.csifishEavesdropProbGame setup k Q F.emptyCSIFiShEavesdropper n) =
       0 := by
-  have hne : (0 == k n) = false := beq_false_of_ne (by omega)
-  have hlaw : F.csifishEavesdropProbGame setup k Q F.emptyCSIFiShEavesdropper n =
-      PMF.pure false := by
-    simp only [csifishEavesdropProbGame, emptyCSIFiShEavesdropper, csifishVerifyList,
-      List.length_nil, hne, Bool.false_and, pmf_norm, PMF.bind_const]
-  simp [Game.succProbability, hlaw]
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [csifishEavesdropProbGame, emptyCSIFiShEavesdropper]
+  simp [csifishVerifyList, show 0 ≠ k n by omega]
 
 end GroupActionFamily
 
@@ -1412,11 +1404,10 @@ theorem succProbability_csifishDirectProbGame_zmod (setup : ℕ → PMF zmodTran
     (k : ℕ → ℕ) (n : ℕ) :
     Game.succProbability
       (zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) n) = 1 := by
-  have hlaw : zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) n =
-      PMF.pure true := by
-    simp only [GroupActionFamily.csifishDirectProbGame, zmodCSIFiShImpersonator,
-      BitString.uniformList, pmf_norm, zmodCSIFiShVerify_eq_true, PMF.bind_const]
-  simp [Game.succProbability, hlaw]
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [GroupActionFamily.csifishDirectProbGame, zmodCSIFiShImpersonator,
+    BitString.uniformList]
+  exact zmodCSIFiShVerify_eq_true _ _ _ _
 
 /-- **Refutation of direct impersonation security on `zmodTranslationFamily`**: the PPT
 impersonator `zmodCSIFiShImpersonator k` succeeds with non-negligible probability `1`. -/
@@ -1459,13 +1450,10 @@ theorem succProbability_csifishEavesdropProbGame_zmod (setup : ℕ → PMF zmodT
     Game.succProbability
       (zmodTranslationFamily.csifishEavesdropProbGame setup k Q (zmodCSIFiShEavesdropper k) n) =
       1 := by
-  have hlaw :
-      zmodTranslationFamily.csifishEavesdropProbGame setup k Q (zmodCSIFiShEavesdropper k) n =
-        PMF.pure true := by
-    simp only [GroupActionFamily.csifishEavesdropProbGame, zmodCSIFiShEavesdropper,
-      zmodCSIFiShImpersonator, BitString.uniformList, pmf_norm, zmodCSIFiShVerify_eq_true,
-      PMF.bind_const]
-  simp [Game.succProbability, hlaw]
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [GroupActionFamily.csifishEavesdropProbGame, zmodCSIFiShEavesdropper,
+    zmodCSIFiShImpersonator, BitString.uniformList]
+  exact zmodCSIFiShVerify_eq_true _ _ _ _
 
 /-- **Refutation of eavesdropping impersonation security on `zmodTranslationFamily`**: the PPT
 eavesdropper `zmodCSIFiShEavesdropper k` succeeds with non-negligible probability `1`. -/

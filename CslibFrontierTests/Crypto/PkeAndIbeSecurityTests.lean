@@ -182,11 +182,10 @@ theorem isBlum_constBlumGen (n : ℕ) :
 -- interleaved-CCA secure.
 example {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     INDCPA (blumKeyGen gen) encrypt ∧ ¬ INDCCA2 (blumKeyGen gen) encrypt decryptOpt ∧
       ¬ INDCCA2Interleaved (blumKeyGen gen) encrypt decryptOpt :=
-  ⟨indcpa_blumGoldwasserMicali hblum hsize hQR, not_indcca2_blumGoldwasserMicali hblum,
+  ⟨indcpa_blumGoldwasserMicali hblum hQR, not_indcca2_blumGoldwasserMicali hblum,
     not_indcca2Interleaved_blumGoldwasserMicali hblum⟩
 
 -- The Blum hypothesis holds for the constant generator of `21`, where `flipAdversary` has
@@ -237,7 +236,7 @@ example (gen : ℕ → ProbComp ModulusDesc) (chooseWord : ℕ → List Bool →
         let keys ← textbookKeyGen gen n
         let bits ← chooseWord n keys.1
         let ct ← encryptWord n keys.1 bits
-        return decide (decryptWord keys.2 ct ≠ bits) :=
+        return decide (decryptWord keys.2 ct ≠ some bits) :=
   rfl
 
 example (d : ModulusDesc) (z : ℕ) (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) :

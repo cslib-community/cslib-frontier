@@ -1,0 +1,825 @@
+/-
+Copyright (c) 2026 Google LLC. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Rasoul Akhavan Mahdavi
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.RLWE.TFHE.CircuitBootstrapNoise
+public import CslibFrontier.Crypto.Computational.RLWE.TFHE.FullDomain
+public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.ShamirIndCPAD
+public import CslibFrontier.Init
+
+import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
+import CslibFrontier.Tactic.SuppCases
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+
+/-!
+# Single-Honest-Party Statistical Simulation for Shamir Threshold TFHE
+
+Formalizes adaptive `IND-CPA^D` statistical-simulation bounds, exact threshold decryption, and
+qualified-coalition threshold-necessity separation for 1-round `(k + 1)`-of-`N` Shamir threshold
+arbitrary-depth full-domain TFHE over `LWECiphertext n_lwe q` (prime `q`, `Odd q`, `k < N < q`,
+`0 < p`, `Nat.Coprime N! p`), completing the Shamir threshold `IND-CPA^D` family alongside
+`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/ShamirBGVIndCPAD.lean`,
+`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/ShamirBFVIndCPAD.lean`, and
+`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/ShamirCKKSIndCPAD.lean`. Background:
+Shamir secret sharing [Shamir1979], integer Lagrange denominator clearing [Shoup2000Threshold],
+threshold FHE decryption via noise smudging
+[AsharovJainLopezAltTromerVaikuntanathanWichs2012], TFHE programmable bootstrapping
+[ChillottiGamaGeorgievaIzabachene2016], RGSW external products [GentrySahaiWaters2013], and
+`IND-CPA^D` security [LiMicciancio2021].
+
+1. **Scalar 1-round Shamir LWE decryption and single-honest-party flooding**
+   (`shamirLWEPartial`, `shamirLWECombine`, `shamirTFHEDecrypt`, `tfheShamirDecPMF`,
+   `tfheShamirIdealDecPMF`, `tfheShamirDecPMF_exact`, `closeTo_tfheShamirDec_ideal`): shares each
+   coordinate of `binarySecret q s_in : Fin n_lwe → ZMod q` via `ThresholdFHE.shamirShare`, reuses
+   `ThresholdFHE.closeTo_shamirFlood_of_eq` at `d = 1, scale = 1` for `CloseTo` distance
+   `|lagrangeQuot N S h| * B_e / (2 * B_sm + 1)` (independent of `d`, `n_lwe`, and circuit depth,
+   with no wrap-around guard), and reuses `ThresholdFHE.shamirBfvDecrypt_correct` at `d = 1` for
+   exact `shamirTFHEDecrypt` recovery.
+2. **Arbitrary-depth full-domain TFHE `IND-CPA^D` scheme and bounds** (`ShamirTFHEParams`,
+   `ShamirTFHEPublicKey`, `ShamirTFHESecretKey`, `tfheShamirScheme`, `tfheShamirIdealDec`,
+   `tfheShamirScheme_dec_exact_and_closeTo_ideal`, `indCPADAdvantage_tfheShamirScheme_le`,
+   `indCPADAdvantage_tfheShamirScheme_le_factorial_sq`): reuses `FullDomainTFHEParams`,
+   `fullTorusLUT`, `TFHEFullDomainOp`, `tfheFullDomainEvalPlain`, `fullDomainTFHEEvalCt`,
+   `ValidFullDomainTFHEKeys`, `ValidFullDomainTFHEPair`, `validFullDomainTFHEPair_eval`,
+   `modulusSwitch_lweModSwitch_eq_of_budget`, and `add_sub_phase_wrap` from
+   `CslibFrontier/Crypto/Computational/RLWE/TFHE/FullDomain.lean` and
+   `exists_isCircuitBootKey_lweKsk_of_mem_support` from
+   `CslibFrontier/Crypto/Computational/RLWE/TFHE/CircuitBootstrapNoise.lean` (requiring no
+   `pfksMaskErrLaw` bound, guarding `pfksBodyErrLaw`'s matrix bound on `n_lwe ≠ 0 →`, and bounding
+   fresh noise by `P.maxErrBd`), clamping tracked
+   error by `P.maxErrBd = max P.freshErrBd P.pbsNoiseBound` across arbitrary depth and lifting into
+   `ThresholdFHE.indCPADAdvantage_option_le`.
+3. **Qualified-coalition threshold-necessity bound** (`tfheShamirQualifiedDistinguisher`,
+   `decQueryBounded_tfheShamirQualifiedDistinguisher`,
+   `indCPADAdvantage_tfheShamir_qualified_eq_one`): when `k + 1 ≤ C.card` and `m₀ ≠ m₁`,
+   reconstructs `N! • binarySecret q s_in` from `pk.corruptShares` and achieves exact
+   `indCPADAdvantage = 1` in `0` decryption queries for arbitrary `P.smudgeBd : ℕ`.
+
+## Scope
+
+* `indCPADAdvantage_tfheShamirScheme_le` and `indCPADAdvantage_tfheShamirScheme_le_factorial_sq`
+  are concrete statistical-simulation steps `Adv(A) ≤ Adv_sim(A) + 2 * q_D * δ`, not end-to-end
+  computational `IND-CPA^D` theorems. The `Option` tag is exposed in the clear; an end-to-end
+  computational bound further requires an `IsOraclePPT` witness and RLWE / circular-security
+  assumptions on `cbk`, `ksk`, and fresh LWE ciphertexts given corrupt shares.
+* Each decryption query returns `(comb, corrupt smudging coins on C ∩ P.S)` rather than individual
+  honest partial decryptions.
+* Encryption is symmetric-key under `binarySecret q s_in`; `keyGen` samples uniform binary `s_in`,
+  `S ← sRLWELaw`, uniform degree-`≤ k` Shamir randomness, `cbk ← circuitBootKeyLaw`, and
+  `ksk ← lweKskLaw`. Static semi-honest corruptions only; distributed key generation, active
+  security, and adaptive corruptions are out of scope.
+
+No `CslibFrontierResults/` entry is claimed.
+
+## Main definitions
+
+* `Cslib.Crypto.RLWE.ThresholdFHE.shamirLWEPartial`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.shamirLWECombine`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.shamirTFHEDecrypt`: 1-round `(k + 1)`-of-`N` Shamir threshold
+  LWE partial decryption, Lagrange combination, and `(N! ^ 2)⁻¹`-unscaled rounding.
+* `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirDecPMF`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirIdealDecPMF`: real and plaintext-only flooded Shamir
+  threshold TFHE decryption distributions.
+* `Cslib.Crypto.RLWE.ThresholdFHE.ShamirTFHEParams`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.ShamirTFHEPublicKey`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.ShamirTFHESecretKey`: parameters (extending
+  `TFHE.FullDomainTFHEParams` from `CslibFrontier/Crypto/Computational/RLWE/TFHE/FullDomain.lean`)
+  and keys, reusing `TFHE.fullTorusLUT`, `TFHE.TFHEFullDomainOp`, `TFHE.tfheFullDomainEvalPlain`,
+  `TFHE.fullDomainTFHEEvalCt`, `TFHE.ValidFullDomainTFHEKeys`, and `TFHE.ValidFullDomainTFHEPair`.
+* `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirScheme`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirIdealDec`: `ApproxHEScheme` and ideal simulator.
+* `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirQualifiedDistinguisher`: `0`-decryption-query
+  distinguisher witnessing threshold necessity when `k + 1 ≤ C.card`.
+
+## Main results
+
+* `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirDecPMF_exact`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.closeTo_tfheShamirDec_ideal`: exact `shamirTFHEDecrypt`
+  recovery and single-honest-party statistical simulation.
+* `Cslib.Crypto.RLWE.ThresholdFHE.tfheShamirScheme_dec_exact_and_closeTo_ideal`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.indCPADAdvantage_tfheShamirScheme_le`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.indCPADAdvantage_tfheShamirScheme_le_factorial_sq`: paired exact
+  decryption and flooding simulation, and adaptive `IND-CPA^D` statistical-simulation bounds
+  (reusing `TFHE.validFullDomainTFHEPair_eval`).
+* `Cslib.Crypto.RLWE.ThresholdFHE.decQueryBounded_tfheShamirQualifiedDistinguisher`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.indCPADAdvantage_tfheShamir_qualified_eq_one`: exact
+  qualified-coalition `IND-CPA^D` advantage `1` in `0` decryption queries for arbitrary
+  `P.smudgeBd : ℕ`.
+
+## References
+
+Background references only.
+
+* [A. Shamir, *How to Share a Secret*][Shamir1979], Communications of the ACM 22(11), 1979.
+* [V. Shoup, *Practical Threshold Signatures*][Shoup2000Threshold], EUROCRYPT 2000, LNCS 1807.
+* [G. Asharov, A. Jain, A. López-Alt, E. Tromer, V. Vaikuntanathan, and D. Wichs, *Multiparty
+  Computation with Low Communication, Computation and Interaction via Threshold
+  FHE*][AsharovJainLopezAltTromerVaikuntanathanWichs2012], EUROCRYPT 2012.
+* [I. Chillotti, N. Gama, M. Georgieva, and M. Izabachène, *Faster Fully Homomorphic Encryption:
+  Bootstrapping in Less Than 0.1 Seconds*][ChillottiGamaGeorgievaIzabachene2016], ASIACRYPT 2016.
+* [C. Gentry, A. Sahai, and B. Waters, *Homomorphic Encryption from Learning with Errors:
+  Conceptually-Simpler, Asymptotically-Faster, Attribute-Based*][GentrySahaiWaters2013], CRYPTO
+  2013.
+* [B. Li and D. Micciancio, *On the Security of Homomorphic Encryption on Approximate
+  Numbers*][LiMicciancio2021], EUROCRYPT 2021.
+-/
+
+public section
+
+namespace Cslib.Crypto.RLWE.ThresholdFHE
+
+open Cslib Cslib.Crypto.RLWE Cslib.Crypto.RLWE.TFHE
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Probability Cslib.Probability.PMF
+open scoped NNReal ENNReal
+
+/-! ### 1. Scalar 1-Round Shamir Threshold LWE Decryption and Flooding -/
+
+/-- Flooded partial decryption of a scalar LWE ciphertext under Shamir share `share` and integer
+smudging noise `e_sm`: `N! * (ct.mask ⬝ᵥ share) + e_sm` modulo `q`. -/
+@[expose] def shamirLWEPartial (N : ℕ) {n_lwe q : ℕ} (ct : LWECiphertext n_lwe q)
+    (share : Fin n_lwe → ZMod q) (e_sm : ℤ) : ZMod q :=
+  (Nat.factorial N : ZMod q) * (ct.mask ⬝ᵥ share) + (e_sm : ZMod q)
+
+/-- Denominator-cleared Lagrange combination of scalar LWE partial decryptions over `S`:
+`(N!) ^ 2 * ct.body - ∑ i ∈ S, lagrangeInt N S i * partials i` modulo `q`. -/
+@[expose] def shamirLWECombine (N : ℕ) {n_lwe q : ℕ} (S : Finset (Fin N))
+    (ct : LWECiphertext n_lwe q) (partials : Fin N → ZMod q) : ZMod q :=
+  ((Nat.factorial N ^ 2 : ℕ) : ZMod q) * ct.body -
+    ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) * partials i
+
+/-- Final threshold TFHE decryption: applies `ZMod.modulusSwitch p` to `comb` and multiplies by
+`((N!) ^ 2)⁻¹` modulo `p`. -/
+@[expose] def shamirTFHEDecrypt (p : ℕ) {N q : ℕ} (hcop : Nat.Coprime (Nat.factorial N) p)
+    (comb : ZMod q) : ZMod p :=
+  (((ZMod.unitOfCoprime (Nat.factorial N ^ 2) (hcop.pow_left 2))⁻¹ : (ZMod p)ˣ) : ZMod p) *
+    ZMod.modulusSwitch p comb
+
+private theorem sum_lagrangeInt_mul_share_dot {n_lwe q k N : ℕ} [Fact q.Prime]
+    (hkn : k < N) (hnq : N < q)
+    (r : Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq))
+    (s : Fin n_lwe → ZMod q) (S : Finset (Fin N)) (hS : k + 1 ≤ S.card)
+    (mask : Fin n_lwe → ZMod q) :
+    ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) *
+        (mask ⬝ᵥ (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs) =
+      (Nat.factorial N : ZMod q) * (mask ⬝ᵥ s) := by
+  simp only [dotProduct, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  have hrec := congrArg (fun poly => poly.coeffs j)
+    (sum_lagrangeInt_smul_shamirShare hkn hnq r (Negacyclic.ofCoeffs s) S hS)
+  simp only [Negacyclic.coeffs_sum, Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
+    smul_eq_mul] at hrec
+  calc ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) *
+          (mask j * (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs j)
+      = mask j * ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) *
+          (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs j := by
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun _ _ => by ring
+    _ = (Nat.factorial N : ZMod q) * (mask j * s j) := by
+        rw [hrec]
+        ring
+
+private theorem shamirLWECombine_eq {n_lwe q k N : ℕ} [Fact q.Prime]
+    (hkn : k < N) (hnq : N < q)
+    (r : Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq))
+    (s : Fin n_lwe → ZMod q) (S : Finset (Fin N)) (hS : k + 1 ≤ S.card)
+    (ct : LWECiphertext n_lwe q) (e_sm : Fin N → Negacyclic ℤ 1) :
+    shamirLWECombine N S ct (fun i => shamirLWEPartial N ct
+        (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs ((e_sm i).coeffs 0)) =
+      ((Nat.factorial N ^ 2 : ℕ) : ZMod q) * ct.phase s -
+        ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) * ((e_sm i).coeffs 0 : ZMod q) := by
+  have hrec := sum_lagrangeInt_mul_share_dot hkn hnq r s S hS ct.mask
+  unfold shamirLWECombine shamirLWEPartial LWECiphertext.phase
+  simp only [mul_add, Finset.sum_add_distrib]
+  have hmul : ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) *
+      ((Nat.factorial N : ZMod q) *
+        (ct.mask ⬝ᵥ (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs)) =
+      ((Nat.factorial N ^ 2 : ℕ) : ZMod q) * (ct.mask ⬝ᵥ s) := by
+    calc _ = (Nat.factorial N : ZMod q) * ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) *
+            (ct.mask ⬝ᵥ (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs) := by
+          rw [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun _ _ => by ring
+      _ = ((Nat.factorial N ^ 2 : ℕ) : ZMod q) * (ct.mask ⬝ᵥ s) := by
+          rw [hrec]
+          push_cast
+          ring
+  rw [hmul]
+  ring
+
+/-- Real flooded `(k + 1)`-of-`N` Shamir threshold TFHE decryption: draws independent uniform
+smudging noises from `polyUniformPMF 1 B_sm`, combines `S` via `shamirLWECombine` of
+`shamirLWEPartial`, and pairs the combined residue modulo `q` with corrupt coins on `C ∩ S`. -/
+@[expose] noncomputable def tfheShamirDecPMF {n_lwe q N : ℕ} (S C : Finset (Fin N)) (B_sm : ℕ)
+    (shares : Fin N → Fin n_lwe → ZMod q) (ct : LWECiphertext n_lwe q) :
+    PMF (ZMod q × ((i : ↥(C ∩ S)) → ℤ)) :=
+  (piFintype fun _ : Fin N => polyUniformPMF 1 B_sm).map fun e_sm =>
+    (shamirLWECombine N S ct fun i => shamirLWEPartial N ct (shares i) ((e_sm i).coeffs 0),
+      fun i => (e_sm i.val).coeffs 0)
+
+/-- Ideal plaintext-only flooded Shamir threshold TFHE decryption independent of shares and
+ciphertext error. -/
+@[expose] noncomputable def tfheShamirIdealDecPMF (p q : ℕ) {N : ℕ} (S C : Finset (Fin N))
+    (B_sm : ℕ) (m : ZMod p) : PMF (ZMod q × ((i : ↥(C ∩ S)) → ℤ)) :=
+  (piFintype fun _ : Fin N => polyUniformPMF 1 B_sm).map fun e_sm =>
+    (((Nat.factorial N ^ 2 : ℕ) : ZMod q) * ((m.val * (q / p) : ℕ) : ZMod q) -
+        ∑ i ∈ S, (ThresholdRSA.lagrangeInt N S i : ZMod q) * ((e_sm i).coeffs 0 : ZMod q),
+      fun i => (e_sm i.val).coeffs 0)
+
+private theorem intCast_mul_coeffs_one {R : Type*} [CommRing R] (z : ℤ) (p : Negacyclic R 1) :
+    ((z : Negacyclic R 1) * p).coeffs 0 = (z : R) * p.coeffs 0 := by
+  have hnat (n : ℕ) : (n : Negacyclic R 1).coeffs 0 = (n : R) := by
+    induction n with
+    | zero => simp [Negacyclic.coeffs_zero]
+    | succ n ih => simp [Nat.cast_succ, Negacyclic.coeffs_add, Negacyclic.coeffs_one, ih]
+  have hz : (z : Negacyclic R 1).coeffs 0 = (z : R) := by
+    cases z with
+    | ofNat n =>
+      rw [Int.ofNat_eq_natCast, Int.cast_natCast]
+      simpa only [Int.cast_natCast] using hnat n
+    | negSucc n =>
+      simpa only [Int.cast_negSucc, Negacyclic.coeffs_neg, Pi.neg_apply, Nat.cast_add,
+        Nat.cast_one] using congrArg Neg.neg (hnat (n + 1))
+  simp [Negacyclic.coeffs_mul, negacyclicMul, rotMatrix, Matrix.mulVec, dotProduct, hz]
+
+/-- Exact threshold TFHE plaintext recovery for every output supported by `tfheShamirDecPMF`,
+reusing `shamirBfvDecrypt_correct` at `d = 1`. -/
+theorem tfheShamirDecPMF_exact {n_lwe p q k N B_e B_sm : ℕ} [Fact q.Prime] [NeZero p]
+    (hkn : k < N) (hnq : N < q) (hcop : Nat.Coprime (Nat.factorial N) p)
+    (r : Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq))
+    (s : Fin n_lwe → ZMod q) (S C : Finset (Fin N)) (hS : k + 1 ≤ S.card)
+    (ct : LWECiphertext n_lwe q) (m : ZMod p) (e : ℤ)
+    (hphase : ct.phase s = ((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q))
+    (he : |e| ≤ (B_e : ℤ))
+    (hq : 2 * (p * (Nat.factorial N ^ 2 * B_e + S.card * Nat.factorial N ^ 2 * B_sm) +
+      (q % p) * (Nat.factorial N ^ 2 * (p - 1))) < q)
+    {comb : ZMod q} {coins : (i : ↥(C ∩ S)) → ℤ}
+    (hy : (comb, coins) ∈ (tfheShamirDecPMF S C B_sm
+      (fun i => (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs) ct).support) :
+    shamirTFHEDecrypt p hcop comb = m := by
+  supp_cases hy [tfheShamirDecPMF] with ⟨e_sm, hsm, hcomb, _⟩
+  let r0 : Fin 1 → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq) := fun _ _ => 0
+  let ct1 : Ciphertext 1 q := ⟨0, Negacyclic.ofCoeffs fun _ => ct.phase s⟩
+  let m1 : Negacyclic (ZMod p) 1 := Negacyclic.ofCoeffs fun _ => m
+  let e1 : Negacyclic ℤ 1 := Negacyclic.ofCoeffs fun _ => e
+  have hph1 : ct1.phase 0 = castPoly ((BFV.delta q p : ℤ) • BFV.plainLift m1 + e1) := by
+    ext j
+    fin_cases j
+    simp only [ct1, m1, e1, Ciphertext.phase, mul_zero, sub_zero, Negacyclic.coeffs_ofCoeffs,
+      hphase, Negacyclic.coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add,
+      Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, BFV.coeffs_plainLift,
+      BFV.delta, Nat.cast_mul, Int.cast_add, Int.cast_mul, Int.cast_natCast, mul_comm m.val]
+  have hbfv := shamirBfvDecrypt_correct hkn hnq hcop r0 0 S hS ct1 m1 e1 e_sm hph1
+    (fun j => by
+      fin_cases j
+      simpa [e1] using he)
+    (fun i _ l => (mem_support_polyUniformPMF 1 B_sm (e_sm i)).mp
+      ((mem_support_piFintype_iff _ _).mp hsm i) l) hq
+  have hval := congrArg (fun poly => poly.coeffs 0) hbfv
+  have hcomb1 : (shamirCombine S ct1 fun i =>
+      shamirPartial N 1 ct1 (shamirShare hkn hnq r0 0 i) (e_sm i)).coeffs 0 = comb := by
+    rw [shamirCombine_scaled_eq 1 hkn hnq r0 0 S hS ct1 e_sm, ← hcomb,
+      shamirLWECombine_eq hkn hnq r s S hS ct e_sm]
+    simp only [ct1, Ciphertext.phase, mul_zero, sub_zero, one_smul, Negacyclic.coeffs_sub,
+      Negacyclic.coeffs_sum, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply,
+      Finset.sum_apply, Negacyclic.coeffs_mapPoly, Int.coe_castRingHom,
+      zsmul_eq_mul, intCast_mul_coeffs_one, Int.cast_sum, Int.cast_mul, Int.cast_id,
+      smul_eq_mul]
+  simpa only [shamirBfvDecrypt, shamirTFHEDecrypt, BFV.decrypt, Negacyclic.coeffs_smul,
+    Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_ofCoeffs, Ciphertext.phase, mul_zero, sub_zero,
+    hcomb1, m1] using hval
+
+/-- Single-honest-party Shamir TFHE flooding: for any honest participant `h ∈ S \ C`, shifting only
+`e_sm h` absorbs `(N!) ^ 2 * e` exactly with `CloseTo` distance
+`|lagrangeQuot N S h| * B_e / (2 * B_sm + 1)` (independent of `d`, `n_lwe`, and depth, with no
+wrap-around guard). -/
+theorem closeTo_tfheShamirDec_ideal {n_lwe p q k N B_e B_sm : ℕ} [Fact q.Prime]
+    (hkn : k < N) (hnq : N < q)
+    (r : Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq))
+    (s : Fin n_lwe → ZMod q) (S C : Finset (Fin N)) (hS : k + 1 ≤ S.card)
+    (h : Fin N) (hhS : h ∈ S) (hhC : h ∉ C)
+    (ct : LWECiphertext n_lwe q) (m : ZMod p) (e : ℤ)
+    (hphase : ct.phase s = ((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q))
+    (he : |e| ≤ (B_e : ℤ)) :
+    CloseTo (tfheShamirDecPMF S C B_sm
+        (fun i => (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs) ct)
+      (tfheShamirIdealDecPMF p q S C B_sm m)
+      ((((lagrangeQuot N S h).natAbs * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0)) := by
+  have hbase := closeTo_shamirFlood_of_eq (B_sm := B_sm) S C h hhS hhC 1
+    (Negacyclic.ofCoeffs fun _ : Fin 1 => ((m.val * (q / p) : ℕ) : ℤ))
+    (Negacyclic.ofCoeffs fun _ : Fin 1 => e)
+    (fun l => by
+      fin_cases l
+      simpa using he)
+    (fun e_sm => shamirLWECombine N S ct fun i => shamirLWEPartial N ct
+      (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs ((e_sm i).coeffs 0))
+    (fun poly => (castPoly (q := q) poly).coeffs 0)
+    fun e_sm _ => by
+      rw [shamirLWECombine_eq hkn hnq r s S hS ct e_sm, hphase]
+      simp only [one_smul, Negacyclic.coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_sub,
+        Negacyclic.coeffs_add, Negacyclic.coeffs_sum, Pi.sub_apply, Pi.add_apply,
+        Finset.sum_apply, zsmul_eq_mul, intCast_mul_coeffs_one, Int.cast_sub, Int.cast_sum,
+        Int.cast_mul, Int.cast_add, Int.cast_natCast, Nat.cast_pow]
+      push_cast
+      ring
+  have hmapped := hbase.map fun x : ZMod q × ((i : ↥(C ∩ S)) → Negacyclic ℤ 1) =>
+    (x.1, fun i => (x.2 i).coeffs 0)
+  have hm_cast : (((↑(N.factorial ^ 2) : Negacyclic ℤ 1) *
+      Negacyclic.ofCoeffs fun _ : Fin 1 => ((m.val * (q / p) : ℕ) : ℤ)).coeffs 0 : ZMod q) =
+      ((N.factorial ^ 2 : ℕ) : ZMod q) * ((m.val * (q / p) : ℕ) : ZMod q) := by
+    rw [show (↑(N.factorial ^ 2) : Negacyclic ℤ 1) = ((N.factorial ^ 2 : ℕ) : ℤ) by simp,
+      intCast_mul_coeffs_one]
+    simp only [Int.cast_mul, Int.cast_natCast]
+  rw [show ((((lagrangeQuot N S h).natAbs * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0∞) =
+      (((((lagrangeQuot N S h).natAbs * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) by
+    rw [ENNReal.coe_div (by positivity)]]
+  simpa only [tfheShamirDecPMF, tfheShamirIdealDecPMF, PMF.map_comp, Function.comp_def, one_mul,
+    one_smul, Negacyclic.coeffs_sub, Negacyclic.coeffs_sum, Negacyclic.coeffs_smul,
+    Finset.sum_apply, Pi.sub_apply, Pi.smul_apply, Negacyclic.coeffs_mapPoly,
+    Int.coe_castRingHom, Negacyclic.coeffs_ofCoeffs, zsmul_eq_mul, intCast_mul_coeffs_one,
+    Int.cast_sub, Int.cast_mul, Int.cast_sum, Int.cast_natCast, Int.cast_id,
+    smul_eq_mul, hm_cast] using hmapped
+
+/-! ### 2. Arbitrary-Depth Full-Domain Shamir TFHE `IND-CPA^D` Scheme -/
+
+/-- Public parameters of the arbitrary-depth `(k + 1)`-of-`N` Shamir threshold full-domain TFHE
+scheme over `LWECiphertext n_lwe q` with plaintext modulus `p` and bootstrapping ring dimension
+`d`. No upper bound on `smudgeBd` is baked into the parameter record, so threshold-necessity
+bounds quantify over arbitrary `smudgeBd : ℕ`. -/
+structure ShamirTFHEParams (d p q k N n_lwe : ℕ) extends FullDomainTFHEParams d p q n_lwe where
+  /-- Threshold below the number of parties. -/
+  hkn : k < N
+  /-- Evaluation points `1, …, N` are nonzero modulo `q`. -/
+  hnq : N < q
+  /-- Coprimality `Nat.Coprime N! p` for inverting `(N!) ^ 2` (and `N!`) modulo `p`. -/
+  hcop : Nat.Coprime (Nat.factorial N) p
+  /-- Qualified participating decryption set. -/
+  S : Finset (Fin N)
+  /-- The participating set is qualified. -/
+  hS : k + 1 ≤ S.card
+  /-- Per-party uniform box smudging radius. -/
+  smudgeBd : ℕ
+
+/-- Public key view exposed to corrupt coalition `C`: corrupt Shamir shares of
+`binarySecret q s_in`, the circuit-bootstrapping key `cbk`, and the LWE key-switching key `ksk`. -/
+structure ShamirTFHEPublicKey {d p q k N n_lwe : ℕ}
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N)) where
+  /-- Coordinatewise Shamir shares held by the corrupt coalition `C`. -/
+  corruptShares : (i : C) → Fin n_lwe → ZMod q
+  /-- Circuit-bootstrapping evaluation key. -/
+  cbk : CircuitBootKey n_lwe d q P.ℓBr P.ℓPf
+  /-- LWE key-switching key mapping `S.coeffs` back to `binarySecret q s_in`. -/
+  ksk : LWEKeySwitchKey d n_lwe q P.ℓKs
+
+/-- Dealer secret key for `tfheShamirScheme`: binary LWE secret `sIn` and Shamir randomness `r`. -/
+structure ShamirTFHESecretKey {d p q k N n_lwe : ℕ} [Fact q.Prime]
+    (P : ShamirTFHEParams d p q k N n_lwe) where
+  /-- Binary LWE secret key. -/
+  sIn : Fin n_lwe → Bool
+  /-- Coordinatewise degree-`≤ k` Shamir polynomial randomness. -/
+  r : Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams P.hkn P.hnq)
+
+/-- Arbitrary-depth `(k + 1)`-of-`N` Shamir threshold full-domain TFHE `ApproxHEScheme` for
+corrupt coalition `C`. -/
+@[expose] noncomputable def tfheShamirScheme {d p q k N n_lwe : ℕ} [Fact q.Prime]
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N))
+    (sRLWELaw : PMF (Negacyclic ℤ d)) (encErrLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d) ×
+      (Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw : PMF ((Fin d → Fin P.ℓPf → Negacyclic ℤ d) ×
+      (Fin P.ℓPf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin P.ℓKs → ℤ)) :
+    ApproxHEScheme (Option (ZMod p)) (Option (LWECiphertext n_lwe q))
+      (ShamirTFHEPublicKey P C) (ShamirTFHESecretKey P) (TFHEFullDomainOp p)
+      (Option (ZMod q × ((i : ↥(C ∩ P.S)) → ℤ))) :=
+  haveI : NeZero q := ⟨P.hq_odd.pos.ne'⟩
+  { keyGen := (PMF.uniformOfFintype (Fin n_lwe → Bool)).bind fun s_in =>
+      sRLWELaw.bind fun S =>
+      (PMF.uniformOfFintype
+        (Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams P.hkn P.hnq))).bind fun r =>
+      (circuitBootKeyLaw P.bBr P.bPf (castPoly S) s_in bkErrLaw
+        pfksMaskErrLaw pfksBodyErrLaw).bind fun cbk =>
+      (lweKskLaw P.bKs (binarySecret q s_in) (castPoly S).coeffs kskErrLaw).map fun ksk =>
+        ⟨⟨fun i => (shamirShare P.hkn P.hnq r
+            (Negacyclic.ofCoeffs (binarySecret q s_in)) i.val).coeffs, cbk, ksk⟩, ⟨s_in, r⟩⟩
+    enc _ sk msg :=
+      match msg with
+      | none => PMF.pure none
+      | some m => (PMF.uniformOfFintype (Fin n_lwe → ZMod q)).bind fun a =>
+          encErrLaw.map fun (e : ℤ) =>
+            some (lweEncrypt (binarySecret q sk.sIn) a
+              (((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q)))
+    evalPlain := tfheFullDomainEvalPlain p
+    evalCt := fun pk => fullDomainTFHEEvalCt P.toFullDomainTFHEParams pk.cbk pk.ksk
+    dec sk ct :=
+      match ct with
+      | none => PMF.pure none
+      | some lct =>
+          (tfheShamirDecPMF P.S C P.smudgeBd
+            (fun i => (shamirShare P.hkn P.hnq sk.r
+              (Negacyclic.ofCoeffs (binarySecret q sk.sIn)) i).coeffs) lct).map some }
+
+/-- Plaintext-only ideal decryption simulator for `tfheShamirScheme`. -/
+@[expose] noncomputable def tfheShamirIdealDec {d p q k N n_lwe : ℕ}
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N))
+    (_pk : ShamirTFHEPublicKey P C) (msg : Option (ZMod p)) :
+    PMF (Option (ZMod q × ((i : ↥(C ∩ P.S)) → ℤ))) :=
+  match msg with
+  | none => PMF.pure none
+  | some m => (tfheShamirIdealDecPMF p q P.S C P.smudgeBd m).map some
+
+/-- Paired exact decryption and single-honest-party statistical simulation for
+`tfheShamirScheme.dec`. -/
+theorem tfheShamirScheme_dec_exact_and_closeTo_ideal {d p q k N n_lwe : ℕ} [Fact q.Prime]
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N))
+    (sRLWELaw : PMF (Negacyclic ℤ d)) (encErrLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d) ×
+      (Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw : PMF ((Fin d → Fin P.ℓPf → Negacyclic ℤ d) ×
+      (Fin P.ℓPf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin P.ℓKs → ℤ))
+    (pk : ShamirTFHEPublicKey P C) (sk : ShamirTFHESecretKey P)
+    (m : ZMod p) (lct : LWECiphertext n_lwe q) (e : ℤ)
+    (hph : lct.phase (binarySecret q sk.sIn) = ((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q))
+    (he : |e| ≤ (P.maxErrBd : ℤ))
+    (hdec : 2 * (p * (Nat.factorial N ^ 2 * P.maxErrBd +
+      P.S.card * Nat.factorial N ^ 2 * P.smudgeBd) +
+      (q % p) * (Nat.factorial N ^ 2 * (p - 1))) < q) :
+    (∀ out ∈ ((tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw
+        kskErrLaw).dec sk (some lct)).support,
+      ∃ comb coins, out = some (comb, coins) ∧ shamirTFHEDecrypt p P.hcop comb = m) ∧
+    (∀ h ∈ P.S, h ∉ C →
+      CloseTo ((tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw
+          kskErrLaw).dec sk (some lct))
+        (tfheShamirIdealDec P C pk (some m))
+        ((((lagrangeQuot N P.S h).natAbs * P.maxErrBd : ℕ) : ℝ≥0) /
+          (2 * P.smudgeBd + 1 : ℝ≥0))) := by
+  have : NeZero p := ⟨P.hp.ne'⟩
+  refine ⟨fun out hout => ?_, fun h hhS hhC => ?_⟩
+  · dsimp only [tfheShamirScheme] at hout
+    supp_cases hout with ⟨⟨comb, coins⟩, hy, rfl⟩
+    exact ⟨comb, coins, rfl, tfheShamirDecPMF_exact P.hkn P.hnq P.hcop sk.r
+      (binarySecret q sk.sIn) P.S C P.hS lct m e hph he hdec hy⟩
+  · exact (closeTo_tfheShamirDec_ideal P.hkn P.hnq sk.r (binarySecret q sk.sIn) P.S C P.hS h
+      hhS hhC lct m e hph he).map some
+
+/-- Adaptive `IND-CPA^D` statistical-simulation bound for `tfheShamirScheme` with honest
+participant `h ∈ P.S \ C`, independent of circuit depth, `d`, and `n_lwe`. -/
+theorem indCPADAdvantage_tfheShamirScheme_le {d p q k N n_lwe : ℕ} [Fact q.Prime]
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N)) (h : Fin N)
+    (hhS : h ∈ P.S) (hhC : h ∉ C)
+    (sRLWELaw : PMF (Negacyclic ℤ d)) (encErrLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d) ×
+      (Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw : PMF ((Fin d → Fin P.ℓPf → Negacyclic ℤ d) ×
+      (Fin P.ℓPf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin P.ℓKs → ℤ))
+    (hfresh : ∀ e ∈ encErrLaw.support, |e| ≤ (P.maxErrBd : ℤ))
+    (hbk : ∀ err ∈ bkErrLaw.support,
+      ∀ i j r, |(err.1 i j).coeffs r| ≤ P.brBd ∧ |(err.2 i j).coeffs r| ≤ P.brBd)
+    (hpb : ∀ err ∈ pfksBodyErrLaw.support,
+      (n_lwe ≠ 0 → ∀ i j r, |(err.1 i j).coeffs r| ≤ P.pfBd) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ P.pfBd)
+    (hks : ∀ err ∈ kskErrLaw.support, ∀ j r, |err j r| ≤ (P.ksBd : ℤ))
+    (A : INDCPADAdversary (Option (ZMod p)) (Option (LWECiphertext n_lwe q))
+      (ShamirTFHEPublicKey P C) (TFHEFullDomainOp p) (Option (ZMod q × ((i : ↥(C ∩ P.S)) → ℤ))))
+    {q_D : ℕ} (hq : DecQueryBounded A q_D) :
+    indCPADAdvantage (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw
+      pfksBodyErrLaw kskErrLaw) A ≤
+      indCPADSimAdvantage (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw
+        pfksBodyErrLaw kskErrLaw) (tfheShamirIdealDec P C) A +
+        2 * (q_D : ℝ≥0) *
+          ((((lagrangeQuot N P.S h).natAbs * P.maxErrBd : ℕ) : ℝ≥0) /
+            (2 * P.smudgeBd + 1 : ℝ≥0)) :=
+  indCPADAdvantage_option_le
+    (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw)
+    (tfheShamirIdealDec P C)
+    (fun pk sk => ValidFullDomainTFHEKeys P.toFullDomainTFHEParams pk.cbk pk.ksk sk.sIn)
+    (fun sk => ValidFullDomainTFHEPair P.toFullDomainTFHEParams sk.sIn) (fun _ => P.maxErrBd)
+    (lagrangeQuot N P.S h).natAbs P.maxErrBd (2 * P.smudgeBd + 1 : ℝ≥0)
+    (fun kp hkp => by
+      dsimp only [tfheShamirScheme] at hkp
+      supp_cases hkp with ⟨s_in, S, _, r, cbk, hcbkm, ksk, hkskm, rfl⟩
+      obtain ⟨e_br0, e_br1, _, em1, _, eb1, e_ksk, hcbk, hbm, _, hpm, hk, hkm⟩ :=
+        exists_isCircuitBootKey_lweKsk_of_mem_support s_in S hcbkm hkskm
+      have hbr := hbk (e_br0, e_br1) hbm
+      have hbd := hpb (em1, eb1) hpm
+      exact ⟨S, e_br0, e_br1, em1, eb1, e_ksk, hcbk.1, fun i j r => (hbr i j r).1,
+        fun i j r => (hbr i j r).2, hcbk.2.2, hbd.1, hbd.2, hk, hks e_ksk hkm⟩)
+    (fun _ => trivial) (fun _ _ h => h) (fun _ _ h => h) (fun _ _ => rfl)
+    (fun _ _ m _ _ hct => by
+      simp only [tfheShamirScheme, PMF.support_bind, PMF.support_map, Set.mem_iUnion,
+        Set.mem_image, exists_prop] at hct
+      obtain ⟨a, -, e, he, rfl⟩ := hct
+      exact ⟨e, phase_lweEncrypt _ _ _, hfresh e he⟩)
+    (fun _ _ op ms cts hpk h =>
+      validFullDomainTFHEPair_eval P.toFullDomainTFHEParams hpk op ms cts h)
+    (fun _ _ => CloseTo.refl _)
+    (fun pk sk m ct _ hvp => by
+      obtain ⟨e, hph, he⟩ := hvp
+      have hclose := (closeTo_tfheShamirDec_ideal (B_sm := P.smudgeBd) P.hkn P.hnq sk.r
+        (binarySecret q sk.sIn) P.S C P.hS h hhS hhC ct m e hph he).map some
+      dsimp only [tfheShamirScheme, tfheShamirIdealDec]
+      change CloseTo _ _ ((((lagrangeQuot N P.S h).natAbs * P.maxErrBd : ℕ) : ℝ≥0) /
+        (2 * P.smudgeBd + 1 : ℝ≥0) : ℝ≥0)
+      rw [ENNReal.coe_div (by positivity)]
+      simpa only [ENNReal.coe_natCast, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_ofNat,
+        ENNReal.coe_one] using hclose)
+    (fun _ => le_rfl) A hq
+
+/-- Pivot-free `(N!) ^ 2` corollary of `indCPADAdvantage_tfheShamirScheme_le` whenever
+`¬ P.S ⊆ C`. -/
+theorem indCPADAdvantage_tfheShamirScheme_le_factorial_sq {d p q k N n_lwe : ℕ} [Fact q.Prime]
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N)) (hSC : ¬ P.S ⊆ C)
+    (sRLWELaw : PMF (Negacyclic ℤ d)) (encErrLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d) ×
+      (Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw : PMF ((Fin d → Fin P.ℓPf → Negacyclic ℤ d) ×
+      (Fin P.ℓPf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin P.ℓKs → ℤ))
+    (hfresh : ∀ e ∈ encErrLaw.support, |e| ≤ (P.maxErrBd : ℤ))
+    (hbk : ∀ err ∈ bkErrLaw.support,
+      ∀ i j r, |(err.1 i j).coeffs r| ≤ P.brBd ∧ |(err.2 i j).coeffs r| ≤ P.brBd)
+    (hpb : ∀ err ∈ pfksBodyErrLaw.support,
+      (n_lwe ≠ 0 → ∀ i j r, |(err.1 i j).coeffs r| ≤ P.pfBd) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ P.pfBd)
+    (hks : ∀ err ∈ kskErrLaw.support, ∀ j r, |err j r| ≤ (P.ksBd : ℤ))
+    (A : INDCPADAdversary (Option (ZMod p)) (Option (LWECiphertext n_lwe q))
+      (ShamirTFHEPublicKey P C) (TFHEFullDomainOp p) (Option (ZMod q × ((i : ↥(C ∩ P.S)) → ℤ))))
+    {q_D : ℕ} (hq : DecQueryBounded A q_D) :
+    indCPADAdvantage (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw
+      pfksBodyErrLaw kskErrLaw) A ≤
+      indCPADSimAdvantage (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw
+        pfksBodyErrLaw kskErrLaw) (tfheShamirIdealDec P C) A +
+        2 * (q_D : ℝ≥0) *
+          (((Nat.factorial N ^ 2 * P.maxErrBd : ℕ) : ℝ≥0) / (2 * P.smudgeBd + 1 : ℝ≥0)) := by
+  obtain ⟨h, hh⟩ := Finset.sdiff_nonempty.mpr hSC
+  obtain ⟨hhS, hhC⟩ := Finset.mem_sdiff.mp hh
+  have hle : (lagrangeQuot N P.S h).natAbs * P.maxErrBd ≤ Nat.factorial N ^ 2 * P.maxErrBd := by
+    simpa only [one_mul] using lagrangeQuot_coeff_bound_le (d := 1) P.S h
+  exact (indCPADAdvantage_tfheShamirScheme_le P C h hhS hhC sRLWELaw encErrLaw bkErrLaw
+    pfksMaskErrLaw pfksBodyErrLaw kskErrLaw hfresh hbk hpb hks A hq).trans
+    (add_le_add_right (mul_le_mul_right (div_le_div_of_nonneg_right
+      (Nat.cast_le.mpr hle) zero_le) _) _)
+
+/-! ### 3. Qualified-Coalition Threshold-Necessity Bound -/
+
+/-- `0`-decryption-query distinguisher for a qualified corrupt coalition `C`: reconstructs
+`N! • binarySecret q s_in` from `pk.corruptShares`, queries `Enc(some m₀, some m₁)`, applies
+`(N!)⁻¹ * ZMod.modulusSwitch p` to the `N!`-scaled phase, and checks equality with `m₁`. -/
+@[expose] def tfheShamirQualifiedDistinguisher {d p q k N n_lwe : ℕ}
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N)) (m₀ m₁ : ZMod p) :
+    INDCPADAdversary (Option (ZMod p)) (Option (LWECiphertext n_lwe q))
+      (ShamirTFHEPublicKey P C) (TFHEFullDomainOp p) (Option (ZMod q × ((i : ↥(C ∩ P.S)) → ℤ))) :=
+  optionEncDistinguisher (fun pk c =>
+    let s_rec : Fin n_lwe → ZMod q := fun j =>
+      ∑ i : C, (ThresholdRSA.lagrangeInt N C i.val : ZMod q) * pk.corruptShares i j
+    let ph := (Nat.factorial N : ZMod q) * c.body - c.mask ⬝ᵥ s_rec
+    (((ZMod.unitOfCoprime (Nat.factorial N) P.hcop)⁻¹ : (ZMod p)ˣ) : ZMod p) *
+      ZMod.modulusSwitch p ph) m₀ m₁ m₁
+
+/-- `tfheShamirQualifiedDistinguisher` makes no decryption queries. -/
+theorem decQueryBounded_tfheShamirQualifiedDistinguisher {d p q k N n_lwe : ℕ}
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N)) (m₀ m₁ : ZMod p) :
+    DecQueryBounded (tfheShamirQualifiedDistinguisher P C m₀ m₁) 0 :=
+  decQueryBounded_optionEncDistinguisher _ m₀ m₁ m₁
+
+private theorem dot_lagrangeInt_share_eq {n_lwe q k N : ℕ} [Fact q.Prime]
+    (hkn : k < N) (hnq : N < q)
+    (r : Fin n_lwe → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq))
+    (s : Fin n_lwe → ZMod q) (C : Finset (Fin N)) (hC : k + 1 ≤ C.card)
+    (a : Fin n_lwe → ZMod q) :
+    a ⬝ᵥ (fun j => ∑ i : C, (ThresholdRSA.lagrangeInt N C i.val : ZMod q) *
+        (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i.val).coeffs j) =
+      (Nat.factorial N : ZMod q) * (a ⬝ᵥ s) := by
+  rw [← sum_lagrangeInt_mul_share_dot hkn hnq r s C hC a]
+  trans ∑ j, ∑ i ∈ C, (ThresholdRSA.lagrangeInt N C i : ZMod q) * (a j *
+      (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs j)
+  · exact Finset.sum_congr rfl fun j _ => by
+      rw [Finset.mul_sum, Finset.sum_coe_sort C (fun i => a j *
+        ((ThresholdRSA.lagrangeInt N C i : ZMod q) *
+          (shamirShare hkn hnq r (Negacyclic.ofCoeffs s) i).coeffs j))]
+      exact Finset.sum_congr rfl fun _ _ => by ring
+  · rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => by simp only [dotProduct, Finset.mul_sum]
+
+/-- Qualified-coalition threshold-necessity bound: when `k + 1 ≤ C.card` and `m₀ ≠ m₁`,
+`tfheShamirQualifiedDistinguisher` wins `IND-CPA^D` against `tfheShamirScheme` with exact
+advantage `1` in `0` decryption queries for arbitrary `P.smudgeBd : ℕ`. -/
+theorem indCPADAdvantage_tfheShamir_qualified_eq_one {d p q k N n_lwe : ℕ} [Fact q.Prime]
+    (P : ShamirTFHEParams d p q k N n_lwe) (C : Finset (Fin N)) (hC : k + 1 ≤ C.card)
+    (sRLWELaw : PMF (Negacyclic ℤ d)) (encErrLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d) ×
+      (Fin n_lwe → Fin P.ℓBr → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw : PMF ((Fin d → Fin P.ℓPf → Negacyclic ℤ d) ×
+      (Fin P.ℓPf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin P.ℓKs → ℤ))
+    (hfresh : ∀ e ∈ encErrLaw.support, |e| ≤ (P.freshErrBd : ℤ))
+    (hfresh_dec : 2 * Nat.factorial N * (p * P.freshErrBd + (p - 1) * (q % p)) < q)
+    (m₀ m₁ : ZMod p) (hne : m₀ ≠ m₁) :
+    indCPADAdvantage (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw
+      pfksBodyErrLaw kskErrLaw) (tfheShamirQualifiedDistinguisher P C m₀ m₁) = 1 := by
+  have : NeZero p := ⟨P.hp.ne'⟩
+  refine indCPADAdvantage_optionEncDistinguisher_eq_one
+    (tfheShamirScheme P C sRLWELaw encErrLaw bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw)
+    _ id m₀ m₁ hne fun kp hkp m _ ct hct => ?_
+  dsimp only [tfheShamirScheme] at hkp hct
+  supp_cases hkp with ⟨s_in, S, _, r, cbk, _, ksk, _, rfl⟩
+  simp only [PMF.support_bind, PMF.support_map, Set.mem_iUnion, Set.mem_image,
+    exists_prop] at hct
+  obtain ⟨a, -, e, he, rfl⟩ := hct
+  have hph : (Nat.factorial N : ZMod q) * (lweEncrypt (binarySecret q s_in) a
+      (((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q))).body - a ⬝ᵥ (fun j => ∑ i : C,
+        (ThresholdRSA.lagrangeInt N C i.val : ZMod q) * (shamirShare P.hkn P.hnq r
+          (Negacyclic.ofCoeffs (binarySecret q s_in)) i.val).coeffs j) =
+      ((((q / p : ℕ) : ℤ) * (Nat.factorial N * m.val : ℕ) +
+        (Nat.factorial N : ℤ) * e : ℤ) : ZMod q) := by
+    rw [dot_lagrangeInt_share_eq P.hkn P.hnq r (binarySecret q s_in) C hC a, ← mul_sub,
+      show (lweEncrypt (binarySecret q s_in) a
+        (((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q))).body - a ⬝ᵥ binarySecret q s_in =
+        (((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q)) from phase_lweEncrypt _ a _]
+    simp only [Int.cast_add, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
+    ring
+  have hms := ZMod.modulusSwitch_scale_add_eq (Q := q) (q := p)
+    (B_M := Nat.factorial N * (p - 1)) (B_e := Nat.factorial N * P.freshErrBd)
+    (M := (Nat.factorial N * m.val : ℕ)) (e := (Nat.factorial N : ℤ) * e)
+    (by exact_mod_cast Nat.mul_le_mul_left _ (Nat.le_pred_of_lt (ZMod.val_lt m)))
+    (by simpa only [abs_mul, Int.abs_natCast, Nat.cast_mul] using
+      mul_le_mul_of_nonneg_left (hfresh e he) (Int.natCast_nonneg _))
+    (by linarith [show 2 * (p * (Nat.factorial N * P.freshErrBd) +
+        (q % p) * (Nat.factorial N * (p - 1))) =
+        2 * Nat.factorial N * (p * P.freshErrBd + (p - 1) * (q % p)) by ring])
+  refine ⟨_, rfl, ?_⟩
+  dsimp only [id_eq]
+  rw [show (lweEncrypt (binarySecret q s_in) a
+      (((m.val * (q / p) : ℕ) : ZMod q) + (e : ZMod q))).mask = a from rfl, hph, hms,
+    show (((Nat.factorial N * m.val : ℕ) : ℤ) : ZMod p) =
+      (Nat.factorial N : ZMod p) * m by simp [Nat.cast_mul], ← mul_assoc,
+    show (((ZMod.unitOfCoprime (Nat.factorial N) P.hcop)⁻¹ : (ZMod p)ˣ) : ZMod p) *
+      (Nat.factorial N : ZMod p) = 1 from by
+        exact_mod_cast (ZMod.unitOfCoprime (Nat.factorial N) P.hcop).inv_val, one_mul]
+
+/-! ### 4. Concrete Non-Degenerate and Boundary Witnesses -/
+
+private theorem witTFHEPrime : Nat.Prime 2147483647 :=
+  let cert : List Cslib.Pratt.Step :=
+    [⟨2, 1, []⟩, ⟨3, 2, [2]⟩, ⟨5, 2, [2, 2]⟩, ⟨7, 3, [2, 3]⟩, ⟨11, 2, [2, 5]⟩,
+      ⟨31, 3, [2, 3, 5]⟩, ⟨151, 6, [2, 3, 5, 5]⟩, ⟨331, 3, [2, 3, 5, 11]⟩,
+      ⟨2147483647, 7, [2, 3, 3, 7, 11, 31, 151, 331]⟩]
+  Cslib.Pratt.prime_of_certifies (cert := cert) (by decide +kernel)
+
+private def shamirTFHEWitParams (B_sm : ℕ) : ShamirTFHEParams 6 3 2147483647 1 2 1 where
+  hd := by norm_num
+  hp := by norm_num
+  hq_odd := ⟨1073741823, by norm_num⟩
+  hkn := by norm_num
+  hnq := by norm_num
+  hcop := by norm_num [Nat.factorial]
+  bBr := 1
+  ℓBr := 31
+  bKs := 1
+  ℓKs := 31
+  bPf := 1
+  ℓPf := 31
+  bOut := 1
+  ℓOut := 31
+  q_le_br := by norm_num
+  q_le_ks := by norm_num
+  q_le_pf := by norm_num
+  q_le_out := by norm_num
+  S := {0, 1}
+  hS := by decide
+  secretSBd := 1
+  brBd := 1
+  ksBd := 1
+  pfBd := 1
+  freshErrBd := 1
+  smudgeBd := B_sm
+  signMargin := by
+    norm_num [TFHE.pbsNoiseBound]
+  pbsFlatBudget := by
+    norm_num [fullDomainPBSNoiseBound, circuitBootNoiseBound, TFHE.pbsNoiseBound]
+
+private noncomputable def witTFHECoin : PMF ℤ :=
+  (PMF.uniformOfFintype Bool).map fun b => if b then 1 else -1
+
+private theorem witTFHECoin_supp {e : ℤ} (he : e ∈ witTFHECoin.support) : |e| ≤ (1 : ℤ) := by
+  obtain ⟨b, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
+  cases b <;> decide
+
+private noncomputable def witTFHEBkLaw :=
+  bkErrLawOfCoeff (n := 1) (d := 6) (ℓ := 31) (fun b : Bool => if b then 1 else -1)
+    fun _ _ => PMF.uniformOfFintype Bool
+
+private noncomputable def witTFHEPfksLaw :=
+  pfksErrLawOfCoeff (n := 6) (d := 6) (ℓ := 31) (fun b : Bool => if b then 1 else -1)
+    fun _ => PMF.uniformOfFintype Bool
+
+private noncomputable def witTFHEKskLaw : PMF (Fin 6 → Fin 31 → ℤ) :=
+  (PMF.pi fun _ : Fin 6 × Fin 31 => PMF.uniformOfFintype Bool).map
+    fun ω j r => if ω (j, r) then 1 else -1
+
+private theorem witTFHEBk_supp {err} (herr : err ∈ witTFHEBkLaw.support) :
+    ∀ i j r, |(err.1 i j).coeffs r| ≤ (1 : ℕ) ∧ |(err.2 i j).coeffs r| ≤ (1 : ℕ) := by
+  obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp herr
+  intro i j r
+  exact ⟨by cases h : ω i ⟨false, j, r⟩ <;> simp [rgswErrPoly₀, h],
+    by cases h : ω i ⟨true, j, r⟩ <;> simp [rgswErrPoly₁, h]⟩
+
+private theorem witTFHEPfks_supp {err} (herr : err ∈ witTFHEPfksLaw.support) :
+    (∀ i j r, |(err.1 i j).coeffs r| ≤ (1 : ℕ)) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ (1 : ℕ) := by
+  obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp herr
+  exact ⟨fun i j r => by cases h : ω (i.castSucc, j, r) <;> simp [h],
+    fun j r => by
+      change |if ω (Fin.last 6, j, r) then (1 : ℤ) else -1| ≤ 1
+      cases h : ω (Fin.last 6, j, r) <;> simp⟩
+
+private theorem witTFHEKsk_supp {err} (herr : err ∈ witTFHEKskLaw.support) :
+    ∀ j r, |err j r| ≤ (1 : ℤ) := by
+  obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp herr
+  exact fun j r => by cases h : ω (j, r) <;> simp [h]
+
+-- Witness W1a: 2-party (`N = 2, k = 1, C = {0}, S = {0, 1}, p = 3, d = 6, n_lwe = 1`, Mersenne
+-- prime `q = 2 ^ 31 - 1`, `b = 1, ℓ = 31`, `B = 1`, `B_sm = 10 ^ 7`) with fair `±1` coin noise,
+-- verifying the exact decoding budget, `1`-query slack `< 1 / 20`, and `indCPADAdvantage` bound.
+private example
+    (A : INDCPADAdversary (Option (ZMod 3)) (Option (LWECiphertext 1 2147483647))
+      (ShamirTFHEPublicKey (shamirTFHEWitParams 10000000) {0}) (TFHEFullDomainOp 3)
+      (Option (ZMod 2147483647 ×
+        ((i : ↥(({0} : Finset (Fin 2)) ∩ (shamirTFHEWitParams 10000000).S)) → ℤ))))
+    (hA : DecQueryBounded A 1) :
+    letI : Fact (Nat.Prime 2147483647) := ⟨witTFHEPrime⟩
+    let P := shamirTFHEWitParams 10000000
+    let sLaw := polyUniformPMF 6 1
+    let sch := tfheShamirScheme P {0} sLaw witTFHECoin witTFHEBkLaw witTFHEPfksLaw witTFHEPfksLaw
+      witTFHEKskLaw
+    2 * (3 * (Nat.factorial 2 ^ 2 * P.maxErrBd +
+        P.S.card * Nat.factorial 2 ^ 2 * P.smudgeBd) +
+        (2147483647 % 3) * (Nat.factorial 2 ^ 2 * (3 - 1))) < 2147483647 ∧
+    indCPADAdvantage sch A ≤
+      indCPADSimAdvantage sch (tfheShamirIdealDec P {0}) A +
+        2 * ((1 : ℕ) : ℝ≥0) * ((((lagrangeQuot 2 P.S 1).natAbs * P.maxErrBd : ℕ) : ℝ≥0) /
+          (2 * P.smudgeBd + 1 : ℝ≥0)) ∧
+    2 * ((1 : ℕ) : ℝ≥0) * ((((lagrangeQuot 2 P.S 1).natAbs * P.maxErrBd : ℕ) : ℝ≥0) /
+      (2 * P.smudgeBd + 1 : ℝ≥0)) < 1 / 20 := by
+  have : Fact (Nat.Prime 2147483647) := ⟨witTFHEPrime⟩
+  intro P sLaw sch
+  have hq_val : (lagrangeQuot 2 ({0, 1} : Finset (Fin 2)) 1).natAbs = 2 := by decide
+  refine ⟨by norm_num [P, shamirTFHEWitParams, FullDomainTFHEParams.maxErrBd,
+        FullDomainTFHEParams.pbsNoiseBound, fullDomainPBSNoiseBound, circuitBootNoiseBound,
+        TFHE.pbsNoiseBound, Nat.factorial],
+    indCPADAdvantage_tfheShamirScheme_le P {0} 1 (by decide) (by decide) sLaw witTFHECoin
+      witTFHEBkLaw witTFHEPfksLaw witTFHEPfksLaw witTFHEKskLaw
+      (fun _ he => (witTFHECoin_supp he).trans (Int.ofNat_le.mpr (le_max_left _ _)))
+      (fun _ => witTFHEBk_supp)
+      (fun _ herr => ⟨fun _ => (witTFHEPfks_supp herr).1, (witTFHEPfks_supp herr).2⟩)
+      (fun _ => witTFHEKsk_supp) A hA,
+    by norm_num [P, shamirTFHEWitParams, hq_val, FullDomainTFHEParams.maxErrBd,
+        FullDomainTFHEParams.pbsNoiseBound, fullDomainPBSNoiseBound, circuitBootNoiseBound,
+        TFHE.pbsNoiseBound]⟩
+
+-- Witness W1b: Closed qualified-coalition witness (`C = {0, 1}, m₀ = 0, m₁ = 1`) proving exact
+-- `indCPADAdvantage = 1` in `0` decryption queries for arbitrary `B_sm : ℕ`.
+private example :
+    letI : Fact (Nat.Prime 2147483647) := ⟨witTFHEPrime⟩
+    ∀ B_sm : ℕ,
+      let P := shamirTFHEWitParams B_sm
+      let sLaw := polyUniformPMF 6 1
+      let sch := tfheShamirScheme P {0, 1} sLaw witTFHECoin witTFHEBkLaw witTFHEPfksLaw
+        witTFHEPfksLaw witTFHEKskLaw
+      indCPADAdvantage sch (tfheShamirQualifiedDistinguisher P {0, 1} 0 1) = 1 := by
+  have : Fact (Nat.Prime 2147483647) := ⟨witTFHEPrime⟩
+  intro B_sm
+  exact indCPADAdvantage_tfheShamir_qualified_eq_one (shamirTFHEWitParams B_sm) {0, 1} (by decide)
+    (polyUniformPMF 6 1) witTFHECoin witTFHEBkLaw witTFHEPfksLaw witTFHEPfksLaw witTFHEKskLaw
+    (fun _ => witTFHECoin_supp) (by norm_num [shamirTFHEWitParams, Nat.factorial]) 0 1 (by decide)
+
+-- Witness W2: Closed boundary witness (`C = ∅`, `C ∩ S = ∅`, `q_D = 0`).
+private example :
+    letI : Fact (Nat.Prime 2147483647) := ⟨witTFHEPrime⟩
+    let P := shamirTFHEWitParams 10000000
+    let sLaw := polyUniformPMF 6 1
+    let sch := tfheShamirScheme P ∅ sLaw witTFHECoin witTFHEBkLaw witTFHEPfksLaw witTFHEPfksLaw
+      witTFHEKskLaw
+    let A : INDCPADAdversary (Option (ZMod 3)) (Option (LWECiphertext 1 2147483647))
+        (ShamirTFHEPublicKey P ∅) (TFHEFullDomainOp 3)
+        (Option (ZMod 2147483647 × ((i : ↥((∅ : Finset (Fin 2)) ∩ P.S)) → ℤ))) :=
+      fun _ => pure true
+    indCPADAdvantage sch A ≤ indCPADSimAdvantage sch (tfheShamirIdealDec P ∅) A + 0 := by
+  have : Fact (Nat.Prime 2147483647) := ⟨witTFHEPrime⟩
+  intro P sLaw sch A
+  have hq : DecQueryBounded A 0 := fun _ => OracleComp.IsCostBounded.pure true 0
+  simpa only [Nat.cast_zero, mul_zero, zero_mul] using
+    indCPADAdvantage_tfheShamirScheme_le_factorial_sq P ∅ (by decide) sLaw witTFHECoin
+      witTFHEBkLaw witTFHEPfksLaw witTFHEPfksLaw witTFHEKskLaw
+      (fun _ he => (witTFHECoin_supp he).trans (Int.ofNat_le.mpr (le_max_left _ _)))
+      (fun _ => witTFHEBk_supp)
+      (fun _ herr => ⟨fun _ => (witTFHEPfks_supp herr).1, (witTFHEPfks_supp herr).2⟩)
+      (fun _ => witTFHEKsk_supp) A hq
+
+end Cslib.Crypto.RLWE.ThresholdFHE

@@ -49,6 +49,12 @@ requires the concatenations `u w' v` and `z₁ w` to be defined (p. 518). The ou
 * `Channel.IsUniformlySynchronousLeOmega.hasSynchronizingPairsLeOmega`,
   `Channel.HasSynchronizingPairsLeOmega.isUniformlySynchronousLeOmega`,
   `Channel.exists_isUniformlySynchronousLeOmega_iff`: Theorem 4.3, `η = ≤ω`.
+* `Channel.isAdmissibleForTail_fin_iff`: with a finite last factor, `IsAdmissibleForTail` is the
+  admissibility `IsAdmissibleFor` used for `η = *`.
+* `Channel.IsUniformlySynchronousLeOmega.isUniformlySynchronous` (original): under `𝒫₀`, uniform
+  `(γ, ≤ω)`-synchronization implies uniform `(γ, *)`-synchronization with the same delay; for
+  the noiseless channel it gives the usual notion
+  (`Channel.isUniformlySynchronous_of_isUniformlySynchronousLeOmega_noiseless`).
 
 ## References
 
@@ -140,10 +146,6 @@ def HasSynchronizingPairsLeOmega [Inhabited α] (K : Set (List α)) (n : ℕ) : 
 variable {γ}
 
 /-! ### Word schemata and messages -/
-
-private theorem fin_append_fin_append (a b : List α) (t : WordSchema α) :
-    WordSchema.fin a ++ (WordSchema.fin b ++ t) = WordSchema.fin (a ++ b) ++ t := by
-  cases t <;> simp
 
 private theorem fin_append_cancel {a : List α} {x y : WordSchema α}
     (h : WordSchema.fin a ++ x = WordSchema.fin a ++ y) : x = y := by
@@ -272,6 +274,84 @@ theorem isAdmissibleForTail_three_of {a b p q : List α} {c r : WordSchema α}
     · simpa using hbc
     · simpa using hc
 
+/-! ### Finite last factors and the `η = *` notions -/
+
+private theorem take_drop_append_singleton_of_le {β : Type*} {L : List β} {a : β} {s p : ℕ}
+    (h : s + p ≤ L.length) : ((L ++ [a]).drop s).take p = (L.drop s).take p := by
+  rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
+
+private theorem take_drop_append_singleton_eq {β : Type*} {L : List β} {a : β} {s p : ℕ}
+    (hp : 0 < p) (h : s + p = L.length + 1) :
+    ((L ++ [a]).drop s).take p = L.drop s ++ [a] := by
+  rw [List.drop_append_of_le_length (by omega), List.take_of_length_le (by simp; omega)]
+
+/-- With a finite last factor, `IsAdmissibleForTail` is the admissibility `IsAdmissibleFor` of
+finite factorizations used for `η = *`. -/
+theorem isAdmissibleForTail_fin_iff [Inhabited α] {xs ws : List (List α)} {v z : List α} :
+    γ.IsAdmissibleForTail xs (.fin v) ws (.fin z) ↔
+      γ.IsAdmissibleFor (xs ++ [v]) (ws ++ [z]) := by
+  simp only [IsAdmissibleForTail, IsAdmissibleFor, IsAdmissible, WordSchema.fin_append_fin,
+    List.flatten_append, List.flatten_singleton, WordSchema.SameIndex, List.length_append,
+    List.length_singleton]
+  constructor
+  · rintro ⟨hout, hlen, hb⟩
+    refine ⟨hout, by omega, fun n n' hn s p hp => ?_⟩
+    rcases p with _ | p
+    · exact hp.elim
+    obtain ⟨hp, hsp⟩ := hp
+    simp only [List.length_append, List.length_singleton] at hsp
+    obtain ⟨hin, hsuf⟩ := hb n n' hn
+    simp only [WordSchema.segment, WordSchema.flatten]
+    rcases Nat.lt_or_ge (s + p) (ws.length + 1) with h | h
+    · rw [take_drop_append_singleton_of_le (by omega), take_drop_append_singleton_of_le (by omega)]
+      exact hin s p hp (by omega)
+    · rw [take_drop_append_singleton_eq (by omega) (by omega),
+        take_drop_append_singleton_eq (by omega) (by omega)]
+      simpa using hsuf s (by omega)
+  · rintro ⟨hout, hlen, hb⟩
+    refine ⟨hout, by omega, fun n n' hn => ⟨fun s p hp hsp => ?_, fun s hs => ?_⟩⟩
+    · have := hb n n' hn s (some p) ⟨hp, by simp; omega⟩
+      simp only [WordSchema.segment, WordSchema.flatten] at this
+      rwa [take_drop_append_singleton_of_le (by omega),
+        take_drop_append_singleton_of_le (by omega)] at this
+    · have := hb n n' hn s (some (ws.length + 1 - s)) ⟨by omega, by simp; omega⟩
+      simp only [WordSchema.segment, WordSchema.flatten] at this
+      rw [take_drop_append_singleton_eq (by omega) (by omega),
+        take_drop_append_singleton_eq (by omega) (by omega)] at this
+      simpa using this
+
+private theorem fin_mem_finMessages_of_mem_union [Inhabited α] {K : Set (List α)} {x : List α}
+    (h : WordSchema.fin x ∈ finMessages K ∪ omegaMessages K) :
+    WordSchema.fin x ∈ finMessages K := by
+  rcases h with h | ⟨ls, -, h⟩
+  · exact h
+  · cases h
+
+/-- For a channel with property `𝒫₀`, uniform `(γ, ≤ω)`-synchronization with delay `n` implies
+uniform `(γ, *)`-synchronization with delay `n`: on finite outputs, `𝒫₀` makes `z₂` finite.
+Original; the source does not state it. -/
+theorem IsUniformlySynchronousLeOmega.isUniformlySynchronous [Inhabited α]
+    (h₀ : γ.PreservesFiniteness) {K : Set (List α)} {n : ℕ}
+    (h : γ.IsUniformlySynchronousLeOmega K n) : γ.IsUniformlySynchronous K n := by
+  intro L hL hLK w' u v hw' ⟨m, hm, hmo⟩
+  obtain ⟨z₁, z₂, h₁, h₂, h₃, hA⟩ := h L hL hLK w' u (.fin v) hw' ⟨m, .inl hm, by simpa using hmo⟩
+  cases z₂ with
+  | inf s =>
+    have := h₀ _ _ hA.1
+    simp [WordSchema.IsFin] at this
+  | fin z =>
+    exact ⟨z₁, z, h₁, fin_mem_finMessages_of_mem_union (by simpa using h₂),
+      fin_mem_finMessages_of_mem_union (by simpa using h₃), isAdmissibleForTail_fin_iff.mp hA⟩
+
+/-- Original: a sanity check of Definition 4.2 for `η = ≤ω`: for the noiseless channel, uniform
+`(γ, ≤ω)`-synchronization with delay `n` implies the usual uniform synchronization with delay `n`
+(`Language.IsUniformlySynchronous`). -/
+theorem isUniformlySynchronous_of_isUniformlySynchronousLeOmega_noiseless [Inhabited α]
+    {K : Set (List α)} {n : ℕ} (h : (noiseless α).IsUniformlySynchronousLeOmega K n) :
+    Language.IsUniformlySynchronous K n :=
+  isUniformlySynchronous_noiseless_iff.mp
+    (h.isUniformlySynchronous isPChannel_noiseless.preservesFiniteness)
+
 /-! ### Correcting codes for `η = ≤ω` and `η ∈ {*, ω}` -/
 
 /-- A `(γ, ≤ω)`-correcting code is `(γ, *)`-correcting. This is an original and immediate
@@ -331,7 +411,7 @@ theorem IsUniformlySynchronousLeOmega.isRightDecodableLeOmega [Inhabited α] {K 
   have hm : WordSchema.fin u' ++ w ∈ finMessages K ∪ omegaMessages K :=
     fin_append_mem hK.1.1 ⟨[u'], by simpa using hu', by simp⟩ hw
   have hxw' : WordSchema.fin (x ++ y) ++ t ∈ γ.outputs (.fin u' ++ w) := by
-    rwa [← fin_append_fin_append]
+    rwa [← WordSchema.fin_append_fin, WordSchema.fin_append_assoc]
   obtain ⟨z₁, z₂, h₁, h₂, h₃, hA₂⟩ := h v hv hvK y x t hy ⟨_, hm, hxw'⟩
   obtain ⟨-, -, -, hxy, hyt, hall⟩ := hA₂.mem_outputs_three
   have hwhole := eq_of_mem_outputs_leOmega hK.2 hm h₃ hxw' hall
@@ -339,7 +419,7 @@ theorem IsUniformlySynchronousLeOmega.isRightDecodableLeOmega [Inhabited α] {K 
     (List.mem_cons.mp hc).elim (· ▸ hu) (hvK c), by simp⟩
   have hz₁ := eq_of_mem_outputs_leOmega hK.2 (.inl huv) (.inl h₁) (by simpa using hA.1) hxy
   obtain rfl := List.append_cancel_right (WordSchema.fin.inj hz₁)
-  rw [← fin_append_fin_append] at hwhole
+  rw [← WordSchema.fin_append_fin, WordSchema.fin_append_assoc] at hwhole
   obtain ⟨rfl, rfl⟩ := eq_of_fin_append_eq hK.1 hu' hu hw h₂ hwhole
   exact ⟨rfl, hyt⟩
 
@@ -375,7 +455,7 @@ theorem IsUniformlySynchronousLeOmega.hasSynchronizingPairsLeOmega [Inhabited α
     (by simpa using hA'.mem_outputs_segment (s := 1) Nat.one_pos (by simp)) hy)
   -- Steps (1) and (2) of the source: synchronize at `x` and at `y`.
   obtain ⟨z₁, z₂, hz₁, hz₂, hz, hA₁⟩ := h L₁ h₁ hK₁ x u (.fin y ++ v) hx
-    (by simpa only [fin_append_fin_append] using huv)
+    (by simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin] using huv)
   obtain ⟨s₁, s₂, hs₁, hs₂, -, hA₂⟩ := h L₂ h₂ hK₂ y (u ++ x) v hy huv
   obtain ⟨-, -, -, hux, hxyv, hall⟩ := hA₁.mem_outputs_three
   obtain ⟨-, -, -, huxy, hyv, -⟩ := hA₂.mem_outputs_three
@@ -391,23 +471,28 @@ theorem IsUniformlySynchronousLeOmega.hasSynchronizingPairsLeOmega [Inhabited α
     (E (.inl hs₁) ht huxy (by simpa using huxy')))
   -- Synchronizing at `y` inside `x y v` shows `z₂ = w₂ s₂`.
   obtain ⟨r₁, r₂, hr₁, hr₂, hr, hA₄⟩ := h L₂ h₂ hK₂ y x v hy
-    ⟨_, hz₂, by simpa only [fin_append_fin_append] using hxyv⟩
+    ⟨_, hz₂, by simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin] using hxyv⟩
   obtain ⟨-, -, -, hxy'', hyv', hxyv'⟩ := hA₄.mem_outputs_three
   obtain rfl : r₁ = L₁.flatten :=
     List.append_cancel_right (WordSchema.fin.inj (E (.inl hr₁) (.inl m₁₂) hxy'' hxy))
   obtain rfl : r₂ = s₂ := fin_append_cancel (E hr₂ hs₂ hyv' hyv)
   obtain rfl : z₂ = .fin L₂.flatten ++ r₂ := fin_append_cancel (a := L₁.flatten) (by
-    rw [fin_append_fin_append]
-    exact E hz₂ hr (by simpa only [fin_append_fin_append] using hxyv) hxyv')
-  refine ⟨t₁, r₂, hz₁, hs₂, by simpa only [fin_append_fin_append, List.append_assoc] using hz, ?_⟩
+    rw [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin]
+    exact E hz₂ hr (by
+      simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin] using hxyv) hxyv')
+  refine ⟨t₁, r₂, hz₁, hs₂, by
+    simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin, List.append_assoc]
+      using hz, ?_⟩
   refine isAdmissibleForTail_three_of
-    (by simpa only [fin_append_fin_append, List.append_assoc] using hall) fun m m' hm => ?_
+    (by simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin, List.append_assoc]
+      using hall) fun m m' hm => ?_
   obtain ⟨hu, -, -, -, hxyv⟩ := hA₁.three_at
-    (by simpa only [fin_append_fin_append, List.append_assoc] using hm)
+    (by simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin, List.append_assoc]
+      using hm)
   obtain ⟨-, -, hv, huxy, -⟩ := hA₂.three_at (by simpa only [List.append_assoc] using hm)
   obtain ⟨-, -, -, -, hxy⟩ := hA₃.three_at (by simpa using huxy)
   exact ⟨hu, by simpa using hxy, hv, by simpa only [List.append_assoc] using huxy,
-    by simpa only [fin_append_fin_append] using hxyv⟩
+    by simpa only [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin] using hxyv⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 4.3]**, `η = ≤ω`, (b) ⇒ (a): if every pair `(x, y)`
 that is `γ`-admissible for a pair of products of `n` codewords is `(γ, ≤ω)`-synchronizing, then
@@ -433,7 +518,7 @@ theorem HasSynchronizingPairsLeOmega.isUniformlySynchronousLeOmega [Inhabited α
     refine ⟨A ++ L.drop n, fun w hw => (List.mem_append.mp hw).elim (hA w) (hK₂ w), ?_⟩
     rw [List.flatten_append, ← WordSchema.fin.inj hA', List.append_assoc]
   have hz₂' := fin_append_mem hK ⟨_, hK₁, rfl⟩ hz₂
-  rw [fin_append_fin_append] at hz₂'
+  rw [← WordSchema.fin_append_assoc, WordSchema.fin_append_fin] at hz₂'
   simp only [List.append_assoc] at hz hz₁' hz₂' ⊢
   exact ⟨z₁, z₂, hz₁', hz₂', hz, hA'⟩
 

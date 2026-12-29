@@ -135,7 +135,6 @@ theorem shift_iterate_apply (k : ℕ) (x : ℤ → α) (i : ℤ) : shift^[k] x i
     push_cast
     ring_nf
 
-
 /-- The σ-algebra of the letters before position `i`. -/
 @[instance_reducible] def pastSigma (i : ℤ) : MeasurableSpace (ℤ → α) :=
   MeasurableSpace.comap (fun x (j : Set.Iio i) => x j) MeasurableSpace.pi
@@ -201,7 +200,7 @@ theorem entropyInfinitePast_def :
 
 /-- `H∞` is the conditional entropy of `X₀` given the letters before `0`, in the form (16.195).
 The no-gap lemma uses the same `condEntropy`, with the past σ-algebra written as a supremum of
-coordinate σ-algebras; their equality with `pastSigma 0` is not stated here. -/
+coordinate σ-algebras; `pastSigma_zero_eq_iSup` equates it with `pastSigma 0`. -/
 theorem entropyInfinitePast_eq_condEntropy :
     S.entropyInfinitePast = condEntropy S.twoSided (fun x => x 0) (pastSigma 0) := by
   rw [entropyInfinitePast_def, condProbPast_def]
@@ -212,7 +211,8 @@ private lemma integrable_neg_logb_condProbPast :
   rw [condProbPast_def]
   exact integrable_neg_logb_condProbObs (pastSigma_le 0) (measurable_pi_apply 0)
 
-private lemma ae_condProbPast_pos (i : ℤ) : ∀ᵐ x ∂S.twoSided, 0 < S.condProbPast i x := by
+/-- Almost surely, the observed letter has positive conditional probability given the past. -/
+theorem ae_condProbPast_pos (i : ℤ) : ∀ᵐ x ∂S.twoSided, 0 < S.condProbPast i x := by
   rw [condProbPast_def]
   exact ae_condProbObs_pos (pastSigma_le i) (measurable_pi_apply i)
 

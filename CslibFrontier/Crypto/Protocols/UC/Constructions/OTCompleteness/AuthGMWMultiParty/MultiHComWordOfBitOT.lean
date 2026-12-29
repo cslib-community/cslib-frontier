@@ -61,9 +61,9 @@ intermediate steps toward #1212 (which remains open), and prove neither
 
 * **Implicit broadcast and synchronous abort (inherited from `multiHComHybridWord`).** The outer
   hybrid stores an implicit non-equivocating authenticated broadcast transcript in
-  `MultiHComHybridWordState.pub` (not an explicit `fbc` hybrid) and applies an unconditional
-  synchronous abort `MultiHComHybridWordState.setAbortAll` on `MultiHComNetQ.abort` (even when
-  `C = ∅`, matching `fMultiHComWord`'s unconditional `MultiHComBackdoor.abort`). Witness and
+  `MultiHComHybridWordState.pub` (not an explicit `fbc` hybrid) and applies a `C.Nonempty`-gated
+  synchronous abort `MultiHComHybridWordState.setAbortAll` on `MultiHComNetQ.abort` (no-op when
+  `C = ∅`, matching `fMultiHComWord`'s `canAbort`-gated `MultiHComBackdoor.abort`). Witness and
   emulation theorem names carry the `_of_implicitBroadcast` suffix to reflect this boundary.
 * **Hybrid functionality and inline channels.** The only remaining ideal subroutine is local
   (non-global) `fot Bool` in dynamic-SID sessions nested beneath each unordered pair
@@ -124,6 +124,14 @@ intermediate steps toward #1212 (which remains open), and prove neither
   `Cslib.Crypto.Protocols.UC.multiHComSimWordOfBitOT_isPPT`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_multiHComSimWordOfBitOT`: uniform strict-PPT
   certificates.
+* `Cslib.Crypto.Protocols.UC.advantage_multiHComPairOfBitOT_le`,
+  `Cslib.Crypto.Protocols.UC.advantage_multiHComWordOfBitOT_pairs_le`: advantage bounds for
+  replacing one, or every, pairwise `fHCom2Word` session of `multiHComWordProtocol`.
+* `Cslib.Crypto.Protocols.UC.card_crossing_pairs_eq`,
+  `Cslib.Crypto.Protocols.UC.card_mul_sub_le_pairCount`,
+  `Cslib.Crypto.Protocols.UC.multiHComErr_add_crossing_le_global`: the number
+  `C.card * (n - C.card)` of crossing pairs, its bound `pairCount n`, and the resulting
+  corruption-set-independent error.
 * `Cslib.Crypto.Protocols.UC.advantage_multiHComWordOfBitOT_dummy_le`,
   `Cslib.Crypto.Protocols.UC.advantage_multiHComWordOfBitOT_compSim_le`: sharp unconditional
   pointwise advantage bounds in terms of `multiHComErr` and the `C.card * (n - C.card)` crossing
@@ -214,7 +222,7 @@ embedded onto each unordered pair `(pair0 e, pair1 e)` of distinct parties in `F
 /-- Computable `n`-party word-state globally consistent XOR-homomorphic commitment protocol over
 pairwise bidirectional ideal 1-out-of-2 bit OT (`fot Bool`), plugging `multiHComPairSubsOfBitOT`
 into `multiHComHybridWord n cap`. Inherits `multiHComHybridWord`'s implicit non-equivocating
-authenticated broadcast (`MultiHComHybridWordState.pub`) and unconditional synchronous abort
+authenticated broadcast (`MultiHComHybridWordState.pub`) and `C.Nonempty`-gated synchronous abort
 (`MultiHComHybridWordState.setAbortAll`), plus inline authenticated channels inside
 `hComBitOTWordProtocol` and `stringOTWordProtocol`. -/
 @[expose] def multiHComWordProtocolOfBitOT (n : ℕ) (cap : ℕ → ℕ) :
@@ -338,7 +346,7 @@ theorem isPPT_compSim_multiHComSimWordOfBitOT (n : ℕ) [NeZero n] {cap : ℕ �
 
 /-- The unordered pairs with one corrupted and one honest endpoint are in bijection with
 `C ×ˢ (Finset.univ \ C)`, so there are exactly `C.card * (n - C.card)` of them. -/
-private theorem card_filter_cross_eq {n : ℕ} (C : Finset (Fin n)) :
+theorem card_crossing_pairs_eq {n : ℕ} (C : Finset (Fin n)) :
     (Finset.univ.filter fun e : Fin (pairCount n) =>
       ¬ (pair0 e ∈ C ↔ pair1 e ∈ C)).card = C.card * (n - C.card) := by
   have hprod : (C ×ˢ (Finset.univ \ C)).card = C.card * (n - C.card) := by
@@ -366,21 +374,42 @@ private theorem card_filter_cross_eq {n : ℕ} (C : Finset (Fin n)) :
     · simp only [pair0, pair1, pairAt_findPair, orderedPair]
       split_ifs <;> simp_all
 
-private theorem card_mul_sub_le_pairCount {n : ℕ} (C : Finset (Fin n)) :
+/-- At most `pairCount n` unordered pairs have one corrupted and one honest endpoint. -/
+theorem card_mul_sub_le_pairCount {n : ℕ} (C : Finset (Fin n)) :
     C.card * (n - C.card) ≤ pairCount n := by
-  rw [← card_filter_cross_eq C]
+  rw [← card_crossing_pairs_eq C]
   exact (Finset.card_filter_le _ _).trans_eq (by simp)
 
-private theorem pointwiseErr_le_global (n : ℕ) (cap : ℕ → ℕ) (C : Finset (Fin n)) (κ : ℕ) :
+/-- The pointwise error of `advantage_multiHComWordOfBitOT_compSim_le` is at most
+`multiHComWordOfBitOTErr n cap κ`, uniformly in the corruption set. -/
+theorem multiHComErr_add_crossing_le_global (n : ℕ) (cap : ℕ → ℕ) (C : Finset (Fin n)) (κ : ℕ) :
     multiHComErr n cap C κ +
         ((C.card * (n - C.card) * (2 * max (κ + 1) (2 * κ)) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ ≤
       multiHComWordOfBitOTErr n cap κ := by
   refine add_le_add (multiHComErr_le_global n cap C κ) (mul_le_mul_of_nonneg_right ?_ zero_le)
   exact_mod_cast Nat.mul_le_mul_right _ (card_mul_sub_le_pairCount C)
 
+/-- One pairwise session of `multiHComPairSubsOfBitOT n cap` costs nothing when its endpoints have
+the same corruption status, and at most the `hCom2BitOTWordProtocol` error otherwise. -/
+theorem advantage_multiHComPairOfBitOT_le {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n))
+    (e : Fin (pairCount n))
+    (D : Environment n HComInput HComOutput (RoutedNetQ n HComInput HCom2BitOTCompNetQ)
+      (RoutedNetR HComOutput HCom2BitOTCompNetR)) (κ : ℕ) (z : List Bool) :
+    advantage (multiHComPairSubsOfBitOT n cap e) (multiHComPairSubsWord n cap e)
+        (dummyAdversary n _ _) (multiHComPairSimOfBitOT n cap e) C D κ z ≤
+      if ¬ (pair0 e ∈ C ↔ pair1 e ∈ C) then
+        ((2 * max (κ + 1) (2 * κ) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ else 0 := by
+  rw [advantage, multiHComPairSubsOfBitOT, multiHComPairSubsWord, multiHComPairSimOfBitOT,
+    exec_embedPair_dummy, exec_embedPair_sim]
+  split_ifs with hsame
+  · refine (Game.advantage_eq_zero_iff.mpr
+      (eval_exec_hCom2BitOTWord_dummy_eq (multiHComPairCap n cap) ?_ _ κ z)).le
+    simpa only [mem_pairCorrupt, pairEmb_zero, pairEmb_one] using hsame
+  · exact advantage_hCom2BitOTWord_dummy_le (multiHComPairCap n cap) _ _ κ z
+
 /-- Pairwise hybrid step replacing `multiHComPairSubsOfBitOT` with `multiHComPairSubsWord` inside
 `multiHComHybridWord`: only the `C.card * (n - C.card)` crossing pairs contribute error. -/
-private theorem advantage_multiHComWordOfBitOT_pairs_le {n : ℕ} (cap : ℕ → ℕ)
+theorem advantage_multiHComWordOfBitOT_pairs_le {n : ℕ} (cap : ℕ → ℕ)
     (C : Finset (Fin n))
     (Z : Environment n (MultiHComInput n) (MultiHComOutput n)
       (MultiHComOfBitOTRealQ n) (MultiHComOfBitOTRealR n))
@@ -408,24 +437,15 @@ private theorem advantage_multiHComWordOfBitOT_pairs_le {n : ℕ} (cap : ℕ →
       (exec_dummyAdversary _ C Ze κ z).symm
     change Game.advantage ((L e).run (Ze κ z)).eval
       (exec (multiHComPairSubsWord n cap e) (multiHComPairSimOfBitOT n cap e) C Ze κ z).eval ≤ _
-    rw [hL, multiHComPairSubsOfBitOT, multiHComPairSubsWord, multiHComPairSimOfBitOT,
-      exec_embedPair_dummy, exec_embedPair_sim]
-    by_cases hsame : pair0 e ∈ C ↔ pair1 e ∈ C
-    · simp only [hsame, not_true_eq_false, ↓reduceIte]
-      have hC' : (0 : Fin 2) ∈ pairCorrupt (pair0 e) (pair1 e) (pair0_ne_pair1 e) C ↔
-          (1 : Fin 2) ∈ pairCorrupt (pair0 e) (pair1 e) (pair0_ne_pair1 e) C := by
-        simpa only [mem_pairCorrupt, pairEmb_zero, pairEmb_one] using hsame
-      exact (Game.advantage_eq_zero_iff.mpr
-        (eval_exec_hCom2BitOTWord_dummy_eq (multiHComPairCap n cap) hC' _ κ z)).le
-    · simp only [hsame, not_false_eq_true, ↓reduceIte]
-      exact advantage_hCom2BitOTWord_dummy_le (multiHComPairCap n cap) _ _ κ z
+    rw [hL]
+    exact advantage_multiHComPairOfBitOT_le cap C e Ze κ z
   refine (Finset.sum_le_sum fun e _ => hterm e).trans_eq ?_
-  rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, card_filter_cross_eq,
+  rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, card_crossing_pairs_eq,
     nsmul_eq_mul]
   simp only [ε, Nat.cast_mul, mul_assoc]
 
 /-- Intermediate `#1212` step (retaining `multiHComHybridWord`'s implicit non-equivocating
-authenticated broadcast `MultiHComHybridWordState.pub`, unconditional synchronous abort
+authenticated broadcast `MultiHComHybridWordState.pub`, `C.Nonempty`-gated synchronous abort
 `MultiHComHybridWordState.setAbortAll`, and inline authenticated channels inside the pairwise
 bit-OT commitment sessions): sharp pointwise distinguishing advantage bound between
 `multiHComWordProtocolOfBitOT n cap` (with `dummyAdversary`) and `(fMultiHComWord n cap).toProtocol`
@@ -505,7 +525,7 @@ theorem negligible_multiHComWordOfBitOTErr (n : ℕ) {cap : ℕ → ℕ}
 /-! ### 4. Concrete and asymptotic uniform strict-PPT UC emulation -/
 
 /-- Intermediate step toward `#1212` (retains implicit authenticated broadcast
-`MultiHComHybridWordState.pub`, unconditional synchronous abort
+`MultiHComHybridWordState.pub`, `C.Nonempty`-gated synchronous abort
 `MultiHComHybridWordState.setAbortAll`, and inline authenticated channels over pairwise
 bidirectional `fot Bool`; uncapped `multiHComTarget`, `#10521`; pull-based word-port model, not ITM
 UC [Canetti2020], neither `Computational.Realizes` nor `Computational.BoundedEmulation`):
@@ -525,10 +545,10 @@ theorem multiHComWordOfBitOT_dummyConcreteWitness_of_implicitBroadcast (n : ℕ)
   carry _ _ _ _ _ h := h
   bound κ _ C Z draw _ := Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
     (advantage_multiHComWordOfBitOT_dummy_le cap C Z κ z).trans
-      (pointwiseErr_le_global n cap C κ)
+      (multiHComErr_add_crossing_le_global n cap C κ)
 
 /-- Intermediate step toward `#1212` (retains implicit authenticated broadcast
-`MultiHComHybridWordState.pub`, unconditional synchronous abort
+`MultiHComHybridWordState.pub`, `C.Nonempty`-gated synchronous abort
 `MultiHComHybridWordState.setAbortAll`, and inline authenticated channels over pairwise
 bidirectional `fot Bool`; adversaries restricted to `SteadyAdversaryAdmissible`, `#5293`; uncapped
 `multiHComTarget`, `#10521`; pull-based word-port model, not ITM UC [Canetti2020], neither
@@ -551,7 +571,7 @@ theorem multiHComWordOfBitOT_concreteWitness_of_implicitBroadcast (n : ℕ) [NeZ
   carry _ _ _ _ _ h := h
   bound κ _ C Z draw _ := Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
     (advantage_multiHComWordOfBitOT_compSim_le cap A C Z κ z).trans
-      (pointwiseErr_le_global n cap C κ)
+      (multiHComErr_add_crossing_le_global n cap C κ)
 
 /-- Intermediate step toward `#1212` (same restrictions as
 `multiHComWordOfBitOT_concreteWitness_of_implicitBroadcast`, `#5293`, `#10521`):
