@@ -35,11 +35,15 @@ register_result "vadhan2016-private-pac-one-way-cc" where
     Cslib.Privacy.exists_isPrivatePACLearner_of_forall_oneWayDistributionalComplexity_le,
     Cslib.Privacy.thresholdClass_privatePAC_sample_lower_bound_std
   ]
-  review := .recorded
-  reviewNote := "Awaiting updated separate-context 6-point primary-source audit on strengthened \
-    signatures against Vadhan2016 (August 9, 2016 tutorial manuscript PDF, SHA-256 \
-    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692: §8.3 Theorem 8.9, printed \
-    pp. 71–72 / PDF pp. 72–73)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context primary-source check (not human review) \
+    by tholop-source-private-pac-oneway-cc at commit c118eaea62cd57c715adb4eaad2770eb4afd1dd8 \
+    against Vadhan2016 (August 9, 2016 tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692: §8.3 Theorem 8.9 and \
+    surrounding discussion, printed pp. 71–72 / PDF pp. 72–73), inspecting all opened \
+    definitions, all 5 registered theorems, all 4 registered corollaries, \
+    OneWay.GreaterThan, docstrings, scope, and all 3 inline non-vacuity witnesses (6-point \
+    check PASS)."
   scope := "Information-theoretic characterization of pure (ε, 0)-differentially private (possibly \
     improper) PAC learning over realizableDistributions C via public-coin and distributional \
     one-way communication complexity (OneWayProtocol, OneWayPublicCoin), together with the \
