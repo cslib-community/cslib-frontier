@@ -358,8 +358,9 @@ private theorem outerStep_kernel {α γ β : Type}
       closeEval (do
         let a ← (do
           let x ← (multiSubPartyMachine m F κ).runFrom prog (fillMultiSub F κ s.inner.sub t)
-          pure (tag x.1.1,
-            { outer := ρ.recordSnapshot κ x.1.2 s.inner.outer.corrupted s.inner.outer.trace
+          let r := x.1
+          pure (tag r.1,
+            { outer := ρ.recordSnapshot κ r.2 s.inner.outer.corrupted s.inner.outer.trace
               sub := x.2 }))
         pure (wrap a.1,
           (composeMultiAdaptive ρ F).recordSnapshot κ a.2 s.corrupted s.trace))) =
@@ -375,26 +376,30 @@ private theorem outerStep_kernel {α γ β : Type}
                   (spec := partySpec n (SubSessionInput (Fin m) SubIn) SubOut)
                   (c.party, ⟨c.session, c.input⟩))
               prog) s.inner.sub
-          pure (tag y.1.1,
-            { outer := ρ.toJoint.recordSnapshot κ y.1.2 s.inner.outer.corrupted s.inner.outer.trace
+          let r := y.1
+          pure (tag r.1,
+            { outer := ρ.toJoint.recordSnapshot κ r.2 s.inner.outer.corrupted s.inner.outer.trace
               sub := y.2 }))
         pure (wrap a.1, (composeAdaptive ρ.toJoint
           (F.multiSession (Fin m)).toProtocol).recordSnapshot κ a.2 s.corrupted s.trace))).bind
       fun y => (ProbComp.eval (OracleComp.pi fun _ : Fin m => F.init κ)).map fun t =>
         (y.1, fillRouterState ρ F κ y.2 t) := by
   simp only [closeEval_bind, closeEval_pure, pmf_norm]
-  have h := congrArg (PMF.map fun x => (wrap (tag x.1.1),
-      (composeMultiAdaptive ρ F).recordSnapshot κ
-        { outer := ρ.recordSnapshot κ x.1.2 s.inner.outer.corrupted s.inner.outer.trace
-          sub := x.2 } s.corrupted s.trace))
+  have h := congrArg (PMF.map fun x =>
+      let r := x.1
+      (wrap (tag r.1),
+        (composeMultiAdaptive ρ F).recordSnapshot κ
+          { outer := ρ.recordSnapshot κ r.2 s.inner.outer.corrupted s.inner.outer.trace
+            sub := x.2 } s.corrupted s.trace))
     (multiSubParty_kernel F κ prog s.inner.sub)
   refine (PMF.map_bind _ _ _).symm.trans (h.trans ((PMF.map_bind _ _ _).trans ?_))
   refine congrArg _ (funext fun y => (PMF.map_comp _ _ _).trans
     (congrArg (PMF.map · _) (funext fun t => ?_)))
   dsimp only [fillRouterState, AdaptiveProtocol.recordSnapshot]
   refine Prod.ext rfl (congrArg (AdaptiveRouterState.mk _ _) (funext fun j => ?_))
+  let r := y.1
   exact congrArg (s.trace j ++ [·]) (fillComposeInner_view_eq ρ F κ j
-    { outer := ρ.toJoint.recordSnapshot κ y.1.2 s.inner.outer.corrupted s.inner.outer.trace
+    { outer := ρ.toJoint.recordSnapshot κ r.2 s.inner.outer.corrupted s.inner.outer.trace
       sub := y.2 } t)
 
 private theorem subNet_kernel_step {α : Type}
