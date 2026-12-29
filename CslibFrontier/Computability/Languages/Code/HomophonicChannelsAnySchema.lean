@@ -90,20 +90,6 @@ theorem isEncoding_ofSchema_iff {x : WordSchema α} {z : WordSchema β} :
     IsEncoding f (ofSchema x) (ofSchema z) ↔ WordSchema.IsEncoding f x z :=
   ⟨fun ⟨_, h, hz⟩ => by cases h; exact hz, fun h => ⟨z, rfl, h⟩⟩
 
-omit [Inhabited β] in
-theorem reverse_ofSchema_eq_neg_iff {z : WordSchema β} {t : ωSequence β} :
-    (ofSchema z).reverse = neg t ↔ z = .inf t := by
-  rcases z with _ | _ <;> simp [reverse]
-
-/-- A left-infinite encoding of a left-infinite schema, read backwards, is a right-infinite
-encoding for the reversed relation. -/
-theorem isEncoding_neg_iff {s : ωSequence α} {t : ωSequence β} :
-    IsEncoding f (neg s) (neg t) ↔
-      WordSchema.IsEncoding (fun a => (f a).reverse) (.inf s) (.inf t) := by
-  refine ⟨fun ⟨z, h, hz⟩ => ?_, fun h => ⟨.inf t, rfl, h⟩⟩
-  rw [(reverse_ofSchema_eq_neg_iff.mp h.symm)] at hz
-  exact hz
-
 theorem isEncoding_neg_reverse_iff {s : ωSequence α} {y : WordSchema β} :
     IsEncoding f (neg s) (ofSchema y).reverse ↔
       WordSchema.IsEncoding (fun a => (f a).reverse) (.inf s) y := by
@@ -111,6 +97,13 @@ theorem isEncoding_neg_reverse_iff {s : ωSequence α} {y : WordSchema β} :
   have := reverse_injective h
   cases this
   exact hz
+
+/-- A left-infinite encoding of a left-infinite schema, read backwards, is a right-infinite
+encoding for the reversed relation. -/
+theorem isEncoding_neg_iff {s : ωSequence α} {t : ωSequence β} :
+    IsEncoding f (neg s) (neg t) ↔
+      WordSchema.IsEncoding (fun a => (f a).reverse) (.inf s) (.inf t) :=
+  isEncoding_neg_reverse_iff (y := .inf t)
 
 /-- Encodings are taken up to equivalence of word schemata. -/
 theorem IsEncoding.of_equiv {x : AnySchema α} {y y' : AnySchema β} (h : IsEncoding f x y)
@@ -247,9 +240,41 @@ theorem preservesFiniteness_generated (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] �
   obtain ⟨x, hx, hx'⟩ := mem_outputs_generated.mp hy
   exact hx.sameIndex (fun a h0 => hg a (mem_singleton_language.mp h0).symm) hf hx'
 
+private theorem isEncoding_fin_of_reverse {F : α → Language β} {l : List α} {v : List β}
+    (h : WordSchema.IsEncoding (fun a => (F a).reverse) (.fin l) (.fin v)) :
+    WordSchema.IsEncoding F (.fin l.reverse) (.fin v.reverse) := by
+  obtain ⟨w, hw, hwv⟩ := WordSchema.isEncoding_fin_iff.mp h
+  cases hwv
+  obtain ⟨vs, hvs, rfl⟩ := Language.mem_substWord_iff.mp hw
+  refine WordSchema.isEncoding_fin_iff.mpr ⟨_, Language.mem_substWord_iff.mpr
+    ⟨(vs.map List.reverse).reverse, ?_, List.reverse_flatten.symm⟩, rfl⟩
+  rw [List.forall₂_reverse_iff, List.forall₂_map_right_iff]
+  exact hvs.imp fun a y hy => hy
+
+/-- A finite encoding of a right-infinite word schema encodes every long enough prefix. -/
+private theorem exists_isEncoding_take {F : α → Language β} {s : ωSequence α} {w : List β}
+    (h : WordSchema.IsEncoding F (.inf s) (.fin w)) :
+    ∃ N, ∀ M, N ≤ M → WordSchema.IsEncoding F (.fin (s.take M)) (.fin w) := by
+  obtain ⟨_ | κ, hκ, e⟩ := h
+  · exact hκ.elim
+  simp only [WordSchema.flatten] at e
+  split_ifs at e with hN
+  cases e
+  refine ⟨hN.choose, fun M hM => WordSchema.isEncoding_fin_iff.mpr ⟨_,
+    Language.mem_substWord_iff.mpr ⟨κ.take M, ?_, rfl⟩, ?_⟩⟩
+  · exact List.forall₂_iff_get.mpr ⟨by simp, fun k _ _ => by simpa using hκ k⟩
+  have hnil : ((κ.drop hN.choose).take (M - hN.choose)).flatten = [] :=
+    List.flatten_eq_nil_iff.mpr fun l hl => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hl
+      simp only [ωSequence.length_take] at hi
+      rw [ωSequence.take_get, ωSequence.get_drop]
+      exact hN.choose_spec _ (by omega)
+  rw [show M = hN.choose + (M - hN.choose) by omega, ωSequence.take_add, List.flatten_append,
+    hnil, List.append_nil]
+
 /-- On finite and right-infinite word schemata, `γ_{g,f}` has the outputs of the channel
-`Channel.generated g f` of module HomophonicChannels, for non-erasing `g`. -/
-theorem outputs_toChannel_generated (hg : ∀ a, g a ≠ []) (y : WordSchema β) :
+`Channel.generated g f` of module HomophonicChannels. -/
+theorem outputs_toChannel_generated (y : WordSchema β) :
     (generated g f).toChannel.outputs y = (Channel.generated g f).outputs y := by
   ext y'
   rw [outputs_toChannel, Set.mem_preimage, mem_outputs_generated, Channel.mem_outputs_generated]
@@ -258,10 +283,16 @@ theorem outputs_toChannel_generated (hg : ∀ a, g a ≠ []) (y : WordSchema β)
     rcases x with x | s | x
     · exact ⟨x, isEncoding_ofSchema_iff.mp hx, isEncoding_ofSchema_iff.mp hx'⟩
     · obtain ⟨z, h, hz⟩ := hx
-      have hfin := WordSchema.IsEncoding.isFin_iff (f := fun a => ({g a} : Language β).reverse)
-        (fun a h0 => hg a (mem_singleton_language.mp (Language.mem_reverse.mp h0)).symm) hz
-      rcases z with _ | t
-      · exact (hfin.mp trivial).elim
+      obtain ⟨z', h', hz'⟩ := hx'
+      rcases z with w | _
+      · rcases z' with w' | _
+        · simp only [reverse, ofSchema.injEq] at h h'
+          subst h h'
+          obtain ⟨N, hN⟩ := exists_isEncoding_take hz
+          obtain ⟨N', hN'⟩ := exists_isEncoding_take hz'
+          exact ⟨_, isEncoding_fin_of_reverse (hN _ (le_max_left N N')),
+            isEncoding_fin_of_reverse (hN' _ (le_max_right N N'))⟩
+        · simp [reverse] at h'
       · simp [reverse] at h
     · obtain ⟨y₀, h, -⟩ := hx
       cases h
@@ -270,7 +301,7 @@ theorem outputs_toChannel_generated (hg : ∀ a, g a ≠ []) (y : WordSchema β)
 
 /-! ### Duality for left-infinite messages -/
 
-theorem mem_outputs_mirror_toChannel_generated {t : ωSequence β} {y' : WordSchema β} :
+private theorem mem_outputs_mirror_toChannel_generated {t : ωSequence β} {y' : WordSchema β} :
     y' ∈ (generated g f).mirror.toChannel.outputs (.inf t) ↔
       y' ∈ (Channel.generated (fun a => (g a).reverse) fun a => (f a).reverse).outputs (.inf t)
     := by
@@ -294,9 +325,20 @@ theorem mem_outputs_mirror_toChannel_generated {t : ωSequence β} {y' : WordSch
       cases h
     · exact ⟨neg s, isEncoding_neg_iff.mpr (hx.mono hrev'), isEncoding_neg_reverse_iff.mpr hx'⟩
 
-/-- For non-erasing `g` and `f`, `g(X)` is `(γ_{g,f}, -ω)`-correcting if and only if the reversed
-code words are `(γ, ω)`-correcting for the channel generated by the reversed `g` and `f`. -/
-theorem isNegOmegaCorrecting_generated_iff (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] ∉ f a) :
+/-- The outputs of the mirror of `γ_{g,f}` on a right-infinite word schema are right-infinite or
+finite. -/
+private theorem exists_ofSchema_of_mem_outputs_mirror {t : ωSequence β} {z : AnySchema β}
+    (hz : z ∈ (generated g f).mirror.outputs (ofSchema (.inf t))) :
+    ∃ z₀ : WordSchema β, z = ofSchema z₀ := by
+  rw [outputs_mirror, Set.mem_preimage, mem_outputs_generated] at hz
+  obtain ⟨x, hx, hx'⟩ := hz
+  obtain ⟨s, rfl⟩ := hx.exists_neg
+  obtain ⟨z₀, h, -⟩ := hx'
+  exact ⟨z₀, reverse_injective (by rw [h])⟩
+
+/-- `g(X)` is `(γ_{g,f}, -ω)`-correcting if and only if the reversed code words are
+`(γ, ω)`-correcting for the channel generated by the reversed `g` and `f`. -/
+theorem isNegOmegaCorrecting_generated_iff :
     (generated g f).IsNegOmegaCorrecting (Set.range g) ↔
       (Channel.generated (fun a => (g a).reverse) fun a => (f a).reverse).IsOmegaCorrecting
         (Set.range fun a => (g a).reverse) := by
@@ -304,8 +346,8 @@ theorem isNegOmegaCorrecting_generated_iff (hg : ∀ a, g a ≠ []) (hf : ∀ a,
     ext w
     change _ ↔ w.reverse ∈ Set.range g
     simp [List.reverse_eq_iff]
-  refine (isOmegaCorrecting_mirror_iff (K := (Set.range g : Language β))).symm.trans
-    ((isOmegaCorrecting_iff (preservesFiniteness_generated hg hf).mirror).trans ?_)
+  refine (isOmegaCorrecting_mirror_iff (K := (Set.range g : Language β))).symm.trans ?_
+  unfold FullChannel.IsOmegaCorrecting Channel.IsOmegaCorrecting
   rw [hr]
   refine and_congr_right fun _ => ?_
   have ho : ∀ t : ωSequence β, (generated g f).mirror.toChannel.outputs (.inf t) =
@@ -313,17 +355,22 @@ theorem isNegOmegaCorrecting_generated_iff (hg : ∀ a, g a ≠ []) (hf : ∀ a,
     fun t => Set.ext fun _ => mem_outputs_mirror_toChannel_generated
   have hinf : ∀ {u : WordSchema β}, u ∈ omegaMessages (Language.reverse (Set.range g)) →
       ∃ t, u = .inf t := fun hu => ⟨_, hu.choose_spec.2⟩
+  have hE : ∀ u w : WordSchema β, (ofSchema u).Equiv (ofSchema w) ↔ u = w := fun u w =>
+    (equiv_iff_eq fun _ => by simp).trans ⟨fun h => by cases h; rfl, fun h => h ▸ rfl⟩
   constructor
   · intro h u hu w hw huw
     obtain ⟨t, rfl⟩ := hinf hu
     obtain ⟨t', rfl⟩ := hinf hw
-    rw [← ho, ← ho]
-    exact h _ hu _ hw huw
-  · intro h u hu w hw huw
+    rw [← ho, ← ho, outputs_toChannel, outputs_toChannel]
+    exact (h _ ⟨_, hu, rfl⟩ _ ⟨_, hw, rfl⟩ ((hE _ _).not.mpr huw)).preimage _
+  · rintro h _ ⟨u, hu, rfl⟩ _ ⟨w, hw, rfl⟩ huw
     obtain ⟨t, rfl⟩ := hinf hu
     obtain ⟨t', rfl⟩ := hinf hw
-    rw [ho, ho]
-    exact h _ hu _ hw huw
+    refine Set.disjoint_left.mpr fun z hzu hzw => ?_
+    obtain ⟨z₀, rfl⟩ := exists_ofSchema_of_mem_outputs_mirror hzu
+    have hd := h _ hu _ hw ((hE _ _).not.mp huw)
+    rw [← ho, ← ho, outputs_toChannel, outputs_toChannel] at hd
+    exact Set.disjoint_left.mp hd hzu hzw
 
 end FullChannel
 
@@ -368,13 +415,12 @@ a `(γ_{g,f}, -ω)`-correcting code. -/
 theorem IsNegOmegaUniquelyDecodable.isNegOmegaCorrecting_generated
     (h : IsNegOmegaUniquelyDecodable f) (hf : ∀ a, [] ∉ f a) (hg : ∀ a, g a ∈ f a) :
     Function.Injective g ∧ (generated g f).IsNegOmegaCorrecting (Set.range g) := by
-  have hg0 : ∀ a, g a ≠ [] := fun a h0 => hf a (h0 ▸ hg a)
   obtain ⟨hinj, hc⟩ := (isNegOmegaUniquelyDecodable_iff.mp h).isOmegaCorrecting_generated
     (g := fun a => (g a).reverse) (fun a h0 => hf a h0) fun a => by
       change (g a).reverse.reverse ∈ f a
       rw [List.reverse_reverse]
       exact hg a
-  refine ⟨fun a b hab => hinj ?_, (isNegOmegaCorrecting_generated_iff hg0 hf).mpr hc⟩
+  refine ⟨fun a b hab => hinj ?_, isNegOmegaCorrecting_generated_iff.mpr hc⟩
   change (g a).reverse = (g b).reverse
   rw [hab]
 
@@ -388,13 +434,12 @@ theorem isNegOmegaUniquelyDecodable_iff_exists_isNegOmegaCorrecting (hne : ∀ a
   refine ⟨fun h => ?_, fun ⟨g, hg, h⟩ => ?_⟩
   · choose g hg using hne
     exact ⟨g, h.isNegOmegaCorrecting_generated hf hg⟩
-  · have hg0 : ∀ a, g a ≠ [] := fun a h0 => h.1.1 ⟨a, by rw [h0]; rfl⟩
-    rw [isNegOmegaUniquelyDecodable_iff]
+  · rw [isNegOmegaUniquelyDecodable_iff]
     exact isOmegaUniquelyDecodable_of_isOmegaCorrecting (g := fun a => (g a).reverse)
       (fun a b hab => hg (List.reverse_injective hab))
-      ((isNegOmegaCorrecting_generated_iff hg0 hf).mp h)
+      (isNegOmegaCorrecting_generated_iff.mp h)
 
-theorem isEncoding_zetaFlatten (x : ℤ → α) :
+private theorem isEncoding_zetaFlatten (x : ℤ → α) :
     IsEncoding (fun a => ({g a} : Language β)) (bi x) (bi (zetaFlatten (g ∘ x))) :=
   ⟨_, rfl, g ∘ x, fun _ => rfl, 0, fun i => by rw [zero_add]⟩
 

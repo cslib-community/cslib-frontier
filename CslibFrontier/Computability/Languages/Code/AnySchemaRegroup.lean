@@ -21,14 +21,14 @@ placements of module AnySchemaPlacement. It contains no result of the source; th
 ours.
 
 * `AnySchema.groupWord v p n`: the concatenation of the words `v p, …, v (p + n - 1)`.
-* `AnySchema.IsPlacement.coarsen` and `AnySchema.IsPlacement.refine`: a placement of words indexed
-  by the positions of a word schema `ρ` turns into a placement of the concatenations along a
-  factorization of `ρ`, and back.
+* `AnySchema.IsPlacement.coarsen`, `AnySchema.IsPlacement.exists_coarsen` and
+  `AnySchema.IsPlacement.refine`: a placement of words indexed by the positions of a word schema
+  `ρ` turns into a placement of the concatenations along a factorization of `ρ`, and back.
 
 ## Main results
 
 * `AnySchema.flatten_withFactors_flatMap`: concatenation is associative on word schemata of all
-  index sets: `[⟨h(χ(k))⟩_k] ∼ [⟨h(a)⟩_{a ∈ [χ]}]` for a factorization `χ` with nonempty factors.
+  index sets: `[⟨h(χ(k))⟩_k] ∼ [⟨h(a)⟩_{a ∈ [χ]}]` for every factorization `χ`.
 * `IsZetaCode.equiv_of_flatten_equiv`: over a ζ-code, two factorizations of word
   schemata of any index sets with equivalent concatenations are equivalent.
 * `AnySchema.isEncoding_iff_withFactors` and `AnySchema.isEncoding_iff_exists_isPlacement`: for a
@@ -56,6 +56,7 @@ variable {α β : Type*}
 def groupWord (v : ℤ → List β) (p : ℤ) (n : ℕ) : List β :=
   ((List.range n).map fun j : ℕ => v (p + j)).flatten
 
+@[simp]
 theorem groupWord_zero (v : ℤ → List β) (p : ℤ) : groupWord v p 0 = [] := rfl
 
 theorem groupWord_succ (v : ℤ → List β) (p : ℤ) (n : ℕ) :
@@ -71,12 +72,6 @@ theorem length_groupWord_le (v : ℤ → List β) (p : ℤ) {n m : ℕ} (h : n �
     · rw [groupWord_succ, List.length_append]
       exact (ih (by omega)).trans (Nat.le_add_right _ _)
     · rw [show n = m + 1 by omega]
-
-theorem groupWord_congr {v v' : ℤ → List β} {p : ℤ} {n : ℕ}
-    (h : ∀ j < n, v (p + j) = v' (p + j)) : groupWord v p n = groupWord v' p n := by
-  simp only [groupWord]
-  congr 1
-  exact List.map_congr_left fun j hj => h j (List.mem_range.mp hj)
 
 theorem groupWord_eq_flatMap {v : ℤ → List β} {p : ℤ} {L : List α} {h : α → List β}
     (hv : ∀ (j : ℕ) (hj : j < L.length), v (p + j) = h L[j]) :
@@ -129,7 +124,7 @@ theorem get_groupWord (h : IsPlacement v J d F) {p : ℤ} {n : ℕ} (hp : ∀ j 
 variable {χ : ℤ → List α} {I : Set ℤ} {σ : ℤ → ℤ} {R : ℤ → Option α}
 
 /-- A placement of words indexed by the positions of `R` gives a placement of their
-concatenations along the factors `χ` placed in `R`. -/
+concatenations along the nonempty factors `χ` placed in `R`, with the cuts of the first words. -/
 theorem coarsen (hχ : IsPlacement χ I σ R) (hne : ∀ k ∈ I, χ k ≠ [])
     (h : IsPlacement v {p | (R p).isSome} d F) :
     IsPlacement (fun k => groupWord v (σ k) (χ k).length) I (fun k => d (σ k)) F := by
@@ -156,6 +151,66 @@ theorem coarsen (hχ : IsPlacement χ I σ R) (hne : ∀ k ∈ I, χ k ≠ [])
         show σ k + ((p - σ k).toNat : ℤ) = p by omega] at hl
       omega
 
+/-- A placement of words indexed by the positions of `R` gives a placement of their
+concatenations along the factors `χ` placed in `R`, also when some factors are empty. -/
+theorem exists_coarsen (hχ : IsPlacement χ I σ R) (h : IsPlacement v {p | (R p).isSome} d F) :
+    ∃ c, IsPlacement (fun k => groupWord v (σ k) (χ k).length) I c F := by
+  classical
+  have hmem : ∀ k ∈ I, ∀ j < (χ k).length, σ k + j ∈ {p | (R p).isSome} := fun k hk j hj => by
+    simp [hχ.get k hk j hj]
+  have hmax : ∀ {m m' : ℤ}, m ∈ {p | (R p).isSome} → m + 1 ∉ {p | (R p).isSome} →
+      m' ∈ {p | (R p).isSome} → m' ≤ m := fun hm hm1 hm' => by
+    by_contra hlt
+    exact hm1 (h.ordConnected.out hm hm' ⟨by omega, by omega⟩)
+  let top : ℤ := if hm : ∃ m ∈ {p | (R p).isSome}, m + 1 ∉ {p | (R p).isSome}
+    then d hm.choose + (v hm.choose).length else 0
+  have h0 : ∀ k ∈ I, χ k ≠ [] → σ k ∈ {p | (R p).isSome} := fun k hk hne => by
+    simpa using hmem k hk 0 (List.length_pos_iff.mpr hne)
+  refine ⟨fun k => if σ k ∈ {p | (R p).isSome} then d (σ k) else top, hχ.ordConnected,
+    fun k hk hk' => ?_, fun k hk t ht => ?_, fun q hq => ?_⟩
+  · have hs := hχ.succ k hk hk'
+    by_cases hc : χ k = []
+    · simp only [hc, List.length_nil, Nat.cast_zero, add_zero] at hs
+      simp [hs, hc]
+    have hl : 0 < (χ k).length := List.length_pos_iff.mpr hc
+    simp only [h0 k hk hc, ↓reduceIte]
+    split_ifs with h1
+    · rw [hs]
+      refine h.cut_add fun j hj => ?_
+      rcases Nat.lt_or_ge j (χ k).length with hj' | hj'
+      · exact hmem k hk j hj'
+      · rwa [show σ k + j = σ (k + 1) by omega]
+    have hlast := hmem k hk ((χ k).length - 1) (by omega)
+    have hlast' : σ k + (((χ k).length - 1 : ℕ) : ℤ) + 1 ∉ {p | (R p).isSome} := by
+      rwa [show σ k + (((χ k).length - 1 : ℕ) : ℤ) + 1 = σ (k + 1) by omega]
+    simp only [top]
+    split_ifs with hm
+    · obtain ⟨hm₁, hm₂⟩ := hm.choose_spec
+      have he := le_antisymm (hmax hm₁ hm₂ hlast) (hmax hlast hlast' hm₁)
+      have hc' := h.cut_add (p := σ k) (n := (χ k).length - 1) fun j hj => hmem k hk j (by omega)
+      have hg : (groupWord v (σ k) (χ k).length).length =
+          (groupWord v (σ k) ((χ k).length - 1)).length +
+            (v (σ k + (((χ k).length - 1 : ℕ) : ℤ))).length := by
+        rw [← List.length_append, ← groupWord_succ, Nat.sub_add_cancel hl]
+      rw [← he, hg, hc']
+      push_cast
+      ring
+    · exact absurd ⟨_, hlast, hlast'⟩ hm
+  · have hc : χ k ≠ [] := fun hc => by simp [hc] at ht
+    simp only [h0 k hk hc, ↓reduceIte]
+    exact h.get_groupWord (fun j hj => hmem k hk j hj) t ht
+  · obtain ⟨p, hp, h₁, h₂⟩ := h.exists_of_isSome q hq
+    obtain ⟨k, hk, h₃, h₄⟩ := hχ.exists_of_isSome p hp
+    have hc : χ k ≠ [] := fun hc => by simp [hc] at h₄; omega
+    refine ⟨k, hk, ?_⟩
+    simp only [h0 k hk hc, ↓reduceIte]
+    have hc' := h.cut_add (p := σ k) (n := (p - σ k).toNat) fun j hj => hmem k hk j (by omega)
+    rw [show σ k + ((p - σ k).toNat : ℤ) = p by omega] at hc'
+    have hl := length_groupWord_le v (σ k) (show (p - σ k).toNat + 1 ≤ (χ k).length by omega)
+    rw [groupWord_succ, List.length_append,
+      show σ k + ((p - σ k).toNat : ℤ) = p by omega] at hl
+    constructor <;> omega
+
 end IsPlacement
 
 /-! ### Placements in concatenations -/
@@ -174,12 +229,8 @@ theorem equiv_of_isPlacement {w : ℤ → List α} {I : Set ℤ} {c c' : ℤ →
     (h : IsPlacement w I c (u.toInst 0)) (h' : IsPlacement w I c' (u'.toInst 0)) :
     u.Equiv u' := by
   rcases I.eq_empty_or_nonempty with rfl | ⟨k₀, hk₀⟩
-  · have hnone : ∀ {F : ℤ → Option α} {c : ℤ → ℤ}, IsPlacement w ∅ c F → F = fun _ => none :=
-      fun {F} {c} h => funext fun p => by
-        by_contra hp
-        obtain ⟨k, hk, -⟩ := h.exists_of_isSome p (Option.ne_none_iff_isSome.mp hp)
-        exact hk
-    exact equiv_of_toInst_eq ((hnone h).trans (hnone h').symm)
+  · exact equiv_of_toInst_eq ((h.eq_none_of_forall_nil fun _ hk => hk.elim).trans
+      (h'.eq_none_of_forall_nil fun _ hk => hk.elim).symm)
   · refine equiv_of_toInst_eq (n := 0) (m := c k₀ - c' k₀) (funext fun p => ?_)
     rw [h.eq_shift h' hk₀ p, toInst_eq_toInst_zero u' (c k₀ - c' k₀)]
 
@@ -211,11 +262,27 @@ theorem Equiv.exists_shift [Inhabited α] {u u' : AnySchema α} (h : u.Equiv u')
 
 /-- **Refining a placement**: if the concatenations of words indexed by the positions of `ρ`
 along the factors placed in `ρ` are placed in `F`, then so are the words themselves. -/
-theorem IsPlacement.refine [Inhabited β] {v : ℤ → List β} {χ : ℤ → List α} {I : Set ℤ}
+theorem IsPlacement.refine {v : ℤ → List β} {χ : ℤ → List α} {I : Set ℤ}
     {σ c : ℤ → ℤ} {ρ : AnySchema α} {F : ℤ → Option β} (hχ : IsPlacement χ I σ (ρ.toInst 0))
-    (hne : ∀ k ∈ I, χ k ≠ []) {k₀ : ℤ} (hk₀ : k₀ ∈ I)
     (h : IsPlacement (fun k => groupWord v (σ k) (χ k).length) I c F) :
     ∃ d, IsPlacement v {p | ρ.InDom 0 p} d F := by
+  rcases isEmpty_or_nonempty β with hβ | hβ
+  · have hv : ∀ k ∈ {p | ρ.InDom 0 p}, v k = [] := fun k _ => by
+      cases hk : v k with
+      | nil => rfl
+      | cons a _ => exact isEmptyElim a
+    have hF : F = fun _ => none := funext fun q => by
+      cases hq : F q with
+      | none => rfl
+      | some a => exact isEmptyElim a
+    exact ⟨_, hF ▸ of_forall_nil (ordConnected_inDom ρ 0) hv 0⟩
+  let : Inhabited β := Classical.inhabited_of_nonempty hβ
+  rcases I.eq_empty_or_nonempty with rfl | ⟨k₀, hk₀⟩
+  · have hρ : ∀ k ∈ {p | ρ.InDom 0 p}, v k = [] := fun k hk => by
+      obtain ⟨j, hj, -⟩ := hχ.exists_of_isSome k ((isSome_toInst ρ 0 k).mpr hk)
+      exact hj.elim
+    exact ⟨_, (h.eq_none_of_forall_nil fun _ hk => hk.elim) ▸
+      of_forall_nil (ordConnected_inDom ρ 0) hρ 0⟩
   obtain ⟨d₀, hd₀⟩ := exists_isPlacement_flatten_zero (ρ.withFactors v)
   rw [show {k | (ρ.withFactors v).InDom 0 k} = {p | ρ.InDom 0 p} from
     Set.ext fun i => inDom_withFactors ρ v i] at hd₀
@@ -223,9 +290,9 @@ theorem IsPlacement.refine [Inhabited β] {v : ℤ → List β} {χ : ℤ → Li
   have hv' : IsPlacement v {p | (ρ.toInst 0 p).isSome} d₀
       ((ρ.withFactors v).flatten.toInst 0) := by
     simpa only [isSome_toInst] using hv
-  have hco := hχ.coarsen hne hv'
-  refine ⟨fun p => d₀ p - (d₀ (σ k₀) - c k₀), ?_⟩
-  have := hv.shift (d₀ (σ k₀) - c k₀)
+  obtain ⟨c', hco⟩ := hχ.exists_coarsen hv'
+  refine ⟨fun p => d₀ p - (c' k₀ - c k₀), ?_⟩
+  have := hv.shift (c' k₀ - c k₀)
   convert this using 1
   funext p
   rw [h.eq_shift hco hk₀ p]
@@ -234,21 +301,22 @@ theorem IsPlacement.refine [Inhabited β] {v : ℤ → List β} {χ : ℤ → Li
 
 /-! ### Associativity of concatenation -/
 
-/-- **Concatenation is associative** on word schemata of all index sets: for a factorization `χ`
-with nonempty factors, concatenating the words `h(χ(k))` gives the concatenation of the images of
-the letters of `[χ]`, up to equivalence. -/
+/-- **Concatenation is associative** on word schemata of all index sets: for every factorization
+`χ`, concatenating the words `h(χ(k))` gives the concatenation of the images of the letters of
+`[χ]`, up to equivalence. -/
 theorem flatten_withFactors_flatMap [Inhabited α] [Inhabited β] (χ : AnySchema (List α))
-    (h : α → List β) (hχ : χ ≠ nil) (hne : ∀ k, χ.InDom 0 k → χ.get k ≠ []) :
+    (h : α → List β) :
     (χ.withFactors fun k => (χ.get k).flatMap h).flatten.Equiv
       (χ.flatten.withFactors fun p => h (χ.flatten.get p)).flatten := by
   obtain ⟨σ, hσ⟩ := exists_isPlacement_flatten_zero χ
-  obtain ⟨k₀, hk₀⟩ := exists_inDom_of_ne_nil hχ
-  set ρ := χ.flatten
-  obtain ⟨d, hd⟩ := exists_isPlacement_flatten_zero (ρ.withFactors fun p => h (ρ.get p))
-  rw [show {k | (ρ.withFactors fun p => h (ρ.get p)).InDom 0 k} = {p | (ρ.toInst 0 p).isSome}
-    from Set.ext fun i => (inDom_withFactors ρ _ i).trans (isSome_toInst ρ 0 i).symm] at hd
-  have hv := hd.congr fun k hk => get_withFactors ρ _ ((isSome_toInst ρ 0 k).mp hk)
-  have hco := hσ.coarsen (fun k hk => hne k hk) hv
+  obtain ⟨d, hd⟩ := exists_isPlacement_flatten_zero
+    (χ.flatten.withFactors fun p => h (χ.flatten.get p))
+  rw [show {k | (χ.flatten.withFactors fun p => h (χ.flatten.get p)).InDom 0 k} =
+      {p | (χ.flatten.toInst 0 p).isSome} from
+    Set.ext fun i => (inDom_withFactors χ.flatten _ i).trans (isSome_toInst χ.flatten 0 i).symm]
+    at hd
+  have hv := hd.congr fun k hk => get_withFactors χ.flatten _ ((isSome_toInst _ 0 k).mp hk)
+  obtain ⟨c, hco⟩ := hσ.exists_coarsen hv
   have hco' := hco.congr (w' := fun k => (χ.get k).flatMap h) fun k hk =>
     groupWord_eq_flatMap fun j hj => by
     simp only [get, hσ.get k hk j hj, Option.getD_some]
@@ -476,17 +544,19 @@ theorem isEncoding_fin_groupWord (a : ℤ → α) (v : ℤ → List β) (p : ℤ
   rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
   exact fun j hj => h j (List.mem_range.mp hj)
 
-/-- **Encodings of segments of a regrouping.** Let `Ψ` be a factorization with nonempty factors
-over an alphabet `δ` whose letters carry a source letter `p c` and a word `h c ∈ F(p c)`, and let
-the factors of `Φ` be the images `h(Ψ(k))`. Then the concatenation of every segment of `Φ` is an
-`F`-encoding of the source letters of the concatenation of the same segment of `Ψ`. -/
+omit [Inhabited α] in
+/-- **Encodings of segments of a regrouping.** Let `Ψ` be a factorization over an alphabet `δ`
+whose letters carry a source letter `p c` and a word `h c ∈ F(p c)`, and let the factors of `Φ`
+be the images `h(Ψ(k))`. Then the concatenation of every segment of `Φ` is an `F`-encoding of
+the source letters of the concatenation of the same segment of `Ψ`. -/
 theorem isEncoding_flatten_segment {δ : Type*} [Inhabited δ] (hF : ∀ a, [] ∉ f a)
     (Ψ : AnySchema (List δ)) (Φ : AnySchema (List β)) {b : Block} (hb : Ψ.IsBlock b)
-    (hne : ∀ k, Ψ.InDom 0 k → Ψ.get k ≠ []) (p : δ → α) (h : δ → List β)
+    (p : δ → α) (h : δ → List β)
     (hmem : ∀ k, Ψ.InDom 0 k → ∀ c ∈ Ψ.get k, h c ∈ f (p c))
     (hΦ : ∀ k, Ψ.InDom 0 k → Φ.get k = (Ψ.get k).flatMap h) :
     IsEncoding f ((Ψ.segment b).flatten.withFactors fun q => p ((Ψ.segment b).flatten.get q))
       (Φ.segment b).flatten := by
+  let : Inhabited α := ⟨p default⟩
   obtain ⟨τ, hτ⟩ := exists_isPlacement_flatten_zero (Ψ.segment b)
   rw [show {k | (Ψ.segment b).InDom 0 k} = b.dom from
     Set.ext fun _ => inDom_segment _ _ _] at hτ
@@ -498,8 +568,7 @@ theorem isEncoding_flatten_segment {δ : Type*} [Inhabited δ] (hF : ∀ a, [] �
     rw [get_segment Φ hj, hΦ _ (hb.inDom hj), ← get_segment Ψ hj]
     exact (groupWord_eq_flatMap fun t ht => by simp only [get, hτ.get j hj t ht,
       Option.getD_some]).symm
-  obtain ⟨d, hd⟩ := hτ.refine (fun j hj => by
-    rw [get_segment Ψ hj]; exact hne _ (hb.inDom hj)) hb.zero_mem_dom he'
+  obtain ⟨d, hd⟩ := hτ.refine he'
   refine (isEncoding_iff_exists_isPlacement hF).mpr ⟨fun q => h ((Ψ.segment b).flatten.get q), d,
     fun q hq => ?_, by rwa [show {i | ((Ψ.segment b).flatten.withFactors fun q =>
       p ((Ψ.segment b).flatten.get q)).InDom 0 i} = {q | (Ψ.segment b).flatten.InDom 0 q} from
