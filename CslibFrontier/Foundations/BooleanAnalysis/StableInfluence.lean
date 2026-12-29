@@ -77,6 +77,8 @@ stated separately. Its claim that `NS_δ[f]` increases on `[0, 1/2]` for Boolean
 * `Cslib.BitString.stableInfluence_mono`, `Cslib.BitString.stableInfluence_noiseOp_le`,
   `Cslib.BitString.influence_noiseOp_le_stableInfluence`: stable influences increase with the
   rate, do not increase under noise, and bound the influences of the noised function.
+* `Cslib.BitString.natCast_mul_mul_pow_le_one`: `k δ (1 - δ) ^ (k - 1) ≤ 1` for `0 ≤ δ ≤ 1`
+  (Exercise 2.45).
 * `Cslib.BitString.mul_totalStableInfluence_le`,
   `Cslib.BitString.mul_totalStableInfluence_signVal_le_one`: `δ I^{(1 - δ)}[f] ≤ Var[f]`, which is
   at most one for Boolean `f`.
@@ -215,10 +217,11 @@ theorem hasDerivAt_noiseStability_one (f : (ι → Bool) → ℝ) :
     HasDerivAt (fun r => noiseStability r f) (totalInfluence f) 1 := by
   simpa [totalStableInfluence_one] using hasDerivAt_noiseStability f 1
 
+omit [Fintype ι] [DecidableEq ι] in
 /-- `k δ (1 - δ) ^ (k - 1) ≤ 1` for `0 ≤ δ ≤ 1` [O'Donnell, Exercise 2.45][ODonnell2014]: the
 `k` terms of the geometric sum `δ ∑_{j < k} (1 - δ) ^ j = 1 - (1 - δ) ^ k` are each at least
 `δ (1 - δ) ^ (k - 1)`. -/
-private theorem natCast_mul_mul_pow_le_one {δ : ℝ} (h₀ : 0 ≤ δ) (h₁ : δ ≤ 1) (k : ℕ) :
+theorem natCast_mul_mul_pow_le_one {δ : ℝ} (h₀ : 0 ≤ δ) (h₁ : δ ≤ 1) (k : ℕ) :
     k * δ * (1 - δ) ^ (k - 1) ≤ 1 := by
   rcases k with _ | k
   · simp
