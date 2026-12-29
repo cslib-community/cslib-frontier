@@ -1278,9 +1278,9 @@ theorem clonePairLaw_apply (m : ℕ) (p : I) (a b : ℕ) :
       Cslib.Probability.PMF.mem_support_poissonBinomial_le ha'
   exact ⟨(Nat.add_sub_of_le ha'c).symm, rfl⟩
 
-/-- Exact likelihood-ratio identity `b * cloneP0 m p (a + 1, b) = (a + 1) * cloneQ0 m p (a + 1, b)`
-([FeldmanMcMillanTalwar2021, proof of Lemma A.1, p. 25]). -/
-private theorem mul_cloneP0_eq_mul_cloneQ0 (m : ℕ) (p : I) (a b : ℕ) :
+/-- **[FeldmanMcMillanTalwar2021, proof of Lemma A.1, p. 25]**: exact likelihood-ratio identity
+`b * cloneP0 m p (a + 1, b) = (a + 1) * cloneQ0 m p (a + 1, b)`. -/
+theorem mul_cloneP0_eq_mul_cloneQ0 (m : ℕ) (p : I) (a b : ℕ) :
     (b : ℝ≥0∞) * cloneP0 m p (a + 1, b) = ((a + 1 : ℕ) : ℝ≥0∞) * cloneQ0 m p (a + 1, b) := by
   have hp0 : cloneP0 m p (a + 1, b) = clonePairLaw m p (a, b) :=
     map_apply_of_injective _ (fun _ _ h => by grind) (a, b)
@@ -1328,26 +1328,24 @@ private theorem prob_bin_lt_half_le {n : ℕ} {p : I} {δ : ℝ} (hδ0 : 0 < δ)
     (poissonBinomial (List.replicate (n - 1) p)).toOuterMeasure
         {c : ℕ | (c : ℝ) < (p : ℝ) * n / 2} ≤ ENNReal.ofReal (δ / 2) := by
   have hlog2 : (2 : ℝ) / 3 ≤ Real.log 2 := by
-    have h := Real.le_log_one_add_of_nonneg (by norm_num : (0 : ℝ) ≤ 1)
-    norm_num at h
-    exact h
+    simpa [show (1 : ℝ) + 1 = 2 by norm_num, show (1 : ℝ) + 2 = 3 by norm_num] using
+      Real.le_log_one_add_of_nonneg (by norm_num : (0 : ℝ) ≤ 1)
   have hlog_ge : (2 : ℝ) / 3 ≤ Real.log (2 / δ) :=
-    hlog2.trans (Real.log_le_log (by norm_num) ((le_div_iff₀ hδ0).mpr (by linarith)))
-  have hpn10 : 10 ≤ (p : ℝ) * n := by linarith
+    hlog2.trans (Real.log_le_log two_pos ((le_div_iff₀ hδ0).mpr (by linarith)))
   have hn1 : 1 ≤ n := Nat.pos_of_ne_zero fun hn0 => by
     subst hn0
-    simp only [Nat.cast_zero, mul_zero] at hpn10
+    simp at hpn
     linarith
   set μ : ℝ := (p : ℝ) * ((n - 1 : ℕ) : ℝ)
   have hμ : (9 : ℝ) / 10 * ((p : ℝ) * n) ≤ μ := by
     simp only [μ, Nat.cast_sub hn1, Nat.cast_one]
     nlinarith [p.property.2]
-  have hμ_pos : 0 < μ := by linarith
   set η : ℝ := 1 - (p : ℝ) * n / (2 * μ)
   have hη_ge : (4 : ℝ) / 9 ≤ η := by
-    have : (p : ℝ) * n / (2 * μ) ≤ 5 / 9 := (div_le_iff₀ (by positivity)).mpr (by linarith)
+    have : (p : ℝ) * n / (2 * μ) ≤ 5 / 9 := (div_le_iff₀ (by linarith)).mpr (by linarith)
     linarith
   have hthr : (1 - η) * μ = (p : ℝ) * n / 2 := by
+    have hμ0 : (0 : ℝ) < μ := by linarith
     dsimp only [η]
     field_simp
     ring
@@ -1359,9 +1357,7 @@ private theorem prob_bin_lt_half_le {n : ℕ} {p : I} {δ : ℝ} (hδ0 : 0 < δ)
   · simp only [Set.mem_preimage, Set.mem_ofPred_eq, id_eq] at hf ⊢
     rw [hthr, sum_ite_bool_cast]
     exact hf.le
-  · have hexp_le : Real.log (2 / δ) ≤ η ^ 2 * μ / 2 := by
-      have : ((4 : ℝ) / 9) ^ 2 ≤ η ^ 2 := by nlinarith
-      nlinarith
+  · have hexp_le : Real.log (2 / δ) ≤ η ^ 2 * μ / 2 := by nlinarith
     calc Real.exp (-(η ^ 2 * μ / 2))
         ≤ Real.exp (-Real.log (2 / δ)) := Real.exp_le_exp.mpr (neg_le_neg hexp_le)
       _ = δ / 2 := by rw [Real.exp_neg, Real.exp_log (div_pos two_pos hδ0), inv_div]
@@ -1375,10 +1371,9 @@ private theorem prob_half_bin_gt_le {c : ℕ} (hc : 0 < c) {δ : ℝ} (hδ0 : 0 
   have : Nonempty (Fin c) := Fin.pos_iff_nonempty.mp hc
   have hlog0 : 0 ≤ Real.log (2 / δ) := Real.log_nonneg ((one_le_div hδ0).mpr (by linarith))
   set t : ℝ := Real.sqrt ((c : ℝ) / 2 * Real.log (2 / δ))
-  have ht0 : 0 ≤ t := Real.sqrt_nonneg _
   have hhoeff := pi_sum_ge_mean_add (fun _ : Fin c => coin halfI)
     (fun _ b => if b then (1 : ℝ) else 0) (bound := 1) zero_lt_one
-    (fun _ b _ => by cases b <;> simp) ht0
+    (fun _ b _ => by cases b <;> simp) (show 0 ≤ t from Real.sqrt_nonneg _)
   have hmean : ∑ _i : Fin c, ∑ b : Bool, (coin halfI b).toReal * (if b then (1 : ℝ) else 0) =
       (c : ℝ) / 2 := by simp [coin_apply_toReal, halfI, div_eq_mul_inv]
   rw [hmean, Fintype.card_fin] at hhoeff
@@ -1424,15 +1419,12 @@ private theorem ratio_bound_of_good {pn c a : ℝ} {δ : ℝ} (hδ0 : 0 < δ) (h
     exact div_le_div_of_nonneg_left (by positivity) (Real.sqrt_pos.mpr hpn_pos)
       (Real.sqrt_le_sqrt (by linarith))
   have h4c : 4 / c ≤ 8 / pn := (div_le_div_iff₀ hc_pos hpn_pos).mpr (by linarith)
-  have hrat : (a + 1) / (c - a) ≤ 1 + 8 * t / c + 4 / c := by
-    rw [div_le_iff₀ hca_pos]
-    have hstep2 : (8 * t / c + 4 / c) * (c - a) ≥ (8 * t / c + 4 / c) * (c / 4) :=
-      mul_le_mul_of_nonneg_left hca_ge (by positivity)
-    have hstep3 : (8 * t / c + 4 / c) * (c / 4) = 2 * t + 1 := by
-      field_simp
-      ring
-    linarith
-  exact (div_le_iff₀ hca_pos).mp (hrat.trans (by linarith))
+  have hstep2 : (8 * t / c + 4 / c) * (c / 4) ≤ (8 * t / c + 4 / c) * (c - a) :=
+    mul_le_mul_of_nonneg_left hca_ge (by positivity)
+  have hstep3 : (8 * t / c + 4 / c) * (c / 4) = 2 * t + 1 := by
+    field_simp
+    ring
+  nlinarith
 
 /-- **[FeldmanMcMillanTalwar2021, Lemma A.1]** (sharper `log (2 / δ)` form):
 for `p : I`, `n : ℕ`, `0 < δ ≤ 1` with `16 * log (2 / δ) ≤ p * n`, the unmixed clone pair
@@ -1445,9 +1437,10 @@ theorem hockeyStick_cloneP0_cloneQ0_le_log_two {n : ℕ} {p : I} {δ : ℝ} (hδ
           8 / ((p : ℝ) * n)))
         (cloneP0 (n - 1) p) (cloneQ0 (n - 1) p) ≤ ENNReal.ofReal δ := by
   set R : ℝ := 1 + 8 * Real.sqrt (Real.log (2 / δ)) / Real.sqrt ((p : ℝ) * n) + 8 / ((p : ℝ) * n)
-  have hR0 : 0 ≤ R := by
-    have : 0 ≤ (p : ℝ) * n := mul_nonneg p.property.1 (Nat.cast_nonneg n)
-    positivity
+  have hpn_pos : 0 < (p : ℝ) * n := by
+    have : 0 < Real.log (2 / δ) := Real.log_pos ((one_lt_div hδ0).mpr (by linarith))
+    linarith
+  have hR0 : 0 ≤ R := by positivity
   set good : Set (ℕ × ℕ) := {ab | 1 ≤ ab.1 ∧ (p : ℝ) * n / 2 ≤ ((ab.1 - 1 + ab.2 : ℕ) : ℝ) ∧
     ((ab.1 - 1 : ℕ) : ℝ) ≤ ((ab.1 - 1 + ab.2 : ℕ) : ℝ) / 2 +
       Real.sqrt (((ab.1 - 1 + ab.2 : ℕ) : ℝ) / 2 * Real.log (2 / δ))}
@@ -1467,17 +1460,14 @@ theorem hockeyStick_cloneP0_cloneQ0_le_log_two {n : ℕ} {p : I} {δ : ℝ} (hδ
         rw [mul_cloneP0_eq_mul_cloneQ0, ← mul_assoc, mul_comm (b : ℝ≥0∞)]
         refine mul_le_mul_left ?_ _
         rw [← ENNReal.ofReal_natCast (a + 1), ← ENNReal.ofReal_natCast b, ← ENNReal.ofReal_mul hR0]
-        refine ENNReal.ofReal_le_ofReal ?_
-        rw [Nat.cast_add, Nat.cast_one]
-        linarith
+        exact ENNReal.ofReal_le_ofReal (by
+          rw [Nat.cast_add, Nat.cast_one]
+          linarith)
       simp [hx, tsub_eq_zero_of_le
         ((ENNReal.mul_le_mul_iff_right hb0 (ENNReal.natCast_ne_top b)).mp hle_mul)]
     · simp [hx]
   refine hhs_le.trans ?_
   rw [cloneP0, clonePairLaw, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_bind_apply]
-  have hpn_pos : 0 < (p : ℝ) * n := by
-    have : 0 < Real.log (2 / δ) := Real.log_pos ((one_lt_div hδ0).mpr (by linarith))
-    linarith
   have hsplit (c : ℕ) :
       poissonBinomial (List.replicate (n - 1) p) c *
           ((poissonBinomial (List.replicate c halfI)).map fun a => (a, c - a)).toOuterMeasure
@@ -1806,36 +1796,25 @@ private theorem exists_approx_clone_decomp {m : ℕ} {ε₀ : ℝ} (hε₀ : 0 �
       have hrt := R''.apply_ne_top s
       change ENNReal.ofReal (Real.exp (-ε₀)) * mid s ≤ R'' s
       ennreal_to_real at h1 ⊢
-      rw [Real.exp_neg]
-      calc (Real.exp ε₀)⁻¹ * (mid s).toReal
-          ≤ (Real.exp ε₀)⁻¹ * (Real.exp ε₀ * (R'' s).toReal) := by gcongr
-        _ = (R'' s).toReal := inv_mul_cancel_left₀ (Real.exp_pos ε₀).ne' _
+      rw [Real.exp_neg, inv_mul_le_iff₀ (Real.exp_pos ε₀)]
+      exact h1
     refine ⟨lo, ?_⟩
     have hcl_mid : CloseTo mid (mix halfI Q0 Q1) (ENNReal.ofReal (1 / 2) * δ₀) := by
-      dsimp only [mid]
-      rw [hQmid]
-      have h12 : (1 : ℝ) - (halfI : ℝ) = 1 / 2 := by
-        simp only [halfI]
-        norm_num
-      simpa only [h12] using closeTo_mix_right halfI (R a₀) (R a₁) R1' hclose1
+      rw [show mid = mix halfI (R a₀) (R a₁) from rfl, hQmid]
+      simpa only [halfI, show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num] using
+        closeTo_mix_right halfI (R a₀) (R a₁) R1' hclose1
     have hcl_lo : CloseTo R'' (mix (expNegI ε₀ hε₀) (mix halfI Q0 Q1) lo)
         (ENNReal.ofReal (Real.exp (-ε₀) / 2) * δ₀) := by
       rw [hlo]
-      have hmul : (expNegI ε₀ hε₀ : ℝ) * (1 / 2) = Real.exp (-ε₀) / 2 := by
-        simp only [expNegI]
-        ring
-      simpa only [← mul_assoc, ← ENNReal.ofReal_mul (expNegI ε₀ hε₀).property.1, hmul] using
+      simpa only [← mul_assoc, expNegI, ← ENNReal.ofReal_mul (Real.exp_nonneg (-ε₀)),
+        mul_one_div] using
         closeTo_mix_left (expNegI ε₀ hε₀) mid (mix halfI Q0 Q1) lo hcl_mid
     refine (hclose_r.trans hcl_lo).mono ?_
     rw [ENNReal.ofReal_add zero_le_one (by positivity), ENNReal.ofReal_one, add_mul, one_mul]
   choose LO hLO using hstep_rest
-  have h1le : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (1 + Real.exp (-ε₀) / 2) :=
-    ENNReal.one_le_ofReal.mpr (by linarith [Real.exp_pos (-ε₀)])
-  refine ⟨Q0, Q1, LO, ?_, ?_, hLO⟩
-  · rw [← hQ0]
-    exact (CloseTo.refl _).mono zero_le
-  · rw [← hQ1]
-    exact hclose1.mono (le_mul_of_one_le_left' h1le)
+  exact ⟨Q0, Q1, LO, hQ0 ▸ (CloseTo.refl _).mono zero_le,
+    hQ1 ▸ hclose1.mono (le_mul_of_one_le_left'
+      (ENNReal.one_le_ofReal.mpr (by linarith [Real.exp_pos (-ε₀)]))), hLO⟩
 
 /-- **[FeldmanMcMillanTalwar2021, Theorem 3.8]** (privacy amplification by shuffling for adaptive
 `(ε₀, δ₀)`-DP local randomizers): if every round `R hist` is `(ε₀, δ₀)`-DP over all pairs of
@@ -1882,12 +1861,7 @@ theorem differentiallyPrivate_adaptiveShuffle_approx {n : ℕ} {ε₀ δ : ℝ} 
               (List.finRange (m + 1)) from rfl,
           runAdaptiveAux_eq_runIndexed R a₀ a₁ rest b π [] (List.finRange (m + 1))]
         simpa only [List.length_finRange] using
-          closeTo_runIndexed (fun h => R h a₀) (fun h => R h a₁)
-            (fun h => mix (rrBias ε₀) (Q0 h) (Q1 h))
-            (fun h => mix (rrBias ε₀) (Q1 h) (Q0 h))
-            (fun h j => R h (rest j))
-            (fun h j => mix (expNegI ε₀ hε₀) (mix halfI (Q0 h) (Q1 h)) (LO h j))
-            b π hcl0 hcl1 hcl_r (List.finRange (m + 1)) []
+          closeTo_runIndexed _ _ _ _ _ _ b π hcl0 hcl1 hcl_r (List.finRange (m + 1)) []
       have hdp_pair : DifferentiallyPrivate (fun a b : Bool => a = true ∧ b = false)
           (fun b => (if b then cloneP m ε₀ hε₀ else cloneQ m ε₀ hε₀).bind Φ)
           (shuffleEpsilon (m + 1) ε₀ δ) (ENNReal.ofReal δ) := by
@@ -1896,14 +1870,10 @@ theorem differentiallyPrivate_adaptiveShuffle_approx {n : ℕ} {ε₀ δ : ℝ} 
         exact (hockeyStick_bind_le _ _ _ Φ).trans
           (by simpa only [↓reduceIte, Bool.false_eq_true, Nat.add_sub_cancel] using
             hockeyStick_cloneP_cloneQ_le (n := m + 1) hε₀ hδ0 hδ1 hthr)
-      have hcl_b (b : Bool) :
-          CloseTo (adaptiveShuffle R (if b then x else y))
-            ((if b then cloneP m ε₀ hε₀ else cloneQ m ε₀ hε₀).bind Φ)
-            ((m + 1 : ℕ) * (ENNReal.ofReal (1 + Real.exp (-ε₀) / 2) * δ₀)) := by
-        cases b
-        · exact hΦ1 ▸ hclose false y hyρ
-        · exact hΦ0 ▸ hclose true x hxρ
-      exact (hdp_pair.of_closeTo hcl_b) ⟨rfl, rfl⟩ E
+      exact (hdp_pair.of_closeTo (M' := fun b => adaptiveShuffle R (if b then x else y))
+        fun b => match b with
+          | false => hΦ1 ▸ hclose false y hyρ
+          | true => hΦ0 ▸ hclose true x hxρ) ⟨rfl, rfl⟩ E
 
 end ApproxLocalDP
 

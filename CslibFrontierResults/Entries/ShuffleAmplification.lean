@@ -39,6 +39,7 @@ register_result "dp-shuffle-amplification" where
     Cslib.Privacy.cloneQ0_eq_map_swap,
     Cslib.Privacy.cloneQ_eq_map_swap,
     Cslib.Privacy.clonePairLaw_apply,
+    Cslib.Privacy.mul_cloneP0_eq_mul_cloneQ0,
     Cslib.Privacy.exists_leftover_decomp,
     Cslib.Privacy.shuffleReports_eq_adaptiveShuffle,
     Cslib.Privacy.shuffleReports_map_multiset,
