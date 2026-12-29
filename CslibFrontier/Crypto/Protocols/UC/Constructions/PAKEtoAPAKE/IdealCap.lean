@@ -10,42 +10,33 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.IdealClean
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 import CslibFrontier.Crypto.Protocols.UC.Machine.Potential
 import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Minimal-Hypothesis Ideal `ProtocolCap` for `selectFapake` and `fapakeCleanProto`
 
-This module supplies the shared `corruptRouter` reply-cap and `eval`-equivalence transport helpers
-(reused by `RealCap.lean`) and proves minimal-hypothesis `Computational.ProtocolCap` theorems for
+This module supplies the shared `corruptRouter` reply-cap helpers over `apakePartyPort` (reused by
+`RealCap.lean`) and proves minimal-hypothesis `Computational.ProtocolCap` theorems for
 `selectFapake` (`fapakeStaticUniform` / `fapakeUniform`) and its sanitized proxy
-`fapakeCleanProto`. Both hold for **every** adversary `S` (no `IsPPT`, no
-`AdversaryRequestCostBounded`, no steadiness) assuming only `PolynomiallyBounded keyLen` and
-`HasPolyRequestCost apakePartyPort control Z`: adversary-routed queries cannot add user or session
-metadata (corrupted party inputs are ignored, and `deliverRegister` transfers a staged registration
-paid for by weight `2` in `apakeMetaPot`), while `absorbAdversary` preserves the party-only request
-cost of `Z`.
+`fapakeCleanProto` (transported via `Computational.protocolCap_of_eval_exec_eq`). Both hold for
+**every** adversary `S` (no `IsPPT`, no `AdversaryRequestCostBounded`, no steadiness) assuming only
+`PolynomiallyBounded keyLen` and `HasPolyRequestCost apakePartyPort control Z`: adversary-routed
+queries cannot add user or session metadata (corrupted party inputs are ignored, and
+`deliverRegister` transfers a staged registration paid for by weight `2` in the private metadata
+potential), while `absorbAdversary` preserves the party-only request cost of `Z`.
 
 Library infrastructure (no cited result) for this library's word-port UC model.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeMetaPot`: user/session metadata potential on
-  `APAKEState Key` (weight `2` on undelivered pending registrations).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_apakePartyPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.repliesFitOn_corruptRouter_of_cost`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocolCap_of_eval_exec_eq`: shared reply-cap helpers
-  reused by `RealCap.lean`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeMetaPot_onInput_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.selectFapakeOnInput_post`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_apakeBackPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnBackdoor_reply_length_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeMetaPot_onBackdoor_le`
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.repliesFitOn_corruptRouter_of_cost`: shared reply-cap
+  helpers reused by `RealCap.lean`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocolCap_selectFapake`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocolCap_fapakeCleanProto`
 
@@ -63,14 +54,10 @@ open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (assocWeightSum)
+open Cslib.ForMathlib.List (assocWeightSum assocWeightSum_upsertAssoc_of_none
+  assocWeightSum_upsertAssoc_of_some)
 
 /-! ### 1. Shared `corruptRouter` `RepliesFitOn` and cost helpers -/
-
-/-- Extract equality from membership in `(pure z : ProbComp α).eval.support`. -/
-theorem eq_of_mem_eval_pure {α : Type} {y z : α}
-    (h : y ∈ (pure z : ProbComp α).eval.support) : y = z := by
-  rwa [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
 
 /-- Bound on `apakePartyPort.reply` length when any emitted `.key k` satisfies `k.length ≤ B`. -/
 theorem length_apakePartyPort_reply_le {o : Option (APAKEOutput (List Bool))} {B : ℕ}
@@ -155,25 +142,6 @@ theorem repliesFitOn_corruptRouter_of_cost {NQ NR α State : Type}
       · exact (hstep q k s r s' hs hr).1
       · exact ih r s' sO (hstep q k s r s' hs hr).2
 
-/-- Transport `Computational.ProtocolCap` over `apakePartyPort` between two protocols with identical
-evaluated `dummyAdversary` execution laws. -/
-theorem protocolCap_of_eval_exec_eq {NQ NR Q R : Type} {net : WordPort NQ NR}
-    {π₁ π₂ : Protocol 2 APAKEInput (APAKEOutput (List Bool)) NQ NR}
-    (heq : ∀ (C : Finset (Fin 2))
-      (Z' : Environment 2 APAKEInput (APAKEOutput (List Bool))
-        (RoutedNetQ 2 APAKEInput NQ) (RoutedNetR (APAKEOutput (List Bool)) NR))
-      (κ : ℕ) (z : List Bool),
-      (exec π₁ (dummyAdversary 2 _ _) C Z' κ z).eval =
-        (exec π₂ (dummyAdversary 2 _ _) C Z' κ z).eval)
-    {A : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool)) NQ NR Q R}
-    {C : Finset (Fin 2)} {Z : Environment 2 APAKEInput (APAKEOutput (List Bool)) Q R}
-    (h₂ : Computational.ProtocolCap apakePartyPort net π₂ A C Z) :
-    Computational.ProtocolCap apakePartyPort net π₁ A C Z := by
-  obtain ⟨cap, hcap, hfit⟩ := h₂
-  refine ⟨cap, hcap, fun e State oracle sO s₁ hs₁ =>
-    RepliesFitOn.of_eval_run_eq (fun p => ?_) hs₁ (hfit e State oracle sO)⟩
-  simpa only [exec_dummyAdversary] using heq C (fun _ _ => p) e.secParam []
-
 private def partyOnlyCost (Q : Type) : ℕ ⊕ ((Fin 2 × APAKEInput) ⊕ Q) → ℕ :=
   Sum.elim (fun _ => 0) (Sum.elim (fun pq => (apakePartyPort.query pq).length + 1) (fun _ => 0))
 
@@ -210,9 +178,7 @@ private theorem isCostBounded_partyOnly_absorb {NQ NR Q R : Type}
 
 /-! ### 2. Metadata potential and reply-length bounds for `fapake` -/
 
-/-- User-id and session-id metadata potential on `APAKEState Key`, charging weight `2` to each
-undelivered pending registration so that `deliverRegister` never increases the potential. -/
-@[expose] def apakeMetaPot {Key : Type} (s : APAKEState Key) : ℕ :=
+private def apakeMetaPot {Key : Type} (s : APAKEState Key) : ℕ :=
   assocWeightSum (fun u _ => u.raw.length + 1) s.files +
     assocWeightSum (fun u r => (if r.delivered then 1 else 2) * (u.raw.length + 1)) s.pendingRegs +
     assocWeightSum (fun k r => k.sid.raw.length + r.uid.raw.length + 1) s.sessions
@@ -225,9 +191,7 @@ private theorem apakeMetaPot_setFile_some_eq {Key : Type} {s : APAKEState Key} {
   simp only [apakeMetaPot, APAKEState.setFile]
   omega
 
-/-- One `fapakeOnInput` (or `fapakeStaticOnInput`) activation increases `apakeMetaPot` by at most
-`2 * ((apakePartyPort.query (i, x)).length + 1)`. -/
-theorem apakeMetaPot_onInput_le {Key : Type} (allow : Bool) (i : Fin 2) (x : APAKEInput)
+private theorem apakeMetaPot_onInput_le {Key : Type} (allow : Bool) (i : Fin 2) (x : APAKEInput)
     (s : APAKEState Key) :
     apakeMetaPot (if allow then fapakeOnInput i x s else fapakeStaticOnInput i x s).2 ≤
       apakeMetaPot s + 2 * ((apakePartyPort.query (i, x)).length + 1) := by
@@ -281,9 +245,7 @@ theorem apakeMetaPot_onInput_le {Key : Type} (allow : Bool) (i : Fin 2) (x : APA
     omega
   | poll _ => exact Nat.le_add_right _ _
 
-/-- `fapakeOnInput` (and `fapakeStaticOnInput`) preserves corruption flags and `APAKECleanInv`, and
-only emits `.key k` outputs with `k.length ≤ keyLen κ`. -/
-theorem selectFapakeOnInput_post {keyLen : ℕ → ℕ} {κ : ℕ} (allow : Bool) (i : Fin 2)
+private theorem selectFapakeOnInput_post {keyLen : ℕ → ℕ} {κ : ℕ} (allow : Bool) (i : Fin 2)
     (x : APAKEInput) {s : APAKEState (List Bool)} (hinv : APAKECleanInv keyLen κ s) :
     let v := if allow then fapakeOnInput i x s else fapakeStaticOnInput i x s
     v.2.serverCorrupt = s.serverCorrupt ∧ v.2.clientCorrupt = s.clientCorrupt ∧
@@ -313,9 +275,7 @@ theorem selectFapakeOnInput_post {keyLen : ℕ → ℕ} {κ : ℕ} (allow : Bool
     | _ => exact ⟨hcor.1, hcor.2, fapakeOnInput_preserves_cleanInv i _ hinv, hout⟩
   · exact ⟨hcor.1, hcor.2, fapakeOnInput_preserves_cleanInv i x hinv, hout⟩
 
-/-- Bound on `apakeBackPort.reply r` for any `APAKEBackR` whose list/view payloads come from an
-`APAKEState Key` with metadata potential `apakeMetaPot s`. -/
-theorem length_apakeBackPort_reply_le {Key : Type} (s : APAKEState Key) (r : APAKEBackR)
+private theorem length_apakeBackPort_reply_le {Key : Type} (s : APAKEState Key) (r : APAKEBackR)
     (hf : ∀ vs, r = .fileList vs → vs = s.fileViews)
     (hp : ∀ vs, r = .pendingRegList vs → vs = s.pendingRegViews)
     (hs : ∀ vs, r = .sessionList vs → vs = s.sessionViews)
@@ -383,13 +343,13 @@ theorem length_apakeBackPort_reply_le {Key : Type} (s : APAKEState Key) (r : APA
   | regDelivered _ | testResult _ =>
     simp [apakeBackPort, WordPort.ofEquiv, WordPort.ofDecoder, apakeBackREquiv]
 
-/-- Every supported reply of `fapakeOnBackdoor` has `apakeBackPort.reply` length bounded by
-`29 * apakeMetaPot s + 18`, independent of `sampleKey`, `validKey`, and the query payload. -/
-theorem fapakeOnBackdoor_reply_length_le {Key : Type} (sampleKey : ℕ → ProbComp Key)
+private theorem fapakeOnBackdoor_reply_length_le {Key : Type} (sampleKey : ℕ → ProbComp Key)
     (validKey : ℕ → Key → Bool) (bq : APAKEBackQ Key) (s : APAKEState Key)
     {y : APAKEBackR × APAKEState Key}
     (hy : y ∈ (fapakeOnBackdoor sampleKey bq s validKey).eval.support) :
     (apakeBackPort.reply y.1).length ≤ 29 * apakeMetaPot s + 18 := by
+  have hp : ∀ {z}, y ∈ (pure z : ProbComp _).eval.support → y = z := fun h => by
+    rwa [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
   have hkd : ∀ (v? : Option APAKESessionView),
       (∀ v, v? = some v → ∃ p sid rec, s.getRecord p sid = some rec ∧ v.uid = rec.uid) →
       (apakeBackPort.reply (.keyDelivered v?)).length ≤ 29 * apakeMetaPot s + 18 := fun v? h =>
@@ -399,28 +359,28 @@ theorem fapakeOnBackdoor_reply_length_le {Key : Type} (sampleKey : ℕ → ProbC
         exact h v rfl
   cases bq with
   | listFiles =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     exact length_apakeBackPort_reply_le s _ (fun _ h => (APAKEBackR.fileList.inj h).symm)
       (fun _ => nofun) (fun _ => nofun) fun _ h => by rcases h with h | h <;> cases h
   | listPendingRegs =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     exact length_apakeBackPort_reply_le s _ (fun _ => nofun)
       (fun _ h => (APAKEBackR.pendingRegList.inj h).symm) (fun _ => nofun)
       fun _ h => by rcases h with h | h <;> cases h
   | listSessions =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     exact length_apakeBackPort_reply_le s _ (fun _ => nofun) (fun _ => nofun)
       (fun _ h => (APAKEBackR.sessionList.inj h).symm)
       fun _ h => by rcases h with h | h <;> cases h
   | readSession sid p =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     refine length_apakeBackPort_reply_le s _ (fun _ => nofun) (fun _ => nofun) (fun _ => nofun) ?_
     rintro v (hv | hv) <;> simp only [APAKEState.getView, reduceCtorEq,
       APAKEBackR.sessionView.injEq, Option.map_eq_some_iff] at hv
     rcases hv with ⟨rec, hr, rfl⟩
     exact ⟨p, sid, rec, hr, rfl⟩
   | abort sid p =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     cases hr : s.getRecord p sid with
     | none => exact hkd none fun _ => nofun
     | some rec =>
@@ -429,34 +389,32 @@ theorem fapakeOnBackdoor_reply_length_le {Key : Type} (sampleKey : ℕ → ProbC
   | newKey sid p _ =>
     dsimp only [fapakeOnBackdoor] at hy
     cases hr : s.getRecord p sid <;> rw [hr] at hy <;> dsimp only at hy
-    · exact eq_of_mem_eval_pure hy ▸ hkd none fun _ => nofun
+    · exact hp hy ▸ hkd none fun _ => nofun
     · rename_i rec
       have h1 : ∀ v : APAKESessionView, v.uid = rec.uid →
           (apakeBackPort.reply (.keyDelivered (some v))).length ≤ 29 * apakeMetaPot s + 18 :=
         fun _ hu => hkd _ fun _ hv => ⟨p, sid, rec, hr, Option.some.inj hv ▸ hu⟩
       cases ho : rec.outcome.isSome <;> simp only [ho, Bool.false_eq_true, ↓reduceIte] at hy
       · split at hy
-        · exact eq_of_mem_eval_pure hy ▸ h1 _ rfl
-        · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff] at hy
-          rcases hy with ⟨_, -, rfl⟩
+        · exact hp hy ▸ h1 _ rfl
+        · supp_cases hy
           exact h1 _ rfl
-      · exact eq_of_mem_eval_pure hy ▸ h1 _ rfl
+      · exact hp hy ▸ h1 _ rfl
   | _ =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     repeat' first | split | dsimp only
     all_goals
       exact length_apakeBackPort_reply_le s _ (fun _ => nofun) (fun _ => nofun) (fun _ => nofun)
         fun _ h => by rcases h with h | h <;> cases h
 
-/-- `fapakeOnBackdoor` never increases `apakeMetaPot` and preserves both corruption flags, for any
-`sampleKey` and `validKey`. -/
-theorem apakeMetaPot_onBackdoor_le {Key : Type} (sampleKey : ℕ → ProbComp Key)
+private theorem apakeMetaPot_onBackdoor_le {Key : Type} (sampleKey : ℕ → ProbComp Key)
     (validKey : ℕ → Key → Bool) (bq : APAKEBackQ Key) (s : APAKEState Key)
     {y : APAKEBackR × APAKEState Key}
     (hy : y ∈ (fapakeOnBackdoor sampleKey bq s validKey).eval.support) :
     apakeMetaPot y.2 ≤ apakeMetaPot s ∧
       y.2.serverCorrupt = s.serverCorrupt ∧ y.2.clientCorrupt = s.clientCorrupt := by
+  have hp : ∀ {z}, y ∈ (pure z : ProbComp _).eval.support → y = z := fun h => by
+    rwa [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
   have hrec : ∀ {p sid r} (r' : APAKESessionRecord Key), s.getRecord p sid = some r →
       r'.uid = r.uid → apakeMetaPot (s.setRecord p sid r') ≤ apakeMetaPot s := fun r' hr hu => by
     have hw := assocWeightSum_upsertAssoc_of_some (fun (k : PAKESessionKey)
@@ -465,7 +423,7 @@ theorem apakeMetaPot_onBackdoor_le {Key : Type} (sampleKey : ℕ → ProbComp Ke
     omega
   cases bq with
   | deliverRegister u =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     cases hpr : s.getPendingReg u <;> dsimp only <;> try exact ⟨le_rfl, rfl, rfl⟩
     rename_i reg
     cases hd : reg.delivered <;> simp only [Bool.false_eq_true, ↓reduceIte, le_refl, and_self]
@@ -481,42 +439,37 @@ theorem apakeMetaPot_onBackdoor_le {Key : Type} (sampleKey : ℕ → ProbComp Ke
     · simp only [hs₁, apakeMetaPot, APAKEState.setPendingReg]
       omega
   | stealPwdFile u =>
-    rw [eq_of_mem_eval_pure hy]
-    by_cases hsc : s.serverCorrupt = true
-    · rw [ite_eq_left hsc]
-      cases hf : s.getFile u <;> dsimp only <;> try exact ⟨le_rfl, rfl, rfl⟩
-      exact ⟨(apakeMetaPot_setFile_some_eq _ hf).le, rfl, rfl⟩
-    · rw [ite_eq_right hsc]
-      exact ⟨le_rfl, rfl, rfl⟩
+    rw [hp hy]
+    split_ifs <;> try exact ⟨le_rfl, rfl, rfl⟩
+    cases hf : s.getFile u <;> dsimp only <;> try exact ⟨le_rfl, rfl, rfl⟩
+    exact ⟨(apakeMetaPot_setFile_some_eq _ hf).le, rfl, rfl⟩
   | testPwd sid p _ =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     cases hr : s.getRecord p sid <;> dsimp only <;> try exact ⟨le_rfl, rfl, rfl⟩
     split_ifs <;> try exact ⟨le_rfl, rfl, rfl⟩
     cases s.sessionPassword p _ <;>
       first | exact ⟨le_rfl, rfl, rfl⟩ | exact ⟨hrec _ hr rfl, rfl, rfl⟩
   | impersonate sid u =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     cases s.getFile u <;> cases hr : s.getRecord 1 sid <;> dsimp only <;>
       try exact ⟨le_rfl, rfl, rfl⟩
     split_ifs <;> first | exact ⟨le_rfl, rfl, rfl⟩ | exact ⟨hrec _ hr rfl, rfl, rfl⟩
   | abort sid p =>
-    rw [eq_of_mem_eval_pure hy]
+    rw [hp hy]
     cases hr : s.getRecord p sid <;> dsimp only <;> try exact ⟨le_rfl, rfl, rfl⟩
     split_ifs <;> first | exact ⟨hrec _ hr rfl, rfl, rfl⟩ | exact ⟨le_rfl, rfl, rfl⟩
   | newKey sid p _ =>
     dsimp only [fapakeOnBackdoor] at hy
     cases hr : s.getRecord p sid <;> rw [hr] at hy <;> dsimp only at hy <;>
-      try exact eq_of_mem_eval_pure hy ▸ ⟨le_rfl, rfl, rfl⟩
+      try exact hp hy ▸ ⟨le_rfl, rfl, rfl⟩
     rename_i rec
     cases ho : rec.outcome.isSome <;> simp only [ho, Bool.false_eq_true, ↓reduceIte] at hy <;>
-      try exact eq_of_mem_eval_pure hy ▸ ⟨le_rfl, rfl, rfl⟩
+      try exact hp hy ▸ ⟨le_rfl, rfl, rfl⟩
     split at hy
-    · exact eq_of_mem_eval_pure hy ▸ ⟨hrec _ hr rfl, rfl, rfl⟩
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hy
-      rcases hy with ⟨_, -, rfl⟩
+    · exact hp hy ▸ ⟨hrec _ hr rfl, rfl, rfl⟩
+    · supp_cases hy
       exact ⟨hrec _ hr rfl, rfl, rfl⟩
-  | _ => exact eq_of_mem_eval_pure hy ▸ ⟨le_rfl, rfl, rfl⟩
+  | _ => exact hp hy ▸ ⟨le_rfl, rfl, rfl⟩
 
 /-! ### 3. Ideal `ProtocolCap` theorems -/
 
@@ -540,7 +493,9 @@ theorem protocolCap_selectFapake (allowEnvCompromise : Bool) {keyLen : ℕ → �
   have hKe := hK e.secParam
   let sInit : APAKEState (List Bool) :=
     ⟨e.secParam, decide ((0 : Fin 2) ∈ C), decide ((1 : Fin 2) ∈ C), [], [], []⟩
-  have hs0 : (s₀ : APAKEState (List Bool)) = sInit := eq_of_mem_eval_pure hs₀
+  have hs0 : (s₀ : APAKEState (List Bool)) = sInit :=
+    (PMF.mem_support_pure_iff sInit _).mp
+      (Eq.mp (congrArg (fun p : PMF _ => s₀ ∈ p.support) (ProbComp.eval_pure sInit)) hs₀)
   have hpc := isCostBounded_partyOnly_absorb S C Z e.secParam e.aux
     ((hZB e.secParam e.aux).of_le fun op => by
       rcases op with _ | (_ | _) <;> first | exact le_rfl | exact Nat.zero_le _)
@@ -557,8 +512,9 @@ theorem protocolCap_selectFapake (allowEnvCompromise : Bool) {keyLen : ℕ → �
   · intro i x rem (s : APAKEState (List Bool)) r (s' : APAKEState (List Bool)) _
       ⟨hinv, hsc, hcc, hpot⟩ hr
     let v := if allowEnvCompromise then fapakeOnInput i x s else fapakeStaticOnInput i x s
-    have heq : (r, s') = v := eq_of_mem_eval_pure
-      (Eq.mp (congrArg (fun p => (r, s') ∈ p.support) (Machine.closeEval_sample (pure v))) hr)
+    have heq : (r, s') = v := (PMF.mem_support_pure_iff v _).mp
+      (Eq.mp (congrArg (fun p => (r, s') ∈ p.support)
+        ((Machine.closeEval_sample (pure v)).trans (ProbComp.eval_pure v))) hr)
     have hpot' := apakeMetaPot_onInput_le allowEnvCompromise i x s
     obtain ⟨hsc', hcc', hinv', hout'⟩ := selectFapakeOnInput_post allowEnvCompromise i x hinv
     obtain ⟨rfl, rfl⟩ : r = v.1 ∧ s' = v.2 := ⟨congrArg Prod.fst heq, congrArg Prod.snd heq⟩
@@ -597,8 +553,8 @@ theorem protocolCap_fapakeCleanProto (allowEnvCompromise : Bool) {keyLen : ℕ �
     (hZ : HasPolyRequestCost apakePartyPort control Z) :
     Computational.ProtocolCap apakePartyPort apakeBackPort
       (fapakeCleanProto allowEnvCompromise keyLen) S C Z :=
-  protocolCap_of_eval_exec_eq
-    (fun C' Z' κ z => eval_exec_fapakeCleanProto_eq allowEnvCompromise keyLen _ C' Z' κ z)
+  Computational.protocolCap_of_eval_exec_eq
+    (fun Z' κ => eval_exec_fapakeCleanProto_eq allowEnvCompromise keyLen _ C Z' κ [])
     (protocolCap_selectFapake allowEnvCompromise hKey control S C Z hZ)
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

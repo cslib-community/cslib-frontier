@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Simulator
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
+public import CslibFrontier.Crypto.Protocols.UC.PPT.ReserveCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.SortedAssoc
@@ -51,11 +52,9 @@ word-port UC model.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanSimState_inv`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanSimState_eq_of_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.flushServerKeys_fields`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simEnsureFile_post`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simEnsureServer_post`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeSim_preserves_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeSimClean_eq`: invariant, helper
   postconditions, and exact execution equality with `pakeToApakeSim`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_encSimState`,
@@ -102,8 +101,7 @@ theorem cleanSimState_inv (saltLen outLen : ℕ → ℕ) (κ : ℕ) (s : PAKEtoA
   obtain ⟨⟨_, f⟩, -, rfl⟩ := List.mem_map.mp he
   exact ⟨length_clampWord_le _ _, length_clampWord_le _ _⟩
 
-/-- `cleanSimState` is the identity on states satisfying `SimCleanInv`. -/
-theorem cleanSimState_eq_of_inv {saltLen outLen : ℕ → ℕ} {κ : ℕ} {s : PAKEtoAPAKESimState}
+private theorem cleanSimState_eq_of_inv {saltLen outLen : ℕ → ℕ} {κ : ℕ} {s : PAKEtoAPAKESimState}
     (h : SimCleanInv saltLen outLen κ s) : cleanSimState saltLen outLen κ s = s := by
   rcases s with ⟨sp, sc, cc, fs, ro, ss, cs, po⟩
   obtain ⟨rfl, hfs⟩ := h
@@ -225,8 +223,8 @@ private theorem simInv_flush {saltLen outLen : ℕ → ℕ} {κ : ℕ} {s : PAKE
   obtain ⟨hsp, hfs, -⟩ := flushServerKeys_fields s vs
   exact ⟨hsp.trans hs.1, hfs.symm ▸ hs.2⟩
 
-/-- `simHandleOuterNet` preserves `SimCleanInv` across all oracle replies. -/
-theorem simHandleOuterNet_preserves_inv {saltLen outLen : ℕ → ℕ} {κ : ℕ} (nq : PAKEtoAPAKENetQ)
+private theorem simHandleOuterNet_preserves_inv {saltLen outLen : ℕ → ℕ} {κ : ℕ}
+    (nq : PAKEtoAPAKENetQ)
     {s : PAKEtoAPAKESimState} (hs : SimCleanInv saltLen outLen κ s)
     {z : PAKEtoAPAKENetR × PAKEtoAPAKESimState}
     (hz : z ∈ OracleComp.support
@@ -271,9 +269,7 @@ theorem simHandleOuterNet_preserves_inv {saltLen outLen : ℕ → ℕ} {κ : ℕ
       repeat' first | split at hz | obtain ⟨_, -, hz⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
       all_goals exact OracleComp.eq_of_mem_supportWith_pure hz ▸ hi
 
-/-- `simHandlePakeBackdoor` (with `findHashPreimage`) preserves `SimCleanInv` across all oracle
-replies. -/
-theorem simHandlePakeBackdoor_preserves_inv {saltLen outLen keyLen kcLen : ℕ → ℕ} {κ : ℕ}
+private theorem simHandlePakeBackdoor_preserves_inv {saltLen outLen keyLen kcLen : ℕ → ℕ} {κ : ℕ}
     (bq : PAKEBackQ PAKEKeyBundle) {s : PAKEtoAPAKESimState} (hs : SimCleanInv saltLen outLen κ s)
     {z : PAKEBackR × PAKEtoAPAKESimState}
     (hz : z ∈ OracleComp.support (simHandlePakeBackdoor saltLen outLen keyLen kcLen
@@ -322,8 +318,7 @@ theorem simHandlePakeBackdoor_preserves_inv {saltLen outLen keyLen kcLen : ℕ �
     · repeat' first | split at hz | obtain ⟨_, -, hz⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
       all_goals exact OracleComp.eq_of_mem_supportWith_pure hz ▸ hs
 
-/-- Every activation of `pakeToApakeSim` preserves `SimCleanInv` across all oracle replies. -/
-theorem pakeToApakeSim_preserves_inv {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem pakeToApakeSim_preserves_inv {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ : ℕ} {C : Finset (Fin 2)}
     (q : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
     {s : PAKEtoAPAKESimState} (hs : SimCleanInv saltLen outLen κ s)
@@ -434,45 +429,40 @@ theorem eval_exec_pakeToApakeSimClean_eq (saltLen outLen keyLen kcLen : ℕ → 
 abbrev encSimFileRec : SimFileRec ↪ List Bool :=
   simFileRecEquiv.toEmbedding.trans (encProd encBits encBits)
 
-/-- Total decoder for `encSimFileRec`. -/
-@[expose] def decSimFileRec : Decoder encSimFileRec :=
+private def decSimFileRec : Decoder encSimFileRec :=
   (Decoder.bits.pair Decoder.bits).mapEquiv simFileRecEquiv
 
-/-- Tuple payload type shared by `SimServerRec` and `SimClientRec`. -/
-abbrev SimSessTuple : Type :=
-  APAKEUserId × List Bool × PAKEStatus × Option PAKEKeyBundle × Bool
-
-/-- Framed tuple encoding of `SimSessTuple`. -/
-abbrev encSimSessTuple : SimSessTuple ↪ List Bool :=
+/-- Framed tuple encoding shared by the unpacked `SimServerRec` and `SimClientRec` fields. -/
+abbrev encSimSessTuple :
+    APAKEUserId × List Bool × PAKEStatus × Option PAKEKeyBundle × Bool ↪ List Bool :=
   encProd encAPAKEUserId (encProd encBits (encProd encPAKEStatus (encProd encOptBundle encBool)))
 
-/-- Total decoder for `encSimSessTuple`. -/
-@[expose] def decSimSessTuple : Decoder encSimSessTuple :=
+private def decSimSessTuple : Decoder encSimSessTuple :=
   decAPAKEUserId.pair (Decoder.bits.pair
     (decPAKEStatus.pair ((Decoder.option decPAKEKeyBundle).pair Decoder.bool)))
 
 /-- Equivalence unpacking `SimServerRec` in field order. -/
-@[expose] port_equiv simServerRecEquiv : SimServerRec ≃ SimSessTuple where
+@[expose] port_equiv simServerRecEquiv :
+    SimServerRec ≃ APAKEUserId × List Bool × PAKEStatus × Option PAKEKeyBundle × Bool where
   | ⟨u, sa, st, b, c⟩ <=> (u, sa, st, b, c)
 
 /-- Framed tuple encoding of `SimServerRec`. -/
 abbrev encSimServerRec : SimServerRec ↪ List Bool :=
   simServerRecEquiv.toEmbedding.trans encSimSessTuple
 
-/-- Total decoder for `encSimServerRec`. -/
-@[expose] def decSimServerRec : Decoder encSimServerRec :=
+private def decSimServerRec : Decoder encSimServerRec :=
   decSimSessTuple.mapEquiv simServerRecEquiv
 
 /-- Equivalence unpacking `SimClientRec` in field order. -/
-@[expose] port_equiv simClientRecEquiv : SimClientRec ≃ SimSessTuple where
+@[expose] port_equiv simClientRecEquiv :
+    SimClientRec ≃ APAKEUserId × List Bool × PAKEStatus × Option PAKEKeyBundle × Bool where
   | ⟨u, sa, st, b, c⟩ <=> (u, sa, st, b, c)
 
 /-- Framed tuple encoding of `SimClientRec`. -/
 abbrev encSimClientRec : SimClientRec ↪ List Bool :=
   simClientRecEquiv.toEmbedding.trans encSimSessTuple
 
-/-- Total decoder for `encSimClientRec`. -/
-@[expose] def decSimClientRec : Decoder encSimClientRec :=
+private def decSimClientRec : Decoder encSimClientRec :=
   decSimSessTuple.mapEquiv simClientRecEquiv
 
 /-- Framed association-list encoding of `PAKEtoAPAKESimState.files`. -/
@@ -490,18 +480,19 @@ abbrev encSimClients : List (PAKESessionId × SimClientRec) ↪ List Bool :=
 /-- Framed list encoding of `PAKEtoAPAKESimState.pakeOrder`. -/
 abbrev encSimPakeOrder : List PAKESessionKey ↪ List Bool := encList encPAKESessionKey
 
-/-- Tuple payload type of `PAKEtoAPAKESimState`. -/
-abbrev SimStateTuple : Type :=
-  ℕ × Bool × Bool × List (APAKEUserId × SimFileRec) ×
-    List (PAKEtoAPAKEHashQuery × List Bool) × List (PAKESessionId × SimServerRec) ×
-    List (PAKESessionId × SimClientRec) × List PAKESessionKey
-
 /-- Equivalence unpacking `PAKEtoAPAKESimState` in field order. -/
-@[expose] port_equiv simStateEquiv : PAKEtoAPAKESimState ≃ SimStateTuple where
+@[expose] port_equiv simStateEquiv :
+    PAKEtoAPAKESimState ≃
+      ℕ × Bool × Bool × List (APAKEUserId × SimFileRec) ×
+        List (PAKEtoAPAKEHashQuery × List Bool) × List (PAKESessionId × SimServerRec) ×
+        List (PAKESessionId × SimClientRec) × List PAKESessionKey where
   | ⟨sp, sc, cc, fs, ro, ss, cs, po⟩ <=> (sp, sc, cc, fs, ro, ss, cs, po)
 
-/-- Framed tuple encoding of `SimStateTuple`. -/
-abbrev encSimStateTuple : SimStateTuple ↪ List Bool :=
+/-- Framed tuple encoding of the unpacked `PAKEtoAPAKESimState` fields. -/
+abbrev encSimStateTuple :
+    ℕ × Bool × Bool × List (APAKEUserId × SimFileRec) ×
+      List (PAKEtoAPAKEHashQuery × List Bool) × List (PAKESessionId × SimServerRec) ×
+      List (PAKESessionId × SimClientRec) × List PAKESessionKey ↪ List Bool :=
   encProd encUnary (encProd encBool (encProd encBool (encProd encSimFiles
     (encProd encPAKEtoAPAKEROCache (encProd encSimServers
       (encProd encSimClients encSimPakeOrder))))))
@@ -511,7 +502,7 @@ abbrev encSimState : PAKEtoAPAKESimState ↪ List Bool :=
   simStateEquiv.toEmbedding.trans encSimStateTuple
 
 /-- Total decoder for `encSimState`. -/
-@[expose] def decSimState : Decoder encSimState :=
+def decSimState : Decoder encSimState :=
   (Decoder.unary.pair (Decoder.bool.pair (Decoder.bool.pair
     ((Decoder.list (decAPAKEUserId.pair decSimFileRec)).pair
       ((Decoder.list (decPAKEtoAPAKEHashQuery.pair Decoder.bits)).pair

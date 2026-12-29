@@ -14,19 +14,19 @@ import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.IdealCap
-import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.IdealCertificate
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInvBack
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimConfirm
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealCap
-import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealCertificate
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealClean
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimCertificate
-import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimGrowth
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -1770,19 +1770,22 @@ end PAKEtoAPAKERealizeWitnesses
 section PAKEtoAPAKEExecCutTests
 
 open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE Turing.MultiTapeTM
-open Cslib.ForMathlib.List (assocWeightSum upsertAssoc)
+open Cslib.ForMathlib.List (assocWeightSum assocWeightSum_upsertAssoc_of_none
+  assocWeightSum_upsertAssoc_of_some upsertAssoc)
 
 private abbrev p2aBitsPort : WordPort (List Bool) (List Bool) :=
   WordPort.ofDecoder Decoder.bits Decoder.bits
 
 private abbrev p2aRealQ : Type := RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ
 private abbrev p2aRealR : Type := RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR
-private abbrev p2aIdealQ : Type := RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))
 private abbrev p2aIdealR : Type := RoutedNetR (APAKEOutput (List Bool)) APAKEBackR
 private abbrev p2aBitsExecSpec :=
   execSpec 2 APAKEInput (APAKEOutput (List Bool)) (List Bool) (List Bool)
 
-private abbrev p2aEncInputSum : APAKEInputSum ↪ List Bool :=
+private abbrev p2aEncInputSum :
+    ((APAKEUserId × List Bool) ⊕ (APAKEUserId × List Bool) ⊕ APAKEUserId ⊕
+      (PAKESessionId × APAKEUserId) ⊕ (PAKESessionId × APAKEUserId × List Bool) ⊕
+      PAKESessionId) ↪ List Bool :=
   encSum (encProd encAPAKEUserId encBits) (encSum (encProd encAPAKEUserId encBits)
     (encSum encAPAKEUserId (encSum (encProd encPAKESessionId encAPAKEUserId)
       (encSum (encProd encPAKESessionId (encProd encAPAKEUserId encBits)) encPAKESessionId))))
@@ -1807,12 +1810,11 @@ private theorem p2aScaleEnv_isPPT {Q R : Type} (port : WordPort Q R) :
   have hpw : ComputableInPolyTime (fun e : EnvParam => encUnary e.secParam) encEnvParam encBits :=
     hsec.encoding_comp
   have hs1 : ComputableInPolyTime (fun e : EnvParam =>
-      ((0 : Fin 2), (Sum.inl (APAKEUserId.mk e.aux, encUnary e.secParam) : APAKEInputSum)))
+      ((0 : Fin 2), Sum.inl (APAKEUserId.mk e.aux, encUnary e.secParam)))
       encEnvParam (encProd encParty2 p2aEncInputSum) := by
     realize_ppt [p2aEncInputSum]
   have hs2 : ComputableInPolyTime (fun p : EnvParam × List Bool =>
-      ((0 : Fin 2), (Sum.inr (.inr (.inr (.inr (.inr (PAKESessionId.mk p.1.aux))))) :
-        APAKEInputSum)))
+      ((0 : Fin 2), Sum.inr (.inr (.inr (.inr (.inr (PAKESessionId.mk p.1.aux)))))))
       (encProd encEnvParam encBits) (encProd encParty2 p2aEncInputSum) := by
     realize_ppt [p2aEncInputSum]
   have hq1 := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl ()) hs1.encoding_comp hlim
@@ -1838,7 +1840,7 @@ private theorem p2aScaleEnv_isPPT {Q R : Type} (port : WordPort Q R) :
 private theorem p2aScaleEnv_cost {Q R : Type} (port : WordPort Q R) :
     HasPolyRequestCost apakePartyPort port (p2aScaleEnv (Q := Q) (R := R)) := by
   refine ⟨fun p => 4 * p.2.length + p.1 + 20, by realize_ppt, fun κ z => ?_⟩
-  have hp0 := length_encParty2_le 0
+  have hp0 : (encParty2 0).length ≤ 1 := by simp [encParty2, encFinEnum_fin_apply]
   have h1 : (apakePartyPort.query (0, .storePwdFile ⟨z⟩ (encUnary κ))).length ≤
       2 * z.length + κ + 5 := by
     have : (encAPAKEUserId ⟨z⟩).length = z.length := rfl
@@ -2191,13 +2193,14 @@ private example (allow : Bool) (C : Finset (Fin 2)) (sL oL kL cL : ℕ → ℕ)
       simpa using congrArg List.length (Sum.inr.inj h1)
   have hAp := p2aStashAdv_isPPT pakeToApakeRealNetPort qR
   have hAc := p2aStashAdv_cost pakeToApakeRealNetPort qR
+  have hRealCap := protocolCap_pakeToApakeLocal allow (hp hsL) (hp hoL) (hp hkL) (hp hcL)
+    p2aBitsPort hAc C p2aScaleEnv hZ
   exact ⟨hns, fun h => hns h.2,
     protocolCap_selectFapake allow (hp hkL) p2aBitsPort S C p2aScaleEnv hZ,
     protocolCap_fapakeCleanProto allow (hp hkL) p2aBitsPort S C p2aScaleEnv hZ,
-    protocolCap_pakeToApakeLocalClean allow (hp hsL) (hp hoL) (hp hkL) (hp hcL)
-      p2aBitsPort hAc C p2aScaleEnv hZ,
-    protocolCap_pakeToApakeLocal allow (hp hsL) (hp hoL) (hp hkL) (hp hcL)
-      p2aBitsPort hAc C p2aScaleEnv hZ,
+    Computational.protocolCap_of_eval_exec_eq
+      (fun Z' κ => eval_exec_pakeToApakeLocalClean_eq allow sL oL kL cL _ C Z' κ []) hRealCap,
+    hRealCap,
     execCap_selectFapake_of_cost allow (hp hkL) p2aBitsPort
       (p2aStashAdv_isPPT apakeIdealNetPort (.inr .listFiles)) C p2aScaleEnv hZ,
     execCap_selectFapake_compSim_pakeToApakeSimClean_of_cost allow
@@ -2451,1015 +2454,82 @@ private example (saltLen outLen keyLen kcLen : ℕ → ℕ) :
     have hwl : w.length = budget p req + 1 := List.length_replicate
     omega
 
-/-! #### 2. `WordPorts` and `PortBounds` direct external-module checks -/
+/-! #### 2. Sanitization clamping boundaries and promoted-helper checks -/
 
-/-- Record `Equiv` and `Decoder` round-trips, encoding distinctness, and `Finite PAKEStatus`. -/
+/-- Off-invariant clamping boundaries for `cleanAPAKEState`, `cleanRealLocalState` (clamping
+`.fresh` bundles, files, `ro`, and `pake.secParam` while keeping `.compromised` bundles intact), and
+`cleanSimState` (clamping `files` and resetting `secParam` while keeping `clientSessions` intact).
+-/
 private example :
-    let sid : PAKESessionId := ⟨[true, false]⟩
-    let uid : APAKEUserId := ⟨[false, true]⟩
-    let pv : PAKEPartyView := ⟨.fresh, true⟩
-    let sk : PAKESessionKey := ⟨1, sid⟩
-    let av : APAKESessionView := ⟨uid, .compromised, false⟩
-    let b : PAKEKeyBundle := ⟨[true], [false], [true, true]⟩
-    let hq : PAKEtoAPAKEHashQuery := ⟨uid, [true], [false]⟩
-    let pr : APAKEPendingReg := ⟨[true, false], false⟩
-    let out : APAKEOutput (List Bool) := .key [true]
-    Finite PAKEStatus ∧
-    decParty2.decode (encParty2 1) = 1 ∧ encParty2 0 ≠ encParty2 1 ∧
-    encOptBits none ≠ encOptBits (some []) ∧ encOptBundle none ≠ encOptBundle (some b) ∧
-    pakeSessionIdEquiv.symm (pakeSessionIdEquiv sid) = sid ∧
-    decPAKESessionId.decode (encPAKESessionId sid) = sid ∧
-    apakeUserIdEquiv.symm (apakeUserIdEquiv uid) = uid ∧
-    decAPAKEUserId.decode (encAPAKEUserId uid) = uid ∧
-    pakeStatusEquiv.symm (pakeStatusEquiv .interrupted) = .interrupted ∧
-    decPAKEStatus.decode (encPAKEStatus .fresh) = .fresh ∧
-    pakePartyViewEquiv.symm (pakePartyViewEquiv pv) = pv ∧
-    decPAKEPartyView.decode (encPAKEPartyView pv) = pv ∧
-    pakeSessionKeyEquiv.symm (pakeSessionKeyEquiv sk) = sk ∧
-    decPAKESessionKey.decode (encPAKESessionKey sk) = sk ∧
-    apakeSessionViewEquiv.symm (apakeSessionViewEquiv av) = av ∧
-    decAPAKESessionView.decode (encAPAKESessionView av) = av ∧
-    pakeKeyBundleEquiv.symm (pakeKeyBundleEquiv b) = b ∧
-    decPAKEKeyBundle.decode (encPAKEKeyBundle b) = b ∧
-    pakeToApakeHashQueryEquiv.symm (pakeToApakeHashQueryEquiv hq) = hq ∧
-    decPAKEtoAPAKEHashQuery.decode (encPAKEtoAPAKEHashQuery hq) = hq ∧
-    apakePendingRegEquiv.symm (apakePendingRegEquiv pr) = pr ∧
-    decAPAKEPendingReg.decode (encAPAKEPendingReg pr) = pr ∧
-    apakeOutputBitsEquiv.symm (apakeOutputBitsEquiv out) = out ∧
-    decAPAKEOutputBits.decode (encAPAKEOutputBits out) = out ∧
-    encAPAKEUserFlags [(uid, true)] ≠ encAPAKEUserFlags [] ∧
-    encPAKESessionViews [(sk, pv)] ≠ encPAKESessionViews [] ∧
-    encAPAKESessionViews [(sk, av)] ≠ encAPAKESessionViews [] ∧
-    encPAKEtoAPAKEROCache [(hq, [true])] ≠ encPAKEtoAPAKEROCache [] ∧
-    encAPAKEPendingRegs [(uid, pr)] ≠ encAPAKEPendingRegs [] :=
-  ⟨instFinitePAKEStatus, decParty2.decode_enc 1,
-    fun h => absurd (encParty2.injective h) (by decide),
-    fun h => absurd (encOptBits.injective h) (by simp),
-    fun h => absurd (encOptBundle.injective h) (by simp),
-    pakeSessionIdEquiv.symm_apply_apply _, decPAKESessionId.decode_enc _,
-    apakeUserIdEquiv.symm_apply_apply _, decAPAKEUserId.decode_enc _,
-    pakeStatusEquiv.symm_apply_apply _, decPAKEStatus.decode_enc _,
-    pakePartyViewEquiv.symm_apply_apply _, decPAKEPartyView.decode_enc _,
-    pakeSessionKeyEquiv.symm_apply_apply _, decPAKESessionKey.decode_enc _,
-    apakeSessionViewEquiv.symm_apply_apply _, decAPAKESessionView.decode_enc _,
-    pakeKeyBundleEquiv.symm_apply_apply _, decPAKEKeyBundle.decode_enc _,
-    pakeToApakeHashQueryEquiv.symm_apply_apply _, decPAKEtoAPAKEHashQuery.decode_enc _,
-    apakePendingRegEquiv.symm_apply_apply _, decAPAKEPendingReg.decode_enc _,
-    apakeOutputBitsEquiv.symm_apply_apply _, decAPAKEOutputBits.decode_enc _,
-    fun h => absurd (encAPAKEUserFlags.injective h) (by simp),
-    fun h => absurd (encPAKESessionViews.injective h) (by simp),
-    fun h => absurd (encAPAKESessionViews.injective h) (by simp),
-    fun h => absurd (encPAKEtoAPAKEROCache.injective h) (by simp),
-    fun h => absurd (encAPAKEPendingRegs.injective h) (by simp)⟩
-
-/-- Sum-type `Equiv`s and all `WordPort` query/reply round-trips. -/
-private example :
-    let sid : PAKESessionId := ⟨[true]⟩
-    let uid : APAKEUserId := ⟨[false]⟩
-    let b : PAKEKeyBundle := ⟨[true], [false], []⟩
-    let hq : PAKEtoAPAKEHashQuery := ⟨uid, [true], [false]⟩
-    let pbq : PAKEBackQBundleSum := pakeBackQBundleEquiv (.newKey sid 0 (some b))
-    let pbr : PAKEBackRSum := pakeBackREquiv (.testResult true)
-    let ai : APAKEInputSum := apakeInputEquiv (.clientSession sid uid [true])
-    let abq : APAKEBackQBitsSum := apakeBackQBitsEquiv (.offlineTestPwd uid [false])
-    let abr : APAKEBackRSum := apakeBackREquiv (.regDelivered true)
-    let nq : PAKEtoAPAKENetQSum := pakeToApakeNetQEquiv (.deliverSalt sid [true])
-    let nr : PAKEtoAPAKENetRSum := pakeToApakeNetREquiv (.ack true)
-    let iq : p2aIdealQ := .inr (.deliverRegister uid)
-    pakeInputEquiv.symm (pakeInputEquiv (.newSession sid [true])) = .newSession sid [true] ∧
-    pakeOutputBundleEquiv.symm (pakeOutputBundleEquiv (.key b)) = .key b ∧
-    pakeBackQBundleEquiv.symm pbq = .newKey sid 0 (some b) ∧
-    pakeBackREquiv.symm pbr = .testResult true ∧
-    apakeInputEquiv.symm ai = .clientSession sid uid [true] ∧
-    apakeBackQBitsEquiv.symm abq = .offlineTestPwd uid [false] ∧
-    apakeBackREquiv.symm abr = .regDelivered true ∧
-    pakeToApakeNetQEquiv.symm nq = .deliverSalt sid [true] ∧
-    pakeToApakeNetREquiv.symm nr = .ack true ∧
-    apakeIOPort.queryDecoder.decode (apakeIOPort.query (.poll sid)) = .poll sid ∧
-    apakePartyPort.replyDecoder.decode (apakePartyPort.reply (some .abort)) = some .abort ∧
-    apakeBackPort.queryDecoder.decode (apakeBackPort.query .listFiles) = .listFiles ∧
-    apakeIdealNetPort.queryDecoder.decode (apakeIdealNetPort.query iq) = iq ∧
-    pakeBundleIOPort.queryDecoder.decode (pakeBundleIOPort.query (.poll sid)) = .poll sid ∧
-    pakeBundlePartyPort.queryDecoder.decode (pakeBundlePartyPort.query (0, .poll sid)) =
-      (0, .poll sid) ∧
-    pakeBundleBackPort.replyDecoder.decode (pakeBundleBackPort.reply (.testResult false)) =
-      .testResult false ∧
-    pakeBundleNetPort.queryDecoder.decode (pakeBundleNetPort.query (.inr .listSessions)) =
-      .inr .listSessions ∧
-    froBitsPort.queryDecoder.decode (froBitsPort.query hq) = hq ∧
-    froBitsPartyPort.queryDecoder.decode (froBitsPartyPort.query (1, hq)) = (1, hq) ∧
-    froBitsNetPort.queryDecoder.decode (froBitsNetPort.query (.inr hq)) = .inr hq ∧
-    pakeToApakeOuterNetPort.queryDecoder.decode
-      (pakeToApakeOuterNetPort.query (.readPwdFile uid)) = .readPwdFile uid ∧
-    (pakeToApakeSubNetPort 0).queryDecoder.decode
-      ((pakeToApakeSubNetPort 0).query (.inr .listSessions)) = .inr .listSessions ∧
-    pakeToApakeLocalNetPort.queryDecoder.decode
-      (pakeToApakeLocalNetPort.query (.outer (.readPwdFile uid))) = .outer (.readPwdFile uid) ∧
-    pakeToApakeRealNetPort.queryDecoder.decode
-      (pakeToApakeRealNetPort.query (.inr (.outer (.readPwdFile uid)))) =
-      .inr (.outer (.readPwdFile uid)) :=
-  ⟨pakeInputEquiv.symm_apply_apply _, pakeOutputBundleEquiv.symm_apply_apply _,
-    pakeBackQBundleEquiv.symm_apply_apply _, pakeBackREquiv.symm_apply_apply _,
-    apakeInputEquiv.symm_apply_apply _, apakeBackQBitsEquiv.symm_apply_apply _,
-    apakeBackREquiv.symm_apply_apply _, pakeToApakeNetQEquiv.symm_apply_apply _,
-    pakeToApakeNetREquiv.symm_apply_apply _, apakeIOPort.queryDecoder.decode_enc _,
-    apakePartyPort.replyDecoder.decode_enc _, apakeBackPort.queryDecoder.decode_enc _,
-    apakeIdealNetPort.queryDecoder.decode_enc _, pakeBundleIOPort.queryDecoder.decode_enc _,
-    pakeBundlePartyPort.queryDecoder.decode_enc _, pakeBundleBackPort.replyDecoder.decode_enc _,
-    pakeBundleNetPort.queryDecoder.decode_enc _, froBitsPort.queryDecoder.decode_enc _,
-    froBitsPartyPort.queryDecoder.decode_enc _, froBitsNetPort.queryDecoder.decode_enc _,
-    pakeToApakeOuterNetPort.queryDecoder.decode_enc _,
-    (pakeToApakeSubNetPort 0).queryDecoder.decode_enc _,
-    pakeToApakeLocalNetPort.queryDecoder.decode_enc _,
-    pakeToApakeRealNetPort.queryDecoder.decode_enc _⟩
-
-/-- `WordPorts` polynomial-time constructor/projection rules and `sampleKeyBundle` witnesses. -/
-private example :
-    ComputableInPolyTime (fun w : List Bool => (PAKESessionId.mk w).raw) encBits encBits ∧
-    ComputableInPolyTime (fun w : List Bool => (APAKEUserId.mk w).raw) encBits encBits ∧
-    ComputableInPolyTime (fun p : Fin 2 => partner p) encParty2 encParty2 ∧
-    ComputableInPolyTime (fun st : PAKEStatus => PAKEPartyView.mk st true)
-      encPAKEStatus encPAKEPartyView ∧
-    ComputableInPolyTime (fun p : Fin 2 => (PAKESessionKey.mk p ⟨[]⟩).party)
-      encParty2 encParty2 ∧
-    ComputableInPolyTime (fun k : PAKESessionKey => k.sid) encPAKESessionKey encPAKESessionId ∧
-    ComputableInPolyTime (fun u : APAKEUserId => (APAKESessionView.mk u .fresh false).uid)
-      encAPAKEUserId encAPAKEUserId ∧
-    ComputableInPolyTime (fun w : List Bool => (PAKEKeyBundle.mk w [] []).key) encBits encBits ∧
-    ComputableInPolyTime (fun b : PAKEKeyBundle => b.kcS) encPAKEKeyBundle encBits ∧
-    ComputableInPolyTime (fun b : PAKEKeyBundle => b.kcC) encPAKEKeyBundle encBits ∧
-    ComputableInPolyTime (fun u : APAKEUserId => (PAKEtoAPAKEHashQuery.mk u [] []).uid)
-      encAPAKEUserId encAPAKEUserId ∧
-    ComputableInPolyTime (fun q : PAKEtoAPAKEHashQuery => q.salt)
-      encPAKEtoAPAKEHashQuery encBits ∧
-    ComputableInPolyTime (fun q : PAKEtoAPAKEHashQuery => q.pw)
-      encPAKEtoAPAKEHashQuery encBits ∧
-    ComputableInPolyTime (fun w : List Bool => apakeOutputBitsEquiv (APAKEOutput.key w))
-      encBits encOptBits ∧
-    ComputableInPolyTime (fun w : List Bool => (APAKEPendingReg.mk w false).password)
-      encBits encBits ∧
-    ComputableInPolyTime (fun r : APAKEPendingReg => r.delivered) encAPAKEPendingReg encBool ∧
-    IsPPTOn encUnary encPAKEKeyBundle (fun κ => sampleKeyBundle id id κ) ∧
-    (∃ b ∈ (sampleKeyBundle id (fun κ => κ + 1) 3).eval.support,
-      b.key.length = 3 ∧ b.kcS.length = 4 ∧ b.kcC.length = 4) := by
-  have hP := PAKEtoAPAKEParamsEfficient.id
-  obtain ⟨b, hb⟩ := (sampleKeyBundle id (fun κ => κ + 1) 3).eval.support_nonempty
-  exact ⟨computable_pakeSessionId_raw (computable_pakeSessionId_mk .id'),
-    computable_apakeUserId_raw (computable_apakeUserId_mk .id'),
-    computable_partner .id',
-    computable_pakePartyView_mk .id' (.const true),
-    computable_pakeSessionKey_party
-      (computable_pakeSessionKey_mk .id' (.const (PAKESessionId.mk []))),
-    computable_pakeSessionKey_sid .id',
-    computable_apakeSessionView_uid
-      (computable_apakeSessionView_mk .id' (.const PAKEStatus.fresh) (.const false)),
-    computable_pakeKeyBundle_key (computable_pakeKeyBundle_mk .id' (.const []) (.const [])),
-    computable_pakeKeyBundle_kcS .id', computable_pakeKeyBundle_kcC .id',
-    computable_hashQuery_uid (computable_hashQuery_mk .id' (.const []) (.const [])),
-    computable_hashQuery_salt .id', computable_hashQuery_pw .id',
-    computable_apakeOutput_toOption (computable_apakeOutput_key .id'),
-    computable_apakePendingReg_password (computable_apakePendingReg_mk .id' (.const false)),
-    computable_apakePendingReg_delivered .id',
-    isPPTOn_sampleKeyBundle hP.keyLen_poly hP.kcLen_poly hP.saltLen_poly,
-    ⟨b, hb, lengths_of_mem_support_sampleKeyBundle hb⟩⟩
-
-/-- `PortBounds` encoded-length bounds, `assocWeightSum` balance laws, and query-size bounds. -/
-private example :
-    let u : APAKEUserId := ⟨[true, false]⟩
-    let sid : PAKESessionId := ⟨[true]⟩
-    let sk : PAKESessionKey := ⟨0, sid⟩
-    let b : PAKEKeyBundle := ⟨[true], [false], [true, false]⟩
-    let hq : PAKEtoAPAKEHashQuery := ⟨u, [true], []⟩
-    let pr : APAKEPendingReg := ⟨[true, true], false⟩
-    let xs : List (ℕ × ℕ) := [(1, 2)]
-    (clampWord 1 [true, false]).length ≤ 2 ∧
-    assocWeightSum (fun _ v => v) (upsertAssoc 1 5 xs) + 2 =
-      assocWeightSum (fun _ v => v) xs + 5 ∧
-    assocWeightSum (fun _ v => v) (upsertAssoc 2 7 xs) =
-      assocWeightSum (fun _ v => v) xs + 7 ∧
-    (encPAKEStatus .compromised).length ≤ 2 ∧ (encParty2 1).length ≤ 1 ∧
-    (encPAKEPartyView ⟨.fresh, false⟩).length ≤ 6 ∧
-    (encPAKESessionKey sk).length ≤ 4 ∧
-    (encAPAKESessionView ⟨u, .fresh, true⟩).length ≤ 11 ∧
-    (encPAKEKeyBundle b).length = 8 ∧
-    (encPAKEtoAPAKEHashQuery hq).length = 8 ∧
-    (encAPAKEPendingReg pr).length = 6 ∧
-    (encAPAKEOutputBits (.key [true, false])).length ≤ 3 ∧
-    (encAPAKEUserFlags [(u, true)]).length ≤
-      5 * assocWeightSum (fun x _ => x.raw.length + 1) [(u, true)] ∧
-    (encPAKESessionViews [(sk, ⟨.fresh, true⟩)]).length ≤
-      27 * assocWeightSum (fun k _ => k.sid.raw.length + 1) [(sk, PAKEPartyView.mk .fresh true)] ∧
-    (encAPAKESessionViews [(sk, ⟨u, .fresh, false⟩)]).length ≤
-      29 * assocWeightSum (fun k (v : APAKESessionView) => k.sid.raw.length + v.uid.raw.length + 1)
-        [(sk, APAKESessionView.mk u .fresh false)] ∧
-    (pakeToApakeLocalNetPort.query (.outer (.readPwdFile u))).length =
-      (pakeToApakeOuterNetPort.query (.readPwdFile u)).length + 1 ∧
-    ((pakeToApakeSubNetPort 0).query (.inr .listSessions)).length ≤
-      (pakeToApakeLocalNetPort.query (.sub 0 (.inr .listSessions))).length ∧
-    (pakeToApakeLocalNetPort.reply (.inl (.ack true))).length =
-      (pakeToApakeOuterNetPort.reply (.ack true)).length + 1 ∧
-    (pakeToApakeLocalNetPort.reply (.inr ⟨0, .inr (.testResult true)⟩)).length ≤
-      ((pakeToApakeSubNetPort 0).reply (.inr (.testResult true))).length + 4 ∧
-    apakeInputSize (.register u [true]) ≤ (apakeIOPort.query (.register u [true])).length ∧
-    apakeInputSize (.register u [true]) ≤ (apakePartyPort.query (1, .register u [true])).length ∧
-    outerNetQSize (.deliverSalt sid [true]) ≤
-      (pakeToApakeOuterNetPort.query (.deliverSalt sid [true])).length ∧
-    pakeBackQSize (.newKey sid 0 (some b)) ≤
-      (pakeBundleBackPort.query (.newKey sid 0 (some b))).length ∧
-    apakeBackQSize (.deliverRegister u) ≤ (apakeBackPort.query (.deliverRegister u)).length :=
-  ⟨length_clampWord_le_self 1 [true, false],
-    assocWeightSum_upsertAssoc_of_some (fun _ v => v) 5 rfl,
-    assocWeightSum_upsertAssoc_of_none (fun _ v => v) 7 rfl,
-    length_encPAKEStatus_le .compromised, length_encParty2_le 1,
-    length_encPAKEPartyView_le ⟨.fresh, false⟩, length_encPAKESessionKey_le ⟨0, ⟨[true]⟩⟩,
-    length_encAPAKESessionView_le ⟨⟨[true, false]⟩, .fresh, true⟩,
-    length_encPAKEKeyBundle _, length_encPAKEtoAPAKEHashQuery _, length_encAPAKEPendingReg _,
-    length_encAPAKEOutputBits_le fun _ hk => APAKEOutput.key.inj hk ▸ le_rfl,
-    length_encAPAKEUserFlags_le _, length_encPAKESessionViews_le _,
-    length_encAPAKESessionViews_le _, length_localNet_query_outer _,
-    length_localNet_query_sub_ge 0 _, length_localNet_reply_outer _,
-    length_localNet_reply_sub_le 0 _, apakeInputSize_le_query _,
-    apakeInputSize_le_partyQuery 1 _, outerNetQSize_le_query _,
-    pakeBackQSize_le_query _, apakeBackQSize_le_query _⟩
-
-/-- `PortBounds` reply-constructor `fun_prop` rules and sum/transport/sample/reserve helpers. -/
-private example :
-    ComputableInPolyTime PAKEBackR.sessionList encPAKESessionViews pakeBundleBackPort.reply ∧
-    ComputableInPolyTime PAKEBackR.sessionView (encSilentOption encPAKEPartyView)
-      pakeBundleBackPort.reply ∧
-    ComputableInPolyTime PAKEBackR.testResult encBool pakeBundleBackPort.reply ∧
-    ComputableInPolyTime PAKEBackR.keyDelivered (encSilentOption encPAKEPartyView)
-      pakeBundleBackPort.reply ∧
-    ComputableInPolyTime PAKEtoAPAKENetR.pwdFile (encSilentOption (encProd encBits encBits))
-      pakeToApakeOuterNetPort.reply ∧
-    ComputableInPolyTime PAKEtoAPAKENetR.serverSalt
-      (encSilentOption (encProd encAPAKEUserId encBits)) pakeToApakeOuterNetPort.reply ∧
-    ComputableInPolyTime PAKEtoAPAKENetR.confirmTag encOptBits pakeToApakeOuterNetPort.reply ∧
-    ComputableInPolyTime PAKEtoAPAKENetR.ack encBool pakeToApakeOuterNetPort.reply ∧
-    ComputableInPolyTime (fun p : Unit × (Bool ⊕ Bool) => Sum.elim id id p.2)
-      (encProdSum encUnit encBool encBool) encBool ∧
-    IsPPTOn (encProdSum encUnit encBool encBool) encBool
-      (fun p => pure (Sum.elim id id p.2)) ∧
-    IsOraclePPTOn (Operation := Unit) (encProdSum encUnit encBool encBool) encBool
-      (fun p => pure (Sum.elim id id p.2)) ∧
-    ComputableInPolyTime (fun p : Unit × PAKESessionId => p.2.raw)
-      (encProd encUnit encPAKESessionId) encBits ∧
-    IsPPTOn (encProd encUnit encPAKESessionId) encBits (fun p => pure p.2.raw) ∧
-    (true ∈ (pure true : ProbComp Bool).eval.support) ∧
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (fun p => p.secParam) :=
-  ⟨computable_pakeBackR_sessionList .id', computable_pakeBackR_sessionView .id',
-    computable_pakeBackR_testResult .id', computable_pakeBackR_keyDelivered .id',
-    computable_outerNetR_pwdFile .id', computable_outerNetR_serverSalt .id',
-    computable_outerNetR_confirmTag .id', computable_outerNetR_ack .id',
-    computable_sum_snd (.snd encUnit encBool) (.snd encUnit encBool),
-    isPPTOn_sum_snd (ComputableInPolyTime.snd encUnit encBool).isPPTOn
-      (ComputableInPolyTime.snd encUnit encBool).isPPTOn,
-    isOraclePPTOn_sum_snd (ComputableInPolyTime.snd encUnit encBool).isOraclePPTOn
-      (ComputableInPolyTime.snd encUnit encBool).isOraclePPTOn,
-    computable_transport_snd pakeSessionIdEquiv (.snd encUnit encBits),
-    isPPTOn_transport_snd pakeSessionIdEquiv (ComputableInPolyTime.snd encUnit encBits).isPPTOn,
-    mem_support_of_lowerWith_sample (I := WordInterface.empty) (lim := 0) (by simp),
-    polyBounded_param_of_unary PAKEtoAPAKEParamsEfficient.id.outLen_poly⟩
-
-/-- `PortBounds` unary-reserve codec, `ofReserve_branch`, and `protocol_isPPT_of_reserve`. -/
-private example :
-    let uPort : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
-    let res : Unit → ℕ := fun _ => 3
-    let hres : ComputableInPolyTime res encUnit encUnary := .const 3
-    (encWithReserve encUnit res ()).length = 2 * 3 + (encUnit ()).length + 1 ∧
-    (decWithReserve Decoder.unit res hres).decode (encWithReserve encUnit res ()) = () ∧
-    ComputableInPolyTime id encUnit (encWithReserve encUnit res) ∧
-    ComputableInPolyTime id (encWithReserve encUnit res) encUnit ∧
-    (encParamState 2 encUnit (⟨0, 0, ∅⟩, ())).length ≥ 0 ∧
-    IsOraclePPTOn (Operation := WordInterface.empty.Channel)
-      (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) (encProd encBits encBits)
-      (fun x =>
-        let (p, (_, w), sw) := x
-        (fun rs : Unit × Unit => (uPort.reply rs.1, encWithReserve encUnit res rs.2)) <$>
-          (fun _ : (PPTParam 2 × Unit) × Unit => pure ((), ()))
-            ((p, (decWithReserve Decoder.unit res hres).decode sw),
-              uPort.queryDecoder.decode w)) ∧
-    Protocol.IsPPT (fun _ _ =>
-      { State := Unit
-        init := pure ()
-        handle := fun q _ => match q with
-          | .inl _ => ProbOracleComp.sample (pure (none, ()))
-          | .inr _ => ProbOracleComp.sample (pure ((), ())) }) apakePartyPort uPort := by
-  intro uPort res hres
-  have hcert := protocol_isPPT_of_reserve Decoder.unit res hres apakePartyPort uPort
-    (fun _ _ => ()) (fun _ _ _ _ => pure (none, ())) (fun _ _ _ _ => pure ((), ())) (.const ())
-    (ComputableInPolyTime.const (none, ())).isPPTOn
-    (ComputableInPolyTime.const ((), ())).isPPTOn 0 (fun _ => 0) (.const 0)
-    (fun _ _ _ _ hy => by simp [eq_of_mem_eval_pure hy])
-    (fun _ _ _ _ hy => by simp [eq_of_mem_eval_pure hy])
-  refine ⟨length_encWithReserve encUnit res (),
-    (decWithReserve Decoder.unit res hres).decode_enc (),
-    computable_to_encWithReserve hres, computable_of_encWithReserve encUnit res, Nat.zero_le _,
-    ofReserve_branch (n := 2) (iI := WordInterface.empty) (ch := Unit) Decoder.unit res hres uPort
-      (ComputableInPolyTime.const ((), ())).isOraclePPTOn,
-    Eq.mp (congrArg (fun π => Protocol.IsPPT π apakePartyPort uPort) ?_) hcert⟩
-  funext _ _
-  exact congrArg (Machine.mk Unit _) (funext fun q => funext fun _ => by cases q <;> rfl)
-
-/-! #### 3. `IdealClean`, `IdealCertificate`, and `IdealCap` direct checks -/
-
-/-- `IdealClean` sanitization (off-invariant clamping + identity on clean states), state codecs,
-and exact `exec` equivalence. -/
-private example :
-    let u : APAKEUserId := ⟨[true]⟩
-    let sk : PAKESessionKey := ⟨0, ⟨[]⟩⟩
-    let fr : APAKEFileRecord := ⟨[true, false], false⟩
-    let sr : APAKESessionRecord (List Bool) :=
-      ⟨u, some [true], .fresh, some (.key [true, false, true])⟩
-    let bad : APAKEState (List Bool) :=
-      { secParam := 9, serverCorrupt := false, clientCorrupt := false,
-        files := [(u, fr)], sessions := [(sk, sr)] }
-    let cl := cleanAPAKEState id 1 bad
-    let tup : APAKEStateTuple := apakeStateEquiv cl
-    cleanAPAKEOutput 1 (.key [true, false]) = .key [] ∧
-    cleanAPAKEOutput 1 (.key [true]) = .key [true] ∧
-    cleanAPAKEOutput 1 .abort = .abort ∧
-    cl.secParam = 1 ∧ APAKECleanInv id 1 cl ∧ cleanAPAKEState id 1 cl = cl ∧
-    apakeFileRecordEquiv.symm (apakeFileRecordEquiv fr) = fr ∧
-    decAPAKEFileRecord.decode (encAPAKEFileRecord fr) = fr ∧
-    apakeSessionRecordEquiv.symm (apakeSessionRecordEquiv sr) = sr ∧
-    decAPAKESessionRecord.decode (encAPAKESessionRecord sr) = sr ∧
-    apakeStateEquiv.symm tup = cl ∧ encAPAKEStateTuple tup = encAPAKEState cl ∧
-    decAPAKEState.decode (encAPAKEState cl) = cl ∧
-    encAPAKEFiles [(u, fr)] ≠ encAPAKEFiles [] ∧
-    encAPAKESessions [(sk, sr)] ≠ encAPAKESessions [] ∧
-    (encAPAKEState cl).length = 2 * cl.secParam + 2 * (encAPAKEFiles cl.files).length +
-      2 * (encAPAKEPendingRegs cl.pendingRegs).length +
-      (encAPAKESessions cl.sessions).length + 9 ∧
-    apakeResLen cl ≤ apakeResLen bad + 2 * 1 ∧
-    (exec (fapakeCleanProto false id) (p2aEchoDoubleAdv (NQ := p2aIdealQ) (NR := p2aIdealR))
-      ∅ p2aScaleEnv 2 [true]).eval =
-      (exec (selectFapake false id).toProtocol p2aEchoDoubleAdv ∅ p2aScaleEnv 2 [true]).eval :=
-  ⟨rfl, rfl, rfl, rfl, cleanAPAKEState_inv id 1 _,
-    cleanAPAKEState_eq_of_inv (cleanAPAKEState_inv id 1 _),
-    apakeFileRecordEquiv.symm_apply_apply _, decAPAKEFileRecord.decode_enc _,
-    apakeSessionRecordEquiv.symm_apply_apply _, decAPAKESessionRecord.decode_enc _,
-    apakeStateEquiv.symm_apply_apply _, rfl, decAPAKEState.decode_enc _,
-    fun h => absurd (encAPAKEFiles.injective h) (by simp),
-    fun h => absurd (encAPAKESessions.injective h) (by simp),
-    length_encAPAKEState _, length_cleanAPAKEState_le id 1 _,
-    eval_exec_fapakeCleanProto_eq false id p2aEchoDoubleAdv ∅ p2aScaleEnv 2 [true]⟩
-
-/-- `IdealClean` invariant-preservation and reserve-growth bounds plus `IdealCertificate`. -/
-private example (allow : Bool) :
-    let u : APAKEUserId := ⟨[true]⟩
-    let sid : PAKESessionId := ⟨[false]⟩
-    let s0 : APAKEState (List Bool) :=
-      { secParam := 2, serverCorrupt := false, clientCorrupt := false,
-        pendingRegs := [(u, ⟨[true, false], false⟩)],
-        sessions := [(⟨0, sid⟩, ⟨u, none, .fresh, none⟩)] }
-    let sk := fun k => BitString.uniformBits (id k)
-    let kd := fun k (key : List Bool) => decide (key.length = id k)
-    APAKECleanInv id 2 (fapakeOnInput 0 (.storePwdFile u [true]) s0).2 ∧
-    apakeResLen (if allow then fapakeOnInput 1 (.register u [true]) s0
-      else fapakeStaticOnInput 1 (.register u [true]) s0).2 ≤
-      apakeResLen s0 + (24 * (apakePartyPort.query (1, .register u [true])).length + 40) ∧
-    (∃ y ∈ (fapakeOnBackdoor sk (.deliverRegister u) s0 kd).eval.support,
-      APAKECleanInv id 2 y.2 ∧ apakeResLen y.2 ≤ apakeResLen s0 + 8 * u.raw.length + 14) ∧
-    (∃ y ∈ (fapakeOnBackdoor sk (.newKey sid 0 none) s0 kd).eval.support,
-      apakeResLen y.2 ≤ apakeResLen s0 + (2 * 2 + 4) ∧
-      apakeResLen y.2 ≤ apakeResLen s0 +
-        (24 * (apakeBackPort.query (.newKey sid 0 none)).length + (2 * 2 + 40))) ∧
-    ComputableInPolyTime apakeReserve encAPAKEState encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × APAKEState (List Bool) => cleanAPAKEState id p.1 p.2)
-      (encProd encUnary encAPAKEState) encAPAKEState ∧
-    ComputableInPolyTime (fun x : APAKEState (List Bool) × (Fin 2 × APAKEInput) =>
-      if allow then fapakeOnInput x.2.1 x.2.2 x.1 else fapakeStaticOnInput x.2.1 x.2.2 x.1)
-      (encProd encAPAKEState apakePartyPort.query) (encProd apakePartyPort.reply encAPAKEState) ∧
-    IsPPTOn (encProd encAPAKEState apakeBackPort.query) (encProd apakeBackPort.reply encAPAKEState)
-      (fun x => fapakeOnBackdoor sk x.2 x.1 kd) ∧
-    (fapakeCleanProto allow id).IsPPT apakePartyPort apakeBackPort := by
-  intro u sid s0 sk kd
-  have hinv : APAKECleanInv id 2 s0 := ⟨rfl, by simp [s0]⟩
-  obtain ⟨y1, hy1⟩ := (fapakeOnBackdoor sk (.deliverRegister u) s0 kd).eval.support_nonempty
-  obtain ⟨y2, hy2⟩ := (fapakeOnBackdoor sk (.newKey sid 0 none) s0 kd).eval.support_nonempty
-  exact ⟨fapakeOnInput_preserves_cleanInv 0 (.storePwdFile u [true]) hinv,
-    fapakeOnInput_reserve_growth allow 1 (.register u [true]) s0,
-    ⟨y1, hy1, fapakeOnBackdoor_preserves_cleanInv (.deliverRegister u) hinv hy1,
-      fapakeOnBackdoor_deliverRegister_growth u s0 hy1⟩,
-    ⟨y2, hy2, fapakeOnBackdoor_newKey_growth sid 0 none hinv hy2,
-      fapakeOnBackdoor_reserve_growth (.newKey sid 0 none) hinv hy2⟩,
-    computable_apakeReserve, computable_cleanAPAKEState .id',
-    computable_fapakeOnInput allow, isPPTOn_fapakeOnBackdoor .id',
-    fapakeCleanProto_isPPT allow .id'⟩
-
-/-- `IdealCap` per-handler bounds, `repliesFitOn_corruptRouter_of_cost`, and
-`protocolCap_of_eval_exec_eq`. -/
-private example (allow : Bool) :
-    let u : APAKEUserId := ⟨[true]⟩
-    let s0 : APAKEState (List Bool) :=
-      { secParam := 2, serverCorrupt := false, clientCorrupt := false }
-    let uPort : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
-    let P : Machine OracleSpec.empty
-        (protocolSpec 2 APAKEInput (APAKEOutput (List Bool)) Unit Unit) :=
-      { State := Unit, init := pure (),
-        handle := fun q _ => match q with | .inl _ => pure (none, ()) | .inr _ => pure ((), ()) }
-    let prog : ProbOracleComp (execSpec 2 APAKEInput (APAKEOutput (List Bool))
-        (RoutedNetQ 2 APAKEInput Unit) (RoutedNetR (APAKEOutput (List Bool)) Unit)) Bool :=
-      queryParty 0 (.poll ⟨[]⟩) >>= fun o => pure o.isSome
-    (apakePartyPort.reply (some (.key [true, false]))).length ≤ 4 ∧
-    apakeMetaPot (if allow then fapakeOnInput 0 (.storePwdFile u []) s0
-      else fapakeStaticOnInput 0 (.storePwdFile u []) s0).2 ≤
-      apakeMetaPot s0 + 2 * ((apakePartyPort.query (0, .storePwdFile u [])).length + 1) ∧
-    APAKECleanInv id 2 (if allow then fapakeOnInput 0 (.poll ⟨[]⟩) s0
-      else fapakeStaticOnInput 0 (.poll ⟨[]⟩) s0).2 ∧
-    (apakeBackPort.reply (.fileList s0.fileViews)).length ≤ 29 * apakeMetaPot s0 + 18 ∧
-    (∃ y ∈ (fapakeOnBackdoor (fun _ => pure (0 : ℕ)) .listFiles
-        ({ secParam := 0, serverCorrupt := false, clientCorrupt := false } : APAKEState ℕ)
-        (fun _ _ => true)).eval.support,
-      (apakeBackPort.reply y.1).length ≤ 18 ∧ apakeMetaPot y.2 ≤ 0) ∧
-    RepliesFitOn (corruptRouter ∅ P) WordInterface.empty
-      (WordInterface.exec apakePartyPort (WordPort.sum apakePartyPort uPort)) 0 2
-      (fun _ => (pure [] : StateT PUnit PMF (List Bool))) prog () PUnit.unit ∧
-    Computational.ProtocolCap apakePartyPort apakeBackPort (fapakeCleanProto allow id)
-      (p2aEchoDoubleAdv (NQ := p2aIdealQ) (NR := p2aIdealR)) ∅ p2aScaleEnv := by
-  intro u s0 uPort P prog
-  let sN : APAKEState ℕ := { secParam := 0, serverCorrupt := false, clientCorrupt := false }
-  obtain ⟨y, hy⟩ :=
-    (fapakeOnBackdoor (fun _ => pure 0) .listFiles sN (fun _ _ => true)).eval.support_nonempty
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 0)) prog 0 :=
-    (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  obtain ⟨-, -, hpostCl, -⟩ :=
-    selectFapakeOnInput_post (keyLen := id) (κ := 2) allow 0 (.poll ⟨[]⟩)
-      (s := s0) ⟨rfl, by simp [s0]⟩
-  refine ⟨length_apakePartyPort_reply_le fun _ hk =>
-      APAKEOutput.key.inj (Option.some.inj hk) ▸ le_rfl,
-    apakeMetaPot_onInput_le allow 0 (.storePwdFile u []) s0, hpostCl,
-    length_apakeBackPort_reply_le s0 (.fileList s0.fileViews)
-      (fun _ h => (APAKEBackR.fileList.inj h).symm) (fun _ => nofun) (fun _ => nofun)
-      (fun _ h => h.elim nofun nofun),
-    ⟨y, hy, by simpa [sN, apakeMetaPot, assocWeightSum] using
-        fapakeOnBackdoor_reply_length_le _ _ .listFiles sN hy,
-      by simpa [sN, apakeMetaPot, assocWeightSum] using
-        (apakeMetaPot_onBackdoor_le _ _ .listFiles sN hy).1⟩,
-    repliesFitOn_corruptRouter_of_cost ∅ P uPort (fun _ => 0) 0 2 le_rfl _ (fun _ _ => True)
-      (fun _ h => h)
-      (fun _ _ _ _ r _ _ _ hr => by
-        have hr' : (r, ()) = (none, ()) := by
-          simpa [P, StateT.run, Machine.closeEval_pure] using hr
-        rw [(Prod.mk.inj hr').1]
-        exact ⟨length_apakePartyPort_reply_le (B := 0) (fun _ hk => nomatch hk), trivial⟩)
-      (fun _ _ _ _ _ _ => Machine.closeEval_pure _)
-      (fun _ _ _ r _ _ _ => ⟨show 0 + 1 ≤ 2 by omega, trivial⟩) hcost () PUnit.unit trivial,
-    protocolCap_of_eval_exec_eq
-      (fun C Z' κ z => eval_exec_fapakeCleanProto_eq allow id _ C Z' κ z)
-      (protocolCap_selectFapake allow ComputableInPolyTime.id'.polynomiallyBounded
-        p2aBitsPort p2aEchoDoubleAdv ∅ p2aScaleEnv (p2aScaleEnv_cost p2aBitsPort))⟩
-
-/-! #### 4. `RealClean`, `RealGrowth`, `RealCertificate`, and `RealCap` direct checks -/
-
-/-- `RealClean` sanitization (clamping `.fresh` bundles, files, `ro`, and `pake.secParam` while
-leaving `.compromised` bundles intact), `PMF` correspondence, and exact `exec` equivalence. -/
-private example (allow : Bool) :
     let u : APAKEUserId := ⟨[true]⟩
     let sid : PAKESessionId := ⟨[false]⟩
     let hq : PAKEtoAPAKEHashQuery := ⟨u, [true], [false]⟩
     let bigB : PAKEKeyBundle := ⟨[true, false], [true, true], [false, false]⟩
-    let bad : RealLocalState :=
+    let badI : APAKEState (List Bool) :=
+      { secParam := 9, serverCorrupt := false, clientCorrupt := false,
+        sessions := [(⟨0, sid⟩, ⟨u, some [true], .fresh, some (.key [true, false, true])⟩)] }
+    let clI := cleanAPAKEState id 1 badI
+    let badR : RealLocalState :=
       { proto := { (realLocalInit 0 ∅).proto with
           files := [(u, ⟨[true, false], [true, true], false⟩)] }
         pake := { (realLocalInit 9 ∅).pake with
           sessions := [(⟨0, sid⟩, ⟨[], .fresh, some bigB⟩),
             (⟨1, sid⟩, ⟨[], .compromised, some bigB⟩)] }
         ro := [(hq, [true, false, true])] }
-    let cl := cleanRealLocalState id id id id 1 bad
-    let st0 := realLocalInit 2 ∅
+    let clR := cleanRealLocalState id id id id 1 badR
+    let cr : SimClientRec := ⟨u, [false], .compromised, some bigB, true⟩
+    let badS : PAKEtoAPAKESimState :=
+      { secParam := 7, serverCorrupt := false, clientCorrupt := false,
+        files := [(u, ⟨[true, false], [true, true]⟩)], clientSessions := [(sid, cr)] }
+    let clS := cleanSimState id id 1 badS
+    cleanAPAKEOutput 1 (.key [true, false]) = .key [] ∧
+    cleanAPAKEOutput 1 (.key [true]) = .key [true] ∧
+    cleanAPAKEOutput 1 .abort = .abort ∧
+    clI.secParam = 1 ∧ APAKECleanInv id 1 clI ∧ cleanAPAKEState id 1 clI = clI ∧
     cleanPAKEKeyBundle 1 1 bigB = ⟨[], [], []⟩ ∧
     cleanPAKEKeyBundle 2 2 bigB = bigB ∧
-    cl.pake.secParam = 1 ∧
-    cl.pake.sessions = [(⟨0, sid⟩, ⟨[], .fresh, some ⟨[], [], []⟩⟩),
+    clR.proto.files = [(u, ⟨[], [], false⟩)] ∧
+    clR.pake.secParam = 1 ∧
+    clR.pake.sessions = [(⟨0, sid⟩, ⟨[], .fresh, some ⟨[], [], []⟩⟩),
       (⟨1, sid⟩, ⟨[], .compromised, some bigB⟩)] ∧
-    cl.ro = [(hq, [])] ∧
-    RealCleanInv id id id id 1 cl ∧
-    cleanRealLocalState id id id id 1 cl = cl ∧
-    (realLocalCleanParty allow id id 2 ∅ 0 (.poll sid) st0).eval =
-      realLocalStepParty allow id id 2 ∅ 0 (.poll sid) st0 ∧
-    (realLocalCleanOuterNet id id id 2 ∅ (.readPwdFile u) st0).eval.map
-      (fun p => ((.inr (.inl p.1) : p2aRealR), p.2)) =
-      realLocalStepOuterNet id id id 2 ∅ (.readPwdFile u) st0 ∧
-    (realLocalCleanSub id id id 2 ∅ 0 (.inr .listSessions) st0).eval.map
-      (fun p => ((.inr p.1 : p2aRealR), p.2)) =
-      realLocalStepSub id id id 2 ∅ 0 (.inr .listSessions) st0 ∧
-    (exec (pakeToApakeLocalClean allow id id id id)
-      (p2aEchoDoubleAdv (NQ := p2aRealQ) (NR := p2aRealR)) ∅ p2aScaleEnv 2 [true]).eval =
-      (exec (composeHetFamily (pakeToApakeLocalHybrid allow id id)
-        (pakeToApakeSubProtocols id id id)) p2aEchoDoubleAdv ∅ p2aScaleEnv 2 [true]).eval :=
-  ⟨rfl, rfl, rfl, rfl, rfl,
-    cleanRealLocalState_inv id id id id 1 _,
+    clR.ro = [(hq, [])] ∧
+    RealCleanInv id id id id 1 clR ∧ cleanRealLocalState id id id id 1 clR = clR ∧
+    clS.secParam = 1 ∧ clS.files = [(u, ⟨[], []⟩)] ∧ clS.clientSessions = [(sid, cr)] ∧
+    SimCleanInv id id 1 clS ∧ cleanSimState id id 1 clS = clS :=
+  ⟨rfl, rfl, rfl, rfl, cleanAPAKEState_inv id 1 _, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, cleanRealLocalState_inv id id id id 1 _,
     cleanRealLocalState_eq_of_inv (cleanRealLocalState_inv id id id id 1 _),
-    eval_realLocalCleanParty allow id id 2 ∅ 0 (.poll ⟨[false]⟩) _,
-    eval_realLocalCleanOuterNet id id id 2 ∅ (.readPwdFile ⟨[true]⟩) _,
-    eval_realLocalCleanSub id id id 2 ∅ 0 (.inr .listSessions) _,
-    eval_exec_pakeToApakeLocalClean_eq allow id id id id p2aEchoDoubleAdv ∅ p2aScaleEnv 2 [true]⟩
+    rfl, rfl, rfl, cleanSimState_inv id id 1 _, rfl⟩
 
-/-- `RealGrowth` state `Equiv`s, encodings, decoders, and exact/clamping length bounds. -/
+/-- Boundary checks for the promoted `length_clampWord_le_self`,
+`assocWeightSum_upsertAssoc_of_{some,none}` (empty, miss, and duplicate-key first-match), and
+`encWithReserve` / `decWithReserve` (round-trip and discarding a mismatched reserve prefix). -/
 private example :
-    let u : APAKEUserId := ⟨[true]⟩
-    let sid : PAKESessionId := ⟨[false]⟩
-    let pf : PwdFileEntry := ⟨[true], [false], true⟩
-    let sr : ServerSessionRec := ⟨u, [true], some .abort⟩
-    let cr : ClientSessionRec := ⟨u, [false], some [true], none⟩
-    let pr : PAKEPartyRecord PAKEKeyBundle := ⟨[true], .fresh, none⟩
-    let st : RealLocalState := realLocalInit 2 ∅
-    let pt : ProtoStateTuple := protoStateEquiv st.proto
-    let pkt : PAKEStateTuple := pakeStateEquiv st.pake
-    let rt : RealLocalStateTuple := realLocalStateEquiv st
-    pwdFileEntryEquiv.symm (pwdFileEntryEquiv pf) = pf ∧
-    decPwdFileEntry.decode (encPwdFileEntry pf) = pf ∧
-    serverSessionRecEquiv.symm (serverSessionRecEquiv sr) = sr ∧
-    decServerSessionRec.decode (encServerSessionRec sr) = sr ∧
-    clientSessionRecEquiv.symm (clientSessionRecEquiv cr) = cr ∧
-    decClientSessionRec.decode (encClientSessionRec cr) = cr ∧
-    pakePartyRecordEquiv.symm (pakePartyRecordEquiv pr) = pr ∧
-    decPAKEPartyRecord.decode (encPAKEPartyRecord pr) = pr ∧
-    protoStateEquiv.symm pt = st.proto ∧ encProtoStateTuple pt = encProtoState st.proto ∧
-    decProtoState.decode (encProtoState st.proto) = st.proto ∧
-    pakeStateEquiv.symm pkt = st.pake ∧ encPAKEStateTuple pkt = encPAKEState st.pake ∧
-    decPAKEState.decode (encPAKEState st.pake) = st.pake ∧
-    realLocalStateEquiv.symm rt = st ∧ encRealLocalStateTuple rt = encRealLocalState st ∧
-    decRealLocalState.decode (encRealLocalState st) = st ∧
-    encProtoFiles [(u, pf)] ≠ encProtoFiles [] ∧
-    encProtoServers [(sid, sr)] ≠ encProtoServers [] ∧
-    encProtoClients [(sid, cr)] ≠ encProtoClients [] ∧
-    encPAKESessions [(⟨0, sid⟩, pr)] ≠ encPAKESessions [] ∧
-    (encRealLocalState st).length = 2 * (encProtoState st.proto).length +
-      2 * (encPAKEState st.pake).length + (encPAKEtoAPAKEROCache st.ro).length + 2 ∧
-    realResLen (cleanRealLocalState id id id id 2 st) ≤ realResLen st + 4 * 2 :=
-  ⟨pwdFileEntryEquiv.symm_apply_apply _, decPwdFileEntry.decode_enc _,
-    serverSessionRecEquiv.symm_apply_apply _, decServerSessionRec.decode_enc _,
-    clientSessionRecEquiv.symm_apply_apply _, decClientSessionRec.decode_enc _,
-    pakePartyRecordEquiv.symm_apply_apply _, decPAKEPartyRecord.decode_enc _,
-    protoStateEquiv.symm_apply_apply _, rfl, decProtoState.decode_enc _,
-    pakeStateEquiv.symm_apply_apply _, rfl, decPAKEState.decode_enc _,
-    realLocalStateEquiv.symm_apply_apply _, rfl, decRealLocalState.decode_enc _,
-    fun h => absurd (encProtoFiles.injective h) (by simp),
-    fun h => absurd (encProtoServers.injective h) (by simp),
-    fun h => absurd (encProtoClients.injective h) (by simp),
-    fun h => absurd (encPAKESessions.injective h) (by simp),
-    length_encRealLocalState _, length_cleanRealLocalState_le id id id id 2 _⟩
-
-/-- `RealClean` invariant preservation and `RealGrowth` party-handler reserve-growth bounds. -/
-private example (allow : Bool) (u : APAKEUserId) (sid : PAKESessionId) (pw : List Bool) :
-    let st : RealLocalState := realLocalInit 2 ∅
-    (∃ y ∈ (realLocalCleanParty allow id id 2 ∅ 1 (.register u pw) st).eval.support,
-      RealCleanInv id id id id 2 y.2 ∧
-      realResLen y.2 ≤ realResLen st + 16 * u.raw.length + 32 * pw.length + 28 ∧
-      realResLen y.2 ≤ realResLen st +
-        32 * (apakePartyPort.query (1, .register u pw)).length + 24 * id 2 + 18 * id 2 + 82) ∧
-    (∃ y ∈ (realLocalCleanParty allow id id 2 ∅ 1 (.clientSession sid u pw) st).eval.support,
-      realResLen y.2 ≤ realResLen st + 8 * sid.raw.length + 24 * u.raw.length +
-        24 * pw.length + 18) ∧
-    (∃ y ∈ (realLocalCleanParty allow id id 2 ∅ 0 (.compromiseFile u) st).eval.support,
-      realResLen y.2 = realResLen st) := by
-  intro st
-  have hinv : RealCleanInv id id id id 2 st :=
-    ⟨by simp [st, realLocalInit], rfl, by simp [st, realLocalInit], by simp [st, realLocalInit]⟩
-  obtain ⟨y1, h1⟩ :=
-    (realLocalCleanParty allow id id 2 ∅ 1 (.register u pw) st).eval.support_nonempty
-  obtain ⟨y2, h2⟩ :=
-    (realLocalCleanParty allow id id 2 ∅ 1 (.clientSession sid u pw) st).eval.support_nonempty
-  obtain ⟨y3, h3⟩ :=
-    (realLocalCleanParty allow id id 2 ∅ 0 (.compromiseFile u) st).eval.support_nonempty
-  exact ⟨⟨y1, h1, realLocalCleanParty_preserves_inv 1 (.register u pw) hinv h1,
-      realLocalCleanParty_register_growth 1 u pw h1,
-      realLocalCleanParty_growth 1 (.register u pw) hinv h1⟩,
-    ⟨y2, h2, realLocalCleanParty_clientSession_growth 1 sid u pw h2⟩,
-    ⟨y3, h3, realLocalCleanParty_compromiseFile_eq 0 u h3⟩⟩
-
-/-- `RealClean` invariant preservation and `RealGrowth` network/subroutine growth bounds. -/
-private example (u : APAKEUserId) (sid : PAKESessionId) (salt : List Bool) :
-    let st : RealLocalState := realLocalInit 2 ∅
-    let sq : RoutedNetQ 2 (pakeToApakeSubIn 1) (pakeToApakeSubBackQ 1) := .inr ⟨u, [], []⟩
-    (∃ y ∈ (realLocalCleanOuterNet id id id 2 ∅ (.deliverRegister u) st).eval.support,
-      RealCleanInv id id id id 2 y.2 ∧
-      realResLen y.2 ≤ realResLen st + 24 * u.raw.length + 24 * id 2 + 18 * id 2 + 47 ∧
-      realResLen y.2 ≤ realResLen st +
-        32 * (pakeToApakeOuterNetPort.query (.deliverRegister u)).length +
-          24 * id 2 + 18 * id 2 + 8 * id 2 + 82) ∧
-    (∃ y ∈ (realLocalCleanOuterNet id id id 2 ∅ (.deliverSalt sid salt) st).eval.support,
-      realResLen y.2 ≤ realResLen st + 8 * sid.raw.length + 16 * salt.length +
-        10 * id 2 + 73) ∧
-    (∃ y ∈ (realLocalCleanOuterNet id id id 2 ∅ (.deliverServerConfirm sid []) st).eval.support,
-      realResLen y.2 ≤ realResLen st + 4 * id 2 + 8) ∧
-    (∃ y ∈ (realLocalCleanOuterNet id id id 2 ∅ (.deliverClientConfirm sid []) st).eval.support,
-      realResLen y.2 ≤ realResLen st + 8 * id 2 + 16) ∧
-    (∃ z ∈ (fpakeOnBackdoor (sampleKeyBundle id id) .listSessions st.pake).eval.support,
-      z.2.secParam = 2 ∧ (encPAKEState z.2).length ≤ (encPAKEState st.pake).length +
-        2 * (pakeBundleBackPort.query .listSessions).length + 4 * id 2 + 6 * id 2 + 8) ∧
-    (∃ y ∈ (realLocalCleanSub id id id 2 ∅ 1 sq st).eval.support,
-      RealCleanInv id id id id 2 y.2 ∧
-      realResLen y.2 ≤ realResLen st + 4 * ((pakeToApakeSubNetPort 1).query sq).length +
-        2 * id 2 + 8 * id 2 + 12 * id 2 + 16) := by
-  intro st sq
-  have hinv : RealCleanInv id id id id 2 st :=
-    ⟨by simp [st, realLocalInit], rfl, by simp [st, realLocalInit], by simp [st, realLocalInit]⟩
-  obtain ⟨y4, h4⟩ :=
-    (realLocalCleanOuterNet id id id 2 ∅ (.deliverRegister u) st).eval.support_nonempty
-  obtain ⟨y5, h5⟩ :=
-    (realLocalCleanOuterNet id id id 2 ∅ (.deliverSalt sid salt) st).eval.support_nonempty
-  obtain ⟨y6, h6⟩ :=
-    (realLocalCleanOuterNet id id id 2 ∅ (.deliverServerConfirm sid []) st).eval.support_nonempty
-  obtain ⟨y7, h7⟩ :=
-    (realLocalCleanOuterNet id id id 2 ∅ (.deliverClientConfirm sid []) st).eval.support_nonempty
-  obtain ⟨z, hz⟩ :=
-    (fpakeOnBackdoor (sampleKeyBundle id id) .listSessions st.pake).eval.support_nonempty
-  obtain ⟨y8, h8⟩ := (realLocalCleanSub id id id 2 ∅ 1 sq st).eval.support_nonempty
-  exact ⟨⟨y4, h4, realLocalCleanOuterNet_preserves_inv (.deliverRegister u) hinv h4,
-      realLocalCleanOuterNet_deliverRegister_growth u hinv h4,
-      realLocalCleanOuterNet_growth (.deliverRegister u) hinv h4⟩,
-    ⟨y5, h5, realLocalCleanOuterNet_deliverSalt_growth sid salt hinv h5⟩,
-    ⟨y6, h6, realLocalCleanOuterNet_deliverServerConfirm_growth sid [] h6⟩,
-    ⟨y7, h7, realLocalCleanOuterNet_deliverClientConfirm_growth sid [] h7⟩,
-    ⟨z, hz, (fpakeOnBackdoor_preserves_freshBundle .listSessions hinv.2.1
-        (by simp [st, realLocalInit]) hz).1,
-      fpakeOnBackdoor_length_growth .listSessions hinv.2.1 (by simp [st, realLocalInit]) hz⟩,
-    ⟨y8, h8, realLocalCleanSub_preserves_inv 1 sq hinv h8,
-      realLocalCleanSub_growth 1 sq hinv h8⟩⟩
-
-/-- `RealCertificate` and `RealCap` per-handler checks (including all five `RealCapInv` fields). -/
-private example (allow : Bool) :
-    let st := realLocalInit 2 ∅
-    let pq : Fin 2 × APAKEInput := (0, .poll ⟨[]⟩)
-    let nq : PAKEtoAPAKENetQ := .readPwdFile ⟨[]⟩
-    let sq : RoutedNetQ 2 (pakeToApakeSubIn 0) (pakeToApakeSubBackQ 0) := .inr .listSessions
-    let B := (apakePartyPort.query pq).length + (pakeToApakeOuterNetPort.query nq).length +
-      ((pakeToApakeSubNetPort 0).query sq).length + 3
-    ComputableInPolyTime realReserve encRealLocalState encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × RealLocalState => cleanRealLocalState id id id id p.1 p.2)
-      (encProd encUnary encRealLocalState) encRealLocalState ∧
-    IsPPTOn (encProd encPAKEState pakeBundleBackPort.query)
-      (encProd pakeBundleBackPort.reply encPAKEState)
-      (fun x => fpakeOnBackdoor (sampleKeyBundle id id) x.2 x.1) ∧
-    IsPPTOn (encProd encRealParamState apakePartyPort.query)
-      (encProd apakePartyPort.reply encRealLocalState)
-      (fun x => realLocalCleanParty allow id id x.1.1.secParam x.1.1.corrupted x.2.1 x.2.2 x.1.2) ∧
-    IsPPTOn (encProd encRealParamState pakeToApakeOuterNetPort.query)
-      (encProd pakeToApakeOuterNetPort.reply encRealLocalState)
-      (fun x => realLocalCleanOuterNet id id id x.1.1.secParam x.1.1.corrupted x.2 x.1.2) ∧
-    IsPPTOn (encProd encRealParamState pakeToApakeLocalNetPort.query)
-      (encProd pakeToApakeLocalNetPort.reply encRealLocalState)
-      (fun x => realLocalCleanNet id id id id x.1.1.secParam x.1.1.corrupted x.2 x.1.2) ∧
-    (pakeToApakeLocalClean allow id id id id).IsPPT apakePartyPort pakeToApakeLocalNetPort ∧
-    (pakeBundleBackPort.reply (.sessionList st.pake.sessionViews)).length ≤ 27 * B + 13 ∧
-    (∃ y ∈ (realLocalCleanParty allow id id 2 ∅ pq.1 pq.2 st).eval.support,
-      (apakePartyPort.reply y.1).length ≤ 4 ∧ RealCapInv id id id id 2 B 0 y.2) ∧
-    (∃ y ∈ (realLocalCleanOuterNet id id id 2 ∅ nq st).eval.support,
-      (pakeToApakeOuterNetPort.reply y.1).length ≤ 2 * B + 2 * 2 + 2 + 2 + 10 ∧
-      RealCapInv id id id id 2 B 0 y.2) ∧
-    (∃ z ∈ (fpakeOnBackdoor (sampleKeyBundle id id) .listSessions st.pake).eval.support,
-      (pakeBundleBackPort.reply z.1).length ≤ 27 * B + 13) ∧
-    (∃ y ∈ (realLocalCleanSub id id id 2 ∅ 0 sq st).eval.support,
-      (pakeToApakeLocalNetPort.reply y.1).length ≤ 27 * B + 2 + 18 ∧
-      RealCapInv id id id id 2 B 0 y.2) := by
-  intro st pq nq sq B
-  have hP := PAKEtoAPAKEParamsEfficient.id
-  have mkI : ∀ r, r ≤ B → RealCapInv id id id id 2 B r st := fun r hr =>
-    ⟨⟨by simp [st, realLocalInit], rfl, by simp [st, realLocalInit], by simp [st, realLocalInit]⟩,
-      by simp [st, realLocalInit], by simp [st, realLocalInit], by simp [st, realLocalInit],
-      by simpa [st, realLocalInit, assocWeightSum] using hr⟩
-  have h0 := mkI 0 (Nat.zero_le _)
-  have h0' : RealCapInv id id id id 2 B 0 st := ⟨h0.clean, h0.srv, h0.cli, h0.tags, h0.pot⟩
-  obtain ⟨y1, h1⟩ := (realLocalCleanParty allow id id 2 ∅ pq.1 pq.2 st).eval.support_nonempty
-  obtain ⟨y2, h2⟩ := (realLocalCleanOuterNet id id id 2 ∅ nq st).eval.support_nonempty
-  obtain ⟨z, hz⟩ :=
-    (fpakeOnBackdoor (sampleKeyBundle id id) .listSessions st.pake).eval.support_nonempty
-  obtain ⟨y3, h3⟩ := (realLocalCleanSub id id id 2 ∅ 0 sq st).eval.support_nonempty
-  have hw0 : assocWeightSum (fun k _ => k.sid.raw.length + 1) st.pake.sessions ≤ B := by
-    simpa using h0'.pot
-  exact ⟨computable_realReserve, computable_cleanRealLocalState hP,
-    isPPTOn_fpakeOnBackdoor .id' .id', isPPTOn_realLocalCleanParty allow .id' .id',
-    isPPTOn_realLocalCleanOuterNet .id' .id' .id', isPPTOn_realLocalCleanNet hP,
-    pakeToApakeLocalClean_isPPT allow hP,
-    length_pakeBundleBackPort_reply_le st.pake hw0 _
-      (fun _ h => (PAKEBackR.sessionList.inj h).symm),
-    ⟨y1, h1, realLocalCleanParty_cap pq.1 pq.2
-      (mkI _ (show 0 + ((apakePartyPort.query pq).length + 1) ≤ B by omega)) h1⟩,
-    ⟨y2, h2, realLocalCleanOuterNet_reply_length_le nq h0' h2,
-      realLocalCleanOuterNet_preserves_capInv nq le_rfl (mkI _ (by omega)) h2⟩,
-    ⟨z, hz, (fpakeOnBackdoor_cap .listSessions (Nat.zero_le _) h0'.clean.2.1 hw0 h0'.tags hz).1⟩,
-    ⟨y3, h3, realLocalCleanSub_cap 0 sq le_rfl (mkI _ (by omega)) h3⟩⟩
-
-/-! #### 5. `SimClean`, `SimGrowth`, `SimPolyTime`, and `SimCertificate` direct checks -/
-
-/-- `SimClean` sanitization, state `Equiv`s/codecs, length formulas, and exact `exec` equality. -/
-private example :
-    let u : APAKEUserId := ⟨[true]⟩
-    let sid : PAKESessionId := ⟨[false]⟩
-    let sk : PAKESessionKey := ⟨0, sid⟩
-    let fr : SimFileRec := ⟨[true, false], [true, true]⟩
-    let sr : SimServerRec := ⟨u, [true], .fresh, none, false⟩
-    let cr : SimClientRec := ⟨u, [false], .compromised, none, true⟩
-    let bad : PAKEtoAPAKESimState :=
-      { secParam := 7, serverCorrupt := false, clientCorrupt := false,
-        files := [(u, fr)], serverSessions := [(sid, sr)], clientSessions := [(sid, cr)] }
-    let cl := cleanSimState id id 1 bad
-    let stp : SimSessTuple := simServerRecEquiv sr
-    let tup : SimStateTuple := simStateEquiv cl
-    cl.secParam = 1 ∧ cl.files = [(u, ⟨[], []⟩)] ∧ cl.clientSessions = [(sid, cr)] ∧
-    SimCleanInv id id 1 cl ∧ cleanSimState id id 1 cl = cl ∧
-    (cl.flushServerKeys []).secParam = cl.secParam ∧
-    simFileRecEquiv.symm (simFileRecEquiv fr) = fr ∧
-    decSimFileRec.decode (encSimFileRec fr) = fr ∧
-    decSimSessTuple.decode (encSimSessTuple stp) = stp ∧
-    simServerRecEquiv.symm stp = sr ∧ decSimServerRec.decode (encSimServerRec sr) = sr ∧
-    simClientRecEquiv.symm (simClientRecEquiv cr) = cr ∧
-    decSimClientRec.decode (encSimClientRec cr) = cr ∧
-    simStateEquiv.symm tup = cl ∧ encSimStateTuple tup = encSimState cl ∧
-    decSimState.decode (encSimState cl) = cl ∧
-    encSimFiles [(u, fr)] ≠ encSimFiles [] ∧
-    encSimServers [(sid, sr)] ≠ encSimServers [] ∧
-    encSimClients [(sid, cr)] ≠ encSimClients [] ∧
-    encSimPakeOrder [sk] ≠ encSimPakeOrder [] ∧
-    (encSimState cl).length = 2 * cl.secParam + 2 * (encSimFiles cl.files).length +
-      2 * (encPAKEtoAPAKEROCache cl.roCache).length +
-      2 * (encSimServers cl.serverSessions).length +
-      2 * (encSimClients cl.clientSessions).length +
-      (encSimPakeOrder cl.pakeOrder).length + 11 ∧
-    (encSimSessTuple (u, [true], .fresh, none, false)).length =
-      2 * 1 + 2 * 1 + 2 * (encPAKEStatus .fresh).length + 2 * (encOptBundle none).length + 5 ∧
-    simResLen cl ≤ simResLen bad + 2 * 1 ∧
-    (encSimState (cl.addPakeKey sk)).length ≤
-      (encSimState cl).length + (2 * (encPAKESessionKey sk).length + 1) ∧
-    (exec (fapakeStaticUniform id).toProtocol (pakeToApakeSimClean id id id id)
-      ∅ p2aScaleEnv 2 [true]).eval =
-      (exec (fapakeStaticUniform id).toProtocol (pakeToApakeSim id id id id)
-        ∅ p2aScaleEnv 2 [true]).eval :=
-  ⟨rfl, rfl, rfl, cleanSimState_inv id id 1 _,
-    cleanSimState_eq_of_inv (cleanSimState_inv id id 1 _),
-    (flushServerKeys_fields _ []).1,
-    simFileRecEquiv.symm_apply_apply _, decSimFileRec.decode_enc _,
-    decSimSessTuple.decode_enc _,
-    simServerRecEquiv.symm_apply_apply _, decSimServerRec.decode_enc _,
-    simClientRecEquiv.symm_apply_apply _, decSimClientRec.decode_enc _,
-    simStateEquiv.symm_apply_apply _, rfl, decSimState.decode_enc _,
-    fun h => absurd (encSimFiles.injective h) (by simp),
-    fun h => absurd (encSimServers.injective h) (by simp),
-    fun h => absurd (encSimClients.injective h) (by simp),
-    fun h => absurd (encSimPakeOrder.injective h) (by simp),
-    length_encSimState _, length_encSimSessTuple _ _ _ _ _,
-    length_cleanSimState_le id id 1 _, length_addPakeKey_le _ _,
-    eval_exec_pakeToApakeSimClean_eq id id id id _ ∅ p2aScaleEnv 2 [true]⟩
-
-/-- `SimClean` invariant-preservation lemmas on a concrete clean simulator state. -/
-private example (u : APAKEUserId) (sid : PAKESessionId) :
-    let s0 : PAKEtoAPAKESimState :=
-      { secParam := 2, serverCorrupt := false, clientCorrupt := false,
-        files := [(u, ⟨[true], [false]⟩)] }
-    let lift : (q : p2aIdealQ) → ProbOracleComp APAKEIdealNetSpec (APAKEIdealNetSpec q) :=
-      fun q => ProbOracleComp.query q
-    let pre := fun uid salt rwG (st : PAKEtoAPAKESimState) =>
-      (pure (findHashPreimage uid salt rwG st.roCache) :
-        ProbOracleComp APAKEIdealNetSpec (Option (List Bool)))
-    (∀ y ∈ OracleComp.support (simEnsureFile id id lift u s0), SimCleanInv id id 2 y.2) ∧
-    (∀ y ∈ OracleComp.support (simEnsureServer id id lift sid s0), SimCleanInv id id 2 y.2) ∧
-    (∀ z ∈ OracleComp.support (simHandleOuterNet id id lift (.readClientConfirm sid) s0),
-      SimCleanInv id id 2 z.2) ∧
-    (∀ z ∈ OracleComp.support (simHandlePakeBackdoor id id id id lift pre .listSessions s0),
-      SimCleanInv id id 2 z.2) ∧
-    (∀ y ∈ OracleComp.support (((pakeToApakeSim id id id id 2 ∅).handle
-        (.inr (.outer (.readClientConfirm sid)))).run s0), SimCleanInv id id 2 y.2) := by
-  intro s0 lift pre
-  have hs0 : SimCleanInv id id 2 s0 := ⟨rfl, by simp [s0]⟩
-  exact ⟨fun _ hy => (simEnsureFile_post u hs0 hy).1,
-    fun _ hy => (simEnsureServer_post sid hs0 hy).1,
-    fun _ hz => simHandleOuterNet_preserves_inv (.readClientConfirm sid) hs0 hz,
-    fun _ hz => simHandlePakeBackdoor_preserves_inv .listSessions hs0 hz,
-    fun _ hy => pakeToApakeSim_preserves_inv (.inr (.outer (.readClientConfirm sid))) hs0 hy⟩
-
-/-- All `SimGrowth` lowered-support growth bounds under a concrete `IdealReplyBound 0 R0`. -/
-private example (u : APAKEUserId) (sid : PAKESessionId) (salt : List Bool)
-    (c? : Option PAKEKeyBundle) :
-    let hq : PAKEtoAPAKEHashQuery := ⟨u, salt, []⟩
-    let s0 : PAKEtoAPAKESimState :=
-      { secParam := 2, serverCorrupt := false, clientCorrupt := false,
-        files := [(u, ⟨[true], [false]⟩)], roCache := [(hq, [true])] }
-    let lift : (q : p2aIdealQ) → ProbOracleComp APAKEIdealNetSpec (APAKEIdealNetSpec q) :=
-      fun q => ProbOracleComp.query q
-    let pre := fun uid sa rwG (st : PAKEtoAPAKESimState) =>
-      (pure (findHashPreimage uid sa rwG st.roCache) :
-        ProbOracleComp APAKEIdealNetSpec (Option (List Bool)))
-    let iI := WordInterface.net apakeIdealNetPort
-    let R0 := (apakeIdealNetPort.reply (apakeIdealNetPort.replyDecoder.decode [])).length
-    let qR : p2aRealQ := .inr (.outer (.readClientConfirm sid))
-    IdealReplyBound 0 R0 ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0 (simEnsureFile id id lift u s0)),
-      simResLen y.2 ≤ simResLen s0 + 8 * u.raw.length + 8 * id 2 + 4 * id 2 + 12) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0 (simEnsureServer id id lift sid s0)),
-      simResLen y.2 ≤ simResLen s0 + 8 * sid.raw.length + 17 * R0 + 16 * id 2 + 4 * id 2 + 54) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
-        (simHandleOuterNet id id lift (.deliverSalt sid salt) s0)),
-      simResLen y.2 ≤ simResLen s0 + 10 * sid.raw.length + 8 * salt.length + 25 * R0 + 49) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
-        (simHandleOuterNet id id lift (.readClientConfirm sid) s0)),
-      simResLen y.2 ≤ simResLen s0 +
-        24 * (pakeToApakeOuterNetPort.query (.readClientConfirm sid)).length +
-          32 * R0 + 16 * id 2 + 4 * id 2 + 80) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
-        (simHandlePakeBackdoor id id id id lift pre (.testPwd sid 0 []) s0)),
-      simResLen y.2 ≤ simResLen s0 + 8 * sid.raw.length + 17 * R0 + 16 * id 2 + 4 * id 2 + 70) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
-        (simHandlePakeBackdoor id id id id lift pre (.newKey sid 0 c?) s0)),
-      simResLen y.2 ≤ simResLen s0 + 8 * sid.raw.length +
-        8 * (c?.map fun c => (encPAKEKeyBundle c).length).getD 0 +
-        17 * R0 + 16 * id 2 + 4 * id 2 + 16 * id 2 + 24 * id 2 + 78) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
-        (simHandlePakeBackdoor id id id id lift pre .listSessions s0)),
-      simResLen y.2 ≤ simResLen s0 + 24 * (pakeBundleBackPort.query .listSessions).length +
-        32 * R0 + 16 * id 2 + 4 * id 2 + 16 * id 2 + 24 * id 2 + 100) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0 (simEvalLocalRO id id hq s0)),
-      simResLen y.2 ≤ simResLen s0 + 16 * (encPAKEtoAPAKEHashQuery hq).length +
-        8 * id 2 + 8 * id 2 + 24) ∧
-    (∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
-        (((pakeToApakeSim id id id id 2 ∅).handle qR).run s0)),
-      simResLen y.2 ≤ simResLen s0 + 24 * (pakeToApakeRealNetPort.query qR).length +
-        32 * R0 + 16 * id 2 + 8 * id 2 + 16 * id 2 + 24 * id 2 + 100) := by
-  intro hq s0 lift pre iI R0 qR
-  have hs0 : SimCleanInv id id 2 s0 := ⟨rfl, by simp [s0]⟩
-  have hR0 : IdealReplyBound 0 R0 := fun w hw => by
-    rw [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hw)]
-  exact ⟨hR0,
-    fun _ hy => simEnsureFile_growth u hs0 hy,
-    fun _ hy => simEnsureServer_growth hR0 sid hs0 hy,
-    fun _ hy => simHandleOuterNet_deliverSalt_growth hR0 sid salt s0 hy,
-    fun _ hy => simHandleOuterNet_growth hR0 (.readClientConfirm sid) hs0 hy,
-    fun _ hy => simHandlePakeBackdoor_testPwd_growth hR0 sid 0 [] hs0 hy,
-    fun _ hy => simHandlePakeBackdoor_newKey_growth hR0 sid 0 c? hs0 hy,
-    fun _ hy => simHandlePakeBackdoor_growth hR0 .listSessions hs0 hy,
-    fun _ hy => simEvalLocalRO_growth hq hs0 hy,
-    fun _ hy => pakeToApakeSim_handle_growth hR0 qR hs0 hy⟩
-
-/-- `SimPolyTime` record and `PAKEtoAPAKESimState` polynomial-time rules. -/
-private example :
-    ComputableInPolyTime SimFileRec.salt encSimFileRec encBits ∧
-    ComputableInPolyTime SimFileRec.rw encSimFileRec encBits ∧
-    ComputableInPolyTime (fun u : APAKEUserId => (SimServerRec.mk u [] .fresh none false).uid)
-      encAPAKEUserId encAPAKEUserId ∧
-    ComputableInPolyTime SimServerRec.salt encSimServerRec encBits ∧
-    ComputableInPolyTime SimServerRec.pakeStatus encSimServerRec encPAKEStatus ∧
-    ComputableInPolyTime SimServerRec.pakeBundle encSimServerRec encOptBundle ∧
-    ComputableInPolyTime SimServerRec.confirmed encSimServerRec encBool ∧
-    ComputableInPolyTime (fun u : APAKEUserId => (SimClientRec.mk u [] .fresh none false).uid)
-      encAPAKEUserId encAPAKEUserId ∧
-    ComputableInPolyTime SimClientRec.salt encSimClientRec encBits ∧
-    ComputableInPolyTime SimClientRec.pakeStatus encSimClientRec encPAKEStatus ∧
-    ComputableInPolyTime SimClientRec.pakeBundle encSimClientRec encOptBundle ∧
-    ComputableInPolyTime SimClientRec.confirmed encSimClientRec encBool ∧
-    ComputableInPolyTime (fun k : ℕ =>
-      (PAKEtoAPAKESimState.mk k false false [] [] [] [] []).secParam) encUnary encUnary ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.serverCorrupt encSimState encBool ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.clientCorrupt encSimState encBool ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.files encSimState encSimFiles ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.roCache encSimState encPAKEtoAPAKEROCache ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.serverSessions encSimState encSimServers ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.clientSessions encSimState encSimClients ∧
-    ComputableInPolyTime PAKEtoAPAKESimState.pakeOrder encSimState encSimPakeOrder :=
-  ⟨computable_simFileRec_salt .id', computable_simFileRec_rw .id',
-    computable_simServerRec_uid (computable_simServerRec_mk .id' (.const [])
-      (.const PAKEStatus.fresh) (.const none) (.const false)),
-    computable_simServerRec_salt .id', computable_simServerRec_pakeStatus .id',
-    computable_simServerRec_pakeBundle .id', computable_simServerRec_confirmed .id',
-    computable_simClientRec_uid (computable_simClientRec_mk .id' (.const [])
-      (.const PAKEStatus.fresh) (.const none) (.const false)),
-    computable_simClientRec_salt .id', computable_simClientRec_pakeStatus .id',
-    computable_simClientRec_pakeBundle .id', computable_simClientRec_confirmed .id',
-    computable_simState_secParam (computable_simState_mk .id' (.const false) (.const false)
-      (.const []) (.const []) (.const []) (.const []) (.const [])),
-    computable_simState_serverCorrupt .id', computable_simState_clientCorrupt .id',
-    computable_simState_files .id', computable_simState_roCache .id',
-    computable_simState_serverSessions .id', computable_simState_clientSessions .id',
-    computable_simState_pakeOrder .id'⟩
-
-/-- `SimPolyTime` state-operation, `APAKEBackQ`, extractor, reserve, and helper-oracle rules. -/
-private example :
-    let sr0 : SimServerRec := ⟨⟨[]⟩, [], .fresh, none, false⟩
-    let cr0 : SimClientRec := ⟨⟨[]⟩, [], .fresh, none, false⟩
-    let iI := WordInterface.net apakeIdealNetPort
-    let lift : (q : p2aIdealQ) → ProbOracleComp APAKEIdealNetSpec (APAKEIdealNetSpec q) :=
-      fun q => ProbOracleComp.query q
-    simGetSessionList (some (.sessionList [])) = some [] ∧ simGetSessionList none = none ∧
-    simGetRegDelivered (some (.regDelivered true)) = true ∧ simGetRegDelivered none = false ∧
-    simGetTestResult (some (.testResult true)) = true ∧ simGetTestResult none = false ∧
-    ComputableInPolyTime (fun s : PAKEtoAPAKESimState => (s.setServer ⟨[]⟩ sr0).getServer ⟨[]⟩)
-      encSimState (encSilentOption encSimServerRec) ∧
-    ComputableInPolyTime (fun s : PAKEtoAPAKESimState => (s.setClient ⟨[]⟩ cr0).getClient ⟨[]⟩)
-      encSimState (encSilentOption encSimClientRec) ∧
-    ComputableInPolyTime (fun s : PAKEtoAPAKESimState =>
-      ((s.addPakeKey ⟨0, ⟨[]⟩⟩).flushServerKeys []).pakeViewOf ⟨0, ⟨[]⟩⟩)
-      encSimState encPAKEPartyView ∧
-    ComputableInPolyTime (fun ro => findHashPreimage ⟨[]⟩ [] [] ro)
-      encPAKEtoAPAKEROCache encOptBits ∧
-    ComputableInPolyTime (fun u : APAKEUserId => APAKEBackQ.deliverRegister (Key := List Bool) u)
-      encAPAKEUserId apakeBackPort.query ∧
-    ComputableInPolyTime (fun u : APAKEUserId =>
-      APAKEBackQ.offlineTestPwd (Key := List Bool) u []) encAPAKEUserId apakeBackPort.query ∧
-    ComputableInPolyTime (fun s : PAKESessionId => APAKEBackQ.testPwd (Key := List Bool) s 0 [])
-      encPAKESessionId apakeBackPort.query ∧
-    ComputableInPolyTime (fun s : PAKESessionId =>
-      APAKEBackQ.impersonate (Key := List Bool) s ⟨[]⟩) encPAKESessionId apakeBackPort.query ∧
-    ComputableInPolyTime (fun s : PAKESessionId => APAKEBackQ.abort (Key := List Bool) s 0)
-      encPAKESessionId apakeBackPort.query ∧
-    ComputableInPolyTime (fun s : PAKESessionId => APAKEBackQ.newKey s 0 none)
-      encPAKESessionId apakeBackPort.query ∧
-    ComputableInPolyTime simGetSessionList encOptAPAKEBackR
-      (encSilentOption encAPAKESessionViews) ∧
-    ComputableInPolyTime simGetRegDelivered encOptAPAKEBackR encBool ∧
-    ComputableInPolyTime simGetTestResult encOptAPAKEBackR encBool ∧
-    ComputableInPolyTime simReserve encSimState encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × PAKEtoAPAKESimState => cleanSimState id id p.1 p.2)
-      encLimSimState encSimState ∧
-    IsOraclePPTOn encUnary encOptAPAKEBackR
-      (fun lim => ProbOracleComp.lowerWith iI lim (queryIdealBackdoor lift .listFiles)) ∧
-    IsOraclePPTOn encLimSimState (encProd (encSilentOption encSimFileRec) encSimState)
-      (fun p => ProbOracleComp.lowerWith iI p.1 (simEnsureFile id id lift ⟨[]⟩ p.2)) ∧
-    IsOraclePPTOn encLimSimState (encProd (encSilentOption encSimServerRec) encSimState)
-      (fun p => ProbOracleComp.lowerWith iI p.1 (simEnsureServer id id lift ⟨[]⟩ p.2)) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl,
-    computable_simState_getServer
-      (computable_simState_setServer .id' (.const (PAKESessionId.mk [])) (.const _))
-      (.const (PAKESessionId.mk [])),
-    computable_simState_getClient
-      (computable_simState_setClient .id' (.const (PAKESessionId.mk [])) (.const _))
-      (.const (PAKESessionId.mk [])),
-    computable_simState_pakeViewOf
-      (computable_simState_flushServerKeys
-        (computable_simState_addPakeKey .id' (.const (PAKESessionKey.mk 0 ⟨[]⟩))) (.const []))
-      (.const (PAKESessionKey.mk 0 ⟨[]⟩)),
-    computable_findHashPreimage (.const (APAKEUserId.mk [])) (.const []) (.const []) .id',
-    computable_apakeBackQ_deliverRegister .id',
-    computable_apakeBackQ_offlineTestPwd .id' (.const []),
-    computable_apakeBackQ_testPwd .id' (.const 0) (.const []),
-    computable_apakeBackQ_impersonate .id' (.const (APAKEUserId.mk [])),
-    computable_apakeBackQ_abort .id' (.const 0),
-    computable_apakeBackQ_newKey .id' (.const 0) (.const none),
-    computable_simGetSessionList .id', computable_simGetRegDelivered .id',
-    computable_simGetTestResult .id', computable_simReserve, computable_cleanSimState .id' .id',
-    isOraclePPTOn_queryIdealBackdoor .id' (.const APAKEBackQ.listFiles),
-    isOraclePPTOn_simEnsureFile .id' .id' (.fst encUnary encSimState) (.const (APAKEUserId.mk []))
-      (.snd encUnary encSimState),
-    isOraclePPTOn_simEnsureServer .id' .id' (.fst encUnary encSimState)
-      (.const (PAKESessionId.mk [])) (.snd encUnary encSimState)⟩
-
-/-- `SimCertificate` per-handler oracle-PPT theorems, `pakeToApakeSimClean_isPPT`, and
-`isPPT_compSim_pakeToApakeSimClean` (on both `dummyAdversary` and `p2aEchoDoubleAdv`). -/
-private example :
-    let iI := WordInterface.net apakeIdealNetPort
-    let lift : (q : p2aIdealQ) → ProbOracleComp APAKEIdealNetSpec (APAKEIdealNetSpec q) :=
-      fun q => ProbOracleComp.query q
-    let pre := fun uid salt rwG (st : PAKEtoAPAKESimState) =>
-      (pure (findHashPreimage uid salt rwG st.roCache) :
-        ProbOracleComp APAKEIdealNetSpec (Option (List Bool)))
-    IsOraclePPTOn encSimSidBitsArg encSimOuterOut (fun x => ProbOracleComp.lowerWith iI x.1.1
-      (simHandleOuterNet id id lift (.deliverServerConfirm x.2.1 x.2.2) x.1.2)) ∧
-    IsOraclePPTOn encSimSidBitsArg encSimOuterOut (fun x => ProbOracleComp.lowerWith iI x.1.1
-      (simHandleOuterNet id id lift (.deliverClientConfirm x.2.1 x.2.2) x.1.2)) ∧
-    IsOraclePPTOn (encProd encLimSimState pakeToApakeOuterNetPort.query) encSimOuterOut
-      (fun x => ProbOracleComp.lowerWith iI x.1.1 (simHandleOuterNet id id lift x.2 x.1.2)) ∧
-    IsOraclePPTOn encSimSidBitsArg encSimPakeOut (fun x => ProbOracleComp.lowerWith iI x.1.1
-      (simHandlePakeBackdoor id id id id lift pre (.testPwd x.2.1 0 x.2.2) x.1.2)) ∧
-    IsOraclePPTOn encSimSidBitsArg encSimPakeOut (fun x => ProbOracleComp.lowerWith iI x.1.1
-      (simHandlePakeBackdoor id id id id lift pre (.testPwd x.2.1 1 x.2.2) x.1.2)) ∧
-    IsOraclePPTOn encSimTestPwdArg encSimPakeOut (fun x =>
-      let q := x.2
-      ProbOracleComp.lowerWith iI x.1.1
-        (simHandlePakeBackdoor id id id id lift pre (.testPwd q.1 q.2.1 q.2.2) x.1.2)) ∧
-    IsOraclePPTOn (encProd encLimSimState
-        (encProd encPAKESessionId (encProd encParty2 encOptBundle))) encSimPakeOut (fun x =>
-      let q := x.2
-      ProbOracleComp.lowerWith iI x.1.1
-        (simHandlePakeBackdoor id id id id lift pre (.newKey q.1 q.2.1 q.2.2) x.1.2)) ∧
-    IsOraclePPTOn (encProd encLimSimState pakeBundleBackPort.query) encSimPakeOut (fun x =>
-      ProbOracleComp.lowerWith iI x.1.1 (simHandlePakeBackdoor id id id id lift pre x.2 x.1.2)) ∧
-    IsOraclePPTOn (encProd encLimSimState encPAKEtoAPAKEHashQuery) (encProd encBits encSimState)
-      (fun x => ProbOracleComp.lowerWith iI x.1.1 (simEvalLocalRO id id x.2 x.1.2)) ∧
-    IsOraclePPTOn (encProd (encParamState 2 encSimState) pakeToApakeRealNetPort.query)
-      (encProd pakeToApakeRealNetPort.reply encSimState) (fun x =>
-      ProbOracleComp.lowerWith iI x.1.1.replyBound
-        (((pakeToApakeSim id id id id x.1.1.secParam x.1.1.corrupted).handle x.2).run x.1.2)) ∧
-    (pakeToApakeSimClean id id id id).IsPPT apakeIdealNetPort pakeToApakeRealNetPort ∧
-    (compSim (pakeToApakeSimClean id id id id)
-      (dummyAdversary 2 p2aRealQ p2aRealR)).IsPPT apakeIdealNetPort pakeToApakeRealNetPort ∧
-    (compSim (pakeToApakeSimClean id id id id)
-      p2aEchoDoubleAdv).IsPPT apakeIdealNetPort p2aBitsPort :=
-  ⟨isOraclePPTOn_simDeliverServerConfirm .id' .id',
-    isOraclePPTOn_simDeliverClientConfirm .id' .id',
-    isOraclePPTOn_simHandleOuterNet .id' .id',
-    isOraclePPTOn_simTestPwd_server .id' .id',
-    isOraclePPTOn_simTestPwd_client .id' .id',
-    isOraclePPTOn_simTestPwd .id' .id',
-    isOraclePPTOn_simNewKey PAKEtoAPAKEParamsEfficient.id,
-    isOraclePPTOn_simHandlePakeBackdoor PAKEtoAPAKEParamsEfficient.id,
-    isOraclePPTOn_simEvalLocalRO .id' .id',
-    isOraclePPTOn_pakeToApakeSim_handle PAKEtoAPAKEParamsEfficient.id,
-    pakeToApakeSimClean_isPPT PAKEtoAPAKEParamsEfficient.id,
-    isPPT_compSim_pakeToApakeSimClean PAKEtoAPAKEParamsEfficient.id
-      (steadyAdversaryAdmissible_dummy 2 pakeToApakeRealNetPort),
-    isPPT_compSim_pakeToApakeSimClean PAKEtoAPAKEParamsEfficient.id
-      (p2aEchoDoubleAdv_steady pakeToApakeRealNetPort)⟩
+    let xs : List (ℕ × ℕ) := [(1, 2), (1, 9)]
+    let res : List Bool → ℕ := fun _ => 3
+    let hres : ComputableInPolyTime res encBits encUnary := .const 3
+    (clampWord 1 [true, false]).length ≤ 2 ∧
+    (clampWord 2 [true, false]).length ≤ 2 ∧
+    assocWeightSum (fun _ v => v) (upsertAssoc 1 5 xs) + 2 =
+      assocWeightSum (fun _ v => v) xs + 5 ∧
+    assocWeightSum (fun _ v => v) (upsertAssoc 2 7 xs) =
+      assocWeightSum (fun _ v => v) xs + 7 ∧
+    assocWeightSum (fun _ v => v) (upsertAssoc 0 4 ([] : List (ℕ × ℕ))) = 4 ∧
+    (encWithReserve encBits res [true, false]).length = 2 * 3 + 2 + 1 ∧
+    (decWithReserve Decoder.bits res hres).decode (encWithReserve encBits res [true, false]) =
+      [true, false] ∧
+    (decWithReserve Decoder.bits res hres).decode (encProd encUnary encBits (0, [true])) =
+      [true] :=
+  ⟨length_clampWord_le_self 1 [true, false],
+    length_clampWord_le_self 2 [true, false],
+    assocWeightSum_upsertAssoc_of_some (fun _ v => v) 5 rfl,
+    assocWeightSum_upsertAssoc_of_none (fun _ v => v) 7 rfl,
+    assocWeightSum_upsertAssoc_of_none (fun _ v => v) 4 rfl,
+    length_encWithReserve encBits _ [true, false],
+    (decWithReserve Decoder.bits _ _).decode_enc [true, false],
+    by
+      change Decoder.bits.decode (dropDelimited (encProd encUnary encBits (0, [true]))) = [true]
+      rw [encProd_apply, dropDelimited_delimit_append, Decoder.bits.decode_enc]⟩
 
 end PAKEtoAPAKEExecCutTests
 

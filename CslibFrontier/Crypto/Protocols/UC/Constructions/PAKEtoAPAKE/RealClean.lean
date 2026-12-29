@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -50,10 +51,6 @@ Library infrastructure (no cited result) for this library's word-port UC model.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanRealLocalState_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanRealLocalState_eq_of_inv`: sanitization establishes
   and fixes `RealCleanInv`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_realLocalCleanParty`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_realLocalCleanOuterNet`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_realLocalCleanSub`: exact `PMF` correspondence with
-  `realLocalStep`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanParty_preserves_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanOuterNet_preserves_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanSub_preserves_inv`: preservation of
@@ -331,48 +328,25 @@ theorem cleanRealLocalState_eq_of_inv {saltLen outLen keyLen kcLen : ℕ → ℕ
     return (.inl nr, st')
   | .sub j sq => realLocalCleanSub outLen keyLen kcLen κ C j sq st
 
-/-- `realLocalCleanParty` evaluates identically to `realLocalStepParty`. -/
-theorem eval_realLocalCleanParty (allowEnvCompromise : Bool) (saltLen outLen : ℕ → ℕ)
+private theorem eval_realLocalCleanParty (allowEnvCompromise : Bool) (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput) (st : RealLocalState) :
     (realLocalCleanParty allowEnvCompromise saltLen outLen κ C i x st).eval =
       realLocalStepParty allowEnvCompromise saltLen outLen κ C i x st := by
   dsimp only [realLocalCleanParty, realLocalStepParty]
-  by_cases hi : i ∈ C
-  · simp [hi, ProbComp.eval_pure]
-  · simp only [hi, ↓reduceIte]
-    cases x with
-    | storePwdFile uid pw =>
-      dsimp only
-      split_ifs <;> try exact ProbComp.eval_pure _
-      cases st.proto.getFile uid with
-      | some _ => exact ProbComp.eval_pure _
-      | none =>
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_uniformBits,
-          ProbComp.eval_memoize]
-        rfl
-    | register uid pw =>
-      dsimp only
-      split_ifs <;> try exact ProbComp.eval_pure _
-      cases st.proto.getPendingReg uid <;> exact ProbComp.eval_pure _
-    | compromiseFile uid =>
-      dsimp only
-      split_ifs <;> try exact ProbComp.eval_pure _
-      cases st.proto.getFile uid <;> exact ProbComp.eval_pure _
-    | serverSession sid uid =>
-      dsimp only
-      split_ifs <;> try exact ProbComp.eval_pure _
-      cases st.proto.getFile uid <;> cases st.proto.getServer sid <;> exact ProbComp.eval_pure _
-    | clientSession sid uid pw =>
-      dsimp only
-      split_ifs <;> try exact ProbComp.eval_pure _
-      cases st.proto.getClient sid <;> exact ProbComp.eval_pure _
-    | poll sid =>
-      dsimp only
-      split_ifs <;> exact ProbComp.eval_pure _
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, ProbComp.eval_pure]
+  cases x <;> dsimp only <;> split_ifs <;> try exact ProbComp.eval_pure _
+  · cases st.proto.getFile _ with
+    | some _ => exact ProbComp.eval_pure _
+    | none =>
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_uniformBits,
+        ProbComp.eval_memoize]
+      rfl
+  · cases st.proto.getPendingReg _ <;> exact ProbComp.eval_pure _
+  · cases st.proto.getFile _ <;> exact ProbComp.eval_pure _
+  · cases st.proto.getFile _ <;> cases st.proto.getServer _ <;> exact ProbComp.eval_pure _
+  · cases st.proto.getClient _ <;> exact ProbComp.eval_pure _
 
-/-- `realLocalCleanOuterNet` evaluates (after tagging `.inr (.inl ·)`) to
-`realLocalStepOuterNet`. -/
-theorem eval_realLocalCleanOuterNet (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
+private theorem eval_realLocalCleanOuterNet (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (st : RealLocalState) :
     (realLocalCleanOuterNet saltLen outLen keyLen κ C nq st).eval.map
         (fun p => ((.inr (.inl p.1) : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
@@ -431,8 +405,7 @@ theorem eval_realLocalCleanOuterNet (saltLen outLen keyLen : ℕ → ℕ) (κ : 
     cases r.outcome.isNone <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
       cases extractBundle (fpakeOnInput 0 (.poll sid) st.pake).1 <;> exact hp
 
-/-- `realLocalCleanSub` evaluates (after tagging `.inr ·`) to `realLocalStepSub`. -/
-theorem eval_realLocalCleanSub (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem eval_realLocalCleanSub (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin 2) (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (st : RealLocalState) :
     (realLocalCleanSub outLen keyLen kcLen κ C j sq st).eval.map
@@ -573,9 +546,7 @@ theorem realLocalCleanOuterNet_preserves_inv {saltLen outLen keyLen kcLen : ℕ 
        obtain ⟨h1, h2⟩ := fpakeOnInput_newSession_fresh hsp hps 1 _ rw
        exact ⟨hfs, h1, h2, hro'⟩)
 
-/-- `fpakeOnBackdoor` with `sampleKeyBundle` preserves `secParam = κ` and the `(keyLen κ, kcLen κ)`
-length bound on every `.fresh` session's delivered key bundle. -/
-theorem fpakeOnBackdoor_preserves_freshBundle {keyLen kcLen : ℕ → ℕ} {κ : ℕ}
+private theorem fpakeOnBackdoor_preserves_freshBundle {keyLen kcLen : ℕ → ℕ} {κ : ℕ}
     (bq : PAKEBackQ PAKEKeyBundle) {pk : PAKEState PAKEKeyBundle} (hsp : pk.secParam = κ)
     (hps : ∀ e ∈ pk.sessions, e.2.status = .fresh → ∀ b, e.2.key = some b →
       b.key.length ≤ keyLen κ ∧ b.kcS.length ≤ kcLen κ ∧ b.kcC.length ≤ kcLen κ)

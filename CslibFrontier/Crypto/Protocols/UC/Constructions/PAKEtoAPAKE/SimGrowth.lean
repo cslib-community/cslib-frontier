@@ -9,37 +9,26 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimClean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 import CslibFrontier.Tactic.EncLen
 
 /-!
-# Additive Reserve-Growth Bounds for Lowered `pakeToApakeSim`
+# Additive Reserve-Growth Bound for Lowered `pakeToApakeSim`
 
-This module proves additive bounds on `simResLen` (defined in `SimClean.lean`) for every lowered
-transition of `pakeToApakeSim` over `WordInterface.net apakeIdealNetPort` under a decoded-reply
-length bound `IdealReplyBound lim R`. In particular, `simHandlePakeBackdoor_testPwd_growth` uses the
-`16 * |cl.uid|` drop in `2 * simReserve` when a `.fresh` client session closes to pay for the
-one-shot copy of `cl.uid` into `files` under `serverCorrupt = true`.
+This module proves the additive bound `pakeToApakeSim_handle_growth` on `simResLen` (defined in
+`SimClean.lean`) for one lowered activation of `pakeToApakeSim` over
+`WordInterface.net apakeIdealNetPort` under a decoded-reply length bound `R` for words of length at
+most `lim`. In particular, the `.testPwd` step uses the `16 * |cl.uid|` drop in `2 * simReserve`
+when a `.fresh` client session closes to pay for the one-shot copy of `cl.uid` into `files` under
+`serverCorrupt = true`.
 
 Library infrastructure (no cited result) for this library's word-port UC model.
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.IdealReplyBound`: upper bound on the re-encoded length of
-  `apakeIdealNetPort` replies decoded from words of length at most `lim`.
-
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simEnsureFile_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simEnsureServer_growth`: growth bounds for lazy file and
-  server-session materialization.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simHandleOuterNet_deliverSalt_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simHandleOuterNet_growth`: outer-network growth bounds.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simHandlePakeBackdoor_testPwd_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simHandlePakeBackdoor_newKey_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simHandlePakeBackdoor_growth`: `fpakeBundle` backdoor
-  growth bounds (including the amortized `testPwd` bound independent of `keyLen`, `kcLen`, and
-  stored `cl.uid`).
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.simEvalLocalRO_growth`: simulated local-RO growth bound.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeSim_handle_growth`: combined additive
+  reserve-encoded growth bound for one lowered activation of `pakeToApakeSim` from any
+  `SimCleanInv` state.
 
 ## References
 
@@ -55,7 +44,8 @@ open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (assocWeightSum)
+open Cslib.ForMathlib.List (assocWeightSum assocWeightSum_upsertAssoc_of_none
+  assocWeightSum_upsertAssoc_of_some)
 
 private abbrev simLift (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) :
     ProbOracleComp APAKEIdealNetSpec (APAKEIdealNetSpec q) :=
@@ -63,8 +53,7 @@ private abbrev simLift (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) :
 
 private abbrev simIface := WordInterface.net apakeIdealNetPort
 
-/-- Bound on decoded `apakeIdealNetPort` replies from words of length at most `lim`. -/
-abbrev IdealReplyBound (lim R : ℕ) : Prop :=
+private abbrev IdealReplyBound (lim R : ℕ) : Prop :=
   ∀ u : List Bool, u.length ≤ lim →
     (apakeIdealNetPort.reply (apakeIdealNetPort.replyDecoder.decode u)).length ≤ R
 
@@ -185,8 +174,7 @@ private theorem uid_len_le_of_views_lookup {views : List (PAKESessionKey × APAK
     enc_len
   exact hu.trans hv
 
-/-- Additive reserve-encoded growth bound for lowered `simEnsureFile`. -/
-theorem simEnsureFile_growth {saltLen outLen : ℕ → ℕ} {κ lim : ℕ}
+private theorem simEnsureFile_growth {saltLen outLen : ℕ → ℕ} {κ lim : ℕ}
     (uid : APAKEUserId) {s : PAKEtoAPAKESimState} (hs : SimCleanInv saltLen outLen κ s)
     {y : Option SimFileRec × PAKEtoAPAKESimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) lim
@@ -225,8 +213,7 @@ theorem simEnsureFile_growth {saltLen outLen : ℕ → ℕ} {κ lim : ℕ}
       dsimp only
       omega
 
-/-- Additive reserve-encoded growth bound for lowered `simEnsureServer`. -/
-theorem simEnsureServer_growth {saltLen outLen : ℕ → ℕ} {κ lim R : ℕ}
+private theorem simEnsureServer_growth {saltLen outLen : ℕ → ℕ} {κ lim R : ℕ}
     (hR : IdealReplyBound lim R) (sid : PAKESessionId) {s : PAKEtoAPAKESimState}
     (hs : SimCleanInv saltLen outLen κ s)
     {y : Option SimServerRec × PAKEtoAPAKESimState}
@@ -285,9 +272,7 @@ theorem simEnsureServer_growth {saltLen outLen : ℕ → ℕ} {κ lim R : ℕ}
     · exact sim_pure_le hy (by omega)
   · exact sim_pure_le hy (by omega)
 
-/-- Sharp additive reserve-encoded growth bound for lowered `simHandleOuterNet` on `.deliverSalt`
-(independent of `saltLen`, `outLen`, and `SimCleanInv`). -/
-theorem simHandleOuterNet_deliverSalt_growth {saltLen outLen : ℕ → ℕ} {lim R : ℕ}
+private theorem simHandleOuterNet_deliverSalt_growth {saltLen outLen : ℕ → ℕ} {lim R : ℕ}
     (hR : IdealReplyBound lim R) (sid : PAKESessionId) (salt : List Bool)
     (s : PAKEtoAPAKESimState) {y : PAKEtoAPAKENetR × PAKEtoAPAKESimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) lim
@@ -343,8 +328,7 @@ theorem simHandleOuterNet_deliverSalt_growth {saltLen outLen : ℕ → ℕ} {lim
     · exact sim_pure_le hy (by omega)
   · exact sim_pure_le hy (by omega)
 
-/-- Additive reserve-encoded growth bound for lowered `simHandleOuterNet`. -/
-theorem simHandleOuterNet_growth {saltLen outLen : ℕ → ℕ} {κ lim R : ℕ}
+private theorem simHandleOuterNet_growth {saltLen outLen : ℕ → ℕ} {κ lim R : ℕ}
     (hR : IdealReplyBound lim R) (nq : PAKEtoAPAKENetQ) {s : PAKEtoAPAKESimState}
     (hs : SimCleanInv saltLen outLen κ s) {y : PAKEtoAPAKENetR × PAKEtoAPAKESimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) lim
@@ -406,11 +390,8 @@ theorem simHandleOuterNet_growth {saltLen outLen : ℕ → ℕ} {κ lim R : ℕ}
     repeat' first | split at hy | obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
     all_goals exact sim_pure_le hy (by omega)
 
-/-- Amortized reserve-encoded growth bound for lowered `simHandlePakeBackdoor` on `.testPwd`:
-closing a `.fresh` client session releases `16 * |cl.uid|` of reserve, covering the lazy copy of
-`cl.uid` into `files` under `serverCorrupt = true` (independent of `keyLen`, `kcLen`, and
-`cl.uid`). -/
-theorem simHandlePakeBackdoor_testPwd_growth {saltLen outLen keyLen kcLen : ℕ → ℕ} {κ lim R : ℕ}
+private theorem simHandlePakeBackdoor_testPwd_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
+    {κ lim R : ℕ}
     (hR : IdealReplyBound lim R) (sid : PAKESessionId) (p : Fin 2) (rwG : List Bool)
     {s : PAKEtoAPAKESimState} (hs : SimCleanInv saltLen outLen κ s)
     {y : PAKEBackR × PAKEtoAPAKESimState}
@@ -470,8 +451,8 @@ theorem simHandlePakeBackdoor_testPwd_growth {saltLen outLen keyLen kcLen : ℕ 
       all_goals
         exact sim_pure_le hy (hclose _ hc₁ (by decide) (by omega))
 
-/-- Additive reserve-encoded growth bound for lowered `simHandlePakeBackdoor` on `.newKey`. -/
-theorem simHandlePakeBackdoor_newKey_growth {saltLen outLen keyLen kcLen : ℕ → ℕ} {κ lim R : ℕ}
+private theorem simHandlePakeBackdoor_newKey_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
+    {κ lim R : ℕ}
     (hR : IdealReplyBound lim R) (sid : PAKESessionId) (p : Fin 2) (c? : Option PAKEKeyBundle)
     {s : PAKEtoAPAKESimState} (hs : SimCleanInv saltLen outLen κ s)
     {y : PAKEBackR × PAKEtoAPAKESimState}
@@ -540,9 +521,7 @@ theorem simHandlePakeBackdoor_newKey_growth {saltLen outLen keyLen kcLen : ℕ �
     dsimp only
     omega
 
-/-- Additive reserve-encoded growth bound for lowered `simHandlePakeBackdoor` (with the pure
-`findHashPreimage` extractor). -/
-theorem simHandlePakeBackdoor_growth {saltLen outLen keyLen kcLen : ℕ → ℕ} {κ lim R : ℕ}
+private theorem simHandlePakeBackdoor_growth {saltLen outLen keyLen kcLen : ℕ → ℕ} {κ lim R : ℕ}
     (hR : IdealReplyBound lim R) (bq : PAKEBackQ PAKEKeyBundle) {s : PAKEtoAPAKESimState}
     (hs : SimCleanInv saltLen outLen κ s) {y : PAKEBackR × PAKEtoAPAKESimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) lim
@@ -589,8 +568,7 @@ theorem simHandlePakeBackdoor_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
     dsimp only [pakeBackQSize] at hq
     exact (simHandlePakeBackdoor_newKey_growth hR sid p c? hs hy).trans (by omega)
 
-/-- Additive reserve-encoded growth bound for lowered `simEvalLocalRO`. -/
-theorem simEvalLocalRO_growth {saltLen outLen : ℕ → ℕ} {κ lim : ℕ}
+private theorem simEvalLocalRO_growth {saltLen outLen : ℕ → ℕ} {κ lim : ℕ}
     (hq : PAKEtoAPAKEHashQuery) {s : PAKEtoAPAKESimState}
     (hs : SimCleanInv saltLen outLen κ s) {y : List Bool × PAKEtoAPAKESimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) lim
@@ -654,7 +632,9 @@ theorem simEvalLocalRO_growth {saltLen outLen : ℕ → ℕ} {κ lim : ℕ}
 /-- Combined additive reserve-encoded growth bound for one lowered activation of `pakeToApakeSim`
 from any `SimCleanInv` state. -/
 theorem pakeToApakeSim_handle_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
-    {κ lim R : ℕ} {C : Finset (Fin 2)} (hR : IdealReplyBound lim R)
+    {κ lim R : ℕ} {C : Finset (Fin 2)}
+    (hR : ∀ u : List Bool, u.length ≤ lim →
+      (apakeIdealNetPort.reply (apakeIdealNetPort.replyDecoder.decode u)).length ≤ R)
     (q : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ) {s : PAKEtoAPAKESimState}
     (hs : SimCleanInv saltLen outLen κ s)
     {y : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × PAKEtoAPAKESimState}

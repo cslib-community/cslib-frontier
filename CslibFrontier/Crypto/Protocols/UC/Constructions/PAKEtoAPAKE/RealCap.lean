@@ -8,43 +8,34 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Computational
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealClean
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.IdealCap
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealClean
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Minimal-Hypothesis Real `ProtocolCap` for `PAKE-to-aPAKE`
 
-This module proves minimal-hypothesis `Computational.ProtocolCap` theorems for
-`pakeToApakeLocalClean` and the composed `(fpakeBundle, froBits)`-hybrid protocol
-(`allowEnvCompromise = false` gives `pakeToApakeStaticProtocol`, `true` gives
-`pakeToApakeLocalProtocol`). Both require only `PolynomiallyBounded` on the four length schedules,
-`AdversaryRequestCostBounded` on `A` (no `ComputableInPolyTime`, no `A.IsPPT`, no
-`SteadyAdversaryAdmissible`, no eventual lower bounds), and `HasPolyRequestCost` on `Z`. Transport
-to the composed protocol uses `protocolCap_of_eval_exec_eq` from `IdealCap.lean` and
-`eval_exec_pakeToApakeLocalClean_eq`.
+This module proves the minimal-hypothesis `Computational.ProtocolCap` theorem for the composed
+`(fpakeBundle, froBits)`-hybrid protocol (`allowEnvCompromise = false` gives
+`pakeToApakeStaticProtocol`, `true` gives `pakeToApakeLocalProtocol`). It requires only
+`PolynomiallyBounded` on the four length schedules, `AdversaryRequestCostBounded` on `A` (no
+`ComputableInPolyTime`, no `A.IsPPT`, no `SteadyAdversaryAdmissible`, no eventual lower bounds), and
+`HasPolyRequestCost` on `Z`. The proof establishes the cap on `pakeToApakeLocalClean` via a private
+cost-indexed invariant and transports it to the composed protocol using
+`Computational.protocolCap_of_eval_exec_eq` and `eval_exec_pakeToApakeLocalClean_eq`.
 
 Library infrastructure (no cited result) for this library's word-port UC model.
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.RealCapInv`: reachable reply-cap invariant on
-  `RealLocalState` tracking `RealCleanInv`, server `uid`/`salt`, decided output key lengths,
-  `fpakeBundle` confirmation-tag lengths, and `fpakeBundle` session-id weight plus remaining budget.
-
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanParty_cap`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanOuterNet_reply_length_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanOuterNet_preserves_capInv`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_pakeBundleBackPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fpakeOnBackdoor_cap`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanSub_cap`
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocolCap_pakeToApakeLocalClean`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocolCap_pakeToApakeLocal`
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocolCap_pakeToApakeLocal`
 
 ## References
 
@@ -60,12 +51,11 @@ open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (assocWeightSum mem_upsertAssoc_cases)
+open Cslib.ForMathlib.List (assocWeightSum assocWeightSum_upsertAssoc_of_none
+  assocWeightSum_upsertAssoc_of_some mem_upsertAssoc_cases)
 open List (mem_of_lookup_eq_some)
 
-/-- Reachable reply-cap invariant on `RealLocalState` under total request-cost budget `B` and
-remaining budget `rem`. -/
-structure RealCapInv (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ B rem : ℕ)
+private structure RealCapInv (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ B rem : ℕ)
     (st : RealLocalState) : Prop where
   /-- Reachable sanitization invariant. -/
   clean : RealCleanInv saltLen outLen keyLen kcLen κ st
@@ -104,8 +94,7 @@ private theorem pake_newSession_cap {pk : PAKEState PAKEKeyBundle} {T : ℕ}
 
 /-! ### 1. Per-handler reply-length bounds and `RealCapInv` preservation -/
 
-/-- Reply-length bound and `RealCapInv` preservation for `realLocalCleanParty`. -/
-theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ B rem : ℕ} {C : Finset (Fin 2)} (i : Fin 2) (x : APAKEInput) {st : RealLocalState}
     (h : RealCapInv saltLen outLen keyLen kcLen κ B
       (rem + ((apakePartyPort.query (i, x)).length + 1)) st)
@@ -121,8 +110,9 @@ theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : �
     ⟨h.clean, h.srv, h.cli, h.tags, by omega⟩
   have hstay (hm : y ∈ (pure (none, st) : ProbComp _).eval.support) :
       (apakePartyPort.reply y.1).length ≤ keyLen κ + 2 ∧
-        RealCapInv saltLen outLen keyLen kcLen κ B rem y.2 :=
-    eq_of_mem_eval_pure hm ▸ ⟨hnone, hsame⟩
+        RealCapInv saltLen outLen keyLen kcLen κ B rem y.2 := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+    exact hm ▸ ⟨hnone, hsame⟩
   dsimp only [realLocalCleanParty] at hy
   by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hy <;> try exact hstay hy
   cases x with
@@ -130,9 +120,7 @@ theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : �
     dsimp only at hy
     by_cases h0 : i = 0 <;> simp only [h0, ↓reduceIte] at hy <;> try exact hstay hy
     cases hf : st.proto.getFile u <;> rw [hf] at hy <;> try exact hstay hy
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hy
-    rcases hy with ⟨_, -, ⟨_, _⟩, -, rfl⟩
+    supp_cases hy with ⟨_, -, ⟨_, _⟩, -, rfl⟩
     exact ⟨hnone, hcl', h.srv, h.cli, h.tags, hsame.pot⟩
   | serverSession sid u =>
     dsimp only [apakeInputSize] at hy hq
@@ -140,7 +128,7 @@ theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : �
     cases hf : st.proto.getFile u <;> cases hs : st.proto.getServer sid <;>
       rw [hf, hs] at hy <;> try exact hstay hy
     rename_i f
-    obtain rfl := eq_of_mem_eval_pure hy
+    supp_cases hy
     obtain ⟨ht', hw'⟩ := pake_newSession_cap h.tags 0 sid f.rw
     have huB : u.raw.length ≤ B := by omega
     refine ⟨hnone, hcl', fun e he => ?_, h.cli, ht', show assocWeightSum _
@@ -152,14 +140,14 @@ theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : �
     dsimp only at hy
     by_cases h1 : i = 1 <;> simp only [h1, ↓reduceIte] at hy <;> try exact hstay hy
     cases hc : st.proto.getClient sid <;> rw [hc] at hy <;> try exact hstay hy
-    obtain rfl := eq_of_mem_eval_pure hy
+    supp_cases hy
     refine ⟨hnone, hcl', h.srv, fun e he k hk => ?_, h.tags, hsame.pot⟩
     rcases mem_upsertAssoc_cases he with rfl | hm
     · cases hk
     · exact h.cli e hm k hk
   | poll sid =>
     dsimp only at hy
-    split_ifs at hy <;> rw [eq_of_mem_eval_pure hy] <;>
+    split_ifs at hy <;> supp_cases hy <;>
       refine ⟨length_apakePartyPort_reply_le fun k hk => ?_, hsame⟩
     · cases hs : st.proto.getServer sid <;>
         simp only [hs, Option.bind_none, Option.bind_some, reduceCtorEq] at hk
@@ -171,11 +159,10 @@ theorem realLocalCleanParty_cap {allow : Bool} {saltLen outLen keyLen kcLen : �
     dsimp only at hy
     repeat' split at hy
     all_goals
-      obtain rfl := eq_of_mem_eval_pure hy
+      supp_cases hy
       exact ⟨hnone, hcl', h.srv, h.cli, h.tags, hsame.pot⟩
 
-/-- Reply-length bound for `realLocalCleanOuterNet` from any `RealCapInv` state. -/
-theorem realLocalCleanOuterNet_reply_length_le {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem realLocalCleanOuterNet_reply_length_le {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ B rem : ℕ} {C : Finset (Fin 2)} (nq : PAKEtoAPAKENetQ) {st : RealLocalState}
     (h : RealCapInv saltLen outLen keyLen kcLen κ B rem st)
     {y : PAKEtoAPAKENetR × RealLocalState}
@@ -201,9 +188,9 @@ theorem realLocalCleanOuterNet_reply_length_le {saltLen outLen keyLen kcLen : �
     cases hk : rec.key <;> simp only [hk, Option.map_none, Option.map_some,
       Option.some.injEq, reduceCtorEq] at hb
     exact h.tags _ (mem_of_lookup_eq_some hr) b (hb ▸ hk)
-  cases nq with
-  | readPwdFile u =>
-    rw [eq_of_mem_eval_pure hy]
+  cases nq <;> dsimp only [realLocalCleanOuterNet] at hy
+  case readPwdFile u =>
+    supp_cases hy
     cases hf : st.proto.getFile u with
     | none => exact show 1 ≤ M by omega
     | some f =>
@@ -213,9 +200,8 @@ theorem realLocalCleanOuterNet_reply_length_le {saltLen outLen keyLen kcLen : �
         dsimp only at l1 l2
         change (encProd encBits encBits (f.salt, f.rw)).length + 2 ≤ M
         enc_len
-  | readServerSalt sid =>
-    dsimp only [realLocalCleanOuterNet] at hy
-    split_ifs at hy <;> rw [eq_of_mem_eval_pure hy]
+  case readServerSalt sid =>
+    split_ifs at hy <;> supp_cases hy
     · exact show 2 ≤ M by omega
     · cases hs : st.proto.getServer sid with
       | none => exact show 2 ≤ M by omega
@@ -225,26 +211,24 @@ theorem realLocalCleanOuterNet_reply_length_le {saltLen outLen keyLen kcLen : �
         dsimp only at l1 l2
         change (encProd encAPAKEUserId encBits (r.uid, r.salt)).length + 3 ≤ M
         enc_len
-  | readServerConfirm sid | readClientConfirm sid =>
-    dsimp only [realLocalCleanOuterNet] at hy
+  case readServerConfirm sid | readClientConfirm sid =>
     repeat' split at hy
     all_goals
-      rw [eq_of_mem_eval_pure hy]
+      supp_cases hy
       refine hct _ fun t ht => ?_
       first | cases ht | (
         obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp ht
         first | exact (hpoll 0 sid b hb).1 | exact (hpoll 1 sid b hb).2)
-  | _ =>
-    dsimp only [realLocalCleanOuterNet] at hy
+  all_goals
     repeat' first
       | split at hy
       | simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy
       | obtain ⟨_, -, hy⟩ := hy
-    all_goals exact eq_of_mem_eval_pure hy ▸ hack _
+    all_goals
+      supp_cases hy
+      exact hack _
 
-/-- `RealCapInv` preservation for `realLocalCleanOuterNet` spending at least
-`(pakeToApakeOuterNetPort.query nq).length + 1` of remaining request-cost budget. -/
-theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ B rem c : ℕ} {C : Finset (Fin 2)} (nq : PAKEtoAPAKENetQ) {st : RealLocalState}
     (hc : (pakeToApakeOuterNetPort.query nq).length + 1 ≤ c)
     (h : RealCapInv saltLen outLen keyLen kcLen κ B (rem + c) st)
@@ -257,7 +241,9 @@ theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : �
   have hsame : RealCapInv saltLen outLen keyLen kcLen κ B rem st :=
     ⟨h.clean, h.srv, h.cli, h.tags, by omega⟩
   have hstay {r} (hm : y ∈ (pure (r, st) : ProbComp _).eval.support) :
-      RealCapInv saltLen outLen keyLen kcLen κ B rem y.2 := eq_of_mem_eval_pure hm ▸ hsame
+      RealCapInv saltLen outLen keyLen kcLen κ B rem y.2 := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+    exact hm ▸ hsame
   cases nq with
   | deliverRegister _ =>
     dsimp only [realLocalCleanOuterNet] at hy
@@ -266,7 +252,7 @@ theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : �
       | simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy
       | obtain ⟨_, -, hy⟩ := hy
     all_goals
-      obtain rfl := eq_of_mem_eval_pure hy
+      supp_cases hy
       exact ⟨hcl', h.srv, h.cli, h.tags, hsame.pot⟩
   | deliverSalt sid _ =>
     dsimp only [realLocalCleanOuterNet, outerNetQSize] at hy hq
@@ -275,9 +261,7 @@ theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : �
     rename_i r
     dsimp only at hy
     cases hsa : r.salt <;> rw [hsa] at hy <;> try exact hstay hy
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hy
-    rcases hy with ⟨⟨rw, _⟩, -, rfl⟩
+    supp_cases hy with ⟨⟨rw, _⟩, -, rfl⟩
     obtain ⟨ht', hw'⟩ := pake_newSession_cap h.tags 1 sid rw
     have hpot' : assocWeightSum (fun k _ => k.sid.raw.length + 1)
         (fpakeOnInput 1 (.newSession sid rw) st.pake).2.sessions + rem ≤ B := by omega
@@ -287,7 +271,7 @@ theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : �
   | deliverServerConfirm _ _ =>
     dsimp only [realLocalCleanOuterNet] at hy
     repeat' split at hy
-    all_goals obtain rfl := eq_of_mem_eval_pure hy
+    all_goals supp_cases hy
     all_goals try exact hsame
     all_goals refine ⟨hcl', h.srv, fun e he k hk => (mem_upsertAssoc_cases he).elim
       (fun heq => ?_) (fun hm => h.cli e hm k hk), h.tags, hsame.pot⟩
@@ -300,7 +284,7 @@ theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : �
     obtain ⟨h1, h2, -⟩ := h.srv _ (mem_of_lookup_eq_some hs)
     dsimp only at hy
     repeat' split at hy
-    all_goals obtain rfl := eq_of_mem_eval_pure hy
+    all_goals supp_cases hy
     all_goals try exact hsame
     all_goals refine ⟨hcl', fun e he => (mem_upsertAssoc_cases he).elim
       (fun heq => heq ▸ ⟨h1, h2, fun _ hk => ?_⟩) (h.srv e), h.cli, h.tags, hsame.pot⟩
@@ -311,9 +295,7 @@ theorem realLocalCleanOuterNet_preserves_capInv {saltLen outLen keyLen kcLen : �
     repeat' split at hy
     all_goals exact hstay hy
 
-/-- Bound on `pakeBundleBackPort.reply br` when any `.sessionList` payload equals `pk.sessionViews`
-and `pk`'s session-id weight is at most `B`. -/
-theorem length_pakeBundleBackPort_reply_le {B : ℕ} (pk : PAKEState PAKEKeyBundle)
+private theorem length_pakeBundleBackPort_reply_le {B : ℕ} (pk : PAKEState PAKEKeyBundle)
     (hw : assocWeightSum (fun k _ => k.sid.raw.length + 1) pk.sessions ≤ B)
     (br : PAKEBackR) (hvs : ∀ vs, br = .sessionList vs → vs = pk.sessionViews) :
     (pakeBundleBackPort.reply br).length ≤ 27 * B + 13 := by
@@ -341,9 +323,7 @@ theorem length_pakeBundleBackPort_reply_le {B : ℕ} (pk : PAKEState PAKEKeyBund
     change (encSilentOption encPAKEPartyView v?).length + 3 ≤ _
     omega
 
-/-- Reply-length bound, confirmation-tag length preservation, and exact session-id weight
-preservation for `fpakeOnBackdoor (sampleKeyBundle keyLen kcLen)`. -/
-theorem fpakeOnBackdoor_cap {keyLen kcLen : ℕ → ℕ} {κ B : ℕ}
+private theorem fpakeOnBackdoor_cap {keyLen kcLen : ℕ → ℕ} {κ B : ℕ}
     (bq : PAKEBackQ PAKEKeyBundle) (hql : pakeBackQSize bq ≤ B)
     {pk : PAKEState PAKEKeyBundle} (hsp : pk.secParam = κ)
     (hw : assocWeightSum (fun k _ => k.sid.raw.length + 1) pk.sessions ≤ B)
@@ -371,15 +351,17 @@ theorem fpakeOnBackdoor_cap {keyLen kcLen : ℕ → ℕ} {κ B : ℕ}
     rcases mem_upsertAssoc_cases he with rfl | hm
     · exact hr' b hb
     · exact ht e hm b hb
+  have hp : ∀ {w}, z ∈ (pure w : ProbComp _).eval.support → z = w := fun h => by
+    rwa [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
   cases bq with
   | listSessions =>
-    rw [eq_of_mem_eval_pure hz]
+    rw [hp hz]
     exact ⟨hbr _ fun _ h => (PAKEBackR.sessionList.inj h).symm, ht, rfl⟩
   | readSession _ _ =>
-    rw [eq_of_mem_eval_pure hz]
+    rw [hp hz]
     exact ⟨hbr _ fun _ => nofun, ht, rfl⟩
   | testPwd sid p _ =>
-    rw [eq_of_mem_eval_pure hz]
+    rw [hp hz]
     cases hr : pk.getRecord p sid <;> dsimp only <;> try exact ⟨hbr _ fun _ => nofun, ht, rfl⟩
     split_ifs <;> first
       | exact ⟨hbr _ fun _ => nofun, ht, rfl⟩
@@ -387,13 +369,13 @@ theorem fpakeOnBackdoor_cap {keyLen kcLen : ℕ → ℕ} {κ B : ℕ}
   | newKey sid p c? =>
     dsimp only [fpakeOnBackdoor, pakeBackQSize] at hz hql
     cases hr : pk.getRecord p sid <;> rw [hr] at hz <;> dsimp only at hz
-    · rw [eq_of_mem_eval_pure hz]
+    · rw [hp hz]
       exact ⟨hbr _ fun _ => nofun, ht, rfl⟩
     · rename_i rec
       cases hks : rec.key.isSome <;> simp only [hks, Bool.false_eq_true, ↓reduceIte] at hz
       · split at hz
         · rename_i k hk
-          rw [eq_of_mem_eval_pure hz]
+          rw [hp hz]
           have hkB : k.kcS.length ≤ kcLen κ + B ∧ k.kcC.length ≤ kcLen κ + B := by
             cases hst : rec.status <;> simp only [hst] at hk
             · dsimp only [PAKEState.freshPartnerKey] at hk
@@ -405,17 +387,14 @@ theorem fpakeOnBackdoor_cap {keyLen kcLen : ℕ → ℕ} {κ B : ℕ}
               omega
             · cases hk
           exact ⟨hbr _ fun _ => nofun, hupd _ fun _ hb => Option.some.inj hb ▸ hkB, hsetW _ hr⟩
-        · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff] at hz
-          rcases hz with ⟨k, hk, rfl⟩
+        · supp_cases hz with ⟨k, hk, rfl⟩
           obtain ⟨-, l2, l3⟩ := lengths_of_mem_support_sampleKeyBundle (hsp ▸ hk)
           exact ⟨hbr _ fun _ => nofun,
             hupd _ fun _ hb => Option.some.inj hb ▸ ⟨by omega, by omega⟩, hsetW _ hr⟩
-      · rw [eq_of_mem_eval_pure hz]
+      · rw [hp hz]
         exact ⟨hbr _ fun _ => nofun, ht, rfl⟩
 
-/-- Reply-length bound and `RealCapInv` preservation for `realLocalCleanSub`. -/
-theorem realLocalCleanSub_cap {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem realLocalCleanSub_cap {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ B rem c : ℕ} {C : Finset (Fin 2)} (j : Fin 2)
     (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j)) {st : RealLocalState}
     (hc : ((pakeToApakeSubNetPort j).query sq).length + 1 ≤ c)
@@ -438,12 +417,12 @@ theorem realLocalCleanSub_cap {saltLen outLen keyLen kcLen : ℕ → ℕ}
       (fun _ hv => (BitString.length_of_mem_support_uniformList hv).le) res hm).1
   match j, sq with
   | 0, .inl _ =>
-    rw [eq_of_mem_eval_pure hy]
+    dsimp only [realLocalCleanSub] at hy
+    supp_cases hy
     exact ⟨(length_localNet_reply_sub_le 0 (.inl none)).trans (show 1 + 4 ≤ _ by omega), hsame⟩
   | 0, .inr bq =>
-    simp only [realLocalCleanSub, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hy
-    rcases hy with ⟨z, hz, rfl⟩
+    dsimp only [realLocalCleanSub] at hy
+    supp_cases hy with ⟨z, hz, rfl⟩
     have hq1 := pakeBackQSize_le_query bq
     have hq2 : (pakeBundleBackPort.query bq).length + 1 =
         ((pakeToApakeSubNetPort 0).query (.inr bq)).length := rfl
@@ -457,20 +436,17 @@ theorem realLocalCleanSub_cap {saltLen outLen keyLen kcLen : ℕ → ℕ}
   | 1, .inl (i, hq) =>
     dsimp only [realLocalCleanSub] at hy
     split_ifs at hy
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hy
-      rcases hy with ⟨res, hm, rfl⟩
+    · supp_cases hy with ⟨res, hm, rfl⟩
       have hv := hroLen hq res hm
       refine ⟨(length_localNet_reply_sub_le 1 (.inl (some res.1))).trans ?_,
         hcl', h.srv, h.cli, h.tags, hsame.pot⟩
       change res.1.length + 2 + 4 ≤ _
       omega
-    · rw [eq_of_mem_eval_pure hy]
+    · supp_cases hy
       exact ⟨(length_localNet_reply_sub_le 1 (.inl none)).trans (show 1 + 4 ≤ _ by omega), hsame⟩
   | 1, .inr hq =>
-    simp only [realLocalCleanSub, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hy
-    rcases hy with ⟨res, hm, rfl⟩
+    dsimp only [realLocalCleanSub] at hy
+    supp_cases hy with ⟨res, hm, rfl⟩
     have hv := hroLen hq res hm
     refine ⟨(length_localNet_reply_sub_le 1 (.inr res.1)).trans ?_,
       hcl', h.srv, h.cli, h.tags, hsame.pot⟩
@@ -479,10 +455,7 @@ theorem realLocalCleanSub_cap {saltLen outLen keyLen kcLen : ℕ → ℕ}
 
 /-! ### 2. Real `ProtocolCap` theorems -/
 
-/-- Minimal-hypothesis `Computational.ProtocolCap` for `pakeToApakeLocalClean`: requires only
-`PolynomiallyBounded` on the four length schedules, `AdversaryRequestCostBounded` on `A`, and
-`HasPolyRequestCost` on `Z` (no `ComputableInPolyTime`, no `A.IsPPT`, no steadiness). -/
-theorem protocolCap_pakeToApakeLocalClean (allowEnvCompromise : Bool)
+private theorem protocolCap_pakeToApakeLocalClean (allowEnvCompromise : Bool)
     {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hSalt : PolynomiallyBounded saltLen) (hOut : PolynomiallyBounded outLen)
     (hKey : PolynomiallyBounded keyLen) (hKc : PolynomiallyBounded kcLen)
@@ -516,7 +489,8 @@ theorem protocolCap_pakeToApakeLocalClean (allowEnvCompromise : Bool)
     oracle (RealCapInv saltLen outLen keyLen kcLen k (B (k, e.aux)))
     (fun hm h => ⟨h.clean, h.srv, h.cli, h.tags, (Nat.add_le_add_left hm _).trans h.pot⟩)
     ?_ ?_ ?_ (hZB k e.aux) s₀ sO
-    ((eq_of_mem_eval_pure hs₀ : (s₀ : RealLocalState) = realLocalInit k C) ▸
+    (((PMF.mem_support_pure_iff (realLocalInit k C) _).mp (Eq.mp (congrArg
+      (fun p : PMF RealLocalState => s₀ ∈ p.support) (ProbComp.eval_pure _)) hs₀)) ▸
       ⟨⟨by simp [realLocalInit], rfl, by simp [realLocalInit], by simp [realLocalInit]⟩,
         by simp [realLocalInit], by simp [realLocalInit], by simp [realLocalInit],
         by simp [realLocalInit, assocWeightSum]⟩)
@@ -542,9 +516,8 @@ theorem protocolCap_pakeToApakeLocalClean (allowEnvCompromise : Bool)
         (iE.request (.inr (.inr q))).length := rfl
     cases q with
     | outer nq =>
-      simp only [realLocalCleanNet, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
-      rcases hy with ⟨w, hw, rfl, rfl⟩
+      dsimp only [realLocalCleanNet] at hy
+      supp_cases hy with ⟨w, hw, rfl, rfl⟩
       have ⟨h1, hrep, hro⟩ := And.intro (length_localNet_query_outer nq) (And.intro
         (realLocalCleanOuterNet_reply_length_le nq hinv hw) (length_localNet_reply_outer w.1))
       exact ⟨by omega, realLocalCleanOuterNet_preserves_capInv nq (by omega) hinv hw⟩
@@ -570,9 +543,9 @@ theorem protocolCap_pakeToApakeLocal (allowEnvCompromise : Bool)
     Computational.ProtocolCap apakePartyPort pakeToApakeLocalNetPort
       (composeHetFamily (pakeToApakeLocalHybrid allowEnvCompromise saltLen keyLen)
         (pakeToApakeSubProtocols outLen keyLen kcLen)) A C Z :=
-  protocolCap_of_eval_exec_eq
-    (fun C' Z' κ z => (eval_exec_pakeToApakeLocalClean_eq allowEnvCompromise
-      saltLen outLen keyLen kcLen _ C' Z' κ z).symm)
+  Computational.protocolCap_of_eval_exec_eq
+    (fun Z' κ => (eval_exec_pakeToApakeLocalClean_eq allowEnvCompromise
+      saltLen outLen keyLen kcLen _ C Z' κ []).symm)
     (protocolCap_pakeToApakeLocalClean allowEnvCompromise hSalt hOut hKey hKc control hA C Z hZ)
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

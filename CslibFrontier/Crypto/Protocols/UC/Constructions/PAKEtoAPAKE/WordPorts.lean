@@ -24,8 +24,9 @@ subroutines (`fpakeBundle`, `froBits`) with total polynomial-time binary encodin
 composed network port `PAKEtoAPAKELocalNetQ` / `PAKEtoAPAKELocalNetR`.
 
 It also collects the parameter-efficiency bundle `PAKEtoAPAKEParamsEfficient` and strict-PPT and
-support-length facts for `sampleKeyBundle`. Encoded-length bounds, `assocWeightSum` balance laws,
-and the shared unary-reserve state decoder live in `PortBounds.lean`.
+support-length facts for `sampleKeyBundle`. Encoded-length bounds and shared reply constructors
+live in `PortBounds.lean`, and the shared unary-reserve state codec lives in
+`CslibFrontier/Crypto/Protocols/UC/PPT/ReserveCodec.lean`.
 
 Every definition and result here is library infrastructure for this library's two-party,
 static-corruption, pull-based word-port UC model; no equivalence with the interactive Turing
@@ -41,7 +42,7 @@ machine formulation of [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeSessionViewEquiv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeKeyBundleEquiv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeHashQueryEquiv`: payload equivalences for the
-  shared scalar and record types, paired with their encoding and decoder declarations.
+  shared scalar and record types, paired with their encodings and cross-module decoders.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeIOPort`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakePartyPort`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeBackPort`,
@@ -74,7 +75,7 @@ machine formulation of [Canetti2020] is claimed.
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 3.2: context for UC
-  polynomial time. The word ports and reserve codecs here are library constructions.
+  polynomial time. The word ports here are library constructions.
 -/
 
 public section
@@ -90,9 +91,6 @@ open Cslib.Crypto.Protocols.UC.APAKE
 
 /-- Unary encoding of a two-party index `Fin 2`. -/
 abbrev encParty2 : Fin 2 ↪ List Bool := encFinEnum (Fin 2)
-
-/-- Total decoder for a two-party index `Fin 2`. -/
-abbrev decParty2 : Decoder encParty2 := WordPort.finDecoder 2
 
 /-- Silent-option encoding of an optional bitstring. -/
 abbrev encOptBits : Option (List Bool) ↪ List Bool := encSilentOption encBits
@@ -148,10 +146,6 @@ instance instFinitePAKEStatus : Finite PAKEStatus :=
 abbrev encPAKEPartyView : PAKEPartyView ↪ List Bool :=
   pakePartyViewEquiv.toEmbedding.trans (encProd encPAKEStatus encBool)
 
-/-- Total decoder for `encPAKEPartyView`. -/
-@[expose] def decPAKEPartyView : Decoder encPAKEPartyView :=
-  (decPAKEStatus.pair Decoder.bool).mapEquiv pakePartyViewEquiv
-
 /-- Equivalence unpacking `PAKESessionKey` into `(party, sid)`. -/
 @[expose] port_equiv pakeSessionKeyEquiv : PAKESessionKey ≃ Fin 2 × PAKESessionId where
   | ⟨party, sid⟩ <=> (party, sid)
@@ -162,7 +156,7 @@ abbrev encPAKESessionKey : PAKESessionKey ↪ List Bool :=
 
 /-- Total decoder for `encPAKESessionKey`. -/
 @[expose] def decPAKESessionKey : Decoder encPAKESessionKey :=
-  (decParty2.pair decPAKESessionId).mapEquiv pakeSessionKeyEquiv
+  ((WordPort.finDecoder 2).pair decPAKESessionId).mapEquiv pakeSessionKeyEquiv
 
 /-- Equivalence unpacking `APAKESessionView` into `(uid, status, completed)`. -/
 @[expose] port_equiv apakeSessionViewEquiv :
@@ -173,10 +167,6 @@ abbrev encPAKESessionKey : PAKESessionKey ↪ List Bool :=
 abbrev encAPAKESessionView : APAKESessionView ↪ List Bool :=
   apakeSessionViewEquiv.toEmbedding.trans
     (encProd encAPAKEUserId (encProd encPAKEStatus encBool))
-
-/-- Total decoder for `encAPAKESessionView`. -/
-@[expose] def decAPAKESessionView : Decoder encAPAKESessionView :=
-  (decAPAKEUserId.pair (decPAKEStatus.pair Decoder.bool)).mapEquiv apakeSessionViewEquiv
 
 /-- Equivalence unpacking `PAKEKeyBundle` into `(key, kcS, kcC)`. -/
 @[expose] port_equiv pakeKeyBundleEquiv :
@@ -252,13 +242,11 @@ abbrev encAPAKEPendingRegs : List (APAKEUserId × APAKEPendingReg) ↪ List Bool
 @[expose] port_equiv pakeOutputBundleEquiv : PAKEOutput PAKEKeyBundle ≃ PAKEKeyBundle where
   | .key k <=> k
 
-/-- Right-nested sum payload type of `PAKEBackQ PAKEKeyBundle`. -/
-abbrev PAKEBackQBundleSum : Type :=
-  Unit ⊕ (PAKESessionId × Fin 2) ⊕ (PAKESessionId × Fin 2 × List Bool) ⊕
-    (PAKESessionId × Fin 2 × Option PAKEKeyBundle)
-
 /-- Sum equivalence for `PAKEBackQ PAKEKeyBundle` in constructor order. -/
-@[expose] port_equiv pakeBackQBundleEquiv : PAKEBackQ PAKEKeyBundle ≃ PAKEBackQBundleSum where
+@[expose] port_equiv pakeBackQBundleEquiv :
+    PAKEBackQ PAKEKeyBundle ≃
+      Unit ⊕ (PAKESessionId × Fin 2) ⊕ (PAKESessionId × Fin 2 × List Bool) ⊕
+        (PAKESessionId × Fin 2 × Option PAKEKeyBundle) where
   | .listSessions <=> .inl ()
   | .readSession sid p <=> .inr (.inl (sid, p))
   | .testPwd sid p pw <=> .inr (.inr (.inl (sid, p, pw)))
@@ -275,13 +263,12 @@ abbrev PAKEBackRSum : Type :=
   | .testResult b <=> .inr (.inr (.inl b))
   | .keyDelivered v <=> .inr (.inr (.inr v))
 
-/-- Right-nested sum payload type of `APAKEInput`. -/
-abbrev APAKEInputSum : Type :=
-  (APAKEUserId × List Bool) ⊕ (APAKEUserId × List Bool) ⊕ APAKEUserId ⊕
-    (PAKESessionId × APAKEUserId) ⊕ (PAKESessionId × APAKEUserId × List Bool) ⊕ PAKESessionId
-
 /-- Sum equivalence for `APAKEInput` in constructor order. -/
-@[expose] port_equiv apakeInputEquiv : APAKEInput ≃ APAKEInputSum where
+@[expose] port_equiv apakeInputEquiv :
+    APAKEInput ≃
+      (APAKEUserId × List Bool) ⊕ (APAKEUserId × List Bool) ⊕ APAKEUserId ⊕
+        (PAKESessionId × APAKEUserId) ⊕ (PAKESessionId × APAKEUserId × List Bool) ⊕
+        PAKESessionId where
   | .storePwdFile uid pw <=> .inl (uid, pw)
   | .register uid pw <=> .inr (.inl (uid, pw))
   | .compromiseFile uid <=> .inr (.inr (.inl uid))
@@ -348,13 +335,12 @@ abbrev APAKEBackRSum : Type :=
   | .testResult b <=> .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl b)))))))
   | .keyDelivered v <=> .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr v)))))))
 
-/-- Right-nested sum payload type of `PAKEtoAPAKENetQ`. -/
-abbrev PAKEtoAPAKENetQSum : Type :=
-  APAKEUserId ⊕ APAKEUserId ⊕ PAKESessionId ⊕ (PAKESessionId × List Bool) ⊕
-    PAKESessionId ⊕ PAKESessionId ⊕ (PAKESessionId × List Bool) ⊕ (PAKESessionId × List Bool)
-
 /-- Sum equivalence for `PAKEtoAPAKENetQ` in constructor order. -/
-@[expose] port_equiv pakeToApakeNetQEquiv : PAKEtoAPAKENetQ ≃ PAKEtoAPAKENetQSum where
+@[expose] port_equiv pakeToApakeNetQEquiv :
+    PAKEtoAPAKENetQ ≃
+      APAKEUserId ⊕ APAKEUserId ⊕ PAKESessionId ⊕ (PAKESessionId × List Bool) ⊕
+        PAKESessionId ⊕ PAKESessionId ⊕ (PAKESessionId × List Bool) ⊕
+        (PAKESessionId × List Bool) where
   | .deliverRegister u <=> .inl u
   | .readPwdFile u <=> .inr (.inl u)
   | .readServerSalt s <=> .inr (.inr (.inl s))
@@ -394,22 +380,25 @@ abbrev apakePartyPort : WordPort (Fin 2 × APAKEInput) (Option (APAKEOutput (Lis
 
 /-- Backdoor word port for `fapakeUniform` and `fapakeStaticUniform`. -/
 @[expose] def apakeBackPort : WordPort (APAKEBackQ (List Bool)) APAKEBackR :=
+  let d2 : Decoder encParty2 := WordPort.finDecoder 2
+  let dV : Decoder encAPAKESessionView :=
+    (decAPAKEUserId.pair (decPAKEStatus.pair Decoder.bool)).mapEquiv apakeSessionViewEquiv
   .ofEquiv apakeBackQBitsEquiv
     (Decoder.sum .unit (.sum .unit (.sum .unit
       (.sum decAPAKEUserId (.sum decAPAKEUserId (.sum decAPAKEUserId
-      (.sum (decPAKESessionId.pair decParty2)
+      (.sum (decPAKESessionId.pair d2)
       (.sum decAPAKEUserId
       (.sum (decAPAKEUserId.pair .bits)
-      (.sum (decPAKESessionId.pair (decParty2.pair .bits))
+      (.sum (decPAKESessionId.pair (d2.pair .bits))
       (.sum (decPAKESessionId.pair decAPAKEUserId)
-      (.sum (decPAKESessionId.pair decParty2)
-        (decPAKESessionId.pair (decParty2.pair (.option .bits)))))))))))))))
+      (.sum (decPAKESessionId.pair d2)
+        (decPAKESessionId.pair (d2.pair (.option .bits)))))))))))))))
     apakeBackREquiv
     (Decoder.sum (.list (decAPAKEUserId.pair .bool))
       (.sum (.list (decAPAKEUserId.pair .bool))
-      (.sum (.list (decPAKESessionKey.pair decAPAKESessionView))
+      (.sum (.list (decPAKESessionKey.pair dV))
       (.sum (.option .bool) (.sum (.option .bool) (.sum .bool
-      (.sum (.option decAPAKESessionView) (.sum .bool (.option decAPAKESessionView)))))))))
+      (.sum (.option dV) (.sum .bool (.option dV)))))))))
 
 /-- Statically routed ideal network word port for `fapakeUniform` and `fapakeStaticUniform`. -/
 abbrev apakeIdealNetPort :
@@ -430,15 +419,18 @@ abbrev pakeBundlePartyPort :
 
 /-- Backdoor word port for `fpakeBundle`. -/
 @[expose] def pakeBundleBackPort : WordPort (PAKEBackQ PAKEKeyBundle) PAKEBackR :=
+  let d2 : Decoder encParty2 := WordPort.finDecoder 2
+  let dV : Decoder encPAKEPartyView :=
+    (decPAKEStatus.pair Decoder.bool).mapEquiv pakePartyViewEquiv
   .ofEquiv pakeBackQBundleEquiv
     (Decoder.sum .unit
-      (.sum (decPAKESessionId.pair decParty2)
-      (.sum (decPAKESessionId.pair (decParty2.pair .bits))
-        (decPAKESessionId.pair (decParty2.pair (.option decPAKEKeyBundle))))))
+      (.sum (decPAKESessionId.pair d2)
+      (.sum (decPAKESessionId.pair (d2.pair .bits))
+        (decPAKESessionId.pair (d2.pair (.option decPAKEKeyBundle))))))
     pakeBackREquiv
-    (Decoder.sum (.list (decPAKESessionKey.pair decPAKEPartyView))
-      (.sum (.option decPAKEPartyView)
-      (.sum .bool (.option decPAKEPartyView))))
+    (Decoder.sum (.list (decPAKESessionKey.pair dV))
+      (.sum (.option dV)
+      (.sum .bool (.option dV))))
 
 /-- Statically routed network word port for `fpakeBundle`. -/
 abbrev pakeBundleNetPort :

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
+public import CslibFrontier.Crypto.Protocols.UC.PPT.ReserveCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -51,9 +53,8 @@ word-port UC model.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanAPAKEState_inv`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanAPAKEState_eq_of_inv`: sanitization establishes and
-  fixes `APAKECleanInv`.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.cleanAPAKEState_inv`: sanitization establishes
+  `APAKECleanInv`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnInput_preserves_cleanInv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnBackdoor_preserves_cleanInv`: invariant
   preservation across party and backdoor transitions.
@@ -61,8 +62,6 @@ word-port UC model.
   with `(selectFapake allowEnvCompromise keyLen).toProtocol`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_cleanAPAKEState_le`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnInput_reserve_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnBackdoor_deliverRegister_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnBackdoor_newKey_growth`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeOnBackdoor_reserve_growth`: additive reserve-encoded
   state-growth bounds.
 
@@ -82,7 +81,8 @@ open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (upsertAssoc assocWeightSum mem_upsertAssoc_cases)
+open Cslib.ForMathlib.List (assocWeightSum assocWeightSum_upsertAssoc_of_none
+  assocWeightSum_upsertAssoc_of_some mem_upsertAssoc_cases)
 
 /-! ### 1. Sanitization, reachable invariant, and exact execution equality -/
 
@@ -121,8 +121,7 @@ theorem cleanAPAKEState_inv (keyLen : ℕ → ℕ) (κ : ℕ) (s : APAKEState (L
         APAKEOutput.key.injEq] at hk
       exact hk ▸ length_clampWord_le (keyLen κ) k₀
 
-/-- `cleanAPAKEState` is the identity on states satisfying `APAKECleanInv`. -/
-theorem cleanAPAKEState_eq_of_inv {keyLen : ℕ → ℕ} {κ : ℕ} {s : APAKEState (List Bool)}
+private theorem cleanAPAKEState_eq_of_inv {keyLen : ℕ → ℕ} {κ : ℕ} {s : APAKEState (List Bool)}
     (h : APAKECleanInv keyLen κ s) : cleanAPAKEState keyLen κ s = s := by
   rcases s with ⟨sp, sc, cc, fs, pr, ss⟩
   obtain ⟨rfl, hss⟩ := h
@@ -323,8 +322,7 @@ theorem eval_exec_fapakeCleanProto_eq (allowEnvCompromise : Bool) (keyLen : ℕ 
 abbrev encAPAKEFileRecord : APAKEFileRecord ↪ List Bool :=
   apakeFileRecordEquiv.toEmbedding.trans (encProd encBits encBool)
 
-/-- Total decoder for `encAPAKEFileRecord`. -/
-@[expose] def decAPAKEFileRecord : Decoder encAPAKEFileRecord :=
+private def decAPAKEFileRecord : Decoder encAPAKEFileRecord :=
   (Decoder.bits.pair Decoder.bool).mapEquiv apakeFileRecordEquiv
 
 /-- Equivalence unpacking `APAKESessionRecord (List Bool)`. -/
@@ -339,8 +337,7 @@ abbrev encAPAKESessionRecord : APAKESessionRecord (List Bool) ↪ List Bool :=
     (encProd encAPAKEUserId (encProd encOptBits
       (encProd encPAKEStatus (encSilentOption encAPAKEOutputBits))))
 
-/-- Total decoder for `encAPAKESessionRecord`. -/
-@[expose] def decAPAKESessionRecord : Decoder encAPAKESessionRecord :=
+private def decAPAKESessionRecord : Decoder encAPAKESessionRecord :=
   (decAPAKEUserId.pair ((Decoder.option .bits).pair
     (decPAKEStatus.pair (Decoder.option decAPAKEOutputBits)))).mapEquiv apakeSessionRecordEquiv
 
@@ -352,18 +349,19 @@ abbrev encAPAKEFiles : List (APAKEUserId × APAKEFileRecord) ↪ List Bool :=
 abbrev encAPAKESessions : List (PAKESessionKey × APAKESessionRecord (List Bool)) ↪ List Bool :=
   encList (encProd encPAKESessionKey encAPAKESessionRecord)
 
-/-- Tuple payload type of `APAKEState (List Bool)`. -/
-abbrev APAKEStateTuple : Type :=
-  ℕ × Bool × Bool × List (APAKEUserId × APAKEFileRecord) ×
-    List (APAKEUserId × APAKEPendingReg) ×
-    List (PAKESessionKey × APAKESessionRecord (List Bool))
-
 /-- Equivalence unpacking `APAKEState (List Bool)` in field order. -/
-@[expose] port_equiv apakeStateEquiv : APAKEState (List Bool) ≃ APAKEStateTuple where
+@[expose] port_equiv apakeStateEquiv :
+    APAKEState (List Bool) ≃
+      ℕ × Bool × Bool × List (APAKEUserId × APAKEFileRecord) ×
+        List (APAKEUserId × APAKEPendingReg) ×
+        List (PAKESessionKey × APAKESessionRecord (List Bool)) where
   | ⟨sp, sc, cc, fs, pr, ss⟩ <=> (sp, sc, cc, fs, pr, ss)
 
-/-- Framed tuple encoding of `APAKEStateTuple`. -/
-abbrev encAPAKEStateTuple : APAKEStateTuple ↪ List Bool :=
+/-- Framed tuple encoding of the unpacked `APAKEState (List Bool)` fields. -/
+abbrev encAPAKEStateTuple :
+    ℕ × Bool × Bool × List (APAKEUserId × APAKEFileRecord) ×
+      List (APAKEUserId × APAKEPendingReg) ×
+      List (PAKESessionKey × APAKESessionRecord (List Bool)) ↪ List Bool :=
   encProd encUnary (encProd encBool (encProd encBool
     (encProd encAPAKEFiles (encProd encAPAKEPendingRegs encAPAKESessions))))
 
@@ -372,7 +370,7 @@ abbrev encAPAKEState : APAKEState (List Bool) ↪ List Bool :=
   apakeStateEquiv.toEmbedding.trans encAPAKEStateTuple
 
 /-- Total decoder for `encAPAKEState`. -/
-@[expose] def decAPAKEState : Decoder encAPAKEState :=
+def decAPAKEState : Decoder encAPAKEState :=
   (Decoder.unary.pair (Decoder.bool.pair (Decoder.bool.pair
     ((Decoder.list (decAPAKEUserId.pair decAPAKEFileRecord)).pair
       ((Decoder.list (decAPAKEUserId.pair decAPAKEPendingReg)).pair
@@ -389,8 +387,7 @@ abbrev apakeResLen (s : APAKEState (List Bool)) : ℕ :=
 
 /-! ### 3. Encoded-length identities and additive reserve-growth bounds -/
 
-/-- Exact encoded length of `encAPAKEState s`. -/
-theorem length_encAPAKEState (s : APAKEState (List Bool)) :
+private theorem length_encAPAKEState (s : APAKEState (List Bool)) :
     (encAPAKEState s).length =
       2 * s.secParam + 2 * (encAPAKEFiles s.files).length +
         2 * (encAPAKEPendingRegs s.pendingRegs).length +
@@ -576,10 +573,7 @@ theorem fapakeOnInput_reserve_growth (allowEnvCompromise : Bool) (i : Fin 2) (x 
     exact this.trans (by omega)
   | poll _ => exact Nat.le_add_right _ _
 
-/-- Amortized reserve-encoded growth bound for `fapakeOnBackdoor` on `.deliverRegister u`: releasing
-the `16 * |pw|` unary reserve covers copying the stored password into `files`, leaving growth at
-most `8 * |u| + 14` independent of the password length. -/
-theorem fapakeOnBackdoor_deliverRegister_growth {sampleKey : ℕ → ProbComp (List Bool)}
+private theorem fapakeOnBackdoor_deliverRegister_growth {sampleKey : ℕ → ProbComp (List Bool)}
     {keyDom : ℕ → List Bool → Bool} (u : APAKEUserId) (s : APAKEState (List Bool))
     {y : APAKEBackR × APAKEState (List Bool)}
     (hy : y ∈ (fapakeOnBackdoor sampleKey (.deliverRegister u) s keyDom).eval.support) :
@@ -626,9 +620,7 @@ theorem fapakeOnBackdoor_deliverRegister_growth {sampleKey : ℕ → ProbComp (L
         dsimp only at hlf ⊢
         omega
 
-/-- Reserve-encoded growth bound for `fapakeOnBackdoor` on `.newKey` from any `APAKECleanInv` state:
-at most `2 * keyLen κ + 4`, independent of the query length. -/
-theorem fapakeOnBackdoor_newKey_growth {keyLen : ℕ → ℕ} {κ : ℕ}
+private theorem fapakeOnBackdoor_newKey_growth {keyLen : ℕ → ℕ} {κ : ℕ}
     (sid : PAKESessionId) (p : Fin 2) (chosen? : Option (List Bool))
     {s : APAKEState (List Bool)} (hinv : APAKECleanInv keyLen κ s)
     {y : APAKEBackR × APAKEState (List Bool)}

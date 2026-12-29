@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Computational
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.IdealClean
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimClean
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition

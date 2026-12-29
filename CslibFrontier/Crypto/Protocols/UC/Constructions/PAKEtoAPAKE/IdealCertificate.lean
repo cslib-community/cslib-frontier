@@ -26,12 +26,6 @@ Library infrastructure (no cited result) for this library's word-port UC model.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.computable_apakeReserve`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.computable_cleanAPAKEState`: polynomial-time reserve and
-  state sanitization.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.computable_fapakeOnInput`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isPPTOn_fapakeOnBackdoor`: polynomial-time and strict-PPT
-  certificates for the `fapake` transitions.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeCleanProto_isPPT`: strict-PPT certificate for
   `fapakeCleanProto` assuming only unary polynomial-time `keyLen`.
 
@@ -327,8 +321,7 @@ private theorem cpt_backR_of_sum {f : α → APAKEBackRSum}
   cpt_backR_of_sum (f := fun x => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (f x)))))))))
     (by realize_ppt)
 
-/-- `apakeReserve` is computable in polynomial time in unary on `encAPAKEState`. -/
-theorem computable_apakeReserve :
+private theorem computable_apakeReserve :
     ComputableInPolyTime apakeReserve encAPAKEState encUnary := by
   have hmap : ComputableInPolyTime
       (fun xs : List (APAKEUserId × APAKEPendingReg) =>
@@ -338,9 +331,7 @@ theorem computable_apakeReserve :
   have hsum := ComputableInPolyTime.unary_sum.comp (hmap.comp (cpt_st_pending .id'))
   exact (ComputableInPolyTime.const 8).unary_mul' hsum
 
-/-- `cleanAPAKEState keyLen` is computable in polynomial time when `keyLen` is unary
-polynomial-time. -/
-theorem computable_cleanAPAKEState {keyLen : ℕ → ℕ}
+private theorem computable_cleanAPAKEState {keyLen : ℕ → ℕ}
     (hKey : ComputableInPolyTime keyLen encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × APAKEState (List Bool) => cleanAPAKEState keyLen p.1 p.2)
       (encProd encUnary encAPAKEState) encAPAKEState := by
@@ -380,15 +371,11 @@ theorem computable_cleanAPAKEState {keyLen : ℕ → ℕ}
   exact cpt_st_mk (.fst _ _) (cpt_st_sc (.snd _ _)) (cpt_st_cc (.snd _ _))
     (cpt_st_files (.snd _ _)) (cpt_st_pending (.snd _ _)) hss
 
-/-- The selected party-port transition (`fapakeOnInput` or `fapakeStaticOnInput`) is computable in
-polynomial time on `encAPAKEState`. -/
-theorem computable_fapakeOnInput (allowEnvCompromise : Bool) :
-    ComputableInPolyTime
-      (fun x : APAKEState (List Bool) × (Fin 2 × APAKEInput) =>
-        if allowEnvCompromise then fapakeOnInput x.2.1 x.2.2 x.1
-        else fapakeStaticOnInput x.2.1 x.2.2 x.1)
-      (encProd encAPAKEState apakePartyPort.query)
-      (encProd apakePartyPort.reply encAPAKEState) := by
+private theorem isPPTOn_fapakeOnInput (allowEnvCompromise : Bool) :
+    IsPPTOn (encProd encAPAKEState apakePartyPort.query)
+      (encProd apakePartyPort.reply encAPAKEState)
+      (fun x => pure (if allowEnvCompromise then fapakeOnInput x.2.1 x.2.2 x.1
+        else fapakeStaticOnInput x.2.1 x.2.2 x.1)) := by
   have hre : ComputableInPolyTime
       (fun x : APAKEState (List Bool) × (Fin 2 × APAKEInput) => ((x.1, x.2.1), x.2.2))
       (encProd encAPAKEState apakePartyPort.query)
@@ -396,20 +383,21 @@ theorem computable_fapakeOnInput (allowEnvCompromise : Bool) :
     change ComputableInPolyTime _
       (encProd encAPAKEState (encProd encParty2 apakeIOPort.query)) _
     realize_ppt
-  have hmain : ComputableInPolyTime
-      (fun z : (APAKEState (List Bool) × Fin 2) × APAKEInput =>
-        if allowEnvCompromise then fapakeOnInput z.1.2 z.2 z.1.1
-        else fapakeStaticOnInput z.1.2 z.2 z.1.1)
-      (encProd (encProd encAPAKEState encParty2) apakeIOPort.query)
-      (encProd apakePartyPort.reply encAPAKEState) := by
-    refine computable_transport_snd apakeInputEquiv ?_
-    repeat' apply computable_sum_snd
+  have hmain : IsPPTOn (encProd (encProd encAPAKEState encParty2) apakeIOPort.query)
+      (encProd apakePartyPort.reply encAPAKEState)
+      (fun z => pure (if allowEnvCompromise then fapakeOnInput z.1.2 z.2 z.1.1
+        else fapakeStaticOnInput z.1.2 z.2 z.1.1)) := by
+    apply IsOraclePPTOn.isPPTOn
+    refine (fun {eb'} => IsOraclePPTOn.transport_snd (eb := apakeInputEquiv.toEmbedding.trans eb')
+      (eb' := eb') apakeInputEquiv (.of_eq fun _ => rfl)) ?_
+    repeat' apply IsOraclePPTOn.of_sum_snd
     all_goals
+      refine IsPPTOn.isOraclePPTOn (ComputableInPolyTime.isPPTOn ?_)
       cases allowEnvCompromise <;>
         dsimp only [apakeInputEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, Bool.false_eq_true,
           fapakeStaticOnInput, fapakeOnInput] <;>
         realize_ppt
-  exact hmain.comp hre
+  exact hmain.preprocess hre
 
 private theorem isPPTOn_fapake_newKey {keyLen : ℕ → ℕ}
     (hKey : ComputableInPolyTime keyLen encUnary encUnary) :
@@ -473,9 +461,7 @@ private theorem isPPTOn_fapake_newKey {keyLen : ℕ → ℕ}
     (ComputableInPolyTime.isPPTOn (by realize_ppt))
   exact hkl.uniformBits.bind_with (ComputableInPolyTime.isPPTOn (by realize_ppt))
 
-/-- `fapakeOnBackdoor` (with uniform `keyLen`-bit sampler and exact-length `keyDom`) is uniform
-strict PPT on `encAPAKEState` whenever `keyLen` is unary polynomial-time. -/
-theorem isPPTOn_fapakeOnBackdoor {keyLen : ℕ → ℕ}
+private theorem isPPTOn_fapakeOnBackdoor {keyLen : ℕ → ℕ}
     (hKey : ComputableInPolyTime keyLen encUnary encUnary) :
     IsPPTOn (encProd encAPAKEState apakeBackPort.query)
       (encProd apakeBackPort.reply encAPAKEState)
@@ -490,8 +476,12 @@ theorem isPPTOn_fapakeOnBackdoor {keyLen : ℕ → ℕ}
   have hsv : ComputableInPolyTime (APAKEState.sessionViews (Key := List Bool))
       encAPAKEState encAPAKESessionViews :=
     (ComputableInPolyTime.map (by realize_ppt)).comp (cpt_st_sessions .id')
-  refine isPPTOn_transport_snd apakeBackQBitsEquiv ?_
-  repeat' apply isPPTOn_sum_snd
+  apply IsOraclePPTOn.isPPTOn
+  refine (fun {eb'} => IsOraclePPTOn.transport_snd
+    (eb := apakeBackQBitsEquiv.toEmbedding.trans eb') (eb' := eb')
+    apakeBackQBitsEquiv (.of_eq fun _ => rfl)) ?_
+  repeat' apply IsOraclePPTOn.of_sum_snd
+  all_goals refine IsPPTOn.isOraclePPTOn ?_
   on_goal 13 => exact (isPPTOn_fapake_newKey hKey).congr fun ⟨_, _, _, _⟩ => rfl
   all_goals
     dsimp only [apakeBackQBitsEquiv, Equiv.coe_fn_symm_mk, fapakeOnBackdoor, APAKEState.getView]
@@ -528,7 +518,7 @@ theorem fapakeCleanProto_isPPT (allowEnvCompromise : Bool) {keyLen : ℕ → ℕ
       (computable_finset_mem (by realize_ppt) (.const (encOut := encParty2) 0))
       (computable_finset_mem (by realize_ppt) (.const (encOut := encParty2) 1))
       (.const []) (.const []) (.const []))
-    (((computable_fapakeOnInput allowEnvCompromise).comp (hclPre _)).isPPTOn)
+    ((isPPTOn_fapakeOnInput allowEnvCompromise).preprocess (hclPre _))
     ((isPPTOn_fapakeOnBackdoor hKey).preprocess (hclPre _))
     24 _ hb
     (fun p ⟨i, x⟩ s y hy => by

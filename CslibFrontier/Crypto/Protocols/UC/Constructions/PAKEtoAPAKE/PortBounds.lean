@@ -8,23 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
-import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Encoded-Length Bounds, Sum Dispatch, and Reserve Codecs for `PAKE-to-aPAKE`
+# Encoded-Length Bounds and Reply Constructors for `PAKE-to-aPAKE`
 
 Shared library infrastructure (no cited result) supporting the strict-PPT certificates and
 reachable reply-cap proofs for `PAKE-to-aPAKE` over the binary word ports of `WordPorts.lean`:
 
-* Exact `assocWeightSum` balance laws on `upsertAssoc` hits and misses, clamping/map length bounds,
-  and encoded-length bounds for the shared records, metadata snapshots, queries, and composed
+* Encoded-length bounds for the shared records, metadata snapshots, queries, and composed
   `pakeToApakeLocalNetPort` words.
-* Polynomial-time reply constructors for `PAKEBackR` and `PAKEtoAPAKENetR`, plus direct sum-second
-  dispatch rules for `ComputableInPolyTime`, `IsPPTOn`, and `IsOraclePPTOn`.
-* Unary-reserve state encoding `encWithReserve`, total decoder `decWithReserve`, handler-branch
-  lift `ofReserve_branch`, and closed-protocol certificate builder `protocol_isPPT_of_reserve`.
+* Polynomial-time `fun_prop` reply constructors for `PAKEBackR` and `PAKEtoAPAKENetR`.
+
+Generic `assocWeightSum` hit/miss balance laws live in
+`CslibFrontier/Foundations/Data/List/LookupUpdate.lean`, and the unary-reserve state codec and
+`protocol_isPPT_of_reserve` builder live in
+`CslibFrontier/Crypto/Protocols/UC/PPT/ReserveCodec.lean`.
 
 ## Main definitions
 
@@ -33,23 +33,17 @@ reachable reply-cap proofs for `PAKE-to-aPAKE` over the binary word ports of `Wo
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeBackQSize`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeBackQSize`: raw payload-length measures bounded by
   the corresponding encoded query lengths.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.encParamState`: paired `(PPTParam n, S)` encoding.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.encWithReserve`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.decWithReserve`: state encoding and total decoder
-  prepending a framed unary reserve potential to pay for one-shot copies of stored entries.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.assocWeightSum_upsertAssoc_of_some`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.assocWeightSum_upsertAssoc_of_none`: exact `assocWeightSum`
-  balance laws on `upsertAssoc` hits and misses.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeInputSize_le_query`,
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeInputSize_le_partyQuery`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.outerNetQSize_le_query`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeBackQSize_le_query`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.apakeBackQSize_le_query`: query-length lower bounds.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ofReserve_branch`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.protocol_isPPT_of_reserve`: strict-PPT lifting helpers for
-  unary-reserve state codecs.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_encAPAKEUserFlags_le`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_encPAKESessionViews_le`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_encAPAKESessionViews_le`: linear snapshot-length
+  bounds in terms of `assocWeightSum`.
 
 ## References
 
@@ -65,57 +59,15 @@ open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (upsertAssoc assocWeightSum)
+open Cslib.ForMathlib.List (assocWeightSum)
 
-/-! ### 1. List, clamping, and `assocWeightSum` helpers -/
-
-/-- Clamping never increases a word's length. -/
-theorem length_clampWord_le_self (bound : ℕ) (w : List Bool) :
-    (clampWord bound w).length ≤ w.length := by
-  unfold clampWord
-  split_ifs <;> simp
-
-/-- Exact `assocWeightSum` balance when `upsertAssoc` overwrites the first entry matching `k`. -/
-theorem assocWeightSum_upsertAssoc_of_some {K V : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
-    (w : K → V → ℕ) {xs : List (K × V)} {k : K} {v : V} (v' : V)
-    (h : xs.lookup k = some v) :
-    assocWeightSum w (upsertAssoc k v' xs) + w k v = assocWeightSum w xs + w k v' := by
-  induction xs with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', u⟩
-    by_cases hk : k' = k
-    · subst hk
-      simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at h
-      subst h
-      simp only [assocWeightSum, upsertAssoc, ↓reduceIte, List.map_cons, List.sum_cons]
-      omega
-    · simp only [List.lookup_cons, beq_false_of_ne (Ne.symm hk)] at h
-      have hrec := ih h
-      simp only [assocWeightSum, upsertAssoc, hk, ↓reduceIte, List.map_cons,
-        List.sum_cons] at hrec ⊢
-      omega
-
-/-- Exact `assocWeightSum` when `upsertAssoc` appends a missing key `k`. -/
-theorem assocWeightSum_upsertAssoc_of_none {K V : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
-    (w : K → V → ℕ) {xs : List (K × V)} {k : K} (v' : V) (h : xs.lookup k = none) :
-    assocWeightSum w (upsertAssoc k v' xs) = assocWeightSum w xs + w k v' := by
-  have hnm : k ∉ xs.map Prod.fst := by
-    intro hm
-    obtain ⟨⟨k', u⟩, hmem, rfl⟩ := List.mem_map.mp hm
-    simpa using List.lookup_eq_none_iff.mp h (k', u) hmem
-  rw [Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem k v' xs hnm]
-  simp only [assocWeightSum, List.map_append, List.map_cons, List.map_nil, List.sum_append,
-    List.sum_cons, List.sum_nil, Nat.add_zero]
-
-/-! ### 2. Record, snapshot, and port encoded-length bounds -/
+/-! ### 1. Record, snapshot, and port encoded-length bounds -/
 
 /-- `encPAKEStatus` uses at most `2` bits. -/
 theorem length_encPAKEStatus_le (st : PAKEStatus) : (encPAKEStatus st).length ≤ 2 := by
   cases st <;> simp [encPAKEStatus, pakeStatusEquiv]
 
-/-- `encParty2` uses at most `1` bit. -/
-theorem length_encParty2_le (p : Fin 2) : (encParty2 p).length ≤ 1 := by
+private theorem length_encParty2_le (p : Fin 2) : (encParty2 p).length ≤ 1 := by
   fin_cases p <;> simp [encParty2, encFinEnum_fin_apply]
 
 /-- `encPAKEPartyView` uses at most `6` bits. -/
@@ -254,8 +206,7 @@ theorem length_localNet_reply_sub_le (j : Fin 2)
   | .clientSession s u pw => s.raw.length + u.raw.length + pw.length
   | .poll s => s.raw.length
 
-/-- `apakeInputSize x` is at most the encoded query length on `apakeIOPort`. -/
-theorem apakeInputSize_le_query (x : APAKEInput) :
+private theorem apakeInputSize_le_query (x : APAKEInput) :
     apakeInputSize x ≤ (apakeIOPort.query x).length := by
   cases x <;>
     simp [apakeInputSize, apakeIOPort, WordPort.ofDecoder, apakeInputEquiv,
@@ -322,7 +273,7 @@ theorem apakeBackQSize_le_query (q : APAKEBackQ (List Bool)) :
     omega
   | _ => exact Nat.zero_le _
 
-/-! ### 3. Shared reply constructors and sum-second dispatch rules -/
+/-! ### 2. Shared reply constructors -/
 
 private abbrev encPAKEBackRSum : PAKEBackRSum ↪ List Bool :=
   encSum encPAKESessionViews
@@ -399,238 +350,6 @@ variable {α : Type} {ea : α ↪ List Bool}
     ea encOuterNetRSum).of_enc_eq fun _ => rfl
 
 end ReplyCtors
-
-/-- Paired encoding with a sum second component, used by the sum-second dispatch rules below. -/
-abbrev encProdSum {α β γ : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool) (ec : γ ↪ List Bool) :
-    α × (β ⊕ γ) ↪ List Bool :=
-  encProd ea (encSum eb ec)
-
-/-- Direct sum-second case split for `ComputableInPolyTime`. -/
-theorem computable_sum_snd {α β γ δ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × (β ⊕ γ) → δ}
-    (hL : ComputableInPolyTime (fun p : α × β => f (p.1, .inl p.2)) (encProd ea eb) ed)
-    (hR : ComputableInPolyTime (fun p : α × γ => f (p.1, .inr p.2)) (encProd ea ec) ed) :
-    ComputableInPolyTime f (encProdSum ea eb ec) ed :=
-  (ComputableInPolyTime.sumElimSnd
-    (left := fun a b => f (a, .inl b)) (right := fun a c => f (a, .inr c)) hL hR).of_enc_eq
-    fun ⟨_, s⟩ => by cases s <;> rfl
-
-/-- Direct sum-second case split for `IsPPTOn`. -/
-theorem isPPTOn_sum_snd {α β γ δ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × (β ⊕ γ) → ProbComp δ}
-    (hL : IsPPTOn (encProd ea eb) ed fun p => f (p.1, .inl p.2))
-    (hR : IsPPTOn (encProd ea ec) ed fun p => f (p.1, .inr p.2)) :
-    IsPPTOn (encProdSum ea eb ec) ed f :=
-  (IsPPTOn.sumElimSnd hL hR).congr fun ⟨_, s⟩ => by cases s <;> rfl
-
-/-- Direct sum-second case split for `IsOraclePPTOn`. -/
-theorem isOraclePPTOn_sum_snd {Op α β γ δ : Type} [DecidableEq Op]
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × (β ⊕ γ) → FunctionOracleComp Op δ}
-    (hL : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, .inl p.2))
-    (hR : IsOraclePPTOn (encProd ea ec) ed fun p => f (p.1, .inr p.2)) :
-    IsOraclePPTOn (encProdSum ea eb ec) ed f :=
-  (IsOraclePPTOn.sumElimSnd hL hR).of_eq fun ⟨_, s⟩ => by cases s <;> rfl
-
-/-- Transport the second input of an `IsPPTOn` program along an encoding-preserving equivalence. -/
-theorem isPPTOn_transport_snd {α β β' γ : Type}
-    {ea : α ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
-    (e : β ≃ β') {f : α × β → ProbComp γ}
-    (hf : IsPPTOn (encProd ea eb') eg fun p => f (p.1, e.symm p.2)) :
-    IsPPTOn (encProd ea (e.toEmbedding.trans eb')) eg f :=
-  (hf.preprocess ((ComputableInPolyTime.fst ea _).prod
-    ((ComputableInPolyTime.of_eq (f := e) fun _ => rfl).comp
-      (ComputableInPolyTime.snd ea _)))).congr fun ⟨_, _⟩ => by
-    simp only [Function.comp_apply, Equiv.symm_apply_apply]
-
-/-- Transport the second input of a `ComputableInPolyTime` map along an encoding-preserving
-equivalence. -/
-theorem computable_transport_snd {α β β' γ : Type}
-    {ea : α ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
-    (e : β ≃ β') {f : α × β → γ}
-    (hf : ComputableInPolyTime (fun p : α × β' => f (p.1, e.symm p.2)) (encProd ea eb') eg) :
-    ComputableInPolyTime f (encProd ea (e.toEmbedding.trans eb')) eg :=
-  (hf.comp ((ComputableInPolyTime.fst ea _).prod
-    ((ComputableInPolyTime.of_eq (f := e) fun _ => rfl).comp
-      (ComputableInPolyTime.snd ea _)))).of_enc_eq fun ⟨_, _⟩ => by
-    simp only [Function.comp_apply, Equiv.symm_apply_apply]
-
-/-- Support of a lowered `ProbOracleComp.sample` reduces to `ProbComp.eval` support. -/
-theorem mem_support_of_lowerWith_sample {ι α : Type} {E : ι → Type}
-    {I : WordInterface E} {lim : ℕ} {m : ProbComp α} {y : α}
-    (h : y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (ProbOracleComp.sample m))) :
-    y ∈ m.eval.support := by
-  rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at h
-  exact h
-
-/-- A unary polynomial-time schedule evaluated at `p.secParam` is `PolyBounded` in
-`encPPTParam n`. -/
-theorem polyBounded_param_of_unary {n : ℕ} {f : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encUnary encUnary) :
-    PolyBounded (fun p : PPTParam n => (encPPTParam n p).length) (fun p => f p.secParam) := by
-  have hsec : ComputableInPolyTime (fun p : PPTParam n => p.secParam)
-      (encPPTParam n) encUnary := by realize_ppt
-  simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
-    (hf.comp hsec).polyBounded_length
-
-/-! ### 4. Unary-reserve state decoder and closed-protocol certificate builder -/
-
-/-- Paired encoding of `PPTParam n` and a machine state `S`. -/
-noncomputable abbrev encParamState {S : Type} (n : ℕ) (encS : S ↪ List Bool) :
-    PPTParam n × S ↪ List Bool :=
-  encProd (encPPTParam n) encS
-
-/-- Prepend a framed unary reserve potential `reserve s` to an encoded state `encS s`. -/
-@[expose] def encWithReserve {S : Type} (encS : S ↪ List Bool) (reserve : S → ℕ) :
-    S ↪ List Bool where
-  toFun s := encProd encUnary encS (reserve s, s)
-  inj' _ _ h := congrArg Prod.snd ((encProd encUnary encS).injective h)
-
-/-- Exact encoded length of `encWithReserve encS reserve s`. -/
-theorem length_encWithReserve {S : Type} (encS : S ↪ List Bool) (reserve : S → ℕ) (s : S) :
-    (encWithReserve encS reserve s).length = 2 * reserve s + (encS s).length + 1 := by
-  change (encProd encUnary encS (reserve s, s)).length = _
-  enc_len
-
-/-- Attaching a polynomial-time unary reserve to an encoded state is polynomial-time. -/
-theorem computable_to_encWithReserve {S : Type} {encS : S ↪ List Bool} {reserve : S → ℕ}
-    (hres : ComputableInPolyTime reserve encS encUnary) :
-    ComputableInPolyTime id encS (encWithReserve encS reserve) :=
-  (hres.prod ComputableInPolyTime.id').of_enc_eq fun _ => rfl
-
-/-- Dropping the unary reserve prefix from `encWithReserve` is polynomial-time. -/
-theorem computable_of_encWithReserve {S : Type} (encS : S ↪ List Bool) (reserve : S → ℕ) :
-    ComputableInPolyTime id (encWithReserve encS reserve) encS :=
-  (ComputableInPolyTime.snd encUnary encS).comp
-    (ComputableInPolyTime.of_eq (f := fun s : S => (reserve s, s)) fun _ => rfl)
-
-/-- Total polynomial-time decoder for `encWithReserve encS reserve`, discarding the prefix word and
-decoding the trailing state with `dS`. -/
-@[expose] def decWithReserve {S : Type} {encS : S ↪ List Bool} (dS : Decoder encS)
-    (reserve : S → ℕ) (hres : ComputableInPolyTime reserve encS encUnary) :
-    Decoder (encWithReserve encS reserve) where
-  decode w := dS.decode (dropDelimited w)
-  decode_enc s := by
-    change dS.decode (dropDelimited (encProd encUnary encS (reserve s, s))) = s
-    rw [encProd_apply, dropDelimited_delimit_append, dS.decode_enc]
-  computable := by
-    have hdrop : ComputableInPolyTime dropDelimited encBits encBits := by realize_ppt
-    exact ((computable_to_encWithReserve hres).comp
-      (dS.computableInPolyTime.comp hdrop)).exists_degree
-
-/-- Lift an oracle-PPT handler over `encS` to `encWithReserve encS reserve` and raw
-`encHandlerCall` wire words. -/
-theorem ofReserve_branch {n : ℕ} {ιI S Q R ch : Type} {I : ιI → Type} {iI : WordInterface I}
-    [Finite ch] {encS : S ↪ List Bool} (dS : Decoder encS) (reserve : S → ℕ)
-    (hres : ComputableInPolyTime reserve encS encUnary) (port : WordPort Q R)
-    {f : (PPTParam n × S) × Q → FunctionOracleComp iI.Channel (R × S)}
-    (hf : IsOraclePPTOn (encProd (encParamState n encS) port.query)
-      (encProd port.reply encS) f) :
-    IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite ch) encBits)
-      (encProd encBits encBits) fun x =>
-        let (p, (_, w), sw) := x
-        (fun r => (port.reply r.1, encWithReserve encS reserve r.2)) <$>
-          f ((p, (decWithReserve dS reserve hres).decode sw), port.queryDecoder.decode w) := by
-  let eR := encWithReserve encS reserve
-  have hpre : ComputableInPolyTime id
-      (encProd (encParamState n eR) port.query) (encProd (encParamState n encS) port.query) :=
-    (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod
-      ((computable_of_encWithReserve encS reserve).comp
-        ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))).prod (.snd _ _)
-  have hpost : ComputableInPolyTime id (encProd port.reply encS) (encProd port.reply eR) :=
-    (ComputableInPolyTime.fst _ _).prod ((computable_to_encWithReserve hres).comp (.snd _ _))
-  have hfR : IsOraclePPTOn (encProd (encParamState n eR) port.query) (encProd port.reply eR) f :=
-    ((hf.preprocess hpre).map hpost).of_eq fun _ => by simp
-  exact (PPTCertificate.ofDecoder_branch (iI := iI)
-    (decWithReserve dS reserve hres) port hfR).of_eq fun ⟨_, ⟨_, _⟩, _⟩ => rfl
-
-/-- Build `Protocol.IsPPT` for a closed `ProbComp`-stepped protocol whose state admits a total
-decoder `dS` and a polynomial-time unary reserve `reserve` keeping additive growth bounded by
-`a * |query| + b p`. -/
-theorem protocol_isPPT_of_reserve {n : ℕ} {S In Out NetQ NetR : Type}
-    {encS : S ↪ List Bool} (dS : Decoder encS) (reserve : S → ℕ)
-    (hres : ComputableInPolyTime reserve encS encUnary)
-    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
-    (init : ℕ → Finset (Fin n) → S)
-    (partyStep : ℕ → Finset (Fin n) → Fin n × In → S → ProbComp (Option Out × S))
-    (netStep : ℕ → Finset (Fin n) → NetQ → S → ProbComp (NetR × S))
-    (hinit : ComputableInPolyTime (fun p : PPTParam n => init p.secParam p.corrupted)
-      (encPPTParam n) encS)
-    (hp : IsPPTOn (encProd (encParamState n encS) party.query) (encProd party.reply encS)
-      fun x => partyStep x.1.1.secParam x.1.1.corrupted x.2 x.1.2)
-    (hn : IsPPTOn (encProd (encParamState n encS) net.query) (encProd net.reply encS)
-      fun x => netStep x.1.1.secParam x.1.1.corrupted x.2 x.1.2)
-    (a : ℕ) (b : PPTParam n → ℕ) (hb : PolyBounded (fun p => (encPPTParam n p).length) b)
-    (hpLen : ∀ (p : PPTParam n) q s y,
-      y ∈ (partyStep p.secParam p.corrupted q s).eval.support →
-      (encWithReserve encS reserve y.2).length ≤
-        (encWithReserve encS reserve s).length + (a * (party.query q).length + b p))
-    (hnLen : ∀ (p : PPTParam n) q s y,
-      y ∈ (netStep p.secParam p.corrupted q s).eval.support →
-      (encWithReserve encS reserve y.2).length ≤
-        (encWithReserve encS reserve s).length + (a * (net.query q).length + b p)) :
-    Protocol.IsPPT (fun κ C =>
-      { State := S
-        init := pure (init κ C)
-        handle := fun q s => match q with
-          | .inl pq => ProbOracleComp.sample (partyStep κ C pq s)
-          | .inr nq => ProbOracleComp.sample (netStep κ C nq s) }) party net := by
-  let dR := decWithReserve dS reserve hres
-  let iE := WordInterface.protocol party net
-  let M : Protocol n In Out NetQ NetR := fun κ C =>
-    ⟨S, pure (init κ C), fun q s => match q with
-      | .inl pq => ProbOracleComp.sample (partyStep κ C pq s)
-      | .inr nq => ProbOracleComp.sample (netStep κ C nq s)⟩
-  have htag : ComputableInPolyTime
-      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-        let (_, (c, _), _) := x
-        c)
-      (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) (encFinite iE.Channel) := by
-    unfold encHandlerCall
-    realize_ppt
-  refine ⟨{
-    codec := fun _ _ => WordCodec.ofDecoder dR
-    init := (((computable_to_encWithReserve hres).comp hinit).encoding_comp.isPPTOn).congr
-      fun _ => by simp
-    normalize := WordCodec.computable_normalize_ofDecoder dR
-    growth := fun p w => a * ((party.query (party.queryDecoder.decode w)).length +
-      (net.query (net.queryDecoder.decode w)).length) + b p
-    growth_poly := ((PolyBounded.const a).mul
-      ((party.polyBounded_decodeQuery (encPPTParam n)).add
-        (net.polyBounded_decodeQuery (encPPTParam n)))).add
-      (hb.comp (g := Prod.fst)
-        (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length)
-    handle := by
-      refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinite iE.Channel)
-        (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-          let (_, (c, _), _) := x
-          c)
-        (branch := fun c x =>
-          let (p, (_, w), sw) := x
-          wordHandle M WordInterface.empty iE (fun _ _ => WordCodec.ofDecoder dR) p (c, w) sw)
-        htag ?_).of_eq fun ⟨_, ⟨_, _⟩, _⟩ => rfl
-      rintro (⟨⟩ | ⟨⟩)
-      · exact (ofReserve_branch (iI := WordInterface.empty) dS reserve hres party
-          (WordInterface.empty.isOraclePPTOn_lowerWith_sample (lim := fun x => x.1.1.replyBound)
-            hp)).congr fun ⟨_, ⟨_, _⟩, _⟩ _ _ _ => rfl
-      · exact (ofReserve_branch (iI := WordInterface.empty) dS reserve hres net
-          (WordInterface.empty.isOraclePPTOn_lowerWith_sample (lim := fun x => x.1.1.replyBound)
-            hn)).congr fun ⟨_, ⟨_, _⟩, _⟩ _ _ _ => rfl
-    preserve := fun p req s res hres' => by
-      dsimp only [wordHandle] at hres'
-      rw [dR.decode_enc, OracleComp.mem_supportWith_map_iff] at hres'
-      obtain ⟨y, hy, rfl⟩ := hres'
-      rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-      · refine (hpLen p _ s y (mem_support_of_lowerWith_sample hy)).trans ?_
-        dsimp only [WordInterface.net]
-        rw [Nat.mul_add]
-        omega
-      · refine (hnLen p _ s y (mem_support_of_lowerWith_sample hy)).trans ?_
-        dsimp only [WordInterface.net]
-        rw [Nat.mul_add]
-        omega }⟩
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
 

@@ -7,11 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealGrowth
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealClean
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealGrowth
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiNetCases
 import CslibFrontier.Tactic.RealizePPT
 
@@ -28,16 +31,6 @@ Library infrastructure (no cited result) for this library's word-port UC model.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.computable_realReserve`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.computable_cleanRealLocalState`: polynomial-time reserve
-  and state sanitization.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isPPTOn_fpakeOnBackdoor`: strict-PPT certificate for
-  `fpakeOnBackdoor (sampleKeyBundle keyLen kcLen)` assuming only unary polynomial-time `keyLen` and
-  `kcLen`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isPPTOn_realLocalCleanParty`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isPPTOn_realLocalCleanOuterNet`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isPPTOn_realLocalCleanNet`: strict-PPT certificates for the
-  party, outer-network, and composed-network transitions.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeLocalClean_isPPT`: strict-PPT certificate for
   `pakeToApakeLocalClean`.
 
@@ -56,8 +49,7 @@ open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
 
-/-- Paired encoding of `PPTParam 2` and `RealLocalState`. -/
-noncomputable abbrev encRealParamState : PPTParam 2 × RealLocalState ↪ List Bool :=
+private noncomputable abbrev encRealParamState : PPTParam 2 × RealLocalState ↪ List Bool :=
   encParamState 2 encRealLocalState
 
 section PolyTime
@@ -414,8 +406,7 @@ private theorem cpt_rl_to {f : α → RealLocalState}
 
 /-! ### 2. Reserve, sanitization, and `fpakeOnBackdoor` -/
 
-/-- `realReserve` is computable in polynomial time in unary on `encRealLocalState`. -/
-theorem computable_realReserve :
+private theorem computable_realReserve :
     ComputableInPolyTime realReserve encRealLocalState encUnary := by
   have hm1 : ComputableInPolyTime (fun xs : List (APAKEUserId × APAKEPendingReg) =>
       xs.map fun e => if e.2.delivered then 0 else e.2.password.length)
@@ -430,8 +421,7 @@ theorem computable_realReserve :
   exact ((ComputableInPolyTime.const 8).unary_mul' hs1).unary_add'
     ((ComputableInPolyTime.const 8).unary_mul' hs2)
 
-/-- `cleanRealLocalState` is computable in polynomial time under `PAKEtoAPAKEParamsEfficient`. -/
-theorem computable_cleanRealLocalState {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem computable_cleanRealLocalState {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hP : PAKEtoAPAKEParamsEfficient saltLen outLen keyLen kcLen) :
     ComputableInPolyTime
       (fun p : ℕ × RealLocalState => cleanRealLocalState saltLen outLen keyLen kcLen p.1 p.2)
@@ -491,9 +481,7 @@ theorem computable_cleanRealLocalState {saltLen outLen keyLen kcLen : ℕ → �
       (cpt_pr_servers hpr) (cpt_pr_clients hpr))
     (cpt_pk_mk hκ (cpt_pk_c0 hpk) (cpt_pk_c1 hpk) hps) hro
 
-/-- `fpakeOnBackdoor (sampleKeyBundle keyLen kcLen)` is uniform strict PPT whenever `keyLen` and
-`kcLen` are unary polynomial-time. -/
-theorem isPPTOn_fpakeOnBackdoor {keyLen kcLen : ℕ → ℕ}
+private theorem isPPTOn_fpakeOnBackdoor {keyLen kcLen : ℕ → ℕ}
     (hKey : ComputableInPolyTime keyLen encUnary encUnary)
     (hKc : ComputableInPolyTime kcLen encUnary encUnary) :
     IsPPTOn (encProd encPAKEState pakeBundleBackPort.query)
@@ -502,8 +490,12 @@ theorem isPPTOn_fpakeOnBackdoor {keyLen kcLen : ℕ → ℕ}
   have hsv : ComputableInPolyTime (PAKEState.sessionViews (Key := PAKEKeyBundle))
       encPAKEState encPAKESessionViews :=
     (ComputableInPolyTime.map (by realize_ppt)).comp (cpt_pk_sessions .id')
-  refine isPPTOn_transport_snd pakeBackQBundleEquiv ?_
-  repeat' apply isPPTOn_sum_snd
+  apply IsOraclePPTOn.isPPTOn
+  refine (fun {eb'} => IsOraclePPTOn.transport_snd
+    (eb := pakeBackQBundleEquiv.toEmbedding.trans eb') (eb' := eb')
+    pakeBackQBundleEquiv (.of_eq fun _ => rfl)) ?_
+  repeat' apply IsOraclePPTOn.of_sum_snd
+  all_goals refine IsPPTOn.isOraclePPTOn ?_
   on_goal 4 =>
     let E := encProd encPAKEState (encProd encPAKESessionId (encProd encParty2 encOptBundle))
     refine (IsPPTOn.optionElim (encIn := E) (encA := encPAKEPartyRecord)
@@ -565,9 +557,7 @@ private theorem isPPTOn_roMemo {outLen : ℕ → ℕ}
       (fun x => memoize (fun _ => BitString.uniformBits (outLen (κ x))) (hq x) (ro x)) :=
   IsPPTOn.memoize (hOut.comp hκ).uniformBits hhq hro
 
-/-- `realLocalCleanParty` is uniform strict PPT whenever `saltLen` and `outLen` are unary
-polynomial-time. -/
-theorem isPPTOn_realLocalCleanParty (allowEnvCompromise : Bool) {saltLen outLen : ℕ → ℕ}
+private theorem isPPTOn_realLocalCleanParty (allowEnvCompromise : Bool) {saltLen outLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsPPTOn (encProd encRealParamState apakePartyPort.query)
@@ -589,8 +579,11 @@ theorem isPPTOn_realLocalCleanParty (allowEnvCompromise : Bool) {saltLen outLen 
   refine IsPPTOn.ite
     (computable_finset_mem (by realize_ppt) (by realize_ppt))
     (ComputableInPolyTime.isPPTOn (by realize_ppt)) ?_
-  refine isPPTOn_transport_snd apakeInputEquiv ?_
-  repeat' apply isPPTOn_sum_snd
+  apply IsOraclePPTOn.isPPTOn
+  refine (fun {eb'} => IsOraclePPTOn.transport_snd (eb := apakeInputEquiv.toEmbedding.trans eb')
+    (eb' := eb') apakeInputEquiv (.of_eq fun _ => rfl)) ?_
+  repeat' apply IsOraclePPTOn.of_sum_snd
+  all_goals refine IsPPTOn.isOraclePPTOn ?_
   on_goal 1 =>
     dsimp only [apakeInputEquiv, Equiv.coe_fn_symm_mk]
     refine IsPPTOn.ite (by realize_ppt) ?_ (ComputableInPolyTime.isPPTOn (by realize_ppt))
@@ -620,9 +613,7 @@ theorem isPPTOn_realLocalCleanParty (allowEnvCompromise : Bool) {saltLen outLen 
     dsimp only [apakeInputEquiv, Equiv.coe_fn_symm_mk]
     realize_ppt
 
-/-- `realLocalCleanOuterNet` is uniform strict PPT whenever `saltLen`, `outLen`, and `keyLen` are
-unary polynomial-time. -/
-theorem isPPTOn_realLocalCleanOuterNet {saltLen outLen keyLen : ℕ → ℕ}
+private theorem isPPTOn_realLocalCleanOuterNet {saltLen outLen keyLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary)
     (hKey : ComputableInPolyTime keyLen encUnary encUnary) :
@@ -630,8 +621,12 @@ theorem isPPTOn_realLocalCleanOuterNet {saltLen outLen keyLen : ℕ → ℕ}
       (encProd pakeToApakeOuterNetPort.reply encRealLocalState)
       (fun x => realLocalCleanOuterNet saltLen outLen keyLen
         x.1.1.secParam x.1.1.corrupted x.2 x.1.2) := by
-  refine isPPTOn_transport_snd pakeToApakeNetQEquiv ?_
-  repeat' apply isPPTOn_sum_snd
+  apply IsOraclePPTOn.isPPTOn
+  refine (fun {eb'} => IsOraclePPTOn.transport_snd
+    (eb := pakeToApakeNetQEquiv.toEmbedding.trans eb') (eb' := eb')
+    pakeToApakeNetQEquiv (.of_eq fun _ => rfl)) ?_
+  repeat' apply IsOraclePPTOn.of_sum_snd
+  all_goals refine IsPPTOn.isOraclePPTOn ?_
   on_goal 1 =>
     dsimp only [pakeToApakeNetQEquiv, Equiv.coe_fn_symm_mk, realLocalCleanOuterNet]
     refine IsPPTOn.ite (computable_finset_mem (by realize_ppt) (.const (encOut := encParty2) 1))
@@ -654,9 +649,8 @@ theorem isPPTOn_realLocalCleanOuterNet {saltLen outLen keyLen : ℕ → ℕ}
         cases st.proto.getPendingReg u with
         | none => rfl
         | some reg =>
-          dsimp only [Option.elim]
-          cases reg.delivered <;> simp only [Bool.false_eq_true, ↓reduceIte]
-          cases (st.proto.setPendingReg u { reg with delivered := true }).getFile u <;> rfl
+          rcases reg with ⟨pw, _ | _⟩ <;> simp only [Option.elim, Bool.false_eq_true, ↓reduceIte]
+          cases (st.proto.setPendingReg u ⟨pw, true⟩).getFile u <;> rfl
     refine IsPPTOn.cond (by realize_ppt) (ComputableInPolyTime.isPPTOn (by realize_ppt)) ?_
     refine IsPPTOn.optionElim (encA := encPwdFileEntry) (by realize_ppt) ?_
       (ComputableInPolyTime.isPPTOn (by realize_ppt))
@@ -677,11 +671,7 @@ theorem isPPTOn_realLocalCleanOuterNet {saltLen outLen keyLen : ℕ → ℕ}
             (fpakeOnInput 1 (.newSession z.2.1 m.1) z.1.2.pake).2, m.2⟩))
         (fun _ => pure (.ack false, z.1.2)))
       (ComputableInPolyTime.isPPTOn (by realize_ppt)) ?_).congr fun ⟨⟨_, st⟩, sid, _⟩ => by
-        cases st.proto.getClient sid with
-        | none => rfl
-        | some r =>
-          dsimp only [Option.elim]
-          cases r.salt <;> rfl
+        rcases st.proto.getClient sid with _ | ⟨_, _, _ | _, _⟩ <;> rfl
     refine IsPPTOn.optionElim (encA := encBits) (by realize_ppt) ?_
       (ComputableInPolyTime.isPPTOn (by realize_ppt))
     exact (isPPTOn_roMemo hOut (by realize_ppt) (by realize_ppt) (by realize_ppt)).bind_with
@@ -690,8 +680,7 @@ theorem isPPTOn_realLocalCleanOuterNet {saltLen outLen keyLen : ℕ → ℕ}
     dsimp only [pakeToApakeNetQEquiv, Equiv.coe_fn_symm_mk, realLocalCleanOuterNet]
     realize_ppt
 
-/-- `realLocalCleanNet` is uniform strict PPT under `PAKEtoAPAKEParamsEfficient`. -/
-theorem isPPTOn_realLocalCleanNet {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isPPTOn_realLocalCleanNet {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hP : PAKEtoAPAKEParamsEfficient saltLen outLen keyLen kcLen) :
     IsPPTOn (encProd encRealParamState pakeToApakeLocalNetPort.query)
       (encProd pakeToApakeLocalNetPort.reply encRealLocalState)
@@ -705,10 +694,10 @@ theorem isPPTOn_realLocalCleanNet {saltLen outLen keyLen kcLen : ℕ → ℕ}
     refine (isPPTOn_realLocalCleanOuterNet hP.saltLen_poly hP.outLen_poly hP.keyLen_poly).bind_with
       ?_
     exact ((hOutR.comp (by realize_ppt)).prod (by realize_ppt)).isPPTOn
-  · fin_cases j <;> refine IsPPTOn.isOraclePPTOn (Operation := Empty) ?_
-    · change IsPPTOn (encProdSum encRealParamState pakeBundlePartyPort.query
-        pakeBundleBackPort.query) _ _
-      refine isPPTOn_sum_snd ?_ ?_
+  · fin_cases j
+    · change IsOraclePPTOn (encProd encRealParamState
+        (encSum pakeBundlePartyPort.query pakeBundleBackPort.query)) _ _
+      refine IsOraclePPTOn.of_sum_snd (IsPPTOn.isOraclePPTOn ?_) (IsPPTOn.isOraclePPTOn ?_)
       · exact ((ComputableInPolyTime.const _).prod (by realize_ppt)).isPPTOn
       · have hpkPre : ComputableInPolyTime
             (fun x : (PPTParam 2 × RealLocalState) × PAKEBackQ PAKEKeyBundle => (x.1.2.pake, x.2))
@@ -722,8 +711,9 @@ theorem isPPTOn_realLocalCleanNet {saltLen outLen keyLen kcLen : ℕ → ℕ}
           unfold pakeBundleNetPort WordPort.sum
           realize_ppt
         exact (((hSub0.comp htag).comp (by realize_ppt)).prod (by realize_ppt)).isPPTOn
-    · change IsPPTOn (encProdSum encRealParamState froBitsPartyPort.query froBitsPort.query) _ _
-      refine isPPTOn_sum_snd ?_ ?_
+    · change IsOraclePPTOn (encProd encRealParamState
+        (encSum froBitsPartyPort.query froBitsPort.query)) _ _
+      refine IsOraclePPTOn.of_sum_snd (IsPPTOn.isOraclePPTOn ?_) (IsPPTOn.isOraclePPTOn ?_)
       · change IsPPTOn (encProd encRealParamState (encProd encParty2 encPAKEtoAPAKEHashQuery)) _ _
         refine IsPPTOn.ite (computable_finset_mem (by realize_ppt) (by realize_ppt)) ?_
           ((ComputableInPolyTime.const _).prod (by realize_ppt)).isPPTOn
@@ -758,14 +748,12 @@ theorem pakeToApakeLocalClean_isPPT (allowEnvCompromise : Bool)
   have hc (i : Fin 2) : ComputableInPolyTime (fun p : PPTParam 2 => decide (i ∈ p.corrupted))
       (encPPTParam 2) encBool :=
     computable_finset_mem (by realize_ppt) (.const (encOut := encParty2) i)
-  let b (p : PPTParam 2) : ℕ := 4 * p.secParam + 24 * saltLen p.secParam +
-    18 * outLen p.secParam + 8 * keyLen p.secParam + 12 * kcLen p.secParam + 100
-  have hbC : ComputableInPolyTime b (encPPTParam 2) encUnary := by
-    have ⟨h1, h2, h3, h4⟩ := hP
-    realize_ppt [b]
-  have hb : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) b := by
-    simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
-      hbC.polyBounded_length
+  let bf (κ : ℕ) : ℕ :=
+    4 * κ + 24 * saltLen κ + 18 * outLen κ + 8 * keyLen κ + 12 * kcLen κ + 100
+  have hb : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (fun p => bf p.secParam) :=
+    polyBounded_param_of_unary (by
+      have ⟨h1, h2, h3, h4⟩ := hP
+      realize_ppt [bf])
   have hcert := protocol_isPPT_of_reserve decRealLocalState realReserve computable_realReserve
     apakePartyPort pakeToApakeLocalNetPort realLocalInit
     (fun κ C pq st => realLocalCleanParty allowEnvCompromise saltLen outLen κ C pq.1 pq.2 (cl κ st))
@@ -781,7 +769,7 @@ theorem pakeToApakeLocalClean_isPPT (allowEnvCompromise : Bool)
       have h1 := realLocalCleanParty_growth i x
         (cleanRealLocalState_inv saltLen outLen keyLen kcLen p.secParam st) hy
       have h2 := length_cleanRealLocalState_le saltLen outLen keyLen kcLen p.secParam st
-      dsimp only [realResLen, b] at h1 h2 ⊢
+      dsimp only [realResLen, bf] at h1 h2 ⊢
       omega)
     (fun p q st y hy => by
       have hinv := cleanRealLocalState_inv saltLen outLen keyLen kcLen p.secParam st
@@ -793,12 +781,12 @@ theorem pakeToApakeLocalClean_isPPT (allowEnvCompromise : Bool)
         rcases hy with ⟨z, hz, rfl⟩
         have h1 := realLocalCleanOuterNet_growth nq hinv hz
         have hql := length_localNet_query_outer nq
-        dsimp only [realResLen, b] at h1 h2 ⊢
+        dsimp only [realResLen, bf] at h1 h2 ⊢
         omega
       | sub j sq =>
         have h1 := realLocalCleanSub_growth j sq hinv hy
         have hql := length_localNet_query_sub_ge j sq
-        dsimp only [realResLen, b] at h1 h2 ⊢
+        dsimp only [realResLen, bf] at h1 h2 ⊢
         omega)
   refine Eq.mp (congrArg (fun π => Protocol.IsPPT π apakePartyPort pakeToApakeLocalNetPort) ?_)
     hcert

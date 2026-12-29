@@ -7,11 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimPolyTime
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimClean
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimGrowth
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.SimPolyTime
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiNetCases
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
@@ -30,19 +32,6 @@ Library infrastructure (no cited result) for this library's word-port UC model.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simDeliverServerConfirm`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simDeliverClientConfirm`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simHandleOuterNet`: lowered strict oracle-PPT
-  certificates for the outer-network simulator handler.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simTestPwd_server`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simTestPwd_client`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simTestPwd`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simNewKey`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simHandlePakeBackdoor`: lowered strict
-  oracle-PPT certificates for the `fpakeBundle`-backdoor simulator handler.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_simEvalLocalRO`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isOraclePPTOn_pakeToApakeSim_handle`: lowered strict
-  oracle-PPT certificates for the local-RO handler and combined simulator activation.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeSimClean_isPPT`: strict-PPT certificate for
   `pakeToApakeSimClean` under `PAKEtoAPAKEParamsEfficient`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isPPT_compSim_pakeToApakeSimClean`: strict-PPT closure of
@@ -63,21 +52,17 @@ open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
 
-/-- Paired encoding of `(lim, state)` and `(sid, bits)` for simulator handler branches. -/
-abbrev encSimSidBitsArg :
+private abbrev encSimSidBitsArg :
     (ℕ × PAKEtoAPAKESimState) × (PAKESessionId × List Bool) ↪ List Bool :=
   encProd encLimSimState (encProd encPAKESessionId encBits)
 
-/-- Paired encoding of an outer-network reply and updated `PAKEtoAPAKESimState`. -/
-abbrev encSimOuterOut : PAKEtoAPAKENetR × PAKEtoAPAKESimState ↪ List Bool :=
+private abbrev encSimOuterOut : PAKEtoAPAKENetR × PAKEtoAPAKESimState ↪ List Bool :=
   encProd pakeToApakeOuterNetPort.reply encSimState
 
-/-- Paired encoding of a `PAKEBackR` reply and updated `PAKEtoAPAKESimState`. -/
-abbrev encSimPakeOut : PAKEBackR × PAKEtoAPAKESimState ↪ List Bool :=
+private abbrev encSimPakeOut : PAKEBackR × PAKEtoAPAKESimState ↪ List Bool :=
   encProd pakeBundleBackPort.reply encSimState
 
-/-- Paired encoding of `(lim, state)` and a `PAKEBackQ.testPwd` payload. -/
-abbrev encSimTestPwdArg :
+private abbrev encSimTestPwdArg :
     (ℕ × PAKEtoAPAKESimState) × (PAKESessionId × Fin 2 × List Bool) ↪ List Bool :=
   encProd encLimSimState (encProd encPAKESessionId (encProd encParty2 encBits))
 
@@ -96,8 +81,7 @@ private theorem isOraclePPTOn_transport_snd_eq {Op α β β' γ : Type} [Decidab
 
 /-! ### 1. Lowered outer-network handler -/
 
-/-- Lowered `simHandleOuterNet` on `.deliverServerConfirm` is uniform strict oracle PPT. -/
-theorem isOraclePPTOn_simDeliverServerConfirm {saltLen outLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simDeliverServerConfirm {saltLen outLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn encSimSidBitsArg encSimOuterOut fun x =>
@@ -162,8 +146,7 @@ theorem isOraclePPTOn_simDeliverServerConfirm {saltLen outLen : ℕ → ℕ}
       (isOraclePPTOn_queryIdealBackdoor (by realize_ppt) (by realize_ppt))
       (apakeIdealNetPort.lowerWith_pure (by realize_ppt))
 
-/-- Lowered `simHandleOuterNet` on `.deliverClientConfirm` is uniform strict oracle PPT. -/
-theorem isOraclePPTOn_simDeliverClientConfirm {saltLen outLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simDeliverClientConfirm {saltLen outLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn encSimSidBitsArg encSimOuterOut fun x =>
@@ -229,15 +212,14 @@ theorem isOraclePPTOn_simDeliverClientConfirm {saltLen outLen : ℕ → ℕ}
     (isOraclePPTOn_queryIdealBackdoor (by realize_ppt) (by realize_ppt))
     (apakeIdealNetPort.lowerWith_pure (by realize_ppt))
 
-/-- Lowered `simHandleOuterNet` is uniform strict oracle PPT over `apakeIdealNetPort`. -/
-theorem isOraclePPTOn_simHandleOuterNet {saltLen outLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simHandleOuterNet {saltLen outLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn (encProd encLimSimState pakeToApakeOuterNetPort.query) encSimOuterOut fun x =>
       ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) x.1.1
         (simHandleOuterNet saltLen outLen (fun q => ProbOracleComp.query q) x.2 x.1.2) := by
   refine isOraclePPTOn_transport_snd_eq pakeToApakeNetQEquiv ?_
-  repeat' apply isOraclePPTOn_sum_snd
+  repeat' apply IsOraclePPTOn.of_sum_snd
   · exact apakeIdealNetPort.lowerWith_cond (by realize_ppt)
       (apakeIdealNetPort.lowerWith_pure (by realize_ppt))
       (apakeIdealNetPort.lowerWith_bind
@@ -361,9 +343,7 @@ private theorem isOraclePPTOn_runTestPwd {α : Type} (ea : α ↪ List Bool) (p 
         refine congrArg (ProbOracleComp.lowerWith _ _) (congrArg _ (funext fun br => ?_))
         cases br with | none => rfl | some r => cases r <;> rfl
 
-/-- Lowered `simHandlePakeBackdoor` on server-side `.testPwd sid 0 rwGuess` is uniform strict oracle
-PPT. -/
-theorem isOraclePPTOn_simTestPwd_server {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simTestPwd_server {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn encSimSidBitsArg encSimPakeOut fun x =>
@@ -394,9 +374,7 @@ theorem isOraclePPTOn_simTestPwd_server {saltLen outLen keyLen kcLen : ℕ → �
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
-/-- Lowered `simHandlePakeBackdoor` on client-side `.testPwd sid 1 rwGuess` is uniform strict oracle
-PPT. -/
-theorem isOraclePPTOn_simTestPwd_client {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simTestPwd_client {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn encSimSidBitsArg encSimPakeOut fun x =>
@@ -464,8 +442,7 @@ theorem isOraclePPTOn_simTestPwd_client {saltLen outLen keyLen kcLen : ℕ → �
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt) (by realize_ppt))
 
-/-- Lowered `simHandlePakeBackdoor` on `.testPwd` is uniform strict oracle PPT. -/
-theorem isOraclePPTOn_simTestPwd {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simTestPwd {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn encSimTestPwdArg encSimPakeOut fun x =>
@@ -488,8 +465,7 @@ theorem isOraclePPTOn_simTestPwd {saltLen outLen keyLen kcLen : ℕ → ℕ}
       hpre)).of_eq fun ⟨_, _, p, _⟩ => by
     fin_cases p <;> rfl
 
-/-- Lowered `simHandlePakeBackdoor` on `.newKey` is uniform strict oracle PPT. -/
-theorem isOraclePPTOn_simNewKey {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simNewKey {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hP : PAKEtoAPAKEParamsEfficient saltLen outLen keyLen kcLen) :
     IsOraclePPTOn
       (encProd encLimSimState (encProd encPAKESessionId (encProd encParty2 encOptBundle)))
@@ -559,8 +535,7 @@ theorem isOraclePPTOn_simNewKey {saltLen outLen keyLen kcLen : ℕ → ℕ}
       (apakeIdealNetPort.lowerWith_bind (hpick (by realize_ppt) (by realize_ppt) (by realize_ppt))
         (apakeIdealNetPort.lowerWith_pure (by realize_ppt [kd])))
 
-/-- Lowered `simHandlePakeBackdoor` (with `findHashPreimage`) is uniform strict oracle PPT. -/
-theorem isOraclePPTOn_simHandlePakeBackdoor {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simHandlePakeBackdoor {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hP : PAKEtoAPAKEParamsEfficient saltLen outLen keyLen kcLen) :
     IsOraclePPTOn (encProd encLimSimState pakeBundleBackPort.query) encSimPakeOut fun x =>
       ProbOracleComp.lowerWith (WordInterface.net apakeIdealNetPort) x.1.1
@@ -568,7 +543,7 @@ theorem isOraclePPTOn_simHandlePakeBackdoor {saltLen outLen keyLen kcLen : ℕ �
           (fun uid salt rwGuess st => pure (findHashPreimage uid salt rwGuess st.roCache))
           x.2 x.1.2) := by
   refine isOraclePPTOn_transport_snd_eq pakeBackQBundleEquiv ?_
-  repeat' apply isOraclePPTOn_sum_snd
+  repeat' apply IsOraclePPTOn.of_sum_snd
   · have hviews : ComputableInPolyTime
         (fun s : PAKEtoAPAKESimState => s.pakeOrder.map fun k => (k, s.pakeViewOf k))
         encSimState encPAKESessionViews :=
@@ -598,8 +573,7 @@ theorem isOraclePPTOn_simHandlePakeBackdoor {saltLen outLen keyLen kcLen : ℕ �
   · exact isOraclePPTOn_simTestPwd hP.saltLen_poly hP.outLen_poly
   · exact isOraclePPTOn_simNewKey hP
 
-/-- Lowered `simEvalLocalRO` is uniform strict oracle PPT over `apakeIdealNetPort`. -/
-theorem isOraclePPTOn_simEvalLocalRO {saltLen outLen : ℕ → ℕ}
+private theorem isOraclePPTOn_simEvalLocalRO {saltLen outLen : ℕ → ℕ}
     (hSalt : ComputableInPolyTime saltLen encUnary encUnary)
     (hOut : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn (encProd encLimSimState encPAKEtoAPAKEHashQuery)
@@ -668,9 +642,7 @@ theorem isOraclePPTOn_simEvalLocalRO {saltLen outLen : ℕ → ℕ}
 
 /-! ### 3. Full simulator certificate and steady composition -/
 
-/-- Lowered single activation of `pakeToApakeSim` is uniform strict oracle PPT over
-`apakeIdealNetPort` on `encParamState 2 encSimState`. -/
-theorem isOraclePPTOn_pakeToApakeSim_handle {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem isOraclePPTOn_pakeToApakeSim_handle {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hP : PAKEtoAPAKEParamsEfficient saltLen outLen keyLen kcLen) :
     IsOraclePPTOn (encProd (encParamState 2 encSimState) pakeToApakeRealNetPort.query)
       (encProd pakeToApakeRealNetPort.reply encSimState) fun x =>
@@ -689,9 +661,9 @@ theorem isOraclePPTOn_pakeToApakeSim_handle {saltLen outLen keyLen kcLen : ℕ �
       (encProd (encParamState 2 encSimState) eQ) (encProd encLimSimState eQ) :=
     fun _ => by realize_ppt
   have hro := isOraclePPTOn_simEvalLocalRO hP.saltLen_poly hP.outLen_poly
-  change IsOraclePPTOn (encProdSum (encParamState 2 encSimState) apakePartyPort.query
-    pakeToApakeLocalNetPort.query) _ _
-  refine isOraclePPTOn_sum_snd
+  change IsOraclePPTOn (encProd (encParamState 2 encSimState)
+    (encSum apakePartyPort.query pakeToApakeLocalNetPort.query)) _ _
+  refine IsOraclePPTOn.of_sum_snd
     (apakeIdealNetPort.lowerWith_pure ((ComputableInPolyTime.const _).prod (by realize_ppt))) ?_
   refine isOraclePPTOn_of_hetMultiNet_snd ?_ fun j => ?_
   · exact apakeIdealNetPort.lowerWith_bind
@@ -699,18 +671,18 @@ theorem isOraclePPTOn_pakeToApakeSim_handle {saltLen outLen keyLen kcLen : ℕ �
       (apakeIdealNetPort.lowerWith_pure
         (((hInr.comp hOutR).comp (by realize_ppt)).prod (by realize_ppt)))
   · fin_cases j
-    · change IsOraclePPTOn (encProdSum (encParamState 2 encSimState) pakeBundlePartyPort.query
-        pakeBundleBackPort.query) _ _
-      refine isOraclePPTOn_sum_snd
+    · change IsOraclePPTOn (encProd (encParamState 2 encSimState)
+        (encSum pakeBundlePartyPort.query pakeBundleBackPort.query)) _ _
+      refine IsOraclePPTOn.of_sum_snd
         (apakeIdealNetPort.lowerWith_pure ((ComputableInPolyTime.const _).prod (by realize_ppt))) ?_
       have htag := hInrOf pakeBundlePartyPort.reply pakeBundleBackPort.reply
       exact apakeIdealNetPort.lowerWith_bind
         ((isOraclePPTOn_simHandlePakeBackdoor hP).preprocess (hls _))
         (apakeIdealNetPort.lowerWith_pure
           (((hInr.comp (hSub0.comp htag)).comp (by realize_ppt)).prod (by realize_ppt)))
-    · change IsOraclePPTOn (encProdSum (encParamState 2 encSimState) froBitsPartyPort.query
-        froBitsPort.query) _ _
-      refine isOraclePPTOn_sum_snd ?_ ?_
+    · change IsOraclePPTOn (encProd (encParamState 2 encSimState)
+        (encSum froBitsPartyPort.query froBitsPort.query)) _ _
+      refine IsOraclePPTOn.of_sum_snd ?_ ?_
       · change IsOraclePPTOn
           (encProd (encParamState 2 encSimState) (encProd encParty2 encPAKEtoAPAKEHashQuery)) _ _
         refine apakeIdealNetPort.lowerWith_ite

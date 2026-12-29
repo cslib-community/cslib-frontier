@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.RealClean
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.WordPorts
+public import CslibFrontier.Crypto.Protocols.UC.PPT.ReserveCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.PortBounds
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 
@@ -32,26 +35,21 @@ Library infrastructure (no cited result) for this library's word-port UC model.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.encProtoState`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.decProtoState`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.encPAKEState`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.decPAKEState`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.encRealLocalState`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.decRealLocalState`: framed binary encodings and total
-  decoders for `PAKEtoAPAKEState`, `PAKEState PAKEKeyBundle`, and `RealLocalState`.
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.decRealLocalState`: framed binary encodings for
+  `PAKEtoAPAKEState`, `PAKEState PAKEKeyBundle`, and `RealLocalState`, and the total decoder for
+  `RealLocalState`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realReserve`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realResLen`: unary reserve potential and reserve-encoded
   bit length of `RealLocalState`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_encRealLocalState`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_cleanRealLocalState_le`: exact length and
-  sanitization growth bound (`≤ + 4 * κ`).
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.length_cleanRealLocalState_le`: sanitization growth bound
+  (`≤ + 4 * κ`).
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanParty_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanOuterNet_deliverRegister_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanOuterNet_deliverSalt_growth`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanOuterNet_growth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fpakeOnBackdoor_length_growth`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalCleanSub_growth`: additive reserve-encoded
   state-growth bounds for every transition of `pakeToApakeLocalClean`.
 
@@ -69,7 +67,8 @@ open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (assocWeightSum)
+open Cslib.ForMathlib.List (assocWeightSum assocWeightSum_upsertAssoc_of_none
+  assocWeightSum_upsertAssoc_of_some)
 
 /-! ### 1. State encodings, total decoders, and unary reserve -/
 
@@ -81,8 +80,7 @@ open Cslib.ForMathlib.List (assocWeightSum)
 abbrev encPwdFileEntry : PwdFileEntry ↪ List Bool :=
   pwdFileEntryEquiv.toEmbedding.trans (encProd encBits (encProd encBits encBool))
 
-/-- Total decoder for `encPwdFileEntry`. -/
-@[expose] def decPwdFileEntry : Decoder encPwdFileEntry :=
+private def decPwdFileEntry : Decoder encPwdFileEntry :=
   (Decoder.bits.pair (Decoder.bits.pair Decoder.bool)).mapEquiv pwdFileEntryEquiv
 
 /-- Equivalence unpacking `ServerSessionRec` into `(uid, salt, outcome)`. -/
@@ -95,8 +93,7 @@ abbrev encServerSessionRec : ServerSessionRec ↪ List Bool :=
   serverSessionRecEquiv.toEmbedding.trans
     (encProd encAPAKEUserId (encProd encBits (encSilentOption encAPAKEOutputBits)))
 
-/-- Total decoder for `encServerSessionRec`. -/
-@[expose] def decServerSessionRec : Decoder encServerSessionRec :=
+private def decServerSessionRec : Decoder encServerSessionRec :=
   (decAPAKEUserId.pair (Decoder.bits.pair (Decoder.option decAPAKEOutputBits))).mapEquiv
     serverSessionRecEquiv
 
@@ -112,8 +109,7 @@ abbrev encClientSessionRec : ClientSessionRec ↪ List Bool :=
     (encProd encAPAKEUserId (encProd encBits
       (encProd encOptBits (encSilentOption encAPAKEOutputBits))))
 
-/-- Total decoder for `encClientSessionRec`. -/
-@[expose] def decClientSessionRec : Decoder encClientSessionRec :=
+private def decClientSessionRec : Decoder encClientSessionRec :=
   (decAPAKEUserId.pair (Decoder.bits.pair
     ((Decoder.option Decoder.bits).pair (Decoder.option decAPAKEOutputBits)))).mapEquiv
     clientSessionRecEquiv
@@ -130,19 +126,21 @@ abbrev encProtoServers : List (PAKESessionId × ServerSessionRec) ↪ List Bool 
 abbrev encProtoClients : List (PAKESessionId × ClientSessionRec) ↪ List Bool :=
   encList (encProd encPAKESessionId encClientSessionRec)
 
-/-- Tuple payload type of `PAKEtoAPAKEState`. -/
-abbrev ProtoStateTuple : Type :=
-  ℕ × Bool × Bool × List (APAKEUserId × PwdFileEntry) ×
-    List (APAKEUserId × APAKEPendingReg) ×
-    List (PAKESessionId × ServerSessionRec) ×
-    List (PAKESessionId × ClientSessionRec)
-
 /-- Equivalence unpacking `PAKEtoAPAKEState` in field order. -/
-@[expose] port_equiv protoStateEquiv : PAKEtoAPAKEState ≃ ProtoStateTuple where
+@[expose] port_equiv protoStateEquiv :
+    PAKEtoAPAKEState ≃
+      ℕ × Bool × Bool × List (APAKEUserId × PwdFileEntry) ×
+        List (APAKEUserId × APAKEPendingReg) ×
+        List (PAKESessionId × ServerSessionRec) ×
+        List (PAKESessionId × ClientSessionRec) where
   | ⟨sp, sc, cc, fs, pr, ss, cs⟩ <=> (sp, sc, cc, fs, pr, ss, cs)
 
-/-- Framed tuple encoding of `ProtoStateTuple`. -/
-abbrev encProtoStateTuple : ProtoStateTuple ↪ List Bool :=
+/-- Framed tuple encoding of the unpacked `PAKEtoAPAKEState` fields. -/
+abbrev encProtoStateTuple :
+    ℕ × Bool × Bool × List (APAKEUserId × PwdFileEntry) ×
+      List (APAKEUserId × APAKEPendingReg) ×
+      List (PAKESessionId × ServerSessionRec) ×
+      List (PAKESessionId × ClientSessionRec) ↪ List Bool :=
   encProd encUnary (encProd encBool (encProd encBool (encProd encProtoFiles
     (encProd encAPAKEPendingRegs (encProd encProtoServers encProtoClients)))))
 
@@ -150,8 +148,7 @@ abbrev encProtoStateTuple : ProtoStateTuple ↪ List Bool :=
 abbrev encProtoState : PAKEtoAPAKEState ↪ List Bool :=
   protoStateEquiv.toEmbedding.trans encProtoStateTuple
 
-/-- Total decoder for `encProtoState`. -/
-@[expose] def decProtoState : Decoder encProtoState :=
+private def decProtoState : Decoder encProtoState :=
   (Decoder.unary.pair (Decoder.bool.pair (Decoder.bool.pair
     ((Decoder.list (decAPAKEUserId.pair decPwdFileEntry)).pair
       ((Decoder.list (decAPAKEUserId.pair decAPAKEPendingReg)).pair
@@ -167,8 +164,7 @@ abbrev encProtoState : PAKEtoAPAKEState ↪ List Bool :=
 abbrev encPAKEPartyRecord : PAKEPartyRecord PAKEKeyBundle ↪ List Bool :=
   pakePartyRecordEquiv.toEmbedding.trans (encProd encBits (encProd encPAKEStatus encOptBundle))
 
-/-- Total decoder for `encPAKEPartyRecord`. -/
-@[expose] def decPAKEPartyRecord : Decoder encPAKEPartyRecord :=
+private def decPAKEPartyRecord : Decoder encPAKEPartyRecord :=
   (Decoder.bits.pair (decPAKEStatus.pair (Decoder.option decPAKEKeyBundle))).mapEquiv
     pakePartyRecordEquiv
 
@@ -176,37 +172,36 @@ abbrev encPAKEPartyRecord : PAKEPartyRecord PAKEKeyBundle ↪ List Bool :=
 abbrev encPAKESessions : List (PAKESessionKey × PAKEPartyRecord PAKEKeyBundle) ↪ List Bool :=
   encList (encProd encPAKESessionKey encPAKEPartyRecord)
 
-/-- Tuple payload type of `PAKEState PAKEKeyBundle`. -/
-abbrev PAKEStateTuple : Type :=
-  ℕ × Bool × Bool × List (PAKESessionKey × PAKEPartyRecord PAKEKeyBundle)
-
 /-- Equivalence unpacking `PAKEState PAKEKeyBundle` in field order. -/
-@[expose] port_equiv pakeStateEquiv : PAKEState PAKEKeyBundle ≃ PAKEStateTuple where
+@[expose] port_equiv pakeStateEquiv :
+    PAKEState PAKEKeyBundle ≃
+      ℕ × Bool × Bool × List (PAKESessionKey × PAKEPartyRecord PAKEKeyBundle) where
   | ⟨sp, c0, c1, ss⟩ <=> (sp, c0, c1, ss)
 
-/-- Framed tuple encoding of `PAKEStateTuple`. -/
-abbrev encPAKEStateTuple : PAKEStateTuple ↪ List Bool :=
+/-- Framed tuple encoding of the unpacked `PAKEState PAKEKeyBundle` fields. -/
+abbrev encPAKEStateTuple :
+    ℕ × Bool × Bool × List (PAKESessionKey × PAKEPartyRecord PAKEKeyBundle) ↪ List Bool :=
   encProd encUnary (encProd encBool (encProd encBool encPAKESessions))
 
 /-- Framed tuple encoding of `PAKEState PAKEKeyBundle` (`secParam` in unary). -/
 abbrev encPAKEState : PAKEState PAKEKeyBundle ↪ List Bool :=
   pakeStateEquiv.toEmbedding.trans encPAKEStateTuple
 
-/-- Total decoder for `encPAKEState`. -/
-@[expose] def decPAKEState : Decoder encPAKEState :=
+private def decPAKEState : Decoder encPAKEState :=
   (Decoder.unary.pair (Decoder.bool.pair (Decoder.bool.pair
     (Decoder.list (decPAKESessionKey.pair decPAKEPartyRecord))))).mapEquiv pakeStateEquiv
 
-/-- Tuple payload type of `RealLocalState`. -/
-abbrev RealLocalStateTuple : Type :=
-  PAKEtoAPAKEState × PAKEState PAKEKeyBundle × List (PAKEtoAPAKEHashQuery × List Bool)
-
 /-- Equivalence unpacking `RealLocalState` into `(proto, pake, ro)`. -/
-@[expose] port_equiv realLocalStateEquiv : RealLocalState ≃ RealLocalStateTuple where
+@[expose] port_equiv realLocalStateEquiv :
+    RealLocalState ≃
+      PAKEtoAPAKEState × PAKEState PAKEKeyBundle × List (PAKEtoAPAKEHashQuery × List Bool) where
   | ⟨pr, pk, ro⟩ <=> (pr, pk, ro)
 
-/-- Framed tuple encoding of `RealLocalStateTuple` (`ro` last, carrying length coefficient `1`). -/
-abbrev encRealLocalStateTuple : RealLocalStateTuple ↪ List Bool :=
+/-- Framed tuple encoding of the unpacked `RealLocalState` fields (`ro` last, carrying length
+coefficient `1`). -/
+abbrev encRealLocalStateTuple :
+    PAKEtoAPAKEState × PAKEState PAKEKeyBundle × List (PAKEtoAPAKEHashQuery × List Bool) ↪
+      List Bool :=
   encProd encProtoState (encProd encPAKEState encPAKEtoAPAKEROCache)
 
 /-- Framed tuple encoding of `RealLocalState`. -/
@@ -214,7 +209,7 @@ abbrev encRealLocalState : RealLocalState ↪ List Bool :=
   realLocalStateEquiv.toEmbedding.trans encRealLocalStateTuple
 
 /-- Total decoder for `encRealLocalState`. -/
-@[expose] def decRealLocalState : Decoder encRealLocalState :=
+def decRealLocalState : Decoder encRealLocalState :=
   (decProtoState.pair (decPAKEState.pair
     (Decoder.list (decPAKEtoAPAKEHashQuery.pair Decoder.bits)))).mapEquiv realLocalStateEquiv
 
@@ -247,8 +242,7 @@ private theorem length_encPAKEState (pk : PAKEState PAKEKeyBundle) :
   change (encPAKEStateTuple (pk.secParam, pk.corrupt0, pk.corrupt1, pk.sessions)).length = _
   enc_len
 
-/-- Exact encoded length of `encRealLocalState st`. -/
-theorem length_encRealLocalState (st : RealLocalState) :
+private theorem length_encRealLocalState (st : RealLocalState) :
     (encRealLocalState st).length =
       2 * (encProtoState st.proto).length + 2 * (encPAKEState st.pake).length +
         (encPAKEtoAPAKEROCache st.ro).length + 2 := by
@@ -422,9 +416,7 @@ private theorem real_pure_le {α : Type} {y : α × RealLocalState} {a : α} {s'
 
 /-! ### 4. Transition growth bounds -/
 
-/-- Unconditional reserve-encoded growth bound for `realLocalCleanParty` on `.register u pw`:
-deposits `16 * |pw|` into `realReserve` to pay for later `.deliverRegister u` hashing. -/
-theorem realLocalCleanParty_register_growth {allowEnvCompromise : Bool}
+private theorem realLocalCleanParty_register_growth {allowEnvCompromise : Bool}
     {saltLen outLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (i : Fin 2)
     (u : APAKEUserId) (pw : List Bool) {st : RealLocalState}
     {y : Option (APAKEOutput (List Bool)) × RealLocalState}
@@ -451,9 +443,7 @@ theorem realLocalCleanParty_register_growth {allowEnvCompromise : Bool}
     ↓reduceIte] at hl hw he ⊢
   omega
 
-/-- Unconditional reserve-encoded growth bound for `realLocalCleanParty` on
-`.clientSession sid u pw`: deposits `16 * (|u| + |pw|)` into `realReserve` for `.deliverSalt`. -/
-theorem realLocalCleanParty_clientSession_growth {allowEnvCompromise : Bool}
+private theorem realLocalCleanParty_clientSession_growth {allowEnvCompromise : Bool}
     {saltLen outLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (i : Fin 2)
     (sid : PAKESessionId) (u : APAKEUserId) (pw : List Bool) {st : RealLocalState}
     {y : Option (APAKEOutput (List Bool)) × RealLocalState}
@@ -483,9 +473,7 @@ theorem realLocalCleanParty_clientSession_growth {allowEnvCompromise : Bool}
     ↓reduceIte] at hl hw he ⊢
   omega
 
-/-- `realLocalCleanParty` on `.compromiseFile u` preserves `realResLen` exactly (unconditionally,
-since flipping `compromised : Bool` keeps `encBool` length `1`). -/
-theorem realLocalCleanParty_compromiseFile_eq {allowEnvCompromise : Bool}
+private theorem realLocalCleanParty_compromiseFile_eq {allowEnvCompromise : Bool}
     {saltLen outLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (i : Fin 2)
     (u : APAKEUserId) {st : RealLocalState}
     {y : Option (APAKEOutput (List Bool)) × RealLocalState}
@@ -580,10 +568,7 @@ theorem realLocalCleanParty_growth {allowEnvCompromise : Bool}
     dsimp only [realLocalCleanParty] at hy
     split_ifs at hy <;> exact real_pure_le hy (by omega)
 
-/-- Amortized reserve-encoded growth bound for `realLocalCleanOuterNet` on `.deliverRegister u`:
-releasing `16 * |reg.password|` pays for hashing the stored password into `ro`, leaving growth
-independent of `reg.password`. -/
-theorem realLocalCleanOuterNet_deliverRegister_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem realLocalCleanOuterNet_deliverRegister_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ : ℕ} {C : Finset (Fin 2)} (u : APAKEUserId) {st : RealLocalState}
     (hinv : RealCleanInv saltLen outLen keyLen kcLen κ st)
     {y : PAKEtoAPAKENetR × RealLocalState}
@@ -629,10 +614,7 @@ theorem realLocalCleanOuterNet_deliverRegister_growth {saltLen outLen keyLen kcL
     omega
   · exact real_pure_le hy (by omega)
 
-/-- Amortized reserve-encoded growth bound for `realLocalCleanOuterNet` on `.deliverSalt sid salt`:
-releasing `16 * (|r.uid| + |r.pw|)` pays for hashing `(r.uid, salt, r.pw)` into `ro`, leaving growth
-independent of the stored `r.uid` and `r.pw`. -/
-theorem realLocalCleanOuterNet_deliverSalt_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
+private theorem realLocalCleanOuterNet_deliverSalt_growth {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ : ℕ} {C : Finset (Fin 2)} (sid : PAKESessionId) (salt : List Bool) {st : RealLocalState}
     (hinv : RealCleanInv saltLen outLen keyLen kcLen κ st)
     {y : PAKEtoAPAKENetR × RealLocalState}
@@ -681,9 +663,8 @@ private theorem length_enc_confirmDec (tag exp key : List Bool) (L : ℕ) :
     cases hk
     exact h.2.le
 
-/-- Unconditional reserve-encoded growth bound for `realLocalCleanOuterNet` on
-`.deliverServerConfirm sid tagS`: at most `4 * keyLen κ + 8`, independent of `sid` and `tagS`. -/
-theorem realLocalCleanOuterNet_deliverServerConfirm_growth {saltLen outLen keyLen : ℕ → ℕ}
+private theorem realLocalCleanOuterNet_deliverServerConfirm_growth
+    {saltLen outLen keyLen : ℕ → ℕ}
     {κ : ℕ} {C : Finset (Fin 2)} (sid : PAKESessionId) (tagS : List Bool) {st : RealLocalState}
     {y : PAKEtoAPAKENetR × RealLocalState}
     (hy : y ∈ (realLocalCleanOuterNet saltLen outLen keyLen κ C
@@ -722,9 +703,8 @@ theorem realLocalCleanOuterNet_deliverServerConfirm_growth {saltLen outLen keyLe
     realReserve, PAKEtoAPAKEState.setClient, encProtoClients, dec] at hl hw he ⊢
   omega
 
-/-- Unconditional reserve-encoded growth bound for `realLocalCleanOuterNet` on
-`.deliverClientConfirm sid tagC`: at most `8 * keyLen κ + 16`, independent of `sid` and `tagC`. -/
-theorem realLocalCleanOuterNet_deliverClientConfirm_growth {saltLen outLen keyLen : ℕ → ℕ}
+private theorem realLocalCleanOuterNet_deliverClientConfirm_growth
+    {saltLen outLen keyLen : ℕ → ℕ}
     {κ : ℕ} {C : Finset (Fin 2)} (sid : PAKESessionId) (tagC : List Bool) {st : RealLocalState}
     {y : PAKEtoAPAKENetR × RealLocalState}
     (hy : y ∈ (realLocalCleanOuterNet saltLen outLen keyLen κ C
@@ -785,9 +765,7 @@ theorem realLocalCleanOuterNet_growth {saltLen outLen keyLen kcLen : ℕ → ℕ
     repeat' split at hy
     all_goals exact real_pure_le hy (by omega)
 
-/-- Additive encoded-length growth bound for `fpakeOnBackdoor (sampleKeyBundle keyLen kcLen)` when
-`pk.secParam = κ` and every `.fresh` session's bundle fits in `(keyLen κ, kcLen κ, kcLen κ)`. -/
-theorem fpakeOnBackdoor_length_growth {keyLen kcLen : ℕ → ℕ} {κ : ℕ}
+private theorem fpakeOnBackdoor_length_growth {keyLen kcLen : ℕ → ℕ} {κ : ℕ}
     (bq : PAKEBackQ PAKEKeyBundle) {pk : PAKEState PAKEKeyBundle} (hsp : pk.secParam = κ)
     (hps : ∀ e ∈ pk.sessions, e.2.status = .fresh → ∀ b, e.2.key = some b →
       b.key.length ≤ keyLen κ ∧ b.kcS.length ≤ kcLen κ ∧ b.kcC.length ≤ kcLen κ)
