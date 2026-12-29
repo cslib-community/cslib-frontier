@@ -25,9 +25,12 @@ check that needs a nonempty interval tests it.
 
 * `Cslib.Electrical.RatInterval`, `RatInterval.toSet`: the interval, and its set of real numbers.
 * `RatInterval.mid`, `RatInterval.rad`: its middle and half its width.
-* `RatInterval.hull`: the least interval that contains the numbers of a list.
-* `RatInterval.mulMax`, `RatInterval.mul`: the greatest product of numbers of two intervals, and the
-  interval of the products.
+* `RatInterval.hull`: the least interval that contains the numbers of a nonempty list; `[0, 0]` for
+  the empty list.
+* `RatInterval.mulMax`: the greatest of the four products of the ends of two intervals, an upper
+  bound for the products of their members.
+* `RatInterval.mul`: the least and the greatest of these four products, an interval that contains
+  the products of the members.
 * `RatInterval.between`, `RatInterval.cutsCover`: the intervals between consecutive cuts, and the
   check that increasing cuts cover an interval.
 
@@ -73,8 +76,10 @@ theorem abs_sub_mid_le {r : RatInterval} {x : ℝ} (h : x ∈ r.toSet) : |x - r.
   rw [abs_le, mid, rad]
   constructor <;> cast_linarith only [h.1, h.2]
 
-/-- The greatest product of a number of the range `v` and a number of the range `i`: the greatest
-of the four products of their ends. -/
+/-- The greatest of the four products of the ends of `v` and `i`: an upper bound for the products of
+a member of `v` and a member of `i` (`mul_le_mulMax`). If both intervals are nonempty it is the
+greatest such product. If one is reversed it has no members, and the value is only the greatest
+product of the ends. -/
 @[expose] def mulMax (v i : RatInterval) : ℚ :=
   max (max (v.lo * i.lo) (v.lo * i.hi)) (max (v.hi * i.lo) (v.hi * i.hi))
 
@@ -144,7 +149,7 @@ theorem mem_of_cutsCover {cuts : List ℚ} {lo hi x : ℚ} (h : cutsCover cuts l
   simp only [cutsCover, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
   exact ⟨⟨fun a ha => (h.1.2 a ha).trans hlo, fun b hb => hhi.trans (h.2 b hb)⟩, h.1.1.1⟩
 
-/-- The least range that contains the numbers of a list; `[0, 0]` for the empty list. -/
+/-- The least interval that contains the numbers of a nonempty list; `[0, 0]` for the empty list. -/
 @[expose] def hull (l : List ℚ) : RatInterval :=
   l.foldl (fun r y => ⟨min r.lo y, max r.hi y⟩) ⟨l.headD 0, l.headD 0⟩
 
