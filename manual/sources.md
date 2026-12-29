@@ -5680,6 +5680,18 @@ Hana Galperin and Avi Wigderson.
 *Information and Control* 56(3), 183–198, 1983 (bibliography key `GalperinWigderson1983`). https://doi.org/10.1016/S0019-9958(83)80004-7 . Bibliographic metadata only was checked; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited as background on circuit-succinct representations in [SuccinctNFA/Basic.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Basic.lean) and [SuccinctNFA/Complexity.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Complexity.lean).
 
+<a id="galvin1995"></a>
+## galvin1995
+
+Fred Galvin.
+"The List Chromatic Index of a Bipartite Multigraph."
+*Journal of Combinatorial Theory, Series B* 63(1), 153–158, 1995 (bibliography key `Galvin1995`). https://doi.org/10.1006/jctb.1995.1011 . The Volume A coordinator checked the [published PDF](https://kostochk.web.illinois.edu/math581/galvin.pdf) at Corollary 2.2 (p. 155, kernel list-coloring bound), Theorem 4.1 (p. 156, multichoosability starting from a proper edge coloring, with both arc directions on parallel edges), and Corollary 4.2 (p. 157, Dinitz).
+The [indexed list edge-coloring bound](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/AlonTarsiGalvinAndThomassenChoosability.lean) uses the kernel and orientation arguments to select one color per edge ID, obtaining its common palette from two uniform endpoint degree bounds by indexed Kőnig coloring.
+The [one-color kernel argument](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/AlonTarsiGalvinAndThomassenChoosability/KonigAndKernels.lean) follows the method of Bondy–Boppana–Siegel as used in Section 2.
+It selects one color per vertex from lists larger than the local outdegree and specializes to simple-graph orientations.
+The pair and simple-graph bounds specialize this degree-bound result, and the array list-selection theorem cites Dinitz as motivation.
+Multichoosability is outside the formalized scope.
+
 <a id="gardner2002"></a>
 ## gardner2002
 
@@ -10459,6 +10471,20 @@ Read on 2026-11-12: §2.1, p. 43, Definition 2.1 (`Majₙ(x) = sgn(x₁ + ⋯ + 
 For Proposition 5.27 on the same page, the two [Mills ratio bounds](../CslibFrontier/Foundations/Probability/Gaussian/MillsRatio.lean) give `1 − Φ(t) ∼ φ(t)/t`, hence `U(α) ∼ α√(2 ln(1/α))` as `α → 0⁺`.
 For Exercise 5.43 (§5.6, p. 139), differentiating twice gives `U′ = −Φ⁻¹` and `U″ = −1/U` on the open interval, so the continuous extension is strictly concave on `[0, 1]`.
 The [Gaussian profile entries](../CslibFrontierResults/Entries/ODonnellGaussianIsoperimetric.lean) register these claims.
+Exercise 5.44 (§5.6, p. 139) is false for the printed range `[−1, 1]`.
+[RegularLevelOne](../CslibFrontier/Foundations/BooleanAnalysis/RegularLevelOne.lean) proves an independent correction for functions with range `[−b,1]` and mean absolute value at most `(1+b)α` for `b ≥ 0` and `0 < α ≤ 1/2`.
+For singleton magnitudes at most `ε`, it bounds degree-one weight by `((1+b)U(α))² + (1+b)(4+60Φ⁻¹(1−α))ε`.
+[RegularExcess](../CslibFrontier/Foundations/BooleanAnalysis/RegularExcess.lean) compares the expected maximum of a regular sign sum and a threshold to its Gaussian counterpart via right derivatives.
+[SignedLevelOne](../CslibFrontier/Foundations/BooleanAnalysis/SignedLevelOne.lean) takes a Hamming ball of limiting mass just below `α` and subtracts `b` times its reflection to prove the leading term is optimal among uniform bounds with linear error.
+At mass bound `m`, this gives `U(m)²` for nonnegative functions when `0 < m ≤ 1/2` and `4U(m/2)²` for signed functions in `[−1,1]` when `0 < m ≤ 1`.
+Strict concavity gives `2U(m/2) > U(m)`, refuting the signed claim at every mass in the exercise.
+The same argument identifies the exact range correction for the exercise, keeping its mass constraint and leading term unchanged.
+Fix `0 < m ≤ 1` and `b ≥ 0`.
+A constant C independent of n, f and ε makes `W¹[f] ≤ U(m)² + Cε` hold on `[−b,1]` at mass bound m if and only if `b = 0` and `m ≤ 1/2`.
+For `m ≤ 1/2`, strict concavity gives `(1+b)U(m/(1+b)) > U(m)` whenever `b > 0`.
+For `m > 1/2`, even nonnegative functions at mass bound 1/2 rule out the printed term because `U(1/2) > U(m)`.
+Thus for the printed `0 < m < 1/2`, replacing `[−1,1]` by `[0,1]` suffices and every extension allowing a fixed negative interval fails.
+[ODonnellRegularLevelOne](../CslibFrontierResults/Entries/ODonnellRegularLevelOne.lean) registers this range correction and the signed counterexamples separately from the independent asymmetric bound and optimality result.
 For the restatement of Proposition 5.25, the threshold `−Φ⁻¹(α)` gives balls with mean tending to `α` and degree-one weight tending to `U(α)²`.
 Thus for every `ε > 0`, all sufficiently small target volumes and then all sufficiently large dimensions, the balls achieve more than `1 − ε` times the sharp indicator bound at their actual volume.
 The [Hamming ball entries](../CslibFrontierResults/Entries/ODonnellHammingBall.lean) record this part of Remark 5.28 (p. 126).
@@ -10505,7 +10531,19 @@ The same bound holds for all measurable convex sets when the whitened sum has in
 The proof derives the directional second moments from the covariance entries and pulls the event back along the positive square root.
 [ConvexTest](../CslibFrontier/Foundations/Probability/ConvexTest.lean) extends a uniform comparison on finite intersections of closed halfspaces to every measurable convex set, even when both measures charge the boundary.
 Together with whitening, this reduces Theorem 5.38 to finite systems of weak linear inequalities for sums of identity covariance, with no loss in the coefficient.
-The general third-moment estimate in Theorem 5.38 remains open.
+[BerryEsseenDeletion](../CslibFrontier/Foundations/Probability/BerryEsseenDeletion.lean) studies deletion of a single summand from an independent centered sum of identity covariance, with `γ = ∑ⱼ 𝔼‖Xⱼ‖³`.
+If the removed vector has third absolute moment at most `1/6`, the remaining covariance is positive definite and whitening at most doubles the remaining third-moment sum.
+For any deletion, the probability gap against the centered Gaussian with the remaining covariance is at most `120γ` on every slab.
+For all measurable convex events, the bound `2 max(3,C) γ` assumes the isotropic estimate with coefficient C for finite systems of inequalities on one fewer summand.
+The [deletion registry entry](../CslibFrontierResults/Entries/ODonnellBerryEsseenDeletion.lean) records these as independent results.
+The general third-moment estimate in Theorem 5.38 remains open in this formalization.
+Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
+[HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
+[Quadrant](../CslibFrontier/Foundations/Probability/Gaussian/Quadrant.lean) gives both quadrant identities for two possibly different thresholds.
+At equal thresholds, `Λρ(μ, μ)` is the probability of both Gaussian coordinates exceeding `t`, and `Λρ(Φ(t), Φ(t))` is the probability of both being at most `t`.
+For any real unit vector with entries bounded in magnitude by `ε`, the strict upper halfspace has stability within `48√ε` of the Gaussian quadrant even at singular correlations.
+The proof uses Peres’s theorem to control changes in correlation and transfers that control to Gaussians through the pointwise Hamming ball limit.
+[ODonnellHammingBallStability](../CslibFrontierResults/Entries/ODonnellHammingBallStability.lean) registers the uniform limit with the upper quadrant identity as a corollary and the quantitative estimate separately.
 For the 2/π Theorem (§5.4, pp. 127–129), [RegularLevelOne](../CslibFrontier/Foundations/BooleanAnalysis/RegularLevelOne.lean) gives (5.16) with error `8ε` for functions valued in `[-1,1]` whose singleton coefficients have magnitude at most `ε`.
 When a Boolean function satisfies the same singleton bound and has degree-one weight at least `2/π − ε`, it disagrees with the sign of its degree-one part on at most a `23√ε` fraction of inputs, taking the sign of zero to be `+1` as on p. 113.
 The proof combines Theorem 5.16 with [Rademacher anti-concentration](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean) on a centered interval.
@@ -11062,6 +11100,8 @@ Full book coverage audit checked firsthand on 2026-11-29 UTC against the arXiv P
 At that 2026-11-29 snapshot 281 items were covered including 4 source-corrected items, 175 were partial and 371 were not located, linking all 96 then-registered `ODonnell2014` entries; the coverage summary at the top of the inventory gives the current counts.
 Read in the arXiv edition on 2026-12-19: §1.7, p. 39, Exercise 1.30(d) (computing the Fourier-lexicographic canonical form `can(f)` in `Õ(2^n)` time from the complete truth table when the degree-1 Fourier coefficients `f̂({1}), …, f̂({n})` are pairwise distinct).
 [Deg1CanonicalForm](../CslibFrontier/Foundations/BooleanAnalysis/Deg1CanonicalForm.lean) proves uniqueness of the degree-1 lexicographic maximizer (`existsUnique_max_deg1_perm`) and permutation-isomorphism invariance (`deg1CanonicalFun_eq_of_perm`), and [CanonicalForm](../CslibFrontier/Algorithms/WordRAM/CanonicalForm.lean) builds on it to give a uniform width-blind deterministic standard-basis Word-RAM program (`exists_canonicalForm_program`) computing the truth table of `can(f)(x) = f(x ∘ π)` from `n :: truthTable f` in `O((n + 1) · 2^n)` instructions at every width `w` with `8 * (2^n + n + 16) < 2^w` (`O(n + 1)` bits suffice, and all larger widths are admitted).
+Read in the arXiv edition on 2026-12-27: §2.6, pp. 66–67, Exercise 2.56 (correlation distillation on the 2- and 3-party `ρ`-noisy binary symmetric channel and the 2-party `ρ`-erasure channel).
+[CorrelationDistillation](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationDistillation.lean) proves parts (a)–(d) (`twoPartyAgreeProb_eq`, `twoPartyAgreeProb_le`, `twoPartyAgreeProb_eq_iff`, `threePartyAgreeProb_eq`, `threePartyAgreeProb_le`, `threePartyAgreeProb_eq_iff`, `erasureAgreeProbReal_le`, `erasureAgreeProb_le`, `erasureAgreeProbReal_xor_eq`, `erasureAgreeProb_xor_eq`, `erasureAgreeProbReal_xor_le`, `erasureAgreeProb_xor_le`, `exists_erasureAgreeProbReal_gt_dictator`, and `exists_erasureAgreeProb_gt_dictator`), stating the erasure-channel results for both randomized (`|g₂ y| ≤ 1`, including unbiased party-2 strategies) and deterministic party-2 functions.
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
