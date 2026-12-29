@@ -24,13 +24,14 @@ its finite broadcast slice `VSSNetFin` and its `n`-entry `fsmt` table `Fin n →
 
 * `Finite` instances for the fixed-instance `fvss` and `UCVSS` wire and state types, plus `finSup`.
 * `VSSNetFin`, `ChanOp`, `encVSSNetState`, `vssNetStateDecoder`, `chanEncLen`, and
-  `length_encFinNet_le` / `length_encVSSNetState_le`.
-* `ChanBounded`, `SubQAdmits`, `vssReplyConst`, `NetStepOk`, `netStepOk_of_chanOp`,
-  `netStepOk_of_stepRouted`, and `onInput_chan_bounds` / `onBackdoor_chan_bounds`.
-* Polynomial-time transitions `computable_net_init`, `computable_net_init_pair`,
-  `computable_vssNet_onInput`, `computable_vssNet_onBackdoor`, and the shared oracle-PPT branch
-  dispatchers `isOraclePPTOn_vssHyb_dispatch` and `isOraclePPTOn_vssSub_dispatch` (reused by both
-  `vssSim` and `vssProtocol`).
+  `length_encFinNet_le`.
+* `encCommitOpt`, `ChanBounded`, `CommitBounded`, `NetBounded`, `netBounded_init`, `maxCommitLen`,
+  `le_maxCommitLen`, `SubQAdmits`, `subQAdmits_of_realNet_le`, `vssReplyConst`, `NetStepOk`,
+  `netStepOk_of_chanOp`, and `netStepOk_of_stepRouted` (with `vssReplyConst` and `NetStepOk`
+  independent of `[Finite G]`).
+* Polynomial-time initialization `computable_net_init` and the shared oracle-PPT branch dispatchers
+  `isOraclePPTOn_vssHyb_dispatch` and `isOraclePPTOn_vssSub_dispatch` (reused by both `vssSim` and
+  `vssProtocol`).
 -/
 
 public section
@@ -42,14 +43,23 @@ open Cslib.Probability Turing.MultiTapeTM
 
 /-! ### 1. Abbreviations, `VSSNetFin`, `ChanOp`, and finiteness instances -/
 
-/-- Finite (non-`sendShare`) payload sum of `VSSSubIn`. -/
-abbrev VSSSubInFin (n : ℕ) (F G : Type) (t : ℕ) : Type :=
+private abbrev VSSSubInFin (n : ℕ) (F G : Type) (t : ℕ) : Type :=
   Option (Fin (t + 1) → G) ⊕ Option (Fin n) ⊕ (Bool ⊕ Fin n) ⊕
     Option (Fin n → Option F) ⊕ (F ⊕ Fin n)
 
-/-- Finite (non-`shareOut`) payload sum of `VSSSubOut`. -/
-abbrev VSSSubOutFin (n : ℕ) (F G : Type) (t : ℕ) : Type :=
-  Option (Fin (t + 1) → G) ⊕ Option Bool ⊕ Option (Fin n → Option F) ⊕ Option F
+private abbrev VSSSubOutRest (n : ℕ) (F : Type) : Type :=
+  Option Bool ⊕ Option (Fin n → Option F) ⊕ Option F
+
+private abbrev VSSSubOutFin (n : ℕ) (F G : Type) (t : ℕ) : Type :=
+  Option (Fin (t + 1) → G) ⊕ VSSSubOutRest n F
+
+private abbrev VSSNetBackRRest (n : ℕ) (F : Type) : Type :=
+  SmtStatus ⊕ BroadcastBackR n Bool ⊕ BroadcastBackR n (Fin n → Option F) ⊕ BroadcastBackR n F
+
+/-- Encoding of an optional Feldman commitment vector `Option (Fin (t + 1) → G)`. -/
+abbrev encCommitOpt (t : ℕ) {G : Type} (encG : G ↪ List Bool) :
+    Option (Fin (t + 1) → G) ↪ List Bool :=
+  encSilentOption (encFinFn (t + 1) encG)
 
 /-- Routed subroutine-network query type of `fvssNet`. -/
 abbrev VSSSubRoutedQ (n : ℕ) (F G : Type) (t : ℕ) : Type :=
@@ -81,10 +91,20 @@ private abbrev encSubInFin (n : ℕ) (t : ℕ) {F G : Type}
     (encSum (encSilentOption eFin) (encSum (encSum encBool eFin)
       (encSum (encSilentOption (encFinFn n (encSilentOption encF))) (encSum encF eFin))))
 
+private abbrev encSubOutRest (n : ℕ) {F : Type} (encF : F ↪ List Bool) :
+    VSSSubOutRest n F ↪ List Bool :=
+  encSum (encSilentOption encBool)
+    (encSum (encSilentOption (encFinFn n (encSilentOption encF))) (encSilentOption encF))
+
 private abbrev encSubOutFin (n : ℕ) (t : ℕ) {F G : Type}
     (encF : F ↪ List Bool) (encG : G ↪ List Bool) : VSSSubOutFin n F G t ↪ List Bool :=
-  encSum (encSilentOption (encFinFn (t + 1) encG)) (encSum (encSilentOption encBool)
-    (encSum (encSilentOption (encFinFn n (encSilentOption encF))) (encSilentOption encF)))
+  encSum (encCommitOpt t encG) (encSubOutRest n encF)
+
+private abbrev encNetBackRRest (n : ℕ) [NeZero n] {F : Type} {encF : F ↪ List Bool}
+    (decF : Decoder encF) : VSSNetBackRRest n F ↪ List Bool :=
+  encSum smtBack.reply (encSum (broadcastBackPort n .bool).reply
+    (encSum (broadcastBackPort n (Decoder.finFn n decF.option)).reply
+      (broadcastBackPort n decF).reply))
 
 /-- Finite broadcast-channel slice of `VSSNetState`, omitting `shareChan`. -/
 structure VSSNetFin (n : ℕ) (F G : Type) (t : ℕ) : Type where
@@ -189,16 +209,6 @@ scoped instance {n : ℕ} {F G : Type} {t : ℕ} [Finite F] [Finite G] :
     fun a b h => by cases a <;> cases b <;> simp_all
 
 scoped instance {n : ℕ} {F G : Type} {t : ℕ} [Finite F] [Finite G] :
-    Finite (VSSNetBackR n F G t) :=
-  Finite.of_injective (fun
-    | .commitR r => Sum.inl r
-    | .shareR r => Sum.inr (Sum.inl r)
-    | .complainR r => Sum.inr (Sum.inr (Sum.inl r))
-    | .resolveR r => Sum.inr (Sum.inr (Sum.inr (Sum.inl r)))
-    | .openR r => Sum.inr (Sum.inr (Sum.inr (Sum.inr r))))
-    fun a b h => by cases a <;> cases b <;> simp_all
-
-scoped instance {n : ℕ} {F G : Type} {t : ℕ} [Finite F] [Finite G] :
     Finite (VSSNetFin n F G t) :=
   Finite.of_injective (fun s => (s.commitBcast, s.complainBcast, s.resolveBcast, s.openBcast))
     fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by simp_all
@@ -252,23 +262,6 @@ noncomputable def vssNetStateDecoder (n : ℕ) (F G : Type) (t : ℕ)
   ((Decoder.finite (VSSNetFin n F G t)).pair (Decoder.finFn n smtStateDecoder)).mapEquiv
     (vssNetEquiv n F G t)
 
-/-- Additive length-growth bound on `encVSSNetState` from `chanEncLen` growth. -/
-theorem length_encVSSNetState_le {n : ℕ} {F G : Type} {t : ℕ} [Finite F] [Finite G]
-    (s s' : VSSNetState n F G t) {d : ℕ}
-    (hch : chanEncLen s'.shareChan ≤ chanEncLen s.shareChan + d) :
-    (encVSSNetState n F G t s').length ≤
-      (encVSSNetState n F G t s).length + (d + 2 * Nat.card (VSSNetFin n F G t)) := by
-  have hnf' := length_encFinite_lt (VSSNetFin.ofNet s')
-  have hlen (b : VSSNetState n F G t) : (encVSSNetState n F G t b).length =
-      2 * (encFinite (VSSNetFin n F G t) (VSSNetFin.ofNet b)).length + 1 +
-        chanEncLen b.shareChan := by
-    change (encProd (encFinite (VSSNetFin n F G t)) (encFinFn n encSmtState)
-      (VSSNetFin.ofNet b, b.shareChan)).length = _
-    rw [length_encProd]
-    rfl
-  rw [hlen, hlen]
-  omega
-
 /-- Additive length-growth bound on `encProd (encFinite H) (encVSSNetState ...)` from
 `chanEncLen` growth. -/
 theorem length_encFinNet_le {n : ℕ} {F G H : Type} {t : ℕ} [Finite F] [Finite G] [Finite H]
@@ -278,8 +271,13 @@ theorem length_encFinNet_le {n : ℕ} {F G H : Type} {t : ℕ} [Finite F] [Finit
       (encProd (encFinite H) (encVSSNetState n F G t) (h, s)).length +
         (d + 2 * Nat.card H + 2 * Nat.card (VSSNetFin n F G t)) := by
   have hh' := length_encFinite_lt h'
-  have hs := length_encVSSNetState_le s s' hch
-  enc_len
+  have hnf' := length_encFinite_lt (VSSNetFin.ofNet s')
+  have hlen (b : VSSNetState n F G t) : (encVSSNetState n F G t b).length =
+      2 * (encFinite (VSSNetFin n F G t) (VSSNetFin.ofNet b)).length + 1 +
+        chanEncLen b.shareChan :=
+    length_encProd (encFinite (VSSNetFin n F G t)) (encFinFn n encSmtState)
+      (VSSNetFin.ofNet b, b.shareChan)
+  enc_len [hlen s, hlen s']
 
 /-- Sender-side `fsmt` state update for `.send w` under `shareDom codec`. -/
 @[expose] def smtSend {F : Type} (codec : ShareCodec F) (w : List Bool) (s : SmtState) : SmtState :=
@@ -333,9 +331,48 @@ theorem flushSharesNet_withChan {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n
 @[expose] def ChanBounded {n : ℕ} (B : ℕ) (ch : Fin n → SmtState) : Prop :=
   ∀ j w, (ch j).msg = some w → w.length ≤ B
 
+/-- Both the submitted and latched payloads of `cb` encode under `encCommitOpt t encG` in at most
+`B` bits. -/
+@[expose] def CommitBounded {n t : ℕ} {G : Type} (encG : G ↪ List Bool) (B : ℕ)
+    (cb : BroadcastState n (Fin (t + 1) → G)) : Prop :=
+  (encCommitOpt t encG cb.submitted).length ≤ B ∧
+    (encCommitOpt t encG (cb.outcome.getD none)).length ≤ B
+
+/-- Combined `ChanBounded` and `CommitBounded` invariant on a `VSSNetState`. -/
+@[expose] def NetBounded {n t : ℕ} {F G : Type} (encG : G ↪ List Bool) (B : ℕ)
+    (s : VSSNetState n F G t) : Prop :=
+  ChanBounded B s.shareChan ∧ CommitBounded encG B s.commitBcast
+
+/-- `VSSNetState.init` satisfies `NetBounded` for every bound `B`. -/
+theorem netBounded_init (n : ℕ) (dealer : Fin n) (F G : Type) (t κ : ℕ) (C : Finset (Fin n))
+    (encG : G ↪ List Bool) (B : ℕ) :
+    NetBounded encG B (VSSNetState.init n dealer F G t κ C) :=
+  ⟨fun _ _ hw => by simp [VSSNetState.init] at hw, Nat.zero_le _, Nat.zero_le _⟩
+
+/-- Broadcasting a commitment vector whose `some`-encoding fits in `B` bits preserves
+`CommitBounded`. -/
+theorem CommitBounded.onInput_broadcast {n t : ℕ} {G : Type} {encG : G ↪ List Bool} {B : ℕ}
+    {cb : BroadcastState n (Fin (t + 1) → G)} (hcb : CommitBounded encG B cb)
+    (sender i : Fin n) (c : Fin (t + 1) → G) (hc : (encCommitOpt t encG (some c)).length ≤ B) :
+    CommitBounded encG B (cb.onInput sender i (.broadcast c)).2 := by
+  dsimp only [BroadcastState.onInput]
+  split_ifs
+  · exact ⟨hc, hcb.2⟩
+  · exact hcb
+
 /-- Maximum bit length of `codec.enc x` over a finite field `F`. -/
 noncomputable def maxEncLen {F : Type} [Finite F] (codec : ShareCodec F) : ℕ :=
   finSup fun x : F => (codec.enc x).length
+
+/-- Maximum encoded bit length of an optional commitment vector when `G` is finite. -/
+noncomputable def maxCommitLen (t : ℕ) {G : Type} [Finite G] (encG : G ↪ List Bool) : ℕ :=
+  finSup fun m : Option (Fin (t + 1) → G) => (encCommitOpt t encG m).length
+
+/-- Every optional commitment vector encodes in at most `maxCommitLen t encG` bits. -/
+theorem le_maxCommitLen (t : ℕ) {G : Type} [Finite G] (encG : G ↪ List Bool)
+    (m : Option (Fin (t + 1) → G)) :
+    (encCommitOpt t encG m).length ≤ maxCommitLen t encG :=
+  le_finSup (fun x : Option (Fin (t + 1) → G) => (encCommitOpt t encG x).length) m
 
 /-- Payload word length of a `VSSSubIn` query (`w.length` on `sendShare _ w`, else `0`). -/
 @[expose] def subInWordLen {n : ℕ} {F G : Type} {t : ℕ} : VSSSubIn n F G t → ℕ
@@ -347,43 +384,28 @@ noncomputable def maxEncLen {F : Type} [Finite F] (codec : ShareCodec F) : ℕ :
   | .inr (.inr (.inl (_, x))) => subInWordLen x
   | _ => 0
 
-/-- Every valid `sendShare` payload in `subQ` has bit length at most `B`. -/
-@[expose] def SubQAdmits {n : ℕ} {F G : Type} {t : ℕ} (codec : ShareCodec F) (B : ℕ)
-    (subQ : VSSSubRoutedQ n F G t) : Prop :=
-  ∀ i j w, subQ = .inl (i, .sendShare j w) → (codec.dec w).isSome = true → w.length ≤ B
+/-- Every valid `sendShare` payload and every incoming `commitBcast` payload in `subQ` encodes in at
+most `B` bits. -/
+@[expose] def SubQAdmits {n : ℕ} {F G : Type} {t : ℕ} (codec : ShareCodec F)
+    (encG : G ↪ List Bool) (B : ℕ) (subQ : VSSSubRoutedQ n F G t) : Prop :=
+  (∀ i j w, subQ = .inl (i, .sendShare j w) → (codec.dec w).isSome = true → w.length ≤ B) ∧
+    (∀ i c, subQ = .inl (i, .sendCommit c) → (encCommitOpt t encG (some c)).length ≤ B) ∧
+    (∀ m, subQ = .inr (.commitB (.corruptBroadcast m)) → (encCommitOpt t encG m).length ≤ B)
 
-/-- Constant overhead bounding all finite-branch and framing bits of `vssRealNetPort` replies. -/
-noncomputable def vssReplyConst (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
-    [Finite F] [Finite G] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
-    (decF : Decoder encF) (decG : Decoder encG) : ℕ :=
+/-- Constant overhead bounding all non-`shareOut`, non-commitment branches and framing bits of
+`vssRealNetPort` replies (independent of `G` and `t`). -/
+noncomputable def vssReplyConst (n : ℕ) [NeZero n] {F : Type} [Finite F]
+    {encF : F ↪ List Bool} (decF : Decoder encF) : ℕ :=
   max (finSup fun r : Option (VSSOutput F) => ((vssPartyPort n decF).reply r).length + 1)
-    (max (finSup fun r : VSSSubOutFin n F G t => (encSubOutFin n t encF encG r).length + 5)
-      (finSup fun r : VSSNetBackR n F G t => ((vssNetBackPort n t decF decG).reply r).length + 4))
+    (max (finSup fun r : VSSSubOutRest n F => (encSubOutRest n encF r).length + 6)
+      (max (finSup fun r : VSSNetBackRRest n F => (encNetBackRRest n decF r).length + 4)
+        (3 * n + 9)))
 
 /-- Every `vssPartyPort` reply plus one tag bit fits inside `vssReplyConst`. -/
-theorem length_vssParty_reply_le (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
-    [Finite F] [Finite G] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
-    (decF : Decoder encF) (decG : Decoder encG) (o : Option (VSSOutput F)) :
-    ((vssPartyPort n decF).reply o).length + 1 ≤ vssReplyConst n t decF decG :=
+theorem length_vssParty_reply_le (n : ℕ) [NeZero n] {F : Type} [Finite F]
+    {encF : F ↪ List Bool} (decF : Decoder encF) (o : Option (VSSOutput F)) :
+    ((vssPartyPort n decF).reply o).length + 1 ≤ vssReplyConst n decF :=
   (le_finSup (fun r => ((vssPartyPort n decF).reply r).length + 1) o).trans (le_max_left _ _)
-
-/-- `subInWordLen x` is bounded by the encoded `WordPort.party vssSubInputPort` query length. -/
-theorem subInWordLen_le_subParty (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
-    {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
-    (i : Fin n) (x : VSSSubIn n F G t) :
-    subInWordLen x ≤ ((WordPort.party (n := n) (vssSubInputPort n t decF decG)).query
-      (i, x)).length := by
-  cases x with
-  | sendShare j w =>
-    have hx : ((vssSubInputPort n t decF decG).query (.sendShare j w)).length =
-        2 * (encFinEnum (Fin n) j).length + 1 + w.length + 1 := by
-      change (encSum (encProd (encFinEnum (Fin n)) encBits) (encSubInFin n t encF encG)
-        (.inl (j, w))).length = _
-      simp only [encSum_inl, List.length_cons, length_encProd, encBits_apply]
-    change w.length ≤ (encProd (encFinEnum (Fin n)) (vssSubInputPort n t decF decG).query
-      (i, .sendShare j w)).length
-    enc_len [hx]
-  | _ => exact Nat.zero_le _
 
 /-- `realQWordLen (.inr nq)` is bounded by the encoded `vssProtocolNetPort` query length. -/
 theorem realQWordLen_inr_le_protocolNet (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
@@ -392,11 +414,17 @@ theorem realQWordLen_inr_le_protocolNet (n : ℕ) [NeZero n] (t : ℕ) {F G : Ty
     realQWordLen (.inr nq) ≤ ((vssProtocolNetPort n t decF decG).query nq).length := by
   rcases nq with _ | ⟨i, x⟩ | _
   · exact Nat.zero_le _
-  · refine (subInWordLen_le_subParty n t decF decG i x).trans ?_
-    change _ ≤ (encSum (vssHybridNetPort n).query
-      (encSum (WordPort.party (n := n) (vssSubInputPort n t decF decG)).query
-        (vssNetBackPort n t decF decG).query) (.inr (.inl (i, x)))).length
-    enc_len
+  · cases x with
+    | sendShare j w =>
+      have hx : ((vssSubInputPort n t decF decG).query (.sendShare j w)).length =
+          2 * (encFinEnum (Fin n) j).length + 1 + w.length + 1 := by
+        change (encSum (encProd (encFinEnum (Fin n)) encBits) (encSubInFin n t encF encG)
+          (.inl (j, w))).length = _
+        simp only [encSum_inl, List.length_cons, length_encProd, encBits_apply]
+      change w.length ≤ (encProd (encFinEnum (Fin n)) (vssSubInputPort n t decF decG).query
+        (i, .sendShare j w)).length + 2
+      enc_len [hx]
+    | _ => exact Nat.zero_le _
   · exact Nat.zero_le _
 
 /-- `realQWordLen q` is bounded by the encoded `vssRealNetPort` query length. -/
@@ -411,52 +439,80 @@ theorem realQWordLen_le_realNet (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
       (.inr nq)).length
     enc_len
 
-/-- Any `vssRealNetPort` reply whose `shareOut` payload has length `≤ B` encodes in at most
-`B + vssReplyConst` bits. -/
+/-- Any routed subroutine query whose encoded `vssRealNetPort` request has length at most `B`
+satisfies `SubQAdmits codec encG B`. -/
+theorem subQAdmits_of_realNet_le (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
+    {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
+    (codec : ShareCodec F) {B : ℕ} {subQ : VSSSubRoutedQ n F G t}
+    (hq : ((vssRealNetPort n t decF decG).query (.inr (.inr subQ))).length ≤ B) :
+    SubQAdmits codec encG B subQ := by
+  refine ⟨fun i j w h _ => ?_, fun i c h => ?_, fun m h => ?_⟩
+  · subst h
+    exact (realQWordLen_le_realNet n t decF decG (.inr (.inr (.inl (i, .sendShare j w))))).trans hq
+  · subst h
+    refine le_trans ?_ hq
+    have hx : ((vssSubInputPort n t decF decG).query (.sendCommit c)).length =
+        (encCommitOpt t encG (some c)).length + 2 := rfl
+    change _ ≤ (encProd (encFinEnum (Fin n)) (vssSubInputPort n t decF decG).query
+      (i, .sendCommit c)).length + 3
+    enc_len [hx]
+  · subst h
+    refine le_trans ?_ hq
+    change _ ≤ (encCommitOpt t encG m).length + 6
+    omega
+
+/-- Any `vssRealNetPort` reply whose `shareOut`, `commitOut`, and `commitR` payloads fit in `B`
+bits encodes in at most `4 * B + vssReplyConst n decF` bits. -/
 theorem length_vssRealNet_reply_le (n : ℕ) [NeZero n] (t : ℕ) {F G : Type}
-    [Finite F] [Finite G] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
+    [Finite F] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
     (decF : Decoder encF) (decG : Decoder encG) {B : ℕ} (r : VSSRealR n F G t)
-    (hr : ∀ w, r = .inr (.inr (.inl (some (.shareOut w)))) → w.length ≤ B) :
-    ((vssRealNetPort n t decF decG).reply r).length ≤ B + vssReplyConst n t decF decG := by
-  have hS (y : VSSSubOutFin n F G t) :
-      (encSubOutFin n t encF encG y).length + 5 ≤ vssReplyConst n t decF decG :=
-    (le_finSup (fun z => (encSubOutFin n t encF encG z).length + 5) y).trans
-      ((le_max_left _ _).trans (le_max_right _ _))
-  have h5 : 5 ≤ vssReplyConst n t decF decG := (Nat.le_add_left 5 _).trans (hS (.inl none))
+    (hw : ∀ w, r = .inr (.inr (.inl (some (.shareOut w)))) → w.length ≤ B)
+    (hc : ∀ m, r = .inr (.inr (.inl (some (.commitOut (.delivered m))))) →
+      (encCommitOpt t encG m).length ≤ B)
+    (hb : ∀ sub out del, r = .inr (.inr (.inr (.commitR (.status sub out del)))) →
+      (encCommitOpt t encG sub).length ≤ B ∧
+        (encCommitOpt t encG (out.getD none)).length ≤ B) :
+    ((vssRealNetPort n t decF decG).reply r).length ≤ 4 * B + vssReplyConst n decF := by
+  have h9 : 3 * n + 9 ≤ vssReplyConst n decF :=
+    (le_max_right _ _).trans ((le_max_right _ _).trans (le_max_right _ _))
+  have hS (y : VSSSubOutRest n F) :
+      (encSubOutRest n encF y).length + 6 ≤ 4 * B + vssReplyConst n decF :=
+    ((le_finSup (fun z => (encSubOutRest n encF z).length + 6) y).trans
+      ((le_max_left _ _).trans (le_max_right _ _))).trans (Nat.le_add_left _ _)
+  have hB (y : VSSNetBackRRest n F) :
+      (encNetBackRRest n decF y).length + 4 ≤ 4 * B + vssReplyConst n decF :=
+    ((le_finSup (fun z => (encNetBackRRest n decF z).length + 4) y).trans
+      ((le_max_left _ _).trans ((le_max_right _ _).trans (le_max_right _ _)))).trans
+      (Nat.le_add_left _ _)
   rcases r with o | ⟨⟩ | (o | br)
-  · have := length_vssParty_reply_le n t decF decG o
-    change ((vssPartyPort n decF).reply o).length + 1 ≤ _
+  · exact (length_vssParty_reply_le n decF o).trans (Nat.le_add_left _ _)
+  · change 2 ≤ _
     omega
-  · change (encUnit ()).length + 1 + 1 ≤ _
-    simp only [encUnit_apply, List.length_nil]
-    omega
-  · rcases o with _ | out
-    · change 0 + 1 + 1 + 1 ≤ _
+  · rcases o with _ | (⟨⟨m⟩⟩ | w | ⟨⟨m⟩⟩ | ⟨⟨m⟩⟩ | ⟨⟨m⟩⟩)
+    · change 3 ≤ _
       omega
-    · cases hout : vssSubOutEquiv n F G t out with
-      | inl w =>
-        cases out with
-        | shareOut w' =>
-          have hw := hr w' rfl
-          change (encBits w').length + 1 + 1 + 1 + 1 + 1 ≤ _
-          rw [encBits_apply]
-          omega
-        | _ => simp [vssSubOutEquiv] at hout
-      | inr y =>
-        have hy := hS y
-        have heq : ((vssSubInputPort n t decF decG).reply out).length =
-            (encSubOutFin n t encF encG y).length + 1 := by
-          change (encSum encBits (encSubOutFin n t encF encG)
-            (vssSubOutEquiv n F G t out)).length = _
-          rw [hout, encSum_inr, List.length_cons]
-        change ((vssSubInputPort n t decF decG).reply out).length + 1 + 1 + 1 + 1 ≤ _
-        omega
-  · have hb : ((vssNetBackPort n t decF decG).reply br).length + 4 ≤
-        vssReplyConst n t decF decG :=
-      (le_finSup (fun z => ((vssNetBackPort n t decF decG).reply z).length + 4) br).trans
-        ((le_max_right _ _).trans (le_max_right _ _))
-    change ((vssNetBackPort n t decF decG).reply br).length + 1 + 1 + 1 ≤ _
-    omega
+    · have := hc m rfl
+      change (encCommitOpt t encG m).length + 6 ≤ _
+      omega
+    · have := hw w rfl
+      change w.length + 5 ≤ _
+      omega
+    · exact hS (.inl m)
+    · exact hS (.inr (.inl m))
+    · exact hS (.inr (.inr m))
+  · rcases br with (⟨sub, out, del⟩ | ⟨⟩) | sr | cr | rr | or_
+    · obtain ⟨hs, ho⟩ := hb sub out del rfl
+      have hset := length_broadcastPartySetDecoder del
+      change (encSilentOption (encProd (encCommitOpt t encG)
+        (encProd (encSilentOption (encCommitOpt t encG)) (encBroadcastPartySet n)))
+        (some (sub, out, del))).length + 4 ≤ _
+      cases out <;> dsimp only [Option.getD_some, Option.getD_none] at ho <;> enc_len [hset]
+    · change 4 ≤ _
+      omega
+    · exact hB (.inl sr)
+    · exact hB (.inr (.inl cr))
+    · exact hB (.inr (.inr (.inl rr)))
+    · exact hB (.inr (.inr (.inr or_)))
 
 private theorem chan_update_same {n : ℕ} (ch : Fin n → SmtState) (j : Fin n) (c : SmtState)
     (hsec : c.secParam = (ch j).secParam) (hmsg : c.msg = (ch j).msg) :
@@ -514,78 +570,79 @@ private theorem smtFlush_sec_msg (s : SmtState) :
     | none => rfl
     | some m => rcases hnew m hm' with hs | ⟨_, hrx, _⟩ <;> simp_all
 
-/-- Length-growth and `ChanBounded` preservation for `VSSNetState.onInput`. -/
-theorem onInput_chan_bounds {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n) (codec : ShareCodec F)
-    (i : Fin n) (x : VSSSubIn n F G t) (s : VSSNetState n F G t) :
+private theorem onInput_net_bounds {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (encG : G ↪ List Bool) (i : Fin n) (x : VSSSubIn n F G t)
+    (s : VSSNetState n F G t) :
     chanEncLen (s.onInput dealer codec i x).2.shareChan ≤
         chanEncLen s.shareChan + 4 * (subInWordLen x + 1) ∧
-      ∀ B, ChanBounded B s.shareChan → SubQAdmits codec B (.inl (i, x)) →
-        ChanBounded B (s.onInput dealer codec i x).2.shareChan ∧
-          ∀ w, (s.onInput dealer codec i x).1 = some (.shareOut w) → w.length ≤ B := by
+      ∀ B, NetBounded encG B s → SubQAdmits codec encG B (.inl (i, x)) →
+        NetBounded encG B (s.onInput dealer codec i x).2 ∧
+          (∀ w, (s.onInput dealer codec i x).1 = some (.shareOut w) → w.length ≤ B) ∧
+          (∀ m, (s.onInput dealer codec i x).1 = some (.commitOut (.delivered m)) →
+            (encCommitOpt t encG m).length ≤ B) := by
   cases x with
+  | sendCommit c =>
+    refine ⟨Nat.le_add_right _ _, fun B ⟨hch, hcb⟩ hq =>
+      ⟨⟨hch, hcb.onInput_broadcast dealer i c (hq.2.1 i c rfl)⟩, ?_, ?_⟩⟩ <;>
+      simp [VSSNetState.onInput, BroadcastState.onInput, apply_ite Prod.fst]
+  | pollCommit =>
+    refine ⟨Nat.le_add_right _ _, fun B hB _ => ⟨hB, by simp [VSSNetState.onInput], fun m hm => ?_⟩⟩
+    obtain ⟨out, hout, heq⟩ := Option.map_eq_some_iff.mp hm
+    obtain ⟨v, hv, rfl⟩ := outcome_of_poll_eq_some hout
+    cases VSSSubOut.commitOut.inj heq
+    simpa [hv] using hB.2.2
   | sendShare j w =>
     dsimp only [VSSNetState.onInput, subInWordLen]
-    by_cases hd : i = dealer
-    · simp only [hd, ↓reduceIte]
-      obtain ⟨hl, hb⟩ := chan_update_send codec s.shareChan j w
-      exact ⟨hl, fun B hB hq => ⟨hb B hB (hq dealer j w rfl), by simp⟩⟩
-    · simp only [hd, ↓reduceIte]
-      exact ⟨Nat.le_add_right _ _, fun _ hB _ => ⟨hB, by simp⟩⟩
+    by_cases hd : i = dealer <;> simp only [hd, ↓reduceIte]
+    · obtain ⟨hl, hb⟩ := chan_update_send codec s.shareChan j w
+      exact ⟨hl, fun B ⟨hch, hcb⟩ hq => ⟨⟨hb B hch (hq.1 dealer j w rfl), hcb⟩, by simp, by simp⟩⟩
+    · exact ⟨Nat.le_add_right _ _, fun _ hB _ => ⟨hB, by simp, by simp⟩⟩
   | flushShare j =>
     dsimp only [VSSNetState.onInput, SmtState.input]
-    by_cases hd : i = dealer
-    · simp only [hd, ↓reduceIte]
-      obtain ⟨hl, hb⟩ := chan_update_same s.shareChan j (smtFlush (s.shareChan j))
+    by_cases hd : i = dealer <;> simp only [hd, ↓reduceIte]
+    · obtain ⟨hl, hb⟩ := chan_update_same s.shareChan j (smtFlush (s.shareChan j))
         (smtFlush_sec_msg _).1 (smtFlush_sec_msg _).2
-      exact ⟨hl.trans (Nat.le_add_right _ _), fun B hB _ => ⟨hb B hB, by simp⟩⟩
-    · simp only [hd, ↓reduceIte]
-      exact ⟨Nat.le_add_right _ _, fun _ hB _ => ⟨hB, by simp⟩⟩
+      exact ⟨hl.trans (Nat.le_add_right _ _),
+        fun B ⟨hch, hcb⟩ _ => ⟨⟨hb B hch, hcb⟩, by simp, by simp⟩⟩
+    · exact ⟨Nat.le_add_right _ _, fun _ hB _ => ⟨hB, by simp, by simp⟩⟩
   | recvShare =>
     dsimp only [VSSNetState.onInput, SmtState.input]
     simp only [Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte]
     obtain ⟨hl, hb⟩ := chan_update_same s.shareChan i
       { s.shareChan i with receiverActive := true } rfl rfl
-    refine ⟨hl.trans (Nat.le_add_right _ _), fun B hB _ => ⟨hb B hB, fun w hw => ?_⟩⟩
-    split_ifs at hw
-    · rcases hm : (s.shareChan i).msg with _ | m
-      · simp [hm] at hw
-      · simp only [hm, Option.map_some, Option.some.injEq, VSSSubOut.shareOut.injEq] at hw
-        exact hB i w (hw ▸ hm)
-    · simp at hw
+    refine ⟨hl.trans (Nat.le_add_right _ _), fun B ⟨hch, hcb⟩ _ =>
+      ⟨⟨hb B hch, hcb⟩, fun w hw => ?_, by simp⟩⟩
+    obtain ⟨m, hm, heq⟩ := Option.map_eq_some_iff.mp hw
+    split_ifs at hm
+    exact hch i w (VSSSubOut.shareOut.inj heq ▸ hm)
   | _ =>
-    exact ⟨Nat.le_add_right _ _, fun _ hB _ =>
-      ⟨hB, fun _ hw => by simp [VSSNetState.onInput, Option.map_eq_some_iff] at hw⟩⟩
+    exact ⟨Nat.le_add_right _ _, fun _ hB _ => ⟨hB,
+      by simp [VSSNetState.onInput], by simp [VSSNetState.onInput]⟩⟩
 
-/-- Length-growth (`0`) and `ChanBounded` preservation for `VSSNetState.onBackdoor`. -/
-theorem onBackdoor_chan_bounds {n : ℕ} {F G : Type} {t : ℕ} (bq : VSSNetBackQ n F G t)
-    (s : VSSNetState n F G t) :
-    chanEncLen (s.onBackdoor bq).2.shareChan ≤ chanEncLen s.shareChan ∧
-      ∀ B, ChanBounded B s.shareChan → ChanBounded B (s.onBackdoor bq).2.shareChan := by
-  cases bq with
-  | shareB j sq =>
-    have hsm := SmtState.backdoor_facts sq (s.shareChan j)
-    exact chan_update_same s.shareChan j _ hsm.1 hsm.2
-  | _ => exact ⟨le_rfl, fun _ hB => hB⟩
-
-/-- Combined `chanEncLen` growth, reply-length, and `ChanBounded` specification for one step of
-`vssSim` or `vssProtocol`. -/
-@[expose] def NetStepOk {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite F] [Finite G]
+/-- Combined `chanEncLen` growth, reply-length, and `NetBounded` specification for one step of
+`vssSim` or `vssProtocol`, parameterized by a commitment-length floor `K` (no `[Finite G]`). -/
+@[expose] def NetStepOk {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite F]
     {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
-    (codec : ShareCodec F) (q : VSSRealQ n F G t) (ch ch' : Fin n → SmtState)
+    (codec : ShareCodec F) (K : ℕ) (q : VSSRealQ n F G t) (s s' : VSSNetState n F G t)
     (r : VSSRealR n F G t) : Prop :=
-  chanEncLen ch' ≤ chanEncLen ch +
+  chanEncLen s'.shareChan ≤ chanEncLen s.shareChan +
       (4 * (realQWordLen q + 1) + n * (4 * (maxEncLen codec + 1))) ∧
-    ∀ B, maxEncLen codec ≤ B → ChanBounded B ch →
-      (∀ subQ, q = .inr (.inr subQ) → SubQAdmits codec B subQ) →
-      ((vssRealNetPort n t decF decG).reply r).length ≤ B + vssReplyConst n t decF decG ∧
-        ChanBounded B ch'
+    ∀ B, maxEncLen codec ≤ B → K ≤ B → NetBounded encG B s →
+      (∀ subQ, q = .inr (.inr subQ) → SubQAdmits codec encG B subQ) →
+      ((vssRealNetPort n t decF decG).reply r).length ≤ 4 * B + vssReplyConst n decF ∧
+        NetBounded encG B s'
 
-/-- Every `ChanOp` step returning a non-`shareOut` reply satisfies `NetStepOk`. -/
-theorem netStepOk_of_chanOp {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite F] [Finite G]
+/-- Every `ChanOp` step returning a non-subroutine reply and preserving `CommitBounded` above `K`
+satisfies `NetStepOk`. -/
+theorem netStepOk_of_chanOp {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite F]
     {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
-    (codec : ShareCodec F) (q : VSSRealQ n F G t) (ch : Fin n → SmtState) (op : ChanOp n F)
-    (r : VSSRealR n F G t) (hr : ∀ w, r ≠ .inr (.inr (.inl (some (.shareOut w))))) :
-    NetStepOk decF decG codec q ch (op.apply codec ch) r := by
+    (codec : ShareCodec F) (K : ℕ) (q : VSSRealQ n F G t) (s : VSSNetState n F G t)
+    (nf' : VSSNetFin n F G t) (op : ChanOp n F) (r : VSSRealR n F G t)
+    (hr : ∀ sr, r ≠ .inr (.inr sr))
+    (hcb : ∀ B, K ≤ B → CommitBounded encG B s.commitBcast →
+      CommitBounded encG B nf'.commitBcast) :
+    NetStepOk decF decG codec K q s (nf'.withChan (op.apply codec s.shareChan)) r := by
+  let ch := s.shareChan
   have hfold (f : (Fin n → SmtState) → Fin n → Fin n → SmtState) (d : ℕ)
       (hf : ∀ c j, chanEncLen (f c j) ≤ chanEncLen c + d ∧
         ∀ B, maxEncLen codec ≤ B → ChanBounded B c → ChanBounded B (f c j))
@@ -624,36 +681,63 @@ theorem netStepOk_of_chanOp {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite 
           exact ⟨by omega, fun B hm hB => b B hB fun _ => he.trans hm⟩) (List.finRange n) ch
       rw [List.length_finRange] at hl
       exact ⟨hl, hb⟩
-  exact ⟨by omega, fun B hm hB _ =>
-    ⟨length_vssRealNet_reply_le n t decF decG r fun w hw => (hr w hw).elim, hop.2 B hm hB⟩⟩
+  exact ⟨hop.1.trans (Nat.add_le_add_left (Nat.le_add_left _ _) _), fun B hm hK hB _ =>
+    ⟨length_vssRealNet_reply_le n t decF decG r (fun _ h => (hr _ h).elim)
+      (fun _ h => (hr _ h).elim) (fun _ _ _ h => (hr _ h).elim),
+      hop.2 B hm hB.1, hcb B hK hB.2⟩⟩
 
-/-- Every `VSSNetState.stepRouted` step satisfies `NetStepOk`. -/
-theorem netStepOk_of_stepRouted {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite F] [Finite G]
+/-- Every `VSSNetState.stepRouted` step satisfies `NetStepOk` for any `K` (no `[Finite G]`). -/
+theorem netStepOk_of_stepRouted {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Finite F]
     {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
-    (dealer : Fin n) (codec : ShareCodec F) (C : Finset (Fin n))
+    (dealer : Fin n) (codec : ShareCodec F) (K : ℕ) (C : Finset (Fin n))
     (subQ : VSSSubRoutedQ n F G t) (s : VSSNetState n F G t) :
-    NetStepOk decF decG codec (.inr (.inr subQ)) s.shareChan
-      (s.stepRouted dealer codec C subQ).2.shareChan
+    NetStepOk decF decG codec K (.inr (.inr subQ)) s
+      (s.stepRouted dealer codec C subQ).2
       (.inr (.inr (s.stepRouted dealer codec C subQ).1)) := by
-  have hrep {B : ℕ} (r : VSSSubRoutedR n F G t)
-      (hr : ∀ w, r = .inl (some (.shareOut w)) → w.length ≤ B) :
-      ((vssRealNetPort n t decF decG).reply (.inr (.inr r))).length ≤
-        B + vssReplyConst n t decF decG :=
-    length_vssRealNet_reply_le n t decF decG _ fun w hw => hr w (Sum.inr.inj (Sum.inr.inj hw))
   rcases subQ with ⟨i, x⟩ | bq
   · rw [VSSNetState.stepRouted_inl]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      obtain ⟨hl, hb⟩ := onInput_chan_bounds dealer codec i x s
-      refine ⟨?_, fun B _ hB hq =>
-        ⟨hrep _ fun w hw => (hb B hB (hq _ rfl)).2 w (Sum.inl.inj hw), (hb B hB (hq _ rfl)).1⟩⟩
-      dsimp only [realQWordLen]
-      omega
-    · simp only [hi, ↓reduceIte]
-      exact ⟨Nat.le_add_right _ _, fun _ _ hB _ => ⟨hrep _ (by simp), hB⟩⟩
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · obtain ⟨hl, hb⟩ := onInput_net_bounds dealer codec encG i x s
+      refine ⟨hl.trans (Nat.add_le_add_left (Nat.le_add_right _ _) _), fun B _ _ hB hq => ?_⟩
+      obtain ⟨hB', hw, hc⟩ := hb B hB (hq _ rfl)
+      exact ⟨length_vssRealNet_reply_le n t decF decG _
+        (fun w h => hw w (by simpa using h)) (fun m h => hc m (by simpa using h)) (by simp), hB'⟩
+    · exact ⟨Nat.le_add_right _ _, fun _ _ _ hB _ =>
+        ⟨length_vssRealNet_reply_le n t decF decG _ (by simp) (by simp) (by simp), hB⟩⟩
   · rw [VSSNetState.stepRouted_inr]
-    obtain ⟨hl, hb⟩ := onBackdoor_chan_bounds bq s
-    exact ⟨hl.trans (Nat.le_add_right _ _), fun B _ hB _ => ⟨hrep _ (by simp), hb B hB⟩⟩
+    cases bq with
+    | commitB cq =>
+      refine ⟨Nat.le_add_right _ _, fun B _ _ ⟨hch, hsub, hout⟩ hq =>
+        ⟨length_vssRealNet_reply_le n t decF decG _ (by simp) (by simp) fun _ _ _ h => ?_,
+          hch, by rwa [VSSNetState.onBackdoor, BroadcastState.onBackdoor_submitted_eq], ?_⟩⟩
+      · cases cq <;> dsimp only [VSSNetState.onBackdoor, BroadcastState.onBackdoor] at h
+        · obtain ⟨rfl, rfl, _⟩ := by simpa using h
+          exact ⟨hsub, hout⟩
+        · split at h <;> (try split_ifs at h) <;> simp at h
+        all_goals split_ifs at h <;> simp at h
+      · cases cq with
+        | poll => exact hout
+        | finalize =>
+          dsimp only [VSSNetState.onBackdoor, BroadcastState.onBackdoor]
+          cases hs : s.commitBcast.submitted <;> dsimp only <;> (try split_ifs) <;>
+            first | exact hs ▸ hsub | exact hout
+        | corruptBroadcast m =>
+          dsimp only [VSSNetState.onBackdoor, BroadcastState.onBackdoor]
+          split_ifs <;> first | exact hq _ rfl |>.2.2 m rfl | exact hout
+        | deliver _ =>
+          dsimp only [VSSNetState.onBackdoor, BroadcastState.onBackdoor]
+          split_ifs <;> exact hout
+    | shareB j sq =>
+      obtain ⟨hl, hb⟩ := chan_update_same s.shareChan j _
+        (SmtState.backdoor_facts sq (s.shareChan j)).1
+        (SmtState.backdoor_facts sq (s.shareChan j)).2
+      exact ⟨hl.trans (Nat.le_add_right _ _), fun B _ _ ⟨hch, hcb⟩ _ =>
+        ⟨length_vssRealNet_reply_le n t decF decG _ (by simp) (by simp)
+          (by simp [VSSNetState.onBackdoor]), hb B hch, hcb⟩⟩
+    | _ =>
+      exact ⟨Nat.le_add_right _ _, fun _ _ _ hB _ =>
+        ⟨length_vssRealNet_reply_le n t decF decG _ (by simp) (by simp)
+          (by simp [VSSNetState.onBackdoor]), hB⟩⟩
 
 /-! ### 3. Polynomial-time `VSSNetState` transitions and shared branch dispatchers -/
 
@@ -676,16 +760,12 @@ private theorem computable_net_withChan {n : ℕ} {F G : Type} {t : ℕ} [Finite
     ComputableInPolyTime (fun a => (nf a).withChan (ch a)) ea (encVSSNetState n F G t) :=
   (hnf.prod hch).of_enc_eq fun _ => rfl
 
-/-- `VSSNetState.init` is polynomial-time computable from `(κ, C)`. -/
-theorem computable_net_init_pair (n : ℕ) (dealer : Fin n) (F G : Type) (t : ℕ)
-    [Finite F] [Finite G] :
-    ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin n) => VSSNetState.init n dealer F G t p.1 p.2)
-      (encProd encUnary (encFinite (Finset (Fin n)))) (encVSSNetState n F G t) :=
-  (computable_net_withChan
-    ((ComputableInPolyTime.of_finite fun C =>
-      VSSNetFin.ofNet (VSSNetState.init n dealer F G t 0 C)).comp (.snd encUnary _))
-    (ComputableInPolyTime.finFn fun _ => by realize_ppt)).of_enc_eq fun _ => rfl
+private theorem computable_net_keep {n : ℕ} {F G R α : Type} {t : ℕ} [Finite F] [Finite G]
+    {ea : α ↪ List Bool} {eR : R ↪ List Bool} (r : R) (nf : VSSNetFin n F G t)
+    {ch : α → Fin n → SmtState} (hch : ComputableInPolyTime ch ea (encFinFn n encSmtState)) :
+    ComputableInPolyTime (fun a => (r, nf.withChan (ch a))) ea
+      (encProd eR (encVSSNetState n F G t)) :=
+  (ComputableInPolyTime.const r).prod (computable_net_withChan (.const nf) hch)
 
 /-- `VSSNetState.init` is polynomial-time computable from `PPTParam n`. -/
 theorem computable_net_init (n : ℕ) (dealer : Fin n) (F G : Type) (t : ℕ)
@@ -693,9 +773,12 @@ theorem computable_net_init (n : ℕ) (dealer : Fin n) (F G : Type) (t : ℕ)
     ComputableInPolyTime
       (fun p : PPTParam n => VSSNetState.init n dealer F G t p.secParam p.corrupted)
       (encPPTParam n) (encVSSNetState n F G t) :=
-  (computable_net_init_pair n dealer F G t).comp
-    (show ComputableInPolyTime (fun p : PPTParam n => (p.secParam, p.corrupted))
-      (encPPTParam n) (encProd encUnary (encFinite (Finset (Fin n)))) by realize_ppt)
+  (computable_net_withChan
+    ((ComputableInPolyTime.of_finite fun C =>
+      VSSNetFin.ofNet (VSSNetState.init n dealer F G t 0 C)).comp
+      (show ComputableInPolyTime PPTParam.corrupted (encPPTParam n)
+        (encFinite (Finset (Fin n))) by realize_ppt))
+    (ComputableInPolyTime.finFn fun _ => by realize_ppt)).of_enc_eq fun _ => rfl
 
 private theorem computable_smtSend {F : Type} (codec : ShareCodec F)
     (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
@@ -756,81 +839,71 @@ private theorem computable_chanOp_apply {n : ℕ} {F : Type}
   | sendAll σ => exact computable_foldl_ch _ (fun j => computable_ch_update_at j .id'
       ((computable_smtSend codec hdec).comp ((ComputableInPolyTime.const _).prod .id'))) _
 
-/-- `VSSNetState.onInput` is polynomial-time computable when `shareDom codec 0` is. -/
-theorem computable_vssNet_onInput {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
+section NetTransitions
+
+open ComputableInPolyTime
+
+private theorem computable_vssNet_onInput {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
     [Finite F] [Finite G] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
     (decF : Decoder encF) (decG : Decoder encG) (dealer : Fin n) (codec : ShareCodec F)
     (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
     ComputableInPolyTime
       (fun p : (Fin n × VSSSubIn n F G t) × VSSNetState n F G t =>
-        let (i, x) := p.1
-        p.2.onInput dealer codec i x)
+        p.2.onInput dealer codec p.1.1 p.1.2)
       (encProd (WordPort.party (n := n) (vssSubInputPort n t decF decG)).query
         (encVSSNetState n F G t))
       (encProd (WordPort.party (n := n) (vssSubInputPort n t decF decG)).reply
         (encVSSNetState n F G t)) := by
   let eSub := vssSubInputPort n t decF decG
-  let pP := WordPort.party (n := n) eSub
   let eN := encVSSNetState n F G t
-  let eIn := encProd pP.query eN
-  let eOut := encProd pP.reply eN
-  have hkeep {α : Type} {ea : α ↪ List Bool} (r : Option (VSSSubOut n F G t))
-      (nf' : VSSNetFin n F G t) {ch : α → Fin n → SmtState}
-      (hch : ComputableInPolyTime ch ea (encFinFn n encSmtState)) :
-      ComputableInPolyTime (fun a => (r, nf'.withChan (ch a))) ea eOut := by
-    have _ := computable_net_withChan (.const nf') hch
-    realize_ppt [eOut]
-  have htag := ((ComputableInPolyTime.fst (encFinEnum (Fin n)) eSub.query).comp (.fst pP.query eN))
-    |>.prod ((computable_net_ofNet n F G t).comp (.snd pP.query eN))
-  have hch0 := (computable_net_shareChan n F G t).comp (ComputableInPolyTime.snd pP.query eN)
-  have hx0 := (ComputableInPolyTime.of_eq (f := vssSubInEquiv n F G t)
+  let eIn := encProd (eSub.party (n := n)).query eN
+  have hch0 := (computable_net_shareChan n F G t).comp (.snd (eSub.party (n := n)).query eN)
+  have htag := ((ComputableInPolyTime.fst (encFinEnum (Fin n)) eSub.query).comp
+    (.fst _ eN)).prod ((computable_net_ofNet n F G t).comp (.snd (eSub.party (n := n)).query eN))
+  have hx0 := (of_eq (f := vssSubInEquiv n F G t)
     (encOut := encSum (encProd (encFinEnum (Fin n)) encBits) (encSubInFin n t encF encG))
-    fun _ => rfl).comp ((ComputableInPolyTime.snd _ eSub.query).comp (.fst pP.query eN))
+    fun _ => rfl).comp ((snd (encFinEnum (Fin n)) eSub.query).comp (fst _ eN))
   refine (htag.finite_cases (branch := fun (inf : Fin n × VSSNetFin n F G t) p =>
-      (inf.2.withChan p.2.shareChan).onInput dealer codec inf.1 p.1.2)
-      fun ⟨i, nf⟩ => ?_).of_enc_eq fun _ => rfl
-  refine (ComputableInPolyTime.sumElimWithInput hx0
-    (left := fun p jw => (nf.withChan p.2.shareChan).onInput dealer codec i (.sendShare jw.1 jw.2))
-    (right := fun p xf => (nf.withChan p.2.shareChan).onInput dealer codec i
-      ((vssSubInEquiv n F G t).symm (.inr xf))) ?_ ?_).of_enc_eq
-    fun ⟨⟨_, x⟩, _⟩ => congrArg eOut (by cases x <;> rfl)
-  · have hch := hch0.comp (ComputableInPolyTime.fst eIn (encProd (encFinEnum (Fin n)) encBits))
+      (inf.2.withChan p.2.shareChan).onInput dealer codec inf.1 p.1.2) fun ⟨i, nf⟩ =>
+    (hx0.sumElimWithInput
+      (left := fun p q => (nf.withChan p.2.shareChan).onInput dealer codec i (.sendShare q.1 q.2))
+      (right := fun p xf => (nf.withChan p.2.shareChan).onInput dealer codec i
+        ((vssSubInEquiv n F G t).symm (.inr xf))) ?_ ?_).of_enc_eq
+      fun ⟨⟨_, x⟩, _⟩ => congrArg _ (by cases x <;> rfl)).of_enc_eq fun _ => rfl
+  · have hch := hch0.comp (.fst eIn (encProd (encFinEnum (Fin n)) encBits))
     by_cases hi : i = dealer
     · have hj := (ComputableInPolyTime.fst (encFinEnum (Fin n)) encBits).comp (.snd eIn _)
       have hv := (computable_smtSend codec hdec).comp
-        (((ComputableInPolyTime.snd (encFinEnum (Fin n)) encBits).comp (.snd eIn _)).prod
-          (.finFn_apply' hch hj))
-      exact (hkeep none nf (.finFn_update' hch hj hv)).of_enc_eq fun _ =>
-        congrArg eOut (by simp [VSSNetState.onInput, hi, smtSend, VSSNetFin.withChan])
-    · exact (hkeep none nf hch).of_enc_eq fun _ => congrArg eOut (by simp [VSSNetState.onInput, hi])
-  · have hch := hch0.comp (ComputableInPolyTime.fst eIn (encSubInFin n t encF encG))
+        (((ComputableInPolyTime.snd _ encBits).comp (.snd eIn _)).prod (.finFn_apply' hch hj))
+      exact (computable_net_keep none nf (.finFn_update' hch hj hv)).of_enc_eq fun _ =>
+        congrArg _ (by simp [VSSNetState.onInput, hi, smtSend, VSSNetFin.withChan])
+    · exact (computable_net_keep none nf hch).of_enc_eq fun _ =>
+        congrArg _ (by simp [VSSNetState.onInput, hi])
+  · have hch := hch0.comp (.fst eIn (encSubInFin n t encF encG))
     refine (ComputableInPolyTime.snd eIn (encSubInFin n t encF encG)).finite_cases
       (branch := fun xf p => (nf.withChan p.1.2.shareChan).onInput dealer codec i
         ((vssSubInEquiv n F G t).symm (.inr xf))) fun xf => ?_
     let r0 := (nf.withChan (dummyChan n)).onInput dealer codec i
       ((vssSubInEquiv n F G t).symm (.inr xf))
-    rcases xf with c | (_ | j) | c | c | c
-    · cases c <;> exact (hkeep r0.1 (VSSNetFin.ofNet r0.2) hch).of_enc_eq fun _ => rfl
-    · exact (((computable_smtRecv_fst.comp
-        ((ComputableInPolyTime.finFn_apply encSmtState i).comp hch)).optionMapWithInput
-        (f := fun _ w => VSSSubOut.shareOut w)
-        (((ComputableInPolyTime.sumInl encBits (encSubOutFin n t encF encG)).comp
-          (.snd (encProd eIn (encSubInFin n t encF encG)) encBits)).of_enc_eq
-          (encD := eSub.reply) fun _ => rfl)).prod
-        (computable_net_withChan (.const nf)
-          (computable_ch_update_at i hch computable_smtRecv_snd))).of_enc_eq fun ⟨⟨_, s⟩, _⟩ =>
-        congrArg eOut (by cases h : (s.shareChan i).delivered <;>
-          simp [vssSubInEquiv, VSSNetState.onInput, SmtState.input, smtRecv, VSSNetFin.withChan, h])
+    rcases xf with c | (_ | j) | c | c | c <;> try
+      (cases c <;> exact (computable_net_keep r0.1 (.ofNet r0.2) hch).of_enc_eq fun _ => rfl)
+    · have hr := computable_smtRecv_fst.comp ((finFn_apply _ i).comp hch)
+      have hinl := ((sumInl encBits (encSubOutFin n t encF encG)).comp
+        (snd (encProd eIn (encSubInFin n t encF encG)) encBits)).of_enc_eq
+        (encD := eSub.reply) (g := fun z => VSSSubOut.shareOut z.2) fun _ => rfl
+      refine ((hr.optionMapWithInput (f := fun _ => VSSSubOut.shareOut) hinl).prod
+        (computable_net_withChan (const nf) (computable_ch_update_at i hch
+          computable_smtRecv_snd))).of_enc_eq fun ⟨⟨_, s⟩, _⟩ => ?_
+      exact congrArg _ (by cases h : (s.shareChan i).delivered <;>
+        simp [vssSubInEquiv, VSSNetState.onInput, SmtState.input, smtRecv, VSSNetFin.withChan, h])
     · by_cases hi : i = dealer
-      · exact (hkeep none nf (computable_ch_update_at j hch computable_smtFlush)).of_enc_eq fun _ =>
-          congrArg eOut (by simp [vssSubInEquiv, VSSNetState.onInput, hi, SmtState.input, smtFlush,
-            VSSNetFin.withChan])
-      · exact (hkeep none nf hch).of_enc_eq fun _ =>
-          congrArg eOut (by simp [vssSubInEquiv, VSSNetState.onInput, hi])
-    all_goals cases c <;> exact (hkeep r0.1 (VSSNetFin.ofNet r0.2) hch).of_enc_eq fun _ => rfl
+      · refine (computable_net_keep none nf (computable_ch_update_at j hch
+          computable_smtFlush)).of_enc_eq fun _ => congrArg _ ?_
+        simp [vssSubInEquiv, VSSNetState.onInput, hi, SmtState.input, smtFlush, VSSNetFin.withChan]
+      · exact (computable_net_keep none nf hch).of_enc_eq fun _ =>
+          congrArg _ (by simp [vssSubInEquiv, VSSNetState.onInput, hi])
 
-/-- `VSSNetState.onBackdoor` is polynomial-time computable. -/
-theorem computable_vssNet_onBackdoor {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
+private theorem computable_vssNet_onBackdoor {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
     [Finite F] [Finite G] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
     (decF : Decoder encF) (decG : Decoder encG) :
     ComputableInPolyTime
@@ -838,33 +911,24 @@ theorem computable_vssNet_onBackdoor {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
       (encProd (vssNetBackPort n t decF decG).query (encVSSNetState n F G t))
       (encProd (vssNetBackPort n t decF decG).reply (encVSSNetState n F G t)) := by
   let pB := vssNetBackPort n t decF decG
-  let eN := encVSSNetState n F G t
-  have htag := (ComputableInPolyTime.fst pB.query eN).prod
-    ((computable_net_ofNet n F G t).comp (.snd pB.query eN))
-  have hch := (computable_net_shareChan n F G t).comp (ComputableInPolyTime.snd pB.query eN)
-  refine (htag.finite_cases (branch := fun (qn : VSSNetBackQ n F G t × VSSNetFin n F G t) p =>
+  have hch := (computable_net_shareChan n F G t).comp (.snd pB.query _)
+  refine ((fst pB.query _).prod ((computable_net_ofNet n F G t).comp (snd pB.query _))
+    |>.finite_cases (branch := fun (qn : VSSNetBackQ n F G t × VSSNetFin n F G t) p =>
       (qn.2.withChan p.2.shareChan).onBackdoor qn.1) fun ⟨bq, nf⟩ => ?_).of_enc_eq fun _ => rfl
   let r0 := (nf.withChan (dummyChan n)).onBackdoor bq
   cases bq with
   | shareB j sq =>
     have hs1 : ComputableInPolyTime (fun c => (SmtState.backdoor sq c).2)
-        encSmtState encSmtState := by
-      cases sq
-      · exact .id'
-      · exact (show ComputableInPolyTime (fun c : SmtState => { c with armed := true }) _ _ by
-          realize_ppt)
-      · exact (show ComputableInPolyTime (fun c : SmtState =>
-          if c.live then { c with delivered := true } else c) _ _ by realize_ppt)
-    have hfl : ComputableInPolyTime (fun c : SmtState => (c.msg.isSome, c.live, c.receiverActive))
-        encSmtState (encProd encBool (encProd encBool encBool)) := by realize_ppt
+        encSmtState encSmtState := by cases sq <;> dsimp only [SmtState.backdoor] <;> realize_ppt
     have hrep := (ComputableInPolyTime.of_finite (encOut := pB.reply)
-      fun (⟨x, y, z⟩ : Bool × Bool × Bool) => VSSNetBackR.shareR ⟨x, y, z⟩).comp hfl
-    exact ((hrep.comp (hs1.comp ((ComputableInPolyTime.finFn_apply encSmtState j).comp hch))).prod
-      (computable_net_withChan (.const nf) (computable_ch_update_at j hch hs1))).of_enc_eq
-      fun _ => rfl
-  | _ =>
-    exact ((ComputableInPolyTime.const (encOut := pB.reply) r0.1).prod
-      (computable_net_withChan (.const (VSSNetFin.ofNet r0.2)) hch)).of_enc_eq fun _ => rfl
+      fun (⟨x, y, z⟩ : Bool × Bool × Bool) => VSSNetBackR.shareR ⟨x, y, z⟩).comp
+      (show ComputableInPolyTime (fun c : SmtState => (c.msg.isSome, c.live, c.receiverActive))
+        encSmtState (encProd encBool (encProd encBool encBool)) by realize_ppt)
+    exact ((hrep.comp (hs1.comp ((finFn_apply _ j).comp hch))).prod (computable_net_withChan
+      (const nf) (computable_ch_update_at j hch hs1))).of_enc_eq fun _ => rfl
+  | _ => exact (computable_net_keep r0.1 (VSSNetFin.ofNet r0.2) hch).of_enc_eq fun _ => rfl
+
+end NetTransitions
 
 /-- Shared oracle-PPT dispatcher for the `VSSHybridNetQ` branch of a machine whose state factors as
 `H × VSSNetState n F G t` with finite `H` and whose channel effect is a `ChanOp n F`. -/
@@ -945,57 +1009,28 @@ theorem isOraclePPTOn_vssSub_dispatch {n : ℕ} [NeZero n] {F G H S R Op : Type}
       (encProd eR eS) fun x =>
         let r := (toPair x.1.2).2.stepRouted dealer codec x.1.1.corrupted x.2
         pure (injSub r.1, toPair.symm ((toPair x.1.2).1, r.2)) := by
-  let pP := WordPort.party (n := n) (vssSubInputPort n t decF decG)
-  let pB := vssNetBackPort n t decF decG
-  let subP := vssSubRoutedPort n t decF decG
   let eN := encVSSNetState n F G t
-  let ePS := encProd (encPPTParam n) eS
-  let eIn := encProd ePS subP.query
-  have hto : ComputableInPolyTime toPair eS (encProd (encFinite H) eN) :=
-    .of_eq fun s => (heS s).symm
-  have hC : ComputableInPolyTime PPTParam.corrupted (encPPTParam n)
-      (encFinite (Finset (Fin n))) := by realize_ppt
-  have hpr := hto.comp ((ComputableInPolyTime.snd (encPPTParam n) eS).comp (.fst ePS subP.query))
-  have hstN := (ComputableInPolyTime.snd (encFinite H) eN).comp hpr
-  have hC0 := hC.comp ((ComputableInPolyTime.fst (encPPTParam n) eS).comp (.fst ePS subP.query))
+  have _ : ComputableInPolyTime toPair eS (encProd (encFinite H) eN) := .of_eq fun s => (heS s).symm
+  have _ : ComputableInPolyTime toPair.symm (encProd (encFinite H) eN) eS :=
+    .of_eq fun _ => by rw [heS, Equiv.apply_symm_apply]
+  have _ := computable_vssNet_onInput (t := t) decF decG dealer codec hdec.optionIsSome
+  have _ := computable_vssNet_onBackdoor (n := n) (t := t) decF decG
+  have _ : ComputableInPolyTime (fun ci : Finset (Fin n) × Fin n => decide (ci.2 ∈ ci.1))
+      (encProd (encFinite (Finset (Fin n))) (encFinEnum (Fin n))) encBool := .of_finite _
   have hstep : ComputableInPolyTime
-      (fun x : (PPTParam n × S) × VSSSubRoutedQ n F G t =>
-        (toPair x.1.2).2.stepRouted dealer codec x.1.1.corrupted x.2)
-      eIn (encProd subP.reply eN) := by
-    refine (ComputableInPolyTime.sumElimWithInput (ComputableInPolyTime.snd ePS subP.query)
-      (left := fun x pq => (toPair x.1.2).2.stepRouted dealer codec x.1.1.corrupted (.inl pq))
-      (right := fun x bq => (toPair x.1.2).2.stepRouted dealer codec x.1.1.corrupted (.inr bq))
-      ?_ ?_).of_enc_eq fun ⟨_, q⟩ => by cases q <;> rfl
-    · have hs := hstN.comp (ComputableInPolyTime.fst eIn pP.query)
-      have hCi := (hC0.comp (.fst eIn pP.query)).prod
-        ((ComputableInPolyTime.fst (encFinEnum (Fin n))
-          (vssSubInputPort n t decF decG).query).comp (.snd eIn pP.query))
-      have hmem := (ComputableInPolyTime.of_finite (encOut := encBool)
-        fun ci : Finset (Fin n) × Fin n => decide (ci.2 ∈ ci.1)).comp hCi
-      have hres := (computable_vssNet_onInput decF decG dealer codec hdec.optionIsSome).comp
-        ((ComputableInPolyTime.snd eIn pP.query).prod hs)
-      have hyes := ((ComputableInPolyTime.sumInl pP.reply pB.reply).comp
-        ((ComputableInPolyTime.fst pP.reply eN).comp hres)).prod
-        ((ComputableInPolyTime.snd pP.reply eN).comp hres)
-      have hno := (ComputableInPolyTime.const (encOut := subP.reply) (Sum.inl none)).prod hs
-      exact (ComputableInPolyTime.ite_decide hmem hyes hno).of_enc_eq fun ⟨⟨⟨p, _⟩, _⟩, ⟨i, _⟩⟩ =>
-        congrArg (encProd subP.reply eN) (by
-          by_cases hi : i ∈ p.corrupted <;> simp [VSSNetState.stepRouted_inl, hi])
-    · have hres := (computable_vssNet_onBackdoor decF decG).comp
-        ((ComputableInPolyTime.snd eIn pB.query).prod (hstN.comp (.fst eIn pB.query)))
-      exact (((ComputableInPolyTime.sumInr pP.reply pB.reply).comp
-        ((ComputableInPolyTime.fst pB.reply eN).comp hres)).prod
-        ((ComputableInPolyTime.snd pB.reply eN).comp hres)).of_enc_eq fun _ =>
-        congrArg (encProd subP.reply eN) (by simp [VSSNetState.stepRouted_inr])
-  have hmk : ComputableInPolyTime
-      (fun x : (PPTParam n × S) × VSSSubRoutedQ n F G t =>
-        toPair.symm ((toPair x.1.2).1,
-          ((toPair x.1.2).2.stepRouted dealer codec x.1.1.corrupted x.2).2)) eIn eS :=
-    (((ComputableInPolyTime.fst (encFinite H) eN).comp hpr).prod
-      ((ComputableInPolyTime.snd subP.reply eN).comp hstep)).of_enc_eq fun _ => by
-        rw [heS, Equiv.apply_symm_apply]
-        rfl
-  exact ((hinj.comp ((ComputableInPolyTime.fst subP.reply eN).comp hstep)).prod hmk).isOraclePPTOn
+      (fun x : (PPTParam n × S) × VSSSubRoutedQ n F G t => x.2.elim
+        (fun pq => if decide (pq.1 ∈ x.1.1.corrupted) then
+          (injSub (.inl ((toPair x.1.2).2.onInput dealer codec pq.1 pq.2).1),
+            toPair.symm ((toPair x.1.2).1, ((toPair x.1.2).2.onInput dealer codec pq.1 pq.2).2))
+          else (injSub (.inl none), x.1.2))
+        (fun bq => (injSub (.inr ((toPair x.1.2).2.onBackdoor bq).1),
+          toPair.symm ((toPair x.1.2).1, ((toPair x.1.2).2.onBackdoor bq).2))))
+      (encProd (encProd (encPPTParam n) eS) (vssSubRoutedPort n t decF decG).query)
+      (encProd eR eS) := by realize_ppt
+  refine (hstep.of_enc_eq fun ⟨⟨p, _⟩, q⟩ => congrArg (encProd eR eS) ?_).isOraclePPTOn
+  rcases q with ⟨i, _⟩ | _
+  · by_cases hi : i ∈ p.corrupted <;> simp [VSSNetState.stepRouted_inl, hi]
+  · simp [VSSNetState.stepRouted_inr]
 
 end Cslib.Crypto.Protocols.UC.UCVSS.Internal
 

@@ -1052,7 +1052,7 @@ end CommittedE2E
 /-!
 ## `Profile.execCut`, Strict-PPT, and Separation Tests (`UCVSS/Ports`, `UCVSS/ExecCut`)
 
-Exercises all 43 public declarations of `UCVSS/Ports.lean` (11) and `UCVSS/ExecCut.lean` (32):
+Exercises all 42 public declarations of `UCVSS/Ports.lean` (11) and `UCVSS/ExecCut.lean` (31):
 `𝔽₄` (`n = 3, t = 1`, bounded `codecF4` and unbounded `codecF4Unb`, port round-trips, threshold
 accept/reject, certificates, caps, concrete/asymptotic emulation, `fvssHiding` separation),
 `(κ, z)`-scaling environments (`scaleBitsEnv`, `scaleShareEnv`) with `unarySampler`, non-steady
@@ -1214,8 +1214,6 @@ private example :
     (fvss 3 0 F4 (List Bool) (fun s => encF4 s)).IsPPT partyPF4
       (vssBackPort 3 decF4 .bits) ∧
     (fvssCommitted 3 0 F4 F4 (1 : F4)).IsPPT partyPF4 backPF4 ∧
-    (fvssNet 3 0 F4 F4 1 codecF4).IsPPT (WordPort.party (vssSubInputPort 3 1 decF4 decF4))
-      (vssNetBackPort 3 1 decF4 decF4) ∧
     Machine.IsReplyBounded (fvssCommitted 3 0 F4 F4 (1 : F4)).toProtocol WordInterface.empty
       (WordInterface.protocol partyPF4 backPF4) ∧
     SteadyAdversaryAdmissible idealPF4 realPF4 (vssSim 3 0 F4 F4 paramsF4 1 codecF4) ∧
@@ -1227,7 +1225,6 @@ private example :
       (vssSim 3 0 F4 F4 paramsF4 1 codecF4) {2} (commitLeakEnv 3 0 F4 F4 1 1) :=
   ⟨fvss_isPPT 3 0 (fun s => encF4 s) decF4 .bits,
     fvss_isPPT 3 0 (fun s : F4 => s • (1 : F4)) decF4 decF4,
-    fvssNet_isPPT 3 0 1 codecF4 decF4 decF4 codecF4_dec_poly.optionIsSome,
     fvss_isReplyBounded 3 0 (fun s : F4 => s • (1 : F4)) decF4 decF4,
     vssSim_steadyAdversaryAdmissible 3 0 paramsF4 1 codecF4 decF4 decF4 codecF4_dec_poly hdyadF4,
     vssSim_isPPT 3 0 paramsF4 1 codecF4 decF4 decF4 codecF4_dec_poly hdyadF4,
@@ -1845,8 +1842,6 @@ private example :
       (fvssCommitted 3 0 Q23 G23 g23).toProtocol ∧
     VSSCorruptAdmissible (0 : Fin 3) 0 ∅ ∧
     VSSCorruptAdmissible (0 : Fin 3) 0 {0} ∧
-    (fvssNet 3 0 Q23 G23 1 codec23).IsPPT (WordPort.party (vssSubInputPort 3 1 decQ23 decG23))
-      (vssNetBackPort 3 1 decQ23 decG23) ∧
     Computational.ProtocolCap (vssPartyPort 3 decQ23) (vssProtocolNetPort 3 1 decQ23 decG23)
       (vssProtocol 3 0 Q23 G23 params23 g23 codec23) (dummyAdversary 3 _ _) {2}
       (commitLeakEnv 3 0 Q23 G23 1 g23) ∧
@@ -1874,7 +1869,6 @@ private example :
     vss_execCut_emulatesOn 3 0 params23_t0 hg codec23 decQ23 decG23 codec23_dec_poly hd0 _,
     ⟨fun _ => Nat.zero_le _, fun h => (Finset.notMem_empty _ h).elim⟩,
     ⟨fun h => absurd (by decide) h, fun _ => by decide⟩,
-    fvssNet_isPPT 3 0 1 codec23 decQ23 decG23 codec23_dec_poly.optionIsSome,
     protocolCap_vssProtocol_of_dec_bound 3 0 params23 g23 codec23 decQ23 decG23 10 hlen23 _ _ _,
     execCap_fvssCommitted_vssSim_of_cost 3 0 params23 g23 codec23 decQ23 decG23 {0} _
       (commitLeakEnv_hasPolyRequestCost 3 0 1 g23 decQ23 decG23),
@@ -2052,7 +2046,7 @@ private example : ¬ (vssSim 3 0 Q23 G23 params23 g23 codec23).IsPPT
     ∅ coeff1ZeroEnv_isPPT coeff1ZeroEnv_cost)
     ((congrArg (fun p : PMF Bool => p true) (hd.trans hid).symm).trans eval_coeff1ZeroEnv_true)
 
-/-! ### 7. Round-2 regressions: `SmtState` codec, infinite `L`/`G`, and `shareDom`-only `hdec` -/
+/-! ### 7. `SmtState` codec and infinite-`L`/`G` regressions -/
 
 private example (s : SmtState) (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : SmtInput)
     (b : SmtBackdoor) :
@@ -2062,12 +2056,6 @@ private example (s : SmtState) (dom : ℕ → List Bool → Bool) (i : Fin 2) (x
     ((SmtState.backdoor b s).2.secParam = s.secParam ∧ (SmtState.backdoor b s).2.msg = s.msg) :=
   ⟨smtStateDecoder.decode_enc s, length_encSmtState s,
     (SmtState.input_facts dom i x s).1, SmtState.backdoor_facts b s⟩
-
-private example (codec : ShareCodec F4)
-    (hdom : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
-    (fvssNet 3 0 F4 F4 1 codec).IsPPT (WordPort.party (vssSubInputPort 3 1 decF4 decF4))
-      (vssNetBackPort 3 1 decF4 decF4) :=
-  fvssNet_isPPT 3 0 1 codec decF4 decF4 hdom
 
 private example {S L : Type} [Finite S] (leak : S → L)
     {encS : S ↪ List Bool} {encL : L ↪ List Bool} (decS : Decoder encS) (decL : Decoder encL)
@@ -2130,6 +2118,54 @@ private example {F G : Type} [Field F] [Fintype F] [AddCommGroup G] [Module F G]
     ⟨b, hb, hnot _ _⟩,
     not_vssProtocol_emulatesOn_fvssHiding 3 0 params hg codec decF decG _,
     not_vssProtocol_realizes_fvssHiding_comp 3 0 params hg codec decF decG⟩
+
+private example {F G : Type} [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
+    (params : Shamir.Params F (Fin 3)) (g : G) (codec : ShareCodec F)
+    {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
+    (A : ExecAdversary 3 (VSSInput F) (VSSOutput F)
+      (VSSFullNetQ 3 F G params.threshold) (VSSFullNetR 3 F G params.threshold)
+      (List Bool) (List Bool))
+    (hA : A.IsPPT (vssRealNetPort 3 params.threshold decF decG) bitsPort)
+    (hACost : AdversaryRequestCostBounded (vssRealNetPort 3 params.threshold decF decG) bitsPort A)
+    (C : Finset (Fin 3)) (Z : Environment 3 (VSSInput F) (VSSOutput F) (List Bool) (List Bool))
+    (hZ : HasPolyRequestCost (vssPartyPort 3 decF) bitsPort Z) :
+    Computational.ProtocolCap (vssPartyPort 3 decF)
+      (vssProtocolNetPort 3 params.threshold decF decG)
+      (vssProtocol 3 0 F G params g codec) A C Z ∧
+    Computational.ExecCap (vssPartyPort 3 decF)
+      (vssProtocolNetPort 3 params.threshold decF decG) bitsPort
+      (vssProtocol 3 0 F G params g codec) A C Z :=
+  ⟨protocolCap_vssProtocol_of_cost 3 0 params g codec decF decG bitsPort hACost C Z hZ,
+    execCap_vssProtocol_of_cost 3 0 params g codec decF decG bitsPort hA hACost C Z hZ⟩
+
+private example :
+    letI : Infinite (ℕ →₀ F4) := Infinite.of_injective (fun k => Finsupp.single k (1 : F4))
+      (Finsupp.single_left_injective one_ne_zero)
+    letI : Encodable (ℕ →₀ F4) := Encodable.ofCountable _
+    letI : Denumerable (ℕ →₀ F4) := Denumerable.ofEncodableOfInfinite _
+    let decInf := Decoder.unary.mapEquiv (Denumerable.eqv (ℕ →₀ F4))
+    let gInf : ℕ →₀ F4 := Finsupp.single 0 1
+    ¬ Finite (ℕ →₀ F4) ∧
+    Computational.ProtocolCap partyPF4 (vssProtocolNetPort 3 1 decF4 decInf)
+      (vssProtocol 3 0 F4 (ℕ →₀ F4) paramsF4 gInf codecF4Unb) (dummyAdversary 3 _ _) {0}
+      (commitLeakEnv 3 0 F4 (ℕ →₀ F4) 1 gInf) ∧
+    Computational.ExecCap partyPF4 (vssProtocolNetPort 3 1 decF4 decInf)
+      (vssRealNetPort 3 1 decF4 decInf)
+      (vssProtocol 3 0 F4 (ℕ →₀ F4) paramsF4 gInf codecF4Unb) (dummyAdversary 3 _ _) {0}
+      (commitLeakEnv 3 0 F4 (ℕ →₀ F4) 1 gInf) := by
+  letI : Infinite (ℕ →₀ F4) := Infinite.of_injective (fun k => Finsupp.single k (1 : F4))
+    (Finsupp.single_left_injective one_ne_zero)
+  letI : Encodable (ℕ →₀ F4) := Encodable.ofCountable _
+  letI : Denumerable (ℕ →₀ F4) := Denumerable.ofEncodableOfInfinite _
+  let decInf := Decoder.unary.mapEquiv (Denumerable.eqv (ℕ →₀ F4))
+  let gInf : ℕ →₀ F4 := Finsupp.single 0 1
+  let realP := vssRealNetPort 3 1 decF4 decInf
+  have hZ := commitLeakEnv_hasPolyRequestCost 3 0 1 gInf decF4 decInf
+  have hCost := (steadyAdversaryAdmissible_dummy 3 realP).requestCostBounded
+  exact ⟨not_finite _,
+    protocolCap_vssProtocol_of_cost 3 0 paramsF4 gInf codecF4Unb decF4 decInf realP hCost {0} _ hZ,
+    execCap_vssProtocol_of_cost 3 0 paramsF4 gInf codecF4Unb decF4 decInf realP
+      (Adversary.isPPT_dummyAdversary 3 realP) hCost {0} _ hZ⟩
 
 end ExecCutTests
 

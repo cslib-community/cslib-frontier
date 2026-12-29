@@ -66,12 +66,13 @@ computational hardness assumptions. No equivalence with interactive Turing machi
   `vssSim.IsPPT` require `∃ k, Fintype.card F ^ params.threshold = 2 ^ k` (i.e.,
   `params.threshold = 0` or `F` of characteristic `2`, such as 𝔽₄). Odd-prime fields with
   `params.threshold ≥ 1` require an approximate modular-sampling variant outside this module.
-  `fvss_isPPT` (which does not even require `[Finite L]`), `fvssNet_isPPT` (requiring only
-  polynomial-time `shareDom codec 0`), all `fvss` reply caps (without `[Finite L]`),
-  `adversaryRequestCostBounded_vssSim`, all `ProtocolCap`/`ExecCap` bounds, and the `fvssHiding`
-  separations (`commitLeakEnv_isPPT` without `[Finite F]` or `[Finite G]`, separations without
-  `[Finite G]`) hold for arbitrary finite `F` (and `G` where required) without the dyadic
-  hypothesis (and all except `fvssNet_isPPT` without polynomial-time `codec.dec`).
+  `fvss_isPPT` and all `fvss` reply caps (without `[Finite L]`),
+  `adversaryRequestCostBounded_vssSim`, `protocolCap_vssProtocol_of_cost`, and
+  `execCap_vssProtocol_of_cost` (all three without `[Finite G]`), the remaining
+  `ProtocolCap`/`ExecCap` bounds (with `[Finite G]`), and the `fvssHiding` separations
+  (`commitLeakEnv_isPPT` without `[Finite F]` or `[Finite G]`, separations without `[Finite G]`)
+  hold for arbitrary finite `F` (and `G` where required) without the dyadic hypothesis and without
+  polynomial-time `codec.dec`.
 * **Threshold corruption (`Computational.Realizes` / `BoundedEmulation` not claimed).** Both
   `Computational.Realizes` and `Computational.BoundedEmulation` quantify over all
   `C : Finset (Fin n)`, including `Finset.univ`. `eval_exec_vssProtocol_eq_ideal` holds under
@@ -110,24 +111,23 @@ computational hardness assumptions. No equivalence with interactive Turing machi
 
 * `Cslib.Crypto.Protocols.UC.UCVSS.vssExecCutSource_eligible_dummy`,
   `Cslib.Crypto.Protocols.UC.UCVSS.fvss_isPPT`,
-  `Cslib.Crypto.Protocols.UC.UCVSS.fvssNet_isPPT`,
   `Cslib.Crypto.Protocols.UC.UCVSS.fvss_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.UCVSS.protocolCap_fvss`,
-  `Cslib.Crypto.Protocols.UC.UCVSS.execCap_fvss_of_cost`: dummy eligibility, ideal `fvss` and
-  `fvssNet` strict-PPT certificates, and `fvss` reply caps (covering `fvssCommitted` and
-  `fvssHiding`).
+  `Cslib.Crypto.Protocols.UC.UCVSS.execCap_fvss_of_cost`: dummy eligibility, ideal `fvss` strict-PPT
+  certificate, and `fvss` reply caps (covering `fvssCommitted` and `fvssHiding`).
 * `Cslib.Crypto.Protocols.UC.UCVSS.adversaryRequestCostBounded_vssSim`,
   `Cslib.Crypto.Protocols.UC.UCVSS.vssSim_steadyAdversaryAdmissible`,
   `Cslib.Crypto.Protocols.UC.UCVSS.vssSim_isPPT`,
   `Cslib.Crypto.Protocols.UC.UCVSS.vssProtocol_isPPT`: request-cost bound and strict-PPT
   certificates for `vssSim` and `vssProtocol`.
-* `Cslib.Crypto.Protocols.UC.UCVSS.protocolCap_vssProtocol_of_dec_bound`,
-  `Cslib.Crypto.Protocols.UC.UCVSS.protocolCap_vssProtocol_of_cost`,
+* `Cslib.Crypto.Protocols.UC.UCVSS.protocolCap_vssProtocol_of_cost`,
   `Cslib.Crypto.Protocols.UC.UCVSS.execCap_vssProtocol_of_cost`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.protocolCap_vssProtocol_of_dec_bound`,
   `Cslib.Crypto.Protocols.UC.UCVSS.execCap_fvssCommitted_vssSim_of_cost`,
   `Cslib.Crypto.Protocols.UC.UCVSS.execCap_fvssCommitted_compSim_vssSim_of_cost`: dyadic-free
   `ProtocolCap` and `ExecCap` bounds (generalizing `Computational.execCap_of_cost` by dropping
-  `hdyad` and `hdec`).
+  `hdyad` and `hdec`, and dropping `[Finite G]` on `protocolCap_vssProtocol_of_cost` and
+  `execCap_vssProtocol_of_cost`).
 * `Cslib.Crypto.Protocols.UC.UCVSS.isPPT_ideal_exec_vss_dummy_execCut`,
   `Cslib.Crypto.Protocols.UC.UCVSS.isPPT_ideal_exec_vss_execCut`,
   `Cslib.Crypto.Protocols.UC.UCVSS.isPPT_real_exec_vss_execCut`: uniform closed strict-PPT output
@@ -202,7 +202,7 @@ theorem vssExecCutSource_eligible_dummy (n : ℕ) [NeZero n] (dealer : Fin n) (t
       (vssRealNetPort n t decF decG) (dummyAdversary n _ _) :=
   ⟨Adversary.isPPT_dummyAdversary n _, steadyAdversaryAdmissible_dummy n _⟩
 
-/-! ### 2. Ideal `fvss` and `fvssNet` strict-PPT certificates and `fvss` reply caps -/
+/-! ### 2. Ideal `fvss` strict-PPT certificate and reply caps -/
 
 section IdealPPT
 
@@ -240,51 +240,6 @@ theorem fvss_isPPT (n : ℕ) [NeZero n] (dealer : Fin n) {S L : Type} [Finite S]
     preserve_onBackdoor := fun _ _ res hres => by
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
       exact (length_encFinite_lt (α := VSSState n S) _).le.trans (Nat.le_add_left _ _) }⟩
-
-/-- For fixed finite `F` and `G` and polynomial-time `shareDom codec 0`, the `(fsmt, fbc)`
-subroutine functionality `fvssNet` is uniform strict PPT (no dyadic hypothesis; fixed-instance,
-`#5285`). -/
-theorem fvssNet_isPPT (n : ℕ) [NeZero n] (dealer : Fin n) (t : ℕ) {F G : Type}
-    [Finite F] [Finite G] (codec : ShareCodec F) {encF : F ↪ List Bool} {encG : G ↪ List Bool}
-    (decF : Decoder encF) (decG : Decoder encG)
-    (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
-    (fvssNet n dealer F G t codec).IsPPT
-      (WordPort.party (vssSubInputPort n t decF decG)) (vssNetBackPort n t decF decG) := by
-  let pP := WordPort.party (n := n) (vssSubInputPort n t decF decG)
-  let dN := vssNetStateDecoder n F G t
-  let K := 2 * Nat.card (VSSNetFin n F G t)
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder dN
-    init := isPPTOn_iff_encoded.mp (computable_net_init_pair n dealer F G t).isPPTOn
-    onInput := IdealFunctionality.wordStep_isPPTOn dN
-      (fun p : (Fin n × VSSSubIn n F G t) × VSSNetState n F G t =>
-        let (i, x) := p.1
-        p.2.onInput dealer codec i x)
-      (fun q : Fin n × VSSSubIn n F G t => (fvssNet n dealer F G t codec).onInput q.1 q.2)
-      (fun _ _ => rfl) (computable_vssNet_onInput decF decG dealer codec hdec)
-    onBackdoor := IdealFunctionality.wordStep_isPPTOn dN
-      (fun p : VSSNetBackQ n F G t × VSSNetState n F G t => p.2.onBackdoor p.1)
-      (fvssNet n dealer F G t codec).onBackdoor (fun _ _ => rfl)
-      (computable_vssNet_onBackdoor decF decG)
-    normalize := dN.computableInPolyTime.encoding_comp
-    growth := fun req => 4 * ((pP.query (pP.queryDecoder.decode req)).length + 1) + K
-    growth_poly := ((PolyBounded.const 4).mul
-      (pP.queryDecoder.computableInPolyTime.polyBounded_length.add (.const 1))).add (.const K)
-    preserve_onInput := fun req (s : VSSNetState n F G t) res hres => by
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
-      rcases hq : pP.queryDecoder.decode req with ⟨i, x⟩
-      have hl := length_encVSSNetState_le s _ (onInput_chan_bounds dealer codec i x s).1
-      have hw := subInWordLen_le_subParty n t decF decG i x
-      change (encVSSNetState n F G t (s.onInput dealer codec i x).2).length ≤
-        (encVSSNetState n F G t s).length +
-          (4 * (((vssSubInputPort n t decF decG).party.query (i, x)).length + 1) + K)
-      exact hl.trans (Nat.add_le_add_left (by omega) _)
-    preserve_onBackdoor := fun req (s : VSSNetState n F G t) res hres => by
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
-      have hl := length_encVSSNetState_le s _ (d := 0)
-        (by simpa using (onBackdoor_chan_bounds
-          ((vssNetBackPort n t decF decG).queryDecoder.decode req) s).1)
-      exact hl.trans (Nat.add_le_add_left (by omega) _) }⟩
 
 variable (n : ℕ) [NeZero n] (dealer : Fin n) {S L : Type} [Finite S]
   (leak : S → L) {encS : S ↪ List Bool} {encL : L ↪ List Bool}
@@ -714,15 +669,18 @@ private theorem simHandle_step_bounds {n : ℕ} [NeZero n] {F G : Type} [Field F
     {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
     (ctx : VSSCtx n F G) (q : ctx.FullQ) (st : ctx.SState) (y : ctx.FullR × ctx.SState)
     (hy : y ∈ OracleComp.support (simHandle ctx q st)) :
-    NetStepOk decF decG ctx.codec q st.net.shareChan y.2.net.shareChan y.1 := by
+    NetStepOk decF decG ctx.codec (maxCommitLen ctx.params.threshold encG) q
+      st.net y.2.net y.1 := by
   rcases q with _ | hq | subQ
   · supp_cases hy [simHandle]
-    exact netStepOk_of_chanOp decF decG ctx.codec _ st.net.shareChan .id _ (by simp)
+    exact netStepOk_of_chanOp decF decG ctx.codec _ _ st.net (VSSNetFin.ofNet st.net) .id _
+      (by simp) fun _ _ h => h
   · rw [simHandle_hybrid_eq] at hy
-    obtain ⟨⟨_, _, op⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-    exact netStepOk_of_chanOp decF decG ctx.codec _ st.net.shareChan op _ (by simp [simApplyRes])
+    obtain ⟨⟨_, nf', op⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    exact netStepOk_of_chanOp decF decG ctx.codec _ _ st.net nf' op _ (by simp [simApplyRes])
+      fun _ hK _ => ⟨(le_maxCommitLen _ encG _).trans hK, (le_maxCommitLen _ encG _).trans hK⟩
   · supp_cases hy [simHandle]
-    exact netStepOk_of_stepRouted decF decG ctx.dealer ctx.codec ctx.C subQ st.net
+    exact netStepOk_of_stepRouted decF decG ctx.dealer ctx.codec _ ctx.C subQ st.net
 
 private def vssRealPartyStep {n : ℕ} {F G : Type} [Field F] (dealer : Fin n)
     (params : Shamir.Params F (Fin n)) (C : Finset (Fin n)) (i : Fin n) (x : VSSInput F)
@@ -917,8 +875,14 @@ private theorem closeEval_vssProtocol_inr {n : ℕ} {F G : Type} [Field F] [Fint
   · exact closeEval_vss_unroute_pure (closeEval_real_subNet dealer params g codec κ C subQ stH _)
       rfl
 
+private noncomputable def maxHonestCommitLen {n : ℕ} {F G : Type} [Field F] [Fintype F]
+    [AddCommGroup G] [Module F G] (params : Shamir.Params F (Fin n)) (g : G)
+    (encG : G ↪ List Bool) : ℕ :=
+  finSup fun p : Shamir.Randomness params × F =>
+    (encCommitOpt params.threshold encG (some (Shamir.Feldman.commit params g p.1 p.2))).length
+
 private theorem vssRealNetProg_bounds {n : ℕ} [NeZero n] {F G : Type} [Field F] [Fintype F]
-    [AddCommGroup G] [Module F G] [DecidableEq G] [Finite G]
+    [AddCommGroup G] [Module F G] [DecidableEq G]
     {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
     (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G) (codec : ShareCodec F)
     (C : Finset (Fin n)) (nq : VSSFullNetQ n F G params.threshold)
@@ -926,14 +890,55 @@ private theorem vssRealNetProg_bounds {n : ℕ} [NeZero n] {F G : Type} [Field F
     (y : VSSFullNetR n F G params.threshold ×
       (VSSHybridState n F G params × VSSNetState n F G params.threshold))
     (hy : y ∈ (vssRealNetProg dealer params g codec C nq st).eval.support) :
-    NetStepOk decF decG codec (.inr nq) st.2.shareChan y.2.2.shareChan (.inr y.1) := by
+    NetStepOk decF decG codec (maxHonestCommitLen params g encG) (.inr nq)
+      st.2 y.2.2 (.inr y.1) := by
   rcases nq with hq | subQ
   · simp only [vssRealNetProg, Sum.elim_inl, ProbComp.eval_map, PMF.mem_support_map_iff] at hy
-    obtain ⟨⟨_, _, op⟩, _, rfl⟩ := hy
-    exact netStepOk_of_chanOp decF decG codec _ st.2.shareChan op _ (by simp)
+    obtain ⟨⟨stH', nf', op⟩, hres, rfl⟩ := hy
+    refine netStepOk_of_chanOp decF decG codec _ _ st.2 nf' op _ (by simp) fun B hK hcb => ?_
+    cases hq with
+    | stepDealer =>
+      dsimp only [realHybFin] at hres
+      split_ifs at hres
+      · obtain ⟨_, rfl, _⟩ := by simpa [ProbComp.eval_pure] using hres
+        exact hcb
+      · obtain ⟨_, rfl, _⟩ := by simpa [ProbComp.eval_pure] using hres
+        exact hcb
+      · cases hdi : st.1.dealerInput <;> rw [hdi] at hres
+        · obtain ⟨_, rfl, _⟩ := by simpa [ProbComp.eval_pure] using hres
+          exact hcb
+        · simp only [ProbComp.eval_map, PMF.mem_support_map_iff] at hres
+          obtain ⟨r, _, heq⟩ := hres
+          obtain ⟨_, rfl, _⟩ := by simpa using heq
+          exact hcb.onInput_broadcast dealer dealer _
+            ((le_finSup (fun p : Shamir.Randomness params × F =>
+              (encCommitOpt params.threshold encG
+                (some (Shamir.Feldman.commit params g p.1 p.2))).length) (r, _)).trans hK)
+    | stepPartyCheck i =>
+      dsimp only [realHybFin, partyCheckFin] at hres
+      split_ifs at hres
+      · obtain ⟨_, rfl, _⟩ := by simpa [ProbComp.eval_pure] using hres
+        exact hcb
+      · obtain ⟨_, rfl, _⟩ := by simpa [ProbComp.eval_pure] using hres
+        split <;> try split_ifs
+        all_goals exact hcb
+    | stepDealerResolve =>
+      obtain ⟨_, rfl, _⟩ := by simpa [realHybFin, ProbComp.eval_pure] using hres
+      dsimp only [stepDealerResolvePure]
+      split_ifs <;> try exact hcb
+      split <;> try split <;> try split_ifs
+      all_goals exact hcb
+    | stepOpen i =>
+      obtain ⟨_, rfl, _⟩ := by simpa [realHybFin, ProbComp.eval_pure] using hres
+      dsimp only [stepOpenPure]
+      split_ifs <;> try exact hcb
+      split <;> exact hcb
+    | stepFinishDeal _ | stepFinishOpen _ =>
+      obtain ⟨_, rfl, _⟩ := by simpa [realHybFin, ProbComp.eval_pure] using hres
+      exact hcb
   · simp only [vssRealNetProg, Sum.elim_inr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
     subst hy
-    exact netStepOk_of_stepRouted decF decG dealer codec C subQ st.2
+    exact netStepOk_of_stepRouted decF decG dealer codec _ C subQ st.2
 
 private theorem realHybFin_dyadic {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
     [Module F G] [DecidableEq G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
@@ -1169,19 +1174,19 @@ end SimAndRealPPT
 
 /-! ### 5. Real- and ideal-side `ProtocolCap` / `ExecCap` and closed `IsPPT` execution laws -/
 
-section CapsAndExec
+section RealCapsOfCost
 
 variable (n : ℕ) [NeZero n] (dealer : Fin n) {F G : Type}
-  [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] [Finite G]
+  [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
   (params : Shamir.Params F (Fin n)) (g : G) (codec : ShareCodec F)
   {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
 
 private theorem real_routed_step_bounded (κ : ℕ) (C : Finset (Fin n)) {B : ℕ}
-    (hmax : maxEncLen codec ≤ B)
+    (hmax : maxEncLen codec ≤ B) (hcom : maxHonestCommitLen params g encG ≤ B)
     (q : (Fin n × VSSInput F) ⊕ VSSRealQ n F G params.threshold)
-    (hq : ∀ subQ, q = .inr (.inr (.inr subQ)) → SubQAdmits codec B subQ)
+    (hq : ∀ subQ, q = .inr (.inr (.inr subQ)) → SubQAdmits codec encG B subQ)
     (st : VSSHybridState n F G params × VSSNetState n F G params.threshold)
-    (hst : ChanBounded B st.2.shareChan)
+    (hst : NetBounded encG B st.2)
     (r : execSpec n (VSSInput F) (VSSOutput F) (VSSRealQ n F G params.threshold)
       (VSSRealR n F G params.threshold) q)
     (st' : VSSHybridState n F G params × VSSNetState n F G params.threshold)
@@ -1189,11 +1194,11 @@ private theorem real_routed_step_bounded (κ : ℕ) (C : Finset (Fin n)) {B : �
       (vssProtocol n dealer F G params g codec κ C)).handle q).run st)).support) :
     ((WordInterface.exec (vssPartyPort n decF)
         (vssRealNetPort n params.threshold decF decG)).reply q r).length ≤
-      B + vssReplyConst n params.threshold decF decG ∧ ChanBounded B st'.2.shareChan := by
+      4 * B + vssReplyConst n decF ∧ NetBounded encG B st'.2 := by
   rcases st with ⟨stH, stN⟩
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | nq
   · have h1 := mem_support_of_eq (closeEval_real_party dealer params g codec κ C i x stH stN) hcl
-    have hr := length_vssParty_reply_le n params.threshold decF decG r
+    have hr := length_vssParty_reply_le n decF r
     refine ⟨?_, ?_⟩
     · change ((vssPartyPort n decF).reply r).length ≤ _
       omega
@@ -1202,7 +1207,7 @@ private theorem real_routed_step_bounded (κ : ℕ) (C : Finset (Fin n)) {B : �
   · have h1 := mem_support_of_eq
       (closeEval_real_routed_party dealer params g codec κ C i x stH stN) hcl
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h1)
-    exact ⟨length_vssRealNet_reply_le n _ decF decG _ (by simp), hst⟩
+    exact ⟨length_vssRealNet_reply_le n _ decF decG _ (by simp) (by simp) (by simp), hst⟩
   · have h1 := mem_support_of_eq ((closeEval_corruptRouter_inr_inr C
       (vssProtocol n dealer F G params g codec κ C) nq (stH, stN)).trans
       (congrArg (PMF.map _) (closeEval_vssProtocol_inr dealer params g codec κ C nq (stH, stN))))
@@ -1210,46 +1215,21 @@ private theorem real_routed_step_bounded (κ : ℕ) (C : Finset (Fin n)) {B : �
     obtain ⟨⟨r0, st0⟩, hy, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp h1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
     exact (vssRealNetProg_bounds decF decG dealer params g codec C nq (stH, stN) (r0, st0) hy).2
-      B hmax hst fun subQ hs => hq subQ (by rw [hs])
+      B hmax hcom hst fun subQ hs => hq subQ (by rw [hs])
 
-omit [NeZero n] [Finite G] in
+omit [NeZero n] in
 private theorem vssProtocol_init_bounded (κ : ℕ) (C : Finset (Fin n)) (B : ℕ)
     {s0 : VSSHybridState n F G params × VSSNetState n F G params.threshold}
     (hs0 : s0 ∈ (corruptRouter C (vssProtocol n dealer F G params g codec κ C)).init.eval.support) :
-    ChanBounded B s0.2.shareChan := by
+    NetBounded encG B s0.2 := by
   have heq : s0 = ({}, VSSNetState.init n dealer F G params.threshold κ C) :=
     (PMF.mem_support_pure_iff _ _).mp
       ((vssProtocol_init_eval dealer params g codec κ C) ▸ hs0)
-  subst heq
-  intro _ _ hw
-  simp [VSSNetState.init] at hw
+  exact heq ▸ netBounded_init n dealer F G params.threshold κ C encG B
 
-/-- Unconditional real-side `Computational.ProtocolCap` for `vssProtocol` whenever every word
-accepted by `codec.dec` has length at most `B` (all `A`, `C`, `Z`; no dyadic, polytime-`codec.dec`,
-or request-cost hypothesis; since `shareDom codec` ignores `κ`, a `PolynomiallyBounded` cap reduces
-to `B = cap 0`). -/
-theorem protocolCap_vssProtocol_of_dec_bound (B : ℕ)
-    (hB : ∀ w : List Bool, (codec.dec w).isSome = true → w.length ≤ B) {Q R : Type}
-    (A : ExecAdversary n (VSSInput F) (VSSOutput F)
-      (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) Q R)
-    (C : Finset (Fin n)) (Z : Environment n (VSSInput F) (VSSOutput F) Q R) :
-    Computational.ProtocolCap (vssPartyPort n decF)
-      (vssProtocolNetPort n params.threshold decF decG)
-      (vssProtocol n dealer F G params g codec) A C Z := by
-  let M := max B (maxEncLen codec)
-  refine ⟨fun _ => M + vssReplyConst n params.threshold decF decG, .const _,
-    fun e _ oracle sO s0 hs0 => ?_⟩
-  exact RepliesFitOn.of_inv (corruptRouter C (vssProtocol n dealer F G params g codec e.secParam C))
-    _ _ _ _
-    (fun s : VSSHybridState n F G params × VSSNetState n F G params.threshold =>
-      ChanBounded M s.2.shareChan)
-    (fun q s y hs hy => real_routed_step_bounded n dealer params g codec decF decG e.secParam C
-      (le_max_right _ _) q (fun _ _ _ _ w _ hd => (hB w hd).trans (le_max_left _ _))
-      s hs y.1 y.2 (mem_closeEval_of_mem_lowerWith_empty hy))
-    oracle _ s0 (vssProtocol_init_bounded n dealer params g codec e.secParam C M hs0) sO
-
-/-- Real-side `Computational.ProtocolCap` for `vssProtocol` for an arbitrary `ShareCodec F` (no
-domain-length bound, dyadic hypothesis, polytime `codec.dec`, `A.IsPPT`, or steadiness). -/
+/-- Real-side `Computational.ProtocolCap` for `vssProtocol` for an arbitrary `ShareCodec F` and
+arbitrary `G` (no `[Finite G]`, domain-length bound, dyadic hypothesis, polytime `codec.dec`,
+`A.IsPPT`, or steadiness). -/
 theorem protocolCap_vssProtocol_of_cost {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary n (VSSInput F) (VSSOutput F)
       (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) Q R}
@@ -1261,31 +1241,32 @@ theorem protocolCap_vssProtocol_of_cost {Q R : Type} (control : WordPort Q R)
       (vssProtocol n dealer F G params g codec) A C Z := by
   obtain ⟨B, hB, hAZ⟩ := hasPolyRequestCost_absorbAdversary (vssPartyPort n decF)
     (vssRealNetPort n params.threshold decF decG) control hACost C Z hZ
-  let K := maxEncLen codec
-  let R0 := vssReplyConst n params.threshold decF decG
+  let K := max (maxEncLen codec) (maxHonestCommitLen params g encG)
+  let R0 := vssReplyConst n decF
   let M (e : EnvParam) := B (e.secParam, e.aux) + K
   let iE := WordInterface.exec (vssPartyPort n decF) (vssRealNetPort n params.threshold decF decG)
-  refine ⟨fun e => M e + R0, by realize_ppt [M, K, R0], fun e _ oracle sO s0 hs0 => ?_⟩
+  refine ⟨fun e => 4 * M e + R0, by realize_ppt [M, K, R0], fun e _ oracle sO s0 hs0 => ?_⟩
   refine repliesFitOn_of_queriesSatisfy_inv
     (m := corruptRouter C (vssProtocol n dealer F G params g codec e.secParam C))
     oracle (fun q => (iE.request q).length ≤ M e)
     (fun s : VSSHybridState n F G params × VSSNetState n F G params.threshold =>
-      ChanBounded (M e) s.2.shareChan)
-    (fun q s _ r s' _ hq hs hx => ?_)
+      NetBounded encG (M e) s.2)
+    (fun q s _ r s' _ hq hs hx =>
+      real_routed_step_bounded n dealer params g codec decF decG e.secParam C
+        ((le_max_left _ _).trans (Nat.le_add_left K _))
+        ((le_max_right _ _).trans (Nat.le_add_left K _)) q
+        (fun _ hsq => subQAdmits_of_realNet_le n params.threshold decF decG codec
+          (by simpa only [hsq] using hq))
+        s hs r s'
+        (mem_closeEval_of_mem_lowerWith_empty (ProbOracleComp.mem_support_of_mem oracle hx)))
     _ ((queriesSatisfy_of_cost iE (hAZ e.secParam e.aux)).mono fun _ h =>
       h.trans (Nat.le_add_right _ _))
     s0 (vssProtocol_init_bounded n dealer params g codec e.secParam C (M e) hs0) sO
-  refine real_routed_step_bounded n dealer params g codec decF decG e.secParam C
-    (Nat.le_add_left K _) q (fun subQ hsq i j w hw _ => ?_) s hs r s'
-    (mem_closeEval_of_mem_lowerWith_empty (ProbOracleComp.mem_support_of_mem oracle hx))
-  subst hsq hw
-  exact (realQWordLen_le_realNet n params.threshold decF decG
-    (.inr (.inr (.inl (i, .sendShare j w))))).trans hq
 
 /-- Real-side `Computational.ExecCap` for `vssProtocol` under `A.IsPPT`,
 `AdversaryRequestCostBounded`, and `HasPolyRequestCost` (generalizing
-`Computational.execCap_of_cost` by dropping the dyadic hypothesis and polytime `codec.dec`, without
-`SteadyAdversaryAdmissible`). -/
+`Computational.execCap_of_cost` by dropping `[Finite G]`, the dyadic hypothesis, and polytime
+`codec.dec`, without `SteadyAdversaryAdmissible`). -/
 theorem execCap_vssProtocol_of_cost {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary n (VSSInput F) (VSSOutput F)
       (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) Q R}
@@ -1298,6 +1279,46 @@ theorem execCap_vssProtocol_of_cost {Q R : Type} (control : WordPort Q R)
       (vssProtocol n dealer F G params g codec) A C Z :=
   ⟨(hA.liftAdversary (party := vssPartyPort n decF)).replyCapOn_of_cost C Z hZ,
     protocolCap_vssProtocol_of_cost n dealer params g codec decF decG control hACost C Z hZ⟩
+
+end RealCapsOfCost
+
+section CapsAndExec
+
+variable (n : ℕ) [NeZero n] (dealer : Fin n) {F G : Type}
+  [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] [Finite G]
+  (params : Shamir.Params F (Fin n)) (g : G) (codec : ShareCodec F)
+  {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
+
+/-- Unconditional real-side `Computational.ProtocolCap` for `vssProtocol` under `[Finite G]`
+whenever every word accepted by `codec.dec` has length at most `B` (all `A`, `C`, `Z`; no dyadic,
+polytime-`codec.dec`, or request-cost hypothesis; since `shareDom codec` ignores `κ`, a
+`PolynomiallyBounded` cap reduces to `B = cap 0`). -/
+theorem protocolCap_vssProtocol_of_dec_bound (B : ℕ)
+    (hB : ∀ w : List Bool, (codec.dec w).isSome = true → w.length ≤ B) {Q R : Type}
+    (A : ExecAdversary n (VSSInput F) (VSSOutput F)
+      (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) Q R)
+    (C : Finset (Fin n)) (Z : Environment n (VSSInput F) (VSSOutput F) Q R) :
+    Computational.ProtocolCap (vssPartyPort n decF)
+      (vssProtocolNetPort n params.threshold decF decG)
+      (vssProtocol n dealer F G params g codec) A C Z := by
+  let M := max B (max (maxEncLen codec)
+    (max (maxHonestCommitLen params g encG) (maxCommitLen params.threshold encG)))
+  have hMC : maxCommitLen params.threshold encG ≤ M :=
+    (le_max_right _ _).trans ((le_max_right _ _).trans (le_max_right _ _))
+  refine ⟨fun _ => 4 * M + vssReplyConst n decF, .const _,
+    fun e _ oracle sO s0 hs0 => ?_⟩
+  exact RepliesFitOn.of_inv (corruptRouter C (vssProtocol n dealer F G params g codec e.secParam C))
+    _ _ _ _
+    (fun s : VSSHybridState n F G params × VSSNetState n F G params.threshold =>
+      NetBounded encG M s.2)
+    (fun q s y hs hy => real_routed_step_bounded n dealer params g codec decF decG e.secParam C
+      ((le_max_left _ _).trans (le_max_right _ _))
+      ((le_max_left _ _).trans ((le_max_right _ _).trans (le_max_right _ _))) q
+      (fun _ _ => ⟨fun _ _ w _ hd => (hB w hd).trans (le_max_left _ _),
+        fun _ c _ => (le_maxCommitLen _ encG (some c)).trans hMC,
+        fun m _ => (le_maxCommitLen _ encG m).trans hMC⟩)
+      s hs y.1 y.2 (mem_closeEval_of_mem_lowerWith_empty hy))
+    oracle _ s0 (vssProtocol_init_bounded n dealer params g codec e.secParam C M hs0) sO
 
 /-- Ideal-side `Computational.ExecCap` for `(fvssCommitted, vssSim)` against any
 `HasPolyRequestCost` environment `Z` (no dyadic hypothesis, polytime `codec.dec`, or `g ≠ 0`). -/
@@ -1312,24 +1333,22 @@ theorem execCap_fvssCommitted_vssSim_of_cost (C : Finset (Fin n))
       (vssSim n dealer F G params g codec) C Z := by
   refine ⟨?_, protocolCap_fvss n dealer (fun s => s • g) decF decG _ C Z⟩
   obtain ⟨B, hB, hZB⟩ := hZ
-  let K := maxEncLen codec
-  let R0 := vssReplyConst n params.threshold decF decG
+  let K := max (maxEncLen codec) (maxCommitLen params.threshold encG)
+  let R0 := vssReplyConst n decF
   let M (e : EnvParam) := B (e.secParam, e.aux) + K
   let partyP := vssPartyPort n decF
   let realP := vssRealNetPort n params.threshold decF decG
   let idealP := vssIdealNetPort n decF decG
   let iE := WordInterface.exec partyP realP
-  refine ⟨fun e => M e + R0, by realize_ppt [M, K, R0], fun e _ oracle sO s0 hs0 => ?_⟩
-  have hs0' : ChanBounded (M e) s0.net.shareChan := by
-    have heq : s0 = { net := VSSNetState.init n dealer F G params.threshold e.secParam C } :=
-      (PMF.mem_support_pure_iff _ _).mp hs0
-    subst heq
-    intro _ _ hw
-    simp [VSSNetState.init] at hw
+  refine ⟨fun e => 4 * M e + R0, by realize_ppt [M, K, R0], fun e _ oracle sO s0 hs0 => ?_⟩
+  have hs0' : NetBounded encG (M e) s0.net :=
+    (show s0 = { net := VSSNetState.init n dealer F G params.threshold e.secParam C } from
+      (PMF.mem_support_pure_iff _ _).mp hs0) ▸
+      netBounded_init n dealer F G params.threshold e.secParam C encG (M e)
   refine repliesFitOn_of_queriesSatisfy_inv
     (m := liftAdversary (vssSim n dealer F G params g codec e.secParam C))
     oracle (fun q => (iE.request q).length ≤ M e)
-    (fun s : VSSSimState n F G params => ChanBounded (M e) s.net.shareChan)
+    (fun s : VSSSimState n F G params => NetBounded encG (M e) s.net)
     (fun q s _ r s' _ hq hs hx => ?_)
     _ ((queriesSatisfy_of_cost iE (hZB e.secParam e.aux)).mono fun _ h =>
       h.trans (Nat.le_add_right _ _)) s0 hs0' sO
@@ -1338,21 +1357,19 @@ theorem execCap_fvssCommitted_vssSim_of_cost (C : Finset (Fin n))
   · obtain ⟨w, hw⟩ := mem_support_lowerWith_liftAdversary_inl partyP idealP
       (vssSim n dealer F G params g codec e.secParam C) e.replyBound pq s hy
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hw
-    have hr := length_vssParty_reply_le n params.threshold decF decG
+    have hr := length_vssParty_reply_le n decF
       (partyP.replyDecoder.decode (w.take e.replyBound))
     refine ⟨?_, hs⟩
-    change ((vssPartyPort n decF).reply _).length ≤
-      M e + vssReplyConst n params.threshold decF decG
+    change ((vssPartyPort n decF).reply _).length ≤ 4 * M e + vssReplyConst n decF
     omega
   · have hm := (support_lowerWith_liftRightProgram (WordInterface.net partyP)
       (WordInterface.net idealP) e.replyBound
       (((vssSim n dealer F G params g codec e.secParam C).handle q).run s)).subset hy
-    refine (simHandle_step_bounds decF decG ⟨dealer, params, g, codec, e.secParam, C⟩ q s (r, s')
-      (ProbOracleComp.support_lowerWith_subset _ _ _ hm)).2 (M e) (Nat.le_add_left K _) hs
-      fun subQ hsq i j w hw _ => ?_
-    subst hsq hw
-    exact (realQWordLen_le_realNet n params.threshold decF decG
-      (.inr (.inr (.inl (i, .sendShare j w))))).trans hq
+    exact (simHandle_step_bounds decF decG ⟨dealer, params, g, codec, e.secParam, C⟩ q s (r, s')
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hm)).2 (M e)
+      ((le_max_left _ _).trans (Nat.le_add_left K _))
+      ((le_max_right _ _).trans (Nat.le_add_left K _)) hs
+      fun _ hsq => subQAdmits_of_realNet_le n params.threshold decF decG codec (hsq ▸ hq)
 
 /-- Ideal-side `Computational.ExecCap` for `(fvssCommitted, compSim vssSim A)` via
 `Computational.adversaryCap_compSim_of_inv` (no `SteadyAdversaryAdmissible`, dyadic hypothesis,
@@ -1372,27 +1389,24 @@ theorem execCap_fvssCommitted_compSim_vssSim_of_cost {Q R : Type} (control : Wor
   obtain ⟨budget, hpoly, hsends⟩ := hACost
   obtain ⟨cM, dM, hcdM⟩ := hpoly.exists_le
   let KC := Nat.card (Finset (Fin n))
-  let K := maxEncLen codec
-  let R0 := vssReplyConst n params.threshold decF decG
+  let K := max (maxEncLen codec) (maxCommitLen params.threshold encG)
+  let R0 := vssReplyConst n decF
   let M (e : EnvParam) := cM * (4 * e.secParam + (2 * KC + 6) + B (e.secParam, e.aux)) ^ dM + K
   let realP := vssRealNetPort n params.threshold decF decG
   refine Computational.adversaryCap_compSim_of_inv (vssPartyPort n decF) realP
     (vssIdealNetPort n decF decG) control hA C Z hB hZB
-    (fun e sD => ChanBounded (M e) sD.net.shareChan) (fun e q => (realP.query q).length ≤ M e)
-    (fun e => M e + R0) (by realize_ppt [M, KC, K, R0])
-    (fun e sD hsD => by
-      have heq : sD = { net := VSSNetState.init n dealer F G params.threshold e.secParam C } :=
-        (PMF.mem_support_pure_iff _ _).mp hsD
-      subst heq
-      intro _ _ hw
-      simp [VSSNetState.init] at hw)
+    (fun e sD => NetBounded encG (M e) sD.net) (fun e q => (realP.query q).length ≤ M e)
+    (fun e => 4 * M e + R0) (by realize_ppt [M, KC, K, R0])
+    (fun e sD hsD =>
+      (show sD = { net := VSSNetState.init n dealer F G params.threshold e.secParam C } from
+        (PMF.mem_support_pure_iff _ _).mp hsD) ▸
+        netBounded_init n dealer F G params.threshold e.secParam C encG (M e))
     (fun e q sD y hsD hq hy =>
       (simHandle_step_bounds decF decG ⟨dealer, params, g, codec, e.secParam, C⟩ q sD y
-        (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2 (M e) (Nat.le_add_left K _) hsD
-        fun subQ hsq i j w hw _ => by
-          subst hsq hw
-          exact (realQWordLen_le_realNet n params.threshold decF decG
-            (.inr (.inr (.inl (i, .sendShare j w))))).trans hq)
+        (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2 (M e)
+        ((le_max_left _ _).trans (Nat.le_add_left K _))
+        ((le_max_right _ _).trans (Nat.le_add_left K _)) hsD
+        fun _ hsq => subQAdmits_of_realNet_le n params.threshold decF decG codec (hsq ▸ hq))
     fun e q sA hq => ?_
   have hst := hsends ⟨e.secParam, 0, C⟩ (control.query q) sA
   rw [control.queryDecoder.decode_enc] at hst
