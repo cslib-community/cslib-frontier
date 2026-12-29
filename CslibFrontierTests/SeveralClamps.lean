@@ -315,6 +315,14 @@ theorem isRailLaw_current (k : Fin output.length) :
     simp [Rails.current, rails, max_eq_right (by linarith : v - 1 ≤ 0),
       min_eq_left (by linarith : v + 1 ≤ 0)]
 
+/-- The energy counts beyond the rail only: at the output 2 V, which is 1 V beyond, the factor `1`
+adds `1 * 100 * 1 ^ 2`, and at 1 V nothing. -/
+example : let cert' := { cert with region := { cert.region with energy := [1] } }
+    let x := cert.offset [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+    let y := cert.offset [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+    cert'.level plant output rails x = cert.level plant output rails x + 100 ∧
+      cert'.level plant output rails y = cert.level plant output rails y := by decide +kernel
+
 /-- From every start in the ranges, and so from power-on: `C1` between -2 V and 2 V. -/
 example {φ₀ : Fin plant.nodes → ℝ} {i₀ : Fin (plant.withClamps output).branches.length → ℝ}
     (hs : ∀ b : Fin (plant.withClamps output).branches.length,

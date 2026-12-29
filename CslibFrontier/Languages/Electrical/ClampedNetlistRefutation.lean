@@ -183,7 +183,8 @@ theorem isClampedTrajectoryOn_of_isClampedSteady (hc : (c.withClamp p q).check =
   ClampCert.isClampedTrajectoryOn_of_isSolutionOn hc (isSolutionOn_of_isClampedSteady h)
     fun _ _ => congrArg _ (nodeVoltage_cast (c := c.withClamp p q) z p q).symm
 
-private theorem stored_realOfList (z : List ℚ) (b : Fin c.branches.length) :
+/-- The charges and fluxes of the real unknowns are those of `storedAt`. -/
+theorem stored_realOfList (z : List ℚ) (b : Fin c.branches.length) :
     c.stored (fun j => realOfList c.size z (Fin.castAdd _ j))
       (fun b => realOfList c.size z (Fin.natAdd _ b)) b = (c.storedAt z b : ℚ) := by
   simp only [stored, storedAt, branch_eq, nodeVoltage_cast]
