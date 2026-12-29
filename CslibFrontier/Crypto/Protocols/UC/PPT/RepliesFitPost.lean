@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
@@ -20,7 +21,7 @@ composed caller one activation at a time. They apply when the caller has no requ
 its own, for example because it forwards replies.
 
 All rules quantify over supported outcomes. They are statements about lengths and carry no
-polynomial-time or security claim.
+security claim (and `Computational.protocolCap_of_eval_exec_eq` reuses the given cap verbatim).
 
 ## Main definitions
 
@@ -33,8 +34,14 @@ polynomial-time or security claim.
 
 * `Cslib.Crypto.Protocols.UC.RepliesFitOn.bind`: bind rule along the supported outcomes of
   `Machine.runFrom`.
+* `Cslib.Crypto.Protocols.UC.repliesFitOn_query_iff`,
+  `Cslib.Crypto.Protocols.UC.repliesFitOn_query_pure_iff`: inversion rules for `RepliesFitOn` on
+  a bind after a single query (general and deterministic step).
 * `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_eval_run_eq`: transport `RepliesFitOn` between closed
   machines (`OracleSpec.empty`) with identical output distributions on all `Bool`-valued programs.
+* `Cslib.Crypto.Protocols.UC.Computational.protocolCap_of_eval_exec_eq`: transport
+  `Computational.ProtocolCap` between two protocols with identical evaluated `dummyAdversary`
+  execution laws at the same corruption set.
 * `Cslib.Crypto.Protocols.UC.RepliesFitPost.pure`, `Cslib.Crypto.Protocols.UC.RepliesFitPost.query`,
   `Cslib.Crypto.Protocols.UC.RepliesFitPost.bind`,
   `Cslib.Crypto.Protocols.UC.RepliesFitPost.sample_bind`,
@@ -81,6 +88,42 @@ theorem RepliesFitOn.bind {ιI ιE α β State : Type} {I : ιI → Type} {E : �
     rw [Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.lowerWith_bind,
       ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff]
     exact ⟨x, hx, hy⟩
+
+/-- Inversion characterization of `RepliesFitOn` on a bind after a single query. -/
+theorem repliesFitOn_query_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 : m.State} {sO : State} :
+    RepliesFitOn m iI iE b L o (ProbOracleComp.query q >>= cont) s0 sO ↔
+      ∀ (r : E q) (s1 : m.State) (t : State),
+        ((r, s1), t) ∈ (ProbOracleComp.runWith o
+            (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) sO).support →
+          (iE.reply q r).length ≤ L ∧ RepliesFitOn m iI iE b L o (cont r) s1 t := by
+  refine ⟨fun h => ?_, fun h => .query (fun ⟨⟨r, s1⟩, t⟩ hx => (h r s1 t hx).1)
+    (fun ⟨⟨r, s1⟩, t⟩ hx => (h r s1 t hx).2)⟩
+  generalize hp : (ProbOracleComp.query q >>= cont) = p at h
+  cases h with
+  | pure _ _ _ | coin _ => cases hp
+  | query hf hn =>
+    cases hp
+    exact fun r s1 t hx => ⟨hf ((r, s1), t) hx, hn ((r, s1), t) hx⟩
+
+/-- Inversion characterization of `RepliesFitOn` on a bind after a deterministic query step. -/
+theorem repliesFitOn_query_pure_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 s1 : m.State} {r : E q} {sO : State}
+    (heq : (m.handle q).run s0 = pure (r, s1)) :
+    RepliesFitOn m iI iE b L o (ProbOracleComp.query q >>= cont) s0 sO ↔
+      (iE.reply q r).length ≤ L ∧ RepliesFitOn m iI iE b L o (cont r) s1 sO := by
+  rw [repliesFitOn_query_iff, heq, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
+  constructor
+  · intro h
+    exact h r s1 sO ((PMF.mem_support_pure_iff _ _).mpr rfl)
+  · intro h r' s1' t' hy
+    rw [PMF.mem_support_pure_iff, Prod.mk.injEq, Prod.mk.injEq] at hy
+    rcases hy with ⟨⟨rfl, rfl⟩, rfl⟩
+    exact h
 
 private def checkFits {ιE : Type} {E : ιE → Type} (iE : WordInterface E) (L : ℕ) {α : Type} :
     ProbOracleComp E α → ProbOracleComp E Bool
@@ -156,6 +199,23 @@ theorem RepliesFitOn.of_eval_run_eq {ιE α State : Type} {E : ιE → Type}
   obtain ⟨⟨_, sF'⟩, hF', hfst⟩ := hmap
   cases hfst
   exact (repliesFitOn_iff_checkFits M₂ iE b L oracle prog s₂ sO).mp (h₂ s₂ hs₂) sF' hF'
+
+/-- Transport `Computational.ProtocolCap` between two protocols with identical evaluated
+`dummyAdversary` execution laws at corruption set `C` (on empty auxiliary input, which suffices
+because `Z'` ranges over all environments). -/
+theorem Computational.protocolCap_of_eval_exec_eq {n : ℕ} {I O NQ NR Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)} {net : WordPort NQ NR}
+    {π₁ π₂ : Protocol n I O NQ NR}
+    {A : ExecAdversary n I O NQ NR Q R} {C : Finset (Fin n)} {Z : Environment n I O Q R}
+    (heq : ∀ (Z' : Environment n I O (RoutedNetQ n I NQ) (RoutedNetR O NR)) (κ : ℕ),
+      (exec π₁ (dummyAdversary n _ _) C Z' κ []).eval =
+        (exec π₂ (dummyAdversary n _ _) C Z' κ []).eval)
+    (h₂ : Computational.ProtocolCap party net π₂ A C Z) :
+    Computational.ProtocolCap party net π₁ A C Z := by
+  obtain ⟨cap, hcap, hfit⟩ := h₂
+  refine ⟨cap, hcap, fun e State oracle sO s₁ hs₁ =>
+    RepliesFitOn.of_eval_run_eq (fun p => ?_) hs₁ (hfit e State oracle sO)⟩
+  simpa only [exec_dummyAdversary] using heq (fun _ _ => p) e.secParam
 
 /-- A Hoare triple for a caller program `prog` run against the machine `m` from state `s₀` under
 the import prefix `b`: every reply of `m` fits in `L` bits, for every import oracle, and every

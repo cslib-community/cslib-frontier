@@ -7,11 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Electrical.CircuitState
 public import CslibFrontier.Languages.Electrical.ClampedNetlist
-public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+public import CslibFrontier.Languages.Electrical.Rails
 import CslibFrontier.Foundations.Analysis.ODE.UnstableEquilibrium
-import Mathlib.MeasureTheory.Measure.Haar.Disintegration
-import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
 
 /-!
 # Circuits with supply rails that need not settle
@@ -55,7 +54,6 @@ kinds of certificate below give trajectories that exist on `[0, ∞)`.
 
 ## Main definitions
 
-* `Cslib.Electrical.Rails`, `Cslib.Electrical.Rails.current`.
 * `Cslib.Electrical.Netlist.NeedNotSettle`: the conclusion.
 * `Cslib.Electrical.ClampRefutation`, `Cslib.Electrical.ClampRefutation.check`.
 
@@ -74,59 +72,6 @@ open MeasureTheory Set Filter Topology Matrix Mathlib.Tactic.Matrix Cslib.Linear
 open scoped NNReal
 
 namespace Cslib.Electrical
-
-/-! ### Supply rails -/
-
-/-- Supply rails: a clamp that carries no current between the voltages `lo` and `hi` and has the
-conductance `conductance` beyond them. -/
-structure Rails where
-  /-- The lower rail, in volts. -/
-  lo : ℚ
-  /-- The upper rail, in volts. -/
-  hi : ℚ
-  /-- The conductance beyond the rails, in siemens. -/
-  conductance : ℚ
-  deriving DecidableEq, Repr
-
-namespace Rails
-
-variable (R : Rails)
-
-/-- The rails are in order and conduct. -/
-@[expose] def check : Bool := R.lo < R.hi && 0 < R.conductance
-
-/-- The current of the clamp at the voltage `v`, over the rationals or the reals. -/
-@[expose] def current {K : Type*} [Field K] [LinearOrder K] (v : K) : K :=
-  R.conductance * (max (v - R.hi) 0 + min (v - R.lo) 0)
-
-variable {R}
-
-private theorem current_ratCast (v : ℚ) : R.current (v : ℝ) = (R.current v : ℚ) := by
-  simp [current]
-
-private theorem conductance_pos (h : R.check = true) : (0 : ℝ) < R.conductance := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact_mod_cast h.2
-
-/-- The law of the rails is nondecreasing. -/
-theorem monotone_current (h : R.check = true) : Monotone (R.current (K := ℝ)) := fun a b hab =>
-  mul_le_mul_of_nonneg_left (add_le_add (max_le_max_right _ (by linarith))
-    (min_le_min_right _ (by linarith))) (conductance_pos h).le
-
-private theorem current_eq_zero {v : ℝ} (hl : R.lo ≤ v) (hh : v ≤ R.hi) : R.current v = 0 := by
-  rw [current, max_eq_right (by linarith), min_eq_right (by linarith), add_zero, mul_zero]
-
-variable (R) in
-/-- The law of the rails is Lipschitz. -/
-theorem lipschitzWith_current :
-    LipschitzWith (‖(R.conductance : ℝ)‖₊ * 2) (R.current (K := ℝ)) := by
-  have h (a : ℝ) : LipschitzWith 1 fun v : ℝ => v - a :=
-    LipschitzWith.of_dist_le_mul fun x y => by simp
-  rw [← one_add_one_eq_two]
-  exact (lipschitzWith_smul (R.conductance : ℝ)).comp
-    (((h _).max_const 0).add ((h _).min_const 0))
-
-end Rails
 
 /-! ### Steady states -/
 
@@ -157,13 +102,6 @@ constant input values `u`. -/
 @[expose] def isClampedSteady (R : Rails) (u z : List ℚ) : Bool :=
   c.isSteadyAt p q u (R.current (c.nodeVoltage z p q)) z
 
-/-- The charge or flux of branch `b`, over the rationals. -/
-@[expose] def storedAt (z : List ℚ) (b : ℕ) : ℚ :=
-  match (c.branch b).elem with
-  | .capacitor C => C * c.nodeVoltage z (c.branch b).pos (c.branch b).neg
-  | .inductor L => L * z.getD (c.nodes + b) 0
-  | _ => 0
-
 variable {c p q}
 
 /-- An accepted steady state solves the modified nodal equations with the current of its clamp. -/
@@ -184,12 +122,6 @@ theorem isClampedTrajectoryOn_of_isClampedSteady (hc : (c.withClamp p q).check =
       (fun _ b => realOfList (c.withClamp p q).size z (Fin.natAdd _ b)) (Ici 0) :=
   ClampCert.isClampedTrajectoryOn_of_isSolutionOn hc (isSolutionOn_of_isClampedSteady h)
     fun _ _ => congrArg _ (nodeVoltage_cast (c := c.withClamp p q) z p q).symm
-
-private theorem stored_realOfList (z : List ℚ) (b : Fin c.branches.length) :
-    c.stored (fun j => realOfList c.size z (Fin.castAdd _ j))
-      (fun b => realOfList c.size z (Fin.natAdd _ b)) b = (c.storedAt z b : ℚ) := by
-  simp only [stored, storedAt, branch_eq, nodeVoltage_cast]
-  split <;> simp_all [realOfList, ofList_apply]
 
 end Netlist
 
@@ -234,14 +166,6 @@ private theorem latch_sound {z₁ z₂ : List ℚ} (h : (latch z₁ z₂).check 
   have h₀ := sub_eq_zero.1 (congrFun (tendsto_nhds_unique tendsto_const_nhds hlim) ⟨b, hb⟩)
   have h (z : List ℚ) := Netlist.stored_realOfList (c := c.withClamp p q) z ⟨b, hb⟩
   exact_mod_cast (h z₁).symm.trans (h₀.trans (h z₂))
-
-/-- A mode that grows in the Euclidean norm grows in the greatest coordinate. -/
-private theorem tendsto_norm_of_toLp {n : ℕ} {f : ℝ → Fin n → ℝ}
-    (h : Tendsto (fun t => ‖WithLp.toLp 2 (f t)‖) atTop atTop) :
-    Tendsto (fun t => ‖f t‖) atTop atTop := by
-  rw [tendsto_norm_atTop_iff_cobounded] at h ⊢
-  exact (PiLp.continuousLinearEquiv 2 ℝ
-    fun _ : Fin n => ℝ).antilipschitzWith.tendsto_cobounded.comp h
 
 /-- The current of a nondecreasing clamp law behind a resistance is unique. -/
 private theorem eq_of_eq_apply_sub_mul {g : ℝ → ℝ} (hg : Monotone g) {r η w w' : ℝ} (hr : 0 ≤ r)
@@ -362,58 +286,6 @@ private theorem exists_field {dec : SparseDecouplingCert} {real : SparseRealizat
         rw [← hLl]
         rfl)
 
-/-- The charges and fluxes determine the state of a decoupling, and the state determines them. -/
-private theorem state_eq {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ]
-    [DecidableEq ρ] (D : c.mna.IndexOneDecoupling κ ρ) (φ : Fin c.nodes → ℝ)
-    (i : Fin c.branches.length → ℝ) :
-    D.Q₁' *ᵥ (Fin.append φ i : Fin c.size → ℝ) = D.P₁ *ᵥ Fin.append 0 (c.stored φ i) := by
-  rw [← D.P₁_mul_E, ← mulVec_mulVec]
-  exact congrArg _ (c.mna_E_mulVec_append φ i)
-
-/-- Equal states of a decoupling have equal charges and fluxes. -/
-private theorem stored_eq_of_state_eq {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fintype ρ]
-    [DecidableEq κ] [DecidableEq ρ] (D : c.mna.IndexOneDecoupling κ ρ) {φ φ' : Fin c.nodes → ℝ}
-    {i i' : Fin c.branches.length → ℝ}
-    (h : D.Q₁' *ᵥ (Fin.append φ i : Fin c.size → ℝ) = D.Q₁' *ᵥ Fin.append φ' i') :
-    c.stored φ i = c.stored φ' i' := by
-  refine Netlist.stored_eq_iff.2 ?_
-  rw [D.E_eq_mul_Q₁_mul_Q₁', ← mulVec_mulVec, h, mulVec_mulVec]
-
-/-- The charges and fluxes are continuous in the potentials and currents. -/
-private theorem continuous_stored (c : Netlist) :
-    Continuous fun s : (Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ) => c.stored s.1 s.2 := by
-  have h (s : (Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ)) :
-      c.stored s.1 s.2 = fun b => (c.mna.E *ᵥ Fin.append s.1 s.2) (Fin.natAdd _ b) := by
-    rw [c.mna_E_mulVec_append]
-    exact funext fun b => (Fin.append_right _ _ b).symm
-  simp only [h]
-  exact continuous_pi fun b => (continuous_apply _).comp
-    (continuous_const.matrix_mulVec (by fun_prop))
-
-/-- For almost every choice of potentials and currents, the state of a decoupling is outside a given
-null set, since it is a surjective linear function of them. -/
-private theorem ae_state_notMem {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fintype ρ]
-    [DecidableEq κ] [DecidableEq ρ] (D : c.mna.IndexOneDecoupling κ ρ) {N : Set (κ → ℝ)}
-    (hN : volume N = 0) :
-    ∀ᵐ s : (Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ),
-      D.Q₁' *ᵥ (Fin.append s.1 s.2 : Fin c.size → ℝ) ∉ N := by
-  let L : (Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ) →ₗ[ℝ] κ → ℝ :=
-    D.Q₁'.mulVecLin ∘ₗ
-      { toFun := fun s => (Fin.append s.1 s.2 : Fin c.size → ℝ)
-        map_add' := fun s s' => funext fun k => by
-          refine Fin.addCases (fun j => ?_) (fun b => ?_) k <;> simp
-        map_smul' := fun a s => funext fun k => by
-          refine Fin.addCases (fun j => ?_) (fun b => ?_) k <;> simp }
-  have hL : Function.Surjective L := fun x => by
-    refine ⟨(fun j => (D.Q₁ *ᵥ x) (Fin.castAdd _ j), fun b => (D.Q₁ *ᵥ x) (Fin.natAdd _ b)), ?_⟩
-    change D.Q₁' *ᵥ (Fin.append _ _ : Fin c.size → ℝ) = x
-    rw [Fin.append_castAdd_natAdd, mulVec_mulVec, D.Q₁'_Q₁, one_mulVec]
-  have : (volume : Measure ((Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ))).IsAddHaarMeasure :=
-    Measure.prod.instIsAddHaarMeasure _ _
-  exact ((ae_comp_linearMap_mem_iff L volume volume hL (measurableSet_toMeasurable _ N).compl).2
-    (measure_eq_zero_iff_ae_notMem.1 ((measure_toMeasurable N).trans hN))).mono
-    fun s hs h => hs (subset_toMeasurable _ N h)
-
 /-- **Almost no trajectory comes to an unstable rest state.** Let an `unstable` certificate be
 accepted, with the steady state `z₀`. For almost every choice of node potentials `φ₀` and branch
 currents `i₀`, no trajectory on `[0, ∞)` that starts with their charges and fluxes converges, in the
@@ -432,24 +304,28 @@ theorem ae_not_tendsto_of_check {dec : SparseDecouplingCert} {real : SparseReali
   obtain ⟨D, F, K, r, hA, hF, hr, hlin, -, hstate⟩ := exists_field h
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨-, ⟨-, hinst⟩, hrate⟩ := h
-  have hgrow := tendsto_norm_of_toLp (InstabilityCert.tendsto_norm_of_check hinst hrate)
+  have hgrow := Cslib.ForMathlib.exists_lt_norm_of_tendsto_norm_toLp
+    (InstabilityCert.tendsto_norm_of_check hinst hrate)
   have hnull := Cslib.ForMathlib.volume_setOf_tendsto_eq_zero hF Metric.isOpen_ball
     (f := -(D.A *ᵥ (D.Q₁' *ᵥ realOfList _ z₀)))
     (fun x hx => by rw [hlin x (Metric.ball_subset_closedBall hx), mulVec_sub, sub_eq_add_neg])
     (by
       rw [hA]
-      exact fun C => ((eventually_ge_atTop 0).and (hgrow.eventually_gt_atTop C)).exists)
-  filter_upwards [ae_state_notMem D hnull] with s hs φ i hφ h₀ hlim
+      exact hgrow)
+  obtain ⟨X, hX, hXs⟩ := Netlist.exists_stateMap D
+  filter_upwards [Netlist.ae_notMem_of_volume_eq_zero hX hnull] with s hs φ i hφ h₀ hlim
   refine hs ⟨_, ?_, hstate φ i hφ, _, Metric.mem_ball_self hr, ?_⟩
-  · exact (state_eq D _ _).trans ((congrArg (fun y => D.P₁ *ᵥ Fin.append 0 y) h₀).trans
-      (state_eq D _ _).symm)
+  · exact (Netlist.state_eq_mulVec_stored D _ _).trans
+      ((congrArg (fun y => D.P₁ *ᵥ Fin.append 0 y) h₀).trans
+        ((Netlist.state_eq_mulVec_stored D _ _).symm.trans (hXs s).symm))
   · have hP : Continuous fun y : Fin (c.withClamp p q).branches.length → ℝ =>
         D.P₁ *ᵥ Fin.append 0 y := continuous_const.matrix_mulVec (by fun_prop)
     have hz := (congrArg (D.Q₁' *ᵥ ·) Fin.append_castAdd_natAdd).symm.trans
-      (state_eq D (fun j => realOfList (c.withClamp p q).size z₀ (Fin.castAdd _ j))
+      (Netlist.state_eq_mulVec_stored D
+        (fun j => realOfList (c.withClamp p q).size z₀ (Fin.castAdd _ j))
         fun b => realOfList (c.withClamp p q).size z₀ (Fin.natAdd _ b))
     rw [hz]
-    exact ((hP.tendsto _).comp hlim).congr fun t => (state_eq D _ _).symm
+    exact ((hP.tendsto _).comp hlim).congr fun t => (Netlist.state_eq_mulVec_stored D _ _).symm
 
 /-- **An unstable rest state does not collect the trajectories.** Let an `unstable` certificate be
 accepted, with the steady state `z₀`. Arbitrarily near, in the charges and fluxes, to every choice
@@ -469,12 +345,12 @@ theorem exists_not_tendsto_of_check {dec : SparseDecouplingCert} {real : SparseR
   obtain ⟨D, F, K, -, -, hF, -, -, htraj, -⟩ := exists_field h
   obtain ⟨s, hs, hnear⟩ := (Measure.dense_of_ae
     (ae_not_tendsto_of_check h)).inter_nhds_nonempty
-    (((continuous_stored (c.withClamp p q)).tendsto (φ₀, i₀)).eventually
+    (((Netlist.continuous_stored (c.withClamp p q)).tendsto (φ₀, i₀)).eventually
       (Metric.ball_mem_nhds _ hε))
   obtain ⟨x, hx₀, hx⟩ := Cslib.ForMathlib.exists_isIntegralCurve_of_lipschitzWith hF
     (D.Q₁' *ᵥ (Fin.append s.1 s.2 : Fin (c.withClamp p q).size → ℝ))
   obtain ⟨φ, i, hφ, hxφ⟩ := htraj x (hx.isIntegralCurveOn _)
-  have h₀ := stored_eq_of_state_eq D ((hxφ 0).trans hx₀)
+  have h₀ := Netlist.stored_eq_of_state_eq D ((hxφ 0).trans hx₀)
   exact ⟨φ, i, hφ, h₀ ▸ hnear, hs φ i hφ h₀⟩
 
 /-- **An accepted certificate proves that the circuit need not settle**, for the law of the rails
