@@ -39,8 +39,7 @@ adversary and the environment via finite-control runtime extraction
 * **Reply-cap transfer and component certificates:** `repliesWithin_alloc_parFin`,
   `protocolCap_composeDynWord_iff`, `execCap_composeDynWord_iff`,
   `protocolCap_composeDyn_of_repliesWithin`, `DynComposeReplyCaps.execCap_compSim`,
-  `composeDynWord_isPPT_of_steady`, `execCap_composeDyn_of_cost`,
-  `dynComposeSteadyExecCutSource_tests_of_cost`.
+  `execCap_composeDyn_of_cost`, `dynComposeSteadyExecCutSource_tests_of_cost`.
 * **Concrete `RuntimeBudget` composition:** `composeDyn_execCut_concreteWitness_runtime`,
   `composeDyn_execCut_concreteEmulates_runtime`,
   `composeDyn_execCut_concreteWitness_runtime_of_uniform`,
@@ -94,9 +93,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability _root_.Turing _root_.Turing.MultiTapeTM
 open Computational
 open scoped ENNReal NNReal
-
-private noncomputable abbrev encParamReq (n : ℕ) : PPTParam n × List Bool ↪ List Bool :=
-  encProd (encPPTParam n) encBits
 
 /-! ### 1. Matched `Profile.execCut` and `RuntimeBudget` profiles -/
 
@@ -350,75 +346,6 @@ theorem DynComposeReplyCaps.execCap_compSim [DecidableEq SID] {dSID : Decoder en
     ⟨adversaryCap_compSim (hSR.dynHybridSimWord dSID party net) hcapA,
       protocolCap_composeDyn_of_repliesWithin dSID h.hybrid h.ideal hcap _ C Z⟩⟩
 
-/-- Strict-PPT certificate for `composeDynWord ρ σ` over an arbitrary strict-PPT subroutine `σ`
-(no `Machine.IsReplyBounded` or `StepPolyBounded`) when `ρ` has a steady certificate and a
-polynomially bounded per-activation `WordInterface.requestCost` budget. -/
-theorem composeDynWord_isPPT_of_steady [DecidableEq SID] (dSID : Decoder encSID)
-    (hsubParty : ComputableInPolyTime (fun w => (subParty.queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (certρ : PPTCertificate ρ (WordInterface.net (WordPort.dynParty dSID subParty))
-      (WordInterface.protocol party net))
-    (steady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
-      certρ.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ certρ.growth p w)
-    (budget : PPTParam n → List Bool → ℕ)
-    (hbudget : PolyBounded (fun x : PPTParam n × List Bool =>
-      (encProd (encPPTParam n) encBits x).length) (fun x => budget x.1 x.2))
-    (sends : ∀ (p : PPTParam n) (req : (WordInterface.protocol party net).Channel × List Bool)
-      (s : (ρ p.secParam p.corrupted).State),
-      OracleComp.IsCostBounded (WordInterface.net (WordPort.dynParty dSID subParty)).requestCost
-        (((ρ p.secParam p.corrupted).handle
-          ((WordInterface.protocol party net).decodeQuery req.1 req.2)).run s) (budget p req.2))
-    (hσ : σ.IsPPT subParty nq) :
-    (composeDynWord ρ σ).IsPPT party (WordPort.dynNet dSID net (WordPort.sum subParty nq)) := by
-  obtain ⟨certσ⟩ := hσ
-  obtain ⟨cB, dB, hle⟩ := hbudget.exists_le
-  let subNet := WordPort.sum subParty nq
-  let maj (p : PPTParam n) (w : List Bool) : ℕ := cB * ((encParamReq n (p, w)).length + 1) ^ dB
-  let subCost (w : List Bool) : ℕ := (encProd encSID encBits (dSID.decode (undelimit w.tail),
-    subNet.query (subNet.queryDecoder.decode (dropDelimited w.tail)))).length + 1
-  have hsub : ComputableInPolyTime subCost encBits encUnary := by
-    have := dSID.computableInPolyTime
-    have := subNet.queryDecoder.computableInPolyTime.encoding_comp
-    have hp : ComputableInPolyTime (fun w : List Bool => (dSID.decode (undelimit w.tail),
-        subNet.query (subNet.queryDecoder.decode (dropDelimited w.tail))))
-        encBits (encProd encSID encBits) := by realize_ppt
-    have := (ComputableInPolyTime.encoding_length (encProd encSID encBits)).comp hp
-    realize_ppt [subCost]
-  have hB : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
-      maj x.1 x.2 + maj x.1 x.2.tail + subCost x.2) (encParamReq n) encUnary := by
-    have hmaj : ComputableInPolyTime (fun x : PPTParam n × List Bool => maj x.1 x.2)
-        (encParamReq n) encUnary := by
-      dsimp only [maj]
-      polytime
-    have htail : ComputableInPolyTime (fun x : PPTParam n × List Bool => (x.1, x.2.tail))
-        (encParamReq n) (encParamReq n) := by realize_ppt
-    have := hmaj.comp htail
-    have := hsub.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
-    realize_ppt
-  refine (certρ.dynHybridWrap dSID subNet).isPPT_comp_of_steady_cost
-    ⟨(certσ.routeCorrupt hsubParty).parFinLazyWord dSID⟩
-    (fun p b w => by
-      simp only [PPTCertificate.dynHybridWrap_growth]
-      exact Nat.add_le_add (steady p b w) (steady p b w.tail))
-    (fun p w => maj p w + maj p w.tail + subCost w) hB fun p req s => ?_
-  refine isCostBounded_dynHybridWrap_handle dSID party net subParty subNet _ _ req s
-    (fun _ => (sends p (.inl (), req.2) s).mono ((hle (p, req.2)).trans
-      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))))
-    (fun oq _ hq => ?_) (fun sid sq _ hq => ?_)
-  · cases hh : req.2.headD false <;>
-      simp only [WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
-        Decoder.map, Decoder.sum, Equiv.coe_fn_symm_mk, hh, Bool.false_eq_true, ↓reduceIte,
-        DynNetQ.outer.injEq, reduceCtorEq] at hq
-    subst hq
-    exact (sends p (.inr (), req.2.tail) s).mono ((hle (p, req.2.tail)).trans
-      ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)))
-  · cases hh : req.2.headD false <;>
-      simp only [WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
-        Decoder.map, Decoder.sum, Decoder.pair, Equiv.coe_fn_symm_mk, hh, Bool.false_eq_true,
-        ↓reduceIte, DynNetQ.sub.injEq, reduceCtorEq] at hq
-    rcases hq with ⟨rfl, rfl⟩
-    exact Nat.le_add_left _ _
-
 /-- Pure component strict-PPT certificate for `execMachine φ T` from a globally reply-bounded
 strict-PPT protocol `φ` and a strict-PPT `AdversaryRequestCostBounded` adversary `T`. -/
 private theorem execMachine_isPPT_of_replyBounded_cost {Q R : Type} {ctrl : WordPort Q R}
@@ -434,7 +361,7 @@ private theorem execMachine_isPPT_of_replyBounded_cost {Q R : Type} {ctrl : Word
   obtain ⟨b, hb, hsends⟩ := hTcost
   have hp : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
       (subParty.query (subParty.queryDecoder.decode x.2)).length + 1)
-      (encParamReq n) encUnary := by
+      (encProd (encPPTParam n) encBits) encUnary := by
     have := subParty.queryDecoder.computableInPolyTime.encoding_comp
     realize_ppt
   refine (hT.liftAdversary (party := subParty)).comp_of_replyBounded_cost

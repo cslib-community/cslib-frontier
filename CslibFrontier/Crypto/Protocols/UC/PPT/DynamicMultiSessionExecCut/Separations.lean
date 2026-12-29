@@ -815,7 +815,7 @@ theorem not_emulatesOn_profileAll_dynForward_bernInit
 
 end ConcreteMultiSID
 
-/-! ### 4. Inline boundary, non-vacuity, and `ProtocolCap` separation witnesses -/
+/-! ### 3. Inline boundary, non-vacuity, and `ProtocolCap` separation witnesses -/
 
 section BoundaryWitnesses
 
