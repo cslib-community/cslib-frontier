@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.LWE.DiscreteGaussian
+public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Crypto.Computational.LWE.SubExp
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
@@ -27,8 +28,10 @@ import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -765,7 +768,7 @@ theorem natCast_natDec {k p t d : ℕ} [NeZero p] [NeZero t] (s : Fin k → ZMod
 /-! ### Polynomial-time and strict-PPT certificates -/
 
 /-- Binary encoding for a modulus paired with two residue lists `(p, (u, v))`. -/
-abbrev encModVecPair : (ℕ × List ℕ × List ℕ) ↪ List Bool :=
+private abbrev encModVecPair : (ℕ × List ℕ × List ℕ) ↪ List Bool :=
   encProd encNat (encProd (encList encNat) (encList encNat))
 
 open ComputableInPolyTime in
@@ -825,42 +828,6 @@ private theorem computableInPolyTime_natLiftCt (m : ℕ) :
       (cons encNat).comp ((binary_mod' (const 1) hp).prod (replicate hk (const 0)))
     exact computableInPolyTime_natKronMod.comp (hp.prod (ih.prod hunit))
 
-private theorem computableInPolyTime_intModNat (c : ℤ) :
-    ComputableInPolyTime (fun p : ℕ => (c % (p : ℤ)).toNat) encNat encNat := by
-  open ComputableInPolyTime in
-  rcases le_or_gt 0 c with hnn | hneg
-  · refine (binary_mod' (const c.toNat) id').of_enc_eq fun p => ?_
-    congr 1
-    have hcEq : (c.toNat : ℤ) = c := Int.toNat_of_nonneg hnn
-    rw [← hcEq, ← Int.natCast_emod]
-    simp only [Int.toNat_natCast]
-  · let a : ℕ := (-c).toNat
-    have hcEq : c = -(a : ℤ) := by omega
-    have hcomp : ComputableInPolyTime
-        (fun p : ℕ => if decide (p ≤ 0) then 0
-          else if decide (a % p ≤ 0) then 0 else p - a % p) encNat encNat :=
-      (binary_le' id' (const 0)).ite (const 0)
-        ((binary_le' (binary_mod' (const a) id') (const 0)).ite (const 0)
-          (binary_sub' id' (binary_mod' (const a) id')))
-    refine hcomp.of_enc_eq fun p => ?_
-    rw [hcEq]
-    by_cases hp0 : p = 0
-    · subst hp0; simp
-    · have hp0' : ¬ p ≤ 0 := by omega
-      by_cases hmod : a % p = 0
-      · have hdvd : (p : ℤ) ∣ (a : ℤ) := by exact_mod_cast Nat.dvd_of_mod_eq_zero hmod
-        have hrem : (-(a : ℤ)) % (p : ℤ) = 0 := Int.emod_eq_zero_of_dvd (dvd_neg.mpr hdvd)
-        simp [hp0', hmod, hrem]
-      · have hlt : a % p < p := Nat.mod_lt a (by omega)
-        have hmod' : ¬ a % p ≤ 0 := by omega
-        have hrem : (-(a : ℤ)) % (p : ℤ) = (p - a % p : ℕ) := by
-          have hq : -(a : ℤ) = (p : ℤ) * (-(a / p : ℕ) - 1) + ((p - a % p : ℕ) : ℤ) := by
-            have hdiv := Nat.div_add_mod a p
-            zify [hlt.le] at hdiv ⊢
-            linarith
-          rw [hq, Int.mul_add_emod_self_left, Int.emod_eq_of_lt (by omega) (by omega)]
-        simp [hp0', hmod', hrem]
-
 open ComputableInPolyTime in
 /-- **Polynomial-time constant-degree `Eval`**: for any fixed arithmetic expression
 `e : ArithExpr l`, `natEvalExpr k p e cts` is `ComputableInPolyTime` in `(k, p, cts)`. -/
@@ -872,7 +839,7 @@ theorem computableInPolyTime_natEvalExpr {l : ℕ} (e : ArithExpr l) :
   have hcts := (snd encNat (encList (encList encNat))).comp' (snd encUnary _)
   induction e with
   | const c =>
-    exact (cons encNat).comp (((computableInPolyTime_intModNat c).comp' hp).prod (const []))
+    exact (cons encNat).comp ((intBin_emodNat' (const c) hp).prod (const []))
   | var i =>
     exact listGetDWithInput hcts (const i.val) []
   | add e₁ e₂ ih₁ ih₂ =>
@@ -888,7 +855,7 @@ open ComputableInPolyTime in
 `natDec p t d s c` is `ComputableInPolyTime` in `(p, t, s, c)`. -/
 theorem computableInPolyTime_natDec (d : ℕ) :
     ComputableInPolyTime (fun x : ℕ × ℕ × List ℕ × List ℕ => natDec x.1 x.2.1 d x.2.2.1 x.2.2.2)
-      (encProd encNat encModVecPair) encNat := by
+      (encProd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))) encNat := by
   have hp := fst encNat (encProd encNat (encProd (encList encNat) (encList encNat)))
   have h234 := snd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))
   have ht := (fst encNat (encProd (encList encNat) (encList encNat))).comp' h234
@@ -1036,7 +1003,7 @@ theorem isPPTOn_encVec {q k t prec : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (q κ
 
 /-- Strict-PPT key generation followed by encryption of `μs` encoded via
 `PrimeLWE.encodeNatRows`. -/
-noncomputable def pptEncVec (k p t prec : ℕ) (noise : ProbComp (ZMod p)) (μs : List ℕ) :
+@[expose] noncomputable def pptEncVec (k p t prec : ℕ) (noise : ProbComp (ZMod p)) (μs : List ℕ) :
     ProbComp (List Bool) := do
   let s ← keyGen k p prec
   let rows ← encVec k p t prec noise s μs
@@ -1298,78 +1265,37 @@ theorem idealEncVec_semanticSecurity_subExp_of_subExpPrimeDecisionLWE {p k L t :
   (idealEncVec_subExp_uniform_of_subExpPrimeDecisionLWE h hL hcop μ₀).trans
     (idealEncVec_subExp_uniform_of_subExpPrimeDecisionLWE h hL hcop μ₁).symm
 
-private theorem closeTo_eval_replicate_sampleModNat {k p prec : ℕ} [Fact (Nat.Prime p)] :
+private theorem closeTo_eval_replicate_sampleModNat {k p prec : ℕ} [NeZero p] :
     CloseTo
       ((ProbComp.eval (OracleComp.replicate k (ProbComp.sampleModNat (p.size + prec) p))).map
         fun xs => fun i : Fin k => (xs.getD i.val 0 : ZMod p))
       (PMF.uniformOfFintype (Fin k → ZMod p))
       ((k : ℝ≥0∞) / 2 ^ prec) := by
-  induction k with
-  | zero =>
-    rw [PMF.eq_of_subsingleton
-      ((ProbComp.eval (OracleComp.replicate 0 (ProbComp.sampleModNat (p.size + prec) p))).map _)
-      (PMF.uniformOfFintype (Fin 0 → ZMod p))]
-    simpa only [Nat.cast_zero, ENNReal.zero_div] using CloseTo.refl _
-  | succ k ih =>
-    have hcons :
-        ((ProbComp.eval (OracleComp.replicate (k + 1)
-          (ProbComp.sampleModNat (p.size + prec) p))).map
-          fun xs => fun i : Fin (k + 1) => (xs.getD i.val 0 : ZMod p)) =
-        ((ProbComp.eval (ProbComp.sampleModNat (p.size + prec) p)).map (Nat.cast : ℕ → ZMod p)).bind
-          fun x => ((ProbComp.eval (OracleComp.replicate k
-            (ProbComp.sampleModNat (p.size + prec) p))).map
-            fun xs => fun i : Fin k => (xs.getD i.val 0 : ZMod p)).map fun v => Fin.cons x v := by
-      simp only [OracleComp.replicate, List.replicate_succ, List.mapM_cons, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      congr 1 with x : 1; congr 1 with xs : 1; congr 1
-      funext i; refine Fin.cases (by simp) (fun j => by simp [Fin.cons_succ]) i
-    have hunif :
-        PMF.uniformOfFintype (Fin (k + 1) → ZMod p) =
-        (PMF.uniformOfFintype (ZMod p)).bind fun x =>
-          (PMF.uniformOfFintype (Fin k → ZMod p)).map fun v => Fin.cons x v := by
-      simpa only [PMF.pi_uniformOfFintype] using PMF.pi_fin_succ k (PMF.uniformOfFintype (ZMod p))
-    rw [hcons, hunif]
-    have h1 := (closeTo_uniform_sampleModNat_residue p prec).symm.bind_left fun x =>
-      ((ProbComp.eval (OracleComp.replicate k
-        (ProbComp.sampleModNat (p.size + prec) p))).map
-        fun xs => fun i : Fin k => (xs.getD i.val 0 : ZMod p)).map
-          fun v => Fin.cons (α := fun _ => ZMod p) x v
-    have h2 := CloseTo.bind_right (PMF.uniformOfFintype (ZMod p)) fun x _ =>
-      ih.map (fun v => Fin.cons (α := fun _ => ZMod p) x v)
-    refine (h1.trans h2).mono ?_
-    rw [Nat.cast_add, Nat.cast_one, add_comm (k : ℝ≥0∞) 1, ENNReal.add_div]
+  have hlhs :
+      ((ProbComp.eval (OracleComp.replicate k (ProbComp.sampleModNat (p.size + prec) p))).map
+        fun xs => fun i : Fin k => (xs.getD i.val 0 : ZMod p)) =
+      PMF.iid ((ProbComp.eval (ProbComp.sampleModNat (p.size + prec) p)).map
+        (Nat.cast : ℕ → ZMod p)) k := by
+    rw [ProbComp.eval_replicate_iid, PMF.map_comp, PMF.iid_map]
+    congr 1 with v : 1
+    funext i
+    simp [List.getD_eq_getElem?_getD, i.isLt]
+  rw [hlhs, ← PMF.iid_uniformOfFintype, ← mul_one_div]
+  exact (closeTo_uniform_sampleModNat_residue p prec).symm.iid k
 
 private theorem mem_support_replicate_sampleModNat {n p prec : ℕ} [NeZero p]
     {xs : List ℕ}
     (hxs : xs ∈ (ProbComp.eval (OracleComp.replicate n
       (ProbComp.sampleModNat (p.size + prec) p))).support) :
     xs.length = n ∧ ∀ x ∈ xs, x < p := by
-  have hpp : 0 < p := NeZero.pos p
-  induction n generalizing xs with
-  | zero =>
-    simp only [OracleComp.replicate, List.replicate_zero, List.mapM_nil, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hxs
-    subst hxs
-    simp
-  | succ n ih =>
-    simp only [OracleComp.replicate, List.replicate_succ, List.mapM_cons, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hxs
-    obtain ⟨x, hx, tl, htl, rfl⟩ := hxs
-    obtain ⟨hl, ha⟩ := ih htl
-    have hxlt : x < p := by
-      rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hx
-      obtain ⟨_, _, rfl⟩ := hx
-      exact Nat.mod_lt _ hpp
-    refine ⟨by simp [hl], fun y hy => ?_⟩
-    rcases List.mem_cons.mp hy with rfl | hy
-    · exact hxlt
-    · exact ha y hy
+  obtain ⟨hlen, hmem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hxs
+  exact ⟨hlen, fun x hx => ProbComp.lt_of_mem_support_sampleModNat (NeZero.pos p) (hmem x hx)⟩
 
-private theorem mem_support_encVec {k p t prec : ℕ} [Fact (Nat.Prime p)]
+private theorem mem_support_encVec {k p t prec : ℕ} [NeZero p]
     (noise : ProbComp (ZMod p)) (s μs : List ℕ) {rs : List (List ℕ)}
     (hrs : rs ∈ (ProbComp.eval (encVec k p t prec noise s μs)).support) :
     rs.length = μs.length ∧ ∀ row ∈ rs, row.length = k + 1 ∧ ∀ x ∈ row, x < p := by
-  have hpp : 0 < p := (Fact.out : Nat.Prime p).pos
+  have hpp : 0 < p := NeZero.pos p
   induction μs generalizing rs with
   | nil =>
     simp only [encVec, List.mapM_nil, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrs
@@ -1465,7 +1391,7 @@ theorem natDec_natEvalExpr_of_mem_support_encVec {l k p t prec M B : ℕ} [NeZer
   exact dec_evalCt sVecZ e (fun i => by simp [hlen i]) hph hx (fun i => hsamp (r i) (hrSupp i))
     hbound
 
-private theorem encodeNatRows_eq_encMatrix_of_encVec {k L p t prec : ℕ} [Fact (Nat.Prime p)]
+private theorem encodeNatRows_eq_encMatrix_of_encVec {k L p t prec : ℕ} [NeZero p]
     (noise : ProbComp (ZMod p)) (s : List ℕ) (μ : Fin L → ZMod p) {rows : List (List ℕ)}
     (hrows : rows ∈ (ProbComp.eval (encVec k p t prec noise s
       (List.ofFn fun i => (μ i).val))).support) :
@@ -1484,7 +1410,7 @@ private theorem length_mem_support_pptEncVec {k L p t prec : ℕ → ℕ} [∀ �
   rw [encodeNatRows_eq_encMatrix_of_encVec (noise.sample κ) s (μ κ) hrows]
   exact length_encMatrix_le _
 
-private theorem closeTo_eval_encOne {k p t prec : ℕ} [Fact (Nat.Prime p)]
+private theorem closeTo_eval_encOne {k p t prec : ℕ} [NeZero p]
     {samp : ProbComp (ZMod p)} {law : PMF (ZMod p)} {δ : ℝ≥0∞}
     (hsamp : CloseTo (ProbComp.eval samp) law δ)
     (s : Fin k → ZMod p) (m : ZMod p) :
@@ -1515,7 +1441,7 @@ private theorem closeTo_eval_encOne {k p t prec : ℕ} [Fact (Nat.Prime p)]
     Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val, natCast_natDotMod, haEq, hsEq,
     listDot_ofFn]
 
-private theorem closeTo_eval_encVec_rhs {k L p t : ℕ} [Fact (Nat.Prime p)]
+private theorem closeTo_eval_encVec_rhs {k L p t : ℕ} [NeZero p]
     (law : PMF (ZMod p)) (s : Fin k → ZMod p) (ms : Fin (L + 1) → ZMod p) :
     (((PMF.uniformOfFintype (Fin k → ZMod p)).bind fun a0 =>
         law.map fun e0 =>
@@ -1539,7 +1465,7 @@ private theorem closeTo_eval_encVec_rhs {k L p t : ℕ} [Fact (Nat.Prime p)]
     refine Fin.cases (by simp [LWE.augmentedMatrix, Matrix.mulVec, dotProduct])
       (fun j => by simp [LWE.augmentedMatrix, Fin.cons_succ]) col
 
-private theorem closeTo_eval_encVec {k L p t prec : ℕ} [Fact (Nat.Prime p)]
+private theorem closeTo_eval_encVec {k L p t prec : ℕ} [NeZero p]
     {samp : ProbComp (ZMod p)} {law : PMF (ZMod p)} {δ : ℝ≥0∞}
     (hsamp : CloseTo (ProbComp.eval samp) law δ)
     (s : Fin k → ZMod p) (ms : Fin L → ZMod p) :

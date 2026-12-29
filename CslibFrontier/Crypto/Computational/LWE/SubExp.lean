@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 import CslibFrontier.Crypto.Computational.SubExp.CloseToHybrid
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -265,25 +266,6 @@ private theorem pi_colTranspose_eq {m r q : ℕ} [NeZero q] (noise : PMF (ZMod q
   rw [Cslib.Probability.PMF.map_equiv_apply, hof, PMF.pi_apply]
   simp only [colTransposeEquiv, PMF.pi_apply]
   exact Finset.prod_comm
-
-private theorem pi_bind_update_self {ι α : Type*} [Fintype ι] [Finite α] [DecidableEq ι]
-    (p : ι → PMF α) (j : ι) :
-    (p j).bind (fun v => (PMF.pi p).map fun X => Function.update X j v) = PMF.pi p := by
-  have hmap (v : α) :
-      (PMF.pi p).map (fun X => Function.update X j v) =
-        PMF.pi (Function.update p j (PMF.pure v)) := by
-    have hupd : (fun X : ι → α => Function.update X j v) =
-        (fun X c => if c = j then v else X c) :=
-      funext fun X => funext fun c => by by_cases h : c = j <;> simp [h]
-    rw [hupd, ← PMF.pi_map]
-    congr 1
-    funext c
-    change (p c).map (fun x => if c = j then v else x) = Function.update p j (PMF.pure v) c
-    by_cases hc : c = j
-    · subst hc; simp [PMF.map, Function.comp_def, PMF.bind_const]
-    · simp [hc, Function.update_of_ne, PMF.map, Function.comp_def]
-  simp_rw [hmap]
-  exact PMF.pi_bind_update p j
 
 private def mergeCols {k m r q : ℕ} (j : ℕ)
     (A : Matrix (Fin m) (Fin k) (ZMod q))
@@ -553,8 +535,9 @@ private theorem hybridMatrixLaw_step_real {k m r q : ℕ} [Fact (Nat.Prime q)]
     rw [← PMF.uniformOfFintype_update (ι := Fin r) (γ := Fin k → ZMod q) ⟨j, hj⟩]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
     enter [2, s, 2, S]
-    rw [← pi_bind_update_self (fun _ : Fin r => PMF.pi fun _ : Fin m => noise) ⟨j, hj⟩]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, mergeCols_update_real hj]
+    rw [← PMF.pi_bind_update (fun _ : Fin r => PMF.pi fun _ : Fin m => noise) ⟨j, hj⟩]
+    simp only [PMF.pi_update_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def,
+      mergeCols_update_real hj]
   pmf_swap
 
 private theorem hybridMatrixLaw_step_unif {k m r q : ℕ} [Fact (Nat.Prime q)]

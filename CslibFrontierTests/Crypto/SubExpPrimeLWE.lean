@@ -23,7 +23,7 @@ smudging, and `Cslib.Crypto.BV11` on negative (non-vacuity) and concrete positiv
 
 1. **Zero-noise non-vacuity (`not_subExpPrimeDecisionLWE_zeroNoise`)**: refutes
    `SubExpPrimeDecisionLWE` for prime modulus `q = 2`, dimension `k = 1`, `ε = 1 / 2`, and
-   `zeroLawPrimeNoise` with declared bound `1` (so the parameter constraints `0 < ε < 1` and
+   point-mass zero noise with declared bound `1` (so the parameter constraints `0 < ε < 1` and
    `q ≤ bound * 2 ^ (k ^ ε)` hold non-vacuously while hardness fails with advantage `1 / 4`).
 2. **Constant-parameter nonzero-noise non-vacuity (`not_subExpPrimeDecisionLWE_const`)**: refutes
    `SubExpPrimeDecisionLWE` for constant prime modulus `q = 5`, constant dimension `k = 9`,
@@ -293,18 +293,47 @@ instance instFactPrimeFive : Fact (Nat.Prime 5) := ⟨by decide⟩
 /-- Primality fact for `q = 101`. -/
 instance instFactPrimeOneHundredOne : Fact (Nat.Prime 101) := ⟨by decide⟩
 
-/-- **Non-vacuity witness (zero noise)**: `SubExpPrimeDecisionLWE` fails for `q = 2`, `k = 1`,
-`ε = 1 / 2`, and `zeroLawPrimeNoise` with declared bound `1` (where `0 < ε < 1` and the ratio
-`2 ≤ 1 * 2 ^ (1 ^ (1 / 2)) = 2` hold non-vacuously). -/
+/-- Point-mass zero noise with an arbitrary polynomially bounded cap `B`, kept private to the
+non-vacuity tests. -/
+private noncomputable def zeroLawPrimeNoise (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
+    (B : ℕ → ℕ) (hB : PolynomiallyBounded B) : BoundedPrimeNoise q where
+  law _ := PMF.pure 0
+  sample _ := pure 0
+  sample_ppt := by
+    have hconst : ComputableInPolyTime (fun _ : ℕ => ([false] : List Bool)) encUnary encBits :=
+      ComputableInPolyTime.const [false]
+    refine hconst.isPPTOn.congr fun κ => ?_
+    have hz : encZMod (q κ) (0 : ZMod (q κ)) = [false] := by
+      simp [encZMod]
+    simp [hz]
+  bound := B
+  bound_poly := hB
+  support_bounded κ x hx := by
+    rw [PMF.mem_support_pure_iff] at hx
+    subst hx
+    simp
+  sample_support_bounded κ x hx := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
+    subst hx
+    simp
+  tvErr _ := 0
+  tvErr_negligible := negligible_zero
+  sample_closeTo _ := by
+    rw [ProbComp.eval_pure]
+    exact CloseTo.refl _
+
+/-- **Non-vacuity witness (zero noise)**: there exists a `BoundedPrimeNoise` over `q = 2` with
+point-mass zero law and declared bound `1` (so `0 < ε < 1` and `2 ≤ 1 * 2 ^ (1 ^ (1 / 2)) = 2` hold
+non-vacuously at `k = 1`, `ε = 1 / 2`) for which `SubExpPrimeDecisionLWE` fails. -/
 theorem not_subExpPrimeDecisionLWE_zeroNoise :
-    ¬ SubExpPrimeDecisionLWE (fun _ => 2) (fun _ => 1)
-      (zeroLawPrimeNoise (fun _ => 2) (fun _ => 1) (by fun_prop)) (1 / 2) := by
-  intro h
+    ∃ noise : BoundedPrimeNoise (fun _ => 2),
+      (∀ κ, noise.law κ = PMF.pure 0) ∧
+      (∀ κ, noise.bound κ = 1) ∧
+      ¬ SubExpPrimeDecisionLWE (fun _ => 2) (fun _ => 1) noise (1 / 2) := by
+  refine ⟨zeroLawPrimeNoise (fun _ => 2) (fun _ => 1) (by fun_prop),
+    fun _ => rfl, fun _ => rfl, fun h => ?_⟩
   have hdec := h.toPrimeDecisionLWE (m := fun _ => 1) (by fun_prop)
-  have hlaw : (zeroLawPrimeNoise (fun _ => 2) (fun _ => 1) (by fun_prop)).law =
-      fun _ => PMF.pure 0 :=
-    funext fun κ => zeroLawPrimeNoise_law (fun _ => 2) (fun _ => 1) (by fun_prop) κ
-  rw [hlaw] at hdec
+  change PrimeDecisionLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) at hdec
   exact not_primeDecisionLWE_of_support_subset (PMF.pure (0 : ZMod 2)) [0] (by decide)
     (by decide) (fun e he => by
       rw [PMF.mem_support_pure_iff] at he

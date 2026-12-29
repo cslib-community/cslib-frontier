@@ -21,8 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.IntBox
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.CloseTo.IntBox
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
 import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
@@ -31,7 +31,6 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 import CslibFrontier.Probability.StatisticalDistance.Filter
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
@@ -41,10 +40,8 @@ Defines `Cslib.Crypto.PrimeLWE.BoundedPrimeNoise`, packaging a bounded-support n
 `ZMod (q κ)` together with a uniform strict-PPT sampler (`IsPPTOn`), polynomial centered-magnitude
 bound on `ZMod.valMinAbs`, and negligible statistical (`CloseTo`) distance between sampler and law.
 
-Provides three concrete instances:
+Provides two concrete instances:
 
-* `Cslib.Crypto.PrimeLWE.zeroLawPrimeNoise`: point-mass zero noise with an arbitrary polynomially
-  bounded cap `B` for non-vacuity tests.
 * `Cslib.Crypto.PrimeLWE.uniformBoxPrimeNoise`: symmetric uniform integer noise on `[-B κ, B κ]`
   embedded in `ZMod (q κ)`, backed by `Cslib.Probability.sampleIntBox` and certified within
   `2 ^ (-κ)` of exact `uniformBox1D (B κ)`.
@@ -61,7 +58,6 @@ reusing `CslibFrontier.Probability.StatisticalDistance.BoxSmudging`.
 
 * `Cslib.Crypto.PrimeLWE.BoundedPrimeNoise`: PPT-samplable bounded-support noise family over
   `ZMod (q κ)`.
-* `Cslib.Crypto.PrimeLWE.zeroLawPrimeNoise`: zero-noise instance with an arbitrary polynomial cap.
 * `Cslib.Crypto.PrimeLWE.uniformBoxPrimeNoise`: uniform symmetric interval noise on `[-B κ, B κ]`
   embedded in `ZMod (q κ)`.
 * `Cslib.Crypto.PrimeLWE.truncatedDiscreteGaussianInt`: exact 1-D discrete Gaussian conditioned on
@@ -172,50 +168,6 @@ structure BoundedPrimeNoise (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))] 
   tvErr_negligible : Negligible tvErr
   /-- Statistical closeness between `ProbComp.eval (sample κ)` and `law κ`. -/
   sample_closeTo : ∀ κ, CloseTo (ProbComp.eval (sample κ)) (law κ) (tvErr κ)
-
-/-- Point-mass zero noise with an arbitrary polynomially bounded cap `B`. Useful for non-vacuity
-tests where the modulus-to-noise ratio requires a positive declared bound. -/
-noncomputable def zeroLawPrimeNoise (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (B : ℕ → ℕ) (hB : PolynomiallyBounded B) : BoundedPrimeNoise q where
-  law _ := PMF.pure 0
-  sample _ := pure 0
-  sample_ppt := by
-    have hconst : ComputableInPolyTime (fun _ : ℕ => ([false] : List Bool)) encUnary encBits :=
-      ComputableInPolyTime.const [false]
-    refine hconst.isPPTOn.congr fun κ => ?_
-    have hz : encZMod (q κ) (0 : ZMod (q κ)) = [false] := by
-      simp [encZMod]
-    simp [hz]
-  bound := B
-  bound_poly := hB
-  support_bounded κ x hx := by
-    rw [PMF.mem_support_pure_iff] at hx
-    subst hx
-    simp
-  sample_support_bounded κ x hx := by
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
-    subst hx
-    simp
-  tvErr _ := 0
-  tvErr_negligible := negligible_zero
-  sample_closeTo _ := by
-    rw [ProbComp.eval_pure]
-    exact CloseTo.refl _
-
-@[simp, scoped grind =]
-theorem zeroLawPrimeNoise_law (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (B : ℕ → ℕ) (hB : PolynomiallyBounded B) (κ : ℕ) :
-    (zeroLawPrimeNoise q B hB).law κ = PMF.pure 0 := by rfl
-
-@[simp, scoped grind =]
-theorem zeroLawPrimeNoise_sample (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (B : ℕ → ℕ) (hB : PolynomiallyBounded B) (κ : ℕ) :
-    (zeroLawPrimeNoise q B hB).sample κ = pure 0 := by rfl
-
-@[simp, scoped grind =]
-theorem zeroLawPrimeNoise_bound (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (B : ℕ → ℕ) (hB : PolynomiallyBounded B) (κ : ℕ) :
-    (zeroLawPrimeNoise q B hB).bound κ = B κ := by rfl
 
 /-! ### Uniform symmetric interval noise over `[-B κ, B κ]` -/
 
@@ -364,41 +316,6 @@ private theorem gaussian_prec_sufficient (κ : ℕ) :
       ring
     omega
 
-private theorem one_sub_inv_pow_le_inv_two_pow (M k : ℕ) (hM : 1 ≤ M) :
-    (1 - 1 / (M : ℝ)) ^ (M * k) ≤ (1 / 2 : ℝ) ^ k := by
-  have hMpos : (0 : ℝ) < M := Nat.cast_pos.mpr hM
-  have h1 : 1 - 1 / (M : ℝ) ≤ Real.exp (-(1 / (M : ℝ))) := by
-    have h := Real.add_one_le_exp (-(1 / (M : ℝ)))
-    linarith
-  have hnonneg : 0 ≤ 1 - 1 / (M : ℝ) := by
-    have : 1 / (M : ℝ) ≤ 1 := div_le_one_of_le₀ (by exact_mod_cast hM) hMpos.le
-    linarith
-  have hexp1 : Real.exp (-1 : ℝ) ≤ 1 / 2 := by
-    have h := Real.exp_neg_one_lt_d9
-    linarith
-  calc (1 - 1 / (M : ℝ)) ^ (M * k)
-      ≤ (Real.exp (-(1 / (M : ℝ)))) ^ (M * k) := pow_le_pow_left₀ hnonneg h1 (M * k)
-    _ = Real.exp (((M * k : ℕ) : ℝ) * (-(1 / (M : ℝ)))) := (Real.exp_natCast_mul _ _).symm
-    _ = Real.exp ((k : ℝ) * (-1 : ℝ)) := by
-        congr 1
-        push_cast
-        field_simp [hMpos.ne']
-    _ = (Real.exp (-1 : ℝ)) ^ k := Real.exp_natCast_mul k (-1 : ℝ)
-    _ ≤ (1 / 2 : ℝ) ^ k := pow_le_pow_left₀ (Real.exp_pos _).le hexp1 k
-
-private theorem gaussian_tail_exp_le_inv_two_pow (κ : ℕ) :
-    Real.exp (-Real.pi * ((κ + 1 : ℕ) : ℝ) ^ 2) ≤ (1 / 2 : ℝ) ^ (κ + 1) := by
-  have hk1 : (1 : ℝ) ≤ ((κ + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos κ
-  have hsq : ((κ + 1 : ℕ) : ℝ) ≤ ((κ + 1 : ℕ) : ℝ) ^ 2 := by nlinarith
-  have hpi : (1 : ℝ) ≤ Real.pi := by linarith [Real.pi_gt_three]
-  have hexp1 : Real.exp (-1 : ℝ) ≤ 1 / 2 := by linarith [Real.exp_neg_one_lt_d9]
-  calc Real.exp (-Real.pi * ((κ + 1 : ℕ) : ℝ) ^ 2)
-      ≤ Real.exp (((κ + 1 : ℕ) : ℝ) * (-1 : ℝ)) := by
-        refine Real.exp_le_exp.mpr ?_
-        nlinarith
-    _ = (Real.exp (-1 : ℝ)) ^ (κ + 1) := Real.exp_natCast_mul (κ + 1) (-1 : ℝ)
-    _ ≤ (1 / 2 : ℝ) ^ (κ + 1) := pow_le_pow_left₀ (Real.exp_pos _).le hexp1 (κ + 1)
-
 private theorem gaussian_prec_err_le_inv_two_pow (κ : ℕ) :
     (8 * ((κ + 1 : ℕ) : ℝ) + 24) / (2 : ℝ) ^ (2 * κ + 8) ≤ (1 / 2 : ℝ) ^ κ := by
   have hnum : 8 * (κ + 1) + 24 ≤ 2 ^ (κ + 8) := by
@@ -466,9 +383,10 @@ theorem closeTo_truncatedGaussianSampleInt {s : ℕ → ℕ} (κ : ℕ) (hs : 1 
   simp only [gaussianSampleZInput] at hsample
   refine (hsample.trans (closeTo_discreteGaussianInt_truncated κ hs)).mono ?_
   have h1' : (1 - 1 / (16 * (2 * ((κ + 1 : ℕ) : ℝ) + 6))) ^
-      (16 * (2 * (κ + 1) + 6) * (κ + 1)) ≤ (1 / 2 : ℝ) ^ (κ + 1) := by
-    simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat] using
-      one_sub_inv_pow_le_inv_two_pow (16 * (2 * (κ + 1) + 6)) (κ + 1) (by omega)
+      (16 * (2 * (κ + 1) + 6) * (κ + 1)) ≤ (1 / 2 : ℝ) ^ (κ + 1) :=
+    (Real.one_sub_pow_le_exp (c := ((κ + 1 : ℕ) : ℝ))
+      (div_le_one_of_le₀ (by linarith [Nat.cast_nonneg (α := ℝ) (κ + 1)]) (by positivity))
+      (le_of_eq (by push_cast; field_simp))).trans (Real.exp_le_half_pow (κ + 1) le_rfl)
   have hsum :
       ((1 - 1 / (16 * (2 * ((κ + 1 : ℕ) : ℝ) + 6))) ^ (16 * (2 * (κ + 1) + 6) * (κ + 1)) +
         (8 * ((κ + 1 : ℕ) : ℝ) + 24) / 2 ^ (2 * κ + 8) +
@@ -476,7 +394,10 @@ theorem closeTo_truncatedGaussianSampleInt {s : ℕ → ℕ} (κ : ℕ) (hs : 1 
         (1 + 1 / 2) / (1 - 1 / 2) * (2 * Real.exp (-Real.pi * ((κ + 1 : ℕ) : ℝ) ^ 2)) ≤
       (8 : ℝ) / (2 : ℝ) ^ κ := by
     have h2 := gaussian_prec_err_le_inv_two_pow κ
-    have h3 := gaussian_tail_exp_le_inv_two_pow κ
+    have h3 : Real.exp (-Real.pi * ((κ + 1 : ℕ) : ℝ) ^ 2) ≤ (1 / 2 : ℝ) ^ (κ + 1) :=
+      Real.exp_le_half_pow (κ + 1) (by
+        have hk1 : (1 : ℝ) ≤ ((κ + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos κ
+        nlinarith [Real.pi_gt_three])
     have hhalf : (1 / 2 : ℝ) ^ (κ + 1) = (1 / 2) * (1 / 2 : ℝ) ^ κ := by rw [pow_succ']
     have hpow_nn : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ κ := by positivity
     have h8 : (8 : ℝ) / (2 : ℝ) ^ κ = 8 * (1 / 2 : ℝ) ^ κ := by
