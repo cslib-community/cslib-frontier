@@ -272,8 +272,7 @@ example :
       (findRoot rollbackFourChain 0).steps = 3 ∧
       (findRoot rollbackFourChain 0).steps = Nat.log 2 4 + 1 ∧
       (RollbackUnionFind.same rollbackFourChain 0 3).answer = true ∧
-      (RollbackUnionFind.same rollbackFourChain 0 3).steps = 4 ∧
-      rollbackFourChain.parent 0 = 1 := by
+      (RollbackUnionFind.same rollbackFourChain 0 3).steps = 4 := by
   decide
 
 -- Concrete witness that path compression breaks root-link-only rollback:

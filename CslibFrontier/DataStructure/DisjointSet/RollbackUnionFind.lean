@@ -24,7 +24,7 @@ effective `union` links two distinct roots via `Batteries.UnionFind.link` and pu
 reachability from `UnionFind.ofSize n`, yielding:
 
 * `UnionFind.ValidRank` and the worst-case `O(log n)` parent-inspection bound
-  `(findRoot s x).steps ≤ Nat.log 2 n + 1` (and `≤ Nat.log 2 (n + 1) + 1`);
+  `(findRoot s x).steps ≤ Nat.log 2 n + 1`;
 * exact array inversion (`undoArr_link`) and single-step undo (`undoOne_union_of_merged`);
 * exact `State` restoration (`rollbackTo_applyEdges`) of all parents, ranks, component counts, and
   undo history after any batch of effective unions, redundant unions, and self-loops, executing at
@@ -58,10 +58,11 @@ non-linearly.
 * `undoArr_link`: `undoArr` is an exact left inverse of `Batteries.UnionFind.link` on distinct
   roots.
 * `ValidTrail.validRank`, `ValidTrail.numComp_eq`, `ValidTrail.numComp_add_length`,
-  `ValidTrail.undo_exists`: rank validity, component-count conservation, and rollback existence.
+  `ValidTrail.undo_exists`, `ValidTrail.unique`: rank validity, component-count conservation,
+  rollback existence, and trail-history uniqueness.
 * `findRoot_root_eq_rootD`, `findRoot_steps_eq_findSteps`, `findRoot_steps_le_log_add_one`,
-  `findRoot_steps_le_log_succ_add_one`, `same_steps_le`, `union_steps_le`: read-only root
-  correctness and logarithmic parent-inspection bounds.
+  `same_steps_le`, `union_steps_le`: read-only root correctness and logarithmic parent-inspection
+  bounds.
 * `rep_init`, `same_answer_eq`, `union_merged_eq`, `union_rep`, `applyEdges_rep`: exact coupling
   to `DisjointSet.Partition`.
 * `undoOne_union_of_merged`, `rollbackTo_union_of_le`, `rollbackTo_applyEdges`,
@@ -82,12 +83,6 @@ public section
 namespace Cslib.DataStructure.DisjointSet.RollbackUnionFind
 
 open Cslib.DataStructure.DisjointSet
-
-private theorem unionFind_ext {u v : Batteries.UnionFind} (h : u.arr = v.arr) : u = v := by
-  cases u
-  cases v
-  cases h
-  rfl
 
 private theorem ufNode_eq_of_eq {a b : Batteries.UFNode}
     (hp : a.parent = b.parent) (hr : a.rank = b.rank) : a = b := by
@@ -152,44 +147,68 @@ theorem size_undoArr {n : ℕ} (arr : Array Batteries.UFNode) (hsz : arr.size = 
   dsimp only
   split_ifs <;> simp [hsz]
 
-private theorem undoArr_set_parent {n : ℕ} {arr : Array Batteries.UFNode} (hsz : arr.size = n)
-    {c w : Fin n} (hc : (arr[c.val]'(hsz.symm ▸ c.isLt)).parent = c.val) :
-    undoArr (arr.set c.val { arr[c.val]'(hsz.symm ▸ c.isLt) with parent := w.val }
-      (hsz.symm ▸ c.isLt)) (by rw [Array.size_set, hsz])
-      { child := c, winner := w, rankBumped := false } = arr := by
-  apply Array.ext
-  · rw [size_undoArr, hsz]
-  · intro i h₁ h₂
-    simp only [undoArr, Bool.false_eq_true, ↓reduceIte, Array.getElem_set]
-    by_cases hci : c.val = i
-    · subst hci
-      simp only [↓reduceIte]
-      exact ufNode_eq_of_eq hc.symm rfl
-    · simp only [hci, ↓reduceIte]
+private def applyEntry {n : ℕ} (arr : Array Batteries.UFNode) (hsz : arr.size = n)
+    (e : UndoEntry n) : Array Batteries.UFNode :=
+  let hc : e.child.val < arr.size := hsz.symm ▸ e.child.isLt
+  let nc := arr[e.child.val]'hc
+  let arr₁ := arr.set e.child.val { nc with parent := e.winner.val } hc
+  if e.rankBumped then
+    let hw : e.winner.val < arr₁.size := by
+      rw [Array.size_set, hsz]
+      exact e.winner.isLt
+    let nw := arr₁[e.winner.val]'hw
+    arr₁.set e.winner.val { nw with rank := nw.rank + 1 } hw
+  else
+    arr₁
 
-private theorem undoArr_set_parent_bump {n : ℕ} {arr : Array Batteries.UFNode} (hsz : arr.size = n)
-    {c w : Fin n} (hne : c.val ≠ w.val)
-    (hc : (arr[c.val]'(hsz.symm ▸ c.isLt)).parent = c.val) :
-    let arr₁ := arr.set c.val { arr[c.val]'(hsz.symm ▸ c.isLt) with parent := w.val }
-      (hsz.symm ▸ c.isLt)
-    let arr₂ := arr₁.set w.val
-      { arr[w.val]'(hsz.symm ▸ w.isLt) with rank := (arr[w.val]'(hsz.symm ▸ w.isLt)).rank + 1 }
-      (by rw [Array.size_set]; exact hsz.symm ▸ w.isLt)
-    undoArr arr₂ (by rw [Array.size_set, Array.size_set, hsz])
-      { child := c, winner := w, rankBumped := true } = arr := by
+private theorem size_applyEntry {n : ℕ} (arr : Array Batteries.UFNode) (hsz : arr.size = n)
+    (e : UndoEntry n) : (applyEntry arr hsz e).size = n := by
+  unfold applyEntry
+  dsimp only
+  split_ifs <;> simp [hsz]
+
+private theorem arr_link_eq_applyEntry {n : ℕ} (uf : Batteries.UnionFind) (hsz : uf.size = n)
+    {rx ry : Fin n} (hne : rx ≠ ry) (hry : uf.parent ry.val = ry.val) :
+    (uf.link ⟨rx.val, hsz.symm ▸ rx.isLt⟩ ⟨ry.val, hsz.symm ▸ ry.isLt⟩ hry).arr =
+      applyEntry uf.arr hsz (mkUndoEntry uf hsz rx ry) := by
+  have hval : rx.val ≠ ry.val := Fin.val_ne_of_ne hne
+  by_cases hlt :
+      (uf.arr[ry.val]'(hsz.symm ▸ ry.isLt)).rank < (uf.arr[rx.val]'(hsz.symm ▸ rx.isLt)).rank
+  · simp [Batteries.UnionFind.arr_link, Batteries.UnionFind.linkAux, mkUndoEntry, applyEntry,
+      hval, hlt]
+  · by_cases heq :
+        (uf.arr[rx.val]'(hsz.symm ▸ rx.isLt)).rank = (uf.arr[ry.val]'(hsz.symm ▸ ry.isLt)).rank
+    · simp [Batteries.UnionFind.arr_link, Batteries.UnionFind.linkAux, mkUndoEntry, applyEntry,
+        hval, heq, Array.getElem_set]
+    · simp [Batteries.UnionFind.arr_link, Batteries.UnionFind.linkAux, mkUndoEntry, applyEntry,
+        hval, hlt, heq]
+
+private theorem undoArr_applyEntry {n : ℕ} (arr : Array Batteries.UFNode) (hsz : arr.size = n)
+    {e : UndoEntry n} (hne : e.child.val ≠ e.winner.val)
+    (hc : (arr[e.child.val]'(hsz.symm ▸ e.child.isLt)).parent = e.child.val) :
+    undoArr (applyEntry arr hsz e) (size_applyEntry arr hsz e) e = arr := by
   apply Array.ext
   · rw [size_undoArr, hsz]
   · intro i h₁ h₂
-    simp only [undoArr, ↓reduceIte, Array.getElem_set, hne, Ne.symm hne]
-    by_cases hwi : w.val = i
-    · subst hwi
-      simp only [↓reduceIte]
-      exact ufNode_eq_of_eq rfl (Nat.add_sub_cancel _ 1)
-    · by_cases hci : c.val = i
+    rcases e with ⟨c, w, bumped⟩
+    dsimp only at hne hc ⊢
+    cases bumped
+    · simp only [undoArr, applyEntry, Bool.false_eq_true, ↓reduceIte, Array.getElem_set]
+      by_cases hci : c.val = i
       · subst hci
-        simp only [hwi, ↓reduceIte]
+        simp only [↓reduceIte]
         exact ufNode_eq_of_eq hc.symm rfl
-      · simp only [hwi, hci, ↓reduceIte]
+      · simp only [hci, ↓reduceIte]
+    · simp only [undoArr, applyEntry, ↓reduceIte, Array.getElem_set, hne, Ne.symm hne]
+      by_cases hwi : w.val = i
+      · subst hwi
+        simp only [↓reduceIte]
+        exact ufNode_eq_of_eq rfl (Nat.add_sub_cancel _ 1)
+      · by_cases hci : c.val = i
+        · subst hci
+          simp only [hwi, ↓reduceIte]
+          exact ufNode_eq_of_eq hc.symm rfl
+        · simp only [hwi, hci, ↓reduceIte]
 
 /-- `undoArr` is an exact left inverse of `Batteries.UnionFind.link` on distinct roots `rx ≠ ry`.
 -/
@@ -204,41 +223,22 @@ theorem undoArr_link {n : ℕ} (uf : Batteries.UnionFind) (hsz : uf.size = n)
     rwa [← Batteries.UnionFind.parentD_eq (hsz.symm ▸ rx.isLt)]
   have hpy : (uf.arr[ry.val]'(hsz.symm ▸ ry.isLt)).parent = ry.val := by
     rwa [← Batteries.UnionFind.parentD_eq (hsz.symm ▸ ry.isLt)]
-  by_cases hlt :
-      (uf.arr[ry.val]'(hsz.symm ▸ ry.isLt)).rank < (uf.arr[rx.val]'(hsz.symm ▸ rx.isLt)).rank
-  · have hlink : (uf.link ⟨rx.val, hsz.symm ▸ rx.isLt⟩ ⟨ry.val, hsz.symm ▸ ry.isLt⟩ hry).arr =
-        uf.arr.set ry.val
-          { uf.arr[ry.val]'(hsz.symm ▸ ry.isLt) with parent := rx.val } (hsz.symm ▸ ry.isLt) := by
-      simp [Batteries.UnionFind.arr_link, Batteries.UnionFind.linkAux, hval, hlt]
-    have hentry :
-        mkUndoEntry uf hsz rx ry = { child := ry, winner := rx, rankBumped := false } := by
-      simp [mkUndoEntry, hlt]
-    simp only [hlink, hentry]
-    exact undoArr_set_parent hsz hpy
-  · by_cases heq :
-        (uf.arr[rx.val]'(hsz.symm ▸ rx.isLt)).rank = (uf.arr[ry.val]'(hsz.symm ▸ ry.isLt)).rank
-    · have hlink : (uf.link ⟨rx.val, hsz.symm ▸ rx.isLt⟩ ⟨ry.val, hsz.symm ▸ ry.isLt⟩ hry).arr =
-          (uf.arr.set rx.val
-            { uf.arr[rx.val]'(hsz.symm ▸ rx.isLt) with parent := ry.val } (hsz.symm ▸ rx.isLt)).set
-            ry.val
-            { uf.arr[ry.val]'(hsz.symm ▸ ry.isLt) with
-              rank := (uf.arr[ry.val]'(hsz.symm ▸ ry.isLt)).rank + 1 }
-            (by rw [Array.size_set]; exact hsz.symm ▸ ry.isLt) := by
-        simp [Batteries.UnionFind.arr_link, Batteries.UnionFind.linkAux, hval, heq]
-      have hentry :
-          mkUndoEntry uf hsz rx ry = { child := rx, winner := ry, rankBumped := true } := by
-        simp [mkUndoEntry, heq]
-      simp only [hlink, hentry]
-      exact undoArr_set_parent_bump hsz hval hpx
-    · have hlink : (uf.link ⟨rx.val, hsz.symm ▸ rx.isLt⟩ ⟨ry.val, hsz.symm ▸ ry.isLt⟩ hry).arr =
-          uf.arr.set rx.val
-            { uf.arr[rx.val]'(hsz.symm ▸ rx.isLt) with parent := ry.val } (hsz.symm ▸ rx.isLt) := by
-        simp [Batteries.UnionFind.arr_link, Batteries.UnionFind.linkAux, hval, hlt, heq]
-      have hentry :
-          mkUndoEntry uf hsz rx ry = { child := rx, winner := ry, rankBumped := false } := by
-        simp [mkUndoEntry, hlt, heq]
-      simp only [hlink, hentry]
-      exact undoArr_set_parent hsz hpx
+  have hne' : (mkUndoEntry uf hsz rx ry).child.val ≠ (mkUndoEntry uf hsz rx ry).winner.val := by
+    unfold mkUndoEntry
+    dsimp only
+    split_ifs
+    · exact hval.symm
+    · exact hval
+  have hc : (uf.arr[(mkUndoEntry uf hsz rx ry).child.val]'(hsz.symm ▸
+      (mkUndoEntry uf hsz rx ry).child.isLt)).parent =
+      (mkUndoEntry uf hsz rx ry).child.val := by
+    unfold mkUndoEntry
+    dsimp only
+    split_ifs
+    · exact hpy
+    · exact hpx
+  simpa only [arr_link_eq_applyEntry uf hsz hne hry] using
+    undoArr_applyEntry uf.arr hsz hne' hc
 
 /-! ### Abstract partition projection and inductive trail invariant -/
 
@@ -338,12 +338,29 @@ theorem numComp_add_length {n : ℕ} {uf : Batteries.UnionFind} {numComp : ℕ}
 /-- Popping a non-empty valid trail via `undoArr` yields the exact predecessor `Batteries.UnionFind`
 and its `ValidTrail` proof. -/
 theorem undo_exists {n : ℕ} {uf : Batteries.UnionFind} {numComp : ℕ} {e : UndoEntry n}
-    {hist : List (UndoEntry n)} (h : ValidTrail n uf numComp (e :: hist)) (hsz : uf.size = n) :
+    {hist : List (UndoEntry n)} (h : ValidTrail n uf numComp (e :: hist)) :
     ∃ uf₀ : Batteries.UnionFind,
-      uf₀.arr = undoArr uf.arr hsz e ∧ ValidTrail n uf₀ (numComp + 1) hist := by
+      uf₀.arr = undoArr uf.arr h.size_eq e ∧ ValidTrail n uf₀ (numComp + 1) hist := by
   cases h with
   | link hprev hsz₀ hne hrx hry =>
     exact ⟨_, (undoArr_link _ hsz₀ hne hrx hry).symm, hprev⟩
+
+/-- A valid trail's undo history uniquely determines both the underlying forest and the component
+count. -/
+theorem unique {n : ℕ} {uf₁ uf₂ : Batteries.UnionFind} {c₁ c₂ : ℕ} {hist : List (UndoEntry n)}
+    (h₁ : ValidTrail n uf₁ c₁ hist) (h₂ : ValidTrail n uf₂ c₂ hist) :
+    uf₁ = uf₂ ∧ c₁ = c₂ := by
+  induction h₁ generalizing uf₂ c₂ with
+  | init =>
+    cases h₂
+    exact ⟨rfl, rfl⟩
+  | @link uf₁₀ c₁' hist' hprev₁ hsz₁ rx₁ ry₁ hne₁ _ hry₁ ih =>
+    generalize he : mkUndoEntry uf₁₀ hsz₁ rx₁ ry₁ = e at h₂
+    cases h₂ with
+    | @link uf₂₀ _ _ hprev₂ hsz₂ rx₂ ry₂ hne₂ _ hry₂ =>
+      obtain ⟨rfl, hc⟩ := ih hprev₂
+      refine ⟨UnionFind.unionFind_ext ?_, Nat.succ.inj hc⟩
+      rw [arr_link_eq_applyEntry _ hsz₁ hne₁ hry₁, arr_link_eq_applyEntry _ hsz₂ hne₂ hry₂, he]
 
 end ValidTrail
 
@@ -363,19 +380,16 @@ structure State (n : ℕ) where
   /-- Inductive reachability and trail validity invariant. -/
   trail : ValidTrail n uf numComp history
 
-/-- Extensionality for `State n`: equality is determined by the underlying node array, component
-count, and undo history. -/
+/-- Extensionality for `State n`: equality is determined by the undo history alone, since
+`ValidTrail.unique` reconstructs both `uf` and `numComp` from `history`. -/
 @[ext]
-theorem State.ext {n : ℕ} {s₁ s₂ : State n}
-    (harr : s₁.uf.arr = s₂.uf.arr) (hcomp : s₁.numComp = s₂.numComp)
-    (hhist : s₁.history = s₂.history) : s₁ = s₂ := by
+theorem State.ext {n : ℕ} {s₁ s₂ : State n} (hhist : s₁.history = s₂.history) : s₁ = s₂ := by
   cases s₁ with
-  | mk uf₁ _ _ _ _ =>
+  | mk uf₁ _ c₁ hist₁ tr₁ =>
     cases s₂ with
-    | mk uf₂ _ _ _ _ =>
-      cases unionFind_ext harr
-      cases hcomp
+    | mk uf₂ _ c₂ hist₂ tr₂ =>
       cases hhist
+      obtain ⟨rfl, rfl⟩ := tr₁.unique tr₂
       rfl
 
 /-- Current stack mark (undo-history depth) of a rollback union-find state. -/
@@ -400,30 +414,11 @@ theorem State.numComp_add_mark {n : ℕ} (s : State n) : s.numComp + s.mark = n 
 
 scoped grind_pattern State.numComp_add_mark => s.mark
 
-/-- Two rollback union-find states have identical node arrays iff they agree on `parent` and `rank`
-at every vertex in `Fin n`. -/
-theorem State.arr_eq_iff_parent_rank {n : ℕ} {s₁ s₂ : State n} :
-    s₁.uf.arr = s₂.uf.arr ↔
-      ∀ i : Fin n, s₁.parent i.val = s₂.parent i.val ∧ s₁.rank i.val = s₂.rank i.val := by
-  constructor
-  · intro h i
-    simp [State.parent, State.rank, Batteries.UnionFind.parent, Batteries.UnionFind.rank, h]
-  · intro h
-    apply Array.ext
-    · exact s₁.size_eq.trans s₂.size_eq.symm
-    · intro i h₁ h₂
-      obtain ⟨hp, hr⟩ := h ⟨i, s₁.size_eq ▸ h₁⟩
-      simp only [State.parent, State.rank, Batteries.UnionFind.parent, Batteries.UnionFind.rank,
-        Batteries.UnionFind.parentD_eq h₁, Batteries.UnionFind.parentD_eq h₂,
-        Batteries.UnionFind.rankD_eq h₁, Batteries.UnionFind.rankD_eq h₂] at hp hr
-      exact ufNode_eq_of_eq hp hr
-
 instance instDecidableEqState (n : ℕ) : DecidableEq (State n) := fun s₁ s₂ =>
-  if h : (∀ i : Fin n, s₁.parent i.val = s₂.parent i.val ∧ s₁.rank i.val = s₂.rank i.val) ∧
-      s₁.numComp = s₂.numComp ∧ s₁.history = s₂.history then
-    isTrue (State.ext (State.arr_eq_iff_parent_rank.mpr h.1) h.2.1 h.2.2)
+  if h : s₁.history = s₂.history then
+    isTrue (State.ext h)
   else
-    isFalse fun heq => h ⟨State.arr_eq_iff_parent_rank.mp (heq ▸ rfl), heq ▸ rfl, heq ▸ rfl⟩
+    isFalse fun heq => h (heq ▸ rfl)
 
 /-- Initial rollback union-find state of `n` singleton components with empty undo history. -/
 @[expose] def init (n : ℕ) : State n where
@@ -488,50 +483,60 @@ inspection count (`1` at the root plus `1` per hop) without mutating `uf.arr`. -
       let res := rootGo uf fuel ⟨y, uf.parent'_lt x.val x.isLt⟩
       { root := res.root, steps := res.steps + 1 }
 
-private theorem rootGo_root_eq_rootD (uf : Batteries.UnionFind) :
+private theorem rootGo_spec (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size),
-      uf.rankMax - uf.rank x.val ≤ fuel →
-      (rootGo uf fuel x).root.val = uf.rootD x.val
-  | 0, x, hle => by have := uf.lt_rankMax x.val; omega
+      uf.rank (uf.rootD x.val) - uf.rank x.val ≤ fuel →
+      (rootGo uf fuel x).root.val = uf.rootD x.val ∧
+        (rootGo uf fuel x).steps = UnionFind.findSteps uf x
+  | 0, x, hle => by
+    have hp : uf.arr[x.val].parent = x.val := by
+      by_contra hne
+      have hlt : uf.rank x.val < uf.rank uf.arr[x.val].parent := uf.rank'_lt x.val x.isLt hne
+      have hle_root : uf.rank uf.arr[x.val].parent ≤ uf.rank (uf.rootD uf.arr[x.val].parent) :=
+        Batteries.UnionFind.le_rank_root
+      have hroot : uf.rootD uf.arr[x.val].parent = uf.rootD x.val := by
+        rw [← Batteries.UnionFind.parentD_eq x.isLt, Batteries.UnionFind.rootD_parent]
+      rw [hroot] at hle_root
+      omega
+    refine ⟨?_, ?_⟩
+    · exact (Batteries.UnionFind.rootD_eq_self.mpr
+        ((Batteries.UnionFind.parentD_eq x.isLt).trans hp)).symm
+    · rw [rootGo, UnionFind.findSteps_eq, ite_eq_left hp]
   | fuel + 1, x, hle => by
-    rw [rootGo]
+    rw [rootGo, UnionFind.findSteps_eq]
     dsimp only
     split
     · next h =>
-      exact (Batteries.UnionFind.rootD_eq_self.mpr
-        ((Batteries.UnionFind.parentD_eq x.isLt).trans h)).symm
+      exact ⟨(Batteries.UnionFind.rootD_eq_self.mpr
+        ((Batteries.UnionFind.parentD_eq x.isLt).trans h)).symm, rfl⟩
     · next h =>
-      have hlt := uf.rank'_lt x.val x.isLt h
-      have hmax := uf.lt_rankMax x.val
-      have ih := rootGo_root_eq_rootD uf fuel ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩
-        (by dsimp only; omega)
-      rw [ih]
-      dsimp only
-      rw [← Batteries.UnionFind.parentD_eq x.isLt, Batteries.UnionFind.rootD_parent]
-
-private theorem rootGo_steps_eq_findGo (uf : Batteries.UnionFind) :
-    ∀ (fuel : ℕ) (x : Fin uf.size),
-      (rootGo uf fuel x).steps = (UnionFind.findGo uf fuel x).2
-  | 0, _ => rfl
-  | fuel + 1, x => by
-    rw [rootGo, UnionFind.findGo]
-    dsimp only
-    split
-    · rfl
-    · exact congrArg (· + 1) (rootGo_steps_eq_findGo uf fuel _)
+      let y : Fin uf.size := ⟨uf.arr[x.val].parent, uf.parent'_lt x.val x.isLt⟩
+      have hlt : uf.rank x.val < uf.rank y.val := uf.rank'_lt x.val x.isLt h
+      have hroot : uf.rootD y.val = uf.rootD x.val := by
+        rw [show y.val = uf.parent x.val from (Batteries.UnionFind.parentD_eq x.isLt).symm,
+          Batteries.UnionFind.rootD_parent]
+      have hle_root : uf.rank y.val ≤ uf.rank (uf.rootD y.val) :=
+        Batteries.UnionFind.le_rank_root
+      have ih := rootGo_spec uf fuel y (by rw [hroot] at hle_root ⊢; omega)
+      exact ⟨ih.1.trans hroot, congrArg (· + 1) ih.2⟩
 
 /-- Find the canonical root of `x` in `s` without mutating `s` (no path compression), returning
 the root in `Fin n` and the number of parent-pointer inspections. -/
 @[expose] def findRoot {n : ℕ} (s : State n) (x : Fin n) : FindResult n :=
-  let res := rootGo s.uf (UnionFind.rankBound s.uf) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
+  let res := rootGo s.uf (Nat.log 2 n + 1) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
   { root := ⟨res.root.val, Nat.lt_of_lt_of_eq res.root.isLt s.size_eq⟩, steps := res.steps }
+
+private theorem findRoot_fuel_le {n : ℕ} (s : State n) (x : Fin n) :
+    s.uf.rank (s.uf.rootD x.val) - s.uf.rank x.val ≤ Nat.log 2 n + 1 := by
+  have hlog := s.validRank.rank_le_log (s.uf.rootD x.val)
+  rw [s.size_eq] at hlog
+  omega
 
 /-- `findRoot s x` returns the exact canonical root `s.uf.rootD x.val`. -/
 @[simp, scoped grind =]
 theorem findRoot_root_eq_rootD {n : ℕ} (s : State n) (x : Fin n) :
     (findRoot s x).root.val = s.uf.rootD x.val :=
-  rootGo_root_eq_rootD s.uf (UnionFind.rankBound s.uf) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
-    (by rw [UnionFind.rankBound_eq_rankMax]; exact Nat.sub_le _ _)
+  (rootGo_spec s.uf (Nat.log 2 n + 1) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩ (findRoot_fuel_le s x)).1
 
 /-- The vertex returned by `findRoot s x` is a root in `s`. -/
 theorem findRoot_parent_self {n : ℕ} (s : State n) (x : Fin n) :
@@ -542,7 +547,7 @@ theorem findRoot_parent_self {n : ℕ} (s : State n) (x : Fin n) :
 /-- The read-only traversal step count `(findRoot s x).steps` equals `UnionFind.findSteps`. -/
 theorem findRoot_steps_eq_findSteps {n : ℕ} (s : State n) (x : Fin n) :
     (findRoot s x).steps = UnionFind.findSteps s.uf ⟨x.val, s.size_eq.symm ▸ x.isLt⟩ :=
-  rootGo_steps_eq_findGo s.uf (UnionFind.rankBound s.uf) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
+  (rootGo_spec s.uf (Nat.log 2 n + 1) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩ (findRoot_fuel_le s x)).2
 
 /-- Every read-only root lookup inspects at least `1` node. -/
 theorem findRoot_steps_pos {n : ℕ} (s : State n) (x : Fin n) :
@@ -557,12 +562,6 @@ theorem findRoot_steps_le_log_add_one {n : ℕ} (s : State n) (x : Fin n) :
   have h := s.validRank.findSteps_le_log_add_one ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
   rw [findRoot_steps_eq_findSteps]
   exact h.trans_eq (by rw [s.size_eq])
-
-/-- Logarithmic parent-inspection bound in the `Nat.log 2 (n + 1) + 1` form. -/
-theorem findRoot_steps_le_log_succ_add_one {n : ℕ} (s : State n) (x : Fin n) :
-    (findRoot s x).steps ≤ Nat.log 2 (n + 1) + 1 :=
-  (findRoot_steps_le_log_add_one s x).trans
-    (Nat.add_le_add_right (Nat.log_mono_right (Nat.le_succ n)) 1)
 
 scoped grind_pattern findRoot_steps_pos => (findRoot s x).steps
 scoped grind_pattern findRoot_steps_le_log_add_one => (findRoot s x).steps
@@ -733,7 +732,7 @@ previous node array, component count, and trail. Returns `s` unchanged when `s.h
     have htr : ValidTrail n s.uf s.numComp (e :: rest) := hhist ▸ s.trail
     have hex : ∃ uf₀ : Batteries.UnionFind,
         uf₀.arr = undoArr s.uf.arr s.size_eq e ∧ ValidTrail n uf₀ (s.numComp + 1) rest :=
-      htr.undo_exists s.size_eq
+      htr.undo_exists
     let arr' := undoArr s.uf.arr s.size_eq e
     let uf' : Batteries.UnionFind :=
       { arr := arr'
@@ -749,13 +748,8 @@ previous node array, component count, and trail. Returns `s` unchanged when `s.h
           exact uf₀.rankD_lt hne }
     have hsz' : uf'.size = n := size_undoArr s.uf.arr s.size_eq e
     have htr' : ValidTrail n uf' (s.numComp + 1) rest := by
-      obtain ⟨⟨arr₀, hp₀, hr₀⟩, harr, htr₀⟩ := hex
-      dsimp only at harr
-      have huf : uf' = ⟨arr₀, hp₀, hr₀⟩ := by
-        dsimp only [uf', arr']
-        cases harr
-        rfl
-      exact huf ▸ htr₀
+      obtain ⟨uf₀, harr, htr₀⟩ := hex
+      exact (UnionFind.unionFind_ext (u := uf') (v := uf₀) harr.symm) ▸ htr₀
     { uf := uf'
       size_eq := hsz'
       numComp := s.numComp + 1
@@ -778,15 +772,7 @@ theorem undoOne_union_of_merged {n : ℕ} {s : State n} {x y : Fin n}
   · rw [dite_eq_left h] at hmerged
     cases hmerged
   · rw [dite_eq_right h]
-    dsimp only [undoOne]
-    have hcomp_pos : 1 ≤ s.numComp := by
-      rw [s.trail.numComp_eq]
-      exact Partition.numComponents_pos
-        (Nat.lt_of_le_of_lt (Nat.zero_le _) (findRoot s x).root.isLt) _
-    apply State.ext
-    · exact undoArr_link s.uf s.size_eq h (findRoot_parent_self s x) (findRoot_parent_self s y)
-    · exact Nat.sub_add_cancel hcomp_pos
-    · rfl
+    exact State.ext rfl
 
 /-- Repeat `undoOne` structurally `k` times. -/
 @[expose] def undoMany {n : ℕ} : ℕ → State n → State n
