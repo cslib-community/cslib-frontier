@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.Rails
 public import CslibFrontier.Languages.Electrical.SeveralClamps
 import CslibFrontier.Languages.Electrical.CircuitState
-import CslibFrontier.Languages.Electrical.CircuitState
 import CslibFrontier.Foundations.Analysis.ODE.UnstableEquilibrium
 import Mathlib.LinearAlgebra.Matrix.Integer
 
