@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling.Internal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.WordPorts
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -20,12 +21,12 @@ Shared `SubClose` helpers and reachable `fvoprf` state invariants used by
 and `#17987`). Imported privately by those two submodules and not re-exported by
 `UCVOPRF.Sampling`.
 
-The `SubClose` predicate, its monadic closure rules, `subClose_sampleExp`,
+The `SubClose` predicate, its monadic closure rules, `subClose_sampleNonzeroExp`,
 `subClose_sampleUnitElem_of`, and `closeTo_runWith_of_subClose` are reused directly from
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling.Internal`, and
 `sampleUnitElemSampled` is reused directly from
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling.Protocol`. This module adds only
-the `sampleNonzeroExp` and `sampleUnitElemSampled` `SubClose` bounds, the `voprfReplyCap`-lowered
+the `sampleExp` and `sampleUnitElemSampled` `SubClose` bounds, the `voprfReplyCap`-lowered
 `runWith` lift, and the `fvoprf` state-fit invariant `FvoprfStateFits` (parameterized by a
 committed-key predicate `keyOk` so both element-validity and length-bound callers share it).
 
@@ -38,9 +39,9 @@ All declarations are original formalizations for this library.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.VOPRF.SamplingInternal.subClose_sampleNonzeroExp`,
+* `Cslib.Crypto.Protocols.UC.VOPRF.SamplingInternal.subClose_sampleExp`,
   `Cslib.Crypto.Protocols.UC.VOPRF.SamplingInternal.subClose_sampleUnitElemSampled`: single-draw
-  `SubClose` bounds for `PrimeOrderGroupFamily.sampleNonzeroExp` and `OPRF.sampleUnitElemSampled`.
+  `SubClose` bounds for `PrimeOrderGroupFamily.sampleExp` and `OPRF.sampleUnitElemSampled`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.SamplingInternal.closeTo_runWith_of_voprfLowered_subClose`:
   lifting a per-step `SubClose` bound of budget `c` to `(c * q) / 2 ^ κ` over a
   `VOPRFElemBoundedAt` program whose `voprfReplyCap`-lowered form is `q`-query-bounded.
@@ -59,34 +60,27 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
 open Cslib.Crypto.Protocols.UC.OPRF.SamplingInternal
 open scoped NNReal
 
-/-- `PrimeOrderGroupFamily.sampleNonzeroExp κ d` is `1 / 2 ^ κ`-`SubClose` to uniform
-`(ZMod (F.order d))ˣ` mapped through `fun u => u.val.val`. -/
-theorem subClose_sampleNonzeroExp (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (d : F.Desc) :
-    SubClose κ (F.toPrimeOrderGroupFamily.sampleNonzeroExp κ d).eval
-      ((ProbComp.uniform (ZMod (F.order d))ˣ).eval.map
-        fun u : (ZMod (F.order d))ˣ => u.val.val) 1 := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+/-- `PrimeOrderGroupFamily.sampleExp κ d` is `1 / 2 ^ κ`-`SubClose` to uniform `ZMod (F.order d)`
+mapped through `ZMod.val`. -/
+theorem subClose_sampleExp (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (d : F.Desc) :
+    SubClose κ (F.toPrimeOrderGroupFamily.sampleExp κ d).eval
+      ((ProbComp.uniform (ZMod (F.order d))).eval.map ZMod.val) 1 := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   rw [ProbComp.eval_uniform]
-  have hL : (F.toPrimeOrderGroupFamily.sampleNonzeroExp κ d).eval =
-      ((F.toPrimeOrderGroupFamily.sampleNonzeroExp κ d).eval.map
+  have hL : (F.toPrimeOrderGroupFamily.sampleExp κ d).eval =
+      ((F.toPrimeOrderGroupFamily.sampleExp κ d).eval.map
         (Nat.cast : ℕ → ZMod (F.order d))).map ZMod.val := by
     rw [PMF.map_comp]
-    conv_lhs => rw [← PMF.map_id (F.toPrimeOrderGroupFamily.sampleNonzeroExp κ d).eval]
+    conv_lhs => rw [← PMF.map_id (F.toPrimeOrderGroupFamily.sampleExp κ d).eval]
     refine PMF.map_congr_on_support _ _ _ fun r hr => ?_
     exact (ZMod.val_natCast_of_lt
-      (F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hr).2).symm
-  have hR : (PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
-        (fun u : (ZMod (F.order d))ˣ => u.val.val) =
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val).map ZMod.val := by
-    rw [PMF.map_comp]
-    rfl
+      (F.toPrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp hr)).symm
   refine ⟨?_, fun r hr => ?_⟩
-  · rw [hL, hR, Nat.cast_one]
-    exact (F.toPrimeOrderGroupFamily.closeTo_sampleNonzeroExp_units κ d).map ZMod.val
-  · have hlt := (F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hr).2
-    have hne := F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp κ d hr
+  · rw [hL, Nat.cast_one]
+    exact (F.toPrimeOrderGroupFamily.closeTo_uniform_sampleExp κ d).symm.map ZMod.val
+  · have hlt := F.toPrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp hr
     exact (PMF.mem_support_map_iff _ _ _).mpr
-      ⟨Units.mk0 (r : ZMod (F.order d)) hne, by simp, ZMod.val_natCast_of_lt hlt⟩
+      ⟨(r : ZMod (F.order d)), by simp, ZMod.val_natCast_of_lt hlt⟩
 
 /-- `OPRF.sampleUnitElemSampled F κ d` is `1 / 2 ^ κ`-`SubClose` to `OPRF.sampleUnitElem F d`
 mapped through `Prod.map UnitScalar.ofUnit id`. -/

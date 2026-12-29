@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling.Pr
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.WordPorts
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnifiedRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Sampling.Internal
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -309,40 +310,34 @@ against `fvoprf` across all static corruption sets `C : Finset (Fin 2)`. -/
 
 /-! ### Per-activation external query bound -/
 
-private theorem qb_bind_pure {Q α β : Type} {spec : Q → Type} {p : ProbOracleComp spec α} {n : ℕ}
-    (h : p.IsQueryBounded n) (f : α → β) : (p >>= fun a => pure (f a)).IsQueryBounded n :=
-  (h.bind (m := 0) fun _ => .pure _ 0).mono (Nat.add_zero n).le
-
-private theorem qb_sample_pure {Q α β : Type} {spec : Q → Type} (p : ProbComp α) (f : α → β) :
-    (ProbOracleComp.sample (spec := spec) p >>= fun a => pure (f a)).IsQueryBounded 0 :=
-  qb_bind_pure (ProbOracleComp.isCostBounded_sample (fun _ => 1) p) f
-
 private theorem qb_ensureHChal (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (tr : DLEQTranscript)
     (c : VOPRFSimCore F) : (voprfSimEnsureHChalSampled F κ tr c).IsQueryBounded 0 := by
   unfold voprfSimEnsureHChalSampled
-  cases c.hChalCache.lookup tr <;> first | exact .pure _ 0 | exact qb_sample_pure _ _
+  cases c.hChalCache.lookup tr <;>
+    first | exact .pure _ 0 | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 private theorem qb_handleRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (roQ : VOPRFROQuery F) (c : VOPRFSimCore F) :
     (voprfSimHandleROSampled F outBits κ C roQ c).IsQueryBounded 1 := by
   have hh1 : ∀ x, (voprfSimEnsureH1Sampled F κ x c).IsQueryBounded 0 := fun x => by
     unfold voprfSimEnsureH1Sampled
-    cases c.h1Trapdoor.lookup x <;> first | exact .pure _ 0 | exact qb_sample_pure _ _
+    cases c.h1Trapdoor.lookup x <;>
+      first | exact .pure _ 0 | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
   have hh2 : ∀ x u c', (voprfSimSampleH2 F outBits κ x u c').IsQueryBounded 0 :=
-    fun _ _ _ => qb_sample_pure _ _
+    fun _ _ _ => ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
   cases roQ with
   | hashGroup d x =>
     dsimp only [voprfSimHandleROSampled]
     split_ifs
-    · exact (qb_bind_pure (hh1 x) _).mono (Nat.zero_le 1)
+    · exact (hh1 x).bind_pure.mono (Nat.zero_le 1)
     · cases c.roOther.lookup (.hashGroup d x) <;>
-        first | exact .pure _ 1 | exact (qb_sample_pure _ _).mono (Nat.zero_le 1)
+        first | exact .pure _ 1 | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 1
   | hashChal d tr =>
     dsimp only [voprfSimHandleROSampled]
     split_ifs
-    · exact (qb_bind_pure (qb_ensureHChal F κ tr c) _).mono (Nat.zero_le 1)
+    · exact (qb_ensureHChal F κ tr c).bind_pure.mono (Nat.zero_le 1)
     · cases c.roOther.lookup (.hashChal d tr) <;>
-        first | exact .pure _ 1 | exact (qb_sample_pure _ _).mono (Nat.zero_le 1)
+        first | exact .pure _ 1 | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 1
   | hashOut x u =>
     dsimp only [voprfSimHandleROSampled]
     cases c.h2Cache.lookup (x, u) <;> try exact .pure _ 1
@@ -380,42 +375,44 @@ theorem voprfSimSampledHandle_isQueryBounded (F : DecodablePrimeOrderGroupFamily
         unfold voprfSimInitCoreSampled
         cases s.core <;> try exact .pure _ 0
         dsimp only
-        split_ifs <;> first | exact .pure _ 0 | exact qb_sample_pure _ _
+        split_ifs <;> try exact .pure _ 0
+        exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
       refine (hi.bind (m := 1) fun c₀ => ?_).mono (by omega)
       dsimp only
       split_ifs <;> try exact .pure _ 1
       have hsy : (voprfSimSyncBlindedSampled F κ C st c₀).IsQueryBounded 0 := by
         unfold voprfSimSyncBlindedSampled
         split_ifs <;> try exact .pure _ 0
-        cases c₀.simBlinded <;> first | exact .pure _ 0 | exact qb_sample_pure _ _
-      exact (hsy.bind fun c₁ => qb_bind_pure (hk st c₁) _).mono (by omega)
+        cases c₀.simBlinded <;> try exact .pure _ 0
+        exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+      exact (hsy.bind fun c₁ => (hk st c₁).bind_pure).mono (by omega)
   rcases q with _ | (netQ | (⟨_, roQ⟩ | roQ))
   · exact .pure _ 2
-  · refine hwc _ _ fun st c => qb_bind_pure ?_ _
+  · refine hwc _ _ fun st c => .bind_pure ?_
     cases netQ with
     | publishPK | registerPK _ =>
       dsimp only [voprfSimHandleNetSampled, voprfSimHandleNet]
-      split_ifs <;> first | exact qb_bind_pure (.query _) _ | exact .pure _ 1
+      split_ifs <;> first | exact .bind_pure (.query _) | exact .pure _ 1
     | deliverToServer _ =>
       dsimp only [voprfSimHandleNetSampled]
       cases st.committedKey <;> try exact .pure _ 1
       dsimp only
       split_ifs <;> try exact .pure _ 1
       exact ((ProbOracleComp.isCostBounded_sample (fun _ => 1) _).bind (m := 0) fun _ =>
-        qb_bind_pure (qb_ensureHChal F κ _ c) _).mono (by omega)
+        (qb_ensureHChal F κ _ c).bind_pure).mono (by omega)
     | deliverToClient _ =>
       dsimp only [voprfSimHandleNetSampled]
       cases st.committedKey <;> cases c.simBlinded <;> try exact .pure _ 1
       dsimp only
       split_ifs <;> try exact .pure _ 1
       all_goals exact ((qb_ensureHChal F κ _ c).bind (m := 1) fun _ => by
-        split_ifs <;> first | exact qb_bind_pure (.query _) _ | exact .pure _ 1).mono (by omega)
+        split_ifs <;> first | exact .bind_pure (.query _) | exact .pure _ 1).mono (by omega)
     | _ => exact .pure _ 1
   · dsimp only [voprfSimSampledHandle]
     split_ifs
-    · exact hwc _ _ fun _ c => qb_bind_pure (qb_handleRO F outBits κ C roQ c) _
+    · exact hwc _ _ fun _ c => (qb_handleRO F outBits κ C roQ c).bind_pure
     · exact .pure _ 2
-  · exact hwc _ _ fun _ c => qb_bind_pure (qb_handleRO F outBits κ C roQ c) _
+  · exact hwc _ _ fun _ c => (qb_handleRO F outBits κ C roQ c).bind_pure
 
 /-! ### Simulator closeness bridge: `voprfSimSampled` vs `voprfSim` -/
 
