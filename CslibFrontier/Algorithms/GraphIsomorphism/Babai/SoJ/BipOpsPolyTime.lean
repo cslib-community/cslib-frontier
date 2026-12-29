@@ -52,7 +52,7 @@ Section 7; tracking issue `https://github.com/cslib-community/cslib-frontier/iss
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.clogD_eq`, `arityD_eq`, `sOfD_eq`,
   `isBaseD_eq_true_iff`, `chooseEqD_eq_true_iff`, `pow_arity_le_cap`: exact arithmetic specs and
   polynomial cap sufficiency under `BInv`.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.toColoredPartitionAt_ofColoring`,
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.SoJPartData.toColoredPartitionAt_ofColoring`,
   `toColoredPartitionAt_addPiece`, `toColoredPartitionAt_extend`, `toCellJohnsonAt_trimData`,
   `toSplitJohnsonOutAt_applyWraps`, `minNatList_eq_min'`, `mem_bigDegsD_iff`, `twinPartData_col`,
   `twinPartData_blk`, `isColoredPartition_twinPartData`, `toCellJohnsonAt_johnsonData`,
