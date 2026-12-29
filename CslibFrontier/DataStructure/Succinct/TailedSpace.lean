@@ -10,7 +10,7 @@ module
 public import Batteries.Data.Nat.Basic
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.AddressSpace
-public import CslibFrontier.DataStructure.StateTransition
+public import CslibFrontier.DataStructure.StateTransition.ClientPeak
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.BitView
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 
@@ -126,7 +126,8 @@ public section
 
 namespace Cslib.DataStructure.Succinct
 
-open Cslib.WordRAM (AddressSpace AddressSpaceStore Fits fits_zero)
+open Cslib.WordRAM (AddressSpace AddressSpaceStore Fits)
+open Cslib.DataStructure.WordRAM.AddressSpace (toBits_mem_of_width_one)
 
 /-! ## Masked updates, slot widths, and the small-tail predicate -/
 
@@ -367,20 +368,14 @@ theorem readSlot_fits (s : State) (wCell i : ℕ) : Fits wCell (s.readSlot wCell
   (s.readSlot_lt wCell i).trans_le
     (Nat.pow_le_pow_right Nat.two_pos (slotWidth_le wCell s.bitLen i))
 
-private theorem toBits_mem_tape (s : State) (p : ℕ) : s.tape.toBits.mem p = s.tape.mem p := by
-  dsimp only [AddressSpace.toBits]
-  rw [s.width_eq, Nat.mul_one, Nat.div_one, Nat.mod_one, Nat.shiftRight_zero, Nat.and_one_is_mod]
-  by_cases hp : p < s.bitLen
-  · rw [ite_eq_left hp, Nat.mod_eq_of_lt (s.mem_lt_two p)]
-  · rw [ite_eq_right hp, s.bounded.zero_above (Nat.le_of_not_lt hp)]
-
 /-- Bitwise characterization of `readSlot`. -/
 theorem testBit_readSlot (s : State) (wCell i j : ℕ) :
     (s.readSlot wCell i).testBit j =
       if j < slotWidth wCell s.bitLen i then s.bit (i * wCell + j) else false := by
   dsimp only [readSlot, AddressSpace.readBits]
   by_cases hj : j < slotWidth wCell s.bitLen i
-  · rw [ite_eq_left hj, Nat.testBit_ofBits_lt _ _ hj, toBits_mem_tape]
+  · rw [ite_eq_left hj, Nat.testBit_ofBits_lt _ _ hj,
+      toBits_mem_of_width_one s.width_eq s.bounded]
     rfl
   · rw [ite_eq_right hj, Nat.testBit_ofBits_ge _ _ (Nat.le_of_not_lt hj)]
 
@@ -500,7 +495,9 @@ end State
   | .allocWord => (s.resize (s.bitLen + wCell), ())
   | .releaseWord => (s.resize (s.bitLen - wCell), ())
 
-/-- Admissibility of a `TailedOp` at cell width `wCell` under resize-length predicate `ok`. -/
+/-- Admissibility of a `TailedOp` at cell width `wCell` under resize-length predicate `ok`. At an
+aligned length (`s.bitLen % wCell = 0`) or at `wCell = 0`, `rmw` at `i = s.bitLen / wCell` admits
+the empty tail slot (`slotWidth = 0`) as a zero-valued no-op with unit access weight. -/
 @[expose] def valid (wCell : ℕ) (ok : ℕ → Prop) (s : State) : TailedOp → Prop
   | .rmw i m v => i ≤ s.bitLen / wCell ∧ Fits wCell m ∧ Fits wCell v
   | .len => True
@@ -824,10 +821,6 @@ private theorem write_getD_bounded {t : AddressSpace} (ht : t.Bounded) (a v : �
   | none => exact ht
   | some t' => exact ht.write? hw
 
-private theorem push_zero_getD_eq (t : AddressSpace) :
-    (t.push? 0).getD t = ⟨t.width, t.frontier + 1, Function.update t.mem t.frontier 0⟩ := by
-  rw [AddressSpace.push?_eq_some.mpr ⟨fits_zero t.width, rfl⟩, Option.getD_some]
-
 private theorem push_zero_getD_bounded {t : AddressSpace} (ht : t.Bounded) :
     ((t.push? 0).getD t).Bounded := by
   cases hp : t.push? 0 with
@@ -875,7 +868,7 @@ low port-width bits after clipping the mask). -/
   | .lenBit => (s, s.bitLen)
   | .allocWord =>
     (State.ofTapes (((s.store .words).push? 0).getD (s.store .words)) (s.store .bits)
-      (by exact (congrArg AddressSpace.width (push_zero_getD_eq _)).trans s.words_width)
+      (by exact (congrArg AddressSpace.width (AddressSpace.push_zero_getD _)).trans s.words_width)
       s.bits_width (by exact push_zero_getD_bounded (s.bounded .words))
       (s.bounded .bits) s.bitLen_lt, ())
   | .releaseWord =>
@@ -886,9 +879,10 @@ low port-width bits after clipping the mask). -/
     if h : s.bitLen + 1 < 2 * wCell then
       (State.ofTapes (s.store .words) (((s.store .bits).push? 0).getD (s.store .bits))
         s.words_width
-        (by exact (congrArg AddressSpace.width (push_zero_getD_eq _)).trans s.bits_width)
+        (by exact (congrArg AddressSpace.width (AddressSpace.push_zero_getD _)).trans s.bits_width)
         (s.bounded .words) (by exact push_zero_getD_bounded (s.bounded .bits))
-        (by exact lt_of_eq_of_lt (congrArg AddressSpace.frontier (push_zero_getD_eq _)) h), ())
+        (by exact (lt_of_eq_of_lt
+              (congrArg AddressSpace.frontier (AddressSpace.push_zero_getD _)) h)), ())
     else
       (s, ())
   | .releaseBit =>
@@ -945,7 +939,7 @@ theorem step_allocWord_words {wCell : ℕ} (s : State wCell) :
     (step wCell s .allocWord).1.store .words =
       ⟨wCell, s.wordLen + 1, (s.store .words).mem⟩ := by
   dsimp only [step, State.ofTapes]
-  rw [push_zero_getD_eq, s.words_width,
+  rw [AddressSpace.push_zero_getD, s.words_width,
     Function.update_eq_self_iff.mpr ((s.bounded .words).zero_above le_rfl).symm]
 
 /-- Word-tape bank after an admissible `releaseWord` (the bit tape is unchanged). -/
@@ -964,7 +958,7 @@ theorem step_allocBit_tapes {wCell : ℕ} (s : State wCell) (h : s.bitLen + 1 < 
   rw [dite_eq_left h]
   refine ⟨rfl, ?_⟩
   dsimp only [State.ofTapes]
-  rw [push_zero_getD_eq, s.bits_width,
+  rw [AddressSpace.push_zero_getD, s.bits_width,
     Function.update_eq_self_iff.mpr ((s.bounded .bits).zero_above le_rfl).symm]
 
 /-- Bit-tape bank after an admissible `releaseBit` (the word tape is unchanged). -/
@@ -1030,10 +1024,7 @@ prior `n`-bit little-endian value. -/
 /-- Peak total allocated bits `wCell * L_word + L_bit` visited while running `p` from `s`,
 including the initial, intermediate, and final states. -/
 @[expose] def peakBits (wCell : ℕ) {α : Type} (p : Prog α) (s : State wCell) : ℕ :=
-  match p with
-  | .pure _ => s.totalBits
-  | .liftBind o k =>
-    max s.totalBits (peakBits wCell (k (step wCell s o).2) (step wCell s o).1)
+  (spec wCell).clientPeak State.totalBits s p
 
 /-- `peakBits` of a single call is the maximum of the pre- and post-step total bits. -/
 @[simp] theorem peakBits_call (wCell : ℕ) (o : SplitOp) (s : State wCell) :
@@ -1046,22 +1037,8 @@ theorem peakBits_bind (wCell : ℕ) {α β : Type} (p : Prog α) (q : α → Pro
     peakBits wCell (p >>= q) s =
       max (peakBits wCell p s)
         (peakBits wCell (q ((spec wCell).clientResult s p))
-          ((spec wCell).clientState s p)) := by
-  induction p generalizing s with
-  | pure a =>
-    change peakBits wCell (q a) s = max s.totalBits (peakBits wCell (q a) s)
-    symm
-    apply Nat.max_eq_right
-    cases q a with
-    | pure _ => exact le_rfl
-    | liftBind _ _ => exact Nat.le_max_left _ _
-  | liftBind o k ih =>
-    change max s.totalBits (peakBits wCell (k (step wCell s o).2 >>= q) (step wCell s o).1) =
-      max (max s.totalBits (peakBits wCell (k (step wCell s o).2) (step wCell s o).1))
-        (peakBits wCell (q ((spec wCell).clientResult (step wCell s o).1 (k (step wCell s o).2)))
-          ((spec wCell).clientState (step wCell s o).1 (k (step wCell s o).2)))
-    rw [ih]
-    omega
+          ((spec wCell).clientState s p)) :=
+  (spec wCell).clientPeak_bind State.totalBits s p q
 
 private theorem step_rmwBit_bitLen {wCell : ℕ} (s : State wCell) (off m v : ℕ) :
     (step wCell s (.rmwBit off m v)).1.bitLen = s.bitLen :=
