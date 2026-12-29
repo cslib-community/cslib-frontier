@@ -30,6 +30,8 @@ open scoped RealInnerProductSpace
 
 namespace Cslib.ForMathlib.ProbabilityTheory
 
+section Discrepancy
+
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
   {μ ν : Measure E} [IsFiniteMeasure μ] [IsFiniteMeasure ν]
@@ -100,12 +102,14 @@ private example {K : Set ℝ} (hK : Convex ℝ K) (ε : ℝ) :
     sub_zero, one_pow] at hb
   exact hb.trans (by norm_num)
 
+end Discrepancy
+
 section Gaussian
 
-variable {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+  {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
   [FiniteDimensional ℝ F] [MeasurableSpace F] [BorelSpace F] {T : F →L[ℝ] E}
 
-omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 /-- The derivative of a cutoff smoothed by a nondegenerate Gaussian has a
 Lipschitz bound independent of the width. No convexity of the set is needed. -/
 theorem norm_fderiv_gaussian_convexCutoff_sub_le {r : ℝ} (hr : 0 < r)

@@ -48,7 +48,7 @@ register_result "gaussian-cutoff-translation" where
     be the difference of their integrals of the cutoff of a convex K at t y + z. \
     For standard Gaussian G and s ≠ 0, the absolute value of the expectation of \
     (f(sG+a) - f(sG+b)) (⟪u,G⟫² - ‖u‖²) is at most 4δ ‖u‖² ‖a-b‖/|s|. Separately, \
-    for a linear map T between finite-dimensional real inner product spaces with \
-    lifts of norm at most 1/r times the output norm, r > 0, the Gaussian average \
-    of the cutoff of any set at T G + z has 2/r²-Lipschitz derivative. Both estimates \
-    are uniform in the width. The general comparison remains open."
+    for a linear map T from a finite-dimensional real inner product space to a real \
+    normed space with lifts of norm at most 1/r times the output norm, r > 0, the \
+    Gaussian average of the cutoff of any set at T G + z has 2/r²-Lipschitz derivative. \
+    Both estimates are uniform in the width. The general comparison remains open."
