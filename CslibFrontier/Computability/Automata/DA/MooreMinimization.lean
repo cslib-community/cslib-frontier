@@ -35,7 +35,8 @@ declarations) and runs without any semantic equivalence oracle:
 2. **Computable BFS reachability.** Requiring only `[Fintype State] [DecidableEq State]` and
    `[FinEnum α]` (without needing `[FinEnum State]`), `reachableList` and `reachableFinDA`
    instantiate `Cslib.Reachability.worklistBFS` to prune unreachable states into an accessible DFA
-   on `Fin M.reachableList.length`.
+   on `Fin M.reachableList.length`, caching the visited state list and its array view once per
+   reachable-state operation outside the transition, acceptance, and witness-scan lookups.
 3. **Materialized `Vector`-backed Moore refinement.** `initPartitionVec` and `refinePartitionVec`
    sort successor-block signatures lexicographically into contiguous block indices stored in
    `Vector ℕ n`, proving `k`-equivalence (`mooreRoundVec_eq_iff`) and `n - b` / `n - 2`
@@ -276,8 +277,8 @@ theorem mem_reachableList_iff_mem_reachable {State : Type} [Fintype State] [Deci
   M.mem_reachableList_iff_exists_mtr q
 
 /-- Index of a reachable state `q` inside `M.reachableList`. -/
-@[expose] def reachableIndex (M : DA.FinAcc State α) (q : State) (hq : q ∈ M.reachableList) :
-    Fin M.reachableList.length :=
+@[expose, macro_inline] def reachableIndex (M : DA.FinAcc State α) (q : State)
+    (hq : q ∈ M.reachableList) : Fin M.reachableList.length :=
   ⟨M.reachableList.idxOf q, List.idxOf_lt_length_of_mem hq⟩
 
 /-- Looking up `M.reachableIndex q hq` in `M.reachableList` recovers `q`. -/
@@ -294,19 +295,33 @@ theorem reachableIndex_getElem_reachableList (M : DA.FinAcc State α)
   Fin.ext (M.nodup_reachableList.idxOf_getElem i.val i.isLt)
 
 /-- Accessible DFA obtained by restricting `M` to its reachable states indexed by
-`Fin M.reachableList.length`. -/
-@[expose] def reachableFinDA (M : DA.FinAcc State α) :
-    DA.FinAcc (Fin M.reachableList.length) α where
-  tr i a :=
-    M.reachableIndex (M.tr M.reachableList[i.val] a)
-      (M.tr_mem_reachableList (List.getElem_mem i.isLt) a)
-  start := ⟨0, M.one_le_length_reachableList⟩
-  accept := { i | M.reachableList[i.val] ∈ M.accept }
+`Fin M.reachableList.length`. Computes `M.reachableList` and its array view once outside the
+transition closure so lookups reuse the cached traversal. -/
+@[expose, macro_inline] def reachableFinDA (M : DA.FinAcc State α) :
+    DA.FinAcc (Fin M.reachableList.length) α :=
+  let states := M.reachableList
+  let arr := states.toArray
+  { tr := fun i a =>
+      have hi : i.val < arr.size := by simpa only [arr, List.size_toArray] using i.isLt
+      have hmem : M.tr arr[i.val] a ∈ states := by
+        simpa only [arr, List.getElem_toArray] using
+          M.tr_mem_reachableList (List.getElem_mem i.isLt) a
+      ⟨states.idxOf (M.tr arr[i.val] a), List.idxOf_lt_length_of_mem hmem⟩
+    start := ⟨0, M.one_le_length_reachableList⟩
+    accept := { i | M.reachableList[i.val] ∈ M.accept } }
 
-/-- Computable acceptance predicate for `M.reachableFinDA`. -/
+/-- Computable acceptance predicate for `M.reachableFinDA`, caching the visited state array
+outside per-state lookups at each call site. -/
+@[macro_inline]
 instance instDecidablePredMemAcceptReachableFinDA (M : DA.FinAcc State α)
     [DecidablePred (· ∈ M.accept)] : DecidablePred (· ∈ M.reachableFinDA.accept) :=
-  fun i => inferInstanceAs (Decidable (M.reachableList[i.val] ∈ M.accept))
+  let states := M.reachableList
+  let arr := states.toArray
+  fun i =>
+    have hi : i.val < arr.size := by simpa only [arr, List.size_toArray] using i.isLt
+    decidable_of_iff (arr[i.val] ∈ M.accept) (by
+      change arr[i.val] ∈ M.accept ↔ M.reachableList[i.val] ∈ M.accept
+      simp only [arr, states, List.getElem_toArray])
 
 /-- Running `M.reachableFinDA` intertwines with running `M` via `M.reachableList`. -/
 @[simp, scoped grind =]
@@ -319,7 +334,7 @@ theorem getElem_reachableList_mtr_reachableFinDA (M : DA.FinAcc State α)
     change M.reachableList[(M.reachableFinDA.mtr (M.reachableFinDA.tr i a) w).val] =
       M.mtr (M.tr M.reachableList[i.val] a) w
     rw [ih]
-    simp only [reachableFinDA, getElem_reachableList_reachableIndex]
+    simp only [reachableFinDA, List.getElem_idxOf, List.getElem_toArray]
 
 /-- Restricting `M` to `M.reachableFinDA` preserves the accepted language. -/
 @[simp, scoped grind =]
@@ -831,10 +846,12 @@ and the other does not. -/
 variable [Fintype State] [DecidableEq State] [FinEnum α]
 
 /-- Computable shortest distinguishing word between two reachable states of `M`, returning `none`
-iff the states are Myhill-Nerode equivalent. -/
+iff the states are Myhill-Nerode equivalent. Binds the prepared reachable DFA once so refinement,
+endpoint indexing, and the per-letter scan all reuse a single traversal. -/
 @[expose] def distinguishingWord (M : DA.FinAcc State α) [DecidablePred (· ∈ M.accept)]
     (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) : Option (List α) :=
-  (M.reachableFinDA.mooreTrace.foldr
+  let D := M.reachableFinDA
+  (D.mooreTrace.foldr
     (fun hd acc =>
       (some hd, acc.1.elim
         (fun i j => if hd[i] = hd[j] then none else some [])
@@ -842,9 +859,9 @@ iff the states are Myhill-Nerode equivalent. -/
           if v[i] ≠ v[j] then acc.2 i j
           else
             ((FinEnum.toList α).find?
-              (fun a => decide (v[M.reachableFinDA.tr i a] ≠ v[M.reachableFinDA.tr j a]))).bind
+              (fun a => decide (v[D.tr i a] ≠ v[D.tr j a]))).bind
               fun a =>
-                (acc.2 (M.reachableFinDA.tr i a) (M.reachableFinDA.tr j a)).map (a :: ·))))
+                (acc.2 (D.tr i a) (D.tr j a)).map (a :: ·))))
     (none, fun _ _ => none)).2 (M.reachableIndex p hp) (M.reachableIndex q hq)
 
 private theorem distinguishingWord_foldr_spec (M : DA.FinAcc State α)
@@ -933,7 +950,8 @@ theorem distinguishingWord_eq_none_iff (M : DA.FinAcc State α) [DecidablePred (
     (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) :
     M.distinguishingWord p q hp hq = none ↔
       ∀ w : List α, M.mtr p w ∈ M.accept ↔ M.mtr q w ∈ M.accept := by
-  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace,
+  dsimp only [distinguishingWord]
+  rw [M.reachableFinDA.mooreTrace_eq_roundTrace,
     (M.distinguishingWord_foldr_spec M.reachableFinDA.mooreRounds).2.1,
     ← M.reachableFinDA.mooreFinalVec_eq_mooreRoundVec]
   exact M.mooreFinalPartition_eq_iff p q hp hq
@@ -944,7 +962,8 @@ theorem distinguishingWord_spec (M : DA.FinAcc State α) [DecidablePred (· ∈ 
     {p q : State} {hp : p ∈ M.reachableList} {hq : q ∈ M.reachableList} {w : List α}
     (hw : M.distinguishingWord p q hp hq = some w) :
     M.Distinguishes p q w ∧ ∀ u : List α, M.Distinguishes p q u → w.length ≤ u.length := by
-  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
+  dsimp only [distinguishingWord] at hw
+  rw [M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
   obtain ⟨hdist, -, hmin⟩ := (M.distinguishingWord_foldr_spec M.reachableFinDA.mooreRounds).2.2
     (M.reachableIndex p hp) (M.reachableIndex q hq) w hw
   have hiff : ∀ u : List α,
@@ -979,7 +998,8 @@ theorem length_distinguishingWord_le_rounds (M : DA.FinAcc State α) [DecidableP
     {p q : State} {hp : p ∈ M.reachableList} {hq : q ∈ M.reachableList} {w : List α}
     (hw : M.distinguishingWord p q hp hq = some w) :
     w.length ≤ M.mooreStrictRefinements := by
-  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
+  dsimp only [distinguishingWord] at hw
+  rw [M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
   exact ((M.distinguishingWord_foldr_spec M.reachableFinDA.mooreRounds).2.2
     (M.reachableIndex p hp) (M.reachableIndex q hq) w hw).2.1
 
