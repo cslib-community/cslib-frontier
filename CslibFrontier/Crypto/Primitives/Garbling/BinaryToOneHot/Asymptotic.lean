@@ -21,12 +21,12 @@ import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -653,8 +653,8 @@ private theorem labelBits_evalStep (hash : List Bool → List Bool → List Bool
   let _ : Module (ZMod 2) Bool := Module.compHom Bool BitString.bitEquiv.toRingHom
   dsimp only
   intro j'
-  let j := Fin.init j'
-  let b := j' (Fin.last (t + 1))
+  set j := Fin.init j' with hj_eq
+  set b := j' (Fin.last (t + 1)) with hb_eq
   have hj : finIdx j < evalLabels.length := by rw [hlen]; exact finIdx_lt j
   have hy : ∀ j' : Fin (t + 1) → Bool, j' = x_t → ys.getD (finIdx j') [] = labelBits rVal := by
     intro j' hj'
@@ -685,23 +685,13 @@ private theorem labelBits_evalStep (hash : List Bool → List Bool → List Bool
     (BitString.listXor (k + 2) [evalLabels.getD idx [], ys.getD idx []], ys.getD idx [])) hj b
   rw [finIdx_snoc, stepNextEval, hget]
   dsimp only [evalStep, hashAt]
-  by_cases hjx : j = x_t <;> cases hb : b
-  · have hb' : j' (Fin.last (t + 1)) = false := hb
-    have hjx' : Fin.init j' = x_t := hjx
-    simp only [hb', Bool.false_eq_true, ↓reduceIte, hjx', hsum, hmap j, hy j hjx]
-    rw [hjx, listXor_two_labelBits]
-  · have hb' : j' (Fin.last (t + 1)) = true := hb
-    have hjx' : Fin.init j' = x_t := hjx
-    simp only [hb', ↓reduceIte, hjx', hsum, hy j hjx]
-  · have hb' : j' (Fin.last (t + 1)) = false := hb
-    have hjx' : Fin.init j' ≠ x_t := hjx
-    simp only [hb', Bool.false_eq_true, ↓reduceIte, hjx', hmap j, hy_ne j hjx,
+  rw [← hj_eq, ← hb_eq]
+  by_cases hjx : j = x_t <;> cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte, hjx, hsum, hmap x_t, hy x_t rfl,
       listXor_two_labelBits]
-    rfl
-  · have hb' : j' (Fin.last (t + 1)) = true := hb
-    have hjx' : Fin.init j' ≠ x_t := hjx
-    simp only [hb', ↓reduceIte, hjx', hy_ne j hjx]
-    rfl
+  · simp only [↓reduceIte, hjx, hsum, hy x_t rfl]
+  · simp only [Bool.false_eq_true, ↓reduceIte, hjx, hmap j, hy_ne j hjx, listXor_two_labelBits]
+  · simp only [↓reduceIte, hjx, hy_ne j hjx]
 
 private def StepRel (k t : ℕ) (x : List Bool)
     (prev : (Fin t → BitString (k + 1) × Bool) ×
@@ -750,9 +740,10 @@ private theorem stepCont_rel (hash : List Bool → List Bool → List Bool)
     refine Prod.ext rfl ?_
     simp only [stepReq, hst1, hstHot, hstMap x_t, CCR.codec]
     congr 1
-    · rw [List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
+    · rw [List.take_append_of_le_length (by simp only [length_labelBits, le_rfl]),
+        List.take_of_length_le (by simp only [length_labelBits, le_rfl])]
     · rw [show List.ofFn (stepTweak k t x_t) = BitString.lowBits k t from by
-        simp [stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k t)]]
+        simp only [stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k t)]]
   obtain ⟨hysM, hotherSum⟩ := stepYsMasked_otherSum hash k t x_t prev.2 st.evalLabels hstLen hstMap
   have hr : ((raw.take (k + 2) ++ List.replicate (k + 2) false).take (k + 2)) = labelBits rVal :=
     take_append_replicate_eq_labelBits k raw
@@ -769,17 +760,20 @@ private theorem stepCont_rel (hash : List Bool → List Bool → List Bool)
     rw [hstHot, finIdx_snoc]
     have hinit : Fin.init (BitString.ofList (t + 2) x) = x_t := ofList_init t x
     have hlast : (BitString.ofList (t + 2) x) (Fin.last (t + 1)) = xNew := by
-      simp [xNew, BitString.ofList]
+      simp only [xNew, BitString.ofList, Fin.val_last]
     rw [hinit, hlast]
-    cases xNew <;> simp
+    cases xNew <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.toNat_true, Bool.toNat_false,
+      Nat.add_zero]
   have hcts' : st.ciphertexts ++ [labelBits ct] =
       List.ofFn fun i : Fin (t + 1) =>
         labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i) := by
     rw [hstCts, ← List.concat_eq_append, List.ofFn_succ' (fun i : Fin (t + 1) =>
       labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i))]
-    simp [Fin.snoc_last]
-  refine ⟨hreq, by simp [stepCont, hst1], by dsimp only [stepCont]; rw [hst1]; exact hhot,
-    by simp [stepCont, stepNextEval, hstLen, pow_succ', Nat.mul_comm], ?_, ?_⟩
+    simp only [Fin.snoc_last, Fin.snoc_castSucc]
+  refine ⟨hreq, by simp only [stepCont, hst1], by dsimp only [stepCont]; rw [hst1]; exact hhot,
+    by simp only [stepCont, stepNextEval, List.length_flatMap, List.length_cons, List.length_nil,
+      List.map_const', List.sum_replicate, smul_eq_mul, List.length_range, hstLen, pow_succ',
+      Nat.mul_comm], ?_, ?_⟩
   · simpa only [stepCont, hst1, hstHot, hr] using
       labelBits_evalStep hash k t x_t aNew rVal prev.2 st.evalLabels
         (stepYsMasked hash k t (finIdx x_t) st.evalLabels) _ hstLen hstMap hysM rfl
@@ -801,32 +795,33 @@ private theorem runWith_iterate_wordStep {State β : Type}
           (fun i => labelOfWord k (BitString.listRow (k + 2) i A))) s).bind cont' := by
   induction c generalizing β with
   | zero =>
-    simp only [OracleComp.iterate_zero, oracleSteps, ProbOracleComp.runWith_pure, PMF.pure_bind]
-    refine hcont _ _ s ⟨rfl, ?_, by simp [wordInit], ?_, by simp [wordInit]⟩
+    simp only [OracleComp.iterate_zero, oracleSteps, ProbOracleComp.runWith_pure, rhl_inline]
+    refine hcont _ _ s ⟨rfl, ?_, rfl, ?_, by simp only [wordInit, List.ofFn_zero]⟩
     · simp only [wordInit, finIdx, BitString.binaryValue, BitString.ofList, List.ofFn_succ,
         List.ofFn_zero, List.foldl_cons, List.foldl_nil, Nat.mul_zero, Nat.zero_add,
         Fin.val_cast, Fin.val_zero, List.getD_eq_getElem?_getD]
       cases x[0]?.getD false <;> rfl
     · intro j
       have hj : finIdx j = (j 0).toNat := by
-        simp [finIdx, BitString.binaryValue, List.ofFn_succ, List.ofFn_zero]
+        simp only [finIdx, BitString.binaryValue, List.ofFn_succ, List.ofFn_zero, List.foldl_cons,
+          List.foldl_nil, Nat.mul_zero, Nat.zero_add, Fin.cast_zero]
       simp only [wordInit, Fin.val_zero, hj,
         labelBits_labelOfWord (BitString.length_listRow (k + 2) 0 A)]
       cases j 0 <;> rfl
   | succ c ih =>
-    simp only [OracleComp.iterate_succ, oracleSteps, ProbOracleComp.runWith_bind, PMF.bind_bind]
+    simp only [OracleComp.iterate_succ, oracleSteps, ProbOracleComp.runWith_bind, rhl_inline]
     have hinitA : Fin.init (fun i : Fin (c + 2) => labelOfWord k (BitString.listRow (k + 2) i A)) =
         fun i : Fin (c + 1) => labelOfWord k (BitString.listRow (k + 2) i A) := rfl
     rw [ofList_init, hinitA]
     refine ih _ _ fun prev st s' hrel => ?_
     simp only [wordStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm]
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, rhl_inline]
     have hreq := (stepCont_rel hash k c x A [] st prev hrel).1
     have hlastX : BitString.ofList (c + 2) x (Fin.last (c + 1)) = x.getD (c + 1) false := by
-      simp [BitString.ofList]
+      simp only [BitString.ofList, Fin.val_last]
     rw [hreq, hlastX]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨raw, s''⟩ _ => ?_
-    simpa only [Function.comp_def, Prod.map_apply, id_eq, PMF.pure_bind, Fin.val_last] using
+    simpa only [rhl_inline, Prod.map_apply, id_eq, Fin.val_last] using
       hcont _ _ s'' (stepCont_rel hash k c x A raw st prev hrel).2
 
 private theorem runWith_oneHotReductionWord_eq {σ State : Type}
@@ -853,7 +848,7 @@ private theorem runWith_oneHotReductionWord_eq {σ State : Type}
       funext q s'
       rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
       rfl
-    simp only [hdec, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, Function.comp_def]
+    simp only [hdec, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, rhl_inline]
     refine runWith_iterate_wordStep hash k x A oracle (width k) s _ _
       fun prev finalState s' hrel => ?_
     simp only [hrel.2.2.2.2, oneHotViewWord, flatten_ofFn_labelBits_listRow k (width k + 1) hAlen]
@@ -884,20 +879,19 @@ private theorem eval_run_oneHotReduction {σ : Type} (hash : List Bool → List 
     (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool) :
     ProbComp.eval (((CCR.codec k).adapt (oneHotReduction hash width B k [])).run
         fun q => pure (O q)) =
-      (ProbComp.eval ((B k).choose ())).bind fun (x, st) =>
-        if x.length = width k + 1 ∧ width k ≤ 2 ^ k then
+      (ProbComp.eval ((B k).choose ())).bind fun p =>
+        if p.1.length = width k + 1 ∧ width k ≤ 2 ^ k then
           ProbComp.eval ((BinaryToOneHot.reduction (CCR.atLevel hash k) (stepTweak k) (width k)
-            (BitString.ofList (width k + 1) x)
-            (fun view => (B k).guess st (some (oneHotViewWord view)))).run fun q => pure (O q))
-        else ProbComp.eval ((B k).guess st none) := by
-  simp only [oneHotReduction, OracleCodec.adapt_bind, OracleCodec.adapt_sample,
-    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
+            (BitString.ofList (width k + 1) p.1)
+            (fun view => (B k).guess p.2 (some (oneHotViewWord view)))).run fun q => pure (O q))
+        else ProbComp.eval ((B k).guess p.2 none) := by
+  simp only [oneHotReduction, OracleCodec.adapt_bind, OracleCodec.adapt_sample, rhl_inline]
   refine congrArg _ (funext fun ⟨x, st⟩ => ?_)
   dsimp only
   split_ifs
   · rw [OracleCodec.adapt_simulate_id (CCR.codec k) (fun _ => labelOfWord k)
       (fun _ => labelOfWord_labelBits)]
-  · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
+  · simp only [OracleCodec.adapt_sample, rhl_inline]
 
 end Correspondence
 
@@ -911,12 +905,9 @@ private theorem eval_oneHotSimWord (k n : ℕ) :
         oneHotViewWord := by
   have hmul : (2 * n + 1) * (k + 2) = (n + 1) * (k + 2) + n * (k + 2) := by ring
   rw [oneHotSimWord, BitString.eval_sampleList, hmul, BitString.uniformList_add]
-  simp only [BinaryToOneHot.simulate, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.map_bind, ← uniformList_map_labelOfWord k (n + 1), PMF.bind_map]
+  simp only [BinaryToOneHot.simulate, ProbComp.eval_uniform, ← uniformList_map_labelOfWord,
+    rhl_inline, PMF.map]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun wA hwA => ?_
-  dsimp only [Function.comp_def]
-  rw [PMF.map_bind, ← uniformList_map_labelOfWord k n, PMF.bind_map, ← PMF.bind_pure_comp]
-  simp only [Function.comp_def, PMF.map, PMF.pure_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun wCt hwCt => ?_
   have hwA' : wA.length = (n + 1) * (k + 2) := BitString.length_of_mem_support_uniformList hwA
   have hwCt' : wCt.length = n * (k + 2) := BitString.length_of_mem_support_uniformList hwCt
@@ -931,26 +922,16 @@ theorem oneHotObvAdvantage_eq {σ : Type} (hash : List Bool → List Bool → Li
       CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (oneHotReduction hash width B k [])) := by
   let _ : Module (ZMod 2) Bool := Module.compHom Bool BitString.bitEquiv.toRingHom
-  have hreal : ProbComp.eval (PRF.realExperiment
-      (CCR.keyed (CCR.atLevel hash k) CCR.offset CCR.offset)
-      ((CCR.codec k).adapt (oneHotReduction hash width B k []))) =
-      oneHotRealExperiment hash width B k := by
-    simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-      eval_run_oneHotReduction, hw, and_true]
-    rw [PMF.bind_comm]
+  simp only [oneHotObvAdvantage, CCR.advantage, PRF.advantage, PRF.realExperiment,
+    PRF.idealExperiment, ProbComp.eval_uniform, eval_run_oneHotReduction, hw, and_true, rhl_inline]
+  congr 1
+  · rhl_swap right p to_front
     refine congrArg _ (funext fun ⟨x, st⟩ => ?_)
     dsimp only
     split_ifs
-    · rw [← realGame_reduction (CCR.atLevel hash k) (stepTweak k) CCR.offset (width k)
-        (BitString.ofList (width k + 1) x)]
-      simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    · rw [PMF.bind_const]
-  have hideal : ProbComp.eval (PRF.idealExperiment
-      ((CCR.codec k).adapt (oneHotReduction hash width B k []))) =
-      oneHotSimExperiment width B k := by
-    simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-      eval_run_oneHotReduction, hw, and_true]
-    rw [PMF.bind_comm]
+    · simp only [← realGame_reduction, PRF.realExperiment, ProbComp.eval_uniform, rhl_inline]
+    · exact (PMF.bind_const _ _).symm
+  · rhl_swap right p to_front
     refine congrArg _ (funext fun ⟨x, st⟩ => ?_)
     dsimp only
     split_ifs
@@ -958,12 +939,9 @@ theorem oneHotObvAdvantage_eq {σ : Type} (hash : List Bool → List Bool → Li
         (fun _ _ _ _ ht ht' => stepTweak_injective hw ht ht')
         (BitString.ofList (width k + 1) x)
         (fun view => (B k).guess st (some (oneHotViewWord view)))
-      simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform] at hid
-      rw [hid]
-      simp only [simGame, eval_oneHotSimWord, ProbComp.eval_bind, PMF.bind_map]
-      rfl
-    · rw [PMF.bind_const]
-  rw [oneHotObvAdvantage, CCR.advantage, PRF.advantage, hreal, hideal]
+      simp only [PRF.idealExperiment, ProbComp.eval_uniform, simGame, rhl_inline] at hid
+      simp only [hid, eval_oneHotSimWord, rhl_inline]
+    · exact (PMF.bind_const _ _).symm
 
 /-- This is this library's own asymptotic gadget-obliviousness theorem—in the standard model,
 single-challenge, against uniform strict PPT two-stage adversaries and the fixed uniform word

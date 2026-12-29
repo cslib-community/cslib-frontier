@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: local-only (formalization of JurgensenKonstantinidis1997, §9)
+-- upstream: candidate
 public import CslibFrontier.Computability.Languages.Code.MultitapeDecidability
 
 /-!
@@ -46,12 +46,16 @@ reflected in the hypothesis of Theorem 9.3, a decision procedure for emptiness.
 * `Cslib.Language.StorageType.Automaton`, `Automaton.accepts`, `Automaton.tuples`: automata with
   storage, their languages, and the relations of multi-tape automata.
 * `Cslib.Language.StorageType.EmptinessDecider`, `MembershipDecider` (Definition 9.1).
+* `Cslib.Language.StorageType.wordDFA`: the DFA accepting a single word.
 * `Cslib.Language.StorageType.Automaton.inter`: the product with a DFA in the finite control.
 * `Cslib.Language.StorageType.finiteState`: the storage type *finite state* of Table 9.2.
 
 ## Main results
 
 * `Cslib.Language.StorageType.Automaton.accepts_inter`: the product accepts `L(A) ∩ L(M)`.
+* `Cslib.Language.StorageType.membershipDeciderOfEmptinessDecider` and
+  `Cslib.Language.StorageType.emptinessDeciderOfMembershipDecider`: the membership and the
+  emptiness problem are equivalent (remark after Definition 9.1, p. 578).
 * `Cslib.Language.StorageType.decidableTuplesInterPiEqEmpty` (Theorem 9.3).
 * `Cslib.Language.StorageType.decidableNotMemOfTuples` (Theorem 9.4).
 * `Cslib.Language.StorageType.emptinessDeciderOfFintype`: emptiness is decidable for every
@@ -181,7 +185,7 @@ def inter (A : S.Automaton Γ Q) (M : DFA Γ σ) [DecidablePred (· ∈ M.accept
 
 variable {A : S.Automaton Γ Q} {M : DFA Γ σ} [DecidablePred (· ∈ M.accept)]
 
-theorem reaches_inter_imp {p p' : Q × σ} {c c' : S.Config} {w : List Γ}
+private theorem reaches_inter_imp {p p' : Q × σ} {c c' : S.Config} {w : List Γ}
     (h : (A.inter M).Reaches p c w p' c') :
     A.Reaches p.1 c w p'.1 c' ∧ p'.2 = M.evalFrom p.2 w := by
   induction h with
@@ -192,7 +196,7 @@ theorem reaches_inter_imp {p p' : Q × σ} {c c' : S.Config} {w : List Γ}
     rw [ih.2]
     exact (DFA.evalFrom_of_append M s₀ _ _).symm
 
-theorem reaches_inter_of {q q' : Q} {c c' : S.Config} {w : List Γ}
+private theorem reaches_inter_of {q q' : Q} {c c' : S.Config} {w : List Γ}
     (h : A.Reaches q c w q' c') (s : σ) :
     (A.inter M).Reaches (q, s) c w (q', M.evalFrom s w) c' := by
   induction h generalizing s with
@@ -235,6 +239,117 @@ and a finite input alphabet, and every input word, whether the automaton accepts
 def MembershipDecider (S : StorageType) : Type 1 :=
   ∀ {Γ Q : Type} [Fintype Γ] [DecidableEq Γ] [Fintype Q] [DecidableEq Q]
     (A : S.Automaton Γ Q) (w : List Γ), Decidable (w ∈ A.accepts)
+
+/-! ### Membership and emptiness -/
+
+section MemEmpty
+
+variable [DecidableEq Γ]
+
+/-- The DFA accepting exactly the word `w`: its state counts the letters of `w` read so far, and
+`none` is a dead state. -/
+def wordDFA (w : List Γ) : DFA Γ (Option (Fin (w.length + 1))) where
+  step s a := s.bind fun i =>
+    if h : (i : ℕ) < w.length then
+      if w[(i : ℕ)] = a then some ⟨i + 1, by omega⟩ else none
+    else none
+  start := some 0
+  accept := {s | s = some (Fin.last _)}
+
+instance (w : List Γ) : DecidablePred (· ∈ (wordDFA w).accept) := fun s =>
+  inferInstanceAs (Decidable (s = _))
+
+private theorem evalFrom_wordDFA_none (w v : List Γ) : (wordDFA w).evalFrom none v = none := by
+  induction v with
+  | nil => rfl
+  | cons _ _ ih => exact ih
+
+private theorem step_wordDFA_some (w : List Γ) (i : Fin (w.length + 1)) (a : Γ) :
+    (wordDFA w).step (some i) a = if h : (i : ℕ) < w.length then
+      if w[(i : ℕ)] = a then some ⟨i + 1, by omega⟩ else none
+    else none := rfl
+
+private theorem evalFrom_wordDFA_eq_last (w v : List Γ) (i : Fin (w.length + 1)) :
+    (wordDFA w).evalFrom (some i) v = some (Fin.last _) ↔ v = w.drop i := by
+  induction v generalizing i with
+  | nil =>
+    have := i.isLt
+    rw [DFA.evalFrom_nil, Option.some.injEq, Fin.ext_iff, Fin.val_last, eq_comm (a := []),
+      List.drop_eq_nil_iff]
+    omega
+  | cons a v ih =>
+    rw [DFA.evalFrom_cons, step_wordDFA_some]
+    by_cases hi : (i : ℕ) < w.length
+    · simp only [hi, ↓reduceDIte]
+      rw [List.drop_eq_getElem_cons hi, List.cons.injEq]
+      split_ifs with ha
+      · exact (ih _).trans ⟨fun h => ⟨ha.symm, h⟩, And.right⟩
+      · rw [evalFrom_wordDFA_none]
+        exact ⟨fun h => absurd h (by simp), fun h => absurd h.1.symm ha⟩
+    · simp only [hi, ↓reduceDIte]
+      rw [evalFrom_wordDFA_none, List.drop_eq_nil_of_le (by omega)]
+      simp
+
+theorem accepts_wordDFA (w : List Γ) : ((wordDFA w).accepts : Set (List Γ)) = {w} := by
+  ext v
+  exact evalFrom_wordDFA_eq_last w v 0
+
+/-- Original: one direction of the remark after [JurgensenKonstantinidis1997, Definition 9.1,
+p. 578] that the membership and the emptiness problem of a storage type are equivalent: a word is
+accepted iff the product with the DFA of the word accepts something. -/
+def membershipDeciderOfEmptinessDecider (dec : S.EmptinessDecider) : S.MembershipDecider :=
+  fun A w => @decidable_of_iff _ _ (show ¬ (A.inter (wordDFA w)).accepts = ∅ ↔ w ∈ A.accepts by
+    rw [Automaton.accepts_inter]
+    constructor
+    · intro h
+      obtain ⟨v, hv, hv'⟩ := Set.ne_empty_iff_nonempty.mp h
+      rwa [(evalFrom_wordDFA_eq_last w v 0).mp hv'] at hv
+    · exact fun hw h => Set.eq_empty_iff_forall_notMem.mp h w
+        ⟨hw, (evalFrom_wordDFA_eq_last w w 0).mpr rfl⟩)
+    (@instDecidableNot _ (dec (A.inter (wordDFA w))))
+
+end MemEmpty
+
+/-- The automaton that runs the transitions of `A` without reading input. -/
+def Automaton.eraseReads (A : S.Automaton Γ Q) : S.Automaton Γ Q where
+  start := A.start
+  accept := A.accept
+  trans := A.trans.map fun t => { t with read := none }
+
+private theorem reaches_eraseReads {A : S.Automaton Γ Q} {q q' : Q} {c c' : S.Config}
+    {w : List Γ} (h : A.Reaches q c w q' c') : A.eraseReads.Reaches q c [] q' c' := by
+  induction h with
+  | refl => exact .refl _ _
+  | @step t _ _ _ _ _ ht hf _ ih =>
+    exact .step (t := ⟨t.src, none, t.guard, t.instr, t.dst⟩) (Multiset.mem_map_of_mem _ ht) hf ih
+
+private theorem exists_reaches_of_eraseReads {A : S.Automaton Γ Q} {q q' : Q} {c c' : S.Config}
+    {v : List Γ} (h : A.eraseReads.Reaches q c v q' c') : ∃ w, A.Reaches q c w q' c' := by
+  induction h with
+  | refl => exact ⟨[], .refl _ _⟩
+  | step ht hf _ ih =>
+    obtain ⟨t₀, ht₀, rfl⟩ := Multiset.mem_map.mp ht
+    obtain ⟨w, hw⟩ := ih
+    exact ⟨_, .step (t := t₀) ht₀ hf hw⟩
+
+/-- The language of `A` is empty iff the automaton without input reads does not accept the empty
+word. -/
+theorem Automaton.accepts_eq_empty_iff_eraseReads (A : S.Automaton Γ Q) :
+    A.accepts = ∅ ↔ [] ∉ A.eraseReads.accepts := by
+  rw [Set.eq_empty_iff_forall_notMem, ← not_exists, not_iff_not]
+  constructor
+  · rintro ⟨w, q, c, hr, hacc⟩
+    exact ⟨q, c, reaches_eraseReads hr, hacc⟩
+  · rintro ⟨q, c, hr, hacc⟩
+    obtain ⟨w, hw⟩ := exists_reaches_of_eraseReads hr
+    exact ⟨w, q, c, hw, hacc⟩
+
+/-- Original: the other direction of the remark after [JurgensenKonstantinidis1997,
+Definition 9.1, p. 578]: decidable membership gives decidable emptiness, by asking whether the
+automaton without input reads accepts the empty word. -/
+def emptinessDeciderOfMembershipDecider (dec : S.MembershipDecider) : S.EmptinessDecider :=
+  fun A => @decidable_of_iff _ _ A.accepts_eq_empty_iff_eraseReads.symm
+    (@instDecidableNot _ (dec A.eraseReads []))
 
 /-! ### Theorem 9.3 -/
 
@@ -332,24 +447,23 @@ instance (A : S.Automaton Γ Q) (x y : Q × S.Config) : Decidable (CanMove A x y
 
 /-- The DFA that reads pairs of a state and a configuration of `A` and follows a computation
 through them; `none` is a dead state for impossible moves. -/
-def guessDFA (A : S.Automaton Γ Q) (p : Q × S.Config) : DFA (Q × S.Config) (Option (Q × S.Config))
-    where
+def guessDFA (A : S.Automaton Γ Q) : DFA (Q × S.Config) (Option (Q × S.Config)) where
   step x y := x.bind fun x =>
     if CanMove A x y then some y else none
-  start := some p
+  start := some (A.start, S.init)
   accept := {x | x.any (fun x => A.accept x.1) = true}
 
 variable {A : S.Automaton Γ Q}
 
-theorem evalFrom_guessDFA_none (p : Q × S.Config) (v : List (Q × S.Config)) :
-    (guessDFA A p).evalFrom none v = none := by
+private theorem evalFrom_guessDFA_none (v : List (Q × S.Config)) :
+    (guessDFA A).evalFrom none v = none := by
   induction v with
   | nil => rfl
   | cons _ _ ih => exact ih
 
-theorem exists_evalFrom_guessDFA {q q' : Q} {c c' : S.Config} {w : List Γ}
-    (h : A.Reaches q c w q' c') (p : Q × S.Config) :
-    ∃ v, (guessDFA A p).evalFrom (some (q, c)) v = some (q', c') := by
+private theorem exists_evalFrom_guessDFA {q q' : Q} {c c' : S.Config} {w : List Γ}
+    (h : A.Reaches q c w q' c') :
+    ∃ v, (guessDFA A).evalFrom (some (q, c)) v = some (q', c') := by
   induction h with
   | refl => exact ⟨[], rfl⟩
   | @step t c₁ c₂ w q₂ c₃ ht hf _ ih =>
@@ -360,8 +474,8 @@ theorem exists_evalFrom_guessDFA {q q' : Q} {c c' : S.Config} {w : List Γ}
     simp only [guessDFA, Option.bind_some, ite_eq_left_iff]
     exact fun hn => absurd ⟨t, ht, rfl, rfl, hf⟩ hn
 
-theorem exists_reaches_of_evalFrom_guessDFA (p : Q × S.Config) (v : List (Q × S.Config))
-    {q q' : Q} {c c' : S.Config} (h : (guessDFA A p).evalFrom (some (q, c)) v = some (q', c')) :
+private theorem exists_reaches_of_evalFrom_guessDFA (v : List (Q × S.Config))
+    {q q' : Q} {c c' : S.Config} (h : (guessDFA A).evalFrom (some (q, c)) v = some (q', c')) :
     ∃ w, A.Reaches q c w q' c' := by
   induction v generalizing q c with
   | nil =>
@@ -375,25 +489,25 @@ theorem exists_reaches_of_evalFrom_guessDFA (p : Q × S.Config) (v : List (Q × 
       obtain ⟨w, hw⟩ := ih h
       rw [← hdst] at hw
       exact ⟨_, .step ht hf hw⟩
-    · exact absurd ((evalFrom_guessDFA_none (A := A) p v).symm.trans h) (by simp)
+    · exact absurd ((evalFrom_guessDFA_none (A := A) v).symm.trans h) (by simp)
 
 theorem accepts_eq_empty_iff_guessDFA (A : S.Automaton Γ Q) :
     A.accepts = ∅ ↔
-      ¬ Cslib.ForMathlib.DFA.ReachesFrom (guessDFA A (A.start, S.init)) (some (A.start, S.init))
-        (· ∈ (guessDFA A (A.start, S.init)).accept) := by
+      ¬ Cslib.ForMathlib.DFA.ReachesFrom (guessDFA A) (some (A.start, S.init))
+        (· ∈ (guessDFA A).accept) := by
   rw [Set.eq_empty_iff_forall_notMem, not_iff_not.symm, not_not]
   simp only [not_forall, not_not, Cslib.ForMathlib.DFA.ReachesFrom]
   constructor
   · rintro ⟨w, q, c, hr, hacc⟩
-    obtain ⟨v, hv⟩ := exists_evalFrom_guessDFA hr (A.start, S.init)
+    obtain ⟨v, hv⟩ := exists_evalFrom_guessDFA hr
     exact ⟨v, by rw [hv]; exact hacc⟩
   · rintro ⟨v, hv⟩
-    rcases he : (guessDFA A (A.start, S.init)).evalFrom (some (A.start, S.init)) v with
+    rcases he : (guessDFA A).evalFrom (some (A.start, S.init)) v with
       _ | ⟨q, c⟩
     · rw [he] at hv
       exact absurd hv (by simp [guessDFA])
     · rw [he] at hv
-      obtain ⟨w, hw⟩ := exists_reaches_of_evalFrom_guessDFA _ v he
+      obtain ⟨w, hw⟩ := exists_reaches_of_evalFrom_guessDFA v he
       exact ⟨w, q, c, hw, hv⟩
 
 end Finite
@@ -402,7 +516,7 @@ end Finite
 equality of configurations, by reachability in the finite graph of states and configurations. -/
 def emptinessDeciderOfFintype (S : StorageType) [Fintype S.Config] [DecidableEq S.Config] :
     S.EmptinessDecider := fun A =>
-  have : DecidablePred (· ∈ (guessDFA A (A.start, S.init)).accept) := fun _ =>
+  have : DecidablePred (· ∈ (guessDFA A).accept) := fun _ =>
     inferInstanceAs (Decidable (_ = true))
   decidable_of_iff _ (accepts_eq_empty_iff_guessDFA A).symm
 

@@ -28,38 +28,48 @@ rerouting and trigger-key contracts, the prefix-balance checker `checkPrefBalPro
 
 ## Main definitions
 
-* `extractBridgeSeed`, `BridgeTriScalars`, `encBridgeTriScalars`, `BridgeTriScalars.toParams`,
-  `canonicalBridgeTriScalars`, `canonicalBridgeTriParams`: bridge-seed extraction and `5`-word /
-  `10`-word trinomial parameter bundles for `CoreRegion.bridgeSeed`.
+* `extractBridgeSeed`, `altTopSeedOf`, `bridgeSeedOf`, `BridgeTriScalars`, `encBridgeTriScalars`,
+  `BridgeTriScalars.toParams`, `canonicalBridgeTriScalars`, `canonicalBridgeTriParams`:
+  bridge-seed and `base = 0` alternate-top-seed extraction, plus `5`-word / `10`-word trinomial
+  parameter bundles for `CoreRegion.bridgeSeed`.
 * `scanFootprint`: non-resizing `CoreRegion` footprint over `.scratch`, `.items`, and one counter
   region (`CoreRegion.bucketCnt` or `CoreRegion.rootPref`).
 * `HarvestSubtreeEnv`, `encHarvestSubtreeEnv`, `canonicalHarvestSubtreeEnv`,
   `harvestRootSubtreeCost`, `harvestRootSubtreeGenProg`, `HarvestSubtreePre`, `HarvestSubtreeCtx`:
   `59`-word read-only (`opMode = 3`, `stageVals = 0`) level-`1` subtree harvester.
 * `PaddedKeyEnc`, `GlobalRehashTrigger`, `GlobalSampleCtx`, `keepKey`, `prefBalIneq`,
-  `PrefBalArgs`, `encPrefBalArgs`, `checkPrefBalProg`, `PrefBalPre`: overflow-free padded-key
-  encoding, insert/delete trigger contract, filter predicate, and `6`-word prefix-balance checker.
+  `PrefBalArgs`, `encPrefBalArgs`, `checkPrefBalProg`, `PrefBalPre`, `CheckPrefEnv`,
+  `encCheckPrefEnv`, `checkPrefLoopProg`, `CheckPrefLoopPre`: overflow-free padded-key encoding,
+  insert/delete trigger contract, filter predicate, `6`-word prefix-balance checker, and `8`-word
+  counter-array prefix-balance loop.
 * `bridgeEvalCost`, `scanItemCost`, `scanRootCost`, `scanFilteredCost`, `stage1CheckCost`,
   `stage2CheckCost`: worst-case memory-operation budgets for the filtered scan and both checkers.
 
 ## Main results
 
-* `canonical_bridgeTriParamsValid`, `canonical_bridgeTri_deg_and_scratch`: canonical
-  `TrinomialParamsValid` over `forestBitOffOf P`, and degree / scratch-window containment for
-  bridge-router calls.
+* `sampleBridgeSeed_law`, `canonical_bridgeTriParamsValid`, `canonical_bridgeTri_deg_and_scratch`:
+  exact uniform `BridgeSeed` sampling law, canonical `TrinomialParamsValid` over
+  `forestBitOffOf P`, and degree / scratch-window containment for bridge-router calls.
 * `treeMemRep_of_coreModifies`, `coreModifies_of_region_slice`, `coreModifies_of_scratch`,
-  `readBitsAt_eq_of_coreView`, `extractAltTop_eq_of_coreModifies`,
-  `extractBridgeSeed_eq_of_coreModifies`, `canonical_cntRegion_valid`: `coreView` framing and
+  `altSeedBaseOffOf_zero`, `altSeedBaseOffOf_zero_end_le`,
+  `extractAltTop_eq_of_coreModifies`, `extractBridgeSeed_eq_of_coreModifies`,
+  `canonical_cntRegion_valid`: `coreView` framing, alternate level-`0` seed-slot bounds, and
   counter-region validity.
 * `memoryCost_harvestRootSubtree_pos`, `realizesBounded_harvestRootSubtree`,
   `harvestRootSubtree_spec`: `TreeMemRep`-free read-only level-`1` harvest specification and
   `RealizesBounded .exact` (`work = 0`) certificate.
 * `val_prim1ToRouterRight_eq`, `val_prim1ToRouterRight_of_key`, `val_nodeAt_one_eq`,
-  `reroute_nodeAt_one_eq`, `paddedSplitZero_of_keyEnc`,
-  `realizesBounded_checkPrefBal`, `checkPrefBal_framedTriple`: overflow-free level-`1` rerouting,
-  sentinel-safe splitting, and prefix-balance checker spec.
-* `prefBal_mul_le_cap`, `bridgeSeedBits_le_cap`, `stage1CheckCost_le_sq`,
-  `stage2CheckCost_le_sq`: word-fit and `≤ n * n` memory-cost bounds across `ValidRegime`.
+  `reroute_nodeAt_one_eq`, `card_primSetAt_one_eq`, `paddedSplitZero_of_keyEnc`,
+  `realizesBounded_checkPrefBal`, `checkPrefBal_framedTriple`, `realizesBounded_checkPrefLoop`,
+  `checkPrefLoop_spec`, `fits_of_le_n`,
+  `fits_node_one`, `evalBridgeRound_spec`, `routerZero_spec`, `readItemPrimPair_of_coreModifies`:
+  overflow-free level-`1` rerouting, level-`1` `primSetAt` cardinality, sentinel-safe splitting,
+  prefix-balance and counter-array loop specs, word-fit helpers, and shared bridge-round,
+  level-`0` router, and harvested-item read specs.
+* `const_mul_log_pow_le`, `prefBal_mul_le_cap`, `bridgeSeedBits_le_cap`, `topSeedBits_le_cap`,
+  `scanFilteredCost_le`, `stage1CheckCost_le_sq`, `stage2CheckCost_le_sq`: word-fit,
+  polylogarithmic, seed-width, filtered-scan, and `≤ n * n` memory-cost bounds across
+  `ValidRegime`.
 
 ## Implementation notes
 
@@ -85,7 +95,7 @@ open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure.WordRAM.AddressSpace
 open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.Probability
-open BitPackedArray Bitstream ClmulTabProg DfsCoordSpec DfsLevelDesc
+open BitPackedArray Bitstream BitstreamSample ClmulTabProg DfsCoordSpec DfsLevelDesc
 open Layout LeafMinimap LeafSpillover Ops RootStorage RouterEvalProg SeedSampleBase
 open SubtreeHarvest SubtreePrePass SubtreeRebuild SubtreeSample SubtreeSpace TrinomialEvalProg
 open TreeSchedule.SeedAssignment (mem_activeAt_iff)
@@ -101,6 +111,24 @@ open scoped BigOperators
   extractTrinomialSeed sb off (effChunkBits n_clmul t) (effHalfLimbs n_clmul t)
     (2 * FeistelPerm.childRouterHalfInd (P.nHigh 0)) t w
     (two_mul_effHalfLimbs_mul_effChunkBits n_clmul t) mem
+
+/-- Sampling `bridgeSeedBitsOf P` bits via `sampleBitsLoop` induces the exact uniform distribution
+`PMF.uniformOfFintype (BridgeSeed P)` under `extractBridgeSeed`. -/
+theorem sampleBridgeSeed_law (P : TreeSchedule) {n_clmul w off : ℕ}
+    {env : SampleBitEnv} {s₀ : Memory.State}
+    (hw_eq : env.w = w) (hoc_eq : env.oneConst = 1)
+    (hc : effChunkBits n_clmul (trinomialStep (P.routerRightUniv 0) (bridgeStepBits P)) ≤ w) :
+    (((Memory.spec w).toRandomized.withCoins.run
+        (sampleBitsLoop env (bridgeSeedBitsOf P) off) s₀).map
+      fun p => extractBridgeSeed P env.streamBase off n_clmul w p.2.mem) =
+      PMF.uniformOfFintype (BridgeSeed P) := by
+  let t := trinomialStep (P.routerRightUniv 0) (bridgeStepBits P)
+  let k := 2 * FeistelPerm.childRouterHalfInd (P.nHigh 0)
+  exact sampleBits_equiv_law (bits := k * (2 * 3 ^ t)) (off := off)
+    (extract := extractBridgeSeed P env.streamBase off n_clmul w)
+    (trinomialBitsEquiv k t) hw_eq ((effChunkBits_pos n_clmul t).trans_le hc) hoc_eq
+    fun mem => extractTrinomialSeed_eq_trinomialBitsEquiv hc
+      (two_mul_effHalfLimbs_mul_effChunkBits n_clmul t) mem
 
 /-- Five-word bridge-router trinomial scalar bundle complementing `SharedEvalScalars`. -/
 structure BridgeTriScalars where
@@ -160,8 +188,8 @@ section WithH
 variable (h : ValidRegime U V n R p_min q_min p_max q_max)
 
 include h in
-private theorem grLogPowLe {D : ℕ} (hD1 : 1 ≤ D) (hD : D ≤ 25) : (Nat.log 2 n) ^ D ≤ n := by
-  have hsq : 4 * D ^ 2 ≤ 4 * 25 ^ 2 := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hD 2)
+private theorem grLogPowLe {D : ℕ} (hD1 : 1 ≤ D) (hD : D ≤ 50) : (Nat.log 2 n) ^ D ≤ n := by
+  have hsq : 4 * D ^ 2 ≤ 4 * 50 ^ 2 := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hD 2)
   have ⟨hL, hn⟩ := And.intro (log_n_ge_2560000 h) h.two_le_n
   exact (Nat.pow_le_two_pow (b := Nat.log 2 n) hD1 (by omega)).trans
     (Nat.pow_log_le_self 2 (show n ≠ 0 by omega))
@@ -398,26 +426,13 @@ theorem coreModifies_of_scratch {w base : ℕ}
   simp only [Nat.min_eq_left (by omega : 1 ≤ w - o % w), Nat.sub_self, Nat.pow_zero,
     Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero, hweq]
 
-/-- Recover equality of a `k ≤ w` `readBitsAt` slice inside a single `CoreRegion` `r` from
-`ModifiesStore` on `coreView`. -/
-theorem readBitsAt_eq_of_coreView {w base off k : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    {F : StoreFootprint CoreRegion} {mem mem' : ℕ → ℕ} (r : CoreRegion)
-    (hmod : ModifiesStore F (coreView h w base mem) (coreView h w base mem'))
-    (hkw : k ≤ w) (hlo : coreStreamCut h r.toFin.val ≤ off)
-    (hhi : off + k ≤ coreStreamCut h (r.toFin.val + 1))
-    (hout : ∀ j < k, off + j - coreStreamCut h r.toFin.val ∉ F.bits r) :
-    readBitsAt (canonicalTreeLayout h w base).mm.streamBase off k w mem' =
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off k w mem :=
-  readBitsAt_eq_of_coreModifies (tot := layoutTotalBits h) h r hmod hkw hlo hhi
-    (hhi.trans ((coreStreamCut_mono h r.toFin.isLt).trans (Nat.sub_le _ 1)))
-    (canonical_streamBase_add_eq (w := w) (base := base) h).le hout
-
-private theorem grAltSeedZeroEq (P : TreeSchedule) :
+/-- The alternate level-`0` seed starts at `altSeedRegionOffOf P`. -/
+theorem altSeedBaseOffOf_zero (P : TreeSchedule) :
     altSeedBaseOffOf P 0 = altSeedRegionOffOf P := by
   simp only [altSeedBaseOffOf, Finset.range_zero, Finset.sum_empty, Nat.add_zero]
 
-private theorem grAltTopEndLe (P : TreeSchedule) :
+/-- The alternate level-`0` seed slot fits below `waitRegionOffOf P`. -/
+theorem altSeedBaseOffOf_zero_end_le (P : TreeSchedule) :
     altSeedBaseOffOf P 0 + P.nodeHashSeedBits 0 ≤ waitRegionOffOf P := by
   simpa only [Nat.zero_mul, Nat.add_zero] using
     (seedBaseOffOf_add_nodeHashSeedBits_le P (Nat.zero_le _) (P.numNodes_pos 0)).2
@@ -436,8 +451,8 @@ theorem extractAltTop_eq_of_coreModifies {w base : ℕ}
       extractNodeSeed P 0 sb (altSeedBaseOffOf P 0) P.cap w mem :=
   extractNodeSeed_canonical_congr h hU fun _ hlo hhi =>
     readBitsAt_eq_of_coreView h .altSeeds hmod (canonical_preForest_ctx h hU).w_pos
-      ((grAltSeedZeroEq (canonicalSchedule h)).symm.trans_le hlo)
-      (hhi.trans_le (grAltTopEndLe (canonicalSchedule h))) (fun _ _ => hout _)
+      ((altSeedBaseOffOf_zero (canonicalSchedule h)).symm.trans_le hlo)
+      (hhi.trans_le (altSeedBaseOffOf_zero_end_le (canonicalSchedule h))) (fun _ _ => hout _)
 
 /-- Preserve the canonical bridge seed across any `coreView` transition that leaves
 `CoreRegion.bridgeSeed` untouched. -/
@@ -746,11 +761,6 @@ private theorem grMergeRecs {h : ValidRegime U V n R p_min q_min p_max q_max}
       exact ⟨ho.val_eq, ho.mono_active hc2 0, ⟨h1.trans ho.lvl_range.1, ho.lvl_range.2⟩,
         False.elim⟩
 
-private theorem grRecsLenEq {P : TreeSchedule} {r : List (EmittedRec P)}
-    {tgt : Finset (Fin P.paddedUniv)} (hnd : (r.map (·.key)).Nodup)
-    (htf : (r.map (·.key)).toFinset = tgt) : r.length = tgt.card := by
-  rw [← htf, List.toFinset_card_of_nodup hnd, List.length_map]
-
 variable {h : ValidRegime U V n R p_min q_min p_max q_max} {w base tc : ℕ}
   {scheme : DynamicMatching.Scheme (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
     ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
@@ -802,7 +812,7 @@ private theorem grHarvestLeafStep {s₂ : Memory.State}
   have hib := canonical_harvestItemBounds h w base
   have ro := canonical_region_order h
   have hpf := canonical_preForest_ctx h ctx.u_le
-  have hl12 : r12.length = (grBand A sl 1 P.depth).card := grRecsLenEq hnk12 htf12
+  have hl12 : r12.length = (grBand A sl 1 P.depth).card := prePass_len_eq_card_of_nodup hnk12 htf12
   have hcap13 : (grBand A sl 1 P.depth).card + (grBand A sl P.depth (P.depth + 1)).card ≤
       workMaxSubtreeItems P := grBand_cap (sl := sl) h1d (Nat.le_succ P.depth) ctx.emit_cap
   have hlo0 : workTmpHdrOffOf P ≤ itemSlotBitOff (canonicalItemBuf h w base) 0 :=
@@ -874,7 +884,7 @@ private theorem grHarvestTail {s₁ : Memory.State} {e₁ : ℕ}
   obtain ⟨r1, he1, hnk1, hnc1, htf1, hpx1, hok1⟩ := hp1.emitted
   simp only [List.length_nil, Nat.zero_add, List.nil_append] at he1 hpx1
   subst he1
-  have hl1 : r1.length = (grBand A sl 1 2).card := grRecsLenEq hnk1 htf1
+  have hl1 : r1.length = (grBand A sl 1 2).card := prePass_len_eq_card_of_nodup hnk1 htf1
   have hcap12 : (grBand A sl 1 2).card + (grBand A sl 2 P.depth).card ≤ workMaxSubtreeItems P :=
     grBand_cap (sl := sl) (by decide : 1 ≤ 2) P.two_le_depth ctx.emit_cap
   have hlo0 : workTmpHdrOffOf P ≤ itemSlotBitOff (canonicalItemBuf h w base) 0 :=
@@ -1213,12 +1223,153 @@ theorem checkPrefBal_framedTriple {w : ℕ} (a : PrefBalArgs) (s : Memory.State)
 @[expose] def stage2CheckCost (P : TreeSchedule) : ℕ :=
   scanFilteredCost P + (scanFilteredCost P + 4 * P.numNodes 1) * 2 ^ bridgeStepBits P
 
+section SharedScanHelpers
+
+/-- Cardinality of `g.primSetAt S 1 h1d u` equals cardinality of `g.activeAt S 1 h1d u` without
+requiring `AllGoodSeeds`. -/
+theorem card_primSetAt_one_eq {P : TreeSchedule} (g : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (h1d : 1 ≤ P.depth) (u : Fin (P.numNodes 1)) :
+    (g.primSetAt S 1 h1d u).card = (g.activeAt S 1 h1d u).card := by
+  have hf := card_primSetAt_one_filter_eq g S h1d u (fun _ => True)
+  rw [Finset.filter_true] at hf
+  refine hf.trans (congrArg Finset.card (Finset.ext fun y => ?_))
+  simp only [Finset.mem_filter, and_true, mem_activeAt_iff]
+
+variable {U V n R p_min q_min p_max q_max : ℕ}
+
+/-- Alternate-bank level-`0` hash seed extracted from core memory at `base = 0`. -/
+abbrev altTopSeedOf (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
+    (mem : ℕ → ℕ) : (canonicalSchedule h).NodeSeed 0 :=
+  let P := canonicalSchedule h
+  extractNodeSeed P 0 (canonicalTreeLayout h w 0).mm.streamBase (altSeedBaseOffOf P 0) P.cap w mem
+
+/-- Bridge-router seed extracted from `CoreRegion.bridgeSeed` at `base = 0`. -/
+abbrev bridgeSeedOf (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
+    (mem : ℕ → ℕ) : BridgeSeed (canonicalSchedule h) :=
+  let P := canonicalSchedule h
+  extractBridgeSeed P (canonicalTreeLayout h w 0).mm.streamBase
+    (workBridgeSeedOffOf P) P.cap w mem
+
+/-- Every value `val ≤ n` fits in `w` bits under `ValidRegime` and `U ≤ 2 ^ w`. -/
+theorem fits_of_le_n (h : ValidRegime U V n R p_min q_min p_max q_max)
+    {w val : ℕ} (hU : U ≤ 2 ^ w) (hval : val ≤ n) : Fits w val := by
+  have ⟨h2n, hn⟩ := And.intro h.two_mul_n_le_univ h.two_le_n
+  exact show val < 2 ^ w by omega
+
+/-- Every level-`1` root index fits in `w` bits under `ValidRegime` and `U ≤ 2 ^ w`. -/
+theorem fits_node_one {h : ValidRegime U V n R p_min q_min p_max q_max} {w : ℕ}
+    (hU : U ≤ 2 ^ w) (u : Fin ((canonicalSchedule h).numNodes 1)) : Fits w u.val :=
+  fits_of_le_n h hU (u.isLt.le.trans
+    (canonical_numNodes_le_n h (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)))
+
+/-- Safety precondition and scratch-only `Memory.FramedTriple` for evaluating `bridgeRound` at
+`canonicalBridgeTriParams h w base`. -/
+theorem evalBridgeRound_spec {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {w base : ℕ} {s : Memory.State}
+    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier) (hwf : Memory.WellFormed w s)
+    (htab : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
+      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
+    (p : (canonicalSchedule h).PrimId 1) :
+    let P := canonicalSchedule h
+    let tp := canonicalBridgeTriParams h w base
+    let zf := prim1ToRouterRight P p
+    let θ := extractBridgeSeed P (canonicalTreeLayout h w base).mm.streamBase
+      (workBridgeSeedOffOf P) P.cap w s.mem
+    EvalTrinomialPre w (tp, zf.val) s ∧
+    Memory.FramedTriple w s (evalTrinomialGenProg (tp, zf.val)) (bridgeEvalCost P)
+      (Set.Ico base (base + scratchWords P w)) fun rv t =>
+        rv = (bridgeRound P θ p).val ∧
+        t.frontier = s.frontier ∧ Memory.WellFormed w t := by
+  intro P tp zf θ
+  have hfr_fbo := canonical_forest_frontier hfr
+  have hvp := canonical_bridgeTriParamsValid h hU hfr_fbo (hfr_fbo.trans_lt hwf.frontier_fits)
+  obtain ⟨hdegU, hsub⟩ := canonical_bridgeTri_deg_and_scratch h w base
+  have hR0 : 2 * P.routerRightUniv 0 < U := two_mul_routerRightUniv_zero_lt_univ h
+  have hz_lt : zf.val < P.routerRightUniv 0 := zf.isLt
+  have hz_fit : Fits w zf.val := show zf.val < 2 ^ w by omega
+  have hz_deg := hz_lt.trans_le (le_two_pow_trinomialDeg _ (bridgeStepBits P))
+  have hfd : Fits w (2 * 3 ^ trinomialStep (P.routerRightUniv 0) (bridgeStepBits P)) :=
+    hdegU.trans_le hU
+  exact ⟨⟨forestBitOffOf P, _, hvp, htab, hz_fit, hz_deg, hfd⟩,
+    (evalTrinomialGenProg_framedTriple hvp hwf htab hz_fit hz_deg hfd).frame_mono hsub⟩
+
+/-- Safety precondition and scratch-only `Memory.FramedTriple` for one canonical level-`0`
+`routerRoundGenProg` evaluation at any pre-forest seed bit offset `off`. -/
+theorem routerZero_spec {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {w base off : ℕ} {s : Memory.State}
+    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier) (hwf : Memory.WellFormed w s)
+    (htab : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
+      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
+    (hbd : off + (canonicalSchedule h).routerSeedBits 0 ≤ forestBitOffOf (canonicalSchedule h))
+    (z : Fin ((canonicalSchedule h).routerRightUniv 0)) :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    let rp := mkRouterEvalParams P 0 w sb off
+      (canonicalTreeLayout h w base).dfs.sc.clmulBase base P.cap
+    RouterRoundPre w (rp, z.val) s ∧
+    Memory.FramedTriple w s (routerRoundGenProg (rp, z.val)) (routerRoundCostBound P 0 P.cap)
+      (Set.Ico base (base + scratchWords P w)) fun r t =>
+        r = (P.routerRound 0 (extractRouterSeed P 0 sb off P.cap w s.mem) z).val ∧
+        Fits w r ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t := by
+  intro P sb rp
+  have ⟨hR0, hz_lt⟩ : 2 * P.routerRightUniv 0 < U ∧ z.val < P.routerRightUniv 0 :=
+    ⟨two_mul_routerRightUniv_zero_lt_univ h, z.isLt⟩
+  have hB : 2 ^ P.branchBits 0 = P.numNodes 1 := (grNumNodesOneEq P).symm
+  have hrdy := canonical_seedEvalReady_forest h hU hfr htab
+  have h0d : 0 < P.depth := Nat.zero_lt_two.trans_le P.two_le_depth
+  obtain ⟨hp, hft⟩ := routerRoundProg_spec hrdy hwf h0d hbd z (show z.val < 2 ^ w by omega)
+  exact ⟨hp, (hft.frame_mono (routerScratch_sub_Ico (off := off) hrdy h0d)).mono le_rfl
+    fun r _ ⟨hr, hfr', hwf', _⟩ =>
+      ⟨hr, fits_node_one hU ⟨r, (hr.trans_lt (Fin.isLt _)).trans_eq hB⟩, hfr', hwf'⟩⟩
+
+/-- Read back the `(primXL, primXR)` pair of harvested level-`1` item `k` across any `coreView`
+modification leaving `CoreRegion.items` untouched. -/
+theorem readItemPrimPair_of_coreModifies {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {w base k : ℕ} {F : StoreFootprint CoreRegion} {mH mt : ℕ → ℕ}
+    {seeds : (canonicalSchedule h).SeedAssignment}
+    {u₁ : Fin ((canonicalSchedule h).numNodes 1)}
+    {recs : List (EmittedRec (canonicalSchedule h))}
+    (hfb_le : descFieldBits (canonicalSchedule h) ≤ w)
+    (hpx : EmitPrefixOk h w base 1 (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)
+      seeds u₁ mH recs)
+    (hcap : recs.length ≤ workMaxSubtreeItems (canonicalSchedule h)) (hk : k < recs.length)
+    (hmodt : ModifiesStore F (coreView h w base mH) (coreView h w base mt))
+    (hout : ∀ j, j ∉ F.bits .items) :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    let b := workSubtreeItemsOffOf P + k * (6 * descFieldBits P + 1)
+    let p := prim1OfPaddedKey P (recs[k]'hk).key
+    b + 2 * descFieldBits P ≤ forestBitOffOf P ∧
+    readBitsAt sb b (descFieldBits P) w mt = primXL p ∧
+    readBitsAt sb (b + descFieldBits P) (descFieldBits P) w mt = primXR p := by
+  intro P sb b p
+  have hib := canonical_harvestItemBounds h w base
+  have hbd_it : b + 2 * descFieldBits P ≤ workBucketCntOffOf P := by
+    have h1 := hib.done_le_succ k
+    have h2 := hib.slot_le_bucket (show k + 1 ≤ workMaxSubtreeItems (canonicalSchedule h) by omega)
+    dsimp only [itemDoneBitOff, itemSlotBitOff, canonicalItemBuf, b, P] at h1 h2 ⊢
+    omega
+  have hpc := primCoordAt_one_snd_eq seeds (Nat.one_le_of_lt P.two_le_depth) (recs[k]'hk).key
+  exact ⟨hbd_it.trans hib.bucket_le_forest,
+    (readBitsAt_eq_of_coreView h .items hmodt hfb_le (Nat.le_add_right _ _)
+      (show b + descFieldBits P ≤ workBucketCntOffOf P by omega) (fun _ _ => hout _)).trans
+      ((congrArg ItemTuple.f0 (hpx k hk).tuple_eq).trans (congrArg primXL hpc)),
+    (readBitsAt_eq_of_coreView h .items hmodt hfb_le
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+      (show b + descFieldBits P + descFieldBits P ≤ workBucketCntOffOf P by omega)
+      (fun _ _ => hout _)).trans
+      ((congrArg ItemTuple.f1 (hpx k hk).tuple_eq).trans (congrArg primXR hpc))⟩
+
+end SharedScanHelpers
+
 section CostBounds
 
 variable {U V n R p_min q_min p_max q_max : ℕ} (h : ValidRegime U V n R p_min q_min p_max q_max)
 
 include h in
-private theorem grConstLogPowLe {c D : ℕ} (hc : c ≤ 2560000) (hD : D ≤ 24) :
+/-- Every product `c * (Nat.log 2 n) ^ D` with `c ≤ 2560000` and `D ≤ 49` is at most `n` across
+`ValidRegime`. -/
+theorem const_mul_log_pow_le {c D : ℕ} (hc : c ≤ 2560000) (hD : D ≤ 49) :
     c * (Nat.log 2 n) ^ D ≤ n :=
   ((Nat.mul_le_mul_right _ (hc.trans (log_n_ge_2560000 h))).trans_eq (pow_succ' _ D).symm).trans
     (grLogPowLe h (Nat.succ_pos D) (Nat.succ_le_succ hD))
@@ -1244,13 +1395,20 @@ theorem prefBal_mul_le_cap :
     _ ≤ 8192 * ((Nat.log 2 n) ^ 2) ^ 12 :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h.log_univ_le_sq_log 12)
     _ = 8192 * (Nat.log 2 n) ^ 24 := by ring
-    _ ≤ n := grConstLogPowLe h (by decide) (by decide)
+    _ ≤ n := const_mul_log_pow_le h (by decide) (by decide)
 
 /-- The bridge-seed bit width `bridgeSeedBitsOf P` is at most `n` across `ValidRegime`. -/
 theorem bridgeSeedBits_le_cap : bridgeSeedBitsOf (canonicalSchedule h) ≤ n :=
   ((Nat.mul_le_mul (grKDegZeroLe h) (grBridgeDegLe h).2).trans_eq
     (show 8 * Nat.log 2 n * (3 * (Nat.log 2 n) ^ 2) = 24 * (Nat.log 2 n) ^ 3 by ring)).trans
-    (grConstLogPowLe h (by decide) (by decide))
+    (const_mul_log_pow_le h (by decide) (by decide))
+
+/-- The level-`0` node-seed bit width `nodeHashSeedBits 0` is at most `n` across `ValidRegime`. -/
+theorem topSeedBits_le_cap : (canonicalSchedule h).nodeHashSeedBits 0 ≤ n :=
+  (Nat.le_self_pow (by decide : 2 ≠ 0) _).trans
+    ((routerSeedBits_sq_le_nFloor h
+      (Nat.zero_lt_two.trans_le (canonicalSchedule h).two_le_depth)).trans_eq
+      ((canonicalSchedule h).nFloor_zero.trans (canonicalSchedule_cap h)))
 
 private theorem grTriCostLe {L L₀ k : ℕ} (hL : 2560000 ≤ L)
     (hL0 : 2 * L₀ ≤ 3 * L ^ 2) (hk : k ≤ 8 * L) :
@@ -1486,7 +1644,9 @@ private theorem grHarvestSumLe :
   rw [Nat.add_mul, Nat.add_mul, Nat.add_mul]
   omega
 
-private theorem grScanFilteredCostLe :
+/-- One filtered full-forest scan takes at most `400 * (n * (Nat.log 2 n) ^ 7)` memory operations
+across `ValidRegime`. -/
+theorem scanFilteredCost_le :
     scanFilteredCost (canonicalSchedule h) ≤ 400 * (n * (Nat.log 2 n) ^ 7) := by
   let P := canonicalSchedule h
   set L := Nat.log 2 n
@@ -1519,7 +1679,7 @@ memory operations across `ValidRegime`. -/
 theorem stage2CheckCost_le_sq : stage2CheckCost (canonicalSchedule h) ≤ n * n := by
   set L := Nat.log 2 n
   have hL : 2560000 ≤ L := log_n_ge_2560000 h
-  have hsc : scanFilteredCost (canonicalSchedule h) ≤ 400 * (n * L ^ 7) := grScanFilteredCostLe h
+  have hsc : scanFilteredCost (canonicalSchedule h) ≤ 400 * (n * L ^ 7) := scanFilteredCost_le h
   have hN1 : (canonicalSchedule h).numNodes 1 ≤ n * L ^ 7 :=
     (canonical_numNodes_le_n h (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)).trans
       (Nat.le_mul_of_pos_right n (Nat.one_le_pow 7 L (by omega)))
@@ -1550,6 +1710,155 @@ theorem stage1CheckCost_le_sq : stage1CheckCost (canonicalSchedule h) ≤ n * n 
   omega
 
 end CostBounds
+
+/-- Eight-word environment for comparing total and prefix counter arrays via `checkPrefLoopProg`. -/
+structure CheckPrefEnv where
+  /-- Machine word width in bits. -/
+  w : ℕ
+  /-- Base word address of the unified bitstream. -/
+  streamBase : ℕ
+  /-- Starting bit offset of the total-count array (`CoreRegion.bucketCnt`). -/
+  bucketCntOff : ℕ
+  /-- Starting bit offset of the prefix-count array (`CoreRegion.rootPref`). -/
+  rootPrefOff : ℕ
+  /-- Bit width of each counter slot (`ptrBitsOf P`). -/
+  ptrBits : ℕ
+  /-- Additive slack `P.delta 1 / 4`. -/
+  q : ℕ
+  /-- Total bridge-round count `2 ^ bridgeStepBits P`. -/
+  tBr : ℕ
+  /-- Exclusive round threshold `t1`. -/
+  t1 : ℕ
+  deriving DecidableEq
+
+/-- Faithful `8`-word register encoding of `CheckPrefEnv`. -/
+word_enc_structure encCheckPrefEnv : CheckPrefEnv where
+  w : wordWords, streamBase : wordWords, bucketCntOff : wordWords, rootPrefOff : wordWords,
+  ptrBits : wordWords, q : wordWords, tBr : wordWords, t1 : wordWords
+
+instance : WordEncoding CheckPrefEnv := ⟨8, encCheckPrefEnv⟩
+
+private def grCheckPrefStepProg : (CheckPrefEnv × ℕ) × ℕ → Memory.Prog ℕ
+  | ((e, v), ok) => do
+    let tot ← readBitsAtGenProg ⟨e.streamBase, e.bucketCntOff + v * e.ptrBits, e.ptrBits, e.w⟩
+    let pf ← readBitsAtGenProg ⟨e.streamBase, e.rootPrefOff + v * e.ptrBits, e.ptrBits, e.w⟩
+    checkPrefBalProg ⟨tot, pf, e.q, e.tBr, e.t1, ok⟩
+
+private def GrCheckPrefStepPre (w : ℕ) : (CheckPrefEnv × ℕ) × ℕ → Memory.State → Prop
+  | ((e, v), ok), s =>
+    let aB : BitAccess := ⟨e.streamBase, e.bucketCntOff + v * e.ptrBits, e.ptrBits, e.w⟩
+    let aR : BitAccess := ⟨e.streamBase, e.rootPrefOff + v * e.ptrBits, e.ptrBits, e.w⟩
+    let s1 := (Memory.spec 0).clientState s (readBitsAtGenProg aB)
+    Fits w (e.bucketCntOff + v * e.ptrBits) ∧ Fits w (e.rootPrefOff + v * e.ptrBits) ∧
+    BitAccessPre w aB s ∧ BitAccessPre w aR s1 ∧
+    PrefBalPre w ⟨(Memory.spec 0).clientResult s (readBitsAtGenProg aB),
+      (Memory.spec 0).clientResult s1 (readBitsAtGenProg aR),
+      e.q, e.tBr, e.t1, ok⟩ ((Memory.spec 0).clientState s1 (readBitsAtGenProg aR))
+
+private theorem realizesBounded_grCheckPrefStep :
+    RealizesBounded .exact grCheckPrefStepProg encode encode GrCheckPrefStepPre (fun _ _ => 0) := by
+  realize [realizesBounded_readBitsAtGen, realizesBounded_checkPrefBal]
+  all_goals
+    rcases d with ⟨⟨e, v⟩, ok⟩
+    obtain ⟨hfb, hfr, haB, haR, hpb⟩ := h
+    first | exact haB | exact haR | exact hpb | wram_omega [hfb, hfr]
+
+/-- Read-only loop folding `checkPrefBalProg` across `numRoots` paired counter slots in
+`bucketCntOff` and `rootPrefOff`, starting from accumulator `ok0`. -/
+def checkPrefLoopProg : (CheckPrefEnv × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun ((e, numRoots), ok0) => forRangeFoldProg grCheckPrefStepProg e numRoots ok0
+
+/-- Safety domain for `checkPrefLoopProg`. -/
+def CheckPrefLoopPre (w : ℕ) : (CheckPrefEnv × ℕ) × ℕ → Memory.State → Prop :=
+  fun ((e, numRoots), ok0) s =>
+    forRangeFoldSafe grCheckPrefStepProg GrCheckPrefStepPre w e numRoots ok0 s
+
+/-- Uniform `RealizesBounded .exact` certificate (`work = 0`) for `checkPrefLoopProg`. -/
+theorem realizesBounded_checkPrefLoop :
+    RealizesBounded .exact checkPrefLoopProg encode encode CheckPrefLoopPre (fun _ _ => 0) :=
+  realizesBounded_forRangeFoldProg realizesBounded_grCheckPrefStep
+    fun ⟨⟨_, _⟩, _⟩ _ => one_le_memoryCost_bind_left (by
+      rw [memoryCost_readBitsAtGenProg]
+      omega)
+
+/-- Read-only `Memory.FramedTriple` specification (`cost = 4 * P.numNodes 1`) and safety certificate
+for `checkPrefLoopProg` comparing totals in `CoreRegion.bucketCnt` against prefix counts in
+`CoreRegion.rootPref` at a nonzero round threshold `t1`. -/
+theorem checkPrefLoop_spec {U V n R p_min q_min p_max q_max w base t1 ok0 : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) {s : Memory.State}
+    {tot pf : Fin ((canonicalSchedule h).numNodes 1) → ℕ}
+    (hU : U ≤ 2 ^ w) (ht1_pos : t1 ≠ 0)
+    (ht1 : t1 ≤ 2 ^ bridgeStepBits (canonicalSchedule h))
+    (hfr : base + totalSpaceWords h w ≤ s.frontier) (hok0 : ok0 = 0 ∨ ok0 = 1)
+    (hpf_le : ∀ u, pf u ≤ tot u)
+    (htot_le : ∀ u, tot u ≤ (canonicalSchedule h).nHigh 1)
+    (htot : ∀ u, readBitsAt (canonicalTreeLayout h w base).mm.streamBase
+      (workBucketCntOffOf (canonicalSchedule h) + u.val * ptrBitsOf (canonicalSchedule h))
+      (ptrBitsOf (canonicalSchedule h)) w s.mem = tot u)
+    (hpf : ∀ u, readBitsAt (canonicalTreeLayout h w base).mm.streamBase
+      (workRootPrefOffOf (canonicalSchedule h) + u.val * ptrBitsOf (canonicalSchedule h))
+      (ptrBitsOf (canonicalSchedule h)) w s.mem = pf u) :
+    let P := canonicalSchedule h
+    let pe : CheckPrefEnv :=
+      ⟨w, (canonicalTreeLayout h w base).mm.streamBase, workBucketCntOffOf P,
+        workRootPrefOffOf P, ptrBitsOf P, P.delta 1 / 4, 2 ^ bridgeStepBits P, t1⟩
+    CheckPrefLoopPre w ((pe, P.numNodes 1), ok0) s ∧
+    Memory.FramedTriple w s (checkPrefLoopProg ((pe, P.numNodes 1), ok0))
+      (4 * P.numNodes 1) ∅ fun ok' t =>
+        t = s ∧ (ok' = 0 ∨ ok' = 1) ∧
+        (ok' = 1 ↔ ok0 = 1 ∧ ∀ u : Fin (P.numNodes 1),
+          prefBalIneq (tot u) (pf u) (P.delta 1 / 4) (2 ^ bridgeStepBits P) t1) := by
+  intro P pe
+  let bal (u : Fin (P.numNodes 1)) : Prop :=
+    prefBalIneq (tot u) (pf u) (P.delta 1 / 4) (2 ^ bridgeStepBits P) t1
+  have ⟨hn2, h2n⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
+  have hn_lt : n < 2 ^ w := by omega
+  obtain ⟨_, hcvB⟩ := canonical_cntRegion_valid h hU hfr (Or.inl rfl)
+  obtain ⟨_, hcvR⟩ := canonical_cntRegion_valid h hU hfr (Or.inr rfl)
+  dsimp only [CheckPrefLoopPre, checkPrefLoopProg]
+  refine forRangeFoldProg_framed
+    (fun k ok t => t = s ∧ (ok = 0 ∨ ok = 1) ∧
+      (ok = 1 ↔ ok0 = 1 ∧ ∀ u : Fin (P.numNodes 1), u.val < k → bal u))
+    ⟨rfl, hok0, ⟨fun h1 => ⟨h1, fun _ hu => absurd hu (Nat.not_lt_zero _)⟩, And.left⟩⟩
+    (fun k hk ok t ⟨ht, h01, hiff⟩ _ => ?_)
+    (fun ok t ⟨ht, h01, hiff⟩ _ => ⟨ht, h01, hiff.trans
+      ⟨fun ⟨h1, ha⟩ => ⟨h1, fun u => ha u u.isLt⟩, fun ⟨h1, ha⟩ => ⟨h1, fun u _ => ha u⟩⟩⟩)
+  subst t
+  let u : Fin (P.numNodes 1) := ⟨k, hk⟩
+  obtain ⟨_, hw, hpbw, hposB, hfr_fbo, hfcB, _⟩ := hcvB.step_bounds hk
+  obtain ⟨_, _, _, hposR, _, hfcR, _⟩ := hcvR.step_bounds hk
+  have htu : readBitsAt (canonicalTreeLayout h w base).mm.streamBase
+      (workBucketCntOffOf P + k * ptrBitsOf P) (ptrBitsOf P) w s.mem = tot u := htot u
+  have hpu : readBitsAt (canonicalTreeLayout h w base).mm.streamBase
+      (workRootPrefOffOf P + k * ptrBitsOf P) (ptrBitsOf P) w s.mem = pf u := hpf u
+  have hpb : PrefBalPre w ⟨tot u, pf u, P.delta 1 / 4, 2 ^ bridgeStepBits P, t1, ok⟩ s := fun _ =>
+    ⟨hpf_le u, ht1, Nat.one_le_two_pow,
+      ((Nat.mul_le_mul_right _ (Nat.add_le_add_right (htot_le u) _)).trans
+        (prefBal_mul_le_cap h)).trans_lt hn_lt⟩
+  refine ⟨?_, ?_⟩
+  · dsimp only [pe, GrCheckPrefStepPre]
+    rw [clientState_readBitsAtGenProg, clientState_readBitsAtGenProg,
+      clientResult_readBitsAtGenProg, clientResult_readBitsAtGenProg]
+    dsimp only
+    rw [htu, hpu]
+    exact ⟨hfcB, hfcR, ⟨forestBitOffOf P, rfl, hw, hpbw, hposB, hfr_fbo⟩,
+      ⟨forestBitOffOf P, rfl, hw, hpbw, hposR, hfr_fbo⟩, hpb⟩
+  · dsimp only [pe, grCheckPrefStepProg]
+    refine readBitsAtGenProg_framedTriple_bind (c₂ := 2) hw _ _ _ hposB hfr_fbo
+      (readBitsAtGenProg_framedTriple_bind (c₂ := 0) hw _ _ _ hposR hfr_fbo ?_)
+    rw [htu, hpu]
+    refine (checkPrefBal_framedTriple _ s).mono le_rfl fun r t' ⟨hr, ht'⟩ => ?_
+    subst r t'
+    simp only [ht1_pos, false_or]
+    by_cases hb : prefBalIneq (tot u) (pf u) (P.delta 1 / 4) (2 ^ bridgeStepBits P) t1
+    · rw [ite_eq_left hb]
+      exact ⟨trivial, h01, hiff.trans ⟨fun ⟨h1, ha⟩ => ⟨h1, fun v hv =>
+          (Nat.lt_succ_iff_lt_or_eq.mp hv).elim (ha v) fun he =>
+            Eq.mpr (congrArg bal (show v = u from Fin.ext he)) hb⟩,
+        fun ⟨h1, ha⟩ => ⟨h1, fun v hv => ha v (Nat.lt_succ_of_lt hv)⟩⟩⟩
+    · rw [ite_eq_right hb]
+      exact ⟨trivial, Or.inl rfl, ⟨fun h0 => absurd h0 Nat.zero_ne_one,
+        fun ⟨_, ha⟩ => (hb (ha u (Nat.lt_succ_self k))).elim⟩⟩
 
 /-- Unconditional `4 ≤ depth` witness (from `Ops.exists_validRegime_four_le_depth` at
 `w = 2 * L + 1`) exercising `Fits w U`, `Fits w V`, sentinel `PaddedSplitZeroPre`, and both

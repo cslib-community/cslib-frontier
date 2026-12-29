@@ -29,12 +29,16 @@ every strict-PPT adversary, with no admissibility condition on the adversary.
 ## Model boundary
 
 Everything here is stated in this library's static-corruption, pull-based, uniform strict-PPT word
-model; no equivalence with ITM UC [Canetti2020] is claimed. The only hypothesis is that the family
-of group descriptions `d : ℕ → F.Desc` hard-wired into the simulator is computable in polynomial
-time from the unary security parameter.
+model; no equivalence with ITM UC [Canetti2020] is claimed. The strict-PPT certificates assume that
+the family of group descriptions `d : ℕ → F.Desc` hard-wired into the simulator is computable in
+polynomial time from the unary security parameter; `crsCommitSim_isReplyBounded` assumes only that
+`fun κ => F.elemLenBound (d κ)` is `Cslib.PolynomiallyBounded` (no computability of `d`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.crsCommitSim_isReplyBounded`: replies of `crsCommitSim F d` are
+  polynomially bounded from every state whenever `fun κ => F.elemLenBound (d κ)` is polynomially
+  bounded.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_isPPT`: `crsCommitSim F d` is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_crsCommitSim`: the composition of `crsCommitSim F d`
   with every strict-PPT adversary is strict PPT.
@@ -98,19 +102,27 @@ private theorem crsCommitSimWith_handle_post (F : PrimeOrderGroupFamily) (desc :
 /-! ### The reply-length and state bounds -/
 
 /-- Every encoded reply that `crsCommitSim F d` exports on `crsCommitRealNetPort`, in any
-activation from any state, has length polynomial in the security parameter: at most
-`5 * F.elemLenBound (d κ) + (encNat (F.order (d κ))).length + 8` bits (#8377, #5293;
-static-corruption, pull-based word model, not ITM UC [Canetti2020]). -/
-private theorem crsCommitSim_isReplyBounded (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
+activation from any state, has length polynomial in the security parameter whenever
+`fun κ => F.elemLenBound (d κ)` is polynomially bounded (no computability of `d` is needed): at most
+`5 * F.elemLenBound (d κ) + (encNat (F.order (d κ))).length + 8 ≤ 6 * F.elemLenBound (d κ) + 9` bits
+(#8377, #5293, #10521; static-corruption, pull-based word model, not ITM UC [Canetti2020]). -/
+theorem crsCommitSim_isReplyBounded (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+    (hB : Cslib.PolynomiallyBounded fun κ => F.elemLenBound (d κ)) :
     Machine.IsReplyBounded (crsCommitSim F d)
-      (WordInterface.net fcomIdealNetPort) (WordInterface.net crsCommitRealNetPort) :=
-  ⟨fun p => 5 * F.elemLenBound (d p.secParam) + (encNat (F.order (d p.secParam))).length + 8,
-    (((PolyBounded.const 5).mul (polyBounded_elemLenBound F hd)).add
-      (polyBounded_length_order F hd)).add (PolyBounded.const 8),
-    fun p q s x hx => length_crsCommitRealNetPort_reply_le
-      (crsCommitSimWith_handle_post F (d p.secParam) p.corrupted _ _ q s x
-        (ProbOracleComp.support_lowerWith_subset _ _ _ hx)).1⟩
+      (WordInterface.net fcomIdealNetPort) (WordInterface.net crsCommitRealNetPort) := by
+  have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
+    fun_prop
+  have hsec : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (·.secParam) := by
+    simpa only [encUnary_apply, List.length_replicate] using hκ.polyBounded_length
+  have hBP := (PolyBounded.of_polynomiallyBounded id hB).comp hsec
+  refine ⟨fun p => 6 * F.elemLenBound (d p.secParam) + 9,
+    ((PolyBounded.const 6).mul hBP).add (PolyBounded.const 9), fun p q s x hx => ?_⟩
+  have h1 := length_crsCommitRealNetPort_reply_le
+    (crsCommitSimWith_handle_post F (d p.secParam) p.corrupted _ _ q s x
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hx)).1
+  have h2 := length_encNat_order_le_elemLenBound_succ F (d p.secParam)
+  dsimp only
+  exact h1.trans (by omega)
 
 /-! ### The certificate -/
 
@@ -179,7 +191,8 @@ theorem isPPT_compSim_crsCommitSim (F : PrimeOrderGroupFamily) {d : ℕ → F.De
     (hA : A.IsPPT crsCommitRealNetPort ctl) :
     (compSim (crsCommitSim F d) A).IsPPT fcomIdealNetPort ctl :=
   hA.elim fun certA => certA.isPPT_comp_of_replyBounded_boundedState (crsCommitSimCertificate F hd)
-    (crsCommitSim_isReplyBounded F hd) (stateBound F d) (polyBounded_stateBound F hd)
+    (crsCommitSim_isReplyBounded F (polynomiallyBounded_elemLenBound F hd))
+    (stateBound F d) (polyBounded_stateBound F hd)
     fun p q s y hy => (length_encCRSSimState_handle_le F d p q s y hy).trans (le_max_left _ _)
 
 end Cslib.Crypto.Protocols.UC

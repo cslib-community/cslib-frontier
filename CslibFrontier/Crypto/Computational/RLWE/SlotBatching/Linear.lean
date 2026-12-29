@@ -65,10 +65,15 @@ reductions are out of scope. No `CslibFrontierResults/` entry is claimed.
   compiler implementation.
 * `Cslib.Crypto.RLWE.SlotBatching.bsgsKsFactor`: key-switching noise multiplier
   `n₂ * (n₁ - 1) * d * B_d + (n₂ - 1)` for `bsgsDiag`.
+* `Cslib.Crypto.RLWE.SlotBatching.slotBlockMat`: `2 × 2` block view of a `2 ^ m × 2 ^ m` matrix
+  under `slotIndexEquiv`.
 * `Cslib.Crypto.RLWE.SlotBatching.diagPoly`: pre-rotated `(i, j)` plaintext diagonal encoding a
   per-row matrix pair `M : Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod t)`.
 * `Cslib.Crypto.RLWE.SlotBatching.fullLinear`: full `2h × 2h` homomorphic slot linear transform
   combining same-row and swapped-row `bsgsDiag` calls.
+* `Cslib.Crypto.RLWE.SlotBatching.slotToCoeffMat`,
+  `Cslib.Crypto.RLWE.SlotBatching.coeffToSlotMat`: exact `2 × 2` block matrices of `h × h`
+  matrices over `ZMod t` moving CRT slots to coefficients and back.
 
 ## Main results
 
@@ -85,10 +90,18 @@ reductions are out of scope. No `CslibFrontierResults/` entry is claimed.
   `p + τ_{2 * 2 ^ m - 1} p`.
 * `Cslib.Crypto.RLWE.SlotBatching.batchEquiv_rowSum_poly`: plaintext column-rotation sum equals
   the per-row slot sum in every slot.
+* `Cslib.Crypto.RLWE.SlotBatching.slotBlockMat_mulVec`: action of `slotBlockMat hm A` matches
+  `A.mulVec` under `slotIndexEquiv`.
+* `Cslib.Crypto.RLWE.SlotBatching.equiv_bsgsPoly`,
+  `Cslib.Crypto.RLWE.SlotBatching.equiv_fullLinear_poly`: `RingEquiv`-parameterized plaintext BSGS
+  diagonal-sum lemmas under `τ_{5 ^ r}` and `τ_{2 * 2 ^ m - 1}` equivariance.
 * `Cslib.Crypto.RLWE.SlotBatching.batchEquiv_bsgsPoly`: plaintext BSGS diagonal sum equals
   rowwise `Matrix.mulVec` when `n₂ * n₁ = 2 ^ m / 2`.
 * `Cslib.Crypto.RLWE.SlotBatching.batchEquiv_fullLinear_poly`: plaintext full-linear BSGS diagonal
   sum equals the `2 × 2` block `Matrix.mulVec` over `batchEquiv` slots when `n₂ * n₁ = 2 ^ m / 2`.
+* `Cslib.Crypto.RLWE.SlotBatching.slotToCoeffMat_mulVec`,
+  `Cslib.Crypto.RLWE.SlotBatching.coeffToSlotMat_mulVec`: exact matrix–vector identities for
+  `slotToCoeffMat` and `coeffToSlotMat` over `batchEquiv` and `slotIndex`.
 * `Cslib.Crypto.RLWE.SlotBatching.bfv_batchEquiv_decrypt_rowSum`,
   `Cslib.Crypto.RLWE.SlotBatching.bfv_batchEquiv_decrypt_totalSum`,
   `Cslib.Crypto.RLWE.SlotBatching.bgv_batchEquiv_decrypt_rowSum`,
@@ -99,6 +112,10 @@ reductions are out of scope. No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.SlotBatching.bfv_batchEquiv_decrypt_fullLinear`,
   `Cslib.Crypto.RLWE.SlotBatching.bgv_batchEquiv_decrypt_fullLinear`: slotwise BFV and BGV
   decryption correctness for `bsgsDiag` and `fullLinear`.
+* `Cslib.Crypto.RLWE.SlotBatching.batchEquiv_bfv_shift_phase_eq`,
+  `Cslib.Crypto.RLWE.SlotBatching.batchEquiv_bgv_shift_mu`,
+  `Cslib.Crypto.RLWE.SlotBatching.bsgs_bgv_shift_ne`: plaintext-shift rewrite and non-equality
+  helpers under `batchEquiv` for BFV and BGV.
 
 ## References
 
@@ -588,32 +605,58 @@ theorem batchEquiv_totalSum_poly {m t : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ :
   · simp only [Fin.sum_univ_two, Fin.zero_eta, show (0 : Fin 2).rev = 1 from rfl]
   · simp only [Fin.sum_univ_two, Fin.mk_one, show (1 : Fin 2).rev = 0 from rfl, add_comm]
 
-/-- Plaintext BSGS diagonal sum evaluates rowwise `Matrix.mulVec` whenever
-`n₂ * n₁ = 2 ^ m / 2`. -/
-theorem batchEquiv_bsgsPoly {m t n₁ n₂ : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ : ZMod t)
-    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (hn : n₂ * n₁ = 2 ^ m / 2)
-    (M : Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod t))
-    (a : Negacyclic (ZMod t) (2 ^ m)) (row : Fin 2) (col : Fin (2 ^ m / 2)) :
-    batchEquiv hm ζ hprim
-        (bsgsPoly (fun (i : Fin n₂) (j : Fin n₁) => diagPoly hm ζ hprim n₁ i.val j.val M) a)
+/-- `2 × 2` block view of a `2 ^ m × 2 ^ m` matrix under `slotIndexEquiv`. -/
+@[expose] def slotBlockMat {R : Type*} {m : ℕ} (hm : 1 ≤ m)
+    (A : Matrix (Fin (2 ^ m)) (Fin (2 ^ m)) R) :
+    Fin 2 → Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) R :=
+  fun row row' => Matrix.of fun col col' =>
+    A (slotIndexEquiv hm (row, col)) (slotIndexEquiv hm (row', col'))
+
+/-- Action of the `2 × 2` block view `slotBlockMat hm A` matches `A.mulVec` under
+`slotIndexEquiv`. -/
+theorem slotBlockMat_mulVec {R : Type*} [CommRing R] {m : ℕ} (hm : 1 ≤ m)
+    (A : Matrix (Fin (2 ^ m)) (Fin (2 ^ m)) R)
+    (u : Fin 2 → Fin (2 ^ m / 2) → R) (row : Fin 2) (col : Fin (2 ^ m / 2)) :
+    ∑ row' : Fin 2, (slotBlockMat hm A row row').mulVec (u row') col =
+      A.mulVec (fun j =>
+        let q := (slotIndexEquiv hm).symm j
+        u q.1 q.2) (slotIndexEquiv hm (row, col)) := by
+  simp only [slotBlockMat, Matrix.mulVec, dotProduct, Matrix.of_apply, ← Fintype.sum_prod_type']
+  exact Fintype.sum_equiv (slotIndexEquiv hm) _ _ fun q => by
+    simp only [Equiv.symm_apply_apply]
+
+/-- Plaintext BSGS diagonal sum evaluates rowwise `Matrix.mulVec` for any `RingEquiv` satisfying
+`τ_{5 ^ r}` column-rotation equivariance whenever `n₂ * n₁ = 2 ^ m / 2`. -/
+theorem equiv_bsgsPoly {R : Type*} [CommRing R] {m n₁ n₂ : ℕ}
+    (e : Negacyclic R (2 ^ m) ≃+* (Fin 2 → Fin (2 ^ m / 2) → R))
+    (he_rot : ∀ (r : ℕ) (a : Negacyclic R (2 ^ m)) (row : Fin 2) (col : Fin (2 ^ m / 2)),
+      e (galoisAutomorph (5 ^ r) (Odd.pow odd_five) a) row col = e a row (rotCol r col))
+    (hn : n₂ * n₁ = 2 ^ m / 2)
+    (M : Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) R)
+    (a : Negacyclic R (2 ^ m)) (row : Fin 2) (col : Fin (2 ^ m / 2)) :
+    e (bsgsPoly (fun (i : Fin n₂) (j : Fin n₁) => e.symm fun r c =>
+        M r (rotCol (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) c) (rotCol j.val c)) a)
         row col =
-      (M row).mulVec (fun c => batchEquiv hm ζ hprim a row c) col := by
-  have : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt col.isLt)⟩
+      (M row).mulVec (fun c => e a row c) col := by
+  have hpos : 0 < 2 ^ m / 2 := Nat.zero_lt_of_lt col.isLt
+  have : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt hpos⟩
   have hterm (i : Fin n₂) (j : Fin n₁) :
-      batchEquiv hm ζ hprim
-          (galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five)
-              (diagPoly hm ζ hprim n₁ i.val j.val M) *
-            galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) a) row col =
+      e (galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five)
+            (e.symm fun r c =>
+              M r (rotCol (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) c) (rotCol j.val c)) *
+          galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) a) row col =
         M row col (rotCol (i.val * n₁ + j.val) col) *
-          batchEquiv hm ζ hprim a row (rotCol (i.val * n₁ + j.val) col) := by
-    simp only [map_mul, Pi.mul_apply, batchEquiv_galois_five_pow, diagPoly,
-      RingEquiv.apply_symm_apply, rotCol_add]
-    congr 2; apply Fin.ext; rw [rotCol_val]
-    have hrem : (i.val * n₁) % (2 ^ m / 2) < 2 ^ m / 2 := Nat.mod_lt _ (Nat.zero_lt_of_lt col.isLt)
+          e a row (rotCol (i.val * n₁ + j.val) col) := by
+    simp only [map_mul, Pi.mul_apply, he_rot, RingEquiv.apply_symm_apply, rotCol_add]
+    congr 2
+    apply Fin.ext
+    rw [rotCol_val]
+    have hrem : (i.val * n₁) % (2 ^ m / 2) < 2 ^ m / 2 := Nat.mod_lt _ hpos
     have hdiv : i.val * n₁ + (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) =
         (i.val * n₁ / (2 ^ m / 2) + 1) * (2 ^ m / 2) := by
       have := Nat.div_add_mod (i.val * n₁) (2 ^ m / 2)
-      rw [add_mul, one_mul, mul_comm (i.val * n₁ / (2 ^ m / 2))]; omega
+      rw [add_mul, one_mul, mul_comm (i.val * n₁ / (2 ^ m / 2))]
+      omega
     rw [← Nat.add_assoc, Nat.add_assoc col.val, hdiv, Nat.add_mul_mod_self_right,
       Nat.mod_eq_of_lt col.isLt]
   rw [bsgsPoly, map_sum, Finset.sum_apply, Finset.sum_apply]
@@ -621,8 +664,8 @@ theorem batchEquiv_bsgsPoly {m t n₁ n₂ : ℕ} [Fact t.Prime] (hm : 1 ≤ m) 
     ← Fintype.sum_prod_type']
   have heq : (∑ p : Fin n₂ × Fin n₁,
         M row col (rotCol (p.1.val * n₁ + p.2.val) col) *
-          batchEquiv hm ζ hprim a row (rotCol (p.1.val * n₁ + p.2.val) col)) =
-      ∑ k : Fin (2 ^ m / 2), M row col (col + k) * batchEquiv hm ζ hprim a row (col + k) := by
+          e a row (rotCol (p.1.val * n₁ + p.2.val) col)) =
+      ∑ k : Fin (2 ^ m / 2), M row col (col + k) * e a row (col + k) := by
     refine Fintype.sum_equiv (finProdFinEquiv.trans (finCongr hn)) _ _ fun p => ?_
     have hcol : rotCol (p.1.val * n₁ + p.2.val) col =
         col + (finProdFinEquiv.trans (finCongr hn)) p := by
@@ -633,6 +676,54 @@ theorem batchEquiv_bsgsPoly {m t n₁ n₂ : ℕ} [Fact t.Prime] (hm : 1 ≤ m) 
     rw [hcol]
   rw [heq, Matrix.mulVec, dotProduct]
   exact Fintype.sum_equiv (Equiv.addLeft col) _ _ fun _ => rfl
+
+/-- Plaintext full-linear BSGS diagonal sum over `ZMod q` evaluates the `2 × 2` block
+`Matrix.mulVec` for any `RingEquiv` satisfying `τ_{5 ^ r}` and `τ_{2 * 2 ^ m - 1}` equivariance
+whenever `n₂ * n₁ = 2 ^ m / 2`. -/
+theorem equiv_fullLinear_poly {m q n₁ n₂ : ℕ}
+    (e : Negacyclic (ZMod q) (2 ^ m) ≃+* (Fin 2 → Fin (2 ^ m / 2) → ZMod q))
+    (he_rot : ∀ (r : ℕ) (a : Negacyclic (ZMod q) (2 ^ m)) (row : Fin 2) (col : Fin (2 ^ m / 2)),
+      e (galoisAutomorph (5 ^ r) (Odd.pow odd_five) a) row col = e a row (rotCol r col))
+    (he_swap : ∀ (a : Negacyclic (ZMod q) (2 ^ m)) (row : Fin 2) (col : Fin (2 ^ m / 2)),
+      e (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) a) row col =
+        e a row.rev col)
+    (hn : n₂ * n₁ = 2 ^ m / 2)
+    (M : Fin 2 → Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod q))
+    (diagSame diagCross : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m))
+    (hSame_mod : ∀ i j, castPoly (q := q) (diagSame i j) = e.symm fun r c =>
+      M r r (rotCol (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) c) (rotCol j.val c))
+    (hCross_mod : ∀ i j, castPoly (q := q) (diagCross i j) = e.symm fun r c =>
+      M r r.rev (rotCol (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) c) (rotCol j.val c))
+    (p : Negacyclic ℤ (2 ^ m)) (u : Fin 2 → Fin (2 ^ m / 2) → ZMod q)
+    (hp : castPoly (q := q) p = e.symm u)
+    (row : Fin 2) (col : Fin (2 ^ m / 2)) :
+    e (castPoly (q := q) (bsgsPoly diagSame p +
+        bsgsPoly diagCross (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) p)))
+        row col =
+      ∑ row' : Fin 2, (M row row').mulVec (u row') col := by
+  rw [map_add, castPoly, mapPoly_bsgsPoly, mapPoly_bsgsPoly, mapPoly_galoisAutomorph, hp,
+    map_add, Pi.add_apply, Pi.add_apply,
+    show (fun i j => mapPoly (Int.castRingHom (ZMod q)) (diagSame i j)) = fun i j =>
+      e.symm fun r c => M r r (rotCol (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) c) (rotCol j.val c)
+      from funext fun i => funext fun j => hSame_mod i j,
+    show (fun i j => mapPoly (Int.castRingHom (ZMod q)) (diagCross i j)) = fun i j =>
+      e.symm fun r c => M r r.rev (rotCol (2 ^ m / 2 - (i.val * n₁) % (2 ^ m / 2)) c)
+        (rotCol j.val c) from funext fun i => funext fun j => hCross_mod i j,
+    equiv_bsgsPoly e he_rot hn, equiv_bsgsPoly e he_rot hn]
+  simp only [he_swap, RingEquiv.apply_symm_apply]
+  fin_cases row <;> simp [Fin.sum_univ_two, Fin.rev, add_comm]
+
+/-- Plaintext BSGS diagonal sum evaluates rowwise `Matrix.mulVec` whenever
+`n₂ * n₁ = 2 ^ m / 2`. -/
+theorem batchEquiv_bsgsPoly {m t n₁ n₂ : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ : ZMod t)
+    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (hn : n₂ * n₁ = 2 ^ m / 2)
+    (M : Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod t))
+    (a : Negacyclic (ZMod t) (2 ^ m)) (row : Fin 2) (col : Fin (2 ^ m / 2)) :
+    batchEquiv hm ζ hprim
+        (bsgsPoly (fun (i : Fin n₂) (j : Fin n₁) => diagPoly hm ζ hprim n₁ i.val j.val M) a)
+        row col =
+      (M row).mulVec (fun c => batchEquiv hm ζ hprim a row c) col :=
+  equiv_bsgsPoly (batchEquiv hm ζ hprim) (batchEquiv_galois_five_pow hm ζ hprim) hn M a row col
 
 /-- Plaintext full-linear BSGS diagonal sum equals the `2 × 2` block `Matrix.mulVec` over
 `batchEquiv` slots when `n₂ * n₁ = 2 ^ m / 2`. -/
@@ -650,18 +741,100 @@ theorem batchEquiv_fullLinear_poly {m t n₁ n₂ : ℕ} [Fact t.Prime] (hm : 1 
     batchEquiv hm ζ hprim (castPoly (q := t) (bsgsPoly diagSame p +
         bsgsPoly diagCross (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) p)))
         row col =
-      ∑ row' : Fin 2, (M row row').mulVec (u row') col := by
-  rw [map_add, castPoly, mapPoly_bsgsPoly, mapPoly_bsgsPoly, mapPoly_galoisAutomorph, hp,
-    map_add, Pi.add_apply, Pi.add_apply,
-    show (fun i j => castPoly (q := t) (diagSame i j)) =
-      fun i j => diagPoly hm ζ hprim n₁ i.val j.val (fun r => M r r) from
-      funext fun i => funext fun j => hSame_mod i j,
-    show (fun i j => castPoly (q := t) (diagCross i j)) =
-      fun i j => diagPoly hm ζ hprim n₁ i.val j.val (fun r => M r r.rev) from
-      funext fun i => funext fun j => hCross_mod i j,
-    batchEquiv_bsgsPoly hm ζ hprim hn, batchEquiv_bsgsPoly hm ζ hprim hn]
-  simp only [batchEquiv_galois_swap, RingEquiv.apply_symm_apply]
-  fin_cases row <;> simp [Fin.sum_univ_two, Fin.rev, add_comm]
+      ∑ row' : Fin 2, (M row row').mulVec (u row') col :=
+  equiv_fullLinear_poly (batchEquiv hm ζ hprim) (batchEquiv_galois_five_pow hm ζ hprim)
+    (batchEquiv_galois_swap hm ζ hprim) hn M diagSame diagCross hSame_mod hCross_mod p u hp row col
+
+/-- Exact `2 × 2` block matrix over `ZMod t` mapping CRT slot vector `u` to the polynomial whose
+coefficients store `u ((slotIndexEquiv hm).symm r)`. -/
+@[expose] def slotToCoeffMat {m t : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ : ZMod t)
+    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) :
+    Fin 2 → Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod t) :=
+  fun row row' => Matrix.of fun col col' =>
+    batchEquiv hm ζ hprim (Negacyclic.negacyclicMonomial (slotIndex m row' col').val) row col
+
+/-- Exact `2 × 2` block matrix over `ZMod t` mapping CRT slots of `w` to the slot vector storing
+`w.coeffs (slotIndex m row col)` at slot `(row, col)`. -/
+@[expose] def coeffToSlotMat {m t : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ : ZMod t)
+    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) :
+    Fin 2 → Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod t) :=
+  fun row row' => Matrix.of fun col col' =>
+    ((batchEquiv hm ζ hprim).symm fun r c => if r = row' ∧ c = col' then 1 else 0).coeffs
+      (slotIndex m row col)
+
+/-- Applying `slotToCoeffMat` to slot vector `u` yields the CRT slots of the polynomial whose
+`r`-th coefficient is `u ((slotIndexEquiv hm).symm r)`. -/
+theorem slotToCoeffMat_mulVec {m t : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ : ZMod t)
+    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (u : Fin 2 → Fin (2 ^ m / 2) → ZMod t)
+    (row : Fin 2) (col : Fin (2 ^ m / 2)) :
+    ∑ row' : Fin 2, (slotToCoeffMat hm ζ hprim row row').mulVec (u row') col =
+      batchEquiv hm ζ hprim
+        (Negacyclic.ofCoeffs fun r =>
+          u ((slotIndexEquiv hm).symm r).1 ((slotIndexEquiv hm).symm r).2) row col := by
+  let p : Negacyclic (ZMod t) (2 ^ m) :=
+    Negacyclic.ofCoeffs fun r => u ((slotIndexEquiv hm).symm r).1 ((slotIndexEquiv hm).symm r).2
+  have hp_sum : p = ∑ r : Fin (2 ^ m), p.coeffs r • Negacyclic.negacyclicMonomial r.val :=
+    Negacyclic.eq_sum_coeffs_smul_negacyclicMonomial p
+  have hp : p = ∑ r : Fin 2, ∑ c : Fin (2 ^ m / 2),
+      u r c • Negacyclic.negacyclicMonomial (slotIndex m r c).val := by
+    rw [hp_sum, ← Fintype.sum_prod_type']
+    refine (Fintype.sum_equiv (slotIndexEquiv hm) _ _ fun rc => ?_).symm
+    simp only [p, slotIndexEquiv_apply]
+    rw [← slotIndexEquiv_apply hm rc, Equiv.symm_apply_apply]
+  change (∑ row' : Fin 2, (slotToCoeffMat hm ζ hprim row row').mulVec (u row') col) =
+    batchEquiv hm ζ hprim p row col
+  rw [hp, map_sum]
+  simp only [Finset.sum_apply, map_sum, Matrix.mulVec, dotProduct, slotToCoeffMat,
+    Matrix.of_apply]
+  refine Finset.sum_congr rfl fun row' _ => Finset.sum_congr rfl fun col' _ => ?_
+  have hsmul (a : ZMod t) (q : Negacyclic (ZMod t) (2 ^ m)) :
+      batchEquiv hm ζ hprim (a • q) row col = batchEquiv hm ζ hprim q row col * a := by
+    rw [Algebra.smul_def, map_mul, mul_comm]
+    simp [Algebra.algebraMap_eq_smul_one]
+  exact (hsmul (u row' col') (Negacyclic.negacyclicMonomial (slotIndex m row' col').val)).symm
+
+/-- Applying `coeffToSlotMat` to the CRT slots of `w` extracts `w.coeffs (slotIndex m row col)`
+at slot `(row, col)`. -/
+theorem coeffToSlotMat_mulVec {m t : ℕ} [Fact t.Prime] (hm : 1 ≤ m) (ζ : ZMod t)
+    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (w : Negacyclic (ZMod t) (2 ^ m))
+    (row : Fin 2) (col : Fin (2 ^ m / 2)) :
+    ∑ row' : Fin 2,
+      (coeffToSlotMat hm ζ hprim row row').mulVec (batchEquiv hm ζ hprim w row') col =
+      w.coeffs (slotIndex m row col) := by
+  let e : Fin 2 → Fin (2 ^ m / 2) → (Fin 2 → Fin (2 ^ m / 2) → ZMod t) :=
+    fun row' col' r c => if r = row' ∧ c = col' then 1 else 0
+  have hdecomp : batchEquiv hm ζ hprim w =
+      ∑ row' : Fin 2, ∑ col' : Fin (2 ^ m / 2),
+        batchEquiv hm ζ hprim w row' col' • e row' col' := by
+    funext r c
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, e]
+    rw [Finset.sum_eq_single r]
+    · rw [Finset.sum_eq_single c]
+      · simp
+      · intro c' _ hc'
+        simp [hc'.symm]
+      · intro h
+        exact absurd (Finset.mem_univ c) h
+    · intro r' _ hr'
+      exact Finset.sum_eq_zero fun _ _ => by simp [hr'.symm]
+    · intro h
+      exact absurd (Finset.mem_univ r) h
+  have hw : w = ∑ row' : Fin 2, ∑ col' : Fin (2 ^ m / 2),
+      batchEquiv hm ζ hprim w row' col' • (batchEquiv hm ζ hprim).symm (e row' col') := by
+    apply (batchEquiv hm ζ hprim).injective
+    rw [map_sum]
+    conv_lhs => rw [hdecomp]
+    refine Finset.sum_congr rfl fun row' _ => ?_
+    rw [map_sum]
+    refine Finset.sum_congr rfl fun col' _ => ?_
+    funext r c
+    symm
+    rw [Algebra.smul_def, map_mul, RingEquiv.apply_symm_apply]
+    simp [Algebra.algebraMap_eq_smul_one]
+  conv_rhs => rw [hw]
+  simp only [Negacyclic.coeffs_sum, Negacyclic.coeffs_smul, Finset.sum_apply, Pi.smul_apply,
+    smul_eq_mul, Matrix.mulVec, dotProduct, coeffToSlotMat, Matrix.of_apply, e]
+  refine Finset.sum_congr rfl fun row' _ => Finset.sum_congr rfl fun col' _ => mul_comm _ _
 
 /-! ### BFV and BGV Slotwise Decryption Correctness -/
 
@@ -1134,5 +1307,55 @@ private example :
       (2 ^ 24 % 17) * (2 * (2 * 2 * 2 ^ 3 * 8 * (17 - 1)))) < 2 ^ 24 := by
   unfold bsgsKsFactor
   decide
+
+/-- Rewrites an unshifted BFV encryption phase as a shifted encryption of `u + δu` in `batchEquiv`
+slot coordinates, tracking the `q % t` wrap-around error term. -/
+theorem batchEquiv_bfv_shift_phase_eq {m t q B_v : ℕ} [Fact t.Prime] (hm : 1 ≤ m) {ζ : ZMod t}
+    (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (s a_in : Negacyclic (ZMod q) (2 ^ m))
+    (v_in : Negacyclic ℤ (2 ^ m)) (u δu : Fin 2 → Fin (2 ^ m / 2) → ZMod t)
+    (hv : ∀ idx, |(v_in - (BFV.delta q t : ℤ) •
+      BFV.plainLift ((batchEquiv hm ζ hprim).symm δu)).coeffs idx| ≤ (B_v : ℤ)) :
+    let m1 := (batchEquiv hm ζ hprim).symm u
+    let m2 := (batchEquiv hm ζ hprim).symm δu
+    let v0 := v_in - (BFV.delta q t : ℤ) • BFV.plainLift m2
+    let vEff := v0 - ((q % t : ℕ) : ℤ) • BFV.addWrap m1 m2
+    (BFV.encrypt t s a_in v_in m1).phase s =
+      castPoly ((BFV.delta q t : ℤ) • BFV.plainLift ((batchEquiv hm ζ hprim).symm (u + δu)) + vEff)
+      ∧ ∀ idx, |vEff.coeffs idx| ≤ ((B_v + q % t : ℕ) : ℤ) := by
+  intro m1 m2 v0 vEff
+  obtain ⟨hph, hv_eff⟩ := BFV.phase_encrypt_add_shift (q := q) s a_in v0 hv m1 m2
+  rw [sub_add_cancel, ← map_add] at hph
+  exact ⟨hph, hv_eff⟩
+
+/-- Rewrites a BGV modulus-shifted plaintext representative into `batchEquiv` slot coordinates. -/
+theorem batchEquiv_bgv_shift_mu {m t q : ℕ} [Fact t.Prime] (hm : 1 ≤ m)
+    {ζ : ZMod t} (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m))
+    (u : Fin 2 → Fin (2 ^ m / 2) → ZMod t) (v : Negacyclic ℤ (2 ^ m))
+    (hmod : castPoly (q := t) v = (batchEquiv hm ζ hprim).symm u - (q : ZMod t) • castPoly 1) :
+    castPoly (q := t) v = (batchEquiv hm ζ hprim).symm (u - fun _ _ => (q : ZMod t)) := by
+  have hq : (batchEquiv hm ζ hprim).symm (fun _ _ => (q : ZMod t)) =
+      (q : ZMod t) • (1 : Negacyclic (ZMod t) (2 ^ m)) := by
+    change (batchEquiv hm ζ hprim).symm (q : Fin 2 → Fin (2 ^ m / 2) → ZMod t) = _
+    rw [map_natCast, Nat.cast_smul_eq_nsmul (ZMod t) q, nsmul_eq_mul, mul_one]
+  simpa only [map_one, map_sub, hq] using hmod
+
+/-- Under `Nat.Coprime t q`, subtracting `q` across all slots shifts the matrix image. -/
+theorem bsgs_bgv_shift_ne {m t q : ℕ} (hcop_tq : Nat.Coprime t q)
+    (M : Fin 2 → Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) (ZMod t))
+    (u : Fin 2 → Fin (2 ^ m / 2) → ZMod t)
+    (hM : ∃ row col, (M row).mulVec (fun _ => (1 : ZMod t)) col ≠ 0) : (fun row => (M row).mulVec
+        (((u - fun _ _ => (q : ZMod t)) : Fin 2 → Fin (2 ^ m / 2) → ZMod t) row)) ≠
+      (fun row => (M row).mulVec (u row)) := by
+  obtain ⟨row, col, hne⟩ := hM
+  have hunit : IsUnit (q : ZMod t) := by
+    simpa only [ZMod.coe_unitOfCoprime] using (ZMod.unitOfCoprime q hcop_tq.symm).isUnit
+  intro heq
+  have h := congrFun (congrFun heq row) col
+  have hsc : (fun _ : Fin (2 ^ m / 2) => (q : ZMod t)) = (q : ZMod t) • (fun _ => (1 : ZMod t)) :=
+    funext fun _ => by simp
+  change ((M row).mulVec (u row - fun _ => (q : ZMod t))) col = ((M row).mulVec (u row)) col at h
+  rw [Matrix.mulVec_sub, Pi.sub_apply, hsc, Matrix.mulVec_smul, Pi.smul_apply, smul_eq_mul,
+    sub_eq_self] at h
+  exact hne (hunit.mul_right_eq_zero.mp h)
 
 end Cslib.Crypto.RLWE.SlotBatching

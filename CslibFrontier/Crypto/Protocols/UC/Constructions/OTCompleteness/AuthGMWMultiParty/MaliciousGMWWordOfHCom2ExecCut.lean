@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWWordOfHCom2
-import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 
 /-!
 # Execution-Capped Emulation for `n`-Party Malicious GMW over `(fHCom2Word, fHComMulWord)`
@@ -33,7 +32,7 @@ untruncated executions have uniform strict-PPT output laws (#1212).
   strict-PPT simulator.
 * **Real `ProtocolCap`.** The hybrid subroutines `fHCom2Word` and `fHComMulWord` have replies that
   grow with their state, so `execCap_maliciousGMWWordProtocolOfHCom2_of_cost` transports the
-  request-cost bound (via `hasPolyRequestCost_absorbAdversary`) through any
+  request-cost bound (via `execCap_sfeProtocol_of_cost`) through any
   `AdversaryRequestCostBounded` adversary (in particular, any `SteadyAdversaryAdmissible` one).
 
 Where `maliciousGMWAuthExecCutSource` asks for a global bound on the replies of the adversary,
@@ -52,7 +51,7 @@ interactive Turing machine UC [Canetti2020] is claimed. The remaining restrictio
 * **Synchronous barriers and implicit broadcast (#1212):** the protocol is the one of the
   `_of_syncBarrier` theorems, with the monolithic `finalizeWire` and `abort` steps and the shared
   public transcript of `authGMWHybridWord`, and with the implicit authenticated broadcast and
-  unconditional synchronous abort of `multiHComHybridWord`. The module docstring of
+  `Cset.Nonempty`-gated synchronous abort of `multiHComHybridWord`. The module docstring of
   `AuthGMWMultiParty.MaliciousGMWWordOfHCom2` lists these stand-ins.
 * **Hybrid model (#1212):** the pairwise `fHCom2Word` and `fHComMulWord` sessions are ideal
   functionalities, not realizations of them.
@@ -130,11 +129,8 @@ theorem execCap_maliciousGMWWordProtocolOfHCom2_of_cost (n wIn wOut : ℕ) [NeZe
         (WordInterface.exec (sfePartyPort n wIn wOut) control).requestCost (Z κ z) (B (κ, z))) :
     Computational.ExecCap (sfePartyPort n wIn wOut) (maliciousGMWWordOfHCom2NetPort n) control
       (maliciousGMWWordProtocolOfHCom2 n wIn wOut C) A Cset Z :=
-  ⟨(hA.liftAdversary (party := sfePartyPort n wIn wOut)).replyCapOn_of_cost Cset Z hcost,
-    ((maliciousGMWWordProtocolOfHCom2_isPPT_of_fixedFinite n wIn wOut C).corruptRouter
-      (WordPort.computable_partyIndex (sfeInputPort wIn wOut))).replyCapOn_of_cost Cset _
-      (hasPolyRequestCost_absorbAdversary (sfePartyPort n wIn wOut)
-        (maliciousGMWWordOfHCom2RealNetPort n wIn wOut) control hcostA Cset Z hcost)⟩
+  execCap_sfeProtocol_of_cost n wIn wOut
+    (maliciousGMWWordProtocolOfHCom2_isPPT_of_fixedFinite n wIn wOut C) hA hcostA Cset Z hcost
 
 /-! ### Emulation into the execution-capped target -/
 

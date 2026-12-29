@@ -28,6 +28,7 @@ register_result "odonnell-km-circuits" where
     Cslib.MachineLearning.UniformLearning.kmCode_learns_depth,
     Cslib.MachineLearning.UniformLearning.kmCode_learns_junta
   ]
+  review := .recorded
   scope := "The membership-query machine takes unary dimension, class bound and inverse \
     accuracy. It computes the search parameter and sample count, reuses the same triples \
     for search and estimation and emits signed parity instructions for a strict-majority \

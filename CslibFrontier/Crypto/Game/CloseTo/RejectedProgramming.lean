@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 public import CslibFrontier.Languages.Probabilistic.QueryCount
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Erasing writes at rejected random-oracle programming trials
@@ -40,17 +40,6 @@ private noncomputable def runJoint (dist : (q : Q) → PMF (Coins q))
   μ.bind fun x => ((interpret (m := StateT S PMF)
     (fun q st => (dist q).map fun r => step q r st) program).run (init x)).map (fun p => (x, p.1))
 
-private theorem runJoint_query (dist : (q : Q) → PMF (Coins q))
-    (step : (q : Q) → Coins q → S → spec q × S)
-    (μ : PMF Ω) (init : Ω → S) (q : Q) (cont : spec q → OracleComp spec α) :
-    runJoint dist step μ init (query q >>= cont) =
-      (dist q).bind fun r => μ.bind fun x =>
-        ((interpret (m := StateT S PMF) (fun q st => (dist q).map fun r => step q r st)
-          (cont (step q r (init x)).1)).run (step q r (init x)).2).map (fun p => (x, p.1)) := by
-  simp only [runJoint, interp_norm, pmf_norm]
-  simp only [StateT.run, pmf_norm]
-  rw [PMF.bind_comm μ]
-
 private theorem runJoint_perturb (dist : (q : Q) → PMF (Coins q))
     (step : (q : Q) → Coins q → S → spec q × S) (readAt : Q → Option Key)
     (R : Key → S → S → Prop) (hrefl : ∀ k s, R k s s)
@@ -64,30 +53,33 @@ private theorem runJoint_perturb (dist : (q : Q) → PMF (Coins q))
       (H * δ) := by
   classical
   induction h generalizing alt base with
-  | pure a n =>
-    simp only [runJoint, interp_norm, pmf_norm]
-    exact (CloseTo.refl _).mono zero_le
+  | pure a n => simpa only [runJoint, interp_norm, rhl_inline] using (CloseTo.refl _).mono zero_le
   | liftBind q cont n hcont ih =>
-    rw [runJoint_query, runJoint_query]
+    simp only [runJoint, interp_norm, PMF.monad_bind_eq_bind]
+    simp only [StateT.run, rhl_inline]
+    rhl_swap left a to_front
+    rhl_swap right a to_front
     refine CloseTo.bind_right (dist q) fun r _ => ?_
     let bad : Set Ω := {x | readAt q = some (addr x)}
     let changeState := fun x => if x ∈ bad then (step q r base).2 else (step q r (alt x)).2
     have hrel' (x) : R (addr x) (changeState x) (step q r base).2 := by
-      by_cases hx : x ∈ bad <;> simp only [changeState, hx, ↓reduceIte]
-      · exact hrefl _ _
-      · exact (hstep (addr x) q r _ _ hx (hrel x)).2
+      by_cases hx : x ∈ bad
+      · simpa only [changeState, hx, ↓reduceIte] using hrefl (addr x) (step q r base).2
+      · simpa only [changeState, hx, ↓reduceIte] using (hstep (addr x) q r _ _ hx (hrel x)).2
     refine (CloseTo.trans (ε := μ.toOuterMeasure bad) ?_
       (ih (step q r base).1 changeState (step q r base).2 hrel')).mono ?_
     · exact Interactive.CloseTo.bind_of_eq_on μ _ _ bad fun x _ hx => by
-        simp only [changeState, hx, ↓reduceIte, (hstep (addr x) q r _ _ hx (hrel x)).1]
+        simp only [StateT.run, changeState, hx, ↓reduceIte, (hstep (addr x) q r _ _ hx (hrel x)).1]
     · have hbad : μ.toOuterMeasure bad ≤ ((readAt q).isSome.toNat : ℕ) * δ := by
         cases he : readAt q with
         | none =>
-          simp [bad, he]
+          simp only [bad, he, reduceCtorEq, Set.ofPred_false, MeasureTheory.measure_empty, zero_le]
         | some k =>
-          have hb : bad = addr ⁻¹' {k} := Set.ext fun _ => by simp [bad, he, eq_comm]
-          rw [hb, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
-          simpa using hδ k
+          rw [show bad = addr ⁻¹' {k} from Set.ext fun _ =>
+            ⟨fun h => (Option.some.inj (he.symm.trans h)).symm,
+              fun h => he.trans (congrArg some h.symm)⟩,
+            ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
+          simpa only [Option.isSome_some, Bool.toNat_true, Nat.cast_one, one_mul] using hδ k
       simpa only [Nat.cast_add, add_mul, add_comm] using add_le_add_right hbad (n * δ)
 
 
@@ -119,8 +111,8 @@ private theorem output_query (μ : PMF Ω) (step : (q : Q) → Ω → S → spec
     (q : Q) (cont : spec q → OracleComp spec α) (s : S) :
     output μ step (query q >>= cont) s =
       μ.bind fun r => output μ step (cont (step q r s).1) (step q r s).2 := by
-  simp only [output, interp_norm, pmf_norm]
-  simp only [StateT.run, pmf_norm]
+  simp only [output, interp_norm, rhl_inline]
+  simp only [StateT.run, rhl_inline]
 
 private def off (k : Key) (s t : List (Key × Value)) : Prop :=
   ∀ j, j ≠ k → s.lookup j = t.lookup j
@@ -159,17 +151,17 @@ private theorem erase_here (μ : PMF Ω) (point : Msg → Ω → Key) (digest : 
       simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr h]
   let after : Ω × α → PMF α := fun (x, a) => if (reply m x).isSome then
     output μ sim (cont (reply m x)) ((point m x, digest x) :: st) else PMF.pure a
-  have hpost := hd.bind_left after
   have he (s : Ω → List (Key × Value)) :
       (runJoint (fun _ => μ) sim μ s (cont none)).bind after =
         μ.bind fun x => if (reply m x).isSome then
           output μ sim (cont (reply m x)) ((point m x, digest x) :: st)
         else output μ sim (cont none) (s x) := by
-    simp only [runJoint, pmf_norm]
+    simp only [runJoint, rhl_inline]
     congr 1 with x : 1
-    cases e : reply m x <;> simp [after, e, output, PMF.map, Function.comp_def]
-  rw [he, he] at hpost
-  convert hpost using 1 <;> congr 1 with x : 1 <;> cases reply m x <;> simp [sim]
+    cases e : reply m x <;> simp only [after, e, output, Option.isSome_none, Option.isSome_some,
+      Bool.false_eq_true, ↓reduceIte, PMF.bind_const, PMF.map, Function.comp_def]
+  convert (he _ ▸ he _ ▸ hd.bind_left after) using 1 <;> congr 1 with x : 1 <;> cases reply m x <;>
+    simp only [sim, Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte]
 
 /-- Erasing the writes of rejected trials changes the visible result of a program with at most
 `T` trials and `H` direct reads by at most `T H δ`. Here `δ` bounds the largest atom of each
@@ -193,9 +185,7 @@ theorem closeTo_eraseRejectedTrialWrites (μ : PMF Ω) (point : Msg → Ω → K
     (output μ (programmedTrialStep false point digest reply) program st) _
   classical
   induction hs generalizing st with
-  | pure a n =>
-    simp only [output, interp_norm, pmf_norm]
-    exact (CloseTo.refl _).mono zero_le
+  | pure a n => simpa only [output, interp_norm, rhl_inline] using (CloseTo.refl _).mono zero_le
   | liftBind q cont n _ ih =>
     have ht (a) := ((IsCostBounded.liftBind_iff.mp hh).2 a).mono (Nat.sub_le _ _)
     rw [output_query, output_query]

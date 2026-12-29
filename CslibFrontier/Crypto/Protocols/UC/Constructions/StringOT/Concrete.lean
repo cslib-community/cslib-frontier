@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Concrete UC Bounds, Composition, Completeness, and Boundaries for String OT
@@ -482,22 +482,26 @@ theorem not_ucWithinCalls_stringOTHonestTest (len : ℕ → ℕ) (msgs : OTMessa
       (.inr (.inl (.cipher none))))).2 (.inr (.inl .ack)))).1
   omega
 
-/-- Honest-run completeness non-vacuity on `stringOTProtocol len`: success probability is `1`. -/
+/-- Honest-run completeness non-vacuity on `stringOTProtocol len`: success probability is `1`
+when sender `0` submits `len κ`-bit messages. -/
 theorem succProbability_stringOTHonestTest_real_eq_one (len : ℕ → ℕ)
-    (msgs : OTMessages (List Bool)) (b : Bool) (z : List Bool) (κ : ℕ) :
+    (msgs : OTMessages (List Bool)) (b : Bool) (z : List Bool) (κ : ℕ)
+    (hm₀ : msgs.m₀.length = len κ) (hm₁ : msgs.m₁.length = len κ) :
     Game.succProbability (ucDummyGame (stringOTProtocol len)
       (stringOTHonestTest len msgs b z) κ) = 1 :=
-  Game.succProbability_eq_one_iff.mpr (eval_exec_stringOTHonestEnv len msgs b κ z)
+  Game.succProbability_eq_one_iff.mpr (eval_exec_stringOTHonestEnv len msgs b κ z hm₀ hm₁)
 
 /-- Honest-run completeness non-vacuity on ideal `(fotFixedLen len, stringOTSim len)`: success
-probability is `1`. -/
+probability is `1` when sender `0` submits `len κ`-bit messages. -/
 theorem succProbability_stringOTHonestTest_ideal_eq_one (len : ℕ → ℕ)
-    (msgs : OTMessages (List Bool)) (b : Bool) (z : List Bool) (κ : ℕ) :
+    (msgs : OTMessages (List Bool)) (b : Bool) (z : List Bool) (κ : ℕ)
+    (hm₀ : msgs.m₀.length = len κ) (hm₁ : msgs.m₁.length = len κ) :
     Game.succProbability (ucGame (fotFixedLen len).toProtocol (stringOTSim len)
       (stringOTHonestTest len msgs b z) κ) = 1 :=
   Game.succProbability_eq_one_iff.mpr
     ((eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (Or.inr (Finset.notMem_empty 1))
-      (stringOTHonestEnv len msgs b) κ z).symm.trans (eval_exec_stringOTHonestEnv len msgs b κ z))
+      (stringOTHonestEnv len msgs b) κ z).symm.trans
+      (eval_exec_stringOTHonestEnv len msgs b κ z hm₀ hm₁))
 
 /-! ### 5. Corrupted-receiver (`C = {1}`) zero-error impossibility -/
 
@@ -646,7 +650,7 @@ private def disjointCipherOf (M : ℕ) (m0 m1 : Bool) (r0 r1 seed0 seed1 : List 
 private def disjointSenderState (M : ℕ) (m0 m1 : Bool) (r0 r1 seed0 seed1 : List Bool) :
     StringOTState :=
   { sender :=
-      { msgs := some (fitOTMessages 1 ⟨[m0], [m1]⟩)
+      { msgs := some ⟨[m0], [m1]⟩
         masks := some (r0, r1)
         sentCipher := some (disjointCipherOf M m0 m1 r0 r1 seed0 seed1) } }
 
@@ -668,13 +672,12 @@ private theorem realRun_stringOTDisjointPrefix {α : Type} (κ : ℕ)
     realRun_sample_bind, stringot_simps]
   exact pmf_bind2_congr fun m0 _ m1 _ => by
     rw [realRun_query_bind, realStep_party0_send_of_none (fun _ => 1) κ (by decide) ⟨[m0], [m1]⟩
-      rfl, show stringOTCount (fun _ => 1) κ = 3 * κ + 11 by grind]
+      rfl rfl rfl, show stringOTCount (fun _ => 1) κ = 3 * κ + 11 by grind]
     simp only [uniformList, stringot_simps]
     refine pmf_bind2_congr fun _ _ _ _ => ?_
     rw [realRun_query_bind, realStep_outer_readCipher_active (len := fun _ => 1) κ (by decide) rfl
       rfl rfl, one_mul, show stringOTHashInput (fun _ => 1) κ = 3 * κ + 9 by grind]
-    simp only [uniformList, stringot_simps, disjointCipherOf, disjointSenderState,
-      fitOTMessages_eq (l := 1) (msgs := ⟨[m0], [m1]⟩) rfl rfl, Fin.isValue]
+    simp only [uniformList, stringot_simps, disjointCipherOf, disjointSenderState, Fin.isValue]
 
 private theorem prob_uniformList_disjoint (M : ℕ) :
     ((uniformList M).bind fun s0 => (uniformList M).bind fun s1 =>
@@ -684,8 +687,7 @@ private theorem prob_uniformList_disjoint (M : ℕ) :
   trans ((PMF.uniformOfFintype (BitString M × BitString M)).map
       fun p => decide (∀ t : Fin M, ¬ (p.1 t = true ∧ p.2 t = true))) true
   · exact congrArg (fun μ : PMF Bool => μ true) <| by
-      rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
-      simp only [uniformList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+      simp only [← PMF.uniformOfFintype_prod, uniformList, PMF.map, rhl_inline]
       exact pmf_bind2_congr fun p0 _ p1 _ => congrArg PMF.pure <| decide_eq_decide.mpr <| by
         simp only [List.length_ofFn, true_and, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
           Fin.isLt, ↓reduceDIte, Option.getD_some, Fin.eta]
@@ -961,7 +963,7 @@ private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool) (S : Idea
     bind_map_left, map_bind, Machine.closeEval_runFrom_bind (M := F),
     show F.runFrom (queryParty 0 (.send ⟨[m0], [m1]⟩)) s0 = pure (none, s1) by
       uc_norm [corruptRouter_handle_inl_of_notMem _ _ (by decide : (0 : Fin 2) ∉ ({1} : Finset _)),
-        s0, s1, F, IdealFunctionality.toProtocol, fotFixedLen, fotFixedLenInput, fitOTMessages],
+        s0, s1, F, IdealFunctionality.toProtocol, fotFixedLen, fotFixedLenInput],
     Machine.closeEval_pure, PMF.pure_bind]
   dsimp only
   change (Machine.closeEval (F.runFrom _ _)).map Prod.fst = _
@@ -1017,7 +1019,7 @@ private lemma eval_fot_coin_swap {γ : Type} (κ kFin : ℕ) (ab : Bool)
     change evalFotPre _ _ _ _ (ProbOracleComp.sample (ProbComp.unifFin kFin) >>= _) = _
     uc_norm [evalFotPre, liftNet]
   simp only [evalFotAvg, hpre]
-  pmf_swap
+  rhl_swap left c to_front
 
 private lemma eval_fotSelectedView_guard {β : Type} (κ : ℕ) (ab b : Bool) (gd : β → Bool)
     (k : probOracleSpec IdealOTNetSpec (.inr (.inl (1, .choose b))) →
@@ -1040,13 +1042,12 @@ private lemma eval_fotSelectedView_guard {β : Type} (κ : ℕ) (ab b : Bool) (g
       (PMF.map_comp _ _ _).trans (PMF.map_const _ (gd a))).trans (by uc_norm [liftNet,
         PMF.bind_pure_comp])
   have hsel := succProb_otGuessGame_guard_of_select b view Prod.fst fun p => pure p.2
-  simp_rw [hgd_eq, ProbComp.eval_pure, PMF.pure_bind] at hsel
+  simp only [hgd_eq, rhl_inline] at hsel
   exact (congrArg (· true) (pmf_bind2_congr fun _ _ _ _ => by
-      simp only [view, bind_assoc, eval_fot_choose_step, eval_fotSelectedView_split [_],
-        PMF.bind_bind]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by simp [PMF.map])).le.trans <|
+      simp only [view, eval_fot_choose_step, eval_fotSelectedView_split [_], PMF.map,
+        rhl_inline])).le.trans <|
     hsel.trans (congrArg (fun μ => (1 / 2 : ℝ≥0∞) * μ true) (pmf_bind2_congr fun _ _ _ _ => by
-      simpa only [map_bind] using eval_fot_choose_step ..).symm).le
+      simpa only [map_bind, rhl_inline] using eval_fot_choose_step ..).symm).le
 
 private theorem ideal_preChoice_ratio {β : Type} (κ : ℕ) (ab : Bool)
     (subprog : ProbOracleComp IdealOTNetSpec β) (gd : β → Bool)
@@ -1065,13 +1066,12 @@ private theorem ideal_preChoice_ratio {β : Type} (κ : ℕ) (ab : Bool)
       simp [evalFotAvg, hgd, hf]
     · have havg1 : evalFotAvg κ ab (fun _ _ => pure true) true = 1 := by
         uc_norm [evalFotAvg, evalFotPre, liftNet]
-        simp
+        simp only [PMF.bind_const, PMF.pure_apply, ↓reduceIte]
       have hpre := ENNReal.coe_le_coe.mpr
         (succProb_preChoice_fot κ (fun x : Bool => [x]) ab (tail a) pure)
       simp only [ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat,
-        ← Game.succProbability_eq_iff_apply_true_eq.mp rfl, otGuessGame, ProbComp.eval_pure,
-        PMF.pure_bind] at hpre
-      simp only [pure_bind, hgd, Bool.true_and, map_pure, havg1, mul_one]
+        ← Game.succProbability_eq_iff_apply_true_eq.mp rfl, otGuessGame, rhl_inline] at hpre
+      simp only [rhl_inline, hgd, Bool.true_and, havg1, mul_one]
       dsimp only [evalFotAvg]
       refine le_trans (le_of_eq (congrArg (· true) (pmf_bind2_congr fun _ _ _ _ => ?_))) hpre
       uc_norm [evalFotPre, liftNet, PMF.bind_pure_comp]

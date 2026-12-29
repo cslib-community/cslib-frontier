@@ -21,6 +21,7 @@ finite state on a two-tape automaton whose relation is `{(aⁿ, aⁿ)}`: its int
 The same checks run for the storage type pushdown on a two-tape automaton whose relation is also
 `{(aⁿ, aⁿ)}` but which compares the lengths with its stack, and the pushdown emptiness procedure
 runs on a one-tape automaton that accepts nothing because it pops the empty stack.
+Also runs membership through emptiness and back (remark after Definition 9.1, p. 578).
 -/
 
 set_option linter.privateModule false
@@ -74,5 +75,18 @@ def popEmpty : (pushdown Unit).Automaton Unit Bool where
   trans := {⟨false, some (), some (none, true), some .pop, true⟩}
 
 #guard @decide _ (emptinessDeciderPushdown Unit popEmpty)
+
+/-! Membership from emptiness (remark after Definition 9.1, p. 578). -/
+
+#guard @decide _ (membershipDeciderOfEmptinessDecider emptinessDeciderFiniteState alternate
+  [(0, ()), (1, ())])
+
+#guard !@decide _ (membershipDeciderOfEmptinessDecider emptinessDeciderFiniteState alternate
+  [(0, ())])
+
+/-! Emptiness from membership, round trip. -/
+
+#guard !@decide _ (emptinessDeciderOfMembershipDecider
+  (membershipDeciderOfEmptinessDecider emptinessDeciderFiniteState) alternate)
 
 end CslibFrontierTests.StorageTypes

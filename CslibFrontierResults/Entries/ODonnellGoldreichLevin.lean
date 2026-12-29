@@ -30,9 +30,12 @@ register_result "odonnell-goldreich-levin" where
     Cslib.MachineLearning.UniformLearning.uniform_not_accurate_prefix_le,
     Cslib.MachineLearning.UniformLearning.listHeavy_failure_le
   ]
+  review := .recorded
   scope := "Given membership queries and τ > 0, encode the threshold by d = ⌈8/τ²⌉. \
     A native oracle machine, polynomial in the unary parameters n and d, \
     outputs a duplicate-free list including all masks of coefficient magnitude at least τ, \
     only masks of magnitude strictly above τ/2 and at most 4/τ² masks, except with probability \
     at most 1/10. It computes m = 44 d² (n+2), samples m independent \
-    triples, reuses them across all prefixes and caps the search even on bad samples."
+    triples, reuses them across all prefixes and caps the search even on bad samples. \
+    The underlying bucket search fails closed to the empty list on zero samples, zero \
+    capacity, or out-of-bounds split indices."

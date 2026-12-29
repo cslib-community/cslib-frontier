@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
-import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 
 /-!
@@ -128,11 +128,9 @@ theorem advantage_twoBlockAdversary [DecidableEq D] (E : Key → Equiv.Perm D)
       ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible ℓ) (twoBlockAdversary x y) false)
       ((Cipher.ecb E).oneTimeExperiment sampleKey (admissible ℓ) (twoBlockAdversary x y) true) =
       1 := by
-  have hval : admissible ℓ [x, x] [x, y] = true := by simp [admissible, hℓ]
-  have hconst (c : Bool) : (ProbComp.eval sampleKey).map (fun _ => c) = PMF.pure c :=
-    PMF.map_const _ _
-  simpa [Experiment.advantage, Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary,
-    Cipher.ecb, hval, hxy, hconst] using Game.advantage_pure_of_ne Bool.false_ne_true.symm
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm ?_ ?_ <;>
+    simp [Cipher.oneTimeExperiment, lrExperiment, twoBlockAdversary, Cipher.ecb, admissible,
+      hℓ, hxy]
 
 /-! ### Theorem 4.1 -/
 
@@ -172,23 +170,6 @@ theorem isQueryBounded_reduction (ℓ : ℕ) {σ : Type}
         (ProbOracleComp.IsQueryBounded.sample (A.guess p.2 c))
   · exact .pure _ ℓ
 
-/-- Against a fixed function `f`, the reduction draws the hidden bit, runs `A` on the challenge
-`m_b.map f`, and returns whether `A` guessed the bit. -/
-private theorem run_reduction (f : D → D) (ℓ : ℕ) {σ : Type}
-    (A : TwoStage Unit (MessagePair (List D)) (List D) Bool σ) :
-    (reduction ℓ A).run (fun x => pure (f x)) = do
-      let b ← ProbComp.uniform Bool
-      let p ← A.choose ()
-      if distinctAdmissible ℓ p.1.msg₀ p.1.msg₁ then
-        (· == b) <$> A.guess p.2 ((p.1.select b).map f)
-      else
-        return false == b := by
-  simp only [reduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
-  refine bind_congr fun b => bind_congr fun p => ?_
-  split_ifs
-  · simp [ProbOracleComp.run_mapM_query]
-  · rfl
-
 /-- The real block-cipher experiment of `ECB.reduction ℓ A` against a keyed permutation `E` is the
 bit-guessing form of the one-time experiment against `Cipher.ecb E`: when the reduction's oracle is
 `E k`, it plays the challenger of Attack Game 2.1 under the key `k` ([BonehShoup2023], p. 106, "it
@@ -199,10 +180,11 @@ private theorem eval_realExperiment_reduction {K : Type} [Fintype K] [Nonempty K
     ProbComp.eval (PRP.realExperiment E (reduction ℓ A)) =
       ProbComp.eval (Experiment.guessBit fun b =>
         (Cipher.ecb E).oneTimeExperiment (ProbComp.uniform K) (distinctAdmissible ℓ) A b) := by
-  simp only [PRP.realExperiment, PRF.realExperiment, run_reduction, Experiment.eval_guessBit,
-    Cipher.oneTimeExperiment, ProbComp.eval_uniform, eval_lrExperiment, pmf_norm]
-  pmf_swap with b k p
-  split_ifs <;> simp [Cipher.ecb]
+  simp only [PRP.realExperiment, PRF.realExperiment, reduction, Experiment.eval_guessBit,
+    Cipher.oneTimeExperiment, ProbComp.eval_uniform, eval_lrExperiment, rhl_inline]
+  rhl_swap left b to_front
+  refine congrArg _ (funext fun b => congrArg _ (funext fun k => congrArg _ (funext fun p => ?_)))
+  split_ifs <;> simp [Cipher.ecb, ProbOracleComp.run_mapM_query, rhl_inline]
 
 /-- Distinct blocks are sent by a uniform permutation to a list whose law depends only on its
 length: for two lists of the same length, each without repeated blocks, the images under a
@@ -219,14 +201,8 @@ private theorem map_uniform_perm_map_eq [Fintype D] {m₀ m₁ : List D} (h₀ :
     refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
     have := congrArg (· ⟨i, by simpa using hi₂⟩) hτ
     simpa [x, y, smul_apply] using this.symm
-  calc (PMF.uniformOfFintype (Equiv.Perm D)).map (fun π : Equiv.Perm D => m₀.map ⇑π)
-      = ((PMF.uniformOfFintype (Equiv.Perm D)).map (Equiv.mulRight τ)).map
-          (fun π : Equiv.Perm D => m₀.map ⇑π) := by rw [PMF.uniformOfFintype_map_equiv]
-    _ = (PMF.uniformOfFintype (Equiv.Perm D)).map (fun π : Equiv.Perm D => m₁.map ⇑π) := by
-      rw [PMF.map_comp, hm]
-      congr 1
-      funext π
-      simp [Function.comp_def]
+  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight τ)]
+  simp only [rhl_inline, hm, List.map_map, Equiv.coe_mulRight, Equiv.Perm.coe_mul]
 
 /-- **Theorem 4.1, equation (4.3)** ([BonehShoup2023], pp. 104–105): for the ECB cipher of a
 block cipher `E` over finite types, with challenge pairs restricted to sequences of at most `ℓ`
@@ -248,7 +224,8 @@ theorem advantage_eq_two_mul_prpAdvantage [Fintype Key] [Nonempty Key] [Fintype 
         (ProbComp.uniform (Equiv.Perm D)) (distinctAdmissible ℓ) A false) :=
     Cipher.eval_oneTimeExperiment_eq_of_ciphertextDist_eq _ _ _ (fun m₀ m₁ h => by
       simp only [distinctAdmissible, decide_eq_true_eq] at h
-      simpa [Cipher.ciphertextDist, Cipher.ecb, PMF.map, Function.comp_def] using
+      simpa only [Cipher.ciphertextDist, Cipher.ecb, ProbComp.eval_uniform, PMF.map,
+        rhl_inline] using
         map_uniform_perm_map_eq h.2.2.1 h.2.2.2 h.1) A b false
   have hideal : ProbComp.eval (PRP.idealExperiment (reduction ℓ A)) =
       PMF.uniformOfFintype Bool := by

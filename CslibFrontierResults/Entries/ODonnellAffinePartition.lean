@@ -37,6 +37,7 @@ register_result "odonnell-affine-partitions" where
     Cslib.BitString.SubcubePartition.IsPartition.exists_affinePartition,
     Cslib.MachineLearning.UniformLearning.kmCode_learns_affinePartition
   ]
+  review := .recorded
   scope := "Ordinary trees test independent coordinate rows. Linear tests give a partition \
     of size at most the leaf count and codimension at most the depth, even for dependent rows. \
     Subcube partitions fix coordinates. For s affine cells of codimension at most k the \

@@ -18,7 +18,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Root
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreePrePass.Base
 import CslibFrontier.Foundations.Data.Finset.Update
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Pass-3 Level-1 Root Kernels for Subtree Rebuilding
@@ -64,6 +64,9 @@ bounds `U ≤ 2 ^ w` and `V ≤ 2 ^ w`, each certified with `RealizesBounded .ex
 
 ## Main results
 
+* `SubtreeRebuild.rootBTree_span_eq`, `SubtreeRebuild.exists_root_storageTable`: global-offset
+  alignment of root `u₁`'s `.btree` span, and abstract `StorageTable` construction from injective
+  dense root keys, bounded quotients, and bounded pool values.
 * `SubtreeRebuild.realizesBounded_rootPoolPreAlloc`, `SubtreeRebuild.rootPoolPreAlloc_spec`:
   `RealizesBounded .exact` and `Memory.FramedTriple` (`cost ≤ 2 + (46 * slabSize + 50) * k`,
   amortized `+ 2 + 204 * k`) for `rootPoolPreAllocGenProg`.
@@ -111,70 +114,8 @@ private abbrev p3r_reg (h : ValidRegime U V n R p_min q_min p_max q_max) (w base
   Set.Ico (canonicalTreeLayout h w base).fe.streamBase
     ((canonicalTreeLayout h w base).fe.streamBase + packedWords (layoutTotalBits h) 1 w)
 
-private theorem p3r_span_cb (h : ValidRegime U V n R p_min q_min p_max q_max)
-    {G : StoreFootprint CoreRegion} {o : ℕ}
-    (hcb : ∀ (r : CoreRegion) {a b : ℕ},
-      coreStreamCut h r.toFin.val ≤ a → b ≤ coreStreamCut h (r.toFin.val + 1) →
-      (∀ j, a ≤ coreStreamCut h r.toFin.val + j →
-        coreStreamCut h r.toFin.val + j < b → j ∈ G.bits r) →
-      o + 1 ≤ a ∨ b ≤ o)
-    (p : BitSpan CoreRegion)
-    (hfit : coreStreamCut h p.port.toFin.val + p.off + p.len ≤
-      coreStreamCut h (p.port.toFin.val + 1))
-    (hsub : ∀ j ∈ p.bits, j ∈ G.bits p.port) :
-    o + 1 ≤ coreStreamCut h p.port.toFin.val + p.off ∨
-      coreStreamCut h p.port.toFin.val + p.off + p.len ≤ o :=
-  hcb p.port (Nat.le_add_right _ _) hfit fun j h1 h2 => hsub j ⟨by omega, by omega⟩
-
-private theorem p3r_rootPool_mod {w base : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (G : StoreFootprint CoreRegion)
-    {s s' : Memory.State} (hmod : Memory.Modifies (p3r_reg h w base) s s')
-    (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hK1 : 1 ≤ (canonicalTreeLayout h w base).fe.slabSize)
-    (hdir_in : ∀ j, j ∈ G.bits .rootPoolDir)
-    (hval_in : ∀ j ∈ (rootPoolValSpan h).bits, j ∈ G.bits .valStore)
-    (hdisj : let pe := rootPoolEnv (canonicalTreeLayout h w base).fe
-      ∀ off width,
-        (off + width ≤ pe.dirBitOff ∨
-          (pe.dirBitOff + poolDirBits pe ≤ off ∧ off + width ≤ pe.valPoolBitOff) ∨
-          pe.valPoolBitOff + poolValBits pe ≤ off) →
-        readBitsAt pe.streamBase off width w s'.mem =
-          readBitsAt pe.streamBase off width w s.mem) :
-    ModifiesStore ⟨G.bits, ∅⟩ (coreView h w base s.mem) (coreView h w base s'.mem) := by
-  let P := canonicalSchedule h
-  let fe := (canonicalTreeLayout h w base).fe
-  let fe0 := canonicalRootForestEnv h 0 0 (forestBitOffOf P)
-  have hvp_eq := rootPoolVal_add_eq h
-  obtain ⟨_, hpl, hsl⟩ := valStore_subregion_le h
-  have hvp_fit : coreStreamCut h (rootPoolValSpan h).port.toFin.val +
-      (rootPoolValSpan h).off + (rootPoolValSpan h).len ≤
-      coreStreamCut h ((rootPoolValSpan h).port.toFin.val + 1) := by
-    change rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ layoutTotalBits h - 1
-    dsimp only [fe0, P] at hvp_eq ⊢
-    omega
-  have hpo : (rootPoolEnv fe).dirBitOff = rootPoolOff fe0 := rfl
-  have hpv : (rootPoolEnv fe).valPoolBitOff = rootPoolValOff fe0 := rfl
-  have hpend : (rootPoolEnv fe).valPoolBitOff + poolValBits (rootPoolEnv fe) =
-      rootPoolValOff fe0 + P.rootValPoolCap * Nat.clog 2 P.valBound := rfl
-  have hdb : (rootPoolEnv fe).dirBitOff + poolDirBits (rootPoolEnv fe) = rootPoolValOff fe0 := by
-    change rootPoolOff fe + poolDirFields (rootPoolEnv fe) * fe.ptrBits = rootPoolValOff fe0
-    rw [poolDirFields_rootPoolEnv hK1]
-    rfl
-  refine coreModifies_of_stream_bits h G hmod hfr fun o _ hcb => ?_
-  have hd : o + 1 ≤ rootPoolOff fe0 ∨ rootPoolValOff fe0 ≤ o :=
-    hcb .rootPoolDir le_rfl le_rfl fun j _ _ => hdir_in j
-  have hv : o + 1 ≤ rootPoolValOff fe0 + 0 ∨
-      rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ o :=
-    p3r_span_cb h hcb (rootPoolValSpan h) hvp_fit hval_in
-  refine hdisj o 1 ?_
-  change o + 1 ≤ (rootPoolEnv fe).dirBitOff ∨
-    ((rootPoolEnv fe).dirBitOff + poolDirBits (rootPoolEnv fe) ≤ o ∧
-      o + 1 ≤ (rootPoolEnv fe).valPoolBitOff) ∨
-    (rootPoolEnv fe).valPoolBitOff + poolValBits (rootPoolEnv fe) ≤ o
-  rw [hdb, hpend, hpo, hpv]
-  omega
-
-private theorem p3r_rootBTree_span_eq {w base : ℕ}
+/-- Global bitstream offset and length alignment of `rootSpanWith h .seeds u₁ .btree`. -/
+theorem rootBTree_span_eq {w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (u₁ : ℕ) :
     let fe := (canonicalTreeLayout h w base).fe
     let p := rootSpanWith h .seeds u₁ .btree
@@ -190,11 +131,6 @@ private theorem p3r_rootBTree_span_eq {w base : ℕ}
     rootSlicesOff fe + u₁ * oneSliceBits fe
   rw [← Nat.add_assoc, ← hs]
   rfl
-
-private theorem p3r_rootPoolPot_cnts {e : RootPoolEnv} {c₁ c₂ : ℕ → ℕ} {m : ℕ → ℕ}
-    (hc : ∀ u < e.numRoots, c₁ u = c₂ u) :
-    rootPoolPot e c₁ m = rootPoolPot e c₂ m :=
-  Finset.sum_congr rfl fun u hu => by rw [hc u (Finset.mem_range.mp hu)]
 
 private theorem p3r_rootCountsOf_update {fe : RootForestEnv} {m₀ m₁ : ℕ → ℕ}
     {cnts : ℕ → ℕ} {u₁ c' : ℕ} (hu : u₁ < fe.numRoots)
@@ -411,7 +347,7 @@ private theorem p3r_writeCount_mod {w base u₁ v : ℕ}
   refine coreModifies_of_stream_bits h (rootPoolPreAllocFp h u₁) hmod hfr fun o _ hcb => ?_
   have hs : o + 1 ≤ fe.forestBitOff + u₁ * (2 * fe.ptrBits) ∨
       fe.forestBitOff + u₁ * (2 * fe.ptrBits) + 2 * fe.ptrBits ≤ o :=
-    p3r_span_cb h hcb (rootSpanWith h .seeds u₁ .hdr)
+    coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .hdr)
       (rootSpanWith_fit h (.inl rfl) hu .hdr) fun _ hj => .inl ⟨rfl, hj⟩
   rw [hst]
   dsimp only [fe] at hm0 hs
@@ -467,8 +403,8 @@ private theorem rootPushZeroStep_spec {w base u₁ k j c : ℕ}
   obtain ⟨_, hhdr₁, _, _⟩ := pool_write_frame (fe := fe) rfl fun o wd _ hhi => hdis₁ o wd (.inl hhi)
   obtain ⟨_, _, hpool₂, hpot₂⟩ :=
     hdr_write_frame (V := V) (fe := fe) rfl fun o wd hlo => hdis₂ o wd (.inr hlo)
-  have hcm₁ := p3r_rootPool_mod h (rootPoolPreAllocFp h u₁) hm₁ (hfr₀.trans_eq hi.fr.symm)
-    hv.slabSize_ge (fun _ => .inr (.inl rfl)) (fun _ hx => .inr (.inr ⟨rfl, hx⟩)) hdis₁
+  have hcm₁ := coreModifies_of_rootPool h (rootPoolPreAllocFp h u₁) hm₁ (hfr₀.trans_eq hi.fr.symm)
+    (fun _ => .inr (.inl rfl)) (fun _ hx => .inr (.inr ⟨rfl, hx⟩)) hdis₁
   have hcm₂ := p3r_writeCount_mod h (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge) hu
     (hfr₀.trans_eq (hfr₁.trans hi.fr).symm) hm₂
     (hst₂.symm.trans (clientState_writeRootHdrGenProg fe (2 * u₁) (c + 1) s₁))
@@ -548,8 +484,8 @@ theorem rootPoolPreAlloc_spec {w base u₁ k : ℕ}
     rw [hr_cnt, hs_r]
     refine hlp_eq.call_eq (c₂ := 0) subset_rfl (Memory.FramedTriple.pure
       ⟨hf.fr, hf.wf, hf.mod, hf.cnt_u, hf.cnt_oth, hf.ins_eq, hf.pool, hpa, fun hc0 => ?_⟩)
-    have hp0 := p3r_rootPoolPot_cnts (e := pe) (m := s₀.mem) hc0
-    have hp1 := p3r_rootPoolPot_cnts (e := pe) (m := s_end.mem)
+    have hp0 := rootPoolPot_congr_cnts (e := pe) (m := s₀.mem) hc0
+    have hp1 := rootPoolPot_congr_cnts (e := pe) (m := s_end.mem)
       (p3r_rootCountsOf_update hu hc0 hf.cnt_u hf.cnt_oth)
     have hins : ∑ u ∈ Finset.range fe.numRoots, readRootInsCount fe s_end.mem u =
         ∑ u ∈ Finset.range fe.numRoots, readRootInsCount fe s₀.mem u :=
@@ -1014,14 +950,14 @@ theorem pass3PrepRootExt_spec {w base u₁ extLen : ℕ}
       obtain ⟨_, _, h23, h34, _⟩ := rootOff_le fe
       have hge o wd (hlo : rootPoolOff fe ≤ o) :=
         hdis_t o wd (.inr (((rootSlice_end_le_key hu).trans (h23.trans h34)).trans hlo))
-      obtain ⟨hbo, hbl⟩ := p3r_rootBTree_span_eq (w := w) (base := base) h u₁
+      obtain ⟨hbo, hbl⟩ := rootBTree_span_eq (w := w) (base := base) h u₁
       refine Memory.FramedTriple.pure ⟨hfr_t, hwf_t,
         coreModifies_of_stream_bits h (pass3PrepRootExtFp h u₁) hmod hfr fun o _ hcb => ?_,
         rfl, ?_, rootForestPot_eq_of_hdr_dir
           (fun o _ hhi => hdis_t o fe.ptrBits (.inl (hhi.trans (Nat.le_add_right _ _))))
           (fun o hlo _ => hge o fe.ptrBits hlo),
         (rootPool_frame_of_ge (V := 0) (fe := fe) hge).2⟩
-      · have hs := p3r_span_cb h hcb (rootSpanWith h .seeds u₁ .btree)
+      · have hs := coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .btree)
           (rootSpanWith_fit h (.inl rfl) hu .btree) fun _ hx => ⟨rfl, hx⟩
         rw [hbo, hbl] at hs
         exact hdis_t o 1 hs
@@ -1031,14 +967,6 @@ theorem pass3PrepRootExt_spec {w base u₁ extLen : ℕ}
 end PrepRootExt
 
 /-! ## Section 4: Level-1 Root Finalization (`pass3FinalizeRootLvl1GenProg`) -/
-
-private theorem rootPoolRep_rebound {V V' : ℕ} {e : RootPoolEnv} {cnts : ℕ → ℕ}
-    {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} (hrep : RootPoolRep V e cnts vals mem)
-    (hbd : ∀ u < e.numRoots, ∀ i < cnts u, vals u i < V') :
-    RootPoolRep V' e cnts vals mem :=
-  { hrep with root_bounds := fun u hu =>
-      let ⟨h1, h2, h3, _⟩ := hrep.root_bounds u hu
-      ⟨h1, h2, h3, hbd u hu⟩ }
 
 /-- `17`-word argument record `(fe, rootU1, newCount, opMode)` for
 `pass3FinalizeRootLvl1GenProg`. -/
@@ -1179,7 +1107,9 @@ section Finalize
 
 variable {U V n R p_min q_min p_max q_max : ℕ}
 
-private theorem p3r_exists_root_tbl {w base u₁ c1 : ℕ}
+/-- Construct an abstract level-1 `StorageTable` matching `rootMapPrefix` on `[0, c1)` from
+injective dense keys, bounded quotients, and `V`-bounded pool values. -/
+theorem exists_root_storageTable {w base u₁ c1 : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
     (hc_tc : c1 ≤ (canonicalSchedule h).tableCap 1)
     (hq : ∀ i < c1,
@@ -1291,13 +1221,13 @@ private theorem p3r_rebuild_mid {w base u₁ c1 opMode : ℕ}
       (.inr ((rootSlice_end_le_key hu).trans ho))
   obtain ⟨hpf_rep, hpf_pot⟩ := rootPool_frame_of_ge (V := 2 ^ fe.valBits) (fe := fe)
     fun o wd ho => hge_key o wd ((h23.trans h34).trans ho)
-  obtain ⟨hbo, hbl⟩ := p3r_rootBTree_span_eq (w := w) (base := base) h u₁
+  obtain ⟨hbo, hbl⟩ := rootBTree_span_eq (w := w) (base := base) h u₁
   have hcm₁ : ModifiesStore (pass3FinalizeRootFp h u₁ opMode)
       (coreView h w base s₀.mem) (coreView h w base s₁.mem) :=
     coreModifies_of_stream_bits h (pass3FinalizeRootFp h u₁ opMode) hm₁ hfr fun o _ hcb => by
-      have hh := p3r_span_cb h hcb (rootSpanWith h .seeds u₁ .hdr)
+      have hh := coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .hdr)
         (rootSpanWith_fit h (.inl rfl) hu .hdr) fun _ hx => .inl ⟨rfl, hx⟩
-      have hb := p3r_span_cb h hcb (rootSpanWith h .seeds u₁ .btree)
+      have hb := coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .btree)
         (rootSpanWith_fit h (.inl rfl) hu .btree) fun _ hx => .inr (.inl ⟨rfl, hx⟩)
       rw [hbo, hbl] at hb
       exact hdis₁ o 1 hh hb
@@ -1339,8 +1269,8 @@ private theorem p3r_finalize_post {w base u₁ c1 opMode : ℕ}
   let pe := rootPoolEnv fe
   refine ⟨m.fr, m.wf, m.mod, hc_tc, m.cnt_u, m.ins_u,
     fun u hu' hne => (m.hdr_oth u hu' hne).1, fun u hu' hne => (m.hdr_oth u hu' hne).2, m.kq,
-    rootPoolRep_rebound m.pool (fun u hu2 i hi => ?_), m.sl,
-    p3r_exists_root_tbl hc_tc (fun i hi => (m.kq i hi).2.symm ▸ hq₀ i hi)
+    RootPoolRep.rebound m.pool (fun u hu2 i hi => ?_), m.sl,
+    exists_root_storageTable hc_tc (fun i hi => (m.kq i hi).2.symm ▸ hq₀ i hi)
       (fun i hi j hj heq => hinj₀ i hi j hj ((m.kq i hi).1.symm.trans (heq.trans (m.kq j hj).1)))
       hv_u,
     hpa, fun hc0 => ?_⟩
@@ -1349,8 +1279,8 @@ private theorem p3r_finalize_post {w base u₁ c1 opMode : ℕ}
       exact hv_u i hi
     · rw [Function.update_of_ne hne] at hi
       exact hv_oth u hu2 hne i hi
-  · have hp0 := p3r_rootPoolPot_cnts (e := pe) (m := s₀.mem) hc0
-    have hp1 := p3r_rootPoolPot_cnts (e := pe) (m := t.mem)
+  · have hp0 := rootPoolPot_congr_cnts (e := pe) (m := s₀.mem) hc0
+    have hp1 := rootPoolPot_congr_cnts (e := pe) (m := t.mem)
       (p3r_rootCountsOf_update hu hc0 m.cnt_u fun u hu' hne => (m.hdr_oth u hu' hne).1)
     have hsum := sum_insCount_update hu fun u hu' hne => (m.hdr_oth u hu' hne).2
     rw [m.ins_u] at hsum
@@ -1384,8 +1314,8 @@ private theorem p3r_pop_mid {w base u₁ c1 opMode : ℕ}
   rw [Nat.add_sub_cancel] at hpot₂ hpool₂
   obtain ⟨_, hhdr₂, hsl₂, hkq₂⟩ :=
     pool_write_frame (fe := fe) rfl fun o wd _ hhi => hdis₂ o wd (.inl hhi)
-  have hcm₂ := p3r_rootPool_mod h (pass3FinalizeRootFp h u₁ opMode) hm₂
-    (hfr.trans_eq m₁.fr.symm) hv₁.slabSize_ge
+  have hcm₂ := coreModifies_of_rootPool h (pass3FinalizeRootFp h u₁ opMode) hm₂
+    (hfr.trans_eq m₁.fr.symm)
     (fun _ => .inr (.inr ⟨hop, .inl rfl⟩)) (fun _ hx => .inr (.inr ⟨hop, .inr ⟨rfl, hx⟩⟩)) hdis₂
   refine hpop_ft.call_eq (c₂ := 0) subset_rfl (Memory.FramedTriple.pure
     ⟨⟨hfr₂.trans m₁.fr, hwf₂, m₁.mod.trans hcm₂,
@@ -1591,7 +1521,7 @@ private example :
       vals₂ u i < 2 ^ w := fun u hu =>
     let ⟨_, _, _, hbd⟩ := hpool₂.root_bounds u hu
     hbd
-  have hpool₂_raw := rootPoolRep_rebound hpool₂ fun u hu i hi =>
+  have hpool₂_raw := RootPoolRep.rebound hpool₂ fun u hu i hi =>
     (hv2_lt u hu i hi).trans_le hv₀.pool.hV_vb
   have hc2_0 : Function.update (rootCountsOf fe s₁.mem) 0 (rootCountsOf fe s₁.mem 0 + 1) 0 = 1 := by
     rw [Function.update_self, hrc0]

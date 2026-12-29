@@ -13,11 +13,13 @@ public import CslibFrontier.Crypto.Computational.ThresholdElGamal.Scheme
 public import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -549,7 +551,7 @@ private theorem thresholdElGamalSimGame_eq_cpaGameOn (F : PrimeOrderGroupFamily)
     (hle : (corrupt n).length ≤ (params n).threshold - 1) :
     thresholdElGamalCPAGameOn F valid encodeMsg setup params corrupt adversary bit n =
       thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary bit n := by
-  simp only [thresholdElGamalCPAGameOn, thresholdElGamalSimGame, pmf_norm]
+  simp only [thresholdElGamalCPAGameOn, thresholdElGamalSimGame, rhl_inline]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd =>
     Probability.PMF.bind_congr_on_support _ _ _ fun α _ => ?_
   refine Eq.trans ?_
@@ -579,17 +581,17 @@ private theorem advantage_ddhRealGame_thresholdElGamalSimGame_le (F : PrimeOrder
           thresholdCPACont F valid encodeMsg adversary bit n d α
             (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d)
               (List.ofFn fun k => (a k).val)))
-  · simp only [eval_ddhRealExperiment, thresholdToDDHDistinguisher, thresholdCPACont, pmf_norm,
-      ProbComp.eval_replicate_iid]
-    pmf_swap with e α
-    simp only [simulateViewFromExps_congr_mod F d (params n) (corrupt n)
-      (α • F.generator d) (List.ofFn e), List.map_ofFn, Function.comp_def, ← ZMod.val_natCast,
-      apply_ite ProbComp.eval, ProbComp.eval_pure, pmf_norm]
-    pmf_swap with choice
+  · simp only [eval_ddhRealExperiment, thresholdToDDHDistinguisher, thresholdCPACont, rhl_inline]
+    rhl_swap left exps to_front
+    simp only [ProbComp.eval_replicate_iid, rhl_inline]
+    peel_binds e α
+    simp only [simulateViewFromExps_congr_mod F d (params n) (corrupt n) (α • F.generator d)
+      (List.ofFn e), List.map_ofFn, ← ZMod.val_natCast, apply_ite ProbComp.eval, rhl_inline]
+    rhl_swap left choice to_front
+    peel_binds choice
     split_ifs <;> simp only [PMF.bind_const]
-  · simp only [PMF.iid_uniformOfFintype, pmf_norm]
-    pmf_swap with y α
-    rfl
+  · simp only [PMF.iid_uniformOfFintype, rhl_inline]
+    rhl_swap left y to_front
 
 private theorem ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true (F : PrimeOrderGroupFamily)
     {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
@@ -600,11 +602,13 @@ private theorem ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true (F : Pri
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary false) n =
       F.ddhRandomGame setup
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary true) n := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
-    thresholdToDDHDistinguisher, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
-    apply_ite ProbComp.eval, ProbComp.eval_pure]
+  simp only [F.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
+    thresholdToDDHDistinguisher, Bool.false_eq_true, ↓reduceIte, apply_ite ProbComp.eval,
+    rhl_inline]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
-  pmf_swap with α β exps choice
+  rhl_swap left c after choice
+  rhl_swap right c after choice
+  peel_binds α β exps choice
   split_ifs with hv
   · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound n d hd _ _ _ _ _ _ hv
     simp only [hx₀, hx₁, F.add_encode]
@@ -734,33 +738,31 @@ theorem advantage_gameOn_thresholdElGamal_le_ideal (F : PrimeOrderGroupFamily) {
     else PMF.pure false
   have hK {α : Type} (p : PMF α) (f : (Fin (m + 2) → α) → Game) : (PMF.iid p (m + 2)).bind f =
     p.bind fun a => p.bind fun b => (PMF.iid p m).bind fun r => f (Fin.cons b (Fin.cons a r)) := by
-    rw [PMF.iid, PMF.iid]
-    simp only [pmf_norm, PMF.bind_map, Function.comp_def]
-    exact PMF.bind_comm p p _
+    simp only [PMF.iid, rhl_inline]
+    rhl_swap right b to_front
   rw [show (params n).threshold + 1 = m + 2 by omega]
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
     (F.advantage_bind_iid_sampleExp_le n (d n) (m + 2) K)
   · rw [hK]
     simp only [gameOn, thresholdElGamalKeyGenProb, thresholdKeyGenWord, hm,
-      thresholdElGamalEncryptProb, pmf_norm, ProbComp.eval_replicate_iid,
-      extractJointKeyWord_encAdversaryView, PMF.iid, PMF.bind_map, dealKeySharesWord_ofFn_cons,
-      K, Fin.cons_zero, Fin.cons_succ]
-    refine congrArg (PMF.bind _) (funext fun a₀ => ?_)
-    pmf_swap with cs choice
+      thresholdElGamalEncryptProb, rhl_inline, ProbComp.eval_replicate_iid,
+      extractJointKeyWord_encAdversaryView, PMF.iid, dealKeySharesWord_ofFn_cons, K,
+      Fin.cons_zero, Fin.cons_succ]
+    rhl_swap right b after ch
+    peel_binds a₀ cs choice
     split_ifs <;> first
       | exact (PMF.bind_const _ _).symm
-      | (simp only [pmf_norm]
+      | (simp only [rhl_inline]
          exact Probability.PMF.bind_congr_on_support _ _ _ fun b _ => by
            simp [dealKeySharesWord, PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
              PrimeOrderGroupFamily.encodeElGamalEncrypt, PrimeOrderGroupFamily.encRand,
              PrimeOrderGroupFamily.encPk, PrimeOrderGroupFamily.encMsg,
              PrimeOrderGroupFamily.smul_encode, smul_smul,
              mul_comm (b : ZMod (F.order (d n))) (a₀ : ZMod (F.order (d n)))])
-  · rw [hK]
-    simp only [thresholdElGamalCPAGameOn, pmf_norm, ← PMF.iid_uniformOfFintype, K, Fin.cons_zero,
-      Fin.cons_succ]
-    refine congrArg (PMF.bind _) (funext fun α => ?_)
-    pmf_swap with r choice
+  · simp only [hK, thresholdElGamalCPAGameOn, rhl_inline, ← PMF.iid_uniformOfFintype, K,
+      Fin.cons_zero, Fin.cons_succ]
+    rhl_swap right b after ch
+    peel_binds α r choice
     split_ifs <;> first | rfl | exact (PMF.bind_const _ _).symm
 
 end Cslib.Crypto.ThresholdElGamal
@@ -1031,37 +1033,30 @@ theorem advantage_corruptCoalitionBitAdversary_eq_one (F : DecodablePrimeOrderGr
         (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
           F.toPrimeOrderGroupFamily.encodeBit d)
         (corruptCoalitionBitAdversary F d) true n)) = 1 := by
-  have hside (b : Bool) : ProbComp.eval (gameOn (fun _ _ _ _ => true)
+  have hside (b : Bool) : ∀ out ∈ (ProbComp.eval (gameOn (fun _ _ _ _ => true)
       (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
       (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
         F.toPrimeOrderGroupFamily.encodeBit d)
-      (corruptCoalitionBitAdversary F d) b n) = PMF.pure b := by
-    simp only [gameOn, corruptCoalitionBitAdversary, ite_true, pmf_norm]
-    refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (PMF.bind_const _ _)
-    supp_cases hkeys [thresholdElGamalKeyGenProb, thresholdKeyGenWord] with
-      ⟨_, ⟨coeffs, hrep, rfl⟩, rfl⟩
-    rw [ProbComp.mem_support_replicate_iff] at hrep
-    simp only [thresholdElGamalEncryptProb, extractJointKeyWord_encAdversaryView, pmf_norm]
+      (corruptCoalitionBitAdversary F d) b n)).support, out = b := by
+    intro out hout
+    supp_cases hout [gameOn, corruptCoalitionBitAdversary, thresholdElGamalKeyGenProb,
+      thresholdKeyGenWord, thresholdElGamalEncryptProb] with
+      ⟨_, ⟨_, ⟨coeffs, hrep, rfl⟩, rfl⟩, _, ⟨β, _, rfl⟩, rfl⟩
+    simp only [extractJointKeyWord_encAdversaryView]
     simp only [encAdversaryView_apply, encPublicKey_apply, encProd_apply,
       dropDelimited_delimit_append, undelimit_delimit_append, decodeThresholdParams_enc,
       decodePartyShares_encList, encCiphertext_apply, encBits_apply]
-    refine (PMF.bind_congr_on_support _ _ _ fun β _ => ?_).trans (PMF.bind_const _ _)
     obtain ⟨dShares, hmapM, hdec⟩ := Option.bind_eq_some_iff.mp
-      (thresholdDecrypt_dealKeySharesWord_eq F (d n) (params n) hvalid (corrupt n)
-        hnodup hbound hge coeffs hrep.1 (F.toPrimeOrderGroupFamily.bitElement (d n) b) β)
+      (thresholdDecrypt_dealKeySharesWord_eq F (d n) (params n) hvalid (corrupt n) hnodup hbound hge
+        coeffs ((ProbComp.mem_support_replicate_iff _ _ _).mp hrep).1
+        (F.toPrimeOrderGroupFamily.bitElement (d n) b) β)
     have hflat := flatMap_toList_of_mapM_eq_some hmapM
     have hpar : (dealKeySharesWord F.toPrimeOrderGroupFamily (d n) (params n)
         coeffs).publicKey.params = params n := rfl
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte,
-        PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement, hpar, hflat, hdec]
-      simp [beq_false_of_ne (fun heq => Bool.false_ne_true
-        (F.toPrimeOrderGroupFamily.bitElement_injective (d n)
-          (F.toPrimeOrderGroupFamily.encode_injective (d n) (Option.some.inj heq))))]
-    · simp only [↓reduceIte, PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement, hpar, hflat,
-        hdec, beq_self_eq_true]
-  rw [hside false, hside true, Game.advantage_comm, Game.advantage_pure_false]
-  simp [Game.succProbability]
+    cases b <;> simp [PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement, hpar, hflat, hdec,
+      (F.toPrimeOrderGroupFamily.encode_injective (d n)).eq_iff,
+      (F.toPrimeOrderGroupFamily.bitElement_injective (d n)).eq_iff]
+  exact Game.advantage_eq_one_of_support Bool.false_ne_true (hside false) (hside true)
 
 /-- **Threshold break boundary**: whenever `corrupt n` contains at least `(params n).threshold`
 distinct valid party indices, an explicit uniform strict-PPT adversary distinguishes bit `false`
@@ -1138,10 +1133,7 @@ theorem inv_order_le_advantage_zeroSecret_add (F : PrimeOrderGroupFamily) (d₀ 
     eval_game_zeroSecret F d₀ params₀ corrupt₀ true n]
   simp only [Bool.false_and, Bool.true_and, PMF.bind_const]
   rcases Nat.eq_zero_or_pos params₀.threshold with ht0 | ht1
-  · simp only [ht0, OracleComp.replicate_zero, ProbComp.eval_pure, PMF.pure_bind, List.headD_nil,
-      Nat.cast_zero, decide_true]
-    rw [Game.advantage_comm, Game.advantage_pure_false]
-    simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  · rw [Game.advantage_eq_one_of_support Bool.false_ne_true (by simp) (by simp [ht0])]
     exact (inv_le_one_of_one_le₀ (by exact_mod_cast (F.prime_order d₀).one_lt.le)).trans le_self_add
   · let idealZ : Game := (PMF.uniformOfFintype (ZMod (F.order d₀))).bind fun a =>
       PMF.pure (decide (0 = a))
@@ -1150,15 +1142,10 @@ theorem inv_order_le_advantage_zeroSecret_add (F : PrimeOrderGroupFamily) (d₀ 
         ENNReal.coe_toNNReal (idealZ.apply_ne_top _),
         ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero), ENNReal.coe_natCast,
         ← ZMod.card (F.order d₀), ← PMF.uniformOfFintype_bind_decide_eq_apply_true 0]
-    rw [← hideal, show PMF.bind (ProbComp.eval (OracleComp.replicate params₀.threshold
-        (F.sampleExp n d₀))) (fun c => PMF.pure (decide ((c.headD 0 : ZMod (F.order d₀)) = 0))) =
-        (ProbComp.eval (F.sampleExp n d₀)).bind
-          (fun a => PMF.pure (decide (0 = (a : ZMod (F.order d₀))))) by
-      rw [← Nat.sub_add_cancel ht1, ProbComp.eval_replicate_iid, PMF.iid]
-      simp only [pmf_norm, PMF.bind_map, Function.comp_def]
-      exact congrArg (PMF.bind _) (funext fun a =>
-        (congrArg (PMF.bind _) (funext fun x => congrArg PMF.pure (by simp [eq_comm]))).trans
-          (PMF.bind_const _ _))]
+    rw [← hideal, ← Nat.sub_add_cancel ht1, OracleComp.replicate_succ]
+    simp only [rhl_inline, show ∀ (a : ℕ) (t : List ℕ),
+      decide (((a :: t).headD 0 : ZMod (F.order d₀)) = 0) = decide (0 = (a : ZMod (F.order d₀)))
+        from fun _ _ => decide_eq_decide.mpr eq_comm, PMF.bind_const]
     exact (Game.advantage_triangle _ _ idealZ).trans <| add_le_add le_rfl <|
       F.advantage_bind_sampleExp_le n d₀ fun a => PMF.pure (decide (0 = a))
 
