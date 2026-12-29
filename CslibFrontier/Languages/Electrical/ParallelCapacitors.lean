@@ -28,14 +28,14 @@ The capacitors may have the same or the opposite orientation.
 The nodal equations before and after are strictly equivalent, whatever the other elements are
 (`Cslib.Electrical.Netlist.mergeCapacitorsEquiv`), by a change of the unknowns that keeps the node
 potentials. With `σ = ±1` for the orientation it replaces the currents `i_a` and `i_d` by
-`i_a + σ i_d` and `i_d - σ (C_d / C_a) i_a`; the second is `0` on every trajectory. So the same node
-potentials are possible, the circuits are both stable or both not, and every transfer function to a
-voltage is the same.
+`i_a + σ i_d` and `i_d - σ (C_d / C_a) i_a`; the second is `0` on every trajectory over a
+time set with unique derivatives, such as `[0, ∞)`. The same node potentials are possible, the
+circuits are both stable or both not, and every transfer function to a voltage is the same.
 
 ## Main definitions
 
-* `Cslib.Electrical.Netlist.parallelCapacitors`: the check that two branches are capacitors between
-  the same two nodes.
+* `Cslib.Electrical.Netlist.parallelCapacitors`: the check that two branches are capacitors of
+  positive capacitance between the same two nodes.
 * `Cslib.Electrical.Netlist.mergeCapacitors`.
 * `Cslib.Electrical.Netlist.mergeCapacitorsEquiv`: the strict equivalence of the nodal equations.
 
@@ -338,17 +338,15 @@ private theorem Pair.unknown_append (h : Pair c a d σ Ca Cd)
         (fun b => h.unknown (Fin.append φ i) (Fin.natAdd _ b)) b).symm
   · simp only [h.unknown_natAdd, cur, Fin.append_right]
 
-/-- Kirchhoff's current law in the new unknowns. -/
+/-- The currents leaving node `k`, before and after, if only the currents of the pair change. -/
 private theorem Pair.sum_incidence (h : Pair c a d σ Ca Cd) {i : Fin c.branches.length → ℝ}
-    {i' : Fin (c.mergeCapacitors a d).branches.length → ℝ}
-    (hi : ∀ b, i' b = if b.val = a then i ⟨a, h.lt_a⟩ + σ * i ⟨d, h.lt_d⟩
-        else if b.val = d then i ⟨d, h.lt_d⟩ - σ * (Cd / Ca) * i ⟨a, h.lt_a⟩
-        else i ⟨b, b.isLt.trans_eq length_branches_mergeCapacitors⟩) (k : ℕ) :
+    {i' : Fin (c.mergeCapacitors a d).branches.length → ℝ} (k : ℕ) {x y r : ℝ}
+    (hi : ∀ b, i' b = if b.val = a then x else if b.val = d then y
+      else i ⟨b, b.isLt.trans_eq length_branches_mergeCapacitors⟩)
+    (hr : ((c.branch a).incidence k : ℝ) * (x - i ⟨a, h.lt_a⟩) +
+      (c.branch d).incidence k * (y - i ⟨d, h.lt_d⟩) = r) :
     ∑ b, (((c.mergeCapacitors a d).branches.get b).incidence k : ℝ) * i' b =
-      ∑ b, ((c.branches.get b).incidence k : ℝ) * i b +
-        (i ⟨d, h.lt_d⟩ - σ * (Cd / Ca) * i ⟨a, h.lt_a⟩) * (c.branch d).incidence k := by
-  have hinc : ((c.branch d).incidence k : ℝ) = σ * (c.branch a).incidence k := by
-    exact_mod_cast h.incidence k
+      ∑ b, ((c.branches.get b).incidence k : ℝ) * i b + r := by
   simp only [← branch_eq, h.incidence_merge, hi]
   rw [← (finCongr (length_branches_mergeCapacitors (c := c) (a := a) (d := d)).symm).sum_comp,
     ← sub_eq_iff_eq_add', ← Finset.sum_sub_distrib,
@@ -357,7 +355,7 @@ private theorem Pair.sum_incidence (h : Pair c a d σ Ca Cd) {i : Fin c.branches
         have hba : b.val ≠ a := fun e => hb.1 (Fin.ext e)
         have hbd : b.val ≠ d := fun e => hb.2 (Fin.ext e)
         simp [hba, hbd])]
-  simp only [finCongr_apply, Fin.val_cast, ↓reduceIte, h.ne.symm, hinc]
+  simp only [finCongr_apply, Fin.val_cast, ↓reduceIte, h.ne.symm, ← hr]
   ring
 
 /-- A vector of the merged equations, read off the original ones: the node rows, the rows of the two
@@ -418,7 +416,11 @@ private noncomputable def Pair.equiv (h : Pair c a d σ Ca Cd) :
     rw [hU]
     refine h.row_eq
       (fun k => .trans ?_ (F_mulVec_castAdd (c := c.mergeCapacitors a d) φ i' k).symm) fun b => ?_
-    · rw [h.sum_incidence hi, F_mulVec_castAdd]
+    · have hσ : (σ : ℝ) * σ = 1 := by exact_mod_cast h.sq
+      have hinc : ((c.branch d).incidence (k + 1) : ℝ) = σ * (c.branch a).incidence (k + 1) := by
+        exact_mod_cast h.incidence (k + 1)
+      rw [h.sum_incidence (r := (i ⟨d, h.lt_d⟩ - σ * (Cd / Ca) * i ⟨a, h.lt_a⟩) *
+        (c.branch d).incidence (k + 1)) _ hi (by rw [hinc]; ring), F_mulVec_castAdd]
       simp only [cur, F_mulVec_natAdd, ← branch_eq, h.elem_a, h.elem_d, Element.stamp]
       push_cast
       ring
@@ -478,32 +480,104 @@ theorem mergeCapacitorsEquiv_unknown_castAdd
     (mergeCapacitorsEquiv h).unknown z (Fin.castAdd _ k) = z (Fin.castAdd _ k) :=
   (exists_pair h).choose_spec.choose_spec.choose_spec.unknown_castAdd z k
 
+/-! ### Trajectories -/
+
+section Trajectories
+
+variable {σ Ca Cd : ℚ}
+
+private theorem Pair.isTrajectoryOn_merge (h : Pair c a d σ Ca Cd) {u : ℝ → Fin c.inputs → ℝ}
+    {φ : ℝ → Fin c.nodes → ℝ} {s : Set ℝ} {i : ℝ → Fin c.branches.length → ℝ}
+    (hi : c.IsTrajectoryOn u φ i s) :
+    (c.mergeCapacitors a d).IsTrajectoryOn u φ (fun t b => if b.val = a then
+      i t ⟨a, h.lt_a⟩ + σ * i t ⟨d, h.lt_d⟩ else if b.val = d then 0
+        else i t ⟨b, b.isLt.trans_eq length_branches_mergeCapacitors⟩) s where
+  kcl t ht k := by
+    have hinc : ((c.branch d).incidence (k + 1) : ℝ) = σ * (c.branch a).incidence (k + 1) := by
+      exact_mod_cast h.incidence (k + 1)
+    exact (h.sum_incidence (r := 0) _ (fun _ => rfl) (by rw [hinc]; ring)).trans
+      ((add_zero _).trans (hi.kcl t ht k))
+  law t ht b := by
+    rw [← branch_eq]
+    by_cases hba : b.val = a
+    · have ha := hi.law t ht ⟨a, h.lt_a⟩
+      have hd := hi.law t ht ⟨d, h.lt_d⟩
+      rw [← branch_eq] at ha hd
+      simp only [h.elem_a, h.elem_d, h.voltage, Element.Law] at ha hd
+      have hσ : (σ : ℝ) * σ = 1 := by exact_mod_cast h.sq
+      have hCa : (0 : ℝ) < Ca := by exact_mod_cast h.pos_a
+      have hCd : (0 : ℝ) < Cd := by exact_mod_cast h.pos_d
+      -- the voltage is the average of its two expressions, weighted by the capacitances
+      have key (v : ℝ) : Ca / (Ca + Cd) * v + σ * (Cd / (Ca + Cd)) * (σ * v) = v := by
+        field_simp
+        linear_combination (Cd * v : ℝ) * hσ
+      have hv := (ha.const_mul (Ca / (Ca + Cd) : ℝ)).add (hd.const_mul (σ * (Cd / (Ca + Cd)) : ℝ))
+      simp only [Pi.add_def, key] at hv
+      simp only [hba, h.branch_a, Element.Law, ↓reduceIte, Rat.cast_add]
+      exact hv.congr_deriv (by field_simp)
+    by_cases hbd : b.val = d
+    · simp [hbd, h.ne.symm, h.branch_d, Element.Law, inputValue]
+    · have := hi.law t ht ⟨b, b.isLt.trans_eq length_branches_mergeCapacitors⟩
+      rw [← branch_eq] at this
+      simp only [branch_mergeCapacitors_of_ne hba hbd, ite_eq_right hba, ite_eq_right hbd]
+      exact this
+
+private theorem Pair.isTrajectoryOn_of_merge (h : Pair c a d σ Ca Cd) {u : ℝ → Fin c.inputs → ℝ}
+    {φ : ℝ → Fin c.nodes → ℝ} {s : Set ℝ}
+    {i' : ℝ → Fin (c.mergeCapacitors a d).branches.length → ℝ}
+    (hi : (c.mergeCapacitors a d).IsTrajectoryOn u φ i' s) :
+    c.IsTrajectoryOn u φ (fun t b => if b.val = a then
+      Ca / (Ca + Cd) * i' t ⟨a, h.lt_a.trans_eq length_branches_mergeCapacitors.symm⟩
+      else if b.val = d then
+        σ * (Cd / (Ca + Cd)) * i' t ⟨a, h.lt_a.trans_eq length_branches_mergeCapacitors.symm⟩
+      else i' t ⟨b, b.isLt.trans_eq length_branches_mergeCapacitors.symm⟩) s := by
+  have hσ : (σ : ℝ) * σ = 1 := by exact_mod_cast h.sq
+  have hCa : (0 : ℝ) < Ca := by exact_mod_cast h.pos_a
+  have hCd : (0 : ℝ) < Cd := by exact_mod_cast h.pos_d
+  have hla := h.lt_a.trans_eq (length_branches_mergeCapacitors (a := a) (d := d)).symm
+  have hld := h.lt_d.trans_eq (length_branches_mergeCapacitors (a := a) (d := d)).symm
+  refine ⟨fun t ht k => ?_, fun t ht b => ?_⟩
+  · have hd0 : i' t ⟨d, hld⟩ = 0 := by
+      have := hi.law t ht ⟨d, hld⟩
+      rw [← branch_eq] at this
+      simpa [h.branch_d, Element.Law, inputValue] using this
+    have hinc : ((c.branch d).incidence (k + 1) : ℝ) = σ * (c.branch a).incidence (k + 1) := by
+      exact_mod_cast h.incidence (k + 1)
+    refine ((add_zero _).symm.trans (h.sum_incidence (r := 0) (x := i' t ⟨a, hla⟩) (y := 0) _
+      (i' := i' t) (fun b => ?_) ?_).symm).trans (hi.kcl t ht k)
+    · split_ifs with hba hbd
+      · exact congrArg _ (Fin.ext hba)
+      · exact (congrArg _ (Fin.ext hbd)).trans hd0
+      · rfl
+    · simp only [↓reduceIte, h.ne.symm, hinc]
+      field_simp
+      linear_combination (-(Cd * (c.branch a).incidence (k + 1) * i' t ⟨a, hla⟩) : ℝ) * hσ
+  · rw [← branch_eq]
+    have ha := hi.law t ht ⟨a, hla⟩
+    rw [← branch_eq] at ha
+    simp only [h.branch_a, Element.Law, Rat.cast_add] at ha
+    by_cases hba : b.val = a
+    · simp only [hba, h.elem_a, Element.Law, ↓reduceIte]
+      exact ha.congr_deriv (by field_simp)
+    by_cases hbd : b.val = d
+    · simp only [hbd, h.elem_d, h.voltage, Element.Law, ↓reduceIte, h.ne.symm]
+      exact (ha.const_mul (σ : ℝ)).congr_deriv (by field_simp)
+    · have := hi.law t ht ⟨b, b.isLt.trans_eq length_branches_mergeCapacitors.symm⟩
+      rw [← branch_eq] at this
+      simp only [branch_mergeCapacitors_of_ne hba hbd] at this
+      simp only [ite_eq_right hba, ite_eq_right hbd]
+      exact this
+
+end Trajectories
+
 /-- **The same node potentials are possible** with the two capacitors and with the merged one, for
 the same input and over the same time set. -/
-theorem exists_isTrajectoryOn_mergeCapacitors_iff (hc : c.check = true)
-    (h : c.parallelCapacitors a d = true) {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
-    {s : Set ℝ} (hs : UniqueDiffOn ℝ s) :
+theorem exists_isTrajectoryOn_mergeCapacitors_iff (h : c.parallelCapacitors a d = true)
+    {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ} {s : Set ℝ} :
     (∃ i, (c.mergeCapacitors a d).IsTrajectoryOn u φ i s) ↔ ∃ i, c.IsTrajectoryOn u φ i s := by
-  have hc' := check_mergeCapacitors hc h
-  let e := mergeCapacitorsEquiv h
-  have hφ (z : Fin c.size → ℝ) (k : Fin c.nodes) :
-      e.unknown z (Fin.castAdd (c.mergeCapacitors a d).branches.length k) = z (Fin.castAdd _ k) :=
-    mergeCapacitorsEquiv_unknown_castAdd h z k
-  constructor
-  · rintro ⟨i', hi'⟩
-    have hz := isTrajectoryOn_of_isSolutionOn hc hs
-      (e.symm.isSolutionOn_iff.1 ((isTrajectoryOn_iff hc' hs).1 hi'))
-    have hp : (fun t k => e.symm.unknown (Fin.append (φ t) (i' t)) (Fin.castAdd _ k)) = φ :=
-      funext₂ fun t k => (hφ _ k).symm.trans
-        ((congrFun (e.unknown.apply_symm_apply _) _).trans (Fin.append_left (φ t) (i' t) k))
-    exact ⟨_, Eq.mp (congrArg (fun f => c.IsTrajectoryOn u f _ s) hp) hz⟩
-  · rintro ⟨i, hi⟩
-    have hz := isTrajectoryOn_of_isSolutionOn hc' hs
-      (e.isSolutionOn_iff.1 ((isTrajectoryOn_iff hc hs).1 hi))
-    have hp : (fun t (k : Fin c.nodes) => e.unknown (Fin.append (φ t) (i t))
-        (Fin.castAdd (c.mergeCapacitors a d).branches.length k)) = φ :=
-      funext₂ fun t k => (hφ _ k).trans (Fin.append_left (φ t) (i t) k)
-    exact ⟨_, Eq.mp (congrArg (fun f => (c.mergeCapacitors a d).IsTrajectoryOn u f _ s) hp) hz⟩
+  obtain ⟨σ, Ca, Cd, hP⟩ := exists_pair h
+  exact ⟨fun ⟨_, hi⟩ => ⟨_, hP.isTrajectoryOn_of_merge hi⟩,
+    fun ⟨_, hi⟩ => ⟨_, hP.isTrajectoryOn_merge hi⟩⟩
 
 /-- **The transfer functions to a voltage agree**, wherever the pencil `s E - F` is invertible. -/
 theorem transferFunction_mergeCapacitors
@@ -548,13 +622,13 @@ theorem parallelCapacitors_loopNetlist (h : c.parallelCapacitors a d = true) (b 
   simpa only [parallelCapacitors, capacitance?, branch_loopNetlist_of_capacitor hP.elem_a,
     branch_loopNetlist_of_capacitor hP.elem_d] using h
 
-/-- **Merging commutes with breaking the loop** at a branch `b` other than `d`. -/
-theorem loopNetlist_mergeCapacitors (h : c.parallelCapacitors a d = true) {b : ℕ} (hbd : b ≠ d) :
+/-- **Merging commutes with breaking the loop** at any branch `b`. -/
+theorem loopNetlist_mergeCapacitors (h : c.parallelCapacitors a d = true) (b : ℕ) :
     (c.mergeCapacitors a d).loopNetlist b = (c.loopNetlist b).mergeCapacitors a d := by
   obtain ⟨σ, Ca, Cd, hP⟩ := exists_pair h
   simp only [mergeCapacitors, capacitance?, branch_loopNetlist_of_capacitor hP.elem_a,
     branch_loopNetlist_of_capacitor hP.elem_d]
-  simp [loopNetlist, openBranches_eq_mapIdx, List.mapIdx_set, hbd.symm, Element.openLoop,
+  simp [loopNetlist, openBranches_eq_mapIdx, List.mapIdx_set, Element.openLoop,
     Element.zeroSource]
 
 end Cslib.Electrical.Netlist
