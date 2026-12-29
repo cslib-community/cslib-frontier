@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
@@ -37,12 +38,15 @@ and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
 * **Dyadic-free, arbitrary-`X` caps & realization:** global reply bounds, unconditional
   `ProtocolCap`, steadiness-free `ExecCap`, and `0`-error concrete/asymptotic `Profile.execCut`
   realization of `indepTypedROFunc` by `localProgROProto`.
-* **Fixed-instance strict PPT & sharpness (`#5285`):** `IsPPT` certificates for `indepTypedROFunc`,
-  `localProgROProto`, and `localProgRODriftProto` under `[Finite X]` and `∃ k, card Val = 2 ^ k`,
-  giving `BoundedEmulation`, closed `IsPPT encBool` laws, and exact sharpness converses.
+* **Fixed-instance strict PPT, closed execution & sharpness (`#5285`):** `IsPPT` certificates for
+  `indepTypedROFunc`, `localProgROProto`, and `localProgRODriftProto` under `[Finite X]` and
+  `∃ k, card Val = 2 ^ k` (giving `BoundedEmulation` and exact sharpness converses), plus closed
+  `IsPPT encBool` execution laws over **arbitrary** `X` (without `[Finite X]`) via a list-cached
+  `memoize` proxy.
 * **Authenticated global-setup strict PPT:** polytime batch writes (`computable_progRO_patch`,
   `computable_progRO_program`), `GlobalSetup.IsPPT` for `ProgrammableRO.resource`,
-  `GlobalProtocol.IsPPT` for `progROReaderProto`/`progROReinstallProto`, and `isPPT_globalExec`.
+  `GlobalProtocol.IsPPT` for `progROReaderProto`/`progROReinstallProto`, and closed `GlobalExec`
+  `IsPPT encBool` laws over **arbitrary** `Sid` (without `[Finite Sid]`) and fixed finite `X`.
 * **Sharp `Profile.execCut` drift separation:** sharp `< 1` programming-drift emulation
   (`(card Val)⁻¹`) with concrete/asymptotic/`BoundedEmulation` refutations.
 
@@ -53,7 +57,12 @@ and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
   No equivalence with ITM UC [Canetti2020] or GUC [CanettiDPW2007] is claimed.
 * **Fixed-instance strict PPT (`#5285`):** `*_isPPT_of_fixedFinite` certificates are uniform in
   `(κ, replyBound, C, req, state)` (including arbitrary `.program` batch lengths on `resource`),
-  not uniform in `Nat.card X`, `Nat.card Sid`, or `Fintype.card Val`.
+  not uniform in `Nat.card X`, `Nat.card Sid`, or `Fintype.card Val`. The closed execution laws
+  `isPPT_real_exec_localProgRO_execCut` and `isPPT_ideal_exec_indepTypedRO_execCut` drop
+  `[Finite X]`, and `isPPT_globalExec_progROReader_of_fixedFinite` and
+  `isPPT_globalExec_progROReinstall_of_fixedFinite` drop `[Finite Sid]` (retaining `[Finite X]`
+  for arbitrary unrelated `party` and `decX`), because they observe only the closed `Bool` output
+  via list-cached proxies; `localProgRODriftCheckEnv_isPPT` requires only `[DecidableEq Val]`.
 
 ## Main definitions
 
@@ -62,14 +71,19 @@ and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
   `progRODriftExecCutRuntimeTarget`, `progROCallerEquiv`, `encProgROCaller`, `progROCallerDecoder`,
   `progROGlobalInterface`.
 
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.UC.ProgrammableRO.progROExecCutSource_eligible_dummy`,
+  `progROExecCutSource_tests_dummy`, `tests_progROExecCutTarget_iff`,
+  `tests_progROExecCutSource_iff`: dummy-adversary eligibility and admission, and test-admission
+  characterizations for the `Profile.execCut` profiles.
+
 ## Main results
 
 * Caps & realization: `Cslib.Crypto.Protocols.UC.ProgrammableRO.indepTypedROFunc_isReplyBounded`,
   `localProgROProto_isReplyBounded`, `localProgRODriftProto_isReplyBounded`,
   `protocolCap_indepTypedROFunc`, `protocolCap_localProgROProto`,
-  `protocolCap_localProgRODriftProto`, `progROExecCutSource_eligible_dummy`,
-  `progROExecCutSource_tests_dummy`, `tests_progROExecCutTarget_iff`,
-  `tests_progROExecCutSource_iff`, `execCap_indepTypedROFunc_of_cost`,
+  `protocolCap_localProgRODriftProto`, `execCap_indepTypedROFunc_of_cost`,
   `execCap_localProgROProto_of_cost`, `execCap_localProgRODriftProto_of_cost`,
   `localProgRO_execCut_concreteWitness`, `localProgRO_execCut_concreteEmulates`,
   `localProgRO_execCut_witness`, `localProgRO_execCut_emulatesOn`.
@@ -304,6 +318,14 @@ private theorem computable_partyIndex_fin1 {X Val : Type}
     ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1) encBits (encFinite (Fin 1)) :=
   (ComputableInPolyTime.const (0 : Fin 1)).of_enc_eq fun _ => congrArg _ (Fin.eq_zero _)
 
+private theorem isPPTOn_uniform_dyadic {α Val : Type} [Fintype Val] [Nonempty Val]
+    (encIn : α ↪ List Bool) (encVal : Val ↪ List Bool)
+    (hdyad : ∃ k, Fintype.card Val = 2 ^ k) :
+    IsPPTOn encIn encVal (fun _ => ProbComp.uniform Val) := by
+  obtain ⟨k, hk⟩ := hdyad
+  exact isPPTOn_fixedDyadic encIn encVal _ ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+    (OracleComp.QueriesSatisfy.query ⟨k, (Nat.sub_add_cancel Fintype.card_pos).trans hk⟩))
+
 private theorem queriesSatisfy_read_dyadic {Sid X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
     (sid : Sid) (x : X) (s : State (X := X) Sid (fun _ => Val)) :
@@ -430,32 +452,137 @@ theorem localProgRO_boundedEmulation_of_fixedFinite (hdyad : ∃ k, Fintype.card
   ideal := (indepTypedROFunc_isPPT_of_fixedFinite X Val party back hdyad).toProtocol
   emulates := localProgRO_execCut_emulatesOn X Val party back control
 
-/-- Closed untruncated real-world `IsPPT encBool` law for `localProgROProto` (`#10521`). -/
+end FixedFinitePlainUC
+
+section ClosedExecPPT
+
+variable (X Val : Type) [DecidableEq X] [Fintype Val] [Nonempty Val]
+
+private noncomputable def listTypedROFunc : IdealFunctionality 1 X Val Unit Unit where
+  State := List (X × Val)
+  init := fun _ _ => pure []
+  onInput := fun _ x s =>
+    (fun r => (some r.1, r.2)) <$> memoize (fun _ => ProbComp.uniform Val) x s
+  onBackdoor := fun _ s => pure ((), s)
+
+private theorem listTypedROFunc_isPPT (party : WordPort (Fin 1 × X) (Option Val))
+    (back : WordPort Unit Unit) (hdyad : ∃ k, Fintype.card Val = 2 ^ k) :
+    (listTypedROFunc X Val).toProtocol.IsPPT party back := by
+  let encX : X ↪ List Bool :=
+    ⟨fun x => party.query (0, x), fun _ _ h => (Prod.mk.inj (party.query.injective h)).2⟩
+  let decX : Decoder encX := party.queryDecoder.map Prod.snd (fun x => (0, x)) (fun _ => rfl)
+    fun ⟨i, x⟩ => congrArg (fun j => party.query (j, x)) (Fin.eq_zero i).symm
+  let encC := encMemoCache encX (encFinite Val)
+  let decC : Decoder encC := (decX.pair (Decoder.finite Val)).list
+  let codec := WordCodec.ofDecoder decC
+  have hdecX := decX.computableInPolyTime
+  have hdecC := decC.computableInPolyTime
+  have hmem := IsPPTOn.memoize (compute := fun _ _ => ProbComp.uniform Val)
+    (isPPTOn_uniform_dyadic (encProd encBits encBits) (encFinite Val) hdyad)
+    (query := fun p => decX.decode p.1) (cache := fun p => decC.decode p.2)
+    (by polytime) (by polytime)
+  have hpost : ComputableInPolyTime (fun r : Val × List (X × Val) =>
+      (party.reply (some r.1), codec.enc r.2))
+      (encProd (encFinite Val) encC) (encProd encBits encBits) :=
+    ((ComputableInPolyTime.of_finite fun v : Val => party.reply (some v)).comp (.fst _ _)).prod
+      (ComputableInPolyTime.snd _ _).encoding_comp
+  exact IdealFunctionality.IsPPT.toProtocol ⟨{
+    stateCodec := codec
+    init := (ComputableInPolyTime.const (codec.enc [])).isPPTOn.congr fun _ => rfl
+    onInput := (hmem.map hpost).congr fun _ => by
+      simp only [IdealFunctionality.wordStep, listTypedROFunc, StateT.run, Functor.map_map]
+      rfl
+    onBackdoor := ((ComputableInPolyTime.const (back.reply ())).prod
+      (hdecC.encoding_comp.comp (.snd _ _))).isPPTOn.congr fun _ => by
+      simp only [IdealFunctionality.wordStep, listTypedROFunc, StateT.run, map_pure]
+      rfl
+    normalize := hdecC.encoding_comp
+    growth := fun req => 4 * (encX (decX.decode req)).length + (2 * Nat.card Val + 3)
+    growth_poly := ((PolyBounded.const 4).mul hdecX.polyBounded_length).add (.const _)
+    preserve_onInput := fun req s res hres => by
+      change List (X × Val) at s
+      change res ∈ ((fun r => (some r.1, r.2)) <$>
+        memoize (fun _ => ProbComp.uniform Val) (decX.decode req) s).eval.support at hres
+      rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hres
+      obtain ⟨r, hr, rfl⟩ := hres
+      rw [ProbComp.eval_memoize] at hr
+      exact (memoize_cache_growth_le encX (encFinite Val)
+        (fun _ => (ProbComp.uniform Val).eval) (decX.decode req) s (Nat.card Val)
+        (fun v _ => (length_encFinite_lt v).le) r hr).trans_eq
+        ((by omega : ∀ a b c d : ℕ, a + b + c + d = a + (b + (c + d))) _ _ _ _)
+    preserve_onBackdoor := fun _ _ _ hres => by
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem eval_exec_listTypedROFunc {AdvQ AdvR : Type}
+    (A : ExecAdversary 1 X Val Unit Unit AdvQ AdvR)
+    (C : Finset (Fin 1)) (Z : Environment 1 X Val AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec (listTypedROFunc X Val).toProtocol A C Z κ z).eval =
+      (exec (indepTypedROFunc X Val).toProtocol A C Z κ z).eval := by
+  let rep : List (X × Val) → State (X := X) Unit (fun _ => Val) :=
+    fun c => ⟨fun _ y => c.lookup y⟩
+  refine eval_exec_eq_of_protocol_represent (listTypedROFunc X Val).toProtocol
+    (indepTypedROFunc X Val).toProtocol A C Z κ z rep (PMF.pure_map rep []) fun q c => ?_
+  change List (X × Val) at c
+  rcases q with ⟨_, x⟩ | ⟨⟩
+  · simp only [IdealFunctionality.toProtocol, listTypedROFunc, indepTypedROFunc, StateT.run,
+      Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp]
+    cases h : c.lookup x with
+    | some v =>
+      rw [memoize_of_some _ _ _ v h, read_hit () x (rep c) v h, ProbComp.eval_pure,
+        ProbComp.eval_pure, PMF.pure_map, PMF.pure_map]
+      rfl
+    | none =>
+      rw [memoize_of_none _ _ _ h, read_miss () x (rep c) h, bind_pure_comp, ProbComp.eval_map,
+        ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
+      refine congrArg (fun f => PMF.map f _) (funext fun v => ?_)
+      refine Prod.ext rfl (congrArg State.mk (funext fun ⟨⟩ => funext fun y => ?_))
+      by_cases hy : y = x
+      · subst hy
+        simp only [List.lookup_cons_self, Function.update_self, patch_apply,
+          List.dlookup_cons_eq, Option.some_or]
+      · simp only [rep, List.lookup, beq_false_of_ne hy, Function.update_self, patch_apply,
+          List.dlookup_cons_ne (β := fun _ : X => Val) [] ⟨x, v⟩ hy, List.dlookup_nil,
+          Option.none_or]
+  · simp only [IdealFunctionality.toProtocol, listTypedROFunc, indepTypedROFunc, StateT.run,
+      Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+
+variable (party : WordPort (Fin 1 × X) (Option Val)) (back : WordPort Unit Unit)
+
+/-- Closed untruncated real-world `IsPPT encBool` law for `localProgROProto` over arbitrary `X`
+(without `[Finite X]`, `#10521`). -/
 theorem isPPT_real_exec_localProgRO_execCut (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     {A : ExecAdversary 1 X Val Unit Unit AdvQ AdvR}
     (hA : (progROExecCutSource X Val party back control).Eligible control A) (C : Finset (Fin 1))
     {Z : Environment 1 X Val AdvQ AdvR}
     (hZ : (progROExecCutSource X Val party back control).Tests party control A C Z) :
-    IsPPT encBool fun κ z => exec (localProgROProto X Val) A C Z κ z := by
-  obtain ⟨hZppt, hAdv, hProto⟩ := hZ
-  exact isPPT_exec_of_reachable (computable_partyIndex_fin1 party)
-    (localProgROProto_isPPT_of_fixedFinite X Val party back hdyad) hA.1 hZppt C hAdv hProto
+    IsPPT encBool fun κ z => exec (localProgROProto X Val) A C Z κ z :=
+  let ⟨hZppt, hAdv, _⟩ := hZ
+  (isPPT_exec_of_reachable (computable_partyIndex_fin1 party)
+    (listTypedROFunc_isPPT X Val party back hdyad) hA.1 hZppt C hAdv
+    (Computational.ReplyCap.of_global (absorbAdversary C A Z) C
+      (Machine.isReplyBounded_protocol_of_finite _ _ party back).routeCorrupt)).congr
+    fun κ z => (eval_exec_listTypedROFunc X Val A C Z κ z).trans
+      (eval_exec_localProgROProto X Val A C Z κ z).symm
 
-/-- Closed untruncated ideal-world `IsPPT encBool` law for `indepTypedROFunc` (`#10521`). -/
+/-- Closed untruncated ideal-world `IsPPT encBool` law for `indepTypedROFunc` over arbitrary `X`
+(without `[Finite X]`, `#10521`). -/
 theorem isPPT_ideal_exec_indepTypedRO_execCut (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     {S : ExecAdversary 1 X Val Unit Unit AdvQ AdvR}
     (hS : (progROExecCutTarget X Val party back control).Eligible control S) (C : Finset (Fin 1))
     {Z : Environment 1 X Val AdvQ AdvR}
     (hZ : (progROExecCutTarget X Val party back control).Tests party control S C Z) :
-    IsPPT encBool fun κ z => exec (indepTypedROFunc X Val).toProtocol S C Z κ z := by
-  obtain ⟨hZppt, hAdv, hProto⟩ := hZ
-  exact isPPT_exec_of_reachable (computable_partyIndex_fin1 party)
-    (indepTypedROFunc_isPPT_of_fixedFinite X Val party back hdyad).toProtocol hS.1 hZppt C hAdv
-    hProto
+    IsPPT encBool fun κ z => exec (indepTypedROFunc X Val).toProtocol S C Z κ z :=
+  let ⟨hZppt, hAdv, _⟩ := hZ
+  (isPPT_exec_of_reachable (computable_partyIndex_fin1 party)
+    (listTypedROFunc_isPPT X Val party back hdyad) hS.1 hZppt C hAdv
+    (Computational.ReplyCap.of_global (absorbAdversary C S Z) C
+      (Machine.isReplyBounded_protocol_of_finite _ _ party back).routeCorrupt)).congr
+    (eval_exec_listTypedROFunc X Val S C Z)
 
-end FixedFinitePlainUC
+end ClosedExecPPT
 
 /-! #### Sharpness of the dyadic-range and finite-domain hypotheses for `IsPPT` -/
 
@@ -620,7 +747,16 @@ section GlobalSetupPPT
    fun c => by rcases c with _ | _ | ⟨_, _⟩ <;> rfl,
    fun x => by rcases x with (_ | _) | ⟨_, _⟩ <;> rfl⟩
 
-/-- Word encoding of authenticated `ProgrammableRO` callers `Caller (Position Sid n)`. -/
+/-- Word encoding of authenticated `ProgrammableRO` callers `Caller (Position Sid n)`.
+
+Bit layout (via `progROCallerEquiv`, `encSum`, `encBool`, `encProd`, and `encFinite`):
+* `.environment` encodes as `[false, false]`;
+* `.adversary` encodes as `[false, true]`;
+* `.component ⟨sid, party⟩` encodes as
+  `true :: (delimit (encSid sid) ++ encFinite (Option (Fin n)) party)`: leading tag bit `true`,
+  then `encSid sid` framed by `delimit` (each bit `b` written as `[true, b]`, terminated by
+  `false`, length `2 * (encSid sid).length + 1`), then the unary `true`-run rank of `party` in a
+  fixed `Option (Fin n)` enumeration (length `< n + 1`). -/
 noncomputable abbrev encProgROCaller (n : ℕ) {Sid : Type} (encSid : Sid ↪ List Bool) :
     Caller (Position Sid n) ↪ List Bool :=
   (progROCallerEquiv Sid n).toEmbedding.trans
@@ -746,18 +882,26 @@ variable (n : ℕ) {Sid X Val : Type}
 
 end GlobalInterfaceSimp
 
-/-- Global reply bound for `ProgrammableRO.resource n Sid (fun _ => Val)` (dyadic-free). -/
-theorem progROResource_isReplyBounded (n : ℕ) {Sid X Val : Type} [DecidableEq Sid] [DecidableEq X]
-    [Fintype Val] [Nonempty Val]
+private theorem progROGlobal_isReplyBounded (n : ℕ) {Sid X Val : Type} [Finite Val]
     {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
-    (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal) :
-    Machine.IsReplyBounded (n := 0) (fun κ _ => resource n Sid (fun _ => Val) κ)
+    (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal)
+    (G : GlobalSetup (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))) :
+    Machine.IsReplyBounded (n := 0) (fun κ _ => G κ)
       WordInterface.empty (progROGlobalInterface n decSid decX decVal) := by
   obtain ⟨B, hB⟩ := (Set.finite_range fun v : Val => (encVal v).length).bddAbove
   refine ⟨fun _ => max B 1, PolyBounded.const _, fun _ q _ x _ => ?_⟩
   rcases q with ⟨_, ⟨_, _⟩ | _⟩
   · exact (hB ⟨x.1, rfl⟩).trans (le_max_left _ _)
   · exact (show (encBool x.1).length ≤ 1 by cases x.1 <;> decide).trans (le_max_right _ _)
+
+/-- Global reply bound for `ProgrammableRO.resource n Sid (fun _ => Val)` (dyadic-free). -/
+theorem progROResource_isReplyBounded (n : ℕ) {Sid X Val : Type} [DecidableEq Sid] [DecidableEq X]
+    [Fintype Val] [Nonempty Val]
+    {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
+    (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal) :
+    Machine.IsReplyBounded (n := 0) (fun κ _ => resource n Sid (fun _ => Val) κ)
+      WordInterface.empty (progROGlobalInterface n decSid decX decVal) :=
+  progROGlobal_isReplyBounded n decSid decX decVal (resource n Sid (fun _ => Val))
 
 private theorem finite_progROCaller (n : ℕ) (Sid : Type) [Finite Sid] :
     Finite (Caller (Position Sid n)) :=
@@ -911,6 +1055,183 @@ theorem progROResource_isPPT_of_fixedFinite (n : ℕ) {Sid X Val : Type}
       exact (@length_encFinite_lt (State (X := X) Sid (fun _ => Val)) _ v.2).le.trans
         (Nat.le_add_left _ _) }⟩
 
+private def listProgROStep (n : ℕ) {Sid X Val : Type}
+    (c : Caller (Position Sid n)) (w : Writes (fun _ : X => Val)) :
+    Bool × List ((Sid × X) × Val) :=
+  match c with
+  | .component ⟨sid, none⟩ => (true, w.map fun e => ((sid, e.1), e.2))
+  | _ => (false, [])
+
+private noncomputable def listProgROResource (n : ℕ) (Sid X Val : Type)
+    [DecidableEq Sid] [DecidableEq X] [Fintype Val] [Nonempty Val] :
+    GlobalSetup (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))) := fun _ => {
+  State := List ((Sid × X) × Val)
+  init := pure []
+  handle
+    | (_, .read sid x) => fun s =>
+      ProbOracleComp.sample (memoize (fun _ => ProbComp.uniform Val) (sid, x) s)
+    | (c, .program w) => fun s =>
+      let r := listProgROStep n c w
+      pure (r.1, r.2 ++ s) }
+
+private theorem computable_listProgROStep (n : ℕ) {Sid X Val : Type}
+    {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool} :
+    ComputableInPolyTime (fun p : Caller (Position Sid n) × List (X × Val) =>
+        listProgROStep n p.1 (p.2.map fun q => ⟨q.1, q.2⟩))
+      (encProd (encProgROCaller n encSid) (encMemoCache encX encVal))
+      (encProd encBool (encMemoCache (encProd encSid encX) encVal)) := by
+  let In := Caller (Position Sid n) × List (X × Val)
+  let encOut := encProd encBool (encMemoCache (encProd encSid encX) encVal)
+  have hc : ComputableInPolyTime (fun p : In => progROCallerEquiv Sid n p.1)
+      (encProd (encProgROCaller n encSid) (encMemoCache encX encVal))
+      (encSum encBool (encProd encSid (encFinite (Option (Fin n))))) :=
+    (ComputableInPolyTime.fst _ _).of_enc_eq fun _ => rfl
+  let br (o : Option (Fin n)) : In × Sid × Option (Fin n) → Bool × List ((Sid × X) × Val) :=
+    fun ⟨⟨_, ls⟩, sid, _⟩ => match o with
+      | none => (true, ls.map fun q => ((sid, q.1), q.2))
+      | some _ => (false, [])
+  refine (ComputableInPolyTime.sumElimWithInput (ed := encOut) hc (left := fun _ _ => (false, []))
+    (right := fun p sp => br sp.2 (p, sp)) (.const (false, [])) ?_).of_enc_eq fun ⟨c, ls⟩ => by
+      rcases c with _ | _ | ⟨_, _ | _⟩ <;>
+        simp only [encOut, listProgROStep, progROCallerEquiv, Equiv.coe_fn_mk, Sum.elim_inl,
+          Sum.elim_inr, br, List.map_map, Function.comp_def]
+  have hreassoc : ComputableInPolyTime (fun p : Sid × X × Val => ((p.1, p.2.1), p.2.2))
+      (encProd encSid (encProd encX encVal)) (encProd (encProd encSid encX) encVal) := by polytime
+  exact ComputableInPolyTime.finite_cases (tag := fun ⟨_, _, o⟩ => o)
+    (tagEncoding := encFinite (Option (Fin n))) (branch := br)
+    (ComputableInPolyTime.snd _ _).snd' fun
+      | none => (ComputableInPolyTime.const true).prod (ComputableInPolyTime.mapWith hreassoc
+          (ComputableInPolyTime.snd _ _).fst' (ComputableInPolyTime.fst _ _).snd')
+      | some _ => .const (false, [])
+
+private theorem listProgROResource_isPPT (n : ℕ) {Sid X Val : Type}
+    [DecidableEq Sid] [DecidableEq X] [Fintype Val] [Nonempty Val]
+    (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
+    {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
+    (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal) :
+    (listProgROResource n Sid X Val).IsPPT (progROGlobalInterface n decSid decX decVal) := by
+  obtain ⟨B, hB⟩ := (Set.finite_range fun v : Val => (encVal v).length).bddAbove
+  let encK := encProd encSid encX
+  let decC : Decoder (encMemoCache encK encVal) := ((decSid.pair decX).pair decVal).list
+  let codec := WordCodec.ofDecoder decC
+  let encCall := encHandlerCall (encPPTParam 0) (encFinite Bool) encBits
+  let dRead := (progROCallerDecoder n decSid).pair (decSid.pair decX)
+  let dPairs := (progROCallerDecoder n decSid).pair (decX.pair decVal).list
+  let stepW w := listProgROStep n (dPairs.decode w).1 ((dPairs.decode w).2.map fun q => ⟨q.1, q.2⟩)
+  have hkey := dRead.computableInPolyTime.snd'
+  have hstep : ComputableInPolyTime stepW encBits (encProd encBool (encMemoCache encK encVal)) :=
+    (computable_listProgROStep n).comp dPairs.computableInPolyTime
+  have getW : ComputableInPolyTime (fun ⟨_, ⟨_, w⟩, _⟩ => w) encCall encBits := by
+    realize_ppt [encCall, encHandlerCall]
+  have getS : ComputableInPolyTime (fun ⟨_, _, sw⟩ => decC.decode sw) encCall _ :=
+    decC.computableInPolyTime.comp (ComputableInPolyTime.snd _ _).snd'
+  have hread := ((IsPPTOn.memoize (compute := fun _ _ => ProbComp.uniform Val)
+    (isPPTOn_uniform_dyadic encCall encVal hdyad) (hkey.comp getW) getS).map
+    ((ComputableInPolyTime.fst _ _).encoding_comp.prod
+      (ComputableInPolyTime.snd _ _).encoding_comp)).isOraclePPTOn (Operation := Empty)
+  have hprog := (((hstep.fst'.comp getW).encoding_comp).prod
+    (((ComputableInPolyTime.listAppend (encProd encK encVal)).comp
+      ((hstep.snd'.comp getW).prod getS)).encoding_comp)).isPPTOn.isOraclePPTOn (Operation := Empty)
+  have hsnd := ComputableInPolyTime.snd (encPPTParam 0) encBits
+  refine ⟨{
+    codec := fun _ _ => codec
+    init := (ComputableInPolyTime.const (codec.enc [])).isPPTOn.congr fun _ => rfl
+    handle := (IsOraclePPTOn.finite_cases (tag := fun ⟨_, ⟨ch, _⟩, _⟩ => ch)
+      (branch := fun b ⟨p, ⟨_, w⟩, sw⟩ => wordHandle (n := 0)
+        (fun κ _ => listProgROResource n Sid X Val κ) WordInterface.empty
+        (progROGlobalInterface n decSid decX decVal) (fun _ _ => codec) p (b, w) sw)
+      (ComputableInPolyTime.snd _ _).fst'.fst' fun
+      | false => hread.congr fun ⟨p, _, _⟩ _ _ _ => congrArg (ProbOracleComp.runWith _ · _) <|
+          (ProbOracleComp.sample_map (Prod.map encVal codec.enc) _).trans <|
+            congrArg (Prod.map encVal codec.enc <$> ·)
+              (ProbOracleComp.lowerWith_sample WordInterface.empty p.replyBound _).symm
+      | true => hprog.congr fun _ _ _ _ => congrArg (ProbOracleComp.runWith _ · _) rfl).congr
+      fun ⟨_, ⟨ch, _⟩, _⟩ _ _ _ => by cases ch <;> rfl
+    normalize := WordCodec.computable_normalize_ofDecoder decC
+    growth := fun _ w => 4 * (encK (dRead.decode w).2).length + (2 * B + 3) +
+      (codec.enc (stepW w).2).length
+    growth_poly := (((PolyBounded.const 4).mul (hkey.comp hsnd).polyBounded_length).add
+      (.const _)).add (hstep.snd'.comp hsnd).polyBounded_length
+    preserve := fun _ (req : Bool × List Bool) (s : List ((Sid × X) × Val)) _ hr => by
+      rcases req with ⟨_ | _, w⟩ <;> obtain ⟨r, h, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      · change Val × List ((Sid × X) × Val) at r
+        have hcl : r ∈ (Machine.closeEval (ProbOracleComp.sample (memoize
+            (fun _ => ProbComp.uniform Val) (dRead.decode w).2
+            (codec.decode (codec.enc s))))).support := mem_closeEval_of_mem_lowerWith_empty h
+        rw [codec.decode_enc, Machine.closeEval_sample, ProbComp.eval_memoize] at hcl
+        exact (memoize_cache_growth_le encK encVal (fun _ => (ProbComp.uniform Val).eval)
+          (dRead.decode w).2 s B (fun v _ => hB ⟨v, rfl⟩) r hcl).trans
+          ((by omega : ∀ a b c d e : ℕ, a + b + c + d ≤ a + (b + (c + d) + e)) _ _ _ _ _)
+      · obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+        have happ := (congrArg List.length (Cslib.Encoding.encList_append (encProd encK encVal)
+          (stepW w).2 s)).trans (List.length_append ..)
+        exact (congrArg (fun t => (codec.enc ((stepW w).2 ++ t)).length)
+          (codec.decode_enc s)).le.trans (happ.le.trans
+            ((Nat.add_comm _ _).le.trans (Nat.add_le_add_left (Nat.le_add_left _ _) _))) }⟩
+
+private theorem eval_globalExec_listProgROResource {n : ℕ} {Sid X Val AdvQ AdvR : Type}
+    [DecidableEq Sid] [DecidableEq X] [Fintype Val] [Nonempty Val]
+    (π : GlobalProtocol n X Val Unit Unit
+      (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))))
+    (A : GlobalExecAdversary n X Val Unit Unit AdvQ AdvR
+      (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))))
+    (C : Finset (Fin n))
+    (Z : GlobalEnvironment n X Val AdvQ AdvR
+      (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))) (κ : ℕ) (z : List Bool) :
+    (GlobalExec (listProgROResource n Sid X Val) π A C Z κ z).eval =
+      (GlobalExec (resource n Sid (fun _ => Val)) π A C Z κ z).eval := by
+  let rep : List ((Sid × X) × Val) → State (X := X) Sid (fun _ => Val) :=
+    fun s => ⟨fun sid x => s.lookup (sid, x)⟩
+  have hrep : ∀ (i : Sid) (w : Writes (fun _ : X => Val)) (s : List ((Sid × X) × Val)),
+      rep (w.map (fun e => ((i, e.1), e.2)) ++ s) = commit i w (rep s) := fun i w s => by
+    refine congrArg State.mk (funext fun sid => funext fun x => ?_)
+    induction w with
+    | nil =>
+      by_cases hs : sid = i
+      · subst hs
+        simp only [List.map_nil, List.nil_append, Function.update_self, patch_apply,
+          List.dlookup_nil, Option.none_or, rep]
+      · simp only [List.map_nil, List.nil_append, Function.update_of_ne hs, rep]
+    | cons e ws ih =>
+      rcases e with ⟨y, v⟩
+      by_cases h : sid = i ∧ x = y
+      · rcases h with ⟨rfl, rfl⟩
+        simp only [List.map_cons, List.cons_append, List.lookup_cons_self, Function.update_self,
+          patch_apply, List.dlookup_cons_eq, Option.some_or]
+      · have hne : (sid, x) ≠ (i, y) := fun heq => h (Prod.mk.inj heq)
+        simp only [List.map_cons, List.cons_append, List.lookup, beq_false_of_ne hne, ih]
+        by_cases hs : sid = i
+        · subst hs
+          have hx : x ≠ y := fun hx => h ⟨rfl, hx⟩
+          simp only [Function.update_self, patch_apply,
+            List.dlookup_cons_ne (β := fun _ : X => Val) ws ⟨y, v⟩ hx]
+        · simp only [Function.update_of_ne hs]
+  simp only [GlobalExec, gExecMachine, Machine.run_comp]
+  refine SSP.eval_run_eq_of_represent (listProgROResource n Sid X Val κ)
+    (resource n Sid (fun _ => Val) κ) rep (PMF.pure_map rep []) (fun q s => ?_) _
+  change List ((Sid × X) × Val) at s
+  rcases q with ⟨c, ⟨sid, x⟩ | w⟩
+  · change (Machine.closeProgram (ProbOracleComp.sample
+        (memoize (fun _ => ProbComp.uniform Val) (sid, x) s))).eval.map
+        (fun r => (r.1, rep r.2)) =
+      (Machine.closeProgram (ProbOracleComp.sample (read sid x (rep s)))).eval
+    rw [Machine.closeProgram_sample, Machine.closeProgram_sample]
+    cases h : s.lookup (sid, x) with
+    | some v =>
+      rw [memoize_of_some _ _ _ v h, read_hit sid x (rep s) v h, ProbComp.eval_pure, PMF.pure_map,
+        ProbComp.eval_pure]
+    | none =>
+      rw [memoize_of_none _ _ _ h, read_miss sid x (rep s) h, bind_pure_comp, ProbComp.eval_map,
+        ProbComp.eval_map, PMF.map_comp]
+      exact congrArg (fun f => PMF.map f _) (funext fun v => Prod.ext rfl (hrep sid [⟨x, v⟩] s))
+  · rcases c with _ | _ | ⟨i, _ | _⟩
+    · exact PMF.pure_map _ _
+    · exact PMF.pure_map _ _
+    · exact (PMF.pure_map (fun r : Bool × List ((Sid × X) × Val) => (r.1, rep r.2))
+        (true, w.map (fun e => ((i, e.1), e.2)) ++ s)).trans
+        (congrArg (fun t => PMF.pure (true, t)) (hrep i w s))
+    · exact PMF.pure_map _ _
+
 section GlobalProtocols
 
 variable {n : ℕ} {Sid X Val : Type}
@@ -1002,14 +1323,15 @@ theorem progROReinstallProto_isPPT_of_fixedFinite [Finite X] [Finite Val]
 
 section GlobalExecPPT
 
-variable {AdvQ AdvR : Type} [Finite Sid] [DecidableEq Sid] [Finite X] [DecidableEq X]
+variable {AdvQ AdvR : Type} [DecidableEq Sid] [Finite X] [DecidableEq X]
   [Fintype Val] [Nonempty Val] (adv : WordPort AdvQ AdvR)
   {A : GlobalExecAdversary n X Val Unit Unit AdvQ AdvR
     (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))}
   {Z : GlobalEnvironment n X Val AdvQ AdvR
     (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))}
 
-/-- Closed untruncated `GlobalExec` `IsPPT encBool` law for `progROReaderProto` (`#6043`). -/
+/-- Closed untruncated `GlobalExec` `IsPPT encBool` law for `progROReaderProto` over arbitrary
+`Sid` (without `[Finite Sid]`) and fixed finite `X` (`#6043`). -/
 theorem isPPT_globalExec_progROReader_of_fixedFinite (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
     (ht_party : ∀ i : Fin n, (⟨t, some i⟩ : Position Sid n) ∈ D)
     (hA : A.IsPPT (WordPort.sum party back) adv (progROGlobalInterface n decSid decX decVal))
@@ -1019,13 +1341,15 @@ theorem isPPT_globalExec_progROReader_of_fixedFinite (hdyad : ∃ k, Fintype.car
     (hZ : Z.IsPPT party adv (progROGlobalInterface n decSid decX decVal)) (C : Finset (Fin n)) :
     IsPPT encBool fun κ z => GlobalExec (resource n Sid (fun _ => Val))
       (bindTarget (inside D) (progROReaderProto X Val t D ht_party)) A C Z κ z :=
-  isPPT_globalExec (WordPort.computable_partyIndex_of_finite party)
-    (progROResource_isPPT_of_fixedFinite n hdyad decSid decX decVal)
-    (progROResource_isReplyBounded n decSid decX decVal)
+  (isPPT_globalExec (WordPort.computable_partyIndex_of_finite party)
+    (listProgROResource_isPPT n hdyad decSid decX decVal)
+    (progROGlobal_isReplyBounded n decSid decX decVal (listProgROResource n Sid X Val))
     (progROReaderProto_isPPT_of_fixedFinite t D decSid decX decVal party back ht_party)
-    (progROReaderProto_isReplyBounded t D decSid decX decVal party back ht_party) hA hAR hZ C
+    (progROReaderProto_isReplyBounded t D decSid decX decVal party back ht_party)
+    hA hAR hZ C).congr (eval_globalExec_listProgROResource _ A C Z)
 
-/-- Closed untruncated `GlobalExec` `IsPPT encBool` law for `progROReinstallProto` (`#6043`). -/
+/-- Closed untruncated `GlobalExec` `IsPPT encBool` law for `progROReinstallProto` over arbitrary
+`Sid` (without `[Finite Sid]`) and fixed finite `X` (`#6043`). -/
 theorem isPPT_globalExec_progROReinstall_of_fixedFinite (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
     (ht_ctrl : (⟨t, none⟩ : Position Sid n) ∈ D)
     (ht_party : ∀ i : Fin n, (⟨t, some i⟩ : Position Sid n) ∈ D)
@@ -1036,12 +1360,12 @@ theorem isPPT_globalExec_progROReinstall_of_fixedFinite (hdyad : ∃ k, Fintype.
     (hZ : Z.IsPPT party adv (progROGlobalInterface n decSid decX decVal)) (C : Finset (Fin n)) :
     IsPPT encBool fun κ z => GlobalExec (resource n Sid (fun _ => Val))
       (bindTarget (inside D) (progROReinstallProto X Val t D ht_ctrl ht_party)) A C Z κ z :=
-  isPPT_globalExec (WordPort.computable_partyIndex_of_finite party)
-    (progROResource_isPPT_of_fixedFinite n hdyad decSid decX decVal)
-    (progROResource_isReplyBounded n decSid decX decVal)
+  (isPPT_globalExec (WordPort.computable_partyIndex_of_finite party)
+    (listProgROResource_isPPT n hdyad decSid decX decVal)
+    (progROGlobal_isReplyBounded n decSid decX decVal (listProgROResource n Sid X Val))
     (progROReinstallProto_isPPT_of_fixedFinite t D decSid decX decVal party back ht_ctrl ht_party)
     (progROReinstallProto_isReplyBounded t D decSid decX decVal party back ht_ctrl ht_party)
-    hA hAR hZ C
+    hA hAR hZ C).congr (eval_globalExec_listProgROResource _ A C Z)
 
 end GlobalExecPPT
 
@@ -1053,9 +1377,9 @@ end GlobalSetupPPT
 
 section Separations
 
-/-- `localProgRODriftCheckEnv X Val x₀` is uniform strict oracle PPT over arbitrary `X`, finite
-`Val`, and arbitrary `(party, control)` (dyadic-free). -/
-theorem localProgRODriftCheckEnv_isPPT (X Val : Type) [Finite Val] [DecidableEq Val]
+/-- `localProgRODriftCheckEnv X Val x₀` is uniform strict oracle PPT over arbitrary `X`, arbitrary
+`Val` with decidable equality, and arbitrary `(party, control)` (dyadic-free). -/
+theorem localProgRODriftCheckEnv_isPPT (X Val : Type) [DecidableEq Val]
     {AdvQ AdvR : Type} (x₀ : X) (party : WordPort (Fin 1 × X) (Option Val))
     (control : WordPort AdvQ AdvR) :
     (localProgRODriftCheckEnv X Val (AdvQ := AdvQ) (AdvR := AdvR) x₀).IsPPT party control := by
@@ -1063,10 +1387,10 @@ theorem localProgRODriftCheckEnv_isPPT (X Val : Type) [Finite Val] [DecidableEq 
   have hpost : ComputableInPolyTime
       (fun ⟨⟨_, w₁⟩, w₂⟩ => decide (party.replyDecoder.decode w₁ = party.replyDecoder.decode w₂))
       (encProd (encProd encEnvParam encBits) encBits) encBool :=
-    (ComputableInPolyTime.of_finite fun r : Option Val × Option Val => decide (r.1 = r.2)).comp
-      ((party.replyDecoder.computableInPolyTime.comp
-          ((ComputableInPolyTime.snd _ _).comp (.fst _ _))).prod
-        (party.replyDecoder.computableInPolyTime.comp (.snd _ _)))
+    ComputableInPolyTime.decide_eq'
+      (party.replyDecoder.computableInPolyTime.comp
+        ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))
+      (party.replyDecoder.computableInPolyTime.comp (.snd _ _))
   have hlim₂ : ComputableInPolyTime (fun p : EnvParam × List Bool => p.1.replyBound)
       (encProd encEnvParam encBits) encUnary := by realize_ppt
   have hinner := iE.isOraclePPTOn_lowerWith_queryBind
