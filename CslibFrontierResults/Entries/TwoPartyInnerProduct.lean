@@ -40,7 +40,18 @@ register_result "vadhan2016-two-party-inner-product" where
     Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyPosterior_hammingRatioBounded,
     Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyUniformJoint_innerProduct_error_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author agent 6-point primary-source check (0 human \
+    reviews) by tholop-source-two-party-inner-product on 2026-12-29 at commit \
+    585dd696e6474e19e1cc1b9d219153a9661f14df against Vadhan2016 (August 9, 2016 tutorial \
+    manuscript, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, \
+    §9.3, Theorem 9.4, printed pp. 75–76 / PDF pp. 76–77): verified source locators, \
+    opened definitions (boolInnerProduct, normalizedInnerProduct, twoPartyInput, \
+    twoPartyInnerProductProtocol, HammingRatioBounded, twoPartyUniformJoint, \
+    twoPartyConsistencyMass, twoPartyPosterior), all 6 primary theorems and 8 corollaries, \
+    deviation disclosures, formulas, and 4 non-vacuous concrete witnesses; \
+    McGregor–Mironov–Pitassi–Reingold–Talwar–Vadhan (2010) and Vazirani (1987) were not \
+    inspected directly and are omitted from sources; agent review is not human review."
   scope := "Synchronous finite-round interactive two-party broadcast protocols \
     (BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r) estimating the normalized \
     inner product IP(x, y) = ⟨x, y⟩ / m on {0, 1}^m × {0, 1}^m (where each party holds \
