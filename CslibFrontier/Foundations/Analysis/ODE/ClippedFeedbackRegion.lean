@@ -29,10 +29,10 @@ Many such systems do not recover from every start. A storage
 `V x = zᵀ P z + 2 ∑ k, q k ∫ g k`,  `z = x - x₀`,
 
 and the integral runs from the rest voltage of clamp `k` to its voltage at `x`. On that region
-`w k (r k w k - (H z) k) ≤ 0`, for the matrix `H` of the storage. The reason: the storage makes the
-change of the clamp voltage exceed `(H z) k` by at most `d k`, so the excess beyond the rail is at
-most `(H z) k`. `H = -C` is the usual sector condition and puts no bound on the region; `H = 0`
-gives a region where no clamp acts at all.
+`w k (r k w k - (H z) k) ≤ 0`, for the matrix `H` of the storage. The reason: on the region the
+change `s` of the clamp voltage satisfies `|s - (H z) k| ≤ d k`. So a voltage beyond a rail has an
+excess of the sign of `(H z) k` and of at most its magnitude. `H = -C` is the usual sector condition
+and puts no bound on the region; `H = 0` gives a region where no clamp acts at all.
 
 ## Main results
 
@@ -53,9 +53,10 @@ open Set Matrix Filter Topology
 
 namespace Cslib.ForMathlib
 
-/-- **A clamp to rails `lo` and `hi` behind a resistance of at least `r`**: a continuous current
-that vanishes between the rails and beyond them has the sign of the excess and drops at most the
-excess over `r`. It need not be monotone, and `r = 0` puts no limit on it. -/
+/-- **A clamp to rails `lo` and `hi`**: a continuous current that vanishes between the rails and
+beyond them has the sign of the excess, with `r * |g v|` at most the magnitude of the excess. For
+`r > 0` this is a clamp behind a resistance of at least `r`; `r = 0` puts no limit on the current.
+The law need not be monotone. -/
 structure IsRailLaw (r lo hi : ℝ) (g : ℝ → ℝ) : Prop where
   /-- The law is continuous. -/
   continuous : Continuous g
@@ -75,8 +76,8 @@ namespace IsRailLaw
 variable {r lo hi : ℝ} {g : ℝ → ℝ}
 
 /-- The generalized sector condition. The voltage changes by `s` from `v₀`, which is at least `d`
-away from the rails. If `s` differs from `a` by at most `d`, the current is zero or has the sign of
-`a`, and drops at most `|a|` over `r`. -/
+away from the rails, and `|s - a| ≤ d`. Then the current is zero or has the sign of `a`, and
+`r * |g (v₀ + s)| ≤ |a|`. -/
 theorem mul_sub_nonpos (h : IsRailLaw r lo hi g) {v₀ d s a : ℝ} (hlo : lo + d ≤ v₀)
     (hhi : v₀ + d ≤ hi) (hs : |s - a| ≤ d) : g (v₀ + s) * (r * g (v₀ + s) - a) ≤ 0 := by
   obtain ⟨h₁, h₂⟩ := abs_le.1 hs
@@ -133,7 +134,7 @@ structure IsRegionStorage (A : Matrix n n ℝ) (B : Matrix n m ℝ) (C : Matrix 
   d_nonneg : ∀ k, 0 ≤ d k
   /-- The margin of the inequality is positive. -/
   δ_pos : 0 < δ
-  /-- On the region the clamp voltage changes by at most `d k` more than `(H z) k`. -/
+  /-- On the region the change of the clamp voltage differs from `(H z) k` by at most `d k`. -/
   sq_le : ∀ (z : n → ℝ) (k : m), ((C *ᵥ z) k + (H *ᵥ z) k) ^ 2 ≤ d k ^ 2 * (z ⬝ᵥ P *ᵥ z)
   /-- The storage falls, as far as the sector conditions allow. -/
   rate_le : ∀ (z : n → ℝ) (w : m → ℝ), 2 * (z ⬝ᵥ P *ᵥ (A *ᵥ z + B *ᵥ w)) -
