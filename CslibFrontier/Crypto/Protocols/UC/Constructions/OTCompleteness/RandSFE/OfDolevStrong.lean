@@ -9,14 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWCircuitFamilyOfDolevStrong
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWCircuitFamilyOfDolevStrongBitOT
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Simulation
-import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Compose
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.RequestCostCalls
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Randomized Circuit-Family SFE over Threshold Dolev–Strong
@@ -170,228 +167,6 @@ open Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols.UC.DolevStrong Cslib.Pro
   Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Shared private composition helpers -/
-
-section SharedHelpers
-
-private theorem eval_exec_randSFECompose_congr {n : ℕ} {wRand : ℕ → ℕ} {NQ NR AdvQ AdvR : Type}
-    {π₁ π₂ : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR}
-    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR) AdvQ AdvR)
-    (Cset : Finset (Fin n))
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool)
-    (h : (exec π₁ (dummyAdversary n _ _) Cset
-        (absorbHybrid Cset (randSFEHybrid n wRand) (absorbAdversary Cset A Z)) κ z).eval =
-      (exec π₂ (dummyAdversary n _ _) Cset
-        (absorbHybrid Cset (randSFEHybrid n wRand) (absorbAdversary Cset A Z)) κ z).eval) :
-    (exec (compose (randSFEHybrid n wRand) π₁) A Cset Z κ z).eval =
-      (exec (compose (randSFEHybrid n wRand) π₂) A Cset Z κ z).eval := by
-  rw [exec_eq_exec_dummy, exec_compose_dummy, h, ← exec_compose_dummy, ← exec_eq_exec_dummy]
-
-private theorem advantage_randSFECompose_dummy_eq {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    {NQ NR : Type}
-    (π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
-    (S : Adversary n (RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR)
-      (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))
-    {Cset : Finset (Fin n)} (hCset : Cset ≠ Finset.univ)
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (RoutedNetQ n (SFEInput (List Bool)) (Unit ⊕ RoutedNetQ n (SFEInput (List Bool)) NQ))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR)))
-    (κ : ℕ) (z : List Bool) :
-    advantage (compose (randSFEHybrid n wRand) π)
-        (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol (dummyAdversary n _ _)
-        (fullCorruptionSim (compose (randSFEHybrid n wRand) π)
-          (compSim (randSFEHonestSim n wIn wRand) (hybridSim S))) Cset Z κ z =
-      advantage π
-        (fsfeCircuitFamily n (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit n wIn wRand wOut C)).toProtocol
-        (dummyAdversary n _ _) S Cset (absorbHybrid Cset (randSFEHybrid n wRand) Z) κ z := by
-  rw [← advantage_compose, advantage, advantage, exec_fullCorruptionSim_of_ne _ _ _ hCset,
-    exec_compSim, ← eval_exec_randSFEHonestSim_eq n wIn wRand wOut C hCset, ← exec_eq_exec_dummy]
-  rfl
-
-private theorem eval_exec_randSFECompose_univ {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    {NQ NR AdvQ AdvR : Type}
-    (π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
-    (S : Adversary n (RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR)
-      (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))
-    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR) AdvQ AdvR)
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    (exec (compose (randSFEHybrid n wRand) π) A Finset.univ Z κ z).eval =
-      (exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-        (compSim (fullCorruptionSim (compose (randSFEHybrid n wRand) π)
-          (compSim (randSFEHonestSim n wIn wRand) (hybridSim S))) A)
-        Finset.univ Z κ z).eval := by
-  rw [exec_eq_exec_dummy, exec_compSim, eval_exec_fullCorruptionSim_univ]
-
-private theorem eval_exec_randSFECompose_eq_of_sub_eq {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    {NQ NR AdvQ AdvR : Type}
-    (π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
-    (S : Adversary n (RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR)
-      (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))
-    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR) AdvQ AdvR)
-    (Cset : Finset (Fin n))
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool)
-    (hsub : (exec π (dummyAdversary n _ _) Cset
-        (absorbHybrid Cset (randSFEHybrid n wRand) (absorbAdversary Cset A Z)) κ z).eval =
-      (exec (fsfeCircuitFamily n (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit n wIn wRand wOut C)).toProtocol
-        S Cset (absorbHybrid Cset (randSFEHybrid n wRand) (absorbAdversary Cset A Z)) κ z).eval) :
-    (exec (compose (randSFEHybrid n wRand) π) A Cset Z κ z).eval =
-      (exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-        (compSim (fullCorruptionSim (compose (randSFEHybrid n wRand) π)
-          (compSim (randSFEHonestSim n wIn wRand) (hybridSim S))) A) Cset Z κ z).eval := by
-  by_cases hCset : Cset = Finset.univ
-  · subst hCset
-    exact eval_exec_randSFECompose_univ wIn wRand wOut C π S A Z κ z
-  · rw [exec_compSim, exec_fullCorruptionSim_of_ne _ _ _ hCset, exec_compSim,
-      ← eval_exec_randSFEHonestSim_eq n wIn wRand wOut C hCset, randSFEProtocol,
-      ← exec_eq_exec_dummy, eval_exec_compose_hybridSim, ← hsub, ← exec_compose_dummy,
-      ← exec_eq_exec_dummy]
-
-private theorem computable_augWidth {wIn wRand : ℕ → ℕ}
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary) :
-    ComputableInPolyTime (fun κ => wIn κ + wRand κ) encUnary encUnary := by
-  realize_ppt
-
-private theorem polynomiallyBounded_randSFECap {n : ℕ} {wIn wRand wOut : ℕ → ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
-    PolynomiallyBounded (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-      (xorRandCircuit n wIn wRand wOut C)) :=
-  polynomiallyBounded_gmwCircuitFamilyCap n (computable_augWidth hwIn hwRand)
-    (computableInPolyTime_xorRandCircuit n hwIn hwRand hC)
-
-private theorem isPPT_randSFEComposeSim {n : ℕ} [NeZero n] {wIn wRand : ℕ → ℕ}
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary)
-    {NQ NR : Type} {subNet : WordPort NQ NR}
-    {π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR}
-    {S : Adversary n (RoutedNetQ n (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR)
-      (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n)}
-    (hπ : π.IsPPT (sfeFamilyPartyPort n) subNet)
-    (hS : S.IsPPT (sfeFamilyIdealNetPort n) (WordPort.sum (sfeFamilyPartyPort n) subNet)) :
-    (fullCorruptionSim (compose (randSFEHybrid n wRand) π)
-        (compSim (randSFEHonestSim n wIn wRand) (hybridSim S))).IsPPT
-      (sfeFamilyIdealNetPort n)
-      (WordPort.sum (sfeFamilyPartyPort n)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-          (WordPort.sum (sfeFamilyPartyPort n) subNet))) :=
-  have hinner := hS.hybridSim (sfeFamilyPartyPort n) (WordPort.ofDecoder Decoder.unit Decoder.unit)
-  have hsim : (compSim (randSFEHonestSim n wIn wRand) (hybridSim S)).IsPPT
-      (sfeFamilyIdealNetPort n)
-      (WordPort.sum (sfeFamilyPartyPort n)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-          (WordPort.sum (sfeFamilyPartyPort n) subNet))) :=
-    Machine.IsPPTFamily.comp_of_replyBounded_subsingleton hinner
-      (randSFEHonestSim_isPPT n hwIn hwRand) (randSFEHonestSim_isReplyBounded n wIn wRand)
-      fun _ _ => inferInstanceAs (Subsingleton PUnit)
-  hsim.fullCorruptionSim (WordPort.computable_partyIndex sfeFamilyInputPort)
-    (randSFEHybrid_isPPT_compose n hwRand hπ)
-
-private theorem isPPT_ideal_exec_randSFE_compSim_of_cost {n : ℕ} [NeZero n] {wIn wRand wOut : ℕ → ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
-    {NetQ NetR AdvQ AdvR : Type}
-    {realNet : WordPort (RoutedNetQ n (SFEInput (List Bool)) NetQ)
-      (RoutedNetR (SFEOutput (List Bool)) NetR)}
-    {ctl : WordPort AdvQ AdvR}
-    {S : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor n) (SFEBackdoorReply n)
-      (RoutedNetQ n (SFEInput (List Bool)) NetQ) (RoutedNetR (SFEOutput (List Bool)) NetR)}
-    (hS : S.IsPPT (sfeFamilyIdealNetPort n) realNet)
-    {A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool)) NetQ NetR AdvQ AdvR}
-    (hA : A.IsPPT realNet ctl) (hcostA : AdversaryRequestCostBounded realNet ctl A)
-    (Cset : Finset (Fin n))
-    {Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR}
-    (hZ : Z.IsPPT (sfeFamilyPartyPort n) ctl)
-    (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort n) ctl Z) :
-    IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-      (compSim S A) Cset Z κ z) := by
-  have hcaps := execCap_fsfeRandCircuitFamily_of_cost C
-    (computable_wOut_of_code n hC).polynomiallyBounded hS Cset
-    (hasPolyRequestCost_absorbAdversary (sfeFamilyPartyPort n) realNet ctl hcostA Cset Z hcostZ)
-  simp only [exec_compSim]
-  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex sfeFamilyInputPort)
-    (fsfeRandCircuitFamily_isPPT n C (ComputableInPolyTime.unary_to_binary.comp hwIn) hwRand
-      hC).toProtocol
-    hS (hZ.absorbAdversary_of_reachable hA Cset
-      ((hA.liftAdversary (party := sfeFamilyPartyPort n)).replyCapOn_of_cost Cset Z hcostZ))
-    Cset hcaps.1 hcaps.2
-
-/-- Absorbing `randSFEHybrid` makes at most one external query per activation (private coins are
-uncharged by `ProbOracleComp.IsQueryBounded`), so it preserves external-call bounds verbatim. -/
-private theorem isExtQueryBounded_absorbHybrid_randSFEHybrid (n : ℕ) (wRand : ℕ → ℕ)
-    {NQ NR : Type} (Cset : Finset (Fin n))
-    {Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (RoutedNetQ n (SFEInput (List Bool)) (Unit ⊕ RoutedNetQ n (SFEInput (List Bool)) NQ))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR))}
-    {κ q : ℕ} {z : List Bool} (hq : ProbOracleComp.IsQueryBounded (Z κ z) q) :
-    ProbOracleComp.IsQueryBounded (absorbHybrid Cset (randSFEHybrid n wRand) Z κ z) q := by
-  let P := hybridWrap (NQ := RoutedNetQ n (SFEInput (List Bool)) NQ)
-    (NR := RoutedNetR (SFEOutput (List Bool)) NR) (randSFEHybrid n wRand κ Cset)
-  have hparty (i : Fin n) (x : SFEInput (List Bool)) (s : P.State) :
-      ProbOracleComp.IsQueryBounded ((P.handle (.inl (i, x))).run s) 1 := by
-    refine (hybridWrap_handle_inl _ (i, x) s).symm ▸ (?_ : ProbOracleComp.IsQueryBounded
-      (((randSFEHybrid n wRand κ Cset).handle (.inl (i, x))).run s) 1).interpret fun
-        | .inl _ => OracleComp.IsCostBounded.query _
-        | .inr _ => ProbOracleComp.IsQueryBounded.query _
-    change ProbOracleComp.IsQueryBounded
-      (((randSFEHybrid n wRand κ Cset).handle (.inl (i, x))).run PUnit.unit) 1
-    cases x with
-    | input v =>
-      dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun r =>
-        ProbOracleComp.IsQueryBounded.query (spec := partySpec n _ _)
-          (i, SFEInput.input (v ++ r))).bind fun _ => .pure _ 0
-    | query =>
-      dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact (ProbOracleComp.IsQueryBounded.query (spec := partySpec n _ _)
-        (i, SFEInput.query)).bind fun _ => .pure _ 0
-  have hM : (routeCorrupt Cset P).IsExtQueryBounded 1 := by
-    rintro (⟨i, x⟩ | ⟨i, x⟩ | nq) s
-    · refine (routeCorrupt_handle_inl Cset P i x s).symm ▸ ?_
-      split_ifs
-      · exact .pure _ _
-      · exact hparty i x s
-    · refine (routeCorrupt_handle_inr_inl Cset P i x s).symm ▸ ?_
-      split_ifs
-      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hparty i x s)
-      · exact .pure _ _
-    · refine (routeCorrupt_handle_inr_inr Cset P nq s).symm ▸
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      rcases nq with ⟨⟩ | sq
-      · exact (hybridWrap_handle_inr_inl _ () s).symm ▸
-          (OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ _)
-      · exact (hybridWrap_handle_inr_inr _ sq s).symm ▸
-          (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-  change ProbOracleComp.IsQueryBounded ((routeCorrupt Cset P).link (Z κ z)) q
-  simpa only [Nat.one_mul] using Machine.isExtQueryBounded_link hM hq
-
-end SharedHelpers
-
 /-! ### Part 1: Randomized circuit-family SFE over threshold Dolev–Strong -/
 
 section OfDolevStrong
@@ -405,13 +180,13 @@ abbrev RandSFEOfDolevStrongNetR (n : ℕ) : Type :=
   Unit ⊕ RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ AuthGMWOfDolevStrongRealR n)
 
 /-- Word port of the raw network of `randSFEProtocolOfDolevStrong`. -/
-@[expose] noncomputable def randSFEOfDolevStrongNetPort (n : ℕ) [NeZero n] :
+noncomputable abbrev randSFEOfDolevStrongNetPort (n : ℕ) [NeZero n] :
     WordPort (RandSFEOfDolevStrongNetQ n) (RandSFEOfDolevStrongNetR n) :=
   WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
     (maliciousGMWCircuitFamilyOfDolevStrongRealNetPort n)
 
 /-- Word port of the network of `randSFEProtocolOfDolevStrong` behind the corruption router. -/
-@[expose] noncomputable def randSFEOfDolevStrongRealNetPort (n : ℕ) [NeZero n] :
+noncomputable abbrev randSFEOfDolevStrongRealNetPort (n : ℕ) [NeZero n] :
     WordPort (RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfDolevStrongNetQ n))
       (RoutedNetR (SFEOutput (List Bool)) (RandSFEOfDolevStrongNetR n)) :=
   WordPort.sum (sfeFamilyPartyPort n) (randSFEOfDolevStrongNetPort n)
@@ -486,17 +261,11 @@ theorem advantage_randSFEOfDolevStrong_compSim_le (n t : ℕ) (wIn wRand wOut : 
         (compSim (randSFESimOfDolevStrong n t wIn wRand wOut C) A) Cset Z κ z ≤
       (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
           (xorRandCircuit n wIn wRand wOut C) κ : ℝ≥0) *
-        ((Cset.card * (n - Cset.card) * (κ + 5) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
-  by_cases huniv : Cset = Finset.univ
-  · subst huniv
-    dsimp only [randSFEProtocolOfDolevStrong, randSFESimOfDolevStrong]
-    rw [advantage, eval_exec_randSFECompose_univ, Game.advantage_self]
-    exact zero_le
-  · dsimp only [randSFEProtocolOfDolevStrong, randSFESimOfDolevStrong]
-    rw [advantage_compSim, advantage_randSFECompose_dummy_eq wIn wRand wOut C _ _ huniv,
-      ← advantage_compSim_dummy]
-    exact advantage_maliciousGMWCircuitFamilyOfDolevStrong_compSim_le n t _ wOut _
-      (dummyAdversary n _ _) Cset _ κ z hCset
+        ((Cset.card * (n - Cset.card) * (κ + 5) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) :=
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
+    (advantage_compSim_dummy ..).symm.trans_le
+      (advantage_maliciousGMWCircuitFamilyOfDolevStrong_compSim_le n t _ wOut _
+        (dummyAdversary n _ _) Cset _ κ z hCset)
 
 /-- Exact simulation of `randSFEProtocolOfDolevStrong` when `Cset = ∅ ∨ Cset = Finset.univ`, for
 every `n : ℕ` (including `n = 0`), every `t`, and arbitrary circuit family, adversary, and
@@ -512,7 +281,7 @@ theorem eval_exec_randSFEOfDolevStrong_eq_of_empty_or_univ (n t : ℕ) (wIn wRan
     (exec (randSFEProtocolOfDolevStrong n t wIn wRand wOut C) A Cset Z κ z).eval =
       (exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
         (compSim (randSFESimOfDolevStrong n t wIn wRand wOut C) A) Cset Z κ z).eval :=
-  eval_exec_randSFECompose_eq_of_sub_eq wIn wRand wOut C _ _ A Cset Z κ z <| by
+  eval_exec_randSFECompose_eq C _ _ A Cset Z κ z fun _ => by
     simpa only [exec_compSim, absorbAdversary_dummy] using
       eval_exec_maliciousGMWCircuitFamilyOfDolevStrong_eq_of_empty_or_univ n t
         (fun κ => wIn κ + wRand κ) wOut (xorRandCircuit n wIn wRand wOut C)
@@ -576,7 +345,7 @@ theorem randSFEProtocolOfDolevStrong_isPPT :
     (randSFEProtocolOfDolevStrong n t wIn wRand wOut C).IsPPT (sfeFamilyPartyPort n)
       (randSFEOfDolevStrongNetPort n) :=
   randSFEHybrid_isPPT_compose n hwRand (maliciousGMWCircuitFamilyProtocolOfDolevStrong_isPPT n t _
-    (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+    (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
 
 /-- `randSFESimOfDolevStrong` is uniform strict PPT without a corruption threshold premise. -/
 theorem randSFESimOfDolevStrong_isPPT :
@@ -584,9 +353,9 @@ theorem randSFESimOfDolevStrong_isPPT :
       (randSFEOfDolevStrongRealNetPort n) :=
   isPPT_randSFEComposeSim hwIn hwRand
     (maliciousGMWCircuitFamilyProtocolOfDolevStrong_isPPT n t _
-      (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
     (maliciousGMWCircuitFamilySimOfDolevStrong_isPPT n t _
-      (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
 
 /-- Synchronous threshold step of `#1212` (uncapped target `#10521`, steady adversaries `#5293`,
 not ITM UC [Canetti2020]): `Computational.RuntimeBudget`-indexed concrete witness for
@@ -708,7 +477,7 @@ theorem isPPT_ideal_exec_randSFEOfDolevStrong_of_cost
     (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
       (compSim (randSFESimOfDolevStrong n t wIn wRand wOut C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_randSFE_compSim_of_cost C hwIn hwRand hC
+  isPPT_ideal_exec_randSFECompose_of_cost C hwIn hwRand hC
     (randSFESimOfDolevStrong_isPPT (t := t) C hwIn hwRand hC) hA hcostA Cset hZ hcostZ
 
 end Uniform
@@ -728,13 +497,13 @@ abbrev RandSFEOfDolevStrongBitOTNetR (n : ℕ) : Type :=
   Unit ⊕ RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ AuthGMWOfDolevStrongBitOTRealR n)
 
 /-- Word port of the raw network of `randSFEProtocolOfDolevStrongBitOT`. -/
-@[expose] noncomputable def randSFEOfDolevStrongBitOTNetPort (n : ℕ) [NeZero n] :
+noncomputable abbrev randSFEOfDolevStrongBitOTNetPort (n : ℕ) [NeZero n] :
     WordPort (RandSFEOfDolevStrongBitOTNetQ n) (RandSFEOfDolevStrongBitOTNetR n) :=
   WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
     (maliciousGMWCircuitFamilyOfDolevStrongBitOTRealNetPort n)
 
 /-- Word port of the network of `randSFEProtocolOfDolevStrongBitOT` behind the corruption router. -/
-@[expose] noncomputable def randSFEOfDolevStrongBitOTRealNetPort (n : ℕ) [NeZero n] :
+noncomputable abbrev randSFEOfDolevStrongBitOTRealNetPort (n : ℕ) [NeZero n] :
     WordPort (RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfDolevStrongBitOTNetQ n))
       (RoutedNetR (SFEOutput (List Bool)) (RandSFEOfDolevStrongBitOTNetR n)) :=
   WordPort.sum (sfeFamilyPartyPort n) (randSFEOfDolevStrongBitOTNetPort n)
@@ -831,16 +600,10 @@ theorem advantage_randSFEOfDolevStrongBitOT_compSim_le (n t : ℕ) (wIn wRand wO
     advantage (randSFEProtocolOfDolevStrongBitOT n t wIn wRand wOut C)
         (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol A
         (compSim (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) A) Cset Z κ z ≤
-      randSFEOfDolevStrongBitOTErr n wIn wRand wOut C κ q := by
-  by_cases huniv : Cset = Finset.univ
-  · subst huniv
-    dsimp only [randSFEProtocolOfDolevStrongBitOT, randSFESimOfDolevStrongBitOT]
-    rw [advantage, eval_exec_randSFECompose_univ, Game.advantage_self]
-    exact zero_le
-  · dsimp only [randSFEProtocolOfDolevStrongBitOT, randSFESimOfDolevStrongBitOT]
-    rw [advantage_compSim, advantage_randSFECompose_dummy_eq wIn wRand wOut C _ _ huniv]
-    exact advantage_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_le n t _ wOut _ hCset _
-      κ q z (isExtQueryBounded_absorbHybrid_randSFEHybrid n wRand Cset hq)
+      randSFEOfDolevStrongBitOTErr n wIn wRand wOut C κ q :=
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
+    advantage_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_le n t _ wOut _ hCset _ κ q z
+      (isExtQueryBounded_absorbHybrid_randSFEHybrid n wRand Cset hq)
 
 /-- Call-independent bound for `randSFEProtocolOfDolevStrongBitOT` when
 `Cset.card ≤ t ∨ Cset = Finset.univ` and `Cset` is downward closed (all `n : ℕ`, arbitrary
@@ -858,16 +621,10 @@ theorem advantage_randSFEOfDolevStrongBitOT_compSim_le_of_exact (n t : ℕ) (wIn
         (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol A
         (compSim (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) A) Cset Z κ z ≤
       authGMWOfBitOTBaseErr n (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-        (xorRandCircuit n wIn wRand wOut C)) κ := by
-  by_cases huniv : Cset = Finset.univ
-  · subst huniv
-    dsimp only [randSFEProtocolOfDolevStrongBitOT, randSFESimOfDolevStrongBitOT]
-    rw [advantage, eval_exec_randSFECompose_univ, Game.advantage_self]
-    exact zero_le
-  · dsimp only [randSFEProtocolOfDolevStrongBitOT, randSFESimOfDolevStrongBitOT]
-    rw [advantage_compSim, advantage_randSFECompose_dummy_eq wIn wRand wOut C _ _ huniv]
-    exact advantage_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_le_of_exact n t _ wOut _
-      hCset hdown _ κ z
+        (xorRandCircuit n wIn wRand wOut C)) κ :=
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
+    advantage_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_le_of_exact n t _ wOut _ hCset
+      hdown _ κ z
 
 /-- Threshold-free, call-independent committed-AND bound for `randSFEProtocolOfDolevStrongBitOT` at
 `Cset = ∅` (all `n : ℕ`, every `t`, arbitrary adversary and environment). Exact simulation is not
@@ -884,15 +641,10 @@ theorem advantage_randSFEOfDolevStrongBitOT_compSim_le_of_empty (n t : ℕ) (wIn
         (compSim (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) A) ∅ Z κ z ≤
       (pairCount n : ℝ≥0) *
         ((mulExtCap (authGMWPairCap (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-            (xorRandCircuit n wIn wRand wOut C))) κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ) := by
-  by_cases huniv : (∅ : Finset (Fin n)) = Finset.univ
-  · dsimp only [randSFEProtocolOfDolevStrongBitOT, randSFESimOfDolevStrongBitOT]
-    rw [huniv, advantage, eval_exec_randSFECompose_univ, Game.advantage_self]
-    exact zero_le
-  · dsimp only [randSFEProtocolOfDolevStrongBitOT, randSFESimOfDolevStrongBitOT]
-    rw [advantage_compSim, advantage_randSFECompose_dummy_eq wIn wRand wOut C _ _ huniv]
-    exact advantage_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_le_of_empty_or_univ n t _
-      wOut _ (.inl rfl) _ κ z
+            (xorRandCircuit n wIn wRand wOut C))) κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ) :=
+  advantage_randSFECompose_compSim_le C _ _ A ∅ Z κ z fun _ =>
+    advantage_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_le_of_empty_or_univ n t _ wOut _
+      (.inl rfl) _ κ z
 
 /-- Exact simulation of `randSFEProtocolOfDolevStrongBitOT` under full corruption (`Finset.univ`)
 for every `n : ℕ` (including `n ≥ 2`), every `t`, and arbitrary circuit family, adversary, and
@@ -909,7 +661,7 @@ theorem eval_exec_randSFEOfDolevStrongBitOT_eq_of_univ (n t : ℕ) (wIn wRand wO
       (exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
         (compSim (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) A)
         Finset.univ Z κ z).eval :=
-  eval_exec_randSFECompose_univ wIn wRand wOut C _ _ A Z κ z
+  eval_exec_randSFECompose_eq C _ _ A Finset.univ Z κ z fun h => absurd rfl h
 
 /-- Exact simulation of `randSFEProtocolOfDolevStrongBitOT` for `n ≤ 1`, for every `t`, corruption
 set, arbitrary circuit family, adversary, and environment. -/
@@ -925,7 +677,7 @@ theorem eval_exec_randSFEOfDolevStrongBitOT_eq_of_le_one {n : ℕ} (hn : n ≤ 1
     (exec (randSFEProtocolOfDolevStrongBitOT n t wIn wRand wOut C) A Cset Z κ z).eval =
       (exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
         (compSim (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) A) Cset Z κ z).eval :=
-  eval_exec_randSFECompose_eq_of_sub_eq wIn wRand wOut C _ _ A Cset Z κ z
+  eval_exec_randSFECompose_eq C _ _ A Cset Z κ z fun _ =>
     (eval_exec_maliciousGMWCircuitFamilyOfDolevStrongBitOT_dummy_eq_of_le_one hn t
       (fun κ => wIn κ + wRand κ) wOut (xorRandCircuit n wIn wRand wOut C) Cset _ κ z)
 
@@ -1002,7 +754,7 @@ theorem randSFEProtocolOfDolevStrongBitOT_isPPT :
       (randSFEOfDolevStrongBitOTNetPort n) :=
   randSFEHybrid_isPPT_compose n hwRand
     (maliciousGMWCircuitFamilyProtocolOfDolevStrongBitOT_isPPT n t _
-      (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
 
 /-- `randSFESimOfDolevStrongBitOT` is uniform strict PPT without a corruption threshold premise. -/
 theorem randSFESimOfDolevStrongBitOT_isPPT :
@@ -1010,9 +762,9 @@ theorem randSFESimOfDolevStrongBitOT_isPPT :
       (randSFEOfDolevStrongBitOTRealNetPort n) :=
   isPPT_randSFEComposeSim hwIn hwRand
     (maliciousGMWCircuitFamilyProtocolOfDolevStrongBitOT_isPPT n t _
-      (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
     (maliciousGMWCircuitFamilySimOfDolevStrongBitOT_isPPT n t _
-      (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
 
 /-- Synchronous commitment-free threshold step of `#1212` (two local
 `DolevStrong.fMultiSyncSigWord` instances and local bidirectional `fot Bool`; steady adversaries
@@ -1145,7 +897,7 @@ theorem isPPT_ideal_exec_randSFEOfDolevStrongBitOT_of_cost
     (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
       (compSim (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_randSFE_compSim_of_cost C hwIn hwRand hC
+  isPPT_ideal_exec_randSFECompose_of_cost C hwIn hwRand hC
     (randSFESimOfDolevStrongBitOT_isPPT (t := t) C hwIn hwRand hC) hA hcostA Cset hZ hcostZ
 
 end UniformBitOT
