@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import CslibFrontier.Foundations.Analysis.ODE.ClippedFeedbackConvergence
 import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Analysis.Convex.Mul
 
 /-!
 # A region from which a linear system with rail clamps recovers
