@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Parsing.Earley
 public import CslibFrontier.Computability.Languages.ContextFreePumping
 public import CslibFrontier.Computability.Languages.LinearGrammar
 public import Mathlib.Data.Fintype.Vector
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Data.Set.Finite.List
 
@@ -27,14 +28,13 @@ the Earley recognizer (`Cslib.Algorithms.Lean.Parsing.decidableMemLanguage`). Th
 decision procedure for finiteness of context-free languages [BarHillelPerlesShamir1961].
 
 Grammars given as a `Cslib.Language.ListGrammar` (which include the linear grammars) are converted
-by `Cslib.Language.ListGrammar.toCFG`, a computable presentation of
-`Cslib.Language.ListGrammar.toGrammar`.
+by `Cslib.Language.ListGrammar.toCFG` (in `CslibFrontier.Computability.Languages.LinearGrammar`), a
+computable presentation of `Cslib.Language.ListGrammar.toGrammar`.
 
 ## Main definitions
 
 * `Cslib.ForMathlib.ContextFreeGrammar.shortLanguage`: the words of `g.language` shorter than `n`,
   as a `Finset`.
-* `Cslib.Language.ListGrammar.toCFG`: the computable grammar of a `ListGrammar`.
 
 ## Main results
 
@@ -103,12 +103,17 @@ theorem exists_mem_language_lt_two_mul {w : List T} (hw : w ∈ g.language)
   omega
 
 /-- **Finiteness by the pumping length**: `g.language` is finite iff all its words are shorter
-than `pumpingBound g`. -/
-theorem finite_language_iff [Finite T] :
+than `pumpingBound g`. No finite alphabet is needed: the rules use only finitely many terminals
+(`ContextFreeGrammar.exists_finset_terminal`). -/
+theorem finite_language_iff :
     (g.language : Set (List T)).Finite ↔ ∀ w ∈ g.language, w.length < pumpingBound g := by
-  refine ⟨fun h w hw => ?_, fun h => (List.finite_length_lt _ (pumpingBound g)).subset h⟩
-  by_contra hlt
-  exact infinite_language_of_le g hw (not_lt.mp hlt) h
+  refine ⟨fun h w hw => ?_, fun h => ?_⟩
+  · by_contra hlt
+    exact infinite_language_of_le g hw (not_lt.mp hlt) h
+  · obtain ⟨S, hS⟩ := g.exists_finset_terminal
+    refine ((List.finite_length_lt S (pumpingBound g)).image (List.map Subtype.val)).subset
+      fun w hw => ?_
+    exact ⟨w.pmap Subtype.mk (hS w hw), List.length_pmap.trans_lt (h w hw), by simp [List.map_pmap]⟩
 
 variable [Fintype T] [DecidableEq T]
 
@@ -153,17 +158,6 @@ end Cslib.ForMathlib.ContextFreeGrammar
 namespace Cslib.Language.ListGrammar
 
 variable {T : Type*} [DecidableEq T]
-
-/-- The grammar presented by `G`, with a computable set of rules. -/
-abbrev toCFG (G : ListGrammar T) : ContextFreeGrammar T where
-  NT := ℕ
-  initial := G.initial
-  rules := G.rules.toFinset
-
-theorem toCFG_eq_toGrammar (G : ListGrammar T) : G.toCFG = G.toGrammar := by
-  unfold toGrammar
-  congr
-  exact Subsingleton.elim _ _
 
 /-- Finiteness of the language of a grammar given by a list of rules is decidable. -/
 instance decidableFiniteLanguage [Fintype T] (G : ListGrammar T) :

@@ -29,8 +29,9 @@ register_result "context-free-finiteness-decidability" where
     length (max 2 of the longest right-hand side, raised to one more than the number of \
     left-hand sides; pumping_lemma_of_le, which makes the existing pumping lemma's length \
     explicit): a word of g.language of length at least p makes the language infinite \
-    (infinite_language_of_le); over a finite alphabet the language is finite iff all its words \
-    are shorter than p (finite_language_iff) iff it has no word of length in [p, 2p) \
+    (infinite_language_of_le); the language is finite iff all its words are shorter than p \
+    (finite_language_iff, for any terminal type, since the rules use only finitely many \
+    terminals); over a finite alphabet this holds iff it has no word of length in [p, 2p) \
     (finite_language_iff_shortLanguage), and then it equals the finite set shortLanguage g p \
     (coe_shortLanguage_of_finite). With membership tested by the existing Earley recognizer, \
     the computable instances decidableFiniteLanguage (for ContextFreeGrammar with decidable \
