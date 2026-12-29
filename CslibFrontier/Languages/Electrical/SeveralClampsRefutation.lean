@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Electrical.CircuitState
 public import CslibFrontier.Languages.Electrical.ClampedNetlist
 public import CslibFrontier.Languages.Electrical.Rails
 public import CslibFrontier.Languages.Electrical.SeveralClamps

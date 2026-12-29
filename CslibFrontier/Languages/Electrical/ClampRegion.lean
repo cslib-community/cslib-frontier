@@ -517,9 +517,7 @@ private theorem convex_rests (R : Fin K.length → Rails) :
   · have happ {p q : ℕ} (x x' : Fin p → ℝ) (y y' : Fin q → ℝ) :
         Fin.append (a • x + b • x') (a • y + b • y') =
           a • Fin.append x y + b • Fin.append x' y' :=
-      (Netlist.isLinearMap_append.map_add (a • (x, y)) (b • (x', y'))).trans (congrArg₂ (· + ·)
-        (Netlist.isLinearMap_append.map_smul a (x, y))
-        (Netlist.isLinearMap_append.map_smul b (x', y')))
+      funext (Fin.addCases (fun j => by simp) fun j => by simp)
     have h₁ := happ s.1 s'.1 s.2 s'.2
     have h₂ := happ w w' (0 : Fin K.length → ℝ) 0
     simp only [smul_zero, add_zero] at h₂

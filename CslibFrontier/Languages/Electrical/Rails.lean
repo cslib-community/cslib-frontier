@@ -9,15 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Normed.Module.Basic
-import Mathlib.Topology.MetricSpace.Lipschitz
 
 /-!
 # Supply rails
 
 `Cslib.Electrical.Rails` describes a clamp by two voltages and a conductance, and `Rails.current` is
-its law: no current between the rails, then a finite conductance. The law is nondecreasing and
-Lipschitz. Other clamp laws with the same rails are possible; the statements that use `Rails` say
-which laws they cover.
+its law: no current between the rails, then a finite conductance. The law is Lipschitz, and it is
+nondecreasing for rails that `Rails.check` accepts. Other clamp laws with the same rails are
+possible; the statements that use `Rails` say which laws they cover.
 -/
 
 public section

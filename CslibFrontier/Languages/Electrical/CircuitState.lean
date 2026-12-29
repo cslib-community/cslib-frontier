@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.LinearCircuit
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import Mathlib.MeasureTheory.Measure.Haar.Disintegration
-import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
 
 /-!
 # The state of a circuit, and almost every start
@@ -83,19 +82,25 @@ end List
 
 variable {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ] [DecidableEq ρ]
 
-/-- The list of all unknowns is linear in the potentials and currents. -/
-theorem isLinearMap_append {p q : ℕ} : IsLinearMap ℝ fun s : (Fin p → ℝ) × (Fin q → ℝ) =>
-    (Fin.append s.1 s.2 : Fin (p + q) → ℝ) :=
-  ⟨fun s s' => funext (Fin.addCases (fun j => by simp) fun b => by simp),
-    fun a s => funext (Fin.addCases (fun j => by simp) fun b => by simp)⟩
+/-- Potentials and currents as one vector of unknowns. -/
+private noncomputable def appendEquiv (p q : ℕ) :
+    ((Fin p → ℝ) × (Fin q → ℝ)) ≃ₗ[ℝ] (Fin (p + q) → ℝ) :=
+  (LinearEquiv.sumArrowLequivProdArrow (Fin p) (Fin q) ℝ ℝ).symm ≪≫ₗ
+    LinearEquiv.funCongrLeft ℝ ℝ finSumFinEquiv.symm
+
+private theorem appendEquiv_apply {p q : ℕ} (s : (Fin p → ℝ) × (Fin q → ℝ)) :
+    appendEquiv p q s = Fin.append s.1 s.2 := by
+  obtain ⟨φ, i⟩ := s
+  exact funext (Fin.addCases (fun j => by simp [appendEquiv]) fun b => by simp [appendEquiv])
 
 /-- The state is a surjective linear function of the potentials and currents. -/
 theorem exists_stateMap (D : c.mna.IndexOneDecoupling κ ρ) :
     ∃ X : ((Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ)) →ₗ[ℝ] κ → ℝ, Function.Surjective X ∧
       ∀ s, X s = D.Q₁' *ᵥ (Fin.append s.1 s.2 : Fin c.size → ℝ) := by
-  refine ⟨D.Q₁'.mulVecLin ∘ₗ isLinearMap_append.mk' _, fun x => ?_, fun _ => rfl⟩
+  refine ⟨D.Q₁'.mulVecLin ∘ₗ (appendEquiv c.nodes c.branches.length).toLinearMap,
+    fun x => ?_, fun s => congrArg (D.Q₁' *ᵥ ·) (appendEquiv_apply s)⟩
   refine ⟨(fun j => (D.Q₁ *ᵥ x) (Fin.castAdd _ j), fun b => (D.Q₁ *ᵥ x) (Fin.natAdd _ b)), ?_⟩
-  change D.Q₁' *ᵥ (Fin.append _ _ : Fin c.size → ℝ) = x
+  refine (congrArg (D.Q₁' *ᵥ ·) (appendEquiv_apply _)).trans ?_
   rw [Fin.append_castAdd_natAdd, mulVec_mulVec, D.Q₁'_Q₁, one_mulVec]
 
 /-- The state, from the charges and fluxes. -/
@@ -120,9 +125,9 @@ theorem isLinearMap_stored (c : Netlist) :
       c.stored s.1 s.2 = fun b => (c.mna.E *ᵥ Fin.append s.1 s.2) (Fin.natAdd _ b) := by
     rw [c.mna_E_mulVec_append]
     exact funext fun b => (Fin.append_right _ _ b).symm
-  simp only [h]
+  simp only [h, ← appendEquiv_apply]
   exact ((LinearMap.funLeft ℝ ℝ (Fin.natAdd c.nodes)) ∘ₗ c.mna.E.mulVecLin ∘ₗ
-    isLinearMap_append.mk' _).isLinear
+    (appendEquiv c.nodes c.branches.length).toLinearMap).isLinear
 
 /-- The charges and fluxes are continuous in the potentials and currents. -/
 theorem continuous_stored (c : Netlist) :
