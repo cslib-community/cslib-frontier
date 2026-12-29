@@ -131,21 +131,19 @@ theorem eq_of_antitone_step [Finite α] (s : ℕ → Setoid α)
     (hstep : ∀ n, s (n + 1) = s n → s (n + 2) = s (n + 1))
     {m : ℕ} (hm : Nat.card α - blocks (s 0) ≤ m) :
     s m = s (Nat.card α - blocks (s 0)) := by
-  have hprop {n r} (hn : s (n + 1) = s n) (hnr : n ≤ r) : s r = s n :=
-    (Nat.le_induction (motive := fun r _ => s r = s n ∧ s (r + 1) = s r)
-      ⟨rfl, hn⟩ (fun t _ ⟨h1, h2⟩ => ⟨h2.trans h1, hstep t h2⟩) r hnr).1
-  set N := Nat.card α - blocks (s 0)
-  suffices ∃ i ≤ N, s (i + 1) = s i by
-    obtain ⟨i, hi, h⟩ := this
-    rw [hprop h (hi.trans hm), hprop h hi]
-  by_contra! hne
-  have key : ∀ i ≤ N + 1, blocks (s 0) + i ≤ blocks (s i) :=
-    Nat.rec (fun _ => le_rfl) fun i ih hi => (ih (by omega)).trans_lt
-      (blocks_lt_of_lt (lt_of_le_of_ne (hle i) (hne i (by omega))))
-  have h1 := key (N + 1) le_rfl
-  have h2 := blocks_le_card (s (N + 1))
-  have h3 := blocks_le_card (s 0)
-  omega
+  have hs : Antitone s := antitone_nat_of_succ_le hle
+  have heq_of_sub {i j : ℕ} (hij : i ≤ j)
+      (hd : Nat.card α - blocks (s i) = Nat.card α - blocks (s j)) : s j = s i :=
+    eq_of_le_of_blocks_eq (hs hij) <| by
+      have := blocks_le_card (s i)
+      have := blocks_le_card (s j)
+      omega
+  obtain ⟨n, hn, hconst⟩ := Nat.stabilises_of_antitone
+    (f := fun k => Nat.card α - blocks (s k))
+    (fun _ _ hij => Nat.sub_le_sub_left (blocks_le_of_le (hs hij)) _)
+    (fun k hk => by rw [hstep k (heq_of_sub (Nat.le_succ k) hk)])
+  exact (heq_of_sub (hn.trans hm) (hconst m (hn.trans hm)).symm).trans
+    (heq_of_sub hn (hconst _ hn).symm).symm
 
 end Blocks
 
