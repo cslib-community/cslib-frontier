@@ -19,7 +19,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.UniformPi
-import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Slepian-Wolf source coding: random binning and the converse
@@ -51,8 +50,6 @@ bounds.
 
 ## Main results
 
-* `Cslib.Probability.Coding.isTwoUniversal_uniformOfFintype`: uniformly random functions into any
-  finite nonempty codomain form a two-universal hash family.
 * `Cslib.Probability.Coding.exists_binning_code_of_isTwoUniversal`,
   `Cslib.Probability.Coding.exists_binning_code`: finite random-binning error bound
   `Pr[(X, Y) ∉ T] + A / M + B / N + |T| / (M * N)`.
@@ -186,13 +183,6 @@ theorem conditionalEntropy_jointBlock [Finite α] [Finite β] (p : PMF (α × β
   rw [conditionalEntropy, conditionalEntropy, entropy_jointBlock, jointBlock_map_fst, entropy_iid,
     mul_sub]
 
-/-- The swapped conditional block entropy `H(X^n | Y^n)` of `n` i.i.d. draws from `p` is
-`n * conditionalEntropy (p.map Prod.swap)`. -/
-theorem conditionalEntropy_jointBlock_swap [Finite α] [Finite β] (p : PMF (α × β)) (n : ℕ) :
-    conditionalEntropy ((jointBlock p n).map Prod.swap) =
-      (n : ℝ) * conditionalEntropy (p.map Prod.swap) := by
-  simp
-
 /-- Average pair decoding error probability `Pr[dec (encX X^n, encY Y^n) ≠ (X^n, Y^n)]`. -/
 @[expose] noncomputable def SlepianWolfCode.errProb (c : SlepianWolfCode α β n M N)
     (p : PMF (α × β)) : ℝ :=
@@ -229,13 +219,10 @@ theorem SlepianWolfCode.errProb_swap (c : SlepianWolfCode α β n M N) (p : PMF 
 
 /-- Uniformly random functions `X → Y` into any finite nonempty codomain form a two-universal hash
 family (without requiring an additive group structure on `Y`). -/
-theorem isTwoUniversal_uniformOfFintype {X Y : Type*} [Fintype X] [DecidableEq X]
+private theorem isTwoUniversal_uniformOfFintype {X Y : Type*} [Fintype X] [DecidableEq X]
     [Fintype Y] [Nonempty Y] :
-    IsTwoUniversal (PMF.uniformOfFintype (X → Y)) id := by
-  classical
-  intro x x' hne
-  rw [← bind_pure_decide_apply_true]
-  exact (eval_uniformOfFintype_pi_eq_pair hne).le
+    IsTwoUniversal (PMF.uniformOfFintype (X → Y)) id :=
+  fun _ _ hne => (toOuterMeasure_uniformOfFintype_pi_eq_pair hne).le
 
 open Classical in
 /-- Unique-candidate binning decoder: returns the unique element of `T` hashing to `uv`, or the
@@ -504,8 +491,9 @@ theorem SlepianWolfCode.mul_conditionalEntropy_swap_le [Fintype α] [Finite β]
   have hsplit := conditionalEntropy_le_add_conditionalEntropy J Prod.snd (fun z => c.encX z.1)
     Prod.fst
   have hlhs : conditionalEntropy (J.map fun z => (z.2, z.1)) =
-      (n : ℝ) * conditionalEntropy (p.map Prod.swap) :=
-    conditionalEntropy_jointBlock_swap p n
+      (n : ℝ) * conditionalEntropy (p.map Prod.swap) := by
+    change conditionalEntropy ((jointBlock p n).map Prod.swap) = _
+    rw [jointBlock_map_swap, conditionalEntropy_jointBlock]
   have hmsg : conditionalEntropy (J.map fun z => (z.2, c.encX z.1)) ≤ Real.logb 2 M := by
     simpa only [Fintype.card_fin] using
       conditionalEntropy_le_log_card (J.map fun z => (z.2, c.encX z.1))
@@ -587,23 +575,20 @@ theorem isClosed_slepianWolfRegion [Finite α] [Finite β] (p : PMF (α × β)) 
 
 /-- An `EReal`-valued `limsup` of a real-valued family is at most a finite real `R` iff the values
 are eventually at most `R + ε` for every `ε > 0`. -/
-theorem limsup_coe_le_iff {ι : Type*} {l : Filter ι} (u : ι → ℝ) (R : ℝ) :
+private theorem limsup_coe_le_iff {ι : Type*} {l : Filter ι} (u : ι → ℝ) (R : ℝ) :
     Filter.limsup (fun i => (u i : EReal)) l ≤ (R : EReal) ↔
       ∀ ε : ℝ, 0 < ε → ∀ᶠ i in l, u i ≤ R + ε := by
+  rw [Filter.limsup_le_iff']
   constructor
   · intro h ε hε
-    have hlt : Filter.limsup (fun i => (u i : EReal)) l < ((R + ε : ℝ) : EReal) :=
-      h.trans_lt (EReal.coe_lt_coe_iff.mpr (by linarith))
-    filter_upwards [Filter.eventually_lt_of_limsup_lt hlt] with i hi
-    exact (EReal.coe_lt_coe_iff.mp hi).le
-  · intro h
-    refine le_of_forall_gt_imp_ge_of_dense fun b hb => ?_
+    simpa only [EReal.coe_le_coe_iff] using
+      h ((R + ε : ℝ) : EReal) (EReal.coe_lt_coe_iff.mpr (by linarith))
+  · intro h b hb
     cases b using EReal.rec with
     | bot => exact absurd hb (not_lt_of_ge bot_le)
-    | top => exact le_top
+    | top => exact Filter.Eventually.of_forall fun _ => le_top
     | coe r =>
       have hR : R < r := EReal.coe_lt_coe_iff.mp hb
-      refine Filter.limsup_le_of_le (by isBoundedDefault) ?_
       filter_upwards [h (r - R) (by linarith)] with i hi
       exact EReal.coe_le_coe_iff.mpr (by linarith)
 
