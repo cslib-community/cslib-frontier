@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.RegularDecision
 public import CslibFrontier.Computability.Languages.Code.Synchronization
-public import CslibFrontier.Computability.Languages.StateComplexity.Star
+public import CslibFrontier.Foundations.Computability.DFAStar
 public import CslibFrontier.Foundations.Computability.DFAMarkedCycle
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Powerset

@@ -27,6 +27,9 @@ marked letter has been read.
 
 * `Cslib.ForMathlib.DFA.HasMarkedCycle`: some reachable, co-accessible state lies on a cycle
   reading a marked letter.
+* `Cslib.ForMathlib.DFA.markSeenDFA`: the two-state automaton recording whether a marked letter
+  has been read. It and `markSeenDFA_evalFrom`, `hasMarkedCycle_iff` are public only because the
+  decision instance, whose body is exposed, uses them.
 
 ## Main results
 
@@ -36,6 +39,7 @@ marked letter has been read.
   with arbitrarily many marked letters.
 * `Cslib.ForMathlib.DFA.exists_forall_countP_le_iff`: the numbers of marked letters in the
   accepted words are bounded iff there is no marked cycle.
+* `Cslib.ForMathlib.DFA.hasMarkedCycle_iff`: the cycle condition as reachability.
 * `Cslib.ForMathlib.DFA.instDecidableHasMarkedCycle`: the cycle condition is decidable.
 -/
 
@@ -144,6 +148,7 @@ theorem exists_forall_countP_le_iff [Finite Q] :
   start := ⟨false⟩
   accept := {⟨true⟩}
 
+/-- `markSeenDFA f` reaches `true` iff it starts there or reads a marked letter. -/
 theorem markSeenDFA_evalFrom (b : Bool) (y : List β) :
     (markSeenDFA.{u, v} f).evalFrom ⟨b⟩ y = ⟨b || 0 < y.countP f⟩ := by
   induction y generalizing b with
@@ -154,6 +159,7 @@ theorem markSeenDFA_evalFrom (b : Bool) (y : List β) :
     rw [ih, List.countP_cons]
     cases f x <;> simp
 
+/-- The marked-cycle condition as reachability in `P` and in its product with `markSeenDFA f`. -/
 theorem hasMarkedCycle_iff [Fintype β] [Fintype Q] [DecidableEq Q] :
     HasMarkedCycle P f ↔ ∃ q ∈ P.reachFinset, ReachesFrom P q (· ∈ P.accept) ∧
       ReachesFrom (P.inter (markSeenDFA f)) (q, ⟨false⟩) (· = (q, ⟨true⟩)) := by
