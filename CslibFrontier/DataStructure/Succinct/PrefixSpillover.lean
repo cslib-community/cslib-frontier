@@ -48,12 +48,17 @@ inactive labels may carry `mC x = 0` and `kC x = 0`) and a cut-window width `s :
 This is an independent exact-packing formulation replacing the probability-perturbation interface
 of [LiLiangYuZhou2024, Lemma 4.4 and Claim 4.5] (which are stated without proof there): it needs
 no auxiliary distribution `p`, at the cost of a direct-lookup decode table `decTab` of domain size
-`Z` rather than `O(|X| * r * max K)`. Note that `mul_totalSize_le` and `mul_spill_le` omit
-`s ≤ mMax mC` because when `mMax mC < s` the cut is `0` and no short-block padding occurs;
-`s ≤ mMax mC` is kept on `two_pow_le_totalSize`, `le_spillUniv_of_le`, and `s_le_memBits`, where it
-is required. All statements here are pure `ℕ` (though `Spillover` transitively imports
-`Mathlib.Analysis.SpecialFunctions.Log.Base`); Word-RAM table layout and machine-step bounds are
-not proved here.
+`Z` rather than `O(|X| * r * max K)`. Unlike Step 3 of the paper, which fixes the cut width to the
+word size `w` (PDF p. 19), `s : ℕ` is left free: setting `s = w` forces `Z ≥ 2 ^ w` by
+`two_pow_le_totalSize`, so callers keeping a small direct-lookup table choose a smaller `s`
+satisfying the short-block hypothesis `hshort`. Also, `le_spillUniv_of_le` gives non-strict
+`r ≤ K*` (matching `Spillover.le_spillUniv_of_le`, with equality when `Z = r * 2 ^ M`), whereas
+Statement 1 (PDF p. 17) writes strict `r < K ≤ 2r` (Lemma 4.4 itself states only `K* ≤ 2r`). Note
+that `mul_totalSize_le` and `mul_spill_le` omit `s ≤ mMax mC` because when `mMax mC < s` the cut is
+`0` and no short-block padding occurs; `s ≤ mMax mC` is kept on `two_pow_le_totalSize`,
+`le_spillUniv_of_le`, and `s_le_memBits`, where it is required. All statements here are pure `ℕ`
+(though `Spillover` transitively imports `Mathlib.Analysis.SpecialFunctions.Log.Base`); Word-RAM
+table layout and machine-step bounds are not proved here.
 
 ## Main definitions
 
@@ -70,26 +75,30 @@ not proved here.
 
 ## Main results
 
-* `PrefixSpillover.le_mMax`, `PrefixSpillover.mRem_le`: upper bounds on `mC x` and `mRem`.
-* `PrefixSpillover.off_zero`, `PrefixSpillover.off_succ`,
-  `PrefixSpillover.off_add_blockSize_le`: prefix-sum offset base case, step recurrence, and
-  containment in `totalSize`.
+* `PrefixSpillover.mRem_le`, `PrefixSpillover.off_succ`: remainder-width cap and prefix-sum offset
+  step recurrence.
 * `PrefixSpillover.packEquiv_apply_val`, `PrefixSpillover.decTab_eq_iff`,
   `PrefixSpillover.packEquiv_symm_fields`: arithmetic formulas for packing, block-interval lookup,
   and unpacking.
 * `PrefixSpillover.decode?_encode`, `PrefixSpillover.decode?_eq_some_iff`,
   `PrefixSpillover.encode_injective`: round-trip and injectivity laws for `encode` and `decode?`.
 * `PrefixSpillover.sum_le_totalSize_mul_two_pow`, `PrefixSpillover.totalSize_le_mul_two_pow`,
-  `PrefixSpillover.two_pow_le_totalSize`, `PrefixSpillover.le_spillUniv_of_le`,
-  `PrefixSpillover.s_le_memBits`: lower and upper bounds on `totalSize`, `spillUniv`, and
-  `memBits`.
+  `PrefixSpillover.two_pow_le_totalSize`, `PrefixSpillover.s_le_memBits`: lower and upper bounds on
+  `totalSize` and `memBits`.
 * `PrefixSpillover.mul_totalSize_le`, `PrefixSpillover.mul_spill_le`: multiplicative `ℕ`
   redundancy bounds for short-block padding and the full prefix-spillover encoding.
-* `PrefixSpillover.kPref_zero`, `PrefixSpillover.kPref_succ`,
-  `PrefixSpillover.kPref_mul_le_prod`, `PrefixSpillover.spillDigit_lt`,
+* `PrefixSpillover.kPref_succ`, `PrefixSpillover.kPref_mul_le_prod`,
   `PrefixSpillover.spillDigit_finPiFinEquiv`, `PrefixSpillover.replaceSpill_finPiFinEquiv`,
   `PrefixSpillover.replaceSpill_lt`, `PrefixSpillover.spillDigit_replaceSpill`: mixed-radix
   prefix-product, extraction, and single-coordinate update laws.
+
+## Implementation notes
+
+* `PrefixSpillover.le_mMax`, `PrefixSpillover.off_zero`,
+  `PrefixSpillover.off_add_blockSize_le`, `PrefixSpillover.le_spillUniv_of_le`,
+  `PrefixSpillover.kPref_zero`, `PrefixSpillover.spillDigit_lt`: direct base-case and wrapper
+  interface lemmas over `Finset.le_sup`, `Cslib.Packing.offset`, `Spillover.le_spillUniv_of_le`,
+  and `Nat.mod_lt`.
 
 ## References
 
@@ -124,8 +133,8 @@ open scoped BigOperators
 @[expose] def totalSize {m : ℕ} (s : ℕ) (mC kC : Fin m → ℕ) : ℕ :=
   ∑ x : Fin m, blockSize s mC kC x
 
-/-- Starting offset of label `x`'s block in `[0, totalSize s mC kC)`, reusing
-`Cslib.Packing.offset` in label order. -/
+/-- Starting offset of label `x`'s block in `[0, totalSize s mC kC]` (equal to `totalSize` for a
+trailing empty block), reusing `Cslib.Packing.offset` in label order. -/
 @[expose] def off {m : ℕ} (s : ℕ) (mC kC : Fin m → ℕ) (x : Fin m) : ℕ :=
   Cslib.Packing.offset (blockSize s mC kC) id x
 
@@ -170,7 +179,7 @@ structure Entry {m : ℕ} (s : ℕ) (mC kC : Fin m → ℕ) where
   label : Fin m
   /-- Spillover index for `label`. -/
   spill : ℕ
-  /-- Little-endian remainder bits past `mMax mC - s`. -/
+  /-- Remainder value representing the `mRem s mC label` bits past `mMax mC - s`. -/
   rem : ℕ
   /-- The spillover index lies strictly below `kC label`. -/
   spill_lt : spill < kC label
@@ -472,7 +481,9 @@ or zero prefix product, follows Lean's totalized `x / 0 = 0` and `x % 0 = x`. -/
   (code / kPref rad i) % rad i
 
 /-- Replace coordinate `i`'s radix `rad i` with `newRad` and its digit with `newVal` in a
-little-endian mixed-radix code, keeping all digits at `j ≠ i` unchanged. -/
+little-endian mixed-radix code, keeping all digits at `j ≠ i` unchanged when `newVal < newRad` and
+`code < ∏ j, rad j`. At zero radix or zero prefix product, follows Lean's totalized `x / 0 = 0`
+and `x % 0 = x`. -/
 @[expose] def replaceSpill {B : ℕ} (rad : Fin B → ℕ) (code : ℕ) (i : Fin B)
     (newRad newVal : ℕ) : ℕ :=
   let p := kPref rad i
@@ -540,19 +551,10 @@ private theorem finPiFinEquiv_succ {B : ℕ} {rad : Fin (B + 1) → ℕ}
   change (ks j.succ).val * kPref rad j.succ = rad 0 * ((ks j.succ).val * kPref (rad ∘ Fin.succ) j)
   rw [kPref_succ_cons, Nat.mul_left_comm]
 
-private theorem mod_mul_add {a r c p : ℕ} (ha : a < r) (hp : 0 < p) :
+private theorem mod_mul_add {a r c p : ℕ} (ha : a < r) :
     (a + r * c) % (r * p) = a + r * (c % p) := by
-  have hr : 0 < r := Nat.zero_lt_of_lt ha
-  have hlt : a + r * (c % p) < r * p := by
-    have h1 : c % p + 1 ≤ p := Nat.mod_lt c hp
-    have h2 : r * (c % p + 1) ≤ r * p := Nat.mul_le_mul_left r h1
-    rw [Nat.mul_add, Nat.mul_one] at h2
-    omega
-  conv_lhs =>
-    rw [← Nat.div_add_mod c p, Nat.mul_comm p, Nat.mul_add, ← Nat.mul_assoc,
-      Nat.mul_assoc r (c / p) p, Nat.mul_comm (c / p) p, ← Nat.mul_assoc r p (c / p),
-      Nat.add_comm a _, Nat.add_assoc, Nat.add_comm _ a, Nat.mul_add_mod_self_left,
-      Nat.mod_eq_of_lt hlt]
+  rw [Nat.mod_mul, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt ha,
+    Nat.add_mul_div_left _ _ (Nat.zero_lt_of_lt ha), Nat.div_eq_of_lt ha, Nat.zero_add]
 
 /-- `replaceSpill` updates both the radix and the digit at coordinate `i` of a `finPiFinEquiv`
 code while preserving all other coordinates. -/
@@ -593,15 +595,13 @@ theorem replaceSpill_finPiFinEquiv {B : ℕ} {rad rad' : Fin B → ℕ}
         (fun j hj => hrad_s j.succ (fun h => hj (Fin.succ_injective _ h)))
         (fun j hj => hks_s j.succ (fun h => hj (Fin.succ_injective _ h)))
       have hr0 : 0 < rad 0 := Nat.zero_lt_of_lt (ks 0).isLt
-      have hp' : 0 < kPref (rad ∘ Fin.succ) i' :=
-        Finset.prod_pos fun l _ => Nat.zero_lt_of_lt (ks _).isLt
       have hdiv : ((ks 0).val + rad 0 * (finPiFinEquiv fun j => ks j.succ).val) /
           (rad 0 * kPref (rad ∘ Fin.succ) i') =
           (finPiFinEquiv fun j => ks j.succ).val / kPref (rad ∘ Fin.succ) i' := by
         rw [← Nat.div_div_eq_div_mul, Nat.mul_comm (rad 0),
           Nat.add_mul_div_right _ _ hr0, Nat.div_eq_of_lt (ks 0).isLt, Nat.zero_add]
       dsimp only [replaceSpill] at hih ⊢
-      rw [kPref_succ_cons, mod_mul_add (ks 0).isLt hp', hdiv]
+      rw [kPref_succ_cons, mod_mul_add (ks 0).isLt, hdiv]
       change (ks 0).val + rad 0 * ((finPiFinEquiv fun j => ks j.succ).val %
           kPref (rad ∘ Fin.succ) i') +
           (rad 0 * kPref (rad ∘ Fin.succ) i') * ((ks' i'.succ).val + (rad' ∘ Fin.succ) i' *
@@ -674,6 +674,26 @@ private example :
       replaceSpill rad (1 + 2 * 2 + 6 * 1) 1 5 4 = 1 + 2 * 4 + 10 * 1 := by
   refine ⟨rfl, rfl, ?_⟩
   decide
+
+/-- Non-vacuity witness on a 4-label layout with leading and trailing inactive labels, a short
+padded block (`mC 1 = 1 < 4 - 2`), and a maximum block (`mC 2 = 4`, `kC 2 = 2`), exercising
+`encode`/`decode?` (including an out-of-range `none`), `off = totalSize` on the trailing empty
+block, `mMax < s`, `s_le_memBits`, and `mul_spill_le`. -/
+private example :
+    let mC : Fin 4 → ℕ := fun i => if i.val = 1 then 1 else if i.val = 2 then 4 else 0
+    let kC : Fin 4 → ℕ := fun i => if i.val = 1 then 1 else if i.val = 2 then 2 else 0
+    let Z := totalSize 2 mC kC
+    let e : Entry 2 mC kC := ⟨2, 1, 3, by decide, by decide⟩
+    Z = 9 ∧ off 2 mC kC 3 = Z ∧ totalSize 5 mC kC = 34 ∧
+      decode? 2 2 mC kC (encode 2 2 mC kC e) = some e ∧
+      (decode? 2 2 mC kC (⟨2, by decide⟩, ⟨1, by decide⟩)).isNone = true ∧
+      2 ≤ Spillover.memBits Z 2 ∧
+      2 ^ 2 * (Spillover.spillUniv Z 2 * 2 ^ (mMax mC - 2 + Spillover.memBits Z 2)) ≤
+        (2 + 1) ^ 2 * ∑ x, kC x * 2 ^ mC x := by
+  intro mC kC Z e
+  exact ⟨by decide, by decide, by decide, decode?_encode 2 2 mC kC e, by decide,
+    s_le_memBits mC kC (by decide) (by decide) ⟨2, by decide, by decide⟩,
+    mul_spill_le mC kC ⟨2, by decide, by decide⟩ (by decide)⟩
 
 end Cslib.DataStructure.Succinct.PrefixSpillover
 
