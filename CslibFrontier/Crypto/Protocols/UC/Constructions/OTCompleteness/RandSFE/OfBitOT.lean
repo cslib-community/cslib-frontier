@@ -189,26 +189,6 @@ polynomially bounded request cost and no bound on calls. -/
 
 /-! ### Statistical advantage bounds -/
 
-/-- An activation of the coin-sharing protocol makes at most two calls: its coins and the
-subroutine. -/
-private theorem isBounded_randSFEHybrid (n : ℕ) (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
-    (randSFEHybrid n wRand κ Cset).IsBounded 2 := by
-  have h (q : (Fin n × SFEInput (List Bool)) ⊕ Unit) (s : PUnit) :
-      OracleComp.IsQueryBounded (((randSFEHybrid n wRand κ Cset).handle q).run s) 2 := by
-    rcases q with ⟨i, x | _⟩ | ⟨⟩
-    · have hsub (r : List Bool) : OracleComp.IsQueryBounded (ProbOracleComp.query
-          (spec := partySpec n (SFEInput (List Bool)) (SFEOutput (List Bool)))
-          (i, .input (x ++ r))) 1 := .query _
-      dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind
-        hsub).bind fun _ => .pure _ 0
-    · dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ _
-  exact ⟨.pure _ _, h⟩
-
 /-- Intermediate step toward `#1212` (for the synchronous-barrier and implicit-broadcast protocol of
 the module docstring): an adversary and environment that make `q` calls in total distinguish
 `randSFEProtocolOfBitOT` from `fsfeRandCircuitFamily` with advantage at most `randSFEOfBitOTErr`.
