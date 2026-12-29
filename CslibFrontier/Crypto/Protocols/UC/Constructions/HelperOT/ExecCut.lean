@@ -395,7 +395,7 @@ theorem isPPT_ideal_exec_helperOT_dummy (C : Finset (Fin 3))
     (hZ : Z.IsPPT (helperOTPartyPort decM) (helperOTRealNetPort decM)) :
     IsPPT encBool fun κ z => exec (fot M).toProtocol (helperOTSim M) C Z κ z :=
   isPPT_exec (WordPort.computable_partyIndex (helperOTInputPort decM))
-    (fot_isPPT_of_fixedFinite decM).toProtocol (fot_isReplyBounded decM)
+    (fot_isPPT decM).toProtocol (fot_isReplyBounded decM)
     (helperOTSim_isPPT_of_fixedFinite decM hdyad) (helperOTSim_isReplyBounded decM) hZ C
 
 /-- Closed uniform strict-PPT output law in `(1^κ, z)` for the untruncated ideal execution of
@@ -411,7 +411,7 @@ theorem isPPT_ideal_exec_helperOT_execCut {Q R : Type} (ctl : WordPort Q R)
       ctl A C Z) :
     IsPPT encBool fun κ z => exec (fot M).toProtocol (compSim (helperOTSim M) A) C Z κ z :=
   isPPT_exec_of_reachable (WordPort.computable_partyIndex (helperOTInputPort decM))
-    (fot_isPPT_of_fixedFinite decM).toProtocol
+    (fot_isPPT decM).toProtocol
     (isPPT_compSim_helperOTSim_of_fixedFinite decM hdyad ctl hA) hZ C
     (Computational.adversaryCap_compSim (helperOTSim_isReplyBounded decM) hcap)
     (protocolCap_fot decM _ C Z)

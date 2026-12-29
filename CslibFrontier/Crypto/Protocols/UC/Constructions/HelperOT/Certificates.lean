@@ -10,16 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
-import CslibFrontier.Computability.Probabilistic.Finite
-import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -38,16 +34,20 @@ Over the total binary `WordPort` presentations of
   `(HelperOT.fot M).toProtocol`, and `helperOTSim M` have constant-bounded encoded replies, using
   Mathlib's `Set.Finite.bddAbove` on `Set.finite_range` together with the explicit linear bounds of
   `CslibFrontier/Crypto/Protocols/UC/Constructions/HelperOT/Ports.lean`.
-* **Fixed-instance uniform strict-PPT certificates and closure:** `HelperOT.fot M` is uniform strict
-  PPT for every `[Finite M]` (no `[AddCommGroup M]` or dyadic hypothesis). Under
+* **Uniform strict-PPT certificates and closure:** `HelperOT.fot M` is constructively uniform
+  strict PPT for every message type `M` and total polynomial-time decoder `decM : Decoder encM`
+  (no `[Finite M]`, `[AddCommGroup M]`, or dyadic hypothesis), using a tail-unframed `OTState M`
+  codec whose `onInput` growth is at most the decoded party query word length plus `4` and whose
+  `onBackdoor` growth is `0`. For finite `M`, `Set.Finite.bddAbove` on that same codec yields a
+  constant state-length bound for `compose_fot_isPPT_of_fixedFinite`. Under
   `∃ k, Fintype.card M = 2 ^ k`, both `helperOTProtocol M` and `helperOTSim M` admit
-  constant-bounded-state `PPTCertificate`s (certifying `helperOTSim M` solely through its three
-  public interface lemmas `helperOTSim_eq_zero`, `finite_helperOTSim_state`, and
-  `helperOTSim_queriesSatisfy`, without importing private internals). Consequently,
-  `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` closes `compSim (helperOTSim M) A`,
-  `compSim (hybridSim (helperOTSim M)) A`, `compose ρ (helperOTProtocol M)`, and (dyadic-free)
-  `compose ρ (HelperOT.fot M).toProtocol` with zero steadiness or request-cost restrictions on `A`
-  or `ρ`.
+  constant-bounded-state `PPTCertificate`s via `PPTCertificate.exists_of_fixedFinite` (certifying
+  `helperOTSim M` solely through its three public interface lemmas `helperOTSim_eq_zero`,
+  `finite_helperOTSim_state`, and `helperOTSim_queriesSatisfy`, without importing private
+  internals). Consequently, `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` closes
+  `compSim (helperOTSim M) A`, `compSim (hybridSim (helperOTSim M)) A`,
+  `compose ρ (helperOTProtocol M)`, and (dyadic-free) `compose ρ (HelperOT.fot M).toProtocol` with
+  zero steadiness or request-cost restrictions on `A` or `ρ`.
 * **Exact dyadic sharpness:** when `¬ ∃ k, Fintype.card M = 2 ^ k`, neither `helperOTProtocol M` nor
   `helperOTSim M` is strict PPT, because at `C = {0}` querying `deliverH2S` reveals a uniform mask
   hitting `0` with probability `(Fintype.card M)⁻¹`, which no closed fair-coin
@@ -55,13 +55,17 @@ Over the total binary `WordPort` presentations of
 
 ## Model boundary
 
-* **Fixed message group (`#5285`):** `(M, encM, decM)` is fixed outside every `.IsPPT` statement;
-  finite transition tables use `ComputableInPolyTime.of_finite`, `Decoder.finite`, and finite case
-  dispatch. Uniformity is in `(κ, replyBound, C, req, state)`, not in `Fintype.card M`.
+* **Fixed message group (`#5285`):** `(M, encM, decM)` is fixed outside every `.IsPPT` statement.
+  `fot_isPPT` is constructive in `decM` with no `[Finite M]` assumption (only framing and copying
+  `encM` payloads, so it applies to infinite types such as `List Bool` or `ℕ`). The
+  `*_of_fixedFinite` protocol, simulator, and composition theorems apply
+  `PPTCertificate.exists_of_fixedFinite` (or `Set.Finite.bddAbove` for
+  `compose_fot_isPPT_of_fixedFinite`), so their uniformity is in `(κ, replyBound, C, req, state)`,
+  not in `Fintype.card M`.
 * **Exact dyadic sampling:** `helperOTProtocol M` and `helperOTSim M` draw exact
   `ProbComp.uniform M`, so exact strict PPT holds if and only if `∃ k, Fintype.card M = 2 ^ k`.
   Non-dyadic groups (such as `ZMod 3` or `ZMod 7`) require an approximate-sampling variant outside
-  this module; `fot_isPPT_of_fixedFinite`, `compose_fot_isPPT_of_fixedFinite`, and all three
+  this module; `fot_isPPT`, `compose_fot_isPPT_of_fixedFinite`, and all three
   `Machine.IsReplyBounded` theorems hold without the dyadic hypothesis.
 * **Pull-based word-port UC (`#1212`, `#10521`):** fixed three-party (`Fin 3`), single-session,
   static-corruption, pull-based, uniform strict-PPT word-port UC. No equivalence with interactive
@@ -73,8 +77,9 @@ Over the total binary `WordPort` presentations of
   `Cslib.Crypto.Protocols.UC.HelperOT.fot_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.HelperOT.helperOTSim_isReplyBounded`: dyadic-free constant global reply
   bounds.
-* `Cslib.Crypto.Protocols.UC.HelperOT.fot_isPPT_of_fixedFinite`,
-  `Cslib.Crypto.Protocols.UC.HelperOT.helperOTProtocol_isPPT_of_fixedFinite`,
+* `Cslib.Crypto.Protocols.UC.HelperOT.fot_isPPT`: `[Finite M]`-free constructive uniform strict-PPT
+  certificate for `HelperOT.fot M`.
+* `Cslib.Crypto.Protocols.UC.HelperOT.helperOTProtocol_isPPT_of_fixedFinite`,
   `Cslib.Crypto.Protocols.UC.HelperOT.helperOTSim_isPPT_of_fixedFinite`,
   `Cslib.Crypto.Protocols.UC.HelperOT.isPPT_compSim_helperOTSim_of_fixedFinite`,
   `Cslib.Crypto.Protocols.UC.HelperOT.isPPT_compSim_hybridSim_helperOTSim_of_fixedFinite`,
@@ -143,9 +148,143 @@ theorem helperOTSim_isReplyBounded {M : Type} [AddCommGroup M] [Fintype M]
 
 end ReplyBounds
 
-/-! ### 2. Fixed-instance uniform strict-PPT certificates -/
+/-! ### 2. Uniform strict-PPT certificates -/
 
 section Certificates
+
+private abbrev OTStateFields (M : Type) : Type :=
+  (Bool × Bool) × Option Bool × Option (M × M)
+
+private abbrev encOTStateFields {M : Type} (encM : M ↪ List Bool) :
+    OTStateFields M ↪ List Bool :=
+  encProd (encProd encBool encBool)
+    (encProd (encSilentOption encBool) (encSilentOption (encProd encM encM)))
+
+/-- Places `senderMsgs` at the unframed tail so storing a sender pair adds no framing factor and
+flipping `delivered` or `aborted` preserves encoded length. -/
+private def otStateEquiv (M : Type) : OTState M ≃ OTStateFields M where
+  toFun s := ((s.delivered, s.aborted), s.receiverChoice,
+    s.senderMsgs.map fun m => (m.m₀, m.m₁))
+  invFun t :=
+    { senderMsgs := t.2.2.map fun p => ⟨p.1, p.2⟩, receiverChoice := t.2.1,
+      delivered := t.1.1, aborted := t.1.2 }
+  left_inv s := by rcases s with ⟨_ | ⟨_, _⟩, _, _, _⟩ <;> rfl
+  right_inv t := by rcases t with ⟨⟨_, _⟩, _, _ | ⟨_, _⟩⟩ <;> rfl
+
+private abbrev encOTState {M : Type} (encM : M ↪ List Bool) : OTState M ↪ List Bool :=
+  (otStateEquiv M).toEmbedding.trans (encOTStateFields encM)
+
+private def fotBackdoor {M : Type} : OTBackdoor → OTState M → OTBackdoorReply × OTState M
+  | .query, s => (.status s.status, s)
+  | .deliver, s => (.ack, if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
+      { s with delivered := true } else s)
+  | .abort, s => (.ack, if !s.delivered then { s with aborted := true } else s)
+
+private theorem computable_fotInput {M : Type} {encM : M ↪ List Bool} (decM : Decoder encM) :
+    ComputableInPolyTime (fun p : (Fin 3 × OTInput M) × OTState M => fotInput p.1.1 p.1.2 p.2)
+      (encProd (helperOTPartyPort decM).query (encOTState encM))
+      (encProd (helperOTPartyPort decM).reply (encOTState encM)) := by
+  let encIn := encProd (encProd (encFinEnum (Fin 3))
+    (encSum (encProd encM encM) (encSilentOption encBool))) (encOTStateFields encM)
+  have hpre : ComputableInPolyTime
+      (fun p : (Fin 3 × OTInput M) × OTState M =>
+        ((p.1.1, (otInputEquiv M p.1.2).map (fun m => (m.m₀, m.m₁)) id), otStateEquiv M p.2))
+      (encProd (helperOTPartyPort decM).query (encOTState encM)) encIn :=
+    .of_eq fun ⟨⟨_, x⟩, _⟩ => by cases x <;> rfl
+  have hstep : ComputableInPolyTime
+      (fun p : (Fin 3 × ((M × M) ⊕ Option Bool)) × OTStateFields M =>
+        p.1.2.elim
+          (fun mp => (none, if p.1.1 = 0 ∧ p.2.2.2.isNone then (p.2.1, p.2.2.1, some mp) else p.2))
+          (fun ob => ob.elim
+            (if p.1.1 = 1 then
+              (if p.2.1.2 then some none else if p.2.1.1 then
+                p.2.2.2.elim none fun mp =>
+                  p.2.2.1.elim none fun b => some (some (if b then mp.2 else mp.1))
+              else none)
+            else none, p.2)
+            (fun b => (none,
+              if p.1.1 = 1 ∧ p.2.2.1.isNone then (p.2.1, some b, p.2.2.2) else p.2))))
+      encIn (encProd (encSilentOption (encSilentOption encM)) (encOTStateFields encM)) := by
+    realize_ppt [encIn]
+  refine (hstep.comp hpre).of_enc_eq fun ⟨⟨i, x⟩, s⟩ => ?_
+  fin_cases i <;> rcases x with ⟨_, _⟩ | _ | _ <;>
+    rcases s with ⟨_ | ⟨_, _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+
+private theorem computable_fotBackdoor {M : Type} (encM : M ↪ List Bool) :
+    ComputableInPolyTime (fun p : OTBackdoor × OTState M => fotBackdoor p.1 p.2)
+      (encProd fotBoolBackPort.query (encOTState encM))
+      (encProd fotBoolBackPort.reply (encOTState encM)) := by
+  let encIn := encProd (encSilentOption encBool) (encOTStateFields encM)
+  have hpre : ComputableInPolyTime
+      (fun p : OTBackdoor × OTState M => (otBackdoorEquiv p.1, otStateEquiv M p.2))
+      (encProd fotBoolBackPort.query (encOTState encM)) encIn := .of_eq fun _ => rfl
+  have hstep : ComputableInPolyTime
+      (fun p : Option Bool × OTStateFields M =>
+        p.1.elim
+          (some (⟨p.2.2.2.isSome, p.2.2.1.isSome, p.2.1.1, p.2.1.2⟩ : OTStatus), p.2)
+          (fun isAbort => (none, if isAbort then
+              (if !p.2.1.1 then ((p.2.1.1, true), p.2.2) else p.2)
+            else if p.2.2.2.isSome && p.2.2.1.isSome && !p.2.1.2 then
+              ((true, p.2.1.2), p.2.2) else p.2)))
+      encIn (encProd (encSilentOption encOTStatus) (encOTStateFields encM)) := by
+    realize_ppt [encIn]
+  refine (hstep.comp hpre).of_enc_eq fun ⟨q, s⟩ => ?_
+  cases q <;> rcases s with ⟨_ | ⟨_, _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+
+private theorem length_encOTState {M : Type} (encM : M ↪ List Bool) (s : OTState M) :
+    (encOTState encM s).length = 2 * (encSilentOption encBool s.receiverChoice).length + 10 +
+      (encSilentOption (encProd encM encM) (s.senderMsgs.map fun m => (m.m₀, m.m₁))).length := by
+  change (encOTStateFields encM (otStateEquiv M s)).length = _
+  dsimp only [encOTStateFields, otStateEquiv, Equiv.coe_fn_mk]
+  enc_len [encBool_apply]
+
+private def fotCert {M : Type} {encM : M ↪ List Bool} (decM : Decoder encM) :
+    (fot M).PPTCertificate (helperOTPartyPort decM) fotBoolBackPort :=
+  let decS : Decoder (encOTState encM) := ((Decoder.bool.pair Decoder.bool).pair
+    ((Decoder.option Decoder.bool).pair (Decoder.option (decM.pair decM)))).mapEquiv
+    (otStateEquiv M)
+  let pp := helperOTPartyPort decM
+  { stateCodec := WordCodec.ofDecoder decS
+    init := (isPPTOn_iff_encoded.mp (ComputableInPolyTime.const
+      (encOut := encOTState encM) ({} : OTState M)).isPPTOn).congr fun _ => rfl
+    onInput := IdealFunctionality.wordStep_isPPTOn decS _
+      (fun q : Fin 3 × OTInput M => (fot M).onInput q.1 q.2) (fun _ _ => rfl)
+      (computable_fotInput decM)
+    onBackdoor := IdealFunctionality.wordStep_isPPTOn decS _ (fot M).onBackdoor
+      (fun b s => by cases b <;> rcases s with ⟨_ | _, _ | _, _ | _, _ | _⟩ <;> rfl)
+      (computable_fotBackdoor encM)
+    normalize := decS.computableInPolyTime.encoding_comp
+    growth := fun req => (pp.query (pp.queryDecoder.decode req)).length + 4
+    growth_poly := pp.queryDecoder.computableInPolyTime.polyBounded_length.add (.const 4)
+    preserve_onInput := fun req (s : OTState M) res hres => by
+      obtain rfl := (PMF.mem_support_pure_iff _ res).mp hres
+      rcases pp.queryDecoder.decode req with ⟨i, x⟩
+      change (encOTState encM (fotInput i x s).2).length ≤
+        (encOTState encM s).length + ((pp.query (i, x)).length + 4)
+      fin_cases i <;> rcases x with ⟨m₀, m₁⟩ | b | _ <;> dsimp only [fotInput] <;>
+        simp only [Fin.zero_eta, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.reduceEqDiff,
+          ↓reduceIte] <;>
+        (try split_ifs with h) <;> try exact Nat.le_add_right _ _
+      · have hq : (pp.query (0, .send ⟨m₀, m₁⟩)).length =
+            (encProd encM encM (m₀, m₁)).length + 2 := rfl
+        rw [length_encOTState, length_encOTState, hq, Option.isNone_iff_eq_none.mp h]
+        enc_len [Option.map_some, Option.map_none]
+      · rw [length_encOTState, length_encOTState, Option.isNone_iff_eq_none.mp h]
+        enc_len [encBool_apply]
+    preserve_onBackdoor := fun req (s : OTState M) res hres => by
+      dsimp only [fot, UC.fot, StateT.run] at hres
+      split at hres <;> (try split_ifs at hres) <;>
+        obtain rfl := (PMF.mem_support_pure_iff _ res).mp hres <;>
+        exact (show (encOTState encM _).length = (encOTState encM s).length by
+          simp only [length_encOTState]).le.trans (Nat.le_add_right _ _) }
+
+/-- Constructive uniform strict-PPT certificate for `HelperOT.fot M` over
+`(helperOTPartyPort decM, fotBoolBackPort)` for every message type `M` with a total
+polynomial-time decoder `decM : Decoder encM` (no `[Finite M]`, `[AddCommGroup M]`, or dyadic
+hypothesis). -/
+theorem fot_isPPT {M : Type} {encM : M ↪ List Bool} (decM : Decoder encM) :
+    (fot M).IsPPT (helperOTPartyPort decM) fotBoolBackPort :=
+  ⟨fotCert decM⟩
 
 private theorem finite_otInput (M : Type) [Finite M] : Finite (OTInput M) := by
   let _ : Finite (OTMessages M) :=
@@ -153,153 +292,6 @@ private theorem finite_otInput (M : Type) [Finite M] : Finite (OTInput M) := by
       cases h
       rfl
   exact Finite.of_equiv _ (otInputEquiv M).symm
-
-private theorem isOraclePPTOn_lowerWith_of_dyadic {ι β : Type} {I : ι → Type}
-    [∀ q, Finite (I q)] (iI : WordInterface I) {out : β ↪ List Bool}
-    (prog : ProbOracleComp I β) (hprog : AreDyadicDraws prog) :
-    IsOraclePPTOn (Operation := iI.Channel) encUnary out
-      (fun limit => ProbOracleComp.lowerWith iI limit prog) := by
-  induction prog with
-  | pure a => exact iI.isOraclePPTOn_lowerWith_pure (lim := id) (.const a)
-  | liftBind cmd cont ih =>
-    obtain ⟨hcmd, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    cases cmd with
-    | inl m =>
-      exact (iI.isOraclePPTOn_lowerWith_sampleBind (lim := id)
-        (isPPTOn_fixedDyadicDraw encUnary m hcmd)
-        (IsOraclePPTOn.finite_cases (tag := Prod.snd) (by polytime) fun v =>
-          (ih v (hcont v)).preprocess (by polytime))).congr fun _ _ _ _ => rfl
-    | inr req =>
-      have hdec : ComputableInPolyTime (fun p : ℕ × List Bool => iI.decodeReply req p.2)
-          (encProd encUnary encBits) (encFinite (I req)) :=
-        (iI.computable_fixedDecodeReply req).comp (by polytime)
-      refine (iI.isOraclePPTOn_lowerWith_queryBind (lim := id) (q := fun _ => req)
-        (k := fun _ w => cont (iI.decodeReply req w)) (.const _) (.const _) (by polytime)
-        (IsOraclePPTOn.finite_cases hdec fun r =>
-          (ih r (hcont r)).preprocess (by polytime))).congr fun _ _ _ _ => ?_
-      simp only [iI.decodeReply_reply]
-      rfl
-
-private theorem exists_fixedFinitePPTCert {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    [Finite ιE] [∀ q, Finite (I q)]
-    (F : Finset (Fin 3) → Machine I E) [∀ C, Finite (F C).State]
-    (iI : WordInterface I) (iE : WordInterface E)
-    (hinit : ∀ C, OracleComp.QueriesSatisfy IsDyadicDraw (F C).init)
-    (hstep : ∀ C q s, AreDyadicDraws (((F C).handle q).run s)) :
-    ∃ (cert : PPTCertificate (fun (_ : ℕ) C => F C) iI iE) (B : ℕ),
-      ∀ κ C s, ((cert.codec κ C).enc s).length ≤ B := by
-  have hne (C : Finset (Fin 3)) : Nonempty (F C).State :=
-    let ⟨s, _⟩ := (F C).init.eval.support_nonempty
-    ⟨s⟩
-  let dec (C : Finset (Fin 3)) : Decoder (encFinite (F C).State) :=
-    let _ := hne C
-    Decoder.finite (F C).State
-  let cap : ℕ := Finset.univ.sup fun C : Finset (Fin 3) => Nat.card (F C).State
-  have hfit (C : Finset (Fin 3)) (s : (F C).State) : (encFinite (F C).State s).length ≤ cap :=
-    (length_encFinite_lt s).le.trans
-      (Finset.le_sup (f := fun D : Finset (Fin 3) => Nat.card (F D).State) (Finset.mem_univ C))
-  let Call := PPTParam 3 × (iE.Channel × List Bool) × List Bool
-  let encCall := encHandlerCall (encPPTParam 3) (encFinite iE.Channel) encBits
-  let decQ : iE.Channel × List Bool → ιE := fun rq => iE.decodeQuery rq.1 rq.2
-  have hcor : ComputableInPolyTime (fun x : Call => x.1.corrupted) encCall
-      (encFinite (Finset (Fin 3))) := by polytime [encCall, encHandlerCall]
-  have hlim : ComputableInPolyTime (fun x : Call => x.1.replyBound) encCall encUnary := by
-    polytime [encCall, encHandlerCall]
-  have hreq : ComputableInPolyTime (fun x : Call => decQ x.2.1) encCall (encFinite ιE) :=
-    iE.computable_fixedDecodeQuery.comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-  have hhandle : IsOraclePPTOn encCall (encProd encBits encBits)
-      (fun x => wordHandle (fun (_ : ℕ) C => F C) iI iE
-        (fun _ C => WordCodec.ofDecoder (dec C)) x.1 x.2.1 x.2.2) := by
-    refine IsOraclePPTOn.finite_cases hcor
-      (branch := fun C (x : Call) =>
-        let q := decQ x.2.1
-        (fun r => (iE.reply q r.1, encFinite (F C).State r.2)) <$>
-          ProbOracleComp.lowerWith iI x.1.replyBound
-            (((F C).handle q).run ((dec C).decode x.2.2))) fun C => ?_
-    have hst : ComputableInPolyTime (fun x : Call => (dec C).decode x.2.2)
-        encCall (encFinite (F C).State) :=
-      (dec C).computableInPolyTime.comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    refine IsOraclePPTOn.finite_cases (hreq.prod hst)
-      (branch := fun (qs : ιE × (F C).State) (x : Call) =>
-        (fun r => (iE.reply qs.1 r.1, encFinite (F C).State r.2)) <$>
-          ProbOracleComp.lowerWith iI x.1.replyBound (((F C).handle qs.1).run qs.2))
-      fun ⟨q, s⟩ => ?_
-    let f := fun r : E q × (F C).State => (iE.reply q r.1, encFinite (F C).State r.2)
-    have hmap : AreDyadicDraws (f <$> ((F C).handle q).run s) :=
-      (OracleComp.queriesSatisfy_map_iff f _).mpr (hstep C q s)
-    exact ((isOraclePPTOn_lowerWith_of_dyadic iI (out := encProd encBits encBits) _ hmap).preprocess
-      hlim).congr fun _ _ _ _ => by
-        dsimp only [Function.comp_apply]
-        rw [ProbOracleComp.lowerWith_map]
-  refine ⟨{
-    codec := fun _ C => WordCodec.ofDecoder (dec C)
-    init := IsPPTOn.finite_cases (tag := PPTParam.corrupted) (by polytime) fun C =>
-      isPPTOn_iff_encoded.mp
-        (isPPTOn_fixedDyadic (encPPTParam 3) (encFinite (F C).State) (F C).init (hinit C))
-    handle := hhandle
-    normalize := ComputableInPolyTime.finite_cases
-      (tag := fun x : PPTParam 3 × List Bool => x.1.corrupted) (by polytime) fun C =>
-        WordCodec.computable_normalize_ofDecoder (dec C)
-    growth := fun _ _ => cap
-    growth_poly := .const cap
-    preserve := fun p _ _ _ hr => by
-      obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-      exact (hfit p.corrupted v.2).trans (Nat.le_add_left _ _) }, cap, fun _ C s => hfit C s⟩
-
-private theorem exists_fot_boundedCert {M : Type} [Finite M]
-    {encM : M ↪ List Bool} (decM : Decoder encM) :
-    ∃ (cert : (fot M).PPTCertificate (helperOTPartyPort decM) fotBoolBackPort) (B : ℕ),
-      ∀ s, (cert.stateCodec.enc s).length ≤ B := by
-  let _ : Finite (OTInput M) := finite_otInput M
-  let _ : Finite OTBackdoor := finite_otBackdoor
-  have hfinS : Finite (OTState M) := Finite.of_injective
-    (fun s : OTState M =>
-      (s.senderMsgs.map fun m => (m.m₀, m.m₁), s.receiverChoice, s.delivered, s.aborted))
-    fun ⟨m₁, _, _, _⟩ ⟨m₂, _, _, _⟩ h => by
-      rcases m₁ with _ | ⟨_, _⟩ <;> rcases m₂ with _ | ⟨_, _⟩ <;> cases h <;> rfl
-  let _ : Finite (fot M).State := hfinS
-  let _ : Nonempty (OTState M) := ⟨{}⟩
-  let decS : Decoder (encFinite (OTState M)) := Decoder.finite (OTState M)
-  let backFn (p : OTBackdoor × OTState M) : OTBackdoorReply × OTState M :=
-    match p.1 with
-    | .query => (.status p.2.status, p.2)
-    | .deliver =>
-      if p.2.senderMsgs.isSome && p.2.receiverChoice.isSome && !p.2.aborted then
-        (.ack, { p.2 with delivered := true })
-      else (.ack, p.2)
-    | .abort => if !p.2.delivered then (.ack, { p.2 with aborted := true }) else (.ack, p.2)
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder decS
-    init := (ComputableInPolyTime.const (encIn := encProd encUnary (encFinite (Finset (Fin 3))))
-      (encOut := encBits) (encFinite (OTState M) {})).isPPTOn.congr fun _ => by
-        change (pure (encFinite (OTState M) {}) : ProbComp (List Bool)).eval =
-          (encFinite (OTState M) <$> (pure {} : ProbComp (OTState M))).eval
-        rw [map_pure]
-    onInput := IdealFunctionality.wordStep_isPPTOn decS
-      (fun p : (Fin 3 × OTInput M) × OTState M => fotInput p.1.1 p.1.2 p.2)
-      (fun q => (fot M).onInput q.1 q.2) (fun _ _ => rfl) (.of_finite _)
-    onBackdoor := IdealFunctionality.wordStep_isPPTOn decS backFn (fot M).onBackdoor
-      (fun b s => by
-        cases b <;> rcases s with ⟨_ | _, _ | _, _ | _, _ | _⟩ <;> rfl)
-      (.of_finite _)
-    normalize := decS.computableInPolyTime.encoding_comp
-    growth := fun _ => Nat.card (OTState M)
-    growth_poly := .const _
-    preserve_onInput := fun _ _ res _ => (length_encFinite_lt res.2).le.trans (Nat.le_add_left _ _)
-    preserve_onBackdoor := fun _ _ res _ =>
-      (length_encFinite_lt res.2).le.trans (Nat.le_add_left _ _) },
-    Nat.card (OTState M), fun s => (length_encFinite_lt s).le⟩
-
-/-- Fixed-instance uniform strict-PPT certificate for `HelperOT.fot M` over
-`(helperOTPartyPort decM, fotBoolBackPort)` for any finite `M` (no `[AddCommGroup M]` or dyadic
-hypothesis; not uniform in `Nat.card M`, `#5285`). -/
-theorem fot_isPPT_of_fixedFinite {M : Type} [Finite M]
-    {encM : M ↪ List Bool} (decM : Decoder encM) :
-    (fot M).IsPPT (helperOTPartyPort decM) fotBoolBackPort :=
-  let ⟨cert, _, _⟩ := exists_fot_boundedCert decM
-  ⟨cert⟩
 
 private theorem exists_helperOTProtocol_boundedCert {M : Type} [AddCommGroup M] [Fintype M]
     {encM : M ↪ List Bool} (decM : Decoder encM) (hdyad : ∃ k, Fintype.card M = 2 ^ k) :
@@ -316,7 +308,7 @@ private theorem exists_helperOTProtocol_boundedCert {M : Type} [AddCommGroup M] 
   let _ : ∀ q : Empty, Finite (OracleSpec.empty q) := fun q => q.elim
   let _ : ∀ C : Finset (Fin 3), Finite (helperOTProtocol M 0 C).State :=
     fun _ => finite_helperOTState M
-  refine exists_fixedFinitePPTCert (fun C => helperOTProtocol M 0 C) WordInterface.empty
+  refine PPTCertificate.exists_of_fixedFinite (fun C => helperOTProtocol M 0 C) WordInterface.empty
     (WordInterface.protocol (helperOTPartyPort decM) (helperOTNetPort decM)) (fun C => ?_)
     (fun C q s => ?_)
   · dsimp only [helperOTProtocol]
@@ -346,7 +338,7 @@ private theorem exists_helperOTSim_boundedCert {M : Type} [AddCommGroup M] [Fint
   have heq : helperOTSim M = fun _ C => helperOTSim M 0 C :=
     funext fun κ => funext fun C => helperOTSim_eq_zero M κ C
   rw [heq]
-  exact exists_fixedFinitePPTCert (fun C => helperOTSim M 0 C)
+  exact PPTCertificate.exists_of_fixedFinite (fun C => helperOTSim M 0 C)
     (WordInterface.net (helperOTIdealNetPort decM))
     (WordInterface.net (helperOTRealNetPort decM))
     (fun C => (helperOTSim_queriesSatisfy M 0 C).1.mono hto)
@@ -437,11 +429,14 @@ theorem compose_fot_isPPT_of_fixedFinite {M : Type} [Finite M]
     (compose ρ (fot M).toProtocol).IsPPT party
       (WordPort.sum raw (helperOTIdealNetPort decM)) := by
   obtain ⟨certρ⟩ := hρ
-  obtain ⟨certF, B, hB⟩ := exists_fot_boundedCert decM
+  let _ : Finite (OTState M) := Finite.of_equiv _ (otStateEquiv M).symm
+  let certF := fotCert decM
+  obtain ⟨B, hB⟩ :=
+    (Set.finite_range fun s : OTState M => (certF.stateCodec.enc s).length).bddAbove
   exact (certρ.hybridWrap (nq := helperOTIdealNetPort decM)).isPPT_comp_of_replyBounded_boundedState
     (certF.toProtocol.routeCorrupt (WordPort.computable_partyIndex (helperOTInputPort decM)))
     (fot_isReplyBounded decM).routeCorrupt (fun _ => B) (.const B)
-    (fun _ _ _ y _ => (hB y.2).trans (le_max_left _ _))
+    (fun _ _ _ y _ => (hB ⟨y.2, rfl⟩).trans (le_max_left _ _))
 
 end Certificates
 
@@ -543,14 +538,14 @@ theorem not_helperOTProtocol_isPPT_of_not_dyadic {M : Type} [AddCommGroup M] [Fi
 
 /-- When `Fintype.card M` is not a power of two, `helperOTSim M` is not strict PPT over
 `(helperOTIdealNetPort decM, helperOTRealNetPort decM)`: at `C = {0}`, `eval_exec_helperOT_dummy_eq`
-and `fot_isPPT_of_fixedFinite` would produce a closed strict-PPT run outputting `true` with
+and `fot_isPPT` would produce a closed strict-PPT run outputting `true` with
 non-dyadic probability `(Fintype.card M)⁻¹`. -/
 theorem not_helperOTSim_isPPT_of_not_dyadic {M : Type} [AddCommGroup M] [Fintype M]
     {encM : M ↪ List Bool} (decM : Decoder encM) (hnd : ¬ ∃ k, Fintype.card M = 2 ^ k) :
     ¬ (helperOTSim M).IsPPT (helperOTIdealNetPort decM) (helperOTRealNetPort decM) := fun hS =>
   not_isPPT_of_eval_eq_peekMask hnd
     (isPPT_exec (WordPort.computable_partyIndex (helperOTInputPort decM))
-      (fot_isPPT_of_fixedFinite decM).toProtocol (fot_isReplyBounded decM) hS
+      (fot_isPPT decM).toProtocol (fot_isReplyBounded decM) hS
       (helperOTSim_isReplyBounded decM) (peekMaskEnv_isPPT decM) {0})
     (eval_exec_helperOT_dummy_eq M {0} (by decide) (peekMaskEnv M) 0 []).symm
 

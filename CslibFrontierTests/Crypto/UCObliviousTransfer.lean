@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Certi
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Realize
+import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
@@ -2849,7 +2850,7 @@ private example (C : Finset (Fin 3)) (b : Bool)
     (hotPollEnv Bool).IsPPT (helperOTPartyPort Decoder.bool)
       (helperOTRealNetPort Decoder.bool) :=
   ⟨fot_isReplyBounded Decoder.bool,
-    fot_isPPT_of_fixedFinite Decoder.bool,
+    fot_isPPT Decoder.bool,
     compose_fot_isPPT_of_fixedFinite Decoder.bool (hotFwdHybrid_isPPT Decoder.bool),
     protocolCap_fot Decoder.bool S C (hotScaleEnv Bool),
     execCap_fot_of_finiteControl Decoder.bool hotUnitPort Sfin C Zfin,
@@ -2860,6 +2861,100 @@ private example (C : Finset (Fin 3)) (b : Bool)
     corruptHelperEnv_hasPolyRequestCost hotDecInt b,
     helperOTExecCutSource_tests_dummy hotDecInt (by decide) (corruptHelperEnv_isPPT hotDecInt b),
     hotPollEnv_isPPT Decoder.bool⟩
+
+/-- `[Finite M]`-free `fot_isPPT` holds on infinite message types `List Bool` and `ℕ` (neither
+`Finite` nor `AddCommGroup`) and `ℤ` (infinite `AddCommGroup`), while `Machine.IsReplyBounded`
+fails on `HelperOT.fot (List Bool)` because receiver `1` can poll an arbitrarily long delivered
+payload (witnessing that `fot_isReplyBounded` cannot drop `[Finite M]`). -/
+private example :
+    (HelperOT.fot (List Bool)).IsPPT (helperOTPartyPort Decoder.bits) fotBoolBackPort ∧
+    (HelperOT.fot ℕ).IsPPT (helperOTPartyPort Decoder.unary) fotBoolBackPort ∧
+    (HelperOT.fot ℤ).IsPPT (helperOTPartyPort hotDecInt) fotBoolBackPort ∧
+    ¬ Machine.IsReplyBounded (HelperOT.fot (List Bool)).toProtocol WordInterface.empty
+        (WordInterface.protocol (helperOTPartyPort Decoder.bits) fotBoolBackPort) := by
+  refine ⟨fot_isPPT Decoder.bits, fot_isPPT Decoder.unary, fot_isPPT hotDecInt, ?_⟩
+  rintro ⟨bound, -, hle⟩
+  let p : PPTParam 3 := ⟨0, 0, ∅⟩
+  let w : List Bool := List.replicate (bound p) true
+  let s : OTState (List Bool) :=
+    { senderMsgs := some ⟨w, []⟩, receiverChoice := some false, delivered := true }
+  have h := hle p (.inl (1, .query)) s (some (.delivered w), s) (by
+    dsimp only [IdealFunctionality.toProtocol, HelperOT.fot, fotInput, StateT.run, s,
+      OTState.receiverOutput, OTMessages.select]
+    rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith_pure]
+    exact Set.mem_singleton _)
+  change (true :: true :: w).length ≤ bound p at h
+  simp only [List.length_cons, w, List.length_replicate] at h
+  omega
+
+/-- Direct checks for the promoted `PPT.FiniteNetwork` helpers:
+`WordInterface.isOraclePPTOn_lowerWith_of_dyadic` on a 4-way draw (`unifFin 3`) over an
+infinite-query, finite-reply port with infinite `List Bool` output (contrasted with
+`¬ AreDyadicDraws` on a 3-way draw `unifFin 2`), and `PPTCertificate.exists_of_fixedFinite` at
+`n = 0` and `n = 2` (with coalition-dependent state type and infinite exported reply type
+`List Bool`). -/
+private example :
+    let impPort : WordPort (List Bool) Bool := WordPort.ofDecoder .bits .bool
+    let expPort : WordPort Bool (List Bool) := WordPort.ofDecoder .bool .bits
+    let prog : ProbOracleComp (netSpec (List Bool) Bool) (List Bool) :=
+      ProbOracleComp.sample (ProbComp.unifFin 3) >>= fun r =>
+        ProbOracleComp.query (spec := netSpec (List Bool) Bool) (List.replicate r.val true) >>=
+          fun b => pure (b :: List.replicate r.val false)
+    let F0 : Finset (Fin 0) → Machine OracleSpec.empty (netSpec Bool (List Bool)) := fun _ =>
+      { State := Unit, init := pure (), handle := fun q s => pure ([q, !q], s) }
+    let F2 : Finset (Fin 2) → Machine (netSpec (List Bool) Bool) (netSpec Bool (List Bool)) :=
+      fun C =>
+        if (0 : Fin 2) ∈ C then
+          { State := Fin 4, init := ProbComp.unifFin 3,
+            handle := fun _ s => (fun w => (w, s)) <$> prog }
+        else
+          { State := Bool, init := pure false,
+            handle := fun q s => pure ([q, s], !s) }
+    IsOraclePPTOn (Operation := Unit) encUnary encBits
+        (fun limit => ProbOracleComp.lowerWith (WordInterface.net impPort) limit prog) ∧
+    ¬ AreDyadicDraws (ProbOracleComp.sample (spec := netSpec (List Bool) Bool)
+        (ProbComp.unifFin 2)) ∧
+    (∃ (cert : PPTCertificate (fun (_ : ℕ) C => F0 C) WordInterface.empty
+        (WordInterface.net expPort)) (B : ℕ),
+      ∀ κ C s, ((cert.codec κ C).enc s).length ≤ B) ∧
+    (∃ (cert : PPTCertificate (fun (_ : ℕ) C => F2 C) (WordInterface.net impPort)
+        (WordInterface.net expPort)) (B : ℕ),
+      ∀ κ C s, ((cert.codec κ C).enc s).length ≤ B) := by
+  intro impPort expPort prog F0 F2
+  have hprog : AreDyadicDraws prog :=
+    (OracleComp.QueriesSatisfy.query (q := Sum.inl 3) ⟨2, rfl⟩).bind fun _ =>
+      (OracleComp.QueriesSatisfy.query (q := Sum.inr _) trivial).bind fun _ => .pure _
+  have hnd : ¬ AreDyadicDraws (ProbOracleComp.sample (spec := netSpec (List Bool) Bool)
+      (ProbComp.unifFin 2)) := by
+    intro h
+    obtain ⟨⟨k, hk⟩, _⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp h
+    rcases k with _ | _ | k
+    · contradiction
+    · contradiction
+    · have : 2 ^ 2 ≤ 2 ^ (k + 2) := Nat.pow_le_pow_right (by omega) (by omega)
+      omega
+  let _ : ∀ q : Empty, Finite (OracleSpec.empty q) := fun q => q.elim
+  let _ : ∀ C, Finite (F0 C).State := fun _ => inferInstanceAs (Finite Unit)
+  let _ : ∀ C, Finite (F2 C).State := fun C => by
+    dsimp only [F2]
+    split_ifs <;> infer_instance
+  refine ⟨(WordInterface.net impPort).isOraclePPTOn_lowerWith_of_dyadic prog hprog, hnd,
+    PPTCertificate.exists_of_fixedFinite F0 WordInterface.empty (WordInterface.net expPort)
+      (fun _ => .pure _) (fun _ _ _ => .pure _),
+    PPTCertificate.exists_of_fixedFinite F2 (WordInterface.net impPort)
+      (WordInterface.net expPort) (fun C => ?_) (fun C _ => ?_)⟩
+  · dsimp only [F2]
+    by_cases h0 : (0 : Fin 2) ∈ C
+    · rw [ite_eq_left h0]
+      exact OracleComp.QueriesSatisfy.query (q := 3) ⟨2, rfl⟩
+    · rw [ite_eq_right h0]
+      exact .pure _
+  · dsimp only [F2]
+    by_cases h0 : (0 : Fin 2) ∈ C
+    · rw [ite_eq_left h0]
+      exact fun _ => (OracleComp.queriesSatisfy_map_iff _ _).mpr hprog
+    · rw [ite_eq_right h0]
+      exact fun _ => .pure _
 
 /-- Non-dyadic sharpness on odd `ZMod 3` and even `ZMod 3 × ZMod 2` (`card = 6`), contrasted with
 all dyadic-free reply bounds, `HelperOT.fot` strict PPT, `ProtocolCap`, and `ExecCap` (including a
@@ -2904,7 +2999,7 @@ private example (C : Finset (Fin 3)) (P : ℕ → Prop) :
     not_helperOTSim_isPPT_of_not_dyadic hotDecZ6 hot_not_dyad_z6,
     helperOTProtocol_isReplyBounded hotDecZ3,
     helperOTSim_isReplyBounded hotDecZ3,
-    fot_isPPT_of_fixedFinite hotDecZ3,
+    fot_isPPT hotDecZ3,
     compose_fot_isPPT_of_fixedFinite hotDecZ3 (hotFwdHybrid_isPPT hotDecZ3),
     protocolCap_helperOTProtocol hotDecZ3 (hotStateLoopAdv (ZMod 3)) C _,
     execCap_helperOTProtocol_of_finiteControl hotDecZ3 (helperOTRealNetPort hotDecZ3) _ C _,
@@ -2971,7 +3066,7 @@ private theorem hot_check_dyadic {M : Type} [AddCommGroup M] [Fintype M]
       fun κ => le_antisymm (cwD.bound κ (sched κ) C _ draw ⟨htD.2, hmc κ, hrt κ⟩) zero_le,
       wD.isPPT_ideal_exec rfl (fun h => h.2)
         (WordPort.computable_partyIndex (helperOTInputPort decM))
-        (fot_isPPT_of_fixedFinite decM).toProtocol htD,
+        (fot_isPPT decM).toProtocol htD,
       S, wS.carry C _ ⟨hScale, ⟨trivial, h2⟩, hcapA⟩⟩
   · have h2 : (2 : Fin 3) ∈ C := by
       simp only [hotCorruptSets, List.mem_cons, List.not_mem_nil, or_false] at hC
