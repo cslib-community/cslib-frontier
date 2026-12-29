@@ -99,10 +99,6 @@ private theorem formEval_stateCurrentRow (a : Fin n → ℚ) (b : Fin m → ℚ)
   rw [formEval, Fin.sum_univ_add]
   simp [stateCurrentRow, List.getD_eq_getElem?_getD, List.getElem?_append]
 
-private theorem formEval_smul {N : ℕ} (row : List ℚ) (a : ℝ) (ξ : Fin N → ℝ) :
-    formEval row (a • ξ) = a * formEval row ξ := by
-  simp only [formEval, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, mul_left_comm]
-
 variable {c G r d}
 
 /-- The value of the form of `railProducts`. -/

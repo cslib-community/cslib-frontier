@@ -94,6 +94,10 @@ theorem formEval_ofFn {N : ℕ} (f : Fin N → ℚ) (ξ : Fin N → ℝ) :
     formEval (List.ofFn f) ξ = ∑ j, (f j : ℝ) * ξ j := by
   simp [formEval, List.getD_eq_getElem?_getD]
 
+theorem formEval_smul {N : ℕ} (r : List ℚ) (a : ℝ) (ξ : Fin N → ℝ) :
+    formEval r (a • ξ) = a * formEval r ξ := by
+  simp only [formEval, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, mul_left_comm]
+
 /-- A linear form of the first variables only. -/
 theorem formEval_ofFn_append {n m : ℕ} (f : Fin n → ℚ) (x : Fin n → ℝ) (w : Fin m → ℝ) :
     formEval (List.ofFn f) (Fin.append x w) = ∑ j, (f j : ℝ) * x j := by

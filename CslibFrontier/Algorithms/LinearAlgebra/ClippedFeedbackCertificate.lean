@@ -136,10 +136,6 @@ private theorem formEval_tripleRow (a : Fin n → ℚ) (b d : Fin m → ℚ) :
   rw [formEval, Fin.sum_univ_add, Fin.sum_univ_add]
   simp [tripleRow, List.getD_eq_getElem?_getD, List.getElem?_append, add_assoc]
 
-private theorem formEval_smul {N : ℕ} (r : List ℚ) (a : ℝ) (ξ : Fin N → ℝ) :
-    formEval r (a • ξ) = a * formEval r ξ := by
-  simp only [formEval, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, mul_left_comm]
-
 private theorem formEval_ofFn_state (a : Fin n → ℚ) :
     formEval (List.ofFn a) (Fin.append (Fin.append z η) u) = ∑ j, (a j : ℝ) * z j := by
   rw [formEval, Fin.sum_univ_add, Fin.sum_univ_add]
