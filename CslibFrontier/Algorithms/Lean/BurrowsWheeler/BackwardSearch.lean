@@ -45,16 +45,20 @@ backward search in `FreeM (SumQuery (OccQuery β) (CQuery β))` and proves exact
   `Cslib.Algorithms.Lean.SuffixArray` (sentinel-free, nonempty suffixes `0 .. |w| - 1`) untouched.
 * **Intervals:** zero-based half-open `[lo, hi)`, matching `SuffixArray.search`, in place of the
   1-based closed `[sp, ep]` of [FerraginaGonzalezNavarroVenturini2008], Section 3.1, Figure 1
-  (p. 1.12:10 in ACM JEA Vol. 13, Art. 1.12; authors' copy uses unprefixed pagination). Because
+  (p. 1.12:10 in ACM JEA Vol. 13, Art. 1.12; the authors' / Navarro manuscript copy uses
+  unprefixed pagination, with Figure 1 on p. 9) and Section 3.2 (p. 1.12:11). Because
   `terminate w` appends a unique least sentinel `⊥`, `fmBackwardSearch` agrees with
   `SuffixArray.search` on both endpoints unconditionally for all patterns (including absent and
   overlong patterns).
-* **No early exit:** Figure 1 (`Algorithm FM-count`) of [FerraginaGonzalezNavarroVenturini2008]
-  stops early as soon as `sp > ep` (making `<= 2 * |p|` `Occ` queries and `<= |p|` `C` queries).
-  By contrast, `backwardSearchWith` and `backwardSearchQuery` always fold over all `|p|`
-  characters so that absent and overlong patterns still return the exact `(lo, lo)` insertion
-  point matching `SuffixArray.search`, making exact `2 * |p|` `Occ` queries and `|p|` `C`
-  queries.
+* **No early exit and `C`-lookup sharing:** Figure 1 (`Algorithm FM-count`) of
+  [FerraginaGonzalezNavarroVenturini2008] stops early as soon as `sp > ep` and literally writes
+  two `C[c]` references per iteration, so the paper's `<= |p|` `C`-query bound counts one lookup
+  per executed iteration when the shared `C[c]` entry is reused (alongside `<= 2 * |p|` `Occ`
+  queries). By contrast, `backwardSearchWith` and `backwardSearchQuery` always fold over all `|p|`
+  characters with no early exit so that absent and overlong patterns still return the exact
+  `(lo, lo)` insertion point matching `SuffixArray.search`, performing one `C(c)` lookup and two
+  `Occ(c, _)` lookups per step across all `|p|` steps (exact `2 * |p|` `Occ` queries and `|p|` `C`
+  queries).
 * **Empty pattern:** `p = []` returns `(0, |w| + 1)` on `terminate w`, matching all `|w| + 1`
   suffix positions `0 .. |w|` (including the terminal sentinel suffix at position `|w|`). For
   nonempty patterns `p ≠ []`, rank `0` never matches and the remaining ranks shift by `1` to match
