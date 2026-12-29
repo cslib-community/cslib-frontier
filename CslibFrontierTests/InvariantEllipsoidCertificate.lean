@@ -233,6 +233,12 @@ example : ({ interval with start := [2] } : InvariantPolyhedronCert).check compa
       = false := by
   decide +kernel
 
+/-- Rejected: a start and an input of the wrong length. -/
+example : ({ interval with start := [0, 7] } : InvariantPolyhedronCert).check comparator 1 1
+      = false ∧
+    ({ interval with input := [] } : InvariantPolyhedronCert).check comparator 1 1 = false := by
+  decide +kernel
+
 /-- Rejected: a system without modes, and one whose matrix has the wrong shape. -/
 example : ({ interval with mult := [] } : InvariantPolyhedronCert).check ⟨[], comparator.input⟩ 1 1
       = false ∧

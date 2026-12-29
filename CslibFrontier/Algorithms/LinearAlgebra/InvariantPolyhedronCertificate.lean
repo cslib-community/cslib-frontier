@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -79,7 +78,8 @@ namespace HalfSpace
 
 /-- Whether the combination of the inequalities `P` with the multipliers `w` is
 `normal ⬝ᵥ x ≤ b` with `b ≤ bound`, for the inequality `normal ⬝ᵥ x ≤ bound` in `n` unknowns
-given by `c`. The multipliers must be nonnegative. -/
+given by `c`. The multipliers must be nonnegative. The list `w` may be shorter than `P`: the
+multipliers of the remaining inequalities are zero. -/
 @[expose] def follows (n : ℕ) (P : List HalfSpace) (w : List ℚ) (c : HalfSpace) : Bool :=
   decide (w.length ≤ P.length) && w.all (fun a => decide (0 ≤ a)) &&
     rowsVecMul n w (P.map normal) == c.normal &&
@@ -91,24 +91,25 @@ theorem dotProduct_le_of_follows {n : ℕ} {P : List HalfSpace} {w : List ℚ} {
     realOfList n c.normal ⬝ᵥ x ≤ c.bound := by
   simp only [follows, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨hl, hw⟩, hn⟩, hb⟩ := h
-  have hb' : ((rowDot w (P.map bound) : ℚ) : ℝ) ≤ c.bound := mod_cast hb
-  refine le_trans ?_ hb'
-  rw [← hn, realOfList_rowsVecMul n P.length hl, ← dotProduct_mulVec, rowDot_eq_sum _ hl]
-  push_cast
-  refine Finset.sum_le_sum fun j _ => ?_
-  have hj : P[j] ∈ P := List.getElem_mem _
-  have h1 := hx _ hj
-  have h0 : (0 : ℚ) ≤ w.getD j 0 := by
-    rw [List.getD_eq_getElem?_getD]
-    cases hc : w[(j : ℕ)]? with
-    | none => simp
-    | some a => simpa using hw a (List.mem_of_getElem? hc)
-  have e1 : (realOfRows P.length n (P.map normal) *ᵥ x) j = realOfList n P[j].normal ⬝ᵥ x := by
-    simp [mulVec, dotProduct, realOfList, ofLists_apply, ofList_apply, List.getD_eq_getElem?_getD]
-  rw [e1]
-  simp only [realOfList, ofList_apply]
-  refine mul_le_mul_of_nonneg_left (h1.trans_eq ?_) (mod_cast h0)
-  simp [List.getD_eq_getElem?_getD]
+  have h0 (j : Fin P.length) : 0 ≤ realOfList P.length w j := by
+    have : ∀ a ∈ w.getD j 0 :: w, 0 ≤ a := by
+      rw [List.getD_eq_getElem?_getD]
+      cases hc : w[(j : ℕ)]? with
+      | none => simpa using hw
+      | some a => simpa using ⟨hw a (List.mem_of_getElem? hc), hw⟩
+    simpa [realOfList, ofList_apply] using this _ (List.mem_cons_self ..)
+  have hle : realOfRows P.length n (P.map normal) *ᵥ x ≤ realOfList P.length (P.map bound) :=
+    fun j => by
+      simpa [mulVec, dotProduct, realOfList, ofLists_apply, ofList_apply,
+        List.getD_eq_getElem?_getD] using hx _ (List.getElem_mem j.is_lt)
+  calc realOfList n c.normal ⬝ᵥ x
+      = realOfList P.length w ⬝ᵥ realOfRows P.length n (P.map normal) *ᵥ x := by
+        rw [← hn, realOfList_rowsVecMul n P.length hl, ← dotProduct_mulVec]
+    _ ≤ realOfList P.length w ⬝ᵥ realOfList P.length (P.map bound) :=
+        dotProduct_le_dotProduct_of_nonneg_left hle h0
+    _ = ((rowDot w (P.map bound) : ℚ) : ℝ) := by
+        rw [← cast_rowDot_take, List.take_of_length_le hl]
+    _ ≤ c.bound := mod_cast hb
 
 end HalfSpace
 
@@ -179,10 +180,12 @@ input. -/
   ⟨rowsVecMul n h.normal m.A ++ rowsVecMul p h.normal m.B, h.bound - rowDot h.normal m.c⟩
 
 /-- Whether `c` certifies that the system `S`, with `n` states and `p` inputs, never leaves the
-region: all lists have the right shapes, `start` is in the region and `input` is allowed, and for
-every mode the multipliers show every inequality of the region for the next state. -/
+region: all vectors and matrices have the right shapes, `start` is in the region and `input` is
+allowed, and for every mode the multipliers, one list for each inequality of the region, show that
+inequality for the next state. -/
 @[expose] def check : Bool :=
   S.wellFormed n p && c.region.all (·.normal.length == n) &&
+    c.start.length == n && c.input.length == p &&
     c.region.all (fun h => decide (rowDot h.normal c.start ≤ h.bound)) &&
     S.input.all (fun h => decide (rowDot h.normal c.input ≤ h.bound)) &&
     c.mult.length == S.modes.length &&
@@ -195,29 +198,36 @@ variable {c S n p}
 
 private theorem exists_mem_zip {α β : Type*} {l : List α} {l' : List β}
     (hl : l'.length = l.length) {a : α} (ha : a ∈ l) : ∃ b, (a, b) ∈ l.zip l' := by
-  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ha
-  exact ⟨l'[i], List.mem_iff_getElem.2 ⟨i, by simp [hl, hi], by simp⟩⟩
+  rw [← List.map_fst_zip hl.ge, List.mem_map] at ha
+  obtain ⟨⟨_, b⟩, hb, rfl⟩ := ha
+  exact ⟨b, hb⟩
 
-private theorem dotProduct_append {a b : List ℚ} (ha : a.length = n) (x : Fin n → ℝ)
-    (w : Fin p → ℝ) : realOfList (n + p) (a ++ b) ⬝ᵥ Fin.append x w =
+/-- The state followed by the input, as one vector. -/
+private abbrev join (x : Fin n → ℝ) (w : Fin p → ℝ) : Fin (n + p) → ℝ :=
+  Sum.elim x w ∘ finSumFinEquiv.symm
+
+private theorem dotProduct_join {a : List ℚ} (ha : a.length = n) (b : List ℚ) (x : Fin n → ℝ)
+    (w : Fin p → ℝ) : realOfList (n + p) (a ++ b) ⬝ᵥ join x w =
       realOfList n a ⬝ᵥ x + realOfList p b ⬝ᵥ w := by
-  subst ha
-  simp only [dotProduct, Fin.sum_univ_add, Fin.append_left, Fin.append_right, realOfList,
-    ofList_apply]
-  simp [List.getD_eq_getElem?_getD, List.getElem?_append]
+  have : realOfList (n + p) (a ++ b) = join (realOfList n a) (realOfList p b) := by
+    funext i
+    rw [realOfList, ofList_append ha]
+    simp only [join, Function.comp_apply]
+    cases finSumFinEquiv.symm i <;> rfl
+  rw [this, join, join, comp_equiv_dotProduct_comp_equiv, sumElim_dotProduct_sumElim]
 
 private theorem realOfList_replicate (k : ℕ) : realOfList k (List.replicate k 0) = 0 := by
   funext i
-  simp [ofList_apply, List.getD_eq_getElem?_getD]
+  simp [realOfList]
 
 /-- What the pulled-back inequality says about the next state. -/
 private theorem dotProduct_next {m : AffineMode} {h : HalfSpace} (hh : h.normal.length = n)
     (x : Fin n → ℝ) (w : Fin p → ℝ) : realOfList n h.normal ⬝ᵥ m.next n p x w =
-      realOfList (n + p) (pullback n p m h).normal ⬝ᵥ Fin.append x w +
+      realOfList (n + p) (pullback n p m h).normal ⬝ᵥ join x w +
         ((rowDot h.normal m.c : ℚ) : ℝ) := by
   have hc := cast_rowDot_take n h.normal m.c
   rw [List.take_of_length_le hh.le] at hc
-  rw [pullback, dotProduct_append (length_rowsVecMul _ _ _), realOfList_rowsVecMul n n hh.le,
+  rw [pullback, dotProduct_join (length_rowsVecMul _ _ _), realOfList_rowsVecMul n n hh.le,
     realOfList_rowsVecMul p n hh.le, hc, AffineMode.next, dotProduct_add, dotProduct_add,
     dotProduct_mulVec, dotProduct_mulVec]
 
@@ -225,7 +235,7 @@ private theorem dotProduct_next {m : AffineMode} {h : HalfSpace} (hh : h.normal.
 theorem start_mem (h : c.check S n p = true) : realOfList n c.start ∈ polyhedron n c.region := by
   simp only [check, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at h
   intro f hf
-  rw [← cast_rowDot_take, List.take_of_length_le (h.1.1.1.1.2 f hf).le]
+  rw [← cast_rowDot_take, List.take_of_length_le (h.1.1.1.1.1.1.2 f hf).le]
   exact_mod_cast h.1.1.1.2 f hf
 
 /-- There is an input that is allowed. -/
@@ -233,7 +243,7 @@ theorem input_mem (h : c.check S n p = true) : realOfList p c.input ∈ polyhedr
   simp only [check, PiecewiseAffine.wellFormed, Bool.and_eq_true, List.all_eq_true,
     decide_eq_true_eq, beq_iff_eq] at h
   intro f hf
-  rw [← cast_rowDot_take, List.take_of_length_le (h.1.1.1.1.1.1.2 f hf).le]
+  rw [← cast_rowDot_take, List.take_of_length_le (h.1.1.1.1.1.1.1.1.2 f hf).le]
   exact_mod_cast h.1.1.2 f hf
 
 /-- **One clock stays in the region**, for every mode whose guard holds and every input. -/
@@ -241,19 +251,19 @@ theorem mem_of_step (h : c.check S n p = true) {x x' : Fin n → ℝ} (hx : x �
     (hs : S.Step n p x x') : x' ∈ polyhedron n c.region := by
   simp only [check, PiecewiseAffine.wellFormed, Bool.and_eq_true, List.all_eq_true,
     decide_eq_true_eq, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨-, hm⟩, hr⟩, -⟩, -⟩, hl⟩, H⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, hm⟩, hr⟩, -⟩, -⟩, -⟩, -⟩, hl⟩, H⟩ := h
   obtain ⟨m, hmem, hg, w, hw, rfl⟩ := hs
   obtain ⟨W, hW⟩ := exists_mem_zip hl hmem
   obtain ⟨hWl, hf⟩ := H _ hW
   intro f hfm
   obtain ⟨v, hv⟩ := exists_mem_zip hWl hfm
-  have hx' : Fin.append x w ∈ polyhedron (n + p) (c.constraints S n p m) := by
+  have hx' : join x w ∈ polyhedron (n + p) (c.constraints S n p m) := by
     simp only [polyhedron, constraints, Set.mem_ofPred_eq, List.mem_append, List.mem_map]
     rintro _ (⟨k, hk, rfl⟩ | ⟨k, hk, rfl⟩)
     · have hlen : k.normal.length = n := hk.elim (hr k) ((hm m hmem).2 k)
-      rw [dotProduct_append hlen, realOfList_replicate, zero_dotProduct, add_zero]
+      rw [dotProduct_join hlen, realOfList_replicate, zero_dotProduct, add_zero]
       exact hk.elim (hx k) (hg k)
-    · rw [dotProduct_append (List.length_replicate ..), realOfList_replicate, zero_dotProduct,
+    · rw [dotProduct_join (List.length_replicate ..), realOfList_replicate, zero_dotProduct,
         zero_add]
       exact hw k hk
   have key := HalfSpace.dotProduct_le_of_follows (hf _ hv) hx'
