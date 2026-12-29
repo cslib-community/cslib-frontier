@@ -432,31 +432,32 @@ private theorem recovers_of_state_eq (h : cert.check c K R u = true)
     c.RecoversFrom K g (realOfList c.inputs u) (unknowns c K cert.rest).1
       (unknowns c K cert.rest).2 φ₀ i₀ := by
   obtain ⟨hloop, hR, hrest, hreg, hcorner⟩ := facts h
-  obtain ⟨f, e, X, Φ, I, hΦ, hI, -, hV, hZ, hX, hstored, S, -, hS, hXm⟩ :=
-    ClampLoopCert.exists_coordinates hloop (fun k => (hg k).continuous) (realOfList c.inputs u)
+  obtain ⟨S⟩ :=
+    ClampLoopCert.nonempty_coordinates hloop (fun k => (hg k).continuous) (realOfList c.inputs u)
   obtain ⟨δ, hst⟩ := exists_storage h
   -- the steady state
   set s₁ := unknowns c K cert.rest with hs₁
-  obtain ⟨hx₁, hr₁⟩ := hX _ _ (isClippedTrajectoryOn_rest h hg).1
-  have hφ₁ := hr₁ 0 le_rfl
-  set x₁ := X (s₁.1, s₁.2) with hx₁'
+  have hrest₁ := (isClippedTrajectoryOn_rest h hg).1
+  have hx₁ := S.hasDerivWithinAt_state _ _ hrest₁
+  have hφ₁ := S.eq_of_isClippedTrajectoryOn _ _ hrest₁ 0 le_rfl
+  set x₁ := S.state (s₁.1, s₁.2) with hx₁'
   have hfield : field (cert.model c K).toSystem.A (cert.model c K).toSystem.B
-      (cert.model c K).toSystem.C g f e x₁ = 0 :=
+      (cert.model c K).toSystem.C g S.f S.e x₁ = 0 :=
     (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _ (hx₁ 0 le_rfl)
       (hasDerivWithinAt_const _ _ _)
-  have he k : e k - ((cert.model c K).toSystem.C *ᵥ x₁) k = (cert.restVoltage c K k : ℚ) := by
-    rw [← hV, ← hφ₁.1, cast_restVoltage]
+  have he k : S.e k - ((cert.model c K).toSystem.C *ᵥ x₁) k = (cert.restVoltage c K k : ℚ) := by
+    rw [← S.clampVoltage_potentials, ← hφ₁.1, cast_restVoltage]
   have hd k : ((R k).lo : ℝ) + cert.distance c K R k ≤
-      e k - ((cert.model c K).toSystem.C *ᵥ x₁) k ∧
-      e k - ((cert.model c K).toSystem.C *ᵥ x₁) k + cert.distance c K R k ≤ (R k).hi := by
+      S.e k - ((cert.model c K).toSystem.C *ᵥ x₁) k ∧
+      S.e k - ((cert.model c K).toSystem.C *ᵥ x₁) k + cert.distance c K R k ≤ (R k).hi := by
     rw [he]
     exact ⟨(rest_mem h k).1, (rest_mem h k).2.1⟩
   -- the start lies in the region
   have hq (k : Fin K.length) : 0 ≤ cert.region.energy.getD k 0 := Rat.cast_nonneg.1 (hst.q_nonneg k)
   have hconv := (convexOn_bound (c := c) (K := K) hR hq hst.posDef).convex_le 1
-  have hcs : s ∈ {s | bound cert c K R (X s - x₁) ≤ 1} := by
-    have hlin : Convex ℝ {s | bound cert c K R (X s - x₁) ≤ 1} := by
-      have := (hconv.translate_preimage_left (-x₁)).linear_preimage X
+  have hcs : s ∈ {s | bound cert c K R (S.state s - x₁) ≤ 1} := by
+    have hlin : Convex ℝ {s | bound cert c K R (S.state s - x₁) ≤ 1} := by
+      have := (hconv.translate_preimage_left (-x₁)).linear_preimage S.state
       convert this using 1
       ext s
       simp [sub_eq_add_neg]
@@ -468,24 +469,28 @@ private theorem recovers_of_state_eq (h : cert.check c K R u = true)
       exact hrest.1
     have := (Rat.cast_le (K := ℝ)).2 hle
     rw [cast_level, realOfList_offset, realOfList_state hlen, realOfList_state hlen₁] at this
-    rw [mem_ofPred_eq, hx₁', hXm, ← Prod.mk.eta (p := unknowns c K v), hXm]
+    rw [mem_ofPred_eq, hx₁', S.state_eq_mulVec, ← Prod.mk.eta (p := unknowns c K v),
+      S.state_eq_mulVec]
     simpa using this
   have hstart : regionStorage (cert.model c K).toSystem.C
       ((ofLists cert.dec.k cert.dec.k cert.region.P).map ((↑) : ℚ → ℝ))
-      (fun k : Fin K.length => ((cert.region.energy.getD k 0 : ℚ) : ℝ)) g e x₁ (X (φ₀, i₀)) ≤
-        1 := by
+      (fun k : Fin K.length => ((cert.region.energy.getD k 0 : ℚ) : ℝ)) g S.e x₁
+        (S.state (φ₀, i₀)) ≤ 1 := by
     refine (regionStorage_le hR hq hg he (fun k => (rest_mem h k).2.2) _).trans ?_
-    rw [show X (φ₀, i₀) = X s by rw [← Prod.mk.eta (p := s), hXm, hXm]; exact hφ]
+    rw [show S.state (φ₀, i₀) = S.state s by
+      rw [← Prod.mk.eta (p := s), S.state_eq_mulVec, S.state_eq_mulVec]; exact hφ]
     exact hcs
   refine ⟨fun hl => ?_, fun φ i hφi h₀ => ?_⟩
   · obtain ⟨x, hx₀, hx⟩ := hst.exists_solution hg hl hd hfield hstart
-    exact ⟨_, _, hZ x hx, by rw [hx₀, hstored]⟩
-  · obtain ⟨hx, hr⟩ := hX φ i hφi
-    have hlim := hst.tendsto hg hd hfield hx (by rw [hS, h₀, ← hS]; exact hstart)
+    exact ⟨_, _, S.isClippedTrajectoryOn x hx, by rw [hx₀, S.stored_state]⟩
+  · have hr := S.eq_of_isClippedTrajectoryOn φ i hφi
+    have hlim := hst.tendsto hg hd hfield (S.hasDerivWithinAt_state φ i hφi)
+      (by rw [S.state_eq_ofStored, h₀, ← S.state_eq_ofStored]; exact hstart)
     rw [hφ₁.1, hφ₁.2]
-    exact ⟨((hΦ.tendsto x₁).comp hlim).congr' ((eventually_ge_atTop 0).mono fun t ht =>
-      (hr t ht).1.symm), ((hI.tendsto x₁).comp hlim).congr' ((eventually_ge_atTop 0).mono
-        fun t ht => (hr t ht).2.symm)⟩
+    exact ⟨((S.continuous_potentials.tendsto x₁).comp hlim).congr'
+      ((eventually_ge_atTop 0).mono fun t ht => (hr t ht).1.symm),
+      ((S.continuous_currents.tendsto x₁).comp hlim).congr'
+        ((eventually_ge_atTop 0).mono fun t ht => (hr t ht).2.symm)⟩
 
 /-- Charges and fluxes are linear in the potentials and currents. -/
 private theorem isLinearMap_stored (c : Netlist) :
@@ -517,11 +522,12 @@ theorem recovers_of_check (h : cert.check c K R u = true)
       {s | s ∈ cert.corners} = L '' (unknowns c K '' {s | s ∈ cert.corners}) from
     (image_image L (unknowns c K) _).symm, ← L.image_convexHull] at hs
   obtain ⟨s, hs, hst⟩ := hs
-  obtain ⟨_, _, X, _, _, _, _, _, _, _, _, _, S, _, hS, hX⟩ := ClampLoopCert.exists_coordinates
-    (facts h).1 (fun k => (hg k).continuous) (realOfList c.inputs u)
+  obtain ⟨S⟩ := ClampLoopCert.nonempty_coordinates (facts h).1 (fun k => (hg k).continuous)
+    (realOfList c.inputs u)
   refine recovers_of_state_eq h hg hs ?_
-  exact (hX φ₀ i₀).symm.trans ((hS φ₀ i₀).trans ((congrArg S hst.symm).trans
-    ((hS s.1 s.2).symm.trans (hX s.1 s.2))))
+  exact (S.state_eq_mulVec φ₀ i₀).symm.trans ((S.state_eq_ofStored φ₀ i₀).trans
+    ((congrArg S.ofStored hst.symm).trans
+      ((S.state_eq_ofStored s.1 s.2).symm.trans (S.state_eq_mulVec s.1 s.2))))
 
 /-! ### Ranges -/
 
@@ -634,21 +640,21 @@ private theorem state_eq_of_rests (h : cert.check c K R u = true)
     (ht' : ∀ k, Netlist.clampVoltage t.1 k ∈ Icc ((R k).lo : ℝ) (R k).hi) :
     stateMatrix cert c K *ᵥ (Fin.append s.1 s.2 : Fin (c.withClamps K).size → ℝ) =
       stateMatrix cert c K *ᵥ (Fin.append t.1 t.2 : Fin (c.withClamps K).size → ℝ) := by
-  obtain ⟨f, e, X, Φ, I, -, -, -, hV, -, hX, -, S, -, -, hXm⟩ :=
-    ClampLoopCert.exists_coordinates (facts h).1 (fun k => (hg k).continuous) w
+  obtain ⟨S⟩ := ClampLoopCert.nonempty_coordinates (facts h).1 (fun k => (hg k).continuous) w
   have key (s : (Fin c.nodes → ℝ) × (Fin (c.withClamps K).branches.length → ℝ))
       (hs : c.IsClippedTrajectoryOn K g w (fun _ => s.1) (fun _ => s.2) (Ici 0))
       (hs' : ∀ k, Netlist.clampVoltage s.1 k ∈ Icc ((R k).lo : ℝ) (R k).hi) :
-      (cert.model c K).toSystem.A *ᵥ X (s.1, s.2) = -f := by
-    obtain ⟨hx, hr⟩ := hX _ _ hs
-    have h₁ := (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _ (hx 0 le_rfl)
-      (hasDerivWithinAt_const _ _ _)
-    have h₂ : (fun k => g k (e k - ((cert.model c K).toSystem.C *ᵥ X (s.1, s.2)) k)) = 0 :=
-      funext fun k => by rw [← hV, ← (hr 0 le_rfl).1]; exact (hg k).eq_zero _ (hs' k)
+      (cert.model c K).toSystem.A *ᵥ S.state (s.1, s.2) = -S.f := by
+    have h₁ := (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _
+      (S.hasDerivWithinAt_state _ _ hs 0 le_rfl) (hasDerivWithinAt_const _ _ _)
+    have h₂ : (fun k => g k (S.e k - ((cert.model c K).toSystem.C *ᵥ S.state (s.1, s.2)) k)) = 0 :=
+      funext fun k => by
+        rw [← S.clampVoltage_potentials, ← (S.eq_of_isClippedTrajectoryOn _ _ hs 0 le_rfl).1]
+        exact (hg k).eq_zero _ (hs' k)
     rw [field, h₂, mulVec_zero, add_zero] at h₁
     exact eq_neg_of_add_eq_zero_left h₁
-  exact (hXm s.1 s.2).symm.trans ((eq_of_mulVec_eq h ((key s hs hs').trans
-    (key t ht ht').symm)).trans (hXm t.1 t.2))
+  exact (S.state_eq_mulVec s.1 s.2).symm.trans ((eq_of_mulVec_eq h ((key s hs hs').trans
+    (key t ht ht').symm)).trans (S.state_eq_mulVec t.1 t.2))
 
 /-- Solutions of affine equations combine. -/
 private theorem affine_combination {p q r : ℕ} {F : Matrix (Fin p) (Fin q) ℝ}
