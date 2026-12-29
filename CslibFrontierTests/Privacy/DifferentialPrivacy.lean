@@ -20,8 +20,10 @@ import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.LocalSensitivity
+import CslibFrontier.Privacy.DifferentialPrivacy.Multiparty
 import CslibFrontier.Privacy.DifferentialPrivacy.PackingCharacterization
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivateParities
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivateSQ
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallDB
@@ -29,6 +31,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmoothedDP
 import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
 import CslibFrontier.Probability.Divergence.Renyi.Gaussian
+import CslibFrontier.Probability.PoissonBinomial.Anticoncentration
 import CslibFrontierTests.StatisticalQuery
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -1501,6 +1504,70 @@ example :
 
 end CslibFrontierTests.Privacy.PrivatePAC
 
+namespace CslibFrontierTests.Privacy.PrivateParities
+
+open MeasureTheory Cslib Cslib.Privacy Cslib.MachineLearning.PACLearning
+
+/-- Concrete affine-subspace halving witness for `card_consistentParities_update_zero_le_two_mul`
+on `Fin 2 → Bool`: adding one linearly independent parity constraint halves the consistent parity
+set from `4` to `2` (tight equality `4 = 2 * 2`). -/
+example :
+    let S : LabeledSample (Fin 2 → Bool) Bool 1 := ![((fun i => decide (i = 0)), true)]
+    (consistentParities S).card = 2 ∧
+      (consistentParities (Function.update S 0 (fun _ => false, false))).card = 4 := by
+  decide
+
+/-- Concrete boundary witness for `parityKeepProb` and the exact Claim 8.6 privacy parameter:
+`parityKeepProb 0 = 0`, `parityKeepProb 1 < 1`, and at `p = 1 / 2` the exact privacy loss
+`log ((1 + p) / (1 - p)) = log 3` strictly exceeds `2 * p = 1`. -/
+example :
+    (parityKeepProb 0 : ℝ) = 0 ∧
+      (parityKeepProb 1 : ℝ) < 1 ∧
+      2 * (1 / 2 : ℝ) < Real.log ((1 + (1 / 2 : ℝ)) / (1 - (1 / 2 : ℝ))) := by
+  refine ⟨parityKeepProb_val_of_nonpos le_rfl, parityKeepProb_lt_one 1, ?_⟩
+  rw [show (1 + (1 / 2 : ℝ)) / (1 - (1 / 2 : ℝ)) = 3 by norm_num,
+    show 2 * (1 / 2 : ℝ) = 1 by norm_num, Real.lt_log_iff_exp_lt (by norm_num)]
+  linarith [Real.exp_one_lt_d9]
+
+/-- Concrete non-vacuous proper private PAC learning witness for `parityClass (Fin 4)` (`16`
+parities on `{0, 1} ^ 4`): with `t = 5` disjoint blocks of `m = 100` examples (`500` total
+examples) and `ε = 1`, `privateParityLearner 5 100 (parityKeepProb 1)` is a proper
+`(1 / 4, 1 / 10)`-accurate, exact `(1, 0)`-differentially private PAC learner over all realizable
+distributions on `(Fin 4 → Bool) × Bool`. -/
+example :
+    IsPrivatePACLearner (privateParityLearner (ι := Fin 4) 5 100 (parityKeepProb 1))
+        (parityClass (Fin 4)) (realizableDistributions (parityClass (Fin 4))) (1 / 4) (1 / 10) 1 0 ∧
+      (∀ S, (privateParityLearner (ι := Fin 4) 5 100 (parityKeepProb 1) S).support ⊆
+        parityClass (Fin 4)) ∧
+      (1 / 4 : ℝ) < 1 ∧ (1 / 10 : ℝ) < 1 := by
+  have hlog2_ge : (0.69 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
+  have hlog2_le : Real.log 2 < 0.7 := by linarith [Real.log_two_lt_d9]
+  have hlog20_le : Real.log (2 / (1 / 10 : ℝ)) ≤ 3.4 := by
+    rw [show (2 : ℝ) / (1 / 10 : ℝ) = 20 by norm_num, Real.log_le_iff_le_exp (by norm_num)]
+    have hpow : (2.7 : ℝ) ^ (3 : ℕ) ≤ Real.exp 3 := by
+      have := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 2.7)
+        (by linarith [Real.exp_one_gt_d9] : (2.7 : ℝ) ≤ Real.exp 1) 3
+      rwa [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one] at this
+    have hexp_ge : Real.exp 3 * 1.4 ≤ Real.exp 3.4 := by
+      have h04 : (1.4 : ℝ) ≤ Real.exp 0.4 := by linarith [Real.add_one_le_exp (0.4 : ℝ)]
+      calc Real.exp 3 * 1.4 ≤ Real.exp 3 * Real.exp 0.4 := by gcongr
+        _ = Real.exp 3.4 := by rw [← Real.exp_add]; norm_num
+    nlinarith
+  have ht : Real.log (2 / (1 / 10 : ℝ)) ≤ (5 : ℕ) * Real.log 2 := by
+    norm_num
+    linarith
+  have hm :
+      (2 + (1 : ℝ)) * ((Fintype.card (Fin 4) : ℕ) * Real.log 2 + Real.log (2 / (1 / 10 : ℝ))) ≤
+        1 * (1 / 4 : ℝ) * (100 : ℕ) := by
+    simp only [Fintype.card_fin, Nat.cast_ofNat]
+    linarith
+  obtain ⟨hpac, hprop⟩ := isPrivatePACLearner_privateParityLearner_calibrated (ι := Fin 4)
+    (t := 5) (m := 100) (α_err := 1 / 4) (β_conf := 1 / 10) (ε := 1)
+    (by norm_num) zero_le_one ht hm
+  exact ⟨hpac, hprop, by norm_num, by norm_num⟩
+
+end CslibFrontierTests.Privacy.PrivateParities
+
 /-!
 # Local sensitivity, Propose-Test-Release, and stability-based mode
 
@@ -2266,6 +2333,123 @@ example :
   exact h
 
 end CslibFrontierTests.Privacy.OpenDPCombinators
+
+/-! ### Multiparty & local differential privacy ([Vadhan2016, §§9.1–9.2]) -/
+
+namespace CslibFrontierTests.Privacy.Multiparty
+
+open Cslib Cslib.Privacy Cslib.Probability.PMF
+open scoped ENNReal unitInterval
+
+/-- Fair binomial point-mass anticoncentration witness on `m = 3`: every point mass is at most
+`1 / √4 = 1 / 2`. -/
+example (k : ℕ) :
+    (poissonBinomial (List.replicate 3 ⟨1 / 2, by norm_num, by norm_num⟩) k).toReal ≤ 1 / 2 := by
+  refine (poissonBinomial_replicate_half_le 3 k).trans_eq ?_
+  rw [show ((3 : ℕ) : ℝ) + 1 = 2 ^ 2 by norm_num, Real.sqrt_sq zero_le_two]
+
+/-- Bounded-bias Bernoulli point-mass anticoncentration witness on `n = 7` and `a = 1 / 4`:
+every count value has probability at most `1 / √(2 * (1 / 4) * 8) = 1 / 2`. -/
+example (ν : Fin 7 → PMF Bool) (hlo : ∀ i, (1 / 4 : ℝ) ≤ (ν i true).toReal)
+    (hhi : ∀ i, (ν i true).toReal ≤ 3 / 4) (k : ℕ) :
+    ((pi ν).toOuterMeasure {x | (Finset.univ.filter fun i => x i = true).card = k}).toReal ≤
+      1 / 2 := by
+  refine (pi_bool_count_eq_le ν (a := 1 / 4) (by norm_num) (by norm_num) hlo
+    (fun i => by linarith [hhi i]) k).trans_eq ?_
+  rw [show (2 * (1 / 4 : ℝ) * (((7 : ℕ) : ℝ) + 1)) = 2 ^ 2 by norm_num, Real.sqrt_sq zero_le_two]
+
+/-- Non-vacuousness of Definition 9.1: a 1-round protocol that broadcasts every party's input bit
+in the clear is not `(ε, δ)`-locally differentially private for any `ε` and `δ < 1`. -/
+example (ε : ℝ) {δ : ℝ≥0∞} (hδ : δ < 1) :
+    ¬ LocalDifferentiallyPrivate
+      ({ randLaw := fun _ => PMF.pure ()
+         send := fun _ _ x _ _ => x
+         output := fun _ => () } : BroadcastProtocol (Fin 2) Bool Unit Bool Unit 1) ε δ := by
+  intro h
+  have h0 := (multipartyDifferentiallyPrivate_iff_partyMsgsViewLaw.mp h 0)
+    (x := ![true, false]) (y := ![false, false])
+    ⟨trivial, fun j hj => by fin_cases j <;> simp at hj ⊢⟩
+    {v | v.partyMsgs 0 = true}
+  simp only [BroadcastProtocol.partyMsgsViewLaw, PMF.toOuterMeasure_map_apply,
+    BroadcastProtocol.transcript, BroadcastProtocol.transcriptPrefix,
+    Set.preimage_ofPred_eq] at h0
+  have hpi : piFintype (fun _ : Fin 2 => PMF.pure ()) = PMF.pure (fun _ => ()) := by
+    ext ρ
+    simp only [piFintype_apply, PMF.pure_apply]
+    by_cases hρ : ρ = fun _ => ()
+    · simp only [↓reduceIte, Finset.prod_const_one]
+    · exact absurd (funext fun i => Subsingleton.elim (ρ i) ()) hρ
+  rw [hpi] at h0
+  simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq] at h0
+  rw [ite_eq_left (by decide), ite_eq_right (by decide), mul_zero, zero_add] at h0
+  exact absurd hδ (not_lt.mpr h0)
+
+/-- Theorem 9.2 concrete non-vacuous witness (Hoeffding): at `n = 1000`, `ε = 1`, `β = 1 / 10`,
+`localRandomizedResponseProtocol id 1` is `(1, 0)`-locally DP and achieves additive error strictly
+below `1 / 2` with failure probability at most `1 / 10 < 1`. -/
+example (x : Fin 1000 → Bool) :
+    LocalDifferentiallyPrivate
+        (localRandomizedResponseProtocol (id : Bool → Bool) 1 (n := 1000)) 1 0 ∧
+    ∃ α : ℝ, α < 1 / 2 ∧
+      ((localRandomizedResponseProtocol (id : Bool → Bool) 1).outputLaw x).toOuterMeasure
+          {y | α ≤ |y - (Finset.univ.filter fun i => x i = true).card / 1000|} ≤
+        ENNReal.ofReal (1 / 10) := by
+  refine ⟨localDifferentiallyPrivate_localRandomizedResponseProtocol id zero_le_one,
+    4 / 1 * Real.sqrt (Real.log (2 / (1 / 10 : ℝ)) / (2 * (1000 : ℕ))), ?_,
+    localRandomizedResponseProtocol_outputLaw_error_ge_hoeffding_le_one id one_pos le_rfl
+      (by norm_num) x (by norm_num)⟩
+  have hlog : Real.log (2 / (1 / 10 : ℝ)) < 4 := by
+    rw [show (2 / (1 / 10 : ℝ)) = 20 by norm_num, Real.log_lt_iff_lt_exp (by norm_num)]
+    have h2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+    have hpow : Real.exp 4 = Real.exp 1 ^ 4 := by
+      rw [show (4 : ℝ) = ((4 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+    rw [hpow]
+    have h4 : (2.7 : ℝ) ^ 4 < Real.exp 1 ^ 4 := pow_lt_pow_left₀ h2 (by norm_num) (by norm_num)
+    linarith [show (20 : ℝ) < (2.7 : ℝ) ^ 4 by norm_num]
+  have hsqrt : Real.sqrt (Real.log (2 / (1 / 10 : ℝ)) / (2 * (1000 : ℕ))) < 1 / 8 := by
+    rw [Real.sqrt_lt' (by norm_num)]
+    push_cast
+    linarith
+  linarith
+
+/-- Theorem 9.2 concrete non-vacuous witness (Chebyshev): at `n = 1000`, `ε = 1`, `β = 1 / 10`,
+the unconditional Chebyshev error is `1 / 10 < 1` with failure probability at most `1 / 10 < 1`. -/
+example (x : Fin 1000 → Bool) :
+    ((localRandomizedResponseProtocol (id : Bool → Bool) 1).outputLaw x).toOuterMeasure
+        {y | (1 / 10 : ℝ) ≤ |y - (Finset.univ.filter fun i => x i = true).card / 1000|} ≤
+      ENNReal.ofReal (1 / 10) := by
+  have h := localRandomizedResponseProtocol_outputLaw_error_ge_chebyshev (id : Bool → Bool)
+    one_pos (by norm_num) x (β := 1 / 10) (by norm_num)
+  have hval : 1 / (1 * Real.sqrt ((1 / 10 : ℝ) * 1000)) = (1 / 10 : ℝ) := by
+    rw [show ((1 / 10 : ℝ) * 1000) = 10 ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 10), one_mul]
+  simpa only [Nat.cast_ofNat, hval, id_eq] using h
+
+/-- Theorem 9.3 concrete non-vacuous witness: for `n = 800` and `β = 1 / 10`, every `(1, 0)`-locally
+DP `r`-round interactive protocol on `Fin 800 → Bool` incurs additive error strictly greater than
+`1 / 1600 > 0` with probability at least `9 / 10 > 0` on some dataset. -/
+example {Rand Msg : Type*} {r : ℕ} (P : BroadcastProtocol (Fin 800) Bool Rand Msg ℝ r)
+    (hP : LocalDifferentiallyPrivate P 1 0) :
+    ∃ x : Fin 800 → Bool,
+      (9 / 10 : ℝ) ≤ ((P.outputLaw x).toOuterMeasure
+        {y | (1 / 1600 : ℝ) <
+          |y - (Finset.univ.filter fun i => x i = true).card / 800|}).toReal := by
+  have h := hP.exists_dataset_error_gt_one (q := id) ⟨false, true, by decide⟩
+    (β := 1 / 10) (by norm_num) (by norm_num)
+  have hval : (1 / 10 : ℝ) / (4 * Real.sqrt (2 * 800)) = 1 / 1600 := by
+    rw [show (2 * 800 : ℝ) = 40 ^ 2 by norm_num, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 40)]
+    norm_num
+  simpa only [Nat.cast_ofNat, hval, id_eq, show (1 - (1 / 10 : ℝ)) = 9 / 10 by norm_num] using h
+
+/-- Theorem 9.3 posterior bias witness at `ε = 1`: conditioned on any observable transcript, each
+coordinate's posterior bit probability lies strictly inside `(1 / 4, 3 / 4)`. -/
+example {Rand Msg Out : Type*} {n r : ℕ} (P : BroadcastProtocol (Fin n) Bool Rand Msg Out r)
+    (hP : LocalDifferentiallyPrivate P 1 0) {t : Fin r → Fin n → Msg}
+    (ht : t ∈ (P.uniformTranscriptJoint.map Prod.fst).support) (i : Fin n) :
+    1 / 4 < (P.posteriorBit t ht i true).toReal ∧ (P.posteriorBit t ht i true).toReal < 3 / 4 :=
+  hP.posteriorBit_mem_Ioo_one ht i
+
+end CslibFrontierTests.Privacy.Multiparty
 
 namespace CslibFrontierTests.Privacy.ContinuousGaussian
 
