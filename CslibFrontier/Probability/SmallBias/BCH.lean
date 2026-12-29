@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SmallBias
-public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
+public import Mathlib.Algebra.CharP.Defs
+import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
+import CslibFrontier.Probability.PMF.Symmetry
 import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
@@ -68,7 +70,7 @@ For `k = 2`, distinct nonzero vectors in `BitString ℓ` already suffice with `m
 namespace Cslib.BitString
 
 open Finset Probability
-open scoped BigOperators ENNReal Matrix
+open scoped BigOperators Matrix
 
 section LinearCharacterization
 
@@ -99,54 +101,19 @@ theorem card_rowSpace_le (c : κ → ι → Bool) : #(rowSpace c) ≤ 2 ^ Fintyp
   refine card_image_le.trans ?_
   simp
 
-private theorem card_fiber_dotProduct_eq (c : κ → ι → Bool) {y : κ → Bool}
-    (hy : y ∈ rowSpace c) :
-    #{x : ι → Bool | (fun j => c j ⬝ᵥ x) = y} =
-      #{x : ι → Bool | (fun j => c j ⬝ᵥ x) = 0} := by
-  obtain ⟨x₀, -, rfl⟩ := mem_image.1 hy
-  refine card_bij (fun x _ => x + x₀) ?_ ?_ ?_
-  · intro x hx
-    rw [mem_filter] at hx ⊢
-    refine ⟨mem_univ _, funext fun j => ?_⟩
-    rw [dotProduct_add, congrFun hx.right j, Pi.zero_apply]
-    cases c j ⬝ᵥ x₀ <;> rfl
-  · intro x₁ _ x₂ _ h
-    exact add_right_cancel h
-  · intro z hz
-    rw [mem_filter] at hz
-    refine ⟨z + x₀, mem_filter.2 ⟨mem_univ _, funext fun j => ?_⟩, by simp [add_assoc]⟩
-    rw [dotProduct_add, congrFun hz.right j, Pi.zero_apply, zero_add]
-
 /-- Pushing the uniform distribution on `ι → Bool` through the linear map `x ↦ (j ↦ c j ⬝ᵥ x)`
 yields the uniform distribution on `rowSpace c`. -/
 theorem uniformOfFintype_map_dotProduct_eq_uniformOfFinset (c : κ → ι → Bool) :
     (PMF.uniformOfFintype (ι → Bool)).map (fun x j => c j ⬝ᵥ x) =
       PMF.uniformOfFinset (rowSpace c) (rowSpace_nonempty c) := by
-  ext y
-  rw [PMF.map_apply, PMF.uniformOfFinset_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, eq_comm (a := y), sum_ite, sum_const, nsmul_eq_mul,
-    mul_zero, add_zero]
-  by_cases hy : y ∈ rowSpace c
-  · rw [ite_eq_left hy, card_fiber_dotProduct_eq c hy]
-    set k := #{x : ι → Bool | (fun j => c j ⬝ᵥ x) = 0}
-    have hk0 : k ≠ 0 := by
-      have h0 : (0 : ι → Bool) ∈ ({x : ι → Bool | (fun j => c j ⬝ᵥ x) = 0} : Finset (ι → Bool)) :=
-        mem_filter.2 ⟨mem_univ _, funext fun j => dotProduct_zero (c j)⟩
-      exact (card_pos.2 ⟨0, h0⟩).ne'
-    have hcard : Fintype.card (ι → Bool) = #(rowSpace c) * k := by
-      rw [← card_univ, card_eq_sum_card_fiberwise (f := fun x j => c j ⬝ᵥ x)
-        (t := rowSpace c) (fun x _ => mem_image.2 ⟨x, mem_univ x, rfl⟩)]
-      rw [sum_congr rfl fun z hz => card_fiber_dotProduct_eq c hz, sum_const, smul_eq_mul]
-    rw [hcard, Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.2
-      (rowSpace_nonempty c).card_pos.ne')) (Or.inl (ENNReal.natCast_ne_top _)),
-      mul_comm (#(rowSpace c) : ℝ≥0∞)⁻¹, ← mul_assoc,
-      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.2 hk0) (ENNReal.natCast_ne_top _), one_mul]
-  · rw [ite_eq_right hy]
-    have hempty : ({x : ι → Bool | (fun j => c j ⬝ᵥ x) = y} : Finset (ι → Bool)) = ∅ := by
-      rw [filter_eq_empty_iff]
-      intro x _ hx
-      exact hy (mem_image.2 ⟨x, mem_univ x, hx⟩)
-    simp [hempty]
+  refine Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
+    (fun x j => c j ⬝ᵥ x) (rowSpace c) (rowSpace_nonempty c)
+    (fun x => mem_image.2 ⟨x, mem_univ x, rfl⟩) fun y₁ hy₁ y₂ hy₂ => ?_
+  obtain ⟨x₁, -, rfl⟩ := mem_image.1 hy₁
+  obtain ⟨x₂, -, rfl⟩ := mem_image.1 hy₂
+  refine ⟨Equiv.addRight (x₁ + x₂), fun x => ?_⟩
+  have hbool : ∀ a b d : Bool, (a + (b + d) = d ↔ a = b) := by decide
+  simp only [Equiv.coe_addRight, funext_iff, dotProduct_add, hbool]
 
 /-- Pushing the uniform distribution on `ι → Bool` through `x ↦ (j ↦ c j ⬝ᵥ x)` is `k`-wise
 independent (`IsKWiseSmallBias k 0`) if and only if every nonempty sum of at most `k` columns
@@ -181,7 +148,7 @@ section VandermondeAndFrobenius
 
 /-- **Vandermonde nonvanishing of power sums**: if `f : α → F` is injective into a field `F`, then
 for every nonempty `T` with `#T ≤ k`, some power sum `∑ a ∈ T, f a ^ r` with `r < k` is nonzero. -/
-theorem exists_sum_pow_ne_zero_of_injective {F α : Type*} [Field F]
+private theorem exists_sum_pow_ne_zero_of_injective {F α : Type*} [Field F]
     {f : α → F} (hf : Function.Injective f) {k : ℕ} {T : Finset α}
     (hT : T.Nonempty) (hTk : #T ≤ k) :
     ∃ r < k, ∑ a ∈ T, f a ^ r ≠ 0 := by
@@ -247,7 +214,24 @@ end VandermondeAndFrobenius
 
 section BCHConstruction
 
-variable {F : Type*} [Field F] [CharP F 2] {ℓ : ℕ}
+variable {F : Type*} [Field F] {ℓ : ℕ}
+
+private theorem charP_two_of_addEquiv_bitString (bits : F ≃+ BitString ℓ) : CharP F 2 := by
+  have h2 : (2 : F) = 0 := by
+    apply bits.injective
+    rw [show (2 : F) = 1 + 1 from one_add_one_eq_two.symm, map_add, map_zero]
+    funext i
+    simp only [Pi.add_apply, Pi.zero_apply]
+    cases bits 1 i <;> rfl
+  refine ⟨fun n => ⟨fun hn => ?_, fun ⟨k, hk⟩ => by simp [hk, h2]⟩⟩
+  by_contra hndvd
+  have hodd : n % 2 = 1 := by omega
+  have h1 : (1 : F) = 0 := by
+    have hdiv : (n : F) = ((2 * (n / 2) + 1 : ℕ) : F) := by rw [← hodd, Nat.div_add_mod]
+    rw [hdiv, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, h2, zero_mul, zero_add,
+      Nat.cast_one] at hn
+    exact hn
+  exact one_ne_zero h1
 
 /-- The binary BCH parity-check columns over a field `F` encoded by `bits : F ≃+ BitString ℓ`:
 entry `inl ()` is `true` (the all-ones row `α ^ 0`), and entry `inr (i, r)` is bit `r` of
@@ -274,7 +258,7 @@ private theorem sum_true_eq_decide_odd {α : Type*} (T : Finset α) :
     · simp [h, Nat.odd_add_one, show (true + true : Bool) = false from rfl]
     · simp [h, Nat.odd_add_one, show (true + false : Bool) = true from rfl]
 
-private theorem card_cast_eq_zero_of_sum_true_eq_false {α : Type*} {T : Finset α}
+private theorem card_cast_eq_zero_of_sum_true_eq_false [CharP F 2] {α : Type*} {T : Finset α}
     (h : (∑ _a ∈ T, true : Bool) = false) : (#T : F) = 0 := by
   rw [sum_true_eq_decide_odd] at h
   have hnot : ¬ Odd #T := by simpa using h
@@ -285,6 +269,7 @@ private theorem card_cast_eq_zero_of_sum_true_eq_false {α : Type*} {T : Finset 
 theorem sum_bchCols_ne_zero (bits : F ≃+ BitString ℓ) {k : ℕ}
     {T : Finset F} (hT : T.Nonempty) (hTk : #T ≤ k) :
     ∑ α ∈ T, bchCols bits k α ≠ 0 := by
+  have : CharP F 2 := charP_two_of_addEquiv_bitString bits
   intro hsum
   obtain ⟨r, hrk, hrne⟩ :=
     exists_sum_pow_ne_zero_of_injective (f := id) Function.injective_id hT hTk
@@ -308,6 +293,7 @@ theorem sum_bchCols_ne_zero (bits : F ≃+ BitString ℓ) {k : ℕ}
 theorem sum_bchOddCols_ne_zero (bits : F ≃+ BitString ℓ) {k : ℕ}
     {T : Finset F} (hT : T.Nonempty) (hTk : #T ≤ k) :
     ∑ α ∈ T, bchOddCols bits k α ≠ 0 := by
+  have : CharP F 2 := charP_two_of_addEquiv_bitString bits
   intro hsum
   rcases card_ne_zero_or_exists_sum_odd_pow_ne_zero (f := id) Function.injective_id hT hTk with
     h0 | ⟨i, hi, hne⟩
@@ -334,12 +320,19 @@ private theorem exists_matrix_reindexed {α β : Type*} {n m k : ℕ} (c : α �
   simp only [Finset.sum_apply, Pi.zero_apply, Equiv.apply_symm_apply] at h ⊢
   simpa [Finset.sum_map] using h
 
-/-- **BCH parity-check matrix** [O'Donnell, Theorem 6.32][ODonnell2014]: for every `ℓ ≠ 0` and `k`,
+/-- **BCH parity-check matrix** [O'Donnell, Theorem 6.32][ODonnell2014]: for every `k` and `ℓ`,
 there is a `((k - 1) * ℓ + 1) × 2 ^ ℓ` binary matrix such that any nonempty sum of at most `k`
 columns is nonzero. -/
-theorem exists_bchMatrix_kwise_indep (k : ℕ) {ℓ : ℕ} (hℓ : ℓ ≠ 0) :
+theorem exists_bchMatrix_kwise_indep (k ℓ : ℕ) :
     ∃ c : Fin (2 ^ ℓ) → BitString ((k - 1) * ℓ + 1),
       ∀ T : Finset (Fin (2 ^ ℓ)), T.Nonempty → #T ≤ k → ∑ j ∈ T, c j ≠ 0 := by
+  by_cases hℓ : ℓ = 0
+  · subst hℓ
+    refine ⟨fun _ _ => true, fun T hT _ hsum => ?_⟩
+    obtain ⟨a, ha⟩ := hT
+    have hTeq : T = {a} := eq_singleton_iff_unique_mem.2 ⟨ha, fun b _ => Fin.ext (by omega)⟩
+    have h0 := congrFun hsum 0
+    simp [hTeq] at h0
   obtain ⟨F, _, _, _, hF⟩ := exists_field_card_eq_two_pow hℓ
   classical
   obtain ⟨bits⟩ := nonempty_addEquiv_bitString hF
@@ -351,9 +344,16 @@ theorem exists_bchMatrix_kwise_indep (k : ℕ) {ℓ : ℕ} (hℓ : ℓ ≠ 0) :
 /-- **Frobenius-halved BCH parity-check matrix** [O'Donnell, Exercise 6.27][ODonnell2014]: deleting
 even nonzero powers reduces the number of rows in Theorem 6.32 from `(k - 1) * ℓ + 1` to
 `(k / 2) * ℓ + 1` while keeping any nonempty sum of at most `k` columns nonzero. -/
-theorem exists_bchOddMatrix_kwise_indep (k : ℕ) {ℓ : ℕ} (hℓ : ℓ ≠ 0) :
+theorem exists_bchOddMatrix_kwise_indep (k ℓ : ℕ) :
     ∃ c : Fin (2 ^ ℓ) → BitString ((k / 2) * ℓ + 1),
       ∀ T : Finset (Fin (2 ^ ℓ)), T.Nonempty → #T ≤ k → ∑ j ∈ T, c j ≠ 0 := by
+  by_cases hℓ : ℓ = 0
+  · subst hℓ
+    refine ⟨fun _ _ => true, fun T hT _ hsum => ?_⟩
+    obtain ⟨a, ha⟩ := hT
+    have hTeq : T = {a} := eq_singleton_iff_unique_mem.2 ⟨ha, fun b _ => Fin.ext (by omega)⟩
+    have h0 := congrFun hsum 0
+    simp [hTeq] at h0
   obtain ⟨F, _, _, _, hF⟩ := exists_field_card_eq_two_pow hℓ
   classical
   obtain ⟨bits⟩ := nonempty_addEquiv_bitString hF
@@ -370,24 +370,19 @@ theorem exists_kwise_indep_rowSpace_card_le {n : ℕ} (hn : 1 ≤ n) (k : ℕ) :
     ∃ (m : ℕ) (c : Fin n → BitString m),
       IsKWiseSmallBias k 0 (PMF.uniformOfFinset (rowSpace c) (rowSpace_nonempty c)) ∧
       #(rowSpace c) ≤ 2 * (2 * n) ^ (k / 2) := by
-  set ℓ := max 1 (Nat.clog 2 n)
-  have hℓ : ℓ ≠ 0 := by positivity
-  have hn_le : n ≤ 2 ^ ℓ :=
-    (Nat.le_pow_clog one_lt_two n).trans (Nat.pow_le_pow_right two_pos (le_max_right _ _))
+  set ℓ := Nat.clog 2 n
+  have hn_le : n ≤ 2 ^ ℓ := Nat.le_pow_clog one_lt_two n
   have hpow_le : 2 ^ ℓ ≤ 2 * n := by
     by_cases h1 : n = 1
     · subst h1
       simp [ℓ]
     · have h1lt : 1 < n := by omega
-      have hclog : 1 ≤ Nat.clog 2 n := Nat.clog_pos one_lt_two h1lt
-      have hℓeq : ℓ = Nat.clog 2 n := max_eq_right hclog
-      rw [hℓeq]
-      have hlt : 2 ^ (Nat.clog 2 n - 1) < n := by
+      have hclog : 1 ≤ ℓ := Nat.clog_pos one_lt_two h1lt
+      have hlt : 2 ^ (ℓ - 1) < n := by
         simpa [Nat.pred_eq_sub_one] using Nat.pow_pred_clog_lt_self (b := 2) h1lt
-      calc 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-            rw [← pow_succ', Nat.sub_add_cancel hclog]
+      calc 2 ^ ℓ = 2 * 2 ^ (ℓ - 1) := by rw [← pow_succ', Nat.sub_add_cancel hclog]
         _ ≤ 2 * n := Nat.mul_le_mul_left 2 hlt.le
-  obtain ⟨c₀, hc₀⟩ := exists_bchOddMatrix_kwise_indep k hℓ
+  obtain ⟨c₀, hc₀⟩ := exists_bchOddMatrix_kwise_indep k ℓ
   let emb : Fin n ↪ Fin (2 ^ ℓ) := ⟨fun j => ⟨j.val, lt_of_lt_of_le j.isLt hn_le⟩,
     fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)⟩
   refine ⟨(k / 2) * ℓ + 1, fun j => c₀ (emb j), ?_, ?_⟩

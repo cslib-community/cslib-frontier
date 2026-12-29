@@ -53,6 +53,7 @@ register_result "odonnell-kwise-rao-support-bound" where
     Cslib.BitString.sum_choose_add_choose_le_of_isKWiseSmallBias_map_odd
   ]
   scope := "Orthonormality of normalized characters on a k-wise independent multiset or general \
-    distribution support for any family ℱ with |S ∪ T| ≤ k (or |S Δ T| ≤ k), together with the \
-    explicit even-k and odd-k subset families yielding |supp(X)| ≥ ∑_{j=0}^{k/2} C(n, j) and \
-    |supp(X)| ≥ ∑_{j=0}^{(k-1)/2} C(n, j) + C(n - 1, (k - 1) / 2) for odd k and n ≥ 1."
+    distribution support X.support for any family ℱ with |S Δ T| ≤ k (in particular |S ∪ T| ≤ k), \
+    together with the explicit even-k and odd-k subset families yielding \
+    X.support.ncard ≥ ∑_{j=0}^{k/2} C(n, j) and \
+    X.support.ncard ≥ ∑_{j=0}^{(k-1)/2} C(n, j) + C(n - 1, (k - 1) / 2) for odd k and n ≥ 1."
