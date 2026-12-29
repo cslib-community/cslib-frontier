@@ -24,7 +24,7 @@ import CslibFrontier.Tactic.SuppCases
 # Reachable reply bounds and global-setup simulator closure
 
 Original library infrastructure (no cited theorem) toward #6043 and #10521, complementing
-`CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup` without modifying that module.
+`CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup`.
 
 `Computational.ReplyCapOn.comp` composes caller-specific reachable reply caps without
 `Machine.IsReplyBounded`. `Machine.IsReachableReplyBounded` weakens `Machine.IsReplyBounded` via an
@@ -368,7 +368,6 @@ theorem Machine.IsReachableReplyBounded.gLiftAdversary {In Out NetQ NetR AdvQ Ad
     Machine.IsReachableReplyBounded (fun κ C => UC.gLiftAdversary (In := In) (Out := Out) (A κ C))
       ((WordInterface.protocol party net).sum iG) ((WordInterface.exec party adv).sum iG) := by
   let iIn := (WordInterface.protocol party net).sum iG
-  let pm := (WordInterface.PortMap.inr (WordInterface.net party) (WordInterface.net net)).sumLeft iG
   obtain ⟨boundA, inv, hpolyA, hinit, hstep⟩ := hA
   obtain ⟨boundIn, hpolyIn, hleIn⟩ := iIn.exists_polyBounded_reply_take (n := n)
   refine ⟨fun p => boundA p + boundIn p, inv, hpolyA.add hpolyIn, hinit, fun p q s hs x hx => ?_⟩
@@ -376,14 +375,9 @@ theorem Machine.IsReachableReplyBounded.gLiftAdversary {In Out NetQ NetR AdvQ Ad
   · obtain ⟨w, hw, hs'⟩ := mem_support_fwd_query iIn p.replyBound (.inl (.inl qP)) s hx
     exact ⟨by simpa only [WordInterface.exec, WordInterface.protocol, WordInterface.sum] using
       (hw ▸ hleIn p (.inl (.inl qP)) w).trans (Nat.le_add_left _ _), hs'.symm ▸ hs⟩
-  · have had : pm.adapt (((A p.secParam p.corrupted).handle qA).run s) =
-        liftNetWithG (n := n) (In := In) (Out := Out)
-          (((A p.secParam p.corrupted).handle qA).run s) := by
-      rw [WordInterface.PortMap.adapt, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-      exact congrArg (OracleComp.interpret · _)
-        (funext fun | .inl _ => rfl | .inr (.inl _) => id_map _ | .inr (.inr _) => id_map _)
-    have hsup := had ▸ pm.support_lowerWith_adapt (fun c _ => by cases c <;> rfl) p.replyBound
-      (((A p.secParam p.corrupted).handle qA).run s)
+  · have hsup := (liftNetWithGPortMap party net iG).support_lowerWith_adapt
+      (fun c _ => by cases c <;> rfl) p.replyBound (((A p.secParam p.corrupted).handle qA).run s)
+    rw [adapt_liftNetWithGPortMap] at hsup
     obtain ⟨hr, hs'⟩ := hstep p qA s hs x (hsup ▸ hx)
     exact ⟨hr.trans (Nat.le_add_right _ _), hs'⟩
   · obtain ⟨w, hw, hs'⟩ := mem_support_fwd_query iIn p.replyBound (.inr qG) s hx
@@ -401,25 +395,13 @@ theorem Machine.IsReachableReplyBounded.gHybridWrap {In Out NetQ NetR SubIn SubO
       ((WordInterface.protocol subParty nq).sum iG)
       (WordInterface.protocol party (WordPort.sum net nq)) := by
   let iO := (WordInterface.protocol subParty nq).sum iG
-  let pm :=
-    (WordInterface.PortMap.inl (WordInterface.net subParty) (WordInterface.net nq)).sumLeft iG
-  have hsupp : ∀ {α : Type} (b : ℕ) (prog : ProbOracleComp (partySpec n SubIn SubOut ⊕ₒ GSpec) α),
-      OracleComp.support (ProbOracleComp.lowerWith iO b
-        (liftPartyWithG (NetQ := NQ) (NetR := NR) prog)) =
-      OracleComp.support (ProbOracleComp.lowerWith ((WordInterface.net subParty).sum iG) b prog) :=
-    fun b prog => by
-      have had : pm.adapt prog = liftPartyWithG (NetQ := NQ) (NetR := NR) prog := by
-        rw [WordInterface.PortMap.adapt, ProbOracleComp.simulate,
-          OracleComp.substitute_eq_interpret]
-        exact congrArg (OracleComp.interpret · prog)
-          (funext fun | .inl _ => rfl | .inr (.inl _) => id_map _ | .inr (.inr _) => id_map _)
-      exact had ▸ pm.support_lowerWith_adapt (fun c _ => by cases c <;> rfl) b prog
   obtain ⟨bM, inv, hbM, hinit, hstep⟩ := hρ
   obtain ⟨bO, hbO, hleO⟩ := iO.exists_polyBounded_reply_take (n := n)
   refine ⟨fun p => bM p + 1 + bO p, inv, by growth_poly, hinit, fun p q => ?_⟩
   rcases q with qp | (qm | qs) <;> dsimp only [UC.gHybridWrap, UC.hybridWrapWith] <;>
     intro s hs x hx
-  · obtain ⟨hr, hs'⟩ := hstep p (.inl qp) s hs x (hsupp _ _ ▸ hx)
+  · obtain ⟨hr, hs'⟩ := hstep p (.inl qp) s hs x
+      (support_lowerWith_liftPartyWithG subParty nq iG _ _ ▸ hx)
     exact ⟨hr.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)), hs'⟩
   · have hm : liftPartyWithG (NetQ := NQ) (NetR := NR)
         ((Sum.inl (β := NR) <$> (ρ p.secParam p.corrupted).handle (.inr qm)).run s) =
@@ -430,7 +412,8 @@ theorem Machine.IsReachableReplyBounded.gHybridWrap {In Out NetQ NetR SubIn SubO
       (liftPartyWithG ((Sum.inl <$> (ρ p.secParam p.corrupted).handle (.inr qm)).run s))) at hx
     rw [hm, ProbOracleComp.lowerWith_map] at hx
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-    obtain ⟨hr, hs'⟩ := hstep p (.inr qm) s hs y (hsupp _ _ ▸ hy)
+    obtain ⟨hr, hs'⟩ := hstep p (.inr qm) s hs y
+      (support_lowerWith_liftPartyWithG subParty nq iG _ _ ▸ hy)
     dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net] at hr ⊢
     exact ⟨by enc_len [WordPort.sum] at hr ⊢, hs'⟩
   · rw [StateT.run_lift_map, ProbOracleComp.lowerWith_map] at hx
@@ -470,15 +453,6 @@ private theorem gSubNetPortMap_reply_fit (b : ℕ)
   cases c with
   | inl c₁ => exact subNetPortMap_reply_fit party raw sub subNet₂ b c₁ w
   | inr _ => exact (List.length_take_le b w).trans (Nat.le_add_right _ _)
-
-private theorem gHybridSim_handle_sub
-    (M : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
-      (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)))
-    (q : RoutedNetQ n SubIn NQ₁) (s : M.State) :
-    ((gHybridSimMachine (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) M).handle
-        (.inr (.inr q))).run s =
-      (fun y => (Sum.inr (Sum.inr y.1), y.2)) <$> gLiftSubNet ((M.handle q).run s) :=
-  (congrArg gLiftSubNet (StateT.run_map _ _ _)).trans (OracleComp.interpret_map _ _ _)
 
 private theorem certifiedStep_gHybridSim
     (cert : PPTCertificate S ((WordInterface.net (WordPort.sum sub subNet₂)).sum iG)
@@ -545,8 +519,8 @@ private theorem certifiedStep_gHybridSim
     change (fun res => (net₁.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
       ProbOracleComp.lowerWith iK p.replyBound (((gHybridSimMachine (S p.secParam p.corrupted)
         ).handle (.inr (.inr ((WordPort.sum sub subNet₁).queryDecoder.decode u)))).run s) = _
-    rw [gHybridSim_handle_sub, ← adapt_gSubNetPortMap party raw (sub := sub) (subNet₂ := subNet₂)
-      (iG := iG)]
+    rw [gHybridSimMachine_handle_inr_inr, ← adapt_gSubNetPortMap party raw (sub := sub)
+      (subNet₂ := subNet₂) (iG := iG)]
     refine (congrArg _ (ProbOracleComp.lowerWith_map iK p.replyBound _ _)).trans ?_
     simp only [Functor.map_map]
     exact Functor.map_map _ _ _
@@ -622,8 +596,8 @@ theorem Machine.IsReachableReplyBounded.gHybridSim
     exact ⟨hr.trans (Nat.le_add_left _ _), hys.symm ▸ hs⟩
   · obtain ⟨hr, hys⟩ := hpass (.inr (.inl qm)) hy
     exact ⟨hr.trans (Nat.le_add_left _ _), hys.symm ▸ hs⟩
-  · have hh := gHybridSim_handle_sub (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      (S p.secParam p.corrupted) qs s
+  · have hh := gHybridSimMachine_handle_inr_inr (In := In) (Out := Out) (NetQ := NetQ)
+      (NetR := NetR) (S p.secParam p.corrupted) qs s
     rw [hh, ← adapt_gSubNetPortMap party raw (sub := sub) (subNet₂ := subNet₂) (iG := iG)] at hy
     obtain ⟨z, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp
       (ProbOracleComp.lowerWith_map iK p.replyBound _ _ ▸ hy)
