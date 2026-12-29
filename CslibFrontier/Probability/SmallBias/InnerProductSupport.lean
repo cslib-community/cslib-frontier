@@ -7,9 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
-import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import CslibFrontier.Probability.BitString.Density
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -57,7 +57,8 @@ open scoped BigOperators
 
 /-- The uniform probability distribution on `dotProductOneSet m` (`0 < m`)
 [O'Donnell, Exercise 6.7][ODonnell2014]. -/
-noncomputable def uniformInnerProductSupport (m : ℕ) (hm : 0 < m) : PMF (BitString (m + m)) :=
+@[expose] noncomputable def uniformInnerProductSupport (m : ℕ) (hm : 0 < m) :
+    PMF (BitString (m + m)) :=
   PMF.uniformOfFinset (dotProductOneSet m) (dotProductOneSet_nonempty hm)
 
 /-- The average of `bitVal ℝ ∘ IP_{2m}` is `(1 - 2⁻ᵐ) / 2`. -/
