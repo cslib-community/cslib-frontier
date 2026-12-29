@@ -48,8 +48,9 @@ deterministic, any `ε < 1` instantiation must restrict forgers computationally.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.SyncSigSimState.bufferedCount`: buffered raw `syncSigSim` injections.
-* `Cslib.Crypto.Protocols.UC.IsExactSyncSigRegime`:
-  `rounds = 0 ∨ C = ∅ ∨ C = Finset.univ ∨ (rounds = 1 ∧ sender ∈ C)`.
+* `Cslib.Crypto.Protocols.UC.IsExactSyncSigRegime`,
+  `Cslib.Crypto.Protocols.UC.instDecidableIsExactSyncSigRegime`:
+  `rounds = 0 ∨ C = ∅ ∨ C = Finset.univ ∨ (rounds = 1 ∧ sender ∈ C)` and its decidability instance.
 * `Cslib.Crypto.Protocols.UC.SyncSigWatchState`, `Cslib.Crypto.Protocols.UC.SyncSigWatchState.step`,
   `Cslib.Crypto.Protocols.UC.syncSigForgeWatch`, `Cslib.Crypto.Protocols.UC.syncSigWatchEnv`,
   `Cslib.Crypto.Protocols.UC.syncSigSenderForgeGame`: outer-interface forgery monitor and game.
@@ -167,28 +168,29 @@ theorem isExtQueryBounded_syncSigHybrid :
       simp only [hi, hne, ↓reduceIte]
       exact (ProbOracleComp.IsQueryBounded.query _).bind_pure.mono (by split_ifs <;> omega)
 
-/-- Sharpness: if `1 ≤ rounds` and `sender ∉ C`, `syncSigHybrid` can issue `3` external queries. -/
+/-- Sharpness: if `1 ≤ rounds` and `C ≠ Finset.univ`, `syncSigHybrid` can issue `3` external
+queries. -/
 theorem not_isExtQueryBounded_syncSigHybrid_two {sender : Fin n} {rounds : ℕ} (hr : 1 ≤ rounds)
-    {C : Finset (Fin n)} (hs : sender ∉ C) :
+    {C : Finset (Fin n)} (hC : C ≠ Finset.univ) :
     ¬ (syncSigHybrid S n sender rounds κ C).IsExtQueryBounded 2 := by
   intro hb
+  obtain ⟨i, hi⟩ := not_forall.mp fun h => hC (Finset.eq_univ_of_forall h)
   have hr' : 0 < rounds := Nat.pos_of_ne_zero (by omega)
   let ans : Option (SyncNetOut n (SyncSignedChain n)) := some (.inbox 0 false (fun _ => none) ∅)
   let o : (q : Fin n × SyncNetIn (SyncSignedChain n)) →
       StateT Unit PMF (Option (SyncNetOut n (SyncSignedChain n))) := fun _ _ => PMF.pure (ans, ())
   let tr : OracleComp.Transcript
       (partySpec n (SyncNetIn (SyncSignedChain n)) (SyncNetOut n (SyncSignedChain n))) :=
-    [⟨(sender, .sendRound 0 ∅), ans⟩, ⟨(sender, .registerKey []), ans⟩,
-     ⟨(sender, .readInbox), ans⟩]
+    [⟨(i, .sendRound 0 ∅), ans⟩, ⟨(i, .registerKey []), ans⟩, ⟨(i, .readInbox), ans⟩]
   have hmem : ((some .ack, fun _ => ⟨[], []⟩), (), tr) ∈
       (ProbOracleComp.runWith (OracleComp.withTranscript o)
-        (((syncSigHybrid S n sender rounds κ C).handle (.inl (sender, .sendRound 0 ∅))).run
+        (((syncSigHybrid S n sender rounds κ C).handle (.inl (i, .sendRound 0 ∅))).run
           fun _ => ⟨[], []⟩) ((), [])).support := by
-    simp [syncSigHybrid, StateT.run, hs, hr', signRoundBatch_empty, tr, OracleComp.withTranscript,
+    simp [syncSigHybrid, StateT.run, hi, hr', signRoundBatch_empty, tr, OracleComp.withTranscript,
       o, ans, ProbOracleComp.runWith_query]
     rfl
   have hle := ProbOracleComp.IsQueryBounded.length_transcript_le
-    (hb (.inl (sender, .sendRound 0 ∅)) (fun _ => ⟨[], []⟩)) o hmem
+    (hb (.inl (i, .sendRound 0 ∅)) (fun _ => ⟨[], []⟩)) o hmem
   simp [tr] at hle
 
 /-- Total number of raw adversary-injected packets buffered inside `syncSigSim`'s shadow state. -/
@@ -384,6 +386,12 @@ end Budgets
 @[expose] def IsExactSyncSigRegime {n : ℕ} (rounds : ℕ) (sender : Fin n)
     (C : Finset (Fin n)) : Prop :=
   rounds = 0 ∨ C = ∅ ∨ C = Finset.univ ∨ (rounds = 1 ∧ sender ∈ C)
+
+/-- Decidability instance for `IsExactSyncSigRegime`. -/
+instance instDecidableIsExactSyncSigRegime {n : ℕ} (rounds : ℕ) (sender : Fin n)
+    (C : Finset (Fin n)) : Decidable (IsExactSyncSigRegime rounds sender C) := by
+  unfold IsExactSyncSigRegime
+  infer_instance
 
 section Security
 
@@ -777,17 +785,15 @@ theorem syncSig_indistinguishableWithin_of_eufCma_of_reduction_within {UCRes FRe
       (fun Z κ => Computational.sampled (exec (fSyncSigWord n sender rounds).toProtocol
         (compSim (syncSigSim S n sender rounds) A) C Z) draw κ)
       WithinUC
-      (fun κ r => by
-        classical
-        exact if IsExactSyncSigRegime rounds sender C then 0
-          else ((n - C.card : ℕ) : ℝ≥0) * εF κ (mapRes κ r)) := by
-  classical
+      (fun κ r =>
+        if IsExactSyncSigRegime rounds sender C then 0
+        else ((n - C.card : ℕ) : ℝ≥0) * εF κ (mapRes κ r)) := by
   intro κ r Z hW
-  by_cases hex : IsExactSyncSigRegime rounds sender C
-  · simp only [hex, ↓reduceIte, Computational.sampled,
+  dsimp only
+  split_ifs with hex
+  · simp only [Computational.sampled,
       eval_exec_syncSigProtocol_of_exact S sender rounds A Z hex κ, Game.advantage_self, le_rfl]
-  · simp only [hex, ↓reduceIte]
-    exact (advantage_syncSigProtocol_le_eufCma S sender rounds A C Z draw κ).trans
+  · exact (advantage_syncSigProtocol_le_eufCma S sender rounds A C Z draw κ).trans
       (mul_le_mul_of_nonneg_left (hEUF κ (mapRes κ r) _ (hMap κ r Z hW hex)) (Nat.cast_nonneg _))
 
 end Security
@@ -943,23 +949,32 @@ theorem advantage_syncSigSenderForgeEnv_eq {n : ℕ} (S : WordSignatureScheme) {
     ProbOracleComp.runWith_pure, SyncSigWatchState.step, SyncSignedChain.verify, Function.comp_def]
   rfl
 
-/-- Statistical impossibility when `1 ≤ rounds`, `sender ∉ C`, and `C.Nonempty`: no
-`Game.IndistinguishableWithin` bound under `ucWithinCalls` holds with `ε κ q < 1` at
-`q ≥ n - C.card + 4`. -/
-theorem not_syncSig_indistinguishableWithin_of_honestSender {n : ℕ} (S : WordSignatureScheme)
-    {sender : Fin n} {rounds : ℕ} (hr : 1 ≤ rounds) {C : Finset (Fin n)} (hs : sender ∉ C)
-    (hne : C.Nonempty)
+/-- Statistical impossibility when `2 ≤ n` and `1 ≤ rounds`: no `Game.IndistinguishableWithin`
+bound under `ucWithinCalls` holds with `ε κ q < 1` at `q ≥ 5` (instantiated with
+`C := Finset.univ.erase sender`; the fixed-`C` `(n - C.card + 4)`-call separation follows from
+`ucWithinCalls_syncSigSenderForgeEnv` and `advantage_syncSigSenderForgeEnv_eq`). -/
+theorem not_syncSig_indistinguishableWithin_of_honestSender {n : ℕ} (hn : 2 ≤ n)
+    (S : WordSignatureScheme) {sender : Fin n} {rounds : ℕ} (hr : 1 ≤ rounds)
     (Sim : ExecAdversary n (SyncSigIn n (List Bool)) (SyncSigOut n (List Bool))
       (SyncSigBackQ n (List Bool)) (SyncSigBackR n (List Bool)) (SyncSigRealQ n) (SyncSigRealR n))
-    {ε : ℕ → ℕ → ℝ≥0} {κ q : ℕ} (hq : n - C.card + 4 ≤ q) (hε : ε κ q < 1) :
+    {ε : ℕ → ℕ → ℝ≥0} {κ q : ℕ} (hq : 5 ≤ q) (hε : ε κ q < 1) :
     ¬ Game.IndistinguishableWithin (ucDummyGame (syncSigProtocol S n sender rounds))
         (ucGame (fSyncSigWord n sender rounds).toProtocol Sim) ucWithinCalls ε := by
   classical
+  have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr hn
+  let C : Finset (Fin n) := Finset.univ.erase sender
+  have hs : sender ∉ C := Finset.notMem_erase sender Finset.univ
+  have hne : C.Nonempty := by
+    obtain ⟨c, hc⟩ := exists_ne sender
+    exact ⟨c, Finset.mem_erase.mpr ⟨hc, Finset.mem_univ c⟩⟩
+  have hq' : n - C.card + 4 ≤ q := by
+    have hcard : C.card = n - 1 := by simp [C]
+    omega
   let forge : ℕ → List Bool → List Bool × List Bool := fun _ pk =>
     ([], if h : ∃ sig, S.verify pk [] sig = true then h.choose else [])
   intro hind
   have hadv := hind κ q ⟨C, syncSigSenderForgeEnv n sender C forge, []⟩
-    ((ucWithinCalls_syncSigSenderForgeEnv sender C forge κ []).mono hq)
+    ((ucWithinCalls_syncSigSenderForgeEnv sender C forge κ []).mono hq')
   rw [advantage_syncSigSenderForgeEnv_eq S hr hs hne Sim] at hadv
   have hone : Game.succProbability
       ((S.keyGen κ).eval.map fun kp => S.verify kp.1 (forge κ kp.1).1 (forge κ kp.1).2) = 1 :=
@@ -975,20 +990,16 @@ and `1 ≤ rounds`. -/
 theorem not_syncSig_realizes {n : ℕ} (hn : 2 ≤ n) (S : WordSignatureScheme) (sender : Fin n)
     {rounds : ℕ} (hr : 1 ≤ rounds) :
     ¬ Realizes (syncSigProtocol S n sender rounds) (fSyncSigWord n sender rounds) := by
-  have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr hn
   intro hreal
   obtain ⟨Sim, _, _, hneg⟩ := hreal _ _ (dummyAdversary n _ _) 1
     (dummyAdversary_polyBounded n _ _)
-  obtain ⟨c, hc⟩ := exists_ne sender
-  let C : Finset (Fin n) := {c}
-  have hs : sender ∉ C := by simp [C, hc.symm]
-  obtain ⟨ε, hεneg, hεbd⟩ := hneg (Polynomial.C (n - C.card + 4))
+  obtain ⟨ε, hεneg, hεbd⟩ := hneg (Polynomial.C 5)
   refine not_negligible_of_eventually_ge (c := 1) one_ne_zero
     (Filter.Eventually.of_forall fun κ => ?_) hεneg
   by_contra hlt
-  refine not_syncSig_indistinguishableWithin_of_honestSender S hr hs
-    ⟨c, Finset.mem_singleton_self c⟩ Sim (ε := fun k q' => if q' = n - C.card + 4 then ε k else 1)
-    (κ := κ) (q := n - C.card + 4) le_rfl (by simpa using not_le.mp hlt) fun k q' test ht => ?_
+  refine not_syncSig_indistinguishableWithin_of_honestSender hn S (sender := sender) hr Sim
+    (ε := fun k q' => if q' = 5 then ε k else 1) (κ := κ) (q := 5) le_rfl
+    (by simpa using not_le.mp hlt) fun k q' test ht => ?_
   dsimp only
   split_ifs with hq
   · unfold ucWithinCalls at ht
@@ -999,11 +1010,11 @@ theorem not_syncSig_realizes {n : ℕ} (hn : 2 ≤ n) (S : WordSignatureScheme) 
 /-! ### 5. Boundary, non-vacuity, and negative-separation checks -/
 
 private example (S : WordSignatureScheme) (κ : ℕ) :
-    (syncSigHybrid S 2 0 1 κ ∅).IsExtQueryBounded 3 ∧
-      ¬ (syncSigHybrid S 2 0 1 κ ∅).IsExtQueryBounded 2 :=
-  ⟨by simpa [show (∅ : Finset (Fin 2)) ≠ Finset.univ by decide] using
-        isExtQueryBounded_syncSigHybrid S (0 : Fin 2) 1 κ ∅,
-   not_isExtQueryBounded_syncSigHybrid_two S κ le_rfl (Finset.notMem_empty (0 : Fin 2))⟩
+    (syncSigHybrid S 2 0 1 κ {0}).IsExtQueryBounded 3 ∧
+      ¬ (syncSigHybrid S 2 0 1 κ {0}).IsExtQueryBounded 2 :=
+  ⟨by simpa [show ({(0 : Fin 2)} : Finset (Fin 2)) ≠ Finset.univ by decide] using
+        isExtQueryBounded_syncSigHybrid S (0 : Fin 2) 1 κ {0},
+   not_isExtQueryBounded_syncSigHybrid_two S κ le_rfl (by decide)⟩
 
 private example (S : WordSignatureScheme) (κ qK B : ℕ)
     (hK : OracleComp.IsQueryBounded (S.keyGen κ) qK) :
@@ -1013,14 +1024,13 @@ private example (S : WordSignatureScheme) (κ qK B : ℕ)
    not_isExtQueryBounded_syncSigSim S (0 : Fin 2) κ {0} le_rfl B⟩
 
 private example (S : WordSignatureScheme) (κ : ℕ)
-    (Sim : ExecAdversary 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
-      (SyncSigBackQ 2 (List Bool)) (SyncSigBackR 2 (List Bool))
-      (SyncSigRealQ 2) (SyncSigRealR 2)) :
-    ¬ Game.IndistinguishableWithin (ucDummyGame (syncSigProtocol S 2 0 1))
-        (ucGame (fSyncSigWord 2 0 1).toProtocol Sim) ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) :=
-  not_syncSig_indistinguishableWithin_of_honestSender S (sender := (0 : Fin 2)) le_rfl
-    (C := {(1 : Fin 2)}) (by decide) ⟨1, Finset.mem_singleton_self 1⟩ Sim (κ := κ) (q := 5)
-    (by decide) (by norm_num)
+    (Sim : ExecAdversary 3 (SyncSigIn 3 (List Bool)) (SyncSigOut 3 (List Bool))
+      (SyncSigBackQ 3 (List Bool)) (SyncSigBackR 3 (List Bool))
+      (SyncSigRealQ 3) (SyncSigRealR 3)) :
+    ¬ Game.IndistinguishableWithin (ucDummyGame (syncSigProtocol S 3 0 1))
+        (ucGame (fSyncSigWord 3 0 1).toProtocol Sim) ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) :=
+  not_syncSig_indistinguishableWithin_of_honestSender (by decide) S le_rfl Sim (κ := κ) (q := 5)
+    le_rfl (by norm_num)
 
 end Cslib.Crypto.Protocols.UC
 
