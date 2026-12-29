@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinInst
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Loop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime

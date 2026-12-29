@@ -41,7 +41,12 @@ register_result "fortnow-two-queries-collapse" where
     (https://github.com/cslib-community/cslib-frontier/pull/24373#issuecomment-8196833024). \
     Its first pass, at commit 78c970dfaf, found that the scope omitted that M decides a language \
     and that Theorem 1 assumed Cai's part of Theorem 2, which the library proves; both are fixed \
-    at the checked commit. It did not inspect the Lean proofs or rendered page images."
+    at the checked commit. A delta check by the same agent at commit 2b4bbe4916, where this \
+    entry registers Theorem 1 only and Lemma 10 moved to fortnow-two-queries-win-win, passed \
+    (https://github.com/cslib-community/cslib-frontier/pull/24387#issuecomment-8198395002). \
+    It did not inspect the Lean proofs or rendered page images; the two-sided bound of Theorem 3 \
+    on p. 3 was also confirmed by visual inspection in an earlier check of this entry (Gemini, \
+    2026-12-27, commit f8f729208858, #23185)."
   scope := "PH_eq_PNPOne_of_twoQueryHypothesis is Theorem 1, PH = P^{NP[1]} from P^{NP[2]} ⊆ \
     P^{NP[1]}, conditional on two results that the paper cites from published work. Theorem 2 \
     enters as the implications TwoQueryHypothesis -> PNPCollapse (P^NP ⊆ P^{NP[1]}, \
