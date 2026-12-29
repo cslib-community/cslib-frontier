@@ -752,7 +752,8 @@ theorem ucGame_fMultiBCWord_equivTest_eq_pure_false {n t κ : ℕ} (cap msgCap :
   exact absurd (he₁.trans ((Option.some_injective _ (hv₁.symm.trans (hs₁ ▸ hv₂))) ▸ he₂.symm))
     (by decide)
 
-/-- Sharpness at `t < C.card`, `C.card + 2 ≤ n`, `0 < cap κ`, `ε κ qZ < 1` (even `msgCap κ = 0`). -/
+/-- Per-`C` sharpness (`test.corrupted = C ∧ ucWithinCalls`) at `t < C.card`, `C.card + 2 ≤ n`,
+`0 < cap κ`, `ε κ qZ < 1` (even `msgCap κ = 0`). -/
 theorem not_multiDSWord_indistinguishableWithin_ucWithinCalls_of_lt_card {n t κ qZ : ℕ}
     (cap msgCap : ℕ → ℕ) (Sim : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
       (MultiBCBackQ n) (BroadcastBackR n (List Bool))
@@ -761,7 +762,8 @@ theorem not_multiDSWord_indistinguishableWithin_ucWithinCalls_of_lt_card {n t κ
     {ε : ℕ → ℕ → ℝ≥0} (C : Finset (Fin n)) (ht : t < C.card) (hhon : C.card + 2 ≤ n)
     (hcap : 0 < cap κ) (hq : (t + 1) * (n - C.card + 1) + 5 ≤ qZ) (hε : ε κ qZ < 1) :
     ¬ Game.IndistinguishableWithin (ucDummyGame (multiDSWordProtocol n t cap msgCap))
-      (ucGame (fMultiBCWord n cap msgCap).toProtocol Sim) ucWithinCalls ε := by
+      (ucGame (fMultiBCWord n cap msgCap).toProtocol Sim)
+      (fun κ q test => test.corrupted = C ∧ ucWithinCalls κ q test) ε := by
   classical
   have htake : (C.toList.take (t + 1)).length = t + 1 :=
     List.length_take.trans (Nat.min_eq_left (Finset.length_toList C ▸ ht))
@@ -777,7 +779,7 @@ theorem not_multiDSWord_indistinguishableWithin_ucWithinCalls_of_lt_card {n t κ
         (Finset.mem_compl.mp hh₁) (Finset.mem_compl.mp hh₂) hne)
       (by simp [ucGame_fMultiBCWord_equivTest_eq_pure_false cap msgCap Sim C sender cosigners
         h₁ h₂ []])
-      ((multiDSEquivTest_ucWithinCalls n t C sender cosigners h₁ h₂ [] κ).mono hq)
+      ⟨rfl, (multiDSEquivTest_ucWithinCalls n t C sender cosigners h₁ h₂ [] κ).mono hq⟩
       (by simpa only [tsub_zero] using hε)
 
 /-- Computable `10`-call forgery-injection test at `n = 2, t = 1, C = {0}`, `sender = 1`. -/
@@ -1196,10 +1198,12 @@ private example (A : ExecAdversary 0 (DSIn 0) DSOut (MultiDSSigFullNetQ 0) (DSSi
       (by decide), multiDSHybrid_isBounded_zero 2 0 cap1 cap0 0 (.inr rfl),
     multiDSWordSim_isBounded_zero 2 0 cap0 cap0 0 (.inl rfl)⟩
 
-/-- Threshold sharpness (`n = 3, C = {0}, msgCap = 0`): `t = 0` fails at `qZ = 8`, `t = 1` = `0`. -/
+/-- Threshold sharpness (`n = 3, C = {0}, msgCap = 0`): `t = 0` fails on `{0}` at `qZ = 8`,
+`t = 1` = `0`. -/
 private example (Sim : MSim 3 (DSAdvQ 3) (DSAdvR 3)) :
     ¬ Game.IndistinguishableWithin (ucDummyGame (multiDSWordProtocol 3 0 cap1 cap0))
-      (ucGame (fMultiBCWord 3 cap1 cap0).toProtocol Sim) ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      (ucGame (fMultiBCWord 3 cap1 cap0).toProtocol Sim)
+      (fun κ q test => test.corrupted = {0} ∧ ucWithinCalls κ q test) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     Game.IndistinguishableWithin (ucDummyGame (multiDSWordProtocol 3 0 cap1 cap0))
       (ucGame (fMultiBCWord 3 cap1 cap0).toProtocol Sim)
       (fun κ (_ : Unit) test => ucWithinCalls κ 0 test) (fun _ _ => 0) ∧

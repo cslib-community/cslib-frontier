@@ -63,7 +63,7 @@ register_result "uc-dolevstrong-multiword-concrete-realization" where
     theorem), with loss factor n - 1."
 
 register_result "uc-dolevstrong-multiword-concrete-separations" where
-  title := "Threshold sharpness and query-only refutation for multi-word Dolev-Strong"
+  title := "Per-C threshold sharpness and query-only refutation for multi-word Dolev-Strong"
   topic := "cryptography"
   original := true
   sources := []
@@ -75,9 +75,10 @@ register_result "uc-dolevstrong-multiword-concrete-separations" where
   ]
   review := .recorded
   scope := "Library-original concrete separations against ucWithinCalls in the unbounded-local-\
-    computation UC port model. When t < C.card, C.card + 2 <= n, 0 < cap k, and \
-    (t + 1) * (n - C.card + 1) + 5 <= qZ, multiDSEquivTest breaks multiDSWordProtocol against \
-    every simulator (even at msgCap k = 0). At n = 2, t = 1 with 0 < cap k, 1 <= msgCap k, and \
+    computation UC port model. For each corrupted set C with t < C.card, C.card + 2 <= n, \
+    0 < cap k, and (t + 1) * (n - C.card + 1) + 5 <= qZ, multiDSEquivTest breaks \
+    multiDSWordProtocol against every simulator on tests with test.corrupted = C and \
+    ucWithinCalls (even at msgCap k = 0). At n = 2, t = 1 with 0 < cap k, 1 <= msgCap k, and \
     10 <= qZ, multiDSSigForgeTest refutes ucWithinCalls for multiDSWordProtocolOfEUFCMA for every \
     WordSignatureScheme and every simulator (forging uses classical choice over S.keyGen/S.sign \
     supports, not a PPT algorithm)."
