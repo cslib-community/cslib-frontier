@@ -25,12 +25,8 @@ comparison and iterated-sum identities over `PMF.bind`.
 
 ## Main results
 
-* `Cslib.Probability.PMF.listBlock_append_zero`, `Cslib.Probability.PMF.listBlock_append_succ`:
-  prefix-block extraction on concatenated lists.
-* `Cslib.Probability.PMF.bind_uniformList_mul_foldlM`,
-  `Cslib.Probability.PMF.bind_uniformList_add_take_drop`: averaging a `k`-round adaptive
-  `Fin.foldlM` loop over `BitString.uniformList (k * r)` and separating concatenated uniform
-  coin-block prefixes and suffixes.
+* `Cslib.Probability.PMF.bind_uniformList_mul_foldlM`: averaging a `k`-round adaptive
+  `Fin.foldlM` loop over `BitString.uniformList (k * r)` into independent per-round marginals.
 * `Cslib.Probability.PMF.tsum_toReal_mul_le_bind_toOuterMeasure`,
   `Cslib.Probability.PMF.tsum_bind_uniform_unit_eq`: real-valued expectation comparison and
   dependent `(pool, coins)` iterated-sum splitting for `[0, 1]`-valued integrands.
@@ -48,13 +44,13 @@ open Cslib Cslib.BitString Cslib.Probability
 open scoped ENNReal
 
 /-- The `0`-th `r`-bit block of `c0 ++ rest` is `c0` when `c0.length = r`. -/
-theorem listBlock_append_zero {α : Type*} {r : ℕ} {c0 rest : List α} (hc0 : c0.length = r) :
+private theorem listBlock_append_zero {α : Type*} {r : ℕ} {c0 rest : List α} (hc0 : c0.length = r) :
     BitString.listBlock r (c0 ++ rest) 0 = c0 := by
   simp [BitString.listBlock, List.take_left' hc0]
 
 /-- The `(i + 1)`-th `r`-bit block of `c0 ++ rest` is the `i`-th block of `rest` when
 `c0.length = r`. -/
-theorem listBlock_append_succ {α : Type*} {r : ℕ} {c0 rest : List α} (hc0 : c0.length = r)
+private theorem listBlock_append_succ {α : Type*} {r : ℕ} {c0 rest : List α} (hc0 : c0.length = r)
     (i : ℕ) : BitString.listBlock r (c0 ++ rest) (i + 1) = BitString.listBlock r rest i := by
   simp only [BitString.listBlock, Nat.succ_mul, Nat.add_comm (i * r), ← List.drop_drop,
     List.drop_left' hc0]
@@ -137,21 +133,6 @@ theorem bind_uniformList_mul_foldlM {S : Type} (k r : ℕ) (init : S)
           simp only [Fin.val_succ]
           omega)] using hsub
   simpa only [Nat.zero_add] using haux k 0 init hInit (by simpa using hInv) (by simpa using hstep)
-
-/-- Marginalizing a two-part coin block `blk` of length `b₁ + b₂` over
-`BitString.uniformList (b₁ + b₂)` separates `blk.take b₁` and `blk.drop b₁` into independent
-uniform draws. -/
-theorem bind_uniformList_add_take_drop {α β : Type} (b₁ b₂ : ℕ) (f : List Bool → α)
-    (g : α → List Bool → PMF β) :
-    (BitString.uniformList (b₁ + b₂)).bind (fun blk => g (f (blk.take b₁)) (blk.drop b₁)) =
-      ((BitString.uniformList b₁).map f).bind fun x =>
-        (BitString.uniformList b₂).bind (g x) := by
-  rw [BitString.uniformList_add, PMF.bind_bind, PMF.bind_map]
-  refine bind_congr_on_support _ _ _ fun c₁ hc₁ => ?_
-  have hlen := BitString.length_of_mem_support_uniformList hc₁
-  rw [PMF.bind_map]
-  exact congrArg _ (funext fun c₂ => by
-    simp only [Function.comp_apply, List.take_left' hlen, List.drop_left' hlen])
 
 /-- Pointwise expectation comparison against a `PMF.bind` outer-measure probability: if
 `0 ≤ f x` and `f x ≤ ((ν x).toOuterMeasure E).toReal` for all `x`, then

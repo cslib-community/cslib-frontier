@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleStep
+public import CslibFrontier.Crypto.Computational.LWE.QuantumOracleWire
+public import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSPool
 public import CslibFrontier.Crypto.Computational.Lattice.SIVPFromDGS
 
 import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSFromLWE
+import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleStep
 import CslibFrontier.Probability.PMF.BlockFold
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast

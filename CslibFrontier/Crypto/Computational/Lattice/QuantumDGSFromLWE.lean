@@ -379,7 +379,7 @@ private theorem regevStep_prep_error_of_family
 /-- Specialize a compiled primal Regev-step `CloseTo` guarantee (from either a classical-oracle
 or quantum-oracle step) to `regevStepParams sInp` and `exists_productGaussianPrepFamily`, absorbing
 compilation, state-preparation, truncation, and dual-sampling errors into
-`1 / max 1 sInp.invEps + 8 * exp (-4 * n)`. -/
+`1 / max 1 sInp.invStepEps + 8 * exp (-4 * n)`. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches QuantumDGSFromLWE)
 theorem regevStep_closeTo_of_primal_spec {n : ℕ} {sInp : RegevStepInput}
     {B : Matrix (Fin n) (Fin n) ℤ} {wP : ProductGaussianPrepInstance → ℕ}

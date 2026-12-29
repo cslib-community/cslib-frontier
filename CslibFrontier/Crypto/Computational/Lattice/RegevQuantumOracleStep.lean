@@ -1275,23 +1275,22 @@ theorem bind_uniformList_quantumLiftStepPMF_eq {α : Type} {encCtx : α ↪ List
       obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
       simp [hk])
     fun i hi resps hlen_i => ?_
-  have hrew := bind_uniformList_add_take_drop (bSamp ⟨a, k, pool⟩) (O.coinLen a)
-    (evalSamp (BitString.listBlock inp.sampleCount pool i, RegevTorusInput.ofPrecision inp.basisB
-      inp.modulus (gridDepth a) (inp.alphaSq / 2) inp.noiseBits
-      (qAdicTargetAt inp.modulus (intTableDualBasis inp.basisB) t₀ resps)))
-    fun samps cL => (Circuit.measure (Circuit.ofCodes (O.width (a, cL)) (O.gates (a, cL)))
+  have hlaw := hlawSamp a k pool (encodeVecModPow2 y) resps i (by dsimp only [K, inp] at hi; omega)
+  simp only [hbasis, RowTable.numRows_ofMatrix, qftGridTargetOfBits_encodeVec] at hlaw
+  refine (BitString.uniformList_bind_split (bSamp ⟨a, k, pool⟩) (O.coinLen a) fun cS cL =>
+    let samps := evalSamp (BitString.listBlock inp.sampleCount pool i,
+      RegevTorusInput.ofPrecision inp.basisB inp.modulus (gridDepth a) (inp.alphaSq / 2)
+        inp.noiseBits (qAdicTargetAt inp.modulus (intTableDualBasis inp.basisB) t₀ resps)) cS
+    (Circuit.measure (Circuit.ofCodes (O.width (a, cL)) (O.gates (a, cL)))
       (inputState (O.width (a, cL))
         (packTorusSamplesFixed n inp.modulus (gridDepth a) inp.sampleCount samps))).map
       fun bits => resps ++ [decodeSecretFixed n inp.modulus
-        ((List.ofFn bits).drop (O.outOff (a, cL)))]
-  have hlaw := hlawSamp a k pool (encodeVecModPow2 y) resps i (by dsimp only [K, inp] at hi; omega)
-  simp only [hbasis, RowTable.numRows_ofMatrix, qftGridTargetOfBits_encodeVec] at hlaw
-  refine hrew.trans ?_
-  dsimp only [stepMarg, quantumTorusModQFromBatch, t₀, inp]
-  rw [hbasis, ← hlaw, PMF.map_bind]
-  refine congrArg _ (funext fun samps => ?_)
-  simp only [QuantumLWESolverCircuit.evalPMF, hbasis, RowTable.numRows_ofMatrix, PMF.map_bind,
-    measureOut, Circuit.measure, PMF.map_comp, Function.comp_def]
+        ((List.ofFn bits).drop (O.outOff (a, cL)))]).trans ?_
+  dsimp only [stepMarg, quantumTorusModQFromBatch, t₀, p, inp]
+  rw [hbasis, hlaw, PMF.map_bind, PMF.bind_map]
+  refine congrArg _ (funext fun cS => ?_)
+  simp only [Function.comp_def, QuantumLWESolverCircuit.evalPMF, hbasis, RowTable.numRows_ofMatrix,
+    PMF.map_bind, measureOut, Circuit.measure, PMF.map_comp]
 
 end LiftCompilerPolyTime
 
