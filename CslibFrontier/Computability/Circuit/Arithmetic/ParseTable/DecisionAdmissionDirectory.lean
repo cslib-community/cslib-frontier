@@ -334,6 +334,9 @@ private theorem admitBranch_exec {T : BlockTables K D} {i t : Params} {extra : �
   rw [Data.set_regs_of_ne (hi_ne_of_ne (by decide)) _, hFrame9 _ (embLow_ne_hi pLamOut)]
   wram_simp (disch := exact hi_ne_embLow _ _)
 
+private theorem length_le_laneBits (port : ℕ) (js : List ℕ) : js.length ≤ laneBits port 0 js := by
+  induction js <;> simp only [laneBits, List.length_cons, List.length_nil] <;> omega
+
 /-- Every stage row of an iteration ends at a word that fits when the table bound of the iteration
 does: it ends at or before the terminal arena of its frame, below the frame's frontier. -/
 private theorem stage_end_fits (T : BlockTables K D) {w r shapes : ℕ} :
@@ -539,12 +542,10 @@ theorem exec {outB deg dirLanes qDir Rc : ℕ}
   have hLen := length_iterationLayoutStages T r (k + 1) (T.inputLanes r (k + 1))
     (stateAt T i t src r (k + 1) W).cursor
   have hLam : Fits w (2 ^ ((k + 1) * T.degrees.length)) := by
-    have len (js : List ℕ) : js.length ≤ laneBits T.port 0 js := by
-      induction js <;> simp only [laneBits, List.length_cons, List.length_nil] <;> omega
     have := Nat.le_mul_of_pos_left (2 ^ T.inputLanes r (k + 1)) (Nat.mul_pos
       (k.succ_pos.trans_le (T.depth_le_inputLanes r (k + 1))) (T.degrees.headD T.port).two_pow_pos)
     refine (base_fits T table).of_le ((Nat.pow_le_pow_right two_pos (T.inputLanes_eq r (k + 1) ▸
-      (Nat.mul_le_mul_left (k + 1) (len _)).trans (Nat.le_add_right _ _))).trans ?_)
+      (Nat.mul_le_mul_left (k + 1) (length_le_laneBits ..)).trans (Nat.le_add_right ..))).trans ?_)
     simp only [stateAt, cursor, entryCursor, rootBase, NativeChildGraph.rawGraph,
       ForbiddenRows.NativeNextLabels.frontier, ForbiddenRows.NativeNextLabels.scratchBase,
       ForbiddenRows.NativeNextLabels.labelBase]
