@@ -611,6 +611,16 @@ theorem succ (h : IsStaged ends w S B n) (hooks : Hooks ends w S (upTo B n) (B (
     rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi | rfl
     exacts [h.covers i v hi, covers v]
 
+/-- An edge is in at most one stage: a later stage hooks trees that the edge already
+joins. -/
+theorem notMem_of_lt (h : IsStaged ends w S B n) {i j : ℕ} (hi : 1 ≤ i) (hij : i < j)
+    (hj : j ≤ n) {e : E} (he : e ∈ B i) : e ∉ B j := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_zero_of_lt hij)
+  intro hek
+  obtain ⟨v, hmin⟩ := h.hooks k (Nat.lt_of_succ_le hj) e hek
+  have hprev : e ∈ upTo B k := ⟨i, hi, Nat.lt_succ_iff.1 hij, he⟩
+  exact notMem_edgeCut_joined hprev v hmin.mem_edgeCut
+
 /-- The stages select edges of the minimum spanning forest: the first half of the
 invariant of [ChongHanLam2001], p. 301. -/
 theorem subset_msf (h : IsStaged ends w S B n) : upTo B n ⊆ msf ends w S := by
