@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
+public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.StochasticDomination.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -74,9 +75,7 @@ accounting framework for discrete `PMF` mechanisms:
 * `Cslib.Privacy.pldConv`, `Cslib.Privacy.pldConvRange`, `Cslib.Privacy.pldPow`: additive
   convolution of PLDs on `WithTop ℝ`.
 * `Cslib.Privacy.HockeyStickDominates`, `Cslib.Privacy.IsDominatingPair`: pairwise and
-  mechanism-level hockey-stick dominance.
-* `Cslib.Privacy.ProdPrefix`, `Cslib.Privacy.indepPrefix`: heterogeneous independent product
-  prefixes for `k`-round dominating pairs.
+  mechanism-level hockey-stick dominance (composing over `Cslib.Probability.PMF.piFin`).
 * `Cslib.Privacy.ceilGrid`, `Cslib.Privacy.floorGrid`: pessimistic upward and optimistic downward
   uniform-grid rounding maps on `WithTop ℝ`.
 
@@ -757,52 +756,101 @@ theorem prod {R₁ R₂ : Type*} {Adj : D → D → Prop}
 
 end IsDominatingPair
 
-/-- Heterogeneous product type `Ω 0 × … × Ω (k - 1)` for `k` per-round dominating pairs. -/
-@[expose] def ProdPrefix.{u} (Ω : ℕ → Type u) : ℕ → Type u
-  | 0 => PUnit.{u + 1}
-  | k + 1 => ProdPrefix Ω k × Ω k
+/-- Equivalence splitting the last coordinate off a dependent `Fin (k + 1)` tuple via `Fin.snoc`. -/
+private def finSnocEquiv {k : ℕ} (Ω : Fin (k + 1) → Type*) :
+    ((i : Fin k) → Ω i.castSucc) × Ω (Fin.last k) ≃ ((i : Fin (k + 1)) → Ω i) where
+  toFun p := Fin.snoc p.1 p.2
+  invFun f := (fun i => f i.castSucc, f (Fin.last k))
+  left_inv p := by
+    ext i
+    · simp only [Fin.snoc_castSucc]
+    · simp only [Fin.snoc_last]
+  right_inv f := by
+    funext i
+    cases i using Fin.lastCases with
+    | last => simp only [Fin.snoc_last]
+    | cast j => simp only [Fin.snoc_castSucc]
 
-/-- Independent product distribution `P 0 ⊗ … ⊗ P (k - 1)` over `ProdPrefix Ω k`. -/
-@[expose] noncomputable def indepPrefix.{u} {Ω : ℕ → Type u} (P : (i : ℕ) → PMF (Ω i)) :
-    (k : ℕ) → PMF (ProdPrefix Ω k)
-  | 0 => PMF.pure PUnit.unit
-  | k + 1 => indepCoupling (indepPrefix P k) (P k)
+/-- Peeling the last coordinate off `PMF.piFin` via `finSnocEquiv` yields `indepCoupling`. -/
+private theorem piFin_succ_eq_map_snoc :
+    ∀ {k : ℕ} {Ω : Fin (k + 1) → Type*} (P : (i : Fin (k + 1)) → PMF (Ω i)),
+      piFin P =
+        (indepCoupling (piFin fun i : Fin k => P i.castSucc) (P (Fin.last k))).map
+          (finSnocEquiv Ω)
+  | 0, Ω, P => by
+    simp only [piFin, indepCoupling, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    congr 1
+    funext a
+    congr 1
+    funext i
+    fin_cases i
+    rfl
+  | k + 1, Ω, P => by
+    have ih := piFin_succ_eq_map_snoc (fun j : Fin (k + 1) => P j.succ)
+    change (P 0).bind (fun a => (piFin fun j : Fin (k + 1) => P j.succ).map (Fin.cons a)) = _
+    rw [ih]
+    simp only [indepCoupling, piFin, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    congr 1
+    funext a
+    congr 1
+    funext v
+    congr 1
+    funext b
+    congr 1
+    funext i
+    cases i using Fin.cases with
+    | zero =>
+      change a = Fin.snoc (Fin.cons a v) b (0 : Fin (k + 1)).castSucc
+      simp only [Fin.snoc_castSucc]
+      rfl
+    | succ j =>
+      cases j using Fin.lastCases with
+      | last =>
+        simp only [finSnocEquiv, Equiv.coe_fn_mk, Fin.cons_succ]
+        change Fin.snoc (α := fun j : Fin (k + 1) => Ω j.succ) v b (Fin.last k) =
+          Fin.snoc (Fin.cons a v) b (Fin.last (k + 1))
+        simp only [Fin.snoc_last]
+      | cast m =>
+        simp only [finSnocEquiv, Equiv.coe_fn_mk, Fin.cons_succ]
+        change Fin.snoc (α := fun j : Fin (k + 1) => Ω j.succ) v b m.castSucc =
+          Fin.snoc (Fin.cons a v) b m.succ.castSucc
+        simp only [Fin.snoc_castSucc]
+        rfl
 
-/-- The privacy loss distribution of `indepPrefix P k` against `indepPrefix Q k` is the `k`-fold
-convolution `pldConvRange (fun i => privacyLossDist (P i) (Q i)) k`. -/
-theorem privacyLossDist_indepPrefix.{u} {Ω : ℕ → Type u} (P Q : (i : ℕ) → PMF (Ω i)) (k : ℕ) :
-    privacyLossDist (indepPrefix P k) (indepPrefix Q k) =
+/-- The privacy loss distribution of `piFin (fun i : Fin k => P i)` against
+`piFin (fun i : Fin k => Q i)` is the `k`-fold convolution
+`pldConvRange (fun i => privacyLossDist (P i) (Q i)) k`. -/
+theorem privacyLossDist_piFin {Ω : ℕ → Type*} (P Q : (i : ℕ) → PMF (Ω i)) (k : ℕ) :
+    privacyLossDist (piFin fun i : Fin k => P i) (piFin fun i : Fin k => Q i) =
       pldConvRange (fun i => privacyLossDist (P i) (Q i)) k := by
   induction k with
   | zero =>
-    exact privacyLossDist_self (PMF.pure PUnit.unit)
+    exact privacyLossDist_self (PMF.pure fun i : Fin 0 => i.elim0)
   | succ k ih =>
-    change privacyLossDist (indepCoupling (indepPrefix P k) (P k))
-        (indepCoupling (indepPrefix Q k) (Q k)) =
-      pldConvRange (fun i => privacyLossDist (P i) (Q i)) (k + 1)
-    rw [privacyLossDist_indepCoupling, ih, pldConvRange_succ]
+    rw [piFin_succ_eq_map_snoc (fun i : Fin (k + 1) => P i),
+      piFin_succ_eq_map_snoc (fun i : Fin (k + 1) => Q i),
+      privacyLossDist_map_equiv, privacyLossDist_indepCoupling, pldConvRange_succ]
+    exact congrArg (fun μ => pldConv μ (privacyLossDist (P k) (Q k))) ih
 
 /-- **`k`-fold adaptive composition of dominating pairs**
 [ZhuDongWang2022, Theorem 10; DoroshenkoGhaziKamathKumarManurangsi2022, Theorem 2.4]:
 if every round with prior transcript `history` of length `< k` is dominated by
 `(P history.length, Q history.length)`, then `adaptiveComposition M k` is dominated by the
-independent product `(indepPrefix P k, indepPrefix Q k)`. -/
-theorem IsDominatingPair.adaptiveComposition.{u} {Adj : D → D → Prop} {M : List R → D → PMF R}
-    {Ω : ℕ → Type u} {P Q : (i : ℕ) → PMF (Ω i)} {k : ℕ}
+independent product `(piFin fun i : Fin k => P i, piFin fun i : Fin k => Q i)`. -/
+theorem IsDominatingPair.adaptiveComposition {Adj : D → D → Prop} {M : List R → D → PMF R}
+    {Ω : ℕ → Type*} {P Q : (i : ℕ) → PMF (Ω i)} {k : ℕ}
     (hdom : ∀ history : List R, history.length < k →
       IsDominatingPair Adj (M history) (P history.length) (Q history.length)) :
-    IsDominatingPair Adj (Privacy.adaptiveComposition M k) (indepPrefix P k) (indepPrefix Q k) := by
+    IsDominatingPair Adj (Privacy.adaptiveComposition M k)
+      (piFin fun i : Fin k => P i) (piFin fun i : Fin k => Q i) := by
   induction k with
   | zero =>
     intro x y _ c
-    rw [adaptiveComposition_zero, adaptiveComposition_zero]
-    change hockeyStick c (PMF.pure ([] : List R)) (PMF.pure ([] : List R)) ≤
-      hockeyStick c (PMF.pure (PUnit.unit : PUnit.{u + 1})) (PMF.pure (PUnit.unit : PUnit.{u + 1}))
+    rw [adaptiveComposition_zero, adaptiveComposition_zero, piFin, piFin]
     simp only [hockeyStick_def, PMF.pure_apply]
     rw [tsum_eq_single ([] : List R) (fun l hl => by simp [hl]),
-      tsum_eq_single (PUnit.unit : PUnit.{u + 1}) (fun u hu => by
-        cases u
-        exact absurd rfl hu)]
+      tsum_eq_single (fun i : Fin 0 => i.elim0) (fun u hu => by
+        exact absurd (Subsingleton.elim u _) hu)]
     simp
   | succ k ih =>
     have hprev := ih fun history hl => hdom history (Nat.lt_succ_of_lt hl)
@@ -810,7 +858,8 @@ theorem IsDominatingPair.adaptiveComposition.{u} {Adj : D → D → Prop} {M : L
     have hstep : HockeyStickDominates
         ((Privacy.adaptiveComposition M k x).bind fun history => (M history x).map (history, ·))
         ((Privacy.adaptiveComposition M k y).bind fun history => (M history y).map (history, ·))
-        (indepCoupling (indepPrefix P k) (P k)) (indepCoupling (indepPrefix Q k) (Q k)) := by
+        (indepCoupling (piFin fun i : Fin k => P i) (P k))
+        (indepCoupling (piFin fun i : Fin k => Q i) (Q k)) := by
       refine (hprev hxy).bind_pair fun history hsupp => ?_
       have hlen : history.length = k :=
         length_of_mem_support_adaptiveComposition M k x hsupp
@@ -824,22 +873,28 @@ theorem IsDominatingPair.adaptiveComposition.{u} {Adj : D → D → Prop} {M : L
       rw [adaptiveComposition_succ_eq_map]
       simp only [monad_bind_eq_bind, monad_pure_eq_pure, PMF.map]
       rfl
-    rwa [hEq x, hEq y] at hmap
+    rw [hEq x, hEq y] at hmap
+    refine hmap.trans ?_
+    rw [hockeyStickDominates_iff_pldDelta_le]
+    intro ε
+    rw [piFin_succ_eq_map_snoc (fun i : Fin (k + 1) => P i),
+      piFin_succ_eq_map_snoc (fun i : Fin (k + 1) => Q i), privacyLossDist_map_equiv]
+    exact le_rfl
 
 /-- **Adaptive `k`-fold composition privacy via PLD convolution**
 [ZhuDongWang2022, Theorem 10; DoroshenkoGhaziKamathKumarManurangsi2022, §2.5]:
 if each adaptive round `i < k` is dominated by `(P i, Q i)`, then `adaptiveComposition M k` is
 `(ε, δ)`-differentially private whenever the `k`-fold PLD convolution evaluates to at most `δ` at
 `ε`. -/
-theorem differentiallyPrivate_adaptiveComposition_of_dominating.{u} {Adj : D → D → Prop}
-    {M : List R → D → PMF R} {Ω : ℕ → Type u} {P Q : (i : ℕ) → PMF (Ω i)} {k : ℕ}
+theorem differentiallyPrivate_adaptiveComposition_of_dominating {Adj : D → D → Prop}
+    {M : List R → D → PMF R} {Ω : ℕ → Type*} {P Q : (i : ℕ) → PMF (Ω i)} {k : ℕ}
     (hdom : ∀ history : List R, history.length < k →
       IsDominatingPair Adj (M history) (P history.length) (Q history.length))
     {ε : ℝ} {δ : ℝ≥0∞}
     (hδ : pldDelta (pldConvRange (fun i => privacyLossDist (P i) (Q i)) k) ε ≤ δ) :
     DifferentiallyPrivate Adj (adaptiveComposition M k) ε δ :=
   (IsDominatingPair.adaptiveComposition hdom).differentiallyPrivate
-    (by rwa [privacyLossDist_indepPrefix])
+    (by rwa [privacyLossDist_piFin])
 
 /-- Homogeneous specialization: if every adaptive round `history` with `history.length < k` is
 dominated by the same pair `(P, Q)`, then `adaptiveComposition M k` is `(ε, δ)`-DP whenever
@@ -978,24 +1033,6 @@ theorem pldDelta_le_ceilGrid (μ : PMF (WithTop ℝ)) (Δ ε : ℝ) :
     (by simpa only [PMF.map_id] using
       stochasticallyDominates_map_of_le_map μ (f := id) (le_ceilGrid Δ)) ε
 
-/-- **`k`-fold convolved optimistic discretization lower bound**
-[KoskelaJalkoPredigerHonkela2021, Corollary B.2]. -/
-theorem pldDelta_pldPow_floorGrid_le (μ : PMF (WithTop ℝ)) (Δ : ℝ) (k : ℕ) (ε : ℝ) :
-    pldDelta (pldPow (μ.map (floorGrid Δ)) k) ε ≤ pldDelta (pldPow μ k) ε :=
-  pldDelta_le_of_stochasticallyDominates
-    (stochasticallyDominates_pldPow
-      (by simpa only [PMF.map_id] using
-        stochasticallyDominates_map_of_le_map μ (g := id) (floorGrid_le Δ)) k) ε
-
-/-- **`k`-fold convolved pessimistic discretization upper bound**
-[KoskelaJalkoPredigerHonkela2021, Corollary B.2]. -/
-theorem pldDelta_le_pldPow_ceilGrid (μ : PMF (WithTop ℝ)) (Δ : ℝ) (k : ℕ) (ε : ℝ) :
-    pldDelta (pldPow μ k) ε ≤ pldDelta (pldPow (μ.map (ceilGrid Δ)) k) ε :=
-  pldDelta_le_of_stochasticallyDominates
-    (stochasticallyDominates_pldPow
-      (by simpa only [PMF.map_id] using
-        stochasticallyDominates_map_of_le_map μ (f := id) (le_ceilGrid Δ)) k) ε
-
 /-- Heterogeneous `k`-fold convolved optimistic discretization lower bound. -/
 theorem pldDelta_pldConvRange_floorGrid_le (μ : ℕ → PMF (WithTop ℝ)) (Δ : ℝ) (k : ℕ) (ε : ℝ) :
     pldDelta (pldConvRange (fun i => (μ i).map (floorGrid Δ)) k) ε ≤
@@ -1013,6 +1050,18 @@ theorem pldDelta_pldConvRange_le_ceilGrid (μ : ℕ → PMF (WithTop ℝ)) (Δ :
     (stochasticallyDominates_pldConvRange fun i _ => by
       simpa only [PMF.map_id] using
         stochasticallyDominates_map_of_le_map (μ i) (f := id) (le_ceilGrid Δ)) ε
+
+/-- **`k`-fold convolved optimistic discretization lower bound**
+[KoskelaJalkoPredigerHonkela2021, Corollary B.2]. -/
+theorem pldDelta_pldPow_floorGrid_le (μ : PMF (WithTop ℝ)) (Δ : ℝ) (k : ℕ) (ε : ℝ) :
+    pldDelta (pldPow (μ.map (floorGrid Δ)) k) ε ≤ pldDelta (pldPow μ k) ε :=
+  pldDelta_pldConvRange_floorGrid_le (fun _ => μ) Δ k ε
+
+/-- **`k`-fold convolved pessimistic discretization upper bound**
+[KoskelaJalkoPredigerHonkela2021, Corollary B.2]. -/
+theorem pldDelta_le_pldPow_ceilGrid (μ : PMF (WithTop ℝ)) (Δ : ℝ) (k : ℕ) (ε : ℝ) :
+    pldDelta (pldPow μ k) ε ≤ pldDelta (pldPow (μ.map (ceilGrid Δ)) k) ε :=
+  pldDelta_pldConvRange_le_ceilGrid (fun _ => μ) Δ k ε
 
 /-- **Quantitative grid-width upper bound under `k`-fold convolution**: for `0 ≤ Δ`, rounding
 upward to step size `Δ` before `k`-fold self-convolution inflates `pldDelta` at `ε` by at most
@@ -1047,9 +1096,9 @@ dominated by `(P i, Q i)` and each per-round PLD is rounded upward by any map `f
 convolution of the rounded PLDs certifies `(ε, δ)`-DP for `adaptiveComposition M k`
 [ZhuDongWang2022, Theorem 10; DoroshenkoGhaziKamathKumarManurangsi2022, §2.5;
 KoskelaJalkoPredigerHonkela2021, Lemma 6 & Corollary B.2]. -/
-theorem differentiallyPrivate_adaptiveComposition_of_pessimistic.{u} {D R : Type*}
+theorem differentiallyPrivate_adaptiveComposition_of_pessimistic {D R : Type*}
     {Adj : D → D → Prop} {M : List R → D → PMF R}
-    {Ω : ℕ → Type u} {P Q : (i : ℕ) → PMF (Ω i)} {k : ℕ}
+    {Ω : ℕ → Type*} {P Q : (i : ℕ) → PMF (Ω i)} {k : ℕ}
     (hdom : ∀ history : List R, history.length < k →
       IsDominatingPair Adj (M history) (P history.length) (Q history.length))
     (f : ℕ → WithTop ℝ → WithTop ℝ) (hf : ∀ i < k, ∀ s, s ≤ f i s)
