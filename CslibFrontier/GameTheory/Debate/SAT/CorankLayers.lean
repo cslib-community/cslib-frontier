@@ -18,11 +18,11 @@ import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.MatrixRank
 
 The bottom class of the corank partition consists of graphs with invertible matrices.
 The estimate `balanced_count_le` compares the whole balanced family with that class.
-The paper's proof of (E1) uses this comparison with its configuration count
+The paper uses this comparison in the last step of its proof of (E1)
 [HeckettCostaWaldchen2026, Appendix A.7, p. 40].
 
-Reversing marked switches injects the gains from one layer into the losses from the
-next. The bounds on successive layer sizes give the factor 792/125, the paper's 6.336.
+Reversing a marked switch that lowers corank from `k + 1` to `k` gives one that raises corank from
+`k`, injectively. The bounds on successive layer sizes give the factor 792/125, the paper's 6.336.
 
 ## Main results
 
