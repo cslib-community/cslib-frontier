@@ -344,6 +344,13 @@ combinations that witness a violated row. The inactive gadgets stay free. -/
 public def traceCNF (H : I → Finset J) (b : ℕ) : CNF (Bit I b) :=
   ((candidates H b).filter (Available H ∅)).toList.map deny
 
+/-- Every clause of `traceCNF` denies an available forbidden term. -/
+public theorem mem_traceCNF {c : Clause (Bit I b)} (hc : c ∈ traceCNF H b) :
+    ∃ T, Available H ∅ T ∧ c = deny T := by
+  classical
+  obtain ⟨T, ht, rfl⟩ := List.mem_map.mp hc
+  exact ⟨T, (mem_filter.mp (mem_toList.mp ht)).2, rfl⟩
+
 /-- Each row uses at most three blocks of one selector, one address and
 one data value. Repeated terms may be dropped. -/
 public theorem traceCNF_bounds (hc : Cubic H) (b : ℕ) :
