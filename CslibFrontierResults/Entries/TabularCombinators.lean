@@ -37,8 +37,15 @@ register_result "opendp-tabular-fallible-combinators" where
     Cslib.Privacy.stochasticRound_apply_floor_add_one,
     Cslib.Privacy.stochasticRound_support_subset
   ]
-  review := .recorded
-  reviewNote := "Pending separate-context non-author 6-point primary-source audit on final commit."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point audit by \
+    tholop-source-opendp-tabular-combinators at commit \
+    bd2bdc143b779bc4dad55d8230a44d13471f6414 (meaning hash 15662b4155589b2f; not human \
+    review): 6/6 SOURCE PASS for library-original entry (original := true, sources := []), \
+    verifying all opened metric-cast, fallible, coupling, stochastic-rounding, and tabular \
+    definitions, all 11 registered theorems and 3 corollaries, standard-3 axioms \
+    [propext, Classical.choice, Quot.sound], scope disclosures, and all 4 inline concrete \
+    non-vacuous witnesses."
   scope := "Library-original Lean formalization extending Cslib.Privacy.Combinators with four \
     OpenDP-style components over exact discrete PMF laws and exact ℤ/ℝ arithmetic: (1) dataset \
     and numeric metric-cast bridges (DataMetric.comap, changeOneHistogramMetric, \
