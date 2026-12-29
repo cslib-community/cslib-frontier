@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.OneAddRpow
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.FinSucc
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
@@ -644,12 +645,6 @@ private theorem lpNorm_sq_le_sum_pow_mul_fourierCoeff_sq_fin {p c₀ c₁ : ℝ}
         (expect_le_expect fun y _ => hpt y) (by positivity)).trans
         (expect_add_rpow_le (by linarith) (fun _ => by positivity) (fun _ => by positivity))
     obtain ⟨hfc0, hfc1⟩ := fourierCoeff_cons_split f
-    have hnot0 : (univ.filter fun T : Finset (Fin (n + 1)) => (0 : Fin (n + 1)) ∉ T) =
-        univ.image (Finset.map (Fin.succEmb n)) := by
-      ext T
-      simp only [mem_filter, mem_univ, true_and, mem_image]
-      exact ⟨fun h0 => ⟨T.preimage Fin.succ (Fin.succ_injective n).injOn,
-        Finset.ext (Fin.cases (by simp [h0]) fun _ => by simp)⟩, fun ⟨_, h⟩ => h ▸ by simp⟩
     refine (hnorm.trans (add_le_add
       (mul_le_mul_of_nonneg_left (lpNorm_sq_le_sum_pow_mul_fourierCoeff_sq_fin hp hc₀ hc₁ h1 n g₀)
         hc₀)
@@ -659,7 +654,8 @@ private theorem lpNorm_sq_le_sum_pow_mul_fourierCoeff_sq_fin {p c₀ c₁ : ℝ}
     rw [← sum_filter_add_sum_filter_not univ
       (fun T : Finset (Fin (n + 1)) => (0 : Fin (n + 1)) ∉ T)]
     simp_rw [not_not]
-    rw [sum_filter_mem_eq_sum_filter_notMem (0 : Fin (n + 1)), hnot0,
+    rw [sum_filter_mem_eq_sum_filter_notMem (0 : Fin (n + 1)),
+      Cslib.ForMathlib.Finset.filter_notMem_zero_eq_image_map_succEmb n,
       sum_image (fun _ _ _ _ h => map_injective _ h),
       sum_image (fun _ _ _ _ h => map_injective _ h), mul_sum, mul_sum]
     congr 1 <;> refine sum_congr rfl fun S _ => ?_

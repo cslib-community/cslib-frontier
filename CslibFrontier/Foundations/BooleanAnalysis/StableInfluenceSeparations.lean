@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.SpectralLp
 import CslibFrontier.Foundations.BooleanAnalysis.SpectrumObstructions
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.FinSucc
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -104,6 +105,12 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Fact 6.8: Expected stable influence of a random Boolean function -/
 
+/-- The subsets of `ι` avoiding `i` are the subsets of `univ.erase i`. -/
+private theorem filter_notMem_eq_powerset_erase (i : ι) :
+    (univ.filter fun T : Finset ι => i ∉ T) = (univ.erase i).powerset := by
+  ext T
+  simp only [mem_filter, mem_univ, true_and, mem_powerset, subset_erase, subset_univ]
+
 /-- **Expected stable influence of a random Boolean function**
 [O'Donnell, Fact 6.8][ODonnell2014]: for a uniformly random Boolean function
 `f : (ι → Bool) → Bool`, any coordinate `i : ι`, and any `δ ≠ 2` (in particular `δ ∈ [0, 1]`),
@@ -118,11 +125,9 @@ theorem expect_stableInfluence_signVal {δ : ℝ} (hδ : δ ≠ 2) (i : ι) :
       (∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T) * (1 / (2 : ℝ) ^ Fintype.card ι) := by
     rw [← sum_mul, sum_filter_mem_eq_sum_filter_notMem i]
     congr 1
-    have hfilt : (univ.filter fun T : Finset ι => i ∉ T) = (univ.erase i).powerset := by
-      ext T
-      simp only [mem_filter, mem_univ, true_and, mem_powerset, subset_erase, subset_univ]
     rw [sum_congr rfl fun T hT => by
-      rw [card_insert_of_notMem (mem_filter.mp hT).right, Nat.add_sub_cancel], hfilt]
+      rw [card_insert_of_notMem (mem_filter.mp hT).right, Nat.add_sub_cancel],
+      filter_notMem_eq_powerset_erase i]
   rw [hbij]
   have hpow : ∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T = (2 - δ) ^ (Fintype.card ι - 1) := by
     have hprod := prod_one_add (s := univ.erase i) (f := fun _ : ι => (1 - δ))
@@ -275,13 +280,8 @@ theorem exists_isFourierRegular_two_pow_neg_not_influence_le {m : ℕ} (hm : 0 <
           fourierCoeff (fun z => signVal (f z)) S ^ 2 = (1 / (2 : ℝ) ^ m) ^ 2 := fun S => by
         rw [← sq_abs, abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits]
       simp_rw [hterm]
-      rw [sum_filter_mem_eq_sum_filter_notMem i0]
-      have hfilt : (univ.filter fun T : Finset (Fin (m + m)) => i0 ∉ T) =
-          (univ.erase i0).powerset := by
-        ext T
-        simp only [mem_filter, mem_univ, true_and, mem_powerset, subset_erase, subset_univ]
-      rw [hfilt, sum_const, nsmul_eq_mul, card_powerset, card_erase_of_mem (mem_univ i0),
-        card_univ, Fintype.card_fin]
+      rw [sum_filter_mem_eq_sum_filter_notMem i0, filter_notMem_eq_powerset_erase i0, sum_const,
+        nsmul_eq_mul, card_powerset, card_erase_of_mem (mem_univ i0), card_univ, Fintype.card_fin]
       have hpow2 : (2 : ℝ) ^ (m + m) = (2 : ℝ) ^ (m + m - 1) * 2 := by
         rw [← pow_succ, show m + m - 1 + 1 = m + m by omega]
       rw [Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow, ← pow_mul, mul_two, hpow2]
@@ -436,14 +436,9 @@ theorem stableInfluence_zero_xor_majority (m : ℕ) (δ : ℝ) :
         (fun x : Fin (2 * m + 2) → Bool => signVal (x 0 ^^ majority (2 * m + 1) (Fin.tail x))) =
       noiseStability (1 - δ) (fun y => signVal (majority (2 * m + 1) y)) := by
   rw [stableInfluence_eq_sum, noiseStability_eq_sum,
-    sum_filter_mem_eq_sum_filter_notMem (0 : Fin (2 * m + 2))]
-  have hnot0 : (univ.filter fun T : Finset (Fin (2 * m + 2)) => (0 : Fin (2 * m + 2)) ∉ T) =
-      univ.image (Finset.map (Fin.succEmb (2 * m + 1))) := by
-    ext T
-    simp only [mem_filter, mem_univ, true_and, mem_image]
-    exact ⟨fun h0 => ⟨T.preimage Fin.succ (Fin.succ_injective _).injOn,
-      Finset.ext (Fin.cases (by simp [h0]) fun _ => by simp)⟩, fun ⟨_, h⟩ => h ▸ by simp⟩
-  rw [hnot0, sum_image (fun _ _ _ _ h => map_injective _ h)]
+    sum_filter_mem_eq_sum_filter_notMem (0 : Fin (2 * m + 2)),
+    Cslib.ForMathlib.Finset.filter_notMem_zero_eq_image_map_succEmb (2 * m + 1),
+    sum_image (fun _ _ _ _ h => map_injective _ h)]
   refine sum_congr rfl fun T _ => ?_
   have hpre : (insert (0 : Fin (2 * m + 2)) (T.map (Fin.succEmb (2 * m + 1)))).preimage
       Fin.succ (Fin.succ_injective (2 * m + 1)).injOn = T := by
