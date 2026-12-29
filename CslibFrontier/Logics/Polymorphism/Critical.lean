@@ -103,6 +103,29 @@ related iff replacing coordinate `i` by `a` or `b` preserves membership in `R` f
   A.IsSubalg R ∧ R ≠ Set.univ ∧ ∀ S T : Set α, A.IsSubalg S → A.IsSubalg T → R = S ∩ T →
     R = S ∨ R = T
 
+/-- If a meet-irreducible subalgebra `R` of `A` equals the intersection of finitely many
+subalgebras `F k` (`k ∈ s`), then `R = F k` for some `k ∈ s`. -/
+theorem IsMeetIrredSubalg.exists_mem_finset_eq {sig : AlgSig.{w}} {α : Type u} {κ : Type*}
+    {A : IdemAlg sig α} {R : Set α} (hR : A.IsMeetIrredSubalg R)
+    (s : Finset κ) (F : κ → Set α) (hF : ∀ k ∈ s, A.IsSubalg (F k))
+    (heq : ∀ x : α, x ∈ R ↔ ∀ k ∈ s, x ∈ F k) :
+    ∃ k ∈ s, R = F k := by
+  let _ := A.toStructure
+  let RSub : sig.toLanguage.Substructure α := ⟨R, fun {n} => hR.1 n⟩
+  have hirr : InfIrred RSub :=
+    ⟨fun hmax => hR.2.1 (Set.Subset.antisymm (Set.subset_univ _) (hmax le_top)),
+      fun S T hST => (hR.2.2 S T (fun _ => S.fun_mem) (fun _ => T.fun_mem)
+        (congrArg SetLike.coe hST).symm).imp (SetLike.ext'_iff.mpr ·.symm)
+        (SetLike.ext'_iff.mpr ·.symm)⟩
+  let FSub (k : {k // k ∈ s}) : sig.toLanguage.Substructure α :=
+    ⟨F k.val, fun {n} => hF k.val k.property n⟩
+  obtain ⟨⟨k, hks⟩, _, hRk⟩ := hirr.finset_inf_eq (s := s.attach) (f := FSub) <|
+    SetLike.ext fun x => by
+      simp only [Finset.inf_eq_iInf, FirstOrder.Language.Substructure.mem_iInf, Finset.mem_attach,
+        true_implies, Subtype.forall]
+      exact (heq x).symm
+  exact ⟨k, hks, (congrArg SetLike.coe hRk).symm⟩
+
 /-- An indexed relation `R ⊆ ∀ i, α i` is critical for a family `A` of idempotent algebras if it
 is subdirect, meet-irreducible as a subalgebra of `IdemAlg.pi A`, and has no universal coordinate
 relation `conAt R i` (every coordinate is essential). -/

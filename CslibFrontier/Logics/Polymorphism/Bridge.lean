@@ -131,6 +131,104 @@ structure IsCongBridge {sig : AlgSig.{w}} {α : Type u} {β : Type v}
   /-- `δ` contains at least one entry with `(a₁, a₂) ∉ σ₁`. -/
   nontrivial : ∃ a₁ a₂ b₁ b₂, ((a₁, a₂), (b₁, b₂)) ∈ δ ∧ (a₁, a₂) ∉ σ₁
 
+/-- Along surjective homomorphisms `f₁ : A → C₁` and `f₂ : B → C₂` with kernels `σ₁` and `σ₂`,
+a relation `δ` pulling back `δ'` is a `(σ₁, σ₂)`-congruence bridge iff `δ'` is an
+equality-congruence bridge between `C₁` and `C₂`. -/
+theorem IsCongBridge.iff_of_ker {sig : AlgSig.{w}} {α β γ₁ γ₂ : Type*}
+    {A : IdemAlg sig α} {B : IdemAlg sig β}
+    {C₁ : IdemAlg sig γ₁} {C₂ : IdemAlg sig γ₂}
+    {σ₁ : SetRel α α} {σ₂ : SetRel β β}
+    (f₁ : α → γ₁) (f₂ : β → γ₂)
+    (hf₁_hom : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f₁ (A.op g x) = C₁.op g (f₁ ∘ x))
+    (hf₂_hom : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → β),
+      f₂ (B.op g x) = C₂.op g (f₂ ∘ x))
+    (hf₁_surj : Function.Surjective f₁) (hf₂_surj : Function.Surjective f₂)
+    (hf₁_ker : ∀ a₁ a₂ : α, f₁ a₁ = f₁ a₂ ↔ (a₁, a₂) ∈ σ₁)
+    (hf₂_ker : ∀ b₁ b₂ : β, f₂ b₁ = f₂ b₂ ↔ (b₁, b₂) ∈ σ₂)
+    {δ : SetRel (α × α) (β × β)} {δ' : SetRel (γ₁ × γ₁) (γ₂ × γ₂)}
+    (hiff : ∀ a₁ a₂ b₁ b₂, ((a₁, a₂), (b₁, b₂)) ∈ δ ↔ ((f₁ a₁, f₁ a₂), (f₂ b₁, f₂ b₂)) ∈ δ') :
+    IsCongBridge A B σ₁ σ₂ δ ↔ IsCongBridge C₁ C₂ SetRel.id SetRel.id δ' := by
+  have hrep {P : γ₁ → γ₁ → γ₂ → γ₂ → Prop}
+      (h : ∀ a₁ a₂ b₁ b₂, P (f₁ a₁) (f₁ a₂) (f₂ b₁) (f₂ b₂)) (c₁ c₂ d₁ d₂) : P c₁ c₂ d₁ d₂ :=
+    let ⟨_, h1⟩ := hf₁_surj c₁
+    let ⟨_, h2⟩ := hf₁_surj c₂
+    let ⟨_, h3⟩ := hf₂_surj d₁
+    let ⟨_, h4⟩ := hf₂_surj d₂
+    h1 ▸ h2 ▸ h3 ▸ h4 ▸ h _ _ _ _
+  refine ⟨fun hδ =>
+      { isSubalg := fun n g x hx => by
+          choose a₁ ha₁ using fun k => hf₁_surj (x k).1.1
+          choose a₂ ha₂ using fun k => hf₁_surj (x k).1.2
+          choose b₁ hb₁ using fun k => hf₂_surj (x k).2.1
+          choose b₂ hb₂ using fun k => hf₂_surj (x k).2.2
+          have hsub := hδ.isSubalg n g (fun k => ((a₁ k, a₂ k), (b₁ k, b₂ k))) fun k =>
+            (hiff _ _ _ _).mpr <| by simpa only [ha₁, ha₂, hb₁, hb₂] using hx k
+          simpa only [prod_op, Function.comp_def, hf₁_hom, hf₂_hom, ha₁, ha₂, hb₁, hb₂] using
+            (hiff _ _ _ _).mp hsub
+        saturated := fun _ _ _ _ _ _ _ _ h h1 h2 h3 h4 =>
+          SetRel.mem_id.mp h1 ▸ SetRel.mem_id.mp h2 ▸
+            SetRel.mem_id.mp h3 ▸ SetRel.mem_id.mp h4 ▸ h
+        mem_iff := hrep fun a₁ a₂ b₁ b₂ h => SetRel.mem_id.trans <| (hf₁_ker a₁ a₂).trans <|
+          (hδ.mem_iff a₁ a₂ b₁ b₂ ((hiff a₁ a₂ b₁ b₂).mpr h)).trans <|
+            (hf₂_ker b₁ b₂).symm.trans SetRel.mem_id.symm
+        diag_left := fun c => let ⟨a, ha⟩ := hf₁_surj c
+          let ⟨b, hb⟩ := hδ.diag_left a
+          ⟨f₂ b, ha ▸ (hiff a a b b).mp hb⟩
+        diag_right := fun d => let ⟨b, hb⟩ := hf₂_surj d
+          let ⟨a, ha⟩ := hδ.diag_right b
+          ⟨f₁ a, hb ▸ (hiff a a b b).mp ha⟩
+        swap := hrep fun a₁ a₂ b₁ b₂ h =>
+          (hiff a₂ a₁ b₂ b₁).mp (hδ.swap a₁ a₂ b₁ b₂ ((hiff a₁ a₂ b₁ b₂).mpr h))
+        nontrivial := let ⟨a₁, a₂, b₁, b₂, hmem, hnot⟩ := hδ.nontrivial
+          ⟨f₁ a₁, f₁ a₂, f₂ b₁, f₂ b₂, (hiff _ _ _ _).mp hmem,
+            fun heq => hnot ((hf₁_ker a₁ a₂).mp (SetRel.mem_id.mp heq))⟩ },
+    fun hδ' =>
+      { isSubalg := fun n g x hx => (hiff _ _ _ _).mpr <| by
+          simpa only [prod_op, Function.comp_def, hf₁_hom, hf₂_hom] using
+            hδ'.isSubalg n g (fun k => ((f₁ (x k).1.1, f₁ (x k).1.2),
+              (f₂ (x k).2.1, f₂ (x k).2.2))) fun k => (hiff _ _ _ _).mp (hx k)
+        saturated := fun _ _ _ _ _ _ _ _ h h1 h2 h3 h4 => (hiff _ _ _ _).mpr <|
+          (hf₁_ker _ _).mpr h1 ▸ (hf₁_ker _ _).mpr h2 ▸
+            (hf₂_ker _ _).mpr h3 ▸ (hf₂_ker _ _).mpr h4 ▸ (hiff _ _ _ _).mp h
+        mem_iff := fun a₁ a₂ b₁ b₂ h => (hf₁_ker a₁ a₂).symm.trans <| SetRel.mem_id.symm.trans <|
+          (hδ'.mem_iff _ _ _ _ ((hiff a₁ a₂ b₁ b₂).mp h)).trans <|
+            SetRel.mem_id.trans (hf₂_ker b₁ b₂)
+        diag_left := fun a => let ⟨d, hd⟩ := hδ'.diag_left (f₁ a)
+          let ⟨b, hb⟩ := hf₂_surj d
+          ⟨b, (hiff a a b b).mpr (hb.symm ▸ hd)⟩
+        diag_right := fun b => let ⟨c, hc⟩ := hδ'.diag_right (f₂ b)
+          let ⟨a, ha⟩ := hf₁_surj c
+          ⟨a, (hiff a a b b).mpr (ha.symm ▸ hc)⟩
+        swap := fun a₁ a₂ b₁ b₂ h =>
+          (hiff a₂ a₁ b₂ b₁).mpr (hδ'.swap _ _ _ _ ((hiff a₁ a₂ b₁ b₂).mp h))
+        nontrivial := let ⟨c₁, c₂, d₁, d₂, hmem, hnot⟩ := hδ'.nontrivial
+          let ⟨a₁, h1⟩ := hf₁_surj c₁
+          let ⟨a₂, h2⟩ := hf₁_surj c₂
+          let ⟨b₁, h3⟩ := hf₂_surj d₁
+          let ⟨b₂, h4⟩ := hf₂_surj d₂
+          ⟨a₁, a₂, b₁, b₂, (hiff _ _ _ _).mpr (h1.symm ▸ h2.symm ▸ h3.symm ▸ h4.symm ▸ hmem),
+            fun h => hnot (SetRel.mem_id.mpr (h1.symm.trans (((hf₁_ker a₁ a₂).mpr h).trans h2)))⟩ }⟩
+
+/-- Pulling back `δ'` along the canonical quotient maps of two congruences `σ₁` and `σ₂` preserves
+and reflects `IsCongBridge` relative to `SetRel.id`. -/
+theorem IsCongBridge.iff_quot {sig : AlgSig.{w}} {α β : Type*}
+    {A : IdemAlg sig α} {B : IdemAlg sig β}
+    {σ₁ : SetRel α α} {σ₂ : SetRel β β}
+    (hσ₁ : A.IsCong σ₁) (hσ₂ : B.IsCong σ₂)
+    {δ : SetRel (α × α) (β × β)}
+    {δ' : SetRel (Quotient hσ₁.setoid × Quotient hσ₁.setoid)
+      (Quotient hσ₂.setoid × Quotient hσ₂.setoid)}
+    (hiff : ∀ a₁ a₂ b₁ b₂, ((a₁, a₂), (b₁, b₂)) ∈ δ ↔
+      ((Quotient.mk hσ₁.setoid a₁, Quotient.mk hσ₁.setoid a₂),
+       (Quotient.mk hσ₂.setoid b₁, Quotient.mk hσ₂.setoid b₂)) ∈ δ') :
+    IsCongBridge A B σ₁ σ₂ δ ↔ IsCongBridge hσ₁.quotAlg hσ₂.quotAlg SetRel.id SetRel.id δ' :=
+  IsCongBridge.iff_of_ker (C₁ := hσ₁.quotAlg) (C₂ := hσ₂.quotAlg)
+    (Quotient.mk hσ₁.setoid) (Quotient.mk hσ₂.setoid)
+    (fun g x => (hσ₁.quotAlg_op_mk g x).symm) (fun g x => (hσ₂.quotAlg_op_mk g x).symm)
+    Quotient.mk_surjective Quotient.mk_surjective
+    (fun _ _ => Quotient.eq) (fun _ _ => Quotient.eq) hiff
+
 /-- The 4-ary bridge induced on coordinates `i` and `j` of an indexed relation `R ⊆ ∀ k, α k`:
 `((a₁, a₂), (b₁, b₂))` belongs to `criticalBridge R i j` when some tuple `t` extends to `R` with
 `(i ↦ a₁, j ↦ b₁)` and with `(i ↦ a₂, j ↦ b₂)`. -/
@@ -673,30 +771,23 @@ theorem isCriticalRel_primeLinear_quot_hyperplane
         simpa only [Set.mem_ofPred_eq, show φ t₀ - (d + φ t₀) + φ t₀ = -d + φ t₀ by abel] using
           hmaltsev ⟨t₀, ht₀R, rfl⟩ hd ⟨t₀, ht₀R, rfl⟩ }
   obtain ⟨s, hs⟩ := Cslib.ForMathlib.ZMod.addSubgroup_zmod_prime_eq_inter_dot_zero hq W
-  let _ : (wnuSig m).toLanguage.Structure (∀ i, α i) := (IdemAlg.pi A).toStructure
-  let H (c : ι → ZMod q) : (wnuSig m).toLanguage.Substructure (∀ i, α i) :=
-    ⟨{t | ∑ i : ι, c i * φ t i = ∑ i : ι, c i * φ t₀ i}, fun {n} ⟨hn⟩ x hx => by
+  let H (c : ι → ZMod q) : Set (∀ i, α i) :=
+    {t | ∑ i : ι, c i * φ t i = ∑ i : ι, c i * φ t₀ i}
+  obtain ⟨c, _, hRc⟩ := hR.2.1.exists_mem_finset_eq s H
+    (fun c _ n ⟨hn⟩ x hx => by
       subst n
-      dsimp only [Set.mem_ofPred_eq, φ] at hx ⊢
-      simp only [funMap_toStructure, pi_op, ← (hσ _).quotAlg_op_mk,
+      dsimp only [H, Set.mem_ofPred_eq, φ] at hx ⊢
+      simp only [pi_op, ← (hσ _).quotAlg_op_mk,
         show PLift.up rfl = wnuOp m from rfl, he, Finset.mul_sum]
       rw [Finset.sum_comm]
       simp only [hx, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hm1,
-        one_mul]⟩
-  let RSub : (wnuSig m).toLanguage.Substructure (∀ i, α i) := ⟨R, fun {n} => hR.2.1.1 n⟩
-  have hH_mem c t : t ∈ H c ↔ ∑ i : ι, c i * φ t i = ∑ i : ι, c i * φ t₀ i := Iff.rfl
-  have hR_irr : InfIrred RSub :=
-    ⟨fun hmax => hR.2.1.2.1 (Set.Subset.antisymm (Set.subset_univ _) (hmax le_top)),
-      fun S T hST => (hR.2.1.2.2 S T (fun _ => S.fun_mem) (fun _ => T.fun_mem)
-        (congrArg SetLike.coe hST).symm).imp (SetLike.ext'_iff.mpr ·.symm)
-        (SetLike.ext'_iff.mpr ·.symm)⟩
-  have hReq : s.inf H = RSub := SetLike.ext fun t => by
-    have htR : t ∈ RSub ↔ φ t - φ t₀ ∈ W :=
-      (hmem_R' t).trans (congrArg (· ∈ R') (sub_add_cancel (φ t) (φ t₀)).symm).to_iff
-    simp only [Finset.inf_eq_iInf, FirstOrder.Language.Substructure.mem_iInf, htR, hs,
-      hH_mem, Pi.sub_apply, mul_sub, Finset.sum_sub_distrib, sub_eq_zero]
-  obtain ⟨c, _, hRc⟩ := hR_irr.finset_inf_eq hReq
-  have hRc_mem t : t ∈ R ↔ _ := (SetLike.ext_iff.mp hRc t).symm.trans (hH_mem c t)
+        one_mul])
+    fun t => by
+      have htR : t ∈ R ↔ φ t - φ t₀ ∈ W :=
+        (hmem_R' t).trans (congrArg (· ∈ R') (sub_add_cancel (φ t) (φ t₀)).symm).to_iff
+      simp only [htR, hs, H, Set.mem_ofPred_eq, Pi.sub_apply, mul_sub, Finset.sum_sub_distrib,
+        sub_eq_zero]
+  have hRc_mem t : t ∈ R ↔ ∑ i : ι, c i * φ t i = ∑ i : ι, c i * φ t₀ i := Set.ext_iff.mp hRc t
   refine ⟨c, ∑ i : ι, c i * φ t₀ i, fun i hci => hR.2.2 i <| Set.eq_univ_of_forall fun ⟨_, _⟩ t =>
     ?_, hRc_mem⟩
   have hsum (u : α i) : ∑ j : ι, c j * φ (Function.update t i u) j = ∑ j : ι, c j * φ t j :=
@@ -970,8 +1061,7 @@ private example :
     rcases (by decide : ∀ x y : ZMod 4, 2 * (x - y) = 0 → x = y ∨ x = y + 2) u v huv with rfl | rfl
     · exact hθ.1.refl u
     · simpa only [sub_zero, add_zero, add_comm] using hmal h20 (hθ.1.refl 0) (hθ.1.refl v)
-  refine ⟨⟨⟨⟨fun _ => rfl, Eq.symm, Eq.trans⟩,
-      fun _ f _ hx => congrArg (A.op f) (funext hx)⟩,
+  refine ⟨⟨isCong_id A,
       fun hU => (by decide : (0 : ZMod 4) ≠ 1) (Set.eq_univ_iff_forall.mp hU (0, 1)),
       fun θ₁ θ₂ h1 h2 heq => by_contra fun hne => hid_lt.2 <| heq.symm ▸ Set.subset_inter
         (hcover θ₁ h1 (lt_of_le_of_ne (heq ▸ Set.inter_subset_left) fun h => hne (Or.inl h)))
