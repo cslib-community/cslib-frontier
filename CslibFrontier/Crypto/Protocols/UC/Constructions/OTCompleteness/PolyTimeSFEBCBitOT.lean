@@ -34,51 +34,53 @@ and local bidirectional 1-out-of-2 bit OT `fot Bool`.
 
 In `Cslib.Crypto.Protocols.UC`:
 
-* `eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one`: exact `ProbComp.eval`
-  equality against `fsfePolyTime n wIn wOut F` for every `n ≤ 1` (including `n = 0` and `n = 1`,
-  where `pairCount n = 0`), arbitrary circuit family `C` computing the padded output bits of `F`,
-  arbitrary (possibly unbounded) adversary `A` and environment `Z`, corruption set `Cset`, `κ`, and
-  auxiliary input `z`.
-* `advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_exact`: call-independent
-  bound `authGMWOfBitOTBaseErr n (gmwCircuitFamilyCap n wIn wOut C) κ` for every `n : ℕ` when `Cset`
-  is downward closed.
-* `advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_empty_or_univ`:
-  call-independent committed-AND soundness bound
-  `pairCount n * (mulExtCap (authGMWPairCap (gmwCircuitFamilyCap n wIn wOut C)) κ * 2⁻¹ ^ κ)` for
-  every `n : ℕ` when `Cset = ∅ ∨ Cset = Finset.univ`.
 * `exists_maliciousGMWOfBCBitOT_emulatesOn_fsfePolyTime_of_syncBarrier`: for fixed `n ≥ 1`
   (`[NeZero n]`), compiles any deterministic polynomial-time `F` with unary-computable `wIn`,
-  `wOut` to a uniform circuit family `C` computing the padded output bits of `F` such that
-  `maliciousGMWCircuitFamilyProtocolOfBCBitOT n wIn wOut C` and
-  `maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C` are uniform strict PPT, the error
-  `authGMWOfBCBitOTErr` at `gmwCircuitFamilyCap` and `maliciousGMWCircuitFamilyComposeCalls` is
-  negligible at every polynomially bounded call schedule, `dummyAdversary` admits a direct
-  `Computational.Witness` into `Computational.Profile.execCut` of `fsfePolyTime n wIn wOut F`
-  (reusing `witness_fsfeCircuitFamily_fsfePolyTime`), the protocol emulates
-  `fsfePolyTime n wIn wOut F` over every control port in both the uncapped
-  `maliciousGMWCircuitFamilyOfBCBitOTSource` and the execution-capped
-  `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource`, every eligible adversary satisfies the
-  external-call-indexed `Computational.ConcreteWitness` bound into both the uncapped
-  `maliciousGMWCircuitFamilyCallTarget` and the `Computational.Profile.execCut` call-indexed target
-  of `fsfePolyTime n wIn wOut F`, and both untruncated executions have uniform strict-PPT output
-  laws for every strict-PPT `AdversaryRequestCostBounded` adversary, every static corruption set,
-  and every strict-PPT `HasPolyRequestCost` environment (dropping `SteadyAdversaryAdmissible` and
-  any call bound).
+  `wOut` to a uniform circuit family `C` computing the output bits of `F` (padded/truncated to
+  `n * wOut κ`) such that `maliciousGMWCircuitFamilyProtocolOfBCBitOT n wIn wOut C` and
+  `maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C`:
+  - are uniform strict PPT;
+  - have negligible error `authGMWOfBCBitOTErr` at `gmwCircuitFamilyCap` and
+    `maliciousGMWCircuitFamilyComposeCalls` at every polynomially bounded call schedule;
+  - admit a direct `dummyAdversary` `Computational.Witness` into `Computational.Profile.execCut`
+    of `fsfePolyTime n wIn wOut F` (reusing `witness_fsfeCircuitFamily_fsfePolyTime`);
+  - emulate `fsfePolyTime n wIn wOut F` over every control port in both the uncapped
+    `maliciousGMWCircuitFamilyOfBCBitOTSource` and the execution-capped
+    `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource` (`Computational.EmulatesOn` existentially
+    quantifies the simulator; the `dummyAdversary` witness above and the `ConcreteWitness` bound
+    below pin `D` and `compSim D A`);
+  - satisfy, for every eligible adversary, the external-call-indexed
+    `Computational.ConcreteWitness` bound into both the uncapped
+    `maliciousGMWCircuitFamilyCallTarget` and the `Computational.Profile.execCut` call-indexed
+    target of `fsfePolyTime n wIn wOut F`; and
+  - have uniform strict-PPT untruncated real and ideal output laws for every strict-PPT
+    `AdversaryRequestCostBounded` adversary, every static corruption set, and every strict-PPT
+    `HasPolyRequestCost` environment (dropping `SteadyAdversaryAdmissible` and any call bound).
+
+No separate pointwise wrapper theorems are exported from this module; `n ≤ 1` exactness and
+call-free bounds for `fsfePolyTime` follow directly by composing
+`eval_exec_fsfeCircuitFamily_eq_fsfePolyTime` with the corresponding theorems in
+`MaliciousGMWCircuitFamilyOfBCBitOT`.
 
 ## Inline boundary witnesses
 
 Private examples at the end of the module verify:
 
-* `n = 0` exactness via `eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one`;
-* `n = 1` exactness and vanishing of the empty-or-univ bound (`pairCount 1 = 0`);
+* `n = 0` exactness by composing `eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_eq_of_le_one` with
+  `eval_exec_fsfeCircuitFamily_eq_fsfePolyTime`;
+* `n = 1` exactness and vanishing of the call-free `empty_or_univ` bound (`pairCount 1 = 0`) by
+  composing `advantage_maliciousGMWCircuitFamilyOfBCBitOT_compSim_le_of_empty_or_univ` with
+  `eval_exec_fsfeCircuitFamily_eq_fsfePolyTime`;
 * closed non-vacuity of `exists_maliciousGMWOfBCBitOT_emulatesOn_fsfePolyTime_of_syncBarrier` at
-  `n = 2` on the identity function, exercising both the non-downward-closed corruption set `{1}`
-  and the empty-or-univ bound at `∅`; and
+  `n = 2` on the identity function, exercising the call-indexed `ConcreteWitness` bound on the
+  non-downward-closed corruption set `{1}`, `execCut` emulation, and the call-free `empty_or_univ`
+  bound at `∅`; and
 * an echo-doubling separation on `dynEchoBitsPort` separating
   `maliciousGMWCircuitFamilyOfBCBitOTSource` (which admits `(dynDoublingAdv, dynFeedbackEnv)` at
   `Cset = ∅`) from `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource` and
-  `Computational.Profile.execCut` of `fsfePolyTime` (which reject both the real adversary and
-  `compSim D dynDoublingAdv`).
+  `Computational.Profile.execCut` of `fsfePolyTime` (which reject `dynFeedbackEnv` against both
+  `dynDoublingAdv` and `compSim D dynDoublingAdv`, even though `dynDoublingAdv` itself remains
+  eligible in `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource`).
 
 ## Model boundary
 
@@ -92,7 +94,8 @@ synchronous barriers, local broadcast, and unrestricted emulation are not resolv
 * **Deterministic functions and fixed `n` (`#1212`, `#5285`).** `F` is deterministic, and `n` is a
   fixed constant rather than a function of `κ`. Uniform strict-PPT certificates, profiles, and
   emulation require `[NeZero n]` (at `n = 0`, no total `WordPort` exists on the empty party port).
-  The pointwise bounds and `n ≤ 1` exactness hold for every `n : ℕ` (including `n = 0`).
+  The underlying `MaliciousGMWCircuitFamilyOfBCBitOT` pointwise bounds and `n ≤ 1` exactness hold
+  for every `n : ℕ` (including `n = 0`).
 * **Synchronous barriers (`#1212`).** Neither shared broadcast transcript remains, and no
   commitment or multiplication-OT hybrid remains, but monolithic synchronous
   `AuthGMWNetQ.finalizeWire` (direct `i ∈ Cset` branching and implicit input-owner relay),
@@ -116,11 +119,13 @@ synchronous barriers, local broadcast, and unrestricted emulation are not resolv
   by `q` over the sampler's support. The execution-capped asymptotic source profile instead requires
   `HasPolyRequestCost` (bounding total request cost over all reply sequences) with no separate
   call-bound clause; at non-downward-closed corruption sets, the uncapped and execution-capped
-  source profiles are incomparable (as illustrated by the inline echo-doubling witness). The closed
-  untruncated real and ideal strict-PPT output laws drop `SteadyAdversaryAdmissible` and any call
-  bound, requiring only `Adversary.IsPPT`, `AdversaryRequestCostBounded`, `Environment.IsPPT`, and
-  `HasPolyRequestCost`. `Computational.Close` quantifies over uniform strict-PPT auxiliary-input
-  samplers rather than non-uniform advice.
+  source profiles are incomparable (the inline echo-doubling witness at `Cset = ∅` shows one
+  direction of separation: `maliciousGMWCircuitFamilyOfBCBitOTSource` admits a pair rejected by
+  `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource` and `Computational.Profile.execCut`).
+  The closed untruncated real and ideal strict-PPT output laws drop `SteadyAdversaryAdmissible` and
+  any call bound, requiring only `Adversary.IsPPT`, `AdversaryRequestCostBounded`,
+  `Environment.IsPPT`, and `HasPolyRequestCost`. `Computational.Close` quantifies over uniform
+  strict-PPT auxiliary-input samplers rather than non-uniform advice.
 
 ## Why execution equality suffices
 
@@ -157,77 +162,6 @@ open scoped NNReal
 
 variable {wIn wOut : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
 
-/-! ### Pointwise bounds and `n ≤ 1` exactness -/
-
-/-- Intermediate synchronous-barrier step toward `#1212` (two separate local `fMultiBCWord`
-instances and local bidirectional `fot Bool`; static corruption, pull-based word-port model, not ITM
-UC [Canetti2020]): for `n ≤ 1` (`n = 0` or `n = 1`, where `pairCount n = 0`) and any circuit family
-`C` computing the padded output bits of `F`, simulation of any (possibly unbounded) adversary `A` by
-`compSim (maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C) A` against
-`fsfePolyTime n wIn wOut F` is exact (`ProbComp.eval` equality) with no computability premise. -/
-theorem eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one {n : ℕ}
-    (hn : n ≤ 1) (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hC : ∀ κ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ AuthGMWOfBCBitOTRealQ n) (Unit ⊕ AuthGMWOfBCBitOTRealR n) AdvQ AdvR)
-    (Cset : Finset (Fin n))
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    (exec (maliciousGMWCircuitFamilyProtocolOfBCBitOT n wIn wOut C) A Cset Z κ z).eval =
-      (exec (fsfePolyTime n wIn wOut F).toProtocol
-        (compSim (maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C) A) Cset Z κ z).eval :=
-  (eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_eq_of_le_one hn wIn wOut C A Cset Z κ z).trans
-    (eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Cset Z z)
-
-/-- Intermediate synchronous-barrier step toward `#1212` (same model boundary as
-`eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one`; not ITM UC
-[Canetti2020]): for every `n : ℕ` (including `n = 0`), any circuit family `C` computing the padded
-output bits of `F`, any downward-closed static corruption set `Cset`, and any (possibly unbounded)
-adversary `A` and environment `Z`, the advantage against `fsfePolyTime n wIn wOut F` is at most
-`authGMWOfBitOTBaseErr n (gmwCircuitFamilyCap n wIn wOut C) κ`, with no call bound. -/
-theorem advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_exact {n : ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hC : ∀ κ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ AuthGMWOfBCBitOTRealQ n) (Unit ⊕ AuthGMWOfBCBitOTRealR n) AdvQ AdvR)
-    {Cset : Finset (Fin n)} (hdown : ∀ i j : Fin n, i < j → j ∈ Cset → i ∈ Cset)
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    advantage (maliciousGMWCircuitFamilyProtocolOfBCBitOT n wIn wOut C)
-        (fsfePolyTime n wIn wOut F).toProtocol A
-        (compSim (maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C) A) Cset Z κ z ≤
-      authGMWOfBitOTBaseErr n (gmwCircuitFamilyCap n wIn wOut C) κ := by
-  rw [advantage, ← eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Cset Z z, ← advantage]
-  exact advantage_maliciousGMWCircuitFamilyOfBCBitOT_compSim_le_of_exact
-    n wIn wOut C A hdown Z κ z
-
-/-- Intermediate synchronous-barrier step toward `#1212` (same model boundary as
-`eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one`; not ITM UC
-[Canetti2020]): for every `n : ℕ` (including `n = 0`), any circuit family `C` computing the padded
-output bits of `F`, any static corruption set satisfying `Cset = ∅ ∨ Cset = Finset.univ`, and any
-(possibly unbounded) adversary `A` and environment `Z`, only the `pairCount n` committed-AND
-soundness terms remain, with no call bound. Exact simulation is not claimed for `n ≥ 2`. -/
-theorem advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_empty_or_univ
-    {n : ℕ} (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hC : ∀ κ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ AuthGMWOfBCBitOTRealQ n) (Unit ⊕ AuthGMWOfBCBitOTRealR n) AdvQ AdvR)
-    {Cset : Finset (Fin n)} (hcor : Cset = ∅ ∨ Cset = Finset.univ)
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    advantage (maliciousGMWCircuitFamilyProtocolOfBCBitOT n wIn wOut C)
-        (fsfePolyTime n wIn wOut F).toProtocol A
-        (compSim (maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C) A) Cset Z κ z ≤
-      (pairCount n : ℝ≥0) *
-        ((mulExtCap (authGMWPairCap (gmwCircuitFamilyCap n wIn wOut C)) κ : ℝ≥0) *
-          (2 : ℝ≥0)⁻¹ ^ κ) := by
-  rw [advantage, ← eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Cset Z z, ← advantage]
-  exact advantage_maliciousGMWCircuitFamilyOfBCBitOT_compSim_le_of_empty_or_univ
-    n wIn wOut C A hcor Z κ z
-
 /-! ### Uniform emulation for deterministic polynomial-time functions -/
 
 /-- **Explicit broadcast and bit-OT `n`-party step toward `#1212`, `#5285`, and `#10521`** under the
@@ -238,9 +172,11 @@ no `fAuthGMWWord`, shared broadcast transcript, `fMultiHComWord`, `fHComMulWord`
 `fHCom2Word`, or `fMulOTWord`; fixed `n ≥ 1`, threshold-free static corruption,
 `SteadyAdversaryAdmissible` adversaries `#5293` for the emulation and concrete-witness profiles,
 external-call bounds when `Cset` is not downward closed in the uncapped and call-indexed profiles,
-and `HasPolyRequestCost` `#10521` with no separate call-bound clause for
-`Computational.Profile.execCut`; neither `Computational.Realizes`, `Computational.BoundedEmulation`,
-a point-to-point-channel or OT-only realization, nor ITM UC [Canetti2020]; synchronous barriers,
+and `HasPolyRequestCost` `#10521` with no separate call-bound clause in
+`maliciousGMWCircuitFamilyOfBCBitOTExecCutSource` (whereas
+`maliciousGMWCircuitFamilyOfBCBitOTExecCutCallSource` enforces a `q` call bound when `Cset` is not
+downward closed); neither `Computational.Realizes`, `Computational.BoundedEmulation`, a
+point-to-point-channel or OT-only realization, nor ITM UC [Canetti2020]; synchronous barriers,
 local broadcast, and unrestricted emulation are not resolved here).
 
 For every fixed `n ≥ 1` and deterministic polynomial-time `F` with unary-computable widths `wIn`,
@@ -248,14 +184,17 @@ For every fixed `n ≥ 1` and deterministic polynomial-time `F` with unary-compu
 `maliciousGMWCircuitFamilyProtocolOfBCBitOT n wIn wOut C` and
 `maliciousGMWCircuitFamilySimOfBCBitOT n wIn wOut C`:
 
-1. compute the padded output bits of `F` with uniform polynomial-time circuit codes;
+1. compute the output bits of `F` (padded/truncated to `n * wOut κ`) with uniform polynomial-time
+   circuit codes;
 2. are uniform strict PPT;
 3. have negligible error `authGMWOfBCBitOTErr` at `gmwCircuitFamilyCap` and
    `maliciousGMWCircuitFamilyComposeCalls` for every polynomially bounded call schedule;
 4. admit a direct `dummyAdversary` `Computational.Witness` into `Computational.Profile.execCut` of
    `fsfePolyTime n wIn wOut F`;
 5. emulate `fsfePolyTime n wIn wOut F` over every control port in both
-   `maliciousGMWCircuitFamilyOfBCBitOTSource` and `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource`;
+   `maliciousGMWCircuitFamilyOfBCBitOTSource` and `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource`
+   (`Computational.EmulatesOn` existentially quantifies the simulator; items 4 and 6 pin `D` and
+   `compSim D A`);
 6. meet, for every eligible adversary `A`, the external-call-indexed
    `Computational.ConcreteWitness` bound of item 3 with simulator `compSim D A` into both the
    uncapped `maliciousGMWCircuitFamilyCallTarget` and the `Computational.Profile.execCut`
@@ -360,8 +299,9 @@ private example {AdvQ AdvR : Type}
   obtain ⟨C, -, hC, -⟩ := exists_circuitFamily_eval_exec_eq_fsfePolyTime 0
     (wIn := fun _ => 1) (wOut := fun _ => 1) (F := Prod.snd)
     (.const 1) (.const 1) (ComputableInPolyTime.snd encUnary encBits)
-  exact ⟨C, eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one
-    (Nat.zero_le 1) C hC A Cset Z κ z⟩
+  exact ⟨C, (eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_eq_of_le_one (Nat.zero_le 1)
+    (fun _ => 1) (fun _ => 1) C A Cset Z κ z).trans
+    (eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Cset Z z)⟩
 
 -- Exactness and vanishing `empty_or_univ` bound at `n = 1` (`pairCount 1 = 0`).
 private example {AdvQ AdvR : Type}
@@ -382,25 +322,33 @@ private example {AdvQ AdvR : Type}
   obtain ⟨C, -, hC, -⟩ := exists_circuitFamily_eval_exec_eq_fsfePolyTime 1
     (wIn := fun _ => 1) (wOut := fun _ => 1) (F := Prod.snd)
     (.const 1) (.const 1) (ComputableInPolyTime.snd encUnary encBits)
-  have hle := advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_empty_or_univ
-    C hC A (.inr rfl) Z κ z
+  have hle := advantage_maliciousGMWCircuitFamilyOfBCBitOT_compSim_le_of_empty_or_univ
+    1 (fun _ => 1) (fun _ => 1) C A (.inr rfl) Z κ z
   have hpc : pairCount 1 = 0 := by decide
-  rw [hpc, Nat.cast_zero, zero_mul] at hle
-  exact ⟨C, eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one
-    le_rfl C hC A Finset.univ Z κ z, hle⟩
+  rw [hpc, Nat.cast_zero, zero_mul, advantage,
+    eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Finset.univ Z z, ← advantage] at hle
+  exact ⟨C, (eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_eq_of_le_one le_rfl
+    (fun _ => 1) (fun _ => 1) C A Finset.univ Z κ z).trans
+    (eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Finset.univ Z z), hle⟩
 
--- Non-vacuity at `n = 2`: non-downward-closed `{1}` and `empty_or_univ` bound at `∅`.
+-- Non-vacuity at `n = 2`: call-indexed witness on non-downward-closed `{1}`, `execCut`
+-- emulation, and the `empty_or_univ` bound at `∅`.
 private example :
     ∃ C : (κ : ℕ) → Circuit Boolean.signature (2 * 1) (2 * 1),
       let π := maliciousGMWCircuitFamilyProtocolOfBCBitOT 2 (fun _ => 1) (fun _ => 1) C
       let D := maliciousGMWCircuitFamilySimOfBCBitOT 2 (fun _ => 1) (fun _ => 1) C
       let ideal := (fsfePolyTime 2 (fun _ => 1) (fun _ => 1) Prod.snd).toProtocol
       let net := maliciousGMWCircuitFamilyOfBCBitOTRealNetPort 2
+      let err := fun κ q =>
+        authGMWOfBCBitOTErr 2 (gmwCircuitFamilyCap 2 (fun _ => 1) (fun _ => 1) C)
+          κ (maliciousGMWCircuitFamilyComposeCalls 2 (fun _ => 1) (fun _ => 1) C κ q)
       (¬ ∀ i j : Fin 2, i < j → j ∈ ({1} : Finset (Fin 2)) → i ∈ ({1} : Finset (Fin 2))) ∧
       Computational.EmulatesOn (sfeFamilyPartyPort 2) net
         (maliciousGMWCircuitFamilyOfBCBitOTExecCutSource 2 net)
         (Computational.Profile.execCut (sfeFamilyPartyPort 2) (sfeBackPort 2) net ideal)
         π ideal ∧
+      (∀ Z κ q z, ProbOracleComp.IsQueryBounded (Z κ z) q →
+        advantage π ideal (dummyAdversary 2 _ _) D {1} Z κ z ≤ err κ q) ∧
       ∀ Z κ z, advantage π ideal (dummyAdversary 2 _ _) D ∅ Z κ z ≤
         (pairCount 2 : ℝ≥0) *
           ((mulExtCap (authGMWPairCap (gmwCircuitFamilyCap 2 (fun _ => 1) (fun _ => 1) C)) κ : ℝ≥0)
@@ -409,10 +357,21 @@ private example :
     exists_maliciousGMWOfBCBitOT_emulatesOn_fsfePolyTime_of_syncBarrier 2
       (wIn := fun _ => 1) (wOut := fun _ => 1) (F := Prod.snd)
       (.const 1) (.const 1) (ComputableInPolyTime.snd encUnary encBits)
-  refine ⟨C, by decide, (hctl _).2.1, fun Z κ z => ?_⟩
-  have hle := advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_empty_or_univ
-    C hC (dummyAdversary 2 _ _) (.inl rfl) Z κ z
-  rwa [advantage, exec_compSim, absorbAdversary_dummy, ← advantage] at hle
+  have hw := (hctl _).2.2.1 (dummyAdversary 2 _ _)
+    (maliciousGMWCircuitFamilyOfBCBitOTSource_eligible_dummy 2)
+  refine ⟨C, by decide, (hctl _).2.1, fun Z κ q z hq => ?_, fun Z κ z => ?_⟩
+  · have hb := hw.bound κ q {1} Z (fun _ => pure z) (.inr fun z' hz' => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hz'
+      subst hz'
+      rwa [absorbAdversary_dummy])
+    rw [advantage]
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind, exec_compSim,
+      absorbAdversary_dummy] at hb
+    exact hb
+  · have hle := advantage_maliciousGMWCircuitFamilyOfBCBitOT_dummy_le_of_empty_or_univ
+      2 (fun _ => 1) (fun _ => 1) C (.inl rfl) Z κ z
+    rwa [advantage, eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ ∅ Z z,
+      ← advantage] at hle
 
 -- Echo-doubling separation at `n = 2`, `Cset = ∅`: the uncapped source admits `(A, Z)`, while
 -- both `maliciousGMWCircuitFamilyOfBCBitOTExecCutSource` and `Profile.execCut` of `fsfePolyTime`

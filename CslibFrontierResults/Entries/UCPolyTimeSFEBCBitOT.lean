@@ -13,17 +13,14 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.PolyTimeSF
 # Collected results: polynomial-time secure evaluation over explicit broadcast and bit OT
 -/
 
-open Cslib.Crypto.Protocols.UC in
 register_result "uc-polytime-sfe-bc-bitot" where
-  title := "Uniform polynomial-time multiparty SFE over explicit broadcast and bit OT"
+  title := "Synchronous-barrier intermediate step: uniform deterministic static-corruption \
+    SFE emulation over local broadcast and bit OT (profile-restricted)"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    eval_exec_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_eq_of_le_one,
-    advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_exact,
-    advantage_maliciousGMWCircuitFamilyOfBCBitOT_fsfePolyTime_compSim_le_of_empty_or_univ,
-    exists_maliciousGMWOfBCBitOT_emulatesOn_fsfePolyTime_of_syncBarrier
+    Cslib.Crypto.Protocols.UC.exists_maliciousGMWOfBCBitOT_emulatesOn_fsfePolyTime_of_syncBarrier
   ]
   review := .recorded
   scope := "Original intermediate library composition (original := true, sources := []). \
@@ -33,14 +30,9 @@ register_result "uc-polytime-sfe-bc-bitot" where
     wIn, wOut allowed to grow with kappa), compiling F once via \
     exists_circuitFamily_eval_exec_eq_fsfePolyTime before choosing the control port, adversary, \
     corruption set, environment, or sampler. \
-    Covers: (1) exact ProbComp.eval equality for n <= 1 (including n = 0 and n = 1, where \
-    pairCount n = 0) with no computability premise; (2) call-independent bound \
-    authGMWOfBitOTBaseErr for all n : Nat when Cset is downward closed; (3) call-independent \
-    committed-AND soundness bound (pairCount n * (mulExtCap (authGMWPairCap ...) kappa * \
-    2^(-kappa))) for all n : Nat when Cset = {} or Cset = Finset.univ (exact simulation is not \
-    claimed for n >= 2); and (4) for fixed n >= 1 ([NeZero n]), uniform polynomial-time circuit \
-    codes and exact padded-output correctness of C, uniform strict PPT for both the protocol and \
-    maliciousGMWCircuitFamilySimOfBCBitOT, negligibility of authGMWOfBCBitOTErr at \
+    For fixed n >= 1 ([NeZero n]), establishes uniform polynomial-time circuit codes and exact \
+    output correctness of C (padded/truncated to n * wOut kappa), uniform strict PPT for both the \
+    protocol and maliciousGMWCircuitFamilySimOfBCBitOT, negligibility of authGMWOfBCBitOTErr at \
     gmwCircuitFamilyCap and maliciousGMWCircuitFamilyComposeCalls under every polynomially \
     bounded call schedule, a direct dummyAdversary Computational.Witness into \
     Computational.Profile.execCut of fsfePolyTime, asymptotic Computational.EmulatesOn in both \
@@ -48,7 +40,26 @@ register_result "uc-polytime-sfe-bc-bitot" where
     external-call-indexed Computational.ConcreteWitness bounds into both the uncapped \
     maliciousGMWCircuitFamilyCallTarget and the Computational.Profile.execCut call-indexed target \
     of fsfePolyTime, and steadiness-free uniform strict-PPT untruncated real and ideal output \
-    laws for AdversaryRequestCostBounded adversaries and HasPolyRequestCost environments. \
+    laws for strict-PPT AdversaryRequestCostBounded adversaries and strict-PPT HasPolyRequestCost \
+    environments. \
+    All four source profiles restrict general adversaries to SteadyAdversaryAdmissible \
+    (dummyAdversary is eligible and receives a direct witness without that premise, whereas the \
+    untruncated output laws are steadiness-free). When Cset is not downward closed, the uncapped \
+    asymptotic source profile maliciousGMWCircuitFamilyOfBCBitOTSource requires a z-uniform \
+    polynomial external-call bound (ProbOracleComp.IsQueryBounded on absorbAdversary Cset A Z, \
+    private coins uncharged), and both call-indexed source profiles \
+    (maliciousGMWCircuitFamilyOfBCBitOTCallSource and \
+    maliciousGMWCircuitFamilyOfBCBitOTExecCutCallSource) enforce a q-bound over the sampler's \
+    support. The execution-capped asymptotic source profile \
+    maliciousGMWCircuitFamilyOfBCBitOTExecCutSource instead requires HasPolyRequestCost (total \
+    request cost over all reply sequences, with no separate call-bound clause). \
+    Computational.Close quantifies over uniform strict-PPT auxiliary-input samplers rather than \
+    non-uniform advice. \
+    (Exact ProbComp.eval equality for n <= 1 and call-free bounds for empty_or_univ corruption \
+    sets follow from MaliciousGMWCircuitFamilyOfBCBitOT and PolyTimeSFE and are exercised inline \
+    as private examples, alongside a call-indexed witness on the non-downward-closed set {1} from \
+    the headline theorem, rather than re-exported as separate theorems; exact simulation is not \
+    claimed for n >= 2.) \
     Model boundary: constant-party, single-session, static-corruption, pull-based, \
     monolithic-state, uniform strict-PPT word-port UC model with zero computational hardness \
     assumptions; retains synchronous AuthGMWNetQ.finalizeWire, Finset.Nonempty-gated \
