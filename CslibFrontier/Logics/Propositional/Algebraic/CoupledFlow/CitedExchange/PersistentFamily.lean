@@ -28,49 +28,22 @@ variable {I J : Type} {w b d t s : ℕ} {H : I → Finset J}
 open Cslib.Communication.Lifting
 variable [Fintype I] {D : Domain I b}
 open Classical in
-theorem exp_bound (h : Survives H d) (hc : Cubic H) (pos : 0 < w)
-    (wide : Majority.bits w ≤ b) (hd : scale w * t ≤ d)
-    (hr : 3 ≤ t) (hn : 4 * t ≤ Fintype.card I) (hb : b + 1 = addrLen (Fintype.card I))
-    (pr : Exchange w (b := b + 1) H ∅ ∅ Set.univ s) :
-    Real.exp (rate w (Fintype.card I) t) ≤ 4 * s := by
-  rcases combined_size h hc pos wide hd hr hn hb pr with sw | alg
-  · refine (exp_rate_le pos (by omega) (by omega)).trans ?_
-    rw [div_pow,div_le_iff₀ (by positivity)]
-    exact_mod_cast sw.trans (Nat.mul_le_mul_right _ (by omega : s ≤ 4 * s))
-  exact (Real.exp_le_exp.mpr (rate_le_loss w _ _)).trans alg
-open Classical in
 theorem common_bound (h : Survives H d) (hc : Cubic H) (np : 0 < Fintype.card I)
     (dn : d ≤ Fintype.card I)
     (upper : Fintype.card I ≤ d * (10 ^ 9 * (Nat.log 2 (Fintype.card I) + 2)))
     (pos : 0 < w) (wide : Majority.bits w < addrLen (Fintype.card I))
     (tree : Exchange w (b := addrLen (Fintype.card I)) H ∅ ∅ Set.univ s) :
     Real.exp (exponent w (Fintype.card I)) ≤ 4 * s := by
-  obtain ⟨r,hr,cap,room⟩ := effective d w
-  have sp : 0 < scale w := by unfold scale; omega
-  have rem : Real.exp (rate w (Fintype.card I) r) ≤ 4 * s := by
-    rcases room with rfl | ⟨large,fit⟩
-    · have spos : 1 ≤ s := by
-        cases tree with
-        | stop done => simp at done
-        | query => omega
-        | clause => omega
-        | parity => omega
-      refine (exp_rate_le pos np np).trans ?_
-      rw [pow_one]
-      have one : (1 : ℝ) ≤ s := by exact_mod_cast spos
-      linarith
-    have room := (scale_min w r).trans fit
-    obtain ⟨k,eq⟩ : ∃ k, addrLen (Fintype.card I) = k + 1 :=
-      ⟨addrLen (Fintype.card I) - 1,by omega⟩
-    rw [eq] at tree
-    exact exp_bound h hc pos (by omega : Majority.bits w ≤ k) fit large
-      (by omega) eq.symm tree
-  refine (Real.exp_le_exp.mpr ?_).trans rem
-  unfold exponent
-  refine rate_lower np (by positivity) ?_
-  have hi := upper.trans (Nat.mul_le_mul_right _ cap)
-  rw [Nat.mul_assoc r,← Nat.mul_assoc (3 * scale w)] at hi
-  exact_mod_cast hi
+  obtain ⟨k,eq⟩ : ∃ k, addrLen (Fintype.card I) = k + 1 :=
+    ⟨addrLen (Fintype.card I) - 1,by omega⟩
+  refine exponent_le_of_tradeoff np dn upper pos ?_ fun _ hr hd hn => ?_
+  · cases tree with
+    | stop done => simp at done
+    | query => omega
+    | clause => omega
+    | parity => omega
+  rw [eq] at tree
+  exact combined_size h hc pos (by omega) hd hr hn eq.symm tree
 
 open Classical in
 /-- Identical trace CNF for all positive w leaving a spare address bit.
@@ -88,19 +61,11 @@ theorem simultaneous (N₀ : ℕ) :
       (∀ Γ P C, LocalCNF H Γ P C φ) ∧
       ∀ w : ℕ, 0 < w → Majority.bits w < b →
         (∃ s, Exchange w (b := b) H ∅ ∅ Set.univ s) ∧
-        ∀ s, Exchange w (b := b) H ∅ ∅ Set.univ s → Real.exp (exponent w N) ≤ 4 * s := by
-  let d := max N₀ 1
-  have dp : 0 < d := by unfold d; omega
-  obtain ⟨I,J,fi,H,card,cub,nc,cg,surv,_⟩ := coupled_flow_barrier d dp
-  have dn : d ≤ Fintype.card I := by omega
-  let b := addrLen (Fintype.card I)
-  obtain ⟨len,width⟩ := traceCNF_bounds cub b
-  refine ⟨I,J,fi,H,(le_max_left _ _).trans dn,cub,nc,cg,?_,len,width,card_bit I b,
-    fun _ _ _ => trace_local,fun w pos wide => ⟨(refutable_iff cub).mpr nc,
-      fun _ tree => common_bound surv.survives cub (dp.trans_le dn) dn (size_bound dp card)
-        pos wide tree⟩⟩
-  rintro ⟨z,hz⟩
-  exact nc ⟨_,(traceCNF_eval cub z).mp hz⟩
+        ∀ s, Exchange w (b := b) H ∅ ∅ Set.univ s → Real.exp (exponent w N) ≤ 4 * s :=
+  simultaneous_of
+    (fun {I _} [Fintype I] H w s => Exchange w (b := addrLen (Fintype.card I)) H ∅ ∅ Set.univ s)
+    (fun w N => Majority.bits w < addrLen N) (fun cub nc _ => (refutable_iff cub).mpr nc)
+    (fun h hc np dn upper pos wide tree => common_bound h hc np dn upper pos wide tree) N₀
 
 open Classical in
 /-- For each fixed positive w the address length condition holds on arbitrarily
@@ -116,18 +81,15 @@ theorem fixed_degree (w : ℕ) (pos : 0 < w) (N₀ : ℕ) :
       φ.length ≤ N * (4 * 2^b)^3 ∧ (∀ c ∈ φ, c.length ≤ 3 * (b + 2)) ∧
       (∀ Γ P C, LocalCNF H Γ P C φ) ∧
       (∃ s, Exchange w (b := b) H ∅ ∅ Set.univ s) ∧
-      ∀ s, Exchange w (b := b) H ∅ ∅ Set.univ s → Real.exp (exponent w N) ≤ 4 * s := by
-  obtain ⟨I,J,fi,H,large,cub,_,_,unsat,len,width,_,ok,all⟩ :=
-    simultaneous (max (max N₀ 2) (2^Majority.bits w))
-  have large' : 2^Majority.bits w ≤ Fintype.card I := (le_max_right _ _).trans large
-  have k := Nat.clog_mono_right 2 large'
-  rw [Nat.clog_pow _ _ (by decide)] at k
-  have n : max N₀ 2 ≤ Fintype.card I := (le_max_left _ _).trans large
-  have np := (le_max_right _ _).trans n
-  have kp : 0 < Majority.bits w := Nat.succ_pos _
-  obtain ⟨lo,hi⟩ := variable_count I (by omega)
-  exact ⟨I,J,fi,H,(le_max_left _ _).trans n,cub,unsat,lo,hi,len,width,ok,
-    all w pos (by unfold addrLen; omega)⟩
+      ∀ s, Exchange w (b := b) H ∅ ∅ Set.univ s → Real.exp (exponent w N) ≤ 4 * s :=
+  fixed_degree_of
+    (fun {I _} [Fintype I] H w s => Exchange w (b := addrLen (Fintype.card I)) H ∅ ∅ Set.univ s)
+    (fun w N => Majority.bits w < addrLen N) (fun cub nc _ => (refutable_iff cub).mpr nc)
+    (fun h hc np dn upper pos wide tree => common_bound h hc np dn upper pos wide tree)
+    (fun w _ h => by
+      have := bits_le_clog h
+      have : 0 < Majority.bits w := Nat.succ_pos _
+      unfold addrLen; omega) w pos N₀
 
 end
 end Cslib.Logic.PL.CoupledFlow.CitedExchange.Persistent

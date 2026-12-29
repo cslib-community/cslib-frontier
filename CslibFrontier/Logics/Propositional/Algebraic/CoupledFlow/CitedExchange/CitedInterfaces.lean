@@ -63,47 +63,13 @@ open Classical in
 theorem earlier_clause (mem : T ∈ Γ) : {z | ¬Holds T z} ∈ Inputs H Γ Q D :=
   .inr ⟨_,.inl ⟨T,.inl mem,rfl⟩,fun _ _ no => not_not.mp no⟩
 
-omit [Fintype I] in
-open Classical in
-private theorem promote_term (T : PiSigma (Bit I b)) :
-    PiSigmaPi.eval (T.map AffineForm.eval) = T.eval := by
-  induction T with
-  | nil => rfl
-  | cons L T ih =>
-    simp only [List.map_cons,PiSigmaPi.eval,List.prod_cons] at ih ⊢
-    rw [ih]
-    rfl
-
 open Classical in
 /-- An affine-product certificate on this same lift has exactly the same cost. -/
 theorem of_affine (pos : 0 < w) {l : ℕ} (π : Fin l → SigmaPiSigma (Bit I b))
     (valid : IsSemanticRefutation (Inputs H Γ Q D) (fun j => {x | (π j).eval x = 0})) :
     Cert w H Γ Q D (productTerms π).ncard := by
-  let up (g : SigmaPiSigma (Bit I b)) : SigmaPiSigmaPi (Bit I b) :=
-    g.map (fun T => T.map AffineForm.eval)
-  have terms : topProductTerms (fun j => up (π j)) = productTerms π := by
-    ext f
-    constructor
-    · rintro ⟨nz,j,T,ht,eq⟩
-      obtain ⟨U,hu,rfl⟩ := List.mem_map.mp ht
-      exact ⟨nz,j,U,hu,(promote_term U).symm.trans eq⟩
-    · rintro ⟨nz,j,U,hu,eq⟩
-      exact ⟨nz,j,_,List.mem_map_of_mem hu,(promote_term U).trans eq⟩
-  rw [← terms]
-  refine .alg _ ?_ ?_
-  · intro j T ht f hf
-    obtain ⟨U,hu,rfl⟩ := List.mem_map.mp ht
-    obtain ⟨L,_,rfl⟩ := List.mem_map.mp hf
-    exact lowDegree_mono (show 1 ≤ w from pos) L.eval_mem_lowDegree
-  · have eq (g : SigmaPiSigma (Bit I b)) : (up g).eval = g.eval := by
-      induction g with
-      | nil => rfl
-      | cons T g ih =>
-        simp only [up,List.map_cons,SigmaPiSigmaPi.eval_cons,promote_term] at ih ⊢
-        rw [ih]
-        simp
-    simp only [Z,eq]
-    exact valid
+  rw [← topProductTerms_promote]
+  exact .alg _ (fun j => degree_promote pos _) (by simpa only [Z,eval_promote] using valid)
 
 open Classical in
 /-- Frontier's DAG-like semantic resolution over parities is admitted at
@@ -112,16 +78,9 @@ theorem of_semantic_xor (pos : 0 < w) {φ : CNF (Bit I b)} {l : ℕ}
     {L : Fin l → ResLin.LinClause (Bit I b) (ZMod 2)}
     (legal : ∀ c ∈ φ, {x | Clause.eval x c = true} ∈ Inputs H Γ Q D)
     (proof : ResLin.IsSemanticXorRefutation φ L) :
-    ∃ t ≤ l, Cert w H Γ Q D t := by
-  let π : Fin l → SigmaPiSigma (Bit I b) := fun i => ([(L i).toPiSigma] : SigmaPiSigma (Bit I b))
-  refine ⟨_,proof.isSemanticRefutation_toPiSigma.2,of_affine pos π ?_⟩
-  have eq (j) : {x | SigmaPiSigma.eval (π j) x = 0} = {x | (L j).Holds x} := by
-    ext x; simp [π,ResLin.LinClause.eval_toPiSigma_eq_zero_iff]
-  simp only [eq]
-  refine ⟨fun j => ?_,proof.2⟩
-  rcases proof.1 j with ⟨c,hc,rfl'⟩ | rest
-  · exact Or.inl (rfl' ▸ legal c hc)
-  exact Or.inr rest
+    ∃ t ≤ l, Cert w H Γ Q D t :=
+  let ⟨le,ref⟩ := semantic_xor_affine legal proof
+  ⟨_,le,of_affine pos _ ref⟩
 
 open Classical in
 /-- Syntactic resolution over parities embeds via Frontier's simulation. -/

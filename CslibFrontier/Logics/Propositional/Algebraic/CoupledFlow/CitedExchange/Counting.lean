@@ -44,10 +44,9 @@ input. -/
 abbrev Counter (H : I → Finset J) (Γ : Set (Term I b)) (D : Domain I b) (s : ℕ) :=
   Conditional.Program (fun x y => Sum.elim x y ∈ D) (Answer H Γ) s
 open Classical in
-private def Rel (e : Fin n ≃ I) (f : Frame F ρ P D t m) (H : I →
-  Finset J) (Γ : Set (Term I (b + 1)))
-    (x : Fin n → Fin 2) (T : Term I (b + 1)) :=
-  Available H Γ T ∧ ∃ u, Holds T (f.apply u) ∧ ∀ i, bit u (e i) = finTwoEquiv (x i)
+private def Rel {O : Type} (e : Fin n ≃ I) (f : Frame F ρ P D t m) (ok : O → Prop)
+    (sat : O → Domain I (b + 1)) (x : Fin n → Fin 2) (o : O) :=
+  ok o ∧ ∃ u, f.apply u ∈ sat o ∧ ∀ i, bit u (e i) = finTwoEquiv (x i)
 open Classical in
 private theorem bound_scope {O : Type} {S : (Fin n → Fin 2) → O → Prop}
     {U : Finset (Fin n)} {x : Fin n → Fin 2} (h : Narrow S t U x) : #U ≤ t := by
@@ -57,21 +56,22 @@ private theorem bound_scope {O : Type} {S : (Fin n → Fin 2) → O → Prop}
 
 open Classical in
 /-- At a binary cover step realize the union of both child scopes.
-At a leaf realize the entire scope of the reported term. -/
-private theorem not_narrow (e : Fin n ≃ I) (f : Frame F ρ P D t m)
-    (st : Stable H F) (hd : 4 * t ≤ d) (prior : Prior H Γ F ρ P t)
+At a leaf realize the extra columns that reject the reported set. -/
+private theorem not_narrow {O : Type} {ok : O → Prop} {sat : O → Domain I (b + 1)}
+    (e : Fin n ≃ I) (f : Frame F ρ P D t m) (st : Stable H F) (hd : 4 * t ≤ d)
+    (loc : ∀ o, ok o → ∃ U : Finset I, #U ≤ t ∧ Rejects F ρ P (sat o) U)
     (p : Fin n → Fin 2) :
-    ¬ Narrow (Rel e f H Γ) (t-1) ∅ p := by
+    ¬ Narrow (Rel e f ok sat) (t-1) ∅ p := by
   have sz := f.small
-  have go {U : Finset (Fin n)} {z : Fin n → Fin 2} (h : Narrow (Rel e f H Γ) (t-1) U z) :
+  have go {U : Finset (Fin n)} {z : Fin n → Fin 2} (h : Narrow (Rel e f ok sat) (t-1) U z) :
       ∀ a : Pattern I d, a ∉ F → ExtendsP f.a a →
         (∀ i ∈ U, e i ∈ a.vars ∧ a.bits (e i) = finTwoEquiv (z i)) → False := by
     induction h with
     | @answer U z _ T sound =>
       intro a ha ext agree
       obtain ⟨av,u,hit,_⟩ := sound z (fun _ _ => rfl)
-      have sm := (prior T av).1 _ hit
-      obtain ⟨x,hx⟩ := realizePattern st ha (f.a.vars ∪ SwitchedIndex.scope T)
+      obtain ⟨W,sm,bad⟩ := loc T av
+      obtain ⟨x,hx⟩ := realizePattern st ha (f.a.vars ∪ W)
         ((card_union_le _ _).trans (by omega))
       have zx (i) (hi : i ∈ U) : finTwoEquiv.symm (x (e i)) = z i :=
         finTwoEquiv.symm_apply_eq.mpr ((hx.1 _ (agree i hi).1).trans (agree i hi).2)
@@ -79,11 +79,10 @@ private theorem not_narrow (e : Fin n ≃ I) (f : Frame F ρ P D t m)
       have out : bit v = x := by
         funext i
         simpa using bits (e.symm i)
-      apply (prior T av).2
-      apply f.clash hv
+      apply bad _ (f.pins v) hv
       have pins : matchesOn f.a x := fun i hi => (hx.1 i (ext.1 hi)).trans (ext.2 i hi)
       rw [f.output _ pins out]
-      exact hx.2.2
+      exact fun _ hc sub => hx.2.2 _ hc (sub.trans (union_subset_union f.sub Subset.rfl))
     | @branch U z _ T q cover child ih =>
       intro a ha ext agree
       let S (i : Fin 2) := (T i).image e
@@ -107,9 +106,13 @@ private theorem not_narrow (e : Fin n ≃ I) (f : Frame F ρ P D t m)
         ⟨sub,fun j hj => (hx.1 _ (ext.1 hj)).trans (ext.2 j hj)⟩ ?_
       exact fun j hj => ⟨incl (mem_image_of_mem e hj),finTwoEquiv.symm_apply_eq.mp (hi j hj)⟩
   exact fun h => go h _ f.safe ⟨Subset.rfl,fun _ _ => rfl⟩ (by simp)
+omit [Fintype I] in
 open Classical in
-private theorem lift_dag (e : Fin n ≃ I) (f : Frame F ρ P D t m) (pr : Counter H Γ D s) :
-    Nonempty (TriangleDag (Cslib.Communication.Lifting.lift (m := 2^m) (Rel e f H Γ)) s) := by
+private theorem lift_dag {O : Type} {ok : O → Prop} {sat : O → Domain I (b + 1)}
+    (e : Fin n ≃ I) (f : Frame F ρ P D t m)
+    (pr : Conditional.Program (fun x y => Sum.elim x y ∈ D)
+      (fun x y o => ok o ∧ Sum.elim x y ∈ sat o) s) :
+    Nonempty (TriangleDag (Cslib.Communication.Lifting.lift (m := 2^m) (Rel e f ok sat)) s) := by
   let X (x : Fin n → Addr m) (i : I) := (f.L i).A (x (e.symm i))
   let Y (y : Fin n → Addr m → Fin 2) (i : I) := (f.L i).B (fun j => finTwoEquiv (y (e.symm i) j))
   let A (x) := left ρ (fun i => if i ∈ f.a.vars then (f.v i).1 else X x i)
@@ -151,11 +154,16 @@ theorem slack (hn : 2 ≤ n) (ht : t ≤ n) (hb : 24 * Nat.clog 2 n ≤ b ∧ b 
     _ = 2^(20+(k+k)) := by rw [pow_add,pow_add]
     _ ≤ 2^b := Nat.pow_le_pow_right (by decide) (by omega)
 open Classical in
-theorem counter_step (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
+/-- A counting certificate whose admissible answers report sets that are rejected on the path
+with at most `t` extra columns has size at least `2 ^ t`. -/
+theorem counter_step_of {O : Type} {ok : O → Prop} {sat : O → Domain I (b + 1)}
+    (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
     (hn : 4 * t ≤ Fintype.card I) (hb : 24 * Nat.clog 2 (Fintype.card I) ≤ m ∧ m ≤ addrLen
       (Fintype.card I))
-    (prior : Prior H Γ F ρ P t) (f : Frame F ρ P D t m)
-    (pr : Counter H Γ D s) : 2^t ≤ s := by
+    (loc : ∀ o, ok o → ∃ U : Finset I, #U ≤ t ∧ Rejects F ρ P (sat o) U)
+    (f : Frame F ρ P D t m)
+    (pr : Conditional.Program (fun x y => Sum.elim x y ∈ D)
+      (fun x y o => ok o ∧ Sum.elim x y ∈ sat o) s) : 2^t ≤ s := by
   let e := (Fintype.equivFin I).symm
   obtain ⟨dag⟩ := lift_dag e f pr
   let n := Fintype.card I
@@ -163,7 +171,7 @@ theorem counter_step (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
   have lt : t ≤ n := by unfold n; omega
   have lower := nonbinary_lifting (by omega : 0 < n) (by positivity : 0 < 2^m)
     (by decide : 0 < 2) (by omega : 0 < t) (fun _ => 0)
-    (not_narrow e f st hd prior _) dag
+    (not_narrow e f st hd loc _) dag
   let R := 72 * 2 * t * (Nat.log 2 (2^m*n) + 1)
   have bound : 4^t * R^t ≤ 2 * s*R^t := by
     rw [← mul_pow]
@@ -174,6 +182,15 @@ theorem counter_step (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
     rw [show (4 : ℕ) = 2*2 by decide,mul_pow]
     exact Nat.mul_le_mul_right _ (Nat.le_self_pow (by omega) _)
   exact Nat.le_of_mul_le_mul_left (step.trans le) (by decide)
+
+open Classical in
+theorem counter_step (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
+    (hn : 4 * t ≤ Fintype.card I) (hb : 24 * Nat.clog 2 (Fintype.card I) ≤ m ∧ m ≤ addrLen
+      (Fintype.card I))
+    (prior : Prior H Γ F ρ P t) (f : Frame F ρ P D t m)
+    (pr : Counter H Γ D s) : 2^t ≤ s :=
+  counter_step_of (ok := Available H Γ) (sat := fun T => {z | Holds T z}) st hd hr hn hb
+    (fun _ av => rejects_of_prior prior av) f pr
 
 end
 end Cslib.Logic.PL.CoupledFlow.CitedExchange.Persistent

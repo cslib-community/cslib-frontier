@@ -93,17 +93,16 @@ theorem regroup (q : Message I b) (e : ↥q) (z : Bit I b → Bool) :
 
 omit [Fintype I] in
 open Classical in
-/-- Every equation in the disjunction keeps its original value, all at
-once, for every setting of the smaller gadgets and every frozen scope. -/
-theorem grids [Finite I] (q : Message I b) (h : fits m q)
-    (ρ : I → Mode) (v : I → Block b) :
-    ∃ L : I → Grid m b, ∀ (a : Pattern I d) (u : I → Block m),
-      place ρ (patch a v (fun i => (L i).run (u i))) ∈ region q ↔ place ρ v ∈ region q := by
+/-- The patched assignment satisfies `q` iff the witness does, once every grid keeps the address
+and data rows of `q` on the blocks that `a` leaves free. -/
+theorem patch_region [Finite I] (q : Message I b) (ρ : I → Mode) (v : I → Block b)
+    {L : I → Grid m b} (a : Pattern I d) (u : I → Block m)
+    (keep : ∀ i, i ∉ a.vars →
+      address q i (ρ i).1 (vector ((BitString.equivFin b).symm ((L i).run (u i)).1)) =
+        address q i (ρ i).1 (vector ((BitString.equivFin b).symm (v i).1)) ∧
+      data q i (ρ i).1 (vector ((L i).run (u i)).2) = data q i (ρ i).1 (vector (v i).2)) :
+    place ρ (patch a v (fun i => (L i).run (u i))) ∈ region q ↔ place ρ v ∈ region q := by
   let := Fintype.ofFinite I
-  choose L keep using fun i =>
-    grid_of_ranks (address q i (ρ i).1) (data q i (ρ i).1)
-    (h i (ρ i).1) (Nat.le_pow_clog (by decide) _) (v i)
-  refine ⟨L,fun a u => ?_⟩
   let y := patch a v (fun i => (L i).run (u i))
   have eq (e : ↥q) : e.val.eval (place ρ y) = e.val.eval (place ρ v) := by
     rw [regroup q e,regroup q e]
@@ -119,13 +118,28 @@ theorem grids [Finite I] (q : Message I b) (h : fits m q)
       unfold y patch
       split
       · rfl
-      · exact congrArg₂ (· + ·) (congrFun (keep i (u i)).1 e) (congrFun (keep i (u i)).2 e)
+      · rename_i h
+        exact congrArg₂ (· + ·) (congrFun (keep i h).1 e) (congrFun (keep i h).2 e)
     simp only [place,Sum.elim_inl,Sum.elim_inr,left,right,ite_eq_right active]
   constructor
   · rintro ⟨e,he,h⟩
     exact ⟨e,he,(eq ⟨e,he⟩).symm.trans h⟩
   · rintro ⟨e,he,h⟩
     exact ⟨e,he,(eq ⟨e,he⟩).trans h⟩
+
+omit [Fintype I] in
+open Classical in
+/-- Every equation in the disjunction keeps its original value, all at
+once, for every setting of the smaller gadgets and every frozen scope. -/
+theorem grids [Finite I] (q : Message I b) (h : fits m q)
+    (ρ : I → Mode) (v : I → Block b) :
+    ∃ L : I → Grid m b, ∀ (a : Pattern I d) (u : I → Block m),
+      place ρ (patch a v (fun i => (L i).run (u i))) ∈ region q ↔ place ρ v ∈ region q := by
+  let := Fintype.ofFinite I
+  choose L keep using fun i =>
+    grid_of_ranks (address q i (ρ i).1) (data q i (ρ i).1)
+    (h i (ρ i).1) (Nat.le_pow_clog (by decide) _) (v i)
+  exact ⟨L,fun a u => patch_region q ρ v a u fun i _ => keep i (u i)⟩
 
 end
 end Cslib.Logic.PL.CoupledFlow.CitedExchange.AffineBank

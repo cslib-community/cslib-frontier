@@ -86,13 +86,6 @@ abbrev Counter (H : I → Finset J) (Γ : Set (Term I b)) (Q : Set (Message I b)
   Conditional.Program (fun x y => Sum.elim x y ∈ D) (Answer H Γ Q) s
 
 open Classical in
-/-- Every hit on this path is already unsafe on the path plus one fixed
-small set of additional columns. The hit itself can involve every raw bit. -/
-def Rejects (F : Set (Pattern I d)) (ρ : I → Mode) (P : Term I b)
-    (R : Domain I b) (U : Finset I) :=
-  ∀ v, Holds P (place ρ v) → place ρ v ∈ R →
-    (∀ a ∈ F, a.vars ⊆ SwitchedIndex.scope P ∪ U → ¬ matchesOn a (bit v)) → False
-open Classical in
 /-- Every message in `Q` satisfies `Rejects` on the path `P` with its false set and at most
 `t` extra columns. -/
 def Kept (F : Set (Pattern I d)) (ρ : I → Mode) (P : Term I b)
@@ -118,12 +111,7 @@ open Classical in
 theorem localized (prior : Prior H Γ F ρ P t) (kept : Kept F ρ P Q t) :
     Localized H Γ Q F ρ P t := by
   rintro R (⟨T,av,rfl⟩|⟨q,hq,rfl⟩)
-  · obtain ⟨short,bad⟩ := prior T av
-    by_cases sm : #(SwitchedIndex.scope T) ≤ t
-    · refine ⟨SwitchedIndex.scope T,sm,fun v hp hit good => bad ⟨v,fun l hl =>
-        (mem_union.mp hl).elim (hp l) (hit l),?_⟩⟩
-      rwa [SwitchedIndex.scope,image_union]
-    exact ⟨∅,by simp,fun v _ hit _ => sm (short v hit)⟩
+  · exact rejects_of_prior prior av
   exact kept q hq
 
 end

@@ -75,31 +75,7 @@ theorem grids_off [Finite I] {q : Message I b} (cap : m ≤ b)
       (room i inside) (Nat.le_pow_clog (by decide) _) (v i)
     exact ⟨G,fun _ => eq⟩
   choose L keep using aux
-  refine ⟨L,fun d a ha u => ?_⟩
-  let y := patch a v (fun i => (L i).run (u i))
-  have eq (e : ↥q) : e.val.eval (place ρ y) = e.val.eval (place ρ v) := by
-    rw [regroup q e,regroup q e]
-    congr 1
-    apply sum_congr rfl
-    intro i _
-    apply congrArg ((e.val.coeff (.inl (i, none)) * bitVal K₂ (ρ i).1) + ·)
-    apply sum_congr rfl
-    intro c _
-    by_cases active : c = (ρ i).1
-    · subst c
-      simp only [place,Sum.elim_inl,Sum.elim_inr,left,right,ite_true]
-      unfold y patch
-      split
-      · rfl
-      · rename_i h
-        have agree := keep i (mt (@ha i) h) (u i)
-        exact congrArg₂ (· + ·) (congrFun agree.1 e) (congrFun agree.2 e)
-    simp only [place,Sum.elim_inl,Sum.elim_inr,left,right,ite_eq_right active]
-  constructor
-  · rintro ⟨e,he,h⟩
-    exact ⟨e,he,(eq ⟨e,he⟩).symm.trans h⟩
-  · rintro ⟨e,he,h⟩
-    exact ⟨e,he,(eq ⟨e,he⟩).trans h⟩
+  exact ⟨L,fun d a ha u => patch_region q ρ v a u fun i h => keep i (mt (@ha i) h) (u i)⟩
 omit [Fintype I] in
 open Classical in
 theorem writable_of_ranks [Finite I] {q : Message I b} (cap : m ≤ b) (h : Ranks m t q) :

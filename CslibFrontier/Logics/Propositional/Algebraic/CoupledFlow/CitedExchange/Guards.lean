@@ -99,6 +99,37 @@ theorem input_cover {φ : Word w I → Bit I b → Bool}
   exact ⟨0, Set.mem_insert _ _,fun x _ => by by_contra miss; exact ok (hit x miss).1⟩
 
 open Classical in
+/-- A term with a nonzero guard holds somewhere, so it is short when every available term that
+holds under the projection is short. -/
+theorem guard_short {φ : Word w I → Bit I b → Bool}
+    (short : ∀ T, Available H Γ T → ∀ z, Holds T (φ z) → #(SwitchedIndex.scope T) ≤ t)
+    (hT : Available H Γ T) (ne : guard φ T ≠ 0) : #(SwitchedIndex.scope T) ≤ t := by
+  by_contra miss
+  apply ne
+  funext x
+  exact ite_eq_right (fun h => miss (short T hT _ h))
+
+open Classical in
+/-- Guards of short available terms have low degree when the projection reads each term only
+through the copies of the blocks it mentions. -/
+theorem exact_low {φ : Word w I → Bit I b → Bool}
+    (short : ∀ T, Available H Γ T → ∀ z, Holds T (φ z) → #(SwitchedIndex.scope T) ≤ t)
+    (same : ∀ (T : Term I b) (z y : Word w I),
+      (∀ i ∈ SwitchedIndex.scope T, ∀ j, z (i, j) = y (i, j)) → Holds T (φ z) → Holds T (φ y)) :
+    ∀ g ∈ Exact H Γ φ, g ∈ lowDegree K₂ (Raw w I) (3 * t * Majority.bits w) := by
+  intro g hg
+  by_cases zero : g = 0
+  · rw [zero]; exact Submodule.zero_mem _
+  obtain ⟨T,hT,rfl⟩ := (Set.mem_insert_iff.mp hg).resolve_left zero
+  refine local_low (U := SwitchedIndex.scope T ×ˢ (univ : Finset (Fin (Majority.bits w)))) ?_ ?_
+  · rw [card_product,card_univ,Fintype.card_fin]
+    exact Nat.mul_le_mul_right _ ((guard_short short hT zero).trans (by omega))
+  intro x y he
+  have s := same T x y (fun i hi j => he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩))
+  have r := same T y x (fun i hi j => (he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩)).symm)
+  exact if_congr ⟨s,r⟩ rfl rfl
+
+open Classical in
 /-- Shortness gives degree. Non-liveness gives legality under all majority sections. -/
 theorem licensed (hb : Majority.bits w ≤ b) (v : I → Block b)
     (sz : #a.vars ≤ 2 * t) (hd : 4 * t ≤ d) (av : a.vars = SwitchedIndex.scope (P ∪ C))
@@ -108,32 +139,15 @@ theorem licensed (hb : Majority.bits w ≤ b) (v : I → Block b)
     (∀ g ∈ G, g ∈ lowDegree K₂ (Raw w I) (3 * t*Majority.bits w)) ∧
     Projects G (Local K₂ H F a) := by
   intro G
-  have loc (T) (hT : Available H Γ T)
-      (ne : guard (ψ hb ρ a v) T ≠ 0) : #(SwitchedIndex.scope T) ≤ t := by
-    by_contra miss
-    apply ne
-    funext x
-    exact ite_eq_right (fun h => miss ((prior T hT).1 _ h))
-  constructor
-  · intro g hg
-    by_cases zero : g = 0
-    · rw [zero]; exact Submodule.zero_mem _
-    obtain ⟨T,hT,rfl⟩ := (Set.mem_insert_iff.mp hg).resolve_left zero
-    refine local_low (U := SwitchedIndex.scope T ×ˢ (univ : Finset (Fin (Majority.bits w)))) ?_ ?_
-    · rw [card_product,card_univ,Fintype.card_fin]
-      exact Nat.mul_le_mul_right _ ((loc T hT zero).trans (by omega))
-    intro x y he
-    have s := ψ_agree (T := T) hb ρ a v (z := x) (y := y)
-      (fun i hi j => he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩))
-    have r := ψ_agree (T := T) hb ρ a v (z := y) (y := x)
-      (fun i hi j => (he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩)).symm)
-    exact if_congr ⟨s,r⟩ rfl rfl
+  have short (T) (hT : Available H Γ T) (z) (h : Holds T (ψ hb ρ a v z)) :=
+    (prior T hT).1 _ h
+  refine ⟨exact_low short fun T _ _ he => ψ_agree (T := T) hb ρ a v he, ?_⟩
   · intro S good R g hg
     by_cases zero : g = 0
     · subst g
       exact ⟨∅,by simp,fun _ _ _ => rfl,fun _ _ => rfl⟩
     obtain ⟨T,hT,rfl⟩ := (Set.mem_insert_iff.mp hg).resolve_left zero
-    have ts := loc T hT zero
+    have ts := guard_short short hT zero
     refine ⟨a.vars ∪ SwitchedIndex.scope T,(card_union_le _ _).trans (by omega),?_,?_⟩
     · intro x y he
       have e (i) (hi : i ∈ SwitchedIndex.scope T) (j) : pick S R x (i, j) = pick S R y (i, j) := by

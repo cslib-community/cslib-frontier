@@ -61,82 +61,35 @@ private theorem freeze_many [Finite I] {m : ℕ} {U : Term I (b + 1)}
 open Classical in
 /-- The bound `24 * ⌈log₂ n⌉` on the block size `2 * w + 1` in the safe-bank results. -/
 def reserve (n : ℕ) := 24 * Nat.clog 2 n
+/-- The reserve sits between the room of the counting estimate and the address length. -/
+theorem reserve_room (N : ℕ) : 24 * Nat.clog 2 N ≤ reserve N ∧ reserve N ≤ addrLen N := by
+  unfold reserve addrLen
+  omega
+
 open Classical in
 private theorem tree_bound (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
     (wide : Majority.bits w ≤ reserve (Fintype.card I)) (hd : scale w * t ≤ d)
     (hr : 3 ≤ t) (hn : 4 * t ≤ Fintype.card I) (hb : b + 1 = addrLen (Fintype.card I))
     (pr : Game (fits (reserve (Fintype.card I))) w H P Γ D s) (cost : Budget w
       (Fintype.card I) t s) :
-    ∃ M : Finset (Term I (b + 1)), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
-      Bank F ρ t P Γ → Protected F ρ P D → ¬ Live F ρ P := by
+    Bounded F t (fun ρ P => Protected F ρ P D) P Γ s := by
   have room := (scale_min w t).trans hd
-  have enough : 24 * Nat.clog 2 (Fintype.card I) ≤ b ∧ b ≤ addrLen (Fintype.card I) := by
-    unfold addrLen at *
-    omega
-  have main : 24 * Nat.clog 2 (Fintype.card I) ≤ reserve (Fintype.card I) ∧
-      reserve (Fintype.card I) ≤ addrLen (Fintype.card I) := by
-    unfold reserve addrLen; omega
+  have enough := addr_room hb
+  have main := reserve_room (Fintype.card I)
   have large : Majority.bits w ≤ b := wide.trans enough.1
   induction pr with
-  | stop h =>
-    exact ⟨∅, by simp, fun _ _ val _ live => (val ∅ h).2 (by simpa using live)⟩
-  | @query P Γ D s u i _ _ il ir =>
-    obtain ⟨L, hl, left⟩ := il (cost.down (by omega))
-    obtain ⟨R, hr', right⟩ := ir (cost.down (by omega))
-    refine ⟨insert P (L ∪ R), (card_insert_le _ _).trans
-      (Nat.add_le_add_right ((card_union_le _ _).trans (Nat.add_le_add hl hr')) _),
-      fun ρ sm v keep live => ?_⟩
-    obtain ⟨z, hit⟩ := branch st (by omega) (by omega) (sm _ (mem_insert_self _ _)) live i
-    cases z
-    · exact left ρ (fun T h => sm _ (mem_insert_of_mem (mem_union_left _ h))) (v.next _)
-        (keep.mono (subset_insert _ _)) hit
-    · exact right ρ (fun T h => sm _ (mem_insert_of_mem (mem_union_right _ h))) (v.next _)
-        (keep.mono (subset_insert _ _)) hit
+  | stop h => exact .stop h
+  | query i _ _ il ir =>
+    exact .query st (by omega) (by omega) (fun _ _ keep => keep.mono (subset_insert _ _)) i
+      (il (cost.down (by omega))) (ir (cost.down (by omega)))
   | @clause P C Γ D k s proof _ ih =>
     obtain ⟨L,hl,first⟩ :=
       Persistent.check (P := P) st hc pos large hd hr hn enough proof (cost.down (by omega))
-    obtain ⟨R,hr',next⟩ := ih (cost.down (by omega))
-    refine ⟨insert P (insert C (L ∪ R)), ?_, fun ρ sm valid keep => ?_⟩
-    · have h₁ := card_insert_le P (insert C (L ∪ R))
-      have h₂ := card_insert_le C (L ∪ R)
-      have h₃ := card_union_le L R
-      omega
-    · have small (T) (h : T ∈ L ∪ R) := sm T (mem_insert_of_mem (mem_insert_of_mem h))
-      have hp := sm P (mem_insert_self _ _)
-      have hC := sm C (mem_insert_of_mem (mem_insert_self _ _))
-      refine next ρ (fun _ h => small _ (mem_union_right _ h))
-        (Set.forall_mem_insert.mpr ⟨⟨hC, fun h => ?_⟩, valid⟩) keep
-      have sp : #(SwitchedIndex.scope P) ≤ t :=
-        (live_sub h subset_union_left).elim (fun w hw => hp w hw.1)
-      have sc : #(SwitchedIndex.scope C) ≤ t :=
-        (live_sub h subset_union_right).elim (fun w hw => hC w hw.1)
-      have sz : #(SwitchedIndex.scope (P ∪ C)) ≤ 2 * t := by
-        rw [SwitchedIndex.scope,image_union]
-        exact (card_union_le (SwitchedIndex.scope P) (SwitchedIndex.scope C)).trans (by omega)
-      obtain ⟨v,hit,good⟩ := h
-      let q : Equation I (b + 1) := ⟨fun _ => false,fun _ _ => ∅,fun _ _ => ∅,0⟩
-      obtain ⟨f⟩ := Persistent.freeze q sz (by omega) subset_union_left keep v hit good
-        (R := onPath (P ∪ C) D) (fun _ h _ => h)
-      exact first ρ (fun _ h => small _ (mem_union_left _ h)) hp valid f
+    exact bounded_clause (by omega) hl first (ih (cost.down (by omega)))
   | @parity P Γ D k s q proof _ ih =>
     obtain ⟨L,hl,first⟩ :=
       Persistent.check (P := P) st hc pos large hd hr hn enough proof (cost.down (by omega))
-    obtain ⟨R,hr',next⟩ := ih (cost.down (by omega))
-    refine ⟨insert P (L ∪ R),?_,fun ρ sm valid keep => ?_⟩
-    · have := card_insert_le P (L ∪ R)
-      have := card_union_le L R
-      omega
-    have small (T) (h : T ∈ L ∪ R) := sm T (mem_insert_of_mem h)
-    have hp := sm P (mem_insert_self _ _)
-    apply next ρ (fun _ h => small _ (mem_union_right _ h)) valid
-    intro v hit good
-    refine ⟨keep v hit good,?_⟩
-    by_contra miss
-    have sz := hp v hit
-    obtain ⟨f⟩ := Persistent.freeze q (show #(SwitchedIndex.scope P) ≤ 2 * t by omega)
-      (by omega) Subset.rfl keep v hit good
-      (R := onPath P D \ q.set) (fun _ h e => ⟨h,mt e.mp miss⟩)
-    exact first ρ (fun _ h => small _ (mem_union_left _ h)) hp valid f
+    exact bounded_parity (by omega) hl q first (ih (cost.down (by omega)))
   | @send P Γ D k s q allow proof _ ih =>
     obtain ⟨L,hl,first⟩ :=
       Persistent.check (P := P) st hc pos wide hd hr hn main proof (cost.down (by omega))
@@ -163,21 +116,10 @@ theorem protected_size (h : Survives H d) (hc : Cubic H) (pos : 0 < w)
     (wide : Majority.bits w ≤ reserve (Fintype.card I)) (hd : scale w * t ≤ d)
     (hr : 3 ≤ t) (hn : 4 * t ≤ Fintype.card I) (hb : b + 1 = addrLen (Fintype.card I))
     (pr : Game (fits (reserve (Fintype.card I))) w (b := b + 1) H ∅ ∅ Set.univ s) :
-    4 ^ t ≤ s * 3 ^ t ∨ Real.exp (loss w * mass w (Fintype.card I) t) ≤ 4 * s := by
-  obtain ⟨F,st,he⟩ := saturated h
-  by_contra! small
-  have cost : s < 2 ^ t := by
-    by_contra! le
-    have ge := Nat.mul_le_mul_right (3 ^ t) le
-    rw [← mul_pow] at ge
-    exact small.1.not_ge ((Nat.pow_le_pow_left (by decide) _).trans ge)
-  obtain ⟨M,hM,fail⟩ := tree_bound st hc pos wide hd hr hn hb pr ⟨cost,small.2⟩
-  obtain ⟨ρ,sm⟩ := switches ∅ (false, false) (by simp [SwitchedIndex.scope]) M
-    ((Nat.mul_le_mul_right _ hM).trans_lt small.1)
-  obtain ⟨x,hx⟩ := realizePattern st he (SwitchedIndex.scope (∅ : Term I (b + 1)))
-    (by simp [SwitchedIndex.scope])
-  exact fail _ sm (by simp [Bank]) (fun _ _ _ => Set.mem_univ _) ⟨plain
-    (b + 1) x,by simp [Holds],hx.2.2⟩
+    4 ^ t ≤ s * 3 ^ t ∨ Real.exp (loss w * mass w (Fintype.card I) t) ≤ 4 * s :=
+  tradeoff_of_root (Inv := fun F ρ P => Protected F ρ P Set.univ) h
+    (fun st cost => tree_bound st hc pos wide hd hr hn hb pr cost)
+    fun _ _ _ _ _ => Set.mem_univ _
 
 end
 end Cslib.Logic.PL.CoupledFlow.CitedExchange.AffineBank

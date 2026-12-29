@@ -62,7 +62,7 @@ theorem free_copy (unsat : ¬ (traceCNF H b).Satisfiable) :
       exact ⟨(eq z).mp hz.2,(CNF.eval_eq_true_iff _ _).mp h⟩
   exact go _ (List.Subset.refl _) _ fun z _ h => unsat ⟨z,h⟩
 open Classical in
-theorem exp_bound (h : Survives H d) (hc : Cubic H) (pos : 0 < w)
+private theorem exp_bound (h : Survives H d) (hc : Cubic H) (pos : 0 < w)
     (wide : Majority.bits w ≤ reserve (Fintype.card I)) (hd : scale w * t ≤ d)
     (hr : 3 ≤ t) (hn : 4 * t ≤ Fintype.card I) (hb : b = addrLen (Fintype.card I))
     (pr : Tree (Permit H (reserve (Fintype.card I)) t) w (b := b) H ∅ ∅ ∅ s) :
@@ -73,12 +73,7 @@ theorem exp_bound (h : Survives H d) (hc : Cubic H) (pos : 0 < w)
     omega
   cases b with
   | zero => omega
-  | succ b =>
-    rcases protected_size h hc pos wide hd hr hn hb pr with sw | alg
-    · refine (exp_rate_le pos (by omega) (by omega)).trans ?_
-      rw [div_pow,div_le_iff₀ (by positivity)]
-      exact_mod_cast sw.trans (Nat.mul_le_mul_right _ (by omega : s ≤ 4 * s))
-    exact (Real.exp_le_exp.mpr (rate_le_loss w _ _)).trans alg
+  | succ b => exact rate_le_of_tradeoff pos hr hn (protected_size h hc pos wide hd hr hn hb pr)
 
 open Classical in
 /-- Same formula, same allowed messages and different citation rules.

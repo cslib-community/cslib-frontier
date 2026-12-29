@@ -124,32 +124,15 @@ theorem license (hb : Majority.bits w ≤ m) (hd : 4 * t ≤ d) (prior : Prior H
     Projects G (Local K₂ H F f.a) := by
   have sz := f.small
   intro G
-  have loc (T) (hT : Available H Γ T)
-      (ne : guard (f.project hb) T ≠ 0) : #(SwitchedIndex.scope T) ≤ t := by
-    by_contra miss
-    apply ne
-    funext x
-    exact ite_eq_right (fun h => miss ((prior T hT).1 _ h))
-  constructor
-  · intro g hg
-    by_cases zero : g = 0
-    · rw [zero]; exact Submodule.zero_mem _
-    obtain ⟨T,hT,rfl⟩ := (Set.mem_insert_iff.mp hg).resolve_left zero
-    refine local_low (U := SwitchedIndex.scope T ×ˢ (univ : Finset (Fin (Majority.bits w)))) ?_ ?_
-    · rw [card_product,card_univ,Fintype.card_fin]
-      exact Nat.mul_le_mul_right _ ((loc T hT zero).trans (by omega))
-    intro x y he
-    have s := f.same (T := T) hb (z := x) (y := y)
-      (fun i hi j => he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩))
-    have r := f.same (T := T) hb (z := y) (y := x)
-      (fun i hi j => (he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩)).symm)
-    exact if_congr ⟨s,r⟩ rfl rfl
+  have short (T) (hT : Available H Γ T) (z) (h : Holds T (f.project hb z)) :=
+    (prior T hT).1 _ h
+  refine ⟨exact_low short fun T _ _ he => f.same (T := T) hb he, ?_⟩
   · intro S good R g hg
     by_cases zero : g = 0
     · subst g
       exact ⟨∅,by simp,fun _ _ _ => rfl,fun _ _ => rfl⟩
     obtain ⟨T,hT,rfl⟩ := (Set.mem_insert_iff.mp hg).resolve_left zero
-    have ts := loc T hT zero
+    have ts := guard_short short hT zero
     refine ⟨f.a.vars ∪ SwitchedIndex.scope T,(card_union_le _ _).trans (by omega),?_,?_⟩
     · intro x y he
       have e (i) (hi : i ∈ SwitchedIndex.scope T) (j) : pick S R x (i, j) = pick S R y (i, j) := by

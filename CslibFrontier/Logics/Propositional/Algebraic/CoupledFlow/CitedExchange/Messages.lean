@@ -156,10 +156,9 @@ open Classical in
 theorem refutable_iff (hc : Cubic H) :
     (∃ s, Exchange w (b := b) H ∅ ∅ Set.univ s) ↔ ¬ ∃ x, Cover H x := by
   constructor
-  · rintro ⟨s,pr⟩ ⟨x,hx⟩
-    apply pr.sound (z := place (fun _ => (false, false)) (plain b x)) _
-      (by simp [Holds]) (by simp) (Set.mem_univ _)
-    rwa [lookup]
+  · rintro ⟨s,pr⟩
+    exact no_cover_of_sound fun _ cover =>
+      pr.sound cover (by simp [Holds]) (by simp) (Set.mem_univ _)
   intro h
   obtain ⟨s,p⟩ := (tree_iff (w := w) (b := b) hc).mpr h
   exact ⟨s,of_tree p⟩
