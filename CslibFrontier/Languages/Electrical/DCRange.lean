@@ -702,16 +702,24 @@ private theorem admits_of_mem_corners (hw : S.wellPosed P = true) :
   ToleranceDecl.admits_of_mem_corners
     (fun t ht => ((wellPosed_iff.1 hw).1.2.2.1 t ht).2.1) hθ
 
+/-- If all corner readings of a part `D'` of the box are within the bounds, so is the reading form
+of every instance in `D'`, at all input values in their ranges. -/
+private theorem within_of_readingsOn (hw : S.wellPosed P = true) {D' : ToleranceDecl}
+    (hsub : ∀ θ ∈ D'.corners, S.tol.Admits θ)
+    (hin : ∀ w ∈ S.readingsOn P D', S.Within (w.value : ℝ)) {θ : List ℚ} (hθ : D'.Admits θ)
+    {u : Fin (S.circuit P θ).inputs → ℝ} (hu : (S.circuit P θ).InputsWithin S.sources u) :
+    S.Within ((S.form P θ).eval u) := by
+  obtain ⟨h₁, h₂⟩ := eval_bounds hw hsub hθ hu
+  exact ⟨fun a ha => h₁ a fun w h => by exact_mod_cast (hin w h).1 a ha,
+    fun b hb => h₂ b fun w h => by exact_mod_cast (hin w h).2 b hb⟩
+
 /-- **The range of the reading**: if no corner reading violates the bounds, the reading form of
 every admitted instance is within the bounds at all input values in their ranges. -/
 private theorem within_of_violations (hw : S.wellPosed P = true) (hv : S.violations P = [])
     {θ : List ℚ} (hθ : S.tol.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
     (hu : (S.circuit P θ).InputsWithin S.sources u) : S.Within ((S.form P θ).eval u) := by
-  have hin (w : CornerReading) (h : w ∈ S.readings P) : S.Within (w.value : ℝ) :=
-    (within_iff _).1 (by simpa using List.filter_eq_nil_iff.1 hv w h)
-  obtain ⟨h₁, h₂⟩ := eval_bounds hw (admits_of_mem_corners hw) hθ hu
-  exact ⟨fun a ha => h₁ a fun w h => by exact_mod_cast (hin w h).1 a ha,
-    fun b hb => h₂ b fun w h => by exact_mod_cast (hin w h).2 b hb⟩
+  exact within_of_readingsOn hw (admits_of_mem_corners hw)
+    (fun w h => (within_iff _).1 (by simpa using List.filter_eq_nil_iff.1 hv w h)) hθ hu
 
 /-- **Every admitted instance has exactly one operating point**, for well-posed data and every
 input. -/
@@ -754,12 +762,8 @@ theorem holdsAt_of_checkOn {Ds : List ToleranceDecl} (h : S.checkOn P Ds = true)
   have hsub := fun θc hc => ToleranceDecl.admits_iff.1 ((hDs D' hD').1 θc hc)
   have hin := fun w hm => (within_iff _).1 ((hDs D' hD').2 w hm)
   intro u hu
-  obtain ⟨h₁, h₂⟩ := eval_bounds hw hsub hθ' hu
   obtain ⟨hz, he⟩ := operatingPoint_spec hw (ToleranceDecl.admits_of_forall_corner hsub hθ') u
-  refine ⟨hz, fun φ i hop => ?_⟩
-  rw [he φ i hop]
-  exact ⟨fun a ha => h₁ a fun w hm => by exact_mod_cast (hin w hm).1 a ha,
-    fun b hb => h₂ b fun w hm => by exact_mod_cast (hin w hm).2 b hb⟩
+  exact ⟨hz, fun φ i hop => he φ i hop ▸ within_of_readingsOn hw hsub hin hθ' hu⟩
 
 /-- **A computed reading is attained**, on a part `D'` of the box whose corners are admitted: for
 well-posed data, every entry `w` of `readingsOn D'` is an admitted instance with input values in

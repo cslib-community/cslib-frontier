@@ -22,6 +22,8 @@ for every value of the source declares a range for it.
 * `Cslib.Electrical.SignalRange.mid`, `SignalRange.rad`: its middle and half its width.
 * `Cslib.Electrical.SignalRange.mulMax`, `SignalRange.mul`: the greatest product of numbers of two
   ranges, and the range of the products.
+* `Cslib.Electrical.SignalRange.between`, `SignalRange.cutsCover`: the ranges between consecutive
+  cuts, and the check that increasing cuts cover a range.
 * `Cslib.Electrical.Netlist.InputsWithin`: the inputs of a netlist are in their ranges.
 -/
 
@@ -79,7 +81,9 @@ theorem mul_le_mulMax {v i : SignalRange} {x y : ℝ} (hx : x ∈ v.toSet) (hy :
     · exact le_max_of_le_left (mul_le_mul_of_nonpos_left hy.1 ha)
 
 /-- The range of the products of a number of the range `v` and a number of the range `i`: the least
-and the greatest of the four products of their ends. The ends of `v` and `i` may have any sign. -/
+and the greatest of the four products of their ends, which may have any sign. If `v` and `i` are
+nonempty, both ends are such products, so no smaller range contains them all; if one is reversed,
+there are no products and the result means nothing. -/
 @[expose] def mul (v i : SignalRange) : SignalRange where
   lo := min (min (v.lo * i.lo) (v.lo * i.hi)) (min (v.hi * i.lo) (v.hi * i.hi))
   hi := mulMax v i
@@ -93,6 +97,40 @@ theorem mul_mem_mul {v i : SignalRange} {x y : ℝ} (hx : x ∈ v.toSet) (hy : y
   simp only [mulMax, neg_mul, max_neg_neg, Rat.cast_neg, neg_le_neg_iff] at h
   rw [min_comm] at h
   exact h
+
+/-- The ranges between consecutive numbers of a list of cuts. -/
+@[expose] def between : List ℚ → List SignalRange
+  | a :: b :: cuts => ⟨a, b⟩ :: between (b :: cuts)
+  | _ => []
+
+/-- **The ranges between the cuts cover what lies between the first and the last cut.** The cuts
+need not be ordered. -/
+theorem exists_mem_between {x : ℚ} : ∀ {cuts : List ℚ}, (∀ a ∈ cuts.head?, a ≤ x) →
+    (∀ b ∈ cuts.getLast?, x ≤ b) → 2 ≤ cuts.length → ∃ I ∈ between cuts, I.lo ≤ x ∧ x ≤ I.hi
+  | [], _, _, h => by simp at h
+  | [_], _, _, h => by simp at h
+  | [a, b], ha, hb, _ => ⟨⟨a, b⟩, by simp [between], ha a rfl, hb b rfl⟩
+  | a :: b :: c :: cuts, ha, hb, _ => by
+    rcases le_total x b with h | h
+    · exact ⟨⟨a, b⟩, List.mem_cons_self, ha a rfl, h⟩
+    · obtain ⟨I, hI, hx⟩ := exists_mem_between (cuts := b :: c :: cuts) (by simpa using h)
+        (by simpa [List.getLast?_cons_cons] using hb) (by simp)
+      exact ⟨I, List.mem_cons_of_mem _ hI, hx⟩
+
+/-- Whether increasing cuts cover `[lo, hi]`: there are at least two, none is below the one before
+it, the first is at most `lo` and the last at least `hi`. Lists that are not increasing are
+rejected, also when some of their ranges cover `[lo, hi]`, as for the cuts `2, 0, 2` of `[0, 2]`:
+the range between descending cuts is empty, and the box computed for it would not be. -/
+@[expose] def cutsCover (cuts : List ℚ) (lo hi : ℚ) : Bool :=
+  decide (2 ≤ cuts.length) && (between cuts).all (fun I => decide (I.lo ≤ I.hi)) &&
+    cuts.head?.all (fun a => decide (a ≤ lo)) && cuts.getLast?.all fun b => decide (hi ≤ b)
+
+/-- A number of a covered range is between the first and the last cut. -/
+theorem mem_of_cutsCover {cuts : List ℚ} {lo hi x : ℚ} (h : cutsCover cuts lo hi = true)
+    (hlo : lo ≤ x) (hhi : x ≤ hi) :
+    ((∀ a ∈ cuts.head?, a ≤ x) ∧ ∀ b ∈ cuts.getLast?, x ≤ b) ∧ 2 ≤ cuts.length := by
+  simp only [cutsCover, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
+  exact ⟨⟨fun a ha => (h.1.2 a ha).trans hlo, fun b hb => hhi.trans (h.2 b hb)⟩, h.1.1.1⟩
 
 end SignalRange
 

@@ -27,7 +27,8 @@ with two copper resistors, `1 %` at `25 °C`, coefficients in `[0.38, 0.40] %/K`
 * **Signs.** A negative coefficient, a coefficient of either sign, and temperatures on both sides of
   the reference: the ends of the boxes, and instances that attain them (`signs_box`,
   `signs_attained`).
-* Rejected: cuts that miss an end of the temperature range, and empty ranges (`rejected`).
+* Rejected: cuts that miss an end of the temperature range, descending cuts, and empty ranges
+  (`rejected`).
 -/
 
 set_option linter.privateModule false
@@ -161,7 +162,13 @@ theorem signs_attained : signs.Admits [6 / 5, 6 / 5] ∧ signs.Admits [6 / 5, 3 
 
 /-! ### Rejected data -/
 
+/-- Cuts that miss an end of the temperature range, descending cuts and empty ranges are rejected.
+For the cuts `5, 35, 5, 35` the middle box is computed from the reversed interval: it is not empty,
+although no temperature lies between them. -/
 theorem rejected : copper.cutsCover [-40, 20] = false ∧ copper.cutsCover [0, 85] = false ∧
+    signs.cutsCover [5, 35, 5, 35] = false ∧ signs.cutsCover [35, 5, 35] = false ∧
+    (signs.pieces [5, 35, 5, 35])[1]?.any (fun D => D.admits [1, 1]) = true ∧
+    signs.cutsCover [5, 20, 20, 35] = true ∧
     ({ copper with temp := ⟨85, -40⟩ } : ThermalDecl).cutsCover cuts5 = false ∧
     ({ signs with parts := [⟨[], ⟨1, 0⟩, ⟨0, 0⟩⟩] } : ThermalDecl).cutsCover [5, 35] = false ∧
     ({ signs with parts := [⟨[], ⟨0, 0⟩, ⟨1, 0⟩⟩] } : ThermalDecl).cutsCover [5, 35] = false := by

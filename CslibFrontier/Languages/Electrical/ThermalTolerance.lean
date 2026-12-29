@@ -71,9 +71,10 @@ structure ThermalPart where
   /-- The range of the temperature coefficient `α`, relative to the nominal value. -/
   alpha : SignalRange
 
-/-- The range of the factor `1 + δ + α τ` for `τ` in the range `τ`: each end is attained, at ends
-of the ranges of `δ`, `α` and `τ`. The coefficient and `τ` may have any sign
-(`SignalRange.mul`). -/
+/-- The range of the factor `1 + δ + α t` for `t` in the range `τ`. The coefficient and `t` may have
+any sign (`SignalRange.mul`). If the ranges of `δ` and `α` and `τ` are nonempty, each end is
+attained, at ends of these ranges; if one is reversed, there are no factors and the result means
+nothing. -/
 @[expose] def ThermalPart.factor (p : ThermalPart) (τ : SignalRange) : SignalRange where
   lo := 1 + p.delta.lo + (p.alpha.mul τ).lo
   hi := 1 + p.delta.hi + (p.alpha.mul τ).hi
@@ -116,22 +117,23 @@ variable (R : ThermalDecl)
 @[expose] def Admits (θ : List ℚ) : Prop :=
   ∃ T : ℚ, (R.temp.lo ≤ T ∧ T ≤ R.temp.hi) ∧ R.AdmitsAt T θ
 
-/-- **The box for an interval of temperatures**: each part with the range of its factor over the
-interval. -/
+/-- **The box for a nonempty interval of temperatures**: each part with the range of its factor over
+the interval. A reversed interval contains no temperature, and the box computed for it means
+nothing; `cutsCover` rejects cuts with such an interval. -/
 @[expose] def box (I : SignalRange) : ToleranceDecl :=
   R.parts.map fun p =>
     let r := p.factor ⟨I.lo - R.refTemp, I.hi - R.refTemp⟩
     ⟨p.elems, r.lo, r.hi⟩
 
 /-- The boxes for the temperatures between consecutive cuts. -/
-@[expose] def pieces : List ℚ → List ToleranceDecl
-  | a :: b :: cuts => R.box ⟨a, b⟩ :: pieces (b :: cuts)
-  | _ => []
+@[expose] def pieces (cuts : List ℚ) : List ToleranceDecl :=
+  (SignalRange.between cuts).map R.box
 
-/-- Whether the cuts cover the temperature range. Empty ranges, for which `Admits` would hold for
-no instance, are rejected. -/
+/-- Whether the cuts are increasing and cover the temperature range (`SignalRange.cutsCover`). Empty
+ranges, for which `Admits` would hold for no instance, are rejected. So every accepted piece is the
+box of a nonempty interval, with nonempty ranges of `δ` and `α`. -/
 @[expose] def cutsCover (cuts : List ℚ) : Bool :=
-  ToleranceDecl.coversRange cuts R.temp.lo R.temp.hi && decide (R.temp.lo ≤ R.temp.hi) &&
+  SignalRange.cutsCover cuts R.temp.lo R.temp.hi && decide (R.temp.lo ≤ R.temp.hi) &&
     R.parts.all fun p => decide (p.delta.lo ≤ p.delta.hi) && decide (p.alpha.lo ≤ p.alpha.hi)
 
 variable {R}
@@ -144,21 +146,6 @@ theorem admits_box {I : SignalRange} {T : ℚ} (hT : I.lo ≤ T ∧ T ≤ I.hi) 
   rintro p x ⟨δ, α, hδ, hα, rfl⟩
   exact p.factor_mem hδ hα ⟨sub_le_sub_right hT.1 _, sub_le_sub_right hT.2 _⟩
 
-private theorem exists_admits_pieces_aux {T : ℚ} {θ : List ℚ} (hθ : R.AdmitsAt T θ) :
-    ∀ {cuts : List ℚ}, ((∀ a ∈ cuts.head?, a ≤ T) ∧ ∀ b ∈ cuts.getLast?, T ≤ b) →
-      2 ≤ cuts.length → ∃ D ∈ R.pieces cuts, D.Admits θ
-  | [], _, h => by simp at h
-  | [_], _, h => by simp at h
-  | a :: b :: cuts, hT, _ => by
-    rcases le_total T b with hb | hb
-    · exact ⟨_, List.mem_cons_self, admits_box ⟨hT.1 a rfl, hb⟩ hθ⟩
-    · cases cuts with
-      | nil => exact ⟨_, List.mem_cons_self, admits_box ⟨hT.1 a rfl, hT.2 b rfl⟩ hθ⟩
-      | cons c cs =>
-        obtain ⟨D, hD, h⟩ := exists_admits_pieces_aux hθ (cuts := b :: c :: cs)
-          ⟨by simpa using hb, by simpa [List.getLast?_cons_cons] using hT.2⟩ (by simp)
-        exact ⟨D, List.mem_cons_of_mem _ hD, h⟩
-
 /-- **The pieces cover the instances with a common temperature**: each is in the box of a piece
 that contains its temperature. So a claim that is checked on the box of every piece holds at all of
 them. -/
@@ -166,8 +153,9 @@ theorem exists_admits_pieces {cuts : List ℚ} (hc : R.cutsCover cuts = true) {�
     (hθ : R.Admits θ) : ∃ D ∈ R.pieces cuts, D.Admits θ := by
   simp only [cutsCover, Bool.and_eq_true] at hc
   obtain ⟨T, hT, hθ⟩ := hθ
-  obtain ⟨hx, hl⟩ := ToleranceDecl.mem_of_coversRange hc.1.1 hT.1 hT.2
-  exact exists_admits_pieces_aux hθ hx hl
+  obtain ⟨hx, hl⟩ := SignalRange.mem_of_cutsCover hc.1.1 hT.1 hT.2
+  obtain ⟨I, hI, hTI⟩ := SignalRange.exists_mem_between hx.1 hx.2 hl
+  exact ⟨_, List.mem_map_of_mem hI, admits_box hTI hθ⟩
 
 end ThermalDecl
 

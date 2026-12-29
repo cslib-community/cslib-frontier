@@ -301,13 +301,17 @@ theorem both_pieces : wideBoth.checkEnclosureOn dividerNet halfPieces = false �
 theorem both_holds : wideBoth.Holds dividerNet :=
   DCRange.holds_of_checkEnclosureOn_cutAll (cs := bothCuts) both_pieces.2.2 rfl (by decide +kernel)
 
-/-- Cuts that miss an end of a range, a single cut, and a parameter that does not exist are
-rejected; cutting along no parameter leaves the whole box. -/
+/-- Cuts that miss an end of a range, a single cut, descending cuts, and a parameter that does not
+exist are rejected; cutting along no parameter leaves the whole box. A second cut of the same
+parameter undoes the first one: two copies of the box. -/
 theorem bad_cuts : wideBoth.tol.cutsCover [(0, [4 / 5, 1])] = false ∧
     wideBoth.tol.cutsCover [(0, [9 / 10, 6 / 5])] = false ∧
     wideBoth.tol.cutsCover [(0, [1])] = false ∧
     wideBoth.tol.cutsCover [(3, [4 / 5, 6 / 5])] = false ∧
-    wideBoth.tol.cutsCover [] = true ∧ wideBoth.tol.cutAll [] = [wideBoth.tol] := by
+    wideBoth.tol.cutsCover [(0, [4 / 5, 6 / 5, 4 / 5, 6 / 5])] = false ∧
+    wideBoth.tol.cutsCover [] = true ∧ wideBoth.tol.cutAll [] = [wideBoth.tol] ∧
+    wideBoth.tol.cutAll [(0, [4 / 5, 1, 6 / 5]), (0, [4 / 5, 6 / 5])] =
+      [wideBoth.tol, wideBoth.tol] := by
   decide +kernel
 
 end CslibFrontierTests.DCEnclosure
