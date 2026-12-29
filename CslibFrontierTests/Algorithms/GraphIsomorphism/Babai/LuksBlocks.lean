@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Luks.MaxBlocks -- shake: keep
 import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Luks.Reductions
-import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Sims.PolyTime -- shake: keep
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -193,29 +192,38 @@ example :
 /-! ### 4. External-module semantic API and `ComputableInPolyTime` composition witnesses -/
 
 /-- External-module usability witness for the semantic reduction theorems (`seqSplitOrbits_spec`,
-`branchCover_cosetTrampoline`, `foldl_mergeBranchAnswer_isValidAnswer`,
+`seqCombine_list`, `branchCover_cosetRepsBounded`, `foldl_mergeBranchAnswer_isValidAnswer`,
 `liftRestrictedAnswer_isValidAnswer`, and `blockKernelReduction_spec`). -/
 example {I : StringIsoInstance} (hI : I.Valid)
     (htr : Cslib.GroupTheory.StringIso.IsTransitiveOn (I.groupSubgroup hI) I.windowSet)
     (htwo : 2 ≤ I.window.length) {K : PermGroupGen} (hK_deg : K.deg = I.deg)
     (hK : K.Valid) (hK_len : K.gens.length ≤ I.deg ^ 2)
-    (hK_le : K.toSubgroupAt hK_deg hK ≤ I.groupSubgroup hI) {r : ℕ}
-    (hr : cosetTrampolineFin (cosetTrampolineStep^[r] (cosetTrampolineInit I.group K)) =
-      cosetRepsBounded (generate I.group) K
-        (Nat.card (I.groupSubgroup hI) / Nat.card (K.toSubgroupAt hK_deg hK)))
+    (hK_le : K.toSubgroupAt hK_deg hK ≤ I.groupSubgroup hI) {bound : ℕ}
+    (hbound : Nat.card (I.groupSubgroup hI) / Nat.card (K.toSubgroupAt hK_deg hK) ≤ bound)
     {rs : List FinPerm} (hbc : BranchCover I hI K rs) {answers : List (Option IsoCoset)}
     (hlen : answers.length = rs.length)
     (hans : ∀ i : Fin rs.length, IsValidAnswer (branchInstance I K rs[i.val]) (hbc.branch_valid i)
       answers[i.val])
     {ans' : Option IsoCoset}
-    (hans' : IsValidAnswer (restrictInstance I) (restrictInstance_valid hI) ans') :
-    BranchCover I hI K
-        (cosetTrampolineFin (cosetTrampolineStep^[r] (cosetTrampolineInit I.group K))) ∧
+    (hans' : IsValidAnswer (restrictInstance I) (restrictInstance_valid hI) ans')
+    {solve : StringIsoInstance → Option IsoCoset} {ws : List (List ℕ)}
+    (hcov : ∀ u : Fin I.deg, u.val ∈ I.window ↔ u.val ∈ ws.flatten)
+    (hws : ∀ w ∈ ws, w.Nodup ∧ (∀ u ∈ w, u < I.deg) ∧
+      Cslib.GroupTheory.StringIso.IsInvariant (I.groupSubgroup hI) {i : Fin I.deg | i.val ∈ w})
+    (hsolve : ∀ (J : StringIsoInstance) (hJ : J.Valid) (hdeg : J.deg = I.deg),
+      J.firstStr = I.firstStr → J.secondStr = I.secondStr → J.window ∈ ws →
+      J.group.toSubgroupAt (hJ.group_deg.trans hdeg) hJ.group_valid ≤ I.groupSubgroup hI →
+      IsValidAnswer J hJ (solve J)) :
+    BranchCover I hI K (cosetRepsBounded (generate I.group) K bound) ∧
+      IsValidAnswer I hI
+        (ws.foldl (fun acc w => acc.bind fun c => solve (seqNextInstance I w c))
+          (some ⟨I.deg, I.cosetRep, I.group⟩)) ∧
       IsValidAnswer I hI (answers.foldl (mergeBranchAnswer I.deg) none) ∧
       IsValidAnswer I hI (liftRestrictedAnswer I ans') ∧
       (seqSplitOrbits I).flatten.Perm I.window ∧
       IsBlockList I.window (maxBlocks I.deg I.group I.window) :=
-  ⟨branchCover_cosetTrampoline hI hK_deg hK hK_len hK_le hr,
+  ⟨branchCover_cosetRepsBounded hI hK_deg hK hK_len hK_le hbound,
+    seqCombine_list hI hcov hws hsolve,
     foldl_mergeBranchAnswer_isValidAnswer hbc hlen hans,
     liftRestrictedAnswer_isValidAnswer hI hans',
     (seqSplitOrbits_spec hI).1,

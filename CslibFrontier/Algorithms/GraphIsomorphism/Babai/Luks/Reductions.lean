@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Contracts
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Luks.MaxBlocks
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.PermRep
-public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Sims.CosetStep
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Sims.Ops
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
@@ -21,6 +20,7 @@ public import Mathlib.GroupTheory.GroupAction.Primitive
 public import Mathlib.GroupTheory.Perm.Basic
 public import Mathlib.SetTheory.Cardinal.Finite
 
+import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Sims.CosetStep
 import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Sims.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option -- shake: keep
 import CslibFrontier.Tactic.PolyTime
@@ -62,9 +62,9 @@ restriction/lifting (`windowReindex`, `restrictPerm`, `restrictGroup`, `restrict
   `seqNextInstance_valid`, `seqCombine_none`, `seqCombine_some`, `seqCombine_list`,
   `seqSplitOrbits_spec`: base-case cap/soundness and sequential orbit/window splitting soundness.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Luks.branchInstance_valid`, `branchInstances_valid`,
-  `branchCover_cosetReps`, `branchCover_cosetRepsBounded`, `branchCover_cosetTrampoline`,
+  `branchCover_cosetReps`, `branchCover_cosetRepsBounded`,
   `combineBranchAnswers_isValidAnswer`, `foldl_mergeBranchAnswer_isValidAnswer`: subgroup branching,
-  `CosetTrampoline` bridges, and batch/incremental soundness.
+  `Sims.cosetReps`/`Sims.cosetRepsBounded` bridges, and batch/incremental soundness.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Luks.restrictInstance_valid`,
   `restrictInstance_solutionSet`, `liftRestrictedAnswer_isValidAnswer`,
   `toSubgroupAt_blockActionGroup`, `toSubgroupAt_blockKernelGroup`, `blockKernelReduction_spec`:
@@ -89,7 +89,7 @@ restriction/lifting (`windowReindex`, `restrictPerm`, `restrictGroup`, `restrict
   instead of `Array`-based `PermData`/`WinData` and custom PHOAS programs; enforced the
   Schreier-Sims cap `gens.length ≤ deg ^ 2` unconditionally via `Sims.generate` and `Sims.kernel`;
   added the incremental DFS-trampoline merger `mergeBranchAnswer` and `BranchCover` bridges to
-  `CosetTrampoline`; and certified every executable combinator in native
+  `Sims.cosetReps` and `Sims.cosetRepsBounded`; and certified every executable combinator in native
   `Turing.MultiTapeTM.ComputableInPolyTime`.
 * [Babai2017GraphIsomorphism]: Luks-style string-isomorphism reductions
   (`https://github.com/cslib-community/cslib-frontier/issues/23324`).
@@ -324,18 +324,23 @@ private theorem foldl_seq_none (solve : StringIsoInstance → Option IsoCoset)
   | [] => rfl
   | _ :: tl => foldl_seq_none solve I tl
 
-/-- **Multi-window sequential fold:** folding a valid single-window solver across duplicate-free
+/-- **Multi-window sequential fold:** folding a single-window solver that is valid on all
+sub-instances of `I` with windows in `ws` and subgroups `≤ I.groupSubgroup hI` across duplicate-free
 `I.group`-invariant sub-windows covering `I.window` produces a valid answer for `I`. -/
 theorem seqCombine_list {solve : StringIsoInstance → Option IsoCoset}
-    (hsolve : ∀ J (hJ : J.Valid), IsValidAnswer J hJ (solve J)) :
-    ∀ (ws : List (List ℕ)) (I : StringIsoInstance) (hI : I.Valid),
-      (∀ u : Fin I.deg, u.val ∈ I.window ↔ u.val ∈ ws.flatten) →
-      (∀ w ∈ ws, w.Nodup ∧ (∀ u ∈ w, u < I.deg) ∧
-        StringIso.IsInvariant (I.groupSubgroup hI) {i : Fin I.deg | i.val ∈ w}) →
-      IsValidAnswer I hI
-        (ws.foldl (fun acc w => acc.bind fun c => solve (seqNextInstance I w c))
-          (some ⟨I.deg, I.cosetRep, I.group⟩))
-  | [], I, hI, hcov, _ => by
+    {I : StringIsoInstance} (hI : I.Valid) {ws : List (List ℕ)}
+    (hcov : ∀ u : Fin I.deg, u.val ∈ I.window ↔ u.val ∈ ws.flatten)
+    (hws : ∀ w ∈ ws, w.Nodup ∧ (∀ u ∈ w, u < I.deg) ∧
+      StringIso.IsInvariant (I.groupSubgroup hI) {i : Fin I.deg | i.val ∈ w})
+    (hsolve : ∀ (J : StringIsoInstance) (hJ : J.Valid) (hdeg : J.deg = I.deg),
+      J.firstStr = I.firstStr → J.secondStr = I.secondStr → J.window ∈ ws →
+      J.group.toSubgroupAt (hJ.group_deg.trans hdeg) hJ.group_valid ≤ I.groupSubgroup hI →
+      IsValidAnswer J hJ (solve J)) :
+    IsValidAnswer I hI
+      (ws.foldl (fun acc w => acc.bind fun c => solve (seqNextInstance I w c))
+        (some ⟨I.deg, I.cosetRep, I.group⟩)) := by
+  induction ws generalizing I with
+  | nil =>
     have hwin : I.windowSet = ∅ := Set.eq_empty_iff_forall_notMem.2 fun u hu => by
       simpa only [List.flatten_nil, List.not_mem_nil] using (hcov u).1 hu
     rw [List.foldl_nil, isValidAnswer_some_iff]
@@ -343,11 +348,11 @@ theorem seqCombine_list {solve : StringIsoInstance → Option IsoCoset}
       hI.group_gens_length_le⟩, ?_⟩
     rw [StringIsoInstance.solutionSet, hwin, StringIso.iso_empty_window]
     rfl
-  | w :: ws, I, hI, hcov, hws => by
+  | cons w ws ih =>
     obtain ⟨hnd, hlt, hinv⟩ := hws w List.mem_cons_self
     have hws' := fun w' hw' => hws w' (List.mem_cons_of_mem _ hw')
     have h₁ := withWindow_valid hI hnd hlt hinv
-    have hsol₁ := hsolve (withWindow I w) h₁
+    have hsol₁ := hsolve (withWindow I w) h₁ rfl rfl rfl List.mem_cons_self le_rfl
     have hsplit : I.windowSet =
         {i : Fin I.deg | i.val ∈ w} ∪ {i : Fin I.deg | i.val ∈ ws.flatten.dedup} := Set.ext fun u =>
       by simp only [StringIsoInstance.windowSet, Set.mem_union, Set.mem_ofPred_eq, hcov u,
@@ -368,9 +373,12 @@ theorem seqCombine_list {solve : StringIsoInstance → Option IsoCoset}
         List.mem_dedup.2 (List.mem_flatten.2 ⟨w', hw', (hws' w' hw').2.2.apply_mem hg hu'⟩)
       have h₂ := seqNextInstance_valid hI h₁ (hs ▸ hsol₁) (List.nodup_dedup _) hlt' hinv'
       obtain ⟨hdeg₁, hc₁, -⟩ := isValidAnswer_some_iff.1 (hs ▸ hsol₁)
-      have hih := seqCombine_list hsolve ws (seqNextInstance I ws.flatten.dedup c₁) h₂
-        (fun _ => List.mem_dedup) fun w' hw' => ⟨(hws' w' hw').1, (hws' w' hw').2.1,
-          (hws' w' hw').2.2.mono ((hs ▸ hsol₁).subgroup_le hdeg₁ hc₁)⟩
+      have hsub₁ := (hs ▸ hsol₁).subgroup_le hdeg₁ hc₁
+      have hih := ih (I := seqNextInstance I ws.flatten.dedup c₁) h₂
+        (fun _ => List.mem_dedup)
+        (fun w' hw' => ⟨(hws' w' hw').1, (hws' w' hw').2.1, (hws' w' hw').2.2.mono hsub₁⟩)
+        (fun J hJ hdeg hf hs' hw' hsub =>
+          hsolve J hJ hdeg hf hs' (List.mem_cons_of_mem _ hw') (hsub.trans hsub₁))
       exact seqCombine_some hI hsplit h₁ (hs ▸ hsol₁) h₂
         (by simpa only [seqNextInstance,
           (IsoCoset.ext hdeg₁.symm rfl rfl : (⟨I.deg, c₁.rep, c₁.autGens⟩ : IsoCoset) = c₁)]
@@ -460,18 +468,6 @@ theorem branchCover_cosetRepsBounded (hI : I.Valid) (hK_deg : K.deg = I.deg) (hK
       (Sims.generate_valid hI.group_valid),
     (Sims.cosetRepsBounded_generate_isLeftTransversal hI.group_deg hI.group_valid hK_deg hK hK_le
       hbound).toIsLeftCover⟩
-
-/-- **Direct bridge to `Sims.CosetTrampoline`:** when the coset trampoline halts at round `r`
-(from `Sims.cosetTrampoline_trajectory_spec`), its extracted transversal forms a `BranchCover`. -/
-theorem branchCover_cosetTrampoline (hI : I.Valid) (hK_deg : K.deg = I.deg) (hK : K.Valid)
-    (hK_len : K.gens.length ≤ I.deg ^ 2) (hK_le : K.toSubgroupAt hK_deg hK ≤ I.groupSubgroup hI)
-    {r : ℕ} (hr_eq : Sims.cosetTrampolineFin
-        (Sims.cosetTrampolineStep^[r] (Sims.cosetTrampolineInit I.group K)) =
-      Sims.cosetRepsBounded (Sims.generate I.group) K
-        (Nat.card (I.groupSubgroup hI) / Nat.card (K.toSubgroupAt hK_deg hK))) :
-    BranchCover I hI K (Sims.cosetTrampolineFin
-      (Sims.cosetTrampolineStep^[r] (Sims.cosetTrampolineInit I.group K))) :=
-  hr_eq ▸ branchCover_cosetRepsBounded hI hK_deg hK hK_len hK_le le_rfl
 
 end BranchCoverAPI
 
@@ -724,39 +720,6 @@ theorem combineBranchAnswers_isValidAnswer (hbc : BranchCover I hI K rs)
         (c₀.toPermCoset h0d h0v).rep • (S : Set (Perm (Fin I.deg))))
       ((Sims.toSubgroupAt_generate rfl hraw_v).trans (toSubgroupAt_rawBranchGens hall')).symm
 
-private theorem branchSubgroup_append_singleton {n : ℕ} (τ₀ : Perm (Fin n))
-    (cs : List (StringIso.PermCoset (Fin n))) (b : StringIso.PermCoset (Fin n)) :
-    StringIso.IsoAnswer.branchSubgroup τ₀ (cs ++ [b]) =
-      StringIso.IsoAnswer.branchSubgroup τ₀ cs ⊔ b.group ⊔ Subgroup.closure {τ₀⁻¹ * b.rep} := by
-  have hmemG {l : List (StringIso.PermCoset (Fin n))} {pc} (hpc : pc ∈ l) {g} (hg : g ∈ pc.group) :
-      g ∈ StringIso.IsoAnswer.branchSubgroup τ₀ l :=
-    (StringIso.IsoAnswer.branchSubgroup_eq_closure τ₀ l).symm ▸
-      Subgroup.subset_closure (Or.inl (Set.mem_iUnion₂.2 ⟨pc, hpc, hg⟩))
-  have hmemR {l : List (StringIso.PermCoset (Fin n))} {pc} (hpc : pc ∈ l) :
-      τ₀⁻¹ * pc.rep ∈ StringIso.IsoAnswer.branchSubgroup τ₀ l :=
-    (StringIso.IsoAnswer.branchSubgroup_eq_closure τ₀ l).symm ▸
-      Subgroup.subset_closure (Or.inr ⟨pc, hpc, rfl⟩)
-  exact le_antisymm (StringIso.IsoAnswer.branchSubgroup_le_iff.2
-      ⟨fun _ hpc _ hg => (List.mem_append.1 hpc).elim
-        (fun h => Subgroup.mem_sup_left (Subgroup.mem_sup_left (hmemG h hg)))
-        (fun h => Subgroup.mem_sup_left (Subgroup.mem_sup_right (List.mem_singleton.1 h ▸ hg))),
-       fun _ hpc => (List.mem_append.1 hpc).elim
-        (fun h => Subgroup.mem_sup_left (Subgroup.mem_sup_left (hmemR h)))
-        fun h => List.mem_singleton.1 h ▸
-          Subgroup.mem_sup_right (Subgroup.subset_closure (Set.mem_singleton _))⟩)
-    (sup_le (sup_le (StringIso.IsoAnswer.branchSubgroup_le_iff.2
-        ⟨fun _ h _ hg => hmemG (List.mem_append_left _ h) hg,
-         fun _ h => hmemR (List.mem_append_left _ h)⟩)
-      fun _ hg => hmemG (List.mem_append_right _ List.mem_cons_self) hg)
-      ((Subgroup.closure_le _).2 (Set.singleton_subset_iff.2
-        (hmemR (List.mem_append_right _ List.mem_cons_self)))))
-
-private theorem branchSubgroup_singleton {n : ℕ} (c : StringIso.PermCoset (Fin n)) :
-    StringIso.IsoAnswer.branchSubgroup c.rep [c] = c.group := by
-  change StringIso.IsoAnswer.branchSubgroup c.rep ([] ++ [c]) = c.group
-  rw [branchSubgroup_append_singleton, StringIso.IsoAnswer.branchSubgroup_nil, bot_sup_eq,
-    inv_mul_cancel, Subgroup.closure_singleton_one, sup_bot_eq]
-
 private theorem toSubgroupAt_recompress {n : ℕ} {a : IsoCoset} (had : a.deg = n) (hav : a.Valid) :
     ∃ (hv : (⟨n, a.rep, Sims.generate ⟨n, a.autGens.gens⟩⟩ : IsoCoset).Valid),
       (⟨n, a.rep, Sims.generate ⟨n, a.autGens.gens⟩⟩ : IsoCoset).toPermCoset rfl hv =
@@ -791,10 +754,10 @@ private theorem toSubgroupAt_mergePair {n : ℕ} {a b : IsoCoset}
     simp only [← hgens]
   rw [hcast, toSubgroupAt_rawBranchGens hall, show decodeCosets n [a, b] hall =
       [a.toPermCoset had hav] ++ [b.toPermCoset hbd hbv] from rfl,
-    branchSubgroup_append_singleton]
+    StringIso.IsoAnswer.branchSubgroup_append_singleton]
   exact congrArg (fun S => S ⊔ (b.toPermCoset hbd hbv).group ⊔
     Subgroup.closure {(a.toPermCoset had hav).rep⁻¹ * (b.toPermCoset hbd hbv).rep})
-    (branchSubgroup_singleton (a.toPermCoset had hav))
+    (StringIso.IsoAnswer.branchSubgroup_singleton (a.toPermCoset had hav))
 
 private def MergeInv (n : ℕ) (acc : Option IsoCoset) (pref : List (StringIso.PermCoset (Fin n))) :
     Prop :=
@@ -824,14 +787,16 @@ private theorem mergeInv_step_some {n : ℕ} {acc : Option IsoCoset}
   · cases show acc = none from hacc
     obtain ⟨hv, hpc⟩ := toSubgroupAt_recompress hbd hbv
     exact ⟨_, rfl, rfl, hv, congrArg StringIso.PermCoset.rep hpc,
-      (congrArg StringIso.PermCoset.group hpc).trans (branchSubgroup_singleton _).symm⟩
+      (congrArg StringIso.PermCoset.group hpc).trans
+        (StringIso.IsoAnswer.branchSubgroup_singleton _).symm⟩
   · obtain ⟨a, rfl, had, hav, hrep, hgrp⟩ := hacc
     obtain ⟨hg, hpair⟩ := toSubgroupAt_mergePair had hav hbd hbv
     refine ⟨_, rfl, rfl, ⟨hav.rep_deg.trans had, hav.rep_valid, Sims.generate_deg _,
       Sims.generate_valid hg, Sims.generate_gens_length_le _⟩, hrep, ?_⟩
     change (Sims.generate _).toSubgroupAt _ _ = _
     rw [hpair, hrep, hgrp]
-    exact (branchSubgroup_append_singleton c₀.rep (c₀ :: cs) (b.toPermCoset hbd hbv)).symm
+    exact (StringIso.IsoAnswer.branchSubgroup_append_singleton c₀.rep (c₀ :: cs)
+      (b.toPermCoset hbd hbv)).symm
 
 private theorem foldl_mergeInv {n : ℕ} :
     ∀ (l : List (Option IsoCoset)) (acc : Option IsoCoset)
