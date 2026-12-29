@@ -9,6 +9,7 @@ module
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
 import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
+import CslibFrontier.Computability.Complexity.Problems.XORSAT.Assignment
 import CslibFrontier.Computability.PCP.Approximation.GapLin
 import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 
@@ -86,6 +87,18 @@ private theorem nonempty_of_polyTimeReducible {α β : Type} {encA : α ↪ List
   let ⟨f, _, hyes, hno⟩ := h
   ⟨⟨f a, hyes ha⟩, ⟨f b, hno hb⟩⟩
 
+/-- Width-three GapLin has both promised sides at the upper soundness endpoint. Empty formulas
+still emit equations. -/
+example :
+    let Q := (GapLin (4 / 7) (4 / 7)).restrict {F | ∀ e ∈ F, e.vars.length ≤ 3}
+    (∃ x, x ∈ Q.yes) ∧ (∃ x, x ∈ Q.no) ∧ (GapLin.reduce []).length = 7 := by
+  obtain ⟨hyes, hno⟩ := GapLin.mapsTo_reduce (s₀ := s₀)
+    (s := 4 / 7) (by norm_num [s₀]) le_rfl
+  refine ⟨⟨_, hyes satFormula_mem_yes, fun _ he => GapLin.width_reduce satFormula he⟩,
+    ⟨_, hno contradiction_mem_no, fun _ he => GapLin.width_reduce _ he⟩, ?_⟩
+  rw [GapLin.length_reduce]
+  decide
+
 /-- Yes- and no-instances for the SAT and graph gaps, and for the two incidence-system gaps. -/
 example :
     satFormula ∈ (GapThreeSAT s₀).yes ∧
@@ -113,9 +126,22 @@ example :
   exact ⟨⟨⟨yesCover, hyes⟩, ⟨noCover, hno⟩⟩, ⟨⟨_, hy hyes⟩, ⟨_, hn hno⟩⟩,
     ⟨_, hcy hyes⟩, ⟨_, hcn hno⟩⟩
 
+-- Repeated declarations do not increase mask cardinality, and adjacent selections fail.
+example :
+    let G : Graph := ⟨[0, 0, 1], [(0, 1)]⟩
+    IndependentSet.verifier (⟨G, 1⟩, [true, true, false]) = true ∧
+      IndependentSet.verifier (⟨G, 2⟩, [true, true, true]) = false ∧
+      Clique.verifier (⟨G.compl, 1⟩, [true, true, false]) = true ∧
+      Clique.verifier (⟨G.compl, 2⟩, [true, true, true]) = false := by decide
+
 -- Repeated candidate values and repeated subsets keep separate incidence indices.
 example : (⟨[7, 7, 8], [[7], [8], [7]]⟩ : SetSystem).incidenceDual =
     ⟨[0, 1, 2], [[0, 2], [0, 2], [1]]⟩ := rfl
+
+-- The binary-index checker permits duplicate valid indices but rejects an out-of-range
+-- index even if the rest of the list already covers the ground.
+example : (⟨[7], [[7]]⟩ : SetSystem).isCoverList [0, 0] = true ∧
+    (⟨[7], [[7]]⟩ : SetSystem).isCoverList [0, 2 ^ 128] = false := by decide
 
 -- An empty subset makes every budget infeasible, but a zero budget gives no separation.
 example : (⟨⟨[], [[]]⟩, 1⟩ : HittingSetInstance) ∈ (GapHittingSet 2).no ∧
@@ -126,6 +152,23 @@ example : (⟨⟨[], [[]]⟩, 1⟩ : HittingSetInstance) ∈ (GapHittingSet 2).n
     obtain ⟨u, _, hu⟩ := hhit [] List.mem_cons_self
     exact (List.not_mem_nil hu).elim
   · norm_num [GapHittingSet]
+
+-- Repeated ground entries and subsets do not change the minimum hitting-list length.
+example :
+    let S : SetSystem := ⟨[7, 7, 8], [[7, 8], [7, 8]]⟩
+    IsLeast {k | (⟨S, k⟩ : HittingSetInstance) ∈ HittingSet} 1 ∧
+      HittingSet.isHitting S.sets [7] = true := by
+  let S : SetSystem := ⟨[7, 7, 8], [[7, 8], [7, 8]]⟩
+  change IsLeast {k | (⟨S, k⟩ : HittingSetInstance) ∈ HittingSet} 1 ∧
+    HittingSet.isHitting S.sets [7] = true
+  refine ⟨⟨?_, ?_⟩, by decide⟩
+  · exact (mem_HittingSet_iff _).2 ⟨{7}, by simp [S], by simp, by simp [S]⟩
+  · intro k hk
+    by_contra! hzero
+    obtain ⟨H, _, hcard, hhit⟩ := (mem_HittingSet_iff _).1 hk
+    change H.card ≤ k at hcard
+    have hempty : H = ∅ := Finset.card_eq_zero.1 (by omega)
+    simpa [hempty] using hhit [7, 8] (by simp [S])
 
 -- A budget exceeding the vertex count is legal for the gap yes-case.
 example : (⟨⟨[], []⟩, 1⟩ : VertexCoverInstance) ∈ (GapVertexCover 2).yes ∧
@@ -258,6 +301,17 @@ end CslibFrontierTests.GapGraphsGeography
 namespace CslibFrontierTests.GapLin
 
 open Cslib.Complexity Cslib.Logic.PL
+
+/-- The two occurrences of the large label cancel in the first equation. A short assignment
+defaults the second coordinate to false. -/
+example :
+    let F : XORSAT.System := [⟨[2 ^ 128, 2 ^ 128, 7], true⟩, ⟨[2 ^ 128], true⟩]
+    (∀ e ∈ F, e.vars.length ≤ 3) ∧
+      F.countSat (XORSAT.assignment F [true, true]) = 2 ∧
+      F.countSat (XORSAT.assignment F [true]) = 1 := by
+  refine ⟨fun e he => ?_, by decide⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl <;> decide
 
 /-- The clause `x₀ ∨ ¬x₀ ∨ x₁` is satisfied by every assignment, so four of its seven equations
 hold, even though a variable repeats. -/

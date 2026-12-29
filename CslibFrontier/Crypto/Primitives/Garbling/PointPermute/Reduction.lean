@@ -129,20 +129,18 @@ private theorem uniformList_map_keyFn_permFn (k n s : ℕ) :
         List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega)]
       simp
   rw [show (n + s) * (2 * (k + 1) + 1) = (n + s) + (n + s) * 2 * (k + 1) by ring,
-    BitString.uniformList_add, PMF.map_bind]
+    BitString.uniformList_add]
+  simp only [rhl_inline]
   calc _ = (BitString.uniformList (n + s)).bind (fun front =>
           (BitString.uniformList ((n + s) * 2 * (k + 1))).map fun back =>
             (keys back, perms front)) := by
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun front hfront => ?_
-        rw [PMF.map_comp]
-        congr 1
-        funext back
-        exact hsplit front (BitString.length_of_mem_support_uniformList hfront) back
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun front hfront =>
+          congrArg (PMF.map · _) (funext fun back =>
+            hsplit front (BitString.length_of_mem_support_uniformList hfront) back)
     _ = ((PMF.uniformOfFintype (Wire n s → Bool)).bind fun perm =>
           (PMF.uniformOfFintype (Wire n s × Bool → BitString (k + 1))).map fun key =>
             (key, perm)) := by
-        rw [← hperms, ← hkeys, PMF.bind_map]
-        simp only [PMF.map_comp, Function.comp_def]
+        simp only [← hperms, ← hkeys, rhl_inline]
     _ = _ := by
         relabel_uniform (Equiv.prodComm _ _)
 
@@ -175,20 +173,13 @@ theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length
   have hcoins : (scheme family).coins k f = (f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1) := by
     rw [size_toCircuit]
     rfl
-  simp only [Scheme.prvView, garble, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
-    Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp]
-  have hfun : ((fun a : Scheme.Garbled => (⟨a.fn, (scheme family).encode a.encInfo x, a.decInfo⟩ :
-      PrvView)) ∘ (scheme family).gb k f) =
-      (fun p : (Wire f.val.n (toCircuit f).size × Bool → BitString (k + 1)) ×
-          (Wire f.val.n (toCircuit f).size → Bool) => viewWord k _ ((garbleWith (toCircuit f)
-        fullInterpretation (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) p.1
-          p.2).view (BitString.ofList f.val.n x))) ∘
-        (fun coins => ((keyFn k coins : Wire f.val.n (toCircuit f).size × Bool → _),
-          (permFn coins : Wire f.val.n (toCircuit f).size → Bool))) :=
-    funext fun coins => prvViewWord_gb family k f hx coins
-  rw [hfun, ← PMF.map_comp, uniformList_map_keyFn_permFn,
-    ← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [Scheme.prvView, garble, Scheme.eval_garble, ProbComp.eval_uniform, hcoins,
+    rhl_inline, prvViewWord_gb family k f hx]
+  simpa only [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map, rhl_inline] using
+    congrArg (PMF.map fun p => viewWord k _ ((garbleWith (toCircuit f) fullInterpretation
+      (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) p.1 p.2).view
+        (BitString.ofList f.val.n x)))
+      (uniformList_map_keyFn_permFn k f.val.n (toCircuit f).size)
 
 /-! ### Hybrid views on words -/
 
@@ -442,7 +433,7 @@ private theorem eval_prvSimExperiment_true {σ : Type} (B : ℕ → PrvSimAdvers
     (k : ℕ) (S : PrvSimulator ValidTopo) :
     ProbComp.eval (prvSimExperiment (scheme family) phiTopo k S (B k) true) =
       prvSimHybrid family B k 0 := by
-  simp only [prvSimExperiment, prvSimHybrid, ProbComp.eval_bind]
+  simp only [prvSimExperiment, prvSimHybrid, rhl_inline]
   refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
   have hin : (scheme family).inLen query.fn = query.fn.val.n := rfl
   dsimp only
@@ -459,7 +450,7 @@ private theorem eval_prvSimExperiment_false {σ : Type} (B : ℕ → PrvSimAdver
       query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ c) :
     ProbComp.eval (prvSimExperiment (scheme family) phiTopo k (simWord family k) (B k) false) =
       prvSimHybrid family B k c := by
-  simp only [prvSimExperiment, prvSimHybrid, ProbComp.eval_bind]
+  simp only [prvSimExperiment, prvSimHybrid, rhl_inline]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨query, state⟩ hmem => ?_
   have hin : (scheme family).inLen query.fn = query.fn.val.n := rfl
   have hev : (scheme family).ev query.fn query.input = query.fn.val.evalCirc query.input := rfl
@@ -506,8 +497,8 @@ theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary Vali
     dsimp only
     split_ifs with hx
     · rhl_swap right j to_front
-      simp only [← eval_realExperiment_reduction, PRF.realExperiment, ProbComp.eval_bind,
-        ProbComp.eval_uniform]
+      simp only [← eval_realExperiment_reduction, PRF.realExperiment, ProbComp.eval_uniform,
+        rhl_inline]
     · rw [PMF.bind_const, PMF.bind_const]
   · simp only [Fin.is_lt, ↓reduceIte, PRF.idealExperiment, ProbComp.eval_bind,
       ProbComp.eval_uniform, eval_run_prvSimReduction, prvSimHybrid]
@@ -519,7 +510,7 @@ theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary Vali
         ((Nat.mul_le_mul_left 8 ((Nat.le_add_left _ _).trans (hP query state hmem hx))).trans hk)
       rhl_swap right j to_front
       simp only [← eval_idealExperiment_reduction _ _ _ _ htw, PRF.idealExperiment,
-        ProbComp.eval_bind, ProbComp.eval_uniform]
+        ProbComp.eval_uniform, rhl_inline]
     · rw [PMF.bind_const, PMF.bind_const]
 
 /-! ### Efficiency -/
@@ -823,7 +814,7 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
       replyStep k = fun rs => replyStepWord (k + 2) (BitString.lowBits k rs.length) rs := rfl
   simp only [BitString.eval_sampleList, ProbComp.eval_uniform, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, hdec, hybViewWord_eq family k f hx, ← htab, ← hfill,
-    PMF.bind_map, Function.comp_def, hrepStep, hkp]
+    rhl_inline, hrepStep, hkp]
 
 include hf hB in
 /-- **Efficiency of the reduction.** For every family computed in polynomial time, every uniform

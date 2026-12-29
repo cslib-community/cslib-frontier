@@ -148,12 +148,9 @@ private theorem isPPTOn_sampleModNat_unary {α : Type} {input : α ↪ List Bool
       (encProd input encNat) encUnary :=
     ComputableInPolyTime.binary_min_unary' (hmodulus.comp (by fun_prop)) (by fun_prop)
   refine (hbin.map_with (f := fun a b => min (modulus a) b) hmin).congr fun a => ?_
-  rw [ProbComp.eval_map]
-  conv_rhs => rw [← PMF.map_id (ProbComp.eval _)]
-  refine PMF.map_congr_on_support _ _ _ fun r hr => ?_
-  rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hr
-  obtain ⟨x, -, rfl⟩ := hr
-  exact Nat.min_eq_right (Nat.le_of_lt (Nat.mod_lt x.val (hpos a)))
+  simp only [rhl_inline, ProbComp.eval_sampleModNat]
+  exact PMF.map_congr_on_support _ _ _ fun x _ =>
+    Nat.min_eq_right (Nat.le_of_lt (Nat.mod_lt x.val (hpos a)))
 
 @[local fun_prop]
 private theorem isPPTOn_sampleLabelWord {α : Type} {input : α ↪ List Bool} {k m len : α → ℕ}
@@ -334,12 +331,9 @@ private theorem closeTo_replicate_sampleModNat_fin (k m n : ℕ) [NeZero m] :
       ((ProbComp.eval (OracleComp.replicate n (ProbComp.sampleModNat (k + m) m))).map
         fun l (r : Fin n) => (l.getD r.val 0 : ZMod m))
       ((n : ℝ≥0∞) / 2 ^ k) := by
-  rw [← PMF.iid_uniformOfFintype, ProbComp.eval_replicate_iid, PMF.map_comp]
-  have hmap : ((fun (l : List ℕ) (r : Fin n) => (l.getD r.val 0 : ZMod m)) ∘ List.ofFn) =
-      fun (f : Fin n → ℕ) (r : Fin n) => (f r : ZMod m) := by
-    funext f r
-    simp [List.getD_eq_getElem?_getD, r.isLt]
-  rw [hmap, ← PMF.iid_map]
+  simp only [← PMF.iid_uniformOfFintype, ProbComp.eval_replicate_iid, rhl_inline,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, ↓reduceDIte, Option.getD_some,
+    ← PMF.iid_map]
   simpa only [mul_div_assoc', mul_one] using (closeTo_uniform_sampleModNat_add k m).iid n
 
 private noncomputable def sampleTypedLabel (k : ℕ) (ms ks : List ℕ) (i : Fin ms.length) :
@@ -349,7 +343,7 @@ private noncomputable def sampleTypedLabel (k : ℕ) (ms ks : List ℕ) (i : Fin
 private theorem eval_map_labelToWord_sampleTypedLabel (k : ℕ) (ms ks : List ℕ) (i : Fin ms.length) :
     (ProbComp.eval (sampleTypedLabel k ms ks i)).map (labelToWord ms ks) =
       ProbComp.eval (sampleLabelWord k (sortModAt ms i.val) (sortKeyLenAt ks i.val)) := by
-  simp only [sampleTypedLabel, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+  simp only [sampleTypedLabel, rhl_inline]
   conv_rhs => rw [← PMF.map_id (ProbComp.eval (sampleLabelWord _ _ _))]
   refine PMF.map_congr_on_support _ _ _ fun w hw => ?_
   obtain ⟨hL, hM⟩ := mem_support_sampleLabelWord (sortModAt_pos _ _) hw
@@ -371,8 +365,7 @@ private theorem closeTo_sampleTypedLabel (k : ℕ) (ms ks : List ℕ) (i : Fin m
         fun key =>
           ((ProbComp.eval (ProbComp.sampleModNat (k + sortModAt ms i.val) (sortModAt ms i.val))).map
             (Nat.cast : ℕ → ZMod (sortMod ms i))).map fun col => (key, col) := by
-    simp only [sampleTypedLabel, sampleLabelWord, ProbComp.eval_map, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    simp only [sampleTypedLabel, sampleLabelWord, PMF.map, rhl_inline]
     refine PMF.bind_congr_on_support _ _ _ fun key hkey =>
       PMF.bind_congr_on_support _ _ _ fun col _ => congrArg PMF.pure ?_
     have hlen : key.length = sortKeyLenAt ks i.val :=
@@ -478,13 +471,10 @@ private theorem closeTo_sampleOffsets_prefix (k : ℕ) (ms ks : List ℕ) :
             ((δs.getD i.val []).getD r.val 0 : ZMod (sortModAt ms i.val))) =
           PMF.uniformOfFintype (∀ i : Fin 0, Fin (sortKeyLenAt ks i.val) →
             ZMod (sortModAt ms i.val)) := by
-        simp only [List.range_zero, List.mapM_nil, ProbComp.eval_pure, PMF.pure_map]
         ext f
-        have hf : f = fun (i : Fin 0) (r : Fin (sortKeyLenAt ks i.val)) =>
-            ((([].getD i.val []).getD r.val 0 : ℕ) : ZMod (sortModAt ms i.val)) :=
-          Subsingleton.elim _ _
-        subst hf
-        simp
+        simp only [List.range_zero, List.mapM_nil, rhl_inline, PMF.pure_apply,
+          PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one]
+        exact ite_eq_left (Subsingleton.elim _ _)
       rw [heq]
       simp [CloseTo.refl]
   | n + 1, hn => by
@@ -526,9 +516,7 @@ private theorem closeTo_sampleOffsets_prefix (k : ℕ) (ms ks : List ℕ) :
                 (ProbComp.sampleModNat (k + sortModAt ms n) (sortModAt ms n)))).map
               fun l (r : Fin (sortKeyLenAt ks n)) => (l.getD r.val 0 : ZMod (sortModAt ms n))).map
               fun x => e (g, x) := by
-        rw [hmapM]
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
-          Function.comp_def]
+        simp only [hmapM, PMF.map, rhl_inline]
         refine PMF.bind_congr_on_support _ _ _ fun pref hpref =>
           PMF.bind_congr_on_support _ _ _ fun last _ => congrArg PMF.pure ?_
         have hlen : pref.length = n := by
@@ -576,8 +564,7 @@ theorem closeTo_garbleWord_garble (hash : List Bool → List Bool → List Bool)
           (PMF.uniformOfFintype (Env (Label (sortMod ms) (sortKeyLen ks)) T.inSorts)).map
             fun E => garbleViewFromCoins hash k ms ks ch
               (offsetsToWord ms ks δ) (envLabelsToWord ms ks E) := by
-    simp only [BMR16.garble, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    simp only [BMR16.garble, ProbComp.eval_uniform, PMF.map, rhl_inline]
     refine congrArg (PMF.bind _) (funext fun δ =>
       congrArg (PMF.bind _) (funext fun E => congrArg PMF.pure ?_))
     exact (garbleViewFromCoins_eq_viewToWord hash k ms ks ch hadm δ E).symm
@@ -587,13 +574,9 @@ theorem closeTo_garbleWord_garble (hash : List Bool → List Bool → List Bool)
         (ProbComp.eval (sampleTypedInputLabels k ms ks T.inSorts)).map fun E =>
           garbleViewFromCoins hash k ms ks ch
             (offsetsToWord ms ks δ) (envLabelsToWord ms ks E) := by
-    dsimp only [garbleWord]
-    rw [← sortsOf_toTypedChallenge_inSorts k ms ch hadm]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
-      Function.comp_def]
+    simp only [garbleWord, T, ← sortsOf_toTypedChallenge_inSorts k ms ch hadm,
+      ← eval_map_envLabelsToWord_sampleTypedInputLabels, PMF.map, rhl_inline]
     refine PMF.bind_congr_on_support _ _ _ fun δs hδs => ?_
-    rw [← eval_map_envLabelsToWord_sampleTypedInputLabels k ms ks T.inSorts]
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun E _ => congrArg PMF.pure ?_
     have hlen : δs.length = ms.length := by
       simpa using ((ProbComp.mem_support_mapM_iff ..).mp hδs).length_eq.symm
@@ -689,9 +672,10 @@ private theorem closeTo_sampleProjTable (k : ℕ) (ms ks : List ℕ) (i j : Fin 
           Label (sortMod ms) (sortKeyLen ks) j)).map (projTableToWord ms ks) =
       (PMF.iid ((PMF.uniformOfFintype (Label (sortMod ms) (sortKeyLen ks) j)).map
           (labelToWord ms ks)) (m - 1)).map List.ofFn := by
-    rw [PMF.iid_map, PMF.iid_uniformOfFintype, PMF.map_comp]
+    simp only [PMF.iid_map, PMF.iid_uniformOfFintype, rhl_inline]
     relabel_uniform (Equiv.arrowCongr e.symm (Equiv.refl _)) with R
-    refine List.ext_getElem (by simp [projTableToWord, m]) fun r hr1 _ => ?_
+    refine List.ext_getElem (by simp only [projTableToWord, List.length_map, List.length_range,
+      List.length_ofFn, m]) fun r hr1 _ => ?_
     simp only [projTableToWord, List.length_map, List.length_range] at hr1
     simp only [projTableToWord, Function.comp_apply, List.getElem_map, List.getElem_range,
       List.getElem_ofFn, hr1, ↓reduceDIte, Equiv.arrowCongr_apply, Equiv.refl_apply,
@@ -721,8 +705,8 @@ private theorem closeTo_sampleSimTables_buildGates (k : ℕ) (ms ks : List ℕ) 
         ((simTablesSampleCount ms ks (buildGates ms gs Γ outs hadm houts).2 : ℝ≥0∞) / 2 ^ k)
   | [], _, _, _, _, _ => by
       simp only [buildGates, tablesToWord, simTablesSampleCount, List.append_nil, List.length_nil,
-        OracleComp.iterate_zero, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_const,
-        PMF.pure_bind, Nat.cast_zero, ENNReal.zero_div]
+        OracleComp.iterate_zero, PMF.map, PMF.bind_const, Nat.cast_zero, ENNReal.zero_div,
+        rhl_inline]
       exact CloseTo.refl _
   | g :: gs, Γ, outs, hadm, houts, acc => by
       rw [buildGates]
@@ -736,7 +720,7 @@ private theorem closeTo_sampleSimTables_buildGates (k : ℕ) (ms ks : List ℕ) 
         have hnot2 : ¬ (2 ≤ g.toShape.kind) := by simp [WordBMRGate.toShape, h0]
         simp only [tablesToWord, simTablesSampleCount, List.length_cons, List.map_cons,
           OracleComp.iterate_succ_bind, simTablesStep, List.isEmpty_cons, Bool.false_eq_true,
-          List.headD_cons, List.tail_cons, hnot2, ↓reduceIte, pure_bind, hstepSorts]
+          List.headD_cons, List.tail_cons, hnot2, ↓reduceIte, rhl_inline, hstepSorts]
         exact closeTo_sampleSimTables_buildGates k ms ks gs _ outs _ _ acc
       · rw [dite_eq_right h0]
         by_cases h1 : g.kind = 1
@@ -749,7 +733,7 @@ private theorem closeTo_sampleSimTables_buildGates (k : ℕ) (ms ks : List ℕ) 
           have hnot2 : ¬ (2 ≤ g.toShape.kind) := by simp [WordBMRGate.toShape, h1]
           simp only [tablesToWord, simTablesSampleCount, List.length_cons, List.map_cons,
             OracleComp.iterate_succ_bind, simTablesStep, List.isEmpty_cons, Bool.false_eq_true,
-            List.headD_cons, List.tail_cons, hnot2, ↓reduceIte, pure_bind, hstepSorts]
+            List.headD_cons, List.tail_cons, hnot2, ↓reduceIte, rhl_inline, hstepSorts]
           exact closeTo_sampleSimTables_buildGates k ms ks gs _ outs _ _ acc
         · have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
           rw [dite_eq_right h1]
@@ -776,9 +760,8 @@ private theorem closeTo_sampleSimTables_buildGates (k : ℕ) (ms ks : List ℕ) 
                 Tables (sortKeyLen ks)
                   (buildGates ms gs (j :: Γ) outs (hfold ▸ hadm) (hfold ▸ houts)).2)).map
               (fun R => acc.reverse ++ (projTableToWord ms ks R.1 :: tablesToWord ms ks _ R.2)) = _
-            rw [← PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_map]
-            simp only [PMF.map_comp, Function.comp_def, List.reverse_cons, List.append_assoc,
-              List.singleton_append]
+            simp only [← PMF.uniformOfFintype_prod, List.reverse_cons, List.append_assoc,
+              List.singleton_append, rhl_inline]
           have hSmp :
               (ProbComp.eval (OracleComp.iterate (g :: gs).length (simTablesStep k ms ks)
                 ⟨(g :: gs).map WordBMRGate.toShape, sortsOf Γ, acc⟩)).map
@@ -789,11 +772,9 @@ private theorem closeTo_sampleSimTables_buildGates (k : ℕ) (ms ks : List ℕ) 
                   ⟨gs.map WordBMRGate.toShape, sortsOf (j :: Γ), tbl :: acc⟩)).map
                   fun st => st.tablesRev.reverse := by
             simp only [List.length_cons, List.map_cons, OracleComp.iterate_succ_bind, simTablesStep,
-              List.isEmpty_cons, Bool.false_eq_true, List.headD_cons, List.tail_cons, hstepSorts,
-              ProbComp.eval_bind, PMF.map_bind]
+              List.isEmpty_cons, Bool.false_eq_true, List.headD_cons, List.tail_cons, hstepSorts]
             simp only [WordBMRGate.toShape, h2.1, le_refl, ↓reduceIte,
-              sortsOf_getD Γ g.arg h2.2.1, i, j, ProbComp.eval_bind, ProbComp.eval_pure,
-              PMF.bind_bind, PMF.pure_bind]
+              sortsOf_getD Γ g.arg h2.2.1, i, j, rhl_inline]
           rw [hUnif, hSmp]
           refine ((closeTo_sampleProjTable k ms ks i j).bind fun tbl _ =>
             closeTo_sampleSimTables_buildGates k ms ks gs (j :: Γ) outs
@@ -824,8 +805,7 @@ theorem closeTo_simWord_simulate (ms ks : ℕ → List ℕ)
           (envLabelsToWord (ms k) (ks k))).bind fun A =>
         ((PMF.uniformOfFintype (Tables (sortKeyLen (ks k)) T.circuit)).map
             (tablesToWord (ms k) (ks k) T.circuit)).map fun tables => f A tables := by
-    simp only [BMR16.simulate, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    simp only [BMR16.simulate, ProbComp.eval_uniform, PMF.map, rhl_inline]
     refine congrArg (PMF.bind _) (funext fun A =>
       congrArg (PMF.bind _) (funext fun R => congrArg PMF.pure ?_))
     rw [viewToWord_simulateWith, ← evalOutputsWord_eq_envResiduesToWord k (ms k) ch hadm]
@@ -834,10 +814,8 @@ theorem closeTo_simWord_simulate (ms ks : ℕ → List ℕ)
       (ProbComp.eval (sampleInputLabels k (ms k) (ks k) (sortsOf T.inSorts))).bind fun A =>
         (ProbComp.eval (sampleSimTables k (ms k) (ks k) ch.circuit.shape)).map
           fun tables => f A tables := by
-    dsimp only [simWord]
-    rw [sortsOf_toTypedChallenge_inSorts]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def, f,
-      WordBMRCircuit.shape]
+    simp only [simWord, T, sortsOf_toTypedChallenge_inSorts, PMF.map, f, WordBMRCircuit.shape,
+      rhl_inline]
   rw [htyped, hword]
   have hA : CloseTo
       ((PMF.uniformOfFintype (Env (Label (sortMod (ms k)) (sortKeyLen (ks k))) T.inSorts)).map
