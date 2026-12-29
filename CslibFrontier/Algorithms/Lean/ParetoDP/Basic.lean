@@ -8,28 +8,31 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Monoid.Defs
+public import Mathlib.Algebra.Order.Monoid.Unbundled.Defs
 public import Mathlib.Data.Finset.Image
 public import Mathlib.Data.Finset.Union
-public import Mathlib.Order.Preorder.Finite
+
+import Mathlib.Algebra.Order.Monoid.Unbundled.Basic
+import Mathlib.Order.Preorder.Finite
 
 /-!
 # Correctness of Pareto-pruned dynamic programming
 
-Values live in a partially ordered additive monoid `V` whose addition is monotone, for example
-`Fin m → ℝ` with the pointwise order and maximization in every coordinate. The non-dominated part
-of a finite set `A` is the set of its maximal elements (`Cslib.Algorithms.Lean.ParetoDP.nondom`).
-A dynamic program keeps, for every state, a finite set of values. A step takes the union, over the
-incoming transitions, of the source set shifted by the transition value
-(`Cslib.Algorithms.Lean.ParetoDP.step`). The exact program keeps every value
+Values live in a partially ordered type `V` with an addition that is monotone in its right
+argument (`AddRightMono`), for example `Fin m → ℝ` with the pointwise order and maximization in
+every coordinate. The non-dominated part of a finite set `A` is the set of its maximal elements
+(`Cslib.Algorithms.Lean.ParetoDP.nondom`). A dynamic program keeps, for every state, a finite set
+of values. A step takes the union, over the incoming transitions, of the source set shifted by the
+transition value (`Cslib.Algorithms.Lean.ParetoDP.step`). The exact program keeps every value
 (`Cslib.Algorithms.Lean.ParetoDP.exact`), and the pruned program applies `nondom` after every step
 (`Cslib.Algorithms.Lean.ParetoDP.pruned`).
 
 Discarding dominated values at every step is correct: at every step and state, the pruned set is
 the non-dominated part of the exact set. The reason is that a dominated value can never become
-non-dominated after adding the same shift to everything, which is the monotonicity of addition. The
-bi-criteria knapsack dynamic program that keeps the non-dominated `(weight, profit)` pairs
-[Williamson and Shmoys, Section 3.1][WilliamsonShmoys2011] is an instance.
+non-dominated after adding the same shift to everything, which is the monotonicity of addition in
+its right argument. The bi-criteria knapsack dynamic program that keeps the non-dominated
+`(weight, profit)` pairs [Williamson and Shmoys, Section 3.1][WilliamsonShmoys2011] is an
+instance.
 
 ## Main definitions
 
@@ -58,9 +61,10 @@ open Finset
 
 variable {V : Type*} [PartialOrder V]
 
+open Classical in
 /-- The non-dominated (maximal) elements of a finite set. -/
-@[expose] noncomputable def nondom (A : Finset V) : Finset V := by
-  classical exact A.filter (fun x => ∀ y ∈ A, x ≤ y → y = x)
+@[expose] noncomputable def nondom (A : Finset V) : Finset V :=
+  A.filter (fun x => ∀ y ∈ A, x ≤ y → y = x)
 
 theorem mem_nondom {A : Finset V} {x : V} :
     x ∈ nondom A ↔ x ∈ A ∧ ∀ y ∈ A, x ≤ y → y = x := by
@@ -94,7 +98,7 @@ theorem nondom_eq_of_cover {X Y : Finset V} (hXY : X ⊆ Y)
     subst hxz
     exact mem_nondom.2 ⟨hx, fun y hy hzy => hmax y (hXY hy) hzy⟩
 
-variable [AddCommMonoid V] [IsOrderedAddMonoid V] [DecidableEq V]
+variable [Add V] [AddRightMono V] [DecidableEq V]
 
 /-- One step of the program: union over transitions `(source state, shift)`. -/
 @[expose] def step {S : Type*} (E : S → Finset V) (T : Finset (S × V)) : Finset V :=
@@ -112,7 +116,7 @@ theorem nondom_step_nondom {S : Type*} (E : S → Finset V) (T : Finset (S × V)
     simp only [step, mem_biUnion, mem_image] at hv
     obtain ⟨p, hp, a, ha, rfl⟩ := hv
     obtain ⟨x, hx, hax⟩ := exists_nondom_ge ha
-    refine ⟨x + p.2, ?_, add_le_add hax le_rfl⟩
+    refine ⟨x + p.2, ?_, ‹AddRightMono V›.elim p.2 hax⟩
     simp only [step, mem_biUnion, mem_image]
     exact ⟨p, hp, x, hx, rfl⟩
 
@@ -160,7 +164,7 @@ theorem final_eq {S : Type*} (init : S → Finset V) (T : ℕ → S → Finset (
 
 /-- The notion prunes: with two incomparable values and one dominated value in `ℕ × ℕ`, exactly
 the two incomparable values remain. -/
-example : nondom ({(1, 2), (2, 1), (1, 1)} : Finset (ℕ × ℕ)) = {(1, 2), (2, 1)} := by
+private example : nondom ({(1, 2), (2, 1), (1, 1)} : Finset (ℕ × ℕ)) = {(1, 2), (2, 1)} := by
   ext ⟨a, b⟩
   rw [mem_nondom]
   simp
