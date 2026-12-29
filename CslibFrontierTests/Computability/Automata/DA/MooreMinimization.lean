@@ -24,6 +24,8 @@ Kernel-checked strict-`module` tests (`decide`, without `sorry`, custom axioms, 
      (`mooreInitialBlocks = 1`, `mooreStrictRefinements = 0`, final block count `1`).
    * `allAccDFA`: all reachable states accepting, verifying canonical block renumbering to `0`
      (`mooreInitialBlocks = 1`, `mooreStrictRefinements = 0`, final block count `1`).
+   * `allAcc4DFA`: 4-state all-accepting reachable cycle (`fuel = 3`), verifying immediate
+     round-0 stabilization (`mooreTrace.length = 1`, `mooreStrictRefinements = 0`).
    * `emptyAlphaDFA`: empty alphabet (`Empty`) boundary.
    * `chain4DFA`: tight 4-state unary chain hitting `mooreStrictRefinements = 4 - 2 = 2`.
 -/
@@ -70,6 +72,16 @@ instance : DecidablePred (· ∈ unreachOnlyAccDFA.accept) :=
   accept := Set.univ
 
 instance : DecidablePred (· ∈ allAccDFA.accept) :=
+  fun _ => isTrue trivial
+
+/-- Four-state all-accepting reachable cycle (`n = 4`, `b = 1`, `fuel = 3`) verifying immediate
+round-0 stabilization with multiple unused fuel levels. -/
+@[expose] def allAcc4DFA : DA.FinAcc (Fin 4) (Fin 1) where
+  tr q _ := ⟨(q.val + 1) % 4, Nat.mod_lt _ (by decide)⟩
+  start := 0
+  accept := Set.univ
+
+instance : DecidablePred (· ∈ allAcc4DFA.accept) :=
   fun _ => isTrue trivial
 
 /-- Empty-alphabet DFA with an unreachable accepting state. -/
@@ -137,6 +149,12 @@ example :
       allAccDFA.mooreFinalPartition 0 (by decide) = 0 ∧
       allAccDFA.mooreFinalPartition 1 (by decide) = 0 ∧
       allAccDFA.distinguishingWord 0 1 (by decide) (by decide) = none ∧
+      allAcc4DFA.reachableList.length = 4 ∧
+      allAcc4DFA.reachableFinDA.mooreTrace.length = 1 ∧
+      allAcc4DFA.mooreInitialBlocks = 1 ∧
+      allAcc4DFA.mooreStrictRefinements = 0 ∧
+      blockCount allAcc4DFA.reachableFinDA.mooreFinalVec.get = 1 ∧
+      allAcc4DFA.distinguishingWord 0 3 (by decide) (by decide) = none ∧
       emptyAlphaDFA.reachableList = [0] ∧
       emptyAlphaDFA.mooreInitialBlocks = 1 ∧
       emptyAlphaDFA.mooreStrictRefinements = 0 ∧

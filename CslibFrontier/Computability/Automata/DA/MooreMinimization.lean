@@ -42,9 +42,11 @@ declarations) and runs without any semantic equivalence oracle:
    stabilization bounds (`mooreRoundVec_stabilizes_at_sub`, `mooreRoundVec_stabilizes_at_sub_two`)
    via `Cslib.SetPartition.eq_of_antitone_step`.
 4. **Early-terminating trace and shortest distinguishing words.** `mooreTrace` halts once
-   `blockCount` stops growing; `distinguishingWord` backtracks from the first split round to return
-   `none` iff states are equivalent, `some []` iff acceptance differs, and a global shortest
-   distinguishing word of length at most `mooreStrictRefinements` otherwise.
+   `blockCount` stops growing (with proved `@[csimp]` replacement `mooreTrace_eq_mooreTraceImpl`
+   routing compiled execution through the tail-recursive early-exit `mooreTraceImpl` while
+   preserving ordinary-import kernel `decide` reduction); `distinguishingWord` backtracks from the
+   first split round to return `none` iff states are equivalent, `some []` iff acceptance differs,
+   and a global shortest distinguishing word of length at most `mooreStrictRefinements` otherwise.
 
 Scope and attribution: the `k`-equivalence partition refinement, its one-step recurrence, and
 stabilization follow Moore (1956) ([Moore1956]) and Bassino, David, and Nicaud (STACS 2009,
@@ -66,9 +68,10 @@ formalize Word-RAM running-time bounds or the Section 3 average-case analysis of
   reachable-state enumeration and accessible indexed DFA on `Fin M.reachableList.length`.
 * `initPartitionVec`, `mooreSignatureVec`, `refinePartitionVec`, `mooreRoundVec`: materialized
   `Vector ℕ n` Moore partition-refinement operators via sorted successor-block signatures.
-* `mooreTrace`, `mooreFinalVec`, `mooreRounds`, `mooreInitialBlocks`,
-  `mooreStrictRefinements`, `mooreFinalPartition`: early-terminating refinement trace and
-  stabilized partition without a semantic equivalence oracle.
+* `mooreTrace`, `mooreTraceImpl`, `mooreFinalVec`, `mooreRounds`, `mooreInitialBlocks`,
+  `mooreStrictRefinements`, `mooreFinalPartition`: early-terminating refinement trace (and its
+  tail-recursive `@[csimp]` compiler implementation) and stabilized partition without a semantic
+  equivalence oracle.
 * `Distinguishes`, `distinguishingWord`: distinguishability predicate and shortest
   distinguishing-word extractor from the canonical refinement trace.
 
@@ -83,8 +86,9 @@ formalize Word-RAM running-time bounds or the Section 3 average-case analysis of
 * `mooreRoundVec_eq_iff`, `ker_mooreRoundVec_eq_of_le`, `mooreRoundVec_stabilizes_at_sub`,
   `mooreRoundVec_stabilizes_at_sub_two`: `k`-equivalence, fixed-point propagation, and `n - b` /
   `n - 2` stabilization bounds.
-* `mooreStrictRefinements_le_sub`, `mooreStrictRefinements_minimal`, `mooreFinalPartition_eq_iff`:
-  minimality and semantic exactness of the early-terminating refinement loop.
+* `mooreTrace_eq_mooreTraceImpl`, `mooreStrictRefinements_le_sub`,
+  `mooreStrictRefinements_minimal`, `mooreFinalPartition_eq_iff`: proved compiler replacement,
+  minimality, and semantic exactness of the early-terminating refinement loop.
 * `distinguishingWord_eq_none_iff`, `distinguishingWord_eq_some_nil_iff`,
   `distinguishingWord_spec`, `length_distinguishingWord_le_rounds`: soundness, completeness,
   round-0 characterization, and global length optimality of `distinguishingWord`.
@@ -579,6 +583,50 @@ soon as `blockCount` stops growing. -/
       if blockCount next.get = blockCount cur.get then acc
       else ih next (next :: acc))
     (n - blockCount v₀.get)) v₀ [v₀]
+
+-- Private tail-recursive early-exit loop backing `mooreTraceImpl`.
+omit [DecidablePred (· ∈ D.accept)] in
+private def mooreTraceLoop :
+    ℕ → Vector ℕ n → ℕ → List (Vector ℕ n) → List (Vector ℕ n)
+  | 0, _, _, acc => acc
+  | fuel + 1, cur, curCount, acc =>
+    let next := D.refinePartitionVec cur
+    let nextCount := blockCount next.get
+    if nextCount = curCount then acc
+    else mooreTraceLoop fuel next nextCount (next :: acc)
+
+/-- Tail-recursive early-exit compiler implementation of `mooreTrace`. -/
+def mooreTraceImpl : List (Vector ℕ n) :=
+  let v₀ := D.initPartitionVec
+  let b₀ := blockCount v₀.get
+  D.mooreTraceLoop (n - b₀) v₀ b₀ [v₀]
+
+omit [DecidablePred (· ∈ D.accept)] in
+private theorem mooreTraceLoop_eq (fuel : ℕ) (cur : Vector ℕ n) (curCount : ℕ)
+    (hcnt : curCount = blockCount cur.get) (acc : List (Vector ℕ n)) :
+    (Nat.rec (motive := fun _ => Vector ℕ n → List (Vector ℕ n) → List (Vector ℕ n))
+      (fun _ acc => acc)
+      (fun _ ih cur acc =>
+        let next := D.refinePartitionVec cur
+        if blockCount next.get = blockCount cur.get then acc
+        else ih next (next :: acc))
+      fuel) cur acc = D.mooreTraceLoop fuel cur curCount acc := by
+  induction fuel generalizing cur curCount acc with
+  | zero => rfl
+  | succ fuel ih =>
+    dsimp only [mooreTraceLoop]
+    subst hcnt
+    split_ifs
+    · rfl
+    · exact ih _ _ rfl _
+
+omit [DecidablePred (· ∈ D.accept)] in
+/-- Proved compiler replacement of `mooreTrace` by the tail-recursive early-exit
+`mooreTraceImpl`. -/
+@[csimp]
+theorem mooreTrace_eq_mooreTraceImpl : @mooreTrace = @mooreTraceImpl := by
+  funext n α _ D _
+  exact D.mooreTraceLoop_eq _ _ _ rfl _
 
 /-- Stabilized partition vector returned by the early-terminating Moore refinement loop. -/
 @[expose] def mooreFinalVec : Vector ℕ n :=
