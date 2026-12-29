@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 95 | 0 | 22 | 0 | 19 | **69.9%** | 63.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 176 | 7 | 48 | 0 | 69 | **61.0%** | 59.2% |
+| Definition | 150 | 14 | 9.3% | 136 | 96 | 0 | 22 | 0 | 18 | **70.6%** | 64.0% |
+| Theorem | 309 | 9 | 2.9% | 300 | 179 | 7 | 48 | 0 | 66 | **62.0%** | 60.2% |
 | Lemma | 142 | 76 | 53.5% | 66 | 41 | 0 | 10 | 0 | 15 | **62.1%** | 28.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 140 | 7 | 27 | 0 | 151 | **45.2%** | 33.4% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **452** | **14** | **107** | **0** | **254** | **56.3%** | **44.8%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 143 | 7 | 27 | 0 | 148 | **46.2%** | 34.1% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **459** | **14** | **107** | **0** | **247** | **57.2%** | **45.4%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 11 | **82.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 34 | 4 | 6 | 33 | **49.4%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 41 | 4 | 6 | 26 | **58.4%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **38 covered** (49.4% of formalizable; 34 direct, 4 source corrected), 6 partial, 33 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **45 covered** (58.4% of formalizable; 41 direct, 4 source corrected), 6 partial, 26 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -531,10 +531,10 @@ Audited 87 items (77 formalizable, 10 not reusable): **38 covered** (49.4% of fo
 | 6.24, Proposition 6.24 (k-resilient functions have deg_{𝔽_2}(f) ≤ n - k - 1) | Theorem | 150 | **Covered.** `Cslib.BitString.IsCorrelationImmune.totalDegree_le_card_sub_sub_one` in [CorrelationImmunity.lean](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) (registered `siegenthaler-correlation-immune-f2-degree`), with the source's `k < n - 1` as `k + 1 < Fintype.card ι`; the proof is Siegenthaler's counting argument rather than the Fourier argument before the statement. |
 | 6 §6.2 (Siegenthaler), Siegenthaler's Theorem | Theorem | 150 | **Covered.** `Cslib.BitString.IsCorrelationImmune.totalDegree_le_card_sub` in [CorrelationImmunity.lean](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) (registered `siegenthaler-correlation-immune-f2-degree`); the bound `n - k` is stated for every `k`, also `k ≥ n` where it is `0`. |
 | 6.25, Theorem 6.25 (Non-resilient k-correlation-immune implies k + 1 ≤ (2/3)n) | Theorem | 151 | **Covered (source corrected).** `Cslib.BitString.IsCorrelationImmune.three_mul_succ_le_two_mul_card` in [CorrelationImmunity.lean](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) (registered `odonnell-correlation-immunity-bound`). Source correction: the printed statement omits nonconstancy, which is required because constant functions are `k`th-order correlation immune and biased (`𝔼 f = ±1 ≠ 0`) for every `k`. |
-| 6.26, Definition 6.26 (Bent function) | Definition | 151 | **Not located.** Bent function predicate (`abs(f̂(γ)) = 2^{-n/2}`) is not located. |
-| 6.27, Proposition 6.27 (Direct sum of bent functions is bent) | Theorem | 152 | **Not located.** Closure of bent functions under direct sum is not located. |
-| 6.28, Proposition 6.28 (Bentness preserved by character twists and GL_n(𝔽_2)) | Theorem | 152 | **Not located.** Affine invariance of bent functions is not located. |
-| 6.29, Proposition 6.29 (Maiorana–McFarland bent functions) | Theorem | 152 | **Not located.** `IP_{2n}(x, y) g(y)` bent construction is not located. |
+| 6.26, Definition 6.26 (Bent function) | Definition | 151 | **Covered.** `Cslib.BitString.IsBent`, `Cslib.BitString.IsBent.even_card`, `Cslib.BitString.IsBent.isFourierRegular`, and `Cslib.BitString.isBent_dotProduct_fstBits_sndBits` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`). |
+| 6.27, Proposition 6.27 (Direct sum of bent functions is bent) | Theorem | 152 | **Covered.** `Cslib.BitString.IsBent.sum_xor` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`). |
+| 6.28, Proposition 6.28 (Bentness preserved by character twists and GL_n(𝔽_2)) | Theorem | 152 | **Covered.** `Cslib.BitString.IsBent.xor_const`, `Cslib.BitString.IsBent.xor_parityOn`, `Cslib.BitString.IsBent.xor_affine`, `Cslib.BitString.IsBent.comp_units_mulVec`, and `Cslib.BitString.IsBent.comp_units_mulVec_add` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`). |
+| 6.29, Proposition 6.29 (Maiorana–McFarland bent functions) | Theorem | 152 | **Covered.** `Cslib.BitString.isBent_maioranaMcFarland_id` and `Cslib.BitString.isBent_dotProduct_perm_xor` (at `Equiv.refl _`) in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`). |
 | 6.30, Theorem 6.30 (Explicit ε-biased set of size ≤ 16 (n/ε)^2) | Theorem | 153 | **Partial.** `Cslib.BitString.powering`, `Cslib.BitString.isSmallBias_powering`, and `Cslib.BitString.exists_isSmallBias_uniformOfFintype_map` in [SmallBias/Powering.lean](../CslibFrontier/Probability/SmallBias/Powering.lean) formalize the AGHP powering construction and bias bound; certified `poly(n/ε)` deterministic generation time and exact `16 (n/ε)^2` wrapper remain open. |
 | 6.31, Proposition 6.31 (Linear k-wise independent subspace via matrix column sums) | Theorem | 154 | **Covered.** `Cslib.BitString.isKWiseSmallBias_uniformOfFinset_rowSpace_iff`, `Cslib.BitString.isKWiseSmallBias_map_dotProduct_iff`, and `Cslib.BitString.uniformOfFintype_map_dotProduct_eq_uniformOfFinset` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). |
 | 6.32, Theorem 6.32 (BCH parity-check matrix with k-wise independent columns) | Theorem | 154 | **Covered.** `Cslib.BitString.bchCols`, `Cslib.BitString.sum_bchCols_ne_zero`, and `Cslib.BitString.exists_bchMatrix_kwise_indep` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). |
@@ -570,12 +570,12 @@ Audited 87 items (77 formalizable, 10 not reusable): **38 covered** (49.4% of fo
 | Ex. 6.10, Real Möbius inversion and proof of Proposition 6.21 | Exercise | 164 | **Covered.** `Cslib.BitString.subsetMobius`, `Cslib.BitString.eq_sum_subsetMobius_smul_monomial`, and `Cslib.BitString.subsetMobius_monomial` in [Mobius.lean](../CslibFrontier/Foundations/BooleanAnalysis/Mobius.lean). |
 | Ex. 6.11, 𝔽_2 Schwartz–Zippel lemma on the hypercube | Exercise | 165 | **Not located.** `Pr[f(x) ≠ 0] ≥ 2^{-k}` for nonzero `deg_{𝔽_2}(f) ≤ k` is not located. |
 | Ex. 6.12, Bounding 𝔽_2-degree by log(sparsity) and granularity | Exercise | 165 | **Covered.** `Cslib.BitString.totalDegree_bitVal_le_of_granular` (part (b)), `Cslib.BitString.totalDegree_bitVal_le_log_sparsity`, and `Cslib.BitString.two_pow_totalDegree_bitVal_le_sparsity` (part (a)) in [GranularDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/GranularDegree.lean) (registered `odonnell-f2-degree-granularity-sparsity`). |
-| Ex. 6.13, Bent functions on n > 2 bits have 𝔽_2-degree at most n/2 | Exercise | 165 | **Not located.** Rothaus bound `deg_{𝔽_2}(f) ≤ n/2` for bent functions is not located. |
+| Ex. 6.13, Bent functions on n > 2 bits have 𝔽_2-degree at most n/2 | Exercise | 165 | **Covered.** `Cslib.BitString.IsBent.totalDegree_bitVal_le_half` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) proves Rothaus's bound `deg_{𝔽₂}(f) ≤ n / 2` over every commutative ring of characteristic two (registered `odonnell-rothaus-bent-degree-bound`). |
 | Ex. 6.14, Prove Theorem 6.25 via multilinear squaring | Exercise | 165 | **Covered (source corrected).** `Cslib.BitString.fourierCoeff_sq_of_forall_card_gt_two_thirds` (part (a), direct) and `Cslib.BitString.IsCorrelationImmune.three_mul_succ_le_two_mul_card` (part (b), source corrected: adds nonconstancy to the printed Theorem 6.25 statement) in [CorrelationImmunity.lean](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) (registered `odonnell-correlation-immunity-bound`). |
 | Ex. 6.15, Sharpness constructions for Siegenthaler's Theorem and Theorem 6.25 | Exercise | 165 | **Covered.** `Cslib.BitString.exists_isCorrelationImmune_unbiased_totalDegree_eq` (part (a)), `Cslib.BitString.exists_isCorrelationImmune_one_totalDegree_eq` (part (b)), and `Cslib.BitString.exists_isCorrelationImmune_biased_two_thirds` (part (c)) in [CorrelationImmunity.lean](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) (registered `odonnell-siegenthaler-sharpness`). |
 | Ex. 6.16, Prove Proposition 6.27 | Exercise | 165 | **Not reusable.** Proof-completion exercise duplicating Proposition 6.27 with no separate reusable statement. |
-| Ex. 6.17, Dual bent function 2^{n/2} f̂ | Exercise | 165 | **Not located.** Duality of bent functions is not located. |
-| Ex. 6.18, Generalized Maiorana–McFarland bent functions IP_{2n}(x, π(y)) g(y) | Exercise | 165 | **Not located.** Permutation-twisted Maiorana–McFarland bent family is not located. |
+| Ex. 6.17, Dual bent function 2^{n/2} f̂ | Exercise | 165 | **Covered.** `Cslib.BitString.bentDual`, `Cslib.BitString.IsBent.signVal_bentDual`, `Cslib.BitString.IsBent.isBent_bentDual`, and `Cslib.BitString.IsBent.bentDual_bentDual` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`). |
+| Ex. 6.18, Generalized Maiorana–McFarland bent functions IP_{2n}(x, π(y)) g(y) | Exercise | 165 | **Covered.** `Cslib.BitString.isBent_maioranaMcFarland` and `Cslib.BitString.isBent_dotProduct_perm_xor` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`). |
 | Ex. 6.19, Dickson's Theorem characterization of quadratic bent functions | Exercise | 165 | **Not located.** Rank characterization of quadratic bent functions is not located. |
 | Ex. 6.20, Elementary rank computation of the complete quadratic function | Exercise | 166 | **Not located.** Inductive quadratic decomposition of `∑_{i<j} x_i x_j` is not located. |
 | Ex. 6.21, Exact Fourier expansion and exponential regularity of mod_3 | Exercise | 166 | **Not located.** Fourier expansion of `mod_3` via cube roots of unity is not located. |
