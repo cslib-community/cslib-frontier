@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.FullCorruption
+public import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
-import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -26,15 +26,17 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Execution-capped UC composition with linear-reply simulators
 
-`Machine.IsPPTFamily.comp_of_linearReply_poly_cost` composes a strict-PPT caller with a callee whose
-replies are linear in the request, and `fullCorruptionSim` runs a protocol locally when every party
-is corrupted. This module carries both constructions to the execution-capped profile
-`Computational.Profile.execCut` (`#6043`, `#10521`), including a hybrid composition theorem.
+`Machine.IsPPTFamily.comp_of_requestReply_cost` (generalizing
+`Machine.IsPPTFamily.comp_of_linearReply_poly_cost`) composes a strict-PPT caller with a callee
+whose replies are polynomial in the parameter and the request, and `fullCorruptionSim` runs a
+protocol locally when every party is corrupted. This module carries both constructions to the
+execution-capped profile `Computational.Profile.execCut` (`#6043`, `#10521`), including a hybrid
+composition theorem.
 
 Linear replies are not closed under `hybridSim`, whose forwarded replies grow with
-`PPTParam.replyBound`. The module therefore works with replies that are polynomial in the parameter
-and the request (`Machine.IsRequestReplyBounded`). This contains linear replies and global reply
-bounds, and is closed under corruption routing, `fullCorruptionSim` and `hybridSim`.
+`PPTParam.replyBound`. The module therefore works with `Machine.IsRequestReplyBounded`, which
+contains linear replies and global reply bounds, and proves it closed under corruption routing,
+`fullCorruptionSim` and `hybridSim`.
 
 A reply bound of this kind does not cap a whole execution: a tester can feed replies back and double
 them. `Computational.Profile.costExecCut` excludes this by bounding the tester's total request cost.
@@ -44,15 +46,14 @@ strict-PPT pair with linear replies that `Computational.Profile.execCut` relates
 
 ## Main definitions
 
-* `Machine.IsRequestReplyBounded`, `Machine.IsRequestCostBounded`: reply length and call cost of one
-  activation, polynomial in the parameter and the request.
+* `Machine.IsRequestCostBounded`: call cost of one activation, polynomial in the parameter and the
+  request.
 * `Computational.Profile.costExecCut`: `Computational.Profile.execCut` for request-cost-bounded
   adversaries and testers.
 * `gatedEchoProto`, `echoDoublingEnv`: the separating pair and its doubling tester.
 
 ## Main results
 
-* `Machine.IsPPTFamily.comp_of_requestReply_cost`: strict-PPT composition with such callees.
 * `Computational.Witness.of_dummy_costExecCut`, `isPPT_exec_compSim_of_requestReply`: lifting a
   dummy-adversary witness to every eligible adversary, and the strict-PPT output law of the
   untruncated ideal execution.
@@ -83,159 +84,7 @@ open Cslib.Crypto Cslib.Probability _root_.Turing _root_.Turing.MultiTapeTM
 open Computational
 open scoped NNReal
 
-/-! ### 1. Request-polynomial reply bounds -/
-
-section RequestReply
-
-variable {n : ℕ} {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type} {E : ιE → Type}
-
-/-- Every encoded reply that `M` exports, from any state, has length at most a polynomial in the
-encoded parameter and the encoded request. This weakens `Machine.IsReplyBounded`, whose bound
-ignores the request, and contains the request-linear bounds of
-`Machine.IsPPTFamily.comp_of_linearReply_poly_cost`. -/
-@[expose] def Machine.IsRequestReplyBounded (M : ℕ → Finset (Fin n) → Machine I E)
-    (iI : WordInterface I) (iE : WordInterface E) : Prop :=
-  ∃ bound : PPTParam n → List Bool → ℕ,
-    PolyBounded (fun x : PPTParam n × List Bool => (encProd (encPPTParam n) encBits x).length)
-      (fun x => bound x.1 x.2) ∧
-    ∀ (p : PPTParam n) (q : ιE) (s : (M p.secParam p.corrupted).State),
-      ∀ x ∈ OracleComp.support
-          (ProbOracleComp.lowerWith iI p.replyBound (((M p.secParam p.corrupted).handle q).run s)),
-        (iE.reply q x.1).length ≤ bound p (iE.request q)
-
-/-- A reply bound `cR * |q| + dR κ` with a `PolynomiallyBounded` offset is request-polynomial. -/
-theorem Machine.IsRequestReplyBounded.of_linearReply {M : ℕ → Finset (Fin n) → Machine I E}
-    {iI : WordInterface I} {iE : WordInterface E} (cR : ℕ) {dR : ℕ → ℕ}
-    (hdR : PolynomiallyBounded dR)
-    (hreply : ∀ (p : PPTParam n) q s (y : E q × (M p.secParam p.corrupted).State),
-      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
-        (((M p.secParam p.corrupted).handle q).run s)) →
-      (iE.reply q y.1).length ≤ cR * (iE.request q).length + dR p.secParam) :
-    Machine.IsRequestReplyBounded M iI iE := by
-  obtain ⟨c, d, hcd⟩ := Cslib.polynomiallyBounded_iff_le.mp hdR
-  have hκ : ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1.secParam)
-      (encProd (encPPTParam n) encBits) encUnary := by realize_ppt
-  have hw := (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length
-  have hκb := hκ.polyBounded
-  exact ⟨fun p w => cR * (encBits w).length + c * (p.secParam + 1) ^ d,
-    by growth_poly [hw, hκb],
-    fun p q s y hy => (hreply p q s y hy).trans (Nat.add_le_add_left (hcd _) _)⟩
-
-/-- A parameter-only reply bound is request-polynomial. -/
-theorem Machine.IsReplyBounded.requestReplyBounded {M : ℕ → Finset (Fin n) → Machine I E}
-    {iI : WordInterface I} {iE : WordInterface E} (h : Machine.IsReplyBounded M iI iE) :
-    Machine.IsRequestReplyBounded M iI iE :=
-  let ⟨bound, hpoly, hle⟩ := h
-  ⟨fun p _ => bound p,
-    hpoly.comp (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length, hle⟩
-
-/-- Joint state growth of one activation of a request-cost-bounded caller `A` against a callee `D`
-whose replies to requests of cost at most `B₀` fit in `L` bits. -/
-private theorem comp_requestReply_preserve
-    {A : ℕ → Finset (Fin n) → Machine J E} {D : ℕ → Finset (Fin n) → Machine I J}
-    {iI : WordInterface I} {iJ : WordInterface J} {iE : WordInterface E}
-    (a : PPTCertificate A iJ iE) (d : PPTCertificate D iI iJ) {G B₀ L : ℕ} (p : PPTParam n)
-    (hG : ∀ q, (iJ.request q).length + 1 ≤ B₀ → d.growth p (iJ.request q) ≤ G)
-    (hreply : ∀ q s (y : J q × (D p.secParam p.corrupted).State),
-      (iJ.request q).length + 1 ≤ B₀ →
-      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
-        (((D p.secParam p.corrupted).handle q).run s)) → (iJ.reply q y.1).length ≤ L)
-    (req : iE.Channel × List Bool)
-    (st : (A p.secParam p.corrupted).State × (D p.secParam p.corrupted).State)
-    (hsends : OracleComp.IsCostBounded iJ.requestCost
-      (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run st.1) B₀)
-    (r : List Bool × List Bool)
-    (hr : r ∈ OracleComp.support
-      (wordHandle (fun κ C => (A κ C).comp (D κ C)) iI iE (a.codec.comp d.codec) p req
-        ((a.codec.comp d.codec p.secParam p.corrupted).enc st))) :
-    r.2.length ≤ ((a.codec.comp d.codec p.secParam p.corrupted).enc st).length +
-      (2 * a.growth (p.withCap L) req.2 + G * B₀) := by
-  dsimp only [wordHandle] at hr
-  rw [(a.codec.comp d.codec p.secParam p.corrupted).decode_enc st] at hr
-  simp only [Machine.comp, StateT.run, ProbOracleComp.lowerWith_map, Functor.map_map] at hr
-  supp_cases hr with ⟨⟨⟨rv, sa'⟩, sd'⟩, hv, rfl⟩
-  obtain ⟨hout, hcallee⟩ := Machine.runFrom_cost_bounds (L := L) (B₀ := B₀) (G := G)
-    (fun s => ((d.codec p.secParam p.corrupted).enc s).length)
-    (fun j s z _ hj hz => ⟨hreply j s z hj hz,
-      (d.preserve p (iJ.channel j, iJ.request j) s
-        (iJ.reply j z.1, (d.codec p.secParam p.corrupted).enc z.2) (by
-          rw [wordHandle_canonical]
-          exact OracleComp.mem_supportWith_map_iff.mpr ⟨z, hz, rfl⟩)).trans
-        (Nat.add_le_add_left (hG j hj) _)⟩)
-    _ le_rfl hsends st.2 le_rfl ((rv, sa'), sd') hv
-  have hcaller := a.preserve (p.withCap L) req st.1
-    (iE.reply (iE.decodeQuery req.1 req.2) rv, (a.codec p.secParam p.corrupted).enc sa') (by
-      simpa only [wordHandle, WordCodec.decode_enc] using
-        OracleComp.mem_supportWith_map_iff.mpr ⟨(rv, sa'), hout, rfl⟩)
-  change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
-    (sa', sd')).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
-      (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + _
-  change ((a.codec p.secParam p.corrupted).enc sa').length ≤
-    ((a.codec p.secParam p.corrupted).enc st.1).length + _ at hcaller
-  dsimp only at hcallee
-  generalize G * B₀ = gb at hcallee ⊢
-  enc_len
-
-/-- Compose a strict-PPT caller `A` with a strict-PPT callee `D` whose replies are polynomial in the
-parameter and the request, given a polynomially bounded per-activation request-cost budget on `A`.
-This contains both `Machine.IsPPTFamily.comp_of_replyBounded_cost` (bounds that ignore the request)
-and `Machine.IsPPTFamily.comp_of_linearReply_poly_cost` (request-linear bounds that ignore
-`PPTParam.replyBound`). -/
-theorem Machine.IsPPTFamily.comp_of_requestReply_cost
-    {A : ℕ → Finset (Fin n) → Machine J E} {D : ℕ → Finset (Fin n) → Machine I J}
-    {iI : WordInterface I} {iJ : WordInterface J} {iE : WordInterface E}
-    (hA : Machine.IsPPTFamily A iJ iE) (hD : Machine.IsPPTFamily D iI iJ)
-    (hDR : Machine.IsRequestReplyBounded D iI iJ) (budget : PPTParam n → List Bool → ℕ)
-    (hbudget : PolyBounded (fun x : PPTParam n × List Bool =>
-        (encProd (encPPTParam n) encBits x).length) (fun x => budget x.1 x.2))
-    (sends : ∀ (p : PPTParam n) (req : iE.Channel × List Bool)
-      (s : (A p.secParam p.corrupted).State), OracleComp.IsCostBounded iJ.requestCost
-        (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run s)
-        (budget p req.2)) :
-    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
-  rcases hA, hD with ⟨⟨a⟩, ⟨d⟩⟩
-  obtain ⟨bR, hbR, hreply⟩ := hDR
-  obtain ⟨cR, dR, hR⟩ := hbR.exists_le
-  obtain ⟨cB, dB, hB⟩ := hbudget.exists_le
-  obtain ⟨cG, dG, hG⟩ := d.growth_poly.exists_le
-  let poly (c e : ℕ) (p : PPTParam n) (B : ℕ) := c * (2 * (encPPTParam n p).length + B + 1) ^ e
-  let B (x : PPTParam n × List Bool) := cB * ((encProd (encPPTParam n) encBits x).length + 1) ^ dB
-  let L (x : PPTParam n × List Bool) := poly cR dR x.1 (B x)
-  have hBpt : ComputableInPolyTime B (encProd (encPPTParam n) encBits) encUnary := by
-    unfold B
-    polytime
-  have hLpt : ComputableInPolyTime L (encProd (encPPTParam n) encBits) encUnary := by
-    unfold L poly
-    realize_ppt
-  have hfit (p : PPTParam n) (w : List Bool) (q : ιJ) (s : (D p.secParam p.corrupted).State)
-      (y : J q × (D p.secParam p.corrupted).State) (hq : (iJ.request q).length + 1 ≤ B (p, w))
-      (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
-        (((D p.secParam p.corrupted).handle q).run s))) : (iJ.reply q y.1).length ≤ L (p, w) :=
-    (hreply p q s y hy).trans (growth_le_of_request_le hR p hq)
-  have hinner : ComputableInPolyTime (fun x : PPTParam n × List Bool => (x.1.withCap (L x), x.2))
-      (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
-    realize_ppt [PPTParam.withCap]
-  have haG := a.growth_poly.comp hinner.polyBounded_length
-  have hpL := (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length
-  have hBpb := hBpt.polyBounded
-  have hcap : ComputableInPolyTime
-      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => L (x.1, x.2.1.2))
-      (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) encUnary :=
-    hLpt.comp (g := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => (x.1, x.2.1.2))
-      (by realize_ppt [encHandlerCall])
-  refine ⟨PPTCertificate.compOfReachable a d (fun x => L (x.1, x.2.1.2)) hcap ?_
-    (fun p w => 2 * a.growth (p.withCap (L (p, w))) w + poly cG dG p (B (p, w)) * B (p, w))
-    (by growth_poly [haG, hpL, hBpb]) fun p req st r hr => ?_⟩
-  · rintro ⟨p, ⟨ch, w⟩, _⟩ _ o t
-    exact repliesFitOn_of_cost (fun q s y hq hy => hfit p w q s y hq hy) o _
-      ((sends p (ch, w) _).mono (hB (p, w))) _ t
-  · exact comp_requestReply_preserve a d p (fun q hq => growth_le_of_request_le hG p hq)
-      (fun q s y hq hy => hfit p req.2 q s y hq hy) req st
-      ((sends p req st.1).mono (hB (p, req.2))) r hr
-
-end RequestReply
-
-/-! ### 2. Request-cost-bounded `Profile.execCut` profiles -/
+/-! ### 1. Request-cost-bounded `Profile.execCut` profiles -/
 
 section Profiles
 
@@ -322,7 +171,7 @@ theorem Computational.Witness.of_dummy_costExecCut
 
 end Profiles
 
-/-! ### 3. Corruption routing and the full-set simulator -/
+/-! ### 2. Corruption routing and the full-set simulator -/
 
 section FullSet
 
@@ -501,7 +350,7 @@ theorem isPPT_exec_fullCorruptionSim_univ
 
 end FullSet
 
-/-! ### 4. Hybrid composition with request-reply-bounded simulators -/
+/-! ### 3. Hybrid composition with request-reply-bounded simulators -/
 
 section Hybrid
 
@@ -719,7 +568,7 @@ theorem compose_emulatesOn_costExecCut
 
 end Hybrid
 
-/-! ### 5. Concrete `PPTEnvBudget` versions -/
+/-! ### 4. Concrete `PPTEnvBudget` versions -/
 
 section Concrete
 
@@ -809,7 +658,7 @@ theorem Computational.ConcreteWitness.fullCorruptionSim_costExecCut
 
 end Concrete
 
-/-! ### 6. A gated echo separates `Profile.execCut` from uncapped profiles -/
+/-! ### 5. A gated echo separates `Profile.execCut` from uncapped profiles -/
 
 section GatedEcho
 
@@ -1073,15 +922,25 @@ theorem not_close_gatedEcho (A S : ExecAdversary n (List Bool) (List Bool) Unit 
   simp [sampled, eval_exec_gatedEcho_echoDoublingEnv _ _ h0, Game.advantage, Game.succProbability]
 
 /-- Over `Computational.Profile.all` no simulator makes the quiet gated echo emulate the loud one,
-whatever the target profile. -/
-theorem not_emulatesOn_all_gatedEcho (net : WordPort Unit Unit) {control : WordPort Q R}
-    (t : Profile n (List Bool) (List Bool) Unit Unit Q R)
-    {A : ExecAdversary n (List Bool) (List Bool) Unit Unit Q R}
-    (hA : A.IsPPT (WordPort.sum wordEchoPort net) control) :
+for any control port and any target profile. -/
+theorem not_emulatesOn_all_gatedEcho (net : WordPort Unit Unit) (control : WordPort Q R)
+    (t : Profile n (List Bool) (List Bool) Unit Unit Q R) :
     ¬ EmulatesOn wordEchoPort control (Profile.all (WordPort.sum wordEchoPort net)) t
-      (gatedEchoProto true) (gatedEchoProto false) := fun h =>
-  let ⟨S, w⟩ := h A ⟨hA, trivial⟩
-  not_close_gatedEcho A S (Finset.notMem_empty 0)
+      (gatedEchoProto true) (gatedEchoProto false) := fun h => by
+  let A : ExecAdversary n (List Bool) (List Bool) Unit Unit Q R := fun _ _ =>
+    { State := PUnit, init := pure PUnit.unit
+      handle := fun _ s => pure (control.replyDecoder.decode [], s) }
+  have hA : A.IsPPT (WordPort.sum wordEchoPort net) control := ⟨{
+    codec := fun _ _ => punitWordCodec
+    init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+    handle := (ComputableInPolyTime.const
+      (control.reply (control.replyDecoder.decode []), ([] : List Bool))).isOraclePPTOn
+    normalize := .const [], growth := fun _ _ => 0, growth_poly := .const 0
+    preserve := fun _ _ _ _ hx => by
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+      exact le_rfl }⟩
+  obtain ⟨S, w⟩ := h A ⟨hA, trivial⟩
+  exact not_close_gatedEcho A S (Finset.notMem_empty 0)
     (w.close ∅ _ ⟨echoDoublingEnv_isPPT control, trivial⟩)
 
 /-- On replies shorter than `2 ^ κ` the routed variants agree, and the quiet one always fits in
@@ -1224,7 +1083,7 @@ theorem not_protocolCap_gatedEcho (net : WordPort Unit Unit)
 
 end GatedEcho
 
-/-! ### 7. Boundary and non-vacuity checks -/
+/-! ### 6. Boundary and non-vacuity checks -/
 
 variable {n : ℕ} [NeZero n]
 
@@ -1256,5 +1115,156 @@ private example {Q R : Type} (net : WordPort Unit Unit) (control : WordPort Q R)
       fun _ _ hz => ⟨hz.1, hz.2.1⟩, fun _ _ _ => .of_eval_eq fun _ _ => rfl⟩
   ⟨_, w.of_dummy_costExecCut hidx hX w.eligible ((gatedEchoProto_requestReplyBounded true net
     ).fullCorruptionSim (Machine.isReplyBounded_id _).requestReplyBounded) hA⟩
+
+/- An input-reading tester that sends its auxiliary word `z` to party `0` is admitted by
+`Profile.Tests` for `Profile.costExecCut` and distinguishes `gatedEchoProto true` from a silent
+protocol, refuting `EmulatesOn` under `Profile.costExecCut`. -/
+private example :
+    let net : WordPort Unit Unit := ⟨encUnit, Decoder.unit, encUnit, Decoder.unit⟩
+    let ctrl := WordPort.sum (wordEchoPort (n := n)) net
+    let silent : Protocol n (List Bool) (List Bool) Unit Unit := fun _ _ =>
+      { State := PUnit, init := pure PUnit.unit
+        handle := fun q s => match q with
+          | .inl _ => pure (none, s)
+          | .inr () => pure ((), s) }
+    let Z : Environment n (List Bool) (List Bool) _ _ := fun _ z =>
+      (fun r : Option (List Bool) => (r.getD []).tail.headD false) <$>
+        ProbOracleComp.query (spec := execSpec n (List Bool) (List Bool) _ _) (.inl (0, z))
+    (Profile.costExecCut wordEchoPort net ctrl (gatedEchoProto true)).Tests
+        wordEchoPort ctrl (dummyAdversary n _ _) ∅ Z ∧
+      ¬ EmulatesOn wordEchoPort ctrl
+        (Profile.costExecCut wordEchoPort net ctrl (gatedEchoProto true))
+        (Profile.costExecCut wordEchoPort net ctrl silent)
+        (gatedEchoProto true) silent := by
+  intro net ctrl silent Z
+  have hqEnc : ComputableInPolyTime (fun z : List Bool => wordEchoPort.query ((0 : Fin n), z))
+      encBits encBits := .encoding_comp (output := encProd (encFinEnum (Fin n)) encBits)
+        ((ComputableInPolyTime.const (0 : Fin n)).prod (by polytime))
+  have hcost : HasPolyRequestCost wordEchoPort ctrl Z :=
+    ⟨fun x => (wordEchoPort.query ((0 : Fin n), x.2)).length + 1, by realize_ppt,
+      fun _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)⟩
+  have _ := (wordEchoPort (n := n)).replyDecoder.computableInPolyTime
+  have hdec : ComputableInPolyTime
+      (fun u => (((wordEchoPort (n := n)).replyDecoder.decode u).getD []).tail.headD false)
+      encBits encBool := by realize_ppt
+  have hZ : Z.IsPPT wordEchoPort ctrl :=
+    ((IsOraclePPTOn.query_take (Sum.inl () : Unit ⊕ Unit) (limit := EnvParam.replyBound)
+      (hqEnc.comp (g := EnvParam.aux) (by realize_ppt)) (by realize_ppt)).map hdec).congr
+      fun e _ o t => congrArg (fun p => ProbOracleComp.runWith o p t) (by
+        dsimp only [Z]
+        rw [ProbOracleComp.lowerWith_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+          WordInterface.lowerQuery, Functor.map_map, Functor.map_map, Functor.map_map]
+        rfl)
+  have hA : (Profile.costExecCut wordEchoPort net ctrl (gatedEchoProto true)).Eligible ctrl _ :=
+    ⟨Adversary.isPPT_dummyAdversary n ctrl, adversaryRequestCostBounded_dummyAdversary n ctrl⟩
+  have htest := Profile.tests_costExecCut_of_isPPT (C := ∅) (WordPort.computable_partyIndex _)
+    (gatedEchoProto_isPPT true net) hA hZ hcost
+  refine ⟨htest, fun hem => ?_⟩
+  obtain ⟨S, w⟩ := hem _ hA
+  have hrun (P : Protocol n (List Bool) (List Bool) Unit Unit) (B : ExecAdversary n _ _ _ _ _ _)
+      (κ : ℕ) (r : Option (List Bool)) (hP : ∀ s, ((P κ ∅).handle (.inl (0, [true]))).run s =
+        pure (r, s)) : (exec P B ∅ Z κ [true]).eval = PMF.pure ((r.getD []).tail.headD false) := by
+    rw [exec, Machine.eval_run_eq_bind_closeEval]
+    refine (congrArg (PMF.bind _) (funext fun s => ?_)).trans (PMF.bind_const _ _)
+    simp only [Z, Machine.runFrom_map, Machine.runFrom_query,
+      execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), Machine.closeEval_map]
+    rw [hP s.2, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map]
+    rfl
+  have hneg := w.close ∅ Z htest (fun _ => pure [true]) (ComputableInPolyTime.const [true]).isPPTOn
+  refine not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero (negligible_of_le hneg fun κ => ?_)
+  simp only [sampled, ProbComp.eval_pure, PMF.pure_bind,
+    hrun (gatedEchoProto true) _ κ (some (gatedEcho true κ [true])) (fun _ => rfl),
+    hrun silent S κ none (fun _ => rfl), gatedEcho]
+  split_ifs <;> simp [Game.advantage, Game.succProbability]
+
+/- Stateless hybrid protocol forwarding every party input directly to its subroutine. -/
+private def fwdEchoHybrid (n : ℕ) :
+    HybridProtocol n (List Bool) (List Bool) Unit Unit (List Bool) (List Bool) := fun _ _ =>
+  { State := PUnit, init := pure PUnit.unit
+    handle := fun q s => match q with
+      | .inl ix => (·, s) <$> ProbOracleComp.query ix
+      | .inr () => pure ((), s) }
+
+private theorem fwdEchoHybrid_isPPT (net : WordPort Unit Unit) :
+    (fwdEchoHybrid n).IsPPT wordEchoPort net wordEchoPort :=
+  let iSub := WordInterface.net (wordEchoPort (n := n))
+  ⟨{ codec := fun _ _ => punitWordCodec, init := (ComputableInPolyTime.const []).isPPTOn
+     handle := (IsOraclePPTOn.finite_cases (Operation := Unit) (Tag := Unit ⊕ Unit)
+       (tag := fun x : PPTParam n × ((Unit ⊕ Unit) × List Bool) × List Bool => x.2.1.1)
+       (branch := fun c x => c.elim
+         (fun _ => (·, ([] : List Bool)) <$> (iSub.reply (iSub.decodeQuery () x.2.1.2) <$>
+           ProbOracleComp.lowerWith iSub x.1.replyBound
+             (ProbOracleComp.query (iSub.decodeQuery () x.2.1.2))))
+         fun _ => pure (net.reply (), []))
+       (by realize_ppt [encHandlerCall]) fun c => match c with
+         | .inl () => (iSub.isOraclePPTOn_lowerWith_decodeQuery (.const ())
+             (by realize_ppt [encHandlerCall]) (by realize_ppt [encHandlerCall])).map
+               (by realize_ppt)
+         | .inr () => (ComputableInPolyTime.const (net.reply (), [])).isOraclePPTOn).congr
+       fun x _ o t => congrArg (fun p => ProbOracleComp.runWith o p t) (by
+         rcases x with ⟨p, ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, w⟩, _⟩
+         · change (·, []) <$> (iSub.reply (iSub.decodeQuery () w) <$>
+               ProbOracleComp.lowerWith iSub p.replyBound _) =
+             (fun r => (iSub.reply (iSub.decodeQuery () w) r.1, [])) <$>
+               ProbOracleComp.lowerWith iSub p.replyBound ((·, PUnit.unit) <$> _)
+           rw [ProbOracleComp.lowerWith_map, Functor.map_map, Functor.map_map]
+         · rfl)
+     normalize := .const [], growth := fun _ _ => 0, growth_poly := .const 0
+     preserve := fun _ _ _ _ hx => by
+       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+       exact le_rfl }⟩
+
+/- The input-forwarding hybrid protocol satisfies `Machine.IsRequestCostBounded` and instantiates
+`compose_emulatesOn_costExecCut` on the gated-echo pair, which has no parameter-only reply bound. -/
+private example :
+    let net : WordPort Unit Unit := ⟨encUnit, Decoder.unit, encUnit, Decoder.unit⟩
+    let pt := wordEchoPort (n := n)
+    let sub := WordPort.sum pt net
+    let cnet := WordPort.sum net sub
+    Machine.IsRequestCostBounded (fwdEchoHybrid n) (.net pt) (.protocol pt net) ∧
+      ∀ {Q R : Type} (control : WordPort Q R), EmulatesOn pt control
+        (Profile.costExecCut pt cnet control (compose (fwdEchoHybrid n) (gatedEchoProto true)))
+        (Profile.costExecCut pt cnet control (compose (fwdEchoHybrid n) (gatedEchoProto false)))
+        (compose (fwdEchoHybrid n) (gatedEchoProto true))
+        (compose (fwdEchoHybrid n) (gatedEchoProto false)) := by
+  intro net pt sub cnet
+  have hPcost : Machine.IsRequestCostBounded (fwdEchoHybrid n) (.net pt) (.protocol pt net) :=
+    ⟨fun _ w => (encBits w).length + 1,
+      (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length.add (.const 1),
+      fun _ q _ => q.casesOn (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _))
+        fun _ => .pure _ _⟩
+  have hP := fwdEchoHybrid_isPPT (n := n) net
+  have hidx := WordPort.computable_partyIndex (n := n) ⟨encBits, .bits, encBits, .bits⟩
+  have hq {α β : Type} (r : WordPort α β) := (r.queryDecoder.computableInPolyTime.encoding_comp.comp
+    (ComputableInPolyTime.snd (encPPTParam n) encBits)).polyBounded_length
+  have hPF : (compose (fwdEchoHybrid n) (gatedEchoProto false)).IsPPT pt cnet :=
+    (hP.hybridWrap (nq := sub)).comp_of_requestReply_cost
+      ((gatedEchoProto_isPPT false net).corruptRouter hidx)
+      (gatedEchoProto_requestReplyBounded false net).routeCorrupt
+      (fun _ w => (pt.query (pt.queryDecoder.decode w)).length + 1 +
+        (cnet.query (cnet.queryDecoder.decode w)).length)
+      (((hq pt).add (.const 1)).add (hq cnet)) fun p ⟨ch, w⟩ s => by
+        let cost := (WordInterface.protocol pt sub).requestCost
+        dsimp only
+        rcases ch with _ | _
+        · exact (isCostBounded_liftParty sub ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+            (.query _))).mono (Nat.le_add_right _ _)
+        · change OracleComp.IsCostBounded cost (((hybridWrap (fwdEchoHybrid n _ _)).handle
+            (.inr (cnet.queryDecoder.decode w))).run s) _
+          rcases cnet.queryDecoder.decode w with ⟨⟩ | sq
+          · exact (congrArg (OracleComp.IsCostBounded cost · _)
+              (hybridWrap_handle_inr_inl _ () s)).mpr ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+                (isCostBounded_liftParty sub (.pure _ _)))
+          · exact (congrArg (OracleComp.IsCostBounded cost · _)
+              (hybridWrap_handle_inr_inr _ sq s)).mpr
+              ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+                ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left _ _)))
+  have hD : (Profile.costExecCut pt net sub (gatedEchoProto false)).Eligible sub
+      (dummyAdversary n _ _) :=
+    ⟨Adversary.isPPT_dummyAdversary n _, adversaryRequestCostBounded_dummyAdversary n _⟩
+  exact ⟨hPcost, compose_emulatesOn_costExecCut
+    ⟨hD, fun _ _ hz => ⟨hz.1, ⟨hz.2.1.1, protocolCap_gatedEcho_quiet hz.2.1.2⟩, hz.2.2⟩,
+      fun _ _ hz => close_gatedEcho hz.2.1.2⟩ hidx hidx hP hPcost (gatedEchoProto_isPPT true net)
+    hPF hD (Machine.isReplyBounded_id _).requestReplyBounded⟩
 
 end Cslib.Crypto.Protocols.UC
