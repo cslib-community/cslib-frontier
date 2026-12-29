@@ -541,38 +541,24 @@ private theorem ear_erase_length_le [DecidableEq ι] [DecidableEq Attr]
   have := List.length_erase_of_mem (List.mem_toFinset.mp hear.1)
   omega
 
-private theorem ear_sub_right_inv [DecidableEq ι] {active : List ι} (hnd : active.Nodup)
-    {i : ι} (hi : i ∈ active) (x : {k : ι // k ∈ active}) :
-    Sum.elim (fun k : {k : ι // k ∈ active.erase i} => (⟨k.val, List.mem_of_mem_erase k.property⟩ :
-        {k : ι // k ∈ active})) (fun _ : Unit => ⟨i, hi⟩)
-      (if hki : x.val = i then Sum.inr () else
-        Sum.inl ⟨x.val, hnd.mem_erase_iff.mpr ⟨hki, x.property⟩⟩) = x := by
-  rcases x with ⟨k, hk⟩
-  by_cases hki : k = i
-  · subst hki
-    simp
-  · simp [hki]
-
 private theorem attachLeafAt_inl_bag_eq [DecidableEq Attr] {R S₁ T U B schema₁ : Finset Attr}
     {p₁ : JoinTree R S₁} {p₂ : JoinTree T U} {tree₁ : JoinTree R schema₁}
     {e₁ : tree₁.Node ≃ p₁.Node ⊕ Unit}
     (hbag₁ : ∀ y : tree₁.Node, tree₁.bag y = Sum.elim p₁.bag (fun _ => B) (e₁ y))
     {hsep' : schema₁ ∩ U ⊆ R ∩ T}
-    {swapRight : (p₁.Node ⊕ Unit) ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit}
-    (hswapL : ∀ x : p₁.Node ⊕ Unit,
-      Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B) (swapRight (.inl x)) =
-        Sum.elim p₁.bag (fun _ => B) x)
-    (hswapR : ∀ b : p₂.Node, swapRight (.inr b) = .inl (.inr b))
     (y : (JoinTree.attach tree₁ p₂ hsep').Node) :
     (JoinTree.attach tree₁ p₂ hsep').bag y =
       Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B)
-        (((e₁.sumCongr (Equiv.refl p₂.Node)).trans swapRight) y) := by
+        (((e₁.sumCongr (Equiv.refl p₂.Node)).trans
+          ((Equiv.sumAssoc p₁.Node Unit p₂.Node).trans
+            (((Equiv.refl p₁.Node).sumCongr (Equiv.sumComm Unit p₂.Node)).trans
+              (Equiv.sumAssoc p₁.Node p₂.Node Unit).symm))) y) := by
   cases y with
-  | inl y₁ => exact (hbag₁ y₁).trans (hswapL (e₁ y₁)).symm
-  | inr y₂ =>
-    change p₂.bag y₂ = Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B) (swapRight (.inr y₂))
-    rw [hswapR y₂]
-    rfl
+  | inl y₁ =>
+    change tree₁.bag y₁ = _
+    rw [hbag₁ y₁]
+    cases h : e₁ y₁ <;> simp [h]
+  | inr _ => rfl
 
 private theorem attachLeafAt_inr_bag_eq [DecidableEq Attr] {R S₁ T U B schema₂ : Finset Attr}
     {p₁ : JoinTree R S₁} {p₂ : JoinTree T U} {tree₂ : JoinTree T schema₂}
@@ -642,22 +628,15 @@ where
             attachLeafAt p₁ B x₁
               ((Finset.inter_subset_inter_right (Finset.subset_union_left (s₂ := U))).trans hsep)
           let swapRight : (p₁.Node ⊕ Unit) ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
-            { toFun
-                | .inl (.inl a) => .inl (.inl a)
-                | .inl (.inr c) => .inr c
-                | .inr b => .inl (.inr b)
-              invFun
-                | .inl (.inl a) => .inl (.inl a)
-                | .inl (.inr b) => .inr b
-                | .inr c => .inl (.inr c)
-              left_inv := by rintro ((a | c) | b) <;> rfl
-              right_inv := by rintro ((a | b) | c) <;> rfl }
+            (Equiv.sumAssoc p₁.Node Unit p₂.Node).trans
+              (((Equiv.refl p₁.Node).sumCongr (Equiv.sumComm Unit p₂.Node)).trans
+                (Equiv.sumAssoc p₁.Node p₂.Node Unit).symm)
           let e : tree₁.Node ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
             (e₁.sumCongr (Equiv.refl p₂.Node)).trans swapRight
           have hsep' : schema₁ ∩ U ⊆ R ∩ T := by exact hschema₁.symm ▸ sep_attach_left sep hsep
           ⟨schema₁ ∪ U, JoinTree.attach tree₁ p₂ hsep',
             ⟨e, by rw [hschema₁, Finset.union_right_comm],
-              by exact attachLeafAt_inl_bag_eq hbag₁ (fun x => by cases x <;> rfl) (fun _ => rfl),
+              by exact attachLeafAt_inl_bag_eq hbag₁,
               by exact congrArg (swapRight ∘ Sum.inl) hroot₁⟩⟩
         | .inr x₂, hsep =>
           let ⟨schema₂, tree₂, ⟨e₂, hschema₂, hbag₂, _⟩⟩ :=
@@ -707,18 +686,18 @@ where
               let ⟨attSchema, attTree, ⟨attEquiv, _, attBag, attRoot⟩⟩ :=
                 attachLeafAt pres.tree (bag i) (pres.equiv.symm j')
                   (by exact ear_attach_sep hnd hear pres)
+              let i' : {k : ι // k ∈ a :: b :: rest} := ⟨i, hi⟩
+              let eErase :
+                  {k : ι // k ∈ (a :: b :: rest).erase i} ≃
+                    {x : {k : ι // k ∈ a :: b :: rest} // x ≠ i'} :=
+                (Equiv.subtypeEquivRight fun _ => hnd.mem_erase_iff.trans and_comm).trans
+                  ((Equiv.subtypeSubtypeEquivSubtypeInter
+                      (· ∈ a :: b :: rest) (· ≠ i'.val)).symm.trans
+                    (Equiv.subtypeEquivRight fun _ => Subtype.coe_ne_coe))
               let eSub :
                   {k : ι // k ∈ (a :: b :: rest).erase i} ⊕ Unit ≃
                     {k : ι // k ∈ a :: b :: rest} :=
-                { toFun := Sum.elim (fun k => ⟨k.val, List.mem_of_mem_erase k.property⟩)
-                    (fun _ => ⟨i, hi⟩)
-                  invFun := fun x =>
-                    if hki : x.val = i then .inr ()
-                    else .inl ⟨x.val, hnd.mem_erase_iff.mpr ⟨hki, x.property⟩⟩
-                  left_inv
-                    | .inl ⟨_, hk⟩ => by simp [(hnd.mem_erase_iff.mp hk).1]
-                    | .inr () => by simp
-                  right_inv := fun x => by exact ear_sub_right_inv hnd hi x }
+                (eErase.sumCongr (Equiv.refl Unit)).trans (Equiv.subtypeNeSumPUnit.{0} i')
               let E : attTree.Node ≃ {k : ι // k ∈ a :: b :: rest} :=
                 attEquiv.trans ((pres.equiv.sumCongr (Equiv.refl Unit)).trans eSub)
               { root := ⟨pres.root.val, List.mem_of_mem_erase pres.root.property⟩
@@ -726,7 +705,9 @@ where
                 tree := attTree
                 equiv := E
                 bag_eq := by exact ear_attach_bag_eq attBag (fun _ => rfl) rfl
-                root_eq := by simp [E, eSub, attRoot, pres.root_eq] }
+                root_eq :=
+                  (congrArg ((pres.equiv.sumCongr (Equiv.refl Unit)).trans eSub) attRoot).trans
+                    (congrArg (eSub ∘ Sum.inl) pres.root_eq) }
 
 private theorem isSome_buildJoinTreeOfList_go_iff [DecidableEq ι] [DecidableEq Attr]
     (bag : ι → Finset Attr) :
