@@ -18,7 +18,7 @@ This module implements a rollback-capable disjoint-set forest over `Fin n` built
 
 Path compression rewrites non-root parent pointers during `find`, so recording only the root link
 performed by each `union` is insufficient to undo past a compressing query. Here `findRoot` and
-`same` are strictly read-only traversals (`rootGo`) that never mutate `uf.arr`, while each
+`same` are strictly read-only traversals that never mutate `uf.arr`, while each
 effective `union` links two distinct roots via `Batteries.UnionFind.link` and pushes a single
 `UndoEntry` onto an explicit stack `history`. The inductive `ValidTrail` invariant tracks exact
 reachability from `UnionFind.ofSize n`, yielding:
@@ -35,9 +35,10 @@ reachability from `UnionFind.ofSize n`, yielding:
 
 The structural counters `FindResult.steps`, `SameResult.steps`, `UnionResult.steps`,
 `ApplyEdgesResult.parentInspections`, and `RollbackResult.undos` count abstract forest operations
-in pure Lean (`1` inspection at the root plus `1` per parent hop, matching `UnionFind.findSteps`,
-and `1` undo per popped `UndoEntry`). They do not measure Word-RAM or multi-tape Turing machine
-instruction counts, and they exclude array-copying overhead if a `State` value is shared
+in pure Lean (`1` inspection at the root plus `1` per parent hop across root lookups, matching
+`UnionFind.findSteps`, and `1` undo per popped `UndoEntry`; `UnionResult.steps` excludes
+rank-based linking and undo-entry construction). They do not measure Word-RAM or multi-tape Turing
+machine instruction counts, and they exclude array-copying overhead if a `State` value is shared
 non-linearly.
 
 ## Main definitions
@@ -46,7 +47,7 @@ non-linearly.
 * `toPartition`, `ValidTrail`: abstract partition projection and inductive reachability invariant.
 * `State`, `init`, `State.mark`, `State.parent`, `State.rank`: rollback union-find state, stack
   marks, and read-only node accessors.
-* `FindResult`, `rootGo`, `findRoot`, `SameResult`, `same`: strictly read-only root lookup and
+* `FindResult`, `findRoot`, `SameResult`, `same`: strictly read-only root lookup and
   connectivity query without path compression.
 * `UnionResult`, `union`, `undoOne`, `undoMany`, `RollbackResult`, `rollbackTo`,
   `ApplyEdgesResult`, `applyEdges`: union by rank, stack-based rollback, and batch edge
@@ -471,17 +472,16 @@ instance instDecidableEqFindResult (n : ℕ) : DecidableEq (FindResult n) := fun
   else
     isFalse fun heq => h (by cases heq; exact ⟨rfl, rfl⟩)
 
-/-- Strictly read-only, fuel-bounded parent-pointer traversal returning the root and exact
-inspection count (`1` at the root plus `1` per hop) without mutating `uf.arr`. -/
-@[expose] def rootGo (uf : Batteries.UnionFind) : ℕ → Fin uf.size → FindResult uf.size
-  | 0, x => { root := x, steps := 1 }
-  | fuel + 1, x =>
-    let y := uf.arr[x.val].parent
-    if y = x.val then
-      { root := x, steps := 1 }
-    else
-      let res := rootGo uf fuel ⟨y, uf.parent'_lt x.val x.isLt⟩
-      { root := res.root, steps := res.steps + 1 }
+private def rootGo (uf : Batteries.UnionFind) : ℕ → Fin uf.size → FindResult uf.size :=
+  Nat.rec
+    (fun x => { root := x, steps := 1 })
+    (fun _ ih x =>
+      let y := uf.arr[x.val].parent
+      if y = x.val then
+        { root := x, steps := 1 }
+      else
+        let res := ih ⟨y, uf.parent'_lt x.val x.isLt⟩
+        { root := res.root, steps := res.steps + 1 })
 
 private theorem rootGo_spec (uf : Batteries.UnionFind) :
     ∀ (fuel : ℕ) (x : Fin uf.size),
@@ -501,10 +501,11 @@ private theorem rootGo_spec (uf : Batteries.UnionFind) :
     refine ⟨?_, ?_⟩
     · exact (Batteries.UnionFind.rootD_eq_self.mpr
         ((Batteries.UnionFind.parentD_eq x.isLt).trans hp)).symm
-    · rw [rootGo, UnionFind.findSteps_eq, ite_eq_left hp]
+    · rw [UnionFind.findSteps_eq, ite_eq_left hp]
+      rfl
   | fuel + 1, x, hle => by
-    rw [rootGo, UnionFind.findSteps_eq]
-    dsimp only
+    rw [UnionFind.findSteps_eq]
+    dsimp only [rootGo]
     split
     · next h =>
       exact ⟨(Batteries.UnionFind.rootD_eq_self.mpr
@@ -523,7 +524,18 @@ private theorem rootGo_spec (uf : Batteries.UnionFind) :
 /-- Find the canonical root of `x` in `s` without mutating `s` (no path compression), returning
 the root in `Fin n` and the number of parent-pointer inspections. -/
 @[expose] def findRoot {n : ℕ} (s : State n) (x : Fin n) : FindResult n :=
-  let res := rootGo s.uf (Nat.log 2 n + 1) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
+  -- Inline `Nat.rec` so `findRoot` stays `@[expose]` without exposing an arbitrary-fuel helper.
+  let go : ℕ → Fin s.uf.size → FindResult s.uf.size :=
+    Nat.rec
+      (fun x => { root := x, steps := 1 })
+      (fun _ ih x =>
+        let y := s.uf.arr[x.val].parent
+        if y = x.val then
+          { root := x, steps := 1 }
+        else
+          let res := ih ⟨y, s.uf.parent'_lt x.val x.isLt⟩
+          { root := res.root, steps := res.steps + 1 })
+  let res := go (Nat.log 2 n + 1) ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
   { root := ⟨res.root.val, Nat.lt_of_lt_of_eq res.root.isLt s.size_eq⟩, steps := res.steps }
 
 private theorem findRoot_fuel_le {n : ℕ} (s : State n) (x : Fin n) :
@@ -671,7 +683,8 @@ theorem union_steps {n : ℕ} (s : State n) (x y : Fin n) :
   dsimp only
   split_ifs <;> rfl
 
-/-- Union by rank inspects at most `2 * (Nat.log 2 n + 1)` nodes. -/
+/-- `(union s x y).steps` bounds the parent-pointer inspections across the two root lookups by
+`2 * (Nat.log 2 n + 1)`; this counter excludes rank-based linking and undo-entry construction. -/
 theorem union_steps_le {n : ℕ} (s : State n) (x y : Fin n) :
     (union s x y).steps ≤ 2 * (Nat.log 2 n + 1) := by
   have h₁ := findRoot_steps_le_log_add_one s x
