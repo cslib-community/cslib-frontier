@@ -31,17 +31,17 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 88 | 0 | 11 | 7 | **83.0%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 11 | **82.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 40 | 4 | 6 | 26 | **57.1%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
-| Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
-| Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 32 | **44.0%** |
-| Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 49 | **5.9%** |
-| Chapter 11 | Gaussian space and Invariance Principles | 141 | 37 (26.2%) | 104 | 43 | 0 | 17 | 44 | **41.3%** |
+| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | 0 | **100.0%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 88 | 0 | 11 | 0 | 7 | **83.0%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 0 | 11 | **82.1%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 40 | 4 | 6 | 1 | 26 | **57.1%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
+| Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
+| Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
+| Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
+| Chapter 11 | Gaussian space and Invariance Principles | 141 | 37 (26.2%) | 104 | 43 | 0 | 17 | 0 | 44 | **41.3%** |
 
 ## Chapter 1: Boolean functions and the Fourier expansion
 
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **44 covered** (57.1% of formalizable; 40 direct, 4 source corrected), 6 partial, 26 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **44 covered** (57.1% of formalizable; 40 direct, 4 source corrected), 6 partial, 1 source issue, 26 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
