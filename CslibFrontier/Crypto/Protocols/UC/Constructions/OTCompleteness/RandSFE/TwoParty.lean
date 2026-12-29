@@ -90,7 +90,7 @@ protocols, documented in their respective modules:
 ## Main results
 
 * Strict-PPT certificates (`*_isPPT`), pointwise advantage bounds (`advantage_*_compSim_le*`),
-  negligibility (`negligible_*Err`), and exact zero-error equality for `OfHComAnd` when both
+  negligibility (`negligible_*Err`), and exact zero-error equality for OfHComAnd when both
   parties share corruption status (`eval_exec_randSFE2OfHComAnd_compSim_eq`).
 * Concrete witnesses (`*_concreteWitness_of_syncBarrier`,
   `*_execCut_concreteWitness_of_syncBarrier`) and asymptotic emulation
