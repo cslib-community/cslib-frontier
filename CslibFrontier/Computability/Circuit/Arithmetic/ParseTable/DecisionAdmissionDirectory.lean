@@ -201,10 +201,6 @@ private theorem hi_ne_low {T : BlockTables K D} {i t : Params} {extra : ℕ}
     simp only [hi, low, Fin.val_natAdd, Fin.val_castAdd]
     omega)
 
-private theorem low_ne_hi {T : BlockTables K D} {i t : Params} {extra : ℕ}
-    (j : Fin 16) (r : Fin (regCount T i t extra)) : low T i t extra r ≠ hi T i t extra j :=
-  (hi_ne_low r j).symm
-
 private theorem hi_ne_embLow {T : BlockTables K D} {i t : Params} {extra m : ℕ}
     {hm : m ≤ regCount T i t extra} (r : Fin m) (j : Fin 16) :
     hi T i t extra j ≠ embLow T i t extra m hm r :=
@@ -257,7 +253,7 @@ private theorem prelude_exec {T : BlockTables K D} {i t : Params} {extra : ℕ}
     adm_arg
   wram_exec *
   wram_call (RegisterLoad.exec (hi T i t extra pInitTab) (hi T i t extra pZero) (low T i t extra) _
-      (low_inj T i t extra) (fun r => low_ne_hi _ r) (fun r => low_ne_hi _ r)
+      (low_inj T i t extra) (fun r => (hi_ne_low r _).symm) (fun r => (hi_ne_low r _).symm)
       (hi_ne_of_ne (by decide)) (by adm_arg)
       (by rw [Data.set_regs_of_ne (hi_ne_of_ne (by decide)), hHi2, hInitTab]
           fits))
@@ -266,7 +262,7 @@ private theorem prelude_exec {T : BlockTables K D} {i t : Params} {extra : ℕ}
   refine ⟨by simp only [Data.set_regs_self]; omega, hm4, fun j => ?_, fun j hj hz => ?_⟩
   · rw [hLoaded, Data.set_regs_of_ne (hi_ne_of_ne (by decide)), hHi2, hInitTab,
       ArrayCopy.copyPrefix_outside (by have := j.isLt; omega), hInitMem]
-  · rw [hFrame4 _ (hi_ne_of_ne hj) (fun r => low_ne_hi _ r),
+  · rw [hFrame4 _ (hi_ne_of_ne hj) (fun r => (hi_ne_low r _).symm),
       Data.set_regs_of_ne (hi_ne_of_ne hz), hHi2]
 
 /-- The admitting branch runs the layout scan over `stages` and the directory scan. -/
@@ -346,25 +342,18 @@ private theorem stage_end_fits (T : BlockTables K D) {w r shapes : ℕ} :
   | 0, _, _, _, _, p, hp => by simp [iterationLayoutStages] at hp
   | k + 1, n, c, raw, fit, p, hp => by
     rw [tableBound] at fit
-    have hp0 := hp
-    rcases List.mem_append.mp hp with hp | hp
+    rcases List.mem_append.mp hp with hb | hr
     · cases degrees : T.degrees with
-      | nil =>
-        have empty := length_iterationLayoutStages T r (k + 1) n c
-        rw [degrees, List.length_nil, Nat.mul_zero, List.length_eq_zero_iff] at empty
-        simp [empty] at hp0
+      | nil => simpa [length_iterationLayoutStages, degrees] using List.length_pos_of_mem hp
       | cons j js =>
-        rw [degrees] at hp
+        rw [degrees] at hb
         let f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
-        have e := blockLayoutStages_end_le T.port (T.inputLanes r k) js j n c.base p hp
+        have e := blockLayoutStages_end_le T.port (T.inputLanes r k) js j n c.base p hb
         have a := f.arenaEnd_le_frontier T
         simp only [FrameLayout.arena, degrees, List.headD_cons, List.tail_cons] at a
         refine fit.of_le ((e.trans ((Nat.le_add_right _ _).trans a)).trans ?_)
-        have fb : f.frontier T ≤ frameBound T f := by
-          unfold frameBound
-          exact (le_max_left _ _).trans (le_max_right _ _)
-        exact fb.trans (le_max_left _ _)
-    · exact stage_end_fits T k _ _ _ (fit.of_le (le_max_right _ _)) p hp
+        exact (le_max_left _ _).trans ((le_max_right _ _).trans (le_max_left _ _))
+    · exact stage_end_fits T k _ _ _ (fit.of_le (le_max_right _ _)) p hr
 
 /-- The bit string copied to `src` fits when the table bound of the
 iteration does: it ends below the shape grid, which ends below the root's cursor. -/
@@ -464,7 +453,7 @@ private theorem run_exec
   rw [← hComap] at hDec
   wram_call hDec renamed (low_inj T i t extra) with z5 ⟨⟨hFlag5, hKeep5, hRet5⟩, hFrame5⟩
   exact ⟨by omega, hFlag5, fun a ha => (hKeep5 a ha).trans (hLow a (by omega)),
-    fun j hj hz => (hFrame5 _ fun r => low_ne_hi j r).trans (hHi4 j hj hz),
+    fun j hj hz => (hFrame5 _ fun r => (hi_ne_low r j).symm).trans (hHi4 j hj hz),
     fun idx hidx => iteration_stageRows T v r z5.mem _ _ _ _ (hRet5 idx hidx)⟩
 
 /-- `code` on an iteration of `k + 1` visits with the packing configurations at `cfg`. The
@@ -526,8 +515,7 @@ theorem exec {outB deg dirLanes qDir Rc : ℕ}
       let stages := iterationLayoutStages T r (k + 1) (T.inputLanes r (k + 1)) s.cursor
       ∀ m : Fin stages.length, Fits w (stages[m.val].2 *
         (41 * ((T.fieldGrowth + 1) ^ (k + 1) * (s.cursor.widthBound + 1)) ^ 2)))
-    (hFitLamPow : Fits w (2 ^ ((k + 1) * T.degrees.length))) (hQ : qDir ≤ w)
-    (hFitW : Fits w (widthBase + outB * deg * 2 ^ dirLanes))
+    (hQ : qDir ≤ w) (hFitW : Fits w (widthBase + outB * deg * 2 ^ dirLanes))
     (hFitS : Fits w (startBase + outB * deg * 2 ^ dirLanes))
     (hFitTot : Fits w (outB * deg * 2 ^ dirLanes * 2 ^ qDir)) :
     let E := outB * deg * 2 ^ dirLanes
@@ -550,6 +538,17 @@ theorem exec {outB deg dirLanes qDir Rc : ℕ}
   have h20 : Fits w 20 := by fits
   have hLen := length_iterationLayoutStages T r (k + 1) (T.inputLanes r (k + 1))
     (stateAt T i t src r (k + 1) W).cursor
+  have hLam : Fits w (2 ^ ((k + 1) * T.degrees.length)) := by
+    have len (js : List ℕ) : js.length ≤ laneBits T.port 0 js := by
+      induction js <;> simp only [laneBits, List.length_cons, List.length_nil] <;> omega
+    have := Nat.le_mul_of_pos_left (2 ^ T.inputLanes r (k + 1)) (Nat.mul_pos
+      (k.succ_pos.trans_le (T.depth_le_inputLanes r (k + 1))) (T.degrees.headD T.port).two_pow_pos)
+    refine (base_fits T table).of_le ((Nat.pow_le_pow_right two_pos (T.inputLanes_eq r (k + 1) ▸
+      (Nat.mul_le_mul_left (k + 1) (len _)).trans (Nat.le_add_right _ _))).trans ?_)
+    simp only [stateAt, cursor, entryCursor, rootBase, NativeChildGraph.rawGraph,
+      ForbiddenRows.NativeNextLabels.frontier, ForbiddenRows.NativeNextLabels.scratchBase,
+      ForbiddenRows.NativeNextLabels.labelBase]
+    omega
   apply WP.exists_execWithin
   unfold code
   wram_call (run_exec T v e generate machine power N widths decision width seed grid writer table
@@ -579,7 +578,7 @@ theorem exec {outB deg dirLanes qDir Rc : ℕ}
           (fun q => (hKeep _ (by have := q.isLt; omega)).trans (hPayMem q))
           (hFit.of_le (by omega))
           (fun m => ⟨stage_end_fits T (k + 1) _ _ _ table _ (List.getElem_mem _), hFitStages m⟩)
-          h20 (hLen ▸ hFitLamPow) hQ
+          h20 (hLen ▸ hLam) hQ
           (hFit.of_le (by omega)) hFitW hFitS hFitTot hDirW hDisjPayW hDisjPayS hDisjWS)
         with z10 ⟨hOk10, hLam10, hW10, hS10, hFr10⟩
       refine ⟨by simp only [ticks, E]; omega, by simp only [hOk10, Option.isSome_some, true_and],
