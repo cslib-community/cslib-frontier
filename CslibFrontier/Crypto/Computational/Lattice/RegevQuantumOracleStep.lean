@@ -82,7 +82,6 @@ namespace Cslib.Crypto
 
 open Cslib Cslib.Crypto.LWE.TorusGrid Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra
 open Cslib.Probability Cslib.Probability.PMF Cslib.ProbComp Cslib.Quantum Cslib.Quantum.GateCode
-open Cslib.Quantum.Synthesis
 open LinearMap.BilinForm (dualSubmodule)
 open NormedSpace (normalize)
 open Module ProbabilityTheory Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime ZLattice

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Quantum.Synthesis.DyadicToGateCode
 public import CslibFrontier.Crypto.Computational.Lattice.BDDFromLWE
 public import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumStep
 
+import CslibFrontier.Computability.Circuit.Quantum.Synthesis.DyadicToGateCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
