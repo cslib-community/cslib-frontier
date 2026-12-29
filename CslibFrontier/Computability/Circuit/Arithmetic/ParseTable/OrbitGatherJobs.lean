@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalDir
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.OrbitLocalJob
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDirectoryInput
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryHalfArcXor
+import CslibFrontier.Computability.WordRAM.ListSlice
 import CslibFrontier.Foundations.Data.List.OfFn
 
 /-!
@@ -35,9 +36,10 @@ lane orbit with those of `orbitLocalJob`.
   from memory that holds the packed region and the guard region of a directory record, the gather
   runs within `totalTicks` steps, stores the record of job `i` at `recsBase + 12 * i` and changes
   no memory below tier 3.
-* `NativeLocalJob.LocalDirectoryGather.jobSeg_eq_localJobSegments_orbitLocalJob`:
+* `NativeLocalJob.LocalDirectoryGather.jobSeg_eq_localJobSegments_orbit`:
   fed the static halo and receive entries of a lane orbit, the guessed bits and the directory
-  record, `jobSeg` gives the segments of `orbitLocalJob`.
+  record, `jobSeg` gives the segments with the halo words `orbitHaloWords` and the received bits
+  `recvList`, as in `orbitLocalJob`.
 -/
 
 public section
@@ -154,7 +156,7 @@ private theorem holds_payBitsOf
     Block.HoldsList (inp.payBase + startOf dir a) ((payBitsOf dir a).map Bool.toNat) mem := by
   have ha' : a < inp.outB * inp.deg * 2 ^ inp.r := ha
   rw [payBitsOf, startOf, dite_eq_left ha', dite_eq_left ha', List.map_take, List.map_drop]
-  exact holdsList_drop_take hPay
+  exact hPay.drop_take _ _
 
 /-- The claims of a job lie in column A, below the widths. -/
 private theorem claim_lt (b : Fin inp.outB) (s : BitString inp.r) {i : ℕ} (hi : i < inp.Kcard) :
@@ -460,39 +462,24 @@ end LocalDirectoryGather
 
 section Orbit
 
-open Cslib.WordRAM.RegisterTrace.Compiler Cslib.WordRAM.Probe.NativeTraceCheck
-open Cslib.WordRAM.RegisterTrace.Compiler.Butterfly Cslib.Circuits.Frontier.ShrinkPacking.Recipe
-open BinaryLane.BlockTables BinaryLane.PlacementTable.NativeBlock CompressorClaims
-open Turing.MultiTapeTM.Universal
+open BinaryLane.BlockTables BinaryLane.PlacementTable.NativeBlock
 
-variable {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
-  {T : BlockTables K D} {v : T.Valid} (e : D ≃ Fin (Fintype.card D)) {card : ℕ}
-  (scalar : Fin card → K) {r depth k : ℕ}
-  {L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)} {N : L.Network K} {I : Type}
-  {F : I → Level (T.outputBases depth k) (2 ^ T.degrees.headD T.port) r}
-  {M : (i : I) → (F i).Network K} {paths : (i : I) → VertexIteration T r depth L (F i)}
-  {dec : SelectionDecoder (T.IterationTape r depth k) I}
-  (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
 
 /-- **The gathered segments of a lane-orbit job.** Let the gather configuration `gcfg` have
 `r` lane bits after `inputLanes r depth - r` zeros, and let memory hold the guess bits `c` at
-`cBBase`. Fed the job's own base, windows and claims, the halo rows `orbitHaloEntry` and the
-receive rows `levelArcEntry` of the base `b`, and the directory and payload bits of the directory
-record `dir`, `jobSeg` gives at lane `s` the segments of the job `orbitLocalJob` of `(b, s)` that
-receives `recvList` of `dir`. -/
-theorem LocalDirectoryGather.jobSeg_eq_localJobSegments_orbitLocalJob
-    (rep : List (List Bool) → I) (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
-    (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (checker innerProcessor : Desc)
-    (Wd root m padded qDir R wc sz low clock kBus mLit : ℕ)
-    (startRow : PublicWiring.Row 115 kBus) (ν : Param (n * 2) sz n →₀ ℕ)
-    (lam : List (List Bool)) (c : BitString (guessBitCharge T T.fieldGrowth r depth k Wd))
-    {deg Rc : ℕ} (L' : Level (T.outputBases depth k) deg r)
-    (dir : DirectoryTape.Rec (T.outputBases depth k) deg r qDir Rc) {digits : ℕ}
-    (claim : Claim card digits) (gcfg : GatherCfg) (mem : ℕ → ℕ)
+`cBBase`. Fed a base `baseObj`, windows `wps` and claims `claims`, the halo rows `orbitHaloEntry`
+and the receive rows `levelArcEntry` of the base `b`, and the directory and payload bits of the
+directory record `dir`, `jobSeg` gives at lane `s` the segments of the job with these base,
+windows and claims, the shift of `s`, the halo words `orbitHaloWords` of `(b, s)` and the bits
+`recvList` of `dir` at `(b, s)`. With the base, windows and claims of `orbitLocalJob`, these are
+the segments of `orbitLocalJob`. -/
+theorem LocalDirectoryGather.jobSeg_eq_localJobSegments_orbit {K D : Type} [Fintype D]
+    {T : BlockTables K D} (e : D ≃ Fin (Fintype.card D)) {r depth k : ℕ}
+    (L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)) (Wd : ℕ)
+    (c : BitString (guessBitCharge T T.fieldGrowth r depth k Wd))
+    {deg qDir Rc : ℕ} (L' : Level (T.outputBases depth k) deg r)
+    (dir : DirectoryTape.Rec (T.outputBases depth k) deg r qDir Rc) (baseObj : LocalJobBase)
+    (wps : List (Option FreeWindowParams)) (claims : List ℕ) (gcfg : GatherCfg) (mem : ℕ → ℕ)
     (b : Fin (T.outputBases depth k)) (s : BitString r) (hrEq : gcfg.rVal = r)
     (hPrefEq : gcfg.prefZeros = T.inputLanes r depth - r)
     (hCBMem : ∀ q : Fin (guessBitCharge T T.fieldGrowth r depth k Wd),
@@ -507,29 +494,25 @@ theorem LocalDirectoryGather.jobSeg_eq_localJobSegments_orbitLocalJob
           ((arcNumber outB deg r).symm ⟨a, h⟩)).start).take
           (DirectoryTape.width dir ((arcNumber outB deg r).symm ⟨a, h⟩))
       else []
-    let j := orbitLocalJob e scalar fixed rep emit addr sel cmp family alu w n t p pc origStartRow
-      adviceV dst checker innerProcessor Wd root m padded qDir R wc sz low clock kBus mLit
-      startRow ν lam c (b, s) (DirectoryTape.recvList L' (b, s) dir) claim
-    LocalDirectoryGather.jobSeg gcfg j.static.base
-        (List.ofFn (orbitHaloEntry e T.fieldGrowth L Wd b))
-        (List.ofFn (levelArcEntry L' b)) j.static.lane.windowParams j.claims dirBits payBits mem
-        (hrEq.symm ▸ s) =
-      localJobSegments j.static j.claims j.haloWords j.recv := by
+    LocalDirectoryGather.jobSeg gcfg baseObj (List.ofFn (orbitHaloEntry e T.fieldGrowth L Wd b))
+        (List.ofFn (levelArcEntry L' b)) wps claims dirBits payBits mem (hrEq.symm ▸ s) =
+      localJobSegments ⟨baseObj, ⟨List.ofFn (T.iterationLaneEmbed r depth s), wps⟩⟩ claims
+        (orbitHaloWords e L c (b, s)) (DirectoryTape.recvList L' (b, s) dir) := by
   subst hrEq
-  intro outB dirBits payBits j
+  intro outB dirBits payBits
   unfold LocalDirectoryGather.jobSeg
   have shift : List.replicate gcfg.prefZeros false ++ List.ofFn s =
       List.ofFn (T.iterationLaneEmbed gcfg.rVal depth s) :=
     hPrefEq ▸ (T.isPrefixZeroEmbed_iterationLaneEmbed gcfg.rVal depth s).symm
   rw [shift]
   refine congrArg₂ (localJobSegments _ _) ?_ ?_
-  · unfold j orbitLocalJob orbitHaloWords
+  · unfold orbitHaloWords
     rw [List.map_ofFn, List.map_ofFn]
     refine congrArg List.ofFn (funext fun i => ?_)
     simp only [Function.comp_apply, GatherHalo.address]
     rw [← orbitEmbedding_eq_xor e T.fieldGrowth L Wd b s i]
     exact hCBMem _
-  · unfold j orbitLocalJob DirectoryTape.recvList
+  · unfold DirectoryTape.recvList
     rw [List.flatMap_def, List.map_ofFn]
     refine congrArg List.flatten (congrArg List.ofFn (funext fun side => ?_))
     simp only [Function.comp_apply]
