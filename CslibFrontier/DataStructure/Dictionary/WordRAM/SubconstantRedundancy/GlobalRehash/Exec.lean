@@ -17,6 +17,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Glob
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.CoreStep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRehash.ForestSplice
 import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Tactic.Ring
 
@@ -42,7 +43,7 @@ resampling invariant, and Stage 4 loop helpers stay private to this module.
 
 * `exists_globalRehash_phys`: parameter-free, `¬ReadsWidth` full global-rehash emitter on
   `physSig` running in expected time at most `cTot * (maxLevelStepCost q_min p_max + 1) * n ^ 2`
-  plus `3 * K * rootForestPot` amortization against any `K : ℕ`.
+  plus `K * rootForestPot` amortization against any `K : ℕ` (`3 * K` after flat lowering).
 
 ## References
 
@@ -65,9 +66,9 @@ open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.SubconstantRe
 open Cslib.Probability.PMF (RepInv tsum_map_mul tsum_mul_le_of_support)
 open BitPackedArray Bitstream BitstreamCopy DfsLevelDesc Layout LeafSort Ops
 open RootStorage RouterEvalProg SubtreePrePass SubtreeRehash SubtreeSample SubtreeSpace
-open SubtreeRebuild (RebuildWaitSem canonical_preForest_ctx rebuild_clmul_of_mod)
-open TreeSchedule.SeedAssignment (activeAt_congr_ancestors levelCoordEquiv_congr_ancestors
-  mem_activeAt_iff primSetAt_congr_ancestors)
+open SubtreeRebuild (canonical_preForest_ctx rebuild_clmul_of_mod)
+open TreeSchedule.SeedAssignment (activeAt_congr_ancestors mem_activeAt_iff
+  primSetAt_congr_ancestors)
 open scoped BigOperators ENNReal
 
 private abbrev GeData (r : ℕ) := AddressSpace.Data PhysPort r
@@ -475,30 +476,6 @@ section Inv
 variable {U V n R p_min q_min p_max q_max : ℕ}
   {h : ValidRegime U V n R p_min q_min p_max q_max}
 
-/-- Per-root post-resampling goodness, full-inner-table, and canonical waiting-list invariant. -/
-private structure ResampleRootDone (c : GlobalSampleCtx h)
-    (g : (canonicalSchedule h).SeedAssignment) (u : Fin ((canonicalSchedule h).numNodes 1))
-    (st_u : (canonicalSchedule h).TreeState)
-    (sl_u : Fin (canonicalSchedule h).paddedUniv → ℕ) : Prop where
-  /-- Every seed in `u`'s subtree is good on `c.S'`. -/
-  good : ∀ j (hj : j ≤ (canonicalSchedule h).depth) (v : Fin ((canonicalSchedule h).numNodes j)),
-    (canonicalSchedule h).InSubtree 1 u j v →
-    (canonicalSchedule h).IsGoodNodeSeed j (g.seed j hj v) (g.primSetAt c.S' j hj v)
-  /-- Every inner table in `u`'s subtree is full. -/
-  inner_full : ∀ j (h2 : 2 ≤ j) (hlt : j < (canonicalSchedule h).depth)
-    (v : Fin ((canonicalSchedule h).numNodes j)),
-    (canonicalSchedule h).InSubtree 1 u j v →
-    (st_u.inner j h2 hlt v).table.tableMeta.dom.card = (canonicalSchedule h).tableCap j
-  /-- Every waiting list in `u`'s subtree satisfies `RebuildWaitSem` and matches
-  `canonSubtreeWaitEntries`. -/
-  wait_ok : ∀ j (h2 : 2 ≤ j) (hjd : j ≤ (canonicalSchedule h).depth)
-    (v : Fin ((canonicalSchedule h).numNodes j)),
-    (canonicalSchedule h).InSubtree 1 u j v →
-    RebuildWaitSem g c.S' sl_u h2 hjd v (st_u.nodeWait j h2 hjd v) ∧
-    waitEntriesOf (canonicalSchedule h) st_u j v.val =
-      canonSubtreeWaitEntries (canonicalSchedule h) g c.S' 1
-        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u j v.val
-
 /-- Stage 4 forest-resampling memory invariant after resampling roots `0 .. i - 1`. -/
 private structure ResampleMem (c : GlobalSampleCtx h) (d' : (canonicalSchedule h).PaddedDict)
     (s0' : (canonicalSchedule h).NodeSeed 0) (i : ℕ) (mem : ℕ → ℕ) : Prop where
@@ -510,7 +487,6 @@ private structure ResampleMem (c : GlobalSampleCtx h) (d' : (canonicalSchedule h
   /-- Shared root value pool (empty overflow) and per-root subtrees. -/
   forest :
     let P := canonicalSchedule h
-    let h1d := Nat.one_le_of_lt P.two_le_depth
     let g := coreSeedsOf h c.w mem
     let rv := coreView h c.w 0 mem
     let vD' : Fin P.paddedUniv → Fin P.valBound := fun y => (d' y).getD ⟨0, P.val_pos⟩
@@ -519,61 +495,8 @@ private structure ResampleMem (c : GlobalSampleCtx h) (d' : (canonicalSchedule h
       RootPoolOverflowEmpty P cnts ∧
       ∀ u : Fin (P.numNodes 1),
         ∃ (st_u : P.TreeState) (sl_u : Fin P.paddedUniv → ℕ),
-          cnts u.val + P.branchFactor 1 * P.nLow 2 = (g.activeAt c.S' 1 h1d u).card ∧
-          RootSubtreeRep P c.w c.scheme st_u u (cnts u.val)
-            ((rootSubtreeLayoutWith h .seeds (Or.inl rfl) u).get rv) (vals u.val) ∧
-          (∀ y ∈ g.activeAt c.S' 1 h1d u, 1 ≤ sl_u y ∧ sl_u y ≤ P.depth) ∧
-          (∀ j (h1j : 1 ≤ j) (hjd : j ≤ P.depth) (v : Fin (P.numNodes j)),
-            P.InSubtree 1 u j v →
-            NodeStoreSem g c.S' sl_u vD' h1j hjd v
-              (st_u.nodeDom j h1j hjd v) (st_u.nodeQuery c.scheme j h1j hjd v)) ∧
-          (u.val < i → ResampleRootDone c g u st_u sl_u)
-
-private theorem ge_rootDone_of_sibling {c : GlobalSampleCtx h}
-    {g₁ g₂ : (canonicalSchedule h).SeedAssignment}
-    {u u₁ : Fin ((canonicalSchedule h).numNodes 1)}
-    {st_u : (canonicalSchedule h).TreeState} {sl_u : Fin (canonicalSchedule h).paddedUniv → ℕ}
-    (hne : u ≠ u₁)
-    (hoff : ∀ j (hj : j ≤ (canonicalSchedule h).depth) (v : Fin ((canonicalSchedule h).numNodes j)),
-      ¬(canonicalSchedule h).InSubtree 1 u₁ j v → g₂.seed j hj v = g₁.seed j hj v)
-    (hd : ResampleRootDone c g₁ u st_u sl_u) : ResampleRootDone c g₂ u st_u sl_u := by
-  let P := canonicalSchedule h
-  have hout {j : ℕ} {v : Fin (P.numNodes j)} (hin : P.InSubtree 1 u j v) :
-      ¬P.InSubtree 1 u₁ j v := fun ⟨_, hb⟩ =>
-    match hin with | ⟨_, ha⟩ => hne (ha.symm.trans hb)
-  have hcanon := canonSubtreeWaitEntries_congr c.S' (Nat.one_le_of_lt P.two_le_depth) u
-    (fun j hj => (hoff j _ _ fun ⟨h1, _⟩ => by omega).symm)
-    (fun j hj v hin => (hoff j hj v (hout hin)).symm)
-  refine ⟨fun j hj v hin => ?_, hd.inner_full, fun j h2 hjd v hin => ?_⟩
-  · rw [hoff j hj v (hout hin), primSetAt_congr_ancestors c.S' hj v fun i hi =>
-      hoff i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le (hout hin))]
-    exact hd.good j hj v hin
-  · obtain ⟨⟨hdom, hlk⟩, hent⟩ := hd.wait_ok j h2 hjd v hin
-    have hanc (i : ℕ) (hi : i ≤ j) :=
-      hoff i (hi.trans hjd) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi (hout hin))
-    have hact : g₂.activeAt c.S' j hjd v = g₁.activeAt c.S' j hjd v :=
-      activeAt_congr_ancestors c.S' hjd v fun i hi => hanc i hi.le
-    have hce {x : Fin P.paddedUniv} (hx : x ∈ g₂.activeAt c.S' j hjd v) :=
-      levelCoordEquiv_congr_ancestors (Nat.one_le_of_lt h2) hjd v hanc x (mem_activeAt_iff.mp hx).2
-    refine ⟨⟨?_, fun x hx hsl => ?_⟩, hent.trans (congrFun (congrFun hcanon j) v.val)⟩
-    · rw [hdom, ← hact]
-      exact Finset.image_congr fun x hx =>
-        (congrArg TreeSchedule.LevelCoord.id (hce (Finset.mem_filter.mp hx).1)).symm
-    · have hnx := (mem_activeAt_iff.mp hx).2
-      let vp := P.ancestorAt (Nat.sub_le j 1) v
-      have hout_p : ¬P.InSubtree 1 u₁ (j - 1) vp :=
-        P.not_inSubtree_ancestor_of_not_inSubtree (Nat.sub_le j 1) (hout hin)
-      have hcep := levelCoordEquiv_congr_ancestors (Nat.le_sub_of_add_le h2)
-        ((Nat.sub_le _ _).trans hjd) vp
-        (fun i hi => hoff i _ _ (P.not_inSubtree_ancestor_of_not_inSubtree hi hout_p)) x
-        ((g₂.ancestorAt_nodeAt (Nat.sub_le j 1) hjd x).symm.trans
-          (congrArg (P.ancestorAt (Nat.sub_le j 1)) hnx))
-      rw [show g₂.idAt j (Nat.one_le_of_lt h2) hjd x = g₁.idAt j (Nat.one_le_of_lt h2) hjd x from
-          congrArg TreeSchedule.LevelCoord.id (hce hx),
-        show g₂.idAt (j - 1) (Nat.le_sub_of_add_le h2) ((Nat.sub_le _ _).trans hjd) x =
-          g₁.idAt (j - 1) (Nat.le_sub_of_add_le h2) ((Nat.sub_le _ _).trans hjd) x from
-          congrArg TreeSchedule.LevelCoord.id hcep]
-      exact hlk x (Eq.mp (congrArg (x ∈ ·) hact) hx) hsl
+          RootStored h c.w c.scheme c.S' vD' g u (cnts u.val) st_u sl_u rv (vals u.val) ∧
+          (u.val < i → RootDone c.S' g u st_u sl_u)
 
 /-- Advance `ResampleMem` from `u₁.val` to `u₁.val + 1` across an `opMode = 3` level-`1`
 subtree rehash at `u₁`. -/
@@ -587,18 +510,11 @@ private theorem ResampleMem.of_rehash {c : GlobalSampleCtx h}
     (hemp : RootPoolOverflowEmpty (canonicalSchedule h) cnts)
     (hroots : ∀ u : Fin ((canonicalSchedule h).numNodes 1),
       let P := canonicalSchedule h
-      let h1d := Nat.one_le_of_lt P.two_le_depth
       let g := coreSeedsOf h c.w m₀
       ∃ (st_u : P.TreeState) (sl_u : Fin P.paddedUniv → ℕ),
-        cnts u.val + P.branchFactor 1 * P.nLow 2 = (g.activeAt c.S' 1 h1d u).card ∧
-        RootSubtreeRep P c.w c.scheme st_u u (cnts u.val)
-          ((rootSubtreeLayoutWith h .seeds (Or.inl rfl) u).get (coreView h c.w 0 m₀)) (vals u.val) ∧
-        (∀ y ∈ g.activeAt c.S' 1 h1d u, 1 ≤ sl_u y ∧ sl_u y ≤ P.depth) ∧
-        (∀ j (h1j : 1 ≤ j) (hjd : j ≤ P.depth) (v : Fin (P.numNodes j)),
-          P.InSubtree 1 u j v →
-          NodeStoreSem g c.S' sl_u (fun y => (d' y).getD ⟨0, P.val_pos⟩) h1j hjd v
-            (st_u.nodeDom j h1j hjd v) (st_u.nodeQuery c.scheme j h1j hjd v)) ∧
-        (u.val < u₁.val → ResampleRootDone c g u st_u sl_u))
+        RootStored h c.w c.scheme c.S' (fun y => (d' y).getD ⟨0, P.val_pos⟩) g u (cnts u.val)
+          st_u sl_u (coreView h c.w 0 m₀) (vals u.val) ∧
+        (u.val < u₁.val → RootDone c.S' g u st_u sl_u))
     (hp : RehashLvl1Post h c.w 3
       ((coreSeedsOf h c.w m₀).activeAt c.S' 1
         (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u₁).card
@@ -609,10 +525,10 @@ private theorem ResampleMem.of_rehash {c : GlobalSampleCtx h}
   let h1d := Nat.one_le_of_lt P.two_le_depth
   obtain ⟨vals', st_n, sl_n, hpool', hvals', _, hsub_n, hsl_n, hsem_n, hfull_n, hwait_n⟩ :=
     hp.state
-  have hact1 (u : Fin (P.numNodes 1)) :
-      (coreSeedsOf h c.w m₁).activeAt c.S' 1 h1d u =
-        (coreSeedsOf h c.w m₀).activeAt c.S' 1 h1d u :=
-    activeAt_congr_ancestors c.S' h1d u fun j hj => hp.seed_off j _ _ fun ⟨h1, _⟩ => by omega
+  have hact1 :
+      (coreSeedsOf h c.w m₁).activeAt c.S' 1 h1d u₁ =
+        (coreSeedsOf h c.w m₀).activeAt c.S' 1 h1d u₁ :=
+    activeAt_congr_ancestors c.S' h1d u₁ fun j hj => hp.seed_off j _ _ fun ⟨h1, _⟩ => by omega
   refine ⟨hmeta.of_rehash hp,
     (hp.seed_off 0 (Nat.zero_le _) _ fun ⟨h1, _⟩ => by omega).trans htop,
     _, vals', hpool', fun u hlo hhi => by
@@ -621,197 +537,20 @@ private theorem ResampleMem.of_rehash {c : GlobalSampleCtx h}
       exact hemp u hlo hhi,
     fun u => ?_⟩
   by_cases hu : u = u₁
-  · rw [hu]
-    rw [Function.update_self]
-    exact ⟨st_n, sl_n, hp.c1_add.trans (congrArg Finset.card (hact1 u₁).symm),
-      hsub_n, hsl_n, hsem_n, fun _ => ⟨hp.seed_good, hfull_n, hwait_n⟩⟩
+  · rw [hu, Function.update_self]
+    exact ⟨st_n, sl_n, ⟨hp.c1_add.trans (congrArg Finset.card hact1.symm),
+      hsub_n, hsl_n, hsem_n⟩, fun _ => ⟨hp.seed_good, hfull_n, hwait_n⟩⟩
   · have hnu := Fin.val_ne_of_ne hu
     rw [Function.update_of_ne hnu]
-    obtain ⟨st_u, sl_u, hca, hsub, hsl, hsem, hdone⟩ := hroots u
-    refine ⟨st_u, sl_u, hca.trans (congrArg Finset.card (hact1 u).symm),
-      hsub.of_sibling_write hu
+    obtain ⟨st_u, sl_u, hs, hdone⟩ := hroots u
+    exact ⟨st_u, sl_u,
+      hs.of_sibling hu
         (hp.modifies.mono (rehashLvl1Fp_subset_rootSubtreeWriteFp 3 u₁) Set.Subset.rfl)
         rfl (fun i hi => hvals' u.val (by
           have := u.isLt
-          omega) hnu i hi),
-      fun y hy => hsl y (Eq.mp (congrArg (y ∈ ·) (hact1 u)) hy),
-      fun j h1j hjd v hin => grNodeStoreSem_of_sibling hp.seed_off
-        (fun ⟨_, hb⟩ => match hin with | ⟨_, ha⟩ => hu (ha.symm.trans hb))
-        (hsem j h1j hjd v hin),
-      fun hlt => ge_rootDone_of_sibling hu hp.seed_off
-        (hdone ((Nat.lt_succ_iff_lt_or_eq.mp hlt).resolve_right hnu))⟩
-
-/-- Splice per-root `TreeState` witnesses `stOf` under top seed `s0'` and sentinel count `sc`. -/
-private def assembleRootState {P : TreeSchedule} (s0' : P.NodeSeed 0) (sc : ℕ)
-    (stOf : Fin (P.numNodes 1) → P.TreeState) : P.TreeState where
-  topSeed := s0'
-  roots u := (stOf u).roots u
-  inner j h2 hlt v := (stOf (P.ancestorAt (Nat.one_le_of_lt h2) v)).inner j h2 hlt v
-  leaves v := (stOf (P.ancestorAt (Nat.one_le_of_lt P.two_le_depth) v)).leaves v
-  sentCount := sc
-
-private theorem ge_assemble_node {P : TreeSchedule}
-    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
-    (s0' : P.NodeSeed 0) (sc : ℕ) (stOf : Fin (P.numNodes 1) → P.TreeState)
-    {j : ℕ} (h1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)) :
-    let st' := assembleRootState s0' sc stOf
-    let u := P.ancestorAt h1 v
-    st'.nodeDom j h1 hj v = (stOf u).nodeDom j h1 hj v ∧
-    (∀ k, st'.nodeQuery scheme j h1 hj v k = (stOf u).nodeQuery scheme j h1 hj v k) ∧
-    (∀ h2 : 2 ≤ j, st'.nodeWait j h2 hj v = (stOf u).nodeWait j h2 hj v) := by
-  intro st' u
-  obtain ⟨hd, hq, hw⟩ := st'.node_congr (stOf u) h1 hj v
-    (fun he => by
-      subst he
-      exact congrArg (fun w => (stOf w).roots v) (P.ancestorAt_refl v).symm)
-    (fun _ _ => rfl)
-    (fun he => by
-      subst he
-      rfl)
-  exact ⟨hd, hq scheme, hw⟩
-
-/-- `assembleRootState` satisfies `TreeStoreRep` and extracts to `coreSeedsOf h c.w mem`. -/
-private theorem assembleRootState_storeRep {c : GlobalSampleCtx h}
-    {s0' : (canonicalSchedule h).NodeSeed 0} {cnts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
-    {stOf : Fin ((canonicalSchedule h).numNodes 1) → (canonicalSchedule h).TreeState}
-    (hmeta : GlobalCoreMeta c (coreSeedsOf h c.w mem) mem)
-    (htop : (coreSeedsOf h c.w mem).seed 0 (Nat.zero_le _)
-      ⟨0, (canonicalSchedule h).numNodes_pos 0⟩ = s0')
-    (hpool : SharedRootPoolRep h c.w cnts vals
-      (coreView h c.w 0 mem .rootPoolDir) ((rootPoolValSpan h).get (coreView h c.w 0 mem)))
-    (hemp : RootPoolOverflowEmpty (canonicalSchedule h) cnts)
-    (hsub : ∀ u : Fin ((canonicalSchedule h).numNodes 1),
-      RootSubtreeRep (canonicalSchedule h) c.w c.scheme (stOf u) u (cnts u.val)
-        ((rootSubtreeLayoutWith h .seeds (Or.inl rfl) u).get (coreView h c.w 0 mem))
-        (vals u.val)) :
-    let st' := assembleRootState s0' c.st.sentCount stOf
-    TreeStoreRep h c.w c.scheme st' c.padCard (coreView h c.w 0 mem) ∧
-      st'.seeds = coreSeedsOf h c.w mem := by
-  intro st'
-  let P := canonicalSchedule h
-  have htop_span : s0' = extractNodeSeed P 0 0 0 P.cap c.w
-      (((topSeedSpan P).get (coreView h c.w 0 mem)).packWords c.w) := by
-    obtain ⟨_, _, hsp⟩ := hdr_top_core_eq (base := 0) h c.u_fit.le le_rfl mem
-    have ht := htop
-    simp only [coreSeedsOf, extractAllSeeds, seedNodeBitOff, seedLevelBaseOff, ↓reduceIte,
-      Nat.zero_mul, Nat.add_zero] at ht
-    exact ht.symm.trans hsp.symm
-  have hanc {u : Fin (P.numNodes 1)} {b : Fin (P.branchFactor 1)} {j : ℕ}
-      {v : Fin (P.numNodes j)} (h1 : 1 ≤ j)
-      (hin : P.InSubtree 2 (P.childNodeEquiv 1 (u, b)) j v) : P.ancestorAt h1 v = u :=
-    match (P.inSubtree_step_iff u v).mpr (Or.inr ⟨b, hin⟩) with | ⟨_, ha⟩ => ha
-  have hsr : TreeStoreRep h c.w c.scheme st' c.padCard (coreView h c.w 0 mem) :=
-    ⟨c.v_fit.le, (clmulRep_core_iff h c.u_fit.le (le_refl (0 + totalSpaceWords h c.w)) mem).mp
-        hmeta.ready.clmulRep,
-      hmeta.hdr_rep, hmeta.tabs_rep, htop_span,
-      cnts, vals, hpool, hemp, fun u => ⟨(hsub u).rootNode, fun b =>
-        ((hsub u).children b).congr_state
-          (fun j h2 hlt v hin => by
-            dsimp only [st', assembleRootState]
-            rw [hanc (Nat.one_le_of_lt h2) hin])
-          (fun v hin => by
-            dsimp only [st', assembleRootState]
-            rw [hanc (Nat.one_le_of_lt P.two_le_depth) hin])⟩⟩
-  exact ⟨hsr, (extractAllSeeds_eq_of_treeMemRep
-    ((treeMemRep_iff_treeStoreRep h c.u_fit.le (le_refl (0 + totalSpaceWords h c.w))
-      c.scheme st' mem).mpr hsr)).symm⟩
-
-/-- `assembleRootState` has canonical waiting lists `canonFullWait P st'.seeds c.S'`. -/
-private theorem assembleRootState_wait_eq {c : GlobalSampleCtx h}
-    {s0' : (canonicalSchedule h).NodeSeed 0} {g : (canonicalSchedule h).SeedAssignment}
-    {stOf : Fin ((canonicalSchedule h).numNodes 1) → (canonicalSchedule h).TreeState}
-    {slOf : Fin ((canonicalSchedule h).numNodes 1) → Fin (canonicalSchedule h).paddedUniv → ℕ}
-    (hsd : (assembleRootState s0' c.st.sentCount stOf).seeds = g)
-    (hdone : ∀ u, ResampleRootDone c g u (stOf u) (slOf u)) :
-    let P := canonicalSchedule h
-    let st' := assembleRootState s0' c.st.sentCount stOf
-    waitEntriesOf P st' = canonFullWait P st'.seeds c.S' := by
-  intro P st'
-  funext j v
-  dsimp only [waitEntriesOf, canonFullWait]
-  split_ifs with hc
-  · obtain ⟨h2, hj, hv⟩ := hc
-    let u := P.ancestorAt (Nat.one_le_of_lt h2) ⟨v, hv⟩
-    obtain ⟨_, _, hwn⟩ := ge_assemble_node c.scheme s0' c.st.sentCount stOf
-      (Nat.one_le_of_lt h2) hj ⟨v, hv⟩
-    obtain ⟨_, hent⟩ := (hdone u).wait_ok j h2 hj ⟨v, hv⟩ ⟨Nat.one_le_of_lt h2, rfl⟩
-    dsimp only [st']
-    rw [hwn h2, hsd]
-    exact (waitEntriesOf_eq (stOf u) h2 hj ⟨v, hv⟩).symm.trans hent
-  · rfl
-
-/-- `assembleRootState` satisfies `WellFormedPadded` for `d'` under the spliced storage-level
-map. -/
-private theorem assembleRootState_wf {c : GlobalSampleCtx h} {d' : (canonicalSchedule h).PaddedDict}
-    {s0' : (canonicalSchedule h).NodeSeed 0} {g : (canonicalSchedule h).SeedAssignment}
-    {stOf : Fin ((canonicalSchedule h).numNodes 1) → (canonicalSchedule h).TreeState}
-    {slOf : Fin ((canonicalSchedule h).numNodes 1) → Fin (canonicalSchedule h).paddedUniv → ℕ}
-    (hdom : (canonicalSchedule h).paddedDom d' = c.S')
-    (hsd : (assembleRootState s0' c.st.sentCount stOf).seeds = g)
-    (htop_good : (canonicalSchedule h).IsGoodNodeSeed 0 s0'
-      (primSetZero (canonicalSchedule h) c.S'))
-    (hsl : ∀ u y, y ∈ g.activeAt c.S' 1 (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u →
-      1 ≤ slOf u y ∧ slOf u y ≤ (canonicalSchedule h).depth)
-    (hsem : ∀ u j (h1j : 1 ≤ j) (hjd : j ≤ (canonicalSchedule h).depth)
-      (v : Fin ((canonicalSchedule h).numNodes j)),
-      (canonicalSchedule h).InSubtree 1 u j v →
-      NodeStoreSem g c.S' (slOf u)
-        (fun y => (d' y).getD ⟨0, (canonicalSchedule h).val_pos⟩) h1j hjd v
-        ((stOf u).nodeDom j h1j hjd v) ((stOf u).nodeQuery c.scheme j h1j hjd v))
-    (hdone : ∀ u, ResampleRootDone c g u (stOf u) (slOf u)) :
-    (assembleRootState s0' c.st.sentCount stOf).WellFormedPadded c.scheme d'
-      (fun y => if y ∈ c.S' then
-        slOf (g.nodeAt 1 (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) y) y else 0) := by
-  let P := canonicalSchedule h
-  let h1d := Nat.one_le_of_lt P.two_le_depth
-  have hsl_at {j : ℕ} (h1 : 1 ≤ j) (hj : j ≤ P.depth) {v : Fin (P.numNodes j)}
-      {y : Fin P.paddedUniv} (hy : y ∈ g.activeAt c.S' j hj v) :
-      (if y ∈ c.S' then slOf (g.nodeAt 1 h1d y) y else 0) = slOf (P.ancestorAt h1 v) y := by
-    obtain ⟨hyS, hyv⟩ := mem_activeAt_iff.mp hy
-    rw [ite_eq_left hyS, harvest_nodeAt_of_inSubtree h1 hj ⟨h1, rfl⟩ hyv]
-  have hcard0 : P.nLow 0 ≤ c.S'.card ∧ c.S'.card ≤ P.nHigh 0 := by
-    obtain ⟨hlo, hhi⟩ := c.wf_pad.goodSeeds.1
-    rcases c.trigger with ⟨_, _, hS', hS'hi⟩ | ⟨_, _, hS', hS'lo⟩
-    · exact ⟨(hlo.trans (Finset.card_le_card (Finset.subset_insert _ _))).trans_eq
-        (congrArg Finset.card hS'.symm), hS'hi⟩
-    · exact ⟨hS'lo, (congrArg Finset.card hS').trans_le (Finset.card_erase_le.trans hhi)⟩
-  have hgood : g.AllGoodSeeds c.S' := ⟨hcard0, fun j hj v => by
-    rcases Nat.eq_zero_or_pos j with rfl | h1
-    · rw [primSetAt_zero, ← hsd, TreeSchedule.TreeState.seeds_zero]
-      exact htop_good
-    · exact (hdone (P.ancestorAt h1 v)).good j hj v ⟨h1, rfl⟩⟩
-  have hwn {j : ℕ} (h2 : 2 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)) :=
-    match ge_assemble_node c.scheme s0' c.st.sentCount stOf (Nat.one_le_of_lt h2) hj v with
-    | ⟨_, _, hw⟩ => hw h2
-  refine ⟨by rwa [hsd, hdom], fun y hy => ?_, fun y hy => ?_,
-    fun j h1 hj v => ?_, fun j h1 hj v y vy hdy hny hsly => ?_,
-    fun j h2 hlt v => (hdone (P.ancestorAt (Nat.one_le_of_lt h2) v)).inner_full
-      j h2 hlt v ⟨Nat.one_le_of_lt h2, rfl⟩,
-    fun j h2 hj v => ?_, fun j h2 hj v y hy hsly => ?_⟩
-  · rw [hdom] at hy
-    rw [ite_eq_left hy]
-    exact hsl _ y (mem_activeAt_iff.mpr ⟨hy, rfl⟩)
-  · rw [hdom] at hy
-    exact ite_eq_right hy
-  · rw [hsd, hdom, (ge_assemble_node c.scheme s0' c.st.sentCount stOf h1 hj v).1,
-      (hsem (P.ancestorAt h1 v) j h1 hj v ⟨h1, rfl⟩).dom_eq]
-    exact congrArg (Finset.image _) (Finset.filter_congr fun y hy => by rw [hsl_at h1 hj hy])
-  · rw [hsd] at hny ⊢
-    have hyA : y ∈ g.activeAt c.S' j hj v := mem_activeAt_iff.mpr ⟨Eq.mp (congrArg (y ∈ ·) hdom)
-      ((P.mem_paddedDom_iff d' y).mpr (Option.isSome_iff_exists.mpr ⟨vy, hdy⟩)), hny⟩
-    obtain ⟨_, hqn, _⟩ := ge_assemble_node c.scheme s0' c.st.sentCount stOf h1 hj v
-    rw [hqn, (hsem (P.ancestorAt h1 v) j h1 hj v ⟨h1, rfl⟩).query_eq y hyA
-      ((hsl_at h1 hj hyA).symm.trans hsly), hdy, Option.getD_some]
-  · obtain ⟨⟨hwd, _⟩, _⟩ := (hdone (P.ancestorAt (Nat.one_le_of_lt h2) v)).wait_ok
-      j h2 hj v ⟨Nat.one_le_of_lt h2, rfl⟩
-    rw [hsd, hdom, hwn h2 hj v, hwd]
-    exact congrArg (Finset.image _) (Finset.filter_congr fun y hy => by
-      rw [hsl_at (Nat.one_le_of_lt h2) hj hy])
-  · rw [hsd, hdom] at hy
-    obtain ⟨⟨_, hlk⟩, _⟩ := (hdone (P.ancestorAt (Nat.one_le_of_lt h2) v)).wait_ok
-      j h2 hj v ⟨Nat.one_le_of_lt h2, rfl⟩
-    rw [hsd, hwn h2 hj v]
-    exact hlk y hy ((hsl_at (Nat.one_le_of_lt h2) hj hy).symm.trans_lt hsly)
+          omega) hnu i hi) hp.seed_off,
+      fun hlt => (hdone ((Nat.lt_succ_iff_lt_or_eq.mp hlt).resolve_right hnu)).of_sibling
+        hu hp.seed_off⟩
 
 /-- Establish `ResampleMem` at `i = 0` from `MigratePost` and a `topSeedFp` level-`0` seed
 install. -/
@@ -843,8 +582,8 @@ private theorem ResampleMem.init {r : ℕ} {c : GlobalSampleCtx h}
     hmp.seed_zero_eq
   rw [hsd]
   exact ⟨st_u, fun y => sl_u (liftPrimOne c.st.seeds u (prim1OfPaddedKey _ y)),
-    hca.trans hcard, rootSubtree_of_topSeed hcm hsub, hsl_t hsl,
-    fun j h1j hjd v hin => hsem_t hin (hsem j h1j hjd v hin),
+    ⟨hca.trans hcard, rootSubtree_of_topSeed hcm hsub, hsl_t hsl,
+      fun j h1j hjd v hin => hsem_t hin (hsem j h1j hjd v hin)⟩,
     fun h0 => absurd h0 (Nat.not_lt_zero _)⟩
 
 end Inv
@@ -958,15 +697,23 @@ private theorem ResampleMem.assemble {c : GlobalSampleCtx h} {insVal : ℕ}
   let stOf (u : Fin (P.numNodes 1)) := (hroots u).choose
   let slOf (u : Fin (P.numNodes 1)) := (hroots u).choose_spec.choose
   have hsp (u : Fin (P.numNodes 1)) := (hroots u).choose_spec.choose_spec
-  have hdone (u : Fin (P.numNodes 1)) :
-      ResampleRootDone c (coreSeedsOf h c.w mem) u (stOf u) (slOf u) :=
-    match hsp u with | ⟨_, _, _, _, hd⟩ => hd u.isLt
-  obtain ⟨hsr, hsd⟩ := assembleRootState_storeRep (stOf := stOf) hM.meta_rep hM.top_eq hpool hemp
-    (fun u => match hsp u with | ⟨_, hs, _, _, _⟩ => hs)
+  have hs (u : Fin (P.numNodes 1)) := (hsp u).1
+  have hdone (u : Fin (P.numNodes 1)) := (hsp u).2 u.isLt
+  have hcard0 : P.nLow 0 ≤ c.S'.card ∧ c.S'.card ≤ P.nHigh 0 := by
+    obtain ⟨hlo, hhi⟩ := c.wf_pad.goodSeeds.1
+    rcases c.trigger with ⟨_, _, hS', hS'hi⟩ | ⟨_, _, hS', hS'lo⟩
+    · exact ⟨(hlo.trans (Finset.card_le_card (Finset.subset_insert _ _))).trans_eq
+        (congrArg Finset.card hS'.symm), hS'hi⟩
+    · exact ⟨hS'lo, (congrArg Finset.card hS').trans_le (Finset.card_erase_le.trans hhi)⟩
+  obtain ⟨hsr, hsd⟩ := assembleRootState_storeRep (sc := c.st.sentCount) (padCard := c.padCard)
+    (stOf := stOf) c.u_fit.le c.v_fit.le hM.meta_rep.ready.clmulRep hM.meta_rep.hdr_rep
+    hM.meta_rep.tabs_rep hM.top_eq hpool hemp (fun u => (hs u).rep)
   exact ⟨assembleRootState s0' c.st.sentCount stOf, _, hsd, rfl, hsr,
-    assembleRootState_wf hd'.paddedDom_eq hsd htop_good
-      (fun u => match hsp u with | ⟨_, _, hl, _, _⟩ => hl)
-      (fun u => match hsp u with | ⟨_, _, _, hm, _⟩ => hm) hdone,
+    assembleRootState_wf (valOf := fun y => (d' y).getD ⟨0, P.val_pos⟩) (slOf := slOf)
+      hd'.paddedDom_eq hcard0 hsd htop_good (fun u => (hs u).sl_bounds)
+      (fun u => (hs u).node_sem)
+      (fun y vy hdy => show (d' y).getD ⟨0, P.val_pos⟩ = vy by rw [hdy, Option.getD_some])
+      hdone,
     assembleRootState_wait_eq hsd hdone⟩
 
 private theorem ge_s4_loop {c : GlobalSampleCtx h} {d' : (canonicalSchedule h).PaddedDict}
@@ -1016,7 +763,7 @@ private theorem ge_s4_loop {c : GlobalSampleCtx h} {d' : (canonicalSchedule h).P
       let u₁ : Fin (P.numNodes 1) := ⟨i, hi⟩
       have hw_rdy := hfw.toReady hx₀
       obtain ⟨cnts, vals, hpool, hemp, hroots⟩ := hMw.forest
-      obtain ⟨st_u, sl_u, hca, hsub, hsl, hsem, _⟩ := hroots u₁
+      obtain ⟨st_u, sl_u, ⟨hca, hsub, hsl, hsem⟩, _⟩ := hroots u₁
       have hload := card_activeAt_one_bounds_of_good (Eq.mpr
         (congrArg (P.IsGoodNodeSeed 0 · (primSetZero P c.S')) hMw.top_eq) htop_good) u₁
       have ctx : RehashLvl1Ctx h c.w 0 c.scheme st_u cnts vals
@@ -1453,7 +1200,7 @@ theorem exists_globalRehash_phys :
       (stepIdealTrunc_toFull_eq_initIdealTrunc_of_root_bad hcr c.S' c.st.seeds hbad0).symm,
     hsup, le_rfl, fun K => ge_pot_bound (cTot * Mq * n ^ 2) K hsup⟩
 
-/-! ## Section 3: Closed and Conditional Witnesses -/
+/-! ## Section 6: Closed and Conditional Witnesses -/
 
 /-- Closed witness at the `depth = 2`, `U = 2 ^ w - 1`, `¬Fits w (U + n)`, `V = 1` boundary checking
 `PhysRehashReady` on `decodePhysStore`, `foldRootSubtrees_congr_seed_zero`, and level-`0` coordinate
