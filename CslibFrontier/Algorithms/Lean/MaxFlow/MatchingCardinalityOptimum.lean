@@ -72,14 +72,15 @@ theorem bipartiteMatching_card_ge_iff_exists_isGreatest {m n : ℕ}
 
 /-- The fixed-cardinality slice at a valid upper objective bound is the convex hull of the
 size-`k` matching indicators attaining that bound. -/
-theorem matchingPolytope_cardinality_objective_eq_convexHull {m n : ℕ}
-    (G : Fin m × Fin n → Bool) (k : ℕ) (objective : Matrix (Fin m) (Fin n) ℝ →ₗ[ℝ] ℝ)
+theorem matchingPolytope_cardinality_objective_eq_convexHull
+    {L R : Type*} [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
+    (G : L × R → Bool) (k : ℕ) (objective : Matrix L R ℝ →ₗ[ℝ] ℝ)
     (c : ℝ) (hc : ∀ M, IsMatching G M → M.card = k → objective (matchingIndicator M) ≤ c) :
     {x | x ∈ matchingPolytope G ∧ (∑ i, ∑ j, x i j) = (k : ℝ) ∧ objective x = c} =
       convexHull ℝ (matchingIndicator '' {M | IsMatching G M ∧ M.card = k ∧
         objective (matchingIndicator M) = c}) := by
   let S := {M | IsMatching G M ∧ M.card = k}
-  let V : S → Matrix (Fin m) (Fin n) ℝ := fun M => matchingIndicator M.val
+  let V : S → Matrix L R ℝ := fun M => matchingIndicator M.val
   let C := LinearMap.pi (fun _ : Unit => objective)
   have hle (M : S) : C (V M) ≤ fun _ => c := fun _ => hc M.val M.property.1 M.property.2
   have htight (x) : C x = (fun _ => c) ↔ objective x = c :=
