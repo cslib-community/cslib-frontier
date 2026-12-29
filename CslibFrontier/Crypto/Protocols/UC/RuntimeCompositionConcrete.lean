@@ -528,7 +528,9 @@ private theorem isPPT_compSim_hybridSim_dummySub {AdvQ AdvR : Type} (control : W
   exact Machine.IsPPTFamily.comp_of_replyBounded_subsingleton hAPPT hhybPPT hhybBd
     fun _ _ => ⟨fun a b => by cases a; cases b; rfl⟩
 
-private theorem isPPT_askOnceEnv {AdvQ AdvR : Type} (adv : WordPort AdvQ AdvR) :
+/-- The one-query party environment `askOnceEnv` is strict PPT over `unitPartyPort` and every
+adversary control port `adv`. -/
+theorem isPPT_askOnceEnv {AdvQ AdvR : Type} (adv : WordPort AdvQ AdvR) :
     (askOnceEnv (AdvQ := AdvQ) (AdvR := AdvR)).IsPPT unitPartyPort adv := by
   let iface := WordInterface.exec unitPartyPort adv
   have hcall := iface.isOraclePPTOn_lowerWith_query

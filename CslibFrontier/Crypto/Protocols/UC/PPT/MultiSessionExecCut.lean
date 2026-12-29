@@ -9,20 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionPorts
+public import CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PPT.ReplyCaps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.HetMultiSession.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyAdversary
-import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Languages.Probabilistic.ZeroCoin
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Execution-capped homogeneous multi-session UC composition (`Profile.execCut`)
@@ -56,12 +54,9 @@ composition theorems assume global `Machine.IsReplyBounded` on components (non-r
   `Cslib.Crypto.Protocols.UC.multiComposeExecCutRuntimeSource_adversary_dummy`.
 * Reply-bound, PPT, and cap transfer:
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.multiHybridWrap`,
-  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.sessionRouter`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.composeFamily`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.multiHybridSim`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_multiHybridSim_of_cost`,
-  `Cslib.Crypto.Protocols.UC.protocolCap_composeFamily_of_replyBounded`,
-  `Cslib.Crypto.Protocols.UC.adversaryCap_compSim_multiHybridSim_of_replyBounded`,
   `Cslib.Crypto.Protocols.UC.execCap_composeFamily_compSim_of_replyBounded`.
 * Hop reductions and composition: `Cslib.Crypto.Protocols.UC.absorbMultiHybrid_isPPT_of_reachable`,
   `Cslib.Crypto.Protocols.UC.multiSessionHopEnv_isPPT_of_replyBounded`,
@@ -197,8 +192,6 @@ variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR NQ₁ NR₁ NQ₂ NR�
   {C : Finset (Fin n)} {Z : Environment n In Out Q R}
   (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
     encBits (encFinite (Fin n)))
-  (hsub : ComputableInPolyTime (fun w => (sub.queryDecoder.decode w).1)
-    encBits (encFinite (Fin n)))
   (hρ : ρ.IsPPT party raw (fun _ => sub))
   (hρR : Machine.IsReplyBounded ρ (hetMultiPartyInterface fun _ : Fin m => sub)
     (WordInterface.protocol party raw))
@@ -319,28 +312,13 @@ theorem Machine.IsReplyBounded.multiHybridWrap (subNet : WordPort NQ NR) :
     rw [List.take_of_length_le hu] at h1
     exact Nat.succ_le_succ (h1.trans (Nat.le_add_left _ _))
 
-include hσR in
-/-- `sessionRouter` preserves `Machine.IsReplyBounded` across any `Fin m` family (incl. `m = 0`). -/
-theorem Machine.IsReplyBounded.sessionRouter :
-    Machine.IsReplyBounded (fun κ C => UC.sessionRouter C fun j => σ j κ C) WordInterface.empty
-      (SSP.depSessionInterface fun _ : Fin m =>
-        WordInterface.exec sub (WordPort.sum sub subNet)) := by
-  choose b hb hle using fun j => (hσR j).routeCorrupt
-  refine ⟨fun p => ∑ j : Fin m, b j p, PolyBounded.sum Finset.univ fun j _ => hb j,
-    fun p ⟨j, q⟩ s x hx => ?_⟩
-  dsimp only [UC.sessionRouter, hetSessionRouter, SSP.parFinDep, StateT.run] at hx
-  rw [ProbOracleComp.lowerWith_map] at hx
-  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-  exact (hle j p q (s j) y hy).trans
-    (Finset.single_le_sum (f := fun k : Fin m => b k p) (fun _ _ => Nat.zero_le _)
-      (Finset.mem_univ j))
-
 include hρR hσR in
 /-- `composeFamily` preserves `Machine.IsReplyBounded` over `WordPort.multiNet` (all `m`). -/
 theorem Machine.IsReplyBounded.composeFamily :
     Machine.IsReplyBounded (UC.composeFamily ρ σ) WordInterface.empty
       (WordInterface.protocol party (WordPort.multiNet m raw (WordPort.sum sub subNet))) :=
-  (hρR.multiHybridWrap (WordPort.sum sub subNet)).comp (Machine.IsReplyBounded.sessionRouter hσR)
+  (hρR.multiHybridWrap (WordPort.sum sub subNet)).comp
+    (Machine.IsReplyBounded.parFinDep fun j => (hσR j).routeCorrupt)
 
 include hSR in
 /-- `multiHybridSim` preserves `Machine.IsReplyBounded` over `WordPort.multiNet` (all `m`). -/
@@ -410,59 +388,16 @@ theorem isPPT_compSim_multiHybridSim_of_cost
   hA.comp_of_replyBounded_cost (Adversary.IsPPT.multiHybridSim party raw hS)
     (Machine.IsReplyBounded.multiHybridSim hSR party raw) b hb fun p req s => hs p req.2 s
 
-include hρR hσR in
-/-- Global reply bounds on `ρ` and `σ j` yield `ProtocolCap` for `composeFamily ρ σ`. -/
-theorem protocolCap_composeFamily_of_replyBounded
-    (A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ))
-      (NetR ⊕ RoutedNetR SubOut NR) Q R) (C : Finset (Fin n)) (Z : Environment n In Out Q R) :
-    ProtocolCap party (WordPort.multiNet m raw (WordPort.sum sub subNet))
-      (composeFamily ρ σ) A C Z :=
-  ReplyCap.of_global _ C (hρR.composeFamily hσR).routeCorrupt
-
-include hSR in
-/-- Globally reply-bounded `S j` preserve `AdversaryCap` across `compSim (multiHybridSim S) A₁`. -/
-theorem adversaryCap_compSim_multiHybridSim_of_replyBounded
-    (hcapA : AdversaryCap party (multiOuterNetPort party raw sub subNet₁ m) control A₁ C Z) :
-    AdversaryCap party (multiOuterNetPort party raw sub subNet₂ m) control
-      (compSim (multiHybridSim S) A₁) C Z :=
-  adversaryCap_compSim (Machine.IsReplyBounded.multiHybridSim hSR party raw) hcapA
-
 include hρR hφR hSR in
 /-- Transfer `AdversaryCap` on `A₁` into ideal-side `ExecCap` under global reply bounds. -/
 theorem execCap_composeFamily_compSim_of_replyBounded
     (hcapA : AdversaryCap party (multiOuterNetPort party raw sub subNet₁ m) control A₁ C Z) :
     ExecCap party (WordPort.multiNet m raw (WordPort.sum sub subNet₂)) control
       (composeFamily ρ φ) (compSim (multiHybridSim S) A₁) C Z :=
-  ⟨adversaryCap_compSim_multiHybridSim_of_replyBounded hSR hcapA,
-    protocolCap_composeFamily_of_replyBounded hρR hφR _ C Z⟩
+  ⟨adversaryCap_compSim (Machine.IsReplyBounded.multiHybridSim hSR party raw) hcapA,
+    ReplyCap.of_global _ C (hρR.composeFamily hφR).routeCorrupt⟩
 
 /-! ### Strict-PPT hop reductions and hybrid closeness -/
-
-include hsub in
-private theorem execMachine_isPPT_of_replyBounded_cost
-    {ctrl : WordPort NQ₁ NR₁} {φ₀ : Protocol n SubIn SubOut NQ₂ NR₂}
-    {D : ExecAdversary n SubIn SubOut NQ₂ NR₂ NQ₁ NR₁} (hφ₀ : φ₀.IsPPT sub subNet₂)
-    (hφ₀R : Machine.IsReplyBounded φ₀ WordInterface.empty (WordInterface.protocol sub subNet₂))
-    (hD : D.IsPPT (WordPort.sum sub subNet₂) ctrl)
-    (hDc : AdversaryRequestCostBounded (WordPort.sum sub subNet₂) ctrl D) :
-    Machine.IsPPTFamily (fun κ C => execMachine φ₀ D κ C) WordInterface.empty
-      (WordInterface.exec sub ctrl) := by
-  obtain ⟨b, hb, hs⟩ := hDc
-  have hp : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
-      (sub.query (sub.queryDecoder.decode x.2)).length + 1)
-      (encProd (encPPTParam n) encBits) encUnary := by
-    have := sub.queryDecoder.computableInPolyTime.encoding_comp
-    realize_ppt
-  refine (hD.liftAdversary (party := sub)).comp_of_replyBounded_cost (hφ₀.corruptRouter hsub)
-    hφ₀R.routeCorrupt (fun p w => b p w + ((sub.query (sub.queryDecoder.decode w)).length + 1))
-    (hb.add hp.polyBounded) fun p req s => ?_
-  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · exact ((OracleComp.IsCostBounded.query
-      (cost := (WordInterface.protocol sub (WordPort.sum sub subNet₂)).requestCost)
-      (Sum.inr (.inl (sub.queryDecoder.decode w)))).bind fun _ => .pure _ 0).mono
-      (Nat.le_add_left _ _)
-  · exact (isCostBounded_liftRightProgram (WordInterface.net sub)
-      (WordInterface.net (WordPort.sum sub subNet₂)) (hs p w s)).mono (Nat.le_add_right _ _)
 
 include hparty hρ in
 /-- Absorbing a strict-PPT `ρ` preserves strict PPT under a reachable `ReplyCap`. -/
@@ -478,9 +413,12 @@ theorem absorbMultiHybrid_isPPT_of_reachable (C : Finset (Fin n))
   Machine.isOraclePPTOn_lowerWith_link_of_reachable hZ
     ((isPPT_multiHybridWrap hρ (WordPort.sum sub subNet)).routeCorrupt hparty) C cap hcapP hfit
 
-include hparty hsub hρ hρR in
-/-- Strict-PPT witness for `multiSessionHopEnv` under global reply bounds (only `j ≠ j₀`). -/
+include hparty hρ hρR in
+/-- Strict-PPT witness for `multiSessionHopEnv` under global reply bounds (only `j ≠ j₀`), with
+subroutine party-index extraction needed only when some session follows `j₀`. -/
 theorem multiSessionHopEnv_isPPT_of_replyBounded (C : Finset (Fin n)) (j₀ : Fin m)
+    (hsub : j₀.val + 1 < m → ComputableInPolyTime (fun w => (sub.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
     (hZ : Z₁.IsPPT party (multiOuterNetPort party raw sub subNet₁ m))
     (hπ' : ∀ j, j₀ < j → (π j).IsPPT sub subNet₁)
     (hπR' : ∀ j, j₀ < j → Machine.IsReplyBounded (π j) WordInterface.empty
@@ -492,7 +430,8 @@ theorem multiSessionHopEnv_isPPT_of_replyBounded (C : Finset (Fin n)) (j₀ : Fi
     (multiSessionHopEnv C ρ π φ S Z₁ j₀).IsPPT sub (WordPort.sum sub subNet₁) :=
   SSP.isPPT_hybridDistinguisherDep
     (iE := fun _ : Fin m => WordInterface.exec sub (WordPort.sum sub subNet₁)) j₀
-    (fun j hj => ((hπ' j hj).corruptRouter hsub).toPackage C)
+    (fun j hj => ((hπ' j hj).corruptRouter
+      (hsub (Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hj) j.isLt))).toPackage C)
     (fun j hj => (hπR' j hj).routeCorrupt.toPackage C) hφS hφSR
     (absorbMultiHybrid_isPPT_of_reachable hparty hρ C hZ
       (ReplyCap.of_global Z₁ C (hρR.multiHybridWrap (WordPort.sum sub subNet₁)).routeCorrupt))
@@ -517,31 +456,6 @@ private theorem close_composeFamily_dummy_of_hops
 /-! ### Concrete and asymptotic `Profile.execCut` composition -/
 
 include hSR in
-private theorem lift_dummy_execCut
-    {p : Profile n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₁))
-      (NetR ⊕ RoutedNetR SubOut NR₁) Q R}
-    (w : Witness party (multiOuterNetPort party raw sub subNet₁ m)
-      (multiComposeExecCutTarget party raw sub subNet₁
-        (multiOuterNetPort party raw sub subNet₁ m) ρ π)
-      (multiComposeExecCutTarget party raw sub subNet₂
-        (multiOuterNetPort party raw sub subNet₁ m) ρ φ)
-      (composeFamily ρ π) (composeFamily ρ φ) (dummyAdversary n _ _) (multiHybridSim S))
-    (hA : A₁.IsPPT (multiOuterNetPort party raw sub subNet₁ m) control)
-    (hsim : (compSim (multiHybridSim S) A₁).IsPPT
-      (multiOuterNetPort party raw sub subNet₂ m) control)
-    (hp : ∀ C Z, p.tester A₁ C Z → ExecCap party
-      (WordPort.multiNet m raw (WordPort.sum sub subNet₁)) control (composeFamily ρ π) A₁ C Z) :
-    Witness party control p (multiComposeExecCutTarget party raw sub subNet₂ control ρ φ)
-      (composeFamily ρ π) (composeFamily ρ φ) A₁ (compSim (multiHybridSim S) A₁) :=
-  w.of_dummy ⟨hsim, trivial⟩
-    (fun C Z hz => ⟨hz.1.absorbAdversary_of_reachable hA C (hp C Z hz.2).1,
-      adversaryCap_dummy party _ C _,
-      by simpa only [ProtocolCap, absorbAdversary_dummy] using (hp C Z hz.2).2⟩)
-    (fun C Z hz ⟨_, _, hP⟩ => ⟨hz.1,
-      adversaryCap_compSim_multiHybridSim_of_replyBounded hSR (hp C Z hz.2).1,
-      by simpa only [ProtocolCap, ← absorbAdversary_compSim] using hP⟩)
-
-include hSR in
 /-- Lift a `Profile.execCut` dummy witness to any `multiComposeExecCutSource`-eligible `A₁`. -/
 theorem composeFamily_execCut_witness_of_dummy
     (w : Witness party (multiOuterNetPort party raw sub subNet₁ m)
@@ -555,9 +469,9 @@ theorem composeFamily_execCut_witness_of_dummy
       (multiComposeExecCutTarget party raw sub subNet₂ control ρ φ)
       (composeFamily ρ π) (composeFamily ρ φ) A₁ (compSim (multiHybridSim S) A₁) :=
   let ⟨b, hb, hs⟩ := hA.2
-  lift_dummy_execCut hSR w hA.1 (hA.1.comp_of_replyBounded_cost w.eligible.1
-    (Machine.IsReplyBounded.multiHybridSim hSR party raw) b hb fun p req s => hs p req.2 s)
-    fun _ _ h => h
+  have hDR := Machine.IsReplyBounded.multiHybridSim hSR party raw
+  w.of_dummy_execCut hDR hA.1 (hA.1.comp_of_replyBounded_cost w.eligible.1 hDR b hb
+    fun p req s => hs p req.2 s) (fun _ _ h => h) fun _ _ h => h
 
 section Runtime
 
@@ -632,18 +546,20 @@ theorem composeFamily_execCut_emulatesOn_of_calls (control : WordPort Q R)
       fun C Z hz => ⟨hz.1, ReplyCap.of_global Z C
           ((Machine.IsReplyBounded.multiHybridSim hSR party raw).liftRight
             (iL := WordInterface.net party)),
-        protocolCap_composeFamily_of_replyBounded hρR hφR _ C Z⟩,
+        ReplyCap.of_global _ C (hρR.composeFamily hφR).routeCorrupt⟩,
       fun C Z hz => (hw0.close C Z hz).trans (Close.of_eval_eq fun _ _ => by
         rw [exec_compSim, absorbAdversary_dummy])⟩
   exact fun _ hA => ⟨_, composeFamily_execCut_witness_of_dummy hSR hw hA⟩
 
 end Runtime
 
-include hparty hsub hρ hρR hπ hπR hφ hφR hS hSR in
+include hparty hρ hρR hπ hπR hφ hφR hS hSR in
 /-- Asymptotic `Profile.execCut` dummy witness for `composeFamily` (all `m`, incl. `m = 0`), needing
-`IsPPT` on `π j` only for `0 < j.val` and `IsPPT`/`AdversaryRequestCostBounded` on `φ j`/`S j` only
-for `j.val + 1 < m`. -/
+`IsPPT` on `π j` only for `0 < j.val`, `IsPPT`/`AdversaryRequestCostBounded` on `φ j`/`S j` only
+for `j.val + 1 < m`, and subroutine party-index extraction only for `1 < m`. -/
 theorem composeFamily_execCut_dummyWitness
+    (hsub : 1 < m → ComputableInPolyTime (fun w => (sub.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
     (hScost : ∀ j : Fin m, j.val + 1 < m →
       AdversaryRequestCostBounded (WordPort.sum sub subNet₂) (WordPort.sum sub subNet₁) (S j))
     (child : ∀ j, Witness sub (WordPort.sum sub subNet₁)
@@ -657,19 +573,26 @@ theorem composeFamily_execCut_dummyWitness
     fun C Z hz => ⟨hz.1, ReplyCap.of_global Z C
         ((Machine.IsReplyBounded.multiHybridSim hSR party raw).liftRight
           (iL := WordInterface.net party)),
-      protocolCap_composeFamily_of_replyBounded hρR hφR _ C Z⟩,
+      ReplyCap.of_global _ C (hρR.composeFamily hφR).routeCorrupt⟩,
     fun C Z hz => close_composeFamily_dummy_of_hops fun j => (child j).close C _ ?_⟩
-  exact ⟨multiSessionHopEnv_isPPT_of_replyBounded hparty hsub hρ hρR C j hz.1
+  exact ⟨multiSessionHopEnv_isPPT_of_replyBounded hparty hρ hρR C j
+      (fun hj => hsub (Nat.lt_of_le_of_lt (Nat.succ_le_succ (Nat.zero_le _)) hj)) hz.1
       (fun k hk => hπ k (Nat.lt_of_le_of_lt (Nat.zero_le _) hk)) (fun k _ => hπR k)
-      (fun k hk => (execMachine_isPPT_of_replyBounded_cost hsub (hφ k (lt_of_le_of_lt hk j.isLt))
-        (hφR k) (hS k) (hScost k (lt_of_le_of_lt hk j.isLt))).toPackage C)
+      (fun k hk =>
+        have hkm : k.val + 1 < m := lt_of_le_of_lt hk j.isLt
+        (isPPT_execMachine_of_replyBounded_cost
+          (hsub (Nat.lt_of_le_of_lt (Nat.succ_le_succ (Nat.zero_le _)) hkm)) (hφ k hkm) (hφR k)
+          (hS k) (hScost k hkm)).toPackage C)
       (fun k _ => (((hSR k).liftRight (iL := WordInterface.net sub)).comp
         (hφR k).routeCorrupt).toPackage C),
     adversaryCap_dummy sub _ C _, ReplyCap.of_global _ C (hπR j).routeCorrupt⟩
 
-include hparty hsub hρ hρR hπ hπR hφ hφR in
-/-- Asymptotic computational `Profile.execCut` `EmulatesOn` for `composeFamily` (all `m`). -/
+include hparty hρ hρR hπ hπR hφ hφR in
+/-- Asymptotic computational `Profile.execCut` `EmulatesOn` for `composeFamily` (all `m`), needing
+subroutine party-index extraction only for `1 < m`. -/
 theorem composeFamily_execCut_emulatesOn (control : WordPort Q R)
+    (hsub : 1 < m → ComputableInPolyTime (fun w => (sub.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
     (hpfNet : ∀ j, (pf j).network = WordPort.sum sub subNet₂)
     (hpfSim : ∀ j D, (pf j).Eligible (WordPort.sum sub subNet₁) D →
       Machine.IsReplyBounded D (WordInterface.net (WordPort.sum sub subNet₂))
@@ -684,28 +607,80 @@ theorem composeFamily_execCut_emulatesOn (control : WordPort Q R)
   choose S hS using fun j => child j (dummyAdversary n _ _)
     ⟨Adversary.isPPT_dummyAdversary n _, trivial⟩
   have hSR := fun j => (hpfSim j (S j) (hS j).eligible).1
-  have hw := composeFamily_execCut_dummyWitness hparty hsub hρ hρR hπ hπR hφ hφR
-    (fun j => hpfNet j ▸ (hS j).eligible.1) hSR (fun j => (hpfSim j (S j) (hS j).eligible).2) hS
+  have hw := composeFamily_execCut_dummyWitness hparty hρ hρR hπ hπR hφ hφR
+    (fun j => hpfNet j ▸ (hS j).eligible.1) hSR hsub
+    (fun j => (hpfSim j (S j) (hS j).eligible).2) hS
   exact fun _ hA => ⟨_, composeFamily_execCut_witness_of_dummy hSR hw hA⟩
 
+private theorem exists_of_mem_closeEval_run_map {σ α β : Type} (f : α → β)
+    (p : StateT σ (ProbOracleComp OracleSpec.empty) α) {s : σ} {x : β × σ}
+    (hx : x ∈ (Machine.closeEval ((f <$> p).run s)).support) :
+    ∃ y ∈ (Machine.closeEval (p.run s)).support, x = (f y.1, y.2) := by
+  rw [StateT.run_map] at hx
+  obtain ⟨y, hy, rfl⟩ := Machine.mem_support_closeEval_map.mp hx
+  exact ⟨y, hy, rfl⟩
+
+/-- At `m = 0` the source `ProtocolCap` under the dummy adversary transports with the same cap to
+the target under `multiHybridSim`: the simulator relays every query, and `composeFamily` never
+returns a session reply. No reply bound on `ρ₀` is needed. -/
+private theorem protocolCap_composeFamily_zero {subNet₁ : WordPort NQ₁ NR₁}
+    {subNet₂ : WordPort NQ₂ NR₂} {ρ₀ : MultiHybridProtocol 0 n In Out NetQ NetR SubIn SubOut}
+    {π₀ : Fin 0 → Protocol n SubIn SubOut NQ₁ NR₁} {φ₀ : Fin 0 → Protocol n SubIn SubOut NQ₂ NR₂}
+    {S₀ : (j : Fin 0) → Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    {Z : Environment n In Out (RoutedNetQ n In (MultiNetQ 0 NetQ (RoutedNetQ n SubIn NQ₁)))
+      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁))}
+    (h : ProtocolCap party (WordPort.multiNet 0 raw (WordPort.sum sub subNet₁))
+      (composeFamily ρ₀ π₀) (dummyAdversary n _ _) C Z) :
+    ProtocolCap party (WordPort.multiNet 0 raw (WordPort.sum sub subNet₂))
+      (composeFamily ρ₀ φ₀) (multiHybridSim S₀) C Z := by
+  refine h.of_relay (fun Z' κ => ?_) fun κ q u => ?_
+  · rw [eval_exec_composeFamily_multiHybridSim, exec_composeFamily_dummy]
+    exact congrArg (fun M => ((SSP.parFinDep M).run (absorbMultiHybrid C ρ₀ Z' κ [])).eval)
+      (funext fun j => j.elim0)
+  · let P := composeFamily ρ₀ φ₀ κ C
+    have hlen (x : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) (hx : ∀ r, x ≠ .inr (.inr r)) :
+        ((multiOuterNetPort party raw sub subNet₂ 0).reply x).length ≤
+          ((multiOuterNetPort party raw sub subNet₁ 0).reply (outerReply x)).length :=
+      match x, hx with
+      | .inl _, _ | .inr (.inl _), _ => le_rfl
+      | .inr (.inr r), hne => absurd rfl (hne r)
+    rcases q with ⟨i, a⟩ | (oq | ⟨j, _⟩)
+    · refine ⟨.inl (i, a), outerReply, StateT.run_lift_map _ _ _,
+        fun s x hx => hlen _ fun r hr => ?_⟩
+      by_cases hi : i ∈ C
+      · rw [corruptRouter_handle_inr_inl_of_mem C _ hi] at hx
+        obtain ⟨_, _, rfl⟩ := exists_of_mem_closeEval_run_map _ _ hx
+        cases hr
+      · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi] at hx
+        cases Machine.mem_support_closeEval_pure.mp hx
+        cases hr
+    · refine ⟨.inr (.outer oq), outerReply, StateT.run_lift_map _ _ _,
+        fun s x hx => hlen _ fun r hr => ?_⟩
+      obtain ⟨y, hy, rfl⟩ := exists_of_mem_closeEval_run_map _ (P.handle (.inr (.outer oq))) hx
+      have hrun := pkgComposeHetFamily_handle_outer_run (multiReplyPkg 0 SubOut NR₂) ρ₀ φ₀ κ C oq
+        s.1 s.2
+      obtain ⟨_, _, rfl⟩ := Machine.mem_support_closeEval_map.mp (hrun ▸ hy)
+      cases hr
+    · exact j.elim0
+
 include hparty in
-/-- Zero-session (`m = 0`) boundary: strict-PPT, reply-bounded `ρ₀` gives unrestricted
-`BoundedEmulation` for arbitrary `Fin 0` families (no subroutine party-index extraction). -/
+/-- Zero-session (`m = 0`) boundary: strict-PPT `ρ₀` gives unrestricted `BoundedEmulation` for
+arbitrary `Fin 0` families. Neither a reply bound on `ρ₀` nor subroutine party-index extraction is
+needed: the source `ProtocolCap` already admitted by `Profile.execCut` transports to the target. -/
 theorem composeFamily_zero_boundedEmulation
     (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂) (control : WordPort Q R)
     {ρ₀ : MultiHybridProtocol 0 n In Out NetQ NetR SubIn SubOut}
     (π₀ : Fin 0 → Protocol n SubIn SubOut NQ₁ NR₁)
     (φ₀ : Fin 0 → Protocol n SubIn SubOut NQ₂ NR₂)
-    (hρ₀ : ρ₀.IsPPT party raw (fun _ => sub))
-    (hρ₀R : Machine.IsReplyBounded ρ₀ (hetMultiPartyInterface fun _ : Fin 0 => sub)
-      (WordInterface.protocol party raw)) :
+    (hρ₀ : ρ₀.IsPPT party raw (fun _ => sub)) :
     BoundedEmulation party control (WordPort.multiNet 0 raw (WordPort.sum sub subNet₁))
       (WordPort.multiNet 0 raw (WordPort.sum sub subNet₂))
       (composeFamily ρ₀ π₀) (composeFamily ρ₀ φ₀) := by
   have hp : ∀ {XQ XR : Type} (sn : WordPort XQ XR) (τ : Fin 0 → Protocol n SubIn SubOut XQ XR),
       (composeFamily ρ₀ τ).IsPPT party (WordPort.multiNet 0 raw (WordPort.sum sub sn)) :=
     fun sn _ => (isPPT_multiHybridWrap hρ₀ (WordPort.sum sub sn)).comp_of_replyBounded_subsingleton
-      ⟨parFinDepCert fun j => j.elim0⟩ (Machine.IsReplyBounded.sessionRouter fun j => j.elim0)
+      ⟨parFinDepCert fun j => j.elim0⟩ (Machine.IsReplyBounded.parFinDep fun j => j.elim0)
       fun _ _ => ⟨fun _ _ => funext fun j => j.elim0⟩
   let S₀ : (j : Fin 0) → Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
       (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) := fun j => j.elim0
@@ -719,19 +694,21 @@ theorem composeFamily_zero_boundedEmulation
       (composeFamily ρ₀ π₀) (composeFamily ρ₀ φ₀) (dummyAdversary n _ _) (multiHybridSim S₀) :=
     ⟨⟨hS₀P, trivial⟩, fun C Z hz => ⟨hz.1,
         ReplyCap.of_global Z C (hS₀R.liftRight (iL := WordInterface.net party)),
-        protocolCap_composeFamily_of_replyBounded hρ₀R (fun j => j.elim0) _ C Z⟩,
+        protocolCap_composeFamily_zero hz.2.2⟩,
       fun _ _ _ => close_composeFamily_dummy_of_hops fun j => j.elim0⟩
-  exact ⟨hparty, hp subNet₁ π₀, hp subNet₂ φ₀, fun _ hA => ⟨_,
-    lift_dummy_execCut (S := S₀) (fun j => j.elim0) hw hA.1
-      (hA.1.comp_of_replyBounded_subsingleton hS₀P hS₀R
-        fun _ _ => ⟨fun _ _ => funext fun j => j.elim0⟩) fun _ _ h => h⟩⟩
+  exact ⟨hparty, hp subNet₁ π₀, hp subNet₂ φ₀, fun _ hA => ⟨_, hw.of_dummy_execCut hS₀R hA.1
+    (hA.1.comp_of_replyBounded_subsingleton hS₀P hS₀R
+      fun _ _ => ⟨fun _ _ => funext fun j => j.elim0⟩) (fun _ _ h => h) fun _ _ h => h⟩⟩
 
 /-! ### Untruncated closed strict-PPT output laws -/
 
-include hparty hsub hρ hσ in
+include hparty hρ hσ in
 /-- Untruncated `exec (composeFamily ρ σ) A C Z` is closed strict PPT from reachable cuts on `A`,
-`ρ`, and `sessionRouter`, without a `Machine.comp` certificate or `Machine.IsReplyBounded`. -/
+`ρ`, and `sessionRouter`, without a `Machine.comp` certificate or `Machine.IsReplyBounded`.
+Subroutine party-index extraction is needed only for `0 < m`. -/
 theorem isPPT_exec_composeFamily_of_cuts
+    (hsub : 0 < m → ComputableInPolyTime (fun w => (sub.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
     (hA : A.IsPPT (multiOuterNetPort party raw sub subNet m) control) (hZ : Z.IsPPT party control)
     (capA : AdversaryCap party (multiOuterNetPort party raw sub subNet m) control A C Z)
     (capP : ReplyCap (fun κ set => routeCorrupt set (multiHybridWrap (ρ κ set)))
@@ -744,195 +721,29 @@ theorem isPPT_exec_composeFamily_of_cuts
   (Machine.isPPT_run_of_reachable
     (absorbMultiHybrid_isPPT_of_reachable hparty hρ C (hZ.absorbAdversary_of_reachable hA C capA)
       capP)
-    ⟨parFinDepCert fun j => Classical.choice ((hσ j).corruptRouter hsub)⟩ C capS).congr
+    ⟨parFinDepCert fun j => Classical.choice ((hσ j).corruptRouter (hsub j.pos))⟩ C capS).congr
     fun _ _ => by
       rw [exec_eq_exec_dummy, exec_composeFamily_dummy]
       rfl
 
-include hparty hsub hρ hρR hσ hσR in
+include hparty hρ hρR hσ hσR in
 /-- Untruncated `exec (composeFamily ρ σ) A C Z` is strict PPT under reply bounds and a cap. -/
 theorem isPPT_exec_composeFamily_of_replyBounded
+    (hsub : 0 < m → ComputableInPolyTime (fun w => (sub.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
     (hA : A.IsPPT (multiOuterNetPort party raw sub subNet m) control) (hZ : Z.IsPPT party control)
     (capA : AdversaryCap party (multiOuterNetPort party raw sub subNet m) control A C Z) :
     IsPPT encBool (fun κ z => exec (composeFamily ρ σ) A C Z κ z) :=
-  isPPT_exec_composeFamily_of_cuts hparty hsub hρ hσ hA hZ capA
+  isPPT_exec_composeFamily_of_cuts hparty hρ hσ hsub hA hZ capA
     (ReplyCap.of_global _ C (hρR.multiHybridWrap (WordPort.sum sub subNet)).routeCorrupt)
-    (ReplyCapOn.of_global _ C (Machine.IsReplyBounded.sessionRouter hσR))
+    (ReplyCapOn.of_global _ C
+      (Machine.IsReplyBounded.parFinDep fun j => (hσR j).routeCorrupt))
 
 end Core
 
 /-! ### Sharp echo-doubling and non-reply-bounded separations (`#10521`) -/
 
 section Separations
-
-private def echoLoop {ι : Type} {E : ι → Type} (mkQ : List Bool → ι)
-    (getR : ∀ w, E (mkQ w) → List Bool) (k : ℕ) (w : List Bool) : ProbOracleComp E (List Bool) :=
-  OracleComp.iterate k (fun u => getR u <$> ProbOracleComp.query (mkQ u)) w
-
-private theorem not_replyCapOn_of_echo {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    {C : Finset (Fin n)} {Z : ℕ → List Bool → ProbOracleComp E Bool} {pad : ℕ}
-    (o : iI.Channel × List Bool → StateT Unit PMF (List Bool))
-    (hiff : ∀ κ L s0, RepliesFitOn (M κ C) iI iE 0 L o (Z κ []) s0 () → 2 ^ (κ + 1) + pad ≤ L) :
-    ¬ ReplyCapOn M iI iE C Z := by
-  rintro ⟨cap, hcap, hfit⟩
-  have hp : ComputableInPolyTime (fun κ : ℕ => (⟨κ, 0, []⟩ : EnvParam)) encUnary encEnvParam := by
-    realize_ppt
-  obtain ⟨c, d, hcd⟩ := (hcap.comp hp).polyBounded_length.exists_le
-  obtain ⟨κ, hκR⟩ := (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow (c : ℝ) d
-    (by norm_num : (1 : ℝ) < 2)).exists
-  have hle : cap ⟨κ, 0, []⟩ ≤ c * (κ + 1) ^ d := by
-    simpa only [Function.comp_apply, encUnary_apply, List.length_replicate] using hcd κ
-  have hlt : c * (κ + 1) ^ d < 2 ^ κ := by exact_mod_cast hκR
-  have h2 : 2 ^ κ < 2 ^ (κ + 1) := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self κ)
-  obtain ⟨s0, hs0⟩ := (M κ C).init.eval.support_nonempty
-  have hge := hiff κ (cap ⟨κ, 0, []⟩) s0 (hfit ⟨κ, 0, []⟩ Unit o () s0 hs0)
-  omega
-
-private theorem not_replyBounded_of_double {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    (s0 : (M 0 ∅).State) (mkQ : List Bool → ιE) (rep : ∀ w, E (mkQ w))
-    (hrun : ∀ w, ((M 0 ∅).handle (mkQ w)).run s0 = pure (rep w, s0))
-    (hlen : ∀ w, w.length ≤ (iE.reply (mkQ w) (rep w)).length) :
-    ¬ Machine.IsReplyBounded M iI iE := by
-  rintro ⟨bd, _, hle⟩
-  let w := List.replicate (bd ⟨0, 0, ∅⟩ + 1) false
-  have hm : (rep w, s0) ∈ OracleComp.support
-      (ProbOracleComp.lowerWith iI 0 (((M 0 ∅).handle (mkQ w)).run s0)) := by
-    rw [hrun w, ProbOracleComp.lowerWith_pure]
-    simp [OracleComp.support]
-  have h := (hlen w).trans (hle ⟨0, 0, ∅⟩ (mkQ w) s0 (rep w, s0) hm)
-  simp only [w, List.length_replicate] at h
-  omega
-
-private theorem repliesFitOn_echoLoop_iff {ιI ιE State : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L pad : ℕ}
-    (oracle : iI.Channel × List Bool → StateT State PMF (List Bool))
-    (mkQ : List Bool → ιE) (getR : ∀ w, E (mkQ w) → List Bool) (rep : ∀ w, E (mkQ w))
-    (s0 : M.State) (sO : State)
-    (hrun : ∀ u, (M.handle (mkQ u)).run s0 = pure (rep u, s0))
-    (hget : ∀ u, getR u (rep u) = u ++ u)
-    (hlen : ∀ u, (iE.reply (mkQ u) (rep u)).length = 2 * u.length + pad) :
-    ∀ (k : ℕ) (w : List Bool),
-      RepliesFitOn M iI iE b L oracle (echoLoop mkQ getR (k + 1) w >>= fun _ => pure true) s0 sO ↔
-        2 ^ (k + 1) * w.length + pad ≤ L := by
-  have hq : ∀ (u : List Bool) (cont : E (mkQ u) → ProbOracleComp E Bool),
-      RepliesFitOn M iI iE b L oracle (ProbOracleComp.query (mkQ u) >>= cont) s0 sO ↔
-        2 * u.length + pad ≤ L ∧
-          RepliesFitOn M iI iE b L oracle (cont (rep u)) s0 sO := fun u cont => by
-    have hsupp : ∀ x, x ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith iI b ((M.handle (mkQ u)).run s0)) sO).support ↔
-        x = ((rep u, s0), sO) := fun x => by
-      rw [hrun u, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure,
-        PMF.mem_support_pure_iff]
-    refine ⟨fun h => ?_, fun ⟨hl, hc⟩ => .query
-      (fun x hx => ((hsupp x).mp hx).symm ▸ (hlen u).le.trans hl)
-      (fun x hx => ((hsupp x).mp hx).symm ▸ hc)⟩
-    generalize hp : (ProbOracleComp.query (mkQ u) >>= cont) = prog at h
-    cases h with
-    | pure _ _ _ | coin _ => cases hp
-    | query fits next =>
-      cases hp
-      exact ⟨(hlen u).symm.le.trans (fits _ ((hsupp _).mpr rfl)), next _ ((hsupp _).mpr rfl)⟩
-  intro k
-  induction k with
-  | zero =>
-    intro w
-    simp only [echoLoop, OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, bind_map_left]
-    exact (hq w _).trans ⟨And.left, fun h => ⟨h, .pure true s0 sO⟩⟩
-  | succ k ih =>
-    intro w
-    have hstep : echoLoop mkQ getR (k + 2) w >>= (fun _ => pure true) =
-        ProbOracleComp.query (mkQ w) >>= fun r =>
-          echoLoop mkQ getR (k + 1) (getR w r) >>= fun _ => pure true := by
-      simp only [echoLoop, OracleComp.iterate_succ_bind (k + 1), bind_assoc, bind_map_left]
-    rw [hstep, hq w, hget w, ih (w ++ w), List.length_append, ← two_mul, ← Nat.mul_assoc,
-      ← Nat.pow_succ]
-    have h2 : 2 * w.length ≤ 2 ^ (k + 2) * w.length :=
-      Nat.mul_le_mul_right _ (by
-        have := Nat.one_le_two_pow (n := k + 1)
-        rw [Nat.pow_succ]
-        omega)
-    exact ⟨And.right, fun h => ⟨(Nat.add_le_add_right h2 pad).trans h, h⟩⟩
-
-private theorem isOraclePPTOn_echoEnv {ι : Type} {E : ι → Type}
-    (iE : WordInterface E) (op : iE.Channel) (mkQ : List Bool → ι)
-    (getR : ∀ w, E (mkQ w) → List Bool) (reqW decW : List Bool → List Bool)
-    (hreq : ComputableInPolyTime reqW encBits encBits)
-    (hdec : ComputableInPolyTime decW encBits encBits) (hdecLen : ∀ w, (decW w).length ≤ w.length)
-    (hch : ∀ u, iE.channel (mkQ u) = op) (hreqEq : ∀ u, iE.request (mkQ u) = reqW u)
-    (hdecEq : ∀ u w, getR u (iE.decodeReply (mkQ u) w) = decW w) :
-    IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool fun e =>
-      ProbOracleComp.lowerWith iE e.replyBound
-        (echoLoop mkQ getR (e.secParam + 1) [false] >>= fun _ => pure true) := by
-  let step (e : EnvParam) (u : List Bool) : FunctionOracleComp iE.Channel (List Bool) :=
-    decW <$> (List.take e.replyBound <$>
-      ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool) (op, reqW u))
-  have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
-    realize_ppt
-  have hstep : IsOraclePPTOn (encProd encEnvParam encBits) encBits (fun p => step p.1 p.2) :=
-    (IsOraclePPTOn.query_take op (hreq.comp (.snd encEnvParam encBits))
-      (hlim.comp (.fst encEnvParam encBits))).map hdec
-  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth (initial := fun _ => [false])
-    (step := step) (by realize_ppt : ComputableInPolyTime (fun e : EnvParam => e.secParam + 1)
-      encEnvParam encUnary) (.const [false]) hstep hlim.polyBounded fun e _ _ hnxt => by
-    supp_cases hnxt [step] with ⟨_, ⟨w, _, rfl⟩, rfl⟩
-    exact ((hdecLen _).trans (List.length_take_le e.replyBound w)).trans (Nat.le_add_left _ _)
-  refine (hloop.map (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) true)).of_eq
-    fun e => ?_
-  have hit : OracleComp.iterate (e.secParam + 1) (step e) [false] =
-      ProbOracleComp.lowerWith iE e.replyBound (echoLoop mkQ getR (e.secParam + 1) [false]) := by
-    simp only [echoLoop, ProbOracleComp.lowerWith, ProbOracleComp.simulate,
-      OracleComp.substitute_eq_interpret, OracleComp.interpret_iterate]
-    refine congrArg (fun f => OracleComp.iterate (e.secParam + 1) f [false]) (funext fun u => ?_)
-    change step e u = ProbOracleComp.lowerWith iE e.replyBound
-      (getR u <$> ProbOracleComp.query (mkQ u))
-    simp only [step, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery, Functor.map_map, hch u, hreqEq u]
-    exact congrArg (· <$> _) (funext fun w => (hdecEq u (List.take e.replyBound w)).symm)
-  rw [hit, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, map_eq_bind_pure_comp,
-    Function.comp_def]
-
-private def statelessProto {n : ℕ} {ιI In Out NQ NR : Type} (I : ιI → Type) (f : NQ → NR) :
-    ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NQ NR) :=
-  fun _ _ => { State := PUnit, init := pure PUnit.unit, handle := fun q _ => match q with
-    | .inl _ => pure (none, PUnit.unit)
-    | .inr x => pure (f x, PUnit.unit) }
-
-private theorem isPPT_statelessProto {n : ℕ} {ιI In Out NQ NR : Type} {I : ιI → Type}
-    (iI : WordInterface I) (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NQ NR)
-    (f : NQ → NR) (fw : List Bool → List Bool) (hfw : ComputableInPolyTime fw encBits encBits)
-    (hfeq : ∀ w, net.reply (f (net.queryDecoder.decode w)) = fw w) :
-    Machine.IsPPTFamily (statelessProto (n := n) I f) iI (WordInterface.protocol party net) := by
-  let iE := WordInterface.protocol party net
-  let br : iE.Channel → WordCodec.Call n iE.Channel → List Bool × List Bool
-    | .inl (), _ => (party.reply none, [])
-    | .inr (), c => (fw c.request.payload, [])
-  have := WordCodec.call_pay_pt (n := n) (ch := iE.Channel)
-  have hf : ComputableInPolyTime (fun c : WordCodec.Call n iE.Channel => br c.request.channel c)
-      (WordCodec.callEnc n) (encProd encBits encBits) :=
-    ComputableInPolyTime.finite_cases (tagEncoding := encFinite iE.Channel)
-      (tag := fun c : WordCodec.Call n iE.Channel => c.request.channel) (branch := br)
-      WordCodec.call_ch_pt fun ch => by
-        rcases ch with ⟨⟩ | ⟨⟩
-        · exact .const (party.reply none, [])
-        · change ComputableInPolyTime
-            (fun c : WordCodec.Call n iE.Channel => (fw c.request.payload, ([] : List Bool)))
-            (WordCodec.callEnc n) (encProd encBits encBits)
-          realize_ppt
-  refine ⟨{ codec := fun _ _ => punitWordCodec
-            init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-            normalize := by realize_ppt [punitWordCodec]
-            growth := fun _ _ => 0, growth_poly := .const 0
-            handle := ((hf.comp (WordCodec.callEnc_of_handler n)).isOraclePPTOn).of_eq
-              fun ⟨_, ⟨ch, w⟩, _⟩ => ?_
-            preserve := fun _ _ _ _ hr => by
-              obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-              exact le_rfl }⟩
-  rcases ch with ⟨⟩ | ⟨⟩
-  · rfl
-  · change pure (fw w, []) = pure (net.reply (f (net.queryDecoder.decode w)), [])
-    rw [hfeq w]
 
 variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
   (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -963,10 +774,8 @@ theorem multiCompose_adversaryCap_echoDoubling_separation (subNet : WordPort NQ 
       ¬ (multiComposeExecCutSource party raw sub subNet bits ρ σ).Tests party bits A C Z := by
   intro bits net
   let A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ))
-      (NetR ⊕ RoutedNetR SubOut NR) (List Bool) (List Bool) :=
-    fun _ _ => ⟨Unit, pure (), fun w _ => pure (w ++ w, ())⟩
-  let Z : Environment n In Out (List Bool) (List Bool) :=
-    fun κ _ => echoLoop Sum.inr (fun _ r => r) (κ + 1) [false] >>= fun _ => pure true
+      (NetR ⊕ RoutedNetR SubOut NR) (List Bool) (List Bool) := hetEchoDoubleAdv n _ _
+  let Z := hetEchoFeedbackEnv n In Out
   have hAst : SteadyAdversaryAdmissible net bits A :=
     SteadyAdversaryAdmissible.of_decoder Decoder.unit (.const ())
       ((by realize_ppt [bits, WordPort.ofDecoder] :
@@ -976,36 +785,20 @@ theorem multiCompose_adversaryCap_echoDoubling_separation (subNet : WordPort NQ 
       0 0 (fun _ _ _ _ y hy => by
         obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
         exact Nat.le_add_right _ _) (fun _ _ _ _ => .pure _ _)
-  have hZ : Z.IsPPT party bits :=
-    isOraclePPTOn_echoEnv (WordInterface.exec party bits) (.inr ()) Sum.inr (fun _ r => r) id id
-      .id' .id' (fun _ => le_rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl)
-  have hiff : ∀ κ b L (State : Type) o (sO : State) (s0 : (A κ C).State),
-      RepliesFitOn (liftAdversary (A κ C)) (WordInterface.exec party net)
-        (WordInterface.exec party bits) b L o (Z κ []) s0 sO ↔ 2 ^ (κ + 1) ≤ L := by
-    intro κ b L _ o sO ⟨⟩
-    simpa only [List.length_singleton, Nat.mul_one, Nat.add_zero] using
-      repliesFitOn_echoLoop_iff (M := liftAdversary (A κ C)) (pad := 0) o Sum.inr
-        (fun _ r => r) (fun u => u ++ u) () sO
-        (fun u => Machine.liftRightProgram_pure (partySpec n In Out) (u ++ u, ()))
-        (fun _ => rfl) (fun u => by
-          change (u ++ u).length = 2 * u.length + 0
-          simp only [List.length_append, two_mul, Nat.add_zero]) κ [false]
+  have hT (κ w s) : ∃ s', ((A κ C).handle w).run s = pure (w ++ w, s') := ⟨s, rfl⟩
   have hnotCap : ¬ AdversaryCap party net bits A C Z :=
-    not_replyCapOn_of_echo (pad := 0) (fun _ _ => PMF.pure ([], ())) fun κ L s0 h =>
-      (hiff κ 0 L Unit _ () s0).mp h
-  have hnotRB : ¬ Machine.IsReplyBounded A (WordInterface.net net) (WordInterface.net bits) :=
-    not_replyBounded_of_double () id (fun w => w ++ w) (fun _ => rfl) fun w => by
-      change w.length ≤ (w ++ w).length
-      simp
-  obtain ⟨cA, _⟩ := hAst.steady
-  exact ⟨A, Z, ⟨⟨cA⟩, hAst.requestCostBounded⟩, hAst, hnotRB, ⟨hZ, trivial⟩, hiff, hnotCap,
-    fun ⟨_, hA, _⟩ => hnotCap hA, fun ⟨_, hA, _⟩ => hnotCap hA⟩
+    not_adversaryCap_hetEchoFeedbackEnv party net hT
+  exact ⟨A, Z, ⟨hetEchoDoubleAdv_isPPT net, hAst.requestCostBounded⟩, hAst,
+    fun hR => hnotCap (ReplyCap.of_global Z C (hR.liftRight (iL := WordInterface.net party))),
+    ⟨hetEchoFeedbackEnv_isPPT party, trivial⟩,
+    fun κ b L _ o sO s0 => hetEchoFeedbackEnv_repliesFitOn_iff party net (hT κ) b L [] o s0 sO,
+    hnotCap, fun ⟨_, hA, _⟩ => hnotCap hA, fun ⟨_, hA, _⟩ => hnotCap hA⟩
 
 variable (σb : Fin m → Protocol n SubIn SubOut (List Bool) (List Bool)) (j₀ : Fin m)
   (C : Finset (Fin n))
 
 private theorem corruptRouter_composeFamily_echo_sub
-    (hσ : σb j₀ = statelessProto OracleSpec.empty fun w => w ++ w) (κ : ℕ) (u : List Bool)
+    (hσ : σb j₀ = hetEchoDoubleProto n SubIn SubOut) (κ : ℕ) (u : List Bool)
     (sρ : (ρ κ C).State) (sσ : ∀ j : Fin m, (σb j κ C).State) :
     ((corruptRouter C (composeFamily ρ σb κ C)).handle (.inr (.inr (.sub j₀ (.inr u))))).run
       (sρ, sσ) = pure (.inr (.inr (.inr (u ++ u))), (sρ, sσ)) := by
@@ -1053,27 +846,25 @@ theorem multiCompose_protocolCap_echoDoubling_separation :
         (multiComposeExecCutTarget party raw sub bits ctrl ρ σ') (composeFamily ρ σ')
         (composeFamily ρ σ') (dummyAdversary n _ _) (dummyAdversary n _ _) := by
   intro bits ctrl
-  let πe : Protocol n SubIn SubOut (List Bool) (List Bool) :=
-    statelessProto OracleSpec.empty fun w => w ++ w
-  let mkQ (u : List Bool) : (Fin n × In) ⊕
-      RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn (List Bool))) :=
-    .inr (.inr (.sub j₀ (.inr u)))
+  let πe := hetEchoDoubleProto n SubIn SubOut
+  let mkQ (u : List Bool) : RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn (List Bool))) :=
+    .inr (.sub j₀ (.inr u))
   let getR : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut (List Bool)) → List Bool
     | .inr (.inr (.inr v)) => v | _ => []
   let decW (w : List Bool) : List Bool :=
     if w.headD false && w.tail.headD false && w.tail.tail.headD false then w.tail.tail.tail else []
   let Z : Environment n In Out _ _ :=
-    fun κ _ => echoLoop mkQ (fun _ r => getR r) (κ + 1) [false] >>= fun _ => pure true
+    fun κ _ => OracleComp.iterate (κ + 1) (fun u => getR <$>
+      ProbOracleComp.query (spec := execSpec n In Out _ _) (.inr (mkQ u))) [true] >>=
+        fun _ => pure true
   have htag : ComputableInPolyTime (fun _ : List Bool => delimit (encFinEnum (Fin m) j₀))
       encBits encBits := .const _
-  have hZ : Z.IsPPT party ctrl :=
-    isOraclePPTOn_echoEnv (WordInterface.exec party ctrl) (.inr ()) mkQ (fun _ r => getR r)
-      (fun u => true :: true :: (delimit (encFinEnum (Fin m) j₀) ++ (true :: u))) decW
-      (by realize_ppt) (by realize_ppt [decW]) (fun w => by
-        dsimp only [decW]
-        split_ifs <;> simp only [List.length_tail, List.length_nil] <;> omega)
-      (fun _ => rfl) (fun _ => rfl)
-      (fun _ w => by rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _⟩⟩⟩ <;> rfl)
+  have hZ : Z.IsPPT party ctrl := isPPT_echoEnv party ctrl mkQ getR
+    (fun u => true :: true :: (delimit (encFinEnum (Fin m) j₀) ++ (true :: u))) decW
+    (by realize_ppt) (by realize_ppt [decW]) (fun w => by
+      dsimp only [decW]
+      split_ifs <;> simp only [List.length_tail, List.length_nil] <;> omega)
+    (fun _ => rfl) fun w => by rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _⟩⟩⟩ <;> rfl
   let σ' := Function.update σb j₀ πe
   have hiff : ∀ κ b L (State : Type)
       (o : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
@@ -1081,26 +872,21 @@ theorem multiCompose_protocolCap_echoDoubling_separation :
       RepliesFitOn (corruptRouter C (composeFamily ρ σ' κ C)) WordInterface.empty
         (WordInterface.exec party ctrl) b L o
         (absorbAdversary C (dummyAdversary n _ _) Z κ []) s0 sO ↔ 2 ^ (κ + 1) + 3 ≤ L := by
-    intro κ b L _ o sO ⟨sρ, sσ⟩
+    intro κ b L _ o sO s
     rw [absorbAdversary_dummy]
     simpa only [List.length_singleton, Nat.mul_one] using
-      repliesFitOn_echoLoop_iff (M := corruptRouter C (composeFamily ρ σ' κ C))
-        (iE := WordInterface.exec party ctrl) (pad := 3) o mkQ (fun _ r => getR r)
-        (fun u => Sum.inr (Sum.inr (Sum.inr (u ++ u)))) (sρ, sσ) sO
-        (fun u => corruptRouter_composeFamily_echo_sub ρ σ' j₀ C (Function.update_self j₀ _ σb)
-          κ u sρ sσ) (fun _ => rfl) (fun u => by
-          change (true :: true :: true :: (u ++ u)).length = 2 * u.length + 3
-          simp only [List.length_cons, List.length_append, two_mul]) κ [false]
+      repliesFitOn_echo_iff (M := corruptRouter C (composeFamily ρ σ' κ C))
+        (iE := WordInterface.exec party ctrl) (c := 3) (o := o) (fun u => .inr (mkQ u))
+        (fun _ r => getR r) (fun _ u => .inr (.inr (.inr u))) (fun _ _ => rfl) (fun _ _ => rfl)
+        (fun u ⟨sρ, sσ⟩ => ⟨(sρ, sσ), corruptRouter_composeFamily_echo_sub ρ σ' j₀ C
+          (Function.update_self j₀ _ σb) κ u sρ sσ⟩) (κ + 1) κ.succ_pos [true] s sO
   have hnotP : ¬ ProtocolCap party (WordPort.multiNet m raw (WordPort.sum sub bits))
       (composeFamily ρ σ') (dummyAdversary n _ _) C Z :=
-    not_replyCapOn_of_echo (pad := 3) (fun cw _ => cw.1.elim) fun κ L s0 h =>
-      (hiff κ 0 L Unit _ () s0).mp h
+    not_replyCapOn_of_echo (fun cw _ => cw.1.elim) fun κ L s0 h =>
+      (Nat.le_add_right _ 3).trans ((hiff κ 0 L Unit _ () s0).mp h)
   have hZok : ((Profile.all ctrl).withAdversaryCap party ctrl).Tests
       party ctrl (dummyAdversary n _ _) C Z := ⟨hZ, trivial, adversaryCap_dummy party ctrl C Z⟩
-  exact ⟨πe, Z, isPPT_statelessProto WordInterface.empty sub bits _ (fun w => w ++ w)
-      (by realize_ppt) (fun _ => rfl),
-    not_replyBounded_of_double PUnit.unit Sum.inr (fun w => w ++ w) (fun _ => rfl) fun w =>
-      (List.length_append (as := w) (bs := w)).symm ▸ Nat.le_add_right _ _,
+  exact ⟨πe, Z, hetEchoDoubleProto_isPPT sub, hetEchoDoubleProto_not_isReplyBounded sub,
     hZok, hiff, hnotP, fun hR => hnotP (ReplyCap.of_global _ C hR.routeCorrupt),
     fun ⟨_, _, hP⟩ => hnotP hP, fun w => hnotP (w.carry C Z hZok).2.2⟩
 
@@ -1110,24 +896,6 @@ end Separations
 
 section Examples
 
-private theorem askOnceEnv_isPPT_local {AdvQ AdvR : Type} (adv : WordPort AdvQ AdvR) :
-    (askOnceEnv (AdvQ := AdvQ) (AdvR := AdvR)).IsPPT unitPartyPort adv := by
-  let iface := WordInterface.exec unitPartyPort adv
-  have hcall := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
-    (query := fun _ : EnvParam => (Sum.inl ((0 : Fin 1), ()) : (Fin 1 × Unit) ⊕ AdvQ))
-    (limit := fun e : EnvParam => e.replyBound) (.const (Sum.inl ())) (.const _) (by realize_ppt)
-  have hdec : ComputableInPolyTime
-      (fun w : List Bool => (unitPartyPort.replyDecoder.decode w).getD false) encBits encBool :=
-    (ComputableInPolyTime.optionGetDWithInput .id' (.const false)).comp
-      unitPartyPort.replyDecoder.computableInPolyTime
-  refine (hcall.map hdec).of_eq fun e => ?_
-  simp only [askOnceEnv, map_eq_bind_pure_comp, ProbOracleComp.lowerWith_bind,
-    ProbOracleComp.lowerWith_pure, bind_assoc, pure_bind, Function.comp_def]
-  refine congrArg (ProbOracleComp.lowerWith iface e.replyBound
-    (ProbOracleComp.query (Sum.inl ((0 : Fin 1), ()))) >>= ·) (funext fun x => ?_)
-  exact congrArg (fun o : Option Bool => (pure (o.getD false) : FunctionOracleComp _ Bool))
-    (unitPartyPort.replyDecoder.decode_enc x)
-
 /-- `m = 0` boundary: `BoundedEmulation` and closed `IsPPT encBool` hold while `AdversaryCap` fails
 at `2 ^ (κ + 1) - 1` with `ProtocolCap` intact. -/
 private example (κ : ℕ) :
@@ -1135,7 +903,8 @@ private example (κ : ℕ) :
     let bits := WordPort.ofDecoder Decoder.bits Decoder.bits
     let net := multiOuterNetPort unitPartyPort uP unitPartyPort bits 0
     let ρ0 : MultiHybridProtocol 0 1 Unit Bool Unit Unit Unit Bool :=
-      statelessProto (multiPartySpec 0 1 Unit Bool) fun _ => ()
+      fun _ _ => ⟨PUnit, pure PUnit.unit, fun q =>
+        pure (match q with | .inl _ => none | .inr _ => ())⟩
     let π0 : Fin 0 → Protocol 1 Unit Bool (List Bool) (List Bool) := Fin.elim0
     let φ0 : Fin 0 → Protocol 1 Unit Bool Unit Unit := Fin.elim0
     BoundedEmulation unitPartyPort bits (WordPort.multiNet 0 uP (unitPartyPort.sum bits))
@@ -1153,18 +922,22 @@ private example (κ : ℕ) :
   intro uP bits net ρ0 π0 φ0
   have hidx := WordPort.computable_partyIndex (n := 1) unitBoolPort
   have hρP : ρ0.IsPPT unitPartyPort uP (fun _ => unitPartyPort) :=
-    isPPT_statelessProto (hetMultiPartyInterface fun _ : Fin 0 => unitPartyPort) unitPartyPort uP
-      (fun _ => ()) (fun _ => []) (.const []) fun _ => rfl
+    Machine.isPPTFamily_punit_pure (hetMultiPartyInterface fun _ : Fin 0 => unitPartyPort)
+      (WordInterface.protocol unitPartyPort uP) (fun | .inl _ => none | .inr _ => ())
+      (fun | .inl () => fun _ => unitPartyPort.reply none | .inr () => fun _ => uP.reply ())
+      (fun | .inl () | .inr () => .const _) fun | .inl (), _ | .inr (), _ => rfl
   have hρR := Machine.isReplyBounded_protocol_of_finite ρ0
     (hetMultiPartyInterface fun _ : Fin 0 => unitPartyPort) unitPartyPort uP
   obtain ⟨A, Z, hA, _, _, hZ, hiff, hnotA, _, _⟩ :=
     multiCompose_adversaryCap_echoDoubling_separation unitPartyPort uP unitPartyPort ρ0 bits π0 ∅
-  refine ⟨composeFamily_zero_boundedEmulation hidx bits uP bits π0 φ0 hρP hρR,
-    isPPT_exec_composeFamily_of_replyBounded hidx hidx hρP hρR (fun j => j.elim0)
-      (fun j => j.elim0) (Adversary.isPPT_dummyAdversary 1 net) (askOnceEnv_isPPT_local net)
+  refine ⟨composeFamily_zero_boundedEmulation hidx bits uP bits π0 φ0 hρP,
+    isPPT_exec_composeFamily_of_replyBounded hidx hρP hρR (fun j => j.elim0)
+      (fun j => j.elim0) (fun _ => hidx) (Adversary.isPPT_dummyAdversary 1 net)
+      (isPPT_askOnceEnv net)
       (adversaryCap_dummy unitPartyPort net ∅ _),
-    A, Z, hA.1, hZ, protocolCap_composeFamily_of_replyBounded (σ := π0) (subNet := bits) hρR
-      (fun j => j.elim0) A ∅ Z, hnotA, fun s0 hf => ?_⟩
+    A, Z, hA.1, hZ, ReplyCap.of_global _ ∅
+      (hρR.composeFamily (σ := π0) (subNet := bits) fun j => j.elim0).routeCorrupt,
+    hnotA, fun s0 hf => ?_⟩
   have hle := (hiff κ 0 (2 ^ (κ + 1) - 1) Unit _ () s0).mp hf
   have hpos : 1 ≤ 2 ^ (κ + 1) := Nat.one_le_two_pow
   omega
@@ -1205,11 +978,11 @@ private example (m : ℕ) {c : ℝ≥0} (hc : c < m) :
     fun S => ?_⟩
   · simpa only [composeMulti, Finset.sum_const, Finset.card_fin, nsmul_eq_mul] using
       hW ctrl (fun _ => 1) nc (fun _ => le_rfl) A hA
-  · obtain ⟨bd, _, hcap, hrun⟩ := exists_polyRuntimeSchedule (askOnceEnv_isPPT_local ctrl)
+  · obtain ⟨bd, _, hcap, hrun⟩ := exists_polyRuntimeSchedule (isPPT_askOnceEnv ctrl)
       (ComputableInPolyTime.const ([] : List Bool)).isPPTOn nc hncP
     refine ConcreteWitness.not_of_lt 0 (bd 0) ∅ askOnceEnv (fun _ => pure [])
       ⟨⟨adversaryCap_dummy unitPartyPort ctrl ∅ _,
-        protocolCap_composeFamily_of_replyBounded hρR (fun _ => hπR) _ ∅ _⟩, hcap 0, hrun 0⟩ ?_
+        ReplyCap.of_global _ ∅ (hρR.composeFamily fun _ => hπR).routeCorrupt⟩, hcap 0, hrun 0⟩ ?_
     simp only [sampled, ProbComp.eval_pure, PMF.pure_bind]
     exact lt_of_lt_of_eq hL (advantage_composeMulti_bernInit_eq m L S 0).symm
 
@@ -1221,7 +994,7 @@ private example (C : Finset (Fin 1)) (κ : ℕ) :
     let c1 := multiOuterNetPort unitPartyPort uP unitPartyPort uP 1
     let c2 := multiOuterNetPort unitPartyPort uP unitPartyPort bits 2
     let σ2 : Fin 2 → Protocol 1 Unit Bool (List Bool) (List Bool) :=
-      fun _ => statelessProto OracleSpec.empty fun _ => []
+      fun _ => hetEchoDoubleProto 1 Unit Bool
     ¬ EmulatesOn unitPartyPort c1
       (multiComposeExecCutSource unitPartyPort uP unitPartyPort uP c1
         (orMultiHybrid 1) (fun _ => bernInitProto 0))
@@ -1244,9 +1017,9 @@ private example (C : Finset (Fin 1)) (κ : ℕ) :
       (hetMultiPartyInterface fun _ : Fin 1 => unitPartyPort) unitPartyPort uP
     have hπR := Machine.isReplyBounded_protocol_of_finite
       (bernInitProto (In := Unit) (NQ := Unit) 0) WordInterface.empty unitPartyPort uP
-    have hneg := w.close ∅ askOnceEnv ⟨askOnceEnv_isPPT_local c1,
+    have hneg := w.close ∅ askOnceEnv ⟨isPPT_askOnceEnv c1,
       adversaryCap_dummy unitPartyPort c1 ∅ _,
-      protocolCap_composeFamily_of_replyBounded hρR (fun _ => hπR) _ ∅ _⟩
+      ReplyCap.of_global _ ∅ (hρR.composeFamily fun _ => hπR).routeCorrupt⟩
       (fun _ => pure []) (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
     have h1 : ∀ k, Game.advantage
         (sampled (exec (composeMulti (orMultiHybrid 1) (bernInitProto 0))
