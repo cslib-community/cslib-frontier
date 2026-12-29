@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.UniformGuess
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security Bounds and Threshold Separations for Damgård–Nielsen MPC
@@ -51,10 +52,13 @@ threshold-violation breaks.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareReconstructGuesser`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareJointReconstructTest`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulInput2ReconstructTest`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulPlaintextLeakGame`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulPlaintextLeakTest`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.paramsTwoOne`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.zeroDoubleShareWorld`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulTwoOneFailureGame`: threshold-violation
-  distinguishers, guessers, and `m = 2, t = 1` failure witness.
+  and below-threshold plaintext-leakage distinguishers, guessers, and `m = 2, t = 1` failure
+  witness.
 
 ## Main results
 
@@ -81,6 +85,7 @@ threshold-violation breaks.
 `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_doubleShareGuessGame_reconstruct_eq_one`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_doubleShareJoint_reconstruct_of_authorized`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_dn07MulSharedInputReal_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.exists_advantage_dn07MulPlaintextLeak_ge`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_dn07MulTwoOneFailureGame_eq_one`.
 -/
 
@@ -104,11 +109,11 @@ private theorem eval_bind_uniformProd_guess_eq_inv {α F V : Type} [Fintype F] [
   refine (congrArg Game.succProbability ?_).trans
     (Game.succProbability_bind_uniformOfFintype_decide_eq (PMF.uniformOfFintype V)
       fun v => (D v).eval)
-  rw [show (μ.bind fun a => (D (extract a).2).eval.map fun g => decide (g = (extract a).1)) =
-      (μ.map extract).bind fun p => (D p.2).eval.map fun g => decide (g = p.1) by
-      simp only [pmf_norm],
-    hunif, ← PMF.uniformOfFintype_prod F V]
-  pmf_swap
+  refine (PMF.bind_map μ extract
+    fun p => (D p.2).eval.map fun g => decide (g = p.1)).symm.trans ?_
+  rw [hunif, ← PMF.uniformOfFintype_prod F V]
+  simp only [rhl_inline]
+  rhl_swap left x to_front
 
 /-! ### 1. Single double-sharing (`sampleDoubleShare`) concrete security -/
 
@@ -160,9 +165,8 @@ theorem sampleDoubleShare_indistinguishableWithin {Resource : Type*}
       Within (fun _ _ => 0) := by
   intro κ _ D _
   rw [doubleShareRealJointGame, doubleShareIdealJointGame, doubleShareUniformSim]
-  simp only [bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform,
-    PMF.uniformOfFintype_prod,
-    ← eval_map_secret_and_restrict_sampleDoubleShare (params κ) (h2t κ) (I κ) (hI κ), pmf_norm]
+  simp only [bind_pure_comp, ProbComp.eval_uniform, PMF.uniformOfFintype_prod,
+    ← eval_map_secret_and_restrict_sampleDoubleShare (params κ) (h2t κ) (I κ) (hI κ), rhl_inline]
   exact (Game.advantage_self _).le
 
 /-- Secret-guessing game for `sampleDoubleShare`: adversary `D κ` observes `(I κ).restrict sh`
@@ -275,7 +279,7 @@ theorem sampleDoubleShareBatch_indistinguishableWithin {Resource : Type*}
   intro κ _ D _
   simp only [sampleDoubleShareBatchRealJointGame, sampleDoubleShareBatchUniformJointGame,
     ← eval_map_secrets_and_restrict_sampleDoubleShareBatch (params κ) (h2t κ) (I κ) (hI κ),
-    pmf_norm]
+    rhl_inline]
   exact (Game.advantage_self _).le
 
 /-- End-to-end guessing game for slot `l₀ κ` of `vandermondeExtract (dealWithCorrupt ...)`. -/
@@ -306,10 +310,10 @@ private theorem eval_map_coord_and_restrict_batch {F : Type} [Field F] [Fintype 
     show ((sampleDoubleShareBatch params h2t k).eval.map _) =
         ((sampleDoubleShareBatch params h2t k).eval.map fun sh =>
           (fun l => Shamir.Polynomial.reconstruct params.point (degTShares (sh l)),
-            fun l => I.restrict (sh l))).map fun p => (p.1 l₀, p.2) by simp only [pmf_norm],
+            fun l => I.restrict (sh l))).map fun p => (p.1 l₀, p.2) by simp only [rhl_inline],
     eval_map_secrets_and_restrict_sampleDoubleShareBatch params h2t I hI,
     ← PMF.uniformOfFintype_prod]
-  simp only [pmf_norm]
+  simp only [rhl_inline]
 
 /-- End-to-end exact guessing probability `(Fintype.card (F κ) : ℝ≥0)⁻¹` for slot `l₀ κ` of
 `vandermondeExtract (dealWithCorrupt ...)` when `(I κ).card ≤ (params κ).threshold`. -/
@@ -428,18 +432,19 @@ secret inputs `(a κ, b κ)`. -/
         (Shamir.share (params κ) r₁ (a κ) j, Shamir.share (params κ) r₂ (b κ) j)).bind
     fun res => (D κ res).eval
 
-/-- Secret-level simulation game against a simulator `S κ` receiving only the full ideal output
-shares `out ← dn07MulOutputDist (params κ) (a κ * b κ)`. -/
+/-- Secret-level simulation game against a coalition simulator `S κ` receiving only the corrupted
+coalition's ideal output shares `(I κ).restrict out` for
+`out ← dn07MulOutputDist (params κ) (a κ * b κ)`. -/
 @[expose] noncomputable def dn07MulSharedInputOutputSimGame
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ))) (I : ∀ κ, Finset (Fin (m κ)))
-    (S : ∀ κ, (Fin (m κ) → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
+    (S : ∀ κ, (I κ → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
       (fun _ => Unit) (dn07MulSchedule (F κ) (m κ)) i))
     (a b : ∀ κ, F κ)
     (D : ∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Unit)
       (dn07MulSchedule (F κ) (m κ)) i) × (Fin (m κ) → F κ) → ProbComp Bool) (κ : ℕ) : Game :=
   ((dn07MulOutputDist (params κ) (a κ * b κ)).bind fun out =>
-    (ProbComp.eval (S κ out)).map (·, out)).bind fun res => (D κ res).eval
+    (ProbComp.eval (S κ ((I κ).restrict out))).map (·, out)).bind fun res => (D κ res).eval
 
 private theorem realJoint_dn07Mul_sharedInput_eq_ideal {F : Type} [Field F] [Fintype F]
     {m : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
@@ -456,28 +461,27 @@ private theorem realJoint_dn07Mul_sharedInput_eq_ideal {F : Type} [Field F] [Fin
   simp_rw [← idealJoint_eq_realJoint_dn07MulProtocol_of_shares params h2t I _ _ a b,
     eval_idealJoint, dn07MulFunctionality,
     Shamir.reconstruct_mul_share_eq_mul params (by simpa [Fintype.card_fin] using h2t) _ _ a b]
-  simp only [dn07MulOutputDist, bind_pure_comp, pmf_norm, ProbComp.eval_uniform]
+  simp only [dn07MulOutputDist, bind_pure_comp, rhl_inline, ProbComp.eval_uniform]
   nth_rw 1 [← Shamir.uniformOfFintype_map_restrict_share params I hI a]
   rw [← Shamir.uniformOfFintype_map_restrict_share params I hI b]
   have hres (r₁ r₂ : Shamir.Randomness params) :
       I.restrict (fun j => (Shamir.share params r₁ a j, Shamir.share params r₂ b j)) =
         fun i => (Shamir.share params r₁ a i.val, Shamir.share params r₂ b i.val) := rfl
   simp_rw [hres]
-  simp only [pmf_norm]
-  pmf_swap
+  simp only [rhl_inline]
+  rhl_swap left x to_front
 
-/-- Canonical secret-level simulator when `(I κ).card ≤ (params κ).threshold`: samples uniform
-coalition input shares `(xI, yI)` and delegates to `dn07MulSim` using only `I.restrict out`
-(the full output vector `out : Fin m → F` is passed to match `dn07MulSharedInputOutputSimGame`,
-which leaves `out` unrestricted so lower-bound games can quantify over arbitrary simulators). -/
+/-- Canonical secret-level coalition simulator when `(I κ).card ≤ (params κ).threshold`: given
+only the coalition's ideal output shares `outI : I → F`, samples uniform coalition input shares
+`(xI, yI)` and delegates to `dn07MulSim`. -/
 @[expose] noncomputable def dn07MulSharedInputSim {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
-    (I : Finset (Fin m)) (out : Fin m → F) :
+    (I : Finset (Fin m)) (outI : I → F) :
     ProbComp ((i : I) → PartyView (fun _ => F × F) (fun _ => Unit)
       (dn07MulSchedule F m) i) := do
   let xI ← ProbComp.uniform (I → F)
   let yI ← ProbComp.uniform (I → F)
-  dn07MulSim params h2t I (fun i => (xI i, yI i)) (I.restrict out)
+  dn07MulSim params h2t I (fun i => (xI i, yI i)) outI
 
 /-- **Concrete `0`-error simulation below threshold for secret-shared DN07 multiplication:**
 when `2 * threshold < m` and `I.card ≤ threshold`, `dn07MulSharedInputSim` achieves `0`-error
@@ -498,7 +502,7 @@ theorem dn07MulSharedInput_sim_indistinguishableWithin {Resource : Type*}
       Within (fun _ _ => 0) := fun κ _ D _ => by
   simp only [dn07MulSharedInputRealGame, dn07MulSharedInputOutputSimGame,
     realJoint_dn07Mul_sharedInput_eq_ideal (params κ) (h2t κ) (I κ) (hI κ) (a κ) (b κ),
-    dn07MulSharedInputSim, ProbComp.eval_uniform, pmf_norm]
+    dn07MulSharedInputSim, ProbComp.eval_uniform, rhl_inline]
   exact (Game.advantage_self _).le
 
 /-- **Concrete `0`-error shared-input indistinguishability below threshold:** for
@@ -545,11 +549,9 @@ theorem dn07MulReconFailure_succWithin {Resource : Type*}
     Game.SuccWithin (fun _ κ => dn07MulReconFailureGame params h2t r₁ r₂ a b κ) Within
       (fun _ _ => 0) := by
   intro κ _ _ _
-  dsimp only
-  rw [dn07MulReconFailureGame, ← PMF.bind_pure_comp]
-  refine (Game.succProbability_bind_eq_of_support _ fun res hmem => ?_).le
-  simp [Game.succProbability_eq_zero_iff,
-    reconstruct_output_dn07MulProtocol (params κ) (h2t κ) (r₁ κ) (r₂ κ) (a κ) (b κ) hmem]
+  refine (Game.succProbability_eq_zero_of_support fun out hout => ?_).le
+  supp_cases hout [dn07MulReconFailureGame] with ⟨res, hmem, rfl⟩
+  simp [reconstruct_output_dn07MulProtocol (params κ) (h2t κ) (r₁ κ) (r₂ κ) (a κ) (b κ) hmem]
 
 /-! ### 4. Sharp concrete threshold-violation separations (`t + 1 ≤ I.card` and `2 * t ≥ m`) -/
 
@@ -573,14 +575,10 @@ theorem succProbability_doubleShareGuessGame_reconstruct_eq_one
     Game.succProbability
       (doubleShareGuessGame params h2t I
         (fun κ' => doubleShareReconstructGuesser (params κ') (I κ')) κ) = 1 := by
-  classical
-  rw [doubleShareGuessGame]
-  refine Game.succProbability_bind_eq_of_support _ fun sh hmem => ?_
-  simp only [sampleDoubleShare, bind_pure_comp, pmf_norm, ProbComp.eval_uniform,
-    PMF.mem_support_map_iff] at hmem
-  rcases hmem with ⟨dd, _, rfl⟩
-  simp [Game.succProbability, doubleShareReconstructGuesser, Finset.restrict,
-    Shamir.reconstruct_share_eq_secret (params κ) dd.randT dd.secret hI]
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [doubleShareGuessGame, sampleDoubleShare, doubleShareReconstructGuesser] with
+    ⟨_, ⟨dd, rfl⟩, rfl⟩
+  simp [Finset.restrict, Shamir.reconstruct_share_eq_secret (params κ) dd.randT dd.secret hI]
 
 /-- Joint-distribution test checking whether `(v i).degT` reconstructs `secret`. -/
 @[expose] noncomputable def doubleShareJointReconstructTest
@@ -610,7 +608,7 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
       (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) = 1 :=
     (congrArg Game.succProbability (by
       simp only [doubleShareRealJointGame, doubleShareJointReconstructTest, doubleShareGuessGame,
-        doubleShareReconstructGuesser, pmf_norm, Finset.restrict]
+        doubleShareReconstructGuesser, rhl_inline, Finset.restrict]
       congr 1)).trans
       (succProbability_doubleShareGuessGame_reconstruct_eq_one params h2t I κ hI)
   have hideal : Game.succProbability (doubleShareIdealJointGame I S
@@ -619,9 +617,9 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
     refine (congrArg Game.succProbability ?_).trans
       (Game.succProbability_bind_uniformOfFintype_decide_eq (S κ).eval
         fun v => PMF.pure (Shamir.reconstruct (params κ) (I κ) fun i => (v i).degT))
-    simp only [doubleShareIdealJointGame, doubleShareJointReconstructTest, pmf_norm,
+    simp only [doubleShareIdealJointGame, doubleShareJointReconstructTest, rhl_inline,
       ProbComp.eval_uniform]
-    pmf_swap
+    rhl_swap left view to_front
   have hle : (Fintype.card (F κ) : ℝ≥0)⁻¹ ≤ 1 :=
     inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr Fintype.card_pos)
   simp [Game.advantage, hreal, hideal, NNReal.nnDist_eq, tsub_eq_zero_of_le hle]
@@ -634,18 +632,6 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
     ((i : I) → PartyView (fun _ => F × F) (fun _ => Unit) (dn07MulSchedule F m) i) ×
       (Fin m → F) → ProbComp Bool :=
   fun res => pure (decide (Shamir.reconstruct params I (fun i => (res.1 i).input.2) = target))
-
-private theorem bind_dn07MulInput2ReconstructTest
-    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
-    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
-    (h2t : ∀ κ, 2 * (params κ).threshold < m κ) (I : ∀ κ, Finset (Fin (m κ)))
-    (a b target : ∀ κ, F κ) (κ : ℕ) (hI : Shamir.authorized (params κ) (I κ)) :
-    dn07MulSharedInputRealGame params h2t I a b
-      (fun κ' => dn07MulInput2ReconstructTest (params κ') (I κ') (target κ')) κ =
-      PMF.pure (decide (b κ = target κ)) := by
-  simp only [dn07MulSharedInputRealGame, Protocol.realJoint, Protocol.evalWith_eq,
-    dn07MulInput2ReconstructTest, Prod.map_apply, Finset.restrict,
-    Shamir.reconstruct_share_eq_secret (params κ) _ (b κ) hI, pmf_norm, PMF.bind_const]
 
 /-- **Exact advantage-`1` input recovery above threshold for `dn07MulSharedInputRealGame`:** when
 `Shamir.authorized (params κ) (I κ)` (`threshold + 1 ≤ card`) and `b₀ κ ≠ b₁ κ`,
@@ -661,9 +647,96 @@ theorem advantage_dn07MulSharedInputReal_eq_one
         (fun κ' => dn07MulInput2ReconstructTest (params κ') (I κ') (b₀ κ')) κ)
       (dn07MulSharedInputRealGame params h2t I a₁ b₁
         (fun κ' => dn07MulInput2ReconstructTest (params κ') (I κ') (b₀ κ')) κ) = 1 := by
-  rw [bind_dn07MulInput2ReconstructTest params h2t I a₀ b₀ b₀ κ hI,
-    bind_dn07MulInput2ReconstructTest params h2t I a₁ b₁ b₀ κ hI]
-  simp [Game.advantage, Game.succProbability, hne.symm]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) fun b hb => ?_
+  · supp_cases hb [dn07MulSharedInputRealGame, Protocol.realJoint, Protocol.evalWith_eq,
+      dn07MulInput2ReconstructTest]
+    simp [Finset.restrict, Shamir.reconstruct_share_eq_secret (params κ) _ (b₀ κ) hI]
+  · supp_cases hb [dn07MulSharedInputRealGame, Protocol.realJoint, Protocol.evalWith_eq,
+      dn07MulInput2ReconstructTest]
+    simp [Finset.restrict, Shamir.reconstruct_share_eq_secret (params κ) _ (b₁ κ) hI, hne.symm]
+
+/-- Broken multiplication game that outputs fresh degree-`t` shares of `a κ * b κ` while leaking
+the plaintext product `a κ * b κ` in each corrupted party's view. -/
+@[expose] noncomputable def dn07MulPlaintextLeakGame
+    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
+    (I : ∀ κ, Finset (Fin (m κ))) (a b : ∀ κ, F κ)
+    (D : ∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Unit)
+      (dn07MulSchedule (F κ) (m κ)) i) × (Fin (m κ) → F κ) → ProbComp Bool) (κ : ℕ) : Game :=
+  ((dn07MulOutputDist (params κ) (a κ * b κ)).map fun out =>
+    (fun i : I κ =>
+      oracleBroadcastView (spec := doubleShareSpec (F κ) (m κ)) () i.val (a κ * b κ, 0)
+        ⟨out i.val, 0⟩ (fun _ => 0), out)).bind
+    fun res => (D κ res).eval
+
+/-- Distinguisher checking whether corrupted party `i₀`'s view `.input.1` field equals the
+reconstructed output product `Shamir.Polynomial.reconstruct params.point res.2`. -/
+@[expose] noncomputable def dn07MulPlaintextLeakTest
+    {F : Type} [Field F] [DecidableEq F] {m : ℕ}
+    (params : Shamir.Params F (Fin m)) (I : Finset (Fin m)) (i₀ : I) :
+    ((i : I) → PartyView (fun _ => F × F) (fun _ => Unit) (dn07MulSchedule F m) i) ×
+      (Fin m → F) → ProbComp Bool :=
+  fun res =>
+    pure (decide ((res.1 i₀).input.1 = Shamir.Polynomial.reconstruct params.point res.2))
+
+/-- **Below-threshold plaintext-product leakage separation (`1 - |F|⁻¹` lower bound):** when
+`(I κ).card ≤ (params κ).threshold`, no coalition simulator `S : ∀ κ, (I κ → F κ) → ProbComp (...)`
+receiving only `(I κ).restrict out` can simulate plaintext `a * b` leakage across secret inputs
+with advantage below `1 - (Fintype.card (F κ) : ℝ≥0)⁻¹`. -/
+theorem exists_advantage_dn07MulPlaintextLeak_ge
+    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
+    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
+    (I : ∀ κ, Finset (Fin (m κ))) (i₀ : ∀ κ, I κ)
+    (S : ∀ κ, (I κ → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
+      (fun _ => Unit) (dn07MulSchedule (F κ) (m κ)) i))
+    (κ : ℕ) (hI : (I κ).card ≤ (params κ).threshold) :
+    ∃ a : ∀ κ', F κ',
+      1 - (Fintype.card (F κ) : ℝ≥0)⁻¹ ≤
+        Game.advantage
+          (dn07MulPlaintextLeakGame params I a (fun _ => 1)
+            (fun κ' => dn07MulPlaintextLeakTest (params κ') (I κ') (i₀ κ')) κ)
+          (dn07MulSharedInputOutputSimGame params I S a (fun _ => 1)
+            (fun κ' => dn07MulPlaintextLeakTest (params κ') (I κ') (i₀ κ')) κ) := by
+  let D : ∀ κ', ((i : I κ') → PartyView (fun _ => F κ' × F κ') (fun _ => Unit)
+      (dn07MulSchedule (F κ') (m κ')) i) × (Fin (m κ') → F κ') → ProbComp Bool :=
+    fun κ' => dn07MulPlaintextLeakTest (params κ') (I κ') (i₀ κ')
+  let μ : PMF (F κ) := (PMF.uniformOfFintype (I κ → F κ)).bind fun outI =>
+    (ProbComp.eval (S κ outI)).map fun v => (v (i₀ κ)).input.1
+  have hreal (a : ∀ κ', F κ') :
+      dn07MulPlaintextLeakGame params I a (fun _ => 1) D κ = PMF.pure true := by
+    simp only [dn07MulPlaintextLeakGame, dn07MulOutputDist, D, dn07MulPlaintextLeakTest,
+      oracleBroadcastView, Shamir.Polynomial.reconstruct_share_eq_secret (params κ), rhl_inline,
+      PMF.bind_const, decide_true]
+  have hsim (a : ∀ κ', F κ') :
+      dn07MulSharedInputOutputSimGame params I S a (fun _ => 1) D κ =
+        μ.map fun g => decide (g = a κ) := by
+    simp only [dn07MulSharedInputOutputSimGame, dn07MulOutputDist, D, dn07MulPlaintextLeakTest,
+      μ, mul_one, rhl_inline, Shamir.Polynomial.reconstruct_share_eq_secret (params κ)]
+    rw [← Shamir.uniformOfFintype_map_restrict_share (params κ) (I κ) hI (a κ)]
+    simp only [rhl_inline]
+    rfl
+  obtain ⟨a₀, -, hmin⟩ := Finset.exists_min_image Finset.univ (fun x : F κ => (μ x).toNNReal)
+    Finset.univ_nonempty
+  let aFam : ∀ κ', F κ' := fun κ' => if h : κ' = κ then h ▸ a₀ else 0
+  have haFam : aFam κ = a₀ := by simp [aFam]
+  refine ⟨aFam, ?_⟩
+  have hsum : (∑ x : F κ, (μ x).toNNReal) = 1 := by
+    have htsum : (∑ x : F κ, μ x) = 1 := by simpa [tsum_fintype] using μ.tsum_coe
+    simpa [← ENNReal.toNNReal_sum (fun _ _ => PMF.apply_ne_top _ _)] using
+      congrArg ENNReal.toNNReal htsum
+  have hle : (μ a₀).toNNReal ≤ (Fintype.card (F κ) : ℝ≥0)⁻¹ := by
+    rw [inv_eq_one_div, le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
+    calc (μ a₀).toNNReal * (Fintype.card (F κ) : ℝ≥0)
+        = ∑ _ : F κ, (μ a₀).toNNReal := by simp [mul_comm]
+      _ ≤ ∑ x : F κ, (μ x).toNNReal := Finset.sum_le_sum fun x hx => hmin x hx
+      _ = 1 := hsum
+  have hsucc : Game.succProbability
+      (dn07MulSharedInputOutputSimGame params I S aFam (fun _ => 1) D κ) =
+      (μ a₀).toNNReal := by
+    rw [hsim aFam, haFam, Game.succProbability]
+    simp [PMF.map_apply, tsum_fintype]
+  rw [hreal aFam, Game.advantage_pure_true_left, Game.failProbability_eq, hsucc]
+  exact tsub_le_tsub_left hle 1
 
 /-- Minimal `(m = 2, t = 1)` Shamir parameter instance violating `2 * t < m`, over any field
 `F` of characteristic different from `2` (`h2 : (2 : F) ≠ 0`). -/
@@ -706,7 +779,7 @@ theorem succProbability_dn07MulTwoOneFailureGame_eq_one
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, DecidableEq (F κ)]
     (h2 : ∀ κ, (2 : F κ) ≠ 0) (κ : ℕ) :
     Game.succProbability (dn07MulTwoOneFailureGame h2 κ) = 1 := by
-  simp only [dn07MulTwoOneFailureGame, evalWith_dn07MulProtocol, zeroDoubleShareWorld, pmf_norm,
+  simp only [dn07MulTwoOneFailureGame, evalWith_dn07MulProtocol, zeroDoubleShareWorld, rhl_inline,
     Game.succProbability, PMF.pure_apply]
   set p := paramsTwoOne (F κ) (h2 κ)
   have htail (c : F κ) : Shamir.Polynomial.tailPolynomial 1 (fun _ => c) = Polynomial.C c :=

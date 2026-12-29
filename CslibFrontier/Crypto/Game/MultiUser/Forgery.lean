@@ -9,15 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Game.MultiUser
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.MultiGuess
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizeOraclePPT
 import Mathlib.Data.List.GetD
 
@@ -333,22 +334,19 @@ private theorem runWith_muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry) (
   simp only [muForgeOracle, muForgeHandlerAtSlot]
   by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
   · by_cases hlt : (decodeMultiKeyRequest req.2).1 < slot
-    · simp only [hu, hlt, ↓reduceIte, list_getD_splice, hpreLen, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_sample, pmf_norm, Function.comp_def]
+    · simp only [hu, hlt, ↓reduceIte, list_getD_splice, hpreLen, runWith_norm, rhl_inline]
       congr 1 with step : 1
       cases step.2 <;> simp [projectUserLog, Nat.ne_of_lt hlt]
     · by_cases heq : (decodeMultiKeyRequest req.2).1 = slot
       · simp only [hu, hlt, ↓reduceIte, list_getD_splice, hpreLen]
-        simp only [heq, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          singleForgeOracle, pmf_norm]
+        simp only [heq, ↓reduceIte, runWith_norm, singleForgeOracle, rhl_inline]
         refine PMF.bind_congr_on_support _ _ _ fun step hstep => ?_
         have htake := List.take_of_length_le (hbound (decodeMultiKeyRequest req.2).2 step hstep)
         cases step.2 <;> simp [projectUserLog, htake]
-      · simp only [hu, hlt, heq, ↓reduceIte, list_getD_splice, hpreLen,
-          ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, pmf_norm, Function.comp_def]
+      · simp only [hu, hlt, heq, ↓reduceIte, list_getD_splice, hpreLen, runWith_norm, rhl_inline]
         congr 1 with step : 1
         cases step.2 <;> simp [projectUserLog, heq]
-  · simp [hu, ProbOracleComp.runWith_pure, pmf_norm]
+  · simp only [hu, ↓reduceIte, ProbOracleComp.runWith_pure, rhl_inline]
 
 private noncomputable def muForgeTargetWin (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
     (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × Out)) (n slot : ℕ) : Game :=
@@ -386,8 +384,7 @@ private theorem succProbability_target_le_single_atSlot (spec : MUForgeSpec Out 
   have hlen : slot + (users n - 1 - slot + 1) = users n := by omega
   have hsplice := ProbComp.eval_replicate_splice (spec.keyGen n) slot (users n - 1 - slot)
   rw [hlen] at hsplice
-  rw [muForgeTargetWin, muForgeSlotWin, ProbComp.eval_bind, ← hsplice]
-  simp only [pmf_norm, ProbOracleComp.eval_runState]
+  simp only [muForgeTargetWin, muForgeSlotWin, ← hsplice, rhl_inline, ProbOracleComp.eval_runState]
   refine Game.succProbability_bind_mono_on_support _ fun kp hkp => ?_
   refine Game.succProbability_bind_mono_on_support _ fun preKeys hpre => ?_
   have hpreLen : preKeys.length = slot :=
@@ -397,34 +394,11 @@ private theorem succProbability_target_le_single_atSlot (spec : MUForgeSpec Out 
       preKeys.map Prod.fst ++ kp.1 :: postKeys.map Prod.fst := by
     simp
   simp only [hmap, runWith_muForgeHandlerAtSlot spec users replyBound preKeys postKeys kp hpreLen
-    (hbound kp hkp), pmf_norm, list_getD_splice, hpreLen, lt_self_iff_false, ↓reduceIte]
+    (hbound kp hkp), rhl_inline, list_getD_splice, hpreLen, lt_self_iff_false, ↓reduceIte]
   refine Game.succProbability_bind_mono_on_support _ fun ⟨⟨target, forgery⟩, logs⟩ _ => ?_
   by_cases htarget : target = slot
   · simp [htarget]
   · simp [htarget, Game.succProbability]
-
-private theorem succProbability_bind_le_sum {α : Type} (s : Finset ℕ) (μ : PMF α)
-    (f : α → Game) (g : ℕ → α → Game)
-    (hfg : ∀ a, Game.succProbability (f a) ≤ ∑ slot ∈ s, Game.succProbability (g slot a)) :
-    Game.succProbability (μ.bind f) ≤ ∑ slot ∈ s, Game.succProbability (μ.bind (g slot)) := by
-  have hcoe : ∀ G : Game, (Game.succProbability G : ENNReal) = G true :=
-    fun G => ENNReal.coe_toNNReal (PMF.apply_ne_top G true)
-  rw [← ENNReal.coe_le_coe]
-  push_cast
-  simp only [hcoe, PMF.bind_apply]
-  have hsum_tsum : ∀ t : Finset ℕ,
-      ∑ slot ∈ t, ∑' a, μ a * g slot a true = ∑' a, ∑ slot ∈ t, μ a * g slot a true := by
-    intro t
-    induction t using Finset.induction_on with
-    | empty => simp
-    | @insert x t hx ih => simp only [Finset.sum_insert hx, ih, tsum_add]
-  rw [hsum_tsum]
-  refine tsum_le_tsum fun a => ?_
-  rw [← Finset.mul_sum]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  have h := ENNReal.coe_le_coe.mpr (hfg a)
-  push_cast at h
-  simpa only [hcoe] using h
 
 /-- **Generic `n`-user forgery guessing bound**: whenever `sampleSlot n` is uniform on
 `Fin capacity` with `users n ≤ capacity` and `replyBound` bounds supported oracle replies, the
@@ -444,45 +418,41 @@ theorem succProbability_muForgeGame_le_mul_single (spec : MUForgeSpec Out LogEnt
         Game.succProbability (ProbComp.eval (spec.singleForgeGame
           (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) n)) := by
   by_cases hpos : 0 < users n
-  · let slotGame (slot : ℕ) : Game :=
-      if slot < users n then spec.muForgeSlotWin users replyBound A n slot
-      else ProbComp.eval (do let kp ← spec.keyGen n; return spec.wins n kp.1 kp.2 [] defaultOut)
-    have hsplit : Game.succProbability (ProbComp.eval (spec.muForgeGame users A n)) ≤
-        ∑ slot ∈ Finset.range (users n),
-          Game.succProbability (spec.muForgeTargetWin users A n slot) := by
-      simp only [muForgeGame, muForgeTargetWin, ProbComp.eval_bind]
-      refine succProbability_bind_le_sum _ _ _ _ fun keys =>
-        succProbability_bind_le_sum _ _ _ _ fun out => ?_
-      by_cases hu : out.1.1 < users n
-      · simp only [hu, ↓reduceIte]
-        refine le_trans ?_
-          (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_range.mpr hu))
-        simp
-      · simp [hu, Game.succProbability]
-    have hsingleEq :
-        ProbComp.eval (spec.singleForgeGame
-          (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) n) =
-        (PMF.uniformOfFintype (Fin capacity)).bind fun i => slotGame i.val := by
-      simp only [singleForgeGame, muForgeToSingle, hpos, ↓reduceIte,
-        ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        hlaw hpos, pmf_norm, Function.comp_def]
-      pmf_swap with i
-      by_cases hi : i.val < users n
-      · simp only [slotGame, muForgeSlotWin, hi, ↓reduceIte, ProbOracleComp.eval_runState,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-          pmf_norm, Function.comp_def]
-        cases spec.exposePK <;> simp
-      · simp [slotGame, hi, ProbOracleComp.runWith_pure, pmf_norm, PMF.map]
-    rw [hsingleEq, Game.succProbability_uniform, Fintype.card_fin,
-      mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (NeZero.ne capacity)),
-      Fin.sum_univ_eq_sum_range (f := fun slot => Game.succProbability (slotGame slot))]
-    exact hsplit.trans ((Finset.sum_le_sum fun slot hslot => by
-      have hlt : slot < users n := Finset.mem_range.mp hslot
-      simp only [slotGame, hlt, ↓reduceIte]
-      exact spec.succProbability_target_le_single_atSlot users replyBound A hlt hbound).trans
-        (Finset.sum_le_sum_of_subset (Finset.range_mono hcap)))
-  · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
+  · let μ := (ProbComp.eval (OracleComp.replicate (users n) (spec.keyGen n))).bind fun keys =>
+      let aux := if spec.exposePK then encList encBits (keys.map Prod.fst) else []
+      (ProbComp.eval (((A n aux).runState (spec.muForgeOracle users n keys)).run [])).map
+        fun out => (keys, out)
+    let slotWin (slot : ℕ)
+        (p : List (List Bool × List Bool) × (ℕ × Out) × List (ℕ × LogEntry)) : Bool :=
+      if p.2.1.1 = slot then
+        let kp := p.1.getD slot ([], [])
+        spec.wins n kp.1 kp.2 (projectUserLog slot p.2.2) p.2.1.2
+      else false
+    have hmuEq : ProbComp.eval (spec.muForgeGame users A n) =
+        μ.map fun p => if p.2.1.1 < users n then slotWin p.2.1.1 p else false := by
+      simp only [muForgeGame, μ, slotWin, ↓reduceIte, PMF.map, rhl_inline, apply_ite ProbComp.eval,
+        apply_ite PMF.pure]
+    simp only [singleForgeGame, muForgeToSingle, hpos, ↓reduceIte, rhl_inline]
+    rhl_swap right slot to_front
+    rw [hmuEq, hlaw hpos, PMF.bind_map]
+    have hguess (g : ℕ → Game) := Game.succProbability_map_le_mul_uniform_of_exists hcap μ
+      (win := fun p => if p.2.1.1 < users n then slotWin p.2.1.1 p else false) slotWin g
+    simp only [← Function.comp_def] at hguess
+    refine hguess _
+      (fun p _ hw => by
+        by_cases hu : p.2.1.1 < users n
+        · exact ⟨p.2.1.1, hu, by simpa only [hu, ↓reduceIte] using hw⟩
+        · simp [hu] at hw)
+      (fun slot hlt => ?_)
+    have htw : μ.map (slotWin slot) = spec.muForgeTargetWin users A n slot := by
+      simp only [muForgeTargetWin, μ, slotWin, PMF.map, rhl_inline, apply_ite ProbComp.eval,
+        apply_ite PMF.pure]
+    have hslot := spec.succProbability_target_le_single_atSlot users replyBound A hlt hbound
+    simp only [htw, hlt, ↓reduceIte, rhl_inline]
+    cases hpk : spec.exposePK <;>
+      simpa only [muForgeSlotWin, hpk, Bool.false_eq_true, ↓reduceIte, rhl_inline] using hslot
+  · simp only [Nat.eq_zero_of_not_pos hpos, muForgeGame, Nat.not_lt_zero, ↓reduceIte, rhl_inline,
+      PMF.bind_const, Game.succProbability_pure_false, zero_le]
 
 /-- Concrete `ℝ≥0` multi-user forgery guessing bound with exact factor `users n` using the uniform
 slot sampler `muUniformSlot`. -/
@@ -500,8 +470,8 @@ theorem succProbability_muForgeGame_le_mul_unif (spec : MUForgeSpec Out LogEntry
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
     exact spec.succProbability_muForgeGame_le_mul_single users (muUniformSlot users)
       replyBound defaultOut A n (users n) le_rfl (fun _ => eval_muUniformSlot) hbound
-  · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
+  · simp only [Nat.eq_zero_of_not_pos hpos, muForgeGame, Nat.not_lt_zero, ↓reduceIte, rhl_inline,
+      PMF.bind_const, Game.succProbability_pure_false, zero_le]
 
 /-- Concrete `ℝ≥0` multi-user forgery guessing bound for the strict fair-coin oracle-PPT reduction
 using `muDyadicSlot`, with factor at most `2 * users n`. -/
@@ -520,8 +490,8 @@ theorem succProbability_muForgeGame_le_two_mul_dyadic (spec : MUForgeSpec Out Lo
     exact spec.succProbability_muForgeGame_le_mul_single users (muDyadicSlot users)
       replyBound defaultOut A n (dyadicSize (users n - 1)) hcap
       (fun _ => eval_muDyadicSlot hpos) hbound
-  · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
+  · simp only [Nat.eq_zero_of_not_pos hpos, muForgeGame, Nat.not_lt_zero, ↓reduceIte, rhl_inline,
+      PMF.bind_const, Game.succProbability_pure_false, zero_le]
 
 /-! ### Asymptotic Multi-User Unforgeability -/
 

@@ -19,12 +19,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Rad
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Linear-time `ComputableInOWithOutput` certificate for transcript verification
@@ -70,7 +69,6 @@ public section
 namespace Cslib.Complexity.LinearNTIME
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
-open _root_.Turing.MultiTapeTM.Encodings
 
 /-! ### Record encodings for transcript-verification stages -/
 

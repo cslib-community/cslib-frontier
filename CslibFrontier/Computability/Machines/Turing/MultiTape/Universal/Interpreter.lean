@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!

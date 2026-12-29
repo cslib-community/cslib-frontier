@@ -24,6 +24,7 @@ import Mathlib.LinearAlgebra.Eigenspace.Triangularizable
 import Mathlib.LinearAlgebra.Trace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Molien's Hilbert-Series Theorem over Pure Algebra
@@ -60,6 +61,7 @@ assert_not_exists Real
 assert_not_exists Complex
 
 namespace Cslib.Algebra.InvariantTheory
+open Cslib.ForMathlib.Polynomial (coeff_sum_range_C_mul_X_pow)
 
 open scoped BigOperators
 open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_one)
@@ -114,12 +116,6 @@ private theorem molienDenom_coeff_zero (M : Matrix (Fin n) (Fin n) K) :
     split_ifs <;> simp
   rw [show RingHom.mapMatrix (Polynomial.evalRingHom (0 : K)) _ = _ from hmap, Matrix.det_one]
 
-private theorem coeff_sum_C_mul_X_pow {R : Type*} [CommRing R] (s : ℕ → R) (D b : ℕ) :
-    (∑ d ∈ Finset.range (D + 1), Polynomial.C (s d) * Polynomial.X ^ d).coeff b =
-      if b ≤ D then s b else 0 := by
-  rw [Polynomial.finsetSum_coeff]
-  simp_rw [Polynomial.coeff_C_mul_X_pow, Finset.sum_ite_eq, Finset.mem_range, Nat.lt_succ_iff]
-
 private theorem molienSeriesCoeff_succ (M : Matrix (Fin n) (Fin n) K) (d : ℕ) :
     molienSeriesCoeff M (d + 1) =
       -∑ j ∈ Finset.range (d + 1),
@@ -147,7 +143,8 @@ private theorem coeff_molienDenom_mul_trunc {D k : ℕ} (M : Matrix (Fin n) (Fin
       omega), rfl⟩)
     (fun p hp => ?_)
   have hadd := Finset.mem_antidiagonal.mp hp
-  rw [show p.fst = k - p.snd by omega, coeff_sum_C_mul_X_pow s D p.snd, ite_eq_left (by omega)]
+  rw [show p.fst = k - p.snd by omega, coeff_sum_range_C_mul_X_pow (D + 1) s p.snd,
+    ite_eq_left (by omega)]
 
 /-- `molienSeriesCoeff M` is the unique truncated formal inverse of `molienDenom M`. -/
 theorem molienDenom_mul_molienSeriesCoeff_eq_one_and_unique {D : ℕ}
@@ -614,15 +611,8 @@ private theorem molienSeriesCoeff_of_upperTriangular {n : ℕ}
       refine Finset.sum_congr rfl fun α _ => ?_
       simp_rw [mul_pow, ← map_pow]
       rw [Finset.prod_mul_distrib, ← map_prod, Finset.prod_pow_eq_pow_sum]
-    rw [hQexp, Polynomial.finsetSum_coeff]
-    have hterm : ∀ α ∈ Fintype.piFinset (fun _ : Fin n => Finset.range (d + 1)),
-        (Polynomial.C (∏ i : Fin n, U i i ^ α i) * Polynomial.X ^ (∑ i : Fin n, α i)).coeff j =
-        if ∑ i : Fin n, α i = j then ∏ i : Fin n, U i i ^ α i else 0 := fun α _ => by
-      simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-      by_cases hsum : ∑ i : Fin n, α i = j
-      · rw [hsum, ite_eq_left rfl, ite_eq_left rfl, mul_one]
-      · rw [ite_eq_right hsum, ite_eq_right (Ne.symm hsum), mul_zero]
-    rw [Finset.sum_congr rfl hterm, ← Finset.sum_filter]
+    simp only [hQexp, Polynomial.C_mul_X_pow_eq_monomial,
+      Cslib.ForMathlib.Polynomial.coeff_sum_monomial, ← Finset.sum_filter]
     have hfilt : (Fintype.piFinset fun _ : Fin n => Finset.range (d + 1)).filter
           (fun α => ∑ i : Fin n, α i = j) =
         (Fintype.piFinset fun _ : Fin n => Finset.range (j + 1)).filter
@@ -641,7 +631,8 @@ private theorem molienSeriesCoeff_of_upperTriangular {n : ℕ}
     refine Finset.sum_congr rfl fun p hp => ?_
     have hadd := Finset.mem_antidiagonal.mp hp
     congr 1
-    rw [hQ_coeff p.snd (by omega), coeff_sum_C_mul_X_pow s d p.snd, ite_eq_left (by omega)]
+    rw [hQ_coeff p.snd (by omega), coeff_sum_range_C_mul_X_pow (d + 1) s p.snd,
+      ite_eq_left (by omega)]
   rw [htrunc_eq, hdenom, ← Finset.prod_mul_distrib]
   simp_rw [show ∀ i : Fin n,
       (1 - Polynomial.C (U i i) * Polynomial.X) *

@@ -59,29 +59,41 @@ games, reductions, and separation witnesses are library-level/original results.
    `CredTwoTranscriptForgeryWord`, `bbsCredVerifyTranscript`, `bbsCredTwoTranscriptUnforgeFixed`,
    `bbsCredTwoTranscriptUnforgeGame`, `bbsCredExtractWord`, `bbsCredForgerToVectorForger`):
    * In `bbsCredTwoTranscriptUnforgeFixed` / `bbsCredTwoTranscriptUnforgeGame`, an adaptive
-     `CredTwoTranscriptForger` receives `(d, pkWord)` over a `DecodablePairingGroupFamily`, queries
-     the canonical `r`-attribute issuance oracle (`bbsVectorSign`), and outputs a disclosed subset
-     mask, disclosed values, and a special-soundness pair of accepting selective-disclosure
+     `CredTwoTranscriptForger` receives `(d, pkWord)` over a `BiDecodablePairingGroupFamily`,
+     queries the canonical `r`-attribute issuance oracle (`bbsVectorSign`), and outputs a disclosed
+     subset mask, disclosed values, and a special-soundness pair of accepting selective-disclosure
      transcripts `(comm, c₁, z₁)` and `(comm, c₂, z₂)` with `c₁ ≠ c₂` such that no queried
      attribute vector agrees with the disclosed values on the disclosed subset (`bbsCredFresh`).
-   * `bbsCredVerifyTranscript` checks canonical word structure (`bbsCredTranscriptWellFormed`) and
-     the `GT` pairing verification equation (`bbsCredPairingCheck`), agreeing identically with
+   * `bbsCredVerifyTranscript` checks canonical word structure (`bbsCredTranscriptWellFormed`,
+     including non-identity `G₀` generator bases `(g₀Word, h₀Word, hWords)` and non-identity
+     blinded commitment `comm.blindedAWord` via `P.isElem₀` and `!= P.G₀.encode d 0`, nonzero
+     canonical challenge `0 < cNat < q`, and `P.isElem₁ (d, xWord)` with
+     `xWord != P.G₁.encode d 0`) and the `GT` pairing verification equation
+     (`bbsCredPairingCheck`), agreeing with non-identity bases `(g₀ ≠ 0, h₀ ≠ 0, ∀ i, h i ≠ 0)`,
+     `pk ≠ 0`, `comm.blindedA ≠ 0`, and `c ≠ 0` together with
      `SelectiveDisclosure.sigmaProtocol.Accepts` on canonical encodings
      (`bbsCredVerifyTranscript_encode_iff`) without requiring a `GT` decoder.
-   * `bbsCredExtractWord` implements the word-level counterpart of `SelectiveDisclosure.extract`
-     in polynomial time (`computableInPolyTime_bbsCredExtractWord`), and
-     `bbsCredForgerToVectorForger` lifts it to an explicit uniform strict oracle-PPT vector-BBS+
-     forger (`isOraclePPT_bbsCredForgerToVectorForger`) via
-     `ComputableInPolyTime.exists_bits_extension`.
-   * Exact concrete reduction bounds (`bbsCredTwoTranscriptUnforgeFixed_mass_le`,
-     `bbsCredTwoTranscriptUnforge_mass_le`) and asymptotic fixed-arity two-transcript
-     unforgeability under the library-novel assumption `BonehBoyenSig.QSDHHard`
-     (`bbsCredTwoTranscriptUnforge_of_qsdhHard`).
+   * `bbsCredTwoTranscriptUnforgeWin` checks only the real verifier-facing conditions: distinct
+     challenges (`c₁ ≠ c₂`), freshness against queried attribute vectors (`bbsCredFresh`), and two
+     accepting `bbsCredVerifyTranscript` evaluations on the same commitment (without any
+     non-verifier exclusion on the hidden unblinded signature element `A`).
+   * `bbsCredExtractWord` implements `SelectiveDisclosure.extract` in polynomial time
+     (`computableInPolyTime_bbsCredExtractWord`), returning `([], [])` only on malformed public
+     keys or equal challenges (`c₁ ≡ c₂ (mod q)`). For any accepting distinct-challenge pair, it
+     extracts both non-identity (`A ≠ 0`) signatures and identity-`A` (`A = 0`) Pedersen-relation
+     signatures (`g₀ + s • h₀ + ∑ i, m i • h i = 0`, which pass `bbsVectorVerify` and are reduced
+     directly to `BonehBoyenSig.QSDHHard` by `bbsVectorEufCma_of_qsdhHard`).
+   * `bbsCredForgerToVectorForger` lifts `bbsCredExtractWord` to an explicit uniform strict
+     oracle-PPT vector-BBS+ forger (`isOraclePPT_bbsCredForgerToVectorForger`) via
+     `ComputableInPolyTime.exists_bits_extension`, yielding exact concrete reduction bounds
+     (`bbsCredTwoTranscriptUnforgeFixed_mass_le`, `bbsCredTwoTranscriptUnforge_mass_le`) and
+     asymptotic fixed-arity two-transcript unforgeability under the library-novel assumption
+     `BonehBoyenSig.QSDHHard` (`bbsCredTwoTranscriptUnforge_of_qsdhHard`).
    * **Checked forgery separation (`adv = 1`)**: dropping only `bbsCredPairingCheck`
      (`bbsCredTwoTranscriptUnforgeNoPairingGame`) admits a `0`-query uniform strict oracle-PPT
-     forger `bbsCredNoPairingForger` winning with exact probability `1`
-     (`succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one`), confirming the game is
-     non-vacuous and genuinely enforced by the pairing equation.
+     forger `bbsCredNoPairingForger` winning with exact probability `1` on every odd-prime group
+     setup (`2 < P.G₀.order d`, `succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one`),
+     confirming the game is non-vacuous and genuinely enforced by the pairing equation.
 
 ## Scope
 
@@ -709,21 +721,28 @@ private theorem computableInPolyTime_assembleMsgNats
 
 /-! ### Word-level selective-disclosure verification, freshness, and unforgeability games -/
 
-/-- Structural well-formedness check for a word-level BBS+ selective-disclosure transcript:
-canonical `G₀` elements for `(g₀, h₀, h, blindedA)`, length-`r` mask and attribute lists, `< q`
-scalars, and canonical zeroing on unused mask slots. -/
-@[expose] def bbsCredTranscriptWellFormed (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
-    (pkWord : List Bool) (mask : List Bool) (disclosedNats : List ℕ)
+/-- Structural well-formedness check for a word-level BBS+ selective-disclosure transcript over a
+`BiDecodablePairingGroupFamily`: canonical non-identity `G₀` generator bases `(g₀, h₀, h)` and
+non-identity blinded signature element `comm.blindedAWord`, canonical non-identity `G₁` public key
+`xWord` (`P.isElem₁ (d, xWord) && (xWord != P.G₁.encode d 0)`), length-`r` mask and attribute
+lists, nonzero canonical challenge `0 < cNat < q`, `< q` response scalars, and canonical zeroing on
+unused mask slots. -/
+@[expose] def bbsCredTranscriptWellFormed (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (r : ℕ) (pkWord : List Bool) (mask : List Bool) (disclosedNats : List ℕ)
     (comm : CredCommitmentWord) (cNat : ℕ) (z : CredResponseWord) : Bool :=
   match pkPayloadDecoder.decode pkWord with
   | none => false
-  | some ⟨⟨g₀Word, h₀Word, hWords⟩, _⟩ =>
+  | some ⟨⟨g₀Word, h₀Word, hWords⟩, xWord⟩ =>
     let q := P.G₀.order d
-    P.isElem₀ (d, g₀Word) && P.isElem₀ (d, h₀Word) && (hWords.length == r) &&
-      hWords.all (fun w => P.isElem₀ (d, w)) &&
+    let zero₀ := P.G₀.encode d 0
+    P.isElem₀ (d, g₀Word) && (g₀Word != zero₀) &&
+      P.isElem₀ (d, h₀Word) && (h₀Word != zero₀) &&
+      (hWords.length == r) && hWords.all (fun w => P.isElem₀ (d, w) && (w != zero₀)) &&
+      P.isElem₁ (d, xWord) && (xWord != P.G₁.encode d 0) &&
       (mask.length == r) && (disclosedNats.length == r) && disclosedNats.all (· < q) &&
       maskedZeroCheck true r mask disclosedNats &&
-      P.isElem₀ (d, comm.blindedAWord) && (cNat < q) &&
+      P.isElem₀ (d, comm.blindedAWord) && (comm.blindedAWord != zero₀) &&
+      (0 < cNat) && (cNat < q) &&
       (z.eNat < q) && (z.r₂Nat < q) && (z.s'Nat < q) &&
       (z.hiddenNats.length == r) && z.hiddenNats.all (· < q) &&
       maskedZeroCheck false r mask z.hiddenNats
@@ -754,7 +773,7 @@ def bbsCredPairingCheck (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     comm.commWord == rhsWord
 
 /-- Deterministic word-level verifier for a single BBS+ selective-disclosure transcript. -/
-@[expose] def bbsCredVerifyTranscript (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+@[expose] def bbsCredVerifyTranscript (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (pkWord : List Bool) (mask : List Bool) (disclosedNats : List ℕ)
     (comm : CredCommitmentWord) (cNat : ℕ) (z : CredResponseWord) : Bool :=
   bbsCredTranscriptWellFormed P d r pkWord mask disclosedNats comm cNat z &&
@@ -784,13 +803,13 @@ enc_structure encCredTranscriptInput (P : PairingGroupFamily) : CredTranscriptIn
 
 /-- Polynomial-time certificate for `bbsCredVerifyTranscript` at each fixed arity `r`. -/
 @[program_certificate]
-theorem computableInPolyTime_bbsCredVerifyTranscript (P : DecodablePairingGroupFamily) (r : ℕ) :
+theorem computableInPolyTime_bbsCredVerifyTranscript (P : BiDecodablePairingGroupFamily) (r : ℕ) :
     ComputableInPolyTime
       (fun x : CredTranscriptInput P.toPairingGroupFamily =>
         bbsCredVerifyTranscript P x.desc r x.pkWord x.mask x.disclosedNats x.comm x.cNat x.z)
       (encCredTranscriptInput P.toPairingGroupFamily) encBool := by
   have _ := pkPayloadDecoder.computable
-  realize_ppt [bbsCredVerifyTranscript, bbsCredTranscriptWellFormed, bbsCredPairingCheck]
+  realize_ppt [bbsCredVerifyTranscript, bbsCredTranscriptWellFormed, bbsCredPairingCheck, bne]
 
 /-- Freshness check for selective-disclosure credential unforgeability: no queried attribute
 vector in `queried` agrees with `disclosedNats` on the disclosed indices indicated by `mask`. -/
@@ -802,8 +821,9 @@ vector in `queried` agrees with `disclosedNats` on the disclosed indices indicat
     | some qNats => !(matchOnMask r mask disclosedNats qNats)
 
 /-- Winning predicate of the adaptive two-transcript (special-soundness) BBS+ selective-disclosure
-credential unforgeability game. -/
-@[expose] def bbsCredTwoTranscriptUnforgeWin (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+credential unforgeability game: checks distinct challenges, freshness against the signing-oracle
+query history, and that both transcripts pass `bbsCredVerifyTranscript`. -/
+@[expose] def bbsCredTwoTranscriptUnforgeWin (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r : ℕ) (pkWord : List Bool) (forg : CredTwoTranscriptForgeryWord)
     (queried : List (List Bool)) : Bool :=
   (forg.c₁Nat != forg.c₂Nat) &&
@@ -816,20 +836,21 @@ credential unforgeability game. -/
 /-- Fixed-group adaptive two-transcript (special-soundness) selective-disclosure
 anonymous-credential unforgeability game for word-level BBS+ credentials over `r`-attribute
 vectors. -/
-@[expose] noncomputable def bbsCredTwoTranscriptUnforgeFixed (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def bbsCredTwoTranscriptUnforgeFixed (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (adversary : CredTwoTranscriptForger) (n : ℕ) : Game :=
-  (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
-    (ProbOracleComp.runWith
-      (fun req queried => ProbComp.eval
-        (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
-          (bbsVectorSign P n d r) skWord req queried))
-      (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun (forg, queried) =>
-      bbsCredTwoTranscriptUnforgeWin P d r pkWord forg queried
+  (ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).bind
+    fun (pkWord, skWord) =>
+      (ProbOracleComp.runWith
+        (fun req queried => ProbComp.eval
+          (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+            (bbsVectorSign P.toDecodablePairingGroupFamily n d r) skWord req queried))
+        (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun (forg, queried) =>
+        bbsCredTwoTranscriptUnforgeWin P d r pkWord forg queried
 
 /-- Setup-randomized adaptive two-transcript (special-soundness) selective-disclosure
 anonymous-credential unforgeability game for word-level BBS+ credentials relative to group
 parameter setup `setup : ℕ → PMF P.G₀.Desc`. -/
-@[expose] noncomputable def bbsCredTwoTranscriptUnforgeGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def bbsCredTwoTranscriptUnforgeGame (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (adversary : CredTwoTranscriptForger) (n : ℕ) : Game :=
   (setup n).bind fun d => bbsCredTwoTranscriptUnforgeFixed P d r adversary n
 
@@ -927,7 +948,7 @@ private theorem bbsCredPairingCheck_rhs_eq (P : PairingGroupFamily) (d : P.G₀.
   simp only [hlhs, htgt, P.GT.smul_encode, PrimeOrderGroupFamily.negModNat_natCast,
     ZMod.natCast_zmod_val, neg_smul, P.GT.add_encode, sub_eq_add_neg]
 
-private theorem bbsCredTranscriptWellFormed_encode (P : DecodablePairingGroupFamily)
+private theorem bbsCredTranscriptWellFormed_encode (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
     (pk : P.G₁.Carrier d) (D : Finset (Fin r)) (disclosed : ↥D → ZMod (P.G₀.order d))
     (comm : Commitment (P.G₀.Carrier d) (P.GT.Carrier d)) (c : ZMod (P.G₀.order d))
@@ -936,15 +957,11 @@ private theorem bbsCredTranscriptWellFormed_encode (P : DecodablePairingGroupFam
       List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
     bbsCredTranscriptWellFormed P d r pkWord (finsetToMask D) (encodeDisclosedNats D disclosed)
       (encodeCredCommitment P.toPairingGroupFamily d comm) c.val (encodeCredResponse D z) =
-      true := by
+      decide (g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ pk ≠ 0 ∧ comm.blindedA ≠ 0 ∧ c ≠ 0) := by
   intro pkWord
   have his : ∀ x : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d x) = true :=
     fun x => P.toDecodableG₀.isElem_encode d x
-  have hallH : (List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
-      (fun w => P.isElem₀ (d, w)) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn]
-    rintro _ ⟨i, rfl⟩
-    exact his (h i)
+  have his₁ : P.isElem₁ (d, P.G₁.encode d pk) = true := P.G₁Dec.isElem_encode d pk
   have hallD : (encodeDisclosedNats D disclosed).all (· < P.G₀.order d) = true :=
     List.all_eq_true.mpr fun _ hx => by
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
@@ -956,24 +973,29 @@ private theorem bbsCredTranscriptWellFormed_encode (P : DecodablePairingGroupFam
       simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi] using
         encodeCredResponse_hiddenNats_getD_lt D z i
   have hmzD : maskedZeroCheck true r (finsetToMask D) (encodeDisclosedNats D disclosed) = true :=
-    (maskedZeroCheck_eq_true_iff true r _ _).mpr fun i hi => by
-      have hni : i ∉ D := fun hmem =>
+    (maskedZeroCheck_eq_true_iff true r _ _).mpr fun i hi =>
+      getD_encodeDisclosedNats_of_not_mem D disclosed fun hmem =>
         hi (by rw [getD_finsetToMask D i.isLt]; exact decide_eq_true hmem)
-      exact getD_encodeDisclosedNats_of_not_mem D disclosed hni
   have hmzZ : maskedZeroCheck false r (finsetToMask D)
       (encodeCredResponse D z).hiddenNats = true :=
     (maskedZeroCheck_eq_true_iff false r _ _).mpr fun i hi => by
-      have hmi : i ∈ D := by
-        by_contra hni
-        exact hi (by rw [getD_finsetToMask D i.isLt]; exact decide_eq_false hni)
-      exact getD_encodeCredResponse_hiddenNats_of_mem D z hmi
-  have heLt : (encodeCredResponse D z).eNat < P.G₀.order d := ZMod.val_lt z.e
-  have hr₂Lt : (encodeCredResponse D z).r₂Nat < P.G₀.order d := ZMod.val_lt z.r₂
-  have hs'Lt : (encodeCredResponse D z).s'Nat < P.G₀.order d := ZMod.val_lt z.s'
-  simp only [bbsCredTranscriptWellFormed, pkWord, pkPayloadDecoder.decode_enc, his,
-    List.length_ofFn, beq_self_eq_true, hallH, length_finsetToMask, length_encodeDisclosedNats,
-    hallD, hmzD, encodeCredCommitment, ZMod.val_lt, heLt, hr₂Lt, hs'Lt, decide_true,
-    length_encodeCredResponse_hiddenNats, hallZ, hmzZ, Bool.true_and]
+      by_cases hmi : i ∈ D
+      · exact getD_encodeCredResponse_hiddenNats_of_mem D z hmi
+      · exact absurd (by rw [getD_finsetToMask D i.isLt]; exact decide_eq_false hmi) hi
+  have hcPos : decide (0 < c.val) = decide (c ≠ 0) :=
+    decide_eq_decide.mpr (Nat.pos_iff_ne_zero.trans (ZMod.val_ne_zero c))
+  have hallH :
+      ((List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
+        (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = decide (∀ i, h i ≠ 0) :=
+    P.toDecodableG₀.list_ofFn_isNonzeroElem_all d h
+  simp only [bbsCredTranscriptWellFormed, pkWord, pkPayloadDecoder.decode_enc, his, his₁,
+    P.G₀.bne_encode_zero d, P.G₁.toFamily.bne_encode_zero d, List.length_ofFn, beq_self_eq_true,
+    hallH, length_finsetToMask, length_encodeDisclosedNats, hallD, hmzD, encodeCredCommitment,
+    hcPos, ZMod.val_lt, (show (encodeCredResponse D z).eNat < P.G₀.order d from ZMod.val_lt z.e),
+    (show (encodeCredResponse D z).r₂Nat < P.G₀.order d from ZMod.val_lt z.r₂),
+    (show (encodeCredResponse D z).s'Nat < P.G₀.order d from ZMod.val_lt z.s'), decide_true,
+    length_encodeCredResponse_hiddenNats, hallZ, hmzZ, Bool.true_and, Bool.and_true,
+    Bool.decide_and, Bool.and_assoc]
 
 /-- **Word-level pairing-check specification**: on canonically encoded public keys, disclosed
 attributes, commitments, challenges, and responses, `bbsCredPairingCheck` holds if and only if
@@ -1003,8 +1025,10 @@ theorem bbsCredPairingCheck_encode_iff (P : PairingGroupFamily) (d : P.G₀.Desc
 
 /-- **Word-level selective-disclosure verification equivalence**: on canonically encoded public
 keys, masks, disclosed attributes, commitments, challenges, and responses,
-`bbsCredVerifyTranscript` agrees identically with `SelectiveDisclosure.sigmaProtocol.Accepts`. -/
-theorem bbsCredVerifyTranscript_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+`bbsCredVerifyTranscript` agrees with non-identity generator bases `(g₀ ≠ 0, h₀ ≠ 0, ∀ i, h i ≠ 0)`,
+non-identity `pk ≠ 0`, non-identity `comm.blindedA ≠ 0`, and nonzero challenge `c ≠ 0` together with
+`SelectiveDisclosure.sigmaProtocol.Accepts`. -/
+theorem bbsCredVerifyTranscript_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
     (D : Finset (Fin r)) (disclosed : ↥D → ZMod (P.G₀.order d))
     (comm : Commitment (P.G₀.Carrier d) (P.GT.Carrier d)) (c : ZMod (P.G₀.order d))
@@ -1014,17 +1038,19 @@ theorem bbsCredVerifyTranscript_encode_iff (P : DecodablePairingGroupFamily) (d 
     bbsCredVerifyTranscript P d r pkWord (finsetToMask D) (encodeDisclosedNats D disclosed)
         (encodeCredCommitment P.toPairingGroupFamily d comm) c.val (encodeCredResponse D z) =
         true ↔
-      (sigmaProtocol (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) D
-        (Function.Embedding.refl _)).Accepts ⟨pk, disclosed⟩ comm c z := by
+      g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ pk ≠ 0 ∧ comm.blindedA ≠ 0 ∧ c ≠ 0 ∧
+        (sigmaProtocol (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) D
+          (Function.Embedding.refl _)).Accepts ⟨pk, disclosed⟩ comm c z := by
   intro pkWord
   have hpair := bbsCredPairingCheck_encode_iff P.toPairingGroupFamily d r g₀ h₀ h pk D disclosed
     comm c z
   dsimp only at hpair
   dsimp only [bbsCredVerifyTranscript]
-  rw [bbsCredTranscriptWellFormed_encode P d r g₀ h₀ h pk D disclosed comm c z, Bool.true_and,
-    hpair, sigmaProtocol_accepts_iff, Function.Embedding.refl_apply]
+  rw [bbsCredTranscriptWellFormed_encode P d r g₀ h₀ h pk D disclosed comm c z, Bool.and_eq_true,
+    decide_eq_true_eq, hpair, sigmaProtocol_accepts_iff, Function.Embedding.refl_apply]
+  tauto
 
-private theorem unpack_wellFormed_fields (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+private theorem unpack_wellFormed_fields (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
     (mask : List Bool) (disclosedNats : List ℕ) (comm : CredCommitmentWord) (cNat : ℕ)
     (z : CredResponseWord)
@@ -1036,6 +1062,7 @@ private theorem unpack_wellFormed_fields (P : DecodablePairingGroupFamily) (d : 
     let D := maskToFinset r mask
     let disclosed : ↥D → ZMod q := fun i => (disclosedNats.getD i.val.val 0 : ZMod q)
     ∃ (blindedA : P.G₀.Carrier d) (c : ZMod q) (u : Response q D),
+      g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ pk ≠ 0 ∧ blindedA ≠ 0 ∧ c ≠ 0 ∧
       mask = finsetToMask D ∧
       disclosedNats = encodeDisclosedNats D disclosed ∧
       comm.blindedAWord = P.G₀.encode d blindedA ∧
@@ -1043,9 +1070,16 @@ private theorem unpack_wellFormed_fields (P : DecodablePairingGroupFamily) (d : 
       z = encodeCredResponse D u := by
   intro q D disclosed
   simp only [bbsCredTranscriptWellFormed, pkPayloadDecoder.decode_enc, Bool.and_eq_true,
-    beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at hwf
-  rcases hwf with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, hmLen⟩, hdLen⟩, hdLt⟩, hmzD⟩, haElem⟩, hcLt⟩,
-    heLt⟩, hr₂Lt⟩, hs'Lt⟩, hzLen⟩, hzLt⟩, hmzZ⟩
+    beq_iff_eq, bne_iff_ne, decide_eq_true_eq, List.all_eq_true] at hwf
+  rcases hwf with
+    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, hg₀NeW⟩, _⟩, hh₀NeW⟩, _⟩, hhAll⟩, _⟩, hpkNeW⟩,
+      hmLen⟩, hdLen⟩, hdLt⟩, hmzD⟩, haElem⟩, haNeW⟩, hcPos⟩, hcLt⟩, heLt⟩, hr₂Lt⟩, hs'Lt⟩,
+      hzLen⟩, hzLt⟩, hmzZ⟩
+  have hg₀ : g₀ ≠ 0 := (P.G₀.encode_injective d).ne_iff.mp hg₀NeW
+  have hh₀ : h₀ ≠ 0 := (P.G₀.encode_injective d).ne_iff.mp hh₀NeW
+  have hh : ∀ i, h i ≠ 0 := fun i =>
+    (P.G₀.encode_injective d).ne_iff.mp (hhAll _ (List.mem_ofFn.mpr ⟨i, rfl⟩)).2
+  have hpkNe : pk ≠ 0 := (P.G₁.encode_injective d).ne_iff.mp hpkNeW
   cases hdecA : P.decode₀ d comm.blindedAWord with
   | none =>
     simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
@@ -1053,14 +1087,17 @@ private theorem unpack_wellFormed_fields (P : DecodablePairingGroupFamily) (d : 
   | some blindedA =>
     have haW : comm.blindedAWord = P.G₀.encode d blindedA :=
       P.encode_eq_of_decode₀_eq_some hdecA
+    have haNe : blindedA ≠ 0 := fun h0 => haNeW (haW.trans (congrArg (P.G₀.encode d) h0))
     let c : ZMod q := (cNat : ZMod q)
     let u : Response q D :=
       ⟨(z.eNat : ZMod q), (z.r₂Nat : ZMod q), (z.s'Nat : ZMod q),
        fun i : ↥Dᶜ => (z.hiddenNats.getD i.val.val 0 : ZMod q)⟩
-    have hDzero := (maskedZeroCheck_eq_true_iff true r mask disclosedNats).mp hmzD
-    have hZzero := (maskedZeroCheck_eq_true_iff false r mask z.hiddenNats).mp hmzZ
     have hvalOfLt : ∀ {a : ℕ}, a < q → a = ((a : ZMod q)).val := fun hlt =>
       (ZMod.val_natCast_of_lt hlt).symm
+    have hcVal : cNat = c.val := hvalOfLt hcLt
+    have hcNe : c ≠ 0 := (ZMod.val_ne_zero c).mp (Nat.ne_of_gt (hcVal ▸ hcPos))
+    have hDzero := (maskedZeroCheck_eq_true_iff true r mask disclosedNats).mp hmzD
+    have hZzero := (maskedZeroCheck_eq_true_iff false r mask z.hiddenNats).mp hmzZ
     have hdEnc : disclosedNats = encodeDisclosedNats D disclosed :=
       List.ext_getElem (by simp [hdLen]) fun i hi1 _ => by
         by_cases hmem : (⟨i, by omega⟩ : Fin r) ∈ D
@@ -1075,14 +1112,17 @@ private theorem unpack_wellFormed_fields (P : DecodablePairingGroupFamily) (d : 
             hZzero ⟨i, by omega⟩ (by simpa [D] using hmem)
         · simpa [encodeCredResponse, u, hmem, List.getD_eq_getElem?_getD, hi1] using
             hvalOfLt (hzLt _ (List.getElem_mem hi1))
-    refine ⟨blindedA, c, u, (finsetToMask_maskToFinset hmLen).symm, hdEnc, haW, hvalOfLt hcLt, ?_⟩
+    refine ⟨blindedA, c, u, hg₀, hh₀, hh, hpkNe, haNe, hcNe,
+      (finsetToMask_maskToFinset hmLen).symm, hdEnc, haW, hcVal, ?_⟩
     cases z
     simp only [encodeCredResponse, CredResponseWord.mk.injEq, u]
     exact ⟨hvalOfLt heLt, hvalOfLt hr₂Lt, hvalOfLt hs'Lt, hzHid⟩
 
 /-- Unpack a passing word-level selective-disclosure verification check into exact algebraic
-`SigmaProtocol.Accepts` witnesses (including canonical `P.GT.encode d t` for `comm.commWord`). -/
-theorem bbsCredVerifyTranscript_unpack (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+`SigmaProtocol.Accepts` witnesses (including non-identity bases `g₀ ≠ 0, h₀ ≠ 0, ∀ i, h i ≠ 0`,
+non-identity `pk ≠ 0`, non-identity `blindedA ≠ 0`, nonzero `c ≠ 0`, and canonical
+`P.GT.encode d t` for `comm.commWord`). -/
+theorem bbsCredVerifyTranscript_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
     (mask : List Bool) (disclosedNats : List ℕ) (comm : CredCommitmentWord) (cNat : ℕ)
     (z : CredResponseWord)
@@ -1094,6 +1134,7 @@ theorem bbsCredVerifyTranscript_unpack (P : DecodablePairingGroupFamily) (d : P.
     let D := maskToFinset r mask
     let disclosed : ↥D → ZMod q := fun i => (disclosedNats.getD i.val.val 0 : ZMod q)
     ∃ (blindedA : P.G₀.Carrier d) (t : P.GT.Carrier d) (c : ZMod q) (u : Response q D),
+      g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ pk ≠ 0 ∧ blindedA ≠ 0 ∧ c ≠ 0 ∧
       mask = finsetToMask D ∧
       disclosedNats = encodeDisclosedNats D disclosed ∧
       comm = encodeCredCommitment P.toPairingGroupFamily d ⟨blindedA, t⟩ ∧
@@ -1103,7 +1144,7 @@ theorem bbsCredVerifyTranscript_unpack (P : DecodablePairingGroupFamily) (d : P.
         (Function.Embedding.refl _)).Accepts ⟨pk, disclosed⟩ ⟨blindedA, t⟩ c u := by
   intro q D disclosed
   rcases Bool.and_eq_true_iff.mp hver with ⟨hwf, hpair⟩
-  obtain ⟨blindedA, c, u, hmask, hdisc, haW, hc, hz⟩ :=
+  obtain ⟨blindedA, c, u, hg₀, hh₀, hh, hpkNe, haNe, hcNe, hmask, hdisc, haW, hc, hz⟩ :=
     unpack_wellFormed_fields P d r g₀ h₀ h pk mask disclosedNats comm cNat z hwf
   let params := toBBSParams P.toPairingGroupFamily d r g₀ h₀ h
   let t : P.GT.Carrier d :=
@@ -1118,7 +1159,7 @@ theorem bbsCredVerifyTranscript_unpack (P : DecodablePairingGroupFamily) (d : P.
   have hcomm : comm = encodeCredCommitment P.toPairingGroupFamily d ⟨blindedA, t⟩ := by
     cases comm
     exact congrArg₂ CredCommitmentWord.mk haW htW
-  exact ⟨blindedA, t, c, u, hmask, hdisc, hcomm, hc, hz,
+  exact ⟨blindedA, t, c, u, hg₀, hh₀, hh, hpkNe, haNe, hcNe, hmask, hdisc, hcomm, hc, hz,
     (sigmaProtocol_accepts_iff ..).mpr (sub_add_cancel _ _).symm⟩
 
 /-! ### Word-level extractor and uniform strict oracle-PPT reduction to BBS+ EUF-CMA -/
@@ -1143,53 +1184,73 @@ private structure CredExtractCtx (P : PairingGroupFamily) where
 private enc_structure encCredExtractCtx (P : PairingGroupFamily) : CredExtractCtx P where
   desc : (P.G₀.encDesc), h₀Word : encBits, forg : encCredTwoTranscriptForgeryWord
 
-private def bbsCredExtractBody (P : PairingGroupFamily) (r : ℕ)
-    (x : CredExtractCtx P) : List Bool × List Bool :=
+private def bbsCredInvDelta (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (forg : CredTwoTranscriptForgeryWord) : ℕ :=
+  let q := P.G₀.order d
+  PrimeOrderGroupFamily.invModNat q (PrimeOrderGroupFamily.subModNat q forg.c₁Nat forg.c₂Nat)
+
+private def bbsCredUnblindedAWord (P : PairingGroupFamily) (d : P.G₀.Desc) (h₀Word : List Bool)
+    (forg : CredTwoTranscriptForgeryWord) : List Bool :=
+  let q := P.G₀.order d
+  let invΔ := bbsCredInvDelta P d forg
+  let uR₂ := (invΔ * PrimeOrderGroupFamily.subModNat q forg.z₁.r₂Nat forg.z₂.r₂Nat) % q
+  P.G₀.add (d, forg.comm.blindedAWord,
+    P.G₀.smul (d, PrimeOrderGroupFamily.negModNat q uR₂, h₀Word))
+
+private def bbsCredExtractMsgWord (P : PairingGroupFamily) (r : ℕ) (x : CredExtractCtx P) :
+    List Bool :=
   let q := P.G₀.order x.desc
-  let invΔ := PrimeOrderGroupFamily.invModNat q
-    (PrimeOrderGroupFamily.subModNat q x.forg.c₁Nat x.forg.c₂Nat)
+  let uHid := PrimeOrderGroupFamily.vecSMulMod q (bbsCredInvDelta P x.desc x.forg)
+    (PrimeOrderGroupFamily.vecSubMod q x.forg.z₁.hiddenNats x.forg.z₂.hiddenNats)
+  encList encNat (assembleMsgNats r x.forg.mask x.forg.disclosedNats uHid)
+
+private def bbsCredExtractSigWord (P : PairingGroupFamily) (x : CredExtractCtx P) : List Bool :=
+  let q := P.G₀.order x.desc
+  let invΔ := bbsCredInvDelta P x.desc x.forg
   let uE := (invΔ * PrimeOrderGroupFamily.subModNat q x.forg.z₁.eNat x.forg.z₂.eNat) % q
   let uR₂ := (invΔ * PrimeOrderGroupFamily.subModNat q x.forg.z₁.r₂Nat x.forg.z₂.r₂Nat) % q
   let uS' := (invΔ * PrimeOrderGroupFamily.subModNat q x.forg.z₁.s'Nat x.forg.z₂.s'Nat) % q
-  let uHidden := PrimeOrderGroupFamily.vecSMulMod q invΔ
-    (PrimeOrderGroupFamily.vecSubMod q x.forg.z₁.hiddenNats x.forg.z₂.hiddenNats)
-  let mNats := assembleMsgNats r x.forg.mask x.forg.disclosedNats uHidden
-  let aWord := P.G₀.add (x.desc, x.forg.comm.blindedAWord,
-    P.G₀.smul (x.desc, PrimeOrderGroupFamily.negModNat q uR₂, x.h₀Word))
+  let aWord := bbsCredUnblindedAWord P x.desc x.h₀Word x.forg
   let sNat := PrimeOrderGroupFamily.subModNat q uS' ((uR₂ * uE) % q)
-  (encList encNat mNats, encSigPayloadWord ⟨aWord, uE, sNat⟩)
+  encSigPayloadWord ⟨aWord, uE, sNat⟩
+
+private def bbsCredExtractBody (P : PairingGroupFamily) (r : ℕ)
+    (x : CredExtractCtx P) : List Bool × List Bool :=
+  let q := P.G₀.order x.desc
+  if x.forg.c₁Nat % q == x.forg.c₂Nat % q then
+    ([], [])
+  else
+    (bbsCredExtractMsgWord P r x, bbsCredExtractSigWord P x)
 
 /-- Explicit polynomial-time word-level special-soundness extractor for BBS+ selective-disclosure
 credentials: recovers the canonical `(msgWord, sigWord)` pair from two distinct-challenge
-selective-disclosure transcripts using modular inversion and `P.G₀` operations. -/
+selective-disclosure transcripts using modular inversion and `P.G₀` operations (covering both
+non-identity `A ≠ 0` and Pedersen-relation `A = 0` extractions), returning `([], [])` on malformed
+public keys or equal challenges modulo `q`. -/
 def bbsCredExtractWord (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (pkWord : List Bool) (forg : CredTwoTranscriptForgeryWord) : List Bool × List Bool :=
   match pkPayloadDecoder.decode pkWord with
   | none => ([], [])
   | some pk => bbsCredExtractBody P r ⟨d, pk.triple.h₀Word, forg⟩
 
-private def bbsCredInvDelta (P : PairingGroupFamily) (x : CredExtractCtx P) : ℕ :=
-  let q := P.G₀.order x.desc
-  PrimeOrderGroupFamily.invModNat q
-    (PrimeOrderGroupFamily.subModNat q x.forg.c₁Nat x.forg.c₂Nat)
-
 @[local fun_prop]
 private theorem computableInPolyTime_bbsCredInvDelta (P : PairingGroupFamily) :
-    ComputableInPolyTime (bbsCredInvDelta P) (encCredExtractCtx P) encNat :=
+    ComputableInPolyTime (fun x : CredExtractCtx P => bbsCredInvDelta P x.desc x.forg)
+      (encCredExtractCtx P) encNat :=
   PrimeOrderGroupFamily.computableInPolyTime_invModNat P.G₀ (by fun_prop) (by realize_ppt)
 
-private def bbsCredExtractMsgWord (P : PairingGroupFamily) (r : ℕ) (x : CredExtractCtx P) :
-    List Bool :=
-  let q := P.G₀.order x.desc
-  let uHid := PrimeOrderGroupFamily.vecSMulMod q (bbsCredInvDelta P x)
-    (PrimeOrderGroupFamily.vecSubMod q x.forg.z₁.hiddenNats x.forg.z₂.hiddenNats)
-  encList encNat (assembleMsgNats r x.forg.mask x.forg.disclosedNats uHid)
+@[local fun_prop]
+private theorem computableInPolyTime_bbsCredUnblindedAWord (P : PairingGroupFamily) :
+    ComputableInPolyTime
+      (fun x : CredExtractCtx P => bbsCredUnblindedAWord P x.desc x.h₀Word x.forg)
+      (encCredExtractCtx P) encBits := by
+  realize_ppt [bbsCredUnblindedAWord]
 
 private theorem computableInPolyTime_bbsCredExtractMsgWord (P : PairingGroupFamily) (r : ℕ) :
     ComputableInPolyTime (bbsCredExtractMsgWord P r) (encCredExtractCtx P) encBits := by
   have huHid : ComputableInPolyTime
       (fun x : CredExtractCtx P =>
-        PrimeOrderGroupFamily.vecSMulMod (P.G₀.order x.desc) (bbsCredInvDelta P x)
+        PrimeOrderGroupFamily.vecSMulMod (P.G₀.order x.desc) (bbsCredInvDelta P x.desc x.forg)
           (PrimeOrderGroupFamily.vecSubMod (P.G₀.order x.desc)
             x.forg.z₁.hiddenNats x.forg.z₂.hiddenNats))
       (encCredExtractCtx P) (encList encNat) :=
@@ -1197,26 +1258,18 @@ private theorem computableInPolyTime_bbsCredExtractMsgWord (P : PairingGroupFami
       (by realize_ppt)
   exact (computableInPolyTime_assembleMsgNats r (by fun_prop) (by fun_prop) huHid).encoding_comp
 
-private def bbsCredExtractSigWord (P : PairingGroupFamily) (x : CredExtractCtx P) : List Bool :=
-  let q := P.G₀.order x.desc
-  let invΔ := bbsCredInvDelta P x
-  let uE := (invΔ * PrimeOrderGroupFamily.subModNat q x.forg.z₁.eNat x.forg.z₂.eNat) % q
-  let uR₂ := (invΔ * PrimeOrderGroupFamily.subModNat q x.forg.z₁.r₂Nat x.forg.z₂.r₂Nat) % q
-  let uS' := (invΔ * PrimeOrderGroupFamily.subModNat q x.forg.z₁.s'Nat x.forg.z₂.s'Nat) % q
-  let aWord := P.G₀.add (x.desc, x.forg.comm.blindedAWord,
-    P.G₀.smul (x.desc, PrimeOrderGroupFamily.negModNat q uR₂, x.h₀Word))
-  let sNat := PrimeOrderGroupFamily.subModNat q uS' ((uR₂ * uE) % q)
-  encSigPayloadWord ⟨aWord, uE, sNat⟩
-
 private theorem computableInPolyTime_bbsCredExtractSigWord (P : PairingGroupFamily) :
     ComputableInPolyTime (bbsCredExtractSigWord P) (encCredExtractCtx P) encBits := by
   realize_ppt [bbsCredExtractSigWord, encSigPayloadWord]
 
 @[local fun_prop]
 private theorem computableInPolyTime_bbsCredExtractBody (P : PairingGroupFamily) (r : ℕ) :
-    ComputableInPolyTime (bbsCredExtractBody P r) (encCredExtractCtx P) (encProd encBits encBits) :=
-  (computableInPolyTime_bbsCredExtractMsgWord P r).prod
-    (computableInPolyTime_bbsCredExtractSigWord P)
+    ComputableInPolyTime (bbsCredExtractBody P r) (encCredExtractCtx P)
+      (encProd encBits encBits) :=
+  ComputableInPolyTime.ite_decide (by realize_ppt)
+    (ComputableInPolyTime.const ([], []))
+    ((computableInPolyTime_bbsCredExtractMsgWord P r).prod
+      (computableInPolyTime_bbsCredExtractSigWord P))
 
 /-- Bundled input record `(descPK, forg)` for word-level special-soundness extraction (with the
 same framing layout as `encProd (encProd P.G₀.encDesc encBits) encCredTwoTranscriptForgeryWord`). -/
@@ -1327,8 +1380,40 @@ private theorem assembleMsgNats_extract_eq {q r : ℕ} [NeZero q] (D : Finset (F
   · rw [decide_eq_false hmem, ite_eq_right Bool.false_ne_true, assembleMsg_of_not_mem hmem]
     simp [f₁, f₂, hmem, List.getD_eq_getElem?_getD, hi]
 
+private theorem bbsCredUnblindedAWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
+    (D : Finset (Fin r)) (disclosed : ↥D → ZMod (P.G₀.order d))
+    (comm : Commitment (P.G₀.Carrier d) (P.GT.Carrier d))
+    {c₁ c₂ : ZMod (P.G₀.order d)} (hc : c₁ ≠ c₂)
+    (u₁ u₂ : Response (P.G₀.order d) D) :
+    let forg : CredTwoTranscriptForgeryWord :=
+      ⟨finsetToMask D, encodeDisclosedNats D disclosed,
+       encodeCredCommitment P d comm,
+       c₁.val, encodeCredResponse D u₁, c₂.val, encodeCredResponse D u₂⟩
+    let w := SelectiveDisclosure.extract (toBBSParams P d r g₀ h₀ h) D
+      (Function.Embedding.refl _) ⟨pk, disclosed⟩ comm c₁ u₁ c₂ u₂
+    bbsCredUnblindedAWord P d (P.G₀.encode d h₀) forg = P.G₀.encode d w.sig.A := by
+  intro forg w
+  let q := P.G₀.order d
+  have hinv : bbsCredInvDelta P d forg = ((c₁ - c₂)⁻¹).val := by
+    dsimp only [bbsCredInvDelta, forg]
+    rw [PrimeOrderGroupFamily.subModNat_cast,
+      PrimeOrderGroupFamily.invModNat_zmod_val (P.G₀.prime_order d) (sub_ne_zero.mpr hc)]
+  have huR₂ : (bbsCredInvDelta P d forg *
+      PrimeOrderGroupFamily.subModNat q forg.z₁.r₂Nat forg.z₂.r₂Nat) % q =
+      (((c₁ - c₂)⁻¹ * (u₁.r₂ - u₂.r₂)).val) := by
+    rw [hinv, show forg.z₁.r₂Nat = u₁.r₂.val from rfl, show forg.z₂.r₂Nat = u₂.r₂.val from rfl,
+      PrimeOrderGroupFamily.subModNat_cast, ZMod.val_mul]
+  dsimp only [bbsCredUnblindedAWord]
+  rw [huR₂]
+  dsimp only [forg, encodeCredCommitment]
+  simp only [P.G₀.smul_encode, PrimeOrderGroupFamily.negModNat_natCast, ZMod.natCast_zmod_val,
+    neg_smul, P.G₀.add_encode, ← sub_eq_add_neg, w, SelectiveDisclosure.extract, toBBSParams,
+    SigmaProtocol.linearExtract, Function.Embedding.refl_apply, Response.smul_r₂, Response.sub_r₂]
+
 /-- **Word-level extraction correctness**: on canonically encoded two-transcript witnesses with
-distinct challenges `c₁ ≠ c₂`, `bbsCredExtractWord` outputs the exact canonical encoding of
+distinct challenges `c₁ ≠ c₂` (covering both non-identity `A ≠ 0` and Pedersen-relation `A = 0`
+extractions), `bbsCredExtractWord` outputs the exact canonical encoding of
 `SelectiveDisclosure.extract`. -/
 theorem bbsCredExtractWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
@@ -1351,36 +1436,41 @@ theorem bbsCredExtractWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (r 
   let q := P.G₀.order d
   let u := SigmaProtocol.linearExtract (Function.Embedding.refl _) comm.blindedA comm.comm
     c₁ u₁ c₂ u₂
-  have hinv : PrimeOrderGroupFamily.invModNat q
-      (PrimeOrderGroupFamily.subModNat q c₁.val c₂.val) = ((c₁ - c₂)⁻¹).val := by
+  have hinv : bbsCredInvDelta P d forg = ((c₁ - c₂)⁻¹).val := by
+    dsimp only [bbsCredInvDelta, forg]
     rw [PrimeOrderGroupFamily.subModNat_cast,
       PrimeOrderGroupFamily.invModNat_zmod_val (P.G₀.prime_order d) (sub_ne_zero.mpr hc)]
   have hmul : ∀ a b : ZMod q,
-      (PrimeOrderGroupFamily.invModNat q (PrimeOrderGroupFamily.subModNat q c₁.val c₂.val) *
-        PrimeOrderGroupFamily.subModNat q a.val b.val) % q =
+      (bbsCredInvDelta P d forg * PrimeOrderGroupFamily.subModNat q a.val b.val) % q =
       ((c₁ - c₂)⁻¹ * (a - b)).val := fun a b => by
     rw [hinv, PrimeOrderGroupFamily.subModNat_cast, ZMod.val_mul]
-  have haW : P.G₀.add (d, P.G₀.encode d comm.blindedA,
-      P.G₀.smul (d, PrimeOrderGroupFamily.negModNat q u.r₂.val, P.G₀.encode d h₀)) =
-      P.G₀.encode d w.sig.A := by
-    simp only [P.G₀.smul_encode, PrimeOrderGroupFamily.negModNat_natCast, ZMod.natCast_zmod_val,
-      neg_smul, P.G₀.add_encode, ← sub_eq_add_neg, w, SelectiveDisclosure.extract, toBBSParams, u]
+  have haW := bbsCredUnblindedAWord_encode P d r g₀ h₀ h pk D disclosed comm hc u₁ u₂
   have hsNat : PrimeOrderGroupFamily.subModNat q u.s'.val ((u.r₂.val * u.e.val) % q) =
       w.sig.s.val := by
     rw [← ZMod.val_mul, PrimeOrderGroupFamily.subModNat_cast]
     rfl
-  dsimp only [bbsCredExtractWord, bbsCredExtractBody, pkWord, forg]
+  have hcMod : (c₁.val % q == c₂.val % q) = false := by
+    rw [Nat.mod_eq_of_lt (ZMod.val_lt c₁), Nat.mod_eq_of_lt (ZMod.val_lt c₂)]
+    exact beq_false_of_ne fun hEq => hc (ZMod.val_injective q hEq)
+  dsimp only [bbsCredExtractWord, bbsCredExtractBody, pkWord]
   rw [pkPayloadDecoder.decode_enc]
-  dsimp only [encodeCredCommitment]
+  dsimp only
+  rw [show (forg.c₁Nat % P.G₀.order d == forg.c₂Nat % P.G₀.order d) = false from hcMod,
+    ite_eq_right Bool.false_ne_true]
   refine Prod.ext ?_ ?_
-  · rw [hinv, assembleMsgNats_extract_eq D disclosed (c₁ - c₂)⁻¹ u₁ u₂]
+  · dsimp only [bbsCredExtractMsgWord]
+    rw [hinv]
+    dsimp only [forg]
+    rw [assembleMsgNats_extract_eq D disclosed (c₁ - c₂)⁻¹ u₁ u₂]
     rfl
-  · dsimp only [encodeCredResponse]
-    rw [hmul u₁.e u₂.e, hmul u₁.r₂ u₂.r₂, hmul u₁.s' u₂.s']
-    change encSigPayloadWord ⟨P.G₀.add (d, P.G₀.encode d comm.blindedA,
-      P.G₀.smul (d, PrimeOrderGroupFamily.negModNat q u.r₂.val, P.G₀.encode d h₀)),
-      u.e.val, PrimeOrderGroupFamily.subModNat q u.s'.val ((u.r₂.val * u.e.val) % q)⟩ = _
-    rw [haW, hsNat]
+  · dsimp only [bbsCredExtractSigWord]
+    rw [haW, show forg.z₁.eNat = u₁.e.val from rfl, show forg.z₂.eNat = u₂.e.val from rfl,
+      show forg.z₁.r₂Nat = u₁.r₂.val from rfl, show forg.z₂.r₂Nat = u₂.r₂.val from rfl,
+      show forg.z₁.s'Nat = u₁.s'.val from rfl, show forg.z₂.s'Nat = u₂.s'.val from rfl,
+      hmul u₁.e u₂.e, hmul u₁.r₂ u₂.r₂, hmul u₁.s' u₂.s']
+    change encSigPayloadWord ⟨P.G₀.encode d w.sig.A, u.e.val,
+      PrimeOrderGroupFamily.subModNat q u.s'.val ((u.r₂.val * u.e.val) % q)⟩ = _
+    rw [hsNat]
     rfl
 
 private theorem fresh_not_contains_extracted {q r : ℕ} (D : Finset (Fin r))
@@ -1400,7 +1490,7 @@ private theorem fresh_not_contains_extracted {q r : ℕ} (D : Finset (Fin r))
         getD_encodeDisclosedNats_of_mem D disclosed hi
   exact Bool.noConfusion (hmatch ▸ hq)
 
-private theorem bbsCredTwoTranscriptUnforgeWin_implies_vectorWin (P : DecodablePairingGroupFamily)
+private theorem bbsCredTwoTranscriptUnforgeWin_implies_vectorWin (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
     (pk : P.G₁.Carrier d) (forg : CredTwoTranscriptForgeryWord) (queried : List (List Bool)) :
     let pkWord := encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
@@ -1412,9 +1502,9 @@ private theorem bbsCredTwoTranscriptUnforgeWin_implies_vectorWin (P : DecodableP
   intro pkWord hwin
   simp only [bbsCredTwoTranscriptUnforgeWin, Bool.and_eq_true, bne_iff_ne] at hwin
   rcases hwin with ⟨⟨⟨hne, hfresh⟩, hv1⟩, hv2⟩
-  obtain ⟨bA1, t1, c1, u1, hmask, hdisc, hcomm1, hc1, hz1, hacc1⟩ :=
+  obtain ⟨bA1, t1, c1, u1, hg₀, hh₀, hh, hpkNe, _, _, hmask, hdisc, hcomm1, hc1, hz1, hacc1⟩ :=
     bbsCredVerifyTranscript_unpack P d r g₀ h₀ h pk _ _ _ _ _ hv1
-  obtain ⟨bA2, t2, c2, u2, -, -, hcomm2, hc2, hz2, hacc2⟩ :=
+  obtain ⟨bA2, t2, c2, u2, _, _, _, _, _, _, _, _, hcomm2, hc2, hz2, hacc2⟩ :=
     bbsCredVerifyTranscript_unpack P d r g₀ h₀ h pk _ _ _ _ _ hv2
   have hcommEq : (⟨bA1, t1⟩ : Commitment _ _) = ⟨bA2, t2⟩ := by
     have hce := hcomm1.symm.trans hcomm2
@@ -1431,29 +1521,33 @@ private theorem bbsCredTwoTranscriptUnforgeWin_implies_vectorWin (P : DecodableP
       encodeCredCommitment P.toPairingGroupFamily d ⟨bA1, t1⟩,
       c1.val, encodeCredResponse D u1, c2.val, encodeCredResponse D u2⟩ :=
     CredTwoTranscriptForgeryWord.ext hmask hdisc hcomm1 hc1 hz1 hc2 hz2
+  let w := SelectiveDisclosure.extract params D (Function.Embedding.refl _)
+    ⟨pk, disclosed⟩ ⟨bA1, t1⟩ c1 u1 c2 u2
   have hextr := bbsCredExtractWord_encode P.toPairingGroupFamily d r g₀ h₀ h pk D disclosed
     ⟨bA1, t1⟩ hcne u1 u2
+  dsimp only at hextr
   rw [← hforgEq] at hextr
   dsimp only
   rw [hextr]
   dsimp only
-  let w := SelectiveDisclosure.extract params D (Function.Embedding.refl _)
-    ⟨pk, disclosed⟩ ⟨bA1, t1⟩ c1 u1 c2 u2
   have hisM : isMsgVector (P.G₀.order d) r (encodeMsgVector w.messages) = true := by
-    rw [isMsgVector_eq_isSome_decodeMsgVector, decodeMsgVector_encode]; rfl
+    rw [isMsgVector_eq_isSome_decodeMsgVector, decodeMsgVector_encode]
+    rfl
   have hnotC : queried.contains (encodeMsgVector w.messages) = false :=
     fresh_not_contains_extracted D disclosed w.messages hrel.2 queried
       (hmask ▸ hdisc ▸ hfresh)
   have hvecV : bbsVectorVerify P d r pkWord (encodeMsgVector w.messages)
       (encSigPayloadWord ⟨P.G₀.encode d w.sig.A, w.sig.e.val, w.sig.s.val⟩) = true :=
-    (bbsVectorVerify_encode_iff P d r g₀ h₀ h pk w.messages w.sig).mpr hrel.1
+    (bbsVectorVerify_encode_iff P d r g₀ h₀ h pk w.messages w.sig).mpr
+      ⟨hg₀, hh₀, hh, hpkNe, hrel.1⟩
   dsimp only [w, params] at hisM hnotC hvecV
   simp only [hisM, hnotC, hvecV, Bool.not_false, Bool.and_self]
 
 /-- **Concrete fixed-group two-transcript reduction bound**: the probability that `adversary` wins
-`bbsCredTwoTranscriptUnforgeFixed` is bounded above by the probability that
-`bbsCredForgerToVectorForger` wins `bbsVectorEufCmaFixed`. -/
-theorem bbsCredTwoTranscriptUnforgeFixed_mass_le (P : DecodablePairingGroupFamily)
+`bbsCredTwoTranscriptUnforgeFixed` (covering both non-identity `A ≠ 0` and Pedersen-relation
+`A = 0` extractions) is bounded above by the probability that `bbsCredForgerToVectorForger` wins
+`bbsVectorEufCmaFixed`. -/
+theorem bbsCredTwoTranscriptUnforgeFixed_mass_le (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (adversary : CredTwoTranscriptForger) (n : ℕ) :
     (bbsCredTwoTranscriptUnforgeFixed P d r adversary n) true ≤
       (bbsVectorEufCmaFixed P d r
@@ -1476,7 +1570,7 @@ theorem bbsCredTwoTranscriptUnforgeFixed_mass_le (P : DecodablePairingGroupFamil
 any adaptive two-transcript credential forger `adversary`, the winning mass in
 `bbsCredTwoTranscriptUnforgeGame` is at most the winning mass of
 `bbsCredForgerToVectorForger P.toPairingGroupFamily r adversary` in `bbsVectorEufCmaGame`. -/
-theorem bbsCredTwoTranscriptUnforge_mass_le (P : DecodablePairingGroupFamily)
+theorem bbsCredTwoTranscriptUnforge_mass_le (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (adversary : CredTwoTranscriptForger) (n : ℕ) :
     (bbsCredTwoTranscriptUnforgeGame P setup r adversary n) true ≤
       (bbsVectorEufCmaGame P setup r
@@ -1494,7 +1588,7 @@ credential forger `adversary` receiving `(d, pkWord)` and querying the credentia
 over `(ZMod (P.G₀.order d)) ^ r`, for any setup distribution `setup` with polynomially bounded
 group descriptions, the probability of outputting a fresh two-transcript selective-disclosure
 forgery on a common commitment is negligible. -/
-theorem bbsCredTwoTranscriptUnforge_of_qsdhHard (P : DecodablePairingGroupFamily)
+theorem bbsCredTwoTranscriptUnforge_of_qsdhHard (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
     (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
       ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
@@ -1514,7 +1608,7 @@ theorem bbsCredTwoTranscriptUnforge_of_qsdhHard (P : DecodablePairingGroupFamily
 
 /-- Pairing-dropped variant of `bbsCredTwoTranscriptUnforgeWin`: retains every structural,
 canonicality, distinct-challenge, and freshness check while omitting `bbsCredPairingCheck`. -/
-@[expose] def bbsCredTwoTranscriptUnforgeNoPairingWin (P : DecodablePairingGroupFamily)
+@[expose] def bbsCredTwoTranscriptUnforgeNoPairingWin (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (pkWord : List Bool) (forg : CredTwoTranscriptForgeryWord)
     (queried : List (List Bool)) : Bool :=
   (forg.c₁Nat != forg.c₂Nat) &&
@@ -1526,26 +1620,27 @@ canonicality, distinct-challenge, and freshness check while omitting `bbsCredPai
 
 /-- Fixed-group two-transcript credential unforgeability game with `bbsCredPairingCheck` dropped. -/
 @[expose] noncomputable def bbsCredTwoTranscriptUnforgeNoPairingFixed
-    (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (adversary : CredTwoTranscriptForger) (n : ℕ) : Game :=
-  (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
-    (ProbOracleComp.runWith
-      (fun req queried => ProbComp.eval
-        (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
-          (bbsVectorSign P n d r) skWord req queried))
-      (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun (forg, queried) =>
-      bbsCredTwoTranscriptUnforgeNoPairingWin P d r pkWord forg queried
+  (ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).bind
+    fun (pkWord, skWord) =>
+      (ProbOracleComp.runWith
+        (fun req queried => ProbComp.eval
+          (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+            (bbsVectorSign P.toDecodablePairingGroupFamily n d r) skWord req queried))
+        (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun (forg, queried) =>
+        bbsCredTwoTranscriptUnforgeNoPairingWin P d r pkWord forg queried
 
 /-- Setup-randomized two-transcript credential unforgeability game with `bbsCredPairingCheck`
 dropped. -/
 @[expose] noncomputable def bbsCredTwoTranscriptUnforgeNoPairingGame
-    (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
+    (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
     (adversary : CredTwoTranscriptForger) (n : ℕ) : Game :=
   (setup n).bind fun d => bbsCredTwoTranscriptUnforgeNoPairingFixed P d r adversary n
 
 /-- Zero-query uniform strict oracle-PPT two-transcript forger against
 `bbsCredTwoTranscriptUnforgeNoPairingGame`: reads `g₀Word` from `pkWord` and emits two well-formed
-transcripts with challenges `0 ≠ 1` and empty disclosed mask `D = ∅`. -/
+transcripts with nonzero challenges `1 ≠ 2` and empty disclosed mask `D = ∅`. -/
 @[expose] def bbsCredNoPairingForger (r : ℕ) : CredTwoTranscriptForger := fun _ inp =>
   let aW :=
     match pkPayloadDecoder.decode (dropDelimited inp) with
@@ -1553,7 +1648,7 @@ transcripts with challenges `0 ≠ 1` and empty disclosed mask `D = ∅`. -/
     | some pk => pk.triple.g₀Word
   let zeros := List.replicate r 0
   let resp : CredResponseWord := ⟨0, 0, 0, zeros⟩
-  pure ⟨List.replicate r false, zeros, ⟨aW, []⟩, 0, resp, 1, resp⟩
+  pure ⟨List.replicate r false, zeros, ⟨aW, []⟩, 1, resp, 2, resp⟩
 
 /-- `bbsCredNoPairingForger` is uniformly strict oracle PPT. -/
 theorem isOraclePPT_bbsCredNoPairingForger (r : ℕ) :
@@ -1566,7 +1661,7 @@ theorem isOraclePPT_bbsCredNoPairingForger (r : ℕ) :
           | some pk => pk.triple.g₀Word
         let zeros := List.replicate r 0
         let resp : CredResponseWord := ⟨0, 0, 0, zeros⟩
-        CredTwoTranscriptForgeryWord.mk (List.replicate r false) zeros ⟨aW, []⟩ 0 resp 1 resp)
+        CredTwoTranscriptForgeryWord.mk (List.replicate r false) zeros ⟨aW, []⟩ 1 resp 2 resp)
       (encProd encUnary encBits) encCredTwoTranscriptForgeryWord := by
     have _ := Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
     have _ := pkPayloadDecoder.computable
@@ -1579,44 +1674,69 @@ private theorem maskedZeroCheck_replicate_zero (wantTrue : Bool) :
   | k + 1 => by
     simp [maskedZeroCheck, List.replicate_succ, maskedZeroCheck_replicate_zero wantTrue k]
 
-/-- **Checked forgery attack (`adv = 1`)**: when `bbsCredPairingCheck` is dropped,
-`bbsCredNoPairingForger r` wins `bbsCredTwoTranscriptUnforgeNoPairingGame` with exact probability
-`1`. -/
+/-- **Checked forgery attack (`adv = 1`)**: when `bbsCredPairingCheck` is dropped on any odd-prime
+group setup (`2 < P.G₀.order d`, so the nonzero challenge space `{1, ..., q - 1}` contains at
+least two distinct challenges), `bbsCredNoPairingForger r` wins
+`bbsCredTwoTranscriptUnforgeNoPairingGame` with exact probability `1`. -/
 theorem succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one
-    (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r n : ℕ) :
+    (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r n : ℕ)
+    (hodd : ∀ d ∈ (setup n).support, 2 < P.G₀.order d) :
     Game.succProbability
         (bbsCredTwoTranscriptUnforgeNoPairingGame P setup r (bbsCredNoPairingForger r) n) = 1 := by
   have hpure : bbsCredTwoTranscriptUnforgeNoPairingGame P setup r (bbsCredNoPairingForger r) n =
       PMF.pure true := by
-    refine PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
-    have hqPos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
-    have h1lt : 1 < P.G₀.order d := (P.G₀.prime_order d).one_lt
+    refine PMF.bind_eq_pure_of_forall_mem_support fun d hd => ?_
+    have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    have h2lt : 2 < P.G₀.order d := hodd d hd
+    have hqPos : 0 < P.G₀.order d := hprime.elim.pos
+    have h1lt : 1 < P.G₀.order d := hprime.elim.one_lt
     dsimp only [bbsCredTwoTranscriptUnforgeNoPairingFixed]
     rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun zs _ => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun zs hzs => ?_
+    rw [PMF.mem_support_piFin_iff] at hzs
+    have hnz : ∀ k : Fin (r + 3), (zs k : ZMod (P.G₀.order d)) ≠ 0 := fun k =>
+      P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d (hzs k)
+    have hsmul₀ : ∀ {c : ZMod (P.G₀.order d)}, c ≠ 0 → c • P.G₀.generator d ≠ 0 := fun hc h0 =>
+      hc (P.G₀.smul_generator_injective d (by simpa only [zero_smul] using h0))
     have his : ∀ x : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d x) = true :=
       fun x => P.toDecodableG₀.isElem_encode d x
-    have hallH : (List.ofFn fun i : Fin r =>
-        P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) •
-          P.G₀.generator d)).all (fun w => P.isElem₀ (d, w)) = true := by
-      simp only [List.all_eq_true, List.mem_ofFn]
-      rintro _ ⟨i, rfl⟩
-      exact his _
-    have hallZ : (List.replicate r 0).all (· < P.G₀.order d) = true := by
-      simp [hqPos]
+    have hpk0 : (zs 2 : ZMod (P.G₀.order d)) • P.G₁.generator d ≠ 0 := fun h =>
+      (hnz 2) (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h))
+    have his₁ : P.isElem₁ (d,
+        P.G₁.encode d ((zs 2 : ZMod (P.G₀.order d)) • P.G₁.generator d)) = true :=
+      P.G₁Dec.isElem_encode d _
+    have hallH :
+        ((List.ofFn fun i : Fin r =>
+          P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) •
+            P.G₀.generator d)).all
+          (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = true := by
+      have h1 :
+          ((List.ofFn fun i : Fin r =>
+            P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) •
+              P.G₀.generator d)).all
+            (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) =
+          decide (∀ i : Fin r,
+            (zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0) :=
+        P.toDecodableG₀.list_ofFn_isNonzeroElem_all d _
+      exact h1.trans (decide_eq_true fun i => hsmul₀ (hnz ⟨i.val + 3, by omega⟩))
+    have hallZ : (List.replicate r 0).all (· < P.G₀.order d) = true := by simp [hqPos]
     simp only [Function.comp_def, bbsCredNoPairingForger, dropDelimited_encProd_encBits,
       pkPayloadDecoder.decode_enc, ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind,
       bbsCredTwoTranscriptUnforgeNoPairingWin, bbsCredFresh, bbsCredTranscriptWellFormed,
-      List.all_nil, his, List.length_ofFn, beq_self_eq_true, hallH, List.length_replicate, hallZ,
-      maskedZeroCheck_replicate_zero, hqPos, h1lt, decide_true, Bool.true_and]
+      List.all_nil, his, his₁, P.G₀.bne_encode_zero,
+      P.G₁.toFamily.bne_encode_zero, decide_eq_true (hsmul₀ (hnz 0)),
+      decide_eq_true (hsmul₀ (hnz 1)), decide_eq_true hpk0, List.length_ofFn, beq_self_eq_true,
+      hallH, List.length_replicate, hallZ, maskedZeroCheck_replicate_zero, hqPos, h1lt, h2lt,
+      Nat.zero_lt_succ, decide_true, Bool.and_true]
     rfl
   simp [hpure, Game.succProbability]
 
-/-- Pairing-check necessity refutation: `bbsCredTwoTranscriptUnforgeNoPairingGame` cannot be
-asymptotically unforgeable against uniform strict oracle-PPT two-transcript credential forgers,
-witnessed by `bbsCredNoPairingForger r`. -/
-theorem not_bbsCredTwoTranscriptUnforgeNoPairing_negligible (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) :
+/-- Pairing-check necessity refutation: on any odd-prime group setup (`2 < P.G₀.order d`),
+`bbsCredTwoTranscriptUnforgeNoPairingGame` cannot be asymptotically unforgeable against uniform
+strict oracle-PPT two-transcript credential forgers, witnessed by `bbsCredNoPairingForger r`. -/
+theorem not_bbsCredTwoTranscriptUnforgeNoPairing_negligible (P : BiDecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
+    (hodd : ∀ n, ∀ d ∈ (setup n).support, 2 < P.G₀.order d) :
     ¬ ∀ adversary : CredTwoTranscriptForger,
       IsOraclePPT encCredTwoTranscriptForgeryWord adversary →
       Negligible fun n =>
@@ -1626,6 +1746,255 @@ theorem not_bbsCredTwoTranscriptUnforgeNoPairing_negligible (P : DecodablePairin
   have hneg := hunf (bbsCredNoPairingForger r) (isOraclePPT_bbsCredNoPairingForger r)
   exact not_negligible_const (c := 1) one_ne_zero <|
     hneg.congr fun n =>
-      succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one P setup r n
+      succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one P setup r n (hodd n)
+
+-- Positive witness 1: every honest two-transcript presentation of a valid signature (whether
+-- `w.sig.A ≠ 0` or `w.sig.A = 0`) under non-identity `(g₀, h₀, h, pk)` with non-identity
+-- `blindedA` and distinct nonzero challenges `c₁ ≠ 0`, `c₂ ≠ 0`, `c₁ ≠ c₂` verifies, wins on empty
+-- query history, and extracts the exact canonical `(msgWord, sigWord)` pair.
+private example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
+    (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0) (hpk : pk ≠ 0)
+    (D : Finset (Fin r)) (disclosed : ↥D → ZMod (P.G₀.order d))
+    (w : Witness (P.G₀.Carrier d) (P.G₀.order d) r)
+    (hrel : Rel (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) D w ⟨pk, disclosed⟩)
+    (r₂ : ZMod (P.G₀.order d)) (hbA : w.sig.A + r₂ • h₀ ≠ 0)
+    (ρ : Response (P.G₀.order d) D) {c₁ c₂ : ZMod (P.G₀.order d)}
+    (hc₁ : c₁ ≠ 0) (hc₂ : c₂ ≠ 0) (hc : c₁ ≠ c₂) :
+    let params := toBBSParams P.toPairingGroupFamily d r g₀ h₀ h
+    let pkWord := encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+      List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
+    let comm : Commitment (P.G₀.Carrier d) (P.GT.Carrier d) :=
+      ⟨w.sig.A + r₂ • h₀, linearMap params pk D (w.sig.A + r₂ • h₀) ρ⟩
+    let u₁ := ρ + c₁ • witnessToResponse D w r₂
+    let u₂ := ρ + c₂ • witnessToResponse D w r₂
+    let forg : CredTwoTranscriptForgeryWord :=
+      ⟨finsetToMask D, encodeDisclosedNats D disclosed,
+       encodeCredCommitment P.toPairingGroupFamily d comm,
+       c₁.val, encodeCredResponse D u₁, c₂.val, encodeCredResponse D u₂⟩
+    bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+        forg.comm forg.c₁Nat forg.z₁ = true ∧
+      bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+        forg.comm forg.c₂Nat forg.z₂ = true ∧
+      bbsCredTwoTranscriptUnforgeWin P d r pkWord forg [] = true ∧
+      bbsCredExtractWord P.toPairingGroupFamily d r pkWord forg =
+        (encodeMsgVector w.messages,
+          encSigPayloadWord ⟨P.G₀.encode d w.sig.A, w.sig.e.val, w.sig.s.val⟩) := by
+  intro params pkWord comm u₁ u₂ forg
+  have hmsg : assembleMsg D disclosed (fun i : ↥Dᶜ => w.messages i.val) = w.messages :=
+    funext fun i => by
+      by_cases hi : i ∈ D
+      · rw [assembleMsg_of_mem hi]
+        exact (hrel.2 ⟨i, hi⟩).symm
+      · rw [assembleMsg_of_not_mem hi]
+  have hacc : ∀ c : ZMod (P.G₀.order d),
+      (sigmaProtocol params D (Function.Embedding.refl _)).Accepts
+        ⟨pk, disclosed⟩ comm c (ρ + c • witnessToResponse D w r₂) := fun c => by
+    rw [sigmaProtocol_accepts_iff, Function.Embedding.refl_apply, map_add, map_smul]
+    dsimp only [comm]
+    refine congrArg (_ + c • ·) ((linearMap_eq_target_iff params D ⟨pk, disclosed⟩
+      (w.sig.A + r₂ • h₀) (witnessToResponse D w r₂)).mpr ?_)
+    simpa only [witnessToResponse, params, toBBSParams, add_sub_cancel_right, hmsg] using hrel.1
+  have hv₁ : bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+      forg.comm forg.c₁Nat forg.z₁ = true :=
+    (bbsCredVerifyTranscript_encode_iff P d r g₀ h₀ h pk D disclosed comm c₁ u₁).mpr
+      ⟨hg₀, hh₀, hh, hpk, hbA, hc₁, hacc c₁⟩
+  have hv₂ : bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+      forg.comm forg.c₂Nat forg.z₂ = true :=
+    (bbsCredVerifyTranscript_encode_iff P d r g₀ h₀ h pk D disclosed comm c₂ u₂).mpr
+      ⟨hg₀, hh₀, hh, hpk, hbA, hc₂, hacc c₂⟩
+  have hwEq : SelectiveDisclosure.extract params D (Function.Embedding.refl _)
+      ⟨pk, disclosed⟩ comm c₁ u₁ c₂ u₂ = w := by
+    have hlin : SigmaProtocol.linearExtract (Function.Embedding.refl _) comm.blindedA comm.comm
+        c₁ u₁ c₂ u₂ = witnessToResponse D w r₂ := by
+      simp only [SigmaProtocol.linearExtract, u₁, u₂, Function.Embedding.refl_apply,
+        add_sub_add_left_eq_sub, ← sub_smul, inv_smul_smul₀ (sub_ne_zero.mpr hc)]
+    dsimp only [SelectiveDisclosure.extract]
+    rw [hlin]
+    simp only [comm, params, toBBSParams, witnessToResponse, add_sub_cancel_right, hmsg]
+  have hextr := bbsCredExtractWord_encode P.toPairingGroupFamily d r g₀ h₀ h pk D disclosed comm
+    hc u₁ u₂
+  dsimp only at hextr
+  rw [hwEq] at hextr
+  have hcValNe : (c₁.val != c₂.val) = true :=
+    bne_iff_ne.mpr fun hEq => hc (ZMod.val_injective _ hEq)
+  exact ⟨hv₁, hv₂, by simp [bbsCredTwoTranscriptUnforgeWin, bbsCredFresh, forg, hcValNe,
+    hv₁, hv₂], hextr⟩
+
+-- Positive witness 2 (Pedersen-relation `A = 0` branch): for every honest non-identity key on an
+-- odd-prime group (`2 < q`) and every message vector `m`, there exists `s` with
+-- `msgCommit params s m = 0`; setting `A = 0`, `r₂ = 1`, `blindedA = h₀ ≠ 0`, `ρ = 0`, `c₁ = 1`,
+-- `c₂ = 2` yields two transcripts passing `bbsCredVerifyTranscript = true`, winning
+-- `bbsCredTwoTranscriptUnforgeWin = true`, and extracting a valid `A = 0` vector forgery passing
+-- `bbsVectorVerify = true`.
+private example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (hodd : 2 < P.G₀.order d) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
+    (pk : P.G₁.Carrier d) (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0) (hpk : pk ≠ 0)
+    (D : Finset (Fin r)) (m : Fin r → ZMod (P.G₀.order d)) (e : ZMod (P.G₀.order d)) :
+    let params := toBBSParams P.toPairingGroupFamily d r g₀ h₀ h
+    let pkWord := encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+      List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
+    let disclosed : ↥D → ZMod (P.G₀.order d) := fun i => m i.val
+    ∃ s : ZMod (P.G₀.order d),
+      let wZeroA : Witness (P.G₀.Carrier d) (P.G₀.order d) r := ⟨⟨0, e, s⟩, m⟩
+      let comm : Commitment (P.G₀.Carrier d) (P.GT.Carrier d) := ⟨h₀, 0⟩
+      let u₁ := (1 : ZMod (P.G₀.order d)) • witnessToResponse D wZeroA 1
+      let u₂ := (2 : ZMod (P.G₀.order d)) • witnessToResponse D wZeroA 1
+      let forg : CredTwoTranscriptForgeryWord :=
+        ⟨finsetToMask D, encodeDisclosedNats D disclosed,
+         encodeCredCommitment P.toPairingGroupFamily d comm,
+         (1 : ZMod (P.G₀.order d)).val, encodeCredResponse D u₁,
+         (2 : ZMod (P.G₀.order d)).val, encodeCredResponse D u₂⟩
+      msgCommit params s m = 0 ∧
+        bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+          forg.comm forg.c₁Nat forg.z₁ = true ∧
+        bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+          forg.comm forg.c₂Nat forg.z₂ = true ∧
+        bbsCredTwoTranscriptUnforgeWin P d r pkWord forg [] = true ∧
+        bbsCredExtractWord P.toPairingGroupFamily d r pkWord forg =
+          (encodeMsgVector m, encSigPayloadWord ⟨P.G₀.encode d 0, e.val, s.val⟩) ∧
+        bbsVectorVerify P d r pkWord
+          (bbsCredExtractWord P.toPairingGroupFamily d r pkWord forg).1
+          (bbsCredExtractWord P.toPairingGroupFamily d r pkWord forg).2 = true := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro params pkWord disclosed
+  obtain ⟨a, ha⟩ := P.G₀.smul_generator_surjective d (g₀ + ∑ i : Fin r, m i • h i)
+  obtain ⟨b, hb⟩ := P.G₀.smul_generator_surjective d h₀
+  have hb0 : b ≠ 0 := fun h0 => hh₀ (by simpa [h0] using hb.symm)
+  refine ⟨-a * b⁻¹, ?_⟩
+  intro wZeroA comm u₁ u₂ forg
+  have hmc : msgCommit params (-a * b⁻¹) m = 0 := by
+    have hsum : g₀ + (-a * b⁻¹) • h₀ + ∑ i : Fin r, m i • h i =
+        (a + (-a * b⁻¹) * b) • P.G₀.generator d := by
+      rw [add_right_comm, ← ha, ← hb, smul_smul, ← add_smul]
+    dsimp only [msgCommit, params, toBBSParams]
+    rw [hsum, inv_mul_cancel_right₀ hb0, add_neg_cancel, zero_smul]
+  have hmsg : assembleMsg D disclosed (fun i : ↥Dᶜ => m i.val) = m :=
+    funext fun i => by by_cases hi : i ∈ D <;> simp [disclosed, hi]
+  have hrel : Rel params D wZeroA ⟨pk, disclosed⟩ := by
+    refine ⟨?_, fun _ => rfl⟩
+    dsimp only [Verify, wZeroA]
+    rw [hmc]
+    simp
+  have h2ne0 : (2 : ZMod (P.G₀.order d)) ≠ 0 := fun h2 => by
+    have hv : (2 : ZMod (P.G₀.order d)).val = 0 := by rw [h2, ZMod.val_zero]
+    rw [show (2 : ZMod (P.G₀.order d)).val = 2 from ZMod.val_natCast_of_lt hodd] at hv
+    omega
+  have h12 : (1 : ZMod (P.G₀.order d)) ≠ 2 := fun hEq => one_ne_zero (by linear_combination -hEq)
+  have hacc : ∀ c : ZMod (P.G₀.order d),
+      (sigmaProtocol params D (Function.Embedding.refl _)).Accepts
+        ⟨pk, disclosed⟩ comm c (c • witnessToResponse D wZeroA 1) := fun c => by
+    rw [sigmaProtocol_accepts_iff, Function.Embedding.refl_apply]
+    dsimp only [comm]
+    rw [zero_add, map_smul]
+    refine congrArg (c • ·) ((linearMap_eq_target_iff params D ⟨pk, disclosed⟩ h₀ _).mpr ?_)
+    simpa [witnessToResponse, wZeroA, params, toBBSParams, hmsg] using hrel.1
+  have hv₁ : bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+      forg.comm forg.c₁Nat forg.z₁ = true :=
+    (bbsCredVerifyTranscript_encode_iff P d r g₀ h₀ h pk D disclosed comm 1 u₁).mpr
+      ⟨hg₀, hh₀, hh, hpk, hh₀, one_ne_zero, hacc 1⟩
+  have hv₂ : bbsCredVerifyTranscript P d r pkWord forg.mask forg.disclosedNats
+      forg.comm forg.c₂Nat forg.z₂ = true :=
+    (bbsCredVerifyTranscript_encode_iff P d r g₀ h₀ h pk D disclosed comm 2 u₂).mpr
+      ⟨hg₀, hh₀, hh, hpk, hh₀, h2ne0, hacc 2⟩
+  have hcValNe : ((1 : ZMod (P.G₀.order d)).val != (2 : ZMod (P.G₀.order d)).val) = true :=
+    bne_iff_ne.mpr fun hEq => h12 (ZMod.val_injective _ hEq)
+  have hextr : bbsCredExtractWord P.toPairingGroupFamily d r pkWord forg =
+      (encodeMsgVector m, encSigPayloadWord ⟨P.G₀.encode d 0, e.val, (-a * b⁻¹).val⟩) := by
+    have hlin : SigmaProtocol.linearExtract (Function.Embedding.refl _) comm.blindedA comm.comm
+        (1 : ZMod (P.G₀.order d)) u₁ (2 : ZMod (P.G₀.order d)) u₂ =
+        witnessToResponse D wZeroA 1 := by
+      simp only [SigmaProtocol.linearExtract, u₁, u₂, Function.Embedding.refl_apply, ← sub_smul,
+        inv_smul_smul₀ (sub_ne_zero.mpr h12)]
+    have he := bbsCredExtractWord_encode P.toPairingGroupFamily d r g₀ h₀ h pk D disclosed
+      comm h12 u₁ u₂
+    simpa only [SelectiveDisclosure.extract, hlin, comm, witnessToResponse, wZeroA, params,
+      toBBSParams, one_smul, sub_self, one_mul, add_sub_cancel_right, hmsg] using he
+  have hvecV : bbsVectorVerify P d r pkWord (encodeMsgVector m)
+      (encSigPayloadWord ⟨P.G₀.encode d 0, e.val, (-a * b⁻¹).val⟩) = true :=
+    (bbsVectorVerify_encode_iff P d r g₀ h₀ h pk m ⟨0, e, -a * b⁻¹⟩).mpr
+      ⟨hg₀, hh₀, hh, hpk, hrel.1⟩
+  exact ⟨hmc, hv₁, hv₂, by simp [bbsCredTwoTranscriptUnforgeWin, bbsCredFresh, hv₁, hv₂, forg,
+    hcValNe], hextr, hextr ▸ hvecV⟩
+
+-- Negative boundary witnesses:
+-- (1) any identity `G₀` base (`g₀ = 0`, `h₀ = 0`, or `h i = 0`), identity `pk = 0`, identity
+--     `comm.blindedA = 0`, or zero challenge `cNat = 0` is rejected by
+--     `bbsCredTranscriptWellFormed` and `bbsCredVerifyTranscript`;
+-- (2) equal challenges (`c₁ = c₂`) are rejected by `bbsCredTwoTranscriptUnforgeWin` and by
+--     `bbsCredExtractWord` (`= ([], [])`);
+-- (3) any `A = 0` pair whose extracted `(s, m)` does not satisfy `msgCommit params s m = 0`
+--     fails `bbsCredTwoTranscriptUnforgeWin`.
+private example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
+    (mask : List Bool) (disclosedNats : List ℕ) (comm : CredCommitmentWord) (cNat : ℕ)
+    (z : CredResponseWord) (queried : List (List Bool))
+    (D : Finset (Fin r)) (disclosed : ↥D → ZMod (P.G₀.order d))
+    (t : P.GT.Carrier d) (r₂ : ZMod (P.G₀.order d))
+    {c₁ c₂ : ZMod (P.G₀.order d)} (hc : c₁ ≠ c₂) (ρ : Response (P.G₀.order d) D)
+    (e s : ZMod (P.G₀.order d)) (m : Fin r → ZMod (P.G₀.order d))
+    (hbadMc : msgCommit (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) s m ≠ 0) :
+    let pkWord := encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+      List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
+    let wZeroA : Witness (P.G₀.Carrier d) (P.G₀.order d) r := ⟨⟨0, e, s⟩, m⟩
+    let commZeroA : Commitment (P.G₀.Carrier d) (P.GT.Carrier d) := ⟨r₂ • h₀, t⟩
+    let u₁ := ρ + c₁ • witnessToResponse D wZeroA r₂
+    let u₂ := ρ + c₂ • witnessToResponse D wZeroA r₂
+    let forgEqC : CredTwoTranscriptForgeryWord :=
+      ⟨finsetToMask D, encodeDisclosedNats D disclosed,
+       encodeCredCommitment P.toPairingGroupFamily d commZeroA,
+       c₁.val, encodeCredResponse D u₁, c₁.val, encodeCredResponse D u₂⟩
+    let forgBadZeroA : CredTwoTranscriptForgeryWord :=
+      ⟨finsetToMask D, encodeDisclosedNats D (fun i => m i.val),
+       encodeCredCommitment P.toPairingGroupFamily d commZeroA,
+       c₁.val, encodeCredResponse D u₁, c₂.val, encodeCredResponse D u₂⟩
+    ((g₀ = 0 ∨ h₀ = 0 ∨ (∃ i, h i = 0) ∨ pk = 0 ∨
+        comm.blindedAWord = P.G₀.encode d 0 ∨ cNat = 0) →
+      bbsCredTranscriptWellFormed P d r pkWord mask disclosedNats comm cNat z = false ∧
+        bbsCredVerifyTranscript P d r pkWord mask disclosedNats comm cNat z = false) ∧
+    bbsCredTwoTranscriptUnforgeWin P d r pkWord forgEqC queried = false ∧
+    bbsCredExtractWord P.toPairingGroupFamily d r pkWord forgEqC = ([], []) ∧
+    bbsCredTwoTranscriptUnforgeWin P d r pkWord forgBadZeroA queried = false := by
+  intro pkWord wZeroA commZeroA u₁ u₂ forgEqC forgBadZeroA
+  have hwfFalse : (g₀ = 0 ∨ h₀ = 0 ∨ (∃ i, h i = 0) ∨ pk = 0 ∨
+      comm.blindedAWord = P.G₀.encode d 0 ∨ cNat = 0) →
+      bbsCredTranscriptWellFormed P d r pkWord mask disclosedNats comm cNat z = false :=
+    fun hbad => Bool.eq_false_iff.mpr fun htrue => by
+      obtain ⟨bA, c, _, hg₀, hh₀, hh, hpk, hbA, hcNe, _, _, haW, hcVal, _⟩ :=
+        unpack_wellFormed_fields P d r g₀ h₀ h pk mask disclosedNats comm cNat z htrue
+      rcases hbad with rfl | rfl | ⟨i, hi⟩ | rfl | ha0 | rfl
+      · exact hg₀ rfl
+      · exact hh₀ rfl
+      · exact hh i hi
+      · exact hpk rfl
+      · exact hbA (P.G₀.encode_injective d (haW.symm.trans ha0))
+      · exact hcNe ((ZMod.val_eq_zero c).mp hcVal.symm)
+  have hbadWin : bbsCredTwoTranscriptUnforgeWin P d r pkWord forgBadZeroA queried = false :=
+    Bool.eq_false_iff.mpr fun htrue => by
+      simp only [bbsCredTwoTranscriptUnforgeWin, Bool.and_eq_true] at htrue
+      have hacc1 := ((bbsCredVerifyTranscript_encode_iff P d r g₀ h₀ h pk D (fun i => m i.val)
+        commZeroA c₁ u₁).mp htrue.1.2).2.2.2.2.2.2
+      have hacc2 := ((bbsCredVerifyTranscript_encode_iff P d r g₀ h₀ h pk D (fun i => m i.val)
+        commZeroA c₂ u₂).mp htrue.2).2.2.2.2.2.2
+      have hrel := (sigmaProtocol_specialSoundness
+        (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) D (Function.Embedding.refl _)
+        ⟨pk, fun i => m i.val⟩ commZeroA c₁ u₁ c₂ u₂ hc hacc1 hacc2).1
+      have hlin : SigmaProtocol.linearExtract (Function.Embedding.refl _) commZeroA.blindedA
+          commZeroA.comm c₁ u₁ c₂ u₂ = witnessToResponse D wZeroA r₂ := by
+        simp only [SigmaProtocol.linearExtract, u₁, u₂, Function.Embedding.refl_apply,
+          add_sub_add_left_eq_sub, ← sub_smul, inv_smul_smul₀ (sub_ne_zero.mpr hc)]
+      have hmsg : assembleMsg D (fun i => m i.val) (fun i : ↥Dᶜ => m i.val) = m :=
+        funext fun i => by by_cases hi : i ∈ D <;> simp [hi]
+      simp only [SelectiveDisclosure.extract, hlin, commZeroA, witnessToResponse, wZeroA,
+        toBBSParams, sub_self, add_sub_cancel_right, hmsg, Verify, map_zero,
+        LinearMap.zero_apply] at hrel
+      exact hbadMc (P.pair_right_generator_injective d (by simpa [toBBSParams] using hrel.symm))
+  exact ⟨fun hbad => ⟨hwfFalse hbad, by simp [bbsCredVerifyTranscript, hwfFalse hbad]⟩,
+    by simp [bbsCredTwoTranscriptUnforgeWin, forgEqC],
+    by
+      dsimp only [bbsCredExtractWord, bbsCredExtractBody, pkWord, forgEqC]
+      rw [pkPayloadDecoder.decode_enc]
+      simp,
+    hbadWin⟩
 
 end Cslib.Crypto.BBSPlusSig

@@ -183,9 +183,7 @@ private theorem card_filter_not_cnf_div_card_le_of_ne_one {n k s t : ℕ} (hk : 
     (((n - t : ℕ) : ℝ) * k ^ 10 / n) ^ ((s : ℝ) / 2) := by
   obtain ⟨F₀, hk₀, hF₀⟩ := hf
   set F := F₀.clean
-  have hkF : ∀ T ∈ F, T.length ≤ k := fun T hT =>
-    let ⟨T₀, h₀, h⟩ := List.mem_map.1 hT
-    h ▸ (List.dedup_sublist T₀).length_le.trans (hk₀ T₀ (List.mem_filter.1 h₀).1)
+  have hkF : ∀ T ∈ F, T.length ≤ k := DNF.length_le_of_mem_clean hk₀
   have hnd : ∀ T ∈ F, (T.map Prod.fst).Nodup := fun _ => DNF.nodup_map_fst_of_mem_clean
   set u := n - t
   set W := PartialAssignment.withFree (Fin n) u

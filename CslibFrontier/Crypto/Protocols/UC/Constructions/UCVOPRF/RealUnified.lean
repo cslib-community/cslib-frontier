@@ -50,8 +50,10 @@ bounds are proved in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Se
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Theorem 4.7 (`IdenticalUntilBad`), Section 11.6.3, and Section 19.5.2 (locator not verified):
-  background for the until-bad difference framework (no cited theorem is claimed).
+  Section 4.4.3, Theorem 4.7 (Difference Lemma / `IdenticalUntilBad`, printed p. 136, PDF p. 152),
+  Section 11.6.3 (printed pp. 454-456, PDF pp. 470-472), and Section 19.5.2 (printed pp. 777-778,
+  PDF pp. 791-792): background for the until-bad difference framework (no cited theorem is
+  claimed).
 * [S. Jarecki, A. Kiayias, H. Krawczyk, *Round-Optimal Password-Protected Secret Sharing and
   T-PAKE in the Password-Only Model*][JareckiKiayiasKrawczyk2014] (locator not verified):
   verifiable `2HashDH` VOPRF background.
@@ -228,7 +230,7 @@ private theorem vRealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamil
       rw [hinv.desc_eq, hkey] at hfn
       simp only [vRealGhostHandler, hfn, vRealGhostNext, PMF.map_bind, PMF.map_comp,
         PMF.bind_bind, Function.comp_def]
-      let upd : ZMod (F.order d) → ZMod (F.order d) → VOPRFUnifiedState F d →
+      let upd : (ZMod (F.order d))ˣ → ZMod (F.order d) → VOPRFUnifiedState F d →
           RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F) × VOPRFUnifiedState F d :=
         fun r cz e' =>
           (.inr (.inl .ack),
@@ -237,19 +239,20 @@ private theorem vRealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamil
               resp := some
                 { evalElem := F.smul (d, (k : ZMod (F.order d)).val, a),
                   proof := { chal := cz.val
-                             resp := dleqRespond F d r cz (k : ZMod (F.order d)) } } })
-      trans (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
+                             resp := dleqRespond F d (r : ZMod (F.order d)) cz
+                               (k : ZMod (F.order d)) } } })
+      trans (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun r =>
         ((vRealUKernel F C d k g).bind fun e =>
           (stepVHChalFn F d (dleqCommitTranscript F d pk a
-              (F.smul (d, (k : ZMod (F.order d)).val, a)) r) e.hChal).map
+              (F.smul (d, (k : ZMod (F.order d)).val, a)) (r : ZMod (F.order d))) e.hChal).map
             fun (cz, hc') => (cz, { e with hChal := hc' })).map fun (cz, e') => upd r cz e'
       · rw [vRealUKernel, PMF.bind_map]
         have hstep : ∀ h1' ∈ (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).support,
             voprfUnifiedNoUsed F outBits κ C d k (.inr (.inr (.inl (.deliverToServer a))))
               (vRealToUnified F C d k g h1') =
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
+            (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun r =>
               (stepVHChalFn F d (dleqCommitTranscript F d pk a
-                  (F.smul (d, (k : ZMod (F.order d)).val, a)) r)
+                  (F.smul (d, (k : ZMod (F.order d)).val, a)) (r : ZMod (F.order d)))
                 (vRealHChalOf F d g.st.2)).map fun (cz, hc') =>
                   upd r cz { vRealToUnified F C d k g h1' with hChal := hc' } := fun h1' hm1 => by
           have hm := hmsgEq h1' hm1

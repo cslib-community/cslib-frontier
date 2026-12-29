@@ -66,19 +66,25 @@ noncomputable def capDescent : PositionDescent (DescentRow P) ℕ :=
 
 variable {read p N ζBits ηBits c margin base low M₀ tokens admits K}
 
+/-- The starts do not change the rows of the descent. -/
+theorem capDescent_row (root : DescentRow P) :
+    (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).row root =
+      (cappedDescent read p N ζBits ηBits c margin base low M₀ tokens admits).row root := by
+  funext rs
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [PositionDescent.row, ih]
+    rfl
+
 /-- The starts do not change the steps of the descent. -/
 private theorem capDescent_stepN (root : DescentRow P) (n : ℕ) (z : ℕ × PositionDescent.Node) :
     ((capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).tour root).stepN n z =
       ((cappedDescent read p N ζBits ηBits c margin base low M₀ tokens admits).tour root).stepN
         n z := by
-  have hrow : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).row root =
-      (cappedDescent read p N ζBits ηBits c margin base low M₀ tokens admits).row root := by
-    funext rs
-    induction rs with
-    | nil => rfl
-    | cons r rs ih =>
-      simp only [PositionDescent.row, ih]
-      rfl
+  have hrow := capDescent_row (read := read) (p := p) (N := N) (ζBits := ζBits) (ηBits := ηBits)
+    (c := c) (margin := margin) (base := base) (low := low) (M₀ := M₀) (tokens := tokens)
+    (admits := admits) (K := K) root
   have hstep : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).step root =
       (cappedDescent read p N ζBits ηBits c margin base low M₀ tokens admits).step root := by
     funext z
@@ -114,8 +120,9 @@ private theorem capDescent_bounded (root : DescentRow P) :
   have hle {rs : List PositionDescent.Record} {w : DescentRow P}
       (hw : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).row root rs =
         some w) : rs.length + w.budget ≤ root.budget :=
-    PositionDescent.length_add_budget_le (fun hl hc =>
-      lt_of_lt_of_le (Nat.lt_add_of_pos_right (DescentRow.slack_pos _ _)) (hB.child_le hl hc)) hw
+    PositionDescent.length_add_budget_le (I := fun _ => True) (fun _ => trivial)
+      (fun _ _ hl hc => lt_of_lt_of_le (Nat.lt_add_of_pos_right (DescentRow.slack_pos _ _))
+        (hB.child_le hl hc)) trivial hw
   refine ⟨fun hw => ?_, fun hw => ?_, fun hw => ?_⟩
   · have := hle hw
     exact Nat.succ_le_succ (Nat.log_mono_right (by omega))

@@ -45,6 +45,8 @@ more than its slack.
 ## Main results
 
 * `PositionDescent.step_cases`: the shapes of the forward steps, for proofs by cases on a step.
+* `PositionDescent.pack_le`: the packed digits of a record of a row are bounded by the term and
+  token counts of its group.
 * `PositionDescent.sound`: the descent is a sound tour
   on legal states, when the inverse routes, tokens and final maps undo the forward ones.
 -/
@@ -447,7 +449,9 @@ private theorem cursor_step (hv : D.Valid root Lb) {x y : σ × Node} (hx : D.No
       exact hv.cursor_post hl' he hp)
     (fun _ _ _ _ _ _ => .rfl) (fun _ _ _ _ _ => .rfl) (fun _ _ _ _ _ _ => .rfl) hx
 
-private theorem pack_le {c : ρ} {r : Record} (h : D.RecordOk c r) :
+/-- The packed digits of a record of a row are at most the pair of the term and token counts of
+its group, plus one. -/
+theorem pack_le {c : ρ} {r : Record} (h : D.RecordOk c r) :
     r.pack ≤ Nat.pair (D.terms c r.code) D.tokens + 1 := by
   have h₁ := Nat.pair_lt_pair_left r.token h.2.1
   have h₂ := Nat.pair_lt_pair_right (D.terms c r.code) h.2.2

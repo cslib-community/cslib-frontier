@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.Ligero.UnindexedLeafIOP
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.GameHop.UntilBad
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum
@@ -58,8 +58,9 @@ An inline private example over `ZMod 11` (`n = 2`, `d = 1`, `t = 1`, `nonceBits 
   masks `m0`; inter-column separation comes solely from uniform nonces and fixed-width length
   separation (`UnindexedLeafCodec.encProdNode_ne`, `UnindexedLeafCodec.pub_len_ne`).
 * **Source correspondence:** original explicit-constant supporting bounds motivated by
-  [BenSassonChiesaSpooner2016], [ChiesaYogev2024], and [AmesHazayIshaiVenkitasubramaniam2017];
-  no internal theorem, lemma, or chapter locators are attributed (locators not verified).
+  [ChiesaYogev2024] (Version 1.2, Sections 18.6 and 26.2, printed pp. 211-217, 297-301 /
+  PDF pp. 227-233, 313-317), [BenSassonChiesaSpooner2016], and
+  [AmesHazayIshaiVenkitasubramaniam2017] (locators not verified for the latter two).
 
 ## Main definitions
 
@@ -90,8 +91,10 @@ An inline private example over `ZMod 11` (`n = 2`, `d = 1`, `t = 1`, `nonceBits 
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016],
   TCC 2016 (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  Version 1.2 (2026-03-25), Chapter 18, Section 18.6 (Lemmas 18.6.1 and 18.6.3, Constructions
+  18.6.4-18.6.5, printed pp. 211-217 / PDF pp. 227-233) and Chapter 26, Section 26.2
+  (Theorem 26.2.1 and Construction 26.2.2, printed pp. 297-301 / PDF pp. 313-317).
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
   Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017 (locator not verified).
 -/
@@ -523,16 +526,17 @@ theorem unindexed_fixed_inj_nonce_eq_overlay [Field F] [DecidableEq F] [Fintype 
   have hkinj := encUnindexedLeaf_injective_of_nonce_inj codec.colEnc (ligeroHonestCol m0 V) hnu
   rw [hinit]
   dsimp only [bcsProveUnindexedExposed, unindexedOverlayAtChal]
-  simp only [Probability.PMF.monad_bind_eq_bind, runWith_bind, runWith_bcs_liftLeft,
-    runWith_pi_query_empty σ n _ hkinj, runWith_bcsFsLoop_presample, runWith_pure, pmf_norm]
-  pmf_swap with chals y
+  simp only [runWith_bind, runWith_bcs_liftLeft, runWith_pi_query_empty σ n _ hkinj,
+    runWith_bcsFsLoop_presample, rhl_inline]
+  rhl_swap right y to_front
+  peel_binds y chals
   have hsum : ∀ (c' ov : Cache MerkleHashSpec)
         (cFS : Cache (BCSFSSpec (ComposedStmt F μ dSc m nLin nQuad w n k α)
           (ComposedChal F m nLin nQuad n rRep t))),
       cacheOverlay (Cache.sum c' cFS) (Cache.sum ov (fun _ => none)) =
         Cache.sum (cacheOverlay c' ov) cFS :=
     fun _ _ _ => funext fun | .inl _ => rfl | .inr _ => rfl
-  simp_rw [hsum]
+  simp only [hsum]
   refine Eq.trans ?_ ((congrArg (PMF.bind · fun pc =>
       (runWith (answer (bcsOracleDist _ _ σ)) (D pc.1)
         (Cache.sum pc.2 (bcsProgramFS x pc.1.roots chals))).map Prod.fst)
@@ -570,12 +574,9 @@ theorem unindexed_overlay_step_closeTo_of_card [Field F] [DecidableEq F] [Fintyp
     (fun _ => BitString nonceBits)).symm
   have hsplit : (PMF.uniformOfFintype _).map eSplit =
       PMF.uniformOfFintype (Fin n → BitString nonceBits) := by relabel_uniform eSplit
-  rw [← hsplit, PMF.bind_map, ← uniformOfFintype_prod, PMF.bind_bind]
-  dsimp only [unindexedOverlayAtChal, unindexedRunFromView, Function.comp_def]
-  simp only [Probability.PMF.monad_bind_eq_bind]
+  simp only [← hsplit, ← uniformOfFintype_prod, unindexedOverlayAtChal, unindexedRunFromView,
+    rhl_inline]
   peel_binds openNu
-  rw [PMF.bind_map]
-  dsimp only [Function.comp_def]
   have ho : ∀ unopNu (s : ↥S), eSplit (openNu, unopNu) s.val = openNu s := fun _ s => by
     simp only [eSplit, Equiv.piEquivPiSubtypeProd_symm_apply, s.property, ↓reduceDIte]
   have hu : ∀ unopNu (u : {i : Fin n // i ∉ S}), eSplit (openNu, unopNu) u.val = unopNu u :=
@@ -589,8 +590,9 @@ theorem unindexed_overlay_step_closeTo_of_card [Field F] [DecidableEq F] [Fintyp
       (fun u => List.ofFn (y u.val)) (hMT pc.1) _
 
 /-- Original explicit-constant reduction from `unindexedProveGame` to the witness-free opened-view
-continuation `unindexedRunFromView` (motivated by [BenSassonChiesaSpooner2016] and
-[ChiesaYogev2024], locators not verified): for every fixed `(V, m0)` (including constant/equal
+continuation `unindexedRunFromView` (motivated by [ChiesaYogev2024], Version 1.2, Sections 18.6
+and 26.2, and [BenSassonChiesaSpooner2016], locator not verified): for every fixed `(V, m0)`
+(including constant/equal
 columns), single-proof length-separated un-indexed `H(nonce || col)` execution from an empty cache
 is within `n.choose 2 / 2 ^ nonceBits + q_MT * n / 2 ^ nonceBits` of `unindexedRunFromView` against
 any `q_MT`-query post-proof-adaptive distinguisher. -/
@@ -624,15 +626,17 @@ theorem unindexed_bcsProve_closeTo_view [Field F] [DecidableEq F] [Fintype F] [N
       ((PMF.uniformOfFintype (Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t)).bind fun chals =>
         unindexedRunFromView codec d x chals (mkUnindexedView x V m0 chals) D)
       (((q_MT * n : ℕ) : ℝ≥0∞) / 2 ^ nonceBits) := by
-    dsimp only [hyb]; rw [PMF.bind_comm]
+    dsimp only [hyb]
+    rhl_swap left chals to_front
     refine CloseTo.bind_right _ fun chals _ => ?_
     simpa only [Nat.sub_zero] using
       unindexed_overlay_step_closeTo_of_card codec d x V m0 chals (Nat.zero_le _) D hMT
   exact h1.trans h2
 
 /-- Generic classical-ROM HVZK lift for un-indexed `H(nonce || col)` BCS proofs (original
-explicit-constant bound, motivated by [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], locators
-not verified; does not construct `simView`, see #643): any `ε_hvzk`-HVZK simulator `simView` for
+explicit-constant bound, motivated by [ChiesaYogev2024], Version 1.2, Sections 18.6 and 26.2, and
+[BenSassonChiesaSpooner2016], locator not verified; does not construct `simView`, see #643): any
+`ε_hvzk`-HVZK simulator `simView` for
 the opened transcript `mkUnindexedView` lifts to a single-proof post-proof-adaptive ROM simulator
 within `n.choose 2 / 2 ^ nonceBits + q_MT * n / 2 ^ nonceBits + ε_hvzk`. -/
 theorem unindexed_bcs_rom_hvzk_lift [Field F] [DecidableEq F] [Fintype F] [NeZero n]
@@ -655,13 +659,8 @@ theorem unindexed_bcs_rom_hvzk_lift [Field F] [DecidableEq F] [Fintype F] [NeZer
     unindexed_bcsProve_closeTo_view codec hnd x vm.1 vm.2 D hMT
   refine h1.trans ?_
   peel_binds chals
-  have hmap : (μWit.bind fun vm =>
-        unindexedRunFromView codec d x chals (mkUnindexedView x vm.1 vm.2 chals) D) =
-      (μWit.map fun vm => mkUnindexedView x vm.1 vm.2 chals).bind
-        (fun tr => unindexedRunFromView codec d x chals tr D) := by
-    rw [PMF.bind_map]; rfl
-  rw [hmap]
-  exact (hhvzk chals).bind_left _
+  simpa only [rhl_inline] using
+    (hhvzk chals).bind_left fun tr => unindexedRunFromView codec d x chals tr D
 
 /-- Real-valued distinguishing-advantage bound for un-indexed `H(nonce || col)` BCS proofs from an
 `ε_hvzk`-HVZK simulator `simView` (`0 ≤ ε_hvzk`; specialize `ε_hvzk = 0` for exact HVZK):

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.SortedCount
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
@@ -23,6 +24,16 @@ Range index and duplicate-free natural-list length bounds shared across certific
 * `List.idxOf_range_of_lt`, `List.length_filter_lt_le`, `List.length_le_of_nodup_lt`,
   `List.length_le_of_nodup_Ioc`.
 * `List.length_filter_range_eq_one_iff`: exactly one number below `n` passes a test.
+* `Cslib.ForMathlib.List.perm_map_sub_mod_range`: cyclic reversal `i ↦ (n - i) % n` permutes
+  `List.range n`.
+* `Cslib.ForMathlib.List.find?_range_getD_eq_self_iff`: the first hit of a search over
+  `range N`, or `N` when there is none, is `N` exactly when there is no hit.
+* `Cslib.ForMathlib.List.find?_range_getD_le_of_le`: the first hit of a search over `range m`,
+  or `N ≥ m` when there is none, is at most `N`.
+* `Cslib.ForMathlib.List.getElem?_filter_range_countP`: among the numbers below `n` that pass a
+  test, a passing number sits at the number of smaller passing numbers.
+* `Cslib.ForMathlib.List.find?_range_countP_eq`: the first number below `n` that passes a test
+  and is preceded by exactly `o` passing numbers is the `o`-th passing number below `n`.
 -/
 
 public section
@@ -72,3 +83,75 @@ theorem length_filter_range_eq_one_iff {n : ℕ} {p : ℕ → Bool} :
         List.mem_singleton.symm)).length_eq
 
 end List
+
+/-- Cyclic reversal `i ↦ (n - i) % n` is a permutation of `List.range n`. -/
+theorem Cslib.ForMathlib.List.perm_map_sub_mod_range : ∀ n : ℕ,
+    ((List.range n).map fun i => (n - i) % n).Perm (List.range n)
+  | 0 => by simp
+  | k + 1 => by
+    have hrev : ((List.range k).map fun i => (k + 1 - i.succ) % (k + 1)) =
+        ((List.range k).map Nat.succ).reverse := by
+      refine List.ext_getElem (by simp) fun i hi _ => ?_
+      simp only [List.length_map, List.length_range] at hi
+      simp only [List.getElem_map, List.getElem_range, List.getElem_reverse,
+        List.length_map, List.length_range, Nat.mod_eq_of_lt (by omega : k + 1 - i.succ < k + 1)]
+      omega
+    rw [List.range_succ_eq_map, List.map_cons, Nat.sub_zero, Nat.mod_self, List.map_map]
+    simpa only [Function.comp_def, hrev] using
+      List.Perm.cons 0 (List.reverse_perm ((List.range k).map Nat.succ))
+
+/-- A first hit below `N`, or `N` when there is none, is `N` exactly when there is no hit. -/
+theorem Cslib.ForMathlib.List.find?_range_getD_eq_self_iff (p : ℕ → Bool) (N : ℕ) :
+    ((List.range N).find? p).getD N = N ↔ ((List.range N).find? p).isSome = false := by
+  cases h : (List.range N).find? p with
+  | none => simp
+  | some j =>
+    have hj : j < N := List.mem_range.1 (List.mem_of_find?_eq_some h)
+    simp [Nat.ne_of_lt hj]
+
+/-- A first hit below `m ≤ N`, or `N` when there is none, is at most `N`. -/
+theorem Cslib.ForMathlib.List.find?_range_getD_le_of_le (p : ℕ → Bool) {m N : ℕ} (hm : m ≤ N) :
+    ((List.range m).find? p).getD N ≤ N := by
+  cases h : (List.range m).find? p with
+  | none => simp
+  | some u => exact ((List.mem_range.1 (List.mem_of_find?_eq_some h)).trans_le hm).le
+
+/-- **The ordinal of a passing number**: among the numbers below `n` that pass the test `K`, a
+passing number `c < n` sits at the number of passing numbers below `c`. -/
+theorem Cslib.ForMathlib.List.getElem?_filter_range_countP (K : ℕ → Bool) {c n : ℕ} (hc : c < n)
+    (hK : K c = true) : ((List.range n).filter K)[(List.range c).countP K]? = some c := by
+  have h := Cslib.ForMathlib.List.getElem?_filter_countP_take K (l := List.range n) (r := c)
+    (by rwa [List.length_range]) (by rwa [List.getElem_range])
+  rwa [List.take_range, Nat.min_eq_left hc.le, List.getElem_range] at h
+
+/-- The first number below `n` that passes the test `K` and is preceded by exactly `o` numbers
+that pass it is the `o`-th number below `n` that passes `K`, if there is one. -/
+theorem Cslib.ForMathlib.List.find?_range_countP_eq (K : ℕ → Bool) (o n : ℕ) :
+    (List.range n).find? (fun a => K a && decide ((List.range a).countP K = o)) =
+      ((List.range n).filter K)[o]? := by
+  cases h : ((List.range n).filter K)[o]? with
+  | none =>
+    refine List.find?_range_eq_none.2 fun a ha => ?_
+    cases hK : K a
+    · rfl
+    · have ha' := getElem?_filter_range_countP K ha hK
+      simp only [Bool.true_and, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not]
+      rintro rfl
+      rw [h] at ha'
+      exact absurd ha' (by simp)
+  | some c =>
+    obtain ⟨hc, hK⟩ : c < n ∧ K c = true := by simpa using List.mem_of_getElem? h
+    have hlt : o < ((List.range n).filter K).length := by
+      by_contra hn
+      rw [List.getElem?_eq_none (by omega)] at h
+      exact absurd h (by simp)
+    have ho := ((List.nodup_range.filter K).getElem?_inj hlt).1
+      (h.trans (getElem?_filter_range_countP K hc hK).symm)
+    refine List.find?_range_eq_some.2 ⟨by simp [hK, ho], List.mem_range.2 hc, fun j hj => ?_⟩
+    cases hKj : K j
+    · rfl
+    · have h1 := (List.range_sublist.2 (show j + 1 ≤ c by omega)).countP_le (p := K)
+      simp only [List.range_succ, List.countP_append, List.countP_singleton, hKj, ↓reduceIte]
+        at h1
+      simp only [Bool.true_and, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not]
+      omega

@@ -13,17 +13,18 @@ public import CslibFrontier.Crypto.Computational.OneWay.Control
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarget
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security bounds, finite-control transfers, and separations for second-preimage resistance
 
 Provides explicit finite-control (`ControlProfile`) security transfers with asymptotic recovery,
-Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witnesses, and Exercise
+Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ⁽ⁿ⁾` break/sharpness witnesses, and Exercise
 8.23(a) exhaustive compression search over
 `CslibFrontier.Crypto.Computational.SecondPreimageResistant`,
 `SecondPreimageResistant.Relations`, and `SecondPreimageResistant.XorTarget`.
@@ -36,12 +37,12 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
   `xorTargetControlProfile`) bounding work-tape count, control-state cardinality, and halting steps
   for `inverterToSecondPreimage`, `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder`
   (uniformly across `r < 3`), and `xorTargetToSecondPreimage`.
-* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ` regimes):** Section 3 establishes
-  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranch`) SPR preservation,
-  sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest` at `N < 3`,
-  `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranch`, `< 2⁻ᵏ`), Exercise 8.23(a) exhaustive
-  compression search (`< 1 - 2 ^ d / 2 ^ n`), and Theorem 8.12 (`xorTargetHash`) domain/validity
-  boundaries.
+* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ⁽ⁿ⁾` regimes):** Section 3 establishes
+  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranchAt` / `plantEasyBranch`)
+  SPR preservation, sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest`
+  at `N < 3`, `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranchAt` / `plantEasyBranch`,
+  `< 2⁻ᵏ⁽ⁿ⁾`), Exercise 8.23(a) exhaustive compression search (`< 1 - 2 ^ d / 2 ^ n`), and
+  Theorem 8.12 (`xorTargetHash`) domain/validity boundaries.
 
 ## Main definitions
 
@@ -68,16 +69,18 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
   `Cslib.Crypto.targetCollision_xorTargetHash_controlWithin`,
   `Cslib.Crypto.oneWayOn_ignoreHeadBit_controlWithin`: explicit finite-control concrete transfers.
 * `Cslib.Crypto.succWithin_secondPreimageGameOn_of_injective`,
+  `Cslib.Crypto.succWithin_secondPreimageGameOn_plantEasyBranchAt`,
   `Cslib.Crypto.succWithin_secondPreimageGameOn_plantEasyBranch`: unconditional `0`-error
-  injective SPR and Exercise 8.23(c) SPR preservation.
+  injective SPR and Exercise 8.23(c) schedule-indexed and constant-`k` SPR preservation.
 * `Cslib.Crypto.not_succWithin_inversionGameOn_id`,
   `Cslib.Crypto.not_succWithin_secondPreimageGameOn_ignoreHeadBit`,
   `Cslib.Crypto.not_succWithin_secondPreimageGame_keyDigest_lt_three`,
+  `Cslib.Crypto.not_succWithin_inversionGameOn_plantEasyBranchAt`,
   `Cslib.Crypto.not_succWithin_inversionGameOn_plantEasyBranch`,
   `Cslib.Crypto.not_succWithin_secondPreimageGameOn_bruteForce_of_lt`,
   `Cslib.Crypto.not_succWithin_targetCollisionGame_xorTargetHash_unrestricted`,
   `Cslib.Crypto.not_succWithin_targetCollisionGame_xorTargetHash_constNil`: concrete `< 1` and
-  `< 2⁻ᵏ` refutations and sharpness witnesses.
+  `< 2⁻ᵏ⁽ⁿ⁾` refutations and sharpness witnesses.
 
 ## References
 
@@ -468,6 +471,23 @@ end FiniteControl
 
 /-! ## 3. Concrete baselines, `< 1` regimes, and break/sharpness witnesses -/
 
+/-- **Concrete Exercise 8.23(c) schedule-indexed SPR preservation (`loss = 1`, `err = 0`)**:
+`plantEasyBranchAt k H` inherits every `Game.SuccWithin` second-preimage bound of `H` against any
+resource predicate `Within`, provided every `valid n`-accepted word `w'` has branch-prefix width
+`k w'.length = k n`. -/
+theorem succWithin_secondPreimageGameOn_plantEasyBranchAt {Resource : Type*} (k : ℕ → ℕ)
+    {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ n, ∀ w' : List Bool, valid n w' = true → k w'.length = k n)
+    {Within : ℕ → Resource → SecondPreimageFinder → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn H valid A n))
+      Within ε) :
+    Game.SuccWithin
+      (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranchAt k H) valid A n))
+      Within ε :=
+  fun n r A hw =>
+    (succProbability_secondPreimageGameOn_plantEasyBranchAt_le k H (hvalid n) A).trans
+      (hSPR n r A hw)
+
 /-- **Concrete Exercise 8.23(c) SPR preservation (`loss = 1`, `err = 0`)**: `plantEasyBranch k H`
 inherits every `Game.SuccWithin` second-preimage bound of `H` against any resource predicate
 `Within`. -/
@@ -479,8 +499,7 @@ theorem succWithin_secondPreimageGameOn_plantEasyBranch {Resource : Type*} (k : 
     Game.SuccWithin
       (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid A n))
       Within ε :=
-  fun n r A hw =>
-    (succProbability_secondPreimageGameOn_plantEasyBranch_le k H valid A n).trans (hSPR n r A hw)
+  succWithin_secondPreimageGameOn_plantEasyBranchAt (fun _ => k) (fun _ _ _ => rfl) hSPR
 
 /-- **Unconditional `0`-error SPR for injective functions**: whenever `f` has no valid second
 preimages colliding with `n`-bit inputs, `secondPreimageGameOn f valid` has success `0`
@@ -490,17 +509,12 @@ theorem succWithin_secondPreimageGameOn_of_injective {Resource : Type*}
     (Within : ℕ → Resource → SecondPreimageFinder → Prop)
     (hinj : ∀ n x x', x.length = n → valid n x' = true → f x' = f x → x' = x) :
     Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f valid A n))
-      Within (fun _ _ => 0) := by
-  intro n _ A _
-  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
-  unfold secondPreimageGameOn
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun x hx => ?_).trans
-    (PMF.bind_const _ _)
-  have hconst (x' : List Bool) : (valid n x' && (x' != x && f x' == f x)) = false := by
+      Within (fun _ _ => 0) := fun n _ A _ =>
+  (Game.succProbability_eq_zero_of_support fun _ hb => by
+    supp_cases hb [secondPreimageGameOn, BitString.eval_sampleList] with ⟨x, hx, x', _, rfl⟩
     simp only [Bool.and_eq_false_imp, bne_iff_ne, beq_eq_false_iff_ne]
     exact fun hv hx' hf => hx' (hinj n x x' (BitString.mem_support_uniformList_iff.mp hx) hv hf)
-  simp_rw [hconst, PMF.bind_const]
+  ).le
 
 /-- For `id` (`outLen n = n`, outside strict compression `outLen n < n`), `fun _ y => pure y`
 inverts `id` in `inversionGameOn id valid` with probability `1` whenever `valid n` accepts all
@@ -508,13 +522,10 @@ inverts `id` in `inversionGameOn id valid` with probability `1` whenever `valid 
 theorem succProbability_inversionGameOn_id_eq_one {valid : ℕ → List Bool → Bool} {n : ℕ}
     (hvalid : ∀ w : List Bool, w.length = n → valid n w = true) :
     Game.succProbability
-      (ProbComp.eval (inversionGameOn id valid (fun _ y => pure y) n)) = 1 := by
-  unfold inversionGameOn
-  simp only [id_eq, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.pure_bind]
-  refine Game.succProbability_bind_eq_of_support _ fun x hx =>
-    Game.succProbability_eq_one_iff.mpr ?_
-  simp [hvalid x (BitString.mem_support_uniformList_iff.mp hx)]
+      (ProbComp.eval (inversionGameOn id valid (fun _ y => pure y) n)) = 1 :=
+  Game.succProbability_eq_one_of_support fun _ hb => by
+    supp_cases hb [inversionGameOn, BitString.eval_sampleList] with ⟨x, hx, rfl⟩
+    simp [hvalid x (BitString.mem_support_uniformList_iff.mp hx)]
 
 /-- **Sharpness of `outLen n < n` compression in SPR → OWF**: `id` satisfies exact `0`-error SPR
 (`succWithin_secondPreimageGameOn_of_injective`), yet refutes any `Game.SuccWithin` one-wayness
@@ -599,6 +610,22 @@ theorem not_succWithin_secondPreimageGame_keyDigest_lt_three {Resource : Type*}
   Game.SuccWithin.not_of_lt N r flipHeadBitFinder hadmit
     (by rwa [succProbability_secondPreimageGame_keyDigest_lt_three_eq_one h0 hN])
 
+/-- **Concrete Exercise 8.23(c) schedule-indexed inversion break (`< (1 / 2) ^ k n` regime)**:
+for every `n ≥ k n` where `valid n` accepts `n`-bit words, no `Game.SuccWithin` bound admitting
+`plantEasyBranchAtInverter k` achieves `ε n r < (1 / 2 : ℝ≥0) ^ k n` on
+`plantEasyBranchAt k H`. -/
+theorem not_succWithin_inversionGameOn_plantEasyBranchAt {Resource : Type*} (k : ℕ → ℕ)
+    (H : List Bool → List Bool) {valid : ℕ → List Bool → Bool}
+    {Within : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {n : ℕ} {r : Resource} (hn : k n ≤ n)
+    (hvalid : ∀ x : List Bool, x.length = n → valid n x = true)
+    (hadmit : Within n r (plantEasyBranchAtInverter k))
+    (hlt : ε n r < (1 / 2 : ℝ≥0) ^ k n) :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval (inversionGameOn (plantEasyBranchAt k H) valid A m)) Within ε :=
+  Game.SuccWithin.not_of_lt n r (plantEasyBranchAtInverter k) hadmit
+    (hlt.trans_le (le_succProbability_inversionOn_plantEasyBranchAt k H hn hvalid))
+
 /-- **Concrete Exercise 8.23(c) inversion break (`< (1 / 2) ^ k` regime)**: for every `n ≥ k`
 where `valid n` accepts `n`-bit words, no `Game.SuccWithin` bound admitting
 `plantEasyBranchInverter k` achieves `ε n r < (1 / 2 : ℝ≥0) ^ k` on `plantEasyBranch k H`. -/
@@ -611,8 +638,7 @@ theorem not_succWithin_inversionGameOn_plantEasyBranch {Resource : Type*} (k : �
     (hlt : ε n r < (1 / 2 : ℝ≥0) ^ k) :
     ¬ Game.SuccWithin
       (fun A m => ProbComp.eval (inversionGameOn (plantEasyBranch k H) valid A m)) Within ε :=
-  Game.SuccWithin.not_of_lt n r (plantEasyBranchInverter k) hadmit
-    (hlt.trans_le (le_succProbability_inversionOn_plantEasyBranch k H hn hvalid))
+  not_succWithin_inversionGameOn_plantEasyBranchAt (fun _ => k) H hn hvalid hadmit hlt
 
 /-- Exhaustive candidate-list second-preimage search: scans `cand n` for the first valid distinct
 second preimage of `x` under `f`, falling back to `x` if none exists. -/
@@ -743,16 +769,15 @@ theorem succProbability_targetCollisionGame_xorTargetHash_unrestricted_eq_one
     Game.succProbability
       (ProbComp.eval
         (targetCollisionGame id (xorTargetHash H) (fun _ _ => true) xorTargetPaddingFinder n)) =
-      1 := by
-  have hxor (k : List Bool) : BitString.listXor n [k, []] = BitString.listXor n [k, [false]] := by
+      1 :=
+  Game.succProbability_eq_one_of_support fun _ hb => by
+    supp_cases hb [targetCollisionGame, xorTargetPaddingFinder, BitString.eval_sampleList] with
+      ⟨k, _, rfl⟩
     have h01 : BitString.ofList n [] = BitString.ofList n [false] := by
-      ext ⟨i, _⟩; cases i <;> simp [BitString.ofList]
-    rw [BitString.listXor_pair, BitString.listXor_pair, h01]
-  simp only [targetCollisionGame, xorTargetPaddingFinder, id_eq, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind]
-  refine Game.succProbability_bind_eq_of_support _ fun k _ =>
-    Game.succProbability_eq_one_iff.mpr (congrArg PMF.pure (isCollision_eq_true_iff.mpr
-      ⟨rfl, rfl, by decide, by simp [xorTargetHash, hxor k]⟩))
+      ext ⟨i, _⟩
+      cases i <;> simp [BitString.ofList]
+    exact isCollision_eq_true_iff.mpr ⟨rfl, rfl, by decide, by
+      simp [xorTargetHash, BitString.listXor_pair, h01]⟩
 
 /-- **Sharpness of `validFixedLengthInput` in Theorem 8.12 (`< 1` refutation)**: without
 fixed-length message restriction, no `Game.SuccWithin` bound admitting `xorTargetPaddingFinder` can
@@ -791,15 +816,13 @@ theorem succProbability_targetCollisionGame_xorTargetHash_constNil_eq_one
     Game.succProbability
       (ProbComp.eval
         (targetCollisionGame id (xorTargetHash (fun _ => [])) validFixedLengthInput
-          xorTargetSameLengthFinder n)) = 1 := by
-  simp only [targetCollisionGame, xorTargetSameLengthFinder, id_eq, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind]
-  refine Game.succProbability_bind_eq_of_support _ fun k _ =>
-    Game.succProbability_eq_one_iff.mpr (congrArg PMF.pure (isCollision_eq_true_iff.mpr
-      ⟨by simp, by simp, ?_, rfl⟩))
-  cases n with
-  | zero => omega
-  | succ m => simp [List.replicate_succ]
+          xorTargetSameLengthFinder n)) = 1 :=
+  Game.succProbability_eq_one_of_support fun _ hb => by
+    supp_cases hb [targetCollisionGame, xorTargetSameLengthFinder]
+    refine isCollision_eq_true_iff.mpr ⟨by simp, by simp, ?_, rfl⟩
+    cases n with
+    | zero => omega
+    | succ m => simp [List.replicate_succ]
 
 /-- **Sharpness of `hvalid` in Theorem 8.12 (`< 1` refutation)**: at every `n ≥ 1`, no
 `Game.SuccWithin` bound admitting `xorTargetSameLengthFinder` can achieve `ε n r < 1` against

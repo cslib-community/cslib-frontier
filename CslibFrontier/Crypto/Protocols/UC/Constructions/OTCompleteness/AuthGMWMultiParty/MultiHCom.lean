@@ -47,6 +47,9 @@ completeness, and UC realization proofs are open and tracked under `#1212`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.fMultiHCom_polyBounded`: zero-call budget bound for `fMultiHCom`.
+* `Cslib.Crypto.Protocols.UC.MultiHComState.stepInput_queryCommit_snd`,
+  `Cslib.Crypto.Protocols.UC.MultiHComState.stepInput_queryOpen_snd`: read-only query preservation
+  for `MultiHComState.stepInput`.
 * `Cslib.Crypto.Protocols.UC.multiHComPairCap_polynomiallyBounded`,
   `multiHComDataSlot_ne_maskSlot`, `multiHComCheckIds_ne_map_dataSlot`,
   `multiHComCheckIds_inj`: polynomial capacity closure and slot/opening-key distinctness.
@@ -106,6 +109,8 @@ structure MultiHComBank (n : ℕ) : Type where
   openDelivered : List ℕ × Fin n → Bool := fun _ => false
   /-- Sticky abort flag for this sender's bank (already-delivered outputs persist). -/
   aborted : Bool := false
+  /-- Whether backdoor `.abort` is enabled (`decide C.Nonempty` captured at initialization). -/
+  canAbort : Bool := false
 
 /-- Whether every slot in `ids` has been committed in bank `bk`. -/
 def MultiHComBank.allCommitted {n : ℕ} (bk : MultiHComBank n) (ids : List ℕ) : Bool :=
@@ -117,9 +122,10 @@ structure MultiHComState (n : ℕ) : Type where
   /-- Globally consistent commitment bank owned by each sender. -/
   bank : Fin n → MultiHComBank n
 
-/-- Initial `MultiHComState` with slot capacity `c` in every sender's bank. -/
-def MultiHComState.init (n c : ℕ) : MultiHComState n :=
-  { bank := fun _ => { cap := c } }
+/-- Initial `MultiHComState` with slot capacity `c` and abort capability `canAbort` in every
+sender's bank. -/
+def MultiHComState.init (n c : ℕ) (canAbort : Bool := false) : MultiHComState n :=
+  { bank := fun _ => { cap := c, canAbort := canAbort } }
 
 /-- Pure party-port step of `fMultiHCom n cap`. -/
 def MultiHComState.stepInput {n : ℕ} (i : Fin n) (x : MultiHComInput n) (s : MultiHComState n) :
@@ -180,15 +186,18 @@ def MultiHComState.stepBackdoor {n : ℕ} (q : MultiHComBackdoor n) (s : MultiHC
     else (none, s)
   | .abort sender =>
     let bk := s.bank sender
-    (none, { bank := Function.update s.bank sender { bk with aborted := true } })
+    if bk.canAbort then
+      (none, { bank := Function.update s.bank sender { bk with aborted := true } })
+    else (none, s)
 
 /-- Ideal `n`-party globally consistent XOR-homomorphic bit-commitment functionality
-`fMultiHCom n cap`. -/
+`fMultiHCom n cap`. Backdoor `.abort` is enabled only when `C.Nonempty` (`canAbort` captured at
+initialization); under `C = ∅`, backdoor `.abort` is a no-op. -/
 def fMultiHCom (n : ℕ) (cap : ℕ → ℕ) :
     IdealFunctionality n (MultiHComInput n) (MultiHComOutput n)
       (MultiHComBackdoor n) (Option (MultiHComOutput n)) where
   State := MultiHComState n
-  init κ _ := pure (MultiHComState.init n (cap κ))
+  init κ C := pure (MultiHComState.init n (cap κ) (decide C.Nonempty))
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := pure (s.stepBackdoor q)
 
@@ -199,6 +208,42 @@ theorem fMultiHCom_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q _ => ?_⟩
   rcases q with ⟨_, _⟩ | _ <;>
     exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)
+
+/-- `MultiHComState.stepInput` on `.queryCommit` leaves the state unchanged. -/
+theorem MultiHComState.stepInput_queryCommit_snd {n : ℕ} (s : MultiHComState n)
+    (i sender : Fin n) (id : ℕ) :
+    (s.stepInput i (.queryCommit sender id)).2 = s := by
+  dsimp only [MultiHComState.stepInput]
+  split_ifs <;> rfl
+
+/-- `MultiHComState.stepInput` on `.queryOpen` leaves the state unchanged. -/
+theorem MultiHComState.stepInput_queryOpen_snd {n : ℕ} (s : MultiHComState n)
+    (i sender : Fin n) (ids : List ℕ) :
+    (s.stepInput i (.queryOpen sender ids)).2 = s := by
+  dsimp only [MultiHComState.stepInput]
+  split_ifs <;> rfl
+
+/-- `MultiHComState.stepInput` on `.commit` at a fresh in-bounds slot returns `none` and writes
+`some b` into sender `i`'s `bits` table. -/
+theorem MultiHComState.stepInput_commit_eq {n : ℕ} {s : MultiHComState n} {i : Fin n} {id : ℕ}
+    {b : Bool} (hlt : id < (s.bank i).cap) (hnone : (s.bank i).bits id = none) :
+    s.stepInput i (.commit id b) =
+      (none,
+        { bank := Function.update s.bank i
+            { s.bank i with bits := Function.update (s.bank i).bits id (some b) } }) := by
+  simp [MultiHComState.stepInput, hlt, hnone]
+
+/-- `MultiHComState.stepInput` on `.openLin` when all slots in `ids` are committed returns `none`
+and records `xorBits` in sender `i`'s `opened` table. -/
+theorem MultiHComState.stepInput_openLin_eq {n : ℕ} {s : MultiHComState n} {i : Fin n}
+    {ids : List ℕ} (hall : (s.bank i).allCommitted ids = true) :
+    s.stepInput i (.openLin ids) =
+      (none,
+        { bank := Function.update s.bank i
+            { s.bank i with
+              opened := Function.update (s.bank i).opened ids
+                (some (xorBits (s.bank i).bits ids)) } }) := by
+  simp [MultiHComState.stepInput, hall]
 
 /-! ### Check keys, pairwise `fHCom2` capacity, and disjoint slot layout -/
 

@@ -77,6 +77,8 @@ this instance for a disjoint union `G ⊕g H` but no decidable adjacency instanc
   they agree in round `|V| + |W|`.
 * `SimpleGraph.IsRegularOfDegree.colorHistogram_eq`: color refinement does not distinguish two
   `d`-regular graphs of the same order.
+* `Cslib.ForMathlib.SimpleGraph.degree_sum_inl`, `Cslib.ForMathlib.SimpleGraph.degree_sum_inr`:
+  vertex degrees in a disjoint union `G ⊕g H` agree with the degrees in the corresponding summand.
 
 ## Implementation notes
 
@@ -349,23 +351,13 @@ after round `|V| - k₀`. -/
 theorem ker_refinementColoring_eq {m : ℕ}
     (hm : Fintype.card V - blocks (Setoid.ker χ₀) ≤ m) :
     Setoid.ker (G.refinementColoring χ₀ m) =
-      Setoid.ker (G.refinementColoring χ₀ (Fintype.card V - blocks (Setoid.ker χ₀))) := by
-  set N := Fintype.card V - blocks (Setoid.ker χ₀)
-  suffices ∃ i ≤ N, Setoid.ker (G.refinementColoring χ₀ (i + 1)) =
-      Setoid.ker (G.refinementColoring χ₀ i) by
-    obtain ⟨i, hi, h⟩ := this
-    rw [ker_refinementColoring_eq_of_succ_eq h (hi.trans hm),
-      ker_refinementColoring_eq_of_succ_eq h hi]
-  by_contra! hne
-  have key : ∀ i ≤ N + 1,
-      blocks (Setoid.ker χ₀) + i ≤ blocks (Setoid.ker (G.refinementColoring χ₀ i)) :=
-    Nat.rec (fun _ => le_rfl) fun i ih hi => Nat.succ_le_of_lt ((ih (by omega)).trans_lt
-      (blocks_ker_refinementColoring_lt_succ (hne i (by omega))))
-  have := key (N + 1) le_rfl
-  have := (Nat.card_eq_fintype_card (α := V)) ▸
-    blocks_le_card (Setoid.ker (G.refinementColoring χ₀ (N + 1)))
-  have := (Nat.card_eq_fintype_card (α := V)) ▸ blocks_le_card (Setoid.ker χ₀)
-  omega
+      Setoid.ker (G.refinementColoring χ₀ (Fintype.card V - blocks (Setoid.ker χ₀))) :=
+  have hcard : Nat.card V = Fintype.card V := Nat.card_eq_fintype_card
+  hcard ▸ eq_of_antitone_step (fun n => Setoid.ker (G.refinementColoring χ₀ n))
+    ker_refinementColoring_succ_le
+    (fun _ hn =>
+      (ker_refinementColoring_eq_of_succ_eq hn (Nat.le_add_right _ 2)).trans hn.symm)
+    (hcard.symm ▸ hm)
 
 /-- From round `|V|` on, the partition is that of the stable coloring. -/
 theorem ker_stableColoring {m : ℕ} (hm : Fintype.card V ≤ m) :
@@ -611,3 +603,29 @@ theorem IsRegularOfDegree.colorHistogram_eq [Fintype V] [Fintype W] {G : SimpleG
 end Regular
 
 end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+
+section SumDegree
+
+variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
+/-- The degree of a left-summand vertex in a disjoint union `G ⊕g H` equals its degree in `G`. -/
+@[simp]
+theorem degree_sum_inl [G.LocallyFinite] [(G ⊕g H).LocallyFinite] (v : V) :
+    (G ⊕g H).degree (.inl v) = G.degree v := by
+  rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inl, Finset.card_map,
+    card_neighborFinset_eq_degree]
+
+/-- The degree of a right-summand vertex in a disjoint union `G ⊕g H` equals its degree in `H`. -/
+@[simp]
+theorem degree_sum_inr [H.LocallyFinite] [(G ⊕g H).LocallyFinite] (w : W) :
+    (G ⊕g H).degree (.inr w) = H.degree w := by
+  rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inr, Finset.card_map,
+    card_neighborFinset_eq_degree]
+
+end SumDegree
+
+end Cslib.ForMathlib.SimpleGraph

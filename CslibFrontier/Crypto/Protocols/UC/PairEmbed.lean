@@ -35,18 +35,23 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
 * `Cslib.Crypto.Protocols.UC.pairList`, `Cslib.Crypto.Protocols.UC.pairCount`,
   `Cslib.Crypto.Protocols.UC.pairAt`, `Cslib.Crypto.Protocols.UC.pair0`,
   `Cslib.Crypto.Protocols.UC.pair1`, `Cslib.Crypto.Protocols.UC.orderedPair`,
-  `Cslib.Crypto.Protocols.UC.findPair`, `Cslib.Crypto.Protocols.UC.pairRoleOf`: canonical
+  `Cslib.Crypto.Protocols.UC.findPair`, `Cslib.Crypto.Protocols.UC.findPair?`,
+  `Cslib.Crypto.Protocols.UC.pairRoleOf`: canonical
   indexing of unordered pairs `{p₀, p₁}` (`p₀ < p₁`) in `Fin n`.
 * `Cslib.Crypto.Protocols.UC.Protocol.embedPair`: lift a two-party `Protocol` onto `(p0, p1)`.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair`: lift a two-party `IdealFunctionality`
   onto `(p0, p1)`.
+* `Cslib.Crypto.Protocols.UC.embedRoutedNetQ`, `Cslib.Crypto.Protocols.UC.liftRoutedProgram`,
+  `Cslib.Crypto.Protocols.UC.embedDummySim`, `Cslib.Crypto.Protocols.UC.restrictQuery`,
+  `Cslib.Crypto.Protocols.UC.restrictPairEnv`: routed network query embedding, program lifting,
+  dummy-simulator lifting, and execution-query / environment restriction helpers for `embedPair`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.pairEmb_of_pairIndex_eq_some`,
   `Cslib.Crypto.Protocols.UC.pair0_lt_pair1`, `Cslib.Crypto.Protocols.UC.pairEmb_findPair_self`,
   `Cslib.Crypto.Protocols.UC.pairEmb_findPair_other`, `Cslib.Crypto.Protocols.UC.findPair_comm`,
-  `Cslib.Crypto.Protocols.UC.findPair_of_pairEmb`,
+  `Cslib.Crypto.Protocols.UC.findPair_right_inj`, `Cslib.Crypto.Protocols.UC.findPair_of_pairEmb`,
   `Cslib.Crypto.Protocols.UC.pairIndex_findPair_self`: partial-inverse recovery and
   unordered-pair indexing soundness and symmetry laws.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.toProtocol_embedPair`: `embedPair` commutes with
@@ -54,15 +59,23 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
 * `Cslib.Crypto.Protocols.UC.Protocol.embedPair_handle_inl_of_ne`: inert parties (`i ≠ p0`,
   `i ≠ p1`) return `pure none` without modifying state.
 * `Cslib.Crypto.Protocols.UC.Protocol.PolyBounded.embedPair`,
-  `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair_polyBounded`: exact budget preservation.
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.embedDummySim_polyBounded`: exact budget preservation.
+* `Cslib.Crypto.Protocols.UC.restrictPairEnv_isQueryBounded`: environment query-bound
+  preservation under `restrictPairEnv`.
+* `Cslib.Crypto.Protocols.UC.exec_embedPair_dummy`,
+  `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_embedPair_liftRouted`,
+  `Cslib.Crypto.Protocols.UC.exec_embedPair_sim`: exact dummy-adversary and lifted-simulator
+  execution equalities and lifted-program `corruptRouter` intertwining across `Protocol.embedPair`.
 * `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.EmulatesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.RealizesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.Emulates.embedPair`,
   `Cslib.Crypto.Protocols.UC.Realizes.embedPair`,
   `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise`,
-  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise_unbounded`: lifting of concrete and
-  asymptotic UC emulation and realization.
+  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise_unbounded`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_embedPair_eq`: lifting of concrete and
+  asymptotic UC emulation, realization, and exact execution equivalence.
 
 ## References
 
@@ -206,6 +219,10 @@ theorem orderedPair_mem_pairList {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
   ⟨(pairList n).idxOf (orderedPair i j),
     List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne)⟩
 
+/-- Total wrapper around `findPair`, returning `none` when `i = j`. -/
+@[expose] def findPair? {n : ℕ} (i j : Fin n) : Option (Fin (pairCount n)) :=
+  if h : i ≠ j then some (findPair i j h) else none
+
 /-- Two-party role (`0` or `1`) played by `i` in the pairwise session between `i` and `j`. -/
 @[expose] def pairRoleOf {n : ℕ} (i j : Fin n) : Fin 2 :=
   if i < j then 0 else 1
@@ -224,12 +241,31 @@ theorem findPair_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
   simp only [pairAt_findPair, orderedPair]
   split_ifs <;> first | rfl | omega
 
+/-- Fixing the first endpoint, `findPair i j` is injective in `j`. -/
+theorem findPair_right_inj {n : ℕ} {i j₁ j₂ : Fin n} (h₁ : i ≠ j₁) (h₂ : i ≠ j₂)
+    (heq : findPair i j₁ h₁ = findPair i j₂ h₂) : j₁ = j₂ := by
+  have hat := congrArg pairAt heq
+  simp only [pairAt_findPair, orderedPair] at hat
+  split_ifs at hat with a b
+  · exact (Prod.mk.inj hat).2
+  · exact absurd (Prod.mk.inj hat).1 h₂
+  · exact absurd (Prod.mk.inj hat).1.symm h₁
+  · exact (Prod.mk.inj hat).1
+
 /-- Swapping `i` and `j` flips `pairRoleOf`. -/
 @[scoped grind =]
 theorem pairRoleOf_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     pairRoleOf j i = 1 - pairRoleOf i j := by
   dsimp only [pairRoleOf]
   split_ifs <;> first | decide | omega
+
+/-- `pairRoleOf i j = 0` when `i < j`. -/
+theorem pairRoleOf_of_lt {n : ℕ} {i j : Fin n} (h : i < j) : pairRoleOf i j = 0 := by
+  simp [pairRoleOf, h]
+
+/-- `pairRoleOf i j = 1` when `j < i`. -/
+theorem pairRoleOf_of_gt {n : ℕ} {i j : Fin n} (h : j < i) : pairRoleOf i j = 1 := by
+  simp [pairRoleOf, not_lt.mpr (le_of_lt h)]
 
 /-- `pairEmb` on `findPair i j hne` maps `pairRoleOf i j` to `i`. -/
 theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
@@ -360,11 +396,15 @@ section LiftProof
 
 variable {n : ℕ} {In Out NQ NR NQ₁ NR₁ NQ₂ NR₂ : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1)
 
-private def embedRoutedNetQ : RoutedNetQ 2 In NQ → RoutedNetQ n In NQ
+/-- Embed a two-party routed network query into an `n`-party routed network query via `pairEmb`,
+leaving non-party network queries unchanged. -/
+@[expose] def embedRoutedNetQ : RoutedNetQ 2 In NQ → RoutedNetQ n In NQ
   | .inl (j, x) => .inl (pairEmb p0 p1 hne j, x)
   | .inr q => .inr q
 
-private def liftRoutedProgram {α : Type}
+/-- Lift a two-party routed network program to an `n`-party routed network program by translating
+each external query via `embedRoutedNetQ` and keeping private randomness unchanged. -/
+@[expose] def liftRoutedProgram {α : Type}
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In NQ) (RoutedNetR Out NR)) α :=
   OracleComp.interpret
@@ -374,7 +414,10 @@ private def liftRoutedProgram {α : Type}
       fun q => queryNet (embedRoutedNetQ p0 p1 hne q))
     prog
 
-private def embedDummySim
+/-- Lift a two-party dummy-adversary simulator `S_D` onto distinct parties `(p0, p1)` in an
+`n`-party setting, forwarding embedded party and network queries via `liftRoutedProgram` and
+answering party queries outside `{p0, p1}` with inert `.inl none`. -/
+@[expose] def embedDummySim
     (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) :
     Adversary n (RoutedNetQ n In NQ₁) (RoutedNetR Out NR₁)
@@ -390,7 +433,9 @@ private def embedDummySim
           | none => pure (.inl none, s)
         | .inr q => fun s => liftRoutedProgram p0 p1 hne ((S.handle (.inr q)).run s) }
 
-private def restrictQuery :
+/-- Restrict an `n`-party execution query to the embedded two-party pair `(p0, p1)`, answering
+queries addressed to parties outside `{p0, p1}` with inert `none`. -/
+@[expose] def restrictQuery :
     (q : (Fin n × In) ⊕ RoutedNetQ n In NQ) →
       ProbOracleComp (execSpec 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR))
         (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) q)
@@ -404,7 +449,10 @@ private def restrictQuery :
     | none => pure (.inl none)
   | .inr (.inr q) => queryAdv (.inr q)
 
-private def restrictPairEnv
+/-- Restrict an `n`-party dummy-adversary environment `Z` to the embedded two-party pair `(p0, p1)`
+by translating each external execution query through `restrictQuery` and preserving private
+randomness. -/
+@[expose] def restrictPairEnv
     (Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)) :
     Environment 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR) :=
   fun κ z =>
@@ -433,14 +481,18 @@ private theorem embedDummySim_isBounded
     | some j => exact hlift (hM.2 (.inl (j, x)) s)
   · exact hlift (hM.2 (.inr nq) s)
 
-private theorem embedDummySim_polyBounded
+/-- Pairwise dummy-simulator lifting preserves any polynomial call budget on a two-party
+simulator. -/
+theorem embedDummySim_polyBounded
     {S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
     {pD : Polynomial ℕ} (hS : S_D.PolyBounded pD) :
     (embedDummySim p0 p1 hne S_D).PolyBounded pD := fun κ C =>
   embedDummySim_isBounded p0 p1 hne (hS κ (pairCorrupt p0 p1 hne C))
 
-private theorem restrictPairEnv_isQueryBounded
+/-- Restricting an `n`-party environment via `restrictPairEnv` preserves per-activation query
+bounds. -/
+theorem restrictPairEnv_isQueryBounded
     {Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)}
     {κ qZ : ℕ} {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
     OracleComp.IsQueryBounded (restrictPairEnv p0 p1 hne Z κ z) qZ := by
@@ -531,7 +583,10 @@ private theorem corruptRouter_embedPair_handle_eq
           corruptRouter_handle_inr_inl_of_notMem (pairCorrupt p0 p1 hne C) _ (mt hmem.mp hi)]
   · uc_norm [restrictQuery, queryAdv]
 
-private theorem exec_embedPair_dummy (π : Protocol 2 In Out NQ NR) (C : Finset (Fin n))
+/-- Exact execution equality for `Protocol.embedPair` against `dummyAdversary`: running
+`π.embedPair p0 p1 hne` against `Z` under `C` equals running `π` against
+`restrictPairEnv p0 p1 hne Z` under `pairCorrupt p0 p1 hne C`. -/
+theorem exec_embedPair_dummy (π : Protocol 2 In Out NQ NR) (C : Finset (Fin n))
     (Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)) (κ : ℕ) (z : List Bool) :
     exec (π.embedPair p0 p1 hne) (dummyAdversary n _ _) C Z κ z =
       exec π (dummyAdversary 2 _ _) (pairCorrupt p0 p1 hne C) (restrictPairEnv p0 p1 hne Z)
@@ -542,7 +597,10 @@ private theorem exec_embedPair_dummy (π : Protocol 2 In Out NQ NR) (C : Finset 
     (corruptRouter (pairCorrupt p0 p1 hne C) (π κ (pairCorrupt p0 p1 hne C))).handle
     (corruptRouter_embedPair_handle_eq p0 p1 hne π κ C) Z κ z
 
-private theorem runFrom_corruptRouter_embedPair_liftRouted {α : Type}
+/-- Running a `liftRoutedProgram`-translated network program against
+`corruptRouter C (φ.embedPair p0 p1 hne κ C)` agrees with running the original program against
+`corruptRouter (pairCorrupt p0 p1 hne C) (φ κ _)`. -/
+theorem runFrom_corruptRouter_embedPair_liftRouted {α : Type}
     (φ : Protocol 2 In Out NQ NR) (κ : ℕ) (C : Finset (Fin n))
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α)
     (s : (φ κ (pairCorrupt p0 p1 hne C)).State) :
@@ -631,7 +689,10 @@ private theorem execMachine_embedPair_handle_eq (φ : Protocol 2 In Out NQ₂ NR
   · uc_norm [restrictQuery, queryAdv]
     exact congrArg (_ <$> ·) (runFrom_corruptRouter_embedPair_liftRouted p0 p1 hne φ κ C _ sφ)
 
-private theorem exec_embedPair_sim (φ : Protocol 2 In Out NQ₂ NR₂)
+/-- Exact execution equality for `Protocol.embedPair` against `embedDummySim`: running
+`φ.embedPair p0 p1 hne` with `embedDummySim p0 p1 hne S_D` against `Z` under `C` equals running `φ`
+with `S_D` against `restrictPairEnv p0 p1 hne Z` under `pairCorrupt p0 p1 hne C`. -/
+theorem exec_embedPair_sim (φ : Protocol 2 In Out NQ₂ NR₂)
     (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) (C : Finset (Fin n))
     (Z : Environment n In Out (RoutedNetQ n In NQ₁) (RoutedNetR Out NR₁))
@@ -751,6 +812,23 @@ theorem Realizes.embedPair {n : ℕ} {In Out NQ NR BackQ BackR : Type}
     Realizes (π.embedPair p0 p1 hne) (F.embedPair p0 p1 hne) := by
   rw [Realizes, IdealFunctionality.toProtocol_embedPair]
   exact Emulates.embedPair hne h
+
+/-- Lifting execution equivalence across `Protocol.embedPair`: if `π₁` and `π₂` yield identical
+execution distributions against `dummyAdversary 2`, then `π₁.embedPair p0 p1 hne` and
+`π₂.embedPair p0 p1 hne` yield identical execution distributions against every `n`-party
+adversary. -/
+theorem eval_exec_embedPair_eq {n : ℕ} {In Out NQ NR AdvQ AdvR : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1) {π₁ π₂ : Protocol 2 In Out NQ NR}
+    (h : ∀ C₂ Z₂ κ z,
+      (exec π₁ (dummyAdversary 2 _ _) C₂ Z₂ κ z).eval =
+        (exec π₂ (dummyAdversary 2 _ _) C₂ Z₂ κ z).eval)
+    (A : ExecAdversary n In Out NQ NR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec (π₁.embedPair p0 p1 hne) A C Z κ z).eval =
+      (exec (π₂.embedPair p0 p1 hne) A C Z κ z).eval := by
+  rw [exec_eq_exec_dummy (π₁.embedPair p0 p1 hne), exec_eq_exec_dummy (π₂.embedPair p0 p1 hne),
+    exec_embedPair_dummy, exec_embedPair_dummy]
+  exact h _ _ κ z
 
 /-! ### Checked boundary and non-vacuity witness (`n = 3`, `p0 = 0`, `p1 = 2`) -/
 

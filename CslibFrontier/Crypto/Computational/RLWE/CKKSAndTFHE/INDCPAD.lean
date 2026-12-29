@@ -16,23 +16,27 @@ public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# IND-CPA^D Security Game and Noise-Flooding Restoration for Approximate HE
+# IND-CPA^D Security Game and Noise-Flooding Simulation Lemmas for Approximate HE
 
-Formalizes the IND-CPA^D security notion for approximate homomorphic encryption introduced by
-Li and Micciancio [LiMicciancio2021], proves its exact reduction to passive IND-CPA when no
-decryption queries are made (`q_D = 0`), proves the general smudging / noise-flooding restoration
-theorem for `q_D`-decryption-query adversaries, and instantiates it with polynomial noise flooding
-on `Cslib.Crypto.RLWE.CKKS` via `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_closeTo`:
+Formalizes the IND-CPA^D security game for approximate homomorphic encryption introduced by
+Li and Micciancio [LiMicciancio2021], proves its exact game-law equivalence with passive IND-CPA
+when no decryption queries are made (`q_D = 0`), proves concrete statistical-simulation bounds
+for `q_D`-decryption-query adversaries, and instantiates them with polynomial noise flooding and
+paired approximate-correctness bounds on `Cslib.Crypto.RLWE.CKKS` via
+`Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_closeTo`:
 
 1. **Structured IND-CPA^D game** (`KeyPair`, `ApproxHEScheme`, `INDCPADEntry`, `INDCPADState`,
    `INDCPADQuery`, `indCPADOracle`, `indCPADRealGame`, `indCPADAdvantage`): stateful left-or-right
@@ -43,20 +47,25 @@ on `Cslib.Crypto.RLWE.CKKS` via `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_clo
    `indCPADAdvantage_liftPassiveAdversary`, `indCPADRealGame_eq_passive_of_decQueryBounded_zero`):
    when `q_D = 0`, the real `IND-CPA^D` game law coincides identically with the passive `IND-CPA`
    game law of `stripDecAdversary A`.
-3. **Smudging / noise-flooding restoration** (`indCPADSimGame`, `indCPADSimAdvantage`,
-   `indCPADSimGuessGame`, `toPassiveAdversary`, `indCPADSimGame_eq_indCPAGame_toPassiveAdversary`,
-   `indCPADSimGuessGame_eq_indCPAGuessGame`, `closeTo_indCPADRealGame_indCPADSimGame`,
-   `indCPADAdvantage_le_sim_add_two_mul`, `indCPADGuessAdvantage_le_sim_add_mul`): when every valid
-   decryption output lies within statistical distance `δ` (`CloseTo`) of a plaintext-only simulator
-   `sim`, any `q_D`-decryption-query adversary has two-world `IND-CPA^D` advantage at most
+3. **Smudging / noise-flooding statistical-simulation lemmas** (`indCPADSimGame`,
+   `indCPADSimAdvantage`, `indCPADSimGuessGame`, `toPassiveAdversary`,
+   `indCPADSimGame_eq_indCPAGame_toPassiveAdversary`, `indCPADSimGuessGame_eq_indCPAGuessGame`,
+   `closeTo_indCPADRealGame_indCPADSimGame`, `indCPADAdvantage_le_sim_add_two_mul`,
+   `indCPADGuessAdvantage_le_sim_add_mul`): when every valid decryption output lies within
+   statistical distance `δ` (`CloseTo`) of a plaintext-only simulator `sim`, any
+   `q_D`-decryption-query adversary has two-world `IND-CPA^D` advantage at most
    `indCPADSimAdvantage + 2 * q_D * δ` (and single-world random-bit guessing advantage at most
    `Game.guessingAdvantage (indCPADSimGuessGame ...) + q_D * δ`), while `indCPADSimGame` equals the
-   passive `IND-CPA` game of `toPassiveAdversary` whenever `sim` is given by a `ProbComp` sampler.
-4. **CKKS noise-flooding instantiation** (`BoundedPoly`, `ckksFloodedDecComp`, `ckksIdealDecComp`,
-   `closeTo_ckksFloodedDec_ideal`, `ckksFloodedFreshScheme`,
-   `indCPADAdvantage_ckksFloodedFreshScheme_le`): adding uniform box smudging noise of radius
-   `B_sm` restores `IND-CPA^D` security on fresh encryptions (`Op = Empty`) up to
-   `2 * q_D * (d * B_e / (2 * B_sm + 1))`.
+   passive `IND-CPA` game law of `toPassiveAdversary` whenever `sim` is given by a `ProbComp`
+   sampler.
+4. **CKKS noise-flooding instantiation and approximate correctness** (`BoundedPoly`,
+   `ckksFloodedDecComp`, `ckksIdealDecComp`, `ckksFloodedDecComp_coeff_error_le`,
+   `ckksFloodedDecComp_decode_error_le`, `closeTo_ckksFloodedDec_ideal`, `ckksFloodedFreshScheme`,
+   `ckksFloodedFreshScheme_dec_error_le`, `indCPADAdvantage_ckksFloodedFreshScheme_le`): adding
+   uniform box smudging noise of radius `B_sm` yields a concrete statistical-simulation bound
+   `2 * q_D * (d * B_e / (2 * B_sm + 1))` on fresh encryptions (`Op = Empty`), paired with
+   coefficientwise (`≤ B_e + B_sm`) and complex-slot `CKKS.decode` (`≤ d * (B_e + B_sm) / Δ`)
+   approximate-correctness bounds.
 
 ## Scope
 
@@ -64,12 +73,23 @@ on `Cslib.Crypto.RLWE.CKKS` via `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_clo
   paper PDFs were not locally inspected for internal theorem or page locators.
 * `indCPADAdvantage_le_sim_add_two_mul` and `indCPADGuessAdvantage_le_sim_add_mul` support
   arbitrary homomorphic operation sets `Op`; the concrete CKKS instantiation
-  `ckksFloodedFreshScheme` covers fresh encryptions (`Op = Empty`).
+  `ckksFloodedFreshScheme` is symmetric-key (`PK = Unit`), covers fresh encryptions only
+  (`Op = Empty`), and outputs un-decoded integer polynomials `Negacyclic ℤ d` (connected to
+  complex-slot `CKKS.decode` via `ckksFloodedDecComp_decode_error_le` and
+  `ckksFloodedFreshScheme_dec_error_le`).
+* `indCPADAdvantage_le_sim_add_two_mul`, `indCPADGuessAdvantage_le_sim_add_mul`, and
+  `indCPADAdvantage_ckksFloodedFreshScheme_le` are concrete statistical-simulation lemmas
+  (`Adv(A) ≤ Adv_sim(A) + 2 * q_D * δ`), not end-to-end computational `IND-CPA^D` security
+  theorems: `INDCPADAdversary` is an unbounded `ProbOracleComp` adversary, `toPassiveAdversary`
+  has no `IsOraclePPT` efficiency witness or `Enc`/`Eval` query-count preservation theorem here,
+  `ckksIdealDecComp` samples via odd-modulus `sampleBox`, and no composition with a multi-query
+  RLWE / Module-LWE passive `IND-CPA` theorem is proved here.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.KeyPair`, `Cslib.Crypto.RLWE.CKKSAndTFHE.ApproxHEScheme`:
-  structured key pair and approximate homomorphic encryption scheme record.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.KeyPair`, `Cslib.Crypto.RLWE.CKKSAndTFHE.ApproxHEScheme`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.TrackedMeta`: structured key pair, approximate homomorphic
+  encryption scheme record, and level/magnitude/error metadata record.
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.INDCPADQuery`, `Cslib.Crypto.RLWE.CKKSAndTFHE.INDCPADState`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADRealGame`, `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGame`,
@@ -80,6 +100,11 @@ on `Cslib.Crypto.RLWE.CKKS` via `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_clo
   `Cslib.Crypto.RLWE.CKKSAndTFHE.toPassiveAdversary`: passive IND-CPA game and reduction compiler.
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.ckksFloodedDecComp`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.ckksFloodedFreshScheme`: noise-flooded CKKS decryption and scheme.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.optionEncDistinguisher`: scheme-agnostic `0`-query distinguisher
+  for `Option`-wrapped `IND-CPA^D` games.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.AdmissibleMsg`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.ValidAdmissiblePair`: shared `adm`-parameterized error-budget
+  message record and equal-budget pair invariant for `Option`-wrapped leveled evaluators.
 
 ## Main results
 
@@ -89,12 +114,22 @@ on `Cslib.Crypto.RLWE.CKKS` via `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_clo
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGame_eq_indCPAGame_toPassiveAdversary`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGuessGame_eq_indCPAGuessGame`: exact game-law
   equivalence between simulated IND-CPA^D and passive IND-CPA.
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_indCPADRealGame_indCPADSimGame`,
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADRealGame_eq_indCPADSimGame_of_zero`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_indCPADRealGame_indCPADSimGame`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_le_sim_add_two_mul`,
-  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADGuessAdvantage_le_sim_add_mul`: smudging /
-  noise-flooding IND-CPA^D restoration theorems.
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_ckksFloodedFreshScheme_le`: end-to-end CKKS
-  noise-flooding IND-CPA^D bound.
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADGuessAdvantage_le_sim_add_mul`: concrete smudging /
+  noise-flooding statistical-simulation lemmas.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.ckksFloodedDecComp_coeff_error_le`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.ckksFloodedDecComp_decode_error_le`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.ckksFloodedFreshScheme_dec_error_le`: paired approximate
+  correctness bounds for noise-flooded CKKS decryption.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.decQueryBounded_optionEncDistinguisher`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_optionEncDistinguisher_eq_one`: `0`-query bound
+  and exact advantage `1` for `optionEncDistinguisher`.
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.validAdmissiblePair_filter_step`: filtered-step preservation
+  helper for `ValidAdmissiblePair` (reused across additive and Shamir threshold evaluators).
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_ckksFloodedFreshScheme_le`: concrete CKKS
+  noise-flooding statistical-simulation lemma on fresh symmetric-key encryptions.
 
 ## References
 
@@ -158,6 +193,28 @@ private theorem INDCPADEntry.toPlaintextPair_msg0 {M Ct : Type} (e : INDCPADEntr
 
 private theorem INDCPADEntry.toPlaintextPair_msg1 {M Ct : Type} (e : INDCPADEntry M Ct) :
     e.toPlaintextPair.msg1 = e.msg1 := rfl
+
+/-- Public level and `ℓ_∞` magnitude/error budget metadata attached to a tracked message or
+ciphertext. -/
+structure TrackedMeta (L : ℕ) where
+  /-- Current modulus level `ℓ ∈ Fin (L + 1)`. -/
+  level : Fin (L + 1)
+  /-- Coefficientwise `ℓ_∞` upper bound on the underlying integer plaintext polynomial. -/
+  msgBd : ℕ
+  /-- Coefficientwise `ℓ_∞` upper bound on the underlying integer phase error polynomial. -/
+  errBd : ℕ
+
+instance {L : ℕ} : DecidableEq (TrackedMeta L) := fun a b =>
+  decidable_of_iff (a.level = b.level ∧ a.msgBd = b.msgBd ∧ a.errBd = b.errBd) <| by
+    obtain ⟨la, ma, ea⟩ := a
+    obtain ⟨lb, mb, eb⟩ := b
+    simp only [TrackedMeta.mk.injEq]
+
+/-- Every element returned by `idxs.mapM (fun i => list[i]?) = some es` belongs to `list`. -/
+theorem mem_of_mapM_getElem? {α : Type*} {list : List α} {idxs : List ℕ} {es : List α}
+    (hmap : idxs.mapM (fun i => list[i]?) = some es) : ∀ e ∈ es, e ∈ list := fun _ he => by
+  obtain ⟨_, _, hi⟩ := (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem he
+  exact List.mem_of_getElem? hi
 
 /-- Stateful table maintained by the IND-CPA^D oracle. -/
 @[ext]
@@ -521,7 +578,7 @@ theorem indCPADRealGame_eq_passive_of_decQueryBounded_zero {M Ct PK SK Op Out : 
   simpa only [List.map_nil] using
     runWith_eq_stripDec_of_cost_zero scheme kp.pk kp.sk b (A kp.pk) (h0 kp.pk) rfl ⟨[]⟩
 
-/-! ### 3. Smudging / Noise-Flooding Restoration Theorem -/
+/-! ### 3. Smudging / Noise-Flooding Statistical-Simulation Lemmas -/
 
 private def simDecHandler {M Ct PK Op Out : Type} [DecidableEq M]
     (evalPlain : Op → List M → M) (simComp : PK → M → ProbComp Out) (pk : PK) :
@@ -749,6 +806,30 @@ private theorem indCPADOracle_step_closeTo {M Ct PK SK Op Out : Type} [Decidable
         · exact (hc.dec b kp hkp st idx e hst h heq).map fun y => (some y, st)
         · exact (CloseTo.refl _).mono zero_le
 
+/-- Per-world zero-slack simulation equality: under `INDCPADSmudgingContract` with error `0`, for
+every (even unbounded) adversary `A` and bit `b`, the real and simulated IND-CPA^D games coincide
+identically. -/
+theorem indCPADRealGame_eq_indCPADSimGame_of_zero {M Ct PK SK Op Out : Type} [DecidableEq M]
+    (scheme : ApproxHEScheme M Ct PK SK Op Out) (sim : PK → M → PMF Out)
+    (Inv : PK → SK → Bool → INDCPADState M Ct → Prop) (b : Bool)
+    (hc : INDCPADSmudgingContract scheme sim Inv 0)
+    (A : INDCPADAdversary M Ct PK Op Out) :
+    indCPADRealGame scheme b A = indCPADSimGame scheme sim b A := by
+  unfold indCPADRealGame indCPADSimGame
+  refine Probability.PMF.bind_congr_on_support scheme.keyGen _ _ fun kp hkp => ?_
+  have hstep : ∀ q st, Inv kp.pk kp.sk b st →
+      (indCPADOracle scheme kp.pk kp.sk b q st).map (fun x => (x.1, id x.2)) =
+      indCPADSimOracle scheme sim kp.pk kp.sk b q (id st) := fun q st hst => by
+    have h := indCPADOracle_step_closeTo hc b hkp (.inr q) st hst
+    simp only [Sum.elim_inr, mul_zero, pmf_norm, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind] at h
+    simp only [id_eq, Prod.mk.eta, show (fun x : _ => x) = id from rfl, PMF.map_id]
+    exact eq_of_closeTo_zero h
+  have hpres : ∀ q st, Inv kp.pk kp.sk b st → ∀ a st',
+      (a, st') ∈ (indCPADOracle scheme kp.pk kp.sk b q st).support → Inv kp.pk kp.sk b st' :=
+    fun q st hst a st' hm => indCPADOracle_preserve_inv hc b hkp (.inr q) st hst a st' hm
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id (Inv kp.pk kp.sk b)
+    hpres hstep (A kp.pk) ⟨[]⟩ (hc.init b kp hkp)
+
 /-- **Per-world smudging simulation bound**: under `INDCPADSmudgingContract`, for any
 `q_D`-decryption-query adversary `A` and bit `b`, the real and simulated IND-CPA^D games are within
 statistical distance `q_D * δ`. -/
@@ -773,10 +854,12 @@ theorem closeTo_indCPADRealGame_indCPADSimGame {M Ct PK SK Op Out : Type} [Decid
   rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
   simpa only [pmf_norm, PMF.map_comp, Function.comp_def, PMF.map] using hfst
 
-/-- **Two-world smudging restoration bound**: under `INDCPADSmudgingContract` with error `δ`, any
-`q_D`-decryption-query adversary's `IND-CPA^D` advantage is at most its simulated-decryption
-advantage plus `2 * q_D * δ`. Combined with `indCPADSimGame_eq_indCPAGame_toPassiveAdversary`,
-this reduces `IND-CPA^D` to passive `IND-CPA` whenever `sim` is realized by a `ProbComp` sampler. -/
+/-- Concrete two-world smudging statistical-simulation lemma: under `INDCPADSmudgingContract` with
+error `δ`, any `q_D`-decryption-query adversary's `IND-CPA^D` advantage is at most its
+simulated-decryption advantage `indCPADSimAdvantage` plus `2 * q_D * δ`. When `sim` is realized by
+a `ProbComp` sampler, `indCPADSimGame_eq_indCPAGame_toPassiveAdversary` matches the simulated game
+law to the passive `IND-CPA` game of `toPassiveAdversary` (without an `IsOraclePPT` efficiency
+witness here). -/
 theorem indCPADAdvantage_le_sim_add_two_mul {M Ct PK SK Op Out : Type} [DecidableEq M]
     (scheme : ApproxHEScheme M Ct PK SK Op Out) (sim : PK → M → PMF Out)
     (Inv : PK → SK → Bool → INDCPADState M Ct → Prop) (δ : ℝ≥0)
@@ -796,9 +879,9 @@ theorem indCPADAdvantage_le_sim_add_two_mul {M Ct PK SK Op Out : Type} [Decidabl
   game_trans [indCPADSimGame scheme sim false A, indCPADSimGame scheme sim true A]
     using [hhop false, hmid, hhop true]
 
-/-- **Single-world guessing-advantage restoration**: under a uniform hidden challenge bit `b`,
-the guessing advantage of any `q_D`-decryption-query adversary in `IND-CPA^D` is at most its
-simulated-decryption guessing advantage plus `q_D * δ` (with no factor of `2`). -/
+/-- Concrete single-world guessing-advantage statistical-simulation lemma: under a uniform hidden
+challenge bit `b`, the guessing advantage of any `q_D`-decryption-query adversary in `IND-CPA^D`
+is at most its simulated-decryption guessing advantage plus `q_D * δ` (with no factor of `2`). -/
 theorem indCPADGuessAdvantage_le_sim_add_mul {M Ct PK SK Op Out : Type} [DecidableEq M]
     (scheme : ApproxHEScheme M Ct PK SK Op Out) (sim : PK → M → PMF Out)
     (Inv : PK → SK → Bool → INDCPADState M Ct → Prop) (δ : ℝ≥0)
@@ -817,7 +900,7 @@ theorem indCPADGuessAdvantage_le_sim_add_mul {M Ct PK SK Op Out : Type} [Decidab
   have hadv := Game.closeTo_iff_advantage_le.mp hclose
   exact ((Game.advantage_triangle _ _ _).trans (add_le_add hadv le_rfl)).trans_eq (add_comm _ _)
 
-/-! ### 4. CKKS Noise-Flooding Restoration Instantiation -/
+/-! ### 4. CKKS Noise-Flooding Simulation Bound and Approximate Correctness -/
 
 /-- Plaintext polynomial in `Negacyclic ℤ d` with coefficient magnitude bounded by `M_max`. -/
 @[ext]
@@ -845,6 +928,52 @@ smudging noise from `sampleBox (Fin d) B_sm`. -/
   let v ← sampleBox (Fin d) B_sm
   return m.poly + Negacyclic.ofCoeffs v
 
+/-- Coefficientwise approximate correctness of noise-flooded CKKS decryption `ckksFloodedDecComp`:
+for any ciphertext with exact phase `m + e`, no wrap-around `|(m + e)_i| < q / 2`, and
+`|e_i| ≤ B_e`, every supported output `y` satisfies `|(y - m).coeffs i| ≤ B_e + B_sm`. -/
+theorem ckksFloodedDecComp_coeff_error_le {d q B_e B_sm : ℕ}
+    (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) (m e : Negacyclic ℤ d)
+    (hph : ct.phase s = castPoly (m + e))
+    (hnowrap : ∀ i : Fin d, |((m + e).coeffs i : ℝ)| < (q : ℝ) / 2)
+    (he : ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
+    {y : Negacyclic ℤ d} (hy : y ∈ (ProbComp.eval (ckksFloodedDecComp B_sm s ct)).support)
+    (i : Fin d) :
+    |(y - m).coeffs i| ≤ (B_e : ℤ) + (B_sm : ℤ) := by
+  rw [ckksFloodedDecComp] at hy
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hy
+  obtain ⟨v, hv, rfl⟩ := hy
+  rw [hph, CKKS.centerLiftPoly_castPoly_eq_of_real hnowrap]
+  have hsub : (m + e + Negacyclic.ofCoeffs v - m).coeffs i = e.coeffs i + v i := by
+    simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Pi.sub_apply, Pi.add_apply]
+    ring
+  rw [hsub]
+  exact (abs_add_le (e.coeffs i) (v i)).trans
+    (add_le_add (he i) ((mem_support_eval_sampleBox_iff.mp hv) i))
+
+/-- Decoded-slot approximate correctness of noise-flooded CKKS decryption `ckksFloodedDecComp`:
+under exact phase `m + e`, no wrap-around, and `|e_i| ≤ B_e`, applying `CKKS.decode hd Δ`
+(`Δ > 0`, `d ≠ 0`) to any supported flooded output `y` approximates `CKKS.decode hd Δ m` to
+within `d * (B_e + B_sm) / Δ` in every complex slot `j`. -/
+theorem ckksFloodedDecComp_decode_error_le {d q B_e B_sm : ℕ} (hd : d ≠ 0) {Δ : ℝ}
+    (hΔ : 0 < Δ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) (m e : Negacyclic ℤ d)
+    (hph : ct.phase s = castPoly (m + e))
+    (hnowrap : ∀ i : Fin d, |((m + e).coeffs i : ℝ)| < (q : ℝ) / 2)
+    (he : ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
+    {y : Negacyclic ℤ d} (hy : y ∈ (ProbComp.eval (ckksFloodedDecComp B_sm s ct)).support)
+    (j : Fin (d / 2)) :
+    ‖CKKS.decode hd Δ y j - CKKS.decode hd Δ m j‖ ≤
+      (d : ℝ) * ((B_e : ℝ) + (B_sm : ℝ)) / Δ := by
+  have hdiff : CKKS.decode hd Δ y j - CKKS.decode hd Δ m j =
+      ((Δ : ℂ)⁻¹) * CKKS.embedInt hd (y - m) j := by
+    rw [CKKS.decode_apply, CKKS.decode_apply, ← CKKS.embedInt_apply, ← CKKS.embedInt_apply,
+      map_sub, Pi.sub_apply, mul_sub]
+  rw [hdiff, norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ,
+    inv_mul_eq_div]
+  refine div_le_div_of_nonneg_right ?_ hΔ.le
+  exact CKKS.norm_embedInt_le hd (y - m) (B := (B_e : ℝ) + (B_sm : ℝ))
+    (fun i => by exact_mod_cast ckksFloodedDecComp_coeff_error_le s ct m e hph hnowrap he hy i) j
+
 /-- Single-query CKKS noise-flooding bound via `ThresholdFHE.polySmudging_closeTo`: for any
 ciphertext with no-wrap phase `m + e` and `‖e‖_∞ ≤ B_e`, flooded decryption is within
 `(d * B_e) / (2 * B_sm + 1)` of `ckksIdealDecComp`. -/
@@ -870,26 +999,13 @@ theorem closeTo_ckksFloodedDec_ideal {d q M_max B_e B_sm : ℕ}
     rw [ckksIdealDecComp, polyUniformPMF]
     simp only [pmf_norm, Function.comp_def, PMF.map]
   rw [hL, hR] at hsm
-  refine hsm.mono (le_of_eq ?_)
-  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.coe_div (by positivity)]
-  have hnumR : ((d : ℝ) * (B_e : ℝ)) = ((d * B_e : ℕ) : ℝ) := by
+  exact hsm.mono (le_of_eq (by
     push_cast
-    rfl
-  have hnumNN : ((d : ℝ≥0) * (B_e : ℝ≥0)) = ((d * B_e : ℕ) : ℝ≥0) := by
-    push_cast
-    rfl
-  have hdenR : (2 * (B_sm : ℝ) + 1 : ℝ) = ((2 * B_sm + 1 : ℕ) : ℝ) := by
-    push_cast
-    rfl
-  have hdenNN : (2 * (B_sm : ℝ≥0) + 1 : ℝ≥0) = ((2 * B_sm + 1 : ℕ) : ℝ≥0) := by
-    push_cast
-    rfl
-  congr 1
-  · rw [hnumR, hnumNN, ENNReal.ofReal_natCast, ENNReal.coe_natCast]
-  · rw [hdenR, hdenNN, ENNReal.ofReal_natCast, ENNReal.coe_natCast]
+    rfl))
 
 /-- Fresh-encryption noise-flooded CKKS `ApproxHEScheme` over bounded plaintexts `BoundedPoly d
-M_max` (`Op = Empty`), decrypting via `ckksFloodedDecComp B_sm`. -/
+M_max` (`PK = Unit` symmetric-key, `Op = Empty`, un-decoded `Negacyclic ℤ d` output), decrypting
+via `ckksFloodedDecComp B_sm`. -/
 @[expose] noncomputable def ckksFloodedFreshScheme {d q M_max : ℕ} [NeZero q] (B_sm : ℕ)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d)) :
     ApproxHEScheme (BoundedPoly d M_max) (Ciphertext d q) Unit (Negacyclic (ZMod q) d)
@@ -903,12 +1019,45 @@ M_max` (`Op = Empty`), decrypting via `ckksFloodedDecComp B_sm`. -/
   evalCt _ op _ := op.elim
   dec s ct := ProbComp.eval (ckksFloodedDecComp B_sm s ct)
 
-/-- **End-to-end CKKS noise-flooding IND-CPA^D restoration theorem** (fresh encryptions,
-`Op = Empty`): when fresh noise satisfies `‖e‖_∞ ≤ B_e` and `2 * (M_max + B_e) < q`, any
-`q_D`-decryption-query adversary's IND-CPA^D advantage against `ckksFloodedFreshScheme B_sm` is
-bounded by its plaintext-simulated advantage `indCPADSimAdvantage` (which equals the passive
-IND-CPA game law of `toPassiveAdversary` by `indCPADSimGame_eq_indCPAGame_toPassiveAdversary`)
-plus `2 * q_D * (d * B_e / (2 * B_sm + 1))`. -/
+/-- Paired approximate correctness of `ckksFloodedFreshScheme` on fresh encryptions: under the
+same noise bound `‖e‖_∞ ≤ B_e` and no-wrap condition `2 * (M_max + B_e) < q` as
+`indCPADAdvantage_ckksFloodedFreshScheme_le`, every supported ciphertext `ct` and flooded
+decryption output `y` satisfy coefficientwise error `≤ B_e + B_sm` and, for `d ≠ 0` and `Δ > 0`,
+complex-slot `CKKS.decode` error `≤ d * (B_e + B_sm) / Δ`. -/
+theorem ckksFloodedFreshScheme_dec_error_le {d q M_max B_e B_sm : ℕ} [NeZero q]
+    (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d))
+    (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
+    (hnowrap : 2 * (M_max + B_e) < q)
+    (s : Negacyclic (ZMod q) d) (m : BoundedPoly d M_max) {ct : Ciphertext d q}
+    (hct : ct ∈ ((ckksFloodedFreshScheme B_sm secretLaw errorIntLaw).enc () s m).support)
+    {y : Negacyclic ℤ d}
+    (hy : y ∈ ((ckksFloodedFreshScheme (M_max := M_max) B_sm secretLaw errorIntLaw).dec
+      s ct).support) :
+    (∀ i : Fin d, |(y - m.poly).coeffs i| ≤ (B_e : ℤ) + (B_sm : ℤ)) ∧
+    (∀ (hd : d ≠ 0) {Δ : ℝ}, 0 < Δ → ∀ j : Fin (d / 2),
+      ‖CKKS.decode hd Δ y j - CKKS.decode hd Δ m.poly j‖ ≤
+        (d : ℝ) * ((B_e : ℝ) + (B_sm : ℝ)) / Δ) := by
+  dsimp only [ckksFloodedFreshScheme] at hct hy
+  supp_cases hct with ⟨a, e, he, rfl⟩
+  have hnw : ∀ i : Fin d, |((m.poly + e).coeffs i : ℝ)| < (q : ℝ) / 2 := fun i => by
+    rw [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add]
+    cast_linarith [m.bound i, herr e he i, hnowrap,
+      abs_add_le (m.poly.coeffs i : ℝ) (e.coeffs i : ℝ)]
+  exact ⟨fun i => ckksFloodedDecComp_coeff_error_le s _ m.poly e (CKKS.phase_encrypt _ _ _ _)
+      hnw (herr e he) hy i,
+    fun hd _ hΔ j => ckksFloodedDecComp_decode_error_le hd hΔ s _ m.poly e
+      (CKKS.phase_encrypt _ _ _ _) hnw (herr e he) hy j⟩
+
+/-- Concrete CKKS noise-flooding statistical-simulation lemma (symmetric-key `PK = Unit`, fresh
+encryptions `Op = Empty`, un-decoded `Negacyclic ℤ d` decryption output): this is a concrete
+`Adv(A) ≤ Adv_sim(A) + 2 * q_D * δ` step, not an end-to-end computational `IND-CPA^D` security
+theorem (it provides no `IsOraclePPT` witness for `toPassiveAdversary` and does not compose with a
+multi-query RLWE / Module-LWE passive `IND-CPA` bound). When fresh noise satisfies `‖e‖_∞ ≤ B_e`
+and `2 * (M_max + B_e) < q`, any `q_D`-decryption-query adversary's `IND-CPA^D` advantage against
+`ckksFloodedFreshScheme B_sm` is bounded by `indCPADSimAdvantage` (matching the passive game law
+of `toPassiveAdversary` by `indCPADSimGame_eq_indCPAGame_toPassiveAdversary`) plus
+`2 * q_D * (d * B_e / (2 * B_sm + 1))`. Pair with `ckksFloodedFreshScheme_dec_error_le` in the
+precision-preserving regime `B_e ≪ B_sm ≪ M_max < q / 2`. -/
 theorem indCPADAdvantage_ckksFloodedFreshScheme_le {d q M_max B_e B_sm : ℕ} [NeZero q]
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d))
     (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ))
@@ -951,5 +1100,104 @@ theorem indCPADAdvantage_ckksFloodedFreshScheme_le {d q M_max B_e B_sm : ℕ} [N
     (ckksFloodedFreshScheme B_sm secretLaw errorIntLaw)
     (fun _ m => ProbComp.eval (ckksIdealDecComp B_sm m)) Inv
     ((d * B_e : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0)) hcontract A hq
+
+/-- Scheme-agnostic `0`-decryption-query distinguisher for `Option`-wrapped `IND-CPA^D` games:
+queries `Enc(some x₀, some x₁)`, applies `predict pk c` to a `some c` reply, and checks equality
+with `target`. -/
+@[expose] def optionEncDistinguisher {Msg Ct PK Op Out M : Type} [DecidableEq M]
+    (predict : PK → Ct → M) (x₀ x₁ : Msg) (target : M) :
+    INDCPADAdversary (Option Msg) (Option Ct) PK Op Out :=
+  fun pk => do
+    let ct ← ProbOracleComp.query (INDCPADQuery.enc (some x₀) (some x₁))
+    return match ct with
+      | some c => decide (predict pk c = target)
+      | none => false
+
+/-- `optionEncDistinguisher` makes no decryption queries. -/
+theorem decQueryBounded_optionEncDistinguisher {Msg Ct PK Op Out M : Type} [DecidableEq M]
+    (predict : PK → Ct → M) (x₀ x₁ : Msg) (target : M) :
+    DecQueryBounded (optionEncDistinguisher predict x₀ x₁ target :
+      INDCPADAdversary (Option Msg) (Option Ct) PK Op Out) 0 := fun _ => by
+  unfold optionEncDistinguisher
+  simpa only [decQueryCost_enc, add_zero] using
+    (ProbOracleComp.isCostBounded_query decQueryCost (INDCPADQuery.enc _ _)).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+
+/-- Exact advantage `1` for `optionEncDistinguisher`: whenever every supported encryption of
+`x ∈ {x₀, x₁}` predicts `getMsg x` under `predict kp.pk` and `getMsg x₀ ≠ getMsg x₁`, the
+distinguisher wins `IND-CPA^D` with exact advantage `1` in `0` decryption queries. -/
+theorem indCPADAdvantage_optionEncDistinguisher_eq_one {Msg Ct PK SK Op Out M : Type}
+    [DecidableEq Msg] [DecidableEq M]
+    (scheme : ApproxHEScheme (Option Msg) (Option Ct) PK SK Op Out)
+    (predict : PK → Ct → M) (getMsg : Msg → M)
+    (x₀ x₁ : Msg) (hne : getMsg x₀ ≠ getMsg x₁)
+    (henc : ∀ kp ∈ scheme.keyGen.support, ∀ x, (x = x₀ ∨ x = x₁) →
+      ∀ ct ∈ (scheme.enc kp.pk kp.sk (some x)).support, ∃ c, ct = some c ∧
+        predict kp.pk c = getMsg x) :
+    indCPADAdvantage scheme (optionEncDistinguisher predict x₀ x₁ (getMsg x₁)) = 1 := by
+  have hreal (b : Bool) :
+      indCPADRealGame scheme b (optionEncDistinguisher predict x₀ x₁ (getMsg x₁)) =
+        PMF.pure b := by
+    let x := if b then x₁ else x₀
+    have hsome : (if b then some x₁ else some x₀) = some x := by cases b <;> rfl
+    have hxmem : x = x₀ ∨ x = x₁ := by cases b <;> simp [x]
+    unfold indCPADRealGame optionEncDistinguisher
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, indCPADOracle, hsome, PMF.map, PMF.bind_bind,
+      PMF.pure_bind, Function.comp_def]
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun kp hkp => ?_).trans (PMF.bind_const _ _)
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun ct hct => ?_).trans (PMF.bind_const _ _)
+    obtain ⟨c, rfl, hpred⟩ := henc kp hkp x hxmem ct hct
+    refine congrArg PMF.pure ?_
+    dsimp only
+    rw [hpred]
+    cases b <;> simp [x, hne]
+  rw [indCPADAdvantage, hreal false, hreal true]
+  simp [Game.advantage, Game.succProbability]
+
+/-- Plaintext message tagged with a public tracked `ℓ_∞` error budget accepted by `adm`. -/
+structure AdmissibleMsg (adm : ℕ → Bool) (M : Type) where
+  /-- Public tracked `ℓ_∞` error budget. -/
+  errBd : ℕ
+  /-- Underlying plaintext message. -/
+  msg : M
+  /-- Error-budget admissibility guard. -/
+  admissible : adm errBd = true
+
+instance {adm : ℕ → Bool} {M : Type} [DecidableEq M] :
+    DecidableEq (AdmissibleMsg adm M) :=
+  fun a b => decidable_of_iff (a.errBd = b.errBd ∧ a.msg = b.msg) <| by
+    obtain ⟨_, _, _⟩ := a
+    obtain ⟨_, _, _⟩ := b
+    simp only [AdmissibleMsg.mk.injEq]
+
+/-- Tracked phase-error invariant pairing an optional `AdmissibleMsg` with an optional
+budget-tagged ciphertext under `Inv`. -/
+@[expose] def ValidAdmissiblePair {Ct : Type} {adm : ℕ → Bool} {M : Type}
+    (Inv : M → ℕ → Ct → Prop)
+    (msg : Option (AdmissibleMsg adm M)) (ct : Option (ℕ × Ct)) : Prop :=
+  match msg, ct with
+  | none, none => True
+  | some x, some (b, lct) => b = x.errBd ∧ Inv x.msg x.errBd lct
+  | some _, none => False
+  | none, some _ => False
+
+/-- Filtered-step preservation helper for `ValidAdmissiblePair`: given a raw budget transition
+`raw : Option ℕ`, a plaintext `m`, and a ciphertext `c`, filtering `raw` by `adm` preserves
+`ValidAdmissiblePair` whenever `Inv m b c` holds for every admissible output `raw = some b`. -/
+theorem validAdmissiblePair_filter_step {Ct : Type} {adm : ℕ → Bool} {M : Type}
+    (Inv : M → ℕ → Ct → Prop) (raw : Option ℕ) (m : M) (c : Ct)
+    (hinv : ∀ b, adm b = true → raw = some b → Inv m b c) :
+    ValidAdmissiblePair Inv
+      (match h : raw.filter adm with
+        | some b => some ⟨b, m, (Option.filter_eq_some_iff.mp h).2⟩
+        | none => none)
+      ((raw.filter adm).map fun b => (b, c)) := by
+  split
+  next b hf =>
+    obtain ⟨hraw, hadm⟩ := Option.filter_eq_some_iff.mp hf
+    simpa only [hf, Option.map_some, ValidAdmissiblePair, true_and] using hinv b hadm hraw
+  next hf =>
+    simp only [hf, Option.map_none, ValidAdmissiblePair]
 
 end Cslib.Crypto.RLWE.CKKSAndTFHE

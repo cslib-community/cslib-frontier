@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.Replicable.Basic
 public import CslibFrontier.MachineLearning.Replicable.Rounding
 public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.Azuma
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
@@ -94,9 +93,6 @@ theorem boundedMean_concentrates {X : Type*} (D : PMF X) (f : X → ℝ) {a b : 
       2 * Real.exp (-2 * (m : ℝ) * δ ^ 2 / (max (b - a) 1) ^ 2) := by
   have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (NeZero.pos m)
   let bound : ℝ := max (b - a) 1
-  have hiid : Probability.PMF.iid D m = Probability.PMF.seqProcess (fun _ _ => D) m := by
-    ext S
-    rw [Probability.PMF.iid_apply, Probability.PMF.seqProcess_apply]
   have hsumm : Summable fun x : X => (D x).toReal * f x :=
     Probability.PMF.summable_toReal_mul_of_abs_le D f (C := max |a| |b|) fun x hx =>
       abs_le_max_abs_abs (hf x hx).1 (hf x hx).2
@@ -133,7 +129,7 @@ theorem boundedMean_concentrates {X : Type*} (D : PMF X) (f : X → ℝ) {a b : 
       field_simp [hm.ne']
     rw [hdiff, abs_mul, abs_of_pos hm]
     exact (mul_lt_mul_of_pos_left hS hm).le
-  rw [hiid]
+  rw [Probability.PMF.iid_eq_seqProcess]
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans (hazuma.trans_eq ?_)
   simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, bound]
   congr 1

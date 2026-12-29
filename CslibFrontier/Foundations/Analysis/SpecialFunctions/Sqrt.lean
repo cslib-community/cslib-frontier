@@ -17,14 +17,17 @@ import Mathlib.Tactic.Ring
 /-! # Square-root averaging and scaling lemmas
 
 Cauchy–Schwarz bounds the mean square root by the square root of an upper bound on the mean
-(`Finset.sum_sqrt_le_card_mul_sqrt`), `Finset.sum_range_one_div_sqrt_succ_le`,
+(`Finset.sum_sqrt_le_card_mul_sqrt`), `Cslib.ForMathlib.Finset.sum_range_sqrt_le` bounds
+`∑ j ∈ range q, √j ≤ 2 / 3 * q * √q`, `Finset.sum_range_one_div_sqrt_succ_le`,
 `Finset.sum_div_sqrt_cumsum_le`, and `Finset.fixed_step_sq_sum_le` give telescoping
 inverse-square-root and fixed-step square-sum regret bounds, `Real.sqrt_div_mul_add_div_sqrt_div`
 balances `√(a / b) * b + a / √(a / b) = 2 √(b * a)`, and
 `Real.sqrt_mul_div_self` rescales square-root regret bounds to time averages. `Real.natCeil_sqrt_eq`
 writes `⌈√m⌉₊` with the integer square root, the ceiling counterpart of Mathlib's
 `Real.nat_floor_real_sqrt_eq_nat_sqrt`. `Real.sqrt_mul_le_add_div_two` is the two-term AM–GM
-inequality `√(u v) ≤ (u + v) / 2` for nonnegative reals.
+inequality `√(u v) ≤ (u + v) / 2` for nonnegative reals, and
+`Cslib.ForMathlib.Real.one_div_den_le_sqrt_rat` bounds `1 / q.den ≤ √q` for every positive
+rational `q`.
 
 `Real.log_add_one_le_sqrt` is the bound `log (x + 1) ≤ √x` for `x ≥ 0`, which turns a product of
 `deg v + 1` choices into a sum of square roots of degrees. [KhannaPuttermanSong2026] uses it in
@@ -127,6 +130,33 @@ theorem fixed_step_sq_sum_le {B G d : ℝ} {g : ℕ → ℝ} {T : ℕ}
 
 end Finset
 
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
+
+/-- The sum of square roots `∑ j ∈ range q, √j` is bounded above by `(2 / 3) * q * √q`. -/
+theorem sum_range_sqrt_le (q : ℕ) :
+    ∑ j ∈ range q, Real.sqrt j ≤ 2 / 3 * q * Real.sqrt q := by
+  induction q with
+  | zero => simp
+  | succ q ih =>
+    rw [sum_range_succ]
+    push_cast
+    apply (add_le_add_left ih _).trans
+    have hs := Real.sq_sqrt (Nat.cast_nonneg q : (0 : ℝ) ≤ q)
+    have ht := Real.sq_sqrt (by positivity : (0 : ℝ) ≤ q + 1)
+    rw [← sub_nonneg]
+    have e : 2 / 3 * ((q : ℝ) + 1) * Real.sqrt ((q : ℝ) + 1) -
+        (2 / 3 * q * Real.sqrt q + Real.sqrt q) =
+        (Real.sqrt ((q : ℝ) + 1) - Real.sqrt q) ^ 2 *
+          (2 * Real.sqrt ((q : ℝ) + 1) + Real.sqrt q) / 3 := by
+      linear_combination (-(2 / 3) * Real.sqrt ((q : ℝ) + 1) + Real.sqrt q) * ht +
+        (-(Real.sqrt q / 3)) * hs
+    rw [e]
+    positivity
+
+end Cslib.ForMathlib.Finset
+
 /-- Balanced AM–GM tuning identity: for `a > 0` and `b > 0`, choosing `η = √(a / b)` balances
 `η * b + a / η = 2 * √(b * a)`. -/
 theorem Real.sqrt_div_mul_add_div_sqrt_div {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
@@ -181,3 +211,17 @@ theorem Real.natCeil_sqrt_eq (m : ℕ) :
     rwa [← sq] at h
   exact ⟨by exact_mod_cast (Nat.sqrt_le' (m - 1)).trans_lt (Nat.sub_lt hm one_pos),
     ⟨by positivity, by exact_mod_cast (by omega : m ≤ ((m - 1).sqrt + 1) ^ 2)⟩⟩
+
+namespace Cslib.ForMathlib.Real
+
+/-- Every positive rational `q` satisfies `1 / q.den ≤ √q`. -/
+theorem one_div_den_le_sqrt_rat {q : ℚ} (hq : 0 < q) :
+    1 / (q.den : ℝ) ≤ Real.sqrt (q : ℝ) := by
+  have hden_pos : (0 : ℝ) < (q.den : ℝ) := Nat.cast_pos.mpr q.pos
+  have hnum_ge : (1 : ℝ) ≤ (q.num : ℝ) := by exact_mod_cast Rat.num_pos.mpr hq
+  refine (Real.sqrt_sq (by positivity)).symm.trans_le (Real.sqrt_le_sqrt ?_)
+  rw [Rat.cast_def, div_pow, one_pow, sq, ← div_div]
+  exact (div_le_self (by positivity) (by exact_mod_cast q.pos)).trans
+    (div_le_div_of_nonneg_right hnum_ge hden_pos.le)
+
+end Cslib.ForMathlib.Real

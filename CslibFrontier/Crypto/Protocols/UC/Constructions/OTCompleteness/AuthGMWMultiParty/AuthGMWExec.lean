@@ -462,7 +462,7 @@ theorem AuthGMWRunsUnit.foldlM_range {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
 
 private theorem authGMWInit_eval_eq (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3)) :
     let sub0 : AuthGMWSubState 3 cap κ C :=
-      Fin.cases (MultiHComState.init 3 (authGMWMultiCap 3 cap κ))
+      Fin.cases (MultiHComState.init 3 (authGMWMultiCap 3 cap κ) (decide C.Nonempty))
         (fun e => HComMulState.init (authGMWPairCap cap κ)
           (pairCorrupt (pair0 e) (pair1 e) (pair0_ne_pair1 e) C))
     (AuthGMWR3 cap κ C).init.eval = PMF.pure (authGMWMkSt {} sub0) := by
@@ -488,7 +488,7 @@ theorem eval_exec_of_authGMWRunsProb (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
     (env : Environment 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3))
     (z : List Bool) (p : ℝ≥0∞)
     (h : AuthGMWRunsProb cap κ C {}
-      (Fin.cases (MultiHComState.init 3 (authGMWMultiCap 3 cap κ))
+      (Fin.cases (MultiHComState.init 3 (authGMWMultiCap 3 cap κ) (decide C.Nonempty))
         (fun e => HComMulState.init (authGMWPairCap cap κ)
           (pairCorrupt (pair0 e) (pair1 e) (pair0_ne_pair1 e) C)))
       (env κ z) p) :
@@ -718,7 +718,7 @@ structure AuthGMWSubWF (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3))
 /-- Initial subroutine state satisfies `AuthGMWSubWF`. -/
 theorem authGMWSubWF_init (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3)) :
     AuthGMWSubWF cap κ C
-      (Fin.cases (MultiHComState.init 3 (authGMWMultiCap 3 cap κ))
+      (Fin.cases (MultiHComState.init 3 (authGMWMultiCap 3 cap κ) (decide C.Nonempty))
         (fun e => HComMulState.init (authGMWPairCap cap κ)
           (pairCorrupt (pair0 e) (pair1 e) (pair0_ne_pair1 e) C))) :=
   ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl⟩
@@ -877,12 +877,12 @@ private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
   let hm2 : HComMulState := ((sub e.succ).setMul mId sl2).setBankBit 0 sp.idU u
   have hst2 : hm1.stepBackdoor (.commitMulOut mId 0) = pure (.ack, hm2) := by
     simp [HComMulState.stepBackdoor, HComMulState.cap, hwf.pairCap e 0, hmId, hm1,
-      HComMulState.setMul, hreq0, hU, hm2, sl2]
+      HComMulState.setMul, hreq0, ha0, hU, hm2, sl2]
   let sl3 : MulSlot := { sl2 with outCommitted := Function.update sl2.outCommitted 1 true }
   let hm3 : HComMulState := (hm2.setMul mId sl3).setBankBit 1 sp.idV v
   have hst3 : hm2.stepBackdoor (.commitMulOut mId 1) = pure (.ack, hm3) := by
     simp [HComMulState.stepBackdoor, HComMulState.cap, hwf.pairCap e 0, hmId, hm2,
-      HComMulState.setMul, HComMulState.setBankBit, hreq0, hV, hm3, sl3, sl2]
+      HComMulState.setMul, HComMulState.setBankBit, hreq0, ha1, hV, hm3, sl3, sl2]
   let sl4 : MulSlot := { sl3 with delivered := Function.update sl3.delivered 0 true }
   let hm4 : HComMulState := hm3.setMul mId sl4
   have hst4 : hm3.stepBackdoor (.deliverMul mId 0) = pure (.ack, hm4) := by
@@ -918,36 +918,6 @@ private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
     (closeEval_authGMWEnvPairBack_pure e _ st _ (by rw [authGMWUpdSubPair_self]; exact hst5)) ?_
   rw [authGMWUpdSubPair_idem, hhm5]
   exact AuthGMWRunsUnit.pure ⟨rfl, rfl⟩
-
-private theorem hm_stepBackdoor_computeMul_honest (hm : HComMulState) {mId : ℕ} {sp : MulSpec}
-    {vA vB : Bool} (hlt : mId < hm.cap) (hsh : (hm.mulSlots mId).shares = none)
-    (hreq0 : (hm.mulSlots mId).req 0 = some sp) (hreq1 : (hm.mulSlots mId).req 1 = some sp)
-    (hA : (hm.hcomAnd.hcom.bank 0).bits sp.idA = some vA)
-    (hB : (hm.hcomAnd.hcom.bank 1).bits sp.idB = some vB) (hcor : hm.corrupt = ∅) :
-    hm.stepBackdoor (.computeMul mId false) =
-      (unifBool >>= fun u => pure (.ack, hm.setMul mId
-        { hm.mulSlots mId with shares := some (u, u ^^ (vA && vB)) })) := by
-  dsimp only [HComMulState.stepBackdoor]
-  rw [ite_eq_left hlt, hsh, Option.isNone_none, ite_eq_left rfl, hreq0, hreq1]
-  dsimp only
-  rw [ite_eq_left rfl, hA, hB]
-  dsimp only
-  rw [ite_eq_left hcor]
-
-private theorem hm_stepBackdoor_computeMul_corrupt (hm : HComMulState) {mId : ℕ} {sp : MulSpec}
-    {vA vB : Bool} (hlt : mId < hm.cap) (hsh : (hm.mulSlots mId).shares = none)
-    (hreq0 : (hm.mulSlots mId).req 0 = some sp) (hreq1 : (hm.mulSlots mId).req 1 = some sp)
-    (hA : (hm.hcomAnd.hcom.bank 0).bits sp.idA = some vA)
-    (hB : (hm.hcomAnd.hcom.bank 1).bits sp.idB = some vB) (hcor : hm.corrupt ≠ ∅) :
-    hm.stepBackdoor (.computeMul mId false) =
-      pure (.ack, hm.setMul mId
-        { hm.mulSlots mId with shares := some (hm.corruptMulShares vA vB false) }) := by
-  dsimp only [HComMulState.stepBackdoor]
-  rw [ite_eq_left hlt, hsh, Option.isNone_none, ite_eq_left rfl, hreq0, hreq1]
-  dsimp only
-  rw [ite_eq_left rfl, hA, hB]
-  dsimp only
-  rw [ite_eq_right hcor]
 
 /-- Execute `authGMWEnvRunMul e mId` on a pairwise `fHComMul` session with fixed deterministic
 shares `(u, v)` (when `corrupt ≠ ∅` and `corruptShare = false`) or uniform additive shares
@@ -991,9 +961,17 @@ theorem runs_authGMWRunMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
   have hlt0 : mId < (sub e.succ).cap := by
     change mId < ((sub e.succ).hcomAnd.hcom.bank 0).cap
     rw [hwf.pairCap e 0]; exact hmId
+  have hcan : HComMulState.canComputeMul (sub e.succ) ((sub e.succ).mulSlots mId) = true :=
+    (HComMulState.canComputeMul_iff (sub e.succ) ((sub e.succ).mulSlots mId)).mpr <| by
+      by_cases h0 : (0 : Fin 2) ∈ (sub e.succ).corrupt
+      · by_cases h1 : (1 : Fin 2) ∈ (sub e.succ).corrupt
+        · exact Or.inl (Finset.eq_univ_iff_forall.mpr fun i => by fin_cases i <;> assumption)
+        · exact Or.inr ⟨1, h1, ha1⟩
+      · exact Or.inr ⟨0, h0, ha0⟩
   unfold authGMWEnvRunMul
   by_cases hcor : (sub e.succ).corrupt = ∅
-  · have hcm := hm_stepBackdoor_computeMul_honest (sub e.succ) hlt0 hsh hreq0 hreq1 hA hB hcor
+  · have hcm := HComMulState.stepBackdoor_computeMul_honest (corruptShare := false)
+      hlt0 hsh hcan hreq0 hreq1 hA hB hcor
     refine AuthGMWRunsUnit.step_unifBool
       (closeEval_authGMWEnvPairBack_unifBool e _ st sub hcm) fun u => ?_
     intro k p hk
@@ -1006,7 +984,8 @@ theorem runs_authGMWRunMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     rw [hcor] at h1
     exact absurd (Finset.mem_singleton_self 1) (h1 ▸ Finset.notMem_empty 1)
   · let uv := (sub e.succ).corruptMulShares vA vB false
-    have hcm := hm_stepBackdoor_computeMul_corrupt (sub e.succ) hlt0 hsh hreq0 hreq1 hA hB hcor
+    have hcm := HComMulState.stepBackdoor_computeMul_corrupt (corruptShare := false)
+      hlt0 hsh hcan hreq0 hreq1 hA hB hcor
     refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairBack_pure e _ st sub hcm) ?_
     intro k p hk
     refine runs_authGMWRunMul_finish e mId sp uv.1 uv.2 hwf hmId hreq0 hd0 hd1 ha0 ha1
@@ -1092,24 +1071,16 @@ theorem hm_queryOpen (hm : HComMulState) (vRole sRole : Fin 2) (ids : List ℕ) 
 theorem mh_stepInput_commit (mh : MultiHComState 3) (i : Fin 3) (id : ℕ) (b : Bool)
     (hlt : id < (mh.bank i).cap) (hnone : (mh.bank i).bits id = none) :
     mh.stepInput i (.commit id b) =
-      (none, mhUpdBank mh i fun bk => { bk with bits := Function.update bk.bits id (some b) }) := by
-  simp [MultiHComState.stepInput, mhUpdBank, hlt, hnone]
-
-/-- Opening committed `ids` in `MultiHComState` updates only `opened` in `bank i`. -/
-private theorem mh_stepInput_openLin (mh : MultiHComState 3) (i : Fin 3) (ids : List ℕ)
-    (hall : (mh.bank i).allCommitted ids = true) :
-    mh.stepInput i (.openLin ids) =
-      (none, mhUpdBank mh i fun bk =>
-        { bk with opened := Function.update bk.opened ids (some (xorBits bk.bits ids)) }) := by
-  simp [MultiHComState.stepInput, mhUpdBank, hall]
+      (none, mhUpdBank mh i fun bk => { bk with bits := Function.update bk.bits id (some b) }) :=
+  MultiHComState.stepInput_commit_eq hlt hnone
 
 /-- Opening committed `ids` in `MultiHComState` with known XOR `v`. -/
 theorem mh_stepInput_openLin_eq (mh : MultiHComState 3) (i : Fin 3) (ids : List ℕ) (v : Bool)
     (hall : (mh.bank i).allCommitted ids = true) (hv : xorBits (mh.bank i).bits ids = v) :
     mh.stepInput i (.openLin ids) =
       (none, mhUpdBank mh i fun bk =>
-        { bk with opened := Function.update bk.opened ids (some v) }) := by
-  rw [mh_stepInput_openLin mh i ids hall, mhUpdBank, mhUpdBank, hv]
+        { bk with opened := Function.update bk.opened ids (some v) }) :=
+  hv ▸ MultiHComState.stepInput_openLin_eq hall
 
 /-- Delivering a committed slot in `MultiHComState` updates only `comDelivered` in `bank s`. -/
 theorem mh_stepBackdoor_deliverCommit (mh : MultiHComState 3) (s r : Fin 3) (id : ℕ)
@@ -1135,18 +1106,8 @@ theorem hm_stepInput_commit (hm : HComMulState) (role : Fin 2) (id : ℕ) (b : B
     (hnone : (hm.hcomAnd.hcom.bank role).bits id = none) :
     hm.stepInput role (.commit id b) =
       (none, hmUpdBank hm role fun bk =>
-        { bk with bits := Function.update bk.bits id (some b) }) := by
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, hmUpdBank, hlt, hnone]
-
-/-- Opening committed `ids` in `HComMulState` updates only `opened` in `bank role`. -/
-private theorem hm_stepInput_openLin (hm : HComMulState) (role : Fin 2) (ids : List ℕ)
-    (hall : (hm.hcomAnd.hcom.bank role).allCommitted ids = true) :
-    hm.stepInput role (.openLin ids) =
-      (none, hmUpdBank hm role fun bk =>
-        { bk with opened := Function.update bk.opened ids (some (xorBits bk.bits ids)) }) := by
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, hmUpdBank, hall]
+        { bk with bits := Function.update bk.bits id (some b) }) :=
+  HComMulState.stepInput_commit_eq hlt hnone
 
 /-- Opening committed `ids` in `HComMulState` with known XOR `v`. -/
 theorem hm_stepInput_openLin_eq (hm : HComMulState) (role : Fin 2) (ids : List ℕ) (v : Bool)
@@ -1154,8 +1115,8 @@ theorem hm_stepInput_openLin_eq (hm : HComMulState) (role : Fin 2) (ids : List �
     (hv : xorBits (hm.hcomAnd.hcom.bank role).bits ids = v) :
     hm.stepInput role (.openLin ids) =
       (none, hmUpdBank hm role fun bk =>
-        { bk with opened := Function.update bk.opened ids (some v) }) := by
-  rw [hm_stepInput_openLin hm role ids hall, hmUpdBank, hmUpdBank, hv]
+        { bk with opened := Function.update bk.opened ids (some v) }) :=
+  hv ▸ HComMulState.stepInput_openLin_eq hall
 
 /-- Delivering a committed slot in `HComMulState` updates only `comDelivered` in `bank role`. -/
 theorem hm_stepBackdoor_deliverCommit (hm : HComMulState) (role : Fin 2) (id : ℕ)

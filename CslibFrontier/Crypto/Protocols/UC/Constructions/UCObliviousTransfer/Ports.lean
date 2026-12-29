@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Protocol
+public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.EncLen
@@ -17,11 +18,12 @@ import CslibFrontier.Tactic.EncLen
 /-!
 # Certified word ports for PVW08 dual-mode DDH 1-out-of-2 OT in the CRS-hybrid model
 
-Defines total polynomial-time binary `WordPort` presentations for `fot Bool` (`fotBoolPartyPort`,
-`fotBoolBackPort`, `fotBoolIdealNetPort`) and for the real `fcrs`-hybrid protocol
-`pvwOTProtocolIdeal` (`pvwOTRawNetPort`, `pvwOTRealNetPort`), together with `enc_structure` wire
-codecs (reusing `CRSTriple`, `encCRSTriple`, `crsTripleDecoder`, `length_encCRSTriple`,
-`length_clampCRS_le`, and `computableInPolyTime_clampCRS` from
+Defines total polynomial-time binary `WordPort` presentations for the real `fcrs`-hybrid protocol
+`pvwOTProtocolIdeal` (`pvwOTRawNetPort`, `pvwOTRealNetPort`), re-exporting the shared `fot Bool`
+codecs, equivalences, and ideal word ports (`fotBoolPartyPort`, `fotBoolBackPort`,
+`fotBoolIdealNetPort`) from `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer/Ports.lean`,
+together with `enc_structure` wire codecs (reusing `CRSTriple`, `encCRSTriple`, `crsTripleDecoder`,
+`length_encCRSTriple`, `length_clampCRS_le`, and `computableInPolyTime_clampCRS` from
 `CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS`), reply-size bounds
 (`PVWOTReplyFits`, `length_pvwOTRealNetPort_reply_le`), and polynomial-time certificates for the
 word-level PVW08 dual-mode operations (#8377, #5293).
@@ -36,12 +38,8 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 
 * `Cslib.Crypto.Protocols.UC.encPVWRecvMsg`, `Cslib.Crypto.Protocols.UC.pvwRecvMsgDecoder`,
   `Cslib.Crypto.Protocols.UC.encPVWCiphertext`, `Cslib.Crypto.Protocols.UC.pvwCiphertextDecoder`,
-  `Cslib.Crypto.Protocols.UC.encPVWSendMsg`, `Cslib.Crypto.Protocols.UC.pvwSendMsgDecoder`,
-  `Cslib.Crypto.Protocols.UC.encOTBoolMsgs`, `Cslib.Crypto.Protocols.UC.otBoolMsgsDecoder`,
-  `Cslib.Crypto.Protocols.UC.encOTStatus`, `Cslib.Crypto.Protocols.UC.otStatusDecoder`.
-* `Cslib.Crypto.Protocols.UC.fotBoolPartyPort`, `Cslib.Crypto.Protocols.UC.fotBoolBackPort`,
-  `Cslib.Crypto.Protocols.UC.fotBoolIdealNetPort`, `Cslib.Crypto.Protocols.UC.pvwOTRawNetPort`,
-  `Cslib.Crypto.Protocols.UC.pvwOTRealNetPort`.
+  `Cslib.Crypto.Protocols.UC.encPVWSendMsg`, `Cslib.Crypto.Protocols.UC.pvwSendMsgDecoder`.
+* `Cslib.Crypto.Protocols.UC.pvwOTRawNetPort`, `Cslib.Crypto.Protocols.UC.pvwOTRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.pvwOTNetQElim`, `Cslib.Crypto.Protocols.UC.pvwOTNetQPK`,
   `Cslib.Crypto.Protocols.UC.pvwOTNetQCT`: shared query eliminator and payload extractors for
   `RoutedNetQ 2 (OTInput Bool) PVWFullNetQ`.
@@ -49,11 +47,12 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_fotBoolPartyPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_pvwOTRealNetPort_reply_le`: encoded reply-length bounds.
+* `Cslib.Crypto.Protocols.UC.length_pvwOTRealNetPort_reply_le`: encoded reply-length bound.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTNetQElim`: polynomial-time query case
   analysis.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwEncryptPair`,
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwEncryptPairNonzero`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwValidRecvMsg`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwValidSendMsg`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwDecrypt`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwExtractChoice`: polynomial-time certificates
   for the dual-mode word primitives.
@@ -88,91 +87,7 @@ dec_structure encPVWCiphertext pvwCiphertextDecoder : PVWCiphertext where
 dec_structure encPVWSendMsg pvwSendMsgDecoder : PVWSendMsg where
   ct₀ : pvwCiphertextDecoder, ct₁ : pvwCiphertextDecoder
 
-/-- Binary encoding and total polynomial-time decoder for `OTMessages Bool` as `(m₀, m₁)` via
-`encProd encBool encBool`. -/
-dec_structure encOTBoolMsgs otBoolMsgsDecoder : OTMessages Bool where
-  m₀ : Decoder.bool, m₁ : Decoder.bool
-
-/-- Binary encoding and total polynomial-time decoder for `OTStatus` as four framed/unframed
-bits. -/
-dec_structure encOTStatus otStatusDecoder : OTStatus where
-  senderReady : Decoder.bool, receiverReady : Decoder.bool,
-  delivered : Decoder.bool, aborted : Decoder.bool
-
-/-! ### Finiteness witnesses for `fot Bool` port types -/
-
-/-- Equivalence between `OTInput Bool` and the binary-encoded sum
-`OTMessages Bool ⊕ Option Bool`. -/
-@[expose] port_equiv otInputBoolEquiv : OTInput Bool ≃ OTMessages Bool ⊕ Option Bool where
-  | .send msgs <=> .inl msgs
-  | .choose b <=> .inr (some b)
-  | .query <=> .inr none
-
-/-- Equivalence between `OTOutput Bool` and `Option Bool`
-(`delivered b ↦ some b`, `aborted ↦ none`). -/
-@[expose] port_equiv otOutputBoolEquiv : OTOutput Bool ≃ Option Bool where
-  | .delivered b <=> some b
-  | .aborted <=> none
-
-/-- Equivalence between `OTBackdoor` and `Option Bool` (`query ↦ none`, `deliver ↦ some false`,
-`abort ↦ some true`). -/
-@[expose] port_equiv otBackdoorEquiv : OTBackdoor ≃ Option Bool where
-  | .query <=> none
-  | .deliver <=> some false
-  | .abort <=> some true
-
-/-- Equivalence between `OTBackdoorReply` and `Option OTStatus` (`ack ↦ none`,
-`status st ↦ some st`). -/
-@[expose] port_equiv otBackdoorReplyEquiv : OTBackdoorReply ≃ Option OTStatus where
-  | .ack <=> none
-  | .status st <=> some st
-
-private theorem finite_otMessagesBool : Finite (OTMessages Bool) :=
-  Finite.of_equiv (Bool × Bool)
-    { toFun := fun p => ⟨p.1, p.2⟩, invFun := fun m => (m.m₀, m.m₁),
-      left_inv := fun ⟨_, _⟩ => rfl, right_inv := fun ⟨_, _⟩ => rfl }
-
-theorem finite_otInputBool : Finite (OTInput Bool) := by
-  have := finite_otMessagesBool
-  exact Finite.of_equiv _ otInputBoolEquiv.symm
-
-theorem finite_otOutputBool : Finite (OTOutput Bool) :=
-  Finite.of_equiv _ otOutputBoolEquiv.symm
-
-private theorem finite_otStatus : Finite OTStatus :=
-  Finite.of_equiv (Bool × Bool × Bool × Bool)
-    { toFun := fun (a, b, c, d) => ⟨a, b, c, d⟩,
-      invFun := fun s => (s.senderReady, s.receiverReady, s.delivered, s.aborted),
-      left_inv := fun ⟨_, _, _, _⟩ => rfl, right_inv := fun ⟨_, _, _, _⟩ => rfl }
-
-theorem finite_otBackdoorReply : Finite OTBackdoorReply := by
-  have := finite_otStatus
-  exact Finite.of_equiv _ otBackdoorReplyEquiv.symm
-
-/-! ### Certified binary word ports for `fot Bool` and `pvwOTProtocol` -/
-
-/-- Certified binary word presentation of the two-party `fot Bool` party port. Built with
-`WordPort.party` over `otInputBoolEquiv` (`send msgs ↦ false :: encOTBoolMsgs msgs`,
-`choose b ↦ [true, true, b]`, `query ↦ [true]`) and `otOutputBoolEquiv` (`aborted ↦ []`,
-`delivered b ↦ [true, b]`). -/
-@[expose] def fotBoolPartyPort : WordPort (Fin 2 × OTInput Bool) (Option (OTOutput Bool)) :=
-  WordPort.party
-    (WordPort.ofEquiv otInputBoolEquiv (Decoder.sum otBoolMsgsDecoder (Decoder.option Decoder.bool))
-      otOutputBoolEquiv (Decoder.option Decoder.bool))
-
-/-- Certified binary word presentation of the pull-based `fot Bool` backdoor port: requests
-`query ↦ []`, `deliver ↦ [true, false]`, `abort ↦ [true, true]`, and replies `ack ↦ []`,
-`status st ↦ true :: encOTStatus st`. -/
-@[expose] def fotBoolBackPort : WordPort OTBackdoor OTBackdoorReply :=
-  WordPort.ofEquiv otBackdoorEquiv (Decoder.option Decoder.bool)
-    otBackdoorReplyEquiv (Decoder.option otStatusDecoder)
-
-/-- Certified routed ideal network word port for `fot Bool` behind static two-party corruption
-routing, formed as `WordPort.sum fotBoolPartyPort fotBoolBackPort`. -/
-@[expose] def fotBoolIdealNetPort :
-    WordPort (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (RoutedNetR (OTOutput Bool) OTBackdoorReply) :=
-  WordPort.sum fotBoolPartyPort fotBoolBackPort
+/-! ### Certified binary word ports for `pvwOTProtocol` -/
 
 /-- Equivalence between `PVWNetQ` and `Option Bool ⊕ (PVWRecvMsg ⊕ PVWSendMsg)` used to build the
 binary word encoding of unrouted PVW OT network queries. -/
@@ -342,11 +257,6 @@ into `pvwOTRawNetPort.reply`. -/
 
 /-! ### Lengths of encoded records and replies -/
 
-/-- Every encoded reply of `fotBoolPartyPort` has at most `3` bits. -/
-theorem length_fotBoolPartyPort_reply_le (r : Option (OTOutput Bool)) :
-    (fotBoolPartyPort.reply r).length ≤ 3 := by
-  rcases r with _ | ((_ | _) | _) <;> decide
-
 /-- The encoded length of a `PVWRecvMsg` in terms of its two words. -/
 theorem length_encPVWRecvMsg (pk : PVWRecvMsg) :
     (encPVWRecvMsg pk).length = 2 * pk.a.length + pk.b.length + 1 := by
@@ -470,10 +380,24 @@ private theorem computableInPolyTime_pvwEncryptBranch (F : PrimeOrderGroupFamily
   exact encPVWCiphertext_mk_polyTime hc
     (hm.ite' (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hmask hwg) hmask)
 
-/-- Encrypting an OT bit pair under computed `CRSTriple` and receiver key is computable in
-polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_pvwEncryptPair (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → CRSTriple} {pk : α → PVWRecvMsg}
+private theorem computableInPolyTime_pvwEncryptBranchNonzero (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → CRSTriple} {br : α → Bool}
+    {pk : α → PVWRecvMsg} {s t : α → ℕ} {m : α → Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encCRSTriple)
+    (hbr : ComputableInPolyTime br enc encBool) (hpk : ComputableInPolyTime pk enc encPVWRecvMsg)
+    (hs : ComputableInPolyTime s enc encNat) (ht : ComputableInPolyTime t enc encNat)
+    (hm : ComputableInPolyTime m enc encBool) :
+    ComputableInPolyTime
+      (fun a => pvwEncryptBranchNonzero F (d a) (crs a) (br a) (pk a) (s a) (t a) (m a))
+      enc encPVWCiphertext := by
+  have hct := computableInPolyTime_pvwEncryptBranch F hd hcrs hbr hpk hs ht hm
+  have hct0 := computableInPolyTime_pvwEncryptBranch F hd hcrs hbr hpk (.const 0) ht hm
+  exact ((encPVWCiphertext_c_polyTime hct).beq
+    (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)).ite' hct0 hct
+
+/-- Encrypting an OT bit pair via `pvwEncryptPairNonzero` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_pvwEncryptPairNonzero (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → CRSTriple} {pk : α → PVWRecvMsg}
     {s₀ t₀ s₁ t₁ : α → ℕ} {msgs : α → OTMessages Bool}
     (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encCRSTriple)
     (hpk : ComputableInPolyTime pk enc encPVWRecvMsg)
@@ -481,13 +405,43 @@ polynomial time. -/
     (hs₁ : ComputableInPolyTime s₁ enc encNat) (ht₁ : ComputableInPolyTime t₁ enc encNat)
     (hmsgs : ComputableInPolyTime msgs enc encOTBoolMsgs) :
     ComputableInPolyTime
-      (fun a => pvwEncryptPair F (d a) (crs a) (pk a) (s₀ a) (t₀ a) (s₁ a) (t₁ a) (msgs a))
+      (fun a => pvwEncryptPairNonzero F (d a) (crs a) (pk a) (s₀ a) (t₀ a) (s₁ a) (t₁ a) (msgs a))
       enc encPVWSendMsg :=
   encPVWSendMsg_mk_polyTime
-    (computableInPolyTime_pvwEncryptBranch F hd hcrs (.const false) hpk hs₀ ht₀
+    (computableInPolyTime_pvwEncryptBranchNonzero F hd hcrs (.const false) hpk hs₀ ht₀
       (encOTBoolMsgs_m₀_polyTime hmsgs))
-    (computableInPolyTime_pvwEncryptBranch F hd hcrs (.const true) hpk hs₁ ht₁
+    (computableInPolyTime_pvwEncryptBranchNonzero F hd hcrs (.const true) hpk hs₁ ht₁
       (encOTBoolMsgs_m₁_polyTime hmsgs))
+
+/-- Validating a `PVWRecvMsg` with `pvwValidRecvMsg` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_pvwValidRecvMsg (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {pk : α → PVWRecvMsg}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpk : ComputableInPolyTime pk enc encPVWRecvMsg) :
+    ComputableInPolyTime (fun a => pvwValidRecvMsg F (d a) (pk a)) enc encBool :=
+  (F.computableInPolyTime_isElem_app hd (encPVWRecvMsg_a_polyTime hpk)).bool_and'
+    (F.computableInPolyTime_isElem_app hd (encPVWRecvMsg_b_polyTime hpk))
+
+private theorem computableInPolyTime_pvwValidCiphertext (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {ct : α → PVWCiphertext}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hct : ComputableInPolyTime ct enc encPVWCiphertext) :
+    ComputableInPolyTime (fun a => pvwValidCiphertext F (d a) (ct a)) enc encBool :=
+  have hc := encPVWCiphertext_c_polyTime hct
+  have hzero := PrimeOrderGroupFamily.computableInPolyTime_encode_zero
+    (F := F.toPrimeOrderGroupFamily) hd
+  ((F.computableInPolyTime_isElem_app hd hc).bool_and'
+    (F.computableInPolyTime_isElem_app hd (encPVWCiphertext_d_polyTime hct))).bool_and'
+    ((ComputableInPolyTime.of_finite (fun b : Bool => !b)).comp (hc.beq hzero))
+
+/-- Validating a `PVWSendMsg` with `pvwValidSendMsg` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_pvwValidSendMsg (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {ct : α → PVWSendMsg}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hct : ComputableInPolyTime ct enc encPVWSendMsg) :
+    ComputableInPolyTime (fun a => pvwValidSendMsg F (d a) (ct a)) enc encBool :=
+  (computableInPolyTime_pvwValidCiphertext F hd (encPVWSendMsg_ct₀_polyTime hct)).bool_and'
+    (computableInPolyTime_pvwValidCiphertext F hd (encPVWSendMsg_ct₁_polyTime hct))
 
 /-- Decrypting branch `b` of a `PVWSendMsg` with randomness `r` is computable in polynomial time.
 -/

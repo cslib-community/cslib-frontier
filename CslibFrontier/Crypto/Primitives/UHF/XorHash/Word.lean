@@ -15,8 +15,9 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Computability.Probabilistic.Fold
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -82,10 +83,9 @@ also have bounded processing cost. -/
 /-- The word evaluator makes at most `ℓ` calls for any input and any oracle replies. -/
 theorem isQueryBounded_xorHashWordQueries (ℓ width : ℕ) (blocks : List (List Bool)) :
     (xorHashWordQueries ℓ width blocks).IsQueryBounded ℓ := by
-  refine (OracleComp.IsCostBounded.foldlM
-    (fun acc req => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query ((), req))) _ _).mono ?_
-  simpa only [List.length_map, List.length_zipIdx, Nat.mul_one] using List.length_take_le ℓ blocks
+  refine (Game.AttackExec.compileFrom_isCostBounded ⟨[], _⟩ (fun _ => 1) _
+    (fun req _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query ((), req))) _).mono (by simp)
 
 /-- A property of the retained block and position pairs holds for every digest query,
 independently of the oracle's replies. -/
@@ -93,22 +93,11 @@ theorem queriesSatisfy_xorHashWordQueries {ℓ width : ℕ} {blocks : List (List
     {valid : List Bool → Prop}
     (hvalid : ∀ pair ∈ (blocks.take ℓ).zipIdx, valid (xorHashTaggedWord ℓ pair.1 pair.2)) :
     (xorHashWordQueries ℓ width blocks).QueriesSatisfy (fun q => valid q.2) := by
-  let requests := (blocks.take ℓ).zipIdx.map fun (block, i) => xorHashTaggedWord ℓ block i
-  have hrequests : ∀ q ∈ requests, valid q := by
-    intro q hq
-    obtain ⟨⟨block, i⟩, hi, rfl⟩ := List.mem_map.mp hq
-    exact hvalid (block, i) hi
-  let step (acc q : List Bool) : FunctionOracleComp Unit (List Bool) :=
-    (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
-      ProbOracleComp.query ((), q)
-  change (requests.foldlM step (List.replicate width false)).QueriesSatisfy _
-  have hstep (acc : List Bool) (q : {q // q ∈ requests}) :
-      (step acc q.val).QueriesSatisfy (fun q => valid q.2) :=
-    (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      (ProbOracleComp.QueriesSatisfy.query (q := ((), q.val)) (hrequests q.val q.property))
-  have hfold := OracleComp.IsCostBounded.foldlM hstep (List.replicate width false) requests.attach
-  rw [← List.attach_map_subtype_val requests, List.foldlM_map]
-  simpa only [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, Nat.mul_zero] using hfold
+  refine (Game.AttackExec.compileFrom_isCostBounded ⟨[], _⟩ (fun _ => 0) _ (fun q hq _ => ?_)
+    _).mono (by simp)
+  obtain ⟨⟨block, i⟩, hi, rfl⟩ := List.mem_map.mp hq
+  exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+    (ProbOracleComp.QueriesSatisfy.query (q := ((), _)) (hvalid (block, i) hi))
 
 /-- Truncating deterministic oracle replies to the digest width preserves the evaluator's run. -/
 theorem run_xorHashWordQueries_take_reply (ℓ width : ℕ) (blocks : List (List Bool))
@@ -124,12 +113,11 @@ theorem run_xorHashWordQueries_take_reply (ℓ width : ℕ) (blocks : List (List
     induction requests generalizing acc with
     | nil => rfl
     | cons request requests ih =>
-      simp only [List.foldlM_cons, step, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-        ProbOracleComp.run_query, map_pure, pure_bind, List.take_take, Nat.min_eq_left hacc]
+      simp only [List.foldlM_cons, step, rhl_inline, List.take_take, Nat.min_eq_left hacc]
       apply ih
       rw [List.length_zipWith]
       exact (Nat.min_le_left _ _).trans hacc
-  exact hfold _ _ (by simp)
+  exact hfold _ _ (List.length_replicate (a := false)).le
 
 /-- The accumulator can only shrink, so even a malformed oracle cannot expand the digest. -/
 theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
@@ -210,12 +198,11 @@ private theorem run_wordFold {α : Type} {width : ℕ} (request : α → List Bo
           (fun q => pure (table q.2)) =
         pure (List.ofFn (acc + (xs.map f).sum)) := by
   induction xs generalizing acc with
-  | nil => simp
+  | nil => simp only [List.map_nil, List.foldlM_nil, List.sum_nil, add_zero, rhl_inline]
   | cons x xs ih =>
     have htake := List.take_of_length_le (List.length_ofFn (f := f x)).le
-    simp only [List.map_cons, List.foldlM_cons, ProbOracleComp.run_bind,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, h x (List.mem_cons_self ..), map_pure,
-      pure_bind, List.length_ofFn, htake, ← BitString.ofFn_add acc (f x), List.sum_cons]
+    simp only [List.map_cons, List.foldlM_cons, rhl_inline, h x (List.mem_cons_self ..),
+      List.length_ofFn, htake, ← BitString.ofFn_add acc (f x), List.sum_cons]
     rw [ih (fun y hy => h y (List.mem_cons_of_mem _ hy)), add_assoc]
 
 /-- With matching fixed-width replies on valid tagged requests, the word evaluator returns the
@@ -230,16 +217,15 @@ theorem run_xorHashWordQueries {X : Type} {ℓ width : ℕ} (m : {xs : List X //
       (m.val.map encode).zipIdx.map (fun (block, i) => xorHashTaggedWord ℓ block i) =
         (List.ofFn (xorHashQueryAt m)).map
           (fun (block, i) => xorHashTaggedWord ℓ (encode block) i.val) := by
-    refine List.ext_getElem (by simp) fun i _ _ => ?_
+    refine List.ext_getElem (by simp only [List.length_map, List.length_zipIdx,
+      List.length_ofFn]) fun i _ _ => ?_
     simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn, xorHashQueryAt,
       Function.Embedding.coeFn_mk, Fin.val_castLE, Nat.zero_add, Fin.getElem_fin]
   have hlen : (m.val.map encode).length ≤ ℓ := by simpa only [List.length_map] using m.property
   have hzero : List.ofFn (0 : BitString width) = List.replicate width false :=
     List.ofFn_const width false
-  unfold xorHashWordQueries
-  dsimp only
-  rw [List.take_of_length_le hlen, hrequests, ← hzero]
-  simpa only [List.map_ofFn, List.sum_ofFn, zero_add, xorHash, Function.comp_def] using
+  simpa only [xorHashWordQueries, List.take_of_length_le hlen, hrequests, ← hzero,
+    List.map_ofFn, List.sum_ofFn, zero_add, xorHash, rhl_inline] using
     run_wordFold (fun (block, i) => xorHashTaggedWord ℓ (encode block) i.val) f table
       (List.ofFn (xorHashQueryAt m)) (fun (block, i) _ => h block i) 0
 

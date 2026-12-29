@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -74,7 +74,9 @@ asymptotic word-level security theorems below.
   against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Section 7.1.2 (locator not
   verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 4.4, 8.1, and Exercise 12.5 (locator not verified).
+  Version 0.6][BonehShoup2023], Section 4.4 (printed pp. 132-141, PDF pp. 148-157), Section 8.1
+  (printed pp. 290-291, PDF pp. 306-307), and Section 12.11, Exercise 12.5 (printed pp. 513-514,
+  PDF pp. 529-530; KEM 1CCA definition and part (a) on printed p. 513 / PDF p. 529).
 * F. Giacon, F. Heuer, B. Poettering, *KEM Combiners* (PKC 2018, locator not verified);
   C. Cremers, A. Dax, N. Medinger, *Keeping Up with the KEMs* (USENIX Security 2024, locator not
   verified); M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner,
@@ -1009,10 +1011,8 @@ private theorem eval_kemCCARealGame_hybridToLeftKEMCCA (kem₂ : WordKEM)
     (hybridToLeftKEMCCA kem₁ kem₂ kdf ctx outLen showReal A) n
   simp only [↓reduceIte, pure_bind] at hLeft
   rw [hLeft, eval_hybridWordKEM_ccaGame_eq_run]
-  simp only [hybridToLeftKEMCCA, Decoder.decode_enc, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, pmf_norm]
+  simp only [hybridToLeftKEMCCA, Decoder.decode_enc, rhl_inline]
   peel_binds k1 e1 k2 e2 kStar
-  rw [ProbOracleComp.run_simulate]
   congr 2
   exact funext (run_hybridLeftCCAHandler_eq_real hWF1 hCorr1 k1_mem e1_mem k2.1 k2.2 e2.2)
 
@@ -1085,13 +1085,11 @@ theorem advantage_hybridWordKEM_cca_le_left
     ProbComp.eval (prfIdealGame inLen outLen (hybridToLeftPRF kem₁ kem₂ kdf ctx outLen b A) n)
   have h34 : g true = g false := by
     simp only [g, prfIdealGame, hybridToLeftPRF, hybridToLeftPRFBody, ↓reduceIte,
-      Bool.false_eq_true, ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-    pmf_hoist (ProbComp.eval (kem₁.keyGen n))
-    pmf_hoist (ProbComp.eval (kem₂.keyGen n))
-    peel_binds k2 k1
-    pmf_hoist (ProbComp.eval (kem₁.encaps n k1.1))
-    pmf_hoist (ProbComp.eval (kem₂.encaps n k2.1))
-    peel_binds e2 e1
+      Bool.false_eq_true, Cslib.Tactic.PRHL.runBindNamed, ProbOracleComp.run_sample,
+      Cslib.Tactic.PRHL.evalBindNamed]
+    rhl_swap left table after e2
+    rhl_swap right table after e2
+    peel_binds k1 k2 e1 e2
     have hqLenStar := challenge_query_length hWF1 hWF2 hctxLen k1_mem k2_mem e1_mem e2_mem
     let xStar := BitString.ofList (inLen n) (e2.1 ++ ctx ⟨n, e1.2, e2.2, k1.1, k2.1⟩)
     simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_uniform,

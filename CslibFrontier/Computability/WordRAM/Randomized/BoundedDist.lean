@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.Randomized.Rename
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -141,21 +143,34 @@ theorem seq_const {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0�
     ExecCodeDistBounded w L (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + B₂) :=
   ExecCodeDistBy.seq_const h₁ h₂ hB₂
 
+/-- Sequence with a support-indexed existential continuation under a uniform expected-step bound
+`B₂`, preserving the `f`-marginal of `μ₁` and propagating a support postcondition `Q`. -/
+theorem seq_const_exists_map {β : Type*} {B₂ : ℝ≥0∞} {Q : Data r → Prop}
+    (h₁ : ExecCodeDistBounded w L c₁ x μ₁ T₁) (f : Data r → β)
+    (h₂ : ∀ u ∈ μ₁.support, ∃ ν, ExecCodeDistBounded w L c₂ u ν B₂ ∧
+      ∀ z ∈ ν.support, f z = f u ∧ Q z) :
+    ∃ μ, ExecCodeDistBounded w L (.seq c₁ c₂) x μ (T₁ + B₂) ∧
+      μ.map f = μ₁.map f ∧ ∀ z ∈ μ.support, Q z := by
+  classical
+  let μ₂ (u : Data r) := if hu : u ∈ μ₁.support then (h₂ u hu).choose else PMF.pure u
+  have hsp (u : Data r) (hu : u ∈ μ₁.support) :
+      ExecCodeDistBounded w L c₂ u (μ₂ u) B₂ ∧ ∀ z ∈ (μ₂ u).support, f z = f u ∧ Q z := by
+    dsimp only [μ₂]
+    rw [dite_eq_left hu]
+    exact (h₂ u hu).choose_spec
+  refine ⟨μ₁.bind μ₂, h₁.seq_const (fun u hu => (hsp u hu).1) (fun _ _ => le_rfl),
+    (PMF.map_bind μ₁ μ₂ f).trans
+      ((Probability.PMF.bind_congr_on_support μ₁ _ (fun u => (μ₂ u).map fun _ => f u)
+        fun u hu => Probability.PMF.map_congr_on_support (μ₂ u) f (fun _ => f u)
+          fun z hz => ((hsp u hu).2 z hz).1).trans
+        (Probability.PMF.bind_map_const μ₁ μ₂ f)), fun z hz => ?_⟩
+  supp_cases hz with ⟨u, hu, hzu⟩
+  exact ((hsp u hu).2 z hzu).2
+
 /-- Weaken the memory-access frontier `L₁` to any `L₂ ≥ L₁`. -/
 theorem mono_bound {L₁ L₂ : ℕ} (hL : L₁ ≤ L₂) (h : ExecCodeDistBounded w L₁ c x μ T) :
     ExecCodeDistBounded w L₂ c x μ T :=
-  h.mono_leaf fun hm => by
-    induction hm with
-    | skip => exact Cslib.Program.ExecRand.skip
-    | op hb ho => exact .op (hb.mono hL) ho
-    | rand hf => exact .rand hf
-    | seq _ _ ih₁ ih₂ => exact Cslib.Program.ExecRand.seq ih₁ ih₂
-    | branch_pos hc _ ih => exact Cslib.Program.ExecRand.branch_pos hc ih
-    | branch_neg hc _ ih => exact Cslib.Program.ExecRand.branch_neg hc ih
-    | loop_exit hc => exact Cslib.Program.ExecRand.loop_exit hc
-    | loop_iter hc _ _ ih₁ ih₂ => exact Cslib.Program.ExecRand.loop_iter hc ih₁ ih₂
-    | loopUntil_exit hc => exact Cslib.Program.ExecRand.loopUntil_exit hc
-    | loopUntil_iter hc _ _ ih₁ ih₂ => exact Cslib.Program.ExecRand.loopUntil_iter hc ih₁ ih₂
+  h.mono_leaf fun hm => hm.mono_bound hL
 
 /-- Every state in the support of an `ExecCodeDistBounded w L` derivation matches initial memory
 at all addresses `a ≥ L`. -/
@@ -270,6 +285,35 @@ theorem of_inv (Inv : Data r → Prop)
       hinv' (fun z ⟨hzI, _⟩ => hpx z hzI) (liftS ha hx),
       fun y hy => (Probability.PMF.mem_support_loopExit hp hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
         (liftS ha hx) hy).1.2.2⟩
+
+/-- Frontier-bounded distributional executions transfer along any defined-evaluation basis
+simulation `ψ : B.Simulates B'`. -/
+theorem mapSimulates {B' : Basis} (ψ : B.Simulates B') (h : ExecCodeDistBounded w L c x μ T) :
+    ExecCodeDistBounded w L (c.mapSimulates ψ) x μ T := by
+  induction h with
+  | of_execRand hm =>
+    refine of_execRandBounded ?_
+    induction hm with
+    | skip => exact ExecRandBounded.skip
+    | op hb ho =>
+      exact ExecRandBounded.op ((Op.boundedAccess_mapSimulates_iff ψ L _ _).mpr hb)
+        (Op.eval_mapSimulates_of_some ψ ho)
+    | rand hf => exact ExecRandBounded.rand hf
+    | seq _ _ ih₁ ih₂ => exact ExecRandBounded.seq ih₁ ih₂
+    | branch_pos hc _ ih => exact ExecRandBounded.branch_pos hc ih
+    | branch_neg hc _ ih => exact ExecRandBounded.branch_neg hc ih
+    | loop_exit hc => exact ExecRandBounded.loop_exit hc
+    | loop_iter hc _ _ ihb ihl => exact ExecRandBounded.loop_iter hc ihb ihl
+    | loopUntil_exit hc => exact ExecRandBounded.loopUntil_exit hc
+    | loopUntil_iter hc _ _ ihb ihl => exact ExecRandBounded.loopUntil_iter hc ihb ihl
+  | mono _ hle ih => exact ExecCodeDistBy.mono ih hle
+  | seq _ _ ih₁ ih₂ => exact ExecCodeDistBy.seq ih₁ ih₂
+  | branch_pos hc _ ih => exact ExecCodeDistBy.branch_pos hc ih
+  | branch_neg hc _ ih => exact ExecCodeDistBy.branch_neg hc ih
+  | loop_iter hc _ _ ihb ihl => exact ExecCodeDistBy.loop_iter hc ihb ihl
+  | loopUntil_iter hc _ _ ihb ihl => exact ExecCodeDistBy.loopUntil_iter hc ihb ihl
+  | loop_geometric I Q hp hpt _ hB hinv hpx hx ihb =>
+    exact ExecCodeDistBy.loop_geometric I Q hp hpt ihb hB hinv hpx hx
 
 end ExecCodeDistBounded
 

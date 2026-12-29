@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -194,7 +195,7 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
     else []
   have hfix (ct : Slot C → BitString (k + 1) × Bool) :
       evalStep C (CCR.atLevel hash k) (slotTweak C k) ct X (E ct) = E ct :=
-    (isLocal_evalStep_const C (CCR.atLevel hash k) (slotTweak C k) ct X).isFixed_iterate 0
+    evalLabels_isFixed C (CCR.atLevel hash k) (slotTweak C k) ct X
   have hinit (ct : Slot C → BitString (k + 1) × Bool) (i : Fin f.circuit.n) :
       E ct (.input i) = X i := by
     simpa [evalStep] using (congrFun (hfix ct) (.input i)).symm
@@ -313,9 +314,8 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
       rfl
     rw [← uniformList_map_labelOfWord k query.fn.circuit.n, PMF.bind_map]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-    simp only [Function.comp_def, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, hdec]
-    rw [runWith_buildView_eq hash query.fn hguard.1 coins oracle s, PMF.bind_map]
-    rfl
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, hdec,
+      runWith_buildView_eq hash query.fn hguard.1 coins oracle s, rhl_inline]
   · rw [ite_eq_right hguard, ite_eq_right hguard]
 
 /-- **The word reduction runs the typed reduction.** Against every fixed oracle `O`, the
@@ -334,14 +334,13 @@ private theorem eval_run_prvSimReduction (hash : List Bool → List Bool → Lis
             (BitString.ofList query.fn.circuit.n query.input)
             (fun V => (B k).guess state (some (viewWord k _ V)))).run fun q => pure (O q))
         else ProbComp.eval ((B k).guess state none) := by
-  simp only [prvSimReduction, OracleCodec.adapt_bind, OracleCodec.adapt_sample,
-    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
+  simp only [prvSimReduction, OracleCodec.adapt_bind, OracleCodec.adapt_sample, rhl_inline]
   refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
   dsimp only
   split_ifs
   · rw [OracleCodec.adapt_simulate_id (CCR.codec k) (fun _ => labelOfWord k)
       (fun _ => labelOfWord_labelBits)]
-  · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
+  · simp only [OracleCodec.adapt_sample, rhl_inline]
 
 end Run
 
@@ -360,13 +359,10 @@ private theorem eval_prvView (k : ℕ) (q : Query XorAndCircuit)
       (ProbComp.eval (garble (toCircuit q.fn) (CCR.atLevel hash k) (slotTweak _ k))).map
         fun G => viewWord k _ (G.view (BitString.ofList q.fn.circuit.n q.input)) := by
   have hcoins : (scheme hash).coins k q.fn = (k + 1) + q.fn.circuit.n * (k + 2) := rfl
-  simp only [Scheme.prvView, garble, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
-    Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp, Function.comp_def,
-    PMF.uniformOfFintype_bind_map,
-    ← uniformList_map_offsetKey_labels (Equiv.refl (Fin q.fn.circuit.n)) k]
-  refine congrArg _ (funext fun coins => ?_)
-  dsimp only [Function.comp_apply]
-  congr 1
+  simp only [Scheme.prvView, garble, bind_pure_comp, Scheme.eval_garble, ProbComp.eval_uniform,
+    hcoins, PMF.uniformOfFintype_bind_map,
+    ← uniformList_map_offsetKey_labels (Equiv.refl (Fin q.fn.circuit.n)) k, rhl_inline]
+  refine congrArg (PMF.map · _) (funext fun coins => ?_)
   rw [gb_eq_encodeGarbled]
   simp only [viewWord, encodeGarbled, Garbled.view, PrvView.mk.injEq]
   exact ⟨rfl, PointPermute.projectiveEncode_labelBits (n := q.fn.circuit.n) _ hx, rfl⟩
@@ -394,10 +390,9 @@ theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary XorA
       (fun V => (B k).guess state (some (viewWord k _ V))))
     (eval_run_prvSimReduction hash B k)
     (fun query state hx _ => by
-      rw [realGame_reduction _ _ _ _ BitString.add_self,
+      simp only [realGame_reduction _ _ _ _ BitString.add_self,
         show (gadget hash).scheme XorAndCircuit.circuit = scheme hash from rfl,
-        eval_prvView hash k query hx, PMF.bind_map]
-      simp [realGame, ProbComp.eval_bind, Function.comp_def])
+        eval_prvView hash k query hx, realGame, rhl_inline])
     (fun query state hx hcap => by
       have hy : BitString.ofList query.fn.circuit.m (query.fn.circuit.evalCirc query.input) =
           (toCircuit query.fn).eval interpretation
@@ -405,10 +400,9 @@ theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary XorA
         have h := eval_toCircuit query.fn (BitString.ofList query.fn.circuit.n query.input)
         rw [BitString.ofFn_ofList hx] at h
         rw [← h, BitString.ofList_ofFn]
-      rw [simGame_reduction _ _ _ _ (slotTweak_injective k query.fn hcap),
+      simp only [simGame_reduction _ _ _ _ (slotTweak_injective k query.fn hcap),
         show (SideInfo.circ (scheme hash)).phi query.fn = query.fn from rfl,
-        eval_simWord, hy, PMF.bind_map]
-      simp [simGame, ProbComp.eval_bind, Function.comp_def])
+        eval_simWord, hy, simGame, rhl_inline])
     hq
 
 end Exact

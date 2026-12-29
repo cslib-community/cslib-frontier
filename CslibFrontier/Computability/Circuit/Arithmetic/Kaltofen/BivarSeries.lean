@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Reverse
 public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.PolyMulTransfer
 
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Truncated Bivariate Power-Series Arithmetic and Barrett Division Circuits
@@ -63,6 +64,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Cslib.Circuits
+open Cslib.ForMathlib.Polynomial (coeff_sum_monomial_fin)
 open scoped BigOperators
 
 /-! ### Truncated univariate and bivariate polynomials in `IsArithSLPFrom` -/

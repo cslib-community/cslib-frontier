@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Crypto.Computational.RLWE.BGV.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.SlotBatching.BitonicSort
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformBound
@@ -39,12 +40,17 @@ for `CslibFrontier.Crypto.Computational.RLWE.BGV`:
 4. **Joint-pseudorandomness nonvacuity** (`not_circularSecure_zeroSecretNoise`): proves
    `¬ BGV.CircularSecure` when secret and error are point-mass zero at `d = 1, q = 2`, showing the
    assumption fails on an insecure instance with constant distinguishing advantage `1 / 2`.
-5. **Regime negative and positive witnesses** (`not_leveledParams1_bgvRegime_premise`,
+5. **Regime and hoisted-overhead witnesses** (`not_leveledParams1_bgvRegime_premise`,
    `witness_bgvRegime_growing`): refutes the per-`κ` `∀ κ prof, ... → 2 * ε κ prof < 1` (and even
    eventual) Module-LWE privacy premise on the fixed `leveledParams1` instance via a uniform
-   strict-PPT row-0 ternary distinguisher with advantage `> 1 / 2`, and instantiates
+   strict-PPT row-0 ternary distinguisher with advantage `> 1 / 2`, instantiates hoisted
    `bgvRegime_lt_one_of_margins` on a growing power-of-2 cyclotomic parameter family
-   (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `q₁ κ = 64 * (d κ) ^ 3 + 1`).
+   (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `q₁ κ = 64 * (d κ) ^ 3 + 1`), and checks single extracted
+   `(kGlue, sGlue, c, dGlue)` reduction tuples against finite-horizon state-cutoff `ε` surfaces
+   (together with break-bound rejection on zero secret and noise).
+6. **Packed SIMD BGV bitonic sorting** (`section SlotBatchingBitonicSortWitnesses`): closed
+   `m = 3, t = 17, ζ = 3, q = 2 ^ (2 ^ 19), b = 1, ℓ = 2 ^ 19` witness sorting two non-monotone
+   4-element rows simultaneously under `negacyclicX` and nonzero masks/errors.
 -/
 
 set_option linter.privateModule false
@@ -920,57 +926,63 @@ private def growingRlkFn (κ : ℕ) (s_int : Negacyclic ℤ (growingD κ)) (j : 
       (2 : ZMod ((growingLeveledParams κ).q j)) •
         castPoly (Negacyclic.ofCoeffs fun _ => (1 : ℤ))⟩⟩
 
-/-- Positive witness for `bgvRegime_lt_one_of_margins` on the growing power-of-2 cyclotomic
+/-- Positive witness for hoisted `bgvRegime_lt_one_of_margins` on the growing power-of-2 cyclotomic
 parameter family `growingLeveledParams` (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `t = 2`, `L = 1`,
 `q₀ = 4 * d κ + 5`, `q₁ = 64 * (d κ) ^ 3 + 1`, ternary secret and error, nonzero KSK error):
-proves unbounded dimension growth, positive joint leveled evaluation success probability at every
-`κ`, and concrete `IndistinguishableWithin` single-ciphertext privacy whose bound `2 * ε` stays
-eventually `< 1` along every fixed polynomial `ControlProfile`. -/
-theorem witness_bgvRegime_growing {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) growingD
-        (fun κ => (growingLeveledParams κ).q 1)) κ =>
-        ModuleLWE.realGame
-          ((ternaryLaw (growingD κ)).map fun s _ =>
-            (castPoly (q := (growingLeveledParams κ).q 1) s).coeffs)
-          ((ternaryLaw (growingD κ)).map fun e _ =>
-            (castPoly (q := (growingLeveledParams κ).q 1) e).coeffs) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) growingD
-        (fun κ => (growingLeveledParams κ).q 1)) ε)
-    (hpriv_lt : ∀ prof, PolynomiallyBounded prof.profile →
-      ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) :
+proves unbounded dimension growth and obtains fixed reduction overheads `(kGlue, sGlue, c, dGlue)`
+ahead of `ε`, `hlwe`, and `hpriv_lt` that yield positive joint leveled evaluation success
+probability at every `κ` and concrete `IndistinguishableWithin` single-ciphertext privacy whose
+bound `2 * ε` stays eventually `< 1` along every fixed polynomial `ControlProfile`. -/
+theorem witness_bgvRegime_growing :
     let inputsNat (κ idx : ℕ) : Negacyclic (ZMod 2) (growingD κ) :=
       if (⟨idx % 2, Nat.mod_lt idx (by decide)⟩ : Fin 2).val = 0 then 1 else 0
     (∀ M, ∃ κ, M ≤ growingD κ) ∧
-    (∀ κ, 0 < 1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ∧
-      1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ≤
-        (((ternaryLaw (growingD κ)).bind fun s_int =>
-            (Cslib.Probability.PMF.iid (ternaryLaw (growingD κ)) 2).map fun e_vec =>
-              (s_int, e_vec)).toOuterMeasure
-          {p | ∀ c : Circuit (growingD κ) 2 1 0, c.maxAddFactor ≤ 1 →
-            decrypt 2 (castPoly (q := (growingLeveledParams κ).q 0) p.1)
-              (c.evalCt (growingLeveledParams κ) (growingRlkFn κ p.1) fun idx =>
-                encrypt 2 (castPoly (q := (growingLeveledParams κ).q 1) p.1) 1
-                  (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat κ idx)) =
-              c.evalPlain (inputsNat κ)}).toReal) ∧
-    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame
-          (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun _ => 0) κ) (W κ))
-        (fun W κ => distinguishingGame
-          (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun _ => 1) κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
-      (∀ prof, PolynomiallyBounded prof.profile →
-        ∀ᶠ κ in Filter.atTop,
-          2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) growingD
+            (fun κ => (growingLeveledParams κ).q 1)) κ =>
+            ModuleLWE.realGame
+              ((ternaryLaw (growingD κ)).map fun s _ =>
+                (castPoly (q := (growingLeveledParams κ).q 1) s).coeffs)
+              ((ternaryLaw (growingD κ)).map fun e _ =>
+                (castPoly (q := (growingLeveledParams κ).q 1) e).coeffs) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) growingD
+            (fun κ => (growingLeveledParams κ).q 1)) ε →
+        (∀ prof, PolynomiallyBounded prof.profile →
+          ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) →
+        (∀ κ, 0 < 1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ∧
+          1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ≤
+            (((ternaryLaw (growingD κ)).bind fun s_int =>
+                (Cslib.Probability.PMF.iid (ternaryLaw (growingD κ)) 2).map fun e_vec =>
+                  (s_int, e_vec)).toOuterMeasure
+              {p | ∀ c : Circuit (growingD κ) 2 1 0, c.maxAddFactor ≤ 1 →
+                decrypt 2 (castPoly (q := (growingLeveledParams κ).q 0) p.1)
+                  (c.evalCt (growingLeveledParams κ) (growingRlkFn κ p.1) fun idx =>
+                    encrypt 2 (castPoly (q := (growingLeveledParams κ).q 1) p.1) 1
+                      (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat κ idx)) =
+                  c.evalPlain (inputsNat κ)}).toReal) ∧
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun _ => 0) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun _ => 1) κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
+        (∀ prof, PolynomiallyBounded prof.profile →
+          ∀ᶠ κ in Filter.atTop,
+            2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1) := by
   have hdBin : ComputableInPolyTime growingD encUnary encNat :=
     ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_growingD_unary
   have hqF : ComputableInPolyTime (fun κ => (growingLeveledParams κ).q 1) encUnary encNat := by
@@ -998,28 +1010,153 @@ theorem witness_bgvRegime_growing {ε : ℕ → ControlProfile → ℝ≥0}
           (ComputableInPolyTime.unary_sub' computableInPolyTime_growingD_unary
             (ComputableInPolyTime.const 1))
           (ComputableInPolyTime.const 0)))
-  have hreg := bgvRegime_lt_one_of_margins (N := fun _ => 2) (A := fun _ => 1) (B_e := fun _ => 1)
-    (P := growingLeveledParams) (fun κ => ternaryLaw (growingD κ))
-    (fun κ => ternaryLaw (growingD κ)) (fun κ _ hs => ternaryLaw_support_le (growingD κ) hs)
-    growingRlkFn (fun κ _ _ _ => Negacyclic.ofCoeffs fun _ => (1 : ℤ))
-    (fun κ _ _ => ⟨fun j _ r => by
-        simp only [Ciphertext.phase, growingRlkFn]
-        rw [castPoly_smul_nat]; simp only [Nat.cast_ofNat]; abel,
-      fun _ _ _ _ => by dsimp only [growingLeveledParams, Negacyclic.ofCoeffs]; decide⟩)
-    (fun _ => by decide) (fun κ idx => if idx.val = 0 then 1 else 0) (fun _ _ => 1)
-    (p_coord := fun _ => 0) (B := fun κ => 2 * (growingD κ : ℝ) + 2)
-    (fun _ => by dsimp only [growingLeveledParams]; decide)
-    (fun κ => ternaryLaw_tail_zero (growingD κ)) (fun _ => by norm_num)
-    growingLeveledParams_satisfiesChain
-    (fun κ => by
-      dsimp only [growingLeveledParams, growingQ]; simp only [↓reduceIte]; push_cast; linarith)
-    (fun _ => 0) (fun _ => 1)
-    (fun κ => by
-      dsimp only [growingLeveledParams, growingQ]
-      simp only [one_ne_zero, ↓reduceIte]
-      exact Nat.coprime_two_left.mpr ⟨32 * (growingD κ) ^ 3, by ring⟩)
-    hqF (ComputableInPolyTime.const 2) hm₀ hm₁ hlwe hpriv_lt
-  exact ⟨fun M => ⟨2 * M, by have h := lt_two_mul_growingD (2 * M); omega⟩, hreg.1, hreg.2⟩
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hreg⟩ :=
+    bgvRegime_lt_one_of_margins growingLeveledParams (fun _ => 0) (fun _ => 1)
+      hqF (ComputableInPolyTime.const 2) hm₀ hm₁
+  refine ⟨fun M => ⟨2 * M, by have h := lt_two_mul_growingD (2 * M); omega⟩,
+    kGlue, sGlue, c, dGlue, hc, hd, fun {_} hlwe hpriv_lt =>
+    hreg (N := fun _ => 2) (A := fun _ => 1) (B_e := fun _ => 1)
+      (fun κ => ternaryLaw (growingD κ)) (fun κ => ternaryLaw (growingD κ))
+      (fun κ _ hs => ternaryLaw_support_le (growingD κ) hs) growingRlkFn
+      (fun κ _ _ _ => Negacyclic.ofCoeffs fun _ => (1 : ℤ))
+      (fun κ _ _ => ⟨fun j _ r => by
+          simp only [Ciphertext.phase, growingRlkFn]
+          rw [castPoly_smul_nat]; simp only [Nat.cast_ofNat]; abel,
+        fun _ _ _ _ => by dsimp only [growingLeveledParams, Negacyclic.ofCoeffs]; decide⟩)
+      (fun _ => by decide) (fun κ idx => if idx.val = 0 then 1 else 0) (fun _ _ => 1)
+      (p_coord := fun _ => 0) (B := fun κ => 2 * (growingD κ : ℝ) + 2)
+      (fun _ => by dsimp only [growingLeveledParams]; decide)
+      (fun κ => ternaryLaw_tail_zero (growingD κ)) (fun _ => by norm_num)
+      growingLeveledParams_satisfiesChain
+      (fun κ => by
+        dsimp only [growingLeveledParams, growingQ]; simp only [↓reduceIte]; push_cast; linarith)
+      (fun κ => by
+        dsimp only [growingLeveledParams, growingQ]
+        simp only [one_ne_zero, ↓reduceIte]
+        exact Nat.coprime_two_left.mpr ⟨32 * (growingD κ) ^ 3, by ring⟩)
+      hlwe hpriv_lt⟩
+
+/-! ### Hoisted Reduction Overheads and Finite-Horizon Cutoff `ε` Witnesses -/
+
+open Classical in
+/-- Unconditional positive and negative witness for hoisted reduction overheads in
+`fixedMessageControlWithin_of_moduleLWE` at coprime `(d = 4, q = 1021, t = 2)`: one tuple
+`(kGlue, sGlue, c, dGlue)` is extracted before choosing the secret law `secret`, target
+`(κ₀, B)`, and finite-horizon state-cutoff `ε` (`S_cut := B.states + sGlue`, i.e., `< S₀` for
+`S₀ := sGlue + B.states + 1`), yielding `< 1` concrete BGV security under uniform noise while
+provably rejecting the same cutoff `ε` below the break bound on zero secret and zero noise. -/
+example :
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      (∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin 4 → ZMod 1021)) (κ₀ : ℕ) (B : ControlProfile),
+        let S_cut := B.states + sGlue
+        let S₀ := sGlue + B.states + 1
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun κ B' =>
+          if κ = κ₀ ∧ B'.tapes ≤ B.tapes + kGlue ∧ B'.states ≤ S_cut ∧ B'.states < S₀ ∧
+              ∀ m, B'.profile m ≤ prepareSteps c dGlue B.profile m then
+            1 / 8
+          else 1
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1) κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B₁ => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B₁)) ∧
+        2 * ε κ₀ (prepareControlProfile kGlue sGlue c dGlue B) < 1) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ₀ : ℕ,
+        let S_cut := B.states + sGlue
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun κ B' =>
+          if κ = κ₀ ∧ B'.tapes ≤ B.tapes + kGlue ∧ B'.states ≤ S_cut ∧
+              ∀ m, B'.profile m ≤ prepareSteps c dGlue B.profile m then
+            1 / 8
+          else 1
+        ¬ Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4)
+            (fun _ => 1021)) κ =>
+            ModuleLWE.realGame (PMF.pure 0) (PMF.pure 0) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 1021)) ε) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hred⟩ :=
+    fixedMessageControlWithin_of_moduleLWE (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+      (fun _ => 0) (fun _ => 1) (ComputableInPolyTime.const 1021) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+  obtain ⟨Bzs, hBzs, hnot⟩ := not_bgvControlWithin_zeroSecretError
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun secret κ₀ B => ?_, Bzs, hBzs, fun κ₀ hlwe => ?_⟩
+  · intro S_cut S₀ ε
+    have hlt : B.states + sGlue < S₀ := by omega
+    refine ⟨hred secret (fun _ => PMF.uniformOfFintype _) (fun _ => by decide) fun κ B' D _ => ?_,
+      ?_⟩
+    · dsimp only
+      rw [ModuleLWE.realGame_uniform_error_eq_randomGame, Game.advantage_self]; exact zero_le
+    · simp only [ε, S_cut, prepareControlProfile, le_rfl, hlt, true_and]; norm_num
+  · refine hnot (fun _ => 4) (fun _ => 1021) (fun _ => 2) κ₀ (by decide) (by decide) (by decide)
+      ?_ (hred (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => by decide) hlwe)
+    simp only [prepareControlProfile, le_rfl, true_and]; norm_num
+
+open Classical in
+/-- Unconditional hoisted-overhead witnesses for `fixedMessageControlWithin_upTo_of_moduleLWE`
+(varying `lweMaxLen` after fixing `(kGlue, sGlue, c, dGlue)`) and universal
+`moduleLWEControlWithin_of_circularControlWithin` (fixing `(kGlue, sGlue, c, dGlue)` before
+choosing ring parameters `(d, q, t, b, ℓ, k)` and state-cutoff `ε`). -/
+example :
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin 4 → ZMod 1021)) (lweMaxLen : ℕ → ℕ) (κ₀ : ℕ)
+        (b : StageControlBudget),
+        let S_cut := b.states + sGlue
+        let ε : ℕ → StageControlBudget → ℝ≥0 := fun κ b' =>
+          if κ = κ₀ ∧ b'.states ≤ S_cut then 1 / 8 else 1
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1) κ) (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (lweMaxLen k)))
+          (fun κ b₁ => 2 * ε κ (prepareControlBudget kGlue sGlue c dGlue lweMaxLen b₁ κ)) ∧
+        2 * ε κ₀ (prepareControlBudget kGlue sGlue c dGlue lweMaxLen b κ₀) < 1) ∧
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (d q t b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+        (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (κ₀ : ℕ) (B : ControlProfile),
+        let S_cut := B.states + sGlue
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun κ B' =>
+          if κ = κ₀ ∧ B'.states ≤ S_cut then 1 / 4 else 1
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (circularRealEnsemble d q t b ℓ (fun _ => 1) (fun _ => odd_one) secret error κ) (W κ))
+          (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+          WithinDistinguisherControl ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) (W κ))
+          (fun W κ => distinguishingGame
+            (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B₁ => ε κ (prepareControlProfile kGlue sGlue c dGlue B₁)) ∧
+        ε κ₀ (prepareControlProfile kGlue sGlue c dGlue B) < 1) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hup⟩ :=
+    fixedMessageControlWithin_upTo_of_moduleLWE (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+      (fun _ => 0) (fun _ => 1) (ComputableInPolyTime.const 1021) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hproj⟩ := moduleLWEControlWithin_of_circularControlWithin
+  refine ⟨⟨k₁, s₁, c₁, d₁, hc₁, hd₁, fun secret lweMaxLen κ₀ b => ?_⟩,
+    ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, fun d q t b ℓ _ secret error κ₀ B => ?_⟩⟩
+  · intro S_cut ε
+    refine ⟨hup secret (fun _ => PMF.uniformOfFintype _) (fun _ => by decide) lweMaxLen
+      fun κ b' D _ => ?_, ?_⟩
+    · dsimp only
+      rw [ModuleLWE.realGame_uniform_error_eq_randomGame, Game.advantage_self]; exact zero_le
+    · simp only [ε, S_cut, prepareControlBudget, le_rfl, true_and]; norm_num
+  · intro S_cut ε hcirc
+    refine ⟨hproj d q t b ℓ (fun _ => 1) (fun _ => odd_one) secret error hcirc, ?_⟩
+    simp only [ε, S_cut, prepareControlProfile, le_rfl, true_and]; norm_num
 
 /-- Unconditional concrete finite-control breaks (non-coprime `t, q` under uniform secret and noise,
 zero secret/noise with coprime `(t = 2, q = 3)`, and uniform-secret zero noise with coprime
@@ -1121,5 +1258,146 @@ example (s a : Negacyclic (ZMod 8) 1) :
     decide
   · revert h
     decide
+
+section SlotBatchingBitonicSortWitnesses
+
+open Cslib.Crypto.RLWE.SlotBatching Cslib.BitonicSort ForMathlib.Polynomial.FiniteFieldCompare
+
+private theorem bgvPowNoise_le_pow {Bd k : ℕ} (hk : 27 ≤ k) (hBd : Bd ≤ 2 ^ (k + 9)) :
+    ∀ n : ℕ, 1 ≤ n → bgvPowNoise (2 ^ 3) 17 1 (2 ^ 19) 1 Bd n ≤ 2 ^ (n * (k + 13) - 4)
+  | 0, hn => by omega
+  | 1, _ => by
+    conv_lhs => rw [bgvPowNoise.eq_1, WellFounded.Nat.fix_eq]
+    simpa only [one_mul, show k + 13 - 4 = k + 9 by omega] using hBd
+  | n + 2, _ => by
+    let h := (n + 2) / 2
+    have hh : 1 ≤ h := by omega
+    have hadd {x m : ℕ} (hx : x ≤ 2 ^ (m - 5)) (hm : k + 5 ≤ m) :
+        x + 17 * 2 ^ 19 * 2 ^ 3 * (2 ^ 1 - 1) * 1 ≤ 2 ^ (m - 4) := by
+      have := le_trans (by norm_num : 17 * 2 ^ 19 * 2 ^ 3 * (2 ^ 1 - 1) * 1 ≤ 2 ^ 27)
+        (Nat.pow_le_pow_right two_pos (by omega : 27 ≤ m - 5))
+      have : 2 ^ (m - 4) = 2 * 2 ^ (m - 5) := by
+        rw [← Nat.pow_succ', show (m - 5).succ = m - 4 by omega]
+      omega
+    have hih := bgvPowNoise_le_pow hk hBd h hh
+    have hsq := hadd ((Nat.mul_le_mul (Nat.mul_le_mul_left (2 ^ 3) hih) hih).trans_eq (by
+      rw [← Nat.pow_add, ← Nat.pow_add, show 3 + (h * (k + 13) - 4) + (h * (k + 13) - 4) =
+        2 * h * (k + 13) - 5 by
+          have : 4 ≤ h * (k + 13) := by nlinarith
+          rw [Nat.mul_assoc]
+          omega])) (by nlinarith [Nat.mul_le_mul_right (k + 13) hh])
+    conv_lhs => rw [bgvPowNoise.eq_1, WellFounded.Nat.fix_eq]
+    dsimp only
+    simp only [← bgvPowNoise.eq_1]
+    split_ifs
+    · simpa only [show 2 * h = n + 2 by omega] using hsq
+    · exact hadd ((Nat.mul_le_mul (Nat.mul_le_mul_left (2 ^ 3) hsq) hBd).trans_eq (by
+        rw [← Nat.pow_add, ← Nat.pow_add, show 3 + (2 * h * (k + 13) - 4) + (k + 9) =
+          (n + 2) * (k + 13) - 5 by
+            have : (n + 2) * (k + 13) = 2 * h * (k + 13) + (k + 13) := by
+              rw [show n + 2 = 2 * h + 1 by omega, add_mul, one_mul]
+            have : 4 ≤ 2 * h * (k + 13) := by nlinarith
+            omega])) (by nlinarith)
+
+private theorem bgvOddSum17_le {Bd M : ℕ}
+    (hpow : ∀ n, 1 ≤ n → n ≤ 16 → bgvPowNoise (2 ^ 3) 17 1 (2 ^ 19) 1 Bd n ≤ M) :
+    ∀ n, n ≤ 8 → bgvOddSumNoise (2 ^ 3) 17 1 (2 ^ 19) 1 Bd (signPolyCoeff 17) n ≤ n * 8 * M
+  | 0, _ => by simp [bgvOddSumNoise]
+  | n + 1, hn => by
+    rw [bgvOddSumNoise]
+    split_ifs
+    · exact (bgvOddSum17_le hpow n (by omega)).trans
+        (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_succ n)))
+    · exact (Nat.add_le_add (bgvOddSum17_le hpow n (by omega))
+        (Nat.mul_le_mul ((ZMod.natAbs_valMinAbs_le _).trans (by decide : _ ≤ 8))
+          (hpow (2 * n + 1) (by omega) (by omega)))).trans_eq (by ring)
+
+private theorem bgvStage17_le {B k : ℕ} (hB : B ≤ 2 ^ k) (hk : 27 ≤ k) :
+    slotBitonicStageBGVNoise 3 17 1 (2 ^ 19) 1 B ≤ 2 ^ (17 * k + 235) := by
+  have hpe (a b : ℕ) : 2 ^ (a + b) = 2 ^ b * 2 ^ a := by rw [Nat.pow_add, mul_comm]
+  set Bd := partnerCtBGVNoise 3 17 1 (2 ^ 19) 1 B + B
+  have hBd : Bd ≤ 2 ^ (k + 9) := by
+    dsimp only [Bd, partnerCtBGVNoise]
+    nlinarith [le_trans (by norm_num : 17 * 2 ^ 19 * 2 ^ 3 * (2 ^ 1 - 1) * 1 ≤ 2 ^ 27)
+      (Nat.pow_le_pow_right two_pos hk), hpe k 9]
+  have hpow (n : ℕ) (hn1 : 1 ≤ n) (hn16 : n ≤ 16) :
+      bgvPowNoise (2 ^ 3) 17 1 (2 ^ 19) 1 Bd n ≤ 2 ^ (16 * k + 204) :=
+    (bgvPowNoise_le_pow hk hBd n hn1).trans (Nat.pow_le_pow_right two_pos
+      (Nat.sub_le_sub_right (Nat.mul_le_mul_right (k + 13) hn16) 4))
+  have hlt : bgvLtNoise (2 ^ 3) 17 1 (2 ^ 19) 1 B (partnerCtBGVNoise 3 17 1 (2 ^ 19) 1 B) ≤
+      2 ^ (16 * k + 214) := by
+    dsimp only [bgvLtNoise, bgvSignNoise]
+    nlinarith [(ZMod.natAbs_valMinAbs_le (2 : ZMod 17)⁻¹).trans (by decide : _ ≤ 8),
+      bgvOddSum17_le hpow 8 le_rfl, hpow 16 (by omega) le_rfl, hpe (16 * k + 204) 10]
+  have hsel : 17 / 2 + 2 ^ 3 * (17 / 2) *
+      bgvLtNoise (2 ^ 3) 17 1 (2 ^ 19) 1 B (partnerCtBGVNoise 3 17 1 (2 ^ 19) 1 B) ≤
+      2 ^ (16 * k + 221) := by
+    nlinarith [le_trans (by norm_num : 17 / 2 ≤ 2 ^ 4)
+      (Nat.pow_le_pow_right two_pos (by omega : 4 ≤ 16 * k + 214)), hpe (16 * k + 214) 7]
+  have hb := (Nat.mul_le_mul (Nat.mul_le_mul_left (2 ^ 3) hsel) hBd).trans_eq (by
+    rw [← Nat.pow_add, ← Nat.pow_add, show 3 + (16 * k + 221) + (k + 9) = 17 * k + 233 by omega])
+  dsimp only [slotBitonicStageBGVNoise, bgvSelectNoise]
+  dsimp only [Bd] at hb
+  nlinarith [hB.trans (Nat.pow_le_pow_right two_pos (by omega : k ≤ 17 * k + 233)),
+    le_trans (by norm_num : 17 * 2 ^ 19 * 2 ^ 3 * (2 ^ 1 - 1) * 1 ≤ 2 ^ 27)
+      (Nat.pow_le_pow_right two_pos (by omega : 27 ≤ 17 * k + 233)), hpe (17 * k + 233) 2]
+
+private theorem witBGV_sort_ok {q : ℕ} (hq : q = 2 ^ (2 ^ 19)) :
+    letI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    let hprim : IsPrimitiveRoot (3 : ZMod 17) (2 * 2 ^ 3) :=
+      negacyclicCRT_isPrimitiveRoot_of_pow_eq_neg_one (by decide) (by decide)
+    let s : Negacyclic (ZMod q) (2 ^ 3) := Negacyclic.negacyclicX
+    let a : Negacyclic (ZMod q) (2 ^ 3) := Negacyclic.ofCoeffs ![3, 5, 7, 11, 13, 17, 19, 23]
+    let e : Negacyclic ℤ (2 ^ 3) := Negacyclic.ofCoeffs ![1, 0, -1, 1, 0, -1, 1, 0]
+    let rlk : KeySwitchKey (2 ^ 3) q (2 ^ 19) := kskEncrypt 1 s (s ^ 2) (fun _ => a)
+      (fun _ => (17 : ℤ) • e)
+    let rotF (r : Fin (3 - 1)) : KeySwitchKey (2 ^ 3) q (2 ^ 19) :=
+      kskEncrypt 1 s (galoisAutomorph (5 ^ (2 ^ r.val)) (Odd.pow odd_five) s) (fun _ => a)
+        (fun _ => (17 : ℤ) • e)
+    let rotB (r : Fin (3 - 1)) : KeySwitchKey (2 ^ 3) q (2 ^ 19) :=
+      kskEncrypt 1 s (galoisAutomorph (5 ^ (2 ^ 2 - 2 ^ r.val)) (Odd.pow odd_five) s)
+        (fun _ => a) (fun _ => (17 : ℤ) • e)
+    let u : Fin 2 → Fin (2 ^ 3 / 2) → ZMod 17 := fun row col =>
+      if row.val = 0 then (![5, 1, 7, 3] : Fin 4 → ZMod 17) col
+      else (![6, 2, 0, 4] : Fin 4 → ZMod 17) col
+    let ct := BGV.encrypt 17 s a e ((batchEquiv (m := 3) (by decide) 3 hprim).symm u)
+    let dec := batchEquiv (m := 3) (by decide) 3 hprim
+      (BGV.decrypt 17 s (slotBitonicSortBGV (by decide) 3 hprim 1 (2 ^ 19) rlk rotF rotB true ct))
+    (∀ col : Fin 4, dec 0 col = (![1, 3, 5, 7] : Fin 4 → ZMod 17) col ∧
+        dec 1 col = (![0, 2, 4, 6] : Fin 4 → ZMod 17) col) ∧
+      Monotone (fun col => (dec 0 col).val) ∧ Monotone (fun col => (dec 1 col).val) := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  intro hprim s a e rlk rotF rotB u ct dec
+  have he : ∀ i : Fin (2 ^ 3), |e.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
+  have hdec : 2 * slotBitonicSortBGVNoise 3 17 1 (2 ^ 19) 1 25 < q := by
+    have h3 := bgvStage17_le (bgvStage17_le
+      (bgvStage17_le (by norm_num : (25 : ℕ) ≤ 2 ^ 27) le_rfl) (by omega)) (by omega)
+    rw [slotBitonicSortBGVNoise, show numBitonicLayers (3 - 1) = 3 by decide, hq]
+    dsimp only [slotBitonicRunBGVNoise]
+    have hlt2 {a b : ℕ} (h : a + 1 < b) : 2 * 2 ^ a < 2 ^ b :=
+      (Nat.pow_succ' (m := 2) (n := a)).symm.trans_lt (Nat.pow_lt_pow_right one_lt_two h)
+    exact (Nat.mul_le_mul_left 2 h3).trans_lt (hlt2 (by norm_num))
+  have hsort (row : Fin 2) (col : Fin (2 ^ 3 / 2)) :=
+    bgv_batchEquiv_decrypt_slotBitonicSort (m := 3) (t := 17) (q := q) (by decide) 3 hprim 1
+      (2 ^ 19) 1 25 true s rlk (fun _ => e) rotF rotB (fun _ _ => e) (fun _ _ => e)
+      (fun _ => le_of_eq (hq.trans (congrArg (2 ^ ·) (mul_one (2 ^ 19)).symm)))
+      (fun _ => isKSK_kskEncrypt _ _ _ _ _) (fun _ _ => he) (fun _ _ => isKSK_kskEncrypt _ _ _ _ _)
+      (fun _ _ => isKSK_kskEncrypt _ _ _ _ _) (fun _ _ _ => he) (fun _ _ _ => he) ct u _
+      (phase_encrypt 17 s a e _)
+      (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_nat, CharP.cast_eq_zero, zero_smul,
+        add_zero])
+      (fun i => (abs_encrypt_phase_le (B_e := 1) _ he i).trans (by norm_num))
+      hdec row (fun _ c => by fin_cases row <;> fin_cases c <;> decide) col
+  have h0 : dec 0 = ![1, 3, 5, 7] := funext fun c => (hsort 0 c).trans (by fin_cases c <;> decide)
+  have h1 : dec 1 = ![0, 2, 4, 6] := funext fun c => (hsort 1 c).trans (by fin_cases c <;> decide)
+  exact ⟨fun col => ⟨congrFun h0 col, congrFun h1 col⟩,
+    h0.symm ▸ (by decide : Monotone fun c => ((![1, 3, 5, 7] : Fin 4 → ZMod 17) c).val),
+    h1.symm ▸ (by decide : Monotone fun c => ((![0, 2, 4, 6] : Fin 4 → ZMod 17) c).val)⟩
+
+-- W1a: Closed packed BGV bitonic sort
+-- (`m = 3, t = 17, ζ = 3, q = 2 ^ (2 ^ 19), b = 1, ℓ = 2 ^ 19`).
+private example := witBGV_sort_ok (q := 2 ^ (2 ^ 19)) rfl
+
+end SlotBatchingBitonicSortWitnesses
 
 end CslibFrontierTests.Crypto.BGV

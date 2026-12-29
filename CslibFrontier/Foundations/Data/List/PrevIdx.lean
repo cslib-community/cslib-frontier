@@ -21,10 +21,17 @@ searches for multiple keys.
 
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
-* `listPrevIdx?_any_mem` combines searches for individual keys.
+* `listPrevIdx?_any_mem` combines searches for individual keys, and
+  `exists_mem_foldr_max_map_iff` finds the key whose answer reaches a bound on their maximum.
+* `listPrevIdx?_eq_of_forall_hit_le`: two searches before the same cutoff agree if each match
+  before the cutoff in one list is followed, before the cutoff, by a match in the other.
+* `listPrevIdx?_eq_of_forall_ne_hit`: the same for two lists with the same predicate, when after
+  every position where they differ and either has a match, both have a common match.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
 * `listPrevIdx?_append_beq` and `listPrevIdx?_map_beq` search for a key in a concatenation and
   through a renaming.
+* `listPrevIdx?_beq_eq_foldr_max` searches for a key whose positions are listed, and
+  `listPrevIdx?_flatMap_range_map_beq` for a key read by a single block of renamed lists.
 -/
 
 @[expose] public section
@@ -105,6 +112,15 @@ theorem exists_mem_listPrevIdx?_append_iff {l r : List α} {P : α → Bool} {k 
 @[simp] theorem listPrevIdx?_zero (l : List α) (P : α → Bool) : listPrevIdx? l P 0 = none := by
   simp [listPrevIdx?]
 
+/-- Raising the cutoff by one inspects position `k`: a match there is the new last hit. -/
+theorem listPrevIdx?_succ (l : List α) (P : α → Bool) (k : ℕ) :
+    listPrevIdx? l P (k + 1) = if (l[k]?).any P then some k else listPrevIdx? l P k := by
+  rw [listPrevIdx?, listPrevIdx?, List.take_add_one]
+  rcases h : l[k]? with _ | x
+  · simp
+  · rw [Option.toList_some, Cslib.ForMathlib.List.findLastMatchIdx?_append_singleton,
+      List.length_take, Nat.min_eq_left (List.getElem?_eq_some_iff.mp h).1.le, Option.any_some]
+
 /-- A miss is certified by the predicate failing on the whole list. -/
 theorem listPrevIdx?_eq_none_of_forall {l : List α} {P : α → Bool} {k : ℕ}
     (h : ∀ x ∈ l, P x = false) : listPrevIdx? l P k = none :=
@@ -129,6 +145,41 @@ theorem listPrevIdx?_congr {l : List α} {P Q : α → Bool} {k : ℕ}
   simp only [exists_mem_listPrevIdx?_iff]
   exact exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ =>
     exists_congr fun w => and_congr_right fun hw => by rw [h w (List.mem_of_getElem? hw)]
+
+/-- Two searches before the same cutoff have the same answer if each match before the cutoff in
+one list is followed, before the cutoff, by a match in the other. -/
+theorem listPrevIdx?_eq_of_forall_hit_le {l₁ l₂ : List α} {P₁ P₂ : α → Bool} {k : ℕ}
+    (h₁₂ : ∀ j < k, (∃ x, l₁[j]? = some x ∧ P₁ x = true) →
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ y, l₂[i]? = some y ∧ P₂ y = true)
+    (h₂₁ : ∀ j < k, (∃ y, l₂[j]? = some y ∧ P₂ y = true) →
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ x, l₁[i]? = some x ∧ P₁ x = true) :
+    listPrevIdx? l₁ P₁ k = listPrevIdx? l₂ P₂ k := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  simp only [exists_mem_listPrevIdx?_iff]
+  constructor
+  · rintro ⟨j, haj, hj, hit⟩
+    obtain ⟨i, hji, hi, hit⟩ := h₁₂ j hj hit
+    exact ⟨i, haj.trans hji, hi, hit⟩
+  · rintro ⟨j, haj, hj, hit⟩
+    obtain ⟨i, hji, hi, hit⟩ := h₂₁ j hj hit
+    exact ⟨i, haj.trans hji, hi, hit⟩
+
+/-- Two searches with the same predicate before the same cutoff have the same answer if, at each
+position before the cutoff where the lists differ and either list has a match, both lists have a
+common match at some position at or after that position and before the cutoff. -/
+theorem listPrevIdx?_eq_of_forall_ne_hit {l₁ l₂ : List α} {P : α → Bool} {k : ℕ}
+    (h : ∀ j < k, l₁[j]? ≠ l₂[j]? → (∃ x, (l₁[j]? = some x ∨ l₂[j]? = some x) ∧ P x = true) →
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ y, l₁[i]? = some y ∧ l₂[i]? = some y ∧ P y = true) :
+    listPrevIdx? l₁ P k = listPrevIdx? l₂ P k := by
+  refine listPrevIdx?_eq_of_forall_hit_le (fun j hj ⟨x, hx, hP⟩ => ?_) fun j hj ⟨x, hx, hP⟩ => ?_
+  · by_cases he : l₁[j]? = l₂[j]?
+    · exact ⟨j, le_rfl, hj, x, he ▸ hx, hP⟩
+    obtain ⟨i, hji, hi, y, -, hy, hPy⟩ := h j hj he ⟨x, .inl hx, hP⟩
+    exact ⟨i, hji, hi, y, hy, hPy⟩
+  · by_cases he : l₁[j]? = l₂[j]?
+    · exact ⟨j, le_rfl, hj, x, he.symm ▸ hx, hP⟩
+    obtain ⟨i, hji, hi, y, hy, -, hPy⟩ := h j hj he ⟨x, .inr hx, hP⟩
+    exact ⟨i, hji, hi, y, hy, hPy⟩
 
 /-- Searching a mapped list is searching the original list for the pulled-back predicate. -/
 theorem listPrevIdx?_map {β : Type*} (f : α → β) (l : List α) (P : β → Bool) (k : ℕ) :
@@ -192,7 +243,9 @@ theorem exists_mem_listPrevIdx?_flatMap_range_iff {B : ℕ → List α} {P : α 
       exists_mem_listPrevIdx?_append_iff, ih]
     simp only [Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left]
 
-private theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
+/-- The maximum of the answers `f t` over a list of keys `ts` reaches a lower bound `a` precisely
+when some key's answer does. -/
+theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
     (∃ i ∈ (ts.map f).foldr max none, a ≤ i) ↔ ∃ t ∈ ts, ∃ i ∈ f t, a ≤ i := by
   induction ts with
   | nil => simp
@@ -260,6 +313,41 @@ theorem listPrevIdx?_map_beq {β : Type*} [BEq β] [LawfulBEq β] {f : α → β
     listPrevIdx? (l.map f) (· == w) k = listPrevIdx? l (· == u) k := by
   rw [listPrevIdx?_map]
   exact listPrevIdx?_congr fun x hx => by rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
+
+/-- If `os` lists the positions of the key `w` in `l`, the last occurrence of `w` before the
+cutoff is the largest listed position below it. -/
+theorem listPrevIdx?_beq_eq_foldr_max {l : List α} {w : α} {os : List ℕ} (k : ℕ)
+    (hos : ∀ o, o ∈ os ↔ o < l.length ∧ l[o]? = some w) :
+    listPrevIdx? l (· == w) k = ((os.filter (· < k)).map some).foldr max none := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  rw [exists_mem_listPrevIdx?_iff, exists_mem_foldr_max_map_iff]
+  simp only [List.mem_filter, hos, decide_eq_true_eq, Option.mem_def, Option.some.injEq,
+    exists_eq_left', beq_iff_eq, exists_eq_right]
+  exact exists_congr fun j =>
+    ⟨fun ⟨h₁, h₂, h₃⟩ => ⟨⟨⟨(List.getElem?_eq_some_iff.mp h₃).1, h₃⟩, h₂⟩, h₁⟩,
+      fun ⟨⟨⟨_, h₃⟩, h₂⟩, h₁⟩ => ⟨h₁, h₂, h₃⟩⟩
+
+/-- If, among the blocks `t < m` of `L t` renamed by `f t`, only block `q` reads the key `w`, and
+it reads `w` only as `u`, the search for `w` is the search of `L q` for `u`, translated past the
+earlier blocks. -/
+theorem listPrevIdx?_flatMap_range_map_beq {β : Type*} [BEq β] [LawfulBEq β] {L : ℕ → List β}
+    {f : ℕ → β → α} {m q : ℕ} {w : α} {u : β} (k : ℕ)
+    (h : ∀ t < m, ∀ x ∈ L t, f t x = w ↔ t = q ∧ x = u) :
+    listPrevIdx? ((List.range m).flatMap fun t => (L t).map (f t)) (· == w) k =
+      if q < m then
+        let off := ((List.range q).flatMap fun t => (L t).map (f t)).length
+        (listPrevIdx? (L q) (· == u) (k - off)).map (off + ·)
+      else none := by
+  have other (t : ℕ) (ht : t < m) (hne : t ≠ q) : ∀ x ∈ (L t).map (f t), (x == w) = false := by
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    exact beq_eq_false_iff_ne.mpr fun e => hne ((h t ht y hy).mp e).1
+  split
+  · rw [listPrevIdx?_flatMap_range_single ‹q < m› _ k other,
+      listPrevIdx?_map_beq fun x hx => by simpa using h q ‹q < m› x hx]
+  · refine listPrevIdx?_eq_none_of_forall fun x hx => ?_
+    obtain ⟨t, ht, hx⟩ := List.mem_flatMap.mp hx
+    exact other t (List.mem_range.mp ht) (by grind) x hx
 
 end BEq
 

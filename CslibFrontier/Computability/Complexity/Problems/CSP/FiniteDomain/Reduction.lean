@@ -13,16 +13,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.EqualityContraction
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism
-import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.List.GetD
 import Mathlib.GroupTheory.OrderOfElement
 
@@ -149,14 +145,8 @@ private theorem hasPolymorphism_symm_of_bijective {D Rel : Type*} [Finite D]
         rw [← pow_succ, Nat.sub_add_cancel (orderOf_pos eπ), pow_orderOf_eq_one])).symm
     intro d
     simpa [hinv, eπ] using congrFun (Equiv.Perm.iterate_eq_pow eπ (orderOf eπ - 1)).symm d
-  have hiterPol : ∀ t : ℕ, CSP.HasPolymorphism arity sem (fun x : Fin 1 → D ↦ π^[t] (x 0)) := by
-    intro t
-    induction t with
-    | zero => exact fun _ ↦ isPolymorphism_projection (0 : Fin 1) _
-    | succ t iht =>
-      exact fun r ↦ by simpa [Function.iterate_succ_apply'] using (hπPol r).comp (fun _ ↦ iht r)
   intro r a ha
-  simpa [eπ, hsymmEq] using hiterPol (orderOf eπ - 1) r a ha
+  simpa [eπ, hsymmEq] using (hπPol r).iterate (orderOf eπ - 1) a ha
 
 /-! ### Primitive-positive gadget and polymorphism reductions -/
 

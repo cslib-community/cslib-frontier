@@ -13,15 +13,11 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
-import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.List.GetD
 
 /-!
 # Decryption, serialized NAND, and homomorphic Boolean-circuit evaluation for GSW
@@ -91,14 +87,14 @@ open scoped _root_.Matrix
 /-- Recompose one ciphertext row, then take its inner product with `(1,-t)`. -/
 def decryptionPhase {n w : ℕ} (t : Fin n → ZMod (2 ^ w)) (C : Ciphertext n w)
     (row : Fin (n + 1) × Fin w) : ZMod (2 ^ w) :=
-  recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) C) row 0 -
-    ∑ j : Fin n, recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) C) row j.succ * t j
+  recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) C.matrix) row 0 -
+    ∑ j : Fin n, recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) C.matrix) row j.succ * t j
 
 /-- Row recomposition preserves the original multiplication by the expanded secret. -/
 theorem decryptionPhase_eq_mulVec {n w : ℕ} (t : Fin n → ZMod (2 ^ w))
     (C : Ciphertext n w) (row : Fin (n + 1) × Fin w) :
     decryptionPhase t C row =
-      (bitMatrix (ZMod (2 ^ w)) C *ᵥ powersOfTwo w (LWE.secretVector t)) row := by
+      (bitMatrix (ZMod (2 ^ w)) C.matrix *ᵥ powersOfTwo w (LWE.secretVector t)) row := by
   rw [← recomposeMatrix_mulVec]
   simp [decryptionPhase, Matrix.mulVec, dotProduct, LWE.secretVector, Fin.sum_univ_succ,
     sub_eq_add_neg]
@@ -182,7 +178,7 @@ theorem decodeCiphertext_apply (n w : ℕ) (word : List Bool)
 theorem binaryEntry_eq_recompose_decodeCiphertext (n w : ℕ) (word : List Bool)
     (i : Fin (n + 1)) (k : Fin w) (j : Fin (n + 1)) :
     (Cslib.Matrix.binaryEntry (n + 1) w word (i.val * w + k.val) j.val : ZMod (2 ^ w)) =
-      recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w word)) (i, k) j := by
+      recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w word).matrix) (i, k) j := by
   unfold Cslib.Matrix.binaryEntry
   have hbound : (i.val * w + k.val) * (n + 1) + j.val < ((n + 1) * w) * (n + 1) := by
     simpa [finProdFinEquiv, Nat.add_comm, Nat.mul_comm] using
@@ -224,9 +220,9 @@ theorem decryptSerialized_eq (n w : ℕ) (secret ciphertext : List Bool) :
   rw [decryptSerialized_eq, LWE.decode_serializeSecret, decode_serializeCiphertext]
 
 private theorem nand_eq_decomposeMatrix {n w : ℕ} (left right : Ciphertext n w) :
-    nand left right = decomposeMatrix w
-      (gadgetMatrix n w - bitMatrix (ZMod (2 ^ w)) left *
-        recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) right)) := by
+    nand left right = ⟨decomposeMatrix w
+      (gadgetMatrix n w - bitMatrix (ZMod (2 ^ w)) left.matrix *
+        recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) right.matrix))⟩ := by
   rw [nand, flattenMatrix, recomposeMatrix_sub, recomposeMatrix_mul]
   rfl
 
@@ -234,16 +230,16 @@ private theorem nand_eq_decomposeMatrix {n w : ℕ} (left right : Ciphertext n w
 theorem nandEntry_eq (n w : ℕ) (left right : List Bool)
     (i : Fin (n + 1)) (k : Fin w) (j : Fin (n + 1)) :
     nandEntry n w left right i.val k.val j.val =
-      ((gadgetMatrix n w - bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w left) *
-        recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w right)))
+      ((gadgetMatrix n w - bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w left).matrix *
+        recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w right).matrix))
           (i, k) j).val := by
   let value : ℤ := ((if i.val = j.val then 2 ^ k.val else 0 : ℕ) : ℤ) -
     ((∑ r : Fin ((n + 1) * w),
       if left.getD ((i.val * w + k.val) * ((n + 1) * w) + r.val) false then
         Cslib.Matrix.binaryEntry (n + 1) w right r.val j.val else 0 : ℕ) : ℤ)
   have hcast : (value : ZMod (2 ^ w)) =
-      (gadgetMatrix n w - bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w left) *
-        recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w right)))
+      (gadgetMatrix n w - bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w left).matrix *
+        recomposeMatrix w (bitMatrix (ZMod (2 ^ w)) (decodeCiphertext n w right).matrix))
           (i, k) j := by
     simp only [value, Int.cast_sub, Int.cast_sum, Int.cast_natCast, Nat.cast_sum,
       _root_.Matrix.sub_apply, _root_.Matrix.mul_apply, gadgetMatrix_apply]
@@ -291,7 +287,7 @@ theorem nandSerialized_hasError {n w : ℕ} (secret left right : List Bool) (μ�
     (hleft : HasError (LWE.decodeSecret n w secret) (decodeCiphertext n w left) μ₁ error₁)
     (hright : HasError (LWE.decodeSecret n w secret) (decodeCiphertext n w right) μ₂ error₂) :
     HasError (LWE.decodeSecret n w secret) (decodeCiphertext n w (nandSerialized n w left right))
-      (!(μ₁ && μ₂)) (nandError (decodeCiphertext n w left) μ₂ error₁ error₂) := by
+      (!(μ₁ && μ₂)) (nandError (decodeCiphertext n w left).matrix μ₂ error₁ error₂) := by
   rw [decode_nandSerialized]
   exact nand_hasError _ _ _ _ _ _ _ hleft hright
 
@@ -333,34 +329,39 @@ theorem decryptSerialized_nand {n w bound₁ bound₂ : ℕ}
   rw [decryptSerialized_eq, decode_nandSerialized]
   exact decrypt_nand _ _ _ _ _ _ _ hleft hright hw herror₁ herror₂ hmargin
 
-/-- Every supported actual key and encryption word is correct under the existing fresh margin. -/
-theorem keyGenSerialized_encrypt_correct {n m w η : ℕ} (hw : 0 < w)
+/-- Every supported actual key and encryption word is correct under the existing fresh margin
+when `0 < n`, `0 < m`, and `0 < w`. -/
+theorem keyGenSerialized_encrypt_correct {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m) (hw : 0 < w)
     (hmargin : 4 * (m * η) < 2 ^ w) {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support) (μ : Bool)
     {ciphertext : List Bool}
     (hciphertext : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     decryptSerialized n w keys.2 ciphertext = μ := by
+  have hvalid := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
   rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
   obtain ⟨_, hk, rfl⟩ := hkeys
-  rw [eval_encryptSerialized_serializePublicMatrix, PMF.mem_support_map_iff] at hciphertext
+  simp only [eval_encryptSerialized, hvalid, ↓reduceIte, PMF.mem_support_map_iff] at hciphertext
+  simp only [LWE.serializePublicMatrix, Cslib.Matrix.ofBinary_toBinary] at hciphertext
   obtain ⟨_, hc, rfl⟩ := hciphertext
-  simpa only [decryptSerialized_serialize] using keyGen_encrypt_correct hw hmargin hk μ hc
+  simpa only [decryptSerialized_serialize] using keyGen_encrypt_correct hn hw hmargin hk μ hc
 
 /-- Every pair of supported fresh actual encryption words has a correct actual NAND under the
-same strict fresh-NAND margin as the typed sampler theorem. -/
-theorem keyGenSerialized_nand_correct {n m w η : ℕ} (hw : 0 < w)
+same strict fresh-NAND margin as the typed sampler theorem when `0 < n`, `0 < m`, and `0 < w`. -/
+theorem keyGenSerialized_nand_correct {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m) (hw : 0 < w)
     (hmargin : 4 * ((1 + (n + 1) * w) * (m * η)) < 2 ^ w) {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support) (μ₁ μ₂ : Bool)
     {left right : List Bool}
     (hleft : left ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ₁)).support)
     (hright : right ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ₂)).support) :
     decryptSerialized n w keys.2 (nandSerialized n w left right) = !(μ₁ && μ₂) := by
+  have hvalid := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
   rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
   obtain ⟨_, hk, rfl⟩ := hkeys
-  rw [eval_encryptSerialized_serializePublicMatrix, PMF.mem_support_map_iff] at hleft hright
+  simp only [eval_encryptSerialized, hvalid, ↓reduceIte, PMF.mem_support_map_iff] at hleft hright
+  simp only [LWE.serializePublicMatrix, Cslib.Matrix.ofBinary_toBinary] at hleft hright
   obtain ⟨⟨_, hl, rfl⟩, ⟨_, hr, rfl⟩⟩ := And.intro hleft hright
   simpa only [nandSerialized_serialize, decryptSerialized_serialize] using
-    keyGen_nand_correct hw hmargin hk μ₁ μ₂ hl hr
+    keyGen_nand_correct hn hw hmargin hk μ₁ μ₂ hl hr
 
 end Cslib.Crypto.Homomorphic.GSW
 
@@ -438,7 +439,7 @@ open Circuits Circuits.Boolean BitString
 
 /-- The noiseless ciphertext `Flatten(μ · I_N)` of a public bit. -/
 def constCiphertext (n w : ℕ) (μ : Bool) : Ciphertext n w :=
-  flattenMatrix w ((μ.toNat : ZMod (2 ^ w)) • 1)
+  ⟨flattenMatrix w ((μ.toNat : ZMod (2 ^ w)) • 1)⟩
 
 /-- A noiseless constant satisfies the GSW equation with zero error, under every secret. -/
 theorem constCiphertext_hasError {n w : ℕ} (t : Fin n → ZMod (2 ^ w)) (μ : Bool) :
@@ -450,7 +451,7 @@ theorem constCiphertext_hasError {n w : ℕ} (t : Fin n → ZMod (2 ^ w)) (μ : 
 
 /-- The constant is the bit decomposition of `μ • G`. -/
 theorem constCiphertext_eq_decomposeMatrix (n w : ℕ) (μ : Bool) :
-    constCiphertext n w μ = decomposeMatrix w ((μ.toNat : ZMod (2 ^ w)) • gadgetMatrix n w) := by
+    constCiphertext n w μ = ⟨decomposeMatrix w ((μ.toNat : ZMod (2 ^ w)) • gadgetMatrix n w)⟩ := by
   rw [constCiphertext, flattenMatrix, recomposeMatrix_smul]; rfl
 
 /-- Write all bits of `Flatten(μ · I_N)` in the ciphertext order of `serializeCiphertext`. -/
@@ -533,22 +534,34 @@ theorem boundedError_constSerialized (n w : ℕ) (secret : List Bool) (μ : Bool
   rw [constSerialized_eq, decode_serializeCiphertext]
   exact constCiphertext_hasError _ μ
 
-/-- Every supported fresh encryption under a supported key has error bounded by `m * η`. -/
-theorem boundedError_encryptSerialized {n m w η : ℕ} {keys : List Bool × List Bool}
+/-- Every supported fresh encryption under a supported key has error bounded by `m * η` when
+`0 < n` and `0 < m`. -/
+theorem boundedError_encryptSerialized {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m)
+    {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support) (μ : Bool)
     {ciphertext : List Bool}
     (hciphertext : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     BoundedError n w keys.2 (m * η) μ ciphertext := by
-  supp_cases hkeys [LWE.eval_keyGenSerialized] with ⟨typedKeys, htypedKeys, rfl⟩
-  supp_cases hciphertext [eval_encryptSerialized_serializePublicMatrix] with
-    ⟨_, htypedCiphertext, rfl⟩
-  supp_cases htypedKeys [LWE.keyGen] with ⟨inputs, hinputs, rfl⟩
-  obtain ⟨coins, rfl⟩ := (mem_support_encrypt_iff _ _ _).mp htypedCiphertext
-  refine ⟨length_serializeCiphertext _, encryptionError coins inputs.error, ?_, fun i => ?_⟩
-  · rw [LWE.decode_serializeSecret, decode_serializeCiphertext]
-    exact encryptWithCoins_hasError inputs.publicPart inputs.secret inputs.error μ coins
-  · simpa using encryptionError_natAbs_le coins inputs.error
-      ((LWE.mem_support_sampleKeyInputs_iff _ _ _ _ _).mp hinputs) i
+  rcases Nat.eq_zero_or_pos w with rfl | hw
+  · have hinv : LWE.validPublicWord n m 0 keys.1 = false := by
+      unfold LWE.validPublicWord
+      cases keys.1 <;> rfl
+    simp only [eval_encryptSerialized, hinv, Bool.false_eq_true, ↓reduceIte,
+      PMF.mem_support_pure_iff] at hciphertext
+    subst hciphertext
+    exact ⟨by simp, fun i => i.2.elim0, funext fun i => i.2.elim0, fun i => i.2.elim0⟩
+  · have hvalid := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
+    supp_cases hkeys [LWE.eval_keyGenSerialized] with ⟨typedKeys, htypedKeys, rfl⟩
+    simp only [eval_encryptSerialized, hvalid, ↓reduceIte, PMF.mem_support_map_iff] at hciphertext
+    simp only [LWE.serializePublicMatrix, Cslib.Matrix.ofBinary_toBinary] at hciphertext
+    obtain ⟨_, htypedCiphertext, rfl⟩ := hciphertext
+    obtain ⟨inputs, hinputs, rfl⟩ := LWE.exists_keyInputs_of_mem_support_keyGen hn htypedKeys
+    obtain ⟨coins, rfl⟩ := (mem_support_encrypt_iff _ _ _).mp htypedCiphertext
+    refine ⟨length_serializeCiphertext _, encryptionError coins inputs.error, ?_, fun i => ?_⟩
+    · rw [LWE.decode_serializeSecret, decode_serializeCiphertext]
+      exact encryptWithCoins_hasError inputs.publicPart inputs.secret inputs.error μ coins
+    · simpa using encryptionError_natAbs_le coins inputs.error
+        ((LWE.mem_support_sampleKeyInputs_iff _ _ _ _ _).mp hinputs) i
 
 /-- Evaluate one layered node on serialized ciphertexts. Copies are cut to the ciphertext width,
 which leaves every complete ciphertext unchanged and bounds malformed wires. -/
@@ -648,11 +661,12 @@ theorem boundedError_evaluateCircuit (C : Σ k, Circuit signature k 1) {bits : L
   simpa only [evaluateCircuit, hindex, List.headD_cons, ← hselect] using
     hlayers.getD (i := index) (by simpa only [Layered.length_eval, hbits] using hvalid) false []
 
-/-- GSW circuit evaluation is correct on supported fresh encryptions under a supported key,
-when `4 * m * η * (N + 1) ^ (2 * d) < 2 ^ w` for the circuit's depth `d`. The output also has
-the exact square ciphertext width. This is the bounded-depth correctness of
-[GentrySahaiWaters2013, Sections 3.3 and 3.4] for the library's decoder. -/
-theorem evaluateCircuit_correct {m η : ℕ} (hw : 0 < w) {keys : List Bool × List Bool}
+/-- GSW circuit evaluation is correct on supported fresh encryptions under a supported key when
+`0 < n`, `0 < m`, `0 < w`, and `4 * m * η * (N + 1) ^ (2 * d) < 2 ^ w` for the circuit's depth
+`d`. The output also has the exact square ciphertext width. This is the bounded-depth correctness
+of [GentrySahaiWaters2013, Sections 3.3 and 3.4] for the library's decoder. -/
+theorem evaluateCircuit_correct {m η : ℕ} (hn : 0 < n) (hm : 0 < m) (hw : 0 < w)
+    {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support)
     (C : Σ k, Circuit signature k 1)
     (hmargin : 4 * m * η * ((n + 1) * w + 1) ^ (2 * C.2.depth) < 2 ^ w)
@@ -663,7 +677,7 @@ theorem evaluateCircuit_correct {m η : ℕ} (hw : 0 < w) {keys : List Bool × L
       decryptSerialized n w keys.2 (evaluateCircuit n w C inputs) =
         C.2.eval interpretation (BitString.ofList C.1 bits) 0 := by
   have h := boundedError_evaluateCircuit C hbits
-    (hinputs.imp fun μ c hc => boundedError_encryptSerialized hkeys μ hc)
+    (hinputs.imp fun μ c hc => boundedError_encryptSerialized hn hm hkeys μ hc)
   refine ⟨h.1, h.decryptSerialized_eq hw ?_⟩
   convert hmargin using 1
   ring

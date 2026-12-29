@@ -58,6 +58,7 @@ the reduction at the centre is shared.
 * **Shared parameters.** If a parameter sets several elements, their values are treated as
   independent. The conclusion still holds, but the check may fail where a check that uses the
   dependence would not.
+  `CslibFrontier.Languages.Electrical.NetlistParameterBox` has a certificate for this case.
 * **Positive values.** The check requires the lower end of each range to be positive.
 * **Rational values.** The instances of a `ToleranceDecl` have rational values.
   `ValueRangeCert.exists_stable_of_check_real` states the same for real values, for the modified
@@ -75,6 +76,7 @@ the reduction at the centre is shared.
 
 * `Cslib.Electrical.ValueRange`: an element value in a range.
 * `Cslib.Electrical.Netlist.mnaWithValues`: the modified nodal equations with real element values.
+* `Cslib.Electrical.Netlist.IsStableWith`: stability of a netlist with given constants.
 * `Cslib.Electrical.ValueRangeCert`, `Cslib.Electrical.ValueRangeCert.check`: the certificate for a
   netlist and a list of ranges.
 * `Cslib.Electrical.Text.ToleranceDecl.valueRanges`, `Cslib.Electrical.Text.NetlistBoxCert`,
@@ -87,6 +89,9 @@ the reduction at the centre is shared.
   out every certificate.
 * `Cslib.Electrical.ValueRangeCert.exists_stable_of_check_real`: stability of the modified nodal
   equations with real element values, for all values in the ranges.
+* `Cslib.Electrical.ValueRangeCert.exists_loop_of_checkReduction`: what an accepted reduction proves
+  about the circuit; also used for the completeness theorem in
+  `CslibFrontier.Languages.Electrical.NetlistBoxCompleteness`.
 -/
 
 public section
@@ -106,6 +111,7 @@ structure ValueRange where
   lo : ℚ
   /-- The greatest value. -/
   hi : ℚ
+  deriving @[expose] DecidableEq
 
 instance : Inhabited ValueRange := ⟨⟨0, 0, 0⟩⟩
 
@@ -138,9 +144,17 @@ varying value, so it lies in `[value - r.hi, value - r.lo]`. -/
   rs.map fun r => ⟨(c.branch r.branch).elem.isReactive, c.value r.branch - r.hi,
     c.value r.branch - r.lo⟩
 
+variable {c rs} in
+/-- The range of the gain that belongs to range `k`. -/
+theorem gainRanges_getD (k : Fin rs.length) : (c.gainRanges rs).getD k default =
+    ⟨(c.branch (rs.getD k default).branch).elem.isReactive,
+      c.value (rs.getD k default).branch - (rs.getD k default).hi,
+      c.value (rs.getD k default).branch - (rs.getD k default).lo⟩ := by
+  simp [gainRanges, List.getD_eq_getElem?_getD]
+
 /-- **`c'` is `c` with the values `v b` on the branches `b` of `rs`** and nothing else changed. That
 the values lie in the ranges is not part of it. -/
-private structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) :
+structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) :
     Prop where
   /-- The input ports are the same. -/
   inputs : c'.inputs = c.inputs
@@ -293,8 +307,101 @@ private theorem isPerturbation_mnaWithValues (hn : (rs.map (·.branch)).Nodup)
       ring
     · rw [ite_eq_right fun h => hi ⟨h.1, h.2.1⟩, ite_eq_right hi, add_zero]
 
+/-- The equations with real values depend only on the values of the listed branches. -/
+theorem mnaWithValues_congr {bs : List ℕ} {v w : ℕ → ℝ} (h : ∀ b ∈ bs, v b = w b) :
+    c.mnaWithValues bs v = c.mnaWithValues bs w := by
+  have hE : c.eEntryWithValues bs v = c.eEntryWithValues bs w := by
+    funext r j
+    simp only [eEntryWithValues]
+    split_ifs with hc
+    · rw [h _ hc.2.1]
+    · rfl
+  have hF : c.fEntryWithValues bs v = c.fEntryWithValues bs w := by
+    funext r j
+    simp only [fEntryWithValues]
+    split_ifs with hc
+    · rw [h _ hc.2.1]
+    · rfl
+  rw [mnaWithValues, mnaWithValues, hE, hF]
+
+/-- With its own values, the equations with real values are those of the netlist. -/
+theorem mnaWithValues_value (bs : List ℕ) :
+    c.mnaWithValues bs (fun b => c.value b) = c.mna := by
+  have hE : (c.mnaWithValues bs fun b => c.value b).E = c.mna.E := by
+    ext i j
+    rw [E_apply]
+    simp only [mnaWithValues, of_apply, eEntryWithValues]
+    split_ifs with h
+    · obtain ⟨hi, hm, hr⟩ := h
+      simp only [sparseGet_valueRow, eEntry, value, not_lt.2 hi, ↓reduceIte]
+      cases h : (c.branch (i - c.nodes)).elem <;>
+        simp_all [Element.stamp, Element.isReactive, Element.value?]
+    · rfl
+  have hF : (c.mnaWithValues bs fun b => c.value b).F = c.mna.F := by
+    ext i j
+    rw [F_apply]
+    simp only [mnaWithValues, of_apply, fEntryWithValues]
+    split_ifs with h
+    · obtain ⟨hi, hm, hr⟩ := h
+      simp only [fEntry, value, not_lt.2 hi, ↓reduceIte]
+      cases h : (c.branch (i - c.nodes)).elem <;>
+        simp_all [Element.stamp, Element.value?, sub_eq_add_neg]
+    · rfl
+  exact congrArg₂ (fun E F => { c.mna with E, F }) hE hF
+
+/-- The differential states do not depend on the values: if none of the values is `0`, `E` has the
+same kernel. -/
+theorem mnaWithValues_E_mulVec_eq_zero {bs : List ℕ} {v w : ℕ → ℝ} (hv : ∀ b ∈ bs, v b ≠ 0)
+    {ζ : Fin c.size → ℝ} (h : (c.mnaWithValues bs v).E *ᵥ ζ = 0) :
+    (c.mnaWithValues bs w).E *ᵥ ζ = 0 := by
+  ext i
+  have hi := congrFun h i
+  simp only [mnaWithValues, mulVec, dotProduct, of_apply, eEntryWithValues, Pi.zero_apply] at hi ⊢
+  split_ifs at hi ⊢ with hc
+  · simp only [mul_assoc, ← Finset.mul_sum] at hi ⊢
+    rw [(mul_eq_zero.1 hi).resolve_left (hv _ hc.2.1), mul_zero]
+  · exact hi
+
+/-- The equation of a capacitor or an inductor is its value times the row of its quantity. -/
+private theorem valueSystem_E_apply {b : ℕ} (hb : b < c.branches.length)
+    (hr : (c.branch b).elem.isReactive = true) (j : Fin c.size) :
+    (c.valueSystem rs).E ⟨c.nodes + b, by simp only [size]; omega⟩ j =
+      c.value b * (sparseGet (c.valueRow b) j : ℚ) := by
+  simp only [valueSystem, map_apply, ofSparse_apply]
+  rw [sparseGet_eSparse (by simp only [size]; omega), sparseGet_valueRow, eEntry, value]
+  cases h : (c.branch b).elem <;> simp_all [Element.stamp, Element.isReactive, Element.value?]
+
+/-- The resistors, capacitors and inductors of a well-formed netlist have positive values. -/
+theorem value_pos (hc : c.check = true) {b : ℕ} (hb : b < c.branches.length)
+    (hv : (c.branch b).elem.value?.isSome) : 0 < c.value b := by
+  have hel := List.all_eq_true.1 hc (c.branch b) (by simp [branch, List.getD_eq_getElem?_getD, hb])
+  rw [value]
+  cases h : (c.branch b).elem <;> simp_all [Element.check, Element.value?]
+
+/-- **The quantities of the varying capacitors and inductors are differential coordinates**: they do
+not depend on the algebraic ones, for any decoupling. -/
+private theorem valueOutputs_mul_Q₂ {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ]
+    [DecidableEq ρ] (D : (c.valueSystem rs).IndexOneDecoupling κ ρ) (hc : c.check = true)
+    (k : Fin rs.length) (hb : (rs.getD k default).branch < c.branches.length)
+    (hr : (c.branch (rs.getD k default).branch).elem.isReactive = true) :
+    (realOfSparse rs.length c.size (c.valueOutputs rs) * D.Q₂) k = 0 := by
+  set b := (rs.getD k default).branch with hb'
+  have hv : (c.value b : ℝ) ≠ 0 := by
+    refine Rat.cast_ne_zero.2 (value_pos hc hb ?_).ne'
+    cases h : (c.branch b).elem <;> simp_all [Element.isReactive, Element.value?]
+  have hE : (c.valueSystem rs).E * D.Q₂ = 0 := by
+    rw [D.E_eq_mul_Q₁_mul_Q₁', Matrix.mul_assoc, D.Q₁'_Q₂, Matrix.mul_zero]
+  have hH : ∀ j, (c.valueSystem rs).E ⟨c.nodes + b, by simp only [size]; omega⟩ j =
+      c.value b * realOfSparse rs.length c.size (c.valueOutputs rs) k j := fun j => by
+    rw [valueSystem_E_apply hb hr, realOfSparse, map_apply, ofSparse_apply, valueOutputs]
+    simp [List.getD_eq_getElem?_getD, hb']
+  ext l
+  have := congrFun (congrFun hE ⟨c.nodes + b, by simp only [size]; omega⟩) l
+  simp only [Matrix.mul_apply, hH, mul_assoc, ← Finset.mul_sum] at this
+  exact (mul_eq_zero.1 this).resolve_left hv
+
 /-- The entries of the equations of an instance are those with the real values. -/
-private theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
+theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) {r : ℕ} (hr : r < c.size) :
     (∀ j, (c'.eEntry r j : ℝ) = c.eEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) ∧
       (∀ j < c.size, (c'.fEntry r j : ℝ) =
@@ -325,8 +432,48 @@ private theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesT
     simp only [eEntry, fEntry, gEntry, bEntry, eEntryWithValues, fEntryWithValues, h.nodes, hi, hb,
       hm, false_and, and_false, ↓reduceIte, implies_true, and_self]
 
+/-- The entries of the equations with real values do not depend on the rational values that they
+replace. -/
+theorem VariesTo.entriesWithValues {w : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs w c')
+    (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) (v : ℕ → ℝ) {r : ℕ}
+    (hr : r < c.size) :
+    (∀ j, c'.eEntryWithValues (rs.map (·.branch)) v r j =
+        c.eEntryWithValues (rs.map (·.branch)) v r j) ∧
+      ∀ j < c.size, c'.fEntryWithValues (rs.map (·.branch)) v r j =
+        c.fEntryWithValues (rs.map (·.branch)) v r j := by
+  obtain ⟨hE, hF, -⟩ := h.entries hrs hr
+  by_cases hl : c.nodes ≤ r ∧ r - c.nodes ∈ rs.map (·.branch)
+  · have hv := hrs _ hl.2
+    have hb := h.branch (r - c.nodes) (by simp only [size] at hr; omega)
+    rw [ite_eq_left hl.2] at hb
+    clear hE hF
+    simp only [eEntryWithValues, fEntryWithValues, eEntry, fEntry, valueRow, h.nodes, hb, hl,
+      true_and, not_lt.2 hl.1, ↓reduceIte]
+    cases he : (c.branch (r - c.nodes)).elem <;>
+      simp_all [Element.withValue, Element.value?, Element.stamp, Element.isReactive]
+  · simp only [eEntryWithValues, fEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
+      ↓reduceIte] at hE hF ⊢
+    exact ⟨hE, hF⟩
+
+/-- A system with the entries of `mnaWithValues` has its properties, if its dimensions are equal to
+those of `c`, but not definitionally so. -/
+theorem mnaWithValues_transport {bs : List ℕ} {v : ℕ → ℝ}
+    (motive : ∀ N q, DescriptorSystem (Fin N) (Fin q) → Prop) {N q : ℕ}
+    {T : DescriptorSystem (Fin N) (Fin q)}
+    (hN : N = c.size) (hq : q = c.inputs) (hE : ∀ r j, T.E r j = c.eEntryWithValues bs v r j)
+    (hF : ∀ r j, T.F r j = c.fEntryWithValues bs v r j) (hG : ∀ r j, T.G r j = c.gEntry r j)
+    (hb : ∀ r, T.b r = c.bEntry r) :
+    motive N q T ↔ motive _ _ (c.mnaWithValues bs v) := by
+  subst hN hq
+  obtain ⟨E, F, G, b⟩ := T
+  obtain rfl : E = _ := Matrix.ext hE
+  obtain rfl : F = _ := Matrix.ext hF
+  obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (G_apply r j).symm
+  obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (b_apply r).symm
+  rfl
+
 /-- A netlist that varies from a well-formed one in positive values is well formed. -/
-private theorem VariesTo.check {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
+theorem VariesTo.check {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hc : c.check = true) (hv : ∀ b ∈ rs.map (·.branch), 0 < v b) : c'.check = true := by
   simp only [Netlist.check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc ⊢
   intro br hbr
@@ -345,6 +492,32 @@ private theorem VariesTo.check {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo 
     obtain ⟨p, q, e⟩ := br
     cases e <;> simp_all [Element.withValue, Element.check]
   · exact h₀
+
+/-- **Stability of a circuit with given constants.** There is a vector `z₀` of node potentials and
+branch currents such that
+
+1. `z₀` is a constant trajectory with zero input (an operating point);
+2. every differential state `x₀`, relative to `z₀` and read by the rows of `Q`, starts a trajectory
+   on `[0, ∞)` with zero input;
+3. every trajectory on `[0, ∞)` with zero input satisfies
+   `‖(φ t, i t) - z₀‖ ≤ M exp (-α t) ‖(φ 0, i 0) - z₀‖` in the Euclidean norm. -/
+@[expose] def IsStableWith (c : Netlist) {k : ℕ} (Q : Matrix (Fin k) (Fin c.size) ℝ) (M α : ℝ) :
+    Prop :=
+  ∃ z₀ : Fin c.size → ℝ,
+    c.IsTrajectoryOn 0 (fun _ j => z₀ (Fin.castAdd _ j)) (fun _ b => z₀ (Fin.natAdd _ b)) (Ici 0) ∧
+    (∀ x₀ : Fin k → ℝ, ∃ φ i, c.IsTrajectoryOn 0 φ i (Ici 0) ∧
+      Q *ᵥ (Fin.append (φ 0) (i 0) - z₀) = x₀) ∧
+    ∀ φ i, c.IsTrajectoryOn 0 φ i (Ici 0) → ∀ t ≥ 0,
+      ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖ ≤
+        M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖
+
+/-- A greater `M` and a lesser rate are constants too. -/
+theorem IsStableWith.mono {c : Netlist} {k : ℕ} {Q : Matrix (Fin k) (Fin c.size) ℝ}
+    {M M' α α' : ℝ} (h : c.IsStableWith Q M α) (hM : M ≤ M') (hα : α' ≤ α) :
+    c.IsStableWith Q M' α' := by
+  obtain ⟨z₀, h₁, h₂, h₃⟩ := h
+  exact ⟨z₀, h₁, h₂, fun φ i hφ => Cslib.ForMathlib.le_mul_exp_mul_of_le
+    (f := fun t => ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖) (norm_nonneg _) (h₃ φ i hφ) hM hα⟩
 
 end Netlist
 
@@ -384,60 +557,67 @@ varying branches to the quantities that the values multiply. -/
 
 /-- The part of the check that does not involve `lyap`: the centre is well formed, the ranges are on
 distinct branches with a resistor, capacitor or inductor and are nonempty with positive lower
-ends, the decoupling and the realization are accepted, and the quantities under a derivative do not
-depend directly on the inputs. -/
+ends, and the decoupling and the realization are accepted. -/
 @[expose] def checkReduction : Bool :=
   c.check && decide (rs.map (·.branch)).Nodup &&
     (rs.all fun r => decide (r.branch < c.branches.length) &&
       (c.branch r.branch).elem.value?.isSome && decide (0 < r.lo) && decide (r.lo ≤ r.hi)) &&
     cert.dec.check c.size c.eSparse c.fSparse &&
-    cert.real.check cert.dec c.size c.eSparse c.fSparse (c.valueInputs rs) &&
-    (List.finRange rs.length).all fun k =>
-      !((c.gainRanges rs).getD k default).rate || (List.finRange rs.length).all fun j =>
-        rowsEntry (cert.system c rs).D k j == 0
+    cert.real.check cert.dec c.size c.eSparse c.fSparse (c.valueInputs rs)
 
-/-- **The checker**: the reduction is accepted, and every leaf certificate is accepted for the
-reduced system on its part of the box of gains. -/
-@[expose] def check : Bool :=
-  cert.checkReduction c rs && cert.lyap.check
+/-- The part of the check that involves `lyap`: every leaf certificate is accepted for the reduced
+system on its part of the box of gains. -/
+@[expose] def checkLyap : Bool :=
+  cert.lyap.check
     (fun d a b => d.check (cert.system c rs) (BoxLyapunovCert.boxRanges
       (fun k : Fin rs.length => ((c.gainRanges rs).getD k default).rate) a b))
     (fun k => ((c.gainRanges rs).getD k default).lo) fun k => ((c.gainRanges rs).getD k default).hi
 
+/-- **The checker**: the reduction is accepted, and every leaf certificate is accepted for the
+reduced system on its part of the box of gains. -/
+@[expose] def check : Bool :=
+  cert.checkReduction c rs && cert.checkLyap c rs
+
 variable {cert c rs}
 
-private theorem gainRanges_getD (k : Fin rs.length) : (c.gainRanges rs).getD k default =
-    ⟨(c.branch (rs.getD k default).branch).elem.isReactive,
-      c.value (rs.getD k default).branch - (rs.getD k default).hi,
-      c.value (rs.getD k default).branch - (rs.getD k default).lo⟩ := by
-  simp [Netlist.gainRanges, List.getD_eq_getElem?_getD]
-
-/-- Constants for the leaves of a tree give constants for the box. -/
-private theorem exists_uniform {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool}
-    {Q : ℝ → ℝ → (ℕ → ℝ) → Prop}
-    (hmono : ∀ {M M' β β' x}, 0 ≤ M' → M ≤ M' → β' ≤ β → Q M β x → Q M' β' x)
-    (hleaf : ∀ d a b, cell d a b = true → ∃ M β : ℝ, 0 < β ∧
-      ∀ x : ℕ → ℝ, (∀ i, (a i : ℝ) ≤ x i ∧ x i ≤ b i) → Q M β x) (t : BoxTree α)
-    {lo hi : ℕ → ℚ} (h : t.check cell lo hi = true) : ∃ M β : ℝ, 0 < β ∧
-      ∀ x : ℕ → ℝ, (∀ i, (lo i : ℝ) ≤ x i ∧ x i ≤ hi i) → Q M β x := by
-  induction t generalizing lo hi with
-  | leaf d => exact hleaf d lo hi h
-  | split i c l r ihl ihr =>
-    simp only [BoxTree.check, Bool.and_eq_true] at h
-    obtain ⟨M₁, β₁, hβ₁, h₁⟩ := ihl h.1
-    obtain ⟨M₂, β₂, hβ₂, h₂⟩ := ihr h.2
-    refine ⟨max (max M₁ M₂) 0, min β₁ β₂, lt_min hβ₁ hβ₂, fun x hx => ?_⟩
-    by_cases hc : x i ≤ c
-    · refine hmono (le_max_right _ _) ((le_max_left _ _).trans (le_max_left _ _))
-        (min_le_left _ _) (h₁ x fun k => ⟨(hx k).1, ?_⟩)
-      by_cases hk : k = i
-      · subst hk; simpa using hc
-      · simpa only [hk, ↓reduceIte] using (hx k).2
-    · refine hmono (le_max_right _ _) ((le_max_right _ _).trans (le_max_left _ _))
-        (min_le_right _ _) (h₂ x fun k => ⟨?_, (hx k).2⟩)
-      by_cases hk : k = i
-      · subst hk; simpa using (not_le.1 hc).le
-      · simpa only [hk, ↓reduceIte] using (hx k).1
+/-- **An accepted reduction is the reduced loop of the circuit.** There are an index-one decoupling
+`D` of the equations of the centre with one input per range, with the differential coordinates of
+the certificate, and outputs `H`, such that the reduced system of the certificate is the loop of
+`D` and `H`, its rate channels have no feedthrough, and the modified nodal equations with any real
+values `v` are the equations of the centre with the gains `value - v`. -/
+theorem exists_loop_of_checkReduction (h : cert.checkReduction c rs = true) :
+    ∃ (S : DescriptorSystem (Fin c.size) (Fin rs.length))
+      (D : S.IndexOneDecoupling (Fin cert.dec.k) (Fin cert.dec.r))
+      (H : Matrix (Fin rs.length) (Fin c.size) ℝ),
+      let rate := fun k : Fin rs.length => ((c.gainRanges rs).getD k default).rate
+      D.Q₁' = realOfSparse cert.dec.k c.size cert.dec.Uᵢ ∧
+        loop D H rate = { (cert.system c rs).toSystem with rate } ∧
+        (∀ k, rate k = true → (loop D H rate).D k = 0) ∧
+        ∀ v : ℕ → ℝ, IsPerturbation S H rate
+          (fun k => (c.value (rs.getD k default).branch : ℝ) - v (rs.getD k default).branch)
+          (c.mnaWithValues (rs.map (·.branch)) v) := by
+  simp only [checkReduction, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  obtain ⟨⟨⟨⟨hc, hn⟩, hrs⟩, hd⟩, he⟩ := h
+  set rate := fun k : Fin rs.length => ((c.gainRanges rs).getD k default).rate
+  set S₀ := c.valueSystem rs
+  set H := realOfSparse rs.length c.size (c.valueOutputs rs)
+  set D := SparseDecouplingCert.toDecoupling (S := S₀) (N := c.size) rfl rfl hd
+  refine ⟨S₀, D, H, SparseDecouplingCert.Q₁'_toDecoupling (S := S₀) rfl rfl hd, ?_, fun k hk => ?_,
+    fun v => ?_⟩
+  · rw [loop, SparseRealizationCert.realization_toDecoupling (S := S₀) rfl rfl rfl hd he
+      rs.length (c.valueOutputs rs)]
+    simp only [RatLTI.toSystem, system, ofLists_denseRows]
+  · have hr : rs.getD k default ∈ rs := by simp [List.getD_eq_getElem?_getD]
+    simp only [rate, Netlist.gainRanges_getD] at hk
+    have h0 := Netlist.valueOutputs_mul_Q₂ D hc k (hrs _ hr).1.1.1 hk
+    rw [show (loop D H rate).D = -(H * D.Q₂ * D.P₂ * S₀.G) from rfl, Matrix.mul_assoc _ D.P₂]
+    ext j
+    simp only [Matrix.neg_apply, Matrix.mul_apply (M := H * D.Q₂), show (H * D.Q₂) k = 0 from h0,
+      Pi.zero_apply, zero_mul, Finset.sum_const_zero, neg_zero]
+  · simp only [rate, Netlist.gainRanges_getD]
+    refine Netlist.isPerturbation_mnaWithValues hn (fun b hb => ?_) v
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
+    exact (hrs r hr).1.1.2
 
 /-- **Stability for all real values in the ranges.** If the check accepts, there are `M` and `α > 0`
 such that for all real element values `v b` in the ranges the modified nodal equations of `c` with
@@ -452,55 +632,29 @@ theorem exists_stable_of_check_real (h : cert.check c rs = true) :
         (realOfSparse cert.dec.k c.size cert.dec.Uᵢ) M α := by
   rw [check, Bool.and_eq_true] at h
   obtain ⟨h, hl⟩ := h
-  simp only [checkReduction, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨-, hn⟩, hrs⟩, hd⟩, he⟩, hD⟩ := h
-  set rate : Fin rs.length → Bool := fun k => (c.branch (rs.getD k default).branch).elem.isReactive
-  have hrate : (fun k : Fin rs.length => ((c.gainRanges rs).getD k default).rate) = rate :=
-    funext fun k => by rw [gainRanges_getD]
-  set S₀ := c.valueSystem rs
-  set D := SparseDecouplingCert.toDecoupling (S := S₀) (N := c.size) rfl rfl hd
-  have hQ : D.Q₁' = realOfSparse cert.dec.k c.size cert.dec.Uᵢ :=
-    SparseDecouplingCert.Q₁'_toDecoupling (S := S₀) rfl rfl hd
-  set H := realOfSparse rs.length c.size (c.valueOutputs rs)
-  have hloop : loop D H rate = { (cert.system c rs).toSystem with rate } := by
-    rw [loop, SparseRealizationCert.realization_toDecoupling (S := S₀) rfl rfl rfl hd he
-      rs.length (c.valueOutputs rs)]
-    simp only [RatLTI.toSystem, system, ofLists_denseRows]
-  have hD' : ∀ k, rate k = true → (loop D H rate).D k = 0 := fun k hk => by
-    have := hD k (List.mem_finRange k)
-    rw [gainRanges_getD] at this
-    rw [hloop]
-    ext j
-    simp only [show (c.branch (rs.getD k default).branch).elem.isReactive = true from hk,
-      Bool.not_true, Bool.false_or, List.all_eq_true, beq_iff_eq] at this
-    have hj := this j (List.mem_finRange j)
-    simpa [RatLTI.toSystem, ofLists_apply, ofList_apply, rowsEntry] using hj
+  obtain ⟨S₀, D, H, hQ, hloop, hD, hT⟩ := exists_loop_of_checkReduction h
   -- one pair of constants for the box
-  obtain ⟨M, α, hα, hstab⟩ := exists_uniform
+  obtain ⟨M, α, hα, hstab⟩ := BoxGain.BoxTree.exists_uniform
     (Q := fun M α x => ∀ T : DescriptorSystem (Fin c.size) (Fin c.inputs),
-      IsPerturbation S₀ H rate (fun k => x k) T → IsStableWith T D.Q₁' M α)
-    (fun hM' hM hβ hQ T hT => by
+      IsPerturbation S₀ H _ (fun k => x k) T → IsStableWith T D.Q₁' M α)
+    (fun hM hβ hQ T hT => by
       obtain ⟨z₀, h₁, h₂, h₃⟩ := hQ T hT
-      refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans ?_⟩
-      gcongr)
+      exact ⟨z₀, h₁, h₂, fun z hz => Cslib.ForMathlib.le_mul_exp_mul_of_le
+        (f := fun t => ‖WithLp.toLp 2 (z t - z₀)‖) (norm_nonneg _) (h₃ z hz) hM hβ⟩)
     (fun d a b hd' => by
       have hly := d.isLyapunov_of_check hd'
-      rw [RatLTI.parametricLoop_boxRanges, hrate, ← hloop] at hly
+      rw [RatLTI.parametricLoop_boxRanges, ← hloop] at hly
       simp only [BoxLyapunovCert.boxRanges_getD] at hly
       obtain ⟨M, α, hα, hstab⟩ := Cslib.ForMathlib.DescriptorSystem.exists_stable_of_isLyapunov
-        (q := Fin c.inputs) hly hD'
+        (q := Fin c.inputs) hly hD
       exact ⟨M, α, hα, fun x hx T hT => hstab _ ⟨fun k => (hx k).1, fun k => (hx k).2⟩ T hT⟩)
     cert.lyap hl
   refine ⟨M, α, hα, fun v hv => hQ ▸ hstab (fun i => if i < rs.length then
     (c.value (rs.getD i default).branch : ℝ) - v (rs.getD i default).branch else 0) (fun i => ?_) _
-    (by
-      simpa only [Fin.is_lt, ↓reduceIte] using Netlist.isPerturbation_mnaWithValues hn
-        (fun b hb => by
-          obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
-          exact (hrs r hr).1.1.2) v)⟩
+    (by simpa only [Fin.is_lt, ↓reduceIte] using hT v)⟩
   by_cases hi : i < rs.length
   · have h₁ := hv (rs.getD i default) (by simp [List.getD_eq_getElem?_getD, hi])
-    simp only [hi, ↓reduceIte, gainRanges_getD ⟨i, hi⟩]
+    simp only [hi, ↓reduceIte, Netlist.gainRanges_getD ⟨i, hi⟩]
     push_cast
     exact ⟨by linarith [h₁.2], by linarith [h₁.1]⟩
   · have : (c.gainRanges rs).getD i default = default := by
@@ -509,54 +663,33 @@ theorem exists_stable_of_check_real (h : cert.check c rs = true) :
     simp [default]
 
 /-- **Stability for all values in the ranges.** If the check accepts, there are `M` and `α > 0` such
-that every netlist `c'` that varies from `c` with values in the ranges has a vector `z₀` of node
-potentials and branch currents with
-
-1. `z₀` is a constant trajectory with zero input (the operating point of `c'`);
-2. every differential state `x₀`, relative to `z₀` and read by the first `cert.dec.k` rows of
-   `cert.dec.Uᵢ`, starts a trajectory of `c'` on `[0, ∞)` with zero input;
-3. every trajectory of `c'` on `[0, ∞)` with zero input satisfies
-   `‖(φ t, i t) - z₀‖ ≤ M exp (-α t) ‖(φ 0, i 0) - z₀‖` in the Euclidean norm. -/
+that every netlist `c'` that varies from `c` with values in the ranges is stable with these
+constants, with the differential state read by the first `cert.dec.k` rows of `cert.dec.Uᵢ`. -/
 private theorem exists_stable_of_check (h : cert.check c rs = true) :
     ∃ M α : ℝ, 0 < α ∧ ∀ v c', c.VariesTo rs v c' →
-      (∀ r ∈ rs, r.lo ≤ v r.branch ∧ v r.branch ≤ r.hi) → ∃ z₀ : Fin c'.size → ℝ,
-        c'.IsTrajectoryOn 0 (fun _ j => z₀ (Fin.castAdd _ j)) (fun _ b => z₀ (Fin.natAdd _ b))
-          (Ici 0) ∧
-        (∀ x₀ : Fin cert.dec.k → ℝ, ∃ φ i, c'.IsTrajectoryOn 0 φ i (Ici 0) ∧
-          realOfSparse cert.dec.k c'.size cert.dec.Uᵢ *ᵥ (Fin.append (φ 0) (i 0) - z₀) = x₀) ∧
-        ∀ φ i, c'.IsTrajectoryOn 0 φ i (Ici 0) → ∀ t ≥ 0,
-          ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖ ≤
-            M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖ := by
+      (∀ r ∈ rs, r.lo ≤ v r.branch ∧ v r.branch ≤ r.hi) →
+        c'.IsStableWith (realOfSparse cert.dec.k c'.size cert.dec.Uᵢ) M α := by
   obtain ⟨M, α, hα, hstab⟩ := exists_stable_of_check_real h
   rw [check, checkReduction] at h
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨hc, hn⟩, hrs⟩, -⟩, -⟩, -⟩, -⟩ := h
+  obtain ⟨⟨⟨⟨⟨hc, hn⟩, hrs⟩, -⟩, -⟩, -⟩ := h
   refine ⟨M, α, hα, fun v c' hv hmem => ?_⟩
   have hrs' : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome ∧ 0 < v b := fun b hb => by
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
     obtain ⟨⟨⟨-, h₂⟩, h₃⟩, -⟩ := hrs r hr
     exact ⟨h₂, h₃.trans_le (hmem r hr).1⟩
   have hc' := hv.check hc fun b hb => (hrs' b hb).2
-  -- the instance has the size of the centre, but not definitionally
-  have key : ∀ (N q : ℕ) (T : DescriptorSystem (Fin N) (Fin q)), N = c.size → q = c.inputs →
-      (∀ r j, T.E r j = c.eEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) →
-      (∀ r j, T.F r j = c.fEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) →
-      (∀ r j, T.G r j = c.gEntry r j) → (∀ r, T.b r = c.bEntry r) →
-      IsStableWith T (realOfSparse cert.dec.k N cert.dec.Uᵢ) M α := by
-    rintro _ _ ⟨E, F, G, b⟩ rfl rfl hE hF hG hb
-    obtain rfl : E = _ := Matrix.ext hE
-    obtain rfl : F = _ := Matrix.ext hF
-    obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (Netlist.G_apply r j).symm
-    obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (Netlist.b_apply r).symm
-    exact hstab (fun b => v b) fun r hr => by exact_mod_cast hmem r hr
   have hN : c'.size = c.size := by simp only [Netlist.size, hv.nodes, hv.length]
   have hent := fun r : Fin c'.size =>
     hv.entries (fun b hb => (hrs' b hb).1) (r.is_lt.trans_eq hN)
-  obtain ⟨z₀, hz₀, hex, hdec⟩ := key _ _ c'.mna hN hv.inputs
+  -- the instance has the size of the centre, but not definitionally
+  obtain ⟨z₀, hz₀, hex, hdec⟩ := (Netlist.mnaWithValues_transport
+    (fun N _ T => IsStableWith T (realOfSparse cert.dec.k N cert.dec.Uᵢ) M α) hN hv.inputs
     (fun r j => (Netlist.E_apply r j).trans ((hent r).1 j))
     (fun r j => (Netlist.F_apply r j).trans ((hent r).2.1 j (j.is_lt.trans_eq hN)))
     (fun r j => (Netlist.G_apply r j).trans (by rw [(hent r).2.2.1 j]))
-    fun r => (Netlist.b_apply r).trans (by rw [(hent r).2.2.2])
+    fun r => (Netlist.b_apply r).trans (by rw [(hent r).2.2.2])).2
+    (hstab (fun b => v b) fun r hr => by exact_mod_cast hmem r hr)
   have hs := uniqueDiffOn_Ici (0 : ℝ)
   refine ⟨z₀, (Netlist.isTrajectoryOn_iff hc' hs).2
     (by simpa only [Fin.append_castAdd_natAdd] using hz₀.isSolutionOn (Ici 0)), fun x₀ => ?_,
@@ -574,6 +707,12 @@ namespace ToleranceDecl
 
 variable (D : ToleranceDecl) (P : ParsedNetlist)
 
+/-- The lower end of the range of parameter `i`, and `0` if there is none. -/
+@[expose] def lowerEnd (i : ℕ) : ℚ := (D.map (·.lo)).getD i 0
+
+/-- The upper end of the range of parameter `i`, and `0` if there is none. -/
+@[expose] def upperEnd (i : ℕ) : ℚ := (D.map (·.hi)).getD i 0
+
 /-- The ranges of the branches of `P` that `D` sets: for coefficient `k` and range `[lo, hi]`, the
 values between `k lo` and `k hi`. -/
 @[expose] def valueRanges : List ValueRange :=
@@ -585,71 +724,78 @@ values between `k lo` and `k hi`. -/
 
 variable {D P}
 
-/-- A name that the declaration gives no value at the lower ends has no value anywhere. -/
-private theorem valueOf_eq_none_of_lo {n : List Char} (h : D.valueOf (D.map (·.lo)) n = none)
-    (θ : List ℚ) : D.valueOf θ n = none := by
-  induction D generalizing θ with
-  | nil => cases θ <;> rfl
-  | cons t D ih =>
-    simp only [List.map_cons, valueOf] at h
-    cases θ with
-    | nil => rfl
-    | cons x θ =>
-      cases hl : t.elems.lookup n with
-      | some k => simp [hl] at h
-      | none =>
-        simp only [hl] at h
-        simpa only [valueOf, hl] using ih h θ
+private theorem valueOf_map (f : Tolerance → ℚ) (n : List Char) : D.valueOf (D.map f) n =
+    (D.setterOf n).map fun s => s.coeff * (D.map f).getD s.index 0 := by
+  rw [valueOf_eq_bind_setterOf]
+  cases h : D.setterOf n with
+  | none => rfl
+  | some s => simp [List.getD_eq_getElem?_getD, lt_length_of_setterOf h]
 
-/-- The value of a declared name lies between its values at the ends of the ranges. -/
-private theorem valueOf_mem {θ : List ℚ} (hθ : D.Admits θ) {n : List Char} {x : ℚ}
-    (h : D.valueOf (D.map (·.lo)) n = some x) :
-    ∃ v y, D.valueOf θ n = some v ∧ D.valueOf (D.map (·.hi)) n = some y ∧
-      min x y ≤ v ∧ v ≤ max x y := by
-  induction hθ with
-  | nil => simp [valueOf] at h
-  | @cons t z D θ htz _ ih =>
-    simp only [List.map_cons, valueOf] at h ⊢
-    cases hl : t.elems.lookup n with
-    | none =>
-      simp only [hl] at h ⊢
-      exact ih h
-    | some k =>
-      simp only [hl, Option.some.injEq] at h
-      subst h
-      refine ⟨_, _, rfl, rfl, ?_⟩
-      rcases le_total 0 k with hk | hk
-      · exact ⟨(min_le_left _ _).trans (mul_le_mul_of_nonneg_left htz.1 hk),
-          (mul_le_mul_of_nonneg_left htz.2 hk).trans (le_max_right _ _)⟩
-      · exact ⟨(min_le_right _ _).trans (mul_le_mul_of_nonpos_left htz.2 hk),
-          (mul_le_mul_of_nonpos_left htz.1 hk).trans (le_max_left _ _)⟩
-
-private theorem branch_substitute (θ : List ℚ) {b : ℕ} (hb : b < P.netlist.branches.length) :
+/-- The branches of an instance. -/
+theorem branch_substitute (θ : List ℚ) {b : ℕ} (hb : b < P.netlist.branches.length) :
     (D.substitute θ P).netlist.branch b = (P.branchNames[b]?.bind (D.valueOf θ)).elim
       (P.netlist.branch b) fun v =>
         { P.netlist.branch b with elem := (P.netlist.branch b).elem.withValue v } := by
   simp [Netlist.branch, substitute, List.getD_eq_getElem?_getD, hb]
 
-private theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
+/-- The ranges of a declaration, by the parameters that set the branches. -/
+theorem valueRanges_eq (D : ToleranceDecl) (P : ParsedNetlist) :
+    D.valueRanges P = (List.range P.netlist.branches.length).filterMap fun b =>
+      (P.branchNames[b]?.bind D.setterOf).map fun s =>
+        ⟨b, min (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index),
+          max (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index)⟩ := by
+  have hmap : ∀ (f : Tolerance → ℚ) (b : ℕ), P.branchNames[b]?.bind (D.valueOf (D.map f)) =
+      (P.branchNames[b]?.bind D.setterOf).map fun s => s.coeff * (D.map f).getD s.index 0 := by
+    intro f b
+    simp only [funext (valueOf_map (D := D) f), Option.map_bind, Function.comp_def]
+  simp only [valueRanges, hmap]
+  congr 1
+  funext b
+  cases P.branchNames[b]?.bind D.setterOf <;> rfl
+
+/-- The ranges of a declaration: one for each branch with a declared name, between the values at the
+two ends of the range of the parameter that sets it. -/
+theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
     r.branch < P.netlist.branches.length ∧
-      ∃ x y, P.branchNames[r.branch]?.bind (D.valueOf (D.map (·.lo))) = some x ∧
-        P.branchNames[r.branch]?.bind (D.valueOf (D.map (·.hi))) = some y ∧
-        r.lo = min x y ∧ r.hi = max x y := by
-  simp only [valueRanges, List.mem_filterMap, List.mem_range]
+      ∃ s, P.branchNames[r.branch]?.bind D.setterOf = some s ∧
+        r.lo = min (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index) ∧
+        r.hi = max (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index) := by
+  simp only [valueRanges_eq, List.mem_filterMap, List.mem_range, Option.map_eq_some_iff]
   constructor
-  · rintro ⟨b, hb, h⟩
-    split at h
-    · rename_i x y hx hy
-      cases h
-      exact ⟨hb, x, y, hx, hy, rfl, rfl⟩
-    · cases h
-  · rintro ⟨hb, x, y, hx, hy, h₁, h₂⟩
-    refine ⟨r.branch, hb, ?_⟩
-    simp only [hx, hy, ← h₁, ← h₂]
+  · rintro ⟨b, hb, s, hs, rfl⟩
+    exact ⟨hb, s, hs, rfl, rfl⟩
+  · rintro ⟨hb, s, hs, h₁, h₂⟩
+    exact ⟨r.branch, hb, s, hs, by rw [← h₁, ← h₂]⟩
+
+/-- The ranges of a declaration belong to different branches. -/
+theorem nodup_valueRanges : ((D.valueRanges P).map (·.branch)).Nodup := by
+  rw [List.Nodup, List.pairwise_map, valueRanges, List.pairwise_filterMap]
+  refine List.nodup_range.imp fun hne r hr r' hr' => ?_
+  split at hr <;> split at hr' <;> cases hr <;> cases hr'
+  exact hne
+
+/-- A branch without a range is set by no parameter. -/
+theorem bind_setterOf_eq_none {b : ℕ} (hb : b < P.netlist.branches.length)
+    (hm : b ∉ (D.valueRanges P).map (·.branch)) : P.branchNames[b]?.bind D.setterOf = none := by
+  by_contra h
+  obtain ⟨s, hs⟩ := Option.ne_none_iff_exists'.1 h
+  exact hm (List.mem_map.2 ⟨⟨b, _, _⟩, mem_valueRanges.2 ⟨hb, s, hs, rfl, rfl⟩, rfl⟩)
+
+/-- The value that the parameters give to a branch. -/
+theorem bind_valueOf (θ : List ℚ) (b : ℕ) : P.branchNames[b]?.bind (D.valueOf θ) =
+    (P.branchNames[b]?.bind D.setterOf).bind fun s => θ[s.index]?.map (s.coeff * ·) := by
+  simp only [funext (valueOf_eq_bind_setterOf D θ), Option.bind_assoc]
+
+/-- The values `θ` are admitted if there is one per parameter, between the ends of its range. -/
+theorem admits_iff_forall_getD {θ : List ℚ} : D.Admits θ ↔ D.length = θ.length ∧
+    ∀ i < D.length, D.lowerEnd i ≤ θ.getD i 0 ∧ θ.getD i 0 ≤ D.upperEnd i := by
+  rw [Admits, List.forall₂_iff_get]
+  refine and_congr_right fun hl => forall_congr' fun i => forall_congr' fun hi => ?_
+  simp [lowerEnd, upperEnd, List.getD_eq_getElem?_getD, hi, hl ▸ hi]
 
 /-- Two instances of a declaration vary from each other in the declared branches, with values in the
 ranges if the second one is admitted. -/
-private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.Admits θ) :
+theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.Admits θ) :
     (D.substitute θ₀ P).netlist.VariesTo (D.valueRanges P)
         (fun b => (P.branchNames[b]?.bind (D.valueOf θ)).getD 0) (D.substitute θ P).netlist ∧
       ∀ r ∈ D.valueRanges P, r.lo ≤ (P.branchNames[r.branch]?.bind (D.valueOf θ)).getD 0 ∧
@@ -658,36 +804,28 @@ private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.
     fun θ => (substitute_probes D θ P).2.2.2.2.2
   refine ⟨⟨rfl, rfl, by rw [hlen, hlen], fun b hb => ?_⟩, fun r hr => ?_⟩
   · rw [hlen] at hb
-    rw [branch_substitute θ hb, branch_substitute θ₀ hb]
-    by_cases hm : b ∈ (D.valueRanges P).map (·.branch)
-    · rw [ite_eq_left hm]
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hm
-      obtain ⟨-, x, y, hx, -⟩ := mem_valueRanges.1 hr
-      obtain ⟨n, hn, hx⟩ := Option.bind_eq_some_iff.1 hx
-      obtain ⟨v, -, hv, -⟩ := valueOf_mem hθ hx
-      simp only [hn, Option.bind_some, hv, Option.elim, Option.getD_some]
-      cases D.valueOf θ₀ n with
+    rw [branch_substitute θ hb, branch_substitute θ₀ hb, bind_valueOf, bind_valueOf]
+    split_ifs with hm
+    · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hm
+      obtain ⟨-, s, hs, -⟩ := mem_valueRanges.1 hr
+      obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
+      have hx := List.getElem?_eq_getElem
+        ((admits_iff_forall_getD.1 hθ).1 ▸ lt_length_of_setterOf hn : s.index < θ.length)
+      simp only [hs, Option.bind_some, hx, Option.map_some, Option.elim, Option.getD_some]
+      cases θ₀[s.index]? with
       | none => rfl
       | some v₀ => cases (P.netlist.branch r.branch).elem <;> rfl
-    · rw [ite_eq_right hm]
-      have hnone : ∀ θ, P.branchNames[b]?.bind (D.valueOf θ) = none := by
-        cases hn : P.branchNames[b]? with
-        | none => exact fun _ => rfl
-        | some n =>
-          refine fun θ => valueOf_eq_none_of_lo ?_ θ
-          by_contra h
-          obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1 h
-          obtain ⟨-, y, -, hy, -⟩ := valueOf_mem hθ hx
-          exact hm (List.mem_map.2 ⟨⟨b, min x y, max x y⟩,
-            mem_valueRanges.2 ⟨hb, x, y, by simp [hn, hx], by simp [hn, hy], rfl, rfl⟩, rfl⟩)
-      rw [hnone, hnone]
-  · obtain ⟨-, x, y, hx, hy, h₁, h₂⟩ := mem_valueRanges.1 hr
-    obtain ⟨n, hn, hx⟩ := Option.bind_eq_some_iff.1 hx
-    obtain ⟨v, y', hv, hy', hle⟩ := valueOf_mem hθ hx
-    simp only [hn, Option.bind_some] at hy ⊢
-    obtain rfl : y' = y := Option.some.inj (hy'.symm.trans hy)
-    rw [hv, h₁, h₂]
-    exact hle
+    · rw [bind_setterOf_eq_none hb hm]
+      rfl
+  · obtain ⟨-, s, hs, h₁, h₂⟩ := mem_valueRanges.1 hr
+    obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
+    obtain ⟨hl, hle⟩ := admits_iff_forall_getD.1 hθ
+    have hi := lt_length_of_setterOf hn
+    have hx := List.getElem?_eq_getElem (hl ▸ hi : s.index < θ.length)
+    have := hle _ hi
+    rw [List.getD_eq_getElem?_getD, hx, Option.getD_some] at this
+    simp only [bind_valueOf, hs, Option.bind_some, hx, Option.map_some, Option.getD_some, h₁, h₂]
+    exact (image_const_mul_uIcc s.coeff _ _).subset (mem_image_of_mem _ (Icc_subset_uIcc this))
 
 end ToleranceDecl
 
@@ -730,6 +868,37 @@ theorem NetlistBoxCert.exists_stable_of_check {cert : NetlistBoxCert} {D : Toler
   obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) cert.centre hθ
   exact H _ _ hv hmem
 
+/-- **A circuit with an accepted instability certificate is not stable** with any `M` and any rate
+`α` for which `α` plus the rate of the certificate is positive. If the rate of the certificate is
+nonnegative, every `α > 0` is such a rate. -/
+theorem NetlistInstabilityCert.not_isStableWith {unst : NetlistInstabilityCert} {c : Netlist}
+    (h : unst.check c = true) {k : ℕ} {Q : Matrix (Fin k) (Fin c.size) ℝ} {M α : ℝ}
+    (hr : 0 < α + unst.inst.rate) : ¬c.IsStableWith Q M α := by
+  rintro ⟨z₀, -, -, hdec⟩
+  obtain ⟨hconst, ⟨φ, i, hφ, hx₀⟩, C, hC, hgrow⟩ :=
+    NetlistInstabilityCert.guarantee_of_check (P := ⟨c, [], [], []⟩) h
+  -- the two operating points agree if `0 < α`, and else their distance is no greater than the bound
+  set d := ‖WithLp.toLp 2 (z₀ - realOfList c.size unst.z₀)‖ with hd
+  have hz : ∀ t ≥ 0, d ≤ d * Real.exp (-(α * t)) := fun t ht => by
+    rcases lt_or_ge 0 α with hα | hα
+    · have := Cslib.ForMathlib.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
+      simp only [Fin.append_castAdd_natAdd] at this
+      rw [hd, WithLp.toLp_sub, norm_sub_rev, ← WithLp.toLp_sub, le_antisymm this (norm_nonneg _),
+        zero_mul]
+    · exact le_mul_of_one_le_right (norm_nonneg _) (Real.one_le_exp (by nlinarith))
+  refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (K := 1)
+    (M := M * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖ + d) hr fun t ht => ?_)
+  have htri := norm_add_le (WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀))
+    (WithLp.toLp 2 (z₀ - realOfList c.size unst.z₀))
+  rw [← WithLp.toLp_add, sub_add_sub_cancel] at htri
+  have hle := mul_le_mul_of_nonneg_right ((hgrow φ i hφ hx₀ t ht).trans
+    (htri.trans (add_le_add (hdec φ i hφ t ht) (hz t ht))))
+    (Real.exp_pos (-(unst.inst.rate * t))).le
+  rw [mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, mul_one] at hle
+  refine hle.trans_eq ?_
+  rw [show -((α + unst.inst.rate) * t) = -(α * t) + -(unst.inst.rate * t) by ring, Real.exp_add]
+  ring
+
 /-- **An unstable instance rules out every certificate.** If an admitted instance has an accepted
 instability certificate with a nonnegative rate, no certificate is accepted for the declaration,
 subdivided or not. -/
@@ -740,19 +909,8 @@ theorem NetlistBoxCert.check_eq_false_of_instability {D : ToleranceDecl} {P : Pa
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  obtain ⟨z₀, -, -, hdec⟩ := hs θ hθ
-  obtain ⟨hconst, ⟨φ, i, hφ, hx₀⟩, C, hC, hgrow⟩ := NetlistInstabilityCert.guarantee_of_check h
-  -- the two operating points agree
-  have hz : realOfList (D.substitute θ P).netlist.size unst.z₀ = z₀ := by
-    have := Cslib.ForMathlib.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
-    simp only [Fin.append_castAdd_natAdd] at this
-    simpa [sub_eq_zero] using this
-  refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (M := M)
-    (K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) hα fun t ht => ?_)
-  have he : 1 ≤ Real.exp (unst.inst.rate * t) := Real.one_le_exp (by positivity)
-  refine le_trans ?_ (hdec φ i hφ t ht)
-  rw [← hz]
-  exact (le_mul_of_one_le_right hC.le he).trans (hgrow φ i hφ hx₀ t ht)
+  exact NetlistInstabilityCert.not_isStableWith h
+    (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end Text
 

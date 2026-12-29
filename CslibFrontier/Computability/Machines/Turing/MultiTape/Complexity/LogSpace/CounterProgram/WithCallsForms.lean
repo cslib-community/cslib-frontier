@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Derived forms of counter programs with calls
@@ -42,9 +43,10 @@ rules.
   `Turing.CounterProgram.WithCalls.Triple.assign_seq_of_small`,
   `Turing.CounterProgram.WithCalls.Triple.prim_seq_of_small`,
   `Turing.CounterProgram.WithCalls.Triple.load_seq_of_small`,
-  `Turing.CounterProgram.WithCalls.Triple.store_seq_of_small`: assignments, primitives, loads and
-  stores from an exact start whose registers stay small, so that their width side conditions are
-  bounds on the values.
+  `Turing.CounterProgram.WithCalls.Triple.loadPrim_seq_of_small`,
+  `Turing.CounterProgram.WithCalls.Triple.store_seq_of_small`: assignments, primitives, loads, a
+  load with a primitive of it, and stores from an exact start whose registers stay small, so that
+  their width side conditions are bounds on the values.
 * `Turing.CounterProgram.WithCalls.Triple.load_seq`,
   `Turing.CounterProgram.WithCalls.Triple.prim_seq`,
   `Turing.CounterProgram.WithCalls.Triple.assign_seq`,
@@ -77,6 +79,11 @@ theorem width_le_of_le {r : List ℕ} {N W : ℕ} (h : ∀ v ∈ r, v ≤ N)
 theorem Small.write {c s : ℕ} {r : List ℕ} {i v : ℕ} (h : Small c s r) (hi : i < c)
     (hv : v < 2 ^ s) : Small c s (CounterProgram.write r i v) :=
   ⟨by rw [length_write]; exact max_le h.1 hi, forall_mem_write h.2 (Nat.two_pow_pos s) hv⟩
+
+/-- Each register of small registers is below `2 ^ s`, and so is the default `0` past them. -/
+theorem Small.getD_lt {c s : ℕ} {r : List ℕ} (h : Small c s r) (i : ℕ) : r.getD i 0 < 2 ^ s :=
+  (List.getD_mem_or r i 0).elim (h.2 _) fun h0 =>
+    (congrArg (· < 2 ^ s) h0).mpr (Nat.two_pow_pos s)
 
 /-- Small registers stay small for a larger bound. -/
 theorem Small.mono {c s s' : ℕ} {r : List ℕ} (h : Small c s r) (hs : s ≤ s') : Small c s' r :=
@@ -356,6 +363,26 @@ theorem load_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ
   seq (load fun _ _ h => by
     cases h
     exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), rfl⟩) (k (hr.write hi hv))
+
+/-- **A load and a primitive of it** from an exact start with bounded local registers: load the
+global register `j` (holding `x`) into the local register `a`, write the primitive `q` of it and
+the local register `b` (holding `y`) into `i`, and continue with `st`. -/
+theorem loadPrim_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}
+    {i j a b q x y : ℕ} {f : ℕ → ℕ → ℕ} (hq : PrimComputes P q f) (hW : c * (2 * s + 1) ≤ W)
+    (hg : width g ≤ G) (hr : Small c s r) (ha : a < c) (hi : i < c) (hab : b ≠ a)
+    (hx : g.getD j 0 = x) (hy : r.getD b 0 = y) (hxs : x < 2 ^ s) (hf : f x y < 2 ^ s)
+    (k : Small c s (write (write r a x) i (f x y)) →
+      P.Triple w W G n (· = (g, write (write r a x) i (f x y))) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.load a j) (.seq (.prim i q [.reg a, .reg b]) st)) Q := by
+  subst hx hy
+  refine load_seq_of_small hW hg hr ha hxs fun hr₁ => ?_
+  have e : (P.prim q).f ([Expr.reg a, .reg b].map (·.eval (write r a (g.getD j 0))), w) =
+      f (g.getD j 0) (r.getD b 0) := by
+    simp only [hq, List.map_cons, List.map_nil, Expr.eval_reg, List.getD_cons_zero,
+      List.getD_cons_succ, getD_write_self, getD_write_ne hab]
+  refine prim_seq_of_small hW hg hr₁ hi (e ▸ hf) fun hs => ?_
+  rw [e] at hs ⊢
+  exact k hs
 
 /-- A store from an exact start with bounded local registers, followed by `st`. -/
 theorem store_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}

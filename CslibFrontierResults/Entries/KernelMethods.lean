@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.MachineLearning.Kernel.Basic
 import CslibFrontier.MachineLearning.Kernel.Generalization
 import CslibFrontier.MachineLearning.Kernel.Representer
+import CslibFrontier.MachineLearning.Kernel.Ridge
 
 /-! # Reproducing kernel Hilbert spaces, Representer Theorem, and kernel generalization bounds -/
 
@@ -100,7 +101,10 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
         pp. 135–136)" },
     { paper := BartlettMendelson2002,
       theorem := "Lemma 22 (Rademacher bound, adapted to factor-1 convention)",
-      locator := "§4.3, p. 477 (JMLR 3, PDF p. 15)" }
+      locator := "§4.3, p. 477 (JMLR 3, PDF p. 15)" },
+    { paper := ShalevShwartzBenDavid2014,
+      theorem := "§16.2 Kernel Soft-SVM and Kernel Ridge Regression (Gram-matrix RLM formulation)",
+      locator := "§16.2, pp. 218-220 (HUJI author PDF)" }
   ]
   theorems := [
     Cslib.MachineLearning.Kernel.rkhsBall_eq_linearPredictors,
@@ -118,7 +122,10 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
   reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
     not human review) against Mohri 2018 author PDF (SHA-256 1a986e00, Thm. 5.8 p. 94, Thm. 5.9 \
     p. 96, Thm. 6.12 p. 118, Cor. 6.13 p. 119), Bartlett–Mendelson 2002 JMLR PDF (SHA-256 \
-    157a952b, §4.3 Lemma 22 p. 477 / PDF p. 15), and all 10 Lean declarations."
+    157a952b, §4.3 Lemma 22 p. 477 / PDF p. 15), and all 10 Lean declarations. \
+    (2026-12-27: added ShalevShwartzBenDavid2014 §16.2 pp. 218-220 HUJI PDF SHA-256 5ad0c69c \
+    source entry for Kernel Soft-SVM and Kernel Ridge Regression Gram-matrix formulation; global \
+    RKHS minimizer existence is proved in Lean via exists_isRLM_tikhonov_rkhs.)"
   scope := "Establishes representation independence of the radius-B RKHS hypothesis ball across \
     all real Hilbert-space feature maps realizing the same kernel \
     (linearPredictors_eq_rkhsBall_of_inner_eq). For B ≥ 0 and sample size m > 0, the empirical \
@@ -128,6 +135,49 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
     6.12. Bartlett–Mendelson Lemma 22 uses a factor of 2. The fixed-margin, empirical trace and \
     uniform margin bounds use PMFs on finite domains. For 0 < ρ ≤ r₀, \
     rkhsBall_uniform_margin_bound specializes Mohri Theorem 5.9, eq. (5.41), by bounding the \
-    expected complexity term by 4 B r / (ρ √m). For every positive regularization weight and \
-    every sample size, Kernel Soft-SVM and Kernel Ridge Regression have global minimizers in \
-    any real RKHS (Shalev-Shwartz–Ben-David 2014 §16.2)."
+    expected complexity term by 4 B r / (ρ √m). While Shalev-Shwartz and Ben-David (2014, §16.2) \
+    formulate Kernel Soft-SVM and Kernel Ridge Regression as finite-dimensional Gram-matrix RLM \
+    problems, Lean additionally proves global minimizer existence in any real RKHS for every \
+    positive regularization weight and every sample size (via exists_isRLM_tikhonov_rkhs)."
+
+register_result "kernel-ridge-regression-shifted-gram" where
+  title := "Closed-form kernel ridge regression from the shifted Gram system"
+  topic := "statistical learning"
+  sources := [
+    { paper := ShalevShwartzBenDavid2014,
+      theorem := "Exercise 16.3, eqs. (16.8)-(16.9) (closed-form kernel ridge regression)",
+      locator := "Ch. 16 Exercises, p. 225 (HUJI author PDF)" }
+  ]
+  theorems := [
+    Cslib.MachineLearning.Kernel.posDef_kernelRidgeMatrix,
+    Cslib.MachineLearning.Kernel.kernelRidgeMatrix_mulVec_kernelRidgeCoeffs,
+    Cslib.MachineLearning.Kernel.kernelRidgeMatrix_mulVec_eq_iff,
+    Cslib.MachineLearning.Kernel.kernelRidge_apply_sample_sub,
+    Cslib.MachineLearning.Kernel.kernelRidge_objective_sub,
+    Cslib.MachineLearning.Kernel.kernelRidge_empiricalRisk_add_sub,
+    Cslib.MachineLearning.Kernel.isMinOn_kernelRidge_iff,
+    Cslib.MachineLearning.Kernel.isRLM_kernelRidge,
+    Cslib.MachineLearning.IsRLM.eq_kernelRidge,
+    Cslib.MachineLearning.Kernel.sum_smul_feature_eq_iff,
+    Cslib.MachineLearning.Kernel.isMinOn_gramObjective_squaredLoss_iff,
+    Cslib.MachineLearning.Kernel.isRLM_kernelRidge_sq
+  ]
+  review := .recorded
+  scope := "Solves kernel ridge regression in closed form in any real reproducing kernel Hilbert \
+    space H over X (without finite-dimensionality or [ProperSpace H]) from the shifted sample \
+    Gram system (G + (2 * m * r) • 1) *ᵥ α = y for r > 0 and PSD sample Gram matrix G. Proves \
+    positive definiteness of the shifted Gram matrix, unique solvability of the linear system, \
+    the pointwise residual identity f (x i) - y i = -(2 * m * r) * α i, an exact quadratic excess \
+    identity valid for every perturbation h : H (including directions outside sampleSpan H x), \
+    global optimality and uniqueness of the RKHS minimizer and RLM rule, and the exact \
+    characterization of all gramObjective minimizers as α + ker G under singular Gram matrices \
+    (such as repeated inputs with distinct labels). Shalev-Shwartz and Ben-David (2014), \
+    Exercise 16.3, eqs. (16.8)-(16.9), already uses the halved squared loss (1 / (2 * m)) * \
+    ∑ (f (x i) - y i)² + λ * ‖f‖², so isRLM_kernelRidge (with r = λ and shifted Gram system \
+    (G + (2 * m * λ) • 1) *ᵥ α = y) directly matches Exercise 16.3. As an alternative corollary \
+    for the doubled-objective unhalved squared-loss convention (1 / m) * ∑ (f (x i) - y i)² + \
+    lam * ‖f‖² (with lam = 2 * λ), isRLM_kernelRidge_sq and kernelRidgeMatrix_half give the \
+    equivalent RLM rule with shifted Gram system (G + (lam * m) • 1) *ᵥ α = y. Lean also extends \
+    the textbook's nonempty-sample setting to m = 0: Fin 0 is empty, the 0 × 0 shifted Gram \
+    matrix is vacuously positive definite, empiricalRisk is 0, and kernelRidge = 0 uniquely \
+    minimizes r * ‖f‖²."

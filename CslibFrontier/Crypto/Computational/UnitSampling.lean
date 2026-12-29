@@ -11,17 +11,17 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Sampling units modulo a product of two primes
+# Sampling units modulo a prime or product of two primes
 
 Paillier and Goldwasser–Micali encryption over a modulus `N = p * q` draw their randomness with
 `ProbComp.sampleModNat (n + |N|) N` and use it as a unit modulo `N`, while the security proofs
@@ -35,6 +35,10 @@ is always a unit, and the replacement is computable in polynomial time.
 
 ## Main definitions
 
+* `Cslib.Crypto.zmodPredEquivUnits`: bijection `ZMod (q - 1) ≃ (ZMod q)ˣ` for prime `q`,
+  sending `a ↦ (a.val + 1 : ZMod q)`.
+* `Cslib.Crypto.sampleUnitZMod`: fair-coin approximate sampler for `(ZMod q)ˣ` reducing `w` fair
+  bits modulo `q - 1` and shifting via `zmodPredEquivUnits`.
 * `Cslib.Crypto.unitOrOne`: keep `r` when it is a unit modulo `N`, and use `1` otherwise.
 
 ## Main results
@@ -46,10 +50,16 @@ is always a unit, and the replacement is computable in polynomial time.
   `Cslib.Crypto.closeTo_uniformOfFintype_zmod_units`: the statistical distance between a uniform
   residue modulo `N` and the image of a uniform unit is `(N - φ(N)) / N` (and `q⁻¹` in `CloseTo`
   for prime `q`).
+* `Cslib.Crypto.val_zmodPredEquivUnits`, `Cslib.Crypto.closeTo_uniform_sampleUnitZMod`: value
+  equation for `zmodPredEquivUnits` and `(q - 1) / 2 ^ w` statistical-distance bound for
+  `sampleUnitZMod q w`.
 * `Cslib.Crypto.Game.advantage_bind_units_le`: restricting a uniform residue modulo `N` to the
   units changes the advantage of any continuation by at most `(N - φ(N)) / N`.
-* `Cslib.Crypto.sub_totient_div_lt`: for distinct `n`-bit primes `p` and `q`, the non-units modulo
-  `p * q` are strictly less than a `4 / 2 ^ n` fraction of the residues.
+* `Cslib.Crypto.uniform_units_bind_le_uniform_zmod`: zero-loss bridge from uniform nonzero residues
+  `(ZMod q)ˣ` to uniform residues `ZMod q` (prime `q`) when `Game.succProbability (g 0) = 1`.
+* `Cslib.Crypto.sub_totient_add_one_div_le`, `Cslib.Crypto.sub_totient_div_lt`: for distinct
+  `n`-bit primes `p` and `q`, the non-units together with one extra residue modulo `p * q` are at
+  most a `4 / 2 ^ n` fraction of the residues, and the non-units alone are strictly less.
 * `Cslib.Crypto.Game.advantage_sampleModNat_units_le_nonUnits`: for any positive modulus `N`,
   replacing `ProbComp.sampleModNat (n + |N|) N` by a uniform unit changes the advantage of any
   continuation by at most `1 / 2 ^ n + (N - φ(N)) / N`.
@@ -115,6 +125,83 @@ theorem closeTo_uniformOfFintype_zmod_units (q : ℕ) [Fact q.Prime] :
     show q - (q - 1) = 1 by have := hq.two_le; omega, Nat.cast_one, one_div,
     ENNReal.ofReal_inv_of_pos (by exact_mod_cast hq.pos), ENNReal.ofReal_natCast]
 
+private theorem zmodPred_succ_coprime {q : ℕ} [Fact q.Prime] (a : ZMod (q - 1)) :
+    (a.val + 1).Coprime q := by
+  have hq : q.Prime := Fact.out
+  have h2 : 2 ≤ q := hq.two_le
+  have : NeZero (q - 1) := ⟨by omega⟩
+  have hlt : a.val + 1 < q := by have := ZMod.val_lt a; omega
+  exact (hq.coprime_iff_not_dvd.mpr fun hdvd =>
+    absurd (Nat.le_of_dvd (by omega) hdvd) (by omega)).symm
+
+private theorem zmodPred_leftInv {q : ℕ} [Fact q.Prime] (a : ZMod (q - 1)) :
+    ((((ZMod.unitOfCoprime (a.val + 1) (zmodPred_succ_coprime a) : (ZMod q)ˣ) :
+        ZMod q).val - 1 : ℕ) : ZMod (q - 1)) = a := by
+  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
+  have : NeZero (q - 1) := ⟨by omega⟩
+  have : NeZero q := ⟨by omega⟩
+  have hlt : a.val + 1 < q := by have := ZMod.val_lt a; omega
+  simp only [ZMod.coe_unitOfCoprime, ZMod.val_natCast, Nat.mod_eq_of_lt hlt, Nat.add_sub_cancel,
+    ZMod.natCast_zmod_val]
+
+private theorem zmodPred_rightInv {q : ℕ} [Fact q.Prime] (u : (ZMod q)ˣ) :
+    ZMod.unitOfCoprime ((((u : ZMod q).val - 1 : ℕ) : ZMod (q - 1)).val + 1)
+      (zmodPred_succ_coprime _) = u := by
+  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
+  have : NeZero (q - 1) := ⟨by omega⟩
+  have : NeZero q := ⟨by omega⟩
+  have hu0 : (u : ZMod q).val ≠ 0 := by
+    intro h0
+    have hcop := ZMod.val_coe_unit_coprime u
+    rw [h0, Nat.coprime_zero_left] at hcop
+    omega
+  have hlt : (u : ZMod q).val < q := ZMod.val_lt _
+  have hpred : (u : ZMod q).val - 1 < q - 1 := by omega
+  apply Units.ext
+  simp only [ZMod.coe_unitOfCoprime, ZMod.val_natCast, Nat.mod_eq_of_lt hpred]
+  have hadd : (u : ZMod q).val - 1 + 1 = (u : ZMod q).val := by omega
+  rw [hadd, ZMod.natCast_zmod_val]
+
+/-- Bijection between `ZMod (q - 1)` and `(ZMod q)ˣ` for prime `q`, sending
+`a ↦ (a.val + 1 : ZMod q)`. -/
+def zmodPredEquivUnits (q : ℕ) [Fact q.Prime] : ZMod (q - 1) ≃ (ZMod q)ˣ where
+  toFun a := ZMod.unitOfCoprime (a.val + 1) (zmodPred_succ_coprime a)
+  invFun u := (((u : ZMod q).val - 1 : ℕ) : ZMod (q - 1))
+  left_inv := zmodPred_leftInv
+  right_inv := zmodPred_rightInv
+
+/-- The underlying residue in `ZMod q` of `zmodPredEquivUnits q a` is `((a.val + 1 : ℕ) : ZMod q)`.
+-/
+@[simp] theorem val_zmodPredEquivUnits (q : ℕ) [Fact q.Prime] (a : ZMod (q - 1)) :
+    ((zmodPredEquivUnits q a : (ZMod q)ˣ) : ZMod q) = ((a.val + 1 : ℕ) : ZMod q) :=
+  ZMod.coe_unitOfCoprime (a.val + 1) (zmodPred_succ_coprime a)
+
+/-- Fair-coin approximate sampler for nonzero scalars `(ZMod q)ˣ` for any prime `q`: draws `w`
+fair bits, reduces modulo `q - 1` via `ProbComp.sampleModNat`, and shifts by `+ 1` into
+`{1, …, q - 1}` via `zmodPredEquivUnits`. -/
+@[expose] noncomputable def sampleUnitZMod (q : ℕ) [Fact q.Prime] (w : ℕ) :
+    ProbComp (ZMod q)ˣ :=
+  (fun r : ℕ => zmodPredEquivUnits q (r : ZMod (q - 1))) <$> ProbComp.sampleModNat w (q - 1)
+
+/-- `sampleUnitZMod q w` lies within statistical distance `(q - 1) / 2 ^ w` of exact uniform on
+`(ZMod q)ˣ`. -/
+theorem closeTo_uniform_sampleUnitZMod (q : ℕ) [Fact q.Prime] (w : ℕ) :
+    CloseTo (PMF.uniformOfFintype (ZMod q)ˣ) (ProbComp.eval (sampleUnitZMod q w))
+      (((q - 1 : ℕ) : ℝ≥0) / 2 ^ w : ℝ≥0) := by
+  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
+  have : NeZero (q - 1) := ⟨by omega⟩
+  have hbase := (closeTo_uniform_sampleModNat w (q - 1)).map (zmodPredEquivUnits q)
+  rw [Probability.PMF.uniformOfFintype_map_equiv] at hbase
+  have hmap :
+      ((ProbComp.eval (ProbComp.sampleModNat w (q - 1))).map (Nat.cast : ℕ → ZMod (q - 1))).map
+          (zmodPredEquivUnits q) =
+        ProbComp.eval (sampleUnitZMod q w) := by
+    rw [sampleUnitZMod, ProbComp.eval_map, PMF.map_comp]
+    rfl
+  rw [hmap] at hbase
+  simpa only [ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_natCast,
+    ENNReal.coe_pow, ENNReal.coe_ofNat] using hbase
+
 /-- Restricting a uniform residue modulo `N` to the units changes the advantage of any
 continuation by at most the fraction `(N - φ(N)) / N` of non-units. -/
 theorem Game.advantage_bind_units_le (N : ℕ) [NeZero N] (k : ZMod N → Game) :
@@ -127,28 +214,93 @@ theorem Game.advantage_bind_units_le (N : ℕ) [NeZero N] (k : ZMod N → Game) 
   exact (PMF.dist_bind_le _ _ k).trans_eq (by
     simp only [dist_uniformOfFintype_zmod_units, NNReal.coe_div, NNReal.coe_natCast])
 
+/-- Zero-loss bridge from uniform nonzero keys `(ZMod q)ˣ` to uniform keys `ZMod q` (prime `q`):
+whenever `Game.succProbability (g 0) = 1` and
+`Game.succProbability (f u) ≤ Game.succProbability (g u) + ε` for every unit `u`, averaging over
+`(ZMod q)ˣ` is at most averaging over `ZMod q` plus `ε`. -/
+theorem uniform_units_bind_le_uniform_zmod {q : ℕ} [Fact q.Prime]
+    (f : (ZMod q)ˣ → Game) (g : ZMod q → Game) (ε : ℝ≥0)
+    (h0 : Game.succProbability (g 0) = 1)
+    (hu : ∀ u : (ZMod q)ˣ, Game.succProbability (f u) ≤ Game.succProbability (g u) + ε) :
+    Game.succProbability ((PMF.uniformOfFintype (ZMod q)ˣ).bind f) ≤
+      Game.succProbability ((PMF.uniformOfFintype (ZMod q)).bind g) + ε := by
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, Game.coe_succProbability_ennreal,
+    Game.coe_succProbability_ennreal]
+  have h0' : g 0 true = 1 := by
+    simpa only [Game.coe_succProbability_ennreal, ENNReal.coe_one] using
+      congrArg ENNReal.ofNNReal h0
+  have hu' : ∀ u : (ZMod q)ˣ, f u true ≤ g (u : ZMod q) true + (ε : ℝ≥0∞) := fun u => by
+    simpa only [ENNReal.coe_add, Game.coe_succProbability_ennreal] using
+      ENNReal.coe_le_coe.mpr (hu u)
+  have hqp : q.Prime := Fact.out
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hqp.ne_zero
+  have hqtop : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
+  have hqm1 : ((q - 1 : ℕ) : ℝ≥0∞) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt hqp.one_lt)
+  set p := ((PMF.uniformOfFintype (ZMod q)ˣ).bind f) true
+  have hp_mul : ((q - 1 : ℕ) : ℝ≥0∞) * p = ∑ u : (ZMod q)ˣ, f u true := by
+    simp only [p, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
+      ZMod.card_units_eq_totient, Nat.totient_prime hqp, ← Finset.mul_sum, ← mul_assoc,
+      ENNReal.mul_inv_cancel hqm1 (ENNReal.natCast_ne_top _), one_mul]
+  have hg_sum : ∑ x : ZMod q, g x true = 1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true := by
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q)), h0']
+    exact congrArg (1 + ·) (Finset.sum_bij (fun (u : (ZMod q)ˣ) _ => (u : ZMod q))
+      (fun u _ => Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩)
+      (fun _ _ _ _ h => Units.ext h)
+      (fun x hx => ⟨Units.mk0 x (Finset.mem_erase.mp hx).1, Finset.mem_univ _, rfl⟩)
+      (fun _ _ => rfl)).symm
+  have hg_mul : (q : ℝ≥0∞) * (((PMF.uniformOfFintype (ZMod q)).bind g) true + ε) =
+      (1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + (q : ℝ≥0∞) * ε := by
+    rw [mul_add, PMF.bind_apply, tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, ZMod.card, ← Finset.mul_sum, ← mul_assoc,
+      ENNReal.mul_inv_cancel hq0 hqtop, one_mul, hg_sum]
+  have hqsplit : (q : ℝ≥0∞) = ((q - 1 : ℕ) : ℝ≥0∞) + 1 := by
+    exact_mod_cast (Nat.sub_add_cancel hqp.one_le).symm
+  have hsum_le : ∑ u : (ZMod q)ˣ, f u true ≤
+      (∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + ((q - 1 : ℕ) : ℝ≥0∞) * ε :=
+    (Finset.sum_le_sum fun u _ => hu' u).trans_eq (by
+      rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, ZMod.card_units_eq_totient,
+        Nat.totient_prime hqp, nsmul_eq_mul])
+  have hmul : (q : ℝ≥0∞) * p ≤
+      (q : ℝ≥0∞) * (((PMF.uniformOfFintype (ZMod q)).bind g) true + ε) := by
+    rw [hg_mul]
+    calc (q : ℝ≥0∞) * p = ((q - 1 : ℕ) : ℝ≥0∞) * p + p := by rw [hqsplit, add_mul, one_mul]
+      _ ≤ ((∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + ((q - 1 : ℕ) : ℝ≥0∞) * ε) + 1 :=
+          hp_mul ▸ add_le_add hsum_le (PMF.coe_le_one _ _)
+      _ = (1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + ((q - 1 : ℕ) : ℝ≥0∞) * ε := by ac_rfl
+      _ ≤ (1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + (q : ℝ≥0∞) * ε :=
+          add_le_add le_rfl (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le q 1)) zero_le)
+  simpa only [← mul_assoc, ENNReal.inv_mul_cancel hq0 hqtop, one_mul] using
+    mul_le_mul_of_nonneg_left hmul (zero_le : (0 : ℝ≥0∞) ≤ (q : ℝ≥0∞)⁻¹)
+
+/-- For distinct primes `p` and `q` of at least `n` bits, the non-units together with one
+additional residue modulo `p * q` are at most a `4 / 2 ^ n` fraction of the residues. -/
+theorem sub_totient_add_one_div_le {p q n : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
+    (hpn : n ≤ p.size) (hqn : n ≤ q.size) :
+    ((p * q - (p * q).totient + 1 : ℕ) : ℝ≥0) / (p * q : ℕ) ≤ 4 / 2 ^ n := by
+  have hpow {x : ℕ} (hx : 0 < x) (hm : n ≤ x.size) : 2 ^ n ≤ 2 * x := by
+    cases n with
+    | zero => omega
+    | succ m => exact (pow_succ' 2 m).trans_le (Nat.mul_le_mul_left 2 (Nat.lt_size.mp hm))
+  have h2p := hpow hp.pos hpn
+  have h2q := hpow hq.pos hqn
+  have hle : (p - 1) * (q - 1) ≤ p * q := Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _)
+  rw [Nat.totient_mul ((Nat.coprime_primes hp hq).mpr hpq), Nat.totient_prime hp,
+    Nat.totient_prime hq, div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.mul_pos hp.pos hq.pos))
+      (by positivity)]
+  exact_mod_cast (show (p * q - (p - 1) * (q - 1) + 1) * 2 ^ n ≤ 4 * (p * q) by
+    zify [hle, hp.one_le, hq.one_le] at h2p h2q ⊢
+    nlinarith [mul_le_mul_of_nonneg_right h2p (Int.natCast_nonneg q),
+      mul_le_mul_of_nonneg_right h2q (Int.natCast_nonneg p)])
+
 /-- For distinct primes `p` and `q` of at least `n` bits, the non-units modulo `p * q` are strictly
 less than a `4 / 2 ^ n` fraction of the residues. -/
 theorem sub_totient_div_lt {p q n : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
     (hpn : n ≤ p.size) (hqn : n ≤ q.size) :
-    ((p * q - (p * q).totient : ℕ) : ℝ≥0) / (p * q : ℕ) < 4 / 2 ^ n := by
-  have hpow {x m : ℕ} (hx : x.Prime) (hm : m ≤ x.size) : 2 ^ m ≤ 2 * x := by
-    cases m with
-    | zero =>
-      have := hx.two_le
-      rw [pow_zero]; omega
-    | succ m => rw [pow_succ']; exact Nat.mul_le_mul_left 2 (Nat.lt_size.mp hm)
-  have h2p := hpow hp hpn
-  have h2q := hpow hq hqn
-  have hle : (p - 1) * (q - 1) ≤ p * q := Nat.mul_le_mul (Nat.sub_le _ _) (Nat.sub_le _ _)
-  have hnat : (p * q - (p - 1) * (q - 1)) * 2 ^ n < 4 * (p * q) := by
-    zify [hle, hp.one_le, hq.one_le] at h2p h2q ⊢
-    nlinarith [mul_le_mul_of_nonneg_right h2p (Int.natCast_nonneg q),
-      mul_le_mul_of_nonneg_right h2q (Int.natCast_nonneg p), pow_pos (two_pos : (0 : ℤ) < 2) n]
-  rw [Nat.totient_mul ((Nat.coprime_primes hp hq).mpr hpq), Nat.totient_prime hp,
-    Nat.totient_prime hq, div_lt_div_iff₀ (Nat.cast_pos.mpr (Nat.mul_pos hp.pos hq.pos))
-      (by positivity)]
-  exact_mod_cast hnat
+    ((p * q - (p * q).totient : ℕ) : ℝ≥0) / (p * q : ℕ) < 4 / 2 ^ n :=
+  (div_lt_div_of_pos_right (by exact_mod_cast Nat.lt_succ_self _)
+    (Nat.cast_pos.mpr (Nat.mul_pos hp.pos hq.pos))).trans_le
+    (sub_totient_add_one_div_le hp hq hpq hpn hqn)
 
 /-- For any positive modulus `N`, drawing `r ← ProbComp.sampleModNat (n + |N|) N` instead of a
 uniform unit `u` modulo `N` changes the advantage of any continuation `k` by at most

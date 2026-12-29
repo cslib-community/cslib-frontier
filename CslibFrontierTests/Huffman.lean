@@ -10,6 +10,7 @@ module
 import CslibFrontier.Algorithms.Lean.Huffman.Entropy
 import CslibFrontier.Algorithms.Lean.Huffman.TwoQueue
 import CslibFrontier.Algorithms.WordRAM.Huffman
+import CslibFrontier.Foundations.Data.BitString.List.Binary
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -29,6 +30,7 @@ namespace CslibFrontierTests.Huffman
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean.Huffman
 open Cslib.Algorithms.WordRAM.Huffman
+open Cslib.BitString
 
 /-! ## 1. Classic CLRS Figure 16.5 six-symbol example (`a:45, b:13, c:12, d:16, e:9, f:5`) -/
 
@@ -161,11 +163,11 @@ private meta def kraftDemoLen : Fin 4 → ℕ
     some (.branch (.leaf 0) (.leaf 1))
 
 -- External-`module` transparency and kernel reduction checks (ordinary public imports, no
--- `import all`): `bitsOfNat`, `natOfBits`, `kraftAssign`, and `treeOfCodebook` reduce
+-- `import all`): the binary conversions, `kraftAssign`, and `treeOfCodebook` reduce
 -- definitionally in the kernel, distinguishing left/right branch orientation.
 example :
-    bitsOfNat 3 5 = [true, false, true] ∧
-    natOfBits [true, false, true] = 5 ∧
+    (lowBits 3 5).reverse = [true, false, true] ∧
+    binaryValue [true, false, true] = 5 ∧
     (kraftAssign 3 (fun i : Fin 4 => match i with | 0 => 1 | 1 => 2 | 2 => 3 | 3 => 3) 0
       [0, 1, 2, 3]).map Prod.snd =
       [[false], [true, false], [true, true, false], [true, true, true]] ∧
@@ -175,6 +177,10 @@ example :
     treeOfCodebook [(0, [false]), (1, [true])] = some (.branch (.leaf 0) (.leaf 1)) ∧
     treeOfCodebook [(0, [true]), (1, [false])] = some (.branch (.leaf 1) (.leaf 0)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+-- The total assignment still truncates an out-of-range offset, including at width zero.
+example : kraftAssign 2 (fun _ : ℕ => 2) 5 [0] = [(0, [false, true])] ∧
+    kraftAssign 0 (fun _ : ℕ => 0) 5 [0] = [(0, [])] := by decide
 
 -- External-`module` elimination/refutation and public `kraftAssign_spec` instantiation:
 -- `kraftAssign_spec` certifies pairwise prefix-incomparability on `[0, 1]` with `ℓ = fun _ => 1`
@@ -469,5 +475,63 @@ example :
     norm_num
   exact ⟨hmass false, hmass true, T, code, hT, hcode, hlen_eq_one false, hlen_eq_one true,
     hne_code, hent, hwpl_one, hlo, hhi⟩
+
+/-! ## 8. Precomputed-codebook `encodeImpl` and tail-recursive `decodeImpl` regression tests -/
+
+-- Kernel-checked equivalence and boundary checks for `encodeImpl` and `decodeImpl`:
+-- covers duplicate-leaf left-to-right tie-breaking (`7` appears at `[false, false]` and `[true]`,
+-- so `encode` picks `[false, false]` while `decode` accepts both), unmapped symbols (`none`),
+-- empty messages (`some []`), single-leaf trees, and truncated trailing bit streams (`none`).
+example :
+    let dup : CodeTree ℕ := .branch (.branch (.leaf 7) (.leaf 9)) (.leaf 7)
+    dup.encodeImpl [7, 9, 7] = some [false, false, false, true, false, false] ∧
+    dup.encodeImpl [7, 99, 7] = none ∧
+    dup.encodeImpl [] = some [] ∧
+    (CodeTree.leaf 5).encodeImpl [5, 5, 5] = some [] ∧
+    (CodeTree.leaf 5).encodeImpl [6] = none ∧
+    dup.decodeImpl [false, false, false, true, true] = some [7, 9, 7] ∧
+    dup.decodeImpl [false] = none ∧
+    dup.decodeImpl [] = some [] ∧
+    (CodeTree.leaf 5).decodeImpl [] = none := by
+  intro dup
+  dsimp only [dup]
+  simp only [← CodeTree.encode_eq_encodeImpl, ← CodeTree.decode_eq_decodeImpl]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · repeat (rw [CodeTree.decode.eq_def]; dsimp only [CodeTree.decodeOne, Option.map])
+    rw [CodeTree.decode.eq_def]
+  · rw [CodeTree.decode.eq_def]; dsimp only [CodeTree.decodeOne, Option.map]
+  · rw [CodeTree.decode.eq_def]
+  · rw [CodeTree.decode.eq_def]
+
+private meta def mkBalancedNatTree (lo : ℕ) : ℕ → CodeTree ℕ
+  | 0 => .leaf lo
+  | d + 1 =>
+    let half := 2 ^ d
+    .branch (mkBalancedNatTree lo d) (mkBalancedNatTree (lo + half) d)
+
+-- Compiled VM check on duplicate leaves, unmapped symbols, and truncated bit streams.
+#guard
+  let dup : CodeTree ℕ := .branch (.branch (.leaf 7) (.leaf 9)) (.leaf 7)
+  dup.encodeImpl [7, 9, 7] == some [false, false, false, true, false, false] &&
+    dup.encode [7, 9, 7] == some [false, false, false, true, false, false] &&
+    dup.encode [7, 99, 7] == none &&
+    dup.decodeImpl [false, false, false, true, true] == some [7, 9, 7] &&
+    dup.decode [false] == none
+
+-- Cache-eviction regression (`512` distinct symbols > `256`-entry MRU cache) and rightmost-leaf
+-- scaling regression (`4,096` leaves, `8,192` symbols).
+#guard
+  let T9 := mkBalancedNatTree 0 9
+  let msg9 := List.range 512 ++ (List.range 512).reverse
+  match T9.encode msg9 with
+  | some bits => bits.length == 9 * 1024 && T9.decode bits == some msg9
+  | none => false
+
+#guard
+  let T12 := mkBalancedNatTree 0 12
+  let msg12 := List.replicate 8192 4095
+  match T12.encode msg12 with
+  | some bits => bits.length == 12 * 8192 && T12.decode bits == some msg12
+  | none => false
 
 end CslibFrontierTests.Huffman

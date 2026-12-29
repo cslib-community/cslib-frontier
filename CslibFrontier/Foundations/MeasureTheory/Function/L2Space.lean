@@ -26,6 +26,8 @@ Consequently a family `v k` of real `L²(μ)` functions spans a dense subspace a
 
 * `Cslib.ForMathlib.MeasureTheory.L2.inner_toLp_toLp`: the inner product of `hf.toLp f` and
   `hg.toLp g`.
+* `Cslib.ForMathlib.MeasureTheory.L2.norm_sq_eq_integral`: the squared norm as an integral.
+* `Cslib.ForMathlib.MeasureTheory.L2.coeFn_sum_smul_toLp`: finite linear combinations of classes.
 * `Cslib.ForMathlib.MeasureTheory.L2.topologicalClosure_span_toLp_eq_top`: density of the span of
   a family whose orthogonal complement is trivial.
 -/
@@ -47,6 +49,26 @@ theorem inner_toLp_toLp {f g : α → 𝕜} (hf : MemLp f 2 μ) (hg : MemLp g 2 
   refine integral_congr_ae ?_
   filter_upwards [hf.coeFn_toLp, hg.coeFn_toLp] with z hfz hgz
   rw [hfz, hgz, RCLike.inner_apply, mul_comm]
+
+/-- The squared norm in `L²` is the integral of the squared norm. -/
+theorem norm_sq_eq_integral {E : Type*} [NormedAddCommGroup E] (f : Lp E 2 μ) :
+    ‖f‖ ^ 2 = ∫ a, ‖f a‖ ^ 2 ∂μ := by
+  have h : 0 ≤ ∫ a, ‖f a‖ ^ 2 ∂μ := integral_nonneg fun a => by positivity
+  rw [Lp.norm_def, (Lp.memLp f).eLpNorm_eq_integral_rpow_norm two_ne_zero ENNReal.ofNat_ne_top,
+    ENNReal.toReal_ofReal (by positivity)]
+  simp only [ENNReal.toReal_ofNat, Real.rpow_ofNat]
+  rw [← Real.rpow_natCast, ← Real.rpow_mul h]
+  norm_num
+
+/-- A finite linear combination of `L²` classes is almost everywhere the pointwise one. -/
+theorem coeFn_sum_smul_toLp {κ : Type*} {f : κ → α → 𝕜} (hf : ∀ k, MemLp (f k) 2 μ)
+    (J : Finset κ) (c : κ → 𝕜) :
+    (∑ k ∈ J, c k • (hf k).toLp : Lp 𝕜 2 μ) =ᵐ[μ] fun a => ∑ k ∈ J, c k * f k a := by
+  filter_upwards [Lp.coeFn_fun_finsetSum J fun k => c k • (hf k).toLp,
+    (Finset.eventually_all J).2 fun k _ => (Lp.coeFn_smul (c k) (hf k).toLp).and (hf k).coeFn_toLp]
+    with a h h'
+  rw [h]
+  exact Finset.sum_congr rfl fun k hk => by simp [(h' k hk).1, (h' k hk).2]
 
 /-- A family `v k` of real `L²(μ)` functions spans a dense subspace of `L²(μ)` if every
 `f ∈ L²(μ)` orthogonal to all of them, `∫ f (v k) dμ = 0`, vanishes almost everywhere. -/
