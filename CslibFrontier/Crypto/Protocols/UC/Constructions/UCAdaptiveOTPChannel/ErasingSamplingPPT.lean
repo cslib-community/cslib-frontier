@@ -97,22 +97,6 @@ open scoped NNReal
 
 noncomputable section
 
-private def bhViewEquiv :
-    BHView ≃ (Option ℕ × Option (List Bool) × Bool) ⊕ (Option (List Bool) × Option (List Bool)) :=
-  port_equiv% (BHView ≃
-      (Option ℕ × Option (List Bool) × Bool) ⊕ (Option (List Bool) × Option (List Bool)))
-    | .sender e m s <=> .inl (e, m, s)
-    | .receiver k d <=> .inr (k, d)
-
-private def encBHView : BHView ↪ List Bool :=
-  bhViewEquiv.toEmbedding.trans
-    (encSum (encProd (encSilentOption encNat) (encProd (encSilentOption encBits) encBool))
-      (encProd (encSilentOption encBits) (encSilentOption encBits)))
-
-private def bhViewDecoder : Decoder encBHView :=
-  (Decoder.sum (Decoder.option .nat |>.pair ((Decoder.option .bits).pair .bool))
-    ((Decoder.option .bits).pair (.option .bits))).mapEquiv bhViewEquiv
-
 private def encBHReport : CorruptionReport BHView ↪ List Bool :=
   (port_equiv% (CorruptionReport BHView ≃ BHView × Option (List BHView))
     | ⟨cur, hist⟩ <=> (cur, hist)).toEmbedding.trans
@@ -534,7 +518,7 @@ private theorem cpt_bhRouter_tuple {α : Type} {enc : α ↪ List Bool}
       (fun a => Sum.inl ((s a).senderExp, (s a).pendingMsg, (s a).senderSent)) enc eV)
     (by realize_ppt : ComputableInPolyTime
       (fun a => Sum.inr ((s a).recvKey, (s a).delivered)) enc eV)).of_enc_eq fun a => by
-    by_cases h : i a = 0 <;> simp [bhViewOf, h, encBHView, bhViewEquiv, eV]
+    by_cases h : i a = 0 <;> simp [bhViewOf, h, encBHView, eV]
 
 @[local fun_prop] private theorem cpt_bhNetReply_leak {α : Type} {enc : α ↪ List Bool}
     {o : α → Option (List Bool)} (ho : ComputableInPolyTime o enc (encSilentOption encBits)) :
