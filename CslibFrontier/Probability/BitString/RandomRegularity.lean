@@ -52,7 +52,8 @@ probability is strictly less than `1`, guaranteeing the existence of such a regu
   probability at most `2⁻ⁿ`, `|f̂(∅) - p| ≤ 2 √n · 2⁻ⁿ/²` and `bitVal ℝ ∘ f` is
   `(2 √n · 2⁻ⁿ/²)`-regular [O'Donnell, Proposition 6.1][ODonnell2014].
 * `Cslib.BitString.exists_isFourierRegular_bitVal`: existence of a `0/1` Boolean function with
-  mean within `2 √n · 2⁻ⁿ/²` of `p` and `(2 √n · 2⁻ⁿ/²)`-regular spectrum on any nonempty cube.
+  mean within `2 √n · 2⁻ⁿ/²` of `p` and `(2 √n · 2⁻ⁿ/²)`-regular spectrum on any
+  positive-dimensional cube (nonempty coordinate type `ι`).
 
 ## References
 
@@ -234,9 +235,10 @@ theorem toOuterMeasure_bernoulliPMF_not_regular_le_inv_two_pow
     rw [hmul, ← div_eq_mul_inv, div_le_one (Real.exp_pos _)]
     exact hpow_le
 
-/-- Existence corollary of [O'Donnell, Proposition 6.1][ODonnell2014]: on every nonempty finite
-Boolean cube and for every `p ∈ [0, 1]`, there exists a Boolean function `f : (ι → Bool) → Bool`
-with `|f̂(∅) - p| ≤ 2 √n · 2⁻ⁿ/²` and `(2 √n · 2⁻ⁿ/²)`-regular spectrum. -/
+/-- Existence corollary of [O'Donnell, Proposition 6.1][ODonnell2014]: on every
+positive-dimensional finite Boolean cube (nonempty coordinate type `ι`) and for every `p ∈ [0, 1]`,
+there exists a Boolean function `f : (ι → Bool) → Bool` with `|f̂(∅) - p| ≤ 2 √n · 2⁻ⁿ/²` and
+`(2 √n · 2⁻ⁿ/²)`-regular spectrum. -/
 theorem exists_isFourierRegular_bitVal [Nonempty ι] (p : ℝ) (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) :
     ∃ f : (ι → Bool) → Bool,
       |fourierCoeff (fun x => bitVal ℝ (f x)) ∅ - p| ≤

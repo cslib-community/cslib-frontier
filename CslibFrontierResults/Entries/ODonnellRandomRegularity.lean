@@ -34,4 +34,5 @@ register_result "odonnell-random-function-regularity" where
     Fourier coefficient f̂(S), proves the per-character Hoeffding tail 2 exp(-2 ε² · 2^n) and \
     union bound, shows that |f̂(∅) - p| ≤ 2√n · 2^(-n/2) and (2√n · 2^(-n/2))-regularity hold \
     simultaneously except with probability at most 2^(-n) for every finite ι (covering n > 1 in \
-    the source), and deduces existence of such a regular Boolean function on every nonempty cube."
+    the source), and deduces existence of such a regular Boolean function on every \
+    positive-dimensional cube (nonempty coordinate type ι)."
