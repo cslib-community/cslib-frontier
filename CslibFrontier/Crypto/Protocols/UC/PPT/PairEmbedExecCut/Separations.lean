@@ -12,8 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
-import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Tactic.EncLen
@@ -53,22 +52,6 @@ open Cslib.Crypto Cslib.Probability
 open _root_.Turing _root_.Turing.MultiTapeTM Computational
 
 section Separations
-
-private theorem repliesFitOn_query_pure_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
-    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
-    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 s1 : m.State} {r : E q} {sO : State}
-    (heq : (m.handle q).run s0 = pure (r, s1)) :
-    RepliesFitOn m iI iE b L o (ProbOracleComp.query q >>= cont) s0 sO ↔
-      (iE.reply q r).length ≤ L ∧ RepliesFitOn m iI iE b L o (cont r) s1 sO := by
-  rw [repliesFitOn_query_iff, heq, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
-  constructor
-  · intro h
-    exact h r s1 sO ((PMF.mem_support_pure_iff _ _).mpr rfl)
-  · intro h r' s1' t' hy
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq, Prod.mk.injEq] at hy
-    rcases hy with ⟨⟨rfl, rfl⟩, rfl⟩
-    exact h
 
 private abbrev uPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
 private abbrev bPort : WordPort (List Bool) (List Bool) :=
@@ -414,7 +397,7 @@ private theorem not_adversaryCap_echoDoubleSim_trigger {n : ℕ} [NeZero n]
       simp [ProbComp.eval_pure])
   have hmem : ((some (), PUnit.unit), ()) ∈ (ProbOracleComp.runWith oN (ProbOracleComp.lowerWith
       (.exec pN (pN.sum uPort)) 1 ((M.handle (.inl (i, ()))).run PUnit.unit)) ()).support :=
-    (runWith_lowerWith_liftAdv_inl uPort (pN.sum uPort) 1
+    (runWith_lowerWith_liftAdv_inl pN (pN.sum uPort) 1
       (embedDummySim p0 p1 hne echoDoubleSim κ C) oN (i, ()) PUnit.unit ()).symm ▸
       (PMF.mem_support_map_iff _ _ _).mpr
         ⟨([true], ()), (PMF.mem_support_pure_iff _ _).mpr rfl, rfl⟩

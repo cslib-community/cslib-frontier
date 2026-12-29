@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -93,7 +94,6 @@ non-vacuity examples live in
 
 * `pairEmbedCostExecCutSource_eligible_dummy`, `pairEmbedSteadyExecCutSource_eligible_dummy`,
   `pairEmbedSteadyExecCutSource_tests_of_cost`, `pairActivePartyEnv_two`,
-  `restrictPairEnv_eq_simulate`, `repliesFitOn_query_iff`, `runWith_lowerWith_liftAdv_inl`,
   `close_embedPair_of_dummy`.
 
 ## References
@@ -178,23 +178,6 @@ theorem pairActivePartyEnv_two {p0 p1 : Fin 2} (hne : p0 ≠ p1) (Z : Environmen
 end Profiles
 
 /-! ### 2. Strict-PPT, request-cost, and `WithinPPTEnv` transport -/
-
-/-- `restrictPairEnv` expressed via `ProbOracleComp.simulate` over `restrictQuery`. -/
-theorem restrictPairEnv_eq_simulate {n : ℕ} {In Out NQ NR : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    (Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)) (κ : ℕ) (z : List Bool) :
-    restrictPairEnv p0 p1 hne Z κ z =
-      ProbOracleComp.simulate (restrictQuery p0 p1 hne) (Z κ z) := by
-  rw [restrictPairEnv, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact congrArg (OracleComp.interpret · (Z κ z)) (funext fun | .inl _ => rfl | .inr _ => rfl)
-
-private theorem liftRoutedProgram_eq_simulate {n : ℕ} {In Out NQ NR α : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
-    liftRoutedProgram p0 p1 hne prog = ProbOracleComp.simulate
-      (fun q => ProbOracleComp.query (embedRoutedNetQ p0 p1 hne q)) prog := by
-  rw [liftRoutedProgram, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact congrArg (OracleComp.interpret · prog) (funext fun | .inl _ => rfl | .inr _ => rfl)
 
 section Transport
 variable {n : ℕ} [NeZero n] {In Out NQ NR : Type}
@@ -420,25 +403,6 @@ theorem Computational.WithinPPTEnv.restrictPairEnv {inPort : WordPort In Out} {n
 end Transport
 
 /-! ### 3. Reply bounds and `ProtocolCap` / `AdversaryCap` / `ExecCap` transfer -/
-
-/-- Inversion characterization of `RepliesFitOn` on a bind after a single query. -/
-theorem repliesFitOn_query_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
-    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
-    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 : m.State} {sO : State} :
-    RepliesFitOn m iI iE b L o (ProbOracleComp.query q >>= cont) s0 sO ↔
-      ∀ (r : E q) (s1 : m.State) (t : State),
-        ((r, s1), t) ∈ (ProbOracleComp.runWith o
-            (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) sO).support →
-          (iE.reply q r).length ≤ L ∧ RepliesFitOn m iI iE b L o (cont r) s1 t := by
-  refine ⟨fun h => ?_, fun h => .query (fun ⟨⟨r, s1⟩, t⟩ hx => (h r s1 t hx).1)
-    (fun ⟨⟨r, s1⟩, t⟩ hx => (h r s1 t hx).2)⟩
-  generalize hp : (ProbOracleComp.query q >>= cont) = p at h
-  cases h with
-  | pure _ _ _ | coin _ => cases hp
-  | query hf hn =>
-    cases hp
-    exact fun r s1 t hx => ⟨hf ((r, s1), t) hx, hn ((r, s1), t) hx⟩
 
 private def liftPairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (p : PPTParam 2) : PPTParam n :=
   ⟨p.secParam, p.replyBound, p.corrupted.map (pairEmb p0 p1 hne)⟩
@@ -826,30 +790,6 @@ private theorem runWith_lowerWith_liftRight_liftRouted {α State : Type} (inPort
       (Eq.trans ?_ (ProbOracleComp.runWith_bind _ _ _ _).symm)
     exact congr (congrArg PMF.bind hq) (funext fun x => ih x.1 x.2)
 
-/-- Lowered oracle execution of `liftAdversary` on a direct party query. -/
-theorem runWith_lowerWith_liftAdv_inl {m : ℕ} [NeZero m] {State : Type}
-    (inPort : WordPort In Out) (net : WordPort NQ NR) (b : ℕ)
-    (M : Machine (netSpec NQ NR) (netSpec Q R))
-    (o : (Unit ⊕ Unit) × List Bool → StateT State PMF (List Bool))
-    (pq : Fin m × In) (s : M.State) (sO : State) :
-    ProbOracleComp.runWith o (ProbOracleComp.lowerWith
-        (.exec (WordPort.party (n := m) inPort) net) b
-        (((liftAdversary (Out := Out) M).handle (.inl pq)).run s)) sO =
-      (o (.inl (), (WordPort.party (n := m) inPort).query pq) sO).map fun x =>
-        (((WordPort.party (n := m) inPort).replyDecoder.decode (List.take b x.1), s), x.2) := by
-  let iE := WordInterface.exec (WordPort.party (n := m) inPort) net
-  refine (congrArg (fun p => ProbOracleComp.runWith o (ProbOracleComp.lowerWith iE b p) sO)
-    (liftAdversary_handle_inl (Out := Out) M pq s)).trans ?_
-  refine (congrArg (fun p => ProbOracleComp.runWith o p sO)
-    (ProbOracleComp.lowerWith_map iE b (fun a => (a, s)) _)).trans ?_
-  refine (ProbOracleComp.runWith_map _ _ _ _).trans ?_
-  refine (congrArg (PMF.map _) ((congrArg (ProbOracleComp.runWith o · sO)
-    (ProbOracleComp.simulate_query _ _)).trans ((ProbOracleComp.runWith_map _ _ _ _).trans
-      (congrArg (PMF.map _) ((ProbOracleComp.runWith_map _ _ _ _).trans
-        (congrArg (PMF.map _) (ProbOracleComp.runWith_query _ _ _))))))).trans ?_
-  simp only [PMF.map_comp]
-  rfl
-
 private theorem repliesFitOn_liftAdv_embedDummySim {α State : Type} (inPort : WordPort In Out)
     (netOut : WordPort NQ₂ NR₂) (netIn : WordPort NQ₁ NR₁) (p0 p1 : Fin n) (hne : p0 ≠ p1)
     (S : ExecAdversary 2 In Out NQ₂ NR₂ (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁))
@@ -889,9 +829,9 @@ private theorem repliesFitOn_liftAdv_embedDummySim {α State : Type} (inPort : W
         (.exec pN (pN.sum netOut)) b p) v) hp).trans ((congrArg (ProbOracleComp.runWith oN · v)
         (ProbOracleComp.lowerWith_pure _ _ _)).trans (ProbOracleComp.runWith_pure _ _ _)))
     (fun i x j hj u v =>
-      ((runWith_lowerWith_liftAdv_inl inPort (pN.sum netOut) b (embedDummySim p0 p1 hne S κ C)
+      ((runWith_lowerWith_liftAdv_inl pN (pN.sum netOut) b (embedDummySim p0 p1 hne S κ C)
         oN (i, x) u v).trans ((congrArg (PMF.map _) (congrFun (hoP i x j hj) v)).trans
-        (runWith_lowerWith_liftAdv_inl inPort (p2.sum netOut) b (S κ (pairCorrupt p0 p1 hne C))
+        (runWith_lowerWith_liftAdv_inl p2 (p2.sum netOut) b (S κ (pairCorrupt p0 p1 hne C))
           o2 (j, x) u v).symm)).trans (PMF.map_id _).symm)
     (fun i x j hj u v => by
       have hs : (SN.handle (.inr (.inl (i, x)))).run u = Machine.liftRightProgram
@@ -906,7 +846,7 @@ private theorem repliesFitOn_liftAdv_embedDummySim {α State : Type} (inPort : W
       (((S κ (pairCorrupt p0 p1 hne C)).handle (.inr nq)).run u) v).trans (PMF.map_id _).symm)
     prog s t
   refine ⟨fun hn => h.1 fun i x hj u v => ?_, fun hL hP => h.2 hL hP fun i _ hj hp => ?_⟩
-  · refine (runWith_lowerWith_liftAdv_inl inPort (pN.sum netOut) b (embedDummySim p0 p1 hne S κ C)
+  · refine (runWith_lowerWith_liftAdv_inl pN (pN.sum netOut) b (embedDummySim p0 p1 hne S κ C)
       oN (i, x) u v).symm ▸ ?_
     rw [hn i x hj]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨([], v), (PMF.mem_support_pure_iff _ _).mpr rfl,
@@ -1118,14 +1058,15 @@ theorem embedPair_execCut_concreteWitness_of_replyBounded (control : WordPort Q 
     (hA : A.IsPPT (inPort.party.sum net₁) control)
     (hAc : AdversaryRequestCostBounded (inPort.party.sum net₁) control A)
     (hAR : Machine.IsReplyBounded A (.net (inPort.party.sum net₁)) (.net control)) :
-    ∃ c d cR dR : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ 1 ≤ cR ∧ 1 ≤ dR ∧ ∀ minCap : ℕ → ℕ,
+    ∃ c d cR dR : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ 1 ≤ cR ∧ 1 ≤ dR ∧ ∀ minCap minCap' : ℕ → ℕ,
+      (∀ κ, minCap' κ ≤ minCap κ) →
       (∀ κ, gluePoly cR dR
         (2 * κ + 2 * max 1 (minCap₁ κ) + Nat.card (Finset (Fin n)) + 2) ≤ minCap κ) →
       ConcreteWitness
         (ConcreteProfile.ofPPTBudget inPort.party control
           (pairEmbedCostExecCutSource inPort.party net₁ control (π.embedPair p0 p1 hne)) minCap)
         (ConcreteProfile.ofPPTBudget inPort.party control
-          (Profile.execCut inPort.party net₂ control (φ.embedPair p0 p1 hne)) minCap)
+          (Profile.execCut inPort.party net₂ control (φ.embedPair p0 p1 hne)) minCap')
         (π.embedPair p0 p1 hne) (φ.embedPair p0 p1 hne) A (compSim (embedDummySim p0 p1 hne S) A)
         (fun _ r => r) (fun κ r =>
           let m := gluePoly c d (κ + r.queries + r.reqLen + max 1 (minCap₁ κ))
@@ -1136,7 +1077,7 @@ theorem embedPair_execCut_concreteWitness_of_replyBounded (control : WordPort Q 
   obtain ⟨bd, hbd, hsends⟩ := hAc
   obtain ⟨c, d, cR, dR, hc, hd, hcR, hdR, habs⟩ :=
     WithinPPTEnv.absorbAdversary (party := inPort.party) hA hAR
-  refine ⟨c, d, cR, dR, hc, hd, hcR, hdR, fun minCap hcap => ?_⟩
+  refine ⟨c, d, cR, dR, hc, hd, hcR, hdR, fun minCap minCap' hmin hcap => ?_⟩
   let Φa : ℕ → PPTEnvBudget → PPTEnvBudget := fun κ r =>
     let m := gluePoly c d (κ + r.queries + r.reqLen + max 1 (minCap₁ κ))
     ⟨m, m, max 1 (minCap₁ κ), r.auxLen⟩
@@ -1147,7 +1088,8 @@ theorem embedPair_execCut_concreteWitness_of_replyBounded (control : WordPort Q 
         simpa only [ProtocolCap, absorbAdversary_dummy] using hp.1.2⟩,
       le_rfl, habs C ((hcap _).trans hp.2.1) hp.2.2⟩)
     (fun _ _ _ _ _ hp ht => ⟨⟨adversaryCap_compSim hSR' hp.1.1, by
-        simpa only [ProtocolCap, absorbAdversary_compSim] using ht.1.2⟩, hp.2.1, hp.2.2⟩)
+        simpa only [ProtocolCap, absorbAdversary_compSim] using ht.1.2⟩,
+      (hmin _).trans hp.2.1, hp.2.2⟩)
 
 /-- Lift a two-party `Profile.execCut` dummy `Witness` for `PairActivePartyEnv` testers (no
 `IsReplyBounded` or `HasPolyRequestCost`). -/
@@ -1343,22 +1285,24 @@ include hparty
 
 /-- Concrete `PPTEnvBudget` single-child composition of a pair-embedded subroutine into
 `Profile.execCut` when `ρ, π, φ, S, A` are globally `Machine.IsReplyBounded` (statistical in
-`(Z, draw)`). -/
-theorem compose_embedPair_execCut_concreteWitness_of_replyBounded {minCap₁ minCap₂ : ℕ → ℕ}
+`(Z, draw)`), accepting an arbitrary child target `ConcreteProfile` given `S.IsPPT`. -/
+theorem compose_embedPair_execCut_concreteWitness_of_replyBounded {ResChild₂ : Type*}
+    {minCap₁ : ℕ → ℕ}
+    {pf : ConcreteProfile 2 SubIn SubOut NQ₂ NR₂
+      (RoutedNetQ 2 SubIn NQ₁) (RoutedNetR SubOut NR₁) ResChild₂}
     {A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ₁) (NetR ⊕ RoutedNetR SubOut NR₁) Q R}
-    {Φ : ℕ → PPTEnvBudget → PPTEnvBudget} {ε : ℕ → PPTEnvBudget → ℝ≥0}
+    {Φ : ℕ → PPTEnvBudget → ResChild₂} {ε : ℕ → PPTEnvBudget → ℝ≥0}
     (hρ : ρ.IsPPT party raw subIn.party)
     (hρR : Machine.IsReplyBounded ρ (.net subIn.party) (.protocol party raw))
     (hπR : Machine.IsReplyBounded π .empty (.protocol subIn.party subNet₁))
     (hφR : Machine.IsReplyBounded φ .empty (.protocol subIn.party subNet₂))
+    (hS : S.IsPPT (subIn.party.sum subNet₂) (subIn.party.sum subNet₁))
     (hSR : Machine.IsReplyBounded S (.net (subIn.party.sum subNet₂))
       (.net (subIn.party.sum subNet₁)))
     (child : ConcreteWitness
       (ConcreteProfile.ofPPTBudget subIn.party (subIn.party.sum subNet₁)
         (Profile.execCut subIn.party subNet₁ (subIn.party.sum subNet₁) π) minCap₁)
-      (ConcreteProfile.ofPPTBudget subIn.party (subIn.party.sum subNet₁)
-        (Profile.execCut subIn.party subNet₂ (subIn.party.sum subNet₁) φ) minCap₂)
-      π φ (dummyAdversary 2 _ _) S Φ ε)
+      pf π φ (dummyAdversary 2 _ _) S Φ ε)
     (hA : A.IsPPT (outerNetPort party raw subIn.party subNet₁) control)
     (hAc : AdversaryRequestCostBounded (outerNetPort party raw subIn.party subNet₁) control A)
     (hAR : Machine.IsReplyBounded A (.net (outerNetPort party raw subIn.party subNet₁))
@@ -1381,8 +1325,21 @@ theorem compose_embedPair_execCut_concreteWitness_of_replyBounded {minCap₁ min
             let mc := max 1 (minCap₁ κ)
             let ch := gluePoly cP dP (κ + mid + mid + mc)
             ε κ (pairRestrictBudget ⟨ch, ch, mc, r.auxLen⟩)) := by
-  have hdum := embedPair_execCut_concreteDummyWitness_of_replyBounded subIn subNet₁ subNet₂
-    p0 p1 hne hSR child
+  have hS' := hS.embedDummySim subIn p0 p1 hne
+  have hdum : ConcreteWitness
+      (ConcreteProfile.ofPPTBudget subIn.party (subIn.party.sum subNet₁)
+        (Profile.execCut subIn.party subNet₁ (subIn.party.sum subNet₁) (π.embedPair p0 p1 hne))
+        (fun κ => max 1 (minCap₁ κ)))
+      (ConcreteProfile.ofPPTBudget subIn.party (subIn.party.sum subNet₁)
+        (Profile.all (subIn.party.sum subNet₂)) (fun κ => max 1 (minCap₁ κ)))
+      (π.embedPair p0 p1 hne) (φ.embedPair p0 p1 hne) (dummyAdversary n _ _)
+      (embedDummySim p0 p1 hne S) (fun _ r => r) (fun κ r => ε κ (pairRestrictBudget r)) :=
+    ⟨⟨hS', trivial⟩, fun _ _ _ _ _ ⟨_, hm, hW⟩ => ⟨trivial, hm, hW⟩,
+      fun κ r C Z draw ⟨ht, hm, hW⟩ => by
+        rw [sampled_exec_embedPair_dummy, sampled_exec_embedPair_sim]
+        exact child.bound κ (pairRestrictBudget r) _ _ draw
+          ⟨(execCap_embedPair_dummy_iff subIn subNet₁ p0 p1 hne π C Z).mp ht,
+            (le_max_right 1 _).trans hm, hW.restrictPairEnv p0 p1 hne ((le_max_left 1 _).trans hm)⟩⟩
   have hHR := ((Machine.isReplyBounded_embedDummySim_iff subIn subNet₂ subNet₁ p0 p1 hne S).mpr
     hSR).hybridSim party raw
   have hπR' := (Machine.isReplyBounded_embedPair_iff subIn subNet₁ p0 p1 hne π).mpr hπR
@@ -1390,7 +1347,7 @@ theorem compose_embedPair_execCut_concreteWitness_of_replyBounded {minCap₁ min
   obtain ⟨bd, hbd, hsends⟩ := hAc
   exact concreteOneChildWitness_ppt ρ (π.embedPair p0 p1 hne) (φ.embedPair p0 p1 hne)
     (embedDummySim p0 p1 hne S) hdum A hparty hρ hρR hA hAR
-    ⟨hA.comp_of_replyBounded_cost (hdum.eligible.1.hybridSim party raw) hHR bd hbd
+    ⟨hA.comp_of_replyBounded_cost (hS'.hybridSim party raw) hHR bd hbd
       fun p req s => hsends p req.2 s, trivial⟩
     (fun C _ _ => ⟨adversaryCap_dummy _ _ _ _, ReplyCap.of_global _ C hπR'.routeCorrupt⟩)
     (fun C _ hp => ⟨adversaryCap_compSim hHR hp.1,
