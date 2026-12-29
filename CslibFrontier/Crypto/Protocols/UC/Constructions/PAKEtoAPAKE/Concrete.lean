@@ -674,9 +674,10 @@ variable (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
 simulator bounded by `qS` at `(κ, {1})`. -/
 theorem eval_exec_fapake_stolenVerifier_le_of_isBounded {κ qS : ℕ}
     (hS : (S κ {1}).IsBounded qS) (z : List Bool) :
-    (exec (fapakeUniform keyLen).toProtocol S {1}
-        (stolenVerifierImpersonateEnv keyLen) κ z).eval true ≤
-      (pakeToApakeStolenVerifierIdealBound qS κ : ℝ≥0∞) := by
+    Game.succProbability (exec (fapakeUniform keyLen).toProtocol S {1}
+        (stolenVerifierImpersonateEnv keyLen) κ z).eval ≤
+      pakeToApakeStolenVerifierIdealBound qS κ := by
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
   have h := eval_exec_fapake_stolenVerifier_le keyLen (fun _ _ => S κ {1})
     (pS := Polynomial.C qS) (fun _ _ => by simpa only [Polynomial.eval_C] using hS) κ z
   rw [Polynomial.eval_C] at h
@@ -708,7 +709,8 @@ theorem not_indistinguishableWithin_pakeToApakeLocal_fapake {κ qS qZ : ℕ} {ε
   Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le
     (adversary := ⟨{1}, stolenVerifierImpersonateEnv keyLen, []⟩)
     (eval_exec_pakeToApakeLocal_stolenVerifier _ _ _ _ κ [])
-    (eval_exec_fapake_stolenVerifier_le_of_isBounded keyLen S hS [])
+    ((Game.coe_succProbability_ennreal _).symm.trans_le
+      (ENNReal.coe_le_coe.mpr (eval_exec_fapake_stolenVerifier_le_of_isBounded keyLen S hS [])))
     ((stolenVerifier_withinCalls keyLen {1} κ []).mono hq) hε
 
 /-- Fixed-`C = {1}` `ConcreteEmulates` refutation for `pakeToApakeLocalProtocol` against unmodified
@@ -801,10 +803,10 @@ variable (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
 /-- Pointwise (non-polynomial) ideal-world `gRO` offline-check upper bound at `(κ, {0})`. -/
 theorem eval_globalExec_fapake_gro_offlineCheck_le_of_isBounded {κ qS : ℕ}
     (hS : (S κ {0}).IsBounded qS) (z : List Bool) :
-    (GlobalExec (gRO outLen) (fapakeUniform keyLen).toGlobalProtocol S {0}
-        groOfflineCheckEnv κ z).eval true ≤
-      (pakeToApakeGlobalOfflineIdealBound qS κ (outLen κ) : ℝ≥0∞) := by
-  rw [← coe_globalOfflineIdealBound]
+    Game.succProbability (GlobalExec (gRO outLen) (fapakeUniform keyLen).toGlobalProtocol S {0}
+        groOfflineCheckEnv κ z).eval ≤
+      pakeToApakeGlobalOfflineIdealBound qS κ (outLen κ) := by
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ← coe_globalOfflineIdealBound]
   have h := eval_globalExec_fapake_gro_offlineCheck_le outLen keyLen
     (fun _ _ => S κ {0}) (pS := Polynomial.C qS)
     (fun _ _ => by simpa only [Polynomial.eval_C] using hS) κ z
@@ -834,7 +836,8 @@ theorem not_gIndistinguishableWithin_pakeToApakeGRO {κ qS qZ : ℕ} {ε : ℕ �
   Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le
     (adversary := ⟨{0}, groOfflineCheckEnv, []⟩)
     (eval_globalExec_pakeToApakeGRO_offlineCheck saltLen outLen keyLen kcLen κ [])
-    (eval_globalExec_fapake_gro_offlineCheck_le_of_isBounded outLen keyLen S hS [])
+    ((Game.coe_succProbability_ennreal _).symm.trans_le (ENNReal.coe_le_coe.mpr
+      (eval_globalExec_fapake_gro_offlineCheck_le_of_isBounded outLen keyLen S hS [])))
     ((globalOffline_withinCalls (GSpec := netSpec (List Bool) (List Bool))
       PAKEtoAPAKEHashQuery.encode (fun _ => id) κ).mono hq) hε
 
@@ -866,10 +869,10 @@ variable (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
 holding even for arbitrary unstamped simulators on `GOROSpec outBits`. -/
 theorem eval_globalExec_fapake_goro_offlineCheck_le_of_isBounded {κ qS : ℕ}
     (hS : (S κ {0}).IsBounded qS) (z : List Bool) :
-    (GlobalExec (goroSetup outBits) (fapakeUniform keyLen).toGlobalProtocol S {0}
-        (goroOfflineCheckEnv outBits) κ z).eval true ≤
-      (pakeToApakeGlobalOfflineIdealBound qS κ outBits : ℝ≥0∞) := by
-  rw [← coe_globalOfflineIdealBound]
+    Game.succProbability (GlobalExec (goroSetup outBits) (fapakeUniform keyLen).toGlobalProtocol
+        S {0} (goroOfflineCheckEnv outBits) κ z).eval ≤
+      pakeToApakeGlobalOfflineIdealBound qS κ outBits := by
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ← coe_globalOfflineIdealBound]
   have h := eval_globalExec_fapake_goro_offlineCheck_le outBits keyLen
     (fun _ _ => S κ {0}) (pS := Polynomial.C qS)
     (fun _ _ => by simpa only [Polynomial.eval_C] using hS) κ z
@@ -1035,9 +1038,11 @@ theorem stolenVerifierGuessSim_isBounded (keyLen : ℕ → ℕ) (κ : ℕ) {qS :
 `min qS (2 ^ κ) / 2 ^ κ` (and `1` whenever `2 ^ κ ≤ qS`; paired with
 `stolenVerifierGuessSim_isBounded` for `qS ≥ 1`, and matching `0` at `qS = 0`). -/
 theorem eval_exec_fapake_stolenVerifierGuessSim (keyLen : ℕ → ℕ) (κ qS : ℕ) (z : List Bool) :
-    (exec (fapakeUniform keyLen).toProtocol (stolenVerifierGuessSim keyLen κ qS) {1}
-        (stolenVerifierImpersonateEnv keyLen) κ z).eval true =
-      ((min qS (2 ^ κ) : ℕ) : ℝ≥0∞) / 2 ^ κ := by
+    Game.succProbability (exec (fapakeUniform keyLen).toProtocol
+        (stolenVerifierGuessSim keyLen κ qS) {1} (stolenVerifierImpersonateEnv keyLen) κ z).eval =
+      ((min qS (2 ^ κ) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
+  rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal,
+    ENNReal.coe_div (by positivity), ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat]
   let cs := (List.range (min qS (2 ^ κ))).map (BitString.binaryWord κ)
   let M := execMachine (fapakeUniform keyLen).toProtocol (stolenVerifierGuessSim keyLen κ qS) κ {1}
   let mkM (f : Option (List Bool)) (sF : APAKEState (List Bool)) : M.State := (f, sF)
@@ -1167,10 +1172,12 @@ theorem exists_sim_gro_offlineCheck_zero_eval_eq (outLen keyLen : ℕ → ℕ) (
         (netSpec (List Bool) (List Bool)),
       (∀ κ' C', (S κ' C').IsBounded 0) ∧
       ∀ z : List Bool,
-        (GlobalExec (gRO outLen) (fapakeUniform keyLen).toGlobalProtocol S {0}
-            groOfflineCheckEnv κ z).eval true = (1 : ℝ≥0∞) / 2 ^ outLen κ := by
+        Game.succProbability (GlobalExec (gRO outLen) (fapakeUniform keyLen).toGlobalProtocol S
+            {0} groOfflineCheckEnv κ z).eval = (1 : ℝ≥0) / (2 : ℝ≥0) ^ outLen κ := by
   refine ⟨fun _ _ => zeroCallGlobalSim (outLen κ),
     fun _ _ => ⟨.pure _ 0, fun _ _ => .pure _ 0⟩, fun z => ?_⟩
+  rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal,
+    ENNReal.coe_div (by positivity), ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
   refine eval_globalExec_zeroCallSim (gRO outLen) keyLen PAKEtoAPAKEHashQuery.encode
     (fun _ => id) (outLen κ) κ z ([] : List (List Bool × List Bool)) rfl fun q => ?_
   uc_norm! [closeEval_gRO_handle, memoize, List.lookup_nil]
@@ -1191,13 +1198,15 @@ theorem exists_scopedSim_goro_offlineCheck_zero_eval_eq (outBits : ℕ) (keyLen 
         (RoutedNetR (APAKEOutput (List Bool)) APAKEBackR) (ObsReply Unit (GOROVal outBits)),
       (∀ κ' C', (S κ' C').IsBounded 0) ∧
       ∀ z : List Bool,
-        (GlobalExec (goroSetup outBits) (fapakeUniform keyLen).toGlobalProtocol
-            (routeAccess S) {0} (goroOfflineCheckEnv outBits) κ z).eval true =
-          (1 : ℝ≥0∞) / 2 ^ outBits := by
+        Game.succProbability (GlobalExec (goroSetup outBits)
+            (fapakeUniform keyLen).toGlobalProtocol (routeAccess S) {0}
+            (goroOfflineCheckEnv outBits) κ z).eval = (1 : ℝ≥0) / (2 : ℝ≥0) ^ outBits := by
   let S : ScopedAdv (Set.univ : Set (Position Unit 2)) Position.party
       GlobalRQ GlobalRR IdealRQ IdealRR (ObsReply Unit (GOROVal outBits)) :=
     fun _ _ => zeroCallGlobalSim outBits
   refine ⟨S, fun _ _ => ⟨.pure _ 0, fun _ _ => .pure _ 0⟩, fun z => ?_⟩
+  rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal,
+    ENNReal.coe_div (by positivity), ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
   have hroute : routeAccess S κ {0} = zeroCallGlobalSim (GSpec := GOROSpec outBits) outBits :=
     congrArg (Machine.mk _ _) (funext fun _ => funext fun _ => ProbOracleComp.simulate_pure _ _)
   have henv : goroOfflineCheckEnv outBits = globalOfflineCheckEnv (GSpec := GOROSpec outBits)
@@ -1242,17 +1251,17 @@ private example :
           (APAKEBackQ (List Bool)) APAKEBackR LocalRQ LocalRR {1} (fun _ => 7))
         (pakeToApakeLocalProtocol id id id id) (fapakeUniform id).toProtocol
         (fun _ q => q) (fun _ _ => 1 / 2) ∧
-    (exec (fapakeUniform id).toProtocol (stolenVerifierGuessSim id 4 3) {1}
-        (stolenVerifierImpersonateEnv id) 4 []).eval true = 3 / 16 ∧
-    (exec (fapakeUniform id).toProtocol (stolenVerifierGuessSim id 2 4) {1}
-        (stolenVerifierImpersonateEnv id) 2 []).eval true = 1 := by
+    Game.succProbability (exec (fapakeUniform id).toProtocol (stolenVerifierGuessSim id 4 3) {1}
+        (stolenVerifierImpersonateEnv id) 4 []).eval = 3 / 16 ∧
+    Game.succProbability (exec (fapakeUniform id).toProtocol (stolenVerifierGuessSim id 2 4) {1}
+        (stolenVerifierImpersonateEnv id) 2 []).eval = 1 := by
   refine ⟨by norm_num [pakeToApakeLocalDummyError, Nat.choose],
     not_concreteEmulates_fixedC_pakeToApakeLocal_fapake id id id id (fun _ => 1) (fun _ => 7)
       (fun _ => le_rfl) (κ := 10) (qZ := 9) le_rfl
       (lt_tsub_iff_right.mpr (by norm_num [pakeToApakeStolenVerifierIdealBound])),
-    by simpa [show (2 : ℝ≥0∞) ^ 4 = 16 by norm_num] using
+    by simpa [show (2 : ℝ≥0) ^ 4 = 16 by norm_num] using
       eval_exec_fapake_stolenVerifierGuessSim id 4 3 [],
-    by simpa [show (2 : ℝ≥0∞) ^ 2 = 4 by norm_num, ENNReal.div_self] using
+    by simpa [show (2 : ℝ≥0) ^ 2 = 4 by norm_num] using
       eval_exec_fapake_stolenVerifierGuessSim id 2 4 []⟩
 
 /-- Global-RO digest-width boundary: `outBits = 0` and `outLen = 0` admit `0`-call simulators
@@ -1262,13 +1271,13 @@ private example :
     (∃ S : ScopedAdv (Set.univ : Set (Position Unit 2)) Position.party
         GlobalRQ GlobalRR IdealRQ IdealRR (ObsReply Unit (GOROVal 0)),
       (∀ k C, (S k C).IsBounded 0) ∧
-      (GlobalExec (goroSetup 0) (fapakeUniform id).toGlobalProtocol
-        (routeAccess S) {0} (goroOfflineCheckEnv 0) 10 []).eval true = 1) ∧
+      Game.succProbability (GlobalExec (goroSetup 0) (fapakeUniform id).toGlobalProtocol
+        (routeAccess S) {0} (goroOfflineCheckEnv 0) 10 []).eval = 1) ∧
     (∃ S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
         (APAKEBackQ (List Bool)) APAKEBackR GlobalRQ GlobalRR (netSpec (List Bool) (List Bool)),
       (∀ k C, (S k C).IsBounded 0) ∧
-      (GlobalExec (gRO (fun _ => 0)) (fapakeUniform id).toGlobalProtocol S {0}
-        groOfflineCheckEnv 10 []).eval true = 1) ∧
+      Game.succProbability (GlobalExec (gRO (fun _ => 0)) (fapakeUniform id).toGlobalProtocol S {0}
+        groOfflineCheckEnv 10 []).eval = 1) ∧
     ¬ AuthEmulatesWithin (goroSetup 1) Position.party
         (pakeToApakeGOROProtocol 1 false id id id) (fapakeUniform id).toGlobalProtocol
         0 (fun _ _ _ => 1 / 4) := by
