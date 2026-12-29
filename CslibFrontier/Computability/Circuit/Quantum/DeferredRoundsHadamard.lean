@@ -38,7 +38,6 @@ General uniform quantum-circuit compilation utilities in `Cslib.Quantum`:
 
 ## Main definitions
 
-* `Cslib.Quantum.stripOracleQueries`: drops `.query` instructions from an `OracleCircuit`.
 * `Cslib.Quantum.lowerOracleGates`, `Cslib.Quantum.lowerOracleOutOff`: `{H, NOT, CNOT, Toffoli}`
   gate list and output wire offset lowering an `OracleCircuitDescription` against the zero oracle.
 
@@ -287,87 +286,11 @@ theorem exists_deferredRoundsPostCircuit_hadamard_eval {σ : Type} {enc : σ ↪
 
 /-! ### 2. Zero-Oracle Lowering and Dyadic `ProbComp` Bridge -/
 
-/-- Drop all `.query` instructions from an `OracleCircuit`, retaining its phase-gate sequence. -/
-@[expose] def stripOracleQueries (instrs : OracleCircuit) : List PhaseGateCode :=
-  instrs.flatMap fun g => match g with
-    | .gate c => [c]
-    | .query => []
-
-/-- Stripping queries preserves gate well-formedness. -/
-theorem wellFormed_stripOracleQueries {a b m : ℕ} {instrs : OracleCircuit}
-    (hwf : ∀ g ∈ instrs, g.WellFormed a b m) :
-    ∀ c ∈ stripOracleQueries instrs, c.WellFormed m := by
-  intro c hc
-  obtain ⟨g, hg, hcg⟩ := List.mem_flatMap.mp hc
-  cases g with
-  | query => simp at hcg
-  | gate c' =>
-    obtain rfl : c = c' := List.mem_singleton.mp hcg
-    exact hwf (.gate c) hg
-
-/-- Against the all-zero XOR oracle, every `.query` gate acts as the identity, so
-`OracleCircuit.toCircuit` agrees pointwise with `Circuit.ofPhaseCodes ∘ stripOracleQueries`. -/
-theorem eval_toCircuit_zero_oracle {a b m : ℕ} (instrs : OracleCircuit) (ψ : Qubits m) :
-    Circuit.eval (OracleCircuit.toCircuit m (fun (_ : Fin a → Bool) (_ : Fin b) => false) instrs)
-        ψ =
-      Circuit.eval (Circuit.ofPhaseCodes m (stripOracleQueries instrs)) ψ := by
-  induction instrs generalizing ψ with
-  | nil => rfl
-  | cons g rest ih =>
-    cases g with
-    | gate c =>
-      simp only [OracleCircuit.toCircuit, stripOracleQueries, List.flatMap_cons,
-        List.singleton_append, Circuit.ofPhaseCodes, List.filterMap_cons,
-        OracleGateCode.toPlacedGate?]
-      cases c.toPlacedGate? m with
-      | none => exact ih ψ
-      | some pg =>
-        simp only [Circuit.eval_cons]
-        exact ih (pg.eval ψ)
-    | query =>
-      simp only [OracleCircuit.toCircuit, stripOracleQueries, List.flatMap_cons, List.nil_append,
-        List.filterMap_cons, OracleGateCode.toPlacedGate?]
-      split_ifs with h
-      · simp only [Circuit.eval_cons]
-        have hid : (xorQuery (fun (_ : Fin a → Bool) (_ : Fin b) => false)
-            (Fin.castLEEmb h)).eval ψ = ψ := by
-          ext z
-          obtain ⟨⟨x, y, w⟩, rfl⟩ := (queryRegisters (Fin.castLEEmb h)).symm.surjective z
-          have h0 : y + (fun _ : Fin b => false) = y := funext fun _ => Bool.xor_false _
-          simpa only [h0] using xorQuery_eval_apply (fun (_ : Fin a → Bool) (_ : Fin b) => false)
-            (Fin.castLEEmb h) ψ x y w
-        rw [hid]
-        exact ih ψ
-      · exact ih ψ
-
-/-- Polynomial-time certificate for `stripOracleQueries`. -/
-theorem computableInPolyTime_stripOracleQueries {γ : Type} {enc : γ ↪ List Bool}
-    {instrs : γ → OracleCircuit}
-    (h : ComputableInPolyTime instrs enc (encList encOracleGateCode)) :
-    ComputableInPolyTime (fun x => stripOracleQueries (instrs x)) enc
-      (encList encPhaseGateCode) := by
-  let optOf : OracleGateCode → Option PhaseGateCode := fun g => match g with
-    | .gate c => some c
-    | .query => none
-  have hopt : ComputableInPolyTime optOf encOracleGateCode (encSilentOption encPhaseGateCode) :=
-    ComputableInPolyTime.of_eq fun g => by cases g <;> rfl
-  have hstep : ComputableInPolyTime (fun p : γ × OracleGateCode => match p.2 with
-      | .gate c => [c]
-      | .query => []) (encProd enc encOracleGateCode) (encList encPhaseGateCode) := by
-    have hsome : ComputableInPolyTime
-        (fun p : (γ × OracleGateCode) × PhaseGateCode => [p.2])
-        (encProd (encProd enc encOracleGateCode) encPhaseGateCode) (encList encPhaseGateCode) :=
-      ((cons encPhaseGateCode).comp ((snd (encProd enc encOracleGateCode) encPhaseGateCode).prod
-        (const []))).of_enc_eq fun _ => rfl
-    refine (optionElimWithInput (body := fun _ c => [c]) (hopt.comp (snd enc encOracleGateCode))
-      (const []) hsome).of_enc_eq fun p => ?_
-    rcases p with ⟨_, _ | _⟩ <;> rfl
-  exact flatMapWithInput h hstep
-
 /-- Lower an `OracleCircuitDescription` against the all-zero XOR oracle to `{H, NOT, CNOT, Toffoli}`
 on `d.width + 1` qubits (using an empty circuit when `d.outputWidth = 0`). -/
 @[expose] def lowerOracleGates (d : OracleCircuitDescription) : List GateCode :=
-  if 0 < d.outputWidth then PhaseGateCode.toRealCodes d.width (stripOracleQueries d.instructions)
+  if 0 < d.outputWidth then
+    PhaseGateCode.toRealCodes d.width (OracleCircuit.stripOracleQueries d.instructions)
   else []
 
 /-- Output qubit wire index of `lowerOracleGates d` on `d.width + 1` qubits (`0` when
@@ -387,7 +310,8 @@ theorem wellFormed_lowerOracleGates {s : OracleInputSize} {d : OracleCircuitDesc
     ∀ g ∈ lowerOracleGates d, g.WellFormed (d.width + 1) := by
   unfold lowerOracleGates
   split_ifs
-  · exact PhaseGateCode.wellFormed_toRealCodes (wellFormed_stripOracleQueries hd.instructions)
+  · exact PhaseGateCode.wellFormed_toRealCodes
+      (OracleCircuit.wellFormed_stripOracleQueries hd.instructions)
   · intro _ hg
     exact (List.not_mem_nil hg).elim
 
@@ -415,7 +339,7 @@ theorem computableInPolyTime_lowerOracle_pair (F : UniformOracleCircuitFamily) :
   exact ⟨unary_add' hw (const 1),
     ite_decide (unary_lt' (const 0) ho)
       (PhaseGateCode.computableInPolyTime_toRealCodes hw
-        (computableInPolyTime_stripOracleQueries hi)) (const []),
+        (OracleCircuit.computableInPolyTime_stripOracleQueries hi)) (const []),
     ite_decide (unary_lt' (const 0) ho) (const 0) hw⟩
 
 private theorem measureProb_lowerOracle_eq (F : UniformOracleCircuitFamily) (κ : ℕ)
@@ -448,11 +372,13 @@ private theorem measureProb_lowerOracle_eq (F : UniformOracleCircuitFamily) (κ 
         List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_ofFn, hout, ↓reduceDIte,
         Option.getD_some]
       exact Iff.of_eq (congrArg (fun i => y i = true) (Fin.ext rfl))
-    rw [hfilt, List.ofFn_const, inputState_append_replicate_false, eval_toCircuit_zero_oracle,
-      ← Circuit.run, show lowerOracleGates d =
-        PhaseGateCode.toRealCodes d.width (stripOracleQueries d.instructions) from ite_eq_left hout,
-      ← PhaseGateCode.measureProb_run_toRealCodes (wellFormed_stripOracleQueries hd.instructions)
-        hle (accepting d.width)]
+    rw [hfilt, List.ofFn_const, inputState_append_replicate_false,
+      OracleCircuit.eval_toCircuit_zero_oracle, ← Circuit.run,
+      show lowerOracleGates d =
+        PhaseGateCode.toRealCodes d.width (OracleCircuit.stripOracleQueries d.instructions) from
+          ite_eq_left hout,
+      ← PhaseGateCode.measureProb_run_toRealCodes
+        (OracleCircuit.wellFormed_stripOracleQueries hd.instructions) hle (accepting d.width)]
     congr 1
     ext z
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_accepting hpos, Fin.init,
