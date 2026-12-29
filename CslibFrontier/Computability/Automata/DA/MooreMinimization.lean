@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Automata.DA.Basic
 public import Cslib.Computability.Automata.DA.Reachable
+public import CslibFrontier.Algorithms.Reachability.WorklistBFS
 public import CslibFrontier.Foundations.Data.List.Sort
 public import Mathlib.Data.FinEnum
 public import Mathlib.Data.List.Lex
+public import Mathlib.Logic.Function.Basic
 
 /-!
 # Computable Moore Partition Refinement and Shortest Distinguishing Words
@@ -25,11 +27,12 @@ automata (`Cslib.Automata.DA.FinAcc`) over finite alphabets
 Every public definition and typeclass instance is completely computable (zero `noncomputable`
 declarations) and runs without any semantic equivalence oracle:
 
-1. **Numbering-independent partitions.** `Refines`, `SamePartition`, `partitionBlocks`, and
-   `blockCount` compare state colorings modulo block renumbering.
+1. **Numbering-independent partitions.** `Function.FactorsThrough`, `SamePartition`,
+   `partitionBlocks`, and `blockCount` compare state colorings modulo block renumbering.
 2. **Computable BFS reachability.** Requiring only `[Fintype State] [DecidableEq State]` and
-   `[FinEnum α]` (without needing `[FinEnum State]`), `reachableList` and `reachableFinDA` prune
-   unreachable states into an accessible DFA on `Fin M.reachableList.length`.
+   `[FinEnum α]` (without needing `[FinEnum State]`), `reachableList` and `reachableFinDA`
+   instantiate `Cslib.Reachability.worklistBFS` to prune unreachable states into an accessible DFA
+   on `Fin M.reachableList.length`.
 3. **Materialized `Vector`-backed Moore refinement.** `initPartitionVec` and `refinePartitionVec`
    sort successor-block signatures lexicographically into contiguous block indices stored in
    `Vector ℕ n`, proving `k`-equivalence (`mooreRoundVec_eq_iff`) and `n - b` / `n - 2`
@@ -46,26 +49,27 @@ or the Section 3 average-case analysis.
 
 ## Main definitions
 
-* `Refines`, `SamePartition`, `partitionBlocks`, `blockCount`: numbering-independent partition
-  refinement, equality, block-set view, and block count on a finite type.
+* `SamePartition`, `partitionBlocks`, `blockCount`: numbering-independent partition equality,
+  block-set view, and block count on a finite type (using Mathlib's `Function.FactorsThrough` for
+  partition refinement).
 * `idxOfSortVec`: materialized `Vector ℕ n` canonical ascending value numbering via
   `List.insertSortedUnique`.
-* `reachableList`, `reachableIndex`, `reachableFinDA`: computable BFS reachable-state enumeration
-  and accessible indexed DFA on `Fin M.reachableList.length`.
+* `reachableList`, `reachableIndex`, `reachableFinDA`: computable `Cslib.Reachability.worklistBFS`
+  reachable-state enumeration and accessible indexed DFA on `Fin M.reachableList.length`.
 * `initPartitionVec`, `mooreSignatureVec`, `refinePartitionVec`, `mooreRoundVec`: materialized
   `Vector ℕ n` Moore partition-refinement operators via sorted successor-block signatures.
 * `mooreTraceLoop`, `mooreTrace`, `mooreFinalVec`, `mooreRounds`, `mooreInitialBlocks`,
   `mooreStrictRefinements`, `mooreFinalPartition`: early-terminating refinement trace and
   stabilized partition without a semantic equivalence oracle.
-* `Distinguishes`, `distinguishingWordOfTrace`, `distinguishingWord`: distinguishability predicate
-  and shortest distinguishing-word extractor from the refinement trace.
+* `Distinguishes`, `distinguishingWord`: distinguishability predicate and shortest
+  distinguishing-word extractor from the canonical refinement trace.
 
 ## Main results
 
 * `samePartition_iff_partitionBlocks_eq`, `card_partitionBlocks_eq_blockCount`,
-  `blockCount_lt_of_refines_not_samePartition`, `samePartition_iff_blockCount_eq_of_refines`:
-  numbering-independent partition equivalence and strict block-count growth under strict
-  refinement.
+  `blockCount_lt_of_factorsThrough_not_samePartition`,
+  `samePartition_iff_blockCount_eq_of_factorsThrough`: numbering-independent partition equivalence
+  and strict block-count growth under strict refinement.
 * `idxOfSortVec_eq_iff`, `image_idxOfSortVec`, `blockCount_idxOfSortVec`: equality
   characterization, contiguous `0, ..., card - 1` range, and block count of `idxOfSortVec`.
 * `mem_reachableList_iff_mem_reachable`, `language_reachableFinDA`, `reachable_reachableFinDA`:
@@ -98,10 +102,6 @@ open Cslib Cslib.Automata Cslib.Automata.Acceptor
 section Partitions
 
 variable {R : Type*}
-
-/-- Partition `π'` refines partition `π` when equal `π'`-labels force equal `π`-labels. -/
-@[expose] def Refines (π' π : R → ℕ) : Prop :=
-  ∀ p q : R, π' p = π' q → π p = π q
 
 /-- Two state-coloring maps induce the same partition iff they identify the same pairs of
 states (independent of block numbering). -/
@@ -260,32 +260,27 @@ theorem blockCount_le_card [Fintype R] (π : R → ℕ) : blockCount π ≤ Fint
 
 scoped grind_pattern blockCount_le_card => blockCount π
 
-private theorem extend_apply_of_refines {π' π : R → ℕ} (h : Refines π' π) (r : R) :
-    Function.extend π' π (fun _ => 0) (π' r) = π r := by
-  classical
-  have hex : ∃ r' : R, π' r' = π' r := ⟨r, rfl⟩
-  simp only [Function.extend_def, hex, ↓reduceDIte]
-  exact h _ r (Classical.choose_spec hex)
-
-/-- A refining partition has at least as many blocks as the coarser partition. -/
-theorem blockCount_le_of_refines [Fintype R] {π' π : R → ℕ} (h : Refines π' π) :
+/-- A refining partition (`π.FactorsThrough π'`) has at least as many blocks as the coarser
+partition `π`. -/
+theorem blockCount_le_of_factorsThrough [Fintype R] {π π' : R → ℕ} (h : π.FactorsThrough π') :
     blockCount π ≤ blockCount π' := by
   let g := Function.extend π' π (fun _ => 0)
   have hsub : Finset.univ.image π ⊆ (Finset.univ.image π').image g := by
     intro x hx
     obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hx
     exact Finset.mem_image.mpr
-      ⟨π' r, Finset.mem_image_of_mem π' (Finset.mem_univ r), extend_apply_of_refines h r⟩
+      ⟨π' r, Finset.mem_image_of_mem π' (Finset.mem_univ r), h.extend_apply (fun _ => 0) r⟩
   exact (Finset.card_le_card hsub).trans Finset.card_image_le
 
-/-- A strictly finer partition has strictly more blocks. -/
-theorem blockCount_lt_of_refines_not_samePartition [Fintype R] {π' π : R → ℕ}
-    (href : Refines π' π) (hne : ¬ SamePartition π' π) :
+/-- A strictly finer partition (`π.FactorsThrough π'` and `¬ SamePartition π π'`) has strictly more
+blocks. -/
+theorem blockCount_lt_of_factorsThrough_not_samePartition [Fintype R] {π π' : R → ℕ}
+    (h : π.FactorsThrough π') (hne : ¬ SamePartition π π') :
     blockCount π < blockCount π' := by
   have hexPair : ∃ p q : R, π p = π q ∧ π' p ≠ π' q := by
     by_contra hall
     push Not at hall
-    exact hne fun p q => ⟨href p q, fun hpq => hall p q hpq⟩
+    exact hne fun p q => ⟨fun hpq => hall p q hpq, fun hpq' => h hpq'⟩
   obtain ⟨p, q, hpq, hne'⟩ := hexPair
   let g := Function.extend π' π (fun _ => 0)
   have hsub : Finset.univ.image π ⊆ ((Finset.univ.image π').erase (π' q)).image g := by
@@ -294,27 +289,27 @@ theorem blockCount_lt_of_refines_not_samePartition [Fintype R] {π' π : R → �
     by_cases hrq : π' r = π' q
     · refine Finset.mem_image.mpr ⟨π' p,
         Finset.mem_erase.mpr ⟨hne', Finset.mem_image_of_mem π' (Finset.mem_univ p)⟩, ?_⟩
-      exact (extend_apply_of_refines href p).trans (hpq.trans (href r q hrq).symm)
+      exact (h.extend_apply (fun _ => 0) p).trans (hpq.trans (h hrq).symm)
     · refine Finset.mem_image.mpr ⟨π' r,
         Finset.mem_erase.mpr ⟨hrq, Finset.mem_image_of_mem π' (Finset.mem_univ r)⟩, ?_⟩
-      exact extend_apply_of_refines href r
+      exact h.extend_apply (fun _ => 0) r
   calc blockCount π
     _ ≤ (((Finset.univ.image π').erase (π' q)).image g).card := Finset.card_le_card hsub
     _ ≤ ((Finset.univ.image π').erase (π' q)).card := Finset.card_image_le
     _ < (Finset.univ.image π').card :=
       Finset.card_erase_lt_of_mem (Finset.mem_image_of_mem π' (Finset.mem_univ q))
 
-/-- Under refinement, two partitions coincide (independent of numbering) iff they have the same
-number of blocks. -/
-theorem samePartition_iff_blockCount_eq_of_refines [Fintype R] {π' π : R → ℕ}
-    (href : Refines π' π) : SamePartition π' π ↔ blockCount π = blockCount π' := by
+/-- When `π.FactorsThrough π'`, the two partitions coincide (independent of numbering) iff they
+have the same number of blocks. -/
+theorem samePartition_iff_blockCount_eq_of_factorsThrough [Fintype R] {π π' : R → ℕ}
+    (h : π.FactorsThrough π') : SamePartition π π' ↔ blockCount π = blockCount π' := by
   constructor
   · intro hsame
-    exact le_antisymm (blockCount_le_of_refines href)
-      (blockCount_le_of_refines fun p q hpq => (hsame p q).mpr hpq)
+    exact le_antisymm (blockCount_le_of_factorsThrough h)
+      (blockCount_le_of_factorsThrough fun _ _ hpq => (hsame _ _).mp hpq)
   · intro hcard
     by_contra hne
-    exact (blockCount_lt_of_refines_not_samePartition href hne).ne hcard
+    exact (blockCount_lt_of_factorsThrough_not_samePartition h hne).ne hcard
 
 end Partitions
 
@@ -322,125 +317,29 @@ end Partitions
 
 section Reachable
 
-variable {State α : Type*} [DecidableEq State]
-
-/-- One breadth-first expansion step appending unseen one-letter successors without duplicates. -/
-@[expose] def reachStepList (alpha : List α) (tr : State → α → State) (xs : List State) :
-    List State :=
-  let nexts := (xs.flatMap fun q => alpha.map (tr q)).dedup
-  xs ++ nexts.filter (· ∉ xs)
-
-/-- Early-terminating breadth-first reachability loop halting once a step adds no new states. -/
-@[expose] def reachLoop (alpha : List α) (tr : State → α → State) :
-    ℕ → List State → List State
-  | 0, xs => xs
-  | fuel + 1, xs =>
-    let ys := reachStepList alpha tr xs
-    if ys.length = xs.length then xs else reachLoop alpha tr fuel ys
-
-private theorem prefix_reachStepList (alpha : List α) (tr : State → α → State) (xs : List State) :
-    xs <+: reachStepList alpha tr xs :=
-  List.prefix_append xs _
-
-private theorem nodup_reachStepList (alpha : List α) (tr : State → α → State) {xs : List State}
-    (hxs : xs.Nodup) : (reachStepList alpha tr xs).Nodup := by
-  refine List.nodup_append.mpr ⟨hxs, (List.nodup_dedup _).filter _, fun x hx y hy hxy => ?_⟩
-  subst hxy
-  exact of_decide_eq_true (List.mem_filter.mp hy).2 hx
-
-private theorem closed_of_length_reachStepList_eq (alpha : List α) (tr : State → α → State)
-    {xs : List State} (hlen : (reachStepList alpha tr xs).length = xs.length) :
-    ∀ p ∈ xs, ∀ a ∈ alpha, tr p a ∈ xs := by
-  intro p hp a ha
-  have hnil : ((xs.flatMap fun q => alpha.map (tr q)).dedup.filter (· ∉ xs)) = [] := by
-    have hlen' : xs.length +
-        ((xs.flatMap fun q => alpha.map (tr q)).dedup.filter (· ∉ xs)).length = xs.length := by
-      simpa only [reachStepList, List.length_append] using hlen
-    exact List.eq_nil_of_length_eq_zero (by omega)
-  by_contra hnot
-  have hmem : tr p a ∈ (xs.flatMap fun q => alpha.map (tr q)).dedup := by
-    rw [List.mem_dedup, List.mem_flatMap]
-    exact ⟨p, hp, List.mem_map.mpr ⟨a, ha, rfl⟩⟩
-  have hfilt : tr p a ∈ (xs.flatMap fun q => alpha.map (tr q)).dedup.filter (· ∉ xs) :=
-    List.mem_filter.mpr ⟨hmem, decide_eq_true hnot⟩
-  rw [hnil] at hfilt
-  exact List.not_mem_nil hfilt
-
-private theorem prefix_reachLoop (alpha : List α) (tr : State → α → State) (fuel : ℕ)
-    (xs : List State) : xs <+: reachLoop alpha tr fuel xs := by
-  induction fuel generalizing xs with
-  | zero => exact List.prefix_refl xs
-  | succ fuel ih =>
-    simp only [reachLoop]
-    split_ifs
-    · exact List.prefix_refl xs
-    · exact (prefix_reachStepList alpha tr xs).trans (ih _)
-
-private theorem nodup_reachLoop (alpha : List α) (tr : State → α → State) (fuel : ℕ)
-    {xs : List State} (hxs : xs.Nodup) : (reachLoop alpha tr fuel xs).Nodup := by
-  induction fuel generalizing xs with
-  | zero => exact hxs
-  | succ fuel ih =>
-    simp only [reachLoop]
-    split_ifs
-    · exact hxs
-    · exact ih (nodup_reachStepList alpha tr hxs)
-
-private theorem reachLoop_sound (M : DA.FinAcc State α) (alpha : List α) (fuel : ℕ)
-    {xs : List State} (hxs : ∀ q ∈ xs, ∃ w : List α, M.mtr M.start w = q) :
-    ∀ q ∈ reachLoop alpha M.tr fuel xs, ∃ w : List α, M.mtr M.start w = q := by
-  induction fuel generalizing xs with
-  | zero => exact hxs
-  | succ fuel ih =>
-    simp only [reachLoop]
-    split_ifs
-    · exact hxs
-    · refine ih fun q hq => ?_
-      rcases List.mem_append.mp hq with hq | hq
-      · exact hxs q hq
-      · obtain ⟨p, hp, hpa⟩ := List.mem_flatMap.mp (List.mem_dedup.mp (List.mem_filter.mp hq).1)
-        obtain ⟨a, -, rfl⟩ := List.mem_map.mp hpa
-        obtain ⟨w, rfl⟩ := hxs p hp
-        exact ⟨w ++ [a], FLTS.mtr_concat_eq⟩
-
-private theorem reachLoop_closed [Fintype State] (alpha : List α) (tr : State → α → State)
-    (fuel : ℕ) {xs : List State} (hxs : xs.Nodup)
-    (hfuel : Fintype.card State ≤ xs.length + fuel) :
-    ∀ p ∈ reachLoop alpha tr fuel xs, ∀ a ∈ alpha, tr p a ∈ reachLoop alpha tr fuel xs := by
-  induction fuel generalizing xs with
-  | zero =>
-    intro p _ a _
-    have hcard : xs.toFinset.card = Fintype.card State := by
-      refine le_antisymm (Finset.card_le_univ _) ?_
-      rw [List.toFinset_card_of_nodup hxs]
-      omega
-    exact List.mem_toFinset.mp (Finset.eq_univ_of_card xs.toFinset hcard ▸ Finset.mem_univ (tr p a))
-  | succ fuel ih =>
-    simp only [reachLoop]
-    split_ifs with hlen
-    · exact closed_of_length_reachStepList_eq alpha tr hlen
-    · have hle := (prefix_reachStepList alpha tr xs).length_le
-      exact ih (nodup_reachStepList alpha tr hxs) (by omega)
-
-variable [Fintype State] [FinEnum α]
+variable {State α : Type*} [Fintype State] [DecidableEq State] [FinEnum α]
 
 /-- Computable duplicate-free list of all states reachable from `M.start`, starting at index `0`
-with `M.start`. Requires only `[Fintype State] [DecidableEq State] [FinEnum α]`. -/
+with `M.start`, computed via `Cslib.Reachability.worklistBFS`. Requires only
+`[Fintype State] [DecidableEq State] [FinEnum α]`. -/
 @[expose] def reachableList (M : DA.FinAcc State α) : List State :=
-  reachLoop (FinEnum.toList α) M.tr (Fintype.card State) [M.start]
+  Cslib.Reachability.worklistBFS (fun q => (FinEnum.toList α).map (M.tr q))
+    (Fintype.card State) [M.start] [M.start]
 
 /-- `M.reachableList` has no duplicate states. -/
 theorem nodup_reachableList (M : DA.FinAcc State α) : M.reachableList.Nodup :=
-  nodup_reachLoop (FinEnum.toList α) M.tr (Fintype.card State) (List.nodup_singleton M.start)
+  Cslib.Reachability.nodup_worklistBFS (fun q => (FinEnum.toList α).map (M.tr q))
+    (Fintype.card State) [M.start] (List.nodup_singleton M.start)
 
 /-- The start state is the initial element of `M.reachableList`. -/
 theorem start_mem_reachableList (M : DA.FinAcc State α) : M.start ∈ M.reachableList :=
-  (prefix_reachLoop (FinEnum.toList α) M.tr (Fintype.card State) [M.start]).subset
-    (List.mem_singleton_self M.start)
+  Cslib.Reachability.subset_worklistBFS (fun q => (FinEnum.toList α).map (M.tr q))
+    (Fintype.card State) [M.start] [M.start] (List.mem_singleton_self M.start)
 
 /-- `M.reachableList` always contains at least `M.start`. -/
 theorem one_le_length_reachableList (M : DA.FinAcc State α) : 1 ≤ M.reachableList.length :=
-  (prefix_reachLoop (FinEnum.toList α) M.tr (Fintype.card State) [M.start]).length_le
+  (Cslib.Reachability.prefix_worklistBFS (fun q => (FinEnum.toList α).map (M.tr q))
+    (Fintype.card State) [M.start] [M.start]).length_le
 
 scoped grind_pattern one_le_length_reachableList => M.reachableList.length
 
@@ -456,16 +355,44 @@ scoped grind_pattern length_reachableList_le_card => M.reachableList.length
 @[simp, scoped grind =]
 theorem getElem_zero_reachableList (M : DA.FinAcc State α) :
     M.reachableList[0]'(M.one_le_length_reachableList) = M.start := by
-  obtain ⟨t, ht⟩ := prefix_reachLoop (FinEnum.toList α) M.tr (Fintype.card State) [M.start]
-  have hlen : 0 < M.reachableList.length := M.one_le_length_reachableList
+  obtain ⟨t, ht⟩ := Cslib.Reachability.prefix_worklistBFS
+    (fun q => (FinEnum.toList α).map (M.tr q)) (Fintype.card State) [M.start] [M.start]
   have hcons : M.reachableList = M.start :: t := ht.symm
   simp only [hcons, List.getElem_cons_zero]
 
+omit [Fintype State] [DecidableEq State] in
+private theorem reflTransGen_tr_iff_exists_mtr (M : DA.FinAcc State α) (s q : State) :
+    Relation.ReflTransGen (fun a b => b ∈ (FinEnum.toList α).map (M.tr a)) s q ↔
+      ∃ w : List α, M.mtr s w = q := by
+  constructor
+  · intro h
+    induction h with
+    | refl => exact ⟨[], rfl⟩
+    | tail _ hstep ih =>
+      obtain ⟨w, rfl⟩ := ih
+      obtain ⟨a, -, rfl⟩ := List.mem_map.mp hstep
+      exact ⟨w ++ [a], FLTS.mtr_concat_eq⟩
+  · rintro ⟨w, rfl⟩
+    induction w generalizing s with
+    | nil => exact Relation.ReflTransGen.refl
+    | cons a w ih =>
+      exact Relation.ReflTransGen.head
+        (List.mem_map.mpr ⟨a, FinEnum.mem_toList a, rfl⟩) (ih (M.tr s a))
+
+private theorem mem_reachableList_iff_exists_mtr (M : DA.FinAcc State α) (q : State) :
+    q ∈ M.reachableList ↔ ∃ w : List α, M.mtr M.start w = q := by
+  have hdedup : ([M.start] : List State).dedup = [M.start] :=
+    (List.nodup_singleton M.start).dedup
+  change q ∈ Cslib.Reachability.worklistBFS (fun s => (FinEnum.toList α).map (M.tr s))
+    (Fintype.card State) [M.start] [M.start] ↔ _
+  rw [← hdedup, Cslib.Reachability.mem_worklistBFS_iff _ [M.start] le_rfl]
+  simp only [List.mem_singleton, exists_eq_left, reflTransGen_tr_iff_exists_mtr]
+
 /-- `M.reachableList` is closed under single-letter transitions. -/
 theorem tr_mem_reachableList (M : DA.FinAcc State α) {q : State} (hq : q ∈ M.reachableList)
-    (a : α) : M.tr q a ∈ M.reachableList :=
-  reachLoop_closed (FinEnum.toList α) M.tr (Fintype.card State) (List.nodup_singleton M.start)
-    (by simp only [List.length_singleton]; omega) q hq a (FinEnum.mem_toList a)
+    (a : α) : M.tr q a ∈ M.reachableList := by
+  obtain ⟨w, rfl⟩ := (M.mem_reachableList_iff_exists_mtr q).mp hq
+  exact (M.mem_reachableList_iff_exists_mtr _).mpr ⟨w ++ [a], FLTS.mtr_concat_eq⟩
 
 /-- `M.reachableList` is closed under word transitions. -/
 theorem mtr_mem_reachableList (M : DA.FinAcc State α) {q : State} (hq : q ∈ M.reachableList)
@@ -476,13 +403,8 @@ theorem mtr_mem_reachableList (M : DA.FinAcc State α) {q : State} (hq : q ∈ M
 
 /-- `M.reachableList` enumerates exactly the states in CSLib's `M.toDA.reachable` set. -/
 theorem mem_reachableList_iff_mem_reachable {State : Type} [Fintype State] [DecidableEq State]
-    (M : DA.FinAcc State α) (q : State) : q ∈ M.reachableList ↔ q ∈ M.toDA.reachable := by
-  constructor
-  · intro hq
-    exact reachLoop_sound M (FinEnum.toList α) (Fintype.card State)
-      (fun s hs => ⟨[], (List.mem_singleton.mp hs).symm⟩) q hq
-  · rintro ⟨w, rfl⟩
-    exact M.mtr_mem_reachableList M.start_mem_reachableList w
+    (M : DA.FinAcc State α) (q : State) : q ∈ M.reachableList ↔ q ∈ M.toDA.reachable :=
+  M.mem_reachableList_iff_exists_mtr q
 
 /-- Index of a reachable state `q` inside `M.reachableList`. -/
 @[expose] def reachableIndex (M : DA.FinAcc State α) (q : State) (hq : q ∈ M.reachableList) :
@@ -545,8 +467,7 @@ theorem language_reachableFinDA (M : DA.FinAcc State α) :
 /-- Every state of `M.reachableFinDA` is reachable from its start state. -/
 theorem reachable_reachableFinDA (M : DA.FinAcc State α) (i : Fin M.reachableList.length) :
     ∃ w : List α, M.reachableFinDA.mtr M.reachableFinDA.start w = i := by
-  obtain ⟨w, hw⟩ := reachLoop_sound M (FinEnum.toList α) (Fintype.card State)
-    (fun s hs => ⟨[], (List.mem_singleton.mp hs).symm⟩) _ (List.getElem_mem i.isLt)
+  obtain ⟨w, hw⟩ := (M.mem_reachableList_iff_exists_mtr _).mp (List.getElem_mem i.isLt)
   refine ⟨w, Fin.ext ?_⟩
   have hget : M.reachableList[(M.reachableFinDA.mtr M.reachableFinDA.start w).val] =
       M.reachableList[i.val] := by
@@ -618,9 +539,10 @@ theorem refinePartitionVec_eq_iff (D : DA.FinAcc (Fin n) α) (v : Vector ℕ n) 
     List.map_inj_left]
   refine and_congr Iff.rfl ⟨fun h a => h a (FinEnum.mem_toList a), fun h a _ => h a⟩
 
-/-- `refinePartitionVec` always refines the previous partition vector. -/
-theorem refines_refinePartitionVec (D : DA.FinAcc (Fin n) α) (v : Vector ℕ n) :
-    Refines (D.refinePartitionVec v).get v.get :=
+/-- Every partition vector `v` factors through `D.refinePartitionVec v` (refinement never merges
+distinct blocks). -/
+theorem factorsThrough_refinePartitionVec (D : DA.FinAcc (Fin n) α) (v : Vector ℕ n) :
+    v.get.FactorsThrough (D.refinePartitionVec v).get :=
   fun i j h => ((D.refinePartitionVec_eq_iff v i j).mp h).1
 
 /-- Every round of `mooreRoundVec` uses contiguous block numbers `0, ..., blockCount - 1`. -/
@@ -738,13 +660,13 @@ theorem mooreRoundVec_stabilizes_at_sub (D : DA.FinAcc (Fin n) α)
   have hstep : ∀ j ≤ n - b,
       blockCount (D.mooreRoundVec j).get + 1 ≤ blockCount (D.mooreRoundVec (j + 1)).get := by
     intro j hj
-    have hne : ¬ SamePartition (D.mooreRoundVec (j + 1)).get (D.mooreRoundVec j).get := by
+    have hne : ¬ SamePartition (D.mooreRoundVec j).get (D.mooreRoundVec (j + 1)).get := by
       intro hsame
-      have h1 := D.samePartition_mooreRoundVec_of_le hsame.symm hj
-      have h2 := D.samePartition_mooreRoundVec_of_le hsame.symm (Nat.le_succ_of_le hj)
+      have h1 := D.samePartition_mooreRoundVec_of_le hsame hj
+      have h2 := D.samePartition_mooreRoundVec_of_le hsame (Nat.le_succ_of_le hj)
       exact hnot (h1.symm.trans h2)
-    exact blockCount_lt_of_refines_not_samePartition
-      (D.refines_refinePartitionVec (D.mooreRoundVec j)) hne
+    exact blockCount_lt_of_factorsThrough_not_samePartition
+      (D.factorsThrough_refinePartitionVec (D.mooreRoundVec j)) hne
   have hgrow : ∀ m ≤ n - b + 1, b + m ≤ blockCount (D.mooreRoundVec m).get := by
     intro m hm
     induction m with
@@ -853,12 +775,13 @@ private theorem mooreTraceLoop_spec (fuel k : ℕ)
   | succ fuel ih =>
     simp only [mooreTraceLoop]
     split_ifs with hcard
-    · have hsame := (samePartition_iff_blockCount_eq_of_refines
-        (D.refines_refinePartitionVec (D.mooreRoundVec k))).mpr hcard.symm
-      exact ⟨k, le_rfl, Nat.le_add_right k (fuel + 1), rfl, hstrict, hsame.symm⟩
+    · have hsame := (samePartition_iff_blockCount_eq_of_factorsThrough
+        (D.factorsThrough_refinePartitionVec (D.mooreRoundVec k))).mpr hcard.symm
+      exact ⟨k, le_rfl, Nat.le_add_right k (fuel + 1), rfl, hstrict, hsame⟩
     · have hlt : blockCount (D.mooreRoundVec k).get <
           blockCount (D.mooreRoundVec (k + 1)).get := by
-        have hle := blockCount_le_of_refines (D.refines_refinePartitionVec (D.mooreRoundVec k))
+        have hle := blockCount_le_of_factorsThrough
+          (D.factorsThrough_refinePartitionVec (D.mooreRoundVec k))
         change blockCount (D.mooreRoundVec k).get <
           blockCount (D.refinePartitionVec (D.mooreRoundVec k)).get
         omega
@@ -916,8 +839,8 @@ theorem mooreRounds_minimal {k : ℕ}
     D.mooreRounds ≤ k := by
   by_contra hlt
   have hstrict := D.mooreRounds_strict (Nat.lt_of_not_ge hlt)
-  have heq := (samePartition_iff_blockCount_eq_of_refines
-    (D.refines_refinePartitionVec (D.mooreRoundVec k))).mp hstab.symm
+  have heq := (samePartition_iff_blockCount_eq_of_factorsThrough
+    (D.factorsThrough_refinePartitionVec (D.mooreRoundVec k))).mp hstab
   exact hstrict.ne heq
 
 /-- `D.mooreFinalVec` uses contiguous block numbers `0, ..., blockCount - 1`. -/
@@ -1005,9 +928,8 @@ and the other does not. -/
 
 variable [FinEnum α]
 
-/-- Extract a shortest distinguishing word for states `i, j` from a reverse Moore partition trace
-by backtracking from the first split round. -/
-@[expose] def distinguishingWordOfTrace (D : DA.FinAcc (Fin n) α) :
+-- Internal backtracking helper over a canonical reverse Moore partition trace.
+private def distinguishingWordOfTrace (D : DA.FinAcc (Fin n) α) :
     List (Vector ℕ n) → Fin n → Fin n → Option (List α)
   | [], _, _ => none
   | [v₀], i, j => if v₀[i] = v₀[j] then none else some []
@@ -1048,7 +970,7 @@ private theorem distinguishingWordOfTrace_roundTrace_none_iff (D : DA.FinAcc (Fi
     split_ifs with hne
     · rw [ih]
       exact ⟨fun heq => absurd heq hne,
-        fun h => absurd ((D.refines_refinePartitionVec (D.mooreRoundVec k)) i j h) hne⟩
+        fun h => absurd ((D.factorsThrough_refinePartitionVec (D.mooreRoundVec k)) h) hne⟩
     · push Not at hne
       rw [mooreRoundVec, refinePartitionVec_eq_iff]
       cases hfind : (FinEnum.toList α).find?
@@ -1112,8 +1034,50 @@ variable [Fintype State] [DecidableEq State]
 iff the states are Myhill-Nerode equivalent. -/
 @[expose] def distinguishingWord (M : DA.FinAcc State α) [DecidablePred (· ∈ M.accept)]
     (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) : Option (List α) :=
-  M.reachableFinDA.distinguishingWordOfTrace M.reachableFinDA.mooreTrace
-    (M.reachableIndex p hp) (M.reachableIndex q hq)
+  let D := M.reachableFinDA
+  List.rec
+    (motive := fun _ =>
+      Fin M.reachableList.length → Fin M.reachableList.length → Option (List α))
+    (fun _ _ => none)
+    (fun v₀ tl ih i j =>
+      match tl with
+      | [] => if v₀[i] = v₀[j] then none else some []
+      | v :: _ =>
+        if v[i] ≠ v[j] then
+          ih i j
+        else
+          match (FinEnum.toList α).find? (fun a => decide (v[D.tr i a] ≠ v[D.tr j a])) with
+          | none => none
+          | some a => (ih (D.tr i a) (D.tr j a)).map (a :: ·))
+    D.mooreTrace (M.reachableIndex p hp) (M.reachableIndex q hq)
+
+private theorem distinguishingWord_eq_ofTrace (M : DA.FinAcc State α)
+    [DecidablePred (· ∈ M.accept)] (p q : State)
+    (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) :
+    M.distinguishingWord p q hp hq =
+      M.reachableFinDA.distinguishingWordOfTrace M.reachableFinDA.mooreTrace
+        (M.reachableIndex p hp) (M.reachableIndex q hq) := by
+  unfold distinguishingWord
+  dsimp only
+  generalize M.reachableFinDA.mooreTrace = trace
+  generalize M.reachableIndex p hp = i
+  generalize M.reachableIndex q hq = j
+  induction trace generalizing i j with
+  | nil => rfl
+  | cons v₀ tl ih =>
+    cases tl with
+    | nil => rfl
+    | cons v rest =>
+      dsimp only [distinguishingWordOfTrace]
+      change (if v[i] ≠ v[j] then _ else _) = _
+      by_cases hne : v[i] ≠ v[j]
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hne), ite_eq_left_of_eq_true _ _ (eq_true hne)]
+        exact ih i j
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hne),
+          ite_eq_right_of_eq_false _ _ (eq_false hne)]
+        cases (FinEnum.toList α).find? _ with
+        | none => rfl
+        | some a => exact congrArg (Option.map (a :: ·)) (ih _ _)
 
 /-- `M.distinguishingWord p q hp hq` returns `none` iff `p` and `q` have identical residual
 languages. -/
@@ -1121,7 +1085,7 @@ theorem distinguishingWord_eq_none_iff (M : DA.FinAcc State α) [DecidablePred (
     (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) :
     M.distinguishingWord p q hp hq = none ↔
       ∀ w : List α, M.mtr p w ∈ M.accept ↔ M.mtr q w ∈ M.accept := by
-  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace,
+  rw [distinguishingWord_eq_ofTrace, M.reachableFinDA.mooreTrace_eq_roundTrace,
     M.reachableFinDA.distinguishingWordOfTrace_roundTrace_none_iff,
     ← M.reachableFinDA.mooreFinalVec_eq_mooreRoundVec]
   exact M.mooreFinalPartition_eq_iff p q hp hq
@@ -1132,7 +1096,7 @@ theorem distinguishingWord_spec (M : DA.FinAcc State α) [DecidablePred (· ∈ 
     {p q : State} {hp : p ∈ M.reachableList} {hq : q ∈ M.reachableList} {w : List α}
     (hw : M.distinguishingWord p q hp hq = some w) :
     M.Distinguishes p q w ∧ ∀ u : List α, M.Distinguishes p q u → w.length ≤ u.length := by
-  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
+  rw [distinguishingWord_eq_ofTrace, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
   obtain ⟨hdist, -, hmin⟩ := M.reachableFinDA.distinguishingWordOfTrace_roundTrace_spec
     M.reachableFinDA.mooreRounds (M.reachableIndex p hp) (M.reachableIndex q hq) hw
   have hiff : ∀ u : List α,
@@ -1167,7 +1131,7 @@ theorem length_distinguishingWord_le_rounds (M : DA.FinAcc State α) [DecidableP
     {p q : State} {hp : p ∈ M.reachableList} {hq : q ∈ M.reachableList} {w : List α}
     (hw : M.distinguishingWord p q hp hq = some w) :
     w.length ≤ M.mooreStrictRefinements := by
-  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
+  rw [distinguishingWord_eq_ofTrace, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
   exact (M.reachableFinDA.distinguishingWordOfTrace_roundTrace_spec
     M.reachableFinDA.mooreRounds (M.reachableIndex p hp) (M.reachableIndex q hq) hw).2.1
 
