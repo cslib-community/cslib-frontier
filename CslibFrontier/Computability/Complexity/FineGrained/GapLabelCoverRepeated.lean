@@ -49,7 +49,7 @@ theorem gapLabelCover_repeated_power_lower_bounds {k : ℕ} (hk : 0 < k)
     let soundness : ℝ := (1 - 1 / (6000 * 2 ^ 186)) ^ ((k : ℝ) / 21)
     let target := (GapLabelCover (Fin k → SelectedAlphabet × SelectedAlphabet)
       (Fin k → SelectedAlphabet) 1 soundness).restrict {g | g.WellFormed}
-    let encoding := Graph.encoding (encPi (encPi (encProd encBool (encPi encBool))))
+    let encoding := Graph.encoding (encRepeatedProjection (encProd encBool (encPi encBool)))
     (SH → ¬SolvesWithErrorInPowerExpTime target encoding
       ErrorModel.deterministic (fun g => g.edges.length) p) ∧
     (rSH → ¬SolvesWithErrorInPowerExpTime target encoding
@@ -63,7 +63,7 @@ theorem gapLabelCover_repeated_power_lower_bounds {k : ℕ} (hk : 0 < k)
       (h : SolvesWithErrorInPowerExpTime
         ((GapLabelCover (Fin k → SelectedAlphabet × SelectedAlphabet) (Fin k → SelectedAlphabet)
           1 ((1 - 1 / (6000 * 2 ^ 186)) ^ ((k : ℝ) / 21))).restrict {g | g.WellFormed})
-        (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
+        (Graph.encoding (encRepeatedProjection (encProd encBool (encPi encBool))))
         E (fun g => g.edges.length) p) :
       SolvesWithErrorInPowerExpTime
         ((GapTwoCSP SelectedAlphabet (1 - 1 / 2 ^ 61)).restrict {g | g.WellFormed})

@@ -68,7 +68,7 @@ public section
 
 namespace Cslib.PCP.Encoded.LabelCoverRepetition
 
-open Turing.MultiTapeTM
+open Cslib.Complexity Turing.MultiTapeTM
 
 variable {β γ : Type}
 
@@ -85,30 +85,31 @@ variable [Fintype β] [Finite γ]
 
 private theorem isPolyTime_edges_pow (encG : γ ↪ List Bool) (k : ℕ) :
     ComputableInPolyTime (fun g : Graph (β → γ) => (pow k g).edges)
-      (Graph.encoding (encPi encG)) (encList (Edge.encoding (encPi (encPi encG)))) := by
+      (Graph.encoding (encPi encG)) (encList (Edge.encoding (encRepeatedProjection encG))) := by
   induction k with
   | zero => exact .const _
   | succ k ih =>
     have hc : ComputableInPolyTime
         (fun p : (β → γ) × ((Fin k → β) → Fin k → γ) =>
           fun a : Fin (k + 1) → β => (Fin.cons (p.1 (a 0)) (p.2 (Fin.tail a)) : Fin (k + 1) → γ))
-        (encProd (encPi encG) (encPi (encPi encG))) (encPi (encPi encG)) := .of_finite _
+        (encProd (encPi encG) (encRepeatedProjection encG)) (encRepeatedProjection encG) :=
+      .of_finite _
     have hcons : ComputableInPolyTime
         (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) => consEdge p.1 p.2)
-        (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG))))
-        (Edge.encoding (encPi (encPi encG))) :=
+        (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encRepeatedProjection encG)))
+        (Edge.encoding (encRepeatedProjection encG)) :=
       Edge.encoding_mk_polyTime _ (by polytime) (by polytime)
         (hc.comp (by polytime : ComputableInPolyTime
           (fun p : Edge (β → γ) × Edge ((Fin k → β) → Fin k → γ) =>
             (p.1.constraint, p.2.constraint))
-          (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encPi (encPi encG)))) _))
+          (encProd (Edge.encoding (encPi encG)) (Edge.encoding (encRepeatedProjection encG))) _))
     simp only [edges_pow_succ]
     refine ComputableInPolyTime.flatMapWithInput (by polytime)
       (ComputableInPolyTime.mapWithInput (by polytime) ?_)
     exact hcons.comp (by polytime : ComputableInPolyTime
       (fun q : (Graph (β → γ) × Edge (β → γ)) × Edge ((Fin k → β) → Fin k → γ) => (q.1.2, q.2))
       (encProd (encProd (Graph.encoding (encPi encG)) (Edge.encoding (encPi encG)))
-        (Edge.encoding (encPi (encPi encG)))) _)
+        (Edge.encoding (encRepeatedProjection encG))) _)
 
 /-- **For each fixed `k` the `k`-fold repetition is polynomial-time.** The output lists the
 `m ^ k` tuples of the `m` input edges, each with unary endpoints and a complete table on
@@ -123,7 +124,7 @@ degree linear in `k`. -/
 @[fun_prop]
 theorem isPolyTime_pow (encG : γ ↪ List Bool) (k : ℕ) :
     ComputableInPolyTime (pow (β := β) (γ := γ) k)
-      (Graph.encoding (encPi encG)) (Graph.encoding (encPi (encPi encG))) := by
+      (Graph.encoding (encPi encG)) (Graph.encoding (encRepeatedProjection encG)) := by
   have hverts : ComputableInPolyTime (fun g : Graph (β → γ) => tupleCode k fun _ => g.vertices)
       (Graph.encoding (encPi encG)) encUnary :=
     (isPolyTime_tupleCode_const k).comp (by polytime)
@@ -149,7 +150,7 @@ theorem exists_GapTwoCSP_GapLabelCover_pow_reduction {α : Type} [Fintype α] [D
         ((k : ℝ) / Real.logb 2 (Fintype.card (α × α) * Fintype.card α)))
     ∃ f : Graph (α → α → Bool) → Graph ((Fin k → α × α) → Fin k → α),
       ComputableInPolyTime f (Graph.encoding encConstraintTable)
-        (Graph.encoding (encPi (encPi encA))) ∧
+        (Graph.encoding (encRepeatedProjection encA)) ∧
       Set.MapsTo f (GapTwoCSP α (1 - ε)).yes target.yes ∧
       Set.MapsTo f (GapTwoCSP α (1 - ε)).no target.no ∧
       (∀ g, (f g).edges.length ≤ (2 * (g.edges.length + 1)) ^ k) ∧
@@ -205,7 +206,7 @@ theorem polyTimeReducible_GapTwoCSP_GapLabelCover_pow {α : Type} [Fintype α] [
     (a b : α) (hab : a ≠ b) (encA : α ↪ List Bool) {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1)
     {k : ℕ} (hk : 0 < k) :
     PromiseProblem.PolyTimeReducible (Graph.encoding encConstraintTable)
-      (Graph.encoding (encPi (encPi encA))) (GapTwoCSP α (1 - ε))
+      (Graph.encoding (encRepeatedProjection encA)) (GapTwoCSP α (1 - ε))
       (GapLabelCover (Fin k → α × α) (Fin k → α) 1
         ((1 - (ε / 2) ^ 3 / 6000) ^
           ((k : ℝ) / Real.logb 2 (Fintype.card (α × α) * Fintype.card α)))) := by
@@ -235,7 +236,7 @@ perfect completeness, `128^{2k}` left labels (`k`-tuples of pairs of symbols of 
 astronomically large constants [Holenstein2009]. -/
 theorem GapLabelCover_npHard_pow {k : ℕ} (hk : 0 < k) :
     PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
+      (Graph.encoding (encRepeatedProjection (encProd encBool (encPi encBool))))
       (GapLabelCover (Fin k → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
         (Fin k → Bool × (Fin 6 → Bool)) 1
         ((1 - 1 / (6000 * 2 ^ 186)) ^ ((k : ℝ) / 21))) := by
@@ -251,7 +252,7 @@ NP-hard at completeness `1` and soundness `δ`. The number `k` depends on `δ`: 
 with `n ≥ 1` and `(1 - 2⁻¹⁸⁶ / 6000)^n ≤ δ` works, so `k` is astronomically large. -/
 theorem exists_GapLabelCover_npHard {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ < 1) :
     ∃ k : ℕ, 0 < k ∧ PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
+      (Graph.encoding (encRepeatedProjection (encProd encBool (encPi encBool))))
       (GapLabelCover (Fin k → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
         (Fin k → Bool × (Fin 6 → Bool)) 1 δ) := by
   set c : ℝ := 1 - 1 / (6000 * 2 ^ 186) with hc
