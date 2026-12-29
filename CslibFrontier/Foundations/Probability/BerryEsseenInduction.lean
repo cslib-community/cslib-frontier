@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Probability.BerryEsseenDeletion
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexSmoothing
 import CslibFrontier.Foundations.Probability.ProductBerryEsseen
 import CslibFrontier.Foundations.Probability.WhitenedBerryEsseen
-import Mathlib.Tactic.Linarith
 
 /-!
 # Induction for the multivariate Berry–Esseen bound
