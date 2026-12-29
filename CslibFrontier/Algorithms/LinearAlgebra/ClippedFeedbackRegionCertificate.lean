@@ -16,11 +16,12 @@ import Mathlib.LinearAlgebra.Matrix.Integer
 
 For a rational model `G : Cslib.LinearAlgebra.RatLTI n m m`, least resistances `r` of the clamps and
 distances `d` of their rest voltages from the rails, `Cslib.LinearAlgebra.ClipRegionCert.check`
-decides, exactly and in the kernel, the conditions of
+validates, in exact rational arithmetic and in the kernel, inequalities that suffice for
 `Cslib.ForMathlib.ClippedFeedback.IsRegionStorage`
 (`ClipRegionCert.exists_isRegionStorage_of_check`): a storage `P ≻ 0`, one inequality for each
 clamp that keeps the region between the rails as far as the matrix `H` asks for, and the decrease of
-the storage.
+the storage. The inequalities are checked in strict form, off zero, so a storage for which one of
+them holds with equality has no certificate.
 
 All forms are recomputed from the model as sums of products of linear forms
 (`Cslib.LinearAlgebra.FormProduct`) and need an `LDLᵀ` witness each. Everything in the certificate
@@ -80,8 +81,8 @@ variables `(z, w)`. -/
         fun j : Fin m => c.energy.getD k 0 * rowsEntry CB k j +
           if j = k then c.sector.getD k 0 * r.getD k 0 else 0⟩
 
-/-- **The checker**: the model is well formed, factors and distances are not negative, `P ≻ 0`, and
-the recomputed forms are negative. -/
+/-- **The checker**, a sufficient test: the model is well formed, factors and distances are not
+negative, `P ≻ 0`, and the recomputed forms are negative off zero. -/
 @[expose] def check : Bool :=
   G.check && c.storage.checkPosDef n c.P &&
     ((List.finRange m).all fun k => decide (0 ≤ c.energy.getD k 0) &&
