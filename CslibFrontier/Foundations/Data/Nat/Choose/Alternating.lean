@@ -22,7 +22,6 @@ pointwise inequalities behind the Bonferroni bounds.
 
 ## Main results
 
-* `Cslib.ForMathlib.sum_neg_one_pow_mul_choose_succ`
 * `Cslib.ForMathlib.sum_neg_one_pow_mul_choose_zero`
 * `Cslib.ForMathlib.sum_neg_one_pow_mul_choose_even_le`
 * `Cslib.ForMathlib.le_sum_neg_one_pow_mul_choose_odd`
@@ -37,7 +36,7 @@ open Finset
 variable (R : Type*) [Ring R]
 
 /-- A partial alternating binomial sum in any ring, by casting the integer identity. -/
-theorem sum_neg_one_pow_mul_choose_succ (d m : ℕ) :
+private theorem sum_neg_one_pow_mul_choose_succ (d m : ℕ) :
     ∑ r ∈ range (m + 1), (-1 : R) ^ r * ((d + 1).choose r : R) =
       (-1 : R) ^ m * (d.choose m : R) := by
   simpa using congrArg (Int.cast (R := R))
