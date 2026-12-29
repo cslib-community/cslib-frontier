@@ -17,11 +17,16 @@ import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 
 /-!
-# Uniprimitive Split-or-Johnson
+# Uniprimitive Split-or-Johnson: Canonical Choice-Tree Core
 
-Formalizes Babai's **Uniprimitive Split-or-Johnson** theorem ([Babai2017GraphIsomorphism], Section
-7; Helfgott-Bajpai-Dona, Theorem 5.3) directly atop `ChoiceTree.lean`, `Bipartite.lean`,
-`BipartiteRelabel.lean`, and `DesignLemma.lean`.
+Establishes the intermediate `noncomputable` combinatorial choice-tree core toward Babai's
+Uniprimitive Split-or-Johnson theorem ([Babai2017GraphIsomorphism], Section 7;
+Helfgott-Bajpai-Dona, Theorem 5.3) directly atop `ChoiceTree.lean`, `Bipartite.lean`,
+`BipartiteRelabel.lean`, and `DesignLemma.lean`. Exact `Equiv.Perm Γ` canonicity is proved
+separately in `split_or_johnson_relabel`. The full quasipolynomial-time algorithmic endpoint
+(executable `Turing.MultiTapeTM` / `ComputableInPolyTime` single-node expansion and certification)
+and source registration remain open in `#23324` for the downstream Babai algorithmic track
+(`CslibFrontier/Algorithms/GraphIsomorphism/Babai/SoJ/`).
 
 Given a classical coherent configuration `c : Γ → Γ → ℕ` on a finite type `Γ` that is uniprimitive
 (`IsUniprimitive univ c`) and a threshold `t` satisfying the sharp bound
@@ -36,57 +41,42 @@ Given a classical coherent configuration `c : Γ → Γ → ℕ` on a finite typ
 5. commutes identically with `Equiv.Perm Γ` relabeling (`split_or_johnson_relabel`), carrying
    reachable leaves equivariantly (`split_or_johnson_reach`).
 
-Also provides `CellJohnson.trim` (`trimOut`), restricting `CellJohnson.embed` to `carrier` while
-preserving validity and `Equiv.Perm` equivariance for downstream alignment routines.
-
-## Implementation note
-
-This module formalizes the pure-combinatorial canonical choice tree (`soj` and `sojAt` are
-`noncomputable`, built atop `Bipartite.bsoj`). Executable `Turing.MultiTapeTM`
-`ComputableInPolyTime` single-node expansion and alignment routines live in the downstream Babai
-algorithmic track (`CslibFrontier/Algorithms/GraphIsomorphism/Babai/SoJ/`, tracking issue
-`https://github.com/cslib-community/cslib-frontier/issues/23324`).
-
 ## Main definitions
 
 * `extendPart`, `extendOut`: extend a colored partition of `V₁` to `univ` using an ambient vertex
   coloring outside `V₁` while leaving Johnson embeddings unchanged.
-* `sojAt`, `soj`: the Uniprimitive Split-or-Johnson choice tree after individualizing `x` and
-  across all `x ∈ Γ`.
-* `CellJohnson.trim`, `trimOut`: trim a cell-based Johnson embedding so `embed` vanishes outside
-  `carrier`.
+* `sojAt`, `soj`: the intermediate `noncomputable` Uniprimitive Split-or-Johnson choice tree after
+  individualizing `x` and across all `x ∈ Γ`.
 
 ## Main results
 
-* `three_le_card_of_isUniprimitive`: every uniprimitive classical coherent configuration has at
-  least `3` vertices.
-* `extendPart_valid`, `extendOut_valid`: validity of extended colored partitions and leaves.
+* `extendPart_valid`, `extendOut_valid`: validity of extended colored partitions and leaves under
+  the off-`B` color-class size bound.
 * `sojAt_root_bInv`: root-to-bipartite `BInv` handoff for `sojAt` when a big color class exists.
-* `sojAt_spec`, `split_or_johnson`: liveness, `2 ^ (129 * (Nat.clog 2 |Γ| + 2) ^ 2)` path-count
-  bound, and leaf validity under the sharp threshold `Fintype.card Γ ≤ 2 * t + 1` (requiring no
-  upper bound `t < Fintype.card Γ`).
+* `sojAt_spec`, `split_or_johnson_choiceTree`: liveness, `2 ^ (129 * (Nat.clog 2 |Γ| + 2) ^ 2)`
+  path-count bound, and leaf validity under the sharp threshold `Fintype.card Γ ≤ 2 * t + 1`
+  (requiring no upper bound `t < Fintype.card Γ`).
 * `sojAt_relabel`, `split_or_johnson_relabel`, `split_or_johnson_reach`,
   `split_or_johnson_act_of_aut`: exact `Equiv.Perm Γ` canonicity and equivariance corollaries.
-* `soj_johnson_disjoint`, `CellJohnson.trim_smul`, `IsCellJohnson.trim`: carrier/cell
-  disjointness for reachable Johnson leaves and equivariant validity of trimming.
+* `soj_johnson_disjoint`: carrier/cell disjointness for reachable Johnson leaves.
 
 ## References
 
 * Adapted from Troy Lee ([Lee2026GraphIso]), `https://github.com/troyjlee/graph-iso-lean`
   (Apache-2.0, commit `70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a`),
-  [MainDef.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/SplitJohnson/MainDef.lean),
-  [Main.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/SplitJohnson/Main.lean),
+  [MainDef.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/SplitJohnson/MainDef.lean)
   and
-  [Trim.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/Align/Trim.lean).
-  Modified per Apache-2.0 Section 4(b): sharpened `split_or_johnson` and `sojAt_spec` from
-  `Fintype.card Γ + 2 ≤ 2 * t` and `t < Fintype.card Γ` to the exact sharp threshold
-  `Fintype.card Γ ≤ 2 * t + 1` (deriving `3 ≤ Fintype.card Γ` from uniprimitivity and handling
-  `Fintype.card Γ ≤ t` directly); reused `bipartite_split_or_johnson_choiceTree`,
-  `bsoj_cells_subset`, `IsCoherent2.isCoh2On_univ`, `IsCoh2On.inValency_eq_outValency`,
-  `IsCoh2On.symm_of_large`, and `IsUniprimitive.exists_common` from `CoherentConfig` and
-  `SplitOrJohnson`; added `soj_johnson_disjoint`, `CellJohnson.trim`, scoped `simp`/`grind` APIs,
-  and concrete small-graph positive and sharpness-boundary witnesses (`Fin 3`, `C_5`, and
-  `J(5, 2)`).
+  [Main.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/SplitJohnson/Main.lean).
+  Modified per Apache-2.0 Section 4(b): sharpened `split_or_johnson_choiceTree` and `sojAt_spec`
+  from `Fintype.card Γ + 2 ≤ 2 * t` and `t < Fintype.card Γ` to the exact sharp threshold
+  `Fintype.card Γ ≤ 2 * t + 1` (reusing `IsUniprimitive.three_le_card` from
+  `CoherentConfig.Classical` and handling `Fintype.card Γ ≤ t` directly); reused
+  `bipartite_split_or_johnson_choiceTree`, `bsoj_cells_subset`, `IsCoherent2.isCoh2On_univ`,
+  `IsCoh2On.inValency_eq_outValency`, `IsCoh2On.symm_of_large`, `IsCoh2On.card_colorClass_out_eq`,
+  `IsCoh2On.card_colorClass_in_eq`, and `IsUniprimitive.exists_common` from `CoherentConfig` and
+  `SplitOrJohnson`; weakened `extendPart_valid` and `extendOut_valid` to off-`B` color-class sizes;
+  added `soj_johnson_disjoint`, scoped `simp`/`grind` APIs, and concrete small-graph positive and
+  sharpness-boundary witnesses (`Fin 3`, `C_5`, and `J(5, 2)`).
 * László Babai, *Graph Isomorphism in Quasipolynomial Time*, `arXiv:1512.03547v2` (2016) and
   [Babai2017GraphIsomorphism], Section 7.
 * Harald Andrés Helfgott, Jitendra Bajpai, and Daniele Dona, *Graph isomorphisms in
@@ -102,7 +92,7 @@ namespace Cslib.Combinatorics.SplitOrJohnson
 
 open Finset Pointwise Cslib.Combinatorics.CoherentConfig Cslib.ForMathlib.SimpleGraph
 
-/-! ### Partition extension, trimming, and the Uniprimitive Split-or-Johnson procedure -/
+/-! ### Partition extension and the Uniprimitive Split-or-Johnson procedure -/
 
 section Defs
 
@@ -164,8 +154,11 @@ noncomputable def sojAt (c : Γ → Γ → ℕ) (t : ℕ) (x : Γ) : SplitJohnso
         fun o => .leaf (extendOut big (c x) o)
     else .leaf none
 
-/-- **Uniprimitive Split-or-Johnson** ([Babai2017GraphIsomorphism], Section 7; Helfgott-Bajpai-Dona,
-Theorem 5.3): branch over all vertices `x : Γ` and run `sojAt c t x`. -/
+/-- Intermediate `noncomputable` combinatorial choice-tree core toward Babai's Uniprimitive
+Split-or-Johnson theorem ([Babai2017GraphIsomorphism], Section 7; Helfgott-Bajpai-Dona, Theorem
+5.3): branch over all vertices `x : Γ` and run `sojAt c t x`. Exact `Equiv.Perm Γ` canonicity is
+proved separately in `split_or_johnson_relabel`; the full quasipolynomial-time algorithmic endpoint
+and source registration remain open in `#23324`. -/
 noncomputable def soj (c : Γ → Γ → ℕ) (t : ℕ) : SplitJohnsonTree Γ :=
   .node (univ.image fun x => (⟨[.inl x]⟩ : Choice Γ)) fun ch =>
     match ch.entries with
@@ -173,103 +166,6 @@ noncomputable def soj (c : Γ → Γ → ℕ) (t : ℕ) : SplitJohnsonTree Γ :=
     | _ => .leaf none
 
 end Defs
-
-section Trim
-
-variable {α : Type*} [DecidableEq α]
-
-/-- Trim a `CellJohnson` embedding so that `embed v = ∅` whenever `v ∉ carrier`. -/
-def CellJohnson.trim (J : CellJohnson α) : CellJohnson α where
-  carrier := J.carrier
-  cells := J.cells
-  subsetSize := J.subsetSize
-  embed v := if v ∈ J.carrier then J.embed v else ∅
-
-/-- Unfolding `CellJohnson.trim` on `carrier`. -/
-@[simp, scoped grind =] theorem CellJohnson.trim_carrier (J : CellJohnson α) :
-    J.trim.carrier = J.carrier := by rw [CellJohnson.trim]
-
-/-- Unfolding `CellJohnson.trim` on `cells`. -/
-@[simp, scoped grind =] theorem CellJohnson.trim_cells (J : CellJohnson α) :
-    J.trim.cells = J.cells := by rw [CellJohnson.trim]
-
-/-- Unfolding `CellJohnson.trim` on `subsetSize`. -/
-@[simp, scoped grind =] theorem CellJohnson.trim_subsetSize (J : CellJohnson α) :
-    J.trim.subsetSize = J.subsetSize := by rw [CellJohnson.trim]
-
-/-- Unfolding `CellJohnson.trim` on `embed`. -/
-@[simp, scoped grind =] theorem CellJohnson.trim_embed (J : CellJohnson α) (v : α) :
-    J.trim.embed v = if v ∈ J.carrier then J.embed v else ∅ := by rw [CellJohnson.trim]
-
-/-- Trim Johnson leaves while leaving partition leaves and `none` unchanged. -/
-@[expose] def trimOut : Option (SplitJohnsonOut α) → Option (SplitJohnsonOut α)
-  | some (.inr J) => some (.inr J.trim)
-  | o => o
-
-/-- `trimOut` preserves `none`. -/
-@[simp, scoped grind =] theorem trimOut_none : trimOut (none : Option (SplitJohnsonOut α)) = none :=
-  rfl
-
-/-- `trimOut` preserves partition leaves. -/
-@[simp, scoped grind =] theorem trimOut_inl (p : ColoredPartition α ℕ) :
-    trimOut (some (.inl p)) = some (.inl p) := rfl
-
-/-- `trimOut` trims Johnson leaves. -/
-@[simp, scoped grind =] theorem trimOut_inr (J : CellJohnson α) :
-    trimOut (some (.inr J)) = some (.inr J.trim) := rfl
-
-/-- Trimming a `CellJohnson` commutes with `Equiv.Perm α`. -/
-theorem CellJohnson.trim_smul (σ : Equiv.Perm α) (J : CellJohnson α) :
-    (σ • J).trim = σ • J.trim := by
-  refine CellJohnson.ext (by simp) (by simp) (by simp) (funext fun v => ?_)
-  simp only [trim_embed, smul_carrier, smul_embed, ← inv_smul_mem_iff]
-  split_ifs
-  · rfl
-  · exact (smul_finset_empty σ).symm
-
-/-- `trimOut` commutes with `Equiv.Perm α`. -/
-theorem trimOut_smul (σ : Equiv.Perm α) (o : Option (SplitJohnsonOut α)) :
-    trimOut (σ • o) = σ • trimOut o := by
-  rcases o with _ | p | J
-  · rfl
-  · rfl
-  · simp only [Option.smul_some, Sum.smul_inr, trimOut_inr, CellJohnson.trim_smul]
-
-/-- Trimming preserves `IsCellJohnson`. -/
-theorem IsCellJohnson.trim {V : Finset α} {t : ℕ} {J : CellJohnson α}
-    (h : IsCellJohnson V t J) : IsCellJohnson V t J.trim where
-  carrier_subset := by rw [CellJohnson.trim_carrier]; exact h.carrier_subset
-  threshold_lt_card := by rw [CellJohnson.trim_carrier]; exact h.threshold_lt_card
-  two_le_subsetSize := by rw [CellJohnson.trim_subsetSize]; exact h.two_le_subsetSize
-  two_mul_subsetSize_le := by
-    rw [CellJohnson.trim_subsetSize, CellJohnson.trim_cells]
-    exact h.two_mul_subsetSize_le
-  cells_nonempty := by rw [CellJohnson.trim_cells]; exact h.cells_nonempty
-  cells_disjoint := by rw [CellJohnson.trim_cells]; exact h.cells_disjoint
-  maps_to v hv := by
-    rw [CellJohnson.trim_carrier] at hv
-    rw [CellJohnson.trim_embed, CellJohnson.trim_cells, CellJohnson.trim_subsetSize,
-      ite_eq_left hv]
-    exact h.maps_to v hv
-  injOn v hv w hw he := by
-    rw [CellJohnson.trim_carrier] at hv hw
-    rw [CellJohnson.trim_embed, CellJohnson.trim_embed, ite_eq_left hv, ite_eq_left hw] at he
-    exact h.injOn v hv w hw he
-  surjOn T hT := by
-    rw [CellJohnson.trim_cells, CellJohnson.trim_subsetSize] at hT
-    obtain ⟨v, hv, hfv⟩ := h.surjOn T hT
-    exact ⟨v, by rwa [CellJohnson.trim_carrier],
-      by rw [CellJohnson.trim_embed, ite_eq_left hv, hfv]⟩
-
-/-- Trimming preserves `ValidOut`. -/
-theorem ValidOut.trim {V : Finset α} {t : ℕ} {o : Option (SplitJohnsonOut α)}
-    (h : ValidOut V t o) : ValidOut V t (trimOut o) := by
-  rcases o with _ | p | J
-  · exact h
-  · exact h
-  · exact IsCellJohnson.trim h
-
-end Trim
 
 /-! ### Permutation relabeling canonicity -/
 
@@ -416,45 +312,10 @@ section Validity
 
 variable {Γ : Type*} [Fintype Γ] [DecidableEq Γ]
 
-omit [DecidableEq Γ] in
-/-- Every uniprimitive classical coherent configuration has at least `3` vertices. -/
-theorem three_le_card_of_isUniprimitive {c : Γ → Γ → ℕ} (hc : IsCoherent2 c)
-    (hu : IsUniprimitive univ c) : 3 ≤ Fintype.card Γ := by
-  classical
-  by_contra hlt
-  refine hu.not_isClique (isClique_iff.mpr fun u _ v _ u' _ v' _ huv hu'v' => ?_)
-  have hcard2 : Fintype.card Γ = 2 := by
-    have h2 : ({u, v} : Finset Γ).card = 2 := card_pair huv
-    have hle' := (card_le_univ ({u, v} : Finset Γ)).trans_eq card_univ
-    omega
-  have hpair : ({u, v} : Finset Γ) = univ :=
-    eq_univ_of_card _ (by rw [card_pair huv, hcard2])
-  have hsym : c v u = c u v := by
-    have hio := hc.isCoh2On_univ.inValency_eq_outValency hu.homog (mem_univ u) (mem_univ u) (c u v)
-    rw [inValency_eq_card_filter, outValency_eq_card_filter] at hio
-    have hpos : 0 < (univ.filter fun z : Γ => c z u = c u v).card :=
-      hio ▸ card_pos.mpr ⟨v, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩
-    obtain ⟨w, hw⟩ := card_pos.mp hpos
-    have hwu : c w u = c u v := (mem_filter.mp hw).2
-    have hne : w ≠ u := fun e => huv ((hc.diag_iff hwu).mp e)
-    have hwuv : w = v := by
-      have : w ∈ ({u, v} : Finset Γ) := hpair ▸ mem_univ w
-      rcases mem_insert.mp this with rfl | hwv
-      · exact absurd rfl hne
-      · exact mem_singleton.mp hwv
-    exact hwuv ▸ hwu
-  have hu'm : u' ∈ ({u, v} : Finset Γ) := hpair ▸ mem_univ u'
-  have hv'm : v' ∈ ({u, v} : Finset Γ) := hpair ▸ mem_univ v'
-  rcases mem_insert.mp hu'm with rfl | hu'v <;> rcases mem_insert.mp hv'm with rfl | hv'v
-  · exact absurd rfl hu'v'
-  · rw [mem_singleton.mp hv'v]
-  · rw [mem_singleton.mp hu'v, hsym]
-  · exact absurd ((mem_singleton.mp hu'v).trans (mem_singleton.mp hv'v).symm) hu'v'
-
-/-- Extending an admissible colored `t`-partition of `B` by color classes of `col` of size at most
-`t` outside `B` yields an admissible colored `t`-partition of `univ`. -/
+/-- Extending an admissible colored `t`-partition of `B` by off-`B` color classes of `col` of size
+at most `t` yields an admissible colored `t`-partition of `univ`. -/
 theorem extendPart_valid {B : Finset Γ} {t : ℕ} {col : Γ → ℕ}
-    (hcol : ∀ y, y ∉ B → (univ.filter fun z => col z = col y).card ≤ t)
+    (hcol : ∀ y, y ∉ B → (univ.filter fun z => z ∉ B ∧ col z = col y).card ≤ t)
     {p : ColoredPartition Γ ℕ} (hp : IsColoredPartition B t p) :
     IsColoredPartition univ t (extendPart B col p) where
   mem_blk v _ := by
@@ -501,12 +362,11 @@ theorem extendPart_valid {B : Finset Γ} {t : ℕ} {col : Γ → ℕ}
     · simp only [extendPart_blk, hv, ↓reduceIte]
       exact hp.card_le v hv
     · simp only [extendPart_blk, hv, ↓reduceIte]
-      exact (card_le_card fun z hz =>
-        mem_filter.mpr ⟨mem_univ z, (mem_filter.mp hz).2.2⟩).trans (hcol v hv)
+      exact hcol v hv
 
 /-- Extending a valid leaf on `B` yields a valid leaf on `univ`. -/
 theorem extendOut_valid {B : Finset Γ} {t : ℕ} {col : Γ → ℕ}
-    (hcol : ∀ y, y ∉ B → (univ.filter fun z => col z = col y).card ≤ t)
+    (hcol : ∀ y, y ∉ B → (univ.filter fun z => z ∉ B ∧ col z = col y).card ≤ t)
     {o : Option (SplitJohnsonOut Γ)} (ho : ValidOut B t o) :
     ValidOut univ t (extendOut B col o) := by
   rcases o with _ | p | J
@@ -534,54 +394,16 @@ private theorem big_eq {c : Γ → Γ → ℕ} {t : ℕ} (ht : Fintype.card Γ �
     fun _ h1 h2 => hne (h1.symm.trans h2)
   omega
 
-/-- Every bipartite graph formed by two color classes from a base point `x` and a cross-color
-`c z₁ y₁` in a 2-coherent configuration is biregular (every vertex on either side has the same
-degree as the representative `z₁` or `{y₁}`). -/
-theorem bip_semiregular_of_isCoherent2 {c : Γ → Γ → ℕ} (hc : IsCoherent2 c) (x z₁ y₁ : Γ) :
-    let B := univ.filter fun z => c x z = c x z₁
-    let V₂ := (univ.filter fun y => c x y = c x y₁).image (singleton : Γ → Finset Γ)
-    let A : Γ → Finset Γ → Bool := fun z s => decide (∃ y ∈ s, c z y = c z₁ y₁)
-    (∀ z ∈ B, (V₂.filter fun s => A z s).card = (V₂.filter fun s => A z₁ s).card) ∧
-      (∀ s ∈ V₂, (B.filter fun z => A z s).card = (B.filter fun z => A z {y₁}).card) := by
-  intro B V₂ A
-  have hdeg (z : Γ) : (V₂.filter fun s => A z s).card = interNum univ c x z (c x y₁) (c y₁ z₁) := by
-    symm
-    rw [interNum_eq_card_filter, ← card_image_of_injective _ singleton_injective]
-    exact congrArg card <| Finset.ext fun s => by
-      simp only [V₂, A, mem_filter, mem_image, mem_univ, true_and, decide_eq_true_eq]
-      exact ⟨fun ⟨y, ⟨hy, h⟩, hsy⟩ =>
-          ⟨⟨y, hy, hsy⟩, y, hsy ▸ mem_singleton_self y, hc.transpose_eq h⟩,
-        fun ⟨⟨y, hy, hsy⟩, y', hy', h⟩ => ⟨y', ⟨(mem_singleton.mp (hsy ▸ hy')) ▸ hy,
-          hc.transpose_eq h⟩, (mem_singleton.mp (hsy ▸ hy')) ▸ hsy⟩⟩
-  refine ⟨fun z hz => by
-      rw [hdeg z, hdeg z₁]
-      exact hc.isCoh2On_univ.interNum_eq (mem_univ _) (mem_univ _) (mem_univ _) (mem_univ _)
-        (mem_filter.mp hz).2 _ _,
-    fun s hs => by
-      obtain ⟨y, hy, rfl⟩ := mem_image.mp hs
-      have he (y' : Γ) : (B.filter fun z => A z {y'}).card =
-          interNum univ c x y' (c x z₁) (c z₁ y₁) := by
-        rw [interNum_eq_card_filter]
-        exact congrArg card <| Finset.ext fun z => by
-          simp only [B, A, mem_filter, mem_univ, true_and, decide_eq_true_eq, mem_singleton,
-            exists_eq_left]
-      rw [he y, he y₁]
-      exact hc.isCoh2On_univ.interNum_eq (mem_univ _) (mem_univ _) (mem_univ _) (mem_univ _)
-        (mem_filter.mp hy).2 _ _⟩
-
+omit [DecidableEq Γ] in
 private theorem main_case_not_complete {c : Γ → Γ → ℕ} {t : ℕ} (hc : IsCoherent2 c)
     (hh : IsHomog univ c) (ht : Fintype.card Γ ≤ 2 * t + 1) {x z₁ y₁ : Γ}
     (hBt : t < (univ.filter fun z => c x z = c x z₁).card) (hzy : c z₁ y₁ ≠ c x z₁) :
-    ∃ z ∈ univ.filter fun z => c x z = c x z₁,
-      ∃ s ∈ (univ.filter fun y => c x y = c x y₁).image (singleton : Γ → Finset Γ),
-        decide (∃ y ∈ s, c z y = c z₁ y₁) = false := by
+    ∃ z ∈ univ.filter fun z => c x z = c x z₁, c z y₁ ≠ c z₁ y₁ := by
+  classical
   by_contra! hno
   have h5 : (univ.filter fun z => c x z = c x z₁).card ≤
-      (univ.filter fun z => c z y₁ = c z₁ y₁).card := card_le_card fun z hz =>
-    mem_filter.mpr ⟨mem_univ z, by
-      simpa only [decide_eq_true_eq, mem_singleton, exists_eq_left] using
-        Bool.eq_true_of_not_eq_false
-          (hno z hz {y₁} (mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ y₁, rfl⟩)))⟩
+      (univ.filter fun z => c z y₁ = c z₁ y₁).card :=
+    card_le_card fun z hz => mem_filter.mpr ⟨mem_univ z, hno z hz⟩
   have e1 := hc.isCoh2On_univ.inValency_eq_outValency hh (mem_univ y₁) (mem_univ y₁) (c z₁ y₁)
   have e2 := hc.isCoh2On_univ.outValency_eq (mem_univ y₁) (mem_univ x)
     (isHomog_iff.mp hh y₁ (mem_univ _) x (mem_univ _)) (c x z₁)
@@ -590,15 +412,6 @@ private theorem main_case_not_complete {c : Γ → Γ → ℕ} {t : ℕ} (hc : I
   rw [inValency_eq_card_filter, outValency_eq_card_filter] at e1
   rw [outValency_eq_card_filter, outValency_eq_card_filter] at e2
   omega
-
-private theorem reach_bind_leaf {C O O' : Type*} (f : O → O') {tr : ChoiceTree C O} {o : O'} :
-    (tr.bind fun o₀ => .leaf (f o₀)).Reach o → ∃ o₀, tr.Reach o₀ ∧ f o₀ = o := by
-  induction tr with
-  | leaf o₀ => exact fun hr => ⟨o₀, rfl, hr⟩
-  | node S k ih =>
-    rintro ⟨ch, hch, hr⟩
-    obtain ⟨o₀, ho₀, he⟩ := ih ch hr
-    exact ⟨o₀, ⟨ch, hch, ho₀⟩, he⟩
 
 /-- Root-to-bipartite handoff for `sojAt`: whenever a vertex `x` has a color class of size
 strictly greater than `t` in a uniprimitive 2-coherent configuration with
@@ -618,61 +431,64 @@ theorem sojAt_root_bInv {c : Γ → Γ → ℕ} {t : ℕ} (hc : IsCoherent2 c)
       BInv t B V₂ A ∧ (∀ s ∈ V₂, Disjoint s B) ∧
         (∀ y, y ∉ B → (univ.filter fun z => c x z = c x y).card ≤ t) := by
   intro B P
+  have hcU := hc.isCoh2On_univ
   have hBcls : B = univ.filter fun z => c x z = c x z₀ := big_eq ht x hz₀
   have hAq (a : ℕ) : a ∈ B.image (c x) ↔ a = c x z₀ := by
-    rw [hBcls]
-    simp only [mem_image, mem_filter, mem_univ, true_and]
+    simp only [hBcls, mem_image, mem_filter, mem_univ, true_and]
     exact ⟨fun ⟨_, hw, h⟩ => h ▸ hw, fun h => ⟨z₀, rfl, h.symm⟩⟩
-  obtain ⟨y₀, -, hy01, hy02⟩ := hu.exists_common hc.isCoh2On_univ (mem_univ x) (mem_univ z₀)
+  obtain ⟨y₀, -, hy01, hy02⟩ := hu.exists_common hcU (mem_univ x) (mem_univ z₀)
   have hP : P.Nonempty := ⟨Nat.pair (c x y₀) (c z₀ y₀), mem_image.mpr ⟨(z₀, y₀), by
     rw [mem_filter, mem_product, hAq, hAq, hBcls]
     simp only [mem_filter, mem_univ, true_and, and_true]
-    exact ⟨hy01, fun h => hy02 (hc.isCoh2On_univ.symm_of_large hu.homog (mem_univ x)
-      (by rw [card_univ, outValency_eq_card_filter]; omega) (mem_univ z₀) (mem_univ y₀) h)⟩, rfl⟩⟩
+    exact ⟨hy01, fun h => hy02 (hcU.symm_of_large hu.homog (mem_univ x)
+      ((card_univ (α := Γ)).trans_le (ht.trans ((Nat.le_succ _).trans
+        (Nat.mul_le_mul_left 2 (outValency_eq_card_filter univ c x (c x z₀) ▸ hz₀)))))
+      (mem_univ z₀) (mem_univ y₀) h)⟩, rfl⟩⟩
   refine ⟨hP, ?_⟩
   obtain ⟨⟨z₁, y₁⟩, hmem, hpair⟩ := mem_image.mp (min'_mem _ hP)
   obtain ⟨hmem_p, hmem_y, hmem_zy⟩ := mem_filter.mp hmem
   have hxz₁ : c x z₁ = c x z₀ := by
-    have hz₁ := (mem_product.mp hmem_p).1
-    rw [hBcls, mem_filter] at hz₁
-    exact hz₁.2
+    simpa only [hBcls, mem_filter, mem_univ, true_and] using (mem_product.mp hmem_p).1
   have hB1 : B = univ.filter fun z => c x z = c x z₁ := by rw [hBcls, hxz₁]
   have hBmem {y} : y ∈ B ↔ c x y = c x z₁ := by simp [hB1]
   have hy₁ : c x y₁ ≠ c x z₁ := hxz₁ ▸ (hAq _).not.mp hmem_y
   have hzy : c z₁ y₁ ≠ c x z₁ := hxz₁ ▸ (hAq _).not.mp hmem_zy
   have hBt : t < B.card := hBcls ▸ hz₀
-  have h3 := three_le_card_of_isUniprimitive hc hu
+  have h3 : 3 ≤ Fintype.card Γ := (hu.three_le_card hcU).trans_eq card_univ
   have hB2t : B.card ≤ 2 * t := by
-    have hxnot : x ∉ B := fun hx => by
+    have hsub : B ⊆ univ.erase x := subset_erase.mpr ⟨subset_univ B, fun hx => by
       have hsub : B ⊆ {x} := fun z hz => mem_singleton.mpr
         (((hc.diag_iff ((hBmem.mp hz).trans (hBmem.mp hx).symm)).mpr rfl).symm)
-      finset_card
-    have hsub : insert x B ⊆ univ := subset_univ _
-    have hu_card : (univ : Finset Γ).card = Fintype.card Γ := card_univ
-    finset_card
+      finset_card⟩
+    finset_card [mem_univ x, card_univ]
   have hcol : ∀ y, y ∉ B → (univ.filter fun z => c x z = c x y).card ≤ t := fun y hy => by
-    have := hB1 ▸ card_filter_add_le (p := fun z => c x z = c x y)
-      (q := fun z => c x z = c x z₁) fun _ h1 h2 => hy (hBmem.mpr (h1.symm.trans h2))
+    have := hB1 ▸ card_filter_add_le (p := (c x · = c x y)) (q := (c x · = c x z₁))
+      fun _ h1 h2 => hy (hBmem.mpr (h1.symm.trans h2))
     omega
-  obtain ⟨hdeg1, hdeg2⟩ := bip_semiregular_of_isCoherent2 hc x z₁ y₁
-  dsimp only at hpair ⊢
-  rw [← hpair, Nat.unpair_pair]
-  dsimp only
-  refine ⟨⟨fun _ hs => let ⟨y, _, e⟩ := mem_image.mp hs; e ▸ singleton_nonempty y,
-    fun _ hs _ hs' hne' => let ⟨_, _, e1⟩ := mem_image.mp hs; let ⟨_, _, e2⟩ := mem_image.mp hs'
-      e1 ▸ e2 ▸ disjoint_singleton.mpr fun e => hne' (e1 ▸ e2 ▸ congrArg singleton e),
-    card_image_le.trans (hcol y₁ (hy₁ ∘ hBmem.mp)), hB2t, fun z _ => by
-      have h2 := two_mul_card_bipTwinClass_le hdeg1 hdeg2
-        ⟨z₁, mem_filter.mpr ⟨mem_univ z₁, rfl⟩, {y₁},
-          mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ y₁, rfl⟩),
-          decide_eq_true_eq.mpr ⟨y₁, mem_singleton_self y₁, rfl⟩⟩
-        (main_case_not_complete hc hu.homog ht (hB1 ▸ hBt) hzy) z
-      rw [hB1] at hB2t ⊢
-      omega⟩,
-    fun _ hs => let ⟨y, hy, e⟩ := mem_image.mp hs
-      e ▸ disjoint_singleton_left.mpr fun hyB =>
-        hy₁ ((mem_filter.mp hy).2.symm.trans (hBmem.mp hyB)),
+  simp only [← show Nat.pair (c x y₁) (c z₁ y₁) = P.min' hP from hpair, Nat.unpair_pair]
+  set C₂ := univ.filter fun y => c x y = c x y₁
+  refine ⟨⟨fun _ hs => (mem_image.mp hs).elim fun y h => h.2 ▸ singleton_nonempty y,
+    fun _ hs _ hs' hne' => (mem_image.mp hs).elim fun _ h1 => (mem_image.mp hs').elim fun _ h2 =>
+      h1.2 ▸ h2.2 ▸ disjoint_singleton.mpr fun e => hne' (h1.2 ▸ h2.2 ▸ congrArg singleton e),
+    card_image_le.trans (hcol y₁ (hy₁ ∘ hBmem.mp)), hB2t, fun z _ => ?_⟩,
+    fun _ hs => (mem_image.mp hs).elim fun y h => h.2 ▸ disjoint_singleton_left.mpr fun hyB =>
+      hy₁ ((mem_filter.mp h.1).2.symm.trans (hBmem.mp hyB)),
     hcol⟩
+  have hy₁m : ({y₁} : Finset Γ) ∈ C₂.image singleton :=
+    mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ y₁, rfl⟩)
+  obtain ⟨z', hz', hne⟩ := main_case_not_complete hc hu.homog ht (hB1 ▸ hBt) hzy
+  refine Nat.le_of_mul_le_mul_left (le_trans ?_ hB2t) two_pos
+  refine two_mul_card_bipTwinClass_le (a := (C₂.filter (c z₁ · = c z₁ y₁)).card)
+    (b := (B.filter (c · y₁ = c z₁ y₁)).card) (fun u huB => ?_) (fun s hs => ?_)
+    ⟨z₁, hBmem.mpr rfl, {y₁}, hy₁m, decide_eq_true_eq.mpr ⟨y₁, mem_singleton_self y₁, rfl⟩⟩
+    ⟨z', hB1.symm ▸ hz', {y₁}, hy₁m,
+      decide_eq_false (by simpa only [mem_singleton, exists_eq_left] using hne)⟩ z
+  · simpa only [filter_image, card_image_of_injective _ singleton_injective, Function.comp_def,
+      decide_eq_true_eq, mem_singleton, exists_eq_left] using
+      hcU.card_colorClass_out_eq (mem_univ x) (mem_univ u) (mem_univ z₁) (hBmem.mp huB) _ _
+  · obtain ⟨y, hy, rfl⟩ := mem_image.mp hs
+    simpa only [hB1, decide_eq_true_eq, mem_singleton, exists_eq_left] using
+      hcU.card_colorClass_in_eq (mem_univ x) (mem_univ y) (mem_univ y₁) (mem_filter.mp hy).2 _ _
 
 /-- **`sojAt` specification**: under `IsCoherent2 c`, `IsUniprimitive univ c`, and the sharp
 threshold `Fintype.card Γ ≤ 2 * t + 1`, `sojAt c t x` is live, produces exclusively valid leaves on
@@ -699,38 +515,45 @@ theorem sojAt_spec {c : Γ → Γ → ℕ} {t : ℕ} (hc : IsCoherent2 c) (hu : 
   rw [dite_eq_left hP, min_eq_left htlt.le]
   obtain ⟨hlive, hcount, hall⟩ := bipartite_split_or_johnson_choiceTree hBInv.cells_ne
     hBInv.cells_disj hBInv.v_le hBInv.v₁_le hBInv.twin_le
+  have hcol' : ∀ y, y ∉ univ.filter (fun y => t < (univ.filter fun z => c x z = c x y).card) →
+      (univ.filter fun z =>
+        z ∉ univ.filter (fun y => t < (univ.filter fun z => c x z = c x y).card) ∧
+          c x z = c x y).card ≤ t := fun y hy =>
+    (card_le_card fun z hz => mem_filter.mpr ⟨mem_univ z, (mem_filter.mp hz).2.2⟩).trans (hcol y hy)
   refine ⟨ChoiceTree.live_bind hlive (hall.mono fun _ _ => trivial),
-    ChoiceTree.allLeaves_bind (hall.mono fun _ ho => extendOut_valid hcol ho),
-    ChoiceTree.allLeaves_iff_reach.mpr fun o ho J hJ a ha => ?_,
+    ChoiceTree.allLeaves_bind (hall.mono fun _ ho => extendOut_valid hcol' ho),
+    ChoiceTree.allLeaves_bind (ChoiceTree.allLeaves_iff_reach.mpr fun o ho => ?_),
     (ChoiceTree.count_bind_le (B := 1) (hall.mono fun _ _ => le_rfl)).trans
       (by simpa only [mul_one] using hcount)⟩
-  obtain ⟨o₀, ho₀, rfl⟩ := reach_bind_leaf _ ho
-  rcases o₀ with _ | _ | J'
-  · cases hJ
-  · cases hJ
-  · rw [extendOut_inr, Option.some.injEq, Sum.inr.injEq] at hJ
+  rw [ChoiceTree.allLeaves_leaf]
+  rcases o with _ | _ | J'
+  · rintro _ ⟨⟩
+  · rintro _ ⟨⟩
+  · rintro J hJ a ha
+    rw [extendOut_inr, Option.some.injEq, Sum.inr.injEq] at hJ
     subst hJ
     exact disjoint_left.mpr fun u hua huJ =>
       let ⟨s, hs, hus⟩ := mem_biUnion.mp
-        (ChoiceTree.allLeaves_iff_reach.mp (bsoj_cells_subset t _ _ _) _ ho₀ J' rfl a ha hua)
+        (ChoiceTree.allLeaves_iff_reach.mp (bsoj_cells_subset t _ _ _) _ ho J' rfl a ha hua)
       disjoint_left.mp (hDisj s hs) hus
-        ((ChoiceTree.allLeaves_iff_reach.mp hall _ ho₀).carrier_subset huJ)
+        ((ChoiceTree.allLeaves_iff_reach.mp hall _ ho).carrier_subset huJ)
 
-/-- **Uniprimitive Split-or-Johnson** ([Babai2017GraphIsomorphism], Section 7; Helfgott-Bajpai-Dona,
-Theorem 5.3): for any uniprimitive classical coherent configuration `c` on a finite type `Γ` and
-any threshold `t` satisfying the sharp inequality `Fintype.card Γ ≤ 2 * t + 1`, the canonical
-choice tree `soj c t` is live, has at most `2 ^ (129 * (Nat.clog 2 (Fintype.card Γ) + 2) ^ 2)`
-paths, and every reachable leaf is a valid colored `t`-partition of `Γ` or an embedded Johnson
-scheme on strictly more than `t` points. Here `soj` is a `noncomputable` pure-combinatorial
-specification; executable `Turing.MultiTapeTM` `ComputableInPolyTime` node expansion lives in
-`CslibFrontier/Algorithms/GraphIsomorphism/Babai/SoJ/` (tracking issue
-`https://github.com/cslib-community/cslib-frontier/issues/23324`). -/
-theorem split_or_johnson {c : Γ → Γ → ℕ} {t : ℕ} (hc : IsCoherent2 c)
+/-- Intermediate `noncomputable` combinatorial choice-tree core toward Babai's Uniprimitive
+Split-or-Johnson theorem ([Babai2017GraphIsomorphism], Section 7; Helfgott-Bajpai-Dona, Theorem
+5.3): for any uniprimitive classical coherent configuration `c` on a finite type `Γ` and any
+threshold `t` satisfying the sharp inequality `Fintype.card Γ ≤ 2 * t + 1`, the canonical choice
+tree `soj c t` is live, has at most `2 ^ (129 * (Nat.clog 2 (Fintype.card Γ) + 2) ^ 2)`
+root-to-leaf paths, and every reachable leaf is a valid colored `t`-partition of `Γ` or an embedded
+Johnson scheme on strictly more than `t` points. Exact `Equiv.Perm Γ` canonicity is proved
+separately in `split_or_johnson_relabel`; the full quasipolynomial-time algorithmic endpoint
+(`Turing.MultiTapeTM` / `ComputableInPolyTime` node expansion) and source registration remain open
+in `#23324` (`CslibFrontier/Algorithms/GraphIsomorphism/Babai/SoJ/`). -/
+theorem split_or_johnson_choiceTree {c : Γ → Γ → ℕ} {t : ℕ} (hc : IsCoherent2 c)
     (hu : IsUniprimitive univ c) (ht : Fintype.card Γ ≤ 2 * t + 1) :
     (soj c t).Live ∧ (soj c t).count ≤ 2 ^ (129 * (Nat.clog 2 (Fintype.card Γ) + 2) ^ 2) ∧
       (soj c t).AllLeaves (ValidOut univ t) := by
   have hS := fun x => sojAt_spec hc hu ht x
-  have h3 := three_le_card_of_isUniprimitive hc hu
+  have h3 : 3 ≤ Fintype.card Γ := (hu.three_le_card hc.isCoh2On_univ).trans_eq card_univ
   obtain ⟨x₀⟩ : Nonempty Γ := Fintype.card_pos_iff.mp (by omega)
   rw [soj]
   refine ⟨⟨⟨_, mem_image_of_mem _ (mem_univ x₀)⟩, fun ch hch => ?_⟩, ?_, fun ch hch => ?_⟩
@@ -817,8 +640,8 @@ private example :
         (by decide) (by decide)
       revert h
       decide
-  have h1 := split_or_johnson (t := 1) hc hu (by decide)
-  have h3 := split_or_johnson (t := 3) hc hu (by decide)
+  have h1 := split_or_johnson_choiceTree (t := 1) hc hu (by decide)
+  have h3 := split_or_johnson_choiceTree (t := 3) hc hu (by decide)
   exact ⟨h1.1, h1.2.2, h3.1, h3.2.2, split_or_johnson_relabel σ c 1⟩
 
 private theorem isCoherent2_c5 :
@@ -891,7 +714,7 @@ private example :
       (soj c 1).Reach none ∧ ¬ (soj c 1).AllLeaves (ValidOut univ 1) := by
   intro c
   obtain ⟨hc, hu⟩ := isCoherent2_c5
-  have h2 := split_or_johnson (t := 2) hc hu (by decide)
+  have h2 := split_or_johnson_choiceTree (t := 2) hc hu (by decide)
   have hreach : (soj c 1).Reach none := by
     rw [soj, ChoiceTree.reach_node]
     refine ⟨⟨[.inl 0]⟩, mem_image_of_mem _ (mem_univ 0), ?_⟩
@@ -956,7 +779,7 @@ private example :
       · rw [h, hdeg1]; decide
       · rw [h, hdeg2]; decide
     rw [heq, hdeg1]
-  have hsoj := split_or_johnson (t := 5) hc hu (by omega)
+  have hsoj := split_or_johnson_choiceTree (t := 5) hc hu (by omega)
   have hdisj := soj_johnson_disjoint (t := 5) hc hu (by omega)
   exact ⟨hbig, hsoj.1, hsoj.2.1, hsoj.2.2, hdisj, split_or_johnson_relabel σ c 5⟩
 
