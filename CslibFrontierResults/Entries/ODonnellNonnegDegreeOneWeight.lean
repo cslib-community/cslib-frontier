@@ -30,7 +30,6 @@ register_result "odonnell-nonneg-degree-one-weight" where
     Cslib.BitString.sum_abs_fourierCoeff_singleton_le_of_zero_one,
     Cslib.BitString.levelWeight_one_le_of_zero_one,
     Cslib.BitString.levelWeight_two_signVal_le_of_monotone,
-    Cslib.BitString.three_div_le_totalInfluence_of_monotone_of_expect_eq_zero,
     Cslib.BitString.three_div_le_totalInfluence_of_expect_eq_zero,
     Cslib.BitString.eventually_three_sub_le_totalInfluence_of_expect_eq_zero,
     Cslib.BitString.exists_three_div_le_influence_of_expect_eq_zero,
@@ -45,6 +44,6 @@ register_result "odonnell-nonneg-degree-one-weight" where
     for all {0, 1}-valued g (strengthening the book's 𝔼[g] ≤ 1/4 condition unconditionally via \
     Cauchy-Schwarz and Parseval); (d) W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι| for monotone Boolean f \
     with ∀ i, Inf_i[f] ≤ δ; (e) explicit finite lower bound 3 / (1 + 2 δ + √2 δ^{3/4} √|ι|) ≤ I[f] \
-    for monotone unbiased f, lifted to all unbiased Boolean f via Polarization.monotonizeBool \
-    (Exercise 2.52), yielding both MaxInf[f] ≤ o(n^{-2/3}) → I[f] ≥ 3 - o(1) and \
+    for all unbiased Boolean f (proved for monotone f and lifted via Polarization.monotonizeBool, \
+    Exercise 2.52), yielding both MaxInf[f] ≤ o(n^{-2/3}) → I[f] ≥ 3 - o(1) and \
     MaxInf[f] ≥ 3/n - o(1/n) without assuming monotonicity."

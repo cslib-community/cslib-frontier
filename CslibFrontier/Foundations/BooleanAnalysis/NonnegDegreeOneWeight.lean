@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
+import CslibFrontier.Foundations.BooleanAnalysis.MaxInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Polarization
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -47,11 +48,8 @@ noise operator `T_ρ`, and deducing a degree-2 weight bound and the `I[f] ≥ 3 
   `W^1[g] ≤ 2 √2 · 𝔼[g]^{7/4} √|ι|` (O'Donnell states `𝔼[g] ≤ 1/4`, while Cauchy–Schwarz and
   Parseval extend both bounds unconditionally to `𝔼[g] > 1/4`).
 * **Part (d)** (`BitString.levelWeight_two_signVal_le_of_monotone`): for monotone Boolean `f` with
-  `∀ i, Inf_i[f] ≤ δ`, `W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι|`, using the general identity
-  `(k + 1) W^{k+1}[f] = ∑_i W^k[D_i f]`
-  (`BitString.mul_levelWeight_succ_eq_sum_levelWeight_derivative`).
-* **Part (e)** (`BitString.three_div_le_totalInfluence_of_monotone_of_expect_eq_zero`,
-  `BitString.three_div_le_totalInfluence_of_expect_eq_zero`,
+  `∀ i, Inf_i[f] ≤ δ`, `W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι|`.
+* **Part (e)** (`BitString.three_div_le_totalInfluence_of_expect_eq_zero`,
   `BitString.eventually_three_sub_le_totalInfluence_of_expect_eq_zero`,
   `BitString.exists_three_div_le_influence_of_expect_eq_zero`,
   `BitString.eventually_exists_three_sub_div_le_influence_of_expect_eq_zero`): using
@@ -62,9 +60,6 @@ noise operator `T_ρ`, and deducing a degree-2 weight bound and the `I[f] ≥ 3 
 
 ## Main results
 
-* `Cslib.BitString.noiseOp_eq_sum_levelPart`, `Cslib.BitString.levelPart_zero`,
-  `Cslib.BitString.mul_levelWeight_succ_eq_sum_levelWeight_derivative`: level-part and derivative
-  weight identities.
 * `Cslib.BitString.mul_sum_abs_fourierCoeff_singleton_le_expect_add_sum`: Exercise 2.57(a).
 * `Cslib.BitString.abs_levelPart_le_sqrt_expect_mul_choose`,
   `Cslib.BitString.sup'_abs_levelPart_le_sqrt_expect_mul_choose`,
@@ -73,8 +68,7 @@ noise operator `T_ρ`, and deducing a degree-2 weight bound and the `I[f] ≥ 3 
   `Cslib.BitString.sum_abs_fourierCoeff_singleton_le_of_zero_one`,
   `Cslib.BitString.levelWeight_one_le_of_zero_one`: Exercise 2.57(c).
 * `Cslib.BitString.levelWeight_two_signVal_le_of_monotone`: Exercise 2.57(d).
-* `Cslib.BitString.three_div_le_totalInfluence_of_monotone_of_expect_eq_zero`,
-  `Cslib.BitString.three_div_le_totalInfluence_of_expect_eq_zero`,
+* `Cslib.BitString.three_div_le_totalInfluence_of_expect_eq_zero`,
   `Cslib.BitString.eventually_three_sub_le_totalInfluence_of_expect_eq_zero`,
   `Cslib.BitString.exists_three_div_le_influence_of_expect_eq_zero`,
   `Cslib.BitString.eventually_exists_three_sub_div_le_influence_of_expect_eq_zero`:
@@ -96,9 +90,7 @@ section PartsABC
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- Decomposition of the noise operator `T_ρ g` by Fourier degree:
-`T_ρ g(x) = ∑_{k=0}^{|ι|} ρ^k g^{=k}(x)`. -/
-theorem noiseOp_eq_sum_levelPart (ρ : ℝ) (g : (ι → Bool) → ℝ) (x : ι → Bool) :
+private theorem noiseOp_eq_sum_levelPart (ρ : ℝ) (g : (ι → Bool) → ℝ) (x : ι → Bool) :
     noiseOp ρ g x = ∑ k ∈ range (Fintype.card ι + 1), ρ ^ k * levelPart k g x := by
   rw [noiseOp_eq_sum]
   have hmaps : ∀ S ∈ (univ : Finset (Finset ι)), #S ∈ range (Fintype.card ι + 1) :=
@@ -109,8 +101,7 @@ theorem noiseOp_eq_sum_levelPart (ρ : ℝ) (g : (ι → Bool) → ℝ) (x : ι 
   refine sum_congr rfl fun S hS => ?_
   rw [(mem_filter.1 hS).2, mul_assoc]
 
-/-- The degree-`0` part of `g` is the constant function `𝔼[g]`. -/
-theorem levelPart_zero (g : (ι → Bool) → ℝ) (x : ι → Bool) :
+private theorem levelPart_zero (g : (ι → Bool) → ℝ) (x : ι → Bool) :
     levelPart 0 g x = 𝔼 y, g y := by
   rw [levelPart, sum_eq_single ∅]
   · simp [fourierCoeff_empty]
@@ -404,9 +395,7 @@ section PartsDE
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- **Degree-level derivative identity**: for every `k : ℕ` and `f : (ι → Bool) → ℝ`,
-`(k + 1) * W^{k+1}[f] = ∑ i, W^k[D_i f]`. -/
-theorem mul_levelWeight_succ_eq_sum_levelWeight_derivative (k : ℕ) (f : (ι → Bool) → ℝ) :
+private theorem mul_levelWeight_succ_eq_sum_levelWeight_derivative (k : ℕ) (f : (ι → Bool) → ℝ) :
     ((k + 1 : ℕ) : ℝ) * levelWeight (k + 1) f = ∑ i : ι, levelWeight k (derivative i f) := by
   have hside (i : ι) :
       levelWeight k (derivative i f) = ∑ S with #S = k + 1 ∧ i ∈ S, fourierCoeff f S ^ 2 := by
@@ -493,15 +482,6 @@ theorem levelWeight_two_signVal_le_of_monotone {f : (ι → Bool) → Bool} (hf 
             √(Fintype.card ι : ℝ)) := by ring
   linarith
 
-private theorem nonempty_of_expect_signVal_eq_zero {f : (ι → Bool) → Bool}
-    (hbal : 𝔼 x, signVal (f x) = 0) : Nonempty ι := by
-  rcases isEmpty_or_nonempty ι with _ | hι
-  · have hpars := sum_fourierCoeff_sq_signVal f
-    have h0 : fourierCoeff (fun x => signVal (f x)) ∅ = 0 := by rw [fourierCoeff_empty, hbal]
-    have hsub : ∀ S : Finset ι, S = ∅ := eq_empty_of_isEmpty
-    simp [hsub, h0] at hpars
-  · exact hι
-
 private theorem three_sub_levelWeights_le_totalInfluence {f : (ι → Bool) → Bool}
     (hbal : 𝔼 x, signVal (f x) = 0) :
     3 - 2 * levelWeight 1 (fun x => signVal (f x)) - levelWeight 2 (fun x => signVal (f x)) ≤
@@ -543,15 +523,12 @@ private theorem three_sub_levelWeights_le_totalInfluence {f : (ι → Bool) → 
       split_ifs <;> ring
   linarith
 
-/-- **Exercise 2.57(e) (explicit finite lower bound for monotone unbiased functions)**:
-if `f` is monotone, unbiased (`𝔼[f] = 0`), and `∀ i, Inf_i[f] ≤ δ`, then
-`3 / (1 + 2 δ + √2 δ^{3/4} √|ι|) ≤ I[f]` [O'Donnell, Exercise 2.57(e)][ODonnell2014]. -/
-theorem three_div_le_totalInfluence_of_monotone_of_expect_eq_zero {f : (ι → Bool) → Bool}
+private theorem three_div_le_totalInfluence_of_monotone_of_expect_eq_zero {f : (ι → Bool) → Bool}
     (hf : Monotone f) (hbal : 𝔼 x, signVal (f x) = 0) {δ : ℝ}
     (hδ : ∀ i : ι, influence i (fun x => signVal (f x)) ≤ δ) :
     3 / (1 + 2 * δ + √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ)) ≤
       totalInfluence (fun x => signVal (f x)) := by
-  obtain ⟨i₀⟩ := nonempty_of_expect_signVal_eq_zero hbal
+  obtain ⟨i₀⟩ := nonempty_of_expect_signVal_eq_zero f hbal
   have hδ0 : 0 ≤ δ := (influence_nonneg i₀ _).trans (hδ i₀)
   have hden : 0 < 1 + 2 * δ + √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by positivity
   rw [div_le_iff₀ hden]
@@ -647,7 +624,7 @@ theorem exists_three_div_le_influence_of_expect_eq_zero {f : (ι → Bool) → B
           (1 + 6 / Fintype.card ι +
             √2 * (3 / Fintype.card ι) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ))) ≤
         influence i (fun x => signVal (f x)) := by
-  have : Nonempty ι := nonempty_of_expect_signVal_eq_zero hbal
+  have : Nonempty ι := nonempty_of_expect_signVal_eq_zero f hbal
   have hn0 : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
   set D : ℝ := 1 + 6 / Fintype.card ι +
     √2 * (3 / Fintype.card ι) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ)
