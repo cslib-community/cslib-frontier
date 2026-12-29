@@ -83,10 +83,11 @@ register_result "dp-chebyshev-marginals" where
     (grid step Δ / max 1 ⌈ε⌉₊, ideal PMF laws) with ℓ∞ and ℓ₁ accuracy (discrete counterpart of \
     Thaler–Ullman–Vadhan Lemma 2.3); (4) pure (ε, 0)-DP compact-summary mechanisms \
     chebyshevDisjMechanism (monotone t-way disjunctions on α → Bool) and \
-    chebyshevMarginalsMechanism (all t-way conjunctions/marginals on Fin d → Bool via literal \
-    doubling on Fin d × Bool) achieving simultaneous additive error \
-    α / 2 + 4 C² M log (2 C / β) / (ε |ι|) for all d, t, α > 0, ε > 0, β > 0, [Nonempty ι], and \
-    simultaneous (α, β)-accuracy for sufficient sample size \
+    chebyshevMarginalsMechanism (all t-way conjunctions/marginals on Fin d → Bool, modeled as \
+    canonical partial assignments Cslib.BitString.PartialAssignment (Fin d) with \
+    q.support.card ≤ t, via literal doubling on Fin d × Bool) achieving simultaneous additive \
+    error α / 2 + 4 C² M log (2 C / β) / (ε |ι|) for all d, t, α > 0, ε > 0, β > 0, [Nonempty ι], \
+    and simultaneous (α, β)-accuracy for sufficient sample size \
     |ι| ≥ d^(110 √t log (4 / α)) (1 + log (1 / β)) / ε (and (α, 1 / 3)-accuracy for \
     |ι| ≥ d^(112 √t log (4 / α)) / ε, using log (4 / α) in place of log (1 / α) so α near 1 is \
     also covered) for 2 ≤ d, 1 ≤ t ≤ d, 0 < α ≤ 1, 0 < β, 0 < ε."

@@ -7,6 +7,7 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Probability.IID.Fintype
@@ -14,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
 
+import CslibFrontier.Foundations.Algebra.Order.Round
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
@@ -113,10 +115,11 @@ model choices and deviations relative to the literature prose:
 * `Cslib.Privacy.monotoneDisj`, `Cslib.Privacy.disjWeight`, `Cslib.Privacy.chebyshevDisjCoeffs`,
   `Cslib.Privacy.chebyshevDisjMechanism`: monotone `t`-way disjunctions and private polynomial
   summary mechanism.
-* `Cslib.Privacy.MarginalQuery`, `Cslib.Privacy.evalMarginalQuery`, `Cslib.Privacy.liftLiterals`,
+* `Cslib.Privacy.evalMarginalQuery`, `Cslib.Privacy.liftLiterals`,
   `Cslib.Privacy.marginalNegDisj`, `Cslib.Privacy.evalMarginalSummary`,
-  `Cslib.Privacy.chebyshevMarginalsMechanism`: general `t`-way conjunction (marginal) queries and
-  private polynomial summary mechanism.
+  `Cslib.Privacy.chebyshevMarginalsMechanism`: general `t`-way conjunction (marginal) queries
+  modeled as canonical partial assignments `Cslib.BitString.PartialAssignment (Fin d)`
+  (`q.support.card ≤ t`) and private polynomial summary mechanism.
 
 ## Main results
 
@@ -720,29 +723,6 @@ sensitivity `Δ` onto an integer lattice prior to adding discrete Laplace noise.
 @[expose] noncomputable def roundGridStep (Δ ε : ℝ) : ℝ :=
   Δ / ((max 1 ⌈ε⌉₊ : ℕ) : ℝ)
 
-private theorem abs_round_sub_le_of_abs_sub_le {a b : ℝ} {K : ℕ} (h : |a - b| ≤ K) :
-    |((round a - round b : ℤ) : ℝ)| ≤ K := by
-  have h1 : b - (K : ℝ) ≤ a := by linarith [(abs_le.mp h).1]
-  have h2 : a ≤ b + (K : ℝ) := by linarith [(abs_le.mp h).2]
-  have hle : round b - (K : ℤ) ≤ round a := by
-    have hfloor : ⌊b - (K : ℝ) + 1 / 2⌋ ≤ ⌊a + 1 / 2⌋ := Int.floor_mono (by linarith)
-    have hrew : b - (K : ℝ) + 1 / 2 = (b + 1 / 2) - ((K : ℤ) : ℝ) := by
-      push_cast
-      ring
-    rw [hrew, Int.floor_sub_intCast] at hfloor
-    simpa only [round_eq] using hfloor
-  have hge : round a ≤ round b + (K : ℤ) := by
-    have hfloor : ⌊a + 1 / 2⌋ ≤ ⌊b + (K : ℝ) + 1 / 2⌋ := Int.floor_mono (by linarith)
-    have hrew : b + (K : ℝ) + 1 / 2 = (b + 1 / 2) + ((K : ℤ) : ℝ) := by
-      push_cast
-      ring
-    rw [hrew, Int.floor_add_intCast] at hfloor
-    simpa only [round_eq] using hfloor
-  rw [abs_le]
-  constructor
-  · exact_mod_cast (by omega : -(K : ℤ) ≤ round a - round b)
-  · exact_mod_cast (by omega : round a - round b ≤ (K : ℤ))
-
 /-- Pure `(ε, 0)`-differentially private mechanism releasing a noisy version of a real-valued vector
 query `v : D → κ → ℝ` of coordinatewise sensitivity `Δ`: quantizes each coordinate to grid step
 `η = roundGridStep Δ ε`, adds independent `discreteLaplace (|κ| * max 1 ⌈ε⌉₊ / ε)` noise, and
@@ -812,7 +792,7 @@ theorem differentiallyPrivate_discreteLaplaceVec {D κ : Type*} [Fintype κ]
           discreteLaplace t ht (r k - q x k) ≤
             ENNReal.ofReal (Real.exp ((K : ℝ) / t)) * discreteLaplace t ht (r k - q y k) := by
         have hdiff : |((q x k - q y k : ℤ) : ℝ)| ≤ K := by
-          refine abs_round_sub_le_of_abs_sub_le ?_
+          refine Cslib.abs_round_sub_le_of_abs_sub_le ?_
           rw [← sub_div, abs_div, abs_of_pos hηpos, div_le_iff₀ hηpos]
           exact (hv hxy k).trans_eq (by
             change Δ = (K : ℝ) * (Δ / (K : ℝ))
@@ -872,13 +852,8 @@ theorem discreteLaplaceVec_linf_accuracy {D κ : Type*} [Fintype κ]
       rintro z ⟨k, hk⟩
       refine ⟨k, lt_of_not_ge fun hz => not_lt_of_ge ?_ hk⟩
       have hround : |η * (round (v x k / η) : ℝ) - v x k| ≤ Δ / (2 * ε) := by
-        have h1 : |η * (round (v x k / η) : ℝ) - v x k| ≤ η / 2 := by
-          rw [show η * (round (v x k / η) : ℝ) - v x k =
-              η * ((round (v x k / η) : ℝ) - v x k / η) by
-                rw [mul_sub, mul_div_cancel₀ _ hηpos.ne'],
-            abs_mul, abs_of_pos hηpos]
-          linarith [mul_le_mul_of_nonneg_left
-            (abs_sub_comm (v x k / η) _ ▸ abs_sub_round (v x k / η)) hηpos.le]
+        have h1 : |η * (round (v x k / η) : ℝ) - v x k| ≤ η / 2 :=
+          (abs_sub_comm _ _).trans_le (Cslib.distMul_le_half (x := v x k) hηpos)
         exact h1.trans (by
           change Δ / (K : ℝ) / 2 ≤ Δ / (2 * ε)
           rw [div_div, div_le_div_iff₀ (by positivity) (by positivity)]
@@ -1159,20 +1134,12 @@ end MonotoneDisjunctions
 
 section GeneralMarginals
 
-/-- A conjunction (marginal) query on `d` Boolean attributes: a subset `vars ⊆ Fin d` of active
-coordinates together with the required bit pattern `pattern : Fin d → Bool`. Values of `pattern`
-outside `vars` are ignored by `evalMarginalQuery` and `marginalNegDisj` (so `@[ext]` equality is
-representation equality rather than semantic equivalence of queries). -/
-@[ext] structure MarginalQuery (d : ℕ) where
-  /-- Active coordinates constrained by the conjunction. -/
-  vars : Finset (Fin d)
-  /-- Required Boolean value on each active coordinate. -/
-  pattern : Fin d → Bool
-
-/-- Evaluate a conjunction (marginal) query `q` on a Boolean record `w : Fin d → Bool`:
-`true` iff `w j = q.pattern j` for all `j ∈ q.vars`. -/
-@[expose] def evalMarginalQuery {d : ℕ} (q : MarginalQuery d) (w : Fin d → Bool) : Bool :=
-  decide (∀ j ∈ q.vars, w j = q.pattern j)
+/-- Evaluate a conjunction (marginal) query `q : Cslib.BitString.PartialAssignment (Fin d)` on a
+Boolean record `w : Fin d → Bool`: `true` iff `q.Agrees w` (every fixed coordinate `j` with
+`q j = some b` satisfies `w j = b`). -/
+@[expose] def evalMarginalQuery {d : ℕ} (q : Cslib.BitString.PartialAssignment (Fin d))
+    (w : Fin d → Bool) : Bool :=
+  decide (q.Agrees w)
 
 /-- Literal-doubling lift `Fin d → Bool` into `Fin d × Bool → Bool`: coordinate `(j, b)` indicates
 whether `w j = b`. -/
@@ -1180,52 +1147,58 @@ whether `w j = b`. -/
   fun jb => decide (w jb.1 = jb.2)
 
 /-- Disjunction indicator on `Fin d × Bool` corresponding to the negation of `q`: sets
-`(j, !q.pattern j)` to `true` for every `j ∈ q.vars`. -/
-@[expose] def marginalNegDisj {d : ℕ} (q : MarginalQuery d) : Fin d × Bool → Bool :=
-  fun jb => decide (jb.1 ∈ q.vars ∧ jb.2 = !q.pattern jb.1)
+`(j, !b)` to `true` whenever `q j = some b`. -/
+@[expose] def marginalNegDisj {d : ℕ} (q : Cslib.BitString.PartialAssignment (Fin d)) :
+    Fin d × Bool → Bool :=
+  fun jb => decide (q jb.1 = some !jb.2)
 
-/-- The negated-disjunction indicator of `q` has Hamming weight `q.vars.card`. -/
-theorem disjWeight_marginalNegDisj {d : ℕ} (q : MarginalQuery d) :
-    disjWeight (marginalNegDisj q) = q.vars.card := by
+/-- The negated-disjunction indicator of `q` has Hamming weight `q.support.card`. -/
+theorem disjWeight_marginalNegDisj {d : ℕ} (q : Cslib.BitString.PartialAssignment (Fin d)) :
+    disjWeight (marginalNegDisj q) = q.support.card := by
   unfold disjWeight marginalNegDisj
   refine Finset.card_bij (fun jb _ => jb.1) (fun jb hjb => ?_) (fun jb₁ h₁ jb₂ h₂ heq => ?_)
-    (fun j hj => ⟨(j, !q.pattern j), ?_, rfl⟩)
+    (fun j hj => ?_)
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] at hjb
-    exact hjb.1
+    rw [Cslib.BitString.PartialAssignment.mem_support, hjb]
+    rfl
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] at h₁ h₂
-    exact Prod.ext heq (by rw [h₁.2, h₂.2, heq])
-  · simp [hj]
+    rw [heq] at h₁
+    have hopt : (!jb₁.2 : Bool) = !jb₂.2 := Option.some.inj (h₁.symm.trans h₂)
+    exact Prod.ext heq (by cases hb₁ : jb₁.2 <;> cases hb₂ : jb₂.2 <;> simp_all)
+  · rw [Cslib.BitString.PartialAssignment.mem_support] at hj
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hj
+    exact ⟨(j, !b), by simp [hb], rfl⟩
 
 /-- `evalMarginalQuery q w` equals the negation of the monotone disjunction `marginalNegDisj q` on
 `liftLiterals w`. -/
-theorem evalMarginalQuery_eq_not_monotoneDisj {d : ℕ} (q : MarginalQuery d) (w : Fin d → Bool) :
+theorem evalMarginalQuery_eq_not_monotoneDisj {d : ℕ}
+    (q : Cslib.BitString.PartialAssignment (Fin d)) (w : Fin d → Bool) :
     evalMarginalQuery q w = !monotoneDisj (marginalNegDisj q) (liftLiterals w) := by
   unfold evalMarginalQuery monotoneDisj marginalNegDisj liftLiterals
-  cases h : decide (∀ j ∈ q.vars, w j = q.pattern j)
-  · simp only [decide_eq_false_iff_not, not_forall] at h
-    obtain ⟨j, hj, hne⟩ := h
-    have hex : ∃ jb : Fin d × Bool,
-        decide (jb.1 ∈ q.vars ∧ jb.2 = !q.pattern jb.1) = true ∧
-          decide (w jb.1 = jb.2) = true := by
-      refine ⟨(j, !q.pattern j), by simp [hj], ?_⟩
-      cases hw : w j <;> cases hp : q.pattern j <;> simp_all
-    rw [decide_eq_true hex]
-    rfl
-  · simp only [decide_eq_true_eq] at h
+  by_cases h : q.Agrees w
+  · rw [decide_eq_true h]
     have hno : ¬ ∃ jb : Fin d × Bool,
-        decide (jb.1 ∈ q.vars ∧ jb.2 = !q.pattern jb.1) = true ∧
-          decide (w jb.1 = jb.2) = true := by
+        decide (q jb.1 = some !jb.2) = true ∧ decide (w jb.1 = jb.2) = true := by
       rintro ⟨⟨j, b⟩, h1, h2⟩
       simp only [decide_eq_true_eq] at h1 h2
-      have hwj := h j h1.1
-      cases hp : q.pattern j <;> simp_all
+      have hwj := h j (!b) h1
+      cases b <;> simp_all
     rw [decide_eq_false hno]
+    rfl
+  · rw [decide_eq_false h]
+    simp only [Cslib.BitString.PartialAssignment.Agrees, not_forall] at h
+    obtain ⟨j, b, hq, hne⟩ := h
+    have hex : ∃ jb : Fin d × Bool,
+        decide (q jb.1 = some !jb.2) = true ∧ decide (w jb.1 = jb.2) = true := by
+      refine ⟨(j, !b), by simp [hq], ?_⟩
+      cases hw : w j <;> cases b <;> simp_all
+    rw [decide_eq_true hex]
     rfl
 
 /-- On a nonempty dataset `x : ι → Fin d → Bool`, the empirical answer to `q` equals `1` minus the
 empirical answer to its negated monotone disjunction on `liftLiterals ∘ x`. -/
 theorem countingQueryVec_evalMarginalQuery {ι : Type*} [Fintype ι] [Nonempty ι] {d : ℕ}
-    (x : ι → Fin d → Bool) (q : MarginalQuery d) :
+    (x : ι → Fin d → Bool) (q : Cslib.BitString.PartialAssignment (Fin d)) :
     countingQueryVec evalMarginalQuery x q =
       1 - countingQueryVec monotoneDisj (fun i => liftLiterals (x i)) (marginalNegDisj q) := by
   classical
@@ -1263,7 +1236,8 @@ theorem countingQueryVec_evalMarginalQuery {ι : Type*} [Fintype ι] [Nonempty �
 /-- Evaluate a conjunction (marginal) query `q` from a noisy multilinear polynomial summary over
 `Fin d × Bool`: returns `1 - evalMultilinear summary (marginalNegDisj q)`. -/
 @[expose] def evalMarginalSummary {d s : ℕ}
-    (summary : MonomialIndex (Fin d × Bool) s → ℝ) (q : MarginalQuery d) : ℝ :=
+    (summary : MonomialIndex (Fin d × Bool) s → ℝ)
+    (q : Cslib.BitString.PartialAssignment (Fin d)) : ℝ :=
   1 - evalMultilinear summary (marginalNegDisj q)
 
 /-- Pure `(ε, 0)`-differentially private mechanism releasing a low-degree polynomial summary
@@ -1304,7 +1278,7 @@ at most `β`, where `C = |MonomialIndex (Fin d × Bool) (chebyshevOrDeg t (α / 
 theorem chebyshevMarginalsMechanism_accuracy {ι : Type*} [Fintype ι] [Nonempty ι]
     (d t : ℕ) {α ε β : ℝ} (hα : 0 < α) (hε : 0 < ε) (hβ : 0 < β) (x : ι → Fin d → Bool) :
     (chebyshevMarginalsMechanism d t α ε hε x).toOuterMeasure
-        {summary | ∃ q : MarginalQuery d, q.vars.card ≤ t ∧
+        {summary | ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
           α / 2 + 4 * (Fintype.card (MonomialIndex (Fin d × Bool)
               (chebyshevOrDeg t (α / 2))) : ℝ) ^ 2 *
               chebyshevCoeffBound t (α / 2) *
@@ -1317,7 +1291,7 @@ theorem chebyshevMarginalsMechanism_accuracy {ι : Type*} [Fintype ι] [Nonempty
   set M : ℝ := chebyshevCoeffBound t (α / 2)
   have hsub :
       {summary : MonomialIndex (Fin d × Bool) (chebyshevOrDeg t (α / 2)) → ℝ |
-        ∃ q : MarginalQuery d, q.vars.card ≤ t ∧
+        ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
           α / 2 + 4 * C ^ 2 * M * Real.log (2 * C / β) / (ε * Fintype.card ι) <
             |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ⊆
       {summary | ∃ y : Fin d × Bool → Bool, disjWeight y ≤ t ∧
@@ -1442,7 +1416,7 @@ theorem chebyshevMarginalsMechanism_accuracy_of_sample_bound {ι : Type*} [Finty
     (hn : (d : ℝ) ^ (110 * Real.sqrt t * Real.log (4 / α)) * (1 + Real.log (1 / β)) / ε ≤
       Fintype.card ι) (x : ι → Fin d → Bool) :
     (chebyshevMarginalsMechanism d t α ε hε x).toOuterMeasure
-        {summary | ∃ q : MarginalQuery d, q.vars.card ≤ t ∧
+        {summary | ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
           α < |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ≤
       ENNReal.ofReal β := by
   by_cases hβ1 : 1 < β
@@ -1469,9 +1443,9 @@ theorem chebyshevMarginalsMechanism_accuracy_of_sample_bound {ι : Type*} [Finty
     linarith
   have hsub :
       {summary : MonomialIndex (Fin d × Bool) (chebyshevOrDeg t (α / 2)) → ℝ |
-        ∃ q : MarginalQuery d, q.vars.card ≤ t ∧
+        ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
           α < |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ⊆
-      {summary | ∃ q : MarginalQuery d, q.vars.card ≤ t ∧
+      {summary | ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
         α / 2 + 4 * C ^ 2 * M * Real.log (2 * C / β) / (ε * Fintype.card ι) <
           |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} := by
     intro summary ⟨q, hq, herr⟩
@@ -1492,7 +1466,7 @@ theorem chebyshevMarginals_accuracy_two_thirds {ι : Type*} [Fintype ι]
     DifferentiallyPrivate HammingAdjacent (chebyshevMarginalsMechanism (ι := ι) d t α ε hε) ε 0 ∧
       ∀ x : ι → Fin d → Bool,
         (chebyshevMarginalsMechanism d t α ε hε x).toOuterMeasure
-            {summary | ∃ q : MarginalQuery d, q.vars.card ≤ t ∧
+            {summary | ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
               α < |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ≤
           ENNReal.ofReal (1 / 3) := by
   refine ⟨differentiallyPrivate_chebyshevMarginalsMechanism d t α hε, fun x => ?_⟩
@@ -1560,14 +1534,19 @@ private example :
     (sum_abs_coeff_chebyshevOrPoly_le 4 (1 / 4)).trans
       (pow_le_pow_right₀ (by norm_num) (by omega))⟩
 
-/-- Non-vacuous concrete witness for `chebyshevDisjMechanism` and `chebyshevMarginalsMechanism` on
-`d = 2`, `t = 1`, `α = 1 / 2`, `ε = 1`, and a dataset `x : Fin 10 → Fin 2 → Bool` exercising a
-non-monotone `1`-way marginal query. -/
+/-- Non-vacuous concrete witness for `chebyshevMarginalsMechanism` on `d = 2`, `t = 1`, `α = 1 / 2`,
+`ε = 1`, and a dataset `x : Fin 10 → Fin 2 → Bool`, verifying simultaneous accuracy over all `1`-way
+partial-assignment marginal queries and concretely evaluating a negated literal `x₀ = false`. -/
 private example (x : Fin 10 → Fin 2 → Bool) :
-    DifferentiallyPrivate HammingAdjacent
-        (chebyshevMarginalsMechanism (ι := Fin 10) 2 1 (1 / 2) 1 one_pos) 1 0 ∧
+    let q₀ : Cslib.BitString.PartialAssignment (Fin 2) :=
+      Function.update Cslib.BitString.PartialAssignment.empty 0 (some false)
+    q₀.support.card = 1 ∧
+      evalMarginalQuery q₀ (fun _ => false) = true ∧
+      evalMarginalQuery q₀ (fun _ => true) = false ∧
+      DifferentiallyPrivate HammingAdjacent
+          (chebyshevMarginalsMechanism (ι := Fin 10) 2 1 (1 / 2) 1 one_pos) 1 0 ∧
       (chebyshevMarginalsMechanism (ι := Fin 10) 2 1 (1 / 2) 1 one_pos x).toOuterMeasure
-          {summary | ∃ q : MarginalQuery 2, q.vars.card ≤ 1 ∧
+          {summary | ∃ q : Cslib.BitString.PartialAssignment (Fin 2), q.support.card ≤ 1 ∧
             (1 / 2 : ℝ) / 2 +
                 4 * (Fintype.card (MonomialIndex (Fin 2 × Bool)
                     (chebyshevOrDeg 1 ((1 / 2) / 2))) : ℝ) ^ 2 *
@@ -1576,8 +1555,9 @@ private example (x : Fin 10 → Fin 2 → Bool) :
                     (chebyshevOrDeg 1 ((1 / 2) / 2))) / (1 / 3)) /
                   (1 * Fintype.card (Fin 10)) <
               |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ≤
-        ENNReal.ofReal (1 / 3) :=
-  ⟨differentiallyPrivate_chebyshevMarginalsMechanism 2 1 (1 / 2) one_pos,
+        ENNReal.ofReal (1 / 3) := by
+  refine ⟨by decide, by decide, by decide,
+    differentiallyPrivate_chebyshevMarginalsMechanism 2 1 (1 / 2) one_pos,
     chebyshevMarginalsMechanism_accuracy 2 1 (by norm_num) one_pos (by norm_num) x⟩
 
 /-- Non-vacuous concrete witness for the Chebyshev branch (`rawChebyshevOrDeg t γ < t`) at `t = 20`,
@@ -1608,7 +1588,7 @@ private example :
         (chebyshevMarginalsMechanism (ι := Fin (2 ^ 240)) 2 1 (1 / 2) 1 one_pos) 1 0 ∧
       ∀ x : Fin (2 ^ 240) → Fin 2 → Bool,
         (chebyshevMarginalsMechanism 2 1 (1 / 2) 1 one_pos x).toOuterMeasure
-            {summary | ∃ q : MarginalQuery 2, q.vars.card ≤ 1 ∧
+            {summary | ∃ q : Cslib.BitString.PartialAssignment (Fin 2), q.support.card ≤ 1 ∧
               (1 / 2 : ℝ) <
                 |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ≤
           ENNReal.ofReal (1 / 3) := by
