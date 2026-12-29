@@ -14,8 +14,8 @@ import CslibFrontier.Privacy.DifferentialPrivacy.ChebyshevMarginals
 -/
 
 register_result "dp-chebyshev-marginals" where
-  title := "Pure-DP release of t-way disjunctions and marginals via low-degree Chebyshev \
-    polynomial summaries"
+  title := "Pure-DP release of monotone t-way disjunctions and t-way marginals via low-degree \
+    Chebyshev polynomial summaries"
   topic := "differential privacy"
   original := true
   sources := []
@@ -62,25 +62,31 @@ register_result "dp-chebyshev-marginals" where
     sources := []) inspired by Vadhan (2016) §7.3 Theorem 7.5 and Fact 7.6 (August 9, 2016 \
     tutorial manuscript PDF, printed pp. 60–62 / PDF pp. 61–63, SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692) and \
-    Thaler–Ullman–Vadhan (ICALP 2012 / arXiv:1205.1758v3, March 17, 2014, Theorems 1.1 and 3.1, \
-    Fact 4.2, and Lemma 4.3, printed pp. 2, 7–11, SHA-256 \
+    Thaler–Ullman–Vadhan (ICALP 2012 / arXiv:1205.1758v3, March 17, 2014, Theorem 1.1, \
+    Lemma 2.3, Theorem 3.1, Fact 4.2, and Lemma 4.3, printed pp. 2 and 6–11, SHA-256 \
     4b1750dbdd30ea8632afe4664232c24ee7922b6355642ae1de6e80db4126daa5). Does NOT formalize \
     Turing-machine, Word-RAM, or Boolean-circuit runtime bounds (poly(n) or poly(t, log(1/α))) \
     or finite-coin sampling cost; the computational-efficiency claims of Vadhan §7.3 Theorem 7.5 \
     and Fact 7.6 and Thaler–Ullman–Vadhan Theorems 1.1 and 3.1, Fact 4.2, and Lemma 4.3 remain \
-    open. Proves: (1) explicit univariate polynomial chebyshevOrPoly t γ of degree at most \
+    open (and without a runtime model, the sufficient sample size below is far larger than what \
+    information-theoretic mechanisms such as SmallDB/PMW achieve). Proves: (1) explicit \
+    univariate polynomial chebyshevOrPoly t γ of degree at most \
     s = chebyshevOrDeg t γ = min t ((⌊√t⌋ + 1) * (⌊log₂ ⌈1 / γ⌉₊⌋ + 1)) ≤ 6 √t log (2 / γ) \
     (0 < γ ≤ 1) with g(0) = 0, |g(k) - 1| ≤ γ on {1, …, t}, and ℓ₁ coefficient norm ≤ 2^(4s) \
-    (using exact 1 - ∏_{r=1}^t (1 - X / r) when t ≤ raw degree so s ≤ t holds for all γ > 0); \
-    (2) exact expansion of y ↦ g (∑ j, w_j · y_j) in the square-free multilinear basis \
-    MonomialIndex α s of size C = ∑_{r ≤ s} C(|α|, r) ≤ (|α| + 1)^s (≤ d^(3s) on Fin d × Bool \
-    for d ≥ 2) and row-coefficient norm ≤ chebyshevCoeffBound t γ = 2^(4s) * s^s (≤ d^(5s) for \
-    2 ≤ d and t ≤ d); (3) pure (ε, 0)-DP quantized discrete-Laplace vector mechanism \
-    discreteLaplaceVec (grid step Δ / max 1 ⌈ε⌉₊, ideal PMF laws) with ℓ∞ and ℓ₁ accuracy; \
-    (4) pure (ε, 0)-DP compact-summary mechanisms chebyshevDisjMechanism (monotone t-way \
-    disjunctions on α → Bool) and chebyshevMarginalsMechanism (all t-way conjunctions/marginals \
-    on Fin d → Bool via literal doubling on Fin d × Bool) achieving simultaneous additive error \
+    (weaker than Vadhan Fact 7.6's stated per-coefficient 2^s, while consistent with \
+    Thaler–Ullman–Vadhan Fact 4.2's 2^{O(√t log(1/γ))}; uses exact 1 - ∏_{r=1}^t (1 - X / r) \
+    when t ≤ raw degree so s ≤ t holds for all γ > 0); (2) exact expansion of \
+    y ↦ g (∑ j, w_j · y_j) in the square-free multilinear basis MonomialIndex α s of size \
+    C = ∑_{r ≤ s} C(|α|, r) ≤ (|α| + 1)^s (≤ d^(3s) on Fin d × Bool for d ≥ 2) where every row \
+    coefficient has magnitude ≤ chebyshevCoeffBound t γ = 2^(4s) * s^s (≤ d^(5s) for 2 ≤ d and \
+    t ≤ d); (3) pure (ε, 0)-DP quantized discrete-Laplace vector mechanism discreteLaplaceVec \
+    (grid step Δ / max 1 ⌈ε⌉₊, ideal PMF laws) with ℓ∞ and ℓ₁ accuracy (discrete counterpart of \
+    Thaler–Ullman–Vadhan Lemma 2.3); (4) pure (ε, 0)-DP compact-summary mechanisms \
+    chebyshevDisjMechanism (monotone t-way disjunctions on α → Bool) and \
+    chebyshevMarginalsMechanism (all t-way conjunctions/marginals on Fin d → Bool via literal \
+    doubling on Fin d × Bool) achieving simultaneous additive error \
     α / 2 + 4 C² M log (2 C / β) / (ε |ι|) for all d, t, α > 0, ε > 0, β > 0, [Nonempty ι], and \
-    simultaneous (α, β)-accuracy for |ι| ≥ d^(110 √t log (4 / α)) (1 + log (1 / β)) / ε \
-    (and (α, 1 / 3)-accuracy for |ι| ≥ d^(112 √t log (4 / α)) / ε) for 2 ≤ d, 1 ≤ t ≤ d, \
-    0 < α ≤ 1, 0 < β, 0 < ε."
+    simultaneous (α, β)-accuracy for sufficient sample size \
+    |ι| ≥ d^(110 √t log (4 / α)) (1 + log (1 / β)) / ε (and (α, 1 / 3)-accuracy for \
+    |ι| ≥ d^(112 √t log (4 / α)) / ε, using log (4 / α) in place of log (1 / α) so α near 1 is \
+    also covered) for 2 ≤ d, 1 ≤ t ≤ d, 0 < α ≤ 1, 0 < β, 0 < ε."

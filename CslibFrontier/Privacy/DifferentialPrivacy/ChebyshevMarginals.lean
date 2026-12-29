@@ -30,12 +30,13 @@ import Mathlib.Tactic.Ring
 # Releasing marginals via low-degree Chebyshev polynomial approximation
 
 This module formalizes the information-theoretic and compact-summary core of the low-degree
-polynomial approximation approach to privately releasing all `t`-way disjunctions and `t`-way
-conjunctions (marginals) over `{0, 1}^d`, inspired by Salil Vadhan's *The Complexity of
-Differential Privacy* (§7.3, Theorem 7.5 and Fact 7.6, August 9, 2016 tutorial manuscript, printed
-pp. 60–62 / PDF pp. 61–63) and Justin Thaler, Jonathan Ullman, and Salil Vadhan's *Faster
-Algorithms for Privately Releasing Marginals* (ICALP 2012; arXiv:1205.1758v3, March 17, 2014,
-Theorems 1.1 and 3.1, Fact 4.2, and Lemma 4.3, pp. 2, 7–11).
+polynomial approximation approach to privately releasing all monotone `t`-way disjunctions and
+general (non-monotone) `t`-way conjunctions (marginals) over `{0, 1}^d`, inspired by Salil Vadhan's
+*The Complexity of Differential Privacy* [Vadhan2016] (§7.3, Theorem 7.5 and Fact 7.6, August 9,
+2016 tutorial manuscript, printed pp. 60–62 / PDF pp. 61–63) and Justin Thaler, Jonathan Ullman,
+and Salil Vadhan's *Faster Algorithms for Privately Releasing Marginals* [ThalerUllmanVadhan2012]
+(ICALP 2012; arXiv:1205.1758v3, March 17, 2014, Theorem 1.1, Lemma 2.3, Theorem 3.1, Fact 4.2, and
+Lemma 4.3, pp. 2 and 6–11).
 
 The construction proceeds in four modular stages:
 
@@ -45,9 +46,9 @@ The construction proceeds in four modular stages:
    `(s : ℝ) ≤ 6 * √t * log (2 / γ)` for `0 < γ ≤ 1`, `chebyshevOrDeg_le_real`) satisfying
    `g(0) = 0` (`eval_zero_chebyshevOrPoly`), `|g(k) - 1| ≤ γ` for all `k ∈ {1, …, t}`
    (`abs_eval_chebyshevOrPoly_sub_one_le`), and `ℓ₁` coefficient norm at most `2 ^ (4 * s)`
-   (`sum_abs_coeff_chebyshevOrPoly_le`). When `t` is smaller than the Chebyshev degree bound, it
-   uses the exact Lagrange polynomial `1 - ∏_{r=1}^t (1 - X / r)` so that `s ≤ t` holds
-   unconditionally for arbitrarily small `γ > 0`.
+   (`sum_abs_coeff_chebyshevOrPoly_le`). When `t` is at most the Chebyshev degree bound, it uses
+   the exact Lagrange polynomial `1 - ∏_{r=1}^t (1 - X / r)` so that `s ≤ t` holds unconditionally
+   for arbitrarily small `γ > 0`.
 2. **Multilinear monomial expansion** (`MonomialIndex`, `evalMultilinear`, `polyRowCoeff`):
    over any finite attribute index type `α`, reducing `y_j ^ 2 = y_j` on `{0, 1}^α` represents
    `y ↦ g (∑ j, w_j · y_j)` exactly in the multilinear basis of subsets `I ⊆ α` with `|I| ≤ s`
@@ -60,7 +61,8 @@ The construction proceeds in four modular stages:
    independent `discreteLaplace (|κ| * max 1 ⌈ε⌉₊ / ε)` noise gives a pure `(ε, 0)`-DP mechanism
    under `Cslib.Privacy.DifferentiallyPrivate` (`differentiallyPrivate_discreteLaplaceVec`) whose
    `ℓ₁` error exceeds `2 * |κ|² * Δ * log (2 * |κ| / β) / ε` with probability at most `β`
-   (`discreteLaplaceVec_l1_accuracy`).
+   (`discreteLaplaceVec_l1_accuracy`, the discrete counterpart of [ThalerUllmanVadhan2012]
+   Lemma 2.3).
 4. **Private release of monotone `t`-way disjunctions and general `t`-way marginals**
    (`chebyshevDisjMechanism`, `chebyshevMarginalsMechanism`):
    averaging `polyRowCoeff` across the dataset and perturbing with `discreteLaplaceVec` releases a
@@ -70,8 +72,8 @@ The construction proceeds in four modular stages:
    monotone disjunction (`chebyshevDisjMechanism_accuracy`) and every (non-monotone) `t`-way
    conjunction / marginal query via literal doubling on `Fin d × Bool`
    (`chebyshevMarginalsMechanism_accuracy`). For `2 ≤ d`, `1 ≤ t ≤ d`, `0 < α ≤ 1`, and `0 < ε`,
-   dataset size `n ≥ d ^ (110 * √t * log (4 / α)) * (1 + log (1 / β)) / ε` yields simultaneous
-   `(α, β)`-accuracy (`chebyshevMarginalsMechanism_accuracy_of_sample_bound`), and
+   sufficient sample size `n ≥ d ^ (110 * √t * log (4 / α)) * (1 + log (1 / β)) / ε` yields
+   simultaneous `(α, β)`-accuracy (`chebyshevMarginalsMechanism_accuracy_of_sample_bound`), and
    `n ≥ d ^ (112 * √t * log (4 / α)) / ε` yields simultaneous `(α, 1 / 3)`-accuracy
    (`chebyshevMarginals_accuracy_two_thirds`).
 
@@ -82,7 +84,10 @@ This module is an independent, information-theoretic `PMF` formalization (`origi
 Boolean-circuit runtime model: Vadhan (2016) §7.3 Theorem 7.5 (`poly(n)` runtime and circuit
 summary) and Fact 7.6 (`poly(t, log(1/α))` polynomial construction time), as well as
 Thaler–Ullman–Vadhan (ICALP 2012 / arXiv:1205.1758v3) Theorems 1.1 and 3.1, Fact 4.2, and
-Lemma 4.3 runtime claims, remain open. Additional model choices relative to the literature prose:
+Lemma 4.3 runtime claims, remain open. Without a runtime model, the sufficient sample size
+`d ^ (112 * √t * log (4 / α)) / ε` is far larger than what information-theoretic mechanisms
+(such as SmallDB/PMW or the `O(t * d ^ 0.51)` rate noted in [Vadhan2016] §7.3) achieve. Additional
+model choices and deviations relative to the literature prose:
 * **Discrete quantized noise on `PMF`:** uses grid-quantized `discreteLaplace` noise (with ideal
   infinite-support `PMF` laws; finite-coin sampling cost is not modelled) rather than continuous
   `Lap(2 M C / (ε n))`, so all privacy theorems target the canonical
@@ -90,8 +95,11 @@ Lemma 4.3 runtime claims, remain open. Additional model choices relative to the 
 * **Exact degree-`t` cap and multilinear basis:** caps the univariate degree at `t` via
   `1 - ∏_{r=1}^t (1 - X / r)` so `s ≤ t ≤ d` holds for all `γ > 0`, and expands in the square-free
   multilinear basis `MonomialIndex α s` (`∑_{r ≤ s} C(|α|, r) ≤ (|α| + 1) ^ s` coefficients).
-* **Explicit non-asymptotic constants:** states explicit constants (`6` for degree, `2 ^ (4 * s)`
-  for coefficient `ℓ₁` norm, `110` / `112` for sample-size exponents) rather than `O(·)`.
+* **Explicit non-asymptotic constants and deviations:** proves `ℓ₁` coefficient norm `≤ 2 ^ (4 * s)`
+  (weaker than Vadhan Fact 7.6's stated per-coefficient `2 ^ s`, while consistent with
+  Thaler–Ullman–Vadhan Fact 4.2's `2 ^ O(√t log (1 / γ))`), degree constant `6`, and sufficient
+  sample-size exponents `110` / `112` with `log (4 / α)` in place of `log (1 / α)` (which also
+  covers `α` near `1`, where `log (1 / α) → 0`).
 
 ## Main definitions
 
@@ -130,8 +138,16 @@ Lemma 4.3 runtime claims, remain open. Additional model choices relative to the 
   `Cslib.Privacy.chebyshevMarginalsMechanism_accuracy`,
   `Cslib.Privacy.chebyshevMarginalsMechanism_accuracy_of_sample_bound`,
   `Cslib.Privacy.chebyshevMarginals_accuracy_two_thirds`: privacy and simultaneous uniform accuracy
-  for all `t`-way marginals / conjunctions with subexponential sample complexity
+  for all `t`-way marginals / conjunctions with sufficient sample size
   `d ^ (112 * √t * log (4 / α)) / ε`.
+
+## References
+
+* [Vadhan2016] Salil Vadhan, *The Complexity of Differential Privacy*, August 9, 2016 manuscript,
+  §7.3 (Theorem 7.5 and Fact 7.6, printed pp. 60–62).
+* [ThalerUllmanVadhan2012] Justin Thaler, Jonathan Ullman, and Salil Vadhan, *Faster Algorithms for
+  Privately Releasing Marginals*, ICALP 2012 / arXiv:1205.1758v3 (Theorem 1.1, Lemma 2.3,
+  Theorem 3.1, Fact 4.2, and Lemma 4.3, pp. 2 and 6–11).
 -/
 
 open scoped ENNReal
@@ -893,8 +909,8 @@ theorem discreteLaplaceVec_linf_accuracy {D κ : Type*} [Fintype κ]
         le_antisymm (le_of_not_gt fun hΔp => h ⟨hΔp, Fintype.card_pos_iff.mpr ⟨k⟩⟩) hΔ
       simp at hk
 
-/-- **Simultaneous `ℓ₁` accuracy of `discreteLaplaceVec`**: for every `Δ ≥ 0`, `ε > 0`, `β > 0`,
-and `x : D`,
+/-- **Simultaneous `ℓ₁` accuracy of `discreteLaplaceVec`** (discrete counterpart of
+[ThalerUllmanVadhan2012] Lemma 2.3): for every `Δ ≥ 0`, `ε > 0`, `β > 0`, and `x : D`,
 `Pr[2 * |κ|² * Δ * log (2 * |κ| / β) / ε < ∑ k, |out k - v x k|] ≤ β`. -/
 theorem discreteLaplaceVec_l1_accuracy {D κ : Type*} [Fintype κ]
     (v : D → κ → ℝ) {Δ ε β : ℝ} (hΔ : 0 ≤ Δ) (hε : 0 < ε) (hβ : 0 < β) (x : D) :
@@ -1052,13 +1068,11 @@ theorem pointwiseSensitivity_chebyshevDisjCoeffs [Fintype ι] [DecidableEq α]
     PointwiseSensitivity HammingAdjacent (chebyshevDisjCoeffs (ι := ι) (α := α) t γ)
       (2 * chebyshevCoeffBound t γ / Fintype.card ι) := by
   rcases isEmpty_or_nonempty ι with hE | hNE
-  · have := hE
-    intro x y _ I
+  · intro x y _ I
     have hxy : x = y := funext fun i => hE.elim i
     rw [hxy, sub_self, abs_zero]
     simp [Fintype.card_eq_zero]
-  · have := hNE
-    rw [pointwiseSensitivity_iff]
+  · rw [pointwiseSensitivity_iff]
     intro I
     let f : (α → Bool) → ℝ := fun w => polyRowCoeff (chebyshevOrPoly t γ) (chebyshevOrDeg t γ) w I
     have hbound (w : α → Bool) : |f w| ≤ chebyshevCoeffBound t γ := by
@@ -1146,7 +1160,9 @@ end MonotoneDisjunctions
 section GeneralMarginals
 
 /-- A conjunction (marginal) query on `d` Boolean attributes: a subset `vars ⊆ Fin d` of active
-coordinates together with the required bit pattern `pattern : Fin d → Bool`. -/
+coordinates together with the required bit pattern `pattern : Fin d → Bool`. Values of `pattern`
+outside `vars` are ignored by `evalMarginalQuery` and `marginalNegDisj` (so `@[ext]` equality is
+representation equality rather than semantic equivalence of queries). -/
 @[ext] structure MarginalQuery (d : ℕ) where
   /-- Active coordinates constrained by the conjunction. -/
   vars : Finset (Fin d)
@@ -1415,7 +1431,7 @@ private theorem chebyshevMarginals_noise_bound_le {d t : ℕ} (hd : 2 ≤ d) (ht
   exact (div_eq_mul_one_div _ _).trans_le (((mul_le_mul (mul_le_mul h8CM hlog_le hlogCβ_nn
     (by positivity)) hinvα (by positivity) (by positivity)).trans_eq (by ring)).trans h2)
 
-/-- **Simultaneous `(α, β)`-accuracy under subexponential sample complexity**: for `2 ≤ d`,
+/-- **Simultaneous `(α, β)`-accuracy under explicit sufficient sample size**: for `2 ≤ d`,
 `1 ≤ t ≤ d`, `0 < α ≤ 1`, `0 < β`, and `0 < ε`, whenever
 `d ^ (110 * √t * log (4 / α)) * (1 + log (1 / β)) / ε ≤ |ι|`,
 `chebyshevMarginalsMechanism d t α ε hε` answers all `t`-way conjunction (marginal) queries
