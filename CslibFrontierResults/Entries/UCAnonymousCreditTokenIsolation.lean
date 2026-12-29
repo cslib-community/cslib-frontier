@@ -59,7 +59,6 @@ register_result "uc-act-isolation-ownership-and-rejection" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.ACTState.noteOf_eq_some_iff,
     Cslib.Crypto.Protocols.UC.factOnInput_spendReq_eq_none_of_not_mem,
     Cslib.Crypto.Protocols.UC.factOnInput_issueReq_reject_iff,
     Cslib.Crypto.Protocols.UC.factOnInput_spendReq_reject_iff_of_mem,
@@ -68,10 +67,10 @@ register_result "uc-act-isolation-ownership-and-rejection" where
     Cslib.Crypto.Protocols.UC.execMachine_fact_honest_note_isolated
   ]
   review := .recorded
-  scope := "Library-original unconditional lookup, rejection, and ownership-isolation properties \
+  scope := "Library-original unconditional rejection and ownership-isolation properties \
     of the deterministic, pull-based, static-corruption ideal functionality `fact` (no cited \
     external theorem, computational assumptions, runtime/PPT bounds, or liveness). Covers: \
-    `ACTState.noteOf` equivalence under unique note handles; `(none, s)` rejection of `spendReq` \
+    `(none, s)` rejection of `spendReq` \
     on absent handles; exact `(none, s)` rejection equivalences for `issueReq` (issuer caller, \
     overlong `ctx`, `amt = 0`, or `maxCredit ≤ amt`) and `spendReq` on a present note under \
     unique handles (issuer caller, overlong `ctx`, undelivered note, wrong owner, wrong `ctx`, \

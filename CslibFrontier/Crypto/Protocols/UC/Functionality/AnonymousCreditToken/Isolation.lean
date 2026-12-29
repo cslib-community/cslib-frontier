@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
+import CslibFrontier.Foundations.Data.List.GetElemSet
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.List.ZipIdxFind
 
@@ -57,6 +58,8 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
+open Cslib.ForMathlib.List (getElem?_append_of_eq_some getElem?_set_of_ne_val mem_set_of_ne)
+
 /-! ### Deterministic traces and shared step lemmas -/
 
 /-- Single protocol-port activation of `(n + 1)`-party `fact`. -/
@@ -85,15 +88,6 @@ private theorem factRun_preserves {n : ℕ} {maxCredit ctxBound : ℕ → ℕ}
   induction tr generalizing s with
   | nil => exact hs
   | cons ev _ ih => exact ih (fun e he => htr e (.tail _ he)) (hstep s ev (htr ev (.head _)) hs)
-
-private theorem getElem?_append_left_of_some {α : Type} {l : List α} {x e : α} {k : ℕ}
-    (h : l[k]? = some e) : (l ++ [x])[k]? = some e :=
-  (List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).1).trans h
-
-private theorem getElem?_set_of_ne_val {α : Type} {l : List α} {idx k : ℕ} {e₀ e₁ e : α}
-    (hidx : l[idx]? = some e₀) (hk : l[k]? = some e) (hne : e₀ ≠ e) : (l.set idx e₁)[k]? = some e :=
-  (List.getElem?_set_ne fun (h : idx = k) =>
-    hne (Option.some.inj (hidx.symm.trans (h ▸ hk)))).trans hk
 
 /-- Every finite `fact` trace preserves `ACTState.Inv`. -/
 theorem ACTState.Inv.factRun {n : ℕ} {maxCredit : ℕ → ℕ} (ctxBound : ℕ → ℕ) {s : ACTState n}
@@ -142,7 +136,7 @@ private theorem factStep_issue_nonPending {s : ACTState n} {rid : ℕ} {e : ACTI
       ⟨_, _, _, _, _, _, _, _, hs⟩ | ⟨_, _, _, _, _, _, _, _, _, hs⟩ |
       ⟨_, _, _, _, hs⟩ | ⟨_, _, _, _, _, hs⟩ <;> rw [hs] <;> try exact he
     · exact getElem?_set_of_ne_val h0 he fun hc => hnp c a (hc ▸ rfl)
-    · exact getElem?_append_left_of_some he
+    · exact getElem?_append_of_eq_some he
   · rcases factOnBackdoor_snd_cases maxCredit q s with
       hs | ⟨_, _, _, _, rfl, h0, _, _, hs⟩ | ⟨_, _, _, _, _, rfl, h0, hs⟩ |
       ⟨_, _, _, _, _, _, _, _, _, _, hs⟩ | ⟨_, _, _, _, _, _, _, hs⟩ <;> rw [hs] <;>
@@ -164,7 +158,7 @@ private theorem factStep_spend_nonPending {s : ACTState n} {sid : ℕ} {e : ACTS
       try first | exact he | exact getElem?_set_of_ne_val h0 he fun hc => hnp nid c d (hc ▸ rfl)
     · exact notPending_resolveConflictingSpends _ nid sid
         (getElem?_set_of_ne_val h0 he fun hc => hnp nid c d (hc ▸ rfl)) hnp
-    · exact getElem?_append_left_of_some he
+    · exact getElem?_append_of_eq_some he
   · rcases factOnBackdoor_snd_cases maxCredit q s with
       hs | ⟨_, _, _, _, _, _, _, _, hs⟩ | ⟨_, _, _, _, _, _, _, hs⟩ |
       ⟨k, r, c, d, _, _, _, rfl, h0, _, hs⟩ | ⟨k, r?, c, d, _, rfl, h0, hs⟩ <;>
@@ -271,11 +265,6 @@ private theorem idx_eq_of_nodup_id {n : ℕ} {notes : List (ACTNote n)}
   exact (List.Nodup.getElem_inj_iff hnd).mp (show (notes.map ACTNote.id)[i]'(by simpa using hilt) =
     (notes.map ACTNote.id)[j]'(by simpa using hjlt) by simp [hid])
 
-private theorem mem_set_of_ne {α : Type} {l : List α} {idx : ℕ} {old new x : α}
-    (hg : l[idx]? = some old) (hm : x ∈ l) (hne : x ≠ old) : x ∈ l.set idx new :=
-  let ⟨_, hj, h⟩ := List.mem_iff_getElem.mp hm
-  List.mem_of_getElem? (getElem?_set_of_ne_val hg (List.getElem?_eq_some_iff.mpr ⟨hj, h⟩) hne.symm)
-
 private theorem find_zipIdx_note_eq {n : ℕ} {notes : List (ACTNote n)}
     (hnd : (notes.map ACTNote.id).Nodup) (p : ACTNote n → Bool) {idx : ℕ} {note : ACTNote n}
     (hget : notes[idx]? = some note) (hp : p note = true) (hid : ∀ x, p x = true → x.id = note.id) :
@@ -287,26 +276,6 @@ private theorem find_zipIdx_note_eq {n : ℕ} {notes : List (ACTNote n)}
 
 private theorem actOwnerOf_eq_some_iff {n : ℕ} {C : Finset (Fin (n + 1))} {j i : Fin (n + 1)} :
     actOwnerOf C j = some i ↔ j ∉ C ∧ j = i := by by_cases hj : j ∈ C <;> simp [actOwnerOf, hj]
-
-/-- Under unique note handles, `ACTState.noteOf` returns `some note` iff `note` is a delivered
-member of `s.notes` matching `noteId`, `actOwnerOf s.corrupt i`, and `ctx`. -/
-theorem ACTState.noteOf_eq_some_iff {n : ℕ} {s : ACTState n} (hnd : (s.notes.map ACTNote.id).Nodup)
-    {i : Fin (n + 1)} {noteId : ℕ} {ctx : List Bool} {note : ACTNote n} :
-    s.noteOf i noteId ctx = some note ↔ note ∈ s.notes ∧ note.delivered = true ∧
-      note.id = noteId ∧ note.owner = actOwnerOf s.corrupt i ∧ note.ctx = ctx := by
-  refine ⟨fun h => ?_, fun ⟨hmem, hdel, hid, hown, hctx⟩ => ?_⟩
-  · obtain ⟨⟨_, _⟩, hf, rfl⟩ := Option.map_eq_some_iff.mp h
-    obtain ⟨hget, hdel, hid, hown, hctx⟩ := findACTNoteIdx_eq_some_spec hf
-    exact ⟨List.mem_of_getElem? hget, hdel, hid, hown, hctx⟩
-  · obtain ⟨idx, hlt, hget⟩ := List.mem_iff_getElem.mp hmem
-    have hf : findACTNoteIdx s.notes note.id note.owner note.ctx = some (note, idx) :=
-      find_zipIdx_note_eq hnd
-        (fun x => x.delivered && x.id == note.id && x.owner == note.owner && x.ctx == note.ctx)
-        (List.getElem?_eq_some_iff.mpr ⟨hlt, hget⟩) (by simp [hdel]) fun _ hx => by
-          simp only [Bool.and_eq_true, beq_iff_eq] at hx
-          obtain ⟨⟨⟨-, hEq⟩, -⟩, -⟩ := hx
-          exact hEq
-    simp only [ACTState.noteOf, ← hid, ← hown, ← hctx, hf, Option.map_some]
 
 private theorem noteOf_eq_none_of_mem {n : ℕ} {s : ACTState n}
     (hnd : (s.notes.map ACTNote.id).Nodup) {note : ACTNote n} (hmem : note ∈ s.notes)
@@ -527,7 +496,7 @@ private theorem factStep_pending_cases {s : ACTState n} (hInv : s.Inv maxCredit)
         · exact .inl (hkeep sid _ hne.symm hreq fun _ _ hc => hnid (ACTSpendPhase.pending.inj hc).1)
     · exact hs ▸ (hsetRej he (.inl ⟨c, d', rfl⟩)).imp_right Or.inl
     · exact hs ▸ (hsetRej he (.inr rfl)).imp_right Or.inl
-    · exact .inl (by simpa only [hs] using getElem?_append_left_of_some hreq)
+    · exact .inl (by simpa only [hs] using getElem?_append_of_eq_some hreq)
   · rcases factOnBackdoor_snd_cases maxCredit q s with
       hs | ⟨_, _, _, _, _, _, _, _, hs⟩ | ⟨_, _, _, _, _, _, _, hs⟩ |
       ⟨_, _, _, _, _, _, _, _, he, _, hs⟩ | ⟨_, _, _, _, _, _, he, hs⟩ <;> rw [hs] <;>
@@ -1240,5 +1209,36 @@ private example :
       (.head _) 1 [] 0).mpr (by decide),
     (factOnInput_spendReq_reject_iff_of_mem _ _ hnd (note := ⟨2, some 1, 1, 8, [], true⟩)
       (.tail _ (.head _)) 1 [] 0).mpr (by decide)⟩
+
+/-- Direct `execMachine_fact_honest_note_isolated` witness under corrupt issuer `0` and peer `2`. -/
+private example :
+    let pre := actIssueTrace (1 : Fin 3) 0 [true] 5 true
+    let s₀ := factRun exMC exCB pre { secParam := 1, corrupt := {0, 2} }
+    let prog : ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
+        (ACTActivation 2) (RoutedNetR (ACTOutput 2) (ACTBackR 2)))
+        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) :=
+      queryParty 2 (.spendReq 0 [true] 1) >>= fun _ => queryAdv (.inl (0, .spendReq 0 [true] 1))
+    let M := execMachine (fact 2 exMC exCB).toProtocol (dummyAdversary 3 _ _) 1 {0, 2}
+    (Machine.closeEval (M.runFrom prog ((), s₀))).support.Nonempty ∧
+      ∀ a st, (a, st) ∈ (Machine.closeEval (M.runFrom prog ((), s₀))).support →
+        st.2.noteOf 1 0 [true] = some ⟨0, some 1, 5, 0, [true], true⟩ ∧
+        ∀ j ≠ (1 : Fin 3), ∀ c d, st.2.noteOf j 0 c = none ∧
+          factOnInput exMC exCB j (.spendReq 0 c d) st.2 = (none, st.2) := by
+  intro pre _ _ _
+  refine ⟨PMF.support_nonempty _, fun _ _ hrun => ?_⟩
+  have hprog : OracleComp.QueriesSatisfy
+      (Sum.elim (fun _ => True) (ACTNoClientSpendOnQuery (1 : Fin 3) 0))
+      (queryParty 2 (.spendReq 0 [true] 1) >>= fun _ =>
+        queryAdv (.inl (0, .spendReq 0 [true] 1)) : ProbOracleComp
+          (execSpec 3 ACTInput (ACTOutput 2) (ACTActivation 2)
+            (RoutedNetR (ACTOutput 2) (ACTBackR 2))) _) :=
+    (OracleComp.QueriesSatisfy.query (by simp [ACTNoClientSpendOnQuery])).bind fun _ =>
+      OracleComp.QueriesSatisfy.query trivial
+  obtain ⟨-, hno, hrej⟩ := execMachine_fact_honest_note_isolated exMC exCB
+    (dummyAdversary 3 _ _) 1 {0, 2} (i := 1) (by decide) (noteId := 0) (ctx := [true])
+    (note := ⟨0, some 1, 5, 0, [true], true⟩) _ hprog
+    ((ACTState.inv_init (n := 2) exMC 1 {0, 2}).factRun exCB pre) rfl rfl
+    (fun _ h => by cases h) hrun
+  exact ⟨hno, hrej⟩
 
 end Cslib.Crypto.Protocols.UC
