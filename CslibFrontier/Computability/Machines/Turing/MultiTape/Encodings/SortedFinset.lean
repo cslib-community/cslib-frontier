@@ -36,10 +36,11 @@ and framed with `encList`.
 ## Main results
 
 * `Turing.MultiTapeTM.mem_sortedFinsetList`, `Turing.MultiTapeTM.nodup_sortedFinsetList`,
-  `Turing.MultiTapeTM.sortedFinsetList_singleton`:
-  membership, duplicate-free, and singleton lemmas for the canonical listing.
+  `Turing.MultiTapeTM.sortedFinsetList_singleton`, `Turing.MultiTapeTM.sum_sortedFinsetList_eq`:
+  membership, duplicate-free, singleton, and summation lemmas for the canonical listing.
 * `Turing.MultiTapeTM.length_encSortedFinset`, `Turing.MultiTapeTM.length_encSortedFinset_empty`,
   `Turing.MultiTapeTM.length_encSortedFinset_subset`,
+  `Turing.MultiTapeTM.sum_le_mul_encSortedFinset`,
   `Turing.MultiTapeTM.length_encSortedFinset_union_le`,
   `Turing.MultiTapeTM.length_encSortedFinset_insert_le`,
   `Turing.MultiTapeTM.length_encSortedFinset_image_le`,
@@ -88,6 +89,13 @@ private theorem sortedFinsetList_toFinset {α : Type} [DecidableEq α] (enc : α
     (s : Finset α) : (sortedFinsetList enc s).toFinset = s := by
   ext a
   simp only [List.mem_toFinset, mem_sortedFinsetList]
+
+/-- Summing a function over `sortedFinsetList enc s` equals summing over `s`. -/
+theorem sum_sortedFinsetList_eq {α : Type} {β : Type*} [AddCommMonoid β]
+    (enc : α ↪ List Bool) (s : Finset α) (f : α → β) :
+    ((sortedFinsetList enc s).map f).sum = ∑ a ∈ s, f a := by
+  let _ : LinearOrder α := LinearOrder.lift' enc enc.injective
+  rw [← List.sum_toFinset _ (nodup_sortedFinsetList enc s), sortedFinsetList_toFinset]
 
 private theorem sortedFinsetList_ofList {α : Type} [DecidableEq α] (enc : α ↪ List Bool)
     (l : List α) :
@@ -161,8 +169,7 @@ and converts to a `Finset`. -/
 theorem length_encSortedFinset {α : Type} (enc : α ↪ List Bool) (s : Finset α) :
     (encSortedFinset enc s).length = ∑ x ∈ s, (2 * (enc x).length + 1) := by
   let _ : LinearOrder α := LinearOrder.lift' enc enc.injective
-  rw [encSortedFinset_apply, Cslib.Encoding.length_encList,
-    ← List.sum_toFinset _ (nodup_sortedFinsetList enc s), sortedFinsetList_toFinset,
+  rw [encSortedFinset_apply, Cslib.Encoding.length_encList, sum_sortedFinsetList_eq,
     Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, smul_eq_mul, mul_one,
     sortedFinsetList, Finset.length_sort]
 
@@ -177,6 +184,16 @@ theorem length_encSortedFinset_subset {α : Type} (enc : α ↪ List Bool)
     (encSortedFinset enc s).length ≤ (encSortedFinset enc t).length := by
   rw [length_encSortedFinset, length_encSortedFinset]
   exact Finset.sum_le_sum_of_subset h
+
+/-- Any nonnegative sum over a subset `s ⊆ u` whose summands are bounded by `K` times the framed
+element encoding length is at most `K * (encSortedFinset enc u).length`. -/
+theorem sum_le_mul_encSortedFinset {α : Type} (enc : α ↪ List Bool)
+    {s u : Finset α} (hsub : s ⊆ u) (f : α → ℕ) (K : ℕ)
+    (hf : ∀ x ∈ s, f x ≤ K * (2 * (enc x).length + 1)) :
+    ∑ x ∈ s, f x ≤ K * (encSortedFinset enc u).length :=
+  (Finset.sum_le_sum hf).trans <| by
+    rw [← Finset.mul_sum, ← length_encSortedFinset]
+    exact Nat.mul_le_mul_left K (length_encSortedFinset_subset enc hsub)
 
 /-- Subadditivity of `encSortedFinset` encoded length under union. -/
 theorem length_encSortedFinset_union_le {α : Type} [DecidableEq α] (enc : α ↪ List Bool)

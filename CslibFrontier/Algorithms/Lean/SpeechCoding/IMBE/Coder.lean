@@ -413,7 +413,7 @@ theorem sum_sq_decode_encode_sub_le {L : ℕ} (hL : 6 ≤ L) (T : Fin L → ℝ)
 private theorem dct_one {n : ℕ} (k : Fin n) :
     dct (fun _ => (1 : ℝ)) k = if (k : ℕ) = 0 then 1 else 0 := by
   have h : (fun _ : Fin n => (1 : ℝ)) = idct (Pi.single ⟨0, k.pos⟩ 1) :=
-    funext fun j => (idct_single_zero _ 1 j).symm
+    funext fun j => (idct_single_zero 1 j).symm
   rw [h, dct_idct, Pi.single_apply]
   simp only [Fin.ext_iff]
 
@@ -428,10 +428,10 @@ private theorem getD_nonneg {l : List ℚ} (h : ∀ q ∈ l, 0 ≤ q) (n : ℕ) 
   · simp
   · simpa using h q (List.mem_of_getElem? hn)
 
-private theorem gainStep_nonneg (L : ℕ) (m : Fin 6) : 0 ≤ gainStep L m :=
+theorem gainStep_nonneg (L : ℕ) (m : Fin 6) : 0 ≤ gainStep L m :=
   mul_nonneg (getD_nonneg (by decide +kernel) _) (getD_nonneg (by decide +kernel) _)
 
-private theorem higherStep_nonneg (L : ℕ) (i : Fin 6) (k : Fin (blockLength L i)) :
+theorem higherStep_nonneg (L : ℕ) (i : Fin 6) (k : Fin (blockLength L i)) :
     0 ≤ higherStep L i k :=
   mul_nonneg (getD_nonneg (by decide +kernel) _) (getD_nonneg (by decide +kernel) _)
 

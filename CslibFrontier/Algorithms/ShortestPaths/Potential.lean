@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Group.Hom.Defs
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.Fintype.Card
+import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # Arc Graphs, Feasible Potentials, and Certifying Bellman–Ford
@@ -50,6 +52,9 @@ and vertex enumeration `vs : List V` for the executable algorithm).
 
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.IsFeasiblePotential.le_add_walkWeight`: a feasible
   potential grows along a walk by at most the weight of the walk.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsFeasiblePotential.min`,
+  `ArcGraph.IsFeasiblePotential.sup`, and `ArcGraph.isFeasiblePotential_add_const_iff`: feasible
+  potentials are closed under pointwise minimum, supremum, and constant shifts.
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential_spec`: `findNegCycleOrPotential`
   returns either a negative-weight simple directed cycle or a feasible vertex potential.
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`
@@ -107,10 +112,27 @@ variable {V E W : Type*}
     G.walkWeight (as ++ bs) = G.walkWeight as + G.walkWeight bs := by
   simp [walkWeight]
 
+/-- An arc map that transports each weight by an additive homomorphism transports total weights. -/
+theorem walkWeight_map {U F T : Type*} [AddCommMonoid W] [AddCommMonoid T]
+    (G : ArcGraph V E W) (H : ArcGraph U F T) (g : E → F) (f : W →+ T)
+    (hw : ∀ e, H.weight (g e) = f (G.weight e)) (es : List E) :
+    H.walkWeight (es.map g) = f (G.walkWeight es) := by
+  simp only [walkWeight, map_list_sum, List.map_map, Function.comp_def, hw]
+
 /-- A walk from `u` to `v` in `G` whose arcs satisfy `p`. -/
 @[expose] def IsWalk (G : ArcGraph V E W) (p : E → Prop) : V → V → List E → Prop
   | u, v, [] => u = v
   | u, v, a :: rest => G.src a = u ∧ p a ∧ G.IsWalk p (G.dst a) v rest
+
+/-- Mapping the arcs of a walk preserves its endpoints when the arc map preserves sources and
+destinations. The predicate on the mapped arcs pulls back along the same map. -/
+theorem isWalk_map_iff {F T : Type*} (G : ArcGraph V E W) (H : ArcGraph V F T) (g : E → F)
+    (hs : ∀ e, H.src (g e) = G.src e) (hd : ∀ e, H.dst (g e) = G.dst e)
+    {p : F → Prop} {u v : V} {es : List E} :
+    H.IsWalk p u v (es.map g) ↔ G.IsWalk (fun e => p (g e)) u v es := by
+  induction es generalizing u with
+  | nil => rfl
+  | cons e es ih => simp only [List.map_cons, IsWalk, hs, hd, ih]
 
 /-- A nonempty simple directed cycle in `G` whose arcs satisfy `p` (distinct start vertices,
 allowing self-loops `[a]` and 2-cycles `[a, b]`). -/
@@ -198,8 +220,32 @@ variable {V E W : Type*}
     (π : V → W) : Prop :=
   ∀ e, p e → π (G.dst e) ≤ π (G.src e) + G.weight e
 
+/-- The pointwise minimum of two feasible potentials for the same active arcs is feasible. -/
+theorem IsFeasiblePotential.min [AddMonoid W] [LinearOrder W]
+    {G : ArcGraph V E W} {p : E → Prop} {s t : V → W}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) :
+    G.IsFeasiblePotential p (fun v => min (s v) (t v)) := by
+  intro e he
+  rcases min_choice (s (G.src e)) (t (G.src e)) with h | h
+  · simpa only [h] using (min_le_left (s (G.dst e)) (t (G.dst e))).trans (hs e he)
+  · simpa only [h] using (min_le_right (s (G.dst e)) (t (G.dst e))).trans (ht e he)
+
+/-- The pointwise supremum of two feasible potentials for the same active arcs is feasible. -/
+theorem IsFeasiblePotential.sup [AddMonoid W] [SemilatticeSup W] [AddRightMono W]
+    {G : ArcGraph V E W} {p : E → Prop} {s t : V → W}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) :
+    G.IsFeasiblePotential p (fun v => s v ⊔ t v) := fun e he =>
+  sup_le ((hs e he).trans (add_le_add_left le_sup_left _))
+    ((ht e he).trans (add_le_add_left le_sup_right _))
+
+/-- Adding a common constant to every vertex preserves and reflects feasibility. -/
+theorem isFeasiblePotential_add_const_iff [AddCommMonoid W] [LE W] [AddRightMono W]
+    [AddRightReflectLE W] {G : ArcGraph V E W} {p : E → Prop} {s : V → W} (c : W) :
+    G.IsFeasiblePotential p (fun v => s v + c) ↔ G.IsFeasiblePotential p s := by
+  simp only [IsFeasiblePotential, add_right_comm _ c, add_le_add_iff_right]
+
 /-- A feasible potential grows along a walk by at most the weight of the walk. -/
-theorem IsFeasiblePotential.le_add_walkWeight [AddCommMonoid W] [PartialOrder W]
+theorem IsFeasiblePotential.le_add_walkWeight [AddCommMonoid W] [Preorder W]
     [IsOrderedAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {π : V → W}
     (hπ : G.IsFeasiblePotential p π) :
     ∀ {u v : V} {arcs : List E}, G.IsWalk p u v arcs → π v ≤ π u + G.walkWeight arcs

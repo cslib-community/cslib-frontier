@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 
 import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Non-Adaptive Probing-Security Abstractions for Additive Masking
@@ -167,10 +168,8 @@ theorem mem_support_encodeSecret_iff {F : Type*} [AddCommGroup F] [Fintype F]
 theorem encodeSecret_map_decode {F : Type*} [AddCommGroup F] [Fintype F]
     (d : ℕ) (s : F) :
     (encodeSecret d s).map decode = PMF.pure s := by
-  rw [encodeSecret, PMF.map_comp]
-  have hcomp : decode ∘ Cslib.ProbComp.completeShares (d + 1) s = Function.const _ s :=
-    funext fun init => Cslib.ProbComp.sum_completeShares (d + 1) s init
-  rw [hcomp, PMF.map_const]
+  simp only [encodeSecret, decode, PMF.map, rhl_inline, Cslib.ProbComp.sum_completeShares,
+    PMF.bind_const]
 
 /-- **Share uniformity**: any subset `I` of at most `d` shares of `encodeSecret d s` is jointly
 uniform on `(i : I) → F` and independent of `s`. -/
@@ -400,15 +399,8 @@ theorem UnaryGadget.IsTNI.probingSecure_of_uniformSharing {F : Type*} [AddCommGr
   intro O_int O_out hle
   obtain ⟨I, sim, hcard, hsim⟩ := h O_int O_out hle
   refine ⟨(PMF.uniformOfFintype ((i : I) → F)).bind sim, fun s => ?_⟩
-  have hI : I.card ≤ d := hcard.trans (hle.trans ht)
-  calc (encodeSecret d s).bind (G.observe O_int O_out)
-      = (encodeSecret d s).bind (fun a => sim (I.restrict a)) := by
-          congr 1
-          funext a
-          exact hsim a
-    _ = ((encodeSecret d s).map I.restrict).bind sim := (PMF.bind_map _ _ _).symm
-    _ = (PMF.uniformOfFintype ((i : I) → F)).bind sim := by
-          rw [encodeSecret_map_restrict hI s]
+  simp only [← encodeSecret_map_restrict (hcard.trans (hle.trans ht)) s, rhl_inline,
+    funext hsim]
 
 /-- Intermediate non-adaptive, glitch-free probing-security step: any non-adaptive `t`-NI binary
 gadget satisfies non-adaptive `t`-probing security when both inputs are independently freshly
@@ -420,29 +412,8 @@ theorem BinaryGadget.IsTNI.probingSecure_of_uniformSharing {F : Type*} [AddCommG
   obtain ⟨I_a, I_b, sim, hca, hcb, hsim⟩ := h O_int O_out hle
   refine ⟨(PMF.uniformOfFintype ((i : I_a) → F)).bind fun aI =>
     (PMF.uniformOfFintype ((i : I_b) → F)).bind fun bI => sim aI bI, fun s₁ s₂ => ?_⟩
-  have hIa : I_a.card ≤ d := hca.trans (hle.trans ht)
-  have hIb : I_b.card ≤ d := hcb.trans (hle.trans ht)
-  calc (encodeSecret d s₁).bind (fun a => (encodeSecret d s₂).bind (G.observe O_int O_out a))
-      = (encodeSecret d s₁).bind (fun a =>
-          (encodeSecret d s₂).bind (fun b => sim (I_a.restrict a) (I_b.restrict b))) := by
-          congr 1
-          funext a
-          congr 1
-          funext b
-          exact hsim a b
-    _ = (encodeSecret d s₁).bind (fun a =>
-          ((encodeSecret d s₂).map I_b.restrict).bind (sim (I_a.restrict a))) := by
-          congr 1
-          funext a
-          exact (PMF.bind_map _ _ _).symm
-    _ = ((encodeSecret d s₁).map I_a.restrict).bind (fun aI =>
-          (PMF.uniformOfFintype ((i : I_b) → F)).bind (sim aI)) := by
-          simp_rw [encodeSecret_map_restrict hIb s₂]
-          exact (PMF.bind_map (encodeSecret d s₁) I_a.restrict
-            (fun aI => (PMF.uniformOfFintype ((i : I_b) → F)).bind (sim aI))).symm
-    _ = (PMF.uniformOfFintype ((i : I_a) → F)).bind (fun aI =>
-          (PMF.uniformOfFintype ((i : I_b) → F)).bind (sim aI)) := by
-          rw [encodeSecret_map_restrict hIa s₁]
+  simp only [← encodeSecret_map_restrict (hca.trans (hle.trans ht)) s₁,
+    ← encodeSecret_map_restrict (hcb.trans (hle.trans ht)) s₂, rhl_inline, funext₂ hsim]
 
 /-- Under `t`-probing security, every distinguisher on at most `t` probes of a unary gadget has
 exact `Game.advantage = 0` between any two secrets `s₀` and `s₁`. -/
@@ -482,8 +453,8 @@ theorem idGadget_isTPINI (F : Type*) (d t : ℕ) : (idGadget F d).IsTPINI t := b
   refine ⟨∅, fun x =>
     PMF.pure ⟨fun w => Empty.elim w.val,
       Finset.restrict₂ (π := fun _ => F) (Finset.subset_union_right (s₁ := ∅)) x⟩,
-    by simp, fun a => ?_⟩
-  simp only [UnaryGadget.observe, idGadget, PMF.pure_map]
+    Finset.card_empty ▸ Nat.zero_le _, fun a => ?_⟩
+  simp only [UnaryGadget.observe, idGadget, rhl_inline]
   congr 1
 
 /-- Over any nontrivial type `F`, the identity gadget is not `t`-SNI for `1 ≤ t`, separating
@@ -491,18 +462,16 @@ theorem idGadget_isTPINI (F : Type*) (d t : ℕ) : (idGadget F d).IsTPINI t := b
 theorem not_idGadget_isTSNI {F : Type*} [Nontrivial F] {d t : ℕ} (ht : 1 ≤ t) :
     ¬ (idGadget F d).IsTSNI t := by
   intro h
-  obtain ⟨I, sim, hcard, hsim⟩ := h ∅ {0} (by simpa using ht)
+  obtain ⟨I, sim, hcard, hsim⟩ := h ∅ {0}
+    (by simpa only [Finset.card_empty, Finset.card_singleton, Nat.zero_add] using ht)
   have hI : I = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hcard)
   obtain ⟨x, y, hxy⟩ := exists_pair_ne F
-  have hrest : I.restrict (fun _ : Fin (d + 1) => x) = I.restrict (fun _ : Fin (d + 1) => y) := by
-    funext ⟨i, hi⟩
-    simp [hI] at hi
-  have heq : (idGadget F d).observe ∅ {0} (fun _ => x) =
-      (idGadget F d).observe ∅ {0} (fun _ => y) := by
-    rw [hsim, hsim, hrest]
-  simp only [UnaryGadget.observe, idGadget, PMF.pure_map] at heq
-  have hsupp := congrArg PMF.support heq
-  simp only [PMF.support_pure, Set.singleton_eq_singleton_iff] at hsupp
+  have hrest : I.restrict (fun _ : Fin (d + 1) => x) = I.restrict (fun _ : Fin (d + 1) => y) :=
+    funext fun ⟨_, hi⟩ => (Finset.notMem_empty _ (hI ▸ hi)).elim
+  have heq := (hsim (fun _ => x)).trans (hrest ▸ (hsim (fun _ => y)).symm)
+  simp only [UnaryGadget.observe, idGadget, rhl_inline] at heq
+  have hsupp := Set.singleton_eq_singleton_iff.mp
+    (by simpa only [PMF.support_pure] using congrArg PMF.support heq)
   exact hxy (congrFun (congrArg ProbeView.output hsupp) ⟨0, Finset.mem_singleton_self 0⟩)
 
 end Cslib.Crypto.Primitives.Masking
