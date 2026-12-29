@@ -38,13 +38,13 @@ register_result "odonnell-correlation-distillation" where
     Cslib.BitString.exists_erasureAgreeProb_gt_dictator
   ]
   scope := "Covers all parts (a)–(d) of Exercise 2.56 over arbitrary finite coordinate types ι \
-    (and Fin n with n ≥ 3 for part (d)): (a) for q = 2 on N_ρ, unbiased functions agree with \
-    probability at most (1 + ρ²)/2 for all |ρ| ≤ 1, with equality on 0 < ρ < 1 iff \
-    f₁ = f₂ = ±χ_i; (b) for q = 3, at most (1 + 3ρ²)/4 for all |ρ| ≤ 1, with equality on \
-    0 < ρ < 1 iff f₁ = f₂ = f₃ = ±χ_i; (c) on the 2-party erasure channel with ρ ∈ [1/2, 1], \
-    agreement is at most 1/2 + ρ/2 for every unbiased f₁ and every randomized (|g₂ y| ≤ 1) or \
-    deterministic party-2 strategy, attained by any literal f₁ = ±χ_i (with an unbiased \
-    randomized party-2 strategy); (d) every literal achieves at most 1/2 + ρ/2 for all \
-    0 ≤ ρ ≤ 1, whereas for all n ≥ 3 and ρ ∈ (0, 1/2), there exist unbiased strategies strictly \
-    exceeding 1/2 + ρ/2 (proved via 3-bit majority, which attains 1/2 + (3/4)ρ - (3/4)ρ² + \
-    (1/2)ρ³)."
+    (and Fin n with n ≥ 3 for part (d)): (a) for q = 2 on N_ρ, unbiased f₁ and arbitrary f₂ \
+    agree with probability at most (1 + ρ²)/2 for all |ρ| ≤ 1, with equality for ρ ≠ 0, |ρ| < 1 \
+    iff f₁ = f₂ = ±χ_i; (b) for q = 3, unbiased f₁, f₂ and arbitrary f₃ agree with probability \
+    at most (1 + 3ρ²)/4 for all |ρ| ≤ 1, with equality for ρ ≠ 0, |ρ| < 1 iff \
+    f₁ = f₂ = f₃ = ±χ_i; (c) on the 2-party erasure channel with ρ ∈ [1/2, 1], agreement is at \
+    most 1/2 + ρ/2 for every unbiased f₁ and every randomized (|g₂ y| ≤ 1) or deterministic \
+    party-2 strategy, attained by any literal f₁ = ±χ_i (with an unbiased randomized party-2 \
+    strategy); (d) every literal achieves at most 1/2 + ρ/2 for all 0 ≤ ρ ≤ 1, whereas for all \
+    n ≥ 3 and ρ ∈ (0, 1/2), there exist unbiased strategies strictly exceeding 1/2 + ρ/2 (proved \
+    via 3-bit majority, which attains 1/2 + (3/4)ρ - (3/4)ρ² + (1/2)ρ³)."

@@ -23,14 +23,15 @@ parties who output unbiased bits `f₁(y⁽¹⁾), …, f_q(y⁽q⁾)` aiming to
 probability:
 
 * **Two-party `ρ`-noisy channel (Exercise 2.56(a))**: when `y⁽¹⁾, y⁽²⁾ ~ N_ρ(x)` independently,
-  `BitString.twoPartyAgreeProb ρ f₁ f₂` equals `(1 + ⟨T_ρ F₁, T_ρ F₂⟩) / 2`. For unbiased `f₁, f₂`
-  and `|ρ| ≤ 1`, it is at most `(1 + ρ²) / 2` (`BitString.twoPartyAgreeProb_le`), and for
-  `0 < ρ < 1` equality holds iff `f₁ = f₂ = ±χ_i` for some `i : ι`
+  `BitString.twoPartyAgreeProb ρ f₁ f₂` equals `(1 + ⟨T_ρ F₁, T_ρ F₂⟩) / 2`. For unbiased `f₁`,
+  arbitrary `f₂`, and `|ρ| ≤ 1`, it is at most `(1 + ρ²) / 2` (`BitString.twoPartyAgreeProb_le`),
+  and for `ρ ≠ 0`, `|ρ| < 1` equality holds iff `f₁ = f₂ = ±χ_i` for some `i : ι`
   (`BitString.twoPartyAgreeProb_eq_iff`).
 * **Three-party `ρ`-noisy channel (Exercise 2.56(b))**: `BitString.threePartyAgreeProb ρ f₁ f₂ f₃`
   equals `(1 + ⟨T_ρ F₁, T_ρ F₂⟩ + ⟨T_ρ F₂, T_ρ F₃⟩ + ⟨T_ρ F₁, T_ρ F₃⟩) / 4`, is at most
-  `(1 + 3 ρ²) / 4` for unbiased `f₁, f₂, f₃` (`BitString.threePartyAgreeProb_le`), and for
-  `0 < ρ < 1` attains equality iff `f₁ = f₂ = f₃ = ±χ_i` (`BitString.threePartyAgreeProb_eq_iff`).
+  `(1 + 3 ρ²) / 4` for unbiased `f₁, f₂` and arbitrary `f₃` (`BitString.threePartyAgreeProb_le`),
+  and for `ρ ≠ 0`, `|ρ| < 1` attains equality iff `f₁ = f₂ = f₃ = ±χ_i`
+  (`BitString.threePartyAgreeProb_eq_iff`).
 * **Two-party erasure channel with `ρ ∈ (1/2, 1)` (Exercise 2.56(c))**: party 1 receives `x`
   noiselessly and party 2 receives `BitString.eraseBits m x : ι → Option Bool`, keeping each bit
   independently with probability `ρ` and erasing it (`none`) with probability `1 - ρ`. Introducing
@@ -114,14 +115,6 @@ private theorem expect_noiseOp_mul_noiseOp_eq_sum (ρ : ℝ) (F₁ F₂ : (ι �
   rw [fourierCoeff_noiseOp, fourierCoeff_noiseOp, sq, mul_pow]
   ring
 
-private theorem half_sum_noiseStability_sub_expect_noiseOp (ρ : ℝ) (F₁ F₂ : (ι → Bool) → ℝ) :
-    (noiseStability (ρ ^ 2) F₁ + noiseStability (ρ ^ 2) F₂) / 2 -
-      𝔼 x, noiseOp ρ F₁ x * noiseOp ρ F₂ x =
-        ∑ S : Finset ι, (ρ ^ 2) ^ #S * (fourierCoeff F₁ S - fourierCoeff F₂ S) ^ 2 / 2 := by
-  rw [expect_noiseOp_mul_noiseOp_eq_sum, noiseStability_eq_sum, noiseStability_eq_sum,
-    ← sum_add_distrib, div_eq_mul_inv, sum_mul, ← sum_sub_distrib]
-  refine sum_congr rfl fun S _ => by ring
-
 private theorem bernoulliAverage_mul_noiseOp (ρ : ℝ) (g₁ g₂ : (ι → Bool) → ℝ) (x : ι → Bool) :
     (bernoulliAverage ((1 - ρ) / 2) fun P₁ =>
         g₁ (x + P₁) * bernoulliAverage ((1 - ρ) / 2) fun P₂ => g₂ (x + P₂)) =
@@ -149,66 +142,111 @@ theorem twoPartyAgreeProb_eq (ρ : ℝ) (f₁ f₂ : (ι → Bool) → Bool) :
     Fintype.expect_const]
   ring
 
+private theorem rho_sq_sub_expect_noiseOp_mul_noiseOp {ρ : ℝ} {f₁ f₂ : (ι → Bool) → Bool}
+    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) :
+    ρ ^ 2 - 𝔼 x, noiseOp ρ (fun y => signVal (f₁ y)) x * noiseOp ρ (fun y => signVal (f₂ y)) x =
+      ρ ^ 2 * fourierCoeff (fun y => signVal (f₂ y)) ∅ ^ 2 / 2 +
+        ∑ S ∈ univ.erase ∅,
+          ((ρ ^ 2 - (ρ ^ 2) ^ #S) *
+            (fourierCoeff (fun y => signVal (f₁ y)) S ^ 2 +
+              fourierCoeff (fun y => signVal (f₂ y)) S ^ 2) / 2 +
+            (ρ ^ 2) ^ #S *
+              (fourierCoeff (fun y => signVal (f₁ y)) S -
+                fourierCoeff (fun y => signVal (f₂ y)) S) ^ 2 / 2) := by
+  set F₁ := fun y => signVal (f₁ y)
+  set F₂ := fun y => signVal (f₂ y)
+  have h0 : fourierCoeff F₁ ∅ = 0 := by rw [fourierCoeff_empty, hf₁]
+  have hp1 : ∑ S : Finset ι, fourierCoeff F₁ S ^ 2 = 1 := sum_fourierCoeff_sq_signVal f₁
+  have hp2 : ∑ S : Finset ι, fourierCoeff F₂ S ^ 2 = 1 := sum_fourierCoeff_sq_signVal f₂
+  have hlhs : ρ ^ 2 - 𝔼 x, noiseOp ρ F₁ x * noiseOp ρ F₂ x =
+      ∑ S : Finset ι,
+        (ρ ^ 2 * (fourierCoeff F₁ S ^ 2 + fourierCoeff F₂ S ^ 2) / 2 -
+          (ρ ^ 2) ^ #S * (fourierCoeff F₁ S * fourierCoeff F₂ S)) := by
+    rw [expect_noiseOp_mul_noiseOp_eq_sum, sum_sub_distrib]
+    simp_rw [div_eq_mul_inv]
+    rw [← sum_mul, ← mul_sum, sum_add_distrib, hp1, hp2]
+    ring
+  rw [hlhs, ← add_sum_erase _ _ (mem_univ ∅), h0]
+  have hzero : ρ ^ 2 * (0 ^ 2 + fourierCoeff F₂ ∅ ^ 2) / 2 -
+      (ρ ^ 2) ^ #(∅ : Finset ι) * (0 * fourierCoeff F₂ ∅) =
+      ρ ^ 2 * fourierCoeff F₂ ∅ ^ 2 / 2 := by ring
+  rw [hzero]
+  congr 1
+  refine sum_congr rfl fun S _ => by ring
+
 private theorem expect_noiseOp_mul_noiseOp_le {ρ : ℝ} (hρ : |ρ| ≤ 1)
-    {f₁ f₂ : (ι → Bool) → Bool}
-    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0) :
+    {f₁ f₂ : (ι → Bool) → Bool} (hf₁ : 𝔼 x, signVal (f₁ x) = 0) :
     𝔼 x, noiseOp ρ (fun y => signVal (f₁ y)) x * noiseOp ρ (fun y => signVal (f₂ y)) x ≤
       ρ ^ 2 := by
   have hρ2_0 : 0 ≤ ρ ^ 2 := sq_nonneg ρ
   have hρ2_1 : ρ ^ 2 ≤ 1 := by nlinarith [abs_le.1 hρ]
-  have hdiff := half_sum_noiseStability_sub_expect_noiseOp ρ
-    (fun y => signVal (f₁ y)) (fun y => signVal (f₂ y))
-  have hnonneg :
-      0 ≤ ∑ S : Finset ι, (ρ ^ 2) ^ #S *
-        (fourierCoeff (fun y => signVal (f₁ y)) S -
-          fourierCoeff (fun y => signVal (f₂ y)) S) ^ 2 / 2 :=
-    sum_nonneg fun S _ => by positivity
-  have h1 := noiseStability_signVal_le_of_expect_eq_zero hρ2_0 hρ2_1 hf₁
-  have h2 := noiseStability_signVal_le_of_expect_eq_zero hρ2_0 hρ2_1 hf₂
+  have hdiff := rho_sq_sub_expect_noiseOp_mul_noiseOp (ρ := ρ) (f₂ := f₂) hf₁
+  have hsum_nonneg :
+      0 ≤ ∑ S ∈ univ.erase ∅,
+        ((ρ ^ 2 - (ρ ^ 2) ^ #S) *
+          (fourierCoeff (fun y => signVal (f₁ y)) S ^ 2 +
+            fourierCoeff (fun y => signVal (f₂ y)) S ^ 2) / 2 +
+          (ρ ^ 2) ^ #S *
+            (fourierCoeff (fun y => signVal (f₁ y)) S -
+              fourierCoeff (fun y => signVal (f₂ y)) S) ^ 2 / 2) := by
+    refine sum_nonneg fun S hS => ?_
+    have hcard : 1 ≤ #S := card_pos.2 (ne_empty_iff_nonempty.1 (ne_of_mem_erase hS))
+    have hpow : (ρ ^ 2) ^ #S ≤ ρ ^ 2 := by
+      simpa only [pow_one] using pow_le_pow_of_le_one hρ2_0 hρ2_1 hcard
+    have hsub : 0 ≤ ρ ^ 2 - (ρ ^ 2) ^ #S := sub_nonneg.2 hpow
+    positivity
+  have h0_nonneg : 0 ≤ ρ ^ 2 * fourierCoeff (fun y => signVal (f₂ y)) ∅ ^ 2 / 2 := by positivity
   linarith
 
-private theorem expect_noiseOp_mul_noiseOp_eq_iff {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
-    {f₁ f₂ : (ι → Bool) → Bool}
-    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0) :
+private theorem expect_noiseOp_mul_noiseOp_eq_iff {ρ : ℝ} (hρ0 : ρ ≠ 0) (hρ1 : |ρ| < 1)
+    {f₁ f₂ : (ι → Bool) → Bool} (hf₁ : 𝔼 x, signVal (f₁ x) = 0) :
     𝔼 x, noiseOp ρ (fun y => signVal (f₁ y)) x * noiseOp ρ (fun y => signVal (f₂ y)) x = ρ ^ 2 ↔
       ∃ (i : ι) (b : Bool), f₁ = (fun x => b ^^ x i) ∧ f₂ = (fun x => b ^^ x i) := by
-  have hρ2_0 : 0 < ρ ^ 2 := sq_pos_of_pos hρ0
-  have hρ2_1 : ρ ^ 2 < 1 := by nlinarith
+  set F₁ := fun y => signVal (f₁ y)
+  set F₂ := fun y => signVal (f₂ y)
+  have hρ2_0 : 0 < ρ ^ 2 := sq_pos_of_ne_zero hρ0
+  have hρ2_1 : ρ ^ 2 < 1 := by nlinarith [abs_lt.1 hρ1]
   constructor
   · intro heq
-    have hdiff := half_sum_noiseStability_sub_expect_noiseOp ρ
-      (fun y => signVal (f₁ y)) (fun y => signVal (f₂ y))
-    have hnonneg :
-        0 ≤ ∑ S : Finset ι, (ρ ^ 2) ^ #S *
-          (fourierCoeff (fun y => signVal (f₁ y)) S -
-            fourierCoeff (fun y => signVal (f₂ y)) S) ^ 2 / 2 :=
-      sum_nonneg fun S _ => by positivity
-    have h1 := noiseStability_signVal_le_of_expect_eq_zero hρ2_0.le hρ2_1.le hf₁
-    have h2 := noiseStability_signVal_le_of_expect_eq_zero hρ2_0.le hρ2_1.le hf₂
-    have hstab1 : noiseStability (ρ ^ 2) (fun y => signVal (f₁ y)) = ρ ^ 2 := by linarith
-    have hzero :
-        ∑ S : Finset ι, (ρ ^ 2) ^ #S *
-          (fourierCoeff (fun y => signVal (f₁ y)) S -
-            fourierCoeff (fun y => signVal (f₂ y)) S) ^ 2 / 2 = 0 := by linarith
-    have hfc : ∀ S : Finset ι,
-        fourierCoeff (fun y => signVal (f₁ y)) S = fourierCoeff (fun y => signVal (f₂ y)) S := by
-      intro S
-      have hterm := (sum_eq_zero_iff_of_nonneg fun T _ => by positivity).1 hzero S (mem_univ S)
-      have hpow : (ρ ^ 2) ^ #S ≠ 0 := (pow_pos hρ2_0 _).ne'
-      have hsq0 : (fourierCoeff (fun y => signVal (f₁ y)) S -
-          fourierCoeff (fun y => signVal (f₂ y)) S) ^ 2 = 0 := by
-        rcases mul_eq_zero.1 (div_eq_zero_iff.1 hterm |>.resolve_right two_ne_zero) with h | h
-        · exact absurd h hpow
-        · exact h
-      exact sub_eq_zero.1 (sq_eq_zero_iff.1 hsq0)
+    have hdiff := rho_sq_sub_expect_noiseOp_mul_noiseOp (ρ := ρ) (f₂ := f₂) hf₁
+    have hsub_nn {S : Finset ι} (hS : S ≠ ∅) : 0 ≤ ρ ^ 2 - (ρ ^ 2) ^ #S :=
+      sub_nonneg.2 (by
+        simpa only [pow_one] using
+          pow_le_pow_of_le_one hρ2_0.le hρ2_1.le (card_pos.2 (ne_empty_iff_nonempty.1 hS)))
+    have hterm_nn (S : Finset ι) (hS : S ∈ (univ : Finset (Finset ι)).erase ∅) :
+        0 ≤ (ρ ^ 2 - (ρ ^ 2) ^ #S) * (fourierCoeff F₁ S ^ 2 + fourierCoeff F₂ S ^ 2) / 2 +
+          (ρ ^ 2) ^ #S * (fourierCoeff F₁ S - fourierCoeff F₂ S) ^ 2 / 2 := by
+      have := hsub_nn (ne_of_mem_erase hS); positivity
+    have h0_nn : 0 ≤ ρ ^ 2 * fourierCoeff F₂ ∅ ^ 2 / 2 := by positivity
+    have hsum0 : ∑ S ∈ univ.erase ∅,
+        ((ρ ^ 2 - (ρ ^ 2) ^ #S) * (fourierCoeff F₁ S ^ 2 + fourierCoeff F₂ S ^ 2) / 2 +
+          (ρ ^ 2) ^ #S * (fourierCoeff F₁ S - fourierCoeff F₂ S) ^ 2 / 2) = 0 := by
+      linarith [sum_nonneg hterm_nn]
+    have hfc0 : fourierCoeff F₂ ∅ = 0 := by
+      have hmul : ρ ^ 2 * fourierCoeff F₂ ∅ ^ 2 = 0 := by linarith
+      exact sq_eq_zero_iff.1 ((mul_eq_zero.1 hmul).resolve_left hρ2_0.ne')
+    have hfc (S : Finset ι) : fourierCoeff F₁ S = fourierCoeff F₂ S := by
+      by_cases hS : S = ∅
+      · rw [hS, fourierCoeff_empty, hf₁, hfc0]
+      · have hterm := (sum_eq_zero_iff_of_nonneg hterm_nn).1 hsum0 S (mem_erase.2 ⟨hS, mem_univ S⟩)
+        have h1 : 0 ≤ (ρ ^ 2 - (ρ ^ 2) ^ #S) *
+            (fourierCoeff F₁ S ^ 2 + fourierCoeff F₂ S ^ 2) / 2 := by
+          have := hsub_nn hS; positivity
+        have h2 : 0 ≤ (ρ ^ 2) ^ #S * (fourierCoeff F₁ S - fourierCoeff F₂ S) ^ 2 / 2 := by
+          positivity
+        have hsq0 : (ρ ^ 2) ^ #S * (fourierCoeff F₁ S - fourierCoeff F₂ S) ^ 2 = 0 := by linarith
+        exact sub_eq_zero.1 <| sq_eq_zero_iff.1 <|
+          (mul_eq_zero.1 hsq0).resolve_left (pow_pos hρ2_0 _).ne'
     have hfeq : f₁ = f₂ := funext fun x => by
       have hx := congrFun (fourierCoeff_injective (funext hfc)) x
       cases h1 : f₁ x <;> cases h2 : f₂ x <;>
-        simp only [h1, h2, signVal_true, signVal_false] at hx
-      · rfl
-      · norm_num at hx
-      · norm_num at hx
-      · rfl
+        simp only [F₁, F₂, h1, h2, signVal_true, signVal_false] at hx <;>
+        first | rfl | norm_num at hx
+    have hstab1 : noiseStability (ρ ^ 2) F₁ = ρ ^ 2 := by
+      calc noiseStability (ρ ^ 2) F₁ = 𝔼 x, noiseOp ρ F₁ x * noiseOp ρ F₂ x := by
+            rw [noiseStability_eq_sum, expect_noiseOp_mul_noiseOp_eq_sum]
+            exact sum_congr rfl fun S _ => by rw [hfc S]; ring
+        _ = ρ ^ 2 := heq
     obtain ⟨i, b, hib⟩ := (noiseStability_signVal_eq_iff_of_expect_eq_zero hρ2_0 hρ2_1 hf₁).1 hstab1
     exact ⟨i, b, hib, hfeq.symm.trans hib⟩
   · rintro ⟨i, b, rfl, rfl⟩
@@ -217,23 +255,23 @@ private theorem expect_noiseOp_mul_noiseOp_eq_iff {ρ : ℝ} (hρ0 : 0 < ρ) (h�
     simpa only [sq] using
       (noiseStability_eq_sum (ρ ^ 2) (fun y => signVal (b ^^ y i))).symm.trans hstab
 
-/-- **Exercise 2.56(a) (upper bound)**: for `|ρ| ≤ 1` and unbiased `f₁, f₂`, the 2-party
-correlation-distillation agreement probability is at most `(1 + ρ²) / 2`
+/-- **Exercise 2.56(a) (upper bound)**: for `|ρ| ≤ 1`, unbiased `f₁`, and arbitrary `f₂`, the
+2-party correlation-distillation agreement probability is at most `(1 + ρ²) / 2`
 [O'Donnell, Exercise 2.56(a)][ODonnell2014]. -/
 theorem twoPartyAgreeProb_le {ρ : ℝ} (hρ : |ρ| ≤ 1) {f₁ f₂ : (ι → Bool) → Bool}
-    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0) :
+    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) :
     twoPartyAgreeProb ρ f₁ f₂ ≤ (1 + ρ ^ 2) / 2 := by
   rw [twoPartyAgreeProb_eq]
-  linarith [expect_noiseOp_mul_noiseOp_le hρ hf₁ hf₂]
+  linarith [expect_noiseOp_mul_noiseOp_le (f₂ := f₂) hρ hf₁]
 
-/-- **Exercise 2.56(a) (equality characterization)**: for `0 < ρ < 1` and unbiased `f₁, f₂`, the
-optimal agreement probability `(1 + ρ²) / 2` is attained iff `f₁ = f₂ = ±χ_i` for some `i : ι`
-[O'Donnell, Exercise 2.56(a)][ODonnell2014]. -/
-theorem twoPartyAgreeProb_eq_iff {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1) {f₁ f₂ : (ι → Bool) → Bool}
-    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0) :
+/-- **Exercise 2.56(a) (equality characterization)**: for `ρ ≠ 0`, `|ρ| < 1`, unbiased `f₁`, and
+arbitrary `f₂`, the optimal agreement probability `(1 + ρ²) / 2` is attained iff `f₁ = f₂ = ±χ_i`
+for some `i : ι` [O'Donnell, Exercise 2.56(a)][ODonnell2014]. -/
+theorem twoPartyAgreeProb_eq_iff {ρ : ℝ} (hρ0 : ρ ≠ 0) (hρ1 : |ρ| < 1) {f₁ f₂ : (ι → Bool) → Bool}
+    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) :
     twoPartyAgreeProb ρ f₁ f₂ = (1 + ρ ^ 2) / 2 ↔
       ∃ (i : ι) (b : Bool), f₁ = (fun x => b ^^ x i) ∧ f₂ = (fun x => b ^^ x i) := by
-  rw [twoPartyAgreeProb_eq, ← expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁ hf₂]
+  rw [twoPartyAgreeProb_eq, ← expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁]
   constructor <;> intro h <;> linarith
 
 /-- **Three-party agreement probability via `T_ρ`**: `threePartyAgreeProb ρ f₁ f₂ f₃` equals
@@ -269,31 +307,30 @@ theorem threePartyAgreeProb_eq (ρ : ℝ) (f₁ f₂ f₃ : (ι → Bool) → Bo
     Fintype.expect_const]
   ring
 
-/-- **Exercise 2.56(b) (upper bound)**: for `|ρ| ≤ 1` and unbiased `f₁, f₂, f₃`, the 3-party
-correlation-distillation agreement probability is at most `(1 + 3 ρ²) / 4`
+/-- **Exercise 2.56(b) (upper bound)**: for `|ρ| ≤ 1`, unbiased `f₁, f₂`, and arbitrary `f₃`, the
+3-party correlation-distillation agreement probability is at most `(1 + 3 ρ²) / 4`
 [O'Donnell, Exercise 2.56(b)][ODonnell2014]. -/
 theorem threePartyAgreeProb_le {ρ : ℝ} (hρ : |ρ| ≤ 1) {f₁ f₂ f₃ : (ι → Bool) → Bool}
-    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0)
-    (hf₃ : 𝔼 x, signVal (f₃ x) = 0) :
+    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0) :
     threePartyAgreeProb ρ f₁ f₂ f₃ ≤ (1 + 3 * ρ ^ 2) / 4 := by
   rw [threePartyAgreeProb_eq]
-  linarith [expect_noiseOp_mul_noiseOp_le hρ hf₁ hf₂,
-    expect_noiseOp_mul_noiseOp_le hρ hf₂ hf₃, expect_noiseOp_mul_noiseOp_le hρ hf₁ hf₃]
+  linarith [expect_noiseOp_mul_noiseOp_le (f₂ := f₂) hρ hf₁,
+    expect_noiseOp_mul_noiseOp_le (f₂ := f₃) hρ hf₂,
+    expect_noiseOp_mul_noiseOp_le (f₂ := f₃) hρ hf₁]
 
-/-- **Exercise 2.56(b) (equality characterization)**: for `0 < ρ < 1` and unbiased `f₁, f₂, f₃`,
-the optimal 3-party agreement probability `(1 + 3 ρ²) / 4` is attained iff
+/-- **Exercise 2.56(b) (equality characterization)**: for `ρ ≠ 0`, `|ρ| < 1`, unbiased `f₁, f₂`,
+and arbitrary `f₃`, the optimal 3-party agreement probability `(1 + 3 ρ²) / 4` is attained iff
 `f₁ = f₂ = f₃ = ±χ_i` for some `i : ι` [O'Donnell, Exercise 2.56(b)][ODonnell2014]. -/
-theorem threePartyAgreeProb_eq_iff {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
+theorem threePartyAgreeProb_eq_iff {ρ : ℝ} (hρ0 : ρ ≠ 0) (hρ1 : |ρ| < 1)
     {f₁ f₂ f₃ : (ι → Bool) → Bool}
-    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0)
-    (hf₃ : 𝔼 x, signVal (f₃ x) = 0) :
+    (hf₁ : 𝔼 x, signVal (f₁ x) = 0) (hf₂ : 𝔼 x, signVal (f₂ x) = 0) :
     threePartyAgreeProb ρ f₁ f₂ f₃ = (1 + 3 * ρ ^ 2) / 4 ↔
       ∃ (i : ι) (b : Bool),
         f₁ = (fun x => b ^^ x i) ∧ f₂ = (fun x => b ^^ x i) ∧ f₃ = (fun x => b ^^ x i) := by
-  have hρ : |ρ| ≤ 1 := abs_le.2 ⟨by linarith, hρ1.le⟩
-  have h12 := expect_noiseOp_mul_noiseOp_le hρ hf₁ hf₂
-  have h23 := expect_noiseOp_mul_noiseOp_le hρ hf₂ hf₃
-  have h13 := expect_noiseOp_mul_noiseOp_le hρ hf₁ hf₃
+  have hρ : |ρ| ≤ 1 := hρ1.le
+  have h12 := expect_noiseOp_mul_noiseOp_le (f₂ := f₂) hρ hf₁
+  have h23 := expect_noiseOp_mul_noiseOp_le (f₂ := f₃) hρ hf₂
+  have h13 := expect_noiseOp_mul_noiseOp_le (f₂ := f₃) hρ hf₁
   rw [threePartyAgreeProb_eq]
   constructor
   · intro heq
@@ -301,11 +338,12 @@ theorem threePartyAgreeProb_eq_iff {ρ : ℝ} (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
         noiseOp ρ (fun y => signVal (f₂ y)) x = ρ ^ 2 := by linarith
     have he13 : 𝔼 x, noiseOp ρ (fun y => signVal (f₁ y)) x *
         noiseOp ρ (fun y => signVal (f₃ y)) x = ρ ^ 2 := by linarith
-    obtain ⟨i, b, rfl, rfl⟩ := (expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁ hf₂).1 he12
-    obtain ⟨j, c, hij, rfl⟩ := (expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁ hf₃).1 he13
+    obtain ⟨i, b, rfl, rfl⟩ := (expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁).1 he12
+    obtain ⟨j, c, hij, rfl⟩ := (expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁).1 he13
     exact ⟨i, b, rfl, rfl, hij.symm⟩
   · rintro ⟨i, b, rfl, rfl, rfl⟩
-    have he := (expect_noiseOp_mul_noiseOp_eq_iff hρ0 hρ1 hf₁ hf₁).2 ⟨i, b, rfl, rfl⟩
+    have he := (expect_noiseOp_mul_noiseOp_eq_iff (f₂ := fun x => b ^^ x i) hρ0 hρ1 hf₁).2
+      ⟨i, b, rfl, rfl⟩
     rw [he]
     ring
 
@@ -589,21 +627,6 @@ private theorem expect_maj3ErasureReal_eq_zero (ρ : ℝ) :
     rw [Fintype.expect_eq_sum_div_card]
     simp only [maj3ErasureReal, ← Int.cast_sum, hfin m, Int.cast_zero, zero_div]
   simp [hzero, bernoulliAverage_const]
-
-private theorem bernoulliAverage_comp_embedding {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (emb : ι ↪ κ) (ρ : ℝ) (g : (ι → Bool) → ℝ) :
-    (bernoulliAverage ρ fun m : κ → Bool => g (m ∘ emb)) = bernoulliAverage ρ g := by
-  classical
-  let s : κ → Bool := fun k => decide (k ∈ Set.range emb)
-  let e : ι ≃ {k : κ // s k = true} :=
-    (Equiv.ofInjective emb emb.injective).trans
-      (Equiv.subtypeEquivRight fun k => by simp [s])
-  have h1 := bernoulliAverage_restrict ρ s
-    (fun m : {k : κ // s k = true} → Bool => g fun i => m (e i))
-  have h2 := bernoulliAverage_reindex e.symm ρ g
-  have h3 : (fun m : κ → Bool => g (m ∘ emb)) = fun m => g fun i => m (emb i) := rfl
-  rw [h3]
-  simpa [e] using h1.trans h2
 
 private theorem expect_signVal_maj3_proj {n : ℕ} (hn : 3 ≤ n) :
     𝔼 x : BitString n, signVal (majority 3 (x ∘ Fin.castLEEmb hn)) = 0 := by
