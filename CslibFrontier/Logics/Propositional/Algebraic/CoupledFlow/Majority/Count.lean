@@ -101,6 +101,13 @@ open Classical in
 private def fill (S : Finset (Raw w I)) (U : Finset I) :=
   S ∪ U.image (fun i => (i, (0 : Fin (bits w))))
 open Classical in
+private theorem fill_disjoint {S X : Finset (Raw w I)} {U : Finset I} (sub : S ⊆ X)
+    (free : U ⊆ univ \ X.image Prod.fst) :
+    Disjoint S (U.image fun i => (i, (0 : Fin (bits w)))) := by
+  refine disjoint_left.mpr fun a ha hu => ?_
+  obtain ⟨i, hi, rfl⟩ := mem_image.mp hu
+  exact (mem_sdiff.mp (free hi)).2 (mem_image.mpr ⟨_, sub ha, rfl⟩)
+open Classical in
 private theorem replacement (hw : 0 < w)
     {B : Finset (I × Finset (Fin (bits w)))} {q : I × Finset (Fin (bits w))}
     (hb : B ⊆ obstructions w I) (hq : q ∈ obstructions w I)
@@ -113,11 +120,7 @@ private theorem replacement (hw : 0 < w)
   apply mem_filter.mpr
   constructor
   · refine mem_powersetCard.mpr ⟨subset_univ _, ?_⟩
-    have dis : Disjoint (X \ blockSet q) (U.image fun i => (i,(0 : Fin (bits w)))) := by
-      refine disjoint_left.mpr ?_
-      intro a ha hu'
-      obtain ⟨i,hi,rfl⟩ := mem_image.mp hu'
-      exact unused i hi 0 (mem_sdiff.mp ha).1
+    have dis := fill_disjoint (S := X \ blockSet q) sdiff_subset free
     have t3 := card_le_card bad
     rw [fill,card_union_of_disjoint dis,card_sdiff_of_subset bad,
       card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1),sz]
@@ -177,19 +180,12 @@ private theorem one_obstruction (hw : 0 < w)
     · intro U hu
       exact mem_filter.mpr
         ⟨replacement hw hb hq (mem_sdiff.mp hx).1 (bad X hx) hu, subset_union_left⟩
-    · have recover (U : Finset I) (hu : U ∈ W.powersetCard (w + 1)) :
-          ((fill (X \ blockSet q) U).image Prod.fst) \ X.image Prod.fst = U := by
-        ext i
-        rw [mem_sdiff, fill, image_union, mem_union, image_image]
-        change (i ∈ (X \ blockSet q).image Prod.fst ∨ i ∈ U.image id) ∧ _ ↔ _
-        rw [image_id]
-        constructor
-        · rintro ⟨old|h,miss⟩
-          · exact (miss (image_mono _ sdiff_subset old)).elim
-          · exact h
-        · exact fun h => ⟨.inr h,(mem_sdiff.mp ((mem_powersetCard.mp hu).1 h)).2⟩
-      intro A ha C hc h
-      rw [← recover A ha,← recover C hc,h]
+    · intro A ha C hc h
+      have e := congrArg (· \ (X \ blockSet q)) h
+      have dis (U) (hu : U ∈ W.powersetCard (w + 1)) :=
+        fill_disjoint (S := X \ blockSet q) sdiff_subset (mem_powersetCard.mp hu).1
+      simp only [fill, union_sdiff_cancel_left (dis A ha), union_sdiff_cancel_left (dis C hc)] at e
+      exact image_injective (fun _ _ k => (Prod.mk.inj k).1) e
   · intro Y hy
     by_cases large : (w + 1) ≤ t
     · have eq : #(Y.powersetCard (t-(w + 1))) = t.choose (w + 1) := by
