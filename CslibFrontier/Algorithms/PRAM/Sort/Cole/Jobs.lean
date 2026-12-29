@@ -34,7 +34,7 @@ namespace Cslib.PRAM.Cole
 
 open Cslib.Algorithms.Cole
 
-variable {H M P : ℕ}
+variable {H : ℕ}
 
 /-- Each outer index is paired with every inner index scheduled under it. -/
 @[expose] def jobsWith {α β : Type*} (outer : List α) (inner : α → List β) : List (α × β) :=
