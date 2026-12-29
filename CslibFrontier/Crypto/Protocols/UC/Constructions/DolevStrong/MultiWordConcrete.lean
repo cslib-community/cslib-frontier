@@ -8,11 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.MultiWordOfEUFCMA
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -22,8 +25,8 @@ Original library infrastructure (no cited theorem claimed; `#10521`, `#1212`) fo
 multi-sender, word-state Dolev–Strong broadcast: `multiDSWordProtocol` (and
 `UC.compose multiDSHybrid fMultiSyncSigWord.toProtocol`) with `multiDSWordSim` against
 `fMultiBCWord`, and `multiDSWordProtocolOfEUFCMA` over `fMultiSyncNet` with
-`multiDSWordSimOfEUFCMA`. Complements `DolevStrong.Concrete` without duplicating `MultiWordState`,
-`MultiWordSim`, or `MultiWordOfEUFCMA`.
+`multiDSWordSimOfEUFCMA`. Complements `DolevStrong.Concrete` (reusing `DSThresholdWithin`) without
+duplicating `MultiWordState`, `MultiWordSim`, or `MultiWordOfEUFCMA`.
 
 ## Model and scope
 Fixed-`n`, fixed-`t`, static-corruption, pull-based, monolithic-state UC port model with unbounded
@@ -41,7 +44,6 @@ forger-class admissibility of `multiSyncSigForger`; see `multiDSWordOfEUFCMA_clo
 predicate must restrict local computation rather than query count alone.
 
 ## Main definitions
-* `MultiDSThresholdWithin`: `test.corrupted.card ≤ t ∨ test.corrupted = Finset.univ`.
 * `multiDSEquivTest`: computable corrupt-sender equivocation test (even at `msgCap κ = 0`).
 * `multiDSSigForgeTest`: computable `10`-call forgery-injection test at `n = 2, t = 1, C = {0}`.
 
@@ -108,17 +110,12 @@ private noncomputable abbrev IdealM {n : ℕ} {AdvQ AdvR : Type} (cap msgCap : �
 private theorem not_guard_of_zero_or_univ {n c sid : ℕ} {C : Finset (Fin n)} {i : Fin n}
     (h : c = 0 ∨ C = Finset.univ) : ¬ (sid < c ∧ i ∉ C) := fun ⟨hs, hi⟩ =>
   h.elim (fun hc => Nat.not_lt_zero sid (hc ▸ hs)) (fun hu => hi (hu ▸ Finset.mem_univ i))
-private theorem exists_notMem_of_ne_univ {n : ℕ} {C : Finset (Fin n)} (hC : C ≠ Finset.univ) :
-    ∃ i : Fin n, i ∉ C := Classical.byContradiction fun hall =>
-  hC (Finset.eq_univ_iff_forall.mpr fun j => Classical.not_not.mp fun hj => hall ⟨j, hj⟩)
-private theorem support_pure_eq {α : Type} {a b : α} (h : a ∈ (PMF.pure b).support) : a = b :=
-  Set.mem_singleton_iff.mp (by rwa [PMF.support_pure] at h)
 private theorem mSupp_pure {ι α : Type} {E : ι → Type} (M : Machine OracleSpec.empty E) {a : α}
-    {s y} (hy : mSupp M (pure a) s y) : y = (a, s) := support_pure_eq
+    {s y} (hy : mSupp M (pure a) s y) : y = (a, s) := (PMF.mem_support_pure_iff _ _).mp
   (by simpa only [mSupp, mEval, Machine.runFrom_pure, Machine.closeEval_pure] using hy)
 private theorem mSupp_eq {ι α : Type} {E : ι → Type} {M : Machine OracleSpec.empty E}
     {p : ProbOracleComp E α} {s y a} (h : mEval M p s = PMF.pure a) (hy : mSupp M p s y) :
-    y = a := support_pure_eq (by rwa [mSupp, h] at hy)
+    y = a := (PMF.mem_support_pure_iff _ _).mp (by rwa [mSupp, h] at hy)
 private theorem ext_le_total {ι α : Type} {S : ι → Type} {p : ProbOracleComp S α} {b : ℕ}
     (h : OracleComp.IsQueryBounded p b) : ProbOracleComp.IsQueryBounded p b :=
   h.of_le fun c => Sum.casesOn c (fun _ => Nat.zero_le 1) (fun _ => le_rfl)
@@ -135,27 +132,18 @@ private theorem support_bind {ι α β : Type} {E : ι → Type} (M : Machine Or
     {p : ProbOracleComp E α} {k : α → ProbOracleComp E β} {s y} (hy : mSupp M (p >>= k) s y) :
     ∃ x, mSupp M p s x ∧ mSupp M (k x.1) x.2 y := by
   rwa [mSupp, mEval, Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hy
-private theorem pmf_eq_pure_of_support {α : Type} {p : PMF α} {a : α}
-    (h : ∀ x ∈ p.support, x = a) : p = PMF.pure a := by
-  ext x
-  rw [PMF.pure_apply]
-  split_ifs with hxa
-  · exact hxa ▸ by simpa only [tsum_eq_single a fun y hy =>
-      (PMF.apply_eq_zero_iff p y).mpr fun hm => hy (h y hm)] using p.tsum_coe
-  · exact (PMF.apply_eq_zero_iff p x).mpr fun hm => hxa (h x hm)
 private theorem mem_support_eval_run {ι α : Type} {E : ι → Type} (M : Machine OracleSpec.empty E)
     {prog : ProbOracleComp E α} {b : α} (hb : b ∈ (M.run prog).eval.support) :
     ∃ s₀ ∈ M.init.eval.support, ∃ s', mSupp M prog s₀ (b, s') := by
-  obtain ⟨s₀, hi, hr⟩ :=
-    (PMF.mem_support_bind_iff _ _ _).mp (by rwa [Machine.eval_run_eq_bind_closeEval] at hb)
-  obtain ⟨⟨_, s'⟩, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
+  rw [Machine.eval_run_eq_bind_closeEval] at hb
+  supp_cases hb with ⟨s₀, hi, ⟨_, s'⟩, hy, rfl⟩
   exact ⟨s₀, hi, s', hy⟩
 private theorem mem_support_foldr_seq {ι α β : Type} {E : ι → Type}
     (M : Machine OracleSpec.empty E) (f : α → ProbOracleComp E β) (P : List α → M.State → Prop)
     (hstep : ∀ a r s, P (a :: r) s → ∀ y, mSupp M (f a) s y → P r y.2) :
     ∀ l s, P l s → ∀ y, mSupp M (l.foldr (fun a rest => f a >>= fun _ => rest) (pure ())) s y →
       P [] y.2
-  | [], _, hs, _, hy => support_pure_eq hy ▸ hs
+  | [], _, hs, _, hy => mSupp_pure M hy ▸ hs
   | a :: r, s, hs, y, hy =>
     let ⟨x, hx, hr⟩ := support_bind M hy
     mem_support_foldr_seq M f P hstep r x.2 (hstep a r s hs x hx) y hr
@@ -201,7 +189,7 @@ theorem multiDSHybrid_isBounded_zero (n t : ℕ) (cap msgCap : ℕ → ℕ) (κ 
 theorem not_isExtQueryBounded_one_multiDSHybrid (n t : ℕ) (cap msgCap : ℕ → ℕ) (κ : ℕ)
     {C : Finset (Fin n)} (hcap : 0 < cap κ) (hC : C ≠ Finset.univ) :
     ¬ (multiDSHybrid n t cap msgCap κ C).IsExtQueryBounded 1 := fun hb => by
-  obtain ⟨i, hi⟩ := exists_notMem_of_ne_univ hC
+  obtain ⟨i, hi⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hC)
   have hq := hb (.inr (⟨0, i⟩, .stepParty i)) [(⟨0, i⟩, { senderInput := some [] })]
   simp only [multiDSHybrid, StateT.run, hcap, hi, not_false_eq_true, and_self, ↓reduceIte,
     ProbOracleComp.query] at hq
@@ -266,7 +254,7 @@ theorem multiDSWordSim_isBounded_zero (n t : ℕ) (cap msgCap : ℕ → ℕ) (κ
 theorem not_isExtQueryBounded_one_multiDSWordSim (n t : ℕ) (cap msgCap : ℕ → ℕ) (κ : ℕ)
     {C : Finset (Fin n)} (hcap : 0 < cap κ) (hC : C ≠ Finset.univ) :
     ¬ (multiDSWordSim n t cap msgCap κ C).IsExtQueryBounded 1 := fun hb => by
-  obtain ⟨i, hi⟩ := exists_notMem_of_ne_univ hC
+  obtain ⟨i, hi⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hC)
   have hq := hb (.inr (.inl (⟨0, i⟩, .stepParty i))) []
   simp only [multiDSWordSim, StateT.run, multiDSNetQFits, hcap, hi, not_false_eq_true, and_self,
     decide_true, ↓reduceIte, multiDSFullNetQEquiv, Equiv.coe_fn_mk, multiDSSimGetSession,
@@ -343,16 +331,11 @@ theorem not_isExtQueryBounded_one_multiDSWordSimOfEUFCMA (S : WordSignatureSchem
 
 /-! ### Exact `0`-error hybrid-model concrete `Game.IndistinguishableWithin` realization -/
 
-/-- Enforces `test.corrupted.card ≤ t ∨ test.corrupted = Finset.univ` on `MultiBCInput n`. -/
-@[expose] def MultiDSThresholdWithin {n : ℕ} (t : ℕ) {AdvQ AdvR : Type} {Resource : Type*} :
-    ℕ → Resource → UCTest n (MultiBCInput n) (BroadcastOutput (List Bool)) AdvQ AdvR → Prop :=
-  fun _ _ test => test.corrupted.card ≤ t ∨ test.corrupted = Finset.univ
-
 /-- Zero-error dummy realization of `fMultiBCWord` by `multiDSWordProtocol` under `t`. -/
 theorem multiDSWord_indistinguishableWithin_dummy_of_card_le {n : ℕ} (t : ℕ) (cap msgCap : ℕ → ℕ)
     {Resource : Type*} : Game.IndistinguishableWithin (ucDummyGame (multiDSWordProtocol n t cap
       msgCap)) (ucGame (fMultiBCWord n cap msgCap).toProtocol (multiDSWordSim n t cap msgCap))
-      (MultiDSThresholdWithin (n := n) (Resource := Resource) t) (fun _ _ => 0) :=
+      (DSThresholdWithin (n := n) (Resource := Resource) t) (fun _ _ => 0) :=
   fun κ _ test hC => by simp only [ucDummyGame, ucGame, eval_exec_multiDSWordProtocol_eq_ideal t
     cap msgCap test.corrupted hC test.env κ test.aux, Game.advantage_self, le_rfl]
 
@@ -362,7 +345,7 @@ theorem multiDSWord_indistinguishableWithin_of_card_le {n : ℕ} (t : ℕ) (cap 
       (MultiDSFullNetQ n) (DSFullNetR n (List Bool)) AdvQ AdvR) {Resource : Type*} :
     Game.IndistinguishableWithin (ucGame (multiDSWordProtocol n t cap msgCap) A)
       (ucGame (fMultiBCWord n cap msgCap).toProtocol (compSim (multiDSWordSim n t cap msgCap) A))
-      (MultiDSThresholdWithin (n := n) (Resource := Resource) t) (fun _ _ => 0) :=
+      (DSThresholdWithin (n := n) (Resource := Resource) t) (fun _ _ => 0) :=
   compSim_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) A (fun _ _ _ h => h)
     (multiDSWord_indistinguishableWithin_dummy_of_card_le t cap msgCap)
 
@@ -373,7 +356,7 @@ theorem multiDSWord_compose_indistinguishableWithin_of_card_le {n : ℕ} (t : �
     Game.IndistinguishableWithin (ucGame (UC.compose (multiDSHybrid n t cap msgCap)
         (fMultiSyncSigWord n (t + 1) cap msgCap).toProtocol) A)
       (ucGame (fMultiBCWord n cap msgCap).toProtocol (compSim (multiDSWordSim n t cap msgCap) A))
-      (MultiDSThresholdWithin (n := n) (Resource := Resource) t) (fun _ _ => 0) :=
+      (DSThresholdWithin (n := n) (Resource := Resource) t) (fun _ _ => 0) :=
   fun κ r test hC => by
     simp only [ucGame, ← exec_multiDSWordProtocol_eq_compose t cap msgCap A]
     exact multiDSWord_indistinguishableWithin_of_card_le t cap msgCap A κ r test hC
@@ -475,8 +458,8 @@ theorem multiDSWordOfEUFCMA_empty_or_univ_indistinguishableWithin {n : ℕ}
 
 /-- **Conditional algebraic transfer helper (`#5285`, not a standalone computational theorem):**
 given `WithinSig`-admissibility `hMap` of `multiSyncSigForger`, lifts `Game.SuccWithin` on
-`S.eufCmaGame` with factor `n - 1` (`C = ∅ ∨ C = Finset.univ` discharged at `0` error). See
-`multiDSWordOfEUFCMA_close_of_card_le` and
+`S.eufCmaGame` with factor `n - 1` (`C = ∅`, `C = Finset.univ`, and `cap κ = 0` discharged at `0`
+error). See `multiDSWordOfEUFCMA_close_of_card_le` and
 `multiDSWordOfEUFCMA_emulatesOn_execCut_admissible_of_card_le` for asymptotic oracle-PPT bounds. -/
 theorem multiDSWordOfEUFCMA_indistinguishableWithin_of_eufCma_of_reduction_within {n : ℕ}
     {AdvQ AdvR : Type} {UCRes SigRes : Type*} (S : WordSignatureScheme) (t : ℕ)
@@ -486,7 +469,7 @@ theorem multiDSWordOfEUFCMA_indistinguishableWithin_of_eufCma_of_reduction_withi
       Prop} {WithinSig : ℕ → SigRes → Forger → Prop} {εSig : ℕ → SigRes → ℝ≥0}
     (mapRes : ℕ → UCRes → SigRes)
     (hEuf : Game.SuccWithin (fun F κ => (S.eufCmaGame F κ).eval) WithinSig εSig)
-    (hMap : ∀ κ r test, WithinUC κ r test → test.corrupted.card ≤ t →
+    (hMap : ∀ κ r test, WithinUC κ r test → 0 < cap κ → test.corrupted.card ≤ t →
       test.corrupted.Nonempty → test.corrupted ≠ Finset.univ →
       WithinSig κ (mapRes κ r) (multiSyncSigForger S n (t + 1) cap msgCap test.corrupted
         (absorbHybrid test.corrupted (multiDSHybrid n t cap msgCap)
@@ -494,17 +477,29 @@ theorem multiDSWordOfEUFCMA_indistinguishableWithin_of_eufCma_of_reduction_withi
     Game.IndistinguishableWithin (ucGame (multiDSWordProtocolOfEUFCMA S n t cap msgCap) A)
       (ucGame (fMultiBCWord n cap msgCap).toProtocol
         (compSim (multiDSWordSimOfEUFCMA S n t cap msgCap) A))
-      (fun κ r test => MultiDSThresholdWithin t κ r test ∧ WithinUC κ r test)
+      (fun κ r test => DSThresholdWithin t κ r test ∧ WithinUC κ r test)
       (fun κ r => ((n - 1 : ℕ) : ℝ≥0) * εSig κ (mapRes κ r)) := by
   rintro κ r ⟨C, Z, z⟩ ⟨hC, hw⟩
   by_cases hCU : C = ∅ ∨ C = Finset.univ
   · exact (multiDSWordOfEUFCMA_empty_or_univ_indistinguishableWithin S t cap msgCap A κ ()
       ⟨C, Z, z⟩ hCU).trans zero_le
-  · have hne : C.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => hCU (.inl h)
-    have hnu : C ≠ Finset.univ := fun h => hCU (.inr h)
-    exact (ucAdvantage_multiDSWordOfEUFCMA_le_eufCma_of_card_le S t cap msgCap A C hC Z κ
-      z).trans (mul_le_mul' (Nat.cast_le.mpr (Nat.sub_le_sub_left hne.card_pos n))
-        (hEuf κ (mapRes κ r) _ (hMap κ r ⟨C, Z, z⟩ hw (hC.resolve_right hnu) hne hnu)))
+  by_cases hcap : cap κ = 0
+  · have hstep : ∀ keys, multiSyncSigRealStep S (t + 1) 0 (msgCap κ) C keys =
+        multiSyncSigIdealStep S (t + 1) 0 (msgCap κ) C keys := fun _ => by
+      funext q _
+      rcases q with ⟨_, _, _⟩ | _ | (⟨_, ⟨_⟩⟩ | ⟨_, _, _⟩ | ⟨_, _⟩) <;>
+        simp [multiSyncSigRealStep, multiSyncSigIdealStep, multiSyncSigLiftJointStep,
+          multiSyncSigNetQFits]
+    simp only [ucGame, exec_multiDSWordProtocolOfEUFCMA_eq,
+      eval_exec_fMultiBCWord_multiDSWordSimOfEUFCMA_eq S t cap msgCap A C hC,
+      eval_exec_multiSyncSigReal_eq_joint, eval_exec_multiSyncSigIdeal_eq_joint, hcap, hstep,
+      Game.advantage_self, zero_le]
+  have hne : C.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => hCU (.inl h)
+  have hnu : C ≠ Finset.univ := fun h => hCU (.inr h)
+  exact (ucAdvantage_multiDSWordOfEUFCMA_le_eufCma_of_card_le S t cap msgCap A C hC Z κ
+    z).trans (mul_le_mul' (Nat.cast_le.mpr (Nat.sub_le_sub_left hne.card_pos n))
+      (hEuf κ (mapRes κ r) _ (hMap κ r ⟨C, Z, z⟩ hw (Nat.pos_of_ne_zero hcap)
+        (hC.resolve_right hnu) hne hnu)))
 
 /-! ### Sharp concrete separations -/
 
@@ -524,11 +519,13 @@ private theorem multiBCStepRel_runFrom {n : ℕ} {α AdvQ AdvR : Type} (cap msgC
     split_ifs with hg <;> try exact SubmitLatchRel.refl _ _ _ _
     exact hg.2.2 ▸ broadcastStepRel_onBackdoor bq _
 private theorem multiBC_poll_some {n : ℕ} {AdvQ AdvR : Type} (cap msgCap : ℕ → ℕ)
-    (Sim : MSim n AdvQ AdvR) (κ : ℕ) {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C)
+    (Sim : MSim n AdvQ AdvR) (κ : ℕ) {C : Finset (Fin n)} {i : Fin n}
     (k : MultiBCSid n) {s : (IdealM cap msgCap Sim κ C).State} {out s'}
     (hy : mSupp (IdealM cap msgCap Sim κ C) (queryParty i (k, .poll)) s (some out, s')) :
     (∃ v, (s.2.getSession k).outcome = some v ∧ out = .delivered v) ∧
       s'.2.getSession k = s.2.getSession k := by
+  by_cases hi : i ∈ C
+  · exact absurd (mem_support_execMachine_queryParty_of_mem hi hy).1 (Option.some_ne_none out)
   obtain ⟨h1, h2⟩ := Prod.mk.inj (mSupp_eq ((congrArg Machine.closeEval (Machine.runFrom_query
       (IdealM cap msgCap Sim κ C) (.inl (i, (k, .poll))) s)).trans
     ((closeEval_execMachine_ideal_inl_of_notMem (fMultiBCWord n cap msgCap) Sim κ hi (k, .poll)
@@ -685,12 +682,12 @@ theorem ucDummyGame_multiDSWord_equivTest_eq_pure_true {n t κ : ℕ} (cap msgCa
     (hh₁ : h₁ ∉ C) (hh₂ : h₂ ∉ C) (hne : h₁ ≠ h₂) :
     ucDummyGame (multiDSWordProtocol n t cap msgCap)
       (multiDSEquivTest n t C sender cosigners h₁ h₂ aux) κ = PMF.pure true := by
-  refine pmf_eq_pure_of_support fun b hb => ?_
+  refine (PMF.map_id _).symm.trans (PMF.map_eq_pure_iff.mpr fun b hb => show b = _ from ?_)
   let M := corruptRouter C (multiDSWordProtocol n t cap msgCap κ C)
   let k : MultiBCSid n := ⟨0, sender⟩
-  obtain ⟨_, hi, _, hy⟩ := mem_support_eval_run M
+  obtain ⟨s₀, hi, _, hy⟩ := mem_support_eval_run M
     (by simpa only [ucDummyGame, ucGame, exec_dummyAdversary, multiDSEquivTest] using hb)
-  have hy : mSupp M _ [] (b, _) := (support_pure_eq hi : (_ : MultiDSWordState n) = []) ▸ hy
+  obtain rfl : s₀ = ([] : MultiDSWordState n) := (PMF.mem_support_pure_iff _ _).mp hi
   have hlist r hrt s (hs : EquivInv C (honestSignersList C).toFinset r (multiDSGetSession C s k)) :=
     mem_support_foldr_seq M (fun i => queryAdv (.inr (.inl (k, .stepParty i))))
       (fun rem s => EquivInv C rem.toFinset r (multiDSGetSession C s k) ∧ rem.Nodup ∧
@@ -731,17 +728,17 @@ theorem ucDummyGame_multiDSWord_equivTest_eq_pure_true {n t κ : ℕ} (cap msgCa
   exact equiv_finish hcap hlen hnodup hsub hh₁ hh₂ hne
     (by simpa only [List.toFinset_nil] using (hlist t (Nat.lt_succ_self t) s₁ hi₁ _ hx₂).1)
 
-/-- Every simulator `Sim` fails `multiDSEquivTest` with probability `1` when `h₁, h₂ ∉ C`. -/
+/-- Every simulator `Sim` fails `multiDSEquivTest` with probability `1` on `fMultiBCWord`. -/
 theorem ucGame_fMultiBCWord_equivTest_eq_pure_false {n t κ : ℕ} (cap msgCap : ℕ → ℕ)
     (Sim : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
       (MultiBCBackQ n) (BroadcastBackR n (List Bool))
       (RoutedNetQ n (MultiBCInput n) (MultiDSFullNetQ n))
       (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))))
-    {C : Finset (Fin n)} (sender : Fin n) (cosigners : List (Fin n)) {h₁ h₂ : Fin n}
-    (aux : List Bool) (hh₁ : h₁ ∉ C) (hh₂ : h₂ ∉ C) :
+    (C : Finset (Fin n)) (sender : Fin n) (cosigners : List (Fin n)) (h₁ h₂ : Fin n)
+    (aux : List Bool) :
     ucGame (fMultiBCWord n cap msgCap).toProtocol Sim
       (multiDSEquivTest n t C sender cosigners h₁ h₂ aux) κ = PMF.pure false := by
-  refine pmf_eq_pure_of_support fun b hb => ?_
+  refine (PMF.map_id _).symm.trans (PMF.map_eq_pure_iff.mpr fun b hb => show b = _ from ?_)
   let M := execMachine (fMultiBCWord n cap msgCap).toProtocol Sim κ C
   obtain ⟨_, -, _, hy⟩ := mem_support_eval_run M hb
   iterate 6 obtain ⟨_, -, hy⟩ := support_bind M hy
@@ -750,8 +747,8 @@ theorem ucGame_fMultiBCWord_equivTest_eq_pure_false {n t κ : ℕ} (cap msgCap :
   obtain ⟨rfl, -⟩ := Prod.mk.inj (mSupp_pure M hy)
   rw [decide_eq_false_iff_not]
   rintro ⟨rfl, rfl⟩
-  obtain ⟨⟨_, hv₁, he₁⟩, hs₁⟩ := multiBC_poll_some cap msgCap Sim κ hh₁ ⟨0, sender⟩ h₁s
-  obtain ⟨⟨_, hv₂, he₂⟩, -⟩ := multiBC_poll_some cap msgCap Sim κ hh₂ ⟨0, sender⟩ h₂s
+  obtain ⟨⟨_, hv₁, he₁⟩, hs₁⟩ := multiBC_poll_some cap msgCap Sim κ ⟨0, sender⟩ h₁s
+  obtain ⟨⟨_, hv₂, he₂⟩, -⟩ := multiBC_poll_some cap msgCap Sim κ ⟨0, sender⟩ h₂s
   exact absurd (he₁.trans ((Option.some_injective _ (hv₁.symm.trans (hs₁ ▸ hv₂))) ▸ he₂.symm))
     (by decide)
 
@@ -778,8 +775,8 @@ theorem not_multiDSWord_indistinguishableWithin_ucWithinCalls_of_lt_card {n t κ
         (by simpa [hch] using htake) (hch ▸ C.nodup_toList.take)
         (fun p hp => Finset.mem_toList.mp (List.mem_of_mem_take (hch ▸ hp)))
         (Finset.mem_compl.mp hh₁) (Finset.mem_compl.mp hh₂) hne)
-      (by simp [ucGame_fMultiBCWord_equivTest_eq_pure_false cap msgCap Sim sender cosigners []
-        (Finset.mem_compl.mp hh₁) (Finset.mem_compl.mp hh₂)])
+      (by simp [ucGame_fMultiBCWord_equivTest_eq_pure_false cap msgCap Sim C sender cosigners
+        h₁ h₂ []])
       ((multiDSEquivTest_ucWithinCalls n t C sender cosigners h₁ h₂ [] κ).mono hq)
       (by simpa only [tsub_zero] using hε)
 
@@ -1030,7 +1027,7 @@ private theorem euf_init_ver {forge : List Bool → List Bool} {s₀ : (EUF2M S 
   obtain ⟨⟨pk, sk⟩, hkp, heq⟩ := by
     simpa only [show (1 : Fin 2) ∉ C02 by decide, ↓reduceIte, ProbComp.eval_map,
       PMF.mem_support_map_iff] using (ProbComp.mem_support_pi_iff _ bk'.keys).mp hm 1
-  exact ⟨bk', support_pure_eq hs₀Eq, heq ▸ hforge pk sk hkp⟩
+  exact ⟨bk', (PMF.mem_support_pure_iff _ _).mp hs₀Eq, heq ▸ hforge pk sk hkp⟩
 
 end EUF2
 
@@ -1042,7 +1039,7 @@ theorem ucDummyGame_multiDSWordOfEUFCMA_forgeTest_eq_pure_true {κ : ℕ} (S : W
       S.verify pk (tagSyncSigMsg ⟨(0 : ℕ), (1 : Fin 2)⟩ []) (forge pk) = true) :
     ucDummyGame (multiDSWordProtocolOfEUFCMA S 2 1 cap msgCap)
       (multiDSSigForgeTest forge aux) κ = PMF.pure true := by
-  refine pmf_eq_pure_of_support fun b hb => ?_
+  refine (PMF.map_id _).symm.trans (PMF.map_eq_pure_iff.mpr fun b hb => show b = _ from ?_)
   obtain ⟨s₀, hinit, _, hy⟩ := mem_support_eval_run (EUF2M S cap msgCap κ)
     (by simpa only [ucDummyGame, ucGame, exec_dummyAdversary, multiDSSigForgeTest, C02] using hb)
   obtain ⟨bk', rfl, hver⟩ := euf_init_ver hinit hforge
@@ -1110,11 +1107,11 @@ theorem ucGame_fMultiBCWord_forgeTest_eq_pure_false {κ : ℕ} (cap msgCap : ℕ
     (forge : List Bool → List Bool) (aux : List Bool) :
     ucGame (fMultiBCWord 2 cap msgCap).toProtocol Sim
       (multiDSSigForgeTest forge aux) κ = PMF.pure false := by
-  refine pmf_eq_pure_of_support fun b hb => ?_
+  refine (PMF.map_id _).symm.trans (PMF.map_eq_pure_iff.mpr fun b hb => show b = _ from ?_)
   let M := IdealM cap msgCap Sim κ C02
   obtain ⟨s₀, hinit, _, hy⟩ := mem_support_eval_run M hb
   have hs₀F : s₀.2 = MultiBCState.init (cap κ) (msgCap κ) C02 :=
-    support_pure_eq (mem_support_execMachine_init hinit).2
+    mem_support_execMachine_ideal_init_of_pure rfl hinit
   have hstep {s} (hs : BroadcastStepRel (s₀.2.getSession k01) (s.2.getSession k01)) {α : Type}
       {p : ProbOracleComp EUF2Spec α} {fn : α → ProbOracleComp EUF2Spec Bool} {w}
       (hw : mSupp M (p >>= fn) s w) : ∃ x : α × M.State,
@@ -1124,13 +1121,13 @@ theorem ucGame_fMultiBCWord_forgeTest_eq_pure_false {κ : ℕ} (cap msgCap : ℕ
   obtain ⟨_, hr, hy⟩ := hstep (SubmitLatchRel.refl _ _ _ _) hy
   obtain ⟨⟨rpk, _⟩, hr, hy⟩ := hstep hr hy
   rcases rpk with _ | (_ | (_ | (_ | (_ | ((_ | _) | _ | _ | _))))) <;>
-    try exact (Prod.mk.inj (support_pure_eq hy)).1
+    try exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).1
   iterate 7 obtain ⟨_, hr, hy⟩ := hstep hr hy
   obtain ⟨⟨_, _⟩, hp, hy⟩ := support_bind M hy
   obtain ⟨rfl, -⟩ := Prod.mk.inj (mSupp_pure M hy)
   rw [decide_eq_false_iff_not]
   rintro rfl
-  obtain ⟨⟨_, hv, he⟩, -⟩ := multiBC_poll_some cap msgCap Sim κ (by decide) k01 hp
+  obtain ⟨⟨_, hv, he⟩, -⟩ := multiBC_poll_some cap msgCap Sim κ k01 hp
   obtain ⟨_, -, rfl⟩ := hr.honest_outcome_of_none
     (by simp [hs₀F, MultiBCState.getSession, MultiBCState.init, MultiBCState.initSession, C02])
     (by simp [hs₀F, MultiBCState.getSession, MultiBCState.init, MultiBCState.initSession, C02]) hv
@@ -1147,7 +1144,7 @@ theorem not_multiDSWordOfEUFCMA_indistinguishableWithin_ucWithinCalls {κ qZ : �
     {ε : ℕ → ℕ → ℝ≥0} (hcap : 0 < cap κ) (hmsg : 1 ≤ msgCap κ) (hq : 10 ≤ qZ) (hε : ε κ qZ < 1) :
     ¬ Game.IndistinguishableWithin (ucDummyGame (multiDSWordProtocolOfEUFCMA S 2 1 cap msgCap))
       (ucGame (fMultiBCWord 2 cap msgCap).toProtocol Sim)
-      (fun κ q test => MultiDSThresholdWithin 1 κ q test ∧ ucWithinCalls κ q test) ε := by
+      (fun κ q test => DSThresholdWithin 1 κ q test ∧ ucWithinCalls κ q test) ε := by
   classical
   let forge (pk : List Bool) := if h : ∃ sk, (pk, sk) ∈ (S.keyGen κ).eval.support then
     (PMF.support_nonempty (S.sign h.choose (tagSyncSigMsg k01 [])).eval).choose else []
@@ -1231,7 +1228,7 @@ private example (S : WordSignatureScheme) :
       (by decide) (by decide) (by decide) (by norm_num)
       (multiDSWordOfEUFCMA_indistinguishableWithin_of_eufCma_of_reduction_within (n := 2) S 1 cap1
         cap1 (dummyAdversary 2 _ _) (WithinUC := ucWithinCalls) (mapRes := fun _ _ => ()) hEuf
-        fun _ _ _ _ _ _ _ => trivial),
+        fun _ _ _ _ _ _ _ _ => trivial),
     multiDSWordOfEUFCMA_empty_or_univ_indistinguishableWithin alwaysAcceptSig 1 cap1 cap1 _⟩
 
 end Cslib.Crypto.Protocols.UC.DolevStrong
