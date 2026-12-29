@@ -7,10 +7,12 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinInst
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWin
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinInst
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -183,10 +185,6 @@ private theorem algFn_pt
 
 end Alg
 
-private theorem getD_map_range {α : Type} (f : ℕ → α) {n i : ℕ} (hi : i < n) (b : α) :
-    ((List.range n).map f).getD i b = f i := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
 private theorem failIdx_spec {n : ℕ} {F : List Bool} :
     (failIdx n F < 2 * n → F.getD (failIdx n F) false = true) ∧
       (¬ failIdx n F < 2 * n → ∀ i < 2 * n, F.getD i false = false) := by
@@ -201,18 +199,16 @@ private theorem failIdx_spec {n : ℕ} {F : List Bool} :
   · have hk := (hmem k).1 (by simp)
     exact ⟨fun _ => by simpa using hk.2, fun h => absurd (by simpa using hk.1) h⟩
 
-private theorem filter_range_lt {m n : ℕ} (hmn : m ≤ n) :
-    (List.range n).filter (fun j => decide (j < m)) = List.range m := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hmn
-  rw [List.range_add, List.filter_append, List.filter_eq_self.2 (by simp),
-    List.filter_eq_nil_iff.2 (by simp), List.append_nil]
-
 private theorem readOut_eq {n : ℕ} {L w : List Bool} (hwn : w.length ≤ n)
     (hlen : ∀ j < n, L.getD (2 * j) false = decide (j < w.length))
     (hval : ∀ j < w.length, L.getD (2 * j + 1) false = w.getD j false) :
     readOut n L = w := by
   unfold readOut
-  rw [List.filter_congr (fun j hj => hlen j (List.mem_range.1 hj)), filter_range_lt hwn,
+  have hfilter : (List.range n).filter (fun j => decide (j < w.length)) = List.range w.length := by
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hwn
+    rw [hk, List.range_add, List.filter_append, List.filter_eq_self.2 (by simp),
+      List.filter_eq_nil_iff.2 (by simp), List.append_nil]
+  rw [List.filter_congr (fun j hj => hlen j (List.mem_range.1 hj)), hfilter,
     List.map_congr_left (fun j hj => hval j (List.mem_range.1 hj))]
   exact List.ext_getElem (by simp) fun i h₁ h₂ => by simp [List.getD_eq_getElem?_getD, h₂]
 
@@ -241,7 +237,7 @@ theorem winWinOutput : WinWinOutput := by
       enc_len
     have h1' : hmin.eval (2 * x.length + 1 + 2 * n) ≤ h := by simpa [eval_comp, hn] using h1
     have hb : hmin.eval (outQ x i).length ≤ h :=
-      le_trans (eval_mono (p := hmin) (by rw [hlen]; omega)) h1'
+      le_trans (eval_mono (p := hmin) (by omega)) h1'
     obtain ⟨r1, r2, r3⟩ := hspec (outQ x i) h ℓ hb h2 h3 p₁ p₂ v hr
     exact ⟨fun hp => (r1 hp).trans (mem_outLang M x i), r2, r3⟩
   obtain ⟨hfail, hok⟩ := failIdx_spec (n := n)
@@ -251,7 +247,7 @@ theorem winWinOutput : WinWinOutput := by
   · have hr : alg (outQ x _, h, ℓ) = (o₁, o₂, u) := hO
     have ho1 : o₁ = true := by
       have h0 := hfail hk
-      rw [getD_map_range _ hk, hO] at h0
+      rw [List.getD_map_range _ _ hk, hO] at h0
       exact h0
     obtain ⟨-, r2, r3⟩ := hq _ hk _ _ _ hr
     exact ⟨fun h0 => by simp [ho1] at h0, r2, r3⟩
@@ -261,7 +257,7 @@ theorem winWinOutput : WinWinOutput := by
     have hans : ∀ i < 2 * n, ((List.range (2 * n)).map fun i => (runQ alg (x, h, ℓ) i).2.1).getD i
         false = outFn M (x, i) := fun i hi => by
       have h0 := hok hk i hi
-      rw [getD_map_range _ hi] at h0 ⊢
+      rw [List.getD_map_range _ _ hi] at h0 ⊢
       obtain ⟨r1, -, -⟩ := hq i hi (runQ alg (x, h, ℓ) i).1 (runQ alg (x, h, ℓ) i).2.1
         (runQ alg (x, h, ℓ) i).2.2 rfl
       exact Bool.eq_iff_iff.2 (r1 h0)

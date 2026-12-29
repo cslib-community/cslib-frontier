@@ -7,6 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinInst
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinOutput
 
 /-! # Collected results: Fortnow's win-win lemma -/
