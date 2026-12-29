@@ -212,6 +212,15 @@ theorem truncatedList_congr {u v : V} (h : Joins ends (merged ends σ I) u v) :
     truncatedList ends w σ I m c' u = truncatedList ends w σ I m c' v := by
   rw [truncatedList, truncatedList, cleanedList_congr h]
 
+open scoped Classical in
+/-- The entries that step 3(a) cuts off. The difference is the one in `newThreshold`, taken
+with classical equality also where entries have decidable equality, so `Finset.mem_sdiff`
+does not apply to it there. -/
+theorem mem_cleanedList_sdiff {u : V} {d : E × V} :
+    d ∈ cleanedList ends w σ I m u \ truncatedList ends w σ I m c' u ↔
+      d ∈ cleanedList ends w σ I m u ∧ d ∉ truncatedList ends w σ I m c' u :=
+  Finset.mem_sdiff
+
 /-- Merged vertices have the same new threshold. -/
 theorem newThreshold_congr {u v : V} (h : Joins ends (merged ends σ I) u v) :
     newThreshold ends w σ I m c' u = newThreshold ends w σ I m c' v := by

@@ -129,6 +129,36 @@ theorem sentinel_min {γ β : Type*} [Preorder β] {s : Set γ} {N : β} {p : γ
     simp only [hp₀, ↓reduceIte] at hm
     exact hm.symm
 
+/-- A minimum with a sentinel over a set `C` of `Fin N`, as a minimum over all numbers
+below `N`: the shape `IsCyclicSucc.of_minima` asks for. -/
+theorem isLeast_Iio_of_fin {N : ℕ} {C : Set (Fin N)} {p p' : ℕ → Prop} [DecidablePred p]
+    [DecidablePred p'] {k : ℕ}
+    (hmin : IsLeast ((fun y : Fin N => if p y then (y : ℕ) else N) '' C) k)
+    (hp : ∀ x : Fin N, p' x ↔ x ∈ C ∧ p x) :
+    IsLeast ((fun x => if p' x then x else N) '' Set.Iio N) k := by
+  have hkN : k ≤ N := by
+    obtain ⟨y, -, rfl⟩ := hmin.1
+    dsimp only
+    split_ifs
+    exacts [y.isLt.le, le_rfl]
+  constructor
+  · obtain ⟨y, hy, rfl⟩ := hmin.1
+    refine ⟨y, y.isLt, ?_⟩
+    dsimp only
+    by_cases hpy : p y
+    · rw [ite_eq_left hpy, ite_eq_left ((hp y).2 ⟨hy, hpy⟩)]
+    · rw [ite_eq_right hpy, ite_eq_right fun h' => hpy ((hp y).1 h').2]
+  · rintro _ ⟨x, hx, rfl⟩
+    dsimp only
+    by_cases hpx : p' x
+    · obtain ⟨hC, hpx'⟩ := (hp ⟨x, hx⟩).1 hpx
+      rw [ite_eq_left hpx]
+      have hle := hmin.2 ⟨⟨x, hx⟩, hC, rfl⟩
+      dsimp only at hle
+      rwa [ite_eq_left hpx'] at hle
+    · rw [ite_eq_right hpx]
+      exact hkN
+
 /-- **The cyclic successor from two minima.** For a stored `d < N`, let `up d` be the
 least `x > d` related to `d`, or `N` if there is none, and `wrap d` the least `x` related
 to `d`. Taking `up d` if it is below `N` and `wrap d` otherwise, and fixing the entries
