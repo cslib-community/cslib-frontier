@@ -50,7 +50,7 @@ follow-up work under #8377.
 * `Cslib.Crypto.Protocols.UC.bhOTPSim_polyBounded`: `bhOTPSim` makes at most `9` calls per
   activation (`Polynomial.C 9`).
 * `Cslib.Crypto.Protocols.UC.fsmtRun_party`, `Cslib.Crypto.Protocols.UC.fsmtRun_backdoor`,
-  `Cslib.Crypto.Protocols.UC.fsmtRun_sample`, `Cslib.Crypto.Protocols.UC.fsmtRun_pure`,
+  `Cslib.Crypto.Protocols.UC.fsmtRun_sample`,
   `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_fsmt_eq_fsmtRun`: step and honest-start execution
   equations for `fsmtRun`.
 * `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_fsmt_bhOTPSim_honest_complete`: honest-run

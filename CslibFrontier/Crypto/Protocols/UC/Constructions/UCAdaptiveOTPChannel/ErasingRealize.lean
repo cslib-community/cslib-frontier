@@ -64,8 +64,6 @@ adaptive corruption trajectories. Chaining with `eval_bhMid_true_eq_plain`,
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.close_bh_compAdaptiveSim_of_dummy`: shared dummy-to-arbitrary
-  strict-PPT adversary lifting lemma over `bhDummyInterface` under `Computational.ReplyCapOn`.
 * `Cslib.Crypto.Protocols.UC.close_bhOTPChannel_fsmt_of_ddh`,
   `Cslib.Crypto.Protocols.UC.close_bhOTPChannel_fsmt_compAdaptiveSim_of_ddh`: asymptotic
   `Computational.Close` under `PrimeOrderGroupFamily.DDH` (dummy and strict-PPT adversaries via
@@ -962,41 +960,6 @@ theorem close_bhOTPChannel_fsmt_of_ddh (F : DecodablePrimeOrderGroupFamily)
   simpa only [Computational.sampled, eval_bhMid_true_eq_fsmt_bhOTPSim] using
     close_bhReal_bhMid_true_of_ddh F (C₀ := C₀) hddh hZ draw hdraw
 
-/-- Lift a dummy-adversary `Computational.Close` closure over `bhDummyInterface` to an arbitrary
-strict-PPT adaptive adversary `A` via `compAdaptiveSim`, given a reachable reply cap `hcap` on
-`liftAdaptiveAdversary (A.machine ·)`. -/
-theorem close_bh_compAdaptiveSim_of_dummy
-    {P : AdaptiveProtocol 2 SmtInput (List Bool) BHNetQ BHNetR BHView}
-    {Q : AdaptiveProtocol 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool))}
-    {S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool))
-      (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView)}
-    {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
-    {A : AdaptiveAdversary 2 SmtInput (List Bool) BHNetQ BHNetR BHView AdvQ AdvR}
-    (hA : A.IsPPT bhAdaptiveNetPort control)
-    {Z : AdaptiveEnvironment 2 SmtInput (List Bool) AdvQ AdvR}
-    (hZ : IsOraclePPTOn encEnvParam encBool fun e =>
-      ProbOracleComp.lowerWith (bhAdaptivePartyInterface.sum (WordInterface.net control))
-        e.replyBound (Z e.secParam e.aux))
-    (hcap : Computational.ReplyCapOn (n := 0) (fun κ _ => liftAdaptiveAdversary (A.machine κ))
-      bhDummyInterface (bhAdaptivePartyInterface.sum (WordInterface.net control)) ∅ Z)
-    (hdummy : ∀ {Z' : AdaptiveEnvironment 2 SmtInput (List Bool)
-        (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView)},
-      IsOraclePPTOn encEnvParam encBool (fun e =>
-        ProbOracleComp.lowerWith bhDummyInterface e.replyBound (Z' e.secParam e.aux)) →
-      Computational.Close
-        (adaptiveExec .adaptive P (adaptiveDummyAdversary A.initial BHNetQ BHNetR) Z')
-        (adaptiveExec .adaptive Q S Z')) :
-    Computational.Close
-      (adaptiveExec .adaptive P A Z)
-      (adaptiveExec .adaptive Q (compAdaptiveSim S A) Z) := by
-  obtain ⟨cap, hcapPoly, hreach⟩ := hcap
-  intro draw hdraw
-  dsimp only [Computational.sampled]
-  simp_rw [adaptiveExec_eq_adaptiveExec_dummy .adaptive P A Z,
-    adaptiveExec_compAdaptiveSim .adaptive Q S A Z]
-  exact hdummy (Machine.isOraclePPTOn_lowerWith_link_of_reachable hZ
-    (hA.liftRight (iL := bhAdaptivePartyInterface)) ∅ cap hcapPoly hreach) draw hdraw
-
 /-- Original result in this library's pull-only, snapshot, erasing adaptive UC word model (not ITM
 UC [Canetti2020]; `bhOTPSim` is call-bounded at `Polynomial.C 9`, while strict-PPT certification of
 `bhOTPChannel` and `bhOTPSim` remains open under #8377): under `PrimeOrderGroupFamily.DDH` for
@@ -1020,6 +983,6 @@ theorem close_bhOTPChannel_fsmt_compAdaptiveSim_of_ddh (F : DecodablePrimeOrderG
       (adaptiveExec .adaptive (bhOTPChannel F d) A Z)
       (adaptiveExec .adaptive (fsmtGroupAdaptive F d)
         (compAdaptiveSim (bhOTPSim F d A.initial) A) Z) :=
-  close_bh_compAdaptiveSim_of_dummy hA hZ hcap (close_bhOTPChannel_fsmt_of_ddh F hddh)
+  close_compAdaptiveSim_of_dummy hA hZ hcap (close_bhOTPChannel_fsmt_of_ddh F hddh)
 
 end Cslib.Crypto.Protocols.UC
