@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -256,17 +255,6 @@ private theorem skWire_eval {k p : ℕ} (x : BitString (inputWidth k p))
   simp only [hlt, ↓reduceDIte, Option.getD_some, fstBits_apply, skWire]
   rfl
 
-private theorem binaryEntry_eq_sum_of_bits (cols w : ℕ) (bits : List Bool) (r c : ℕ) :
-    Cslib.Matrix.binaryEntry cols w bits r c =
-      ∑ l : Fin w, (bits.getD ((r * cols + c) * w + l.val) false).toNat * 2 ^ l.val := by
-  unfold Cslib.Matrix.binaryEntry
-  have hrow : listRow w (r * cols + c) bits =
-      List.ofFn (fun l : Fin w => bits.getD ((r * cols + c) * w + l.val) false) := by
-    rw [listRow_eq_ofFn w (⟨r * cols + c, Nat.lt_succ_self _⟩ : Fin (r * cols + c + 1)) bits]
-    refine congrArg List.ofFn (funext fun l => ?_)
-    simp [block, ofList, finProdFinEquiv, Nat.add_comm, Nat.mul_comm]
-  rw [hrow, Nat.foldr_bit_ofFn]
-
 /-- Leading carry-save leaves for column `0` of the selected row. -/
 private def leadLeaves {k p : ℕ} (hp : 2 ≤ p) :
     List (Circuit signature (inputWidth k p) (accWidth k p + accWidth k p)) :=
@@ -386,7 +374,7 @@ private theorem phaseSum_cast_eq {k p : ℕ} (hp : 2 ≤ p) (x : BitString (inpu
   have hleadC : (phaseLeadSum hp x : ZMod p) =
       ((Cslib.Matrix.binaryEntry (k + 1) (bitWidth p) (List.ofFn (sndBits x))
         (selectedDigit p) 0 : ℕ) : ZMod p) := by
-    rw [binaryEntry_eq_sum_of_bits]
+    rw [Cslib.Matrix.binaryEntry_eq_sum_of_bits]
     simp only [phaseLeadSum, leadWeight, Nat.cast_sum]
     refine Finset.sum_congr rfl fun l _ => ?_
     rw [ctWire_eval hp x 0 l]
@@ -405,8 +393,8 @@ private theorem phaseSum_cast_eq {k p : ℕ} (hp : 2 ≤ p) (x : BitString (inpu
     simp only [phaseProdSum, List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum,
       ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun j _ => ?_
-    rw [binaryEntry_eq_sum_of_bits, binaryEntry_eq_sum_of_bits, Nat.cast_mul, Nat.cast_sum,
-      Nat.cast_sum, Finset.sum_mul, ← Finset.sum_neg_distrib]
+    rw [Cslib.Matrix.binaryEntry_eq_sum_of_bits, Cslib.Matrix.binaryEntry_eq_sum_of_bits,
+      Nat.cast_mul, Nat.cast_sum, Nat.cast_sum, Finset.sum_mul, ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun l _ => ?_
     rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun m _ => ?_
@@ -470,17 +458,6 @@ private theorem negWordConstCode_eq_code (W c : ℕ) :
   simp only [negWordConstCode, List.getElem_map, List.getElem_range, Circuit.code,
     List.getElem_ofFn, hw]
 
-private theorem val_equivFin_not_testBit {W c : ℕ} (hc : c < 2 ^ W) :
-    (BitString.equivFin W (fun i : Fin W => !(c.testBit i.val)) : ℕ) + c = 2 ^ W - 1 := by
-  have h1 : (BitString.equivFin W (fun i : Fin W => !(c.testBit i.val)) : ℕ) +
-      (BitString.equivFin W (fun i : Fin W => c.testBit i.val) : ℕ) =
-      ∑ i : Fin W, 2 ^ i.val := by
-    rw [BitString.val_equivFin_eq_sum, BitString.val_equivFin_eq_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    cases c.testBit i.val <;> simp
-  rw [BitString.val_equivFin_testBit hc, Nat.sum_fin_two_pow] at h1
-  exact h1
-
 /-- Test `c ≤ BitString.equivFin W x` via the carry-out bit of `carryLookahead W` on
 `(x, !c, true)`. -/
 private def geConstCircuit (W c : ℕ) : Circuit signature W 1 :=
@@ -494,7 +471,11 @@ private theorem eval_geConstCircuit {W c : ℕ} (hc : c < 2 ^ W) (x : BitString 
       decide (c ≤ (BitString.equivFin W x : ℕ)) := by
   let notC : BitString W := fun i => !(c.testBit i.val)
   have hadd := val_eval_carryLookahead x notC true
-  have hnot : (BitString.equivFin W notC : ℕ) + c = 2 ^ W - 1 := val_equivFin_not_testBit hc
+  have hnot : (BitString.equivFin W notC : ℕ) + c = 2 ^ W - 1 := by
+    have hval := BitString.val_equivFin_not (fun i : Fin W => c.testBit i.val)
+    rw [BitString.val_equivFin_testBit hc] at hval
+    change (BitString.equivFin W notC : ℕ) = 2 ^ W - 1 - c at hval
+    omega
   have hbit : (geConstCircuit W c).eval interpretation x 0 =
       ((carryLookahead W).eval interpretation
         (Fin.append (Fin.append x notC) (fun _ => true))) (Fin.last W) := by
@@ -1115,25 +1096,17 @@ private theorem leveledMuxWiresCode_eq_code (k p : ℕ) :
   change ([3 * sW + 1] ++
       ((List.range sW).map fun i => 2 * sW + 1 + i) ++
       ((List.range sW).map fun i => 2 * i + 1)) =
-    List.ofFn (fun i => (leveledMuxWires k p i).val)
-  apply List.ext_getElem (by simp [sW]; omega)
-  intro i hi hi2
-  have hiLt : i < 1 + (sW + sW) := by simpa [sW] using hi2
-  simp only [List.getElem_ofFn]
-  by_cases h0 : i = 0
-  · subst h0
-    trans (leveledMuxWires k p (Fin.castAdd (sW + sW) 0)).val
-    · rw [leveledMuxWires, Fin.addCases_left]; simp [sW]
-    · congr 2
-  · by_cases h1 : i < 1 + sW
-    · rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by simp; omega)]
-      trans (leveledMuxWires k p (Fin.natAdd 1 (Fin.castAdd sW ⟨i - 1, by omega⟩))).val
-      · rw [leveledMuxWires, Fin.addCases_right, Fin.addCases_left]; simp [sW]
-      · congr 2; ext; simp; omega
-    · rw [List.getElem_append_right (by simp; omega)]
-      trans (leveledMuxWires k p (Fin.natAdd 1 (Fin.natAdd sW ⟨i - 1 - sW, by omega⟩))).val
-      · rw [leveledMuxWires, Fin.addCases_right, Fin.addCases_right]; simp [sW]; omega
-      · congr 2; ext; simp; omega
+    List.ofFn (fun i : Fin (1 + (sW + sW)) => (leveledMuxWires k p i).val)
+  rw [List.ofFn_add, List.ofFn_add, ← List.append_assoc]
+  congr 1
+  · congr 1
+    rw [List.map_range_eq_ofFn]
+    refine congrArg List.ofFn (funext fun i => ?_)
+    have hcast : Fin.castLE (Nat.le_add_right sW sW) i = Fin.castAdd sW i := rfl
+    simp only [leveledMuxWires, Fin.addCases_right, hcast, Fin.addCases_left, Fin.val_castAdd, sW]
+  · rw [List.map_range_eq_ofFn]
+    refine congrArg List.ofFn (funext fun i => ?_)
+    simp only [leveledMuxWires, Fin.addCases_right, Fin.val_castAdd, sW]
 
 private def leveledPayloadWiresCode (k p : ℕ) : List (Op × List ℕ) × List ℕ :=
   ([], (List.range (ciphertextWidth k p)).map fun i => (3 * secretWidth k p + 1) + (i + 1))
@@ -1212,11 +1185,9 @@ theorem baseScheme_fixedWidth (k p : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (p κ
     (baseScheme k p noise).FixedWidth
       (fun κ => secretWidth (k κ) (p κ)) (fun κ => ciphertextWidth (k κ) (p κ)) where
   secret_length κ _ hkeys := secret_length_of_mem_support_keyGenSerialized hkeys
-  encrypt_length κ _ hkeys μ _ hct := by
-    have : NeZero (p κ) := ⟨(Fact.out : Nat.Prime (p κ)).ne_zero⟩
-    exact (boundedError_encryptSerialized (noise.sample_support_bounded κ) hkeys μ hct).1
+  encrypt_length κ _ hkeys μ _ hct :=
+    (boundedError_encryptSerialized (noise.sample_support_bounded κ) hkeys μ hct).1
   evaluate_length κ _ hkeys C _ _ _ hbits hinputs _ hct := by
-    have : NeZero (p κ) := ⟨(Fact.out : Nat.Prime (p κ)).ne_zero⟩
     simp only [baseScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
     subst hct
     exact (boundedError_evaluateCircuit C hbits
@@ -1231,7 +1202,6 @@ theorem baseScheme_correct (k p : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (p κ))]
     (baseScheme k p noise).Correct where
   decrypt_encrypt κ keys hkeys μ ct hct := by
     have hp : 2 ≤ p κ := (Fact.out : Nat.Prime (p κ)).two_le
-    have : NeZero (p κ) := ⟨by omega⟩
     have hb := boundedError_encryptSerialized (noise.sample_support_bounded κ) hkeys μ hct
     exact hb.decryptSerialized_eq hp (by simpa [Nat.mul_assoc] using hfresh κ)
   decrypt_evaluate κ keys hkeys C hC bits inputs hbits hinputs ct hct := by

@@ -48,9 +48,15 @@ example : ([0, 1, 2, 3, 4, 8, 11, 12, 16] : List ℕ).map (decodeResidue 17) =
     [false, false, false, false, true, true, true, false, false] := by
   decide +kernel
 
--- Degenerate `p = 1` fallback returns `false`.
-example : decryptSerialized 1 1 [] [] = false := by
+-- Degenerate `p = 0` and `p = 1` fallbacks (exercising the `[NeZero p]`-free API at `p = 0`).
+example : decryptSerialized 1 0 [] [] = false ∧ decryptSerialized 1 1 [] [] = false := by
   decide +kernel
+
+example (s : Fin 1 → ZMod 0) (C : GSW.Ciphertext 1 (bitWidth 0)) :
+    decryptSerialized 1 0 (serializeSecret s) (GSW.serializeCiphertext C) = decrypt s C ∧
+    nandSerialized 1 0 (GSW.serializeCiphertext C) (GSW.serializeCiphertext C) =
+      GSW.serializeCiphertext (PrimeGSW.nand C C) :=
+  ⟨decryptSerialized_serialize s C, nandSerialized_serialize C C⟩
 
 /-! ### 2. Concrete `p = 17` fresh encryption, serialized round-trip, and decryption circuits -/
 
@@ -105,6 +111,19 @@ example (μ : Bool) :
       decryptSerialized 1 17 skWord17 ct :=
   DecryptionCircuit.correct 1 17 skWord17 _ (length_serializeSecret _)
     (length_encryptWithCoinsSerialized ..)
+
+example :
+    (DecryptionCircuit.circuit 1 17).eval interpretation
+        (ofList (DecryptionCircuit.inputWidth 1 17)
+          (skWord17 ++ encryptWithCoinsSerialized 1 1 17 pkWord17 false coinsWord17)) 0 = false ∧
+    (DecryptionCircuit.circuit 1 17).eval interpretation
+        (ofList (DecryptionCircuit.inputWidth 1 17)
+          (skWord17 ++ encryptWithCoinsSerialized 1 1 17 pkWord17 true coinsWord17)) 0 = true := by
+  rw [DecryptionCircuit.correct 1 17 skWord17 _ (length_serializeSecret _)
+        (length_encryptWithCoinsSerialized ..),
+      DecryptionCircuit.correct 1 17 skWord17 _ (length_serializeSecret _)
+        (length_encryptWithCoinsSerialized ..)]
+  decide +kernel
 
 example (tag μ : Bool) :
     let skOther : List Bool := serializeSecret (fun _ : Fin 1 => (2 : ZMod 17))
