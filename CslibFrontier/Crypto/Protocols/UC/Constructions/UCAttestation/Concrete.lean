@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -313,11 +314,12 @@ theorem rollbackAdversary_isQueryBounded_four (n : ℕ) (aux : List Bool) :
 
 /-! ### Concrete reduction and `IndistinguishableWithin` / `SuccWithin` bounds -/
 
-/-- Honest-platform (`0 ∉ C`) UC advantage bound in terms of `EUF-CMA` and CRHF collision games. -/
+/-- UC advantage bound for `piPlatQuote S H` in terms of `EUF-CMA` and CRHF collision games
+(for any corruption set `C`, with advantage `0` when `0 ∈ C`). -/
 theorem advantage_piPlatQuote_le_eufCma_add_collision (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
+    (C : Finset (Fin 2))
     (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR)
     (draw : Computational.Sampler) (cap : EnvParam → ℕ) {bound : ℕ → ℕ → ℕ}
     (hfit : ∀ (e : EnvParam) (State : Type)
@@ -337,9 +339,14 @@ theorem advantage_piPlatQuote_le_eufCma_add_collision (S : WordSignatureScheme)
           (exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z) draw κ) ≤
       Game.succProbability (ProbComp.eval (S.eufCmaGame (quoteSigForger H bound forger) κ)) +
         Game.succProbability (ProbComp.eval (collisionGame H (fun _ _ => true)
-          (quoteCollisionFinder S H forger) κ)) :=
-  (advantage_piPlatQuote_le_quoteForge S H A h0 Z draw cap hfit κ).trans
-    (succProbability_quoteForgeGame_le S H _ κ hbound)
+          (quoteCollisionFinder S H forger) κ)) := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · dsimp only [Computational.sampled]
+    rw [congrArg ((draw κ).eval.bind ·) (funext fun z =>
+      eval_exec_piPlatQuote_of_mem S H A h0 Z κ z), Game.advantage_self]
+    exact zero_le
+  · exact (advantage_piPlatQuote_le_quoteForge S H A h0 Z draw cap hfit κ).trans
+      (succProbability_quoteForgeGame_le S H _ κ hbound)
 
 /-- Unconditional `Game.IndistinguishableWithin` bound (`0` error) when `0 ∈ C`. -/
 theorem piPlatQuote_corrupt_indistinguishableWithin (S : WordSignatureScheme)
@@ -405,7 +412,7 @@ theorem piPlatQuote_indistinguishableWithin_of_transfer (S : WordSignatureScheme
       piPlatQuote_corrupt_indistinguishableWithin S H A h0 Within
   · intro κ r tester ht
     simp only [h0, ↓reduceIte]
-    exact (advantage_piPlatQuote_le_eufCma_add_collision S H A h0 tester.1 tester.2 cap
+    exact (advantage_piPlatQuote_le_eufCma_add_collision S H A C tester.1 tester.2 cap
       (hfit κ r tester h0 ht) κ (hbound κ)).trans
       (add_le_add (hSig κ _ _ (htransferSig κ r tester h0 ht))
         (hCR κ _ _ (htransferCR κ r tester h0 ht)))

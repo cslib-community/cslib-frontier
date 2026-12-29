@@ -16,7 +16,6 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -64,10 +63,8 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 
 ## Main results
 
-* `Cslib.ProbOracleComp.not_isQueryBounded_zero_of_query_bind`,
-  `Cslib.ProbOracleComp.isQueryBounded_sample_bind_on_support`,
-  `Cslib.Crypto.Protocols.UC.isQueryBounded_wordRunFrom`: external-query budgets of programs that
-  start with a query or a private sample, and the product budget `qM * qZ` of `wordRunFrom`.
+* `Cslib.Crypto.Protocols.UC.isQueryBounded_wordRunFrom`: external-query product budget `qM * qZ`
+  of `wordRunFrom`.
 * `Cslib.ProbOracleComp.runWith_encodeOracle_lowerWith`,
   `Cslib.ProbOracleComp.runWith_functionOracle_lowerWith`,
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith_of_inv`,
@@ -104,27 +101,6 @@ open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
 section QueryBudget
-
-namespace ProbOracleComp
-
-variable {Query α β : Type} {spec : Query → Type}
-
-/-- A program that starts with an external query is not `0`-query bounded. -/
-theorem not_isQueryBounded_zero_of_query_bind {q : Query} {k : spec q → ProbOracleComp spec α} :
-    ¬ (query q >>= k).IsQueryBounded 0 := fun h => by
-  have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h).1
-  simp at h1
-
-/-- A private sample costs no external queries: the continuation's budget is needed only on the
-possible outcomes of the sample. -/
-theorem isQueryBounded_sample_bind_on_support {s : ProbComp α} {k : α → ProbOracleComp spec β}
-    {n : ℕ} (hk : ∀ a ∈ s.eval.support, (k a).IsQueryBounded n) :
-    (sample s >>= k).IsQueryBounded n := by
-  simpa only [Nat.zero_add] using
-    (IsQueryBounded.sample (spec := spec) s).bind_on_support fun a ha =>
-      hk a (by rwa [support_sample] at ha)
-
-end ProbOracleComp
 
 namespace Crypto.Protocols.UC
 
