@@ -7,7 +7,6 @@ Authors: Ved Bhatawadekar
 module
 -- upstream: local-only (executable examples)
 
-public import CslibFrontier.Databases.Relational.Yannakakis
 import all CslibFrontier.Databases.Relational.Yannakakis
 public import CslibFrontier.Databases.Relational.GYO
 
@@ -290,5 +289,45 @@ example : HasJoinTree (fun k : (Finset.univ : Finset (Fin 3)).erase 1 => nonLeaf
     exact (HasJoinTree.iff_of_equiv (Equiv.subtypeUnivEquiv Finset.mem_univ) nonLeafEarBag).mpr
       (by decide)
   exact (hasJoinTree_erase_iff_of_isEar hear).mpr hall
+
+/-! ### 6. Zero-attribute (empty) bag boundary -/
+
+private def emptyScopeBag : Fin 3 → Finset Nat
+  | 0 => {0, 1}
+  | 1 => ∅
+  | 2 => {1, 2}
+
+private def emptyScopeUnitTables : (i : Fin 3) → Table (fun _ : Nat => Nat) (emptyScopeBag i)
+  | 0 => {row {0, 1} 10 7 0 0, row {0, 1} 20 9 0 0}
+  | 1 => {row ∅ 0 0 0 0}
+  | 2 => {row {1, 2} 0 7 30 0, row {1, 2} 0 8 40 0}
+
+private def emptyScopeZeroTables : (i : Fin 3) → Table (fun _ : Nat => Nat) (emptyScopeBag i)
+  | 0 => emptyScopeUnitTables 0
+  | 1 => ∅
+  | 2 => emptyScopeUnitTables 2
+
+example : isAcyclicQuery emptyScopeBag = true := by decide
+
+example : HasJoinTree emptyScopeBag := by decide
+
+example : (buildJoinTree emptyScopeBag).isSome = true := by decide
+
+example : evaluateAcyclic emptyScopeBag emptyScopeUnitTables =
+    some {row (fullSchema emptyScopeBag) 10 7 30 0} := by decide
+
+example : evaluateAcyclic emptyScopeBag emptyScopeZeroTables = some ∅ := by decide
+
+private def onlyEmptyBag : Fin 1 → Finset Nat := fun _ => ∅
+
+example : isAcyclicQuery onlyEmptyBag = true := by decide
+
+example : (buildJoinTree onlyEmptyBag).isSome = true := by decide
+
+example : evaluateAcyclic onlyEmptyBag (fun _ => {row ∅ 0 0 0 0}) =
+    some {row (fullSchema onlyEmptyBag) 0 0 0 0} := by decide
+
+example : evaluateAcyclic onlyEmptyBag
+    (fun _ => (∅ : Table (fun _ : Nat => Nat) ∅)) = some ∅ := by decide
 
 end DatabaseGYOTests

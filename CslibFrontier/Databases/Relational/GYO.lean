@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Databases.Relational.JoinTree
 public import CslibFrontier.Databases.Relational.Yannakakis
 public import CslibFrontier.Foundations.Data.List.SortBy
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
@@ -225,54 +224,33 @@ private theorem rank_contractParent_lt {T : SimpleGraph ι} (hT : T.IsTree)
     rw [hval]
     omega
 
-private theorem isTree_parentGraph_contractParent {T : SimpleGraph ι} (hT : T.IsTree)
-    {i j : ι} (hij : i ≠ j) : (SimpleGraph.parentGraph (contractParent hT hij)).IsTree := by
-  classical
-  let p := contractParent hT hij
-  let r : {k : ι // k ≠ i} := ⟨j, hij.symm⟩
-  let rk (x : {k : ι // k ≠ i}) : ℕ := (hT.pathTo j x.val).length
-  have hadj_iff := @SimpleGraph.parentGraph_adj_of_rank _ p r rk
-    (contractParent_root hT hij) (rank_contractParent_lt hT hij)
-  have hreach (x) : (SimpleGraph.parentGraph p).Reachable x r := by
-    induction x using (measure rk).wf.induction with
-    | h x ih =>
-      exact if hx : x = r then hx ▸ .refl _ else
-        (hadj_iff.mpr (Or.inl ⟨hx, rfl⟩)).reachable.trans
-          (ih _ (rank_contractParent_lt hT hij x hx))
-  refine ⟨{ preconnected := fun x y => (hreach x).trans (hreach y).symm, nonempty := ⟨r⟩ },
-    fun v c hc => ?_⟩
-  obtain ⟨m, hm, hmax⟩ := c.support.toFinset.exists_max_image rk
-    ⟨v, List.mem_toFinset.mpr c.start_mem_support⟩
-  let c' := c.rotate m (List.mem_toFinset.mp hm)
-  have hc' : c'.IsCycle := hc.rotate (List.mem_toFinset.mp hm)
-  have huniq {x} (hmx : (SimpleGraph.parentGraph p).Adj m x) (hx : x ∈ c'.support) : x = p m := by
-    have hxle := hmax x (List.mem_toFinset.mpr ((c.mem_support_rotate_iff m _).mp hx))
-    rcases hadj_iff.mp hmx with ⟨-, rfl⟩ | ⟨hxr, hpx⟩
-    · rfl
-    · exact absurd (hpx ▸ rank_contractParent_lt hT hij x hxr) (Nat.not_lt.mpr hxle)
-  exact hc'.snd_ne_penultimate
-    ((huniq (c'.adj_snd hc'.not_nil) (c'.getVert_mem_support 1)).trans
-      (huniq (c'.adj_penultimate hc'.not_nil).symm (c'.getVert_mem_support _)).symm)
+private noncomputable def contractLift {bag : ι → Finset Attr} {T : SimpleGraph ι}
+    (hT : T.IsTree) {i j : ι} (hij : i ≠ j) {a : Attr}
+    (hp0 : a ∈ bag i → a ∈ bag (hT.parent j i))
+    (k : {k : ι // a ∈ bag k}) : {x : {k : ι // k ≠ i} // a ∈ bag x.val} :=
+  letI := Classical.decEq ι
+  if hk : k.val = i then
+    ⟨⟨hT.parent j i, (hT.adj_parent j hij).ne.symm⟩, hp0 (hk ▸ k.property)⟩
+  else
+    ⟨⟨k.val, hk⟩, k.property⟩
 
 private theorem reachable_contractParent_step {bag : ι → Finset Attr}
     {T : SimpleGraph ι} (hT : T.IsTree) {i j : ι} (hij : i ≠ j) {a : Attr}
     (hp0 : a ∈ bag i → a ∈ bag (hT.parent j i))
     {x y : {k : ι // a ∈ bag k}} (hxj : x.val ≠ j) (hpx : hT.parent j x.val = y.val) :
-    letI := Classical.decEq ι
-    let T' := SimpleGraph.parentGraph (contractParent hT hij)
-    let S' : Set {k : ι // k ≠ i} := {z | a ∈ bag z.val}
-    let p0 : {k : ι // k ≠ i} := ⟨hT.parent j i, (hT.adj_parent j hij).ne.symm⟩
-    let lift (k : {k : ι // a ∈ bag k}) : S' :=
-      if hk : k.val = i then ⟨p0, hp0 (hk ▸ k.property)⟩ else ⟨⟨k.val, hk⟩, k.property⟩
-    (T'.induce S').Reachable (lift x) (lift y) := by
+    ((SimpleGraph.parentGraph (contractParent hT hij)).induce
+      {z : {k : ι // k ≠ i} | a ∈ bag z.val}).Reachable
+      (contractLift hT hij hp0 x) (contractLift hT hij hp0 y) := by
   classical
-  intro T' S' p0 lift
+  let T' := SimpleGraph.parentGraph (contractParent hT hij)
+  let S' : Set {k : ι // k ≠ i} := {z | a ∈ bag z.val}
   by_cases hxi : x.val = i
-  · have hyval : y.val = p0.val := by rw [← hpx, hxi]
-    have heq : lift x = lift y := by
+  · have hyval : y.val = hT.parent j i := by rw [← hpx, hxi]
+    have hne : hT.parent j i ≠ i := (hT.adj_parent j hij).ne.symm
+    have heq : contractLift hT hij hp0 x = contractLift hT hij hp0 y := by
       apply Subtype.ext
       apply Subtype.ext
-      simp [lift, hxi, hyval, p0.property]
+      simp [contractLift, hxi, hyval, hne]
     rw [heq]
   · have hne : (⟨x.val, hxi⟩ : {k : ι // k ≠ i}) ≠ ⟨j, hij.symm⟩ :=
       fun h => hxj (congrArg Subtype.val h)
@@ -280,16 +258,16 @@ private theorem reachable_contractParent_step {bag : ι → Finset Attr}
       (SimpleGraph.parentGraph_adj_of_rank
         (rk := fun z : {k : ι // k ≠ i} => (hT.pathTo j z.val).length)
         (contractParent_root hT hij) (rank_contractParent_lt hT hij)).mpr (Or.inl ⟨hne, rfl⟩)
-    have hcp : contractParent hT hij ⟨x.val, hxi⟩ = (lift y).val := by
+    have hcp : contractParent hT hij ⟨x.val, hxi⟩ = (contractLift hT hij hp0 y).val := by
       by_cases hyi : y.val = i
       · apply Subtype.ext
-        simp [contractParent, hpx, hyi, lift, p0]
+        simp [contractParent, hpx, hyi, contractLift]
       · apply Subtype.ext
-        simp [contractParent, hpx, hyi, lift]
-    have hreach : (T'.induce S').Adj (lift x) (lift y) := by
-      change T'.Adj (lift x).val (lift y).val
+        simp [contractParent, hpx, hyi, contractLift]
+    have hreach : (T'.induce S').Adj (contractLift hT hij hp0 x) (contractLift hT hij hp0 y) := by
+      change T'.Adj (contractLift hT hij hp0 x).val (contractLift hT hij hp0 y).val
       rw [← hcp]
-      have hlx : (lift x).val = ⟨x.val, hxi⟩ := by simp [lift, hxi]
+      have hlx : (contractLift hT hij hp0 x).val = ⟨x.val, hxi⟩ := by simp [contractLift, hxi]
       rw [hlx]
       exact hadj
     exact hreach.reachable
@@ -300,16 +278,13 @@ private theorem preconnected_parentGraph_contractParent [DecidableEq Attr]
     {i j : ι} (hij : i ≠ j) (hcov : ∀ k : ι, k ≠ i → bag i ∩ bag k ⊆ bag j) (a : Attr) :
     ((SimpleGraph.parentGraph (contractParent hT hij)).induce
       {x : {k : ι // k ≠ i} | a ∈ bag x.val}).Preconnected := by
-  classical
-  let p0 : {k : ι // k ≠ i} := ⟨hT.parent j i, (hT.adj_parent j hij).ne.symm⟩
   intro u v
-  have hp0 : a ∈ bag i → a ∈ bag p0.val := fun hai =>
+  have hp0 : a ∈ bag i → a ∈ bag (hT.parent j i) := fun hai =>
     mem_bag_parent_of_ear hT hbag hij hcov u.val.property (Finset.mem_inter.mpr ⟨hai, u.property⟩)
-  let lift (k : {k : ι // a ∈ bag k}) : {x : {k : ι // k ≠ i} // a ∈ bag x.val} :=
-    if hk : k.val = i then ⟨p0, hp0 (hk ▸ k.property)⟩ else ⟨⟨k.val, hk⟩, k.property⟩
   have hlift {x y : {k : ι // a ∈ bag k}} (w : (T.induce {k | a ∈ bag k}).Walk x y) :
       ((SimpleGraph.parentGraph (contractParent hT hij)).induce
-        {z : {k : ι // k ≠ i} | a ∈ bag z.val}).Reachable (lift x) (lift y) := by
+        {z : {k : ι // k ≠ i} | a ∈ bag z.val}).Reachable
+        (contractLift hT hij hp0 x) (contractLift hT hij hp0 y) := by
     induction w with
     | nil => exact SimpleGraph.Reachable.refl _
     | @cons x y _ hxy _ ih =>
@@ -317,9 +292,25 @@ private theorem preconnected_parentGraph_contractParent [DecidableEq Attr]
       · exact (reachable_contractParent_step hT hij hp0 hxj hpx).trans ih
       · exact (reachable_contractParent_step hT hij hp0 hyj hpy).symm.trans ih
   obtain ⟨w⟩ := hbag a ⟨u.val.val, u.property⟩ ⟨v.val.val, v.property⟩
-  have hself (z : {x : {k : ι // k ≠ i} // a ∈ bag x.val}) : lift ⟨z.val.val, z.property⟩ = z :=
-    Subtype.ext (by simp [lift, z.val.property])
+  have hself (z : {x : {k : ι // k ≠ i} // a ∈ bag x.val}) :
+      contractLift hT hij hp0 ⟨z.val.val, z.property⟩ = z :=
+    Subtype.ext (by simp [contractLift, z.val.property])
   simpa only [hself u, hself v] using hlift w
+
+private theorem isAcyclic_map_subtype {P : ι → Prop} {G : SimpleGraph {k : ι // P k}}
+    (hG : G.IsAcyclic) : (G.map (Function.Embedding.subtype P)).IsAcyclic := fun _ c hc => by
+  classical
+  have hP : ∀ u ∈ c.support, P u := fun u hu => by
+    obtain ⟨a, -, -, rfl, -⟩ :=
+      (SimpleGraph.map_adj ..).mp ((c.rotate u hu).adj_snd (hc.rotate hu).not_nil)
+    exact a.property
+  let f : (G.map (Function.Embedding.subtype P)).induce {k | P k} →g G :=
+    ⟨id, fun h => by
+      obtain ⟨a, b, hab, ha, hb⟩ := (SimpleGraph.map_adj ..).mp h
+      rwa [← Subtype.ext ha, ← Subtype.ext hb]⟩
+  exact hG _ ((SimpleGraph.Walk.IsCycle.of_map
+    (f := (SimpleGraph.Embedding.induce _).toHom) (p := c.induce {k | P k} hP)
+    (by rwa [SimpleGraph.Walk.map_induce])).map (f := f) Function.injective_id)
 
 /-- Removing an ear `i` (with parent `j`) preserves join-tree existence in both directions on an
 arbitrary occurrence index type, even when `i` is an internal (non-leaf) node of a witnessing join
@@ -331,38 +322,21 @@ theorem hasJoinTree_subtype_ne_iff_of_ear [DecidableEq Attr]
   classical
   constructor
   · rintro ⟨T₀, hT₀, hbag₀⟩
-    let T : SimpleGraph ι :=
-      T₀.map (Function.Embedding.subtype (· ≠ i)) ⊔ SimpleGraph.edge i j
+    let T₀' : SimpleGraph ι := T₀.map (Function.Embedding.subtype (· ≠ i))
+    let T : SimpleGraph ι := T₀' ⊔ SimpleGraph.edge i j
     let emb : T₀ →g T :=
       ⟨Subtype.val, fun h => Or.inl ((SimpleGraph.map_adj ..).mpr ⟨_, _, h, rfl, rfl⟩)⟩
     have hadj_ij : T.Adj i j := Or.inr ((SimpleGraph.edge_adj ..).mpr ⟨Or.inl ⟨rfl, rfl⟩, hij⟩)
-    have hadj_i {v : ι} (h : T.Adj i v) : v = j := by
-      simp only [T, SimpleGraph.sup_adj, SimpleGraph.map_adj, SimpleGraph.edge_adj] at h
-      rcases h with ⟨a, -, -, hEq, -⟩ | ⟨⟨-, rfl⟩ | ⟨hji, -⟩, -⟩
-      · exact (a.property hEq).elim
-      · rfl
-      · exact (hij hji).elim
     have hreach (u : ι) : T.Reachable u j :=
       if hu : u = i then hu ▸ hadj_ij.reachable else (hT₀.connected ⟨u, hu⟩ ⟨j, hij.symm⟩).map emb
-    have hacyc : T.IsAcyclic := fun v c hc => by
-      by_cases hi : i ∈ c.support
-      · exact (hc.rotate hi).snd_ne_penultimate
-          ((hadj_i ((c.rotate i hi).adj_snd (hc.rotate hi).not_nil)).trans
-            (hadj_i ((c.rotate i hi).adj_penultimate (hc.rotate hi).not_nil).symm).symm)
-      · let f : T.induce {k : ι | k ≠ i} →g T₀ :=
-          ⟨id, fun {x y} h => by
-            simp only [SimpleGraph.induce_adj, T, SimpleGraph.sup_adj, SimpleGraph.map_adj,
-              SimpleGraph.edge_adj] at h
-            rcases h with ⟨a, b, hab, ha, hb⟩ | ⟨⟨hx, -⟩ | ⟨-, hy⟩, -⟩
-            · rwa [← Subtype.ext ha, ← Subtype.ext hb]
-            · exact (x.property hx).elim
-            · exact (y.property hy).elim⟩
-        exact hT₀.isAcyclic _ ((SimpleGraph.Walk.IsCycle.of_map
-          (f := (SimpleGraph.Embedding.induce _).toHom)
-          (p := c.induce {k : ι | k ≠ i} fun x hx hEq => hi (hEq ▸ hx))
-          (by rwa [SimpleGraph.Walk.map_induce])).map (f := f) Function.injective_id)
+    have hnreach : ¬ T₀'.Reachable i j := fun ⟨w⟩ => by
+      cases w with
+      | nil => exact hij rfl
+      | cons hadj _ =>
+        obtain ⟨a, -, -, ha, -⟩ := (SimpleGraph.map_adj ..).mp hadj
+        exact a.property ha
     refine ⟨T, ⟨{ preconnected := fun u v => (hreach u).trans (hreach v).symm, nonempty := ⟨j⟩ },
-      hacyc⟩, fun a u v => ?_⟩
+      (isAcyclic_map_subtype hT₀.isAcyclic).sup_edge_of_not_reachable hnreach⟩, fun a u v => ?_⟩
     let embA : (T₀.induce {x : {k : ι // k ≠ i} | a ∈ bag x.val}) →g (T.induce {k | a ∈ bag k}) :=
       ⟨fun x => ⟨x.val.val, x.property⟩,
         fun h => Or.inl ((SimpleGraph.map_adj ..).mpr ⟨_, _, h, rfl, rfl⟩)⟩
@@ -379,7 +353,9 @@ theorem hasJoinTree_subtype_ne_iff_of_ear [DecidableEq Attr]
     · exact (hbag₀ a ⟨⟨u.val, hu⟩, u.property⟩ ⟨⟨v.val, hv⟩, v.property⟩).map embA
   · rintro ⟨T, hT, hbag⟩
     exact ⟨SimpleGraph.parentGraph (contractParent hT hij),
-      isTree_parentGraph_contractParent hT hij,
+      SimpleGraph.parentGraph_isTree_of_rank
+        (rk := fun x : {k : ι // k ≠ i} => (hT.pathTo j x.val).length)
+        (contractParent_root hT hij) (rank_contractParent_lt hT hij),
       preconnected_parentGraph_contractParent hT hbag hij hcov⟩
 
 /-- Active-`Finset` form of ear-removal invariance: erasing any GYO ear from `active` preserves
@@ -484,25 +460,6 @@ end JoinTreePresentation
 
 /-! ### Computable GYO recognition and incremental `JoinTree` construction -/
 
-namespace GYO
-
-/-- Result of attaching a single leaf bag `B` below a node of `p`, packaged with a cast-free schema
-witness and node equivalence. -/
-structure LeafAttach [DecidableEq Attr] {R S : Finset Attr}
-    (p : JoinTree R S) (B : Finset Attr) where
-  /-- Accumulated schema of the extended tree. -/
-  schema : Finset Attr
-  /-- Extended inductive join tree with the same root bag `R`. -/
-  tree : JoinTree R schema
-  /-- Equality between `schema` and `S ∪ B`. -/
-  schema_eq : schema = S ∪ B
-  /-- Node equivalence separating original nodes of `p` from the newly attached leaf. -/
-  nodeEquiv : tree.Node ≃ p.Node ⊕ Unit
-  /-- Each node carries either its original bag in `p` or the attached leaf bag `B`. -/
-  bag_eq : ∀ y : tree.Node, tree.bag y = Sum.elim p.bag (fun _ => B) (nodeEquiv y)
-  /-- The root node of `tree` corresponds to the original root node of `p`. -/
-  root_eq : nodeEquiv tree.rootNode = Sum.inl p.rootNode
-
 private theorem sep_attach_left [DecidableEq Attr] {R S₁ T U B : Finset Attr}
     {p₁ : JoinTree R S₁} {x₁ : p₁.Node} (sep : S₁ ∩ U ⊆ R ∩ T)
     (hsep : (S₁ ∪ U) ∩ B ⊆ p₁.bag x₁) : (S₁ ∪ B) ∩ U ⊆ R ∩ T := by
@@ -525,85 +482,13 @@ private theorem sep_attach_right [DecidableEq Attr] {R S₁ T U B : Finset Attr}
       hsep (Finset.mem_inter.mpr ⟨Finset.mem_union_left U haS₁, haB⟩)
     exact sep (Finset.mem_inter.mpr ⟨haS₁, p₂.bag_subset x₂ hax⟩)
 
-/-- Attach a new leaf bag `B` below any node `x` of `p` satisfying `S ∩ B ⊆ p.bag x`, without
-using dependent casts or rebuilding from a graph. -/
-@[expose] def attachLeafAt [DecidableEq Attr] :
-    {R S : Finset Attr} → (p : JoinTree R S) → (B : Finset Attr) → (x : p.Node) →
-    (S ∩ B ⊆ p.bag x) → LeafAttach p B
-  | R, _, .leaf _, B, _, _ =>
-      { schema := R ∪ B
-        tree := JoinTree.attach (.leaf R) (.leaf B) (Finset.Subset.refl _)
-        schema_eq := rfl
-        nodeEquiv := Equiv.refl _
-        bag_eq := fun y => by cases y <;> rfl
-        root_eq := rfl }
-  | R, _, .attach (S := S₁) (U := U) p₁ p₂ sep, B, x, hsep =>
-      match x, hsep with
-      | Sum.inl x₁, hsep =>
-        let res := attachLeafAt p₁ B x₁
-          ((Finset.inter_subset_inter_right (Finset.subset_union_left (s₂ := U))).trans hsep)
-        let swapRight : (p₁.Node ⊕ Unit) ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
-          { toFun
-              | .inl (.inl a) => .inl (.inl a)
-              | .inl (.inr c) => .inr c
-              | .inr b => .inl (.inr b)
-            invFun
-              | .inl (.inl a) => .inl (.inl a)
-              | .inl (.inr b) => .inr b
-              | .inr c => .inl (.inr c)
-            left_inv := by rintro ((a | c) | b) <;> rfl
-            right_inv := by rintro ((a | b) | c) <;> rfl }
-        let e : res.tree.Node ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
-          (res.nodeEquiv.sumCongr (Equiv.refl p₂.Node)).trans swapRight
-        have hsep' : res.schema ∩ U ⊆ R ∩ _ := by
-          exact res.schema_eq.symm ▸ sep_attach_left sep hsep
-        { schema := res.schema ∪ U
-          tree := JoinTree.attach res.tree p₂ hsep'
-          schema_eq := by rw [res.schema_eq, Finset.union_right_comm]
-          nodeEquiv := e
-          bag_eq := fun y => by
-            cases y with
-            | inl y₁ =>
-              change res.tree.bag y₁ = Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B)
-                (swapRight (.inl (res.nodeEquiv y₁)))
-              rw [res.bag_eq y₁]
-              cases res.nodeEquiv y₁ <;> rfl
-            | inr _ => rfl
-          root_eq := by
-            change swapRight (.inl (res.nodeEquiv res.tree.rootNode)) = .inl (.inl p₁.rootNode)
-            rw [res.root_eq]
-            rfl }
-      | Sum.inr x₂, hsep =>
-        let res := attachLeafAt p₂ B x₂
-          ((Finset.inter_subset_inter_right (Finset.subset_union_right (s₁ := S₁))).trans hsep)
-        let e : p₁.Node ⊕ res.tree.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
-          ((Equiv.refl p₁.Node).sumCongr res.nodeEquiv).trans
-            (Equiv.sumAssoc p₁.Node p₂.Node Unit).symm
-        have hsep' : S₁ ∩ res.schema ⊆ R ∩ _ := by
-          exact res.schema_eq.symm ▸ sep_attach_right sep hsep
-        { schema := S₁ ∪ res.schema
-          tree := JoinTree.attach p₁ res.tree hsep'
-          schema_eq := by rw [res.schema_eq, Finset.union_assoc]
-          nodeEquiv := e
-          bag_eq := fun y => by
-            cases y with
-            | inl _ => rfl
-            | inr y₂ =>
-              change res.tree.bag y₂ = Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B)
-                ((Equiv.sumAssoc p₁.Node p₂.Node Unit).symm (.inr (res.nodeEquiv y₂)))
-              rw [res.bag_eq y₂]
-              cases res.nodeEquiv y₂ <;> rfl
-          root_eq := rfl }
-
-/-- Search `active` for a GYO ear pair `(i, j)`. -/
-@[expose] def findEar [DecidableEq ι] [DecidableEq Attr]
-    (active : List ι) (bag : ι → Finset Attr) : Option (ι × ι) :=
-  active.findSome? fun i =>
-    (active.find? fun j =>
-      decide (i ≠ j) && active.all fun k => decide (k = i ∨ bag i ∩ bag k ⊆ bag j)).map (i, ·)
-
 private theorem findEar_eq_some [DecidableEq ι] [DecidableEq Attr]
-    {active : List ι} {bag : ι → Finset Attr} {i j : ι} (hf : findEar active bag = some (i, j)) :
+    {active : List ι} {bag : ι → Finset Attr} {i j : ι}
+    (hf : (active.findSome? fun u =>
+      (active.find? fun v =>
+        decide (u ≠ v) &&
+          active.all fun k => decide (k = u ∨ bag u ∩ bag k ⊆ bag v)).map (u, ·)) =
+      some (i, j)) :
     IsEar active.toFinset bag i j := by
   obtain ⟨i', hi', hmap⟩ := List.exists_of_findSome?_eq_some hf
   obtain ⟨j', hj', heq⟩ := Option.map_eq_some_iff.mp hmap
@@ -615,7 +500,11 @@ private theorem findEar_eq_some [DecidableEq ι] [DecidableEq Attr]
   exact (hpred.2 k (List.mem_toFinset.mp hk)).resolve_left hki
 
 private theorem findEar_eq_none [DecidableEq ι] [DecidableEq Attr]
-    {active : List ι} {bag : ι → Finset Attr} (hf : findEar active bag = none)
+    {active : List ι} {bag : ι → Finset Attr}
+    (hf : (active.findSome? fun u =>
+      (active.find? fun v =>
+        decide (u ≠ v) &&
+          active.all fun k => decide (k = u ∨ bag u ∩ bag k ⊆ bag v)).map (u, ·)) = none)
     {i j : ι} : ¬ IsEar active.toFinset bag i j := by
   rintro ⟨hi, hj, hij, hcov⟩
   have hnone := List.findSome?_eq_none_iff.mp hf i (List.mem_toFinset.mp hi)
@@ -628,101 +517,238 @@ private theorem findEar_eq_none [DecidableEq ι] [DecidableEq Attr]
   · exact Or.inl hki
   · exact Or.inr (hcov k (List.mem_toFinset.mpr hk) hki)
 
-/-- Extend a join-tree presentation on `active.erase i` by attaching ear `i` below its parent
-`j`. -/
-@[expose] def attachEar [DecidableEq ι] [DecidableEq Attr]
+private theorem ear_attach_sep [DecidableEq ι] [DecidableEq Attr]
     {active : List ι} (hnd : active.Nodup) {bag : ι → Finset Attr}
     {i j : ι} (hear : IsEar active.toFinset bag i j)
     (pres : JoinTreePresentation (fun k : {k : ι // k ∈ active.erase i} => bag k.val)) :
-    JoinTreePresentation (fun k : {k : ι // k ∈ active} => bag k.val) :=
-  let ⟨hiF, hjF, hij, hcov⟩ := hear
-  let hi : i ∈ active := List.mem_toFinset.mp hiF
-  let hj : j ∈ active := List.mem_toFinset.mp hjF
-  let j' : {k : ι // k ∈ active.erase i} := ⟨j, hnd.mem_erase_iff.mpr ⟨hij.symm, hj⟩⟩
-  have hsep : pres.schema ∩ bag i ⊆ pres.tree.bag (pres.equiv.symm j') := by
-    intro a ha
-    obtain ⟨haS, hai⟩ := Finset.mem_inter.mp ha
-    obtain ⟨y, hy⟩ := pres.tree.exists_mem_bag haS
-    have hay : a ∈ bag (pres.equiv y).val := (pres.bag_eq y).subset hy
-    obtain ⟨hyi, hymem⟩ := hnd.mem_erase_iff.mp (pres.equiv y).property
-    have haj : a ∈ bag j :=
-      hcov (pres.equiv y).val (List.mem_toFinset.mpr hymem) hyi (Finset.mem_inter.mpr ⟨hai, hay⟩)
-    simpa only [pres.bag_symm] using haj
-  let att := attachLeafAt pres.tree (bag i) (pres.equiv.symm j') hsep
-  let eSub : {k : ι // k ∈ active.erase i} ⊕ Unit ≃ {k : ι // k ∈ active} :=
-    { toFun
-        | .inl ⟨k, hk⟩ => ⟨k, List.mem_of_mem_erase hk⟩
-        | .inr () => ⟨i, hi⟩
-      invFun := fun ⟨k, hk⟩ =>
-        if hki : k = i then .inr () else .inl ⟨k, hnd.mem_erase_iff.mpr ⟨hki, hk⟩⟩
-      left_inv
-        | .inl ⟨k, hk⟩ => by
-          have hki : k ≠ i := (hnd.mem_erase_iff.mp hk).1
-          simp [hki]
-        | .inr () => by simp
-      right_inv := fun ⟨k, hk⟩ => by
-        by_cases hki : k = i
-        · subst hki
-          simp
-        · simp [hki] }
-  let E : att.tree.Node ≃ {k : ι // k ∈ active} :=
-    att.nodeEquiv.trans ((pres.equiv.sumCongr (Equiv.refl Unit)).trans eSub)
-  { root := ⟨pres.root.val, List.mem_of_mem_erase pres.root.property⟩
-    schema := att.schema
-    tree := att.tree
-    equiv := E
-    bag_eq := fun y => by
-      have hb := att.bag_eq y
-      cases h : att.nodeEquiv y with
-      | inl z => simp [E, eSub, hb, h, pres.bag_eq]
-      | inr u => simp [E, eSub, hb, h]
-    root_eq := by simp [E, eSub, att.root_eq, pres.root_eq] }
+    pres.schema ∩ bag i ⊆
+      pres.tree.bag (pres.equiv.symm
+        ⟨j, hnd.mem_erase_iff.mpr ⟨hear.2.2.1.symm, List.mem_toFinset.mp hear.2.1⟩⟩) := by
+  intro attr ha
+  obtain ⟨haS, hai⟩ := Finset.mem_inter.mp ha
+  obtain ⟨y, hy⟩ := pres.tree.exists_mem_bag haS
+  have hay : attr ∈ bag (pres.equiv y).val := (pres.bag_eq y).subset hy
+  obtain ⟨hyi, hymem⟩ := hnd.mem_erase_iff.mp (pres.equiv y).property
+  have haj : attr ∈ bag j :=
+    hear.2.2.2 (pres.equiv y).val (List.mem_toFinset.mpr hymem) hyi
+      (Finset.mem_inter.mpr ⟨hai, hay⟩)
+  simpa only [pres.bag_symm] using haj
 
-/-- Fuel-bounded structural recursion implementing GYO ear removal and join-tree reconstruction. -/
-@[expose] def fuel [DecidableEq ι] [DecidableEq Attr] (bag : ι → Finset Attr) :
-    (n : ℕ) → (active : List ι) → active.Nodup →
-    Option (JoinTreePresentation (fun k : {k : ι // k ∈ active} => bag k.val))
-  | 0, _, _ => none
-  | _ + 1, [], _ => none
-  | _ + 1, [r], _ =>
-      some
-        { root := ⟨r, List.mem_singleton_self r⟩
-          schema := bag r
-          tree := .leaf (bag r)
-          equiv :=
-            { toFun := fun _ => ⟨r, List.mem_singleton_self r⟩
-              invFun := fun _ => ()
-              left_inv := fun _ => rfl
-              right_inv := fun ⟨_, hk⟩ => Subtype.ext (List.mem_singleton.mp hk).symm }
-          bag_eq := fun _ => rfl
-          root_eq := rfl }
-  | n + 1, a :: b :: rest, hnd =>
-      match hf : findEar (a :: b :: rest) bag with
-      | none => none
-      | some (i, j) =>
-          have hear : IsEar (a :: b :: rest).toFinset bag i j := by exact findEar_eq_some hf
-          (fuel bag n ((a :: b :: rest).erase i) (hnd.erase i)).map (attachEar hnd hear)
+private theorem ear_erase_length_le [DecidableEq ι] [DecidableEq Attr]
+    {active : List ι} {bag : ι → Finset Attr} {i j : ι} {n : ℕ}
+    (hear : IsEar active.toFinset bag i j) (hlen : active.length ≤ n + 1) :
+    (active.erase i).length ≤ n := by
+  have := List.length_erase_of_mem (List.mem_toFinset.mp hear.1)
+  omega
 
-private theorem isSome_fuel_iff [DecidableEq ι] [DecidableEq Attr] (bag : ι → Finset Attr) :
-    ∀ (n : ℕ) (active : List ι) (hnd : active.Nodup), active.length ≤ n →
-      ((fuel bag n active hnd).isSome ↔
+private theorem ear_sub_right_inv [DecidableEq ι] {active : List ι} (hnd : active.Nodup)
+    {i : ι} (hi : i ∈ active) (x : {k : ι // k ∈ active}) :
+    Sum.elim (fun k : {k : ι // k ∈ active.erase i} => (⟨k.val, List.mem_of_mem_erase k.property⟩ :
+        {k : ι // k ∈ active})) (fun _ : Unit => ⟨i, hi⟩)
+      (if hki : x.val = i then Sum.inr () else
+        Sum.inl ⟨x.val, hnd.mem_erase_iff.mpr ⟨hki, x.property⟩⟩) = x := by
+  rcases x with ⟨k, hk⟩
+  by_cases hki : k = i
+  · subst hki
+    simp
+  · simp [hki]
+
+private theorem attachLeafAt_inl_bag_eq [DecidableEq Attr] {R S₁ T U B schema₁ : Finset Attr}
+    {p₁ : JoinTree R S₁} {p₂ : JoinTree T U} {tree₁ : JoinTree R schema₁}
+    {e₁ : tree₁.Node ≃ p₁.Node ⊕ Unit}
+    (hbag₁ : ∀ y : tree₁.Node, tree₁.bag y = Sum.elim p₁.bag (fun _ => B) (e₁ y))
+    {hsep' : schema₁ ∩ U ⊆ R ∩ T}
+    {swapRight : (p₁.Node ⊕ Unit) ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit}
+    (hswapL : ∀ x : p₁.Node ⊕ Unit,
+      Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B) (swapRight (.inl x)) =
+        Sum.elim p₁.bag (fun _ => B) x)
+    (hswapR : ∀ b : p₂.Node, swapRight (.inr b) = .inl (.inr b))
+    (y : (JoinTree.attach tree₁ p₂ hsep').Node) :
+    (JoinTree.attach tree₁ p₂ hsep').bag y =
+      Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B)
+        (((e₁.sumCongr (Equiv.refl p₂.Node)).trans swapRight) y) := by
+  cases y with
+  | inl y₁ => exact (hbag₁ y₁).trans (hswapL (e₁ y₁)).symm
+  | inr y₂ =>
+    change p₂.bag y₂ = Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B) (swapRight (.inr y₂))
+    rw [hswapR y₂]
+    rfl
+
+private theorem attachLeafAt_inr_bag_eq [DecidableEq Attr] {R S₁ T U B schema₂ : Finset Attr}
+    {p₁ : JoinTree R S₁} {p₂ : JoinTree T U} {tree₂ : JoinTree T schema₂}
+    {e₂ : tree₂.Node ≃ p₂.Node ⊕ Unit}
+    (hbag₂ : ∀ y : tree₂.Node, tree₂.bag y = Sum.elim p₂.bag (fun _ => B) (e₂ y))
+    {hsep' : S₁ ∩ schema₂ ⊆ R ∩ T}
+    (y : (JoinTree.attach p₁ tree₂ hsep').Node) :
+    (JoinTree.attach p₁ tree₂ hsep').bag y =
+      Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B)
+        ((((Equiv.refl p₁.Node).sumCongr e₂).trans
+          (Equiv.sumAssoc p₁.Node p₂.Node Unit).symm) y) := by
+  cases y with
+  | inl _ => rfl
+  | inr y₂ =>
+    change tree₂.bag y₂ = Sum.elim (Sum.elim p₁.bag p₂.bag) (fun _ => B)
+      ((Equiv.sumAssoc p₁.Node p₂.Node Unit).symm (.inr (e₂ y₂)))
+    rw [hbag₂ y₂]
+    cases e₂ y₂ <;> rfl
+
+private theorem ear_attach_bag_eq [DecidableEq ι] [DecidableEq Attr]
+    {active : List ι} {bag : ι → Finset Attr} {i : ι}
+    {pres : JoinTreePresentation (fun k : {k : ι // k ∈ active.erase i} => bag k.val)}
+    {attSchema : Finset Attr} {attTree : JoinTree (bag pres.root.val) attSchema}
+    {attEquiv : attTree.Node ≃ pres.tree.Node ⊕ Unit}
+    (attBag : ∀ y : attTree.Node,
+      attTree.bag y = Sum.elim pres.tree.bag (fun _ => bag i) (attEquiv y))
+    {eSub : {k : ι // k ∈ active.erase i} ⊕ Unit ≃ {k : ι // k ∈ active}}
+    (heL : ∀ k : {k : ι // k ∈ active.erase i}, (eSub (.inl k)).val = k.val)
+    (heR : (eSub (.inr ())).val = i)
+    (y : attTree.Node) :
+    attTree.bag y =
+      bag ((attEquiv.trans ((pres.equiv.sumCongr (Equiv.refl Unit)).trans eSub)) y).val := by
+  have hb := attBag y
+  cases h : attEquiv y with
+  | inl z => simp [hb, h, pres.bag_eq, heL]
+  | inr u => simp [hb, h, heR]
+
+/-- Run GYO ear removal along a duplicate-free enumeration `occ` of all relation occurrences,
+returning a `JoinTreePresentation` when the query is acyclic and `none` otherwise. -/
+@[expose] def buildJoinTreeOfList [DecidableEq ι] [DecidableEq Attr]
+    (occ : List ι) (hnd : occ.Nodup) (hmem : ∀ i : ι, i ∈ occ)
+    (bag : ι → Finset Attr) : Option (JoinTreePresentation bag) :=
+  let e : {k : ι // k ∈ occ} ≃ ι :=
+    { toFun := Subtype.val
+      invFun := fun i => ⟨i, hmem i⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  (go bag occ.length occ hnd le_rfl).map (JoinTreePresentation.reindex (e := e))
+where
+  /-- Attach a new leaf bag `B` below node `x` of `p` satisfying `S ∩ B ⊆ p.bag x`, returning the
+  extended schema, tree, and bag- and root-preserving node equivalence. -/
+  attachLeafAt :
+      {R S : Finset Attr} → (p : JoinTree R S) → (B : Finset Attr) → (x : p.Node) →
+      (S ∩ B ⊆ p.bag x) →
+      Σ (schema : Finset Attr) (tree : JoinTree R schema),
+        { e : tree.Node ≃ p.Node ⊕ Unit //
+          schema = S ∪ B ∧
+          (∀ y : tree.Node, tree.bag y = Sum.elim p.bag (fun _ => B) (e y)) ∧
+          e tree.rootNode = Sum.inl p.rootNode }
+    | R, _, .leaf _, B, _, _ =>
+        ⟨R ∪ B, JoinTree.attach (.leaf R) (.leaf B) (Finset.Subset.refl _),
+          ⟨Equiv.refl _, rfl, fun y => by cases y <;> rfl, rfl⟩⟩
+    | R, _, .attach (S := S₁) (T := T) (U := U) p₁ p₂ sep, B, x, hsep =>
+        match x, hsep with
+        | .inl x₁, hsep =>
+          let ⟨schema₁, tree₁, ⟨e₁, hschema₁, hbag₁, hroot₁⟩⟩ :=
+            attachLeafAt p₁ B x₁
+              ((Finset.inter_subset_inter_right (Finset.subset_union_left (s₂ := U))).trans hsep)
+          let swapRight : (p₁.Node ⊕ Unit) ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
+            { toFun
+                | .inl (.inl a) => .inl (.inl a)
+                | .inl (.inr c) => .inr c
+                | .inr b => .inl (.inr b)
+              invFun
+                | .inl (.inl a) => .inl (.inl a)
+                | .inl (.inr b) => .inr b
+                | .inr c => .inl (.inr c)
+              left_inv := by rintro ((a | c) | b) <;> rfl
+              right_inv := by rintro ((a | b) | c) <;> rfl }
+          let e : tree₁.Node ⊕ p₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
+            (e₁.sumCongr (Equiv.refl p₂.Node)).trans swapRight
+          have hsep' : schema₁ ∩ U ⊆ R ∩ T := by exact hschema₁.symm ▸ sep_attach_left sep hsep
+          ⟨schema₁ ∪ U, JoinTree.attach tree₁ p₂ hsep',
+            ⟨e, by rw [hschema₁, Finset.union_right_comm],
+              by exact attachLeafAt_inl_bag_eq hbag₁ (fun x => by cases x <;> rfl) (fun _ => rfl),
+              by exact congrArg (swapRight ∘ Sum.inl) hroot₁⟩⟩
+        | .inr x₂, hsep =>
+          let ⟨schema₂, tree₂, ⟨e₂, hschema₂, hbag₂, _⟩⟩ :=
+            attachLeafAt p₂ B x₂
+              ((Finset.inter_subset_inter_right (Finset.subset_union_right (s₁ := S₁))).trans hsep)
+          let e : p₁.Node ⊕ tree₂.Node ≃ (p₁.Node ⊕ p₂.Node) ⊕ Unit :=
+            ((Equiv.refl p₁.Node).sumCongr e₂).trans
+              (Equiv.sumAssoc p₁.Node p₂.Node Unit).symm
+          have hsep' : S₁ ∩ schema₂ ⊆ R ∩ T := by exact hschema₂.symm ▸ sep_attach_right sep hsep
+          ⟨S₁ ∪ schema₂, JoinTree.attach p₁ tree₂ hsep',
+            ⟨e, by rw [hschema₂, Finset.union_assoc],
+              by exact attachLeafAt_inr_bag_eq hbag₂, rfl⟩⟩
+  /-- Sufficient-fuel structural recursion implementing GYO ear removal and join-tree
+  reconstruction on `active` (`active.length ≤ n`). -/
+  go (bag : ι → Finset Attr) :
+      (n : ℕ) → (active : List ι) → active.Nodup → active.length ≤ n →
+      Option (JoinTreePresentation (fun k : {k : ι // k ∈ active} => bag k.val))
+    | 0, _, _, _ => none
+    | _ + 1, [], _, _ => none
+    | _ + 1, [r], _, _ =>
+        some
+          { root := ⟨r, List.mem_singleton_self r⟩
+            schema := bag r
+            tree := .leaf (bag r)
+            equiv :=
+              { toFun := fun _ => ⟨r, List.mem_singleton_self r⟩
+                invFun := fun _ => ()
+                left_inv := fun _ => rfl
+                right_inv := fun ⟨_, hk⟩ => Subtype.ext (List.mem_singleton.mp hk).symm }
+            bag_eq := fun _ => rfl
+            root_eq := rfl }
+    | n + 1, a :: b :: rest, hnd, hlen =>
+        match hf : ((a :: b :: rest).findSome? fun u =>
+          ((a :: b :: rest).find? fun v =>
+            decide (u ≠ v) &&
+              (a :: b :: rest).all fun k =>
+                decide (k = u ∨ bag u ∩ bag k ⊆ bag v)).map (u, ·)) with
+        | none => none
+        | some (i, j) =>
+            have hear : IsEar (a :: b :: rest).toFinset bag i j := by exact findEar_eq_some hf
+            have hlen' : ((a :: b :: rest).erase i).length ≤ n := by
+              exact ear_erase_length_le hear hlen
+            (go bag n ((a :: b :: rest).erase i) (hnd.erase i) hlen').map fun pres =>
+              let hi : i ∈ a :: b :: rest := List.mem_toFinset.mp hear.1
+              let j' : {k : ι // k ∈ (a :: b :: rest).erase i} :=
+                ⟨j, hnd.mem_erase_iff.mpr ⟨hear.2.2.1.symm, List.mem_toFinset.mp hear.2.1⟩⟩
+              let ⟨attSchema, attTree, ⟨attEquiv, _, attBag, attRoot⟩⟩ :=
+                attachLeafAt pres.tree (bag i) (pres.equiv.symm j')
+                  (by exact ear_attach_sep hnd hear pres)
+              let eSub :
+                  {k : ι // k ∈ (a :: b :: rest).erase i} ⊕ Unit ≃
+                    {k : ι // k ∈ a :: b :: rest} :=
+                { toFun := Sum.elim (fun k => ⟨k.val, List.mem_of_mem_erase k.property⟩)
+                    (fun _ => ⟨i, hi⟩)
+                  invFun := fun x =>
+                    if hki : x.val = i then .inr ()
+                    else .inl ⟨x.val, hnd.mem_erase_iff.mpr ⟨hki, x.property⟩⟩
+                  left_inv
+                    | .inl ⟨_, hk⟩ => by simp [(hnd.mem_erase_iff.mp hk).1]
+                    | .inr () => by simp
+                  right_inv := fun x => by exact ear_sub_right_inv hnd hi x }
+              let E : attTree.Node ≃ {k : ι // k ∈ a :: b :: rest} :=
+                attEquiv.trans ((pres.equiv.sumCongr (Equiv.refl Unit)).trans eSub)
+              { root := ⟨pres.root.val, List.mem_of_mem_erase pres.root.property⟩
+                schema := attSchema
+                tree := attTree
+                equiv := E
+                bag_eq := by exact ear_attach_bag_eq attBag (fun _ => rfl) rfl
+                root_eq := by simp [E, eSub, attRoot, pres.root_eq] }
+
+private theorem isSome_buildJoinTreeOfList_go_iff [DecidableEq ι] [DecidableEq Attr]
+    (bag : ι → Finset Attr) :
+    ∀ (n : ℕ) (active : List ι) (hnd : active.Nodup) (hlen : active.length ≤ n),
+      ((buildJoinTreeOfList.go bag n active hnd hlen).isSome ↔
         HasJoinTree (fun k : active.toFinset => bag k.val))
   | 0, active, _, hlen => by
     have hnil : active = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hlen)
     subst hnil
     have : IsEmpty ([] : List ι).toFinset := ⟨fun ⟨_, h⟩ => by simp at h⟩
-    exact iff_of_false (by simp [fuel]) (not_hasJoinTree_of_isEmpty _)
+    exact iff_of_false (by simp [buildJoinTreeOfList.go]) (not_hasJoinTree_of_isEmpty _)
   | _ + 1, [], _, _ => by
     have : IsEmpty ([] : List ι).toFinset := ⟨fun ⟨_, h⟩ => by simp at h⟩
-    exact iff_of_false (by simp [fuel]) (not_hasJoinTree_of_isEmpty _)
+    exact iff_of_false (by simp [buildJoinTreeOfList.go]) (not_hasJoinTree_of_isEmpty _)
   | _ + 1, [r], _, _ => by
     have : Subsingleton [r].toFinset := ⟨fun ⟨x, hx⟩ ⟨y, hy⟩ => Subtype.ext (by
       simp only [List.mem_toFinset, List.mem_singleton] at hx hy
       exact hx.trans hy.symm)⟩
     have : Nonempty [r].toFinset := ⟨⟨r, by simp⟩⟩
-    exact iff_of_true (by simp [fuel]) (hasJoinTree_of_subsingleton _)
+    exact iff_of_true (by simp [buildJoinTreeOfList.go]) (hasJoinTree_of_subsingleton _)
   | n + 1, a :: b :: rest, hnd, hlen => by
-    unfold fuel
+    unfold buildJoinTreeOfList.go
     split
     · rename_i hf
       refine iff_of_false (by simp) fun h => ?_
@@ -741,15 +767,27 @@ private theorem isSome_fuel_iff [DecidableEq ι] [DecidableEq Attr] (bag : ι �
         ext k
         simp [hnd.mem_erase_iff]
       simp only [Option.isSome_map]
-      rw [isSome_fuel_iff bag n ((a :: b :: rest).erase i) (hnd.erase i) hlen']
+      rw [isSome_buildJoinTreeOfList_go_iff bag n ((a :: b :: rest).erase i) (hnd.erase i) hlen']
       have heq : HasJoinTree (fun k : ((a :: b :: rest).erase i).toFinset => bag k.val) ↔
           HasJoinTree (fun k : (a :: b :: rest).toFinset.erase i => bag k.val) :=
         HasJoinTree.iff_of_equiv (Equiv.subtypeEquivRight fun k => by rw [htf])
           (fun k : (a :: b :: rest).toFinset.erase i => bag k.val)
       exact heq.trans (hasJoinTree_erase_iff_of_isEar hear)
 
-/-- Kernel-reducible sorted enumeration of `Finset.univ` via `List.sortBy`. -/
-@[expose] def sortedUniv [Fintype ι] [LinearOrder ι] : List ι :=
+/-- `buildJoinTreeOfList` succeeds if and only if the query admits a join tree. -/
+theorem buildJoinTreeOfList_isSome_iff [DecidableEq ι] [DecidableEq Attr]
+    (occ : List ι) (hnd : occ.Nodup) (hmem : ∀ i : ι, i ∈ occ)
+    (bag : ι → Finset Attr) :
+    (buildJoinTreeOfList occ hnd hmem bag).isSome ↔ HasJoinTree bag := by
+  simp only [buildJoinTreeOfList, Option.isSome_map]
+  rw [isSome_buildJoinTreeOfList_go_iff bag occ.length occ hnd le_rfl]
+  exact HasJoinTree.iff_of_equiv
+    (Equiv.subtypeUnivEquiv fun i => List.mem_toFinset.mpr (hmem i)) bag
+
+/-- Run GYO ear removal on all occurrences in sorted order, returning a `JoinTreePresentation`
+when the query is acyclic and `none` otherwise. -/
+@[expose] def buildJoinTree [Fintype ι] [LinearOrder ι] [DecidableEq Attr]
+    (bag : ι → Finset Attr) : Option (JoinTreePresentation bag) :=
   let le : ι → ι → Bool := fun a b => decide (a ≤ b)
   have htrans : ∀ a b c : ι, le a b → le b c → le a c := fun _ _ _ hab hbc =>
     decide_eq_true ((of_decide_eq_true hab).trans (of_decide_eq_true hbc))
@@ -758,60 +796,23 @@ private theorem isSome_fuel_iff [DecidableEq ι] [DecidableEq Attr] (bag : ι �
     exact le_total a b
   have hpw : ∀ l : List ι, (List.sortBy le l).Pairwise (· ≤ ·) := fun l =>
     (List.pairwise_sortBy le htrans htotal l).imp fun h => of_decide_eq_true h
-  Quot.liftOn (Finset.univ : Finset ι).val (List.sortBy le) fun l₁ l₂ h =>
-    ((List.perm_sortBy le l₁).trans (h.trans (List.perm_sortBy le l₂).symm)).eq_of_pairwise'
-      (hpw l₁) (hpw l₂)
-
-private theorem sortedUniv_nodup [Fintype ι] [LinearOrder ι] :
-    (sortedUniv (ι := ι)).Nodup := by
-  unfold sortedUniv
-  obtain ⟨l, hl⟩ := Quot.exists_rep (Finset.univ : Finset ι).val
-  rw [← hl]
-  have hnd : l.Nodup := by
-    have : (Finset.univ : Finset ι).val.Nodup := Finset.univ.nodup
-    rwa [← hl] at this
-  exact (List.perm_sortBy _ l).nodup_iff.mpr hnd
-
-private theorem mem_sortedUniv [Fintype ι] [LinearOrder ι] (i : ι) :
-    i ∈ sortedUniv := by
-  unfold sortedUniv
-  obtain ⟨l, hl⟩ := Quot.exists_rep (Finset.univ : Finset ι).val
-  rw [← hl]
-  have hi : i ∈ l := by
-    have : i ∈ (Finset.univ : Finset ι).val := Finset.mem_univ i
-    rwa [← hl] at this
-  exact (List.perm_sortBy _ l).mem_iff.mpr hi
-
-end GYO
-
-/-- Run GYO ear removal along a duplicate-free enumeration `occ` of all relation occurrences,
-returning a `JoinTreePresentation` when the query is acyclic and `none` otherwise. -/
-@[expose] def buildJoinTreeOfList [DecidableEq ι] [DecidableEq Attr]
-    (occ : List ι) (hnd : occ.Nodup) (hmem : ∀ i : ι, i ∈ occ)
-    (bag : ι → Finset Attr) : Option (JoinTreePresentation bag) :=
-  let e : {k : ι // k ∈ occ} ≃ ι :=
-    { toFun := Subtype.val
-      invFun := fun i => ⟨i, hmem i⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  (GYO.fuel bag occ.length occ hnd).map (JoinTreePresentation.reindex (e := e))
-
-/-- `buildJoinTreeOfList` succeeds if and only if the query admits a join tree. -/
-theorem buildJoinTreeOfList_isSome_iff [DecidableEq ι] [DecidableEq Attr]
-    (occ : List ι) (hnd : occ.Nodup) (hmem : ∀ i : ι, i ∈ occ)
-    (bag : ι → Finset Attr) :
-    (buildJoinTreeOfList occ hnd hmem bag).isSome ↔ HasJoinTree bag := by
-  simp only [buildJoinTreeOfList, Option.isSome_map]
-  rw [GYO.isSome_fuel_iff bag occ.length occ hnd le_rfl]
-  exact HasJoinTree.iff_of_equiv
-    (Equiv.subtypeUnivEquiv fun i => List.mem_toFinset.mpr (hmem i)) bag
-
-/-- Run GYO ear removal on all occurrences in sorted order, returning a `JoinTreePresentation`
-when the query is acyclic and `none` otherwise. -/
-@[expose] def buildJoinTree [Fintype ι] [LinearOrder ι] [DecidableEq Attr]
-    (bag : ι → Finset Attr) : Option (JoinTreePresentation bag) :=
-  buildJoinTreeOfList GYO.sortedUniv (by exact GYO.sortedUniv_nodup) (by exact GYO.mem_sortedUniv)
-    bag
+  let sortedUniv : List ι :=
+    Quot.liftOn (Finset.univ : Finset ι).val (List.sortBy le) fun l₁ l₂ h =>
+      ((List.perm_sortBy le l₁).trans (h.trans (List.perm_sortBy le l₂).symm)).eq_of_pairwise'
+        (hpw l₁) (hpw l₂)
+  have hnd : sortedUniv.Nodup := by
+    obtain ⟨l, hl⟩ := Quot.exists_rep (Finset.univ : Finset ι).val
+    have hnd' : l.Nodup := by
+      have : (Finset.univ : Finset ι).val.Nodup := Finset.univ.nodup
+      rwa [← hl] at this
+    simpa only [sortedUniv, ← hl] using (List.perm_sortBy le l).nodup_iff.mpr hnd'
+  have hmem : ∀ i : ι, i ∈ sortedUniv := fun i => by
+    obtain ⟨l, hl⟩ := Quot.exists_rep (Finset.univ : Finset ι).val
+    have hi : i ∈ l := by
+      have : i ∈ (Finset.univ : Finset ι).val := Finset.mem_univ i
+      rwa [← hl] at this
+    simpa only [sortedUniv, ← hl] using (List.perm_sortBy le l).mem_iff.mpr hi
+  buildJoinTreeOfList sortedUniv hnd hmem bag
 
 /-- `buildJoinTree` succeeds if and only if the query admits a join tree. -/
 theorem buildJoinTree_isSome_iff [Fintype ι] [LinearOrder ι] [DecidableEq Attr]
@@ -824,15 +825,14 @@ and `[DecidableEq ι]` without any linear order on occurrence identifiers. -/
 @[expose] def isAcyclicQuery [Fintype ι] [DecidableEq ι] [DecidableEq Attr]
     (bag : ι → Finset Attr) : Bool :=
   Quot.liftOn (Finset.univ : Finset ι).val
-    (fun l => (GYO.fuel bag l.dedup.length l.dedup l.nodup_dedup).isSome)
+    (fun l =>
+      (buildJoinTreeOfList l.dedup.attach l.nodup_dedup.attach
+        (fun x => List.mem_attach _ x) (fun k => bag k.val)).isSome)
     (fun l₁ l₂ hperm => by
-      have htf : l₁.dedup.toFinset = l₂.dedup.toFinset := by
-        ext k
-        simp [hperm.mem_iff]
-      rw [Bool.eq_iff_iff, GYO.isSome_fuel_iff bag l₁.dedup.length l₁.dedup l₁.nodup_dedup le_rfl,
-        GYO.isSome_fuel_iff bag l₂.dedup.length l₂.dedup l₂.nodup_dedup le_rfl]
-      exact HasJoinTree.iff_of_equiv (Equiv.subtypeEquivRight fun k => by rw [htf])
-        (fun k : l₂.dedup.toFinset => bag k.val))
+      rw [Bool.eq_iff_iff, buildJoinTreeOfList_isSome_iff, buildJoinTreeOfList_isSome_iff]
+      exact HasJoinTree.iff_of_equiv
+        (Equiv.subtypeEquivRight fun k => by simp [hperm.mem_iff])
+        (fun k : {k : ι // k ∈ l₂.dedup} => bag k.val))
 
 /-- `isAcyclicQuery` returns `true` if and only if the query admits a join tree. -/
 theorem isAcyclicQuery_eq_true_iff [Fintype ι] [DecidableEq ι] [DecidableEq Attr]
@@ -841,10 +841,11 @@ theorem isAcyclicQuery_eq_true_iff [Fintype ι] [DecidableEq ι] [DecidableEq At
   unfold isAcyclicQuery
   obtain ⟨l, hl⟩ := Quot.exists_rep (Finset.univ : Finset ι).val
   rw [← hl]
-  change (GYO.fuel bag l.dedup.length l.dedup l.nodup_dedup).isSome = true ↔ HasJoinTree bag
-  rw [GYO.isSome_fuel_iff bag l.dedup.length l.dedup l.nodup_dedup le_rfl]
-  have hmem : ∀ i : ι, i ∈ l.dedup.toFinset := fun i => by
-    rw [List.mem_toFinset, List.mem_dedup]
+  change (buildJoinTreeOfList l.dedup.attach l.nodup_dedup.attach _ _).isSome = true ↔
+    HasJoinTree bag
+  rw [buildJoinTreeOfList_isSome_iff]
+  have hmem : ∀ i : ι, i ∈ l.dedup := fun i => by
+    rw [List.mem_dedup]
     have hi : i ∈ (Finset.univ : Finset ι).val := Finset.mem_univ i
     rwa [← hl] at hi
   exact HasJoinTree.iff_of_equiv (Equiv.subtypeUnivEquiv hmem) bag

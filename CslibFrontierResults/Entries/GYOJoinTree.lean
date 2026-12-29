@@ -42,14 +42,21 @@ register_result "gyo-acyclic-query-join-tree" where
     (not human review)."
   scope := "Library-original set-semantics formulation of classical GYO reduction (Graham1979, \
     YuOzsoyoglu1979, BeeriFaginMaierYannakakis1983) composed with Yannakakis's full-reducer \
-    algorithm (Yannakakis1981). Queries are nonempty finite families of finite attribute sets \
+    algorithm (Yannakakis1981). Queries are families of finite attribute sets \
     bag : ι → Finset Attr indexed by occurrence identifiers ι (retaining distinct occurrences \
     even when two relations share an identical schema), with finite tables over arbitrary typed \
     columns D : Attr → Type* under set semantics and full conjunctive queries (all attributes in \
-    the output, no projection). Removing any GYO ear (including non-leaf nodes of a witnessing \
-    tree) preserves graph-theoretic join-tree existence in both directions; structurally \
-    fuel-recursive GYO decides HasJoinTree without requiring a linear order on ι and builds an \
-    inductive JoinTreePresentation with a bag-preserving node bijection whose cast-free table \
-    transport evaluates to the exact set of query answers via JoinTree.reduce and \
-    JoinTree.evaluate. No correspondence with a specific numbered theorem of the cited papers is \
-    claimed, and no running-time or intermediate-size bounds are proved."
+    the output, no projection). Zero-occurrence queries (an empty occurrence index type ι) have \
+    no join tree and are rejected by design, whereas queries containing empty bags \
+    (zero-attribute relation occurrences with bag i = ∅) are admitted. Removing any GYO ear \
+    (including non-leaf nodes of a witnessing tree) preserves graph-theoretic join-tree existence \
+    in both directions. For executable interfaces: isAcyclicQuery (and decidableHasJoinTree) \
+    decides HasJoinTree requiring Fintype ι, DecidableEq ι, and DecidableEq Attr without any \
+    order on ι; buildJoinTree and evaluateAcyclic additionally require LinearOrder ι (together \
+    with Fintype ι, DecidableEq Attr, and ∀ a, DecidableEq (D a) for evaluation) to canonically \
+    enumerate occurrences, while buildJoinTreeOfList builds an inductive JoinTreePresentation \
+    using only DecidableEq ι and DecidableEq Attr given an explicit duplicate-free enumeration \
+    (occ : List ι, occ.Nodup, ∀ i, i ∈ occ) without an occurrence order. Cast-free table \
+    transport from any JoinTreePresentation evaluates to the exact set of query answers via \
+    JoinTree.reduce and JoinTree.evaluate. No correspondence with a specific numbered theorem of \
+    the cited papers is claimed, and no running-time or intermediate-size bounds are proved."
