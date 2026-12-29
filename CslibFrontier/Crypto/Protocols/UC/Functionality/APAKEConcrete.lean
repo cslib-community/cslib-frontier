@@ -76,25 +76,6 @@ private def offSt (Key : Type) (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserI
   (((initState Key κ C).setPendingReg uid { password := pw, delivered := false }).setPendingReg uid
     { password := pw, delivered := true }).setFile uid
       { password := pw, compromised := decide ((0 : Fin 2) ∈ C) || comp }
-private theorem newKey_cases (sk : ℕ → ProbComp Key) (kd : ℕ → Key → Bool) (sid : PAKESessionId)
-    (p : Fin 2) (ck : Option Key) (s : APAKEState Key) {res : APAKEBackR × APAKEState Key}
-    (hr : res ∈ (fapakeOnBackdoor sk (.newKey sid p ck) s kd).eval.support) :
-    (s.getRecord p sid = none ∧ res = (.keyDelivered none, s)) ∨
-    (∃ rec, s.getRecord p sid = some rec ∧ rec.outcome.isSome = true ∧
-      res = (.keyDelivered (some rec.toView), s)) ∨
-    (∃ rec out, s.getRecord p sid = some rec ∧ rec.outcome.isSome = false ∧
-      res = (.keyDelivered (some { rec with outcome := some out }.toView),
-        s.setRecord p sid { rec with outcome := some out })) := by
-  cases hrec : s.getRecord p sid with
-  | none => simpa [fapakeOnBackdoor, hrec] using hr
-  | some rec =>
-    simp only [fapakeOnBackdoor, hrec] at hr
-    split_ifs at hr with hd
-    · exact Or.inr (Or.inl ⟨rec, rfl, hd, by simpa using hr⟩)
-    · split at hr
-      · exact Or.inr (Or.inr ⟨rec, _, rfl, Bool.eq_false_iff.mpr hd, by simpa using hr⟩)
-      · supp_cases hr with ⟨k, _, rfl⟩
-        exact Or.inr (Or.inr ⟨rec, .key k, rfl, Bool.eq_false_iff.mpr hd, rfl⟩)
 private theorem queriesSatisfy_runFrom_of_link {P : (Fin 2 × APAKEInput) ⊕ DNetQ Key → Prop}
     {A : ExecAdversary 2 APAKEInput (APAKEOutput Key) (APAKEBackQ Key) APAKEBackR AdvQ AdvR}
     {κ : ℕ} {C : Finset (Fin 2)}
@@ -334,7 +315,7 @@ private theorem fapake_backdoor_file_sec (bq : APAKEBackQ Key) {s : APAKEState K
     ⟨ht, hc, fun uid f₀ h => by simpa only [FilePres, getFile, hf] using h⟩
   cases bq with
   | newKey sid p ck =>
-    rcases newKey_cases sampleKey keyDom sid p ck s hr with
+    rcases mem_support_fapakeOnBackdoor_newKey sampleKey sid p ck s hr with
       ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact id_ok rfl rfl rfl
   | deliverRegister u =>
     supp_cases hr [fapakeOnBackdoor]
@@ -560,9 +541,9 @@ private theorem uncompView_back_step (bq : APAKEBackQ Key)
   have hdet : obs r₂' = obs r₂ := by
     cases bq with
     | newKey sid p ck =>
-      rcases newKey_cases sampleKey keyDom sid p ck s₂ hr₂' with
+      rcases mem_support_fapakeOnBackdoor_newKey sampleKey sid p ck s₂ hr₂' with
         ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;>
-      rcases newKey_cases sampleKey keyDom sid p ck s₂ hr₂ with
+      rcases mem_support_fapakeOnBackdoor_newKey sampleKey sid p ck s₂ hr₂ with
         ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> simp_all [obs, APAKESessionRecord.toView]
     | _ =>
       supp_cases hr₂' [bd, fapakeOnBackdoor]
@@ -852,7 +833,7 @@ structure APAKEKeyGuess (Key : Type) : Type where
   guess : Key
   deriving DecidableEq, Repr
 
-/-- Adaptive fresh-key guessing game: wins if `(party, sid)` is unmatched `fresh` and matches. -/
+/-- Adaptive fresh-key guessing game: wins if `(party, sid)` is unkeyed `fresh` and matches. -/
 @[expose] noncomputable def apakeFreshKeyGuessGame [DecidableEq Key] (z : List Bool)
     (Z : ℕ → List Bool →
       ProbOracleComp (execSpec 2 APAKEInput (APAKEOutput Key) AdvQ AdvR) (APAKEKeyGuess Key))
