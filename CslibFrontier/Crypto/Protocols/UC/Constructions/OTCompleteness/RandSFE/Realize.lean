@@ -226,7 +226,7 @@ theorem randSFE_execCut_concreteWitness
   have hS := isPPT_compSim_randSFESim C hwIn hwRand hC hA.2
   Computational.ConcreteWitness.of_eval_eq ⟨hS, trivial⟩
     (fun _ _ Cset _ _ h => ⟨execCap_fsfeRandCircuitFamily_of_cost C
-      (computable_wOut_of_randCode n hC).polynomiallyBounded hS Cset h.1, h.2⟩)
+      (computable_wOut_of_code n hC).polynomiallyBounded hS Cset h.1, h.2⟩)
     (eval_exec_randSFE_compSim_eq n wIn wRand wOut C A)
 
 /-- Intermediate step toward `#1212` (over ideal deterministic SFE; environments with

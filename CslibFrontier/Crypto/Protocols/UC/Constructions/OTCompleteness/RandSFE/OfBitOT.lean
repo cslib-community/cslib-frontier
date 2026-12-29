@@ -448,7 +448,7 @@ theorem randSFEOfBitOT_emulatesOn_execCut_of_syncBarrier :
   have hS := hA.2.isPPT_compSim (randSFESimOfBitOT_isPPT C hwIn hwRand hC)
   ⟨_, ⟨hS, trivial⟩,
     fun Cset _ hZ => ⟨hZ.1, execCap_fsfeRandCircuitFamily_of_cost C
-      (computable_wOut_of_randCode n hC).polynomiallyBounded hS Cset hZ.2⟩,
+      (computable_wOut_of_code n hC).polynomiallyBounded hS Cset hZ.2⟩,
     fun Cset _ hZ => close_randSFEOfBitOT_of_cost C hwIn hwRand hC hA.2.requestCostBounded Cset
       hZ.2⟩
 
@@ -483,7 +483,7 @@ theorem isPPT_ideal_exec_randSFEOfBitOT_of_cost
       (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) Cset Z κ z) := by
   have hS := randSFESimOfBitOT_isPPT C hwIn hwRand hC
   have hcaps := execCap_fsfeRandCircuitFamily_of_cost C
-    (computable_wOut_of_randCode n hC).polynomiallyBounded hS Cset
+    (computable_wOut_of_code n hC).polynomiallyBounded hS Cset
     (hasPolyRequestCost_absorbAdversary (sfeFamilyPartyPort n) (randSFEOfBitOTRealNetPort n)
       ctl hcostA Cset Z hcostZ)
   simp only [exec_compSim]
