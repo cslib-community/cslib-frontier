@@ -33,8 +33,9 @@ and finite set systems `F : m → Finset n`:
 
 ## Main results
 
-* `Cslib.Combinatorics.Discrepancy.colorDiscrepancy_add_le`: subadditivity of `ℓ∞`-coloring
-  discrepancy (`colorDiscrepancy A (χ₁ + χ₂) ≤ colorDiscrepancy A χ₁ + colorDiscrepancy A χ₂`).
+* `Cslib.Combinatorics.Discrepancy.colorDiscrepancy_add_le`,
+  `Cslib.Combinatorics.Discrepancy.sum_sq_mulVec_le_card_mul_sq_colorDiscrepancy`: subadditivity
+  and squared `ℓ₂` row-sum bound for `ℓ∞`-coloring discrepancy.
 * `Cslib.Combinatorics.Discrepancy.matrixDiscrepancy_nonneg`,
   `Cslib.Combinatorics.Discrepancy.exists_coloring_eq_matrixDiscrepancy`,
   `Cslib.Combinatorics.Discrepancy.matrixDiscrepancy_le_iff`,
@@ -107,6 +108,20 @@ theorem abs_sum_mul_le_colorDiscrepancy (A : Matrix m n ℝ) (χ : n → ℝ) (i
   have hm : (Finset.univ : Finset m).Nonempty := ⟨i, mem_univ i⟩
   rw [dite_eq_left hm]
   exact Finset.le_sup' (f := fun i => |∑ j : n, A i j * χ j|) (mem_univ i)
+
+/-- The squared `ℓ₂` norm of the row sums `A *ᵥ χ` is at most
+`|m| * (colorDiscrepancy A χ) ^ 2`. -/
+theorem sum_sq_mulVec_le_card_mul_sq_colorDiscrepancy (A : Matrix m n ℝ) (χ : n → ℝ) :
+    ∑ i : m, (A.mulVec χ i) ^ 2 ≤ (Fintype.card m : ℝ) * colorDiscrepancy A χ ^ 2 := by
+  calc ∑ i : m, (A.mulVec χ i) ^ 2
+      ≤ ∑ _i : m, colorDiscrepancy A χ ^ 2 := Finset.sum_le_sum fun i _ => by
+        have h1 : |A.mulVec χ i| ≤ colorDiscrepancy A χ :=
+          abs_sum_mul_le_colorDiscrepancy A χ i
+        have h2 : |A.mulVec χ i| ^ 2 ≤ colorDiscrepancy A χ ^ 2 :=
+          pow_le_pow_left₀ (abs_nonneg _) h1 2
+        rwa [sq_abs] at h2
+    _ = (Fintype.card m : ℝ) * colorDiscrepancy A χ ^ 2 := by
+        rw [Finset.sum_const, card_univ, nsmul_eq_mul]
 
 theorem colorDiscrepancy_le_iff (A : Matrix m n ℝ) (χ : n → ℝ) {B : ℝ} :
     colorDiscrepancy A χ ≤ B ↔ 0 ≤ B ∧ ∀ i : m, |∑ j : n, A i j * χ j| ≤ B := by

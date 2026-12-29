@@ -266,12 +266,8 @@ theorem partialDiscrepancy_submatrix_le_hereditaryPartialDiscrepancy (A : Matrix
 
 theorem partialDiscrepancy_le_hereditaryPartialDiscrepancy (A : Matrix m n ℝ) :
     partialDiscrepancy A ≤ hereditaryPartialDiscrepancy A := by
-  let eU : (Finset.univ : Finset n) ≃ n :=
-    { toFun := Subtype.val
-      invFun := fun j => ⟨j, mem_univ j⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  rw [← partialDiscrepancy_submatrix_equiv A (Equiv.refl m) eU]
+  rw [← partialDiscrepancy_submatrix_equiv A (Equiv.refl m)
+    (Equiv.subtypeUnivEquiv Finset.mem_univ)]
   exact partialDiscrepancy_submatrix_le_hereditaryPartialDiscrepancy A Finset.univ
 
 theorem hereditaryPartialDiscrepancy_nonneg (A : Matrix m n ℝ) :
@@ -458,17 +454,9 @@ private theorem singularValues_last_sq_mul_card_lt [Nonempty n] (A : Matrix m n 
     simp only [hterm, Finset.sum_boole]
   have hAv_sq : ‖Matrix.toEuclideanLin A v‖ ^ 2 ≤
       (Fintype.card m : ℝ) * partialDiscrepancy A ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    calc ∑ i : m, ‖(Matrix.toEuclideanLin A v).ofLp i‖ ^ 2
-        ≤ ∑ _i : m, partialDiscrepancy A ^ 2 := Finset.sum_le_sum fun i _ => by
-          have h1 : |∑ j : n, A i j * (z j : ℝ)| ≤ partialDiscrepancy A := by
-            rw [← hzeq]
-            exact abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) i
-          have h2 : |∑ j : n, A i j * (z j : ℝ)| ^ 2 ≤ partialDiscrepancy A ^ 2 :=
-            pow_le_pow_left₀ (abs_nonneg _) h1 2
-          simpa only [Matrix.toLpLin_apply, Matrix.mulVec, dotProduct, Real.norm_eq_abs, v] using h2
-      _ = (Fintype.card m : ℝ) * partialDiscrepancy A ^ 2 := by
-          rw [Finset.sum_const, card_univ, nsmul_eq_mul]
+    rw [EuclideanSpace.norm_sq_eq, ← hzeq]
+    simpa only [Matrix.toLpLin_apply, Real.norm_eq_abs, sq_abs, v] using
+      sum_sq_mulVec_le_card_mul_sq_colorDiscrepancy A (fun j => (z j : ℝ))
   have hstretch : σ ^ 2 * ‖v‖ ^ 2 ≤ ‖Matrix.toEuclideanLin A v‖ ^ 2 := by
     have h := singularValues_last_mul_norm_le A v
     have hsq := pow_le_pow_left₀ (mul_nonneg hσ.le (norm_nonneg v)) h 2
@@ -645,18 +633,43 @@ private example :
     · rw [partialDiscrepancy_le_iff]
       exact ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), le_rfl, fun _ => by simp⟩
     · exact partialDiscrepancy_nonneg _
-  have hle := sqrt_div_ten_mul_singularValues_le_partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ)
-  have hσ0 : 0 ≤ Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
-      ⟨Fintype.card (Fin 2) - 1, by decide⟩ :=
-    Cslib.ForMathlib.Matrix.singularValues_nonneg _ _
-  have hsqrt_pos : 0 < Real.sqrt ((Fintype.card (Fin 2) : ℝ) / (10 * Fintype.card (Fin 2))) := by
-    positivity
-  rw [hpd0] at hle
   have hσ_eq : Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
-      ⟨Fintype.card (Fin 2) - 1, by decide⟩ = 0 := by nlinarith
+      ⟨Fintype.card (Fin 2) - 1, by decide⟩ = 0 :=
+    Cslib.ForMathlib.Matrix.singularValues_zero _
   refine ⟨hσ_eq, hpd0, ?_⟩
   rw [hσ_eq, hpd0]
   norm_num
+
+/-- Concrete all-subsets witness (`card_div_twenty_lt_partialDiscrepancy_of_forall_bool`): the
+`2 × 1` matrix with rows `[0]` and `[1]` realizes every Boolean row on `Fin 1`, yielding
+`1 / 20 < PDisc(A)` and `PDisc(A) = 1`. -/
+private example :
+    let A : Matrix Bool (Fin 1) ℝ := Matrix.of fun b _ => if b then 1 else 0
+    (1 / 20 : ℝ) < partialDiscrepancy A ∧ partialDiscrepancy A = 1 := by
+  intro A
+  have hlt : (1 / 20 : ℝ) < partialDiscrepancy A := by
+    simpa only [Fintype.card_fin, Nat.cast_one] using
+      card_div_twenty_lt_partialDiscrepancy_of_forall_bool A fun f =>
+        ⟨f 0, fun j => by simp only [A, Matrix.of_apply, Fin.eq_zero j]⟩
+  have hle : partialDiscrepancy A ≤ 1 := by
+    rw [partialDiscrepancy_le_iff]
+    refine ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), zero_le_one, fun b => ?_⟩
+    cases b <;> simp [A]
+  have hge : 1 ≤ partialDiscrepancy A := by
+    rw [le_partialDiscrepancy_iff]
+    intro z hz
+    rw [mem_partialColorings] at hz
+    have hz0 : z 0 ≠ 0 := by
+      obtain ⟨j, hj⟩ := Finset.card_pos.mp
+        (show 0 < (Finset.univ.filter fun j : Fin 1 => z j ≠ 0).card by omega)
+      rw [Fin.eq_zero j] at hj
+      exact (Finset.mem_filter.mp hj).2
+    have hrow := abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) true
+    cases hz' : z 0
+    · exact absurd hz' hz0
+    · simpa [A, hz'] using hrow
+    · simpa [A, hz'] using hrow
+  exact ⟨hlt, le_antisymm hle hge⟩
 
 end Witnesses
 

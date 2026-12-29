@@ -44,7 +44,8 @@ register_result "vadhan2016-partial-discrepancy-spectral" where
     partialDiscrepancy, hereditaryPartialDiscrepancy, colorDiscrepancy, matrixDiscrepancy, \
     hereditaryDiscrepancy, and singularValues; verified empty-column 0 convention, √10-sharper \
     spectral bound, 0 < σ_min strictness guard, nonempty row/column / 0 guards, and I₂ / \
-    zero-matrix witnesses (split from \
+    zero-matrix / all-subsets witnesses (recorded in \
+    https://github.com/cslib-community/cslib-frontier/pull/24185; split from \
     https://github.com/cslib-community/cslib-frontier/pull/23914)."
   scope := "Finite real matrices A : Matrix m n ℝ with partialDiscrepancy returning 0 when n is \
     empty, hereditaryPartialDiscrepancy as the Finset.univ supremum over column subsets J : Finset \
@@ -53,6 +54,6 @@ register_result "vadhan2016-partial-discrepancy-spectral" where
     export the √10-sharper constant √(|n| / (10 |m|)), from which the printed \
     (1 / 10) √(|S| / |T|) form of Proposition 5.11(1) follows in \
     singularValues_submatrix_{lt,le}_partialDiscrepancy. Strict inequality requires nonempty \
-    columns and 0 < σ_min (which implies |S| ≤ |T|, hence T nonempty), because both sides vanish \
-    when σ_min = 0; the non-strict companions require nonempty row and column sets to avoid / 0 \
-    boundary junk."
+    columns and 0 < σ_min (which implies |S| ≤ |T|, hence T nonempty), because both sides can \
+    vanish when σ_min = 0, so strict inequality cannot be guaranteed there; the non-strict \
+    companions require nonempty row and column sets to avoid / 0 boundary junk."
