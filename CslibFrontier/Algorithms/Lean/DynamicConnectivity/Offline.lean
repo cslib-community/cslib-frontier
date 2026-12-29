@@ -870,11 +870,6 @@ private theorem steps_bucketQueriesFin {n T Q : ℕ} (init : BucketResult n Q) :
     (bucketQueries queries).steps = queries.length := by
   rw [bucketQueries_eq_fin, steps_bucketQueriesFin, Nat.zero_add]
 
-private theorem exists_fin_last {k : ℕ} {P : Fin (k + 1) → Prop} :
-    (∃ i : Fin (k + 1), P i) ↔ P (Fin.last k) ∨ ∃ i : Fin k, P i.castSucc :=
-  ⟨fun ⟨i, hi⟩ => Fin.lastCases (fun h => Or.inl h) (fun j h => Or.inr ⟨j, h⟩) i hi,
-   fun h => h.elim (fun h => ⟨Fin.last k, h⟩) (fun ⟨j, hj⟩ => ⟨j.castSucc, hj⟩)⟩
-
 private theorem mem_bucketQueriesFin_iff {n T Q : ℕ} (init : BucketResult n Q) :
     ∀ (k : ℕ) (g : Fin k → Fin Q × ConnectivityQuery n T)
       {t : ℕ} (ht : t < init.buckets.size) (q : IndexedQuery n Q),
@@ -892,7 +887,7 @@ private theorem mem_bucketQueriesFin_iff {n T Q : ℕ} (init : BucketResult n Q)
     by_cases hct : (g (Fin.last k)).2.time.val = t
     · simp only [hct, ↓reduceIte, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hprev_sz,
         Option.getD_some, List.mem_cons]
-      rw [ih, exists_fin_last]
+      rw [ih, Fin.exists_iff_castSucc]
       refine ⟨fun h => ?_, fun h => ?_⟩
       · rcases h with rfl | hinit | ⟨i, hti, hqi⟩
         · exact Or.inr (Or.inl ⟨hct, rfl⟩)
@@ -903,7 +898,7 @@ private theorem mem_bucketQueriesFin_iff {n T Q : ℕ} (init : BucketResult n Q)
         · exact Or.inl hql
         · exact Or.inr (Or.inr ⟨i, hti, hqi⟩)
     · simp only [hct, ↓reduceIte]
-      rw [ih, exists_fin_last]
+      rw [ih, Fin.exists_iff_castSucc]
       exact ⟨fun h => h.elim Or.inl (fun h' => Or.inr (Or.inr h')),
         fun h => h.elim Or.inl (fun h' => h'.elim (fun hlast => absurd hlast.1 hct) Or.inr)⟩
 
