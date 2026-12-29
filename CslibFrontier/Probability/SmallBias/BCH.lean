@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Probability.SmallBias
 public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.CharP.Algebra
-import Mathlib.Data.Nat.Log
 import Mathlib.LinearAlgebra.Vandermonde
 
 /-!

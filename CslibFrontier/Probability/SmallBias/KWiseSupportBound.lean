@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.LinearAlgebra.Dimension.Finrank
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 
 /-!
 # Rao / Alon–Babai–Itai support lower bound for `k`-wise independent distributions
@@ -72,13 +72,13 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 section OrthonormalityAndSupportBound
 
 /-- The finite support of a distribution `X` on the cube `ι → Bool`. -/
-noncomputable def supportFinset (X : PMF (ι → Bool)) : Finset (ι → Bool) :=
+noncomputable def pmfSupport (X : PMF (ι → Bool)) : Finset (ι → Bool) :=
   univ.filter fun x => X x ≠ 0
 
 /-- The `L²(X)`-weighted character vector `x ↦ √(X x).toReal * χ_S(x)` restricted to
-`supportFinset X`, viewed in `EuclideanSpace ℝ (supportFinset X)`. -/
+`pmfSupport X`, viewed in `EuclideanSpace ℝ (pmfSupport X)`. -/
 noncomputable def weightedChi (X : PMF (ι → Bool)) (S : Finset ι) :
-    EuclideanSpace ℝ (supportFinset X) :=
+    EuclideanSpace ℝ (pmfSupport X) :=
   WithLp.toLp 2 fun x => Real.sqrt (X x.val).toReal * chi ℝ S x.val
 
 /-- The normalized character vector `j ↦ (1 / √m) * χ_S(a j)` of a multiset sample space
@@ -91,7 +91,7 @@ noncomputable def sampleChi {m : ℕ} (a : Fin m → ι → Bool) (S : Finset ι
 private theorem inner_weightedChi (X : PMF (ι → Bool)) (S T : Finset ι) :
     ⟪weightedChi X S, weightedChi X T⟫ = bias X (symmDiff S T) := by
   rw [PiLp.inner_apply]
-  have hterm : ∀ x : supportFinset X,
+  have hterm : ∀ x : pmfSupport X,
       (weightedChi X T).ofLp x * (weightedChi X S).ofLp x =
         (X x.val).toReal * chi ℝ (symmDiff S T) x.val := fun x => by
     simp only [weightedChi, WithLp.ofLp_toLp]
@@ -103,7 +103,7 @@ private theorem inner_weightedChi (X : PMF (ι → Bool)) (S T : Finset ι) :
           rw [Real.mul_self_sqrt ENNReal.toReal_nonneg, chi_mul_chi]
   simp only [RCLike.inner_apply, conj_trivial]
   rw [Fintype.sum_congr _ _ hterm,
-    Finset.sum_coe_sort (supportFinset X) fun x => (X x).toReal * chi ℝ (symmDiff S T) x, bias]
+    Finset.sum_coe_sort (pmfSupport X) fun x => (X x).toReal * chi ℝ (symmDiff S T) x, bias]
   refine (Finset.sum_subset (subset_univ _) fun x _ hx => ?_)
   have hzero : X x = 0 := by
     by_contra hne
@@ -133,7 +133,7 @@ private theorem bias_symmDiff_eq_zero_of_ne {k : ℕ} {X : PMF (ι → Bool)}
 
 /-- **Orthonormality of `L²(X)` characters under `k`-wise independence**: if `X` is `k`-wise
 independent and `#(symmDiff S T) ≤ k` for all `S, T ∈ ℱ`, then `{weightedChi X S : S ∈ ℱ}` is
-orthonormal in `EuclideanSpace ℝ (supportFinset X)`. -/
+orthonormal in `EuclideanSpace ℝ (pmfSupport X)`. -/
 theorem orthonormal_weightedChi_of_isKWiseSmallBias {k : ℕ} {X : PMF (ι → Bool)}
     (hX : IsKWiseSmallBias k 0 X) {ℱ : Finset (Finset ι)}
     (hℱ : ∀ S ∈ ℱ, ∀ T ∈ ℱ, #(symmDiff S T) ≤ k) :
@@ -168,11 +168,11 @@ theorem orthonormal_sampleChi_of_isKWiseSmallBias {k m : ℕ} [NeZero m] {a : Fi
       ((card_le_card hsub).trans (hℱ S.val S.property T.val T.property))
 
 /-- **General dimension bound on support size**: if `X` is `k`-wise independent and
-`#(symmDiff S T) ≤ k` for all `S, T ∈ ℱ`, then `#ℱ ≤ #(supportFinset X)`. -/
+`#(symmDiff S T) ≤ k` for all `S, T ∈ ℱ`, then `#ℱ ≤ #(pmfSupport X)`. -/
 theorem card_le_card_support_of_isKWiseSmallBias {k : ℕ} {X : PMF (ι → Bool)}
     (hX : IsKWiseSmallBias k 0 X) {ℱ : Finset (Finset ι)}
     (hℱ : ∀ S ∈ ℱ, ∀ T ∈ ℱ, #(symmDiff S T) ≤ k) :
-    #ℱ ≤ #(supportFinset X) := by
+    #ℱ ≤ #(pmfSupport X) := by
   have hli := (orthonormal_weightedChi_of_isKWiseSmallBias hX hℱ).linearIndependent
   have hle := hli.fintype_card_le_finrank
   simpa [finrank_euclideanSpace] using hle
@@ -191,24 +191,6 @@ theorem card_le_of_isKWiseSmallBias_map {k m : ℕ} [NeZero m] {a : Fin m → ι
 end OrthonormalityAndSupportBound
 
 section ExplicitFamiliesAndRaoBound
-
-omit [DecidableEq ι] in
-private theorem card_filter_card_le (r : ℕ) :
-    #({S : Finset ι | #S ≤ r} : Finset (Finset ι)) =
-      ∑ j ∈ range (r + 1), (Fintype.card ι).choose j := by
-  classical
-  have hbi : ({S : Finset ι | #S ≤ r} : Finset (Finset ι)) =
-      (range (r + 1)).biUnion fun j => powersetCard j (univ : Finset ι) := by
-    ext S
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_range, mem_powersetCard,
-      subset_univ]
-    exact ⟨fun h => ⟨#S, Nat.lt_succ_of_le h, rfl⟩, fun ⟨j, hj, hSj⟩ => hSj ▸ Nat.lt_succ_iff.1 hj⟩
-  rw [hbi, card_biUnion]
-  · refine sum_congr rfl fun j _ => ?_
-    rw [card_powersetCard, card_univ]
-  · intro i _ j _ hij
-    exact Finset.disjoint_left.2 fun S hSi hSj =>
-      hij ((mem_powersetCard.1 hSi).right.symm.trans (mem_powersetCard.1 hSj).right)
 
 private theorem card_filter_card_eq_and_mem (i₀ : ι) (r : ℕ) :
     #({S : Finset ι | #S = r + 1 ∧ i₀ ∈ S} : Finset (Finset ι)) =
@@ -239,7 +221,8 @@ theorem exists_union_card_le_even (k : ℕ) :
     ∃ ℱ : Finset (Finset ι),
       (∀ S ∈ ℱ, ∀ T ∈ ℱ, #(S ∪ T) ≤ k) ∧
       #ℱ = ∑ j ∈ range (k / 2 + 1), (Fintype.card ι).choose j := by
-  refine ⟨univ.filter fun S : Finset ι => #S ≤ k / 2, fun S hS T hT => ?_, card_filter_card_le _⟩
+  refine ⟨univ.filter fun S : Finset ι => #S ≤ k / 2, fun S hS T hT => ?_,
+    Finset.card_filter_card_le_eq_sum_choose _⟩
   have hSc := (mem_filter.1 hS).right
   have hTc := (mem_filter.1 hT).right
   exact (card_union_le S T).trans (by omega)
@@ -275,14 +258,15 @@ theorem exists_union_card_le_odd [Nonempty ι] {k : ℕ} (hk : Odd k) :
       have hinter : 1 ≤ #(S ∩ T) := card_pos.2 ⟨i₀, mem_inter.2 ⟨hS'.right, hT'.right⟩⟩
       have hu := card_union_add_card_inter S T
       omega
-  · rw [card_union_of_disjoint hdisj, card_filter_card_le r, card_filter_card_eq_and_mem i₀ r]
+  · rw [card_union_of_disjoint hdisj, Finset.card_filter_card_le_eq_sum_choose r,
+      card_filter_card_eq_and_mem i₀ r]
 
 /-- **Rao / Alon–Babai–Itai lower bound on support size**
 [O'Donnell, Exercise 6.28][ODonnell2014]: any `k`-wise independent distribution `X` on `ι → Bool`
 has support size at least `∑_{j=0}^{k/2} C(|ι|, j)`. -/
 theorem sum_choose_le_card_support_of_isKWiseSmallBias {k : ℕ} {X : PMF (ι → Bool)}
     (hX : IsKWiseSmallBias k 0 X) :
-    ∑ j ∈ range (k / 2 + 1), (Fintype.card ι).choose j ≤ #(supportFinset X) := by
+    ∑ j ∈ range (k / 2 + 1), (Fintype.card ι).choose j ≤ #(pmfSupport X) := by
   obtain ⟨ℱ, hℱ, hcard⟩ := exists_union_card_le_even (ι := ι) k
   rw [← hcard]
   exact card_le_card_support_of_isKWiseSmallBias hX fun S hS T hT =>
@@ -295,7 +279,7 @@ distribution `X` on `ι → Bool` has support size at least
 theorem sum_choose_add_choose_le_card_support_of_isKWiseSmallBias_odd [Nonempty ι] {k : ℕ}
     (hk : Odd k) {X : PMF (ι → Bool)} (hX : IsKWiseSmallBias k 0 X) :
     (∑ j ∈ range ((k - 1) / 2 + 1), (Fintype.card ι).choose j) +
-      (Fintype.card ι - 1).choose ((k - 1) / 2) ≤ #(supportFinset X) := by
+      (Fintype.card ι - 1).choose ((k - 1) / 2) ≤ #(pmfSupport X) := by
   obtain ⟨ℱ, hℱ, hcard⟩ := exists_union_card_le_odd (ι := ι) hk
   rw [← hcard]
   exact card_le_card_support_of_isKWiseSmallBias hX fun S hS T hT =>
