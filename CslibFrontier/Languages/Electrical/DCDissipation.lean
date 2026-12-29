@@ -45,8 +45,8 @@ of pieces, and the claim follows when the pieces cover the box.
 ## Main definitions
 
 * `SignalRange.hull`.
-* `Dissipation` and its `HoldsAt` (the claim at one instance), `Holds`, `wellPosed`, `boundOn`, `checkOn`, `check`, `powersOn` and
-  `violationsOn`.
+* `Dissipation` and its `HoldsAt` (the claim at one instance), `Holds`, `wellPosed`, `boundOn`,
+  `checkOn`, `check`, `powersOn` and `violationsOn`.
 
 ## Main results
 
