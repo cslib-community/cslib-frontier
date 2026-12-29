@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.StrategyExtension
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
--- `import all` to evaluate the body of `STNU.isControllable`, which is not exposed, in the example.
-import all CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 import Mathlib.Data.Fintype.Order
 import Mathlib.Tactic.IntervalCases
 
@@ -19,10 +17,10 @@ import Mathlib.Tactic.IntervalCases
 # The least possibility of failure
 
 Let the possibility profiles of the contingent links take their values in a sequence
-`α 0 ≤ α 1 ≤ ⋯` with `α 0 = ⊥`. For each of the levels `i < L`, the durations of a link with
-possibility above `α i` are those between `lo i` and `hi i`. A higher level leaves fewer durations,
-so if the network with the bounds of one level is dynamically controllable, it is so for every
-higher level below `L`.
+`α 0 ≤ α 1 ≤ ⋯` of a complete lattice, with `α 0 = ⊥`. For each of the levels `i < L`, the
+durations of a link with possibility above `α i` are those between `lo i` and `hi i`. A higher level
+leaves fewer durations, so if the network with the bounds of one level is dynamically controllable,
+it is so for every higher level below `L`.
 
 `STNU.failureLevel` finds the first such level by bisection, or returns `L` if there is none. It
 calls the program `STNU.isControllable` at most `Nat.log 2 L + 1` times
@@ -89,7 +87,7 @@ theorem failureLevel_eq_eval_and_countQueries_le {n m : ℕ} (N : STNU (Fin n) (
 bounds `lo i` and `hi i` for each level `i < L`. The sequence is nondecreasing and starts at the
 least element, and the bounds of each level below `L` make a well-formed network. The bounds of `N`
 itself play no role. -/
-structure IsLevelled {A : Type*} [CompleteLinearOrder A] (N : STNU V K G) (π : K → G → A)
+structure IsLevelled {A : Type*} [CompleteLattice A] (N : STNU V K G) (π : K → G → A)
     (α : ℕ → A) (lo hi : ℕ → K → G) (L : ℕ) : Prop where
   monotone : Monotone α
   bot : α 0 = ⊥
@@ -97,7 +95,7 @@ structure IsLevelled {A : Type*} [CompleteLinearOrder A] (N : STNU V K G) (π : 
   cut : ∀ i < L, ∀ k d, α i < π k d ↔ lo i k ≤ d ∧ d ≤ hi i k
   wellFormed : ∀ i < L, (N.withBounds (lo i) (hi i)).WellFormed
 
-variable [IsOrderedAddMonoid G] {A : Type*} [CompleteLinearOrder A] {n m L : ℕ}
+variable [IsOrderedAddMonoid G] {A : Type*} [CompleteLattice A] {n m L : ℕ}
   {N : STNU (Fin n) (Fin m) G} {π : Fin m → G → A} {α : ℕ → A} {lo hi : ℕ → Fin m → G}
 
 /-- No strategy meets the requirements for all durations within the bounds of a level before the one
@@ -150,7 +148,12 @@ theorem exists_possibility_eq_failureLevel (h : N.IsLevelled π α lo hi L)
   refine ⟨σ, hσ, le_antisymm (possibility_le_iff.mpr fun ω hω => ?_)
     (failureLevel_le_possibility h hσ)⟩
   obtain ⟨k, hk⟩ := not_forall.mp fun h' => hω (hs h')
-  exact (iInf_le _ k).trans (not_lt.mp hk)
+  refine (iInf_le _ k).trans ?_
+  obtain ⟨j, hj⟩ := h.mem k (ω k)
+  rw [hj] at hk ⊢
+  rcases le_total j (N.failureLevel lo hi L) with h' | h'
+  · exact h.monotone h'
+  · exact ((h.monotone h').eq_of_not_lt hk).ge
 
 /-! ### Example
 
@@ -191,13 +194,37 @@ private theorem isLevelled_deadline :
     refine ⟨fun k => ?_, fun k => ?_, fun _ _ _ => Subsingleton.elim _ _⟩ <;>
       interval_cases i <;> simp [withBounds, least, greatest]
 
+/-- The outer durations cannot be controlled: a duration of `7` misses the deadline. -/
+private theorem not_isControllable_zero :
+    (deadline.withBounds (least 0) (greatest 0)).isControllable = false := by
+  rw [Bool.eq_false_iff, ne_eq, isControllable_iff (isLevelled_deadline.wellFormed 0 (by decide))]
+  rintro ⟨σ, hv, -⟩
+  have hs : (deadline.withBounds (least 0) (greatest 0)).IsSituation fun _ => 7 :=
+    fun _ => by simp [withBounds, least, greatest]
+  have h₁ : σ (fun _ => 7) 1 = σ (fun _ => 7) 0 + 7 := hv.follows _ hs 0
+  have h₂ : (σ (fun _ => 7) 1 : WithTop ℤ) ≤ σ (fun _ => 7) 0 + (5 : ℤ) := by
+    simpa [withBounds, deadline] using hv.meets _ hs 0 1
+  have h₃ : σ (fun _ => 7) 1 ≤ σ (fun _ => 7) 0 + 5 := by exact_mod_cast h₂
+  omega
+
+/-- The durations from `2` to `5` can: they meet the deadline. -/
+private theorem isControllable_one :
+    (deadline.withBounds (least 1) (greatest 1)).isControllable = true := by
+  refine (isControllable_iff (isLevelled_deadline.wellFormed 1 (by decide))).mpr
+    ⟨fun ω i => if i = 0 then 0 else ω 0, ⟨fun ω _ k => ?_, fun ω hω => ?_⟩, ?_⟩
+  · simp [withBounds, deadline, Subsingleton.elim k 0]
+  · have h : (ω 0 : WithTop ℤ) ≤ (5 : ℤ) := by exact_mod_cast (hω 0).2
+    simp only [Fin.forall_fin_two]
+    simpa [withBounds, deadline] using h
+  · intro ω₁ ω₂ _ _ x hx _
+    have : x = 0 := by
+      by_contra h
+      exact hx ⟨0, by simp only [withBounds, deadline]; omega⟩
+    simp [this]
+
 /-- The first level that can be controlled is that of the outer durations. -/
 private theorem failureLevel_deadline : deadline.failureLevel least greatest 3 = 1 := by
-  have h₀ : (deadline.withBounds (least 0) (greatest 0)).isControllable = false := by
-    decide +kernel
-  have h₁ : (deadline.withBounds (least 1) (greatest 1)).isControllable = true := by
-    decide +kernel
-  simp [failureLevel, lowerBound, h₀, h₁]
+  simp [failureLevel, lowerBound, not_isControllable_zero, isControllable_one]
 
 /-- So the best strategy misses the deadline with the possibility of the outer durations. -/
 private example : ∃ σ, deadline.IsTotalStrategy σ ∧
