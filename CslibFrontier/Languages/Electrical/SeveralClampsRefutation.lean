@@ -32,7 +32,8 @@ voltages at rest are determined and lie strictly outside the states, so there is
 they lie strictly inside and the circuit has a growing mode. Then **almost no trajectory comes to
 rest anywhere**: its charges and fluxes have no limit (`NoRestCert.ae_not_tendsto_of_check`). Not
 covered are circuits with a rest state exactly at a rail, and combinations of states whose equations
-do not determine the clamp voltages. The number of combinations is `3 ^ K.length`.
+do not determine the clamp voltages. There are `3 ^ K.length` combinations;
+for each one the checker does a lookup in the certificate and a few matrix products.
 
 ## What is not claimed
 
@@ -292,19 +293,6 @@ structure NoRestCert extends ClampLoopCert where
   /-- The data for every combination of states. -/
   modes : List (List RailMode × ModeRestCert)
 
-/-- All combinations of the states of `n` clamps. -/
-@[expose] def RailMode.combinations : ℕ → List (List RailMode)
-  | 0 => [[]]
-  | n + 1 => (combinations n).flatMap fun l => [.below :: l, .between :: l, .above :: l]
-
-private theorem RailMode.ofFn_mem_combinations : ∀ {n : ℕ} (m : Fin n → RailMode),
-    List.ofFn m ∈ combinations n
-  | 0, _ => by simp [combinations]
-  | n + 1, m => by
-    rw [List.ofFn_succ, combinations, List.mem_flatMap]
-    refine ⟨_, ofFn_mem_combinations fun k => m k.succ, ?_⟩
-    cases m 0 <;> simp
-
 namespace NoRestCert
 
 variable (cert : NoRestCert) (c : Netlist) (K : List Clamp) (R : Fin K.length → Rails)
@@ -343,10 +331,9 @@ that does not determine the clamp voltages, are rejected. -/
   cert.toClampLoopCert.check c K && (List.finRange K.length).all (fun k => (R k).check) &&
     isEquilibriumSparse c'.size c'.fSparse (c'.sourceList fun j =>
       if j < c.inputs then u.getD j 0 else cert.w₀.getD (j - c.inputs) 0) cert.z₀ &&
-    (RailMode.combinations K.length).all fun l =>
-      match cert.modes.lookup l with
+    decide (∀ m : Fin K.length → RailMode, (match cert.modes.lookup (List.ofFn m) with
       | none => false
-      | some r => cert.checkMode c K R (fun k => l.getD k .between) r
+      | some r => cert.checkMode c K R m r) = true)
 
 variable {cert c K R}
 
@@ -465,7 +452,8 @@ theorem ae_not_tendsto_of_check {u : List ℚ} (h : cert.check c K R u = true) :
       (c.withClamps K).stored (φ 0) (i 0) = (c.withClamps K).stored s.1 s.2 →
       ¬∃ q, Tendsto (fun t => (c.withClamps K).stored (φ t) (i t)) atTop (𝓝 q) := by
   have hz := exists_reference h
-  simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies] at h
+  simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
+    decide_eq_true_eq] at h
   obtain ⟨⟨⟨hc, hR⟩, -⟩, hall⟩ := h
   obtain ⟨S⟩ :=
     ClampLoopCert.nonempty_coordinates hc (fun k => (R k).lipschitzWith_current.continuous)
@@ -478,13 +466,9 @@ theorem ae_not_tendsto_of_check {u : List ℚ} (h : cert.check c K R u = true) :
     (B := (cert.model c K).toSystem.B) (C := (cert.model c K).toSystem.C)
     fun k => (R k).lipschitzWith_current
   have key (m : Fin K.length → RailMode) := by
-    have hm := hall _ (RailMode.ofFn_mem_combinations m)
+    have hm := hall m
     split at hm
     · simp at hm
-    have hmk : (fun k : Fin K.length => (List.ofFn m).getD k .between) = m := by
-      funext k
-      simp [List.getD_eq_getElem?_getD]
-    rw [hmk] at hm
     exact ae_not_tendsto_mode hR hm hx₀ hv₀ S.surjective_state
   filter_upwards [ae_all_iff.2 key] with s hs φ i hφ h₀ ⟨q, hq⟩
   have hx := S.hasDerivWithinAt_state φ i hφ
