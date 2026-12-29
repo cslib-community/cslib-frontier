@@ -11,13 +11,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.MaliciousGMW2CircuitFamilyOfHCom2
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.MaliciousGMW2CircuitFamilyOfHComAnd
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Simulation
-import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Compose
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.RequestCostCalls
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Two-Party Randomized Circuit-Family SFE over Malicious GMW Hybrids
@@ -65,7 +63,6 @@ protocols, documented in their respective modules:
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.randSFE2ExecCutCallTarget`: call-indexed `Profile.execCut` target.
 * `Cslib.Crypto.Protocols.UC.randSFE2ProtocolOfBitOT`,
   `Cslib.Crypto.Protocols.UC.randSFE2SimOfBitOT`,
   `Cslib.Crypto.Protocols.UC.randSFE2OfBitOTErr`,
@@ -114,197 +111,10 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Circuits Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Shared target and composition helpers -/
-
-/-- `randSFEExecCutTarget 2 wIn wRand wOut C ctl` with a trivial call index `ℕ`, for call-indexed
-concrete emulation into the execution-capped target (`#10521`). -/
-@[expose] def randSFE2ExecCutCallTarget (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
-    {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :
-    Computational.ConcreteProfile 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor 2) (SFEBackdoorReply 2) AdvQ AdvR ℕ where
-  adversary := (randSFEExecCutTarget 2 wIn wRand wOut C ctl).Eligible ctl
-  tester _ _ S Cset Z _ := (randSFEExecCutTarget 2 wIn wRand wOut C ctl).Tests
-    (sfeFamilyPartyPort 2) ctl S Cset Z
+/-! ### Shared runtime-witness helpers -/
 
 private abbrev SFE2IdealQ : Type := RoutedNetQ 2 (SFEInput (List Bool)) (SFEBackdoor 2)
 private abbrev SFE2IdealR : Type := RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply 2)
-
-private theorem computable_augWidth2 {wIn wRand : ℕ → ℕ}
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary) :
-    ComputableInPolyTime (fun κ => wIn κ + wRand κ) encUnary encUnary := by
-  realize_ppt
-
-private theorem advantage_randSFE2_dummy_eq {NQ NR : Type} (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
-    (π : Protocol 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
-    (S : Adversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR) SFE2IdealQ SFE2IdealR)
-    {Cset : Finset (Fin 2)} (hCset : Cset ≠ Finset.univ)
-    (Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (RoutedNetQ 2 (SFEInput (List Bool)) (Unit ⊕ RoutedNetQ 2 (SFEInput (List Bool)) NQ))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR)))
-    (κ : ℕ) (z : List Bool) :
-    advantage (compose (randSFEHybrid 2 wRand) π)
-        (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
-        (dummyAdversary 2 _ _)
-        (fullCorruptionSim (compose (randSFEHybrid 2 wRand) π)
-          (compSim (randSFEHonestSim 2 wIn wRand) (hybridSim S))) Cset Z κ z =
-      advantage π
-        (fsfeCircuitFamily 2 (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit 2 wIn wRand wOut C)).toProtocol
-        (dummyAdversary 2 _ _) S Cset (absorbHybrid Cset (randSFEHybrid 2 wRand) Z) κ z := by
-  rw [← advantage_compose, advantage, advantage, exec_fullCorruptionSim_of_ne _ _ _ hCset,
-    exec_compSim, ← eval_exec_randSFEHonestSim_eq 2 wIn wRand wOut C hCset, ← exec_eq_exec_dummy]
-  rfl
-
-private theorem eval_exec_randSFE2_compSim_eq_of_eq {NQ NR AdvQ AdvR : Type}
-    (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
-    (π : Protocol 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
-    (S : Adversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR) SFE2IdealQ SFE2IdealR)
-    (A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR) AdvQ AdvR)
-    {Cset : Finset (Fin 2)}
-    (heq : Cset ≠ Finset.univ → ∀ Z' κ z,
-      (exec π (dummyAdversary 2 _ _) Cset Z' κ z).eval =
-        (exec (fsfeCircuitFamily 2 (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit 2 wIn wRand wOut C)).toProtocol S Cset Z' κ z).eval)
-    (Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    (exec (compose (randSFEHybrid 2 wRand) π) A Cset Z κ z).eval =
-      (exec (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
-        (compSim (fullCorruptionSim (compose (randSFEHybrid 2 wRand) π)
-          (compSim (randSFEHonestSim 2 wIn wRand) (hybridSim S))) A) Cset Z κ z).eval := by
-  rw [exec_eq_exec_dummy, exec_compSim]
-  by_cases hCset : Cset = Finset.univ
-  · subst hCset
-    exact eval_exec_fullCorruptionSim_univ (compose (randSFEHybrid 2 wRand) π)
-      (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
-      (compSim (randSFEHonestSim 2 wIn wRand) (hybridSim S)) _ κ z
-  · rw [exec_fullCorruptionSim_of_ne _ _ _ hCset, exec_compSim,
-      ← eval_exec_randSFEHonestSim_eq 2 wIn wRand wOut C hCset,
-      ← exec_eq_exec_dummy (randSFEProtocol 2 wIn wRand wOut C) (hybridSim S),
-      randSFEProtocol, exec_compose_dummy, heq hCset, ← eval_exec_compose_hybridSim]
-
-private theorem advantage_randSFE2_compSim_le_of_dummy {NQ NR AdvQ AdvR : Type}
-    (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
-    (π : Protocol 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
-    (S : Adversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR) SFE2IdealQ SFE2IdealR)
-    (A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR) AdvQ AdvR)
-    (Cset : Finset (Fin 2))
-    (Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) {err : ℝ≥0}
-    (hbound : Cset ≠ Finset.univ →
-      advantage π
-        (fsfeCircuitFamily 2 (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit 2 wIn wRand wOut C)).toProtocol
-        (dummyAdversary 2 _ _) S Cset
-        (absorbHybrid Cset (randSFEHybrid 2 wRand) (absorbAdversary Cset A Z)) κ z ≤ err) :
-    advantage (compose (randSFEHybrid 2 wRand) π)
-        (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol A
-        (compSim (fullCorruptionSim (compose (randSFEHybrid 2 wRand) π)
-          (compSim (randSFEHonestSim 2 wIn wRand) (hybridSim S))) A) Cset Z κ z ≤ err := by
-  rw [advantage_compSim]
-  by_cases hCset : Cset = Finset.univ
-  · subst hCset
-    rw [advantage, eval_exec_fullCorruptionSim_univ, Game.advantage_self]
-    exact zero_le
-  · rw [advantage_randSFE2_dummy_eq wIn wRand wOut C π S hCset]
-    exact hbound hCset
-
-private theorem isBounded_randSFEHybrid2 (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin 2)) :
-    (randSFEHybrid 2 wRand κ Cset).IsBounded 2 := by
-  have h (q : (Fin 2 × SFEInput (List Bool)) ⊕ Unit) (s : PUnit) :
-      OracleComp.IsQueryBounded (((randSFEHybrid 2 wRand κ Cset).handle q).run s) 2 := by
-    rcases q with ⟨i, x | _⟩ | ⟨⟩
-    · have hsub (r : List Bool) : OracleComp.IsQueryBounded (ProbOracleComp.query
-          (spec := partySpec 2 (SFEInput (List Bool)) (SFEOutput (List Bool)))
-          (i, .input (x ++ r))) 1 := .query _
-      dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind
-        hsub).bind fun _ => .pure _ 0
-    · dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ _
-  exact ⟨.pure _ _, h⟩
-
-private theorem isPPT_randSFE2_sim {NQ NR : Type} {wIn wRand : ℕ → ℕ}
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary)
-    {net : WordPort NQ NR}
-    {π : Protocol 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR}
-    {S : Adversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (RoutedNetR (SFEOutput (List Bool)) NR) SFE2IdealQ SFE2IdealR}
-    (hπ : π.IsPPT (sfeFamilyPartyPort 2) net)
-    (hS : S.IsPPT (sfeFamilyIdealNetPort 2) (WordPort.sum (sfeFamilyPartyPort 2) net)) :
-    (fullCorruptionSim (compose (randSFEHybrid 2 wRand) π)
-      (compSim (randSFEHonestSim 2 wIn wRand) (hybridSim S))).IsPPT
-      (sfeFamilyIdealNetPort 2)
-      (WordPort.sum (sfeFamilyPartyPort 2)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-          (WordPort.sum (sfeFamilyPartyPort 2) net))) := by
-  have hinner := hS.hybridSim (sfeFamilyPartyPort 2) (WordPort.ofDecoder Decoder.unit Decoder.unit)
-  have hsim : (compSim (randSFEHonestSim 2 wIn wRand) (hybridSim S)).IsPPT
-      (sfeFamilyIdealNetPort 2)
-      (WordPort.sum (sfeFamilyPartyPort 2)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-          (WordPort.sum (sfeFamilyPartyPort 2) net))) :=
-    Machine.IsPPTFamily.comp_of_replyBounded_subsingleton hinner
-      (randSFEHonestSim_isPPT 2 hwIn hwRand) (randSFEHonestSim_isReplyBounded 2 wIn wRand)
-      fun _ _ => inferInstanceAs (Subsingleton PUnit)
-  exact hsim.fullCorruptionSim (WordPort.computable_partyIndex sfeFamilyInputPort)
-    (randSFEHybrid_isPPT_compose 2 hwRand hπ)
-
-private theorem isPPT_ideal_exec_randSFE2_of_cost {NQ NR AdvQ AdvR : Type}
-    {wIn wRand wOut : ℕ → ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
-    {net : WordPort NQ NR} {ctl : WordPort AdvQ AdvR}
-    {S : Adversary 2
-      (RoutedNetQ 2 (SFEInput (List Bool)) (Unit ⊕ RoutedNetQ 2 (SFEInput (List Bool)) NQ))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR))
-      SFE2IdealQ SFE2IdealR}
-    (hS : S.IsPPT (sfeFamilyIdealNetPort 2)
-      (WordPort.sum (sfeFamilyPartyPort 2)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-          (WordPort.sum (sfeFamilyPartyPort 2) net))))
-    {A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (Unit ⊕ RoutedNetQ 2 (SFEInput (List Bool)) NQ)
-      (Unit ⊕ RoutedNetR (SFEOutput (List Bool)) NR) AdvQ AdvR}
-    (hA : A.IsPPT (WordPort.sum (sfeFamilyPartyPort 2)
-      (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-        (WordPort.sum (sfeFamilyPartyPort 2) net))) ctl)
-    (hcostA : AdversaryRequestCostBounded (WordPort.sum (sfeFamilyPartyPort 2)
-      (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-        (WordPort.sum (sfeFamilyPartyPort 2) net))) ctl A)
-    (Cset : Finset (Fin 2))
-    {Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR}
-    (hZ : Z.IsPPT (sfeFamilyPartyPort 2) ctl)
-    (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort 2) ctl Z) :
-    IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
-      (compSim S A) Cset Z κ z) := by
-  have hcaps := execCap_fsfeRandCircuitFamily_of_cost C
-    (computable_wOut_of_code 2 hC).polynomiallyBounded hS Cset
-    (hasPolyRequestCost_absorbAdversary (sfeFamilyPartyPort 2) _ ctl hcostA Cset Z hcostZ)
-  simp only [exec_compSim]
-  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex sfeFamilyInputPort)
-    (fsfeRandCircuitFamily_isPPT 2 C (ComputableInPolyTime.unary_to_binary.comp hwIn) hwRand
-      hC).toProtocol
-    hS (hZ.absorbAdversary_of_reachable hA Cset
-      ((hA.liftAdversary (party := sfeFamilyPartyPort 2)).replyCapOn_of_cost Cset Z hcostZ))
-    Cset hcaps.1 hcaps.2
 
 private theorem randSFE2_runtime_witness_of_le {NQ NR AdvQ AdvR : Type}
     {wIn wRand wOut : ℕ → ℕ}
@@ -419,13 +229,14 @@ locally when both parties are corrupted. -/
       (hybridSim (maliciousGMW2CircuitFamilyDummySimOfBitOT (fun κ => wIn κ + wRand κ) wOut
         (xorRandCircuit 2 wIn wRand wOut C))))
 
-/-- Statistical error of `randSFE2ProtocolOfBitOT` when `q` external calls enter the composition
-(budget `2` per activation of `randSFEHybrid 2 wRand`). -/
+/-- Statistical error of `randSFE2ProtocolOfBitOT` when `q` external calls enter the composition:
+`randSFEHybrid` makes at most one external subroutine call per activation and private coins are
+uncharged by `ProbOracleComp.IsQueryBounded`. -/
 @[expose] noncomputable def randSFE2OfBitOTErr (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
     (κ q : ℕ) : ℝ≥0 :=
   maliciousGMW2CircuitFamilyOfBitOTErr (fun κ => wIn κ + wRand κ) wOut
-    (xorRandCircuit 2 wIn wRand wOut C) κ (ucAbsorbBound q 2)
+    (xorRandCircuit 2 wIn wRand wOut C) κ q
 
 /-- Asymptotic source profile of `randSFE2ProtocolOfBitOT`: `SteadyAdversaryAdmissible`
 adversaries (`#5293`), and a polynomial external-call bound at `Cset = {1}` (`#10521`). -/
@@ -478,22 +289,10 @@ theorem advantage_randSFE2OfBitOT_compSim_le (wIn wRand wOut : ℕ → ℕ)
     advantage (randSFE2ProtocolOfBitOT wIn wRand wOut C)
         (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol A
         (compSim (randSFE2SimOfBitOT wIn wRand wOut C) A) Cset Z κ z ≤
-      randSFE2OfBitOTErr wIn wRand wOut C κ q := by
-  rw [advantage_compSim]
-  by_cases hCset : Cset = Finset.univ
-  · subst hCset
-    rw [advantage, randSFE2SimOfBitOT, eval_exec_fullCorruptionSim_univ, Game.advantage_self]
-    exact zero_le
-  · obtain ⟨prog, hprog, hle⟩ := exists_isQueryBounded_env_advantage_le _ _ _ _ Cset
-      (absorbAdversary Cset A Z) hq
-    refine hle.trans ?_
-    rw [randSFE2SimOfBitOT, randSFE2ProtocolOfBitOT, advantage_randSFE2_dummy_eq wIn wRand wOut C
-      _ _ hCset]
-    have hhyb := Machine.isQueryBounded_link
-      (isBounded_routeCorrupt Cset (isBounded_hybridWrap (isBounded_randSFEHybrid2 wRand κ Cset)))
-      hprog
-    exact advantage_maliciousGMW2CircuitFamilyOfBitOT_dummy_le _ wOut _ Cset _ κ _ z
-      (hhyb.of_le fun s => by cases s <;> simp)
+      randSFE2OfBitOTErr wIn wRand wOut C κ q :=
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
+    advantage_maliciousGMW2CircuitFamilyOfBitOT_dummy_le _ wOut _ Cset _ κ q z
+      (isExtQueryBounded_absorbHybrid_randSFEHybrid 2 wRand Cset hq)
 
 /-- Call-independent pointwise bound for `randSFE2ProtocolOfBitOT` unless `Cset = {1}`. -/
 theorem advantage_randSFE2OfBitOT_compSim_le_of_exact (wIn wRand wOut : ℕ → ℕ)
@@ -509,7 +308,7 @@ theorem advantage_randSFE2OfBitOT_compSim_le_of_exact (wIn wRand wOut : ℕ → 
         (compSim (randSFE2SimOfBitOT wIn wRand wOut C) A) Cset Z κ z ≤
       authGMW2OfBitOTErr (gmwCircuitFamilyCap 2 (fun κ => wIn κ + wRand κ) wOut
         (xorRandCircuit 2 wIn wRand wOut C)) κ :=
-  advantage_randSFE2_compSim_le_of_dummy wIn wRand wOut C _ _ A Cset Z κ z fun _ => by
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ => by
     rw [← advantage_compSim_dummy]
     exact advantage_maliciousGMW2CircuitFamilyOfBitOT_compSim_le_of_exact _ wOut _
       (dummyAdversary 2 _ _) hC _ κ z
@@ -529,7 +328,7 @@ theorem advantage_randSFE2OfBitOT_compSim_le_of_iff (wIn wRand wOut : ℕ → �
         (compSim (randSFE2SimOfBitOT wIn wRand wOut C) A) Cset Z κ z ≤
       (mulExtCap (authGMW2MulCap (gmwCircuitFamilyCap 2 (fun κ => wIn κ + wRand κ) wOut
         (xorRandCircuit 2 wIn wRand wOut C))) κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ :=
-  advantage_randSFE2_compSim_le_of_dummy wIn wRand wOut C _ _ A Cset Z κ z fun _ => by
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ => by
     rw [← advantage_compSim_dummy]
     exact advantage_maliciousGMW2CircuitFamilyOfBitOT_compSim_le_of_iff _ wOut _
       (dummyAdversary 2 _ _) hC _ κ z
@@ -548,10 +347,8 @@ theorem negligible_randSFE2OfBitOTErr
     (hcap : PolynomiallyBounded (gmwCircuitFamilyCap 2 (fun κ => wIn κ + wRand κ) wOut
       (xorRandCircuit 2 wIn wRand wOut C)))
     {q : ℕ → ℕ} (hq : PolynomiallyBounded q) :
-    Negligible (fun κ => randSFE2OfBitOTErr wIn wRand wOut C κ (q κ)) := by
-  refine negligible_maliciousGMW2CircuitFamilyOfBitOTErr _ hcap ?_
-  unfold ucAbsorbBound
-  fun_prop
+    Negligible (fun κ => randSFE2OfBitOTErr wIn wRand wOut C κ (q κ)) :=
+  negligible_maliciousGMW2CircuitFamilyOfBitOTErr _ hcap hq
 
 include hwIn hwRand hC
 
@@ -560,17 +357,17 @@ theorem randSFE2ProtocolOfBitOT_isPPT :
     (randSFE2ProtocolOfBitOT wIn wRand wOut C).IsPPT
       (sfeFamilyPartyPort 2) randSFE2OfBitOTNetPort :=
   randSFEHybrid_isPPT_compose 2 hwRand (maliciousGMW2CircuitFamilyProtocolOfBitOT_isPPT _
-    (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+    (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
 
 /-- `randSFE2SimOfBitOT` is uniform strict PPT. -/
 theorem randSFE2SimOfBitOT_isPPT :
     (randSFE2SimOfBitOT wIn wRand wOut C).IsPPT
       (sfeFamilyIdealNetPort 2) randSFE2OfBitOTRealNetPort :=
-  isPPT_randSFE2_sim hwIn hwRand
+  isPPT_randSFEComposeSim hwIn hwRand
     (maliciousGMW2CircuitFamilyProtocolOfBitOT_isPPT _
-      (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
     (maliciousGMW2CircuitFamilyDummySimOfBitOT_isPPT _
-      (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
 
 /-- Intermediate synchronous-barrier step toward `#1212`: call-indexed `ConcreteWitness` for
 `randSFE2ProtocolOfBitOT`. -/
@@ -601,8 +398,7 @@ theorem randSFE2OfBitOT_emulatesOn_of_syncBarrier :
       (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol := by
   intro A hA
   have w := randSFE2OfBitOT_concreteWitness_of_syncBarrier C hwIn hwRand hC hA
-  have hcap := polynomiallyBounded_gmwCircuitFamilyCap 2 (computable_augWidth2 hwIn hwRand)
-    (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC)
+  have hcap := polynomiallyBounded_randSFECap C hwIn hwRand hC
   refine ⟨_, w.eligible, fun _ _ h => ⟨h.1, trivial⟩, fun Cset Z hZ draw _ => ?_⟩
   obtain hexact | ⟨pZ, hpZ⟩ := hZ.2
   · exact negligible_of_le (negligible_randSFE2OfBitOTErr C hcap (.const 0)) fun κ =>
@@ -631,7 +427,7 @@ theorem randSFE2OfBitOT_execCut_concreteWitness_of_syncBarrier
       RandSFE2OfBitOTNetQ RandSFE2OfBitOTNetR AdvQ AdvR}
     (hA : (randSFE2OfBitOTExecCutSource ctl).Eligible ctl A) :
     Computational.ConcreteWitness (randSFE2OfBitOTExecCutCallSource ctl)
-      (randSFE2ExecCutCallTarget wIn wRand wOut C ctl)
+      (randSFEExecCutCallTarget 2 wIn wRand wOut C ctl)
       (randSFE2ProtocolOfBitOT wIn wRand wOut C)
       (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
       A (compSim (randSFE2SimOfBitOT wIn wRand wOut C) A)
@@ -653,8 +449,7 @@ theorem randSFE2OfBitOT_emulatesOn_execCut_of_syncBarrier :
       (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol := by
   intro A hA
   have w := randSFE2OfBitOT_execCut_concreteWitness_of_syncBarrier C hwIn hwRand hC hA
-  have hcap := polynomiallyBounded_gmwCircuitFamilyCap 2 (computable_augWidth2 hwIn hwRand)
-    (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC)
+  have hcap := polynomiallyBounded_randSFECap C hwIn hwRand hC
   refine ⟨_, w.eligible, fun Cset _ hZ => ⟨hZ.1, execCap_fsfeRandCircuitFamily_of_cost C
       (computable_wOut_of_code 2 hC).polynomiallyBounded w.eligible.1 Cset hZ.2⟩,
     fun Cset Z hZ draw hdraw => ?_⟩
@@ -662,8 +457,7 @@ theorem randSFE2OfBitOT_emulatesOn_execCut_of_syncBarrier :
     (hasPolyRequestCost_absorbAdversary (sfeFamilyPartyPort 2) randSFE2OfBitOTRealNetPort
       ctl hA.2.requestCostBounded Cset Z hZ.2) hdraw
   exact negligible_of_le (negligible_randSFE2OfBitOTErr C hcap hq) fun κ =>
-    w.bound κ (q κ) Cset Z draw ⟨hZ, .inr fun z hz => (hcalls κ z hz).of_le fun _ => by
-      simp [Sum.elim]⟩
+    w.bound κ (q κ) Cset Z draw ⟨hZ, .inr (hcalls κ)⟩
 
 /-- Untruncated real-execution strict-PPT output law for `randSFE2ProtocolOfBitOT`. -/
 theorem isPPT_real_exec_randSFE2OfBitOT_of_cost
@@ -691,7 +485,7 @@ theorem isPPT_ideal_exec_randSFE2OfBitOT_of_cost
     (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort 2) ctl Z) :
     IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
       (compSim (randSFE2SimOfBitOT wIn wRand wOut C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_randSFE2_of_cost C hwIn hwRand hC
+  isPPT_ideal_exec_randSFECompose_of_cost C hwIn hwRand hC
     (randSFE2SimOfBitOT_isPPT C hwIn hwRand hC) hA hcostA Cset hZ hcostZ
 
 end BitOTEfficient
@@ -784,7 +578,7 @@ theorem advantage_randSFE2OfHCom2_compSim_le (wIn wRand wOut : ℕ → ℕ)
         (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol A
         (compSim (randSFE2SimOfHCom2 wIn wRand wOut C) A) Cset Z κ z ≤
       randSFE2OfHCom2Err wIn wRand wOut C κ :=
-  advantage_randSFE2_compSim_le_of_dummy wIn wRand wOut C _ _ A Cset Z κ z fun _ =>
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
     advantage_maliciousGMW2CircuitFamilyOfHCom2_dummy_le _ wOut _ Cset _ κ z
 
 /-- When both parties share corruption status (`∅` or `{0, 1}`), only the committed-AND soundness
@@ -802,7 +596,7 @@ theorem advantage_randSFE2OfHCom2_compSim_le_of_iff (wIn wRand wOut : ℕ → �
         (compSim (randSFE2SimOfHCom2 wIn wRand wOut C) A) Cset Z κ z ≤
       (mulExtCap (authGMW2MulCap (gmwCircuitFamilyCap 2 (fun κ => wIn κ + wRand κ) wOut
         (xorRandCircuit 2 wIn wRand wOut C))) κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ :=
-  advantage_randSFE2_compSim_le_of_dummy wIn wRand wOut C _ _ A Cset Z κ z fun _ => by
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ => by
     rw [← advantage_compSim_dummy]
     exact advantage_maliciousGMW2CircuitFamilyOfHCom2_compSim_le_of_iff _ wOut _
       (dummyAdversary 2 _ _) hC _ κ z
@@ -830,17 +624,17 @@ theorem randSFE2ProtocolOfHCom2_isPPT :
     (randSFE2ProtocolOfHCom2 wIn wRand wOut C).IsPPT
       (sfeFamilyPartyPort 2) randSFE2OfHCom2NetPort :=
   randSFEHybrid_isPPT_compose 2 hwRand (maliciousGMW2CircuitFamilyProtocolOfHCom2_isPPT _
-    (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+    (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
 
 /-- `randSFE2SimOfHCom2` is uniform strict PPT. -/
 theorem randSFE2SimOfHCom2_isPPT :
     (randSFE2SimOfHCom2 wIn wRand wOut C).IsPPT
       (sfeFamilyIdealNetPort 2) randSFE2OfHCom2RealNetPort :=
-  isPPT_randSFE2_sim hwIn hwRand
+  isPPT_randSFEComposeSim hwIn hwRand
     (maliciousGMW2CircuitFamilyProtocolOfHCom2_isPPT _
-      (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
     (maliciousGMW2CircuitFamilyDummySimOfHCom2_isPPT _
-      (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
 
 /-- Intermediate synchronous-barrier step toward `#1212`: `RuntimeBudget`-indexed
 `ConcreteWitness` for `randSFE2ProtocolOfHCom2`. -/
@@ -868,8 +662,7 @@ theorem randSFE2OfHCom2_emulatesOn_of_syncBarrier :
   fun _ hA => ⟨_, (randSFE2OfHCom2_concreteWitness_of_syncBarrier C hwIn hwRand hC hA
     ).toWitness_runtime (.const 0) fun _ _ =>
       negligible_randSFE2OfHCom2Err C
-        (polynomiallyBounded_gmwCircuitFamilyCap 2 (computable_augWidth2 hwIn hwRand)
-          (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))⟩
+        (polynomiallyBounded_randSFECap C hwIn hwRand hC)⟩
 
 /-- Real-side `ExecCap` for `randSFE2ProtocolOfHCom2`. -/
 theorem execCap_randSFE2ProtocolOfHCom2_of_cost
@@ -914,8 +707,7 @@ theorem randSFE2OfHCom2_emulatesOn_execCut_of_syncBarrier :
   fun _ hA => ⟨_, (randSFE2OfHCom2_execCut_concreteWitness_of_syncBarrier C hwIn hwRand hC hA
     ).toWitness_runtime (.const 0) fun _ _ =>
       negligible_randSFE2OfHCom2Err C
-        (polynomiallyBounded_gmwCircuitFamilyCap 2 (computable_augWidth2 hwIn hwRand)
-          (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))⟩
+        (polynomiallyBounded_randSFECap C hwIn hwRand hC)⟩
 
 /-- Untruncated real-execution strict-PPT output law for `randSFE2ProtocolOfHCom2`. -/
 theorem isPPT_real_exec_randSFE2OfHCom2_of_cost
@@ -943,7 +735,7 @@ theorem isPPT_ideal_exec_randSFE2OfHCom2_of_cost
     (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort 2) ctl Z) :
     IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
       (compSim (randSFE2SimOfHCom2 wIn wRand wOut C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_randSFE2_of_cost C hwIn hwRand hC
+  isPPT_ideal_exec_randSFECompose_of_cost C hwIn hwRand hC
     (randSFE2SimOfHCom2_isPPT C hwIn hwRand hC) hA hcostA Cset hZ hcostZ
 
 end HCom2Efficient
@@ -1037,9 +829,8 @@ theorem eval_exec_randSFE2OfHComAnd_compSim_eq (wIn wRand wOut : ℕ → ℕ)
     (exec (randSFE2ProtocolOfHComAnd wIn wRand wOut C) A Cset Z κ z).eval =
       (exec (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
         (compSim (randSFE2SimOfHComAnd wIn wRand wOut C) A) Cset Z κ z).eval :=
-  eval_exec_randSFE2_compSim_eq_of_eq wIn wRand wOut C _ _ A
-    (fun _ Z' κ' z' => eval_exec_maliciousGMW2CircuitFamilyOfHComAnd_eq _ wOut _ hC Z' κ' z')
-    Z κ z
+  eval_exec_randSFECompose_eq C _ _ A Cset Z κ z fun _ =>
+    eval_exec_maliciousGMW2CircuitFamilyOfHComAnd_eq _ wOut _ hC _ κ z
 
 /-- Call-independent pointwise distinguishing advantage bound for `randSFE2ProtocolOfHComAnd`. -/
 theorem advantage_randSFE2OfHComAnd_compSim_le (wIn wRand wOut : ℕ → ℕ)
@@ -1053,7 +844,7 @@ theorem advantage_randSFE2OfHComAnd_compSim_le (wIn wRand wOut : ℕ → ℕ)
         (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol A
         (compSim (randSFE2SimOfHComAnd wIn wRand wOut C) A) Cset Z κ z ≤
       randSFE2OfHComAndErr wIn wRand wOut C κ :=
-  advantage_randSFE2_compSim_le_of_dummy wIn wRand wOut C _ _ A Cset Z κ z fun _ =>
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
     advantage_maliciousGMW2CircuitFamilyOfHComAnd_dummy_le _ wOut _ Cset _ κ z
 
 section HComAndEfficient
@@ -1079,17 +870,17 @@ theorem randSFE2ProtocolOfHComAnd_isPPT :
     (randSFE2ProtocolOfHComAnd wIn wRand wOut C).IsPPT
       (sfeFamilyPartyPort 2) randSFE2OfHComAndNetPort :=
   randSFEHybrid_isPPT_compose 2 hwRand (maliciousGMW2CircuitFamilyProtocolOfHComAnd_isPPT _
-    (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+    (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
 
 /-- `randSFE2SimOfHComAnd` is uniform strict PPT. -/
 theorem randSFE2SimOfHComAnd_isPPT :
     (randSFE2SimOfHComAnd wIn wRand wOut C).IsPPT
       (sfeFamilyIdealNetPort 2) randSFE2OfHComAndRealNetPort :=
-  isPPT_randSFE2_sim hwIn hwRand
+  isPPT_randSFEComposeSim hwIn hwRand
     (maliciousGMW2CircuitFamilyProtocolOfHComAnd_isPPT _
-      (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
     (maliciousGMW2CircuitFamilyDummySimOfHComAnd_isPPT _
-      (computable_augWidth2 hwIn hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
+      (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))
 
 /-- Intermediate synchronous-barrier step toward `#1212`: `RuntimeBudget`-indexed
 `ConcreteWitness` for `randSFE2ProtocolOfHComAnd`. -/
@@ -1117,8 +908,7 @@ theorem randSFE2OfHComAnd_emulatesOn_of_syncBarrier :
   fun _ hA => ⟨_, (randSFE2OfHComAnd_concreteWitness_of_syncBarrier C hwIn hwRand hC hA
     ).toWitness_runtime (.const 0) fun _ _ =>
       negligible_randSFE2OfHComAndErr C
-        (polynomiallyBounded_gmwCircuitFamilyCap 2 (computable_augWidth2 hwIn hwRand)
-          (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))⟩
+        (polynomiallyBounded_randSFECap C hwIn hwRand hC)⟩
 
 /-- Real-side `ExecCap` for `randSFE2ProtocolOfHComAnd`. -/
 theorem execCap_randSFE2ProtocolOfHComAnd_of_cost
@@ -1163,8 +953,7 @@ theorem randSFE2OfHComAnd_emulatesOn_execCut_of_syncBarrier :
   fun _ hA => ⟨_, (randSFE2OfHComAnd_execCut_concreteWitness_of_syncBarrier C hwIn hwRand hC hA
     ).toWitness_runtime (.const 0) fun _ _ =>
       negligible_randSFE2OfHComAndErr C
-        (polynomiallyBounded_gmwCircuitFamilyCap 2 (computable_augWidth2 hwIn hwRand)
-          (computableInPolyTime_xorRandCircuit 2 hwIn hwRand hC))⟩
+        (polynomiallyBounded_randSFECap C hwIn hwRand hC)⟩
 
 /-- Untruncated real-execution strict-PPT output law for `randSFE2ProtocolOfHComAnd`. -/
 theorem isPPT_real_exec_randSFE2OfHComAnd_of_cost
@@ -1192,7 +981,7 @@ theorem isPPT_ideal_exec_randSFE2OfHComAnd_of_cost
     (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort 2) ctl Z) :
     IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily 2 wIn wRand wOut C).toProtocol
       (compSim (randSFE2SimOfHComAnd wIn wRand wOut C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_randSFE2_of_cost C hwIn hwRand hC
+  isPPT_ideal_exec_randSFECompose_of_cost C hwIn hwRand hC
     (randSFE2SimOfHComAnd_isPPT C hwIn hwRand hC) hA hcostA Cset hZ hcostZ
 
 end HComAndEfficient
