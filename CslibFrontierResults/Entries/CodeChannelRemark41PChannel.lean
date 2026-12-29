@@ -62,13 +62,13 @@ register_result "channel-remark-4-1-p-channel-counterexample" where
     received one time unit late for 0, so (x)(w') is not γ-admissible for (u)(w); the same \
     data refute the η = ≤ω reading (Channel.IsAdmissibleForTail). Definition 4.4 takes \
     d ∈ ℕ, the positive integers (p. 516); for d = 0 the code {0} is not right decodable over \
-    this channel, and d = 0 is not covered. Corrected statement, over every channel (no \
+    this channel, and d = 0 is not covered. What holds over every channel (no \
     P-channel conditions): under the hypotheses of Definition 4.4, right (γ, η)-decodability \
     gives u = u' and that x, w' and x w' are outputs on u, w and u w at some times, the \
     reading of the paragraph after the remark. Over channels that ignore times the remark \
     holds as stated: channel-synchronization-decodability for η = *, \
     Channel.IsRightDecodableLeOmega.isAdmissibleForTail for η = ≤ω (original proof). This \
-    supersedes the open question in channel-remark-4-1-time-limitation, whose channel is not \
+    narrows the open question in channel-remark-4-1-time-limitation, whose channel is not \
     a P-channel; it refutes the remark for Channel.IsPChannel only. Limitation: Definition 3.3 \
     lets P-channels act on instances of all word types (𝓘(X^♦)), and since the P-channel \
     occurs existentially, restricting it to finite and right-infinite schemata weakens the \
