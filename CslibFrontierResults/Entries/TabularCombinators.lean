@@ -28,7 +28,6 @@ register_result "opendp-tabular-fallible-combinators" where
     Cslib.Privacy.abs_sub_lt_one_of_mem_support_stochasticRound,
     Cslib.Privacy.stochasticRound_coupling,
     Cslib.Privacy.clampedIntSumLaplaceMeasurement_accuracy,
-    Cslib.Privacy.clampedIntSumGaussianMeasurement_accuracy,
     Cslib.Privacy.clampedRealMeanGaussianMeasurement_accuracy,
     Cslib.Privacy.boundedVarianceGaussianMeasurement_accuracy
   ]
@@ -64,7 +63,8 @@ register_result "opendp-tabular-fallible-combinators" where
     approxDP_bind_of_approxCoupling and unbiased stochastic rounding stochasticRound with ⌈d⌉₊ \
     monotone coupling); and (4) clamped tabular sum, bounded empirical variance \
     (d·(b-a)²/|ι|), and add/remove histogram sum (d·max|a||b|) transformations composed \
-    end-to-end with DiscreteLaplace (pure DP) and univariate/multivariate DiscreteGaussian \
-    (ρ-zCDP) measurements and explicit finite-sample accuracy tail bounds. Does not model \
-    IEEE-754 floating-point arithmetic, finite-bit sampler implementations, continuous Measure \
-    mechanisms, or side-channel exceptions."
+    with DiscreteLaplace (pure DP) and univariate/multivariate DiscreteGaussian \
+    (ρ-zCDP) measurements, including end-to-end clamped sum, clamped mean, and scaled \
+    clamped variance measurements with explicit finite-sample accuracy tail bounds. Does not \
+    model IEEE-754 floating-point arithmetic, finite-bit sampler implementations, continuous \
+    Measure mechanisms, or side-channel exceptions."

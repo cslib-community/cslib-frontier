@@ -71,18 +71,17 @@ already provided there:
      `abs_sub_lt_one_of_mem_support_stochasticRound`) packaged as `stochasticRoundTransformation`
      from `absDistMetric` to `intAbsDistMetric` with monotone-coupling stability `⌈d⌉₊`.
 4. **Clamped tabular aggregations and end-to-end DP/zCDP measurements:**
-   * Row-clamped integer and real sums (`intClampTransformation`, `clampedIntSumTransformation`
-     with sensitivity `d * (b - a).toNat`, `clampedRealSumTransformation` with sensitivity
-     `d * (b - a)`), bounded empirical variance (`boundedVarianceTransformation` with sensitivity
-     `d * (b - a)² / |ι|`), and add/remove histogram sums (`histogramRealSumTransformation` and
-     `histogramIntSumTransformation` with sensitivity `d * max |a| |b|`).
+   * Row-clamped real and integer sums (`clampedRealSumTransformation` with sensitivity
+     `d * (b - a)`, `clampedIntSumTransformation` with sensitivity `d * (b - a).toNat`, composing
+     with polymorphic `clampTransformation` from `Combinators.lean`), bounded empirical variance
+     (`boundedVarianceTransformation` with sensitivity `d * (b - a)² / |ι|`), and add/remove
+     histogram sums (`histogramRealSumTransformation` and `histogramIntSumTransformation` with
+     sensitivity `d * max |a| |b|`).
    * Base noise measurements (`discreteLaplaceMeasurement` for `pureDPMeasure`,
      `discreteGaussianMeasurement` and `discreteGaussianVecMeasurement` for `zcdpMeasure`) and
-     end-to-end composed clamped sum, histogram sum, mean, and variance measurements
-     (`clampedIntSumLaplaceMeasurement`, `clampedIntSumGaussianMeasurement`,
-     `histogramIntSumLaplaceMeasurement`, `histogramIntSumGaussianMeasurement`,
-     `clampedRealMeanGaussianMeasurement`, `boundedVarianceGaussianMeasurement`) with explicit
-     finite-sample accuracy tail bounds.
+     end-to-end composed clamped sum, mean, and scaled variance measurements
+     (`clampedIntSumLaplaceMeasurement`, `clampedRealMeanGaussianMeasurement`,
+     `boundedVarianceGaussianMeasurement`) with explicit finite-sample accuracy tail bounds.
 
 **Scope and model disclosures:** This is a library-original Lean formulation over exact `PMF` laws
 and exact `ℤ`/`ℝ` arithmetic. It does not model IEEE-754 floating-point rounding, finite-bit
@@ -106,16 +105,13 @@ timing or memory exceptions.
 * `Cslib.Privacy.couplingMetric`, `Cslib.Privacy.RandTransformation`,
   `Cslib.Privacy.stochasticRound`, `Cslib.Privacy.stochasticRoundTransformation`: coupling-stable
   randomized transformations and unbiased stochastic rounding.
-* `Cslib.Privacy.intClampTransformation`, `Cslib.Privacy.clampedIntSumTransformation`,
-  `Cslib.Privacy.clampedRealSumTransformation`, `Cslib.Privacy.boundedVarianceTransformation`,
+* `Cslib.Privacy.clampedRealSumTransformation`, `Cslib.Privacy.clampedIntSumTransformation`,
+  `Cslib.Privacy.boundedVarianceTransformation`,
   `Cslib.Privacy.histogramRealSumTransformation`, `Cslib.Privacy.histogramIntSumTransformation`:
   clamped tabular sum and variance transformations.
 * `Cslib.Privacy.discreteLaplaceMeasurement`, `Cslib.Privacy.discreteGaussianMeasurement`,
   `Cslib.Privacy.discreteGaussianVecMeasurement`,
   `Cslib.Privacy.clampedIntSumLaplaceMeasurement`,
-  `Cslib.Privacy.clampedIntSumGaussianMeasurement`,
-  `Cslib.Privacy.histogramIntSumLaplaceMeasurement`,
-  `Cslib.Privacy.histogramIntSumGaussianMeasurement`,
   `Cslib.Privacy.clampedRealMeanGaussianMeasurement`,
   `Cslib.Privacy.boundedVarianceGaussianMeasurement`: end-to-end DP and zCDP measurements.
 
@@ -137,7 +133,6 @@ timing or memory exceptions.
   `Cslib.Privacy.stochasticRound_coupling`: unbiasedness, unit error bound, and `⌈d⌉₊`
   monotone coupling for `stochasticRound`.
 * `Cslib.Privacy.clampedIntSumLaplaceMeasurement_accuracy`,
-  `Cslib.Privacy.clampedIntSumGaussianMeasurement_accuracy`,
   `Cslib.Privacy.clampedRealMeanGaussianMeasurement_accuracy`,
   `Cslib.Privacy.boundedVarianceGaussianMeasurement_accuracy`: finite-sample accuracy tail bounds.
 -/
@@ -949,55 +944,6 @@ end RandomizedCoupling
 
 section TabularAggregations
 
-/-- Row-wise integer clamping `x i ↦ max a (min b (x i))` into
-`{x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b}`, `1`-stable under `hammingMetric ι ℤ`. -/
-@[expose] def intClampTransformation (ι : Type u₁) [Fintype ι] (a b : ℤ) (hab : a ≤ b) :
-    Transformation Set.univ {x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b}
-      (hammingMetric ι ℤ) (hammingMetric ι ℤ) where
-  eval x i := max a (min b (x i))
-  mapsTo x _ i := ⟨le_max_left a _, max_le hab (min_le_left b (x i))⟩
-  stabilityMap d := d
-  stability _ _ _ _ _ hxy :=
-    (hammingDist_comp_le_hammingDist (fun _ z => max a (min b z))).trans hxy
-
-/-- Clamped integer sum on `{x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b}`: maps `hammingMetric ι ℤ`
-distance `d` to `intAbsDistMetric` with sensitivity `d * (b - a).toNat`. -/
-@[expose] def clampedIntSumTransformation (ι : Type u₁) [Fintype ι] (a b : ℤ) :
-    Transformation {x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b} Set.univ
-      (hammingMetric ι ℤ) intAbsDistMetric where
-  eval x := ∑ i, x i
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap d := d * (b - a).toNat
-  stability d x y hx hy hxy := by
-    classical
-    rcases isEmpty_or_nonempty ι with hEmpty | ⟨⟨i₀⟩⟩
-    · change (∑ i, x i - ∑ i, y i).natAbs ≤ d * (b - a).toNat
-      simp
-    have hab : a ≤ b := (hx i₀).1.trans (hx i₀).2
-    have hsub : ∑ i, (x i - y i) =
-        ∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), (x i - y i) :=
-      (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hi
-        rw [hi, sub_self]).symm
-    have hba : ((b - a).toNat : ℤ) = b - a := Int.toNat_of_nonneg (sub_nonneg.mpr hab)
-    have hle : |∑ i, x i - ∑ i, y i| ≤ ((d * (b - a).toNat : ℕ) : ℤ) := by
-      rw [← Finset.sum_sub_distrib, hsub]
-      calc |∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), (x i - y i)|
-          ≤ ∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), |x i - y i| :=
-            Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ _i ∈ Finset.univ.filter (fun i => x i ≠ y i), (b - a) :=
-            Finset.sum_le_sum fun i _ => abs_sub_le_iff.mpr
-              ⟨by linarith [(hx i).2, (hy i).1], by linarith [(hy i).2, (hx i).1]⟩
-        _ = (hammingDist x y : ℤ) * (b - a) := by
-            rw [Finset.sum_const, nsmul_eq_mul]
-            rfl
-        _ ≤ (d : ℤ) * (b - a) :=
-            mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hxy) (sub_nonneg.mpr hab)
-        _ = ((d * (b - a).toNat : ℕ) : ℤ) := by
-            rw [Nat.cast_mul, hba]
-    change (∑ i, x i - ∑ i, y i).natAbs ≤ d * (b - a).toNat
-    exact Int.ofNat_le.mp (by rwa [Int.natCast_natAbs])
-
 /-- Clamped real sum on `{x : ι → ℝ | ∀ i, a ≤ x i ∧ x i ≤ b}` (`a ≤ b`): maps `hammingMetric ι ℝ`
 distance `d` to `absDistMetric` with sensitivity `d * (b - a)`. -/
 @[expose] noncomputable def clampedRealSumTransformation (ι : Type u₁) [Fintype ι]
@@ -1027,6 +973,32 @@ distance `d` to `absDistMetric` with sensitivity `d * (b - a)`. -/
           rfl
       _ ≤ (d : ℝ) * (b - a) :=
           mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hxy) (sub_nonneg.mpr hab)
+
+/-- Clamped integer sum on `{x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b}`: maps `hammingMetric ι ℤ`
+distance `d` to `intAbsDistMetric` with sensitivity `d * (b - a).toNat`. -/
+@[expose] def clampedIntSumTransformation (ι : Type u₁) [Fintype ι] (a b : ℤ) :
+    Transformation {x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b} Set.univ
+      (hammingMetric ι ℤ) intAbsDistMetric where
+  eval x := ∑ i, x i
+  mapsTo _ _ := Set.mem_univ _
+  stabilityMap d := d * (b - a).toNat
+  stability d x y hx hy hxy := by
+    rcases isEmpty_or_nonempty ι with hEmpty | ⟨⟨i₀⟩⟩
+    · change (∑ i, x i - ∑ i, y i).natAbs ≤ d * (b - a).toNat
+      simp
+    have hab : a ≤ b := (hx i₀).1.trans (hx i₀).2
+    have hreal := (clampedRealSumTransformation ι (a : ℝ) (b : ℝ) (Int.cast_le.mpr hab)).stability
+      (fun i => ⟨Int.cast_le.mpr (hx i).1, Int.cast_le.mpr (hx i).2⟩)
+      (fun i => ⟨Int.cast_le.mpr (hy i).1, Int.cast_le.mpr (hy i).2⟩)
+      ((hammingDist_comp_le_hammingDist (fun _ (z : ℤ) => (z : ℝ))).trans hxy)
+    change |∑ i, (x i : ℝ) - ∑ i, (y i : ℝ)| ≤ (d : ℝ) * ((b : ℝ) - (a : ℝ)) at hreal
+    have hba : ((b - a).toNat : ℝ) = (b : ℝ) - (a : ℝ) := by
+      exact_mod_cast Int.toNat_of_nonneg (sub_nonneg.mpr hab)
+    have hnat : (((∑ i, x i - ∑ i, y i).natAbs : ℕ) : ℝ) ≤ ((d * (b - a).toNat : ℕ) : ℝ) := by
+      rw [Nat.cast_mul, hba, Nat.cast_natAbs, Int.cast_abs, Int.cast_sub, Int.cast_sum,
+        Int.cast_sum]
+      exact hreal
+    exact Nat.cast_le.mp hnat
 
 private theorem boundedVariance_one_side {ι : Type u₁} [Fintype ι] [Nonempty ι]
     {a b : ℝ} {d : ℕ} {u v : ι → ℝ}
@@ -1236,14 +1208,14 @@ integer value is a pure-DP `Measurement` over `intAbsDistMetric` with `privacyMa
       (q := _root_.id) hσ fun _ _ h => h
     exact ⟨hz.nonneg, fun _ hα => hz.bound hsq hα⟩
 
-/-- **End-to-end clamped integer sum with Discrete Laplace noise:** chains `intClampTransformation`,
-`clampedIntSumTransformation`, and `discreteLaplaceMeasurement`, achieving pure DP with
-`privacyMap d := (d * (b - a).toNat : ℝ) / t` under `hammingMetric ι ℤ`. -/
+/-- **End-to-end clamped integer sum with Discrete Laplace noise:** chains `clampTransformation`
+(`Combinators.lean`), `clampedIntSumTransformation`, and `discreteLaplaceMeasurement`, achieving
+pure DP with `privacyMap d := (d * (b - a).toNat : ℝ) / t` under `hammingMetric ι ℤ`. -/
 @[expose] noncomputable def clampedIntSumLaplaceMeasurement (ι : Type u₁) [Fintype ι]
     (a b : ℤ) (hab : a ≤ b) (t : ℝ) (ht : 0 < t) :
     Measurement (β := ℤ) Set.univ (hammingMetric ι ℤ) pureDPMeasure.toPrivacyMeasure :=
   (discreteLaplaceMeasurement t ht).compTransformation
-    ((clampedIntSumTransformation ι a b).comp (intClampTransformation ι a b hab))
+    ((clampedIntSumTransformation ι a b).comp (clampTransformation ι a b hab))
 
 /-- **Finite-sample accuracy tail bound for `clampedIntSumLaplaceMeasurement`:** for any threshold
 `r : ℝ` (including `r < 0`), the absolute error from the true clamped sum exceeds `r` with
@@ -1269,73 +1241,12 @@ theorem clampedIntSumLaplaceMeasurement_accuracy {ι : Type u₁} [Fintype ι]
     have hexp : 1 ≤ Real.exp (-r / t) := Real.one_le_exp (div_nonneg (neg_nonneg.mpr hr) ht.le)
     linarith
 
-/-- **End-to-end clamped integer sum with Discrete Gaussian noise:** chains
-`intClampTransformation`, `clampedIntSumTransformation`, and `discreteGaussianMeasurement`,
-achieving `zcdpMeasure` with `privacyMap d := ((d * (b - a).toNat : ℕ) : ℝ) ^ 2 / (2 * σ ^ 2)`
-under `hammingMetric ι ℤ`. -/
-@[expose] noncomputable def clampedIntSumGaussianMeasurement (ι : Type u₁) [Fintype ι]
-    (a b : ℤ) (hab : a ≤ b) (σ : ℝ) (hσ : 0 < σ) :
-    Measurement (β := ℤ) Set.univ (hammingMetric ι ℤ) zcdpMeasure.toPrivacyMeasure :=
-  (discreteGaussianMeasurement σ hσ).compTransformation
-    ((clampedIntSumTransformation ι a b).comp (intClampTransformation ι a b hab))
-
-/-- **Finite-sample sub-Gaussian accuracy tail bound for `clampedIntSumGaussianMeasurement`:** for
-`r ≥ 0`, the absolute error from the true clamped sum is at least `r` with probability at most
-`2 * exp (-r ^ 2 / (2 * σ ^ 2))`. -/
-theorem clampedIntSumGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι]
-    (a b : ℤ) (hab : a ≤ b) {σ : ℝ} (hσ : 0 < σ) (x : ι → ℤ) {r : ℝ} (hr : 0 ≤ r) :
-    ((clampedIntSumGaussianMeasurement ι a b hab σ hσ).eval x).toOuterMeasure
-        {y : ℤ | r ≤ |((y - ∑ i, max a (min b (x i)) : ℤ) : ℝ)|} ≤
-      ENNReal.ofReal (2 * Real.exp (-r ^ 2 / (2 * σ ^ 2))) :=
-  addNoise_discreteGaussian_toOuterMeasure_abs_sub_le _root_.id hσ hr _
-
-/-- **End-to-end add/remove histogram integer sum with Discrete Laplace noise:** chains
-`histogramIntSumTransformation` with `discreteLaplaceMeasurement`, achieving pure DP with
-`privacyMap d := (d * max a.natAbs b.natAbs : ℝ) / t` under `symmetricDistanceMetric X`. -/
-@[expose] noncomputable def histogramIntSumLaplaceMeasurement (X : Type u₁) [Fintype X]
-    (a b : ℤ) (f : X → ℤ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) (t : ℝ) (ht : 0 < t) :
-    Measurement (β := ℤ) Set.univ (symmetricDistanceMetric X) pureDPMeasure.toPrivacyMeasure :=
-  (discreteLaplaceMeasurement t ht).compTransformation
-    (histogramIntSumTransformation X a b f hf)
-
-/-- **End-to-end add/remove histogram integer sum with Discrete Gaussian noise:** chains
-`histogramIntSumTransformation` with `discreteGaussianMeasurement`, achieving `zcdpMeasure` with
-`privacyMap d := ((d * max a.natAbs b.natAbs : ℕ) : ℝ) ^ 2 / (2 * σ ^ 2)` under
-`symmetricDistanceMetric X`. -/
-@[expose] noncomputable def histogramIntSumGaussianMeasurement (X : Type u₁) [Fintype X]
-    (a b : ℤ) (f : X → ℤ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) (σ : ℝ) (hσ : 0 < σ) :
-    Measurement (β := ℤ) Set.univ (symmetricDistanceMetric X) zcdpMeasure.toPrivacyMeasure :=
-  (discreteGaussianMeasurement σ hσ).compTransformation
-    (histogramIntSumTransformation X a b f hf)
-
-/-- **End-to-end clamped real empirical mean with stochastic rounding and Discrete Gaussian noise:**
-chains `clampTransformation` (`Combinators.lean`), `clampedRealSumTransformation`,
-`stochasticRoundTransformation` (via `Measurement.compRandTransformation`),
-`discreteGaussianMeasurement`, and deterministic division by `|ι|` (`Measurement.postProcess`),
-achieving `zcdpMeasure` with `privacyMap d := (⌈(d : ℝ) * (b - a)⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)`. -/
-@[expose] noncomputable def clampedRealMeanGaussianMeasurement (ι : Type u₁) [Fintype ι]
-    (a b : ℝ) (hab : a ≤ b) (σ : ℝ) (hσ : 0 < σ) :
-    Measurement (β := ℝ) Set.univ (hammingMetric ι ℝ) zcdpMeasure.toPrivacyMeasure :=
-  (((discreteGaussianMeasurement σ hσ).compRandTransformation stochasticRoundTransformation
-      fun _ => (zero_add _).le).compTransformation
-    ((clampedRealSumTransformation ι a b hab).comp (clampTransformation ι a b hab))).postProcess
-    fun z : ℤ => (z : ℝ) / Fintype.card ι
-
-/-- **Finite-sample accuracy tail bound for `clampedRealMeanGaussianMeasurement`:** for any
-error tolerance `r` satisfying `1 ≤ |ι| * r`, the noisy mean deviates from the true clamped mean by
-at least `r` with probability at most `2 * exp (-(|ι| * r - 1) ^ 2 / (2 * σ ^ 2))`. -/
-theorem clampedRealMeanGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι] [Nonempty ι]
-    (a b : ℝ) (hab : a ≤ b) {σ : ℝ} (hσ : 0 < σ) (x : ι → ℝ) {r : ℝ}
-    (hr : 1 ≤ (Fintype.card ι : ℝ) * r) :
-    ((clampedRealMeanGaussianMeasurement ι a b hab σ hσ).eval x).toOuterMeasure
-        {y : ℝ | r ≤ |y - (Fintype.card ι : ℝ)⁻¹ * ∑ i, max a (min b (x i))|} ≤
-      ENNReal.ofReal (2 * Real.exp (-((Fintype.card ι : ℝ) * r - 1) ^ 2 / (2 * σ ^ 2))) := by
-  set S : ℝ := ∑ i, max a (min b (x i))
-  set n : ℝ := (Fintype.card ι : ℝ)
-  have hn : 0 < n := Nat.cast_pos.mpr Fintype.card_pos
+private theorem roundedScaledGaussian_accuracy {σ : ℝ} (hσ : 0 < σ) {n : ℝ} (hn : 0 < n)
+    (S : ℝ) {r : ℝ} (hr : 1 ≤ n * r) :
+    (((stochasticRound S).bind fun z => addNoise _root_.id (discreteGaussian σ hσ 0) z).map
+        fun y : ℤ => (y : ℝ) / n).toOuterMeasure {y : ℝ | r ≤ |y - n⁻¹ * S|} ≤
+      ENNReal.ofReal (2 * Real.exp (-(n * r - 1) ^ 2 / (2 * σ ^ 2))) := by
   have hr' : 0 ≤ n * r - 1 := sub_nonneg.mpr hr
-  change (((stochasticRound S).bind fun z => addNoise _root_.id (discreteGaussian σ hσ 0) z).map
-      fun y : ℤ => (y : ℝ) / n).toOuterMeasure {y : ℝ | r ≤ |y - n⁻¹ * S|} ≤ _
   rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_bind_apply]
   refine Probability.PMF.tsum_mul_le_of_support (stochasticRound S) fun z hz => ?_
   have hround : |(z : ℝ) - S| < 1 := abs_sub_lt_one_of_mem_support_stochasticRound S hz
@@ -1354,42 +1265,77 @@ theorem clampedRealMeanGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι
   exact ((addNoise _root_.id (discreteGaussian σ hσ 0) z).toOuterMeasure.mono hsub).trans
     (addNoise_discreteGaussian_toOuterMeasure_abs_sub_le _root_.id hσ hr' z)
 
-/-- **End-to-end clamped empirical variance with stochastic rounding and Discrete Gaussian noise:**
-chains `clampTransformation` (`Combinators.lean`), `boundedVarianceTransformation`,
-`stochasticRoundTransformation`, and `discreteGaussianMeasurement`, achieving `zcdpMeasure` with
-`privacyMap d := (⌈(d : ℝ) * (b - a) ^ 2 / Fintype.card ι⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)`. -/
+/-- **End-to-end clamped real empirical mean with stochastic rounding and Discrete Gaussian noise:**
+chains `clampTransformation` (`Combinators.lean`), `clampedRealSumTransformation`,
+`stochasticRoundTransformation` (via `Measurement.compRandTransformation`),
+`discreteGaussianMeasurement`, and deterministic division by `|ι|` (`Measurement.postProcess`,
+guarded by `[Nonempty ι]`), achieving `zcdpMeasure` with
+`privacyMap d := (⌈(d : ℝ) * (b - a)⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)`. -/
+@[expose, nolint unusedArguments] noncomputable def clampedRealMeanGaussianMeasurement
+    (ι : Type u₁) [Fintype ι] [Nonempty ι] (a b : ℝ) (hab : a ≤ b) (σ : ℝ) (hσ : 0 < σ) :
+    Measurement (β := ℝ) Set.univ (hammingMetric ι ℝ) zcdpMeasure.toPrivacyMeasure :=
+  (((discreteGaussianMeasurement σ hσ).compRandTransformation stochasticRoundTransformation
+      fun _ => (zero_add _).le).compTransformation
+    ((clampedRealSumTransformation ι a b hab).comp (clampTransformation ι a b hab))).postProcess
+    fun z : ℤ => (z : ℝ) / Fintype.card ι
+
+/-- **Finite-sample accuracy tail bound for `clampedRealMeanGaussianMeasurement`:** for any
+error tolerance `r` satisfying `1 ≤ |ι| * r`, the noisy mean deviates from the true clamped mean by
+at least `r` with probability at most `2 * exp (-(|ι| * r - 1) ^ 2 / (2 * σ ^ 2))`. -/
+theorem clampedRealMeanGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι] [Nonempty ι]
+    (a b : ℝ) (hab : a ≤ b) {σ : ℝ} (hσ : 0 < σ) (x : ι → ℝ) {r : ℝ}
+    (hr : 1 ≤ (Fintype.card ι : ℝ) * r) :
+    ((clampedRealMeanGaussianMeasurement ι a b hab σ hσ).eval x).toOuterMeasure
+        {y : ℝ | r ≤ |y - (Fintype.card ι : ℝ)⁻¹ * ∑ i, max a (min b (x i))|} ≤
+      ENNReal.ofReal (2 * Real.exp (-((Fintype.card ι : ℝ) * r - 1) ^ 2 / (2 * σ ^ 2))) :=
+  roundedScaledGaussian_accuracy hσ (Nat.cast_pos.mpr Fintype.card_pos)
+    (∑ i, max a (min b (x i))) hr
+
+/-- **End-to-end clamped empirical variance with scaling, stochastic rounding, and Discrete Gaussian
+noise:** chains `clampTransformation` (`Combinators.lean`), `boundedVarianceTransformation`,
+scaling by `|ι|` (avoiding integer truncation of sub-unit variances),
+`stochasticRoundTransformation`, `discreteGaussianMeasurement`, and deterministic division by `|ι|`
+(`Measurement.postProcess`), achieving `zcdpMeasure` with
+`privacyMap d := (⌈(d : ℝ) * (b - a) ^ 2⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)`. -/
 @[expose] noncomputable def boundedVarianceGaussianMeasurement (ι : Type u₁) [Fintype ι]
     [Nonempty ι] (a b : ℝ) (hab : a ≤ b) (σ : ℝ) (hσ : 0 < σ) :
-    Measurement (β := ℤ) Set.univ (hammingMetric ι ℝ) zcdpMeasure.toPrivacyMeasure :=
-  ((discreteGaussianMeasurement σ hσ).compRandTransformation stochasticRoundTransformation
+    Measurement (β := ℝ) Set.univ (hammingMetric ι ℝ) zcdpMeasure.toPrivacyMeasure :=
+  let scale : Transformation Set.univ Set.univ absDistMetric absDistMetric :=
+    { eval := fun v => (Fintype.card ι : ℝ) * v
+      mapsTo := fun _ _ => Set.mem_univ _
+      stabilityMap := fun d => (Fintype.card ι : ℝ) * d
+      stability := fun _ x y _ _ hxy => by
+        change |(Fintype.card ι : ℝ) * x - (Fintype.card ι : ℝ) * y| ≤ (Fintype.card ι : ℝ) * _
+        rw [← mul_sub, abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
+        exact mul_le_mul_of_nonneg_left hxy (Nat.cast_nonneg _) }
+  ((((discreteGaussianMeasurement σ hσ).compRandTransformation stochasticRoundTransformation
       fun _ => (zero_add _).le).compTransformation
-    ((boundedVarianceTransformation ι a b).comp (clampTransformation ι a b hab))
+    (scale.comp ((boundedVarianceTransformation ι a b).comp
+      (clampTransformation ι a b hab)))).relax
+    (fun d => (⌈(d : ℝ) * (b - a) ^ 2⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)) fun d => by
+      have hcard : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+      change (⌈(Fintype.card ι : ℝ) * ((d : ℝ) * (b - a) ^ 2 / (Fintype.card ι : ℝ))⌉₊ : ℝ) ^ 2 /
+          (2 * σ ^ 2) ≤ (⌈(d : ℝ) * (b - a) ^ 2⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)
+      rw [mul_div_cancel₀ _ hcard]).postProcess fun z : ℤ => (z : ℝ) / Fintype.card ι
 
 /-- **Finite-sample accuracy tail bound for `boundedVarianceGaussianMeasurement`:** for any
-error tolerance `r ≥ 1`, the noisy variance deviates from the true clamped empirical variance by at
-least `r` with probability at most `2 * exp (-(r - 1) ^ 2 / (2 * σ ^ 2))`. -/
+error tolerance `r` satisfying `1 ≤ |ι| * r`, the noisy variance deviates from the true clamped
+empirical variance by at least `r` with probability at most
+`2 * exp (-(|ι| * r - 1) ^ 2 / (2 * σ ^ 2))`. -/
 theorem boundedVarianceGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι] [Nonempty ι]
-    (a b : ℝ) (hab : a ≤ b) {σ : ℝ} (hσ : 0 < σ) (x : ι → ℝ) {r : ℝ} (hr : 1 ≤ r) :
+    (a b : ℝ) (hab : a ≤ b) {σ : ℝ} (hσ : 0 < σ) (x : ι → ℝ) {r : ℝ}
+    (hr : 1 ≤ (Fintype.card ι : ℝ) * r) :
     ((boundedVarianceGaussianMeasurement ι a b hab σ hσ).eval x).toOuterMeasure
-        {y : ℤ | r ≤ |(y : ℝ) -
-          (boundedVarianceTransformation ι a b).eval
-            ((clampTransformation ι a b hab).eval x)|} ≤
-      ENNReal.ofReal (2 * Real.exp (-(r - 1) ^ 2 / (2 * σ ^ 2))) := by
+        {y : ℝ | r ≤ |y - (boundedVarianceTransformation ι a b).eval
+          ((clampTransformation ι a b hab).eval x)|} ≤
+      ENNReal.ofReal (2 * Real.exp (-((Fintype.card ι : ℝ) * r - 1) ^ 2 / (2 * σ ^ 2))) := by
+  have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   set V : ℝ := (boundedVarianceTransformation ι a b).eval ((clampTransformation ι a b hab).eval x)
-  have hr' : 0 ≤ r - 1 := sub_nonneg.mpr hr
-  change ((stochasticRound V).bind fun z =>
-      addNoise _root_.id (discreteGaussian σ hσ 0) z).toOuterMeasure
-      {y : ℤ | r ≤ |(y : ℝ) - V|} ≤ _
-  rw [PMF.toOuterMeasure_bind_apply]
-  refine Probability.PMF.tsum_mul_le_of_support (stochasticRound V) fun z hz => ?_
-  have hround : |(z : ℝ) - V| < 1 := abs_sub_lt_one_of_mem_support_stochasticRound V hz
-  have hsub : {y : ℤ | r ≤ |(y : ℝ) - V|} ⊆ {y : ℤ | r - 1 ≤ |((y - z : ℤ) : ℝ)|} := by
-    intro y hy
-    simp only [Set.mem_ofPred_eq] at hy ⊢
-    have htri : |(y : ℝ) - V| ≤ |(y : ℝ) - (z : ℝ)| + |(z : ℝ) - V| := abs_sub_le _ _ _
-    cast_linarith
-  exact ((addNoise _root_.id (discreteGaussian σ hσ 0) z).toOuterMeasure.mono hsub).trans
-    (addNoise_discreteGaussian_toOuterMeasure_abs_sub_le _root_.id hσ hr' z)
+  have hV : (Fintype.card ι : ℝ)⁻¹ * ((Fintype.card ι : ℝ) * V) = V :=
+    inv_mul_cancel_left₀ hn.ne' V
+  have hacc := roundedScaledGaussian_accuracy hσ hn ((Fintype.card ι : ℝ) * V) hr
+  rw [hV] at hacc
+  exact hacc
 
 end EndToEndMeasurements
 
@@ -1455,7 +1401,7 @@ private example :
       (FallibleTransformation.id _ _ String).comp
         (FallibleTransformation.guard (0 ≤ (1 : ℤ)) "invalid bounds"
           (fun h => FallibleTransformation.ofTransformation String
-            (intClampTransformation (Fin 2) 0 1 h))
+            (clampTransformation (Fin 2) (0 : ℤ) 1 h))
           (fun d => d) (fun _ _ => le_rfl))
     let Tfalse : FallibleTransformation Set.univ Set.univ
         (hammingMetric (Fin 2) ℤ) (hammingMetric (Fin 2) ℤ) String :=
@@ -1582,30 +1528,35 @@ private example :
         norm_num)
     exact not_le_of_gt hlt hS
 
-/-- End-to-end clamped tabular witness: exercises `histogramIntSumLaplaceMeasurement`,
-`histogramIntSumGaussianMeasurement`, and non-vacuous strictly `< 1` finite-sample accuracy tails
-for `clampedIntSumLaplaceMeasurement`, `clampedIntSumGaussianMeasurement`,
-`clampedRealMeanGaussianMeasurement`, and `boundedVarianceGaussianMeasurement` on `Fin 2`. -/
+/-- End-to-end clamped tabular witness: exercises direct `.compTransformation` chaining of
+`histogramIntSumTransformation` and `clampedIntSumTransformation` with Discrete Laplace and
+Discrete Gaussian noise, plus non-vacuous strictly `< 1` finite-sample accuracy tails for
+`clampedIntSumLaplaceMeasurement`, `clampedRealMeanGaussianMeasurement`, and
+`boundedVarianceGaussianMeasurement` on `Fin 2`. -/
 private example :
-    (histogramIntSumLaplaceMeasurement Bool (-1) 2 (fun b => if b then 2 else -1)
-        (fun b => by cases b <;> norm_num) 2 (by norm_num)).privacyMap 1 = 1 ∧
-      (histogramIntSumGaussianMeasurement Bool (-1) 2 (fun b => if b then 2 else -1)
-        (fun b => by cases b <;> norm_num) 2 (by norm_num)).privacyMap 1 = 1 / 2 ∧
+    ((discreteLaplaceMeasurement 2 (by norm_num)).compTransformation
+        (histogramIntSumTransformation Bool (-1) 2 (fun b => if b then 2 else -1)
+          (fun b => by cases b <;> norm_num))).privacyMap 1 = 1 ∧
+      ((discreteGaussianMeasurement 2 (by norm_num)).compTransformation
+        (histogramIntSumTransformation Bool (-1) 2 (fun b => if b then 2 else -1)
+          (fun b => by cases b <;> norm_num))).privacyMap 1 = 1 / 2 ∧
+      ((discreteGaussianMeasurement 2 (by norm_num)).compTransformation
+        ((clampedIntSumTransformation (Fin 2) 0 1).comp
+          (clampTransformation (Fin 2) (0 : ℤ) 1 (by norm_num)))).privacyMap 1 = 1 / 8 ∧
+      (boundedVarianceGaussianMeasurement (Fin 2) 0 1 (by norm_num) 1 (by norm_num)).privacyMap 1 =
+        1 / 2 ∧
       ((clampedIntSumLaplaceMeasurement (Fin 2) 0 1 (by norm_num) 1 (by norm_num)).eval
           (fun _ => 0)).toOuterMeasure
           {y : ℤ | 2 < |((y - ∑ i : Fin 2, max 0 (min 1 (0 : ℤ)) : ℤ) : ℝ)|} < 1 ∧
-      ((clampedIntSumGaussianMeasurement (Fin 2) 0 1 (by norm_num) 1 (by norm_num)).eval
-          (fun _ => 0)).toOuterMeasure
-          {y : ℤ | 2 ≤ |((y - ∑ i : Fin 2, max 0 (min 1 (0 : ℤ)) : ℤ) : ℝ)|} < 1 ∧
       ((clampedRealMeanGaussianMeasurement (Fin 2) 0 1 (by norm_num) 1 (by norm_num)).eval
           (fun _ => 0)).toOuterMeasure
           {y : ℝ | (3 : ℝ) / 2 ≤ |y - (Fintype.card (Fin 2) : ℝ)⁻¹ *
             ∑ i : Fin 2, max 0 (min 1 (0 : ℝ))|} < 1 ∧
       ((boundedVarianceGaussianMeasurement (Fin 2) 0 2 (by norm_num) 1 (by norm_num)).eval
           (fun _ => 0)).toOuterMeasure
-          {y : ℤ | 3 ≤ |(y : ℝ) -
+          {y : ℝ | (3 : ℝ) / 2 ≤ |y -
             (boundedVarianceTransformation (Fin 2) 0 2).eval
-              ((clampTransformation (Fin 2) 0 2 (by norm_num)).eval (fun _ => 0))|} < 1 := by
+              ((clampTransformation (Fin 2) (0 : ℝ) 2 (by norm_num)).eval (fun _ => 0))|} < 1 := by
   have hexp : 2 * Real.exp (-2) < 1 := by
     have h2 : (2 : ℝ) < Real.exp 1 := by linarith [Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)]
     have h4 : (4 : ℝ) < Real.exp 2 := by
@@ -1615,10 +1566,24 @@ private example :
     have hpos : 0 < Real.exp 2 := Real.exp_pos 2
     rw [← div_eq_mul_inv, div_lt_one hpos]
     linarith
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  have h1le : (1 : ℝ) ≤ (Fintype.card (Fin 2) : ℝ) * (3 / 2) := by
+    simp only [Fintype.card_fin]
+    norm_num
+  have hneg2 : -((Fintype.card (Fin 2) : ℝ) * (3 / 2) - 1) ^ 2 / (2 * 1 ^ 2) = -2 := by
+    simp only [Fintype.card_fin]
+    norm_num
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change ((1 * max (-1 : ℤ).natAbs (2 : ℤ).natAbs : ℕ) : ℝ) / 2 = 1
     norm_num
   · change ((1 * max (-1 : ℤ).natAbs (2 : ℤ).natAbs : ℕ) : ℝ) ^ 2 / (2 * 2 ^ 2) = 1 / 2
+    norm_num
+  · change ((1 * (1 - 0 : ℤ).toNat : ℕ) : ℝ) ^ 2 / (2 * 2 ^ 2) = 1 / 8
+    norm_num
+  · change (⌈((1 : ℕ) : ℝ) * (1 - 0) ^ 2⌉₊ : ℝ) ^ 2 / (2 * 1 ^ 2) = 1 / 2
+    have hceil : ⌈((1 : ℕ) : ℝ) * (1 - 0) ^ 2⌉₊ = 1 := by
+      rw [Nat.ceil_eq_iff (by norm_num)]
+      norm_num
+    rw [hceil]
     norm_num
   · refine (clampedIntSumLaplaceMeasurement_accuracy 0 1 (by norm_num) (by norm_num) _ 2).trans_lt
       ?_
@@ -1626,27 +1591,13 @@ private example :
     exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by
       have hdiv : -(2 : ℝ) / 1 = -2 := by norm_num
       rwa [hdiv])
-  · refine (clampedIntSumGaussianMeasurement_accuracy 0 1 (by norm_num) (by norm_num) _
-      (by norm_num : (0 : ℝ) ≤ 2)).trans_lt ?_
-    rw [← ENNReal.ofReal_one]
-    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by
-      have : -(2 : ℝ) ^ 2 / (2 * 1 ^ 2) = -2 := by norm_num
-      rwa [this])
   · refine (clampedRealMeanGaussianMeasurement_accuracy 0 1 (by norm_num) (by norm_num) _
-      (by
-        simp only [Fintype.card_fin]
-        norm_num)).trans_lt ?_
+      h1le).trans_lt ?_
     rw [← ENNReal.ofReal_one]
-    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by
-      have : -((Fintype.card (Fin 2) : ℝ) * (3 / 2) - 1) ^ 2 / (2 * 1 ^ 2) = -2 := by
-        simp only [Fintype.card_fin]
-        norm_num
-      rwa [this])
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by rwa [hneg2])
   · refine (boundedVarianceGaussianMeasurement_accuracy 0 2 (by norm_num) (by norm_num) _
-      (by norm_num : (1 : ℝ) ≤ 3)).trans_lt ?_
+      h1le).trans_lt ?_
     rw [← ENNReal.ofReal_one]
-    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by
-      have : -((3 : ℝ) - 1) ^ 2 / (2 * 1 ^ 2) = -2 := by norm_num
-      rwa [this])
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by rwa [hneg2])
 
 end Cslib.Privacy
