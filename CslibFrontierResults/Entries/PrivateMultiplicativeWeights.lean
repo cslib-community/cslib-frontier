@@ -40,16 +40,18 @@ register_result "vadhan2016-pmw" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check (not \
-    human review) by tholop-source-21343-r3 on 2026-12-24 at commit \
-    a34e504e838e3bfeee65ceb466257035252069c5 (delta over full audit tholop-source-21343 at \
-    b4a99606ab5c5f5c8c93cb99b9ebca68ab44d247) on PR #21343 \
+    human review) by tholop-source-21343-r4 on 2026-12-29 at commit \
+    3fc3c210bdc8cfe1f3291c156af2a2c46a7964c9 (delta over full audit tholop-source-21343 at \
+    b4a99606ab5c5f5c8c93cb99b9ebca68ab44d247 and Round-3 delta tholop-source-21343-r3 at \
+    a34e504e838e3bfeee65ceb466257035252069c5) on PR #21343 \
     (https://github.com/cslib-community/cslib-frontier/pull/21343; see PR body and reply comments) \
     against Vadhan2016 (August 9, 2016 tutorial manuscript PDF, SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692; §4.2 Theorem 4.3 and \
     Claim 4.4, printed pp. 29–32 / PDF pp. 30–33). Verified all 6 points of policy/statements.md, \
-    all opened definitions (including Probability.PMF.expect and expect_empiricalDist), all 7 \
-    primary theorems and 6 corollaries (including dropping redundant [Nonempty ι] from \
-    differentiallyPrivate_pmwTuned and differentiallyPrivate_pmwQueryFamily), all 5 disclosed \
+    all opened definitions (including Probability.PMF.expect, expect_empiricalDist, and shared \
+    Cslib.Privacy.queryAvg in Hamming.lean), all 7 primary theorems and 6 corollaries (including \
+    dropping redundant [Nonempty ι] from differentiallyPrivate_pmwMechanism, \
+    differentiallyPrivate_pmwTuned, and differentiallyPrivate_pmwQueryFamily), all 5 disclosed \
     deviations, Hardt–Rothblum (FOCS 2010, proceedings PDF not inspected directly) credited in \
     prose only and excluded from sources, all 3 non-vacuous witnesses in \
     CslibFrontierTests/Privacy/DifferentialPrivacy.lean \
