@@ -53,6 +53,7 @@ register_result "pld-dominating-pairs-discretization" where
     Cslib.Privacy.IsDominatingPair.differentiallyPrivate,
     Cslib.Privacy.IsDominatingPair.prod,
     Cslib.Privacy.differentiallyPrivate_adaptiveComposition_of_dominating_homog,
+    Cslib.Privacy.pldDelta_pldConvRange_floorGrid_le,
     Cslib.Privacy.pldDelta_pldConvRange_le_ceilGrid,
     Cslib.Privacy.pldDelta_pldPow_ceilGrid_le_shift,
     Cslib.Privacy.pldDelta_shift_le_pldPow_floorGrid
