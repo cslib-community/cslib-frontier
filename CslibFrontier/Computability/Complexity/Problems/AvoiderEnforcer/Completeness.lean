@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Complexity.Problems.AvoiderEnforcer.Hardness.
 import CslibFrontier.Computability.Complexity.Problems.AvoiderEnforcer.Membership
 import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Source
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Tactic.PolyTime
 
