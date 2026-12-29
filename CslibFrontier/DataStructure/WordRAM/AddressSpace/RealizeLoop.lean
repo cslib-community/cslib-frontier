@@ -16,7 +16,6 @@ import CslibFrontier.Computability.WordRAM.AddressSpace.LiftReadOnly
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.BoundedExec
 import CslibFrontier.Computability.WordRAM.RegisterCopy
-import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.Wire
 
@@ -51,8 +50,6 @@ the index). All definitions and results are original library infrastructure.
 
 ## Main results
 
-* `Cslib.DataStructure.WordRAM.AddressSpace.Store.whileFuel_of_not`: immediate exit when the guard
-  is false.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Store.whileFuel_storeTriple`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.whileFuel_peak_le`: paired `whileSafe` and
   `StoreTriple` rule (with decreasing rank and cost potential) and peak-frontier bound.
@@ -63,9 +60,19 @@ the index). All definitions and results are original library infrastructure.
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.forRangeFold_storeTriple`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.forRangeFold_peak_le`: per-step and uniform-cost
   paired `StoreTriple` rules and peak-frontier bound for `forRangeFold`.
+* `Cslib.DataStructure.WordRAM.AddressSpace.Store.forRangeFoldWork_le_sum`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.Store.forRangeFoldWork_le`: per-step and uniform upper
+  bounds on `forRangeFoldWork` for callers of `Realizes.forRangeFold`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Store.Realizes.forRangeFold`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.Realizes.forRangeFold₀`: general-work and
   zero-work exact-basis realizations of `forRangeFold`.
+
+## Implementation notes
+
+Thin base-case and unfolding lemmas:
+`Cslib.DataStructure.WordRAM.AddressSpace.Store.whileFuel_of_not` (immediate exit when the guard is
+false) and `Cslib.DataStructure.WordRAM.AddressSpace.Store.forRangeFoldWork_zero` (zero work for an
+empty range).
 -/
 
 public section
@@ -740,6 +747,84 @@ theorem forRangeFold_peak_le {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSi
     rw [hr', hs'] at hinv'
     exact ⟨hg, hinv'⟩
   exact Nat.max_le.mpr ⟨hwf, (clientState_frontier_le_peak _ s₀ t).trans hwf⟩
+
+/-- An empty `forRangeFold` accumulates zero non-store work. -/
+theorem forRangeFoldWork_zero {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
+    {Env Acc : Type} (body : (Env × ℕ) × Acc → Prog σ Acc)
+    (bodyWork : (Env × ℕ) × Acc → AddressSpaceStore ι → ℕ)
+    (env : Env) (init : Acc) (s : AddressSpaceStore ι) :
+    forRangeFoldWork body bodyWork env 0 init s = 0 := by
+  rfl
+
+/-- Per-step upper bound on `forRangeFoldWork` from an indexed invariant preserved along the
+width-`0` run. -/
+theorem forRangeFoldWork_le_sum {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
+    {Env Acc : Type} {body : (Env × ℕ) × Acc → Prog σ Acc}
+    {bodyWork : (Env × ℕ) × Acc → AddressSpaceStore ι → ℕ}
+    {env : Env} {n : ℕ} {init : Acc} {s₀ : AddressSpaceStore ι}
+    (stepWork : ℕ → ℕ) (inv : ℕ → Acc → AddressSpaceStore ι → Prop)
+    (h₀ : inv 0 init s₀)
+    (hstep : ∀ k < n, ∀ acc s, inv k acc s →
+      bodyWork ((env, k), acc) s ≤ stepWork k ∧
+        inv (k + 1)
+          ((spec σ 0).clientResult s (body ((env, k), acc)))
+          ((spec σ 0).clientState s (body ((env, k), acc)))) :
+    forRangeFoldWork body bodyWork env n init s₀ ≤
+      ∑ k ∈ Finset.range n, (stepWork k + 1) := by
+  suffices haux : ∀ (m i : ℕ) (acc : Acc) (s : AddressSpaceStore ι),
+      inv i acc s →
+      whileWork forRangeFoldGuard (forRangeFoldStep body)
+        (fun ((e, _), (k, a)) t => bodyWork ((e, k), a) t) (env, n) m (i, acc) s ≤
+        ∑ k ∈ Finset.range m, (stepWork (i + k) + 1) by
+    dsimp only [forRangeFoldWork]
+    exact (haux n 0 init s₀ h₀).trans_eq
+      (Finset.sum_congr rfl fun k _ => by rw [Nat.zero_add])
+  intro m
+  induction m with
+  | zero =>
+    intro _ _ _ _
+    exact Nat.zero_le _
+  | succ m ih =>
+    intro i acc s hinv
+    dsimp only [whileWork, forRangeFoldGuard]
+    by_cases hg : i < n
+    · rw [ite_eq_left hg, Finset.sum_range_succ', Nat.add_zero i]
+      obtain ⟨hw, hinv'⟩ := hstep i hg acc s hinv
+      have hres : (spec σ 0).clientResult s (forRangeFoldStep body ((env, n), (i, acc))) =
+          (i + 1, (spec σ 0).clientResult s (body ((env, i), acc))) := by
+        dsimp only [forRangeFoldStep]
+        rw [PFunctor.FreeM.bind_eq_bind, StateTransitionSpec.clientResult_bind]
+        rfl
+      have hst : (spec σ 0).clientState s (forRangeFoldStep body ((env, n), (i, acc))) =
+          (spec σ 0).clientState s (body ((env, i), acc)) := by
+        dsimp only [forRangeFoldStep]
+        rw [PFunctor.FreeM.bind_eq_bind, StateTransitionSpec.clientState_bind]
+        rfl
+      rw [hres, hst]
+      have hrec := ih (i + 1) _ _ hinv'
+      have hsum : ∑ k ∈ Finset.range m, (stepWork (i + 1 + k) + 1) =
+          ∑ k ∈ Finset.range m, (stepWork (i + (k + 1)) + 1) :=
+        Finset.sum_congr rfl fun k _ => congrArg (fun j => stepWork j + 1) (by omega)
+      exact (Nat.add_le_add_right (Nat.add_le_add hw (hrec.trans_eq hsum)) 1).trans_eq (by omega)
+    · rw [ite_eq_right hg]
+      exact Nat.zero_le _
+
+/-- Uniform upper bound on `forRangeFoldWork` from an indexed invariant preserved along the
+width-`0` run. -/
+theorem forRangeFoldWork_le {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
+    {Env Acc : Type} {body : (Env × ℕ) × Acc → Prog σ Acc}
+    {bodyWork : (Env × ℕ) × Acc → AddressSpaceStore ι → ℕ}
+    {env : Env} {c n : ℕ} {init : Acc} {s₀ : AddressSpaceStore ι}
+    (inv : ℕ → Acc → AddressSpaceStore ι → Prop)
+    (h₀ : inv 0 init s₀)
+    (hstep : ∀ k < n, ∀ acc s, inv k acc s →
+      bodyWork ((env, k), acc) s ≤ c ∧
+        inv (k + 1)
+          ((spec σ 0).clientResult s (body ((env, k), acc)))
+          ((spec σ 0).clientState s (body ((env, k), acc)))) :
+    forRangeFoldWork body bodyWork env n init s₀ ≤ (c + 1) * n := by
+  have h := forRangeFoldWork_le_sum (fun _ => c) inv h₀ hstep
+  simpa only [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_comm] using h
 
 private theorem forRangeFoldStep_whileSafe {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
     {Env Acc : Type} {body : (Env × ℕ) × Acc → Prog σ Acc}

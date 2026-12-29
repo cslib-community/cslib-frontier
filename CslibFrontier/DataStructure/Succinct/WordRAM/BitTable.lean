@@ -17,7 +17,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.RealizeStore
-import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Read-Only Multi-Port Bit-Slice Reads and Bitstream Fill Helpers
@@ -62,37 +61,45 @@ infrastructure.
   `Cslib.DataStructure.Succinct.WordRAM.realizes_lowMask`: exact-basis realizations of `2 ^ k - 1`
   for `0 ≤ k ≤ w`, valid at `w = 0`.
 * `Cslib.DataStructure.Succinct.WordRAM.clientResult_readBitSliceRO`,
-  `Cslib.DataStructure.Succinct.WordRAM.clientState_readBitSliceRO`,
-  `Cslib.DataStructure.Succinct.WordRAM.cost_readBitSliceRO`,
   `Cslib.DataStructure.Succinct.WordRAM.peak_readBitSliceRO`,
   `Cslib.DataStructure.Succinct.WordRAM.readBitSliceRO_storeTriple`,
-  `Cslib.DataStructure.Succinct.WordRAM.realizes_readBitSliceRO`: semantics, cost, peak, triple,
-  and zero-work realization of `readBitSliceRO`.
+  `Cslib.DataStructure.Succinct.WordRAM.realizes_readBitSliceRO`: result, peak, triple, and
+  zero-work realization of `readBitSliceRO`.
 * `Cslib.DataStructure.Succinct.WordRAM.div_add_one_lt_packedWords_of_le`,
   `Cslib.DataStructure.Succinct.WordRAM.readBitsROPre_of_packed`,
   `Cslib.DataStructure.Succinct.WordRAM.clientResult_readBitsRO`,
-  `Cslib.DataStructure.Succinct.WordRAM.clientState_readBitsRO`,
-  `Cslib.DataStructure.Succinct.WordRAM.cost_readBitsRO`,
   `Cslib.DataStructure.Succinct.WordRAM.peak_readBitsRO`,
   `Cslib.DataStructure.Succinct.WordRAM.readBitsRO_storeTriple`,
-  `Cslib.DataStructure.Succinct.WordRAM.realizes_readBitsRO`: bounds, semantics, triple, and
+  `Cslib.DataStructure.Succinct.WordRAM.realizes_readBitsRO`: bounds, result, peak, triple, and
   zero-work realization of `readBitsRO`.
 * `Cslib.DataStructure.Succinct.WordRAM.readTableROPre_of_ok`,
   `Cslib.DataStructure.Succinct.WordRAM.clientResult_readTableRO`,
-  `Cslib.DataStructure.Succinct.WordRAM.clientState_readTableRO`,
-  `Cslib.DataStructure.Succinct.WordRAM.cost_readTableRO`,
   `Cslib.DataStructure.Succinct.WordRAM.peak_readTableRO`,
   `Cslib.DataStructure.Succinct.WordRAM.readTableRO_storeTriple`,
-  `Cslib.DataStructure.Succinct.WordRAM.realizes_readTableRO`: bounds, semantics, triple, and
+  `Cslib.DataStructure.Succinct.WordRAM.realizes_readTableRO`: bounds, result, peak, triple, and
   zero-work realization of `readTableRO`.
-* `Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.refl`,
-  `Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.trans`,
+* `Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.trans`,
   `Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.mono`,
   `Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.writeBitsAt`: closure and single-write
   rules for `PreservesBitsOutside`.
 * `Cslib.DataStructure.Succinct.WordRAM.fillBitsProg_framedTriple`,
   `Cslib.DataStructure.Succinct.WordRAM.realizesBounded_fillBits`: framed triple and zero-work
   frontier-bounded realization of `fillBitsProg`.
+
+## Implementation notes
+
+Thin definitional interface lemmas exported for the unexposed read routines and for
+`PreservesBitsOutside`: `Cslib.DataStructure.Succinct.WordRAM.clientState_readBitSliceRO`,
+`Cslib.DataStructure.Succinct.WordRAM.cost_readBitSliceRO`,
+`Cslib.DataStructure.Succinct.WordRAM.clientState_readBitsRO`,
+`Cslib.DataStructure.Succinct.WordRAM.cost_readBitsRO`,
+`Cslib.DataStructure.Succinct.WordRAM.clientState_readTableRO`,
+`Cslib.DataStructure.Succinct.WordRAM.cost_readTableRO`, and
+`Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.refl`.
+
+Because the `realize` tactic skips call matching on `pure`, callers invoking
+`realizesBounded_lowMask` or `realizes_lowMask` through `realize` should wrap `pure (2 ^ k - 1)` in
+a named `def` (or compose the certificate directly).
 -/
 
 public section
@@ -125,26 +132,9 @@ private theorem lowMaskProg_eq (k : ℕ) :
     rfl
   · rw [ite_eq_right hk, Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero hk)]
 
-private theorem prod_pred_lt_two_pow (w : ℕ) : (w - 1) * w < 2 ^ w := by
-  induction w with
-  | zero => decide
-  | succ n ih =>
-    rcases n with _ | _ | _ | _ | n
-    · decide
-    · decide
-    · decide
-    · decide
-    · change (n + 3) * (n + 4) < 2 ^ (n + 4) at ih
-      change (n + 4) * (n + 5) < 2 ^ (n + 5)
-      rw [Nat.pow_succ]
-      have h1 : (n + 4) * (n + 5) ≤ (n + 4) * (2 * (n + 3)) :=
-        Nat.mul_le_mul_left (n + 4) (by omega)
-      have h2 : (n + 4) * (2 * (n + 3)) = 2 * ((n + 3) * (n + 4)) := by
-        ac_rfl
-      omega
-
 /-- Exact-basis realization of `2 ^ k - 1` for every `0 ≤ k ≤ w` (including `k = 0`, `k = w`, and
-`w = 0`), avoiding both `0 - 1` underflow and `1 <<< w` overflow. -/
+`w = 0`), avoiding both `0 - 1` underflow and `1 <<< w` overflow. Because `realize` skips call
+matching on `pure`, wrap `pure (2 ^ k - 1)` in a named `def` when invoking it via `realize`. -/
 theorem realizesBounded_lowMask :
     RealizesBounded .exact (fun k : ℕ => (pure (2 ^ k - 1) : Memory.Prog ℕ))
       WordEncoding.encode WordEncoding.encode
@@ -165,7 +155,8 @@ theorem realizesBounded_lowMask :
            (Nat.pow_le_pow_right (by decide) h))
   exact hprog.congr lowMaskProg_eq
 
-/-- Port-free `Store.Realizes` counterpart of `realizesBounded_lowMask`. -/
+/-- Port-free `Store.Realizes` counterpart of `realizesBounded_lowMask`; wrap `pure (2 ^ k - 1)` in
+a named `def` when invoking it via `realize`. -/
 theorem realizes_lowMask {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     Store.Realizes σ .exact (fun k : ℕ => (pure (2 ^ k - 1) : Store.Prog σ ℕ))
       WordEncoding.encode WordEncoding.encode
@@ -266,33 +257,22 @@ theorem readBitSliceRO_storeTriple {ι : Type u} [DecidableEq ι] {σ : AddressS
   exact StoreTriple.pure ⟨clientResult_readBitSliceRO (σ := σ) w t a s, rfl⟩
 
 private def lowMaskStoreProg {ι : Type u} {σ : AddressSpaceSig ι} (k : ℕ) : Store.Prog σ ℕ :=
-  if k = 0 then pure 0
-  else pure ((1 <<< (k - 1)) + ((1 <<< (k - 1)) - 1))
-
-private theorem lowMaskStoreProg_eq {ι : Type u} {σ : AddressSpaceSig ι} (k : ℕ) :
-    (lowMaskStoreProg (σ := σ) k) = pure (2 ^ k - 1) := by
-  dsimp only [lowMaskStoreProg]
-  by_cases hk : k = 0
-  · subst hk
-    rfl
-  · rw [ite_eq_right hk, Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero hk)]
+  pure (2 ^ k - 1)
 
 @[simp] private theorem clientResult_lowMaskStoreProg {ι : Type u} [DecidableEq ι]
     {σ : AddressSpaceSig ι} (s : AddressSpaceStore ι) (k : ℕ) :
-    (Store.spec σ 0).clientResult s (lowMaskStoreProg k) = 2 ^ k - 1 := by
-  rw [lowMaskStoreProg_eq]
+    (Store.spec σ 0).clientResult s (lowMaskStoreProg k) = 2 ^ k - 1 :=
   rfl
 
 @[simp] private theorem clientState_lowMaskStoreProg {ι : Type u} [DecidableEq ι]
     {σ : AddressSpaceSig ι} (s : AddressSpaceStore ι) (k : ℕ) :
-    (Store.spec σ 0).clientState s (lowMaskStoreProg k) = s := by
-  rw [lowMaskStoreProg_eq]
+    (Store.spec σ 0).clientState s (lowMaskStoreProg k) = s :=
   rfl
 
 private theorem realizes_lowMaskStore {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     Store.Realizes σ .exact (lowMaskStoreProg (σ := σ)) WordEncoding.encode WordEncoding.encode
       (fun w k _ => k ≤ w) (fun _ _ => 0) :=
-  realizes_lowMask.congr fun k => (lowMaskStoreProg_eq (σ := σ) k).symm
+  realizes_lowMask
 
 private def readBitSliceROAux {ι : Type u} {σ : AddressSpaceSig ι} (t : ι) (a : BitSliceArgs) :
     Store.Prog σ ℕ := do
@@ -308,11 +288,6 @@ private def readBitSliceROAux {ι : Type u} {σ : AddressSpaceSig ι} (t : ι) (
   let lo ← pure ((w0 >>> a.bOff) &&& m0)
   let hi ← pure (w1 &&& m1)
   pure (lo ^^^ (hi <<< k0))
-
-private theorem readBitSliceROAux_eq {ι : Type u} {σ : AddressSpaceSig ι} (t : ι)
-    (a : BitSliceArgs) : readBitSliceROAux (σ := σ) t a = readBitSliceRO t a := by
-  dsimp only [readBitSliceROAux, readBitSliceRO]
-  simp only [lowMaskStoreProg_eq]
 
 /-- Zero-work exact-basis realization of `readBitSliceRO` on any port `t`. -/
 theorem realizes_readBitSliceRO {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} (t : ι) :
@@ -367,7 +342,7 @@ theorem realizes_readBitSliceRO {ι : Type u} [DecidableEq ι] {σ : AddressSpac
        first
          | exact hsh
          | exact Nat.xor_lt_two_pow hlo hsh)
-  exact haux.congr (readBitSliceROAux_eq t)
+  exact haux.congr fun _ => rfl
 
 /-! ## Read-only bitstream read -/
 
@@ -545,11 +520,8 @@ theorem realizes_readTableRO {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSi
   all_goals
     obtain ⟨hpos, hkw, hww, hfit⟩ := h
     dsimp only [wordOffset] at hfit
-    have hrk : d.2 % d.1.wordWidth * d.1.entryBits < 2 ^ w := by
-      have hm : d.2 % d.1.wordWidth ≤ w - 1 := by
-        have := Nat.mod_lt d.2 hpos
-        omega
-      exact lt_of_le_of_lt (Nat.mul_le_mul hm (hkw.trans hww)) (prod_pred_lt_two_pow w)
+    have hrk : d.2 % d.1.wordWidth * d.1.entryBits < 2 ^ w :=
+      (mod_mul_lt_two_pow hpos hkw d.2).trans_le (Nat.pow_le_pow_right Nat.two_pos hww)
   all_goals try exact hpos.ne'
   all_goals try
     exact ⟨(Nat.mod_lt _ hpos).le, hkw.trans hww, by
@@ -632,11 +604,14 @@ def fillBitsProg : (BitAccess × ℕ) × ℕ → Memory.Prog Unit
         a.base + packedWords totalBits 1 w ≤ s.frontier
 
 private theorem fillBitsProg_framed {w totalBits val count : ℕ} {a : BitAccess}
-    {s : Memory.State} (hw_eq : a.wordBits = w) (hkw : a.width ≤ w)
+    {s : Memory.State} {bodySafe : ℕ → (BitAccess × ℕ) × ℕ → Memory.State → Prop}
+    (hw_eq : a.wordBits = w) (hkw : a.width ≤ w)
     (hwpos : 0 < count → 0 < a.width) (hbd : a.bitPos + count * a.width ≤ totalBits)
-    (hfit : Fits w totalBits) (hwf : Memory.WellFormed w s)
-    (hfr : a.base + packedWords totalBits 1 w ≤ s.frontier) :
-    forRangeSafe fillBitsBodyProg FillBitsBodyPre w (a, val) count s ∧
+    (hwf : Memory.WellFormed w s)
+    (hfr : a.base + packedWords totalBits 1 w ≤ s.frontier)
+    (hsafe : ∀ k t, 0 < w → a.bitPos + k * a.width < totalBits →
+      a.base + packedWords totalBits 1 w ≤ t.frontier → bodySafe w ((a, val), k) t) :
+    forRangeSafe fillBitsBodyProg bodySafe w (a, val) count s ∧
       Memory.FramedTriple w s (fillBitsProg ((a, val), count)) (4 * count)
         (Set.Ico a.base (a.base + packedWords totalBits 1 w)) fun _ s' =>
         Memory.WellFormed w s' ∧ s'.frontier = s.frontier ∧
@@ -652,19 +627,13 @@ private theorem fillBitsProg_framed {w totalBits val count : ℕ} {a : BitAccess
   refine forRangeProg_framed inv ⟨hwf, rfl, fun _ _ hi => absurd hi (Nat.not_lt_zero _),
     PreservesBitsOutside.refl _ _ _ _ _⟩ ?_ fun _ hi _ => hi
   intro k hk t ⟨hwf_t, hfr_t, hset, hpres⟩ _
-  have hka : a.width ≤ (count - k) * a.width :=
-    Nat.le_mul_of_pos_left a.width (Nat.sub_pos_of_lt hk)
-  have hmul_le : (k + 1) * a.width ≤ count * a.width := by
-    rw [Nat.add_mul, Nat.one_mul]
-    have hmul : k * a.width + (count - k) * a.width = count * a.width := by
-      rw [← Nat.add_mul, Nat.add_sub_of_le hk.le]
-    omega
+  have hmul_le : (k + 1) * a.width ≤ count * a.width := Nat.mul_le_mul_right a.width hk
   have hpos_k : a.bitPos + k * a.width < totalBits := by
     have ha_pos : 0 < a.width := hwpos (Nat.zero_lt_of_lt hk)
     rw [Nat.add_mul, Nat.one_mul] at hmul_le
     omega
   have hfr' : a.base + packedWords totalBits 1 w ≤ t.frontier := hfr_t.symm ▸ hfr
-  refine ⟨⟨totalBits, hw_eq, hw_pos, hkw, hpos_k, hfit, hfr'⟩, ?_⟩
+  refine ⟨hsafe k t hw_pos hpos_k hfr', ?_⟩
   dsimp only [fillBitsBodyProg]
   refine (Memory.FramedTriple.bind_same (c₁ := 0) (c₂ := 4) (Memory.FramedTriple.pure ?_)).mono
     (by omega) fun _ _ h => h
@@ -692,18 +661,20 @@ private theorem fillBitsProg_framed {w totalBits val count : ℕ} {a : BitAccess
     exact hpres1.trans hpres2
 
 /-- Framed triple for `fillBitsProg` at cost `4 * count`, preserving `Memory.WellFormed`, the
-frontier, and every bit slice outside `[a.bitPos, a.bitPos + count * a.width)`. -/
+frontier, and every bit slice outside `[a.bitPos, a.bitPos + count * a.width)`. When `count = 0`,
+`a.width = 0` is permitted; positive `count` requires `0 < a.width`. -/
 theorem fillBitsProg_framedTriple {w totalBits val count : ℕ} {a : BitAccess}
     {s : Memory.State} (hw_eq : a.wordBits = w) (hkw : a.width ≤ w)
     (hwpos : 0 < count → 0 < a.width) (hbd : a.bitPos + count * a.width ≤ totalBits)
-    (hfit : Fits w totalBits) (hval : val < 2 ^ a.width) (hwf : Memory.WellFormed w s)
+    (hval : val < 2 ^ a.width) (hwf : Memory.WellFormed w s)
     (hfr : a.base + packedWords totalBits 1 w ≤ s.frontier) :
     Memory.FramedTriple w s (fillBitsProg ((a, val), count)) (4 * count)
       (Set.Ico a.base (a.base + packedWords totalBits 1 w)) fun _ s' =>
       Memory.WellFormed w s' ∧ s'.frontier = s.frontier ∧
         (∀ i < count, readBitsAt a.base (a.bitPos + i * a.width) a.width w s'.mem = val) ∧
         PreservesBitsOutside a.base w a.bitPos (a.bitPos + count * a.width) s.mem s'.mem :=
-  (fillBitsProg_framed hw_eq hkw hwpos hbd hfit hwf hfr).2.mono le_rfl
+  (fillBitsProg_framed (bodySafe := fun _ _ _ => True) hw_eq hkw hwpos hbd hwf hfr
+    fun _ _ _ _ _ => trivial).2.mono le_rfl
     fun _ _ ⟨hwf', hfr', hset, hpres⟩ => ⟨hwf', hfr', hset hval, hpres⟩
 
 /-- Zero-work frontier-bounded exact-basis realization of `fillBitsProg`. -/
@@ -718,7 +689,8 @@ theorem realizesBounded_fillBits :
   refine ((realizesBounded_forRangeProg realizesBounded_fillBitsBody hquery).congr
     (p' := fillBitsProg) fun ⟨⟨_, _⟩, _⟩ => rfl).consequence_valid ?_
   intro w ⟨⟨a, val⟩, count⟩ s _ hwf _ ⟨totalBits, hw_eq, hkw, hwpos, hbd, hfit, hfr⟩
-  exact (fillBitsProg_framed hw_eq hkw hwpos hbd hfit hwf hfr).1
+  exact (fillBitsProg_framed hw_eq hkw hwpos hbd hwf hfr
+    fun _ _ hw hpos hfr' => ⟨totalBits, hw_eq, hw, hkw, hpos, hfit, hfr'⟩).1
 
 /-- Boundary witness at `w = 1`, `totalBits = 0`, `bitPos = 0`, `width = 0`: `readBitsRO` reads a
 zero-width slice at the endpoint `bitPos = totalBits` from a `.readOnly` port of frontier `2`
