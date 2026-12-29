@@ -33,16 +33,21 @@ register_result "odonnell-bent-functions" where
     Cslib.BitString.isBent_maioranaMcFarland_id,
     Cslib.BitString.isBent_dotProduct_perm_xor,
     Cslib.BitString.IsBent.signVal_bentDual,
+    Cslib.BitString.IsBent.fourierCoeff_signVal_bentDual,
     Cslib.BitString.IsBent.isBent_bentDual,
     Cslib.BitString.IsBent.bentDual_bentDual
   ]
-  scope := "Bent Boolean functions f : (ι → Bool) → Bool over any finite coordinate type ι \
-    (Definition 6.26: |F̂(S)| = 2^(-|ι|/2) for all S, which forces |ι| to be even). Covers \
-    direct-sum closure on ι ⊕ κ (Proposition 6.27), invariance under negation, character twists, \
-    and invertible linear/affine transformations M ∈ GL(ι, 𝔽₂) (Proposition 6.28), the \
-    Maiorana–McFarland and permutation-twisted generalized Maiorana–McFarland families on both \
-    ι ⊕ ι and BitString (n + n) (Proposition 6.29 and Exercise 6.18), and bent duality \
-    bentDual f representing 2^(|ι|/2) F̂ together with involutivity (Exercise 6.17)."
+  scope := "Bent Boolean functions f : (ι → Bool) → Bool over any finite coordinate type ι in the \
+    Cslib.BitString real-Fourier framework (Definition 6.26: |F̂(S)| = 2^(-|ι|/2) for all S, \
+    forcing |ι| to be even). Adds direct-sum closure on ι ⊕ κ (Proposition 6.27), invariance \
+    under negation, character twists, and invertible linear/affine maps M ∈ GL(ι, 𝔽₂) \
+    (Proposition 6.28), IsFourierRegular, and isBent_dotProduct_fstBits_sndBits, alongside \
+    BitString encodings of the Maiorana–McFarland / generalized Maiorana–McFarland families \
+    (Proposition 6.29, Exercise 6.18) and bent duality (Exercise 6.17). Note: \
+    Cslib.BooleanAnalysis.DicksonBent (DicksonSloaneBerlekampAndBent/) separately formalizes bent \
+    functions on (Fin n → ZMod 2) → ZMod 2 via integer Walsh sums under assert_not_exists Real \
+    (including the full iff exists_isBent_iff_even, whose necessity half is even_card here, plus \
+    isBent_bentDual_and_involutive and isBent_and_dual_maioranaMcFarland)."
 
 register_result "odonnell-rothaus-bent-degree-bound" where
   title := "Rothaus's bound: bent functions on n > 2 bits have 𝔽₂-degree at most n / 2"
@@ -56,4 +61,8 @@ register_result "odonnell-rothaus-bent-degree-bound" where
   ]
   scope := "For every bent Boolean function f : (ι → Bool) → Bool on a finite coordinate type ι \
     with 2 < |ι|, totalDegree (fun x => bitVal R (f x)) ≤ |ι| / 2 over every commutative ring R \
-    of characteristic two (including ZMod 2)."
+    of characteristic two (including ZMod 2). Note: Cslib.BooleanAnalysis.DicksonBent \
+    (DicksonSloaneBerlekampAndBent/BentDuality.lean) proves the two-sided bound \
+    2 ≤ boolAlgDeg f ∧ boolAlgDeg f ≤ k (boolAlgDeg_le_of_isBent) in the Real-free \
+    (Fin (2 * k) → ZMod 2) → ZMod 2 encoding; this entry provides the upper-bound half natively \
+    in Cslib.BitString and generalized to any characteristic-two commutative ring R."

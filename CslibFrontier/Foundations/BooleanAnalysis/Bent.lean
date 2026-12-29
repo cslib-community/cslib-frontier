@@ -55,6 +55,24 @@ from O'Donnell §6.3 and §6.6:
   `𝔽₂`-degree at most `n / 2` over every commutative ring of characteristic two
   (`BitString.IsBent.totalDegree_bitVal_le_half`).
 
+## Relation to `DicksonSloaneBerlekampAndBent`
+
+An existing bent-function library under
+`CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/` (namespace
+`Cslib.BooleanAnalysis.DicksonBent`) formalizes bent functions on `(Fin n → ZMod 2) → ZMod 2`
+using integer Walsh sums (`boolWalshSum`, under `assert_not_exists Real`) and algebraic degree
+`boolAlgDeg`, proving `DicksonBent.IsBent`, `exists_isBent_iff_even`, `DicksonBent.bentDual`,
+`isBent_bentDual_and_involutive`, `isBent_and_dual_maioranaMcFarland`, `boolAlgDeg_le_of_isBent`
+(`2 ≤ deg ∧ deg ≤ k`), and `mul_boolAlgDeg_bentDual_le`. The present module works natively in the
+`Cslib.BitString` real-Fourier (`fourierCoeff`, `IsFourierRegular`, `totalDegree (bitVal R ∘ f)`)
+framework over arbitrary finite coordinate types `ι` without introducing a `Fin n → ZMod 2`
+transport layer; it adds Proposition 6.27 direct-sum closure (`IsBent.sum_xor`), Proposition 6.28
+affine and `GL_n(𝔽₂)` invariance (`xor_affine`, `comp_units_mulVec`, `comp_units_mulVec_add`),
+`IsBent.isFourierRegular`, and `isBent_dotProduct_fstBits_sndBits`. On the overlapping statements,
+`IsBent.even_card` is the necessity half of `DicksonBent.exists_isBent_iff_even` and
+`IsBent.totalDegree_bitVal_le_half` is the upper-bound half of `DicksonBent.boolAlgDeg_le_of_isBent`
+(generalized here to every `[CommRing R] [CharP R 2]`).
+
 ## Main definitions
 
 * `Cslib.BitString.IsBent`: predicate for bent Boolean functions.
@@ -69,8 +87,9 @@ from O'Donnell §6.3 and §6.6:
   `Cslib.BitString.IsBent.comp_units_mulVec_add` (Proposition 6.28).
 * `Cslib.BitString.isBent_maioranaMcFarland`, `Cslib.BitString.isBent_maioranaMcFarland_id`,
   `Cslib.BitString.isBent_dotProduct_perm_xor` (Proposition 6.29 and Exercise 6.18).
-* `Cslib.BitString.IsBent.signVal_bentDual`, `Cslib.BitString.IsBent.isBent_bentDual`,
-  `Cslib.BitString.IsBent.bentDual_bentDual` (Exercise 6.17).
+* `Cslib.BitString.IsBent.signVal_bentDual`, `Cslib.BitString.IsBent.fourierCoeff_signVal_bentDual`,
+  `Cslib.BitString.IsBent.isBent_bentDual`, `Cslib.BitString.IsBent.bentDual_bentDual`
+  (Exercise 6.17).
 * `Cslib.BitString.IsBent.totalDegree_bitVal_le_half` (Exercise 6.13, Rothaus's bound).
 
 ## References
@@ -127,7 +146,7 @@ theorem isBent_dotProduct_fstBits_sndBits (n : ℕ) :
     Nat.mul_div_right n zero_lt_two]
 
 /-- Relabelling the coordinates of a bent function by an equivalence preserves bentness. -/
-theorem IsBent.comp_arrowCongr {f : (κ → Bool) → Bool} (hf : IsBent f) (e : ι ≃ κ) :
+private theorem IsBent.comp_arrowCongr {f : (κ → Bool) → Bool} (hf : IsBent f) (e : ι ≃ κ) :
     IsBent (fun x : ι → Bool => f (fun j => x (e.symm j))) := fun S => by
   rw [fourierCoeff_comp_arrowCongr e (fun y => signVal (f y)) S, hf, Fintype.card_congr e]
 
@@ -342,7 +361,7 @@ theorem IsBent.bentDual_bentDual {f : (ι → Bool) → Bool} (hf : IsBent f) :
   rw [hf.fourierCoeff_signVal_bentDual (supportEquiv x), Equiv.symm_apply_apply] at hs
   have h2 : (2 : ℝ) ^ (Fintype.card ι / 2) ≠ 0 := by positivity
   rw [mul_div_cancel₀ _ h2] at hs
-  cases h1 : bentDual (bentDual f) x <;> cases h2 : f x <;>
+  cases h1 : bentDual (bentDual f) x <;> cases hfx : f x <;>
     simp_all [signVal_false, signVal_true] <;> linarith
 
 /-! ### Exercise 6.13: Rothaus's degree bound for bent functions -/

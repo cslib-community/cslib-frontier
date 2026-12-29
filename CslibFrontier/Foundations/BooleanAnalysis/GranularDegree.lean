@@ -33,6 +33,8 @@ Combining this with granularity from Fourier sparsity
 
 ## Main results
 
+* `Cslib.BitString.card_subcube_true_eq_two_pow_mul_sum_fourierCoeff`: subcube accepting-input
+  count expressed via the Fourier coefficients of `bitVal ℝ ∘ f` on `Sᶜ`.
 * `Cslib.BitString.totalDegree_bitVal_le_of_granular`: Exercise 6.12(b), `2⁻ᵏ`-granularity of
   `(bitVal ℝ ∘ f)^` implies `deg_{𝔽₂}(f) ≤ k`.
 * `Cslib.BitString.totalDegree_bitVal_le_log_sparsity`,
