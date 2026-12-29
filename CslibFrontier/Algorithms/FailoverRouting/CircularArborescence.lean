@@ -35,11 +35,16 @@ failed. The number `k` is best possible: `k` failures can cut off the root.
 The proof looks at a packet that never arrives. It hits failed edges forever. Among `k` hits in a
 row two are on the same edge, and cyclic adjacency forces them to be the first and the last. For
 `k = 2` these are consecutive hits, which are on different edges, since an arborescence has no
-cycle. For `k ≥ 3` the hits number `0`, `k - 1` and `2 * k - 2` are on one edge, in three different
-arborescences, although arc-disjoint arborescences can use an edge at most twice.
+cycle. This argument for consecutive hits is from
+[ChiesaGurtovMadryMitrovicNikolaevskiyPandaSchapiraShenker2014] (Theorem 1 and Appendix A.1), where
+it is used for two and three arborescences. For `k ≥ 3` the hits number `0`, `k - 1` and `2 * k - 2`
+are on one edge, in three different arborescences, although arc-disjoint arborescences can use an
+edge at most twice.
 
 The indices are elements of `ZMod k`, and an arborescence is given by its parent function
-(`Digraph.parentDigraph`). The theorem and its proof are original to this development.
+(`Digraph.parentDigraph`). For `k ≤ 3` every order is cyclically adjacent, and the cases `k = 2` and
+`k = 3` of the theorem are Theorem 1 of the cited paper. The criterion of cyclic adjacency for
+general `k` is original to this development.
 
 ## Main definitions
 
@@ -118,7 +123,8 @@ private theorem opposite (hx : Hits d par F c x) (h : CyclicallyAdjacent d par) 
   · exact absurd (h.eq_of_parent_eq (hx.ne_root a) (by rw [h2, h1])) hab
   · exact h'
 
-/-- Consecutive hits are on different edges, since an arborescence has no cycle. -/
+/-- Consecutive hits are on different edges, since an arborescence has no cycle. This is the
+argument of [ChiesaGurtovMadryMitrovicNikolaevskiyPandaSchapiraShenker2014], Theorem 1. -/
 private theorem edge_ne_succ (hx : Hits d par F c x) (h : CyclicallyAdjacent d par) (hk : 1 < k)
     (a : ℕ) :
     s(x a, par (c + a) (x a)) ≠ s(x (a + 1), par (c + (a + 1 : ℕ)) (x (a + 1))) := by
