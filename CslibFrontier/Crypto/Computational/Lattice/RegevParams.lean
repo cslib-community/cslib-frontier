@@ -71,8 +71,7 @@ worst-case-to-average-case reductions (after [Regev2009], [LenstraLenstraLovasz1
   `Cslib.Crypto.isHybridQPTOn_regevPrimalBDDFromPool`,
   `Cslib.Crypto.regevPrimalBDDFromPool_isSolution_prob_ge`: generic hybrid-QPT certificates and
   finite-parameter primal-`BDD` recovery bounds.
-* `Cslib.Crypto.regevAsymp_eventually_coords_closeTo`,
-  `Cslib.Crypto.regevAsymp_exists_hybridQPT_dgs`,
+* `Cslib.Crypto.regevAsymp_exists_hybridQPT_dgs`,
   `Cslib.Crypto.regevAsymp_exists_hybridQPT_sivp`,
   `Cslib.Crypto.regevAsymp_exists_hybridQPT_gapSVP`: solver-agnostic asymptotic `PMF`-level
   `DGS`, `SIVP`, and `GapSVP` reduction cores.
@@ -1083,9 +1082,7 @@ theorem regevPrimalBDDFromPool_isSolution_prob_ge (P : RegevDGSParams)
     (fun κ pool b => ProbComp.eval (poolBDD κ pool b)) hsm B hB target hlen distSq hdistSq hαq
     hα_lt hsmooth hval hdgs hbdd
 
-/-- Asymptotic exponential tail bounds for `(1 / 2) ^ n` under `2 ^ 36 * U ^ 8 ≤ 2 ^ n`
-(`1 ≤ U`). -/
-theorem regevAsymp_tail_bounds {n U : ℕ} (hU : 1 ≤ U) (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
+private theorem regevAsymp_tail_bounds {n U : ℕ} (hU : 1 ≤ U) (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
     (1 / 2 : ℝ) ^ n ≤ 1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) ∧
     (1 / 2 : ℝ) ^ n ≤ 1 / 32 ∧
     (1 / 2 : ℝ) ^ n ≤ 2 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 7) := by
@@ -1103,10 +1100,7 @@ theorem regevAsymp_tail_bounds {n U : ℕ} (hU : 1 ≤ U) (hbud : 2 ^ 36 * U ^ 8
       (div_le_div_of_nonneg_right (by norm_num) (by positivity))
   exact ⟨hε_bud, hε32, hδ_bud⟩
 
-/-- Combined asymptotic `GapSVP` primal-`BDD` error bound for `RegevDGSParams.ofBudget`
-(`s = 1`, `noiseBits = 34 + 8 * clog 2 U`, `precBits = 12 + 2 * clog 2 U`,
-`invStepEps = 2 ^ 15 * U ^ 3`) under `n * (M + 1) ≤ U`, `1 ≤ U`, and `2 ^ 36 * U ^ 8 ≤ 2 ^ n`. -/
-theorem regevAsymp_gapSVP_bddErr_le {n M U : ℕ} (hU_ge : n * (M + 1) ≤ U) (hU : 1 ≤ U)
+private theorem regevAsymp_gapSVP_bddErr_le {n M U : ℕ} (hU_ge : n * (M + 1) ≤ U) (hU : 1 ≤ U)
     (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
     ((2 * n - 1 : ℕ) : ℝ) * ((1 / 2 : ℝ) ^ n + (M : ℝ) * (3 * (1 / 2 : ℝ) ^ n +
       (regevLLLDGSError n M (34 + 8 * Nat.clog 2 U) (12 + 2 * Nat.clog 2 U)
@@ -1134,9 +1128,7 @@ theorem regevAsymp_gapSVP_bddErr_le {n M U : ℕ} (hU_ge : n * (M + 1) ≤ U) (h
   rw [h34] at hinner
   linarith only [hinner, hKm_dgs]
 
-/-- Asymptotic `SIVP` `ε ≤ 1 / 10` and `4 * n * δ ≤ 1 / 32` error-budget bounds for
-`ε = 1 / (2 ^ 36 * U ^ 8)` and `δ = 1 / (512 * U)` when `n ≤ U` and `1 ≤ U`. -/
-theorem regevAsymp_sivp_eps_delta_bounds {n U : ℕ} (hnU : n ≤ U) (hU : 1 ≤ U) :
+private theorem regevAsymp_sivp_eps_delta_bounds {n U : ℕ} (hnU : n ≤ U) (hU : 1 ≤ U) :
     1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) ≤ 1 / 10 ∧
     ((4 * n : ℕ) : ℝ) * (1 / (512 * (U : ℝ))) ≤ 1 / 32 := by
   have hU1 : (1 : ℝ) ≤ (U : ℝ) := Nat.one_le_cast.mpr hU
@@ -1148,11 +1140,7 @@ theorem regevAsymp_sivp_eps_delta_bounds {n U : ℕ} (hnU : n ≤ U) (hU : 1 ≤
 
 /-! ### 5. Shared Solver-Agnostic Asymptotic `PMF`-Level Reduction Cores -/
 
-/-- Solver-agnostic asymptotic `CloseTo` error bound for any `PMF`-valued LLL-preprocessed
-basis-coordinate `DGS` sampler `dgsCoords` satisfying `regevLLLDGSError` under
-`RegevDGSParams.ofBudget q M alphaSq U`. -/
--- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
-theorem regevAsymp_eventually_coords_closeTo {n q M U : ℕ → ℕ} {alphaSq : ℕ → ℚ}
+private theorem regevAsymp_eventually_coords_closeTo {n q M U : ℕ → ℕ} {alphaSq : ℕ → ℚ}
     {Good : ℕ → Prop} {dgsCoords : DGSInput → PMF (List ℤ)}
     (hU_pt : ComputableInPolyTime U encUnary encUnary)
     (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
