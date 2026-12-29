@@ -200,4 +200,24 @@ theorem berryEsseen_sum_of_convexCutoffStep {A L : ℝ} (hL : 0 < L)
           isClosed_le a.1.continuous continuous_const).measurableSet
   exact berryEsseen_sum_of_isotropic_halfspaces (htest _ κ rfl le_rfl) hind hL3 hmean hcov hS hc hU
 
+-- The analytic premise holds for every eligible one-dimensional family.
+-- At L = 1 and whitened third-moment sum 1/512 this yields the bound 134/512.
+private example {Y : κ → Ω → EuclideanSpace ℝ (Fin 1)}
+    (hind : iIndepFun Y P) (hL3 : ∀ j, MemLp (Y j) 3 P) (hmean : ∀ j, ∫ ω, Y j ω ∂P = 0)
+    {S : Matrix (Fin 1) (Fin 1) ℝ}
+    (hcov : ∀ i k, cov[fun ω => (∑ j, Y j ω) i, fun ω => (∑ j, Y j ω) k; P] = S i k)
+    (hS : IsUnit S)
+    (hγ : ∑ j, ∫ ω, ‖toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (Y j ω)‖ ^ 3 ∂P = 1 / 512)
+    {U : Set (EuclideanSpace ℝ (Fin 1))} (hc : Convex ℝ U) (hU : MeasurableSet U) :
+    |P.real {ω | ∑ j, Y j ω ∈ U} - (multivariateGaussian 0 S).real U| ≤ 134 / 512 := by
+  have : IsProbabilityMeasure P := hind.isProbabilityMeasure
+  refine (berryEsseen_sum_of_convexCutoffStep (A := 60) (L := 1) zero_lt_one
+    ?_ hind hL3 hmean hcov hS hc hU).trans ?_
+  · intro τ _ _ _ Z hi hm hz hv _
+    let b := EuclideanSpace.basisFun (Fin 1) ℝ
+    refine convexCutoffStep_of_iIndepFun hi hm hz b (fun i => ?_) iIndepFun.of_subsingleton _
+    simpa using hv (b i)
+  · rw [hγ]
+    norm_num
+
 end Cslib.ForMathlib.Probability
