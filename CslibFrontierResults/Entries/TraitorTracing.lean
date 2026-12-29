@@ -40,7 +40,13 @@ register_result "vadhan2016-traitor-tracing-dp-reduction" where
     Cslib.Privacy.roundRatAnswer_of_abs_lt_half,
     Cslib.Privacy.roundRatAnswer_of_abs_sub_one_lt_half
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (checker tholop-source-vadhan-traitor-tracing; not human review) passed (SOURCE PASS) at \
+    commit 41b74ed69d3ab9742d9c3852f38600cccf660e21 (meaning hash 325c4033904f2000) on \
+    2026-12-29 UTC against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §6.1 Definitions 6.1–6.3 \
+    and Theorem 6.5 (printed pp. 51–53 / PDF pp. 52–54)."
   scope := "Discrete PMF and uniform strict-PPT multi-tape Turing machine formalization of \
     Vadhan (2016) §6.1 Definitions 6.1–6.3 and Theorem 6.5 (printed pp. 51–53 / PDF pp. 52–54). \
     Abstract TraitorTracingScheme models setup, encryption, decryption, stateless-pirate tracing \
@@ -81,7 +87,13 @@ register_result "vadhan2016-traitor-tracing-owf" where
   corollaries := [
     Cslib.Privacy.cfn_statefulCompletenessFailure_eq_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (checker tholop-source-vadhan-traitor-tracing; not human review) passed (SOURCE PASS) at \
+    commit 41b74ed69d3ab9742d9c3852f38600cccf660e21 (meaning hash 63c40deff5ed23dd) on \
+    2026-12-29 UTC against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §6.1 Theorem 6.4 \
+    (printed pp. 52–53 / PDF pp. 53–54) and Corollary 6.6 (printed p. 54 / PDF p. 55)."
   scope := "Uniform strict-PPT formalization of Vadhan (2016) §6.1 Theorem 6.4 (printed \
     pp. 52–53 / PDF pp. 53–54) and Corollary 6.6 (printed p. 54 / PDF p. 55) from \
     Cslib.Crypto.OneWay. Theorem 6.4 (cfn_isUniformStronglyStatefulSecure, \
