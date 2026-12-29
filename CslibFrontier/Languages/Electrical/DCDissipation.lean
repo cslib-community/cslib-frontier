@@ -28,7 +28,7 @@ largest current when it is small, and its largest power `E² / (4 R₀)` when it
 ends of a wide range the power is nearly zero. So the check never takes the largest power found at
 corners as the worst case. It takes the product bound: with the voltage in `[v₁, v₂]` and the
 current in `[i₁, i₂]` at every operating point, `v i` is at most the greatest of the four products
-of the ends (`SignalRange.mulMax`). This is an upper bound and in general not the exact maximum.
+of the ends (`RatInterval.mulMax`). This is an upper bound and in general not the exact maximum.
 
 The bounds `R_max i_max²` and `v_max² / R_min` of a part-stress worksheet for a resistor are not
 provided. Computed from the same exact ranges they are never smaller than the product bound, since
@@ -44,7 +44,6 @@ of pieces, and the claim follows when the pieces cover the box.
 
 ## Main definitions
 
-* `SignalRange.hull`.
 * `Dissipation` and its `HoldsAt` (the claim at one instance), `Holds`, `wellPosed`, `boundOn`,
   `checkOn`, `check`, `powersOn` and `violationsOn`.
 
@@ -69,32 +68,6 @@ public section
 open Set Cslib.LinearAlgebra
 
 namespace Cslib.Electrical
-
-namespace SignalRange
-
-/-- The least range that contains the numbers of a list; `[0, 0]` for the empty list. -/
-@[expose] def hull (l : List ℚ) : SignalRange :=
-  l.foldl (fun r y => ⟨min r.lo y, max r.hi y⟩) ⟨l.headD 0, l.headD 0⟩
-
-private theorem foldl_hull (l : List ℚ) (r : SignalRange) :
-    (l.foldl (fun r y => (⟨min r.lo y, max r.hi y⟩ : SignalRange)) r).lo ≤ r.lo ∧
-      r.hi ≤ (l.foldl (fun r y => (⟨min r.lo y, max r.hi y⟩ : SignalRange)) r).hi ∧
-      ∀ y ∈ l, (l.foldl (fun r y => (⟨min r.lo y, max r.hi y⟩ : SignalRange)) r).lo ≤ y ∧
-        y ≤ (l.foldl (fun r y => (⟨min r.lo y, max r.hi y⟩ : SignalRange)) r).hi := by
-  induction l generalizing r with
-  | nil => simp
-  | cons x l ih =>
-    obtain ⟨h₁, h₂, h₃⟩ := ih ⟨min r.lo x, max r.hi x⟩
-    refine ⟨h₁.trans (min_le_left _ _), (le_max_left _ _).trans h₂, fun y hy => ?_⟩
-    rcases List.mem_cons.1 hy with rfl | hy
-    · exact ⟨h₁.trans (min_le_right _ _), (le_max_right _ _).trans h₂⟩
-    · exact h₃ y hy
-
-/-- The hull of a list contains its numbers. -/
-theorem mem_hull {l : List ℚ} {y : ℚ} (h : y ∈ l) : (hull l).lo ≤ y ∧ y ≤ (hull l).hi :=
-  (foldl_hull l _).2.2 y h
-
-end SignalRange
 
 namespace Text
 
@@ -161,8 +134,8 @@ of the corner voltages of `D'` and a number in the range of its corner currents.
 data and a part whose corners are admitted it is an upper bound of the power on `D'`
 (`power_le_boundOn`); it is not the power at a corner. -/
 @[expose] def boundOn (D' : ToleranceDecl) : ℚ :=
-  SignalRange.mulMax (SignalRange.hull (((S.voltage P).readingsOn P D').map (·.value)))
-    (SignalRange.hull ((S.current.readingsOn P D').map (·.value)))
+  RatInterval.mulMax (RatInterval.hull (((S.voltage P).readingsOn P D').map (·.value)))
+    (RatInterval.hull ((S.current.readingsOn P D').map (·.value)))
 
 /-- **The check over pieces**: the data are well posed, and each piece has its corners in the box
 and its product bound at most `maxPower`. The claim follows when the pieces cover the box
@@ -207,11 +180,11 @@ theorem power_le_boundOn (hw : S.wellPosed P = true) {D' : ToleranceDecl}
     {i : Fin (S.circuit P θ).branches.length → ℝ} (hop : (S.circuit P θ).IsOperatingPoint u φ i) :
     S.power P φ i ≤ S.boundOn P D' := by
   obtain ⟨hv, hi⟩ := wellPosed_iff.1 hw
-  exact SignalRange.mul_le_mulMax
+  exact RatInterval.mul_le_mulMax
     (DCRange.eval_mem_Icc_of_readingsOn hv hsub
-      (fun w h => SignalRange.mem_hull (List.mem_map_of_mem h)) hθ hu hop)
+      (fun w h => RatInterval.mem_hull (List.mem_map_of_mem h)) hθ hu hop)
     (DCRange.eval_mem_Icc_of_readingsOn hi hsub
-      (fun w h => SignalRange.mem_hull (List.mem_map_of_mem h)) hθ hu hop)
+      (fun w h => RatInterval.mem_hull (List.mem_map_of_mem h)) hθ hu hop)
 
 /-- **An accepted check over pieces proves the claim at every instance in a piece.** -/
 theorem holdsAt_of_checkOn {Ds : List ToleranceDecl} (h : S.checkOn P Ds = true) {θ : List ℚ}

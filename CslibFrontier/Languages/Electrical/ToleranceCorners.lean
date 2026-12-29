@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Languages.Electrical.Port
-public import CslibFrontier.Languages.Electrical.SignalRange
+public import CslibFrontier.Languages.Electrical.RatInterval
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 
@@ -209,7 +209,7 @@ once; it is defined with the stability certificates, which this module does not 
 
 /-- The pieces of the box along parameter `k`: one for each pair of consecutive cuts. -/
 @[expose] def cut (D : ToleranceDecl) (k : ℕ) (cuts : List ℚ) : List ToleranceDecl :=
-  (SignalRange.between cuts).map fun I => D.withRange k I.lo I.hi
+  (RatInterval.between cuts).map fun I => D.withRange k I.lo I.hi
 
 /-- Values admitted by a declaration, with parameter `k` in `[a, b]`, are admitted by the piece. -/
 theorem admits_withRange {D : ToleranceDecl} {θ : List ℚ} (hθ : D.Admits θ) {k : ℕ} {a b : ℚ}
@@ -227,10 +227,10 @@ cuts need not be ordered. -/
 theorem exists_admits_cut {D : ToleranceDecl} {θ : List ℚ} (hθ : D.Admits θ) {k : ℕ}
     {cuts : List ℚ} (hx : ∀ x ∈ θ[k]?, (∀ a ∈ cuts.head?, a ≤ x) ∧ ∀ b ∈ cuts.getLast?, x ≤ b)
     (hl : 2 ≤ cuts.length) : ∃ D' ∈ D.cut k cuts, D'.Admits θ := by
-  have : ∃ I ∈ SignalRange.between cuts, ∀ x ∈ θ[k]?, I.lo ≤ x ∧ x ≤ I.hi := by
+  have : ∃ I ∈ RatInterval.between cuts, ∀ x ∈ θ[k]?, I.lo ≤ x ∧ x ≤ I.hi := by
     cases hk : θ[k]? with
     | none =>
-      obtain ⟨I, hI⟩ : ∃ I, I ∈ SignalRange.between cuts := by
+      obtain ⟨I, hI⟩ : ∃ I, I ∈ RatInterval.between cuts := by
         rcases cuts with _ | ⟨a, _ | ⟨b, cuts⟩⟩
         · simp at hl
         · simp at hl
@@ -238,7 +238,7 @@ theorem exists_admits_cut {D : ToleranceDecl} {θ : List ℚ} (hθ : D.Admits θ
       exact ⟨I, hI, by simp⟩
     | some x =>
       obtain ⟨ha, hb⟩ := hx x hk
-      obtain ⟨I, hI, h⟩ := SignalRange.exists_mem_between ha hb hl
+      obtain ⟨I, hI, h⟩ := RatInterval.exists_mem_between ha hb hl
       exact ⟨I, hI, by simpa using h⟩
   obtain ⟨I, hI, h⟩ := this
   exact ⟨_, List.mem_map_of_mem hI, admits_withRange hθ h⟩
@@ -252,9 +252,9 @@ piece, so it undoes the earlier one and repeats the pieces. -/
   | (k, cuts) :: cs => (D.cut k cuts).flatMap fun D' => cutAll D' cs
 
 /-- Whether each entry `(k, cuts)` names a parameter of `D` and its cuts are increasing and cover
-the range of it (`SignalRange.cutsCover`). -/
+the range of it (`RatInterval.cutsCover`). -/
 @[expose] def cutsCover (D : ToleranceDecl) (cs : List (ℕ × List ℚ)) : Bool :=
-  cs.all fun c => D[c.1]?.any fun t => SignalRange.cutsCover c.2 t.lo t.hi
+  cs.all fun c => D[c.1]?.any fun t => RatInterval.cutsCover c.2 t.lo t.hi
 
 private theorem exists_admits_cutAll_aux {θ : List ℚ} : ∀ (cs : List (ℕ × List ℚ))
     {D : ToleranceDecl}, D.Admits θ →
@@ -277,7 +277,7 @@ theorem exists_admits_cutAll {D : ToleranceDecl} {θ : List ℚ} (hθ : D.Admits
   obtain ⟨hkD, rfl⟩ := List.getElem?_eq_some_iff.1 ht
   have hkθ : c.1 < θ.length := hθ.length_eq ▸ hkD
   have hr := hθ.get hkD hkθ
-  obtain ⟨hx, hl⟩ := SignalRange.mem_of_cutsCover hcov hr.1 hr.2
+  obtain ⟨hx, hl⟩ := RatInterval.mem_of_cutsCover hcov hr.1 hr.2
   refine ⟨fun x hx' => ?_, hl⟩
   obtain rfl : θ[c.1] = x := Option.some.inj ((List.getElem?_eq_getElem hkθ).symm.trans hx')
   exact hx

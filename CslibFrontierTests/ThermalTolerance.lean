@@ -22,8 +22,8 @@ with two copper resistors, `1 %` at `25 °C`, coefficients in `[0.38, 0.40] %/K`
   ranges over `[1.955, 4.361] V`, and `[2.65, 3.38] V` fails (`whole_box_fails`). With the range cut
   into five pieces the corner check accepts, so the bounds hold at every instance with a common
   temperature (`divider_holdsAt`).
-* The same with the enclosure on three pieces (`enclosure_holdsAt`) and for the power of the lower
-  resistor (`power_holdsAt`).
+* On three pieces, the enclosure shows the wider bounds `[2.42, 3.58] V` (`enclosure_holdsAt`), and
+  the product bound shows `1.46 mW` for the lower resistor (`power_holdsAt`).
 * **Signs.** A negative coefficient, a coefficient of either sign, and temperatures on both sides of
   the reference: the ends of the boxes, and instances that attain them (`signs_box`,
   `signs_attained`).
@@ -108,7 +108,8 @@ def copperPieces : List EnclosurePiece :=
 /-- The output is required within `[2.42, 3.58] V`. -/
 def loose : DCRange := { divider with lo := some (242 / 100), hi := some (358 / 100) }
 
-/-- The same claim form from enclosures of the three pieces. -/
+/-- **The claim from enclosures** of three pieces: at every instance with a common temperature the
+output is within `[2.42, 3.58] V`. -/
 theorem enclosure_holdsAt {θ : List ℚ} (hθ : copper.Admits θ) : loose.HoldsAt dividerNet θ :=
   DCRange.holdsAt_of_checkEnclosureOn (pieces := copperPieces) (by decide +kernel) <| by
     obtain ⟨D, hD, h⟩ :=

@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.SignalRange
+public import CslibFrontier.Languages.Electrical.RatInterval
 public import CslibFrontier.Languages.Electrical.ToleranceCorners
 
 /-!
@@ -25,7 +25,9 @@ interval. So the temperature range is cut into pieces, and a claim is checked on
 piece: every instance is in the box of the piece that contains its temperature
 (`ThermalDecl.exists_admits_pieces`). The checks over pieces of `DCRange` and `Dissipation` then
 prove the claim at every instance with a common temperature (`DCRange.holdsAt_of_checkOn`,
-`DCRange.holdsAt_of_checkEnclosureOn`, `Dissipation.holdsAt_of_checkOn`).
+`DCRange.holdsAt_of_checkEnclosureOn`, `Dissipation.holdsAt_of_checkOn`). The corner and power
+checks need the corners of every piece in the declared tolerance box, for instance the box of the
+whole temperature range; the enclosure check reads only the ranges of the pieces.
 
 This gains when the coefficients have the same sign or track each other. When each coefficient
 ranges over an interval symmetric about `0`, the parts drift independently of each other at every
@@ -67,26 +69,26 @@ structure ThermalPart where
   /-- The elements that the part sets, each with its nominal value. -/
   elems : List (List Char × ℚ)
   /-- The range of the relative deviation `δ` at the reference temperature. -/
-  delta : SignalRange
+  delta : RatInterval
   /-- The range of the temperature coefficient `α`, relative to the nominal value. -/
-  alpha : SignalRange
+  alpha : RatInterval
 
 /-- The range of the factor `1 + δ + α t` for `t` in the range `τ`. The coefficient and `t` may have
-any sign (`SignalRange.mul`). If the ranges of `δ` and `α` and `τ` are nonempty, each end is
+any sign (`RatInterval.mul`). If the ranges of `δ` and `α` and `τ` are nonempty, each end is
 attained, at ends of these ranges; if one is reversed, there are no factors and the result means
 nothing. -/
-@[expose] def ThermalPart.factor (p : ThermalPart) (τ : SignalRange) : SignalRange where
+@[expose] def ThermalPart.factor (p : ThermalPart) (τ : RatInterval) : RatInterval where
   lo := 1 + p.delta.lo + (p.alpha.mul τ).lo
   hi := 1 + p.delta.hi + (p.alpha.mul τ).hi
 
 /-- The factor of a part is in its range. -/
-theorem ThermalPart.factor_mem {p : ThermalPart} {τ : SignalRange} {δ α t : ℚ}
+theorem ThermalPart.factor_mem {p : ThermalPart} {τ : RatInterval} {δ α t : ℚ}
     (hδ : p.delta.lo ≤ δ ∧ δ ≤ p.delta.hi) (hα : p.alpha.lo ≤ α ∧ α ≤ p.alpha.hi)
     (ht : τ.lo ≤ t ∧ t ≤ τ.hi) :
     (p.factor τ).lo ≤ 1 + δ + α * t ∧ 1 + δ + α * t ≤ (p.factor τ).hi := by
   have h : ((α * t : ℚ) : ℝ) ∈ (p.alpha.mul τ).toSet := by
     rw [Rat.cast_mul]
-    exact SignalRange.mul_mem_mul ⟨Rat.cast_le.2 hα.1, Rat.cast_le.2 hα.2⟩
+    exact RatInterval.mul_mem_mul ⟨Rat.cast_le.2 hα.1, Rat.cast_le.2 hα.2⟩
       ⟨Rat.cast_le.2 ht.1, Rat.cast_le.2 ht.2⟩
   have h₁ := Rat.cast_le.1 h.1
   have h₂ := Rat.cast_le.1 h.2
@@ -100,7 +102,7 @@ structure ThermalDecl where
   /-- The reference temperature `T₀`, at which the deviations are `δ`. -/
   refTemp : ℚ
   /-- The range of the temperature. -/
-  temp : SignalRange
+  temp : RatInterval
 
 namespace ThermalDecl
 
@@ -120,26 +122,26 @@ variable (R : ThermalDecl)
 /-- **The box for a nonempty interval of temperatures**: each part with the range of its factor over
 the interval. A reversed interval contains no temperature, and the box computed for it means
 nothing; `cutsCover` rejects cuts with such an interval. -/
-@[expose] def box (I : SignalRange) : ToleranceDecl :=
+@[expose] def box (I : RatInterval) : ToleranceDecl :=
   R.parts.map fun p =>
     let r := p.factor ⟨I.lo - R.refTemp, I.hi - R.refTemp⟩
     ⟨p.elems, r.lo, r.hi⟩
 
 /-- The boxes for the temperatures between consecutive cuts. -/
 @[expose] def pieces (cuts : List ℚ) : List ToleranceDecl :=
-  (SignalRange.between cuts).map R.box
+  (RatInterval.between cuts).map R.box
 
-/-- Whether the cuts are increasing and cover the temperature range (`SignalRange.cutsCover`). Empty
+/-- Whether the cuts are increasing and cover the temperature range (`RatInterval.cutsCover`). Empty
 ranges, for which `Admits` would hold for no instance, are rejected. So every accepted piece is the
 box of a nonempty interval, with nonempty ranges of `δ` and `α`. -/
 @[expose] def cutsCover (cuts : List ℚ) : Bool :=
-  SignalRange.cutsCover cuts R.temp.lo R.temp.hi && decide (R.temp.lo ≤ R.temp.hi) &&
+  RatInterval.cutsCover cuts R.temp.lo R.temp.hi && decide (R.temp.lo ≤ R.temp.hi) &&
     R.parts.all fun p => decide (p.delta.lo ≤ p.delta.hi) && decide (p.alpha.lo ≤ p.alpha.hi)
 
 variable {R}
 
 /-- **The box contains the instances at its temperatures.** -/
-theorem admits_box {I : SignalRange} {T : ℚ} (hT : I.lo ≤ T ∧ T ≤ I.hi) {θ : List ℚ}
+theorem admits_box {I : RatInterval} {T : ℚ} (hT : I.lo ≤ T ∧ T ≤ I.hi) {θ : List ℚ}
     (hθ : R.AdmitsAt T θ) : (R.box I).Admits θ := by
   rw [box, ToleranceDecl.Admits, List.forall₂_map_left_iff]
   refine hθ.imp ?_
@@ -153,8 +155,8 @@ theorem exists_admits_pieces {cuts : List ℚ} (hc : R.cutsCover cuts = true) {�
     (hθ : R.Admits θ) : ∃ D ∈ R.pieces cuts, D.Admits θ := by
   simp only [cutsCover, Bool.and_eq_true] at hc
   obtain ⟨T, hT, hθ⟩ := hθ
-  obtain ⟨hx, hl⟩ := SignalRange.mem_of_cutsCover hc.1.1 hT.1 hT.2
-  obtain ⟨I, hI, hTI⟩ := SignalRange.exists_mem_between hx.1 hx.2 hl
+  obtain ⟨hx, hl⟩ := RatInterval.mem_of_cutsCover hc.1.1 hT.1 hT.2
+  obtain ⟨I, hI, hTI⟩ := RatInterval.exists_mem_between hx.1 hx.2 hl
   exact ⟨_, List.mem_map_of_mem hI, admits_box hTI hθ⟩
 
 end ThermalDecl

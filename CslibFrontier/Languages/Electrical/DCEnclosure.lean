@@ -130,7 +130,7 @@ theorem abs_affine_sub_le {q : ℕ} {U : List SignalRange} {a : List ℚ} (ha : 
   rw [hmid, hrad, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => ?_)
   rw [← mul_sub, abs_mul]
-  exact mul_le_mul_of_nonneg_left (abs_sub_mid_le (hu k)) (abs_nonneg _)
+  exact mul_le_mul_of_nonneg_left (RatInterval.abs_sub_mid_le (hu k)) (abs_nonneg _)
 
 end SignalRange
 
@@ -417,7 +417,7 @@ theorem mem_of_dcEnclosure {p : Probe} {U : List SignalRange} {cert : RankOneCer
     ((List.range c'.size).map (p.entry c.nodes)) hu
   rw [dotProduct_probe p φ i hv.nodes, abs_le] at h₁
   rw [abs_le] at h₂
-  rw [SignalRange.toSet, mem_Icc]
+  rw [RatInterval.toSet, mem_Icc]
   constructor <;> cast_linarith only [h₁.1, h₁.2, h₂.1, h₂.2]
 
 end Netlist

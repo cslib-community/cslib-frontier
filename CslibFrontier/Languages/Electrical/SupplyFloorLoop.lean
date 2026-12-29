@@ -333,7 +333,7 @@ private theorem gains_mem {v : ℕ → ℝ} (hrs : ∀ r ∈ rs, 0 < r.lo ∧
   refine Fin.addCases (fun j => ?_) (fun k => ?_) k
   · have := hU j
     simp only [gains, Fin.append_left, Pi.zero_apply]
-    rw [lo_getD_castAdd, hi_getD_castAdd, portMiddle, SignalRange.mid]
+    rw [lo_getD_castAdd, hi_getD_castAdd, portMiddle, RatInterval.mid]
     constructor
     · exact_mod_cast (by linarith : _ ≤ (0 : ℚ))
     · exact_mod_cast (by linarith : (0 : ℚ) ≤ _)
