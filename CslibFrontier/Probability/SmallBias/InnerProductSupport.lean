@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
