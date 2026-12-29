@@ -54,7 +54,17 @@ register_result "dp-shuffle-amplification" where
     Cslib.Privacy.differentiallyPrivate_multisetReports,
     Cslib.Privacy.differentiallyPrivate_shuffleReports_randomizedResponseLaw
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author primary-source audit (not human review) by \
+    tholop-source-dp-shuffle-amplification on 2026-12-29 at commit \
+    140d8d7a9e11416a13735a3f0e2985a5f602f755 (meaning hash 76b7f72ce9cea63c, signature hash \
+    70dcd48d24a64cdf) against FeldmanMcMillanTalwar2021 (arXiv:2012.12803v3, 7 Sep 2021, \
+    https://arxiv.org/abs/2012.12803v3, PDF SHA-256 \
+    266205a134b06df2d8e69fdae952a9c9b03e6af28a2b331e7e4bc12087d32e97): verified Section 2 \
+    (pp. 4-5), Section 3 (Theorems 3.1, 3.2, and 3.8; Lemmas 3.3, 3.4, 3.5, and 3.7; pp. 5-11), \
+    Section 6.1 (p. 19), Appendix A (Lemma A.1, pp. 25-27), and Appendix C (pp. 27-31) across \
+    all 6 points of policy/statements.md with zero stand-in premises and three non-vacuous \
+    concrete witnesses."
   scope := "Discrete-PMF formalization of the Feldman-McMillan-Talwar (arXiv:2012.12803v3) clone \
     reduction and closed-form privacy amplification bounds for shuffling n users running adaptive \
     or non-adaptive ε₀-LDP and (ε₀, δ₀)-LDP local randomizers over arbitrary input type D and \
