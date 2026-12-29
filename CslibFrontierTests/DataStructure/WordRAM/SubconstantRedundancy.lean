@@ -18,7 +18,7 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# End-to-End Tests for the Section 5 Subconstant-Redundancy Dynamic Dictionary
+# End-to-End Tests for the Section 5 `1800028 R + 135 w` Redundancy Dynamic Dictionary
 
 Ordinary-import `module` client exercising
 `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy` across the whole subsystem (without

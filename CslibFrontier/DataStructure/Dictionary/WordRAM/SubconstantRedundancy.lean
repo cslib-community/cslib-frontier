@@ -15,7 +15,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Dynamic Dictionary with Subconstant Wasted Bits per Key (Section 5 Large-`R` Regime)
+# Dynamic Dictionary with `1800028 R + 135 w` Additive Redundancy (Section 5 Large-`R` Regime)
 
 End-to-end flat Word-RAM (`Basis.exact` and `Basis.standard`) theorems and
 `Randomized.ObliviousSequenceImpl` certificates for the **Section 5 large-redundancy,
@@ -28,8 +28,8 @@ initial build and sampling bound comes directly from `Init.exists_initTree_core`
 while `TreeSchedule.expectedCost_runIdealTruncSteps_sqQueryCost_le` in `RehashExec` supplies the
 post-initialization `O(M * log* n)` resampling bound (yielding `240 * M * Nat.logStar n`, scaled by
 `cUpdReh * (maxLevelStepCost q_min p_max + 1)`), relaxed into `amortCharge`. This covers only the
-Section 5 large-`R` regime (`#5349`
-remains open for Section 4's smaller-`R` construction, Theorem 1.2, dynamic resizing, and
+Section 5 large-`R` regime (`#5349` remains open for a standalone Word-RAM Lemma 5.3,
+Section 4's smaller-`R` construction, Theorem 1.2, dynamic resizing, and
 universes outside `ValidRegime`). No matching lower-bound tightness theorem is stated here.
 
 The dictionary samples all of its own hash seeds and leaf dynamic-matching scheme during
@@ -87,8 +87,8 @@ amortized steps per update (plus `O(n)` initial potential).
    high-probability bounds, and dynamic resizing (Section 1, footnote 2) are not covered.
 2. **Redundancy constant, word rounding, and working-space containment:** `1800028 * R + 134 * w`
    bits (`+ 135 * w` with the persistent register) rather than `1 * R` in Theorem 1.1 (matching
-   Section 5's `O(R)`, absorbed into `O(R)` when `w = O(R)`, which under `Fits w V` implies
-   `log₂ V = O(R)`). As an unformalized prose remark, recovering the `1 * R` space bound
+   Section 5's `O(R)` when `w = O(R)`, implying `log₂ V = O(R)` under `Fits w V`; `w` is uncapped,
+   so `o(1)` bits/key needs `R, w = o(n)`). Unformalized remark: recovering `1 * R` space
    requires integer-floor rescaling `R' = ⌊(R - 135 * w) / 1800028⌋` with `1 ≤ R' ≤ n` and
    `n ^ 10 ≤ R' ^ 10 * Nat.log 2 n`; preserving the `O(log* n + log(n / R))` update-time bound
    additionally requires `135 * w` bounded away from `R` (e.g., `135 * w ≤ R / 2`, so `R' = Ω(R)`).
@@ -645,7 +645,7 @@ private theorem obliviousImpl_steps_exec {w base : ℕ}
   rfl
 
 /-- `noncomputable` flat `Basis.exact` `Randomized.ObliviousSequenceImpl` certificate for the
-Section 5 subconstant-redundancy dynamic dictionary, carrying `space = fullSpaceWords h w`,
+Section 5 large-`R` dynamic dictionary (`O(R) + O(w)` redundancy), `space = fullSpaceWords h w`,
 `spanTime = 3`, `setupTime = setupTimeBound q_min p_max n`, `initPotential = cInitPot * n`, and
 the amortized per-operation charge `amortCharge q_min p_max n R`. -/
 @[expose] noncomputable def obliviousImpl {w base : ℕ}

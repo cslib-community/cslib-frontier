@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 
 /-!
-# Collected result: dynamic succinct dictionary with subconstant wasted bits per key (Section 5)
+# Collected result: dynamic dictionary with 1800028 R + 135 w additive redundancy (Section 5)
 
 Registers the flat Word-RAM (`Basis.exact` and `Basis.standard`) Section 5 large-redundancy,
 expected-amortized endpoint theorems in
@@ -24,7 +24,7 @@ section
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 
 register_result "dict-wordram-subconstant-redundancy-large-r" where
-  title := "Dynamic succinct dictionary with subconstant wasted bits per key \
+  title := "Dynamic dictionary with 1800028 R + 135 w additive bit redundancy \
     (Section 5 large-R regime)"
   topic := "data structures"
   sources := [
@@ -32,9 +32,9 @@ register_result "dict-wordram-subconstant-redundancy-large-r" where
       theorem := "Theorem 1.1 (Section 5 large-R regime, expected amortized, polynomial-U, \
         O(R) + O(w) redundancy)",
       locator := "arXiv:2310.20536v1, Section 1, p. 1 and footnote 2 (PDF p. 2); \
-        Section 5, pp. 24–35 (PDF pp. 25–36); Section 5.5, Lemma 5.3 (supporting, used \
-        internally), p. 33 (PDF p. 34), proof p. 34 (PDF p. 35); \
-        Section 5.6, pp. 34–35 (PDF pp. 35–36)" }
+        Section 5, pp. 24–35 (PDF pp. 25–36); Section 5.5, Lemma 5.3 (related internal \
+        post-initialization resampling argument only, not a standalone Word-RAM statement), \
+        p. 33 (PDF p. 34), proof p. 34 (PDF p. 35); Section 5.6, pp. 34–35 (PDF pp. 35–36)" }
   ]
   theorems := [
     seq_expected_amortized,
@@ -59,7 +59,7 @@ register_result "dict-wordram-subconstant-redundancy-large-r" where
     (and not an outside-fleet check): Gemini, 2026-12-29, against arXiv:2310.20536v1 (31 Oct \
     2023, 46 PDF pages, printed page p = PDF page p + 1; SODA 2024 proceedings PDF not inspected; \
     metadata from references.bib), at commit 06c311169d19f7e536616022898182613f02139e, recorded \
-    on #24244 \
+    on #24244 (titles, Lemma 5.3 locator, and scope narrowed afterward; no theorem edits) \
     (https://github.com/cslib-community/cslib-frontier/pull/24244#issuecomment-8180142876)."
   scope := "Flat Word-RAM (Basis.exact and Basis.standard) dynamic dictionary for up to n \
     key-value pairs in Fin U × [0, V) covering only the Section 5 large-redundancy, \
@@ -82,7 +82,8 @@ register_result "dict-wordram-subconstant-redundancy-large-r" where
     the single persistent register Dispatch.baseReg (persCount = 1), (fullSpaceWords h w + 1) * w \
     ≤ benchmarkBits U V n + 1800028 * R + 135 * w in ℝ (trivial at w = 0), matching Section 5's \
     O(R) when w = O(R) (which under Fits w V implies log₂ V = O(R)) rather than 1 * R in Theorem \
-    1.1. As an unformalized prose remark, recovering the 1 * R space bound requires integer-floor \
+    1.1; w has no upper bound, so subconstant redundancy per key requires R = o(n) and w = o(n). \
+    As an unformalized prose remark, recovering the 1 * R space bound requires integer-floor \
     rescaling R' = ⌊(R - 135 * w) / 1800028⌋ with 1 ≤ R' ≤ n and n ^ 10 ≤ R' ^ 10 * Nat.log 2 n; \
     preserving O(log* n + log(n / R)) update time additionally requires 135 * w bounded away from \
     R (e.g., 135 * w ≤ R / 2, so R' = Ω(R)). To fit ExecStepsOfFn and ObliviousSequenceImpl, \
@@ -100,9 +101,8 @@ register_result "dict-wordram-subconstant-redundancy-large-r" where
     Basis.exact initSetup by Dispatch.setup_exec_coupled (ExecCodeDistBounded; no standalone \
     Basis.standard theorem is exported, though it lifts via \
     ExecCodeDistBounded.mapSimulates .exactStandard). (3) Payloads: 1 ≤ V < 2 ^ w (stronger than \
-    Section 5's keys-only \
-    presentation; matches Theorem 1.1 restricted to single-word V < 2 ^ w, not stronger than \
-    Theorem 1.1). (4) Polynomial universe: 1 ≤ p_min, 1 ≤ q_min, 1 ≤ q_max, and \
+    Section 5's keys-only text; matches Theorem 1.1 restricted to single-word V < 2 ^ w, not \
+    stronger than Theorem 1.1). (4) Polynomial universe: 1 ≤ p_min, 1 ≤ q_min, 1 ≤ q_max, and \
     n ^ (1 + p_min / q_min) ≤ U ≤ n ^ (1 + p_max / q_max), excluding dense/near-linear and \
     super-polynomial U; thresholdN q_min p_max and maxLevelStepCost q_min p_max depend on the raw \
     integers q_min and p_max, not the reduced fractions p_min / q_min and p_max / q_max. \
@@ -154,9 +154,9 @@ register_result "dict-wordram-subconstant-redundancy-large-r" where
     initFresh_exec inherit ObliviousSequenceImpl's zeroed-footprint precondition (discarded in \
     the proof), whereas seq_expected_amortized, seq_expected_amortized_standard, \
     Dispatch.initFresh_exec_coupled, Dispatch.setup_exec_coupled, and initClear_exec accept \
-    arbitrary dirty memory. Section 4's small-R construction, \
+    arbitrary dirty memory. A standalone Word-RAM Lemma 5.3, Section 4's small-R construction, \
     Theorem 1.2 (strongly history-independent dictionary, p. 2, PDF p. 3), dynamic resizing \
     (Section 1, footnote 2), high-probability bounds, and any matching lower-bound tightness \
-    claim are not included."
+    claim are not included (tracked under #5349)."
 
 end
