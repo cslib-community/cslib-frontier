@@ -643,10 +643,10 @@ private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
     linarith [Nat.cast_nonneg (α := ℝ) (s - 1)]
   · by_cases hop : (p.lines k).op = .not
     · rw [show (fun x => signVal (p.trace interpretation (ρ.fill x) (.gate k))) =
-          -(fun x =>
-            signVal (p.trace interpretation (ρ.fill x) ((p.lines k).wires ⟨0, by simp [hop]⟩))) from
-        funext fun x => (congrArg signVal <| (p.trace_gate interpretation (ρ.fill x) k).trans
-          (interpretation_of_op_eq_not hop _)).trans (signVal_not _), totalInfluence_neg]
+          fun x =>
+            signVal (!p.trace interpretation (ρ.fill x) ((p.lines k).wires ⟨0, by simp [hop]⟩)) from
+        funext fun x => congrArg signVal <| (p.trace_gate interpretation (ρ.fill x) k).trans
+          (interpretation_of_op_eq_not hop _), totalInfluence_signVal_not]
       exact ih _
         ((Nat.le_add_right _ _).trans ((p.wireDepthsWith_lines_add_le andOrCost k _).trans hk))
     · obtain ⟨D, b, hD, heval⟩ := exists_dnf_of_shallow hop fun a => by
@@ -661,10 +661,7 @@ private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
       rw [show (fun x => signVal (p.trace interpretation (ρ.fill x) (.gate k))) =
         fun x => signVal (D.eval x != b) from funext fun x => congrArg signVal <| by
           rw [p.trace_gate, heval x]; cases b <;> simp]
-      cases b
-      · simpa only [Bool.bne_false] using hdnf
-      · simpa only [Bool.bne_true, signVal_not, show (fun x => -signVal (D.eval x)) =
-          -(fun x => signVal (D.eval x)) from rfl, totalInfluence_neg] using hdnf
+      cases b <;> simpa only [Bool.bne_false, Bool.bne_true, totalInfluence_signVal_not] using hdnf
 
 /-- **Depth-1 `AC⁰` average sensitivity bound**: every Boolean function computed by a circuit of
 AND/OR depth at most `1` (negations free) has total influence at most `2` [Boppana1997],

@@ -24,6 +24,8 @@ import them directly.
   have zero influence.
 * `Cslib.BitString.influence_neg`, `Cslib.BitString.totalInfluence_neg`: negating a real function
   preserves coordinate and total influence.
+* `Cslib.BitString.influence_signVal_not`, `Cslib.BitString.totalInfluence_signVal_not`:
+  Boolean negation preserves coordinate and total influence of `signVal ∘ f`.
 
 ## References
 
@@ -63,5 +65,21 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 @[simp] theorem totalInfluence_neg (f : (ι → Bool) → ℝ) :
     totalInfluence (-f) = totalInfluence f := by
   simp [totalInfluence]
+
+/-- Boolean negation preserves every coordinate influence
+[O'Donnell, Example 2.15][ODonnell2014]. -/
+theorem influence_signVal_not (i : ι) (f : (ι → Bool) → Bool) :
+    influence i (fun x => signVal (!f x)) = influence i (fun x => signVal (f x)) := by
+  have h : (fun x => signVal (!f x)) = -(fun x => signVal (f x)) :=
+    funext fun x => signVal_not (f x)
+  rw [h, influence_neg]
+
+/-- Boolean negation preserves total influence
+[O'Donnell, Example 2.30][ODonnell2014]. -/
+theorem totalInfluence_signVal_not (f : (ι → Bool) → Bool) :
+    totalInfluence (fun x => signVal (!f x)) = totalInfluence (fun x => signVal (f x)) := by
+  have h : (fun x => signVal (!f x)) = -(fun x => signVal (f x)) :=
+    funext fun x => signVal_not (f x)
+  rw [h, totalInfluence_neg]
 
 end Cslib.BitString

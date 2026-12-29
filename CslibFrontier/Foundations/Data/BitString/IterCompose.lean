@@ -17,9 +17,9 @@ This lightweight module defines full disjoint composition `composeAll g h` on `Î
 `(k + 1)`-fold iterated disjoint composition `iterCompose g k` on `IterCoord Î¹ k`, together with
 structural preservation lemmas (monotonicity, constant inputs, and self-duality under negation).
 
-Separating these combinatorial definitions from Fourier-entropy analysis allows modules such as
-`Foundations.BooleanAnalysis.RecursiveMajority` and `Foundations.BooleanAnalysis.FourierEntropy`
-to share one canonical iterated-composition construction without pulling analytic dependencies.
+Separating these combinatorial definitions from Fourier-entropy analysis allows
+`Foundations.BooleanAnalysis.FourierEntropy` and other Boolean-analysis modules to share one
+canonical iterated-composition construction without pulling analytic dependencies.
 
 ## Main definitions
 

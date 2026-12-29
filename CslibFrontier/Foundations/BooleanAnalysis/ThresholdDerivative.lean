@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 
 /-!
 # Discrete derivative of threshold functions

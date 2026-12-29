@@ -55,9 +55,10 @@ coordinatewise with `false < true`.
 * `Cslib.BitString.feiRatio`: raw FEI ratio `H(f) / I(f)`.
 * `Cslib.BitString.feiAsympRatio`: asymptotic composition ratio `H(f) / (I(f) - 1)`.
 * `Cslib.BitString.substCoord`: single-coordinate substitution on disjoint variables.
-* `Cslib.BitString.composeAll`: full disjoint composition on `ι × κ`.
+* `Cslib.BitString.composeAll`: full disjoint composition on `ι × κ`
+  (re-exported from `Data.BitString.IterCompose`).
 * `Cslib.BitString.IterCoord`, `Cslib.BitString.iterCompose`: `(k + 1)`-fold disjoint
-  iterated composition.
+  iterated composition (re-exported from `Data.BitString.IterCompose`).
 
 ## Main results
 
