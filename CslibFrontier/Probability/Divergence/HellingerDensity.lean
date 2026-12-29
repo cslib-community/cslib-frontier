@@ -85,7 +85,7 @@ theorem abs_measureReal_withDensity_sub_le (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf :
       (ae_of_all _ fun _ _ => ENNReal.ofReal_lt_top) hA.nullMeasurableSet]
     exact setIntegral_congr_fun hA fun x _ => ENNReal.toReal_ofReal (hu0 x)
   rw [hm f hf0 hf, hm g hg0 hg]
-  exact Real.abs_le_sqrt (sq_setIntegral_sub_le_of_affinity hf0 hg0 hf hg hf1 hg1 hA)
+  exact Real.abs_le_sqrt (sq_setIntegral_sub_le_of_affinity hf0 hg0 hf1 hg1 hA)
 
 /-- Pointwise, the geometric mean of two Gaussian densities of variance `v` is
 `exp (-(m₀ - m₁)² / (8 v))` times the Gaussian density at the midpoint `(m₀ + m₁) / 2`. -/

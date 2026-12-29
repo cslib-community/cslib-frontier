@@ -45,11 +45,13 @@ theorem integrable_sqrt_mul_sqrt (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrabl
 
 /-- The squared difference of the masses of a measurable set under two probability
 densities is at most one minus the square of their Hellinger affinity. -/
-theorem sq_setIntegral_sub_le_of_affinity (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrable f ρ)
-    (hg : Integrable g ρ) (hf1 : ∫ x, f x ∂ρ = 1) (hg1 : ∫ x, g x ∂ρ = 1) {A : Set X}
+theorem sq_setIntegral_sub_le_of_affinity (hf0 : 0 ≤ f) (hg0 : 0 ≤ g)
+    (hf1 : ∫ x, f x ∂ρ = 1) (hg1 : ∫ x, g x ∂ρ = 1) {A : Set X}
     (hA : MeasurableSet A) :
     ((∫ x in A, f x ∂ρ) - (∫ x in A, g x ∂ρ)) ^ 2 ≤
       1 - (∫ x, √(f x) * √(g x) ∂ρ) ^ 2 := by
+  have hf := Integrable.of_integral_ne_zero (hf1.trans_ne one_ne_zero)
+  have hg := Integrable.of_integral_ne_zero (hg1.trans_ne one_ne_zero)
   set s : X → ℝ := fun x => A.indicator (fun _ => (1 : ℝ)) x - 1 / 2
   have hs2 (x : X) : s x ^ 2 = 1 / 4 := by
     by_cases hx : x ∈ A <;> simp [s, hx] <;> norm_num

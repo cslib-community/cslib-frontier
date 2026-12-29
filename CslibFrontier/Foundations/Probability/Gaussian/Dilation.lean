@@ -61,11 +61,6 @@ private theorem integral_density_univ {a : ℝ} (ha : 0 < a) :
   simpa only [setIntegral_univ, smul_set_univ₀ ha.ne', probReal_univ] using
     integral_density ha (univ : Set E)
 
-private theorem integrable_density {a : ℝ} (ha : 0 < a) :
-    Integrable (density a : E → ℝ) := by
-  by_contra h
-  exact one_ne_zero ((integral_density_univ (E := E) ha).symm.trans (integral_undef h))
-
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem density_geometric_mean {a b c : ℝ} (ha : 0 < a) (hb : 0 < b)
     (hb₂ : b ^ 2 = (1 + a ^ 2) / 2) (hc : c ^ 2 = a / b ^ 2) (x : E) :
@@ -108,7 +103,6 @@ theorem abs_measureReal_stdGaussian_smul_sub_le (a : ℝ) (s : Set E) :
   let d := finrank ℝ E
   have h := Cslib.Probability.sq_setIntegral_sub_le_of_affinity
     (density_nonneg ha) (density_nonneg one_pos)
-    (integrable_density ha) (integrable_density one_pos)
     (integral_density_univ ha) (integral_density_univ one_pos) (measurableSet_toMeasurable volume s)
   have hmean (x : E) : √(density a x) * √(density 1 x) = c ^ d * density b x := by
     rw [← sqrt_mul (density_nonneg ha x), ← density_geometric_mean ha hb hb₂ hc₂,
@@ -135,7 +129,8 @@ theorem measureReal_stdGaussian_le_exp_mul_image_add (u : E) {s : Set E}
   have he := hm.setIntegral_preimage_emb (MeasurableEquiv.addLeft u).measurableEmbedding
     (density 1) ((u + ·) '' s)
   rw [preimage_image_eq _ (add_right_injective u)] at he
-  have hi : Integrable (density 1 : E → ℝ) := integrable_density one_pos
+  have hi : Integrable (density 1 : E → ℝ) :=
+    Integrable.of_integral_ne_zero ((integral_density_univ one_pos).trans_ne one_ne_zero)
   have h (A : Set E) : (stdGaussian E).real A = ∫ x in A, density 1 x := by
     simpa only [one_smul] using (integral_density one_pos A).symm
   rw [h, h, ← he, ← integral_const_mul]
