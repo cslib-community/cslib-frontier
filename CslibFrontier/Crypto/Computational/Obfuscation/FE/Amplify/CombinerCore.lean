@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.Amplify.SetHSS
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.Amplify.TrojanSKE
-public import CslibFrontier.Crypto.Computational.SubExp.Basic
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
@@ -21,15 +20,16 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Parallel `ABSV15` / `JKMS20` `CompactSKFE` combiner core and view factorization
+# Homogeneous parallel Trojan-SKE `CompactSKFE` combiner core and view factorization
 
 Defines the wire encodings (`CombinedMSK`, `CombinedSK`, `CombinedCT`, `decSKFEView`), the
-faithful parallel Trojan-SKE `CompactSKFE` combiner `combineSKFE E H S` for arbitrary nonlinear
-multi-output De Morgan circuits (`MultiBoolCircuit`), its efficiency (`combineSKFE_isPPT`), exact
-correctness (`combineSKFE_correct`), exact sublinear ciphertext compactness
+homogeneous parallel Trojan-SKE `CompactSKFE` combiner `combineSKFE E H S` on a single base
+`CompactSKFE` scheme `E` for arbitrary nonlinear multi-output De Morgan circuits
+(`MultiBoolCircuit`), its efficiency (`combineSKFE_isPPT`), exact correctness
+(`combineSKFE_correct`), exact sublinear ciphertext compactness
 (`combineSKFE_hasSublinearCiphertext`), and the exact multi-ciphertext independent-slot view
-factorization (`combineSKFE_viewDist_eq_bind_slots`) feeding the hybrid security proofs in
-`Combiner.lean`.
+factorization (`combineSKFE_viewDist_eq_bind_slots`) feeding the per-slot hybrid and `SetHSS`
+reduction primitives in `Combiner.lean`.
 
 ## Main definitions
 
@@ -40,8 +40,9 @@ factorization (`combineSKFE_viewDist_eq_bind_slots`) feeding the hybrid security
   left-inverse decoders.
 * `Cslib.Crypto.Obfuscation.FE.Amplify.trojanShareLen`,
   `Cslib.Crypto.Obfuscation.FE.Amplify.trojanSlotSizeBound`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.combineSKFE`: faithful `ABSV15` / `JKMS20` parallel
-  Trojan-SKE `CompactSKFE` combiner with randomized `H.setup` stored in `CombinedMSK`/`CombinedSK`.
+  `Cslib.Crypto.Obfuscation.FE.Amplify.combineSKFE`: homogeneous parallel Trojan-SKE
+  `CompactSKFE` combiner on a single base scheme `E` with randomized `H.setup` stored in
+  `CombinedMSK`/`CombinedSK`.
 * `Cslib.Crypto.Obfuscation.FE.Amplify.CombinedShareSample`,
   `Cslib.Crypto.Obfuscation.FE.Amplify.sampleCombinedShares`,
   `Cslib.Crypto.Obfuscation.FE.Amplify.SlotMode`,
@@ -183,7 +184,7 @@ theorem decSKFEView_poly : ComputableInPolyTime decSKFEView encBits encSKFEView 
   have _ := computableInPolyTime_frames
   polytime [decSKFEView]
 
-/-! ### Parallel Trojan-SKE `CompactSKFE` combiner `combineSKFE` -/
+/-! ### Homogeneous parallel Trojan-SKE `CompactSKFE` combiner `combineSKFE` -/
 
 /-- Per-slot Trojan plaintext bit-length `H.shareLen + S.keyLen + 1`. -/
 @[expose] def trojanShareLen (H : CircuitSetHSS) (S : TrojanSKE)
@@ -198,9 +199,11 @@ theorem decSKFEView_poly : ComputableInPolyTime decSKFEView encBits encSKFEView 
     S.decSizeBound κ (H.slotOutBound κ param msgLen sizeBound) +
     (3 * H.slotOutBound κ param msgLen sizeBound + 1)
 
-/-- **Faithful `ABSV15` / `JKMS20` parallel `CompactSKFE` combiner**:
-combines `Q = H.numShares κ param` independent instances of `E` with a `CircuitSetHSS` `H` and
-Trojan symmetric encryption `S` for arbitrary nonlinear multi-output De Morgan circuits. -/
+/-- **Homogeneous parallel Trojan-SKE `CompactSKFE` combiner**:
+combines `Q = H.numShares κ param` independent instances of a single base `CompactSKFE` scheme `E`
+with a `CircuitSetHSS` `H` and Trojan symmetric encryption `S` for arbitrary nonlinear multi-output
+De Morgan circuits. All slots share the same base scheme `E` (homogeneous parallel combining rather
+than a heterogeneous combiner over distinct candidate schemes). -/
 @[expose] noncomputable def combineSKFE (E : CompactSKFE) (H : CircuitSetHSS) (S : TrojanSKE) :
     CompactSKFE where
   setup κ msgLen sizeBound := do

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.Amplify.CombinerCore
+public import CslibFrontier.Crypto.Computational.SubExp.Basic
 import CslibFrontier.Computability.Circuit.Boolean.TMToCircuit
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.SubExp.Hybrid
@@ -23,10 +24,11 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Security of the faithful `ABSV15` / `JKMS20` Trojan-SKE parallel `CompactSKFE` combiner
+# Security of the homogeneous parallel Trojan-SKE `CompactSKFE` combiner
 
-Proves concrete multi-ciphertext IND security for `combineSKFE E H S` (`CombinerCore.lean`)
-over arbitrary nonlinear multi-output De Morgan circuits (`MultiBoolCircuit`), with all De Morgan
+Proves concrete multi-ciphertext IND security preservation for the homogeneous parallel Trojan-SKE
+combiner `combineSKFE E H S` (`CombinerCore.lean`) on a single base `CompactSKFE` scheme `E` over
+arbitrary nonlinear multi-output De Morgan circuits (`MultiBoolCircuit`), with all De Morgan
 reduction circuits synthesized internally (zero caller-supplied `∃ F` reduction circuits and zero
 redundant slot-length hypotheses).
 
@@ -43,12 +45,17 @@ redundant slot-length hypotheses).
    - `slotViewsDist_switch_one` & `slotViewsDist_switch_subset`: multi-slot hybrid switching any
      subset `secSlots : List ℕ` (without requiring `secSlots.Nodup`) from `.real` to `.trojanFull`
      at cost `|secSlots| * (errSke + errFE)`.
-3. **End-to-end `SetHSS` combiner security**:
-   - `setHSSSelectiveGame`: faithful `JKMS20` Def. 2.15 selective-privacy game exposing
-     `(H.encParam param, sp)` plus `f_i(s_i)` on `i ∈ secSlots` and `s_i` on `i ∉ secSlots`.
-   - `combineSKFE_isINDAt_of_subset` & `combineSKFE_isINDAt_of_single_slot`: complete Hyb 0 →
-     Hyb 1 → Hyb 2 → Hyb 3 (`setHSSSelectiveGame`) → Hyb 4 → Hyb 5 combiner security for arbitrary
-     nonlinear circuits, feeding both 1-of-`Q` combining and `M5.2` security amplification.
+3. **Homogeneous parallel-combiner security preservation and `SetHSS` reduction**:
+   - `setHSSSelectiveGame`: Kitagawa-Nishimaki (`arXiv:2209.13081`, Def. 2.15, p. 14)
+     selective-privacy game exposing `(H.encParam param, sp)` plus `f_i(s_i)` on `i ∈ secSlots`
+     and `s_i` on `i ∉ secSlots`.
+   - `combineSKFE_isINDAt_of_subset`: complete Hyb 0 → Hyb 1 → Hyb 2 → Hyb 3
+     (`setHSSSelectiveGame`) → Hyb 4 → Hyb 5 homogeneous parallel-combiner security preservation
+     under global `E.IsINDAt` (with error `2 * secSlots.length * (errSke + errFE) + errHSS`). The
+     underlying per-slot hybrid and `SetHSS` reduction primitives (`slotViewsDist_ind_of_slot_at`,
+     `slotViewsDist_switch_one`, `slotViewsDist_switch_subset`, `renderTrojanFromSetHSSView_isPPT`,
+     `bind_renderTrojanFromSetHSSView_eq`, `combineSKFE_viewDist_to_trojan_subset`) are the
+     building blocks reused by downstream amplification.
 
 ## Main definitions
 
@@ -75,9 +82,9 @@ redundant slot-length hypotheses).
   `Cslib.Crypto.Obfuscation.FE.Amplify.bind_renderTrojanFromSetHSSView_eq`: PPT efficiency and
   exact hybrid identity of the `SetHSS` reduction.
 * `Cslib.Crypto.Obfuscation.FE.Amplify.combineSKFE_viewDist_to_trojan_subset`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.combineSKFE_isINDAt_of_subset`,
-  `Cslib.Crypto.Obfuscation.FE.Amplify.combineSKFE_isINDAt_of_single_slot`: multi-slot and
-  1-of-`Q` combiner security for arbitrary nonlinear circuits.
+  `Cslib.Crypto.Obfuscation.FE.Amplify.combineSKFE_isINDAt_of_subset`: one-sided Trojan-hybrid
+  switching and homogeneous parallel-combiner security preservation under global `E.IsINDAt` for
+  arbitrary nonlinear circuits.
 
 ## References
 
@@ -85,8 +92,8 @@ redundant slot-length hypotheses).
   Functional Encryption*, CRYPTO 2015 (ePrint 2015/794).
 * A. Jain, A. Korb, N. Manohar, A. Sahai, *Amplifying the Security of Functional Encryption,
   Unconditionally*, CRYPTO 2020 (ePrint 2020/951).
-* F. Kitagawa, R. Nishimaki, *Functional Encryption with Secure Key Leasing*, Section 5
-  (arXiv:2209.13081).
+* F. Kitagawa, R. Nishimaki, *Functional Encryption with Secure Key Leasing*, arXiv:2209.13081,
+  Definition 2.15 (p. 14) and Section 5.
 * A. Jain, H. Lin, A. Sahai, *Indistinguishability Obfuscation from Well-Founded Assumptions*,
   STOC 2021 (arXiv:2008.09317v1), Theorem 5.3 Item 3 (p. 22).
 -/
@@ -803,11 +810,11 @@ theorem slotViewsDist_switch_subset {E : CompactSKFE} {H : CircuitSetHSS} {S : T
       (fun j => if j ∈ secSlots.take r then .trojanFull else .real)
       hSpLen hChLen hiQ hCircs hChBits hAuxSh hWidth hSKE hFE
 
-/-! ### `SetHSS` selective-privacy game and end-to-end combiner security -/
+/-! ### `SetHSS` selective-privacy game and homogeneous parallel-combiner security -/
 
-/-- Output view of the `JKMS20` selective-privacy `SetHSS` game on `(C, msg, secSlots)`:
-framed `H.encParam param`, circuit split `sp`, and per-slot leakage (`f_i(s_i)` for `i ∈ secSlots`,
-raw share `s_i` for `i ∉ secSlots`). -/
+/-- Output view of the Kitagawa-Nishimaki (`arXiv:2209.13081`, Def. 2.15, p. 14) selective-privacy
+`SetHSS` game on `(C, msg, secSlots)`: framed `H.encParam param`, circuit split `sp`, and per-slot
+leakage (`f_i(s_i)` for `i ∈ secSlots`, raw share `s_i` for `i ∉ secSlots`). -/
 structure SetHSSView where
   /-- Framed `SetHSS` setup parameter word `H.encParam param`. -/
   hssParamWord : List Bool
@@ -820,7 +827,8 @@ structure SetHSSView where
 enc_structure encSetHSSView : SetHSSView where
   hssParamWord : encBits, split : encCircuitSplit, slotPayloads : (encList encBits)
 
-/-- Typed `ProbComp` sampling a `SetHSSView` in the `JKMS20` selective-privacy game. -/
+/-- Typed `ProbComp` sampling a `SetHSSView` in the Kitagawa-Nishimaki (`arXiv:2209.13081`,
+Def. 2.15, p. 14) selective-privacy `SetHSS` game. -/
 @[expose] noncomputable def setHSSSelectiveView (H : CircuitSetHSS) (κ : ℕ)
     (C : MultiBoolCircuit) (msg : List Bool) (secSlots : List ℕ) : ProbComp SetHSSView := do
   let param ← H.setup κ
@@ -832,8 +840,9 @@ enc_structure encSetHSSView : SetHSSView where
     if i ∈ secSlots then f.evalList s else s
   pure ⟨H.encParam param, sp, payloads⟩
 
-/-- **Encoded `JKMS20` selective-privacy `SetHSS` game**: reveals `(H.encParam param, sp)` plus
-`f_i(s_i)` on `i ∈ secSlots` and raw shares `s_i` on `i ∉ secSlots`. -/
+/-- **Encoded selective-privacy `SetHSS` game** (Kitagawa-Nishimaki, `arXiv:2209.13081`,
+Def. 2.15, p. 14): reveals `(H.encParam param, sp)` plus `f_i(s_i)` on `i ∈ secSlots` and raw
+shares `s_i` on `i ∉ secSlots`. -/
 @[expose] noncomputable def setHSSSelectiveGame (H : CircuitSetHSS) (κ : ℕ)
     (C : MultiBoolCircuit) (msg : List Bool) (secSlots : List ℕ) : PMF (List Bool) :=
   (ProbComp.eval (setHSSSelectiveView H κ C msg secSlots)).map encSetHSSView
@@ -1304,13 +1313,16 @@ theorem combineSKFE_viewDist_to_trojan_subset {E : CompactSKFE} {H : CircuitSetH
       (hFeP ch aux hAdm hIn hOut (hLen.trans hauxL) hAux').mono (by simp only [hauxL]; omega)
         le_rfl)
 
-/-- **Faithful `ABSV15` / `JKMS20` multi-slot subset combiner security**:
-for arbitrary nonlinear multi-output De Morgan circuits `C`, any subset `secSlots` of secure
-slots, and arbitrary auxiliary plaintexts `auxMsgs`, `combineSKFE E H S` is
-`(T, 2 * |secSlots| * (errSke + errFE) + errHSS)`-IND secure from 1-time SKE IND, base FE IND on
-admissible Trojan challenges, and `SetHSS` selective privacy (`setHSSSelectiveGame`), with all
-De Morgan reduction circuits synthesized internally and all per-slot view length bounds derived
-from base FE security. -/
+/-- **Homogeneous parallel-combiner security preservation (`combineSKFE_isINDAt_of_subset`)**:
+for a single base `CompactSKFE` scheme `E`, arbitrary nonlinear multi-output De Morgan circuits
+`C`, any slot list `secSlots`, and arbitrary auxiliary plaintexts `auxMsgs`, `combineSKFE E H S`
+preserves `(T, 2 * secSlots.length * (errSke + errFE) + errHSS)`-IND security under 1-time SKE IND,
+global base FE IND (`E.IsINDAt`) on admissible Trojan challenges, and `SetHSS` selective privacy
+(`setHSSSelectiveGame`), with all De Morgan reduction circuits synthesized internally and all
+per-slot view length bounds derived from base FE security. The underlying per-slot hybrid and
+`SetHSS` reduction primitives (`slotViewsDist_ind_of_slot_at`, `slotViewsDist_switch_subset`,
+`renderTrojanFromSetHSSView_isPPT`, `combineSKFE_viewDist_to_trojan_subset`) are the building
+blocks reused by downstream amplification. -/
 theorem combineSKFE_isINDAt_of_subset {E : CompactSKFE} {H : CircuitSetHSS} {S : TrojanSKE}
     (hE : E.IsPPT) (hH_ppt : H.IsPPT) (hH_shape : H.HasShareShape)
     (hS_ppt : S.IsPPT) (hS_corr : S.Correct) :
@@ -1410,66 +1422,5 @@ theorem combineSKFE_isINDAt_of_subset {E : CompactSKFE} {H : CircuitSetHSS} {S :
       (fun _ hv _ hy => renderTrojanFromSetHSSView_length_le hWidth (hSlotLen msg₁ hMsg₁) hv hy)
       hHSS
   exact ((hLeft.trans hMid).trans hRight.symm).mono le_rfl (le_of_eq (by ring))
-
-/-- **1-of-`Q` combiner security (`combineSKFE_isINDAt_of_single_slot`)**: specializes
-`combineSKFE_isINDAt_of_subset` to a single secure slot `iStar`, yielding error
-`2 * (errSke + errFE) + errHSS` for arbitrary nonlinear multi-output De Morgan circuits. -/
-theorem combineSKFE_isINDAt_of_single_slot {E : CompactSKFE} {H : CircuitSetHSS} {S : TrojanSKE}
-    (hE : E.IsPPT) (hH_ppt : H.IsPPT) (hH_shape : H.HasShareShape)
-    (hS_ppt : S.IsPPT) (hS_corr : S.Correct) :
-    ∃ (pSke pPack pHSS : ℕ → ℕ),
-      PolynomiallyBounded pSke ∧ Monotone pSke ∧
-      PolynomiallyBounded pPack ∧ Monotone pPack ∧
-      PolynomiallyBounded pHSS ∧ Monotone pHSS ∧
-      ∀ {κ sizeBound wSke wSlot wHSS wTotal T iStar : ℕ} {errSke errFE errHSS : ℝ≥0}
-        (C : MultiBoolCircuit) (msg₀ msg₁ : List Bool) (auxMsgs : List (List Bool)),
-        msg₀.length = C.numInputs →
-        msg₁.length = C.numInputs →
-        (∀ m ∈ auxMsgs, m.length = C.numInputs) →
-        (∀ param ∈ (ProbComp.eval (H.setup κ)).support,
-          ∀ sp ∈ (ProbComp.eval (H.splitCircuit κ param C)).support,
-            sp.slotCircuits.length = H.numShares κ param ∧
-            ∀ fi ∈ sp.slotCircuits,
-              fi.numInputs = H.shareLen κ param C.numInputs ∧
-              fi.circuit.size ≤ H.slotSizeBound κ param C.numInputs sizeBound ∧
-              fi.numOutputs ≤ H.slotOutBound κ param C.numInputs sizeBound) →
-        (∀ param ∈ (ProbComp.eval (H.setup κ)).support, iStar < H.numShares κ param) →
-        (∀ param ∈ (ProbComp.eval (H.setup κ)).support,
-          ∀ sp ∈ (ProbComp.eval (H.splitCircuit κ param C)).support,
-            combinedViewWidth (H.encParam param).length sp.recAux.length
-              (H.numShares κ param) auxMsgs.length wSlot ≤ wTotal) →
-        (∀ param ∈ (ProbComp.eval (H.setup κ)).support,
-          let Q := H.numShares κ param
-          let l' := trojanShareLen H S κ param C.numInputs
-          let S' := trojanSlotSizeBound H S κ param C.numInputs sizeBound
-          let packCost := pPack (wHSS + auxMsgs.length + wHSS + Q + wSlot + wTotal)
-          let skeCost := pSke (κ + l' + S' + wHSS + H.shareLen κ param C.numInputs +
-            auxMsgs.length + wSke + wSlot)
-          (∀ m₀ m₁ : List Bool, m₀.length = m₁.length →
-            m₀.length ≤ H.slotOutBound κ param C.numInputs sizeBound →
-            CircuitIndistinguishableAt wSke (T + packCost + skeCost) errSke
-              (ProbComp.eval (S.keyGen κ >>= fun K => S.enc κ K m₀))
-              (ProbComp.eval (S.keyGen κ >>= fun K => S.enc κ K m₁))) ∧
-          (∀ (ch : FEChallenge) (aux : List (List Bool)), ch.Admissible S' →
-            ch.circuit.numInputs = l' →
-            ch.circuit.numOutputs ≤ H.slotOutBound κ param C.numInputs sizeBound →
-            aux.length = auxMsgs.length → (∀ a ∈ aux, a.length = ch.circuit.numInputs) →
-            E.IsINDAt κ S' wSlot (T + packCost) errFE ch aux)) →
-        CircuitIndistinguishableAt wHSS
-          (T + pHSS ((encHssRedAux ⟨κ, C.numInputs, sizeBound, auxMsgs, [iStar]⟩).length +
-            wHSS + wTotal)) errHSS
-          (setHSSSelectiveGame H κ C msg₀ [iStar])
-          (setHSSSelectiveGame H κ C msg₁ [iStar]) →
-        (combineSKFE E H S).IsINDAt κ sizeBound wTotal T
-          (2 * (errSke + errFE) + errHSS) ⟨C, msg₀, msg₁⟩ auxMsgs := by
-  obtain ⟨pSke, pPack, pHSS, h1, h2, h3, h4, h5, h6, hSub⟩ :=
-    combineSKFE_isINDAt_of_subset hE hH_ppt hH_shape hS_ppt hS_corr
-  refine ⟨pSke, pPack, pHSS, h1, h2, h3, h4, h5, h6,
-    fun {κ sizeBound wSke wSlot wHSS wTotal T iStar errSke errFE errHSS} C msg₀ msg₁ auxMsgs
-      hMsg₀ hMsg₁ hAux hSplitSpec hiStar hWidth hSlotSec hHSS => ?_⟩
-  simpa only [List.length_singleton, Nat.cast_one, mul_one] using
-    hSub C msg₀ msg₁ auxMsgs [iStar] hMsg₀ hMsg₁ hAux hSplitSpec
-      (fun param hparam i hi => (List.mem_singleton.mp hi) ▸ hiStar param hparam)
-      hWidth hSlotSec hHSS
 
 end Cslib.Crypto.Obfuscation.FE.Amplify

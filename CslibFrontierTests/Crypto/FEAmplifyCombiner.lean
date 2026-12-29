@@ -37,10 +37,9 @@ circuit instances:
    `combineSKFE_hasSublinearCiphertext`, and `trojanSlotChallenge_admissible`.
 4. **End-to-end nonlinear security and checked negative witnesses**: proves a 0-gate distinguishing
    attack (`singleEvalSetHSS_andCircuit_selective_attack`) refuting `setHSSSelectiveGame` security
-   when `secSlots = []`, and discharges 100% of premises of both `combineSKFE_isINDAt_of_subset`
-   (including non-`Nodup` `secSlots = [0, 0]`) and `combineSKFE_isINDAt_of_single_slot` on
-   `andCircuit` with `auxMsgs = [[true, true]]`, `constZeroSKFE`, `singleEvalSetHSS`, and
-   `otpTrojanSKE 2`.
+   when `secSlots = []`, and discharges 100% of premises of `combineSKFE_isINDAt_of_subset`
+   (including non-`Nodup` `secSlots = [0, 0]`) on `andCircuit` with `auxMsgs = [[true, true]]`,
+   `constZeroSKFE`, `singleEvalSetHSS`, and `otpTrojanSKE 2`.
 -/
 
 public section
@@ -578,37 +577,5 @@ theorem combineSKFE_andCircuit_subset_witness (κ T : ℕ) :
          fun _ _ _ _ _ hAuxLen _ =>
             constZeroSKFE_isINDAt (by simp [wSlot, hAuxLen])⟩)
       (singleEvalSetHSS_andCircuit_selective_ind κ wHSS _ [0, 0] (by simp) (by simp) le_rfl)
-
-/-- **End-to-end nonlinear `combineSKFE_isINDAt_of_single_slot` witness** discharging 100% of
-premises at `iStar = 0` on nonlinear `andCircuit` with `auxMsgs = [[true, true]]`. -/
-theorem combineSKFE_andCircuit_single_slot_witness (κ T : ℕ) :
-    let wSlot := (encSKFEView ⟨[], [], [[]]⟩).length
-    let wTotal := combinedViewWidth (encUnit ()).length 0 2 1 wSlot
-    (combineSKFE constZeroSKFE singleEvalSetHSS (otpTrojanSKE 2 (by omega))).IsINDAt
-      κ 1 wTotal T 0 ⟨andCircuit, [false, false], [false, true]⟩ [[true, true]] := by
-  intro wSlot wTotal
-  let wHSS := (encSetHSSView
-    ⟨encUnit (), ⟨[andCircuit, andCircuit], []⟩, [[false], [false, false]]⟩).length
-  obtain ⟨pSke, pPack, pHSS, _, _, _, _, _, _, hSingle⟩ :=
-    combineSKFE_isINDAt_of_single_slot constZeroSKFE_isPPT singleEvalSetHSS_isPPT
-      singleEvalSetHSS_hasShareShape (otpTrojanSKE_isPPT 2 (by omega))
-      (otpTrojanSKE_correct 2 (by omega))
-  simpa only [add_zero, mul_zero] using
-    hSingle (wSke := 2) (wSlot := wSlot) (wHSS := wHSS) (wTotal := wTotal) (T := T)
-      (iStar := 0) (errSke := 0) (errFE := 0) (errHSS := 0)
-      andCircuit [false, false] [false, true] [[true, true]] rfl rfl
-      (fun m hm => by simp at hm; simp [hm, andCircuit])
-      (singleEvalSetHSS_andCircuit_split_spec κ)
-      (fun _ _ => by simp [singleEvalSetHSS])
-      (fun _ _ sp hsp => by
-        simp only [singleEvalSetHSS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsp
-        subst hsp; exact le_rfl)
-      (fun _ _ =>
-        ⟨fun m₀ m₁ hlen hle => by
-            dsimp only [singleEvalSetHSS] at hle
-            exact otpTrojanSKE_ind_zero (by omega) hlen (by omega) (by omega),
-         fun _ _ _ _ _ hAuxLen _ =>
-            constZeroSKFE_isINDAt (by simp [wSlot, hAuxLen])⟩)
-      (singleEvalSetHSS_andCircuit_selective_ind κ wHSS _ [0] (by simp) (by simp) le_rfl)
 
 end CslibFrontierTests.Crypto.FEAmplifyCombiner
