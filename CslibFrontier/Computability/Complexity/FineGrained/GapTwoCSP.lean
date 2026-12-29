@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSearc
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
+import CslibFrontier.Computability.PCP.Encoded.Constraints
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Computability.PCP.Encoded.ThreeSAT
 import CslibFrontier.Foundations.Data.Rat.Approximation
@@ -100,8 +101,7 @@ private example :
 private theorem computableInPolyTime_passesCutoff (num den : ℕ) :
     ComputableInPolyTime (passesCutoff num den)
       (encProd (Graph.encoding encConstraintTable) (encList (encPi encBool))) encBool := by
-  have hEval : ComputableInPolyTime (fun x : (Label → Label → Bool) × Label × Label =>
-      x.1 x.2.1 x.2.2) (encEvalInput encConstraintTable (encPi encBool)) encBool := .of_finite _
+  have hEval := Graph.isPolyTime_constraintTableEval (α := Label) (encPi encBool)
   polytime [passesCutoff]
 
 private theorem ApproximatesMaxTwoCSPInPowerExpTime.solves_gap {ρ s p : ℝ} {E : ErrorModel}
