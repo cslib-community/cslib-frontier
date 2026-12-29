@@ -272,26 +272,6 @@ private theorem localROProto_wordStep_inl_isPPT {outLen : ℕ → ℕ}
     fun x _ _ _ => congrArg (fun p => ProbOracleComp.runWith _ p _)
       (localROProto_wordHandle_inl outLen x.1 x.2.1.2 x.2.2).symm
 
-private theorem localROProto_wordStep_inr_isPPT (outLen : ℕ → ℕ) :
-    IsOraclePPTOn (Operation := Empty)
-      (encHandlerCall (encPPTParam 1) (encFinite (Unit ⊕ Unit)) encBits)
-      (encProd encBits encBits)
-      (fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-        wordHandle (localROProto outLen) WordInterface.empty
-          (WordInterface.protocol localROPartyPort roUnitNetPort)
-          (fun _ _ => localROStateCodec) x.1 (.inr (), x.2.1.2) x.2.2) := by
-  have hst : ComputableInPolyTime (fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-      x.2.2) (encHandlerCall (encPPTParam 1) (encFinite (Unit ⊕ Unit)) encBits) encBits := by
-    realize_ppt [encHandlerCall]
-  have hnp := WordCodec.normalize_prod (e := encUnit) (fun _ => punitWordCodec)
-    (fun _ => WordCodec.ofDecoder roCacheDec) (by realize_ppt [punitWordCodec])
-    (roCacheDec.computableInPolyTime.encoding_comp.comp (.snd encUnit encBits))
-  exact (((ComputableInPolyTime.const (roUnitNetPort.reply ())).prod
-    (hnp.comp ((ComputableInPolyTime.const ()).prod hst))).isPPTOn.isOraclePPTOn
-    (Operation := Empty)).congr fun x _ _ _ =>
-      congrArg (fun p => ProbOracleComp.runWith _ p _)
-        (localROProto_wordHandle_inr outLen x.1 x.2.1.2 x.2.2).symm
-
 /-- `localROProto outLen` is uniform strict PPT on `(localROPartyPort, roUnitNetPort)` whenever
 `outLen` is polynomial-time computable in unary (with no clamping of pre-existing cache entries). -/
 theorem localROProto_isPPT {outLen : ℕ → ℕ}
@@ -302,6 +282,9 @@ theorem localROProto_isPPT {outLen : ℕ → ℕ}
       (localROStateCodec.enc ((), c')).length = 1 + (encMemoCache encBits encBits c').length := by
     change (delimit ([] : List Bool) ++ encMemoCache encBits encBits c').length = _
     simp [delimit_nil, Nat.add_comm]
+  have hnorm := (WordCodec.normalize_prod (e := encPPTParam 1) (fun _ => punitWordCodec)
+    (fun _ => WordCodec.ofDecoder roCacheDec) (by realize_ppt [punitWordCodec])
+    (roCacheDec.computableInPolyTime.encoding_comp.comp (.snd _ _))).of_enc_eq fun _ => rfl
   exact ⟨{
     codec := fun _ _ => localROStateCodec
     init := (ComputableInPolyTime.const (localROStateCodec.enc ((), []))).isPPTOn.congr fun _ => by
@@ -315,10 +298,13 @@ theorem localROProto_isPPT {outLen : ℕ → ℕ}
         (fun _ _ => localROStateCodec) x.1 (ch, x.2.1.2) x.2.2)
       (by realize_ppt [encHandlerCall]) fun
         | .inl () => localROProto_wordStep_inl_isPPT hout
-        | .inr () => localROProto_wordStep_inr_isPPT outLen
-    normalize := (WordCodec.normalize_prod (e := encPPTParam 1) (fun _ => punitWordCodec)
-      (fun _ => WordCodec.ofDecoder roCacheDec) (by realize_ppt [punitWordCodec])
-      (roCacheDec.computableInPolyTime.encoding_comp.comp (.snd _ _))).of_enc_eq fun _ => rfl
+        | .inr () => (((ComputableInPolyTime.const (roUnitNetPort.reply ())).prod
+            (hnorm.comp ((ComputableInPolyTime.fst _ _).prod
+              ((ComputableInPolyTime.snd _ _).comp (.snd _ _))))).isPPTOn.isOraclePPTOn
+            (Operation := Empty)).congr fun x _ _ _ =>
+              congrArg (fun p => ProbOracleComp.runWith _ p _)
+                (localROProto_wordHandle_inr outLen x.1 x.2.1.2 x.2.2).symm
+    normalize := hnorm
     growth := fun p req => 4 * req.length + 2 * outLen p.secParam + 3
     growth_poly := by
       growth_poly [PolyBounded.of_polynomiallyBounded_comp
@@ -326,10 +312,10 @@ theorem localROProto_isPPT {outLen : ℕ → ℕ}
         hout.polynomiallyBounded (by growth_poly)]
     preserve := fun p req s res hres => by
       rcases s with ⟨⟨⟩, cache⟩
+      let s0 := localROStateCodec.enc ((), cache)
       rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen) WordInterface.empty
-            iE (fun _ _ => localROStateCodec) p (.inl (), w) (localROStateCodec.enc ((), cache))) :=
-          hres
+      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen)
+            WordInterface.empty iE (fun _ _ => localROStateCodec) p (.inl (), w) s0) := hres
         rw [localROProto_wordHandle_inl, localROStateCodec.decode_enc,
           ProbOracleComp.sample_map, OracleComp.mem_supportWith_map_iff] at hres'
         obtain ⟨r, hr, rfl⟩ := hres'
@@ -344,13 +330,11 @@ theorem localROProto_isPPT {outLen : ℕ → ℕ}
         have hq : (localROPartyPort.queryDecoder.decode w).2.length ≤ w.length :=
           length_dropDelimited_le w
         rw [encBits_apply] at hgr
-        change (localROStateCodec.enc ((), r.2)).length ≤
-          (localROStateCodec.enc ((), cache)).length + (4 * w.length + 2 * outLen p.secParam + 3)
+        change (localROStateCodec.enc ((), r.2)).length ≤ s0.length + (4 * w.length + _ + 3)
         rw [hlenEq r.2, hlenEq cache]
         omega
-      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen) WordInterface.empty
-            iE (fun _ _ => localROStateCodec) p (.inr (), w) (localROStateCodec.enc ((), cache))) :=
-          hres
+      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen)
+            WordInterface.empty iE (fun _ _ => localROStateCodec) p (.inr (), w) s0) := hres
         rw [localROProto_wordHandle_inr, localROStateCodec.decode_enc] at hres'
         exact (OracleComp.eq_of_mem_supportWith_pure hres').symm ▸ Nat.le_add_right _ _ }⟩
 
@@ -464,9 +448,8 @@ theorem localUncachedROProto_isPPT {outLen : ℕ → ℕ}
 
 private theorem enc_cache_length_le_of_cert
     (cert : IdealFunctionality.PPTCertificate (indepROFunc id) localROPartyPort roUnitNetPort)
-    (κ G : ℕ) (qs : List (List Bool))
+    (κ G : ℕ) (qs vs : List (List Bool)) (hnd : qs.Nodup) (hl : vs.length = qs.length)
     (hG : ∀ q ∈ qs, cert.growth (localROPartyPort.query (0, q)) ≤ G)
-    (hnd : qs.Nodup) (vs : List (List Bool)) (hl : vs.length = qs.length)
     (hv : ∀ v ∈ vs, v.length = κ) :
     (cert.stateCodec.enc (κ, qs.zip vs)).length ≤
       (cert.stateCodec.enc (κ, [])).length + qs.length * G := by
@@ -482,15 +465,14 @@ private theorem enc_cache_length_le_of_cert
         hnd'.1 (heq ▸ (List.map_fst_zip (le_of_eq hl'.symm) ▸ List.mem_map_of_mem hp))
     have hstep := cert.preserve_onInput (localROPartyPort.query (0, q)) (κ, qs.zip vs)
       (some v, (κ, (q, v) :: qs.zip vs)) (by
-        rw [localROPartyPort.queryDecoder.decode_enc]
-        dsimp only [indepROFunc, StateT.run]
-        rw [ProbComp.eval_bind]
+        simp only [localROPartyPort.queryDecoder.decode_enc, indepROFunc, StateT.run,
+          ProbComp.eval_bind]
         refine (PMF.mem_support_bind_iff _ _ _).mpr ⟨(v, (q, v) :: qs.zip vs), ?_, by simp⟩
         rw [ProbComp.eval_memoize, memoize_of_none _ _ _ hmiss]
         exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨v, by
           simpa only [id_eq, BitString.eval_uniformBits] using
             BitString.mem_support_uniformList_iff.mpr (hv v (List.mem_cons_self ..)), by simp⟩)
-    have hih := ih (fun q' hq' => hG q' (List.mem_cons_of_mem _ hq')) hnd'.2 vs hl'
+    have hih := ih vs hnd'.2 hl' (fun q' hq' => hG q' (List.mem_cons_of_mem _ hq'))
       (fun w hw => hv w (List.mem_cons_of_mem _ hw))
     have hgq := hG q (List.mem_cons_self ..)
     simp only [List.zip_cons_cons, List.length_cons, Nat.succ_mul] at hstep ⊢
@@ -511,21 +493,20 @@ private theorem indepROFunc_id_pigeonhole
     funext j
     exact Subtype.ext (by simpa [List.getElem?_ofFn, j.isLt] using congrArg (·[j.val]?) hm)
   let B := (cert.stateCodec.enc (κ, [])).length + 2 ^ r * G
-  have hsub : Finset.univ.image encF ⊆ BitString.shortWords B := by
-    rintro _ hw
-    obtain ⟨f, _, rfl⟩ := Finset.mem_image.mp hw
-    refine BitString.mem_shortWords.mpr ((enc_cache_length_le_of_cert cert κ G qs
-      (fun q hq => hG q (BitString.mem_wordsOfLength.mp (Finset.mem_toList.mp hq)))
-      (Finset.nodup_toList _) (List.ofFn fun j => (f j).val) (by simp) fun v hv => by
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv
-        exact (f j).property).trans_eq (by rw [hlen]))
-  have hcard : 2 ^ (2 ^ r * κ) < 2 ^ (B + 1) :=
+  have hsub : Finset.univ.image encF ⊆ BitString.shortWords B :=
+    Finset.image_subset_iff.mpr fun f _ => BitString.mem_shortWords.mpr
+      ((enc_cache_length_le_of_cert cert κ G qs (List.ofFn fun j => (f j).val)
+        (Finset.nodup_toList _) (by simp)
+        (fun q hq => hG q (BitString.mem_wordsOfLength.mp (Finset.mem_toList.mp hq)))
+        fun v hv => by
+          obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv
+          exact (f j).property).trans_eq (by rw [hlen]))
+  exact Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp <|
     calc 2 ^ (2 ^ r * κ) = (Finset.univ.image encF).card := by
             rw [Finset.card_image_of_injective _ hinj]
             simp [← pow_mul, hlen, mul_comm]
       _ ≤ (BitString.shortWords B).card := Finset.card_le_card hsub
-      _ < 2 ^ (B + 1) := BitString.card_shortWords_lt B
-  exact Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hcard)
+      _ < 2 ^ (B + 1) := BitString.card_shortWords_lt B)
 
 /-- `indepROFunc id` cannot satisfy `IdealFunctionality.IsPPT`: because `stateCodec` and `growth`
 are `κ`-independent while `onInput` samples `s.1` bits from the state-stored `s.1`, a pigeonhole
@@ -562,12 +543,10 @@ theorem not_isPPT_indepROFunc_id :
           nlinarith [Nat.mul_le_mul_left (2 * (cI + dI * K0) + 4) (Nat.succ_pos t),
             Nat.mul_le_mul_left (2 * dI) (Nat.le_succ t)]) dG))).trans
         (Nat.add_le_add_right (hL t) _)) (Nat.pow_pos (by decide : 0 < 2))
-  let C1 := 1 + cG * A1 ^ dG
-  obtain ⟨t, htR⟩ := Filter.eventually_atTop.mp
-    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow (C1 : ℝ) dG (by norm_num : (1 : ℝ) < 2))
-  have ht : C1 * (t + 1) ^ dG < 2 ^ t := by exact_mod_cast htR t le_rfl
+  obtain ⟨t, htR⟩ := Filter.eventually_atTop.mp (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow
+    ((1 + cG * A1 ^ dG : ℕ) : ℝ) dG (by norm_num : (1 : ℝ) < 2))
+  have ht : (1 + cG * A1 ^ dG) * (t + 1) ^ dG < 2 ^ t := by exact_mod_cast htR t le_rfl
   exact not_lt_of_ge ((hbound t).trans (by
-    dsimp only [C1]
     rw [mul_pow, Nat.add_mul, Nat.one_mul, ← mul_assoc]
     exact Nat.add_le_add_right (Nat.one_le_pow dG (t + 1) (Nat.succ_pos t)) _)) ht
 
