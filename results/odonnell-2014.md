@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 95 | 0 | 22 | 0 | 19 | **69.9%** | 63.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 171 | 6 | 50 | 0 | 73 | **59.0%** | 57.3% |
 | Lemma | 142 | 76 | 53.5% | 66 | 45 | 0 | 6 | 0 | 15 | **68.2%** | 31.7% |
-| Exercise | 440 | 115 | 26.1% | 325 | 131 | 5 | 27 | 0 | 162 | **41.8%** | 30.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **442** | **11** | **105** | **0** | **269** | **54.8%** | **43.5%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 132 | 5 | 27 | 0 | 161 | **42.2%** | 31.1% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **443** | **11** | **105** | **0** | **268** | **54.9%** | **43.6%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 89 | 0 | 8 | 9 | **84.0%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 90 | 0 | 8 | 8 | **84.9%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 51 | 3 | 1 | 12 | **80.6%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **89 covered** (84.0% of formalizable; 89 direct, 0 source corrected), 8 partial, 9 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **90 covered** (84.9% of formalizable; 90 direct, 0 source corrected), 8 partial, 8 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -241,7 +241,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **89 covered** (84.0% of 
 | Ex. 2.55, Khintchine–Kahane inequality in normed spaces | Exercise | 66 | **Covered.** `Cslib.BitString.laplacian_norm_sum_le`, `Cslib.BitString.expect_norm_sum_sq_le_two_mul_sq`, and `Cslib.BitString.two_le_of_forall_expect_norm_sum_sq_le` in [KhintchineKahane.lean](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKahane.lean) cover parts (a), (b), and (c) (registered `odonnell-khintchine-kahane`). |
 | Ex. 2.56, Noise stability and correlation distillation | Exercise | 66 | **Covered.** `Cslib.BitString.twoPartyAgreeProb_eq`, `Cslib.BitString.twoPartyAgreeProb_le`, `Cslib.BitString.twoPartyAgreeProb_eq_iff`, `Cslib.BitString.threePartyAgreeProb_eq`, `Cslib.BitString.threePartyAgreeProb_le`, `Cslib.BitString.threePartyAgreeProb_eq_iff`, `Cslib.BitString.erasureAgreeProbReal_le`, `Cslib.BitString.erasureAgreeProb_le`, `Cslib.BitString.erasureAgreeProbReal_xor_eq`, `Cslib.BitString.erasureAgreeProb_xor_eq`, `Cslib.BitString.erasureAgreeProbReal_xor_le`, `Cslib.BitString.erasureAgreeProb_xor_le`, `Cslib.BitString.exists_erasureAgreeProbReal_gt_dictator`, and `Cslib.BitString.exists_erasureAgreeProb_gt_dictator` in [CorrelationDistillation.lean](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationDistillation.lean) cover parts (a)–(d) (registered `odonnell-correlation-distillation`). |
 | Ex. 2.57, Degree-1 weight of nonnegative functions via T_ρ | Exercise | 67 | **Not located.** Positivity-based degree-1 bound for nonnegative functions is not located. |
-| Ex. 2.58, Vector-valued Fourier analysis and Pisier's inequality | Exercise | 67 | **Not located.** Banach-space-valued Fourier coefficients and Pisier's inequality are not located. |
+| Ex. 2.58, Vector-valued Fourier analysis | Exercise | 67 | **Covered.** (Note: printed p. 67 Exercise 2.58 asks how Chapters 1–2 extend to normed and inner-product vector spaces `V` via `f̂(S)`, `‖f‖_p`, and `⟨f, g⟩`, and does not state Pisier's inequality.) `Cslib.BitString.sum_fourierCoeffV_smul_chi`, `Cslib.BitString.fourierCoeffV_sum_smul_chi`, `Cslib.BitString.fourierCoeffV_injective`, `Cslib.BitString.fourierCoeffV_derivativeV`, `Cslib.BitString.fourierCoeffV_coordExpectV`, `Cslib.BitString.fourierCoeffV_coordLaplacianV`, `Cslib.BitString.fourierCoeffV_laplacianV`, `Cslib.BitString.fourierCoeffV_noiseOpV`, `Cslib.BitString.noiseOpV_noiseOpV`, `Cslib.BitString.norm_fourierCoeffV_le_lpNorm_one`, `Cslib.BitString.norm_le_sum_norm_fourierCoeffV`, `Cslib.BitString.norm_noiseOpV_le`, `Cslib.BitString.lpNorm_noiseOpV_le`, `Cslib.BitString.exists_expect_norm_sq_ne_sum_norm_fourierCoeffV_sq`, `Cslib.BitString.expect_inner_eq_sum_inner_fourierCoeffV`, `Cslib.BitString.expect_norm_sq_eq_sum_norm_fourierCoeffV_sq`, `Cslib.BitString.expect_norm_sub_fourierCoeffV_empty_sq`, `Cslib.BitString.influenceV_eq_sum_norm_fourierCoeffV_sq`, `Cslib.BitString.totalInfluenceV_eq_sum_card_mul_norm_fourierCoeffV_sq`, `Cslib.BitString.expect_inner_laplacianV`, `Cslib.BitString.expect_norm_sub_fourierCoeffV_empty_sq_le_totalInfluenceV`, `Cslib.BitString.expect_inner_noiseOpV_comm`, and `Cslib.BitString.noiseStabilityV_eq_sum` in [VectorValuedFourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/VectorValuedFourier.lean) (registered `odonnell-vector-valued-fourier`). |
 
 ## Chapter 3: Spectral structure and learning
 
