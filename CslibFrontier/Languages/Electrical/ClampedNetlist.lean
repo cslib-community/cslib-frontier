@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.PositiveRealCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.MonotoneFeedback
-public import CslibFrontier.Languages.Electrical.CircuitState
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
 
