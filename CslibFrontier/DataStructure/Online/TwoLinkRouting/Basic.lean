@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -31,19 +31,25 @@ This file also gives a causal rule with a finite competitive ratio on all bursts
 
 ## Main definitions
 
-* `Cslib.TwoLinkRouting.netIn`, `Cslib.TwoLinkRouting.queue`: net inflow and queue of the fast link.
-* `Cslib.TwoLinkRouting.Feasible`, `Cslib.TwoLinkRouting.cost`: routings with finite cost.
-* `Cslib.TwoLinkRouting.opt`: the infimum of the cost over all feasible routings of an inflow.
-* `Cslib.TwoLinkRouting.Causal`: online rules.
-* `Cslib.TwoLinkRouting.burst`: the inflow of a burst of length `T`.
-* `Cslib.TwoLinkRouting.CompetitiveOnBursts`: competitive ratio `c` on all bursts.
-* `Cslib.TwoLinkRouting.thr`: the rule that lets the excess wait up to time `1` and then sends it to
-  the slow link.
+* `Cslib.DataStructure.Online.TwoLinkRouting.netIn`,
+  `Cslib.DataStructure.Online.TwoLinkRouting.queue`: net inflow and queue of the fast link.
+* `Cslib.DataStructure.Online.TwoLinkRouting.Feasible`,
+  `Cslib.DataStructure.Online.TwoLinkRouting.cost`: routings with finite cost.
+* `Cslib.DataStructure.Online.TwoLinkRouting.opt`: the infimum of the cost over all feasible
+  routings of an inflow.
+* `Cslib.DataStructure.Online.TwoLinkRouting.Causal`: online rules.
+* `Cslib.DataStructure.Online.TwoLinkRouting.burst`: the inflow of a burst of length `T`.
+* `Cslib.DataStructure.Online.TwoLinkRouting.CompetitiveOnBursts`: competitive ratio `c` on all
+  bursts.
+* `Cslib.DataStructure.Online.TwoLinkRouting.thr`: the rule that lets the excess wait up to time `1`
+  and then sends it to the slow link.
 
 ## Main results
 
-* `Cslib.TwoLinkRouting.opt_le_witCost`: an upper bound on the optimum of every burst.
-* `Cslib.TwoLinkRouting.competitive_thr`: the rule `thr` has the ratio `16 + 4 / (ν - 1)` on bursts.
+* `Cslib.DataStructure.Online.TwoLinkRouting.opt_le_witCost`: an upper bound on the optimum of every
+  burst.
+* `Cslib.DataStructure.Online.TwoLinkRouting.competitive_thr`: the rule `thr` has the ratio
+  `16 + 4 / (ν - 1)` on bursts.
 
 ## References
 
@@ -52,7 +58,7 @@ This file also gives a causal rule with a finite competitive ratio on all bursts
 
 public section
 
-namespace Cslib.TwoLinkRouting
+namespace Cslib.DataStructure.Online.TwoLinkRouting
 
 open Real MeasureTheory Set intervalIntegral
 
@@ -116,21 +122,15 @@ private lemma queue_nonneg {ν : ℝ} {u y : ℝ → ℝ} {t : ℝ} (ht : 0 ≤ 
 private lemma measurable_burst (ν T : ℝ) : Measurable (burst ν T) := by
   unfold burst; exact Measurable.ite measurableSet_Iic measurable_const measurable_const
 
-private lemma intervalIntegrable_of_bdd {f : ℝ → ℝ} (hf : Measurable f) (M : ℝ)
-    (hM : ∀ s, |f s| ≤ M) (p q : ℝ) : IntervalIntegrable f volume p q :=
-  (Measure.integrableOn_of_bounded (M := M) isCompact_uIcc.measure_lt_top.ne hf.aestronglyMeasurable
-    (ae_of_all _ fun s => by rw [Real.norm_eq_abs]; exact hM s)).intervalIntegrable
-
 private lemma abs_burst_le (ν T s : ℝ) : |burst ν T s| ≤ |ν| + 1 := by
   unfold burst; split_ifs
   · exact abs_le.mpr ⟨by linarith [neg_abs_le ν], by linarith [le_abs_self ν]⟩
   · rw [abs_one]; linarith [abs_nonneg ν]
 
-private lemma integrableOn_burst (ν T a b : ℝ) : IntegrableOn (burst ν T) (Icc a b) := by
-  have h := intervalIntegrable_of_bdd (measurable_burst ν T) _ (abs_burst_le ν T) a b
-  rcases le_or_gt a b with hab | hab
-  · exact (intervalIntegrable_iff_integrableOn_Icc_of_le hab).mp h
-  · rw [Icc_eq_empty_of_lt hab]; exact integrableOn_empty
+private lemma integrableOn_burst (ν T a b : ℝ) : IntegrableOn (burst ν T) (Icc a b) :=
+  Measure.integrableOn_of_bounded (M := |ν| + 1) measure_Icc_lt_top.ne
+    (measurable_burst ν T).aestronglyMeasurable
+    (ae_of_all _ fun s => (Real.norm_eq_abs _).trans_le (abs_burst_le ν T s))
 
 private lemma integrand_integrableOn {ν T : ℝ} {y : ℝ → ℝ} (hF : Feasible ν (burst ν T) y) (t : ℝ) :
     IntegrableOn (fun s => burst ν T s - y s - ν) (Icc 0 t) :=
@@ -483,4 +483,4 @@ theorem exists_causal_competitiveOnBursts {ν : ℝ} (hν : 1 < ν) :
 
 end
 
-end Cslib.TwoLinkRouting
+end Cslib.DataStructure.Online.TwoLinkRouting
