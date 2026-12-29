@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 95 | 0 | 22 | 0 | 19 | **69.9%** | 63.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 176 | 7 | 48 | 0 | 69 | **61.0%** | 59.2% |
 | Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 145 | 7 | 27 | 1 | 145 | **46.8%** | 34.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **458** | **14** | **107** | **1** | **247** | **57.1%** | **45.3%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 146 | 7 | 27 | 1 | 144 | **47.1%** | 34.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **459** | **14** | **107** | **1** | **246** | **57.2%** | **45.4%** |
 
 ### Rationale for non-reusable items
 
@@ -35,7 +35,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 85 | 0 | 13 | 0 | 8 | **80.2%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 0 | 11 | **82.1%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 53 | 3 | 1 | 0 | 10 | **83.6%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 40 | 4 | 6 | 1 | 26 | **57.1%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
@@ -404,7 +404,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **46 covered** (100.0% of f
 
 ## Chapter 5: Majority and threshold functions
 
-Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of formalizable; 52 direct, 3 source corrected), 1 partial, 11 not located.
+Audited 90 items (67 formalizable, 23 not reusable): **56 covered** (83.6% of formalizable; 53 direct, 3 source corrected), 1 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -478,7 +478,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 | Ex. 5.23, Prove Theorem 5.18 | Exercise | 136 | **Not reusable.** Proof-completion exercise duplicating Theorem 5.18 (`Cslib.BitString.noiseStability_signVal_majority_le`) with no separate reusable statement. |
 | Ex. 5.24, Algebraic inequality (1 - (k+1)/n + k/n^2)^{-1/2} ≤ 1 + 2k/n | Exercise | 136 | **Not reusable.** One-step polynomial inequality inside the proof of Theorem 5.22 (already used as a helper in [MajorityStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean)). |
 | Ex. 5.25, Deduce W^k[Maj_n] limits from Stab_ρ[Maj_n] limit | Exercise | 137 | **Not reusable.** Alternative-proof exercise for Theorem 5.22 yielding no new theorem. |
-| Ex. 5.26, Exact spectral 1-norm of Maj_n and asymptotics | Exercise | 137 | **Not located.** Exact binomial formula and `√(2/π) n^{-1/2} 2^{n/2}` asymptotic for `‖Maj_n^‖_1` are not located. |
+| Ex. 5.26, Exact spectral 1-norm of Maj_n and asymptotics | Exercise | 137 | **Covered.** `Cslib.BitString.sum_abs_fourierCoeff_signVal_majority_of_card_eq` (part (a)), `Cslib.BitString.sum_abs_fourierCoeff_signVal_majority` (part (b)), and `Cslib.BitString.sum_abs_fourierCoeff_signVal_majority_isEquivalent` (part (c), `(2 / √π) n^{-1/2} 2^{n/2}` along odd `n = 2 m + 1`) in [MajoritySpectralNorm.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajoritySpectralNorm.lean) (registered `odonnell-majority-spectral-one-norm`). |
 | Ex. 5.27, Asymptotics of (2/π) arcsin Taylor coefficients and Corollary 5.23 | Exercise | 137 | **Covered.** Part (a) is `Real.two_div_pi_mul_centralBinom_div_mem_Icc` in [ArcsinSeries.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ArcsinSeries.lean) (registered `odonnell-arcsin-series`), and part (b) is Corollary 5.23 in [MajorityStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean). |
 | Ex. 5.28, Kravchuk polynomials K_j | Exercise | 137 | **Not located.** Kravchuk polynomial definitions and generating function are not located. |
 | Ex. 5.29, Prove Proposition 5.24 | Exercise | 137 | **Not reusable.** Proof-completion exercise duplicating Proposition 5.24 (`Cslib.BitString.levelWeight_one_ite_forall_mem_eq`) with no separate reusable statement. |
