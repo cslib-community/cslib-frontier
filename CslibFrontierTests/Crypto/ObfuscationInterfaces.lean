@@ -436,12 +436,17 @@ noncomputable def pubReadDeltaRG : DeltaRGScheme where
   stretch := ⟨2, 1, 0, Nat.one_pos, by omega, fun _ n _ => by simp⟩
 
 /-- `pubReadSPRG` and `pubReadDeltaRG` witness input-reading `SPRGScheme.IsPPT`,
-`DeltaRGScheme.IsPPT`, and non-empty `SparseTerm` (`pubDeg = 1`) `HasArithNC0Deg2` certificates. -/
+`DeltaRGScheme.IsPPT`, and non-empty `SparseTerm` (`pubDeg = 1`) `HasArithNC0Deg2` certificates
+with `HasBidegree` and `HasBidegree.totalDegree_le` bounds. -/
 theorem pubRead_sprg_and_deltaRG_isPPT :
     pubReadSPRG.IsPPT ∧ pubReadDeltaRG.IsPPT ∧
       0 < pubReadSPRG.arithPoly.pubDeg ∧ 0 < pubReadDeltaRG.arithPoly.pubDeg ∧
       (∀ κ n idx, ∀ q ∈ pubReadSPRG.arithPoly.genPoly ⟨κ, n⟩ idx, q ≠ []) ∧
-      (∀ κ n B idx, ∀ q ∈ pubReadDeltaRG.arithPoly.genPoly ⟨κ, n, B⟩ idx, q ≠ []) := by
+      (∀ κ n B idx, ∀ q ∈ pubReadDeltaRG.arithPoly.genPoly ⟨κ, n, B⟩ idx, q ≠ []) ∧
+      (∀ κ n idx j, HasBidegree (pubReadSPRG.arithPoly.poly ⟨κ, n⟩ idx j) 1 2 ∧
+        (pubReadSPRG.arithPoly.poly ⟨κ, n⟩ idx j).totalDegree ≤ 3) ∧
+      (∀ κ n B idx j, HasBidegree (pubReadDeltaRG.arithPoly.poly ⟨κ, n, B⟩ idx j) 1 2 ∧
+        (pubReadDeltaRG.arithPoly.poly ⟨κ, n, B⟩ idx j).totalDegree ≤ 3) := by
   have hSprgId : ComputableInPolyTime
       (fun p : SPRGParam => (⟨p, p.seedParam⟩ : ParamIndex SPRGParam fun _ => ℕ))
       encSPRGParam (encParamIndex SPRGParam encSPRGParam (fun _ => ℕ) (fun _ => encUnary)) :=
@@ -467,7 +472,11 @@ theorem pubRead_sprg_and_deltaRG_isPPT :
       computable_pubRead_eval (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id') 3⟩,
     Nat.one_pos, Nat.one_pos,
     fun _ _ _ q hq => by rw [(List.mem_replicate.mp hq).2]; exact List.cons_ne_nil _ _,
-    fun _ _ _ _ q hq => by rw [(List.mem_replicate.mp hq).2]; exact List.cons_ne_nil _ _⟩
+    fun _ _ _ _ q hq => by rw [(List.mem_replicate.mp hq).2]; exact List.cons_ne_nil _ _,
+    fun κ n idx j => ⟨pubReadSPRG.arithPoly.bidegree ⟨κ, n⟩ idx j,
+      (pubReadSPRG.arithPoly.bidegree ⟨κ, n⟩ idx j).totalDegree_le⟩,
+    fun κ n B idx j => ⟨pubReadDeltaRG.arithPoly.bidegree ⟨κ, n, B⟩ idx j,
+      (pubReadDeltaRG.arithPoly.bidegree ⟨κ, n, B⟩ idx j).totalDegree_le⟩⟩
 
 /-- `zeroSPRG` fails concrete `(sizeBound, err)`-pseudorandomness at `n = 0` (`outLen = 1`)
 whenever `err < 1 / 2`. -/

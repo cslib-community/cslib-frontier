@@ -15,8 +15,10 @@ public import CslibFrontier.Crypto.Computational.SubExp.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.MvPolynomial.Degrees
+public import Mathlib.RingTheory.MvPolynomial.WeightedHomogeneous
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.ValMinAbs
+import CslibFrontier.Foundations.Data.MvPolynomial.WeightedDegrees
 
 /-!
 # Structured-seed PRGs (`sPRG`) and perturbation-resilient generators (`DeltaRG`)
@@ -32,9 +34,9 @@ bundle a polynomial-time sparse polynomial generator `genPoly` realizing `(arith
 
 * `Cslib.Crypto.Obfuscation.SPRG.HasPolyStretch`, `HasLinearSeedLen`, `HasDeltaLinearSeedLen`:
   genuine uniform polynomial output stretch `τ > 1` in `n` and combined seed-length bounds.
-* `Cslib.Crypto.Obfuscation.SPRG.publicDegree`, `privateDegree`, `HasBidegree`, `SparseTerm`,
-  `sparsePolyToMvPoly`, `HasArithNC0Deg2`: bidegree bounds and efficiently generated
-  `(arith-NC^0, deg 2)` sparse polynomial representations over `ZMod p`.
+* `Cslib.Crypto.Obfuscation.SPRG.HasBidegree`, `SparseTerm`, `sparsePolyToMvPoly`,
+  `HasArithNC0Deg2`: bidegree bounds (via `MvPolynomial.weightedTotalDegree`) and efficiently
+  generated `(arith-NC^0, deg 2)` sparse polynomial representations over `ZMod p`.
 * `Cslib.Crypto.Obfuscation.SPRG.SPRGParam`, `DeltaRGParam`, `SeedPair`, `ParamIndex`,
   `SparsePolyList`, `ParamSeedPair`, `EvalInput`, `ParamOutput`, `IndexSeedOutput`, `boolToZMod`:
   structured runtime parameter, seed, polynomial, and `(I, P, y)` view records with framed binary
@@ -45,10 +47,10 @@ bundle a polynomial-time sparse polynomial generator `genPoly` realizing `(arith
 
 ## Main results
 
-* `Cslib.Crypto.Obfuscation.SPRG.HasPolyStretch.mono`, `HasBidegree.mono`, `.add`, `.smul`,
-  `.mul`, `.sum`, `.totalDegree_le`, `hasBidegree_sparsePolyToMvPoly`,
-  `card_support_sparsePolyToMvPoly_le`, `HasArithNC0Deg2.bidegree`,
-  `HasArithNC0Deg2.support_card_le`: stretch, bidegree, and sparse-polynomial closure lemmas.
+* `Cslib.Crypto.Obfuscation.SPRG.HasPolyStretch.mono`, `HasBidegree.totalDegree_le`,
+  `hasBidegree_sparsePolyToMvPoly`, `card_support_sparsePolyToMvPoly_le`,
+  `HasArithNC0Deg2.bidegree`, `HasArithNC0Deg2.support_card_le`: stretch, bidegree, and
+  sparse-polynomial closure lemmas.
 * `Cslib.Crypto.Obfuscation.SPRG.SPRGScheme.IsPseudorandom.mono`,
   `SPRGScheme.IsSubExpPseudorandomWithError.mono`,
   `SPRGScheme.IsSubExpPseudorandom.toSubExpWithError_const`: `sPRG` monotonicity and specialization.
@@ -98,111 +100,27 @@ theorem HasPolyStretch.mono {ι : Type*} {out₁ out₂ : ι → ℕ → ℕ} (h
 
 /-! ### `(arith-NC^0, deg 2)` bidegree polynomials and sparse descriptors -/
 
-/-- Total degree of a monomial `μ` in the public (`Sum.inl`) variables. -/
-@[expose] def publicDegree {nPub nPriv : ℕ} (μ : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) : ℕ :=
-  μ.sum fun v k => match v with | .inl _ => k | .inr _ => 0
-
-/-- Total degree of a monomial `μ` in the private (`Sum.inr`) variables. -/
-@[expose] def privateDegree {nPub nPriv : ℕ} (μ : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) : ℕ :=
-  μ.sum fun v k => match v with | .inl _ => 0 | .inr _ => k
-
-/-- Public degree of the zero monomial is `0`. -/
-@[simp, scoped grind =] theorem publicDegree_zero {nPub nPriv : ℕ} :
-    publicDegree (0 : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) = 0 := by simp [publicDegree]
-
-/-- Private degree of the zero monomial is `0`. -/
-@[simp, scoped grind =] theorem privateDegree_zero {nPub nPriv : ℕ} :
-    privateDegree (0 : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) = 0 := by simp [privateDegree]
-
-/-- Public degree is additive on monomials. -/
-@[simp, scoped grind =] theorem publicDegree_add {nPub nPriv : ℕ}
-    (μ ν : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) :
-    publicDegree (μ + ν) = publicDegree μ + publicDegree ν :=
-  Finsupp.sum_add_index' (fun v => by cases v <;> rfl) (fun v _ _ => by cases v <;> rfl)
-
-/-- Private degree is additive on monomials. -/
-@[simp, scoped grind =] theorem privateDegree_add {nPub nPriv : ℕ}
-    (μ ν : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) :
-    privateDegree (μ + ν) = privateDegree μ + privateDegree ν :=
-  Finsupp.sum_add_index' (fun v => by cases v <;> rfl) (fun v _ _ => by cases v <;> rfl)
-
-/-- Public degree plus private degree equals total monomial degree. -/
-theorem publicDegree_add_privateDegree {nPub nPriv : ℕ} (μ : (Fin nPub ⊕ Fin nPriv) →₀ ℕ) :
-    publicDegree μ + privateDegree μ = μ.sum fun _ k => k := by
-  simp only [publicDegree, privateDegree, Finsupp.sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun v _ => by cases v <;> simp
-
-/-- `P` has bidegree `(dPub, dPriv)` when every supported monomial has public/private degrees
-at most `dPub` and `dPriv`. -/
+/-- `P` has bidegree `(dPub, dPriv)` when its weighted total degree in the public (`Sum.inl`)
+variables is at most `dPub` and its weighted total degree in the private (`Sum.inr`) variables is
+at most `dPriv`. -/
 @[expose] def HasBidegree {R : Type*} [CommSemiring R] {nPub nPriv : ℕ}
     (P : MvPolynomial (Fin nPub ⊕ Fin nPriv) R) (dPub dPriv : ℕ) : Prop :=
-  ∀ μ ∈ P.support, publicDegree μ ≤ dPub ∧ privateDegree μ ≤ dPriv
-
-namespace HasBidegree
-variable {R : Type*} [CommSemiring R] {nPub nPriv : ℕ}
-
-/-- Monotonicity of `HasBidegree` in both degree bounds. -/
-theorem mono {P : MvPolynomial (Fin nPub ⊕ Fin nPriv) R} {d₁ d₂ e₁ e₂ : ℕ}
-    (h : HasBidegree P d₁ e₁) (hd : d₁ ≤ d₂) (he : e₁ ≤ e₂) :
-    HasBidegree P d₂ e₂ := fun μ hμ => ⟨(h μ hμ).1.trans hd, (h μ hμ).2.trans he⟩
-
-/-- Constant polynomials have bidegree `(0, 0)`. -/
-theorem C (r : R) :
-    HasBidegree (MvPolynomial.C r : MvPolynomial (Fin nPub ⊕ Fin nPriv) R) 0 0 := fun μ hμ => by
-  simp [Finset.mem_singleton.mp (Finsupp.support_single_subset hμ)]
-
-/-- A public variable `Sum.inl i` has bidegree `(1, 0)`. -/
-theorem X_inl (i : Fin nPub) :
-    HasBidegree (MvPolynomial.X (.inl i) : MvPolynomial (Fin nPub ⊕ Fin nPriv) R) 1 0 :=
-  fun μ hμ => by
-    simp [Finset.mem_singleton.mp (Finsupp.support_single_subset hμ), publicDegree, privateDegree]
-
-/-- A private variable `Sum.inr j` has bidegree `(0, 1)`. -/
-theorem X_inr (j : Fin nPriv) :
-    HasBidegree (MvPolynomial.X (.inr j) : MvPolynomial (Fin nPub ⊕ Fin nPriv) R) 0 1 :=
-  fun μ hμ => by
-    simp [Finset.mem_singleton.mp (Finsupp.support_single_subset hμ), publicDegree, privateDegree]
-
-/-- Bidegree bounds are closed under polynomial addition. -/
-theorem add {P Q : MvPolynomial (Fin nPub ⊕ Fin nPriv) R} {dPub dPriv : ℕ}
-    (hP : HasBidegree P dPub dPriv) (hQ : HasBidegree Q dPub dPriv) :
-    HasBidegree (P + Q) dPub dPriv := fun μ hμ =>
-  (Finset.mem_union.mp (MvPolynomial.support_add hμ)).elim (hP μ) (hQ μ)
-
-/-- Bidegree bounds are preserved by scalar multiplication. -/
-theorem smul {P : MvPolynomial (Fin nPub ⊕ Fin nPriv) R} {dPub dPriv : ℕ}
-    (r : R) (hP : HasBidegree P dPub dPriv) :
-    HasBidegree (r • P) dPub dPriv := fun μ hμ => hP μ (Finsupp.support_smul hμ)
-
-/-- Bidegree bounds add under polynomial multiplication. -/
-theorem mul {P Q : MvPolynomial (Fin nPub ⊕ Fin nPriv) R} {d₁ d₂ e₁ e₂ : ℕ}
-    (hP : HasBidegree P d₁ e₁) (hQ : HasBidegree Q d₂ e₂) :
-    HasBidegree (P * Q) (d₁ + d₂) (e₁ + e₂) := by
-  intro μ hμ
-  obtain ⟨μ₁, hμ₁, μ₂, hμ₂, rfl⟩ := Finset.mem_add.mp (MvPolynomial.support_mul P Q hμ)
-  simp only [publicDegree_add, privateDegree_add]
-  exact ⟨Nat.add_le_add (hP μ₁ hμ₁).1 (hQ μ₂ hμ₂).1,
-    Nat.add_le_add (hP μ₁ hμ₁).2 (hQ μ₂ hμ₂).2⟩
-
-/-- Bidegree bounds are closed under finite sums. -/
-theorem sum {ι : Type*} (s : Finset ι) {f : ι → MvPolynomial (Fin nPub ⊕ Fin nPriv) R}
-    {dPub dPriv : ℕ} (hf : ∀ i ∈ s, HasBidegree (f i) dPub dPriv) :
-    HasBidegree (∑ i ∈ s, f i) dPub dPriv := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp [HasBidegree]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact (hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
+  P.weightedTotalDegree (Sum.elim (fun _ => 1) (fun _ => 0)) ≤ dPub ∧
+    P.weightedTotalDegree (Sum.elim (fun _ => 0) (fun _ => 1)) ≤ dPriv
 
 /-- Every polynomial of bidegree `(dPub, dPriv)` has total degree at most `dPub + dPriv`. -/
-theorem totalDegree_le {P : MvPolynomial (Fin nPub ⊕ Fin nPriv) R} {dPub dPriv : ℕ}
+theorem HasBidegree.totalDegree_le {R : Type*} [CommSemiring R] {nPub nPriv : ℕ}
+    {P : MvPolynomial (Fin nPub ⊕ Fin nPriv) R} {dPub dPriv : ℕ}
     (h : HasBidegree P dPub dPriv) : P.totalDegree ≤ dPub + dPriv := by
   refine Finset.sup_le fun μ hμ => ?_
-  rw [← publicDegree_add_privateDegree μ]
-  exact Nat.add_le_add (h μ hμ).1 (h μ hμ).2
-end HasBidegree
+  have hsum : μ.sum (fun _ k => k) =
+      Finsupp.weight (Sum.elim (fun _ => 1) (fun _ => 0)) μ +
+      Finsupp.weight (Sum.elim (fun _ => 0) (fun _ => 1)) μ := by
+    simp only [Finsupp.weight_apply, Finsupp.sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun v _ => by cases v <;> simp
+  rw [hsum]
+  exact Nat.add_le_add ((MvPolynomial.le_weightedTotalDegree _ hμ).trans h.1)
+    ((MvPolynomial.le_weightedTotalDegree _ hμ).trans h.2)
 
 /-- One explicit sparse monomial term `coeff * ∏ i ∈ pubVars, X_i * ∏ j ∈ privVars, Y_j` over
 `ZMod p`. -/
@@ -234,37 +152,22 @@ enc_structure encSparseTerm (p : ℕ) : SparseTerm p where
 @[simp, scoped grind =] theorem sparsePolyToMvPoly_nil {p : ℕ} (nPub nPriv : ℕ) :
     sparsePolyToMvPoly (p := p) nPub nPriv [] = 0 := rfl
 
-private theorem hasBidegree_list_prod_pub {p nPub nPriv : ℕ} (vs : List ℕ) :
-    HasBidegree (nPub := nPub) (nPriv := nPriv)
-      (vs.map fun i => if h : i < nPub then MvPolynomial.X (.inl ⟨i, h⟩) else (1 : MvPolynomial _
-        (ZMod p))).prod vs.length 0 := by
+private theorem weightedTotalDegree_varList_prod_le {σ R : Type*} [CommSemiring R]
+    (w : σ → ℕ) {n b : ℕ} (embed : Fin n → σ) (hw : ∀ i, w (embed i) ≤ b) (vs : List ℕ) :
+    (vs.map fun i => if hi : i < n then MvPolynomial.X (embed ⟨i, hi⟩)
+      else (1 : MvPolynomial σ R)).prod.weightedTotalDegree w ≤ vs.length * b := by
   induction vs with
-  | nil => simpa using HasBidegree.C (R := ZMod p) (1 : ZMod p)
+  | nil =>
+    rw [List.map_nil, List.prod_nil, ← MvPolynomial.C_1,
+      Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_C]
+    exact Nat.zero_le _
   | cons i vs ih =>
-    simp only [List.map_cons, List.prod_cons, List.length_cons]
-    have hhead : HasBidegree (nPub := nPub) (nPriv := nPriv)
-        (if h : i < nPub then MvPolynomial.X (.inl ⟨i, h⟩) else (1 : MvPolynomial _ (ZMod p)))
-        1 0 := by
-      split_ifs with h
-      · exact HasBidegree.X_inl ⟨i, h⟩
-      · exact (HasBidegree.C (1 : ZMod p)).mono (Nat.zero_le 1) le_rfl
-    simpa [Nat.add_comm] using hhead.mul ih
-
-private theorem hasBidegree_list_prod_priv {p nPub nPriv : ℕ} (vs : List ℕ) :
-    HasBidegree (nPub := nPub) (nPriv := nPriv)
-      (vs.map fun j => if h : j < nPriv then MvPolynomial.X (.inr ⟨j, h⟩) else (1 : MvPolynomial _
-        (ZMod p))).prod 0 vs.length := by
-  induction vs with
-  | nil => simpa using HasBidegree.C (R := ZMod p) (1 : ZMod p)
-  | cons j vs ih =>
-    simp only [List.map_cons, List.prod_cons, List.length_cons]
-    have hhead : HasBidegree (nPub := nPub) (nPriv := nPriv)
-        (if h : j < nPriv then MvPolynomial.X (.inr ⟨j, h⟩) else (1 : MvPolynomial _ (ZMod p)))
-        0 1 := by
-      split_ifs with h
-      · exact HasBidegree.X_inr ⟨j, h⟩
-      · exact (HasBidegree.C (1 : ZMod p)).mono le_rfl (Nat.zero_le 1)
-    simpa [Nat.add_comm] using hhead.mul ih
+    rw [List.map_cons, List.prod_cons, List.length_cons, Nat.add_mul, one_mul, Nat.add_comm]
+    refine Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_mul_le w ?_ ih
+    split_ifs with hi
+    · exact Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_X_le w _ (hw ⟨i, hi⟩)
+    · rw [← MvPolynomial.C_1, Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_C]
+      exact Nat.zero_le _
 
 /-- A sparse polynomial whose terms have at most `dPub` public and `dPriv` private variable factors
 has bidegree `(dPub, dPriv)`. -/
@@ -272,17 +175,33 @@ theorem hasBidegree_sparsePolyToMvPoly {p nPub nPriv dPub dPriv : ℕ}
     {terms : List (SparseTerm p)}
     (h : ∀ t ∈ terms, t.pubVars.length ≤ dPub ∧ t.privVars.length ≤ dPriv) :
     HasBidegree (sparsePolyToMvPoly nPub nPriv terms) dPub dPriv := by
-  induction terms with
-  | nil => simp [sparsePolyToMvPoly, HasBidegree]
-  | cons t ts ih =>
-    simp only [sparsePolyToMvPoly, List.map_cons, List.sum_cons]
-    have ht := h t List.mem_cons_self
-    have hterm : HasBidegree (t.toMvPoly nPub nPriv) dPub dPriv := by
-      have h1 := ((HasBidegree.C (nPub := nPub) (nPriv := nPriv) t.coeff).mul
-        (hasBidegree_list_prod_pub (p := p) (nPub := nPub) (nPriv := nPriv) t.pubVars)).mul
-        (hasBidegree_list_prod_priv (p := p) (nPub := nPub) (nPriv := nPriv) t.privVars)
-      simpa [SparseTerm.toMvPoly] using h1.mono (by omega) (by omega)
-    exact hterm.add (ih fun s hs => h s (List.mem_cons_of_mem t hs))
+  have hweight (w : Fin nPub ⊕ Fin nPriv → ℕ) {bPub bPriv : ℕ}
+      (hwPub : ∀ i, w (.inl i) ≤ bPub) (hwPriv : ∀ j, w (.inr j) ≤ bPriv) :
+      (sparsePolyToMvPoly nPub nPriv terms).weightedTotalDegree w ≤
+        dPub * bPub + dPriv * bPriv := by
+    induction terms with
+    | nil => simp [sparsePolyToMvPoly, MvPolynomial.weightedTotalDegree_zero]
+    | cons t ts ih =>
+      simp only [sparsePolyToMvPoly, List.map_cons, List.sum_cons]
+      have ht := h t List.mem_cons_self
+      have hterm : (t.toMvPoly nPub nPriv).weightedTotalDegree w ≤
+          dPub * bPub + dPriv * bPriv := by
+        have h1 := Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_mul_le w
+          (Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_mul_le w
+            (le_of_eq (Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_C w t.coeff))
+            (weightedTotalDegree_varList_prod_le (R := ZMod p) w Sum.inl hwPub t.pubVars))
+          (weightedTotalDegree_varList_prod_le (R := ZMod p) w Sum.inr hwPriv t.privVars)
+        exact h1.trans (by
+          rw [zero_add]
+          exact Nat.add_le_add (Nat.mul_le_mul_right bPub ht.1)
+            (Nat.mul_le_mul_right bPriv ht.2))
+      exact Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_add_le w hterm
+        (ih fun s hs => h s (List.mem_cons_of_mem t hs))
+  refine ⟨?_, ?_⟩
+  · simpa using hweight (Sum.elim (fun _ => 1) (fun _ => 0)) (bPub := 1) (bPriv := 0)
+      (fun _ => le_rfl) (fun _ => le_rfl)
+  · simpa using hweight (Sum.elim (fun _ => 0) (fun _ => 1)) (bPub := 0) (bPriv := 1)
+      (fun _ => le_rfl) (fun _ => le_rfl)
 
 /-- The support cardinality of `sparsePolyToMvPoly nPub nPriv terms` is at most `terms.length`. -/
 theorem card_support_sparsePolyToMvPoly_le {p nPub nPriv : ℕ} (terms : List (SparseTerm p)) :
