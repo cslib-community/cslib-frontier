@@ -17,8 +17,7 @@ import CslibFrontier.Tactic.RealizePPT
 
 Original library infrastructure (no cited theorem; related context: #10521), factoring the
 repeated echo-doubling `IsOraclePPTOn`, `RepliesFitOn`, and super-polynomial reply-cap helper
-lemmas used across `GlobalSetupExecCut`, `HetMultiSessionExecCut`, and
-`AdaptiveExecCut.Separations`.
+lemmas used across `GlobalSetupExecCut` and `AdaptiveExecCut.Separations`.
 
 ## Main results
 
