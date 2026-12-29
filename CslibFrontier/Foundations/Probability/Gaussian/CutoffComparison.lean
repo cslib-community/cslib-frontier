@@ -149,9 +149,7 @@ private theorem cutoff_dir_eq (T : F →L[ℝ] E) (hK : Convex ℝ K) (ε : ℝ)
   let D (x : F) := fderiv ℝ (convexCutoff ε K) (T x + a)
   have hm : AEStronglyMeasurable (fun x => T x + a) G := by fun_prop
   have hi : Integrable D G :=
-    (integrable_const ((Real.toNNReal (2 / ε) : NNReal) : ℝ)).mono'
-      ((lipschitzWith_fderiv_convexCutoff hK ε).continuous.comp_aestronglyMeasurable hm)
-      (.of_forall fun _ => norm_fderiv_le_of_lipschitz ℝ (lipschitzWith_convexCutoff ε K))
+    integrable_fderiv_convexCutoff_add hK T.continuous.aestronglyMeasurable ε a
   have hc : AEStronglyMeasurable g G :=
     (lipschitzWith_convexCutoff ε K).continuous.comp_aestronglyMeasurable hm
   have hb (x) : ‖g x‖ ≤ 1 := by

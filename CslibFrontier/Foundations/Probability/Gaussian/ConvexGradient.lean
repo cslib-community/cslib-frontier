@@ -154,8 +154,10 @@ variable [CompleteSpace F] {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
   [IsFiniteMeasure P] {Y : Ω → F}
 
 omit [MeasurableSpace F] [BorelSpace F] in
-private theorem integrable_shift_deriv (hK : Convex ℝ K) (hy : AEStronglyMeasurable Y P)
-    (ε : ℝ) (a : F) :
+/-- The derivative of a convex cutoff at a translated random point is integrable
+under any finite measure, without a moment assumption on the point. -/
+theorem integrable_fderiv_convexCutoff_add (hK : Convex ℝ K)
+    (hy : AEStronglyMeasurable Y P) (ε : ℝ) (a : F) :
     Integrable (fun x => fderiv ℝ (convexCutoff ε K) (Y x + a)) P :=
   (integrable_const ((Real.toNNReal (2 / ε) : NNReal) : ℝ)).mono'
     ((lipschitzWith_fderiv_convexCutoff hK ε).continuous.comp_aestronglyMeasurable
@@ -176,7 +178,7 @@ theorem hasFDerivAt_integral_convexCutoff (hK : Convex ℝ K) (hy : AEStronglyMe
     (F' := fun z x => fderiv ℝ (convexCutoff ε K) (Y x + z))
     (bound := fun _ => (Real.toNNReal (2 / ε) : ℝ)) (.of_forall hm)
     (Integrable.of_mem_Icc 0 1 (hm a).aemeasurable (.of_forall fun _ => convexCutoff_mem_Icc _ _ _))
-    (integrable_shift_deriv hK hy ε a).1
+    (integrable_fderiv_convexCutoff_add hK hy ε a).1
     (.of_forall fun _ _ _ => norm_fderiv_le_of_lipschitz ℝ (lipschitzWith_convexCutoff ε K))
     (integrable_const _) (.of_forall fun x z _ => ?_)
   have hd := (differentiable_convexCutoff hK ε (Y x + z)).hasFDerivAt
@@ -201,7 +203,8 @@ theorem norm_fderiv_integral_convexCutoff_sub_le (hr : 0 < r)
   unfold f
   rw [(hasFDerivAt_integral_convexCutoff hK hy ε a).fderiv,
     (hasFDerivAt_integral_convexCutoff hK hy ε b).fderiv,
-    ← integral_sub (integrable_shift_deriv hK hy ε a) (integrable_shift_deriv hK hy ε b)]
+    ← integral_sub (integrable_fderiv_convexCutoff_add hK hy ε a)
+      (integrable_fderiv_convexCutoff_add hK hy ε b)]
   exact (norm_integral_le_integral_norm _).trans
     (integral_norm_fderiv_convexCutoff_sub_le hr hl h hK hε ht a b)
 
