@@ -209,53 +209,45 @@ theorem partialDiscrepancy_le_matrixDiscrepancy (A : Matrix m n ℝ) :
       _ = colorDiscrepancy A (fun j => if x j then 1 else -1) := by rw [hfun]
       _ = matrixDiscrepancy A := hx
 
-/-- Restricting or reindexing rows cannot increase `partialDiscrepancy`. -/
-theorem partialDiscrepancy_submatrix_rows_le {m' : Type*} [Fintype m'] (A : Matrix m n ℝ)
-    (f : m' → m) :
-    partialDiscrepancy (A.submatrix f id) ≤ partialDiscrepancy A := by
-  rcases isEmpty_or_nonempty n with _ | _
-  · rw [partialDiscrepancy_of_isEmpty_right, partialDiscrepancy_of_isEmpty_right]
-  · obtain ⟨z, hz, hzeq⟩ := exists_partialColoring_eq_partialDiscrepancy A
-    rw [partialDiscrepancy_le_iff]
-    refine ⟨z, hz, partialDiscrepancy_nonneg A, fun i' => ?_⟩
-    simpa only [Matrix.submatrix_apply, id_eq, ← hzeq] using
-      abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) (f i')
-
-private theorem partialDiscrepancy_submatrix_equiv_le {m' n' : Type*} [Fintype m'] [Fintype n']
-    [DecidableEq n'] (A : Matrix m n ℝ) (e₁ : m' ≃ m) (e₂ : n' ≃ n) :
-    partialDiscrepancy (A.submatrix e₁ e₂) ≤ partialDiscrepancy A := by
+private theorem partialDiscrepancy_submatrix_le {m' n' : Type*} [Fintype m'] [Fintype n']
+    [DecidableEq n'] (A : Matrix m n ℝ) (f : m' → m) (e₂ : n' ≃ n) :
+    partialDiscrepancy (A.submatrix f e₂) ≤ partialDiscrepancy A := by
   rcases isEmpty_or_nonempty n with _ | _
   · have : IsEmpty n' := e₂.isEmpty
     rw [partialDiscrepancy_of_isEmpty_right, partialDiscrepancy_of_isEmpty_right]
-  · have hne' : Nonempty n' := ‹Nonempty n›.map e₂.symm
-    obtain ⟨z, hz, hzeq⟩ := exists_partialColoring_eq_partialDiscrepancy A
-    have hz' : (fun j' => z (e₂ j')) ∈ partialColorings n' := by
+  · obtain ⟨z, hz, hzeq⟩ := exists_partialColoring_eq_partialDiscrepancy A
+    have hz' : (z ∘ e₂) ∈ partialColorings n' := by
       rw [mem_partialColorings] at hz ⊢
-      have hcard_eq : (Finset.univ.filter fun j' : n' => z (e₂ j') ≠ 0).card =
+      have hcard_eq : (Finset.univ.filter fun j' : n' => (z ∘ e₂) j' ≠ 0).card =
           (Finset.univ.filter fun j : n => z j ≠ 0).card :=
         Finset.card_bij (fun j' _ => e₂ j') (fun j' hj' => by simpa using hj')
           (fun _ _ _ _ h => e₂.injective h)
           (fun j hj => ⟨e₂.symm j, by simpa using hj, e₂.apply_symm_apply j⟩)
       rw [hcard_eq, Fintype.card_congr e₂]
       exact hz
-    rw [@partialDiscrepancy_le_iff m' n' _ _ _ hne']
-    refine ⟨fun j' => z (e₂ j'), hz', partialDiscrepancy_nonneg A, fun i' => ?_⟩
-    have hsum : ∑ j' : n', A.submatrix e₁ e₂ i' j' * ((z (e₂ j') : SignType) : ℝ) =
-        ∑ j : n, A (e₁ i') j * (z j : ℝ) :=
-      Equiv.sum_comp e₂ fun j => A (e₁ i') j * (z j : ℝ)
-    rw [hsum, ← hzeq]
-    exact abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) (e₁ i')
+    calc partialDiscrepancy (A.submatrix f e₂)
+        ≤ colorDiscrepancy (A.submatrix f e₂) ((fun j => (z j : ℝ)) ∘ e₂) :=
+          partialDiscrepancy_le_colorDiscrepancy _ hz'
+      _ ≤ colorDiscrepancy A (fun j => (z j : ℝ)) :=
+          colorDiscrepancy_submatrix_le A f e₂ _
+      _ = partialDiscrepancy A := hzeq
+
+/-- Restricting or reindexing rows cannot increase `partialDiscrepancy`. -/
+theorem partialDiscrepancy_submatrix_rows_le {m' : Type*} [Fintype m'] (A : Matrix m n ℝ)
+    (f : m' → m) :
+    partialDiscrepancy (A.submatrix f id) ≤ partialDiscrepancy A :=
+  partialDiscrepancy_submatrix_le A f (Equiv.refl n)
 
 /-- Reindexing rows and columns by equivalences preserves `partialDiscrepancy`. -/
 theorem partialDiscrepancy_submatrix_equiv {m' n' : Type*} [Fintype m'] [Fintype n']
     [DecidableEq n'] (A : Matrix m n ℝ) (e₁ : m' ≃ m) (e₂ : n' ≃ n) :
     partialDiscrepancy (A.submatrix e₁ e₂) = partialDiscrepancy A := by
-  refine le_antisymm (partialDiscrepancy_submatrix_equiv_le A e₁ e₂) ?_
+  refine le_antisymm (partialDiscrepancy_submatrix_le A e₁ e₂) ?_
   have hback : (A.submatrix e₁ e₂).submatrix e₁.symm e₂.symm = A := by
     ext i j
     simp only [Matrix.submatrix_apply, Equiv.apply_symm_apply]
   simpa only [hback] using
-    partialDiscrepancy_submatrix_equiv_le (A.submatrix e₁ e₂) e₁.symm e₂.symm
+    partialDiscrepancy_submatrix_le (A.submatrix e₁ e₂) e₁.symm e₂.symm
 
 theorem partialDiscrepancy_submatrix_le_hereditaryPartialDiscrepancy (A : Matrix m n ℝ)
     (J : Finset n) :

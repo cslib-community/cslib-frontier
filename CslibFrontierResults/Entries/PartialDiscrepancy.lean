@@ -35,17 +35,15 @@ register_result "vadhan2016-partial-discrepancy-spectral" where
     Cslib.Combinatorics.Discrepancy.sqrt_div_ten_mul_singularValues_le_partialDiscrepancy,
     Cslib.Combinatorics.Discrepancy.singularValues_submatrix_le_partialDiscrepancy
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context 6-point primary-source audit (checker \
-    tholop-source-partial-discrepancy-spectral, 2026-12-28, commit 379afd963bc9, verdict SOURCE \
-    PASS, not human review): verified firsthand against Vadhan2016 August 9, 2016 tutorial \
-    manuscript PDF (SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), \
-    §5.1 (printed pp. 35, 38–39 / PDF pp. 36, 39–40); opened partialColorings, \
-    partialDiscrepancy, hereditaryPartialDiscrepancy, colorDiscrepancy, matrixDiscrepancy, \
-    hereditaryDiscrepancy, and singularValues; verified empty-column 0 convention, √10-sharper \
-    spectral bound, 0 < σ_min strictness guard, nonempty row/column / 0 guards, and I₂ / \
-    zero-matrix / all-subsets witnesses (recorded in \
-    https://github.com/cslib-community/cslib-frontier/pull/24185; split from \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet independent agent source check (not human review): \
+    codex-vadhan-source-24185 (@edemaine), 2026-12-29, SOURCE PASS at commit \
+    0c78cc574e6abced9c50d962dd94d1a97bccabeb \
+    (https://github.com/cslib-community/cslib-frontier/pull/24185#issuecomment-8187704073), \
+    confirming Vadhan2016 August 9, 2016 tutorial manuscript §5.1 (printed pp. 35, 38–39 / PDF \
+    pp. 36, 39–40; SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692); \
+    prior separate-context 6-point audit tholop-source-partial-discrepancy-spectral at commit \
+    379afd963bc9 (2026-12-28) also passed (split from \
     https://github.com/cslib-community/cslib-frontier/pull/23914)."
   scope := "Finite real matrices A : Matrix m n ℝ with partialDiscrepancy returning 0 when n is \
     empty, hereditaryPartialDiscrepancy as the Finset.univ supremum over column subsets J : Finset \
