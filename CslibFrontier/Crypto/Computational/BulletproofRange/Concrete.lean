@@ -11,13 +11,15 @@ public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.TreeExt
 public import CslibFrontier.Crypto.Computational.DiscreteLog.VectorRelation
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
+import CslibFrontier.Crypto.Game.AttackReplay
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Transcript-Tree Security, Finite-Control Reductions, and Lower Bounds for Range Proofs
@@ -415,49 +417,56 @@ theorem succProbability_rangeTreeSoundGame_le (setup : ℕ → PMF F.Desc) (k : 
   simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using h1.trans h2
 
 /-- **Concrete `Game.SuccWithin` transcript-tree soundness bound under discrete-log control
-profiles**: lifts any `WithinDiscreteLogControl` bound `ε_dl` to `rangeTreeSoundGame setup k`
-under `WithinRangeTreeControl` with explicit finite-control profile overhead. -/
-theorem succWithin_rangeTreeSoundGame_of_discreteLog_controlWithin (setup : ℕ → PMF F.Desc)
-    {k : ℕ → ℕ} (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
-    {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) :
+profiles**: there exist reduction overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on
+`(F, k)` (independent of `setup`, `ε_dl`, `hdl`, `m`, `n`, `B`, and `A`) such that any
+`WithinDiscreteLogControl` bound `ε_dl` lifts to `rangeTreeSoundGame setup k` under
+`WithinRangeTreeControl` with the explicit profile shapes `rangeTreeToVectorRelControlProfile` and
+`vectorRelControlProfile`. -/
+theorem succWithin_rangeTreeSoundGame_of_discreteLog_controlWithin
+    {k : ℕ → ℕ} (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      Game.SuccWithin (F.rangeTreeSoundGame setup k) (F.WithinRangeTreeControl)
-        (fun n B =>
-          ε_dl n (vectorRelControlProfile k₂ s₂ c₂ d₂
-            (rangeTreeToVectorRelControlProfile k₁ s₁ c₁ d₁ B)) +
-          1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ (k n) + 2 : ℝ≥0) / 2 ^ n) := by
+      ∀ (setup : ℕ → PMF F.Desc) {ε_dl : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl →
+        ∀ {m : ℕ → ℕ}, (∀ n, 0 < m n) → (∀ n, ∀ desc ∈ (setup n).support, m n ≤ F.order desc) →
+        Game.SuccWithin (F.rangeTreeSoundGame setup k) (F.WithinRangeTreeControl)
+          (fun n B =>
+            ε_dl n (vectorRelControlProfile k₂ s₂ c₂ d₂
+              (rangeTreeToVectorRelControlProfile k₁ s₁ c₁ d₁ B)) +
+            1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ (k n) + 2 : ℝ≥0) / 2 ^ n) := by
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hvec⟩ :=
     F.exists_withinControlProfile_rangeTreeToVectorRelAdversary
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hvr⟩ :=
-    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin setup
-      (computableInPolyTime_rangeVecLen hk) hdl hm0 hm
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hA => ?_⟩
+    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin
+      (computableInPolyTime_rangeVecLen hk)
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun setup ε_dl hdl m hm0 hm n B A hA => ?_⟩
   simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
-    (F.rangeTreeSoundGame_le_vectorRelationGame setup k A n).trans (hvr n _ _ (hvec n B A hA))
+    (F.rangeTreeSoundGame_le_vectorRelationGame setup k A n).trans
+      (hvr setup hdl hm0 hm n _ _ (hvec n B A hA))
 
-/-- **Concrete transcript-tree extraction bound under discrete-log control profiles**: for every
-`n`, `B`, and `A` satisfying `WithinRangeTreeControl n B A`, single-tree acceptance probability is
-bounded by extracted-opening success probability plus `ε_dl n (...)` and
-`1 / m n + 3 * (2 * 2 ^ (k n) + 2) / 2 ^ n`. -/
-theorem succProbability_rangeTreeAcceptGame_of_discreteLog_controlWithin (setup : ℕ → PMF F.Desc)
-    {k : ℕ → ℕ} (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
-    {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) :
+/-- **Concrete transcript-tree extraction bound under discrete-log control profiles**: there exist
+reduction overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of
+`setup`, `ε_dl`, `hdl`, `m`, `n`, `B`, and `A`) such that for every `WithinRangeTreeControl`
+adversary `A`, single-tree acceptance probability is bounded by extracted-opening success
+probability plus `ε_dl n (...)` and `1 / m n + 3 * (2 * 2 ^ (k n) + 2) / 2 ^ n`. -/
+theorem succProbability_rangeTreeAcceptGame_of_discreteLog_controlWithin
+    {k : ℕ → ℕ} (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      ∀ n B A, F.WithinRangeTreeControl n B A →
-        Game.succProbability (F.rangeTreeAcceptGame setup k A n) ≤
-          Game.succProbability (F.rangeTreeExtractSuccGame setup k A n) +
-            (ε_dl n (vectorRelControlProfile k₂ s₂ c₂ d₂
-              (rangeTreeToVectorRelControlProfile k₁ s₁ c₁ d₁ B)) +
-              1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ (k n) + 2 : ℝ≥0) / 2 ^ n) := by
+      ∀ (setup : ℕ → PMF F.Desc) {ε_dl : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl →
+        ∀ {m : ℕ → ℕ}, (∀ n, 0 < m n) → (∀ n, ∀ desc ∈ (setup n).support, m n ≤ F.order desc) →
+        ∀ n B A, F.WithinRangeTreeControl n B A →
+          Game.succProbability (F.rangeTreeAcceptGame setup k A n) ≤
+            Game.succProbability (F.rangeTreeExtractSuccGame setup k A n) +
+              (ε_dl n (vectorRelControlProfile k₂ s₂ c₂ d₂
+                (rangeTreeToVectorRelControlProfile k₁ s₁ c₁ d₁ B)) +
+                1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ (k n) + 2 : ℝ≥0) / 2 ^ n) := by
   obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hsnd⟩ :=
-    F.succWithin_rangeTreeSoundGame_of_discreteLog_controlWithin setup hk hdl hm0 hm
-  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hA =>
-    (F.succProbability_rangeTreeAcceptGame_le setup k A n).trans
-      (add_le_add le_rfl (hsnd n B A hA))⟩
+    F.succWithin_rangeTreeSoundGame_of_discreteLog_controlWithin hk
+  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun setup ε_dl hdl m hm0 hm n B A hA =>
+      (F.succProbability_rangeTreeAcceptGame_le setup k A n).trans
+        (add_le_add le_rfl (hsnd setup hdl hm0 hm n B A hA))⟩
 
 /-- **Asymptotic range-proof transcript-tree soundness under `DiscreteLog`**: when `n ↦ 2 ^ (k n)`
 is computable in unary polynomial time, every uniform strict-PPT `RangeTreeAdversary` succeeds in
@@ -970,30 +979,20 @@ theorem honestRangeTree_completeness (setup : ℕ → PMF F.Desc) (bit : Bool) (
       Game.succProbability (F.rangeTreeExtractSuccGame setup (fun _ => 0)
         (F.honestRangeTreeAdversary bit) n) = 1 := by
   classical
-  have h1 : F.rangeTreeAcceptGame setup (fun _ => 0) (F.honestRangeTreeAdversary bit) n =
-      PMF.pure true := by
-    simp only [rangeTreeAcceptGame, honestRangeTreeAdversary, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d hd =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun gw hgw => ?_
+  refine ⟨Game.succProbability_eq_one_of_support fun b hb => ?_,
+    Game.succProbability_eq_zero_of_support fun b hb => ?_,
+    Game.succProbability_eq_one_of_support fun b hb => ?_⟩
+  · supp_cases hb [rangeTreeAcceptGame, honestRangeTreeAdversary] with ⟨d, hd, gw, hgw, rfl⟩
     obtain ⟨gens, rfl⟩ := F.mem_support_vectorSampleGensWord n d 4 hgw
-    rw [decide_eq_true ⟨gens, rfl, (F.honestRangeTree_pointwise d bit (h5 d hd) gens).1⟩]
-  have h2 : F.rangeTreeSoundGame setup (fun _ => 0) (F.honestRangeTreeAdversary bit) n =
-      PMF.pure false := by
-    simp only [rangeTreeSoundGame, honestRangeTreeAdversary, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d hd =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun gw hgw => ?_
+    exact decide_eq_true ⟨gens, rfl, (F.honestRangeTree_pointwise d bit (h5 d hd) gens).1⟩
+  · supp_cases hb [rangeTreeSoundGame, honestRangeTreeAdversary] with ⟨d, hd, gw, hgw, rfl⟩
     obtain ⟨gens, rfl⟩ := F.mem_support_vectorSampleGensWord n d 4 hgw
-    rw [decide_eq_false fun ⟨gens', hg', hbad⟩ =>
-      (F.honestRangeTree_pointwise d bit (h5 d hd) gens).2.1 gens' hg' hbad]
-  have h3 : F.rangeTreeExtractSuccGame setup (fun _ => 0) (F.honestRangeTreeAdversary bit) n =
-      PMF.pure true := by
-    simp only [rangeTreeExtractSuccGame, honestRangeTreeAdversary, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d hd =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun gw hgw => ?_
+    exact decide_eq_false fun ⟨gens', hg', hbad⟩ =>
+      (F.honestRangeTree_pointwise d bit (h5 d hd) gens).2.1 gens' hg' hbad
+  · supp_cases hb [rangeTreeExtractSuccGame, honestRangeTreeAdversary] with ⟨d, hd, gw, hgw, rfl⟩
     obtain ⟨gens, rfl⟩ := F.mem_support_vectorSampleGensWord n d 4 hgw
     have hp := F.honestRangeTree_pointwise d bit (h5 d hd) gens
-    rw [decide_eq_true ⟨gens, rfl, hp.1, hp.2.2⟩]
-  simp [h1, h2, h3, Game.succProbability]
+    exact decide_eq_true ⟨gens, rfl, hp.1, hp.2.2⟩
 
 private lemma rangeZeroHCollision_pointwise_win (d : F.Desc) (hd5 : 5 ≤ F.order d)
     (gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d) (hh0 : (F.rangeParamsOfVec d 0 gens).h = 0) :

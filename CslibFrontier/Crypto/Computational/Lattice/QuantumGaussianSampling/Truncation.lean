@@ -59,11 +59,13 @@ ball `‖u‖ ≤ Ru, ‖z‖ ≤ M * d`.
 * `Cslib.Crypto.finite_truncatedGaussianBall`,
   `Cslib.Crypto.truncatedLatticeGaussianVec_eq_sum_ket`,
   `Cslib.Crypto.truncatedLatticeGaussianVec_ne_zero`,
+  `Cslib.Crypto.le_sum_sq_truncatedGaussianBall`,
   `Cslib.Crypto.le_norm_sq_truncatedLatticeGaussianVec`
 * `Cslib.Crypto.norm_normalize_truncatedLatticeGaussianVec_sub_le`,
   `Cslib.Crypto.norm_normalize_truncatedLatticeGaussianVec_sub_le_exp`,
   `Cslib.Crypto.closeTo_measure_qftNDCodes_truncatedLatticeGaussian`,
-  `Cslib.Crypto.closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp`
+  `Cslib.Crypto.closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp`,
+  `Cslib.Crypto.qftExpBounds_le_of_margin`
 
 ## References
 
@@ -288,14 +290,16 @@ private theorem sum_gaussianWeight_intVec_ball_ge {r R : ℝ} (hr : 0 < r) (hR :
   simp only [emb, sub_zero] at hball
   linarith
 
-/-- Diagonal lower bound on the squared `ℓ²` norm of `truncatedLatticeGaussianVec`. -/
-theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) {M : ℕ} (k : ℕ)
-    (hM : 0 < M) {T s Ru d : ℝ} (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd : 0 ≤ d) :
+/-- Basis-free diagonal lower bound on the squared-weight sum over the truncation ball
+`‖u‖ ≤ Ru, ‖z‖ ≤ M * d`. -/
+theorem le_sum_sq_truncatedGaussianBall {M : ℕ} (hM : 0 < M) {T s Ru d : ℝ}
+    (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd : 0 ≤ d) :
     gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
         gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0 *
         (1 - (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) -
           (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2))) ≤
-      ‖truncatedLatticeGaussianVec B M k T s Ru d‖ ^ 2 := by
+      ∑ p ∈ (finite_truncatedGaussianBall (n := n) M Ru d).toFinset,
+        (gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)) ^ 2 := by
   have h2 : 0 < √2 := Real.sqrt_pos.mpr two_pos
   have hMR : (0 : ℝ) < M := Nat.cast_pos.mpr hM
   have hMs : 0 < (M : ℝ) * s := mul_pos hMR hs
@@ -308,16 +312,19 @@ theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) 
   by_cases h1 : du + dz ≤ 1
   · let Su := (finite_intVec_ball (n := n) Ru).toFinset
     let Sz := (finite_intVec_ball (n := n) ((M : ℝ) * d)).toFinset
-    have hS (p : (Fin n → ℤ) × (Fin n → ℤ)) :
-        p ∈ Su ×ˢ Sz ↔ ‖toVecℤ p.1‖ ≤ Ru ∧ ‖toVecℤ p.2‖ ≤ (M : ℝ) * d := by
-      simp [Su, Sz, Finset.mem_product]
+    have hS : Su ×ˢ Sz = (finite_truncatedGaussianBall (n := n) M Ru d).toFinset :=
+      Finset.ext fun p => by
+        dsimp only [Su, Sz]
+        rw [Finset.mem_product, (finite_intVec_ball (n := n) Ru).mem_toFinset,
+          (finite_intVec_ball (n := n) ((M : ℝ) * d)).mem_toFinset,
+          (finite_truncatedGaussianBall (n := n) M Ru d).mem_toFinset]
+        rfl
     have hbu := sum_gaussianWeight_intVec_ball_ge (n := n) hT hRu
     have hbz := sum_gaussianWeight_intVec_ball_ge (n := n) hMs (mul_nonneg hMR.le hd)
     rw [show -3 * π * ((M : ℝ) * d) ^ 2 / (2 * ((M : ℝ) * s) ^ 2) =
         -3 * π * d ^ 2 / (2 * s ^ 2) by field_simp [hMR.ne']] at hbz
     let w (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
       gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)
-    have hw (p) : 0 ≤ w p := mul_nonneg (gaussianWeight_pos _ _).le (gaussianWeight_pos _ _).le
     have hstep : Zu * Zz * (1 - du - dz) ≤ (Zu * (1 - du)) * (Zz * (1 - dz)) := by
       linarith [show 0 ≤ Zu * Zz * (du * dz) by positivity,
         show (Zu * (1 - du)) * (Zz * (1 - dz)) = Zu * Zz * (1 - du - dz) + Zu * Zz * (du * dz) by
@@ -332,26 +339,41 @@ theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) 
         Real.sq_sqrt zero_le_two]
       congr 1
       ring
-    let g (x : Fin (n * k) → Bool) (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
-      if affineLatticeShift B M (2 ^ k) p.1 p.2 = bitsEquivZModVec k n x then w p else 0
-    have hg (x p) : 0 ≤ g x p := by
-      dsimp only [g]
-      split_ifs <;> simp [hw p]
-    refine (hstep.trans (hmul.trans_eq hprod)).trans ?_
-    rw [EuclideanSpace.norm_sq_eq]
-    calc (∑ p ∈ Su ×ˢ Sz, w p ^ 2)
-        = ∑ x : Fin (n * k) → Bool, ∑ p ∈ Su ×ˢ Sz, g x p ^ 2 := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun _ _ => ?_
-            simp_rw [g, ← Equiv.symm_apply_eq, apply_ite (· ^ 2), zero_pow two_ne_zero,
-              Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-      _ ≤ _ := Finset.sum_le_sum fun x _ => by
-            simp only [truncatedLatticeGaussianVec, Complex.norm_real, Real.norm_eq_abs, sq_abs,
-              truncated_tsum_eq_sum B M k T s Ru d (Su ×ˢ Sz) hS]
-            rw [sq (∑ p ∈ Su ×ˢ Sz, g x p), Finset.sum_mul]
-            exact Finset.sum_le_sum fun p hp => (sq (g x p)).trans_le
-              (mul_le_mul_of_nonneg_left (Finset.single_le_sum (fun q _ => hg x q) hp) (hg x p))
-  · exact (mul_nonpos_of_nonneg_of_nonpos (mul_pos hZu hZz).le (by linarith)).trans (sq_nonneg _)
+    exact (hstep.trans (hmul.trans_eq hprod)).trans_eq (by rw [hS])
+  · exact (mul_nonpos_of_nonneg_of_nonpos (mul_pos hZu hZz).le (by linarith)).trans
+      (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+
+/-- Diagonal lower bound on the squared `ℓ²` norm of `truncatedLatticeGaussianVec`. -/
+theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) {M : ℕ} (k : ℕ)
+    (hM : 0 < M) {T s Ru d : ℝ} (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd : 0 ≤ d) :
+    gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
+        gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0 *
+        (1 - (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) -
+          (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2))) ≤
+      ‖truncatedLatticeGaussianVec B M k T s Ru d‖ ^ 2 := by
+  let hfin := finite_truncatedGaussianBall (n := n) M Ru d
+  let w (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
+    gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)
+  have hw (p) : 0 ≤ w p := mul_nonneg (gaussianWeight_pos _ _).le (gaussianWeight_pos _ _).le
+  let g (x : Fin (n * k) → Bool) (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
+    if affineLatticeShift B M (2 ^ k) p.1 p.2 = bitsEquivZModVec k n x then w p else 0
+  have hg (x p) : 0 ≤ g x p := by
+    dsimp only [g]
+    split_ifs <;> simp [hw p]
+  refine (le_sum_sq_truncatedGaussianBall hM hT hs hRu hd).trans ?_
+  rw [EuclideanSpace.norm_sq_eq]
+  calc (∑ p ∈ hfin.toFinset, w p ^ 2)
+      = ∑ x : Fin (n * k) → Bool, ∑ p ∈ hfin.toFinset, g x p ^ 2 := by
+          rw [Finset.sum_comm]
+          refine Finset.sum_congr rfl fun _ _ => ?_
+          simp_rw [g, ← Equiv.symm_apply_eq, apply_ite (· ^ 2), zero_pow two_ne_zero,
+            Finset.sum_ite_eq, Finset.mem_univ, ite_true]
+    _ ≤ _ := Finset.sum_le_sum fun x _ => by
+          simp only [truncatedLatticeGaussianVec, Complex.norm_real, Real.norm_eq_abs, sq_abs,
+            truncated_tsum_eq_sum B M k T s Ru d hfin.toFinset (fun _ => hfin.mem_toFinset)]
+          rw [sq (∑ p ∈ hfin.toFinset, g x p), Finset.sum_mul]
+          exact Finset.sum_le_sum fun p hp => (sq (g x p)).trans_le
+            (mul_le_mul_of_nonneg_left (Finset.single_le_sum (fun q _ => hg x q) hp) (hg x p))
 
 /-- Explicit `ℓ²` truncation error bound between the normalized ball-truncated and full
 Gaussian-windowed lattice-coset states. -/
@@ -570,6 +592,86 @@ theorem closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp
       exact ENNReal.ofReal_le_ofReal (by linarith)
     exact (PMF.toOuterMeasure_le_one _ E).trans (h1.trans le_add_self)
 
+private theorem exp_neg_three_pi_div_le {a b : ℝ} (hb : 0 < b) (h : 2 * b ≤ a) :
+    Real.exp (-3 * π * a / b) ≤ (1 / 2 : ℝ) ^ 18 := by
+  refine Real.exp_le_half_pow 18 ?_
+  rw [Nat.cast_ofNat, div_le_iff₀ hb]
+  nlinarith only [Real.pi_gt_three, hb, h]
+
+/-- Joint numerical upper bounds on `qftTruncationExpBound` and `qftDualSamplingExpBound` when
+every Gaussian-tail argument clears its `1 / 2 ^ 18` margin: `2 * s ≤ d`, `2 * T ≤ Ru`,
+`2 ≤ s * R`, `2 ≤ T * δ`, `4 ≤ T`, `4 ≤ M * s`, and `12 * max s (T * bMax) * M ≤ Q` with
+`1 ≤ bMax`, `‖matR B‖ ≤ bMax`, and `‖(matR B)⁻¹‖ ≤ invMax` (which imply `0 < M`, `0 < s`,
+`0 < T`, `0 ≤ R`, and `0 ≤ δ`). Returning the two bounds as a conjunction lets callers combine them
+with arbitrary nonnegative weights. -/
+theorem qftExpBounds_le_of_margin (B : Matrix (Fin n) (Fin n) ℤ)
+    {M Q : ℕ} {T s Ru d R δ bMax invMax : ℝ}
+    (hb1 : 1 ≤ bMax) (hB : ‖matR B‖ ≤ bMax) (hinv : ‖(matR B)⁻¹‖ ≤ invMax)
+    (hds : 2 * s ≤ d) (hRu : 2 * T ≤ Ru) (hsR : 2 ≤ s * R) (hTδ : 2 ≤ T * δ)
+    (hT4 : 4 ≤ T) (hMs : 4 ≤ (M : ℝ) * s) (hQ : 12 * max s (T * bMax) * (M : ℝ) ≤ (Q : ℝ)) :
+    qftTruncationExpBound B M Q T s Ru d ≤
+        2 * √((4 * (2 : ℝ) ^ n + 4 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18) ∧
+      qftDualSamplingExpBound B M Q T s R δ ≤
+        8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) +
+          (9 * (2 : ℝ) ^ n + 2 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18 := by
+  have hs : 0 < s := by nlinarith only [Nat.cast_nonneg (α := ℝ) M, hMs]
+  have hMR : (0 : ℝ) < M := by nlinarith only [hs, hMs]
+  have hT0 : 0 < T := by linarith only [hT4]
+  have hR : 0 ≤ R := by nlinarith only [hs, hsR]
+  have hδ : 0 ≤ δ := by nlinarith only [hT0, hTδ]
+  have h2s : (2 * √2) ^ n ≤ (4 : ℝ) ^ n :=
+    pow_le_pow_left₀ (by positivity) (by nlinarith only [Real.sq_sqrt zero_le_two]) n
+  set bN := max (1 : ℝ) ‖matR B‖
+  set mx := max s (T * ‖matR B‖)
+  have hbN_pos : 0 < bN := lt_of_lt_of_le one_pos (le_max_left _ _)
+  have hmx_pos : 0 < mx := lt_of_lt_of_le hs (le_max_left _ _)
+  have hmx_le : mx ≤ max s (T * bMax) :=
+    max_le (le_max_left _ _) ((mul_le_mul_of_nonneg_left hB hT0.le).trans (le_max_right _ _))
+  have hQw : 12 * (mx * (M : ℝ)) ≤ (Q : ℝ) := by
+    linarith only [hQ, mul_le_mul_of_nonneg_right hmx_le hMR.le]
+  have hQP : 4 * (T * (M : ℝ) * bN) ≤ (Q : ℝ) := by
+    have h1 := mul_le_mul_of_nonneg_right
+      ((mul_le_mul_of_nonneg_left (max_le hb1 hB) hT0.le).trans (le_max_right s _)) hMR.le
+    linarith only [hQ, h1, show 0 ≤ T * bN * (M : ℝ) by positivity,
+      show T * (M : ℝ) * bN = T * bN * (M : ℝ) by ring]
+  have e_ds := exp_neg_three_pi_div_le (by positivity : 0 < 2 * s ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hds 2] : 2 * (2 * s ^ 2) ≤ d ^ 2)
+  have e_Ru := exp_neg_three_pi_div_le (by positivity : 0 < 2 * T ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hRu 2] : 2 * (2 * T ^ 2) ≤ Ru ^ 2)
+  have e_prod {x y b c : ℝ} (hb : 0 < b) (hc : 0 ≤ c) (hbc : 2 * b ≤ c ^ 2) (hxy : c ≤ x * y) :
+      Real.exp (-3 * π * x ^ 2 * y ^ 2 / b) ≤ (1 / 2 : ℝ) ^ 18 := by
+    rw [mul_assoc (-3 * π), ← mul_pow]
+    exact exp_neg_three_pi_div_le hb (hbc.trans (pow_le_pow_left₀ hc hxy 2))
+  have e_sR := e_prod two_pos zero_le_two (by norm_num) hsR
+  have e_Tδ := e_prod two_pos zero_le_two (by norm_num) hTδ
+  have e_T := exp_neg_three_pi_div_le (by norm_num : (0 : ℝ) < 8)
+    (by nlinarith only [hT4] : 2 * (8 : ℝ) ≤ T ^ 2)
+  have e_Ms := e_prod (by norm_num : (0 : ℝ) < 8) (by norm_num : (0 : ℝ) ≤ 4) (by norm_num) hMs
+  have e_P := exp_neg_three_pi_div_le (by positivity : 0 < 8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQP 2,
+      show (4 * (T * (M : ℝ) * bN)) ^ 2 = 16 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2 by ring] :
+      2 * (8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2) ≤ (Q : ℝ) ^ 2)
+  have e_w := exp_neg_three_pi_div_le (by positivity : 0 < 64 * mx ^ 2 * (M : ℝ) ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQw 2,
+      show (12 * (mx * (M : ℝ))) ^ 2 = 144 * mx ^ 2 * (M : ℝ) ^ 2 by ring,
+      show 0 ≤ mx ^ 2 * (M : ℝ) ^ 2 by positivity] :
+      2 * (64 * mx ^ 2 * (M : ℝ) ^ 2) ≤ (Q : ℝ) ^ 2)
+  have hw_mul := mul_le_mul h2s e_w (Real.exp_pos _).le (by positivity)
+  have h2n : (0 : ℝ) ≤ (2 : ℝ) ^ n := by positivity
+  have hη : ‖(matR B)⁻¹‖ * δ ≤ invMax * δ := mul_le_mul_of_nonneg_right hinv hδ
+  have hlip : 2 * π * s ^ 2 * (2 * R * (‖(matR B)⁻¹‖ * δ) + (‖(matR B)⁻¹‖ * δ) ^ 2) ≤
+      8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) :=
+    mul_le_mul (by nlinarith only [Real.pi_lt_four, sq_nonneg s])
+      (by nlinarith only [hη, mul_nonneg (norm_nonneg (matR B)⁻¹) hδ, hR])
+      (by positivity) (by positivity)
+  refine ⟨mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) zero_le_two, ?_⟩
+  · linarith only [mul_le_mul_of_nonneg_left e_ds h2n, mul_le_mul_of_nonneg_left e_Ru h2n, hw_mul]
+  · unfold qftDualSamplingExpBound
+    dsimp only
+    linarith only [hlip, mul_le_mul_of_nonneg_left e_sR h2n, mul_le_mul_of_nonneg_left e_Tδ h2n,
+      mul_le_mul_of_nonneg_left e_P h2n, mul_le_mul_of_nonneg_left e_T h2n,
+      mul_le_mul_of_nonneg_left e_Ms h2n, hw_mul]
+
 end Truncation
 
 /-! ### 3. Concrete unconditional non-vacuity witnesses -/
@@ -616,77 +718,6 @@ private theorem mat3_props :
       PiLp.norm_apply_le (WithLp.toLp 2 fun i => ((B *ᵥ c) i : ℝ)) 0
   rw [hBc, Int.cast_mul, Int.cast_ofNat, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 3)] at hle
   linarith
-
-private theorem exp_neg_three_pi_div_le {a b : ℝ} (hb : 0 < b) (h : 2 * b ≤ a) :
-    Real.exp (-3 * π * a / b) ≤ (1 / 2 : ℝ) ^ 18 := by
-  refine Real.exp_le_half_pow 18 ?_
-  rw [Nat.cast_ofNat, div_le_iff₀ hb]
-  nlinarith only [Real.pi_gt_three, hb, h]
-
-private theorem expBounds_le_of_margin {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
-    {M Q : ℕ} {T s Ru d R δ bMax invMax : ℝ}
-    (hM : 0 < M) (hs : 0 < s) (hR : 0 ≤ R) (hδ : 0 ≤ δ) (hb1 : 1 ≤ bMax)
-    (hB : ‖matR B‖ ≤ bMax) (hinv : ‖(matR B)⁻¹‖ ≤ invMax)
-    (hds : 2 * s ≤ d) (hRu : 2 * T ≤ Ru) (hsR : 2 ≤ s * R) (hTδ : 2 ≤ T * δ)
-    (hT4 : 4 ≤ T) (hMs : 4 ≤ (M : ℝ) * s) (hQ : 12 * max s (T * bMax) * (M : ℝ) ≤ (Q : ℝ)) :
-    qftTruncationExpBound B M Q T s Ru d + qftDualSamplingExpBound B M Q T s R δ ≤
-      2 * √((4 * (2 : ℝ) ^ n + 4 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18) +
-        (8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) +
-          (9 * (2 : ℝ) ^ n + 2 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18) := by
-  have hMR : (0 : ℝ) < M := Nat.cast_pos.mpr hM
-  have hT0 : 0 < T := by linarith only [hT4]
-  have h2s : (2 * √2) ^ n ≤ (4 : ℝ) ^ n :=
-    pow_le_pow_left₀ (by positivity) (by nlinarith only [Real.sq_sqrt zero_le_two]) n
-  set bN := max (1 : ℝ) ‖matR B‖
-  set mx := max s (T * ‖matR B‖)
-  have hbN_pos : 0 < bN := lt_of_lt_of_le one_pos (le_max_left _ _)
-  have hmx_pos : 0 < mx := lt_of_lt_of_le hs (le_max_left _ _)
-  have hmx_le : mx ≤ max s (T * bMax) :=
-    max_le (le_max_left _ _) ((mul_le_mul_of_nonneg_left hB hT0.le).trans (le_max_right _ _))
-  have hQw : 12 * (mx * (M : ℝ)) ≤ (Q : ℝ) := by
-    linarith only [hQ, mul_le_mul_of_nonneg_right hmx_le hMR.le]
-  have hQP : 4 * (T * (M : ℝ) * bN) ≤ (Q : ℝ) := by
-    have h1 := mul_le_mul_of_nonneg_right
-      ((mul_le_mul_of_nonneg_left (max_le hb1 hB) hT0.le).trans (le_max_right s _)) hMR.le
-    linarith only [hQ, h1, show 0 ≤ T * bN * (M : ℝ) by positivity,
-      show T * (M : ℝ) * bN = T * bN * (M : ℝ) by ring]
-  have e_ds := exp_neg_three_pi_div_le (by positivity : 0 < 2 * s ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hds 2] : 2 * (2 * s ^ 2) ≤ d ^ 2)
-  have e_Ru := exp_neg_three_pi_div_le (by positivity : 0 < 2 * T ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hRu 2] : 2 * (2 * T ^ 2) ≤ Ru ^ 2)
-  have e_prod {x y b c : ℝ} (hb : 0 < b) (hc : 0 ≤ c) (hbc : 2 * b ≤ c ^ 2) (hxy : c ≤ x * y) :
-      Real.exp (-3 * π * x ^ 2 * y ^ 2 / b) ≤ (1 / 2 : ℝ) ^ 18 := by
-    rw [mul_assoc (-3 * π), ← mul_pow]
-    exact exp_neg_three_pi_div_le hb (hbc.trans (pow_le_pow_left₀ hc hxy 2))
-  have e_sR := e_prod two_pos zero_le_two (by norm_num) hsR
-  have e_Tδ := e_prod two_pos zero_le_two (by norm_num) hTδ
-  have e_T := exp_neg_three_pi_div_le (by norm_num : (0 : ℝ) < 8)
-    (by nlinarith only [hT4] : 2 * (8 : ℝ) ≤ T ^ 2)
-  have e_Ms := e_prod (by norm_num : (0 : ℝ) < 8) (by norm_num : (0 : ℝ) ≤ 4) (by norm_num) hMs
-  have e_P := exp_neg_three_pi_div_le (by positivity : 0 < 8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQP 2,
-      show (4 * (T * (M : ℝ) * bN)) ^ 2 = 16 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2 by ring] :
-      2 * (8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2) ≤ (Q : ℝ) ^ 2)
-  have e_w := exp_neg_three_pi_div_le (by positivity : 0 < 64 * mx ^ 2 * (M : ℝ) ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQw 2,
-      show (12 * (mx * (M : ℝ))) ^ 2 = 144 * mx ^ 2 * (M : ℝ) ^ 2 by ring,
-      show 0 ≤ mx ^ 2 * (M : ℝ) ^ 2 by positivity] :
-      2 * (64 * mx ^ 2 * (M : ℝ) ^ 2) ≤ (Q : ℝ) ^ 2)
-  have hw_mul := mul_le_mul h2s e_w (Real.exp_pos _).le (by positivity)
-  have h2n : (0 : ℝ) ≤ (2 : ℝ) ^ n := by positivity
-  have hη : ‖(matR B)⁻¹‖ * δ ≤ invMax * δ := mul_le_mul_of_nonneg_right hinv hδ
-  have hη0 : 0 ≤ ‖(matR B)⁻¹‖ * δ := mul_nonneg (norm_nonneg _) hδ
-  have hlip : 2 * π * s ^ 2 * (2 * R * (‖(matR B)⁻¹‖ * δ) + (‖(matR B)⁻¹‖ * δ) ^ 2) ≤
-      8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) :=
-    mul_le_mul (by nlinarith only [Real.pi_lt_four, sq_nonneg s])
-      (by nlinarith only [hη, hη0, hR]) (by positivity) (by positivity)
-  refine add_le_add (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) zero_le_two) ?_
-  · linarith only [mul_le_mul_of_nonneg_left e_ds h2n, mul_le_mul_of_nonneg_left e_Ru h2n, hw_mul]
-  · unfold qftDualSamplingExpBound
-    dsimp only
-    linarith only [hlip, mul_le_mul_of_nonneg_left e_sR h2n, mul_le_mul_of_nonneg_left e_Tδ h2n,
-      mul_le_mul_of_nonneg_left e_P h2n, mul_le_mul_of_nonneg_left e_T h2n,
-      mul_le_mul_of_nonneg_left e_Ms h2n, hw_mul]
 
 /-- Concrete `BDD` unique-recovery witness on `B = !![3]` (`L = 3 ℤ`) with negative coordinate
 `u = ![-1]` and offset `z = ![1]` at `M = 2, Q = 32, d = 1`. -/
@@ -741,11 +772,10 @@ private example :
         (ENNReal.ofReal (1 / 20)) := by
   intro B hB C ψ hψ
   obtain ⟨hnormB, hnormInv, hmin⟩ := mat3_props
-  have hbd := expBounds_le_of_margin B (M := 16) (Q := 2 ^ 21) (T := 2000) (s := 1 / 2)
+  obtain ⟨htr, hds⟩ := qftExpBounds_le_of_margin B (M := 16) (Q := 2 ^ 21) (T := 2000) (s := 1 / 2)
     (Ru := 4000) (d := 1) (R := 4) (δ := 1 / 1000) (bMax := 3) (invMax := 1 / 3)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) hnormB hnormInv
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num)
+    (by norm_num) hnormB hnormInv (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
   have hsq : √((4 * (2 : ℝ) ^ 1 + 4 * (4 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 18) < 1 / 80 := by
     rw [Real.sqrt_lt' (by norm_num)]
     norm_num
@@ -822,11 +852,10 @@ private example :
         · nlinarith only [Int.one_le_abs hc1, sq_abs (c 1), sq_nonneg (2 * c 0 + c 1)]
       exact_mod_cast hZ
     nlinarith only [hsq, norm_nonneg (toVecℤ (B *ᵥ c))]
-  have hbd := expBounds_le_of_margin B (M := 32) (Q := 2 ^ 23) (T := 2000) (s := 1 / 4)
+  obtain ⟨htr, hds⟩ := qftExpBounds_le_of_margin B (M := 32) (Q := 2 ^ 23) (T := 2000) (s := 1 / 4)
     (Ru := 4000) (d := 1 / 2) (R := 8) (δ := 1 / 1000) (bMax := 4) (invMax := 1)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) hnormB hnormInv
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num)
+    (by norm_num) hnormB hnormInv (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
   have hsq : √((4 * (2 : ℝ) ^ 2 + 4 * (4 : ℝ) ^ 2) * (1 / 2 : ℝ) ^ 18) < 1 / 40 := by
     rw [Real.sqrt_lt' (by norm_num)]
     norm_num

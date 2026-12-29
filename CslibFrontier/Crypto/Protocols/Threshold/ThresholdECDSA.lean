@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA
 public import CslibFrontier.Crypto.Protocols.Threshold.ThresholdECDSA.MtA
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -59,8 +60,10 @@ the pairwise `MtA` / committee multiplication layer in
      [GrothShoup2022], tracked in `#18284`; `rerandTargetGame`, `rerandRxTargetGame`,
      `advantage_rerandTargetGame_le`, `advantage_rerandRxTargetGame_le`): for a single fresh
      uniform shift `τ ← U(ZMod q)` with `g ≠ 0`, hitting any fixed target set `T : Finset G` has
-     `Game.advantage ≤ T.card / q`, and hitting any fixed target `x`-coordinate under 2-to-1 EC
-     symmetry has `Game.advantage ≤ 2 / q`.
+     `Game.advantage ≤ T.card / q`, and hitting any fixed target `rTarget : ZMod q` whose fiber
+     `{a : ZMod q | rx (a • g) = rTarget}` has size `≤ k` has `Game.advantage ≤ k / q` (capturing
+     `x mod q` wraparound on `E(𝔽_p)` curves such as `k = 4` when `q < p < 2q`, and `rx 0`
+     totalization).
    - *Naive-presignature malleability witness* (`naivePresigMalleabilityGame`,
      `naiveGammaShiftOpening`, `naiveDeltaShiftOpening`,
      `advantage_naiveGammaShiftMalleability_eq_one`,
@@ -352,12 +355,12 @@ theorem thresholdECDSASign_eq_ecdsaSign [Fact q.Prime] [DecidableEq Party] (S : 
   rw [thresholdECDSASign_snd S g rx xShare sec mta m' hσ, hx, hr]
   simp only [ecdsaSign, Units.val_inv_eq_inv_val, Units.val_mk0, inv_inv]
 
-/-- **Full Threshold ECDSA Signing Correctness**: every non-degenerate signature `(r, s)`
-(`r ≠ 0`, `s ≠ 0`) produced by `thresholdECDSASign` verifies under `ecdsaVerify` for the joint
-public key `ecdsaPublicKey g xUnit`. -/
-theorem thresholdECDSASign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset Party)
-    (g : G) (rx : G → ZMod q) {xUnit : (ZMod q)ˣ} (xShare : Party → ZMod q)
-    (hx : ∑ i ∈ S, xShare i = (xUnit : ZMod q))
+/-- **Full Threshold ECDSA Signing Correctness**: for `g ≠ 0`, every non-degenerate signature
+`(r, s)` (`r ≠ 0`, `s ≠ 0`) produced by `thresholdECDSASign` verifies under `ecdsaVerify` for the
+joint public key `ecdsaPublicKey g xUnit`. -/
+theorem thresholdECDSASign_correct [Fact q.Prime] [DecidableEq Party] [DecidableEq G]
+    (S : Finset Party) (g : G) (hg : g ≠ 0) (rx : G → ZMod q) {xUnit : (ZMod q)ˣ}
+    (xShare : Party → ZMod q) (hx : ∑ i ∈ S, xShare i = (xUnit : ZMod q))
     (sec : PresignSecrets Party q) (mta : PresignMtATranscript Party q) (m' : ZMod q)
     (hk : ∑ i ∈ S, sec.kShare i ≠ 0) (hγ : ∑ i ∈ S, sec.gammaShare i ≠ 0)
     (hδ : mta.deltaMtA.ValidOn S sec.kShare sec.gammaShare)
@@ -368,16 +371,17 @@ theorem thresholdECDSASign_correct [Fact q.Prime] [DecidableEq Party] (S : Finse
       (thresholdECDSASign S g rx xShare sec mta m') = true := by
   have heq := thresholdECDSASign_eq_ecdsaSign S g rx xShare hx sec mta m' hk hγ hδ hσ
   rw [heq] at hr hs ⊢
-  exact ecdsaVerify_ecdsaSign g rx xUnit (Units.mk0 (∑ i ∈ S, sec.kShare i) hk)⁻¹ m' hr hs
+  exact ecdsaVerify_ecdsaSign g hg rx xUnit (Units.mk0 (∑ i ∈ S, sec.kShare i) hk)⁻¹ m' hr hs
 
-/-- **End-to-end Shamir-initialized threshold ECDSA correctness**: converting Shamir shares of
-`xUnit` on any authorized committee `S` via `shamirToAdditive` and running `thresholdECDSASign`
-produces a signature accepted by `ecdsaVerify`. -/
+/-- **End-to-end Shamir-initialized threshold ECDSA correctness**: for `g ≠ 0`, converting Shamir
+shares of `xUnit` on any authorized committee `S` via `shamirToAdditive` and running
+`thresholdECDSASign` produces a signature accepted by `ecdsaVerify`. -/
 theorem thresholdECDSASign_shamir_correct [Fact q.Prime] [Fintype Party] [DecidableEq Party]
-    (params : Shamir.Params (ZMod q) Party) (rand : Shamir.Randomness params)
+    [DecidableEq G] (params : Shamir.Params (ZMod q) Party) (rand : Shamir.Randomness params)
     {xUnit : (ZMod q)ˣ} {S : Finset Party} (hS : Shamir.authorized params S)
-    (g : G) (rx : G → ZMod q) (sec : PresignSecrets Party q) (mta : PresignMtATranscript Party q)
-    (m' : ZMod q) (hk : ∑ i ∈ S, sec.kShare i ≠ 0) (hγ : ∑ i ∈ S, sec.gammaShare i ≠ 0)
+    (g : G) (hg : g ≠ 0) (rx : G → ZMod q) (sec : PresignSecrets Party q)
+    (mta : PresignMtATranscript Party q) (m' : ZMod q)
+    (hk : ∑ i ∈ S, sec.kShare i ≠ 0) (hγ : ∑ i ∈ S, sec.gammaShare i ≠ 0)
     (hδ : mta.deltaMtA.ValidOn S sec.kShare sec.gammaShare)
     (hσ : mta.sigmaMtA.ValidOn S sec.kShare
       (shamirToAdditive params S (Shamir.share params rand (xUnit : ZMod q))))
@@ -389,7 +393,7 @@ theorem thresholdECDSASign_shamir_correct [Fact q.Prime] [Fintype Party] [Decida
       (thresholdECDSASign S g rx
         (shamirToAdditive params S (Shamir.share params rand (xUnit : ZMod q))) sec mta m') =
       true :=
-  thresholdECDSASign_correct S g rx _
+  thresholdECDSASign_correct S g hg rx _
     (sum_shamirToAdditive params rand (xUnit : ZMod q) hS) sec mta m' hk hγ hδ hσ hr hs
 
 end Signing
@@ -487,12 +491,12 @@ theorem rerandPresignSign_eq_ecdsaSign [Fact q.Prime] [DecidableEq Party] (S : F
           ((∑ i ∈ S, sec.gammaShare i) * (xUnit : ZMod q))) = _
   field_simp [huτ, hγ]
 
-/-- **Additive rerandomized presignature verification** ([GrothShoup2022]): any non-degenerate
-signature produced by `rerandPresignSign` with shift `R' = R + τ • g` verifies under `ecdsaVerify`.
--/
-theorem rerandPresignSign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset Party)
-    (g : G) (rx : G → ZMod q) {xUnit : (ZMod q)ˣ} (xShare : Party → ZMod q)
-    (hx : ∑ i ∈ S, xShare i = (xUnit : ZMod q))
+/-- **Additive rerandomized presignature verification** ([GrothShoup2022]): for `g ≠ 0`, any
+non-degenerate signature produced by `rerandPresignSign` with shift `R' = R + τ • g` verifies under
+`ecdsaVerify`. -/
+theorem rerandPresignSign_correct [Fact q.Prime] [DecidableEq Party] [DecidableEq G]
+    (S : Finset Party) (g : G) (hg : g ≠ 0) (rx : G → ZMod q) {xUnit : (ZMod q)ˣ}
+    (xShare : Party → ZMod q) (hx : ∑ i ∈ S, xShare i = (xUnit : ZMod q))
     (sec : RerandPresignSecrets Party q) (mta : RerandPresignMtA Party q) (τ m' : ZMod q)
     (huτ : (∑ i ∈ S, sec.uShare i) + τ ≠ 0) (hγ : ∑ i ∈ S, sec.gammaShare i ≠ 0)
     (hug : mta.ugMtA.ValidOn S sec.uShare sec.gammaShare)
@@ -503,7 +507,7 @@ theorem rerandPresignSign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset
       (rerandPresignSign S g rx (rerandPresignBuild S g xShare sec mta) τ m') = true := by
   have heq := rerandPresignSign_eq_ecdsaSign S g rx xShare hx sec mta τ m' huτ hγ hug hgx
   rw [heq] at hr hs ⊢
-  exact ecdsaVerify_ecdsaSign g rx xUnit
+  exact ecdsaVerify_ecdsaSign g hg rx xUnit
     (Units.mk0 ((∑ i ∈ S, sec.uShare i) + τ) huτ) m' hr hs
 
 /-- Multiplicative rerandomization of a GG20 / CGGMP21 `Presignature` by a nonzero scalar
@@ -517,11 +521,11 @@ pre-rerandomization values while `pub.noncePoint` and `pub.r` are updated. -/
     kShare := fun i => (τ : ZMod q) * presig.kShare i
     sigmaShare := fun i => (τ : ZMod q) * presig.sigmaShare i }
 
-/-- **Multiplicative GG20 rerandomized presignature verification**: scaling a valid GG20
-presignature by `τ : (ZMod q)ˣ` produces a signature verified by `ecdsaVerify`. -/
-theorem rerandGG20Sign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset Party) (g : G)
-    (rx : G → ZMod q) {xUnit : (ZMod q)ˣ} (xShare : Party → ZMod q)
-    (hx : ∑ i ∈ S, xShare i = (xUnit : ZMod q))
+/-- **Multiplicative GG20 rerandomized presignature verification**: for `g ≠ 0`, scaling a valid
+GG20 presignature by `τ : (ZMod q)ˣ` produces a signature verified by `ecdsaVerify`. -/
+theorem rerandGG20Sign_correct [Fact q.Prime] [DecidableEq Party] [DecidableEq G]
+    (S : Finset Party) (g : G) (hg : g ≠ 0) (rx : G → ZMod q) {xUnit : (ZMod q)ˣ}
+    (xShare : Party → ZMod q) (hx : ∑ i ∈ S, xShare i = (xUnit : ZMod q))
     (sec : PresignSecrets Party q) (mta : PresignMtATranscript Party q)
     (τ : (ZMod q)ˣ) (m' : ZMod q)
     (hk : ∑ i ∈ S, sec.kShare i ≠ 0) (hγ : ∑ i ∈ S, sec.gammaShare i ≠ 0)
@@ -560,7 +564,7 @@ theorem rerandGG20Sign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset Pa
     simp only [kUnit, Units.val_inv_eq_inv_val, Units.val_mul, Units.val_mk0, inv_inv]
     ring
   rw [heq] at hr hs ⊢
-  exact ecdsaVerify_ecdsaSign g rx xUnit kUnit⁻¹ m' hr hs
+  exact ecdsaVerify_ecdsaSign g hg rx xUnit kUnit⁻¹ m' hr hs
 
 /-- Per-party presignature opening `(Γ_i, δ_i)` revealed during presigning assembly. -/
 @[ext] structure PresigOpening (q : ℕ) (G : Type) where
@@ -628,35 +632,28 @@ uniform shift `τ ← U(ZMod q)`. -/
   (PMF.uniformOfFintype (ZMod q)).map fun τ => decide (rx (R + τ • g) = rTarget)
 
 /-- Fixed-instance exact-PMF step toward uniform-shift rerandomization `x`-coordinate
-target-hitting bounds (single-draw step after [GrothShoup2022]; tracked in `#18284`): under the
-elliptic-curve 2-to-1 `x`-coordinate symmetry `rx (a • g) = rx (b • g) → a = b ∨ a = -b`, for any
-`[NeZero q]`, fixed `R = u • g`, and target `rTarget`, a single uniform shift hits `rTarget` with
-`Game.advantage ≤ 2 / q` (multi-query oracle interaction and PPT realization remain open in
-`#18284`). -/
+target-hitting bounds (single-draw step after [GrothShoup2022]; tracked in `#18284`): for any
+`[NeZero q]`, fixed `R = u • g`, target `rTarget`, and fiber-size bound
+`hfiber : (Finset.univ.filter fun a : ZMod q => rx (a • g) = rTarget).card ≤ k`, a single uniform
+shift hits `rTarget` with `Game.advantage ≤ k / q`. This captures `x mod q` wraparound on
+prime-order elliptic curves `E(𝔽_p)` (`k = 4` when `q < p < 2q` with `rTarget ≠ 0` and `rx 0 = 0`,
+`k = 2 * ⌈p / q⌉` in general for `rTarget ≠ 0`, `k = 3` at `rTarget = 0` when `q > p` with
+`(0, ±y) ∈ E(𝔽_p)` and `rx 0 = 0`, and `k = 2` on 2-to-1 fibers; multi-query oracle interaction and
+PPT realization remain open in `#18284`). -/
 theorem advantage_rerandRxTargetGame_le [NeZero q] (g : G) (rx : G → ZMod q)
-    (hrx_sym : ∀ a b : ZMod q, rx (a • g) = rx (b • g) → a = b ∨ a = -b)
-    (u rTarget : ZMod q) :
+    (u rTarget : ZMod q) {k : ℕ}
+    (hfiber : (Finset.univ.filter fun a : ZMod q => rx (a • g) = rTarget).card ≤ k) :
     Game.advantage (rerandRxTargetGame g rx (u • g) rTarget) (PMF.pure false) ≤
-      2 / (q : ℝ≥0) := by
-  have hcard : (Finset.univ.filter fun τ : ZMod q => rx (u • g + τ • g) = rTarget).card ≤ 2 := by
-    let bad : Finset (ZMod q) := Finset.univ.filter fun τ => rx (u • g + τ • g) = rTarget
-    rcases bad.eq_empty_or_nonempty with hempty | ⟨τ₀, hτ₀⟩
-    · simp only [bad] at hempty
-      simp only [hempty, Finset.card_empty, Nat.zero_le]
-    · have hτ₀_eq : rx ((u + τ₀) • g) = rTarget := by
-        rw [add_smul]
-        exact (Finset.mem_filter.mp hτ₀).2
-      have hsub : bad ⊆ {τ₀, -(2 * u + τ₀)} := by
-        intro τ hτ
-        have hτ_eq : rx ((u + τ) • g) = rx ((u + τ₀) • g) := by
-          rw [add_smul, (Finset.mem_filter.mp hτ).2, hτ₀_eq]
-        rcases hrx_sym (u + τ) (u + τ₀) hτ_eq with h1 | h2
-        · rw [add_left_cancel h1]
-          exact Finset.mem_insert_self τ₀ _
-        · have hτ_neg : τ = -(2 * u + τ₀) := by linear_combination h2
-          exact Finset.mem_insert_of_mem (Finset.mem_singleton.mpr hτ_neg)
-      exact (Finset.card_le_card hsub).trans Finset.card_le_two
-  simpa only [rerandRxTargetGame, ZMod.card, Nat.cast_ofNat] using
+      (k : ℝ≥0) / (q : ℝ≥0) := by
+  have hcard : (Finset.univ.filter fun τ : ZMod q => rx (u • g + τ • g) = rTarget).card ≤ k := by
+    refine le_trans (le_of_eq ?_) hfiber
+    refine Finset.card_bij (fun τ _ => u + τ)
+      (fun τ hτ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+        rw [add_smul]; exact (Finset.mem_filter.mp hτ).2⟩)
+      (fun _ _ _ _ h => add_left_cancel h)
+      (fun a ha => ⟨a - u, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+        rw [← add_smul, add_sub_cancel]; exact (Finset.mem_filter.mp ha).2⟩, add_sub_cancel u a⟩)
+  simpa only [rerandRxTargetGame, ZMod.card] using
     advantage_map_decide_uniform_le (fun τ : ZMod q => rx (u • g + τ • g) = rTarget) hcard
 
 /-- Naive presignature malleability game (omitting round-1 commitment/consistency checks): a rushing
@@ -770,14 +767,9 @@ theorem advantage_naiveGammaShiftMalleability_eq_one [Fact q.Prime] [DecidableEq
       (naivePresigMalleabilityGame S a hon R_target
         (fun h => PMF.pure (naiveGammaShiftOpening S a h R_target)))
       (PMF.pure false) = 1 := by
-  have hgame :
-      naivePresigMalleabilityGame S a hon R_target
-          (fun h => PMF.pure (naiveGammaShiftOpening S a h R_target)) =
-        PMF.pure true := by
-    simp only [naivePresigMalleabilityGame, PMF.pure_map,
-      assembleNoncePoint_naiveGammaShift S ha hon hδ R_target, decide_true]
-  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) (by simp)
+  simpa [naivePresigMalleabilityGame,
+    assembleNoncePoint_naiveGammaShift S ha hon hδ R_target] using hb
 
 /-- Deterministic algebraic malleability witness (`δ`-shift, `Game.advantage = 1`): when
 round-1/round-2 consistency checks are absent and `δ_hon ≠ 0`, shifting `δ_a` by
@@ -790,15 +782,10 @@ theorem advantage_naiveDeltaShiftMalleability_eq_one [Fact q.Prime] [DecidableEq
         (fun h => PMF.pure (naiveDeltaShiftOpening a h
           (((c : ZMod q)⁻¹ - 1) * ∑ i ∈ S, (h i).deltaShare))))
       (PMF.pure false) = 1 := by
-  have hgame :
-      naivePresigMalleabilityGame S a hon ((c : ZMod q) • assembleNoncePoint S hon)
-          (fun h => PMF.pure (naiveDeltaShiftOpening a h
-            (((c : ZMod q)⁻¹ - 1) * ∑ i ∈ S, (h i).deltaShare))) =
-        PMF.pure true := by
-    simp only [naivePresigMalleabilityGame, PMF.pure_map,
-      assembleNoncePoint_naiveDeltaShift S ha hon hδ c, decide_true]
-  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) (by simp)
+  simpa only [naivePresigMalleabilityGame, PMF.pure_map,
+    assembleNoncePoint_naiveDeltaShift S ha hon hδ c, decide_true,
+    PMF.mem_support_pure_iff] using hb
 
 end NonMalleability
 
@@ -1143,23 +1130,15 @@ theorem advantage_corruptRefreshDealer_eq_one [DecidableEq Party] [NeZero q]
       (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₀ D)
       (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₁ D) = 1 := by
   intro D
-  have hval (x : ZMod q) :
-      proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x D = PMF.pure (decide (x = x₀)) := by
-    rw [proactiveRefreshGame, proactiveRefreshView, PMF.bind_bind]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure (decide (x = x₀))) fun r₀ _ => ?_).trans
-      (PMF.bind_const _ _)
-    rw [PMF.bind_map]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure (decide (x = x₀))) fun rRef _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [D, Function.comp_apply,
-      corruptDealerRecoverSk_eq_secret S C₁ C₂ hhRef hhRefC zOther hcov,
+  have hval (x : ZMod q) (b : Bool)
+      (hb : b ∈ (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x D).support) :
+      b = decide (x = x₀) := by
+    supp_cases hb [proactiveRefreshGame, proactiveRefreshView, D]
+    simp only [corruptDealerRecoverSk_eq_secret S C₁ C₂ hhRef hhRefC zOther hcov,
       sum_additiveShareFromFree hp₀]
-  have h0 : proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₀ D = PMF.pure true := by
-    rw [hval x₀, decide_eq_true rfl]
-  have h1 : proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₁ D = PMF.pure false := by
-    rw [hval x₁, decide_eq_false hne.symm]
-  simp only [h0, h1, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+  exact Game.advantage_eq_one_of_support Bool.false_ne_true.symm
+    (fun b hb => by simpa using hval x₀ b hb)
+    (fun b hb => by simpa [hne.symm] using hval x₁ b hb)
 
 /-- Stale-refresh mobile-adversary view when refresh is omitted (`z = 0`, so
 `newShares = oldShares`, `refreshMsgs = 0`, and `corruptDealerLeak = none`). -/
@@ -1220,20 +1199,12 @@ theorem advantage_staleRefreshDistinguish_eq_one [DecidableEq Party] [NeZero q]
       fun v => PMF.pure (decide (staleRefreshRecoverSk S C₁ C₂ hcov v = x₀))
     Game.advantage (staleRefreshGame S C₁ C₂ p₀ x₀ D) (staleRefreshGame S C₁ C₂ p₀ x₁ D) = 1 := by
   intro D
-  have h0 : staleRefreshGame S C₁ C₂ p₀ x₀ D = PMF.pure true := by
-    rw [staleRefreshGame, staleRefreshView, PMF.bind_map]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure true) fun r₀ _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [D, Function.comp_apply, staleRefreshRecoverSk_eq_secret,
-      sum_additiveShareFromFree hp₀, decide_true]
-  have h1 : staleRefreshGame S C₁ C₂ p₀ x₁ D = PMF.pure false := by
-    rw [staleRefreshGame, staleRefreshView, PMF.bind_map]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure false) fun r₀ _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [D, Function.comp_apply, staleRefreshRecoverSk_eq_secret,
-      sum_additiveShareFromFree hp₀, decide_eq_false hne.symm]
-  simp only [h0, h1, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm
+    (fun b hb => ?_) (fun b hb => ?_)
+  · simpa [staleRefreshGame, staleRefreshView, D, staleRefreshRecoverSk_eq_secret,
+      sum_additiveShareFromFree hp₀] using hb
+  · simpa [staleRefreshGame, staleRefreshView, D, staleRefreshRecoverSk_eq_secret,
+      sum_additiveShareFromFree hp₀, hne.symm] using hb
 
 /-- Checked stale-refresh mobile-adversary key-recovery witness (`Game.advantage = 1`): when refresh
 is omitted (`z = 0`) and `S ⊆ C₁ ∪ C₂`, `staleRefreshRecoverSk` recovers a uniform secret key
@@ -1244,20 +1215,9 @@ theorem advantage_staleRefreshKeyRecovery_eq_one [DecidableEq Party] [NeZero q]
       (staleRefreshKeyRecoveryGame (q := q) S C₁ C₂ p₀ (fun v =>
         PMF.pure (staleRefreshRecoverSk S C₁ C₂ hcov v)))
       (PMF.pure false) = 1 := by
-  have hgame :
-      staleRefreshKeyRecoveryGame (q := q) S C₁ C₂ p₀
-          (fun v => PMF.pure (staleRefreshRecoverSk S C₁ C₂ hcov v)) =
-        PMF.pure true := by
-    rw [staleRefreshKeyRecoveryGame]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x _ => ?_).trans
-      (PMF.bind_const _ _)
-    rw [staleRefreshView, PMF.bind_map]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure true) fun r₀ _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [Function.comp_apply, PMF.pure_map, staleRefreshRecoverSk_eq_secret,
-      sum_additiveShareFromFree hp₀, decide_true]
-  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) (by simp)
+  simpa [staleRefreshKeyRecoveryGame, staleRefreshView, staleRefreshRecoverSk_eq_secret,
+    sum_additiveShareFromFree hp₀] using hb
 
 end ProactiveRefresh
 
@@ -1396,38 +1356,20 @@ theorem advantage_presigReuseKeyRecoveryGame_eq_one [Fact q.Prime] [DecidableEq 
       (presigReuseKeyRecoveryGame S p₀ g rx sec deltaMasks sigmaMasks m₁ m₂
         (fun m₁ m₂ sig₁ sig₂ => PMF.pure (presigReuseRecoverSk m₁ m₂ sig₁.1 sig₁.2 sig₂.2)))
       (PMF.pure false) = 1 := by
-  have hgame :
-      presigReuseKeyRecoveryGame S p₀ g rx sec deltaMasks sigmaMasks m₁ m₂
-          (fun m₁ m₂ sig₁ sig₂ => PMF.pure (presigReuseRecoverSk m₁ m₂ sig₁.1 sig₁.2 sig₂.2)) =
-        PMF.pure true := by
-    unfold presigReuseKeyRecoveryGame
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x _ => ?_).trans
-      (PMF.bind_const _ _)
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure true) fun r_x _ => ?_).trans
-      (PMF.bind_const _ _)
-    let xShare := additiveShareFromFree S p₀ r_x x
-    let mta : PresignMtATranscript Party q :=
-      ⟨idealMtAMatrix sec.kShare sec.gammaShare deltaMasks,
-        idealMtAMatrix sec.kShare xShare sigmaMasks⟩
-    have hδ : mta.deltaMtA.ValidOn S sec.kShare sec.gammaShare :=
-      idealMtAMatrix_validOn S sec.kShare sec.gammaShare deltaMasks
-    have hσ : mta.sigmaMtA.ValidOn S sec.kShare xShare :=
-      idealMtAMatrix_validOn S sec.kShare xShare sigmaMasks
-    have hr1 : (thresholdECDSASign S g rx xShare sec mta m₁).1 ≠ 0 := by
-      change rx (presignBuild S g rx xShare sec mta).pub.noncePoint ≠ 0
-      rwa [presignBuild_noncePoint S g rx xShare sec mta hk hγ hδ]
-    have hrec := presigReuseRecoverSk_eq_secretKey S g rx xShare sec mta hm hk hr1 hσ
-    rw [sum_additiveShareFromFree hp₀] at hrec
-    dsimp only
-    rw [PMF.pure_map]
-    change PMF.pure (decide (presigReuseRecoverSk m₁ m₂
-        (thresholdECDSASign S g rx xShare sec mta m₁).1
-        (thresholdECDSASign S g rx xShare sec mta m₁).2
-        (thresholdECDSASign S g rx xShare sec mta m₂).2 = x)) = PMF.pure true
-    rw [hrec]
-    simp only [decide_true]
-  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) (by simp)
+  supp_cases hb [presigReuseKeyRecoveryGame, PMF.pure_map] with ⟨x, r_x, rfl⟩
+  let xShare := additiveShareFromFree S p₀ r_x x
+  let mta : PresignMtATranscript Party q :=
+    ⟨idealMtAMatrix sec.kShare sec.gammaShare deltaMasks,
+      idealMtAMatrix sec.kShare xShare sigmaMasks⟩
+  have hr1 : (thresholdECDSASign S g rx xShare sec mta m₁).1 ≠ 0 := by
+    change rx (presignBuild S g rx xShare sec mta).pub.noncePoint ≠ 0
+    rwa [presignBuild_noncePoint S g rx xShare sec mta hk hγ
+      (idealMtAMatrix_validOn S sec.kShare sec.gammaShare deltaMasks)]
+  have hrec := presigReuseRecoverSk_eq_secretKey S g rx xShare sec mta hm hk hr1
+    (idealMtAMatrix_validOn S sec.kShare xShare sigmaMasks)
+  rw [sum_additiveShareFromFree hp₀] at hrec
+  exact decide_eq_true hrec
 
 end PresigReuseAttack
 
@@ -1471,12 +1413,12 @@ private example :
     have hinv8 : ((8 : ZMod 11)⁻¹) = 7 := inv_eq_of_mul_eq_one_left h78
     simpa only [heq, ecdsaSign, id_eq, smul_eq_mul, mul_one, Units.val_inv_eq_inv_val,
       Units.val_mk0, hksum, hinv7, hinv8, xUnit] using hs0
-  exact ⟨hr, hs, thresholdECDSASign_correct Finset.univ (1 : ZMod 11) id xShares hx sec mta 3
-    hk hγ hδ hσ hr hs⟩
+  exact ⟨hr, hs, thresholdECDSASign_correct Finset.univ (1 : ZMod 11) one_ne_zero id xShares hx
+    sec mta 3 hk hγ hδ hσ hr hs⟩
 
-/-- Non-injective 2-to-1 `rxSq` boundary check (`q = 11`): `a ↦ a ^ 2` is non-injective yet
-satisfies the 2-to-1 symmetry hypothesis of `advantage_rerandRxTargetGame_le`, yielding the
-non-trivial bound `2 / 11 < 1`. -/
+/-- Non-injective 2-to-1 `rxSq` boundary check (`q = 11`): `a ↦ a ^ 2` is non-injective yet has
+fiber size `≤ 2` at `rTarget = 4`, yielding `Game.advantage ≤ 2 / 11 < 1` via
+`advantage_rerandRxTargetGame_le`. -/
 private example :
     let rxSq : ZMod 11 → ZMod 11 := fun a => a ^ 2
     (¬ Function.Injective fun a : ZMod 11 => rxSq (a • (1 : ZMod 11))) ∧
@@ -1486,13 +1428,45 @@ private example :
   intro rxSq
   have hsq1 : rxSq ((1 : ZMod 11) • 1) = rxSq ((-1 : ZMod 11) • 1) := by decide
   have hne1 : (1 : ZMod 11) ≠ -1 := by decide
-  have : Fact (Nat.Prime 11) := ⟨by decide⟩
-  have hsym : ∀ a b : ZMod 11, rxSq (a • (1 : ZMod 11)) = rxSq (b • (1 : ZMod 11)) →
-      a = b ∨ a = -b := fun a b hab =>
-    sq_eq_sq_iff_eq_or_eq_neg.mp (by simpa only [rxSq, smul_eq_mul, mul_one] using hab)
+  have hfiber : (Finset.univ.filter fun a : ZMod 11 => rxSq (a • (1 : ZMod 11)) = 4).card ≤ 2 := by
+    decide
   refine ⟨fun hinj => hne1 (hinj hsq1),
-    advantage_rerandRxTargetGame_le (1 : ZMod 11) rxSq hsym 8 4, ?_⟩
+    by simpa only [Nat.cast_ofNat] using
+      advantage_rerandRxTargetGame_le (1 : ZMod 11) rxSq 8 4 hfiber, ?_⟩
   rw [← NNReal.coe_lt_coe]
+  push_cast
+  linarith
+
+/-- Wraparound `k = 4` boundary check (`q = 5`, modeled on `E(𝔽_7)` of prime order `5` where all 4
+nonzero points have `x mod 5 = 1`): `Game.advantage = 4 / 5`, refuting an unqualified `2 / q` bound
+while matching the generalized fiber bound `4 / 5` of `advantage_rerandRxTargetGame_le`. -/
+private example :
+    let rxWrap : ZMod 5 → ZMod 5 := fun a => if a = 0 then 0 else 1
+    (Game.advantage (rerandRxTargetGame (1 : ZMod 5) rxWrap ((3 : ZMod 5) • (1 : ZMod 5)) 1)
+      (PMF.pure false) = 4 / (5 : ℝ≥0)) ∧
+    ¬ (Game.advantage (rerandRxTargetGame (1 : ZMod 5) rxWrap ((3 : ZMod 5) • (1 : ZMod 5)) 1)
+      (PMF.pure false) ≤ 2 / (5 : ℝ≥0)) ∧
+    (Game.advantage (rerandRxTargetGame (1 : ZMod 5) rxWrap ((3 : ZMod 5) • (1 : ZMod 5)) 1)
+      (PMF.pure false) ≤ 4 / (5 : ℝ≥0)) := by
+  intro rxWrap
+  have hfiber : (Finset.univ.filter fun a : ZMod 5 => rxWrap (a • (1 : ZMod 5)) = 1).card ≤ 4 := by
+    decide
+  have hprob : Game.succProbability
+      (rerandRxTargetGame (1 : ZMod 5) rxWrap ((3 : ZMod 5) • (1 : ZMod 5)) 1) = 4 / (5 : ℝ≥0) := by
+    rw [Game.succProbability, rerandRxTargetGame, PMF.map_apply, tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, ZMod.card, Finset.sum_ite, Finset.sum_const_zero,
+      add_zero, Finset.sum_const, nsmul_eq_mul]
+    have hcard : (Finset.univ.filter fun a : ZMod 5 =>
+        true = decide (rxWrap ((3 : ZMod 5) • 1 + a • 1) = 1)).card = 4 := by decide
+    rw [hcard, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, div_eq_mul_inv]
+    rfl
+  have hadv : Game.advantage
+      (rerandRxTargetGame (1 : ZMod 5) rxWrap ((3 : ZMod 5) • (1 : ZMod 5)) 1)
+      (PMF.pure false) = 4 / (5 : ℝ≥0) := by
+    rw [Game.advantage_pure_false, hprob]
+  refine ⟨hadv, ?_, by simpa only [Nat.cast_ofNat] using
+    advantage_rerandRxTargetGame_le (1 : ZMod 5) rxWrap 3 1 hfiber⟩
+  rw [hadv, ← NNReal.coe_le_coe]
   push_cast
   linarith
 

@@ -42,8 +42,9 @@ live in `CslibFrontier.Crypto.Protocols.IoT.Efficiency`.
   `isPPTOn_edhocSigmaToMsg3CRHF`, `isPPTOn_edhocSigmaToDDH`, `isPPTOn_edhocSigmaToDDHIdeal`,
   `isPPTOn_edhocSigmaToPRK2eKDF`, `isPPTOn_edhocSigmaToPRK2eKDFIdeal`,
   `isOraclePPTOn_edhocSigmaToPRK2ePRFAux`, `isOraclePPTOn_edhocSigmaToPRK2ePRF`,
-  `isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal`, `isPPTOn_edhocSigmaPostView`,
-  `isPPTOn_edhocSigmaPostCont`, `isPPTOn_edhocSigmaHandshakeSample`.
+  `isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal`, `isPPTOn_edhocSigmaExporterToKeyInd`,
+  `isPPTOn_edhocSigmaExporterPostCont`, `isPPTOn_edhocSigmaHandshakeView`,
+  `isPPTOn_edhocSigmaHandshakeSample`.
 -/
 
 public section
@@ -62,7 +63,6 @@ variable {G K D CID Cred EAD Sig CT3 PT2 : Type} {q : ℕ}
 abbrev encEDHOCLabel : EDHOCLabel ↪ List Bool :=
   encFinEnum EDHOCLabel
 
-
 /-- Polynomial-time encoding of `EDHOCRole`. -/
 abbrev encEDHOCRole : EDHOCRole ↪ List Bool :=
   encFinEnum EDHOCRole
@@ -70,11 +70,6 @@ abbrev encEDHOCRole : EDHOCRole ↪ List Bool :=
 /-- Framed triple encoding of a DDH challenge `(X, Y, Z)`. -/
 abbrev encIoTDDHTriple (encG : G ↪ List Bool) : (G × G × G) ↪ List Bool :=
   encProd encG (encProd encG encG)
-
-/-- Framed triple encoding of an EDHOC session/exporter key triple `(prkOut, ms, salt)`. -/
-abbrev encKeyTriple (encK : K ↪ List Bool) : (K × K × K) ↪ List Bool :=
-  encProd encK (encProd encK encK)
-
 
 /-- Polynomial-time encoding of `EDHOCMsg1`. -/
 enc_structure encEDHOCMsg1 (encG : G ↪ List Bool) (encCID : CID ↪ List Bool)
@@ -118,12 +113,10 @@ enc_structure encEDHOCMsg3Binding (encD : D ↪ List Bool) (encCred : Cred ↪ L
     (encEAD : EAD ↪ List Bool) : EDHOCMsg3Binding D Cred EAD where
   idCredI : encCred, th3 : encD, ead3 : encEAD
 
-
-/-- Framed encoding of an exporter-tail continuation input `(v, prkOut, ms, salt)`. -/
+/-- Framed encoding of an exporter-tail continuation input `(v, ms, salt)`. -/
 abbrev encExporterContIn {V : Type} (encV : V ↪ List Bool) (encK : K ↪ List Bool) :
-    (V × K × K × K) ↪ List Bool :=
-  encProd encV (encKeyTriple encK)
-
+    (V × K × K) ↪ List Bool :=
+  encProd encV (encProd encK encK)
 
 /-- Framed encoding of a DH public-key pair with a derived key `((X, Y), k)`. -/
 abbrev encGroupPairKey (encG : G ↪ List Bool) (encK : K ↪ List Bool) :
@@ -140,7 +133,6 @@ abbrev encHashCtx2In (encCID : CID ↪ List Bool) (encCred : Cred ↪ List Bool)
 abbrev encHashCtx3In (encCred : Cred ↪ List Bool) (encD : D ↪ List Bool)
     (encEAD : EAD ↪ List Bool) : (Cred × D × EAD) ↪ List Bool :=
   encProd encCred (encProd encD encEAD)
-
 
 /-- Polynomial-time encoding of `EDHOCSession`. -/
 enc_structure encEDHOCSession (encCred : Cred ↪ List Bool) (encEAD : EAD ↪ List Bool)
@@ -163,22 +155,21 @@ theorem isPPTOn_edhocExporterKDFDist
     (hExport : ComputableInPolyTime (fun p : K × Bool => exportKey p.1 p.2)
       (encProd encK encBool) encK)
     (sampleV : ProbComp V) (hSampleV : IsPPTOn encUnit encV fun _ => sampleV)
-    (cont : V → K → K → K → ProbComp Bool)
+    (cont : V → K → K → ProbComp Bool)
     (hCont : IsPPTOn (encExporterContIn encV encK) encBool
-      fun (v, prkOut, ms, salt) => cont v prkOut ms salt) :
-    IsPPTOn (encProd encK encK) encBool
-      fun (prkOut, prkExp) => edhocExporterKDFDist exportKey sampleV cont prkOut prkExp := by
+      fun (v, ms, salt) => cont v ms salt) :
+    IsPPTOn (encProd encUnit encK) encBool
+      fun (u, prkExp) => edhocExporterKDFDist exportKey sampleV cont u prkExp := by
   unfold edhocExporterKDFDist
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `edhocExporterToPRF`** via `Cslib.OracleCodec.toWord`. -/
-theorem isOraclePPTOn_edhocExporterToPRF [Fintype K] [Nonempty K]
+theorem isOraclePPTOn_edhocExporterToPRF
     {encV : V ↪ List Bool} {encK : K ↪ List Bool}
-    (hUnifK : IsPPTOn encUnit encK fun _ => ProbComp.uniform K)
     (sampleV : ProbComp V) (hSampleV : IsPPTOn encUnit encV fun _ => sampleV)
-    (cont : V → K → K → K → ProbComp Bool)
+    (cont : V → K → K → ProbComp Bool)
     (hCont : IsPPTOn (encExporterContIn encV encK) encBool
-      fun (v, prkOut, ms, salt) => cont v prkOut ms salt)
+      fun (v, ms, salt) => cont v ms salt)
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
     (c : OracleCodec Op Bool fun _ => K)
     (hEncQ : ComputableInPolyTime c.encodeQuery encBool (encProd opEncoding encBits))
@@ -189,10 +180,9 @@ theorem isOraclePPTOn_edhocExporterToPRF [Fintype K] [Nonempty K]
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (edhocExporterToPRF sampleV cont)) = (fun _ => do
         let v ← ProbOracleComp.sample sampleV
-        let uOut ← ProbOracleComp.sample ($ᵗ K)
         let ms ← c.queryWord (fun _ => maxReply) (fun _ => decK) false
         let salt ← c.queryWord (fun _ => maxReply) (fun _ => decK) true
-        ProbOracleComp.sample (cont v uOut ms salt)) := by
+        ProbOracleComp.sample (cont v ms salt)) := by
     funext _
     simp only [edhocExporterToPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
       OracleCodec.toWord_query]
@@ -300,13 +290,13 @@ private structure EDHOCSigmaStageArgs (G K PK SK : Type) where
   X : G
   Y : G
   prk2e : K
-  optOverride : Option (K × K × K)
+  optOverride : Option K
 
 private enc_structure encEDHOCSigmaStageArgs (encG : G ↪ List Bool) (encK : K ↪ List Bool)
     (encPK : PK ↪ List Bool) (encSK : SK ↪ List Bool) :
     EDHOCSigmaStageArgs G K PK SK where
   pkI : encPK, skI : encSK, pkR : encPK, skR : encSK, X : encG, Y : encG, prk2e : encK,
-  optOverride : (encSilentOption (encKeyTriple encK))
+  optOverride : (encSilentOption encK)
 
 variable {q : ℕ}
 
@@ -337,20 +327,23 @@ abbrev EDHOCSigmaEncCtx.encSMsg := encEDHOCSignMsg ctx.encD ctx.encK
 abbrev EDHOCSigmaEncCtx.encP1In := encProd ctx.encPK (encProd ctx.encPK ctx.encM1)
 /-- MITM phase-1 output encoding `(msg1, st₁)`. -/
 abbrev EDHOCSigmaEncCtx.encP1Out := encProd ctx.encM1 ctx.encSt₁
-/-- MITM phase-2 input encoding `(st₁, msg2)`. -/
-abbrev EDHOCSigmaEncCtx.encP2In := encProd ctx.encSt₁ ctx.encM2
+/-- MITM phase-2 input encoding `(st₁, optMsg2)`. -/
+abbrev EDHOCSigmaEncCtx.encP2In := encProd ctx.encSt₁ (encSilentOption ctx.encM2)
 /-- MITM phase-2 output encoding `(msg2, st₂)`. -/
 abbrev EDHOCSigmaEncCtx.encP2Out := encProd ctx.encM2 ctx.encSt₂
 /-- MITM phase-3 input encoding `(st₂, optMsg3)`. -/
 abbrev EDHOCSigmaEncCtx.encP3In := encProd ctx.encSt₂ (encSilentOption ctx.encM3)
 /-- MITM phase-3 output encoding `(optMsg3, st₃)`. -/
 abbrev EDHOCSigmaEncCtx.encP3Out := encProd (encSilentOption ctx.encM3) ctx.encSt₃
-/-- Forward-secrecy `guess` input encoding `(st₃, skI, skR, optChallengeKeys)`. -/
+/-- Forward-secrecy `guess` input encoding `(st₃, skI, skR, optPrkOut)`. -/
 abbrev EDHOCSigmaEncCtx.encGuessIn :=
+  encProd ctx.encSt₃ (encProd ctx.encSK (encProd ctx.encSK (encSilentOption ctx.encK)))
+/-- Forward-secrecy exporter `guess` input encoding `(st₃, skI, skR, optExporterKeys)`. -/
+abbrev EDHOCSigmaEncCtx.encExporterGuessIn :=
   encProd ctx.encSt₃
-    (encProd ctx.encSK (encProd ctx.encSK (encSilentOption (encKeyTriple ctx.encK))))
-/-- Post-handshake exporter view encoding `Option (St₃ × SK × SK × Bool)`. -/
-abbrev EDHOCSigmaEncCtx.encPostView :=
+    (encProd ctx.encSK (encProd ctx.encSK (encSilentOption (encProd ctx.encK ctx.encK))))
+/-- Active-handshake view encoding `Option (st₃, skI, skR, accepted)`. -/
+abbrev EDHOCSigmaEncCtx.encHandshakeView :=
   encSilentOption (encProd ctx.encSt₃ (encProd ctx.encSK (encProd ctx.encSK encBool)))
 /-- `EDHOCMsg2Binding` pair encoding. -/
 abbrev EDHOCSigmaEncCtx.encM2BindPair :=
@@ -361,14 +354,23 @@ abbrev EDHOCSigmaEncCtx.encM3BindPair :=
   encProd (encEDHOCMsg3Binding ctx.encD ctx.encCred ctx.encEAD)
     (encEDHOCMsg3Binding ctx.encD ctx.encCred ctx.encEAD)
 
-private theorem computable_edhocSigma_resp1WithSig
+private theorem computable_edhocSigma_init1 [DecidableEq G]
+    (p : EDHOCSessionParams CID Cred EAD) :
+    ComputableInPolyTime (fun x => S.init1 p.method p.suite x p.cI p.ead1)
+      ctx.encExp (encSilentOption ctx.encM1) := by
+  have := ctx.hSmul
+  unfold EDHOCSigmaScheme.init1
+  dsimp only
+  realize_ppt
+
+private theorem computable_edhocSigma_resp1WithSig [DecidableEq G]
     (p : EDHOCSessionParams CID Cred EAD) :
     ComputableInPolyTime
       (fun (y, msg1, sig2) => S.resp1WithSig y p.cR p.idCredR p.ead2 msg1 sig2)
       (encProd ctx.encExp (encProd ctx.encM1 ctx.encSig))
-      (encProd ctx.encM2
+      (encSilentOption (encProd ctx.encM2
         (encEDHOCSigmaRespState (Cred := Cred) ctx.encExp ctx.encG ctx.encK ctx.encD ctx.encCID
-          ctx.encEAD)) := by
+          ctx.encEAD))) := by
   have := ctx.hSmul
   have := ctx.hHashTH2
   have := ctx.hExtractDH
@@ -379,11 +381,11 @@ private theorem computable_edhocSigma_resp1WithSig
   dsimp only
   realize_ppt
 
-private theorem isPPTOn_edhocSigma_resp1 (p : EDHOCSessionParams CID Cred EAD) :
+private theorem isPPTOn_edhocSigma_resp1 [DecidableEq G] (p : EDHOCSessionParams CID Cred EAD) :
     IsPPTOn (encProd ctx.encSK (encProd ctx.encExp ctx.encM1))
-      (encProd ctx.encM2
+      (encSilentOption (encProd ctx.encM2
         (encEDHOCSigmaRespState (Cred := Cred) ctx.encExp ctx.encG ctx.encK ctx.encD ctx.encCID
-          ctx.encEAD))
+          ctx.encEAD)))
       fun (skR, y, msg1) => S.resp1 skR y p.cR p.idCredR p.ead2 msg1 := by
   have := ctx.hSmul
   have := ctx.hHashTH2
@@ -396,7 +398,7 @@ private theorem isPPTOn_edhocSigma_resp1 (p : EDHOCSessionParams CID Cred EAD) :
   dsimp only
   realize_ppt
 
-private theorem computable_edhocSigma_init2WithSig
+private theorem computable_edhocSigma_init2WithSig [DecidableEq G]
     (p : EDHOCSessionParams CID Cred EAD) :
     ComputableInPolyTime
       (fun (pkR, x, msg1, msg2, sig3) =>
@@ -419,7 +421,7 @@ private theorem computable_edhocSigma_init2WithSig
   dsimp only
   realize_ppt
 
-private theorem isPPTOn_edhocSigma_init2 (p : EDHOCSessionParams CID Cred EAD) :
+private theorem isPPTOn_edhocSigma_init2 [DecidableEq G] (p : EDHOCSessionParams CID Cred EAD) :
     IsPPTOn
       (encProd ctx.encPK (encProd ctx.encSK (encProd ctx.encExp (encProd ctx.encM1 ctx.encM2))))
       (encSilentOption
@@ -441,7 +443,7 @@ private theorem isPPTOn_edhocSigma_init2 (p : EDHOCSessionParams CID Cred EAD) :
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `edhocSigmaToRespSigForger`** via `OracleCodec.toWord`. -/
-theorem isOraclePPTOn_edhocSigmaToRespSigForger
+theorem isOraclePPTOn_edhocSigmaToRespSigForger [DecidableEq G]
     (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
@@ -465,37 +467,87 @@ theorem isOraclePPTOn_edhocSigmaToRespSigForger
   have := ctx.hHashTH3
   have := computable_edhocSigma_resp1WithSig ctx p
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
+  let step : ZMod q × ZMod q × EDHOCMsg1 G CID EAD →
+      FunctionOracleComp Op (Option (EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD))) :=
+    fun (x, y, msg1R) =>
+      if x • S.g = 0 ∨ msg1R.gX = 0 ∨ y • S.g = 0 ∨ y • msg1R.gX = 0 then pure none
+      else do
+        let th2R := S.hashTH2 (y • S.g) msg1R
+        let ctx2R := S.hashCtx2 p.cR p.idCredR th2R p.ead2
+        let mac2R := S.expand (S.extractDH th2R (y • msg1R.gX)) .mac2 ctx2R
+        let sig2 ← c.queryWord (fun _ => maxReply) (fun _ => decSig) ⟨.responder, ctx2R, mac2R⟩
+        pure ((S.resp1WithSig y p.cR p.idCredR p.ead2 msg1R sig2).map Prod.fst)
+  have hStep : IsOraclePPTOn (encProd ctx.encExp (encProd ctx.encExp ctx.encM1))
+      (encSilentOption ctx.encM2) step := by
+    dsimp only [step]
+    realize_ppt
   have heq : (fun pkR => c.toWord (fun _ => maxReply) (fun _ => decSig)
       (S.edhocSigmaToRespSigForger sampleExp p M pkR)) = (fun pkR => do
         let (pkI, _) ← ProbOracleComp.sample S.sigScheme.keyGen
         let x ← ProbOracleComp.sample sampleExp
         let y ← ProbOracleComp.sample sampleExp
-        let msg1I := S.init1 p.method p.suite x p.cI p.ead1
-        let (msg1R, st₁) ← ProbOracleComp.sample (M.phase1 pkI pkR msg1I)
-        let gY := y • S.g
-        let th2R := S.hashTH2 gY msg1R
-        let prk2eR := S.extractDH th2R (y • msg1R.gX)
-        let ctx2R := S.hashCtx2 p.cR p.idCredR th2R p.ead2
-        let mac2R := S.expand prk2eR .mac2 ctx2R
-        let sig2 ← c.queryWord (fun _ => maxReply) (fun _ => decSig) ⟨.responder, ctx2R, mac2R⟩
-        let (msg2R, _) := S.resp1WithSig y p.cR p.idCredR p.ead2 msg1R sig2
-        let (msg2I, _) ← ProbOracleComp.sample (M.phase2 st₁ msg2R)
-        let th2I := S.hashTH2 msg2I.gY msg1I
+        let msg1Raw : EDHOCMsg1 G CID EAD := ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
+        let (msg1R, st₁) ← ProbOracleComp.sample (M.phase1 pkI pkR msg1Raw)
+        let optMsg2R ← step (x, y, msg1R)
+        let (msg2I, _) ← ProbOracleComp.sample (M.phase2 st₁ optMsg2R)
+        let th2I := S.hashTH2 msg2I.gY msg1Raw
         let prk2eI := S.extractDH th2I (x • msg2I.gY)
         let pt2I := S.mask2 (S.expand prk2eI .keystream2 th2I) msg2I.ciphertext2
         let ctx2I := S.hashCtx2 pt2I.cR pt2I.idCredR th2I pt2I.ead2
-        let mac2I := S.expand prk2eI .mac2 ctx2I
-        return (⟨.responder, ctx2I, mac2I⟩, pt2I.sig2)) := by
+        return (⟨.responder, ctx2I, S.expand prk2eI .mac2 ctx2I⟩, pt2I.sig2)) := by
     funext pkR
     simp only [EDHOCSigmaScheme.edhocSigmaToRespSigForger, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample, OracleCodec.toWord_query, OracleCodec.toWord_pure]
+      OracleCodec.toWord_sample, step]
+    refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+      congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ => ?_))))
+    split_ifs
+    · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_pure,
+        pure_bind]
+    · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_sample,
+        OracleCodec.toWord_pure, bind_assoc, pure_bind]
   rw [heq]
-  unfold EDHOCSigmaScheme.init1
   dsimp only
   realize_ppt
 
+private def initSigForgerStep [DecidableEq G] {Op : Type}
+    (S : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3)
+    (p : EDHOCSessionParams CID Cred EAD)
+    (c : OracleCodec Op (EDHOCSignMsg D K) fun _ => Sig)
+    (decSig : List Bool → Sig) (maxReply : ℕ) :
+    PK × ZMod q × EDHOCMsg1 G CID EAD × EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) →
+    FunctionOracleComp Op (Option (EDHOCMsg3 CT3)) := fun (pkR, x, msg1I, msg2I) =>
+  if msg1I.gX = 0 ∨ msg2I.gY = 0 then pure none
+  else if x • msg2I.gY = 0 then pure none
+  else
+    let th2I := S.hashTH2 msg2I.gY msg1I
+    let prk2eI := S.extractDH th2I (x • msg2I.gY)
+    let pt2I := S.mask2 (S.expand prk2eI .keystream2 th2I) msg2I.ciphertext2
+    let ctx2I := S.hashCtx2 pt2I.cR pt2I.idCredR th2I pt2I.ead2
+    if S.sigScheme.verify pkR ⟨.responder, ctx2I, S.expand prk2eI .mac2 ctx2I⟩ pt2I.sig2 then do
+      let ctx3I := S.hashCtx3 p.idCredI (S.hashTH3 th2I pt2I) p.ead3
+      let sig3 ← c.queryWord (fun _ => maxReply) (fun _ => decSig)
+        ⟨.initiator, ctx3I, S.expand prk2eI .mac3 ctx3I⟩
+      pure ((S.init2WithSig pkR x p.idCredI p.ead3 msg1I msg2I sig3).map Prod.fst)
+    else pure none
+
+private def initSigForgerPost [Inhabited Sig]
+    (S : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3) :
+    Option (EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) ×
+      EDHOCSigmaScheme.RespState (q := q) G K D CID Cred EAD) × Option (EDHOCMsg3 CT3) →
+    EDHOCSignMsg D K × Sig := fun (r, om3) =>
+  let dummy : EDHOCSignMsg D K × Sig :=
+    (⟨.initiator, S.emptyDigest, S.expand (S.extractDH S.emptyDigest 0) .k3 S.emptyDigest⟩, default)
+  match r, om3 with
+  | some (_, stR), some msg3R =>
+    match S.aead3.decrypt stR.k3 msg3R.ciphertext3 stR.th3 stR.iv3 with
+    | none => (⟨.initiator, stR.th3, stR.k3⟩, default)
+    | some pt3R =>
+      let ctx3R := S.hashCtx3 pt3R.idCredI stR.th3 pt3R.ead3
+      (⟨.initiator, ctx3R, S.expand stR.prk3e2m .mac3 ctx3R⟩, pt3R.sig3)
+  | _, _ => dummy
+
 /-- **Strict oracle-PPT certificate for `edhocSigmaToInitSigForger`** via `OracleCodec.toWord`. -/
-theorem isOraclePPTOn_edhocSigmaToInitSigForger [Inhabited Sig]
+theorem isOraclePPTOn_edhocSigmaToInitSigForger [DecidableEq G] [Inhabited Sig]
     (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
@@ -512,6 +564,7 @@ theorem isOraclePPTOn_edhocSigmaToInitSigForger [Inhabited Sig]
   have := ctx.hSigKeyGen
   have := ctx.hSampleExp
   have := ctx.hSmul
+  have := computable_edhocSigma_init1 ctx p
   have := isPPTOn_edhocSigma_resp1 ctx p
   have := ctx.hHashTH2
   have := ctx.hExtractDH
@@ -521,79 +574,65 @@ theorem isOraclePPTOn_edhocSigmaToInitSigForger [Inhabited Sig]
   have := ctx.hSigVerify
   have := ctx.hHashTH3
   have := ctx.hHashCtx3
-  have := ctx.hAead3Enc
   have := ctx.hAead3Dec
-  have := ctx.hHashTH4
-  have := ctx.hExportKey
   have := computable_edhocSigma_init2WithSig ctx p
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
-  let step : PK × ZMod q × EDHOCMsg1 G CID EAD ×
-      EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) →
-      FunctionOracleComp Op (Option (EDHOCMsg3 CT3)) := fun (pkR, x, msg1I, msg2I) =>
-    let th2I := S.hashTH2 msg2I.gY msg1I
-    let prk2eI := S.extractDH th2I (x • msg2I.gY)
-    let pt2I := S.mask2 (S.expand prk2eI .keystream2 th2I) msg2I.ciphertext2
-    let ctx2I := S.hashCtx2 pt2I.cR pt2I.idCredR th2I pt2I.ead2
-    let mac2I := S.expand prk2eI .mac2 ctx2I
-    if S.sigScheme.verify pkR ⟨.responder, ctx2I, mac2I⟩ pt2I.sig2 then do
-      let th3I := S.hashTH3 th2I pt2I
-      let ctx3I := S.hashCtx3 p.idCredI th3I p.ead3
-      let mac3I := S.expand prk2eI .mac3 ctx3I
-      let sig3 ← c.queryWord (fun _ => maxReply) (fun _ => decSig) ⟨.initiator, ctx3I, mac3I⟩
-      pure ((S.init2WithSig pkR x p.idCredI p.ead3 msg1I msg2I sig3).map Prod.fst)
-    else pure none
-  have hStep : IsOraclePPTOn
-      (encProd ctx.encPK (encProd ctx.encExp (encProd ctx.encM1 ctx.encM2)))
-      (encSilentOption ctx.encM3) step := by
-    dsimp only [step]
+  have hStep : IsOraclePPTOn (encProd ctx.encPK (encProd ctx.encExp (encProd ctx.encM1 ctx.encM2)))
+      (encSilentOption ctx.encM3) (initSigForgerStep S p c decSig maxReply) := by
+    unfold initSigForgerStep
     realize_ppt
   have heq : (fun pkI => c.toWord (fun _ => maxReply) (fun _ => decSig)
       (S.edhocSigmaToInitSigForger sampleExp p M pkI)) = (fun pkI => do
         let (pkR, skR) ← ProbOracleComp.sample S.sigScheme.keyGen
         let x ← ProbOracleComp.sample sampleExp
         let y ← ProbOracleComp.sample sampleExp
-        let msg1I := S.init1 p.method p.suite x p.cI p.ead1
-        let (msg1R, st₁) ← ProbOracleComp.sample (M.phase1 pkI pkR msg1I)
-        let (msg2R, stR) ← ProbOracleComp.sample (S.resp1 skR y p.cR p.idCredR p.ead2 msg1R)
-        let (msg2I, st₂) ← ProbOracleComp.sample (M.phase2 st₁ msg2R)
-        let optMsg3I ← step (pkR, x, msg1I, msg2I)
-        let (optMsg3R, _) ← ProbOracleComp.sample (M.phase3 st₂ optMsg3I)
-        match optMsg3R with
-        | none => return (⟨.initiator, stR.th3, stR.k3⟩, default)
-        | some msg3R =>
-          match S.aead3.decrypt stR.k3 msg3R.ciphertext3 stR.th3 stR.iv3 with
-          | none => return (⟨.initiator, stR.th3, stR.k3⟩, default)
-          | some pt3R =>
-            let ctx3R := S.hashCtx3 pt3R.idCredI stR.th3 pt3R.ead3
-            let mac3R := S.expand stR.prk3e2m .mac3 ctx3R
-            return (⟨.initiator, ctx3R, mac3R⟩, pt3R.sig3)) := by
+        match S.init1 p.method p.suite x p.cI p.ead1 with
+        | none => return initSigForgerPost S (none, none)
+        | some msg1I =>
+          let (msg1R, st₁) ← ProbOracleComp.sample (M.phase1 pkI pkR msg1I)
+          let optResp ← ProbOracleComp.sample (S.resp1 skR y p.cR p.idCredR p.ead2 msg1R)
+          let (msg2I, st₂) ← ProbOracleComp.sample (M.phase2 st₁ (optResp.map Prod.fst))
+          let optMsg3I ← initSigForgerStep S p c decSig maxReply (pkR, x, msg1I, msg2I)
+          let (optMsg3R, _) ← ProbOracleComp.sample (M.phase3 st₂ optMsg3I)
+          return initSigForgerPost S (optResp, optMsg3R)) := by
     funext pkI
     simp only [EDHOCSigmaScheme.edhocSigmaToInitSigForger, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample, step]
+      OracleCodec.toWord_sample, initSigForgerStep]
     refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-      congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ => ?_))))))
-    split_ifs
-    · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_sample,
+      congrArg (Bind.bind _) (funext fun _ => ?_)))
+    cases S.init1 p.method p.suite _ p.cI p.ead1 with
+    | none => rfl
+    | some msg1I =>
+      simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample]
+      refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun r =>
+        congrArg (Bind.bind _) (funext fun _ => ?_)))
+      have hTail (p₃ : Option (EDHOCMsg3 CT3) × St₃) :
+          c.toWord (fun _ => maxReply) (fun _ => decSig) (match r, p₃.1 with
+            | some (_, stR), some msg3R =>
+              match S.aead3.decrypt stR.k3 msg3R.ciphertext3 stR.th3 stR.iv3 with
+              | none => pure (⟨.initiator, stR.th3, stR.k3⟩, default)
+              | some pt3R =>
+                let ctx3R := S.hashCtx3 pt3R.idCredI stR.th3 pt3R.ead3
+                pure (⟨.initiator, ctx3R, S.expand stR.prk3e2m .mac3 ctx3R⟩, pt3R.sig3)
+            | _, _ => pure (initSigForgerPost S (none, none))) =
+          pure (initSigForgerPost S (r, p₃.1)) := by
+        rcases r with _ | ⟨_, stR⟩ <;> rcases p₃ with ⟨_ | m3, _⟩ <;> try rfl
+        dsimp only [initSigForgerPost]
+        cases S.aead3.decrypt stR.k3 m3.ciphertext3 stR.th3 stR.iv3 <;> rfl
+      split_ifs
+      all_goals try (
+        simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample, pure_bind]
+        exact congrArg (Bind.bind _) (funext hTail))
+      simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_sample,
         bind_assoc, pure_bind]
-      refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun p₃ => ?_))
-      rcases p₃ with ⟨_ | m3, _⟩
-      · rfl
-      · dsimp only
-        cases S.aead3.decrypt _ m3.ciphertext3 _ _ <;> rfl
-    · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample, pure_bind]
-      refine congrArg (Bind.bind _) (funext fun p₃ => ?_)
-      rcases p₃ with ⟨_ | m3, _⟩
-      · rfl
-      · dsimp only
-        cases S.aead3.decrypt _ m3.ciphertext3 _ _ <;> rfl
+      exact congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext hTail))
   rw [heq]
-  unfold EDHOCSigmaScheme.init1
+  unfold initSigForgerPost
   dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `edhocSigmaToMsg2CRHF`**. -/
-theorem isPPTOn_edhocSigmaToMsg2CRHF
+theorem isPPTOn_edhocSigmaToMsg2CRHF [DecidableEq G]
     (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
@@ -602,17 +641,18 @@ theorem isPPTOn_edhocSigmaToMsg2CRHF
   have := ctx.hSigKeyGen
   have := ctx.hSampleExp
   have := ctx.hSmul
+  have := computable_edhocSigma_init1 ctx p
   have := isPPTOn_edhocSigma_resp1 ctx p
   have := ctx.hHashTH2
   have := ctx.hExtractDH
   have := ctx.hExpand
   have := ctx.hMask2
-  unfold EDHOCSigmaScheme.edhocSigmaToMsg2CRHF EDHOCSigmaScheme.init1
+  unfold EDHOCSigmaScheme.edhocSigmaToMsg2CRHF
   dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `edhocSigmaToMsg3CRHF`**. -/
-theorem isPPTOn_edhocSigmaToMsg3CRHF
+theorem isPPTOn_edhocSigmaToMsg3CRHF [DecidableEq G]
     (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
@@ -622,6 +662,7 @@ theorem isPPTOn_edhocSigmaToMsg3CRHF
   have := ctx.hSigKeyGen
   have := ctx.hSampleExp
   have := ctx.hSmul
+  have := computable_edhocSigma_init1 ctx p
   have := isPPTOn_edhocSigma_resp1 ctx p
   have := isPPTOn_edhocSigma_init2 ctx p
   have := ctx.hHashTH2
@@ -630,7 +671,7 @@ theorem isPPTOn_edhocSigmaToMsg3CRHF
   have := ctx.hMask2
   have := ctx.hHashTH3
   have := ctx.hAead3Dec
-  unfold EDHOCSigmaScheme.edhocSigmaToMsg3CRHF EDHOCSigmaScheme.init1
+  unfold EDHOCSigmaScheme.edhocSigmaToMsg3CRHF
   dsimp only
   realize_ppt
 
@@ -655,7 +696,6 @@ private theorem isPPTOn_edhocSigmaMatchedRunner_expand
   have := ctx.hHashCtx3
   have := ctx.hAead3Enc
   have := ctx.hHashTH4
-  have := ctx.hExportKey
   unfold EDHOCSigmaScheme.edhocSigmaMatchedRunner
   dsimp only
   realize_ppt
@@ -706,10 +746,8 @@ theorem isPPTOn_edhocSigmaToDDHIdeal
       let (pkR, skR) ← S.sigScheme.keyGen
       let prk2e := S.extractDH (S.hashTH2 Y ⟨p.method, p.suite, X, p.cI, p.ead1⟩) Z
       let uOut ← $ᵗ K
-      let uMS ← $ᵗ K
-      let uSalt ← $ᵗ K
       let a : EDHOCSigmaStageArgs G K PK SK :=
-        ⟨pkI, skI, pkR, skR, X, Y, prk2e, some (uOut, uMS, uSalt)⟩
+        ⟨pkI, skI, pkR, skR, X, Y, prk2e, some uOut⟩
       S.edhocSigmaMatchedRunner p A a.pkI a.skI a.pkR a.skR a.X a.Y
         (fun (lbl, d) => S.expand a.prk2e lbl d) a.optOverride) := rfl
   rw [heq]
@@ -756,14 +794,65 @@ theorem isPPTOn_edhocSigmaToPRK2eKDFIdeal
         let (pkI, skI) ← S.sigScheme.keyGen
         let (pkR, skR) ← S.sigScheme.keyGen
         let uOut ← $ᵗ K
-        let uMS ← $ᵗ K
-        let uSalt ← $ᵗ K
         let a : EDHOCSigmaStageArgs G K PK SK :=
-          ⟨pkI, skI, pkR, skR, xy.1, xy.2, prk2e, some (uOut, uMS, uSalt)⟩
+          ⟨pkI, skI, pkR, skR, xy.1, xy.2, prk2e, some uOut⟩
         S.edhocSigmaMatchedRunner p A a.pkI a.skI a.pkR a.skR a.X a.Y
           (fun (lbl, d) => S.expand a.prk2e lbl d) a.optOverride) := rfl
   rw [heq]
   realize_ppt
+
+private noncomputable def prk2ePRFAuxWord [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
+    {Op : Type}
+    (S : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3)
+    (ideal : Bool) (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
+    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
+    (c : OracleCodec Op (EDHOCLabel × D) fun _ => K)
+    (decK : List Bool → K) (maxReply : ℕ) : FunctionOracleComp Op Bool := do
+  let (pkI, skI) ← ProbOracleComp.sample S.sigScheme.keyGen
+  let (pkR, skR) ← ProbOracleComp.sample S.sigScheme.keyGen
+  let x ← ProbOracleComp.sample sampleExp
+  let y ← ProbOracleComp.sample sampleExp
+  let X := x • S.g
+  let Y := y • S.g
+  if X = 0 ∨ Y = 0 then return false
+  else
+    let msg1I : EDHOCMsg1 G CID EAD := ⟨p.method, p.suite, X, p.cI, p.ead1⟩
+    let (msg1R, st₁) ← ProbOracleComp.sample (A.phase1 pkI pkR msg1I)
+    if msg1R ≠ msg1I then return false
+    else
+      let th2 := S.hashTH2 Y msg1I
+      let ks2 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.keystream2, th2)
+      let ctx2R := S.hashCtx2 p.cR p.idCredR th2 p.ead2
+      let mac2R ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.mac2, ctx2R)
+      let sig2 ← ProbOracleComp.sample (S.sigScheme.sign skR ⟨.responder, ctx2R, mac2R⟩)
+      let msg2R : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) :=
+        ⟨Y, S.mask2 ks2 ⟨p.cR, p.idCredR, sig2, p.ead2⟩⟩
+      let (msg2I, st₂) ← ProbOracleComp.sample (A.phase2 st₁ (some msg2R))
+      if msg2I.gY ≠ Y then return false
+      else
+        let pt2I := S.mask2 ks2 msg2I.ciphertext2
+        let ctx2I := S.hashCtx2 pt2I.cR pt2I.idCredR th2 pt2I.ead2
+        let mac2I ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.mac2, ctx2I)
+        if S.sigScheme.verify pkR ⟨.responder, ctx2I, mac2I⟩ pt2I.sig2 then
+          let th3 := S.hashTH3 th2 pt2I
+          let k3 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.k3, th3)
+          let iv3 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.iv3, th3)
+          let ctx3 := S.hashCtx3 p.idCredI th3 p.ead3
+          let mac3 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.mac3, ctx3)
+          let sig3 ← ProbOracleComp.sample (S.sigScheme.sign skI ⟨.initiator, ctx3, mac3⟩)
+          let pt3 : EDHOCPlaintext3 Cred Sig EAD := ⟨p.idCredI, sig3, p.ead3⟩
+          let (_, st₃) ← ProbOracleComp.sample
+            (A.phase3 st₂ (some ⟨S.aead3.encrypt k3 pt3 th3 iv3⟩))
+          if ideal then
+            let uOut ← ProbOracleComp.sample ($ᵗ K)
+            ProbOracleComp.sample (A.guess st₃ skI skR (some uOut))
+          else
+            let prkOut ← c.queryWord (fun _ => maxReply) (fun _ => decK)
+              (.prkOut, S.hashTH4 th3 pt3)
+            ProbOracleComp.sample (A.guess st₃ skI skR (some prkOut))
+        else
+          let (_, st₃) ← ProbOracleComp.sample (A.phase3 st₂ none)
+          ProbOracleComp.sample (A.guess st₃ skI skR none)
 
 /-- **Strict oracle-PPT certificate for `edhocSigmaToPRK2ePRFAux`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
@@ -795,77 +884,33 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
   have := ctx.hHashCtx3
   have := ctx.hAead3Enc
   have := ctx.hHashTH4
-  have := ctx.hExpand
-  have := ctx.hExportKey
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-      (S.edhocSigmaToPRK2ePRFAux ideal sampleExp p A)) = (fun _ => do
-        let (pkI, skI) ← ProbOracleComp.sample S.sigScheme.keyGen
-        let (pkR, skR) ← ProbOracleComp.sample S.sigScheme.keyGen
-        let x ← ProbOracleComp.sample sampleExp
-        let y ← ProbOracleComp.sample sampleExp
-        let X := x • S.g
-        let Y := y • S.g
-        let msg1I : EDHOCMsg1 G CID EAD := ⟨p.method, p.suite, X, p.cI, p.ead1⟩
-        let (msg1R, st₁) ← ProbOracleComp.sample (A.phase1 pkI pkR msg1I)
-        if msg1R ≠ msg1I then return false
-        else
-          let th2 := S.hashTH2 Y msg1I
-          let ks2 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.keystream2, th2)
-          let ctx2R := S.hashCtx2 p.cR p.idCredR th2 p.ead2
-          let mac2R ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.mac2, ctx2R)
-          let sig2 ← ProbOracleComp.sample (S.sigScheme.sign skR ⟨.responder, ctx2R, mac2R⟩)
-          let pt2R : EDHOCPlaintext2 CID Cred Sig EAD := ⟨p.cR, p.idCredR, sig2, p.ead2⟩
-          let msg2R : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) := ⟨Y, S.mask2 ks2 pt2R⟩
-          let (msg2I, st₂) ← ProbOracleComp.sample (A.phase2 st₁ msg2R)
-          if msg2I.gY ≠ Y then return false
-          else
-            let pt2I := S.mask2 ks2 msg2I.ciphertext2
-            let ctx2I := S.hashCtx2 pt2I.cR pt2I.idCredR th2 pt2I.ead2
-            let mac2I ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.mac2, ctx2I)
-            if S.sigScheme.verify pkR ⟨.responder, ctx2I, mac2I⟩ pt2I.sig2 then
-              let th3 := S.hashTH3 th2 pt2I
-              let k3 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.k3, th3)
-              let iv3 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.iv3, th3)
-              let ctx3 := S.hashCtx3 p.idCredI th3 p.ead3
-              let mac3 ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.mac3, ctx3)
-              let sig3 ← ProbOracleComp.sample (S.sigScheme.sign skI ⟨.initiator, ctx3, mac3⟩)
-              let pt3 : EDHOCPlaintext3 Cred Sig EAD := ⟨p.idCredI, sig3, p.ead3⟩
-              let ct3 := S.aead3.encrypt k3 pt3 th3 iv3
-              let (_, st₃) ← ProbOracleComp.sample (A.phase3 st₂ (some ⟨ct3⟩))
-              if ideal then
-                let uOut ← ProbOracleComp.sample ($ᵗ K)
-                let uMS ← ProbOracleComp.sample ($ᵗ K)
-                let uSalt ← ProbOracleComp.sample ($ᵗ K)
-                ProbOracleComp.sample (A.guess st₃ skI skR (some (uOut, uMS, uSalt)))
-              else
-                let th4 := S.hashTH4 th3 pt3
-                let prkOut ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.prkOut, th4)
-                let prkExp := S.expand prkOut .prkExporter S.emptyDigest
-                ProbOracleComp.sample (A.guess st₃ skI skR
-                  (some (prkOut, S.exportKey prkExp false, S.exportKey prkExp true)))
-            else
-              let (_, st₃) ← ProbOracleComp.sample (A.phase3 st₂ none)
-              ProbOracleComp.sample (A.guess st₃ skI skR none)) := by
+      (S.edhocSigmaToPRK2ePRFAux ideal sampleExp p A)) =
+      fun _ => prk2ePRFAuxWord S ideal sampleExp p A c decK maxReply := by
     funext _
-    cases ideal <;>
-    · simp only [EDHOCSigmaScheme.edhocSigmaToPRK2ePRFAux, Bool.false_eq_true, ↓reduceIte,
-        OracleCodec.toWord_bind, OracleCodec.toWord_sample]
+    cases ideal <;> (
+      simp only [EDHOCSigmaScheme.edhocSigmaToPRK2ePRFAux, prk2ePRFAuxWord, Bool.false_eq_true,
+        ↓reduceIte, OracleCodec.toWord_bind, OracleCodec.toWord_sample]
       refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ => ?_)))))
+        congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ => ?_))))
       split_ifs
       · rfl
-      · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_sample]
-        refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ => ?_))))
+      · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample]
+        refine congrArg (Bind.bind _) (funext fun _ => ?_)
         split_ifs
         · rfl
-        · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query]
-          refine congrArg (Bind.bind _) (funext fun _ => ?_)
-          split_ifs <;> simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query,
-            OracleCodec.toWord_sample]
+        · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_sample]
+          refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+            congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ => ?_))))
+          split_ifs
+          · rfl
+          · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query]
+            refine congrArg (Bind.bind _) (funext fun _ => ?_)
+            split_ifs <;> simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query,
+              OracleCodec.toWord_sample])
   rw [heq]
+  unfold prk2ePRFAuxWord
   dsimp only
   realize_ppt
 
@@ -908,53 +953,52 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal
   isOraclePPTOn_edhocSigmaToPRK2ePRFAux ctx true p A hP1 hP2 hP3 hGuess opEncoding c hEncQ
     decK hDecK maxReply
 
-/-- **Strict-PPT certificate for `edhocSigmaPostView`**. -/
-theorem isPPTOn_edhocSigmaPostView
-    [DecidableEq G] [DecidableEq D] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSessionParams CID Cred EAD)
-    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
-    (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
-    (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
-    (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => A.phase3 st₂ om3) :
-    IsPPTOn encUnit ctx.encPostView fun _ => S.edhocSigmaPostView sampleExp p A := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hSmul
-  have := ctx.hUnifK
-  have := ctx.hHashTH2
-  have := ctx.hHashCtx2
-  have := ctx.hSigSign
-  have := ctx.hMask2
-  have := ctx.hSigVerify
-  have := ctx.hHashTH3
-  have := ctx.hHashCtx3
-  have := ctx.hAead3Enc
-  unfold EDHOCSigmaScheme.edhocSigmaPostView
+/-- **Strict-PPT certificate for `(edhocSigmaExporterToKeyInd A).guess`**. -/
+theorem isPPTOn_edhocSigmaExporterToKeyInd
+    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 (K × K) St₁ St₂ St₃)
+    (hGuess : IsPPTOn ctx.encExporterGuessIn encBool
+      fun (st₃, skI, skR, o) => A.guess st₃ skI skR o) :
+    IsPPTOn ctx.encGuessIn encBool fun (st₃, skI, skR, o) =>
+      (S.edhocSigmaExporterToKeyInd A).guess st₃ skI skR o := by
+  have := ctx.hExpand
+  have := ctx.hExportKey
+  unfold EDHOCSigmaScheme.edhocSigmaExporterToKeyInd
   dsimp only
   realize_ppt
 
-/-- **Strict-PPT certificate for `edhocSigmaPostCont`**. -/
-theorem isPPTOn_edhocSigmaPostCont
-    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
-    (hGuess : IsPPTOn ctx.encGuessIn encBool fun (st₃, skI, skR, o) => A.guess st₃ skI skR o) :
-    IsPPTOn (encExporterContIn ctx.encPostView ctx.encK) encBool
-      fun (optView, prkOut, ms, salt) =>
-        EDHOCSigmaScheme.edhocSigmaPostCont A optView prkOut ms salt := by
-  have heq : (fun (optView, prkOut, ms, salt) =>
-      EDHOCSigmaScheme.edhocSigmaPostCont A optView prkOut ms salt) =
-      (fun (optView, prkOut, ms, salt) =>
-        match optView with
-        | none => pure false
-        | some (st₃, skI, skR, b) =>
-          A.guess st₃ skI skR (if b then some (prkOut, ms, salt) else none)) := by
-    funext ⟨o, k₁, k₂, k₃⟩
-    rcases o with _ | ⟨_, _, _, _ | _⟩ <;> rfl
-  rw [heq]
+/-- **Strict-PPT certificate for `edhocSigmaExporterPostCont`**. -/
+theorem isPPTOn_edhocSigmaExporterPostCont
+    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 (K × K) St₁ St₂ St₃)
+    (hGuess : IsPPTOn ctx.encExporterGuessIn encBool
+      fun (st₃, skI, skR, o) => A.guess st₃ skI skR o) :
+    IsPPTOn (encExporterContIn ctx.encHandshakeView ctx.encK) encBool
+      fun (view, ms, salt) => EDHOCSigmaScheme.edhocSigmaExporterPostCont A view ms salt := by
+  unfold EDHOCSigmaScheme.edhocSigmaExporterPostCont
+  realize_ppt
+
+/-- **Strict-PPT certificate for `edhocSigmaHandshakeView`**. -/
+theorem isPPTOn_edhocSigmaHandshakeView [DecidableEq G]
+    {Caller : Type} {encCaller : Caller ↪ List Bool}
+    (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
+    (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => Madv.phase1 pkI pkR m1)
+    (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => Madv.phase2 st₁ m2)
+    (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3) :
+    IsPPTOn encCaller ctx.encHandshakeView fun _ =>
+      S.edhocSigmaHandshakeView sampleExp p Madv := by
+  have := ctx.hSigKeyGen
+  have := ctx.hSampleExp
+  have := ctx.hSmul
+  have := computable_edhocSigma_init1 ctx p
+  have := isPPTOn_edhocSigma_resp1 ctx p
+  have := isPPTOn_edhocSigma_init2 ctx p
+  unfold EDHOCSigmaScheme.edhocSigmaHandshakeView
+  dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `edhocSigmaHandshakeSample`** used in stateful EDHOC SIGMA-I →
 Group OSCORE exporter composition. -/
-theorem isPPTOn_edhocSigmaHandshakeSample
+theorem isPPTOn_edhocSigmaHandshakeSample [DecidableEq G]
     (p : EDHOCSessionParams CID Cred EAD)
     (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => Madv.phase1 pkI pkR m1)
@@ -962,13 +1006,8 @@ theorem isPPTOn_edhocSigmaHandshakeSample
     (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3) :
     IsPPTOn encUnit (encSilentOption (encProd ctx.encSt₃ (encProd ctx.encSK ctx.encSK)))
       fun _ => edhocSigmaHandshakeSample S sampleExp p Madv := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hSmul
-  have := isPPTOn_edhocSigma_resp1 ctx p
-  have := isPPTOn_edhocSigma_init2 ctx p
-  unfold edhocSigmaHandshakeSample EDHOCSigmaScheme.init1
-  dsimp only
+  have := isPPTOn_edhocSigmaHandshakeView (encCaller := encUnit) ctx p Madv hP1 hP2 hP3
+  unfold edhocSigmaHandshakeSample
   realize_ppt
 
 end EDHOCSigmaCerts

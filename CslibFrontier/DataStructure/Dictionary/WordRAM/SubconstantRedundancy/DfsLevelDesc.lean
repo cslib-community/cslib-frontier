@@ -25,8 +25,8 @@ to follow-up modules under `#5349`.
 
 `LevelDesc`, `LevelDescLoc`, `LevelDescAccessPre`, `SharedEvalScalars`, `StepParentDesc`,
 `StepChildDesc`, `BuildStepCoordArgs`, `LayoutOffsets`, `LevelDescTableRep`, and the canonical
-`WordEncoding` / `Memory.FramedTriple` / `Realizes .exact` infrastructure are original
-formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
+`WordEncoding` / `Memory.FramedTriple` / `RealizesBounded .exact`
+infrastructure are original formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 ## Main definitions
 
@@ -51,13 +51,16 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 * `encLevelDesc_readLevelDescPure`, `readLevelDescPure_eq_of_enc`: coordinate extractor and
   pointwise encoding characterization for `readLevelDescPure`.
-* `readLevelDesc_state_and_cost`, `readLevelDesc_framedTriple`, `realizes_readLevelDescGen`:
-  exact state, cost, `Memory.FramedTriple`, and `Realizes .exact` specs for `readLevelDescGenProg`.
-* `writeLevelDesc_framedTriple`, `realizes_writeLevelDescGen`: `Memory.FramedTriple` (including
-  read-back, frontier preservation, and disjoint-slice preservation) and `Realizes .exact` specs
-  for `writeLevelDescGenProg`.
-* `realizes_buildStepCoordGen`: uniform `Realizes .exact` certificate for `buildStepCoordGenProg`.
-* `sub3RelOff_add_level_le_total`, `sub3TotalBits_pos`: `sub3` slice containment and positivity.
+* `readLevelDesc_state_and_cost`, `readLevelDesc_framedTriple`, `realizesBounded_readLevelDescGen`:
+  exact state, cost, `Memory.FramedTriple`, and `RealizesBounded .exact` specs for
+  `readLevelDescGenProg`.
+* `writeLevelDesc_framedTriple`, `realizesBounded_writeLevelDescGen`: `Memory.FramedTriple`
+  (including read-back, frontier preservation, and disjoint-slice preservation) and
+  `RealizesBounded .exact` specs for `writeLevelDescGenProg`.
+* `realizesBounded_buildStepCoordGen`: uniform `RealizesBounded .exact` certificate for
+  `buildStepCoordGenProg`.
+* `sub3RelOff_add_level_le_total`, `sub3RelOff_add_node_le_total`, `sub3TotalBits_pos`: `sub3`
+  level and node slice containment and positivity.
 * `LevelDescTableRep.congr`, `LevelDescTableRep.fieldBits_pos`, `buildStepCoord_canonical_eq`:
   bitstream slice congruence and field-width positivity for `LevelDescTableRep`, plus canonical
   agreement between `buildStepCoordGenProg` and `mkStepCoordParams`.
@@ -281,20 +284,20 @@ private theorem readFieldOctet_spec (a : BitAccess) (s : Memory.State) :
     StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure,
     clientState_readBitsAtGenProg, memoryCost_bind', memoryCost_pure]
 
-private theorem realizes_readFieldOctetGen :
-    Realizes .exact readFieldOctetGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_readFieldOctetGen :
+    RealizesBounded .exact readFieldOctetGenProg WordEncoding.encode WordEncoding.encode
       OctetAccessPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     obtain ⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩ := h
     repeat rw [clientState_readBitsAtGenProg] at *
     try dsimp only [BitAccessPre] at *
     first | exact ⟨totalBits, rfl, hfb_pos.trans_le hfb_w, hfb_w, by omega, hfr⟩ | wram_omega
 
-private theorem realizes_writeFieldOctetGen :
-    Realizes .exact writeFieldOctetGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_writeFieldOctetGen :
+    RealizesBounded .exact writeFieldOctetGenProg WordEncoding.encode WordEncoding.encode
       (fun w (a, o) s => OctetAccessPre w a s ∧ o.FieldsLt a.width) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen] cases ⟨a, o⟩
+  realize [realizesBounded_writeBitsAtGen] cases ⟨a, o⟩
   all_goals
     obtain ⟨⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩, _⟩ := h
     repeat rw [clientState_writeBitsAtGenProg] at *
@@ -497,11 +500,12 @@ private theorem writeFieldOctet_frontier (x : BitAccess × FieldOctet) (s : Memo
   simp [writeFieldOctetGenProg, StateTransitionSpec.clientState_bind,
     clientState_writeBitsAtGenProg]
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readLevelDescGenProg`. -/
-theorem realizes_readLevelDescGen :
-    Realizes .exact readLevelDescGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readLevelDescGenProg`. -/
+theorem realizesBounded_readLevelDescGen :
+    RealizesBounded .exact readLevelDescGenProg WordEncoding.encode WordEncoding.encode
       LevelDescAccessPre (fun _ _ => 0) := by
-  realize [realizes_readFieldOctetGen]
+  realize [realizesBounded_readFieldOctetGen]
   all_goals
     obtain ⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩ := h
     rw [Nat.succ_mul] at hbd hfit_bd
@@ -511,12 +515,13 @@ theorem realizes_readLevelDescGen :
     | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by wram_omega, hfr⟩
     | wram_omega [Nat.le_mul_of_pos_right 24 hfb_pos]
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writeLevelDescGenProg`. -/
-theorem realizes_writeLevelDescGen :
-    Realizes .exact writeLevelDescGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`writeLevelDescGenProg`. -/
+theorem realizesBounded_writeLevelDescGen :
+    RealizesBounded .exact writeLevelDescGenProg WordEncoding.encode WordEncoding.encode
       (fun w (loc, desc) s => LevelDescAccessPre w loc s ∧ desc.FieldsLt loc.fieldBits)
       (fun _ _ => 0) := by
-  realize [realizes_writeFieldOctetGen] cases ⟨loc, desc⟩
+  realize [realizesBounded_writeFieldOctetGen] cases ⟨loc, desc⟩
   all_goals
     obtain ⟨⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩, hdesc⟩ := h
     obtain ⟨ho0, ho1, ho2⟩ := LevelDesc.fieldsLt_iff_octets.mp hdesc
@@ -740,9 +745,10 @@ double-tabulation is enabled. -/
   1 < w ∧
     (a.parent.usesDoubleTab = 1 → Fits w (2 * a.sc.dtRep) ∧ Fits w (2 * a.sc.dtRep * a.sc.dtChars))
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `buildStepCoordGenProg`. -/
-theorem realizes_buildStepCoordGen :
-    Realizes .exact buildStepCoordGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`buildStepCoordGenProg`. -/
+theorem realizesBounded_buildStepCoordGen :
+    RealizesBounded .exact buildStepCoordGenProg WordEncoding.encode WordEncoding.encode
       BuildStepCoordPre (fun _ _ => 0) := by
   realize
   all_goals
@@ -830,6 +836,15 @@ theorem sub3RelOff_add_level_le_total (P : TreeSchedule) (leafSubBits : ℕ) {j 
   exact Finset.sum_le_sum_of_subset fun m hm => by
     simp only [mem_insert, mem_Ico, mem_Icc] at hm ⊢
     omega
+
+/-- Node entry `(j, v_rel)` (`3 ≤ j ≤ depth`, `v_rel < 2 ^ cumBranchFrom P 3 j`) ends inside
+`[0, sub3TotalBits P leafSubBits)`. -/
+theorem sub3RelOff_add_node_le_total (P : TreeSchedule) (leafSubBits : ℕ) {j v_rel : ℕ}
+    (h3j : 3 ≤ j) (hjd : j ≤ P.depth) (hv_rel : v_rel < 2 ^ cumBranchFrom P 3 j) :
+    sub3RelOff P leafSubBits j + v_rel * sub3NodeBits P leafSubBits j +
+      sub3NodeBits P leafSubBits j ≤ sub3TotalBits P leafSubBits := by
+  stride_omega [sub3RelOff_add_level_le_total P leafSubBits h3j hjd,
+    numNodes_div_eq_two_pow_cumBranchFrom P h3j ▸ hv_rel]
 
 /-- Every schedule with `3 ≤ P.depth` has strictly positive `sub3TotalBits`. -/
 theorem sub3TotalBits_pos (P : TreeSchedule) (leafSubBits : ℕ) (h3 : 3 ≤ P.depth) :

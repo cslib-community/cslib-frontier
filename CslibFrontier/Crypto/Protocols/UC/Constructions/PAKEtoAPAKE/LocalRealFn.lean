@@ -52,6 +52,8 @@ open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc map_fst_upsertAssoc_o
 structure RealFnState : Type where
   /-- Registered password files (`uid ↦ PwdFileEntry`). -/
   files : APAKEUserId → Option PwdFileEntry
+  /-- Staged pending client registrations (`(1, .register uid pw)`). -/
+  pendingRegs : APAKEUserId → Option APAKEPendingReg
   /-- Honest server sessions (`sid ↦ ServerSessionRec`). -/
   servers : PAKESessionId → Option ServerSessionRec
   /-- Honest client sessions (`sid ↦ ClientSessionRec`). -/
@@ -66,6 +68,7 @@ structure RealFnState : Type where
 /-- Initial state of `realFnStep`. -/
 @[expose] def realFnInit : RealFnState :=
   { files := fun _ => none
+    pendingRegs := fun _ => none
     servers := fun _ => none
     clients := fun _ => none
     pake := fun _ => none
@@ -75,6 +78,7 @@ structure RealFnState : Type where
 /-- Deterministic projection from `RealLocalState` to `RealFnState`. -/
 private def realLocalToFn (st : RealLocalState) : RealFnState :=
   { files := fun u => st.proto.getFile u
+    pendingRegs := fun u => st.proto.getPendingReg u
     servers := fun sid => st.proto.getServer sid
     clients := fun sid => st.proto.getClient sid
     pake := fun k => st.pake.getRecord k.party k.sid
@@ -109,15 +113,25 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
   if i ∈ C then PMF.pure (none, s)
   else match x with
     | .storePwdFile uid pw =>
-      match s.files uid with
-      | some _ => PMF.pure (none, s)
-      | none =>
-        (BitString.uniformList (saltLen κ)).bind fun salt =>
-          (RandomOracle.answer (fun _ => BitString.uniformList (outLen κ))
-            { uid := uid, salt := salt, pw := pw } s.ro).map fun (rw, ro') =>
-            let entry : PwdFileEntry :=
-              { salt := salt, rw := rw, compromised := decide ((0 : Fin 2) ∈ C) }
-            (none, { s with files := Function.update s.files uid (some entry), ro := ro' })
+      if i = 0 then
+        match s.files uid with
+        | some _ => PMF.pure (none, s)
+        | none =>
+          (BitString.uniformList (saltLen κ)).bind fun salt =>
+            (RandomOracle.answer (fun _ => BitString.uniformList (outLen κ))
+              { uid := uid, salt := salt, pw := pw } s.ro).map fun (rw, ro') =>
+              let entry : PwdFileEntry :=
+                { salt := salt, rw := rw, compromised := decide ((0 : Fin 2) ∈ C) }
+              (none, { s with files := Function.update s.files uid (some entry), ro := ro' })
+      else PMF.pure (none, s)
+    | .register uid pw =>
+      if i = 1 then
+        match s.pendingRegs uid with
+        | none =>
+          PMF.pure (none, { s with pendingRegs := (Function.update s.pendingRegs uid
+            (some { password := pw, delivered := false })) })
+        | some _ => PMF.pure (none, s)
+      else PMF.pure (none, s)
     | .compromiseFile _ => PMF.pure (none, s)
     | .serverSession sid uid =>
       if i = 0 then
@@ -141,10 +155,29 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
       else PMF.pure ((s.clients sid).bind ClientSessionRec.outcome, s)
 
 /-- Outer-network step handler of `realFnStep`. -/
-@[expose] noncomputable def realFnStepOuterNet (outLen : ℕ → ℕ) (κ : ℕ)
+@[expose] noncomputable def realFnStepOuterNet (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : RealFnState) :
     PMF (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × RealFnState) :=
   match nq with
+  | .deliverRegister uid =>
+    if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl (.ack false)), s)
+    else match s.pendingRegs uid with
+      | none => PMF.pure (.inr (.inl (.ack false)), s)
+      | some reg =>
+        if reg.delivered then PMF.pure (.inr (.inl (.ack false)), s)
+        else
+          let s₁ := { s with pendingRegs := (Function.update s.pendingRegs uid
+            (some { reg with delivered := true })) }
+          match s₁.files uid with
+          | some _ => PMF.pure (.inr (.inl (.ack false)), s₁)
+          | none =>
+            (BitString.uniformList (saltLen κ)).bind fun salt =>
+              (RandomOracle.answer (fun _ => BitString.uniformList (outLen κ))
+                { uid := uid, salt := salt, pw := reg.password } s₁.ro).map fun (rw, ro') =>
+                let entry : PwdFileEntry :=
+                  { salt := salt, rw := rw, compromised := decide ((0 : Fin 2) ∈ C) }
+                (.inr (.inl (.ack true)),
+                  { s₁ with files := Function.update s₁.files uid (some entry), ro := ro' })
   | .readPwdFile uid =>
     let res : PAKEtoAPAKENetR :=
       match s.files uid with
@@ -193,7 +226,8 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
         if r.salt.isSome && r.outcome.isNone then
           match (s.pake (PAKESessionKey.mk 1 sid)).bind PAKEPartyRecord.key with
           | some b =>
-            let dec : APAKEOutput (List Bool) := if tagS = b.kcS then .key b.key else .abort
+            let dec : APAKEOutput (List Bool) :=
+              if tagS = b.kcS ∧ b.key.length = keyLen κ then .key b.key else .abort
             PMF.pure (.inr (.inl (.ack true)),
               { s with
                 clients := Function.update s.clients sid (some { r with outcome := some dec }) })
@@ -207,7 +241,8 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
         if r.outcome.isNone then
           match (s.pake (PAKESessionKey.mk 0 sid)).bind PAKEPartyRecord.key with
           | some b =>
-            let dec : APAKEOutput (List Bool) := if tagC = b.kcC then .key b.key else .abort
+            let dec : APAKEOutput (List Bool) :=
+              if tagC = b.kcC ∧ b.key.length = keyLen κ then .key b.key else .abort
             PMF.pure (.inr (.inl (.ack true)),
               { s with
                 servers := Function.update s.servers sid (some { r with outcome := some dec }) })
@@ -281,7 +316,7 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
   match q with
   | .inl (i, x) => realFnStepParty saltLen outLen κ C i x s
   | .inr (.inl _) => PMF.pure (.inl none, s)
-  | .inr (.inr (.outer nq)) => realFnStepOuterNet outLen κ C nq s
+  | .inr (.inr (.outer nq)) => realFnStepOuterNet saltLen outLen keyLen κ C nq s
   | .inr (.inr (.sub j sq)) => realFnStepSub outLen keyLen kcLen κ C j sq s
 
 /-! ### 2. Helper lemmas for `upsertAssoc`, `RandomOracle.ofList`, and `RealLocalFnInv` -/
@@ -290,23 +325,62 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
 private def RealLocalFnInv (κ : ℕ) (C : Finset (Fin 2)) (st : RealLocalState) : Prop :=
   RealLocalInv κ C st ∧ (st.pake.sessions.map Prod.fst).Nodup
 
-private theorem memoize_map_toFn {α : Type} (outLen : ℕ → ℕ) (κ : ℕ)
-    (q : PAKEtoAPAKEHashQuery) (cache : List (PAKEtoAPAKEHashQuery × List Bool))
-    (f : List Bool × List (PAKEtoAPAKEHashQuery × List Bool) → α)
-    (g : List Bool × (PAKEtoAPAKEHashQuery → Option (List Bool)) → α)
-    (h : ∀ v c, f (v, c) = g (v, RandomOracle.ofList c)) :
-    (memoize (fun _ => BitString.uniformList (outLen κ)) q cache).map f =
-      (RandomOracle.answer (fun _ => BitString.uniformList (outLen κ)) q
-        (RandomOracle.ofList cache)).map g := by
-  have h1 := RandomOracle.memoize_map_ofList (fun _ => BitString.uniformList (outLen κ)) q cache
-  rw [← h1, PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun ⟨v, c⟩ => h v c)
+/-- Single-step `RealLocalFnInv` preservation and projection along `realLocalToFn`. -/
+private def FnSim {α : Type} (κ : ℕ) (C : Finset (Fin 2)) (m : PMF (α × RealLocalState))
+    (m' : PMF (α × RealFnState)) : Prop :=
+  (∀ a st', (a, st') ∈ m.support → RealLocalFnInv κ C st') ∧
+  m.map (fun (a, st') => (a, realLocalToFn st')) = m'
+
+private theorem FnSim.pure {α : Type} {κ : ℕ} {C : Finset (Fin 2)} {a b : α}
+    {st : RealLocalState} {s' : RealFnState}
+    (ha : a = b) (hinv : RealLocalFnInv κ C st) (hproj : realLocalToFn st = s') :
+    FnSim κ C (PMF.pure (a, st)) (PMF.pure (b, s')) :=
+  ⟨fun _ _ hm => (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp hm)).2 ▸ hinv,
+    (PMF.pure_map ..).trans (congrArg PMF.pure (Prod.ext ha hproj))⟩
+
+private theorem FnSim.memoize {α : Type} (outLen : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    (hq : PAKEtoAPAKEHashQuery) (cache : List (PAKEtoAPAKEHashQuery × List Bool))
+    {f : List Bool × List (PAKEtoAPAKEHashQuery × List Bool) → α × RealLocalState}
+    {g : List Bool × (PAKEtoAPAKEHashQuery → Option (List Bool)) → α × RealFnState}
+    (hinv : ∀ v c, RealLocalFnInv κ C (f (v, c)).2)
+    (hproj : ∀ v c, ((f (v, c)).1, realLocalToFn (f (v, c)).2) = g (v, RandomOracle.ofList c)) :
+    FnSim κ C
+      ((memoize (fun _ => BitString.uniformList (outLen κ)) hq cache).map f)
+      ((RandomOracle.answer (fun _ => BitString.uniformList (outLen κ)) hq
+        (RandomOracle.ofList cache)).map g) := by
+  have h1 := RandomOracle.memoize_map_ofList (fun _ => BitString.uniformList (outLen κ)) hq cache
+  refine ⟨fun _ _ hm => ?_, ?_⟩
+  · supp_cases hm with ⟨⟨v, c⟩, _, heq⟩
+    exact (congrArg (fun p => RealLocalFnInv κ C p.2) heq).mp (hinv v c)
+  · rw [← h1, PMF.map_comp, PMF.map_comp]
+    exact congrArg (PMF.map · _) (funext fun ⟨v, c⟩ => hproj v c)
 
 private theorem realLocalInv_pake_isCorrupt {κ : ℕ} {C : Finset (Fin 2)} {st : RealLocalState}
     (hinv : RealLocalInv κ C st) (i : Fin 2) :
     st.pake.isCorrupt i = decide (i ∈ C) := by
   obtain ⟨_, _, _, _, hc0K, hc1K⟩ := hinv
   fin_cases i <;> simp [PAKEState.isCorrupt, hc0K, hc1K]
+
+private theorem realLocalFnInv_setRecord {κ : ℕ} {C : Finset (Fin 2)} {st : RealLocalState}
+    (hinv : RealLocalFnInv κ C st) (p : Fin 2) (sid : PAKESessionId)
+    (rec' : PAKEPartyRecord PAKEKeyBundle) :
+    RealLocalFnInv κ C { st with pake := st.pake.setRecord p sid rec' } :=
+  ⟨hinv.1, nodup_map_fst_upsertAssoc _ _ _ hinv.2⟩
+
+private theorem realLocalToFn_setRecord {st : RealLocalState} {p : Fin 2}
+    {sid : PAKESessionId} {rec : PAKEPartyRecord PAKEKeyBundle}
+    (hrec : st.pake.getRecord p sid = some rec) (rec' : PAKEPartyRecord PAKEKeyBundle) :
+    realLocalToFn { st with pake := st.pake.setRecord p sid rec' } =
+      { realLocalToFn st with
+        pake := Function.update (realLocalToFn st).pake
+          (PAKESessionKey.mk p sid) (some rec') } := by
+  dsimp only [realLocalToFn]
+  congr 1
+  · funext k
+    simp only [PAKEState.getRecord, PAKEState.setRecord, lookup_upsertAssoc,
+      Function.update_apply]
+  · exact map_fst_upsertAssoc_of_mem _ _ _
+      (List.mem_map_of_mem (f := Prod.fst) (List.mem_of_lookup_eq_some hrec))
 
 private theorem realLocalFnInv_addPake {κ : ℕ} {C : Finset (Fin 2)} {st : RealLocalState}
     (hinv : RealLocalFnInv κ C st) (i : Fin 2) (sid : PAKESessionId) (pw : List Bool)
@@ -316,14 +390,12 @@ private theorem realLocalFnInv_addPake {κ : ℕ} {C : Finset (Fin 2)} {st : Rea
     RealLocalFnInv κ C
       (RealLocalState.mk pr (fpakeOnInput i (.newSession sid pw) st.pake).2 ro) := by
   obtain ⟨⟨_, _, _, hsecK, hc0K, hc1K⟩, hndK⟩ := hinv
-  obtain ⟨h1, h2, h3⟩ := hpr
   dsimp only [fpakeOnInput]
-  split_ifs
-  · exact ⟨⟨h1, h2, h3, hsecK, hc0K, hc1K⟩, hndK⟩
-  · cases st.pake.getRecord i sid with
-    | some _ => exact ⟨⟨h1, h2, h3, hsecK, hc0K, hc1K⟩, hndK⟩
-    | none =>
-      exact ⟨⟨h1, h2, h3, hsecK, hc0K, hc1K⟩, nodup_map_fst_upsertAssoc _ _ _ hndK⟩
+  split_ifs <;> try exact ⟨⟨hpr.1, hpr.2.1, hpr.2.2, hsecK, hc0K, hc1K⟩, hndK⟩
+  cases st.pake.getRecord i sid with
+  | some _ => exact ⟨⟨hpr.1, hpr.2.1, hpr.2.2, hsecK, hc0K, hc1K⟩, hndK⟩
+  | none =>
+    exact ⟨⟨hpr.1, hpr.2.1, hpr.2.2, hsecK, hc0K, hc1K⟩, nodup_map_fst_upsertAssoc _ _ _ hndK⟩
 
 private theorem realLocalToFn_addPake {κ : ℕ} {C : Finset (Fin 2)} {st : RealLocalState}
     (hinv : RealLocalInv κ C st) (i : Fin 2) (sid : PAKESessionId) (pw : List Bool)
@@ -339,14 +411,9 @@ private theorem realLocalToFn_addPake {κ : ℕ} {C : Finset (Fin 2)} {st : Real
     cases hget : st.pake.getRecord i sid with
     | some _ => rfl
     | none =>
-      have hnm : PAKESessionKey.mk i sid ∉ st.pake.sessions.map Prod.fst := by
-        intro hm
-        rw [List.mem_map] at hm
-        rcases hm with ⟨⟨k, r⟩, hmem, hk⟩
-        have hlk := List.lookup_eq_none_iff.mp hget (k, r) hmem
-        dsimp only at hk
-        subst k
-        simp at hlk
+      have hnm : PAKESessionKey.mk i sid ∉ st.pake.sessions.map Prod.fst := fun hm => by
+        rcases List.mem_map.mp hm with ⟨⟨k, r⟩, hmem, rfl⟩
+        exact absurd (List.lookup_eq_none_iff.mp hget _ hmem) (by simp)
       dsimp only [PAKEState.setRecord]
       congr 1
       · funext k
@@ -363,21 +430,9 @@ private theorem extractBundle_fpakePoll_eq {κ : ℕ} {C : Finset (Fin 2)} {st :
   simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
   cases st.pake.getRecord p sid with
   | none => rfl
-  | some rec =>
-    cases rec
-    rename_i _ _ k
-    cases k <;> simp [extractBundle]
+  | some rec => cases h : rec.key <;> simp [extractBundle, h]
 
 /-! ### 3. Per-channel `0`-error step projections -/
-
-private theorem realLocalToFn_pure_step {α : Type} {κ : ℕ} {C : Finset (Fin 2)}
-    {st : RealLocalState} (hinv : RealLocalFnInv κ C st) (r : α) :
-    (∀ a st', (a, st') ∈ (PMF.pure (r, st)).support → RealLocalFnInv κ C st') ∧
-    (PMF.pure (r, st)).map (fun (a, st') => (a, realLocalToFn st')) =
-      PMF.pure (r, realLocalToFn st) :=
-  ⟨fun _ _ hm => by
-    supp_cases hm
-    exact hinv, PMF.pure_map _ _⟩
 
 private theorem realLocalToFn_setClient (st : RealLocalState) (sid : PAKESessionId)
     (r : ClientSessionRec) :
@@ -401,95 +456,92 @@ private theorem realLocalToFn_setServer (st : RealLocalState) (sid : PAKESession
   simp only [PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setServer,
     lookup_upsertAssoc, Function.update_apply]
 
+private theorem realLocalToFn_setPendingReg (st : RealLocalState) (uid : APAKEUserId)
+    (reg : APAKEPendingReg) :
+    realLocalToFn { st with proto := st.proto.setPendingReg uid reg } =
+      { realLocalToFn st with
+        pendingRegs := Function.update (realLocalToFn st).pendingRegs uid (some reg) } := by
+  dsimp only [realLocalToFn]
+  congr 1
+  funext u
+  simp only [PAKEtoAPAKEState.getPendingReg, PAKEtoAPAKEState.setPendingReg,
+    lookup_upsertAssoc, Function.update_apply]
+
 /-- Party-port projection from `realLocalStepParty false` to `realFnStepParty`. -/
 private theorem realLocalStepParty_toFn (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : APAKEInput) (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    (∀ a st', (a, st') ∈ (realLocalStepParty false saltLen outLen κ C i x st).support →
-      RealLocalFnInv κ C st') ∧
-    (realLocalStepParty false saltLen outLen κ C i x st).map
-        (fun (a, st') => (a, realLocalToFn st')) =
-      realFnStepParty saltLen outLen κ C i x (realLocalToFn st) := by
-  have hinv_self := hinv
-  obtain ⟨⟨hsecP, hscP, hccP, _, _, _⟩, _⟩ := hinv
-  by_cases hi : i ∈ C
-  · simp only [realLocalStepParty, realFnStepParty, hi, ↓reduceIte]
-    exact realLocalToFn_pure_step hinv_self _
-  · simp only [realLocalStepParty, realFnStepParty, hi, ↓reduceIte]
-    cases x with
-    | storePwdFile uid pw =>
-      cases hgf : st.proto.getFile uid with
+    FnSim κ C (realLocalStepParty false saltLen outLen κ C i x st)
+      (realFnStepParty saltLen outLen κ C i x (realLocalToFn st)) := by
+  have ⟨⟨hsecP, hscP, hccP, _, _, _⟩, _⟩ := hinv
+  by_cases hi : i ∈ C <;> simp only [realLocalStepParty, realFnStepParty, hi, ↓reduceIte]
+  · exact FnSim.pure rfl hinv rfl
+  cases x with
+  | storePwdFile uid pw =>
+    by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+    · cases hgf : st.proto.getFile uid with
       | some _ =>
         simp only [realLocalToFn, hgf]
-        exact realLocalToFn_pure_step hinv_self _
+        exact FnSim.pure rfl hinv rfl
       | none =>
-        simp only [realLocalToFn, hgf, PMF.map_bind, PMF.map_comp]
+        simp only [realLocalToFn, hgf]
         refine ⟨fun _ _ hm => ?_, ?_⟩
-        · rw [PMF.mem_support_bind_iff] at hm
-          rcases hm with ⟨salt, _, hm⟩
-          rw [PMF.mem_support_map_iff] at hm
-          rcases hm with ⟨⟨rw', ro'⟩, _, heq⟩
-          cases heq
-          exact hinv_self
-        · congr 1
+        · supp_cases hm
+          exact hinv
+        · rw [PMF.map_bind]
+          congr 1
           funext salt
-          refine memoize_map_toFn outLen κ _ st.ro _ _ fun v c => ?_
-          dsimp only [Function.comp_apply, realLocalToFn, PAKEtoAPAKEState.getFile,
-            PAKEtoAPAKEState.setFile]
-          congr 1
-          congr 1
+          refine (FnSim.memoize outLen κ _ st.ro (fun _ _ => hinv) fun v c => ?_).2
+          refine Prod.ext rfl (congrArg
+            (fun f => { realLocalToFn st with files := f, ro := RandomOracle.ofList c }) ?_)
           funext u
-          simp only [lookup_upsertAssoc, Function.update_apply, hscP]
-    | compromiseFile uid =>
-      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      exact realLocalToFn_pure_step hinv_self _
-    | serverSession sid uid =>
-      by_cases hi0 : i = 0
-      · subst hi0
-        simp only [↓reduceIte]
-        cases hgf : st.proto.getFile uid with
-        | none =>
-          simp only [realLocalToFn, hgf]
-          exact realLocalToFn_pure_step hinv_self _
-        | some f =>
-          cases hgs : st.proto.getServer sid with
-          | some _ =>
-            simp only [realLocalToFn, hgf, hgs]
-            exact realLocalToFn_pure_step hinv_self _
-          | none =>
-            refine ⟨fun _ _ hm => ?_, ?_⟩
-            · supp_cases hm
-              exact realLocalFnInv_addPake hinv_self 0 sid f.rw _ ⟨hsecP, hscP, hccP⟩ st.ro
-            · rw [PMF.pure_map]
-              have hgf' : (realLocalToFn st).files uid = some f := hgf
-              have hgs' : (realLocalToFn st).servers sid = none := hgs
-              rw [hgf', hgs']
-              dsimp only
-              congr 1
-              congr 1
-              rw [realLocalToFn_addPake hinv_self.1 0 sid f.rw _ st.ro, realLocalToFn_setServer]
-      · simp only [hi0, ↓reduceIte]
-        exact realLocalToFn_pure_step hinv_self _
-    | clientSession sid uid pw =>
-      by_cases hi1 : i = 1
-      · subst hi1
-        simp only [↓reduceIte]
-        cases hgc : st.proto.getClient sid with
-        | some _ =>
-          simp only [realLocalToFn, hgc]
-          exact realLocalToFn_pure_step hinv_self _
-        | none =>
-          refine ⟨fun _ _ hm => ?_, ?_⟩
-          · supp_cases hm
-            exact hinv_self
-          · rw [PMF.pure_map]
-            have hgc' : (realLocalToFn st).clients sid = none := hgc
-            rw [hgc']
-            exact congrArg PMF.pure (Prod.ext rfl (realLocalToFn_setClient st sid _))
-      · simp only [hi1, ↓reduceIte]
-        exact realLocalToFn_pure_step hinv_self _
-    | poll sid =>
-      by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte] <;>
-        exact realLocalToFn_pure_step hinv_self _
+          simp only [PAKEtoAPAKEState.getFile, PAKEtoAPAKEState.setFile,
+            lookup_upsertAssoc, Function.update_apply, hscP]
+    · exact FnSim.pure rfl hinv rfl
+  | register uid pw =>
+    by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte]
+    · cases hp : st.proto.getPendingReg uid with
+      | some _ =>
+        simp only [realLocalToFn, hp]
+        exact FnSim.pure rfl hinv rfl
+      | none =>
+        have hp' : (realLocalToFn st).pendingRegs uid = none := hp
+        rw [hp']
+        exact FnSim.pure rfl hinv (realLocalToFn_setPendingReg st uid _)
+    · exact FnSim.pure rfl hinv rfl
+  | compromiseFile _ =>
+    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    exact FnSim.pure rfl hinv rfl
+  | serverSession sid uid =>
+    by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
+    · subst hi0
+      cases hgf : st.proto.getFile uid
+      · simp only [realLocalToFn, hgf]
+        exact FnSim.pure rfl hinv rfl
+      · rename_i f
+        cases hgs : st.proto.getServer sid
+        · have hgf' : (realLocalToFn st).files uid = some f := hgf
+          have hgs' : (realLocalToFn st).servers sid = none := hgs
+          simp only [hgf', hgs']
+          refine FnSim.pure rfl
+            (realLocalFnInv_addPake hinv 0 sid f.rw _ ⟨hsecP, hscP, hccP⟩ st.ro) ?_
+          rw [realLocalToFn_addPake hinv.1 0 sid f.rw _ st.ro, realLocalToFn_setServer]
+        · simp only [realLocalToFn, hgf, hgs]
+          exact FnSim.pure rfl hinv rfl
+    · exact FnSim.pure rfl hinv rfl
+  | clientSession sid uid pw =>
+    by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte]
+    · subst hi1
+      cases hgc : st.proto.getClient sid with
+      | some _ =>
+        simp only [realLocalToFn, hgc]
+        exact FnSim.pure rfl hinv rfl
+      | none =>
+        have hgc' : (realLocalToFn st).clients sid = none := hgc
+        rw [hgc']
+        exact FnSim.pure rfl hinv (realLocalToFn_setClient st sid _)
+    · exact FnSim.pure rfl hinv rfl
+  | poll sid =>
+    by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte] <;> exact FnSim.pure rfl hinv rfl
 
 private theorem realLocalStepOuterNet_deliverConfirm_toFn {α : Type} {κ : ℕ} {C : Finset (Fin 2)}
     {st : RealLocalState} (hinv : RealLocalFnInv κ C st)
@@ -497,7 +549,8 @@ private theorem realLocalStepOuterNet_deliverConfirm_toFn {α : Type} {κ : ℕ}
     {mkLocal : α → PAKEKeyBundle → PAKEtoAPAKEState} {mkFn : α → PAKEKeyBundle → RealFnState}
     (heq_mk : ∀ r b, realLocalToFn { st with proto := mkLocal r b } = mkFn r b)
     (hinv_mk : ∀ r b, RealLocalFnInv κ C { st with proto := mkLocal r b }) :
-    (∀ a st', (a, st') ∈ (if p ∈ C then
+    FnSim κ C
+      (if p ∈ C then
           PMF.pure ((.inr (.inl (.ack false)) :
             RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR), st)
         else match (generalizing := false) opt with
@@ -507,163 +560,185 @@ private theorem realLocalStepOuterNet_deliverConfirm_toFn {α : Type} {κ : ℕ}
               | some b => PMF.pure (.inr (.inl (.ack true)), { st with proto := mkLocal r b })
               | none => PMF.pure (.inr (.inl (.ack false)), st)
             else PMF.pure (.inr (.inl (.ack false)), st)
-          | none => PMF.pure (.inr (.inl (.ack false)), st)).support →
-      RealLocalFnInv κ C st') ∧
-    (if p ∈ C then
-        PMF.pure ((.inr (.inl (.ack false)) :
-          RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR), st)
-      else match (generalizing := false) opt with
-        | some r =>
-          if guard r then
-            match extractBundle (fpakeOnInput p (.poll sid) st.pake).1 with
-            | some b => PMF.pure (.inr (.inl (.ack true)), { st with proto := mkLocal r b })
-            | none => PMF.pure (.inr (.inl (.ack false)), st)
-          else PMF.pure (.inr (.inl (.ack false)), st)
-        | none => PMF.pure (.inr (.inl (.ack false)), st)).map
-        (fun (a, st') => (a, realLocalToFn st')) =
-      if p ∈ C then PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)
-      else match (generalizing := false) opt with
-        | some r =>
-          if guard r then
-            match (realLocalToFn st).pake (PAKESessionKey.mk p sid) |>.bind PAKEPartyRecord.key with
-            | some b => PMF.pure (.inr (.inl (.ack true)), mkFn r b)
-            | none => PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)
-          else PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)
-        | none => PMF.pure (.inr (.inl (.ack false)), realLocalToFn st) := by
-  by_cases hp : p ∈ C
-  · simp only [hp, ↓reduceIte]
-    exact realLocalToFn_pure_step hinv _
-  · simp only [hp, ↓reduceIte]
-    cases opt with
-    | none => exact realLocalToFn_pure_step hinv _
-    | some r =>
-      cases hg : guard r
-      · simp only [hg, Bool.false_eq_true, ↓reduceIte]
-        exact realLocalToFn_pure_step hinv _
-      · simp only [hg, ↓reduceIte, extractBundle_fpakePoll_eq hinv.1 hp sid]
-        cases hkey : (st.pake.getRecord p sid).bind PAKEPartyRecord.key with
-        | none =>
-          simp only [realLocalToFn, hkey]
-          exact realLocalToFn_pure_step hinv _
-        | some b =>
-          simp only [realLocalToFn, hkey, PMF.pure_map]
-          refine ⟨fun _ _ hm => ?_, ?_⟩
-          · supp_cases hm
-            exact hinv_mk r b
-          · exact congrArg PMF.pure (Prod.ext rfl (heq_mk r b))
+          | none => PMF.pure (.inr (.inl (.ack false)), st))
+      (if p ∈ C then PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)
+        else match (generalizing := false) opt with
+          | some r =>
+            if guard r then
+              match (realLocalToFn st).pake (PAKESessionKey.mk p sid) |>.bind
+                PAKEPartyRecord.key with
+              | some b => PMF.pure (.inr (.inl (.ack true)), mkFn r b)
+              | none => PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)
+            else PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)
+          | none => PMF.pure (.inr (.inl (.ack false)), realLocalToFn st)) := by
+  by_cases hp : p ∈ C <;> simp only [hp, ↓reduceIte]
+  · exact FnSim.pure rfl hinv rfl
+  cases opt with
+  | none => exact FnSim.pure rfl hinv rfl
+  | some r =>
+    cases hg : guard r
+    · simp only [hg, Bool.false_eq_true, ↓reduceIte]
+      exact FnSim.pure rfl hinv rfl
+    · simp only [hg, ↓reduceIte, extractBundle_fpakePoll_eq hinv.1 hp sid]
+      cases hkey : (st.pake.getRecord p sid).bind PAKEPartyRecord.key with
+      | none =>
+        simp only [realLocalToFn, hkey]
+        exact FnSim.pure rfl hinv rfl
+      | some b =>
+        simp only [realLocalToFn, hkey]
+        exact FnSim.pure rfl (hinv_mk r b) (heq_mk r b)
+
+/-- `deliverRegister` outer-network projection from `realLocalStepOuterNet` to
+`realFnStepOuterNet`. -/
+private theorem realLocalStepOuterNet_deliverRegister_toFn (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (uid : APAKEUserId) (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
+    FnSim κ C (realLocalStepOuterNet saltLen outLen keyLen κ C (.deliverRegister uid) st)
+      (realFnStepOuterNet saltLen outLen keyLen κ C (.deliverRegister uid) (realLocalToFn st)) := by
+  have ⟨⟨_, hscP, _, _, _, _⟩, _⟩ := hinv
+  by_cases h1 : (1 : Fin 2) ∈ C <;>
+    simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
+  · exact FnSim.pure rfl hinv rfl
+  cases hp : st.proto.getPendingReg uid with
+  | none =>
+    simp only [realLocalToFn, hp]
+    exact FnSim.pure rfl hinv rfl
+  | some reg =>
+    have hp' : (realLocalToFn st).pendingRegs uid = some reg := hp
+    rw [hp']
+    dsimp only
+    cases hdel : reg.delivered with
+    | true =>
+      simp only [↓reduceIte]
+      exact FnSim.pure rfl hinv rfl
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, PAKEtoAPAKEState.getFile_setPendingReg,
+        PAKEtoAPAKEState.serverCorrupt_setPendingReg]
+      let st₁ := { st with proto := st.proto.setPendingReg uid { reg with delivered := true } }
+      have hproj₁ : realLocalToFn st₁ = { realLocalToFn st with
+          pendingRegs := Function.update (realLocalToFn st).pendingRegs uid
+            (some { reg with delivered := true }) } := realLocalToFn_setPendingReg st uid _
+      cases hgf : st.proto.getFile uid with
+      | some _ =>
+        have hgf' : (realLocalToFn st).files uid = some _ := hgf
+        simp only [hgf']
+        exact FnSim.pure rfl hinv hproj₁
+      | none =>
+        have hgf' : (realLocalToFn st).files uid = none := hgf
+        simp only [hgf']
+        refine ⟨fun _ _ hm => ?_, ?_⟩
+        · supp_cases hm
+          exact hinv
+        · rw [PMF.map_bind]
+          congr 1
+          funext salt
+          refine (FnSim.memoize outLen κ _ st.ro (fun _ _ => hinv) fun v c => ?_).2
+          refine Prod.ext rfl ?_
+          have hset : realLocalToFn { st₁ with
+              proto := st₁.proto.setFile uid
+                { salt := salt, rw := v, compromised := st.proto.serverCorrupt }
+              ro := c } =
+              { realLocalToFn st₁ with
+                files := Function.update (realLocalToFn st₁).files uid
+                  (some { salt := salt, rw := v, compromised := decide ((0 : Fin 2) ∈ C) })
+                ro := RandomOracle.ofList c } := by
+            dsimp only [realLocalToFn]
+            congr 1
+            funext u
+            simp only [PAKEtoAPAKEState.getFile, PAKEtoAPAKEState.setFile,
+              lookup_upsertAssoc, Function.update_apply, hscP]
+          simpa only [st₁, hproj₁] using hset
 
 /-- `deliverSalt` outer-network projection from `realLocalStepOuterNet` to `realFnStepOuterNet`. -/
-private theorem realLocalStepOuterNet_deliverSalt_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (sid : PAKESessionId) (salt : List Bool) (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    (∀ a st', (a, st') ∈ (realLocalStepOuterNet outLen κ C (.deliverSalt sid salt) st).support →
-      RealLocalFnInv κ C st') ∧
-    (realLocalStepOuterNet outLen κ C (.deliverSalt sid salt) st).map
-        (fun (a, st') => (a, realLocalToFn st')) =
-      realFnStepOuterNet outLen κ C (.deliverSalt sid salt) (realLocalToFn st) := by
-  have hinv_self := hinv
-  obtain ⟨⟨hsecP, hscP, hccP, _, _, _⟩, _⟩ := hinv
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
-    exact realLocalToFn_pure_step hinv_self _
-  · simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
-    cases hgc : st.proto.getClient sid with
+private theorem realLocalStepOuterNet_deliverSalt_toFn (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool) (st : RealLocalState)
+    (hinv : RealLocalFnInv κ C st) :
+    FnSim κ C (realLocalStepOuterNet saltLen outLen keyLen κ C (.deliverSalt sid salt) st)
+      (realFnStepOuterNet saltLen outLen keyLen κ C (.deliverSalt sid salt)
+        (realLocalToFn st)) := by
+  have ⟨⟨hsecP, hscP, hccP, _, _, _⟩, _⟩ := hinv
+  by_cases h1 : (1 : Fin 2) ∈ C <;>
+    simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
+  · exact FnSim.pure rfl hinv rfl
+  cases hgc : st.proto.getClient sid with
+  | none =>
+    simp only [realLocalToFn, hgc]
+    exact FnSim.pure rfl hinv rfl
+  | some r =>
+    cases hs : r.salt with
+    | some _ =>
+      simp only [realLocalToFn, hgc, hs]
+      exact FnSim.pure rfl hinv rfl
     | none =>
-      simp only [realLocalToFn, hgc]
-      exact realLocalToFn_pure_step hinv_self _
-    | some r =>
-      cases hs : r.salt with
-      | some _ =>
-        simp only [realLocalToFn, hgc, hs]
-        exact realLocalToFn_pure_step hinv_self _
-      | none =>
-        refine ⟨fun _ _ hm => ?_, ?_⟩
-        · dsimp only at hm
-          rw [hs] at hm
-          dsimp only at hm
-          rw [PMF.mem_support_map_iff] at hm
-          rcases hm with ⟨⟨rw', ro'⟩, _, heq⟩
-          cases heq
-          exact realLocalFnInv_addPake hinv_self 1 sid rw' _ ⟨hsecP, hscP, hccP⟩ ro'
-        · have hgc' : (realLocalToFn st).clients sid = some r := hgc
-          rw [hgc']
-          dsimp only
-          rw [hs]
-          dsimp only
-          rw [PMF.map_comp]
-          refine memoize_map_toFn outLen κ _ st.ro _ _ fun v c => ?_
-          dsimp only [Function.comp_apply]
-          congr 1
-          rw [realLocalToFn_addPake hinv_self.1 1 sid v _ c]
-          congr 1
-          exact realLocalToFn_setClient { st with ro := c } sid _
+      have hgc' : (realLocalToFn st).clients sid = some r := hgc
+      simp only [hgc', hs]
+      refine FnSim.memoize outLen κ _ st.ro
+        (fun rw' ro' => realLocalFnInv_addPake hinv 1 sid rw' _ ⟨hsecP, hscP, hccP⟩ ro')
+        fun v c => Prod.ext rfl ?_
+      dsimp only
+      rw [realLocalToFn_addPake hinv.1 1 sid v _ c,
+        realLocalToFn_setClient { st with ro := c } sid _]
+      rfl
 
 /-- Outer-network projection from `realLocalStepOuterNet` to `realFnStepOuterNet`. -/
-private theorem realLocalStepOuterNet_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (nq : PAKEtoAPAKENetQ) (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    (∀ a st', (a, st') ∈ (realLocalStepOuterNet outLen κ C nq st).support →
-      RealLocalFnInv κ C st') ∧
-    (realLocalStepOuterNet outLen κ C nq st).map (fun (a, st') => (a, realLocalToFn st')) =
-      realFnStepOuterNet outLen κ C nq (realLocalToFn st) := by
-  have hinv_self := hinv
+private theorem realLocalStepOuterNet_toFn (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (st : RealLocalState)
+    (hinv : RealLocalFnInv κ C st) :
+    FnSim κ C (realLocalStepOuterNet saltLen outLen keyLen κ C nq st)
+      (realFnStepOuterNet saltLen outLen keyLen κ C nq (realLocalToFn st)) := by
   cases nq with
+  | deliverRegister uid =>
+    exact realLocalStepOuterNet_deliverRegister_toFn saltLen outLen keyLen κ C uid st hinv
   | readPwdFile uid =>
     simp only [realLocalStepOuterNet, realFnStepOuterNet]
-    exact realLocalToFn_pure_step hinv_self _
+    exact FnSim.pure rfl hinv rfl
   | readServerSalt sid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
-      (simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
-       exact realLocalToFn_pure_step hinv_self _)
+      simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte] <;>
+      exact FnSim.pure rfl hinv rfl
   | deliverSalt sid salt =>
-    exact realLocalStepOuterNet_deliverSalt_toFn outLen κ C sid salt st hinv_self
+    exact realLocalStepOuterNet_deliverSalt_toFn saltLen outLen keyLen κ C sid salt st hinv
   | readServerConfirm sid =>
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
-      exact realLocalToFn_pure_step hinv_self _
-    · simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
-      cases hgs : st.proto.getServer sid with
+    by_cases h0 : (0 : Fin 2) ∈ C <;>
+      simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
+    · exact FnSim.pure rfl hinv rfl
+    · cases hgs : st.proto.getServer sid with
       | none =>
         simp only [realLocalToFn, hgs]
-        exact realLocalToFn_pure_step hinv_self _
+        exact FnSim.pure rfl hinv rfl
       | some _ =>
-        simp only [realLocalToFn, hgs, PMF.pure_map, extractBundle_fpakePoll_eq hinv_self.1 h0 sid]
-        refine ⟨fun _ _ hm => by
-          supp_cases hm
-          exact hinv_self, ?_⟩
-        cases st.pake.getRecord 0 sid <;> rfl
+        simp only [realLocalToFn, hgs, extractBundle_fpakePoll_eq hinv.1 h0 sid]
+        exact FnSim.pure (by cases st.pake.getRecord 0 sid <;> rfl) hinv rfl
   | readClientConfirm sid =>
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
-      exact realLocalToFn_pure_step hinv_self _
-    · simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
-      cases hgc : st.proto.getClient sid with
+    by_cases h1 : (1 : Fin 2) ∈ C <;>
+      simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
+    · exact FnSim.pure rfl hinv rfl
+    · cases hgc : st.proto.getClient sid with
       | none =>
         simp only [realLocalToFn, hgc]
-        exact realLocalToFn_pure_step hinv_self _
+        exact FnSim.pure rfl hinv rfl
       | some r =>
-        cases hss : r.salt.isSome
-        · simp only [realLocalToFn, hgc, hss, Bool.false_eq_true, ↓reduceIte]
-          exact realLocalToFn_pure_step hinv_self _
-        · simp only [realLocalToFn, hgc, hss, ↓reduceIte, PMF.pure_map,
-            extractBundle_fpakePoll_eq hinv_self.1 h1 sid]
-          refine ⟨fun _ _ hm => by
-            supp_cases hm
-            exact hinv_self, ?_⟩
-          cases st.pake.getRecord 1 sid <;> rfl
+        by_cases hss : r.salt.isSome <;>
+          simp only [realLocalToFn, hgc, hss, ↓reduceIte]
+        · simp only [extractBundle_fpakePoll_eq hinv.1 h1 sid]
+          exact FnSim.pure (by cases st.pake.getRecord 1 sid <;> rfl) hinv rfl
+        · exact FnSim.pure rfl hinv rfl
   | deliverServerConfirm sid tagS =>
-    have h := realLocalStepOuterNet_deliverConfirm_toFn hinv_self 1 sid (st.proto.getClient sid)
+    have h := realLocalStepOuterNet_deliverConfirm_toFn hinv 1 sid (st.proto.getClient sid)
       (fun r => r.salt.isSome && r.outcome.isNone)
       (fun r b => realLocalToFn_setClient st sid
-        { r with outcome := some (if tagS = b.kcS then .key b.key else .abort) })
-      (fun _ _ => hinv_self)
+        { r with outcome := some (if tagS = b.kcS ∧ b.key.length = keyLen κ then .key b.key
+            else .abort) })
+      (fun _ _ => hinv)
     dsimp only [realLocalStepOuterNet, realFnStepOuterNet]
     split_ifs at h ⊢ <;> try exact h
     cases hgc : st.proto.getClient sid <;> simp only [realLocalToFn, hgc] at h ⊢ <;> exact h
   | deliverClientConfirm sid tagC =>
-    have h := realLocalStepOuterNet_deliverConfirm_toFn hinv_self 0 sid (st.proto.getServer sid)
+    have h := realLocalStepOuterNet_deliverConfirm_toFn hinv 0 sid (st.proto.getServer sid)
       (fun r => r.outcome.isNone)
       (fun r b => realLocalToFn_setServer st sid
-        { r with outcome := some (if tagC = b.kcC then .key b.key else .abort) })
-      (fun _ _ => hinv_self)
+        { r with outcome := some (if tagC = b.kcC ∧ b.key.length = keyLen κ then .key b.key
+            else .abort) })
+      (fun _ _ => hinv)
     dsimp only [realLocalStepOuterNet, realFnStepOuterNet]
     split_ifs at h ⊢ <;> try exact h
     cases hgs : st.proto.getServer sid <;> simp only [realLocalToFn, hgs] at h ⊢ <;> exact h
@@ -671,11 +746,7 @@ private theorem realLocalStepOuterNet_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C 
 private theorem realLocalStepSub_newKey_branch_toFn (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (rec : PAKEPartyRecord PAKEKeyBundle)
     (st : RealLocalState) (hinv : RealLocalFnInv κ C st)
-    (hupd : ∀ b : PAKEKeyBundle,
-      realLocalToFn { st with pake := st.pake.setRecord p sid { rec with key := some b } } =
-      { realLocalToFn st with
-        pake := Function.update (realLocalToFn st).pake
-          (PAKESessionKey.mk p sid) (some { rec with key := some b }) })
+    (hrec : st.pake.getRecord p sid = some rec)
     (fixed : Option PAKEKeyBundle) :
     let body : ProbComp (PAKEBackR × PAKEState PAKEKeyBundle) :=
       match fixed with
@@ -685,70 +756,58 @@ private theorem realLocalStepSub_newKey_branch_toFn (keyLen kcLen : ℕ → ℕ)
         let b ← sampleKeyBundle keyLen kcLen st.pake.secParam
         pure (.keyDelivered (some ({ rec with key := some b }).toView),
           st.pake.setRecord p sid { rec with key := some b })
-    (∀ a st', (a, st') ∈ (body.eval.map fun (br, pake') =>
+    FnSim κ C
+      (body.eval.map fun (br, pake') =>
         ((.inr (.inr ⟨0, .inr br⟩) :
           RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
-          { st with pake := pake' })).support → RealLocalFnInv κ C st') ∧
-    (body.eval.map fun (br, pake') =>
-        ((.inr (.inr ⟨0, .inr br⟩) :
-          RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
-          { st with pake := pake' })).map (fun (a, st') => (a, realLocalToFn st')) =
-      match fixed with
-      | some b => PMF.pure (.inr (.inr ⟨0, .inr (.keyDelivered
-            (some ({ rec with key := some b }).toView))⟩),
-          { realLocalToFn st with
-            pake := Function.update (realLocalToFn st).pake
-              (PAKESessionKey.mk p sid) (some { rec with key := some b }) })
-      | none => (sampleKeyBundle keyLen kcLen κ).eval.map fun b =>
-          (.inr (.inr ⟨0, .inr (.keyDelivered
-              (some ({ rec with key := some b }).toView))⟩),
-            { realLocalToFn st with
-              pake := Function.update (realLocalToFn st).pake
-                (PAKESessionKey.mk p sid) (some { rec with key := some b }) }) := by
-  obtain ⟨⟨hsecP, hscP, hccP, hsecK, hc0K, hc1K⟩, hndK⟩ := hinv
+          { st with pake := pake' }))
+      (match fixed with
+       | some b => PMF.pure (.inr (.inr ⟨0, .inr (.keyDelivered
+             (some ({ rec with key := some b }).toView))⟩),
+           { realLocalToFn st with
+             pake := Function.update (realLocalToFn st).pake
+               (PAKESessionKey.mk p sid) (some { rec with key := some b }) })
+       | none => (sampleKeyBundle keyLen kcLen κ).eval.map fun b =>
+           (.inr (.inr ⟨0, .inr (.keyDelivered
+               (some ({ rec with key := some b }).toView))⟩),
+             { realLocalToFn st with
+               pake := Function.update (realLocalToFn st).pake
+                 (PAKESessionKey.mk p sid) (some { rec with key := some b }) })) := by
   cases fixed with
   | some b =>
-    simp only [ProbComp.eval_pure, PMF.pure_map, hupd b]
-    refine ⟨fun _ _ hm => ?_, trivial⟩
-    supp_cases hm
-    exact ⟨⟨hsecP, hscP, hccP, hsecK, hc0K, hc1K⟩, nodup_map_fst_upsertAssoc _ _ _ hndK⟩
+    simp only [ProbComp.eval_pure, PMF.pure_map]
+    exact FnSim.pure rfl (realLocalFnInv_setRecord hinv p sid _) (realLocalToFn_setRecord hrec _)
   | none =>
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, hsecK]
+    simp only [FnSim, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
+      hinv.1.2.2.2.1]
     refine ⟨fun _ _ hm => ?_, ?_⟩
-    · rw [PMF.mem_support_bind_iff] at hm
-      rcases hm with ⟨b, _, hm⟩
-      supp_cases hm
-      exact ⟨⟨hsecP, hscP, hccP, hsecK, hc0K, hc1K⟩, nodup_map_fst_upsertAssoc _ _ _ hndK⟩
+    · supp_cases hm
+      exact realLocalFnInv_setRecord hinv p sid _
     · rw [← PMF.bind_pure_comp]
       congr 1
       funext b
-      dsimp only [Function.comp_apply]
-      rw [hupd b]
+      simp only [Function.comp_apply, realLocalToFn_setRecord hrec]
 
 /-- `fpake.newKey` backdoor projection from `realLocalStepSub` to `realFnStepSub`. -/
 private theorem realLocalStepSub_newKey_toFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (chosen? : Option PAKEKeyBundle)
     (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    (∀ a st', (a, st') ∈ (realLocalStepSub outLen keyLen kcLen κ C 0
-        (.inr (.newKey sid p chosen?)) st).support → RealLocalFnInv κ C st') ∧
-    (realLocalStepSub outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?)) st).map
-        (fun (a, st') => (a, realLocalToFn st')) =
-      realFnStepSub outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?))
-        (realLocalToFn st) := by
+    FnSim κ C
+      (realLocalStepSub outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?)) st)
+      (realFnStepSub outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?))
+        (realLocalToFn st)) := by
   simp only [realLocalStepSub, realFnStepSub, fpakeOnBackdoor]
   cases hrec : st.pake.getRecord p sid with
   | none =>
     simp only [realLocalToFn, hrec, ProbComp.eval_pure, PMF.pure_map]
-    exact ⟨(realLocalToFn_pure_step hinv _).1, trivial⟩
+    exact FnSim.pure rfl hinv rfl
   | some rec =>
-    have hmem : PAKESessionKey.mk p sid ∈ st.pake.sessions.map Prod.fst :=
-      List.mem_map_of_mem (f := Prod.fst) (List.mem_of_lookup_eq_some hrec)
     have hrec' : (realLocalToFn st).pake (PAKESessionKey.mk p sid) = some rec := hrec
     rw [hrec']
     dsimp only
     by_cases hsome : rec.key.isSome
     · simp only [hsome, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
-      exact ⟨(realLocalToFn_pure_step hinv _).1, trivial⟩
+      exact FnSim.pure rfl hinv rfl
     · have hsomeF : rec.key.isSome = false := Bool.eq_false_iff.mpr hsome
       simp only [hsomeF, Bool.false_eq_true, ↓reduceIte]
       have hfpk : st.pake.freshPartnerKey p sid rec.password =
@@ -760,18 +819,7 @@ private theorem realLocalStepSub_newKey_toFn (outLen keyLen kcLen : ℕ → ℕ)
         · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
           cases st.pake.getRecord (partner p) sid <;> simp
       rw [hfpk]
-      have hupd : ∀ b : PAKEKeyBundle,
-          realLocalToFn { st with pake := st.pake.setRecord p sid { rec with key := some b } } =
-          { realLocalToFn st with
-            pake := Function.update (realLocalToFn st).pake
-              (PAKESessionKey.mk p sid) (some { rec with key := some b }) } := fun b => by
-        dsimp only [realLocalToFn]
-        congr 1
-        · funext k
-          simp only [PAKEState.getRecord, PAKEState.setRecord, lookup_upsertAssoc,
-            Function.update_apply]
-        · exact map_fst_upsertAssoc_of_mem _ _ _ hmem
-      have hbranch := realLocalStepSub_newKey_branch_toFn keyLen kcLen κ C sid p rec st hinv hupd
+      have hbranch := realLocalStepSub_newKey_branch_toFn keyLen kcLen κ C sid p rec st hinv hrec
       cases hst : rec.status with
       | compromised =>
         cases chosen? with
@@ -787,99 +835,52 @@ private theorem realLocalStepSub_newKey_toFn (outLen keyLen kcLen : ℕ → ℕ)
 private theorem realLocalStepSub_toFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin 2) (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    (∀ a st', (a, st') ∈ (realLocalStepSub outLen keyLen kcLen κ C j sq st).support →
-      RealLocalFnInv κ C st') ∧
-    (realLocalStepSub outLen keyLen kcLen κ C j sq st).map
-        (fun (a, st') => (a, realLocalToFn st')) =
-      realFnStepSub outLen keyLen kcLen κ C j sq (realLocalToFn st) := by
-  have hinv_self := hinv
-  obtain ⟨⟨hsecP, hscP, hccP, hsecK, hc0K, hc1K⟩, hndK⟩ := hinv
+    FnSim κ C (realLocalStepSub outLen keyLen kcLen κ C j sq st)
+      (realFnStepSub outLen keyLen kcLen κ C j sq (realLocalToFn st)) := by
   fin_cases j
   · rcases sq with ⟨i, px⟩ | bq
-    · simp only [realLocalStepSub, realFnStepSub, PMF.pure_map]
-      exact ⟨fun _ _ hm => by
-        supp_cases hm
-        exact hinv_self, trivial⟩
+    · simp only [realLocalStepSub, realFnStepSub]
+      exact FnSim.pure rfl hinv rfl
     · cases bq with
       | listSessions =>
         simp only [realLocalStepSub, realFnStepSub, fpakeOnBackdoor, ProbComp.eval_pure,
           PMF.pure_map]
-        refine ⟨fun _ _ hm => by
-          supp_cases hm
-          exact hinv_self, ?_⟩
-        congr 1
-        congr 1
-        exact congrArg (fun l =>
-            (Sum.inr (Sum.inr ⟨0, Sum.inr (PAKEBackR.sessionList l)⟩) :
-              RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
-          (Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup
-            st.pake.sessions PAKEPartyRecord.toView hndK).symm
+        refine FnSim.pure (congrArg (fun l => (.inr (.inr ⟨0, .inr (.sessionList l)⟩) :
+          RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)) ?_) hinv rfl
+        exact (Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup
+          st.pake.sessions PAKEPartyRecord.toView hinv.2).symm
       | readSession sid p =>
         simp only [realLocalStepSub, realFnStepSub, fpakeOnBackdoor, ProbComp.eval_pure,
           PMF.pure_map]
-        exact ⟨fun _ _ hm => by
-          supp_cases hm
-          exact hinv_self, rfl⟩
+        exact FnSim.pure rfl hinv rfl
       | testPwd sid p rwGuess =>
         simp only [realLocalStepSub, realFnStepSub, fpakeOnBackdoor, ProbComp.eval_pure,
           PMF.pure_map]
         cases hrec : st.pake.getRecord p sid with
         | none =>
-          simp only [realLocalToFn, hrec]
-          exact ⟨fun _ _ hm => by
-            supp_cases hm
-            exact hinv_self, trivial⟩
+          have hrec' : (realLocalToFn st).pake (PAKESessionKey.mk p sid) = none := hrec
+          simp only [hrec']
+          exact FnSim.pure rfl hinv rfl
         | some rec =>
-          have hmem : PAKESessionKey.mk p sid ∈ st.pake.sessions.map Prod.fst :=
-            List.mem_map_of_mem (f := Prod.fst) (List.mem_of_lookup_eq_some hrec)
+          have hrec' : (realLocalToFn st).pake (PAKESessionKey.mk p sid) = some rec := hrec
           by_cases hfr : (rec.status == .fresh && rec.key.isNone) = true
-          · simp only [realLocalToFn, hrec, hfr, ↓reduceIte]
-            refine ⟨fun _ _ hm => ?_, ?_⟩
-            · supp_cases hm
-              exact ⟨⟨hsecP, hscP, hccP, hsecK, hc0K, hc1K⟩,
-                nodup_map_fst_upsertAssoc _ _ _ hndK⟩
-            · congr 1
-              congr 1
-              congr 1
-              · funext k
-                simp only [PAKEState.getRecord, PAKEState.setRecord, lookup_upsertAssoc,
-                  Function.update_apply]
-              · exact map_fst_upsertAssoc_of_mem _ _ _ hmem
+          · simp only [hrec', hfr, ↓reduceIte]
+            exact FnSim.pure rfl (realLocalFnInv_setRecord hinv p sid _)
+              (realLocalToFn_setRecord hrec _)
           · have hfrF : (rec.status == .fresh && rec.key.isNone) = false :=
               Bool.eq_false_iff.mpr hfr
-            simp only [realLocalToFn, hrec, hfrF, Bool.false_eq_true, ↓reduceIte]
-            exact ⟨fun _ _ hm => by
-              supp_cases hm
-              exact hinv_self, trivial⟩
+            simp only [hrec', hfrF, Bool.false_eq_true, ↓reduceIte]
+            exact FnSim.pure rfl hinv rfl
       | newKey sid p chosen? =>
-        exact realLocalStepSub_newKey_toFn outLen keyLen kcLen κ C sid p chosen? st hinv_self
-  · have hro_wrap : ∀ (hq : PAKEtoAPAKEHashQuery)
-        (mk : List Bool → RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
-        (∀ a st', (a, st') ∈ ((memoize (fun _ => BitString.uniformList (outLen κ)) hq st.ro).map
-            fun (v, ro') => (mk v, { st with ro := ro' })).support → RealLocalFnInv κ C st') ∧
-        ((memoize (fun _ => BitString.uniformList (outLen κ)) hq st.ro).map
-            fun (v, ro') => (mk v, { st with ro := ro' })).map
-            (fun (a, st') => (a, realLocalToFn st')) =
-          (RandomOracle.answer (fun _ => BitString.uniformList (outLen κ)) hq
-              (realLocalToFn st).ro).map fun (v, ro') =>
-            (mk v, { realLocalToFn st with ro := ro' }) := by
-      intro hq mk
-      rw [PMF.map_comp]
-      refine ⟨fun _ _ hm => ?_, memoize_map_toFn outLen κ hq st.ro _ _ fun _ _ => rfl⟩
-      rw [PMF.mem_support_map_iff] at hm
-      rcases hm with ⟨⟨v, ro'⟩, _, heq⟩
-      cases heq
-      exact hinv_self
-    rcases sq with ⟨i, hq⟩ | hq
+        exact realLocalStepSub_newKey_toFn outLen keyLen kcLen κ C sid p chosen? st hinv
+  · rcases sq with ⟨i, hq⟩ | hq
     · by_cases hi : i ∈ C
-      · simpa only [realLocalStepSub, realFnStepSub, hi, ↓reduceIte] using
-          hro_wrap hq (fun v => .inr (.inr ⟨1, .inl (some v)⟩))
-      · simp only [realLocalStepSub, realFnStepSub, hi, ↓reduceIte, PMF.pure_map]
-        exact ⟨fun _ _ hm => by
-          supp_cases hm
-          exact hinv_self, trivial⟩
-    · simpa only [realLocalStepSub, realFnStepSub] using
-        hro_wrap hq (fun v => .inr (.inr ⟨1, .inr v⟩))
+      · simp only [realLocalStepSub, realFnStepSub, hi, ↓reduceIte]
+        exact FnSim.memoize outLen κ hq st.ro (fun _ _ => hinv) (fun _ _ => rfl)
+      · simp only [realLocalStepSub, realFnStepSub, hi, ↓reduceIte]
+        exact FnSim.pure rfl hinv rfl
+    · simp only [realLocalStepSub, realFnStepSub]
+      exact FnSim.memoize outLen κ hq st.ro (fun _ _ => hinv) (fun _ _ => rfl)
 
 /-- Exact `0`-error equivalence between `realLocalStep false` and `realFnStep`. -/
 theorem eval_realLocal_eq_realFn (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -893,22 +894,14 @@ theorem eval_realLocal_eq_realFn (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (ProbOracleComp.runWith (realFnStep saltLen outLen keyLen kcLen κ C)
       (Z κ z) realFnInit).map Prod.fst := by
   have hstep : ∀ q st, RealLocalFnInv κ C st →
-      (∀ a st', (a, st') ∈ (realLocalStep false saltLen outLen keyLen kcLen κ C q st).support →
-        RealLocalFnInv κ C st') ∧
-      (realLocalStep false saltLen outLen keyLen kcLen κ C q st).map
-          (fun (a, st') => (a, realLocalToFn st')) =
-        realFnStep saltLen outLen keyLen kcLen κ C q (realLocalToFn st) := by
-    intro q st hinv
+      FnSim κ C (realLocalStep false saltLen outLen keyLen kcLen κ C q st)
+        (realFnStep saltLen outLen keyLen kcLen κ C q (realLocalToFn st)) := fun q st hinv => by
     rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
     · exact realLocalStepParty_toFn saltLen outLen κ C i x st hinv
-    · simp only [realLocalStep, realFnStep, PMF.pure_map]
-      exact ⟨fun _ _ hm => by
-        supp_cases hm
-        exact hinv, trivial⟩
-    · exact realLocalStepOuterNet_toFn outLen κ C nq st hinv
+    · simp only [realLocalStep, realFnStep]
+      exact FnSim.pure rfl hinv rfl
+    · exact realLocalStepOuterNet_toFn saltLen outLen keyLen κ C nq st hinv
     · exact realLocalStepSub_toFn outLen keyLen kcLen κ C j sq st hinv
-  have hinit : realLocalToFn (realLocalInit κ C) = realFnInit := rfl
-  rw [← hinit]
   exact ProbOracleComp.runWith_map_fst_of_invariant
     (realLocalStep false saltLen outLen keyLen kcLen κ C)
     (realFnStep saltLen outLen keyLen kcLen κ C)

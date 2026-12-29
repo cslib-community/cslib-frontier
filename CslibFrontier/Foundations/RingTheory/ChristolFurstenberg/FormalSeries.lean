@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 
 import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Computable Formal Power Series, Frobenius Dilation, and Cartier Operators
@@ -84,6 +85,7 @@ assert_not_exists Real
 assert_not_exists Complex
 
 namespace Cslib.RingTheory.ChristolAutomaticSeries
+open Cslib.ForMathlib.Polynomial (coeff_sum_range_monomial)
 
 open scoped BigOperators
 
@@ -97,24 +99,6 @@ wrapped as a one-field structure to avoid any instance collision with pointwise 
 @[ext] structure FormalSeries (R : Type u) where
   /-- Coefficient of `X^n`. -/
   coeff : ℕ → R
-
-/-- Coefficient of a truncated polynomial `∑ i ∈ Finset.range N, Polynomial.monomial i (a i)`. -/
-theorem coeff_sum_range_monomial {R : Type u} [Semiring R] (N : ℕ) (a : ℕ → R) (n : ℕ) :
-    (∑ i ∈ Finset.range N, Polynomial.monomial i (a i)).coeff n = if n < N then a n else 0 := by
-  rw [Polynomial.finsetSum_coeff]
-  by_cases hn : n < N
-  · simp only [hn, ↓reduceIte]
-    rw [Finset.sum_eq_single n]
-    · simp only [Polynomial.coeff_monomial_apply, ↓reduceIte]
-    · intro m _ hm
-      simp only [Polynomial.coeff_monomial_apply, Ne.symm hm, ↓reduceIte]
-    · intro hmem
-      exact False.elim (hmem (Finset.mem_range.mpr hn))
-  · simp only [hn, ↓reduceIte]
-    refine Finset.sum_eq_zero fun m hm => ?_
-    have hlt : m < N := Finset.mem_range.mp hm
-    have hne : m ≠ n := by omega
-    simp only [Polynomial.coeff_monomial_apply, Ne.symm hne, ↓reduceIte]
 
 section CommRingSeries
 
@@ -389,8 +373,7 @@ noncomputable def polyToSeries : Polynomial R →+* FormalSeries R where
   map_mul' p q := by
     ext n
     change (p * q).coeff n = ∑ i ∈ Finset.range (n + 1), p.coeff i * q.coeff (n - i)
-    rw [Polynomial.coeff_mul,
-      Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun i j => p.coeff i * q.coeff j) n]
+    exact Cslib.ForMathlib.Polynomial.coeff_mul_eq_sum_range p q n
   map_zero' := FormalSeries.ext <| funext Polynomial.coeff_zero
   map_add' p q := FormalSeries.ext <| funext (Polynomial.coeff_add p q)
 

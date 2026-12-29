@@ -11,14 +11,13 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Primitives.UHF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -127,20 +126,12 @@ noncomputable def idealQueries [DecidableEq M] [Fintype Z] [Nonempty Z]
 theorem length_le_of_mem_support_idealQueries [DecidableEq M] [Fintype Z] [Nonempty Z]
     {A : Adversary M Z} {Q : ℕ} (hQ : A.IsQueryBounded Q) {ms : List M}
     (hms : ms ∈ (ProbComp.eval (idealQueries A)).support) : ms.length ≤ Q := by
-  rw [idealQueries, ProbComp.eval_map, PMF.mem_support_map_iff] at hms
+  simp only [idealQueries, rhl_inline, ProbOracleComp.eval_runState, ProbComp.eval_memoize,
+    ProbComp.eval_uniform, PMF.mem_support_map_iff] at hms
   rcases hms with ⟨⟨r, cache⟩, hmem, rfl⟩
-  simp only [ProbOracleComp.eval_runState, ProbComp.eval_memoize, ProbComp.eval_uniform] at hmem
   simpa only [List.length_map, List.length_nil, Nat.zero_add] using
     (RandomOracle.memoize_cache_bounds_prob (fun _ : M => PMF.uniformOfFintype Z) A (fun _ => 0) Q 0
       hQ (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => le_rfl) A) [] cache r hmem).1
-
-/-- Law of `idealQueries A` in terms of `ProbOracleComp.runWith (memoize _)`. -/
-private theorem eval_idealQueries [DecidableEq M] [Fintype Z] [Nonempty Z] (A : Adversary M Z) :
-    ProbComp.eval (idealQueries A) =
-      (ProbOracleComp.runWith (memoize fun _ : M => PMF.uniformOfFintype Z) A
-        []).map fun z => z.2.map Prod.fst := by
-  simp only [idealQueries, ProbComp.eval_map, ProbOracleComp.eval_runState,
-    ProbComp.eval_memoize, ProbComp.eval_uniform]
 
 /-- Game 0 of the proof of Theorem 7.7 ([BonehShoup2023], Version 0.6, Section 7.3, pp. 263–264),
 a step toward equation (7.21): the real experiment of `A` against `hashThenPRF H F` has the same
@@ -149,8 +140,7 @@ theorem eval_realExperiment_hashThenPRF [Fintype K₁] [Nonempty K₁] [Fintype 
     (H : K₁ → M → Y) (F : K₂ → Y → Z) (A : Adversary M Z) :
     ProbComp.eval (realExperiment (hashThenPRF H F) A) =
       ProbComp.eval (realExperiment F (hashReduction H A)) := by
-  simp only [eval_realExperiment, hashReduction, interp_norm, pmf_norm, ProbComp.eval_uniform,
-    ProbOracleComp.interpret_simulate, hashThenPRF]
+  simp only [realExperiment, hashReduction, rhl_inline, ProbComp.eval_uniform, hashThenPRF]
   relabel_uniform (Equiv.prodComm _ _)
 
 /-- Evaluating a run of `hashReduction H A` samples a uniform hash key and answers `A` with the
@@ -159,38 +149,7 @@ theorem eval_run_hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M �
     (O : Y → ProbComp Z) :
     ProbComp.eval ((hashReduction H A).run O) =
       (PMF.uniformOfFintype K₁).bind fun k => ProbComp.eval (A.run fun m => O (H k m)) := by
-  simp only [hashReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_simulate, ProbOracleComp.run_query, ProbComp.eval_bind,
-    ProbComp.eval_uniform]
-
-/-- The ideal experiment of `B_F` evaluated via `RandomOracle.answer` on the simulated program. -/
-private theorem eval_idealExperiment_hashReduction [Fintype K₁] [Nonempty K₁] [Fintype Y]
-    [DecidableEq Y] [Fintype Z] [Nonempty Z] (H : K₁ → M → Y) (A : Adversary M Z) :
-    ProbComp.eval (idealExperiment (hashReduction H A)) =
-      (PMF.uniformOfFintype K₁).bind fun k =>
-        (ProbOracleComp.runWith (RandomOracle.answer fun _ : Y => PMF.uniformOfFintype Z)
-          (ProbOracleComp.simulate (fun m => ProbOracleComp.query (H k m)) A)
-          (fun _ => none)).map Prod.fst := by
-  rw [eval_idealExperiment]
-  refine (RandomOracle.uniform_interpret_prob_eq_lazy (Response := fun _ : Y => Z)
-    (hashReduction H A)).trans ?_
-  rw [hashReduction, ProbOracleComp.runWith_sample_bind, PMF.map_bind, ProbComp.eval_uniform]
-
-/-- Winning Attack Game 7.2 with `idealQueries A` expressed as the average over hash keys of
-an image collision in the lazy memoization cache. -/
-private theorem eval_multiQueryExperiment_idealQueries_true [Fintype K₁] [Nonempty K₁]
-    [DecidableEq M] [DecidableEq Y] [Fintype Z] [Nonempty Z] (H : K₁ → M → Y)
-    (A : Adversary M Z) :
-    ProbComp.eval (UHF.multiQueryExperiment H (idealQueries A)) true =
-      ∑' k, PMF.uniformOfFintype K₁ k *
-        (ProbOracleComp.runWith (memoize fun _ : M => PMF.uniformOfFintype Z) A
-          []).toOuterMeasure {x | RandomOracle.HasImageCollision (H k) x.2} := by
-  simp only [UHF.multiQueryExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, eval_idealQueries, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm, PMF.bind_apply]
-  refine tsum_congr fun k => congrArg (PMF.uniformOfFintype K₁ k * ·) ?_
-  rw [Probability.PMF.bind_pure_decide_apply_true]
-  exact congrArg _ (Set.ext fun x => (RandomOracle.hasImageCollision_iff (H k) x.2).symm)
+  simp only [rhl_inline, hashReduction, ProbComp.eval_uniform]
 
 /-- Equation (7.22) ([BonehShoup2023], Version 0.6, Section 7.3, p. 264), Games 1 and 2: against
 a uniform function, hashing the queries first changes the adversary's output only when two
@@ -201,13 +160,19 @@ theorem advantage_idealExperiment_hashReduction_le [Fintype K₁] [Nonempty K₁
     (Game.advantage (ProbComp.eval (idealExperiment (hashReduction H A)))
         (ProbComp.eval (idealExperiment A)) : ℝ≥0∞) ≤
       ProbComp.eval (UHF.multiQueryExperiment H (idealQueries A)) true := by
-  rw [Game.advantage_comm, ← Game.closeTo_iff_coe_advantage_le,
-    eval_idealExperiment_eq_runWith_memoize, eval_idealExperiment_hashReduction,
-    eval_multiQueryExperiment_idealQueries_true,
+  simp only [rhl_inline, UHF.multiQueryExperiment, idealQueries, ProbOracleComp.eval_runState,
+    ProbComp.eval_memoize, ProbComp.eval_uniform]
+  rhl_swap right k to_front
+  rw [PMF.bind_apply, Game.advantage_comm, ← Game.closeTo_iff_coe_advantage_le,
+    eval_idealExperiment_eq_runWith_memoize, eval_idealExperiment,
+    ← Probability.PMF.monad_bind_eq_bind,
+    RandomOracle.uniform_interpret_prob_eq_lazy (Response := fun _ : Y => Z) (hashReduction H A),
+    hashReduction, ProbOracleComp.runWith_sample_bind, PMF.map_bind, ProbComp.eval_uniform,
     ← PMF.bind_const (PMF.uniformOfFintype K₁) ((ProbOracleComp.runWith
       (memoize fun _ : M => PMF.uniformOfFintype Z) A []).map Prod.fst)]
-  exact Probability.CloseTo.bind_right_tsum (PMF.uniformOfFintype K₁) fun k _ =>
-    RandomOracle.closeTo_runWith_memoize_simulate_query (H k) (PMF.uniformOfFintype Z) A
+  refine Probability.CloseTo.bind_right_tsum (PMF.uniformOfFintype K₁) fun k _ => ?_
+  simp only [Probability.PMF.bind_pure_decide_apply_true, ← RandomOracle.hasImageCollision_iff]
+  exact RandomOracle.closeTo_runWith_memoize_simulate_query (H k) (PMF.uniformOfFintype Z) A
 
 /-- Concrete bound (7.20) for finite types, a step toward [BonehShoup2023], Theorem 7.7
 (Version 0.6, Section 7.3, pp. 262–263), not the cited result: for every `H`, `F`, and adversary
@@ -263,16 +228,14 @@ theorem eval_realExperiment_collisionDistinguisher [Fintype K₁] [Nonempty K₁
     ProbComp.eval (realExperiment (hashThenPRF H F) (collisionDistinguisher m₀ m₁)) =
       (PMF.uniformOfFintype (K₁ × K₂)).bind fun k =>
         PMF.pure (decide (F k.2 (H k.1 m₀) = F k.2 (H k.1 m₁))) := by
-  rw [eval_realExperiment, collisionDistinguisher]
-  simp only [interp_norm, pmf_norm, hashThenPRF]
+  simp only [realExperiment, collisionDistinguisher, rhl_inline, ProbComp.eval_uniform, hashThenPRF]
 
 /-- Output distribution of `collisionDistinguisher m₀ m₁` in the ideal PRF experiment. -/
 theorem eval_idealExperiment_collisionDistinguisher [Fintype M] [DecidableEq M] [Fintype Z]
     [Nonempty Z] [DecidableEq Z] (m₀ m₁ : M) :
     ProbComp.eval (idealExperiment (collisionDistinguisher (Z := Z) m₀ m₁)) =
       (PMF.uniformOfFintype (M → Z)).bind fun f => PMF.pure (decide (f m₀ = f m₁)) := by
-  rw [eval_idealExperiment, collisionDistinguisher]
-  simp only [interp_norm, pmf_norm]
+  simp only [idealExperiment, collisionDistinguisher, rhl_inline, ProbComp.eval_uniform]
 
 /-- If `m₀ ≠ m₁` collide under `H` with probability `δ` over the uniform hash key, the two-query
 distinguisher `collisionDistinguisher m₀ m₁` achieves advantage at least `δ - 1 / |Z|` against

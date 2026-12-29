@@ -46,7 +46,9 @@ first-order interpretations.
 * `Cslib.Complexity.VertexCover.declaredEdges`, `Cslib.Complexity.VertexCover.properEdges`: the
   listed edges between declared vertices, and those between two distinct ones.
 * `Cslib.Complexity.VertexCover.isUncoveredEdge`, `Cslib.Complexity.VertexCover.uncoveredEdges`,
-  `Cslib.Complexity.VertexCover.isCover`, `Cslib.Complexity.VertexCover.verifier`.
+  `Cslib.Complexity.VertexCover.isCover` (backed at runtime by the proved `@[csimp]` hash-set
+  implementation `Cslib.Complexity.VertexCover.isCoverImpl`),
+  `Cslib.Complexity.VertexCover.verifier`.
 * `Cslib.Complexity.IndependentSet.toVertexCover`.
 * `Cslib.Complexity.Graph.vertexCoverNum`: the vertex cover number.
 
@@ -58,6 +60,8 @@ first-order interpretations.
   `toVertexCover x ∈ VertexCover ↔ x ∈ IndependentSet`.
 * `Cslib.Complexity.Graph.vertexCoverNum_eq_card_sub_indepNum`: the vertex cover number is the
   number of distinct declared vertices minus the independence number.
+* `Cslib.Complexity.mem_VertexCover_iff_vertexCoverNum_le`: membership in `VertexCover` via
+  `Graph.induced.vertexCoverNum`.
 * `Cslib.Complexity.IndependentSet.computableInPolyTime_toVertexCover`: the reduction is
   polynomial-time, with targets in binary.
 * `Cslib.Complexity.VertexCover.isCover_eq_true_iff`,
@@ -279,6 +283,57 @@ def uncoveredEdges (G : Graph) (C : List ℕ) : List (ℕ × ℕ) :=
 def isCover (G : Graph) (C : List ℕ) : Bool :=
   (uncoveredEdges G C).isEmpty
 
+end VertexCover
+
+end Cslib.Complexity
+
+end
+
+public section
+
+namespace Cslib.Complexity.VertexCover
+
+/-- Compiler implementation of `isCover` indexing `G.vertices` and `C` into hash sets once before
+checking `G.edges` with short-circuiting `List.all`. -/
+def isCoverImpl (G : Graph) (C : List ℕ) : Bool :=
+  if G.edges.isEmpty then
+    true
+  else
+    let vSet : Std.HashSet ℕ := Std.HashSet.ofList G.vertices
+    let cSet : Std.HashSet ℕ := Std.HashSet.ofList C
+    G.edges.all fun e =>
+      decide (e.1 = e.2) || cSet.contains e.1 || cSet.contains e.2 ||
+        !vSet.contains e.1 || !vSet.contains e.2
+
+/-- `isCover` agrees unconditionally with its hash-set compiler implementation `isCoverImpl`. -/
+@[csimp] theorem isCover_eq_isCoverImpl : @isCover = @isCoverImpl := by
+  funext G C
+  unfold isCover uncoveredEdges isCoverImpl
+  split_ifs with hemp
+  · rw [List.isEmpty_iff.mp hemp, List.filter_nil, List.isEmpty_nil]
+  · apply Bool.eq_iff_iff.mpr
+    rw [List.isEmpty_iff, List.filter_eq_nil_iff, List.all_eq_true]
+    refine forall₂_congr fun e _ => ?_
+    have hc (l : List ℕ) (x : ℕ) : (Std.HashSet.ofList l).contains x = decide (x ∈ l) := by
+      apply Bool.eq_iff_iff.mpr
+      rw [Std.HashSet.contains_iff_mem, Std.HashSet.mem_ofList, List.contains_iff_mem,
+        decide_eq_true_eq]
+    rw [isUncoveredEdge, hc G.vertices e.1, hc G.vertices e.2, hc C e.1, hc C e.2,
+      Bool.not_eq_true]
+    grind
+
+end Cslib.Complexity.VertexCover
+
+end
+
+@[expose] public section
+
+namespace Cslib.Complexity
+
+open Turing.MultiTapeTM ComputableInPolyTime
+
+namespace VertexCover
+
 theorem isUncoveredEdge_eq_true_iff {G : Graph} {C : List ℕ} {e : ℕ × ℕ} :
     isUncoveredEdge G C e = true ↔
       e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices ∧ e.1 ≠ e.2 ∧ e.1 ∉ C ∧ e.2 ∉ C := by
@@ -418,5 +473,26 @@ theorem vertexCoverNum_eq_card_sub_indepNum (G : Graph) :
   omega
 
 end Graph
+
+/-- Membership in `VertexCover` in terms of `Graph.induced.vertexCoverNum` and the cardinality of
+distinct declared vertices. -/
+theorem mem_VertexCover_iff_vertexCoverNum_le {x : VertexCoverInstance} :
+    x ∈ VertexCover ↔
+      x.k ≤ x.graph.vertices.toFinset.card ∧ x.graph.induced.vertexCoverNum ≤ x.k := by
+  classical
+  constructor
+  · rintro ⟨S, hS, hcard⟩
+    refine ⟨?_, hcard ▸ Set.encard_coe_eq_coe_finsetCard S ▸ hS.vertexCoverNum_le⟩
+    rw [← x.graph.card_vertexSubtype, ← hcard]
+    exact Finset.card_le_univ S
+  · rintro ⟨hk, hτ⟩
+    have hcard : (x.k : ℕ∞) ≤ ENat.card {v // v ∈ x.graph.vertices} := by
+      rw [ENat.card_eq_coe_fintype_card, x.graph.card_vertexSubtype]
+      exact_mod_cast hk
+    obtain ⟨s, hs, hcov⟩ := SimpleGraph.exists_of_le_vertexCoverNum x.k hτ hcard
+    refine ⟨s.toFinset, by simpa using hcov, ?_⟩
+    have hs' : (s.toFinset.card : ℕ∞) = x.k := by
+      rw [← Set.encard_coe_eq_coe_finsetCard, Set.coe_toFinset, hs]
+    exact_mod_cast hs'
 
 end Cslib.Complexity

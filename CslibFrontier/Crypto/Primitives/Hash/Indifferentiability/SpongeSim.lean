@@ -13,7 +13,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.UntilBad.Quadratic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -185,9 +185,9 @@ private theorem spongeCompleteOn_cons_mem_pull {M R : Type} [DecidableEq M] [Fin
       by_cases hams : a ∈ ms
       · simp only [hams, ha_mem.mpr hams, ↓reduceIte]
         exact ih hmms
-      · simp only [hams, mt ha_mem.mp hams, ↓reduceIte, ih hmms, pmf_norm]
-        pmf_swap with cache da dm
-        exact congrArg PMF.pure (Function.update_comm ham _ _ cache).symm
+      · simp only [rhl_inline, ha_mem, hams, ↓reduceIte, ih hmms, Function.update_comm ham]
+        rhl_swap left d before x
+        rfl
 
 /-- Unified completion identity: answering `m` against a completed partial cache always factors as
 completing all other keys and sampling `m`'s digest from `spongeFillMsg c m`. -/
@@ -198,25 +198,15 @@ private theorem spongeCompleteCache_answer {M R : Type} [DecidableEq M] [Fintype
       (spongeCompleteOn c ((c.map (·.1.1)).filter (· ≠ m))).bind fun cache =>
         (spongeFillMsg c m).map fun d => (d, Function.update cache m (some d)) := by
   by_cases hm : m ∈ c.map (·.1.1)
-  · conv_lhs =>
-      arg 1
-      unfold spongeCompleteCache
-      dsimp only [Function.comp_def]
-      rw [spongeCompleteOn_cons_mem_pull c m _ hm]
-    simp only [pmf_norm]
-    congr 1
-    funext cache
-    simp_rw [RandomOracle.answer_of_some _ _ m _ (Function.update_self m _ cache)]
-    rfl
+  · simp only [spongeCompleteCache, rhl_inline, spongeCompleteOn_cons_mem_pull c m _ hm,
+      RandomOracle.answer_of_some _ _ m _ (Function.update_self m _ _), PMF.map]
   · have hfilt : (c.map (·.1.1)).filter (· ≠ m) = c.map (·.1.1) :=
       List.filter_eq_self.mpr fun x hx => decide_eq_true fun heq => hm (heq ▸ hx)
     have hnone : ∀ i, c.lookup (m, i) = none := fun i => by
       cases hl : c.lookup (m, i) with
       | none => rfl
       | some v => exact absurd (List.mem_map.mpr ⟨_, List.mem_of_lookup_eq_some hl, rfl⟩) hm
-    rw [hfilt]
-    unfold spongeCompleteCache
-    dsimp only [Function.comp_def]
+    simp only [hfilt, spongeCompleteCache, rhl_inline]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun cache hcache => ?_
     rw [RandomOracle.answer_of_none _ _ m (spongeCompleteOn_support_none c _ hcache hm),
       spongeFillMsg_eq_uniform hnone]
@@ -252,20 +242,18 @@ private theorem spongeCompleteCache_step_P_miss {M R : Type} [DecidableEq M] [Fi
   have hpull (r : R) : spongeCompleteCache (((m, j), r) :: c) =
       (spongeCompleteOn c ((c.map (·.1.1)).filter (· ≠ m))).bind fun cache =>
         (spongeFillMsg (((m, j), r) :: c) m).map fun d => Function.update cache m (some d) := by
-    unfold spongeCompleteCache
-    dsimp only [Function.comp_def]
+    simp only [spongeCompleteCache, rhl_inline]
     rw [List.map_cons, spongeCompleteOn_cons_mem_pull _ m _ List.mem_cons_self]
     simp only [List.filter_cons, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true,
       ↓reduceIte]
     congr 1
     exact spongeCompleteOn_congr fun m' hm' i => List.lookup_cons_of_ne fun h =>
-      (by simpa using (List.mem_filter.mp hm').2 : m' ≠ m) (Prod.mk.inj h).1
+      (of_decide_eq_true (List.mem_filter.mp hm').2) (Prod.mk.inj h).1
   rw [← PMF.map_bind, spongeCompleteCache_answer]
-  simp_rw [hpull, pmf_norm]
-  rw [PMF.bind_comm]
-  congr 1
-  funext cache
-  simpa only [pmf_norm] using congrArg
+  simp only [rhl_inline, hpull]
+  rhl_swap left a to_front
+  refine congrArg _ (funext fun cache => ?_)
+  simpa only [rhl_inline] using congrArg
     (PMF.map fun p : R × (Fin (k + 1) → R) => (p.1, Function.update cache m (some p.2)))
     (spongeFillMsg_bind_cons c m j hc)
 
@@ -278,12 +266,7 @@ private theorem spongeCompleteCache_step_P_hit {M R : Type} [DecidableEq M] [Fin
           fun (d, cache') => (d j, cache') := by
   have hm : m ∈ c.map (·.1.1) := List.mem_map.mpr ⟨_, List.mem_of_lookup_eq_some hc, rfl⟩
   rw [← PMF.map_bind, spongeCompleteCache_answer]
-  conv_lhs =>
-    arg 2
-    unfold spongeCompleteCache
-    dsimp only [Function.comp_def]
-    rw [spongeCompleteOn_cons_mem_pull c m _ hm]
-  simp only [pmf_norm]
+  simp only [spongeCompleteCache, rhl_inline, spongeCompleteOn_cons_mem_pull c m _ hm]
   congr 1
   funext cache
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
@@ -363,7 +346,9 @@ private theorem spongeCompleteCache_step_H {M R : Type} [DecidableEq M] [Fintype
       | cons j₀ js ih =>
         intro acc
         rw [List.foldl_cons, ih]
-        cases acc.lookup (m, j₀) <;> simp
+        cases acc.lookup (m, j₀) <;>
+          simp only [List.map_cons, List.filter_cons, ne_eq, not_true_eq_false, decide_false,
+            Bool.false_eq_true, ↓reduceIte]
     exact hfold (List.finRange (k + 1)) c
   rw [Probability.PMF.bind_congr_on_support _ _ _ fun d hd => by
     have hagree : ∀ j r, c.lookup (m, j) = some r → d j = r := fun j r hl => by
@@ -372,16 +357,14 @@ private theorem spongeCompleteCache_step_H {M R : Type} [DecidableEq M] [Fintype
     have hcc : spongeCompleteCache (spongeInsertMissing m d c) =
         (spongeCompleteOn c ((c.map (·.1.1)).filter (· ≠ m))).map
           fun cache => Function.update cache m (some d) := by
-      unfold spongeCompleteCache
-      dsimp only [Function.comp_def] at hmem ⊢
+      simp only [spongeCompleteCache, rhl_inline] at hmem ⊢
       rw [spongeCompleteOn_cons_mem_pull _ m _ hmem, spongeFillMsg_eq_pure hall, hfilt_ne,
         spongeCompleteOn_congr (c₂ := c) fun m' hm' j =>
-          hother m' j (by simpa using (List.mem_filter.mp hm').2)]
-      simp only [PMF.map, pmf_norm]
+          hother m' j (of_decide_eq_true (List.mem_filter.mp hm').2)]
+      simp only [PMF.map, rhl_inline]
     rw [hcc, PMF.map_comp]]
-  rw [spongeCompleteCache_answer]
-  simp only [PMF.map, pmf_norm]
-  exact PMF.bind_comm _ _ _
+  simp only [spongeCompleteCache_answer, PMF.map, rhl_inline]
+  rhl_swap right x to_front
 
 /-! ### Association-list helpers, partial sponge walks, and touched capacities -/
 
@@ -693,12 +676,9 @@ private theorem spongePhase1_sim_sampleRC {M R C : Type} [DecidableEq M]
       (spongeRelate padInv st).bind
         (indiffIdealHandler (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv)
           (.inr (.inr p))) := by
-  rw [hlhs, show (spongeRelate padInv st).bind _ = _ from PMF.bind_map _ _ _]
-  dsimp only [Function.comp_def]
-  simp_rw [hrhs, run_interpret_bind, ProbOracleComp.run_interpret_sample, run_interpret_pure,
-    ProbComp.eval_uniform]
-  simp only [spongeRelate, pmf_norm, Function.comp_def]
-  pmf_swap
+  simp only [rhl_inline, PMF.map, hlhs, spongeRelate, hrhs, run_interpret_bind,
+    ProbOracleComp.run_interpret_sample, run_interpret_pure, ProbComp.eval_uniform,
+    PMF.bind_comm (spongeCompleteCache _)]
 
 private theorem spongePhase1_sim_fwd {M R C : Type} [DecidableEq M]
     [AddGroup R] [Fintype R] [Nonempty R] [DecidableEq R]
@@ -710,10 +690,8 @@ private theorem spongePhase1_sim_fwd {M R C : Type} [DecidableEq M]
           (.inr (.inr (.forward x)))) := by
   cases hl : st.table.lookup x with
   | some y =>
-    rw [show (spongeRelate padInv st).bind _ = _ from PMF.bind_map _ _ _]
-    simp only [spongeCoupledFwdStep, spongeRelate, indiffIdealHandler, sumHandler, simSpongeRP,
-      simSpongeForward, spongeToSimState, hl, run_interpret_pure, pmf_norm]
-    rfl
+    simp only [rhl_inline, PMF.map, spongeCoupledFwdStep, spongeRelate, indiffIdealHandler,
+      sumHandler, simSpongeRP, simSpongeForward, spongeToSimState, hl, run_interpret_pure]
   | none =>
     cases hct : st.capTree x.2 with
     | none =>
@@ -739,8 +717,7 @@ private theorem spongePhase1_sim_fwd {M R C : Type} [DecidableEq M]
               simSpongeForward, spongeToROState, spongeToSimState, hl, hct, hdec, blks]
             rfl
       | some mj =>
-        rw [show (spongeRelate padInv st).bind _ = _ from PMF.bind_map _ _ _]
-        dsimp only [Function.comp_def]
+        simp only [rhl_inline, spongeRelate]
         have hstep (f : RandomOracle.Cache (fun _ : M => Fin (k + 1) → R)) :
             indiffIdealHandler (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv)
                 (.inr (.inr (.forward x)))
@@ -750,29 +727,24 @@ private theorem spongePhase1_sim_fwd {M R C : Type} [DecidableEq M]
                   ((p.1, yc), (spongeToROState p.2, spongeToSimState padInv
                     ⟨(x, (p.1, yc)) :: st.table,
                       spongeUpdateCapTree st.capTree (p.1, yc) blks⟩)) := by
-          unfold indiffIdealHandler
-          dsimp only [sumHandler, simSpongeRP, spongeToSimState]
-          unfold simSpongeForward
-          simp only [hl, hct, hdec, blks]
-          rw [run_interpret_bind, ProbOracleComp.query, run_interpret_query,
-            PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map]
-          congr 1
-          funext ⟨d, f'⟩
-          rw [run_interpret_bind, ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]
-          simp only [run_interpret_pure, pmf_norm, Function.comp_def]
+          simp only [rhl_inline, indiffIdealHandler, sumHandler, simSpongeRP, spongeToSimState,
+            simSpongeForward, hl, hct, hdec, blks, run_interpret_bind, ProbOracleComp.query,
+            run_interpret_query, ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform,
+            run_interpret_pure]
           rfl
         simp_rw [hstep, ← PMF.bind_bind]
-        unfold spongeCoupledFwdStep spongeRelate
-        simp only [hl, hct, hdec, blks]
+        simp only [spongeCoupledFwdStep, hl, hct, hdec, blks]
         cases hc : st.cacheF.lookup (mj.1, mj.2) with
         | some yr =>
           rw [← spongeCompleteCache_step_P_hit st.cacheF mj.1 mj.2 yr hc]
-          simp only [spongeStepFwdOnTree, pmf_norm]
-          pmf_swap
+          simp only [rhl_inline, spongeStepFwdOnTree]
+          rhl_swap right yc to_front
+          rfl
         | none =>
           rw [← spongeCompleteCache_step_P_miss st.cacheF mj.1 mj.2 hc]
-          simp only [spongeStepFwdDecodeMiss, pmf_norm]
-          pmf_swap
+          simp only [rhl_inline, spongeStepFwdDecodeMiss]
+          rhl_swap right yc before x
+          rfl
 
 private theorem spongePhase1_sim_inv {M R C : Type} [DecidableEq M]
     [AddGroup R] [Fintype R] [Nonempty R] [DecidableEq R]
@@ -785,10 +757,8 @@ private theorem spongePhase1_sim_inv {M R C : Type} [DecidableEq M]
           (.inr (.inr (.inverse y)))) := by
   cases hi : invLookup st.table y with
   | some x =>
-    rw [show (spongeRelate padInv st).bind _ = _ from PMF.bind_map _ _ _]
-    simp only [spongePhase1Handler, spongeRelate, indiffIdealHandler, sumHandler, simSpongeRP,
-      spongeToSimState, hi, run_interpret_pure, pmf_norm]
-    rfl
+    simp only [rhl_inline, PMF.map, spongePhase1Handler, spongeRelate, indiffIdealHandler,
+      sumHandler, simSpongeRP, spongeToSimState, hi, run_interpret_pure]
   | none =>
     exact spongePhase1_sim_sampleRC padInv (.inverse y) st _
       (fun a b => ((a, b), y) :: st.table) (fun _ _ => st.capTree)
@@ -813,21 +783,18 @@ theorem spongeCoupledRun_map_fst {M R C : Type} [DecidableEq M]
   have hsim := run_interpret_simulation_fst (spongePhase1Handler k padInv)
     (indiffIdealHandler (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv))
     (spongeRelate padInv) (fun q st => ?_) D spongeCoupledInit
-  · have hinit : spongeRelate (M := M) (R := R) (C := C) (k := k) padInv spongeCoupledInit =
-        PMF.pure (spongeToROState fun _ => none, (simSpongeRP k padInv).init) := by
-      rw [spongeRelate, spongeCoupledInit, spongeCompleteCache, List.map_nil, spongeCompleteOn,
-        PMF.pure_map]
-      rfl
-    simpa only [indiffLazyUniformRO, spongeToROState, hinit, pmf_norm] using hsim
+  · simpa only [indiffLazyUniformRO, spongeToROState, spongeToSimState, simSpongeRP, spongeRelate,
+      spongeCoupledInit, spongeCompleteCache, List.map_nil, spongeCompleteOn, rhl_inline] using
+      hsim
   · rcases q with n | (m | (x | y))
-    · simp only [spongePhase1Handler, spongeRelate, indiffIdealHandler, StateT.lift, sumHandler,
-        PMF.map, pmf_norm]
-      exact PMF.bind_comm _ _ _
+    · simp only [rhl_inline, PMF.map, spongePhase1Handler, spongeRelate, indiffIdealHandler,
+        StateT.lift, sumHandler]
+      rhl_swap left x to_front
     · have h := congrArg (PMF.map fun (d, f) =>
           (d, (spongeToROState f, spongeToSimState (k := k) padInv ⟨st.table, st.capTree⟩)))
         (spongeCompleteCache_step_H st.cacheF m)
       simpa only [spongePhase1Handler, spongeStepH, spongeRelate, indiffIdealHandler,
-        indiffLazyUniformRO, sumHandler, spongeToROState, pmf_norm] using h
+        indiffLazyUniformRO, sumHandler, spongeToROState, rhl_inline] using h
     · exact spongePhase1_sim_fwd k padInv x st
     · exact spongePhase1_sim_inv k padInv y st
 
@@ -944,8 +911,7 @@ private theorem spongePhase2All_eq_foldlM {M R C : Type} [DecidableEq M]
   induction ms generalizing st with
   | nil => rfl
   | cons m ms ih =>
-    simp only [spongePhase2All, List.foldlM_cons, StateT.run_bind, StateT.run_map, pmf_norm]
-    exact congrArg (PMF.bind _) (funext fun p => ih p.2)
+    simp only [spongePhase2All, List.foldlM_cons, rhl_inline, ih]
 
 private theorem spongePhase2All_bad_le {M R C : Type} [DecidableEq M]
     [AddGroup R] [Fintype R] [Nonempty R] [DecidableEq R]

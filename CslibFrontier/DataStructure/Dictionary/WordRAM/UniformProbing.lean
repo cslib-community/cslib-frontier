@@ -13,10 +13,10 @@ public import CslibFrontier.DataStructure.Dictionary.UniformProbing
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+import CslibFrontier.DataStructure.WordRAM.Randomized.FixedSeed
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.SuppCases
@@ -1395,15 +1395,6 @@ private theorem probeCount_le_maxOrderedTable {U n_max : ℕ}
   rw [hspec.2]
   exact Finset.le_max' _ _ (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), T, hrep, rfl⟩)
 
-/-- Parametric affine expectation bound `E[13 * f + (hashEvalSteps c_exp + 8)] ≤ 13 * B + ...`. -/
-private theorem expect_probeLinear_le {α : Type*} {c_exp : ℕ} (μ : PMF α)
-    (f : α → ℕ) (B : ℝ≥0∞) (hB : (∑' a, μ a * (f a : ℝ≥0∞)) ≤ B) :
-    (∑' a, μ a * ((13 * f a + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞)) ≤
-      13 * B + (hashEvalSteps c_exp + 8 : ℝ≥0∞) := by
-  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, add_assoc]
-  rw [Cslib.Probability.PMF.tsum_mul_affine]
-  gcongr
-
 private theorem tsum_probeCount_le {α : Type*} {c_exp U n_max : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp)
     {s : Dictionary.State U} (u : Fin U)
@@ -1423,25 +1414,21 @@ private theorem tsum_probeCount_le {α : Type*} {c_exp U n_max : ℕ}
   have hrep_max : ∀ θ : Seed c_exp n_max,
       DoubleHashing.OrderedTableRep (probePerm θ) s (T_max θ) :=
     fun θ => orderedTableRep_maxOrderedTable (probePerm θ) s hdom u
-  calc (∑' p, ν p * (T_probe p : ℝ≥0∞))
-      ≤ ∑' p, ν p * (probeCount (T_max p.1) u (probePerm p.1 u) : ℝ≥0∞) := by
-        refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
-        obtain ⟨_, T, hrep_T, hle⟩ := hT p hp
-        exact Nat.cast_le.mpr (hle.trans (probeCount_le_maxOrderedTable _ hdom u hrep_T))
-    _ = ∑' θ, (ν.map Prod.fst) θ * (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞) :=
-        (Cslib.Probability.PMF.tsum_map_mul ν Prod.fst
-          (fun θ => (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞))).symm
-    _ ≤ ∑' θ, seedLaw c_exp n_max θ * (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞) :=
-        tsum_le_tsum fun θ => mul_le_mul_of_nonneg_right (hseed θ) zero_le
-    _ ≤ (probeBound c_exp n_max : ℝ≥0∞) := by
-        dsimp only [probeBound]; split_ifs with hge
-        · exact_mod_cast DoubleHashing.expect_probeCount_oddStride_doubleTab_le
-            hge hU (thirtyTwo_mul_max_le_numBuckets n_max) hrep_max hdom u
-        · have h3 : (3 : ℝ≥0∞) ≤ doubleTabThreshold c_exp := by
-            have := four_le_doubleTabThreshold c_exp; exact_mod_cast (by omega : 3 ≤ _)
-          rw [← max_eq_left h3]
-          exact DoubleHashing.expect_probeCount_oddStride_unconditional_le
-            hU (thirtyTwo_mul_max_le_numBuckets n_max) hrep_max hdom u
+  refine (Cslib.DataStructure.SeedCoupled.tsum_le_of_seed_bound hseed
+    (fun θ => (probeCount (T_max θ) u (probePerm θ u) : ℝ≥0∞)) ?_).trans ?_
+  · intro p hp
+    obtain ⟨_, T, hrep_T, hle⟩ := hT p hp
+    exact Nat.cast_le.mpr (hle.trans (probeCount_le_maxOrderedTable _ hdom u hrep_T))
+  · dsimp only [probeBound]
+    split_ifs with hge
+    · exact_mod_cast DoubleHashing.expect_probeCount_oddStride_doubleTab_le
+        hge hU (thirtyTwo_mul_max_le_numBuckets n_max) hrep_max hdom u
+    · have h3 : (3 : ℝ≥0∞) ≤ doubleTabThreshold c_exp := by
+        have := four_le_doubleTabThreshold c_exp
+        exact_mod_cast (by omega : 3 ≤ _)
+      rw [← max_eq_left h3]
+      exact DoubleHashing.expect_probeCount_oddStride_unconditional_le
+        hU (thirtyTwo_mul_max_le_numBuckets n_max) hrep_max hdom u
 
 theorem step_exec_spec {w base c_exp U V n_max : ℕ}
     (hS : Fits w (base + space c_exp n_max))
@@ -1464,36 +1451,20 @@ theorem step_exec_spec {w base c_exp U V n_max : ℕ}
       (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤ 1 * seedLaw c_exp n_max θ') ∧
       (∑' p, ν p * (T_step p + ∑' q, μ_step p q * ((0 : ℕ) : ℝ≥0∞))) ≤
         (charge c_exp n_max : ℝ≥0∞) + ∑' p, ν p * ((0 : ℕ) : ℝ≥0∞) := by
-  classical
-  let T_probe (p : Seed c_exp n_max × Data 16) : ℕ :=
-    if p ∈ ν.support then
-      probeCount (extractSlots base c_exp U n_max p.2.mem) (opKey o) (probePerm p.1 (opKey o))
-    else 0
-  let yOf (p : Seed c_exp n_max × Data 16) : Data 16 :=
-    if hp : p ∈ ν.support then
-      Classical.choose (opCode_execWithin hS hV (hsupp p hp).1 o hv (hU_fit (opKey o))
-        (hsupp p hp).2.1 (hsupp p hp).2.2.1 (hsupp p hp).2.2.2)
-    else p.2
-  refine ⟨fun p => PMF.pure (p.1, yOf p),
-    fun p => ((13 * T_probe p + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞), ?_, ?_, ?_⟩
+  let probes (p : Seed c_exp n_max × Data 16) :=
+    probeCount (extractSlots base c_exp U n_max p.2.mem) (opKey o) (probePerm p.1 (opKey o))
+  refine Randomized.StateTransitionImpl.step_exec_of_fixedSeed hseed probes
+    13 (hashEvalSteps c_exp + 8) (probeBound c_exp n_max) ?_ ?_ ?_
+  · exact tsum_probeCount_le (s := s) hU (opKey o) ν
+      (fun θ => (hseed θ).trans_eq (one_mul _)) probes fun p hp =>
+      ⟨(hsupp p hp).1.dom_le, _, (hsupp p hp).1.table_rep, le_rfl⟩
+  · simp [charge, Nat.add_assoc]
   · intro p hp
-    obtain ⟨e, hrep_y, hout, hmod⟩ := Classical.choose_spec
-      (opCode_execWithin hS hV (hsupp p hp).1 o hv (hU_fit (opKey o))
-        (hsupp p hp).2.1 (hsupp p hp).2.2.1 (hsupp p hp).2.2.2)
-    have hy : yOf p = _ := dite_eq_left hp
-    refine ⟨?_, fun q hq => ?_⟩
-    · simpa only [PMF.pure_map, hy, T_probe, hp, ↓reduceIte, opPathSteps] using
-        ExecCodeDist.of_execWithin e
-    · obtain rfl : q = (p.1, yOf p) := by simpa using hq
-      exact ⟨decodeOp_eq_step o _ (by rwa [hy]), hy ▸ hrep_y, hy ▸ hmod⟩
-  · exact fun θ' => by simpa [PMF.map_bind] using hseed θ'
-  · simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero]
-    have hprobe := tsum_probeCount_le (s := s) hU (opKey o) ν
-      (fun θ => by simpa only [one_mul] using hseed θ) T_probe
-      fun p hp => ⟨(hsupp p hp).1.dom_le, _, (hsupp p hp).1.table_rep,
-        by simp only [T_probe, hp, ↓reduceIte, le_rfl]⟩
-    refine (expect_probeLinear_le ν T_probe _ hprobe).trans_eq ?_
-    dsimp only [charge]; push_cast; ring
+    obtain ⟨hr, hop, hu, hv'⟩ := hsupp p hp
+    obtain ⟨y, he, hrep, hout, hmod⟩ := opCode_execWithin hS hV hr o hv (hU_fit (opKey o))
+      hop hu hv'
+    exact ⟨y, _, he, ⟨decodeOp_eq_step o _ hout, hrep, hmod⟩,
+      by simp [opPathSteps, probes, Nat.add_assoc]⟩
 
 /-- **Composable randomized Word-RAM `StateTransitionImpl` certificate over `Basis.exact`** for the
 open-addressed odd-stride double-hashing dictionary realizing `Dictionary.spec U V n_max` with
@@ -1597,8 +1568,8 @@ theorem seq_expected_amortized {w base c_exp U V n_max : ℕ}
 when the probe permutation `π` is drawn uniformly from `Equiv.Perm (Fin (numBuckets n_max))` on a
 table `T` with at most `n_max` other occupied slots (`(otherOccupiedSlots T u).card ≤ n_max`), the
 expected Word-RAM step count `13 * probeCount T u π + hashEvalSteps c_exp + 8` is at most
-`hashEvalSteps c_exp + 34` (combining `expect_probeLinear_le` with `B = 2` from
-`UniformProbing.expect_unsuccessfulProbes_le_two`). -/
+`hashEvalSteps c_exp + 34` by the two-probe estimate in
+`UniformProbing.expect_unsuccessfulProbes_le_two`. -/
 theorem expect_idealProbeSteps_le {c_exp U n_max : ℕ}
     (T : Fin (numBuckets n_max) → Option (Fin U × ℕ)) (u : Fin U)
     (hcard : (UniformProbing.otherOccupiedSlots T u).card ≤ n_max) :
@@ -1607,8 +1578,12 @@ theorem expect_idealProbeSteps_le {c_exp U n_max : ℕ}
         ((13 * UniformProbing.probeCount T u π + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞)) ≤
       (hashEvalSteps c_exp + 34 : ℝ≥0∞) := by
   have h4 := four_mul_le_numBuckets n_max
-  exact (expect_probeLinear_le (PMF.uniformOfFintype _) (fun π => probeCount T u π) 2
-    (UniformProbing.expect_unsuccessfulProbes_le_two (numBuckets_pos n_max) (by omega))).trans_eq
-    (by ring)
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, add_assoc]
+  rw [Cslib.Probability.PMF.tsum_mul_affine]
+  calc
+    _ ≤ 13 * 2 + (hashEvalSteps c_exp + 8 : ℝ≥0∞) := by
+      gcongr
+      exact UniformProbing.expect_unsuccessfulProbes_le_two (numBuckets_pos n_max) (by omega)
+    _ = _ := by ring
 
 end Cslib.DataStructure.Dictionary.WordRAM.UniformProbing

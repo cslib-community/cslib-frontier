@@ -52,8 +52,10 @@ register_result "bounded-depth-frege-count-two" where
     separation on Count₂"
   topic := "proof complexity"
   sources := [
-    { paper := Ajtai1990, theorem := unverified, locator := unverified },
-    { paper := BeameEtAl1996, theorem := unverified, locator := unverified }
+    { paper := BeameEtAl1996, theorem := "Definition 1.1, Definition 3.2, Lemma 3.3, Theorem 3.5 \
+        (with R = empty), Definition 3.6, Lemma 3.7, and Lemma 3.8 (q = 2)",
+      locator := "PLMS s3-73(1) 1996 author preprint nsatz.ps, Section 1 p. 7 and Section 3 pp. \
+        13-16" }
   ]
   theorems := [
     Cslib.Logic.PL.CountTwo.exists_extension_canonTree_height_lt,
@@ -62,14 +64,22 @@ register_result "bounded-depth-frege-count-two" where
     Cslib.Logic.PL.Frege.exists_isProof_symbolSize_countTwo,
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_countTwo
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BeameEtAl1996 \
+    (author preprint nsatz.ps for PLMS 1996, SHA-256 757e2434, Section 1 Def. 1.1 p. 7 and Section \
+    3 Def. 3.2, Lem. 3.3, Thm 3.5, Def. 3.6, Lemmas 3.7-3.8 pp. 13-16). Opened CNF.countTwo, \
+    DMFrege.IsProof, Frege.IsProof, Formula.altDepth, PartialMatching, and all 5 theorems; all 6 \
+    checks pass. Paywalled source Ajtai1990 was not inspected; the polynomial ordinary Frege upper \
+    bound and separation combine the verified lower bound with the library's masked-XOR \
+    construction. Uninspected historical credit (Ajtai1990) kept out of sources."
   scope := "Odd-set mod-2 counting principle Count₂(2n + 1) (CNF.countTwo): proves the \
     graph-matching switching lemma (exists_extension_canonTree_height_lt), stretched-exponential \
     lower bounds 2^(⌊n^(1 / (2 * 4^d))⌋ / 256) on both unbounded-fan-in DMFrege and \
     bounded-alternation-depth Hilbert Frege proof size (Formula.altDepth ≤ d), polynomial-size \
     ordinary Frege refutations via balanced masked XOR trees, and that no \
-    polynomially bounded function translates them into depth-d ones. Paywalled/print-only \
-    sources remain unverified."
+    polynomially bounded function translates them into depth-d ones. Historical credit Ajtai1990 \
+    remains paywalled/uninspected (kept out of sources)."
 
 register_result "bounded-depth-frege-grid-tseitin" where
   title := "Ben-Sasson stretched-exponential AC⁰-Frege lower bounds and superpolynomial Frege \
@@ -91,6 +101,10 @@ register_result "bounded-depth-frege-grid-tseitin" where
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin
   ]
   review := .recorded
+  reviewNote := "AI primary-source check blocked (source unavailable; not yet verified): Lean \
+    statements and definitions in BoundedDepthTseitin.lean and Grid.lean have no visible internal \
+    defects, but primary sources BenSasson2002 (Springer paywalled; ECCC TR01-017 anti-bot gated) \
+    and Tseitin1983 (Springer paywalled) could not be retrieved for direct verification."
   scope := "Bounded-width Tseitin CNFs on the odd (2n + 1) × (2n + 1) 2D grid (4-CNF, \
     gridTseitinCNF) and its degree-3 vertex-split grid (3-CNF, grid3TseitinCNF): depth-1 \
     diagonal L-routing reduction from Count₂(2n + 1) yields stretched-exponential lower bounds \
@@ -141,8 +155,8 @@ register_result "res-lin-tseitin-and-separations" where
     AC⁰-Frege symbols on the 3-CNF grid family."
 
 register_result "res-lin-subset-sum-bit-size" where
-  title := "Exponential DAG Res(lin_ℚ) coefficient cost lower bound for Binary Value \
-    Principle and CP ≰ Res(lin_ℚ)"
+  title := "Exponential DAG Res(lin_ℚ) coefficient cost lower bound and CP non-simulation on \
+    non-CNF Binary Value Principle BVP_0(n)"
   topic := "proof complexity"
   original := true
   sources := []
@@ -157,17 +171,27 @@ register_result "res-lin-subset-sum-bit-size" where
     two_pow_le_bitSize_sq_bvp, refutableInBitSize_bvp, and \
     not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp. Confirmed faithful \
     binary-coefficient Cook–Reckhow bit-size lower bound and separation, with honest distinction \
-    from Part–Tzameret ITCS 2020 Thm. 21 clause-count lower bound."
+    from Part–Tzameret ITCS 2020 Thm. 21 clause-count lower bound. \
+    Updated 2026-12-24 (agent review, not human review): narrowed scope to the non-CNF single \
+    linear equation BVP_0(n) (not a CNF/UNSAT separation) and corrected the Part–Tzameret \
+    comparison (ITCS 2020 Thm. 21 p. 19:22 / arXiv:1806.09383v2 Thm. 23 p. 23 prove a 2^{Ω(n)} \
+    proof-size lower bound counting variable occurrences and coefficient sizes, while the \
+    explicit 2^{(1 - ½ log₂ 3) n} counts disjuncts of the translated auxiliary tautological \
+    clause)."
   scope := "Library-original coefficient magnitude cost (proofBitSize) lower bound \
-    for full contraction-enabled DAG-like Res(lin_ℚ) refuting BVP_0(n): \
-    1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * (proofBitSize ls)^2 for all n ≥ 2 via \
-    an elementary mod-p Cramer-pivot / Hadamard bit-length argument (using weights \
-    2^0, …, 2^{n-1}), paired with an O(n^3) coefficient cost Cutting Planes refutation yielding \
-    CP ≰ Res(lin_ℚ) in coefficient cost. Does not formalize Part–Tzameret (ITCS 2020 Thm. 21; \
-    arXiv:1806.09383 Theorem 23 p. 23), which proves a separate clause-count lower \
-    bound 2^((1 - 0.5 log₂ 3) n) independent of coefficient magnitudes on \
-    1 + 2 x_1 + … + 2^n x_n = 0 via Lemma 19 (|I(g)| · |K(g)| ≤ 3^n) and fat-clause translation \
-    (Theorem 18); that clause-count lower bound remains open."
+    for full contraction-enabled DAG-like Res(lin_ℚ) refuting the non-CNF single linear \
+    equation BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * \
+    (proofBitSize ls)^2 for all n ≥ 2 via an elementary mod-p Cramer-pivot / Hadamard \
+    bit-length argument (using weights 2^0, …, 2^{n-1}), paired with an O(n^3) coefficient \
+    cost Cutting Planes refutation of bvpIneqs n (matching bvpEq n over ℚ via \
+    bvpIneqs_iff_bvpEq) yielding non-simulation of Cutting Planes by Res(lin_ℚ) in coefficient \
+    cost on this non-CNF binary Subset-Sum family. This does not establish a CNF/UNSAT \
+    propositional proof-system separation CP ≰ Res(lin_ℚ), which remains unproved here, nor \
+    does it formalize Part–Tzameret (ITCS 2020 Thm. 21, p. 19:22; arXiv:1806.09383v2 Thm. 23, \
+    p. 23), who prove a 2^{Ω(n)} lower bound on DAG-like Res(lin_ℚ) proof size (counting \
+    variable occurrences and coefficient sizes) for 1 + 2 x_1 + … + 2^n x_n = 0; the explicit \
+    2^{(1 - ½ log₂ 3) n} in their argument counts disjuncts of the translated auxiliary \
+    tautological clause (ITCS Thm. 18 / arXiv v2 Thm. 20, via Lemma 19 |I(g)| · |K(g)| ≤ 3^n)."
 
 register_result "stabbing-planes-tseitin-quasipoly" where
   title := "Stabbing Planes node and depth bounds for Cutting Planes, Resolution and Tseitin"

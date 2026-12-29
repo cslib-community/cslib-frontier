@@ -1,6 +1,12 @@
-# A randomized negation lower bound for HALF-CLIQUE
+# Two negation bounds from the Walsh span predicate
 
-[Check.lean](Check.lean) proves `Cslib.Circuits.Boolean.Signed.halfClique_negations`.
+## A randomized negation lower bound for HALF-CLIQUE
+
+[Check.lean](Check.lean) proves `Cslib.Circuits.Boolean.Signed.halfClique_negations` from the
+Walsh seed. The library proves the same statement with a native seed, perfect matching on hosts of
+degree at most three, in
+[HalfCliqueMatching.lean](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueMatching.lean);
+this comparison is the independent second route.
 Write N = m(m−1)/2 for the number of input bits of an m-vertex undirected simple graph.
 For every fixed natural A there is an additive constant D such that, for every
 sufficiently large m, a randomized circuit with at most N^A gates and q NOT gates
@@ -16,7 +22,39 @@ unrestricted. In the free-constants convention two shared constant gates suffice
 to translate any circuit, and rounding the polynomial exponent up and increasing
 it by one absorbs that cost for large N. This last convention comparison is on paper.
 
-## Reproducing the theorem
+## Cubic versus exponential size at adjacent NOT budgets
+
+[NegationTransfer.lean](NegationTransfer.lean) proves
+`Cslib.Circuits.Boolean.NegationTransfer.walsh_negation_separation`.
+For a fixed positive integer $q$ and every sufficiently large total input
+length $N$, put $m=\lfloor N/5\rfloor$ and $r=\lceil\log_2 m\rceil$.
+The same single-output Boolean function has the following bounds.
+
+| NOT budget | Gate count |
+| --- | --- |
+| Exactly $r+1$ | At most $40100(N+1)^3$ |
+| Exactly $r$ | A circuit exists |
+| At most $r$ | Every circuit has at least $2^{\lfloor N/(20q^{16})\rfloor}$ gates |
+
+Take $h$ to be the Walsh span predicate on $m$ bits and set $b=2^r-1$.
+The function on the first $2b+m$ inputs is
+
+$$F(a,z,x)=h(x)\lor\bigvee_{i=1}^b(a_i\land\neg z_i).$$
+
+The remaining bits are ignored. The seed is monotone. Raising the two bits
+of a control pair successively can make the attached function decrease.
+
+The Walsh layout has at most $m$ rows and $8m+1$ coordinates. The
+[Boolean span circuit](../../CslibFrontier/Computability/Circuit/Boolean/SelectedRows.lean)
+uses a kernel vector with prescribed first coordinate to test whether the
+enabled rows span the target. Encoding each field element in one bit gives a
+bound of $2500(9m+2)^3$ gates. The
+[padded transfer](../../CslibFrontier/Computability/Circuit/Boolean/NegationTransfer/Padding.lean)
+turns this into the upper bound in the table. At the smaller budget it extracts
+a zero-NOT seed test of size at most one plus the circuit size. Applying
+`WalshSeed.exponential` gives the lower bound on the same function.
+
+## Reproducing both theorems
 
 From a built Frontier checkout, run
 
@@ -32,20 +70,23 @@ and compiles the proof in a temporary directory. It does not import external
 compiled objects or change the project's dependencies. The patch adapts Apache-2.0
 sources from [Lifting theorems in communication complexity][lifting-notice].
 See Frontier's [NOTICE](../../NOTICE) for attribution. The external development
-targets Lean 4.29 and may emit deprecation warnings under 4.37. The Frontier
-library and the three comparison clients are checked with warnings treated as
-errors. The final client fails on any axiom outside `propext`, `Classical.choice`
-and `Quot.sound`. The runner also invokes Lean's kernel replay tool on the
-external proof, comparison clients and native transfer modules, relative to their imports.
+targets Lean 4.29 and may emit deprecation warnings under Frontier's toolchain.
+The native targets and all four comparison clients are checked with warnings
+treated as errors. Both applications reject any axiom outside `propext`,
+`Classical.choice` and `Quot.sound`. The runner exports the Walsh proof,
+comparison clients and native transfer modules for kernel replay with
+`leanchecker`.
 
-The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean).
-The unconditional application uses this separate comparison, following the
-[MatrixExponent](../MatrixExponent/README.md) layout. It has no seed hypothesis.
-[Issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505)
-tracks a seed for the ordinary library target. The native code builds on the
-signed decomposition, sampling and threshold constructions in the same checkout.
+The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean)
+and its native instantiation,
+[HalfCliqueMatching.lean](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueMatching.lean),
+which closes [issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505).
+Both unconditional Walsh applications use this separate comparison, following the
+[MatrixExponent](../MatrixExponent/README.md) layout. Since the native theorem has the same full
+name, no module should import both `HalfCliqueMatching` and this comparison's `Check`. The native
+code builds on the signed decomposition, sampling and threshold constructions in the same checkout.
 
-## Proof
+## Proof of the HALF-CLIQUE bound
 
 1. **One sample for all inputs.** Approximate the vector of success probabilities
    by a list of K = 1024(N+1) coin outcomes. Every positive input receives at
@@ -68,7 +109,12 @@ signed decomposition, sampling and threshold constructions in the same checkout.
    One unordered pair of distinct letters per coordinate gives a matching
    by all orientations. Crossing different orientations forces equality in
    some coordinate. Keeping l orientations per matching retains at least
-   a quarter of all possible edges. Certificate parts choose one symbol
+   a quarter of all possible edges. Each position also carries an h-bit
+   colour, and each matching shifts the colours of its left and right
+   endpoints by two masks of its own, so each side of a matching has
+   distinct colours. A clique then pays for at most 2^h ≤ 2l colours on
+   each side rather than for every position, as in [Nunley v1, §13](https://hexagonmath.org/pdf/2612.04373v1).
+   Certificate parts choose one symbol
    each and check pairwise compatibility and required input bits. With
    polynomially many parts (here at most (l+1)^3) and a fixed alphabet the
    construction fits Ω(N/l) copies for each fixed logarithmic block scale.

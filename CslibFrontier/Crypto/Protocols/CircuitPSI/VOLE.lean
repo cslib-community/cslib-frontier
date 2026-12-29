@@ -17,7 +17,7 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.NormNum.Prime -- shake: keep
 
@@ -113,8 +113,9 @@ All three headline bounds are proved by black-box composition of `OPPRF.RindalSc
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIFunctionalityComp_eval`: distributional agreement
   of `circuitPSIFunctionalityComp` with `circuitPSIFunctionality` when
   `ProbComp.eval cseedComp = S.seedDist`.
-* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_correct_closeTo`: pure statistical TV output
-  correctness over `[CommRing F]` within `circuitPSIVoleCorrectBound`.
+* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_correct_closeTo`: pure statistical TV joint
+  outcome correctness (`⟨out₀, out₁, senderView.seed, receiverView.seed⟩` against
+  `circuitPSIFunctionality`) over `[CommRing F]` within `circuitPSIVoleCorrectBound`.
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_sender_nprom_bound`: full joint semi-honest
   corrupt-sender (receiver privacy) NPROM security over `[CommRing F]` within
   `circuitPSIVoleSenderBound` (independent of `qD`).
@@ -301,7 +302,8 @@ fresh lazy uniform random oracle. -/
                  out₀ := out₀
                  out₁ := out₁ }, cache)
 
-/-- Real joint output share distribution `(out₀, out₁)` of composed VOLE Circuit-PSI. -/
+/-- Real joint outcome distribution `⟨out₀, out₁, senderView.seed, receiverView.seed⟩` of composed
+VOLE Circuit-PSI, retaining both parties' observed Cuckoo seeds alongside their output shares. -/
 @[expose] noncomputable def circuitPSIVoleRealOutputs {ID F CSeed SeedBase SeedProg : Type}
     [CommRing F] [Fintype F] [DecidableEq F] {p : CuckooParams}
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
@@ -309,9 +311,10 @@ fresh lazy uniform random oracle. -/
     (baseOkvs : SeededLinearOKVS F F SeedBase p.numBins mBase)
     (progOkvs : SeededLinearOKVS F F SeedProg (nS * p.numHashes) mProg)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID) :
-    PMF ((Fin p.numBins → Bool × (Fin C' → F)) × (Fin p.numBins → Bool × (Fin C' → F))) :=
+    PMF (MPC.TwoPartyOutcome (Fin p.numBins → Bool × (Fin C' → F))
+      (Fin p.numBins → Bool × (Fin C' → F)) CSeed CSeed) :=
   (circuitPSIVoleRealJoint S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn).map
-    fun r => (r.1.out₀, r.1.out₁)
+    fun r => ⟨r.1.out₀, r.1.out₁, r.1.senderView.seed, r.1.receiverView.seed⟩
 
 /-- Real joint `((senderView, (out₀, out₁)), cache)` distribution for a corrupted sender
 (party 0). -/
@@ -760,15 +763,13 @@ theorem circuitPSIVole_eqMux_closeTo_idealOut1_of_opprf {OpOut β : Type}
       exact CloseTo.refl _
   have hclose : CloseTo (μ.map fun s => (⟨s.rTag, s.rPay, getOutR s.opOut⟩ : EqMuxOutSample F p C'))
       idealμ εOpprf := by
-    rw [show idealμ = (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind
-        fun rPay => (PMF.uniformOfFintype _).map fun fresh => ⟨rTag, rPay, ans rTag rPay fresh⟩ by
-      dsimp only [idealμ]
-      pmf_swap]
-    simp only [μ, ans, pmf_norm]
+    simp only [μ, idealμ, ans, rhl_inline]
+    rhl_swap right rTag to_front
+    rhl_swap right rPay after rTag
     peel_binds rTag rPay
     simpa only [uniform_packOpprfBinAns,
       ← packOpprfBinAns_opprfAnsFn S deriveQueryKey seed senderIn recvIn hSLen dummies,
-      PMF.map, Function.comp_def, pmf_norm] using
+      PMF.map, rhl_inline] using
       (hOpprf rTag rPay).bind_left fun outR => PMF.pure (⟨rTag, rPay, outR⟩ : EqMuxOutSample F p C')
   have hideal : idealμ.toOuterMeasure {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay s.outR}
       ≤ (p.numBins : ℝ≥0∞) / Fintype.card F := by
@@ -852,9 +853,11 @@ section RingTheorems
 variable {ID F CSeed SeedBase SeedProg : Type} [DecidableEq ID] [CommRing F] [Fintype F]
   [DecidableEq F] {p : CuckooParams} {nS C' mBase mProg : ℕ}
 
-/-- **Statistical TV output correctness** of composed `(F_VOLE, PROM, F_EQ)`-hybrid Circuit-PSI
-over any finite `[CommRing F]`: the joint output share distribution `(out₀, out₁)` of
-`circuitPSIVoleRealOutputs` is within `circuitPSIVoleCorrectBound` of `circuitPSIFunctionality`. -/
+/-- **Statistical TV joint outcome correctness** of composed `(F_VOLE, PROM, F_EQ)`-hybrid
+Circuit-PSI over any finite `[CommRing F]`: the joint outcome distribution
+`⟨out₀, out₁, senderView.seed, receiverView.seed⟩` of `circuitPSIVoleRealOutputs` is within
+`circuitPSIVoleCorrectBound` of `circuitPSIFunctionality`, aligning reconstructed bin shares with
+both parties' observed Cuckoo seed. -/
 theorem circuitPSIVole_correct_closeTo
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (baseOkvs : SeededLinearOKVS F F SeedBase p.numBins mBase)
@@ -867,7 +870,7 @@ theorem circuitPSIVole_correct_closeTo
         (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn})} ≤ keyCollErr) :
     CloseTo
       (circuitPSIVoleRealOutputs S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn)
-      ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁))
+      (circuitPSIFunctionality (Fin C' → F) S senderIn recvIn)
       (circuitPSIVoleCorrectBound F S keyCollErr nS C' baseOkvs progOkvs) := by
   let outStep (f : CSeed → (Fin p.numBins → F) → (Fin p.numBins → Fin C' → F) →
       OPPRF.RsOpprfExec F SeedBase SeedProg (C' + 1) p.numBins mBase mProg →
@@ -879,7 +882,7 @@ theorem circuitPSIVole_correct_closeTo
           (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
           (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)).bind fun r =>
             (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
-              PMF.pure (out₀, f seed rTag rPay r.1 out₀)
+              PMF.pure (MPC.TwoPartyOutcome.mk out₀ (f seed rTag rPay r.1 out₀) seed seed)
   have hreal : circuitPSIVoleRealOutputs S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn =
       S.seedDist.bind fun seed => (PMF.uniformOfFintype (Fin p.numBins → F)).bind
         (outStep (fun _ rTag rPay ex out₀ => eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns ex.outR)
@@ -888,7 +891,7 @@ theorem circuitPSIVole_correct_closeTo
       pmf_norm]
     rfl
   have hideal :
-      ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁)) =
+      circuitPSIFunctionality (Fin C' → F) S senderIn recvIn =
       S.seedDist.bind fun seed => (PMF.uniformOfFintype (Fin p.numBins → F)).bind
         (outStep (fun seed _ _ _ out₀ => idealOut1Fn S seed senderIn recvIn out₀) seed) := by
     simp only [outStep, circuitPSIFunctionality, PMF.bind_const, pmf_norm]
@@ -898,7 +901,7 @@ theorem circuitPSIVole_correct_closeTo
     _ _ fun seed table hPlace hInj dummies hDum hrBinInj =>
     realJoint_eqMux_closeTo_idealOut1 S deriveQueryKey baseOkvs progOkvs senderIn recvIn hValid
       seed table hPlace hInj dummies hDum hrBinInj
-      fun _ _ _ out₀ out₁ => PMF.pure (out₀, out₁)).mono
+      fun _ _ _ out₀ out₁ => PMF.pure (MPC.TwoPartyOutcome.mk out₀ out₁ seed seed)).mono
     (le_of_eq (by
       simp only [circuitPSIVoleCorrectBound, circuitPSIHybridBound, hValid.2.1]; ac_rfl))
 
@@ -1023,58 +1026,48 @@ theorem circuitPSIVole_sender_nprom_bound
   let rG := senderRealGame S deriveQueryKey baseOkvs progOkvs senderIn recvIn D
   let iG := senderIdealGame (nS := nS) (mBase := mBase) (mProg := mProg) S deriveQueryKey
     baseSeedComp progSeedComp senderIn recvIn D
-  have hreal_eq : Game.runOracleDistinguisher (Cslib.memoize fun _ => PMF.uniformOfFintype F)
-      (circuitPSIVoleRealSender S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn) D =
-      S.seedDist.bind fun seed =>
-        (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun dummies => rG seed dummies := by
-    simp only [Game.runOracleDistinguisher, circuitPSIVoleRealSender, circuitPSIVoleRealJoint,
-      idealEqMuxDist, rG, senderRealGame, senderViewOfRs, pmf_norm]
-    rfl
-  have hideal_eq : Game.runOracleDistinguisher (Cslib.memoize fun _ => PMF.uniformOfFintype F)
-      (MPC.twoPartyIdealNPROM (circuitPSIFunctionalityComp (F := F) S C' cseedComp) 0
-        (circuitPSIVoleSimSender (ID := ID) (F := F) (CSeed := CSeed) p C' mBase mProg
-          baseSeedComp progSeedComp) senderIn recvIn) D =
-      S.seedDist.bind fun seed =>
-        (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun dummies => iG seed dummies := by
-    simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealNPROM, MPC.twoPartyIdealPROM,
-      MPC.NPROMSimulator.toPROM, circuitPSIFunctionalityComp_eval S cseedComp hcseed,
-      circuitPSIFunctionality, circuitPSIVoleSimSender, OPPRF.rsOpprfSimSender, iG,
-      senderIdealGame, senderViewOfRs, MPC.twoPartyTuple_zero, Fin.isValue, Prod.map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, List.append_nil, pmf_norm, PMF.bind_const]
-    refine congrArg (PMF.bind _) (funext fun seed => ?_)
-    pmf_swap
-  rw [Game.oracleDistAdvantage, hreal_eq, hideal_eq]
+  rw [Game.oracleDistAdvantage]
   refine Game.advantage_le_min_one_toNNReal (CloseTo.symm ?_)
-  refine (peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hValid.2.2.1 hValid.2.2.2
+  have hpeel := peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hValid.2.2.1 hValid.2.2.2
     (hColl senderIn recvIn hValid) rG iG
     (ε := ((p.numBins : ℝ≥0∞) / Fintype.card F +
       OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) + baseOkvs.failBound)
-    fun seed table hPlace hInj dummies hDum hrBinInj => ?_).mono (le_of_eq (by
-      simp only [circuitPSIVoleCorrectBound, circuitPSIHybridBound, hValid.2.1]
-      ac_rfl))
-  refine CloseTo.trans (ν := senderHop1Game S deriveQueryKey baseOkvs progOkvs senderIn recvIn D
-      seed dummies) ?_ ?_
-  · have hcore := realJoint_eqMux_closeTo_idealOut1 S deriveQueryKey baseOkvs progOkvs senderIn
-      recvIn hValid seed table hPlace hInj dummies hDum hrBinInj
-      (senderDistPost (nS := nS) S deriveQueryKey senderIn D seed)
-    refine Eq.mpr (congrArg (CloseTo (rG seed dummies) · _) ?_) hcore
-    simp only [senderHop1Game, senderDistPost, Game.runOracleDistinguisher,
-      OPPRF.rsOpprfRealSenderView, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun rTag =>
-      congrArg (PMF.bind _) (funext fun rPay => by rw [PMF.bind_comm]))
-  · dsimp only [iG, senderHop1Game, senderIdealGame]
-    peel_binds rTag rPay out₀
-    refine (Game.closeTo_iff_coe_advantage_le.mpr ((ENNReal.coe_le_coe.mpr
-      (OPPRF.rsOpprf_ideal_receiver_marginal_privacy_nprom_bound (C := C' + 1) baseOkvs progOkvs
-        baseSeedComp progSeedComp hbaseSeed hprogSeed
-        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-        (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)
-        (by simpa only [opprfReceiverQueries, hPlace]) qD
-        (fun v => D (senderViewOfRs senderIn seed rTag rPay out₀ v,
-          (out₀, idealOut1Fn S seed senderIn recvIn out₀))) (fun _ => hD _))).trans
-      ((ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne).le.trans
-        (min_le_left _ _)))).symm
+    fun seed table hPlace hInj dummies hDum hrBinInj => by
+    refine CloseTo.trans (ν := senderHop1Game S deriveQueryKey baseOkvs progOkvs senderIn recvIn D
+        seed dummies) ?_ ?_
+    · convert realJoint_eqMux_closeTo_idealOut1 S deriveQueryKey baseOkvs progOkvs senderIn
+        recvIn hValid seed table hPlace hInj dummies hDum hrBinInj
+        (senderDistPost (nS := nS) S deriveQueryKey senderIn D seed) using 1
+      · rfl
+      · simp only [senderHop1Game, senderDistPost, Game.runOracleDistinguisher,
+          OPPRF.rsOpprfRealSenderView, rhl_inline]
+        rhl_swap right out₀ before r
+    · dsimp only [iG, senderHop1Game, senderIdealGame]
+      peel_binds rTag rPay out₀
+      refine (Game.closeTo_iff_coe_advantage_le.mpr ((ENNReal.coe_le_coe.mpr
+        (OPPRF.rsOpprf_ideal_receiver_marginal_privacy_nprom_bound (C := C' + 1) baseOkvs progOkvs
+          baseSeedComp progSeedComp hbaseSeed hprogSeed
+          (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+          (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)
+          (by simpa only [opprfReceiverQueries, hPlace]) qD
+          (fun v => D (senderViewOfRs senderIn seed rTag rPay out₀ v,
+            (out₀, idealOut1Fn S seed senderIn recvIn out₀))) (fun _ => hD _))).trans
+        ((ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne).le.trans
+          (min_le_left _ _)))).symm
+  convert hpeel using 1
+  · simp only [Game.runOracleDistinguisher, circuitPSIVoleRealSender, circuitPSIVoleRealJoint,
+      idealEqMuxDist, rG, senderRealGame, senderViewOfRs, pmf_norm]
+    rfl
+  · simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealPROM,
+      MPC.NPROMSimulator.toPROM, circuitPSIFunctionalityComp_eval S cseedComp hcseed,
+      circuitPSIFunctionality, circuitPSIVoleSimSender, OPPRF.rsOpprfSimSender, iG,
+      senderIdealGame, senderViewOfRs, MPC.twoPartyTuple_zero, Fin.isValue, Prod.map,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbComp.eval_uniform,
+      List.append_nil, PMF.bind_const, id_eq, rhl_inline]
+    rhl_swap right out₀ before rTag
+    rfl
+  · simp only [circuitPSIVoleCorrectBound, circuitPSIHybridBound, hValid.2.1]
+    ac_rfl
 
 end RingTheorems
 
@@ -1226,60 +1219,51 @@ theorem circuitPSIVole_receiver_prom_bound
   let rG := receiverRealGame S deriveQueryKey baseOkvs progOkvs senderIn recvIn D
   let iG := receiverIdealGame S deriveQueryKey baseOkvs progOkvs baseSeedComp progSeedComp
     senderIn recvIn D
-  have hreal_eq : Game.runOracleDistinguisher (Cslib.memoize fun _ => PMF.uniformOfFintype F)
-      (circuitPSIVoleRealReceiver S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn) D =
-      S.seedDist.bind fun seed =>
-        (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun dummies => rG seed dummies := by
-    simp only [Game.runOracleDistinguisher, circuitPSIVoleRealReceiver, circuitPSIVoleRealJoint,
-      OPPRF.rsOpprfRealReceiver, idealEqMuxDist, rG, receiverRealGame, receiverWrapDist,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_uniform, pmf_norm]
-    rfl
-  have hideal_eq : Game.runOracleDistinguisher (Cslib.memoize fun _ => PMF.uniformOfFintype F)
-      (MPC.twoPartyIdealPROM (circuitPSIFunctionalityComp (F := F) S C' cseedComp) 1
-        (circuitPSIVoleSimReceiver S deriveQueryKey nS C' baseOkvs progOkvs
-          baseSeedComp progSeedComp) senderIn recvIn) D =
-      S.seedDist.bind fun seed =>
-        (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun dummies => iG seed dummies := by
-    simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealPROM,
-      circuitPSIFunctionalityComp_eval S cseedComp hcseed, circuitPSIFunctionality,
-      circuitPSIVoleSimReceiver, OPPRF.rsOpprfSimReceiver, iG, receiverIdealGame, receiverPost,
-      MPC.twoPartyTuple_one, Fin.isValue, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, List.nil_append, ← PMF.uniformOfFintype_prod,
-      pmf_norm, PMF.bind_const]
-    exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
-  rw [Game.oracleDistAdvantage, hreal_eq, hideal_eq]
+  rw [Game.oracleDistAdvantage]
   refine Game.advantage_le_min_one_toNNReal (CloseTo.symm ?_)
-  refine (peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hValid.2.2.1 hValid.2.2.2
+  have hpeel := peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hValid.2.2.1 hValid.2.2.2
     (hColl senderIn recvIn hValid) rG iG
     (ε := (OPPRF.rsOpprfReceiverBound (C' + 1) baseOkvs progOkvs qD : ℝ≥0∞) +
       (p.numBins : ℝ≥0∞) / Fintype.card F)
-    fun seed table hPlace hInj dummies hDum hrBinInj => ?_).mono
-    (le_of_eq (by
-      simp only [circuitPSIHybridBound, hValid.2.1]
-      ac_rfl))
-  let h1 := receiverHop1Game S deriveQueryKey baseOkvs progOkvs baseSeedComp progSeedComp
-    senderIn recvIn D seed dummies
-  refine CloseTo.trans (ν := h1) ?_ ((receiverJoint_good_closeTo S deriveQueryKey senderIn recvIn
-    hValid.2.2.1 seed table hPlace hInj dummies hDum).bind_left _)
-  rw [show h1 = receiverIdealOpprfGame S deriveQueryKey baseOkvs progOkvs baseSeedComp progSeedComp
-      senderIn recvIn D seed dummies by
-    simp only [h1, receiverHop1Game, receiverIdealOpprfGame, receiverPost, receiverWrapDist,
-      Game.runOracleDistinguisher, MPC.twoPartyIdealPROM, OPPRF.rsOpprfFunctionality,
-      MPC.twoPartyTuple, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ← PMF.uniformOfFintype_prod,
-      uniform_packOpprfBinAns, pmf_norm]
-    simp_rw [unpack_rsOpprfIdealOut_eq_opprfAnsFn S deriveQueryKey seed senderIn recvIn hValid.2.1
-      dummies, packOpprfBinAns_opprfAnsFn S deriveQueryKey seed senderIn recvIn hValid.2.1 dummies]
-    pmf_swap]
-  dsimp only [rG, receiverRealGame, receiverIdealOpprfGame]
-  peel_binds rTag rPay
-  exact (Game.closeTo_iff_coe_advantage_le.mpr (ENNReal.coe_le_coe.mpr
-    (OPPRF.rsOpprf_ideal_sender_privacy_prom_bound (C := C' + 1) baseOkvs progOkvs baseSeedComp
-      progSeedComp hbaseSeed hprogSeed _ _
-      ⟨circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hValid.1
-        hValid.2.1 hInj rTag rPay, by simpa only [opprfReceiverQueries, hPlace]⟩ qD _
-      fun _ => by simpa only [receiverWrapDist, zero_add] using
-        (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => hD _))).symm
+    fun seed table hPlace hInj dummies hDum hrBinInj => by
+    let h1 := receiverHop1Game S deriveQueryKey baseOkvs progOkvs baseSeedComp progSeedComp
+      senderIn recvIn D seed dummies
+    refine CloseTo.trans (ν := h1) ?_ ((receiverJoint_good_closeTo S deriveQueryKey senderIn recvIn
+      hValid.2.2.1 seed table hPlace hInj dummies hDum).bind_left _)
+    rw [show h1 = receiverIdealOpprfGame S deriveQueryKey baseOkvs progOkvs baseSeedComp
+        progSeedComp senderIn recvIn D seed dummies by
+      simp only [h1, receiverHop1Game, receiverIdealOpprfGame, receiverPost, receiverWrapDist,
+        Game.runOracleDistinguisher, MPC.twoPartyIdealPROM, OPPRF.rsOpprfFunctionality,
+        MPC.twoPartyTuple_one, Fin.isValue, ProbComp.eval_uniform, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_sample, ← PMF.uniformOfFintype_prod, uniform_packOpprfBinAns,
+        rhl_inline]
+      simp_rw [unpack_rsOpprfIdealOut_eq_opprfAnsFn S deriveQueryKey seed senderIn recvIn hValid.2.1
+        dummies, packOpprfBinAns_opprfAnsFn S deriveQueryKey seed senderIn recvIn hValid.2.1
+        dummies]
+      rhl_swap right a to_front]
+    dsimp only [rG, receiverRealGame, receiverIdealOpprfGame]
+    peel_binds rTag rPay
+    exact (Game.closeTo_iff_coe_advantage_le.mpr (ENNReal.coe_le_coe.mpr
+      (OPPRF.rsOpprf_ideal_sender_privacy_prom_bound (C := C' + 1) baseOkvs progOkvs baseSeedComp
+        progSeedComp hbaseSeed hprogSeed _ _
+        ⟨circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hValid.1
+          hValid.2.1 hInj rTag rPay, by simpa only [opprfReceiverQueries, hPlace]⟩ qD _
+        fun _ => by simpa only [receiverWrapDist, zero_add] using
+          (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => hD _))).symm
+  convert hpeel using 1
+  · simp only [Game.runOracleDistinguisher, circuitPSIVoleRealReceiver, circuitPSIVoleRealJoint,
+      OPPRF.rsOpprfRealReceiver, idealEqMuxDist, rG, receiverRealGame, receiverWrapDist,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_uniform, pmf_norm]
+    rfl
+  · simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealPROM,
+      circuitPSIFunctionalityComp_eval S cseedComp hcseed, circuitPSIFunctionality,
+      circuitPSIVoleSimReceiver, OPPRF.rsOpprfSimReceiver, iG, receiverIdealGame, receiverPost,
+      MPC.twoPartyTuple_one, Fin.isValue, ProbOracleComp.runWith_sample, ProbComp.eval_uniform,
+      List.nil_append, ← PMF.uniformOfFintype_prod, PMF.bind_const, rhl_inline]
+    rhl_swap right out₀ before dummies
+    rfl
+  · simp only [circuitPSIHybridBound, hValid.2.1]
+    ac_rfl
 
 end FieldTheorems
 
@@ -1318,8 +1302,7 @@ private example :
     εCorr < 1 ∧ εSend < 1 ∧ εRecv < 1 ∧
       CloseTo
         (circuitPSIVoleRealOutputs S derive 1 1 baseOkvs progOkvs senderIn recvIn)
-        ((circuitPSIFunctionality (Fin 1 → ZMod 199) S senderIn recvIn).map
-          fun o => (o.out₀, o.out₁)) εCorr ∧
+        (circuitPSIFunctionality (Fin 1 → ZMod 199) S senderIn recvIn) εCorr ∧
       MPC.TwoPartyNPROMAdvBound
         (circuitPSIVoleRealSender S derive 1 1 baseOkvs progOkvs)
         (circuitPSIFunctionalityComp (F := ZMod 199) S 1
@@ -1392,6 +1375,178 @@ private example :
       (hColl senderIn recvIn hVal),
     circuitPSIVole_sender_nprom_bound S derive baseOkvs progOkvs _ _ _ hcs hsb hsp kColl hColl,
     circuitPSIVole_receiver_prom_bound S derive baseOkvs progOkvs _ _ _ hcs hsb hsp kColl hColl⟩
+
+private def twoBinXorPlace (s : Bool) (items : List Bool) :
+    Fin 2 → Option (BinEntry 1) :=
+  fun b => (items.idxOf? (xor s (decide (b = 1)))).map fun i => ⟨i, 0⟩
+
+private theorem twoBinXorPlace_valid (s : Bool) (items : List Bool) (hnd : items.Nodup) :
+    CuckooPlacementValid (p := ⟨1, 2⟩) (fun _ x => if xor s x then 1 else 0) items
+      (twoBinXorPlace s items) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro b e htb
+    rcases Option.map_eq_some_iff.mp htb with ⟨i, hi, rfl⟩
+    exact (List.idxOf?_eq_some_iff.mp hi).1
+  · intro b e htb
+    rcases Option.map_eq_some_iff.mp htb with ⟨i, hi, rfl⟩
+    rcases List.idxOf?_eq_some_iff.mp hi with ⟨hlt, heq, _⟩
+    have hx : xor s (items[i]'hlt) = decide (b = 1) := by
+      rw [heq]; cases s <;> cases decide (b = 1) <;> rfl
+    fin_cases b <;> simp [hx]
+  · intro i
+    refine ⟨if xor s items[i] then 1 else 0, 0, ?_⟩
+    have hx : xor s (decide ((if xor s items[i] then (1 : Fin 2) else 0) = 1)) = items[i] := by
+      cases s <;> cases items[i] <;> decide
+    rw [twoBinXorPlace, hx, Option.map_eq_some_iff]
+    refine ⟨i.val, List.idxOf?_eq_some_iff.mpr ⟨i.isLt, rfl, fun j hj => ?_⟩, rfl⟩
+    exact fun heq => Nat.ne_of_lt hj
+      (congrArg Fin.val (List.nodup_iff_injective_getElem.mp hnd (a₁ := ⟨j, hj.trans i.isLt⟩)
+        (a₂ := i) heq))
+  · intro b₁ b₂ e₁ e₂ h₁ h₂ hij
+    rcases Option.map_eq_some_iff.mp h₁ with ⟨i₁, hi₁, rfl⟩
+    rcases Option.map_eq_some_iff.mp h₂ with ⟨i₂, hi₂, rfl⟩
+    dsimp only at hij
+    subst hij
+    rcases List.idxOf?_eq_some_iff.mp hi₁ with ⟨_, heq₁, _⟩
+    rcases List.idxOf?_eq_some_iff.mp hi₂ with ⟨_, heq₂, _⟩
+    have h12 := heq₁.symm.trans heq₂
+    fin_cases b₁ <;> fin_cases b₂ <;> cases s <;> simp at h12 ⊢
+
+private noncomputable def twoBinXorCuckoo : CuckooScheme Bool Bool ⟨1, 2⟩ where
+  seedDist := PMF.uniformOfFintype Bool
+  maxItems := 2
+  hashBin s _ x := if xor s x then 1 else 0
+  cuckooPlace s items := some (twoBinXorPlace s items)
+  failBound := 0
+  cuckooPlace_spec s items _ hnd h := Option.some.inj h ▸ twoBinXorPlace_valid s items hnd
+  cuckooPlace_fail_le _ _ _ := by
+    simp only [reduceCtorEq, Set.ofPred_false, MeasureTheory.measure_empty, le_rfl]
+
+/-- Positive joint-outcome witness over `ZMod 11` composing `circuitPSIVole_correct_closeTo` with
+`circuitPSIFunctionality_shares_reconstruct`: the probability that either parties disagree on the
+Cuckoo seed or reconstructed bin shares disagree with `idealBinTarget` at their observed seed is
+at most `8 / 11 < 1`. -/
+private example :
+    letI : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+    let derive : Bool → Fin 1 → Bool → ZMod 11 := fun _ _ x => if x then 1 else 0
+    let baseOkvs := SeededLinearOKVS.ofVandermonde (ZMod 11) (le_refl 2)
+    let progOkvs := SeededLinearOKVS.ofVandermonde (ZMod 11) (le_refl (1 * 1))
+    let senderIn : List (Bool × (Fin 1 → ZMod 11)) := [(false, fun _ => 1)]
+    let recvIn : List Bool := [false, true]
+    let badRecon : Set (MPC.TwoPartyOutcome (Fin 2 → Bool × (Fin 1 → ZMod 11))
+        (Fin 2 → Bool × (Fin 1 → ZMod 11)) Bool Bool) :=
+      {o | o.leak₀ ≠ o.leak₁ ∨ ∃ b : Fin 2,
+        ¬ (Bool.xor (o.out₀ b).1 (o.out₁ b).1 =
+            (idealBinTarget twoBinXorCuckoo o.leak₀ senderIn recvIn b).1 ∧
+          (o.out₀ b).2 + (o.out₁ b).2 =
+            (idealBinTarget twoBinXorCuckoo o.leak₀ senderIn recvIn b).2)}
+    (circuitPSIVoleRealOutputs twoBinXorCuckoo derive 1 1 baseOkvs progOkvs senderIn
+        recvIn).toOuterMeasure badRecon ≤ ((8 / 11 : ℝ≥0) : ℝ≥0∞) ∧
+      ((8 / 11 : ℝ≥0) : ℝ≥0∞) < 1 := by
+  have : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+  intro derive baseOkvs progOkvs senderIn recvIn badRecon
+  have hVal : CircuitPSIVoleValid twoBinXorCuckoo 1 senderIn recvIn :=
+    ⟨by decide, rfl, by decide, by decide⟩
+  have hColl : twoBinXorCuckoo.seedDist.toOuterMeasure
+      {s | ¬ Set.InjOn (Function.uncurry (derive s))
+        (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn})} ≤ 0 := by
+    have hInj : ∀ s, Set.InjOn (Function.uncurry (derive s))
+        (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn}) := by
+      intro s ⟨l₁, x₁⟩ _ ⟨l₂, x₂⟩ _ h
+      have hl : l₁ = l₂ := Subsingleton.elim l₁ l₂
+      have hx : x₁ = x₂ := by cases x₁ <;> cases x₂ <;> simp [derive] at h ⊢
+      exact Prod.ext hl hx
+    rw [show {s | ¬ Set.InjOn (Function.uncurry (derive s))
+        (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn})} = ∅ from
+      Set.eq_empty_iff_forall_notMem.mpr fun s hs => hs (hInj s)]
+    simp only [MeasureTheory.measure_empty, le_rfl]
+  have hBound : circuitPSIVoleCorrectBound (ZMod 11) twoBinXorCuckoo 0 1 1 baseOkvs progOkvs =
+      ((8 / 11 : ℝ≥0) : ℝ≥0∞) := by
+    simp only [circuitPSIVoleCorrectBound, circuitPSIHybridBound, OPPRF.rsOpprfCorrectBound,
+      twoBinXorCuckoo, baseOkvs, progOkvs, SeededLinearOKVS.ofVandermonde,
+      SeededLinearOKVS.ofFailBound, ZMod.card, show ¬ (1 + 1 : ℕ) ≤ 1 by decide, ↓reduceIte,
+      zero_add, Nat.reduceAdd, Nat.reduceMul, show Nat.choose 2 2 = 1 by decide,
+      show Nat.choose 3 2 = 3 by decide, Nat.cast_ofNat, Nat.cast_one, ← ENNReal.coe_ofNat,
+      ← ENNReal.coe_one, ← ENNReal.coe_div (by norm_num : (11 : ℝ≥0) ≠ 0)]
+    exact_mod_cast (by norm_num : (2 : ℝ≥0) / 11 + 2 / 11 + 1 / 11 + 3 / 11 = 8 / 11)
+  have hIdealZero :
+      (circuitPSIFunctionality (Fin 1 → ZMod 11) twoBinXorCuckoo senderIn recvIn).toOuterMeasure
+        badRecon = 0 := by
+    refine (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
+      Set.disjoint_left.mpr fun o hmem hbad => ?_
+    rcases hbad with hneq | ⟨b, hb⟩
+    · simp only [circuitPSIFunctionality, PMF.support_bind, PMF.support_map, Set.mem_iUnion,
+        Set.mem_image] at hmem
+      rcases hmem with ⟨_, _, _, _, rfl⟩
+      exact hneq rfl
+    · exact hb (circuitPSIFunctionality_shares_reconstruct (Fin 1 → ZMod 11) twoBinXorCuckoo
+        senderIn recvIn hmem b)
+  have htv := circuitPSIVole_correct_closeTo twoBinXorCuckoo derive baseOkvs progOkvs senderIn
+    recvIn hVal hColl badRecon
+  rw [hIdealZero, zero_add, hBound] at htv
+  exact ⟨htv, by rw [← ENNReal.coe_one, ENNReal.coe_lt_coe]; norm_num⟩
+
+/-- Negative witness for seed-marginalized correctness: swapping output bins `0` and `1` while
+keeping `leak₀ = leak₁ = seed` has TV distance `0` marginally on `(out₀, out₁)` from
+`circuitPSIFunctionality`, yet fails `CloseTo` on full `MPC.TwoPartyOutcome` for every `ε < 1`
+(joint TV distance `1`). -/
+private example :
+    let senderIn : List (Bool × (Fin 1 → ZMod 7)) := [(false, fun _ => 1)]
+    let recvIn : List Bool := [false, true]
+    let ideal := circuitPSIFunctionality (Fin 1 → ZMod 7) twoBinXorCuckoo senderIn recvIn
+    let swapF (f : Fin 2 → Bool × (Fin 1 → ZMod 7)) (b : Fin 2) := f (if b = 0 then 1 else 0)
+    let buggy := ideal.map fun o => { o with out₀ := swapF o.out₀, out₁ := swapF o.out₁ }
+    CloseTo (buggy.map fun o => (o.out₀, o.out₁)) (ideal.map fun o => (o.out₀, o.out₁)) 0 ∧
+      ∀ ε < (1 : ℝ≥0∞), ¬ CloseTo buggy ideal ε := by
+  intro senderIn recvIn ideal swapF buggy
+  have hSwapTarget : ∀ s b,
+      idealBinTarget twoBinXorCuckoo s senderIn recvIn (if b = 0 then 1 else 0) =
+        idealBinTarget twoBinXorCuckoo (!s) senderIn recvIn b := by
+    intro s b; cases s <;> fin_cases b <;> rfl
+  refine ⟨?_, ?_⟩
+  · have hEq : buggy.map (fun o => (o.out₀, o.out₁)) = ideal.map (fun o => (o.out₀, o.out₁)) := by
+      let eSeed : Equiv.Perm Bool := Function.Involutive.toPerm Bool.not Bool.not_not
+      let eOut : Equiv.Perm (Fin 2 → Bool × (Fin 1 → ZMod 7)) :=
+        Equiv.piCongrLeft' (fun _ => Bool × (Fin 1 → ZMod 7))
+          (Equiv.swap (0 : Fin 2) 1)
+      simp only [buggy, ideal, circuitPSIFunctionality, PMF.map_bind, PMF.map_comp,
+        Function.comp_def]
+      conv_rhs => rw [show twoBinXorCuckoo.seedDist = (PMF.uniformOfFintype Bool).map eSeed from
+        (PMF.uniformOfFintype_map_equiv eSeed).symm, PMF.bind_map]
+      rw [show twoBinXorCuckoo.seedDist = PMF.uniformOfFintype Bool from rfl]
+      refine congrArg (PMF.bind _) (funext fun s => ?_)
+      dsimp only [Function.comp_def]
+      conv_rhs => rw [← PMF.uniformOfFintype_map_equiv eOut, PMF.map_comp]
+      refine congrArg (PMF.map · _) (funext fun out₀ => Prod.ext ?_ ?_)
+      · funext b; fin_cases b <;> rfl
+      · funext b
+        simp only [swapF, eOut, eSeed, Function.Involutive.toPerm, Equiv.coe_fn_mk,
+          Equiv.piCongrLeft'_apply, hSwapTarget, Function.comp_def]
+        fin_cases b <;> rfl
+    rw [hEq]
+    exact CloseTo.refl _
+  · intro ε hε hClose
+    let badE : Set (MPC.TwoPartyOutcome (Fin 2 → Bool × (Fin 1 → ZMod 7))
+        (Fin 2 → Bool × (Fin 1 → ZMod 7)) Bool Bool) :=
+      {o | Bool.xor (o.out₀ 0).1 (o.out₁ 0).1 ≠
+        (idealBinTarget twoBinXorCuckoo o.leak₀ senderIn recvIn 0).1}
+    have hId : ideal.toOuterMeasure badE = 0 :=
+      (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <| Set.disjoint_left.mpr fun o hmem hbad =>
+        hbad (circuitPSIFunctionality_shares_reconstruct (Fin 1 → ZMod 7) twoBinXorCuckoo
+          senderIn recvIn hmem 0).1
+    have hBug : buggy.toOuterMeasure badE = 1 :=
+      (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr fun o hmem => by
+        simp only [buggy, PMF.support_map, Set.mem_image] at hmem
+        rcases hmem with ⟨o', ho', rfl⟩
+        have hrec := (circuitPSIFunctionality_shares_reconstruct (Fin 1 → ZMod 7) twoBinXorCuckoo
+          senderIn recvIn ho' 1).1
+        have hneq : (idealBinTarget twoBinXorCuckoo o'.leak₀ senderIn recvIn 1).1 ≠
+            (idealBinTarget twoBinXorCuckoo o'.leak₀ senderIn recvIn 0).1 := by
+          cases o'.leak₀ <;> decide
+        simpa only [badE, Set.mem_ofPred_eq, swapF, ↓reduceIte, hrec] using hneq
+    have hle := hClose badE
+    rw [hBug, hId, zero_add] at hle
+    exact not_le_of_gt hε hle
 
 end Witness
 

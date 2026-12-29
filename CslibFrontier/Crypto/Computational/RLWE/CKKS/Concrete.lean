@@ -12,10 +12,11 @@ public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS
 
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.PRHL
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
-# Concrete CKKS correctness, bootstrapping regimes, finite-control security, and sharpness
+# Concrete CKKS correctness, scalar `EvalMod` regimes, finite-control security, and sharpness
 
 This module develops concrete, finite-parameter correctness regimes, explicit finite-control
 security reductions from rank-1 Module-LWE, and sharpness / break witnesses for CKKS homomorphic
@@ -26,10 +27,10 @@ encryption (`CslibFrontier/Crypto/Computational/RLWE/CKKS.lean`).
    under explicit thresholds `2 ^ m < 2 * Δ * ε`, `2 ^ m / 2 + errBound < Δ * ε`, and
    `c.errorBound P inMag < P.Δ ℓ * ε`, wrapping `decode_encode_error_le`,
    `decrypt_approx_error_le`, and `approx_eval_error_le`.
-2. **Bootstrapping `EvalMod` rational regimes**: `bootstrapModError` and the `π`-free
-   rational-coefficient upper envelope `bootstrapModUpperApprox` (using `3 < π < 3.15` via
-   `Real.pi_gt_three` and `Real.pi_lt_d2`), giving `< τ` guarantees for
-   `bootstrap_modReduce_error_le`.
+2. **Real-input scalar `EvalMod` rational regimes**: `evalModRealScalarError` and the `π`-free
+   rational-coefficient upper envelope `evalModRealScalarUpperApprox` (using `3 < π < 3.15` via
+   `Real.pi_gt_three` and `Real.pi_lt_d2`), giving `< τ` real-input scalar error-budget steps for
+   `evalMod_realScalar_error_le` (`x_c2s, y₀ : ℝ` only; no ciphertext or `SlotToCoeff` bridge).
 3. **Self-contained finite-control security without constructed-reduction premises**: using
    `WithinModuleLWEControl` (`CslibFrontier.Crypto.Computational.LWE.Module.Concrete`) and
    `ControlTime.prepareControlProfile`
@@ -52,16 +53,16 @@ encryption (`CslibFrontier/Crypto/Computational/RLWE/CKKS.lean`).
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.CKKS.bootstrapModError`, `bootstrapModUpperApprox`: exact and `π`-free
-  rational-coefficient error budgets for CKKS `EvalMod` bootstrapping.
+* `Cslib.Crypto.RLWE.CKKS.evalModRealScalarError`, `evalModRealScalarUpperApprox`: exact and
+  `π`-free rational-coefficient error budgets for the real-input scalar `EvalMod` step.
 * `Cslib.Crypto.RLWE.CKKS.coeffZeroEqZeroWord`, `coeffZeroEqZeroDistinguisher`: `IsPPT`
   zero-secret zero-noise coefficient-`0` attacker.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.CKKS.decode_encode_error_lt`, `encrypt_decrypt_approx_error_lt`,
-  `circuit_approx_eval_error_lt`, `bootstrapModError_le_upperApprox`,
-  `bootstrap_modReduce_error_lt`: concrete precision and bootstrapping error regimes.
+  `circuit_approx_eval_error_lt`, `evalModRealScalarError_le_upperApprox`,
+  `evalMod_realScalar_error_lt`: concrete precision and real-input scalar `EvalMod` regimes.
 * `Cslib.Crypto.RLWE.CKKS.ckksOneTime_controlWithin_uniform_of_moduleLWE`,
   `ckksOneTime_controlWithin_of_moduleLWE`, `oneTime_indistinguishable_of_controlWithin`:
   self-contained finite-control transfers and asymptotic recovery.
@@ -70,7 +71,7 @@ encryption (`CslibFrontier/Crypto/Computational/RLWE/CKKS.lean`).
   `not_ckksOneTime_indistinguishable_of_evenMod_zeroNoise`,
   `not_ckksOneTime_indistinguishable_of_zeroSecret_zeroNoise`: concrete and asymptotic breaks.
 * `Cslib.Crypto.RLWE.CKKS.doubleAngleStep_divergence_gt_one_half`: sharpness of the `δ ≤ 1 / 2`
-  bootstrapping condition.
+  real double-angle condition.
 
 ## References
 
@@ -91,7 +92,7 @@ namespace Cslib.Crypto.RLWE.CKKS
 open Probability Probability.PMF Turing.MultiTapeTM Cslib.Encoding
 open scoped _root_.Matrix
 
-/-! ### Section 1: Concrete approximate correctness and bootstrapping regimes -/
+/-! ### Section 1: Concrete approximate correctness and real-input scalar `EvalMod` regimes -/
 
 section Correctness
 
@@ -125,7 +126,7 @@ theorem encrypt_decrypt_approx_error_lt {m q : ℕ} (hm : 1 ≤ m) {Δ errBound 
       simp only [map_add, Pi.add_apply]
       ring
     rw [hsplit]
-    have h1 := norm_embedInt_encode_sub_le hm hΔ z k
+    have h1 := norm_embedInt_encode_sub_le hm Δ z k
     have hcast : ((2 ^ m : ℕ) : ℝ) / 2 = (2 ^ m : ℝ) / 2 := by push_cast; rfl
     rw [hcast] at h1
     exact (norm_add_le _ _).trans (add_le_add h1 (herr k))
@@ -152,22 +153,23 @@ theorem circuit_approx_eval_error_lt {m ℓ : ℕ} (hm : 1 ≤ m) (P : LeveledPa
   rw [div_lt_iff₀ (P.Δ_pos ℓ)]
   simpa only [mul_comm (P.Δ ℓ) ε] using hreg
 
-/-- Exact `EvalMod` bootstrapping modular-reduction error envelope. -/
-@[expose] noncomputable def bootstrapModError (q ε : ℝ) (r : ℕ) (δ₀ ε_c2s ε_eval : ℝ) : ℝ :=
+/-- Exact real-input scalar analytic `EvalMod` modular-reduction error budget (`x_c2s, y₀ : ℝ`). -/
+@[expose] noncomputable def evalModRealScalarError (q ε : ℝ) (r : ℕ) (δ₀ ε_c2s ε_eval : ℝ) : ℝ :=
   2 * Real.pi ^ 2 / (3 * q ^ 2) * ε ^ 3 + q / (2 * Real.pi) * (5 ^ r * δ₀) + ε_c2s + ε_eval
 
-/-- A `π`-free rational-coefficient upper envelope on `bootstrapModError`, valid for `0 < q`,
+/-- A `π`-free rational-coefficient upper envelope on `evalModRealScalarError`, valid for `0 < q`,
 `0 ≤ ε`, and `0 ≤ δ₀` via `3 < π < 63 / 20`. -/
-@[expose] noncomputable def bootstrapModUpperApprox (q ε : ℝ) (r : ℕ) (δ₀ ε_c2s ε_eval : ℝ) : ℝ :=
+@[expose] noncomputable def evalModRealScalarUpperApprox (q ε : ℝ) (r : ℕ)
+    (δ₀ ε_c2s ε_eval : ℝ) : ℝ :=
   (1323 : ℝ) / 200 * ε ^ 3 / q ^ 2 + q / 6 * (5 ^ r * δ₀) + ε_c2s + ε_eval
 
-/-- `bootstrapModError` is bounded above by the `π`-free rational-coefficient envelope
-`bootstrapModUpperApprox`. -/
-theorem bootstrapModError_le_upperApprox {q ε : ℝ} {r : ℕ} {δ₀ ε_c2s ε_eval : ℝ}
+/-- `evalModRealScalarError` is bounded above by the `π`-free rational-coefficient envelope
+`evalModRealScalarUpperApprox`. -/
+theorem evalModRealScalarError_le_upperApprox {q ε : ℝ} {r : ℕ} {δ₀ ε_c2s ε_eval : ℝ}
     (hq : 0 < q) (hε : 0 ≤ ε) (hδ₀ : 0 ≤ δ₀) :
-    bootstrapModError q ε r δ₀ ε_c2s ε_eval ≤
-      bootstrapModUpperApprox q ε r δ₀ ε_c2s ε_eval := by
-  unfold bootstrapModError bootstrapModUpperApprox
+    evalModRealScalarError q ε r δ₀ ε_c2s ε_eval ≤
+      evalModRealScalarUpperApprox q ε r δ₀ ε_c2s ε_eval := by
+  unfold evalModRealScalarError evalModRealScalarUpperApprox
   have hpi_le : Real.pi ≤ 63 / 20 := by
     have h : Real.pi < 3.15 := Real.pi_lt_d2
     linarith
@@ -189,19 +191,22 @@ theorem bootstrapModError_le_upperApprox {q ε : ℝ} {r : ℕ} {δ₀ ε_c2s ε
     exact mul_le_mul_of_nonneg_right hcoeff (by positivity)
   linarith
 
-/-- Strict `< τ` `EvalMod` bootstrapping guarantee checked via `bootstrapModUpperApprox`. -/
-theorem bootstrap_modReduce_error_lt {q m ε x x_c2s ε_c2s y₀ δ₀ ε_eval τ : ℝ}
+/-- Intermediate strict `< τ` real-input scalar analytic `EvalMod` error-budget step (not a
+ciphertext-level bootstrapping theorem: `x_c2s` and `y₀` are real-only, no `Ciphertext`/
+`diagLinear`/`SlotToCoeff` bridge is proved, and any complex imaginary-part amplification must be
+absorbed into `ε_eval`), checked via `evalModRealScalarUpperApprox`. -/
+theorem evalMod_realScalar_error_lt {q m ε x x_c2s ε_c2s y₀ δ₀ ε_eval τ : ℝ}
     {k : ℤ} {r : ℕ} {out_eval : ℂ}
     (hq : 0 < q) (hx : x = m + k * q) (hm : |m| ≤ ε) (hc2s : |x_c2s - x| ≤ ε_c2s)
     (hy : |y₀ - Real.cos ((2 * Real.pi * x_c2s / q - Real.pi / 2) / 2 ^ r)| ≤ δ₀)
     (hδ : r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2)
     (heval : ‖out_eval - ↑(q / (2 * Real.pi) * doubleAngleStep^[r] y₀)‖ ≤ ε_eval)
-    (hreg : bootstrapModUpperApprox q ε r δ₀ ε_c2s ε_eval < τ) :
+    (hreg : evalModRealScalarUpperApprox q ε r δ₀ ε_c2s ε_eval < τ) :
     ‖out_eval - ↑m‖ < τ := by
   have hε : 0 ≤ ε := (abs_nonneg m).trans hm
   have hδ₀ : 0 ≤ δ₀ := (abs_nonneg _).trans hy
-  have herr := bootstrap_modReduce_error_le hq hx hm hc2s hy hδ heval
-  exact herr.trans_lt ((bootstrapModError_le_upperApprox hq hε hδ₀).trans_lt hreg)
+  have herr := evalMod_realScalar_error_le hq hx hm hc2s hy hδ heval
+  exact herr.trans_lt ((evalModRealScalarError_le_upperApprox hq hε hδ₀).trans_lt hreg)
 
 end Correctness
 
@@ -251,20 +256,13 @@ private lemma ckksEncodedGame_eq_moduleLWEReal {d q : ℕ} [NeZero q]
       ModuleLWE.realGame secretLaw errorLaw fun A b =>
         W (shiftWord q (coeffResidues (Negacyclic.castPoly m : Negacyclic (ZMod q) d))
           (ModuleLWE.encodeSample (A, b))) := by
-  rw [distinguishingGame, Game.withSetup, ciphertextLaw_eq]
-  change (PMF.map encodeCiphertext (shiftCtLaw (polyLaw secretLaw) (polyLaw errorLaw)
-    (Negacyclic.castPoly m : Negacyclic (ZMod q) d))).bind _ = _
-  rw [shiftCtLaw_eq_moduleLWE_map]
-  simp only [ModuleLWE.realGame, ModuleLWE.eval_realExperiment, ModuleLWE.sampleLaw,
-    Bind.bind, Pure.pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
-  have hsw (p : Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)) :
-      encodeCiphertext (shiftCt (Negacyclic.castPoly m : Negacyclic (ZMod q) d)
-        (pairToCtEquiv d q p)) =
-      shiftWord q (coeffResidues (Negacyclic.castPoly m : Negacyclic (ZMod q) d))
-        (ModuleLWE.encodeSample p) :=
-    (shiftWord_encodeSample (Negacyclic.castPoly m : Negacyclic (ZMod q) d) p).symm
-  simp_rw [hsw]
-  exact congrArg secretLaw.bind (funext fun s => PMF.bind_comm _ _ _)
+  rw [distinguishingGame, Game.withSetup,
+    show ciphertextLaw (polyLaw secretLaw) (polyLaw errorLaw) m = _ from
+      (ciphertextLaw_eq ..).trans (shiftCtLaw_eq_moduleLWE_map ..)]
+  simp only [ModuleLWE.realGame, ModuleLWE.eval_realExperiment, ModuleLWE.sampleLaw, rhl_inline,
+    shiftWord_encodeSample]
+  rhl_swap right A before e
+  rfl
 
 private lemma ckksUniformGame_eq_moduleLWERandom (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (m : (κ : ℕ) → Negacyclic ℤ (d κ)) (κ : ℕ) (W : List Bool → ProbComp Bool) :
@@ -275,11 +273,8 @@ private lemma ckksUniformGame_eq_moduleLWERandom (d q : ℕ → ℕ) [∀ κ, Ne
           (ModuleLWE.encodeSample (A, b))) := by
   rw [distinguishingGame, Game.withSetup, ModuleLWE.uniformEnsemble,
     ← uniform_map_shiftSample (Negacyclic.castPoly (m κ) : Negacyclic (ZMod (q κ)) (d κ)),
-    PMF.map_comp, PMF.bind_map, ModuleLWE.randomGame_eq]
-  congr 1
-  funext p
-  dsimp only [Function.comp_apply]
-  rw [shiftWord_encodeSample]
+    ModuleLWE.randomGame_eq]
+  simp only [rhl_inline, shiftWord_encodeSample]
 
 private lemma ckksOneTime_uniform_step (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
@@ -471,8 +466,7 @@ private lemma distinguishingGame_zeroNoise_pure {d q : ℕ} [NeZero q]
   have hzero : PMF.pure (0 : Negacyclic (ZMod q) d) =
       (PMF.pure (0 : Negacyclic ℤ d)).map Negacyclic.castPoly := by simp
   rw [distinguishingGame, Game.withSetup, hzero, ciphertextLaw_eq_encrypt]
-  simp only [ProbComp.eval_pure]
-  simp only [Bind.bind, Pure.pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
+  simp only [rhl_inline]
 
 private lemma encrypt_parityAtOne_prob (d q : ℕ) [NeZero q] (hd : 1 ≤ d) (h2 : 2 ∣ q)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (m : Negacyclic ℤ d) (κ : ℕ) :
@@ -646,13 +640,9 @@ private lemma coeffZeroEqZero_prob_of_bit (d q : ℕ → ℕ) [∀ κ, NeZero (q
     distinguishingGame (encodedEnsemble d q (fun _ => PMF.pure 0)
       (fun _ => PMF.pure 0) m κ) (coeffZeroEqZeroDistinguisher κ) true =
       (PMF.pure res) true := by
-  rw [encodedEnsemble_eq]
-  change distinguishingGame
-      (PMF.map encodeCiphertext (ciphertextLaw (PMF.pure 0) (PMF.pure 0) (m κ)))
-      (fun bs => pure (coeffZeroEqZeroWord bs)) true = _
-  rw [distinguishingGame_zeroNoise_pure, PMF.pure_bind]
-  simp_rw [hstep]
-  simp
+  unfold coeffZeroEqZeroDistinguisher
+  simp only [encodedEnsemble_eq, distinguishingGame_zeroNoise_pure, rhl_inline, hstep,
+    PMF.bind_const]
 
 private lemma coeffZeroEqZero_prob_zero (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (hd : ∀ κ, 1 ≤ d κ) (κ : ℕ) :

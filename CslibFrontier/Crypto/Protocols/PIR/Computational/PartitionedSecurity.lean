@@ -10,14 +10,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWE
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Partitioned
 
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -240,26 +236,14 @@ private theorem advantage_twoHop_prod_le (P₁ : SingleServerCPIR ι₁ β₁)
         Game.advantage
           (ProbComp.eval (P₂.serverQuery n i₂ >>= twoHopHop2Dist P₁ i₁' D n))
           (ProbComp.eval (P₂.serverQuery n i₂' >>= twoHopHop2Dist P₁ i₁' D n)) := by
-  let mid : Game := ProbComp.eval (P₁.serverQuery n i₁' >>= twoHopHop1Dist P₂ i₂ D n)
-  have hL :
-      (((ProbComp.eval (P₁.serverQuery n i₁)).bind fun q₁ =>
-          (ProbComp.eval (P₂.serverQuery n i₂)).map (q₁, ·)).bind fun p => ProbComp.eval (D p)) =
-        ProbComp.eval (P₁.serverQuery n i₁ >>= twoHopHop1Dist P₂ i₂ D n) := by
-    simp only [twoHopHop1Dist, pmf_norm, PMF.bind_map]
-  have hM : mid = ProbComp.eval (P₂.serverQuery n i₂ >>= twoHopHop2Dist P₁ i₁' D n) := by
-    simp only [mid, twoHopHop1Dist, twoHopHop2Dist, pmf_norm]
-    pmf_swap
-  have hR :
-      (((ProbComp.eval (P₁.serverQuery n i₁')).bind fun q₁ =>
-          (ProbComp.eval (P₂.serverQuery n i₂')).map (q₁, ·)).bind fun p => ProbComp.eval (D p)) =
-        ProbComp.eval (P₂.serverQuery n i₂' >>= twoHopHop2Dist P₁ i₁' D n) := by
-    simp only [twoHopHop2Dist, pmf_norm, PMF.bind_map]
-    pmf_swap
-  rw [hL, hR]
-  simpa only [← hM] using Game.advantage_triangle
-    (ProbComp.eval (P₁.serverQuery n i₁ >>= twoHopHop1Dist P₂ i₂ D n))
-    mid
-    (ProbComp.eval (P₂.serverQuery n i₂' >>= twoHopHop2Dist P₁ i₁' D n))
+  simp only [twoHopHop1Dist, twoHopHop2Dist, rhl_inline]
+  rhl_swap right x to_front
+  game_trans [(P₁.serverQuery n i₁').eval.bind fun q₁ =>
+      (P₂.serverQuery n i₂).eval.bind fun q₂ => ProbComp.eval (D (q₁, q₂))] using [
+    le_rfl,
+    by
+      rhl_swap left q₂ to_front
+      exact le_rfl]
 
 /-- **Concrete two-hop adaptive advantage bound (per-database)**: when `P₁` is correct on `D₁`,
 the adaptive two-hop distinguishing advantage is at most
@@ -519,18 +503,18 @@ section LWEInstantiation
   proto c := lweBlockMatrixCPIR n w η (r c) (col c) B
 
 /-- Uniform strict-PPT server query sampling for `lweBlockMatrixCPIR` at any fixed index `idx`,
-realized via `LWE.keyGenSerialized` and `addScaleToCol0`. -/
+realized via `LWE.samplePairSerialized` and `addScaleToCol0`. -/
 theorem isPPTOn_serverQuery_lweBlockMatrixCPIR {n w η : ℕ → ℕ} {r c B : ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     (hη : ComputableInPolyTime η encUnary encUnary) (idx : Fin r × Fin c) :
     IsPPTOn encUnary encBits (fun κ => (lweBlockMatrixCPIR n w η r c B).serverQuery κ idx) := by
   let sampler : ℕ → ProbComp (List Bool) := fun κ => do
-    let keys ← LWE.keyGenSerialized (n κ) c (w κ) (η κ)
+    let keys ← LWE.samplePairSerialized (n κ) c (w κ) (η κ)
     return addScaleToCol0 (n κ) c (w κ) B idx.2.val keys.1
   have hkey : IsPPTOn encUnary (encProd encBits encBits)
-      (fun κ => LWE.keyGenSerialized (n κ) c (w κ) (η κ)) :=
-    LWE.isPPTOn_keyGenSerialized hn (ComputableInPolyTime.const c) hw hη
+      (fun κ => LWE.samplePairSerialized (n κ) c (w κ) (η κ)) :=
+    LWE.isPPTOn_samplePairSerialized hn (ComputableInPolyTime.const c) hw hη
   have hpost : ComputableInPolyTime
       (fun q : ℕ × (List Bool × List Bool) =>
         addScaleToCol0 (n q.1) c (w q.1) B idx.2.val q.2.1)
@@ -543,7 +527,7 @@ theorem isPPTOn_serverQuery_lweBlockMatrixCPIR {n w η : ℕ → ℕ} {r c B : �
   refine hsampler.congr fun κ => ?_
   symm
   rw [SingleServerCPIR.serverQuery_eq, ProbComp.eval_map,
-    eval_query_lweBlockMatrixCPIR_eq_keyGenSerialized]
+    eval_query_lweBlockMatrixCPIR_eq_samplePairSerialized]
   simp only [sampler, pmf_norm]
 
 /-- **Zero-error correctness of `lwePartitionedCPIR`**: whenever each color's column count satisfies

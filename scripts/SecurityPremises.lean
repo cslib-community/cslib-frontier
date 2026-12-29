@@ -226,14 +226,49 @@ but its theorems are not scanned. It prints
 `{"t": theorem, "m": module, "l": line, "doc": docstring, "u": [assumptions]}` for each scanned
 theorem whose premises' claim atoms are headed by named assumptions, and the same summary line.
 
-**Bundled single-pass mode.** With `--bundle <premises> <assumptions> <reductions>` (`lake env lean
---run scripts/SecurityPremises.lean <lib-dir> --bundle <premises> <assumptions> <reductions>`),
-every requested scan runs in one process without deserializing the library's `.olean` files more
-than once. Any output path may be `"-"` to skip that scan. When `<premises>` is requested, the
-scanned (`CslibFrontier`) modules are loaded first and premises are written from that exact
-environment before context (`<dir>\t<module>`) modules are merged in for `--assumptions` and
-`--reductions`, using the same inputs as the three standalone checks. All listed library modules
-are read in full, including proof-only imports and the private parts of split modules.
+**Bundled single-pass mode.** With `--bundle <premises> <assumptions> <reductions>` (or 4-arg
+`--bundle <premises> <assumptions> <reductions> <semantic>`), every requested scan runs in one
+process without deserializing the library's `.olean` files more than once. Any output path may be
+`"-"` to skip that scan. When `<premises>` is requested, the scanned (`CslibFrontier`) modules are
+loaded first and premises are written from that exact environment before context
+(`<dir>\t<module>`) modules are merged in for `--assumptions`, `--reductions`, and `--semantic`,
+using the same inputs as the standalone checks. All listed library modules are read in full,
+including proof-only imports and the private parts of split modules.
+
+**Elaborated semantic faithfulness notices.** With `--semantic` (`security_premises <lib-dir>
+--semantic`) or as the fourth output of `--bundle`, for `scripts/check_elaborated_semantics.py`, it
+evaluates seven advisory elaborated-type semantic faithfulness checks:
+
+* `frozen-domain-ppt`: `IsPPTOn`, `IsOraclePPTOn`, or `IsTidyOraclePPT*` applied to a frozen/finite
+  input domain or encoding (`Unit`, `PUnit`, `Empty`, `PEmpty`, `Bool`, constant `Fin k`/`BitVec k`/
+  `BitString k`, `encUnit`/`encSubsingleton`/`encBool`/`encFin`/`encBitVec`, compound `Prod`/`Sum`/
+  `Option`/`Subtype`/`ULift`/`PLift`, type synonyms unfolded up to 8 steps, non-recursive finite
+  enumeration/structure/inductive domains up to depth 4, and encoding aliases whose bodies are
+  retained in `Env`). Opaque/axiom types whose finiteness comes only from a `[Fintype]`/`[Finite]`
+  instance, function domains, and non-Crypto encoding definitions whose bodies are dropped are not
+  detected.
+* `fixed-digest-asymptotic-crhf`: `CollisionResistantForOn`/`CollisionResistantFor` or
+  `*CollisionResistant*`/`*KeyCommitting*` families with a frozen `Param : Type _` or a constant
+  non-variable-length `Digest : _ -> Type _`.
+* `post-adversary-exists`: public Crypto theorems quantifying an adversary in leading `∀` binders
+  followed by a top-level `∃` in the positive conclusion (excluding duplicates already reported by
+  `existentialFindings`). Uses type-name and program-variable/binder-name heuristics, so adversaries
+  under generic or excluded names (`*State`, `*View`, `*Query`, etc.) are not flagged.
+* `unguarded-junk-op-in-prop`: totalized Mathlib junk operators without an antecedent guard.
+* `toy-nonvacuity-witness`: named non-vacuity/inhabitation theorems with uninhabited domains or
+  trivial 0-length witnesses.
+* `unread-structure-field`: non-`Prop`, non-class `structure` fields in `CslibFrontier` never read
+  across loaded modules (the default library scan excludes `CslibFrontierTests` and
+  `CslibFrontierResults`).
+* `ideal-headline-standin`: public Crypto theorems ending in `_ideal` stating a `negligible` or
+  `indistinguishable` conclusion (up to 5 unfoldings) without a non-`_ideal` companion in the same
+  module (heuristic based on the `_ideal` naming convention and helper-name exclusions).
+
+Intra-module checks (Rules 4, 5, and Rule 6 read collection, plus compact Rule 1 candidate
+extraction) run inside `ingestModuleParts` before freeing each module's `CompactedRegion`s; Rules 1,
+2, 3, 6, and 7 are resolved in `writeSemantic` once the full environment is loaded. It prints one
+JSON line per finding `{"r": rule, "n": decl, "m": module, "l": line, "d": detail}` followed by the
+same summary line `{"theorems": scanned, "modules": read, "missing": [...]}`.
 -/
 open Lean
 
@@ -257,6 +292,12 @@ def isGenerated (n : Name) : Bool :=
     numbered "eq_" s ||
     ["eq_def", "eq_unfold", "injEq", "inj", "induct", "induct_unfolding", "mutual_induct",
       "fun_cases", "fun_cases_unfolding", "congr_simp", "sizeOf_spec"].contains s
+
+/-- Whether `s` is a Lean matcher name component (`match_<n>` or nested `match_<n>_<k>`). -/
+def isMatcherSegment (s : String) : Bool :=
+  s.startsWith "match_" && s.length > "match_".length &&
+    ((s.drop "match_".length).toString.splitOn "_").all fun part =>
+      !part.isEmpty && part.all Char.isDigit
 
 /-- Whether a constant of a module is in scope: under `CslibFrontier.Crypto`, or named in the
 namespace `Cslib.Crypto`. -/
@@ -314,16 +355,65 @@ def dropForall : Nat → Expr → Expr
   | k, .mdata _ b => dropForall k b
   | _, e => e
 
+/-- One module requested on standard input, with its original input position, build directory,
+module name and scan flag (`false` for `<dir>\t<module>` context modules). -/
+structure ModuleSpec where
+  index : Nat
+  dir : System.FilePath
+  mod : String
+  scan : Bool
+
+/-- Detached per-module scan payload kept after unmapping the module's `.olean` regions. -/
+structure ScannedMod where
+  name : Name
+  imports : Array Name
+  inScopeTheorems : Array TheoremVal
+
 /-- The environment: every constant of the listed modules, with its module, and their
-docstrings. -/
+docstrings. All values stored in `Env` are detached onto the Lean heap so `.olean`
+`CompactedRegion` mappings can be released module-by-module during loading. -/
 structure Env where
   consts : Std.HashMap Name ConstantInfo := {}
   moduleOf : Std.HashMap Name Name := {}
-  skip : NameSet := {}
+  skip : Std.HashSet Name := {}
   docs : Std.HashMap Name String := {}
   moduleDocs : Std.HashMap Name String := {}
   lines : Std.HashMap Name Nat := {}
-  reducible : NameSet := {}
+  reducible : Std.HashSet Name := {}
+  matchers : Std.HashMap Name Nat := {}
+  specsByMod : Std.HashMap Name ModuleSpec := {}
+
+/-- Whether `c` is a compiler-generated match congruence theorem
+(`Lean.Meta.Match.realizeMatchCongrEqn`, named `<matcher>.congr_eq_<idx>`). Unlike pure-name
+`isGenerated`, this checks loaded `.olean` metadata so ordinary source declarations named
+`congr_eq_<n>` (even under a `.match_<n>` namespace) still enter every audit:
+* `c` is a theorem (`.thmInfo`) with no source declaration range in `Lean.declRangeExt`;
+* its user name is `<p>.congr_eq_<idx>` (`idx ≥ 1`) with a matcher-shaped `<p>`;
+* its stripped conclusion is `HEq (<p> …) _`;
+* when `<p>` is loaded in `env.consts`, `<p>` is registered in `Lean.Meta.Match.Extension` with
+  `idx ≤ numAlts`. -/
+def isGeneratedMatchCongrEq (env : Env) (c : Name) : Bool := Id.run do
+  let some (.thmInfo v) := env.consts[c]? | return false
+  if env.lines.contains c then return false
+  let u := privateToUserName c
+  let s := last u
+  unless numbered "congr_eq_" s do return false
+  let some idx := (s.drop "congr_eq_".length).toString.toNat? | return false
+  if idx == 0 then return false
+  let p := c.getPrefix
+  if p.isAnonymous then return false
+  unless isMatcherSegment (last (privateToUserName p)) do return false
+  match env.matchers[p]? with
+  | some numAlts => if idx > numAlts then return false
+  | none => if env.consts.contains p then return false
+  let concl := (stripForall v.type).consumeMData
+  return concl.isAppOfArity ``HEq 4 &&
+    concl.appFn!.appFn!.appArg!.consumeMData.getAppFn.isConstOf p
+
+/-- Whether `c` is compiler-generated, either by Lean's pure-name rules (`isGenerated`) or as a
+materialized match congruence theorem (`isGeneratedMatchCongrEq`). -/
+def isGeneratedInEnv (env : Env) (c : Name) : Bool :=
+  isGenerated c || isGeneratedMatchCongrEq env c
 
 /-- `type` with type synonyms of the environment at its head unfolded (`fuel` times at most). -/
 partial def unfoldSynonyms (env : Env) (fuel : Nat) (type : Expr) : Expr :=
@@ -405,7 +495,7 @@ def constructedAt (env : Env) (c : Name) (k : Nat) : Bool := Id.run do
   let some info := env.consts[c]? | return false
   let some m := env.moduleOf[c]? | return false
   unless inScope m c do return false
-  if env.skip.contains c || isGenerated c then return false
+  if env.skip.contains c || isGeneratedInEnv env c then return false
   match info with
   | .defnInfo _ | .opaqueInfo _ => pure ()
   | _ => return false
@@ -664,7 +754,7 @@ as `Game.Indistinguishable` or a library-specific `KeysIndistinguishable`, is re
 definition is security-shaped, and the assumptions inventory records which ones are generic
 vocabulary. -/
 def namedAssumption (env : Env) (c : Name) : Bool :=
-  !isGenerated c && !env.skip.contains c && securityShaped env 5 c
+  !isGeneratedInEnv env c && !env.skip.contains c && securityShaped env 5 c
 
 /-- The named assumptions that head the claim atoms of a hypothesis type. -/
 def assumptionHeads (env : Env) (ty : Expr) : Array Name :=
@@ -691,16 +781,6 @@ unsafe def moduleDocEntries (entries : Array (Name × Array EnvExtensionEntry)) 
         out := out.push (unsafeCast e : ModuleDoc).doc
   return out
 
-unsafe def declRanges (entries : Array (Name × Array EnvExtensionEntry)) :
-    NameMap DeclarationRanges := Id.run do
-  let mut ranges : NameMap DeclarationRanges := {}
-  for (ext, es) in entries do
-    if ext == `Lean.declRangeExt then
-      for e in es do
-        let (n, r) := (unsafeCast e : Name × DeclarationRanges)
-        ranges := ranges.insert n r
-  return ranges
-
 /-- The instances and structure projections of a module. -/
 unsafe def skipped (entries : Array (Name × Array EnvExtensionEntry)) : NameSet := Id.run do
   let mut out : NameSet := {}
@@ -726,13 +806,16 @@ unsafe def reducibles (entries : Array (Name × Array EnvExtensionEntry)) : Arra
         if status matches .reducible then out := out.push n
   return out
 
-/-- One module requested on standard input, with its original input position, build directory,
-module name and scan flag (`false` for `<dir>\t<module>` context modules). -/
-structure ModuleSpec where
-  index : Nat
-  dir : System.FilePath
-  mod : String
-  scan : Bool
+/-- The matchers registered by Lean's match compiler in a module, with their alternative count. -/
+unsafe def matcherEntries (entries : Array (Name × Array EnvExtensionEntry)) :
+    Array (Name × Nat) := Id.run do
+  let mut out := #[]
+  for (ext, es) in entries do
+    if ext == `Lean.Meta.Match.Extension.extension then
+      for e in es do
+        let entry := (unsafeCast e : Meta.Match.Extension.Entry)
+        out := out.push (entry.name, entry.info.numAlts)
+  return out
 
 /-- Parse standard input into ordered module specifications and `via\t…` requests. -/
 def readInput (libDir : System.FilePath) : IO (Array ModuleSpec × Array (Array String)) := do
@@ -755,61 +838,1892 @@ def readInput (libDir : System.FilePath) : IO (Array ModuleSpec × Array (Array 
     index := index + 1
   return (specs, requests)
 
-/-- Read the `.olean` parts for every module in `specs`. Returns the environment, the scanned
-modules, the compacted regions (to keep reachable while their expressions are used), and the
-missing modules tagged with their original input indices. -/
-unsafe def loadSpecs (specs : Array ModuleSpec) :
-    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array (Nat × String)) := do
-  let mut regions : Array CompactedRegion := #[]
-  let mut missing : Array (Nat × String) := #[]
-  let mut env : Env := {}
-  let mut mods : Array (Name × ModuleData) := #[]
-  for spec in specs do
-    let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
-    unless ← base.pathExists do
-      missing := missing.push (spec.index, spec.mod)
-      continue
-    let split ← (base.addExtension "private").pathExists
-    let server ← (base.addExtension "server").pathExists
-    unless split == server do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
-      else #[base]
-    let parts ← readModuleDataParts paths
-    regions := regions ++ parts.map (·.2)
-    let some (exportedData, _) := parts[0]? |
-      throw <| IO.userError s!"cannot read {base}"
-    unless exportedData.isModule == split do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let some (data, _) := parts[if split then 2 else 0]? |
-      throw <| IO.userError s!"cannot read {base}"
-    let m := spec.mod.toName
-    if spec.scan then mods := mods.push (m, data)
-    for c in data.constants do
-      env := { env with consts := env.consts.insert c.name c,
-                        moduleOf := env.moduleOf.insert c.name m }
-    env := { env with skip := (skipped data.entries).foldl (·.insert ·) env.skip }
+/-- Copy `s` into a fresh heap-allocated `String` so it never aliases a `CompactedRegion`. -/
+@[noinline] private def detachString (s : String) : String :=
+  if s.isEmpty then ""
+  else String.fromUTF8! s.toUTF8
+
+/-- Reallocate multi-limb `mpz` `Nat` values onto the Lean heap so they never alias a region. -/
+@[noinline] private def detachBigNat (n : Nat) : Nat :=
+  Nat.sub (Nat.add n 1) 1
+
+@[inline] private def detachNat (n : Nat) : Nat :=
+  if n < (1 <<< 62) then n else detachBigNat n
+
+/-- Cross-module detached `Name` interning pool paired with per-module pointer memo tables
+that preserve DAG sharing within each `.olean` part and are cleared before `CompactedRegion.free`. -/
+private structure Detacher where
+  namePool : Std.HashMap Name Name := {}
+  nameMemo : Std.HashMap USize Name := {}
+  levelMemo : Std.HashMap USize Level := {}
+  exprMemo : Std.HashMap USize Expr := {}
+
+private unsafe def internNameAux (n : Name) : StateM Detacher Name := do
+  match n with
+  | .anonymous => return .anonymous
+  | _ =>
+    let addr := ptrAddrUnsafe n
+    let st ← get
+    if let some d := st.nameMemo[addr]? then
+      return d
+    if let some d := st.namePool[n]? then
+      modify fun s => { s with nameMemo := s.nameMemo.insert addr d }
+      return d
+    let d ← match n with
+      | .anonymous => pure .anonymous
+      | .str p str =>
+        let dp ← internNameAux p
+        pure (Name.mkStr dp (detachString str))
+      | .num p k =>
+        let dp ← internNameAux p
+        pure (Name.mkNum dp (detachNat k))
+    modify fun s =>
+      { s with namePool := s.namePool.insert d d, nameMemo := s.nameMemo.insert addr d }
+    return d
+
+private unsafe def detachLevelAux (u : Level) : StateM Detacher Level := do
+  match u with
+  | .zero => return .zero
+  | _ =>
+    let addr := ptrAddrUnsafe u
+    if let some d := (← get).levelMemo[addr]? then return d
+    let d ← match u with
+      | .zero => pure .zero
+      | .succ v => Level.succ <$> detachLevelAux v
+      | .max a b => Level.max <$> detachLevelAux a <*> detachLevelAux b
+      | .imax a b => Level.imax <$> detachLevelAux a <*> detachLevelAux b
+      | .param n => Level.param <$> internNameAux n
+      | .mvar id => (fun n => Level.mvar ⟨n⟩) <$> internNameAux id.name
+    modify fun s => { s with levelMemo := s.levelMemo.insert addr d }
+    return d
+
+private unsafe def detachExprAux (e : Expr) : StateM Detacher Expr := do
+  let addr := ptrAddrUnsafe e
+  if let some d := (← get).exprMemo[addr]? then return d
+  let d ← match e with
+    | .bvar idx => pure (.bvar (detachNat idx))
+    | .fvar id => (fun n => .fvar ⟨n⟩) <$> internNameAux id.name
+    | .mvar id => (fun n => .mvar ⟨n⟩) <$> internNameAux id.name
+    | .sort u => .sort <$> detachLevelAux u
+    | .const c us => .const <$> internNameAux c <*> us.mapM detachLevelAux
+    | .app f a => .app <$> detachExprAux f <*> detachExprAux a
+    | .lam n t b bi => .lam <$> internNameAux n <*> detachExprAux t <*> detachExprAux b <*> pure bi
+    | .forallE n t b bi =>
+      .forallE <$> internNameAux n <*> detachExprAux t <*> detachExprAux b <*> pure bi
+    | .letE n t v b nd =>
+      .letE <$> internNameAux n <*> detachExprAux t <*> detachExprAux v <*> detachExprAux b <*>
+        pure nd
+    | .lit (.natVal v) => pure (.lit (.natVal (detachNat v)))
+    | .lit (.strVal s) => pure (.lit (.strVal (detachString s)))
+    | .lit (.byteArrayVal ba) =>
+      let dba := if ba.isEmpty then ByteArray.empty else ba.copySlice 0 ByteArray.empty 0 ba.size
+      pure (.lit (.byteArrayVal dba))
+    | .mdata _ b => .mdata {} <$> detachExprAux b
+    | .proj tn idx s => .proj <$> internNameAux tn <*> pure (detachNat idx) <*> detachExprAux s
+  modify fun s => { s with exprMemo := s.exprMemo.insert addr d }
+  return d
+
+/-- Collect declaration names explicitly mentioned in `via` requests so their theorem statements
+are detached during initial module loading even when declared outside `inScope`. -/
+private def collectRequestNames (requests : Array (Array String)) : Std.HashSet Name := Id.run do
+  let mut out : Std.HashSet Name := {}
+  for fields in requests do
+    for idx in [0, 2, 3, 4, 6] do
+      if let some s := fields[idx]? then
+        if !s.isEmpty then
+          out := out.insert s.toName
+    if fields.size ≥ 8 && fields[7]? == some "instance" then
+      for raw in fields.extract 8 do
+        match raw.splitOn ":" with
+        | _ :: rest =>
+          let cname := ":".intercalate rest
+          if !cname.isEmpty then out := out.insert cname.toName
+        | [] => pure ()
+  return out
+
+/-- Open and validate the `.olean` (and split `.server`/`.private`) parts for `spec`. -/
+private unsafe def readModulePartsFor (spec : ModuleSpec) :
+    IO (Option (Array (ModuleData × CompactedRegion))) := do
+  let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
+  unless ← base.pathExists do
+    return none
+  let split ← (base.addExtension "private").pathExists
+  let server ← (base.addExtension "server").pathExists
+  unless split == server do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
+    else #[base]
+  let parts ← readModuleDataParts paths
+  let some (exportedData, _) := parts[0]? |
+    throw <| IO.userError s!"cannot read {base}"
+  unless exportedData.isModule == split do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  unless (parts[if split then 2 else 0]?).isSome do
+    throw <| IO.userError s!"cannot read {base}"
+  return some parts
+
+private def isSortValuedDecl (env : Env) (n : Name) : Bool :=
+  match env.consts[n]? with
+  | some (.defnInfo v) => (stripForall v.type).isSort
+  | some (.inductInfo v) => (stripForall v.type).isSort
+  | _ => false
+
+private unsafe def detachConstAux (m dn : Name) (scan : Bool)
+    (requestNames : @& Std.HashSet Name) (c : ConstantInfo) :
+    StateM Detacher (ConstantInfo × Option TheoremVal) := do
+  match c with
+  | .defnInfo v =>
+    let u := privateToUserName dn
+    let isSort := (stripForall v.type).isSort
+    let keepVal := inScope m dn || isSort
+    let keepType := keepVal || requestNames.contains dn || requestNames.contains u
+    let dtype ← if keepType then detachExprAux v.type else pure (.bvar 0)
+    let dval ← if keepVal then detachExprAux v.value else pure (.bvar 0)
+    return (.defnInfo {
+      name := dn, levelParams := [], type := dtype, value := dval,
+      hints := .opaque, safety := v.safety, all := []
+    }, none)
+  | .thmInfo v =>
+    let scope := inScope m dn
+    let u := privateToUserName dn
+    let keepType := scope || numbered "congr_eq_" (last u) ||
+      requestNames.contains dn || requestNames.contains u
+    let dtype ← if keepType then detachExprAux v.type else pure (.bvar 0)
+    let tv : TheoremVal := {
+      name := dn, levelParams := [], type := dtype, value := .bvar 0, all := []
+    }
+    return (.thmInfo tv, if scan && scope then some tv else none)
+  | .opaqueInfo v =>
+    let u := privateToUserName dn
+    let keepType := inScope m dn || requestNames.contains dn || requestNames.contains u
+    let dtype ← if keepType then detachExprAux v.type else pure (.bvar 0)
+    return (.opaqueInfo {
+      name := dn, levelParams := [], type := dtype, value := .bvar 0,
+      isUnsafe := v.isUnsafe, all := []
+    }, none)
+  | .axiomInfo v =>
+    let u := privateToUserName dn
+    let keepType := inScope m dn || requestNames.contains dn || requestNames.contains u
+    let dtype ← if keepType then detachExprAux v.type else pure (.bvar 0)
+    return (.axiomInfo {
+      name := dn, levelParams := [], type := dtype, isUnsafe := v.isUnsafe
+    }, none)
+  | .inductInfo v =>
+    let dtype ← detachExprAux v.type
+    let dctors ← v.ctors.mapM internNameAux
+    return (.inductInfo {
+      name := dn, levelParams := [], type := dtype,
+      numParams := detachNat v.numParams, numIndices := 0, all := [], ctors := dctors,
+      numNested := 0, isRec := v.isRec, isUnsafe := v.isUnsafe,
+      isImpredicative := v.isImpredicative, isK := v.isK,
+      hasProjections := v.hasProjections, hasEta := v.hasEta, hasLargeElim := v.hasLargeElim
+    }, none)
+  | .ctorInfo v =>
+    let dtype ← detachExprAux v.type
+    return (.ctorInfo {
+      name := dn, levelParams := [], type := dtype, induct := .anonymous,
+      cidx := 0, numParams := 0, numFields := 0, isUnsafe := v.isUnsafe
+    }, none)
+  | .recInfo v =>
+    return (.recInfo {
+      name := dn, levelParams := [], type := .bvar 0, all := [],
+      numParams := 0, numIndices := 0, numMotives := 0, numMinors := 0,
+      rules := [], k := v.k, isUnsafe := v.isUnsafe
+    }, none)
+  | .quotInfo v =>
+    return (.quotInfo {
+      name := dn, levelParams := [], type := .bvar 0, kind := v.kind
+    }, none)
+
+/-! ### Elaborated-type semantic faithfulness checks (`--semantic`) -/
+
+/-- One advisory elaborated-type semantic faithfulness finding. -/
+structure SemanticHit where
+  rule : String
+  decl : Name
+  module : Name
+  line : Nat
+  detail : String
+
+/-- Compact detached descriptor for one non-`Prop`, non-class structure field checked by
+`unread-structure-field`. -/
+structure StructFieldDecl where
+  structName : Name
+  fieldName : Name
+  projName : Name
+  fieldIdx : Nat
+  numParams : Nat
+  module : Name
+  line : Nat
+
+/-- Compact detached `IsPPTOn` / `IsOraclePPTOn` / `IsTidyOraclePPT*` call sites for one
+declaration, collected during `ingestSemanticModule` and resolved in `writeSemantic` once the full
+environment is loaded. -/
+structure PptDeclCandidates where
+  decl : Name
+  module : Name
+  line : Nat
+  calls : Array (String × Expr × Expr)
+
+/-- Cross-module semantic scan accumulator carried across `loadSpecs` only when
+`needSemantic := true`. Stores strictly compact heap-detached records. -/
+structure SemanticState where
+  hits : Array SemanticHit := #[]
+  scanned : Nat := 0
+  pptCandidates : Array PptDeclCandidates := #[]
+  structFields : Array StructFieldDecl := #[]
+  readProjH1 : Std.HashSet UInt64 := {}
+  readProjH2 : Std.HashSet UInt64 := {}
+  readProjIdx : Std.HashSet (UInt64 × UInt64 × Nat) := {}
+  recMinArgs : Std.HashMap (UInt64 × UInt64 × Bool) Nat := {}
+  recArgUsed : Std.HashMap (UInt64 × UInt64 × Bool × Nat) (UInt64 × Nat) := {}
+
+private def mix64 (a b : UInt64) : UInt64 :=
+  let c1 : UInt64 := 0x9e3779b97f4a7c15
+  let c2 : UInt64 := 0xbf58476d1ce4e5b9
+  let x : UInt64 := a ^^^ (b + c1 + (a <<< 6) + (a >>> 2))
+  (x * c2) ^^^ (x >>> 31)
+
+/-- Secondary independent 64-bit hash over a `Name`, zero heap allocation on mapped regions. -/
+private def nameHashAlt : Name → UInt64
+  | .anonymous => 0x517cc1b727220a95
+  | .str p s => mix64 (nameHashAlt p) (hash s ^^^ 0x94d049bb133111eb)
+  | .num p k => mix64 (nameHashAlt p) (k.toUInt64 ^^^ 0xd6e8feb86659fd93)
+
+private def rootComponent : Name → String
+  | .str .anonymous s => s
+  | .str p _ => rootComponent p
+  | .num p _ => rootComponent p
+  | .anonymous => ""
+
+private def isExternalPkgRoot (s : String) : Bool :=
+  s == "Init" || s == "Std" || s == "Lean" || s == "Batteries" ||
+    s == "Qq" || s == "Aesop" || s == "Plausible" || s == "Mathlib"
+
+/-- Core Lean/Std/Mathlib inductive/structure names that can never be `CslibFrontier` structures.
+Checked by exact `Name` equality so user structures inside e.g. `namespace Nat` remain tracked. -/
+private def coreInductives : Std.HashSet Name :=
+  [``Eq, ``HEq, ``And, ``Or, ``Exists, ``Iff, ``Not, ``True, ``False,
+   ``Prod, ``PProd, ``Sum, ``PSum, ``Sigma, ``PSigma, ``Subtype,
+   ``Fin, ``Nat, ``Int, ``Bool, ``List, ``Array, ``Option, ``BitVec,
+   ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize, ``Char, ``String, ``ByteArray,
+   ``Unit, ``PUnit, ``Empty, ``PEmpty, ``ULift, ``PLift, ``Acc, ``Decidable,
+   ``Except, ``Ordering, ``Quot, ``Quotient,
+   `PMF, `Finset, `Multiset, `Real, `NNReal, `ENNReal, `EReal, `Rat, `Complex,
+   `ZMod, `Equiv, `Function.Embedding, `Matrix, `Polynomial, `MvPolynomial,
+   `Set, `Filter, `LinearMap, `RingHom, `MonoidHom, `AddMonoidHom, `Submodule,
+   `Ideal, `WithTop, `WithBot, `WithZero, `Fintype, `Finite, `Nonempty, `Inhabited,
+   `Subsingleton, `BEq, `Ord, `LE, `LT, `HAdd, `HSub, `HMul, `HDiv, `HPow, `OfNat,
+   `Zero, `One, `Add, `Mul, `Neg, `Inv, `Pow, `Dvd, `Membership, `HasSubset,
+   `EmptyCollection, `Singleton, `Insert, `GetElem, `FunLike, `DFunLike].foldl
+    (·.insert ·) {}
+
+private def isIgnoredStructTarget (tn : Name) : Bool :=
+  tn.isAnonymous || isExternalPkgRoot (rootComponent tn) || coreInductives.contains tn
+
+/-- Evaluate a closed constant natural-number expression (bounded exponent) if possible. -/
+private partial def constNat? (e : Expr) : Option Nat :=
+  match e.consumeMData with
+  | .lit (.natVal k) => some k
+  | .const ``Nat.zero _ => some 0
+  | .app (.const ``Nat.succ _) a => (constNat? a).map (· + 1)
+  | e@(.app ..) =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const ``OfNat.ofNat _ =>
+      if args.size >= 2 then constNat? args[1]! else none
+    | .const ``Nat.add _ =>
+      if args.size == 2 then (· + ·) <$> constNat? args[0]! <*> constNat? args[1]! else none
+    | .const ``Nat.mul _ =>
+      if args.size == 2 then (· * ·) <$> constNat? args[0]! <*> constNat? args[1]! else none
+    | .const ``Nat.pow _ =>
+      if args.size == 2 then do
+        let b ← constNat? args[0]!
+        let p ← constNat? args[1]!
+        if p <= 64 then some (b ^ p) else none
+      else none
+    | .const ``HAdd.hAdd _ =>
+      if args.size == 6 then (· + ·) <$> constNat? args[4]! <*> constNat? args[5]! else none
+    | .const ``HMul.hMul _ =>
+      if args.size == 6 then (· * ·) <$> constNat? args[4]! <*> constNat? args[5]! else none
+    | .const ``HPow.hPow _ =>
+      if args.size == 6 then do
+        let b ← constNat? args[4]!
+        let p ← constNat? args[5]!
+        if p <= 64 then some (b ^ p) else none
+      else none
+    | _ => none
+  | _ => none
+
+private def isZeroExpr (e : Expr) : Bool :=
+  match constNat? e with
+  | some 0 => true
+  | _ =>
+    match e.consumeMData.getAppFn.consumeMData with
+    | .const ``Zero.zero _ => true
+    | .const ``Nat.cast _ =>
+      let args := e.consumeMData.getAppArgs
+      args.size >= 3 && constNat? args[2]! == some 0
+    | .const ``Int.ofNat _ =>
+      let args := e.consumeMData.getAppArgs
+      args.size >= 1 && constNat? args[0]! == some 0
+    | _ => false
+
+/-- Fast syntactic pre-filter (before `Env` is complete): whether `e` is definitely not a frozen
+domain type in any environment. -/
+private partial def isObviouslyNonFrozenDomain (e : Expr) : Bool :=
+  let e := e.consumeMData
+  match e with
+  | .bvar _ | .fvar _ | .sort _ | .forallE .. => true
+  | _ =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const c _ =>
+      if c == ``Nat || c == ``Int || c == ``List || c == ``Array || c == ``ByteArray ||
+          c == ``String || c == `PMF || c == `Real || c == `NNReal || c == `ENNReal ||
+          c == `Rat || c == `Set || c == `Finset then
+        true
+      else if (c == ``Prod || c == ``PProd || c == ``Sum || c == ``PSum) && args.size >= 2 then
+        isObviouslyNonFrozenDomain args[0]! || isObviouslyNonFrozenDomain args[1]!
+      else if (c == ``Option || c == ``Subtype || c == ``ULift || c == ``PLift) && args.size >= 1 then
+        isObviouslyNonFrozenDomain args[0]!
+      else false
+    | _ => false
+
+/-- Fast syntactic pre-filter: whether `e` is definitely not a frozen encoding in any environment. -/
+private partial def isObviouslyNonFrozenEnc (e : Expr) : Bool :=
+  let e := e.consumeMData
+  match e with
+  | .bvar _ | .fvar _ => true
+  | _ =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const c _ =>
+      let sc := last c
+      if sc == "encUnary" || sc == "encBits" || sc == "encNat" || sc == "encInt" ||
+          sc == "encString" || sc == "encList" || sc == "encArray" || sc == "encByteArray" ||
+          c == `Function.Embedding.mk then
+        true
+      else if (sc == "encProd" || sc == "encSum") && args.size >= 2 then
+        isObviouslyNonFrozenEnc args[args.size - 2]! || isObviouslyNonFrozenEnc args[args.size - 1]!
+      else if sc == "encOption" && args.size >= 1 then
+        isObviouslyNonFrozenEnc args[args.size - 1]!
+      else false
+    | _ => false
+
+/-- Detach a Rule 1 domain expression onto the heap, dropping `Subtype` proof predicates that
+`frozenDomainReason` never inspects. -/
+private unsafe def detachDomainAux (e : Expr) : StateM Detacher Expr := do
+  let cur := e.consumeMData
+  match cur with
+  | .app .. =>
+    let f := cur.getAppFn.consumeMData
+    let args := cur.getAppArgs
+    if f.isConstOf ``Subtype && args.size >= 1 then
+      let df ← detachExprAux f
+      let a ← detachDomainAux args[0]!
+      return mkApp df a
+    detachExprAux cur
+  | _ => detachExprAux cur
+
+/-- Detach a Rule 1 encoding expression onto the heap, dropping inline `Function.Embedding.mk`
+injectivity proofs while preserving encoding combinator heads and named aliases. -/
+private unsafe def detachEncAux (e : Expr) : StateM Detacher Expr := do
+  let cur := e.consumeMData
+  if cur.getAppFn.consumeMData.isConstOf `Function.Embedding.mk then
+    return .bvar 0
+  match cur with
+  | .app .. =>
+    let f := cur.getAppFn.consumeMData
+    let args := cur.getAppArgs
+    if let .const c _ := f then
+      let sc := last c
+      if (sc == "encProd" || sc == "encSum") && args.size >= 2 then
+        let df ← detachExprAux f
+        let a ← detachEncAux args[args.size - 2]!
+        let b ← detachEncAux args[args.size - 1]!
+        return mkApp2 df a b
+      else if sc == "encOption" && args.size >= 1 then
+        let df ← detachExprAux f
+        let a ← detachEncAux args[args.size - 1]!
+        return mkApp df a
+    detachExprAux cur
+  | _ => detachExprAux cur
+
+private def isKnownPropHead (c : Name) : Bool :=
+  c == ``Eq || c == ``HEq || c == ``And || c == ``Or || c == ``Not || c == ``Iff ||
+    c == ``Exists || c == ``True || c == ``False || c == ``Ne ||
+    c == ``LE.le || c == ``LT.lt || c == ``GE.ge || c == ``GT.gt ||
+    c == ``Membership.mem || c == `HasSubset.Subset || c == ``Dvd.dvd ||
+    c == ``Nonempty || c == `Finite || c == ``Subsingleton || c == `IsEmpty
+
+private partial def isPropFieldType (env : Env) (fuel : Nat) (e : Expr) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel + 1 =>
+    match e.consumeMData with
+    | .forallE _ _ b _ => isPropFieldType env fuel b
+    | .letE _ _ _ b _ => isPropFieldType env fuel b
+    | .sort _ => false
+    | cur =>
+      match cur.getAppFn.consumeMData with
+      | .const c _ =>
+        if isKnownPropHead c then true
+        else
+          match env.consts[c]? with
+          | some info =>
+            let res := (stripForall info.type).consumeMData
+            if res == .sort .zero then true
+            else if res.isSort then
+              match info with
+              | .defnInfo v =>
+                if v.value.isBVar then false
+                else isPropFieldType env fuel (v.value.beta cur.getAppArgs).headBeta
+              | _ => false
+            else false
+          | none => false
+      | _ => false
+
+/-- Instantiate the first `numParams` leading `∀` binders of `ctorType` with `args[0..numParams-1]`. -/
+private def instantiateCtorParams? (numParams : Nat) (args : Array Expr) (ctorType : Expr) :
+    Option Expr := Id.run do
+  if args.size < numParams then return none
+  let mut t := ctorType
+  for i in [:numParams] do
+    match t.consumeMData with
+    | .forallE _ _ b _ => t := b.instantiate1 args[i]!
+    | _ => return none
+  return some t
+
+/-- Rule 1 helper: whether a domain type `e` is frozen/finite (not an infinite family),
+unfolding `Sort`-valued type synonyms up to `synFuel` steps and recognizing non-recursive finite
+enumeration, structure, and inductive domains up to `structFuel` levels deep. -/
+private partial def frozenDomainReason (env : Env) (synFuel : Nat) (structFuel : Nat)
+    (e : Expr) : Option String :=
+  let e := e.consumeMData
+  let f := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  match f with
+  | .const c _ =>
+    if c == ``Unit || c == ``PUnit then some "domain `Unit`"
+    else if c == ``Empty || c == ``PEmpty then some "domain `Empty`"
+    else if c == ``Bool then some "domain `Bool`"
+    else if (c == ``Fin || c == ``BitVec || last c == "BitString") && args.size >= 1 then
+      match constNat? args[0]! with
+      | some k => some s!"constant-width domain `{last c} {k}`"
+      | none => none
+    else if (c == ``Prod || c == ``PProd || c == ``Sum || c == ``PSum) && args.size >= 2 then
+      match frozenDomainReason env synFuel structFuel args[0]!,
+            frozenDomainReason env synFuel structFuel args[1]! with
+      | some r1, some r2 => some s!"compound frozen domain ({r1}, {r2})"
+      | _, _ => none
+    else if c == ``Option && args.size >= 1 then
+      (frozenDomainReason env synFuel structFuel args[0]!).map fun r => s!"frozen Option ({r})"
+    else if (c == ``Subtype || c == ``ULift || c == ``PLift) && args.size >= 1 then
+      (frozenDomainReason env synFuel structFuel args[0]!).map fun r => s!"frozen {last c} ({r})"
+    else
+      match env.consts[c]? with
+      | some (.defnInfo v) =>
+        if synFuel > 0 && !infrastructure.contains c && (stripForall v.type).isSort &&
+            !v.value.isBVar then
+          frozenDomainReason env (synFuel - 1) structFuel (v.value.beta args).headBeta
+        else none
+      | some (.inductInfo iv) =>
+        if structFuel == 0 || iv.isRec || (stripForall iv.type).consumeMData == .sort .zero then
+          none
+        else if iv.ctors.isEmpty then
+          some s!"empty inductive domain `{last c}`"
+        else Id.run do
+          let mut hasDataField := false
+          for ctorName in iv.ctors do
+            let some (.ctorInfo cv) := env.consts[ctorName]? | return none
+            let some instTy := instantiateCtorParams? iv.numParams args cv.type | return none
+            for fieldTy in forallDomains instTy do
+              if isPropFieldType env 6 fieldTy then
+                continue
+              hasDataField := true
+              if (frozenDomainReason env 8 (structFuel - 1) fieldTy).isNone then
+                return none
+          if !hasDataField then
+            return some s!"finite enum domain `{last c}`"
+          else if iv.ctors.length == 1 then
+            return some s!"finite structure domain `{last c}`"
+          else
+            return some s!"finite inductive domain `{last c}`"
+      | _ => none
+  | _ => none
+
+/-- Rule 1 helper: whether an input encoding expression `e` encodes a frozen/finite domain,
+unfolding named encoding definitions whose bodies are retained in `env` up to `synFuel` steps. -/
+private partial def frozenEncodingReason (env : Env) (synFuel : Nat) (e : Expr) : Option String :=
+  let e := e.consumeMData
+  let f := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  match f with
+  | .const c _ =>
+    let sc := last c
+    if sc == "encUnit" || sc == "encSubsingleton" || sc == "encBool" ||
+        sc == "encFin2" || sc == "encFinite" || sc == "encFinEnum" then
+      some s!"encoding `{sc}`"
+    else if sc == "encFin" || sc == "encBitVec" || sc == "encBitString" || sc == "encFinNat" then
+      if args.size >= 1 then
+        match constNat? args[0]! with
+        | some k => some s!"encoding `{sc} {k}`"
+        | none => some s!"fixed-width encoding `{sc}`"
+      else some s!"encoding `{sc}`"
+    else if (sc == "encProd" || sc == "encSum") && args.size >= 2 then
+      let a := args[args.size - 2]!
+      let b := args[args.size - 1]!
+      match frozenEncodingReason env synFuel a, frozenEncodingReason env synFuel b with
+      | some r1, some r2 => some s!"compound frozen encoding ({r1}, {r2})"
+      | _, _ => none
+    else if sc == "encOption" && args.size >= 1 then
+      (frozenEncodingReason env synFuel args[args.size - 1]!).map fun r => s!"frozen encOption ({r})"
+    else if c == `Function.Embedding.trans && args.size >= 5 then
+      frozenEncodingReason env synFuel args[4]!
+    else if synFuel > 0 then
+      match env.consts[c]? with
+      | some (.defnInfo v) =>
+        if !v.value.isBVar && (env.reducible.contains c || isEncodingType env 3 v.type) then
+          frozenEncodingReason env (synFuel - 1) (v.value.beta args).headBeta
+        else none
+      | _ => none
+    else none
+  | _ => none
+
+private def isPptHeadName (c : Name) : Bool :=
+  let sc := last c
+  sc == "IsPPTOn" || sc == "IsOraclePPTOn" || sc.startsWith "IsTidyOraclePPT"
+
+private def isJunkOpHeadName (c : Name) : Bool :=
+  c == `InfSet.sInf || c == `iInf || c == `SupSet.sSup || c == `iSup ||
+    c == `MeasureTheory.integral || c == `ENNReal.toReal || c == `ENNReal.ofReal ||
+    c == `Real.log || c == `Real.logb || c == `deriv || c == `derivWithin ||
+    c == ``Int.toNat || c == `tsum
+
+private def isElimConstName (n : Name) : Bool :=
+  let ls := last n
+  ls == "casesOn" || ls == "recOn" || ls == "rec"
+
+/-- Fast native C++ `Expr.foldConsts` scan returning `(hasPpt, hasJunk)` in one pass so 96%+ of
+statements skip Lean-side DAG walks entirely. -/
+private def scanStmtTriggers (e : Expr) : Bool × Bool :=
+  e.foldConsts (false, false) fun c (hp, hj) =>
+    (hp || isPptHeadName c, hj || isJunkOpHeadName c)
+
+/-- Extract candidate `(headName, domainExpr, encExpr)` calls from `e` before `reg.free`, dropping
+applications that are syntactically guaranteed non-frozen in every environment. -/
+private unsafe def collectPptCalls (e : Expr) : Array (String × Expr × Expr) := Id.run do
+  let mut visited : Std.HashSet USize := {}
+  let mut stack : Array Expr := #[e]
+  let mut out : Array (String × Expr × Expr) := #[]
+  while let some cur := stack.back? do
+    stack := stack.pop
+    let addr := ptrAddrUnsafe cur
+    if visited.contains addr then continue
+    visited := visited.insert addr
+    match cur with
+    | .app .. =>
+      let f := cur.getAppFn.consumeMData
+      if let .const c _ := f then
+        let sc := last c
+        if sc == "IsPPTOn" || sc == "IsOraclePPTOn" || sc.startsWith "IsTidyOraclePPT" then
+          let args := cur.getAppArgs
+          if sc == "IsPPTOn" && args.size >= 3 then
+            let dom := args[0]!
+            let enc := args[2]!
+            unless isObviouslyNonFrozenDomain dom && isObviouslyNonFrozenEnc enc do
+              out := out.push (sc, dom, enc)
+          else if (sc == "IsOraclePPTOn" || sc.startsWith "IsTidyOraclePPT") && args.size >= 5 then
+            -- `args[0]` is `Operation`; `args[1]` is input domain `α`; `args[4]` is input encoding.
+            let dom := args[1]!
+            let enc := args[4]!
+            unless isObviouslyNonFrozenDomain dom && isObviouslyNonFrozenEnc enc do
+              out := out.push (sc, dom, enc)
+      let mut sp := cur
+      while sp.isApp do
+        stack := stack.push sp.appArg!
+        sp := sp.appFn!
+      stack := stack.push sp
+    | .lam _ t b _ | .forallE _ t b _ =>
+      stack := stack.push t
+      stack := stack.push b
+    | .letE _ t v b _ =>
+      stack := stack.push t
+      stack := stack.push v
+      stack := stack.push b
+    | .mdata _ b | .proj _ _ b =>
+      stack := stack.push b
+    | _ => pure ()
+  return out
+
+/-! #### Rule 4 (`unguarded-junk-op-in-prop`) -/
+
+private def gInfSup : UInt32 := 1
+private def gIntegral : UInt32 := 2
+private def gToReal : UInt32 := 4
+private def gOfReal : UInt32 := 8
+private def gLog : UInt32 := 16
+private def gDeriv : UInt32 := 32
+private def gIntToNat : UInt32 := 64
+private def gTsum : UInt32 := 128
+
+private partial def isObviouslyNonnegReal (e : Expr) : Bool :=
+  let e := e.consumeMData
+  let f := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  match f with
+  | .const c _ =>
+    let sc := last c
+    if c == `abs || c == `Norm.norm || c == `Dist.dist || c == `Real.exp || c == `Real.sqrt ||
+        c == `NNReal.toReal || c == `ENNReal.toReal || c == `Real.pi || c == `Nat.cast ||
+        c == `MeasureTheory.Measure.real || c == `OfNat.ofNat || c == `Zero.zero ||
+        c == `One.one || c == `Subtype.val || sc == "toReal" || sc == "advantage" ||
+        sc == "succProbability" || sc == "tvDist" || sc == "sq" then
+      if c == `Subtype.val then
+        args.size >= 1 && args[0]!.consumeMData.isConstOf `NNReal
+      else true
+    else if (c == ``HAdd.hAdd || c == ``HMul.hMul || c == ``HDiv.hDiv) && args.size == 6 then
+      isObviouslyNonnegReal args[4]! && isObviouslyNonnegReal args[5]!
+    else if c == `Inv.inv && args.size >= 3 then
+      isObviouslyNonnegReal args[args.size - 1]!
+    else if c == ``HPow.hPow && args.size == 6 then
+      (match constNat? args[5]! with
+       | some k => k % 2 == 0
+       | none => false) || isObviouslyNonnegReal args[4]!
+    else if c == `Real.rpow && args.size == 2 then
+      isObviouslyNonnegReal args[0]!
+    else if c == ``Max.max && args.size >= 4 then
+      isObviouslyNonnegReal args[args.size - 2]! || isObviouslyNonnegReal args[args.size - 1]!
+    else if (c == ``ite || c == ``dite) && args.size == 5 then
+      let b1 := match args[3]!.consumeMData with
+        | .lam _ _ b _ => b
+        | b => b
+      let b2 := match args[4]!.consumeMData with
+        | .lam _ _ b _ => b
+        | b => b
+      isObviouslyNonnegReal b1 && isObviouslyNonnegReal b2
+    else if sc == "sum" && args.size >= 1 then
+      match args[args.size - 1]!.consumeMData with
+      | .lam _ _ b _ => isObviouslyNonnegReal b
+      | _ => false
+    else false
+  | _ => false
+
+private partial def isPositiveConstReal (e : Expr) : Bool :=
+  let e := e.consumeMData
+  let f := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  match f with
+  | .const c _ =>
+    if c == `Real.exp || c == `Real.pi || c == `One.one then true
+    else if c == ``OfNat.ofNat && args.size >= 2 then
+      match constNat? args[1]! with
+      | some k => k >= 1
+      | none => false
+    else if c == ``Nat.cast && args.size >= 3 then
+      match constNat? args[2]! with
+      | some k => k >= 1
+      | none =>
+        let inner := args[2]!.consumeMData
+        let inf := inner.getAppFn.consumeMData
+        inf.isConstOf ``Nat.succ ||
+          (inf.isConstOf ``HAdd.hAdd && inner.getAppNumArgs == 6 &&
+            ((constNat? inner.getAppArgs[4]!).any (· >= 1) ||
+             (constNat? inner.getAppArgs[5]!).any (· >= 1)))
+    else if c == `Real.sqrt && args.size >= 1 then
+      isPositiveConstReal args[0]!
+    else if c == `Inv.inv && args.size >= 3 then
+      isPositiveConstReal args[args.size - 1]!
+    else if c == ``HPow.hPow && args.size == 6 then
+      isPositiveConstReal args[4]!
+    else if c == `Real.rpow && args.size == 2 then
+      isPositiveConstReal args[0]!
+    else if (c == ``HMul.hMul || c == ``HDiv.hDiv) && args.size == 6 then
+      isPositiveConstReal args[4]! && isPositiveConstReal args[5]!
+    else if c == ``HAdd.hAdd && args.size == 6 then
+      (isPositiveConstReal args[4]! && isObviouslyNonnegReal args[5]!) ||
+      (isObviouslyNonnegReal args[4]! && isPositiveConstReal args[5]!)
+    else false
+  | _ => false
+
+private partial def isObviouslyNonnegInt (e : Expr) : Bool :=
+  let e := e.consumeMData
+  let f := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  match f with
+  | .const c _ =>
+    if c == ``Int.ofNat || c == ``Nat.cast || c == ``OfNat.ofNat || c == ``Zero.zero ||
+        c == ``One.one || c == ``Int.natAbs || c == `abs then true
+    else if (c == ``HAdd.hAdd || c == ``HMul.hMul) && args.size == 6 then
+      isObviouslyNonnegInt args[4]! && isObviouslyNonnegInt args[5]!
+    else if c == ``HPow.hPow && args.size == 6 then
+      (match constNat? args[5]! with
+       | some k => k % 2 == 0
+       | none => false) || isObviouslyNonnegInt args[4]!
+    else false
+  | _ => false
+
+private def isProbabilityCarrier (e : Expr) : Bool :=
+  match e.consumeMData.getAppFn.consumeMData with
+  | .const c _ =>
+    c == `PMF || c == `Cslib.Crypto.Game || c == `Cslib.Crypto.Experiment ||
+      c == `MeasureTheory.ProbabilityMeasure || last c == "Game" || last c == "Experiment"
+  | _ => false
+
+private def isProbabilityMeasureExpr (e : Expr) : Bool :=
+  match e.consumeMData.getAppFn.consumeMData with
+  | .const c _ =>
+    c == `PMF.toOuterMeasure || c == `PMF.toMeasure ||
+      c == `MeasureTheory.ProbabilityMeasure.toMeasure ||
+      c == `MeasureTheory.Measure.dirac || c == `Cslib.ProbComp.eval ||
+      c == `Cslib.ProbOracleComp.runWith || last c == "toOuterMeasure" ||
+      last c == "toMeasure"
+  | _ => false
+
+private partial def isObviouslyFiniteENNReal (e : Expr) : Bool :=
+  let e := e.consumeMData
+  let f := e.getAppFn.consumeMData
+  let args := e.getAppArgs
+  match f with
+  | .const c _ =>
+    let sc := last c
+    if c == `ENNReal.ofReal || c == `ENNReal.ofNNReal || c == `WithTop.some ||
+        c == ``Nat.cast || c == ``OfNat.ofNat || c == ``Zero.zero || c == ``One.one ||
+        sc == "toENNReal" || sc == "succProbability" || sc == "advantage" ||
+        c == `PMF.toOuterMeasure || c == `PMF.toMeasure then
+      true
+    else if c == `DFunLike.coe && args.size >= 5 then
+      isProbabilityCarrier args[0]! || isProbabilityMeasureExpr args[4]!
+    else if c == `DFunLike.coe && args.size >= 1 then
+      isProbabilityCarrier args[0]!
+    else if (c == ``HAdd.hAdd || c == ``HMul.hMul) && args.size == 6 then
+      isObviouslyFiniteENNReal args[4]! && isObviouslyFiniteENNReal args[5]!
+    else if c == ``HSub.hSub && args.size == 6 then
+      isObviouslyFiniteENNReal args[4]!
+    else if c == ``HPow.hPow && args.size == 6 then
+      isObviouslyFiniteENNReal args[4]!
+    else if (c == ``ite || c == ``dite) && args.size == 5 then
+      let b1 := match args[3]!.consumeMData with
+        | .lam _ _ b _ => b
+        | b => b
+      let b2 := match args[4]!.consumeMData with
+        | .lam _ _ b _ => b
+        | b => b
+      isObviouslyFiniteENNReal b1 && isObviouslyFiniteENNReal b2
+    else if sc == "sum" && args.size >= 1 then
+      match args[args.size - 1]!.consumeMData with
+      | .lam _ _ b _ => isObviouslyFiniteENNReal b
+      | _ => false
+    else false
+  | _ => false
+
+private def isJunkOrderCarrier (e : Expr) : Option String :=
+  match e.consumeMData.getAppFn.consumeMData with
+  | .const c _ =>
+    if c == `Real || c == `Int || c == `Rat || c == `EReal then some (last c)
+    else none
+  | _ => none
+
+private def isFiniteIndexType (e : Expr) : Bool :=
+  match e.consumeMData.getAppFn.consumeMData with
+  | .const c _ =>
+    c == ``Fin || c == ``Bool || c == ``Unit || c == ``PUnit ||
+      c == ``Empty || c == ``PEmpty || c == ``BitVec || c == `ZMod
+  | _ => false
+
+/-- Zero-allocation check whether `e` contains `.const target _`. -/
+private partial def exprMentionsConst (e : Expr) (target : Name) : Bool :=
+  match e with
+  | .const c _ => c == target
+  | .app f a => exprMentionsConst f target || exprMentionsConst a target
+  | .lam _ t b _ | .forallE _ t b _ => exprMentionsConst t target || exprMentionsConst b target
+  | .letE _ t v b _ =>
+    exprMentionsConst t target || exprMentionsConst v target || exprMentionsConst b target
+  | .mdata _ b | .proj _ _ b => exprMentionsConst b target
+  | _ => false
+
+/-- Collect guard bitmask strictly from antecedent `∀` hypotheses (never the conclusion). -/
+private unsafe def collectAntecedentGuards (antecedents : Array Expr) : UInt32 := Id.run do
+  let mut mask : UInt32 := 0
+  let mut visited : Std.HashSet USize := {}
+  let mut stack : Array Expr := antecedents
+  while let some cur := stack.back? do
+    stack := stack.pop
+    let addr := ptrAddrUnsafe cur
+    if visited.contains addr then continue
+    visited := visited.insert addr
+    match cur with
+    | .const c _ =>
+      let sc := last c
+      if c == `BddBelow || c == `BddAbove || c == `Set.Nonempty || c == `Finset.Nonempty ||
+          c == ``Nonempty || c == `IsCompact || c == `IsClosed || c == `Finite ||
+          c == `Set.Finite || c == `Fintype || c == `Bornology.IsBounded ||
+          c == `IsGLB || c == `IsLUB || c == `IsLeast || c == `IsGreatest ||
+          c == `HasLeast || c == `HasGreatest then
+        mask := mask ||| gInfSup
+      if c == `MeasureTheory.Integrable || c == `MeasureTheory.IntegrableOn ||
+          c == `MeasureTheory.MemLp || c == `MeasureTheory.HasFiniteIntegral ||
+          c == `MeasureTheory.AEStronglyMeasurable || c == `MeasureTheory.IsProbabilityMeasure ||
+          c == `MeasureTheory.IsFiniteMeasure || c == `Finite || c == `Fintype ||
+          c == `CompactSpace || c == `Continuous || c == `ContinuousOn ||
+          c == `BoundedContinuousFunction || sc == "Integrable" || sc == "IntegrableOn" then
+        mask := mask ||| gIntegral
+      if c == `Top.top || c == `MeasureTheory.IsProbabilityMeasure ||
+          c == `MeasureTheory.IsFiniteMeasure then
+        mask := mask ||| gToReal
+      if c == `Set.Ici || c == `Set.Ioi || c == `Set.Icc || c == `Set.Ioo ||
+          c == `unitInterval || sc == "Pos" || sc == "Nonneg" then
+        mask := mask ||| gOfReal
+      if c == `NeZero || c == `Nontrivial || c == ``Nonempty || c == `Set.Nonempty ||
+          c == `Finset.Nonempty || sc == "Pos" then
+        mask := mask ||| gLog
+      if c == `DifferentiableAt || c == `DifferentiableWithinAt || c == `DifferentiableOn ||
+          c == `Differentiable || c == `HasDerivAt || c == `HasDerivWithinAt ||
+          c == `HasFDerivAt || c == `ContDiff || c == `ContDiffAt || c == `ContDiffOn ||
+          c == `AnalyticAt || c == `AnalyticOn || c == `AnalyticWithinAt then
+        mask := mask ||| gDeriv
+      if c == `Summable || c == `HasSum || c == `Multipliable ||
+          c == `MeasureTheory.Integrable || c == `Fintype || c == `Finite ||
+          c == `Set.Finite then
+        mask := mask ||| gTsum
+    | .app .. =>
+      let f := cur.getAppFn.consumeMData
+      if let .const c _ := f then
+        -- Comparisons in antecedents: carefully avoid self-guarding!
+        if c == ``LE.le || c == ``LT.lt || c == ``GE.ge || c == ``GT.gt then
+          let args := cur.getAppArgs
+          if args.size == 4 then
+            let ty := args[0]!.consumeMData
+            let lhs := args[2]!
+            let rhs := args[3]!
+            let isLt := c == ``LT.lt || c == ``GT.gt
+            let (lo, hi) := if c == ``LE.le || c == ``LT.lt then (lhs, rhs) else (rhs, lhs)
+            if ty.isConstOf `Real then
+              if isZeroExpr lo && !exprMentionsConst hi `ENNReal.ofReal then
+                mask := mask ||| gOfReal
+              if (isZeroExpr lo && isLt || (constNat? lo).any (· >= 1) ||
+                  isPositiveConstReal lo) &&
+                  !exprMentionsConst hi `Real.log && !exprMentionsConst hi `Real.logb then
+                mask := mask ||| gLog
+            else if ty.isConstOf `Int then
+              if !exprMentionsConst cur ``Int.toNat then
+                mask := mask ||| gIntToNat
+              if (isZeroExpr lo && isLt || (constNat? lo).any (· >= 1)) &&
+                  !exprMentionsConst hi `Real.log && !exprMentionsConst hi `Real.logb then
+                mask := mask ||| gLog
+            else if ty.isConstOf `Nat then
+              if isLt || (constNat? lo).any (· >= 1) then
+                mask := mask ||| gLog
+            else if ty.isConstOf `ENNReal then
+              if (isObviouslyFiniteENNReal hi || hi.consumeMData.getAppFn.isConstOf `Top.top) &&
+                  !exprMentionsConst cur `ENNReal.toReal then
+                mask := mask ||| gToReal
+        else if c == ``Ne then
+          let args := cur.getAppArgs
+          if args.size == 3 then
+            let ty := args[0]!.consumeMData
+            let lhs := args[1]!
+            let rhs := args[2]!
+            if (ty.isConstOf `Real || ty.isConstOf `Nat || ty.isConstOf `Int) &&
+                (isZeroExpr lhs || isZeroExpr rhs) then
+              mask := mask ||| gLog
+            else if ty.isConstOf `ENNReal &&
+                (lhs.consumeMData.getAppFn.isConstOf `Top.top ||
+                 rhs.consumeMData.getAppFn.isConstOf `Top.top) then
+              mask := mask ||| gToReal
+      let mut sp := cur
+      while sp.isApp do
+        stack := stack.push sp.appArg!
+        sp := sp.appFn!
+      stack := stack.push sp
+    | .lam _ t b _ | .forallE _ t b _ =>
+      stack := stack.push t
+      stack := stack.push b
+    | .letE _ t v b _ =>
+      stack := stack.push t
+      stack := stack.push v
+      stack := stack.push b
+    | .mdata _ b | .proj _ _ b =>
+      stack := stack.push b
+    | _ => pure ()
+  return mask
+
+/-- Rule 4 (`unguarded-junk-op-in-prop`): scan a statement (antecedents + body) before `reg.free`.
+Guards are collected strictly from `antecedents` (never `body`). -/
+private unsafe def findUnguardedJunkOps (isPropDef : Bool) (stmt : Expr) :
+    Array String := Id.run do
+  let mut antecedents : Array Expr := #[]
+  let mut cur := stmt
+  if isPropDef then
+    repeat
+      match cur with
+      | .mdata _ b => cur := b
+      | .lam _ ty b _ =>
+        antecedents := antecedents.push ty
+        cur := b
+      | _ => break
+  repeat
+    match cur with
+    | .mdata _ b => cur := b
+    | .forallE _ ty b _ =>
+      antecedents := antecedents.push ty
+      cur := b
+    | _ => break
+  let guards := collectAntecedentGuards antecedents
+  let mut found : Array String := #[]
+  let addOp (found : Array String) (label : String) : Array String :=
+    if found.contains label then found else found.push label
+  let mut visited : Std.HashSet USize := {}
+  let mut stack : Array Expr := antecedents.push cur
+  while let some e := stack.back? do
+    stack := stack.pop
+    let addr := ptrAddrUnsafe e
+    if visited.contains addr then continue
+    visited := visited.insert addr
+    match e with
+    | .app .. =>
+      let f := e.getAppFn.consumeMData
+      if let .const c _ := f then
+        if c == `InfSet.sInf || c == `iInf || c == `SupSet.sSup || c == `iSup then
+          if (guards &&& gInfSup) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 1 then
+              if let some carrier := isJunkOrderCarrier args[0]! then
+                found := addOp found s!"{last c} on {carrier}"
+        else if c == `MeasureTheory.integral then
+          if (guards &&& gIntegral) == 0 then
+            let args := e.getAppArgs
+            let safeMeasure := match args[5]? with
+              | some mu => isProbabilityMeasureExpr mu
+              | none => false
+            let finiteDom := match args[0]? with
+              | some dom => isFiniteIndexType dom
+              | none => false
+            if !safeMeasure && !finiteDom then
+              found := addOp found "MeasureTheory.integral"
+        else if c == `ENNReal.toReal then
+          if (guards &&& gToReal) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 1 && !isObviouslyFiniteENNReal args[0]! then
+              found := addOp found "ENNReal.toReal"
+        else if c == `ENNReal.ofReal then
+          if (guards &&& gOfReal) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 1 && !isObviouslyNonnegReal args[0]! then
+              found := addOp found "ENNReal.ofReal"
+        else if c == `Real.log then
+          if (guards &&& gLog) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 1 && !isPositiveConstReal args[0]! then
+              found := addOp found "Real.log"
+        else if c == `Real.logb then
+          if (guards &&& gLog) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 2 && !isPositiveConstReal args[1]! then
+              found := addOp found "Real.logb"
+        else if c == `deriv || c == `derivWithin then
+          if (guards &&& gDeriv) == 0 then
+            let args := e.getAppArgs
+            let isPoly := args.any fun a =>
+              exprMentionsConst a `Polynomial.eval || exprMentionsConst a `Polynomial.aeval
+            if !isPoly then
+              found := addOp found (last c)
+        else if c == ``Int.toNat then
+          if (guards &&& gIntToNat) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 1 && !isObviouslyNonnegInt args[0]! then
+              found := addOp found "Int.toNat"
+        else if c == `tsum then
+          if (guards &&& gTsum) == 0 then
+            let args := e.getAppArgs
+            if args.size >= 2 then
+              let codHead := args[0]!.consumeMData.getAppFn.consumeMData
+              let safeCod := codHead.isConstOf `ENNReal || codHead.isConstOf `ENat
+              if !safeCod && !isFiniteIndexType args[1]! then
+                found := addOp found "tsum"
+      let mut sp := e
+      while sp.isApp do
+        stack := stack.push sp.appArg!
+        sp := sp.appFn!
+      stack := stack.push sp
+    | .lam _ t b _ | .forallE _ t b _ =>
+      stack := stack.push t
+      stack := stack.push b
+    | .letE _ t v b _ =>
+      stack := stack.push t
+      stack := stack.push v
+      stack := stack.push b
+    | .mdata _ b | .proj _ _ b =>
+      stack := stack.push b
+    | _ => pure ()
+  return found
+
+/-! #### Rule 5 (`toy-nonvacuity-witness`) -/
+
+private def isNonvacuityName (n : Name) : Bool :=
+  let s := (last (privateToUserName n)).toLower
+  !s.contains "not_nonempty" &&
+    (s.contains "nonvacu" || s.contains "inhabited" || s.contains "nonempty" ||
+      s.contains "exists_valid" || s.contains "smoke_witness")
+
+private def isEmptyMentioningName (n : Name) : Bool :=
+  let s := (last (privateToUserName n)).toLower
+  s.contains "_empty" || s.contains "isempty" || s.endsWith "empty" || s.contains "fin_zero"
+
+/-- Check whether `v.type` uses an uninhabited domain (`Empty`, `PEmpty`, `Fin 0`) outside
+`Operation := Empty` of oracle PPT / Turing machines and `IsEmpty`/eliminator lemmas. -/
+private unsafe def findUninhabitedDomainInType (e : Expr) : Option String := Id.run do
+  let mut visited : Std.HashSet USize := {}
+  let mut stack : Array Expr := #[e]
+  while let some cur := stack.back? do
+    stack := stack.pop
+    let addr := ptrAddrUnsafe cur
+    if visited.contains addr then continue
+    visited := visited.insert addr
+    match cur with
+    | .const ``Empty _ => return some "uninhabited domain `Empty` in statement"
+    | .const ``PEmpty _ => return some "uninhabited domain `PEmpty` in statement"
+    | .app .. =>
+      let f := cur.getAppFn.consumeMData
+      let args := cur.getAppArgs
+      if let .const c _ := f then
+        if c == ``Fin && args.size >= 1 && constNat? args[0]! == some 0 then
+          return some "uninhabited domain `Fin 0` in statement"
+        let sc := last c
+        if c == `IsEmpty || c == ``Empty.elim || c == ``PEmpty.elim || c == `Fin.elim0 then
+          continue
+        -- Skip `Operation := Empty` slot (arg 0) in oracle PPT / PTM predicates.
+        let skipArg0 := sc == "IsOraclePPTOn" || sc.startsWith "IsTidyOraclePPT" ||
+          sc == "FunctionOracleComp" || sc == "ComputesTidilyInTimeOn" ||
+          sc == "MultiTapePTM"
+        stack := stack.push f
+        for i in [:args.size] do
+          if skipArg0 && i == 0 then continue
+          stack := stack.push args[i]!
+      else
+        stack := stack.push f
+        for a in args do
+          stack := stack.push a
+    | .lam _ t b _ | .forallE _ t b _ =>
+      stack := stack.push t
+      stack := stack.push b
+    | .letE _ t v b _ =>
+      stack := stack.push t
+      stack := stack.push v
+      stack := stack.push b
+    | .mdata _ b | .proj _ _ b =>
+      stack := stack.push b
+    | _ => pure ()
+  return none
+
+private def isTrivialWitnessConst (c : Name) : Bool :=
+  c == ``Unit.unit || c == ``PUnit.unit || c == ``List.nil || c == `Vector.nil ||
+    c == ``Array.empty || c == `Array.mkEmpty || c == `EmptyCollection.emptyCollection ||
+    c == `Finset.empty || c == ``Empty || c == ``PEmpty || c == ``Nat.zero ||
+    c == ``Zero.zero || c == `BitVec.zero || c == ``Option.none || c == ``Bool.false
+
+private def isWrapperWitnessConst (c : Name) : Bool :=
+  let sc := last c
+  isTrivialWitnessConst c ||
+    c == ``Exists.intro || c == ``Nonempty.intro || c == ``Inhabited.mk ||
+    c == ``Subtype.mk || c == ``Prod.mk || c == ``PProd.mk || c == ``Sigma.mk ||
+    c == ``PSigma.mk || c == ``And.intro || c == ``True.intro || c == ``Eq.refl ||
+    c == ``Pure.pure || c == `PMF.pure || c == `ProbComp.pure || c == ``id ||
+    c == ``Function.const || c == ``OfNat.ofNat || c == ``Unit || c == ``PUnit ||
+    c == ``Fin || c == ``List || c == `Vector || c == ``Array || c == ``Nat ||
+    c == ``Bool || c == ``Option || c == ``Prod || c == ``Sigma || c == ``Subtype ||
+    sc == "mk" || sc == "pure" || sc == "refl" || sc == "ofNat" || sc == "empty" ||
+    sc == "nil" || sc == "zero"
+
+/-- Inspect a witness expression: returns `(hasTrivial, hasNonTrivial)`. `depth` is the number of
+local lambda binders inside the witness itself (so `.bvar idx` with `idx >= depth` refers to a
+theorem-level parameter, which counts as non-trivial). -/
+private partial def classifyWitnessExpr (depth : Nat) (e : Expr) : Bool × Bool :=
+  match e.consumeMData with
+  | .bvar idx => (false, idx >= depth)
+  | .fvar _ => (false, true)
+  | .lit (.natVal 0) => (true, false)
+  | .lit (.natVal _) => (false, true)
+  | .lit (.strVal s) => if s.isEmpty then (true, false) else (false, true)
+  | .lit (.byteArrayVal ba) => if ba.isEmpty then (true, false) else (false, true)
+  | .sort _ => (false, false)
+  | .const c _ =>
+    if isTrivialWitnessConst c then (true, false)
+    else if isWrapperWitnessConst c then (false, false)
+    else (false, true)
+  | .lam _ _ b _ => classifyWitnessExpr (depth + 1) b
+  | .forallE _ _ _ _ => (false, false)
+  | .letE _ _ v b _ =>
+    let (t1, nt1) := classifyWitnessExpr depth v
+    let (t2, nt2) := classifyWitnessExpr (depth + 1) b
+    (t1 || t2, nt1 || nt2)
+  | .proj _ _ s => classifyWitnessExpr depth s
+  | e@(.app ..) =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const ``OfNat.ofNat _ =>
+      if args.size >= 2 then
+        match constNat? args[1]! with
+        | some 0 => (true, false)
+        | some _ => (false, true)
+        | none => classifyWitnessExpr depth args[1]!
+      else (false, false)
+    | .const ``Fin _ =>
+      if args.size >= 1 && constNat? args[0]! == some 0 then (true, false)
+      else (false, false)
+    | .const ``List.cons _ | .const ``Nat.succ _ | .const ``Option.some _ | .const ``Bool.true _ =>
+      (false, true)
+    | .const c _ =>
+      if c == `BitVec.ofNat && args.size >= 2 then
+        match constNat? args[1]! with
+        | some 0 => (true, false)
+        | some _ => (false, true)
+        | none => (false, true)
+      else
+        let initTriv := isTrivialWitnessConst c
+        let initNonTriv := !isWrapperWitnessConst c
+        -- Only inspect value arguments (skip type-level `Sort` arguments when possible).
+        args.foldl (init := (initTriv, initNonTriv)) fun (triv, nonTriv) a =>
+          if nonTriv then (triv, true)
+          else
+            match a.consumeMData with
+            | .sort _ => (triv, nonTriv)
+            | _ =>
+              let (at_, ant) := classifyWitnessExpr depth a
+              (triv || at_, nonTriv || ant)
+    | _ =>
+      let (ft, fnt) := classifyWitnessExpr depth f
+      if fnt then (ft, true)
+      else
+        args.foldl (init := (ft, fnt)) fun (triv, nonTriv) a =>
+          if nonTriv then (triv, true)
+          else
+            let (at_, ant) := classifyWitnessExpr depth a
+            (triv || at_, nonTriv || ant)
+  | _ => (false, false)
+
+/-- Extract top-level `Exists.intro` / `Nonempty.intro` / `Inhabited.mk` witness terms from a
+theorem's elaborated proof term (before `reg.free`). -/
+private partial def collectProofWitnesses (e : Expr) : Array Expr :=
+  match e.consumeMData with
+  | .lam _ _ b _ => collectProofWitnesses b
+  | .letE _ _ _ b _ => collectProofWitnesses b
+  | e@(.app ..) =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const ``Exists.intro _ =>
+      if args.size >= 4 then #[args[2]!] ++ collectProofWitnesses args[3]!
+      else if args.size >= 3 then #[args[2]!]
+      else #[]
+    | .const ``Nonempty.intro _ =>
+      if args.size >= 2 then #[args[1]!] else #[]
+    | .const ``Inhabited.mk _ =>
+      if args.size >= 2 then #[args[1]!] else #[]
+    | .const ``And.intro _ =>
+      if args.size >= 4 then
+        collectProofWitnesses args[2]! ++ collectProofWitnesses args[3]!
+      else #[]
+    | _ => #[]
+  | _ => #[]
+
+private partial def concludesExistential (e : Expr) : Bool :=
+  match e.consumeMData with
+  | .forallE _ _ b _ => concludesExistential b
+  | e =>
+    if e.isAppOfArity ``And 2 then
+      concludesExistential e.appFn!.appArg! || concludesExistential e.appArg!
+    else
+      let f := e.getAppFn.consumeMData
+      f.isConstOf ``Exists || f.isConstOf ``Nonempty || f.isConstOf ``Inhabited
+
+private unsafe def checkToyNonvacuity (v : TheoremVal) : Option String :=
+  if !isNonvacuityName v.name then none
+  else
+    let domainHit :=
+      if isEmptyMentioningName v.name then none
+      else findUninhabitedDomainInType v.type
+    match domainHit with
+    | some r => some r
+    | none =>
+      if !concludesExistential v.type then none
+      else
+        let ws := collectProofWitnesses v.value
+        if ws.isEmpty then none
+        else
+          let results := ws.map (classifyWitnessExpr 0)
+          if results.any (·.1) && results.all (!·.2) then
+            some "proof witnesses existential/Nonempty solely with trivial/0-length constants"
+          else none
+
+/-! #### Rule 6 (`unread-structure-field`) -/
+
+/-- Compute `(usedMask, lamDepth)` for a `casesOn`/`recOn`/`rec` minor-premise expression:
+bit `j` (for `j < min lamDepth 64`) is 1 iff the `j`-th leading lambda binder is referenced inside
+its remaining body (`hasLooseBVar 0`). Any field `j >= lamDepth` is eta-consumed (read). -/
+private def minorUsedMask (e : Expr) : UInt64 × Nat := Id.run do
+  let mut cur := e.consumeMData
+  let mut mask : UInt64 := 0
+  let mut depth : Nat := 0
+  while depth < 64 do
+    match cur with
+    | .mdata _ b => cur := b
+    | .lam _ _ b _ =>
+      if b.hasLooseBVar 0 then
+        mask := mask ||| ((1 : UInt64) <<< depth.toUInt64)
+      depth := depth + 1
+      cur := b
+    | _ => break
+  return (mask, depth)
+
+/-- Zero-boxing, zero-node-allocation open-addressing pointer set for `CompactedRegion` DAG walks.
+`empty` is a sentinel value that is never inserted (`Expr.bvar 0` for non-leaf exprs,
+`Name.anonymous` for non-anonymous names). `slots.size` is always a power of two (`>= 64`). -/
+private unsafe structure FlatPtrSet (α : Type) where
+  empty : α
+  slots : Array α
+  size : Nat
+
+private unsafe def FlatPtrSet.mkEmpty {α : Type} (empty : α) (cap : Nat := 1024) :
+    FlatPtrSet α :=
+  { empty, slots := Array.replicate cap empty, size := 0 }
+
+@[inline] private unsafe def arrUGet {α : Type} (a : @& Array α) (i : USize) : α :=
+  a.uget i lcProof
+
+@[inline] private unsafe def arrUSet {α : Type} (a : Array α) (i : USize) (v : α) : Array α :=
+  a.uset i v lcProof
+
+/-- Tail-recursive open-addressing probe: returns `mask + 1` if `xAddr` is already present,
+otherwise returns the index of the first empty slot (`<= mask`). Compiles to a tight C loop. -/
+private unsafe def FlatPtrSet.probe {α : Type} (slots : @& Array α)
+    (mask emptyAddr xAddr idx : USize) : USize :=
+  let cAddr := ptrAddrUnsafe (arrUGet slots idx)
+  if cAddr == xAddr then mask + 1
+  else if cAddr == emptyAddr then idx
+  else FlatPtrSet.probe slots mask emptyAddr xAddr ((idx + 1) &&& mask)
+
+private unsafe def FlatPtrSet.probeEmpty {α : Type} (slots : @& Array α)
+    (mask emptyAddr idx : USize) : USize :=
+  if ptrAddrUnsafe (arrUGet slots idx) == emptyAddr then idx
+  else FlatPtrSet.probeEmpty slots mask emptyAddr ((idx + 1) &&& mask)
+
+private unsafe def FlatPtrSet.grow {α : Type} (s : FlatPtrSet α) : FlatPtrSet α :=
+  let { empty, slots := oldSlots, size } := s
+  let newCap := oldSlots.size * 2
+  let mask : USize := newCap.toUSize - 1
+  let emptyAddr := ptrAddrUnsafe empty
+  let rec loop (i : USize) (n : USize) (newSlots : Array α) : Array α :=
+    if i == n then newSlots
+    else
+      let cur := arrUGet oldSlots i
+      let cAddr := ptrAddrUnsafe cur
+      let newSlots :=
+        if cAddr != emptyAddr then
+          let startIdx : USize := (hash64 cAddr.toUInt64).toUSize &&& mask
+          let idx := FlatPtrSet.probeEmpty newSlots mask emptyAddr startIdx
+          arrUSet newSlots idx cur
+        else newSlots
+      loop (i + 1) n newSlots
+  { empty, slots := loop 0 oldSlots.size.toUSize (Array.replicate newCap empty), size }
+
+@[inline] private unsafe def FlatPtrSet.containsThenInsert {α : Type}
+    (s : FlatPtrSet α) (x : α) : Bool × FlatPtrSet α :=
+  let s := if s.size * 2 >= s.slots.size then s.grow else s
+  let { empty, slots, size } := s
+  let cap := slots.size.toUSize
+  let mask : USize := cap - 1
+  let xAddr := ptrAddrUnsafe x
+  let emptyAddr := ptrAddrUnsafe empty
+  let startIdx : USize := (hash64 xAddr.toUInt64).toUSize &&& mask
+  let res := FlatPtrSet.probe slots mask emptyAddr xAddr startIdx
+  if res == cap then
+    (true, { empty, slots, size })
+  else
+    (false, { empty, slots := arrUSet slots res x, size := size + 1 })
+
+private unsafe structure ReadWalkState where
+  visited : FlatPtrSet Expr
+  seenConsts : FlatPtrSet Name
+  stack : Array Expr
+  readProjH1 : Std.HashSet UInt64
+  readProjH2 : Std.HashSet UInt64
+  readProjIdx : Std.HashSet (UInt64 × UInt64 × Nat)
+  recMinArgs : Std.HashMap (UInt64 × UInt64 × Bool) Nat
+  recArgUsed : Std.HashMap (UInt64 × UInt64 × Bool × Nat) (UInt64 × Nat)
+
+@[inline] private def pushIfNonLeaf (stack : Array Expr) (e : Expr) : Array Expr :=
+  match e with
+  | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ => stack
+  | _ => stack.push e
+
+private unsafe def walkAppSpine (sp : Expr) (visited : FlatPtrSet Expr)
+    (stack : Array Expr) : FlatPtrSet Expr × Array Expr :=
+  match sp with
+  | .app f a =>
+    let stack := pushIfNonLeaf stack a
+    match f with
+    | .app .. =>
+      let (sv, visited) := visited.containsThenInsert f
+      if sv then (visited, stack)
+      else walkAppSpine f visited stack
+    | other => (visited, pushIfNonLeaf stack other)
+  | other => (visited, pushIfNonLeaf stack other)
+
+private unsafe def walkExprReadsLoop (selfStruct? : Option Name)
+    (visited : FlatPtrSet Expr) (seenConsts : FlatPtrSet Name) (stack : Array Expr)
+    (readProjH1 : Std.HashSet UInt64) (readProjH2 : Std.HashSet UInt64)
+    (readProjIdx : Std.HashSet (UInt64 × UInt64 × Nat))
+    (recMinArgs : Std.HashMap (UInt64 × UInt64 × Bool) Nat)
+    (recArgUsed : Std.HashMap (UInt64 × UInt64 × Bool × Nat) (UInt64 × Nat)) :
+    ReadWalkState :=
+  if stack.isEmpty then
+    { visited, seenConsts, stack, readProjH1, readProjH2, readProjIdx, recMinArgs, recArgUsed }
+  else
+    let cur0 := stack.back!
+    let stack := stack.pop
+    let cur := cur0.consumeMData
+    match cur with
+    | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ | .mdata _ _ =>
+      walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+        recMinArgs recArgUsed
+    | .const n _ =>
+      if n.isAnonymous then
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+      else
+        let (seen, seenConsts) := seenConsts.containsThenInsert n
+        if seen then
+          walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+            recMinArgs recArgUsed
+        else
+          let p := n.getPrefix
+          if isIgnoredStructTarget p || isPrivateName n || isGenerated n ||
+              selfStruct? == some p then
+            walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+              recMinArgs recArgUsed
+          else if isElimConstName n then
+            let isRec := last n == "rec"
+            let key := (hash p, nameHashAlt p, isRec)
+            let recMinArgs := recMinArgs.insert key 0
+            walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+              recMinArgs recArgUsed
+          else
+            let h1 := hash n
+            let h2 := nameHashAlt n
+            let readProjH1 := if readProjH1.contains h1 then readProjH1 else readProjH1.insert h1
+            let readProjH2 := if readProjH2.contains h2 then readProjH2 else readProjH2.insert h2
+            walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+              recMinArgs recArgUsed
+    | .proj tn idx s =>
+      let (v, visited) := visited.containsThenInsert cur
+      if v then
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+      else
+        let readProjIdx :=
+          if selfStruct? != some tn && !isIgnoredStructTarget tn then
+            let key := (hash tn, nameHashAlt tn, detachNat idx)
+            if readProjIdx.contains key then readProjIdx else readProjIdx.insert key
+          else readProjIdx
+        let stack := pushIfNonLeaf stack s
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+    | .app .. =>
+      let (v, visited) := visited.containsThenInsert cur
+      if v then
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+      else
+        let f := cur.getAppFn.consumeMData
+        let isElimHead := match f with
+          | .const n _ => isElimConstName n && !isIgnoredStructTarget n.getPrefix
+          | _ => false
+        if isElimHead then
+          let args := cur.getAppArgs
+          let (recMinArgs, recArgUsed) :=
+            match f with
+            | .const n _ =>
+              let p := n.getPrefix
+              if !isPrivateName n && !isGenerated n && selfStruct? != some p then
+                Id.run do
+                  let isRec := last n == "rec"
+                  let sh1 := hash p
+                  let sh2 := nameHashAlt p
+                  let mkey := (sh1, sh2, isRec)
+                  let mut rm := recMinArgs
+                  let mut ra := recArgUsed
+                  let curMin := rm.getD mkey args.size
+                  if args.size <= curMin then
+                    rm := rm.insert mkey (detachNat args.size)
+                  let startIdx := if isRec then 1 else 2
+                  let endIdx := min args.size 24
+                  for idx in [startIdx:endIdx] do
+                    let (uMask, lDepth) := minorUsedMask args[idx]!
+                    let akey := (sh1, sh2, isRec, idx)
+                    match ra[akey]? with
+                    | some (oldMask, oldDepth) =>
+                      ra := ra.insert akey (oldMask ||| uMask, min oldDepth lDepth)
+                    | none =>
+                      ra := ra.insert akey (uMask, lDepth)
+                  return (rm, ra)
+              else (recMinArgs, recArgUsed)
+            | _ => (recMinArgs, recArgUsed)
+          let stack := args.foldl pushIfNonLeaf stack
+          walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+            recMinArgs recArgUsed
+        else
+          let (visited, stack) := walkAppSpine cur visited stack
+          walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+            recMinArgs recArgUsed
+    | .lam _ t b _ | .forallE _ t b _ =>
+      let (v, visited) := visited.containsThenInsert cur
+      if v then
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+      else
+        let stack := pushIfNonLeaf (pushIfNonLeaf stack t) b
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+    | .letE _ t v b _ =>
+      let (seen, visited) := visited.containsThenInsert cur
+      if seen then
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+      else
+        let stack := pushIfNonLeaf (pushIfNonLeaf (pushIfNonLeaf stack t) v) b
+        walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+          recMinArgs recArgUsed
+
+private unsafe def walkExprReads (selfStruct? : Option Name) (c : ConstantInfo)
+    (st : ReadWalkState) : ReadWalkState :=
+  let { visited, seenConsts, stack, readProjH1, readProjH2, readProjIdx, recMinArgs, recArgUsed } :=
+    st
+  let stack := pushIfNonLeaf stack c.type
+  let stack := match c.value? (allowOpaque := true) with
+    | some val => pushIfNonLeaf stack val
+    | none => stack
+  walkExprReadsLoop selfStruct? visited seenConsts stack readProjH1 readProjH2 readProjIdx
+    recMinArgs recArgUsed
+
+/-- Collect structure fields, projections, and kernel field reads for one module before `reg.free`. -/
+private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
+    (data : ModuleData) (parts : Array (ModuleData × CompactedRegion))
+    (modSkip : @& Std.HashSet Name) (det : Detacher) (sem : SemanticState) :
+    Detacher × SemanticState := Id.run do
+  let { hits, scanned, pptCandidates, structFields, readProjH1, readProjH2, readProjIdx,
+        recMinArgs, recArgUsed } := sem
+  let mut det := det
+  let mut hits := hits
+  let mut scanned := scanned
+  let mut pptCandidates := pptCandidates
+  let mut structFields := structFields
+  let mut readProjH1 := readProjH1
+  let mut readProjH2 := readProjH2
+  let mut readProjIdx := readProjIdx
+  let mut recMinArgs := recMinArgs
+  let mut recArgUsed := recArgUsed
+  let inLib := (`CslibFrontier).isPrefixOf m
+  let inTests := (`CslibFrontierTests).isPrefixOf m
+  -- Lazy local line-number table (only populated if this module emits a hit or declares a structure).
+  let mut modLinesBuilt : Bool := false
+  let mut modLines : Std.HashMap Name Nat := {}
+  -- Detect whether this module declares any structures before building structure/class tables.
+  let mut hasStructEntries : Bool := false
+  if spec.scan && inLib then
     for (part, _) in parts do
-      env := { env with reducible := (reducibles part.entries).foldl (·.insert ·) env.reducible }
+      for (ext, es) in part.entries do
+        if !es.isEmpty && privateToUserName ext == `Lean.structureExt then
+          hasStructEntries := true
+          break
+      if hasStructEntries then break
+  let mut modStructs : Std.HashSet Name := {}
+  let mut modProjToStruct : Std.HashMap Name Name := {}
+  -- Register non-Prop, non-class structures declared in scanned `CslibFrontier` modules.
+  -- Deduplicate across split `.olean`/`.server`/`.private` parts so each structure is recorded once.
+  if hasStructEntries then
+    let mut classSet : Std.HashSet Name := {}
+    let mut projMap : Std.HashMap Name ProjectionFunctionInfo := {}
+    let mut constMap : Std.HashMap Name ConstantInfo := {}
+    for c in data.constants do
+      constMap := constMap.insert c.name c
+    for (part, _) in parts do
+      for (ext, es) in part.entries do
+        if ext == `Lean.classExtension then
+          for e in es do
+            classSet := classSet.insert (unsafeCast e : ClassEntry).name
+        else if ext == `Lean.projectionFnInfoExt then
+          for e in es do
+            let (pn, pi) := (unsafeCast e : Name × ProjectionFunctionInfo)
+            projMap := projMap.insert pn pi
+        else if ext == `Lean.declRangeExt then
+          for e in es do
+            let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+            modLines := modLines.insert n r.selectionRange.pos.line
+    modLinesBuilt := true
+    let mut seenStructs : Std.HashSet Name := {}
+    for (part, _) in parts do
+      for (ext, es) in part.entries do
+        if privateToUserName ext == `Lean.structureExt then
+          for e in es do
+            let si := (unsafeCast e : StructureInfo)
+            let sn := si.structName
+            if seenStructs.contains sn then continue
+            seenStructs := seenStructs.insert sn
+            modStructs := modStructs.insert sn
+            for fi in si.fieldInfo do
+              modProjToStruct := modProjToStruct.insert fi.projFn sn
+            if isPrivateName sn || isGenerated sn || classSet.contains sn then continue
+            let some (.inductInfo iv) := constMap[sn]? | continue
+            if (stripForall iv.type).consumeMData == .sort .zero then continue
+            let isClassStruct := si.fieldInfo.any fun fi =>
+              (projMap[fi.projFn]?).any (·.fromClass)
+            if isClassStruct then continue
+            -- Compute dependent fields (fields referenced by later field types in `ctor.type`).
+            let mut depFields : Std.HashSet Nat := {}
+            if let some ctorName := iv.ctors.head? then
+              if let some ctorInfo := constMap[ctorName]? then
+                let mut ct := dropForall iv.numParams ctorInfo.type
+                let mut fidx := 0
+                repeat
+                  match ct with
+                  | .mdata _ b => ct := b
+                  | .forallE _ _ b _ =>
+                    if b.hasLooseBVar 0 then
+                      depFields := depFields.insert fidx
+                    fidx := fidx + 1
+                    ct := b
+                  | _ => break
+            let (dsn, det1) := (internNameAux sn).run det
+            det := det1
+            let sLine := detachNat (modLines.getD sn 0)
+            for fi in si.fieldInfo do
+              if fi.subobject?.isSome then continue
+              if fi.projFn.getPrefix != sn then continue
+              if isPrivateName fi.projFn then continue
+              let some pi := projMap[fi.projFn]? | continue
+              if pi.fromClass then continue
+              if depFields.contains pi.i then continue
+              let (dfn, det2) := (internNameAux fi.fieldName).run det
+              let (dpn, det3) := (internNameAux fi.projFn).run det2
+              det := det3
+              let fLine := detachNat (modLines.getD fi.projFn sLine)
+              structFields := structFields.push {
+                structName := dsn
+                fieldName := dfn
+                projName := dpn
+                fieldIdx := detachNat pi.i
+                numParams := detachNat pi.numParams
+                module := m
+                line := fLine
+              }
+  -- Helper: identify if a constant `cName` is a self-helper / derived helper of a structure `S`
+  -- declared in this module so self-references do not count as external field reads.
+  let selfStructOf (cName : Name) : Option Name := Id.run do
+    if modStructs.isEmpty then return none
+    if modStructs.contains cName then return some cName
+    if let some s := modProjToStruct[cName]? then return some s
+    let u := privateToUserName cName
+    let p := u.getPrefix
+    let s := last u
+    if modStructs.contains p then
+      if s == "mk" || s == "rec" || s == "recOn" || s == "casesOn" || s == "ctorIdx" ||
+          s == "noConfusion" || s == "noConfusionType" || s == "below" || s == "ibelow" ||
+          s == "brecOn" || s == "binductionOn" || s == "ext" || s == "ext_iff" ||
+          s == "beq" || s == "repr" || s == "hash" || s.startsWith "_sizeOf_" then
+        return some p
+    if modStructs.contains p.getPrefix && last p == "mk" then
+      return some p.getPrefix
+    -- Auto-derived instances (`deriving DecidableEq, BEq, Repr, Hashable, Ord, Inhabited`) and
+    -- their auxiliary helpers (`decEq`, `reprPrec`, `match_*`, `_proof_*`, `eq_*`).
+    let mut cur := u
+    while !cur.isAnonymous do
+      let bs := last cur
+      for pre in ["instDecidableEq", "instBEq", "instRepr", "instHashable", "instOrd",
+                  "instInhabited"] do
+        if bs.startsWith pre then
+          let suffix := (bs.drop pre.length).toString
+          if !suffix.isEmpty then
+            let cand := Name.mkStr cur.getPrefix suffix
+            if modStructs.contains cand then
+              return some cand
+      cur := cur.getPrefix
+    return none
+  -- Walk every constant once:
+  -- (a) Rules 1, 4, 5 intra-module on scanned modules;
+  -- (b) Rule 6 kernel read collection (all 3 forms) in a single pointer-DAG pass sharing
+  --     `sharedVisited` and `sharedSeenConsts` across the `CompactedRegion`.
+  let emptyExpr : Expr := .bvar 0
+  let emptyName : Name := .anonymous
+  let mut sharedVisited : FlatPtrSet Expr := FlatPtrSet.mkEmpty emptyExpr 4096
+  let mut sharedSeenConsts : FlatPtrSet Name := FlatPtrSet.mkEmpty emptyName 512
+  let mut stack : Array Expr := Array.mkEmpty 256
+  for c in data.constants do
+    let cName := c.name
+    let selfStruct? := selfStructOf cName
+    -- Intra-module checks (Rules 1, 4, 5) on scanned modules.
+    if spec.scan then
+      let u := privateToUserName cName
+      let isPriv := isPrivateName cName
+      let isGen := isGenerated cName || numbered "congr_eq_" (last u)
+      let isSkip := modSkip.contains cName
+      if !isGen && !isSkip then
+        match c with
+        | .thmInfo v =>
+          if inLib && !isPriv then
+            scanned := scanned + 1
+            let (hasPpt, hasJunk) := scanStmtTriggers v.type
+            if hasPpt || hasJunk then
+              let pptCalls := if hasPpt then collectPptCalls v.type else #[]
+              let junkOps := if hasJunk then findUnguardedJunkOps false v.type else #[]
+              if !pptCalls.isEmpty || !junkOps.isEmpty then
+                if !modLinesBuilt then
+                  for (part, _) in parts do
+                    for (ext, es) in part.entries do
+                      if ext == `Lean.declRangeExt then
+                        for e in es do
+                          let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+                          modLines := modLines.insert n r.selectionRange.pos.line
+                  modLinesBuilt := true
+                let line := detachNat (modLines.getD cName 0)
+                unless pptCalls.isEmpty do
+                  let (dn, det') := (internNameAux cName).run det
+                  det := det'
+                  let mut dCalls : Array (String × Expr × Expr) := Array.mkEmpty pptCalls.size
+                  for (sc, dom, enc) in pptCalls do
+                    let (ddom, det1) := (detachDomainAux dom).run det
+                    let (denc, det2) := (detachEncAux enc).run det1
+                    det := det2
+                    dCalls := dCalls.push (detachString sc, ddom, denc)
+                  pptCandidates := pptCandidates.push {
+                    decl := dn, module := m, line, calls := dCalls
+                  }
+                unless junkOps.isEmpty do
+                  let (dn, det') := (internNameAux cName).run det
+                  det := det'
+                  hits := hits.push {
+                    rule := "unguarded-junk-op-in-prop", decl := dn, module := m, line,
+                    detail := detachString ("unguarded " ++ ", ".intercalate junkOps.toList)
+                  }
+          if inLib || inTests then
+            if let some detail := checkToyNonvacuity v then
+              if !modLinesBuilt then
+                for (part, _) in parts do
+                  for (ext, es) in part.entries do
+                    if ext == `Lean.declRangeExt then
+                      for e in es do
+                        let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+                        modLines := modLines.insert n r.selectionRange.pos.line
+                modLinesBuilt := true
+              let (dn, det') := (internNameAux cName).run det
+              det := det'
+              let line := detachNat (modLines.getD cName 0)
+              hits := hits.push {
+                rule := "toy-nonvacuity-witness", decl := dn, module := m, line,
+                detail := detachString detail
+              }
+        | .defnInfo v =>
+          if inLib && !isPriv && (stripForall v.type).consumeMData == .sort .zero then
+            scanned := scanned + 1
+            let (hasPpt, hasJunk) := scanStmtTriggers v.value
+            if hasPpt || hasJunk then
+              let pptCalls := if hasPpt then collectPptCalls v.value else #[]
+              let junkOps := if hasJunk then findUnguardedJunkOps true v.value else #[]
+              if !pptCalls.isEmpty || !junkOps.isEmpty then
+                if !modLinesBuilt then
+                  for (part, _) in parts do
+                    for (ext, es) in part.entries do
+                      if ext == `Lean.declRangeExt then
+                        for e in es do
+                          let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+                          modLines := modLines.insert n r.selectionRange.pos.line
+                  modLinesBuilt := true
+                let line := detachNat (modLines.getD cName 0)
+                unless pptCalls.isEmpty do
+                  let (dn, det') := (internNameAux cName).run det
+                  det := det'
+                  let mut dCalls : Array (String × Expr × Expr) := Array.mkEmpty pptCalls.size
+                  for (sc, dom, enc) in pptCalls do
+                    let (ddom, det1) := (detachDomainAux dom).run det
+                    let (denc, det2) := (detachEncAux enc).run det1
+                    det := det2
+                    dCalls := dCalls.push (detachString sc, ddom, denc)
+                  pptCandidates := pptCandidates.push {
+                    decl := dn, module := m, line, calls := dCalls
+                  }
+                unless junkOps.isEmpty do
+                  let (dn, det') := (internNameAux cName).run det
+                  det := det'
+                  hits := hits.push {
+                    rule := "unguarded-junk-op-in-prop", decl := dn, module := m, line,
+                    detail := detachString ("unguarded " ++ ", ".intercalate junkOps.toList)
+                  }
+        | _ => pure ()
+    -- Rule 6 kernel read collection across ALL scanned modules (types + bodies/proofs).
+    if spec.scan then
+      let r1In := readProjH1; readProjH1 := {}
+      let r2In := readProjH2; readProjH2 := {}
+      let piIn := readProjIdx; readProjIdx := {}
+      let rmIn := recMinArgs; recMinArgs := {}
+      let raIn := recArgUsed; recArgUsed := {}
+      let stIn := stack; stack := #[]
+      if selfStruct?.isNone then
+        let svIn := sharedVisited; sharedVisited := { empty := emptyExpr, slots := #[], size := 0 }
+        let scIn := sharedSeenConsts; sharedSeenConsts := { empty := emptyName, slots := #[], size := 0 }
+        let res := walkExprReads none c {
+          visited := svIn, seenConsts := scIn, stack := stIn,
+          readProjH1 := r1In, readProjH2 := r2In, readProjIdx := piIn,
+          recMinArgs := rmIn, recArgUsed := raIn
+        }
+        sharedVisited := res.visited
+        sharedSeenConsts := res.seenConsts
+        stack := res.stack
+        readProjH1 := res.readProjH1
+        readProjH2 := res.readProjH2
+        readProjIdx := res.readProjIdx
+        recMinArgs := res.recMinArgs
+        recArgUsed := res.recArgUsed
+      else
+        let res := walkExprReads selfStruct? c {
+          visited := FlatPtrSet.mkEmpty emptyExpr 64,
+          seenConsts := FlatPtrSet.mkEmpty emptyName 64,
+          stack := stIn,
+          readProjH1 := r1In, readProjH2 := r2In, readProjIdx := piIn,
+          recMinArgs := rmIn, recArgUsed := raIn
+        }
+        stack := res.stack
+        readProjH1 := res.readProjH1
+        readProjH2 := res.readProjH2
+        readProjIdx := res.readProjIdx
+        recMinArgs := res.recMinArgs
+        recArgUsed := res.recArgUsed
+  return (det, {
+    hits, scanned, pptCandidates, structFields, readProjH1, readProjH2, readProjIdx, recMinArgs,
+    recArgUsed
+  })
+
+/-- Extract all needed detached metadata from `parts`, consuming `parts` by value so every
+`ModuleData` reference into the mapped buffers is dropped before the caller frees the regions. -/
+@[noinline] private unsafe def ingestModuleParts (spec : ModuleSpec) (env : Env) (det : Detacher)
+    (sem : SemanticState) (requestNames : @& Std.HashSet Name) (needDocs needSemantic : Bool)
+    (parts : Array (ModuleData × CompactedRegion)) :
+    Env × Option ScannedMod × Detacher × SemanticState × Array CompactedRegion := Id.run do
+  let mut det : Detacher := { namePool := det.namePool }
+  let mut env := env
+  let mut sem := sem
+  let regs := parts.map (·.2)
+  let some (exportedData, _) := parts[0]? | return (env, none, det, sem, regs)
+  let some (data, _) := parts[if parts.size == 3 then 2 else 0]? | return (env, none, det, sem, regs)
+  let (m, det0) := (internNameAux spec.mod.toName).run det
+  det := det0
+  env := { env with specsByMod := env.specsByMod.insert m spec }
+  let mut imports : Array Name := #[]
+  if spec.scan then
+    imports := Array.mkEmpty exportedData.imports.size
+    for imp in exportedData.imports do
+      let (im, det') := (internNameAux imp.module).run det
+      det := det'
+      imports := imports.push im
+  let mut inScopeTheorems : Array TheoremVal := #[]
+  for c in data.constants do
+    let (dn, det1) := (internNameAux c.name).run det
+    let ((dc, thm?), det2) := (detachConstAux m dn spec.scan requestNames c).run det1
+    det := det2
+    if let some tv := thm? then
+      inScopeTheorems := inScopeTheorems.push tv
+    env := { env with consts := env.consts.insert dn dc,
+                      moduleOf := env.moduleOf.insert dn m }
+  let mut modSkip : Std.HashSet Name := {}
+  for n in skipped data.entries do
+    if needSemantic then
+      modSkip := modSkip.insert n
+    let (dn, det') := (internNameAux n).run det
+    det := det'
+    env := { env with skip := env.skip.insert dn }
+  for (part, _) in parts do
+    for n in reducibles part.entries do
+      let (dn, det') := (internNameAux n).run det
+      det := det'
+      env := { env with reducible := env.reducible.insert dn }
+  for (part, _) in parts do
+    for (n, numAlts) in matcherEntries part.entries do
+      let (dn, det') := (internNameAux n).run det
+      det := det'
+      env := { env with matchers := env.matchers.insert dn (detachNat numAlts) }
+  if needDocs then
     for (part, _) in parts do
       for (n, doc) in docEntries part.entries do
-        env := { env with docs := env.docs.insert n doc }
+        if (spec.scan && inScope m n) || isSortValuedDecl env n then
+          let (dn, det') := (internNameAux n).run det
+          det := det'
+          env := { env with docs := env.docs.insert dn (detachString doc) }
     if !spec.scan then
       let mut mdocs : Array String := #[]
       for (part, _) in parts do
-        mdocs := mdocs ++ moduleDocEntries part.entries
+        for mdoc in moduleDocEntries part.entries do
+          mdocs := mdocs.push (detachString mdoc)
       unless mdocs.isEmpty do
-        env := { env with moduleDocs := env.moduleDocs.insert m ("\n\n".intercalate mdocs.toList) }
-    for (n, r) in declRanges data.entries do
-      env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
-  return (env, mods, regions, missing)
+        env := { env with moduleDocs :=
+          env.moduleDocs.insert m (detachString ("\n\n".intercalate mdocs.toList)) }
+  for (part, _) in parts do
+    for (ext, es) in part.entries do
+      if ext == `Lean.declRangeExt then
+        for e in es do
+          let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+          if inScope m n || numbered "congr_eq_" (last (privateToUserName n)) ||
+              isSortValuedDecl env n then
+            let (dn, det') := (internNameAux n).run det
+            det := det'
+            env := { env with lines := env.lines.insert dn (detachNat r.selectionRange.pos.line) }
+  if needSemantic then
+    let (det', sem') := ingestSemanticModule spec m data parts modSkip det sem
+    det := det'
+    sem := sem'
+  let scannedMod := if spec.scan then
+    some { name := m, imports, inScopeTheorems }
+  else
+    none
+  return (env, scannedMod, { namePool := det.namePool }, sem, regs)
+
+/-- Read the `.olean` parts for every module in `specs`, detaching needed metadata onto the heap
+and immediately releasing each module's `CompactedRegion` mappings so RSS does not accumulate
+across thousands of `.olean.private` files. -/
+unsafe def loadSpecs (specs : Array ModuleSpec)
+    (requestNames : Std.HashSet Name := {}) (needDocs : Bool := true)
+    (detInit : Detacher := {}) (needSemantic : Bool := false)
+    (semInit : SemanticState := {}) :
+    IO (Env × Array ScannedMod × Detacher × SemanticState × Array (Nat × String)) := do
+  let mut missing : Array (Nat × String) := #[]
+  let mut env : Env := {}
+  let mut mods : Array ScannedMod := #[]
+  let mut det : Detacher := detInit
+  let mut sem : SemanticState := semInit
+  for spec in specs do
+    let some parts ← readModulePartsFor spec | do
+      missing := missing.push (spec.index, spec.mod)
+      continue
+    let (env', mod?, det', sem', regs) :=
+      ingestModuleParts spec env det sem requestNames needDocs needSemantic parts
+    for reg in regs.reverse do
+      reg.free
+    env := env'
+    det := det'
+    sem := sem'
+    if let some sm := mod? then
+      mods := mods.push sm
+  return (env, mods, det, sem, missing)
 
 /-- Merge `back` (context modules) into `front` (scanned library modules) without overwriting any
 key already present in `front`. Assumes context (`<dir>\t<module>`) lines precede scanned library
 modules on standard input (as passed by `check_hardness_assumptions.py`,
 `check_reduction_witnesses.py`, and `run_post_build.py`), so scanned modules take precedence. -/
 def mergeEnvBehind (front back : Env) : Env := Id.run do
-  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible } := front
+  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers, specsByMod } := front
   let mut consts := consts
   let mut moduleOf := moduleOf
   let mut skip := skip
@@ -817,6 +2731,8 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
   let mut moduleDocs := moduleDocs
   let mut lines := lines
   let mut reducible := reducible
+  let mut matchers := matchers
+  let mut specsByMod := specsByMod
   for (k, v) in back.consts do
     unless consts.contains k do
       consts := consts.insert k v
@@ -836,31 +2752,38 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
       lines := lines.insert k v
   for k in back.reducible do
     reducible := reducible.insert k
-  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible }
+  for (k, v) in back.matchers do
+    unless matchers.contains k do
+      matchers := matchers.insert k v
+  for (k, v) in back.specsByMod do
+    unless specsByMod.contains k do
+      specsByMod := specsByMod.insert k v
+  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers, specsByMod }
 
 /-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
 *context* module from another build directory, such as CSLib's: its constants are in the
 environment, so definitions can be followed into it, but its theorems are not scanned. A line
 that starts with `via\t` is a request of the `--reductions` mode (`checkVia`), not a module.
-Returns the environment, the scanned modules, the compacted regions (to keep reachable while their
-expressions are used), the modules without build outputs and the requests. -/
-unsafe def load (libDir : System.FilePath) :
-    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array String ×
-      Array (Array String)) := do
+Returns the environment, the scanned modules, the detacher name pool, the modules without build
+outputs and the requests. -/
+unsafe def load (libDir : System.FilePath) (needDocs : Bool := true)
+    (needSemantic : Bool := false) :
+    IO (Env × Array ScannedMod × Detacher × SemanticState × Array String × Array (Array String)) := do
   let (specs, requests) ← readInput libDir
-  let (env, mods, regions, missingIndexed) ← loadSpecs specs
-  return (env, mods, regions, missingIndexed.map (·.2), requests)
+  let reqNames := collectRequestNames requests
+  let (env, mods, det, sem, missingIndexed) ←
+    loadSpecs specs reqNames needDocs (needSemantic := needSemantic)
+  return (env, mods, det, sem, missingIndexed.map (·.2), requests)
 
 /-- Write the default security-premises scan rows and summary line to `out`. -/
-unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
     (missing : Array String) : IO Unit := do
   let mut scanned := 0
-  for (m, data) in mods do
-    let ranges := declRanges data.entries
-    for c in data.constants do
-      let .thmInfo v := c | continue
-      if isPrivateName c.name || isGenerated c.name || env.skip.contains c.name then continue
-      unless inScope m c.name do continue
+  for mod in mods do
+    let m := mod.name
+    for v in mod.inScopeTheorems do
+      if isPrivateName v.name || isGeneratedInEnv env v.name || env.skip.contains v.name then
+        continue
       scanned := scanned + 1
       let mut hyps : Array Json := #[]
       let mut t := v.type
@@ -898,21 +2821,20 @@ unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name ×
           ("k", toJson ["exists advantage"]),
           ("c", toJson (cs.map (privateToUserName · |>.toString)))]
       unless hyps.isEmpty do
-        let line := ((ranges.find? c.name).map (·.selectionRange.pos.line)).getD 0
-        out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson c.name.toString),
+        let line := (env.lines.get? v.name).getD 0
+        out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson v.name.toString),
           ("m", toJson m.toString), ("l", toJson line), ("h", Json.arr hyps)]
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
 
 unsafe def run (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
+  let (env, mods, _, _, missing, _) ← load libDir (needDocs := false)
   writePremises stdout env mods missing
-  -- Keep the regions reachable until every expression has been used.
-  if regions.isEmpty then stdout.flush
+  stdout.flush
 
 /-- Write the `--assumptions` scan rows and summary line to `out`. -/
-unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
     (missing : Array String) : IO Unit := do
   let record (key : String) (c : Name) (extra : List (String × Json)) : String :=
     Json.compress <| Json.mkObj <| [(key, toJson c.toString),
@@ -934,11 +2856,10 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
       | none => []
     out.putStrLn (record "a" c extra)
   let mut scanned := 0
-  for (m, data) in mods do
-    for c in data.constants do
-      let .thmInfo v := c | continue
-      if isPrivateName c.name || isGenerated c.name || env.skip.contains c.name then continue
-      unless inScope m c.name do continue
+  for mod in mods do
+    for v in mod.inScopeTheorems do
+      if isPrivateName v.name || isGeneratedInEnv env v.name || env.skip.contains v.name then
+        continue
       scanned := scanned + 1
       let mut heads : Array Name := #[]
       let mut t := v.type
@@ -954,7 +2875,7 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
           t := b
         | _ => break
       unless heads.isEmpty do
-        out.putStrLn (record "t" c.name [("u", toJson (heads.map (·.toString)))])
+        out.putStrLn (record "t" v.name [("u", toJson (heads.map (·.toString)))])
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
 
@@ -963,9 +2884,9 @@ environment with its module, line and docstring, and every scanned theorem whose
 heads, with the theorem's docstring. -/
 unsafe def runAssumptions (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
+  let (env, mods, _, _, missing, _) ← load libDir (needDocs := true)
   writeAssumptions stdout env mods missing
-  if regions.isEmpty then stdout.flush
+  stdout.flush
 
 /-! ### Reductions and efficiency witnesses, for `scripts/check_reduction_witnesses.py` -/
 
@@ -1081,17 +3002,88 @@ partial def certificate? (env : Env) (witnesses wrappers : Std.HashMap Name (Arr
       some ("abbrev", ps)
     else (wrappers[c]?).map (("wrapper", ·))
 
+/-- On-demand detached used-constants record for one constant, loaded only for the small subset
+of modules visited by `via` verification (`proofConstants`, `buildRefIndex`, `proofPath`). -/
+private structure ConstUsed where
+  name : Name
+  typeUsed : Array Name
+  valUsed? : Option (Array Name)
+  publicThmType? : Option Expr := none
+
+/-- Bounded on-demand cache of used-constant lists for `via` requests, freeing each `.olean`
+`CompactedRegion` immediately after extracting its `Name` lists. -/
+private structure UsedCache where
+  det : Detacher := {}
+  byMod : Std.HashMap Name (Array ConstUsed) := {}
+  byConst : Std.HashMap Name (Array Name × Option (Array Name)) := {}
+
+private unsafe def detachConstUsedAux (needThmTypes : Bool) (c : ConstantInfo) :
+    StateM Detacher ConstUsed := do
+  let dn ← internNameAux c.name
+  let tu ← c.type.getUsedConstants.mapM internNameAux
+  let vu? ← match c.value? (allowOpaque := true) with
+    | some v => some <$> v.getUsedConstants.mapM internNameAux
+    | none => pure none
+  let pubThmType? ← match needThmTypes, c with
+    | true, .thmInfo v =>
+      if isPrivateName dn then pure none else some <$> detachExprAux v.type
+    | _, _ => pure none
+  return { name := dn, typeUsed := tu, valUsed? := vu?, publicThmType? := pubThmType? }
+
+@[noinline] private unsafe def extractModUsed (needThmTypes : Bool) (det : Detacher)
+    (parts : Array (ModuleData × CompactedRegion)) :
+    Array ConstUsed × Detacher × Array CompactedRegion := Id.run do
+  let mut det : Detacher := { namePool := det.namePool }
+  let regs := parts.map (·.2)
+  let some (data, _) := parts[if parts.size == 3 then 2 else 0]? |
+    return (#[], det, regs)
+  let mut out : Array ConstUsed := Array.mkEmpty data.constants.size
+  for c in data.constants do
+    let (cu, det') := (detachConstUsedAux needThmTypes c).run det
+    det := det'
+    out := out.push cu
+  return (out, { namePool := det.namePool }, regs)
+
+private unsafe def ensureModUsedLoaded (env : Env) (cache : UsedCache) (m : Name)
+    (needThmTypes : Bool := false) : IO (Env × UsedCache) := do
+  if cache.byMod.contains m && !needThmTypes then
+    return (env, cache)
+  let some spec := env.specsByMod[m]? | return (env, cache)
+  let some parts ← readModulePartsFor spec | return (env, cache)
+  let (arr, det', regs) := extractModUsed needThmTypes cache.det parts
+  for reg in regs.reverse do
+    reg.free
+  let mut env := env
+  let mut byConst := cache.byConst
+  for cu in arr do
+    byConst := byConst.insert cu.name (cu.typeUsed, cu.valUsed?)
+    if let some dt := cu.publicThmType? then
+      if let some (.thmInfo v) := env.consts[cu.name]? then
+        if v.type == .bvar 0 then
+          env := { env with consts := env.consts.insert cu.name (.thmInfo {
+            name := v.name, levelParams := [], type := dt, value := .bvar 0, all := []
+          }) }
+  return (env, { det := det', byMod := cache.byMod.insert m arr, byConst })
+
 /-- The constants of a theorem's proof, with those of the auxiliary declarations that Lean
 generates under its name (`h.proof_1`, `h.match_1`, …), followed at most `fuel` deep. -/
-partial def proofConstants (env : Env) (fuel : Nat) (h : Name) : Array Name :=
-  match (env.consts[h]?).bind (·.value? (allowOpaque := true)) with
-  | none => #[]
-  | some v =>
-    let cs := v.getUsedConstants
-    cs.foldl (init := cs) fun acc c =>
-      if fuel > 0 && c != h && h.isPrefixOf c && isGenerated c then
-        acc ++ proofConstants env (fuel - 1) c
-      else acc
+private unsafe def proofConstants (env : Env) (cache : UsedCache) (fuel : Nat) (h : Name) :
+    IO (Array Name × UsedCache) := do
+  let mut cache := cache
+  if !cache.byConst.contains h then
+    if let some hm := env.moduleOf[h]? then
+      let (_, cache') ← ensureModUsedLoaded env cache hm
+      cache := cache'
+  match (cache.byConst[h]?).bind (·.2) with
+  | none => return (#[], cache)
+  | some cs =>
+    let mut acc := cs
+    for c in cs do
+      if fuel > 0 && c != h && h.isPrefixOf c && isGeneratedInEnv env c then
+        let (sub, cache') ← proofConstants env cache (fuel - 1) c
+        acc := acc ++ sub
+        cache := cache'
+    return (acc, cache)
 
 /-- Whether a proposition has a claim atom of one of the `kinds` of `classify`, directly or inside
 Prop-valued definitions of the environment unfolded at most `fuel` times, as `INDCPAOf …` unfolds
@@ -1104,10 +3096,10 @@ partial def securityConclusion (env : Env) (kinds : List String) (fuel : Nat) (e
       | _, _ => false
 
 /-- The declaration that owns `c`: `c` itself, or, for a declaration that Lean generates under
-another's name (`foo.proof_1`, `foo.eq_1`, `foo.match_1`), the nearest prefix of its name that Lean
-does not generate. -/
-partial def ownerOf (c : Name) : Name :=
-  if isGenerated c && !c.getPrefix.isAnonymous then ownerOf c.getPrefix else c
+another's name (`foo.proof_1`, `foo.eq_1`, `foo.match_1`, `foo.match_1.congr_eq_1`), the nearest
+prefix of its name that Lean does not generate. -/
+partial def ownerOf (env : Env) (c : Name) : Name :=
+  if isGeneratedInEnv env c && !c.getPrefix.isAnonymous then ownerOf env c.getPrefix else c
 
 /-- Precomputed reverse-import and reverse-use indices for `importersOf` and `referrersOf`, built
 once across the modules reachable from the requested reductions so each constant's
@@ -1132,11 +3124,11 @@ private def pushPairDedup (m : Std.HashMap Name (Array (Name × Name))) (k : Nam
     | none => some #[v]
 
 /-- Direct reverse-import map: each module mapped to the scanned modules that directly import it. -/
-def directImportersOf (mods : Array (Name × ModuleData)) : Std.HashMap Name (Array Name) := Id.run do
+def directImportersOf (mods : Array ScannedMod) : Std.HashMap Name (Array Name) := Id.run do
   let mut rev : Std.HashMap Name (Array Name) := {}
-  for (n, data) in mods do
-    for i in data.imports do
-      rev := pushBucket rev i.module n
+  for mod in mods do
+    for imp in mod.imports do
+      rev := pushBucket rev imp mod.name
   return rev
 
 /-- The scanned modules that import `m`, directly or through other modules, and `m` itself: the
@@ -1156,30 +3148,32 @@ def importersOf (directImporters : Std.HashMap Name (Array Name)) (m : Name) :
 /-- Build reverse-use and generated-owner indices once across `relevantModules`. Only uses of
 constants in `roots`, generated constants owned by a root, or private declarations of
 `relevantModules` are indexed, because `referrersOf` never follows any other constant. -/
-def buildRefIndex (mods : Array (Name × ModuleData))
+private def buildRefIndex (env : Env) (mods : Array ScannedMod) (cache : UsedCache)
     (directImporters : Std.HashMap Name (Array Name))
     (relevantModules roots : Std.HashSet Name) : RefIndex := Id.run do
   let mut tracked : Std.HashSet Name := roots
   let mut ownedInMod : Std.HashMap Name (Array (Name × Name)) := {}
-  for (m, data) in mods do
+  for mod in mods do
+    let m := mod.name
     unless relevantModules.contains m do continue
-    for c in data.constants do
-      let o := ownerOf c.name
-      if o != c.name && roots.contains o then
-        ownedInMod := pushBucket ownedInMod o (m, c.name)
-        tracked := tracked.insert c.name
+    for cu in cache.byMod.getD m #[] do
+      let o := ownerOf env cu.name
+      if o != cu.name && roots.contains o then
+        ownedInMod := pushBucket ownedInMod o (m, cu.name)
+        tracked := tracked.insert cu.name
       else if isPrivateName o then
-        tracked := tracked.insert c.name
+        tracked := tracked.insert cu.name
   let mut usedBy : Std.HashMap Name (Array (Name × Name)) := {}
-  for (m, data) in mods do
+  for mod in mods do
+    let m := mod.name
     unless relevantModules.contains m do continue
-    for c in data.constants do
-      let entry := (c.name, m)
-      for u in c.type.getUsedConstants do
+    for cu in cache.byMod.getD m #[] do
+      let entry := (cu.name, m)
+      for u in cu.typeUsed do
         if tracked.contains u then
           usedBy := pushPairDedup usedBy u entry
-      if let some v := c.value? (allowOpaque := true) then
-        for u in v.getUsedConstants do
+      if let some vu := cu.valUsed? then
+        for u in vu do
           if tracked.contains u then
             usedBy := pushPairDedup usedBy u entry
   return { directImporters, ownedInMod, usedBy }
@@ -1191,7 +3185,7 @@ is one of `r`), or through private declarations, which are followed to the decla
 mention them. A mention through another public declaration does not count: that declaration is a
 referrer itself. Only `rm` and the modules that import it, directly or through other modules, are
 read. -/
-def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
+def referrersOf (env : Env) (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
   let scope := importersOf idx.directImporters rm
   -- The declarations a mention of which is a mention of `r`: `r`, the declarations it owns, and
   -- private declarations that mention one of these.
@@ -1208,7 +3202,7 @@ def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
       unless scope.contains m do continue
       if seen.contains cName then continue
       seen := seen.insert cName
-      let owner := ownerOf cName
+      let owner := ownerOf env cName
       if owner == r || isPrivateName owner then
         stack := stack.push cName
       else
@@ -1217,21 +3211,27 @@ def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
 
 /-- The constants of the scanned modules that the statement and proof of `h` use, directly or
 through other such constants, with `h` itself: `h`'s proof path. -/
-def proofPath (env : Env) (scanned : NameSet) (h : Name) : NameSet := Id.run do
+private unsafe def proofPath (env : Env) (cache : UsedCache) (scanned : NameSet) (h : Name) :
+    IO (NameSet × UsedCache) := do
+  let mut cache := cache
   let mut seen : NameSet := ({} : NameSet).insert h
   let mut stack := #[h]
   while !stack.isEmpty do
     let c := stack.back!
     stack := stack.pop
-    let some info := env.consts[c]? | continue
-    let used := info.type.getUsedConstants ++
-      ((info.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+    unless env.consts.contains c do continue
+    if !cache.byConst.contains c then
+      if let some cm := env.moduleOf[c]? then
+        let (_, cache') ← ensureModUsedLoaded env cache cm
+        cache := cache'
+    let some (tu, vu?) := cache.byConst[c]? | continue
+    let used := tu ++ vu?.getD #[]
     for u in used do
       if seen.contains u then continue
       unless (env.moduleOf[u]?).any scanned.contains do continue
       seen := seen.insert u
       stack := stack.push u
-  return seen
+  return (seen, cache)
 
 /-- Why a theorem type is not *concrete*, or nothing when it is: a premise whose claim atoms are
 headed by a named assumption (`assumptionHeads`, which sees through the Prop-valued definitions of
@@ -1293,8 +3293,10 @@ outside its module], "defs": [{"n": definition among the referrers without a wit
 "m": its module}], "cdefs": [definitions among the referrers with one]}`, the last three for an
 instance-scoped request, where `at` says whether the headline's statement or only its proof mentions
 the program or the certificate. -/
-def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
-    (witnessed : Name → Bool) (fields : Array String) : Json := Id.run do
+private unsafe def checkVia (env : Env) (cache : UsedCache) (privateNames : Std.HashSet Name)
+    (scanned : NameSet) (refIndex : RefIndex) (witnessed : Name → Bool) (fields : Array String) :
+    IO (Json × UsedCache) := do
+  let mut cache := cache
   let result (problems : Array String) (at_ em : String) (modules absent : Array String)
       (refs : Array String := #[]) (defs : Array Json := #[]) (cdefs : Array String := #[]) :
       Json :=
@@ -1302,10 +3304,10 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
       ("vm", toJson modules), ("em", toJson em), ("missing", toJson absent),
       ("refs", toJson refs), ("defs", Json.arr defs), ("cdefs", toJson cdefs)]
   let malformed := result #[s!"malformed request with {fields.size} fields"] "" "" #[] #[]
-  let #[sr, rmod, sx, sy, se, emod, sh] := fields.extract 0 7 | return malformed
+  let #[sr, rmod, sx, sy, se, emod, sh] := fields.extract 0 7 | return (malformed, cache)
   -- The pinned consumers of an entry scoped to one instance, as `(tag, name)`.
   let extra := (fields.extract 7).toList
-  unless extra.isEmpty || extra.head? == some "instance" do return malformed
+  unless extra.isEmpty || extra.head? == some "instance" do return (malformed, cache)
   let pinned? : Option (Array (String × String)) := match extra with
     | "instance" :: cs => some <| cs.toArray.map fun c =>
         match c.splitOn ":" with
@@ -1343,11 +3345,11 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
           s!"{role} `{s}` is private; the program, its certificate and the headline must be \
             public"
         else s!"{role} `{s}` does not exist"
-  let #[r, x, y, e, h] := found | return result problems "" "" modules absent
-  let some xi := env.consts[x]? | return result problems "" "" modules absent
-  let some yi := env.consts[y]? | return result problems "" "" modules absent
-  let some ei := env.consts[e]? | return result problems "" "" modules absent
-  let some hi := env.consts[h]? | return result problems "" "" modules absent
+  let #[r, x, y, e, h] := found | return (result problems "" "" modules absent, cache)
+  let some xi := env.consts[x]? | return (result problems "" "" modules absent, cache)
+  let some yi := env.consts[y]? | return (result problems "" "" modules absent, cache)
+  let some ei := env.consts[e]? | return (result problems "" "" modules absent, cache)
+  let some hi := env.consts[h]? | return (result problems "" "" modules absent, cache)
   let em := ((env.moduleOf[e]?).map (·.toString)).getD ""
   -- The program: a definition that yields a program.
   match xi with
@@ -1390,8 +3392,12 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
   -- a negligibility or advantage claim, and whose statement, or else whose proof, mentions the
   -- program or the certificate.
   let mentions (cs : Array Name) : Bool := cs.any fun c => c == x || c == y
-  let at_ := if mentions hi.type.getUsedConstants then "statement"
-    else if mentions (proofConstants env 3 h) then "proof" else ""
+  let at_ ← if mentions hi.type.getUsedConstants then
+      pure "statement"
+    else do
+      let (pcs, cache') ← proofConstants env cache 3 h
+      cache := cache'
+      pure (if mentions pcs then "proof" else "")
   if h == y || h == e then
     problems := problems.push s!"headline `{sh}` is the {if h == y then "certificate" else
       "equality"}; name the theorem that applies the hardness assumption to `{sx}`"
@@ -1405,15 +3411,16 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
         problems := problems.push s!"headline `{sh}` mentions neither `{sx}` nor `{sy}` in its \
           statement or proof"
     | _ => problems := problems.push s!"headline `{sh}` is not a theorem"
-  let some pinned := pinned? | return result problems at_ em modules absent
+  let some pinned := pinned? | return (result problems at_ em modules absent, cache)
   -- An entry scoped to one instance (see the module docstring): the pinned consumers must be
   -- exactly the referrers of the reduction outside its module, each with a tag that holds; every
   -- referring theorem other than the headline must be concrete; and the Python checker requires
   -- every uncertified referring definition to have a baseline entry.
   let rm := (env.moduleOf[r]?).getD rmod.toName
-  let refs := (referrersOf refIndex r rm).toArray.qsort Name.lt
+  let refs := (referrersOf env refIndex r rm).toArray.qsort Name.lt
   let outside := refs.filter fun c => (env.moduleOf[c]?).all (· != rm)
-  let path := proofPath env scanned h
+  let (path, cache') ← proofPath env cache scanned h
+  cache := cache'
   let addModule (modules : Array String) (n : Name) : Array String :=
     match env.moduleOf[n]? with
     | some m => if modules.contains m.toString then modules else modules.push m.toString
@@ -1467,21 +3474,21 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
     else if tag == "concrete" && n == h then
       problems := problems.push s!"consumer `{s}` is the headline but is tagged `concrete`; tag \
         it `headline`"
-  return result problems at_ em modules absent (outside.map (·.toString)) defs cdefs
+  return (result problems at_ em modules absent (outside.map (·.toString)) defs cdefs, cache)
 
 /-- Write the `--reductions` scan rows, `via` verdicts, and summary line to `out`. -/
-unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
-    (missing : Array String) (requests : Array (Array String)) : IO Unit := do
-  let scannedModules : NameSet := mods.foldl (fun s (m, _) => s.insert m) {}
+unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
+    (missing : Array String) (requests : Array (Array String)) (detInit : Detacher := {}) :
+    IO Unit := do
+  let mut env := env
+  let scannedModules : NameSet := mods.foldl (fun s mod => s.insert mod.name) {}
   let mut scanned := 0
   -- A reduction's stating theorems, and a constant's efficiency theorems.
   let mut stated : Std.HashMap Name (Array Name) := {}
   let mut witnesses : Std.HashMap Name (Array Name) := {}
-  for (m, data) in mods do
-    for c in data.constants do
-      let .thmInfo v := c | continue
-      if isGenerated c.name || env.skip.contains c.name then continue
-      unless inScope m c.name do continue
+  for mod in mods do
+    for v in mod.inScopeTheorems do
+      if isGeneratedInEnv env v.name || env.skip.contains v.name then continue
       scanned := scanned + 1
       let mut t := v.type
       let mut index := 0
@@ -1501,8 +3508,8 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
         if let .const f _ := a.getAppFn then
           if witnessName (last f) then
             for u in a.getUsedConstants do
-              witnesses := pushOnce witnesses u c.name
-        if isPrivateName c.name then continue
+              witnesses := pushOnce witnesses u v.name
+        if isPrivateName v.name then continue
         let some (lower, upper) := boundSides? a | continue
         let below := constructedOf env #[lower]
         for (r, positions) in ((constructedArgs env vars upper).run {}).2.toArray do
@@ -1510,7 +3517,7 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
           unless (env.moduleOf[r]?).any scannedModules.contains do continue
           unless (env.consts[r]?).any (programResult env ·.type) do continue
           if positions.any fun i => programs[i]! && lower.containsFVar vars[i]! then
-            stated := pushOnce stated r c.name
+            stated := pushOnce stated r v.name
   -- Certified definitions, by the reductions that their bodies mention.
   let mut wrappers : Std.HashMap Name (Array Name) := {}
   for (u, _) in witnesses.toArray do
@@ -1539,31 +3546,39 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
   -- witness of its own (see `checkVia`).
   let witnessed (c : Name) : Bool := witnesses.contains c
   -- The names of private declarations without their prefix, to explain a failure.
-  let mut privateNames : NameSet := {}
+  let mut privateNames : Std.HashSet Name := {}
   unless requests.isEmpty do
     for (c, _) in env.consts do
       if isPrivateName c then privateNames := privateNames.insert (privateToUserName c)
+  let mut cache : UsedCache := { det := detInit }
   -- Build reverse-import and reverse-use indices once across modules reachable from any
   -- instance-scoped request.
-  let refIndex : RefIndex := Id.run do
+  let mut refIndex : RefIndex := {}
+  unless requests.isEmpty do
     let mut instTargets : Array (Name × Name) := #[]
     for fields in requests do
       if fields.size ≥ 8 && fields[7]? == some "instance" then
         if let some r := resolveInModule env fields[0]! fields[1]! then
           let rm := (env.moduleOf[r]?).getD fields[1]!.toName
           instTargets := instTargets.push (r, rm)
-    if instTargets.isEmpty then return {}
-    let directImporters := directImportersOf mods
-    let mut relevantModules : Std.HashSet Name := {}
-    let mut roots : Std.HashSet Name := {}
-    for (r, rm) in instTargets do
-      roots := roots.insert r
-      for m in importersOf directImporters rm do
-        relevantModules := relevantModules.insert m
-    return buildRefIndex mods directImporters relevantModules roots
+    unless instTargets.isEmpty do
+      let directImporters := directImportersOf mods
+      let mut relevantModules : Std.HashSet Name := {}
+      let mut roots : Std.HashSet Name := {}
+      for (r, rm) in instTargets do
+        roots := roots.insert r
+        for m in importersOf directImporters rm do
+          relevantModules := relevantModules.insert m
+      for mod in mods do
+        if relevantModules.contains mod.name then
+          let (env', cache') ← ensureModUsedLoaded env cache mod.name (needThmTypes := true)
+          env := env'
+          cache := cache'
+      refIndex := buildRefIndex env mods cache directImporters relevantModules roots
   for fields in requests do
-    out.putStrLn <| Json.compress <|
-      checkVia env privateNames scannedModules refIndex witnessed fields
+    let (verdict, cache') ← checkVia env cache privateNames scannedModules refIndex witnessed fields
+    cache := cache'
+    out.putStrLn (Json.compress verdict)
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
 
@@ -1571,9 +3586,369 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
 states an advantage bound with, and how it is certified. -/
 unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, requests) ← load libDir
-  writeReductions stdout env mods missing requests
-  if regions.isEmpty then stdout.flush
+  let (env, mods, det, _, missing, requests) ← load libDir (needDocs := false)
+  writeReductions stdout env mods missing requests det
+  stdout.flush
+
+/-! ### Post-load elaborated semantic checks (Rules 2, 3, 6, 7) and `--semantic` writer -/
+
+/-- Whether unfolded type `ty` is an infinite variable-length carrier safe for a constant `Digest`
+family (e.g. `List Bool`, `Array _`, `ByteArray`, `String`, `Nat`, `Int`). -/
+private partial def isInfiniteVarLenType (env : Env) (fuel : Nat) (ty : Expr) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel + 1 =>
+    let u := (unfoldSynonyms env 8 ty).consumeMData
+    let f := u.getAppFn.consumeMData
+    let args := u.getAppArgs
+    match f with
+    | .const c _ =>
+      if c == ``List || c == ``Array || c == ``ByteArray || c == ``String ||
+          c == ``Nat || c == ``Int || c == ``Sigma || c == ``PSigma then
+        true
+      else if c == ``Option && args.size >= 1 then
+        isInfiniteVarLenType env fuel args[0]!
+      else if (c == ``Prod || c == ``PProd) && args.size >= 2 then
+        isInfiniteVarLenType env fuel args[0]! || isInfiniteVarLenType env fuel args[1]!
+      else false
+    | _ => false
+
+private def isFrozenCrhfParam (env : Env) (ty : Expr) : Option String :=
+  match (unfoldSynonyms env 8 ty).consumeMData.getAppFn.consumeMData with
+  | .const c _ =>
+    if c == ``Unit || c == ``PUnit || c == ``Empty || c == ``PEmpty then some (last c)
+    else none
+  | _ => none
+
+private def constantDigestTarget? (e : Expr) : Option Expr :=
+  match e.consumeMData with
+  | .lam _ _ body _ => if !body.hasLooseBVar 0 then some body else none
+  | e@(.app ..) =>
+    if e.getAppFn.consumeMData.isConstOf ``Function.const && e.getAppNumArgs >= 3 then
+      some e.getAppArgs[2]!
+    else none
+  | _ => none
+
+private def prettyTypeHead (env : Env) (ty : Expr) : String :=
+  match typeHead env ty with
+  | some c => last c
+  | none =>
+    match (unfoldSynonyms env 8 ty).consumeMData.getAppFn.consumeMData with
+    | .bvar _ | .fvar _ => "type parameter"
+    | _ => "fixed type"
+
+/-- Rule 2 (`fixed-digest-asymptotic-crhf`): check a Crypto theorem statement or `Prop`-valued
+definition body for `CollisionResistantForOn` / `CollisionResistantFor` / `*CollisionResistant*` /
+`*KeyCommitting*` instantiated with a frozen `Param` or a constant non-variable-length `Digest`. -/
+private unsafe def findFixedDigestCrhf (env : Env) (e : Expr) : Option String := Id.run do
+  let mut visited : Std.HashSet USize := {}
+  let mut stack : Array Expr := #[e]
+  while let some cur := stack.back? do
+    stack := stack.pop
+    let addr := ptrAddrUnsafe cur
+    if visited.contains addr then continue
+    visited := visited.insert addr
+    match cur with
+    | .app .. =>
+      let f := cur.getAppFn.consumeMData
+      let args := cur.getAppArgs
+      -- Skip negated refutation theorems `¬ CollisionResistantForOn ...`.
+      if f.isConstOf ``Not && args.size == 1 then
+        continue
+      if let .const c _ := f then
+        let sc := last c
+        if (sc == "CollisionResistantForOn" || sc == "CollisionResistantFor") &&
+            args.size >= 2 then
+          if let some pName := isFrozenCrhfParam env args[0]! then
+            return some s!"`{sc}` with frozen Param `{pName}`"
+          if let some dTy := constantDigestTarget? args[1]! then
+            if !isInfiniteVarLenType env 3 dTy then
+              return some s!"`{sc}` with constant Digest `fun _ => {prettyTypeHead env dTy}`"
+        else if sc.contains "CollisionResistant" || sc.contains "KeyCommitting" then
+          if let some info := env.consts[c]? then
+            let mut ty := info.type
+            for a in args do
+              match ty.consumeMData with
+              | .forallE bn bty b _ =>
+                let bnl := (last bn).toLower
+                if bnl == "param" && bty.consumeMData.isSort then
+                  if let some pName := isFrozenCrhfParam env a then
+                    return some s!"`{sc}` with frozen Param `{pName}`"
+                else if bnl == "digest" && (stripForall bty).consumeMData.isSort then
+                  if let some dTy := constantDigestTarget? a then
+                    if !isInfiniteVarLenType env 3 dTy then
+                      return some s!"`{sc}` with constant Digest `fun _ => {prettyTypeHead env dTy}`"
+                ty := b
+              | _ => break
+      stack := stack.push f
+      for a in args do
+        stack := stack.push a
+    | .lam _ t b _ | .forallE _ t b _ =>
+      stack := stack.push t
+      stack := stack.push b
+    | .letE _ t v b _ =>
+      stack := stack.push t
+      stack := stack.push v
+      stack := stack.push b
+    | .mdata _ b | .proj _ _ b =>
+      stack := stack.push b
+    | _ => pure ()
+  return none
+
+/-- Rule 3 (`post-adversary-exists`): skip known unpack/advice/PPT helper theorems. -/
+private def isPostAdversaryExcludedName (n : Name) : Bool :=
+  let s := (last (privateToUserName n)).toLower
+  let full := (privateToUserName n).toString.toLower
+  s.contains "advice" || s.contains "unpack" || s.contains "exists_halting" ||
+    s.contains "exists_polyclock" || s.contains "exists_tidy" || s.contains "exists_machine" ||
+    s.contains "exists_control" || s.contains "exists_query" || s.contains "exists_budget" ||
+    s.contains "query_bounds" || s.endsWith "_support" || s.contains "mem_support" ||
+    s.endsWith "_iff" || s.startsWith "isppt" || s.startsWith "isoracleppt" ||
+    s.startsWith "isquerybounded" || s.startsWith "ispolytime" ||
+    s.startsWith "computablein" || full.contains ".advice." || full.contains ".unpack." ||
+    full.contains ".isppt." || full.contains ".isoracleppt."
+
+private def isAdversaryTypeName (n : Name) : Bool :=
+  let s := (last n).toLower
+  if s.contains "forgery" || s.contains "family" || s.contains "scheme" ||
+      s.contains "protocol" || s.contains "params" || s.contains "game" ||
+      s.contains "spec" || s.contains "outcome" || s.contains "transcript" ||
+      s.contains "challenge" || s.contains "output" || s.contains "input" ||
+      s.contains "query" || s.contains "view" || s.contains "state" ||
+      s.contains "trace" || s.contains "log" || s.contains "result" ||
+      s.contains "signature" || s.contains "proof" || s == "quantumsigningforger" then
+    false
+  else
+    s.contains "adversary" || s.contains "distinguisher" || s.contains "forger" ||
+      s.contains "attacker" || s.contains "collisionfinder" || s.contains "inverter" ||
+      (!s.contains "commit" && (s == "mitm" || s.startsWith "mitm" || s.endsWith "mitm" ||
+        s.contains "mitmadv")) ||
+      s.contains "cheatingprover" || s.contains "maliciousprover" ||
+      s.contains "dishonestprover" || s.contains "adversarial" || s.contains "breaker" ||
+      s.contains "cheater"
+
+private def isAdversaryBinderName (n : Name) : Bool :=
+  if n.hasMacroScopes || n.isAnonymous then false
+  else
+    let s := last n
+    let sl := s.toLower
+    if sl == "advice" || sl.startsWith "advice" then false
+    else
+      s == "A" || s == "A₁" || s == "A₂" || s == "A'" || s == "D" || s == "D₁" || s == "D₂" ||
+        s == "𝒜" || s == "𝒟" || s == "ℱ" ||
+        sl == "adv" || sl == "adversary" || sl == "dist" || sl == "distinguisher" ||
+        sl == "forger" || sl == "attacker" || sl == "finder" || sl == "inverter" ||
+        sl == "mitm" || sl.startsWith "adv_" || sl.startsWith "adversary" ||
+        sl.startsWith "distinguisher" || sl.startsWith "forger" || sl.startsWith "attacker"
+
+private def isPropValuedHead (env : Env) (e : Expr) : Bool :=
+  match e.consumeMData.getAppFn.consumeMData with
+  | .const c _ =>
+    match env.consts[c]? with
+    | some info => (stripForall info.type).consumeMData == .sort .zero
+    | none => false
+  | _ => false
+
+private def isAdversaryBinder (env : Env) (n : Name) (ty : Expr) : Bool :=
+  let uTy := (unfoldSynonyms env 8 ty).consumeMData
+  if (stripForall uTy).consumeMData == .sort .zero ||
+      isPropValuedHead env ty || isPropValuedHead env uTy then
+    false
+  else
+    let typeHit :=
+      (match ty.consumeMData.getAppFn.consumeMData with
+       | .const c _ => isAdversaryTypeName c
+       | _ => false) ||
+      (match uTy.getAppFn.consumeMData with
+       | .const c _ => isAdversaryTypeName c
+       | _ => false)
+    typeHit || (programVariable env ty && isAdversaryBinderName n)
+
+/-- Collect top-level `Exists` binder labels reachable strictly through positive `And` (never
+inside antecedents, `Not`, `Iff`, or inner `∀` premises). -/
+private partial def topLevelExistsBinders (env : Env) (e : Expr) : Array String :=
+  match e.consumeMData with
+  | e =>
+    if e.isAppOfArity ``And 2 then
+      topLevelExistsBinders env e.appFn!.appArg! ++ topLevelExistsBinders env e.appArg!
+    else if e.isAppOfArity ``Exists 2 then
+      match e.appArg!.consumeMData with
+      | .lam bn bty body _ =>
+        let skipProp := (stripForall (unfoldSynonyms env 8 bty)).consumeMData == .sort .zero
+        let cur := if skipProp then #[] else #[if bn.hasMacroScopes || bn.isAnonymous then "_" else last bn]
+        cur ++ topLevelExistsBinders env body
+      | _ => #[]
+    else #[]
+
+/-- Rule 3 (`post-adversary-exists`): detect public Crypto theorems quantifying an adversary in
+leading `∀` binders followed by a top-level `∃` in the positive conclusion (excluding duplicates
+already caught by `existentialFindings`). -/
+private def checkPostAdversaryExists (env : Env) (v : TheoremVal) : Option String := Id.run do
+  if isPostAdversaryExcludedName v.name then return none
+  let mut t := v.type
+  let mut index := 0
+  let mut advLabel? : Option String := none
+  repeat
+    match t with
+    | .mdata _ b => t := b
+    | .forallE n ty b bi =>
+      index := index + 1
+      if !bi.isInstImplicit && advLabel?.isNone then
+        if isAdversaryBinder env n ty then
+          advLabel? := some (binderLabel n index)
+      let x : FVarId := ⟨.num `_sem_binder index⟩
+      t := b.instantiate1 (.fvar x)
+    | _ => break
+  let some adv := advLabel? | return none
+  -- Avoid redundant duplicates with default SecurityPremises `exists advantage`.
+  unless (existentialFindings env #[] 0 t).isEmpty do return none
+  let exBinders := topLevelExistsBinders env t
+  if exBinders.isEmpty then return none
+  let shown := (exBinders.toList.take 4)
+  return some s!"adversary `{adv}` precedes conclusion `∃ {", ".intercalate shown}`"
+
+/-- Rule 7 (`ideal-headline-standin`): skip algebraic/hybrid/bridge helper names ending in `_ideal`. -/
+private def isIdealHelperName (s : String) : Bool :=
+  s.startsWith "closeTo_" || s.startsWith "eval_" || s.startsWith "runWith_" ||
+    s.startsWith "map_" || s.startsWith "advantage_" || s.startsWith "succProbability_" ||
+    s.startsWith "prob_" || s.startsWith "game_" || s.startsWith "experiment_" ||
+    s.startsWith "tvDist_" || s.startsWith "dist_" ||
+    s.endsWith "_of_ideal" || s.endsWith "_eq_ideal" || s.endsWith "_closeTo_ideal" ||
+    s.endsWith "_le_ideal" || s.endsWith "_to_ideal" || s.endsWith "_and_ideal"
+
+/-- Resolve Rule 6 (`unread-structure-field`) across all loaded modules using all three kernel
+read forms: `.const projName`, `.proj structName idx`, and `S.casesOn`/`S.recOn`/`S.rec` minor
+premise `hasLooseBVar`. -/
+private def resolveUnreadFields (sem : SemanticState) : Array SemanticHit := Id.run do
+  let mut out : Array SemanticHit := #[]
+  for f in sem.structFields do
+    let ph1 := hash f.projName
+    let ph2 := nameHashAlt f.projName
+    if sem.readProjH1.contains ph1 && sem.readProjH2.contains ph2 then
+      continue
+    let sh1 := hash f.structName
+    let sh2 := nameHashAlt f.structName
+    if sem.readProjIdx.contains (sh1, sh2, f.fieldIdx) then
+      continue
+    let mut readByElim := false
+    for isRec in [false, true] do
+      let minorIdx := if isRec then f.numParams + 1 else f.numParams + 2
+      if let some minA := sem.recMinArgs[(sh1, sh2, isRec)]? then
+        if minA <= minorIdx then
+          readByElim := true
+      if let some (uMask, minDepth) := sem.recArgUsed[(sh1, sh2, isRec, minorIdx)]? then
+        if f.fieldIdx >= 64 || f.fieldIdx >= minDepth ||
+            ((uMask >>> f.fieldIdx.toUInt64) &&& 1) != 0 then
+          readByElim := true
+    unless readByElim do
+      out := out.push {
+        rule := "unread-structure-field"
+        decl := f.projName
+        module := f.module
+        line := f.line
+        detail := s!"field `{f.fieldName}` (index {f.fieldIdx}) of `{f.structName}` is never read across loaded modules"
+      }
+  return out
+
+/-- Resolve Rule 1 (`frozen-domain-ppt`) across collected candidate calls using the full loaded
+environment (type synonyms, finite enumerations/structures/inductives, and encoding aliases). -/
+private def resolveFrozenDomainPpt (env : Env) (sem : SemanticState) : Array SemanticHit := Id.run do
+  let mut out : Array SemanticHit := #[]
+  for cand in sem.pptCandidates do
+    for (sc, dom, enc) in cand.calls do
+      let reason := frozenEncodingReason env 8 enc <|> frozenDomainReason env 8 4 dom
+      if let some r := reason then
+        out := out.push {
+          rule := "frozen-domain-ppt"
+          decl := cand.decl
+          module := cand.module
+          line := cand.line
+          detail := s!"`{sc}` with frozen input ({r})"
+        }
+        break
+  return out
+
+/-- Write all `--semantic` findings (intra-module + post-load cross-module rules) and summary line
+to `out`. -/
+unsafe def writeSemantic (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
+    (missing : Array String) (sem : SemanticState) : IO Unit := do
+  let mut hits := sem.hits ++ resolveFrozenDomainPpt env sem
+  let scannedMods : Std.HashSet Name := mods.foldl (fun s mod => s.insert mod.name) {}
+  -- Rules 2, 3, 7 over public Crypto theorems in `mods`.
+  for mod in mods do
+    let m := mod.name
+    let pubThms := mod.inScopeTheorems.filter fun v =>
+      !isPrivateName v.name && !isGeneratedInEnv env v.name && !env.skip.contains v.name
+    for v in pubThms do
+      let line := (env.lines.get? v.name).getD 0
+      -- Rule 2 (`fixed-digest-asymptotic-crhf`)
+      if let some detail := findFixedDigestCrhf env v.type then
+        hits := hits.push {
+          rule := "fixed-digest-asymptotic-crhf", decl := v.name, module := m, line, detail
+        }
+      -- Rule 3 (`post-adversary-exists`)
+      if let some detail := checkPostAdversaryExists env v then
+        hits := hits.push {
+          rule := "post-adversary-exists", decl := v.name, module := m, line, detail
+        }
+      -- Rule 7 (`ideal-headline-standin`)
+      let s := last (privateToUserName v.name)
+      if s.endsWith "_ideal" && s.length > "_ideal".length && !isIdealHelperName s then
+        if securityConclusion env ["negligible", "indistinguishable"] 5 v.type then
+          let base := (s.dropEnd "_ideal".length).toString
+          let hasCompanion := pubThms.any fun w =>
+            if w.name == v.name then false
+            else
+              let ws := last (privateToUserName w.name)
+              ws == base || ws == base ++ "_real" ||
+                (!ws.endsWith "_ideal" && ws.contains base &&
+                  securityConclusion env ["negligible", "indistinguishable"] 5 w.type)
+          unless hasCompanion do
+            hits := hits.push {
+              rule := "ideal-headline-standin", decl := v.name, module := m, line,
+              detail := s!"`{s}` proves an ideal security claim with no non-`_ideal` companion `{base}` in `{m}`"
+            }
+  -- Rule 2 (`fixed-digest-asymptotic-crhf`) over public `Prop`-valued Crypto defs in scanned mods.
+  for (c, info) in env.consts do
+    if isPrivateName c || isGeneratedInEnv env c || env.skip.contains c then continue
+    let some m := env.moduleOf[c]? | continue
+    unless scannedMods.contains m && inScope m c do continue
+    if let .defnInfo v := info then
+      if (stripForall v.type).consumeMData == .sort .zero then
+        if let some detail := findFixedDigestCrhf env v.value then
+          let line := (env.lines.get? c).getD 0
+          hits := hits.push {
+            rule := "fixed-digest-asymptotic-crhf", decl := c, module := m, line, detail
+          }
+  -- Rule 6 (`unread-structure-field`) resolved once across all loaded modules.
+  hits := hits ++ resolveUnreadFields sem
+  -- Sort deterministically for stable output and byte-for-byte parity.
+  let sorted := hits.qsort fun a b =>
+    if a.module != b.module then a.module.lt b.module
+    else if a.line != b.line then a.line < b.line
+    else if a.decl != b.decl then a.decl.lt b.decl
+    else if a.rule != b.rule then a.rule < b.rule
+    else a.detail < b.detail
+  for h in sorted do
+    out.putStrLn <| Json.compress <| Json.mkObj [
+      ("r", toJson h.rule),
+      ("n", toJson (privateToUserName h.decl).toString),
+      ("m", toJson h.module.toString),
+      ("l", toJson h.line),
+      ("d", toJson h.detail)
+    ]
+  out.putStrLn <| Json.compress <| Json.mkObj [
+    ("theorems", toJson sem.scanned),
+    ("modules", toJson mods.size),
+    ("missing", toJson missing)
+  ]
+
+/-- Standalone `--semantic` mode: run all seven elaborated-type semantic faithfulness checks. -/
+unsafe def runSemantic (libDir : System.FilePath) : IO Unit := do
+  let stdout ← IO.getStdout
+  let (env, mods, _, sem, missing, _) ← load libDir (needDocs := false) (needSemantic := true)
+  writeSemantic stdout env mods missing sem
+  stdout.flush
 
 /-- Open `path` for writing, pass its stream to `action`, and flush before closing. -/
 private def writeToPath (path : String) (action : IO.FS.Stream → IO Unit) : IO Unit := do
@@ -1583,43 +3958,48 @@ private def writeToPath (path : String) (action : IO.FS.Stream → IO Unit) : IO
     stream.flush
 
 /-- Single-pass `--bundle` mode: load the `.olean`s once and write whichever of premises,
-assumptions, and reductions have non-`"-"` output paths. Scanned library modules are loaded before
-context modules when premises are requested so `writePremises` sees the exact same environment as
-standalone `run`. -/
+assumptions, reductions, and semantic notices have non-`"-"` output paths. Scanned library modules
+are loaded before context modules when premises are requested so `writePremises` sees the exact
+same environment as standalone `run`. -/
 unsafe def runBundle (libDir : System.FilePath)
-    (premisesPath assumptionsPath reductionsPath : String) : IO Unit := do
+    (premisesPath assumptionsPath reductionsPath : String)
+    (semanticPath : String := "-") : IO Unit := do
   let wantPremises := premisesPath != "-"
   let wantAssumptions := assumptionsPath != "-"
   let wantReductions := reductionsPath != "-"
-  unless wantPremises || wantAssumptions || wantReductions do return
+  let wantSemantic := semanticPath != "-"
+  unless wantPremises || wantAssumptions || wantReductions || wantSemantic do return
   let (specs, requests) ← readInput libDir
-  let mut regions : Array CompactedRegion := #[]
+  let reqNames := if wantReductions then collectRequestNames requests else {}
   if !wantPremises then
-    let (env, mods, allRegions, missingIndexed) ← loadSpecs specs
-    regions := allRegions
+    let (env, mods, det, sem, missingIndexed) ←
+      loadSpecs specs reqNames (needDocs := wantAssumptions) (needSemantic := wantSemantic)
     let missing := missingIndexed.map (·.2)
     if wantAssumptions then
       writeToPath assumptionsPath (writeAssumptions · env mods missing)
     if wantReductions then
-      writeToPath reductionsPath (writeReductions · env mods missing requests)
+      writeToPath reductionsPath (writeReductions · env mods missing requests det)
+    if wantSemantic then
+      writeToPath semanticPath (writeSemantic · env mods missing sem)
   else
     let scanSpecs := specs.filter (·.scan)
     let ctxSpecs := specs.filter (!·.scan)
-    let (envScan, mods, scanRegions, missingScanIndexed) ← loadSpecs scanSpecs
-    regions := scanRegions
+    let (envScan, mods, detScan, semScan, missingScanIndexed) ←
+      loadSpecs scanSpecs reqNames (needDocs := wantAssumptions) (needSemantic := wantSemantic)
     writeToPath premisesPath (writePremises · envScan mods (missingScanIndexed.map (·.2)))
-    if wantAssumptions || wantReductions then
-      let (envCtx, _, ctxRegions, missingCtxIndexed) ← loadSpecs ctxSpecs
-      regions := regions ++ ctxRegions
+    if wantAssumptions || wantReductions || wantSemantic then
+      let (envCtx, _, detAll, _, missingCtxIndexed) ←
+        loadSpecs ctxSpecs reqNames (needDocs := wantAssumptions) (detInit := detScan)
+          (needSemantic := false)
       let env := mergeEnvBehind envScan envCtx
       let missing := (missingScanIndexed ++ missingCtxIndexed).qsort (fun a b => a.1 < b.1)
         |>.map (·.2)
       if wantAssumptions then
         writeToPath assumptionsPath (writeAssumptions · env mods missing)
       if wantReductions then
-        writeToPath reductionsPath (writeReductions · env mods missing requests)
-  -- Keep all mapped compacted regions reachable until every scan has written its output.
-  if regions.isEmpty then (← IO.getStdout).flush
+        writeToPath reductionsPath (writeReductions · env mods missing requests detAll)
+      if wantSemantic then
+        writeToPath semanticPath (writeSemantic · env mods missing semScan)
 
 end CslibFrontierScripts.SecurityPremises
 
@@ -1629,9 +4009,13 @@ unsafe def main (args : List String) : IO Unit :=
   | [libDir] => CslibFrontierScripts.SecurityPremises.run libDir
   | [libDir, "--assumptions"] => CslibFrontierScripts.SecurityPremises.runAssumptions libDir
   | [libDir, "--reductions"] => CslibFrontierScripts.SecurityPremises.runReductions libDir
+  | [libDir, "--semantic"] => CslibFrontierScripts.SecurityPremises.runSemantic libDir
   | [libDir, "--bundle", premisesPath, assumptionsPath, reductionsPath] =>
       CslibFrontierScripts.SecurityPremises.runBundle libDir premisesPath assumptionsPath
         reductionsPath
+  | [libDir, "--bundle", premisesPath, assumptionsPath, reductionsPath, semanticPath] =>
+      CslibFrontierScripts.SecurityPremises.runBundle libDir premisesPath assumptionsPath
+        reductionsPath semanticPath
   | _ => throw <| IO.userError <|
-      "usage: SecurityPremises [<lib-dir> [--assumptions | --reductions | " ++
-        "--bundle <premises> <assumptions> <reductions>]] < modules.txt"
+      "usage: SecurityPremises [<lib-dir> [--assumptions | --reductions | --semantic | " ++
+        "--bundle <premises> <assumptions> <reductions> [<semantic>]]] < modules.txt"

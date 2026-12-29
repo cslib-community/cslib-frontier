@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -45,8 +45,9 @@ Concretely, for a deterministic group-parameter schedule `d`:
    `WordINDCPAOracle` when `(pkB, skC, pkC, rk_{C → B})` is published for an honest target
    delegatee `B` and one fixed corrupted delegator `C`; single-key level-1 security follows by
    projection.
-3. **`AFGH` Level 2 (`Cslib.Crypto.ProxyReEncryption.InvDBDH`)**: for any `PairingGroupFamily` `P`
-   (without requiring pairing symmetry `P.G₁ = P.G₀.self`; note, however, that `AFGH` decryption
+3. **`AFGH` Level 2 (`Cslib.Crypto.ProxyReEncryption.InvDBDH`)**: for any
+   `AFGH.TargetDecodablePairing` `P` (without requiring pairing symmetry `P.G₁ = P.G₀.self`, while
+   `InvDBDH` itself is stated on any `PairingGroupFamily`; note, however, that `AFGH` decryption
    and re-encryption correctness in `Scheme.lean` only hold for symmetric pairings
    `P.G₁ = P.G₀.self`), hardness of the novel inverse-exponent assumption `InvDBDH` implies IND-CPA
    security for `(afghLevel2PreKeyGen P d, afghLevel2PreEncryptEncoded P d)` and its bitwise word
@@ -184,21 +185,27 @@ private theorem runCPAOnGame_bind_right {Msg α : Type}
   · simp only [hv, ↓reduceIte, PMF.bind_bind]
   · simp [hv, PMF.bind_const]
 
-private theorem runCPAOnGame_bind_sampleExp
+private theorem runCPAOnGame_bind_sampleNonzeroExp
     (valid : ℕ → List Bool → List Bool → List Bool → Bool) (bit : Bool)
     (adversary : AdversaryOf (List Bool)) (pk : List Bool) (n : ℕ)
     {enc : List Bool → ProbComp (List Bool)} {F : PrimeOrderGroupFamily} {d : F.Desc}
     {ctOf : List Bool → ℕ → List Bool}
-    (henc : ∀ m, ProbComp.eval (enc m) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun r => PMF.pure (ctOf m r)) :
+    (hsound : ∀ m₀ m₁, valid n pk m₀ m₁ = true →
+      m₀ ∈ Set.range (F.encode d) ∧ m₁ ∈ Set.range (F.encode d))
+    (henc : ∀ m, m ∈ Set.range (F.encode d) → ProbComp.eval (enc m) =
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => PMF.pure (ctOf m r)) :
     runCPAOnGame valid bit adversary pk n (fun m => ProbComp.eval (enc m)) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun r =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
         runCPAOnGame valid bit adversary pk n fun m => PMF.pure (ctOf m r) := by
-  trans runCPAOnGame valid bit adversary pk n fun m =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r => PMF.pure (ctOf m r)
-  · congr 1
-    exact funext henc
-  · exact runCPAOnGame_bind_right valid bit adversary pk n (ProbComp.eval (F.sampleExp n d)) _
+  simp only [runCPAOnGame]
+  rw [PMF.bind_comm]
+  refine PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
+  by_cases hv : valid n pk choice.msg₀ choice.msg₁ = true
+  · obtain ⟨h0, h1⟩ := hsound choice.msg₀ choice.msg₁ hv
+    have hm : (if bit then choice.msg₁ else choice.msg₀) ∈ Set.range (F.encode d) := by
+      cases bit <;> simp [h0, h1]
+    simp only [hv, ↓reduceIte, henc _ hm, PMF.bind_bind]
+  · simp [hv, PMF.bind_const]
 
 private theorem runCPAOnGame_bind_uniform_hide (F : PrimeOrderGroupFamily) (d : F.Desc)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
@@ -672,34 +679,16 @@ private theorem ddhRandomGame_bbsDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
       (bbsDDHDistinguisher F valid adversary false) n =
     F.ddhRandomGame (fun k => PMF.pure (d k))
       (bbsDDHDistinguisher F valid adversary true) n := by
-  let q := F.order (d n)
-  let U := PMF.uniformOfFintype (ZMod q)
-  have hside (bit : Bool) :
-      F.ddhRandomGame (fun k => PMF.pure (d k))
-        (bbsDDHDistinguisher F valid adversary bit) n =
-      U.bind fun α => U.bind fun γ =>
-        (ProbComp.eval (bbsPreMkPk F n (d n) (α • F.generator (d n)))).bind fun pk =>
-          (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-            if valid n pk choice.msg₀ choice.msg₁ then
-              U.bind fun y => ProbComp.eval (adversary.guess n choice.state
-                (encProd encBits encBits (F.encode (d n) (γ • F.generator (d n)),
-                  F.encode (d n) (y • F.generator (d n)))))
-            else PMF.pure false := by
-    trans U.bind fun α => U.bind fun γ =>
-        (ProbComp.eval (bbsPreMkPk F n (d n) (α • F.generator (d n)))).bind fun pk =>
-          U.bind fun β => runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits
-            encBits (F.encode (d n) (γ • F.generator (d n)),
-              F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
-    · simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure,
-        eval_ddhRandomExperiment, bbsDDHDistinguisher, pmf_norm, eval_runCPAOnReduction, U]
-      pmf_swap
-    · peel_binds α γ pk
-      have : Fact q.Prime := ⟨F.prime_order (d n)⟩
-      simpa only [one_mul, PMF.pure_bind] using
-        runCPAOnGame_bind_uniform_hide F (d n) adversary pk n (hsound n pk)
-          (c := (1 : ZMod q)) one_ne_zero (fun c₂ => PMF.pure (encProd encBits encBits
-            (F.encode (d n) (γ • F.generator (d n)), c₂))) bit
-  rw [hside false, hside true]
+  have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure,
+    eval_ddhRandomExperiment, bbsDDHDistinguisher, rhl_inline, eval_runCPAOnReduction]
+  rhl_swap left b after pk
+  rhl_swap right b after pk
+  peel_binds α γ pk
+  have hhide (bit : Bool) := runCPAOnGame_bind_uniform_hide F (d n) adversary pk n (hsound n pk)
+    (c := (1 : ZMod (F.order (d n)))) one_ne_zero (fun c₂ => PMF.pure (encProd encBits encBits
+      (F.encode (d n) (γ • F.generator (d n)), c₂))) bit
+  simpa only [one_mul] using (hhide false).trans (hhide true).symm
 
 private noncomputable def bbsPreKernel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -712,54 +701,57 @@ private noncomputable def bbsPreKernel (F : PrimeOrderGroupFamily) (d : ℕ → 
       (F.encode (d n) ((α * β) • F.generator (d n)),
         F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
 
-private theorem advantage_bbsPre_ddhReal_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
+private theorem advantage_bbsPre_ddhReal_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (valid : ℕ → List Bool → List Bool → List Bool → Bool) (n : ℕ)
+    (hsound : ∀ pk m₀ m₁, valid n pk m₀ m₁ = true →
+      m₀ ∈ Set.range (F.encode (d n)) ∧ m₁ ∈ Set.range (F.encode (d n)))
+    (adversary : AdversaryOf (List Bool)) (bit : Bool) :
     Game.advantage
       (ProbComp.eval
         (gameOn valid (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d) adversary bit n))
-      (F.ddhRealGame (fun k => PMF.pure (d k))
-        (bbsDDHDistinguisher F valid adversary bit) n) ≤
+      (F.toPrimeOrderGroupFamily.ddhRealGame (fun k => PMF.pure (d k))
+        (bbsDDHDistinguisher F.toPrimeOrderGroupFamily valid adversary bit) n) ≤
       (((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n) +
-        (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
+        (((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
   let q := F.order (d n)
-  let K := bbsPreKernel F d valid adversary bit n
+  let K := bbsPreKernel F.toPrimeOrderGroupFamily d valid adversary bit n
   let U := PMF.uniformOfFintype (ZMod q)
   let S := ProbComp.eval (F.sampleExp n (d n))
   let SN := ProbComp.eval (F.sampleNonzeroExp n (d n))
   have hgame : ProbComp.eval (gameOn valid (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d)
       adversary bit n) =
-      SN.bind fun a => SN.bind fun b => S.bind fun r =>
+      SN.bind fun a => SN.bind fun b => SN.bind fun r =>
         K a b ((a : ZMod q)⁻¹ * b) r := by
     rw [eval_gameOn_eq_bind_runCPAOnGame, BBS.eval_bbsPreKeyGen_fst]
     simp only [PMF.bind_bind, PMF.pure_bind]
     peel_binds a b
     obtain ⟨ha1, haq⟩ := F.mem_support_sampleNonzeroExp n (d n) a_mem
+    have hane := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) a_mem
     dsimp only [K, bbsPreKernel]
     rw [bbs_rekey_eq_val (F.prime_order (d n)) ha1 haq]
-    exact runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
-      rw [BBS.eval_bbsPreEncryptEncoded_bundle, BBS.eval_bbsEncryptEncoded d n (a : ZMod q) m]
-  have hideal : F.ddhRealGame (fun k => PMF.pure (d k))
-      (bbsDDHDistinguisher F valid adversary bit) n =
+    exact runCPAOnGame_bind_sampleNonzeroExp valid bit adversary _ n (hsound _) fun m hm => by
+      rw [BBS.eval_bbsPreEncryptEncoded_bundle, BBS.eval_bbsEncryptEncoded d n hane hm]
+  have hideal : F.toPrimeOrderGroupFamily.ddhRealGame (fun k => PMF.pure (d k))
+      (bbsDDHDistinguisher F.toPrimeOrderGroupFamily valid adversary bit) n =
       U.bind fun α => S.bind fun rkRaw => U.bind fun β => K α (α * rkRaw) rkRaw β := by
-    trans U.bind fun α => U.bind fun β => S.bind fun rkRaw => K α (α * rkRaw) rkRaw β
-    · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
-        bbsDDHDistinguisher, bbsPreMkPk, pmf_norm, eval_runCPAOnReduction, F.smul_encode, K,
-        bbsPreKernel, ZMod.val_natCast, ZMod.natCast_mod, U, S]
-      peel_binds α β rkRaw
-      rw [smul_smul, mul_comm (rkRaw : ZMod q) α]
-    · pmf_swap
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
+      bbsDDHDistinguisher, bbsPreMkPk, rhl_inline, eval_runCPAOnReduction, F.smul_encode, K,
+      bbsPreKernel, ZMod.val_natCast, ZMod.natCast_mod, U, S]
+    rhl_swap right β before rkRaw
+    peel_binds α β rkRaw
+    rw [smul_smul, mul_comm (rkRaw : ZMod q) α]
   rw [hgame, hideal]
-  game_trans [SN.bind fun a => S.bind fun rkRaw => S.bind fun r => K a (a * rkRaw) rkRaw r,
+  game_trans [SN.bind fun a => S.bind fun rkRaw => SN.bind fun r => K a (a * rkRaw) rkRaw r,
       SN.bind fun a => S.bind fun rkRaw => U.bind fun β => K a (a * rkRaw) rkRaw β] using
-    [advantage_rekey_bundle_sim_le F n (d n) fun a b rk => S.bind fun r => K a b rk r,
-      by peel_binds; exact F.advantage_bind_sampleExp_le n (d n) _,
+    [advantage_rekey_bundle_sim_le F.toPrimeOrderGroupFamily n (d n) fun a b rk =>
+        SN.bind fun r => K a b rk r,
+      by peel_binds; exact F.advantage_bind_sampleNonzeroExp_le n (d n) _,
       F.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
         S.bind fun rkRaw => U.bind fun β => K α (α * rkRaw) rkRaw β]
 
 /-- Multi-bit encryption for `BBS` under the fixed two-party `bbsPreKeyGen` public bundle
 `(pkA, pkB, rk_{A → B})`. -/
-noncomputable abbrev bbsPreWordEncrypt (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+noncomputable abbrev bbsPreWordEncrypt (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   bitwiseEncrypt (BBS.bbsPreEncryptBit F d)
 
@@ -768,8 +760,8 @@ noncomputable abbrev bbsPreWordEncrypt (F : PrimeOrderGroupFamily) (d : ℕ → 
 re-encryption/re-key oracles or adaptive corruptions), `(bbsPreKeyGen F d,
 bbsPreEncryptEncoded F d)` satisfies `INDCPAOn` for any polytime `valid` admitting only encoded
 group elements. -/
-theorem indcpaOn_bbsPreEncryptEncoded {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    (hDDH : F.DDH (fun n => PMF.pure (d n)))
+theorem indcpaOn_bbsPreEncryptEncoded {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
@@ -779,27 +771,33 @@ theorem indcpaOn_bbsPreEncryptEncoded {F : PrimeOrderGroupFamily} {d : ℕ → F
   intro adv hA
   have hinv := hDDH.negligible_inv_order
   exact indcpaOn_of_symmetric_reduction adv
-    (fun bit n => F.ddhRealGame (fun k => PMF.pure (d k)) (bbsDDHDistinguisher F valid adv bit) n)
-    (fun bit n => F.ddhRandomGame (fun k => PMF.pure (d k)) (bbsDDHDistinguisher F valid adv bit) n)
-    (by negligible) negligible_zero (fun bit n => advantage_bbsPre_ddhReal_le F d valid adv bit n)
-    (fun n => by rw [ddhRandomGame_bbsDDHDistinguisher_eq F hsound adv n, Game.advantage_self])
-    (hDDH _ (isPPT_bbsDDHDistinguisher F (bit := false) hvalid hA))
-    (hDDH _ (isPPT_bbsDDHDistinguisher F (bit := true) hvalid hA))
+    (fun bit n => F.toPrimeOrderGroupFamily.ddhRealGame (fun k => PMF.pure (d k))
+      (bbsDDHDistinguisher F.toPrimeOrderGroupFamily valid adv bit) n)
+    (fun bit n => F.toPrimeOrderGroupFamily.ddhRandomGame (fun k => PMF.pure (d k))
+      (bbsDDHDistinguisher F.toPrimeOrderGroupFamily valid adv bit) n)
+    (by negligible) negligible_zero
+    (fun bit n => advantage_bbsPre_ddhReal_le F d valid n (hsound n) adv bit)
+    (fun n => by
+      rw [ddhRandomGame_bbsDDHDistinguisher_eq F.toPrimeOrderGroupFamily hsound adv n,
+        Game.advantage_self])
+    (hDDH _ (isPPT_bbsDDHDistinguisher F.toPrimeOrderGroupFamily (bit := false) hvalid hA))
+    (hDDH _ (isPPT_bbsDDHDistinguisher F.toPrimeOrderGroupFamily (bit := true) hvalid hA))
 
 /-- **Single-challenge CPA-oracle word IND-CPA security for `BBS` with one published re-encryption
 key under `DDH`** (fixed two-party model publishing `(pkA, pkB, rk_{A → B})`, no re-encryption or
 re-key oracles). -/
-theorem wordINDCPAOracle_bbsPreWordEncrypt {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    (hDDH : F.DDH (fun n => PMF.pure (d n)))
+theorem wordINDCPAOracle_bbsPreWordEncrypt {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     WordINDCPAOracle (BBS.bbsPreKeyGen F d) (bbsPreWordEncrypt F d) :=
-  wordINDCPAOracle_of_indcpaOn_encoded hd (BBS.isPPTOn_bbsPreKeyGen hd)
-    (BBS.isPPTOn_bbsPreEncryptBit hd) fun _ hv hs => indcpaOn_bbsPreEncryptEncoded hDDH hv hs
+  wordINDCPAOracle_of_indcpaOn_encoded (F := F.toPrimeOrderGroupFamily) hd
+    (BBS.isPPTOn_bbsPreKeyGen hd) (BBS.isPPTOn_bbsPreEncryptBit hd)
+    fun _ hv hs => indcpaOn_bbsPreEncryptEncoded hDDH hv hs
 
 /-- **Encoded group-element single-key IND-CPA security for `BBS` under `DDH`**: derived directly
 from `indcpaOn_bbsPreEncryptEncoded` by projecting `undelimit pkBundle = pkA`. -/
-theorem indcpaOn_bbsEncryptEncoded {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    (hDDH : F.DDH (fun n => PMF.pure (d n)))
+theorem indcpaOn_bbsEncryptEncoded {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
@@ -812,12 +810,13 @@ theorem indcpaOn_bbsEncryptEncoded {F : PrimeOrderGroupFamily} {d : ℕ → F.De
 
 /-- **Single-challenge CPA-oracle single-key word IND-CPA security for `BBS` (`bbsWordEncrypt`)
 under `DDH`**. -/
-theorem wordINDCPAOracle_bbsWordEncrypt {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    (hDDH : F.DDH (fun n => PMF.pure (d n)))
+theorem wordINDCPAOracle_bbsWordEncrypt {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     WordINDCPAOracle (BBS.bbsKeyGen F d) (BBS.bbsWordEncrypt F d) :=
-  wordINDCPAOracle_of_indcpaOn_encoded hd (BBS.isPPTOn_bbsKeyGen hd)
-    (BBS.isPPTOn_bbsEncryptBit hd) fun _ hv hs => indcpaOn_bbsEncryptEncoded hDDH hv hs
+  wordINDCPAOracle_of_indcpaOn_encoded (F := F.toPrimeOrderGroupFamily) hd
+    (BBS.isPPTOn_bbsKeyGen hd) (BBS.isPPTOn_bbsEncryptBit hd)
+    fun _ hv hs => indcpaOn_bbsEncryptEncoded hDDH hv hs
 
 end BBS
 
@@ -830,7 +829,7 @@ group-parameter setup law `setup`: draws `d ← setup n`, generates a key pair v
 `BBS.bbsKeyGen F (fun _ => d) n`, encrypts `if b then m₁ n d else m₀ n d` via
 `BBS.bbsEncryptEncoded F (fun _ => d) n`, and runs `D n pk ct`. Fixed-message single-ciphertext
 step only (NOT full IND-CPA; no encryption, re-encryption, or re-key oracles). -/
-@[expose] noncomputable def bbsSingleMsgWordGame (F : PrimeOrderGroupFamily)
+@[expose] noncomputable def bbsSingleMsgWordGame (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (m₀ m₁ : ℕ → F.Desc → List Bool) (b : Bool)
     (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -910,7 +909,7 @@ private theorem ddhRandomGame_bbsSingleMsgDDHDistinguisher_eq (F : PrimeOrderGro
   exact ddhRandomExperiment_ddhToBbsSingleMsg_eq (F.smul_generator_surjective d) m₀Elem m₁Elem
     (typedSingleMsgDistinguisher F D n d)
 
-private theorem eval_bbsKeyGen_fst (F : PrimeOrderGroupFamily) (d : F.Desc) (n : ℕ) :
+private theorem eval_bbsKeyGen_fst (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (n : ℕ) :
     (ProbComp.eval (BBS.bbsKeyGen F (fun _ => d) n)).map Prod.fst =
       (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
         PMF.pure (encProd F.encDesc encBits
@@ -920,13 +919,14 @@ private theorem eval_bbsKeyGen_fst (F : PrimeOrderGroupFamily) (d : F.Desc) (n :
   simp only [pmf_norm, encPreTriple, encProd_apply, encBits_apply, undelimit_delimit_append,
     PMF.bind_const]
 
-private theorem eval_bbsSingleMsgWordGame (F : PrimeOrderGroupFamily)
+private theorem eval_bbsSingleMsgWordGame (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (m₀ m₁ : ℕ → F.Desc → List Bool) (b : Bool)
-    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) :
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ)
+    (hm : ∀ d ∈ (setup n).support, (if b then m₁ else m₀) n d ∈ Set.range (F.encode d)) :
     bbsSingleMsgWordGame F setup m₀ m₁ b D n =
       (setup n).bind fun d =>
         (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun r =>
+          (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
             ProbComp.eval (D n
               (encProd F.encDesc encBits
                 (d, F.encode d ((a : ZMod (F.order d)) • F.generator d)))
@@ -935,7 +935,7 @@ private theorem eval_bbsSingleMsgWordGame (F : PrimeOrderGroupFamily)
                   F.add (d, (if b then m₁ else m₀) n d,
                     F.encode d ((r : ZMod (F.order d)) • F.generator d))))) := by
   simp only [bbsSingleMsgWordGame, Game.withSetup]
-  refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   have hfst : ProbComp.eval (do
         let (pk, _) ← BBS.bbsKeyGen F (fun _ => d) n
         let ct ← BBS.bbsEncryptEncoded F (fun _ => d) n pk (if b then m₁ n d else m₀ n d)
@@ -947,8 +947,9 @@ private theorem eval_bbsSingleMsgWordGame (F : PrimeOrderGroupFamily)
     cases b <;> simp [pmf_norm]
   rw [hfst, eval_bbsKeyGen_fst]
   simp only [PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-  rw [BBS.eval_bbsEncryptEncoded (fun _ => d) n (a : ZMod (F.order d))]
+  refine PMF.bind_congr_on_support _ _ _ fun a ha => ?_
+  rw [BBS.eval_bbsEncryptEncoded (fun _ => d) n
+    (F.natCast_ne_zero_of_mem_sampleNonzeroExp n d ha) (hm d hd)]
   simp only [PMF.bind_bind, PMF.pure_bind]
 
 private theorem advantage_bind_units_expected_inv_order (F : PrimeOrderGroupFamily)
@@ -968,26 +969,32 @@ private theorem advantage_bind_units_expected_inv_order (F : PrimeOrderGroupFami
   rw [Game.advantage_comm]
   simpa only [hsub, Nat.cast_one, one_div] using Game.advantage_bind_units_le (F.order d) (K d)
 
-private theorem advantage_bbsSingleMsgWordGame_ddhRealGame_le (F : PrimeOrderGroupFamily)
+private theorem advantage_bbsSingleMsgWordGame_ddhRealGame_le (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (m₀ m₁ : ℕ → F.Desc → List Bool) (b : Bool)
-    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) :
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ)
+    (hm : ∀ d ∈ (setup n).support, (if b then m₁ else m₀) n d ∈ Set.range (F.encode d)) :
     Game.advantage (bbsSingleMsgWordGame F setup m₀ m₁ b D n)
-        (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F (if b then m₁ else m₀) D) n) ≤
-      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
+        (F.toPrimeOrderGroupFamily.ddhRealGame setup
+          (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily (if b then m₁ else m₀) D) n) ≤
+      2 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
   let msg := if b then m₁ else m₀
   let K (d : F.Desc) (α β : ZMod (F.order d)) : Game :=
     ProbComp.eval (D n (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
       (encProd encBits encBits
         (F.encode d ((α * β) • F.generator d),
           F.add (d, msg n d, F.encode d (β • F.generator d)))))
-  have hreal : F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F msg D) n =
+  have hreal : F.toPrimeOrderGroupFamily.ddhRealGame setup
+      (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily msg D) n =
       (setup n).bind fun d =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β := by
     simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       bbsSingleMsgDDHDistinguisher, K]
-  rw [eval_bbsSingleMsgWordGame, hreal]
+  rw [eval_bbsSingleMsgWordGame F setup m₀ m₁ b D n hm, hreal]
   game_trans [
+      (setup n).bind fun d =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun v => K d a v,
       (setup n).bind fun d =>
         (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d a β,
@@ -996,58 +1003,76 @@ private theorem advantage_bbsSingleMsgWordGame_ddhRealGame_le (F : PrimeOrderGro
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d u β] using
     [by
         peel_binds d a
-        exact F.advantage_bind_sampleExp_le n d (K d a),
+        exact F.advantage_bind_sampleNonzeroExp_units_le n d (K d a),
+      by
+        refine F.toPrimeOrderGroupFamily.advantage_bind_le_expected_inv_order (setup n) _ _
+          fun d => ?_
+        peel_binds a
+        exact F.advantage_bind_uniform_units_le d (K d a),
       by
         peel_binds d
         exact F.advantage_bind_sampleNonzeroExp_units_le n d
           (fun α => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β),
-      advantage_bind_units_expected_inv_order F (setup n)
+      advantage_bind_units_expected_inv_order F.toPrimeOrderGroupFamily (setup n)
         (fun d α => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β)]
 
 /-- Concrete word-level `DDH` bound for `bbsSingleMsgWordGame` over an arbitrary group-parameter
 setup law `setup`: whenever `m₀ n d` and `m₁ n d` are encoded group elements on `(setup n).support`,
 the distinguishing advantage is bounded by the `DDH` advantages of `bbsSingleMsgDDHDistinguisher`
-for `m₀` and `m₁` plus twice the expected inverse group order and `4 / 2 ^ n` from approximate
-exponent sampling. -/
-theorem advantage_bbsSingleMsgWordGame_le_ddh (F : PrimeOrderGroupFamily)
+for `m₀` and `m₁` plus four times the expected inverse group order and `4 / 2 ^ n` from approximate
+nonzero exponent sampling. -/
+theorem advantage_bbsSingleMsgWordGame_le_ddh (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) {m₀ m₁ : ℕ → F.Desc → List Bool}
     (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ)
     (h₀ : ∀ d ∈ (setup n).support, m₀ n d ∈ Set.range (F.encode d))
     (h₁ : ∀ d ∈ (setup n).support, m₁ n d ∈ Set.range (F.encode d)) :
     Game.advantage (bbsSingleMsgWordGame F setup m₀ m₁ false D n)
         (bbsSingleMsgWordGame F setup m₀ m₁ true D n) ≤
-      Game.advantage (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n)
-          (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n) +
-        Game.advantage (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n)
-          (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n) +
-        (2 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 4 / 2 ^ n) := by
+      Game.advantage
+          (F.toPrimeOrderGroupFamily.ddhRealGame setup
+            (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₀ D) n)
+          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+            (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₀ D) n) +
+        Game.advantage
+          (F.toPrimeOrderGroupFamily.ddhRealGame setup
+            (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₁ D) n)
+          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+            (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₁ D) n) +
+        (4 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 4 / 2 ^ n) := by
   have h := advantage_indcpaOn_of_symmetric_hop
     (bbsSingleMsgWordGame F setup m₀ m₁ false D n)
     (bbsSingleMsgWordGame F setup m₀ m₁ true D n)
-    (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n)
-    (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n)
-    (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n)
-    (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n)
-    (advantage_bbsSingleMsgWordGame_ddhRealGame_le F setup m₀ m₁ false D n)
-    (advantage_bbsSingleMsgWordGame_ddhRealGame_le F setup m₀ m₁ true D n)
-    (by rw [ddhRandomGame_bbsSingleMsgDDHDistinguisher_eq F setup D n h₀ h₁, Game.advantage_self])
+    (F.toPrimeOrderGroupFamily.ddhRealGame setup
+      (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₀ D) n)
+    (F.toPrimeOrderGroupFamily.ddhRealGame setup
+      (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₁ D) n)
+    (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+      (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₀ D) n)
+    (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+      (bbsSingleMsgDDHDistinguisher F.toPrimeOrderGroupFamily m₁ D) n)
+    (advantage_bbsSingleMsgWordGame_ddhRealGame_le F setup m₀ m₁ false D n h₀)
+    (advantage_bbsSingleMsgWordGame_ddhRealGame_le F setup m₀ m₁ true D n h₁)
+    (by
+      rw [ddhRandomGame_bbsSingleMsgDDHDistinguisher_eq F.toPrimeOrderGroupFamily setup D n h₀ h₁,
+        Game.advantage_self])
   refine h.trans_eq ?_
   ring
 
 /-- **Asymptotic fixed-message single-ciphertext hiding step for `BBS` under `DDH`** (step toward
-Blaze–Bleumer–Strauss, EUROCRYPT 1998, and Ateniese–Fu–Green–Hohenberger, NDSS 2005 / TISSEC 2006;
-tracked under `#5293`): for any prime-order group family `F` and group-parameter setup law `setup`
-satisfying `F.DDH setup`, any polynomial-time encoded message schedules `m₀, m₁` landing in
-`Set.range (F.encode d)` on `(setup n).support`, and any uniform strict-PPT distinguisher `D` on
-`(n, pk, ct)`, the distinguishing advantage in `bbsSingleMsgWordGame` is negligible.
+Blaze-Bleumer-Strauss, EUROCRYPT 1998, and Ateniese-Fu-Green-Hohenberger, NDSS 2005 / TISSEC 2006;
+tracked under `#5293`): for any decodable prime-order group family `F` and group-parameter setup law
+`setup` satisfying `F.toPrimeOrderGroupFamily.DDH setup`, any polynomial-time encoded message
+schedules `m₀, m₁` landing in `Set.range (F.encode d)` on `(setup n).support`, and any uniform
+strict-PPT distinguisher `D` on `(n, pk, ct)`, the distinguishing advantage in
+`bbsSingleMsgWordGame` is negligible.
 
 This is a fixed-message single-ciphertext step (messages are fixed before seeing `pk`, with no
 encryption, re-encryption, or re-key oracles, so **not** full IND-CPA or adaptive PRE security;
 see `indcpaOn_bbsPreEncryptEncoded` and `indcpaOn_bbsEncryptEncoded` for deterministic-schedule
 chosen-message `INDCPAOn`). It provides the asymptotic word-level counterpart to
 `advantage_bbsSingleMsgExperiment_le_ddh` in `Concrete.lean` over arbitrary setup laws `setup`. -/
-theorem negligible_bbsSingleMsgWordGame_of_ddh {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.DDH setup)
+theorem negligible_bbsSingleMsgWordGame_of_ddh {F : DecodablePrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     {m₀ m₁ : ℕ → F.Desc → List Bool}
     (hm₀ : ComputableInPolyTime (fun ⟨n, d⟩ => m₀ n d) (encProd encUnary F.encDesc) encBits)
     (hm₁ : ComputableInPolyTime (fun ⟨n, d⟩ => m₁ n d) (encProd encUnary F.encDesc) encBits)
@@ -1059,8 +1084,8 @@ theorem negligible_bbsSingleMsgWordGame_of_ddh {F : PrimeOrderGroupFamily} {setu
       Game.advantage (bbsSingleMsgWordGame F setup m₀ m₁ false D n)
         (bbsSingleMsgWordGame F setup m₀ m₁ true D n) := by
   have hinv := hDDH.negligible_expected_inv_order
-  have hd0 := hDDH _ (isPPT_bbsSingleMsgDDHDistinguisher hm₀ hD)
-  have hd1 := hDDH _ (isPPT_bbsSingleMsgDDHDistinguisher hm₁ hD)
+  have hd0 := hDDH _ (isPPT_bbsSingleMsgDDHDistinguisher (F := F.toPrimeOrderGroupFamily) hm₀ hD)
+  have hd1 := hDDH _ (isPPT_bbsSingleMsgDDHDistinguisher (F := F.toPrimeOrderGroupFamily) hm₁ hD)
   negligible using fun n => advantage_bbsSingleMsgWordGame_le_ddh F setup D n (h₀ n) (h₁ n)
 
 /-- `ddhToBbsSingleMsg` is uniformly strict PPT as a `PrimeOrderGroupFamily.DDHDistinguisher`
@@ -1199,16 +1224,16 @@ end BBSSingleMsg
 
 section AFGHLevel1
 
-private theorem advantage_bind_sampleExp_uniform_mul_le (F : PrimeOrderGroupFamily)
+private theorem advantage_bind_sampleNonzeroExp_uniform_mul_le (F : PrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (k : ZMod (F.order d) → Game) :
     Game.advantage
-      ((ProbComp.eval (F.sampleExp n d)).bind fun r => k (r : ZMod (F.order d)))
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => k (r : ZMod (F.order d)))
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ => k (β * γ)) ≤
-      1 / 2 ^ n + (F.order d : ℝ≥0)⁻¹ := by
+      ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n) + (F.order d : ℝ≥0)⁻¹ := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind k] using
-    [F.advantage_bind_sampleExp_le n d k,
+    [F.advantage_bind_sampleNonzeroExp_le n d k,
       by simpa only [ZMod.card, one_div] using
         Game.advantage_bind_uniformOfFintype_of_ne_le (0 : ZMod (F.order d))
           (fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ => k (β * γ))
@@ -1256,9 +1281,8 @@ private theorem advantage_dbdhRandomGame_afghL1_le (P : PairingGroupFamily)
       (P.dbdhRandomGame (fun k => PMF.pure (d k))
         (afghL1DBDHDistinguisher P valid adversary true) n) ≤
       (P.G₀.order (d n) : ℝ≥0)⁻¹ := by
-  let q := P.G₀.order (d n)
-  let U := PMF.uniformOfFintype (ZMod q)
-  let outer : PMF (ZMod q × List Bool) :=
+  let U := PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))
+  let outer : PMF (ZMod (P.G₀.order (d n)) × List Bool) :=
     U.bind fun α => U.bind fun δ =>
       (ProbComp.eval (afghL1PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
         PMF.pure (δ, pk)
@@ -1269,23 +1293,27 @@ private theorem advantage_dbdhRandomGame_afghL1_le (P : PairingGroupFamily)
           (P.GT.encode (d n) (x.1 • P.GT.generator (d n)),
             P.GT.toFamily.add (d n, m, P.GT.encode (d n) ((β * γ) • P.GT.generator (d n))))) := by
     simp only [PairingGroupFamily.dbdhRandomGame, Game.withSetup_pure, eval_dbdhRandomExperiment,
-      afghL1DBDHDistinguisher, outer, pmf_norm, eval_runCPAOnReduction,
+      afghL1DBDHDistinguisher, outer, rhl_inline, eval_runCPAOnReduction,
       P.pairEncoded_smul_generator_smul_generator, U]
-    pmf_swap
+    rhl_swap left b to_front
+    rhl_swap left c after pk
   rw [hside false, hside true]
   exact advantage_uniform_hide_ne_zero_le P.GT.toFamily (d n) outer Prod.snd
     (fun _ x c₂ => PMF.pure (encProd encBits encBits
       (P.GT.encode (d n) (x.1 • P.GT.generator (d n)), c₂))) adversary n (hsound n)
 
-private theorem eval_afghL1Pre_gameOn_eq (P : PairingGroupFamily) (hsym : P.G₁ = P.G₀.self)
-    (d : ℕ → P.G₀.Desc) (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
+private theorem eval_afghL1Pre_gameOn_eq (P : AFGH.TargetDecodablePairing) (hsym : P.G₁ = P.G₀.self)
+    (d : ℕ → P.G₀.Desc) (valid : ℕ → List Bool → List Bool → List Bool → Bool) (n : ℕ)
+    (hsound : ∀ pk m₀ m₁, valid n pk m₀ m₁ = true →
+      m₀ ∈ Set.range (P.GT.encode (d n)) ∧ m₁ ∈ Set.range (P.GT.encode (d n)))
+    (adversary : AdversaryOf (List Bool)) (bit : Bool) :
     ProbComp.eval (gameOn valid (AFGH.afghLevel1PreKeyGen P d)
       (AFGH.afghLevel1PreEncryptEncoded P d) adversary bit n) =
     (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
-      (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
+      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun r =>
         (ProbComp.eval
-            (afghL1PreMkPk P n (d n) ((b : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)))).bind
+            (afghL1PreMkPk P.toPairingGroupFamily n (d n)
+              ((b : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)))).bind
           fun pk =>
             runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits encBits
               (P.GT.encode (d n)
@@ -1295,34 +1323,42 @@ private theorem eval_afghL1Pre_gameOn_eq (P : PairingGroupFamily) (hsym : P.G₁
                   P.GT.encode (d n) ((r : ZMod (P.G₀.order (d n))) • P.GT.generator (d n))))) := by
   rw [eval_gameOn_eq_bind_runCPAOnGame, AFGH.eval_afghLevel1PreKeyGen_fst]
   simp only [afghL1PreMkPk, pmf_norm, P.G₀.smul_encode, smul_smul]
-  refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun b hb => ?_
+  have hbne := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hb
   rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
   obtain ⟨hc1, hcq⟩ := P.G₀.mem_support_sampleNonzeroExp n (d n) hc
   rw [BinaryGcd.natCast_modInv_eq_inv_of_prime (P.G₀.prime_order (d n)) hc1 hcq]
-  exact runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
-    rw [AFGH.eval_afghLevel1PreEncryptEncoded_bundle,
-      AFGH.eval_afghEncrypt₁Encoded hsym d n (b : ZMod (P.G₀.order (d n))) m]
+  exact runCPAOnGame_bind_sampleNonzeroExp (F := P.GT.toFamily) valid bit adversary _ n
+    (hsound _) fun m hm => by
+      rw [AFGH.eval_afghLevel1PreEncryptEncoded_bundle,
+        AFGH.eval_afghEncrypt₁Encoded hsym d n hbne hm]
+      simp only [PrimeOrderGroupFamily.sampleNonzeroExp]
 
-private theorem advantage_afghL1Pre_dbdhReal_le (P : PairingGroupFamily) (hsym : P.G₁ = P.G₀.self)
-    (d : ℕ → P.G₀.Desc) (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
+private theorem advantage_afghL1Pre_dbdhReal_le (P : AFGH.TargetDecodablePairing)
+    (hsym : P.G₁ = P.G₀.self) (d : ℕ → P.G₀.Desc)
+    (valid : ℕ → List Bool → List Bool → List Bool → Bool) (n : ℕ)
+    (hsound : ∀ pk m₀ m₁, valid n pk m₀ m₁ = true →
+      m₀ ∈ Set.range (P.GT.encode (d n)) ∧ m₁ ∈ Set.range (P.GT.encode (d n)))
+    (adversary : AdversaryOf (List Bool)) (bit : Bool) :
     Game.advantage
       (ProbComp.eval (gameOn valid (AFGH.afghLevel1PreKeyGen P d)
         (AFGH.afghLevel1PreEncryptEncoded P d) adversary bit n))
-      (P.dbdhRealGame (fun k => PMF.pure (d k))
-        (afghL1DBDHDistinguisher P valid adversary bit) n) ≤
-      (1 / 2 ^ n + (P.G₀.order (d n) : ℝ≥0)⁻¹) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
-  rw [eval_afghL1Pre_gameOn_eq P hsym d valid adversary bit n]
+      (P.toPairingGroupFamily.dbdhRealGame (fun k => PMF.pure (d k))
+        (afghL1DBDHDistinguisher P.toPairingGroupFamily valid adversary bit) n) ≤
+      (((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + (P.G₀.order (d n) : ℝ≥0)⁻¹) +
+        ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
+  rw [eval_afghL1Pre_gameOn_eq P hsym d valid n hsound adversary bit]
   let q := P.G₀.order (d n)
   let U := PMF.uniformOfFintype (ZMod q)
   let K (α r : ZMod q) : Game :=
-    (ProbComp.eval (afghL1PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
-      runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits encBits
-        (P.GT.encode (d n) ((α * r) • P.GT.generator (d n)),
-          P.GT.toFamily.add (d n, m, P.GT.encode (d n) (r • P.GT.generator (d n)))))
-  have hideal : P.dbdhRealGame (fun k => PMF.pure (d k))
-      (afghL1DBDHDistinguisher P valid adversary bit) n =
+    (ProbComp.eval (afghL1PreMkPk P.toPairingGroupFamily n (d n) (α • P.G₀.generator (d n)))).bind
+      fun pk =>
+        runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits encBits
+          (P.GT.encode (d n) ((α * r) • P.GT.generator (d n)),
+            P.GT.toFamily.add (d n, m, P.GT.encode (d n) (r • P.GT.generator (d n)))))
+  have hideal : P.toPairingGroupFamily.dbdhRealGame (fun k => PMF.pure (d k))
+      (afghL1DBDHDistinguisher P.toPairingGroupFamily valid adversary bit) n =
       U.bind fun α => U.bind fun β => U.bind fun γ => K α (β * γ) := by
     simp only [PairingGroupFamily.dbdhRealGame, Game.withSetup_pure, eval_dbdhRealExperiment,
       afghL1DBDHDistinguisher, pmf_norm, eval_runCPAOnReduction,
@@ -1330,22 +1366,22 @@ private theorem advantage_afghL1Pre_dbdhReal_le (P : PairingGroupFamily) (hsym :
   rw [hideal]
   game_trans [(ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
       U.bind fun β => U.bind fun γ => K b (β * γ)] using
-    [by peel_binds b; exact advantage_bind_sampleExp_uniform_mul_le P.G₀ n (d n) (K b),
+    [by peel_binds b; exact advantage_bind_sampleNonzeroExp_uniform_mul_le P.G₀ n (d n) (K b),
       P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
         U.bind fun β => U.bind fun γ => K α (β * γ)]
 
 /-- Multi-bit level-1 encryption for `AFGH` under `afghLevel1PreKeyGen`'s fixed-party public
 bundle `(pkB, skC, pkC, rk_{C → B})`. -/
-noncomputable abbrev afghLevel1PreWordEncrypt (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) :
-    ℕ → List Bool → List Bool → ProbComp (List Bool) :=
+noncomputable abbrev afghLevel1PreWordEncrypt (P : AFGH.TargetDecodablePairing)
+    (d : ℕ → P.G₀.Desc) : ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   bitwiseEncrypt (AFGH.afghLevel1PreEncryptBit P d)
 
 /-- **Encoded target-group IND-CPA security for `AFGH` level 1 with one published re-key from a
 fixed corrupted delegator under `DecisionBDH`** (symmetric pairings `P.G₁ = P.G₀.self`): holds
 when `(pkB, skC, pkC, rk_{C → B})` is published (single-challenge IND-CPA in the fixed-party
 model, with no re-encryption/re-key oracles or adaptive corruptions). -/
-theorem indcpaOn_afghLevel1PreEncryptEncoded {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
-    (hDBDH : P.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
+theorem indcpaOn_afghLevel1PreEncryptEncoded {P : AFGH.TargetDecodablePairing} {d : ℕ → P.G₀.Desc}
+    (hDBDH : P.toPairingGroupFamily.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
@@ -1356,21 +1392,22 @@ theorem indcpaOn_afghLevel1PreEncryptEncoded {P : PairingGroupFamily} {d : ℕ �
   intro adv hA
   have hinv := hDBDH.negligible_inv_order
   exact indcpaOn_of_symmetric_reduction adv
-    (fun bit n => P.dbdhRealGame (fun k => PMF.pure (d k))
-      (afghL1DBDHDistinguisher P valid adv bit) n)
-    (fun bit n => P.dbdhRandomGame (fun k => PMF.pure (d k))
-      (afghL1DBDHDistinguisher P valid adv bit) n)
-    (by negligible) hinv (fun bit n => advantage_afghL1Pre_dbdhReal_le P hsym d valid adv bit n)
-    (fun n => advantage_dbdhRandomGame_afghL1_le P hsound adv n)
-    (hDBDH _ (isPPT_afghL1DBDHDistinguisher P (bit := false) hvalid hA))
-    (hDBDH _ (isPPT_afghL1DBDHDistinguisher P (bit := true) hvalid hA))
+    (fun bit n => P.toPairingGroupFamily.dbdhRealGame (fun k => PMF.pure (d k))
+      (afghL1DBDHDistinguisher P.toPairingGroupFamily valid adv bit) n)
+    (fun bit n => P.toPairingGroupFamily.dbdhRandomGame (fun k => PMF.pure (d k))
+      (afghL1DBDHDistinguisher P.toPairingGroupFamily valid adv bit) n)
+    (by negligible) hinv
+    (fun bit n => advantage_afghL1Pre_dbdhReal_le P hsym d valid n (hsound n) adv bit)
+    (fun n => advantage_dbdhRandomGame_afghL1_le P.toPairingGroupFamily hsound adv n)
+    (hDBDH _ (isPPT_afghL1DBDHDistinguisher P.toPairingGroupFamily (bit := false) hvalid hA))
+    (hDBDH _ (isPPT_afghL1DBDHDistinguisher P.toPairingGroupFamily (bit := true) hvalid hA))
 
 /-- **Single-challenge CPA-oracle word IND-CPA security for `AFGH` level 1 with one published re-key
 from a fixed corrupted delegator under `DecisionBDH`** (symmetric pairings, publishing
 `(pkB, skC, pkC, rk_{C → B})`, no re-encryption or re-key oracles). -/
-theorem wordINDCPAOracle_afghLevel1PreWordEncrypt {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
-    (hDBDH : P.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
-    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
+theorem wordINDCPAOracle_afghLevel1PreWordEncrypt {P : AFGH.TargetDecodablePairing}
+    {d : ℕ → P.G₀.Desc} (hDBDH : P.toPairingGroupFamily.DecisionBDH (fun n => PMF.pure (d n)))
+    (hsym : P.G₁ = P.G₀.self) (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     WordINDCPAOracle (AFGH.afghLevel1PreKeyGen P d) (afghLevel1PreWordEncrypt P d) :=
   wordINDCPAOracle_of_indcpaOn_encoded (F := P.GT.toFamily) hd
     (AFGH.isPPTOn_afghLevel1PreKeyGen hd) (AFGH.isPPTOn_afghLevel1PreEncryptBit hd)
@@ -1379,8 +1416,8 @@ theorem wordINDCPAOracle_afghLevel1PreWordEncrypt {P : PairingGroupFamily} {d : 
 /-- **Encoded target-group single-key IND-CPA security for `AFGH` level 1 under `DecisionBDH`**
 (symmetric pairings `P.G₁ = P.G₀.self`): derived directly from
 `indcpaOn_afghLevel1PreEncryptEncoded` by projecting `undelimit pkBundle = pkB`. -/
-theorem indcpaOn_afghEncrypt₁Encoded {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
-    (hDBDH : P.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
+theorem indcpaOn_afghEncrypt₁Encoded {P : AFGH.TargetDecodablePairing} {d : ℕ → P.G₀.Desc}
+    (hDBDH : P.toPairingGroupFamily.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
@@ -1393,12 +1430,12 @@ theorem indcpaOn_afghEncrypt₁Encoded {P : PairingGroupFamily} {d : ℕ → P.G
 
 /-- **Single-challenge CPA-oracle single-key word IND-CPA security for `AFGH` level 1
 (`afghWordEncrypt₁`) under `DecisionBDH`** (symmetric pairings `P.G₁ = P.G₀.self`). -/
-theorem wordINDCPAOracle_afghWordEncrypt₁ {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
-    (hDBDH : P.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
+theorem wordINDCPAOracle_afghWordEncrypt₁ {P : AFGH.TargetDecodablePairing} {d : ℕ → P.G₀.Desc}
+    (hDBDH : P.toPairingGroupFamily.DecisionBDH (fun n => PMF.pure (d n))) (hsym : P.G₁ = P.G₀.self)
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     WordINDCPAOracle (AFGH.afghKeyGen P d) (AFGH.afghWordEncrypt₁ P d) :=
   wordINDCPAOracle_of_indcpaOn_encoded (F := P.GT.toFamily) hd
-    (BBS.isPPTOn_bbsKeyGen (F := P.G₀) hd) (AFGH.isPPTOn_afghEncryptBit₁ hd)
+    (BBS.isPPTOn_bbsKeyGen (F := P.toDecodableG₀) hd) (AFGH.isPPTOn_afghEncryptBit₁ hd)
     fun _ hv hs => indcpaOn_afghEncrypt₁Encoded hDBDH hsym hv hs
 
 end AFGHLevel1
@@ -1459,20 +1496,15 @@ private theorem advantage_invDbdhRandomGame_afghL2_le (P : PairingGroupFamily)
     outer.bind fun pk => U.bind fun δ => runCPAOnGame valid bit adversary pk n (ct r δ)
   have hbit (bit : Bool) : Game.advantage (invDbdhRandomGame P (fun k => PMF.pure (d k))
       (afghL2InvDBDHDistinguisher P valid adversary bit) n) (U.bind (V bit)) ≤ 1 / 2 ^ n := by
-    have hrand : invDbdhRandomGame P (fun k => PMF.pure (d k))
-        (afghL2InvDBDHDistinguisher P valid adversary bit) n =
-        (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r => V bit r := by
-      simp only [invDbdhRandomGame, PMF.pure_bind, invDbdhRandomExperiment,
-        afghL2InvDBDHDistinguisher, pmf_norm, eval_runCPAOnReduction, P.G₀.smul_encode,
-        P.GT.smul_encode, PrimeOrderGroupFamily.Companion.toFamily, smul_smul, V, outer, ct, U]
-      trans U.bind fun α => U.bind fun δ =>
-          (ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
-            (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
-              runCPAOnGame valid bit adversary pk n (ct r δ)
-      · peel_binds α δ pk
-        exact runCPAOnGame_bind_right valid bit adversary pk n _ _
-      · pmf_swap
-    exact hrand ▸ P.G₀.advantage_bind_sampleExp_le n (d n) (V bit)
+    refine le_of_eq_of_le (congrArg (Game.advantage · _) ?_)
+      (P.G₀.advantage_bind_sampleExp_le n (d n) (V bit))
+    simp only [invDbdhRandomGame, invDbdhRandomExperiment, afghL2InvDBDHDistinguisher, rhl_inline,
+      eval_runCPAOnReduction, P.G₀.smul_encode, P.GT.smul_encode,
+      PrimeOrderGroupFamily.Companion.toFamily, smul_smul, V, outer, ct, U]
+    rhl_swap right δ before pk
+    rhl_swap right s after pk
+    peel_binds α δ pk
+    exact runCPAOnGame_bind_right valid bit adversary pk n _ _
   have hunif : Game.advantage (U.bind (V false)) (U.bind (V true)) ≤ (q : ℝ≥0)⁻¹ :=
     advantage_uniform_hide_ne_zero_le P.GT.toFamily (d n) outer id (fun (r : ZMod q) _ c₂ =>
       PMF.pure (encProd encBits encBits (P.G₀.encode (d n) (r • P.G₀.generator (d n)), c₂)))
@@ -1502,12 +1534,13 @@ private theorem advantage_afghL2_mkPk_invDbdhReal_le (P : PairingGroupFamily) (d
     (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
     Game.advantage
       ((ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
+        (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun r =>
           afghL2EncGame P d valid adversary bit n
             (a : ZMod (P.G₀.order (d n))) (r : ZMod (P.G₀.order (d n))))
       (invDbdhRealGame P (fun k => PMF.pure (d k))
         (afghL2InvDBDHDistinguisher P valid adversary bit) n) ≤
-      (1 / 2 ^ n + 1 / 2 ^ n) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
+      (((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n) +
+        ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
   let q := P.G₀.order (d n)
   let U := PMF.uniformOfFintype (ZMod q)
   let S := ProbComp.eval (P.G₀.sampleExp n (d n))
@@ -1535,7 +1568,7 @@ private theorem advantage_afghL2_mkPk_invDbdhReal_le (P : PairingGroupFamily) (d
         simp only [I, afghL2EncGame, afghL2InvGame, e, Equiv.mulLeft₀_apply]
         rw [mul_comm (a : ZMod q) r, ← mul_smul, smul_smul, mul_assoc, mul_inv_cancel₀ hane,
           mul_one]
-      exact hbij ▸ P.G₀.advantage_bind_sampleExp_le n (d n) _,
+      exact hbij ▸ P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) _,
     by peel_binds a; rw [Game.advantage_comm]; exact P.G₀.advantage_bind_sampleExp_le n (d n) _,
     P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α => S.bind fun r' => I α r']
 
@@ -1543,7 +1576,7 @@ private noncomputable def afghL2PreKernel (P : PairingGroupFamily) (d : ℕ → 
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
     (a b rk : ZMod (P.G₀.order (d n))) : Game :=
-  (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
+  (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun r =>
     let pkAWord := encProd P.G₀.encDesc encBits
       (d n, P.G₀.encode (d n) (a • P.G₀.generator (d n)))
     let pkBWord := encProd P.G₀.encDesc encBits
@@ -1554,19 +1587,21 @@ private noncomputable def afghL2PreKernel (P : PairingGroupFamily) (d : ℕ → 
         P.GT.toFamily.add (d n, m,
           P.GT.encode (d n) ((r : ZMod (P.G₀.order (d n))) • P.GT.generator (d n)))))
 
-private theorem advantage_afghL2Pre_to_mkPk_le (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
+private theorem advantage_afghL2Pre_to_mkPk_le (P : AFGH.TargetDecodablePairing)
+    (d : ℕ → P.G₀.Desc) (valid : ℕ → List Bool → List Bool → List Bool → Bool) (n : ℕ)
+    (hsound : ∀ pk m₀ m₁, valid n pk m₀ m₁ = true →
+      m₀ ∈ Set.range (P.GT.encode (d n)) ∧ m₁ ∈ Set.range (P.GT.encode (d n)))
+    (adversary : AdversaryOf (List Bool)) (bit : Bool) :
     Game.advantage
       (ProbComp.eval (gameOn valid (AFGH.afghLevel2PreKeyGen P d)
         (AFGH.afghLevel2PreEncryptEncoded P d) adversary bit n))
       ((ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
-          afghL2EncGame P d valid adversary bit n
+        (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun r =>
+          afghL2EncGame P.toPairingGroupFamily d valid adversary bit n
             (a : ZMod (P.G₀.order (d n))) (r : ZMod (P.G₀.order (d n)))) ≤
       ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n := by
   let q := P.G₀.order (d n)
-  let K := afghL2PreKernel P d valid adversary bit n
+  let K := afghL2PreKernel P.toPairingGroupFamily d valid adversary bit n
   let S := ProbComp.eval (P.G₀.sampleExp n (d n))
   let SN := ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))
   have hgame : ProbComp.eval (gameOn valid (AFGH.afghLevel2PreKeyGen P d)
@@ -1575,29 +1610,34 @@ private theorem advantage_afghL2Pre_to_mkPk_le (P : PairingGroupFamily) (d : ℕ
     rw [eval_gameOn_eq_bind_runCPAOnGame, AFGH.eval_afghLevel2PreKeyGen_fst]
     simp only [PMF.bind_bind, PMF.pure_bind]
     peel_binds a b
-    exact runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
-      rw [AFGH.eval_afghLevel2PreEncryptEncoded_bundle,
-        AFGH.eval_afghEncrypt₂Encoded d n ((a : ZMod q) • P.G₀.generator (d n)) m]
-  have hend : (SN.bind fun a => S.bind fun r => afghL2EncGame P d valid adversary bit n a r) =
+    have hane := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) a_mem
+    have hu : ((a : ZMod q) • P.G₀.generator (d n)) ≠ 0 := by
+      have : Fact q.Prime := ⟨P.G₀.prime_order (d n)⟩
+      exact smul_ne_zero hane (P.G₀.generator_ne_zero (d n))
+    exact runCPAOnGame_bind_sampleNonzeroExp (F := P.GT.toFamily) valid bit adversary _ n
+      (hsound _) fun m hm => by
+        rw [AFGH.eval_afghLevel2PreEncryptEncoded_bundle,
+          AFGH.eval_afghEncrypt₂Encoded d n hu hm]
+        simp only [PrimeOrderGroupFamily.sampleNonzeroExp]
+  have hend : (SN.bind fun a => SN.bind fun r =>
+        afghL2EncGame P.toPairingGroupFamily d valid adversary bit n a r) =
       SN.bind fun a => S.bind fun rkRaw => K a (a * rkRaw) rkRaw := by
-    simp only [afghL2EncGame, afghL2PreMkPk, pmf_norm, P.G₀.smul_encode, ZMod.natCast_mod, K,
-      afghL2PreKernel, SN, S]
-    peel_binds a
-    simp_rw [show ∀ rkRaw : ℕ, ((a : ZMod q) * rkRaw) • P.G₀.generator (d n) =
-        (rkRaw : ZMod q) • ((a : ZMod q) • P.G₀.generator (d n)) from
-        fun _ => by rw [mul_comm, mul_smul]]
-    pmf_swap
+    simp only [afghL2EncGame, afghL2PreMkPk, rhl_inline, P.G₀.smul_encode, ZMod.natCast_mod, K,
+      afghL2PreKernel, SN, S, smul_smul]
+    rhl_swap left rkRaw before r
+    peel_binds a rkRaw r
+    rw [mul_comm (rkRaw : ZMod q) a]
   exact hgame.symm ▸ hend.symm ▸ advantage_rekey_bundle_sim_le P.G₀ n (d n) K
 
 /-- Multi-bit level-2 encryption for `AFGH` under `afghLevel2PreKeyGen`'s fixed two-party public
 bundle `(pkA, pkB, rk_{A → B})`. -/
-noncomputable abbrev afghLevel2PreWordEncrypt (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) :
-    ℕ → List Bool → List Bool → ProbComp (List Bool) :=
+noncomputable abbrev afghLevel2PreWordEncrypt (P : AFGH.TargetDecodablePairing)
+    (d : ℕ → P.G₀.Desc) : ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   bitwiseEncrypt (AFGH.afghLevel2PreEncryptBit P d)
 
 /-- Conditional step toward #5293: `InvDBDH` hardness implies encoded target-group IND-CPA security
 for `AFGH` level 2 with one published re-encryption key in the stated fixed two-party model
-publishing `(pkA, pkB, rk_{A → B})` for any `PairingGroupFamily` `P` (without pairing symmetry,
+publishing `(pkA, pkB, rk_{A → B})` for any `TargetDecodablePairing` `P` (without pairing symmetry,
 re-encryption or re-key oracles, or adaptive corruptions). Note, however, that `AFGH` decryption
 and re-encryption correctness in `Scheme.lean` only hold for symmetric pairings
 (`P.G₁ = P.G₀.self`). Under `pkA = α • g₀`, a level-2 ciphertext `(r • (α • g₀), m + r • gT)`
@@ -1606,8 +1646,8 @@ IND-CPA adversary into an `InvDBDH` distinguisher (one-way up to the `1 / order`
 exponent-sampling gaps; no converse is proved, since `ρ` is hidden inside the ciphertext whereas
 `InvDBDH` fixes `ρ = 1`); this reduction additionally absorbs the re-key bijection
 `(b • g₀, (a⁻¹ * b) • g₀) ↦ (t • pkA, t • g₀)`. -/
-theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
-    {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P (fun n => PMF.pure (d n)))
+theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : AFGH.TargetDecodablePairing}
+    {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P.toPairingGroupFamily (fun n => PMF.pure (d n)))
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
@@ -1618,25 +1658,25 @@ theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
   intro adv hA
   have hinv := hInv.negligible_inv_order
   exact indcpaOn_of_symmetric_reduction adv
-    (fun bit n => invDbdhRealGame P (fun k => PMF.pure (d k))
-      (afghL2InvDBDHDistinguisher P valid adv bit) n)
-    (fun bit n => invDbdhRandomGame P (fun k => PMF.pure (d k))
-      (afghL2InvDBDHDistinguisher P valid adv bit) n)
+    (fun bit n => invDbdhRealGame P.toPairingGroupFamily (fun k => PMF.pure (d k))
+      (afghL2InvDBDHDistinguisher P.toPairingGroupFamily valid adv bit) n)
+    (fun bit n => invDbdhRandomGame P.toPairingGroupFamily (fun k => PMF.pure (d k))
+      (afghL2InvDBDHDistinguisher P.toPairingGroupFamily valid adv bit) n)
     (by negligible) (by negligible)
     (fun bit n => (Game.advantage_triangle _ _ _).trans (add_le_add
-      (advantage_afghL2Pre_to_mkPk_le P d valid adv bit n)
-      (advantage_afghL2_mkPk_invDbdhReal_le P d valid adv bit n)))
-    (fun n => advantage_invDbdhRandomGame_afghL2_le P hsound adv n)
-    (hInv _ (isPPT_afghL2InvDBDHDistinguisher P (bit := false) hvalid hA))
-    (hInv _ (isPPT_afghL2InvDBDHDistinguisher P (bit := true) hvalid hA))
+      (advantage_afghL2Pre_to_mkPk_le P d valid n (hsound n) adv bit)
+      (advantage_afghL2_mkPk_invDbdhReal_le P.toPairingGroupFamily d valid adv bit n)))
+    (fun n => advantage_invDbdhRandomGame_afghL2_le P.toPairingGroupFamily hsound adv n)
+    (hInv _ (isPPT_afghL2InvDBDHDistinguisher P.toPairingGroupFamily (bit := false) hvalid hA))
+    (hInv _ (isPPT_afghL2InvDBDHDistinguisher P.toPairingGroupFamily (bit := true) hvalid hA))
 
 /-- Conditional step toward #5293: `InvDBDH` hardness implies single-challenge CPA-oracle word
 IND-CPA security for `AFGH` level 2 with one published re-key (`(pkA, pkB, rk_{A → B})`) in the
-fixed two-party model for any `PairingGroupFamily` without pairing symmetry, re-encryption oracles,
-or re-key oracles (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold for
-symmetric pairings `P.G₁ = P.G₀.self`). -/
-theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : PairingGroupFamily}
-    {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P (fun n => PMF.pure (d n)))
+fixed two-party model for any `TargetDecodablePairing` without pairing symmetry, re-encryption
+oracles, or re-key oracles (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only
+hold for symmetric pairings `P.G₁ = P.G₀.self`). -/
+theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : AFGH.TargetDecodablePairing}
+    {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P.toPairingGroupFamily (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     WordINDCPAOracle (AFGH.afghLevel2PreKeyGen P d) (afghLevel2PreWordEncrypt P d) :=
   wordINDCPAOracle_of_indcpaOn_encoded (F := P.GT.toFamily) hd
@@ -1646,13 +1686,13 @@ theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : PairingGroupFa
 /-- Conditional step toward #5293: `InvDBDH` hardness implies encoded target-group single-key
 IND-CPA security for `AFGH` level 2, derived directly from
 `indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH` by projecting `undelimit pkBundle = pkA` for
-any `PairingGroupFamily` `P` (without pairing symmetry; note `AFGH` decryption and re-encryption
-correctness in `Scheme.lean` only hold for symmetric pairings `P.G₁ = P.G₀.self`). As noted in
-`InvDBDH`, `afghL2InvDBDHDistinguisher` transforms an IND-CPA adversary into an `InvDBDH`
+any `TargetDecodablePairing` `P` (without pairing symmetry; note `AFGH` decryption and
+re-encryption correctness in `Scheme.lean` only hold for symmetric pairings `P.G₁ = P.G₀.self`). As
+noted in `InvDBDH`, `afghL2InvDBDHDistinguisher` transforms an IND-CPA adversary into an `InvDBDH`
 distinguisher (one-way up to the `1 / order` and `2⁻ⁿ` exponent-sampling gaps, with no converse
 proved). -/
-theorem indcpaOn_afghEncrypt₂Encoded_of_invDBDH {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
-    (hInv : InvDBDH P (fun n => PMF.pure (d n)))
+theorem indcpaOn_afghEncrypt₂Encoded_of_invDBDH {P : AFGH.TargetDecodablePairing}
+    {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P.toPairingGroupFamily (fun n => PMF.pure (d n)))
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
@@ -1665,15 +1705,15 @@ theorem indcpaOn_afghEncrypt₂Encoded_of_invDBDH {P : PairingGroupFamily} {d : 
       fun n pk m₀ m₁ h => hsound n (undelimit pk) m₀ m₁ h)
 
 /-- Conditional step toward #5293: `InvDBDH` hardness implies single-challenge CPA-oracle single-key
-word IND-CPA security for `AFGH` level 2 (`afghWordEncrypt₂`) for any `PairingGroupFamily` without
-pairing symmetry (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold for
-symmetric pairings `P.G₁ = P.G₀.self`). -/
-theorem wordINDCPAOracle_afghWordEncrypt₂_of_invDBDH {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
-    (hInv : InvDBDH P (fun n => PMF.pure (d n)))
+word IND-CPA security for `AFGH` level 2 (`afghWordEncrypt₂`) for any `TargetDecodablePairing`
+without pairing symmetry (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold
+for symmetric pairings `P.G₁ = P.G₀.self`). -/
+theorem wordINDCPAOracle_afghWordEncrypt₂_of_invDBDH {P : AFGH.TargetDecodablePairing}
+    {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P.toPairingGroupFamily (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     WordINDCPAOracle (AFGH.afghKeyGen P d) (AFGH.afghWordEncrypt₂ P d) :=
   wordINDCPAOracle_of_indcpaOn_encoded (F := P.GT.toFamily) hd
-    (BBS.isPPTOn_bbsKeyGen (F := P.G₀) hd) (AFGH.isPPTOn_afghEncryptBit₂ hd)
+    (BBS.isPPTOn_bbsKeyGen (F := P.toDecodableG₀) hd) (AFGH.isPPTOn_afghEncryptBit₂ hd)
     fun _ hv hs => indcpaOn_afghEncrypt₂Encoded_of_invDBDH hInv hv hs
 
 end AFGHLevel2

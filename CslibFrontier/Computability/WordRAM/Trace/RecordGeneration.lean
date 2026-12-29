@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
--- Keep width, rowPin, addrPin, wordPin, initPin and payloadPin private while
+-- Keep width, rowPin, addrPin, wordPin and initPin private while
 -- compiling adjacentCheck and traceCheck here, so AdjacentCircuit needs no PolyTime imports.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Sorting.PolyTime
@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 -- The timestamp offset uses the polynomial-time rule for binary addition.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Generating the sorting records of the public memory checker
@@ -36,7 +37,8 @@ a finite advice table by public writes makes its values available to later reads
 
 ## Main results
 
-* `substitute_recordSources` identifies the routed records after wiring.
+* `substitute_recordSources` identifies the routed records after wiring, and
+  `recordSources_apply` gives the source of each record pin in scalar order.
 * `eval_rawTraceCheck` and `size_rawTraceCheck` give semantics and gate count.
 * `rawTraceCheck_uniform` generates the circuit code in polynomial time.
 * `exists_trivalent_raw_trace_check` gives the corresponding open network.
@@ -136,9 +138,6 @@ theorem adjacentCheck_uniform {α : Type} {enc : α ↪ List Bool} {n a w : α �
   · polytime
   simpa only [List.map_ofFn, Function.comp_def] using
     Circuit.computableInPolyTime_ofFn_unary hn (rowCheck_uniform hn ha hw)
-
-private theorem payloadPin_val (d k r : ℕ) (i : Fin (2 ^ d * r)) :
-    (payloadPin d k r i).val = k + i.val % r + (k + r) * (i.val / r) := rfl
 
 /-- Generate the exact address/time sorter and adjacency checker from unary dimensions. -/
 theorem traceCheck_uniform {α : Type} {enc : α ↪ List Bool} {d a w : α → ℕ}
@@ -358,6 +357,25 @@ theorem substitute_recordSources (d a w : ℕ) (x : BitString (2 ^ d * ((a + w) 
     congrFun (congrFun (BitString.block_blocksEquiv_symm _) i) b
   simpa only [substitute, recordSources, traceInput, packRows, hbit, Function.comp_apply, rows]
     using congrFun (hrow (finArityEquiv d r)) s
+
+/-- Pin `j` of record `i` reads raw pin `j + 1` of row `i` (an address bit) for `j < a`, then
+bit `j - a` of the row number (most significant first) for `j < a + d`, then raw pin
+`j - (a + d)` of row `i` (the tag, address and word), and is blank in the initial word. -/
+theorem recordSources_apply (d a w : ℕ) (i : Fin (arity d))
+    (j : Fin ((a + d) + ((a + (w + w)) + 1))) :
+    (recordSources d a w (finProdFinEquiv (i, j))).map Fin.val id =
+      if j.val < a then .inl (j.val + 1 + ((a + w) + 1) * i)
+      else if j.val < a + d then .inr ((i : ℕ).testBit (a + d - (j.val + 1)))
+      else if j.val < (a + d) + ((a + w) + 1) then .inl (j.val - (a + d) + ((a + w) + 1) * i)
+      else .inr false := by
+  rw [show recordSources d a w (finProdFinEquiv (i, j)) = rowSources d a w (finArityEquiv d i) j
+    from congrFun (congrFun (BitString.block_blocksEquiv_symm _) i) j]
+  change (Sum.map Fin.val id ∘ rowSources d a w (finArityEquiv d i)) j = _
+  rw [rowSources, comp_rowFields]
+  refine (routedRow_apply a w (finArityEquiv d i) (fun k => .inl (k + ((a + w) + 1) * i))
+    Sum.inr j).trans ?_
+  unfold rawWidth
+  split_ifs <;> first | rfl | omega | (congr 2; omega)
 
 /-- The raw-trace circuit reads only the chronological write tags, addresses and words. -/
 @[expose] def rawTraceCheck (d a w : ℕ) : Circuit signature (2 ^ d * ((a + w) + 1)) 1 :=

@@ -10,30 +10,32 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
-# Polynomial-time Turing reductions between general encoded functions
+# Polynomial-time binary-indexed bit-graph Turing reductions between encoded functions
 
-`Cslib.Complexity.CountingTuringReducible` formalizes polynomial-time Turing reductions between
-natural-number functions `α → ℕ` against the bit-graph oracle predicate `AnswersBits`. This module
-extends polynomial-time functional Turing (Cook) reductions to arbitrary encoded functions
-`f : α → Y` and `g : β → Z` (`Cslib.Complexity.EncTuringReducible`) by encoding each oracle value
-`g b : Z` as the injective length-delimited natural number
-`delimCode encZ (g b) = ofBits (encZ (g b) ++ [true])`, which preserves trailing `false` bits and
-has exact binary size `|encZ (g b)| + 1` [Ladner, Lynch and Selman][LadnerLynchSelman1975],
-[Valiant][Valiant1979], [Arora and Barak, Section 17.3][AroraBarak09],
-[Goldreich, Sections 1.2.3 and 6.2][Goldreich2008].
+`Cslib.Complexity.CountingTuringReducible` formalizes polynomial-time binary-indexed random-access
+bit-graph Turing reductions between natural-number functions `α → ℕ` against `AnswersBits`
+(`encProd encB encNat (b, i)`). This module extends binary-indexed random-access bit-graph Turing
+reductions to arbitrary encoded functions `f : α → Y` and `g : β → Z`
+(`Cslib.Complexity.EncTuringReducible`) by encoding each oracle value `g b : Z` as the injective
+length-delimited natural number `delimCode encZ (g b) = ofBits (encZ (g b) ++ [true])`, which
+preserves trailing `false` bits and has exact binary size `|encZ (g b)| + 1`.
+
+When `(encZ (g b)).length` is polynomially bounded (`PolyBounded`) in `(encB b).length`, this
+binary-indexed bit-graph model coincides with sequential-tape functional Turing (Cook) reductions
+[Ladner, Lynch and Selman][LadnerLynchSelman1975], [Valiant][Valiant1979],
+[Arora and Barak, Section 17.3][AroraBarak09], [Goldreich, Sections 1.2.3 and 6.2][Goldreich2008].
+On super-polynomially long outputs `g`, binary-indexed bit-graph reductions strictly generalize
+reply-length-charged (full-answer-reading) sequential-tape Cook reductions because an `O(n)`-bit
+binary index `i` can probe bit `2 ^ n` of `delimCode encZ (g b)` in one query without scanning
+earlier bits, while being incomparable with uncharged sequential-tape prefix-scan function
+oracles (`Cslib.Complexity.PWithFunctionOracle`), which expose end-of-reply blank markers at
+small indices while requiring linear scanning to reach bit `2 ^ n`.
 
 Uniform polynomial-time composition of adaptive oracle programs for arbitrary decoded output types
 is factored through `Cslib.Complexity.PolyTimeOracleProgram.substOracle` and its bit-graph
@@ -46,10 +48,10 @@ collapse into polynomial-time computability when the target is in `FP`.
 ## Main definitions
 
 * `Cslib.Complexity.delimCode`: injective length-delimited natural-number code of an encoded value.
-* `Cslib.Complexity.EncTuringReducible`: polynomial-time Turing reduction `f ≤_T^P g` between
-  general encoded functions `f : α → Y` and `g : β → Z`.
+* `Cslib.Complexity.EncTuringReducible`: polynomial-time binary-indexed random-access bit-graph
+  Turing reduction `f ≤_T^P g` between general encoded functions `f : α → Y` and `g : β → Z`.
 * `Cslib.Complexity.EncCountingHard`: `#P`-hardness of a general encoded function under
-  `EncTuringReducible`.
+  binary-indexed random-access bit-graph Turing reductions (`EncTuringReducible`).
 
 ## Main results
 
@@ -275,16 +277,17 @@ theorem PolyTimeOracleProgram.substOracle {α Y : Type}
     (fun _ _ _ _ hinv _ hnext => spaceBound_substCfgStep machine inner hinv hnext)
     hbound
     (fun _ _ _ _ hinv => (hcf _ _ _ _ hinv).trans (Nat.mul_le_mul_left cf (by omega)))).1
-  refine ⟨fun a => (fun cfg => decY.decode (cfg.tapes).output) <$>
+  refine .of_program (program := fun a => (fun cfg => decY.decode (cfg.tapes).output) <$>
     OracleComp.iterate (c * ((encA a).length + 1) ^ d) (substCfgStep machine inner)
-      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a)), ?_,
-      fun O hO => ?_⟩
+      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a))) ?_
+    fun O hO => ?_
   · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
     simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hit.map (decY.computableInPolyTime.comp (by fun_prop))
   · let B : Set (List Bool) :=
       {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true}
-    convert hspecA B (hinner_adm hO) using 1
+    obtain ⟨g, hg, hSg⟩ := hspecA B (hinner_adm hO)
+    convert hSg using 1
     funext a
     rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
     have hstep : ∀ cfg,
@@ -293,11 +296,11 @@ theorem PolyTimeOracleProgram.substOracle {α Y : Type}
       interpret_id_substCfgStep machine
     simp only [hstep]
     have hrun_val := hrun a (languageOracle B)
-    rw [machine.interpret_run_pure_false] at hrun_val
+    rw [machine.interpret_run_pure_false, hg a] at hrun_val
     change decY.decode
       (((machine.answerStep (languageOracle B))^[c * ((encA a).length + 1) ^ d]
         (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a))).tapes.output) = _
-    rw [hrun_val, decY.decode_enc]
+    rw [hrun_val, encBits_apply, decY.decode_enc]
 
 /-- **Uniform substitution of a bit-graph oracle**: an outer `PolyTimeOracleProgram` querying
 `AnswersBits encB g` composes with any polynomial-time oracle program computing `g : β → ℕ`,
@@ -310,7 +313,8 @@ theorem PolyTimeOracleProgram.substAnswersBits {α β Y : Type}
     (hinner : PolyTimeOracleProgram encB encNat Admissible (· = g)) :
     PolyTimeOracleProgram encA encY Admissible Spec := by
   classical
-  obtain ⟨progB, hcertB, hspecB⟩ := hinner
+  obtain ⟨progB, hcertB, hspecB⟩ := hinner.exists_program_of_leftInverse
+    Decoder.nat.computableInPolyTime Decoder.nat.decode_enc
   let decPair := decB.pair Decoder.nat
   let inner : List Bool → WordQueryComp Unit Bool := fun w =>
     let p := decPair.decode w
@@ -380,19 +384,28 @@ section EncTuring
 
 variable {α α' β γ Y Y' Z W : Type}
 
-/-- **Polynomial-time functional Turing reduction** `f ≤_T^P g` between general encoded functions
-`f : α → Y` and `g : β → Z`, realized by a single deterministic polynomial-time oracle program with
-access to any bit-graph oracle for the length-delimited encoding `delimCode encZ ∘ g`
-[Valiant][Valiant1979], [Goldreich, Sections 1.2.3 and 6.2][Goldreich2008]. -/
+/-- **Polynomial-time binary-indexed random-access bit-graph Turing reduction** `f ≤_T^P g`
+between general encoded functions `f : α → Y` and `g : β → Z`, realized by a single deterministic
+polynomial-time oracle program querying `encProd encB encNat (b, i)` against any bit-graph oracle
+satisfying `AnswersBits encB (fun b => delimCode encZ (g b))`. Coincides with sequential-tape
+functional Turing (Cook) reductions [Valiant][Valiant1979],
+[Goldreich, Sections 1.2.3 and 6.2][Goldreich2008] when `(encZ (g b)).length` is polynomially
+bounded (`PolyBounded`) in `(encB b).length`. On super-polynomially long outputs, it strictly
+generalizes reply-length-charged (full-answer-reading) sequential-tape Cook reductions via binary
+random access to bit indices, while being incomparable with uncharged sequential-tape prefix-scan
+function oracles (`Cslib.Complexity.PWithFunctionOracle`), which expose end-of-reply blank
+markers at small indices while requiring linear scanning to reach bit `2 ^ n`. -/
 @[expose] def EncTuringReducible
     (encA : α ↪ List Bool) (encB : β ↪ List Bool)
     (encY : Y ↪ List Bool) (encZ : Z ↪ List Bool)
     (f : α → Y) (g : β → Z) : Prop :=
   PolyTimeOracleProgram encA encY (AnswersBits encB (fun b => delimCode encZ (g b))) (· = f)
 
-/-- A general encoded function `g : β → Z` is `#P`-hard under polynomial-time Turing reductions if
-every `f ∈ #P` satisfies `EncTuringReducible encA encB encNat encZ f g` [Valiant][Valiant1979],
-[Arora and Barak, Section 17.3][AroraBarak09]. -/
+/-- `#P`-hardness of a general encoded function `g : β → Z` under polynomial-time binary-indexed
+random-access bit-graph Turing reductions (`EncTuringReducible`): every `f ∈ #P` satisfies
+`EncTuringReducible encA encB encNat encZ f g`. Coincides with sequential-tape Cook `#P`-hardness
+[Valiant][Valiant1979], [Arora and Barak, Section 17.3][AroraBarak09] when `(encZ (g b)).length` is
+polynomially bounded in `(encB b).length`. -/
 @[expose] def EncCountingHard (encB : β ↪ List Bool) (encZ : Z ↪ List Bool) (g : β → Z) : Prop :=
   ∀ ⦃α : Type⦄ (encA : α ↪ List Bool) (f : α → ℕ),
     f ∈ SharpP encA → EncTuringReducible encA encB encNat encZ f g
@@ -414,8 +427,9 @@ theorem EncTuringReducible.preprocess
     (hh : ComputableInPolyTime h encA' encA) :
     EncTuringReducible encA' encB encY encZ (fun a' => f (h a')) g := by
   obtain ⟨prog, hprog, hspec⟩ := hfg
-  exact ⟨fun a' => prog (h a'), hprog.preprocess hh,
-    fun A hA => funext fun a' => congrFun (hspec A hA) (h a')⟩
+  exact ⟨fun a' => prog (h a'), hprog.preprocess hh, fun A hA =>
+    let ⟨f', hf', hfeq⟩ := hspec A hA
+    ⟨fun a' => f' (h a'), fun a' => hf' (h a'), hfeq ▸ rfl⟩⟩
 
 /-- Postcomposition of `EncTuringReducible` with a polynomial-time output map. -/
 theorem EncTuringReducible.postprocess
@@ -424,12 +438,8 @@ theorem EncTuringReducible.postprocess
     {f : α → Y} {g : β → Z} {k : Y → Y'}
     (hfg : EncTuringReducible encA encB encY encZ f g)
     (hk : ComputableInPolyTime k encY encY') :
-    EncTuringReducible encA encB encY' encZ (fun a => k (f a)) g := by
-  obtain ⟨prog, hprog, hspec⟩ := hfg
-  refine ⟨fun a => k <$> prog a, ?_, fun A hA => funext fun a => ?_⟩
-  · simpa only [OracleComp.interpret_map] using hprog.map hk
-  · rw [OracleComp.interpret_map]
-    exact congrArg k (congrFun (hspec A hA) a)
+    EncTuringReducible encA encB encY' encZ (fun a => k (f a)) g :=
+  hfg.map hk fun _ hf => hf ▸ rfl
 
 /-- **Batch constructor for `EncTuringReducible`**: querying `delimCode encZ (g b)` for each
 `b ∈ queries a` up to `bound a + 1` bits, decoding via `decZ`, and combining with a polynomial-time

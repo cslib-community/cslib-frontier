@@ -8,23 +8,27 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.McEliece
+public import CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Protocols.McEliece.NiederreiterKEM
 import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Probability.PMF.Option
 import Mathlib.Algebra.Polynomial.SpecificDegree
-import Mathlib.Tactic.NormNum
+import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 
 /-!
 # McEliece and Niederreiter Algebraic Core and OW-CPA Security Tests
 
 Executable and boundary tests for `CslibFrontier.Crypto.Protocols.McEliece` (algebraic core,
-`FiniteOW`, and `WordEquivalence`) instantiated on the systematic `[7, 4, 3]` binary Hamming code
-over `ZMod 2` (`t = 1`), covering masked orthogonality, completeness, beyond-radius coset
-collision/mis-decryption, singular-scrambler collisions, `hamming7Code` / `hamming7WordParams`
-instantiations, constant-parameter OW-CPA falsification (`not_wordMcElieceOWCPA_hamming7`,
-`not_wordNiederreiterOWCPA_hamming7`), and weight-`> t` sampler-support exclusion.
+`GF2LinAlg`, `FiniteOW`, and `WordEquivalence`) instantiated on the systematic `[7, 4, 3]` binary
+Hamming code over `ZMod 2` (`t = 1`), covering masked orthogonality, completeness, beyond-radius
+coset collision/mis-decryption, singular-scrambler collisions, `isFullRankBits` exact bit-length
+and rank regressions, `hamming7Code` / `hamming7WordParams` instantiations, constant-parameter
+OW-CPA falsification (`not_wordMcElieceOWCPA_hamming7`, `not_wordNiederreiterOWCPA_hamming7`),
+fail-closed zero-fuel and dimension-dependent uniform-cap sampler/key-generation witnesses, and
+weight-`> t` sampler-support exclusion.
 -/
 
 public section
@@ -385,6 +389,193 @@ example :
     ((PMF.mem_support_iff _ _).mpr h0)
   exact (by decide : hammingNorm (![1, 1, 0, 0, 0, 0, 0] : Fin 7 → ZMod 2) ≠ 1) hwt
 
+private theorem card_gl_zmod2 (k : ℕ) :
+    Fintype.card (GL (Fin k) (ZMod 2)) = ∏ i : Fin k, (2 ^ k - 2 ^ (i : ℕ)) := by
+  classical
+  rw [← Nat.card_eq_fintype_card, Matrix.card_GL_field]
+  simp [ZMod.card]
+
+-- Negative boundary 4: zero-fuel `sampleGLBits`, `samplePermList`, `mcElieceWordKeyGen`, and
+-- `niederreiterWordKeyGen` fail closed to `none` (never emitting unmasked identity keys), and
+-- `decrypt none` always rejects.
+private example :
+    ProbComp.eval (sampleGLBits 4 0) = PMF.pure none ∧
+    some (permMatBits 4 (List.range 4)) ∉ (ProbComp.eval (sampleGLBits 4 0)).support ∧
+    ProbComp.eval (samplePermList 7 0) = PMF.pure none ∧
+    some (List.range 7) ∉ (ProbComp.eval (samplePermList 7 0)).support ∧
+    ProbComp.eval (mcElieceWordKeyGen hamming7WordParams 0) = PMF.pure none ∧
+    ProbComp.eval (niederreiterWordKeyGen hamming7WordParams 0) = PMF.pure none ∧
+    (mcElieceWordPKE hamming7WordParams 0).decrypt none none = none ∧
+    (mcElieceWordPKE hamming7WordParams 0).decrypt none (some []) = none ∧
+    (niederreiterWordPKE hamming7WordParams 0).decrypt none none = none ∧
+    (niederreiterWordPKE hamming7WordParams 0).decrypt none (some []) = none := by
+  refine ⟨sampleGLBits_zero 4, ?_, samplePermList_zero_of_pos (by decide), ?_,
+    mcElieceWordKeyGen_zero hamming7WordParams, niederreiterWordKeyGen_zero hamming7WordParams,
+    rfl, rfl, rfl, rfl⟩
+  · simp
+  · rw [samplePermList_zero_of_pos (by decide)]; simp
+
+-- Negative boundary 5: dimension-dependent identity caps separate the fail-closed samplers and key
+-- generators from the old identity-fallback versions: `< 2⁻¹` and `< (2⁻¹) ^ (4 * 1)` beat the
+-- `≥ (2⁻¹) ^ fuel` singular-matrix fallback floor on `sampleGLBits` and keygen, while `≤ 6⁻¹`
+-- beats the `> 6⁻¹` (`1 / 6 + Pr[st.1 = 0] > 1 / 6`) mass the old `List.range 3` fallback put on
+-- `[0, 1, 2]`.
+private example :
+    (ProbComp.eval (sampleGLBits 2 1) (some (permMatBits 2 (List.range 2)))).toNNReal <
+      (2⁻¹ : ℝ≥0) ∧
+    (ProbComp.eval (samplePermList 3 1) (some (List.range 3))).toNNReal ≤ (6 : ℝ≥0)⁻¹ ∧
+    ((ProbComp.eval (mcElieceWordKeyGen hamming7WordParams 1)).toOuterMeasure
+        {o | ∃ pk sk, o = some (pk, sk) ∧
+          Cslib.BitString.listRow (4 * 4) 0 sk = permMatBits 4 (List.range 4)}).toNNReal <
+        (2⁻¹ : ℝ≥0) ^ (4 * 1) ∧
+    ((ProbComp.eval (niederreiterWordKeyGen hamming7WordParams 1)).toOuterMeasure
+        {o | ∃ pk sk, o = some (pk, sk) ∧
+          Cslib.BitString.listRow (3 * 3) 0 sk = permMatBits 3 (List.range 3)}).toNNReal <
+        (2⁻¹ : ℝ≥0) ^ (4 * 1) := by
+  have hid2 : permMatBits 2 (List.range 2) = matToBits (1 : GL (Fin 2) (ZMod 2)).val := by
+    rw [← matToBits_matFromBits (length_permMatBits 2 (List.range 2)), ← permOfEquiv_one 2,
+      matFromBits_permMatBits, Matrix.permMatrix_one]
+    rfl
+  have hgl2 :
+      (ProbComp.eval (sampleGLBits 2 1) (some (permMatBits 2 (List.range 2)))).toNNReal < 2⁻¹ := by
+    rw [hid2, eval_sampleGLBits_some_eq 2 1 1]
+    refine (mul_le_of_le_one_left zero_le tsub_le_self).trans_lt ?_
+    rw [card_gl_zmod2 2, show (∏ i : Fin 2, (2 ^ 2 - 2 ^ (i : ℕ))) = 6 by decide]
+    norm_num
+  have hperm3 :
+      (ProbComp.eval (samplePermList 3 1) (some (List.range 3))).toNNReal ≤ (6 : ℝ≥0)⁻¹ := by
+    rw [← permOfEquiv_one 3]
+    refine (eval_samplePermList_some_le 3 1 1).trans_eq ?_
+    rw [Fintype.card_perm, Fintype.card_fin, show Nat.factorial 3 = 6 by decide]
+    norm_num
+  have hmc : ((ProbComp.eval (mcElieceWordKeyGen hamming7WordParams 1)).toOuterMeasure
+      {o | ∃ pk sk, o = some (pk, sk) ∧
+        Cslib.BitString.listRow (4 * 4) 0 sk = permMatBits 4 (List.range 4)}).toNNReal <
+      (2⁻¹ : ℝ≥0) ^ (4 * 1) := by
+    refine (toOuterMeasure_mcElieceWordKeyGen_unmasked_scrambler_le hamming7WordParams
+      1).trans_lt ?_
+    change ((Fintype.card (GL (Fin 4) (ZMod 2)) : ℝ≥0))⁻¹ < _
+    rw [card_gl_zmod2 4, show (∏ i : Fin 4, (2 ^ 4 - 2 ^ (i : ℕ))) = 20160 by decide]
+    norm_num
+  have hnied : ((ProbComp.eval (niederreiterWordKeyGen hamming7WordParams 1)).toOuterMeasure
+      {o | ∃ pk sk, o = some (pk, sk) ∧
+        Cslib.BitString.listRow (3 * 3) 0 sk = permMatBits 3 (List.range 3)}).toNNReal <
+      (2⁻¹ : ℝ≥0) ^ (4 * 1) := by
+    refine (toOuterMeasure_niederreiterWordKeyGen_unmasked_scrambler_le hamming7WordParams
+      1).trans_lt ?_
+    change ((Fintype.card (GL (Fin 3) (ZMod 2)) : ℝ≥0))⁻¹ < _
+    rw [card_gl_zmod2 3, show (∏ i : Fin 3, (2 ^ 3 - 2 ^ (i : ℕ))) = 168 by decide]
+    norm_num
+  exact ⟨hgl2, hperm3, hmc, hnied⟩
+
+-- Positive witness: at `κ = 1`, both `mcElieceWordKeyGen` and `niederreiterWordKeyGen` emit
+-- valid key pairs with positive probability (`Pr[none] ≤ 209/256 < 1`), and emitted key pairs
+-- decrypt honestly encrypted messages and weight-1 errors via `mcElieceWordPKE_correct` and
+-- `niederreiterWordPKE_correct`.
+private example :
+    (∃ pk sk, some (pk, sk) ∈ (ProbComp.eval (mcElieceWordKeyGen hamming7WordParams 1)).support ∧
+      ∃ c ∈ (ProbComp.eval ((mcElieceWordPKE hamming7WordParams 1).encrypt (some pk)
+        [true, false, true, true])).support,
+        (mcElieceWordPKE hamming7WordParams 1).decrypt (some sk) c =
+          some [true, false, true, true]) ∧
+    (∃ pk sk, some (pk, sk) ∈
+        (ProbComp.eval (niederreiterWordKeyGen hamming7WordParams 1)).support ∧
+      ∃ s ∈ (ProbComp.eval ((niederreiterWordPKE hamming7WordParams 1).encrypt (some pk)
+        [false, false, false, true, false, false, false])).support,
+        (niederreiterWordPKE hamming7WordParams 1).decrypt (some sk) s =
+          some [false, false, false, true, false, false, false]) := by
+  have hlt1 : (3 / 4 : ℝ≥0) ^ (4 * 1) + (2⁻¹ : ℝ≥0) ^ 1 < 1 := by norm_num
+  have hex_some {α : Type} (μ : PMF (Option α)) (h : (μ none).toNNReal < 1) :
+      ∃ a, some a ∈ μ.support := by
+    rw [← ENNReal.coe_lt_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_one] at h
+    exact (PMF.exists_some_ne_zero_of_none_lt_one μ h).imp fun _ => (PMF.mem_support_iff _ _).mpr
+  obtain ⟨⟨pkM, skM⟩, hM⟩ := hex_some _ ((eval_mcElieceWordKeyGen_none_le hamming7WordParams
+    1).trans_lt hlt1)
+  obtain ⟨c, hc⟩ := (ProbComp.eval ((mcElieceWordPKE hamming7WordParams 1).encrypt (some pkM)
+    [true, false, true, true])).support_nonempty
+  have hM_pke : (some pkM, some skM) ∈
+      (ProbComp.eval (mcElieceWordPKE hamming7WordParams 1).keyGen).support := by
+    rw [mcElieceWordPKE, ProbComp.eval_map, PMF.mem_support_map_iff]
+    exact ⟨some (pkM, skM), hM, rfl⟩
+  obtain ⟨⟨pkN, skN⟩, hN⟩ := hex_some _ ((eval_niederreiterWordKeyGen_none_le hamming7WordParams
+    1).trans_lt hlt1)
+  obtain ⟨s, hs⟩ := (ProbComp.eval ((niederreiterWordPKE hamming7WordParams 1).encrypt (some pkN)
+    [false, false, false, true, false, false, false])).support_nonempty
+  have hN_pke : (some pkN, some skN) ∈
+      (ProbComp.eval (niederreiterWordPKE hamming7WordParams 1).keyGen).support := by
+    rw [niederreiterWordPKE, ProbComp.eval_map, PMF.mem_support_map_iff]
+    exact ⟨some (pkN, skN), hN, rfl⟩
+  exact ⟨⟨pkM, skM, hM, c, hc, mcElieceWordPKE_correct hamming7WordParams 1 hM_pke rfl hc⟩,
+    ⟨pkN, skN, hN, s, hs, niederreiterWordPKE_correct hamming7WordParams 1 hN_pke rfl rfl hs⟩⟩
+
+-- Concrete `[7, 4, 3]` Hamming word-level boundary checks: exact-length/exact-weight acceptance
+-- for `niederreiterWordEncrypt`, and rejection of truncated/suffixed keys, stride-confusion
+-- oversized ciphertexts/messages/syndromes, empty inputs, and wrong Hamming weights (`0` and `2`).
+private example :
+    let pkM := matToBits (mcEliecePubKey S7 G7 P7)
+    let skM := rightInverseBits 4 4 (matToBits S7) ++ permMatBits 7 (permOfEquiv P7)
+    let ctM := vecXorBits (vecMatBits 4 7 pkM [true, false, true, true])
+      [false, false, false, true, false, false, false]
+    let pkN := matToBits (niederreiterPubKey M7 H7 P7)
+    let skN := rightInverseBits 3 3 (matToBits M7) ++ permMatBits 7 (permOfEquiv P7)
+    let synN := wordHash 3 pkN [false, false, false, true, false, false, false]
+    mcElieceWordEncrypt hamming7WordParams 1 (pkM ++ [false]) [true, false, true, true] =
+      pure none ∧
+    mcElieceWordEncrypt hamming7WordParams 1 pkM (List.replicate 28 false ++ [true]) = pure none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 (skM ++ [false]) ctM = none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 (skM.take 64) ctM = none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 skM [] = none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 skM (List.replicate 49 false ++ [true]) = none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN
+        [false, false, false, true, false, false, false] = pure (some synN) ∧
+    niederreiterWordEncrypt hamming7WordParams 1 (pkN ++ [false])
+        [false, false, false, true, false, false, false] = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN [] = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN (List.replicate 7 false) = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN
+        [true, true, false, false, false, false, false] = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN (List.replicate 21 false ++ [true]) =
+      pure none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 (skN ++ [false]) synN = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 (skN.take 57) synN = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 skN [] = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 3 false) = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 9 false ++ [true]) = none := by
+  intro pkM skM ctM pkN skN synN
+  have hpkM : pkM.length = 28 := length_matToBits _
+  have hskM : skM.length = 65 := by
+    simp only [skM, List.length_append, length_rightInverseBits, length_permMatBits]
+  have hpkN : pkN.length = 21 := length_matToBits _
+  have hskN : skN.length = 58 := by
+    simp only [skN, List.length_append, length_rightInverseBits, length_permMatBits]
+  have hzeroN :
+      niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 3 false) = none := by
+    have hwh : wordHash 3 (Cslib.BitString.listRow (3 * 3) 0 skN) (List.replicate 3 false) =
+        [false, false, false] := wordHash_replicate_false 3 3 _
+    have hrow : Cslib.BitString.listRow 7 0 [false, false, false, false, false, false, false] =
+        List.replicate 7 false := by decide
+    simp only [niederreiterWordDecrypt, hamming7WordParams, hskN, List.length_replicate,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, hwh, hamming7SynDecodeWord, hamming7SynTable,
+      List.lookup, Option.bind_some, hrow, vecMatBits_replicate_false, List.count_replicate]
+    rfl
+  exact ⟨by simp [mcElieceWordEncrypt, hamming7WordParams, hpkM],
+    by simp [mcElieceWordEncrypt, hamming7WordParams],
+    by simp [mcElieceWordDecrypt, hamming7WordParams, hskM],
+    by simp [mcElieceWordDecrypt, hamming7WordParams, hskM],
+    by simp [mcElieceWordDecrypt, hamming7WordParams],
+    by simp [mcElieceWordDecrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams, hpkN, synN],
+    by simp [niederreiterWordEncrypt, hamming7WordParams, hpkN],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordDecrypt, hamming7WordParams, hskN],
+    by simp [niederreiterWordDecrypt, hamming7WordParams, hskN],
+    by simp [niederreiterWordDecrypt, hamming7WordParams],
+    hzeroN,
+    by simp [niederreiterWordDecrypt, hamming7WordParams]⟩
+
 end OWCPAWitnesses
 
 /-! ### Classic McEliece parameters and multi-error (`t = 2`) Goppa Niederreiter witnesses -/
@@ -514,10 +705,11 @@ private theorem two_le_goppaDim_goppa8Code : 2 ≤ goppaDim goppa8Params := by
   rw [hdeg] at h
   omega
 
-/-- Genuine full-RHS `< 1` witness for `goppaNiederreiter_foQrom_advantage_le_semiclassical` on
-the `[8, ≥ 2, ≥ 5]` binary irreducible Goppa code `goppa8Params` (`t = 2`, `8.choose 2 = 28`):
-for a `1`-query adversary querying only `FOQromQuery.decaps 0`, `foQromFindProb = 0` and the full
-QROM RHS equals `4 / √28 < 1`. -/
+/-- Genuine full-RHS `< 1` witness for `goppaNiederreiter_foQrom_advantage_le_semiclassical` and
+`goppaNiederreiter_foQrom_advantage_le_owCpa` on the `[8, ≥ 2, ≥ 5]` binary irreducible Goppa code
+`goppa8Params` (`t = 2`, `8.choose 2 = 28`): for a `1`-query adversary querying only
+`FOQromQuery.decaps 0`, `foQromFindProb = 0` and `foQromOwCpaExtractProb = 0`, so both full QROM
+RHS bounds equal `4 / √28 < 1`. -/
 private example :
     have ht : goppa8Params.poly.natDegree ≤ 8 := by
       change (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree ≤ 8
@@ -537,39 +729,203 @@ private example :
         queryBound := 1
         queries_le := fun _ => le_rfl
         norm_init := fun _ => norm_ket _ }
-    let rhs :=
+    let rhsSC :=
       4 * (A.queryBound : ℝ) / Real.sqrt ((8 : ℕ).choose goppa8Params.poly.natDegree : ℝ) +
         2 * Real.sqrt ((A.queryBound : ℝ) * foQromFindProb S step A)
-    (Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhs ∧
-      rhs = 4 / Real.sqrt 28 ∧ rhs < 1 := by
-  intro ht S step A rhs
-  have hle := goppaNiederreiter_foQrom_advantage_le_semiclassical goppa8Params irreducible_quad_gf8
-    ht step A
-  have hsc (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
-      semiClassicalFindProb step (A.alg ch) O (foTargetSet e) = 0 := by
-    rw [semiClassicalFindProb, Finset.range_one, Finset.sum_singleton]
-    dsimp only [A, runPunctured, LinearIsometry.id_apply]
+    let rhsOW :=
+      4 * (A.queryBound : ℝ) / Real.sqrt ((8 : ℕ).choose goppa8Params.poly.natDegree : ℝ) +
+        4 * (A.queryBound : ℝ) * Real.sqrt (foQromOwCpaExtractProb S step A)
+    ((Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhsSC ∧
+      rhsSC = 4 / Real.sqrt 28 ∧ rhsSC < 1) ∧
+    ((Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhsOW ∧
+      rhsOW = 4 / Real.sqrt 28 ∧ rhsOW < 1) := by
+  intro ht S step A rhsSC rhsOW
+  have hleSC := goppaNiederreiter_foQrom_advantage_le_semiclassical goppa8Params
+    irreducible_quad_gf8 ht step A
+  have hleOW := goppaNiederreiter_foQrom_advantage_le_owCpa goppa8Params
+    irreducible_quad_gf8 ht step A
+  have hproj (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      ‖setQueryProj (foTargetSet (CT := Fin (goppaCodim goppa8Params) → ZMod 2) e)
+        (ket (FOQromQuery.decaps (0 : Fin (goppaCodim goppa8Params) → ZMod 2), (), ()))‖ ^ 2 =
+      0 := by
     rw [norm_sq_setQueryProj_eq_measureProb, measureProb_ket]
     simp
+  have hsc (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      semiClassicalFindProb step (A.alg ch) O (foTargetSet e) = 0 := by
+    simp only [semiClassicalFindProb, A, Finset.range_one, Finset.sum_singleton, runPunctured,
+      LinearIsometry.id_apply, hproj]
+  have hext (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      extractProb step (A.alg ch) O (foTargetSet e) = 0 := by
+    simp only [extractProb, A, one_ne_zero, ↓reduceIte, Nat.cast_one, inv_one, one_mul,
+      Finset.range_one, Finset.sum_singleton, QuantumOracleAlg.runAt, runValue,
+      LinearIsometry.id_apply, hproj]
   have hfind : foQromFindProb S step A = 0 := by
     unfold foQromFindProb foQromKeylessFindProbAt
     simp_rw [hsc]
+    simp only [mul_zero, Finset.sum_const_zero]
+  have how : foQromOwCpaExtractProb S step A = 0 := by
+    unfold foQromOwCpaExtractProb
+    simp_rw [hext]
     simp only [mul_zero, Finset.sum_const_zero]
   have hchoose : (8 : ℕ).choose goppa8Params.poly.natDegree = 28 := by
     change (8 : ℕ).choose (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree = 28
     rw [natDegree_quad_gf8]
     decide
-  have hrhs : rhs = 4 / Real.sqrt 28 := by
-    dsimp only [rhs]
-    rw [hfind, hchoose]
-    dsimp only [A]
-    simp only [Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero, Real.sqrt_zero, add_zero]
+  have hrhsSC : rhsSC = 4 / Real.sqrt 28 := by
+    simp only [rhsSC, A, hfind, hchoose, Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero,
+      Real.sqrt_zero, add_zero]
+  have hrhsOW : rhsOW = 4 / Real.sqrt 28 := by
+    simp only [rhsOW, A, how, hchoose, Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero,
+      Real.sqrt_zero, add_zero]
   have hlt : 4 / Real.sqrt 28 < 1 := by
     rw [div_lt_one (Real.sqrt_pos.mpr (by norm_num))]
     rw [show (4 : ℝ) = Real.sqrt (4 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
     exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
-  exact ⟨hle, hrhs, hrhs ▸ hlt⟩
+  exact ⟨⟨hleSC, hrhsSC, hrhsSC ▸ hlt⟩, ⟨hleOW, hrhsOW, hrhsOW ▸ hlt⟩⟩
 
 end GoppaAndNiederreiter
+
+/-! ### Exact bit-length framing and rank regression tests for `isFullRankBits` -/
+
+section FullRankBitsRegressions
+
+private theorem isFullRankBits_of_right_inv {r c : ℕ} {Mbits : List Bool}
+    (R : Matrix (Fin c) (Fin r) (ZMod 2)) (hlen : Mbits.length = r * c)
+    (hR : matFromBits r c Mbits * R = 1) : isFullRankBits r c Mbits = true :=
+  (isFullRankBits_eq_true_iff r c Mbits).mpr ⟨hlen, rank_eq_of_right_inv _ R hR⟩
+
+private theorem isFullRankBits_of_det_eq_one {k : ℕ} {Mbits : List Bool}
+    (hlen : Mbits.length = k * k) (hdet : (matFromBits k k Mbits).det = 1) :
+    isFullRankBits k k Mbits = true :=
+  isFullRankBits_of_right_inv (matFromBits k k Mbits)⁻¹ hlen
+    (Matrix.mul_nonsing_inv _ (hdet.symm ▸ isUnit_one))
+
+private theorem isFullRankBits_eq_false_of_gt {r c : ℕ} (hgt : c < r) (Mbits : List Bool) :
+    isFullRankBits r c Mbits = false :=
+  Bool.eq_false_iff.mpr fun h => Nat.ne_of_lt
+    (((matFromBits r c Mbits).rank_le_card_width.trans_eq (Fintype.card_fin c)).trans_lt hgt)
+    ((isFullRankBits_eq_true_iff r c Mbits).mp h).2
+
+private theorem isFullRankBits_eq_false_of_left_ker {r c : ℕ} {Mbits : List Bool}
+    (u : Fin r → ZMod 2) (hu0 : u ≠ 0) (hker : u ᵥ* matFromBits r c Mbits = 0) :
+    isFullRankBits r c Mbits = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  have hrank := ((isFullRankBits_eq_true_iff r c Mbits).mp h).2
+  have hli : LinearIndependent (ZMod 2) (matFromBits r c Mbits) :=
+    linearIndependent_iff_card_eq_finrank_span.mpr
+      ((Fintype.card_fin r).trans (hrank.symm.trans
+        (Matrix.finrank_span_range_row (matFromBits r c Mbits)).symm))
+  exact hu0 (funext (Fintype.linearIndependent_iff.mp hli u
+    (by simpa only [← Matrix.vecMul_eq_sum] using hker)))
+
+/-- Exact-length (`Mbits.length = r * c`) full-row-rank matrices are accepted by `isFullRankBits`,
+including zero-row boundary dimensions, rectangular generators/parity-check matrices, and
+invertible square scramblers. -/
+theorem isFullRankBits_exact_length_positive_regressions :
+    isFullRankBits 0 0 [] = true ∧
+    isFullRankBits 0 3 [] = true ∧
+    isFullRankBits 1 1 [true] = true ∧
+    isFullRankBits 1 2 [true, false] = true ∧
+    isFullRankBits 1 2 [false, true] = true ∧
+    isFullRankBits 2 2 [true, false, false, true] = true ∧
+    isFullRankBits 2 2 [false, true, true, false] = true ∧
+    isFullRankBits 2 3 [true, false, false, false, true, false] = true ∧
+    isFullRankBits 3 3 (matToBits M7) = true ∧
+    isFullRankBits 4 4 (matToBits S7) = true ∧
+    isFullRankBits 4 7 (matToBits G7) = true ∧
+    isFullRankBits 3 7 (matToBits H7) = true :=
+  ⟨isFullRankBits_of_det_eq_one (by decide) (by decide),
+   isFullRankBits_of_right_inv 0 (by decide) (by decide),
+   isFullRankBits_of_det_eq_one (by decide) (by decide),
+   isFullRankBits_of_right_inv !![1; 0] (by decide) (by decide),
+   isFullRankBits_of_right_inv !![0; 1] (by decide) (by decide),
+   isFullRankBits_of_det_eq_one (by decide) (by decide),
+   isFullRankBits_of_det_eq_one (by decide) (by decide),
+   isFullRankBits_of_right_inv !![1, 0; 0, 1; 0, 0] (by decide) (by decide),
+   isFullRankBits_of_det_eq_one (by decide) (by decide),
+   isFullRankBits_of_det_eq_one (by decide) (by decide),
+   isFullRankBits_of_right_inv R7 (by decide) (by decide),
+   isFullRankBits_of_right_inv Q7 (by decide) (by decide)⟩
+
+/-- Exact-length (`Mbits.length = r * c`) rank-deficient matrices (including `r > c`, zero rows,
+repeated rows, and `S7Sing`) are rejected by `isFullRankBits`. -/
+theorem isFullRankBits_exact_length_rank_deficient_regressions :
+    isFullRankBits 2 0 [] = false ∧
+    isFullRankBits 1 1 [false] = false ∧
+    isFullRankBits 1 2 [false, false] = false ∧
+    isFullRankBits 2 2 [false, false, false, false] = false ∧
+    isFullRankBits 2 2 [false, true, false, true] = false ∧
+    isFullRankBits 2 2 [true, true, true, true] = false ∧
+    isFullRankBits 2 3 [true, false, true, true, false, true] = false ∧
+    isFullRankBits 3 2 [true, false, false, true, true, true] = false ∧
+    isFullRankBits 4 4 (matToBits S7Sing) = false :=
+  ⟨isFullRankBits_eq_false_of_gt (by decide) [],
+   isFullRankBits_eq_false_of_left_ker ![1] (by decide) (by decide),
+   isFullRankBits_eq_false_of_left_ker ![1] (by decide) (by decide),
+   isFullRankBits_eq_false_of_left_ker ![1, 0] (by decide) (by decide),
+   isFullRankBits_eq_false_of_left_ker ![1, 1] (by decide) (by decide),
+   isFullRankBits_eq_false_of_left_ker ![1, 1] (by decide) (by decide),
+   isFullRankBits_eq_false_of_left_ker ![1, 1] (by decide) (by decide),
+   isFullRankBits_eq_false_of_gt (by decide) [true, false, false, true, true, true],
+   isFullRankBits_eq_false_of_left_ker ![1, 1, 0, 0] (by decide) (by decide)⟩
+
+/-- Truncated (`Mbits.length < r * c`) and oversized (`Mbits.length > r * c`) bitstrings are
+rejected by `isFullRankBits`, even when zero-padding or prefix truncation yields a full-rank
+matrix under `matFromBits`. -/
+theorem isFullRankBits_malformed_length_regressions :
+    isFullRankBits 1 1 [] = false ∧
+    isFullRankBits 1 2 [true] = false ∧
+    isFullRankBits 2 2 [false, true, true] = false ∧
+    isFullRankBits 2 3 [true, false, false, false, true] = false ∧
+    isFullRankBits 3 3 [false, false, true, false, true, false, true] = false ∧
+    isFullRankBits 4 4 ((matToBits S7).take 15) = false ∧
+    isFullRankBits 0 0 [true] = false ∧
+    isFullRankBits 0 2 [false, true] = false ∧
+    isFullRankBits 1 1 [true, false] = false ∧
+    isFullRankBits 2 2 [true, false, false, true, true] = false ∧
+    isFullRankBits 2 2 [true, false, false, true, true, true] = false ∧
+    isFullRankBits 2 2 [true, true, false, true, false, false] = false ∧
+    isFullRankBits 3 3
+      [true, false, false, false, true, false, false, false, true, false] = false ∧
+    isFullRankBits 4 4 (matToBits S7 ++ [false]) = false :=
+  ⟨isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide),
+   isFullRankBits_eq_false_of_length_ne (by decide)⟩
+
+/-- Non-redundancy of the `Mbits.length = r * c` clause in `isFullRankBits_eq_true_iff`:
+both the truncated `3`-bit word `[false, true, true]` (zero-padded by `matFromBits 2 2` to the
+anti-identity matrix) and the oversized `5`-bit word `[true, false, false, true, true]` (whose
+trailing bit is ignored by `matFromBits 2 2`) decode to rank-`2` matrices, yet neither round-trips
+through `matToBits` and both are rejected by `isFullRankBits 2 2`. -/
+theorem isFullRankBits_length_clause_nonredundant :
+    (matFromBits 2 2 [false, true, true]).rank = 2 ∧
+    matToBits (matFromBits 2 2 [false, true, true]) ≠ [false, true, true] ∧
+    isFullRankBits 2 2 [false, true, true] = false ∧
+    (matFromBits 2 2 [true, false, false, true, true]).rank = 2 ∧
+    matToBits (matFromBits 2 2 [true, false, false, true, true]) ≠
+      [true, false, false, true, true] ∧
+    isFullRankBits 2 2 [true, false, false, true, true] = false := by
+  have htrunc_rank : (matFromBits 2 2 [false, true, true]).rank = 2 :=
+    rank_eq_of_right_inv (matFromBits 2 2 [false, true, true])
+      (matFromBits 2 2 [false, true, true, false]) (by decide)
+  have hover_rank : (matFromBits 2 2 [true, false, false, true, true]).rank = 2 :=
+    rank_eq_of_right_inv (matFromBits 2 2 [true, false, false, true, true])
+      (matFromBits 2 2 [true, false, false, true]) (by decide)
+  exact ⟨htrunc_rank, by decide, isFullRankBits_eq_false_of_length_ne (by decide),
+    hover_rank, by decide, isFullRankBits_eq_false_of_length_ne (by decide)⟩
+
+end FullRankBitsRegressions
 
 end CslibFrontierTests.Crypto.McEliece

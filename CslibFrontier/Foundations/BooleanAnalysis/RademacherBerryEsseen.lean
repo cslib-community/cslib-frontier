@@ -13,11 +13,11 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.RademacherResampling
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Probability.Gaussian.Moments
+import CslibFrontier.Foundations.Probability.Gaussian.MillsRatio
 import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -55,6 +55,9 @@ This module develops two closely related analytic tools for finite Rademacher su
   signed coefficients with `|c r| ≤ τ` (the regular case of the halfspace regularity lemma).
 * `Cslib.BitString.rademacher_berryEsseen`: 1D Berry–Esseen bound via Stein's method for finite
   Rademacher sums (`|Pr[∑ ε_r c_r ≤ z] - Φ(z)| ≤ 30 ∑ c_r³`).
+* `Cslib.BitString.rademacher_berryEsseen_signed`: the same CDF bound with absolute third moments
+  for signed weights. For unit vectors with every absolute weight at most `τ`,
+  `Cslib.BitString.sum_abs_cube_le_of_sum_sq_eq_one` bounds the sum of these moments by `τ`.
 * `Cslib.BitString.rademacher_abs_sub_lt_le_gaussianErf`: centered-interval anti-concentration
   comparing `Pr[|∑ ε_r D_r - θ| < B]` to `gaussianErf (B / √(2 V))`.
 
@@ -73,6 +76,7 @@ This module develops two closely related analytic tools for finite Rademacher su
 public section
 
 open Filter MeasureTheory ProbabilityTheory Real Set Topology
+open Cslib.ForMathlib.ProbabilityTheory
 open scoped BigOperators NNReal
 
 namespace Cslib.BitString
@@ -210,26 +214,6 @@ private theorem expect_abs_rademacherSum_le_one {ℓ : ℕ} {c : Fin ℓ → ℝ
     exact (expect_rademacherSum_sq c).trans_le hsum
   simpa only [Real.sqrt_one] using Real.expect_le_sqrt_of_expect_sq_le Finset.univ hsq
 
-/-- Resampling coordinate `r` of a Rademacher sum gives the symmetric difference over `±c r`. -/
-private theorem expect_signVal_mul_rademacher {ℓ : ℕ} (c : Fin ℓ → ℝ) (r : Fin ℓ)
-    (F : ℝ → ℝ) :
-    (𝔼 ε : Fin ℓ → Bool, signVal (ε r) * c r * F (∑ s, signVal (ε s) * c s)) =
-      𝔼 ε : Fin ℓ → Bool,
-        c r / 2 * (F ((∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) + c r) -
-          F ((∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) - c r)) := by
-  rw [← Fintype.expect_expect_update
-    (fun ε : Fin ℓ → Bool => signVal (ε r) * c r * F (∑ s, signVal (ε s) * c s)) r]
-  refine Finset.expect_congr rfl fun ε _ => ?_
-  have hsum_upd (b : Bool) : (∑ s, signVal (Function.update ε r b s) * c s) =
-      (∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) + signVal b * c r := by
-    rw [← Finset.add_sum_erase Finset.univ (fun s => signVal (Function.update ε r b s) * c s)
-      (Finset.mem_univ r), Function.update_self, add_comm]
-    exact congrArg (· + _)
-      (Finset.sum_congr rfl fun s hs => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hs)])
-  simp only [Function.update_self, hsum_upd, Fintype.expect_bool, signVal_false, signVal_true,
-    one_mul, neg_one_mul, ← sub_eq_add_neg]
-  ring
-
 /-- Clipped linear ramp centered at `(a + b) / 2` with half-width `(b - a + 2 δ) / 2`. -/
 private noncomputable def rademacherRamp (a b δ x : ℝ) : ℝ :=
   max (-((b - a + 2 * δ) / 2)) (min ((b - a + 2 * δ) / 2) (x - (a + b) / 2))
@@ -324,6 +308,34 @@ theorem rademacher_antiConcentration {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀
   linarith [hlower.trans hupper]
 
 open Finset in
+private theorem expect_rademacher_abs_coeff {ℓ : ℕ} (c : Fin ℓ → ℝ) (f : ℝ → ℝ) :
+    (𝔼 ε : Fin ℓ → Bool, f (∑ r, signVal (ε r) * c r)) =
+      𝔼 ε : Fin ℓ → Bool, f (∑ r, signVal (ε r) * |c r|) := by
+  let e : (Fin ℓ → Bool) ≃ (Fin ℓ → Bool) :=
+    Function.Involutive.toPerm (fun ε r => xor (ε r) (decide (c r < 0))) fun ε =>
+      funext fun r => by simp
+  have hflip (ε : Fin ℓ → Bool) : ∑ r, signVal (ε r) * c r = ∑ r, signVal (e ε r) * |c r| := by
+    refine sum_congr rfl fun r _ => ?_
+    change signVal (ε r) * c r = signVal (xor (ε r) (decide (c r < 0))) * |c r|
+    rcases lt_or_ge (c r) 0 with h | h
+    · cases ε r <;> simp [signVal, h, abs_of_neg h]
+    · cases ε r <;> simp [signVal, not_lt.2 h, abs_of_nonneg h]
+  exact Fintype.expect_equiv e _ _ fun ε => congrArg f (hflip ε)
+
+open Finset in
+/-- For a unit vector bounded coordinatewise by `τ`, the sum of absolute
+third moments of the corresponding Rademacher summands is at most `τ`. -/
+theorem sum_abs_cube_le_of_sum_sq_eq_one {ι : Type*} [Fintype ι] {c : ι → ℝ} {τ : ℝ}
+    (hsum : ∑ r, c r ^ 2 = 1) (hreg : ∀ r, |c r| ≤ τ) :
+    ∑ r, |c r| ^ 3 ≤ τ := by
+  calc
+    ∑ r, |c r| ^ 3 = ∑ r, |c r| * c r ^ 2 :=
+      sum_congr rfl fun r _ => by rw [pow_succ', sq_abs]
+    _ ≤ ∑ r, τ * c r ^ 2 :=
+      sum_le_sum fun r _ => mul_le_mul_of_nonneg_right (hreg r) (sq_nonneg _)
+    _ = τ := by rw [← mul_sum, hsum, mul_one]
+
+open Finset in
 /-- **Anti-concentration of a regular Rademacher sum.** If `∑ c r ^ 2 = 1` and every `|c r| ≤ τ`,
 the Rademacher sum `∑ ±c r` lies in `[a, b]` with probability at most `(b - a) + 8τ`. Signs of the
 coefficients are absorbed into the Rademacher variables, and `∑ |c r| ^ 3 ≤ τ ∑ c r ^ 2 = τ`
@@ -334,130 +346,10 @@ theorem rademacher_antiConcentration_of_abs_le {ℓ : ℕ} (c : Fin ℓ → ℝ)
     (𝔼 ε : Fin ℓ → Bool,
       if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) ≤
     (b - a) + 8 * τ := by
-  let e : (Fin ℓ → Bool) ≃ (Fin ℓ → Bool) :=
-    Function.Involutive.toPerm (fun ε r => xor (ε r) (decide (c r < 0))) fun ε =>
-      funext fun r => by simp
-  have hflip (ε : Fin ℓ → Bool) : ∑ r, signVal (ε r) * c r = ∑ r, signVal (e ε r) * |c r| := by
-    refine sum_congr rfl fun r _ => ?_
-    change signVal (ε r) * c r = signVal (xor (ε r) (decide (c r < 0))) * |c r|
-    rcases lt_or_ge (c r) 0 with h | h
-    · cases ε r <;> simp [signVal, h, abs_of_neg h]
-    · cases ε r <;> simp [signVal, not_lt.2 h, abs_of_nonneg h]
   have hsum' : ∑ r, |c r| ^ 2 = 1 := by simpa [sq_abs] using hsum
-  have hcube : ∑ r, |c r| ^ 3 ≤ τ :=
-    calc ∑ r, |c r| ^ 3 = ∑ r, |c r| * |c r| ^ 2 := sum_congr rfl fun r _ => by ring
-      _ ≤ ∑ r, τ * |c r| ^ 2 :=
-          sum_le_sum fun r _ => mul_le_mul_of_nonneg_right (hreg r) (sq_nonneg _)
-      _ = τ := by rw [← mul_sum, hsum', mul_one]
-  simp_rw [hflip]
-  rw [Fintype.expect_equiv e _ (fun ε =>
-    if a ≤ ∑ r, signVal (ε r) * |c r| ∧ ∑ r, signVal (ε r) * |c r| ≤ b then (1 : ℝ) else 0)
-    fun _ => rfl]
+  have hcube := sum_abs_cube_le_of_sum_sq_eq_one hsum hreg
+  rw [expect_rademacher_abs_coeff c (fun w => if a ≤ w ∧ w ≤ b then 1 else 0)]
   linarith [rademacher_antiConcentration (c := fun r => |c r|) (fun _ => abs_nonneg _) hsum' hab]
-
-/-! ### Mills's ratio bounds for the standard Gaussian -/
-
-/-- Mills's ratio `R(t) = (1 - Φ(t)) / φ(t)` for the standard Gaussian. -/
-private noncomputable def millsRatio (t : ℝ) : ℝ :=
-  (1 - cdf (gaussianReal 0 1) t) / gaussianPDFReal 0 1 t
-
-private theorem gaussianPDFReal_neg (t : ℝ) :
-    gaussianPDFReal 0 1 (-t) = gaussianPDFReal 0 1 t := by
-  simp only [gaussianPDFReal_def, sub_zero, neg_sq]
-
-private theorem hasDerivAt_gaussianPDFReal_std (x : ℝ) :
-    HasDerivAt (gaussianPDFReal 0 1) (-x * gaussianPDFReal 0 1 x) x := by
-  convert hasDerivAt_gaussianPDFReal 0 1 x using 1
-  simp only [sub_zero, NNReal.coe_one, div_one]
-
-private theorem tendsto_gaussianPDFReal_atTop :
-    Tendsto (gaussianPDFReal 0 1) atTop (𝓝 0) := by
-  have h : Tendsto (fun z : ℝ => -(1 / 2) * z ^ 2) atTop atBot :=
-    (tendsto_pow_atTop two_ne_zero).const_mul_atTop_of_neg (by norm_num)
-  have h' := (tendsto_exp_atBot.comp h).const_mul (√(2 * Real.pi))⁻¹
-  rw [mul_zero] at h'
-  refine h'.congr fun z => ?_
-  simp only [gaussianPDFReal_def, Function.comp_apply, NNReal.coe_one, mul_one, sub_zero]
-  rw [show -(1 / 2 : ℝ) * z ^ 2 = -z ^ 2 / 2 by ring]
-
-/-- For all `t : ℝ`, `t * R(t) ≤ 1` (from `𝔼[(Z - t)₊] = φ(t) - t P(Z > t) ≥ 0`). -/
-private theorem mul_millsRatio_le_one (t : ℝ) : t * millsRatio t ≤ 1 := by
-  have hnonneg : 0 ≤ ∫ z, max (z - t) 0 ∂gaussianReal 0 1 :=
-    integral_nonneg fun z => le_max_right (z - t) 0
-  rw [integral_max_sub_gaussianReal,
-    show (gaussianReal 0 1).real (Ioi t) = 1 - cdf (gaussianReal 0 1) t by
-      rw [← compl_Iic, probReal_compl_eq_one_sub measurableSet_Iic, cdf_eq_real]] at hnonneg
-  rw [millsRatio, mul_div_assoc', div_le_one (gaussianPDFReal_pos 0 1 t one_ne_zero)]
-  linarith
-
-/-- For `t ≥ 0`, Mills's ratio satisfies `R(t) ≤ 2`. -/
-private theorem millsRatio_le_two {t : ℝ} (ht : 0 ≤ t) : millsRatio t ≤ 2 := by
-  have hderiv (x : ℝ) : HasDerivAt millsRatio (x * millsRatio x - 1) x := by
-    have hφ_ne : gaussianPDFReal 0 1 x ≠ 0 := (gaussianPDFReal_pos 0 1 x one_ne_zero).ne'
-    refine (((hasDerivAt_cdf_gaussianReal 0 one_ne_zero x).const_sub 1).div
-      (hasDerivAt_gaussianPDFReal_std x) hφ_ne).congr_deriv ?_
-    rw [millsRatio]
-    field_simp [hφ_ne]
-    ring
-  refine (antitone_of_deriv_nonpos (fun x => (hderiv x).differentiableAt) (fun x => by
-    rw [(hderiv x).deriv]
-    linarith [mul_millsRatio_le_one x]) ht).trans ?_
-  rw [millsRatio, cdf_gaussianReal_zero_zero one_ne_zero, gaussianPDFReal_def]
-  simp only [NNReal.coe_one, mul_one, sub_zero, zero_pow two_ne_zero, neg_zero, zero_div,
-    Real.exp_zero, div_inv_eq_mul]
-  linarith [show √(2 * Real.pi) ≤ 4 from
-    Real.sqrt_le_iff.2 ⟨by norm_num, by linarith [Real.pi_lt_four]⟩]
-
-/-- Lower bound on Mills's ratio: `t / (1 + t ^ 2) ≤ R(t)` for all `t : ℝ`. -/
-private theorem div_one_add_sq_le_millsRatio (t : ℝ) : t / (1 + t ^ 2) ≤ millsRatio t := by
-  let h : ℝ → ℝ := fun x =>
-    (1 - cdf (gaussianReal 0 1) x) - x / (1 + x ^ 2) * gaussianPDFReal 0 1 x
-  have hderiv (x : ℝ) : HasDerivAt h (-(2 / (1 + x ^ 2) ^ 2) * gaussianPDFReal 0 1 x) x := by
-    have hden : 1 + x ^ 2 ≠ 0 := by positivity
-    have hq : HasDerivAt (fun u => u / (1 + u ^ 2)) ((1 - x ^ 2) / (1 + x ^ 2) ^ 2) x :=
-      ((hasDerivAt_id' x).div (show HasDerivAt (fun u : ℝ => 1 + u ^ 2) (2 * x) x from
-        ((hasDerivAt_pow 2 x).const_add (1 : ℝ)).congr_deriv (by norm_num)) hden).congr_deriv
-        (by ring)
-    refine (((hasDerivAt_cdf_gaussianReal 0 one_ne_zero x).const_sub 1).sub
-      (hq.mul (hasDerivAt_gaussianPDFReal_std x))).congr_deriv ?_
-    field_simp [hden]
-    ring
-  have htend_prod : Tendsto (fun x => x / (1 + x ^ 2) * gaussianPDFReal 0 1 x) atTop (𝓝 0) :=
-    squeeze_zero'
-      ((eventually_ge_atTop (0 : ℝ)).mono fun x hx =>
-        mul_nonneg (div_nonneg hx (by positivity)) (gaussianPDFReal_nonneg 0 1 x))
-      ((eventually_ge_atTop (0 : ℝ)).mono fun x _ =>
-        mul_le_of_le_one_left (gaussianPDFReal_nonneg 0 1 x)
-          ((div_le_one (by positivity)).2 (by nlinarith [sq_nonneg (x - 1)])))
-      tendsto_gaussianPDFReal_atTop
-  have hnonneg : 0 ≤ h t := le_of_tendsto
-    (by simpa only [sub_self, sub_zero] using
-      ((tendsto_const_nhds (x := (1 : ℝ))).sub
-        (tendsto_cdf_atTop (gaussianReal 0 1))).sub htend_prod)
-    ((eventually_ge_atTop t).mono fun _ hs => antitone_of_deriv_nonpos
-      (fun x => (hderiv x).differentiableAt) (fun x => by
-        rw [(hderiv x).deriv]
-        exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.2 (by positivity))
-          (gaussianPDFReal_nonneg 0 1 x)) hs)
-  rw [millsRatio, le_div_iff₀ (gaussianPDFReal_pos 0 1 t one_ne_zero)]
-  dsimp only [h] at hnonneg
-  linarith
-
-/-- For `t ≥ 0`, `0 ≤ (1 + t ^ 2) * R(t) - t ≤ 4`. -/
-private theorem millsRatio_aux_bounds {t : ℝ} (ht : 0 ≤ t) :
-    0 ≤ (1 + t ^ 2) * millsRatio t - t ∧ (1 + t ^ 2) * millsRatio t - t ≤ 4 := by
-  refine ⟨by
-    linarith [(div_le_iff₀ (by positivity : (0 : ℝ) < 1 + t ^ 2)).1
-      (div_one_add_sq_le_millsRatio t)], ?_⟩
-  rcases le_or_gt 1 t with ht1 | ht1
-  · have h1 := mul_le_mul_of_nonneg_left
-      ((le_div_iff₀' (by linarith : 0 < t)).2 (mul_millsRatio_le_one t))
-      (by positivity : 0 ≤ 1 + t ^ 2)
-    have h2 : (1 + t ^ 2) * (1 / t) - t = t⁻¹ := by
-      field_simp [(by linarith : t ≠ 0)]
-      ring
-    linarith [inv_le_one_of_one_le₀ ht1]
-  · nlinarith [millsRatio_le_two ht]
 
 /-! ### Stein equation solution for the indicator `1_{u ≤ z}` -/
 
@@ -598,7 +490,7 @@ private theorem steinGLeftDeriv_bounds {z u : ℝ} (huz : u ≤ z) :
   have hΦz1 : 1 - cdf (gaussianReal 0 1) z ≤ 1 := by linarith [cdf_nonneg (gaussianReal 0 1) z]
   dsimp only [steinGLeftDeriv]
   rcases lt_or_ge u 0 with hu | hu
-  · have hmb := millsRatio_aux_bounds (show 0 ≤ -u by linarith)
+  · have hmb := millsRatio_curvature_bounds (show 0 ≤ -u by linarith)
     rw [show u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u / gaussianPDFReal 0 1 u =
         (1 + (-u) ^ 2) * millsRatio (-u) - -u by
       rw [show cdf (gaussianReal 0 1) u = 1 - cdf (gaussianReal 0 1) (-u) by
@@ -608,7 +500,7 @@ private theorem steinGLeftDeriv_bounds {z u : ℝ} (huz : u ≤ z) :
     exact ⟨mul_nonneg hΦz0 hmb.1, by nlinarith [abs_nonneg u]⟩
   · have hφu : 0 < gaussianPDFReal 0 1 u := gaussianPDFReal_pos 0 1 u one_ne_zero
     have hΦu0 : 0 ≤ cdf (gaussianReal 0 1) u := cdf_nonneg (gaussianReal 0 1) u
-    have hmb := millsRatio_aux_bounds hu
+    have hmb := millsRatio_curvature_bounds hu
     refine ⟨mul_nonneg hΦz0 (add_nonneg hu
       (div_nonneg (mul_nonneg (by positivity) hΦu0) hφu.le)), ?_⟩
     have hterm2 : (1 + u ^ 2) * cdf (gaussianReal 0 1) u *
@@ -626,7 +518,7 @@ private theorem steinGLeftDeriv_bounds {z u : ℝ} (huz : u ≤ z) :
 
 private theorem steinGRightDeriv_bounds {z u : ℝ} (hz : 0 ≤ z) (hzu : z ≤ u) :
     0 ≤ steinGRightDeriv z u ∧ steinGRightDeriv z u ≤ 5 + 2 * |u| := by
-  have hmb := millsRatio_aux_bounds (hz.trans hzu)
+  have hmb := millsRatio_curvature_bounds (hz.trans hzu)
   dsimp only [steinGRightDeriv]
   exact ⟨mul_nonneg (cdf_nonneg _ _) hmb.1,
     by nlinarith [cdf_nonneg (gaussianReal 0 1) z, cdf_le_one (gaussianReal 0 1) z, abs_nonneg u]⟩
@@ -855,6 +747,16 @@ theorem rademacher_berryEsseen {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀ r, 0 
       abs_sub (cdf (gaussianReal 0 1) (-z) - cdf (gaussianReal 0 1) (-z - η))
         ((𝔼 ε : Fin ℓ → Bool, if W ε ≤ -z - η then (1 : ℝ) else 0) -
           cdf (gaussianReal 0 1) (-z - η))]
+
+/-- **Berry–Esseen for signed coefficients**. Independent signs absorb the signs
+of the coefficients, leaving the absolute third moments in the error bound. -/
+theorem rademacher_berryEsseen_signed {ℓ : ℕ} {c : Fin ℓ → ℝ}
+    (hsum : ∑ r, c r ^ 2 = 1) (z : ℝ) :
+    |(𝔼 ε : Fin ℓ → Bool, if ∑ r, signVal (ε r) * c r ≤ z then (1 : ℝ) else 0) -
+      cdf (gaussianReal 0 1) z| ≤ 30 * ∑ r, |c r| ^ 3 := by
+  rw [expect_rademacher_abs_coeff c (fun w => if w ≤ z then 1 else 0)]
+  exact rademacher_berryEsseen (c := fun r => |c r|) (fun _ => abs_nonneg _)
+    (by simpa only [sq_abs] using hsum) z
 
 /-- Anderson's inequality in CDF/erf form: any interval of half-width `B / σ` has standard
 Gaussian mass at most `gaussianErf (B / (√2 * σ))`. -/

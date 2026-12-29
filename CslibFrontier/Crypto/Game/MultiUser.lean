@@ -8,16 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Game.MultiUser.Sample
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Foundations.Data.List.GetD
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop.HybridStep
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
@@ -44,7 +44,9 @@ user keys on slots `> slot`:
   `slot`, not uniform in `slot`), preserving query budgets (`isQueryBounded_muToSingleUserAtSlot`),
   and yielding the triangle-inequality sum bound (`advantage_muOracleGame_le_sum`); the untruncated
   fixed-slot hybrid yields the exact `users n * ε n` statistical (unbounded-adversary) transfer of
-  `Game.IndistinguishableWithError` (`indistinguishableWithError_muOracleGame_unbounded`).
+  `Game.IndistinguishableWithError` (`indistinguishableWithError_muOracleGame_unbounded`) and the
+  exact `q -> q` query-bounded statistical transfer
+  (`indistinguishableWithin_muOracleGame_queries`).
 * `muToSingleUserHybrid`: sampled hybrid reduction parameterized by `sampleSlot : ℕ → ProbComp ℕ`,
   certified `IsOraclePPT` (`isOraclePPT_muToSingleUserHybrid`) whenever `sampleSlot` is strict PPT,
   preserving query budgets (`isQueryBounded_muToSingleUserHybrid`). With `muUniformSlot`, it gives
@@ -75,9 +77,10 @@ user keys on slots `> slot`:
   `Cslib.Crypto.advantage_muOracleGame_le_mul_unif`,
   `Cslib.Crypto.advantage_muOracleGame_le_two_mul_dyadic`: concrete `ℝ≥0` hybrid bounds.
 * `Cslib.Crypto.indistinguishableWithError_muOracleGame_unbounded`,
-  `Cslib.Crypto.indistinguishable_muOracleGame`: statistical (unbounded-adversary) concrete error
-  transfer and asymptotic computational multi-user security transfer from single-user
-  indistinguishability.
+  `Cslib.Crypto.indistinguishableWithin_muOracleGame_queries`,
+  `Cslib.Crypto.indistinguishable_muOracleGame`: statistical (unbounded-adversary and
+  query-bounded) concrete transfers and asymptotic computational multi-user security transfer from
+  single-user indistinguishability.
 -/
 
 public section
@@ -208,14 +211,13 @@ def muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ) (sampleSlot : ℕ →
 
 /-! ### Query-Count Preservation -/
 
-/-- The fixed-slot hybrid reduction makes at most as many external queries as `A n []`. -/
-theorem isQueryBounded_muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
+private theorem isQueryBounded_muToSingleUserAtSlotWith {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
-    (replyBound : ℕ → List Bool → ℕ)
+    (cap : ℕ → List Bool → List Bool → List Bool)
     {A : ℕ → List Bool → FunctionOracleComp Op Bool} {n slot budget : ℕ}
     (hA : (A n []).IsQueryBounded budget) :
-    (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot n
+    (muToSingleUserAtSlotWith users genReal genIdeal realOracle idealOracle cap A slot n
       []).IsQueryBounded budget := by
   refine ProbOracleComp.isCostBounded_sample_bind fun realKeys =>
     ProbOracleComp.isCostBounded_sample_bind fun idealKeys => ?_
@@ -231,6 +233,18 @@ theorem isQueryBounded_muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
     · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
     · exact OracleComp.IsCostBounded.pure _ 1
+
+/-- The fixed-slot hybrid reduction makes at most as many external queries as `A n []`. -/
+theorem isQueryBounded_muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
+    (genReal genIdeal : ℕ → ProbComp (List Bool))
+    (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
+    (replyBound : ℕ → List Bool → ℕ)
+    {A : ℕ → List Bool → FunctionOracleComp Op Bool} {n slot budget : ℕ}
+    (hA : (A n []).IsQueryBounded budget) :
+    (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot n
+      []).IsQueryBounded budget :=
+  isQueryBounded_muToSingleUserAtSlotWith users genReal genIdeal realOracle idealOracle
+    (fun n w => List.take (replyBound n w)) hA
 
 /-- The sampled hybrid reduction makes at most as many external queries as `A n []`. -/
 theorem isQueryBounded_muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ)
@@ -388,14 +402,10 @@ private theorem eval_muOracleHybridGame_users {Op : Type} (users : ℕ → ℕ)
     ProbComp.eval
         (muOracleHybridGame users genReal genIdeal realOracle idealOracle A n (users n)) =
       ProbComp.eval (muOracleGame users genReal realOracle A n) := by
-  simp only [muOracleHybridGame, muOracleGame, Nat.sub_self, OracleComp.replicate_zero, pmf_norm]
-  congr 1 with keys : 1
-  congr 1
-  congr 1
-  funext req
-  split_ifs with h1
-  · rfl
-  · rfl
+  simp only [muOracleHybridGame, muOracleGame, Nat.sub_self, OracleComp.replicate_zero,
+    rhl_inline]
+  refine congrArg (PMF.bind _) (funext fun _ => congrArg ProbComp.eval
+    (congrArg _ (funext fun _ => by split_ifs <;> rfl)))
 
 private theorem eval_singleUserOracleGame_real_atSlot {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
@@ -410,10 +420,9 @@ private theorem eval_singleUserOracleGame_real_atSlot {Op : Type} (users : ℕ �
       ProbComp.eval
         (muOracleHybridGame users genReal genIdeal realOracle idealOracle A n (slot + 1)) := by
   have hsub : users n - 1 - slot = users n - (slot + 1) := by omega
-  simp only [singleUserOracleGame, muToSingleUserAtSlotWith, muOracleHybridGame, hsub,
-    OracleComp.replicate_snoc, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_simulate, pmf_norm]
-  rw [PMF.bind_comm]
+  simp only [rhl_inline, singleUserOracleGame, muToSingleUserAtSlotWith, muOracleHybridGame, hsub,
+    OracleComp.replicate_snoc]
+  rhl_swap left realKeys to_front
   refine PMF.bind_congr_on_support _ _ _ fun pre hpre => ?_
   have hpreLen : pre.length = slot := ((ProbComp.mem_support_replicate_iff _ _ _).mp hpre).1
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
@@ -424,21 +433,19 @@ private theorem eval_singleUserOracleGame_real_atSlot {Op : Type} (users : ℕ �
   by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
   · by_cases hlt : (decodeMultiKeyRequest req.2).1 < slot
     · have hlt1 : (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
-      simp only [hu, hlt, hlt1, ↓reduceIte, ProbOracleComp.run_sample,
-        List.getD_append_singleton, hpreLen]
+      simp only [hu, hlt, hlt1, ↓reduceIte, rhl_inline, List.getD_append_singleton, hpreLen]
     · by_cases heq : (decodeMultiKeyRequest req.2).1 = slot
       · have hlt1 : (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
         simp only [hu, hlt, hlt1, ↓reduceIte, List.getD_append_singleton, hpreLen]
-        simp only [heq, ↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query,
-          ProbComp.eval_map]
+        simp only [heq, ↓reduceIte, rhl_inline]
         exact (PMF.map_congr_on_support _ _ id fun r hr =>
           hcapR k hk (req.1, (decodeMultiKeyRequest req.2).2) r hr).trans
           (PMF.map_id _)
       · have hnot : ¬ (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
         have hidx : (decodeMultiKeyRequest req.2).1 - slot - 1 =
             (decodeMultiKeyRequest req.2).1 - (slot + 1) := by omega
-        simp only [hu, hlt, heq, hnot, ↓reduceIte, ProbOracleComp.run_sample, hidx]
-  · simp only [hu, ↓reduceIte, ProbOracleComp.run_pure]
+        simp only [hu, hlt, heq, hnot, ↓reduceIte, rhl_inline, hidx]
+  · simp only [hu, ↓reduceIte, rhl_inline]
 
 private theorem eval_singleUserOracleGame_ideal_atSlot {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
@@ -453,10 +460,9 @@ private theorem eval_singleUserOracleGame_ideal_atSlot {Op : Type} (users : ℕ 
       ProbComp.eval
         (muOracleHybridGame users genReal genIdeal realOracle idealOracle A n slot) := by
   have hsucc : users n - slot = (users n - 1 - slot) + 1 := by omega
-  simp only [singleUserOracleGame, muToSingleUserAtSlotWith, muOracleHybridGame, hsucc,
-    OracleComp.replicate_succ, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_simulate, pmf_norm]
-  rw [PMF.bind_comm]
+  simp only [rhl_inline, singleUserOracleGame, muToSingleUserAtSlotWith, muOracleHybridGame, hsucc,
+    OracleComp.replicate_succ]
+  rhl_swap left realKeys to_front
   refine PMF.bind_congr_on_support _ _ _ fun pre _ => ?_
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   refine PMF.bind_congr_on_support _ _ _ fun post _ => ?_
@@ -464,18 +470,16 @@ private theorem eval_singleUserOracleGame_ideal_atSlot {Op : Type} (users : ℕ 
   congr 2 with req : 1
   simp only [muOracleHandlerAtSlot]
   split_ifs with hu hlt heq
-  · simp only [ProbOracleComp.run_sample]
-  · simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_map,
-      heq, Nat.sub_self, List.getD_cons_zero]
+  · simp only [rhl_inline]
+  · simp only [rhl_inline, heq, Nat.sub_self, List.getD_cons_zero]
     exact (PMF.map_congr_on_support _ _ id fun r hr =>
       hcapI k hk (req.1, (decodeMultiKeyRequest req.2).2) r hr).trans
       (PMF.map_id _)
-  · simp only [ProbOracleComp.run_sample]
+  · simp only [rhl_inline]
     have hpos : (decodeMultiKeyRequest req.2).1 - slot =
-        ((decodeMultiKeyRequest req.2).1 - slot - 1) + 1 := by
-      omega
+        ((decodeMultiKeyRequest req.2).1 - slot - 1) + 1 := by omega
     conv_rhs => rw [hpos, List.getD_cons_succ]
-  · simp only [ProbOracleComp.run_pure]
+  · simp only [rhl_inline]
 
 private theorem advantage_muOracleGame_le_sum_with {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
@@ -571,32 +575,29 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
     rw [havg]
     congr 1
     rw [Game.advantage_comm]
+    simp only [singleUserOracleGame, muToSingleUserHybrid, hpos, ↓reduceIte, hlaw hpos,
+      rhl_inline]
     congr 1
-    · simp only [singleUserOracleGame, muToSingleUserHybrid, hpos, ↓reduceIte,
-        ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, hlaw hpos,
-        PMF.bind_map, Function.comp_def]
-      pmf_swap with i
+    · rhl_swap right x to_front
+      refine congrArg (PMF.bind _) (funext fun i => ?_)
       by_cases hi : i.val < users n
       · simp only [hi, ↓reduceIte, ← ProbComp.eval_bind]
         exact (eval_singleUserOracleGame_real_atSlot users genReal genIdeal realOracle idealOracle
           (fun n w => List.take (replyBound n w)) A hi
           (fun k hk req r hr => List.take_of_length_le (hboundR k hk req r hr))).symm
-      · simp [hi]
-    · simp only [singleUserOracleGame, muToSingleUserHybrid, hpos, ↓reduceIte,
-        ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, hlaw hpos,
-        PMF.bind_map, Function.comp_def]
-      pmf_swap with i
+      · simp only [hi, ↓reduceIte, rhl_inline, PMF.bind_const]
+    · rhl_swap right x to_front
+      refine congrArg (PMF.bind _) (funext fun i => ?_)
       by_cases hi : i.val < users n
       · simp only [hi, ↓reduceIte, ← ProbComp.eval_bind]
         exact (eval_singleUserOracleGame_ideal_atSlot users genReal genIdeal realOracle idealOracle
           (fun n w => List.take (replyBound n w)) A hi
           (fun k hk req r hr => List.take_of_length_le (hboundI k hk req r hr))).symm
-      · simp [hi]
+      · simp only [hi, ↓reduceIte, rhl_inline, PMF.bind_const]
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp only [hzero, muOracleGame, singleUserOracleGame, muToSingleUserHybrid,
-      OracleComp.replicate_zero, lt_self_iff_false, Nat.not_lt_zero, ↓reduceIte,
-      ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
-      Game.advantage_self, mul_zero]
+      OracleComp.replicate_zero, lt_self_iff_false, Nat.not_lt_zero, ↓reduceIte, rhl_inline,
+      PMF.bind_const, Game.advantage_self, mul_zero]
 
 /-- Concrete `ℝ≥0` multi-user hybrid bound with exact factor `users n` using the uniform slot
 sampler `muUniformSlot`. -/
@@ -658,7 +659,7 @@ theorem advantage_muOracleGame_le_two_mul_dyadic {Op : Type} (users : ℕ → �
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muOracleGame]
 
-/-! ### Statistical Concrete-Error and Asymptotic Multi-User Indistinguishability -/
+/-! ### Statistical, Resource-Indexed Concrete, and Asymptotic Multi-User Indistinguishability -/
 
 /-- Exact factor-`users n` statistical (unbounded-adversary) transfer of
 `Game.IndistinguishableWithError` under the multi-user oracle lift.
@@ -688,6 +689,28 @@ theorem indistinguishableWithError_muOracleGame_unbounded {Op : Type} {users : �
   refine (advantage_muOracleGame_le_sum_with users genReal genIdeal realOracle idealOracle
     (fun _ _ => id) A n (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)).trans ?_
   refine (Finset.sum_le_sum fun slot _ => hsingle _ trivial n).trans ?_
+  simp
+
+/-- Exact factor-`users n` statistical `Game.WithinQueries` multi-user transfer (`q -> q`),
+requiring no PPT premises or reply-length bounds on `users`, key generation, or the oracles. -/
+theorem indistinguishableWithin_muOracleGame_queries {Op : Type} {users : ℕ → ℕ}
+    {genReal genIdeal : ℕ → ProbComp (List Bool)}
+    {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
+    {ε : ℕ → ℕ → ℝ≥0}
+    (hsingle : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (singleUserOracleGame genReal realOracle A n))
+      (fun A n => ProbComp.eval (singleUserOracleGame genIdeal idealOracle A n))
+      Game.WithinQueries ε) :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (muOracleGame users genReal realOracle A n))
+      (fun A n => ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
+      Game.WithinQueries (fun n q => (users n : ℝ≥0) * ε n q) := by
+  intro n q A hA
+  refine (advantage_muOracleGame_le_sum_with users genReal genIdeal realOracle idealOracle
+    (fun _ _ => id) A n (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)).trans ?_
+  refine (Finset.sum_le_sum fun slot _ =>
+    hsingle n q _ (isQueryBounded_muToSingleUserAtSlotWith users genReal genIdeal realOracle
+      idealOracle (fun _ _ => id) hA)).trans ?_
   simp
 
 /-- **Asymptotic multi-user oracle hybrid theorem**: single-user indistinguishability implies

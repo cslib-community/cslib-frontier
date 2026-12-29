@@ -14,11 +14,10 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -446,8 +445,9 @@ theorem eval_run_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
         (PMF.uniformOfFintype (Wire n C.size → Bool)).bind fun perm =>
           (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
             ProbComp.eval (D (hybridView C I F tw x j key perm R fun p => f (tw p))) := by
-  simp only [ProbOracleComp.run, reduction, interp_norm, ProbOracleComp.interpret_tabulate,
-    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, mem_slotEnum, ite_true]
+  simp only [reduction, rhl_inline, ProbComp.eval_uniform]
+  simp only [ProbOracleComp.run, ProbOracleComp.interpret_tabulate, rhl_inline, mem_slotEnum,
+    ite_true]
 
 /-- Hybrid `0` is the real experiment. -/
 theorem hybridGame_zero (C : Circuit σ n m) (I : Interpretation σ Bool)
@@ -464,8 +464,7 @@ theorem hybridGame_zero (C : Circuit σ n m) (I : Interpretation σ Bool)
       · exact fun ⟨_, _, hk⟩ => Nat.not_lt_zero _ hk
     · rfl
     · rfl
-  simp only [hybridGame, realGame, garble, hv, bind_assoc, pure_bind, ProbComp.eval_bind,
-    ProbComp.eval_uniform, PMF.bind_const]
+  simp only [hybridGame, realGame, garble, hv, rhl_inline, ProbComp.eval_uniform, PMF.bind_const]
 
 /-- Every hybrid from `n + C.size` on is the simulated experiment. -/
 theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
@@ -496,8 +495,7 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
       change perm (C.outputs o) = C.program.trace I x (C.outputs o) + perm (C.outputs o) +
         C.program.trace I x (C.outputs o)
       rw [add_comm, ← add_assoc, BooleanRing.add_self, zero_add]
-  simp only [hybridGame, simGame, simulate, hv, bind_assoc, pure_bind, ProbComp.eval_bind,
-    ProbComp.eval_uniform]
+  simp only [hybridGame, simGame, simulate, hv, rhl_inline, ProbComp.eval_uniform]
   conv_rhs =>
     enter [2, A]
     rw [← PMF.bind_const (PMF.uniformOfFintype (Wire n C.size → K))
@@ -510,7 +508,8 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     obtain ⟨hA, hB⟩ := Prod.mk.inj h
     have hperm : perm₁ = perm₂ := funext fun w => by
       have hc := congrArg Prod.snd (congr_fun hA w)
-      simpa [add_assoc, BooleanRing.add_self] using congrArg (C.program.trace I x w + ·) hc
+      simpa only [← add_assoc, BooleanRing.add_self, zero_add] using
+        congrArg (C.program.trace I x w + ·) hc
     refine Prod.ext (funext fun ⟨w, c⟩ => ?_) hperm
     subst hperm
     by_cases hc : c = C.program.trace I x w + perm₁ w
@@ -520,9 +519,7 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
       exact congr_fun hB w
   · simp only [Fintype.card_prod, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
       Finset.card_univ, mul_pow]
-    rw [show Fintype.card (Wire n C.size) * 2 =
-      Fintype.card (Wire n C.size) + Fintype.card (Wire n C.size) by omega, pow_add]
-    ring
+    rw [mul_two, pow_add, mul_right_comm]
 
 /-- Against the keyed oracle, reduction `j` plays hybrid `j`. -/
 theorem eval_realExperiment_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
@@ -532,20 +529,18 @@ theorem eval_realExperiment_reduction (C : Circuit σ n m) (I : Interpretation �
       hybridGame C I F tw x D j := by
   by_cases hj : j < n + C.size
   swap
-  · simp only [PRF.realExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+  · simp only [PRF.realExperiment, hybridGame, rhl_inline, ProbComp.eval_uniform,
       eval_run_reduction,
       fun a key perm R => hybridView_eq_of_le C I F tw x (Nat.le_of_not_lt hj) key perm R
         (fun p => F a (tw p)) (realOracle C F tw key),
       PMF.bind_const]
   let w : Wire n C.size := Wire.ofNat j hj
-  have hw : w.toNat = j := Wire.toNat_ofNat j hj
-  simp only [PRF.realExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, hybridView_update C I F tw x j w hw]
-  pmf_hoist (PMF.uniformOfFintype (Wire n C.size → Bool))
-  congr 1 with perm : 1
-  conv_rhs =>
-    rw [← Cslib.Probability.PMF.uniformOfFintype_update (w, !activeColour C I x perm w) (γ := K)]
-  simp only [pmf_norm]
+  simp only [PRF.realExperiment, hybridGame, ProbComp.eval_uniform, eval_run_reduction,
+    hybridView_update C I F tw x j w (Wire.toNat_ofNat j hj), rhl_inline]
+  rhl_swap left perm to_front
+  rhl_swap right perm to_front
+  refine congrArg _ (funext fun perm => ?_)
+  rw [Cslib.Probability.PMF.bind_uniformOfFintype_update (w, !activeColour C I x perm w)]
 
 variable [Fintype T] [DecidableEq T]
 
@@ -557,9 +552,10 @@ theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation 
     ProbComp.eval (PRF.idealExperiment (reduction C I F tw x D j)) =
       hybridGame C I F tw x D (j + 1) := by
   classical
-  simp only [PRF.idealExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction]
-  pmf_swap with key perm
+  simp only [PRF.idealExperiment, hybridGame, ProbComp.eval_uniform, eval_run_reduction,
+    rhl_inline]
+  rhl_swap left f after perm
+  refine congrArg _ (funext fun key => congrArg _ (funext fun perm => ?_))
   let Ω := (T → K × Bool) × (Row C.topology → K × Bool)
   let G : (Row C.topology → K × Bool) → PMF Bool := fun tab =>
     ProbComp.eval (D ⟨tab, encode (inputEncoding key perm) x, outputDecoding C perm⟩)
@@ -572,8 +568,7 @@ theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation 
       ((PMF.uniformOfFintype (T → K × Bool)).bind fun f =>
         (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R => G (Tfn (f, R))) =
       ((PMF.uniformOfFintype Ω).map Tfn).bind G := by
-    rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [pmf_norm]
+    simp only [Ω, ← Cslib.Probability.PMF.uniformOfFintype_prod, rhl_inline]
   refine (hmap Tl).trans ((congrArg (fun μ => PMF.bind μ G) ?_).trans
     ((PMF.bind_const (PMF.uniformOfFintype (T → K × Bool)) _).symm.trans (hmap Tr)).symm)
   let z : Row C.topology → K × Bool := garbleTable C I F tw key perm

@@ -14,6 +14,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.PCP.Completeness
+import CslibFrontier.Crypto.Game.AttackReplay
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
@@ -80,13 +82,17 @@ Locators in [Micali2000] and [ChiesaYogev2024] are carried from `Kilian.MicaliSo
 ## Main results
 
 * `Cslib.Crypto.micaliVerifyRawBoundedPure_take_eq`,
+  `Cslib.Crypto.micaliVerifyRawBoundedPure_eq_false_of_ne_enc`,
   `Cslib.Crypto.micaliVerifyRawBoundedPure_enc_eq_of_root_le`,
   `Cslib.Crypto.computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params`.
 * `Cslib.Crypto.evalPure_micaliVerifyRawBounded`,
+  `Cslib.Crypto.map_fst_runWith_micaliVerifyRawBounded_of_ne_enc`,
   `Cslib.Crypto.isCostBounded_micaliFSCost_micaliVerifyRawBounded`,
   `Cslib.Crypto.isCostBounded_micaliMTCost_micaliVerifyRawBounded`.
 * `Cslib.Crypto.runWith_functionOracle_micaliVerifyRawWord`,
   `Cslib.Crypto.runWith_functionOracle_micaliVerifyRawWord_randomOracle`,
+  `Cslib.Crypto.map_fst_runWith_micaliVerifyRawWordCore_of_ne_enc`,
+  `Cslib.Crypto.map_fst_runWith_micaliVerifyRawWord_of_ne_enc`,
   `Cslib.Crypto.computesOracleInTimeAndQueriesOn_micaliVerifyRawWord`.
 * `Cslib.Crypto.micaliRawSoundness_bound`,
   `Cslib.Crypto.exists_micaliRawCSProof_of_npRelation`.
@@ -316,6 +322,20 @@ private theorem kilianVerify_congr_hash {H₁ H₂ : List Bool → List Bool →
   unfold kilianVerify kilianCheck MerkleOpening.verify
   simp only [merkleVerify_congr_hash h]
 
+/-- Non-canonical raw proofs (distinct from `encMicaliProof (micaliProofDecoder.decode rawProof)`)
+are always rejected by `micaliVerifyRawBoundedPure`. -/
+theorem micaliVerifyRawBoundedPure_eq_false_of_ne_enc
+    (hTree : List Bool → List Bool) (hFS : α × List Bool → List (List Bool))
+    (V : PCPVerifier α) {σ m : ℕ} {x : α} {rawProof : List Bool}
+    (hne : encMicaliProof (micaliProofDecoder.decode rawProof) ≠ rawProof) :
+    micaliVerifyRawBoundedPure hTree hFS V σ m x rawProof = false := by
+  have hne' : encProd encBits encKilianResponse (kilianProverMsgDecoder.decode rawProof) ≠
+      rawProof := by
+    simpa only [encMicaliProof_apply, micaliProofDecoder, Decoder.map, kilianProverMsgDecoder]
+      using hne
+  simp [micaliVerifyRawBoundedPure,
+    kilianVerifyRawBounded_eq_false_of_ne_enc (fun _ => hTree) V hne']
+
 /-- On any encoded `prf : MicaliProof` with `prf.root.length ≤ σ`, whenever `hFS (x, prf.root)`
 returns `m` valid `V.coins x`-bit challenges, `micaliVerifyRawBoundedPure` agrees unconditionally
 with `micaliVerifyPure`. -/
@@ -385,6 +405,7 @@ private theorem kilianVerifyRawBounded_congr_key {H₁ H₂ : List Bool → List
     (h : H₁ ch.key = H₂ ch.key) :
     kilianVerifyRawBounded H₁ V ch rawProver = kilianVerifyRawBounded H₂ V ch rawProver := by
   unfold kilianVerifyRawBounded
+  dsimp only
   rw [kilianVerify_congr_hash V ch.stmt _ ch.challenges _ h]
 
 theorem computableInPolyTime_micaliVerifyRawBoundedPure
@@ -492,8 +513,8 @@ variable {α : Type}
 
 /-- Native two-channel Micali bounded-prefix verifier program over `MicaliSpec α`.
 Checks `micaliHasRootPrefix` before issuing the single Fiat–Shamir query `(x, root)`, validates
-the received challenge lengths, raw proof cap, and opening lengths before issuing any Merkle
-queries, and delegates to `kilianVerifyProg`. -/
+the received challenge lengths, raw proof cap, canonical `encMicaliProof` re-encoding, and opening
+lengths before issuing any Merkle queries, and delegates to `kilianVerifyProg`. -/
 def micaliVerifyRawBounded (V : PCPVerifier α) (σ m : ℕ) (x : α)
     (rawProof : List Bool) : OracleComp (MicaliSpec α) Bool := do
   if !micaliHasRootPrefix σ rawProof then
@@ -505,10 +526,12 @@ def micaliVerifyRawBounded (V : PCPVerifier α) (σ m : ℕ) (x : α)
     return false
   if rawProof.length > kilianRawProverCap V (List.replicate σ false) x ρs then
     return false
-  let resp := (micaliProofDecoder.decode rawProof).response
-  if !kilianStructValid V x root ρs resp then
+  let prf := micaliProofDecoder.decode rawProof
+  if !(encMicaliProof prf == rawProof) then
     return false
-  OracleComp.liftLeft (spec₂ := MicaliFSSpec α) (kilianVerifyProg V x root ρs resp)
+  if !kilianStructValid V x root ρs prf.response then
+    return false
+  OracleComp.liftLeft (spec₂ := MicaliFSSpec α) (kilianVerifyProg V x root ρs prf.response)
 
 theorem evalPure_micaliVerifyRawBounded (hTree : List Bool → List Bool)
     (hFS : α × List Bool → List (List Bool)) (V : PCPVerifier α) (σ m : ℕ) (x : α)
@@ -524,6 +547,10 @@ theorem evalPure_micaliVerifyRawBounded (hTree : List Bool → List Bool)
         (undelimit (rawProof.take (2 * σ + 1)), (micaliProofDecoder.decode rawProof).response) := by
       simp [micaliProofDecoder, Decoder.map, kilianProverMsgDecoder, Decoder.pair, Decoder.bits,
         hunf]
+    have henc : encProd encBits encKilianResponse
+        (undelimit (rawProof.take (2 * σ + 1)), (micaliProofDecoder.decode rawProof).response) =
+        encMicaliProof (micaliProofDecoder.decode rawProof) := by
+      simp [encMicaliProof_apply, micaliProofDecoder, Decoder.map, Decoder.pair, Decoder.bits, hunf]
     simp only [hhas, Bool.not_true, Bool.false_eq_true, ↓reduceIte, OracleComp.evalPure_bind,
       OracleComp.evalPure_liftRight, OracleComp.evalPure_query]
     set root := undelimit (rawProof.take (2 * σ + 1))
@@ -533,16 +560,34 @@ theorem evalPure_micaliVerifyRawBounded (hTree : List Bool → List Bool)
       by_cases hgt : kilianRawProverCap V (List.replicate σ false) x ρs < rawProof.length
       · simp [hgt, kilianVerifyRawBounded, not_le_of_gt hgt]
       · simp only [hgt, ↓reduceIte, kilianVerifyRawBounded, not_lt.mp hgt, decide_true,
-          Bool.true_and, hdec]
-        by_cases hst :
-            kilianStructValid V x root ρs (micaliProofDecoder.decode rawProof).response = true
-        · simp only [hst, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-            OracleComp.evalPure_liftLeft, evalPure_kilianVerifyProg]
-          exact (kilianVerify_congr_hash V x root ρs _ rfl).symm
-        · simp [Bool.eq_false_iff.mpr hst,
-            Bool.eq_false_iff.mpr (mt kilianStructValid_of_kilianVerify hst)]
+          Bool.true_and, hdec, henc]
+        by_cases hcan : (encMicaliProof (micaliProofDecoder.decode rawProof) == rawProof) = true
+        · simp only [hcan, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
+          by_cases hst :
+              kilianStructValid V x root ρs (micaliProofDecoder.decode rawProof).response = true
+          · simp only [hst, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              OracleComp.evalPure_liftLeft, evalPure_kilianVerifyProg]
+            exact (kilianVerify_congr_hash V x root ρs _ rfl).symm
+          · simp [Bool.eq_false_iff.mpr hst,
+              Bool.eq_false_iff.mpr (mt kilianStructValid_of_kilianVerify hst)]
+        · simp only [Bool.eq_false_iff.mpr hcan, Bool.not_false, ↓reduceIte, Bool.false_and,
+            OracleComp.evalPure_pure]
     · simp [Bool.eq_false_iff.mpr hch]
   · simp [Bool.eq_false_iff.mpr hhas]
+
+/-- Under any stateful oracle handler, `micaliVerifyRawBounded` rejects every non-canonical raw
+proof with output distribution `PMF.pure false`. -/
+theorem map_fst_runWith_micaliVerifyRawBounded_of_ne_enc {State : Type}
+    (oracle : (q : List Bool ⊕ (α × List Bool)) → StateT State PMF (MicaliSpec α q))
+    (V : PCPVerifier α) (σ m : ℕ) (x : α) {rawProof : List Bool}
+    (hne : encMicaliProof (micaliProofDecoder.decode rawProof) ≠ rawProof) (s : State) :
+    (OracleComp.runWith oracle (micaliVerifyRawBounded V σ m x rawProof) s).map Prod.fst =
+      PMF.pure false := by
+  refine Game.succProbability_eq_zero_iff.mp <|
+    Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [micaliVerifyRawBounded, beq_false_of_ne hne, Bool.not_false, ite_self,
+    apply_ite (fun p => OracleComp.runWith oracle p s), OracleComp.runWith_bind,
+    OracleComp.liftRight_query, OracleComp.runWith_query, OracleComp.runWith_pure] <;> rfl
 
 private theorem isCostBounded_mapM_le {ι β γ : Type} {spec : OracleSpec ι} {cost : ι → ℕ}
     {f : β → OracleComp spec γ} {xs : List β} {k : ℕ}
@@ -606,7 +651,7 @@ theorem isCostBounded_micaliMTCost_micaliVerifyRawBounded {V : PCPVerifier α} {
   · refine (OracleComp.IsCostBounded.query (spec := MicaliSpec α) (cost := micaliMTCost)
       (.inr _)).bind_zero_left fun ρs => ?_
     dsimp only
-    split_ifs with hch _ hst <;> try exact OracleComp.IsCostBounded.pure _ _
+    split_ifs with hch _ _ hst <;> try exact OracleComp.IsCostBounded.pure _ _
     have hch' : ρs.length = m ∧ ∀ ρ ∈ ρs, ρ.length = V.coins x := by
       simpa [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] using hch
     have hkv := isQueryBounded_kilianVerifyProg_of_structValid
@@ -699,10 +744,12 @@ def micaliVerifyRawWordCore (V : PCPVerifier α) (enc : α ↪ List Bool) (c : �
     return false
   if rawProof.length > kilianRawProverCap V (List.replicate inp.sigma false) inp.stmt ρs then
     return false
-  let resp := (micaliProofDecoder.decode rawProof).response
-  if !kilianStructValid V inp.stmt root ρs resp then
+  let prf := micaliProofDecoder.decode rawProof
+  if !(encMicaliProof prf == rawProof) then
     return false
-  kilianVerifyWord V inp.sigma inp.stmt root ρs resp
+  if !kilianStructValid V inp.stmt root ρs prf.response then
+    return false
+  kilianVerifyWord V inp.sigma inp.stmt root ρs prf.response
 
 /-- Bounded-prefix wrapper around `micaliVerifyRawWordCore` that truncates `rawProof` to
 `micaliMaxProofCap V inp.sigma inp.reps d inp.stmt + 1` bits first, achieving worst-case halting
@@ -713,6 +760,55 @@ def micaliVerifyRawWord (V : PCPVerifier α) (enc : α ↪ List Bool) (c d : ℕ
   let (inp, rawProof) := input
   micaliVerifyRawWordCore V enc c
     (inp, rawProof.take (micaliMaxProofCap V inp.sigma inp.reps d inp.stmt + 1))
+
+/-- Under any stateful word handler, `micaliVerifyRawWordCore` rejects every non-canonical raw
+proof with output distribution `PMF.pure false`. -/
+theorem map_fst_runWith_micaliVerifyRawWordCore_of_ne_enc {State : Type}
+    (woracle : MicaliWordOp × List Bool → StateT State PMF (List Bool))
+    (V : PCPVerifier α) (enc : α ↪ List Bool) (c : ℕ) (inp : MicaliRawInput α)
+    {rawProof : List Bool}
+    (hne : encMicaliProof (micaliProofDecoder.decode rawProof) ≠ rawProof) (s : State) :
+    (ProbOracleComp.runWith woracle
+        (micaliVerifyRawWordCore V enc c (inp, rawProof)) s).map Prod.fst =
+      PMF.pure false := by
+  refine Game.succProbability_eq_zero_iff.mp <|
+    Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [micaliVerifyRawWordCore, beq_false_of_ne hne, Bool.not_false, ite_self,
+    apply_ite (fun p => ProbOracleComp.runWith woracle p s), runWith_norm] <;> rfl
+
+/-- Under any stateful word handler and PCP query bound `d`, `micaliVerifyRawWord` rejects every
+non-canonical raw proof (both within and above `micaliMaxProofCap`) with output distribution
+`PMF.pure false`. -/
+theorem map_fst_runWith_micaliVerifyRawWord_of_ne_enc {State : Type}
+    (woracle : MicaliWordOp × List Bool → StateT State PMF (List Bool))
+    {V : PCPVerifier α} (enc : α ↪ List Bool) {c d : ℕ}
+    (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d)
+    (inp : MicaliRawInput α) {rawProof : List Bool}
+    (hne : encMicaliProof (micaliProofDecoder.decode rawProof) ≠ rawProof) (s : State) :
+    (ProbOracleComp.runWith woracle
+        (micaliVerifyRawWord V enc c d (inp, rawProof)) s).map Prod.fst =
+      PMF.pure false := by
+  dsimp only [micaliVerifyRawWord]
+  set maxCap := micaliMaxProofCap V inp.sigma inp.reps d inp.stmt
+  by_cases hle : rawProof.length ≤ maxCap
+  · rw [List.take_of_length_le (hle.trans (Nat.le_succ maxCap))]
+    exact map_fst_runWith_micaliVerifyRawWordCore_of_ne_enc woracle V enc c inp hne s
+  · have hgt : maxCap < (rawProof.take (maxCap + 1)).length := by
+      rw [List.length_take]
+      omega
+    refine Game.succProbability_eq_zero_iff.mp <|
+      Game.succProbability_eq_zero_of_support fun b hb => ?_
+    supp_cases hb [micaliVerifyRawWordCore,
+      apply_ite (fun p => ProbOracleComp.runWith woracle p s), runWith_norm] with
+      ⟨_, ⟨_, rfl, _⟩ | ⟨_, _, ⟨⟨w, s₁⟩, _, rfl⟩, hb⟩, rfl⟩
+    · rfl
+    · dsimp only [Prod.map_apply, id_eq] at hb
+      split_ifs at hb with _ hch hraw
+      any_goals exact congrArg Prod.fst (by simpa using hb)
+      simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, beq_iff_eq,
+        List.all_eq_true] at hch
+      exact (hraw (lt_of_le_of_lt (kilianRawProverCap_le_micaliMaxProofCap V (σ := inp.sigma)
+        hch.1 fun ρ hρ => hq inp.stmt ρ (hch.2 ρ hρ)) hgt)).elim
 
 end WordPrograms
 
@@ -1200,6 +1296,9 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
     (computableInPolyTime_kilianRawProverCap hV hcoins).comp'
       (g := fun p : List Bool × α × List (List Bool) => ⟨p.1, p.2.1, p.2.2⟩) (by realize_ppt)
   have hstruct := computableInPolyTime_kilianStructValid hV hcoins
+  have _ : ComputableInPolyTime (fun prf : MicaliProof => encMicaliProof prf)
+      encMicaliProof encBits :=
+    (ComputableInPolyTime.id' (encIn := encMicaliProof)).of_enc_eq fun _ => rfl
   have hver := isOraclePPTOn_kilianVerifyWord hV hcoins
   realize_ppt [micaliVerifyRawWordCore, micaliFSReplyCap]
 
@@ -1251,17 +1350,19 @@ theorem isQueryBounded_micaliVerifyRawWordCore {V : PCPVerifier α} {enc : α �
       (1 + inp.reps * d * (kilianDepth V inp.stmt + 1)) := by
   unfold micaliVerifyRawWordCore
   dsimp only
-  split_ifs
-  · exact OracleComp.IsCostBounded.pure _ _
-  · rw [Nat.add_comm 1, Nat.mul_assoc]
+  by_cases hhas : micaliHasRootPrefix inp.sigma rawProof = true
+  · simp only [hhas, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    rw [Nat.add_comm 1, Nat.mul_assoc]
     refine ProbOracleComp.isCostBounded_query_map_bind fun fsWord => ?_
-    split_ifs with _ h2 _ h4 <;> try exact .pure _ _
+    split_ifs with _ h2 _ _ h4 <;> try exact .pure _ _
     have hch : ((Decoder.list Decoder.bits).decode fsWord).length = inp.reps ∧
         ∀ ρ ∈ (Decoder.list Decoder.bits).decode fsWord, ρ.length = V.coins inp.stmt := by
       simpa [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] using h2
     have hkv := isQueryBounded_kilianVerifyWord_of_structValid (σ := inp.sigma)
       (fun ρ hρ => hq inp.stmt ρ (hch.2 ρ hρ)) (by simpa using h4)
     rwa [hch.1] at hkv
+  · simp only [Bool.eq_false_iff.mpr hhas, Bool.not_false, ↓reduceIte]
+    exact OracleComp.IsCostBounded.pure _ _
 
 theorem isQueryBounded_micaliVerifyRawWord {V : PCPVerifier α} {enc : α ↪ List Bool}
     {c d : ℕ} (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d)
@@ -1468,8 +1569,8 @@ private theorem map_fst_runWith_micaliVerifyRawBounded_le {State : Type}
             rawProof.length ≤ kilianRawProverCap V (List.replicate σ false) x ρs ∧
             kilianStructValid V x (undelimit (rawProof.take (2 * σ + 1))) ρs
               (micaliProofDecoder.decode rawProof).response = true := by
-        split_ifs at hrest with hch hgt hst
-        iterate 3 · simp at hrest
+        split_ifs at hrest with hch hgt hcan hst
+        iterate 4 · simp at hrest
         exact ⟨by simpa [Bool.and_eq_true, beq_iff_eq] using hch, not_lt.mp hgt,
           by simpa using hst⟩
       have hcap := kilianRawProverCap_le_micaliMaxProofCap V (σ := σ) hch'.1 fun ρ hρ =>

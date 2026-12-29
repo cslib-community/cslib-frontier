@@ -98,7 +98,8 @@ theorem test_native_initBaseSubtablesGen :
   have hft := initBaseSubtablesGenProg_ft (X := 2) (env := testBaseEnv)
     (scheme := fun _ => Equiv.refl (Fin 6)) (s := ⟨initMem0, 90⟩)
     testBaseValid initMem0_wf initMem0_scheme
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_initBaseSubtablesGen
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_initBaseSubtablesGen.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w testBaseEnv ⟨initMem0, 90⟩
     testBaseEnv_fits initMem0_wf ⟨2, rfl, testBaseValid, initMem0_wf⟩ hft.validHistory
   rw [(rfl : testBaseEnv.mm.w = 64)] at hex

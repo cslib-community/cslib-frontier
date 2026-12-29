@@ -13,6 +13,8 @@ import CslibFrontier.Crypto.Computational.LWE.Regev.RoundedGaussian
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.SamplePre
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -76,7 +78,8 @@ example (security : ℕ) (μ : Bool)
     (hc : c ∈ (ProbComp.eval (encrypt keys.1 μ)).support) : decrypt keys.2 c = μ := by
   have hmargin := Homomorphic.GSW.Parameters.fresh_margin security
   rw [Nat.mul_assoc] at hmargin
-  exact keyGen_encrypt_correct (Homomorphic.GSW.Parameters.width_pos security) hmargin hkeys μ hc
+  exact keyGen_encrypt_correct (Nat.succ_pos _) (Homomorphic.GSW.Parameters.width_pos security)
+    hmargin hkeys μ hc
 
 -- An adaptive two-query adversary: the second query depends on the first ciphertext.
 private noncomputable def adaptiveAdversary :
@@ -129,40 +132,186 @@ example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
       decryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
         (Homomorphic.GSW.Parameters.width p.1) p.2.1 p.2.2)
-    (encProd encUnary (encProd encBits encBits)) encBool :=
+    (encProd encUnary (encProd encBits encBits)) (encOption encBool) :=
   computableInPolyTime_decryptSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
--- Both bits round-trip on raw serialized keys and noisy ciphertexts via `decryptSerialized`.
+-- Both bits round-trip on raw serialized keys and noisy ciphertexts via `decryptSerialized`,
+-- while width zero, empty ciphertexts, truncated words, and trailing-bit extensions are rejected.
 example :
     decryptSerialized 1 4 (LWE.serializeSecret toySecret)
       (encryptWithCoinsSerialized 1 2 4
         (LWE.serializePublicMatrix (LWE.publicMatrixInt toyB toySecret toyError))
-        false [true, false]) = false ∧
+        false [true, false]) = some false ∧
     decryptSerialized 1 4 (LWE.serializeSecret toySecret)
       (encryptWithCoinsSerialized 1 2 4
         (LWE.serializePublicMatrix (LWE.publicMatrixInt toyB toySecret toyError))
-        true [true, true]) = true ∧
+        true [true, true]) = some true ∧
+    decryptSerialized 0 1 [] [false] = some false ∧
+    decryptSerialized 0 1 [] [true] = some true ∧
+    decryptSerialized 0 1 [false] [true] = none ∧
+    decryptSerialized 1 4 [] (List.replicate 8 false) = none ∧
+    decryptSerialized 1 4 [true, false, true] (List.replicate 8 false) = none ∧
+    decryptSerialized 1 4 (LWE.serializeSecret toySecret) (List.replicate 7 false) = none ∧
     decodeCiphertext 1 4
       (serializeCiphertext
         (encryptWithCoins (LWE.publicMatrixInt toyB toySecret toyError) true ![true, true])) =
       encryptWithCoins (LWE.publicMatrixInt toyB toySecret toyError) true ![true, true] := by
   decide +kernel
 
-example (security : ℕ) (μ : Bool) {keys : List Bool × List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (LWE.keyGenSerialized
-      (Homomorphic.GSW.Parameters.dimension security) (Homomorphic.GSW.Parameters.samples security)
-      (Homomorphic.GSW.Parameters.width security)
-      (Homomorphic.GSW.Parameters.noise security))).support)
-    {ciphertext : List Bool}
-    (hc : ciphertext ∈ (ProbComp.eval (encryptSerialized
-      (Homomorphic.GSW.Parameters.dimension security) (Homomorphic.GSW.Parameters.samples security)
-      (Homomorphic.GSW.Parameters.width security) keys.1 μ)).support) :
-    decryptSerialized (Homomorphic.GSW.Parameters.dimension security)
-      (Homomorphic.GSW.Parameters.width security) keys.2 ciphertext = μ := by
+-- Universal rejection of width zero, empty ciphertexts, ciphertext/secret suffix padding, and
+-- empty secrets in positive dimension for `decryptSerialized`.
+example (n w : ℕ) (sk ct extra : List Bool) :
+    decryptSerialized n 0 sk ct = none ∧
+    decryptSerialized n w sk [] = none ∧
+    (ct.length = (n + 1) * w → extra ≠ [] → decryptSerialized n w sk (ct ++ extra) = none) ∧
+    (sk.length = n * w → extra ≠ [] → decryptSerialized n w (sk ++ extra) ct = none) ∧
+    (0 < n → decryptSerialized n w [] ct = none) := by
+  refine ⟨by simp [decryptSerialized], ?_, ?_, ?_, ?_⟩
+  · by_cases hw : 0 < w
+    · have hne : 0 ≠ (n + 1) * w := (Nat.mul_pos (Nat.succ_pos n) hw).ne
+      simp [decryptSerialized, hne]
+    · simp [decryptSerialized, hw]
+  · intro hct hex
+    have hpos : 0 < extra.length := List.length_pos_iff.mpr hex
+    have hne : ct.length + extra.length ≠ (n + 1) * w := by omega
+    simp [decryptSerialized, hne]
+  · intro hsk hex
+    have hpos : 0 < extra.length := List.length_pos_iff.mpr hex
+    have hne : sk.length + extra.length ≠ n * w := by omega
+    simp [decryptSerialized, hne]
+  · intro hn
+    by_cases hw : 0 < w
+    · have hne : 0 ≠ n * w := (Nat.mul_pos hn hw).ne
+      simp [decryptSerialized, hne]
+    · simp [decryptSerialized, hw]
+
+-- Universal rejection of empty, zero-sample, width-zero, and trailing-padded public keys in
+-- `encryptSerialized`, with every supported output on `pk = []` rejected by `decryptSerialized`.
+example (n m w : ℕ) (pk extra sk : List Bool) (μ : Bool) :
+    encryptSerialized n m w [] μ = pure [] ∧
+    encryptSerialized n 0 w pk μ = pure [] ∧
+    encryptSerialized n m 0 pk μ = pure [] ∧
+    (pk.length = m * (n + 1) * w → extra ≠ [] →
+      encryptSerialized n m w (pk ++ extra) μ = pure []) ∧
+    (∀ ct ∈ (ProbComp.eval (encryptSerialized n m w [] μ)).support,
+      decryptSerialized n w sk ct = none) := by
+  have hempty : encryptSerialized n m w [] μ = pure [] := by
+    by_cases hm : 0 < m
+    · by_cases hw : 0 < w
+      · have hne : 0 ≠ m * (n + 1) * w :=
+          (Nat.mul_pos (Nat.mul_pos hm (Nat.succ_pos n)) hw).ne
+        simp [encryptSerialized, hne]
+      · simp [encryptSerialized, hw]
+    · simp [encryptSerialized, hm]
+  refine ⟨hempty, by simp [encryptSerialized], by simp [encryptSerialized], ?_, ?_⟩
+  · intro hpk hex
+    have hpos : 0 < extra.length := List.length_pos_iff.mpr hex
+    have hne : pk.length + extra.length ≠ m * (n + 1) * w := by omega
+    simp [encryptSerialized, hne]
+  · intro ct hct
+    rw [hempty, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    subst hct
+    by_cases hw : 0 < w
+    · have hne : 0 ≠ (n + 1) * w := (Nat.mul_pos (Nat.succ_pos n) hw).ne
+      simp [decryptSerialized, hne]
+    · simp [decryptSerialized, hw]
+
+-- Tightness witnesses on `0`, `1`, and `[]` showing `0 < m`, `0 < w`, and `pk.length` premises on
+-- `eval_encryptSerialized_toBinary`, `keyGenSerialized_encryptSerialized_correct`, and
+-- `length_of_mem_support_encryptSerialized` cannot be dropped.
+example :
+    ProbComp.eval (encryptSerialized 0 0 1 (Cslib.Matrix.toBinary (0 : PublicKey 0 0 1)) false) ≠
+      (ProbComp.eval (encrypt (0 : PublicKey 0 0 1) false)).map serializeCiphertext ∧
+    ([] : List Bool) ∈ (ProbComp.eval (encryptSerialized 0 1 1 [] false)).support ∧
+    ([] : List Bool).length ≠ (0 + 1) * 1 := by
+  refine ⟨fun h => ?_, by simp [encryptSerialized], by decide⟩
+  have hmem : serializeCiphertext (encryptWithCoins (0 : PublicKey 0 0 1) false finZeroElim) ∈
+      ((ProbComp.eval (encrypt (0 : PublicKey 0 0 1) false)).map serializeCiphertext).support := by
+    simp [eval_encrypt]
+  rw [← h] at hmem
+  have hnil : serializeCiphertext (encryptWithCoins (0 : PublicKey 0 0 1) false finZeroElim) = [] :=
+    by simpa [encryptSerialized] using hmem
+  simpa using congrArg List.length hnil
+
+example (security : ℕ) :
+    (PKE.mk
+      (LWE.keyGenSerialized
+        (Homomorphic.GSW.Parameters.dimension security)
+        (Homomorphic.GSW.Parameters.samples security)
+        (Homomorphic.GSW.Parameters.width security)
+        (Homomorphic.GSW.Parameters.noise security))
+      (encryptSerialized
+        (Homomorphic.GSW.Parameters.dimension security)
+        (Homomorphic.GSW.Parameters.samples security)
+        (Homomorphic.GSW.Parameters.width security))
+      (decryptSerialized
+        (Homomorphic.GSW.Parameters.dimension security)
+        (Homomorphic.GSW.Parameters.width security))).Correct := by
+  intro keys hkeys μ ciphertext hc
   have hmargin := Homomorphic.GSW.Parameters.fresh_margin security
   rw [Nat.mul_assoc] at hmargin
-  exact keyGenSerialized_encryptSerialized_correct
+  have hsamples : 0 < Homomorphic.GSW.Parameters.samples security := by
+    have hent := Homomorphic.GSW.Parameters.entropy_margin security
+    have hw := Homomorphic.GSW.Parameters.width_pos security
+    unfold Homomorphic.GSW.Parameters.rows at hent
+    nlinarith
+  exact keyGenSerialized_encryptSerialized_correct (Nat.succ_pos _) hsamples
     (Homomorphic.GSW.Parameters.width_pos security) hmargin hkeys μ hc
+
+-- Boundary non-droppability: at `n = 0, m = 1, w = 1, η = 0`, `0 < m`, `0 < w`, and
+-- `4 * (m * η) < 2 ^ w` all hold, yet `keyGen_encrypt_correct` and
+-- `keyGenSerialized_encryptSerialized_correct` fail without `0 < n` because the nonzero-clamped
+-- fallback public key `[1]` with coin `x = ![true]` encrypts `false` to `![1]`, decrypting to
+-- `true` / `some true`.
+example :
+    ∃ keys ∈ (ProbComp.eval (LWE.keyGen 0 1 1 0)).support,
+      ∃ c ∈ (ProbComp.eval (encrypt keys.1 false)).support,
+        decrypt keys.2 c ≠ false ∧
+        ∃ skPk ∈ (ProbComp.eval (LWE.keyGenSerialized 0 1 1 0)).support,
+          ∃ cw ∈ (ProbComp.eval (encryptSerialized 0 1 1 skPk.1 false)).support,
+            decryptSerialized 0 1 skPk.2 cw ≠ some false := by
+  let fk := (LWE.clampPublicMatrix 0 1 1 0, LWE.fallbackSecret 0 1)
+  have hfk : fk ∈ (ProbComp.eval (LWE.keyGen 0 1 1 0)).support := by
+    simp only [LWE.keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨⟨0, 0, 0⟩, (LWE.mem_support_sampleKeyInputs_iff 0 1 1 0 _).mpr (by decide),
+      by decide +kernel⟩
+  let c : Ciphertext 0 1 := encryptWithCoins fk.1 false ![true]
+  have hc : c ∈ (ProbComp.eval (encrypt fk.1 false)).support := by
+    rw [eval_encrypt, PMF.mem_support_map_iff]
+    exact ⟨![true], PMF.mem_support_uniformOfFintype _, rfl⟩
+  have hdec : decrypt fk.2 c ≠ false := by decide +kernel
+  refine ⟨fk, hfk, c, hc, hdec, (LWE.serializePublicMatrix fk.1, LWE.serializeSecret fk.2), ?_,
+    serializeCiphertext c, ?_, ?_⟩
+  · rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff]
+    exact ⟨fk, hfk, rfl⟩
+  · rw [LWE.serializePublicMatrix, eval_encryptSerialized_toBinary Nat.one_pos,
+      PMF.mem_support_map_iff]
+    exact ⟨c, hc, rfl⟩
+  · simpa only [decryptSerialized_serialize, Nat.one_pos, ↓reduceIte, ne_eq, Option.some.injEq]
+      using hdec
+
+-- Fixed fallback key behavior in positive dimension (`n = 1, m = 2, w = 4`): on the deterministic
+-- publicly known fallback key pair `(LWE.clampPublicWord 1 2 4 [], LWE.secretSerialized 1 4 [1])`
+-- in `LWE.keyGenSerialized.support`, coin `[true, false]` masks coordinate `0` (flipping the
+-- half-modulus message bit `ct.getD 3 false` to `!μ`) so empty secret `[]` is rejected (`none`),
+-- the all-zero secret key decrypts to `some (!μ)`, and the known fallback secret key decrypts to
+-- `some μ`.
+example (η : ℕ) :
+    (LWE.clampPublicWord 1 2 4 [], LWE.secretSerialized 1 4 [1]) ∈
+      (ProbComp.eval (LWE.keyGenSerialized 1 2 4 η)).support ∧
+    ∀ μ : Bool,
+      let ct := encryptWithCoinsSerialized 1 2 4 (LWE.clampPublicWord 1 2 4 []) μ [true, false]
+      ct.getD 3 false = !μ ∧
+        decryptSerialized 1 4 [] ct = none ∧
+        decryptSerialized 1 4 (List.replicate 4 false) ct = some (!μ) ∧
+        decryptSerialized 1 4 (LWE.secretSerialized 1 4 [1]) ct = some μ := by
+  refine ⟨?_, by decide +kernel⟩
+  simp only [LWE.keyGenSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  refine ⟨LWE.serializeKeyInputs (⟨0, 0, 0⟩ : LWE.KeyInputs 1 2 4), ?_, by decide +kernel⟩
+  rw [LWE.eval_sampleKeyInputsSerialized, PMF.mem_support_map_iff]
+  exact ⟨⟨0, 0, 0⟩, (LWE.mem_support_sampleKeyInputs_iff 1 2 4 η _).mpr fun _ => Nat.zero_le η, rfl⟩
 
 -- The asymptotic theorem applies to an actual family; only decision LWE remains assumed.
 example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension
@@ -339,6 +488,20 @@ example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension
     Homomorphic.GSW.Parameters.computableInPolyTime_width (by fun_prop)
     (Filter.Eventually.of_forall Homomorphic.GSW.Parameters.entropy_margin) hLWE
     wordAdaptiveAdversary wordAdaptiveAdversary_isPPT
+
+example :
+    ((0 : Matrix (Fin 1) (Fin 2) (ZMod (2 ^ 2))), (0 : Fin 1 → ZMod (2 ^ 2))) ∈
+        (keyPairLaw 1 1 2 (LWE.noiseLaw 2 0)).support ∧
+      ((0 : Matrix (Fin 1) (Fin 2) (ZMod (2 ^ 2))), (0 : Fin 1 → ZMod (2 ^ 2))) ∉
+        (ProbComp.eval (LWE.keyGen 1 1 2 0)).support := by
+  refine ⟨?_, fun h => LWE.fst_ne_zero_of_mem_support_keyGen (by decide) (by decide) h rfl⟩
+  rw [keyPairLaw_noiseLaw_eq_eval_samplePair]
+  simp only [LWE.samplePair, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff]
+  refine ⟨⟨0, 0, 0⟩, ?_, by decide +kernel⟩
+  rw [LWE.mem_support_sampleKeyInputs_iff]
+  intro _
+  simp
 
 /-! ### Dual Regev -/
 
@@ -1214,12 +1377,110 @@ private theorem witness_gpvIBE_refutations :
     subst hk
     simpa using hs
 
+/-- Single-row mod-4 strict-PPT LWE distinguisher at `(n = 1, m = 37, w = 8)`: accepts when
+`A 0 0 ≡ 0 (mod 4)` and `b 0 ≢ 2 (mod 4)`. Under `η = 1` (`e 0 ∈ {-1, 0, 1}`),
+`A 0 0 ≡ 0 (mod 4)` forces `b 0 = A 0 0 * s 0 + e 0 ≡ e 0 ≢ 2 (mod 4)`, giving exact success
+probability `1 / 4` in the real game versus `3 / 16` in the random game (advantage `1 / 16`). -/
+private def lweFixedMod4Dist : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8) :=
+  fun _ A b => pure (decide ((A 0 0).val % 4 = 0) && !decide ((b 0).val % 4 = 2))
+
+private theorem isPPT_lweFixedMod4Dist : lweFixedMod4Dist.IsPPT := by
+  have hword := LWE.computableInPolyTime_augmentedWord
+    (n := fun _ => 1) (m := fun _ => 37) (w := fun _ => 8)
+  have hpair : ComputableInPolyTime (fun x : LWE.Input (fun _ => 1) (fun _ => 37) (fun _ => 8) =>
+      let w := Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)
+      (Cslib.Matrix.binaryEntry 2 8 w 0 1, Cslib.Matrix.binaryEntry 2 8 w 0 0))
+      (LWE.encInput (fun _ => 1) (fun _ => 37) (fun _ => 8)) (encProd encNat encNat) := by fun_prop
+  refine (IsPPTOn.preprocess (by realize_ppt :
+      IsPPTOn (encProd encNat encNat) encBool
+        (fun p : ℕ × ℕ => pure (decide (p.1 % 4 = 0) && !decide (p.2 % 4 = 2)))) hpair).congr
+    fun x => ?_
+  have hval (j : ℕ) (hj : j < 2) : Cslib.Matrix.binaryEntry 2 8
+      (Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)) 0 j =
+      (LWE.augmentedMatrix x.matrix x.target 0 ⟨j, hj⟩).val := by
+    rw [← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt 2 8 _ 0 j)]
+    exact congrArg ZMod.val (Cslib.Matrix.binaryEntry_toBinary _ 0 ⟨j, hj⟩)
+  simp (disch := omega) only [lweFixedMod4Dist, hval, LWE.augmentedMatrix]
+  rfl
+
+/-- Negative witness refuting the fixed-parameter `εLWE = 1 / 100` `IndistinguishableWithin`
+hypothesis at `(n = 1, m = 37, w = 8, η = 1)` via the strict-PPT single-row mod-4 distinguisher
+`lweFixedMod4Dist` (`Pr_real = 1 / 4`, `Pr_rand = 3 / 16`, `advantage = 1 / 16 > 1 / 100`). -/
+private example :
+    ¬ Game.IndistinguishableWithin
+        (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+          LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+            (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
+        (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+          LWE.randomGame (DLWE κ))
+        (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8))
+        (fun _ _ => (1 / 100 : ℝ≥0)) := by
+  obtain ⟨B, -, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_lweFixedMod4Dist
+  let φ : ZMod (2 ^ 8) →+* ZMod 4 := ZMod.castHom (by decide) (ZMod 4)
+  have hφ (z : ZMod (2 ^ 8)) {r : ℕ} (hr : r < 4) : z.val % 4 = r ↔ φ z = (r : ZMod 4) := by
+    conv_rhs => rw [← ZMod.natCast_zmod_val z, map_natCast]
+    rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hr]
+  have hprojA : (PMF.uniformOfFintype (_root_.Matrix (Fin 37) (Fin 1) (ZMod (2 ^ 8)))).map
+      (fun A => φ (A 0 0)) = PMF.uniformOfFintype (ZMod 4) :=
+    Probability.PMF.uniformOfFintype_map_addHom
+      (⟨⟨fun A => φ (A 0 0), by simp⟩, fun _ _ => by simp⟩ : _root_.Matrix _ _ _ →+ _)
+      fun y => ⟨fun i _ => if i = 0 then (y.val : ZMod (2 ^ 8)) else 0, by simp⟩
+  have hprojB : (PMF.uniformOfFintype (Fin 37 → ZMod (2 ^ 8))).map (fun b => φ (b 0)) =
+      PMF.uniformOfFintype (ZMod 4) :=
+    Probability.PMF.uniformOfFintype_map_addHom
+      (⟨⟨fun b => φ (b 0), by simp⟩, fun _ _ => by simp⟩ : (Fin 37 → ZMod (2 ^ 8)) →+ _)
+      fun y => ⟨fun i => if i = 0 then (y.val : ZMod (2 ^ 8)) else 0, by simp⟩
+  have hreal_eq : LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+      (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (lweFixedMod4Dist 0) true = (4 : ℝ≥0∞)⁻¹ := by
+    rw [show LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+        (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (lweFixedMod4Dist 0) =
+        (PMF.uniformOfFintype (ZMod 4)).map (fun a => decide (a = 0)) by
+      simp only [LWE.realGame, LWE.eval_realExperiment, lweFixedMod4Dist, pmf_norm]
+      refine (PMF.bind_congr_on_support _ _ _ fun s _ =>
+        (PMF.bind_congr_on_support _ _ _ fun e he => ?_).trans (PMF.bind_const _ _)).trans
+          (PMF.bind_const _ _)
+      obtain ⟨k, hk, hke⟩ := (PMF.mem_support_map_iff _ _ _).mp
+        ((PMF.mem_support_pi_iff _ _).mp he 0)
+      have hkab := (ProbComp.mem_support_sampleCenteredBinomial_iff 1 k).mp hk
+      rw [← hprojA, PMF.map_comp, PMF.map]
+      refine PMF.bind_congr_on_support _ _ _ fun A _ => congrArg PMF.pure ?_
+      simp only [Function.comp_apply, hφ _ (by decide : 0 < 4), hφ _ (by decide : 2 < 4),
+        Nat.cast_zero, Nat.cast_ofNat]
+      by_cases h0 : φ (A 0 0) = 0
+      · have hne : φ ((A *ᵥ s + e) 0) ≠ 2 := by
+          simp only [Pi.add_apply, _root_.Matrix.mulVec, dotProduct, Fin.sum_univ_one, ← hke,
+            map_add, map_mul, h0, zero_mul, zero_add, map_intCast]
+          rcases (by omega : k = 0 ∨ k = 1 ∨ k = -1) with rfl | rfl | rfl <;> decide
+        simp only [h0, decide_true, Bool.true_and, decide_eq_false hne, Bool.not_false]
+      · simp [h0], PMF.map_apply, tsum_eq_single (0 : ZMod 4) (fun b hb => by simp [hb])]
+    simp [PMF.uniformOfFintype_apply]
+  have hrand_eq : LWE.randomGame (lweFixedMod4Dist 0) true =
+      (4 : ℝ≥0∞)⁻¹ * (3 * (4 : ℝ≥0∞)⁻¹) := by
+    rw [show LWE.randomGame (lweFixedMod4Dist 0) = (PMF.uniformOfFintype (ZMod 4)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod 4)).map fun b => decide (a = 0) && !decide (b = 2) by
+      simp only [LWE.randomGame, LWE.eval_randomExperiment, lweFixedMod4Dist, ProbComp.eval_pure,
+        pmf_norm, hφ _ (by decide : 0 < 4), hφ _ (by decide : 2 < 4), Nat.cast_zero, Nat.cast_ofNat]
+      nth_rw 1 [← hprojA]
+      rw [PMF.bind_map]
+      exact PMF.bind_congr_on_support _ _ _ fun A _ => by
+        rw [Function.comp_apply, ← hprojB, PMF.map_comp]
+        rfl, PMF.bind_apply, tsum_eq_single (0 : ZMod 4) (fun a ha => by simp [ha]),
+      PMF.uniformOfFintype_apply, PMF.map_apply, tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, ZMod.card, Nat.cast_ofNat, decide_true, Bool.true_and,
+      Bool.true_eq, Bool.not_eq_true', decide_eq_false_iff_not, ← Finset.sum_filter,
+      Finset.sum_const, nsmul_eq_mul,
+      show (Finset.univ.filter fun b : ZMod 4 => b ≠ 2).card = 3 by decide]
+  refine Game.IndistinguishableWithin.not_of_lt 0 B lweFixedMod4Dist (hB 0) ?_
+  rw [← NNReal.coe_lt_coe, Game.coe_advantage, Game.succProbability, Game.succProbability,
+    ENNReal.coe_toNNReal_eq_toReal, ENNReal.coe_toNNReal_eq_toReal, hreal_eq, hrand_eq]
+  simp [ENNReal.toReal_mul]
+  norm_num
+
 /-- Concrete `0`-free-parameter witness for `#13801` item 1: input-reading
 `GPVWordAdversaryFamily.IsPPT`, computable `(gpvWordLWEDistinguisher ...).IsPPT`, dyadic LWE
 advantage identity/bound against `concreteIBED` via a PPT `BitString.sampleList 36` sampler
-(`δ_D = 0`), `< 1` operating-regime bound via `gpvIBE_advantage_le_of_lweControlWithin` at
-`(δ_D = 0, εLWE = 1 / 100)`, and asymptotic `gpvIBE_negligible_of_decisionLWE` typechecking on
-the growing `GPVMPTrapdoorData` family of `gpvMPTrapdoorIdeal`. -/
+(`δ_D = 0`), paired with the negative witness refuting constant `εLWE = 1 / 100` at fixed
+`(1, 37, 8, 1)`. -/
 private theorem witness_gpvIBE_wordPPT :
     let advFam : GPVWordAdversaryFamily :=
       { choose := fun _ A => do
@@ -1231,11 +1492,6 @@ private theorem witness_gpvIBE_wordPPT :
       (fun bs : List Bool => bs.map fun b => if b then (1 : ℤ) else 0) <$> BitString.sampleList 36
     let q₁ : ℕ → ℕ := fun _ => 1
     let advT0 := (advFam.atParam 0).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8)
-    let concreteErr (εLWE : ℝ≥0) : ℝ≥0 :=
-      2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-        2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
-        4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-        4 * ((1 + 2 : ℕ) : ℝ≥0) * εLWE
     advFam.IsPPT ∧
       (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam).IsPPT ∧
       (ProbComp.eval (D_prog 0)).map (gpvVecOfList 36) = concreteIBED ∧
@@ -1247,34 +1503,7 @@ private theorem witness_gpvIBE_wordPPT :
       ((q₁ 0 + 1 : ℕ) : ℝ≥0) * gpvIBELWEProb 1 1 concreteIBED advT0 ≤
         2 * ((q₁ 0 + 2 : ℕ) : ℝ≥0) * LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
           (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1)
-          (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam 0) ∧
-      concreteErr (1 / 100) < 1 ∧
-      (Game.IndistinguishableWithin
-          (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-            LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-              (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
-          (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-            LWE.randomGame (DLWE κ))
-          (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8))
-          (fun _ _ => (1 / 100 : ℝ≥0)) →
-        ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
-          Game.advantage
-              (gpvIBEGame concreteIBETrapdoor 1
-                ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-                false)
-              (gpvIBEGame concreteIBETrapdoor 1
-                ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-                true) ≤
-            concreteErr (1 / 100)) ∧
-      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
-        Game.advantage
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              false)
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              true) ≤
-          concreteErr 1 := by
+          (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam 0) := by
   let advFam : GPVWordAdversaryFamily :=
     { choose := fun _ A => do
         let r ← List.take 1 <$>
@@ -1291,7 +1520,7 @@ private theorem witness_gpvIBE_wordPPT :
     fun_prop
   have hLWE_ppt := isPPT_gpvWordLWEDistinguisher
     (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt
-  have hD_eq (κ : ℕ) : (ProbComp.eval (D_prog κ)).map (gpvVecOfList 36) = concreteIBED := by
+  have hD_eq : (ProbComp.eval (D_prog 0)).map (gpvVecOfList 36) = concreteIBED := by
     simp only [D_prog, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
       PMF.map_comp, Function.comp_def, concreteIBED]
     refine congrArg (PMF.map · (PMF.uniformOfFintype (Fin 36 → Bool)))
@@ -1301,75 +1530,100 @@ private theorem witness_gpvIBE_wordPPT :
       List.getElem?_map, List.getElem?_eq_getElem hi, List.getElem_ofFn, Option.map_some,
       Option.getD_some]
     cases b i <;> rfl
-  have hstep : ∀ q : Bool × List Bool, ProbOracleComp.IsQueryBounded
-      (if q.1 then gpvEncodeSyndrome 1 8 <$>
-          ProbOracleComp.query (spec := GPVIBEOracleSpec 1 36 8 (List Bool)) (Sum.inr q.2)
-       else gpvEncodePre 36 <$>
-          ProbOracleComp.query (spec := GPVIBEOracleSpec 1 36 8 (List Bool)) (Sum.inl q.2))
-      1 := fun ⟨isH, _⟩ => by
-    cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)
-  have hqb : ∀ κ : ℕ, ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36)
-      (gpvEncodeSyndrome 1 8)).QueryBounded 1 0 := fun κ =>
-    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate hstep (by
+  exact ⟨hadv_ppt, hLWE_ppt, hD_eq,
+    hD_eq ▸ gpvIBELWEProb_eq_dyadic_mul_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
+      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
+    hD_eq ▸ mul_gpvIBELWEProb_le_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
+      (fun _ => 1) (fun _ => 1) D_prog advFam 0⟩
+
+private def regevSchedN (κ : ℕ) : ℕ := κ + 1
+private def regevSchedW (κ : ℕ) : ℕ := 16 + 8 * Nat.log 2 (κ + 2)
+private def regevSchedM (κ : ℕ) : ℕ := 2 * regevSchedN κ * regevSchedW κ + 2 * κ
+
+/-- Positive witness exercising `exists_controlProfile_gpvIBE_advantage_le_of_lweControlWithin` on a
+growing polynomial-modulus schedule (`n κ = κ + 1`, `w κ = 16 + 8 * Nat.log 2 (κ + 2)`,
+`m κ = 2 * n κ * w κ + 2 * κ`, `η κ = κ + 1`), hoisting `∃ B` (with certified `WithinLWEControl`)
+ahead of a profile-dependent `εLWE : ℕ → ControlProfile → ℝ≥0` (concrete trapdoor discharge lives
+in `GPVSamplePre.lean`). -/
+private example
+    {Trapdoor : ℕ → Type}
+    (T : ∀ κ, GPVTrapdoor (regevSchedN κ) (regevSchedM κ) (regevSchedW κ) (Trapdoor κ))
+    {ε_keyGen ε_pre ε_syn : ℕ → ℝ≥0} :
+    let advFam : GPVWordAdversaryFamily :=
+      { choose := fun _ A => do
+          let r ← List.take 1 <$>
+            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, A)
+          return ⟨A, false, true, A ++ r⟩
+        guess := fun _ st ct => pure (st.headD false ^^ ct.headD false) }
+    let D_prog : ℕ → ProbComp (List ℤ) := fun κ =>
+      (fun bs : List Bool => bs.map fun b => if b then (1 : ℤ) else 0) <$>
+        BitString.sampleList (regevSchedM κ)
+    let D : ∀ κ, PMF (Fin (regevSchedM κ) → ℤ) :=
+      fun κ => (ProbComp.eval (D_prog κ)).map (gpvVecOfList (regevSchedM κ))
+    (∀ κ, CloseTo ((ProbComp.eval (T κ).trapGen).map Prod.fst)
+      (PMF.uniformOfFintype
+        (_root_.Matrix (Fin (regevSchedM κ)) (Fin (regevSchedN κ)) (ZMod (2 ^ regevSchedW κ))))
+      (ε_keyGen κ)) →
+    (∀ κ, ∀ keys ∈ (ProbComp.eval (T κ).trapGen).support,
+      ∀ u ∈ (gpvSyndromeDist (w := regevSchedW κ) (D κ) keys.1).support,
+        CloseTo (ProbComp.eval ((T κ).samplePre keys.2 u))
+          (gpvCondPre (w := regevSchedW κ) (D κ) keys.1 u) (ε_pre κ)) →
+    (∀ κ, CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (regevSchedM κ)) (Fin (regevSchedN κ))
+          (ZMod (2 ^ regevSchedW κ)))).bind
+        fun A => (PMF.uniformOfFintype (Fin (regevSchedN κ) → ZMod (2 ^ regevSchedW κ))).map
+          (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (regevSchedM κ)) (Fin (regevSchedN κ))
+          (ZMod (2 ^ regevSchedW κ)))).bind
+        fun A => (gpvSyndromeDist (w := regevSchedW κ) (D κ) A).map (A, ·)) (ε_syn κ)) →
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ κ, LWE.WithinLWEControl regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW κ B
+        (gpvWordLWEDistinguisher regevSchedN regevSchedM regevSchedW D_prog (fun _ => 1) advFam)) ∧
+      ∀ {εLWE : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (DLWE : LWE.Distinguisher regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW) κ =>
+            LWE.realGame (PMF.uniformOfFintype (Fin (regevSchedN κ) → ZMod (2 ^ regevSchedW κ)))
+              (PMF.pi fun _ : Fin (regevSchedM κ + 1) => LWE.noiseLaw (regevSchedW κ) (κ + 1))
+              (DLWE κ))
+          (fun (DLWE : LWE.Distinguisher regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW) κ =>
+            LWE.randomGame (DLWE κ))
+          (LWE.WithinLWEControl regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW) εLWE →
+        ∀ κ,
+          Game.advantage
+              (gpvIBEGame (T κ) (κ + 1) ((advFam.atParam κ).toTyped (regevSchedN κ) (regevSchedM κ)
+                (regevSchedW κ) (gpvEncodePre (regevSchedM κ))
+                (gpvEncodeSyndrome (regevSchedN κ) (regevSchedW κ))) false)
+              (gpvIBEGame (T κ) (κ + 1) ((advFam.atParam κ).toTyped (regevSchedN κ) (regevSchedM κ)
+                (regevSchedW κ) (gpvEncodePre (regevSchedM κ))
+                (gpvEncodeSyndrome (regevSchedN κ) (regevSchedW κ))) true) ≤
+            2 * ε_keyGen κ + 2 * ((1 + 0 : ℕ) : ℝ≥0) * ε_pre κ +
+              2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * ε_syn κ +
+              4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
+              4 * ((1 + 2 : ℕ) : ℝ≥0) * εLWE κ B := by
+  intro advFam D_prog D hkey hpre hsyn
+  have hn : ComputableInPolyTime regevSchedN encUnary encUnary := by unfold regevSchedN; fun_prop
+  have hw : ComputableInPolyTime regevSchedW encUnary encUnary := by unfold regevSchedW; fun_prop
+  have hm : ComputableInPolyTime regevSchedM encUnary encUnary := by unfold regevSchedM; fun_prop
+  have hadv_ppt : advFam.IsPPT := by
+    refine ⟨?_, ?_⟩ <;> dsimp only [advFam] <;> realize_ppt
+  have hD_ppt : IsPPTOn encUnary (encList encIntBin) D_prog := by
+    dsimp only [D_prog]; realize_ppt
+  have hqb : ∀ κ : ℕ, ((advFam.atParam κ).toTyped (regevSchedN κ) (regevSchedM κ) (regevSchedW κ)
+      (gpvEncodePre (regevSchedM κ))
+      (gpvEncodeSyndrome (regevSchedN κ) (regevSchedW κ))).QueryBounded 1 0 := fun κ =>
+    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate (fun ⟨isH, _⟩ => by
+        cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.IsQueryBounded.query _)) (by
       simpa only [advFam, GPVWordAdversaryFamily.atParam, Nat.add_zero] using
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr
           (ProbOracleComp.isCostBounded_query (fun _ => 1)
             (true, Cslib.Matrix.toBinary A))).bind fun _ => .pure _ 0),
-     fun _ _ => ProbOracleComp.IsQueryBounded.simulate hstep (.pure _ 0)⟩
-  have hD_close : ∀ κ : ℕ,
-      CloseTo concreteIBED ((ProbComp.eval (D_prog κ)).map (gpvVecOfList 36))
-        ((0 : ℝ≥0) : ℝ≥0∞) := fun κ => by
-    rw [hD_eq κ]; exact CloseTo.refl _
-  have hlt : 2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-      2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
-      4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-      4 * ((1 + 2 : ℕ) : ℝ≥0) * (1 / 100 : ℝ≥0) < 1 := by
-    norm_num
-  have hLWE : Game.IndistinguishableWithin
-      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (D κ))
-      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.randomGame (D κ))
-      (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8)) (fun _ _ => (1 : ℝ≥0)) :=
-    fun _ _ _ _ => Game.advantage_le_one _ _
-  have hcond : Game.IndistinguishableWithin
-      (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
-      (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.randomGame (DLWE κ))
-      (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8))
-      (fun _ _ => (1 / 100 : ℝ≥0)) →
-      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
-        Game.advantage
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              false)
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              true) ≤
-          2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-            2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
-            4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-            4 * ((1 + 2 : ℕ) : ℝ≥0) * (1 / 100 : ℝ≥0) := fun hLWE100 =>
-    gpvIBE_advantage_le_of_lweControlWithin
-      (fun _ => concreteIBETrapdoor) (fun _ => concreteIBED) D_prog advFam
-      (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt hqb
-      (fun _ => concreteIBE_hkey) (fun _ => concreteIBE_hpre) (fun _ => concreteIBE_hsyn)
-      hD_close hLWE100
-  obtain ⟨B, hBpoly, hB⟩ := gpvIBE_advantage_le_of_lweControlWithin
-    (fun _ => concreteIBETrapdoor) (fun _ => concreteIBED) D_prog advFam
-    (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt hqb
-    (fun _ => concreteIBE_hkey) (fun _ => concreteIBE_hpre) (fun _ => concreteIBE_hsyn)
-    hD_close hLWE
-  exact ⟨hadv_ppt, hLWE_ppt, hD_eq 0,
-    hD_eq 0 ▸ gpvIBELWEProb_eq_dyadic_mul_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
-      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
-    hD_eq 0 ▸ mul_gpvIBELWEProb_le_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
-      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
-    hlt, hcond, B, hBpoly, hB⟩
+     fun _ _ => ProbOracleComp.IsQueryBounded.simulate (fun ⟨isH, _⟩ => by
+        cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.IsQueryBounded.query _)) (.pure _ 0)⟩
+  exact exists_controlProfile_gpvIBE_advantage_le_of_lweControlWithin (η := fun κ => κ + 1)
+    T D D_prog advFam hn hm hw (by fun_prop) hD_ppt hadv_ppt hqb hkey hpre hsyn
+    (fun _ => CloseTo.refl _)
 
 /-- Hypothesis-threaded typecheck regression witness exercising
 `gpvIBE_negligible_of_decisionLWE` on a `κ`-dependent

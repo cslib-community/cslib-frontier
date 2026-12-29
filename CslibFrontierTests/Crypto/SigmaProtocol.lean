@@ -8,30 +8,19 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SchnorrGuessing
+import CslibFrontier.Crypto.Protocols.BBS04GroupSig
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.DualKeyEqualPlaintexts
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Guessing
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater.Concrete
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Rewinding
-import Mathlib.Algebra.Module.ZMod
-import Mathlib.Data.ZMod.Units
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Sigma-protocol construction and soundness tests
+# Sigma-protocol construction, BBS04 group-signature, and soundness tests
 -/
 
 set_option linter.privateModule false
@@ -1121,3 +1110,281 @@ example (setup : ℕ → PMF F.Desc) :
 end WordLevel
 
 end CslibFrontierTests.Crypto.SigmaGuessing
+
+/-!
+## Tests for BBS04 group signatures (`BBS04GroupSig`)
+
+Concrete positive and negative regression checks over `ZMod 7` (plus small-prime non-vacuity at
+`q = 2, 3`) covering faithful `ValidManagerKey` (`h ≠ 0`, `u ≠ 0`, `v ≠ 0`, `ξ₁ • u = h`,
+`ξ₂ • v = h` without spurious `4 < q` exclusions), `Option`-returning `keyGenVal` (rejecting
+`γ = 0`, `xs i = 0`, `h = 0`, `ξ₁ = 0`, `ξ₂ = 0`, `pair = 0`, duplicate `xs`, and `γ + xs i = 0`),
+full uniform `(α, β) ∈ ZMod q × ZMod q` in `signDist` with exact watch-only `T₃` marginal
+uniformity (`0` watch-only `T₃` advantage) and `protocol1FullSimDist` alignment with `verify`,
+validated `Option`-returning `revokeGroupPublicKey` / `revokeMemberKey`, and negative witnesses
+verifying rejection of `w = 0`, kernel `w`, and forged revocation tokens (`x₁⁻¹ • g₂`, bogus `ψ`).
+-/
+
+section BBS04GroupSigTests
+
+namespace CslibFrontierTests.Crypto.BBS04GroupSig
+
+open Cslib.Crypto.Protocols.BBS04GroupSig Cslib.Probability
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+private abbrev pair7 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7 :=
+  LinearMap.mul (ZMod 7) (ZMod 7)
+
+private def hash7 : ℕ → LinearCiphertext (ZMod 7) → SDHCommit (ZMod 7) (ZMod 7) → ZMod 7 :=
+  fun m ct R => (m : ZMod 7) + ct.T₁ + ct.T₂ + ct.T₃ + R.1 0 + R.2
+
+private def r7 : Fin 5 → ZMod 7 := ![1, 3, 2, 4, 5]
+
+private def gpk7 : GroupPublicKey (ZMod 7) (ZMod 7) (ZMod 7) 7 :=
+  mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4
+
+private def gsk7 : Fin 2 → MemberSecretKey (ZMod 7) 7 :=
+  fun i => mkMemberKey (1 : ZMod 7) 4 (![1, 2] i)
+
+/-- Positive end-to-end `ZMod 7` execution and negative `ValidManagerKey` / `keyGenVal` /
+`verifyBool` / `revokeMemberKey` rejection checks covering `γ = 0`, `xs i = 0`, `h = 0`,
+`ξ₁ = 0`, `ξ₂ = 0`, `pair = 0`, duplicate member exponents, `γ + xs i = 0`, keyless `⟨0, 0⟩`
+forgery under degenerate pairings, and uniform zero-blinding acceptance (`α = 0` or `β = 0`). -/
+theorem bbs04_zmod7_positive_and_negative_invariants :
+    -- Valid bundle succeeds with distinct nonzero encryption bases (u = 5, v = 1, h = 3, u != -v)
+    (keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 2]).isSome = true ∧
+      ValidManagerKey gpk7 ⟨2, 3⟩ ∧
+      gpk7.w ≠ 0 ∧
+      gpk7.u ≠ -gpk7.v ∧
+      verifyBool gpk7 hash7 42 (signWithCoins gpk7 hash7 (gsk7 0) 42 2 3 r7) = true ∧
+      verifyBool gpk7 hash7 42 (signWithCoins gpk7 hash7 (gsk7 1) 42 5 1 r7) = true ∧
+      -- Full uniform (α, β) ∈ ZMod 7 × ZMod 7 (including 0) verifies and opens cleanly
+      verifyBool gpk7 hash7 42 (signWithCoins gpk7 hash7 (gsk7 0) 42 0 3 r7) = true ∧
+      verifyBool gpk7 hash7 42 (signWithCoins gpk7 hash7 (gsk7 0) 42 2 0 r7) = true ∧
+      verifyBool gpk7 hash7 42 (signWithCoins gpk7 hash7 (gsk7 0) 42 0 0 r7) = true ∧
+      openMemberIdx gpk7 ⟨2, 3⟩ hash7 (fun j => (gsk7 j).A) 42
+        (signWithCoins gpk7 hash7 (gsk7 0) 42 0 0 r7) = some 0 ∧
+      openMemberIdx gpk7 ⟨2, 3⟩ hash7 (fun j => (gsk7 j).A) 42
+        (signWithCoins gpk7 hash7 (gsk7 1) 42 5 1 r7) = some 1 ∧
+      -- ValidManagerKey and keyGenVal reject h = 0, ξ₁ = 0, and ξ₂ = 0
+      ¬ ValidManagerKey (mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 0 ⟨2, 3⟩ 4) ⟨2, 3⟩ ∧
+      ¬ ValidManagerKey (mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨0, 3⟩ 4) ⟨0, 3⟩ ∧
+      ¬ ValidManagerKey (mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 0⟩ 4) ⟨2, 0⟩ ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 0 ⟨2, 3⟩ 4 ![1, 2] = none ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨0, 3⟩ 4 ![1, 2] = none ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 0⟩ 4 ![1, 2] = none ∧
+      -- keyGenVal rejects γ = 0, xs i = 0, pair = 0, duplicate xs, and γ + xs i = 0
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 0 ![1, 2] = none ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![0, 2] = none ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 0] = none ∧
+      keyGenVal (q := 7) (1 : ZMod 7) (1 : ZMod 7)
+        (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7) 3 ⟨2, 3⟩ 4 ![1, 2] = none ∧
+      keyGenVal (0 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 2] = none ∧
+      keyGenVal (1 : ZMod 7) (0 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 2] = none ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 1] = none ∧
+      keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![3, 1] = none ∧
+      -- verifyBool rejects degenerate-pairing ⟨0, 0⟩ forgeries and w = 0 keyless forgeries;
+      -- revokeGroupPublicKey / revokeMemberKey reject bogus ψ = 0
+      verifyBool
+        (mkGroupPublicKey (q := 7) (1 : ZMod 7) (1 : ZMod 7)
+          (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7) 3 ⟨2, 3⟩ 4) hash7 42
+        (signWithCoins
+          (mkGroupPublicKey (q := 7) (1 : ZMod 7) (1 : ZMod 7)
+            (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7) 3 ⟨2, 3⟩ 4) hash7
+          ⟨0, 0⟩ 42 2 3 r7) = false ∧
+      verifyBool (mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 0) hash7 42
+        (signWithCoins (mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 0) hash7
+          ⟨(5 : ZMod 7)⁻¹, 5⟩ 42 0 0 0) = false ∧
+      (revokeGroupPublicKey gpk7 (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7) 6 2).isNone = true ∧
+      revokeMemberKey gpk7 (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7) 6 2 (gsk7 0) = none := by
+  decide +kernel
+
+/-- Faithful `ValidManagerKey` matches BBS04 (`h ≠ 0 ∧ ξ₁ ≠ 0 ∧ ξ₂ ≠ 0`) across all primes `q`
+without spurious `4 < q` or `u ≠ v` restrictions, admitting valid manager keys at `q = 2` and
+`q = 3` (and non-empty `keyGenVal` bundles at `q = 3`). -/
+theorem bbs04_validManagerKey_small_primes_no_spurious_bound :
+    ValidManagerKey
+      (mkGroupPublicKey (q := 2) (1 : ZMod 2) (1 : ZMod 2)
+        (LinearMap.mul (ZMod 2) (ZMod 2)) 1 ⟨1, 1⟩ 1) ⟨1, 1⟩ ∧
+    ValidManagerKey
+      (mkGroupPublicKey (q := 3) (1 : ZMod 3) (1 : ZMod 3)
+        (LinearMap.mul (ZMod 3) (ZMod 3)) 2 ⟨1, 2⟩ 1) ⟨1, 2⟩ ∧
+    (keyGenVal (q := 3) (1 : ZMod 3) (1 : ZMod 3)
+      (LinearMap.mul (ZMod 3) (ZMod 3)) 2 ⟨1, 2⟩ 1 ![1]).isSome = true ∧
+    ∀ (gpk : GroupPublicKey (ZMod 3) (ZMod 3) (ZMod 3) 3) (gmsk : ManagerSecretKey 3),
+      ValidManagerKey gpk gmsk → gmsk.ξ₁ ≠ 0 ∧ gmsk.ξ₂ ≠ 0 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel,
+    fun _ _ hv => scalars_ne_zero_of_validManagerKey hv⟩
+
+private theorem keyGenVal_kb7 :
+    keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 2] =
+      some ⟨gpk7, ⟨2, 3⟩, gsk7⟩ :=
+  (keyGenVal_eq_some_iff (1 : ZMod 7) (1 : ZMod 7) pair7 3 ⟨2, 3⟩ 4 ![1, 2]
+    ⟨gpk7, ⟨2, 3⟩, gsk7⟩).mpr
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel, rfl⟩
+
+/-- Uniform `signDist` watch-only `T₃` marginal invariance (exact `0` watch-only `T₃`
+distinguishing advantage across every predicate `D : ZMod 7 → Bool`), `protocol1FullSimDist`
+alignment with `verify` across 100% of simulated transcripts (including `T₁ = 0 ∧ T₂ = 0`), and
+interface `iff` characterizations on `ZMod 7`. -/
+theorem bbs04_uniform_blinding_zero_T3_advantage_and_sim_sync :
+    (∀ h : ZMod 7, ∀ gmsk : ManagerSecretKey 7,
+      ValidManagerKey (mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 h gmsk 4) gmsk ↔
+        h ≠ 0 ∧ gmsk.ξ₁ ≠ 0 ∧ gmsk.ξ₂ ≠ 0) ∧
+    (∀ α β : ZMod 7,
+      verifyBool gpk7 hash7 42 (signWithCoins gpk7 hash7 (gsk7 0) 42 α β r7) = true) ∧
+    (∀ m : ℕ,
+      (signDist gpk7 hash7 (gsk7 0) m).map (fun σ => σ.ct.T₃) =
+        (signDist gpk7 hash7 (gsk7 1) m).map (fun σ => σ.ct.T₃)) ∧
+    (∀ (m : ℕ) (D : ZMod 7 → Bool),
+      ((signDist gpk7 hash7 (gsk7 0) m).map (fun σ => D σ.ct.T₃)) true =
+        ((signDist gpk7 hash7 (gsk7 1) m).map (fun σ => D σ.ct.T₃)) true) ∧
+    (∀ tr ∈ (protocol1FullSimDist gpk7 (Function.Embedding.refl (ZMod 7))).support,
+      ∀ (H : ℕ → LinearCiphertext (ZMod 7) → SDHCommit (ZMod 7) (ZMod 7) → ZMod 7) (m : ℕ),
+        H m tr.ct tr.commit = tr.challenge →
+          verify gpk7 H m ⟨tr.ct, tr.challenge, tr.response⟩) ∧
+    (∀ i : Fin 2, ∀ m : ℕ,
+      ∀ σ ∈ (signDist gpk7 hash7 (gsk7 i) m).support,
+        verify gpk7 hash7 m σ ∧
+          openSig gpk7 ⟨2, 3⟩ hash7 m σ = some (gsk7 i).A ∧
+          openMemberIdx gpk7 ⟨2, 3⟩ hash7 (fun j => (gsk7 j).A) m σ = some i) := by
+  have hkb := keyGenVal_kb7
+  obtain ⟨hvalid, hpair, _, _, hmem⟩ := keyGenVal_sound hkb
+  have hpw := pair_w_ne_zero_of_keyGenVal hkb
+  have hdiff : (gsk7 0).A - (gsk7 1).A = (6 : ZMod 7) • gpk7.h := by decide +kernel
+  refine ⟨fun h gmsk => validManagerKey_mkGroupPublicKey_iff 1 1 pair7 h gmsk 4,
+    fun α β => ?_,
+    fun m => map_T₃_signDist_eq gpk7 hash7 m (gsk7 0) (gsk7 1) hdiff,
+    fun m D => ?_,
+    fun _ htr H m hH => verify_of_mem_support_protocol1FullSimDist gpk7 hpair hpw htr H m hH,
+    fun i m _ hσ => ⟨verify_of_mem_support_signDist gpk7 hpair hpw hash7 (gsk7 i) (hmem i).2.2 m hσ,
+      openSig_of_mem_support_signDist gpk7 ⟨2, 3⟩ hvalid hpair hpw hash7
+        (gsk7 i) (hmem i).2.2 m hσ,
+      openMemberIdx_of_mem_support_signDist hkb i hash7 m hσ⟩⟩
+  · rw [verifyBool_eq_true_iff]
+    exact (verify_signWithCoins_iff gpk7 hash7 (gsk7 0) (hmem 0).2.2 42 α β r7).mpr ⟨hpair, hpw⟩
+  · have hT3 := congrArg (fun p => p.map D)
+      (map_T₃_signDist_eq gpk7 hash7 m (gsk7 0) (gsk7 1) hdiff)
+    simp only [PMF.map_comp, Function.comp_def] at hT3
+    exact congrFun (congrArg DFunLike.coe hT3) true
+
+/-- Post-revocation end-to-end soundness on `ZMod 7`: revoking member `1` (`x₁ = 2`) with the
+honest token `A₁* = (4 + 2)⁻¹` returns `some gpk'` preserving `ValidManagerKey`, `e(ĝ₁, ĝ₂) ≠ 0`,
+`e(ĝ₁, ŵ) ≠ 0`, and `ŵ ≠ 0`, returns `none` on member `1`'s key, and updates member `0`
+(`x₀ = 1`) to `some sk₀'` whose `signDist` signatures verify and open to `some sk₀'.A`. -/
+theorem bbs04_revocation_post_update_signing_and_opening :
+    let A₁Star : ZMod 7 := (4 + 2 : ZMod 7)⁻¹
+    ∃ gpk' : GroupPublicKey (ZMod 7) (ZMod 7) (ZMod 7) 7,
+      revokeGroupPublicKey gpk7 LinearMap.id A₁Star 2 = some gpk' ∧
+      revokeMemberKey gpk7 LinearMap.id A₁Star 2 (gsk7 1) = none ∧
+      ValidManagerKey gpk' ⟨2, 3⟩ ∧
+      gpk'.pair gpk'.g₁ gpk'.g₂ ≠ 0 ∧
+      gpk'.pair gpk'.g₁ gpk'.w ≠ 0 ∧
+      gpk'.w ≠ 0 ∧
+      ∃ sk₀' : MemberSecretKey (ZMod 7) 7,
+        revokeMemberKey gpk7 LinearMap.id A₁Star 2 (gsk7 0) = some sk₀' ∧
+          IsSDHPair gpk' sk₀' ∧
+          ∀ σ ∈ (signDist gpk' hash7 sk₀' 99).support,
+            verify gpk' hash7 99 σ ∧ openSig gpk' ⟨2, 3⟩ hash7 99 σ = some sk₀'.A := by
+  intro A₁Star
+  have hkb := keyGenVal_kb7
+  obtain ⟨hvalid, hpair, _, _, _⟩ := keyGenVal_sound hkb
+  have hrev : ((4 : ZMod 7) + 2) • A₁Star = gpk7.g₂ := by decide +kernel
+  have hmem0 : ((4 : ZMod 7) + (gsk7 0).x) • (gsk7 0).A = gpk7.g₁ := by decide +kernel
+  have hnone : revokeMemberKey gpk7 LinearMap.id A₁Star 2 (gsk7 1) = none :=
+    (revokeMemberKey_eq_none_iff gpk7 LinearMap.id A₁Star 2 (gsk7 1)).mpr (Or.inr rfl)
+  obtain ⟨gpk', hgpk', -, -, -, -, sk₀', hsk₀', -, -, hsdh'⟩ :=
+    revoke_isSDHPair gpk7 LinearMap.id rfl 4 2 rfl (by decide) hpair A₁Star hrev
+      (gsk7 0) hmem0 (by decide)
+  obtain ⟨hvalidIff, hpair', hpw', hw'⟩ := revokeGroupPublicKey_sound hgpk'
+  have hvalid' : ValidManagerKey gpk' ⟨2, 3⟩ := (hvalidIff ⟨2, 3⟩).mpr hvalid
+  exact ⟨gpk', hgpk', hnone, hvalid', hpair', hpw', hw', sk₀', hsk₀', hsdh', fun σ hσ =>
+    ⟨verify_of_mem_support_signDist gpk' hpair' hpw' hash7 sk₀' hsdh' 99 hσ,
+     openSig_of_mem_support_signDist gpk' ⟨2, 3⟩ hvalid' hpair' hpw' hash7 sk₀' hsdh' 99 hσ⟩⟩
+
+/-- General negative regression witness: from any `keyGenVal`-accepted bundle `kb` and nonzero
+`x₁ ≠ 0`, the publicly computable fake revocation token `A₁* = x₁⁻¹ • kb.gpk.g₂` fails
+`ValidRevocationToken` and is rejected (`none`) by both `revokeGroupPublicKey` and
+`revokeMemberKey` (for every member), and any manually constructed `w = 0` public key fails
+`verify` and `verifyBool` on every signature. -/
+theorem bbs04_fake_revocation_zero_w_neutralized
+    {G₁ G₂ GT : Type} {q n : ℕ} [Fact q.Prime]
+    [AddCommGroup G₁] [Module (ZMod q) G₁] [DecidableEq G₁]
+    [AddCommGroup G₂] [Module (ZMod q) G₂]
+    [AddCommGroup GT] [Module (ZMod q) GT] [DecidableEq GT]
+    {g₁ : G₁} {g₂ : G₂} {pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT}
+    {h : G₁} {gmsk : ManagerSecretKey q} {γ : ZMod q} {xs : Fin n → ZMod q}
+    {kb : KeyBundle G₁ G₂ GT q n}
+    (hkb : keyGenVal g₁ g₂ pair h gmsk γ xs = some kb)
+    (ψ : G₂ →ₗ[ZMod q] G₁) (x₁ : ZMod q) (hx₁ : x₁ ≠ 0) :
+    let A₁Star : G₂ := x₁⁻¹ • kb.gpk.g₂
+    let gpkZeroW : GroupPublicKey G₁ G₂ GT q :=
+      { g₁ := ψ A₁Star, g₂ := A₁Star, h := kb.gpk.h, u := kb.gpk.u, v := kb.gpk.v,
+        w := 0, pair := kb.gpk.pair }
+    ValidManagerKey kb.gpk kb.gmsk ∧
+      kb.gpk.w ≠ 0 ∧
+      ¬ ValidRevocationToken kb.gpk ψ A₁Star x₁ ∧
+      revokeGroupPublicKey kb.gpk ψ A₁Star x₁ = none ∧
+      (∀ i : Fin n, revokeMemberKey kb.gpk ψ A₁Star x₁ (kb.gsk i) = none) ∧
+      (∀ {Msg : Type} (H : Msg → LinearCiphertext G₁ → SDHCommit G₁ GT → ZMod q)
+        (m : Msg) (σ : GroupSignature G₁ q),
+        ¬ verify gpkZeroW H m σ ∧ verifyBool gpkZeroW H m σ = false) := by
+  intro A₁Star gpkZeroW
+  obtain ⟨hvalid, -, hw, -, -⟩ := keyGenVal_sound hkb
+  have hzero : x₁ • A₁Star = kb.gpk.g₂ := by
+    dsimp only [A₁Star]
+    rw [← mul_smul, mul_inv_cancel₀ hx₁, one_smul]
+  obtain ⟨hnot, hpub, hmem⟩ := revoke_rejects_zero_w_token kb.gpk ψ A₁Star x₁ hzero
+  refine ⟨hvalid, hw, hnot, hpub, fun i => hmem (kb.gsk i), fun H m σ => ?_⟩
+  have hnv : ¬ verify gpkZeroW H m σ := fun hv => w_ne_zero_of_verify hv rfl
+  exact ⟨hnv, Bool.eq_false_iff.mpr fun ht => hnv ((verifyBool_eq_true_iff _ _ _ _).mp ht)⟩
+
+/-- Concrete `ZMod 7` regression witnesses verifying neutralization of fake revocation tokens
+(`A₁* = 2⁻¹`, `A₁* = 0`, wrong nonzero `A₁* = 1`, bogus `ψ = 0`), uniqueness of the honest
+revocation token `(4 + 2)⁻¹ = 6` via `eq_smul_of_validRevocationToken`, and rejection of both
+`w = 0` and degenerate right-kernel `w ≠ 0` (`e(g₁, w) = 0`) keyless forgeries in `verifyBool` and
+`openSig`. -/
+theorem bbs04_zmod7_invalid_revocation_and_zero_w_rejected :
+    let gmsk7 : ManagerSecretKey 7 := ⟨2, 5⟩
+    let gpk0 := mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 gmsk7 4
+    let gsk0 : Fin 2 → MemberSecretKey (ZMod 7) 7 := fun i => mkMemberKey (1 : ZMod 7) 4 (![1, 2] i)
+    let A₁StarFake : ZMod 7 := (2 : ZMod 7)⁻¹
+    let gpkZeroW : GroupPublicKey (ZMod 7) (ZMod 7) (ZMod 7) 7 :=
+      { g₁ := A₁StarFake, g₂ := A₁StarFake, h := gpk0.h, u := gpk0.u, v := gpk0.v,
+        w := 0, pair := pair7 }
+    let skForge : MemberSecretKey (ZMod 7) 7 := ⟨(5 : ZMod 7)⁻¹ • gpkZeroW.g₁, 5⟩
+    let σForge := signWithCoins gpkZeroW hash7 skForge 42 0 0 0
+    let pairDeg : ZMod 7 →ₗ[ZMod 7] (ZMod 7 × ZMod 7) →ₗ[ZMod 7] ZMod 7 :=
+      (LinearMap.mul (ZMod 7) (ZMod 7)).compl₂ (LinearMap.fst (ZMod 7) (ZMod 7) (ZMod 7))
+    let gpkKerW : GroupPublicKey (ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7) 7 :=
+      { g₁ := 1, g₂ := (1, 0), h := 3, u := 5, v := 1, w := (0, 1), pair := pairDeg }
+    (revokeGroupPublicKey gpk0 LinearMap.id A₁StarFake 2).isNone = true ∧
+      revokeMemberKey gpk0 LinearMap.id A₁StarFake 2 (gsk0 0) = none ∧
+      revokeMemberKey gpk0 LinearMap.id A₁StarFake 2 (gsk0 1) = none ∧
+      (revokeGroupPublicKey gpk0 LinearMap.id 0 2).isNone = true ∧
+      (revokeGroupPublicKey gpk0 LinearMap.id 1 2).isNone = true ∧
+      revokeMemberKey gpk0 LinearMap.id 1 2 (gsk0 0) = none ∧
+      verifyBool gpkZeroW hash7 42 σForge = false ∧
+      openSig gpkZeroW gmsk7 hash7 42 σForge = none ∧
+      gpkKerW.pair gpkKerW.g₁ gpkKerW.g₂ ≠ 0 ∧
+      gpkKerW.w ≠ 0 ∧
+      verifyBool gpkKerW hash7 42 (signWithCoins gpkKerW hash7 ⟨(5 : ZMod 7)⁻¹, 5⟩ 42 0 0 0) =
+        false ∧
+      (∀ A₁Star : ZMod 7, ValidRevocationToken gpk0 LinearMap.id A₁Star 2 →
+        A₁Star = (4 + 2 : ZMod 7)⁻¹) := by
+  intro gmsk7 gpk0 gsk0 A₁StarFake gpkZeroW skForge σForge pairDeg gpkKerW
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, fun A₁Star htok => ?_⟩
+  have hndL : ∀ a : ZMod 7, gpk0.pair a gpk0.g₂ = 0 → a = 0 := fun a ha => by
+    simpa [gpk0, mkGroupPublicKey, pair7] using ha
+  have hndR : ∀ b : ZMod 7, gpk0.pair gpk0.g₁ b = 0 → b = 0 := fun b hb => by
+    simpa [gpk0, mkGroupPublicKey, pair7] using hb
+  have huniq :=
+    (eq_smul_of_validRevocationToken gpk0 LinearMap.id 4 2 rfl hndL hndR A₁Star htok).2.2.1
+  simpa [gpk0, mkGroupPublicKey] using huniq
+
+end CslibFrontierTests.Crypto.BBS04GroupSig
+
+end BBS04GroupSigTests

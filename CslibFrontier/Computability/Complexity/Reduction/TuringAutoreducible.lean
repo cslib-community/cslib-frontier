@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -89,7 +87,7 @@ theorem PolyTimeTuringAutoreducible.polyTimeTuringReducible
     (h : PolyTimeTuringAutoreducible encA A) : PolyTimeTuringReducible encA encA A A := by
   obtain ⟨program, hPPT, _, hdec⟩ := h
   exact ⟨fun a => OracleComp.interpret (m := Id) (languageOracle (encA '' A)) (program a),
-    ⟨program, hPPT.isOraclePolyTimeOn, fun _ => rfl⟩, hdec⟩
+    .of_program hPPT.isOraclePolyTimeOn fun _ => rfl, hdec⟩
 
 /-- On bitstring languages with the default encoding `encBits`, the no-self-query condition
 simply requires `q.2 ≠ a`. -/
@@ -146,37 +144,6 @@ theorem LogSpaceManyOneAutoreducible.polyTimeTuringAutoreducible
   h.polyTimeManyOneAutoreducible.polyTimeTuringAutoreducible
 
 /-! ### Truth-table to Turing autoreducibility -/
-
-private theorem mem_queriesWith_queryWords
-    (answer : (q : Unit × List Bool) → List Bool) (words : List (List Bool))
-    {q : Unit × List Bool} (hq : q ∈ OracleComp.queriesWith answer (queryWords words)) :
-    q.2 ∈ words := by
-  have key : ∀ (ws : List (List Bool)) (acc : List Bool) {q : Unit × List Bool},
-      q ∈ OracleComp.queriesWith answer (OracleComp.iterate ws.length queryWordsStep (ws, acc)) →
-        q.2 ∈ ws := by
-    intro ws
-    induction ws with
-    | nil =>
-      intro acc q hq
-      simp only [List.length_nil, OracleComp.iterate, OracleComp.queriesWith_pure,
-        List.not_mem_nil] at hq
-    | cons w rest ih =>
-      intro acc q hq
-      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.queriesWith_bind] at hq
-      rcases List.mem_append.mp hq with hq₁ | hq₂
-      · simp only [queryWordsStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-          List.headD_cons, OracleComp.queriesWith_map, OracleComp.queriesWith_query,
-          List.mem_singleton] at hq₁
-        subst hq₁
-        exact List.mem_cons_self
-      · obtain ⟨b, hb⟩ : ∃ b, OracleComp.interpret (m := Id) answer
-            (queryWordsStep (w :: rest, acc)) = (rest, acc ++ [b]) :=
-          ⟨List.take 1 (answer ((), w)) == [true], rfl⟩
-        rw [hb] at hq₂
-        exact List.mem_cons_of_mem w (ih (acc ++ [b]) hq₂)
-  unfold queryWords at hq
-  rw [OracleComp.queriesWith_map] at hq
-  exact key words [] hq
 
 /-- **Every polynomial-time truth-table autoreduction is a polynomial-time Turing autoreduction.**
 The query list `(List.range (r a)).map (fun i => encA (q (a, i)))` is evaluated sequentially

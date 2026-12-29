@@ -46,10 +46,12 @@ frame plus the budget of the row procedure that it calls (`PositionDescent.stepN
 * `PositionDescent.RowHyp`: the hypotheses on the row procedures.
 * `PositionDescent.rowCall`: a call of a row procedure that keeps no record in its frame.
 * `PositionDescent.stepBody`: the step procedure.
+* `PositionDescent.heldNode`: the node whose packing the node register holds.
 
 ## Main results
 
-* `PositionDescent.pk_injective`: the packing of the nodes is injective.
+* `PositionDescent.pk_injective`, `PositionDescent.heldNode_eq`: the packing of the nodes is
+  injective, so the node register determines its node.
 * `PositionDescent.tRowCall`: a call of a row procedure keeps the local registers other than the
   value, with only the numbers it passes in its frame.
 
@@ -74,6 +76,14 @@ namespace PositionDescent
 def recNums : List Record → List ℕ
   | [] => []
   | r :: rs => r.code :: r.term :: r.token :: recNums rs
+
+/-- A list of records has three numbers per record. -/
+theorem length_recNums (rs : List Record) : (recNums rs).length = 3 * rs.length := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [recNums, List.length_cons, ih]
+    omega
 
 /-- The numbers of a node: a tag, its own numbers, and the numbers of its records. -/
 def Node.nums : Node → List ℕ
@@ -192,6 +202,18 @@ theorem pk_injective {B : ℕ} (hB : 7 ≤ B) : Function.Injective (D.pk root B)
   · rw [hp, hp', he, he', zero_add, zero_add] at hx
     exact Node.nums_injective (Nums.enc_injective (Nat.eq_of_mul_eq_mul_left (by omega) hx))
 
+open scoped Classical in
+variable (D root) in
+/-- The node whose packing with base `B` the node register `node` of `g` holds, or `.done []`. -/
+noncomputable def heldNode (B node : ℕ) (g : List ℕ) : Node :=
+  if h : ∃ k, g.getD node 0 = D.pk root B k then h.choose else .done []
+
+theorem heldNode_eq {B node : ℕ} {g : List ℕ} {k : Node}
+    (hB : 7 ≤ B) (h : g.getD node 0 = D.pk root B k) : D.heldNode root B node g = k := by
+  have hex : ∃ k', g.getD node 0 = D.pk root B k' := ⟨k, h⟩
+  simp only [heldNode, dite_eq_left_of_eq_true (eq_true hex)]
+  exact pk_injective hB (hex.choose_spec.symm.trans h)
+
 /-- A start packs to a multiple of `B`. -/
 theorem pk_start_mod (B i : ℕ) : D.pk root B (.start i) % B = 0 := by
   rw [pk_start, Nat.mul_mod_right]
@@ -237,6 +259,11 @@ theorem drop_enc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .s
     Nums.drop j (Nums.enc k.nums) ≤ D.pk root B k :=
   (Nums.drop_le _ _).trans (enc_le_pk hB hk)
 
+/-- The packing of a node other than a start is more than `nc k`, its lowest digit less one. -/
+theorem nc_lt_pk {B : ℕ} {k : Node} (hk : ∀ j, k ≠ .start j) : nc k < D.pk root B k := by
+  rw [pk_eq hk rfl rfl rfl]
+  omega
+
 /-- The records of a node are at most its packing. -/
 theorem recEnc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} : recEnc k.records ≤ D.pk root B k := by
   by_cases hk : ∀ j, k ≠ .start j
@@ -275,13 +302,6 @@ def Moved (Rb' : List ℕ → σ → Prop) (node : ℕ) (g g' : List ℕ) (v : �
   | none => g' = g ∧ v = 0
   | some (u, y) => Rb' g' y ∧ g'.getD node 0 = g.getD node 0 ∧ v = u + 1
 
-/-- A call of procedure `p` on the arguments `args` meets the specification `S` within the
-budget `n`, and its postcondition gives `Q`. -/
-def Call (S : Spec) (P : WithCalls) (w : List Bool) (W G p : ℕ) (g args : List ℕ) (n : ℕ)
-    (Q : List ℕ → ℕ → Prop) : Prop :=
-  S.HoldsAt P w W G p g args ∧ S.pre p g args ∧ S.need p g args ≤ n ∧
-    ∀ g' v, S.post p g args g' v → Q g' v
-
 /-- The numbers of the procedures and primitives that the step and predecessor procedures use. -/
 structure DescentIdx extends EdgeIdx where
   /-- The start test, on `[i]`. -/
@@ -303,34 +323,39 @@ structure DescentIdx extends EdgeIdx where
   /-- A primitive that computes `Nat.pair`. -/
   pair : ℕ
 
-/-- **The hypotheses on the row procedures of the step.** A row procedure is called at a legal
-state held in the global registers, with the node in its register (packed with base `B`), and
-gets only the numbers of the node that name its group and line. It reads the records from the
-node register itself, and restores that register: it meets its specification `S` within the
-budget `nRow rs ℓ` at the records `rs` of its row and the group code `ℓ`, and ends as the descent
-says: the start test, the route, the child of a line, the move of a line and the final map with
-the terminal test. The start test reads no record, so it may be called with any node register,
-at a port of the root, with global registers that fit. -/
+/-- **The hypotheses on the row procedures of the step at the node `k`.** A row procedure is
+called at a legal state with node `k` held in the global registers, with the node in its register
+(packed with base `B`), and gets only the numbers of the node that name its group and line. It
+reads the records from the node register itself, and restores that register: it meets its
+specification `S` within the budget `nRow rs ℓ` at the records `rs` of its row and the group code
+`ℓ`, and ends as the descent says: the start test at a start node, the route, the child of a
+line, the move of a line and the final map with the terminal test. The start test reads no
+record, so it may be called with any node register, at a port of the root, with global registers
+that fit. The route may have its own budget `nRoute rs ℓ`: it can run the other row procedures of
+its group inside. Each call is assumed only at the node `k` where it is made, so that the
+procedures can be shown to meet their specifications by induction over the nodes. -/
 structure RowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
-    (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
-  admits {g : List ℕ} {x : σ} {i : ℕ} : Rb' g x → Lb x → i < D.ports → width g ≤ G →
-    Call S P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
-  route {g : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ} :
-    EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o) → D.Legal root Lb (x, .walk rs ℓ o) →
-    Call S P w W G a.route g [ℓ, o] (nRow rs ℓ) fun g' v =>
+    (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ)
+    (nRoute : List Record → ℕ → ℕ) (k : Node) : Prop where
+  admits {g : List ℕ} {x : σ} {i : ℕ} : k = .start i → Rb' g x → Lb x →
+    i < D.ports → width g ≤ G →
+    S.Call P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
+  route {g : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ} : k = .walk rs ℓ o →
+    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
+    S.Call P w W G a.route g [ℓ, o] (nRoute rs ℓ) fun g' v =>
       g' = g ∧ v = routeCode ((D.row root rs).bind fun c => D.route c x ℓ o)
-  child {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
-    EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
-    Call S P w W G a.child g [ℓ, e] (nRow rs ℓ) fun g' v =>
+  child {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} : k = .chosen rs ℓ e →
+    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
+    S.Call P w W G a.child g [ℓ, e] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = D.childCode (D.lineAt root rs ℓ e)
-  up {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
-    EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
-    Call S P w W G a.up g [ℓ, e] (nRow rs ℓ) fun g' v =>
+  up {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} : k = .chosen rs ℓ e →
+    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
+    S.Call P w W G a.up g [ℓ, e] (nRow rs ℓ) fun g' v =>
       Moved Rb' a.node g g' v ((D.lineAt root rs ℓ e).bind fun l => l.move.up l.port x)
-  close {g : List ℕ} {x : σ} {rs : List Record} {r : Record} {k : Node} :
+  close {g : List ℕ} {x : σ} {rs : List Record} {r : Record} :
     k = .arrived rs r ∨ k = .done (r :: rs) → EdgeR Rb' a.node (D.pk root B) g (x, k) →
     D.Legal root Lb (x, k) →
-    Call S P w W G a.close g [r.code, r.term] (nRow rs r.code) fun g' v =>
+    S.Call P w W G a.close g [r.code, r.term] (nRow rs r.code) fun g' v =>
       Moved Rb' a.node g g' v (((D.lineAt root rs r.code r.term).bind fun l =>
         (l.post x).filter l.fits).map ((0, ·)))
 
@@ -385,10 +410,12 @@ theorem sCall_le_sz (B : ℕ) (k : Node) : D.sCall k ≤ D.sz root B k := by
   simp only [sCall, sz]
   omega
 
-/-- The budget of the row procedure that the step calls at a node. -/
-def stepNeed (nRow : List Record → ℕ → ℕ) : Node → ℕ
+/-- The budget of the row procedure that the step calls at a node: the route `nRoute` at a walk
+node, `nRow` otherwise. -/
+def stepNeed (nRow nRoute : List Record → ℕ → ℕ) : Node → ℕ
   | .start _ => nRow [] 0
-  | .walk rs ℓ _ | .chosen rs ℓ _ => nRow rs ℓ
+  | .walk rs ℓ _ => nRoute rs ℓ
+  | .chosen rs ℓ _ => nRow rs ℓ
   | .arrived rs r | .done (r :: rs) => nRow rs r.code
   | _ => 0
 
@@ -513,10 +540,6 @@ def stepBody : Stmt :=
 
 end Body
 
-/-- Primitive `q` of the program `P` computes `f` of its first two arguments. -/
-abbrev PrimComputes (P : WithCalls) (q : ℕ) (f : ℕ → ℕ → ℕ) : Prop :=
-  ∀ z, (P.prim q).f z = f (z.1.getD 0 0) (z.1.getD 1 0)
-
 /-! ### Runs from an exact start -/
 
 section Exact
@@ -584,12 +607,6 @@ theorem tBuild {a : DescentIdx} {B : ℕ} (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 
   rw [he]
   exact hQ
 
-theorem small_getD_lt {r : List ℕ} (h : Small 16 s r) (i : ℕ) : r.getD i 0 < 2 ^ s := by
-  rw [List.getD_eq_getElem?_getD]
-  cases hi : r[i]? with
-  | none => simp
-  | some v => simpa using h.2 v (List.mem_of_getElem? hi)
-
 theorem tNth {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hnth : PrimComputes P a.nth Nums.nth)
     {i j m : ℕ} (hg : width g ≤ G) (hr : Small 16 s r) (hi : i < 16)
     (k : Small 16 s (write r i (Nums.nth j (r.getD m 0))) →
@@ -598,7 +615,7 @@ theorem tNth {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hnth : PrimComputes
   have hv : (P.prim a.nth).f ([Expr.const j, .reg m].map (·.eval r), w) =
       Nums.nth j (r.getD m 0) := by simp [hnth]
   exact Triple.prim_seq_of_small (c := 16) hW hg hr hi
-    (hv ▸ lt_of_le_of_lt (Nums.nth_le _ _) (small_getD_lt hr m)) (hv ▸ k)
+    (hv ▸ lt_of_le_of_lt (Nums.nth_le _ _) (hr.getD_lt m)) (hv ▸ k)
 
 theorem tDrop {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hdrop : PrimComputes P a.drop Nums.drop)
     {i j m : ℕ} (hg : width g ≤ G) (hr : Small 16 s r) (hi : i < 16)
@@ -608,7 +625,7 @@ theorem tDrop {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hdrop : PrimComput
   have hv : (P.prim a.drop).f ([Expr.const j, .reg m].map (·.eval r), w) =
       Nums.drop j (r.getD m 0) := by simp [hdrop]
   exact Triple.prim_seq_of_small (c := 16) hW hg hr hi
-    (hv ▸ lt_of_le_of_lt (Nums.drop_le _ _) (small_getD_lt hr m)) (hv ▸ k)
+    (hv ▸ lt_of_le_of_lt (Nums.drop_le _ _) (hr.getD_lt m)) (hv ▸ k)
 
 theorem tPair {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hpair : PrimComputes P a.pair Nat.pair)
     {i j m : ℕ} (hg : width g ≤ G) (hr : Small 16 s r) (hi : i < 16)
@@ -624,7 +641,7 @@ theorem tPair {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hpair : PrimComput
 the larger `s'`. -/
 theorem tCallC {S : Spec} {s' : ℕ} (hW : 16 * (2 * s' + 1) ≤ W) (hs : s ≤ s') {i p : ℕ}
     {args : List Expr} {vals : List ℕ} (hargs : args.map (·.eval r) = vals) {m : ℕ}
-    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    {R : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G)
     (hr : Small 16 s r) (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16)
     (k : ∀ g' v, R g' v → width g' ≤ G ∧ v < 2 ^ s' ∧
       (Small 16 s' (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
@@ -685,7 +702,7 @@ register. -/
 theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (2 * sB + 1) ≤ W)
     (hs : s ≤ sB) (hdrop : PrimComputes P a.drop Nums.drop) {i p : ℕ} {args : List Expr}
     {vals : List ℕ} (hargs : args.map (·.eval (cleared r)) = vals) {m : ℕ}
-    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    {R : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G)
     (hr : Small 16 sB r) (hN : NodeRegs B (g.getD a.node 0) s r)
     (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16) (hi1 : i ≠ 1) (hi2 : i ≠ 2) (hi4 : i ≠ 4)
     (k : ∀ g' v, R g' v → g'.getD a.node 0 = g.getD a.node 0 ∧ width g' ≤ G ∧ v < 2 ^ sB ∧
@@ -709,10 +726,10 @@ theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (
   have hpk : g'.getD a.node 0 = r.getD 1 0 := by rw [hnode, e1]
   have e2' : r.getD 1 0 / (2 * B * B * B) = r.getD 2 0 := by rw [e2, e1]
   refine Triple.load_seq_of_small (c := 16) hW hg' hr₀ (i := 1) (by omega)
-    (by rw [hpk]; exact small_getD_lt hr 1)
+    (by rw [hpk]; exact hr.getD_lt 1)
     fun hr₁ => Triple.assign_seq_of_small (c := 16) hW hg' hr₁ (i := 2) (by omega) ?_ fun hr₂ => ?_
   · simp only [Expr.eval, getD_write_self, hpk, e2']
-    exact small_getD_lt hr 2
+    exact hr.getD_lt 2
   refine Triple.prim fun _ _ h => ?_
   cases h
   have hd : (P.prim a.drop).f ([Expr.const 1, .reg 2].map (·.eval (write (write (write (cleared r)
@@ -720,7 +737,7 @@ theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (
       (write (cleared r) i v) 1 (g'.getD a.node 0))))), w) = r.getD 4 0 := by
     simp [hdrop, Expr.eval, hpk, e2', e4]
   rw [hd]
-  have hr₃ := hr₂.write (i := 4) (by omega) (small_getD_lt hr 4)
+  have hr₃ := hr₂.write (i := 4) (by omega) (hr.getD_lt 4)
   refine ⟨fits_of_small hW hg' hr₂, fits_of_small hW hg' hr₃, g', v, hR, ?_⟩
   congr 1
   refine Cslib.ForMathlib.List.ext_getD 0 ?_ fun j _ => ?_
