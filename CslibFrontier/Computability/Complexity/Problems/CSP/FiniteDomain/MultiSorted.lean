@@ -607,18 +607,12 @@ namespace Cslib.Complexity.FinCSP
 
 open Cslib.Logic
 
-/-- Semantic specification of `filterConstraint d doms c`: filtering a well-formed constraint
-preserves well-formedness and retains exactly those tuples in `c.relSet d` whose coordinates lie in
-`doms` and agree on repeated scope variables. -/
-theorem filterConstraint_spec {d n : ℕ} (doms : List (List ℕ))
-    {c : MultiConstraint} (hc : c.WellFormed d n) :
-    (filterConstraint d doms c).WellFormed d n ∧
-      ∀ t : Fin c.scope.length → Fin d,
-        t ∈ (filterConstraint d doms c).relSet d ↔
-          t ∈ c.relSet d ∧
-          (∀ i : Fin c.scope.length, (t i).val ∈ doms.getD c.scope[i.val] []) ∧
-          (∀ i j : Fin c.scope.length, c.scope[i.val] = c.scope[j.val] → t i = t j) := by
-  refine ⟨⟨hc.1, fun t ht => hc.2 t (List.mem_filter.mp ht).1⟩, fun t => ?_⟩
+private theorem mem_relSet_filterConstraint_iff {d : ℕ} (doms : List (List ℕ))
+    (c : MultiConstraint) (t : Fin c.scope.length → Fin d) :
+    t ∈ (filterConstraint d doms c).relSet d ↔
+      t ∈ c.relSet d ∧
+      (∀ i : Fin c.scope.length, (t i).val ∈ doms.getD c.scope[i.val] []) ∧
+      (∀ i j : Fin c.scope.length, c.scope[i.val] = c.scope[j.val] → t i = t j) := by
   simp only [MultiConstraint.relSet, filterConstraint, Set.mem_ofPred_eq, List.mem_filter,
     Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true, List.any_eq_true,
     List.mem_range, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq, exists_eq_right]
@@ -648,20 +642,32 @@ theorem filterConstraint_spec {d n : ℕ} (doms : List (List ℕ))
       · exact Or.inr (congrArg Fin.val (h ⟨i, hi⟩ ⟨j, hj⟩ hij))
       · exact Or.inl hij
 
-/-- Filtering a well-formed constraint `c` against domain lists `doms` preserves any polymorphism
-`f` of `c.relSet d` that closes every target domain `doms.getD x []` for `x < n`. -/
-theorem isPolymorphism_filterConstraint {d n : ℕ} {doms : List (List ℕ)}
-    {c : MultiConstraint} (hc : c.WellFormed d n)
+/-- Semantic specification of `filterConstraint d doms c`: filtering a well-formed constraint
+preserves well-formedness and retains exactly those tuples in `c.relSet d` whose coordinates lie in
+`doms` and agree on repeated scope variables. -/
+theorem filterConstraint_spec {d n : ℕ} (doms : List (List ℕ))
+    {c : MultiConstraint} (hc : c.WellFormed d n) :
+    (filterConstraint d doms c).WellFormed d n ∧
+      ∀ t : Fin c.scope.length → Fin d,
+        t ∈ (filterConstraint d doms c).relSet d ↔
+          t ∈ c.relSet d ∧
+          (∀ i : Fin c.scope.length, (t i).val ∈ doms.getD c.scope[i.val] []) ∧
+          (∀ i j : Fin c.scope.length, c.scope[i.val] = c.scope[j.val] → t i = t j) :=
+  ⟨⟨hc.1, fun t ht => hc.2 t (List.mem_filter.mp ht).1⟩, mem_relSet_filterConstraint_iff doms c⟩
+
+/-- Filtering a constraint `c` against domain lists `doms` preserves any polymorphism `f` of
+`c.relSet d` that closes `doms.getD x []` for every `x ∈ c.scope`. -/
+theorem isPolymorphism_filterConstraint {d : ℕ} {doms : List (List ℕ)}
+    {c : MultiConstraint}
     {K : Type*} {f : (K → Fin d) → Fin d}
     (hpoly : IsPolymorphism f (c.relSet d))
-    (hdom : ∀ x < n, ∀ a : K → Fin d,
+    (hdom : ∀ x ∈ c.scope, ∀ a : K → Fin d,
       (∀ k, (a k).val ∈ doms.getD x []) → (f a).val ∈ doms.getD x []) :
     IsPolymorphism f ((filterConstraint d doms c).relSet d) := by
-  have hspec := (filterConstraint_spec doms hc).2
   intro t ht
-  have ht' := fun k => (hspec (t k)).mp (ht k)
-  exact (hspec _).mpr ⟨hpoly t fun k => (ht' k).1,
-    fun i => hdom c.scope[i.val] (hc.1 _ (List.getElem_mem i.isLt)) (fun k => t k i)
+  have ht' := fun k => (mem_relSet_filterConstraint_iff doms c (t k)).mp (ht k)
+  exact (mem_relSet_filterConstraint_iff doms c _).mpr ⟨hpoly t fun k => (ht' k).1,
+    fun i => hdom c.scope[i.val] (List.getElem_mem i.isLt) (fun k => t k i)
       fun k => (ht' k).2.1 i,
     fun i j hij => congrArg f (funext fun k => (ht' k).2.2 i j hij)⟩
 

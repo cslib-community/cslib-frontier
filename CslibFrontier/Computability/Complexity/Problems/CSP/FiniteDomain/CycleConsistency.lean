@@ -328,7 +328,7 @@ theorem closureRound_preserves_polymorphism {d : ℕ} {I : MultiSortedCSP} (hwf 
     intro c' hc'
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
     exact ⟨(filterConstraint_spec I.domains (hwf.2.2 c hc)).1,
-      isPolymorphism_filterConstraint (hwf.2.2 c hc) (hpoly.2 c hc) hpoly.1⟩
+      isPolymorphism_filterConstraint (hpoly.2 c hc) fun x hx => hpoly.1 x ((hwf.2.2 c hc).1 x hx)⟩
   have hcwf₁ : ∀ c' ∈ I₁.constraints, c'.WellFormed d I₁.numVars := fun c' hc' => (hcs₁ c' hc').1
   have hpoly₁ : ∀ c' ∈ I₁.constraints, IsPolymorphism f (c'.relSet d) :=
     fun c' hc' => (hcs₁ c' hc').2
