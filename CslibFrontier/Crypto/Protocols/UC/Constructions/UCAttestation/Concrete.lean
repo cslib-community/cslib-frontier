@@ -29,7 +29,7 @@ The computational bounds in this module are conditional transfer steps, not self
 reductions: `piPlatQuote_indistinguishableWithin_of_transfer` and
 `quoteForge_succWithin_of_eufCma_collision_of_transfer` assume caller-supplied reduction
 admissibility (`#5285`), that is, that the explicit signature forger and collision finder built from
-an admissible attacker satisfy the caller's own `WithinSig` and `WithinCR`.
+an admissible attacker satisfy the caller's own signature and collision admissibility predicates.
 
 Proved without such assumptions are concrete call/query budgets, the exact advantage bound by the
 two reduction games, the corrupt-platform and rollback `0`-error bounds, and sharp separations for
@@ -315,14 +315,15 @@ theorem rollbackAdversary_isQueryBounded_four (n : ℕ) (aux : List Bool) :
 /-! ### Concrete reduction and `IndistinguishableWithin` / `SuccWithin` bounds -/
 
 /-- UC advantage bound for `piPlatQuote S H` in terms of `EUF-CMA` and CRHF collision games
-(for any corruption set `C`, with advantage `0` when `0 ∈ C`). -/
+(for any corruption set `C`; when `0 ∈ C` the advantage is `0`, so `hfit` and `hbound` are only
+required when `0 ∉ C`). -/
 theorem advantage_piPlatQuote_le_eufCma_add_collision (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
     (C : Finset (Fin 2))
     (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR)
     (draw : Computational.Sampler) (cap : EnvParam → ℕ) {bound : ℕ → ℕ → ℕ}
-    (hfit : ∀ (e : EnvParam) (State : Type)
+    (hfit : (0 : Fin 2) ∉ C → ∀ (e : EnvParam) (State : Type)
       (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
       (sO : State) (s0 : (corruptRouter C (piPlatQuote S H e.secParam C)).State),
       s0 ∈ (corruptRouter C (piPlatQuote S H e.secParam C)).init.eval.support →
@@ -330,7 +331,7 @@ theorem advantage_piPlatQuote_le_eufCma_add_collision (S : WordSignatureScheme)
         (WordInterface.exec attestPartyPort attestRealNetPort) e.replyBound (cap e) oracle
         (absorbAdversary C A Z e.secParam e.aux) s0 sO)
     (κ : ℕ)
-    (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen κ)).support,
+    (hbound : (0 : Fin 2) ∉ C → ∀ keys ∈ (ProbComp.eval (S.keyGen κ)).support,
       ∀ msg sig, sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support →
         sig.length ≤ bound κ msg.length) :
     let forger := attestCutForger S H C (absorbAdversary C A Z) draw cap cap
@@ -345,8 +346,8 @@ theorem advantage_piPlatQuote_le_eufCma_add_collision (S : WordSignatureScheme)
     rw [congrArg ((draw κ).eval.bind ·) (funext fun z =>
       eval_exec_piPlatQuote_of_mem S H A h0 Z κ z), Game.advantage_self]
     exact zero_le
-  · exact (advantage_piPlatQuote_le_quoteForge S H A h0 Z draw cap hfit κ).trans
-      (succProbability_quoteForgeGame_le S H _ κ hbound)
+  · exact (advantage_piPlatQuote_le_quoteForge S H A h0 Z draw cap (hfit h0) κ).trans
+      (succProbability_quoteForgeGame_le S H _ κ (hbound h0))
 
 /-- Unconditional `Game.IndistinguishableWithin` bound (`0` error) when `0 ∈ C`. -/
 theorem piPlatQuote_corrupt_indistinguishableWithin (S : WordSignatureScheme)
@@ -413,7 +414,7 @@ theorem piPlatQuote_indistinguishableWithin_of_transfer (S : WordSignatureScheme
   · intro κ r tester ht
     simp only [h0, ↓reduceIte]
     exact (advantage_piPlatQuote_le_eufCma_add_collision S H A C tester.1 tester.2 cap
-      (hfit κ r tester h0 ht) κ (hbound κ)).trans
+      (fun h => hfit κ r tester h ht) κ (fun _ => hbound κ)).trans
       (add_le_add (hSig κ _ _ (htransferSig κ r tester h0 ht))
         (hCR κ _ _ (htransferCR κ r tester h0 ht)))
 
@@ -679,19 +680,28 @@ theorem not_indistinguishableWithin_piPlatQuote_acceptAllSig
 
 /-- Key-independent `quoteMsg` collision refutes `Game.SuccWithin` at `q ≥ 1`, `ε n q < 1`. -/
 theorem not_succWithin_quoteForgeGame_of_collision (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) {n q : ℕ} {bound : ℕ → ℕ}
+    (H : List Bool → List Bool → List Bool) {n q : ℕ}
     {stmt₀ stmt₁ : QuoteClaim} (hne : stmt₀ ≠ stmt₁) (hq : 1 ≤ q)
     (hcoll : ∀ hk : List Bool, hk.length = n → quoteMsg H hk stmt₀ = quoteMsg H hk stmt₁)
-    (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
-      ∀ hk : List Bool, hk.length = n →
-      ∀ sig ∈ (ProbComp.eval (S.sign keys.2 (quoteMsg H hk stmt₀))).support,
-        sig.length ≤ bound n)
     (ε : ℕ → ℕ → ℝ≥0) (hε : ε n q < 1) :
     ¬ Game.SuccWithin (fun F k => (quoteForgeGame S H F k).eval)
       Game.WithinAllQueries ε := by
-  refine Game.SuccWithin.not_of_lt n q (fixedQuoteCollisionForger bound stmt₀ stmt₁)
-    (fun pub => (fixedQuoteCollisionForger_isQueryBounded_one bound stmt₀ stmt₁ n pub).mono hq) ?_
-  simpa only [succProbability_quoteForgeGame_fixedCollisionForger S H hne hcoll hbound] using hε
+  obtain ⟨b, -, hb⟩ := S.toSignatureScheme.exists_sign_length_bound
+  let f : (Fin n → Bool) → ℕ := fun v => b n (quoteMsg H (List.ofFn v) stmt₀).length
+  let M : ℕ := Finset.univ.sup f
+  have hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      ∀ hk : List Bool, hk.length = n →
+      ∀ sig ∈ (ProbComp.eval (S.sign keys.2 (quoteMsg H hk stmt₀))).support,
+        sig.length ≤ M := fun keys hkeys hk hhk sig hsig => by
+    let v : Fin n → Bool := fun i => hk[i.val]'(i.isLt.trans_eq hhk.symm)
+    have hof : List.ofFn v = hk :=
+      List.ext_getElem (by simp [hhk]) fun i _ _ => by simp [v]
+    refine (hb n keys hkeys (quoteMsg H hk stmt₀) sig hsig).trans ?_
+    simpa only [f, hof] using Finset.le_sup (f := f) (Finset.mem_univ v)
+  refine Game.SuccWithin.not_of_lt n q (fixedQuoteCollisionForger (fun _ => M) stmt₀ stmt₁)
+    (fun pub => (fixedQuoteCollisionForger_isQueryBounded_one _ stmt₀ stmt₁ n pub).mono hq) ?_
+  simpa only [succProbability_quoteForgeGame_fixedCollisionForger S H (bound := fun _ => M)
+    hne hcoll hbound] using hε
 
 /-- Refutes `Game.IndistinguishableWithin` for `fplatQuoteNoCounter` at `q ≥ 4`, `ε < 1`. -/
 theorem not_indistinguishableWithin_fplatQuoteNoCounter_fplatQuote {AdvQ AdvR : Type}
@@ -830,14 +840,9 @@ private example :
       ¬ Game.SuccWithin (fun A k => (rollbackGame false A k).eval)
         Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
   ⟨not_succWithin_quoteForgeGame_of_collision acceptAllSig _ (n := 0) (q := 1)
-     (bound := fun _ => 0)
      (stmt₀ := { eid := [false], prog := [], inp := [], out := [] })
      (stmt₁ := { eid := [true], prog := [], inp := [], out := [] })
-     (by decide) le_rfl (fun _ _ => rfl)
-     (fun _ _ _ _ sig hsig => by
-       simp only [acceptAllSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
-       simp [hsig])
-     (fun _ _ => 1 / 2) (by norm_num),
+     (by decide) le_rfl (fun _ _ => rfl) (fun _ _ => 1 / 2) (by norm_num),
    not_indistinguishableWithin_fplatQuoteNoCounter_fplatQuote _ _
      (fun _ _ => 1 / 2) (κ := 0) (q := 4) le_rfl (by norm_num),
    not_succWithin_rollbackGame_noCounter (fun _ _ => 1 / 2) (n := 0) (q := 4) le_rfl (by norm_num)⟩
