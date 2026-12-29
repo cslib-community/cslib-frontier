@@ -146,4 +146,30 @@ theorem abs_integral_convexCutoff_sub_mul_centered_sq_le (hr : 0 < r)
   simpa only [f, add_sub_add_left_eq_sub] using
     norm_fderiv_integral_convexCutoff_sub_le hr hl h hK hε ht (z + a) (z + b)
 
+-- A nonzero comparison error and nonzero noise on the line. Even with a
+-- unit translation and a unit direction the resulting bound is below one.
+private example {K : Set ℝ} (hK : Convex ℝ K) :
+    let μ := (99 / 100 : NNReal) • stdGaussian ℝ
+    let f := fun z : ℝ => ∫ y, convexCutoff (1 / 100) K (y + z) ∂μ
+    |∫ x, (f (x / 100000 + 1) - f (x / 100000)) * (x ^ 2 - 1) ∂stdGaussian ℝ| ≤
+      36 / 125 := by
+  intro μ f
+  have hgap (U : Set ℝ) (_ : Convex ℝ U) (_ : MeasurableSet U) :
+      |μ.real U - ((stdGaussian ℝ).map (ContinuousLinearMap.id ℝ ℝ)).real U| ≤ 1 / 100 := by
+    change |μ.real U - ((stdGaussian ℝ).map id).real U| ≤ _
+    rw [Measure.map_id, measureReal_nnreal_smul_apply, abs_le]
+    norm_num
+    constructor <;> linarith [measureReal_le_one (μ := stdGaussian ℝ) (s := U),
+      measureReal_nonneg (μ := stdGaussian ℝ) (s := U)]
+  have hb := abs_integral_convexCutoff_sub_mul_centered_sq_le
+    (r := 1) zero_lt_one (fun z => ⟨z, rfl, by simp⟩) hgap hK
+    (by norm_num : (0 : ℝ) ≤ 1 / 100) (t := 1) one_ne_zero 1 0 1 (1 / 100000)
+  have hs : √(2 / π) ≤ 1 := Real.sqrt_le_one.mpr ((div_le_one pi_pos).mpr two_le_pi)
+  have he (x : ℝ) : (1 / 100000 : ℝ) • x = x / 100000 := by rw [smul_eq_mul]; ring
+  simp only [one_smul, he, add_zero, Real.inner_apply, mul_one, one_mul, norm_one,
+    sub_zero, one_pow, Module.finrank_self, Nat.cast_one, Real.sqrt_one] at hb
+  refine hb.trans ?_
+  norm_num at hs ⊢
+  linarith
+
 end Cslib.ForMathlib.ProbabilityTheory
