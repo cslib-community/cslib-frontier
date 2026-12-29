@@ -15,7 +15,7 @@ import CslibFrontier.Logics.Polymorphism.CriticalDichotomy
 
 register_result "idem-alg-critical-dichotomy" where
   title := "Polynomially complete congruence bridges and critical-relation dichotomy for \
-    idempotent WNU algebras"
+    idempotent one-operation algebras with PC or prime-linear quotients"
   topic := "structural complexity"
   original := true
   sources := []

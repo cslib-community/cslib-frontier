@@ -187,6 +187,54 @@ theorem mem_iff_of_forall_conAt {ι : Type u} [Finite ι] [DecidableEq ι] {α :
       · simpa only [Function.update_of_ne hia] using
           hagree i fun h => hi ((Finset.mem_insert.mp h).resolve_left hia)
 
+/-- The image of a subalgebra `R` of `IdemAlg.pi A` under coordinatewise quotient projections
+`Quotient.mk (hσ i).setoid` is a subalgebra of `IdemAlg.pi (fun i => (hσ i).quotAlg)`. -/
+theorem isSubalg_image_quotMk {sig : AlgSig.{w}} {ι : Type u} {α : ι → Type v}
+    {A : ∀ i, IdemAlg sig (α i)} {σ : ∀ i, SetRel (α i) (α i)}
+    (hσ : ∀ i, (A i).IsCong (σ i)) {R : Set (∀ i, α i)} (hR : (IdemAlg.pi A).IsSubalg R) :
+    (IdemAlg.pi fun i => (hσ i).quotAlg).IsSubalg
+      ((fun (t : ∀ i, α i) (i : ι) => Quotient.mk (hσ i).setoid (t i)) '' R) :=
+  hR.image (B := IdemAlg.pi fun i => (hσ i).quotAlg)
+    (fun (t : ∀ i, α i) (i : ι) => Quotient.mk (hσ i).setoid (t i))
+    fun g x => funext fun i => ((hσ i).quotAlg_op_mk g fun k => x k i).symm
+
+/-- On a finite index type, coordinatewise quotienting modulo `conAt R i` preserves and reflects
+membership in `R`. -/
+theorem mem_image_quotMk_conAt_iff {sig : AlgSig.{w}} {ι : Type u} [Finite ι] [DecidableEq ι]
+    {α : ι → Type v} {A : ∀ i, IdemAlg sig (α i)} {R : Set (∀ i, α i)}
+    (hσ : ∀ i, (A i).IsCong (conAt R i)) (t : ∀ i, α i) :
+    (fun i => Quotient.mk (hσ i).setoid (t i)) ∈
+        (fun (u : ∀ i, α i) (i : ι) => Quotient.mk (hσ i).setoid (u i)) '' R ↔
+      t ∈ R :=
+  ⟨fun ⟨_, huR, hu⟩ =>
+      (mem_iff_of_forall_conAt R fun i => Quotient.exact (congrFun hu i)).mp huR,
+    fun ht => ⟨t, ht, rfl⟩⟩
+
+/-- Coordinatewise relational closure of `R ⊆ ∀ i, α i` along a family of binary relations `θ i`
+on `α i`: tuples `t` obtainable from some `v ∈ R` with `(v i, t i) ∈ θ i` for every `i`. -/
+@[expose] def relClose {ι : Type u} {α : ι → Type v}
+    (R : Set (∀ i, α i)) (θ : ∀ i, SetRel (α i) (α i)) : Set (∀ i, α i) :=
+  {t | ∃ v ∈ R, ∀ i : ι, (v i, t i) ∈ θ i}
+
+/-- Coordinatewise relational closure of a subalgebra `R` by a family of compatible binary
+relations `θ i` is a subalgebra of `IdemAlg.pi A`. -/
+theorem isSubalg_relClose {sig : AlgSig.{w}} {ι : Type u} {α : ι → Type v}
+    {A : ∀ i, IdemAlg sig (α i)} {R : Set (∀ i, α i)}
+    (hR : (IdemAlg.pi A).IsSubalg R) {θ : ∀ i, SetRel (α i) (α i)}
+    (hθ : ∀ i, ((A i).prod (A i)).IsSubalg (θ i)) :
+    (IdemAlg.pi A).IsSubalg (relClose R θ) := by
+  intro n f x hx
+  choose v hvR hvθ using hx
+  exact ⟨(IdemAlg.pi A).op f v, hR n f v hvR,
+    fun i => hθ i n f (fun k => (v k i, x k i)) fun k => hvθ k i⟩
+
+/-- Every family of reflexive coordinate relations makes `relClose R θ` contain `R`. -/
+theorem subset_relClose {ι : Type u} {α : ι → Type v}
+    {R : Set (∀ i, α i)} {θ : ∀ i, SetRel (α i) (α i)}
+    (hrefl : ∀ (i : ι) (a : α i), (a, a) ∈ θ i) :
+    R ⊆ relClose R θ :=
+  fun t ht => ⟨t, ht, fun i => hrefl i (t i)⟩
+
 end
 
 /-! ### Meet-irreducible decomposition and essential-coordinate projection -/
@@ -254,7 +302,7 @@ private theorem isCriticalRel_image_restrict_essential {sig : AlgSig.{w}}
   refine ⟨⟨fun i a => let ⟨t, htR, hti⟩ := hsub i.val a; ⟨f t, ⟨t, htR, rfl⟩, hti⟩,
     ⟨fun n g y hy => ?_, fun hU => hmirP.2.1 (hU ▸ rfl),
       fun U V hU hV hUV => (hmirP.2.2 (f ⁻¹' U) (f ⁻¹' V)
-        (fun n g x hx => hU n g (f ∘ x) hx) (fun n g x hx => hV n g (f ∘ x) hx)
+        (hU.preimage f fun _ _ => rfl) (hV.preimage f fun _ _ => rfl)
         (hUV ▸ rfl)).imp (fun h => hsurj.preimage_injective h)
           (fun h => hsurj.preimage_injective h)⟩,
     fun i hU => i.property <| Set.eq_univ_of_forall fun p t => ?_⟩, hReq⟩

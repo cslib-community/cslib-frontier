@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Polymorphism.Bridge
 public import CslibFrontier.Logics.Polymorphism.PCLinear
 public import Mathlib.Data.ZMod.Defs
 
+import CslibFrontier.Logics.Polymorphism.FourTypes
 import CslibFrontier.Logics.Polymorphism.PCLinear.AffineSum
 import CslibFrontier.Logics.Polymorphism.PCLinear.HomCollapse
 import Mathlib.Tactic.FinCases
@@ -265,11 +266,21 @@ private theorem isCongBridge_isGoodPC_bwd
 
 /-! ### Internal meet-irreducibility and critical-relation helpers -/
 
-/-- Masked congruence closure of `R ⊆ ∀ i, α i`: tuples matching some `v ∈ R` modulo `conAt R i`
-on every coordinate `i` satisfying `P i`, and unconstrained elsewhere. -/
-private def maskClose {ι : Type u} [DecidableEq ι] {α : ι → Type v}
+/-- Masked congruence closure of `R ⊆ ∀ i, α i`, obtained by specializing `relClose` to
+`conAt R i` on coordinates satisfying `P i` and `Set.univ` elsewhere. -/
+private noncomputable def maskClose {ι : Type u} [DecidableEq ι] {α : ι → Type v}
     (R : Set (∀ i, α i)) (P : ι → Prop) : Set (∀ i, α i) :=
-  {t | ∃ v ∈ R, ∀ i : ι, P i → (v i, t i) ∈ conAt R i}
+  open Classical in relClose R fun i => if P i then conAt R i else Set.univ
+
+private theorem mem_maskClose {ι : Type u} [DecidableEq ι] {α : ι → Type v}
+    {R : Set (∀ i, α i)} {P : ι → Prop} {t : ∀ i, α i} :
+    t ∈ maskClose R P ↔ ∃ v ∈ R, ∀ i : ι, P i → (v i, t i) ∈ conAt R i :=
+  ⟨fun ⟨v, hvR, hv⟩ => ⟨v, hvR, fun i hi => by simpa only [hi, ↓reduceIte] using hv i⟩,
+    fun ⟨v, hvR, hv⟩ => ⟨v, hvR, fun i => by
+      dsimp only
+      split_ifs with hi
+      · exact hv i hi
+      · exact trivial⟩⟩
 
 /-- If a critical relation `R` contains the intersection of finitely many masked congruence
 closures `maskClose R (P k)` (`k ∈ s`), then some mask `P k` covers every coordinate `i : ι`
@@ -281,39 +292,24 @@ private theorem isCriticalRel_exists_forall_mask {sig : AlgSig} {ι : Type u} [D
     (hsub : ∀ t, (∀ k ∈ s, t ∈ maskClose R (P k)) → t ∈ R) :
     ∃ k ∈ s, ∀ i, P k i := by
   obtain ⟨k, hks, heq⟩ := hR.2.1.exists_mem_finset_eq s (fun k => maskClose R (P k))
-    (fun k _ n f x hx => by
-      choose v hvR hvcon using hx
-      exact ⟨(IdemAlg.pi A).op f v, hR.2.1.1 n f v hvR, fun i hi =>
-        (hσ i).2 n f (fun j => (v j i, x j i)) fun j => hvcon j i hi⟩)
-    fun t => ⟨fun ht k _ => ⟨t, ht, fun i _ => (hσ i).1.refl (t i)⟩, hsub t⟩
+    (fun k _ => isSubalg_relClose hR.2.1.1 fun i => by
+      split_ifs
+      · exact (hσ i).2
+      · exact isSubalg_univ _)
+    fun t => ⟨fun ht k _ => subset_relClose
+      (fun i a => by
+        split_ifs
+        · exact (hσ i).1.refl a
+        · exact trivial) ht, hsub t⟩
   refine ⟨k, hks, fun i => by_contra fun hi => hR.2.2 i <|
     Set.eq_univ_iff_forall.mpr fun ⟨a, b⟩ t => ?_⟩
   have hupd (x y : α i) : Function.update t i x ∈ R → Function.update t i y ∈ R := by
-    rw [heq]
+    rw [heq, mem_maskClose]
     rintro ⟨v, hvR, hv⟩
-    refine ⟨v, hvR, fun j hj => ?_⟩
+    refine mem_maskClose.mpr ⟨v, hvR, fun j hj => ?_⟩
     have hji : j ≠ i := fun h => hi (h ▸ hj)
     simpa only [Function.update_of_ne hji] using hv j hj
   exact ⟨hupd a b, hupd b a⟩
-
-/-- Pushing a finitely indexed subalgebra `R` along the coordinatewise `conAt R i` quotient maps
-yields a subalgebra of `IdemAlg.pi (fun i => (hσ i).quotAlg)` preserving and reflecting membership
-in `R`. -/
-private theorem quotImage_isSubalg_mem_iff
-    {sig : AlgSig} {ι : Type u} [Finite ι] [DecidableEq ι] {α : ι → Type v}
-    {A : ∀ i, IdemAlg sig (α i)} {R : Set (∀ i, α i)}
-    (hR : (IdemAlg.pi A).IsSubalg R) (hσ : ∀ i, (A i).IsCong (conAt R i)) :
-    let mk (t : ∀ i, α i) (i : ι) : Quotient (hσ i).setoid := Quotient.mk (hσ i).setoid (t i)
-    (IdemAlg.pi fun i => (hσ i).quotAlg).IsSubalg (mk '' R) ∧
-    ∀ t : ∀ i, α i, t ∈ R ↔ mk t ∈ mk '' R := by
-  intro mk
-  refine ⟨fun n f x hx => ?_, fun t => ⟨fun ht => ⟨t, ht, rfl⟩, fun ⟨_, huR, hu⟩ => ?_⟩⟩
-  · choose u huR hu using hx
-    refine ⟨(IdemAlg.pi A).op f u, hR n f u huR, funext fun i => ?_⟩
-    dsimp only [mk]
-    rw [pi_op, ← (hσ i).quotAlg_op_mk]
-    exact congrArg ((hσ i).quotAlg.op f) (funext fun k => congrFun (hu k) i)
-  · exact (mem_iff_of_forall_conAt R fun i => Quotient.exact (congrFun hu i)).mp huR
 
 /-- A critical relation `R` with all coordinate congruence quotients `IsGoodPC` or
 `IsPrimeLinearWNU` either sits on at most two `IsGoodPC` coordinates `i₀, j₀` (whose quotient
@@ -341,13 +337,12 @@ private theorem isCriticalRel_pcPair_or_all_primeLinear
     | .inl h => h.1
     | .inr ⟨_, p, hp, e, _⟩ => let _ : NeZero p := ⟨hp.ne_zero⟩; Finite.of_equiv (ZMod p) e.symm
   let mk (t : ∀ i, α i) (i : ι) : Quotient (hσ i).setoid := Quotient.mk (hσ i).setoid (t i)
-  obtain ⟨hR'sub, hR'mem⟩ := quotImage_isSubalg_mem_iff hR.2.1.1 hσ
   have hR'subd (i : ι) (q : Quotient (hσ i).setoid) : ∃ u ∈ mk '' R, u i = q := by
     obtain ⟨a, rfl⟩ := Quotient.exists_rep q
     obtain ⟨t, htR, rfl⟩ := hR.1 i a
     exact ⟨mk t, ⟨t, htR, rfl⟩, rfl⟩
   obtain ⟨hmem_iff, hpair_or_iso⟩ := subdirect_pc_primeLinear_decomp (fun i => (hσ i).quotAlg)
-    (fun i => (hclass i).imp (fun h => h.2.2) id) hR'sub hR'subd
+    (fun i => (hclass i).imp (fun h => h.2.2) id) (isSubalg_image_quotMk hσ hR.2.1.1) hR'subd
   let s : Finset (Option (ι × ι)) := insert none
     ((Finset.univ.filter fun p : ι × ι =>
       (hσ p.1).quotAlg.IsPolynomiallyComplete ∧ (hσ p.2).quotAlg.IsPolynomiallyComplete).image
@@ -356,12 +351,12 @@ private theorem isCriticalRel_pcPair_or_all_primeLinear
     | none => fun i => (hσ i).quotAlg.IsPrimeLinearWNU
     | some p => fun i => i = p.1 ∨ i = p.2
   obtain ⟨k, hk, hcov⟩ := isCriticalRel_exists_forall_mask hR hσ s P fun t ht =>
-    (hR'mem t).mpr <| (hmem_iff (mk t)).mpr ⟨fun i j hi hj => by
-        obtain ⟨v, hvR, hv⟩ := ht (some (i, j)) <| Finset.mem_insert_of_mem <|
+    (mem_image_quotMk_conAt_iff hσ t).mp <| (hmem_iff (mk t)).mpr ⟨fun i j hi hj => by
+        obtain ⟨v, hvR, hv⟩ := mem_maskClose.mp <| ht (some (i, j)) <| Finset.mem_insert_of_mem <|
           Finset.mem_image.mpr ⟨(i, j), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi, hj⟩, rfl⟩
         exact ⟨mk v, ⟨v, hvR, rfl⟩, Quotient.sound (hv i (.inl rfl)),
           Quotient.sound (hv j (.inr rfl))⟩,
-      let ⟨v, hvR, hv⟩ := ht none (Finset.mem_insert_self _ _)
+      let ⟨v, hvR, hv⟩ := mem_maskClose.mp (ht none (Finset.mem_insert_self _ _))
       ⟨mk v, ⟨v, hvR, rfl⟩, fun i hi => Quotient.sound (hv i hi)⟩⟩
   rcases k with _ | ⟨i₀, j₀⟩
   · exact .inr hcov
@@ -438,16 +433,15 @@ private theorem isCriticalRel_of_all_primeLinear
     exact fun htR => hR.2.1.2.1 (Set.eq_univ_of_forall fun u => (funext isEmptyElim : u = t) ▸ htR)
   have hm : 2 ≤ m := (hlin i₀).1
   choose p hp e' he' using fun i => (hlin i).2
-  obtain ⟨hR'sub, hR'mem⟩ := quotImage_isSubalg_mem_iff hR.2.1.1 hσ
   have hsplit := (isPrimeLinearWNU_subalg_affine_and_prime_split hm (fun i => (hσ i).quotAlg)
-    p hp e' he' hR'sub).2.2
+    p hp e' he' (isSubalg_image_quotMk hσ hR.2.1.1)).2.2
   have : NeZero (p i₀) := ⟨(hp i₀).ne_zero⟩
   obtain ⟨t₀, ht₀R, _⟩ := hR.1 i₀ (@Quotient.out _ (hσ i₀).setoid ((e' i₀).symm 0))
   let s : Finset ℕ := Finset.univ.image p
   obtain ⟨q, hqs, hpq⟩ := isCriticalRel_exists_forall_mask hR hσ s (fun q i => p i = q) fun t ht =>
-    (hR'mem t).mpr <| (hsplit _).mpr fun q =>
+    (mem_image_quotMk_conAt_iff hσ t).mp <| (hsplit _).mpr fun q =>
       if hqs : q ∈ s then
-        let ⟨v, hvR, hv⟩ := ht q hqs
+        let ⟨v, hvR, hv⟩ := mem_maskClose.mp (ht q hqs)
         ⟨_, ⟨v, hvR, rfl⟩, fun i hi => Quotient.sound (hv i hi)⟩
       else
         ⟨_, ⟨t₀, ht₀R, rfl⟩, fun i hi =>
@@ -634,6 +628,107 @@ private example :
         exact ((hσ i).equivOfEqId (hcon i)).symm_apply_apply (t i)
       simp only [R, Set.mem_ofPred_eq, Fin.sum_univ_two, hmk, one_mul]
       exact (by decide : ∀ a b : ZMod 2, a = b ↔ a + b = 0) (t 0) (t 1)⟩
+
+/-- `IsGoodPC` is inhabited, witnessed by the 3-element minority-first special-WNU algebra on
+`Fin 3` over `wnuSig 3` (unlike a majority-based algebra, whose singletons are central). Kept
+`private` alongside the two non-vacuity examples below since it has no library callers. -/
+private theorem exists_isGoodPC : ∃ A : IdemAlg (wnuSig 3) (Fin 3), IsGoodPC A := by
+  let minFirst (x : Fin 3 → Fin 3) : Fin 3 :=
+    if x 0 = x 1 then x 2 else if x 0 = x 2 then x 1 else x 0
+  let M : IdemAlg (wnuSig 3) (Fin 3) := wnuAlg 3 minFirst fun _ => ite_eq_left rfl
+  have hupd : ∀ x y i : Fin 3, minFirst (Function.update (fun _ => x) i y) = y := by decide
+  have hMspec : M.IsSpecialWNUTerm (wnuTerm 3) :=
+    ⟨⟨by decide, fun x y i j => (hupd x y i).trans (hupd x y j).symm⟩, fun x y i => hupd x _ i⟩
+  let Z2 : IdemAlg (wnuSig 3) (ZMod 2) :=
+    addCommGroupWNUAlg 3 (ZMod 2) fun a => by fin_cases a <;> rfl
+  have h3 : ∀ a b : Fin 3, a ≠ b → ∀ u v w : ZMod 2, let ψ z := if z = 0 then a else b
+      ψ (u + v + w) = minFirst ![ψ u, ψ v, ψ w] := by decide
+  have hMabs : M.IsAbsFree := by
+    rintro B ⟨b₀, hb₀⟩ hBneU ⟨k, t, ht⟩
+    obtain ⟨y, hy⟩ := Set.nonempty_compl.mpr hBneU
+    let φ : ZMod 2 → Fin 3 := fun z => if z = 0 then b₀ else y
+    have hφ : ∀ {n : ℕ} (f : (wnuSig 3).toLanguage.Functions n) (x : Fin n → ZMod 2),
+        φ (Z2.op f x) = M.op f (φ ∘ x) := by
+      rintro _ ⟨rfl⟩ x
+      exact (congrArg φ (Fin.sum_univ_three x)).trans <|
+        (h3 b₀ y (fun h => hy (h ▸ hb₀)) (x 0) (x 1) (x 2)).trans
+          (congrArg minFirst (funext fun | 0 | 1 | 2 => rfl))
+    exact isAbsFree_of_addCommGroup_sum (A := Z2) (fun _ => rfl) (φ ⁻¹' B)
+      ⟨0, by simpa only [Set.mem_preimage, φ, ↓reduceIte] using hb₀⟩
+      (fun hU => hy <| by
+        simpa only [Set.mem_preimage, φ, show (1 : ZMod 2) ≠ 0 by decide, ↓reduceIte] using
+          Set.eq_univ_iff_forall.mp hU 1)
+      ⟨k, t, ht.preimage φ hφ⟩
+  have hMsimp : M.IsSimple := fun θ hθ => or_iff_not_imp_left.mpr fun hid => by
+    obtain ⟨⟨a, b⟩, hab, hne⟩ := Set.nonempty_of_ssubset <|
+      Set.ssubset_iff_subset_ne.mpr
+        ⟨fun ⟨_, _⟩ h => SetRel.mem_id.mp h ▸ hθ.1.refl _, Ne.symm hid⟩
+    have hne' : a ≠ b := fun h => hne (SetRel.mem_id.mpr h)
+    have hall (c : Fin 3) : (c, a) ∈ θ :=
+      if hca : c = a then hca ▸ hθ.1.refl a
+      else if hcb : c = b then hcb ▸ hθ.1.symm hab
+      else by
+        simpa only [prod_op, Function.comp_def, M, wnuAlg_op, minFirst, Matrix.cons_val_zero,
+          Matrix.cons_val_one, Matrix.cons_val, ↓reduceIte, hne', Ne.symm hca] using
+          hθ.2.op_mem (wnuOp 3) ![(a, a), (a, b), (c, c)]
+            fun | 0 => hθ.1.refl a | 1 => hab | 2 => hθ.1.refl c
+    exact Set.eq_univ_of_forall fun ⟨x, y⟩ => hθ.1.trans (hall x) (hθ.1.symm (hall y))
+  have hMpc : M.IsPolynomiallyComplete := by
+    rcases zhuk_four_types_of_specialWNU M hMspec (by simp) with
+      ⟨B, h1, h2, t, ht⟩ | ⟨C, h1, h2, hC⟩ | ⟨σ, hσ, hσne, hqPC⟩ | ⟨σ, hσ, hσne, _, p, hp, e, he⟩
+    · exact (hMabs B h1 h2 ⟨2, t, ht⟩).elim
+    · exact (hMabs C h1 h2 hC.1).elim
+    · have hid := (hMsimp σ hσ).resolve_right hσne
+      exact hqPC.of_equiv (hσ.equivOfEqId hid).symm fun f x => hσ.equivOfEqId_symm_op hid f x
+    · have : NeZero p := ⟨hp.ne_zero⟩
+      have hcard :=
+        (Nat.card_congr ((hσ.equivOfEqId ((hMsimp σ hσ).resolve_right hσne)).trans e)).symm
+      rw [Nat.card_zmod, Nat.card_eq_fintype_card, Fintype.card_fin] at hcard
+      exact absurd (hcard ▸ primeLinear_dvd_sub_one e he) (by decide)
+  exact ⟨M, inferInstance, inferInstance, hMpc, fun B h1 h2 ⟨t, ht⟩ => hMabs B h1 h2 ⟨2, t, ht⟩,
+    fun C h1 h2 hC => hMabs C h1 h2 hC.1, ⟨3, wnuTerm 3, isTaylorTerm_of_isWNUTerm hMspec.1⟩⟩
+
+/-- Non-vacuity witness for `subdirect_pc_primeLinear_decomp`: a 3-coordinate mixed product of
+two copies of a 3-element `IsGoodPC` algebra on `Fin 3` (from `exists_isGoodPC`) and `ZMod 2` with
+ternary sum, with `R` equating coordinates `0` and `1` while leaving coordinate `2` decoupled. -/
+private example :
+    ∃ M : IdemAlg (wnuSig 3) (Fin 3),
+      let Z2 : IdemAlg (wnuSig 3) (ZMod 2) :=
+        addCommGroupWNUAlg 3 (ZMod 2) fun a => by fin_cases a <;> rfl
+      let α : Fin 3 → Type := fun | 0 | 1 => Fin 3 | 2 => ZMod 2
+      let A : ∀ i, IdemAlg (wnuSig 3) (α i) := fun | 0 | 1 => M | 2 => Z2
+      let R : Set (∀ i, α i) := {t | t 0 = t 1}
+      (∀ i,
+        ((A i).IsPolynomiallyComplete ∧ (A i).IsBinAbsFree ∧
+          (A i).IsCentralFree ∧ (A i).HasTaylorTerm) ∨
+        (A i).IsPrimeLinearWNU) ∧
+      (IdemAlg.pi A).IsSubalg R ∧
+      (∀ (i : Fin 3) (a : α i), ∃ t ∈ R, t i = a) ∧
+      (∀ t : ∀ i, α i,
+        t ∈ R ↔
+          (∀ i j : Fin 3, (A i).IsPolynomiallyComplete → (A j).IsPolynomiallyComplete →
+            ∃ u ∈ R, u i = t i ∧ u j = t j) ∧
+          (∃ v ∈ R, ∀ i : Fin 3, (A i).IsPrimeLinearWNU → v i = t i)) := by
+  obtain ⟨M, hM⟩ := exists_isGoodPC
+  refine ⟨M, ?_⟩
+  let Z2 : IdemAlg (wnuSig 3) (ZMod 2) :=
+    addCommGroupWNUAlg 3 (ZMod 2) fun a => by fin_cases a <;> rfl
+  let α : Fin 3 → Type := fun | 0 | 1 => Fin 3 | 2 => ZMod 2
+  let A : ∀ i, IdemAlg (wnuSig 3) (α i) := fun | 0 | 1 => M | 2 => Z2
+  let R : Set (∀ i, α i) := {t | t 0 = t 1}
+  have hclass : ∀ i,
+      ((A i).IsPolynomiallyComplete ∧ (A i).IsBinAbsFree ∧
+        (A i).IsCentralFree ∧ (A i).HasTaylorTerm) ∨ (A i).IsPrimeLinearWNU := fun
+    | 0 | 1 => .inl hM.2.2
+    | 2 => .inr ⟨by decide, 2, Nat.prime_two, Equiv.refl (ZMod 2), fun _ => rfl⟩
+  have hRsub : (IdemAlg.pi A).IsSubalg R := fun _ f _ hx => congrArg (M.op f) (funext hx)
+  have hsub (i : Fin 3) (a : α i) : ∃ t ∈ R, t i = a := match i with
+    | 0 | 1 => ⟨fun | 0 | 1 => a | 2 => 0, rfl, rfl⟩
+    | 2 => ⟨fun | 0 | 1 => 0 | 2 => a, rfl, rfl⟩
+  have : ∀ i, Finite (α i) := fun
+    | 0 | 1 => inferInstanceAs (Finite (Fin 3))
+    | 2 => inferInstanceAs (Finite (ZMod 2))
+  exact ⟨hclass, hRsub, hsub, (subdirect_pc_primeLinear_decomp A hclass hRsub hsub).1⟩
 
 /-- Non-vacuity witness for `isCongBridge_isGoodPC_iff` and the `IsGoodPC` branch of
 `isCriticalRel_pc_or_primeLinear_hyperplane`, using `exists_isGoodPC` on `Fin 3`. -/

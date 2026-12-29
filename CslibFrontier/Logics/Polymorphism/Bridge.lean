@@ -149,23 +149,21 @@ theorem IsCongBridge.iff_of_ker {sig : AlgSig.{w}} {α β γ₁ γ₂ : Type*}
     {δ : SetRel (α × α) (β × β)} {δ' : SetRel (γ₁ × γ₁) (γ₂ × γ₂)}
     (hiff : ∀ a₁ a₂ b₁ b₂, ((a₁, a₂), (b₁, b₂)) ∈ δ ↔ ((f₁ a₁, f₁ a₂), (f₂ b₁, f₂ b₂)) ∈ δ') :
     IsCongBridge A B σ₁ σ₂ δ ↔ IsCongBridge C₁ C₂ SetRel.id SetRel.id δ' := by
+  let F := Prod.map (Prod.map f₁ f₁) (Prod.map f₂ f₂)
+  have hF_surj := (hf₁_surj.prodMap hf₁_surj).prodMap (hf₂_surj.prodMap hf₂_surj)
   have hrep {P : γ₁ → γ₁ → γ₂ → γ₂ → Prop}
-      (h : ∀ a₁ a₂ b₁ b₂, P (f₁ a₁) (f₁ a₂) (f₂ b₁) (f₂ b₂)) (c₁ c₂ d₁ d₂) : P c₁ c₂ d₁ d₂ :=
-    let ⟨_, h1⟩ := hf₁_surj c₁
-    let ⟨_, h2⟩ := hf₁_surj c₂
-    let ⟨_, h3⟩ := hf₂_surj d₁
-    let ⟨_, h4⟩ := hf₂_surj d₂
-    h1 ▸ h2 ▸ h3 ▸ h4 ▸ h _ _ _ _
+      (h : ∀ a₁ a₂ b₁ b₂, P (f₁ a₁) (f₁ a₂) (f₂ b₁) (f₂ b₂)) (c₁ c₂ d₁ d₂) : P c₁ c₂ d₁ d₂ := by
+    obtain ⟨⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩, heq⟩ := hF_surj ((c₁, c₂), (d₁, d₂))
+    cases heq
+    exact h a₁ a₂ b₁ b₂
+  have hF_hom : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → (α × α) × (β × β)),
+      F (((A.prod A).prod (B.prod B)).op g x) =
+        ((C₁.prod C₁).prod (C₂.prod C₂)).op g (F ∘ x) := fun _ _ =>
+    Prod.ext (Prod.ext (hf₁_hom _ _) (hf₁_hom _ _)) (Prod.ext (hf₂_hom _ _) (hf₂_hom _ _))
+  have hδ_eq : δ = F ⁻¹' δ' := Set.ext fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => hiff _ _ _ _
+  have hδ'_eq : δ' = F '' δ := (hδ_eq ▸ hF_surj.image_preimage δ').symm
   refine ⟨fun hδ =>
-      { isSubalg := fun n g x hx => by
-          choose a₁ ha₁ using fun k => hf₁_surj (x k).1.1
-          choose a₂ ha₂ using fun k => hf₁_surj (x k).1.2
-          choose b₁ hb₁ using fun k => hf₂_surj (x k).2.1
-          choose b₂ hb₂ using fun k => hf₂_surj (x k).2.2
-          have hsub := hδ.isSubalg n g (fun k => ((a₁ k, a₂ k), (b₁ k, b₂ k))) fun k =>
-            (hiff _ _ _ _).mpr <| by simpa only [ha₁, ha₂, hb₁, hb₂] using hx k
-          simpa only [prod_op, Function.comp_def, hf₁_hom, hf₂_hom, ha₁, ha₂, hb₁, hb₂] using
-            (hiff _ _ _ _).mp hsub
+      { isSubalg := hδ'_eq ▸ hδ.isSubalg.image F hF_hom
         saturated := fun _ _ _ _ _ _ _ _ h h1 h2 h3 h4 =>
           SetRel.mem_id.mp h1 ▸ SetRel.mem_id.mp h2 ▸
             SetRel.mem_id.mp h3 ▸ SetRel.mem_id.mp h4 ▸ h
@@ -184,10 +182,7 @@ theorem IsCongBridge.iff_of_ker {sig : AlgSig.{w}} {α β γ₁ γ₂ : Type*}
           ⟨f₁ a₁, f₁ a₂, f₂ b₁, f₂ b₂, (hiff _ _ _ _).mp hmem,
             fun heq => hnot ((hf₁_ker a₁ a₂).mp (SetRel.mem_id.mp heq))⟩ },
     fun hδ' =>
-      { isSubalg := fun n g x hx => (hiff _ _ _ _).mpr <| by
-          simpa only [prod_op, Function.comp_def, hf₁_hom, hf₂_hom] using
-            hδ'.isSubalg n g (fun k => ((f₁ (x k).1.1, f₁ (x k).1.2),
-              (f₂ (x k).2.1, f₂ (x k).2.2))) fun k => (hiff _ _ _ _).mp (hx k)
+      { isSubalg := hδ_eq ▸ hδ'.isSubalg.preimage F hF_hom
         saturated := fun _ _ _ _ _ _ _ _ h h1 h2 h3 h4 => (hiff _ _ _ _).mpr <|
           (hf₁_ker _ _).mpr h1 ▸ (hf₁_ker _ _).mpr h2 ▸
             (hf₂_ker _ _).mpr h3 ▸ (hf₂_ker _ _).mpr h4 ▸ (hiff _ _ _ _).mp h
@@ -202,13 +197,11 @@ theorem IsCongBridge.iff_of_ker {sig : AlgSig.{w}} {α β γ₁ γ₂ : Type*}
           ⟨a, (hiff a a b b).mpr (ha.symm ▸ hc)⟩
         swap := fun a₁ a₂ b₁ b₂ h =>
           (hiff a₂ a₁ b₂ b₁).mpr (hδ'.swap _ _ _ _ ((hiff a₁ a₂ b₁ b₂).mp h))
-        nontrivial := let ⟨c₁, c₂, d₁, d₂, hmem, hnot⟩ := hδ'.nontrivial
-          let ⟨a₁, h1⟩ := hf₁_surj c₁
-          let ⟨a₂, h2⟩ := hf₁_surj c₂
-          let ⟨b₁, h3⟩ := hf₂_surj d₁
-          let ⟨b₂, h4⟩ := hf₂_surj d₂
-          ⟨a₁, a₂, b₁, b₂, (hiff _ _ _ _).mpr (h1.symm ▸ h2.symm ▸ h3.symm ▸ h4.symm ▸ hmem),
-            fun h => hnot (SetRel.mem_id.mpr (h1.symm.trans (((hf₁_ker a₁ a₂).mpr h).trans h2)))⟩ }⟩
+        nontrivial := by
+          obtain ⟨c₁, c₂, d₁, d₂, hmem, hnot⟩ := hδ'.nontrivial
+          obtain ⟨⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩, heq⟩ := hF_surj ((c₁, c₂), (d₁, d₂))
+          cases heq
+          exact ⟨a₁, a₂, b₁, b₂, (hiff _ _ _ _).mpr hmem, fun h => hnot ((hf₁_ker _ _).mpr h)⟩ }⟩
 
 /-- Pulling back `δ'` along the canonical quotient maps of two congruences `σ₁` and `σ₂` preserves
 and reflects `IsCongBridge` relative to `SetRel.id`. -/
@@ -248,29 +241,45 @@ private theorem isCong_univ {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α
     A.IsCong (Set.univ : SetRel α α) :=
   ⟨⟨fun _ => trivial, fun _ => trivial, fun _ _ => trivial⟩, isSubalg_univ _⟩
 
-/-- Coordinate-`i` closure of `R ⊆ ∀ k, α k` under a binary relation `θ` on `α i`. -/
+/-- Coordinate-`i` closure of `R ⊆ ∀ k, α k` under a binary relation `θ` on `α i`, obtained by
+specializing `relClose` to `θ` at `i` and `SetRel.id` elsewhere. -/
 private def coordClose {ι : Type u} [DecidableEq ι] {α : ι → Type v}
     (R : Set (∀ i, α i)) (i : ι) (θ : SetRel (α i) (α i)) : Set (∀ i, α i) :=
-  {t | ∃ a : α i, Function.update t i a ∈ R ∧ (a, t i) ∈ θ}
+  relClose R fun j => if h : j = i then h ▸ θ else SetRel.id
+
+private theorem mem_coordClose {ι : Type u} [DecidableEq ι] {α : ι → Type v}
+    {R : Set (∀ i, α i)} {i : ι} {θ : SetRel (α i) (α i)} {t : ∀ i, α i} :
+    t ∈ coordClose R i θ ↔ ∃ a : α i, Function.update t i a ∈ R ∧ (a, t i) ∈ θ :=
+  ⟨fun ⟨v, hvR, hv⟩ => by
+      have hveq : v = Function.update t i (v i) := funext fun j => by
+        rcases eq_or_ne j i with rfl | hji
+        · exact (Function.update_self j _ _).symm
+        · simpa only [hji, ↓reduceDIte, Function.update_of_ne hji, SetRel.mem_id] using hv j
+      exact ⟨v i, hveq ▸ hvR, by simpa only [↓reduceDIte] using hv i⟩,
+    fun ⟨a, haR, haθ⟩ => ⟨Function.update t i a, haR, fun j => by
+      rcases eq_or_ne j i with rfl | hji
+      · simpa only [↓reduceDIte, Function.update_self] using haθ
+      · simp only [hji, ↓reduceDIte, Function.update_of_ne hji, SetRel.mem_id]⟩⟩
 
 /-- Coordinate closure of a subalgebra `R` by a compatible binary relation `θ` is a subalgebra. -/
 private theorem isSubalg_coordClose {sig : AlgSig.{w}} {ι : Type u} [DecidableEq ι]
     {α : ι → Type v} {A : ∀ i, IdemAlg sig (α i)} {R : Set (∀ i, α i)}
     (hR : (IdemAlg.pi A).IsSubalg R) {i : ι} {θ : SetRel (α i) (α i)}
     (hθ : ((A i).prod (A i)).IsSubalg θ) :
-    (IdemAlg.pi A).IsSubalg (coordClose R i θ) := by
-  intro n f x hx
-  choose a haR haθ using hx
-  refine ⟨(A i).op f a, ?_, hθ n f (fun k => (a k, x k i)) haθ⟩
-  rw [update_pi_op]
-  exact hR n f _ haR
+    (IdemAlg.pi A).IsSubalg (coordClose R i θ) :=
+  isSubalg_relClose hR fun j => by
+    rcases eq_or_ne j i with rfl | hji
+    · simpa only [↓reduceDIte] using hθ
+    · simpa only [hji, ↓reduceDIte] using (isCong_id (A j)).2
 
 /-- Every reflexive coordinate relation makes `coordClose R i θ` contain `R`. -/
 private theorem subset_coordClose {ι : Type u} [DecidableEq ι] {α : ι → Type v}
     {R : Set (∀ i, α i)} {i : ι} {θ : SetRel (α i) (α i)} (hrefl : ∀ a : α i, (a, a) ∈ θ) :
-    R ⊆ coordClose R i θ := by
-  intro t ht
-  exact ⟨t i, (Function.update_eq_self i t).symm ▸ ht, hrefl (t i)⟩
+    R ⊆ coordClose R i θ :=
+  subset_relClose fun j a => by
+    rcases eq_or_ne j i with rfl | hji
+    · simpa only [↓reduceDIte] using hrefl a
+    · simp only [hji, ↓reduceDIte, SetRel.mem_id]
 
 /-- For a reflexive symmetric relation `θ` on `α i`, coordinate closure `coordClose R i θ` leaves
 `R` unchanged iff `θ ⊆ conAt R i`. -/
@@ -282,12 +291,13 @@ private theorem coordClose_eq_self_iff {ι : Type u} [DecidableEq ι] {α : ι �
   · intro h p hp t
     have hstep : ∀ {a b : α i}, (a, b) ∈ θ →
         Function.update t i a ∈ R → Function.update t i b ∈ R := fun {a _} hab hta => by
-      rw [← h]
+      rw [← h, mem_coordClose]
       exact ⟨a, by simpa only [Function.update_idem] using hta,
         by simpa only [Function.update_self] using hab⟩
     exact ⟨hstep hp, hstep (hsym hp)⟩
   · intro h
-    refine Set.Subset.antisymm (fun t ⟨a, haR, haθ⟩ => ?_) (subset_coordClose hrefl)
+    refine Set.Subset.antisymm (fun t ht => ?_) (subset_coordClose hrefl)
+    obtain ⟨a, haR, haθ⟩ := mem_coordClose.mp ht
     have ht := (h haθ t).mp haR
     rwa [Function.update_eq_self] at ht
 
@@ -302,7 +312,9 @@ private theorem coordClose_inter_eq_of_isRectangularAt {ι : Type u} [DecidableE
     R = coordClose R i θ₁ ∩ coordClose R i θ₂ := by
   refine Set.Subset.antisymm
     (Set.subset_inter (subset_coordClose hrefl₁) (subset_coordClose hrefl₂)) ?_
-  rintro t ⟨⟨a₁, ha₁R, ha₁θ₁⟩, ⟨a₂, ha₂R, ha₂θ₂⟩⟩
+  rintro t ⟨ht₁, ht₂⟩
+  obtain ⟨a₁, ha₁R, ha₁θ₁⟩ := mem_coordClose.mp ht₁
+  obtain ⟨a₂, ha₂R, ha₂θ₂⟩ := mem_coordClose.mp ht₂
   have ha₁₂ : (a₁, a₂) ∈ conAt R i :=
     fun u => ⟨hrect t u a₁ a₂ ha₁R ha₂R, hrect t u a₂ a₁ ha₂R ha₁R⟩
   have ha₁t : (a₁, t i) ∈ conAt R i :=
@@ -397,9 +409,11 @@ theorem exists_monolith_pair_criticalBridge {sig : AlgSig.{w}}
   have hne : R ≠ S ∩ T := fun h =>
     (hR.2.1.2.2 S T (isSubalg_coordClose hR.2.1.1 h1c.2)
       (isSubalg_coordClose hR.2.1.1 h2c.2) h).elim hSne hTne
-  obtain ⟨t, ⟨⟨a₁, ha₁R, ha₁σ⟩, ⟨b₂, hb₂R, hb₂σ⟩⟩, htR⟩ :=
+  obtain ⟨t, ⟨htS, htT⟩, htR⟩ :=
     Set.nonempty_of_ssubset
       (Set.ssubset_iff_subset_ne.mpr ⟨Set.subset_inter hSsub hTsub, hne⟩)
+  obtain ⟨a₁, ha₁R, ha₁σ⟩ := mem_coordClose.mp htS
+  obtain ⟨b₂, hb₂R, hb₂σ⟩ := mem_coordClose.mp htT
   refine ⟨a₁, t i, t j, b₂, ⟨t, ?_, ?_⟩, ha₁σ, ?_, h2c.1.symm hb₂σ, ?_⟩
   · rw [← Function.update_of_ne hij.symm a₁ t, Function.update_eq_self]
     exact ha₁R
@@ -749,12 +763,14 @@ theorem isCriticalRel_primeLinear_quot_hyperplane
   · refine ⟨isEmptyElim, 1, isEmptyElim, fun t => ?_⟩
     simp only [Finset.univ_eq_empty, Finset.sum_empty, zero_ne_one, iff_false]
     exact fun htR => hR.2.1.2.1 (Set.eq_univ_of_forall fun u => Subsingleton.elim u t ▸ htR)
+  let ePi : (∀ i, Quotient (hσ i).setoid) ≃ (ι → ZMod q) := Equiv.piCongrRight e
   let φ : (∀ i, α i) → (ι → ZMod q) := fun t i => e i (Quotient.mk (hσ i).setoid (t i))
   have hm1 : (m : ZMod q) = 1 := primeLinear_natCast_arity (e i₀) (he i₀)
   obtain ⟨t₀, ht₀R, _⟩ := hR.1 i₀ (@Quotient.out _ (hσ i₀).setoid ((e i₀).symm 0))
   let R' : Set (ι → ZMod q) := φ '' R
-  have hmem_R' (t : ∀ i, α i) : t ∈ R ↔ φ t ∈ R' := ⟨fun ht => ⟨t, ht, rfl⟩, fun ⟨_, huR, hu⟩ =>
-    (mem_iff_of_forall_conAt R fun i => Quotient.exact ((e i).injective (congrFun hu i))).mp huR⟩
+  have hmem_R' (t : ∀ i, α i) : t ∈ R ↔ φ t ∈ R' :=
+    (mem_image_quotMk_conAt_iff hσ t).symm.trans <| ePi.injective.mem_set_image.symm.trans <|
+      by rw [← Set.image_comp]; rfl
   have hmaltsev : ∀ {u v w : ι → ZMod q}, u ∈ R' → v ∈ R' → w ∈ R' → u - v + w ∈ R' := by
     rintro _ _ _ ⟨tu, htu, rfl⟩ ⟨tv, htv, rfl⟩ ⟨tw, htw, rfl⟩
     exact ⟨(IdemAlg.pi A).op (wnuOp m) (maltsevTuple hm tu tv tw),
