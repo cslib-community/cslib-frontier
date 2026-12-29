@@ -698,37 +698,39 @@ theorem isHybridQPTOn_regevSIVPFromDGS {alphaSq : ℕ → ℚ} {S : DGSInput →
   exact hres
 
 /-- Generic LLL-preprocessed hybrid-QPT primal-lattice `BDD` wrapper over any basis-coordinate
-`DGS` sampler `dgsCoords` and pool-fed dual-`BDD` oracle `poolBDD`. -/
-noncomputable def regevPrimalBDDFromPool (P : RegevDGSParams)
+`DGS` sampler `dgsCoords` and `PMF`-valued pool-fed dual-`BDD` oracle `poolBDD`. -/
+noncomputable def regevPrimalBDDFromPoolPMF (P : RegevDGSParams)
     (dgsCoords : DGSInput → PMF (List ℤ))
-    (poolBDD : ℕ → List (List ℤ) → BDDInput → ProbComp (List ℤ))
+    (poolBDD : ℕ → List (List ℤ) → BDDInput → PMF (List ℤ))
     (inp : BDDInput) : PMF (List ℤ) :=
   let dualInp := primalToScaledDualBDDInput inp
   let rSq := primalBDDWidthSq inp.basisB (P.q inp.secParam) (P.alphaSq inp.secParam) inp.distSq
   let N := bddPoolSize (P.m inp.secParam) dualInp.basisB dualInp.distSq
   (((PMF.iid (dgsCoords ⟨inp.secParam, dualInp.basisB, rSq⟩) N).map List.ofFn).bind fun pool =>
-    ProbComp.eval (poolBDD inp.secParam pool dualInp)).map (primalDualPullback inp.basisB)
+    poolBDD inp.secParam pool dualInp).map (primalDualPullback inp.basisB)
 
-/-- Dimension-zero boundary contract for `regevPrimalBDDFromPool`. -/
-theorem regevPrimalBDDFromPool_of_numRows_eq_zero (P : RegevDGSParams)
+/-- Dimension-zero boundary contract for `regevPrimalBDDFromPoolPMF`. -/
+theorem regevPrimalBDDFromPoolPMF_of_numRows_eq_zero (P : RegevDGSParams)
     (dgsCoords : DGSInput → PMF (List ℤ))
-    (poolBDD : ℕ → List (List ℤ) → BDDInput → ProbComp (List ℤ))
+    (poolBDD : ℕ → List (List ℤ) → BDDInput → PMF (List ℤ))
     {inp : BDDInput} (h0 : inp.basisB.numRows = 0) :
-    regevPrimalBDDFromPool P dgsCoords poolBDD inp = PMF.pure [] := by
-  unfold regevPrimalBDDFromPool
+    regevPrimalBDDFromPoolPMF P dgsCoords poolBDD inp = PMF.pure [] := by
+  unfold regevPrimalBDDFromPoolPMF
   rw [show primalDualPullback inp.basisB = Function.const (List ℤ) [] from
     funext (primalDualPullback_of_numRows_eq_zero h0), PMF.map_const]
 
-/-- Unconditional `IsHybridQPTOn` certificate for `regevPrimalBDDFromPool`. -/
-theorem isHybridQPTOn_regevPrimalBDDFromPool (P : RegevDGSParams) (hP : P.PolyTime)
+/-- Unconditional `IsHybridQPTOn` certificate for `regevPrimalBDDFromPoolPMF`. -/
+theorem isHybridQPTOn_regevPrimalBDDFromPoolPMF (P : RegevDGSParams) (hP : P.PolyTime)
     {dgsCoords : DGSInput → PMF (List ℤ)}
-    {poolBDD : ℕ → List (List ℤ) → BDDInput → ProbComp (List ℤ)}
+    {poolBDD : ℕ → List (List ℤ) → BDDInput → PMF (List ℤ)}
     (hdgs : IsHybridQPTOn DGSInput.enc (encList encIntBin) dgsCoords)
-    (hbdd : IsPPTOn (encProd (encProd encUnary encDGSPool) BDDInput.enc) (encList encIntBin)
-      (fun p => poolBDD p.1.1 p.1.2 p.2)) :
+    (hbdd : IsHybridQPTOn (encProd (encProd encUnary encDGSPool) BDDInput.enc) (encList encIntBin)
+      (fun ⟨⟨κ, pool⟩, b⟩ => poolBDD κ pool b)) :
     IsHybridQPTOn BDDInput.enc (encList encIntBin)
-      (regevPrimalBDDFromPool P dgsCoords poolBDD) := by
-  have _ := hP.q; have _ := hP.m; have _ := hP.alphaSq
+      (regevPrimalBDDFromPoolPMF P dgsCoords poolBDD) := by
+  have _ := hP.q
+  have _ := hP.m
+  have _ := hP.alphaSq
   have hdual : ComputableInPolyTime primalToScaledDualBDDInput BDDInput.enc BDDInput.enc :=
     computableInPolyTime_primalToScaledDualBDDInput (id' (encIn := BDDInput.enc))
   have hrSq : ComputableInPolyTime
@@ -759,7 +761,34 @@ theorem isHybridQPTOn_regevPrimalBDDFromPool (P : RegevDGSParams) (hP : P.PolyTi
       (fun x : BDDInput × List ℤ => primalDualPullback x.1.basisB x.2)
       (encProd BDDInput.enc (encList encIntBin)) (encList encIntBin) :=
     computableInPolyTime_primalDualPullback (by polytime) (by polytime)
-  exact (hpool.bind_with (hbdd.preprocess hprep).isHybridQPTOn).map_with hpull
+  exact (hpool.bind_with (hbdd.preprocess hprep)).map_with hpull
+
+/-- Generic LLL-preprocessed hybrid-QPT primal-lattice `BDD` wrapper over any basis-coordinate
+`DGS` sampler `dgsCoords` and `ProbComp` pool-fed dual-`BDD` oracle `poolBDD`. -/
+noncomputable def regevPrimalBDDFromPool (P : RegevDGSParams)
+    (dgsCoords : DGSInput → PMF (List ℤ))
+    (poolBDD : ℕ → List (List ℤ) → BDDInput → ProbComp (List ℤ))
+    (inp : BDDInput) : PMF (List ℤ) :=
+  regevPrimalBDDFromPoolPMF P dgsCoords (fun κ pool b => ProbComp.eval (poolBDD κ pool b)) inp
+
+/-- Dimension-zero boundary contract for `regevPrimalBDDFromPool`. -/
+theorem regevPrimalBDDFromPool_of_numRows_eq_zero (P : RegevDGSParams)
+    (dgsCoords : DGSInput → PMF (List ℤ))
+    (poolBDD : ℕ → List (List ℤ) → BDDInput → ProbComp (List ℤ))
+    {inp : BDDInput} (h0 : inp.basisB.numRows = 0) :
+    regevPrimalBDDFromPool P dgsCoords poolBDD inp = PMF.pure [] :=
+  regevPrimalBDDFromPoolPMF_of_numRows_eq_zero P dgsCoords _ h0
+
+/-- Unconditional `IsHybridQPTOn` certificate for `regevPrimalBDDFromPool`. -/
+theorem isHybridQPTOn_regevPrimalBDDFromPool (P : RegevDGSParams) (hP : P.PolyTime)
+    {dgsCoords : DGSInput → PMF (List ℤ)}
+    {poolBDD : ℕ → List (List ℤ) → BDDInput → ProbComp (List ℤ)}
+    (hdgs : IsHybridQPTOn DGSInput.enc (encList encIntBin) dgsCoords)
+    (hbdd : IsPPTOn (encProd (encProd encUnary encDGSPool) BDDInput.enc) (encList encIntBin)
+      (fun p => poolBDD p.1.1 p.1.2 p.2)) :
+    IsHybridQPTOn BDDInput.enc (encList encIntBin)
+      (regevPrimalBDDFromPool P dgsCoords poolBDD) :=
+  isHybridQPTOn_regevPrimalBDDFromPoolPMF P hP hdgs hbdd.isHybridQPTOn
 
 /-- From `alphaSq < log (2 / (1 / 2) ^ smoothBits) / π` (`1 ≤ smoothBits`), deduce
 `√alphaSq < √smoothBits`. -/
@@ -783,6 +812,131 @@ theorem sqrt_lt_sqrt_smoothBits {smoothBits : ℕ} {alphaSq : ℚ}
     rw [hlog]
     nlinarith [Real.log_pos one_lt_two]
   exact Real.sqrt_lt_sqrt (Rat.cast_nonneg.mpr hα.le) hlt
+
+/-- Generic finite-parameter primal-lattice `BDD.IsSolution` recovery bound for
+`regevPrimalBDDFromPoolPMF` on `intLattice B`, given a `DGS` closeness bound on
+`D' = lllColsMatrix (scaledDualBasis B)` and a dual-`BDD` recovery bound for `poolBDD`. -/
+-- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
+theorem regevPrimalBDDFromPoolPMF_isSolution_prob_ge (P : RegevDGSParams)
+    (dgsCoords : DGSInput → PMF (List ℤ))
+    (poolBDD : ℕ → List (List ℤ) → BDDInput → PMF (List ℤ))
+    {n smoothBits κ : ℕ} (hsm : n ≤ smoothBits)
+    (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
+    (target : List ℚ) (hlen : target.length = n) (distSq : ℚ) (hdistSq : 0 < distSq)
+    (hαq : 2 * √(n : ℝ) ≤ √(P.alphaSq κ : ℝ) * (P.q κ : ℝ))
+    (hα_lt : (P.alphaSq κ : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ smoothBits) / π)
+    (hsmooth : 2 * √(distSq : ℝ) * √(smoothBits : ℝ) ≤
+      √(P.alphaSq κ : ℝ) * minimum (intLattice B))
+    (hval : BDD.IsValidInstance (intLattice B) √(distSq : ℝ)
+      (WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ)))
+    {δ_lwe δ_dgs : ℝ}
+    (hdgs :
+      let D' := lllColsMatrix (scaledDualBasis B)
+      have hD' : D'.det ≠ 0 :=
+        abs_ne_zero.mp ((lllColsMatrix_spec (det_scaledDualBasis_ne_zero hB)).2.1 ▸
+          abs_ne_zero.mpr (det_scaledDualBasis_ne_zero hB))
+      let rSq : ℚ := (B.det : ℚ) ^ 2 * P.alphaSq κ * (P.q κ : ℚ) ^ 2 / (2 * distSq)
+      0 < n → (hrSq : 0 < rSq) →
+      2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) *
+          smoothingParameter (intLattice D') ((1 / 2 : ℝ) ^ smoothBits) ≤ √(rSq : ℝ) →
+      CloseTo (dgsCoords ⟨κ, RowTable.ofMatrix D', rSq⟩)
+        ((discreteGaussian (intLattice D') √(rSq : ℝ)
+            (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hrSq)) 0).map
+          fun v => List.ofFn fun j => (intLatticeBasis D' hD').repr v j)
+        (ENNReal.ofReal δ_dgs))
+    (hbdd :
+      let D' := lllColsMatrix (scaledDualBasis B)
+      have hD' : D'.det ≠ 0 :=
+        abs_ne_zero.mp ((lllColsMatrix_spec (det_scaledDualBasis_ne_zero hB)).2.1 ▸
+          abs_ne_zero.mpr (det_scaledDualBasis_ne_zero hB))
+      let rSq : ℚ := (B.det : ℚ) ^ 2 * P.alphaSq κ * (P.q κ : ℚ) ^ 2 / (2 * distSq)
+      let dDual : ℚ := distSq / (B.det : ℚ) ^ 2
+      0 < n → (hrSq : 0 < rSq) →
+      √2 * (P.q κ : ℝ) * smoothingParameter (intLattice D') ((1 / 2 : ℝ) ^ smoothBits) ≤
+        √(rSq : ℝ) →
+      ∀ (t₀ : Fin n → ℚ) (c₀ : Fin n → ℤ),
+        ‖WithLp.toLp 2 (fun i => (t₀ i : ℝ)) - dualLatticeVec D' c₀‖ ≤
+          √(P.alphaSq κ : ℝ) * (P.q κ : ℝ) / (√2 * √(rSq : ℝ)) →
+        ‖WithLp.toLp 2 (fun i => (t₀ i : ℝ)) - dualLatticeVec D' c₀‖ ^ 2 ≤ (dDual : ℝ) →
+        CloseTo (dgsCoords ⟨κ, RowTable.ofMatrix D', rSq⟩)
+          ((discreteGaussian (intLattice D') √(rSq : ℝ)
+              (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hrSq)) 0).map
+            fun v => List.ofFn fun j => (intLatticeBasis D' hD').repr v j)
+          (ENNReal.ofReal δ_dgs) →
+        let K := dualLiftRounds (RowTable.ofMatrix D') dDual
+        1 - (K : ℝ) * (δ_lwe + (P.m κ : ℝ) *
+            (3 * (1 / 2 : ℝ) ^ smoothBits + (δ_dgs + (1 / 2 : ℝ) ^ P.noiseBits κ))) ≤
+          ((((PMF.iid (dgsCoords ⟨κ, RowTable.ofMatrix D', rSq⟩)
+              (bddPoolSize (P.m κ) (RowTable.ofMatrix D') dDual)).map List.ofFn).bind fun pool =>
+            poolBDD κ pool
+              ⟨κ, RowTable.ofMatrix D', List.ofFn t₀, dDual⟩).toOuterMeasure
+            {List.ofFn c₀}).toReal) :
+    let ε : ℝ := (1 / 2 : ℝ) ^ smoothBits
+    1 - ((2 * n - 1 : ℕ) : ℝ) *
+        (δ_lwe + (P.m κ : ℝ) * (3 * ε + (δ_dgs + (1 / 2 : ℝ) ^ P.noiseBits κ))) ≤
+      ((regevPrimalBDDFromPoolPMF P dgsCoords poolBDD ⟨κ, RowTable.ofMatrix B, target, distSq⟩
+        ).toOuterMeasure
+        {x : List ℤ | BDD.IsSolution (intLattice B) √(distSq : ℝ)
+          (WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ))
+          (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal := by
+  intro ε
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · obtain ⟨x₀, hx₀, hd₀⟩ := hval
+    have hsol0 : BDD.IsSolution (intLattice B) √(distSq : ℝ)
+        (WithLp.toLp 2 fun i : Fin 0 => (target.getD i.val 0 : ℝ))
+        (WithLp.toLp 2 fun i : Fin 0 => (([] : List ℤ).getD i.val 0 : ℝ)) := by
+      simpa only [Subsingleton.elim _ x₀] using (⟨hx₀, hd₀⟩ : BDD.IsSolution _ _ _ x₀)
+    rw [regevPrimalBDDFromPoolPMF_of_numRows_eq_zero P dgsCoords poolBDD
+        (RowTable.numRows_ofMatrix B),
+      PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq]
+    simpa only [mul_zero, Nat.zero_sub, Nat.cast_zero, zero_mul, sub_zero, hsol0, ↓reduceIte,
+      ENNReal.toReal_one] using (le_refl (1 : ℝ))
+  have hα0 : 0 < P.alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge hn hαq
+  have hq0 : 0 < P.q κ := by
+    by_contra hq
+    rw [show P.q κ = 0 by omega, Nat.cast_zero, mul_zero] at hαq
+    linarith [Real.sqrt_pos.mpr (Nat.cast_pos.mpr hn : (0 : ℝ) < n)]
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
+    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin])
+  have hmin : 2 * √(distSq : ℝ) < minimum (intLattice B) := by
+    have hlt := mul_lt_mul_of_pos_right (sqrt_lt_sqrt_smoothBits (hn.trans_le hsm) hα_lt)
+      (minimum_pos (ne_bot (intLattice B)))
+    exact lt_of_mul_lt_mul_right (hsmooth.trans_lt (mul_comm √(smoothBits : ℝ) _ ▸ hlt))
+      (Real.sqrt_nonneg _)
+  let D' := lllColsMatrix (scaledDualBasis B)
+  let rSq : ℚ := (B.det : ℚ) ^ 2 * P.alphaSq κ * (P.q κ : ℚ) ^ 2 / (2 * distSq)
+  have hrSq_eq : primalBDDWidthSq (RowTable.ofMatrix B) (P.q κ) (P.alphaSq κ) distSq = rSq := by
+    simp [primalBDDWidthSq, detIntTable_ofMatrix, rSq]
+  have hη_ok : √2 * (P.q κ : ℝ) * smoothingParameter (intLattice D') ε ≤ √(rSq : ℝ) := by
+    simpa only [hrSq_eq] using
+      smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq (q := P.q κ) hsm hB hdistSq hsmooth
+  have htarget : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) * smoothingParameter (intLattice D') ε ≤
+      √(rSq : ℝ) :=
+    (mul_le_mul_of_nonneg_right
+      (((div_le_iff₀ (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hα0))).mpr (by linarith)).trans
+        (le_mul_of_one_le_left (Nat.cast_nonneg _) (Real.one_le_sqrt.mpr (by norm_num))))
+      (smoothingParameter_nonneg _ _)).trans hη_ok
+  have hK_le : (dualLiftRounds (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2) : ℝ) ≤
+      ((2 * n - 1 : ℕ) : ℝ) := Nat.cast_le.mpr (dualLiftRounds_lllScaledDual_le hB hmin)
+  refine primalBDD_isSolution_prob_ge_of_dual hB hlen hval
+    (fun b => ((PMF.iid (dgsCoords ⟨κ, b.basisB,
+        primalBDDWidthSq (RowTable.ofMatrix B) (P.q κ) (P.alphaSq κ) distSq⟩)
+        (bddPoolSize (P.m κ) b.basisB b.distSq)).map List.ofFn).bind fun pool => poolBDD κ pool b)
+    fun t₀ c₀ hnorm_le => ?_
+  obtain ⟨hrSq, hdist_ok, hsq_ok⟩ := primalBDD_dual_dist_bounds hB hq0 hα0
+    hdistSq (norm_nonneg _) hnorm_le
+  rw [hrSq_eq] at hrSq hdist_ok ⊢
+  have hb := hbdd hn hrSq hη_ok t₀ c₀ hdist_ok hsq_ok (hdgs hn hrSq htarget)
+  have hKpos : (0 : ℝ) < (dualLiftRounds (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2) : ℝ) :=
+    Nat.cast_pos.mpr (by unfold dualLiftRounds; positivity)
+  let ν := ((PMF.iid (dgsCoords ⟨κ, RowTable.ofMatrix D', rSq⟩)
+      (bddPoolSize (P.m κ) (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2))).map List.ofFn).bind
+    fun pool => poolBDD κ pool ⟨κ, RowTable.ofMatrix D', List.ofFn t₀, distSq / (B.det : ℚ) ^ 2⟩
+  have hper0 : 0 ≤ δ_lwe + (P.m κ : ℝ) * (3 * ε + (δ_dgs + (1 / 2 : ℝ) ^ P.noiseBits κ)) := by
+    nlinarith [PMF.toOuterMeasure_toReal_add_compl ν {List.ofFn c₀},
+      ENNReal.toReal_nonneg (a := ν.toOuterMeasure {List.ofFn c₀}ᶜ)]
+  exact le_trans (by nlinarith) hb
 
 /-- Generic finite-parameter primal-lattice `BDD.IsSolution` recovery bound for
 `regevPrimalBDDFromPool` on `intLattice B`, given a `DGS` closeness bound on
@@ -849,66 +1003,73 @@ theorem regevPrimalBDDFromPool_isSolution_prob_ge (P : RegevDGSParams)
         ).toOuterMeasure
         {x : List ℤ | BDD.IsSolution (intLattice B) √(distSq : ℝ)
           (WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ))
-          (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal := by
-  intro ε
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · obtain ⟨x₀, hx₀, hd₀⟩ := hval
-    have hsol0 : BDD.IsSolution (intLattice B) √(distSq : ℝ)
-        (WithLp.toLp 2 fun i : Fin 0 => (target.getD i.val 0 : ℝ))
-        (WithLp.toLp 2 fun i : Fin 0 => (([] : List ℤ).getD i.val 0 : ℝ)) := by
-      simpa only [Subsingleton.elim _ x₀] using (⟨hx₀, hd₀⟩ : BDD.IsSolution _ _ _ x₀)
-    rw [regevPrimalBDDFromPool_of_numRows_eq_zero P dgsCoords poolBDD (RowTable.numRows_ofMatrix B),
-      PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq]
-    simpa only [mul_zero, Nat.zero_sub, Nat.cast_zero, zero_mul, sub_zero, hsol0, ↓reduceIte,
-      ENNReal.toReal_one] using (le_refl (1 : ℝ))
-  have hα0 : 0 < P.alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge hn hαq
-  have hq0 : 0 < P.q κ := by
-    by_contra hq
-    rw [show P.q κ = 0 by omega, Nat.cast_zero, mul_zero] at hαq
-    linarith [Real.sqrt_pos.mpr (Nat.cast_pos.mpr hn : (0 : ℝ) < n)]
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
-    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin])
-  have hmin : 2 * √(distSq : ℝ) < minimum (intLattice B) := by
-    have hlt := mul_lt_mul_of_pos_right (sqrt_lt_sqrt_smoothBits (hn.trans_le hsm) hα_lt)
-      (minimum_pos (ne_bot (intLattice B)))
-    exact lt_of_mul_lt_mul_right (hsmooth.trans_lt (mul_comm √(smoothBits : ℝ) _ ▸ hlt))
-      (Real.sqrt_nonneg _)
-  let D' := lllColsMatrix (scaledDualBasis B)
-  let rSq : ℚ := (B.det : ℚ) ^ 2 * P.alphaSq κ * (P.q κ : ℚ) ^ 2 / (2 * distSq)
-  have hrSq_eq : primalBDDWidthSq (RowTable.ofMatrix B) (P.q κ) (P.alphaSq κ) distSq = rSq := by
-    simp [primalBDDWidthSq, detIntTable_ofMatrix, rSq]
-  have hη_ok : √2 * (P.q κ : ℝ) * smoothingParameter (intLattice D') ε ≤ √(rSq : ℝ) := by
-    simpa only [hrSq_eq] using
-      smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq (q := P.q κ) hsm hB hdistSq hsmooth
-  have htarget : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) * smoothingParameter (intLattice D') ε ≤
-      √(rSq : ℝ) :=
-    (mul_le_mul_of_nonneg_right
-      (((div_le_iff₀ (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hα0))).mpr (by linarith)).trans
-        (le_mul_of_one_le_left (Nat.cast_nonneg _) (Real.one_le_sqrt.mpr (by norm_num))))
-      (smoothingParameter_nonneg _ _)).trans hη_ok
-  have hK_le : (dualLiftRounds (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2) : ℝ) ≤
-      ((2 * n - 1 : ℕ) : ℝ) := Nat.cast_le.mpr (dualLiftRounds_lllScaledDual_le hB hmin)
-  refine primalBDD_isSolution_prob_ge_of_dual hB hlen hval
-    (fun b => ((PMF.iid (dgsCoords ⟨κ, b.basisB,
-        primalBDDWidthSq (RowTable.ofMatrix B) (P.q κ) (P.alphaSq κ) distSq⟩)
-        (bddPoolSize (P.m κ) b.basisB b.distSq)).map List.ofFn).bind fun pool =>
-      ProbComp.eval (poolBDD κ pool b))
-    fun t₀ c₀ hnorm_le => ?_
-  obtain ⟨hrSq, hdist_ok, hsq_ok⟩ := primalBDD_dual_dist_bounds hB hq0 hα0
-    hdistSq (norm_nonneg _) hnorm_le
-  rw [hrSq_eq] at hrSq hdist_ok ⊢
-  have hb := hbdd hn hrSq hη_ok t₀ c₀ hdist_ok hsq_ok (hdgs hn hrSq htarget)
-  have hKpos : (0 : ℝ) < (dualLiftRounds (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2) : ℝ) :=
-    Nat.cast_pos.mpr (by unfold dualLiftRounds; positivity)
-  let ν := ((PMF.iid (dgsCoords ⟨κ, RowTable.ofMatrix D', rSq⟩)
-      (bddPoolSize (P.m κ) (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2))).map List.ofFn).bind
-    fun pool => ProbComp.eval (poolBDD κ pool
-      ⟨κ, RowTable.ofMatrix D', List.ofFn t₀, distSq / (B.det : ℚ) ^ 2⟩)
-  have hper0 : 0 ≤ δ_lwe + (P.m κ : ℝ) * (3 * ε + (δ_dgs + (1 / 2 : ℝ) ^ P.noiseBits κ)) := by
-    nlinarith [PMF.toOuterMeasure_toReal_add_compl ν {List.ofFn c₀},
-      ENNReal.toReal_nonneg (a := ν.toOuterMeasure {List.ofFn c₀}ᶜ)]
-  exact le_trans (by nlinarith) hb
+          (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal :=
+  regevPrimalBDDFromPoolPMF_isSolution_prob_ge P dgsCoords
+    (fun κ pool b => ProbComp.eval (poolBDD κ pool b)) hsm B hB target hlen distSq hdistSq hαq
+    hα_lt hsmooth hval hdgs hbdd
+
+/-- Asymptotic exponential tail bounds for `(1 / 2) ^ n` under `2 ^ 36 * U ^ 8 ≤ 2 ^ n`
+(`1 ≤ U`). -/
+theorem regevAsymp_tail_bounds {n U : ℕ} (hU : 1 ≤ U) (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
+    (1 / 2 : ℝ) ^ n ≤ 1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) ∧
+    (1 / 2 : ℝ) ^ n ≤ 1 / 32 ∧
+    (1 / 2 : ℝ) ^ n ≤ 2 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 7) := by
+  have hn : 36 ≤ n := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp <|
+    (Nat.le_mul_of_pos_right (2 ^ 36) (Nat.one_le_pow 8 U hU)).trans hbud
+  have hε_bud : (1 / 2 : ℝ) ^ n ≤ 1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) := by
+    rw [one_div_pow]
+    exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hbud)
+  have hε32 : (1 / 2 : ℝ) ^ n ≤ 1 / 32 :=
+    (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 5 ≤ n)).trans (by norm_num)
+  have hδ_bud : (1 / 2 : ℝ) ^ n ≤ 2 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 7) := hε_bud.trans <|
+    (one_div_le_one_div_of_le (by positivity) (by
+      exact_mod_cast Nat.mul_le_mul (show 2 ^ 34 ≤ 2 ^ 36 by decide)
+        (Nat.pow_le_pow_right hU (by decide : 7 ≤ 8)))).trans
+      (div_le_div_of_nonneg_right (by norm_num) (by positivity))
+  exact ⟨hε_bud, hε32, hδ_bud⟩
+
+/-- Combined asymptotic `GapSVP` primal-`BDD` error bound for `qswParams` / `swParams`
+(`c = 1`, `noiseBits = 34 + 8 * clog 2 U`, `precBits = 12 + 2 * clog 2 U`,
+`invStepEps = 2 ^ 15 * U ^ 3`) under `n * (M + 1) ≤ U`, `1 ≤ U`, and `2 ^ 36 * U ^ 8 ≤ 2 ^ n`. -/
+theorem regevAsymp_gapSVP_bddErr_le {n M U : ℕ} (hU_ge : n * (M + 1) ≤ U) (hU : 1 ≤ U)
+    (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
+    ((2 * n - 1 : ℕ) : ℝ) * ((1 / 2 : ℝ) ^ n + (M : ℝ) * (3 * (1 / 2 : ℝ) ^ n +
+      (regevLLLDGSError n M (34 + 8 * Nat.clog 2 U) (12 + 2 * Nat.clog 2 U)
+        (2 ^ 15 * (U * U * U)) ((1 / 2 : ℝ) ^ n) ((1 / 2 : ℝ) ^ n) +
+        (1 / 2 : ℝ) ^ (34 + 8 * Nat.clog 2 U)))) ≤ 1 / 32 + 1 / 128 := by
+  have hn : 36 ≤ n := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp <|
+    (Nat.le_mul_of_pos_right (2 ^ 36) (Nat.one_le_pow 8 U hU)).trans hbud
+  have hU1 : (1 : ℝ) ≤ (U : ℝ) := Nat.one_le_cast.mpr hU
+  obtain ⟨hε_bud, -, hδ_bud⟩ := regevAsymp_tail_bounds hU hbud
+  have hinner := (regevAsymp_bddInner_le 1 (M := M) (U := U) hU_ge hε_bud hδ_bud).trans
+    (one_div_le_one_div_of_le (by norm_num : (0 : ℝ) < 32) (by
+      nlinarith [show (32 : ℝ) ≤ (2 : ℝ) ^ (29 + 2 * 1) by norm_num, one_le_pow₀ hU1 (n := 6)]))
+  have hKm : ((2 * n - 1 : ℕ) : ℝ) * (M : ℝ) ≤ 2 * (U : ℝ) := by
+    exact_mod_cast (show (2 * n - 1) * M ≤ 2 * U from
+      (by nlinarith [Nat.sub_le (2 * n) 1] : (2 * n - 1) * M ≤ 2 * (n * (M + 1))).trans
+        (Nat.mul_le_mul_left 2 hU_ge))
+  have hKm_dgs : ((2 * n - 1 : ℕ) : ℝ) * (M : ℝ) * regevLLLDGSError n M (34 + 8 * Nat.clog 2 U)
+      (12 + 2 * Nat.clog 2 U) (2 ^ 15 * (U * U * U)) ((1 / 2 : ℝ) ^ n) ((1 / 2 : ℝ) ^ n) ≤
+      1 / 128 := by
+    refine (mul_le_mul hKm (regevAsymp_dgsError_le 1 (M := M) (U := U) (by omega) hU_ge hbud hε_bud
+      hδ_bud) (regevLLLDGSError_nonneg ..) (by positivity)).trans ?_
+    field_simp [show (U : ℝ) ≠ 0 by positivity]
+    norm_num
+  have h34 : 32 + 2 * 1 + 8 * Nat.clog 2 U = 34 + 8 * Nat.clog 2 U := by omega
+  rw [h34] at hinner
+  linarith only [hinner, hKm_dgs]
+
+/-- Asymptotic `SIVP` `ε ≤ 1 / 10` and `4 * n * δ ≤ 1 / 32` error-budget bounds for
+`ε = 1 / (2 ^ 36 * U ^ 8)` and `δ = 1 / (512 * U)` when `n ≤ U` and `1 ≤ U`. -/
+theorem regevAsymp_sivp_eps_delta_bounds {n U : ℕ} (hnU : n ≤ U) (hU : 1 ≤ U) :
+    1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) ≤ 1 / 10 ∧
+    ((4 * n : ℕ) : ℝ) * (1 / (512 * (U : ℝ))) ≤ 1 / 32 := by
+  have hU1 : (1 : ℝ) ≤ (U : ℝ) := Nat.one_le_cast.mpr hU
+  refine ⟨one_div_le_one_div_of_le (by norm_num) (by nlinarith [one_le_pow₀ hU1 (n := 8)]), ?_⟩
+  have h4 : ((4 * n : ℕ) : ℝ) ≤ 4 * (U : ℝ) := by exact_mod_cast Nat.mul_le_mul_left 4 hnU
+  refine (mul_le_mul_of_nonneg_right h4 (by positivity)).trans ?_
+  field_simp [show (U : ℝ) ≠ 0 by positivity]
+  norm_num
 
 end Cslib.Crypto
 

@@ -22,7 +22,6 @@ import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSFromLWE
 import CslibFrontier.Crypto.Computational.Lattice.TorusQuantumDGS
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.Ring
 
 /-!
 # Single-Width Worst-Case `DGS`, `SIVP`, and `GapSVP` Reductions from Search-LWE
@@ -107,67 +106,6 @@ private noncomputable def swSweptSolver (n q g m p : ℕ → ℕ) (alphaSq : ℕ
   sweepWidthTorusLWESolver (n κ) (q κ) (g κ) (m κ) (sweepRerandWidth (n κ) (q κ) (p κ)) 10
     (ampTrials (p κ) (n κ)) (sweepGridSteps (m κ) (p κ)) (sweepNoisePrec (m κ) (p κ))
     (alphaSq κ) (W κ)
-
-private theorem sw_asymp_err_bounds {n U : ℕ} (hn : 36 ≤ n) (hU : 1 ≤ U)
-    (hbud : 2 ^ 36 * U ^ 8 ≤ 2 ^ n) :
-    (1 / 2 : ℝ) ^ n ≤ 1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) ∧
-    (1 / 2 : ℝ) ^ n ≤ 1 / 32 ∧
-    (1 / 2 : ℝ) ^ n ≤ 2 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 7) := by
-  have hε_bud : (1 / 2 : ℝ) ^ n ≤ 1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8) := by
-    rw [one_div_pow]
-    exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hbud)
-  have hε32 : (1 / 2 : ℝ) ^ n ≤ 1 / 32 :=
-    (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 5 ≤ n)).trans (by norm_num)
-  have hδ_bud : (1 / 2 : ℝ) ^ n ≤ 2 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 7) := hε_bud.trans <|
-    (one_div_le_one_div_of_le (by positivity) (by
-      exact_mod_cast Nat.mul_le_mul (show 2 ^ 34 ≤ 2 ^ 36 by decide)
-        (Nat.pow_le_pow_right hU (by decide : 7 ≤ 8)))).trans
-      (div_le_div_of_nonneg_right (by norm_num) (by positivity))
-  exact ⟨hε_bud, hε32, hδ_bud⟩
-
-private theorem sw_sivp_arg_le {n m p : ℕ} (hn : 36 ≤ n) :
-    let V : ℕ := n * (m + 1) * (p + 1) + 2
-    let U : ℕ := n * (sweepTotalSamples m p n + 1)
-    2 * (n : ℝ) * (1 + 1 / (1 / ((2 : ℝ) ^ 36 * (U : ℝ) ^ 8))) ≤ (V : ℝ) ^ (57 : ℕ) := by
-  intro V U
-  rw [one_div_one_div]
-  have hmp : 1 ≤ (m + 1) * (p + 1) := Nat.mul_pos (Nat.succ_pos m) (Nat.succ_pos p)
-  have hV38 : 38 ≤ V := by dsimp [V]; nlinarith
-  have hnV : n ≤ V := by dsimp [V]; nlinarith
-  have htr : ampTrials p n ≤ 4 * V := by
-    have h1 : 2 * p * (n + 1) ≤ 4 * (n * (p + 1)) := by nlinarith
-    have h2 : n * (p + 1) ≤ n * (m + 1) * (p + 1) :=
-      Nat.mul_le_mul_right (p + 1) (Nat.le_mul_of_pos_right n (Nat.succ_pos m))
-    dsimp [ampTrials, V]; omega
-  have htrm : ampTrials p n * m ≤ 4 * V := by dsimp [ampTrials, V]; nlinarith
-  have hclog_le : Nat.clog 2 ((sweepGridSteps m p + 1) * ampTrials p n + 1) ≤ 3 * V := by
-    have hG : sweepGridSteps m p + 1 ≤ 5 * V := by dsimp [sweepGridSteps, V]; nlinarith
-    have hprod : (sweepGridSteps m p + 1) * ampTrials p n + 1 ≤ V ^ 3 := by
-      have hmul := Nat.mul_le_mul hG htr
-      nlinarith [show V ^ 3 = V * V ^ 2 by ring, Nat.one_le_pow 2 V (by omega),
-        show 5 * V * (4 * V) = 20 * V ^ 2 by ring]
-    exact (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr <| hprod.trans <|
-      (Nat.pow_le_pow_left Nat.lt_two_pow_self.le 3).trans_eq (by rw [← pow_mul, mul_comm])
-  have hU_le : U ≤ 81000 * V ^ 2 := by
-    have hM_le : sweepTotalSamples m p n + 1 ≤ 81000 * V := by
-      dsimp [sweepTotalSamples, sweepVerSamples]; linarith [htrm, hclog_le, hnV, hV38]
-    exact (Nat.mul_le_mul hnV hM_le).trans_eq (by ring)
-  have hU1 : 1 ≤ 2 ^ 36 * U ^ 8 :=
-    Nat.mul_pos (by positivity) (Nat.one_le_pow 8 U (Nat.mul_pos (by omega) (Nat.succ_pos _)))
-  exact_mod_cast (show 2 * n * (1 + 2 ^ 36 * U ^ 8) ≤ V ^ 57 from calc
-    2 * n * (1 + 2 ^ 36 * U ^ 8) ≤ 2 * V * (2 ^ 37 * U ^ 8) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 2 hnV) (by omega)
-    _ = 2 ^ 38 * V * U ^ 8 := by ring
-    _ ≤ 38 ^ 8 * V * (38 ^ 4 * V ^ 2) ^ 8 :=
-        Nat.mul_le_mul (Nat.mul_le_mul_right V (by decide : 2 ^ 38 ≤ 38 ^ 8))
-          (Nat.pow_le_pow_left
-            (hU_le.trans (Nat.mul_le_mul_right _ (by decide : 81000 ≤ 38 ^ 4))) 8)
-    _ = (38 ^ 8 * (38 ^ 4) ^ 8) * (V * (V ^ 2) ^ 8) := by rw [mul_pow]; ac_rfl
-    _ = 38 ^ 40 * V ^ 17 := by
-        rw [← pow_mul, ← pow_mul, ← pow_add,
-          show V * V ^ (2 * 8) = V ^ 17 from (pow_succ' V 16).symm]
-    _ ≤ V ^ 40 * V ^ 17 := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hV38 40)
-    _ = V ^ 57 := by rw [← pow_add])
 
 private def swBaseU (n m p : ℕ → ℕ) (κ : ℕ) : ℕ :=
   n κ * (sweepTotalSamples (m κ) (p κ) (n κ) + 1)
@@ -276,7 +214,7 @@ private theorem sw_eventually_coords_closeTo [∀ κ, NeZero (q κ)] {U : ℕ �
   have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
   refine ⟨hn36, hbud, hq2, hα0, hα1, hαqκ, fun hWκ ε hε0 hε_bud B hB w hw htarget => ?_⟩
   have hU1 : 1 ≤ U κ := (Nat.mul_pos (by omega) (Nat.succ_pos _)).trans_le (hU_ge κ)
-  obtain ⟨-, -, hδ_bud⟩ := sw_asymp_err_bounds hn36 hU1 hbud
+  obtain ⟨-, -, hδ_bud⟩ := regevAsymp_tail_bounds hU1 hbud
   have hε32 : ε ≤ 1 / 32 := hε_bud.trans <|
     one_div_le_one_div_of_le (by norm_num)
       (by nlinarith [one_le_pow₀ (Nat.one_le_cast (α := ℝ).mpr hU1) (n := 8)])
@@ -382,12 +320,13 @@ private theorem exists_hybridQPT_sivp_of_sw_core [∀ κ, NeZero (q κ)] {γ : �
   let B' := lllColsMatrix B
   obtain ⟨hB'_tbl, hB'_abs, hspan, -, -⟩ := lllColsMatrix_spec hB
   have hB' : B'.det ≠ 0 := abs_ne_zero.mp (hB'_abs ▸ abs_ne_zero.mpr hB)
-  have hU1 : (1 : ℝ) ≤ (swBaseU n m p κ : ℝ) :=
-    Nat.one_le_cast.mpr (by dsimp [swBaseU]; nlinarith)
+  have hU1_nat : 1 ≤ swBaseU n m p κ := by
+    dsimp [swBaseU]
+    nlinarith
   set ε : ℝ := 1 / ((2 : ℝ) ^ 36 * (swBaseU n m p κ : ℝ) ^ 8)
   have hε0 : 0 < ε := by positivity
-  have hε10 : ε ≤ 1 / 10 :=
-    one_div_le_one_div_of_le (by norm_num) (by nlinarith [one_le_pow₀ hU1 (n := 8)])
+  obtain ⟨hε10, h4nδ⟩ := regevAsymp_sivp_eps_delta_bounds
+    (Nat.le_mul_of_pos_right (n κ) (Nat.succ_pos _)) hU1_nat
   have hinv_ok : 1 ≤ ((2 ^ 36 * (swBaseU n m p κ) ^ 8 : ℕ) : ℝ) * ε := by
     simp only [ε, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
     exact (mul_one_div_cancel (by positivity)).ge
@@ -406,19 +345,12 @@ private theorem exists_hybridQPT_sivp_of_sw_core [∀ κ, NeZero (q κ)] {γ : �
         intLatticeCoords from funext fun v => intTableMulVec_repr_eq_intLatticeCoords hB' v] at hcl
       simpa only [torusDGS_eq_map, ENNReal.ofReal, δ] using hcl
   rw [Real.coe_toNNReal δ (by positivity)] at hbase
-  have h4nδ : ((4 * n κ : ℕ) : ℝ) * δ ≤ 1 / 32 := by
-    have h4 : ((4 * n κ : ℕ) : ℝ) ≤ 4 * (swBaseU n m p κ : ℝ) := by
-      exact_mod_cast Nat.mul_le_mul_left 4 (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-    refine (mul_le_mul_of_nonneg_right h4 (by positivity)).trans ?_
-    dsimp only [δ]
-    field_simp [show (swBaseU n m p κ : ℝ) ≠ 0 by positivity]
-    norm_num
   have hprob := sivp_prob_ge_of_dgsError (by omega) hα0 hα1 hε0.le hε10 h4nδ
   rw [torusSIVPFromLWE_eq]
   simp only [← hB'_tbl, RowTable.numRows_ofMatrix]
   exact (hprob.trans hbase).trans (toOuterMeasure_toReal_mono _ fun _ ⟨V, hV, hsol⟩ =>
     ⟨V, hV, sivp_isSolution_of_eq hspan _ _ _ (hsol.mono (sivp_factor_le_of_log_arg_le (by omega)
-      hα1 hε0 (sw_sivp_arg_le hn36) (by norm_num) (by norm_num) hγκ))⟩)
+      hα1 hε0 (sweepTotalSamples_sivp_arg_le hn36) (by norm_num) (by norm_num) hγκ))⟩)
 
 private theorem exists_hybridQPT_gapSVP_of_sw_core [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
@@ -450,22 +382,9 @@ private theorem exists_hybridQPT_gapSVP_of_sw_core [∀ κ, NeZero (q κ)] {γ :
   · set U := swBaseU n m p κ
     have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
     have hU1_nat : 1 ≤ U := Nat.mul_pos (by omega) (Nat.succ_pos _)
-    have hU1 : (1 : ℝ) ≤ (U : ℝ) := Nat.one_le_cast.mpr hU1_nat
-    obtain ⟨hε_bud, hε32, hδ_bud⟩ := sw_asymp_err_bounds hn36 hU1_nat hbud
+    obtain ⟨-, hε32, -⟩ := regevAsymp_tail_bounds hU1_nat hbud
     obtain ⟨hd'_pos, hd'_sqrt, -, hsmooth⟩ := gapSVP_no_primalBDD_bounds hdSq hγ_sqrt hγ_sm hno
-    have hinner := (regevAsymp_bddInner_le 1 (M := P.m κ) (U := U) le_rfl hε_bud hδ_bud).trans
-      (one_div_le_one_div_of_le (by norm_num : (0 : ℝ) < 32)
-        (by nlinarith [show (32 : ℝ) ≤ (2 : ℝ) ^ (29 + 2 * 1) by norm_num,
-          one_le_pow₀ hU1 (n := 6)]))
-    have hdgs := regevAsymp_dgsError_le 1 (M := P.m κ) (U := U) (by omega) le_rfl hbud hε_bud hδ_bud
-    have hKm_dgs : ((2 * n κ - 1 : ℕ) : ℝ) * (P.m κ : ℝ) * regevLLLDGSError (n κ) (P.m κ)
-        (P.noiseBits κ) (P.precBits κ) (P.invStepEps κ) ((1 / 2 : ℝ) ^ n κ)
-        ((1 / 2 : ℝ) ^ n κ) ≤ 1 / 128 := by
-      have hKm : ((2 * n κ - 1 : ℕ) : ℝ) * (P.m κ : ℝ) ≤ 2 * (U : ℝ) := by
-        exact_mod_cast (show (2 * n κ - 1) * P.m κ ≤ 2 * (n κ * (P.m κ + 1)) by
-          nlinarith [Nat.sub_le (2 * n κ) 1])
-      refine (mul_le_mul hKm hdgs (regevLLLDGSError_nonneg ..) (by positivity)).trans ?_
-      field_simp [show (U : ℝ) ≠ 0 by positivity]; norm_num
+    have herr := regevAsymp_gapSVP_bddErr_le (M := P.m κ) (U := U) le_rfl hU1_nat hbud
     have hno_p := gapSVPOfBDDPMF_no_prob_ge (torusPrimalBDDFromLWE P hP hg_pt hSW) 4 κ B hB hdSq
       hγ_sqrt hno (δ_BDD := 1 / 32 + 1 / 128) fun target hlen hval => by
         have : NeZero (P.q κ) := inferInstanceAs (NeZero (q κ))
@@ -475,15 +394,11 @@ private theorem exists_hybridQPT_gapSVP_of_sw_core [∀ κ, NeZero (q κ)] {γ :
           (fun s β hβ => succProb_sweepWidthTorusLWESolver_of_seven_eighths hpκ s hα0 hα1 hgκ le_rfl
             (le_trans (by positivity) hβ.1) hβ.2 (W κ) hWκ)
         rw [hd'_sqrt] at hb
-        refine le_trans ?_ hb
-        change _ ≤ 1 - ((2 * n κ - 1 : ℕ) : ℝ) * ((1 / 2 : ℝ) ^ n κ + (P.m κ : ℝ) *
-          (3 * (1 / 2 : ℝ) ^ n κ + (regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ)
-            (P.invStepEps κ) ((1 / 2 : ℝ) ^ n κ) ((1 / 2 : ℝ) ^ n κ) +
-            (1 / 2 : ℝ) ^ (32 + 2 * 1 + 8 * Nat.clog 2 U))))
-        linarith only [hinner, hKm_dgs]
+        exact (sub_le_sub_left herr 1).trans hb
     have h4 : (1 / 4 : ℝ) ^ n κ ≤ 1 / 256 :=
       (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 4 ≤ n κ)).trans (by norm_num)
-    rw [Nat.cast_ofNat] at hno_p; linarith
+    rw [Nat.cast_ofNat] at hno_p
+    linarith
 
 end SingleWidthCore
 
