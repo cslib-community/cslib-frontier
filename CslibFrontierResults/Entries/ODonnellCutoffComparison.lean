@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.Gaussian.CutoffComparison
+import CslibFrontier.Foundations.Probability.Gaussian.ShiftDerivative
 
 /-!
 # Collected results: width-independent estimates for Gaussian cutoffs
@@ -23,13 +24,17 @@ register_result "gaussian-cutoff-translation" where
   ]
   theorems := [
     Cslib.ForMathlib.ProbabilityTheory.abs_integral_cutoff_discrepancy_mul_centered_sq_le,
+    Cslib.ForMathlib.ProbabilityTheory.fderiv_integral_stdGaussian_apply,
+    Cslib.ForMathlib.ProbabilityTheory.norm_fderiv_integral_stdGaussian_sub_le,
     Cslib.ForMathlib.ProbabilityTheory.norm_fderiv_gaussian_convexCutoff_sub_le
   ]
   scope := "Given finite Borel measures within δ on measurable convex events, let f(z) \
     be the difference of their integrals of the cutoff of a convex K at t y + z. \
     For standard Gaussian G and s ≠ 0, the absolute value of the expectation of \
     (f(sG+a) - f(sG+b)) (⟪u,G⟫² - ‖u‖²) is at most 4δ ‖u‖² ‖a-b‖/|s|. Separately, \
-    the cutoff averaged at T G + z has derivative Lipschitz constant at most 2/r² \
-    for linear T from a finite-dimensional real inner product space admitting \
-    lifts of norm at most 1/r times the output norm, with r positive. Both estimates \
-    hold uniformly in the cutoff width. The general comparison remains open."
+    take a surjective linear T from a finite-dimensional real inner product space \
+    to a real normed space and G standard Gaussian in its domain. For a measurable \
+    test h bounded by B in absolute value, the derivative of E[h(T G + z)] along \
+    T u is E[h(T G + z) ⟪u,G⟫]. If every output admits a lift of norm at most 1/r \
+    times its norm, r > 0, the derivative is 2B/r²-Lipschitz. This gives 2/r² \
+    for the cutoff of any set, uniformly in its width. The general comparison remains open."
