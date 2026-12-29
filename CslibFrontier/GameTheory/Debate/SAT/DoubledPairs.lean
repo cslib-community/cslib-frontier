@@ -33,9 +33,9 @@ A matching pairs the three labelled stubs at each of N vertices on the left with
 stubs on the right. A vertex pair joined at least twice counts once, even for a triple
 edge. The k-th binomial moment counts k-element subsets of these pairs in expectation.
 
-For a triple edge there are three ways to mark two of its stubs. The paper corrects
-this overcount by expanding an alternating sum. We bound the product directly by
-subtracting the sum of the individual errors. This gives the same bounds as
+There are three ways to mark two left stubs of a triple edge. The paper corrects the overcount
+by expanding an alternating sum. We bound the product by subtracting weighted individual errors.
+To bound ρₖ below, we estimate falling factorials directly. The paper bounds successive ratios
 [HeckettCostaWaldchen2026, Appendix A.5, Lemma A.2, p. 35].
 
 ## Main definitions
