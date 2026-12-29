@@ -278,8 +278,7 @@ the source message: the concatenation `ρ` of the source words of the factors is
 source message, up to letters with the same code word. -/
 theorem exists_align (hK : IsZetaCode (Set.range g)) {x : AnySchema α} {y : AnySchema β}
     (hx : IsEncoding (fun a => {g a}) x y) {φ : AnySchema (List β)} (hφy : φ.flatten.Equiv y)
-    (hφ : φ ≠ nil) {χ : AnySchema (List α)} (hdom : ∀ k, χ.InDom 0 k ↔ φ.InDom 0 k)
-    (hne : ∀ k, χ.InDom 0 k → χ.get k ≠ [])
+    {χ : AnySchema (List α)} (hdom : ∀ k, χ.InDom 0 k ↔ φ.InDom 0 k)
     (hχ : ∀ k, χ.InDom 0 k → φ.get k = (χ.get k).flatMap g) :
     ∃ s : ℤ, ∀ i, (x.InDom 0 i ↔ χ.flatten.InDom 0 (i + s)) ∧
       (x.InDom 0 i → g (x.get i) = g (χ.flatten.get (i + s))) := by
@@ -293,8 +292,7 @@ theorem exists_align (hK : IsZetaCode (Set.range g)) {x : AnySchema α} {y : Any
     rw [hχ k hk]
     exact (groupWord_eq_flatMap fun j hj => by
       simp only [AnySchema.get, hσ.get k hk j hj, Option.getD_some]).symm
-  obtain ⟨k₀, hk₀⟩ := exists_inDom_of_ne_nil hφ
-  obtain ⟨d, hd⟩ := hσ.refine hne ((hdom k₀).mpr hk₀) hco
+  obtain ⟨d, hd⟩ := hσ.refine hco
   have hρ : IsEncoding (fun a => {g a}) χ.flatten y :=
     (isEncoding_iff_exists_isPlacement hg).mpr ⟨fun p => g (χ.flatten.get p), d, fun p _ => rfl, hd⟩
   obtain ⟨w₁, hw₁, he₁⟩ := (isEncoding_iff_withFactors hg).mp hx
@@ -340,14 +338,14 @@ are `γ_{g,f}`-admissible. -/
 theorem isAdmissible_generated_of_pairs (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] ∉ f a)
     {y y' : AnySchema β} {φ φ' : AnySchema (List β)} (Ψ : AnySchema (List (α × List β)))
     (hdom : ∀ k, φ.InDom 0 k ↔ Ψ.InDom 0 k) (hdom' : ∀ k, φ.InDom 0 k ↔ φ'.InDom 0 k)
-    (hne : ∀ k, Ψ.InDom 0 k → Ψ.get k ≠ []) (hmem : ∀ k, Ψ.InDom 0 k → ∀ c ∈ Ψ.get k, c.2 ∈ f c.1)
+    (hmem : ∀ k, Ψ.InDom 0 k → ∀ c ∈ Ψ.get k, c.2 ∈ f c.1)
     (h₁ : ∀ k, Ψ.InDom 0 k → φ.get k = (Ψ.get k).flatMap fun c => g c.1)
     (h₂ : ∀ k, Ψ.InDom 0 k → φ'.get k = (Ψ.get k).flatMap Prod.snd) :
     (generated g f).IsAdmissible y φ y' φ' :=
   ⟨hdom', fun _ _ _ _ hb => generated_atTime.mpr ⟨_,
-    isEncoding_flatten_segment (fun a h0 => hg a (h0 : [] = g a).symm) Ψ φ (hb.congr hdom) hne
+    isEncoding_flatten_segment (fun a h0 => hg a (h0 : [] = g a).symm) Ψ φ (hb.congr hdom)
       Prod.fst (fun c => g c.1) (fun _ _ _ _ => rfl) h₁,
-    isEncoding_flatten_segment hf Ψ φ' (hb.congr hdom) hne Prod.fst Prod.snd hmem h₂⟩⟩
+    isEncoding_flatten_segment hf Ψ φ' (hb.congr hdom) Prod.fst Prod.snd hmem h₂⟩⟩
 
 private theorem hasAdmissibleFactorizationsOnInputs_generated_aux
     (hK : IsZetaCode (Set.range g)) (hf : ∀ a, [] ∉ f a) :
@@ -356,7 +354,7 @@ private theorem hasAdmissibleFactorizationsOnInputs_generated_aux
   intro y y' hy Y hY hYin φ hφY hφ hφy
   obtain ⟨x, hgx, hfx⟩ := mem_outputs_generated.mp hy
   obtain ⟨χ, hdom, hne, hχget⟩ := exists_sourceWords hg0 hY hYin hφY
-  obtain ⟨s, hs⟩ := exists_align hK hgx hφy hφ hdom hne hχget
+  obtain ⟨s, hs⟩ := exists_align hK hgx hφy hdom hχget
   obtain ⟨σ, hσ⟩ := exists_isPlacement_flatten_zero χ
   obtain ⟨u, c, hu, hc⟩ := (isEncoding_iff_exists_isPlacement hf).mp hfx
   have hpos : ∀ k, χ.InDom 0 k → ∀ (j : ℕ) (hj : j < (χ.get k).length),
@@ -384,9 +382,7 @@ private theorem hasAdmissibleFactorizationsOnInputs_generated_aux
       (x.get (-s + (σ k + j)), u (-s + (σ k + j)))) hk
   have hadm : (generated g f).IsAdmissible y φ y' (φ.withFactors W) :=
     isAdmissible_generated_of_pairs hg0 hf _ (fun k => (hdomp k).symm)
-      (fun i => (inDom_withFactors φ W i).symm) (fun k hk => by
-        rw [hgetp k ((hdomp k).mp hk)]
-        simpa using hne k ((hdom k).mpr ((hdomp k).mp hk))) (fun k hk c hc => by
+      (fun i => (inDom_withFactors φ W i).symm) (fun k hk c hc => by
         rw [hgetp k ((hdomp k).mp hk)] at hc
         obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
         exact hu _ (hpos k ((hdom k).mpr ((hdomp k).mp hk)) j (List.mem_range.mp hj)).1)
