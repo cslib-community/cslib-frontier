@@ -57,7 +57,10 @@ satisfiable nor in `E`) of length at least `h`, or `(true, true, z)` with `z` of
 circuit of size `t` with `t ^ 4 ≤ h` (that is, of size `⌊h ^ (1/4)⌋`) having the truth table `z`.
 
 The gap has length at least `h`, where the paper has exactly `h`: the lower bound is what Section 6
-uses, and the exact length is not formalized. The lemma is recorded as a proposition. -/
+uses, and the exact length is not formalized. The paper takes any deterministic polynomial-space
+machine `M` that halts on every input and outputs the value `M (x)`; here `M` decides `A`, so that
+the value is one bit, which is the case that Section 6 uses. The lemma is recorded as a
+proposition, and `winWin` in `WinWinInst.lean` proves it. -/
 def WinWin : Prop :=
   ∀ E : Set Str, E ∈ NP encBits → (∀ u ∈ E, u ∉ (encCNF '' SAT : Set Str)) →
     ∀ A : Set Str, A ∈ PSPACE encBits →

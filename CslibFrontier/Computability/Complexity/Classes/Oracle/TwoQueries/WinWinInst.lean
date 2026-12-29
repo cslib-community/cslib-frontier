@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.AccSem
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.SigmaTwoCollapse
+public import CslibFrontier.Computability.Complexity.Classes.S2P
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgArith
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgNum
+import CslibFrontier.Computability.Complexity.Classes.S2P.ZPPNP.Inclusion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 
 /-!
@@ -157,12 +159,13 @@ theorem winWin : WinWin :=
 hypothesis `H` is the inclusion `P^{NP[2]} ⊆ P^{NP[1]}`; the other one always holds.
 
 The theorem is conditional on the two results that the paper cites from published work and that are
-not in the library: Theorem 2 (Buhrman and Fortnow; Fortnow, Pavan and Sengupta; Cai), used as the
-two implications `HBF` (`P^{NP} ⊆ P^{NP[1]}`) and `HC` (`Σ₂ ⊆ ZPP^{NP}`) from the two-queries
-hypothesis, and Theorem 3 (`HardTablePRG`). Lemma 10, the win-win lemma, is proved (`winWin`). -/
+not in the library: Theorem 2, used as the two implications `HBF` (`P^{NP} ⊆ P^{NP[1]}`, Buhrman and
+Fortnow) and `HS` (`Σ₂ ⊆ S₂P`, Fortnow, Pavan and Sengupta) from the two-queries hypothesis, and
+Theorem 3 (`HardTablePRG`). The third part of Theorem 2, `S₂P ⊆ ZPP^{NP}`, is Cai's theorem
+[Cai2007], `S2P_subset_ZPPNP` in the library. Lemma 10, the win-win lemma, is proved (`winWin`). -/
 theorem PH_eq_PNPOne_of_twoQueryHypothesis (HBF : TwoQueryHypothesis → PNPCollapse)
-    (HC : TwoQueryHypothesis → SigmaP 2 encBits ⊆ ZPPNP encBits) (HG : HardTablePRG)
+    (HS : TwoQueryHypothesis → SigmaP 2 encBits ⊆ S2P encBits) (HG : HardTablePRG)
     (H : TwoQueryHypothesis) : PH encBits = PWithOracleQueries 𝒮 (fun _ => 1) encBits :=
-  PH_eq_PNPOne_of_pnpCollapse_of_winWin (HBF H) (HC H) winWin HG
+  PH_eq_PNPOne_of_pnpCollapse_of_winWin (HBF H) ((HS H).trans (S2P_subset_ZPPNP encBits)) winWin HG
 
 end Cslib.Complexity.TwoQueries

@@ -35,17 +35,24 @@ register_result "fortnow-two-queries-collapse" where
     Cslib.Complexity.TwoQueries.exists_seed_of_fooling
   ]
   review := .recorded
-  scope := "winWin is Lemma 10 with no hypothesis beyond its statement: for a sound proof system \
-    E in NP and A in PSPACE there is d₀ such that for every d ≥ d₀ a polynomial-time algorithm \
-    with a SAT oracle, on x, h and ℓ with h ^ d ≤ 2 ^ ℓ ≤ h ^ (2 d) and h at least a polynomial in \
-    |x|, outputs the answer to x ∈ A, or a gap of E of length at least h, or a string of 2 ^ ℓ \
-    bits that is not the truth table of a circuit of size t for any t with t ^ 4 ≤ h. \
+  scope := "winWin is Lemma 10 with no hypothesis beyond its statement, for a machine that decides \
+    a language: for a sound proof system E in NP and A in PSPACE there is d₀ such that for every \
+    d ≥ d₀ a polynomial-time algorithm with a SAT oracle, on x, h and ℓ (h and ℓ in unary) with \
+    h ^ d ≤ 2 ^ ℓ ≤ h ^ (2 d) and h at least a polynomial in |x| (depending on E, A and d), \
+    outputs the answer to x ∈ A, or a gap of E of length at least h, or a string of 2 ^ ℓ bits \
+    that is not the truth table of a circuit of size t for any t with t ^ 4 ≤ h. The paper states \
+    the lemma for any deterministic polynomial-space machine M that halts on every input, with \
+    the value M(x) as the first outcome; here M is the decider of A, so the value is one bit, the \
+    case Section 6 uses (a machine with longer outputs reduces to the deciders of its output \
+    bits, which is not formalized). \
     PH_eq_PNPOne_of_twoQueryHypothesis is Theorem 1, PH = P^{NP[1]} from P^{NP[2]} ⊆ P^{NP[1]}, \
-    conditional on the two results that the paper cites from published work and that are not in \
-    the library: Theorem 2 (Buhrman-Fortnow; Fortnow-Pavan-Sengupta; Cai), as the implications \
-    TwoQueryHypothesis -> PNPCollapse (P^NP ⊆ P^{NP[1]}) and TwoQueryHypothesis -> Σ₂ ⊆ ZPP^NP, \
-    and Theorem 3 (HardTablePRG, a pseudorandom generator from one hard truth table, after \
-    Impagliazzo-Wigderson, Kabanets-van Melkebeek, and Umans). Formal-setting departures: \
+    conditional on two results that the paper cites from published work. Theorem 2 enters as the \
+    implications TwoQueryHypothesis -> PNPCollapse (P^NP ⊆ P^{NP[1]}, Buhrman-Fortnow) and \
+    TwoQueryHypothesis -> Σ₂ ⊆ S₂P (Fortnow-Pavan-Sengupta), which are not in the library; its \
+    third part, Cai's S₂P ⊆ ZPP^NP, is Cslib.Complexity.S2P_subset_ZPPNP. Theorem 3 \
+    (HardTablePRG, a pseudorandom generator from one hard truth table, after \
+    Impagliazzo-Wigderson, Kabanets-van Melkebeek, and Umans) is not in the library. \
+    Formal-setting departures: \
     HardTablePRG states Theorem 3 only for unit fractions δ = 1/e (Lean uses e = 4*d with \
     L = h^d, where Section 6 on p. 8 uses δ = 1/(16d)); the requests of Lemma 8 and the gap of \
     Lemma 10 are at least as long as the paper's bounds rather than of exact length; the \
