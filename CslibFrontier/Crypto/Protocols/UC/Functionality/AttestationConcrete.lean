@@ -37,12 +37,12 @@ Original library characterizations (no cited theorem) over `Game.SuccWithin`,
    `AttestSecurityEvent` flags over arbitrary `Within`: existential quote forgery / tag mismatch
    (`0 ∉ C`), storage-ledger integrity (all `C`), and stale unseal (`checkEpoch = true`, all `C`).
 4. **Sealed-payload hiding (`Game.IndistinguishableWithin`):** `SealedBlob.payload` is exported in
-   cleartext on party `0`'s port (no confidentiality against party `0`). When `0 ∉ C`, redacting
-   `target`'s `AttestInput.sealState` reply (`redactSealEnv`) and forbidding honest
-   `AttestInput.unsealState` on `target` (`AttestAvoidsUnseal`) gives identical `exec` programs for
-   arbitrary (even length-changing) rewrites `f₀, f₁`, every `A` (including
-   `AttestBackQ.listEnclaves` and `1 ∈ C`), and all `eid' ≠ target`, plus `0`-error post-seal
-   isolation (`attestSealIsolationGame`).
+   cleartext on party `0`'s port (no confidentiality against party `0`). Redacting `target`'s
+   `AttestInput.sealState` reply (`redactSealEnv`) and forbidding honest `AttestInput.unsealState`
+   on `target` (`AttestAvoidsUnseal`) when `0 ∉ C` gives identical `exec` programs for arbitrary
+   (even length-changing) rewrites `f₀, f₁`, every `A` (including `AttestBackQ.listEnclaves` and
+   `1 ∈ C`), all `C` (when `0 ∈ C`, `corruptRouter` drops honest `.inl (0, _)` calls trivially), and
+   all `eid' ≠ target`; when `0 ∉ C`, `attestSealIsolationGame` also has `0`-error isolation.
 5. **Sharp separations:** `attestCorruptForgeEnv` (`5` calls, `0 ∈ C`) forges with probability `1`;
    `attestQuotedAcceptEnv` (`8` calls, `0 ∉ C`, `1 ∉ C`) accepts a quoted claim with probability
    `1` despite `AttestBackQ.deliverVerify false`; `rollbackEnv` (`4` calls, `0 ∉ C`) triggers stale
@@ -911,14 +911,14 @@ private theorem execMachine_inr_eraseSealedFor {β : Type} (checkEpoch : Bool) (
     (queriesSatisfy_liftNet (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _))
     u₁.2 u₂.2 hR.2 _ _ fun ⟨r, sA'⟩ t₁ t₂ ht => hk r (sA', t₁) (sA', t₂) ⟨rfl, ht⟩
 
-/-- **Exact `exec` invariance under redacted `sealState` rewriting (`0 ∉ C`):** any `f₀, f₁` (even
-length-changing) yield equal `exec` programs under `AttestAvoidsUnseal target` (incl. `1 ∈ C`). -/
+/-- **Exact `exec` invariance under redacted `sealState` rewriting (all `C`):** any `f₀, f₁` (even
+length-changing) yield equal `exec` programs (trivially when `0 ∈ C`, and under
+`AttestAvoidsUnseal target` when `0 ∉ C`, incl. `1 ∈ C`). -/
 theorem exec_fplatQuoteWith_redactSealEnv_eq (checkEpoch : Bool) (target : List Bool)
     (f₀ f₁ : List Bool → List Bool)
     (A : ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR AdvQ AdvR)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
-    (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    (hZ : AttestAvoidsUnseal target (Z κ z)) :
+    {C : Finset (Fin 2)} (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR)
+    (κ : ℕ) (z : List Bool) (hZ : (0 : Fin 2) ∉ C → AttestAvoidsUnseal target (Z κ z)) :
     exec (fplatQuoteWith checkEpoch).toProtocol A C (redactSealEnv target f₀ Z) κ z =
       exec (fplatQuoteWith checkEpoch).toProtocol A C (redactSealEnv target f₁ Z) κ z := by
   let F := fplatQuoteWith checkEpoch
@@ -938,45 +938,57 @@ theorem exec_fplatQuoteWith_redactSealEnv_eq (checkEpoch : Bool) (target : List 
   change Prod.fst <$> M.runFrom (ProbOracleComp.simulate (σ f₀) (Z κ z)) st₀ =
     Prod.fst <$> M.runFrom (ProbOracleComp.simulate (σ f₁) (Z κ z)) st₀
   simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, hsum, ← bind_pure_comp]
-  refine Machine.runFrom_interpret_intertwine M M (σ f₀) (σ f₁)
-    (fun | .inl (i, .unsealState eid _) => i ≠ 0 ∨ eid ≠ target | _ => True)
-    (fun t₁ t₂ => t₁.1 = t₂.1 ∧ eraseSealedFor target t₁.2 = eraseSealedFor target t₂.2)
-    (Z κ z) hZ st₀ st₀ ⟨rfl, rfl⟩
-    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
-  rintro (⟨i, x⟩ | aq) u₁ u₂ k₁ k₂ hq hR hk
-  · cases x with
-    | sealState eid p =>
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · refine Machine.runFrom_interpret_intertwine M M (σ f₀) (σ f₁) (fun _ => True) Eq
+      (Z κ z) (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _) st₀ st₀ rfl
+      (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
+    rintro q u _ k₁ k₂ _ rfl hk
+    have hq : M.runFrom (σ f₀ q) u = M.runFrom (σ f₁ q) u := by
+      rcases q with ⟨i, x⟩ | aq <;> try rfl
+      cases x <;> try rfl
       dsimp only [σ]
-      split_ifs
-      · have hstep (p' : List Bool) (u : M.State)
-            (k : Option AttestOutput × M.State → ProbOracleComp OracleSpec.empty Bool) :
-            (M.runFrom (Option.map (redactSealOutput target) <$>
-              queryParty 0 (.sealState target p')) u >>= k) =
-            k ((fplatQuoteOnInputWith checkEpoch 0 (.sealState target p') u.2).1.map
-              (redactSealOutput target),
-              (u.1, (fplatQuoteOnInputWith checkEpoch 0 (.sealState target p') u.2).2)) := by
-          rw [queryParty, Machine.runFrom_map, Machine.runFrom_query]
-          exact (congrArg (fun m => (Prod.map (Option.map (redactSealOutput target)) id <$> m) >>=
-            k) (execMachine_ideal_handle_inl_of_pure F A κ C h0 _ u rfl)).trans
-            ((congrArg (· >>= k) (map_pure _ _)).trans (pure_bind _ k))
-        have h1 := eraseSealedFor_sealState_target checkEpoch target (f₀ p) u₁.2
-        have h2 := eraseSealedFor_sealState_target checkEpoch target (f₁ p) u₂.2
-        rw [hstep (f₀ p) u₁ k₁, hstep (f₁ p) u₂ k₂, h1.1.trans (hR.2 ▸ h2.1.symm)]
-        exact hk _ _ _ ⟨hR.1, h1.2.trans (hR.2 ▸ h2.2.symm)⟩
-      · simpa only [queryParty, Machine.runFrom_query] using
+      split_ifs with h
+      · rcases h with ⟨rfl, rfl⟩
+        simp only [M, queryParty, Machine.runFrom_map, Machine.runFrom_query,
+          execMachine_handle_inl_of_mem F.toProtocol A κ C h0, StateT.run_pure, map_pure]
+      · rfl
+    exact (congrArg (· >>= k₁) hq).trans (bind_congr fun ⟨r, s⟩ => hk r s s rfl)
+  · refine Machine.runFrom_interpret_intertwine M M (σ f₀) (σ f₁)
+      (fun | .inl (i, .unsealState eid _) => i ≠ 0 ∨ eid ≠ target | _ => True)
+      (fun t₁ t₂ => t₁.1 = t₂.1 ∧ eraseSealedFor target t₁.2 = eraseSealedFor target t₂.2)
+      (Z κ z) (hZ h0) st₀ st₀ ⟨rfl, rfl⟩
+      (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
+    rintro (⟨i, x⟩ | aq) u₁ u₂ k₁ k₂ hq hR hk
+    · cases x with
+      | sealState eid p =>
+        dsimp only [σ]
+        split_ifs
+        · have hstep (p' : List Bool) (u : M.State)
+              (k : Option AttestOutput × M.State → ProbOracleComp OracleSpec.empty Bool) :=
+            (congrArg (fun m => (Prod.map (Option.map (redactSealOutput target)) id <$> m) >>= k)
+              (execMachine_ideal_handle_inl_of_pure F A κ C h0 (.sealState target p') u rfl)).trans
+              ((congrArg (· >>= k) (map_pure _ _)).trans (pure_bind _ k))
+          have h1 := eraseSealedFor_sealState_target checkEpoch target (f₀ p) u₁.2
+          have h2 := eraseSealedFor_sealState_target checkEpoch target (f₁ p) u₂.2
+          simp only [M, queryParty, Machine.runFrom_map, Machine.runFrom_query]
+          rw [hstep (f₀ p) u₁ k₁, hstep (f₁ p) u₂ k₂]
+          exact (congrArg (fun r => k₁ (r, (u₁.1, _))) (h1.1.trans (hR.2 ▸ h2.1.symm))).trans
+            (hk _ _ _ ⟨hR.1, h1.2.trans (hR.2 ▸ h2.2.symm)⟩)
+        · simpa only [queryParty, Machine.runFrom_query] using
+            execMachine_inl_eraseSealedFor checkEpoch target A κ C i _ hq hR k₁ k₂ hk
+      | _ => simpa only [σ, Machine.runFrom_query] using
           execMachine_inl_eraseSealedFor checkEpoch target A κ C i _ hq hR k₁ k₂ hk
-    | _ => simpa only [σ, Machine.runFrom_query] using
-        execMachine_inl_eraseSealedFor checkEpoch target A κ C i _ hq hR k₁ k₂ hk
-  · simpa only [σ, Machine.runFrom_query] using
-      execMachine_inr_eraseSealedFor checkEpoch target A κ h0 aq hR k₁ k₂ hk
+    · simpa only [σ, Machine.runFrom_query] using
+        execMachine_inr_eraseSealedFor checkEpoch target A κ h0 aq hR k₁ k₂ hk
 
-/-- **Concrete `0`-error sealed-payload hiding (`0 ∉ C`)** under `AttestAvoidsUnseal target`. -/
+/-- **Concrete `0`-error sealed-payload hiding (all `C`)** under `AttestAvoidsUnseal target` when
+`0 ∉ C`. -/
 theorem fplatQuoteWith_redactSeal_indistinguishableWithin {Resource : Type*} (checkEpoch : Bool)
     (target : List Bool) (f₀ f₁ : List Bool → List Bool)
     (A : ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR AdvQ AdvR)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (z : List Bool)
+    {C : Finset (Fin 2)} (z : List Bool)
     (Within : ℕ → Resource → Environment 2 AttestInput AttestOutput AdvQ AdvR → Prop)
-    (hNoUnseal : ∀ κ r Z, Within κ r Z → AttestAvoidsUnseal target (Z κ z)) :
+    (hNoUnseal : (0 : Fin 2) ∉ C → ∀ κ r Z, Within κ r Z → AttestAvoidsUnseal target (Z κ z)) :
     Game.IndistinguishableWithin
       (fun Z κ' => (exec (fplatQuoteWith checkEpoch).toProtocol A C
         (redactSealEnv target f₀ Z) κ' z).eval)
@@ -985,7 +997,8 @@ theorem fplatQuoteWith_redactSeal_indistinguishableWithin {Resource : Type*} (ch
       Within (fun _ _ => 0) :=
   Game.indistinguishableWithin_zero_of_eq fun κ r Z hW =>
     congrArg ProbComp.eval
-      (exec_fplatQuoteWith_redactSealEnv_eq checkEpoch target f₀ f₁ A h0 Z κ z (hNoUnseal κ r Z hW))
+      (exec_fplatQuoteWith_redactSealEnv_eq checkEpoch target f₀ f₁ A Z κ z
+        fun h0 => hNoUnseal h0 κ r Z hW)
 
 /-- **Exact post-seal isolation (`0 ∉ C`):** agrees on any `p₀, p₁` under `AttestAvoidsUnseal`. -/
 theorem attestSealIsolationGame_eq (checkEpoch : Bool) (target prog p₀ p₁ : List Bool)
