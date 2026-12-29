@@ -233,10 +233,6 @@ public inductive Derivation (conditional : Bool) (k : ℕ) (H : I → Finset J) 
       (tail : Derivation conditional k H P (B ∪ pack '' {p | p ∈ ls}) N n s) :
       Derivation conditional k H P B N n (PC.size ls + 1 + s)
 
-/-- The direct-only calculus. -/
-public abbrev Proof (k : ℕ) (H : I → Finset J) :=
-  Derivation (b := b) false k H
-
 /-- A proof from an empty bank and no readable nodes. -/
 @[expose] public def Closes (conditional : Bool) (k : ℕ) (H : I → Finset J) (b s : ℕ) :=
   ∃ N : Network I b, Derivation conditional k H ∅ ∅ N 0 s
