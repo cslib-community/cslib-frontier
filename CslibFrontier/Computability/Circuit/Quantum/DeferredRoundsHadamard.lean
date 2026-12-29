@@ -8,16 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Quantum.DeferredMeasurementPolyTime
 public import CslibFrontier.Computability.Circuit.Quantum.DeferredRounds
 public import CslibFrontier.Computability.Circuit.Quantum.HadamardLayer
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Uniform
-public import CslibFrontier.Computability.Probabilistic.CoinTape
 public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Probability.BitString
 
 import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -50,8 +48,6 @@ General uniform quantum-circuit compilation utilities in `Cslib.Quantum`:
   `glue (blockEmb 0 _)`.
 * `Cslib.Quantum.measure_run_hadamard_append_of_preserves_block`: Hadamard coin preparation
   commutes with any circuit preserving the coin block in the computational basis.
-* `Cslib.Quantum.measure_run_append_classical_eq`: appending classical gates pushes forward
-  `Circuit.measure` by `classicalRun`.
 * `Cslib.Quantum.exists_deferredRoundsPostCircuit_hadamard_eval`: polynomial-time uniform
   Hadamard-coin deferred-rounds post-processing circuit family with zero saved classical coins.
 * `Cslib.Quantum.computableInPolyTime_lowerOracle_pair`,
@@ -146,43 +142,13 @@ theorem measure_run_hadamard_append_of_preserves_block
     ENNReal.ofReal_inv_of_pos (pow_pos zero_lt_two p), ENNReal.ofReal_pow zero_le_two,
     ENNReal.ofReal_ofNat, Nat.cast_pow, Nat.cast_ofNat]
 
-/-- Appending a classical reversible gate list pushes forward `Circuit.measure` by
-`classicalRun`. -/
-theorem measure_run_append_classical_eq {W : ℕ} (gs post : List GateCode)
-    (hpost : IsClassical W post) (x : Fin W → Bool) :
-    Circuit.measure (Circuit.ofCodes W (gs ++ post)) x =
-      (Circuit.measure (Circuit.ofCodes W gs) x).map (classicalRun post) := by
-  ext y
-  rw [Circuit.measure_apply, PMF.map_apply, tsum_fintype, Circuit.run, Circuit.ofCodes_append,
-    Circuit.eval_append, Circuit.eval_ofCodes_apply hpost,
-    Finset.sum_eq_single (classicalUnrun post y)]
-  · simp [classicalRun_classicalUnrun hpost, Circuit.measure_apply, Circuit.run]
-  · intro z _ hne
-    exact ite_eq_right fun h => hne (by rw [h, classicalUnrun_classicalRun hpost])
-  · intro h
-    exact (h (Finset.mem_univ _)).elim
-
 private theorem le_deferredRoundsWidth (off : ℕ) (rs : List DeferredRound) :
     off ≤ deferredRoundsWidth off rs := by
   induction rs generalizing off with
   | nil => exact le_rfl
   | cons a l ih => exact (Nat.le_add_right off a.width).trans (ih (off + a.width))
 
-private theorem ofList_drop_glue_blockEmb {W off len : ℕ} (h : off + len ≤ W)
-    (v : BitString len) (Y : Fin W → Bool) :
-    BitString.ofList len ((List.ofFn (glue (blockEmb off h) v Y)).drop off) = v := by
-  funext b
-  change ((List.ofFn (glue (blockEmb off h) v Y)).drop off).getD b.val false = v b
-  have hbl : b.val < ((List.ofFn (glue (blockEmb off h) v Y)).drop off).length := by
-    simp only [List.length_drop, List.length_ofFn]
-    omega
-  rw [List.getD_eq_getElem _ _ hbl, List.getElem_drop, List.getElem_ofFn, glue_blockEmb_apply,
-    dite_eq_left ⟨Nat.le_add_right _ _, Nat.add_lt_add_left b.isLt _⟩]
-  exact congrArg v (Fin.ext (by dsimp; omega))
-
-/-- Running `deferredRoundsCodes` followed by a classical reversible XOR post-processing circuit
-preserves the `coinLen` coin wires starting at `initLen` in the computational basis. -/
-theorem deferredRounds_post_preserves_block {W initLen coinLen outLen : ℕ}
+private theorem deferredRounds_post_preserves_block {W initLen coinLen outLen : ℕ}
     {rs : List DeferredRound} {postCodes : List GateCode}
     {qR : (i : Fin rs.length) → (Fin W → Bool) → Fin (rs[i]).width → Bool}
     (hv : DeferredRoundsValid W (initLen + coinLen) rs qR)
@@ -198,36 +164,30 @@ theorem deferredRounds_post_preserves_block {W initLen coinLen outLen : ℕ}
     (hZ : ((Circuit.ofCodes W (deferredRoundsCodes (initLen + coinLen) rs ++ postCodes)).run
       (glue (blockEmb initLen hcoin) r (inputState W rawWord))).ofLp Z ≠ 0) :
     ∀ i : Fin coinLen, Z (blockEmb initLen hcoin i) = r i := by
-  have hgl := glue_blockEmb_inputState hcoin rawWord hraw r
   have hlen : (rawWord ++ List.ofFn r).length = initLen + coinLen := by simp [hraw]
   have hzero : ZeroFrom (initLen + coinLen) (inputState W (rawWord ++ List.ofFn r)) :=
     zeroFrom_iff_readBit.mpr fun j hj => readBit_inputState_of_le (hlen ▸ hj)
-  rw [hgl, Circuit.run, Circuit.ofCodes_append, Circuit.eval_append,
-    Circuit.eval_ofCodes_apply hpost] at hZ
+  rw [glue_blockEmb_inputState hcoin rawWord hraw r, Circuit.run, Circuit.ofCodes_append,
+    Circuit.eval_append, Circuit.eval_ofCodes_apply hpost] at hZ
   set Y := classicalUnrun postCodes Z
   have hYz : ZeroFrom (deferredRoundsWidth (initLen + coinLen) rs) Y :=
     zeroFrom_of_eval_deferredRoundsCodes hv (fun X hX => by
-      have hEq : X = inputState W (rawWord ++ List.ofFn r) := by
-        by_contra hne
-        exact hX (by simp [ket_apply, hne])
+      have hEq : X = inputState W (rawWord ++ List.ofFn r) :=
+        Classical.byContradiction fun hne => hX (by simp [ket_apply, hne])
       exact hEq ▸ hzero) Y hZ
   have hYsupp : Y ∈ (evalDeferredRoundsPMF W (initLen + coinLen) rs qR hv
       (PMF.pure (inputState W (rawWord ++ List.ofFn r)))).support := by
     rw [← measure_run_deferredRoundsCodes hv hzero, PMF.mem_support_iff, Circuit.measure_apply]
     exact (ENNReal.ofReal_pos.mpr (sq_pos_of_pos (norm_pos_iff.mpr hZ))).ne'
   have hYpref := evalDeferredRoundsPMF_preserves_inputState_prefix rs qR hv le_rfl hlen Y hYsupp
-  have hZY : Z = glue (blockEmb (deferredRoundsWidth (initLen + coinLen) rs) hout)
-      (BitString.ofList outLen (postFn (List.ofFn
-        fun j : Fin (deferredRoundsWidth (initLen + coinLen) rs) => readBit Y j.val))) Y := by
-    rw [← classicalRun_classicalUnrun hpost Z]
-    exact classicalRun_eq_glue_of_xor hout hpost hPostKet Y hYz
+  have hZY := (classicalRun_classicalUnrun hpost Z).symm.trans
+    (classicalRun_eq_glue_of_xor hout hpost hPostKet Y hYz)
   have hoff_ge := le_deferredRoundsWidth (initLen + coinLen) rs
   intro i
-  rw [hZY, glue_of_not _ _ _ (fun j hj => by
+  rw [hZY, glue_of_not _ _ _ fun j hj => by
     have hval := congrArg Fin.val hj
-    have hi := i.isLt
     simp only [blockEmb_apply_val] at hval
-    omega)]
+    omega]
   have hread := congrArg (fun l : List Bool => l.getD (initLen + i.val) false) hYpref
   simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn,
     show initLen + i.val < initLen + coinLen by omega, ↓reduceDIte, Option.getD_some,
@@ -235,89 +195,6 @@ theorem deferredRounds_post_preserves_block {W initLen coinLen outLen : ℕ}
     Nat.add_sub_cancel_left, i.isLt] at hread
   rw [← readBit_of_lt Y (blockEmb initLen hcoin i).isLt]
   simpa only [blockEmb_apply_val, Nat.add_comm] using hread
-
-/-- Measuring `deferredRoundsCodes` on `deferredRoundsRange` followed by a classical reversible
-XOR post-processing circuit equals the sequential `Fin.foldlM` round-measurement law mapped through
-`postMap`. -/
-theorem measure_run_deferredRoundsRange_post_eq {ρ τ : Type}
-    {W pref K secLen outLen : ℕ} {rW rOut : ℕ → ℕ} {rPrep rOrc : ℕ → List GateCode}
-    {postCodes : List GateCode} {prepFn : ℕ → List Bool → List Bool}
-  {postFn : List Bool → List Bool}
-    (decodeResp : List Bool → τ) (decodeOut : List Bool → ρ)
-    (hdecR_take : ∀ bs, decodeResp (bs.take secLen) = decodeResp bs)
-    (hdecO_ofList : ∀ bs, decodeOut (List.ofFn (BitString.ofList outLen bs)) = decodeOut bs)
-    (hout_le : deferredRoundOffset pref rW K + outLen ≤ W)
-    (hrOut_le : ∀ i < K, rOut i + secLen ≤ rW i)
-    (hv : DeferredRoundsValid W pref (deferredRoundsRange K rW rPrep rOrc) fun i X =>
-      BitString.ofList (rW i.val)
-        (prepFn i.val (List.ofFn fun j : Fin (deferredRoundOffset pref rW i.val) =>
-          readBit X j)) ∘ Fin.cast (deferredRoundsRange_width_eq K rW rPrep rOrc i))
-    (hclsPost : IsClassical W postCodes)
-    (hPostKet : ∀ (x : BitString (deferredRoundOffset pref rW K)) (y : BitString outLen),
-      (Circuit.ofCodes W postCodes).eval (ket (inputState W (List.ofFn x ++ List.ofFn y))) =
-        ket (inputState W (List.ofFn x ++
-          List.ofFn (y + BitString.ofList outLen (postFn (List.ofFn x))))))
-    (word : List Bool) (hwordLen : word.length = pref)
-    (roundIn : ℕ → List Bool)
-    (hprep_eq : ∀ i < K, ∀ bs : List Bool, bs.take pref = word →
-      BitString.ofList (rW i) (prepFn i bs) = inputState (rW i) (roundIn i))
-    (postMap : List τ → ρ)
-    (hpost_eq : ∀ bs : List Bool, bs.take pref = word →
-      decodeOut (postFn bs) = postMap ((List.range K).map fun j =>
-        decodeResp (bs.drop (deferredRoundOffset pref rW j + rOut j)))) :
-    (Circuit.measure (Circuit.ofCodes W (deferredRoundsCodes pref
-        (deferredRoundsRange K rW rPrep rOrc) ++ postCodes)) (inputState W word)).map
-        (fun bits => decodeOut ((List.ofFn bits).drop (deferredRoundOffset pref rW K))) =
-      (Fin.foldlM K (fun acc i =>
-        ((Circuit.measure (Circuit.ofCodes (rW i.val) (rOrc i.val))
-          (inputState (rW i.val) (roundIn i.val))).map fun bits =>
-            decodeResp ((List.ofFn bits).drop (rOut i.val))).map fun x => acc ++ [x]) []).map
-        postMap := by
-  have hdw := deferredRoundsWidth_range pref K rW rPrep rOrc
-  have hzero : ZeroFrom pref (inputState W word) :=
-    zeroFrom_iff_readBit.mpr fun j hj => readBit_inputState_of_le (hwordLen ▸ hj)
-  have hm1 := measure_run_deferredRoundsCodes hv hzero
-  rw [measure_run_append_classical_eq _ _ hclsPost, hm1, PMF.map_comp]
-  have hpostM : (evalDeferredRoundsPMF W pref (deferredRoundsRange K rW rPrep rOrc) _ hv
-      (PMF.pure (inputState W word))).map (fun Y => decodeOut ((List.ofFn
-        (classicalRun postCodes Y)).drop (deferredRoundOffset pref rW K))) =
-      ((evalDeferredRoundsPMF W pref (deferredRoundsRange K rW rPrep rOrc) _ hv
-        (PMF.pure (inputState W word))).map (fun Y => (List.range K).map fun j =>
-          decodeResp ((List.ofFn Y).drop (deferredRoundOffset pref rW j + rOut j)))).map
-        postMap := by
-    rw [PMF.map_comp]
-    refine map_congr_on_support _ _ _ fun Y hY => ?_
-    have hψ : ((Circuit.ofCodes W (deferredRoundsCodes pref
-        (deferredRoundsRange K rW rPrep rOrc))).run (inputState W word)).ofLp Y ≠ 0 := by
-      intro h0
-      have hY' := (PMF.mem_support_iff _ _).mp (hm1.symm ▸ hY)
-      simp [Circuit.measure_apply, h0] at hY'
-    have hYz := zeroFrom_of_eval_deferredRoundsCodes hv (fun X hX => by
-      have hEq : X = inputState W word := by
-        by_contra hne
-        exact hX (by simp [ket_apply, hne])
-      exact hEq ▸ hzero) Y hψ
-    have hprefY := evalDeferredRoundsPMF_preserves_inputState_prefix _ _ hv le_rfl hwordLen Y hY
-    have htake : (List.ofFn fun j : Fin (deferredRoundOffset pref rW K) =>
-        readBit Y j.val).take pref = word := by
-      rw [← hprefY]
-      exact List.ext_getElem (by simp [deferredRoundOffset]) fun _ _ _ => by simp
-    have hcl := classicalRun_eq_glue_of_xor hout_le hclsPost hPostKet Y (hdw ▸ hYz)
-    dsimp only [Function.comp_apply]
-    rw [hcl, ← hdecO_ofList ((List.ofFn _).drop _), ofList_drop_glue_blockEmb hout_le,
-      hdecO_ofList, hpost_eq _ htake,
-      extractResps_prefix_eq decodeResp hdecR_take hrOut_le (Nat.le_of_add_right_le hout_le) Y]
-  change (evalDeferredRoundsPMF W pref (deferredRoundsRange K rW rPrep rOrc) _ hv
-      (PMF.pure (inputState W word))).map (fun Y => decodeOut ((List.ofFn
-        (classicalRun postCodes Y)).drop (deferredRoundOffset pref rW K))) = _
-  rw [hpostM, evalDeferredRoundsPMF_map_extractResps_eq_foldlM decodeResp hdecR_take hrOut_le
-    word hwordLen (fun i _ => roundIn i) _ hv fun i X hX => by
-      have htakeX : (List.ofFn fun k : Fin (deferredRoundOffset pref rW i.val) =>
-          readBit X k.val).take pref = word := by
-        rw [← hX]
-        exact List.ext_getElem (by simp [deferredRoundOffset]) fun _ _ _ => by simp
-      exact hprep_eq i.val (by simpa [deferredRoundsRange] using i.isLt) _ htakeX]
-  simp only [PMF.map_comp, Function.comp_def]
 
 /-- Polynomial-time uniform deferred-rounds post-processing circuit family whose `coinLen s`
 classical random coins are prepared directly in superposition via `hadamardCodes`, eliminating
@@ -383,8 +260,8 @@ theorem exists_deferredRoundsPostCircuit_hadamard_eval {σ : Type} {enc : σ ↪
     fun s g hg => (List.mem_append.mp (List.append_assoc _ _ _ ▸ hg)).elim
       (fun h => wellFormed_hadamardCodes (hpref_le s) g h) (hwfCore s g),
     fun s _ rOut decR decO hdR hdOList hrOut rawWord hrawLen roundIn hprep postMap hpost => ?_⟩
-  have hzeroH : ∀ i : Fin (coinLen s),
-      inputState (wU s) rawWord (blockEmb (initLen s) (hpref_le s) i) = false := fun i => by
+  have hzeroH (i : Fin (coinLen s)) :
+      inputState (wU s) rawWord (blockEmb (initLen s) (hpref_le s) i) = false := by
     have := readBit_inputState_of_le (m := wU s) (x := rawWord)
       (c := (blockEmb (initLen s) (hpref_le s) i).val) (by simp [hrawLen])
     rwa [readBit_of_lt _ (blockEmb (initLen s) (hpref_le s) i).isLt] at this
@@ -393,24 +270,17 @@ theorem exists_deferredRoundsPostCircuit_hadamard_eval {σ : Type} {enc : σ ↪
   have hv := deferredRoundsValid_of_range (prepFn := prepFn s)
     (Nat.le_of_add_right_le (hout_le s)) (hwPrep_le s) (fun i _ => hlePrep s i)
     (fun i _ => hclsPrep s i) (hPrepKet s) (horcWF s)
-  have hout_le' : deferredRoundOffset (initLen s + coinLen s) (rW s) (K s) + outLen s ≤ wU s :=
-    hout_le s
-  have hPostKet' : ∀ (x : BitString (deferredRoundOffset (initLen s + coinLen s) (rW s) (K s)))
-      (y : BitString (outLen s)),
-      (Circuit.ofCodes (wU s) (postCodes s)).eval
-          (ket (inputState (wU s) (List.ofFn x ++ List.ofFn y))) =
-        ket (inputState (wU s) (List.ofFn x ++
-          List.ofFn (y + BitString.ofList (outLen s) (postFn s (List.ofFn x))))) := hPostKet s
-  have hpres := deferredRounds_post_preserves_block hv (hdw.symm ▸ hout_le')
-    ((hclsPost s).mono (hwPost_le s)) (postFn s) (hdw ▸ hPostKet') rawWord hrawLen (hpref_le s)
+  dsimp only at hout_le hPostKet
+  have hpres := deferredRounds_post_preserves_block hv (hdw.symm ▸ hout_le s)
+    ((hclsPost s).mono (hwPost_le s)) (postFn s) (hdw ▸ hPostKet s) rawWord hrawLen (hpref_le s)
   dsimp only
   rw [List.append_assoc,
     measure_run_hadamard_append_of_preserves_block (hpref_le s) _ hzeroH hpres,
     BitString.uniformList, PMF.map_bind, PMF.bind_map]
   refine congrArg _ (funext fun r => ?_)
   rw [glue_blockEmb_inputState (hpref_le s) rawWord hrawLen r]
-  exact measure_run_deferredRoundsRange_post_eq decR decO hdR hdOList hout_le' hrOut hv
-    ((hclsPost s).mono (hwPost_le s)) hPostKet' (rawWord ++ List.ofFn r)
+  exact measure_run_deferredRoundsRange_post_eq decR decO hdR hdOList (hout_le s) hrOut hv
+    ((hclsPost s).mono (hwPost_le s)) (hPostKet s) (rawWord ++ List.ofFn r)
     (by simp [hrawLen]) (roundIn (List.ofFn r))
     (hprep (List.ofFn r) List.length_ofFn) (postMap (List.ofFn r))
     (hpost (List.ofFn r) List.length_ofFn)
@@ -548,10 +418,7 @@ theorem computableInPolyTime_lowerOracle_pair (F : UniformOracleCircuitFamily) :
         (computableInPolyTime_stripOracleQueries hi)) (const []),
     ite_decide (unary_lt' (const 0) ho) (const 0) hw⟩
 
-/-- Acceptance probability of a `UniformOracleCircuitFamily` on zero quantum input against the
-all-zero XOR oracle equals the lowered `{H, NOT, CNOT, Toffoli}` acceptance probability on wire
-`lowerOracleOutOff`. -/
-theorem measureProb_lowerOracle_eq (F : UniformOracleCircuitFamily) (κ : ℕ)
+private theorem measureProb_lowerOracle_eq (F : UniformOracleCircuitFamily) (κ : ℕ)
     (x : List Bool) :
     let d := F.description κ x.length
     let word := encProd encUnary encBits (κ, x)
@@ -568,8 +435,8 @@ theorem measureProb_lowerOracle_eq (F : UniformOracleCircuitFamily) (κ : ℕ)
   have hd := F.wellFormed κ x.length
   have hle : word.length ≤ d.width := by
     have := hd.input_le
-    dsimp only [d] at this ⊢
-    simp only [word, length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
+    simp only [d, word, length_encProd, encUnary_apply, encBits_apply,
+      List.length_replicate] at this ⊢
     omega
   by_cases hout : 0 < d.outputWidth
   · have hpos : 0 < d.width := lt_of_lt_of_le hout hd.output_le
@@ -577,43 +444,27 @@ theorem measureProb_lowerOracle_eq (F : UniformOracleCircuitFamily) (κ : ℕ)
         (List.ofFn fun i : Fin d.outputWidth => y (Fin.castLEEmb hd.output_le i)).headD false =
           true) = accepting d.width := by
       ext y
-      rw [Finset.mem_filter, mem_accepting hpos]
-      simp only [Finset.mem_univ, true_and]
-      have hlen : 0 < (List.ofFn fun i : Fin d.outputWidth =>
-          y (Fin.castLEEmb hd.output_le i)).length := by simpa using hout
-      rw [List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_eq_getElem hlen,
-        Option.getD_some, List.getElem_ofFn]
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_accepting hpos,
+        List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_ofFn, hout, ↓reduceDIte,
+        Option.getD_some]
       exact Iff.of_eq (congrArg (fun i => y i = true) (Fin.ext rfl))
-    have hinit : inputState d.width (word ++ List.ofFn fun _ : Fin d.quantumInputWidth => false) =
-        inputState d.width word := by
-      rw [List.ofFn_const]
-      exact inputState_append_replicate_false word
-    rw [hfilt, hinit, eval_toCircuit_zero_oracle]
-    have hreal := PhaseGateCode.measureProb_run_toRealCodes
-      (wellFormed_stripOracleQueries hd.instructions) hle (accepting d.width)
-    have hfilt2 : (Finset.univ.filter fun z : Fin (d.width + 1) → Bool =>
-        Fin.init z ∈ accepting d.width) =
-        Finset.univ.filter fun y : Fin (d.width + 1) → Bool =>
-          y ⟨lowerOracleOutOff d, lowerOracleOutOff_lt d⟩ = true := by
-      ext z
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_accepting hpos, Fin.init,
-        lowerOracleOutOff, hout, ↓reduceIte]
-      exact Iff.of_eq (congrArg (fun i => z i = true) (Fin.ext rfl))
-    have hgates : lowerOracleGates d =
-        PhaseGateCode.toRealCodes d.width (stripOracleQueries d.instructions) :=
-      ite_eq_left hout
-    rw [hgates, ← hfilt2]
-    exact hreal.symm
+    rw [hfilt, List.ofFn_const, inputState_append_replicate_false, eval_toCircuit_zero_oracle,
+      ← Circuit.run, show lowerOracleGates d =
+        PhaseGateCode.toRealCodes d.width (stripOracleQueries d.instructions) from ite_eq_left hout,
+      ← PhaseGateCode.measureProb_run_toRealCodes (wellFormed_stripOracleQueries hd.instructions)
+        hle (accepting d.width)]
+    congr 1
+    ext z
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_accepting hpos, Fin.init,
+      lowerOracleOutOff, hout, ↓reduceIte]
+    exact Iff.of_eq (congrArg (fun i => z i = true) (Fin.ext rfl))
   · have hout0 : d.outputWidth = 0 := by omega
     have hbit : inputState (d.width + 1) word ⟨d.width, by omega⟩ = false := by
       have := readBit_inputState_of_le (m := d.width + 1) (x := word) (c := d.width) hle
       rwa [readBit_of_lt _ (by omega : d.width < d.width + 1)] at this
     rw [show (Finset.univ.filter fun y : Fin d.width → Bool =>
         (List.ofFn fun i : Fin d.outputWidth => y (Fin.castLEEmb hd.output_le i)).headD false =
-          true) = ∅ by
-        ext y
-        simp [hout0],
-      measureProb, Finset.sum_empty]
+          true) = ∅ by ext y; simp [hout0], measureProb, Finset.sum_empty]
     simp only [lowerOracleGates, lowerOracleOutOff, hout, ↓reduceIte, Circuit.ofCodes_nil,
       Circuit.run, Circuit.eval_nil, measureProb, ket_apply]
     symm

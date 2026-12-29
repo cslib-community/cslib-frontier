@@ -1326,9 +1326,7 @@ theorem one_sub_inv_two_pow_le_reduceSearchFromGoodFractionWord
 
 /-! ### Asymptotic worst-case search-to-decision theorems (after `[Regev2009]` Lemma 4.2) -/
 
-/-- Every positive polynomially bounded natural-number schedule is bounded above by
-`c * (κ + 1) ^ d` for some `0 < c` and `d : ℕ`. -/
-theorem poly_bound_pos {p : ℕ → ℕ} (hp : PolynomiallyBounded p) (hpos : ∀ κ, 0 < p κ) :
+private theorem poly_bound_pos {p : ℕ → ℕ} (hp : PolynomiallyBounded p) (hpos : ∀ κ, 0 < p κ) :
     ∃ c d : ℕ, 0 < c ∧ ∀ κ, p κ ≤ c * (κ + 1) ^ d := by
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
   refine ⟨c, d, ?_, hcd⟩
