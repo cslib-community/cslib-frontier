@@ -30,14 +30,26 @@ r` and `a * Q ≡ 1 (mod q)`.
 
 * `Cslib.ForMathlib.ZMod.primeProj`: coordinatewise projection keeping only indices with modulus
   `q` and zeroing all others.
+* `Cslib.ForMathlib.ZMod.primeBlockEmbed`: zero-extension additive homomorphism from a
+  constant-modulus block `{k : κ // m k = q} → ZMod q` into `∀ k : κ, ZMod (m k)`.
+* `Cslib.ForMathlib.ZMod.primeBlockSubgroup`: constant-modulus-`q` isotypic block subgroup
+  obtained by pulling an `AddSubgroup` back along `primeBlockEmbed`.
 
 ## Main results
 
 * `Cslib.ForMathlib.ZMod.primeProj_apply`: coordinatewise evaluation of `primeProj`.
+* `Cslib.ForMathlib.ZMod.primeBlockEmbed_apply`: coordinatewise evaluation of `primeBlockEmbed`.
+* `Cslib.ForMathlib.ZMod.primeBlockEmbed_restrict`: zero-extending a constant-modulus restriction
+  recovers `primeProj`.
+* `Cslib.ForMathlib.ZMod.mem_primeBlockSubgroup`: membership characterization of
+  `primeBlockSubgroup`.
 * `Cslib.ForMathlib.ZMod.primeProj_mem_of_addSubgroup`: every additive subgroup of
   `∀ k, ZMod (m k)` is closed under `primeProj m q`.
 * `Cslib.ForMathlib.ZMod.mem_addSubgroup_iff_forall_primeProj`: membership in an additive subgroup
   of `∀ k, ZMod (m k)` is equivalent to membership of every prime-isotypic projection.
+* `Cslib.ForMathlib.ZMod.mem_addSubgroup_iff_forall_primeBlock`: membership in an additive subgroup
+  of `∀ k, ZMod (m k)` is equivalent to membership of every constant-modulus restriction in its
+  `primeBlockSubgroup`.
 * `Cslib.ForMathlib.ZMod.primeSplit_of_affineMaltsev`: every nonempty affine-Maltsev-closed
   relation in a product of prime fields with finitely many distinct moduli splits across distinct
   prime blocks.
@@ -57,6 +69,55 @@ def primeProj {κ : Type*} (m : κ → ℕ) (q : ℕ) (x : ∀ k : κ, ZMod (m k
     (x : ∀ k : κ, ZMod (m k)) (k : κ) :
     primeProj m q x k = if m k = q then x k else 0 :=
   (rfl)
+
+/-- Zero-extension additive homomorphism embedding the constant-modulus block
+`{k : κ // m k = q} → ZMod q` into `∀ k : κ, ZMod (m k)`. -/
+def primeBlockEmbed {κ : Type*} (m : κ → ℕ) (q : ℕ) :
+    ({k : κ // m k = q} → ZMod q) →+ (∀ k : κ, ZMod (m k)) where
+  toFun v k := if hk : m k = q then hk.symm ▸ v ⟨k, hk⟩ else 0
+  map_zero' := funext fun k => by
+    dsimp only [Pi.zero_apply]
+    split_ifs with hk
+    · cases hk
+      rfl
+    · rfl
+  map_add' v w := funext fun k => by
+    dsimp only [Pi.add_apply]
+    split_ifs with hk
+    · cases hk
+      rfl
+    · exact (add_zero 0).symm
+
+/-- Coordinatewise evaluation of `primeBlockEmbed`. -/
+@[simp] theorem primeBlockEmbed_apply {κ : Type*} (m : κ → ℕ) (q : ℕ)
+    (v : {k : κ // m k = q} → ZMod q) (k : κ) :
+    primeBlockEmbed m q v k = if hk : m k = q then hk.symm ▸ v ⟨k, hk⟩ else 0 :=
+  (rfl)
+
+/-- Zero-extending the constant-modulus-`q` restriction of `x` recovers `primeProj m q x`. -/
+theorem primeBlockEmbed_restrict {κ : Type*} (m : κ → ℕ) (q : ℕ)
+    (x : ∀ k : κ, ZMod (m k)) :
+    primeBlockEmbed m q (fun k : {k : κ // m k = q} => k.property ▸ x k.val) = primeProj m q x :=
+  funext fun k => by
+    simp only [primeBlockEmbed_apply, primeProj_apply]
+    split_ifs with hk
+    · cases hk
+      rfl
+    · rfl
+
+/-- Constant-modulus-`q` isotypic block subgroup of an additive subgroup
+`H ≤ ∀ k : κ, ZMod (m k)`, obtained by pulling `H` back along `primeBlockEmbed m q`. -/
+def primeBlockSubgroup {κ : Type*} (m : κ → ℕ) (q : ℕ)
+    (H : AddSubgroup (∀ k : κ, ZMod (m k))) :
+    AddSubgroup ({k : κ // m k = q} → ZMod q) :=
+  H.comap (primeBlockEmbed m q)
+
+/-- Membership in `primeBlockSubgroup m q H`: `v` lies in the block subgroup iff its
+zero-extension lies in `H`. -/
+@[simp] theorem mem_primeBlockSubgroup {κ : Type*} {m : κ → ℕ} {q : ℕ}
+    {H : AddSubgroup (∀ k : κ, ZMod (m k))} {v : {k : κ // m k = q} → ZMod q} :
+    v ∈ primeBlockSubgroup m q H ↔ primeBlockEmbed m q v ∈ H :=
+  Iff.rfl
 
 /-- Every additive subgroup of a product of prime fields whose moduli take only finitely many
 distinct values is closed under projection onto the coordinates of any modulus `q`. -/
@@ -111,6 +172,17 @@ theorem mem_addSubgroup_iff_forall_primeProj {κ : Type*} (m : κ → ℕ)
     ext k
     simp [primeProj_apply, Finset.sum_apply, hm.mem_toFinset]
   exact hsum ▸ H.sum_mem fun q hq => h q (hm.mem_toFinset.mp hq)
+
+/-- Membership in an additive subgroup of a product of prime fields whose moduli take only finitely
+many distinct values is equivalent to membership of every constant-modulus restriction in its
+`primeBlockSubgroup`. -/
+theorem mem_addSubgroup_iff_forall_primeBlock {κ : Type*} (m : κ → ℕ)
+    [∀ k, Fact (m k).Prime] (hm : (Set.range m).Finite)
+    (H : AddSubgroup (∀ k : κ, ZMod (m k))) (x : ∀ k : κ, ZMod (m k)) :
+    x ∈ H ↔ ∀ q ∈ Set.range m,
+      (fun k : {k : κ // m k = q} => k.property ▸ x k.val) ∈ primeBlockSubgroup m q H := by
+  simp_rw [mem_primeBlockSubgroup, primeBlockEmbed_restrict]
+  exact mem_addSubgroup_iff_forall_primeProj m hm H x
 
 /-- Every nonempty affine-Maltsev-closed relation in a product of prime fields whose moduli take
 only finitely many distinct values splits across distinct prime blocks. -/
