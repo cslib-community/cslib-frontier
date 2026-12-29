@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Languages.Probabilistic.Sampling.F4
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Data.Finsupp.Encodable -- shake: keep
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -2153,16 +2154,16 @@ private example :
       (vssRealNetPort 3 1 decF4 decInf)
       (vssProtocol 3 0 F4 (ℕ →₀ F4) paramsF4 gInf codecF4Unb) (dummyAdversary 3 _ _) {0}
       (commitLeakEnv 3 0 F4 (ℕ →₀ F4) 1 gInf) := by
-  letI : Infinite (ℕ →₀ F4) := Infinite.of_injective (fun k => Finsupp.single k (1 : F4))
+  let _ : Infinite (ℕ →₀ F4) := Infinite.of_injective (fun k => Finsupp.single k (1 : F4))
     (Finsupp.single_left_injective one_ne_zero)
-  letI : Encodable (ℕ →₀ F4) := Encodable.ofCountable _
-  letI : Denumerable (ℕ →₀ F4) := Denumerable.ofEncodableOfInfinite _
+  let _ : Encodable (ℕ →₀ F4) := Encodable.ofCountable _
+  let _ : Denumerable (ℕ →₀ F4) := Denumerable.ofEncodableOfInfinite _
   let decInf := Decoder.unary.mapEquiv (Denumerable.eqv (ℕ →₀ F4))
   let gInf : ℕ →₀ F4 := Finsupp.single 0 1
   let realP := vssRealNetPort 3 1 decF4 decInf
   have hZ := commitLeakEnv_hasPolyRequestCost 3 0 1 gInf decF4 decInf
   have hCost := (steadyAdversaryAdmissible_dummy 3 realP).requestCostBounded
-  exact ⟨not_finite _,
+  exact ⟨not_finite_iff_infinite.mpr ‹_›,
     protocolCap_vssProtocol_of_cost 3 0 paramsF4 gInf codecF4Unb decF4 decInf realP hCost {0} _ hZ,
     execCap_vssProtocol_of_cost 3 0 paramsF4 gInf codecF4Unb decF4 decInf realP
       (Adversary.isPPT_dummyAdversary 3 realP) hCost {0} _ hZ⟩

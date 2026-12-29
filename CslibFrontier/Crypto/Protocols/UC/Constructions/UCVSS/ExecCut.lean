@@ -1256,7 +1256,9 @@ theorem protocolCap_vssProtocol_of_cost {Q R : Type} (control : WordPort Q R)
         ((le_max_left _ _).trans (Nat.le_add_left K _))
         ((le_max_right _ _).trans (Nat.le_add_left K _)) q
         (fun _ hsq => subQAdmits_of_realNet_le n params.threshold decF decG codec
-          (by simpa only [hsq] using hq))
+          (by
+            subst hsq
+            exact hq))
         s hs r s'
         (mem_closeEval_of_mem_lowerWith_empty (ProbOracleComp.mem_support_of_mem oracle hx)))
     _ ((queriesSatisfy_of_cost iE (hAZ e.secParam e.aux)).mono fun _ h =>
