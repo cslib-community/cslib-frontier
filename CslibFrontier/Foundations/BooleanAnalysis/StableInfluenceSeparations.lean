@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Regularity
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
@@ -36,16 +37,16 @@ and small stable influences [O'Donnell, Fact 6.8, Exercises 6.3 and 6.5(a–h)][
   `𝔼_{f : (ι → Bool) → Bool} Infᵢ^{(1 - δ)}[f] = (1 - δ / 2) ^ n / (2 - δ)`
   (`BitString.expect_stableInfluence_signVal`), derived from `𝔼_f f̂(S)² = 2⁻ⁿ`
   (`BitString.expect_fourierCoeff_signVal_sq`).
-* **Nonconstant `k`-juntas have a notable coordinate** (Exercise 6.3): every nonconstant Boolean
-  function depending on a set `J` of at most `k` coordinates has some `i ∈ J` with
-  `Infᵢ^{(1 - δ)}[f] ≥ (1 / 2 - δ / 2) ^ (k - 1) / k` for `δ ∈ [0, 1]`
+* **Nonconstant `k`-juntas have a notable coordinate** (Exercise 6.3): for every nonconstant
+  Boolean function depending on a set `J` of at most `k` coordinates and every `δ ∈ [0, 1]`,
+  there is some `i ∈ J` with `Infᵢ^{(1 - δ)}[f] ≥ (1 / 2 - δ / 2) ^ (k - 1) / k`
   (`BitString.exists_stableInfluence_ge_of_dependsOn`).
 * **Pseudorandomness comparisons and separations** (Exercise 6.5(a–h)):
   - (a) `ε`-small influences imply `√ε`-regularity
     (`BitString.isFourierRegular_sqrt_of_influence_le`).
   - (b) For every positive even `n = 2 m`, the inner product `IP_{2m}` is `2⁻ᵐ`-regular yet has
-    every influence equal to `1 / 2`, so it fails to have `ε`-small influences for any `ε < 1 / 2`
-    (`BitString.exists_isFourierRegular_two_pow_neg_not_influence_le`).
+    coordinate `0` with influence `1 / 2`, so it fails to have `ε`-small influences for any
+    `ε < 1 / 2` (`BitString.exists_isFourierRegular_two_pow_neg_not_influence_le`).
   - (c) On any nonempty cube, the full parity `χ_univ` has `((1 - δ) ^ (n - 1), δ)`-small stable
     influences yet is not `ε`-regular for any `ε < 1`
     (`BitString.exists_stableInfluence_le_not_isFourierRegular`).
@@ -103,6 +104,24 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Fact 6.8: Expected stable influence of a random Boolean function -/
 
+/-- The subsets of `ι` containing `i` are the image of `(univ.erase i).powerset` under
+`insert i`. -/
+private theorem filter_mem_univ_eq_image_insert (i : ι) :
+    (univ.filter fun S : Finset ι => i ∈ S) = (univ.erase i).powerset.image (insert i) := by
+  ext S
+  simp only [mem_filter, mem_univ, true_and, mem_image, mem_powerset]
+  refine ⟨fun hi => ⟨S.erase i, erase_subset_erase i (subset_univ S), insert_erase hi⟩, ?_⟩
+  rintro ⟨T, _, rfl⟩
+  exact mem_insert_self i T
+
+/-- `insert i` is injective on subsets of `univ.erase i`. -/
+private theorem injOn_insert_powerset_erase (i : ι) :
+    Set.InjOn (insert i) ((univ.erase i).powerset : Set (Finset ι)) := by
+  intro A hA B hB h
+  have hiA : i ∉ A := fun h' => (mem_erase.mp (mem_powerset.mp hA h')).left rfl
+  have hiB : i ∉ B := fun h' => (mem_erase.mp (mem_powerset.mp hB h')).left rfl
+  rw [← erase_insert hiA, ← erase_insert hiB, h]
+
 /-- **Expected stable influence of a random Boolean function**
 [O'Donnell, Fact 6.8][ODonnell2014]: for a uniformly random Boolean function
 `f : (ι → Bool) → Bool`, any coordinate `i : ι`, and any `δ ≠ 2` (in particular `δ ∈ [0, 1]`),
@@ -117,19 +136,10 @@ theorem expect_stableInfluence_signVal {δ : ℝ} (hδ : δ ≠ 2) (i : ι) :
       (∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T) * (1 / (2 : ℝ) ^ Fintype.card ι) := by
     rw [← sum_mul]
     congr 1
-    refine sum_bij (fun S _ => S.erase i) ?_ ?_ ?_ ?_
-    · intro S hS
-      rw [mem_powerset]
-      exact erase_subset_erase i (subset_univ S)
-    · intro S₁ hS₁ S₂ hS₂ h
-      have h1 : i ∈ S₁ := (mem_filter.1 hS₁).right
-      have h2 : i ∈ S₂ := (mem_filter.1 hS₂).right
-      rw [← insert_erase h1, ← insert_erase h2, h]
-    · intro T hT
-      have hiT : i ∉ T := fun h => (mem_erase.1 (mem_powerset.1 hT h)).left rfl
-      exact ⟨insert i T, mem_filter.2 ⟨mem_univ _, mem_insert_self i T⟩, erase_insert hiT⟩
-    · intro S hS
-      rw [card_erase_of_mem (mem_filter.1 hS).right]
+    rw [filter_mem_univ_eq_image_insert i, sum_image (injOn_insert_powerset_erase i)]
+    refine sum_congr rfl fun T hT => ?_
+    have hiT : i ∉ T := fun h => (mem_erase.mp (mem_powerset.mp hT h)).left rfl
+    rw [card_insert_of_notMem hiT, Nat.add_sub_cancel]
   rw [hbij]
   have hpow : ∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T = (2 - δ) ^ (Fintype.card ι - 1) := by
     have hprod := prod_one_add (s := univ.erase i) (f := fun _ : ι => (1 - δ))
@@ -145,27 +155,6 @@ theorem expect_stableInfluence_signVal {δ : ℝ} (hδ : δ ≠ 2) (i : ι) :
   field_simp
 
 /-! ### Exercise 6.3: Nonconstant `k`-juntas have a notable coordinate -/
-
-/-- The expectation of a `J`-junta equals the expectation of its restriction to `J → Bool`. -/
-private theorem expect_signVal_eq_restrict {f : (ι → Bool) → Bool} {J : Finset ι}
-    (hdep : DependsOn f (J : Set ι)) :
-    (𝔼 x : ι → Bool, signVal (f x)) =
-      𝔼 a : J → Bool, signVal (f fun i => if hi : i ∈ J then a ⟨i, hi⟩ else false) := by
-  let g : (J → Bool) → Bool := fun a => f fun i => if hi : i ∈ J then a ⟨i, hi⟩ else false
-  have hfg (x : ι → Bool) : f x = g fun i => x i.val := hdep fun i hi => by
-    have hiJ : i ∈ J := hi
-    simp [hiJ]
-  let e : (ι → Bool) ≃ ((J → Bool) × ((Jᶜ : Finset ι) → Bool)) :=
-    { toFun := fun x => (fun i => x i.val, fun i => x i.val)
-      invFun := fun p i => if hi : i ∈ J then p.fst ⟨i, hi⟩ else p.snd ⟨i, mem_compl.2 hi⟩
-      left_inv := fun x => funext fun i => by by_cases hi : i ∈ J <;> simp [hi]
-      right_inv := fun p => Prod.ext (funext fun i => by simp [i.property])
-        (funext fun i => by simp [mem_compl.1 i.property]) }
-  have h1 := (Fintype.expect_equiv e (fun x => signVal (f x))
-    (fun p => signVal (g p.fst)) fun x => by rw [hfg]; rfl).trans
-    (Fintype.expect_prod_type (fun p : (J → Bool) × ((Jᶜ : Finset ι) → Bool) =>
-      signVal (g p.fst)))
-  simpa [Fintype.expect_const] using h1
 
 /-- A nonconstant Boolean function on a finite cube `α` has variance at least
 `(1 / 2) ^ (card α - 1)`. -/
@@ -221,18 +210,22 @@ theorem exists_stableInfluence_ge_of_dependsOn {f : (ι → Bool) → Bool} {J :
       rw [fourierCoeff_eq_zero_of_dependsOn hdepF fun hsub => hi (hsub (mem_filter.1 hS).right)]
       ring, ← totalStableInfluence_eq_sum_stableInfluence, totalStableInfluence_eq_sum]
   have hvar : (1 / 2 : ℝ) ^ (k - 1) ≤ 𝔼 x, (F x - 𝔼 y, F y) ^ 2 := by
+    let g : (J → Bool) → Bool := fun a => f fun i => if hi : i ∈ J then a ⟨i, hi⟩ else false
+    have hfg (x : ι → Bool) : f x = g fun i => x i.val := hdep fun i hi => by
+      have hiJ : i ∈ J := hi
+      simp [hiJ]
     rw [show 𝔼 x, (F x - 𝔼 y, F y) ^ 2 = 1 - (𝔼 x, signVal (f x)) ^ 2 from
-      expect_sub_expect_sq_signVal f, expect_signVal_eq_restrict hdep]
+      expect_sub_expect_sq_signVal f]
+    simp_rw [hfg]
+    rw [Fintype.expect_restrict_coordinates (p := fun i => i ∈ J) (fun a => signVal (g a))]
     obtain ⟨x, y, hxy⟩ := hnc
-    have hncJ : ∃ a b : J → Bool,
-        f (fun i => if hi : i ∈ J then a ⟨i, hi⟩ else false) ≠
-          f (fun i => if hi : i ∈ J then b ⟨i, hi⟩ else false) :=
-      ⟨fun i => x i.val, fun i => y i.val, fun h => hxy <|
-        (hdep fun i hi => by simp [Finset.mem_coe.1 hi]).trans
-          (h.trans (hdep fun i hi => by simp [Finset.mem_coe.1 hi]).symm)⟩
+    have hncJ : ∃ a b : J → Bool, g a ≠ g b :=
+      ⟨fun i => x i.val, fun i => y i.val, fun h => hxy ((hfg x).trans (h.trans (hfg y).symm))⟩
     have h1 := variance_ge_of_nonconst hncJ
     rw [Fintype.card_coe] at h1
-    exact (pow_le_pow_of_le_one (by norm_num) (by norm_num) (show #J - 1 ≤ k - 1 by omega)).trans h1
+    refine (pow_le_pow_of_le_one (by norm_num) (by norm_num)
+      (show #J - 1 ≤ k - 1 by omega)).trans ?_
+    convert h1
   have htotal : (1 / 2 - δ / 2) ^ (k - 1) ≤ ∑ i ∈ J, stableInfluence (1 - δ) i F := by
     rw [hsumJ]
     calc (1 / 2 - δ / 2) ^ (k - 1)
@@ -282,7 +275,7 @@ theorem isFourierRegular_sqrt_of_influence_le {ε : ℝ} {f : (ι → Bool) → 
 
 /-- **Exercise 6.5(b)** [O'Donnell, Exercise 6.5(b)][ODonnell2014]: for every positive even
 dimension `2 * m`, the inner product `IP_{2m}` is `2⁻ᵐ`-regular yet does not have `ε`-small
-influences for any `ε < 1 / 2` (in fact every coordinate has influence `1 / 2`). -/
+influences for any `ε < 1 / 2` (witnessed by coordinate `0`, which has influence `1 / 2`). -/
 theorem exists_isFourierRegular_two_pow_neg_not_influence_le {m : ℕ} (hm : 0 < m) :
     ∃ f : BitString (m + m) → Bool,
       IsFourierRegular (1 / (2 : ℝ) ^ m) (fun x => signVal (f x)) ∧
@@ -300,15 +293,9 @@ theorem exists_isFourierRegular_two_pow_neg_not_influence_le {m : ℕ} (hm : 0 <
         rw [← sq_abs, abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits]
       simp_rw [hterm, sum_const, nsmul_eq_mul]
       have hcard : #{S : Finset (Fin (m + m)) | i0 ∈ S} = 2 ^ (m + m - 1) := by
-        have hbij : #{S : Finset (Fin (m + m)) | i0 ∈ S} = #(univ.erase i0).powerset :=
-          card_bij (fun S _ => S.erase i0)
-            (fun S _ => mem_powerset.2 (erase_subset_erase i0 (subset_univ S)))
-            (fun S₁ h₁ S₂ h₂ h => by
-              rw [← insert_erase (mem_filter.1 h₁).right, ← insert_erase (mem_filter.1 h₂).right,
-                h])
-            (fun T hT => ⟨insert i0 T, mem_filter.2 ⟨mem_univ _, mem_insert_self i0 T⟩,
-              erase_insert fun h => (mem_erase.1 (mem_powerset.1 hT h)).left rfl⟩)
-        rw [hbij, card_powerset, card_erase_of_mem (mem_univ i0), card_univ, Fintype.card_fin]
+        rw [filter_mem_univ_eq_image_insert i0,
+          card_image_of_injOn (injOn_insert_powerset_erase i0),
+          card_powerset, card_erase_of_mem (mem_univ i0), card_univ, Fintype.card_fin]
       have hpow2 : (2 : ℝ) ^ (m + m) = (2 : ℝ) ^ (m + m - 1) * 2 := by
         rw [← pow_succ, show m + m - 1 + 1 = m + m by omega]
       rw [hcard, Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow, ← pow_mul, mul_two, hpow2]
@@ -426,33 +413,34 @@ private theorem fourierCoeff_xor_tail {n : ℕ} (g : (Fin n → Bool) → Bool)
         fourierCoeff (fun y => signVal (g y))
           (S.preimage Fin.succ (Fin.succ_injective n).injOn)
       else 0 := by
+  let f : (Fin (n + 1) → Bool) → ℝ := fun x => signVal (x 0 ^^ g (Fin.tail x))
   let T : Finset (Fin n) := S.preimage Fin.succ (Fin.succ_injective n).injOn
-  have hchi (b : Bool) (y : Fin n → Bool) :
-      chi ℝ S (Fin.cons b y) = (if 0 ∈ S then signVal b else 1) * chi ℝ T y := by
-    rw [chi, chi]
-    by_cases h0 : 0 ∈ S
-    · have hsplit : S = insert 0 (T.map (Fin.succEmb n)) := by
-        ext i
-        cases i using Fin.cases with
-        | zero => simp [h0]
-        | succ j => simp [T]
-      rw [ite_eq_left h0, hsplit, prod_insert (by simp), prod_map]
-      congr 1
-      cases b <;> norm_num
-    · have hsplit : S = T.map (Fin.succEmb n) := by
-        ext i
-        cases i using Fin.cases with
-        | zero => simp [h0]
-        | succ j => simp [T]
-      rw [ite_eq_right h0, one_mul, hsplit, prod_map]
-      exact prod_congr rfl fun j _ => by simp
-  rw [fourierCoeff, Fin.expect_univ_cons_bool]
-  simp only [Fin.cons_zero, Fin.tail_cons, signVal_xor, signVal_false, signVal_true, hchi]
-  by_cases h0 : 0 ∈ S
-  · simp only [h0, ↓reduceIte, one_mul, neg_mul, mul_neg, neg_neg, fourierCoeff]
-    ring
-  · simp only [h0, ↓reduceIte, one_mul, neg_mul, expect_neg_distrib]
-    ring
+  obtain ⟨h0, h1⟩ := fourierCoeff_cons_split f
+  have hf_even : (fun y => (f (Fin.cons false y) + f (Fin.cons true y)) / 2) = fun _ => 0 :=
+    funext fun y => by simp [f, signVal_xor]
+  have hf_odd : (fun y => (f (Fin.cons false y) - f (Fin.cons true y)) / 2) =
+      fun y => signVal (g y) :=
+    funext fun y => by
+      simp only [f, Fin.cons_zero, Fin.tail_cons, signVal_xor, signVal_false, signVal_true]
+      ring
+  by_cases hmem : 0 ∈ S
+  · have hS : S = insert 0 (T.map (Fin.succEmb n)) := by
+      ext i
+      cases i using Fin.cases with
+      | zero => simp [hmem]
+      | succ j => simp [T]
+    rw [ite_eq_left hmem]
+    conv_lhs => rw [hS]
+    rw [h1 T, hf_odd]
+  · have hS : S = T.map (Fin.succEmb n) := by
+      ext i
+      cases i using Fin.cases with
+      | zero => simp [hmem]
+      | succ j => simp [T]
+    rw [ite_eq_right hmem]
+    conv_lhs => rw [hS]
+    rw [h0 T, hf_even]
+    simp [fourierCoeff]
 
 /-- **Exercise 6.5(d), exact identity** [O'Donnell, Exercise 6.5(d)][ODonnell2014]: for
 `f(x) = x₀ · Maj_{2m+1}(x₁, …, x_{2m+1})`, the `(1 - δ)`-stable influence of coordinate `0` equals
