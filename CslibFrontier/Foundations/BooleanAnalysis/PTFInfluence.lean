@@ -29,10 +29,10 @@ influence at most `2 * n ^ (1 - 1 / 2 ^ k)` (`BitString.IsPTF.totalInfluence_le_
 2010).
 
 For `k = 0`, `f` is constant and has total influence `0`. For `k > 0`, writing `f = sgn(p)` with
-nowhere-vanishing `p` of Fourier degree at most `k`, each coordinate influence equals the
-correlation `𝔼[f(x) xᵢ sgn(Dᵢ p(x))]` (part (a)), so summing over `i` gives
-`I[f] ≤ 𝔼[|∑ᵢ xᵢ sgn(Dᵢ p(x))|]` (part (b)). Cauchy–Schwarz expands the square into `n` plus
-off-diagonal terms `𝔼[xᵢ xⱼ sgn(Dᵢ p(x)) sgn(Dⱼ p(x))]` (part (c)), which reduce via
+`p` of Fourier degree at most `k`, each coordinate influence equals the correlation
+`𝔼[f(x) xᵢ sgn(Dᵢ p(x))]` (part (a)), so summing over `i` gives `I[f] ≤ 𝔼[|∑ᵢ xᵢ sgn(Dᵢ p(x))|]`
+(part (b)). Cauchy–Schwarz expands the square into `n` plus off-diagonal terms
+`𝔼[xᵢ xⱼ sgn(Dᵢ p(x)) sgn(Dⱼ p(x))]` (part (c)), which reduce via
 [O'Donnell, Exercise 2.19][ODonnell2014] (`expect_chi_mul_chi_mul_eq_expect_derivative_mul`) and
 AM–GM to `I[f] ≤ √(n + ∑ᵢ I[sgn(Dᵢ p)])` (part (d)). Because each `sgn(Dᵢ p)` is a degree-`(k - 1)`
 PTF by `isPTF_iff_exists_signRound_weak`, induction on `k` yields `2 * n ^ (1 - 1 / 2 ^ k)`
@@ -61,10 +61,10 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- **Exercise 5.45(a)** [ODonnell2014]: if `f = sgn(p)` with `p` nowhere zero, then
+/-- **Exercise 5.45(a)** [ODonnell2014]: if `f = sgn(p)`, then
 `𝔼[f(x) xᵢ sgn(Dᵢ p(x))] = Infᵢ[f]` for every coordinate `i`. -/
 theorem expect_signVal_mul_chi_mul_signRound_derivative {f : (ι → Bool) → Bool}
-    {p : (ι → Bool) → ℝ} (hp : ∀ x, 0 < signVal (f x) * p x) (i : ι) :
+    {p : (ι → Bool) → ℝ} (hp : ∀ x, signRound p x = f x) (i : ι) :
     𝔼 x, signVal (f x) * chi ℝ {i} x * signVal (signRound (derivative i p) x) =
       influence i (fun x => signVal (f x)) := by
   have hpoint (x : ι → Bool) :
@@ -72,9 +72,11 @@ theorem expect_signVal_mul_chi_mul_signRound_derivative {f : (ι → Bool) → B
         derivative i (fun y => signVal (f y)) x ^ 2 := by
     have hf0 := hp (update x i false)
     have hf1 := hp (update x i true)
+    rw [signRound_apply] at hf0 hf1
     rw [signRound_apply, derivative, derivative]
     cases h0 : f (update x i false) <;> cases h1 : f (update x i true) <;>
-      simp only [h0, h1, signVal_false, signVal_true, one_mul, neg_one_mul] at hf0 hf1 ⊢
+      simp only [h0, h1, decide_eq_false_iff_not, decide_eq_true_eq, not_lt, signVal_false,
+        signVal_true] at hf0 hf1 ⊢
     · ring
     · have hpos : 0 < (p (update x i false) - p (update x i true)) / 2 := by linarith
       rw [decide_eq_false (not_lt.mpr hpos.le), signVal_false]
@@ -102,10 +104,10 @@ theorem expect_signVal_mul_chi_mul_signRound_derivative {f : (ι → Bool) → B
     ring
   linarith
 
-/-- **Exercise 5.45(b)** [ODonnell2014]: if `f = sgn(p)` with `p` nowhere zero, then
+/-- **Exercise 5.45(b)** [ODonnell2014]: if `f = sgn(p)`, then
 `I[f] ≤ 𝔼[|∑ᵢ xᵢ sgn(Dᵢ p(x))|]`. -/
 theorem totalInfluence_le_expect_abs_sum_chi_mul_signRound_derivative {f : (ι → Bool) → Bool}
-    {p : (ι → Bool) → ℝ} (hp : ∀ x, 0 < signVal (f x) * p x) :
+    {p : (ι → Bool) → ℝ} (hp : ∀ x, signRound p x = f x) :
     totalInfluence (fun x => signVal (f x)) ≤
       𝔼 x, |∑ i, chi ℝ {i} x * signVal (signRound (derivative i p) x)| := by
   have heq : totalInfluence (fun x => signVal (f x)) =
@@ -126,7 +128,7 @@ theorem totalInfluence_le_expect_abs_sum_chi_mul_signRound_derivative {f : (ι �
 /-- **Exercise 5.45(c)** [ODonnell2014]: Cauchy–Schwarz yields
 `I[f] ≤ √(n + ∑_{i ≠ j} 𝔼[xᵢ xⱼ sgn(Dᵢ p(x)) sgn(Dⱼ p(x))])`. -/
 theorem totalInfluence_le_sqrt_card_add_sum_offDiag {f : (ι → Bool) → Bool}
-    {p : (ι → Bool) → ℝ} (hp : ∀ x, 0 < signVal (f x) * p x) :
+    {p : (ι → Bool) → ℝ} (hp : ∀ x, signRound p x = f x) :
     totalInfluence (fun x => signVal (f x)) ≤
       Real.sqrt ((Fintype.card ι : ℝ) +
         ∑ i, ∑ j ∈ univ.erase i,
@@ -182,7 +184,7 @@ theorem totalInfluence_le_sqrt_card_add_sum_offDiag {f : (ι → Bool) → Bool}
 /-- **Exercise 5.45(d)** [ODonnell2014]: applying Exercise 2.19 and AM–GM bounds
 `I[f] ≤ √(n + ∑ᵢ I[sgn(Dᵢ p)])`. -/
 theorem totalInfluence_le_sqrt_card_add_sum_totalInfluence_derivative {f : (ι → Bool) → Bool}
-    {p : (ι → Bool) → ℝ} (hp : ∀ x, 0 < signVal (f x) * p x) :
+    {p : (ι → Bool) → ℝ} (hp : ∀ x, signRound p x = f x) :
     totalInfluence (fun x => signVal (f x)) ≤
       Real.sqrt ((Fintype.card ι : ℝ) +
         ∑ i, totalInfluence (fun x => signVal (signRound (derivative i p) x))) := by
@@ -246,7 +248,7 @@ theorem IsPTF.totalInfluence_le_two_mul_rpow {k : ℕ} {f : (ι → Bool) → Bo
     · have : IsEmpty ι := Fintype.card_eq_zero_iff.mp hn0
       rw [totalInfluence, Finset.univ_eq_empty, sum_empty]
       positivity
-    · obtain ⟨p, hpdeg, hp⟩ := isPTF_iff.1 hf
+    · obtain ⟨p, hpdeg, hp⟩ := isPTF_iff_exists_signRound_weak.1 hf
       have hptf_deriv (i : ι) : IsPTF k (signRound (derivative i p)) := by
         refine isPTF_iff_exists_signRound_weak.2 ⟨derivative i p, fun S hS => ?_, fun _ => rfl⟩
         rw [fourierCoeff_derivative]

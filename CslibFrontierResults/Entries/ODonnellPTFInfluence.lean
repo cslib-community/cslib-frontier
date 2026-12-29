@@ -29,7 +29,7 @@ register_result "odonnell-ptf-total-influence-elementary" where
     Cslib.BitString.IsPTF.totalInfluence_le_two_mul_rpow
   ]
   scope := "Formalizes all five parts (a)–(e) of O'Donnell Exercise 5.45 (DHK+10): for any \
-    nowhere-vanishing real polynomial p with f = sgn(p), proves E[f(x) x_i sgn(D_i p(x))] = \
-    Inf_i[f], I[f] ≤ E[|∑_i x_i sgn(D_i p(x))|], the Cauchy–Schwarz off-diagonal bound, \
+    real polynomial p with f = sgn(p), proves E[f(x) x_i sgn(D_i p(x))] = Inf_i[f], \
+    I[f] ≤ E[|∑_i x_i sgn(D_i p(x))|], the Cauchy–Schwarz off-diagonal bound, \
     I[f] ≤ √(n + ∑_i I[sgn(D_i p)]) via Exercise 2.19 and AM–GM, and by induction on k that \
     every degree-k PTF on any finite cube satisfies I[f] ≤ 2 * n ^ (1 - 1 / 2 ^ k)."
