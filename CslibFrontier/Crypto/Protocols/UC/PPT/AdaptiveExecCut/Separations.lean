@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.PPT.EchoSeparation
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -749,12 +750,12 @@ private example :
       simp [adaptiveRouter, P, latchProto, AdaptiveProtocol.applyInitialCorruptions,
         ProbComp.eval_pure, s₀]
     exact hi ▸ (PMF.mem_support_pure_iff s₀ s₀).mpr rfl
-  · have h1 := (repliesFitOn_query_pure_iff (M := adaptiveRouter .adaptive P κ ∅)
+  · have h1 := (repliesFitOn_query_pure_iff (m := adaptiveRouter .adaptive P κ ∅)
       (q := .inr (.corrupt 0)) (r := AdaptiveNetR.corrupt (some (P.corruptionReport κ 0 s₁)))
-      (s' := s₁) rfl).mp hf
-    have h2 := (repliesFitOn_query_pure_iff (M := adaptiveRouter .adaptive P κ ∅)
+      (s1 := s₁) rfl).mp hf
+    have h2 := (repliesFitOn_query_pure_iff (m := adaptiveRouter .adaptive P κ ∅)
       (q := .inr (.net ())) (r := AdaptiveNetR.net (List.replicate (2 ^ (κ + 1)) true))
-      (s' := P.recordSnapshot κ s₁.inner s₁.corrupted s₁.trace) rfl).mp h1.2
+      (s1 := P.recordSnapshot κ s₁.inner s₁.corrupted s₁.trace) rfl).mp h1.2
     have hlen : (List.replicate (2 ^ (κ + 1)) true).length + 2 ≤ L := h2.1
     simp only [List.length_replicate] at hlen
     omega

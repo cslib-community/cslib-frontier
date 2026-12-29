@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 
@@ -25,8 +26,6 @@ lemmas used across `GlobalSetupExecCut` and `AdaptiveExecCut.Separations`.
   bounded-growth `OracleComp.iterate` lowered over a `WordInterface`.
 * `Cslib.Crypto.Protocols.UC.isOraclePPTOn_echoLoop`: strict oracle-PPT closure for a
   `(κ + 1)`-round bitstring echo-feedback environment starting from `[true]`.
-* `Cslib.Crypto.Protocols.UC.repliesFitOn_query_pure_iff`: `RepliesFitOn` elimination/introduction
-  across a single query handled purely with no lower-layer oracle calls.
 * `Cslib.Crypto.Protocols.UC.echoLoop_repliesFitOn_iff`: exact `2 ^ k * w.length + tag ≤ L`
   `RepliesFitOn` threshold for a `k`-round echo-doubling feedback loop.
 * `Cslib.Crypto.Protocols.UC.not_computable_ge_two_pow`: no unary polytime-computable `EnvParam`
@@ -90,28 +89,6 @@ theorem isOraclePPTOn_echoLoop {ιE : Type} {E : ιE → Type} (iE : WordInterfa
     (ComputableInPolyTime.const true)).of_eq fun _ => by
       simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
         map_eq_bind_pure_comp, Function.comp_def]
-
-/-- `RepliesFitOn` across a single query handled purely as `pure (r, s')` splits into the reply
-length bound and `RepliesFitOn` on the continuation from `s'`. -/
-theorem repliesFitOn_query_pure_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
-    {iI : WordInterface I} {iE : WordInterface E} {M : Machine I E} {b L : ℕ}
-    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    {q : ιE} {r : E q} {s s' : M.State} {sO : State} {cont : E q → ProbOracleComp E α}
-    (hM : (M.handle q).run s = pure (r, s')) :
-    RepliesFitOn M iI iE b L o (ProbOracleComp.query q >>= cont) s sO ↔
-      (iE.reply q r).length ≤ L ∧ RepliesFitOn M iI iE b L o (cont r) s' sO := by
-  have hrun : ProbOracleComp.runWith o (ProbOracleComp.lowerWith iI b ((M.handle q).run s)) sO =
-      PMF.pure ((r, s'), sO) := by
-    rw [hM, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
-  refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => .query (fun x hx => ?_) (fun x hx => ?_)⟩
-  · cases h with
-    | query fits next =>
-      have hm := hrun.symm ▸ (PMF.mem_support_pure_iff ((r, s'), sO) _).mpr rfl
-      exact ⟨fits _ hm, by simpa only [PFunctor.FreeM.pure_bind] using next _ hm⟩
-  · cases (PMF.mem_support_pure_iff _ _).mp (hrun ▸ hx)
-    exact h1
-  · cases (PMF.mem_support_pure_iff _ _).mp (hrun ▸ hx)
-    simpa only [PFunctor.FreeM.pure_bind] using h2
 
 /-- Exact `RepliesFitOn` threshold `2 ^ k * w.length + tag ≤ L` for a `k`-round (`0 < k`) feedback
 loop against a machine whose pure handler doubles `w` with constant reply framing overhead `tag`. -/
