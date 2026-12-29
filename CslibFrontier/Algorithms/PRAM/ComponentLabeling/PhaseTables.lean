@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.ChongHanLam.Stored
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Entries
+public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Doubling
 import CslibFrontier.Foundations.GroupTheory.Perm.CyclePeriod
 import CslibFrontier.Foundations.GroupTheory.Perm.CycleWindow
@@ -17,22 +18,22 @@ import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 /-!
 # A phase of a Chong–Han–Lam thread as tables
 
-This file keeps the lists of a thread of [ChongHanLam2001] in three tables indexed by the
-entries of the edge list: `pres` flags the stored entries, `succ` is the successor in the
-circular list, and `thr` is the threshold of the list of an entry (`Encodes`). The paper
-has circular linked lists and one threshold for each list (§4); the tables are a choice
-of this development. One phase is written as a fixed sequence of tables, each a function
-of earlier ones, and they hold the lists after the phase (`Encodes.step`).
+Three tables indexed by edge entries store the lists of a thread of [ChongHanLam2001].
+`pres` flags stored entries, `succ` gives the successor in a circular list, and `thr`
+encodes the threshold at each stored endpoint (`Encodes`). The paper uses circular linked
+lists with one threshold per list (§4). Here `Encodes.step` proves that a fixed sequence of
+table operations implements one phase on the stored entries and their thresholds.
 
-Every table is either a function of a fixed number of entries of earlier tables, or `R`
-rounds of pointer doubling along the merged lists: a minimum over the list of an entry
-(`lead`, `whole`, `mthr`, `light`, `least`, `cut`, `wrap`, `up`) or a count (`rank`).
-`light`, `rank` and `up` fold a function that depends on the entry, so each of them is one
-fold for every entry. A list with more than `2 ^ R` entries is recognised by its leader
-(`short`) and dropped; the folds are exact on every other list. A number `decode top t`
-stands for a threshold, and `top` or more for none.
+Each table uses a fixed number of earlier cells or a fold by `R` rounds of pointer doubling.
+The folds see a window of `2 ^ R` entries. The test `short` detects when that window covers
+the merged list. Longer lists are dropped. On a short list, `lead` is the least entry
+number. Comparing the leaders of two stored mates detects whether they share a list once
+the list of the first mate is short. The test `red` gets this guarantee from `kept`.
 
-The file gives the tables and no program: no machine and no running time.
+The folds `light`, `rank` and `up` each use a function parameterized by the entry.
+In particular, `rank` counts strictly lighter cleaned entries by stopping the walk on its
+return to the starting entry. This file proves the recurrences without assigning a
+machine or running time.
 
 ## Main definitions
 
@@ -64,14 +65,14 @@ open Cslib.ForMathlib.Equiv.Perm.CycleOrder (IsCyclicSucc sentinel_min isLeast_I
 
 /-- The tables of a thread and the parameters of a phase. `wt` and `inI` are indexed by
 edges, and `pres`, `succ` and `thr` by entries: the entries of edge `j` are `2 * j` and
-`2 * j + 1`. A flag is set when it is not `0`. Weights are numbers below `top`, and a
-threshold of `top` or more stands for no threshold. -/
+`2 * j + 1`. A nonzero value sets a flag. Stored weights must be below `top`.
+A threshold of `top` or more stands for no threshold. -/
 structure Input where
   /-- The rounds of pointer doubling: lists with more than `2 ^ R` entries are dropped. -/
   R : ℕ
-  /-- The length bound after the phase. -/
+  /-- The strict upper bound on the rank of a retained entry. Tied weights can share a rank. -/
   cap : ℕ
-  /-- A number above every weight. -/
+  /-- A sentinel above the weights of stored entries. -/
   top : ℕ
   /-- The weight of an edge. -/
   wt : ℕ → ℕ
@@ -79,7 +80,7 @@ structure Input where
   pres : ℕ → ℕ
   /-- The successor of an entry in its list. -/
   succ : ℕ → ℕ
-  /-- The threshold of the list of an entry. -/
+  /-- The encoded threshold at the endpoint of a stored entry. -/
   thr : ℕ → ℕ
   /-- The flag of the new forest edges. -/
   inI : ℕ → ℕ
@@ -104,7 +105,8 @@ variable (a : Input)
 @[expose] def short (d : ℕ) : ℕ :=
   if a.lead (a.lead d) = a.lead d then 1 else 0
 
-/-- No entry of the merged list is an entry of a new forest edge stored at one end. -/
+/-- The window of `2 ^ R` entries starting at `d` contains no flagged edge with a missing
+mate. -/
 @[expose] def whole (d : ℕ) : ℕ :=
   Doubling.window min a.ptr
     (fun x => if a.inI (x / 2) ≠ 0 ∧ a.pres (pairSwap x) = 0 then 0 else 1) a.R d
@@ -113,27 +115,28 @@ variable (a : Input)
 @[expose] def kept (d : ℕ) : ℕ :=
   if a.short d ≠ 0 ∧ a.whole d ≠ 0 then 1 else 0
 
-/-- The least threshold of the lists merged into the list of `d`. -/
+/-- The least encoded threshold in the window of `2 ^ R` entries starting at `d`. -/
 @[expose] def mthr (d : ℕ) : ℕ :=
   Doubling.window min a.ptr a.thr a.R d
 
-/-- The weight of entry `x` if its mate is in the list of the mate of `d`, else `top`. -/
+/-- The weight at `x` if its mate is stored and has the same computed leader as the mate
+of `d`, or `top` otherwise. -/
 @[expose] def lightV (d x : ℕ) : ℕ :=
   if a.pres (pairSwap x) ≠ 0 ∧ a.lead (pairSwap x) = a.lead (pairSwap d) then a.wt (x / 2)
   else a.top
 
-/-- The least weight of an entry of the list of `d` whose mate is in the list of the mate
-of `d`. -/
+/-- The least `lightV d` in the window starting at `d`. When `d` and its mate are stored on
+short lists, this finds the lightest edge stored at both ends between the two lists. -/
 @[expose] def light (d : ℕ) : ℕ :=
   Doubling.window min a.ptr (a.lightV d) a.R d
 
-/-- The entry is removed: its mate is in a kept list, which is its own or shares a lighter
-edge with its list. -/
+/-- For a stored entry on a short list, remove it if its mate is stored in a kept list
+which is its own or shares a lighter edge with its list. -/
 @[expose] def red (d : ℕ) : ℕ :=
   if a.pres (pairSwap d) ≠ 0 ∧ a.kept (pairSwap d) ≠ 0 ∧
     (a.lead d = a.lead (pairSwap d) ∨ a.light d < a.wt (d / 2)) then 1 else 0
 
-/-- The least weight left in the list of `d`. -/
+/-- The least weight left in the window starting at `d`, or `top` if none remain. -/
 @[expose] def least (d : ℕ) : ℕ :=
   Doubling.window min a.ptr (fun x => if a.red x = 0 then a.wt (x / 2) else a.top) a.R d
 
@@ -141,23 +144,19 @@ edge with its list. -/
 @[expose] def surv (d : ℕ) : ℕ :=
   if a.kept d ≠ 0 ∧ a.least d < a.top ∧ a.least d < a.mthr d then 1 else 0
 
-/-- The successor in the merged list that stops at `d`. -/
-@[expose] def stop (d y : ℕ) : ℕ :=
-  if y = d then d else a.ptr y
-
 /-- One for an entry `y` other than `d` that is left and lighter than `d`. -/
 @[expose] def cntV (d y : ℕ) : ℕ :=
   if y = d then 0 else if a.red y = 0 ∧ a.wt (y / 2) < a.wt (d / 2) then 1 else 0
 
-/-- The number of entries left in the list of `d` that are lighter than `d`. -/
+/-- For a stored entry on a short list, count strictly lighter entries left after cleaning. -/
 @[expose] def rank (d : ℕ) : ℕ :=
-  Doubling.window (· + ·) (a.stop d) (a.cntV d) a.R (a.ptr d)
+  Doubling.window (· + ·) (FunctionalGraph.absorb a.ptr (· = d)) (a.cntV d) a.R (a.ptr d)
 
-/-- The entry is left and is among the `cap` lightest of its list. -/
+/-- The entry survives cleaning and has rank strictly below `cap`. -/
 @[expose] def trunc (d : ℕ) : ℕ :=
   if a.red d = 0 ∧ a.rank d < a.cap then 1 else 0
 
-/-- The least weight cut off from the list of `d`. -/
+/-- The least weight cut off in the window starting at `d`, or `top` if none is cut off. -/
 @[expose] def cut (d : ℕ) : ℕ :=
   Doubling.window min a.ptr
     (fun x => if a.red x = 0 ∧ a.trunc x = 0 then a.wt (x / 2) else a.top) a.R d
@@ -241,7 +240,7 @@ structure Encodes (top : ℕ) (pres succ thr : ℕ → ℕ) (ends : Fin m → Sy
   /-- The stored entries with their successors store the lists. -/
   stores : ∃ next : Perm (Fin (2 * m)), (∀ d, (next d).val = succ d) ∧
     Stores ends σ edgeOf (ptOf lv rv) {d | pres d ≠ 0} next
-  /-- A stored entry holds the threshold of its list. -/
+  /-- A stored entry holds the threshold at its endpoint. -/
   threshold (d : Fin (2 * m)) : pres d ≠ 0 → σ.threshold (ptOf lv rv d) = decode top (thr d)
   /-- A stored edge is not a loop. -/
   loopless (d : Fin (2 * m)) : pres d ≠ 0 → ptOf lv rv (pairSwapFin d) ≠ ptOf lv rv d
@@ -250,8 +249,8 @@ structure Encodes (top : ℕ) (pres succ thr : ℕ → ℕ) (ends : Fin m → Sy
 with successor `P`. -/
 private structure Setting (a : Input) (ends : Fin m → Sym2 (Fin n)) (lv rv : Fin m → Fin n)
     (σ : State (Fin n) (Fin m) ℕ) (I : Set (Fin m)) (f P : Perm (Fin (2 * m))) : Prop where
-  inI (j : Fin m) : a.inI j ≠ 0 ↔ j ∈ I
-  wt_lt (j : Fin m) : a.wt j < a.top
+  inI (d : Fin (2 * m)) : a.pres d ≠ 0 → (a.inI (edgeOf d) ≠ 0 ↔ edgeOf d ∈ I)
+  wt_lt (d : Fin (2 * m)) : a.pres d ≠ 0 → a.wt (edgeOf d) < a.top
   entries : IsEntries ends edgeOf (ptOf lv rv) (pairSwapFin (m := m))
   stores : Stores ends σ edgeOf (ptOf lv rv) {d | a.pres d ≠ 0} f
   loopless (d : Fin (2 * m)) : a.pres d ≠ 0 → ptOf lv rv (pairSwapFin d) ≠ ptOf lv rv d
@@ -267,6 +266,11 @@ variable {f P : Perm (Fin (2 * m))}
 private theorem pres_of_sameCycle (h : Setting a ends lv rv σ I f P) {x y : Fin (2 * m)}
     (hc : P.SameCycle x y) : a.pres x ≠ 0 ↔ a.pres y ≠ 0 :=
   Cslib.ForMathlib.Equiv.Perm.SameCycle.iff_of_forall_apply_iff h.merged.apply_mem_iff hc
+
+private theorem loopless_cycle (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)}
+    (hd : a.pres d ≠ 0) (y : Fin (2 * m)) (hc : P.SameCycle d y) :
+    ptOf lv rv (pairSwapFin y) ≠ ptOf lv rv y :=
+  h.loopless y ((h.pres_of_sameCycle hc).1 hd)
 
 private theorem lead_eq (h : Setting a ends lv rv σ I f P) (d : Fin (2 * m)) :
     (CycleWindow.ahead P a.R d).val = a.lead d :=
@@ -308,7 +312,7 @@ private theorem isLeast_fold (h : Setting a ends lv rv σ I f P) (v : ℕ → �
 -- `top` stands for the other entries: the fold `k` is below `top` exactly when some entry
 -- has `p`, and is then the weight of one of them.
 private theorem sentinel_fold (h : Setting a ends lv rv σ I f P) (p : ℕ → Prop) [DecidablePred p]
-    {d : Fin (2 * m)} (hper : minimalPeriod P d ≤ 2 ^ a.R) {k : ℕ}
+    {d : Fin (2 * m)} (hd : a.pres d ≠ 0) (hper : minimalPeriod P d ≤ 2 ^ a.R) {k : ℕ}
     (hk : k = Doubling.window min a.ptr (fun x => if p x then a.wt (x / 2) else a.top) a.R d) :
     ((∃ y ∈ {y | P.SameCycle d y}, p y) →
         k < a.top ∧ (∃ y ∈ {y | P.SameCycle d y}, p y ∧ k = a.wt (y / 2)) ∧
@@ -317,15 +321,15 @@ private theorem sentinel_fold (h : Setting a ends lv rv σ I f P) (p : ℕ → P
   subst hk
   exact sentinel_min (p := fun y : Fin (2 * m) => p y) (g := fun y : Fin (2 * m) => a.wt (y / 2))
     (h.isLeast_fold (fun x => if p x then a.wt (x / 2) else a.top) hper)
-    fun y _ _ => h.wt_lt (edgeOf y)
+    fun y hc _ => h.wt_lt y ((h.pres_of_sameCycle hc).1 hd)
 
 private theorem period_le (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (hd : a.pres d ≠ 0)
     (hk : Kept ends σ I (2 ^ a.R) (ptOf lv rv d)) : minimalPeriod P d ≤ 2 ^ a.R :=
-  ((h.stores.kept_pt_iff h.merged h.entries h.loopless hd).1 hk).1
+  ((h.stores.kept_pt_iff h.merged h.entries (h.loopless_cycle hd) hd).1 hk).1
 
 private theorem kept_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (hd : a.pres d ≠ 0) :
     a.kept d ≠ 0 ↔ Kept ends σ I (2 ^ a.R) (ptOf lv rv d) := by
-  rw [h.stores.kept_pt_iff h.merged h.entries h.loopless hd, ← h.short_iff]
+  rw [h.stores.kept_pt_iff h.merged h.entries (h.loopless_cycle hd) hd, ← h.short_iff]
   refine Nat.one_ne_zero.ite_ne_right_iff.trans (and_congr_right fun hsh => ?_)
   have hmin : IsLeast ((fun y : Fin (2 * m) =>
       if a.inI (y / 2) ≠ 0 ∧ a.pres (pairSwap y) = 0 then 0 else 1) '' {y | P.SameCycle d y})
@@ -337,13 +341,14 @@ private theorem kept_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (
     by_contra hmy
     have hle := hmin.2 ⟨y, hc, rfl⟩
     dsimp only at hle
-    rw [ite_eq_left ⟨(h.inI (edgeOf y)).2 hI, not_not.1 hmy⟩] at hle
+    have hy := (h.pres_of_sameCycle hc).1 hd
+    rw [ite_eq_left ⟨(h.inI y hy).2 hI, not_not.1 hmy⟩] at hle
     exact hw (Nat.le_zero.1 hle)
   · intro hall hw
     obtain ⟨y, hc, hy⟩ := hmin.1
     dsimp only at hy
     by_cases hcond : a.inI (y / 2) ≠ 0 ∧ a.pres (pairSwap y) = 0
-    · exact hall y hc ((h.inI (edgeOf y)).1 hcond.1) hcond.2
+    · exact hall y hc ((h.inI y ((h.pres_of_sameCycle hc).1 hd)).1 hcond.1) hcond.2
     · rw [ite_eq_right hcond, hw] at hy
       exact one_ne_zero hy
 
@@ -358,7 +363,7 @@ private theorem red_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (h
   have hperm : minimalPeriod P (pairSwapFin d) ≤ 2 ^ a.R :=
     h.period_le hmd ((h.kept_iff (d := pairSwapFin d) hmd).1 hk)
   have hsent := h.sentinel_fold
-    (fun y => a.pres (pairSwap y) ≠ 0 ∧ a.lead (pairSwap y) = a.lead (pairSwap d)) hper
+    (fun y => a.pres (pairSwap y) ≠ 0 ∧ a.lead (pairSwap y) = a.lead (pairSwap d)) hd hper
     (k := a.light d) rfl
   refine or_congr ⟨fun hl => h.sameCycle_of_lead_eq hl,
     fun hc => (h.lead_eq_of_sameCycle hper hc).symm⟩ ⟨fun hlt => ?_, ?_⟩
@@ -368,7 +373,7 @@ private theorem red_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (h
       exact ⟨y, hc, hmy, (h.sameCycle_of_lead_eq (x := pairSwapFin y) (y := pairSwapFin d) hl).symm,
         lt_of_eq_of_lt hval.symm hlt⟩
     · rw [hsent.2 hex] at hlt
-      exact absurd hlt (h.wt_lt (edgeOf d)).not_gt
+      exact absurd hlt (h.wt_lt d hd).not_gt
   · rintro ⟨y, hc, hmy, hc', hlt⟩
     have hl : a.lead (pairSwap y) = a.lead (pairSwap d) :=
       h.lead_eq_of_sameCycle (x := pairSwapFin d) (y := pairSwapFin y) hperm hc'
@@ -398,7 +403,7 @@ private theorem surv_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (
   rw [h.kept_iff hd]
   refine and_congr_right fun hk => ?_
   have hper := h.period_le hd hk
-  have hsent := h.sentinel_fold (fun y => a.red y = 0) hper (k := a.least d) rfl
+  have hsent := h.sentinel_fold (fun y => a.red y = 0) hd hper (k := a.least d) rfl
   rw [h.mergedThreshold_eq hd hper]
   constructor
   · rintro ⟨hlt, hlm⟩
@@ -407,14 +412,14 @@ private theorem surv_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (
       have hy : a.pres y ≠ 0 := (h.pres_of_sameCycle hc).1 hd
       exact ⟨(edgeOf y, ptOf lv rv y), (h.stores.mem_cleanedList_pt h.merged hd).2
           ⟨y, hc, (h.red_iff hy ((SameCycle.minimalPeriod_eq hc).ge.trans hper)).1 hr, rfl, rfl⟩,
-        (coe_lt_decode (h.wt_lt (edgeOf y))).2 (lt_of_eq_of_lt hval.symm hlm)⟩
+        (coe_lt_decode (h.wt_lt y hy)).2 (lt_of_eq_of_lt hval.symm hlm)⟩
     · rw [hsent.2 hex] at hlt
       exact absurd hlt (lt_irrefl _)
   · rintro ⟨⟨e, x⟩, hmem, hlt⟩
     obtain ⟨y, hc, hr, rfl, rfl⟩ := (h.stores.mem_cleanedList_pt h.merged hd).1 hmem
     have hy : a.pres y ≠ 0 := (h.pres_of_sameCycle hc).1 hd
     have hr0 := (h.red_iff hy ((SameCycle.minimalPeriod_eq hc).ge.trans hper)).2 hr
-    have hlt' : a.wt (y / 2) < a.mthr d := (coe_lt_decode (h.wt_lt (edgeOf y))).1 hlt
+    have hlt' : a.wt (y / 2) < a.mthr d := (coe_lt_decode (h.wt_lt y hy)).1 hlt
     obtain ⟨hltN, -, hle⟩ := hsent.1 ⟨y, hc, hr0⟩
     exact ⟨hltN, (hle y hc hr0).trans_lt hlt'⟩
 
@@ -422,13 +427,8 @@ private theorem mem_cleaned_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 
     (hd : a.pres d ≠ 0) (hper : minimalPeriod P d ≤ 2 ^ a.R) :
     (edgeOf d, ptOf lv rv d) ∈ cleanedList ends (a.weight m) σ I (2 ^ a.R) (ptOf lv rv d) ↔
       a.red d = 0 := by
-  rw [h.stores.mem_cleanedList_pt h.merged hd, h.red_iff hd hper]
-  constructor
-  · rintro ⟨y, hc, hr, he, hp⟩
-    obtain rfl : y = d :=
-      h.entries.dart_inj (h.loopless y ((h.pres_of_sameCycle hc).1 hd)) he hp
-    exact hr
-  · exact fun hr => ⟨d, SameCycle.refl _ _, hr, rfl, rfl⟩
+  rw [mem_cleanedList, h.red_iff hd hper]
+  exact and_iff_right ((h.stores.mem_mergedList_pt h.merged hd).2 ⟨d, SameCycle.refl _ _, rfl, rfl⟩)
 
 open scoped Classical in
 private theorem rank_eq (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (hd : a.pres d ≠ 0)
@@ -442,21 +442,23 @@ private theorem rank_eq (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (h
     ext y
     exact and_congr_right fun hc => and_congr_left' (h.red_iff ((h.pres_of_sameCycle hc).1 hd)
       ((SameCycle.minimalPeriod_eq hc).ge.trans hper)).symm
-  have hsemi : Function.Semiconj Fin.val (FunctionalGraph.absorb P (· = d)) (a.stop d) :=
-      fun y => by
-    unfold FunctionalGraph.absorb Input.stop
+  have hsemi : Function.Semiconj Fin.val (FunctionalGraph.absorb P (· = d))
+      (FunctionalGraph.absorb a.ptr (· = d.val)) := by
+    intro y
+    unfold FunctionalGraph.absorb
     by_cases hy : y = d
-    · rw [ite_eq_left hy, ite_eq_left (congrArg Fin.val hy), hy]
+    · rw [ite_eq_left hy, ite_eq_left (congrArg Fin.val hy)]
     · rw [ite_eq_right hy, ite_eq_right (fun hv => hy (Fin.ext hv)), h.ptr]
   have hcount := CycleWindow.ncard_sameCycle_and_eq_window P (P.injective.mem_periodicPts d)
     (fun y : Fin (2 * m) => a.red y = 0 ∧ a.wt (y / 2) < a.wt (d / 2))
     (hper.trans (Nat.le_succ _))
   rw [ite_eq_right (fun hp => lt_irrefl _ hp.2), Nat.zero_add] at hcount
-  rw [h.stores.card_filter_cleanedList_pt h.merged h.entries h.loopless hd, hset, hcount]
+  rw [h.stores.card_filter_cleanedList_pt h.merged h.entries (h.loopless_cycle hd) hd,
+    hset, hcount]
   unfold Input.rank
   rw [← h.ptr d]
   exact (Doubling.window_map (op := (· + ·)) (op' := (· + ·)) (φ := Fin.val) (ψ := id)
-    (g := FunctionalGraph.absorb P (· = d)) (g' := a.stop d) (v' := a.cntV d) hsemi
+    (g := FunctionalGraph.absorb P (· = d)) (v' := a.cntV d) hsemi
     (fun _ => if_congr Fin.ext_iff rfl rfl) (fun _ _ => rfl) a.R (P d)).symm
 
 private theorem trunc_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (hd : a.pres d ≠ 0)
@@ -470,7 +472,7 @@ private theorem newThreshold_eq (h : Setting a ends lv rv σ I f P) {d : Fin (2 
     (hd : a.pres d ≠ 0) (hper : minimalPeriod P d ≤ 2 ^ a.R) :
     newThreshold ends (a.weight m) σ I (2 ^ a.R) a.cap (ptOf lv rv d) =
       decode a.top (a.nthr d) := by
-  have hsent := h.sentinel_fold (fun y => a.red y = 0 ∧ a.trunc y = 0) hper (k := a.cut d) rfl
+  have hsent := h.sentinel_fold (fun y => a.red y = 0 ∧ a.trunc y = 0) hd hper (k := a.cut d) rfl
   have hmem (y : Fin (2 * m)) (hc : P.SameCycle d y) :
       (edgeOf y, ptOf lv rv y) ∈ cleanedList ends (a.weight m) σ I (2 ^ a.R) (ptOf lv rv d) ∧
         (edgeOf y, ptOf lv rv y) ∉
@@ -481,6 +483,7 @@ private theorem newThreshold_eq (h : Setting a ends lv rv σ I f P) {d : Fin (2 
     have hpy := (SameCycle.minimalPeriod_eq hc).ge.trans hper
     rw [cleanedList_congr hj, truncatedList_congr hj, h.mem_cleaned_iff hy hpy,
       h.trunc_iff hy hpy, not_not]
+  -- Infer the equality instance in the difference from the generic definition of `newThreshold`.
   unfold newThreshold Input.nthr
   rw [(decode_mono a.top).map_min, h.mergedThreshold_eq hd hper]
   congr 1
@@ -488,17 +491,17 @@ private theorem newThreshold_eq (h : Setting a ends lv rv σ I f P) {d : Fin (2 
   · by_cases hex : ∃ y ∈ {y | P.SameCycle d y}, a.red y = 0 ∧ a.trunc y = 0
     · obtain ⟨-, ⟨y, hc, hp, hval⟩, -⟩ := hsent.1 hex
       refine (Finset.inf_le (b := (edgeOf y, ptOf lv rv y))
-        (mem_cleanedList_sdiff.2 ((hmem y hc).2 hp))).trans_eq ?_
+        ((@Finset.mem_sdiff _ (_)).2 ((hmem y hc).2 hp))).trans_eq ?_
       rw [hval]
-      exact (decode_of_lt (h.wt_lt (edgeOf y))).symm
+      exact (decode_of_lt (h.wt_lt y ((h.pres_of_sameCycle hc).1 hd))).symm
     · rw [hsent.2 hex, decode_of_le le_rfl]
       exact le_top
   · obtain ⟨e, x⟩ := b
-    obtain ⟨y, hc, -, rfl, rfl⟩ :=
-      (h.stores.mem_cleanedList_pt h.merged hd).1 (mem_cleanedList_sdiff.1 hb).1
-    have hp := (hmem y hc).1 (mem_cleanedList_sdiff.1 hb)
+    have hcut := (@Finset.mem_sdiff _ (_)).1 hb
+    obtain ⟨y, hc, -, rfl, rfl⟩ := (h.stores.mem_cleanedList_pt h.merged hd).1 hcut.1
+    have hp := (hmem y hc).1 hcut
     exact (decode_mono _ ((hsent.1 ⟨y, hc, hp⟩).2.2 y hc hp)).trans
-      (decode_of_lt (h.wt_lt (edgeOf y))).le
+      (decode_of_lt (h.wt_lt y ((h.pres_of_sameCycle hc).1 hd))).le
 
 private theorem pres'_iff (h : Setting a ends lv rv σ I f P) (d : Fin (2 * m)) :
     a.pres' d ≠ 0 ↔ a.pres d ≠ 0 ∧
@@ -512,7 +515,7 @@ private theorem pres'_iff (h : Setting a ends lv rv σ I f P) (d : Fin (2 * m)) 
   refine and_congr_right fun hs => ?_
   have hper := h.period_le hd hs.1
   rw [h.trunc_iff hd hper, h.newThreshold_eq hd hper]
-  exact and_congr_right fun _ => (coe_lt_decode (h.wt_lt (edgeOf d))).symm
+  exact and_congr_right fun _ => (coe_lt_decode (h.wt_lt d hd)).symm
 
 /-- Entries `x` and `y` are in one merged list, and `y` is stored after the phase. -/
 private def Linked (a : Input) (P : Perm (Fin (2 * m))) (x y : ℕ) : Prop :=
@@ -567,15 +570,17 @@ private theorem full_pairSwap (a : Input) (d : ℕ) : a.full (pairSwap d) ≠ 0 
   rw [pairSwap_pairSwap, pairSwap_div_two]
   exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h2, h1, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨h2, h1, h3⟩⟩
 
-/-- **A phase on tables.** If the tables of a thread hold its lists, the weights are below
-`top`, the new forest edges are flagged in `inI`, and no new edge stored at both ends
-closes a circuit with the groups and the other such edges, then `pres'`,
-`succ'` and `nthr` hold the lists after the phase: lists merged along the new edges,
-those with more than `2 ^ R` entries dropped, and the rest cleaned and cut to `cap`
-entries. -/
+/-- **A phase on tables.** At stored entries suppose the weight is below `top` and `inI`
+correctly flags the incoming edges. Suppose no incoming edge stored at both ends closes a
+circuit with the old groups and the other such edges. Then `pres'`, `succ'` and `nthr` encode
+the result of the abstract phase. Merged lists longer than `2 ^ R` are dropped.
+A surviving list keeps the cleaned entries below its new threshold with fewer than
+`cap` strictly lighter cleaned entries. This bounds the size by `cap` when the cleaned
+entries have distinct weights. -/
 theorem Encodes.step (h : Encodes a.top a.pres a.succ a.thr ends lv rv σ)
-    (hends : ∀ j, ends j = s(lv j, rv j)) (hI : ∀ j : Fin m, a.inI j ≠ 0 ↔ j ∈ I)
-    (hwt : ∀ j : Fin m, a.wt j < a.top)
+    (hends : ∀ j, ends j = s(lv j, rv j))
+    (hI : ∀ d : Fin (2 * m), a.pres d ≠ 0 → (a.inI (edgeOf d) ≠ 0 ↔ edgeOf d ∈ I))
+    (hwt : ∀ d : Fin (2 * m), a.pres d ≠ 0 → a.wt (edgeOf d) < a.top)
     (forest : ∀ e ∈ full ends σ I, ∀ x y, ends e = s(x, y) →
       ¬Joins ends (σ.group ∪ full ends σ I \ {e}) x y) :
     Encodes a.top a.pres' (a.succ' m) a.nthr ends lv rv
@@ -586,10 +591,10 @@ theorem Encodes.step (h : Encodes a.top a.pres a.succ a.thr ends lv rv σ)
   have hθ : IsCross I edgeOf pairSwapFin {d : Fin (2 * m) | a.pres d ≠ 0}
       (cross a.full (full_pairSwap a)) :=
     ⟨fun {d} hd hmd hId =>
-        cross_of_ne (Nat.one_ne_zero.ite_ne_right_iff.2 ⟨hd, hmd, (hI (edgeOf d)).2 hId⟩),
+        cross_of_ne (Nat.one_ne_zero.ite_ne_right_iff.2 ⟨hd, hmd, (hI d hd).2 hId⟩),
       fun {d} hn => cross_of_eq (not_not.1 fun hfull : a.full d ≠ 0 =>
         have hf := Nat.one_ne_zero.ite_ne_right_iff.1 hfull
-        hn ⟨hf.1, hf.2.1, (hI (edgeOf d)).1 hf.2.2⟩)⟩
+        hn ⟨hf.1, hf.2.1, (hI d hf.1).1 hf.2.2⟩)⟩
   have hP (d : Fin (2 * m)) :
       ((f * cross a.full (full_pairSwap a) : Perm (Fin (2 * m))) d).val = a.ptr d := by
     rw [Perm.mul_apply, hf]

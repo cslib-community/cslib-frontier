@@ -12,16 +12,18 @@ public import CslibFrontier.Algorithms.Lean.ChongHanLam.Phase
 /-!
 # Chong–Han–Lam threads: the initial lists as a phase
 
-The lists before the first phase store the `k` lightest edges at each vertex
-([ChongHanLam2001], §4, Phase 0). One phase on the lists that store every edge gives
-their entries, groups and thresholds, so a program can build them with the code of a
-phase. The live vertices are not compared: after the phase they are the vertices with an
-edge.
+Phase 0 of [ChongHanLam2001] (§4, p. 305) initializes the lists of a thread. At each vertex
+the initial list keeps incident edges with fewer than `k` strictly lighter incident edges.
+For distinct weights these are the `k` lightest edges, or all of them if there are fewer.
+
+Here a phase with no incoming edges computes the entries, groups and thresholds from full
+lists. This lets a program reuse the phase code for initialization. The live sets may
+differ. An isolated vertex is live in the initial state and loses its list in the phase.
 
 ## Main results
 
 * `Cslib.Algorithms.ChongHanLam.step_initial`: one phase on the lists that store every
-  edge gives the entries, groups and thresholds of the initial lists of length `k`.
+  edge gives the entries, groups and thresholds of the initial lists at cutoff `k`.
 
 ## References
 
@@ -46,7 +48,7 @@ private theorem merged_all : merged ends (initial ends w S K) ∅ = ∅ := by
 
 section
 
-variable (hK : ∀ x e, #(lighterAt ends w S x e) < K)
+variable (hK : ∀ x e, e ∈ S → x ∈ ends e → #(lighterAt ends w S x e) < K)
 include hK
 
 private theorem mem_mergedList_all {u : V} {d : E × V} :
@@ -60,14 +62,8 @@ private theorem mergedThreshold_all (u : V) :
   classical
   exact (Finset.inf_eq_top_iff _ _).2 fun d _ => threshold_initial_eq_top (hK d.2)
 
--- A list of the lists storing every edge has at most as many entries as there are edges.
-private theorem card_mergedList_initial_le (u : V) :
-    #(mergedList ends (initial ends w S K) ∅ u) ≤ #S :=
-  Finset.card_le_card_of_injOn Prod.fst (fun _ hd => ((mem_mergedList_all hK).1 hd).1)
-    fun _ ha _ hb hab => Prod.ext hab
-      (((mem_mergedList_all hK).1 ha).2.2.symm.trans ((mem_mergedList_all hK).1 hb).2.2)
-
-variable (hloop : ∀ e ∈ S, ¬(ends e).IsDiag) (hpar : Set.InjOn ends S)
+variable (hloop : ∀ e ∈ S, ¬(ends e).IsDiag)
+    (hpar : ∀ e ∈ S, ∀ f ∈ S, ends e = ends f → w e = w f)
 include hloop hpar
 
 private theorem mem_cleanedList_all {u : V} {d : E × V} :
@@ -81,9 +77,9 @@ private theorem mem_cleanedList_all {u : V} {d : E × V} :
   simp only [joins_empty_iff] at hcase
   rcases hcase with hj | ⟨e', x', y', hx', -, hends', hj, hj', hlt⟩
   · exact hloop e hd.1 (by rw [hends]; exact Sym2.mk_isDiag_iff.2 hj)
-  · obtain rfl : e' = e := hpar (Finset.mem_coe.2 ((mem_darts_initial_of_lt (hK _ _)).1 hx').1)
-      (Finset.mem_coe.2 hd.1) (by rw [hends', hends, ← hj, ← hj'])
-    exact lt_irrefl _ hlt
+  · have hw := hpar e' (mem_darts_initial.1 hx').1 e hd.1
+      (by rw [hends', hends, ← hj, ← hj'])
+    exact (ne_of_lt hlt) hw
 
 open scoped Classical in
 private theorem card_lighter_all (e : E) (x : V) :
@@ -115,22 +111,23 @@ private theorem newThreshold_all (u : V) :
   refine le_antisymm (Finset.le_inf fun f hf => ?_) (Finset.le_inf fun d hd => ?_)
   · obtain ⟨hS, hmem, hk⟩ := Finset.mem_filter.1 hf
     exact Finset.inf_le (f := fun d : E × V => (w d.1 : WithTop W)) (b := (f, u))
-      (mem_cleanedList_sdiff.2 ⟨(mem_cleanedList_all hK hloop hpar).2 ⟨hS, hmem, rfl⟩,
+      (Finset.mem_sdiff.2 ⟨(mem_cleanedList_all hK hloop hpar).2 ⟨hS, hmem, rfl⟩,
         fun ht => absurd ((mem_truncatedList_all hK hloop hpar).1 ht).2.2.2 (not_lt.2 hk)⟩)
-  · obtain ⟨hc, ht⟩ := mem_cleanedList_sdiff.1 hd
+  · obtain ⟨hc, ht⟩ := Finset.mem_sdiff.1 hd
     obtain ⟨hS, hmem, hu⟩ := (mem_cleanedList_all hK hloop hpar).1 hc
     exact Finset.inf_le (Finset.mem_filter.2 ⟨hS, hu ▸ hmem, not_lt.1 fun hlt =>
       ht ((mem_truncatedList_all hK hloop hpar).2 ⟨hS, hmem, hu, hlt⟩)⟩)
 
 end
 
-/-- **The initial lists as a phase.** Start from the lists that store every edge at both
-its ends, with no thresholds. A phase that receives no forest edges, has a length test of
-at least the number of edges, and cuts the lists to `k` entries gives the entries, the
-groups and the thresholds of the initial lists of length `k`, on a graph without loops and
-parallel edges. -/
-theorem step_initial (hloop : ∀ e ∈ S, ¬(ends e).IsDiag) (hpar : Set.InjOn ends S)
-    (hK : ∀ x e, #(lighterAt ends w S x e) < K) (hm : #S ≤ m) :
+/-- **The initial lists as a phase.** Suppose the graph has no loops and parallel edges
+have equal weights. If the initial cutoff `K` stores every incidence and every resulting
+list fits the length test `m`, one phase with no incoming edges and rank cutoff `k`
+produces the entries, groups and thresholds of Phase 0 at cutoff `k`. -/
+theorem step_initial (hloop : ∀ e ∈ S, ¬(ends e).IsDiag)
+    (hpar : ∀ e ∈ S, ∀ f ∈ S, ends e = ends f → w e = w f)
+    (hK : ∀ x e, e ∈ S → x ∈ ends e → #(lighterAt ends w S x e) < K)
+    (hm : ∀ u, #(mergedList ends (initial ends w S K) ∅ u) ≤ m) :
     (step ends w (initial ends w S K) ∅ m k).darts = (initial ends w S k).darts ∧
       (step ends w (initial ends w S K) ∅ m k).group = ∅ ∧
       (step ends w (initial ends w S K) ∅ m k).threshold =
@@ -144,8 +141,7 @@ theorem step_initial (hloop : ∀ e ∈ S, ¬(ends e).IsDiag) (hpar : Set.InjOn 
   · rintro ⟨⟨hS, hmem⟩, -, ⟨-, -, -, hk⟩, -⟩
     exact ⟨hS, hmem, hk⟩
   · rintro ⟨hS, hmem, hk⟩
-    refine ⟨⟨hS, hmem⟩, ⟨⟨(card_mergedList_initial_le hK x).trans hm,
-        fun d _ hI => absurd hI (Set.notMem_empty _)⟩,
+    refine ⟨⟨hS, hmem⟩, ⟨⟨hm x, fun d _ hI => absurd hI (Set.notMem_empty _)⟩,
       (e, x), (mem_cleanedList_all hK hloop hpar).2 ⟨hS, hmem, rfl⟩, ?_⟩,
       ⟨hS, hmem, rfl, hk⟩, ?_⟩
     · rw [mergedThreshold_all hK]
