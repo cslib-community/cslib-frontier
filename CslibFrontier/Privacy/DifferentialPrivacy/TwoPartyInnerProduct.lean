@@ -48,9 +48,9 @@ This module formalizes two-party differential privacy for the normalized inner p
   For any `r`-round interactive two-party `(ε, 0)`-multiparty differentially private protocol `P`
   under `HammingAdjacent`, under a uniform prior on `(X, Y) ∈ Bool^m × Bool^m` and conditioned on
   any observable transcript `t ∈ Supp(T)`, the parties' inputs `X` and `Y` remain independent
-  (`BroadcastProtocol.conditionalSnd_twoPartyUniformJoint_eq_pi`) and each posterior law satisfies
-  the 1-bit likelihood-ratio bound `HammingRatioBounded ε`
-  (`MultipartyDifferentiallyPrivate.twoPartyPosterior_hammingRatioBounded`), which implies
+  (`BroadcastProtocol.conditionalSnd_uniformInput_eq_pi` from `Multiparty`) and each posterior law
+  satisfies the 1-bit likelihood-ratio bound `HammingRatioBounded ε`
+  (`MultipartyDifferentiallyPrivate.posteriorInput_hammingRatioBounded`), which implies
   full-conditional single-bit biases lie in `[1 / (exp ε + 1), exp ε / (exp ε + 1)]` (and
   `(1 / 4, 3 / 4)` at `ε = 1`). By an inductive `L²` contraction on the characteristic function of
   `⟨X, Y⟩` for independent `HammingRatioBounded ε` sources (`innerProduct_charFun_sq_le`,
@@ -101,13 +101,12 @@ This module formalizes two-party differential privacy for the normalized inner p
   `normalizedInnerProduct` [Vadhan2016, Theorem 9.4(1)].
 * `Cslib.Privacy.HammingRatioBounded`: 1-bit `exp ε` likelihood-ratio bound on
   `PMF (Fin m → Bool)`.
-* `Cslib.Privacy.BroadcastProtocol.twoPartyUniformJoint`,
-  `Cslib.Privacy.BroadcastProtocol.twoPartyPosterior`: uniform joint `(transcript, input)` law and
-  per-party posterior distributions for 2-party protocols.
 
 ## Main results
 
-* `Cslib.Privacy.multipartyDifferentiallyPrivate_twoPartyInnerProductProtocol`,
+* `Cslib.Privacy.randomizedResponseSurveyLaw_innerProduct_error_ge_le`,
+  `Cslib.Privacy.twoPartyInnerProductProtocol_outputLaw`,
+  `Cslib.Privacy.multipartyDifferentiallyPrivate_twoPartyInnerProductProtocol`,
   `Cslib.Privacy.twoPartyInnerProductProtocol_outputLaw_error_gt_le`,
   `Cslib.Privacy.twoPartyInnerProductProtocol_outputLaw_error_gt_le_sqrt`:
   [Vadhan2016, §9.3, Theorem 9.4(1)].
@@ -115,8 +114,7 @@ This module formalizes two-party differential privacy for the normalized inner p
   `Cslib.Privacy.innerProduct_mod_dist_le`, `Cslib.Privacy.innerProduct_eq_le`,
   `Cslib.Privacy.innerProduct_abs_sub_le`: characteristic-function contraction, modulo-`k`
   extraction, and log-free anticoncentration for independent `HammingRatioBounded` sources.
-* `Cslib.Privacy.BroadcastProtocol.conditionalSnd_twoPartyUniformJoint_eq_pi`,
-  `Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyPosterior_hammingRatioBounded`,
+* `Cslib.Privacy.MultipartyDifferentiallyPrivate.posteriorInput_hammingRatioBounded`,
   `Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyUniformJoint_innerProduct_error_le`,
   `Cslib.Privacy.MultipartyDifferentiallyPrivate.exists_twoParty_innerProduct_error_le`,
   `Cslib.Privacy.MultipartyDifferentiallyPrivate.exists_twoParty_innerProduct_error_gt_one`:
@@ -1335,156 +1333,18 @@ theorem innerProduct_abs_sub_le {m : ℕ} (hm : m ≠ 0) {ε : ℝ} {μ ν : PMF
 
 /-! ### Theorem 9.4(2): Two-party `(ε, 0)`-DP lower bound for inner product -/
 
-namespace BroadcastProtocol
-
-variable {Rand Msg Out : Type*} {m r : ℕ}
-
-/-- Joint `(transcript, input)` law for a 2-party protocol under a uniform independent prior on
-`Fin 2 → Fin m → Bool` [Vadhan2016, §9.3, Theorem 9.4(2) proof, p. 76]. -/
-@[expose] noncomputable def twoPartyUniformJoint
-    (P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r) :
-    PMF ((Fin r → Fin 2 → Msg) × (Fin 2 → Fin m → Bool)) :=
-  (Probability.PMF.uniformOfFintype (Fin 2 → Fin m → Bool)).bind fun x =>
-    (P.transcriptLaw x).map (·, x)
-
-/-- Per-party consistency mass `q_k(u) = Pr_{ρ_k}[Consistent t k u ρ_k]` for a 2-party protocol
-on `Fin m → Bool`. -/
-@[expose] noncomputable def twoPartyConsistencyMass
-    (P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r)
-    (t : Fin r → Fin 2 → Msg) (k : Fin 2) (u : Fin m → Bool) : ℝ≥0∞ :=
-  (P.randLaw k).toOuterMeasure {ρ_k | P.Consistent t k u ρ_k}
-
-private theorem twoPartyUniformJoint_map_fst
-    (P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r) :
-    P.twoPartyUniformJoint.map Prod.fst =
-      (Probability.PMF.uniformOfFintype (Fin 2 → Fin m → Bool)).bind P.transcriptLaw := by
-  simp only [twoPartyUniformJoint, PMF.map_bind, PMF.map_comp]
-  exact congrArg _ (funext fun x => PMF.map_id (P.transcriptLaw x))
-
-private theorem sum_twoPartyConsistencyMass_ne_zero
-    (P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r)
-    {t : Fin r → Fin 2 → Msg}
-    (ht : t ∈ (P.twoPartyUniformJoint.map Prod.fst).support) (k : Fin 2) :
-    ∑ u : Fin m → Bool, P.twoPartyConsistencyMass t k u ≠ 0 := by
-  have hm : (P.twoPartyUniformJoint.map Prod.fst) t ≠ 0 := ht
-  rw [P.twoPartyUniformJoint_map_fst, PMF.bind_apply, tsum_fintype] at hm
-  intro hzero
-  have hu0 : ∀ u, P.twoPartyConsistencyMass t k u = 0 := fun u =>
-    Finset.sum_eq_zero_iff.mp hzero u (Finset.mem_univ u)
-  apply hm
-  refine Finset.sum_eq_zero fun x _ => ?_
-  have hprod0 : ∏ j : Fin 2, P.twoPartyConsistencyMass t j (x j) = 0 :=
-    Finset.prod_eq_zero (Finset.mem_univ k) (hu0 (x k))
-  rw [BroadcastProtocol.transcriptLaw_apply_eq_prod]
-  change (Probability.PMF.uniformOfFintype (Fin 2 → Fin m → Bool) x) *
-      (∏ j : Fin 2, P.twoPartyConsistencyMass t j (x j)) = 0
-  rw [hprod0, mul_zero]
-
-/-- Conditional marginal distribution of party `k`'s `m`-bit input given an observable transcript
-`t ∈ Supp(T)` under a uniform prior [Vadhan2016, §9.3, Theorem 9.4(2), Item 1]. -/
-@[expose] noncomputable def twoPartyPosterior
-    (P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r)
-    (t : Fin r → Fin 2 → Msg)
-    (ht : t ∈ (P.twoPartyUniformJoint.map Prod.fst).support) (k : Fin 2) :
-    PMF (Fin m → Bool) :=
-  PMF.ofFintype
-    (fun u => P.twoPartyConsistencyMass t k u /
-      ∑ v : Fin m → Bool, P.twoPartyConsistencyMass t k v)
-    (by
-      have hne0 := P.sum_twoPartyConsistencyMass_ne_zero ht k
-      have hneT : ∑ v : Fin m → Bool, P.twoPartyConsistencyMass t k v ≠ ⊤ :=
-        ENNReal.sum_ne_top.mpr fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _
-      rw [← ENNReal.sum_div, ENNReal.div_self hne0 hneT])
-
-/-- **Item 1 of Vadhan Theorem 9.4(2) (conditional independence of `X` and `Y` given `T = t`):**
-for any `r`-round interactive 2-party protocol `P` on uniform `(X, Y) ∈ Bool^m × Bool^m` and
-any observable transcript `t ∈ Supp(T)`, the conditional law `(X, Y) | T = t` is the independent
-product `PMF.pi (P.twoPartyPosterior t ht)` [Vadhan2016, §9.3, p. 76]. -/
-theorem conditionalSnd_twoPartyUniformJoint_eq_pi
-    (P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r)
-    {t : Fin r → Fin 2 → Msg}
-    (ht : t ∈ (P.twoPartyUniformJoint.map Prod.fst).support) :
-    Probability.PMF.conditionalSnd P.twoPartyUniformJoint t =
-      Probability.PMF.pi (P.twoPartyPosterior t ht) := by
-  have hmarg : (P.twoPartyUniformJoint.map Prod.fst) t =
-      (Fintype.card (Fin 2 → Fin m → Bool) : ℝ≥0∞)⁻¹ *
-        ∏ k : Fin 2, ∑ u : Fin m → Bool, P.twoPartyConsistencyMass t k u := by
-    rw [P.twoPartyUniformJoint_map_fst, PMF.bind_apply, tsum_fintype]
-    simp only [Probability.PMF.uniformOfFintype_apply, ← Finset.mul_sum,
-      BroadcastProtocol.transcriptLaw_apply_eq_prod]
-    congr 1
-    exact (Fintype.prod_sum fun k u => P.twoPartyConsistencyMass t k u).symm
-  ext x
-  rw [Probability.PMF.conditionalSnd_apply _ t ht, Probability.PMF.pi_apply]
-  have hjoint : P.twoPartyUniformJoint (t, x) =
-      (Fintype.card (Fin 2 → Fin m → Bool) : ℝ≥0∞)⁻¹ *
-        ∏ k : Fin 2, P.twoPartyConsistencyMass t k (x k) := by
-    rw [twoPartyUniformJoint, PMF.bind_apply, tsum_eq_single x fun y hy => by
-      simp [PMF.map_apply, Ne.symm hy]]
-    simp only [Probability.PMF.uniformOfFintype_apply, PMF.map_apply]
-    rw [tsum_eq_single t fun u hu => ite_eq_right fun h => hu (congrArg Prod.fst h).symm]
-    simp only [↓reduceIte, BroadcastProtocol.transcriptLaw_apply_eq_prod]
-    rfl
-  rw [hjoint, hmarg]
-  have hc0 : (Fintype.card (Fin 2 → Fin m → Bool) : ℝ≥0∞)⁻¹ ≠ 0 := by simp
-  have hcT : (Fintype.card (Fin 2 → Fin m → Bool) : ℝ≥0∞)⁻¹ ≠ ⊤ := by simp
-  rw [ENNReal.mul_div_mul_left _ _ hc0 hcT]
-  have hprod : ∏ k : Fin 2, P.twoPartyPosterior t ht k (x k) =
-      (∏ k : Fin 2, P.twoPartyConsistencyMass t k (x k)) /
-        ∏ k : Fin 2, ∑ u : Fin m → Bool, P.twoPartyConsistencyMass t k u := by
-    simp only [twoPartyPosterior, PMF.ofFintype_apply, div_eq_mul_inv, Finset.prod_mul_distrib]
-    congr 1
-    exact (ENNReal.prod_inv_distrib fun k _ _ _ _ =>
-      Or.inr (ENNReal.sum_ne_top.mpr fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _)).symm
-  exact hprod.symm
-
-end BroadcastProtocol
-
 /-- **Item 2 of Vadhan Theorem 9.4(2) (posterior Hamming-ratio / Santha–Vazirani property):**
 under pure `(ε, 0)`-multiparty DP for `HammingAdjacent`, for every observable transcript
-`t ∈ Supp(T)` and each party `k : Fin 2`, the posterior `P.twoPartyPosterior t ht k` satisfies
+`t ∈ Supp(T)` and each party `k`, the uniform-prior posterior `P.posteriorInput t ht k` satisfies
 `HammingRatioBounded ε` [Vadhan2016, §9.3, p. 76]. -/
-theorem MultipartyDifferentiallyPrivate.twoPartyPosterior_hammingRatioBounded
-    {Rand Msg Out : Type*} {m r : ℕ}
-    {P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r} {ε : ℝ}
+theorem MultipartyDifferentiallyPrivate.posteriorInput_hammingRatioBounded
+    {ι Rand Msg Out : Type*} [Fintype ι] [DecidableEq ι] {m r : ℕ}
+    {P : BroadcastProtocol ι (Fin m → Bool) Rand Msg Out r} {ε : ℝ}
     (hP : MultipartyDifferentiallyPrivate HammingAdjacent P ε 0)
-    {t : Fin r → Fin 2 → Msg}
-    (ht : t ∈ (P.twoPartyUniformJoint.map Prod.fst).support) (k : Fin 2) :
-    HammingRatioBounded ε (P.twoPartyPosterior t ht k) := by
-  have htdp : DifferentiallyPrivate (PartyAdjacent HammingAdjacent k) P.transcriptLaw ε 0 := by
-    have hmap := (hP k).map PartyComplView.transcript
-    simpa only [← BroadcastProtocol.transcriptLaw_eq_map_viewLaw] using hmap
-  obtain ⟨x₀, hx₀⟩ : ∃ x₀ : Fin 2 → Fin m → Bool, P.transcriptLaw x₀ t ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    have hm : (P.twoPartyUniformJoint.map Prod.fst) t = 0 := by
-      rw [P.twoPartyUniformJoint_map_fst, PMF.bind_apply, tsum_fintype]
-      exact Finset.sum_eq_zero fun x _ => by rw [hall x, mul_zero]
-    exact ht hm
-  rw [BroadcastProtocol.transcriptLaw_apply_eq_prod] at hx₀
-  set C : ℝ≥0∞ := ∏ j ∈ Finset.univ.erase k, P.twoPartyConsistencyMass t j (x₀ j)
-  have hC0 : C ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ =>
-    Finset.prod_ne_zero_iff.mp hx₀ j (Finset.mem_univ j)
-  have hCT : C ≠ ⊤ := ENNReal.prod_ne_top fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _
-  intro u u' huu'
-  have hupd (v : Fin m → Bool) :
-      P.transcriptLaw (Function.update x₀ k v) t = P.twoPartyConsistencyMass t k v * C := by
-    rw [BroadcastProtocol.transcriptLaw_apply_eq_prod,
-      ← Finset.mul_prod_erase _ _ (Finset.mem_univ k), Function.update_self]
-    congr 1
-    exact Finset.prod_congr rfl fun j hj => by
-      rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
-      rfl
-  have hadj :
-      PartyAdjacent HammingAdjacent k (Function.update x₀ k u) (Function.update x₀ k u') :=
-    ⟨by simpa only [Function.update_self] using huu',
-      fun j hj => by simp only [Function.update_of_ne hj]⟩
-  have h1 := DifferentiallyPrivate.iff_apply_le.mp htdp hadj t
-  rw [hupd u, hupd u', ← mul_assoc] at h1
-  have hq := (ENNReal.mul_le_mul_iff_left hC0 hCT).mp h1
-  simp only [BroadcastProtocol.twoPartyPosterior, PMF.ofFintype_apply, div_eq_mul_inv]
-  rw [← mul_assoc]
-  exact mul_le_mul_left hq _
+    {t : Fin r → ι → Msg}
+    (ht : t ∈ (P.uniformInputTranscriptJoint.map Prod.fst).support) (k : ι) :
+    HammingRatioBounded ε (P.posteriorInput t ht k) :=
+  fun _ _ huu' => hP.posteriorInput_apply_le ht k huu'
 
 /-- **Distributional two-party DP lower bound on uniform Boolean inputs** ([Vadhan2016, §9.3,
 Theorem 9.4(2) proof, p. 76]): for every `m ≠ 0`, `r`-round interactive `(ε, 0)`-multiparty DP
@@ -1496,49 +1356,51 @@ theorem MultipartyDifferentiallyPrivate.twoPartyUniformJoint_innerProduct_error_
     {Rand Msg : Type*} {m r : ℕ} (hm : m ≠ 0)
     {P : BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg ℝ r} {ε : ℝ}
     (hP : MultipartyDifferentiallyPrivate HammingAdjacent P ε 0) {α : ℝ} (hα : 0 ≤ α) :
-    (P.twoPartyUniformJoint.toOuterMeasure
+    (P.uniformInputTranscriptJoint.toOuterMeasure
         {p | |P.output p.fst - normalizedInnerProduct (p.snd 0) (p.snd 1)| ≤ α}).toReal ≤
       (2 * α * m + 1) * (2 * Real.sqrt ((Real.exp ε + 1) ^ 3 / (Real.exp ε * m))) := by
   have hm' : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hm)
   set B : ℝ := (2 * α * m + 1) * (2 * Real.sqrt ((Real.exp ε + 1) ^ 3 / (Real.exp ε * m)))
   have hB_nn : 0 ≤ B := by positivity
   rw [← ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _) hB_nn,
-    ← Probability.PMF.bind_conditionalSnd P.twoPartyUniformJoint, PMF.toOuterMeasure_bind_apply]
-  calc ∑' t, (P.twoPartyUniformJoint.map Prod.fst) t *
-          ((Probability.PMF.conditionalSnd P.twoPartyUniformJoint t).map (t, ·)).toOuterMeasure
+    ← Probability.PMF.bind_conditionalSnd P.uniformInputTranscriptJoint,
+    PMF.toOuterMeasure_bind_apply]
+  calc ∑' t, (P.uniformInputTranscriptJoint.map Prod.fst) t *
+          ((Probability.PMF.conditionalSnd P.uniformInputTranscriptJoint t).map
+              (t, ·)).toOuterMeasure
             {p | |P.output p.fst - normalizedInnerProduct (p.snd 0) (p.snd 1)| ≤ α}
-      ≤ ∑' t, (P.twoPartyUniformJoint.map Prod.fst) t * ENNReal.ofReal B := by
+      ≤ ∑' t, (P.uniformInputTranscriptJoint.map Prod.fst) t * ENNReal.ofReal B := by
         refine tsum_le_tsum fun t => ?_
-        by_cases ht : (P.twoPartyUniformJoint.map Prod.fst) t = 0
+        by_cases ht : (P.uniformInputTranscriptJoint.map Prod.fst) t = 0
         · simp [ht]
         · refine mul_le_mul_right ?_ _
           rw [PMF.toOuterMeasure_map_apply,
             ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _) hB_nn]
-          have hsupp : t ∈ (P.twoPartyUniformJoint.map Prod.fst).support :=
+          have hsupp : t ∈ (P.uniformInputTranscriptJoint.map Prod.fst).support :=
             (PMF.mem_support_iff _ _).mpr ht
-          rw [P.conditionalSnd_twoPartyUniformJoint_eq_pi hsupp]
-          have hpi_eq : Probability.PMF.pi (P.twoPartyPosterior t hsupp) =
-              (P.twoPartyPosterior t hsupp 0).bind fun x =>
-                (P.twoPartyPosterior t hsupp 1).map fun y => twoPartyInput x y := by
-            have h2 : Probability.PMF.pi (P.twoPartyPosterior t hsupp) =
-                Probability.PMF.piFintype (P.twoPartyPosterior t hsupp) := by
+          rw [P.conditionalSnd_uniformInput_eq_pi hsupp]
+          have hpi_eq : Probability.PMF.pi (P.posteriorInput t hsupp) =
+              (P.posteriorInput t hsupp 0).bind fun x =>
+                (P.posteriorInput t hsupp 1).map fun y => twoPartyInput x y := by
+            have h2 : Probability.PMF.pi (P.posteriorInput t hsupp) =
+                Probability.PMF.piFintype (P.posteriorInput t hsupp) := by
               ext z
               simp only [Probability.PMF.pi_apply, Probability.PMF.piFintype_apply]
-            exact h2.trans (piFintype_fin2_eq_bind (P.twoPartyPosterior t hsupp))
+            exact h2.trans (piFintype_fin2_eq_bind (P.posteriorInput t hsupp))
           rw [hpi_eq]
           have hmap :
-              ((P.twoPartyPosterior t hsupp 0).bind fun x =>
-                (P.twoPartyPosterior t hsupp 1).map fun y => twoPartyInput x y).toOuterMeasure
+              ((P.posteriorInput t hsupp 0).bind fun x =>
+                (P.posteriorInput t hsupp 1).map fun y => twoPartyInput x y).toOuterMeasure
                 ((t, ·) ⁻¹' {p | |P.output p.fst -
                   normalizedInnerProduct (p.snd 0) (p.snd 1)| ≤ α}) =
-              ((P.twoPartyPosterior t hsupp 0).bind fun x =>
-                (P.twoPartyPosterior t hsupp 1).map fun y =>
+              ((P.posteriorInput t hsupp 0).bind fun x =>
+                (P.posteriorInput t hsupp 1).map fun y =>
                   boolInnerProduct x y).toOuterMeasure
                 {k | |(k : ℝ) - m * P.output t| ≤ α * m} := by
             rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
             refine tsum_congr fun x => congrArg (_ * ·) ?_
             rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-            refine congrArg (P.twoPartyPosterior t hsupp 1).toOuterMeasure (Set.ext fun y => ?_)
+            refine congrArg (P.posteriorInput t hsupp 1).toOuterMeasure (Set.ext fun y => ?_)
             simp only [Set.mem_preimage, Set.mem_ofPred_eq, twoPartyInput_zero, twoPartyInput_one,
               normalizedInnerProduct]
             rw [abs_sub_comm, ← mul_le_mul_iff_right₀ hm',
@@ -1548,13 +1410,14 @@ theorem MultipartyDifferentiallyPrivate.twoPartyUniformJoint_innerProduct_error_
                   mul_div_cancel₀ _ hm'.ne'],
               mul_comm (m : ℝ) α]
           rw [hmap]
-          refine (innerProduct_abs_sub_le hm (hP.twoPartyPosterior_hammingRatioBounded hsupp 0)
-            (hP.twoPartyPosterior_hammingRatioBounded hsupp 1) (m * P.output t)
+          refine (innerProduct_abs_sub_le hm (hP.posteriorInput_hammingRatioBounded hsupp 0)
+            (hP.posteriorInput_hammingRatioBounded hsupp 1) (m * P.output t)
             (mul_nonneg hα hm'.le)).trans_eq ?_
           dsimp only [B]
           ring
     _ = ENNReal.ofReal B := by
-        rw [ENNReal.tsum_mul_right, (P.twoPartyUniformJoint.map Prod.fst).tsum_coe, one_mul]
+        rw [ENNReal.tsum_mul_right, (P.uniformInputTranscriptJoint.map Prod.fst).tsum_coe,
+          one_mul]
 
 /-- **Non-asymptotic two-party DP inner-product lower bound (general `ε`)** ([Vadhan2016, §9.3,
 Theorem 9.4(2), pp. 75–76]): for every `m ≠ 0`, `r`-round interactive `(ε, 0)`-multiparty DP
@@ -1576,7 +1439,8 @@ theorem MultipartyDifferentiallyPrivate.exists_twoParty_innerProduct_error_le
           {v | |v - normalizedInnerProduct (z 0) (z 1)| ≤ α}).toReal) /
         (Fintype.card (Fin 2 → Fin m → Bool) : ℝ) ≤ B := by
     have h1 := hP.twoPartyUniformJoint_innerProduct_error_le hm hα
-    rw [BroadcastProtocol.twoPartyUniformJoint, Probability.PMF.toOuterMeasure_bind_toReal] at h1
+    rw [BroadcastProtocol.uniformInputTranscriptJoint,
+      Probability.PMF.toOuterMeasure_bind_toReal] at h1
     simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
       inv_mul_eq_div] at h1
     refine (le_of_eq ?_).trans h1

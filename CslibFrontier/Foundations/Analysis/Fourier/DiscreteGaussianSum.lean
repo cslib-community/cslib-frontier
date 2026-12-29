@@ -296,9 +296,9 @@ theorem sum_erase_zero_le_two_mul_Icc (c : ℝ) (k : ℕ) [NeZero k] :
     have hlt := r.isLt
     exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
 
-/-- Telescoping bound on the reciprocal differences over `Icc (L + 1) N`:
+/-- Telescoping bound on the reciprocal differences over `Icc (L + 1) N` for `0 < L`:
 `∑_{u ∈ Icc (L + 1) N} (1 / (u - 1) - 1 / u) ≤ 1 / L`. -/
-theorem sum_inv_sub_inv_Icc_le (L N : ℕ) :
+theorem sum_inv_sub_inv_Icc_le {L : ℕ} (_hL : 0 < L) (N : ℕ) :
     ∑ u ∈ Finset.Icc (L + 1) N, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) ≤
       1 / (L : ℝ) := by
   by_cases hLN : L + 1 ≤ N
@@ -376,7 +376,7 @@ theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
               have := (Finset.mem_Icc.mp hu).1
               omega)
         _ ≤ ((k : ℝ) ^ 2 / c) * (Real.sqrt c / k) :=
-            mul_le_mul_of_nonneg_left ((sum_inv_sub_inv_Icc_le L (k / 2)).trans <| by
+            mul_le_mul_of_nonneg_left ((sum_inv_sub_inv_Icc_le (by omega) (k / 2)).trans <| by
               rw [div_le_div_iff₀ (by exact_mod_cast (show 0 < L by omega)) hk']
               linarith [(div_le_iff₀ (Real.sqrt_pos.mpr hc)).mp
                 (Nat.le_ceil ((k : ℝ) / Real.sqrt c))]) (by positivity)

@@ -106,6 +106,10 @@ This module formalizes multiparty differential privacy and the local model follo
   [Vadhan2016, Definition 9.1].
 * `Cslib.Privacy.localRandomizedResponseProb`, `Cslib.Privacy.localRandomizedResponseProtocol`:
   1-round local randomized response protocol [Vadhan2016, Theorem 9.2].
+* `Cslib.Privacy.BroadcastProtocol.uniformInputTranscriptJoint`,
+  `Cslib.Privacy.BroadcastProtocol.inputConsistencyMass`,
+  `Cslib.Privacy.BroadcastProtocol.posteriorInput`: uniform-prior joint `(transcript, input)` law,
+  per-party consistency mass, and per-party posterior distribution for arbitrary finite inputs.
 
 ## Main results
 
@@ -116,6 +120,9 @@ This module formalizes multiparty differential privacy and the local model follo
   centralized Hamming-adjacent DP.
 * `Cslib.Privacy.MultipartyDifferentiallyPrivate.of_oneRound`: 1-round local randomizers imply
   multiparty DP.
+* `Cslib.Privacy.BroadcastProtocol.conditionalSnd_uniformInput_eq_pi`,
+  `Cslib.Privacy.MultipartyDifferentiallyPrivate.posteriorInput_apply_le`: general uniform-prior
+  conditional independence given the transcript and `(ε, 0)`-multiparty DP posterior ratio bound.
 * `Cslib.Privacy.localDifferentiallyPrivate_localRandomizedResponseProtocol`,
   `Cslib.Privacy.localRandomizedResponseProtocol_outputLaw_error_ge_hoeffding`,
   `Cslib.Privacy.localRandomizedResponseProtocol_outputLaw_error_ge_hoeffding_le_one`,
@@ -829,6 +836,96 @@ theorem transcriptLaw_apply_eq_prod [Fintype ι] (P : BroadcastProtocol ι In Ra
         (Set.indicator_of_notMem (show ρ i ∉ {ρ_i | P.Consistent t i (x i) ρ_i} from hi) _)).symm
   rw [tsum_congr hterm, Probability.PMF.tsum_prod_fintype]
 
+/-- Joint `(transcript, input)` law when the input tuple `X : ι → In` is uniform. -/
+@[expose] noncomputable def uniformInputTranscriptJoint [Fintype ι] [DecidableEq ι]
+    [Fintype In] [Nonempty In] (P : BroadcastProtocol ι In Rand Msg Out r) :
+    PMF ((Fin r → ι → Msg) × (ι → In)) :=
+  (Probability.PMF.uniformOfFintype (ι → In)).bind fun x => (P.transcriptLaw x).map (·, x)
+
+/-- Per-party consistency probability `q_i(u) = Pr_{ρ_i}[Consistent t i u ρ_i]`. -/
+@[expose] noncomputable def inputConsistencyMass (P : BroadcastProtocol ι In Rand Msg Out r)
+    (t : Fin r → ι → Msg) (i : ι) (u : In) : ℝ≥0∞ :=
+  (P.randLaw i).toOuterMeasure {ρ_i | P.Consistent t i u ρ_i}
+
+private theorem uniformInputTranscriptJoint_map_fst [Fintype ι] [DecidableEq ι]
+    [Fintype In] [Nonempty In] (P : BroadcastProtocol ι In Rand Msg Out r) :
+    P.uniformInputTranscriptJoint.map Prod.fst =
+      (Probability.PMF.uniformOfFintype (ι → In)).bind P.transcriptLaw := by
+  simp only [uniformInputTranscriptJoint, PMF.map_bind, PMF.map_comp]
+  exact congrArg _ (funext fun x => PMF.map_id (P.transcriptLaw x))
+
+private theorem sum_inputConsistencyMass_ne_zero [Fintype ι] [DecidableEq ι]
+    [Fintype In] [Nonempty In] (P : BroadcastProtocol ι In Rand Msg Out r)
+    {t : Fin r → ι → Msg} (ht : t ∈ (P.uniformInputTranscriptJoint.map Prod.fst).support)
+    (i : ι) :
+    ∑ u : In, P.inputConsistencyMass t i u ≠ 0 := by
+  have hm : (P.uniformInputTranscriptJoint.map Prod.fst) t ≠ 0 := ht
+  rw [P.uniformInputTranscriptJoint_map_fst, PMF.bind_apply, tsum_fintype] at hm
+  intro hzero
+  have hu0 : ∀ u, P.inputConsistencyMass t i u = 0 := fun u =>
+    Finset.sum_eq_zero_iff.mp hzero u (Finset.mem_univ u)
+  apply hm
+  refine Finset.sum_eq_zero fun x _ => ?_
+  have hprod0 : ∏ j : ι, P.inputConsistencyMass t j (x j) = 0 :=
+    Finset.prod_eq_zero (Finset.mem_univ i) (hu0 (x i))
+  rw [BroadcastProtocol.transcriptLaw_apply_eq_prod]
+  change (Probability.PMF.uniformOfFintype (ι → In) x) *
+      (∏ j : ι, P.inputConsistencyMass t j (x j)) = 0
+  rw [hprod0, mul_zero]
+
+/-- Conditional marginal distribution of party `i`'s input `X_i` given an observable transcript
+`t ∈ Supp(T)` under a uniform prior on `ι → In`. -/
+@[expose] noncomputable def posteriorInput [Fintype ι] [DecidableEq ι] [Fintype In] [Nonempty In]
+    (P : BroadcastProtocol ι In Rand Msg Out r) (t : Fin r → ι → Msg)
+    (ht : t ∈ (P.uniformInputTranscriptJoint.map Prod.fst).support) (i : ι) : PMF In :=
+  PMF.ofFintype
+    (fun u => P.inputConsistencyMass t i u / ∑ v : In, P.inputConsistencyMass t i v)
+    (by
+      have hne0 := P.sum_inputConsistencyMass_ne_zero ht i
+      have hneTop : ∑ v : In, P.inputConsistencyMass t i v ≠ ⊤ :=
+        ENNReal.sum_ne_top.mpr fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _
+      rw [← ENNReal.sum_div, ENNReal.div_self hne0 hneTop])
+
+/-- **Conditional independence given the transcript (arbitrary finite inputs):** for any
+`r`-round interactive broadcast protocol `P` on uniform inputs `X : ι → In` and any observable
+transcript `t ∈ Supp(T)`, the conditional distribution `X | T = t` is the independent product
+`PMF.pi (P.posteriorInput t ht)` [Vadhan2016, §§9.2–9.3, pp. 74, 76]. -/
+theorem conditionalSnd_uniformInput_eq_pi [Fintype ι] [DecidableEq ι] [Fintype In] [Nonempty In]
+    (P : BroadcastProtocol ι In Rand Msg Out r) {t : Fin r → ι → Msg}
+    (ht : t ∈ (P.uniformInputTranscriptJoint.map Prod.fst).support) :
+    Probability.PMF.conditionalSnd P.uniformInputTranscriptJoint t =
+      Probability.PMF.pi (P.posteriorInput t ht) := by
+  have hmarg : (P.uniformInputTranscriptJoint.map Prod.fst) t =
+      (Fintype.card (ι → In) : ℝ≥0∞)⁻¹ *
+        ∏ i : ι, ∑ u : In, P.inputConsistencyMass t i u := by
+    rw [P.uniformInputTranscriptJoint_map_fst, PMF.bind_apply, tsum_fintype]
+    simp only [Probability.PMF.uniformOfFintype_apply, ← Finset.mul_sum,
+      BroadcastProtocol.transcriptLaw_apply_eq_prod]
+    congr 1
+    exact (Fintype.prod_sum fun i u => P.inputConsistencyMass t i u).symm
+  ext x
+  rw [Probability.PMF.conditionalSnd_apply _ t ht, Probability.PMF.pi_apply]
+  have hjoint : P.uniformInputTranscriptJoint (t, x) =
+      (Fintype.card (ι → In) : ℝ≥0∞)⁻¹ * ∏ i : ι, P.inputConsistencyMass t i (x i) := by
+    rw [uniformInputTranscriptJoint, PMF.bind_apply, tsum_eq_single x fun y hy => by
+      simp [PMF.map_apply, Ne.symm hy]]
+    simp only [Probability.PMF.uniformOfFintype_apply, PMF.map_apply]
+    rw [tsum_eq_single t fun u hu => ite_eq_right fun h => hu (congrArg Prod.fst h).symm]
+    simp only [↓reduceIte, BroadcastProtocol.transcriptLaw_apply_eq_prod]
+    rfl
+  rw [hjoint, hmarg]
+  have hc0 : (Fintype.card (ι → In) : ℝ≥0∞)⁻¹ ≠ 0 := by simp
+  have hcT : (Fintype.card (ι → In) : ℝ≥0∞)⁻¹ ≠ ⊤ := by simp
+  rw [ENNReal.mul_div_mul_left _ _ hc0 hcT]
+  have hprod : ∏ i : ι, P.posteriorInput t ht i (x i) =
+      (∏ i : ι, P.inputConsistencyMass t i (x i)) /
+        ∏ i : ι, ∑ u : In, P.inputConsistencyMass t i u := by
+    simp only [posteriorInput, PMF.ofFintype_apply, div_eq_mul_inv, Finset.prod_mul_distrib]
+    congr 1
+    exact (ENNReal.prod_inv_distrib fun _ _ _ _ _ =>
+      Or.inr (ENNReal.sum_ne_top.mpr fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _)).symm
+  exact hprod.symm
+
 /-- Joint `(transcript, input)` law when the Boolean input tuple `X : ι → Bool` is uniform. -/
 @[expose] noncomputable def uniformTranscriptJoint [Fintype ι] [DecidableEq ι]
     (P : BroadcastProtocol ι Bool Rand Msg Out r) : PMF ((Fin r → ι → Msg) × (ι → Bool)) :=
@@ -839,30 +936,12 @@ theorem transcriptLaw_apply_eq_prod [Fintype ι] (P : BroadcastProtocol ι In Ra
     (t : Fin r → ι → Msg) (i : ι) (b : Bool) : ℝ≥0∞ :=
   (P.randLaw i).toOuterMeasure {ρ_i | P.Consistent t i b ρ_i}
 
-private theorem uniformTranscriptJoint_map_fst [Fintype ι] [DecidableEq ι]
-    (P : BroadcastProtocol ι Bool Rand Msg Out r) :
-    P.uniformTranscriptJoint.map Prod.fst =
-      (Probability.PMF.uniformOfFintype (ι → Bool)).bind P.transcriptLaw := by
-  simp only [uniformTranscriptJoint, PMF.map_bind, PMF.map_comp]
-  exact congrArg _ (funext fun x => PMF.map_id (P.transcriptLaw x))
-
 private theorem partyConsistencyMass_add_ne_zero [Fintype ι] [DecidableEq ι]
     (P : BroadcastProtocol ι Bool Rand Msg Out r) {t : Fin r → ι → Msg}
     (ht : t ∈ (P.uniformTranscriptJoint.map Prod.fst).support) (i : ι) :
     P.partyConsistencyMass t i true + P.partyConsistencyMass t i false ≠ 0 := by
-  have hm : (P.uniformTranscriptJoint.map Prod.fst) t ≠ 0 := ht
-  rw [P.uniformTranscriptJoint_map_fst, PMF.bind_apply, tsum_fintype] at hm
-  intro hzero
-  have ht0 : P.partyConsistencyMass t i true = 0 := (add_eq_zero.mp hzero).1
-  have hf0 : P.partyConsistencyMass t i false = 0 := (add_eq_zero.mp hzero).2
-  apply hm
-  refine Finset.sum_eq_zero fun x _ => ?_
-  have hprod0 : ∏ j : ι, P.partyConsistencyMass t j (x j) = 0 :=
-    Finset.prod_eq_zero (Finset.mem_univ i) (by cases x i <;> assumption)
-  rw [BroadcastProtocol.transcriptLaw_apply_eq_prod]
-  change (Probability.PMF.uniformOfFintype (ι → Bool) x) *
-      (∏ j : ι, P.partyConsistencyMass t j (x j)) = 0
-  rw [hprod0, mul_zero]
+  simpa only [Fintype.sum_bool, inputConsistencyMass, partyConsistencyMass] using
+    P.sum_inputConsistencyMass_ne_zero ht i
 
 /-- Conditional marginal distribution of party `i`'s input bit `X_i` given an observable transcript
 `t ∈ Supp(T)` under a uniform prior on `ι → Bool` [Vadhan2016, Theorem 9.3, Item 1]. -/
@@ -879,6 +958,14 @@ private theorem partyConsistencyMass_add_ne_zero [Fintype ι] [DecidableEq ι]
           Probability.PMF.toOuterMeasure_ne_top _ _⟩
       rw [Fintype.sum_bool, ← ENNReal.add_div, ENNReal.div_self hne0 hneTop])
 
+private theorem posteriorBit_eq_posteriorInput [Fintype ι] [DecidableEq ι]
+    (P : BroadcastProtocol ι Bool Rand Msg Out r) {t : Fin r → ι → Msg}
+    (ht : t ∈ (P.uniformTranscriptJoint.map Prod.fst).support) (i : ι) :
+    P.posteriorBit t ht i = P.posteriorInput t ht i := by
+  ext b
+  simp only [posteriorBit, posteriorInput, PMF.ofFintype_apply, Fintype.sum_bool]
+  rfl
+
 /-- **Item 1 of Vadhan Theorem 9.3 (conditional independence given the transcript):** for any
 `r`-round interactive broadcast protocol `P` on uniform Boolean inputs `X : ι → Bool` and any
 observable transcript `t ∈ Supp(T)`, the conditional distribution `X | T = t` is the independent
@@ -887,41 +974,56 @@ theorem conditionalSnd_uniform_eq_pi [Fintype ι] [DecidableEq ι]
     (P : BroadcastProtocol ι Bool Rand Msg Out r) {t : Fin r → ι → Msg}
     (ht : t ∈ (P.uniformTranscriptJoint.map Prod.fst).support) :
     Probability.PMF.conditionalSnd P.uniformTranscriptJoint t =
-      Probability.PMF.pi (P.posteriorBit t ht) := by
-  have hmarg : (P.uniformTranscriptJoint.map Prod.fst) t =
-      (Fintype.card (ι → Bool) : ℝ≥0∞)⁻¹ *
-        ∏ i : ι, (P.partyConsistencyMass t i true + P.partyConsistencyMass t i false) := by
-    rw [P.uniformTranscriptJoint_map_fst, PMF.bind_apply, tsum_fintype]
-    simp only [Probability.PMF.uniformOfFintype_apply, ← Finset.mul_sum,
-      BroadcastProtocol.transcriptLaw_apply_eq_prod]
-    congr 1
-    exact (Fintype.prod_sum (fun i b => P.partyConsistencyMass t i b)).symm.trans
-      (Finset.prod_congr rfl fun i _ => Fintype.sum_bool _)
-  ext x
-  rw [Probability.PMF.conditionalSnd_apply _ t ht, Probability.PMF.pi_apply]
-  have hjoint : P.uniformTranscriptJoint (t, x) =
-      (Fintype.card (ι → Bool) : ℝ≥0∞)⁻¹ * ∏ i : ι, P.partyConsistencyMass t i (x i) := by
-    rw [uniformTranscriptJoint, PMF.bind_apply, tsum_eq_single x fun y hy => by
-      simp [PMF.map_apply, Ne.symm hy]]
-    simp only [Probability.PMF.uniformOfFintype_apply, PMF.map_apply]
-    rw [tsum_eq_single t fun u hu => ite_eq_right fun h => hu (congrArg Prod.fst h).symm]
-    simp only [↓reduceIte, BroadcastProtocol.transcriptLaw_apply_eq_prod]
-    rfl
-  rw [hjoint, hmarg]
-  have hc0 : (Fintype.card (ι → Bool) : ℝ≥0∞)⁻¹ ≠ 0 := by simp
-  have hcT : (Fintype.card (ι → Bool) : ℝ≥0∞)⁻¹ ≠ ⊤ := by simp
-  rw [ENNReal.mul_div_mul_left _ _ hc0 hcT]
-  have hprod : ∏ i : ι, P.posteriorBit t ht i (x i) =
-      (∏ i : ι, P.partyConsistencyMass t i (x i)) /
-        ∏ i : ι, (P.partyConsistencyMass t i true + P.partyConsistencyMass t i false) := by
-    simp only [posteriorBit, PMF.ofFintype_apply, div_eq_mul_inv, Finset.prod_mul_distrib]
-    congr 1
-    exact (ENNReal.prod_inv_distrib fun i _ j _ _ =>
-      Or.inr (ENNReal.add_ne_top.mpr ⟨Probability.PMF.toOuterMeasure_ne_top _ _,
-        Probability.PMF.toOuterMeasure_ne_top _ _⟩)).symm
-  exact hprod.symm
+      Probability.PMF.pi (P.posteriorBit t ht) :=
+  (P.conditionalSnd_uniformInput_eq_pi ht).trans <|
+    congrArg Probability.PMF.pi (funext fun i => (P.posteriorBit_eq_posteriorInput ht i).symm)
 
 end BroadcastProtocol
+
+/-- **Posterior likelihood-ratio bound under pure `(ε, 0)`-multiparty DP:** for any `r`-round
+interactive `(ε, 0)`-multiparty differentially private protocol `P` under per-party adjacency
+`PartyAdj`, any observable transcript `t ∈ Supp(T)`, any party `k`, and any `PartyAdj`-adjacent
+inputs `u, u'`, the posterior satisfies
+`Pr[X_k = u | T = t] ≤ exp ε · Pr[X_k = u' | T = t]` [Vadhan2016, §§9.2–9.3, pp. 74–76]. -/
+theorem MultipartyDifferentiallyPrivate.posteriorInput_apply_le {ι In Rand Msg Out : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype In] [Nonempty In] {r : ℕ}
+    {PartyAdj : In → In → Prop} {P : BroadcastProtocol ι In Rand Msg Out r} {ε : ℝ}
+    (hP : MultipartyDifferentiallyPrivate PartyAdj P ε 0) {t : Fin r → ι → Msg}
+    (ht : t ∈ (P.uniformInputTranscriptJoint.map Prod.fst).support) (k : ι)
+    {u u' : In} (huu' : PartyAdj u u') :
+    P.posteriorInput t ht k u ≤ ENNReal.ofReal (Real.exp ε) * P.posteriorInput t ht k u' := by
+  have htdp : DifferentiallyPrivate (PartyAdjacent PartyAdj k) P.transcriptLaw ε 0 := by
+    have hmap := (hP k).map PartyComplView.transcript
+    simpa only [← BroadcastProtocol.transcriptLaw_eq_map_viewLaw] using hmap
+  obtain ⟨x₀, hx₀⟩ : ∃ x₀ : ι → In, P.transcriptLaw x₀ t ≠ 0 := by
+    by_contra hall
+    push Not at hall
+    have hm : (P.uniformInputTranscriptJoint.map Prod.fst) t = 0 := by
+      rw [P.uniformInputTranscriptJoint_map_fst, PMF.bind_apply, tsum_fintype]
+      exact Finset.sum_eq_zero fun x _ => by rw [hall x, mul_zero]
+    exact ht hm
+  rw [BroadcastProtocol.transcriptLaw_apply_eq_prod] at hx₀
+  set C : ℝ≥0∞ := ∏ j ∈ Finset.univ.erase k, P.inputConsistencyMass t j (x₀ j)
+  have hC0 : C ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ =>
+    Finset.prod_ne_zero_iff.mp hx₀ j (Finset.mem_univ j)
+  have hCT : C ≠ ⊤ := ENNReal.prod_ne_top fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _
+  have hupd (v : In) :
+      P.transcriptLaw (Function.update x₀ k v) t = P.inputConsistencyMass t k v * C := by
+    rw [BroadcastProtocol.transcriptLaw_apply_eq_prod,
+      ← Finset.mul_prod_erase _ _ (Finset.mem_univ k), Function.update_self]
+    congr 1
+    exact Finset.prod_congr rfl fun j hj => by
+      rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
+      rfl
+  have hadj : PartyAdjacent PartyAdj k (Function.update x₀ k u) (Function.update x₀ k u') :=
+    ⟨by simpa only [Function.update_self] using huu',
+      fun j hj => by simp only [Function.update_of_ne hj]⟩
+  have h1 := DifferentiallyPrivate.iff_apply_le.mp htdp hadj t
+  rw [hupd u, hupd u', ← mul_assoc] at h1
+  have hq := (ENNReal.mul_le_mul_iff_left hC0 hCT).mp h1
+  simp only [BroadcastProtocol.posteriorInput, PMF.ofFintype_apply, div_eq_mul_inv]
+  rw [← mul_assoc]
+  exact mul_le_mul_left hq _
 
 /-- **Item 2 of Vadhan Theorem 9.3 (bounded posterior bias):** under pure `(ε, 0)`-local DP,
 for every observable transcript `t ∈ Supp(T)` and every party `i`, the posterior probability
@@ -933,58 +1035,17 @@ theorem LocalDifferentiallyPrivate.posteriorBit_mem_Icc {ι Rand Msg Out : Type*
     (ht : t ∈ (P.uniformTranscriptJoint.map Prod.fst).support) (i : ι) :
     1 / (Real.exp ε + 1) ≤ (P.posteriorBit t ht i true).toReal ∧
       (P.posteriorBit t ht i true).toReal ≤ Real.exp ε / (Real.exp ε + 1) := by
-  have : Nonempty ι := ⟨i⟩
-  have htdp := hP.transcriptLaw_differentiallyPrivate
-  obtain ⟨x₀, hx₀⟩ : ∃ x₀ : ι → Bool, P.transcriptLaw x₀ t ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    have hm : (P.uniformTranscriptJoint.map Prod.fst) t = 0 := by
-      rw [P.uniformTranscriptJoint_map_fst, PMF.bind_apply, tsum_fintype]
-      exact Finset.sum_eq_zero fun x _ => by rw [hall x, mul_zero]
-    exact ht hm
-  rw [BroadcastProtocol.transcriptLaw_apply_eq_prod] at hx₀
-  set C : ℝ≥0∞ := ∏ j ∈ Finset.univ.erase i, P.partyConsistencyMass t j (x₀ j)
-  have hC0 : C ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j hj =>
-    (Finset.prod_ne_zero_iff.mp hx₀ j (Finset.mem_univ j))
-  have hCT : C ≠ ⊤ := ENNReal.prod_ne_top fun j _ =>
-    Probability.PMF.toOuterMeasure_ne_top _ _
-  have hupd (b : Bool) :
-      P.transcriptLaw (Function.update x₀ i b) t = P.partyConsistencyMass t i b * C := by
-    rw [BroadcastProtocol.transcriptLaw_apply_eq_prod,
-      ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Function.update_self]
-    congr 1
-    exact Finset.prod_congr rfl fun j hj => by
-      rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
-      rfl
-  have hadj : HammingAdjacent (Function.update x₀ i true) (Function.update x₀ i false) := by
-    have h1 := hammingAdjacent_update (Function.update x₀ i false) i true
-    simpa only [Function.update_idem] using h1.symm
-  have h1 := DifferentiallyPrivate.iff_apply_le.mp htdp hadj t
-  have h2 := DifferentiallyPrivate.iff_apply_le.mp htdp hadj.symm t
-  rw [hupd true, hupd false] at h1 h2
-  rw [← mul_assoc] at h1 h2
-  have hq1 : P.partyConsistencyMass t i true ≤
-      ENNReal.ofReal (Real.exp ε) * P.partyConsistencyMass t i false :=
-    (ENNReal.mul_le_mul_iff_left hC0 hCT).mp h1
-  have hq2 : P.partyConsistencyMass t i false ≤
-      ENNReal.ofReal (Real.exp ε) * P.partyConsistencyMass t i true :=
-    (ENNReal.mul_le_mul_iff_left hC0 hCT).mp h2
-  set a := (P.partyConsistencyMass t i true).toReal
-  set b := (P.partyConsistencyMass t i false).toReal
-  have haT : P.partyConsistencyMass t i true ≠ ⊤ := Probability.PMF.toOuterMeasure_ne_top _ _
-  have hbT : P.partyConsistencyMass t i false ≠ ⊤ := Probability.PMF.toOuterMeasure_ne_top _ _
-  have hq1R : a ≤ Real.exp ε * b := by ennreal_to_real using hq1
-  have hq2R : b ≤ Real.exp ε * a := by ennreal_to_real using hq2
-  have hsum_pos : 0 < a + b := by
-    have h0 := P.partyConsistencyMass_add_ne_zero ht i
-    have hT : P.partyConsistencyMass t i true + P.partyConsistencyMass t i false ≠ ⊤ :=
-      ENNReal.add_ne_top.mpr ⟨haT, hbT⟩
-    simpa only [ENNReal.toReal_add haT hbT] using ENNReal.toReal_pos h0 hT
-  have hval : (P.posteriorBit t ht i true).toReal = a / (a + b) := by
-    simp only [BroadcastProtocol.posteriorBit, PMF.ofFintype_apply, ENNReal.toReal_div,
-      ENNReal.toReal_add haT hbT]
-    rfl
-  rw [hval, div_le_div_iff₀ (by positivity) hsum_pos, div_le_div_iff₀ hsum_pos (by positivity)]
+  have h1 := hP.posteriorInput_apply_le ht i (u := true) (u' := false) trivial
+  have h2 := hP.posteriorInput_apply_le ht i (u := false) (u' := true) trivial
+  rw [← P.posteriorBit_eq_posteriorInput ht i] at h1 h2
+  set p := (P.posteriorBit t ht i true).toReal
+  set q := (P.posteriorBit t ht i false).toReal
+  have hpq : p + q = 1 := by
+    have hsum : ∑ b : Bool, (P.posteriorBit t ht i b).toReal = 1 := Probability.PMF.sum_toReal _
+    simpa only [Fintype.sum_bool] using hsum
+  have hp1 : p ≤ Real.exp ε * q := by ennreal_to_real using h1
+  have hq1 : q ≤ Real.exp ε * p := by ennreal_to_real using h2
+  rw [div_le_iff₀ (by positivity), le_div_iff₀ (by positivity)]
   constructor <;> nlinarith [Real.exp_pos ε]
 
 /-- Specialization of `posteriorBit_mem_Icc` to `ε = 1`: `Pr[X_i = true | T = t] ∈ (1 / 4, 3 / 4)`

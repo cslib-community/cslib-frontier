@@ -36,22 +36,12 @@ register_result "vadhan2016-two-party-inner-product" where
     Cslib.Privacy.innerProduct_mod_dist_le,
     Cslib.Privacy.innerProduct_eq_le,
     Cslib.Privacy.innerProduct_abs_sub_le,
-    Cslib.Privacy.BroadcastProtocol.conditionalSnd_twoPartyUniformJoint_eq_pi,
-    Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyPosterior_hammingRatioBounded,
+    Cslib.Privacy.BroadcastProtocol.conditionalSnd_uniformInput_eq_pi,
+    Cslib.Privacy.MultipartyDifferentiallyPrivate.posteriorInput_hammingRatioBounded,
     Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyUniformJoint_innerProduct_error_le
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author agent 6-point primary-source check (0 human \
-    reviews) by tholop-source-two-party-inner-product on 2026-12-29 at commit \
-    585dd696e6474e19e1cc1b9d219153a9661f14df against Vadhan2016 (August 9, 2016 tutorial \
-    manuscript, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, \
-    §9.3, Theorem 9.4, printed pp. 75–76 / PDF pp. 76–77): verified source locators, \
-    opened definitions (boolInnerProduct, normalizedInnerProduct, twoPartyInput, \
-    twoPartyInnerProductProtocol, HammingRatioBounded, twoPartyUniformJoint, \
-    twoPartyConsistencyMass, twoPartyPosterior), all 6 primary theorems and 8 corollaries, \
-    deviation disclosures, formulas, and 4 non-vacuous concrete witnesses; \
-    McGregor–Mironov–Pitassi–Reingold–Talwar–Vadhan (2010) and Vazirani (1987) were not \
-    inspected directly and are omitted from sources; agent review is not human review."
+  review := .recorded
+  reviewNote := ""
   scope := "Synchronous finite-round interactive two-party broadcast protocols \
     (BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r) estimating the normalized \
     inner product IP(x, y) = ⟨x, y⟩ / m on {0, 1}^m × {0, 1}^m (where each party holds \
@@ -69,8 +59,8 @@ register_result "vadhan2016-two-party-inner-product" where
     16 log (8 / β) / ε ^ 2 ≤ m (twoPartyInnerProductProtocol_outputLaw_error_gt_le_sqrt). \
     Part 2 (lower bound) proves for arbitrary r-round interactive (ε, 0)-multiparty DP \
     protocols on uniform inputs (X, Y): conditional independence (X, Y) | T = t \
-    (conditionalSnd_twoPartyUniformJoint_eq_pi), posterior 1-bit likelihood-ratio \
-    boundedness HammingRatioBounded ε (twoPartyPosterior_hammingRatioBounded), inductive \
+    (conditionalSnd_uniformInput_eq_pi), posterior 1-bit likelihood-ratio \
+    boundedness HammingRatioBounded ε (posteriorInput_hammingRatioBounded), inductive \
     L² characteristic-function contraction \
     𝔼_Y |𝔼_X[exp(i θ ⟨X, Y⟩)]|² ≤ (1 - (exp ε / (exp ε + 1)³)(1 - cos θ))^m \
     (innerProduct_charFun_sq_le) and exponential decay (norm_innerProduct_charFun_le), \
