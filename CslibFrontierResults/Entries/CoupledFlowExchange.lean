@@ -8,7 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Exchange
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Bridge
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Family
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
 
 /-! # Collected results: hybrid clause exchange versus semantic rounding -/
 
