@@ -54,13 +54,13 @@ register_result "dict-wordram-subconstant-redundancy-large-r" where
     Dispatch.not_readsWidth_subroutineCode,
     Dispatch.subroutineCode_size_pos
   ]
-  review := .recorded
-  reviewNote := "Recorded by the author (assisted by Gemini); not human-reviewed, and kept at \
-    .recorded until a posted independent non-author 6-point primary-source check link is \
-    recorded. Locators follow arXiv:2310.20536v1 (submitted 31 October 2023, 46 PDF pages, where \
-    printed page p is PDF page p + 1). The SODA 2024 proceedings metadata (pagination \
-    pp. 171–207, publisher SIAM, year 2024, and DOI 10.1137/1.9781611977912.9) are taken from \
-    references.bib and were not verified against the proceedings locally."
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review \
+    (and not an outside-fleet check): Gemini, 2026-12-29, against arXiv:2310.20536v1 (31 Oct \
+    2023, 46 PDF pages, printed page p = PDF page p + 1; SODA 2024 proceedings PDF not inspected; \
+    metadata from references.bib), at commit 06c311169d19f7e536616022898182613f02139e, recorded \
+    on #24244 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24244#issuecomment-8180142876)."
   scope := "Flat Word-RAM (Basis.exact and Basis.standard) dynamic dictionary for up to n \
     key-value pairs in Fin U × [0, V) covering only the Section 5 large-redundancy, \
     expected-amortized, polynomial-U, O(R) + O(w)-redundancy regime of Theorem 1.1 (issue #5349 \
