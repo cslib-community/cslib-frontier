@@ -446,19 +446,13 @@ directory record on the terminal level of that summand (`decodedLevel`). -/
 
 /-! ### Translation by the zero lane -/
 
-/-- Two zero strings append to the zero string. -/
-private theorem append_zero_zero {α : Type*} [Zero α] {a b : ℕ} :
-    Fin.append (0 : Fin a → α) (0 : Fin b → α) = 0 := by
-  funext i
-  refine Fin.addCases (fun i => ?_) (fun i => ?_) i <;> simp
-
 /-- The history lane embedding sends the zero lane to zero. -/
 private theorem historyLaneEmbed_zero (port suffix : ℕ) :
     (js : List ℕ) → historyLaneEmbed port suffix js 0 = 0
   | [] => rfl
   | j :: js => by
     simp only [historyLaneEmbed, shrinkLaneEmbed, historyLaneEmbed_zero port suffix js,
-      append_zero_zero]
+      (show Fin.append (0 : BitString _) 0 = 0 from Fin.append_const false)]
     rfl
 
 /-- The iteration lane embedding sends the zero lane to zero. -/
@@ -467,8 +461,8 @@ private theorem iterationLaneEmbed_zero {K D : Type} [Fintype D] (T : BlockTable
   | 0 => rfl
   | t + 1 => by
     simp only [iterationLaneEmbed, BlockVertexHistory.blockLaneEmbed,
-      RefreshNumbering.refreshLaneEmbed, iterationLaneEmbed_zero T r t, append_zero_zero,
-      historyLaneEmbed_zero]
+      RefreshNumbering.refreshLaneEmbed, iterationLaneEmbed_zero T r t, historyLaneEmbed_zero,
+      (show Fin.append (0 : BitString _) 0 = 0 from Fin.append_const false)]
     rfl
 
 /-- Translation by the zero lane fixes every descriptor row. -/
@@ -497,7 +491,8 @@ private theorem tapeShift_zero {K D : Type} [Fintype D] (T : BlockTables K D) {r
   | t + 1, _, τ => by
     rw [tapeShift, tapeShift_zero T t, iterationLaneEmbed_zero]
     refine Prod.ext (Prod.ext (funext fun i => ?_) (funext fun y => ?_)) rfl
-    · simp [selectionShift, RefreshNumbering.refreshLaneEmbed, append_zero_zero, rowsPerm_zero]
+    · simp [selectionShift, RefreshNumbering.refreshLaneEmbed, rowsPerm_zero,
+        (show Fin.append (0 : BitString _) 0 = 0 from Fin.append_const false)]
     · simp [selectionShift, shiftNum_zero]
 
 open NativeOwnerSchedule PreparedContraction in
