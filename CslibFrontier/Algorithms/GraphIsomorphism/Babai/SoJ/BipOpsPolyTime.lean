@@ -1200,54 +1200,14 @@ theorem isColoredPartition_twinPartData {fr : BipSoJFrame}
     (hbd : bigDegsD fr = []) :
     IsColoredPartition (setOf fr.deg fr.points) fr.threshold
       (SoJPartData.toColoredPartitionAt fr.deg (twinPartData fr)) := by
-  have hcol := twinPartData_col hpnd hplt hcnd
-  have hblk_eq := twinPartData_blk hpnd hplt hcnd
-  have hblk {v w : Fin fr.deg}
-      (hw : w ∈ (SoJPartData.toColoredPartitionAt fr.deg (twinPartData fr)).blk v) :
-      tw (setOf fr.deg fr.points) (famOf fr.deg fr.cells) fr.toRel w =
-          tw (setOf fr.deg fr.points) (famOf fr.deg fr.cells) fr.toRel v ∧
-        deg (famOf fr.deg fr.cells) fr.toRel w = deg (famOf fr.deg fr.cells) fr.toRel v := by
-    rw [hblk_eq] at hw
-    split_ifs at hw with h1
-    · exact ⟨(mem_tfDeg.mp hw).2.1.trans h1.symm, (mem_tfDeg.mp hw).2.2⟩
-    · exact ⟨by rw [tw_eq, tw_eq, bipTwinClass_eq_of_mem hw],
-        by rw [deg_eq, deg_eq]; exact congrArg card (filter_congr fun s hs =>
-          by rw [(mem_bipTwinClass.mp hw).2 s hs])⟩
-  refine ⟨fun v hv => by
-      rw [hblk_eq]
-      split_ifs with h1 <;>
-        [exact mem_tfDeg.mpr ⟨hv, h1, rfl⟩; exact mem_bipTwinClass.mpr ⟨hv, fun _ _ => rfl⟩],
-    fun v _ => by
-      rw [hblk_eq]
-      split_ifs <;> intro w hw <;> [exact (mem_tfDeg.mp hw).1; exact (mem_bipTwinClass.mp hw).1],
-    fun v _ w hw => by
-      obtain ⟨e1, e2⟩ := hblk hw
-      rw [hblk_eq] at hw
-      rw [hblk_eq, hblk_eq, e1, e2]
-      split_ifs at hw ⊢ <;> [rfl; exact bipTwinClass_eq_of_mem hw],
-    fun v _ w hw => by
-      obtain ⟨e1, e2⟩ := hblk hw
-      rw [hcol, hcol, e1, e2],
-    fun v _ w _ hvw => by
-      rw [hcol, hcol] at hvw
-      obtain ⟨e1, e2⟩ := Nat.pair_eq_pair.mp hvw
-      rw [hblk_eq, hblk_eq, ← e1, ← e2]
-      split_ifs <;> [rfl; exact by rw [← tw_eq, ← tw_eq, e1]],
-    fun v hv h1 w hw hwv => by
-      rw [hcol, hcol] at hwv
-      obtain ⟨e1, e2⟩ := Nat.pair_eq_pair.mp hwv
-      rw [hblk_eq] at h1
-      split_ifs at h1 with htv
-      · exact card_le_one.mp h1.le w (mem_tfDeg.mpr ⟨hw, e1.trans htv, e2⟩) v
-          (mem_tfDeg.mpr ⟨hv, htv, rfl⟩)
-      · exact absurd (by simpa [tw_eq] using h1) htv,
-    fun v hv => by
-      rw [hblk_eq]
-      split_ifs with h1
-      · refine Nat.le_of_not_lt fun hlt => List.not_mem_nil (hbd ▸
-          (mem_bigDegsD_iff hpnd hplt hcnd (deg (famOf fr.deg fr.cells) fr.toRel v)).mpr
-            (mem_bigDegs.mpr ⟨⟨v, hv, rfl⟩, hlt⟩))
-      · exact htw v hv⟩
+  have heq : SoJPartData.toColoredPartitionAt fr.deg (twinPartData fr) =
+      twinPart (setOf fr.deg fr.points) (famOf fr.deg fr.cells) fr.toRel :=
+    ColoredPartition.ext
+      (funext fun x => (twinPartData_col hpnd hplt hcnd x).trans (twinPart_col ..).symm)
+      (funext fun x => (twinPartData_blk hpnd hplt hcnd x).trans (twinPart_blk ..).symm)
+  rw [heq]
+  exact isColoredPartition_twinPart htw <| eq_empty_iff_forall_notMem.mpr fun d hd =>
+    List.not_mem_nil (hbd ▸ (mem_bigDegsD_iff hpnd hplt hcnd d).mpr hd)
 
 /-- Exact semantic agreement of `johnsonData` with trimmed `CellJohnson` (`fOf`). -/
 theorem toCellJohnsonAt_johnsonData {fr : BipSoJFrame}

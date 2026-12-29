@@ -191,7 +191,7 @@ private theorem pickSideThird_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrap
     (hpts_sub : setOf fr.deg pts ⊆ setOf fr.deg fr.points) (hpts_card : t < pts.length)
     (htf : ∀ x ∈ setOf fr.deg pts,
       bipTwinClass (setOf fr.deg pts) (famOf fr.deg fr.cells) fr.toRel x = {x})
-    (hv6 : 6 ≤ fr.cells.length)
+    (hv1 : 1 ≤ fr.cells.length)
     (hsmall : ∀ j < fr.cells.length,
       ((List.range fr.cells.length).filter fun k =>
         decide (col.getD k 0 = col.getD j 0)).length ≤ 2 * fr.cells.length / 3) :
@@ -454,7 +454,7 @@ private theorem contBStep_const_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWr
     (hpts_sub : setOf fr.deg pts ⊆ setOf fr.deg fr.points) (hpts_card : t < pts.length)
     (htf : ∀ x ∈ setOf fr.deg pts,
       bipTwinClass (setOf fr.deg pts) (famOf fr.deg fr.cells) fr.toRel x = {x})
-    (hv6 : 6 ≤ fr.cells.length) {Y : PairColoring}
+    (hv1 : 1 ≤ fr.cells.length) {Y : PairColoring}
     {C₁Idx C₂ : List ℕ} (hC₁_nd : C₁Idx.Nodup) (hC₁_lt : ∀ i ∈ C₁Idx, i < pts.length)
     (hC₁_big : t < C₁Idx.length) (hC₂_nd : C₂.Nodup) (hC₂_lt : ∀ j ∈ C₂, j < fr.cells.length)
     (hC₂_big : 2 * fr.cells.length / 3 < C₂.length)
@@ -555,7 +555,6 @@ private theorem contBStep_large_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWr
     (hpts_sub : setOf fr.deg pts ⊆ setOf fr.deg fr.points) (hpts_card : t < pts.length)
     (htf : ∀ x ∈ setOf fr.deg pts,
       bipTwinClass (setOf fr.deg pts) (famOf fr.deg fr.cells) fr.toRel x = {x})
-    (hv6 : 6 ≤ fr.cells.length)
     {Y : PairColoring} (hY_n : Y.numVerts = fr.cells.length) (hY_coh : IsCoherent2 Y.toFun)
     {C : Finset (Fin fr.cells.length)} (hCt : 2 * fr.cells.length / 3 < C.card)
     (hCcls : ∀ w ∈ C, ∀ w', w' ∈ C ↔ Y.toFun (w'.cast hY_n.symm) (w'.cast hY_n.symm) =
@@ -636,7 +635,7 @@ private theorem contBStep_large_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWr
     by_cases hconst : ∀ i ∈ C₁Idx, ∀ j ∈ C₂, ∀ i' ∈ C₁Idx, ∀ j' ∈ C₂,
         cQ.getColor i (pts.length + j) = cQ.getColor i' (pts.length + j')
     · rw [ite_eq_left (by simp only [List.all_eq_true, decide_eq_true_eq]; exact hconst)]
-      exact contBStep_const_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6
+      exact contBStep_const_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf (by omega)
         (List.nodup_range.filter _) hC₁_lt hC₁_big (List.nodup_range.filter _) hC₂_lt
         hC₂_big hconst
     · rw [ite_eq_right (by simp only [List.all_eq_true, decide_eq_true_eq]; exact hconst)]
@@ -662,7 +661,6 @@ theorem contBStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
     (hpts_sub : setOf fr.deg pts ⊆ setOf fr.deg fr.points) (hpts_card : t < pts.length)
     (htf : ∀ x ∈ setOf fr.deg pts,
       bipTwinClass (setOf fr.deg pts) (famOf fr.deg fr.cells) fr.toRel x = {x})
-    (hv6 : 6 ≤ fr.cells.length)
     {Y : PairColoring} (hY_n : Y.numVerts = fr.cells.length) (hY_coh : IsCoherent2 Y.toFun)
     {C : Finset (Fin fr.cells.length)} (hCt : 2 * fr.cells.length / 3 < C.card)
     (hCcls : ∀ w ∈ C, ∀ w', w' ∈ C ↔ Y.toFun (w'.cast hY_n.symm) (w'.cast hY_n.symm) =
@@ -675,6 +673,9 @@ theorem contBStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
         ValidOut (univ : Finset (Fin fr.deg)) t (some (leaf.toSplitJohnsonOutAt fr.deg))) ∧
       (∀ ch ∈ out.children, ch.kind = 1 ∧ ch.bip.deg = fr.deg ∧ BipFrameInv t ch.bip ch.wraps ∧
         3 * ch.bip.cells.length ≤ 2 * fr.cells.length ∧ ch.bip.cells.length < fr.cells.length) := by
+  have hv1 : 1 ≤ fr.cells.length := by
+    have := (card_le_univ C).trans_eq (Fintype.card_fin _)
+    omega
   let cQ := wl2Stabilize (buildCodeColoring fr pts Y)
   let col₂ := (List.range fr.cells.length).map fun j =>
     cQ.getColor (pts.length + j) (pts.length + j)
@@ -683,13 +684,13 @@ theorem contBStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
       decide (((List.range fr.cells.length).filter fun k =>
         decide (col₂.getD k 0 = col₂.getD j 0)).length ≤ 2 * fr.cells.length / 3)) = true
   · rw [ite_eq_left hsmall]
-    exact pickSideThird_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6 fun j hj =>
+    exact pickSideThird_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv1 fun j hj =>
       of_decide_eq_true (List.all_eq_true.mp hsmall j (List.mem_range.mpr hj))
   · rw [ite_eq_right hsmall]
     simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq] at hsmall
     push Not at hsmall
     obtain ⟨j₀, hj₀, hbig₂⟩ := hsmall
-    exact contBStep_large_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6 hY_n hY_coh
+    exact contBStep_large_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hY_n hY_coh
       hCt hCcls hnc hj₀ hbig₂
 
 /-- Complete semantic soundness for `dlContStep` at any Design Lemma good list `xs`. -/
@@ -699,7 +700,7 @@ theorem dlContStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
     (hpts_sub : setOf fr.deg pts ⊆ setOf fr.deg fr.points) (hpts_card : t < pts.length)
     (htf : ∀ x ∈ setOf fr.deg pts,
       bipTwinClass (setOf fr.deg pts) (famOf fr.deg fr.cells) fr.toRel x = {x})
-    (hv6 : 6 ≤ fr.cells.length) {d : ℕ} {W : List ℕ}
+    (hv1 : 1 ≤ fr.cells.length) {d : ℕ} {W : List ℕ}
     (hWcoh : IsCoherent (decodeTupleCol fr.cells.length d fr.tupleCap W))
     {xs : List (Fin fr.cells.length)}
     (hgood : DesignGood (decodeTupleCol fr.cells.length d fr.tupleCap W)
@@ -717,7 +718,7 @@ theorem dlContStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
         decide (s1.getD k 0 = s1.getD j 0)).length ≤ 2 * fr.cells.length / 3) with
   | true =>
     simp only [ite_true]
-    exact pickSideThird_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6 fun j hj =>
+    exact pickSideThird_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv1 fun j hj =>
       of_decide_eq_true (List.all_eq_true.mp hsmall j (List.mem_range.mpr hj))
   | false =>
     simp only [Bool.false_eq_true, ite_false]
@@ -737,7 +738,7 @@ theorem dlContStep_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWrapState}
       funext fun a => funext fun b => by
         simp only [Fin.cast_refl, hYfun]
         rfl
-    exact contBStep_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6 (Y := Y) rfl hYcoh hu₀
+    exact contBStep_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf (Y := Y) rfl hYcoh hu₀
       (fun w hw w' => by
         change w' ∈ cls1 _ xs u₀ ↔ Y.toFun w' w' = Y.toFun w w
         simp only [hYfun, mem_cls1, skel2_self] at hw ⊢
@@ -984,7 +985,7 @@ private theorem bipStep_design_spec {t : ℕ} {fr : BipSoJFrame} {wraps : SoJWra
       ((mem_goodListCapped_iff hcap_le W xs).mpr ⟨by omega, hxs_g⟩)) fun xs' hxs' => ?_
   obtain ⟨_, hlt_all⟩ := (mem_tuplesLtCapped_iff hcap_le).mp (List.mem_filter.mp hxs').1
   have hmap : (xs'.pmap Fin.mk hlt_all).map Fin.val = xs' := by simp [List.map_pmap]
-  have h := hmap ▸ dlContStep_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf hv6 hWcoh
+  have h := hmap ▸ dlContStep_spec hinv hpts_nd hpts_lt hpts_sub hpts_card htf (by omega) hWcoh
     ((mem_goodListCapped_iff hcap_le W (xs'.pmap Fin.mk hlt_all)).mp
       (hmap.symm ▸ hxs')).2
   exact ⟨h.1, h.2.1,

@@ -198,7 +198,6 @@ theorem sojAtStep_child_eq (C : PairColoring) (t cap : ℕ) (x : Fin C.numVerts)
     {B : Finset (Fin C.numVerts)}
     (hBdef : B = univ.filter fun y : Fin C.numVerts =>
       t < (univ.filter fun z : Fin C.numVerts => C.toFun x z = C.toFun x y).card)
-    (hBne : B.Nonempty)
     {P : Finset ℕ}
     (hPdef : P = ((B ×ˢ univ).filter fun p =>
       C.toFun x p.2 ∉ B.image (C.toFun x) ∧ C.toFun p.1 p.2 ∉ B.image (C.toFun x)).image
@@ -223,9 +222,6 @@ theorem sojAtStep_child_eq (C : PairColoring) (t cap : ℕ) (x : Fin C.numVerts)
   let big := (List.range C.numVerts).filter fun y =>
     decide (t < ((List.range C.numVerts).filter fun z =>
       decide (C.getColor x.val z = C.getColor x.val y)).length)
-  have hbig_ne : big ≠ [] := fun hemp =>
-    hBne.ne_empty ((show setOf C.numVerts big = _ from hBeq).symm.trans
-      (hemp ▸ Finset.ext fun _ => by simp [mem_setOf]))
   let bigCols := big.map fun z => C.getColor x.val z
   let pairs := big.flatMap fun z =>
     ((List.range C.numVerts).filter fun y =>
@@ -234,6 +230,7 @@ theorem sojAtStep_child_eq (C : PairColoring) (t cap : ℕ) (x : Fin C.numVerts)
   have hpairs_eq' : (pairs.map fun p => Nat.pair p.1 p.2).toFinset = _ :=
     (sojAtStep_pairs_toFinset C x hBlt).trans (by rw [hBeq])
   have hpairs_ne : pairs ≠ [] := fun hemp => hP.ne_empty (hpairs_eq' ▸ by simp [hemp])
+  have hbig_ne : big ≠ [] := fun hemp => hpairs_ne (by simp [pairs, hemp])
   have hmin : minNatPairList pairs = k :=
     (minNatPairList_eq_unpair_min' (ls := pairs) (hpairs_eq'.symm ▸ hP)).trans
       (congrArg Nat.unpair (le_antisymm
@@ -294,7 +291,7 @@ theorem sojAtStep_child_bInv {C : PairColoring} {t cap : ℕ}
     t < (univ.filter fun z : Fin C.numVerts => C.toFun x z = C.toFun x y).card
   obtain ⟨hP, hBInv, hDisj, hcol⟩ := sojAt_root_bInv hc hu (by simpa using ht) x hz₀
   obtain ⟨pts, cells, adj, hsoj, hpnd, hplt, hBeq, hcnd, hfam, hrel⟩ :=
-    sojAtStep_child_eq C t cap x (B := B) rfl ⟨z₀, mem_filter.mpr ⟨mem_univ z₀, hz₀⟩⟩ rfl hP
+    sojAtStep_child_eq C t cap x (B := B) rfl rfl hP
   let fr : BipSoJFrame := ⟨C.numVerts, t, cap, pts, cells, adj⟩
   refine ⟨⟨1, default, fr,
       ⟨[], true, pts, (List.range C.numVerts).map fun y => C.getColor x.val y⟩, [], []⟩,
