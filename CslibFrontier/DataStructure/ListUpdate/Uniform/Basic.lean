@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
-public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # List update with uniform swap cost: the cost model
@@ -46,7 +47,7 @@ of `r` in the *old* list `s` plus the inversions, and move-to-front pays `2 * s.
   Costs*][BasiakEtAl2025]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.ListUpdate.Uniform
 
@@ -56,7 +57,8 @@ variable {α : Type}
 
 /-- Cost of serving `r` in the list `s` and then rearranging `s` to `s'`: the 1-based position of
 `r` in `s` plus one for every swap of neighbouring items. -/
-def uniformStepCost [Fintype α] [DecidableEq α] (s : List α) (r : α) (s' : List α) : Nat :=
+@[expose] def uniformStepCost [Fintype α] [DecidableEq α] (s : List α) (r : α) (s' : List α) :
+    Nat :=
   (s.idxOf r + 1) + inversions s s'
 
 /-- List update with uniform swap cost as an `Online.Problem`. -/
@@ -166,10 +168,10 @@ theorem idxOf_byKey_lt [Fintype α] [DecidableEq α] {f : α → ℤ} (hf : Func
   · exact absurd h (lt_asymm (key y x h₁))
 
 /-- Two arrangements with the same comparisons are equal. -/
-theorem arrangement_ext [Finite α] [DecidableEq α] {l l' : List α}
+theorem arrangement_ext [DecidableEq α] {l l' : List α}
     (hl : IsArrangement l) (hl' : IsArrangement l')
     (h : ∀ x y, l.idxOf x < l.idxOf y ↔ l'.idxOf x < l'.idxOf y) : l = l' := by
-  have := Fintype.ofFinite α
+  have : Fintype α := ⟨l.toFinset, fun x => List.mem_toFinset.2 (hl.2 x)⟩
   have hpos : ∀ x, l.idxOf x = l'.idxOf x := fun x => by
     rw [← card_filter_idxOf_lt hl x, ← card_filter_idxOf_lt hl' x]
     simp only [h]

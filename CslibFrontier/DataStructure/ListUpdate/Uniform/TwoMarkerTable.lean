@@ -7,9 +7,8 @@ Authors: Sebastian Senge
 module
 -- upstream: candidate
 
-public import Cslib.Init
+public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -24,12 +23,19 @@ checks of the table are done by the kernel.
 ## Main definitions
 
 * `Uniform.PS`, `Uniform.Act`: states of a pair and actions on a request.
-* `Uniform.table`, `Uniform.PS.pot`: the states that occur and their potentials.
+* `Uniform.acts`, `Uniform.PS.next`, `Uniform.PS.flip`, `Uniform.PS.cost`: the three actions for
+  each bit, their effect on a pair, the exchange of the two items and the cost of a pair.
+* `Uniform.states`, `Uniform.PS.pot`, `Uniform.PS.start`: the states that occur, their potentials
+  and the start state.
+* `Uniform.PS.val`: cost plus change of the potential minus the bound times the growth of the pair
+  optimum.
 
 ## Main results
 
+* `start_mem`: the start state and its exchange occur, with potential `0`.
 * `next_ok`, `flip_ok`: the states of the table are closed under requests and exchange.
-* `ineq_ok`, `mean_le`: the weighted mean of the three actions meets the bound `3.2297`.
+* `weights`: the weights of the three actions add up to `10000`.
+* `mean_le`: the weighted mean of the three actions meets the bound `3.2297`.
 
 ## References
 
@@ -37,7 +43,7 @@ checks of the table are done by the kernel.
   Costs*][BasiakEtAl2025]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.ListUpdate.Uniform
 
@@ -95,14 +101,14 @@ def acts : Bool → Fin 3 → Act
   | true, 2 => ⟨some 2, none, false, 1468⟩
 
 /-- The state after a request to the first item. -/
-def PS.next (a : Act) (s : PS) : PS where
+@[expose] def PS.next (a : Act) (s : PS) : PS where
   m i j := (a.src i).elim true fun l => s.m l j
   a := min 1 (s.a + 1)
   bx := a.b
   bz := s.bz
 
 /-- The state with the two items exchanged. -/
-def PS.flip (s : PS) : PS where
+@[expose] def PS.flip (s : PS) : PS where
   m i j := !s.m j i
   a := -s.a
   bx := s.bz
@@ -110,11 +116,11 @@ def PS.flip (s : PS) : PS where
 
 /-- Cost of the pair at a request to the first item: 1 if the other item is in front, and 1 if
 the two items change places. -/
-def PS.cost (a : Act) (s : PS) : ℕ :=
+@[expose] def PS.cost (a : Act) (s : PS) : ℕ :=
   (if s.m 0 0 = true then 0 else 1) + (if s.m 0 0 = (s.next a).m 0 0 then 0 else 1)
 
 /-- Comparisons as the bits of a number, preference, bits, potential. -/
-def table : List (ℕ × ℤ × Bool × Bool × ℕ) := [
+private def table : List (ℕ × ℤ × Bool × Bool × ℕ) := [
   (0, -1, false, false, 3), (0, -1, false, true, 3), (0, -1, true, false, 0),
   (0, -1, true, true, 0), (8, -1, false, false, 19642), (8, -1, false, true, 31756),
   (8, -1, true, false, 22118), (8, -1, true, true, 33225), (8, 0, false, false, 39426),
@@ -150,7 +156,7 @@ def table : List (ℕ × ℤ × Bool × Bool × ℕ) := [
   (511, 1, true, false, 3), (511, 1, true, true, 0)]
 
 /-- The state encoded by a line of the table. -/
-def toPS : ℕ × ℤ × Bool × Bool × ℕ → PS
+private def toPS : ℕ × ℤ × Bool × Bool × ℕ → PS
   | (m, a, b, c, _) => ⟨fun i j => m.testBit (3 * i + j), a, b, c⟩
 
 /-- The states that occur. -/
@@ -162,7 +168,7 @@ def PS.pot (s : PS) : ℕ :=
     fun | (_, _, _, _, p) => p).getD 0
 
 /-- The start state of a pair with the first item in front. -/
-def PS.start : PS := ⟨fun _ _ => true, 1, true, true⟩
+@[expose] def PS.start : PS := ⟨fun _ _ => true, 1, true, true⟩
 
 theorem start_mem : PS.start ∈ states ∧ PS.start.flip ∈ states ∧ PS.start.pot = 0 ∧
     PS.start.flip.pot = 0 := by decide +kernel
@@ -172,17 +178,18 @@ theorem flip_ok : ∀ s ∈ states, s.flip ∈ states ∧ s.flip.pot = s.pot := 
 theorem next_ok : ∀ s ∈ states, ∀ c, s.next (acts s.bx c) ∈ states := by decide +kernel
 
 /-- The 98 inequalities. -/
-theorem ineq_ok : ∀ s ∈ states,
+private theorem ineq_ok : ∀ s ∈ states,
     (acts s.bx 0).w * (10000 * s.cost (acts s.bx 0) + (s.next (acts s.bx 0)).pot)
     + (acts s.bx 1).w * (10000 * s.cost (acts s.bx 1) + (s.next (acts s.bx 1)).pot)
     + (acts s.bx 2).w * (10000 * s.cost (acts s.bx 2) + (s.next (acts s.bx 2)).pot)
     ≤ 10000 * s.pot + 32297 * 10000 * (if s.a = -1 then 1 else 0) := by decide +kernel
 
-theorem weights (b : Bool) : (acts b 0).w + (acts b 1).w + (acts b 2).w = 10000 ∧
-    ∀ c, 0 < (acts b c).w := by revert b; decide
+/-- The weights of the three actions add up to `10000`. -/
+theorem weights (b : Bool) : (acts b 0).w + (acts b 1).w + (acts b 2).w = 10000 := by
+  revert b; decide
 
 /-- Pair cost plus change of the potential minus 3.2297 times the growth of the pair optimum. -/
-noncomputable def PS.val (a : Act) (s : PS) : ℝ :=
+@[expose] noncomputable def PS.val (a : Act) (s : PS) : ℝ :=
   s.cost a + (((s.next a).pot : ℝ) - s.pot) / 10000 - 3.2297 * (if s.a = -1 then 1 else 0)
 
 /-- The weighted mean of the three actions meets the bound for every pair. -/
@@ -191,7 +198,7 @@ theorem mean_le {s : PS} (h : s ∈ states) :
       + (acts s.bx 2).w * s.val (acts s.bx 2) ≤ 0 := by
   have h1 := (Nat.cast_le (α := ℝ)).2 (ineq_ok s h)
   have h2 : ((acts s.bx 0).w : ℝ) + (acts s.bx 1).w + (acts s.bx 2).w = 10000 := by
-    exact_mod_cast (weights s.bx).1
+    exact_mod_cast weights s.bx
   push_cast at h1
   unfold PS.val
   generalize ((acts s.bx 0).w : ℝ) = w0 at *

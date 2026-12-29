@@ -38,7 +38,7 @@ pairs whose order in the offline list is not the preferred one.
   Costs*][BasiakEtAl2025]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.ListUpdate.Uniform
 
@@ -47,7 +47,7 @@ open Finset Cslib.DataStructure.Online
 variable {α : Type}
 
 /-- Preferences after a request to `z`: every preference moves one step towards `z`. -/
-def pfNext [DecidableEq α] (pf : α → α → ℤ) (z x y : α) : ℤ :=
+@[expose] def pfNext [DecidableEq α] (pf : α → α → ℤ) (z x y : α) : ℤ :=
   if x = z then (if y = z then 0 else min 1 (pf z y + 1))
   else if y = z then max (-1) (pf x z - 1) else pf x y
 
@@ -75,7 +75,7 @@ theorem PfGood.next [DecidableEq α] {pf : α → α → ℤ} (h : PfGood pf) (z
     split_ifs <;> omega
 
 /-- Growth of the sum of the pair optima at a request to `z`. -/
-noncomputable def inc [Fintype α] (pf : α → α → ℤ) (z : α) : ℝ :=
+@[expose] noncomputable def inc [Fintype α] (pf : α → α → ℤ) (z : α) : ℝ :=
   ∑ y, if pf y z = 1 then (1 : ℝ) else 0
 
 /-- Number of pairs whose order in `l` is worse than the preferred one. -/
@@ -141,7 +141,7 @@ theorem costFrom_add_le [Fintype α] [DecidableEq α] (A : DetStrategy (uniformP
       (((A.project m : List α).idxOf z : ℕ) : ℝ)
         + inversions (A.project m : List α) (A.project (A.step m z)) + Φ (A.step m z)
         ≤ Φ m + c * inc (pf m) z)
-    {s : List α} (hs : IsArrangement s) {reqs : List α} {states : List (List α)}
+    {s : List α} {reqs : List α} {states : List (List α)}
     (hv : (uniformProblem α).ValidSchedule s reqs states) {m : A.Mem} (hm : A.ValidMem m) :
     (A.costFrom m reqs : ℝ) + (c - 1) * reqs.length
       ≤ Φ m + c * ((uniformProblem α).scheduleCost s reqs states + lag s (pf m)) := by
@@ -158,7 +158,7 @@ theorem costFrom_add_le [Fintype α] [DecidableEq α] (A : DetStrategy (uniformP
     have h₁ := hstep m z hm
     have h₂ := lag_serve h.1 (hpf m hm) z
     have h₃ := lag_move h.1 s' (pfNext (pf m) z)
-    have h₄ := ih h.2 (A.valid_step z hm).1
+    have h₄ := ih (A.valid_step z hm).1
     rw [hnext] at h₄
     have e₁ : A.costFrom m (z :: rs) = ((A.project m : List α).idxOf z + 1)
         + inversions (A.project m : List α) (A.project (A.step m z))
@@ -171,7 +171,7 @@ theorem costFrom_add_le [Fintype α] [DecidableEq α] (A : DetStrategy (uniformP
     linarith
 
 /-- The initial preferences: every item is preferred over the items behind it. -/
-def startPf [DecidableEq α] (l : List α) (x y : α) : ℤ :=
+@[expose] def startPf [DecidableEq α] (l : List α) (x y : α) : ℤ :=
   if x = y then 0 else if l.idxOf x < l.idxOf y then 1 else -1
 
 theorem startPf_good [DecidableEq α] {l : List α} (hl : IsArrangement l) :
