@@ -20,7 +20,7 @@ register_result "odonnell-kwise-linear-bch" where
   sources := [
     { paper := ODonnell2014,
       theorem := "Proposition 6.31, Theorem 6.32, Exercises 6.26–6.27",
-      locator := "arXiv:2105.10386v1, §6.4 and §6.6, pp. 154, 166–167" }
+      locator := "arXiv:2105.10386v1, §6.3 and §6.6, pp. 154, 166–167" }
   ]
   theorems := [
     Cslib.BitString.isKWiseSmallBias_uniformOfFinset_rowSpace_iff,
@@ -33,9 +33,13 @@ register_result "odonnell-kwise-linear-bch" where
   scope := "Complete iff characterization of k-wise independence for the uniform distribution on \
     the row space of a binary matrix (Proposition 6.31); the ((k - 1) * ℓ + 1) × 2 ^ ℓ BCH \
     parity-check matrix over 𝔽₂ (Theorem 6.32); the simplified m = ℓ pairwise-independent matrix \
-    for n < 2 ^ ℓ and subspace of size ≤ 2n for n ≥ 1 (Exercise 6.26); and Frobenius-squaring \
-    deletion of even nonzero power rows reducing the matrix to (⌊k / 2⌋ * ℓ + 1) × 2 ^ ℓ and \
-    giving a k-wise independent linear subspace of size ≤ 2 * (2 * n) ^ ⌊k / 2⌋ (Exercise 6.27)."
+    for the sharp strict range n < 2 ^ ℓ (source correction: Exercise 6.26's literal carryover \
+    n = 2 ^ ℓ cannot hold with m = ℓ because 𝔽₂^ℓ has only 2 ^ ℓ - 1 nonzero columns) and \
+    subspace of size ≤ 2n for n ≥ 1 via m = ⌈log₂(n + 1)⌉ (Exercise 6.26; existence and \
+    cardinality only, deterministic enumeration time of Corollary 6.33 remains open); and \
+    Frobenius-squaring deletion of even nonzero power rows reducing the matrix to \
+    (⌊k / 2⌋ * ℓ + 1) × 2 ^ ℓ and giving a k-wise independent linear subspace of size \
+    ≤ 2 * (2 * n) ^ ⌊k / 2⌋ (Exercise 6.27)."
 
 register_result "odonnell-kwise-rao-support-bound" where
   title := "Rao / Alon–Babai–Itai support-size lower bound for k-wise independent distributions"

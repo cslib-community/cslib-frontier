@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 95 | 0 | 22 | 0 | 19 | **69.9%** | 63.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 176 | 6 | 48 | 0 | 70 | **60.7%** | 58.9% |
 | Lemma | 142 | 76 | 53.5% | 66 | 41 | 0 | 10 | 0 | 15 | **62.1%** | 28.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 137 | 5 | 27 | 0 | 156 | **43.7%** | 32.3% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **449** | **11** | **107** | **0** | **260** | **55.6%** | **44.2%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 136 | 6 | 27 | 0 | 156 | **43.7%** | 32.3% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **448** | **12** | **107** | **0** | **260** | **55.6%** | **44.2%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 11 | **82.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 31 | 1 | 6 | 39 | **41.6%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 30 | 2 | 6 | 39 | **41.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **32 covered** (41.6% of formalizable; 31 direct, 1 source corrected), 6 partial, 39 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **32 covered** (41.6% of formalizable; 30 direct, 2 source corrected), 6 partial, 39 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -583,7 +583,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **32 covered** (41.6% of fo
 | Ex. 6.23, Improved bias and block-inner-product modification of Theorem 6.30 | Exercise | 166 | **Not located.** Refinements of the AGHP powering construction are not located. |
 | Ex. 6.24, Random multiset of size O(n/ε^2) is ε-biased w.h.p. | Exercise | 166 | **Covered.** `Cslib.BitString.exists_isSmallBias_map_of_ceil_le` and `Cslib.BitString.exists_isSmallBiasMultiset_of_rat` in [SmallBias/Random.lean](../CslibFrontier/Probability/SmallBias/Random.lean). |
 | Ex. 6.25, Freivalds' matrix-multiplication verification and derandomization | Exercise | 166 | **Not located.** Freivalds' algorithm and its `ε`-biased derandomization are not located. |
-| Ex. 6.26, Pairwise independence (k = 2) with m = ℓ | Exercise | 166 | **Covered.** `Cslib.BitString.exists_pairwise_indep_matrix_of_lt_two_pow` and `Cslib.BitString.exists_pairwise_indep_rowSpace_card_le` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). |
+| Ex. 6.26, Pairwise independence (k = 2) with m = ℓ | Exercise | 166 | **Covered (source corrected).** `Cslib.BitString.exists_pairwise_indep_matrix_of_lt_two_pow` and `Cslib.BitString.exists_pairwise_indep_rowSpace_card_le` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). Source correction: the literal carryover `n = 2^ℓ` from Theorem 6.32 cannot be achieved with `m = ℓ` because `𝔽₂^ℓ` has only `2^ℓ - 1` nonzero vectors; the sharp range `n < 2^ℓ` gives a pairwise independent linear subspace of size `≤ 2n` for every `n ≥ 1` via `m = ⌈log₂(n + 1)⌉` (existence and cardinality only; Corollary 6.33's deterministic running time remains open). |
 | Ex. 6.27, Deleting even-power rows in Theorem 6.32 to get size 2(2n)^{floor(k/2)} | Exercise | 167 | **Covered.** `Cslib.BitString.card_ne_zero_or_exists_sum_odd_pow_ne_zero`, `Cslib.BitString.exists_bchOddMatrix_kwise_indep`, and `Cslib.BitString.exists_kwise_indep_rowSpace_card_le` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). |
 | Ex. 6.28, Lower bound Ω(n^{floor(k/2)}) on support size of k-wise independent distributions | Exercise | 167 | **Covered.** `Cslib.BitString.orthonormal_sampleChi_of_isKWiseSmallBias`, `Cslib.BitString.card_le_of_isKWiseSmallBias_map`, `Cslib.BitString.sum_choose_le_card_support_of_isKWiseSmallBias`, `Cslib.BitString.sum_choose_add_choose_le_card_support_of_isKWiseSmallBias_odd`, `Cslib.BitString.sum_choose_le_of_isKWiseSmallBias_map`, and `Cslib.BitString.sum_choose_add_choose_le_of_isKWiseSmallBias_map_odd` in [SmallBias/KWiseSupportBound.lean](../CslibFrontier/Probability/SmallBias/KWiseSupportBound.lean) (registered `odonnell-kwise-rao-support-bound`). |
 | Ex. 6.29, Convolution preserves fooling of translation-closed classes | Exercise | 167 | **Not located.** Fooling-closure under convolution is not located. |

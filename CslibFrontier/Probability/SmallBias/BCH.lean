@@ -428,9 +428,10 @@ theorem exists_pairwise_indep_matrix_of_lt_two_pow {n ℓ : ℕ} (hn : n < 2 ^ �
     exact hab (hc_inj heqab)
 
 /-- **Pairwise independent linear subspace of size `≤ 2 * n`**
-[O'Donnell, Exercise 6.26][ODonnell2014]: for every `n ≥ 1`, there is a pairwise independent linear
-subspace `rowSpace c` of `BitString n` with `m = ⌈log₂(n + 1)⌉` rows and cardinality at most
-`2 * n` (saving one row over Theorem 6.32 / Corollary 6.33 for `k = 2`). -/
+[O'Donnell, Exercise 6.26][ODonnell2014]: for every `n ≥ 1`, taking `m = ⌈log₂(n + 1)⌉` (so
+`n < 2 ^ m`, the sharp bound since `BitString m` has `2 ^ m - 1` nonzero vectors) yields a
+pairwise independent linear subspace `rowSpace c` of `BitString n` with cardinality at most
+`2 * n`. -/
 theorem exists_pairwise_indep_rowSpace_card_le {n : ℕ} (hn : 1 ≤ n) :
     ∃ (m : ℕ) (c : Fin n → BitString m),
       IsKWiseSmallBias 2 0 (PMF.uniformOfFinset (rowSpace c) (rowSpace_nonempty c)) ∧
