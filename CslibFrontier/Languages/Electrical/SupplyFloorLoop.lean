@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.InvariantEllipsoidCertificate
 public import CslibFrontier.Languages.Electrical.NetlistValueGains
+public import CslibFrontier.Languages.Electrical.SignalRange
 public import CslibFrontier.Languages.Electrical.SupplyFloor
 
 /-!
@@ -33,7 +34,6 @@ circuit is in `CslibFrontier.Languages.Electrical.SupplyFloorRange` and
 
 ## Main definitions
 
-* `Cslib.Electrical.SignalRange`: the range of an input signal.
 * `Cslib.Electrical.SupplyRangeCert`, `Cslib.Electrical.SupplyRangeCert.loop`,
   `Cslib.Electrical.SupplyRangeCert.check`: the certificate.
 
@@ -53,23 +53,6 @@ open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra
 open Cslib.LinearAlgebra.SectorLoop (affine affineRow affine_affineRow)
 
 namespace Cslib.Electrical
-
-/-- The range of an input signal. -/
-structure SignalRange where
-  /-- The least value. -/
-  lo : ℚ
-  /-- The greatest value. -/
-  hi : ℚ
-  deriving @[expose] DecidableEq, Repr
-
-instance : Inhabited SignalRange := ⟨⟨0, 0⟩⟩
-
-namespace SignalRange
-
-/-- The range as a set of real numbers. -/
-@[expose] def toSet (r : SignalRange) : Set ℝ := Icc (r.lo : ℝ) r.hi
-
-end SignalRange
 
 /-- An untrusted certificate that the voltage at a load stays above a floor, for sources and
 component values in ranges. -/
@@ -94,7 +77,7 @@ voltage is not below the floor. Ports without a range are at `0`. -/
   if j < c.inputs then U.getD j default else ⟨L.minCurrent, L.peak⟩
 
 /-- The middle of the range of port `j`. -/
-@[expose] def portMiddle (j : ℕ) : ℚ := ((portRange c L U j).lo + (portRange c L U j).hi) / 2
+@[expose] def portMiddle (j : ℕ) : ℚ := (portRange c L U j).mid
 
 /-- **The loaded circuit about the rest state** in the middle of the ranges, in the coordinates of
 the decoupling. The inputs are the ports, the load current, and the products of the varying values.
@@ -350,7 +333,7 @@ private theorem gains_mem {v : ℕ → ℝ} (hrs : ∀ r ∈ rs, 0 < r.lo ∧
   refine Fin.addCases (fun j => ?_) (fun k => ?_) k
   · have := hU j
     simp only [gains, Fin.append_left, Pi.zero_apply]
-    rw [lo_getD_castAdd, hi_getD_castAdd, portMiddle]
+    rw [lo_getD_castAdd, hi_getD_castAdd, portMiddle, RatInterval.mid]
     constructor
     · exact_mod_cast (by linarith : _ ≤ (0 : ℚ))
     · exact_mod_cast (by linarith : (0 : ℚ) ≤ _)

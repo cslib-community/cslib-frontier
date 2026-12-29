@@ -21,8 +21,9 @@ Provides scheme-agnostic statistical-simulation and full-coalition-necessity bui
 1-round additive `n`-of-`n` threshold RLWE schemes over arbitrary ciphertext moduli `q` (including
 power-of-two `q = 2 ^ k`, with no primality or factorial denominator clearing), designed to be
 shared across additive `n`-of-`n` threshold RLWE modules such as
-`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/AdditiveBFVIndCPAD.lean` and
-`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/AdditiveBGVIndCPAD.lean`. Background:
+`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/AdditiveBFVIndCPAD.lean`,
+`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/AdditiveBGVIndCPAD.lean`, and
+`CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/BootstrapIndCPAD.lean`. Background:
 threshold FHE decryption via noise smudging [AsharovJainLopezAltTromerVaikuntanathanWichs2012],
 [BonehGennaroGoldfederJainKimRasmussenSahai2018], and `IND-CPA^D` security [LiMicciancio2021].
 
@@ -42,6 +43,12 @@ threshold FHE decryption via noise smudging [AsharovJainLopezAltTromerVaikuntana
    `indCPADAdvantage_additiveCollective_eq_one`): sums the exposed shares directly (with no
    Lagrange clearing) to recover `s` and distinguish challenge plaintexts with exact advantage `1`
    in `0` decryption queries.
+4. **Shared leveled evaluation APIs** (`additiveBGVRawStep`, `additiveBFVRawStep`,
+   `additiveEvalPlain`, `additiveEvalCt`, `validAdditivePairWith_eval`): factors the BGV and BFV
+   raw error-budget transitions, `Option`-wrapped evaluators using `RLWE.materializeCiphertext`,
+   and `List.Forall₂` preservation theorem once across additive and collective-refresh BGV/BFV
+   schemes, reusing `AdmissibleMsg`, `ValidAdmissiblePair`, and `validAdmissiblePair_filter_step`
+   from `CslibFrontier/Crypto/Computational/RLWE/CKKSAndTFHE/INDCPAD.lean`.
 
 ## Scope
 
@@ -69,6 +76,12 @@ No `CslibFrontierResults/` entry is claimed.
   generation, and key well-formedness invariant.
 * `Cslib.Crypto.RLWE.ThresholdFHE.additiveCoalitionDistinguisher`: scheme-agnostic `0`-query
   distinguisher summing exposed corrupt additive shares.
+* `Cslib.Crypto.RLWE.ThresholdFHE.additiveBGVRawStep`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.additiveBFVRawStep`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.additiveEvalPlain`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.additiveEvalCt`: shared BGV/BFV raw budget transitions and
+  `Option`-wrapped evaluators (reusing `AdmissibleMsg` and `ValidAdmissiblePair` from
+  `CKKSAndTFHE.INDCPAD`).
 
 ## Main results
 
@@ -81,6 +94,8 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.ThresholdFHE.indCPADAdvantage_additiveCollective_eq_one`: `0`-query bound and
   exact advantage `1` whenever exposed corrupt shares sum to the combined secret (general and
   collective-PK specializations).
+* `Cslib.Crypto.RLWE.ThresholdFHE.validAdditivePairWith_eval`: generic `AdditiveRLWEOp`
+  invariant preservation for `additiveEvalPlain`, `additiveEvalCt`, and `ValidAdmissiblePair`.
 
 ## References
 
@@ -370,5 +385,130 @@ theorem indCPADAdvantage_additiveCollective_eq_one (η : ℕ) {d q n : ℕ}
           (hu hn hη u hu_mem) (hencErr hη e₀ he₀_mem) (hencErr hη e₁ he₁_mem)
         exact ⟨getErrBd x, _, rfl, hdec_ok x hx _ _ P.freshErrBd le_rfl
           (by rw [hcoll.1, map_add, add_comm]) hcoll.2⟩
+
+/-- Raw BGV `t`-scaled error-budget transition before admissibility gating (`+ 1` carry on `add`,
+`sub`, and `neg`, and centered-product quotient plus cross and relinearization terms on `mul`). -/
+@[expose] def additiveBGVRawStep (t : ℕ) {d q n : ℕ} (P : AdditiveRLWEParams d q n)
+    (op : AdditiveRLWEOp) (inputs : List ℕ) : Option ℕ :=
+  match op, inputs with
+  | .add, [b₁, b₂] => some (b₁ + b₂ + 1)
+  | .sub, [b₁, b₂] => some (b₁ + b₂ + 1)
+  | .neg, [b₁] => some (b₁ + 1)
+  | .mul, [b₁, b₂] =>
+      some ((d * (t / 2) + 1) / 2 + d * (t / 2) * (b₁ + b₂) + t * d * b₁ * b₂ +
+        P.ksLen * d * (2 ^ P.b - 1) * P.kskBd)
+  | _, _ => none
+
+/-- Raw BFV error-budget transition before admissibility gating (`q % t` wrap noise on `add`, `sub`,
+and `neg`, and `mulBound` on `mul`, parameterized so this hub stays free of `RLWE.BFV`). -/
+@[expose] def additiveBFVRawStep (q t : ℕ) (mulBound : ℕ → ℕ → ℕ)
+    (op : AdditiveRLWEOp) (inputs : List ℕ) : Option ℕ :=
+  match op, inputs with
+  | .add, [b₁, b₂] => some (b₁ + b₂ + q % t)
+  | .sub, [b₁, b₂] => some (b₁ + b₂ + q % t)
+  | .neg, [b₁] => some (b₁ + q % t)
+  | .mul, [b₁, b₂] => some (mulBound b₁ b₂)
+  | _, _ => none
+
+/-- Plaintext semantics of `AdditiveRLWEOp` on `Option`-wrapped admissible messages gated by
+`rawStep.filter adm`. -/
+@[expose] def additiveEvalPlain {M : Type} [Neg M] [Add M] [Sub M] [Mul M] (adm : ℕ → Bool)
+    (rawStep : AdditiveRLWEOp → List ℕ → Option ℕ)
+    (op : AdditiveRLWEOp) (inputs : List (Option (AdmissibleMsg adm M))) :
+    Option (AdmissibleMsg adm M) :=
+  match op, inputs with
+  | .add, [some x₁, some x₂] =>
+      match h : (rawStep .add [x₁.errBd, x₂.errBd]).filter adm with
+      | some b => some ⟨b, x₁.msg + x₂.msg, (Option.filter_eq_some_iff.mp h).2⟩
+      | none => none
+  | .sub, [some x₁, some x₂] =>
+      match h : (rawStep .sub [x₁.errBd, x₂.errBd]).filter adm with
+      | some b => some ⟨b, x₁.msg - x₂.msg, (Option.filter_eq_some_iff.mp h).2⟩
+      | none => none
+  | .neg, [some x] =>
+      match h : (rawStep .neg [x.errBd]).filter adm with
+      | some b => some ⟨b, -x.msg, (Option.filter_eq_some_iff.mp h).2⟩
+      | none => none
+  | .mul, [some x₁, some x₂] =>
+      match h : (rawStep .mul [x₁.errBd, x₂.errBd]).filter adm with
+      | some b => some ⟨b, x₁.msg * x₂.msg, (Option.filter_eq_some_iff.mp h).2⟩
+      | none => none
+  | _, _ => none
+
+/-- Homomorphic ciphertext evaluation for `AdditiveRLWEOp` gated by `rawStep.filter adm`,
+materializing each output ciphertext with `RLWE.materializeCiphertext`. -/
+@[expose] def additiveEvalCt {d q : ℕ} (adm : ℕ → Bool)
+    (rawStep : AdditiveRLWEOp → List ℕ → Option ℕ)
+    (mulC : Ciphertext d q → Ciphertext d q → Ciphertext d q)
+    (op : AdditiveRLWEOp) (inputs : List (Option (ℕ × Ciphertext d q))) :
+    Option (ℕ × Ciphertext d q) :=
+  match op, inputs with
+  | .add, [some (b₁, c₁), some (b₂, c₂)] =>
+      ((rawStep .add [b₁, b₂]).filter adm).map fun b => (b, RLWE.materializeCiphertext (c₁ + c₂))
+  | .sub, [some (b₁, c₁), some (b₂, c₂)] =>
+      ((rawStep .sub [b₁, b₂]).filter adm).map fun b => (b, RLWE.materializeCiphertext (c₁ - c₂))
+  | .neg, [some (b₁, c₁)] =>
+      ((rawStep .neg [b₁]).filter adm).map fun b =>
+        (b, RLWE.materializeCiphertext ((-1 : ZMod q) • c₁))
+  | .mul, [some (b₁, c₁), some (b₂, c₂)] =>
+      ((rawStep .mul [b₁, b₂]).filter adm).map fun b =>
+        (b, RLWE.materializeCiphertext (mulC c₁ c₂))
+  | _, _ => none
+
+/-- Generic `AdditiveRLWEOp` invariant preservation for `additiveEvalPlain`, `additiveEvalCt`, and
+`ValidAdmissiblePair` (shared once across additive and collective-refresh BGV/BFV schemes). -/
+theorem validAdditivePairWith_eval {d q : ℕ} {M : Type} [Neg M] [Add M] [Sub M] [Mul M]
+    (adm : ℕ → Bool) (rawStep : AdditiveRLWEOp → List ℕ → Option ℕ)
+    (mulC : Ciphertext d q → Ciphertext d q → Ciphertext d q)
+    (Inv : M → ℕ → Ciphertext d q → Prop)
+    (op : AdditiveRLWEOp)
+    (hneg : op = .neg → ∀ m b₁ c₁ b, adm b₁ = true → adm b = true →
+      Inv m b₁ c₁ → rawStep .neg [b₁] = some b → Inv (-m) b ((-1 : ZMod q) • c₁))
+    (hadd : op = .add → ∀ m₁ m₂ b₁ b₂ c₁ c₂ b, adm b₁ = true → adm b₂ = true → adm b = true →
+      Inv m₁ b₁ c₁ → Inv m₂ b₂ c₂ → rawStep .add [b₁, b₂] = some b → Inv (m₁ + m₂) b (c₁ + c₂))
+    (hsub : op = .sub → ∀ m₁ m₂ b₁ b₂ c₁ c₂ b, adm b₁ = true → adm b₂ = true → adm b = true →
+      Inv m₁ b₁ c₁ → Inv m₂ b₂ c₂ → rawStep .sub [b₁, b₂] = some b → Inv (m₁ - m₂) b (c₁ - c₂))
+    (hmul : op = .mul → ∀ m₁ m₂ b₁ b₂ c₁ c₂ b, adm b₁ = true → adm b₂ = true → adm b = true →
+      Inv m₁ b₁ c₁ → Inv m₂ b₂ c₂ → rawStep .mul [b₁, b₂] = some b → Inv (m₁ * m₂) b (mulC c₁ c₂))
+    (ms : List (Option (AdmissibleMsg adm M)))
+    (cts : List (Option (ℕ × Ciphertext d q)))
+    (h : List.Forall₂ (ValidAdmissiblePair Inv) ms cts) :
+    ValidAdmissiblePair Inv
+      (additiveEvalPlain adm rawStep op ms) (additiveEvalCt adm rawStep mulC op cts) := by
+  rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩
+  · cases op <;> trivial
+  · rename_i a b
+    match a, b, h1 with
+    | some x, some (b₁, c₁), h1 =>
+      obtain ⟨rfl, hi₁⟩ := h1
+      cases op <;> first | trivial | (
+        simp only [additiveEvalPlain, additiveEvalCt, RLWE.materializeCiphertext_eq]
+        exact validAdmissiblePair_filter_step Inv (rawStep .neg [x.errBd]) (-x.msg)
+          ((-1 : ZMod q) • c₁) (hneg rfl _ _ _ · x.admissible · hi₁))
+    | none, none, _ => cases op <;> trivial
+    | some _, none, h1 | none, some _, h1 => exact h1.elim
+  · rename_i a₁ b₁ a₂ b₂
+    match a₁, b₁, a₂, b₂, h1, h2 with
+    | some x₁, some (e₁, c₁), some x₂, some (e₂, c₂), h1, h2 =>
+      obtain ⟨rfl, hi₁⟩ := h1
+      obtain ⟨rfl, hi₂⟩ := h2
+      cases op
+      · simp only [additiveEvalPlain, additiveEvalCt, RLWE.materializeCiphertext_eq]
+        exact validAdmissiblePair_filter_step Inv (rawStep .add [x₁.errBd, x₂.errBd])
+          (x₁.msg + x₂.msg) (c₁ + c₂)
+          (hadd rfl _ _ _ _ _ _ · x₁.admissible x₂.admissible · hi₁ hi₂)
+      · simp only [additiveEvalPlain, additiveEvalCt, RLWE.materializeCiphertext_eq]
+        exact validAdmissiblePair_filter_step Inv (rawStep .sub [x₁.errBd, x₂.errBd])
+          (x₁.msg - x₂.msg) (c₁ - c₂)
+          (hsub rfl _ _ _ _ _ _ · x₁.admissible x₂.admissible · hi₁ hi₂)
+      · trivial
+      · simp only [additiveEvalPlain, additiveEvalCt, RLWE.materializeCiphertext_eq]
+        exact validAdmissiblePair_filter_step Inv (rawStep .mul [x₁.errBd, x₂.errBd])
+          (x₁.msg * x₂.msg) (mulC c₁ c₂)
+          (hmul rfl _ _ _ _ _ _ · x₁.admissible x₂.admissible · hi₁ hi₂)
+    | none, none, _, _, _, _ | some _, some _, none, none, _, _ => cases op <;> trivial
+    | some _, none, _, _, h1, _ | _, _, some _, none, _, h1
+    | none, some _, _, _, h1, _ | _, _, none, some _, _, h1 => exact h1.elim
+  · cases op <;> simp [additiveEvalPlain, additiveEvalCt, ValidAdmissiblePair]
 
 end Cslib.Crypto.RLWE.ThresholdFHE
