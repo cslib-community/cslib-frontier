@@ -15,7 +15,6 @@ public import CslibFrontier.Probability.BitString
 import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -36,10 +35,8 @@ this loses no generality over adversaries. The challenge wrappers of
 of `fot`; here the corrupted receiver may submit any later choice, and write-once locking of the
 first choice is what protects the other message.
 
-* **Call budgets.** The functionality adds no oracle calls: a run costs exactly the private samples
-  of the driving program (`runStringOT_isQueryBounded`), and an execution against a `qA`-call
-  adversary and `qZ`-call environment costs at most `qA + qZ * (qA + 1)`
-  (`exec_fotFixedLen_isQueryBounded`).
+* **Call budgets.** The functionality adds no oracle calls: a run costs only the private samples
+  of the driving program (`runStringOT_isQueryBounded`).
 * **Unselected-message secrecy.** Once a corrupted receiver has chosen `c`, runs with different
   equal-length strings in slot `!c` coincide (`runStringOT_unselected_eq`), giving error `0`
   (`fotFixedLen_unselected_indistinguishableWithin`) and guessing probability at most
@@ -74,6 +71,29 @@ the backdoor status shows whether the sender's pair was accepted.
   `Cslib.Crypto.Protocols.UC.stringOTReceiverGame`: choice-privacy experiment.
 * `Cslib.Crypto.Protocols.UC.stringOTReadAdv`, `Cslib.Crypto.Protocols.UC.stringOTPollAdv`:
   explicit sharpness witnesses.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.runStringOT_isQueryBounded`: closed runs cost only the driving
+  program's private samples.
+* `Cslib.Crypto.Protocols.UC.runStringOT_unselected_eq`,
+  `Cslib.Crypto.Protocols.UC.fotFixedLen_unselected_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.UC.fotFixedLen_unselected_guess_succWithin`: error-`0` unselected-message
+  secrecy and `(2 ^ len κ)⁻¹` guessing bound against a corrupted receiver.
+* `Cslib.Crypto.Protocols.UC.runStringOT_choice_eq`,
+  `Cslib.Crypto.Protocols.UC.fotFixedLen_choice_indistinguishableWithin`: error-`0` choice privacy
+  without polling the receiver's honest port.
+* `Cslib.Crypto.Protocols.UC.runStringOT_honest`,
+  `Cslib.Crypto.Protocols.UC.fotFixedLen_deliverySound_succWithin`: exact honest delivery and
+  error-`0` delivery soundness for an honest sender.
+* `Cslib.Crypto.Protocols.UC.succProbability_stringOTReadAdv_unselected`,
+  `Cslib.Crypto.Protocols.UC.succProbability_stringOTReadAdv_selected`,
+  `Cslib.Crypto.Protocols.UC.advantage_stringOTReadDistinguisher_selected`,
+  `Cslib.Crypto.Protocols.UC.not_fotFixedLen_selected_indistinguishableWithin`: tightness of the
+  guessing bound and necessity of restricting to the unselected slot.
+* `Cslib.Crypto.Protocols.UC.advantage_stringOTPollAdv`,
+  `Cslib.Crypto.Protocols.UC.not_fotFixedLen_choice_indistinguishableWithin_of_poll`: necessity of
+  the no-poll condition for choice privacy.
 
 ## References
 
@@ -180,17 +200,6 @@ theorem runStringOT_isQueryBounded {α : Type} (len : ℕ → ℕ) (C : Finset (
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k))
   | inr j => exact hM.2 j s'
-
-/-- Executing `fotFixedLen len` against a `qA`-call adversary and a `qZ`-call environment makes at
-most `qA + qZ * (qA + 1)` calls. -/
-theorem exec_fotFixedLen_isQueryBounded {AdvQ AdvR : Type} (len : ℕ → ℕ)
-    {A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool)) OTBackdoor OTBackdoorReply
-      AdvQ AdvR}
-    {C : Finset (Fin 2)} {Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) AdvQ AdvR}
-    {κ qA qZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded qA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
-    (exec (fotFixedLen len).toProtocol A C Z κ z).IsQueryBounded (qA + qZ * (qA + 1)) := by
-  simpa using isQueryBounded_exec (fotFixedLen_isBounded len κ C) hA (Z := Z) (z := z) hZ
 
 /-! ### Unselected-message secrecy against a corrupted receiver -/
 
@@ -549,7 +558,9 @@ private abbrev OTSubmitted (C : Finset (Fin 2)) (msgs : Option (OTMessages (List
 
 /-- **Delivery soundness with error `0`:** for an honest sender and any adversary, the receiver
 never outputs a string other than the selected one, including when the submitted pair is rejected
-for its length. -/
+for its length. Boundary note: when `1 ∈ C`, `corruptRouter` discards honest party-`1` `.query`
+calls (`none`), so `otDeliveryGame` evaluates to `PMF.pure false` trivially (matching
+`fot_deliverySound_succWithin`). -/
 theorem fotFixedLen_deliverySound_succWithin {AdvQ AdvR : Type} {Resource : Type*} (len : ℕ → ℕ)
     (A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool)) OTBackdoor OTBackdoorReply
       AdvQ AdvR)
@@ -772,5 +783,137 @@ theorem not_fotFixedLen_choice_indistinguishableWithin_of_poll {len : ℕ → �
       (stringOTReceiverGame len {0} true) StringOTReceiverAdv.WithinCalls ε :=
   Game.IndistinguishableWithin.not_of_lt κ 4 (stringOTPollAdv len)
     (stringOTPollAdv_withinCalls len κ) (by rwa [advantage_stringOTPollAdv hlen])
+
+/-! ### Boundary and separation witnesses -/
+
+-- Both choices deliver their own string, and a pair with one off-length string delivers nothing.
+private example :
+    runStringOT (fun _ => 2) ∅ 0 (stringOTHonestProgram ⟨[true, false], [false, true]⟩ false) =
+        pure (some (.delivered [true, false])) ∧
+      runStringOT (fun _ => 2) ∅ 0 (stringOTHonestProgram ⟨[true, false], [false, true]⟩ true) =
+        pure (some (.delivered [false, true])) ∧
+      runStringOT (fun _ => 2) ∅ 0 (stringOTHonestProgram ⟨[true, false], [false]⟩ false) =
+        pure none := by
+  simp [runStringOT_honest, OTMessages.select]
+
+-- The challenge swaps equal-length strings only.
+private example :
+    stringOTChallenge false ([true], [false], []) = [true] ∧
+      stringOTChallenge true ([true], [false], []) = [false] ∧
+      stringOTChallenge true ([true], [], []) = [true] := by
+  decide
+
+/-- Corrupted receiver that, after the sender's submission, tries to switch its choice to the other
+slot and then reads. -/
+private def switchAdv : StringOTSenderAdv Unit (List Bool) where
+  choice _ := false
+  offer _ := pure ([true, true], ())
+  finish _ _ := do
+    let _ ← queryAdv (.inl (1, .choose true))
+    let _ ← queryAdv (.inr .deliver)
+    let r ← queryAdv (.inl (1, .query))
+    pure <| match r with
+      | .inl (some (.delivered m)) => m
+      | _ => []
+
+-- Switching the choice does not help: the run is the same for two challenges of equal length.
+private example (κ : ℕ) :
+    runStringOT (fun _ => 2) {1} κ
+        (stringOTSenderProgram true switchAdv (fun _ => [false, false]) κ) =
+      runStringOT (fun _ => 2) {1} κ
+        (stringOTSenderProgram true switchAdv (fun _ => [false, true]) κ) :=
+  runStringOT_unselected_eq _ (by simp) _ (fun _ => rfl) κ
+
+-- The equal-length convention is needed: an off-length unselected string is rejected, and the
+-- backdoor status reveals it.
+private example :
+    let s : FixedLenOTState := { msgLen := 1, ot := { receiverChoice := some false } }
+    (fotFixedLenBackdoor .query (fotFixedLenInput 0 (.send (otPairAt false [true] [true])) s).2).1 =
+        .status ⟨true, true, false, false⟩ ∧
+      (fotFixedLenBackdoor .query (fotFixedLenInput 0 (.send (otPairAt false [true] [])) s).2).1 =
+        .status ⟨false, true, false, false⟩ :=
+  ⟨rfl, rfl⟩
+
+-- The same distinguisher has advantage `0` on the unselected slot and `1` on the selected slot, so
+-- error `1 / 2` at four calls holds for the former and fails for the latter.
+private example :
+    Game.advantage (stringOTSenderGame (fun _ => 3) {1} true false
+          (stringOTReadDistinguisher fun _ => 3) 0)
+        (stringOTSenderGame (fun _ => 3) {1} true true
+          (stringOTReadDistinguisher fun _ => 3) 0) = 0 ∧
+      Game.advantage (stringOTSenderGame (fun _ => 3) {1} false false
+          (stringOTReadDistinguisher fun _ => 3) 0)
+        (stringOTSenderGame (fun _ => 3) {1} false true
+          (stringOTReadDistinguisher fun _ => 3) 0) = 1 ∧
+      ¬ Game.IndistinguishableWithin (stringOTSenderGame (fun _ => 3) {1} false false)
+        (stringOTSenderGame (fun _ => 3) {1} false true) StringOTSenderAdv.WithinCalls
+        (fun _ _ => 1 / 2) :=
+  ⟨nonpos_iff_eq_zero.mp (fotFixedLen_unselected_indistinguishableWithin _ (by simp)
+      StringOTSenderAdv.WithinCalls 0 4 _ (stringOTReadAdv_withinCalls _ _ _ 0)),
+    advantage_stringOTReadDistinguisher_selected (by decide),
+    not_fotFixedLen_selected_indistinguishableWithin (κ := 0) (by decide) (by norm_num)⟩
+
+-- For three-bit strings the guessing bound is `1 / 8`; the reader attains it on the unselected slot
+-- and guesses the selected string with certainty.
+private example (adv : StringOTSenderAdv Unit (List Bool)) :
+    Game.succProbability (stringOTGuessGame (fun _ => 3) {1} true adv 0) ≤ 1 / 8 ∧
+      Game.succProbability (stringOTGuessGame (fun _ => 3) {1} true
+        (stringOTReadAdv (fun _ => 3) (fun _ => ()) fun _ m => m) 0) = 1 / 8 ∧
+      Game.succProbability (stringOTGuessGame (fun _ => 3) {1} false
+        (stringOTReadAdv (fun _ => 3) (fun _ => ()) fun _ m => m) 0) = 1 := by
+  have h8 : ((2 : ℝ≥0) ^ 3)⁻¹ = 1 / 8 := by norm_num
+  refine ⟨?_, ?_, succProbability_stringOTReadAdv_selected _ 0⟩
+  · exact (fotFixedLen_unselected_guess_succWithin (Resource := Unit) _ (by simp)
+      (fun _ _ _ => True) 0 () adv trivial).trans_eq h8
+  · exact (succProbability_stringOTReadAdv_unselected _ 0).trans h8
+
+/-- Corrupted sender that submits a pair, releases the output, and reads the backdoor status. -/
+private def statusAdv : StringOTReceiverAdv where
+  offer _ := pure (false, true, [])
+  finish _ _ := do
+    let _ ← queryAdv (.inl (0, .send ⟨[false], [true]⟩))
+    let _ ← queryAdv (.inr .deliver)
+    let r ← queryAdv (.inr .query)
+    pure (decide (r = .inr (.status ⟨true, true, true, false⟩)))
+
+private theorem statusAdv_noPoll (κ : ℕ) : statusAdv.NoPoll κ := fun _ =>
+  (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
+    (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
+      (OracleComp.QueriesSatisfy.query trivial).bind fun _ => .pure _
+
+-- Port-predicate cases for `StringOTNoPollQuery`.
+private example :
+    ¬ StringOTNoPollQuery (.inl (1, .query)) ∧ StringOTNoPollQuery (.inl (0, .query)) ∧
+      StringOTNoPollQuery (.inl (1, .choose true)) ∧
+      StringOTNoPollQuery (.inr (.inl (1, .query))) :=
+  ⟨fun h => h rfl, by simp [StringOTNoPollQuery], trivial, trivial⟩
+
+-- A corrupted sender reading the status learns nothing, while the polling witness has advantage
+-- `1`; hence error `1 / 2` at four calls fails without the no-poll condition.
+private example :
+    runStringOT (fun _ => 1) {0} 0 (stringOTReceiverProgram false statusAdv 0) =
+        runStringOT (fun _ => 1) {0} 0 (stringOTReceiverProgram true statusAdv 0) ∧
+      Game.advantage (stringOTReceiverGame (fun _ => 1) {0} false statusAdv 0)
+        (stringOTReceiverGame (fun _ => 1) {0} true statusAdv 0) = 0 ∧
+      Game.advantage (stringOTReceiverGame (fun _ => 1) {0} false (stringOTPollAdv fun _ => 1) 0)
+        (stringOTReceiverGame (fun _ => 1) {0} true (stringOTPollAdv fun _ => 1) 0) = 1 ∧
+      ¬ Game.IndistinguishableWithin (stringOTReceiverGame (fun _ => 1) {0} false)
+        (stringOTReceiverGame (fun _ => 1) {0} true) StringOTReceiverAdv.WithinCalls
+        (fun _ _ => 1 / 2) :=
+  ⟨runStringOT_choice_eq _ _ (statusAdv_noPoll 0),
+    nonpos_iff_eq_zero.mp (fotFixedLen_choice_indistinguishableWithin (Resource := Unit) _ _
+      (fun _ _ _ => True) 0 () statusAdv ⟨trivial, statusAdv_noPoll 0⟩),
+    advantage_stringOTPollAdv (by decide),
+    not_fotFixedLen_choice_indistinguishableWithin_of_poll (κ := 0) (by decide) (by norm_num)⟩
+
+-- The polling witness violates the no-poll condition whenever strings are nonempty, although it
+-- stays within four calls.
+private example :
+    (stringOTPollAdv fun _ => 1).WithinCalls 0 4 ∧ ¬ (stringOTPollAdv fun _ => 1).NoPoll 0 := by
+  refine ⟨stringOTPollAdv_withinCalls _ 0, fun h => ?_⟩
+  have hzero := (fotFixedLen_choice_indistinguishableWithin (Resource := Unit) (fun _ => 1) {0}
+    (fun _ _ _ => True)) 0 () (stringOTPollAdv fun _ => 1) ⟨trivial, h⟩
+  rw [advantage_stringOTPollAdv (by decide)] at hzero
+  exact absurd hzero (by norm_num)
 
 end Cslib.Crypto.Protocols.UC
