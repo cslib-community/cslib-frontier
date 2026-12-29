@@ -195,8 +195,8 @@ theorem survives_congr {u v : V} (h : Joins ends (merged ends σ I) u v)
   obtain ⟨hk, d, hd, hlt⟩ := hu
   exact ⟨kept_congr h hk, d, cleanedList_congr h ▸ hd, mergedThreshold_congr h ▸ hlt⟩
 
-/-- Step 3(a) keeps an entry when fewer than `c'` entries of the cleaned list are
-lighter. -/
+/-- Step 3(a) keeps an entry of the cleaned list exactly when fewer than `c'` entries of
+that list are strictly lighter. -/
 @[simp] theorem mem_truncatedList {u : V} {d : E × V} :
     d ∈ truncatedList ends w σ I m c' u ↔ d ∈ cleanedList ends w σ I m u ∧
       #{d' ∈ cleanedList ends w σ I m u | w d'.1 < w d.1} < c' := by
@@ -220,8 +220,8 @@ theorem newThreshold_congr {u v : V} (h : Joins ends (merged ends σ I) u v) :
     truncatedList_congr h]
 
 /-- An entry is stored after the phase when it was stored before, its merged list
-survives, fewer than `c'` entries of its cleaned list are strictly lighter, and its weight
-is below the new threshold. -/
+survives, the entry remains in the cleaned list with fewer than `c'` strictly lighter entries,
+and its weight is below the new threshold. -/
 theorem mem_darts_step {d : E × V} :
     d ∈ (step ends w σ I m c').darts ↔ d ∈ σ.darts ∧ Survives ends w σ I m d.2 ∧
       d ∈ truncatedList ends w σ I m c' d.2 ∧
