@@ -24,9 +24,26 @@ register_result "fin-csp-crucial-weakening" where
     Cslib.Complexity.FinCSP.MultiSortedCSP.crucial_uniqueCover_spec
   ]
   review := .recorded
-  scope := "Independent formulation referencing BartoKozik2012 and BartoKrokhinWillard2017 as \
-    background algebraic CSP context only (no unverified Zhuk bibliography key or uninspected \
-    section/theorem/page locator is claimed). \
+  scope := "Independent formulation (original := true, sources := []). Credits D. Zhuk, A Proof \
+    of the CSP Dichotomy Conjecture (J. ACM 67(5), Art. 30, 2020; arXiv:1704.01914v11) for the \
+    crucial-instance construction, cover terminology, and cycle-consistency preservation: \
+    Section 3.6 (weaker and crucial constraints, Remark 1 on same-domain weakenings on a variable \
+    subset preserving cycle-consistency and irreducibility, and Remark 3 on iterative \
+    crucial-instance extraction by projecting out dummy variables and replacing every constraint \
+    by all weaker constraints having no dummy variables until crucial), Section 6.3, Lemma 6.1 \
+    (expanded coverings and the related cycle-consistency and irreducibility preservation lemma), \
+    and Section 6.4 (critical relations and cover terminology). These section, remark, and lemma \
+    locators were checked against the arXiv:1704.01914v11 LaTeX source; J. ACM 67(5), Art. 30 \
+    numbering and pagination were not inspected, and Zhuk is not added to references.bib since \
+    this entry records an independent formulation rather than a source-correspondence claim. \
+    BartoKozik2012 and BartoKrokhinWillard2017 are cited in Crucial.lean as background algebraic \
+    CSP context. \
+    Differs from Zhuk's formulation in: (a) arbitrary target assignment sets U rather than only \
+    tuples of subdomains (D'_1, ..., D'_n); (b) the empty-list case cs = [] when no domain-valid \
+    assignment lies in U (whereas Zhuk's Section 3.6 definition requires a crucial instance to \
+    have at least one constraint); (c) subdirect critical factors via Dershowitz-Manna multiset \
+    minimization of violation counts; and (d) same-variable weakenings preserving numVars and \
+    domains rather than expanded coverings (without proving irreducibility). \
     Covers: (1) MultiSortedCSP.isWeakeningOf_spec — domain equality, solution pullback along \
     Fin.cast, constraint-path lifting with pathRel inclusion, cycle-consistency preservation \
     under 1-consistency, isLocallyNonempty preservation under well-formedness, and duplicate-free \

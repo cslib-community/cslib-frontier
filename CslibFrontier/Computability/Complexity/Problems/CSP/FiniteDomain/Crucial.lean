@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.MultiSorted
-public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.MultiSortedLinear.Defs
+public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.DomainAlg
 public import CslibFrontier.Logics.Polymorphism.Critical
 
 import Mathlib.Data.Multiset.DershowitzManna
+import Mathlib.Tactic.FinCases
 
 /-!
 # Crucial critical weakenings of multi-sorted finite-domain CSPs
@@ -51,9 +52,29 @@ invariant under an idempotent `m`-ary operation `w : (Fin m → Fin d) → Fin d
 
 ## Scope and limitations
 
-Independent formulation referencing [Barto and Kozik][BartoKozik2012] and
-[Barto, Krokhin, and Willard][BartoKrokhinWillard2017] solely as background algebraic CSP context
-(no unverified Zhuk bibliography key or uninspected section/theorem/page locator is claimed).
+Independent formulation crediting D. Zhuk, *A Proof of the CSP Dichotomy Conjecture* (J. ACM
+67(5), Art. 30, 2020; arXiv:1704.01914v11) for the motivating crucial-instance construction,
+cover terminology, and cycle-consistency preservation—specifically Section 3.6 (weaker and crucial
+constraints, Remark 1 on same-domain weakenings on a variable subset preserving cycle-consistency
+and irreducibility, and Remark 3 on iterative crucial-instance extraction by projecting out dummy
+variables and replacing every constraint by all weaker constraints having no dummy variables until
+crucial), Section 6.3, Lemma 6.1 (expanded coverings and the related cycle-consistency and
+irreducibility preservation lemma), and Section 6.4 (critical relations and cover terminology).
+These section, remark, and lemma locators were checked against the arXiv:1704.01914v11 LaTeX
+source; J. ACM 67(5), Art. 30 numbering and pagination were not inspected, and Zhuk is not added
+to `references.bib` since this is an independent formulation rather than a registered
+source-correspondence entry. [Barto and Kozik][BartoKozik2012] and
+[Barto, Krokhin, and Willard][BartoKrokhinWillard2017] are cited as background algebraic CSP
+context.
+
+This Lean formulation differs from Zhuk's in four respects: (a) it allows arbitrary target
+assignment sets `U : Set (Fin J.numVars → Fin d)` rather than only tuples of subdomains
+`(D'₁, …, D'ₙ)`; (b) it returns the empty constraint list `cs = []` when no domain-valid
+assignment lies in `U` (whereas Zhuk's Section 3.6 definition requires a crucial instance to have
+at least one constraint); (c) it extracts subdirect critical factors via Dershowitz–Manna multiset
+minimization of violation counts; and (d) it works with same-variable weakenings preserving
+`numVars` and `domains` rather than expanded coverings (and does not establish irreducibility).
+
 Covers `isWeakeningOf_spec`, `exists_crucial_weakening`, and `crucial_uniqueCover_spec`, including
 unsatisfiable cycles, repeated-scope constraint deduplication, proper subdomain restrictions
 `U = {σ | σ 0 ∈ B}` of satisfiable instances, empty `U`, nullary empty constraints, empty domains,
@@ -82,6 +103,10 @@ bridges, or the full finite-domain CSP dichotomy algorithm.
 
 ## References
 
+* D. Zhuk, *A Proof of the CSP Dichotomy Conjecture*, J. ACM 67(5), Art. 30, 2020;
+  arXiv:1704.01914v11 (Section 3.6, Remarks 1 and 3; Section 6.3, Lemma 6.1; Section 6.4; locators
+  checked against the arXiv:1704.01914v11 LaTeX source; J. ACM numbering/pagination not inspected;
+  not in `references.bib`).
 * [L. Barto and M. Kozik, *Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction
   Problem*][BartoKozik2012] (background algebraic foundations).
 * [L. Barto, A. Krokhin, and R. Willard, *Polymorphisms, and How to Use

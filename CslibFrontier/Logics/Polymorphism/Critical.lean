@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Polymorphism.IdemAlg
 public import CslibFrontier.Logics.Polymorphism.Cyclic.Basic
 
-import Mathlib.Order.Irreducible
+import CslibFrontier.Foundations.Order.Irreducible
 
 /-!
 # Coordinate Rectangularity Congruences and Critical-Relation Decomposition
@@ -120,6 +120,17 @@ related iff replacing coordinate `i` by `a` or `b` preserves membership in `R` f
   A.IsSubalg R ∧ R ≠ Set.univ ∧ ∀ S T : Set α, A.IsSubalg S → A.IsSubalg T → R = S ∩ T →
     R = S ∨ R = T
 
+/-- A meet-irreducible subalgebra `R` of `A` is inf-irreducible in the substructure lattice. -/
+private theorem IsMeetIrredSubalg.infIrred {sig : AlgSig.{w}} {α : Type u}
+    {A : IdemAlg sig α} {R : Set α} (hR : A.IsMeetIrredSubalg R) :
+    let _ := A.toStructure
+    InfIrred (⟨R, fun {n} => hR.1 n⟩ : sig.toLanguage.Substructure α) :=
+  let _ := A.toStructure
+  ⟨fun hmax => hR.2.1 (Set.Subset.antisymm (Set.subset_univ _) (hmax le_top)),
+    fun S T hST => (hR.2.2 S T (fun _ => S.fun_mem) (fun _ => T.fun_mem)
+      (congrArg SetLike.coe hST).symm).imp (SetLike.ext'_iff.mpr ·.symm)
+      (SetLike.ext'_iff.mpr ·.symm)⟩
+
 /-- If a meet-irreducible subalgebra `R` of `A` equals the intersection of finitely many
 subalgebras `F k` (`k ∈ s`), then `R = F k` for some `k ∈ s`. -/
 theorem IsMeetIrredSubalg.exists_mem_finset_eq {sig : AlgSig.{w}} {α : Type u} {κ : Type*}
@@ -128,15 +139,9 @@ theorem IsMeetIrredSubalg.exists_mem_finset_eq {sig : AlgSig.{w}} {α : Type u} 
     (heq : ∀ x : α, x ∈ R ↔ ∀ k ∈ s, x ∈ F k) :
     ∃ k ∈ s, R = F k := by
   let _ := A.toStructure
-  let RSub : sig.toLanguage.Substructure α := ⟨R, fun {n} => hR.1 n⟩
-  have hirr : InfIrred RSub :=
-    ⟨fun hmax => hR.2.1 (Set.Subset.antisymm (Set.subset_univ _) (hmax le_top)),
-      fun S T hST => (hR.2.2 S T (fun _ => S.fun_mem) (fun _ => T.fun_mem)
-        (congrArg SetLike.coe hST).symm).imp (SetLike.ext'_iff.mpr ·.symm)
-        (SetLike.ext'_iff.mpr ·.symm)⟩
   let FSub (k : {k // k ∈ s}) : sig.toLanguage.Substructure α :=
     ⟨F k.val, fun {n} => hF k.val k.property n⟩
-  obtain ⟨⟨k, hks⟩, _, hRk⟩ := hirr.finset_inf_eq (s := s.attach) (f := FSub) <|
+  obtain ⟨⟨k, hks⟩, _, hRk⟩ := hR.infIrred.finset_inf_eq (s := s.attach) (f := FSub) <|
     SetLike.ext fun x => by
       simp only [Finset.inf_eq_iInf, FirstOrder.Language.Substructure.mem_iInf, Finset.mem_attach,
         true_implies, Subtype.forall]
@@ -150,17 +155,14 @@ theorem IsMeetIrredSubalg.uniqueCover_spec {sig : AlgSig.{w}} {α : Type u} [Fin
     {A : IdemAlg sig α} {R : Set α} (hmir : A.IsMeetIrredSubalg R) :
     let Rstar := ⋂₀ {R' : Set α | A.IsSubalg R' ∧ R ⊂ R'}
     A.IsSubalg Rstar ∧ R ⊂ Rstar ∧ ∀ R' : Set α, A.IsSubalg R' → R ⊂ R' → Rstar ⊆ R' := by
-  classical
-  let F := {R' : Set α | A.IsSubalg R' ∧ R ⊂ R'}
-  refine ⟨fun n f x hx R' hR' => hR'.1 n f x fun i => hx i R' hR',
-    lt_of_le_of_ne (Set.subset_sInter fun _ hR' => hR'.2.subset) fun heq => ?_,
+  let _ := A.toStructure
+  have : Finite (sig.toLanguage.Substructure α) := Finite.of_injective _ SetLike.coe_injective
+  obtain ⟨C, ⟨hRC, hmin⟩, _⟩ := Cslib.ForMathlib.InfIrred.exists_unique_cover hmir.infIrred
+  exact ⟨fun n f x hx R' hR' => hR'.1 n f x fun i => hx i R' hR',
+    (SetLike.coe_ssubset_coe.mpr hRC).trans_le
+      (Set.subset_sInter fun R' hR' =>
+        hmin ⟨R', fun {n} => hR'.1 n⟩ (SetLike.coe_ssubset_coe.mp hR'.2)),
     fun R' hR' hRR' => Set.sInter_subset_of_mem ⟨hR', hRR'⟩⟩
-  obtain ⟨R', hR', hRR'⟩ := hmir.exists_mem_finset_eq (Set.toFinite F).toFinset id
-    (fun R' h => ((Set.Finite.mem_toFinset _).mp h).1)
-    fun x => by
-      conv_lhs => rw [heq]
-      simp only [F, Set.mem_sInter, Set.Finite.mem_toFinset, id_eq]
-  exact ((Set.Finite.mem_toFinset _).mp hR').2.ne hRR'
 
 /-- An indexed relation `R ⊆ ∀ i, α i` is critical for a family `A` of idempotent algebras if it
 is subdirect, meet-irreducible as a subalgebra of `IdemAlg.pi A`, and has no universal coordinate
