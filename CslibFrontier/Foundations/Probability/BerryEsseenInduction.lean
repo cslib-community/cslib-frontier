@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Probability.BerryEsseenDeletion
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexSmoothing
 import CslibFrontier.Foundations.Probability.ProductBerryEsseen
 import CslibFrontier.Foundations.Probability.WhitenedBerryEsseen
+import Mathlib.Probability.Distributions.Bernoulli
 
 /-!
 # Induction for the multivariate Berry–Esseen bound
@@ -200,24 +201,58 @@ theorem berryEsseen_sum_of_convexCutoffStep {A L : ℝ} (hL : 0 < L)
           isClosed_le a.1.continuous continuous_const).measurableSet
   exact berryEsseen_sum_of_isotropic_halfspaces (htest _ κ rfl le_rfl) hind hL3 hmean hcov hS hc hU
 
--- The analytic premise holds for every eligible one-dimensional family.
--- At L = 1 and whitened third-moment sum 1/512 this yields the bound 134/512.
-private example {Y : κ → Ω → EuclideanSpace ℝ (Fin 1)}
-    (hind : iIndepFun Y P) (hL3 : ∀ j, MemLp (Y j) 3 P) (hmean : ∀ j, ∫ ω, Y j ω ∂P = 0)
-    {S : Matrix (Fin 1) (Fin 1) ℝ}
-    (hcov : ∀ i k, cov[fun ω => (∑ j, Y j ω) i, fun ω => (∑ j, Y j ω) k; P] = S i k)
-    (hS : IsUnit S)
-    (hγ : ∑ j, ∫ ω, ‖toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (Y j ω)‖ ^ 3 ∂P = 1 / 512)
-    {U : Set (EuclideanSpace ℝ (Fin 1))} (hc : Convex ℝ U) (hU : MeasurableSet U) :
-    |P.real {ω | ∑ j, Y j ω ∈ U} - (multivariateGaussian 0 S).real U| ≤ 134 / 512 := by
-  have : IsProbabilityMeasure P := hind.isProbabilityMeasure
-  refine (berryEsseen_sum_of_convexCutoffStep (A := 60) (L := 1) zero_lt_one
-    ?_ hind hL3 hmean hcov hS hc hU).trans ?_
+-- The sum of 512² independent signs scaled by 1/512 has identity covariance.
+-- Its whitened third-moment sum is 1/512, in the small-error regime of the induction.
+private example {U : Set (EuclideanSpace ℝ (Fin 1))} (hc : Convex ℝ U) (hU : MeasurableSet U) :
+    ∃ n : ℕ, 512 ^ 2 = n ∧
+    let μ := bernoulliMeasure true false ⟨1 / 2, by constructor <;> norm_num⟩
+    let P := Measure.pi fun _ : Fin n => μ
+    let g := fun b : Bool => if b then (1 : ℝ) / 512 else -(1 / 512)
+    let v := fun b => (PiLp.single 2 0 (g b) : EuclideanSpace ℝ (Fin 1))
+    |P.real {ω | ∑ j, v (ω j) ∈ U} - (multivariateGaussian 0 1).real U| ≤ 134 / 512 := by
+  obtain ⟨n, hn⟩ : ∃ n : ℕ, 512 ^ 2 = n := ⟨_, rfl⟩
+  refine ⟨n, hn, ?_⟩
+  intro μ P g v
+  let Y := fun (j : Fin n) (ω : Fin n → Bool) => v (ω j)
+  have hind : iIndepFun Y P := iIndepFun_pi (X := fun _ => v) fun _ =>
+    (measurable_of_countable _).aemeasurable
+  have hL3 (j) : MemLp (Y j) 3 P :=
+    (show MemLp v 3 μ from .of_discrete).comp_measurePreserving (measurePreserving_eval _ j)
+  have hmean (j) : ∫ ω, Y j ω ∂P = 0 := by
+    change ∫ ω, v (ω j) ∂P = 0
+    rw [← integral_map (measurable_pi_apply j).aemeasurable
+      (measurable_of_countable v).aestronglyMeasurable, (measurePreserving_eval _ j).map_eq]
+    rw [integral_bernoulliMeasure]
+    norm_num [v, g, PiLp.single_neg]
+  have hcov (i k : Fin 1) :
+      cov[fun ω => (∑ j, Y j ω) i, fun ω => (∑ j, Y j ω) k; P] =
+        (1 : Matrix (Fin 1) (Fin 1) ℝ) i k := by
+    have hs (l : Fin 1) : (fun ω => (∑ j, Y j ω) l) =
+        ∑ j : Fin n, fun ω : Fin n → Bool => g (ω j) := by
+      funext ω
+      simp only [Y, v, WithLp.ofLp_sum, Finset.sum_apply, Subsingleton.elim l 0,
+        PiLp.single_apply, ite_true]
+    have hv : Var[g; μ] = (1 / 512 : ℝ) ^ 2 := by
+      rw [variance_eq_integral (measurable_of_countable g).aemeasurable]
+      norm_num [μ, integral_bernoulliMeasure, g]
+    rw [hs i, hs k, covariance_self (by fun_prop),
+      variance_sum_pi (X := fun _ => g) (μ := fun _ => μ) (fun _ => .of_discrete)]
+    simp only [hv, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    norm_num [← hn, Matrix.one_apply, Subsingleton.elim i k]
+  have hγ : ∑ j, ∫ ω, ‖Y j ω‖ ^ 3 ∂P = 1 / 512 := by
+    have hv (b : Bool) : ‖v b‖ = 1 / 512 := by
+      rw [show v b = PiLp.single 2 0 (g b) from rfl, PiLp.norm_single]
+      cases b <;> norm_num [g]
+    simp only [Y, hv, integral_const, probReal_univ, one_smul, sum_const, card_univ,
+      Fintype.card_fin, nsmul_eq_mul]
+    norm_num [← hn]
+  change |P.real {ω | ∑ j, Y j ω ∈ U} - (multivariateGaussian 0 1).real U| ≤ 134 / 512
+  refine (berryEsseen_sum_of_convexCutoffStep (A := 60) (L := 1) (X := Y) (S := 1) zero_lt_one
+    ?_ hind hL3 hmean hcov isUnit_one hc hU).trans ?_
   · intro τ _ _ _ Z hi hm hz hv _
     let b := EuclideanSpace.basisFun (Fin 1) ℝ
     refine convexCutoffStep_of_iIndepFun hi hm hz b (fun i => ?_) iIndepFun.of_subsingleton _
     simpa using hv (b i)
-  · rw [hγ]
-    norm_num
+  · norm_num [hγ]
 
 end Cslib.ForMathlib.Probability
