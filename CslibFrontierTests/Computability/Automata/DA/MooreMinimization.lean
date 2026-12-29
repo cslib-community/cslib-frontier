@@ -98,8 +98,14 @@ instance : DecidablePred (· ∈ chain4DFA.accept) :=
 
 -- Numbering-independent partition comparison under arbitrary block relabeling.
 example :
-    SamePartition (fun i : Fin 4 => i.val % 2) (fun i : Fin 4 => 7 + 5 * (1 - i.val % 2)) ∧
-      blockCount (fun i : Fin 4 => 7 + 5 * (1 - i.val % 2)) = 2 := by
+    Setoid.ker (fun i : Fin 4 => i.val % 2) =
+      Setoid.ker (fun i : Fin 4 => 7 + 5 * (1 - i.val % 2)) :=
+  Setoid.ext fun i j => by
+    change i.val % 2 = j.val % 2 ↔ 7 + 5 * (1 - i.val % 2) = 7 + 5 * (1 - j.val % 2)
+    revert i j
+    decide
+
+example : blockCount (fun i : Fin 4 => 7 + 5 * (1 - i.val % 2)) = 2 := by
   decide
 
 -- `demoDFA`: unreachable pruning, round/block counts, final partition agreement, and

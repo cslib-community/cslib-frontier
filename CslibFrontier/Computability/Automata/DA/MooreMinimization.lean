@@ -11,10 +11,12 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Automata.DA.Basic
 public import Cslib.Computability.Automata.DA.Reachable
 public import CslibFrontier.Algorithms.Reachability.WorklistBFS
+public import CslibFrontier.Foundations.Combinatorics.SetPartition.Basic
 public import CslibFrontier.Foundations.Data.List.Sort
 public import Mathlib.Data.FinEnum
 public import Mathlib.Data.List.Lex
-public import Mathlib.Logic.Function.Basic
+import Cslib.Foundations.Semantics.FLTS.FLTSToLTS
+import Cslib.Foundations.Semantics.LTS.Relation
 
 /-!
 # Computable Moore Partition Refinement and Shortest Distinguishing Words
@@ -27,8 +29,9 @@ automata (`Cslib.Automata.DA.FinAcc`) over finite alphabets
 Every public definition and typeclass instance is completely computable (zero `noncomputable`
 declarations) and runs without any semantic equivalence oracle:
 
-1. **Numbering-independent partitions.** `Function.FactorsThrough`, `SamePartition`,
-   `partitionBlocks`, and `blockCount` compare state colorings modulo block renumbering.
+1. **Numbering-independent partitions.** Partitions induced by state colorings are compared via
+   `Setoid.ker`, with executable `blockCount` bridged to `Cslib.SetPartition.blocks` via
+   `blockCount_eq_blocks_ker` and canonical ascending numbering via `idxOfSortVec`.
 2. **Computable BFS reachability.** Requiring only `[Fintype State] [DecidableEq State]` and
    `[FinEnum α]` (without needing `[FinEnum State]`), `reachableList` and `reachableFinDA`
    instantiate `Cslib.Reachability.worklistBFS` to prune unreachable states into an accessible DFA
@@ -36,7 +39,8 @@ declarations) and runs without any semantic equivalence oracle:
 3. **Materialized `Vector`-backed Moore refinement.** `initPartitionVec` and `refinePartitionVec`
    sort successor-block signatures lexicographically into contiguous block indices stored in
    `Vector ℕ n`, proving `k`-equivalence (`mooreRoundVec_eq_iff`) and `n - b` / `n - 2`
-   stabilization bounds (`mooreRoundVec_stabilizes_at_sub`, `mooreRoundVec_stabilizes_at_sub_two`).
+   stabilization bounds (`mooreRoundVec_stabilizes_at_sub`, `mooreRoundVec_stabilizes_at_sub_two`)
+   via `Cslib.SetPartition.eq_of_antitone_step`.
 4. **Early-terminating trace and shortest distinguishing words.** `mooreTrace` halts once
    `blockCount` stops growing; `distinguishingWord` backtracks from the first split round to return
    `none` iff states are equivalent, `some []` iff acceptance differs, and a global shortest
@@ -49,16 +53,14 @@ or the Section 3 average-case analysis.
 
 ## Main definitions
 
-* `SamePartition`, `partitionBlocks`, `blockCount`: numbering-independent partition equality,
-  block-set view, and block count on a finite type (using Mathlib's `Function.FactorsThrough` for
-  partition refinement).
+* `blockCount`: executable block count `(Finset.univ.image π).card` on a finite type.
 * `idxOfSortVec`: materialized `Vector ℕ n` canonical ascending value numbering via
   `List.insertSortedUnique`.
 * `reachableList`, `reachableIndex`, `reachableFinDA`: computable `Cslib.Reachability.worklistBFS`
   reachable-state enumeration and accessible indexed DFA on `Fin M.reachableList.length`.
 * `initPartitionVec`, `mooreSignatureVec`, `refinePartitionVec`, `mooreRoundVec`: materialized
   `Vector ℕ n` Moore partition-refinement operators via sorted successor-block signatures.
-* `mooreTraceLoop`, `mooreTrace`, `mooreFinalVec`, `mooreRounds`, `mooreInitialBlocks`,
+* `mooreTrace`, `mooreFinalVec`, `mooreRounds`, `mooreInitialBlocks`,
   `mooreStrictRefinements`, `mooreFinalPartition`: early-terminating refinement trace and
   stabilized partition without a semantic equivalence oracle.
 * `Distinguishes`, `distinguishingWord`: distinguishability predicate and shortest
@@ -66,15 +68,13 @@ or the Section 3 average-case analysis.
 
 ## Main results
 
-* `samePartition_iff_partitionBlocks_eq`, `card_partitionBlocks_eq_blockCount`,
-  `blockCount_lt_of_factorsThrough_not_samePartition`,
-  `samePartition_iff_blockCount_eq_of_factorsThrough`: numbering-independent partition equivalence
-  and strict block-count growth under strict refinement.
+* `blockCount_eq_blocks_ker`: bridge between executable `blockCount` and
+  `Cslib.SetPartition.blocks (Setoid.ker π)`.
 * `idxOfSortVec_eq_iff`, `image_idxOfSortVec`, `blockCount_idxOfSortVec`: equality
   characterization, contiguous `0, ..., card - 1` range, and block count of `idxOfSortVec`.
 * `mem_reachableList_iff_mem_reachable`, `language_reachableFinDA`, `reachable_reachableFinDA`:
   exactness and language preservation of BFS reachable-state pruning.
-* `mooreRoundVec_eq_iff`, `samePartition_mooreRoundVec_of_le`, `mooreRoundVec_stabilizes_at_sub`,
+* `mooreRoundVec_eq_iff`, `ker_mooreRoundVec_eq_of_le`, `mooreRoundVec_stabilizes_at_sub`,
   `mooreRoundVec_stabilizes_at_sub_two`: `k`-equivalence, fixed-point propagation, and `n - b` /
   `n - 2` stabilization bounds.
 * `mooreStrictRefinements_le_sub`, `mooreStrictRefinements_minimal`, `mooreFinalPartition_eq_iff`:
@@ -97,29 +97,20 @@ namespace Cslib.Automata.DA.FinAcc
 
 open Cslib Cslib.Automata Cslib.Automata.Acceptor
 
-/-! ### 1. Numbering-independent partitions and canonical sorting -/
+/-! ### 1. Block counts and canonical sorting -/
 
 section Partitions
 
 variable {R : Type*}
 
-/-- Two state-coloring maps induce the same partition iff they identify the same pairs of
-states (independent of block numbering). -/
-@[expose] def SamePartition (π₁ π₂ : R → ℕ) : Prop :=
-  ∀ p q : R, π₁ p = π₁ q ↔ π₂ p = π₂ q
-
-/-- Computable decidability of numbering-independent partition equality on a finite type. -/
-instance instDecidableSamePartition [Fintype R] (π₁ π₂ : R → ℕ) :
-    Decidable (SamePartition π₁ π₂) :=
-  inferInstanceAs (Decidable (∀ p q : R, π₁ p = π₁ q ↔ π₂ p = π₂ q))
-
-/-- Set of nonempty equivalence-class blocks induced by `π`, independent of block numbering. -/
-@[expose] def partitionBlocks [Fintype R] [DecidableEq R] (π : R → ℕ) : Finset (Finset R) :=
-  Finset.univ.image fun q => Finset.univ.filter fun r => π r = π q
-
 /-- Number of distinct blocks attained by `π` on `R`. -/
 @[expose] def blockCount [Fintype R] (π : R → ℕ) : ℕ :=
   (Finset.univ.image π).card
+
+/-- Executable `blockCount π` agrees with `Cslib.SetPartition.blocks (Setoid.ker π)`. -/
+theorem blockCount_eq_blocks_ker [Fintype R] (π : R → ℕ) :
+    blockCount π = Cslib.SetPartition.blocks (Setoid.ker π) :=
+  (Cslib.SetPartition.blocks_ker_eq_card_image π).symm
 
 /-- Canonical numbering of the distinct values of `f : Fin n → β` in strictly ascending order
 `0, ..., card - 1`, materialized as a `Vector ℕ n` so the sorted duplicate-free value list is
@@ -149,18 +140,9 @@ private theorem length_foldr_insertSortedUnique_toList_ofFn {n : ℕ} {β : Type
 value on them. -/
 theorem idxOfSortVec_eq_iff {n : ℕ} {β : Type*} [LinearOrder β] (f : Fin n → β)
     (p q : Fin n) : (idxOfSortVec f)[p] = (idxOfSortVec f)[q] ↔ f p = f q := by
-  let sorted := (Vector.ofFn f).toList.foldr List.insertSortedUnique []
-  have hmem : ∀ i : Fin n, f i ∈ sorted := fun i =>
-    (Cslib.ForMathlib.List.mem_foldr_insertSortedUnique _ _).mpr
-      (Vector.mem_toList_iff.mpr (Vector.mem_ofFn.mpr ⟨i, rfl⟩))
-  have hp : sorted.idxOf (f p) < sorted.length := List.idxOf_lt_length_of_mem (hmem p)
-  have hq : sorted.idxOf (f q) < sorted.length := List.idxOf_lt_length_of_mem (hmem q)
   rw [idxOfSortVec_getElem, idxOfSortVec_getElem]
-  refine ⟨fun h => ?_, congrArg sorted.idxOf⟩
-  have heq : sorted.idxOf (f p) = sorted.idxOf (f q) := h
-  calc f p = sorted[sorted.idxOf (f p)]'hp := (List.getElem_idxOf hp).symm
-    _ = sorted[sorted.idxOf (f q)]'hq := by simp only [heq]
-    _ = f q := List.getElem_idxOf hq
+  exact List.idxOf_inj ((Cslib.ForMathlib.List.mem_foldr_insertSortedUnique _ _).mpr
+    (Vector.mem_toList_iff.mpr (Vector.mem_ofFn.mpr ⟨p, rfl⟩)))
 
 private theorem idxOfSortVec_lt_card {n : ℕ} {β : Type*} [LinearOrder β] (f : Fin n → β)
     (q : Fin n) : (idxOfSortVec f)[q] < (Finset.univ.image f).card := by
@@ -195,121 +177,6 @@ theorem image_idxOfSortVec {n : ℕ} {β : Type*} [LinearOrder β] (f : Fin n �
 theorem blockCount_idxOfSortVec {n : ℕ} {β : Type*} [LinearOrder β] (f : Fin n → β) :
     blockCount (idxOfSortVec f).get = (Finset.univ.image f).card := by
   rw [blockCount, image_idxOfSortVec, Finset.card_range]
-
-/-- Reflexivity of `SamePartition`. -/
-theorem SamePartition.refl (π : R → ℕ) : SamePartition π π :=
-  fun _ _ => Iff.rfl
-
-/-- Symmetry of `SamePartition`. -/
-theorem SamePartition.symm {π₁ π₂ : R → ℕ} (h : SamePartition π₁ π₂) : SamePartition π₂ π₁ :=
-  fun p q => (h p q).symm
-
-/-- Transitivity of `SamePartition`. -/
-theorem SamePartition.trans {π₁ π₂ π₃ : R → ℕ}
-    (h₁ : SamePartition π₁ π₂) (h₂ : SamePartition π₂ π₃) : SamePartition π₁ π₃ :=
-  fun p q => (h₁ p q).trans (h₂ p q)
-
-private theorem eq_of_partitionBlocks_eq [Fintype R] [DecidableEq R] {π₁ π₂ : R → ℕ}
-    (heq : partitionBlocks π₁ = partitionBlocks π₂) {p q : R} (hpq : π₁ p = π₁ q) :
-    π₂ p = π₂ q := by
-  have hmem : (Finset.univ.filter fun r => π₁ r = π₁ p) ∈ partitionBlocks π₂ := by
-    rw [← heq]
-    exact Finset.mem_image_of_mem _ (Finset.mem_univ p)
-  obtain ⟨s, -, hs⟩ := Finset.mem_image.mp hmem
-  have hp : p ∈ Finset.univ.filter fun r => π₂ r = π₂ s := by
-    rw [hs]
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  have hq : q ∈ Finset.univ.filter fun r => π₂ r = π₂ s := by
-    rw [hs]
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hpq.symm
-  exact (Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm
-
-/-- Two colorings induce the same partition iff they have the same set of equivalence-class
-blocks. -/
-theorem samePartition_iff_partitionBlocks_eq [Fintype R] [DecidableEq R] (π₁ π₂ : R → ℕ) :
-    SamePartition π₁ π₂ ↔ partitionBlocks π₁ = partitionBlocks π₂ := by
-  constructor
-  · intro h
-    refine Finset.image_congr fun q _ => ?_
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact h r q
-  · intro heq p q
-    exact ⟨eq_of_partitionBlocks_eq heq, eq_of_partitionBlocks_eq heq.symm⟩
-
-/-- The number of blocks in `partitionBlocks π` equals `blockCount π`. -/
-@[scoped grind =]
-theorem card_partitionBlocks_eq_blockCount [Fintype R] [DecidableEq R] (π : R → ℕ) :
-    (partitionBlocks π).card = blockCount π := by
-  let mkBlock : ℕ → Finset R := fun k => Finset.univ.filter fun r => π r = k
-  have himg : partitionBlocks π = (Finset.univ.image π).image mkBlock := by
-    rw [partitionBlocks, Finset.image_image]
-    rfl
-  rw [himg, blockCount]
-  refine Finset.card_image_of_injOn fun k₁ hk₁ k₂ hk₂ heq => ?_
-  obtain ⟨q₁, -, rfl⟩ := Finset.mem_image.mp hk₁
-  have hmem : q₁ ∈ mkBlock k₂ := by
-    rw [← heq]
-    simp only [mkBlock, Finset.mem_filter, Finset.mem_univ, true_and]
-  exact (Finset.mem_filter.mp hmem).2
-
-/-- A partition on `R` has at most `Fintype.card R` blocks. -/
-theorem blockCount_le_card [Fintype R] (π : R → ℕ) : blockCount π ≤ Fintype.card R := by
-  simpa only [blockCount, Finset.card_univ] using Finset.card_image_le (s := Finset.univ) (f := π)
-
-scoped grind_pattern blockCount_le_card => blockCount π
-
-/-- A refining partition (`π.FactorsThrough π'`) has at least as many blocks as the coarser
-partition `π`. -/
-theorem blockCount_le_of_factorsThrough [Fintype R] {π π' : R → ℕ} (h : π.FactorsThrough π') :
-    blockCount π ≤ blockCount π' := by
-  let g := Function.extend π' π (fun _ => 0)
-  have hsub : Finset.univ.image π ⊆ (Finset.univ.image π').image g := by
-    intro x hx
-    obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hx
-    exact Finset.mem_image.mpr
-      ⟨π' r, Finset.mem_image_of_mem π' (Finset.mem_univ r), h.extend_apply (fun _ => 0) r⟩
-  exact (Finset.card_le_card hsub).trans Finset.card_image_le
-
-/-- A strictly finer partition (`π.FactorsThrough π'` and `¬ SamePartition π π'`) has strictly more
-blocks. -/
-theorem blockCount_lt_of_factorsThrough_not_samePartition [Fintype R] {π π' : R → ℕ}
-    (h : π.FactorsThrough π') (hne : ¬ SamePartition π π') :
-    blockCount π < blockCount π' := by
-  have hexPair : ∃ p q : R, π p = π q ∧ π' p ≠ π' q := by
-    by_contra hall
-    push Not at hall
-    exact hne fun p q => ⟨fun hpq => hall p q hpq, fun hpq' => h hpq'⟩
-  obtain ⟨p, q, hpq, hne'⟩ := hexPair
-  let g := Function.extend π' π (fun _ => 0)
-  have hsub : Finset.univ.image π ⊆ ((Finset.univ.image π').erase (π' q)).image g := by
-    intro x hx
-    obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hx
-    by_cases hrq : π' r = π' q
-    · refine Finset.mem_image.mpr ⟨π' p,
-        Finset.mem_erase.mpr ⟨hne', Finset.mem_image_of_mem π' (Finset.mem_univ p)⟩, ?_⟩
-      exact (h.extend_apply (fun _ => 0) p).trans (hpq.trans (h hrq).symm)
-    · refine Finset.mem_image.mpr ⟨π' r,
-        Finset.mem_erase.mpr ⟨hrq, Finset.mem_image_of_mem π' (Finset.mem_univ r)⟩, ?_⟩
-      exact h.extend_apply (fun _ => 0) r
-  calc blockCount π
-    _ ≤ (((Finset.univ.image π').erase (π' q)).image g).card := Finset.card_le_card hsub
-    _ ≤ ((Finset.univ.image π').erase (π' q)).card := Finset.card_image_le
-    _ < (Finset.univ.image π').card :=
-      Finset.card_erase_lt_of_mem (Finset.mem_image_of_mem π' (Finset.mem_univ q))
-
-/-- When `π.FactorsThrough π'`, the two partitions coincide (independent of numbering) iff they
-have the same number of blocks. -/
-theorem samePartition_iff_blockCount_eq_of_factorsThrough [Fintype R] {π π' : R → ℕ}
-    (h : π.FactorsThrough π') : SamePartition π π' ↔ blockCount π = blockCount π' := by
-  constructor
-  · intro hsame
-    exact le_antisymm (blockCount_le_of_factorsThrough h)
-      (blockCount_le_of_factorsThrough fun _ _ hpq => (hsame _ _).mp hpq)
-  · intro hcard
-    by_contra hne
-    exact (blockCount_lt_of_factorsThrough_not_samePartition h hne).ne hcard
 
 end Partitions
 
@@ -364,20 +231,12 @@ omit [Fintype State] [DecidableEq State] in
 private theorem reflTransGen_tr_iff_exists_mtr (M : DA.FinAcc State α) (s q : State) :
     Relation.ReflTransGen (fun a b => b ∈ (FinEnum.toList α).map (M.tr a)) s q ↔
       ∃ w : List α, M.mtr s w = q := by
-  constructor
-  · intro h
-    induction h with
-    | refl => exact ⟨[], rfl⟩
-    | tail _ hstep ih =>
-      obtain ⟨w, rfl⟩ := ih
-      obtain ⟨a, -, rfl⟩ := List.mem_map.mp hstep
-      exact ⟨w ++ [a], FLTS.mtr_concat_eq⟩
-  · rintro ⟨w, rfl⟩
-    induction w generalizing s with
-    | nil => exact Relation.ReflTransGen.refl
-    | cons a w ih =>
-      exact Relation.ReflTransGen.head
-        (List.mem_map.mpr ⟨a, FinEnum.mem_toList a, rfl⟩) (ih (M.tr s a))
+  have hrel : (fun a b => b ∈ (FinEnum.toList α).map (M.tr a)) =
+      M.toDA.toFLTS.toLTS.UnlabelledTr := by
+    ext a b
+    simp only [List.mem_map, FinEnum.mem_toList, true_and, LTS.UnlabelledTr, FLTS.toLTS]
+  rw [hrel, LTS.reflTransGen_unlabelledTr_iff]
+  exact exists_congr fun _ => FLTS.toLTS_mtr
 
 private theorem mem_reachableList_iff_exists_mtr (M : DA.FinAcc State α) (q : State) :
     q ∈ M.reachableList ↔ ∃ w : List α, M.mtr M.start w = q := by
@@ -539,10 +398,9 @@ theorem refinePartitionVec_eq_iff (D : DA.FinAcc (Fin n) α) (v : Vector ℕ n) 
     List.map_inj_left]
   refine and_congr Iff.rfl ⟨fun h a => h a (FinEnum.mem_toList a), fun h a _ => h a⟩
 
-/-- Every partition vector `v` factors through `D.refinePartitionVec v` (refinement never merges
-distinct blocks). -/
-theorem factorsThrough_refinePartitionVec (D : DA.FinAcc (Fin n) α) (v : Vector ℕ n) :
-    v.get.FactorsThrough (D.refinePartitionVec v).get :=
+/-- One Moore refinement step refines the partition `Setoid.ker v.get`. -/
+theorem ker_refinePartitionVec_le (D : DA.FinAcc (Fin n) α) (v : Vector ℕ n) :
+    Setoid.ker (D.refinePartitionVec v).get ≤ Setoid.ker v.get :=
   fun i j h => ((D.refinePartitionVec_eq_iff v i j).mp h).1
 
 /-- Every round of `mooreRoundVec` uses contiguous block numbers `0, ..., blockCount - 1`. -/
@@ -586,106 +444,90 @@ theorem mooreRoundVec_eq_iff (D : DA.FinAcc (Fin n) α) [DecidablePred (· ∈ D
       refine ⟨fun w hw => hall w (Nat.le_succ_of_le hw), fun a => ?_⟩
       exact (ih (D.tr i a) (D.tr j a)).mpr fun w hw => hall (a :: w) (Nat.succ_le_succ hw)
 
-private theorem samePartition_refinePartitionVec_of_samePartition (D : DA.FinAcc (Fin n) α)
-    {v₁ v₂ : Vector ℕ n} (h : SamePartition v₁.get v₂.get) :
-    SamePartition (D.refinePartitionVec v₁).get (D.refinePartitionVec v₂).get := by
-  intro i j
+private theorem ker_refinePartitionVec_congr (D : DA.FinAcc (Fin n) α) {v₁ v₂ : Vector ℕ n}
+    (h : Setoid.ker v₁.get = Setoid.ker v₂.get) :
+    Setoid.ker (D.refinePartitionVec v₁).get = Setoid.ker (D.refinePartitionVec v₂).get := by
+  have hiff : ∀ i j : Fin n, v₁[i] = v₁[j] ↔ v₂[i] = v₂[j] :=
+    fun i j => Setoid.ext_iff.mp h i j
+  ext i j
   change (D.refinePartitionVec v₁)[i] = (D.refinePartitionVec v₁)[j] ↔
     (D.refinePartitionVec v₂)[i] = (D.refinePartitionVec v₂)[j]
   rw [refinePartitionVec_eq_iff, refinePartitionVec_eq_iff]
-  exact and_congr (h i j) (forall_congr' fun a => h (D.tr i a) (D.tr j a))
-
-private theorem samePartition_mooreRoundVec_add (D : DA.FinAcc (Fin n) α)
-    [DecidablePred (· ∈ D.accept)] {k : ℕ}
-    (hstab : SamePartition (D.mooreRoundVec k).get (D.mooreRoundVec (k + 1)).get) (d : ℕ) :
-    SamePartition (D.mooreRoundVec k).get (D.mooreRoundVec (k + d)).get ∧
-      SamePartition (D.mooreRoundVec (k + d)).get (D.mooreRoundVec (k + d + 1)).get := by
-  induction d with
-  | zero => exact ⟨SamePartition.refl _, hstab⟩
-  | succ d ih =>
-    exact ⟨ih.1.trans ih.2, D.samePartition_refinePartitionVec_of_samePartition ih.2⟩
+  exact and_congr (hiff i j) (forall_congr' fun a => hiff (D.tr i a) (D.tr j a))
 
 /-- **Fixed-point propagation** (following [BassinoDavidNicaud2009, Sections 2.2-2.3]): once two
 consecutive Moore rounds induce the same partition, every later round induces that same
 partition. -/
-theorem samePartition_mooreRoundVec_of_le (D : DA.FinAcc (Fin n) α)
+theorem ker_mooreRoundVec_eq_of_le (D : DA.FinAcc (Fin n) α)
     [DecidablePred (· ∈ D.accept)] {k j : ℕ}
-    (hstab : SamePartition (D.mooreRoundVec k).get (D.mooreRoundVec (k + 1)).get) (hkj : k ≤ j) :
-    SamePartition (D.mooreRoundVec k).get (D.mooreRoundVec j).get := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hkj
-  exact (D.samePartition_mooreRoundVec_add hstab d).1
+    (hstab : Setoid.ker (D.mooreRoundVec (k + 1)).get = Setoid.ker (D.mooreRoundVec k).get)
+    (hkj : k ≤ j) :
+    Setoid.ker (D.mooreRoundVec j).get = Setoid.ker (D.mooreRoundVec k).get :=
+  (Nat.le_induction
+    (motive := fun r _ =>
+      Setoid.ker (D.mooreRoundVec r).get = Setoid.ker (D.mooreRoundVec k).get ∧
+        Setoid.ker (D.mooreRoundVec (r + 1)).get = Setoid.ker (D.mooreRoundVec r).get)
+    ⟨rfl, hstab⟩
+    (fun _ _ ⟨h1, h2⟩ => ⟨h2.trans h1, D.ker_refinePartitionVec_congr h2⟩)
+    j hkj).1
 
 /-- Once Moore's partition stabilizes at round `k`, it agrees with full Myhill-Nerode
 behavioral equivalence over all words. -/
 theorem mooreRoundVec_eq_iff_all_words_of_stabilizes (D : DA.FinAcc (Fin n) α)
     [DecidablePred (· ∈ D.accept)] {k : ℕ}
-    (hstab : SamePartition (D.mooreRoundVec k).get (D.mooreRoundVec (k + 1)).get) (i j : Fin n) :
+    (hstab : Setoid.ker (D.mooreRoundVec (k + 1)).get = Setoid.ker (D.mooreRoundVec k).get)
+    (i j : Fin n) :
     (D.mooreRoundVec k)[i] = (D.mooreRoundVec k)[j] ↔
       ∀ w : List α, D.mtr i w ∈ D.accept ↔ D.mtr j w ∈ D.accept := by
   constructor
   · intro hij w
-    have hsame := D.samePartition_mooreRoundVec_of_le hstab (le_max_left k w.length)
+    have hsame := D.ker_mooreRoundVec_eq_of_le hstab (le_max_left k w.length)
     have hmax : (D.mooreRoundVec (max k w.length))[i] = (D.mooreRoundVec (max k w.length))[j] :=
-      (hsame i j).mp hij
+      (Setoid.ext_iff.mp hsame i j).mpr hij
     exact (D.mooreRoundVec_eq_iff (max k w.length) i j).mp hmax w (le_max_right k w.length)
   · intro hall
     exact (D.mooreRoundVec_eq_iff k i j).mpr fun w _ => hall w
 
 /-- When all states share the same acceptance status (`blockCount = 1`), Moore's partition
 stabilizes immediately at round `0` (zero strict refinements). -/
-theorem samePartition_mooreRoundVec_zero_one_of_blockCount_eq_one (D : DA.FinAcc (Fin n) α)
+theorem ker_mooreRoundVec_one_eq_zero_of_blockCount_eq_one (D : DA.FinAcc (Fin n) α)
     [DecidablePred (· ∈ D.accept)] (hb : blockCount D.initPartitionVec.get = 1) :
-    SamePartition (D.mooreRoundVec 0).get (D.mooreRoundVec 1).get := by
-  have hall : ∀ i j : Fin n, D.initPartitionVec[i] = D.initPartitionVec[j] := by
-    intro i j
-    exact Finset.card_le_one.mp (Nat.le_of_eq hb)
-      D.initPartitionVec[i] (Finset.mem_image_of_mem D.initPartitionVec.get (Finset.mem_univ i))
-      D.initPartitionVec[j] (Finset.mem_image_of_mem D.initPartitionVec.get (Finset.mem_univ j))
-  intro i j
-  change D.initPartitionVec[i] = D.initPartitionVec[j] ↔
-    (D.refinePartitionVec D.initPartitionVec)[i] = (D.refinePartitionVec D.initPartitionVec)[j]
+    Setoid.ker (D.mooreRoundVec 1).get = Setoid.ker (D.mooreRoundVec 0).get := by
+  have hall : ∀ i j : Fin n, D.initPartitionVec[i] = D.initPartitionVec[j] := fun i j =>
+    Finset.card_le_one.mp hb.le
+      _ (Finset.mem_image_of_mem D.initPartitionVec.get (Finset.mem_univ i))
+      _ (Finset.mem_image_of_mem D.initPartitionVec.get (Finset.mem_univ j))
+  ext i j
+  change (D.refinePartitionVec D.initPartitionVec)[i] =
+      (D.refinePartitionVec D.initPartitionVec)[j] ↔
+    D.initPartitionVec[i] = D.initPartitionVec[j]
   rw [refinePartitionVec_eq_iff]
-  exact ⟨fun _ => ⟨hall i j, fun a => hall (D.tr i a) (D.tr j a)⟩, fun h => h.1⟩
+  exact ⟨fun h => h.1, fun _ => ⟨hall i j, fun a => hall (D.tr i a) (D.tr j a)⟩⟩
 
 /-- **Unified `n - b` stabilization theorem**: Moore's refinement stabilizes by round
 `n - b`, where `b = blockCount D.initPartitionVec.get ≤ 2`. -/
 theorem mooreRoundVec_stabilizes_at_sub (D : DA.FinAcc (Fin n) α)
     [DecidablePred (· ∈ D.accept)] :
-    SamePartition (D.mooreRoundVec (n - blockCount D.initPartitionVec.get)).get
-      (D.mooreRoundVec (n - blockCount D.initPartitionVec.get + 1)).get := by
-  set b := blockCount D.initPartitionVec.get
-  have hb_le : b ≤ n := by
-    simpa only [Fintype.card_fin] using blockCount_le_card D.initPartitionVec.get
-  by_contra hnot
-  have hstep : ∀ j ≤ n - b,
-      blockCount (D.mooreRoundVec j).get + 1 ≤ blockCount (D.mooreRoundVec (j + 1)).get := by
-    intro j hj
-    have hne : ¬ SamePartition (D.mooreRoundVec j).get (D.mooreRoundVec (j + 1)).get := by
-      intro hsame
-      have h1 := D.samePartition_mooreRoundVec_of_le hsame hj
-      have h2 := D.samePartition_mooreRoundVec_of_le hsame (Nat.le_succ_of_le hj)
-      exact hnot (h1.symm.trans h2)
-    exact blockCount_lt_of_factorsThrough_not_samePartition
-      (D.factorsThrough_refinePartitionVec (D.mooreRoundVec j)) hne
-  have hgrow : ∀ m ≤ n - b + 1, b + m ≤ blockCount (D.mooreRoundVec m).get := by
-    intro m hm
-    induction m with
-    | zero => simp only [Nat.add_zero, mooreRoundVec, b, le_refl]
-    | succ m ih =>
-      have hlt := hstep m (Nat.le_of_succ_le_succ hm)
-      have ihm := ih (Nat.le_of_succ_le hm)
-      omega
-  have hbound : blockCount (D.mooreRoundVec (n - b + 1)).get ≤ n := by
-    simpa only [Fintype.card_fin] using blockCount_le_card (D.mooreRoundVec (n - b + 1)).get
-  have hbig := hgrow (n - b + 1) le_rfl
-  omega
+    Setoid.ker (D.mooreRoundVec (n - blockCount D.initPartitionVec.get + 1)).get =
+      Setoid.ker (D.mooreRoundVec (n - blockCount D.initPartitionVec.get)).get := by
+  have hN : Nat.card (Fin n) -
+      Cslib.SetPartition.blocks (Setoid.ker (D.mooreRoundVec 0).get) =
+      n - blockCount D.initPartitionVec.get := by
+    rw [Nat.card_fin, mooreRoundVec, ← blockCount_eq_blocks_ker]
+  have h := Cslib.SetPartition.eq_of_antitone_step
+    (fun k => Setoid.ker (D.mooreRoundVec k).get)
+    (fun k => D.ker_refinePartitionVec_le (D.mooreRoundVec k))
+    (fun _ hk => D.ker_refinePartitionVec_congr hk)
+    (m := n - blockCount D.initPartitionVec.get + 1) (by omega)
+  rwa [hN] at h
 
 /-- **Classical `n - 2` stabilization bound** (following
 [BassinoDavidNicaud2009, Sections 2.2-2.3]): Moore's refinement stabilizes by round `n - 2` for
 every `n : ℕ`. -/
 theorem mooreRoundVec_stabilizes_at_sub_two (D : DA.FinAcc (Fin n) α)
     [DecidablePred (· ∈ D.accept)] :
-    SamePartition (D.mooreRoundVec (n - 2)).get (D.mooreRoundVec (n - 2 + 1)).get := by
+    Setoid.ker (D.mooreRoundVec (n - 2 + 1)).get =
+      Setoid.ker (D.mooreRoundVec (n - 2)).get := by
   have hb2 := D.blockCount_initPartitionVec_le_two
   rcases Nat.le_succ_iff.mp hb2 with hb1 | hb2eq
   · rcases Nat.le_succ_iff.mp hb1 with hb0 | hb1eq
@@ -698,10 +540,9 @@ theorem mooreRoundVec_stabilizes_at_sub_two (D : DA.FinAcc (Fin n) α)
         omega
       subst hn0
       simpa only [Nat.zero_sub] using hstab
-    · have h0 := D.samePartition_mooreRoundVec_zero_one_of_blockCount_eq_one hb1eq
-      have h1 := D.samePartition_mooreRoundVec_of_le h0 (Nat.zero_le (n - 2))
-      have h2 := D.samePartition_mooreRoundVec_of_le h0 (Nat.zero_le (n - 2 + 1))
-      exact h1.symm.trans h2
+    · have h0 := D.ker_mooreRoundVec_one_eq_zero_of_blockCount_eq_one hb1eq
+      exact (D.ker_mooreRoundVec_eq_of_le h0 (Nat.zero_le (n - 2 + 1))).trans
+        (D.ker_mooreRoundVec_eq_of_le h0 (Nat.zero_le (n - 2))).symm
   · simpa only [hb2eq] using D.mooreRoundVec_stabilizes_at_sub
 
 end MooreRefinement
@@ -721,20 +562,19 @@ private def mooreRoundTrace : ℕ → List (Vector ℕ n)
   | 0 => [D.initPartitionVec]
   | k + 1 => D.mooreRoundVec (k + 1) :: mooreRoundTrace k
 
-omit [DecidablePred (· ∈ D.accept)] in
-/-- Early-terminating Moore refinement loop accumulating the reverse partition trace and halting
-as soon as `blockCount` stops growing. -/
-@[expose] def mooreTraceLoop : ℕ → Vector ℕ n → List (Vector ℕ n) → List (Vector ℕ n)
-  | 0, _, acc => acc
-  | fuel + 1, cur, acc =>
-    let next := D.refinePartitionVec cur
-    if blockCount next.get = blockCount cur.get then acc
-    else mooreTraceLoop fuel next (next :: acc)
-
-/-- Computable early-terminating reverse trace of Moore partition vectors for `D`. -/
+/-- Computable early-terminating reverse trace of Moore partition vectors for `D`, halting as
+soon as `blockCount` stops growing. -/
 @[expose] def mooreTrace : List (Vector ℕ n) :=
   let v₀ := D.initPartitionVec
-  D.mooreTraceLoop (n - blockCount v₀.get) v₀ [v₀]
+  go (n - blockCount v₀.get) v₀ [v₀]
+where
+  /-- Fuel-bounded refinement loop accumulating the reverse partition trace for `mooreTrace`. -/
+  go : ℕ → Vector ℕ n → List (Vector ℕ n) → List (Vector ℕ n)
+    | 0, _, acc => acc
+    | fuel + 1, cur, acc =>
+      let next := D.refinePartitionVec cur
+      if blockCount next.get = blockCount cur.get then acc
+      else go fuel next (next :: acc)
 
 /-- Stabilized partition vector returned by the early-terminating Moore refinement loop. -/
 @[expose] def mooreFinalVec : Vector ℕ n :=
@@ -755,33 +595,36 @@ private theorem headD_mooreRoundTrace (k : ℕ) (d : Vector ℕ n) :
     (D.mooreRoundTrace k).headD d = D.mooreRoundVec k := by
   cases k <;> rfl
 
-private theorem mooreTraceLoop_spec (fuel k : ℕ)
+private theorem mooreTrace_go_spec (fuel k : ℕ)
     (hfuel : n - blockCount D.initPartitionVec.get ≤ k + fuel)
     (hstrict : ∀ j < k, blockCount (D.mooreRoundVec j).get <
       blockCount (D.mooreRoundVec (j + 1)).get) :
     ∃ r, k ≤ r ∧ r ≤ k + fuel ∧
-      D.mooreTraceLoop fuel (D.mooreRoundVec k) (D.mooreRoundTrace k) = D.mooreRoundTrace r ∧
+      mooreTrace.go D fuel (D.mooreRoundVec k) (D.mooreRoundTrace k) = D.mooreRoundTrace r ∧
       (∀ j < r, blockCount (D.mooreRoundVec j).get <
         blockCount (D.mooreRoundVec (j + 1)).get) ∧
-      SamePartition (D.mooreRoundVec r).get (D.mooreRoundVec (r + 1)).get := by
+      Setoid.ker (D.mooreRoundVec (r + 1)).get = Setoid.ker (D.mooreRoundVec r).get := by
   induction fuel generalizing k with
   | zero =>
     have hstab := D.mooreRoundVec_stabilizes_at_sub
-    have h1 : SamePartition (D.mooreRoundVec (n - blockCount D.initPartitionVec.get)).get
-        (D.mooreRoundVec k).get := D.samePartition_mooreRoundVec_of_le hstab (by omega)
-    have h2 : SamePartition (D.mooreRoundVec (n - blockCount D.initPartitionVec.get)).get
-        (D.mooreRoundVec (k + 1)).get := D.samePartition_mooreRoundVec_of_le hstab (by omega)
-    exact ⟨k, le_rfl, Nat.le_add_right k 0, rfl, hstrict, h1.symm.trans h2⟩
+    have h1 := D.ker_mooreRoundVec_eq_of_le hstab
+      (show n - blockCount D.initPartitionVec.get ≤ k by omega)
+    have h2 := D.ker_mooreRoundVec_eq_of_le hstab
+      (show n - blockCount D.initPartitionVec.get ≤ k + 1 by omega)
+    exact ⟨k, le_rfl, Nat.le_add_right k 0, rfl, hstrict, h2.trans h1.symm⟩
   | succ fuel ih =>
-    simp only [mooreTraceLoop]
+    simp only [mooreTrace.go]
     split_ifs with hcard
-    · have hsame := (samePartition_iff_blockCount_eq_of_factorsThrough
-        (D.factorsThrough_refinePartitionVec (D.mooreRoundVec k))).mpr hcard.symm
+    · have hsame : Setoid.ker (D.mooreRoundVec (k + 1)).get = Setoid.ker (D.mooreRoundVec k).get :=
+        Cslib.SetPartition.eq_of_le_of_blocks_eq (D.ker_refinePartitionVec_le (D.mooreRoundVec k))
+          (by simpa only [← blockCount_eq_blocks_ker, mooreRoundVec] using hcard)
       exact ⟨k, le_rfl, Nat.le_add_right k (fuel + 1), rfl, hstrict, hsame⟩
     · have hlt : blockCount (D.mooreRoundVec k).get <
           blockCount (D.mooreRoundVec (k + 1)).get := by
-        have hle := blockCount_le_of_factorsThrough
-          (D.factorsThrough_refinePartitionVec (D.mooreRoundVec k))
+        have hle : blockCount (D.mooreRoundVec k).get ≤
+            blockCount (D.refinePartitionVec (D.mooreRoundVec k)).get := by
+          rw [blockCount_eq_blocks_ker, blockCount_eq_blocks_ker]
+          exact Cslib.SetPartition.blocks_le_of_le (D.ker_refinePartitionVec_le (D.mooreRoundVec k))
         change blockCount (D.mooreRoundVec k).get <
           blockCount (D.refinePartitionVec (D.mooreRoundVec k)).get
         omega
@@ -796,10 +639,10 @@ private theorem mooreTrace_spec :
       D.mooreRounds ≤ n - blockCount D.initPartitionVec.get ∧
       (∀ j < D.mooreRounds, blockCount (D.mooreRoundVec j).get <
         blockCount (D.mooreRoundVec (j + 1)).get) ∧
-      SamePartition (D.mooreRoundVec D.mooreRounds).get
-        (D.mooreRoundVec (D.mooreRounds + 1)).get := by
+      Setoid.ker (D.mooreRoundVec (D.mooreRounds + 1)).get =
+        Setoid.ker (D.mooreRoundVec D.mooreRounds).get := by
   obtain ⟨r, -, hrle, htrace, hstr, hstab⟩ :=
-    D.mooreTraceLoop_spec (n - blockCount D.initPartitionVec.get) 0 (by omega)
+    D.mooreTrace_go_spec (n - blockCount D.initPartitionVec.get) 0 (by omega)
       (fun j hj => absurd hj (Nat.not_lt_zero j))
   change D.mooreTrace = D.mooreRoundTrace r at htrace
   have hr : D.mooreRounds = r := by
@@ -829,19 +672,18 @@ theorem mooreRounds_strict {k : ℕ} (hk : k < D.mooreRounds) :
 
 /-- Moore's partition stabilizes at `D.mooreRounds`. -/
 theorem mooreRounds_stabilizes :
-    SamePartition (D.mooreRoundVec D.mooreRounds).get
-      (D.mooreRoundVec (D.mooreRounds + 1)).get :=
+    Setoid.ker (D.mooreRoundVec (D.mooreRounds + 1)).get =
+      Setoid.ker (D.mooreRoundVec D.mooreRounds).get :=
   D.mooreTrace_spec.2.2.2
 
 /-- `D.mooreRounds` is the least round at which Moore's partition stabilizes. -/
 theorem mooreRounds_minimal {k : ℕ}
-    (hstab : SamePartition (D.mooreRoundVec k).get (D.mooreRoundVec (k + 1)).get) :
+    (hstab : Setoid.ker (D.mooreRoundVec (k + 1)).get = Setoid.ker (D.mooreRoundVec k).get) :
     D.mooreRounds ≤ k := by
   by_contra hlt
   have hstrict := D.mooreRounds_strict (Nat.lt_of_not_ge hlt)
-  have heq := (samePartition_iff_blockCount_eq_of_factorsThrough
-    (D.factorsThrough_refinePartitionVec (D.mooreRoundVec k))).mp hstab
-  exact hstrict.ne heq
+  rw [blockCount_eq_blocks_ker, blockCount_eq_blocks_ker, hstab] at hstrict
+  exact lt_irrefl _ hstrict
 
 /-- `D.mooreFinalVec` uses contiguous block numbers `0, ..., blockCount - 1`. -/
 theorem image_mooreFinalVec :
@@ -896,8 +738,10 @@ scoped grind_pattern mooreStrictRefinements_le_sub => M.mooreStrictRefinements
 
 /-- `M.mooreStrictRefinements` is the least round at which the reachable partition stabilizes. -/
 theorem mooreStrictRefinements_minimal (M : DA.FinAcc State α) [DecidablePred (· ∈ M.accept)]
-    {k : ℕ} (hstab : SamePartition (M.reachableFinDA.mooreRoundVec k).get
-      (M.reachableFinDA.mooreRoundVec (k + 1)).get) : M.mooreStrictRefinements ≤ k :=
+    {k : ℕ}
+    (hstab : Setoid.ker (M.reachableFinDA.mooreRoundVec (k + 1)).get =
+      Setoid.ker (M.reachableFinDA.mooreRoundVec k).get) :
+    M.mooreStrictRefinements ≤ k :=
   M.reachableFinDA.mooreRounds_minimal hstab
 
 /-- Two reachable states of `M` share the same final Moore block iff they accept the exact same
@@ -919,58 +763,68 @@ end TraceLoop
 
 section DistinguishingWords
 
-variable {n : ℕ} {State α : Type*}
+variable {State α : Type*}
 
 /-- Word `w` distinguishes states `p` and `q` in `M` when one reaches an accepting state on `w`
 and the other does not. -/
 @[expose] def Distinguishes (M : DA.FinAcc State α) (p q : State) (w : List α) : Prop :=
   ¬ (M.mtr p w ∈ M.accept ↔ M.mtr q w ∈ M.accept)
 
-variable [FinEnum α]
+variable [Fintype State] [DecidableEq State] [FinEnum α]
 
--- Internal backtracking helper over a canonical reverse Moore partition trace.
-private def distinguishingWordOfTrace (D : DA.FinAcc (Fin n) α) :
-    List (Vector ℕ n) → Fin n → Fin n → Option (List α)
-  | [], _, _ => none
-  | [v₀], i, j => if v₀[i] = v₀[j] then none else some []
-  | _ :: v :: rest, i, j =>
-    if v[i] ≠ v[j] then
-      D.distinguishingWordOfTrace (v :: rest) i j
-    else
-      match (FinEnum.toList α).find? (fun a => decide (v[D.tr i a] ≠ v[D.tr j a])) with
-      | none => none
-      | some a => (D.distinguishingWordOfTrace (v :: rest) (D.tr i a) (D.tr j a)).map (a :: ·)
-
-private theorem distinguishingWordOfTrace_mooreRoundTrace_succ (D : DA.FinAcc (Fin n) α)
-    [DecidablePred (· ∈ D.accept)] (k : ℕ) (i j : Fin n) :
-    D.distinguishingWordOfTrace (D.mooreRoundTrace (k + 1)) i j =
-      if (D.mooreRoundVec k)[i] ≠ (D.mooreRoundVec k)[j] then
-        D.distinguishingWordOfTrace (D.mooreRoundTrace k) i j
+/-- Computable shortest distinguishing word between two reachable states of `M`, returning `none`
+iff the states are Myhill-Nerode equivalent. -/
+@[expose] def distinguishingWord (M : DA.FinAcc State α) [DecidablePred (· ∈ M.accept)]
+    (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) : Option (List α) :=
+  go M.reachableFinDA.mooreTrace (M.reachableIndex p hp) (M.reachableIndex q hq)
+where
+  /-- Backtracks through a reverse Moore refinement trace to build a shortest distinguishing word
+  for `distinguishingWord`. -/
+  go : List (Vector ℕ M.reachableList.length) →
+      Fin M.reachableList.length → Fin M.reachableList.length → Option (List α)
+    | [], _, _ => none
+    | [v₀], i, j => if v₀[i] = v₀[j] then none else some []
+    | _ :: v :: rest, i, j =>
+      if v[i] ≠ v[j] then
+        go (v :: rest) i j
       else
         match (FinEnum.toList α).find?
-            (fun a => decide ((D.mooreRoundVec k)[D.tr i a] ≠ (D.mooreRoundVec k)[D.tr j a])) with
+            (fun a => decide (v[M.reachableFinDA.tr i a] ≠ v[M.reachableFinDA.tr j a])) with
         | none => none
         | some a =>
-          (D.distinguishingWordOfTrace (D.mooreRoundTrace k) (D.tr i a) (D.tr j a)).map
-            (a :: ·) := by
+          (go (v :: rest) (M.reachableFinDA.tr i a) (M.reachableFinDA.tr j a)).map (a :: ·)
+
+private theorem distinguishingWord_go_mooreRoundTrace_succ (M : DA.FinAcc State α)
+    [DecidablePred (· ∈ M.accept)] (k : ℕ) (i j : Fin M.reachableList.length) :
+    distinguishingWord.go M (M.reachableFinDA.mooreRoundTrace (k + 1)) i j =
+      if (M.reachableFinDA.mooreRoundVec k)[i] ≠ (M.reachableFinDA.mooreRoundVec k)[j] then
+        distinguishingWord.go M (M.reachableFinDA.mooreRoundTrace k) i j
+      else
+        match (FinEnum.toList α).find?
+            (fun a => decide ((M.reachableFinDA.mooreRoundVec k)[M.reachableFinDA.tr i a] ≠
+              (M.reachableFinDA.mooreRoundVec k)[M.reachableFinDA.tr j a])) with
+        | none => none
+        | some a =>
+          (distinguishingWord.go M (M.reachableFinDA.mooreRoundTrace k)
+            (M.reachableFinDA.tr i a) (M.reachableFinDA.tr j a)).map (a :: ·) := by
   cases k <;> rfl
 
-private theorem distinguishingWordOfTrace_roundTrace_none_iff (D : DA.FinAcc (Fin n) α)
-    [DecidablePred (· ∈ D.accept)] (k : ℕ) (i j : Fin n) :
-    D.distinguishingWordOfTrace (D.mooreRoundTrace k) i j = none ↔
-      (D.mooreRoundVec k)[i] = (D.mooreRoundVec k)[j] := by
+private theorem distinguishingWord_go_roundTrace_none_iff (M : DA.FinAcc State α)
+    [DecidablePred (· ∈ M.accept)] (k : ℕ) (i j : Fin M.reachableList.length) :
+    distinguishingWord.go M (M.reachableFinDA.mooreRoundTrace k) i j = none ↔
+      (M.reachableFinDA.mooreRoundVec k)[i] = (M.reachableFinDA.mooreRoundVec k)[j] := by
+  set D := M.reachableFinDA
   induction k generalizing i j with
   | zero =>
-    simp only [mooreRoundTrace, distinguishingWordOfTrace, mooreRoundVec]
-    by_cases h : D.initPartitionVec[i] = D.initPartitionVec[j]
-    · simp only [h, ↓reduceIte]
-    · simp only [h, ↓reduceIte, reduceCtorEq]
+    change (if D.initPartitionVec[i] = D.initPartitionVec[j] then none else some []) = none ↔
+      D.initPartitionVec[i] = D.initPartitionVec[j]
+    split_ifs <;> simp_all
   | succ k ih =>
-    rw [distinguishingWordOfTrace_mooreRoundTrace_succ]
+    rw [distinguishingWord_go_mooreRoundTrace_succ]
     split_ifs with hne
-    · rw [ih]
+    · rw [ih i j]
       exact ⟨fun heq => absurd heq hne,
-        fun h => absurd ((D.factorsThrough_refinePartitionVec (D.mooreRoundVec k)) h) hne⟩
+        fun h => absurd (D.ker_refinePartitionVec_le (D.mooreRoundVec k) h) hne⟩
     · push Not at hne
       rw [mooreRoundVec, refinePartitionVec_eq_iff]
       cases hfind : (FinEnum.toList α).find?
@@ -984,29 +838,28 @@ private theorem distinguishingWordOfTrace_roundTrace_none_iff (D : DA.FinAcc (Fi
         have hdec := List.find?_some hfind
         have hne_a : (D.mooreRoundVec k)[D.tr i a] ≠ (D.mooreRoundVec k)[D.tr j a] :=
           of_decide_eq_true hdec
-        have hnotnone : D.distinguishingWordOfTrace (D.mooreRoundTrace k)
+        have hnotnone : distinguishingWord.go M (D.mooreRoundTrace k)
             (D.tr i a) (D.tr j a) ≠ none :=
           mt (ih (D.tr i a) (D.tr j a)).mp hne_a
-        simp only [Option.map_eq_none_iff, hnotnone, false_iff, not_and, not_forall]
-        exact fun _ => ⟨a, hne_a⟩
+        exact ⟨fun h => absurd (Option.map_eq_none_iff.mp h) hnotnone,
+          fun ⟨_, hall⟩ => absurd (hall a) hne_a⟩
 
-private theorem distinguishingWordOfTrace_roundTrace_spec (D : DA.FinAcc (Fin n) α)
-    [DecidablePred (· ∈ D.accept)] (k : ℕ) (i j : Fin n) {w : List α}
-    (hw : D.distinguishingWordOfTrace (D.mooreRoundTrace k) i j = some w) :
-    D.Distinguishes i j w ∧ w.length ≤ k ∧
-      ∀ u : List α, D.Distinguishes i j u → w.length ≤ u.length := by
+private theorem distinguishingWord_go_roundTrace_spec (M : DA.FinAcc State α)
+    [DecidablePred (· ∈ M.accept)] (k : ℕ) (i j : Fin M.reachableList.length) {w : List α}
+    (hw : distinguishingWord.go M (M.reachableFinDA.mooreRoundTrace k) i j = some w) :
+    M.reachableFinDA.Distinguishes i j w ∧ w.length ≤ k ∧
+      ∀ u : List α, M.reachableFinDA.Distinguishes i j u → w.length ≤ u.length := by
+  set D := M.reachableFinDA
   induction k generalizing i j w with
   | zero =>
-    simp only [mooreRoundTrace, distinguishingWordOfTrace] at hw
-    by_cases heq : D.initPartitionVec[i] = D.initPartitionVec[j]
-    · simp only [heq, ↓reduceIte, reduceCtorEq] at hw
-    · simp only [heq, ↓reduceIte, Option.some.injEq] at hw
-      subst hw
-      have hdist : D.Distinguishes i j [] := by
-        simpa only [Distinguishes, FLTS.mtr_nil_eq, ← D.initPartitionVec_eq_iff i j] using heq
-      exact ⟨hdist, Nat.zero_le 0, fun _ _ => Nat.zero_le _⟩
+    change (if D.initPartitionVec[i] = D.initPartitionVec[j] then none else some []) = some w at hw
+    split_ifs at hw with heq
+    cases hw
+    have hdist : D.Distinguishes i j [] := by
+      simpa only [Distinguishes, FLTS.mtr_nil_eq, ← D.initPartitionVec_eq_iff i j] using heq
+    exact ⟨hdist, Nat.zero_le 0, fun _ _ => Nat.zero_le _⟩
   | succ k ih =>
-    rw [distinguishingWordOfTrace_mooreRoundTrace_succ] at hw
+    rw [distinguishingWord_go_mooreRoundTrace_succ] at hw
     split_ifs at hw with hne
     · obtain ⟨hdist, hlen, hmin⟩ := ih i j hw
       exact ⟨hdist, Nat.le_succ_of_le hlen, hmin⟩
@@ -1028,65 +881,14 @@ private theorem distinguishingWordOfTrace_roundTrace_spec (D : DA.FinAcc (Fin n)
         simp only [List.length_cons]
         omega
 
-variable [Fintype State] [DecidableEq State]
-
-/-- Computable shortest distinguishing word between two reachable states of `M`, returning `none`
-iff the states are Myhill-Nerode equivalent. -/
-@[expose] def distinguishingWord (M : DA.FinAcc State α) [DecidablePred (· ∈ M.accept)]
-    (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) : Option (List α) :=
-  let D := M.reachableFinDA
-  List.rec
-    (motive := fun _ =>
-      Fin M.reachableList.length → Fin M.reachableList.length → Option (List α))
-    (fun _ _ => none)
-    (fun v₀ tl ih i j =>
-      match tl with
-      | [] => if v₀[i] = v₀[j] then none else some []
-      | v :: _ =>
-        if v[i] ≠ v[j] then
-          ih i j
-        else
-          match (FinEnum.toList α).find? (fun a => decide (v[D.tr i a] ≠ v[D.tr j a])) with
-          | none => none
-          | some a => (ih (D.tr i a) (D.tr j a)).map (a :: ·))
-    D.mooreTrace (M.reachableIndex p hp) (M.reachableIndex q hq)
-
-private theorem distinguishingWord_eq_ofTrace (M : DA.FinAcc State α)
-    [DecidablePred (· ∈ M.accept)] (p q : State)
-    (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) :
-    M.distinguishingWord p q hp hq =
-      M.reachableFinDA.distinguishingWordOfTrace M.reachableFinDA.mooreTrace
-        (M.reachableIndex p hp) (M.reachableIndex q hq) := by
-  unfold distinguishingWord
-  dsimp only
-  generalize M.reachableFinDA.mooreTrace = trace
-  generalize M.reachableIndex p hp = i
-  generalize M.reachableIndex q hq = j
-  induction trace generalizing i j with
-  | nil => rfl
-  | cons v₀ tl ih =>
-    cases tl with
-    | nil => rfl
-    | cons v rest =>
-      dsimp only [distinguishingWordOfTrace]
-      change (if v[i] ≠ v[j] then _ else _) = _
-      by_cases hne : v[i] ≠ v[j]
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hne), ite_eq_left_of_eq_true _ _ (eq_true hne)]
-        exact ih i j
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hne),
-          ite_eq_right_of_eq_false _ _ (eq_false hne)]
-        cases (FinEnum.toList α).find? _ with
-        | none => rfl
-        | some a => exact congrArg (Option.map (a :: ·)) (ih _ _)
-
 /-- `M.distinguishingWord p q hp hq` returns `none` iff `p` and `q` have identical residual
 languages. -/
 theorem distinguishingWord_eq_none_iff (M : DA.FinAcc State α) [DecidablePred (· ∈ M.accept)]
     (p q : State) (hp : p ∈ M.reachableList) (hq : q ∈ M.reachableList) :
     M.distinguishingWord p q hp hq = none ↔
       ∀ w : List α, M.mtr p w ∈ M.accept ↔ M.mtr q w ∈ M.accept := by
-  rw [distinguishingWord_eq_ofTrace, M.reachableFinDA.mooreTrace_eq_roundTrace,
-    M.reachableFinDA.distinguishingWordOfTrace_roundTrace_none_iff,
+  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace,
+    distinguishingWord_go_roundTrace_none_iff,
     ← M.reachableFinDA.mooreFinalVec_eq_mooreRoundVec]
   exact M.mooreFinalPartition_eq_iff p q hp hq
 
@@ -1096,8 +898,8 @@ theorem distinguishingWord_spec (M : DA.FinAcc State α) [DecidablePred (· ∈ 
     {p q : State} {hp : p ∈ M.reachableList} {hq : q ∈ M.reachableList} {w : List α}
     (hw : M.distinguishingWord p q hp hq = some w) :
     M.Distinguishes p q w ∧ ∀ u : List α, M.Distinguishes p q u → w.length ≤ u.length := by
-  rw [distinguishingWord_eq_ofTrace, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
-  obtain ⟨hdist, -, hmin⟩ := M.reachableFinDA.distinguishingWordOfTrace_roundTrace_spec
+  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
+  obtain ⟨hdist, -, hmin⟩ := distinguishingWord_go_roundTrace_spec M
     M.reachableFinDA.mooreRounds (M.reachableIndex p hp) (M.reachableIndex q hq) hw
   have hiff : ∀ u : List α,
       M.reachableFinDA.Distinguishes (M.reachableIndex p hp) (M.reachableIndex q hq) u ↔
@@ -1131,8 +933,8 @@ theorem length_distinguishingWord_le_rounds (M : DA.FinAcc State α) [DecidableP
     {p q : State} {hp : p ∈ M.reachableList} {hq : q ∈ M.reachableList} {w : List α}
     (hw : M.distinguishingWord p q hp hq = some w) :
     w.length ≤ M.mooreStrictRefinements := by
-  rw [distinguishingWord_eq_ofTrace, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
-  exact (M.reachableFinDA.distinguishingWordOfTrace_roundTrace_spec
+  rw [distinguishingWord, M.reachableFinDA.mooreTrace_eq_roundTrace] at hw
+  exact (distinguishingWord_go_roundTrace_spec M
     M.reachableFinDA.mooreRounds (M.reachableIndex p hp) (M.reachableIndex q hq) hw).2.1
 
 end DistinguishingWords
