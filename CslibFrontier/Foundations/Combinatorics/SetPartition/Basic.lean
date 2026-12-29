@@ -43,6 +43,10 @@ finite `α` and no `Fintype` instance: statements that sum over the partitions a
   fewer blocks.
 * `Cslib.SetPartition.blocks_le_card`: a partition has at most as many blocks as elements.
 * `Cslib.SetPartition.blocks_ker`: the fibers of `f` are as many as the values of `f`.
+* `Cslib.SetPartition.blocks_ker_eq_card_image`: on a `Fintype`, the number of fibers of `f` equals
+  `(Finset.univ.image f).card`.
+* `Cslib.SetPartition.eq_of_antitone_step`: an antitone sequence of partitions whose equality
+  propagates stabilizes by round `Nat.card α - blocks (s 0)`.
 * `Cslib.SetPartition.pow_le_card_setoid`: $j^{N-j} \le B_N$, where $B_N$ is the number of
   partitions of $N$ elements.
 -/
@@ -112,6 +116,36 @@ correspond to the values of `f`. -/
 theorem blocks_ker [Finite α] {β : Type*} (f : α → β) :
     blocks (Setoid.ker f) = Nat.card (Set.range f) :=
   Nat.card_congr (Setoid.quotientKerEquivRange f)
+
+/-- On a `Fintype`, the number of blocks of `Setoid.ker f` equals `(Finset.univ.image f).card`. -/
+theorem blocks_ker_eq_card_image [Fintype α] {β : Type*} [DecidableEq β] (f : α → β) :
+    blocks (Setoid.ker f) = (Finset.univ.image f).card := by
+  rw [blocks_ker]
+  exact Nat.subtype_card (Finset.univ.image f) fun y => by
+    simp only [Finset.mem_image, Finset.mem_univ, true_and, Set.mem_range]
+
+/-- **Finite-partition stabilization**: an antitone sequence of partitions on a finite type `α`
+whose equality at `n` propagates to `n + 1` stabilizes by round `Nat.card α - blocks (s 0)`. -/
+theorem eq_of_antitone_step [Finite α] (s : ℕ → Setoid α)
+    (hle : ∀ n, s (n + 1) ≤ s n)
+    (hstep : ∀ n, s (n + 1) = s n → s (n + 2) = s (n + 1))
+    {m : ℕ} (hm : Nat.card α - blocks (s 0) ≤ m) :
+    s m = s (Nat.card α - blocks (s 0)) := by
+  have hprop {n r} (hn : s (n + 1) = s n) (hnr : n ≤ r) : s r = s n :=
+    (Nat.le_induction (motive := fun r _ => s r = s n ∧ s (r + 1) = s r)
+      ⟨rfl, hn⟩ (fun t _ ⟨h1, h2⟩ => ⟨h2.trans h1, hstep t h2⟩) r hnr).1
+  set N := Nat.card α - blocks (s 0)
+  suffices ∃ i ≤ N, s (i + 1) = s i by
+    obtain ⟨i, hi, h⟩ := this
+    rw [hprop h (hi.trans hm), hprop h hi]
+  by_contra! hne
+  have key : ∀ i ≤ N + 1, blocks (s 0) + i ≤ blocks (s i) :=
+    Nat.rec (fun _ => le_rfl) fun i ih hi => (ih (by omega)).trans_lt
+      (blocks_lt_of_lt (lt_of_le_of_ne (hle i) (hne i (by omega))))
+  have h1 := key (N + 1) le_rfl
+  have h2 := blocks_le_card (s (N + 1))
+  have h3 := blocks_le_card (s 0)
+  omega
 
 end Blocks
 
