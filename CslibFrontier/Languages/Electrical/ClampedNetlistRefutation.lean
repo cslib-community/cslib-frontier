@@ -358,7 +358,9 @@ private theorem exists_field {dec : SparseDecouplingCert} {real : SparseRealizat
     · exact (congrArg (D.Q₁' *ᵥ ·) Fin.append_castAdd_natAdd).trans (D.Q₁'_mulVec_reconstruct _ _)
   · exact (hasDerivWithinAt_state D hD (fun w hw => eq_of_eq_apply_sub_mul
       (Rails.monotone_current hR) (Rat.cast_nonneg.2 hr) hw (hW _)) hc hφ ht).congr_deriv
-      (by rw [← hLl]; rfl)
+      (by
+        rw [← hLl]
+        rfl)
 
 /-- The charges and fluxes determine the state of a decoupling, and the state determines them. -/
 private theorem state_eq {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ]
@@ -416,7 +418,7 @@ private theorem ae_state_notMem {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fint
 accepted, with the steady state `z₀`. For almost every choice of node potentials `φ₀` and branch
 currents `i₀`, no trajectory on `[0, ∞)` that starts with their charges and fluxes converges, in the
 charges and fluxes, to `z₀`: the exceptions have Lebesgue measure zero. What the trajectories do
-instead is not claimed. -/
+instead is not claimed, and "almost every" does not decide any one start, such as all zeros. -/
 theorem ae_not_tendsto_of_check {dec : SparseDecouplingCert} {real : SparseRealizationCert}
     {z₀ : List ℚ} {P : List (List ℚ)} {inst : InstabilityCert}
     (h : (unstable dec real z₀ P inst).check c p q R u = true) :
@@ -431,12 +433,14 @@ theorem ae_not_tendsto_of_check {dec : SparseDecouplingCert} {real : SparseReali
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨-, ⟨-, hinst⟩, hrate⟩ := h
   have hgrow := tendsto_norm_of_toLp (InstabilityCert.tendsto_norm_of_check hinst hrate)
-  have hnull := Cslib.ForMathlib.volume_setOf_tendsto_eq_zero hF hr hlin
+  have hnull := Cslib.ForMathlib.volume_setOf_tendsto_eq_zero hF Metric.isOpen_ball
+    (f := -(D.A *ᵥ (D.Q₁' *ᵥ realOfList _ z₀)))
+    (fun x hx => by rw [hlin x (Metric.ball_subset_closedBall hx), mulVec_sub, sub_eq_add_neg])
     (by
       rw [hA]
       exact fun C => ((eventually_ge_atTop 0).and (hgrow.eventually_gt_atTop C)).exists)
   filter_upwards [ae_state_notMem D hnull] with s hs φ i hφ h₀ hlim
-  refine hs ⟨_, ?_, hstate φ i hφ, ?_⟩
+  refine hs ⟨_, ?_, hstate φ i hφ, _, Metric.mem_ball_self hr, ?_⟩
   · exact (state_eq D _ _).trans ((congrArg (fun y => D.P₁ *ᵥ Fin.append 0 y) h₀).trans
       (state_eq D _ _).symm)
   · have hP : Continuous fun y : Fin (c.withClamp p q).branches.length → ℝ =>
