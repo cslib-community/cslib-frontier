@@ -209,11 +209,11 @@ theorem mem_mergedList_pt (h : Stores ends σ edge pt D next) {d : δ}
     have hy : y ∈ D := (SameCycle.iff_of_forall_apply_iff hm.apply_mem_iff hc).1 hd
     exact ⟨(h.mem_darts y).2 hy, (hm.sameCycle_iff hd hy).1 hc⟩
 
-omit [LinearOrder W] in
+omit hm [LinearOrder W] in
 -- A set of entries of the merged list of `d` has as many elements as the part of the cycle
 -- of `d` it comes from.
 private theorem card_eq_ncard (he : IsEntries ends edge pt mate)
-    (hloop : ∀ d ∈ D, pt (mate d) ≠ pt d) {d : δ} (hd : d ∈ D) {s : Finset (E × V)}
+    {d : δ} (hloop : ∀ y, P.SameCycle d y → pt (mate y) ≠ pt y) {s : Finset (E × V)}
     {q : δ → Prop}
     (hs : ∀ e x, (e, x) ∈ s ↔ ∃ y, P.SameCycle d y ∧ q y ∧ edge y = e ∧ pt y = x) :
     #s = {y | P.SameCycle d y ∧ q y}.ncard := by
@@ -226,18 +226,17 @@ private theorem card_eq_ncard (he : IsEntries ends edge pt mate)
     · rintro ⟨y, ⟨hc, hq⟩, heq⟩
       exact ⟨y, hc, hq, congrArg Prod.fst heq, congrArg Prod.snd heq⟩
   have hinj : Set.InjOn (fun y => (edge y, pt y)) {y | P.SameCycle d y ∧ q y} :=
-    fun y hy z _ hyz => he.dart_inj
-      (hloop y ((SameCycle.iff_of_forall_apply_iff hm.apply_mem_iff hy.1).1 hd))
-      (congrArg Prod.fst hyz) (congrArg Prod.snd hyz)
+    fun y hy z _ hyz =>
+      he.dart_inj (hloop y hy.1) (congrArg Prod.fst hyz) (congrArg Prod.snd hyz)
   rw [← Set.ncard_coe_finset, himg, hinj.ncard_image]
 
 omit [LinearOrder W] in
 -- A merged list has as many entries as the period of its cycle.
 private theorem card_mergedList_pt (h : Stores ends σ edge pt D next)
-    (he : IsEntries ends edge pt mate) (hloop : ∀ d ∈ D, pt (mate d) ≠ pt d) {d : δ}
+    (he : IsEntries ends edge pt mate) {d : δ} (hloop : ∀ y, P.SameCycle d y → pt (mate y) ≠ pt y)
     (hd : d ∈ D) :
     #(mergedList ends σ I (pt d)) = minimalPeriod P d := by
-  rw [card_eq_ncard hm he hloop hd (q := fun _ => True) fun e x =>
+  rw [card_eq_ncard he hloop (q := fun _ => True) fun e x =>
     (h.mem_mergedList_pt hm hd).trans (by simp only [true_and]), ← ncard_sameCycle]
   simp only [and_true]
 
@@ -245,7 +244,7 @@ omit [LinearOrder W] in
 /-- A merged list is kept when its cycle has period at most `m` and the mate of every entry
 of an edge of `I` is stored. -/
 theorem kept_pt_iff (h : Stores ends σ edge pt D next) (he : IsEntries ends edge pt mate)
-    (hloop : ∀ d ∈ D, pt (mate d) ≠ pt d) {d : δ} (hd : d ∈ D) :
+    {d : δ} (hloop : ∀ y, P.SameCycle d y → pt (mate y) ≠ pt y) (hd : d ∈ D) :
     Kept ends σ I m (pt d) ↔
       minimalPeriod P d ≤ m ∧ ∀ y, P.SameCycle d y → edge y ∈ I → mate y ∈ D := by
   rw [← h.card_mergedList_pt hm he hloop hd]
@@ -302,12 +301,12 @@ theorem mem_cleanedList_pt (h : Stores ends σ edge pt D next) {d : δ}
 open scoped Classical in
 /-- The number of entries of a cleaned list below a weight, counted on the cycle. -/
 theorem card_filter_cleanedList_pt (h : Stores ends σ edge pt D next)
-    (he : IsEntries ends edge pt mate) (hloop : ∀ d ∈ D, pt (mate d) ≠ pt d) {d : δ}
+    (he : IsEntries ends edge pt mate) {d : δ} (hloop : ∀ y, P.SameCycle d y → pt (mate y) ≠ pt y)
     (hd : d ∈ D) (v : W) :
     #{a ∈ cleanedList ends w σ I m (pt d) | w a.1 < v} =
       {y | P.SameCycle d y ∧
         (¬Redundant ends w σ I m (edge y, pt y) ∧ w (edge y) < v)}.ncard := by
-  refine card_eq_ncard hm he hloop hd fun e x => ?_
+  refine card_eq_ncard he hloop fun e x => ?_
   rw [Finset.mem_filter, h.mem_cleanedList_pt hm hd]
   constructor
   · rintro ⟨⟨y, hc, hr, rfl, rfl⟩, hlt⟩

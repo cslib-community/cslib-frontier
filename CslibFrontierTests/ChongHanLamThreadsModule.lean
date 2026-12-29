@@ -7,7 +7,6 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.Lean.ChongHanLam.Stored
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Threads
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.PhaseTables
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
@@ -191,7 +190,7 @@ private theorem oneEncodes :
 example : Encodes 1 oneInput.pres' (oneInput.succ' 1) oneInput.nthr oneEnds (fun _ => 0)
     (fun _ => 1) (step oneEnds (oneInput.weight 1) oneState Set.univ (2 ^ 1) 1) :=
   oneEncodes.step (a := oneInput) (I := Set.univ) (fun _ => rfl)
-    (fun _ => iff_of_true one_ne_zero trivial) (fun _ => Nat.one_pos) fun e _ x y hxy => by
+    (fun _ _ => iff_of_true one_ne_zero trivial) (fun _ _ => Nat.one_pos) fun e _ x y hxy => by
       have hset : (oneState.group ∪ full oneEnds oneState Set.univ \ {e} : Set (Fin 1)) = ∅ :=
         Set.eq_empty_of_forall_notMem fun b hb =>
           hb.elim id fun hb => hb.2 (Subsingleton.elim b e)
@@ -199,5 +198,29 @@ example : Encodes 1 oneInput.pres' (oneInput.succ' 1) oneInput.nthr oneEnds (fun
       rintro rfl
       rcases Sym2.eq_iff.1 hxy with ⟨h0, h1⟩ | ⟨h0, h1⟩ <;>
         exact absurd (h0.trans h1.symm) (by decide)
+
+-- Two equally light edges at a common vertex both pass the cutoff at rank one.
+private def tied : Input :=
+  { oneInput with
+    top := 2
+    wt := fun _ => 1
+    thr := fun _ => 2
+    inI := fun _ => 0
+    succ := fun x => if x = 0 then 2 else if x = 2 then 0 else x }
+
+example : tied.rank 0 = 0 ∧ tied.rank 2 = 0 ∧ tied.pres' 0 = 1 ∧ tied.pres' 2 = 1 ∧
+    tied.succ' 2 0 = 2 ∧ tied.succ' 2 2 = 0 := by decide
+
+-- The mates 1 and 3 share a long list. Their two-entry windows have different leaders.
+-- The cheaper parallel edge is missed by `light`, but the mate's list fails `kept`.
+private def longMate : Input :=
+  { tied with
+    top := 3
+    thr := fun _ => 3
+    wt := fun e => if e = 0 then 1 else if e = 1 then 0 else 2
+    succ := fun x => match x with | 1 => 3 | 3 => 4 | 4 => 1 | _ => tied.succ x }
+
+example : longMate.short 0 = 1 ∧ longMate.short 1 = 0 ∧ longMate.lead 1 ≠ longMate.lead 3 ∧
+    longMate.light 0 = 1 ∧ longMate.kept 1 = 0 ∧ longMate.red 0 = 0 := by decide
 
 end PhaseTables
