@@ -73,9 +73,13 @@ Element values are rational, as in `ToleranceDecl`; input values are real.
 * `DCRange` and its `Holds`, `wellPosed`, `readings`, `violations` and `check`; `CornerReading`.
 * `DCRange.readingsOn`: the corner readings of a part of the box, such as a piece of
   `ToleranceDecl.cut`.
+* `DCRange.HoldsAt`, `DCRange.checkOn`: the claim at one instance, and its check over pieces, for a
+  set of instances that does not fill the box.
 
 ## Main results
 
+* `DCRange.holdsAt_of_checkOn`: an accepted check over pieces proves the claim at every instance
+  in a piece.
 * `DCRange.holds_of_check`: an accepted check proves the claim.
 * `DCRange.holds_iff_violations`: for well-posed data the check is exact.
 * `DCRange.exists_of_mem_readings`: for well-posed data every computed reading is the reading at an
@@ -496,13 +500,17 @@ abbrev circuit (θ : List ℚ) : Netlist := (S.tol.substitute θ P).netlist
   (match S.lo with | some a => decide (a ≤ y) | none => true) &&
     (match S.hi with | some b => decide (y ≤ b) | none => true)
 
-/-- **The claim**: for every admitted instance and all input values in their ranges there is
-exactly one operating point, and the probe reads a value within the bounds there. -/
-@[expose] def Holds : Prop :=
-  ∀ θ, S.tol.Admits θ → ∀ u, (S.circuit P θ).InputsWithin S.sources u →
+/-- **The claim at the instance `θ`**: for all input values in their ranges there is exactly one
+operating point, and the probe reads a value within the bounds there. -/
+@[expose] def HoldsAt (θ : List ℚ) : Prop :=
+  ∀ u, (S.circuit P θ).InputsWithin S.sources u →
     (∃! z : (Fin (S.circuit P θ).nodes → ℝ) × (Fin (S.circuit P θ).branches.length → ℝ),
       (S.circuit P θ).IsOperatingPoint u z.1 z.2) ∧
     ∀ φ i, (S.circuit P θ).IsOperatingPoint u φ i → S.Within (S.reading.eval φ i)
+
+/-- **The claim**: for every admitted instance and all input values in their ranges there is
+exactly one operating point, and the probe reads a value within the bounds there. -/
+@[expose] def Holds : Prop := ∀ θ, S.tol.Admits θ → S.HoldsAt P θ
 
 /-- **The structural check**: the declaration is attached to the netlist, with at most one element
 per parameter; the netlist is well formed; both nodes of a voltage probe are nodes of the netlist
@@ -536,6 +544,14 @@ certified; at a corner where the determinant vanishes the computed reading is `0
 certified violation (`exists_of_mem_violations`); for other data the entries are not certified. -/
 @[expose] def violations : List CornerReading :=
   (S.readings P).filter fun w => !S.within w.value
+
+/-- **The range check over pieces**: the data are well posed, and each piece has its corners in the
+box and all its corner readings within the bounds. The claim then holds at every instance that a
+piece admits (`holdsAt_of_checkOn`). For the whole box this shows no more than `check`, which is
+exact; the pieces serve for a set of instances that does not fill the box. -/
+@[expose] def checkOn (Ds : List ToleranceDecl) : Bool :=
+  S.wellPosed P && Ds.all fun D' =>
+    D'.corners.all S.tol.admits && (S.readingsOn P D').all fun w => S.within w.value
 
 /-- **The range check**: the data are well posed and no corner reading violates the bounds. -/
 @[expose] def check : Bool := S.wellPosed P && (S.violations P).isEmpty
@@ -728,6 +744,22 @@ theorem eval_mem_Icc_of_readingsOn (hw : S.wellPosed P = true) {D' : ToleranceDe
   rw [(operatingPoint_spec hw (ToleranceDecl.admits_of_forall_corner hsub hθ) u).2 φ i hop]
   obtain ⟨h₁, h₂⟩ := eval_bounds hw hsub hθ hu
   exact ⟨h₁ a fun w h => (hr w h).1, h₂ b fun w h => (hr w h).2⟩
+
+/-- **An accepted check over pieces proves the claim at every instance in a piece.** -/
+theorem holdsAt_of_checkOn {Ds : List ToleranceDecl} (h : S.checkOn P Ds = true) {θ : List ℚ}
+    (hθ : ∃ D' ∈ Ds, D'.Admits θ) : S.HoldsAt P θ := by
+  simp only [checkOn, Bool.and_eq_true, List.all_eq_true] at h
+  obtain ⟨hw, hDs⟩ := h
+  obtain ⟨D', hD', hθ'⟩ := hθ
+  have hsub := fun θc hc => ToleranceDecl.admits_iff.1 ((hDs D' hD').1 θc hc)
+  have hin := fun w hm => (within_iff _).1 ((hDs D' hD').2 w hm)
+  intro u hu
+  obtain ⟨h₁, h₂⟩ := eval_bounds hw hsub hθ' hu
+  obtain ⟨hz, he⟩ := operatingPoint_spec hw (ToleranceDecl.admits_of_forall_corner hsub hθ') u
+  refine ⟨hz, fun φ i hop => ?_⟩
+  rw [he φ i hop]
+  exact ⟨fun a ha => h₁ a fun w hm => by exact_mod_cast (hin w hm).1 a ha,
+    fun b hb => h₂ b fun w hm => by exact_mod_cast (hin w hm).2 b hb⟩
 
 /-- **A computed reading is attained**, on a part `D'` of the box whose corners are admitted: for
 well-posed data, every entry `w` of `readingsOn D'` is an admitted instance with input values in

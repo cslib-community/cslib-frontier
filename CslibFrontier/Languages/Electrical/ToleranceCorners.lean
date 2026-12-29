@@ -37,6 +37,8 @@ suffice.
 * `Cslib.Electrical.Text.ToleranceDecl.CoordAffine`: affine in each parameter separately.
 * `Cslib.Electrical.Text.ToleranceDecl.withRange`, `Cslib.Electrical.Text.ToleranceDecl.cut`:
   a part of the box, and its pieces along one parameter.
+* `Cslib.Electrical.Text.ToleranceDecl.cutAll`, `Cslib.Electrical.Text.ToleranceDecl.cutsCover`:
+  its pieces along several parameters, and the check that the cuts cover their ranges.
 * `Cslib.Electrical.Text.ToleranceDecl.VariesAffinely`: a branch that depends on a number only
   through its stamp, affinely.
 
@@ -52,6 +54,7 @@ suffice.
 * `ToleranceDecl.admits_of_forall_corner`: a box with its corners in another box lies in it.
 * `ToleranceDecl.exists_admits_cut`: the pieces of a box along one parameter
   (`ToleranceDecl.cut`) cover it.
+* `ToleranceDecl.exists_admits_cutAll`: so do the pieces along several parameters.
 
 The proofs do not follow a source.
 -/
@@ -242,6 +245,56 @@ theorem exists_admits_cut {D : ToleranceDecl} {θ : List ℚ} (hθ : D.Admits θ
                                 exact hbx.le,
           fun b' hb' => (hx y hy).2 b' (by simpa [List.getLast?_cons_cons] using hb')⟩) hc
       exact ⟨D', List.mem_cons_of_mem _ hD', h⟩
+
+/-- Whether the intervals between consecutive cuts cover `[lo, hi]`: there are at least two cuts,
+the first is at most `lo` and the last at least `hi`. The cuts need not be ordered. -/
+@[expose] def coversRange (cuts : List ℚ) (lo hi : ℚ) : Bool :=
+  decide (2 ≤ cuts.length) && cuts.head?.all (fun a => decide (a ≤ lo)) &&
+    cuts.getLast?.all fun b => decide (hi ≤ b)
+
+/-- A number of a covered range is between the first and the last cut. -/
+theorem mem_of_coversRange {cuts : List ℚ} {lo hi x : ℚ} (h : coversRange cuts lo hi = true)
+    (hlo : lo ≤ x) (hhi : x ≤ hi) :
+    ((∀ a ∈ cuts.head?, a ≤ x) ∧ ∀ b ∈ cuts.getLast?, x ≤ b) ∧ 2 ≤ cuts.length := by
+  simp only [coversRange, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
+  exact ⟨⟨fun a ha => (h.1.2 a ha).trans hlo, fun b hb => hhi.trans (h.2 b hb)⟩, h.1.1⟩
+
+/-- **The pieces of the box along several parameters**: for each `(k, cuts)` of the list the pieces
+so far are cut along parameter `k`. The number of pieces is the product of the numbers of
+intervals. -/
+@[expose] def cutAll (D : ToleranceDecl) : List (ℕ × List ℚ) → List ToleranceDecl
+  | [] => [D]
+  | (k, cuts) :: cs => (D.cut k cuts).flatMap fun D' => cutAll D' cs
+
+/-- Whether each entry `(k, cuts)` names a parameter of `D` and its cuts cover the range of it. -/
+@[expose] def cutsCover (D : ToleranceDecl) (cs : List (ℕ × List ℚ)) : Bool :=
+  cs.all fun c => D[c.1]?.any fun t => coversRange c.2 t.lo t.hi
+
+private theorem exists_admits_cutAll_aux {θ : List ℚ} : ∀ (cs : List (ℕ × List ℚ))
+    {D : ToleranceDecl}, D.Admits θ →
+    (∀ c ∈ cs, (∀ x ∈ θ[c.1]?, (∀ a ∈ c.2.head?, a ≤ x) ∧ ∀ b ∈ c.2.getLast?, x ≤ b) ∧
+      2 ≤ c.2.length) → ∃ D' ∈ D.cutAll cs, D'.Admits θ
+  | [], D, hθ, _ => ⟨D, List.mem_singleton_self _, hθ⟩
+  | c :: cs, _, hθ, hc => by
+    obtain ⟨hx, hl⟩ := hc c List.mem_cons_self
+    obtain ⟨D₁, hD₁, h₁⟩ := exists_admits_cut hθ hx hl
+    obtain ⟨D', hD', h'⟩ :=
+      exists_admits_cutAll_aux cs h₁ fun c' h' => hc c' (List.mem_cons_of_mem _ h')
+    exact ⟨D', List.mem_flatMap.2 ⟨D₁, hD₁, hD'⟩, h'⟩
+
+/-- **The pieces along several parameters cover the box**: if the cuts cover the ranges of their
+parameters, every admitted value vector is admitted by one of the pieces. -/
+theorem exists_admits_cutAll {D : ToleranceDecl} {θ : List ℚ} (hθ : D.Admits θ)
+    {cs : List (ℕ × List ℚ)} (hc : D.cutsCover cs = true) : ∃ D' ∈ D.cutAll cs, D'.Admits θ := by
+  refine exists_admits_cutAll_aux cs hθ fun c hm => ?_
+  obtain ⟨t, ht, hcov⟩ := (Option.any_eq_true _ _).1 (List.all_eq_true.1 hc c hm)
+  obtain ⟨hkD, rfl⟩ := List.getElem?_eq_some_iff.1 ht
+  have hkθ : c.1 < θ.length := hθ.length_eq ▸ hkD
+  have hr := hθ.get hkD hkθ
+  obtain ⟨hx, hl⟩ := mem_of_coversRange hcov hr.1 hr.2
+  refine ⟨fun x hx' => ?_, hl⟩
+  obtain rfl : θ[c.1] = x := Option.some.inj ((List.getElem?_eq_getElem hkθ).symm.trans hx')
+  exact hx
 
 /-- When each parameter lists at most one element, one parameter value changes the value of at
 most one declared name, linearly. -/
