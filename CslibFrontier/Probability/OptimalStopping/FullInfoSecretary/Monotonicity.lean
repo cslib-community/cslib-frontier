@@ -289,11 +289,7 @@ theorem gmValue_zero_succ_le {n : ℕ} (hn : 1 ≤ n) : gmValue (n + 1) 0 ≤ gm
       ENNReal.ofReal_one, one_mul]
 
 /-- The optimal win probability `gmValue n 0` is antitone on `n ≥ 1`. -/
-theorem gmValue_zero_antitoneOn : AntitoneOn (fun n : ℕ => gmValue n 0) (Set.Ici 1) := by
-  intro a ha b _ hab
-  have ha1 : 1 ≤ a := ha
-  induction hab with
-  | refl => exact le_rfl
-  | @step m hle ih => exact (gmValue_zero_succ_le (le_trans ha1 hle)).trans (ih (le_trans ha1 hle))
+theorem gmValue_zero_antitoneOn : AntitoneOn (fun n : ℕ => gmValue n 0) (Set.Ici 1) :=
+  antitoneOn_nat_Ici_of_succ_le fun _ hn => gmValue_zero_succ_le hn
 
 end Cslib.Probability.OptimalStopping.FullInfoSecretary
