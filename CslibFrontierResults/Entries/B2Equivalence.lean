@@ -53,7 +53,8 @@ register_result "b2-formula-balancing-and-nc1-equivalence" where
     1.82 log₂ L for De Morgan formulas while §6.1 p. 157 notes balancing over any finite complete \
     basis), polynomial De Morgan simulation, FormulaPolyB2 = FormulaPoly = NC 1 (nonuniform NC¹ \
     as in AroraBarak07 Ch. 6 Ex. 10, contrasting with logspace-uniform NC in §6.5.1 Def. 6.21), \
-    and exact parity leaf-size (n vs. n², using Khrapchenko's lower bound Jukna §6.8 Thm. 6.28; \
-    general Khrapchenko Thm. 6.27 lives in KhrapchenkoDepth.lean and Yablonskii's upper bound \
-    Thm. 6.29 is not registered here) and depth (k vs. 2k at n = 2^k) separations. Historical \
-    originals Spira1971 and Khrapchenko1971 are paywalled and not inspected locally."
+    and a parity leaf-size separation. B₂ requires exactly n leaves and De Morgan requires at \
+    least n² (Jukna §6.8 Thm. 6.28). The general Khrapchenko bound (Thm. 6.27) lives in \
+    KhrapchenkoDepth.lean. For n = 2^k, Yablonskii's upper bound (Thm. 6.29, not registered \
+    here) gives equality, and the exact depths are k and 2k respectively. Historical originals \
+    Spira1971 and Khrapchenko1971 are paywalled and not inspected locally."

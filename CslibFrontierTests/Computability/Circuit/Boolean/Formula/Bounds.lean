@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev
 import CslibFrontier.Computability.Circuit.Boolean.PartialKarchmerWigderson
+import CslibFrontier.Computability.Communication.XorPeriodAndMuxSensitivityKRW.ParityFormulaSize
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import Mathlib.Tactic.NormNum
 
@@ -40,6 +41,11 @@ open Cslib.Circuits.Boolean.SemiCircuit Cslib.BooleanFunction Cslib.Circuits.For
 open Cslib.ForMathlib.Fin (prodGraph mem_prodGraph_iff card_inter_prodGraph)
 
 /-! ### `B2Equivalence` -/
+
+/-- At three inputs the quadratic lower bound on De Morgan leaf size is strict. -/
+example : (b2FormulaSize (parity 3)) ^ 2 < formulaSize (parity 3) := by
+  rw [b2FormulaSize_parity, Cslib.Communication.formulaSize_parity_three]
+  decide
 
 private def xorOp : (fullSignature 2 Bool).Op := FullOp.fn fun v => v 0 ^^ v 1
 
