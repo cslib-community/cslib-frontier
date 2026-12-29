@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.DataStructure.WordRAM.Randomized.FixedSeed
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
 
@@ -271,21 +270,16 @@ theorem tsum_mul_probeExcess_le {U V w n_max base : ℕ} (hnU : n_max ≤ U)
   let E (θ : QuotHashSeed U n_max) : ℝ≥0∞ :=
     (probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
       (Dictionary.dom s_abs) u : ℝ≥0∞)
-  calc _ = ∑' p, ν p * ((8 * opFactor : ℝ≥0∞) * E p.1) := tsum_congr fun _ => by push_cast; rfl
-    _ = (8 * opFactor : ℝ≥0∞) * ∑' θ, (ν.map Prod.fst) θ * E θ := by
-        rw [← ENNReal.tsum_mul_left,
-          ← Cslib.Probability.PMF.tsum_map_mul ν Prod.fst (fun θ => (8 * opFactor : ℝ≥0∞) * E θ)]
-        exact tsum_congr fun p => by ring
-    _ ≤ (8 * opFactor : ℝ≥0∞) *
-          ∑' θ, (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ * E θ := by
-        gcongr with θ
-        simpa only [one_mul] using hseed θ
-    _ ≤ (8 * opFactor : ℝ≥0∞) * 5 := by
-        gcongr
-        exact tsum_uniform_probeExcess_reducedPolyHash_le_five hnU (Dictionary.dom s_abs) u
-          (Finset.card_erase_le.trans hcard_le)
-    _ = (40 * opFactor : ℝ≥0∞) := by
-        norm_cast; ring
+  have hmean : (∑' p, ν p * E p.1) ≤ 5 := by
+    refine (SeedCoupled.tsum_le_of_seed_bound
+      (fun θ => (hseed θ).trans_eq (one_mul _)) E (fun _ _ => le_rfl)).trans ?_
+    exact tsum_uniform_probeExcess_reducedPolyHash_le_five hnU (Dictionary.dom s_abs) u
+      (Finset.card_erase_le.trans hcard_le)
+  calc _ = (8 * opFactor : ℝ≥0∞) * ∑' p, ν p * E p.1 := by
+             simp only [Nat.cast_mul, Nat.cast_ofNat, ENNReal.tsum_mul_left, E,
+               mul_left_comm (ν _) (8 * opFactor : ℝ≥0∞)]
+       _ ≤ (8 * opFactor : ℝ≥0∞) * 5 := mul_le_mul_right hmean _
+       _ = (40 * opFactor : ℝ≥0∞) := by ring
 
 @[simp]
 theorem input_tagReg (U V w n_max : ℕ) :
@@ -401,117 +395,6 @@ private theorem impl_incCur_eval {U V w n_max : ℕ}
   rw [Op.eval_exactBin, h1]
   exact Data.put_of_fits hfit_inc
 
-private theorem impl_step_exec {U V w n_max base : ℕ}
-    (hwf : DictParamsWf U V w n_max) (hnU : n_max ≤ U) (hV : Fits w V)
-    (hfit : Fits w (base + space U V w n_max))
-    {s : Dictionary.State U} (o : Dynamic.Op U)
-    (ν : PMF (QuotHashSeed U n_max × Data rSuccinct))
-    (hv : (Dynamic.spec U V n_max).valid s o)
-    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ)
-    (hsupp : ∀ p ∈ ν.support, Rep U V w n_max base p.1 s p.2 ∧ argMatch o p.2.regs) :
-    ∃ (μ_step : QuotHashSeed U n_max × Data rSuccinct → PMF (QuotHashSeed U n_max × Data rSuccinct))
-      (T_step : QuotHashSeed U n_max × Data rSuccinct → ℝ≥0∞),
-      (∀ p ∈ ν.support,
-        ExecCodeDist w (subroutineCode U V w n_max).code p.2 ((μ_step p).map Prod.snd) (T_step p) ∧
-        ∀ q ∈ (μ_step p).support,
-          decode o q.2.regs = some ((Dynamic.spec U V n_max).stepFn s o).2 ∧
-          Rep U V w n_max base q.1 ((Dynamic.spec U V n_max).stepFn s o).1 q.2 ∧
-          Modifies (Block.mk base (space U V w n_max)).footprint p.2.mem q.2.mem) ∧
-      (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤
-        1 * (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ') ∧
-      (∑' p, ν p * (T_step p + ∑' q, μ_step p q * (potential U V w n_max base q.1 q.2 : ℝ≥0∞))) ≤
-        (charge s o : ℝ≥0∞) + ∑' p, ν p * (potential U V w n_max base p.1 p.2 : ℝ≥0∞) := by
-  classical
-  let nextData (p : QuotHashSeed U n_max × Data rSuccinct) : Data rSuccinct :=
-    if hp : p ∈ ν.support then
-      Classical.choose (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2)
-    else p.2
-  let nextSteps (p : QuotHashSeed U n_max × Data rSuccinct) : ℕ :=
-    if hp : p ∈ ν.support then
-      Classical.choose (Classical.choose_spec
-        (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
-    else 0
-  let μ_step (p : QuotHashSeed U n_max × Data rSuccinct) :
-      PMF (QuotHashSeed U n_max × Data rSuccinct) :=
-    PMF.pure (p.1, nextData p)
-  let T_step (p : QuotHashSeed U n_max × Data rSuccinct) : ℝ≥0∞ := (nextSteps p : ℝ≥0∞)
-  have hnext {p} (hp : p ∈ ν.support) :
-      let hex := exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2
-      nextData p = Classical.choose hex ∧
-        nextSteps p = Classical.choose (Classical.choose_spec hex) :=
-    ⟨dite_eq_left hp, dite_eq_left hp⟩
-  refine ⟨μ_step, T_step, ?_, ?_, ?_⟩
-  · intro p hp
-    have hspec := Classical.choose_spec (Classical.choose_spec
-      (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
-    obtain ⟨hd_eq, hs_eq⟩ := hnext hp
-    refine ⟨?_, ?_⟩
-    · dsimp only [μ_step, T_step]
-      rw [PMF.pure_map, hd_eq, hs_eq]
-      exact ExecCodeDist.of_execWithin hspec.1
-    · intro q hq
-      dsimp only [μ_step] at hq
-      rw [PMF.support_pure, Set.mem_singleton_iff] at hq
-      subst hq
-      dsimp only
-      rw [hd_eq]
-      exact ⟨hspec.2.1, hspec.2.2.1, hspec.2.2.2.1⟩
-  · intro θ'
-    have hmap_eq : (ν.bind μ_step).map Prod.fst = ν.map Prod.fst := by
-      rw [PMF.map_bind]
-      dsimp only [μ_step]
-      simp only [PMF.pure_map]
-      rfl
-    rw [hmap_eq]
-    exact hseed θ'
-  · have hinner (p : QuotHashSeed U n_max × Data rSuccinct) :
-        T_step p + (∑' q, μ_step p q * (potential U V w n_max base q.1 q.2 : ℝ≥0∞)) =
-          (nextSteps p + potential U V w n_max base p.1 (nextData p) : ℕ) := by
-      dsimp only [μ_step, T_step]; simp
-    simp_rw [hinner]
-    have hptwise :
-        (∑' p, ν p * (nextSteps p + potential U V w n_max base p.1 (nextData p) : ℕ)) ≤
-          ∑' p, ν p *
-            ((potential U V w n_max base p.1 p.2 : ℝ≥0∞) +
-              (273 * opFactor + 284725 : ℝ≥0∞) +
-              ((8 * opFactor) *
-                probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
-                  (Dictionary.dom s) (opKey o) : ℕ)) := by
-      refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
-      have hspec := Classical.choose_spec (Classical.choose_spec
-        (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
-      obtain ⟨hd_eq, hs_eq⟩ := hnext hp
-      rw [hd_eq, hs_eq]
-      exact_mod_cast hspec.2.2.2.2
-    have hprobe_sum :=
-      tsum_mul_probeExcess_le hnU (opKey o) ν hseed (fun p hp => (hsupp p hp).1)
-    have hsplit :
-        (∑' p, ν p *
-          ((potential U V w n_max base p.1 p.2 : ℝ≥0∞) +
-            (273 * opFactor + 284725 : ℝ≥0∞) +
-            ((8 * opFactor) *
-              probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
-                (Dictionary.dom s) (opKey o) : ℕ))) =
-          (∑' p, ν p * (potential U V w n_max base p.1 p.2 : ℝ≥0∞)) +
-            (273 * opFactor + 284725 : ℝ≥0∞) +
-            ∑' p, ν p *
-              ((8 * opFactor) *
-                probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
-                  (Dictionary.dom s) (opKey o) : ℕ) := by
-      simp only [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const]
-    have hch_eq :
-        (273 * opFactor + 284725 : ℝ≥0∞) + (40 * opFactor : ℝ≥0∞) = (charge s o : ℝ≥0∞) := by
-      unfold charge chargeVal
-      rw [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_ofNat]
-      ring
-    calc (∑' p, ν p * (nextSteps p + potential U V w n_max base p.1 (nextData p) : ℕ))
-        ≤ _ := hsplit ▸ hptwise
-      _ ≤ (∑' p, ν p * (potential U V w n_max base p.1 p.2 : ℝ≥0∞)) +
-            (273 * opFactor + 284725 : ℝ≥0∞) + (40 * opFactor : ℝ≥0∞) :=
-          add_le_add le_rfl hprobe_sum
-      _ = (charge s o : ℝ≥0∞) + ∑' p, ν p * (potential U V w n_max base p.1 p.2 : ℝ≥0∞) := by
-          rw [add_assoc, hch_eq, add_comm]
-
 /-- Reusable `Randomized.StateTransitionImpl` certificate over `Basis.exact` for the fixed-capacity
 succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
 @[expose]
@@ -550,7 +433,20 @@ noncomputable def impl {U V w n_max base : ℕ}
     (incCur_eval := by exact impl_incCur_eval)
     (span_exec := fun _ hfr _ => span_exec_succinct hfit hfr)
     (setup_exec := fun hx₁ hbase hfr _ hz => setup_exec_succinct hwf hfit hx₁ hbase hfr hz)
-    (step_exec := by exact impl_step_exec hwf hnU hV hfit)
+    (step_exec := fun {s} o ν hv hseed hsupp => by
+      refine Randomized.StateTransitionImpl.step_exec_of_fixedSeed hseed
+        (fun p => 8 * opFactor * probeExcess n_max (qStage1 U n_max p.1.top)
+          (polyStage2 U n_max) p.1.bot (Dictionary.dom s) (opKey o))
+        1 (273 * opFactor + 284725) (40 * opFactor) ?_ ?_ ?_
+      · simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+          tsum_mul_probeExcess_le hnU (opKey o) ν hseed (fun p hp => (hsupp p hp).1)
+      · have budget (k : ℕ) : 1 * (40 * k) + (273 * k + 284725) ≤ 313 * k + 284725 := by omega
+        exact budget opFactor
+      · intro p hp
+        obtain ⟨y, t, he, hdec, hrep, hmod, hcost⟩ :=
+          exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2
+        have reorder (x b a : ℕ) : x + b + a = 1 * a + b + x := by omega
+        exact ⟨y, t, he, ⟨hdec, hrep, hmod⟩, hcost.trans_eq (reorder _ _ _)⟩)
 
 /-- Reusable `Randomized.StateTransitionImpl` certificate over `Basis.standard` for the
 fixed-capacity succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/

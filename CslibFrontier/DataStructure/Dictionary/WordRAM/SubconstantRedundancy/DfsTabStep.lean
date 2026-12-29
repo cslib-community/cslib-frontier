@@ -39,12 +39,13 @@ advance subroutines over `DfsProbe` and `DfsLevelDesc`:
 
 ## Main results
 
-* `dfsInnerProbe_framedTriple`, `realizes_dfsInnerProbe`, `dfsInnerProbe_mem_iff`: framed spec
-  (`cost ≤ 2`, frame `∅`), `Realizes .exact`, and `nodeDom` iff over `Sub3SubtreeMatches`.
-* `dfsLeafProbe_framedTriple`, `realizes_dfsLeafProbe`, `dfsLeafProbe_mem_iff`: framed spec
-  (`cost ≤ 4`, frame `∅`), `Realizes .exact`, and `nodeDom` iff over `Sub3SubtreeMatches`.
-* `realizes_dfsAdvanceCoord`, `dfsAdvanceCoord_step_spec`: `Realizes .exact` certificate and
-  framed semantic step spec for `dfsAdvanceCoordProg`.
+* `dfsInnerProbe_framedTriple`, `realizesBounded_dfsInnerProbe`, `dfsInnerProbe_mem_iff`: framed
+  spec (`cost ≤ 2`, frame `∅`), `RealizesBounded .exact`, and `nodeDom` iff over
+  `Sub3SubtreeMatches`.
+* `dfsLeafProbe_framedTriple`, `realizesBounded_dfsLeafProbe`, `dfsLeafProbe_mem_iff`: framed spec
+  (`cost ≤ 4`, frame `∅`), `RealizesBounded .exact`, and `nodeDom` iff over `Sub3SubtreeMatches`.
+* `realizesBounded_dfsAdvanceCoord`, `dfsAdvanceCoord_step_spec`: `RealizesBounded .exact`
+  certificate and framed semantic step spec for `dfsAdvanceCoordProg`.
 * `InitDfsTabValid3.congr_ready`, `dfsLevelHitSem_of_active`: state-congruence transport and
   active-to-hit invariant bridge.
 
@@ -236,11 +237,12 @@ theorem dfsInnerProbe_framedTriple {w totalBits : ℕ} {a : DfsNodeProbeArgs} {s
     simp only [Nat.shiftLeft_eq, one_mul, pure_bind, swarFindEqGenProg_eq_pure]
     exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `dfsInnerProbeProg`. -/
-theorem realizes_dfsInnerProbe :
-    Realizes .exact dfsInnerProbeProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`dfsInnerProbeProg`. -/
+theorem realizesBounded_dfsInnerProbe :
+    RealizesBounded .exact dfsInnerProbeProg WordEncoding.encode WordEncoding.encode
       DfsInnerProbePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizesBounded_swarFindEqGen.toRealizes]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_swarFindEqGen]
   all_goals try simp only [Nat.shiftLeft_eq, Nat.one_mul]
   all_goals try exact Nat.two_pow_pos _
   all_goals try exact (Nat.sub_pos_of_lt (Nat.one_lt_two_pow (Nat.succ_ne_zero _))).ne'
@@ -366,11 +368,12 @@ theorem dfsLeafProbe_framedTriple {w totalBits : ℕ} {a : DfsNodeProbeArgs} {s 
     exact (Memory.FramedTriple.pure (Q := fun out t => t = s ∧ out = 0) ⟨rfl, rfl⟩).mono
       (Nat.zero_le 2) fun _ _ => id
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `dfsLeafProbeProg`. -/
-theorem realizes_dfsLeafProbe :
-    Realizes .exact dfsLeafProbeProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`dfsLeafProbeProg`. -/
+theorem realizesBounded_dfsLeafProbe :
+    RealizesBounded .exact dfsLeafProbeProg WordEncoding.encode WordEncoding.encode
       DfsLeafProbePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals obtain ⟨totalBits, hw_eq, hlsb_pos, hlsb_w, hlse_pos, hlse_w, hid_lt,
     hbd, hbd_fit, hlst_bd, htab_fit, hfr⟩ := h
   · exact (Nat.add_one_mul _ _ ▸ hbd_fit).of_le (by omega)
@@ -439,11 +442,13 @@ def dfsAdvanceCoordProg (a : DfsAdvanceArgs) : Memory.Prog LevelCoordWord := do
   BuildStepCoordPre w bsArg s ∧
   StepCoordFwdPre w ((Memory.spec 0).clientResult s (buildStepCoordGenProg bsArg), a.coord) s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `dfsAdvanceCoordProg`. -/
-theorem realizes_dfsAdvanceCoord :
-    Realizes .exact dfsAdvanceCoordProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`dfsAdvanceCoordProg`. -/
+theorem realizesBounded_dfsAdvanceCoord :
+    RealizesBounded .exact dfsAdvanceCoordProg WordEncoding.encode WordEncoding.encode
       DfsAdvanceCoordPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen, realizes_buildStepCoordGen, realizes_stepCoordFwdGen]
+  realize [realizesBounded_readLevelDescGen, realizesBounded_buildStepCoordGen,
+    realizesBounded_stepCoordFwdGen]
   · exact h.1
   · exact h.2.1
   · exact h.2.2.2.2.1
@@ -645,7 +650,7 @@ theorem dfsInnerProbe_mem_iff {P : TreeSchedule} {lo : LayoutOffsets}
           hj_lt.le (st.seeds.nodeAt (3 + k) hj_lt.le x) := by
   have hj_ge : 3 ≤ 3 + k := Nat.le_add_right 3 k
   have hidJ_lt : idJ < 2 ^ P.idBits (3 + k) := hid_x ▸ (st.seeds.idAt _ (by omega) hj_lt.le x).isLt
-  have hm_node := (hmatch.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le vRel hvRel_lt).2
+  have hm_node := (hmatch.2.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le vRel hvRel_lt).2
   rw [dite_eq_left hj_lt] at hm_node
   have hst : P.nodeHashSeedBits (3 + k) + P.tableCap (3 + k) * (P.idBits (3 + k) + 4) =
       sub3NodeBits P lo.leafSubBits (3 + k) :=
@@ -730,9 +735,9 @@ private theorem dfsLevelLoop_inner_miss_sem {P : TreeSchedule} {lo : LayoutOffse
   obtain ⟨_, _, _, h_eq, hq_eq, hft_step⟩ := (stepCoordFwdProg_spec (seeds := st.seeds)
     hv_s.hready hwf_s h1j hj_lt u₃.val hp_bd hc_bd
     (fun v hv _ => by simpa only [Nat.shiftLeft_eq] using
-      (hmatch.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le v hv).1)
+      (hmatch.2.2 e.dfsScratchOff s.mem hM_s (3 + k) hj_ge hj_lt.le v hv).1)
     (fun v' hv' _ => by simpa only [cumBranchFrom_succ P hj_ge, Nat.pow_add, Nat.shiftLeft_eq] using
-      (hmatch.2 e.dfsScratchOff s.mem hM_s (3 + k + 1) (by omega) hj_lt v'
+      (hmatch.2.2 e.dfsScratchOff s.mem hM_s (3 + k + 1) (by omega) hj_lt v'
         (cumBranchFrom_succ P hj_ge ▸ Nat.pow_add 2 _ _ ▸ hv')).1)
     vRel hvRel_lt hu_mul ⟨idJ, hidJ_lt⟩ rqJ (st.seeds.quotAt (3 + k) h1j hj_lt.le x) hq_fit).2
   have hres_eq := LevelCoordWord.mk.inj
@@ -782,7 +787,7 @@ theorem dfsLeafProbe_mem_iff {P : TreeSchedule} {lo : LayoutOffsets}
   let subFin := Cslib.BitString.subsetEquiv (2 ^ P.idBits P.depth) (P.nLow P.depth)
     ⟨(st.leaves (st.seeds.nodeAt P.depth hp1 x)).dom,
       (st.leaves (st.seeds.nodeAt P.depth hp1 x)).card_dom⟩
-  have hm_node := (hmatch.2 e.dfsScratchOff s.mem hM_s P.depth hj_ge le_rfl vRel hvRel_lt).2
+  have hm_node := (hmatch.2.2 e.dfsScratchOff s.mem hM_s P.depth hj_ge le_rfl vRel hvRel_lt).2
   rw [dite_eq_right (lt_irrefl _)] at hm_node
   replace hm_node : readBitsAt e.sc.streamBase (e.dfsScratchOff +
       sub3RelOff P lo.leafSubBits P.depth + vRel * sub3NodeBits P lo.leafSubBits P.depth +

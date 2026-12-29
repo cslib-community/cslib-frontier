@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumExpr
-import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -33,6 +33,8 @@ with their values and normalization only.
 
 ## Main results
 
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.plain_exprϕ_exprρ_exprγ_exprκ`: the
+  switches are plain expressions.
 * `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ_spec`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ_spec`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`,
@@ -51,7 +53,7 @@ open Cslib Cslib.SignedDigitStream
 variable {ι : Type*} {a : ι → ℝ} (s : ℕ) (x : NumExpr ι)
 
 /-- The correction ramp, divided by `2 ^ s`. -/
-def exprQ : NumExpr ι := .ramp (1 / 2048) (1 / 6144) s x
+@[expose] def exprQ : NumExpr ι := .ramp (1 / 2048) (1 / 6144) s x
 
 /-- The cutoff of detectors. -/
 def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
@@ -64,6 +66,26 @@ def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 
 /-- The copy cutoff. -/
 def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
+
+/-- The cutoffs, the row gate, the terminal multiplier and the copy cutoff are plain expressions
+for the leaves of their argument. -/
+theorem plain_exprϕ_exprρ_exprγ_exprκ {p : ι → Prop} {x : NumExpr ι} (hx : x.Plain p) :
+    (exprϕ s x).Plain p ∧ (exprρ s x).Plain p ∧ (exprγ s x).Plain p ∧ (exprκ s x).Plain p :=
+  ⟨NumExpr.plain_switch _ _ _ hx, NumExpr.plain_coSwitch _ _ _ hx,
+    NumExpr.plain_coSwitch _ _ _ hx, NumExpr.plain_switch _ _ _ hx⟩
+
+/-- **The terminal multiplier is a scaled sum** (`NumExpr.exists_add_eq_coSwitch`), so its digits
+are clipped to `[-1, 1]` whatever its argument. -/
+theorem exists_add_eq_exprγ : ∃ v r a b, exprγ s x = .add v r a b :=
+  NumExpr.exists_add_eq_coSwitch _ _ _ _
+
+/-- **The score switch is a scaled sum** (`NumExpr.exists_add_eq_switch`). -/
+theorem exists_add_eq_exprϕ : ∃ v r a b, exprϕ s x = .add v r a b :=
+  NumExpr.exists_add_eq_switch _ _ _ _
+
+/-- **The row gate is a scaled sum** (`NumExpr.exists_add_eq_coSwitch`). -/
+theorem exists_add_eq_exprρ : ∃ v r a b, exprρ s x = .add v r a b :=
+  NumExpr.exists_add_eq_coSwitch _ _ _ _
 
 variable {x} (hx : x.Valid a)
 include hx

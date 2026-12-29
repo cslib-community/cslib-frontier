@@ -33,6 +33,8 @@ Gaussian, because the Gaussian random variables form a closed subset of `L²`.
   the closed span of a Gaussian process in `L²` form a Gaussian process.
 * `Cslib.ForMathlib.ProbabilityTheory.IsGaussianProcess.sumElim_integral`: the values and the
   integrals of a Gaussian process form a Gaussian process.
+* `Cslib.ForMathlib.ProbabilityTheory.ae_integrable_mul_process`: the integrals exist almost
+  surely.
 * `Cslib.ForMathlib.ProbabilityTheory.integral_integral_process`: the mean of an integral.
 * `Cslib.ForMathlib.ProbabilityTheory.covariance_integral_process`: the covariance of two
   integrals.
@@ -46,6 +48,7 @@ Gaussian, because the Gaussian random variables form a closed subset of `L²`.
 public section
 
 open MeasureTheory ProbabilityTheory Filter Set Function
+open Cslib.ForMathlib.MeasureTheory.L2 (coeFn_sum_smul_toLp)
 open scoped ENNReal Topology
 
 namespace Cslib.ForMathlib.ProbabilityTheory
@@ -87,15 +90,6 @@ private theorem isClosed_hasGaussianLaw [IsProbabilityMeasure P] :
       Function.comp_def] using h.tendsto_charFun t
   simp only [key, ofPred_forall]
   exact isClosed_iInter fun t => isClosed_eq (hchar t) (by fun_prop)
-
-private theorem coeFn_sum_smul_toLp {κ : Type*} {Z : κ → Ω → ℝ} (hZ : ∀ k, MemLp (Z k) 2 P)
-    (J : Finset κ) (c : κ → ℝ) :
-    (∑ k ∈ J, c k • (hZ k).toLp : Lp ℝ 2 P) =ᵐ[P] fun ω => ∑ k ∈ J, c k * Z k ω := by
-  filter_upwards [Lp.coeFn_fun_finsetSum J fun k => c k • (hZ k).toLp,
-    (Finset.eventually_all J).2 fun k _ => (Lp.coeFn_smul (c k) (hZ k).toLp).and (hZ k).coeFn_toLp]
-    with ω h h'
-  rw [h]
-  exact Finset.sum_congr rfl fun k hk => by simp [(h' k hk).1, (h' k hk).2]
 
 /-- Random variables in the closed linear span of a Gaussian process in `L²` form a Gaussian
 process. -/
@@ -145,6 +139,14 @@ private theorem integrable_mul_uncurry {α : Type*} [MeasurableSpace α] {ν : M
   exact mul_le_mul_of_nonneg_left (hC a) (abs_nonneg _)
 
 variable {C : ℝ} {s s₁ s₂ : T → ℝ}
+
+/-- The integral of a process with bounded first absolute moments against an integrable weight
+exists almost surely. -/
+theorem ae_integrable_mul_process [SFinite P] [SFinite μ]
+    (hm : AEStronglyMeasurable (uncurry X) (μ.prod P)) (hX : ∀ t, Integrable (X t) P)
+    (hC : ∀ t, ∫ ω, |X t ω| ∂P ≤ C) (hs : Integrable s μ) :
+    ∀ᵐ ω ∂P, Integrable (fun t => s t * X t ω) μ :=
+  (integrable_mul_uncurry hs hm hX hC).prod_left_ae
 
 private theorem integral_abs_mul_le {Y Z : Ω → ℝ} (hY : MemLp Y 2 P) (hZ : MemLp Z 2 P) {A B : ℝ}
     (hA : ∫ ω, Y ω ^ 2 ∂P ≤ A) (hB : ∫ ω, Z ω ^ 2 ∂P ≤ B) :

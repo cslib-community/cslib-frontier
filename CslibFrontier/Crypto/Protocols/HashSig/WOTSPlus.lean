@@ -11,12 +11,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Crypto.Protocols.HashSig.Common
+import CslibFrontier.Crypto.Game.AttackReplay
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindSum
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
 /-!
@@ -136,7 +139,8 @@ theorem w_sub_one_pos (p : WOTSParams) : 0 < p.w - 1 := by
 /-- Number of bytes needed to serialize the left-aligned checksum (`⌈len₂ * logW / 8⌉`). -/
 @[expose] def csumBytes (p : WOTSParams) : ℕ := (p.len₂ * p.logW) ⌈/⌉ 8
 
-/-- Left-shift bit padding for the checksum (`8 * csumBytes - len₂ * logW`, RFC 8391 §3.1.4). -/
+/-- Left-shift bit padding for the checksum (`8 * csumBytes - len₂ * logW`, RFC 8391 Sections
+3.1.5-3.1.6, Algorithms 5-6). -/
 @[expose] def csumShift (p : WOTSParams) : ℕ := 8 * p.csumBytes - p.len₂ * p.logW
 
 private theorem len₂_mul_logW_add_csumShift (p : WOTSParams) :
@@ -179,7 +183,8 @@ Algorithm 1). -/
     unfold SLHDSA.Base2bInput
     rw [params.len₁_mul_logW, h, ceilDiv_le_iff_le_mul (by decide : 0 < 8), Nat.mul_comm])
 
-/-- RFC 8391 Section 3.1.4 WOTS+ complement checksum `∑_{i=0}^{len₁-1} (w - 1 - msg[i])`. -/
+/-- RFC 8391 Sections 3.1.5-3.1.6 (Algorithms 5-6) WOTS+ complement checksum
+`∑_{i=0}^{len₁-1} (w - 1 - msg[i])`. -/
 @[expose] def wotsChecksum (params : WOTSParams) (d : Fin params.len₁ → Fin params.w) : ℕ :=
   ∑ i : Fin params.len₁, (params.w - 1 - (d i).val)
 
@@ -1017,18 +1022,13 @@ private example (adrs : ADRS) :
     · simp [hx, hy1, Ne.symm hx]
     · simp only [hx, hy1, ↓reduceIte, ne_eq, List.cons.injEq, and_true]
       exact fun ⟨h0, h1⟩ => hne (funext fun i => match i with | ⟨0, _⟩ => h0 | ⟨1, _⟩ => h1)
-  · have hone : wotsChainSecondPreimageGame spec params rfl adrs B = PMF.pure true := by
-      simp only [wotsChainSecondPreimageGame, B, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind]
-      refine (PMF.bind_congr_on_support _ _ _ fun seed _ =>
-        (PMF.bind_congr_on_support _ _ _ fun sk _ => ?_).trans
-          (PMF.bind_const _ (PMF.pure true))).trans (PMF.bind_const _ (PMF.pure true))
-      refine congrArg PMF.pure (decide_eq_true ?_)
-      change [xorByte (sk ⟨0, params.len_pos⟩ 0) 1, seed 1] ≠ _ ∧ _
-      rw [hfb2 seed, hfb2 (sk ⟨0, params.len_pos⟩), hfb2 _]
-      simp only [chain, Nat.add_zero, hstep0, hstep1 _ _ _ _ ⟨1, _⟩ rfl]
-      simp [hneB]
-    simp only [Game.succProbability, hone, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  · refine Game.succProbability_eq_one_of_support fun b hb => ?_
+    supp_cases hb [wotsChainSecondPreimageGame, B] with ⟨seed, -, sk, -, rfl⟩
+    refine decide_eq_true ?_
+    change [xorByte (sk ⟨0, params.len_pos⟩ 0) 1, seed 1] ≠ _ ∧ _
+    rw [hfb2 seed, hfb2 (sk ⟨0, params.len_pos⟩), hfb2 _]
+    simp only [chain, Nat.add_zero, hstep0, hstep1 _ _ _ _ ⟨1, _⟩ rfl]
+    simp [hneB]
 
 /-- Negative `hspec` witness: when `spec.n = 1 ≠ 2 = params.n`, `xorBytes` truncates 2-byte inputs
 to `1` byte even when `spec.f` is injective on 1-byte inputs, explaining why
@@ -1229,25 +1229,17 @@ theorem wotsPlus_reuse_attack_advantage_one (spec : WOTSHashSpec) (params : WOTS
       Game.advantage
         (wotsTwoQueryReuseGame spec params adrs (wotsReuseAttacker spec params adrs))
         (PMF.pure false) = 1 := by
-  have hone :
-      wotsTwoQueryReuseGame spec params adrs (wotsReuseAttacker spec params adrs) =
-        PMF.pure true := by
-    simp only [wotsTwoQueryReuseGame, wotsReuseAttacker, zeroMsg_length, maxMsg_length, ↓reduceDIte,
-      ProbComp.eval_bind, ProbComp.eval_pure]
-    refine (PMF.bind_congr_on_support _ _ _ fun seed _ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    refine (PMF.bind_congr_on_support _ _ _ fun sk _ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
+  have hsupp : ∀ b ∈ (wotsTwoQueryReuseGame spec params adrs
+      (wotsReuseAttacker spec params adrs)).support, b = true := fun b hb => by
+    supp_cases hb [wotsTwoQueryReuseGame, wotsReuseAttacker, zeroMsg_length, maxMsg_length,
+      ↓reduceDIte] with ⟨seed, -, sk, -, rfl⟩
     rw [wotsRecoverSK_zero_max spec params (toByteListVec sk) seed.toList adrs]
     have hver := wotsVerify_wotsSign spec params hspec (sk := toByteListVec sk)
       (fun i => FixedBytes.length_toList (sk i)) (freshMsg_length params.n_pos)
       (FixedBytes.length_toList seed) adrs
-    have hne0 := freshMsg_ne_zeroMsg params.n
-    have hne1 := freshMsg_ne_maxMsg params.n
-    simp only [hne0, hne1, ne_eq, not_false_eq_true, and_self, decide_true, hver, Bool.and_self]
-  refine ⟨?_, ?_⟩
-  · simp only [Game.succProbability, hone, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-  · simp only [Game.advantage_pure_false, Game.succProbability, hone, PMF.pure_apply, ↓reduceIte,
-      ENNReal.toNNReal_one]
+    simp only [freshMsg_ne_zeroMsg params.n, freshMsg_ne_maxMsg params.n, ne_eq, not_false_eq_true,
+      and_self, decide_true, hver, Bool.and_self]
+  exact ⟨Game.succProbability_eq_one_of_support hsupp,
+    Game.advantage_eq_one_of_support (by decide) hsupp fun _ => (PMF.mem_support_pure_iff ..).mp⟩
 
 end Cslib.Crypto.Protocols.HashSig

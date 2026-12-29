@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # The BMR16 garbling scheme for mixed-modulus circuits
@@ -318,8 +318,7 @@ theorem Garbled.run_of_mem_support [Fintype ι] [DecidableEq ι] [∀ i, NeZero 
     (H : MixedModulusHash T μ ℓ) (tw : ℕ → T) (C : MixedModulusCircuit μ (Projection μ) Γ Θ)
     {G : Garbled ℓ C} (hG : G ∈ (ProbComp.eval (garble H tw C)).support)
     (x : Env (Residue μ) Γ) : G.run H tw x = C.eval x := by
-  simp only [garble, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.support_bind, PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hG
+  simp only [garble, rhl_inline, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hG
   obtain ⟨δ, -, E, -, rfl⟩ := hG
   exact Garbled.run_ofKeys H tw δ C E x
 
@@ -561,21 +560,18 @@ theorem interpret_queryRows (f : (q : T × CCRInput μ ℓ) → Label μ ℓ q.2
   | cons x xs ih =>
     simp only [queryRows]
     split_ifs with hxv
-    · simp only [OracleComp.interpret_bind, ih, pure_bind, OracleComp.interpret_pure]
-      congr 1
-      funext x'
+    · simp only [OracleComp.interpret_bind, ih, rhl_inline, OracleComp.interpret_pure]
+      refine congrArg pure (funext fun x' => ?_)
       by_cases h : x' = x
-      · subst h
-        simp [rowsWith, hxv]
-      · simp [h]
-    · simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query, ih, pure_bind,
+      · simp only [h, Function.update_self, List.mem_cons_self, ↓reduceIte, rowsWith, hxv]
+      · simp only [Function.update_of_ne h, List.mem_cons, h, false_or]
+    · simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query, ih, rhl_inline,
         OracleComp.interpret_pure]
-      congr 1
-      funext x'
+      refine congrArg pure (funext fun x' => ?_)
       by_cases h : x' = x
       · subst h
-        simp [rowsWith, hxv]
-      · simp [h]
+        simp only [Function.update_self, List.mem_cons_self, ↓reduceIte, rowsWith, hxv]
+      · simp only [Function.update_of_ne h, List.mem_cons, h, false_or]
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- Interpreting the adaptive reduction against a fixed oracle `f` is its run `reduceWith f`. -/
@@ -737,11 +733,11 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
           exact (ih (k + 1) _ _ hnext fun N => κ (((G s).1, N.1), N.2)).trans
             (by simp only [Φ, hG2 s])
       _ = (PMF.uniformOfFintype ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j)).bind Φ := by
-          simp only [← hmap, pmf_norm]
+          simp only [← hmap, rhl_inline]
       _ = (PMF.uniformOfFintype (({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) × Tables ℓ next)).bind
             fun RR => κ (RR, evaluate H tw (k + 1) next RR.2
               (Env.cons (row RR.1 W.2 - H t i W j) A)) := by
-          simp only [← Cslib.Probability.PMF.uniformOfFintype_prod, Φ, pmf_norm]
+          simp only [← Cslib.Probability.PMF.uniformOfFintype_prod, Φ, rhl_inline]
       _ = _ := rfl
 
 /-! ### Privacy -/
@@ -752,13 +748,11 @@ theorem realGame_eq_ccrRealGame (H : MixedModulusHash T μ ℓ) (tw : ℕ → T)
     (D : View ℓ C → ProbComp Bool) :
     realGame H tw C x D = ccrRealGame H (reduction H tw C x D) := by
   simp only [realGame, ccrRealGame, reduction, garble, OracleComp.interpret_bind,
-    ProbOracleComp.interpret_sample, ProbComp.interpret_unifFin, interpret_reduceM, pure_bind,
-    bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
+    ProbOracleComp.interpret_sample, ProbComp.interpret_unifFin, interpret_reduceM,
+    ProbComp.eval_uniform, rhl_inline]
   refine congrArg (PMF.bind _) (funext fun δ => ?_)
   conv_rhs => rw [← map_encode_uniformOfFintype δ x]
-  rw [PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun E => ?_)
-  simp only [Function.comp_apply, reduceWith_ccrOracle, decode_encode]
+  simp only [rhl_inline, reduceWith_ccrOracle, decode_encode]
   rfl
 
 /-- Against a random function, the reduction plays the simulated privacy experiment, provided
@@ -768,13 +762,12 @@ theorem simGame_eq_ccrIdealGame [Fintype T] [DecidableEq T] (H : MixedModulusHas
     (D : View ℓ C → ProbComp Bool) (htw : Set.InjOn tw (Set.Iio C.size)) :
     simGame H tw C x D = ccrIdealGame (reduction H tw C x D) := by
   simp only [simGame, ccrIdealGame, simulate, reduction, OracleComp.interpret_bind,
-    ProbOracleComp.interpret_sample, ProbComp.interpret_unifFin, interpret_reduceM, pure_bind,
-    bind_assoc, ProbComp.eval_uniform, pmf_norm]
-  pmf_swap with A
-  rw [bind_reduceWith_uniformOfFintype H tw 0 C A x (htw.mono fun n hn => by
-    simp only [Set.mem_Ico, Set.mem_Iio] at hn ⊢; omega)
-    fun N => ProbComp.eval (D ⟨N.1, A, decode (C.eval x) N.2⟩)]
-  rfl
+    ProbOracleComp.interpret_sample, ProbComp.interpret_unifFin, interpret_reduceM,
+    ProbComp.eval_uniform, rhl_inline]
+  rhl_swap right a to_front
+  exact congrArg (PMF.bind _) (funext fun A =>
+    (bind_reduceWith_uniformOfFintype H tw 0 C A x (htw.mono fun _ hn => zero_add C.size ▸ hn.2)
+      fun N => ProbComp.eval (D ⟨N.1, A, decode (C.eval x) N.2⟩)).symm)
 
 /-- The fixed-instance reduction identity behind the privacy of BMR16 (for one hash `H`,
 mixed-modulus circuit `C`, input `x` and distinguisher `D`): if the gates have distinct tweaks, the

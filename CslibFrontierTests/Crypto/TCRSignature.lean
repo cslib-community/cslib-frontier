@@ -4,14 +4,18 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.TCRSignature
+import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
 import CslibFrontierTests.Crypto.KeyedHashFixture
 
 /-!
 # Tests for `IndexedSignatureScheme.double` and `TCRSignature`
 
 Provides concrete execution checks for `IndexedSignatureScheme.double`, `TCRSignature.otsMsg`,
-`TCRSignature.otsMsg_inj`, and `TCRSignature.scheme`, proves that
+`TCRSignature.otsMsg_inj`, `TCRSignature.scheme`, and `TCRSignature.wordScheme`, verifies canonical
+key-pair and signature framing (`IndexedSignatureScheme.doubleVerify_eq_true_iff`,
+`TCRSignature.verify_eq_true_iff`, rejection of same-length delimiter-malleated keys/signatures,
+non-unary key prefixes, and unterminated bitstrings `[]` and `[true]` in `doubleVerify`,
+`doubleSign`, and `TCRSignature.verify`), proves that
 `TCRSignature.scheme S zeroKeyedHashFamily` is never `IndexedEUFCMA` for a constant hash family
 `zeroKeyedHashFamily` via an explicit 1-query strict oracle-PPT indexed forger winning with
 probability `1` at every security parameter `n` (confirming that `H.TargetCollisionResistant` is
@@ -175,6 +179,255 @@ example :
 example :
     (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify sampleTcrPk 0 [true]
       (encProd encBits encBits ([true, false], [])) = false := by
+  decide +kernel
+
+/-! ### Canonical public-key and signature framing checks -/
+
+/-- Any two accepted `(pk, sig)` pairs with identical decoded components under `keyDecoder` and
+`sigDecoder` are equal as bit words. -/
+theorem eq_of_verify_eq_true_of_decode_eq (S : SignatureScheme) (H : KeyedHashFamily)
+    {pk pk' : List Bool} {u : ℕ} {msg sig sig' : List Bool}
+    (hv : TCRSignature.verify S H pk u msg sig = true)
+    (hv' : TCRSignature.verify S H pk' u msg sig' = true)
+    (hpk : TCRSignature.keyDecoder.decode pk = TCRSignature.keyDecoder.decode pk')
+    (hsig : TCRSignature.sigDecoder.decode sig = TCRSignature.sigDecoder.decode sig') :
+    pk = pk' ∧ sig = sig' := by
+  obtain ⟨_, n, otvk, k, ots, rfl, rfl, _, _⟩ :=
+    (TCRSignature.verify_eq_true_iff S H pk u msg sig).mp hv
+  obtain ⟨_, n', otvk', k', ots', rfl, rfl, _, _⟩ :=
+    (TCRSignature.verify_eq_true_iff S H pk' u msg sig').mp hv'
+  simp only [TCRSignature.keyDecoder.decode_enc,
+    TCRSignature.sigDecoder.decode_enc] at hpk hsig
+  exact ⟨congrArg (encProd encUnary encBits) hpk,
+    congrArg (encProd encBits encBits) hsig⟩
+
+/-- Any public key `delimit pfx ++ otvk` whose delimited prefix `pfx` contains a `false` bit
+(including `List.replicate n false` for every `1 ≤ n`) is universally rejected by
+`TCRSignature.verify`. -/
+theorem verify_delimit_of_false_mem_eq_false
+    (S : SignatureScheme) (H : KeyedHashFamily)
+    {pfx : List Bool} (hfalse : false ∈ pfx) (otvk : List Bool) (u : ℕ) (msg sig : List Bool) :
+    TCRSignature.verify S H (delimit pfx ++ otvk) u msg sig = false := by
+  rw [Bool.eq_false_iff]
+  intro hv
+  obtain ⟨_, m, _, _, _, hpk, _, _, _⟩ :=
+    (TCRSignature.verify_eq_true_iff S H _ u msg sig).mp hv
+  have hu : pfx = List.replicate m true := by
+    simpa only [encProd_apply, encUnary_apply, encBits_apply,
+      undelimit_delimit_append] using congrArg undelimit hpk
+  rw [hu] at hfalse
+  exact Bool.false_ne_true (List.eq_of_mem_replicate hfalse)
+
+example (S : SignatureScheme) (H : KeyedHashFamily) {n : ℕ} (hn : 1 ≤ n)
+    (otvk : List Bool) (u : ℕ) (msg sig : List Bool) :
+    TCRSignature.verify S H (delimit (List.replicate n false) ++ otvk) u msg sig = false :=
+  verify_delimit_of_false_mem_eq_false S H (List.mem_replicate.mpr ⟨by omega, rfl⟩) otvk u msg sig
+
+/-- Replace the terminating `false` of `delimit w` with `true`. -/
+private def delimitMalleated : List Bool → List Bool
+  | [] => [true]
+  | b :: w => true :: b :: delimitMalleated w
+
+private theorem delimitMalleated_ne_delimit : ∀ w : List Bool, delimitMalleated w ≠ delimit w
+  | [] => by decide
+  | b :: w => fun h => by
+    simp only [delimitMalleated, delimit_cons, List.cons.injEq, true_and] at h
+    exact delimitMalleated_ne_delimit w h
+
+private theorem undelimit_delimitMalleated : ∀ w : List Bool, undelimit (delimitMalleated w) = w
+  | [] => rfl
+  | b :: w => by
+    simp only [delimitMalleated, undelimit_true_cons_cons, undelimit_delimitMalleated w]
+
+private theorem dropDelimited_delimitMalleated :
+    ∀ w : List Bool, dropDelimited (delimitMalleated w) = []
+  | [] => rfl
+  | b :: w => by
+    simp only [delimitMalleated, dropDelimited_true_cons_cons, dropDelimited_delimitMalleated w]
+
+private theorem delimitMalleated_reencode_eq_false (k : List Bool) :
+    (encProd encBits encBits
+        ((Decoder.bits.pair Decoder.bits).decode (delimitMalleated k)) ==
+      delimitMalleated k) = false := by
+  have hdec : (Decoder.bits.pair Decoder.bits).decode (delimitMalleated k) = (k, []) := by
+    simp [Decoder.pair, Decoder.bits, undelimit_delimitMalleated, dropDelimited_delimitMalleated]
+  rw [hdec, beq_eq_false_iff_ne]
+  simpa [encProd_apply, encBits_apply] using (delimitMalleated_ne_delimit k).symm
+
+/-- Any delimiter-malleated signature `delimitMalleated k` is universally rejected by
+`TCRSignature.verify`. -/
+theorem verify_delimitMalleated_eq_false
+    (S : SignatureScheme) (H : KeyedHashFamily)
+    (pk : List Bool) (u : ℕ) (msg k : List Bool) :
+    TCRSignature.verify S H pk u msg (delimitMalleated k) = false := by
+  simp only [TCRSignature.verify, TCRSignature.sigDecoder, delimitMalleated_reencode_eq_false,
+    Bool.and_false, Bool.false_and]
+
+/-- Any two public keys accepted by `IndexedSignatureScheme.doubleVerify` with identical decoded
+halves are equal as bit words. -/
+theorem eq_of_doubleVerify_eq_true_of_decode_eq (S : IndexedSignatureScheme)
+    {pk pk' : List Bool} {u : ℕ} {msg sig : List Bool}
+    (hv : S.doubleVerify pk u msg sig = true)
+    (hv' : S.doubleVerify pk' u msg sig = true)
+    (hpk : IndexedSignatureScheme.doubleKeyDecoder.decode pk =
+      IndexedSignatureScheme.doubleKeyDecoder.decode pk') :
+    pk = pk' := by
+  obtain ⟨pk₀, pk₁, rfl, _⟩ := (S.doubleVerify_eq_true_iff pk u msg sig).mp hv
+  obtain ⟨pk₀', pk₁', rfl, _⟩ := (S.doubleVerify_eq_true_iff pk' u msg sig).mp hv'
+  simp only [IndexedSignatureScheme.doubleKeyDecoder.decode_enc] at hpk
+  exact congrArg (encProd encBits encBits) hpk
+
+/-- Every same-length delimiter-malleated key `delimitMalleated k` is universally rejected by
+`doubleVerify` and fails closed to `pure []` in `doubleSign`. -/
+theorem double_delimitMalleated_rejected (S : IndexedSignatureScheme)
+    (k : List Bool) (u : ℕ) (msg sig : List Bool) :
+    S.doubleVerify (delimitMalleated k) u msg sig = false ∧
+      S.doubleSign (delimitMalleated k) u msg = pure [] := by
+  refine ⟨?_, ?_⟩
+  · simp only [IndexedSignatureScheme.doubleVerify, IndexedSignatureScheme.doubleKeyDecoder,
+      delimitMalleated_reencode_eq_false, Bool.false_and]
+  · simp only [IndexedSignatureScheme.doubleSign, IndexedSignatureScheme.doubleKeyDecoder,
+      delimitMalleated_reencode_eq_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- Unterminated key words `[]` and `[true]` are universally rejected by `doubleVerify` and fail
+closed to `pure []` in `doubleSign`. -/
+theorem double_malformed_nil_and_singleton_true_rejected (S : IndexedSignatureScheme)
+    (u : ℕ) (msg sig : List Bool) :
+    S.doubleVerify [] u msg sig = false ∧
+      S.doubleVerify [true] u msg sig = false ∧
+      S.doubleSign [] u msg = pure [] ∧
+      S.doubleSign [true] u msg = pure [] := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    simp [IndexedSignatureScheme.doubleVerify, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits]
+
+-- Concrete positive and negative framing witnesses on `lengthIdxTwo`:
+-- canonical `[false]` and `encProd encBits encBits ([false], [])` verify, whereas `[]`, `[true]`,
+-- same-length `delimitMalleated [false]`, and `u = 2` are rejected.
+example :
+    (delimitMalleated [false]).length = (encProd encBits encBits ([false], [])).length ∧
+    lengthIdxTwo.verify [false] 0 [true] [true] = true ∧
+    lengthIdxTwo.verify [false] 1 [true] [true] = true ∧
+    lengthIdxTwo.verify [] 0 [true] [true] = false ∧
+    lengthIdxTwo.verify [true] 0 [true] [true] = false ∧
+    lengthIdxTwo.verify (encProd encBits encBits ([false], [])) 0 [true] [false, true] = true ∧
+    lengthIdxTwo.verify (delimitMalleated [false]) 0 [true] [false, true] = false ∧
+    lengthIdxTwo.verify sampleDoublePk 2 [true] [] = false := by
+  decide +kernel
+
+-- Concrete positive and negative `doubleSign` separation on `lengthIdxTwo`:
+-- canonical keys invoke `lengthIdxOne.sign`, while malformed keys (`[]`, `[true]`,
+-- `delimitMalleated [false]`) and out-of-range indices (`u = 2`) fail closed to `pure []`.
+example :
+    lengthIdxTwo.sign [false] 0 [true] = pure [true] ∧
+    lengthIdxTwo.sign [] 0 [true] = pure [] ∧
+    lengthIdxTwo.sign [true] 0 [true] = pure [] ∧
+    lengthIdxTwo.sign (encProd encBits encBits ([false], [])) 0 [true] = pure [false, true] ∧
+    lengthIdxTwo.sign (delimitMalleated [false]) 0 [true] = pure [] ∧
+    lengthIdxTwo.sign sampleDoublePk 2 [true] = pure [] ∧
+    lengthIdxTwo.sign [false] 0 [true] ≠ lengthIdxTwo.sign [] 0 [true] ∧
+    lengthIdxTwo.sign (encProd encBits encBits ([false], [])) 0 [true] ≠
+      lengthIdxTwo.sign (delimitMalleated [false]) 0 [true] := by
+  have h1 : lengthIdxTwo.sign [false] 0 [true] = pure [true] := by
+    simp [lengthIdxTwo, IndexedSignatureScheme.double, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits, lengthIdxOne]
+  have h2 : lengthIdxTwo.sign [] 0 [true] = pure [] := by
+    simp [lengthIdxTwo, IndexedSignatureScheme.double, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits]
+  have h3 : lengthIdxTwo.sign [true] 0 [true] = pure [] := by
+    simp [lengthIdxTwo, IndexedSignatureScheme.double, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits]
+  have h4 : lengthIdxTwo.sign (encProd encBits encBits ([false], [])) 0 [true] =
+      pure [false, true] := by
+    simp [lengthIdxTwo, IndexedSignatureScheme.double, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits, lengthIdxOne]
+  have h5 : lengthIdxTwo.sign (delimitMalleated [false]) 0 [true] = pure [] := by
+    simp [lengthIdxTwo, IndexedSignatureScheme.double, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits, delimitMalleated]
+  have h6 : lengthIdxTwo.sign sampleDoublePk 2 [true] = pure [] := by
+    simp [lengthIdxTwo, IndexedSignatureScheme.double, IndexedSignatureScheme.doubleSign,
+      IndexedSignatureScheme.doubleKeyDecoder, Decoder.pair, Decoder.bits, sampleDoublePk]
+  refine ⟨h1, h2, h3, h4, h5, h6, ?_, ?_⟩
+  · intro h
+    have he := congrArg (fun c => ProbComp.eval c []) (h1.symm.trans (h.trans h2))
+    simp at he
+  · intro h
+    have he := congrArg (fun c => ProbComp.eval c []) (h4.symm.trans (h.trans h5))
+    simp at he
+
+/-- Unterminated bitstrings `[]` and `[true]` are universally rejected as both public keys and
+signatures by `TCRSignature.verify`. -/
+theorem verify_malformed_nil_and_singleton_true_eq_false
+    (S : SignatureScheme) (H : KeyedHashFamily)
+    (pk : List Bool) (u : ℕ) (msg sig : List Bool) :
+    TCRSignature.verify S H [] u msg sig = false ∧
+      TCRSignature.verify S H [true] u msg sig = false ∧
+      TCRSignature.verify S H pk u msg [] = false ∧
+      TCRSignature.verify S H pk u msg [true] = false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [TCRSignature.verify, TCRSignature.keyDecoder, Decoder.pair, Decoder.unary, Decoder.bits]
+  · simp [TCRSignature.verify, TCRSignature.keyDecoder, Decoder.pair, Decoder.unary, Decoder.bits]
+  · simp [TCRSignature.verify, TCRSignature.sigDecoder, Decoder.pair, Decoder.bits]
+  · simp [TCRSignature.verify, TCRSignature.sigDecoder, Decoder.pair, Decoder.bits]
+
+/-- Permissive toy `SignatureScheme` with empty keys and signatures, used to test canonical
+`n = 0` framing `[false] = encProd encUnary encBits (0, []) = encProd encBits encBits ([], [])`
+against malformed `[]` and `[true]`. -/
+private noncomputable def acceptEmptySig : SignatureScheme where
+  keyGen _ := pure ([], [])
+  sign _ _ := pure []
+  verify _ _ _ := true
+  keyGen_ppt := (ComputableInPolyTime.const ([], [])).isPPTOn
+  sign_ppt := (ComputableInPolyTime.const []).isPPTOn
+  verify_polyTime := .const true
+  verify_sign _ _ _ _ _ _ _ := rfl
+
+-- At `n = 0` under `acceptEmptySig`, canonical `[false]` verifies while `[]`, `[true]`, and
+-- `delimitMalleated []` are rejected (no aliasing across `[]`, `[true]`, `[false]`):
+example :
+    TCRSignature.verify acceptEmptySig zeroKeyedHashFamily [false] 0 [] [false] = true ∧
+    TCRSignature.verify acceptEmptySig zeroKeyedHashFamily [] 0 [] [false] = false ∧
+    TCRSignature.verify acceptEmptySig zeroKeyedHashFamily [true] 0 [] [false] = false ∧
+    TCRSignature.verify acceptEmptySig zeroKeyedHashFamily [false] 0 [] [] = false ∧
+    TCRSignature.verify acceptEmptySig zeroKeyedHashFamily [false] 0 [] [true] = false ∧
+    TCRSignature.verify acceptEmptySig zeroKeyedHashFamily [false] 0 []
+      (delimitMalleated []) = false := by
+  decide +kernel
+
+-- Concrete negative checks on `lengthOneTime` for both `scheme` and `wordScheme`: non-unary key
+-- prefixes (`[false, false]` and `[true, false]`), `delimitMalleated`, and all three short words
+-- `[]`, `[true]`, `[false]` are rejected as both public keys and signatures:
+example :
+    let otvk := List.replicate (TCRSignature.otsParam zeroKeyedHashFamily 2) false
+    let badPkAllFalse := delimit [false, false] ++ otvk
+    let badPkMixed := delimit [true, false] ++ otvk
+    let badSig := delimitMalleated [true, false]
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      badPkAllFalse 0 [true] sampleTcrSig = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      badPkMixed 0 [true] sampleTcrSig = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      sampleTcrPk 0 [true] badSig = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      [] 0 [true] sampleTcrSig = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      [true] 0 [true] sampleTcrSig = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      [false] 0 [true] sampleTcrSig = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      sampleTcrPk 0 [true] [] = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      sampleTcrPk 0 [true] [true] = false ∧
+    (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify
+      sampleTcrPk 0 [true] [false] = false ∧
+    (TCRSignature.wordScheme lengthOneTime zeroKeyedHashFamily).verify
+      badPkAllFalse [true] sampleTcrSig = false ∧
+    (TCRSignature.wordScheme lengthOneTime zeroKeyedHashFamily).verify
+      sampleTcrPk [true] badSig = false ∧
+    (TCRSignature.wordScheme lengthOneTime zeroKeyedHashFamily).verify
+      [false] [true] sampleTcrSig = false ∧
+    (TCRSignature.wordScheme lengthOneTime zeroKeyedHashFamily).verify
+      sampleTcrPk [true] [false] = false := by
   decide +kernel
 
 /-! ### Necessity of `H.TargetCollisionResistant` -/

@@ -8,21 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
+public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.BGV.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
+public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Native
 public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Encoding
 import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -34,14 +36,15 @@ Public-key encryption over the Ring-LWE ring `R_q = Negacyclic (ZMod q) d`
 BGV ([BrakerskiGentryVaikuntanathan2014], `η = t`): the key is `pk = (a, a * s + η • e)` and a
 plaintext polynomial `m_q` is encrypted as `(pk.mask * u + η • e₀, pk.body * u + η • e₁ + m_q)`.
 Security is proved in two hops through the hidden-bit key-replacement distinguisher
-`Encryption.keyDistinguisher` of `Encryption.advantage_publicKeyGame_le`: the honest key is replaced
-by a uniform one (statistically for the sampled mask, then by one-sample Module-LWE on `(s, e)`
-scaled by `η`), and a uniform key together with an encryption of zero is replaced by an independent
-uniform key and ciphertext (two-sample Module-LWE on `(u, (e₀, e₁))` scaled by `η`), after which the
-challenge ciphertext is independent of the challenge bit. Since `Family.encrypt` reads every message
-word totally as `d` residues modulo `q`, every challenge pair is admissible: the scheme satisfies
-the unrestricted `Encryption.INDCPAOf`, from which `Encryption.INDCPAOn` for a polynomial-time
-admissibility predicate follows by `Encryption.INDCPAOf.indcpaOn`.
+`Encryption.keyDistinguisherOn` of `Encryption.advantage_publicKeyGameOn_le`: the honest key is
+replaced by a uniform one (statistically for the sampled mask, then by one-sample Module-LWE on
+`(s, e)` scaled by `η`), and a uniform key together with an encryption of zero is replaced by an
+independent uniform key and ciphertext (two-sample Module-LWE on `(u, (e₀, e₁))` scaled by `η`),
+after which the challenge ciphertext is independent of the challenge bit. `Family.encrypt`
+validates canonical public-key framing and body residue bounds (`validPKWord`) as well as canonical
+length-`d` plaintext-polynomial residue encoding (`validMsgWord`), failing closed to `pure []` on
+malformed or non-canonical inputs; the scheme therefore satisfies `Encryption.INDCPAOn
+F.validMessages`.
 
 ## Scope
 
@@ -52,9 +55,9 @@ keys, and their circular-security assumptions, stay in the scheme modules. Compa
 Boolean messages at the law level (`publicKey_indistinguishable_of_decisionModuleLWE`). The nearest
 chosen-message result is `Cslib.Crypto.MLKEM.indCPA_kpkeIdealCoins_of_decisionModuleLWEWith`:
 `Encryption.INDCPAOn` for K-PKE from `DecisionModuleLWEWith` at module rank `k`, with the
-centered-binomial laws and bit messages which that scheme fixes; here the notion is the unrestricted
-`Encryption.INDCPAOf`, which implies every polynomial-time-admissible `Encryption.INDCPAOn`, the
-rank is one, the plaintext is a polynomial modulo `q` and the noise is scaled by `η`. The secret,
+centered-binomial laws and bit messages which that scheme fixes; here the notion is
+`Encryption.INDCPAOn F.validMessages` over canonical degree-`d` plaintext polynomials modulo `q`,
+the rank is one, and the noise is scaled by `η`. The secret,
 ephemeral and error samplers of a `Family` are arbitrary caller-supplied `ProbComp` programs,
 matching the arbitrary laws of `DecisionModuleLWEWith`; the encryption-error samplers `sampleE0` and
 `sampleE1` may differ, and the two-sample error law `Family.encErrorLaw` is i.i.d. when they agree.
@@ -73,18 +76,43 @@ claimed.
 * `keyGenDet`, `encryptDet`, `pkNoiseBound`: deterministic algebra and the encryption noise bound
   (residue-list decoding reuses `Cslib.Crypto.decodePolyResidues` from
   `CslibFrontier/Crypto/Computational/SIS/Native.lean`).
-* `Family`, `Family.keyGen`, `Family.encrypt`: the word-level scheme.
+* `Cslib.Crypto.RLWE.PublicKey.mulAddRes` (interface lemma `mulAddRes_eq`),
+  `Cslib.Crypto.RLWE.PublicKey.sumResidues` (interface lemma `sumResidues_eq`),
+  `Cslib.Crypto.RLWE.PublicKey.ctWord` (interface lemma `ctWord_eq`): residue-list multiply-add,
+  coefficientwise summation, and single-ciphertext word encoding helpers.
+* `Cslib.Crypto.RLWE.PublicKey.coeffResidues_eq_polyResidues`,
+  `Cslib.Crypto.RLWE.PublicKey.decode_encodeCiphertext`: residue-list and ciphertext-word
+  conversion interface lemmas.
+* `Cslib.Crypto.RLWE.PublicKey.validPKWord` (interface lemmas `validPKWord_encodeCiphertext`,
+  `validPKWord_nil`, `validPKWord_eq_true_iff`), `Cslib.Crypto.RLWE.PublicKey.validMsgWord`
+  (interface lemmas `validMsgWord_encList`, `validMsgWord_polyResidues`,
+  `validMsgWord_coeffResidues`, `validMsgWord_eq_true_iff`): canonical public-key and plaintext
+  word validators.
+* `Family`, `Family.validMessages` (certificate `Family.computableInPolyTime_validMessages`),
+  `Family.samplePKWord` (interface lemma `Family.eval_samplePKWord`), `Family.idealPKWord`,
+  `Family.keyGen`, `Family.encrypt`: challenge-pair admissibility, conditional public-key draw (and
+  its uniform-mask ideal law), and the word-level scheme.
 * `Family.rankOneLaw`, `Family.secretLaw`, `Family.pkErrorLaw`, `Family.ephemLaw`,
   `Family.encErrorLaw`: the Module-LWE secret and error laws induced by the samplers.
+* `Cslib.Crypto.RLWE.PublicKey.encryptWithAuxKey` (interface lemmas `encryptWithAuxKey_encProd`,
+  `encryptWithAuxKey_of_not_canonical_epk`): encryption under a framed `(aux, pk)` word.
 
 ## Main results
 
 * `phase_encryptDet_keyGenDet`, `abs_pkNoise_le`, `bfv_decrypt_encryptDet`,
   `bgv_decrypt_encryptDet`: phase, noise and BFV/BGV decryption correctness of fresh encryptions.
-* `Family.isPPTOn_keyGen`, `Family.isPPTOn_encrypt`, `Family.eval_keyGen`,
-  `Family.eval_encrypt`: efficiency, and the word scheme computes `keyGenDet` (jointly with the
-  secret key) and `encryptDet`.
-* `Family.indCPAOf_of_decisionModuleLWEWith`: chosen-message security.
+* `Family.isPPTOn_samplePKWord`, `Family.isPPTOn_keyGen`, `Family.isPPTOn_encrypt`,
+  `Family.eval_keyGen`, `Family.eval_encrypt`, `Family.encrypt_of_invalid_pk`,
+  `Family.encrypt_of_invalid_msg`: efficiency, fail-closed rejection on malformed inputs, and exact
+  correspondence to `keyGenDet` and `encryptDet`.
+* `Family.closeTo_samplePKWord`: statistical distance at most `1 / 2 ^ κ` between
+  `samplePKWord κ s` and `idealPKWord κ s`.
+* `Cslib.Crypto.RLWE.PublicKey.Family.uniformPK_advantage_negligible`,
+  `Family.indCPAOn_of_decisionModuleLWEWith`: uniform-public-key second hop and chosen-message
+  security under `Family.validMessages`.
+* `Cslib.Crypto.RLWE.PublicKey.isPPTOn_encryptWithAuxKey`,
+  `Cslib.Crypto.RLWE.PublicKey.indCPAOn_withAuxKey_of_keyIndistinguishable`: PPT realizability and
+  auxiliary-data `IND-CPA` lift from key-generator indistinguishability.
 
 ## References
 
@@ -202,19 +230,24 @@ theorem bgv_decrypt_encryptDet {d t q B_s B_e B_u B_e' : ℕ} [NeZero t]
 
 /-! ### Residue words -/
 
+/-- `coeffResidues` coincides with `polyResidues` on the polynomial's coefficient vector. -/
+theorem coeffResidues_eq_polyResidues {d q : ℕ} (p : Negacyclic (ZMod q) d) :
+    coeffResidues p = polyResidues p.coeffs :=
+  List.ext_getElem (by simp [coeffResidues, polyResidues]) fun i hi _ => by
+    have hid : i < d := by simpa [coeffResidues] using hi
+    simp [coeffResidues, polyResidues, flattenPolyVec, Fin.modNat, Nat.mod_eq_of_lt hid]
+
 private theorem padResidues_eq_coeffResidues {d q : ℕ} (l : List ℕ) :
-    padResidues d q l = coeffResidues (decodePolyResidues d q l) := by
-  rw [padResidues_eq_polyResidues]
-  exact List.ext_getElem (by simp [polyResidues, coeffResidues]) fun i hi _ => by
-    have hid : i < d := by simpa [polyResidues] using hi
-    simp [polyResidues, coeffResidues, flattenPolyVec, Fin.modNat, Nat.mod_eq_of_lt hid]
+    padResidues d q l = coeffResidues (decodePolyResidues d q l) :=
+  (padResidues_eq_polyResidues l).trans (coeffResidues_eq_polyResidues _).symm
 
 /-- `a * u + c • e` on residue lists, reading `u` and `e` with `decodePolyResidues`. -/
-private def mulAddRes (d q c : ℕ) (a u e : List ℕ) : List ℕ :=
+@[expose] def mulAddRes (d q c : ℕ) (a u e : List ℕ) : List ℕ :=
   addResidues q (negacyclicMulResidues d q a (padResidues d q u))
     (scaleResidues q c (padResidues d q e))
 
-private theorem mulAddRes_eq {d q : ℕ} [NeZero q] (c : ℕ) (a : Negacyclic (ZMod q) d)
+/-- `mulAddRes` agrees with polynomial multiply-add on `polyResidues`. -/
+theorem mulAddRes_eq {d q : ℕ} [NeZero q] (c : ℕ) (a : Negacyclic (ZMod q) d)
     (u e : List ℕ) :
     mulAddRes d q c (polyResidues a.coeffs) u e =
       polyResidues
@@ -226,17 +259,211 @@ private theorem mulAddRes_eq {d q : ℕ} [NeZero q] (c : ℕ) (a : Negacyclic (Z
   rw [negacyclicMulResidues_ofFn (NeZero.pos q)]
   exact addResidues_polyResidues _ _
 
-/-- The word of the ciphertext with mask residues `c₀` and body residues `c₁`. -/
-private def ctWord (d q : ℕ) (c₀ c₁ : List ℕ) : List Bool := encodeRLWEBatchResidues d q [c₀] [c₁]
+/-- Coefficientwise sum modulo `q` of residue lists, padded with `0` or truncated to length `d`. -/
+@[expose] def sumResidues (d q : ℕ) (bodies : List (List ℕ)) : List ℕ :=
+  (List.range d).map fun i => (bodies.map fun b => b.getD i 0).sum % q
 
-private theorem ctWord_eq {d q : ℕ} [NeZero q] (ct : Ciphertext d q) :
-    ctWord d q (polyResidues ct.mask.coeffs) (polyResidues ct.body.coeffs) = encodeCiphertext ct :=
+/-- `sumResidues` computes the residue list of the summed decoded polynomials. -/
+theorem sumResidues_eq {d q : ℕ} (bodies : List (List ℕ)) :
+    sumResidues d q bodies =
+      polyResidues ((bodies.map (decodePolyResidues d q)).sum).coeffs := by
+  have hsum (bs : List (List ℕ)) (i : Fin d) :
+      (((bs.map fun b => b.getD i.val 0).sum : ℕ) : ZMod q) =
+        ((bs.map (decodePolyResidues d q)).sum).coeffs i := by
+    induction bs with
+    | nil => simp
+    | cons b bs ih =>
+      simp only [List.map_cons, List.sum_cons, Nat.cast_add, coeffs_add, Pi.add_apply, ih]
+      simp [decodePolyResidues]
+  apply List.ext_getElem (by simp [sumResidues, polyResidues]) fun i hi _ => ?_
+  have hid : i < d := by simpa [sumResidues] using hi
+  simp only [sumResidues, List.getElem_map, List.getElem_range, polyResidues, List.getElem_ofFn,
+    ← ZMod.val_natCast]
+  exact congrArg ZMod.val (hsum bodies ⟨i, hid⟩)
+
+/-- The word of the ciphertext with mask residues `c₀` and body residues `c₁`. -/
+@[expose] def ctWord (d q : ℕ) (c₀ c₁ : List ℕ) : List Bool := encodeRLWEBatchResidues d q [c₀] [c₁]
+
+/-- `ctWord` on `polyResidues` equals `encodeCiphertext`. -/
+theorem ctWord_eq {d q : ℕ} [NeZero q] (ct : Ciphertext d q) :
+    ctWord d q (polyResidues ct.mask.coeffs) (polyResidues ct.body.coeffs) =
+      encodeCiphertext ct :=
   encodeRLWEBatchResidues_polyResidues (fun _ : Fin 1 => ct)
 
-private theorem decode_encodeCiphertext {d q : ℕ} (ct : Ciphertext d q) :
+/-- Decoding a single `encodeCiphertext` word recovers its mask and body `polyResidues`. -/
+theorem decode_encodeCiphertext {d q : ℕ} (ct : Ciphertext d q) :
     decodeRLWEBatchResidues 1 d (encodeCiphertext ct) =
       ([polyResidues ct.mask.coeffs], [polyResidues ct.body.coeffs]) :=
   decodeRLWEBatchResidues_encodeRLWEBatch (fun _ : Fin 1 => ct)
+
+/-- Canonical public-key / single-ciphertext word validator: accepts `pk` iff it equals
+`ctWord d q a b` for its decoded mask residues `a` and raw body residue list `b`, with `b.length
+= d` and every body residue strictly below `q` (characterizing `Set.range (@encodeCiphertext d q)`
+when `[NeZero q]`). -/
+@[expose] def validPKWord (d q : ℕ) (pk : List Bool) : Bool :=
+  let a := (decodeRLWEBatchResidues 1 d pk).1.headD []
+  let b := ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode pk).2
+  (ctWord d q a b == pk) && (b.length == d) && (b.all fun r => decide (r < q))
+
+/-- Every canonically encoded ciphertext passes `validPKWord`. -/
+@[simp] theorem validPKWord_encodeCiphertext {d q : ℕ} [NeZero q] (ct : Ciphertext d q) :
+    validPKWord d q (encodeCiphertext ct) = true := by
+  have hb : ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
+      (encodeCiphertext ct)).2 = polyResidues ct.body.coeffs := by
+    change ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
+      (ModuleLWE.encodeSample ((pairToCtEquiv d q).symm ct))).2 = _
+    rw [ModuleLWE.encodeSample, Decoder.decode_enc]
+    exact coeffResidues_eq_polyResidues ct.body
+  rw [validPKWord, decode_encodeCiphertext, hb]
+  simp only [List.headD_cons, ctWord_eq]
+  simp only [beq_self_eq_true, Bool.true_and, polyResidues, List.length_ofFn, List.all_eq_true,
+    List.mem_ofFn, decide_eq_true_eq, forall_exists_index, forall_apply_eq_imp_iff]
+  intro i
+  exact ZMod.val_lt (ct.body.coeffs i)
+
+/-- The empty word is never a valid public-key word. -/
+@[simp] theorem validPKWord_nil (d q : ℕ) : validPKWord d q [] = false := by
+  simp only [validPKWord, ctWord, encodeRLWEBatchResidues, Bool.and_eq_false_iff,
+    beq_eq_false_iff_ne]
+  left
+  left
+  intro h
+  have hne : delimit (encList (encList encNat)
+      ([(decodeRLWEBatchResidues 1 d []).1.headD []].map (rotMatrixResidues d q)).flatten) ≠ [] :=
+    delimit_ne_nil _
+  exact hne (List.append_eq_nil_iff.mp h).1
+
+private theorem rotMatrixResidues_polyResidues_decode {d q : ℕ} (a : List ℕ) :
+    rotMatrixResidues d q (polyResidues (decodePolyResidues d q a).coeffs) =
+      rotMatrixResidues d q a := by
+  unfold rotMatrixResidues
+  refine List.map_congr_left fun i hi => List.map_congr_left fun j hj => ?_
+  have hi' : i < d := List.mem_range.mp hi
+  have hj' : j < d := List.mem_range.mp hj
+  have hget : ∀ k < d,
+      (polyResidues (decodePolyResidues d q a).coeffs).getD k 0 % q = a.getD k 0 % q :=
+    fun k hk => by simp [polyResidues, decodePolyResidues, hk, ZMod.val_natCast]
+  split_ifs with hji
+  · exact hget (i - j) (by omega)
+  · rw [hget (d + i - j) (by omega)]
+
+/-- `validPKWord d q` accepts a word iff it is the canonical `encodeCiphertext` encoding of some
+`Ciphertext d q`. -/
+theorem validPKWord_eq_true_iff {d q : ℕ} [NeZero q] (pk : List Bool) :
+    validPKWord d q pk = true ↔ ∃ ct : Ciphertext d q, encodeCiphertext ct = pk := by
+  constructor
+  · intro h
+    simp only [validPKWord, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+      decide_eq_true_eq] at h
+    obtain ⟨⟨hct, hblen⟩, hblt⟩ := h
+    set a := (decodeRLWEBatchResidues 1 d pk).1.headD []
+    set b := ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode pk).2
+    refine ⟨⟨decodePolyResidues d q a, decodePolyResidues d q b⟩, ?_⟩
+    rw [← ctWord_eq, ← hct]
+    have hbEq : polyResidues (decodePolyResidues d q b).coeffs = b := by
+      refine List.ext_getElem (by simp [polyResidues, hblen]) fun i hi _ => ?_
+      have hi' : i < b.length := by simpa [polyResidues, hblen] using hi
+      have hlt : b[i]'hi' < q := hblt _ (List.getElem_mem hi')
+      simp [polyResidues, decodePolyResidues, List.getD_eq_getElem?_getD, hi', ZMod.val_natCast,
+        Nat.mod_eq_of_lt hlt]
+    rw [hbEq]
+    simp only [ctWord, encodeRLWEBatchResidues, List.map_cons, List.map_nil,
+      rotMatrixResidues_polyResidues_decode]
+  · rintro ⟨ct, rfl⟩
+    exact validPKWord_encodeCiphertext ct
+
+/-- Canonical plaintext-polynomial word validator: accepts `msg` iff it is `encList encNat m` for
+a length-`d` list `m` of residues strictly below `q`. -/
+@[expose] def validMsgWord (d q : ℕ) (msg : List Bool) : Bool :=
+  let m := (Decoder.list Decoder.nat).decode msg
+  (encList encNat m == msg) && (m.length == d) && (m.all fun r => decide (r < q))
+
+/-- Every length-`d` residue list with entries strictly below `q` encodes to a valid plaintext
+word. -/
+theorem validMsgWord_encList {d q : ℕ} {m : List ℕ} (hlen : m.length = d)
+    (hlt : ∀ r ∈ m, r < q) : validMsgWord d q (encList encNat m) = true := by
+  simp only [validMsgWord, Decoder.decode_enc, beq_self_eq_true, Bool.true_and, hlen,
+    List.all_eq_true, decide_eq_true_eq]
+  exact hlt
+
+/-- Every polynomial's `polyResidues` word passes `validMsgWord`. -/
+@[simp] theorem validMsgWord_polyResidues {d q : ℕ} [NeZero q] (p : Negacyclic (ZMod q) d) :
+    validMsgWord d q (encList encNat (polyResidues p.coeffs)) = true :=
+  validMsgWord_encList (by simp [polyResidues]) fun r hr => by
+    simp only [polyResidues, List.mem_ofFn] at hr
+    rcases hr with ⟨i, rfl⟩
+    exact ZMod.val_lt (p.coeffs i)
+
+/-- Every polynomial's `coeffResidues` word passes `validMsgWord`. -/
+@[simp] theorem validMsgWord_coeffResidues {d q : ℕ} [NeZero q] (p : Negacyclic (ZMod q) d) :
+    validMsgWord d q (encList encNat (coeffResidues p)) = true := by
+  rw [coeffResidues_eq_polyResidues]
+  exact validMsgWord_polyResidues p
+
+/-- `validMsgWord d q` accepts a word iff it is `encList encNat (polyResidues p.coeffs)` for some
+polynomial `p : Negacyclic (ZMod q) d`. -/
+theorem validMsgWord_eq_true_iff {d q : ℕ} [NeZero q] (msg : List Bool) :
+    validMsgWord d q msg = true ↔
+      ∃ p : Negacyclic (ZMod q) d, encList encNat (polyResidues p.coeffs) = msg := by
+  constructor
+  · intro h
+    simp only [validMsgWord, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+      decide_eq_true_eq] at h
+    obtain ⟨⟨henc, hlen⟩, hlt⟩ := h
+    set m := (Decoder.list Decoder.nat).decode msg
+    refine ⟨decodePolyResidues d q m, ?_⟩
+    rw [← henc]
+    refine congrArg (encList encNat)
+      (List.ext_getElem (by simp [polyResidues, hlen]) fun i hi _ => ?_)
+    have hi' : i < m.length := by simpa [polyResidues, hlen] using hi
+    have hlti : m[i]'hi' < q := hlt _ (List.getElem_mem hi')
+    simp [polyResidues, decodePolyResidues, List.getD_eq_getElem?_getD, hi', ZMod.val_natCast,
+      Nat.mod_eq_of_lt hlti]
+  · rintro ⟨p, rfl⟩
+    exact validMsgWord_polyResidues p
+
+/-- The canonical all-zero residue word of length `d` is a valid plaintext word whenever `q > 0`. -/
+theorem validMsgWord_replicate_zero {d q : ℕ} [NeZero q] :
+    validMsgWord d q (encList encNat (List.replicate d 0)) = true :=
+  validMsgWord_encList List.length_replicate fun r hr => by
+    rw [List.eq_of_mem_replicate hr]
+    exact NeZero.pos q
+
+/-- Decoding `d` zero residues yields the zero polynomial in `Negacyclic (ZMod q) d`. -/
+theorem decodePolyResidues_replicate_zero (d q : ℕ) :
+    decodePolyResidues d q (List.replicate d 0) = (0 : Negacyclic (ZMod q) d) := by
+  ext i
+  simp [decodePolyResidues, List.getD_eq_getElem?_getD]
+
+private theorem computableInPolyTime_allLt {α : Type} {enc : α ↪ List Bool}
+    {q : α → ℕ} {l : α → List ℕ}
+    (hq : ComputableInPolyTime q enc encNat) (hl : ComputableInPolyTime l enc (encList encNat)) :
+    ComputableInPolyTime (fun x => (l x).all fun r => decide (r < q x)) enc encBool :=
+  ComputableInPolyTime.allWithInput hl (by realize_ppt)
+
+private theorem computableInPolyTime_validPKWord {α : Type} {enc : α ↪ List Bool}
+    {d q : α → ℕ} {pk : α → List Bool}
+    (hd : ComputableInPolyTime d enc encUnary) (hq : ComputableInPolyTime q enc encNat)
+    (hpk : ComputableInPolyTime pk enc encBits) :
+    ComputableInPolyTime (fun x => validPKWord (d x) (q x) (pk x)) enc encBool := by
+  have _ := computableInPolyTime_allLt hq (by realize_ppt : ComputableInPolyTime
+    (fun x => ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode (pk x)).2)
+    enc (encList encNat))
+  realize_ppt [validPKWord, ctWord]
+
+private theorem computableInPolyTime_validMsgWord {α : Type} {enc : α ↪ List Bool}
+    {d q : α → ℕ} {msg : α → List Bool}
+    (hd : ComputableInPolyTime d enc encUnary) (hq : ComputableInPolyTime q enc encNat)
+    (hmsg : ComputableInPolyTime msg enc encBits) :
+    ComputableInPolyTime (fun x => validMsgWord (d x) (q x) (msg x)) enc encBool := by
+  have hm : ComputableInPolyTime (fun x => (Decoder.list Decoder.nat).decode (msg x))
+      enc (encList encNat) :=
+    (Decoder.list Decoder.nat).computableInPolyTime.comp hmsg
+  have henc : ComputableInPolyTime
+      (fun x => encList encNat ((Decoder.list Decoder.nat).decode (msg x))) enc encBits :=
+    hm.encoding_comp
+  have _ := computableInPolyTime_allLt hq hm
+  realize_ppt [validMsgWord]
 
 /-! ### Word-level scheme -/
 
@@ -268,26 +495,77 @@ namespace Family
 
 variable (F : Family)
 
-/-- Key generation: an approximately uniform mask `a` from `κ + d + |q|` fair bits per
-coefficient, then `pk = encodeCiphertext (keyGenDet η s a e)` and the secret residues. -/
-noncomputable def keyGen (κ : ℕ) : ProbComp (List Bool × List Bool) := do
+/-- Challenge-pair admissibility predicate for `Family`: both challenge plaintext words must be
+canonical length-`F.d κ` residue lists modulo `F.q κ` (`validMsgWord (F.d κ) (F.q κ)`). -/
+@[expose] def validMessages (κ : ℕ) (_pk msg₀ msg₁ : List Bool) : Bool :=
+  validMsgWord (F.d κ) (F.q κ) msg₀ && validMsgWord (F.d κ) (F.q κ) msg₁
+
+/-- `Family.validMessages` is computable in uniform polynomial time when `F.d` (unary) and `F.q`
+(binary) are polynomial-time. -/
+theorem computableInPolyTime_validMessages {F : Family}
+    (hd : ComputableInPolyTime F.d encUnary encUnary)
+    (hq : ComputableInPolyTime F.q encUnary encNat) :
+    ComputableInPolyTime
+      (fun ⟨κ, pk, m₀, m₁⟩ => F.validMessages κ pk m₀ m₁)
+      (Encryption.encChallengePairInput encBits) encBool := by
+  have _ := fun {α : Type} {enc : α ↪ List Bool} => @computableInPolyTime_validMsgWord α enc
+  realize_ppt [validMessages]
+
+/-- Sample a public-key word conditional on secret residues `s`: draws an approximately uniform
+mask `a` from `κ + d + |q|` fair bits per coefficient and returns
+`encodeCiphertext (keyGenDet η s a e)`. -/
+noncomputable def samplePKWord (κ : ℕ) (s : List ℕ) : ProbComp (List Bool) := do
   let aL ← OracleComp.replicate (F.d κ)
     (ProbComp.sampleModNat (κ + F.d κ + (F.q κ).size) (F.q κ))
-  let s ← F.sampleS κ
   let e ← F.sampleEPk κ
   let a := padResidues (F.d κ) (F.q κ) aL
-  return (ctWord (F.d κ) (F.q κ) a (mulAddRes (F.d κ) (F.q κ) (F.η κ) a s e), encList encNat s)
+  return ctWord (F.d κ) (F.q κ) a (mulAddRes (F.d κ) (F.q κ) (F.η κ) a s e)
 
-/-- Encryption of the plaintext polynomial with residue word `msg` under the public-key word
-`pk`: `encodeCiphertext (encryptDet η pk u e₀ e₁ m)`. -/
-noncomputable def encrypt (κ : ℕ) (pk msg : List Bool) : ProbComp (List Bool) := do
-  let u ← F.sampleU κ
-  let e₀ ← F.sampleE0 κ
-  let e₁ ← F.sampleE1 κ
-  let key := decodeRLWEBatchResidues 1 (F.d κ) pk
-  return ctWord (F.d κ) (F.q κ) (mulAddRes (F.d κ) (F.q κ) (F.η κ) (key.1.headD []) u e₀)
-    (addResidues (F.q κ) (mulAddRes (F.d κ) (F.q κ) (F.η κ) (key.2.headD []) u e₁)
-      (padResidues (F.d κ) (F.q κ) ((Decoder.list Decoder.nat).decode msg)))
+/-- Key generation: samples secret residues `s`, draws `pk ← F.samplePKWord κ s`, and returns
+`(pk, encList encNat s)`. -/
+noncomputable def keyGen (κ : ℕ) : ProbComp (List Bool × List Bool) := do
+  let s ← F.sampleS κ
+  let pk ← F.samplePKWord κ s
+  return (pk, encList encNat s)
+
+/-- Encryption of the canonical plaintext-polynomial residue word `msg` under the canonical
+public-key word `pk`: validates `validPKWord (F.d κ) (F.q κ) pk` and
+`validMsgWord (F.d κ) (F.q κ) msg`, failing closed to `pure []` on malformed or non-canonical
+inputs, and otherwise returns `encodeCiphertext (encryptDet η pk u e₀ e₁ m)`. -/
+noncomputable def encrypt (κ : ℕ) (pk msg : List Bool) : ProbComp (List Bool) :=
+  if validPKWord (F.d κ) (F.q κ) pk && validMsgWord (F.d κ) (F.q κ) msg then do
+    let u ← F.sampleU κ
+    let e₀ ← F.sampleE0 κ
+    let e₁ ← F.sampleE1 κ
+    let key := decodeRLWEBatchResidues 1 (F.d κ) pk
+    return ctWord (F.d κ) (F.q κ) (mulAddRes (F.d κ) (F.q κ) (F.η κ) (key.1.headD []) u e₀)
+      (addResidues (F.q κ) (mulAddRes (F.d κ) (F.q κ) (F.η κ) (key.2.headD []) u e₁)
+        (padResidues (F.d κ) (F.q κ) ((Decoder.list Decoder.nat).decode msg)))
+  else
+    pure []
+
+/-- `Family.encrypt` fails closed to `pure []` on any non-canonical public-key word. -/
+theorem encrypt_of_invalid_pk (κ : ℕ) (pk msg : List Bool)
+    (hpk : validPKWord (F.d κ) (F.q κ) pk = false) :
+    F.encrypt κ pk msg = pure [] := by
+  simp [encrypt, hpk]
+
+/-- `Family.encrypt` fails closed to `pure []` on any non-canonical plaintext word. -/
+theorem encrypt_of_invalid_msg (κ : ℕ) (pk msg : List Bool)
+    (hmsg : validMsgWord (F.d κ) (F.q κ) msg = false) :
+    F.encrypt κ pk msg = pure [] := by
+  simp [encrypt, hmsg]
+
+/-- `samplePKWord` is uniform strict PPT on `(1^κ, s)` when the degree (in unary), modulus and noise
+scale (in binary) are polynomial-time and `sampleEPk` is uniform strict PPT. -/
+theorem isPPTOn_samplePKWord {F : Family} (hd : ComputableInPolyTime F.d encUnary encUnary)
+    (hq : ComputableInPolyTime F.q encUnary encNat) (hη : ComputableInPolyTime F.η encUnary encNat)
+    (hEPk : IsPPTOn encUnary (encList encNat) F.sampleEPk) :
+    IsPPTOn (encProd encUnary (encList encNat)) encBits (fun p => F.samplePKWord p.1 p.2) := by
+  have : IsPPTOn encUnary encNat
+      (fun κ => ProbComp.sampleModNat (κ + F.d κ + (F.q κ).size) (F.q κ)) :=
+    isPPTOn_sampleModNat (by realize_ppt) hq
+  realize_ppt [samplePKWord, ctWord, mulAddRes]
 
 /-- Key generation is uniform strict PPT when the degree (in unary), the modulus and the noise scale
 (in binary) are polynomial-time and the key samplers are uniform strict PPT. -/
@@ -296,10 +574,8 @@ theorem isPPTOn_keyGen {F : Family} (hd : ComputableInPolyTime F.d encUnary encU
     (hS : IsPPTOn encUnary (encList encNat) F.sampleS)
     (hEPk : IsPPTOn encUnary (encList encNat) F.sampleEPk) :
     IsPPTOn encUnary (encProd encBits encBits) F.keyGen := by
-  have : IsPPTOn encUnary encNat
-      (fun κ => ProbComp.sampleModNat (κ + F.d κ + (F.q κ).size) (F.q κ)) :=
-    isPPTOn_sampleModNat (by realize_ppt) hq
-  realize_ppt [keyGen, ctWord, mulAddRes]
+  have := isPPTOn_samplePKWord hd hq hη hEPk
+  realize_ppt [keyGen]
 
 /-- Encryption is uniform strict PPT on `(1^κ, pk, msg)` when the degree (in unary), the modulus
 and the noise scale (in binary) are polynomial-time and the encryption samplers are uniform strict
@@ -310,7 +586,24 @@ theorem isPPTOn_encrypt {F : Family} (hd : ComputableInPolyTime F.d encUnary enc
     (hE0 : IsPPTOn encUnary (encList encNat) F.sampleE0)
     (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1) :
     IsPPTOn (encKeyedInput encBits) encBits (fun ⟨κ, pk, msg⟩ => F.encrypt κ pk msg) := by
+  have _ := fun {α : Type} {enc : α ↪ List Bool} => @computableInPolyTime_validPKWord α enc
+  have _ := fun {α : Type} {enc : α ↪ List Bool} => @computableInPolyTime_validMsgWord α enc
   realize_ppt [encrypt, ctWord, mulAddRes]
+
+/-- `samplePKWord κ s` returns the word of `keyGenDet` applied to the sampled mask and error with
+`decodePolyResidues (F.d κ) (F.q κ) s`. -/
+theorem eval_samplePKWord (κ : ℕ) (s : List ℕ) :
+    ProbComp.eval (F.samplePKWord κ s) = do
+      let aL ← ProbComp.eval (OracleComp.replicate (F.d κ)
+        (ProbComp.sampleModNat (κ + F.d κ + (F.q κ).size) (F.q κ)))
+      let e ← ProbComp.eval (F.sampleEPk κ)
+      return encodeCiphertext (keyGenDet (F.η κ) (decodePolyResidues (F.d κ) (F.q κ) s)
+        (decodePolyResidues (F.d κ) (F.q κ) aL) (decodePolyResidues (F.d κ) (F.q κ) e)) := by
+  unfold samplePKWord
+  simp only [pmf_norm]
+  refine congrArg _ (funext fun aL => congrArg _ (funext fun e => ?_))
+  rw [padResidues_eq_polyResidues, mulAddRes_eq, ← ctWord_eq]
+  rfl
 
 /-- Key generation returns the word of `keyGenDet` applied to the sampled polynomials, together
 with the word of the secret residues `s`. -/
@@ -323,14 +616,13 @@ theorem eval_keyGen (κ : ℕ) :
       return (encodeCiphertext (keyGenDet (F.η κ) (decodePolyResidues (F.d κ) (F.q κ) s)
         (decodePolyResidues (F.d κ) (F.q κ) aL) (decodePolyResidues (F.d κ) (F.q κ) e)),
         encList encNat s) := by
-  unfold keyGen
-  simp only [pmf_norm]
-  refine congrArg _ (funext fun aL => congrArg _ (funext fun s => congrArg _ (funext fun e => ?_)))
-  rw [padResidues_eq_polyResidues, mulAddRes_eq, ← ctWord_eq]
-  rfl
+  simp only [keyGen, rhl_inline, eval_samplePKWord]
+  rhl_swap left aL to_front
 
-/-- Encryption under an encoded public key is `encryptDet` applied to the sampled polynomials. -/
-theorem eval_encrypt (κ : ℕ) (pk : Ciphertext (F.d κ) (F.q κ)) (msg : List Bool) :
+/-- Encryption under a canonical public key and valid plaintext word is `encryptDet` applied to
+the sampled polynomials. -/
+theorem eval_encrypt (κ : ℕ) (pk : Ciphertext (F.d κ) (F.q κ)) (msg : List Bool)
+    (hmsg : validMsgWord (F.d κ) (F.q κ) msg = true) :
     ProbComp.eval (F.encrypt κ (encodeCiphertext pk) msg) = do
       let u ← ProbComp.eval (F.sampleU κ)
       let e₀ ← ProbComp.eval (F.sampleE0 κ)
@@ -339,8 +631,9 @@ theorem eval_encrypt (κ : ℕ) (pk : Ciphertext (F.d κ) (F.q κ)) (msg : List 
         (decodePolyResidues (F.d κ) (F.q κ) e₀) (decodePolyResidues (F.d κ) (F.q κ) e₁)
         (decodePolyResidues (F.d κ) (F.q κ) ((Decoder.list Decoder.nat).decode msg))) := by
   unfold encrypt
-  simp only [pmf_norm, decode_encodeCiphertext, List.headD_cons, mulAddRes_eq,
-    padResidues_eq_polyResidues, addResidues_polyResidues]
+  simp only [validPKWord_encodeCiphertext, hmsg, Bool.and_self, ↓reduceIte, pmf_norm,
+    decode_encodeCiphertext, List.headD_cons, mulAddRes_eq, padResidues_eq_polyResidues,
+    addResidues_polyResidues]
   refine congrArg _ (funext fun u => congrArg _ (funext fun e₀ => congrArg _ (funext fun e₁ => ?_)))
   rw [← ctWord_eq]
   rfl
@@ -396,7 +689,8 @@ private theorem reframeTwoWord_encodeSample {d q : ℕ} [NeZero q]
   rw [← ctWord_eq, ← ctWord_eq]
   rfl
 
-private theorem uniformEnsemble_one (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
+/-- The rank-one one-sample uniform ensemble is the law of `encodeCiphertext` of a uniform pair. -/
+theorem uniformEnsemble_one (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
     ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ =
       (PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ) × Negacyclic (ZMod (q κ)) (d κ))).map
         fun p => encodeCiphertext ⟨p.1, p.2⟩ := by
@@ -408,13 +702,36 @@ namespace Family
 
 variable (F : Family)
 
+/-- Ideal public-key word law conditional on secret residues `s`, with an exactly uniform mask. -/
+@[expose] noncomputable def idealPKWord (κ : ℕ) (s : List ℕ) : PMF (List Bool) :=
+  (PMF.uniformOfFintype (Negacyclic (ZMod (F.q κ)) (F.d κ))).bind fun a =>
+    (ProbComp.eval (F.sampleEPk κ)).map fun e =>
+      encodeCiphertext (keyGenDet (F.η κ) (decodePolyResidues (F.d κ) (F.q κ) s) a
+        (decodePolyResidues (F.d κ) (F.q κ) e))
+
+/-- `samplePKWord κ s` is within statistical distance `1 / 2 ^ κ` of `idealPKWord κ s`. -/
+theorem closeTo_samplePKWord (κ : ℕ) (s : List ℕ) :
+    CloseTo (ProbComp.eval (F.samplePKWord κ s)) (F.idealPKWord κ s) (1 / 2 ^ κ) := by
+  rw [eval_samplePKWord, idealPKWord]
+  convert (ProbComp.closeTo_replicate_sampleModNat_add_size (F.d κ) κ (F.q κ)).symm.bind_left
+    (fun aL => (ProbComp.eval (F.sampleEPk κ)).map fun e =>
+      encodeCiphertext (keyGenDet (F.η κ) (decodePolyResidues (F.d κ) (F.q κ) s)
+        (decodePolyResidues (F.d κ) (F.q κ) aL) (decodePolyResidues (F.d κ) (F.q κ) e)))
+    using 1
+  · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, Function.comp_def]
+  · simp only [PMF.bind_map, Function.comp_def]
+    symm
+    relabel_uniform Negacyclic.coeffsEquiv.symm
+    rename_i v
+    change ((ProbComp.eval (F.sampleEPk κ)).map fun e => encodeCiphertext (keyGenDet (F.η κ)
+      (decodePolyResidues (F.d κ) (F.q κ) s) (decodePolyResidues (F.d κ) (F.q κ) (polyResidues v))
+      (decodePolyResidues (F.d κ) (F.q κ) e))) = _
+    rw [decodePolyResidues_polyResidues]
+    rfl
+
 /-- The key law with an exactly uniform mask: the ideal counterpart of `keyGen`. -/
 private noncomputable def idealPk (κ : ℕ) : PMF (List Bool) :=
-  ((PMF.uniformOfFintype (Fin (F.d κ) → ZMod (F.q κ))).map polyResidues).bind fun aL => do
-    let s ← ProbComp.eval (F.sampleS κ)
-    let e ← ProbComp.eval (F.sampleEPk κ)
-    return encodeCiphertext (keyGenDet (F.η κ) (decodePolyResidues (F.d κ) (F.q κ) s)
-      (decodePolyResidues (F.d κ) (F.q κ) aL) (decodePolyResidues (F.d κ) (F.q κ) e))
+  (ProbComp.eval (F.sampleS κ)).bind (F.idealPKWord κ)
 
 /-- With `η` invertible, the ideal key law is the scaled rank-one Module-LWE sample law. -/
 private theorem idealPk_eq (κ : ℕ) (hcop : Nat.Coprime (F.η κ) (F.q κ)) :
@@ -423,19 +740,12 @@ private theorem idealPk_eq (κ : ℕ) (hcop : Nat.Coprime (F.η κ) (F.q κ)) :
   let u := ZMod.unitOfCoprime (F.η κ) hcop
   rw [idealPk, ModuleLWE.realEnsemble, ModuleLWE.sampleLaw, secretLaw, pkErrorLaw, rankOneLaw,
     rankOneLaw]
-  simp only [pmf_norm, Function.comp_def, decodePolyResidues_polyResidues,
-    scaleShiftWord_nil_encodeSample]
+  unfold idealPKWord
+  simp only [PMF.map, rhl_inline, scaleShiftWord_nil_encodeSample]
+  rhl_swap left a to_front
   symm
-  trans (PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin (F.d κ) → ZMod (F.q κ)))).bind fun A =>
-      (ProbComp.eval (F.sampleS κ)).bind fun s => (ProbComp.eval (F.sampleEPk κ)).bind fun e =>
-        PMF.pure (ModuleLWE.encodeSample
-          ((F.η κ : ZMod (F.q κ)) • A,
-            (F.η κ : ZMod (F.q κ)) • ModuleLWE.sample A
-              (fun _ => (decodePolyResidues (F.d κ) (F.q κ) s).coeffs)
-              (fun _ => (decodePolyResidues (F.d κ) (F.q κ) e).coeffs)))
-  · pmf_swap
-  relabel_uniform ((matPolyEquiv (F.d κ) (F.q κ)).trans
-    ((MulAction.toPerm u).trans Negacyclic.coeffsEquiv))
+  rhl_swap left A to_front
+  relabel_uniform ((matPolyEquiv (F.d κ) (F.q κ)).trans (MulAction.toPerm u))
   refine congrArg _ (funext fun s => congrArg _ (funext fun e => congrArg PMF.pure ?_))
   rw [encodeSample_one]
   refine congrArg encodeCiphertext (Ciphertext.ext ?_ ?_)
@@ -450,7 +760,7 @@ private theorem idealPk_eq (κ : ℕ) (hcop : Nat.Coprime (F.η κ) (F.q κ)) :
 
 /-- **Hop one**: under rank-one one-sample `DecisionModuleLWEWith`, honest public keys are
 indistinguishable from uniform one-sample words. -/
-private theorem pk_indistinguishable {F : Family} (hq : ComputableInPolyTime F.q encUnary encNat)
+theorem pk_indistinguishable {F : Family} (hq : ComputableInPolyTime F.q encUnary encNat)
     (hη : ComputableInPolyTime F.η encUnary encNat) (hcop : ∀ κ, Nat.Coprime (F.η κ) (F.q κ))
     (hpk : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) F.d F.q F.secretLaw F.pkErrorLaw) :
     ComputationallyIndistinguishable (fun κ => (ProbComp.eval (F.keyGen κ)).map Prod.fst)
@@ -459,11 +769,10 @@ private theorem pk_indistinguishable {F : Family} (hq : ComputableInPolyTime F.q
       (fun κ => (ProbComp.eval (F.keyGen κ)).map Prod.fst) F.idealPk :=
     ⟨fun κ => 1 / 2 ^ κ, negligible_one_div_two_pow, fun κ => by
       change CloseTo ((ProbComp.eval (F.keyGen κ)).map Prod.fst) _ _
-      rw [F.eval_keyGen]
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
-      unfold idealPk
-      exact (((ProbComp.closeTo_replicate_sampleModNat_add_size (F.d κ) κ (F.q κ)).bind_left
-        _).symm).mono (by simp)⟩
+      unfold keyGen idealPk
+      simp only [pmf_norm, PMF.map_bind, PMF.pure_map]
+      exact (CloseTo.bind_right (ε := 1 / 2 ^ κ) _ fun s _ =>
+        F.closeTo_samplePKWord κ s).mono (by simp)⟩
   have hmap := hpk.encoded.map (f := fun κ => scaleShiftWord (F.q κ) (F.η κ) [])
     (computableInPolyTime_scaleShiftWord hq hη (ComputableInPolyTime.const []))
   refine hstat.computationallyIndistinguishable.trans ?_
@@ -487,10 +796,6 @@ private def matTwoEquiv (d q : ℕ) :
   Matrix.of.symm.trans
     ((Equiv.arrowCongr (Equiv.refl (Fin 2)) (Equiv.funUnique (Fin 1) _)).trans (vecTwoEquiv d q))
 
-private theorem decodePolyResidues_nil (d q : ℕ) : decodePolyResidues d q [] = 0 := by
-  ext i
-  simp [decodePolyResidues]
-
 namespace Family
 
 variable (F : Family)
@@ -498,7 +803,7 @@ variable (F : Family)
 /-- A uniform public key paired with an encryption of zero under it. -/
 private noncomputable def realCt (κ : ℕ) : PMF (List Bool) :=
   (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).bind fun pk =>
-    (ProbComp.eval (F.encrypt κ pk (encList encNat []))).map fun ct =>
+    (ProbComp.eval (F.encrypt κ pk (encList encNat (List.replicate (F.d κ) 0)))).map fun ct =>
       encProd encBits encBits (pk, ct)
 
 /-- A uniform public key paired with an independent uniform ciphertext word. -/
@@ -516,20 +821,10 @@ private theorem realCt_eq (κ : ℕ) (hcop : Nat.Coprime (F.η κ) (F.q κ)) :
   let u := ZMod.unitOfCoprime (F.η κ) hcop
   rw [realCt, uniformEnsemble_one, ModuleLWE.realEnsemble, ModuleLWE.sampleLaw, ephemLaw,
     encErrorLaw, rankOneLaw]
-  simp only [pmf_norm, Function.comp_def, F.eval_encrypt, Decoder.decode_enc,
-    decodePolyResidues_nil, scaleShiftWord_nil_encodeSample]
+  simp only [PMF.map, rhl_inline, F.eval_encrypt _ _ _ validMsgWord_replicate_zero,
+    Decoder.decode_enc, decodePolyResidues_replicate_zero, scaleShiftWord_nil_encodeSample]
   symm
-  trans (PMF.uniformOfFintype (Matrix (Fin 2) (Fin 1) (Fin (F.d κ) → ZMod (F.q κ)))).bind fun A =>
-      (ProbComp.eval (F.sampleU κ)).bind fun u' =>
-        (ProbComp.eval (F.sampleE0 κ)).bind fun e₀ =>
-          (ProbComp.eval (F.sampleE1 κ)).bind fun e₁ =>
-            PMF.pure (reframeTwoWord (F.d κ) (F.q κ) (ModuleLWE.encodeSample
-              ((F.η κ : ZMod (F.q κ)) • A,
-                (F.η κ : ZMod (F.q κ)) • ModuleLWE.sample A
-                  (fun _ => (decodePolyResidues (F.d κ) (F.q κ) u').coeffs)
-                  ![(decodePolyResidues (F.d κ) (F.q κ) e₀).coeffs,
-                    (decodePolyResidues (F.d κ) (F.q κ) e₁).coeffs])))
-  · pmf_swap
+  rhl_swap left A to_front
   relabel_uniform ((matTwoEquiv (F.d κ) (F.q κ)).trans
     ((MulAction.toPerm u).prodCongr (MulAction.toPerm u)))
   refine congrArg _ (funext fun u' =>
@@ -603,12 +898,14 @@ namespace Family
 
 variable (F : Family)
 
-private theorem encrypt_map_shiftWord (κ : ℕ) (pk : Ciphertext (F.d κ) (F.q κ)) (msg : List Bool) :
-    (ProbComp.eval (F.encrypt κ (encodeCiphertext pk) (encList encNat []))).map
+private theorem encrypt_map_shiftWord (κ : ℕ) (pk : Ciphertext (F.d κ) (F.q κ)) (msg : List Bool)
+    (hmsg : validMsgWord (F.d κ) (F.q κ) msg = true) :
+    (ProbComp.eval (F.encrypt κ (encodeCiphertext pk)
+        (encList encNat (List.replicate (F.d κ) 0)))).map
       (shiftWord (F.q κ) (padResidues (F.d κ) (F.q κ) ((Decoder.list Decoder.nat).decode msg))) =
         ProbComp.eval (F.encrypt κ (encodeCiphertext pk) msg) := by
-  rw [F.eval_encrypt, F.eval_encrypt]
-  simp only [Decoder.decode_enc, decodePolyResidues_nil, padResidues_eq_coeffResidues,
+  rw [F.eval_encrypt κ pk _ validMsgWord_replicate_zero, F.eval_encrypt κ pk msg hmsg]
+  simp only [Decoder.decode_enc, decodePolyResidues_replicate_zero, padResidues_eq_coeffResidues,
     encodeCiphertext, pmf_norm, shiftWord_encodeSample, shiftSample, Equiv.apply_symm_apply,
     shiftCt, encryptDet, add_zero]
 
@@ -616,38 +913,56 @@ private theorem encrypt_map_shiftWord (κ : ℕ) (pk : Ciphertext (F.d κ) (F.q 
 uniform key. -/
 private theorem publicKeyGame_realCt (adversary : Encryption.AdversaryOf (List Bool)) (bit : Bool)
     (κ : ℕ) :
-    Encryption.publicKeyGame (F.realCt κ) (hybridEncrypt F) (hybridAdversary adversary) bit κ =
-      Encryption.publicKeyGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+    Encryption.publicKeyGameOn F.validMessages (F.realCt κ) (hybridEncrypt F)
+        (hybridAdversary adversary) bit κ =
+      Encryption.publicKeyGameOn F.validMessages
+        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
         F.encrypt adversary bit κ := by
-  simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, realCt, uniformEnsemble_one,
-    pmf_norm, Function.comp_def, hybridAdversary, hybridEncrypt, splitWord_encProd, ↓reduceIte]
+  simp only [Encryption.publicKeyGameOn, realCt, uniformEnsemble_one, rhl_inline, hybridAdversary,
+    hybridEncrypt, splitWord_encProd]
   refine congrArg _ (funext fun p => ?_)
-  pmf_swap
-  rename_i choice
-  rw [← F.encrypt_map_shiftWord κ ⟨p.1, p.2⟩ (if bit then choice.msg₁ else choice.msg₀),
-    PMF.bind_map]
-  rfl
+  rhl_swap left choice to_front
+  refine congrArg _ (funext fun choice => ?_)
+  by_cases hv : F.validMessages κ (encodeCiphertext ⟨p.1, p.2⟩) choice.msg₀ choice.msg₁ = true
+  · have hmsg : validMsgWord (F.d κ) (F.q κ) (if bit then choice.msg₁ else choice.msg₀) = true := by
+      simp only [validMessages, Bool.and_eq_true] at hv
+      cases bit <;> simp [hv]
+    simp only [validMessages] at hv ⊢
+    simp only [hv, ↓reduceIte]
+    rw [← F.encrypt_map_shiftWord κ ⟨p.1, p.2⟩ (if bit then choice.msg₁ else choice.msg₀) hmsg,
+      PMF.bind_map]
+    rfl
+  · simp only [validMessages] at hv ⊢
+    simp [hv, PMF.bind_const]
 
 /-- The hybrid experiment on a uniform key with an independent uniform ciphertext does not depend
 on the challenge bit. -/
 private theorem publicKeyGame_idealCt (adversary : Encryption.AdversaryOf (List Bool)) (bit : Bool)
     (κ : ℕ) :
-    Encryption.publicKeyGame (F.idealCt κ) (hybridEncrypt F) (hybridAdversary adversary) bit κ =
+    Encryption.publicKeyGameOn F.validMessages (F.idealCt κ) (hybridEncrypt F)
+        (hybridAdversary adversary) bit κ =
       (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).bind fun pk =>
         (ProbComp.eval (adversary.choose κ pk)).bind fun choice =>
-          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).bind fun ct =>
-            ProbComp.eval (adversary.guess κ choice.state ct) := by
-  simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, idealCt, pmf_norm,
-    Function.comp_def, hybridAdversary, hybridEncrypt, splitWord_encProd, ↓reduceIte,
-    padResidues_eq_coeffResidues]
+          if F.validMessages κ pk choice.msg₀ choice.msg₁ then
+            (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).bind fun ct =>
+              ProbComp.eval (adversary.guess κ choice.state ct)
+          else
+            pure false := by
+  simp only [Encryption.publicKeyGameOn, idealCt, pmf_norm, Function.comp_def, hybridAdversary,
+    hybridEncrypt, splitWord_encProd, padResidues_eq_coeffResidues]
   refine congrArg _ (funext fun pk => ?_)
   rw [PMF.bind_comm]
   refine congrArg _ (funext fun choice => ?_)
-  conv_rhs =>
-    rw [← uniformEnsemble_map_shiftWord F.d F.q κ (decodePolyResidues (F.d κ) (F.q κ)
-      ((Decoder.list Decoder.nat).decode (if bit then choice.msg₁ else choice.msg₀)))]
-  rw [PMF.bind_map]
-  rfl
+  by_cases hv : F.validMessages κ pk choice.msg₀ choice.msg₁ = true
+  · simp only [validMessages] at hv ⊢
+    simp only [hv, ↓reduceIte]
+    conv_rhs =>
+      rw [← uniformEnsemble_map_shiftWord F.d F.q κ (decodePolyResidues (F.d κ) (F.q κ)
+        ((Decoder.list Decoder.nat).decode (if bit then choice.msg₁ else choice.msg₀)))]
+    rw [PMF.bind_map]
+    rfl
+  · simp only [validMessages] at hv ⊢
+    simp [hv, PMF.bind_const]
 
 /-- **Hop two**: under rank-one two-sample `DecisionModuleLWEWith`, a uniform key with an
 encryption of zero is indistinguishable from a uniform key with a uniform ciphertext. -/
@@ -672,26 +987,24 @@ private theorem ct_indistinguishable {F : Family} (hd : ComputableInPolyTime F.d
 
 /-! #### Chosen-message security -/
 
-/-- **Chosen-message security of Ring-LWE public-key encryption**: the word-level scheme is
-`Encryption.INDCPAOf` (every challenge pair admissible, since `encrypt` reads every message word
-totally) against uniform strict PPT adversaries, assuming polynomial-time parameters, uniform
-strict PPT encryption samplers, `η` invertible modulo `q`, and the two standard decision Module-LWE
-instances: rank one with one sample for the key `(s, e_pk)` and rank one with two samples for the
-encryption randomness `(u, (e₀, e₁))`. The proof replaces the key by a uniform one-sample word,
-then the key and challenge ciphertext by independent uniform words, each time through a hidden-bit
-distinguisher. `Encryption.INDCPAOn` for a polynomial-time admissibility predicate follows by
-`Encryption.INDCPAOf.indcpaOn`. -/
-theorem indCPAOf_of_decisionModuleLWEWith {F : Family}
+/-- **Uniform-public-key chosen-message security (hop two)**: under rank-one two-sample
+`DecisionModuleLWEWith` with `η` invertible modulo `q`, every uniform strict PPT adversary has
+negligible advantage in `Encryption.publicKeyGameOn F.validMessages` when given a uniform
+one-sample public key. -/
+theorem uniformPK_advantage_negligible {F : Family}
     (hd : ComputableInPolyTime F.d encUnary encUnary)
     (hq : ComputableInPolyTime F.q encUnary encNat) (hη : ComputableInPolyTime F.η encUnary encNat)
-    (hU : IsPPTOn encUnary (encList encNat) F.sampleU)
-    (hE0 : IsPPTOn encUnary (encList encNat) F.sampleE0)
-    (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1)
     (hcop : ∀ κ, Nat.Coprime (F.η κ) (F.q κ))
-    (hpk : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) F.d F.q F.secretLaw F.pkErrorLaw)
-    (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw) :
-    Encryption.INDCPAOf encBits F.keyGen F.encrypt := by
-  intro adversary hadversary
+    (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw)
+    (adversary : Encryption.AdversaryOf (List Bool))
+    (hadversary : adversary.IsPPT encBits) :
+    Negligible fun κ => Game.advantage
+      (Encryption.publicKeyGameOn F.validMessages
+        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+        F.encrypt adversary false κ)
+      (Encryption.publicKeyGameOn F.validMessages
+        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+        F.encrypt adversary true κ) := by
   have hencrypt' : IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨κ, w, msg⟩ => (hybridEncrypt F) κ w msg) := by
     realize_ppt [hybridEncrypt, splitWord]
@@ -701,34 +1014,199 @@ theorem indCPAOf_of_decisionModuleLWEWith {F : Family}
   have hadversary' : (hybridAdversary adversary).IsPPT encBits :=
     { choose := hadversary.choose.on.preprocess hprep
       guess := hadversary.guess }
-  have h₁ := pk_indistinguishable hq hη hcop hpk _
-    (Encryption.isPPT_keyDistinguisher (isPPTOn_encrypt hd hq hη hU hE0 hE1) hadversary)
   have h₂ := ct_indistinguishable hd hq hη hcop henc _
-    (Encryption.isPPT_keyDistinguisher hencrypt' hadversary')
+    (Encryption.isPPT_keyDistinguisherOn (F.computableInPolyTime_validMessages hd hq)
+      hencrypt' hadversary')
   have hle : ∀ κ, Game.advantage
-        (ProbComp.eval (Encryption.game F.keyGen F.encrypt adversary false κ))
-        (ProbComp.eval (Encryption.game F.keyGen F.encrypt adversary true κ)) ≤
-      2 * Game.advantage
-        (distinguishingGame ((ProbComp.eval (F.keyGen κ)).map Prod.fst)
-          (Encryption.keyDistinguisher F.encrypt adversary κ))
-        (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
-          (Encryption.keyDistinguisher F.encrypt adversary κ)) +
+        (Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt adversary false κ)
+        (Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt adversary true κ) ≤
       2 * Game.advantage
         (distinguishingGame (F.realCt κ)
-          (Encryption.keyDistinguisher (hybridEncrypt F) (hybridAdversary adversary) κ))
+          (Encryption.keyDistinguisherOn F.validMessages (hybridEncrypt F)
+            (hybridAdversary adversary) κ))
         (distinguishingGame (F.idealCt κ)
-          (Encryption.keyDistinguisher (hybridEncrypt F) (hybridAdversary adversary) κ)) :=
+          (Encryption.keyDistinguisherOn F.validMessages (hybridEncrypt F)
+            (hybridAdversary adversary) κ)) :=
     fun κ => by
-    rw [Encryption.eval_game_eq_publicKeyGame, Encryption.eval_game_eq_publicKeyGame]
-    refine (Encryption.advantage_publicKeyGame_le _ _ F.encrypt adversary κ).trans
-      (add_le_add le_rfl ?_)
     rw [← F.publicKeyGame_realCt adversary false κ, ← F.publicKeyGame_realCt adversary true κ]
-    refine (Encryption.advantage_publicKeyGame_le _ (F.idealCt κ) _ _ κ).trans ?_
+    refine (Encryption.advantage_publicKeyGameOn_le F.validMessages _ (F.idealCt κ) _ _ κ).trans ?_
     rw [F.publicKeyGame_idealCt adversary false κ, F.publicKeyGame_idealCt adversary true κ,
       Game.advantage_self, add_zero]
   negligible using hle
 
+/-- **Chosen-message security of Ring-LWE public-key encryption**: the word-level scheme is
+`Encryption.INDCPAOn F.validMessages` against uniform strict PPT adversaries, assuming
+polynomial-time parameters, uniform strict PPT encryption samplers, `η` invertible modulo `q`, and
+the two standard decision Module-LWE instances: rank one with one sample for the key `(s, e_pk)`
+and rank one with two samples for the encryption randomness `(u, (e₀, e₁))`. The proof replaces the
+key by a uniform one-sample word, then delegates to `Family.uniformPK_advantage_negligible`. -/
+theorem indCPAOn_of_decisionModuleLWEWith {F : Family}
+    (hd : ComputableInPolyTime F.d encUnary encUnary)
+    (hq : ComputableInPolyTime F.q encUnary encNat) (hη : ComputableInPolyTime F.η encUnary encNat)
+    (hU : IsPPTOn encUnary (encList encNat) F.sampleU)
+    (hE0 : IsPPTOn encUnary (encList encNat) F.sampleE0)
+    (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1)
+    (hcop : ∀ κ, Nat.Coprime (F.η κ) (F.q κ))
+    (hpk : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) F.d F.q F.secretLaw F.pkErrorLaw)
+    (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw) :
+    Encryption.INDCPAOn F.validMessages encBits F.keyGen F.encrypt := by
+  intro adversary hadversary
+  have h₁ := pk_indistinguishable hq hη hcop hpk _
+    (Encryption.isPPT_keyDistinguisherOn (F.computableInPolyTime_validMessages hd hq)
+      (isPPTOn_encrypt hd hq hη hU hE0 hE1) hadversary)
+  have h₂ := uniformPK_advantage_negligible hd hq hη hcop henc adversary hadversary
+  have hle : ∀ κ, Game.advantage
+        (ProbComp.eval (Encryption.gameOn F.validMessages F.keyGen F.encrypt adversary false κ))
+        (ProbComp.eval (Encryption.gameOn F.validMessages F.keyGen F.encrypt adversary true κ)) ≤
+      2 * Game.advantage
+        (distinguishingGame ((ProbComp.eval (F.keyGen κ)).map Prod.fst)
+          (Encryption.keyDistinguisherOn F.validMessages F.encrypt adversary κ))
+        (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          (Encryption.keyDistinguisherOn F.validMessages F.encrypt adversary κ)) +
+      Game.advantage
+        (Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt adversary false κ)
+        (Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt adversary true κ) :=
+    fun κ => by
+    rw [Encryption.eval_gameOn_eq_publicKeyGameOn, Encryption.eval_gameOn_eq_publicKeyGameOn]
+    exact Encryption.advantage_publicKeyGameOn_le F.validMessages _ _ F.encrypt adversary κ
+  negligible using hle
+
 end Family
+
+/-! ### Auxiliary-Key Encryption and `IND-CPA` Lift -/
+
+private theorem dropDelimited_eq_nil_of_not_canonical :
+    ∀ w : List Bool, encProd encBits encBits (undelimit w, dropDelimited w) ≠ w →
+      dropDelimited w = []
+  | [], _ => rfl
+  | [true], _ => rfl
+  | false :: v, h => absurd rfl h
+  | true :: b :: v, h => by
+    apply dropDelimited_eq_nil_of_not_canonical v
+    intro hv
+    apply h
+    simpa [encProd, delimit] using hv
+
+/-- Encrypt `msg` under a framed extended public key `epk = encProd encBits encBits (aux, pk)` by
+extracting `pk` and running `F.encrypt`. Any non-canonically framed `epk` yields `dropDelimited epk
+= []`, which `validPKWord` rejects with `pure []`. -/
+@[expose] noncomputable def encryptWithAuxKey (F : Family) (κ : ℕ) (epk msg : List Bool) :
+    ProbComp (List Bool) :=
+  F.encrypt κ ((Decoder.pair Decoder.bits Decoder.bits).decode epk).2 msg
+
+/-- Encrypting under a framed extended public key `encProd encBits encBits (aux, pk)` runs
+`F.encrypt κ pk msg` directly. -/
+theorem encryptWithAuxKey_encProd (F : Family) (κ : ℕ) (aux pk msg : List Bool) :
+    encryptWithAuxKey F κ (encProd encBits encBits (aux, pk)) msg = F.encrypt κ pk msg := by
+  simp only [encryptWithAuxKey, Decoder.decode_enc]
+
+/-- `encryptWithAuxKey` rejects every non-canonically framed extended public key word with
+`pure []`. -/
+theorem encryptWithAuxKey_of_not_canonical_epk (F : Family) (κ : ℕ) (epk msg : List Bool)
+    (h : encProd encBits encBits ((Decoder.pair Decoder.bits Decoder.bits).decode epk) ≠ epk) :
+    encryptWithAuxKey F κ epk msg = pure [] := by
+  have hdec : (Decoder.pair Decoder.bits Decoder.bits).decode epk =
+      (undelimit epk, dropDelimited epk) := rfl
+  have hnil : dropDelimited epk = [] :=
+    dropDelimited_eq_nil_of_not_canonical epk (hdec ▸ h)
+  rw [encryptWithAuxKey, hdec, hnil, F.encrypt_of_invalid_pk _ _ _ (validPKWord_nil _ _)]
+
+/-- `encryptWithAuxKey` is uniform strict PPT whenever `F.encrypt` is. -/
+theorem isPPTOn_encryptWithAuxKey {F : Family} (hd : ComputableInPolyTime F.d encUnary encUnary)
+    (hq : ComputableInPolyTime F.q encUnary encNat) (hη : ComputableInPolyTime F.η encUnary encNat)
+    (hU : IsPPTOn encUnary (encList encNat) F.sampleU)
+    (hE0 : IsPPTOn encUnary (encList encNat) F.sampleE0)
+    (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1) :
+    IsPPTOn (encKeyedInput encBits) encBits
+      (fun ⟨κ, epk, msg⟩ => encryptWithAuxKey F κ epk msg) := by
+  have hprep : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        (p.1, ((Decoder.pair Decoder.bits Decoder.bits).decode p.2.1).2, p.2.2))
+      (encKeyedInput encBits) (encKeyedInput encBits) := by
+    realize_ppt
+  exact ((Family.isPPTOn_encrypt hd hq hη hU hE0 hE1).preprocess hprep).congr
+    fun ⟨_, _, _⟩ => rfl
+
+/-- Step deriving `Encryption.INDCPAOn F.validMessages` with auxiliary public data assuming
+key-generator indistinguishability: if the extended public key `(aux, pk)` of `extKeyGen` is
+computationally indistinguishable from an independent uniform strict PPT auxiliary sampler
+`sampleAux` paired with a uniform one-sample public key, then `(extKeyGen, encryptWithAuxKey F)`
+satisfies `Encryption.INDCPAOn F.validMessages` under rank-1 two-sample `DecisionModuleLWEWith`. -/
+theorem indCPAOn_withAuxKey_of_keyIndistinguishable {F : Family}
+    (extKeyGen : ℕ → ProbComp (List Bool × List Bool))
+    (sampleAux : ℕ → ProbComp (List Bool))
+    (hsample_ppt : IsPPTOn encUnary encBits sampleAux)
+    (hkey_ind : ComputationallyIndistinguishable
+      (fun κ => (ProbComp.eval (extKeyGen κ)).map Prod.fst)
+      (fun κ => (ProbComp.eval (sampleAux κ)).bind fun aux =>
+        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).map fun pk =>
+          encProd encBits encBits (aux, pk)))
+    (hd : ComputableInPolyTime F.d encUnary encUnary)
+    (hq : ComputableInPolyTime F.q encUnary encNat) (hη : ComputableInPolyTime F.η encUnary encNat)
+    (hU : IsPPTOn encUnary (encList encNat) F.sampleU)
+    (hE0 : IsPPTOn encUnary (encList encNat) F.sampleE0)
+    (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1)
+    (hcop : ∀ κ, Nat.Coprime (F.η κ) (F.q κ))
+    (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw) :
+    Encryption.INDCPAOn F.validMessages encBits extKeyGen (encryptWithAuxKey F) := by
+  let samplePair (κ : ℕ) : PMF (List Bool) :=
+    (ProbComp.eval (sampleAux κ)).bind fun aux =>
+      (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).map fun pk =>
+        encProd encBits encBits (aux, pk)
+  intro adversary hadversary
+  let folded : Encryption.AdversaryOf (List Bool) :=
+    { choose := fun κ pk => do
+        let aux ← sampleAux κ
+        adversary.choose κ (encProd encBits encBits (aux, pk))
+      guess := adversary.guess }
+  have hfolded : folded.IsPPT encBits :=
+    ⟨by
+        have hsub := hadversary.choose.on
+        realize_ppt [folded],
+      hadversary.guess⟩
+  have hgame (bit : Bool) (κ : ℕ) :
+      Encryption.publicKeyGameOn F.validMessages (samplePair κ) (encryptWithAuxKey F) adversary
+          bit κ =
+        Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt folded bit κ := by
+    simp only [Encryption.publicKeyGameOn, samplePair, folded, encryptWithAuxKey,
+      Family.validMessages, rhl_inline, Decoder.decode_enc]
+    rhl_swap right aux to_front
+    rfl
+  have h₁ := hkey_ind _ (Encryption.isPPT_keyDistinguisherOn
+    (F.computableInPolyTime_validMessages hd hq)
+    (isPPTOn_encryptWithAuxKey hd hq hη hU hE0 hE1) hadversary)
+  have h₂ := F.uniformPK_advantage_negligible hd hq hη hcop henc folded hfolded
+  have hle : ∀ κ, Game.advantage
+        (ProbComp.eval (Encryption.gameOn F.validMessages extKeyGen (encryptWithAuxKey F)
+          adversary false κ))
+        (ProbComp.eval (Encryption.gameOn F.validMessages extKeyGen (encryptWithAuxKey F)
+          adversary true κ)) ≤
+      2 * Game.advantage
+        (distinguishingGame ((ProbComp.eval (extKeyGen κ)).map Prod.fst)
+          (Encryption.keyDistinguisherOn F.validMessages (encryptWithAuxKey F) adversary κ))
+        (distinguishingGame (samplePair κ)
+          (Encryption.keyDistinguisherOn F.validMessages (encryptWithAuxKey F) adversary κ)) +
+      Game.advantage
+        (Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt folded false κ)
+        (Encryption.publicKeyGameOn F.validMessages
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+          F.encrypt folded true κ) := fun κ => by
+    rw [Encryption.eval_gameOn_eq_publicKeyGameOn, Encryption.eval_gameOn_eq_publicKeyGameOn,
+      ← hgame false κ, ← hgame true κ]
+    exact Encryption.advantage_publicKeyGameOn_le F.validMessages _ _ _ _ κ
+  negligible using hle
 
 /-! ### Witnesses -/
 
@@ -747,7 +1225,7 @@ private example (s e_pk u e₀ e₁ : Negacyclic ℤ 2) (a : Negacyclic (ZMod 97
     bgv_decrypt_encryptDet s e_pk u e₀ e₁ a m hs he hu he₀ he₁ (by norm_num [pkNoiseBound])⟩
 
 -- A growing family with random binary samplers satisfies the efficiency hypotheses of
--- `Family.isPPTOn_keyGen`, `Family.isPPTOn_encrypt` and `Family.indCPAOf_of_decisionModuleLWEWith`,
+-- `Family.isPPTOn_keyGen`, `Family.isPPTOn_encrypt` and `Family.indCPAOn_of_decisionModuleLWEWith`,
 -- and has `η` coprime to `q`.
 private example :
     ComputableInPolyTime (fun κ => κ + 1) encUnary encUnary ∧
@@ -766,5 +1244,107 @@ private example :
 -- hypothesis cannot be dropped.
 private example {d : ℕ} (s a e : Negacyclic (ZMod 2) d) : keyGenDet 2 s a e = ⟨a, a * s⟩ := by
   simp [keyGenDet, show (2 : ZMod 2) = 0 from rfl]
+
+-- Canonical public-key and auxiliary-key validation in `Family.encrypt` and `encryptWithAuxKey`
+-- accepts canonical `encodeCiphertext` keys and `encProd encBits encBits (aux, pk)` inputs,
+-- while failing closed to `pure []` on empty `pk`, nonempty malformed-matrix `pk`, overlong `pk`
+-- body, unreduced `pk` body residue, and non-canonical or invalid-key `epk`.
+private example :
+    let F : Family :=
+      { d := fun _ => 2, q := fun _ => 7, η := fun _ => 1
+        sampleS := fun _ => pure [0, 0], sampleEPk := fun _ => pure [0, 0]
+        sampleU := fun _ => pure [0, 0], sampleE0 := fun _ => pure [0, 0]
+        sampleE1 := fun _ => pure [0, 0] }
+    let goodPk := encodeCiphertext (⟨0, 0⟩ : Ciphertext 2 7)
+    let goodMsg := encList encNat [1, 2]
+    let goodCt := encodeCiphertext (encryptDet 1 (⟨0, 0⟩ : Ciphertext 2 7) 0 0 0
+      (decodePolyResidues 2 7 [1, 2]))
+    ProbComp.eval (F.encrypt 0 goodPk goodMsg) = PMF.pure goodCt ∧
+      goodCt ≠ [] ∧
+      encryptWithAuxKey F 0 (encProd encBits encBits ([true], goodPk)) goodMsg =
+        F.encrypt 0 goodPk goodMsg ∧
+      ProbComp.eval (F.encrypt 0 [] goodMsg) = PMF.pure [] ∧
+      ProbComp.eval (F.encrypt 0 (encProd encBits (encList encNat) ([], [0, 0])) goodMsg) =
+        PMF.pure [] ∧
+      ProbComp.eval (F.encrypt 0 (ctWord 2 7 [0, 0] [0, 0, 0]) goodMsg) = PMF.pure [] ∧
+      ProbComp.eval (F.encrypt 0 (ctWord 2 7 [0, 0] [7, 0]) goodMsg) = PMF.pure [] ∧
+      ProbComp.eval (encryptWithAuxKey F 0 [] goodMsg) = PMF.pure [] ∧
+      ProbComp.eval (encryptWithAuxKey F 0 [true, false] goodMsg) = PMF.pure [] ∧
+      ProbComp.eval (encryptWithAuxKey F 0 (encProd encBits encBits ([true], [])) goodMsg) =
+        PMF.pure [] := by
+  intro F goodPk goodMsg goodCt
+  have hgoodMsg : validMsgWord 2 7 goodMsg = true := validMsgWord_encList rfl (by decide)
+  have hgood : ProbComp.eval (F.encrypt 0 goodPk goodMsg) = PMF.pure goodCt := by
+    rw [F.eval_encrypt 0 ⟨0, 0⟩ goodMsg hgoodMsg]
+    simp only [F, goodCt, goodMsg, pmf_norm, Decoder.decode_enc,
+      show ([0, 0] : List ℕ) = List.replicate 2 0 from rfl, decodePolyResidues_replicate_zero]
+  have hne : goodCt ≠ [] := fun h => by
+    have := validPKWord_encodeCiphertext (encryptDet 1 (⟨0, 0⟩ : Ciphertext 2 7) 0 0 0
+      (decodePolyResidues 2 7 [1, 2]))
+    rw [show encodeCiphertext _ = goodCt from rfl, h, validPKWord_nil] at this
+    exact Bool.false_ne_true this
+  have hbadMat : validPKWord 2 7 (encProd encBits (encList encNat) ([], [0, 0])) = false := by
+    refine Bool.eq_false_iff.mpr fun h => ?_
+    simp only [validPKWord, ctWord, encodeRLWEBatchResidues, Bool.and_eq_true, beq_iff_eq,
+      (encProd encBits (encList encNat)).injective.eq_iff, Prod.mk.injEq] at h
+    have hlen := congrArg (fun w => ((Decoder.list (Decoder.list Decoder.nat)).decode w).length)
+      h.1.1.1
+    simp [Decoder.decode_enc, Decoder.list, rotMatrixResidues] at hlen
+  have hoverPk : validPKWord 2 7 (ctWord 2 7 [0, 0] [0, 0, 0]) = false := by
+    simp only [validPKWord, ctWord, encodeRLWEBatchResidues, Decoder.decode_enc, List.flatten_cons,
+      List.flatten_nil, List.append_nil, List.length_cons, List.length_nil,
+      show (0 + 1 + 1 + 1 == 2) = false from rfl, Bool.and_false, Bool.false_and]
+  have hunredPk : validPKWord 2 7 (ctWord 2 7 [0, 0] [7, 0]) = false := by
+    simp only [validPKWord, ctWord, encodeRLWEBatchResidues, Decoder.decode_enc, List.flatten_cons,
+      List.flatten_nil, List.append_nil, List.all_cons, List.all_nil,
+      show decide (7 < 7) = false from rfl, Bool.false_and, Bool.and_false]
+  have hnc0 : encProd encBits encBits
+      ((Decoder.pair Decoder.bits Decoder.bits).decode []) ≠ [] := by
+    simp [encProd_apply, delimit]
+  have hnc1 : encProd encBits encBits
+      ((Decoder.pair Decoder.bits Decoder.bits).decode [true, false]) ≠ [true, false] := by
+    simp [encProd_apply, Decoder.pair, Decoder.bits, undelimit, dropDelimited, delimit]
+  refine ⟨hgood, hne, encryptWithAuxKey_encProd F 0 [true] goodPk goodMsg,
+    by rw [F.encrypt_of_invalid_pk 0 [] goodMsg (validPKWord_nil 2 7)]; rfl,
+    by rw [F.encrypt_of_invalid_pk 0 _ goodMsg hbadMat]; rfl,
+    by rw [F.encrypt_of_invalid_pk 0 _ goodMsg hoverPk]; rfl,
+    by rw [F.encrypt_of_invalid_pk 0 _ goodMsg hunredPk]; rfl,
+    by rw [encryptWithAuxKey_of_not_canonical_epk F 0 [] goodMsg hnc0]; rfl,
+    by rw [encryptWithAuxKey_of_not_canonical_epk F 0 [true, false] goodMsg hnc1]; rfl,
+    by rw [encryptWithAuxKey_encProd,
+      F.encrypt_of_invalid_pk 0 [] goodMsg (validPKWord_nil 2 7)]; rfl⟩
+
+-- Canonical plaintext validation in `Family.encrypt` fails closed to `pure []` on non-canonical
+-- list framing (`[false, true]`), overlong or short residue lists, and unreduced residues.
+private example (F : Family) (hd : F.d 0 = 2) (hq : F.q 0 = 7) :
+    let pk := encodeCiphertext (⟨0, 0⟩ : Ciphertext 2 7)
+    F.encrypt 0 pk [false, true] = pure [] ∧
+      F.encrypt 0 pk (encList encNat [1, 2, 3]) = pure [] ∧
+      F.encrypt 0 pk (encList encNat []) = pure [] ∧
+      F.encrypt 0 pk (encList encNat [8, 2]) = pure [] := by
+  intro pk
+  have hbadFrame : validMsgWord 2 7 [false, true] = false := by
+    have hdec : (Decoder.list Decoder.nat).decode [false, true] = [0, 0] := by
+      simp only [Decoder.list, frames_of_ne_nil (show [false, true] ≠ [] by decide),
+        frames_of_ne_nil (show [true] ≠ [] by decide), frames_nil, undelimit, dropDelimited,
+        List.map_cons, List.map_nil, Decoder.nat, ofBits, List.foldr_nil]
+    have hneq : encList encNat [0, 0] ≠ [false, true] := by
+      simp [encList_cons, encList_nil, show encNat 0 = [] from rfl, delimit]
+    simp only [validMsgWord, hdec, beq_eq_false_iff_ne.mpr hneq, Bool.false_and]
+  have hoverMsg : validMsgWord 2 7 (encList encNat [1, 2, 3]) = false := by
+    simp only [validMsgWord, Decoder.decode_enc, beq_self_eq_true, Bool.true_and,
+      List.length_cons, List.length_nil]
+    decide
+  have hshortMsg : validMsgWord 2 7 (encList encNat []) = false := by
+    simp only [validMsgWord, Decoder.decode_enc, beq_self_eq_true, Bool.true_and, List.length_nil]
+    decide
+  have hunredMsg : validMsgWord 2 7 (encList encNat [8, 2]) = false := by
+    simp only [validMsgWord, Decoder.decode_enc, beq_self_eq_true, Bool.true_and,
+      List.all_cons, List.all_nil]
+    decide
+  exact ⟨F.encrypt_of_invalid_msg 0 pk _ (by rw [hd, hq]; exact hbadFrame),
+    F.encrypt_of_invalid_msg 0 pk _ (by rw [hd, hq]; exact hoverMsg),
+    F.encrypt_of_invalid_msg 0 pk _ (by rw [hd, hq]; exact hshortMsg),
+    F.encrypt_of_invalid_msg 0 pk _ (by rw [hd, hq]; exact hunredMsg)⟩
 
 end Cslib.Crypto.RLWE.PublicKey

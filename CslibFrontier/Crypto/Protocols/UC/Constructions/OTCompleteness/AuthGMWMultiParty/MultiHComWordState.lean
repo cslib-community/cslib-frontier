@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
@@ -31,7 +31,7 @@ per sender, so it cannot directly carry a `WordCodec`. `MultiHComWordState` merg
 five lists whose keys start with the sender index. Party indices are stored as binary
 `encNat` naturals, so the state type and its total decoder do not depend on `n`;
 `MultiHComWordState.toMultiHComState n` reads back the bank of each `i : Fin n`. All banks share the
-single capacity field, which no `fMultiHCom` transition changes.
+single capacity and `canAbort` fields, which no `fMultiHCom` transition changes.
 
 ## Main definitions
 
@@ -47,13 +47,25 @@ single capacity field, which no `fMultiHCom` transition changes.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.MultiHComWordState.toMultiHComState_init`,
+  `Cslib.Crypto.Protocols.UC.MultiHComWordState.toMultiHComState_cons_opened`,
   `Cslib.Crypto.Protocols.UC.MultiHComWordState.stepInput_toMultiHComState`,
   `Cslib.Crypto.Protocols.UC.MultiHComWordState.stepBackdoor_toMultiHComState`: exact simulation
   laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fMultiHComWord_eq`: exact UC execution equivalence with
   `fMultiHCom`.
+* `Cslib.Crypto.Protocols.UC.length_encMultiHComWordState`,
+  `Cslib.Crypto.Protocols.UC.length_encMultiHComWordState_stepInput_le`,
+  `Cslib.Crypto.Protocols.UC.length_encMultiHComWordState_stepBackdoor_le`: exact encoded-state
+  length and additive per-step growth bounds.
+* `Cslib.Crypto.Protocols.UC.computable_multiHComWord_xorBits`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComWord_allCommitted`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComWord_stepInput`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComWord_stepBackdoor`: composed polynomial-time
+  certificates for `MultiHComWordState` table reads and deterministic transitions.
 * `Cslib.Crypto.Protocols.UC.fMultiHComWord_isPPT`: uniform strict-PPT certificate for
   `fMultiHComWord` over `(multiHComPartyPort n, multiHComBackPort n)`.
+* `Cslib.Crypto.Protocols.UC.fMultiHComWord_polyBounded`: zero-call budget bound for
+  `fMultiHComWord`.
 
 ## Scope and guarantees
 
@@ -96,12 +108,14 @@ structure MultiHComWordState : Type where
   opened : List ((ℕ × List ℕ) × Bool) := []
   /-- Delivered linear openings `(sender, ids, receiver)`. -/
   openDelivered : List (ℕ × List ℕ × ℕ) := []
+  /-- Whether backdoor `.abort` is enabled (`decide C.Nonempty` captured at initialization). -/
+  canAbort : Bool := false
   /-- Senders whose bank is aborted. -/
   aborted : List ℕ := []
   deriving DecidableEq, Repr
 
-/-- Framed tuple encoding `(cap, bits, comDelivered, opened, openDelivered, aborted)` (binary
-`encNat`, framed `encList`, trailing unframed `aborted`) and total decoder for
+/-- Framed tuple encoding `(cap, bits, comDelivered, opened, openDelivered, canAbort, aborted)`
+(binary `encNat`, framed `encList`, `encBool`, trailing unframed `aborted`) and total decoder for
 `MultiHComWordState`. -/
 dec_structure encMultiHComWordState multiHComWordStateDecoder : MultiHComWordState where
   cap : Decoder.nat,
@@ -109,6 +123,7 @@ dec_structure encMultiHComWordState multiHComWordStateDecoder : MultiHComWordSta
   comDelivered : (Decoder.list (Decoder.nat.pair (Decoder.nat.pair Decoder.nat))),
   opened : (Decoder.list ((Decoder.nat.pair (Decoder.list Decoder.nat)).pair Decoder.bool)),
   openDelivered : (Decoder.list (Decoder.nat.pair ((Decoder.list Decoder.nat).pair Decoder.nat))),
+  canAbort : Decoder.bool,
   aborted : (Decoder.list Decoder.nat)
 
 namespace MultiHComWordState
@@ -121,13 +136,15 @@ namespace MultiHComWordState
       comDelivered := fun p => s.comDelivered.contains (i.val, p.1, p.2.val)
       opened := fun ids => s.opened.lookup (i.val, ids)
       openDelivered := fun p => s.openDelivered.contains (i.val, p.1, p.2.val)
-      aborted := s.aborted.contains i.val }
+      aborted := s.aborted.contains i.val
+      canAbort := s.canAbort }
 
-/-- Initial `MultiHComWordState` at slot capacity `c`. -/
-@[expose] def init (c : ℕ) : MultiHComWordState := { cap := c }
+/-- Initial `MultiHComWordState` at slot capacity `c` and abort capability `canAbort`. -/
+@[expose] def init (c : ℕ) (canAbort : Bool := false) : MultiHComWordState :=
+  { cap := c, canAbort := canAbort }
 
-@[simp] theorem toMultiHComState_init (n c : ℕ) :
-    (init c).toMultiHComState n = MultiHComState.init n c := rfl
+@[simp] theorem toMultiHComState_init (n c : ℕ) (canAbort : Bool := false) :
+    (init c canAbort).toMultiHComState n = MultiHComState.init n c canAbort := rfl
 
 /-- XOR of `sender`'s committed bits over the slots `ids`. -/
 @[expose] def xorBits (s : MultiHComWordState) (sender : ℕ) (ids : List ℕ) : Bool :=
@@ -182,7 +199,8 @@ namespace MultiHComWordState
         (s.opened.lookup (sender.val, ids)).isSome then
       (none, { s with openDelivered := (sender.val, ids, r.val) :: s.openDelivered })
     else (none, s)
-  | .abort sender => (none, { s with aborted := sender.val :: s.aborted })
+  | .abort sender =>
+    if s.canAbort then (none, { s with aborted := sender.val :: s.aborted }) else (none, s)
 
 /-! ### Exact simulation of `fMultiHCom` -/
 
@@ -198,18 +216,20 @@ private theorem toMultiHComState_cons_bits {n : ℕ} (i : Fin n) (id : ℕ) (b :
           { (s.toMultiHComState n).bank i with
             bits := Function.update ((s.toMultiHComState n).bank i).bits id (some b) } } := by
   refine eq_update_bank ?_ fun j hj => ?_ <;>
-    refine MultiHComBank.ext rfl (funext fun id' => ?_) rfl rfl rfl rfl
+    refine MultiHComBank.ext rfl (funext fun id' => ?_) rfl rfl rfl rfl rfl
   · simp [toMultiHComState, List.lookup_cons_eq_ite, Function.update_apply]
   · simp [toMultiHComState, List.lookup_cons_eq_ite, Fin.val_inj, hj]
 
-private theorem toMultiHComState_cons_opened {n : ℕ} (i : Fin n) (ids : List ℕ) (v : Bool)
+/-- Prepending `((i.val, ids), v)` to `opened` updates bank `i`'s `opened` table under
+`toMultiHComState`. -/
+theorem toMultiHComState_cons_opened {n : ℕ} (i : Fin n) (ids : List ℕ) (v : Bool)
     (s : MultiHComWordState) :
     ({ s with opened := ((i.val, ids), v) :: s.opened } : MultiHComWordState).toMultiHComState n =
       { bank := Function.update (s.toMultiHComState n).bank i
           { (s.toMultiHComState n).bank i with
             opened := Function.update ((s.toMultiHComState n).bank i).opened ids (some v) } } := by
   refine eq_update_bank ?_ fun j hj => ?_ <;>
-    refine MultiHComBank.ext rfl rfl rfl (funext fun ids' => ?_) rfl rfl
+    refine MultiHComBank.ext rfl rfl rfl (funext fun ids' => ?_) rfl rfl rfl
   · simp [toMultiHComState, List.lookup_cons_eq_ite, Function.update_apply]
   · simp [toMultiHComState, List.lookup_cons_eq_ite, Fin.val_inj, hj]
 
@@ -222,7 +242,7 @@ private theorem toMultiHComState_cons_comDelivered {n : ℕ} (i : Fin n) (id : �
             comDelivered :=
               Function.update ((s.toMultiHComState n).bank i).comDelivered (id, r) true } } := by
   refine eq_update_bank ?_ fun j hj => ?_ <;>
-    refine MultiHComBank.ext rfl rfl (funext fun p => ?_) rfl rfl rfl
+    refine MultiHComBank.ext rfl rfl (funext fun p => ?_) rfl rfl rfl rfl
   · by_cases hp : p = (id, r) <;>
       simp_all [toMultiHComState, Prod.ext_iff, Fin.val_inj, Function.update_apply]
   · simp [toMultiHComState, Fin.val_inj, hj]
@@ -236,7 +256,7 @@ private theorem toMultiHComState_cons_openDelivered {n : ℕ} (i : Fin n) (ids :
             openDelivered :=
               Function.update ((s.toMultiHComState n).bank i).openDelivered (ids, r) true } } := by
   refine eq_update_bank ?_ fun j hj => ?_ <;>
-    refine MultiHComBank.ext rfl rfl rfl rfl (funext fun p => ?_) rfl
+    refine MultiHComBank.ext rfl rfl rfl rfl (funext fun p => ?_) rfl rfl
   · by_cases hp : p = (ids, r) <;>
       simp_all [toMultiHComState, Prod.ext_iff, Fin.val_inj, Function.update_apply]
   · simp [toMultiHComState, Fin.val_inj, hj]
@@ -245,7 +265,7 @@ private theorem toMultiHComState_cons_aborted {n : ℕ} (i : Fin n) (s : MultiHC
     ({ s with aborted := i.val :: s.aborted } : MultiHComWordState).toMultiHComState n =
       { bank := Function.update (s.toMultiHComState n).bank i
           { (s.toMultiHComState n).bank i with aborted := true } } := by
-  refine eq_update_bank ?_ fun j hj => ?_ <;> refine MultiHComBank.ext rfl rfl rfl rfl rfl ?_
+  refine eq_update_bank ?_ fun j hj => ?_ <;> refine MultiHComBank.ext rfl rfl rfl rfl rfl ?_ rfl
   · simp [toMultiHComState]
   · simp [toMultiHComState, Fin.val_inj, hj]
 
@@ -296,7 +316,11 @@ theorem stepBackdoor_toMultiHComState {n : ℕ} (q : MultiHComBackdoor n)
     split_ifs
     · exact Prod.ext rfl (toMultiHComState_cons_openDelivered sender ids r s)
     · rfl
-  | abort sender => exact Prod.ext rfl (toMultiHComState_cons_aborted sender s)
+  | abort sender =>
+    dsimp only [stepBackdoor, MultiHComState.stepBackdoor, toMultiHComState]
+    split_ifs
+    · exact Prod.ext rfl (toMultiHComState_cons_aborted sender s)
+    · rfl
 
 end MultiHComWordState
 
@@ -305,9 +329,17 @@ end MultiHComWordState
     IdealFunctionality n (MultiHComInput n) (MultiHComOutput n)
       (MultiHComBackdoor n) (Option (MultiHComOutput n)) where
   State := MultiHComWordState
-  init κ _ := pure (MultiHComWordState.init (cap κ))
+  init κ C := pure (MultiHComWordState.init (cap κ) (decide C.Nonempty))
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := pure (s.stepBackdoor q)
+
+/-- Deterministic word-state commitment functionality `fMultiHComWord n cap` makes `0` oracle
+queries per activation. -/
+theorem fMultiHComWord_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
+    (fMultiHComWord n cap).toProtocol.PolyBounded 0 := fun _ _ => by
+  rw [Polynomial.eval_zero]
+  refine ⟨.pure _ _, fun q _ => ?_⟩
+  rcases q with ⟨_, _⟩ | _ <;> exact .pure _ _
 
 /-- Exact UC execution equivalence between `fMultiHComWord n cap` and `fMultiHCom n cap`. -/
 theorem eval_exec_fMultiHComWord_eq (n : ℕ) (cap : ℕ → ℕ) {AdvQ AdvR : Type}
@@ -331,71 +363,78 @@ theorem eval_exec_fMultiHComWord_eq (n : ℕ) (cap : ℕ → ℕ) {AdvQ AdvR : T
 
 /-! ### Polynomial-time transitions -/
 
-@[local fun_prop]
-private theorem computable_multiHComWord_xorBits :
-    ComputableInPolyTime (fun p : (MultiHComWordState × ℕ) × List ℕ => p.1.1.xorBits p.1.2 p.2)
-      (encProd (encProd encMultiHComWordState encNat) (encList encNat)) encBool :=
-  computable_xorBits_with
-    (read := fun (p : (MultiHComWordState × ℕ) × List ℕ) id => p.1.1.bits.lookup (p.1.2, id))
-    (by realize_ppt) (.snd _ _)
+/-- `MultiHComWordState.xorBits` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_multiHComWord_xorBits {γ : Type} {eg : γ ↪ List Bool}
+    {mh : γ → MultiHComWordState} {sender : γ → ℕ} {ids : γ → List ℕ}
+    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
+    (hs : ComputableInPolyTime sender eg encNat)
+    (hids : ComputableInPolyTime ids eg (encList encNat)) :
+    ComputableInPolyTime (fun a => (mh a).xorBits (sender a) (ids a)) eg encBool :=
+  computable_xorBits_with (read := fun a id => (mh a).bits.lookup (sender a, id))
+    (by realize_ppt) hids
 
-@[local fun_prop]
-private theorem computable_multiHComWord_allCommitted :
-    ComputableInPolyTime
-      (fun p : (MultiHComWordState × ℕ) × List ℕ => p.1.1.allCommitted p.1.2 p.2)
-      (encProd (encProd encMultiHComWordState encNat) (encList encNat)) encBool := by
+/-- `MultiHComWordState.allCommitted` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_multiHComWord_allCommitted {γ : Type} {eg : γ ↪ List Bool}
+    {mh : γ → MultiHComWordState} {sender : γ → ℕ} {ids : γ → List ℕ}
+    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
+    (hs : ComputableInPolyTime sender eg encNat)
+    (hids : ComputableInPolyTime ids eg (encList encNat)) :
+    ComputableInPolyTime (fun a => (mh a).allCommitted (sender a) (ids a)) eg encBool := by
   realize_ppt [MultiHComWordState.allCommitted]
 
-@[local fun_prop]
-private theorem computable_finVal {n : ℕ} :
-    ComputableInPolyTime (fun i : Fin n => i.val) (encFinEnum (Fin n)) encNat := .of_finite _
-
-private theorem computable_multiHComWord_stepInput (n : ℕ) [NeZero n] :
-    ComputableInPolyTime
-      (fun p : (Fin n × MultiHComInput n) × MultiHComWordState => p.2.stepInput p.1.1 p.1.2)
-      (encProd (multiHComPartyPort n).query encMultiHComWordState)
-      (encProd (multiHComPartyPort n).reply encMultiHComWordState) := by
+/-- `MultiHComWordState.stepInput` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_multiHComWord_stepInput {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
+    {mh : γ → MultiHComWordState} {i : γ → Fin n} {x : γ → MultiHComInput n}
+    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
+    (hx : ComputableInPolyTime x eg (encMultiHComInput n)) :
+    ComputableInPolyTime (fun a => (mh a).stepInput (i a) (x a))
+      eg (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
   have helim : ComputableInPolyTime
       (fun p : (MultiHComWordState × Fin n) × MultiHComInput n => p.1.1.stepInput p.1.2 p.2)
       (encProd (encProd encMultiHComWordState (encFinEnum (Fin n))) (encMultiHComInput n))
       (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
     refine encMultiHComInput_elim_polyTime
-      (f := fun (t : MultiHComWordState × Fin n) x => t.1.stepInput t.2 x) ?_ ?_ ?_ ?_
+      (f := fun (t : MultiHComWordState × Fin n) q => t.1.stepInput t.2 q) ?_ ?_ ?_ ?_
     all_goals realize_ppt [MultiHComWordState.stepInput]
-  have hperm : ComputableInPolyTime
-      (fun p : (Fin n × MultiHComInput n) × MultiHComWordState => ((p.2, p.1.1), p.1.2))
-      (encProd (encProd (encFinEnum (Fin n)) (encMultiHComInput n)) encMultiHComWordState)
-      (encProd (encProd encMultiHComWordState (encFinEnum (Fin n))) (encMultiHComInput n)) := by
-    realize_ppt
-  exact helim.comp hperm
+  exact helim.comp ((hmh.prod hi).prod hx)
 
-private theorem computable_multiHComWord_stepBackdoor (n : ℕ) [NeZero n] :
-    ComputableInPolyTime
-      (fun p : MultiHComBackdoor n × MultiHComWordState => p.2.stepBackdoor p.1)
-      (encProd (multiHComBackPort n).query encMultiHComWordState)
-      (encProd (multiHComBackPort n).reply encMultiHComWordState) := by
+/-- `MultiHComWordState.stepBackdoor` is polynomial-time in composed form. -/
+@[fun_prop]
+theorem computable_multiHComWord_stepBackdoor {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
+    {mh : γ → MultiHComWordState} {q : γ → MultiHComBackdoor n}
+    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
+    (hq : ComputableInPolyTime q eg (encMultiHComBackdoor n)) :
+    ComputableInPolyTime (fun a => (mh a).stepBackdoor (q a))
+      eg (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
   have helim : ComputableInPolyTime
       (fun p : MultiHComWordState × MultiHComBackdoor n => p.1.stepBackdoor p.2)
       (encProd encMultiHComWordState (encMultiHComBackdoor n))
       (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
     refine encMultiHComBackdoor_elim_polyTime
-      (f := fun (s : MultiHComWordState) q => s.stepBackdoor q) ?_ ?_ ?_ ?_ ?_
+      (f := fun (s : MultiHComWordState) bq => s.stepBackdoor bq) ?_ ?_ ?_ ?_ ?_
     all_goals realize_ppt [MultiHComWordState.stepBackdoor]
-  exact helim.comp ((ComputableInPolyTime.snd _ _).prod (.fst _ _))
+  exact helim.comp (hmh.prod hq)
 
 /-! ### Encoded-state growth and strict-PPT certificate -/
 
-private theorem length_encMultiHComWordState (s : MultiHComWordState) :
+/-- Bit-length decomposition of `encMultiHComWordState`. -/
+theorem length_encMultiHComWordState (s : MultiHComWordState) :
     (encMultiHComWordState s).length =
       2 * (encNat s.cap).length +
       2 * (encList (encProd (encProd encNat encNat) encBool) s.bits).length +
       2 * (encList (encProd encNat (encProd encNat encNat)) s.comDelivered).length +
       2 * (encList (encProd (encProd encNat (encList encNat)) encBool) s.opened).length +
       2 * (encList (encProd encNat (encProd (encList encNat) encNat)) s.openDelivered).length +
-      (encList encNat s.aborted).length + 5 := by
+      2 * (encBool s.canAbort).length +
+      (encList encNat s.aborted).length + 6 := by
   enc_len [encMultiHComWordState_apply, encMultiHComWordStateFields]
 
-private theorem length_encMultiHComWordState_stepInput_le {n : ℕ} [NeZero n]
+/-- One `MultiHComWordState.stepInput` grows the encoded state by at most `8 * |q| + 32`. -/
+theorem length_encMultiHComWordState_stepInput_le {n : ℕ} [NeZero n]
     (q : Fin n × MultiHComInput n) (s : MultiHComWordState) :
     (encMultiHComWordState (s.stepInput q.1 q.2).2).length ≤
       (encMultiHComWordState s).length + 8 * ((multiHComPartyPort n).query q).length + 32 := by
@@ -424,7 +463,8 @@ private theorem length_encMultiHComWordState_stepInput_le {n : ℕ} [NeZero n]
     dsimp only [MultiHComWordState.stepInput]
     split_ifs <;> dsimp only <;> omega
 
-private theorem length_encMultiHComWordState_stepBackdoor_le {n : ℕ} [NeZero n]
+/-- One `MultiHComWordState.stepBackdoor` grows the encoded state by at most `8 * |q| + 32`. -/
+theorem length_encMultiHComWordState_stepBackdoor_le {n : ℕ} [NeZero n]
     (q : MultiHComBackdoor n) (s : MultiHComWordState) :
     (encMultiHComWordState (s.stepBackdoor q).2).length ≤
       (encMultiHComWordState s).length + 8 * ((multiHComBackPort n).query q).length + 32 := by
@@ -455,12 +495,15 @@ private theorem length_encMultiHComWordState_stepBackdoor_le {n : ℕ} [NeZero n
     · dsimp only
       omega
   | abort sender =>
-    have hq := length_abort_le_multiHComBackPort sender
-    have hs := length_encNat_le_self sender.val
     dsimp only [MultiHComWordState.stepBackdoor]
-    rw [length_encMultiHComWordState, length_encMultiHComWordState, encList_cons]
-    dsimp only
-    enc_len
+    split_ifs
+    · have hq := length_abort_le_multiHComBackPort sender
+      have hs := length_encNat_le_self sender.val
+      rw [length_encMultiHComWordState, length_encMultiHComWordState, encList_cons]
+      dsimp only
+      enc_len
+    · dsimp only
+      omega
 
 /-- In the word-port UC model over `(multiHComPartyPort n, multiHComBackPort n)`,
 `fMultiHComWord n cap` is uniform strict PPT for every fixed `n ≥ 1` whenever `cap` is computable in
@@ -468,8 +511,11 @@ polynomial time from unary `κ` to binary `encNat`. -/
 theorem fMultiHComWord_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (fMultiHComWord n cap).IsPPT (multiHComPartyPort n) (multiHComBackPort n) := by
+  have hcanAb : ComputableInPolyTime (fun p : ℕ × Finset (Fin n) => decide p.2.Nonempty)
+      (encProd encUnary (encFinite (Finset (Fin n)))) encBool :=
+    (ComputableInPolyTime.of_finite (fun C : Finset (Fin n) => decide C.Nonempty)).comp (.snd _ _)
   have hinit : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin n) => MultiHComWordState.init (cap p.1))
+      (fun p : ℕ × Finset (Fin n) => MultiHComWordState.init (cap p.1) (decide p.2.Nonempty))
       (encProd encUnary (encFinite (Finset (Fin n)))) encMultiHComWordState := by
     realize_ppt [MultiHComWordState.init]
   refine ⟨{
@@ -481,11 +527,13 @@ theorem fMultiHComWord_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     onInput := IdealFunctionality.wordStep_isPPTOn multiHComWordStateDecoder
       (fun p : (Fin n × MultiHComInput n) × MultiHComWordState => p.2.stepInput p.1.1 p.1.2)
       (fun q => (fMultiHComWord n cap).onInput q.1 q.2) (fun _ _ => rfl)
-      (computable_multiHComWord_stepInput n)
+      (computable_multiHComWord_stepInput (.snd _ _)
+        ((ComputableInPolyTime.fst (encFinEnum (Fin n)) (encMultiHComInput n)).comp (.fst _ _))
+        ((ComputableInPolyTime.snd (encFinEnum (Fin n)) (encMultiHComInput n)).comp (.fst _ _)))
     onBackdoor := IdealFunctionality.wordStep_isPPTOn multiHComWordStateDecoder
       (fun p : MultiHComBackdoor n × MultiHComWordState => p.2.stepBackdoor p.1)
       (fMultiHComWord n cap).onBackdoor (fun _ _ => rfl)
-      (computable_multiHComWord_stepBackdoor n)
+      (computable_multiHComWord_stepBackdoor (.snd _ _) (.fst _ _))
     normalize := multiHComWordStateDecoder.computableInPolyTime.encoding_comp
     growth := fun req => 8 *
       (((multiHComPartyPort n).query ((multiHComPartyPort n).queryDecoder.decode req)).length +
@@ -524,18 +572,23 @@ private example {AdvQ AdvR : Type}
   eval_exec_fMultiHComWord_eq 0 _ A ∅ Z 0 []
 
 /- Word-state trace at `n = 3`, capacity `2`: party `1` commits `true` and `false`, opens their XOR,
-and the opening is delivered to party `2` only. Party `2` reads the value `true`; party `0` reads
-nothing until bank `1` is aborted, after which party `2`'s delivered opening persists. -/
+and the opening is delivered to party `2` only. When `canAbort = true` (`C.Nonempty`), aborting bank
+`1` lets party `0` observe `some .aborted` while party `2`'s delivered opening persists; when
+`canAbort = false` (`C = ∅`), `.abort` is a no-op leaving party `0` at `none`. -/
 private example :
-    let s1 := ((MultiHComWordState.init 2).stepInput (1 : Fin 3) (.commit 0 true)).2
+    let s1 := ((MultiHComWordState.init 2 true).stepInput (1 : Fin 3) (.commit 0 true)).2
     let s2 := (s1.stepInput (1 : Fin 3) (.commit 1 false)).2
     let s3 := (s2.stepInput (1 : Fin 3) (.openLin [0, 1])).2
     let s4 := (s3.stepBackdoor (.deliverOpen (1 : Fin 3) [0, 1] 2)).2
     let s5 := (s4.stepBackdoor (.abort (1 : Fin 3))).2
+    let s4NoAbort : MultiHComWordState := { s4 with canAbort := false }
+    let s5NoAbort := (s4NoAbort.stepBackdoor (.abort (1 : Fin 3))).2
     (s4.stepInput (2 : Fin 3) (.queryOpen 1 [0, 1])).1 = some (.openedLin 1 [0, 1] true) ∧
       (s4.stepInput (0 : Fin 3) (.queryOpen 1 [0, 1])).1 = none ∧
       (s5.stepInput (0 : Fin 3) (.queryOpen 1 [0, 1])).1 = some .aborted ∧
-      (s5.stepInput (2 : Fin 3) (.queryOpen 1 [0, 1])).1 = some (.openedLin 1 [0, 1] true) := by
+      (s5.stepInput (2 : Fin 3) (.queryOpen 1 [0, 1])).1 = some (.openedLin 1 [0, 1] true) ∧
+      s5NoAbort = s4NoAbort ∧
+      (s5NoAbort.stepInput (0 : Fin 3) (.queryOpen 1 [0, 1])).1 = none := by
   decide
 
 end Cslib.Crypto.Protocols.UC

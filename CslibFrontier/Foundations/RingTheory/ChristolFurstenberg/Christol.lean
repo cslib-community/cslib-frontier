@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FormalSer
 
 import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FractionBridge
 import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Christol–Kamae–Mendès France–Rauzy Four-Way Algebraicity Theorem
@@ -70,6 +71,7 @@ assert_not_exists Real
 assert_not_exists Complex
 
 namespace Cslib.RingTheory.ChristolAutomaticSeries
+open Cslib.ForMathlib.Polynomial (coeff_sum_range_monomial)
 
 open scoped BigOperators
 

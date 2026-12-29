@@ -33,6 +33,17 @@ levels `2 ≤ ℓ ≤ depth`.
 
 ## Main results
 
+* `TreeSchedule.TreeState.normalInsertFresh_root_cap`,
+  `TreeSchedule.TreeState.normalInsertFresh_root_notMem`,
+  `TreeSchedule.TreeState.normalInsertFresh_wait_cap`,
+  `TreeSchedule.TreeState.normalInsertFresh_wait_notMem`: root-table and waiting-list capacity and
+  freshness bounds when all seeds stay good on `Insert.insert x (P.paddedDom d)`.
+* `TreeSchedule.TreeState.roots_normalInsertFresh`,
+  `TreeSchedule.TreeState.rootKeyCount_normalInsertFresh`,
+  `TreeSchedule.TreeState.inner_table_normalInsertFresh`,
+  `TreeSchedule.TreeState.leaves_toFixedEncoded_normalInsertFresh`,
+  `TreeSchedule.TreeState.nodeWait_normalInsertFresh_self_push`: root-table, root-key-count,
+  inner-table, leaf-encoding, and visited waiting-list equations for `normalInsertFresh`.
 * `TreeSchedule.TreeState.wellFormedPadded_normalInsertFresh`: preservation of `WellFormedPadded`
   with storage-level map `Function.update storeLvl x 1`.
 * `TreeSchedule.TreeState.seeds_removeWaitAtNode`,
@@ -54,6 +65,11 @@ levels `2 ≤ ℓ ≤ depth`.
 * `TreeSchedule.TreeState.untouched_removeWaitAtNode`,
   `TreeSchedule.TreeState.untouched_replaceAtNode`: whole-node frame equations for
   `removeWaitAtNode` and `replaceAtNode`.
+* `TreeSchedule.TreeState.removeWaitAtNode_inner`,
+  `TreeSchedule.TreeState.removeWaitAtNode_depth`,
+  `TreeSchedule.TreeState.replaceAtNode_inner_of_mem`,
+  `TreeSchedule.TreeState.replaceAtNode_depth_of_mem`: branch reduction equations rewriting
+  `removeWaitAtNode` and `replaceAtNode` to `updateInner` and `updateLeaf`.
 
 ## References
 
@@ -87,7 +103,9 @@ private theorem notMem_image_idAt_of_fresh (seeds : P.SeedAssignment)
   have := hinj (mem_insert_of_mem (mem_filter.mp hy_filt).1) (mem_insert_self x _) hid_eq
   grind
 
-private theorem normalInsertFresh_root_cap
+/-- The level-1 root table at `nodeAt 1 x` has strict spare capacity before inserting a fresh key
+`x` whose augmented domain keeps all node seeds good. -/
+theorem normalInsertFresh_root_cap
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl)
@@ -101,7 +119,9 @@ private theorem normalInsertFresh_root_cap
   rw [st.seeds.activeAt_insert_self, card_insert_of_notMem (by grind)] at hhi
   grind
 
-private theorem normalInsertFresh_root_notMem
+/-- The level-1 compressed ID `idAt 1 x` is absent from the root table at `nodeAt 1 x` for a fresh
+key `x` whose augmented domain keeps all node seeds good. -/
+theorem normalInsertFresh_root_notMem
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl)
@@ -113,7 +133,9 @@ private theorem normalInsertFresh_root_notMem
     hwf.dom_eq 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) _) ▸
     notMem_image_idAt_of_fresh st.seeds hx_fresh hgood' le_rfl _
 
-private theorem normalInsertFresh_wait_cap
+/-- The waiting list at `nodeAt ℓ x` (`2 ≤ ℓ ≤ depth`) has room for one more entry before inserting
+a fresh key `x` whose augmented domain keeps all node seeds good. -/
+theorem normalInsertFresh_wait_cap
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl)
@@ -128,7 +150,9 @@ private theorem normalInsertFresh_wait_cap
   have := P.nHigh_sub_nLow (by omega : 1 ≤ ℓ) hℓ
   omega
 
-private theorem normalInsertFresh_wait_notMem
+/-- The level-`ℓ` compressed ID `idAt ℓ x` (`2 ≤ ℓ ≤ depth`) is absent from the waiting list at
+`nodeAt ℓ x` for a fresh key `x` whose augmented domain keeps all node seeds good. -/
+theorem normalInsertFresh_wait_notMem
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl)
@@ -218,6 +242,74 @@ theorem sentCount_normalInsertFresh
     (st.normalInsertFresh hwf x v hx_fresh hgood').sentCount = st.sentCount := by
   dsimp only [normalInsertFresh]
 
+/-- `normalInsertFresh` updates only the level-1 root node at `nodeAt 1 x`, inserting
+`(x_quot^[1], v)` at `x_id^[1]` into its storage table. -/
+theorem roots_normalInsertFresh
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
+    (st.normalInsertFresh hwf x v hx_fresh hgood').roots =
+      Function.update st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)
+        { seed := (st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)).seed
+          table := (st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)).table.insert
+            (st.seeds.idAt 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x)
+            (st.seeds.quotAt 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x, v)
+            (normalInsertFresh_root_cap st hwf x hx_fresh hgood')
+            (normalInsertFresh_root_notMem st hwf x hx_fresh hgood') } := by
+  unfold normalInsertFresh
+  rfl
+
+/-- `normalInsertFresh` increases the total level-1 root key count by `1`. -/
+theorem rootKeyCount_normalInsertFresh
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
+    (st.normalInsertFresh hwf x v hx_fresh hgood').rootKeyCount = st.rootKeyCount + 1 := by
+  dsimp only [rootKeyCount]
+  rw [roots_normalInsertFresh]
+  have hmem := Finset.mem_univ (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)
+  rw [← add_sum_erase Finset.univ _ hmem, ← add_sum_erase Finset.univ _ hmem,
+    Function.update_self, Nat.add_right_comm _ _ 1]
+  dsimp only
+  rw [StorageTable.dom_insert,
+    card_insert_of_notMem (normalInsertFresh_root_notMem st hwf x hx_fresh hgood')]
+  congr 1
+  exact sum_congr rfl fun u hu => by
+    rw [Function.update_of_ne (ne_of_mem_erase hu)]
+
+/-- `normalInsertFresh` leaves every inner-node storage table unchanged. -/
+theorem inner_table_normalInsertFresh
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
+    {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (u : Fin (P.numNodes ℓ)) :
+    ((st.normalInsertFresh hwf x v hx_fresh hgood').inner ℓ h2 hlt u).table =
+      (st.inner ℓ h2 hlt u).table := by
+  dsimp only [normalInsertFresh]
+  split_ifs <;> rfl
+
+/-- `normalInsertFresh` leaves every leaf node's fixed-encoded minimap state unchanged. -/
+theorem leaves_toFixedEncoded_normalInsertFresh
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
+    (u : Fin (P.numNodes P.depth)) :
+    ((st.normalInsertFresh hwf x v hx_fresh hgood').leaves u).toFixedEncoded =
+      (st.leaves u).toFixedEncoded := by
+  dsimp only [normalInsertFresh]
+  rcases eq_or_ne u (st.seeds.nodeAt P.depth le_rfl x) with rfl | hu
+  · rw [Function.update_self]
+    rfl
+  · rw [Function.update_of_ne hu]
+
 /-- `normalInsertFresh` leaves the waiting list of every node other than `nodeAt ℓ x`
 unchanged. -/
 theorem nodeWait_normalInsertFresh_of_ne
@@ -277,6 +369,28 @@ theorem nodeWait_normalInsertFresh_self_entries
   · simp [nodeWait_inner _ h2 hlt, normalInsertFresh, WaitingList.entries_push]
   · obtain rfl : ℓ = P.depth := by omega
     simp [nodeWait_depth, normalInsertFresh, WaitingList.entries_push]
+
+/-- `normalInsertFresh` updates the waiting list of `nodeAt ℓ x` (`2 ≤ ℓ ≤ depth`) to
+`WaitingList.push` of `(x_id^[ℓ], x_id^[ℓ - 1])`. -/
+theorem nodeWait_normalInsertFresh_self_push
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
+    {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
+    (st.normalInsertFresh hwf x v hx_fresh hgood').nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x) =
+      (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).push
+        (st.seeds.idAt ℓ (by omega) hℓ x)
+        (st.seeds.idAt (ℓ - 1) (by omega) (by omega) x)
+        (normalInsertFresh_wait_cap st hwf x hx_fresh hgood' ℓ h2 hℓ)
+        (normalInsertFresh_wait_notMem st hwf x hx_fresh hgood' ℓ h2 hℓ) := by
+  have hext : ∀ {w₁ w₂ : WaitingList (P.idBits ℓ) (P.idBits (ℓ - 1)) (P.waitCap ℓ)},
+      w₁.entries = w₂.entries → w₁ = w₂ := by
+    rintro ⟨e₁, _, _⟩ ⟨e₂, _, _⟩ rfl
+    rfl
+  exact hext ((nodeWait_normalInsertFresh_self_entries st hwf x v hx_fresh hgood' h2 hℓ).trans
+    (WaitingList.entries_push ..).symm)
 
 /-- **Normal-path fresh insertion preserves `WellFormedPadded`** (`storeLvl` extended with
 `x ↦ 1`). -/
@@ -700,6 +814,65 @@ theorem untouched_replaceAtNode
     (∀ (u : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = L, h_eq ▸ u ≠ uL) →
       (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).leaves u = st.leaves u) :=
   (st.replaceAtNode_frame scheme h2L hLL uL wait' k_old k_new qv_new).2.2
+
+/-- At an inner level `2 ≤ L < P.depth`, `removeWaitAtNode` updates only the waiting list of
+`st.inner L h2 hlt u`. -/
+theorem removeWaitAtNode_inner (st : P.TreeState) {L : ℕ} (h2 : 2 ≤ L) (hlt : L < P.depth)
+    (u : Fin (P.numNodes L)) (k : Fin (2 ^ P.idBits L)) :
+    st.removeWaitAtNode L h2 hlt.le u k =
+      st.updateInner L h2 hlt u
+        { st.inner L h2 hlt u with wait := (st.inner L h2 hlt u).wait.remove k } := by
+  dsimp only [removeWaitAtNode]
+  rw [dite_eq_left hlt]
+
+/-- At the leaf level `P.depth`, `removeWaitAtNode` updates only the waiting list of
+`st.leaves u`. -/
+theorem removeWaitAtNode_depth (st : P.TreeState) (u : Fin (P.numNodes P.depth))
+    (k : Fin (2 ^ P.idBits P.depth)) :
+    st.removeWaitAtNode P.depth P.two_le_depth le_rfl u k =
+      st.updateLeaf u
+        { st.leaves u with
+          leafMeta :=
+            { (st.leaves u).leafMeta with wait := (st.leaves u).leafMeta.wait.remove k } } := by
+  simp only [removeWaitAtNode, lt_irrefl, ↓reduceDIte, removeWaitLeafAt]
+
+/-- At an inner level `2 ≤ L < P.depth`, `replaceAtNode` on a present `k_old` and fresh `k_new`
+reduces to `updateInner` with `wait'` and `StorageTable.replace`. -/
+theorem replaceAtNode_inner_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) {L : ℕ} (h2 : 2 ≤ L) (hlt : L < P.depth)
+    (u : Fin (P.numNodes L))
+    (wait' : WaitingList (P.idBits L) (P.idBits (L - 1)) (P.waitCap L))
+    (k_old k_new : Fin (2 ^ P.idBits L))
+    (qv_new : Fin (P.quotUniv L) × Fin P.valBound)
+    (hold : k_old ∈ (st.inner L h2 hlt u).table.tableMeta.dom)
+    (hnew : k_new ∉ (st.inner L h2 hlt u).table.tableMeta.dom.erase k_old) :
+    st.replaceAtNode scheme L h2 hlt.le u wait' k_old k_new qv_new =
+      st.updateInner L h2 hlt u
+        { st.inner L h2 hlt u with
+          wait := wait'
+          table := (st.inner L h2 hlt u).table.replace k_old k_new qv_new hold hnew } := by
+  dsimp only [replaceAtNode]
+  rw [dite_eq_left hlt]
+  dsimp only [replaceInnerAt]
+  rw [dite_eq_left ⟨hold, hnew⟩]
+
+/-- At the leaf level `P.depth`, `replaceAtNode` on a present `k_old` and fresh `k_new` reduces to
+`updateLeaf` with `LeafNode.replace`. -/
+theorem replaceAtNode_depth_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (u : Fin (P.numNodes P.depth))
+    (wait' : WaitingList (P.idBits P.depth) (P.idBits (P.depth - 1)) (P.waitCap P.depth))
+    (k_old k_new : Fin (2 ^ P.idBits P.depth))
+    (qv_new : Fin (P.quotUniv P.depth) × Fin P.valBound)
+    (hold : k_old ∈ (st.leaves u).dom)
+    (hnew : k_new ∉ (st.leaves u).dom.erase k_old) :
+    st.replaceAtNode scheme P.depth P.two_le_depth le_rfl u wait' k_old k_new qv_new =
+      st.updateLeaf u ((st.leaves u).replace scheme wait' k_old k_new qv_new hold hnew) := by
+  dsimp only [replaceAtNode]
+  rw [dite_eq_right (lt_irrefl P.depth)]
+  dsimp only [replaceLeafAt]
+  rw [dite_eq_left ⟨hold, hnew⟩]
 
 end TreeSchedule.TreeState
 

@@ -21,9 +21,12 @@ searches for multiple keys.
 
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
-* `listPrevIdx?_any_mem` combines searches for individual keys.
+* `listPrevIdx?_any_mem` combines searches for individual keys, and
+  `exists_mem_foldr_max_map_iff` finds the key whose answer reaches a bound on their maximum.
 * `listPrevIdx?_eq_of_forall_hit_le`: two searches before the same cutoff agree if each match
   before the cutoff in one list is followed, before the cutoff, by a match in the other.
+* `listPrevIdx?_eq_of_forall_ne_hit`: the same for two lists with the same predicate, when after
+  every position where they differ and either has a match, both have a common match.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
 * `listPrevIdx?_append_beq` and `listPrevIdx?_map_beq` search for a key in a concatenation and
   through a renaming.
@@ -161,6 +164,23 @@ theorem listPrevIdx?_eq_of_forall_hit_le {l₁ l₂ : List α} {P₁ P₂ : α �
     obtain ⟨i, hji, hi, hit⟩ := h₂₁ j hj hit
     exact ⟨i, haj.trans hji, hi, hit⟩
 
+/-- Two searches with the same predicate before the same cutoff have the same answer if, at each
+position before the cutoff where the lists differ and either list has a match, both lists have a
+common match at some position at or after that position and before the cutoff. -/
+theorem listPrevIdx?_eq_of_forall_ne_hit {l₁ l₂ : List α} {P : α → Bool} {k : ℕ}
+    (h : ∀ j < k, l₁[j]? ≠ l₂[j]? → (∃ x, (l₁[j]? = some x ∨ l₂[j]? = some x) ∧ P x = true) →
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ y, l₁[i]? = some y ∧ l₂[i]? = some y ∧ P y = true) :
+    listPrevIdx? l₁ P k = listPrevIdx? l₂ P k := by
+  refine listPrevIdx?_eq_of_forall_hit_le (fun j hj ⟨x, hx, hP⟩ => ?_) fun j hj ⟨x, hx, hP⟩ => ?_
+  · by_cases he : l₁[j]? = l₂[j]?
+    · exact ⟨j, le_rfl, hj, x, he ▸ hx, hP⟩
+    obtain ⟨i, hji, hi, y, -, hy, hPy⟩ := h j hj he ⟨x, .inl hx, hP⟩
+    exact ⟨i, hji, hi, y, hy, hPy⟩
+  · by_cases he : l₁[j]? = l₂[j]?
+    · exact ⟨j, le_rfl, hj, x, he.symm ▸ hx, hP⟩
+    obtain ⟨i, hji, hi, y, hy, -, hPy⟩ := h j hj he ⟨x, .inr hx, hP⟩
+    exact ⟨i, hji, hi, y, hy, hPy⟩
+
 /-- Searching a mapped list is searching the original list for the pulled-back predicate. -/
 theorem listPrevIdx?_map {β : Type*} (f : α → β) (l : List α) (P : β → Bool) (k : ℕ) :
     listPrevIdx? (l.map f) P k = listPrevIdx? l (fun x => P (f x)) k := by
@@ -223,7 +243,9 @@ theorem exists_mem_listPrevIdx?_flatMap_range_iff {B : ℕ → List α} {P : α 
       exists_mem_listPrevIdx?_append_iff, ih]
     simp only [Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left]
 
-private theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
+/-- The maximum of the answers `f t` over a list of keys `ts` reaches a lower bound `a` precisely
+when some key's answer does. -/
+theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
     (∃ i ∈ (ts.map f).foldr max none, a ≤ i) ↔ ∃ t ∈ ts, ∃ i ∈ f t, a ≤ i := by
   induction ts with
   | nil => simp

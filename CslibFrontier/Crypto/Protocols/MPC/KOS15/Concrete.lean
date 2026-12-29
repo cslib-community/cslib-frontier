@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.KOS15
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Foundations.Combinatorics.FinsetPiCard
 import CslibFrontier.Foundations.Data.Fin.CardFilter
@@ -19,7 +20,8 @@ import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security, Parameter Regimes, and Separations for Subfield-VOLE `MPC.KOS15` (`#11047`)
@@ -556,35 +558,25 @@ private lemma kos15MaliciousReceiver_support_le {m κ w : ℕ} {F : Type}
       PMF.pure (decide (kos15Check Δ
         (kos15SenderMatrix Δ cols.tMain cols.uMain cols.tPad cols.uPad) χ y.1 y.2))
   obtain ⟨yMax, hyMax⟩ := exists_det_response_bind_le (PMF.uniformOfFintype (Fin m → F)) respond g
-  calc
-    _ = ((PMF.uniformOfFintype (Fin m → F)).bind fun χ =>
-          (ProbComp.eval (respond χ)).bind (g χ)) true := by
-          rw [← Probability.PMF.uniformOfFintype_prod]
-          congr 1
-          simp only [g, hdis, true_and, pmf_norm, Function.comp_def]
-          pmf_swap
-    _ ≤ ((PMF.uniformOfFintype (Fin m → F)).bind fun χ => g χ (yMax χ)) true := hyMax
-    _ = ((PMF.uniformOfFintype ((Fin κ → Bool) × (Fin m → F))).bind fun p =>
-          PMF.pure (decide (kos15Check p.1
-            (kos15SenderMatrix p.1 cols.tMain cols.uMain cols.tPad cols.uPad) p.2
-            (yMax p.2).1 (yMax p.2).2))) true := by
-          rw [← Probability.PMF.uniformOfFintype_prod]
-          congr 1
-          simp only [g, pmf_norm, Function.comp_def]
-          pmf_swap
-    _ = (PMF.uniformOfFintype ((Fin κ → Bool) × (Fin m → F))).toOuterMeasure
-          {p | kos15Check p.1 (kos15SenderMatrix p.1 cols.tMain cols.uMain cols.tPad cols.uPad)
-            p.2 (yMax p.2).1 (yMax p.2).2} :=
-        Cslib.Probability.PMF.bind_pure_decide_apply_true _ _
-    _ ≤ ((kos15SoundnessError w (Fintype.card F) : ℝ≥0) : ℝ≥0∞) := by
-        rw [← ENNReal.ofReal_coe_nnreal,
-          ENNReal.le_ofReal_iff_toReal_le (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-            (NNReal.coe_nonneg _)]
-        refine (kos15SubfieldVOLE_maliciousReceiver_soundness_of_forall_disagree hdis
-          (fun χ => (yMax χ).1) (fun χ => (yMax χ).2)).trans_eq ?_
-        rw [kos15SoundnessError]
-        push_cast
-        simp only [zpow_neg, zpow_natCast, inv_pow]
+  simp only [← Probability.PMF.uniformOfFintype_prod, hdis, true_and, rhl_inline]
+  rhl_swap left a after y
+  refine hyMax.trans ?_
+  dsimp only [g]
+  rhl_swap left Δ to_front
+  refine Eq.trans_le ?_ (?_ : (PMF.uniformOfFintype ((Fin κ → Bool) × (Fin m → F))).toOuterMeasure
+      {p | kos15Check p.1 (kos15SenderMatrix p.1 cols.tMain cols.uMain cols.tPad cols.uPad)
+        p.2 (yMax p.2).1 (yMax p.2).2} ≤ _)
+  · rw [← Cslib.Probability.PMF.bind_pure_decide_apply_true,
+      ← Probability.PMF.uniformOfFintype_prod]
+    simp only [rhl_inline]
+  · rw [← ENNReal.ofReal_coe_nnreal,
+      ENNReal.le_ofReal_iff_toReal_le (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+        (NNReal.coe_nonneg _)]
+    refine (kos15SubfieldVOLE_maliciousReceiver_soundness_of_forall_disagree hdis
+      (fun χ => (yMax χ).1) (fun χ => (yMax χ).2)).trans_eq ?_
+    rw [kos15SoundnessError]
+    push_cast
+    simp only [zpow_neg, zpow_natCast, inv_pow]
 
 /-- Intermediate concrete base-OT-hybrid adaptive malicious-receiver consistency-check soundness
 step for the column-wise `GF(2) ⊆ F` subfield-VOLE variant toward `#11047` (original; open under
@@ -1174,20 +1166,15 @@ theorem advantage_kos15SubfieldVOLENoPadSenderRealSim_eq (m κ : ℕ → ℕ) (F
   classical
   have hreal : kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r
       (kos15NoPadSimDistAdv m κ F) n = PMF.pure true := by
-    simp only [kos15SubfieldVOLENoPadSenderCheckRealGame, kos15NoPadSimDistAdv, ProbComp.eval_pure,
-      PMF.pure_bind, PMF.bind_bind]
+    simp only [kos15SubfieldVOLENoPadSenderCheckRealGame, kos15NoPadSimDistAdv, rhl_inline]
     simp [kos15LinComb, PMF.bind_const]
   have hsim :
       kos15SubfieldVOLESenderCheckSimGame m κ F (kos15NoPadSimDistAdv m κ F) n =
         (PMF.uniformOfFintype (F n)).map fun v => decide (v = 0) := by
     simp only [kos15SubfieldVOLESenderCheckSimGame, kos15SubfieldVOLEMaliciousSenderCheckSim_eq,
-      kos15NoPadSimDistAdv, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
-    trans (PMF.uniformOfFintype (Fin (κ n) → Fin (m n) → Bool)).bind (fun _ =>
-      (PMF.uniformOfFintype (Fin (κ n) → F n)).bind fun _ =>
-        (PMF.uniformOfFintype (F n)).bind fun xCheck => PMF.pure (decide (xCheck = 0)))
-    · rfl
-    · simp only [PMF.bind_const]
-      rfl
+      kos15NoPadSimDistAdv, rhl_inline]
+    exact (PMF.bind_const _ _).trans
+      (PMF.bind_const _ ((PMF.uniformOfFintype (F n)).map fun v => decide (v = 0)))
   have hsimTrue :
       (kos15SubfieldVOLESenderCheckSimGame m κ F (kos15NoPadSimDistAdv m κ F) n) true =
         (((Fintype.card (F n) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
@@ -1211,26 +1198,6 @@ and checking `v.xCheck = target n` (original). -/
       advChi := fun _ _ j => if j.val = j₀ n then 1 else 0
       dist := fun _ v => pure (decide (v.xCheck = target n)) }
 
-private lemma eval_kos15NoPadInputSep {m κ : ℕ → ℕ} {F : ℕ → Type}
-    [∀ n, Semiring (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (j₀ : ℕ → ℕ) (target : ∀ n, F n) (r : ∀ n, Fin (m n) → Bool)
-    {n : ℕ} (hj₀ : j₀ n < m n) :
-    kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r (kos15NoPadInputSepAdv m κ F j₀ target) n =
-      PMF.pure (decide (kos15BitVec (r n) ⟨j₀ n, hj₀⟩ = target n)) := by
-  let j₀Fin : Fin (m n) := ⟨j₀ n, hj₀⟩
-  have hlin : kos15LinComb (fun j : Fin (m n) => if j.val = j₀ n then (1 : F n) else 0)
-      (Fin.snoc (kos15BitVec (r n)) 0) = kos15BitVec (r n) j₀Fin := by
-    simp only [kos15LinComb, Fin.snoc_last, Fin.snoc_castSucc, zero_add]
-    rw [Finset.sum_eq_single j₀Fin
-      (fun j _ hj => by
-        have hne : j.val ≠ j₀ n := fun h => hj (Fin.ext h)
-        simp [hne])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    simp [j₀Fin]
-  simp only [kos15SubfieldVOLENoPadSenderCheckRealGame, kos15NoPadInputSepAdv, ProbComp.eval_pure,
-    PMF.pure_bind, PMF.bind_bind]
-  simp [j₀Fin, hlin, PMF.bind_const]
-
 /-- **Exact advantage-`1` binary-input separation without padding:** whenever `j₀ n < m n`,
 `target n = kos15BitVec (r₀ n) ⟨j₀ n, hj₀⟩`, and `r₀ n ⟨j₀ n, hj₀⟩ ≠ r₁ n ⟨j₀ n, hj₀⟩` over a
 nontrivial semiring `F n`, `kos15NoPadInputSepAdv` separates
@@ -1247,15 +1214,22 @@ theorem advantage_kos15SubfieldVOLENoPadSenderRealGame_eq_one (m κ : ℕ → �
         (kos15NoPadInputSepAdv m κ F j₀ target) n)
       (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₁
         (kos15NoPadInputSepAdv m κ F j₀ target) n) = 1 := by
-  have hneBit : kos15BitVec (r₀ n) ⟨j₀ n, hj₀⟩ ≠ (kos15BitVec (r₁ n) ⟨j₀ n, hj₀⟩ : F n) := by
-    cases hr₀ : r₀ n ⟨j₀ n, hj₀⟩ <;> cases hr₁ : r₁ n ⟨j₀ n, hj₀⟩
-    · exact absurd (hr₀.trans hr₁.symm) hne
-    · simp [kos15BitVec, hr₀, hr₁]
-    · simp [kos15BitVec, hr₀, hr₁]
-    · exact absurd (hr₀.trans hr₁.symm) hne
-  rw [eval_kos15NoPadInputSep j₀ target r₀ hj₀, eval_kos15NoPadInputSep j₀ target r₁ hj₀, htarget]
-  simp only [decide_true, decide_eq_false hneBit.symm]
-  exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
+  set j₀Fin : Fin (m n) := ⟨j₀ n, hj₀⟩
+  have hneBit : kos15BitVec (r₀ n) j₀Fin ≠ (kos15BitVec (r₁ n) j₀Fin : F n) := by
+    cases hr₀ : r₀ n j₀Fin <;> cases hr₁ : r₁ n j₀Fin <;> simp_all [kos15BitVec]
+  have hsupp (r : ∀ n, Fin (m n) → Bool) :
+      ∀ b ∈ (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r
+        (kos15NoPadInputSepAdv m κ F j₀ target) n).support,
+        b = decide (kos15BitVec (r n) j₀Fin = target n) := fun b hb => by
+    supp_cases hb [kos15SubfieldVOLENoPadSenderCheckRealGame, kos15NoPadInputSepAdv]
+    simp only [kos15LinComb, Fin.snoc_last, Fin.snoc_castSucc, zero_add]
+    rw [Finset.sum_eq_single j₀Fin
+      (fun j _ hj => by simp [show j.val ≠ j₀ n from fun h => hj (Fin.ext h)])
+      (fun h => absurd (Finset.mem_univ _) h)]
+    simp [j₀Fin]
+  refine Game.advantage_eq_one_of_support (b₁ := true) (b₂ := false) (by decide)
+    (fun b hb => (hsupp r₀ b hb).trans (htarget ▸ decide_eq_true rfl))
+    (fun b hb => (hsupp r₁ b hb).trans (htarget ▸ decide_eq_false hneBit.symm))
 
 end MaliciousSenderCheckView
 

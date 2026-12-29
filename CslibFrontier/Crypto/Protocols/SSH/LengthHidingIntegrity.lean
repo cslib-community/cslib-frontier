@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.StatefulPRHL
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -27,24 +28,46 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# OpenSSH Dual-Key Length-Hiding AEAD: Construction, Integrity, and Counterexample
+# OpenSSH Dual-Key Header-Masked Per-Packet AEAD: Construction, Integrity, and Counterexample
 
-This module defines the word-level dual-key length-hiding `NonceCipher` construction modeling
-OpenSSH `chacha20-poly1305@openssh.com` (`PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`,
-Sections `Detailed Construction` and `Packet Handling`), proves
-its correctness, tidiness, and 1-to-1 single-forgery (`CiphertextIntegrity`) and
-multi-verification-query (`INTCTXT`) integrity reductions with **zero** cryptographic assumption on
-the header key `K_1`, and proves a minimal defensive counterexample showing that omitting the
-encrypted length field from associated data breaks `CiphertextIntegrity` with probability `1`.
+This module defines the abstract word-level dual-key header-masked per-packet `NonceCipher`
+construction (`sshLengthHidingCipher`) inspired by OpenSSH `chacha20-poly1305@openssh.com`
+(`PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`, Sections `Detailed Construction` and
+`Packet Handling`), proves its correctness, tidiness, and 1-to-1 single-forgery
+(`CiphertextIntegrity`) and multi-verification-query (`INTCTXT`) integrity reductions with **zero**
+cryptographic assumption on the header key `K_1`, and proves a minimal defensive counterexample
+showing that omitting the encrypted length field from associated data breaks `CiphertextIntegrity`
+with probability `1`.
 
-The companion confidentiality (`INDCPAAD`) and full `AEAD` reductions live in
+The companion confidentiality (`INDCPAAD`) and per-packet `NonceCipher.AEAD` reductions live in
 `CslibFrontier.Crypto.Protocols.SSH.LengthHidingSecurity`.
+
+## Model and scope
+
+* **Equal-length per-packet framing (not unequal-length or stream boundary hiding)**: for any
+  length-preserving `mainAEAD` (where `mainValidPair` enforces equal payload lengths),
+  `sshLHValidPair` collapses to equal-length messages
+  (`lenBits ≤ m₀.length ∧ m₀.length = m₁.length`).
+  Thus this construction models dual-key header-masked per-packet `NonceCipher.AEAD` rather than
+  unequal-length message hiding or concatenated-stream boundary hiding (`IND$-CPA`).
+* **Pre-framed ciphertexts (no fragmentation or pre-MAC length-decryption oracle)**:
+  `sshLengthHidingCipher.decrypt` takes pre-framed `encLen ++ mainCt` ciphertexts and exposes no
+  TCP-stream ciphertext-fragmentation or pre-MAC length-decryption oracle.
+* **Single-forgery `AEAD` vs multi-verification `INTCTXT`**: `NonceCipher.AEAD` (proved in
+  `LengthHidingSecurity`) pairs `INDCPAAD` with single-forgery `CiphertextIntegrity`, which is
+  distinct from the multi-verification-query `INTCTXT` reduction (`sshLengthHiding_intCtxt`) proved
+  here.
+* **Abstract word-level model (no byte-level bridge)**: `sshLengthHidingCipher` operates on
+  `List Bool` passing `delimit ad ++ encLen` as associated data to an abstract `mainAEAD`; no
+  formal bridge to byte-level `ChaCha20Poly1305.sshChaChaSeal` (which computes Poly1305 directly
+  over `encLength.toList ++ encPayload`) is proved.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SSH.padOrTruncBits`, `xorMask`: fixed-width header XOR masking.
 * `Cslib.Crypto.Protocols.SSH.sampleDualKey`, `sshLengthHidingCipher`, `sshLHValidMsg`,
-  `sshLHValidPair`: dual-key length-hiding `NonceCipher` construction and admissibility predicates.
+  `sshLHValidPair`: dual-key header-masked per-packet `NonceCipher` construction and admissibility
+  predicates.
 * `Cslib.Crypto.Protocols.SSH.liftLHForgery`, `lhCIHandler`, `lhCIToMainCI`,
   `lhIntCtxtHandler`, `lhIntCtxtToMainIntCtxt`: explicit stateless integrity reductions.
 * `Cslib.Crypto.Protocols.SSH.sshUnauthLengthCipher`, `flipFirstBit`,
@@ -156,11 +179,15 @@ theorem uniformList_map_xorMask {len : ℕ} {header : List Bool} (h : header.len
   let kMain ← sampleMainKey n
   return encProd encBits encBits (kHdr, kMain)
 
-/-- OpenSSH-style dual-key length-hiding `NonceCipher` at header width `lenBits`:
-* `kHdr := undelimit key` (`K_1`) masks the `lenBits`-bit packet length prefix `msg.take lenBits`
-  via `xorMask lenBits _ (hdrPRF kHdr nonce)`;
+/-- Abstract OpenSSH-inspired dual-key header-masked per-packet `NonceCipher` at header width
+`lenBits`:
+* `kHdr := undelimit key` (`K_1`) masks the `lenBits`-bit prefix `msg.take lenBits` via
+  `xorMask lenBits _ (hdrPRF kHdr nonce)`;
 * `kMain := dropDelimited key` (`K_2`) encrypts `msg.drop lenBits` under `mainAEAD`, authenticating
-  `delimit ad ++ encLen` as associated data. -/
+  `delimit ad ++ encLen` as associated data.
+Ciphertexts are pre-framed (`encLen ++ mainCt`) with no pre-MAC length-decryption or stream
+fragmentation oracle, and no formal bridge to byte-level `ChaCha20Poly1305.sshChaChaSeal` is
+assumed or proved here. -/
 @[expose] def sshLengthHidingCipher (lenBits : ℕ) (hdrPRF : List Bool → List Bool → List Bool)
     (mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
     NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
@@ -186,9 +213,13 @@ and its payload suffix satisfies `mainValidMsg`. -/
     (msg : List Bool) : Bool :=
   decide (lenBits ≤ msg.length) && mainValidMsg (msg.drop lenBits)
 
-/-- Admissible challenge-pair predicate for length-hiding `INDCPAAD`: both messages have at least
-`lenBits` bits and their payload suffixes satisfy `mainValidPair`. Notably, their `lenBits`-bit
-length headers `m₀.take lenBits` and `m₁.take lenBits` need **not** be equal. -/
+/-- Admissible challenge-pair predicate for header-masked per-packet `INDCPAAD`: both messages have
+at least `lenBits` bits and their payload suffixes satisfy `mainValidPair`. Their `lenBits`-bit
+header prefixes `m₀.take lenBits` and `m₁.take lenBits` need not be equal; however, for any
+length-preserving `mainAEAD` where `mainValidPair` enforces equal payload lengths, this predicate
+collapses to equal-length messages (`lenBits ≤ m₀.length ∧ m₀.length = m₁.length`), so distinct
+headers are synthetic/unlinked to actual payload length rather than unequal-length hiding or stream
+boundary hiding. -/
 @[expose] def sshLHValidPair (lenBits : ℕ) (mainValidPair : List Bool → List Bool → Bool)
     (m₀ m₁ : List Bool) : Bool :=
   decide (lenBits ≤ m₀.length) && decide (lenBits ≤ m₁.length) &&
@@ -408,32 +439,21 @@ private theorem runWith_win_le_of_coupled_or_dead {Q S₁ S₂ α : Type} {spec 
     (prog : ProbOracleComp spec α) (s₁ : S₁) (s₂ : S₂) (hc : C s₁ s₂) :
     ((ProbOracleComp.runWith o₁ prog s₁).map fun x => win₁ x.1 x.2) true ≤
       ((ProbOracleComp.runWith o₂ prog s₂).map fun x => win₂ x.1 x.2) true := by
-  classical
-  have hzero (p : ProbOracleComp spec α) (s : S₁) (hd : dead s) :
-      ((ProbOracleComp.runWith o₁ p s).map fun x => win₁ x.1 x.2) true = 0 := by
-    have hp : (ProbOracleComp.runWith o₁ p s).map (fun x => win₁ x.1 x.2) = PMF.pure false :=
-      Probability.PMF.map_eq_pure_iff.mpr fun (a, t) hmem =>
-        hdead_win a t (ProbOracleComp.runWith_invariant o₁ dead hdead_step p s hd a t hmem)
-    simp [hp]
-  induction prog using ProbOracleComp.induction generalizing s₁ s₂ with
-  | pure a =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    by_cases hw : win₁ a s₁ = true
-    · rw [hw, hwin a s₁ s₂ hc hw]
-    · simp [Bool.eq_false_iff.mpr hw]
-  | sample_bind m next ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-    exact Probability.PMF.bind_apply_mono_on_support _ true fun i _ => ih i s₁ s₂ hc
-  | query_bind q next ih =>
-    by_cases hd : dead s₁
-    · rw [hzero _ s₁ hd]
-      exact bot_le
-    · rcases hstep q s₁ s₂ hd hc with ⟨a, s₁', hL, hd'⟩ | ⟨a, s₁', s₂', hL, hR, hc'⟩
-      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hL, PMF.pure_bind]
-        rw [hzero _ s₁' hd']
-        exact bot_le
-      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hL, hR, PMF.pure_bind]
-        exact ih a s₁' s₂' hc'
+  refine Game.PRHL.rhl_map_true_le
+    (Game.PRHL.rhl_runWith_until (fun s₁ s₂ => ¬ dead s₁ ∧ C s₁ s₂) (fun s₁ _ => dead s₁)
+      (fun q s₁ s₂ ⟨hd, hc⟩ => ?_)
+      (fun q s₁ _ hd z hz => hdead_step q s₁ hd z.1 z.2 hz)
+      (fun _ _ _ hd _ _ => hd) prog
+      ((em (dead s₁)).symm.imp (⟨·, hc⟩) id)) ?_
+  · rcases hstep q s₁ s₂ hd hc with ⟨a, s₁', hL, hd'⟩ | ⟨a, s₁', s₂', hL, hR, hc'⟩
+    · rw [hL]
+      exact Game.PRHL.rhl_prod fun _ h₁ _ _ =>
+        Or.inr ((PMF.mem_support_pure_iff _ _).mp h₁ ▸ hd')
+    · rw [hL, hR]
+      exact Game.PRHL.rhl_pure ((em (dead s₁')).symm.imp (fun hnd => ⟨rfl, hnd, hc'⟩) id)
+  · rintro ⟨a₁, t₁⟩ ⟨a₂, t₂⟩ (⟨rfl, _, hc'⟩ | hd) hw
+    · exact hwin a₁ t₁ t₂ hc' hw
+    · exact absurd ((hdead_win a₁ t₁ hd).symm.trans hw) Bool.false_ne_true
 
 private theorem lhEnc_reply_eq {lenBits : ℕ} {hdrPRF : List Bool → List Bool → List Bool}
     {mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -1065,8 +1085,8 @@ theorem sshLengthHiding_intCtxt {lenBits : ℕ → ℕ}
 
 /-! ### 4. Defensive counterexample: omitting `encLen` from AD breaks `CiphertextIntegrity` -/
 
-/-- Flawed dual-key length-hiding cipher that omits `encLen` from `mainAEAD`'s associated data:
-`mainAEAD` authenticates only `ad` and `payload`, leaving the encrypted length header `encLen`
+/-- Flawed dual-key header-masked cipher that omits `encLen` from `mainAEAD`'s associated data:
+`mainAEAD` authenticates only `ad` and `payload`, leaving the encrypted header `encLen`
 unauthenticated. -/
 @[expose] def sshUnauthLengthCipher (lenBits : ℕ) (hdrPRF : List Bool → List Bool → List Bool)
     (mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :

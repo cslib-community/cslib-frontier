@@ -23,11 +23,13 @@ over `MinimapBaseSubEnv` toward `#5349` ([LiLiangYuZhou2024, Section 3.4 and Lem
   `writeBitsAt_base_ft`), `scanCircle_at_round`, and disjoint-write preservation
   (`preserve_elem_of_disj`, `MinimapBaseSubEnv.preserve_scheme_of_disj`).
 * `MinimapInit.BaseSubtables.MatchRound`: single-round ball-matching step and loop
-  (`matchRoundStepProg`, `MatchRoundStepPre`, `matchRoundLoopProg`), uniform `Realizes .exact`
-  (`realizes_matchRoundLoop`), and `Memory.FramedTriple` (`matchRoundLoopProg_ft`).
+  (`matchRoundStepProg`, `MatchRoundStepPre`, `matchRoundLoopProg`), uniform
+  `RealizesBounded .exact` (`realizesBounded_matchRoundLoop`), and `Memory.FramedTriple`
+  (`matchRoundLoopProg_ft`).
 * `MinimapInit.BaseSubtables.CommitRound`: active-bitmask commit step and loop
-  (`commitRoundStepProg`, `CommitRoundStepPre`, `commitRoundLoopProg`), uniform `Realizes .exact`
-  (`realizes_commitRoundLoop`), and `Memory.FramedTriple` (`commitRoundLoopProg_ft`).
+  (`commitRoundStepProg`, `CommitRoundStepPre`, `commitRoundLoopProg`), uniform
+  `RealizesBounded .exact` (`realizesBounded_commitRoundLoop`), and `Memory.FramedTriple`
+  (`commitRoundLoopProg_ft`).
 
 The multi-round loop (`runRoundLoopProg`) and outer `subTab` initialization loop
 (`initBaseSubtablesGenProg`) are realized in `MinimapInit.BaseSubtablesBuild`.

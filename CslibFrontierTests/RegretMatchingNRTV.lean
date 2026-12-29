@@ -18,9 +18,12 @@ import Mathlib.Tactic.NormNum
 Non-vacuous checked witnesses for `CslibFrontier.MachineLearning.OnlineLearning.RegretMatching` and
 `CslibFrontier.GameTheory.Strategic.RegretMatching`:
 
-1. **Concrete orthant projection and regret-matching iterate (`Fin 3`)**:
+1. **Concrete orthant projection, expected vs. point-mass internal regret, and regret-matching
+   iterate**:
    - Verifies `metricProjection_nonposOrthant` on `![2, -3, 1]` (`= ![0, -3, 0]`, squared residual
-     norm `5`) and evaluates round `0` and round `1` of `regretMatchingProb` on `![1, 0, 1]`.
+     norm `5`), contrasts `pairInternalRegret` on `Fin 2` for a point-mass strategy versus the
+     uniform mixed strategy, and evaluates round `0` and round `1` of `regretMatchingProb` on
+     `![1, 0, 1]`.
 2. **Rock–Paper–Scissors (`rps`)**:
    - Deterministic 6-round non-tie cycle `rpsCycle` whose `empiricalDist` has **zero external
      regret** (`IsCoarseCorrelatedEquilibrium` holds), exact average pairwise internal regret
@@ -28,7 +31,8 @@ Non-vacuous checked witnesses for `CslibFrontier.MachineLearning.OnlineLearning.
      separating `0`-CCE from `0`-CE).
    - Anytime horizon-free convergence of `rps.extRegretMatchingDist` (`2 * √(3 / T)`-CCE) and
      `rps.intRegretMatchingDist` (`2 * √(2 / T)` pairwise `ε`-CE and `2 * √(6 / T)` swap `ε`-CE)
-     for every `T > 0`.
+     for every `T > 0`, contrasted with constant play `empiricalDist (fun _ _ => (0 : Fin 3)) 13`
+     failing the `2 * √(3 / 13)`-CCE bound.
 3. **Traffic-Light and Chicken (`traffic`, `chicken`, [HartMasColell2000] §2, p. 1129)**:
    - 2-round `trafficCycle` realizes `trafficLight` as `empiricalDist` with zero swap regret.
    - Aumann's `chicken` game (`(6,6)`, `(7,2)`, `(2,7)`, `(0,0)` in negated cost form): the 3-round
@@ -112,6 +116,21 @@ example :
   unfold regretMatchingStep
   rw [Fin.sum_univ_three]
   match a, ha with | 0, _ | 1, _ | 2, _ => norm_num
+
+-- Point-mass vs. uniform mixed strategy on `Fin 2`: `pairInternalRegret` recovers the indicator
+-- loss difference `ℓ 0 0 - ℓ 0 1 = 1` on a point mass (`![1, 0]`), and weights it by `p 0 j = 1/2`
+-- (conditional expectation, `1/2` and `-1/2`) on the uniform mix (`![1/2, 1/2]`).
+example :
+    let ℓ : ℕ → Fin 2 → ℝ := fun _ => ![1, 0]
+    let pPure : ℕ → Fin 2 → ℝ := fun _ => ![1, 0]
+    let pUnif : ℕ → Fin 2 → ℝ := fun _ => ![1 / 2, 1 / 2]
+    pairInternalRegret pPure ℓ 1 0 1 = 1 ∧
+      pairInternalRegret pPure ℓ 1 1 0 = 0 ∧
+      pairInternalRegret pUnif ℓ 1 0 1 = 1 / 2 ∧
+      pairInternalRegret pUnif ℓ 1 1 0 = -1 / 2 := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    simp only [pairInternalRegret, sum_range_one, Matrix.cons_val_zero, Matrix.cons_val_one] <;>
+    norm_num
 
 /-! ### 2. Rock–Paper–Scissors: deterministic empirical cycle and anytime regret-matching -/
 
@@ -203,6 +222,31 @@ example {T : ℕ} (hT : 0 < T) :
   · convert rps.intRegretMatching_isApproxCorrelatedEquilibrium zero_le_one hc hT using 1
     ext
     norm_num
+
+/-- Non-degeneracy witness for the `2 * √(3 / T)`-CCE bound on `rps`: constant Rock play over `13`
+rounds has average external regret `1 > 2 * √(3 / 13)`, so
+`empiricalDist (fun _ _ => (0 : Fin 3)) 13` fails the bound. -/
+example :
+    ¬ rps.IsApproxCoarseCorrelatedEquilibrium
+      (fun _ => 2 * √(3 / (13 : ℝ)))
+      (empiricalDist (fun _ _ => (0 : Fin 3)) 13 (by decide)) := by
+  rw [empiricalDist_isApproxCoarseCorrelatedEquilibrium_iff]
+  intro h
+  have h0 := h 0 1
+  have hreg :
+      (∑ _t ∈ range 13,
+        (rps.cost 0 (fun _ => (0 : Fin 3)) -
+          rps.cost 0 (update (fun _ => (0 : Fin 3)) 0 1))) / (13 : ℝ) = 1 := by
+    have hstep : rps.cost 0 (fun _ => (0 : Fin 3)) -
+        rps.cost 0 (update (fun _ => (0 : Fin 3)) 0 1) = 1 := by
+      have hc0 : rpsCostZ 0 (fun _ => (0 : Fin 3)) = 0 := by decide
+      have hc1 : rpsCostZ 0 (update (fun _ => (0 : Fin 3)) 0 1) = -1 := by decide
+      simp only [rps, hc0, hc1]
+      norm_num
+    simp only [hstep, sum_const, card_range, nsmul_eq_mul]
+    norm_num
+  have hsqrt : √(3 / (13 : ℝ)) < 1 / 2 := (Real.sqrt_lt' (by norm_num)).2 (by norm_num)
+  linarith only [h0, hreg, hsqrt]
 
 /-! ### 3. Traffic-Light and Chicken: empirical correlated equilibria outside the Nash hull -/
 

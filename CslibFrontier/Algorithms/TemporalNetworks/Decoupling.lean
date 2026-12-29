@@ -7,10 +7,13 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Foundations.Algebra.Order.WithTop
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.Abel
@@ -50,7 +53,7 @@ within the current distances: `pick i j` is the preferred value, moved into that
   integer decouplings. The characterization by distances needs a nontrivial group.
 * Theorems 10 and 11 compare the distance matrix of each agent's network with that of the whole
   network. Here the distances are those of the combined matrix `C`, and they are compared with the
-  entries of `D`. See `isDecoupling_iff_of_close_eq_inr` for how the two forms are related.
+  entries of `D`. `isDecoupling_iff_of_isShortestDistanceMatrix` has the source's form.
 * The source fixes `z` at time `0`. Here a schedule may put `z` at any time, and
   `isDecoupling_iff_merge` merges schedules that put it at `0`.
 * The source's Step 2 processes only tight edges, those equal to the current distance, and Lemma 14
@@ -61,19 +64,25 @@ within the current distances: `pick i j` is the preferred value, moved into that
   bounds follow from the others by the triangle inequality, so the program does not check them.
 * The program uses the greedy strategy of Theorem 21, which removes the whole shortfall of an edge
   at once. `LessGreedyDecoupling.lean` covers the less greedy strategy of Theorem 22. The source's
-  rules for choosing an edge and its measure of rigidity are not covered.
+  measure of rigidity and its rule for choosing an edge are in `Rigidity.lean`.
 * The program closes the whole matrix after each step. It takes one step for each pair in a list
   fixed in advance, so it stops. `LessGreedyDecoupling.lean` has the source's bounds on the number
   of iterations. There is no claim about running time.
 * That every decoupling lies within an output of the program is not in the source.
 
+`MinimalDecoupling.lean` loosens a decoupling until it cannot be loosened further.
+
 ## Main results
 
 * `Cslib.Algorithms.TemporalNetworks.IsDecoupling`: temporal decouplings.
 * `Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_merge`: independently chosen schedules merge.
+* `Cslib.Algorithms.TemporalNetworks.IsDecoupling.sub_le_of_owner_ne`: times chosen independently
+  by different owners obey the original bound after normalization at the reference time-point.
 * `Cslib.Algorithms.TemporalNetworks.exists_isDecoupling_iff`: when a decoupling exists.
 * `Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_of_close_eq_inr`: decouplings in terms of
   distances.
+* `Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_of_isShortestDistanceMatrix`: the same with
+  the distances of each agent's own network and those of `D`.
 * `Cslib.Algorithms.TemporalNetworks.decouple`: the greedy program.
 * `Cslib.Algorithms.TemporalNetworks.isDecoupling_of_decouple_eq_some`,
   `Cslib.Algorithms.TemporalNetworks.isSome_decouple_iff`: it is sound and complete.
@@ -91,7 +100,7 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks
 
-open Cslib.Algorithms.ShortestPaths
+open Cslib.Algorithms.ShortestPaths Cslib.ForMathlib.WithTop
 
 variable {V ι G : Type*}
 
@@ -136,14 +145,25 @@ theorem isDecoupling_close_iff [AddCommMonoid G] [LinearOrder G] [IsOrderedAddMo
 variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] {z : V} {owner : V → ι}
   {D C C' : V → V → WithTop G} {ks : List V}
 
-/-- Moving both times by `c` keeps an entry. -/
-private theorem coe_add_le_iff {a b c : G} {e : WithTop G} :
-    ((a + c : G) : WithTop G) ≤ (b + c : G) + e ↔ (a : WithTop G) ≤ b + e := by
-  cases e with
-  | top => simp
-  | coe e =>
-    norm_cast
-    rw [add_right_comm, add_le_add_iff_right]
+/-- A common shift preserves the entries on an agent's time-points and the reference. -/
+private theorem MeetsOwn.add_const {a : ι} {t : V → G} (ht : MeetsOwn z owner C a t) (c : G) :
+    MeetsOwn z owner C a (fun v => t v + c) := by
+  let p (e : {ij : V × V // C ij.1 ij.2 ≠ ⊤}) :=
+    (e.val.1 = z ∨ owner e.val.1 = a) ∧ (e.val.2 = z ∨ owner e.val.2 = a)
+  have h : (distanceGraph C).IsFeasiblePotential p t := by
+    intro e he
+    apply WithTop.coe_le_coe.mp
+    rw [WithTop.coe_add, coe_distanceGraph_weight]
+    exact ht e.val.1 e.val.2 he.1 he.2
+  have h' := (ArcGraph.isFeasiblePotential_add_const_iff c).mpr h
+  intro i j hi hj
+  by_cases hC : C i j = ⊤
+  · simp [hC]
+  · let e : {ij : V × V // C ij.1 ij.2 ≠ ⊤} := ⟨(i, j), hC⟩
+    have hw : ((distanceGraph C).weight e : WithTop G) = C i j :=
+      coe_distanceGraph_weight C e
+    rw [← hw, ← WithTop.coe_add]
+    exact WithTop.coe_le_coe.mpr (h' e ⟨hi, hj⟩)
 
 /-- Times that agree on `z` and meet each agent's own entries merge to a schedule of `C`. -/
 private theorem isFeasiblePotential_merge (hC : ∀ i j, C i j ≠ ⊤ → IsLocalPair z owner i j)
@@ -177,12 +197,35 @@ theorem isDecoupling_iff_merge (hC : ∀ i j, C i j ≠ ⊤ → IsLocalPair z ow
     refine ⟨hC, ?_, fun s hs => ?_⟩
     · choose t ht using hne
       exact ⟨_, isFeasiblePotential_merge hC (t := fun a v => t a v + -t a z)
-        fun a => ⟨add_neg_cancel _, fun i j hi hj => coe_add_le_iff.mpr (ht a i j hi hj)⟩⟩
-    · rw [isFeasiblePotential_distanceGraph_iff] at hs ⊢
-      intro i j
-      exact coe_add_le_iff.mp (isFeasiblePotential_distanceGraph_iff.mp
-        (hmerge (fun _ v => s v + -s z)
-          fun a => ⟨add_neg_cancel _, fun i j _ _ => coe_add_le_iff.mpr (hs i j)⟩) i j)
+        fun a => ⟨add_neg_cancel _, (ht a).add_const _⟩⟩
+    · have hs' := (ArcGraph.isFeasiblePotential_add_const_iff (-s z)).mpr hs
+      exact (ArcGraph.isFeasiblePotential_add_const_iff (-s z)).mp
+        (hmerge (fun _ v => s v + -s z) fun _ =>
+          ⟨add_neg_cancel _, fun i j _ _ => isFeasiblePotential_distanceGraph_iff.mp hs' i j⟩)
+
+/-- Across different owners, the gap between two independently chosen times, each measured from
+its own schedule's reference time, satisfies the original bound. Each schedule need only meet
+its owner's constraints. If `s` attains the lower endpoint at `i`, `t` attains the upper endpoint
+at `j`, and `D i j` is finite with value `w`, then `Uⱼ - Lᵢ ≤ w`. -/
+theorem IsDecoupling.sub_le_of_owner_ne (h : IsDecoupling z owner D C)
+    {i j : V} (hne : owner i ≠ owner j) {s t : V → G}
+    (hs : MeetsOwn z owner C (owner i) s) (ht : MeetsOwn z owner C (owner j) t) :
+    (((t j - t z) - (s i - s z) : G) : WithTop G) ≤ D i j := by
+  classical
+  obtain ⟨hex, hmerge⟩ := (isDecoupling_iff_merge h.isLocalPair).mp h
+  choose r hr using hex
+  let u : ι → V → G := fun a => if a = owner i then s else if a = owner j then t else r a
+  have hu : ∀ a, MeetsOwn z owner C a (u a) := by
+    intro a
+    by_cases hi : a = owner i
+    · simpa only [u, hi, ite_true] using hs
+    by_cases hj : a = owner j
+    · simpa only [u, hi, ite_false, hj, hne.symm, ite_true] using ht
+    simpa only [u, hi, hj, ite_false] using hr a
+  have hm := hmerge (fun a v => u a v + -u a z) fun a =>
+    ⟨add_neg_cancel _, (hu a).add_const _⟩
+  simpa only [u, ite_true, hne.symm, ite_false, sub_eq_add_neg] using
+    coe_le_coe_add_iff.mp (isFeasiblePotential_distanceGraph_iff.mp hm i j)
 
 /-- The new distance to the reference time-point: `x`, raised to `w - e₂` if it is below, and then
 lowered to `e₁` if it is above. When `w ≤ e₁ + e₂`, the result `a` has `a ≤ e₁` and `w - a ≤ e₂`. -/
@@ -227,8 +270,8 @@ each pair that belongs to one agent, and `C' i z + C' z j ≤ D i j` on each oth
 
 The source compares with the shortest distances of the network rather than its entries. That is this
 theorem for the closed matrix of `D`, which has the same decouplings (`isDecoupling_close_iff`). It
-also uses one distance matrix per agent. `C'` agrees with these on each agent's own pairs of
-distinct time-points, because the agents' parts of `C` meet only at `z`; that is not proved here.
+also uses one distance matrix per agent; `isDecoupling_iff_of_isShortestDistanceMatrix` has that
+form.
 The source assumes that `D` has a schedule; only its diagonal matters, since `C'` is not compared
 there. The pivots must include every time-point, and make `V` finite. In the trivial group an entry
 `⊤` allows no more than an entry `0`, so there the comparison can fail for a decoupling. -/
@@ -247,27 +290,12 @@ theorem isDecoupling_iff_of_close_eq_inr [Nontrivial G] (hD : ∀ i, 0 ≤ D i i
       simpa [IsLocalPair, not_or] using hij
     obtain ⟨s, hs, hsi⟩ := exists_isFeasiblePotential_add_le_of_close_eq_inr hks h hiz ha
     obtain ⟨t, ht, htj⟩ := exists_isFeasiblePotential_add_le_of_close_eq_inr hks h hjz.symm hb
-    classical
-    have hm := ((isDecoupling_iff_merge hC).mp hd).2
-      (fun c v => if c = owner i then s v + -s z else t v + -t z) fun c => by
-        rw [isFeasiblePotential_distanceGraph_iff] at hs ht
-        by_cases hc : c = owner i
-        · simp only [hc, ite_true]
-          exact ⟨add_neg_cancel _, fun i j _ _ => coe_add_le_iff.mpr (hs i j)⟩
-        · simp only [hc, ite_false]
-          exact ⟨add_neg_cancel _, fun i j _ _ => coe_add_le_iff.mpr (ht i j)⟩
-    have := isFeasiblePotential_distanceGraph_iff.mp hm i j
-    simp only [ite_true, hne.symm, ite_false] at this
-    cases hw : D i j with
-    | top => exact le_top
-    | coe w =>
-      rw [hw] at this
-      norm_cast at this ⊢
-      have h₁ : a ≤ s z - s i := le_sub_iff_add_le'.mpr hsi
-      have h₂ : b ≤ t j - t z := le_sub_iff_add_le'.mpr htj
-      calc a + b ≤ (s z - s i) + (t j - t z) := add_le_add h₁ h₂
-        _ = (t j + -t z) - (s i + -s z) := by abel
-        _ ≤ w := sub_le_iff_le_add'.mpr this
+    have h₁ : a ≤ s z - s i := le_sub_iff_add_le'.mpr hsi
+    have h₂ : b ≤ t j - t z := le_sub_iff_add_le'.mpr htj
+    refine le_trans ?_ (hd.sub_le_of_owner_ne (s := s) (t := t) hne
+      (fun x y _ _ => isFeasiblePotential_distanceGraph_iff.mp hs x y)
+      (fun x y _ _ => isFeasiblePotential_distanceGraph_iff.mp ht x y))
+    exact WithTop.coe_le_coe.mpr ((add_le_add h₁ h₂).trans_eq (by abel))
   · rintro ⟨h₁, h₂⟩
     refine ⟨hC, (exists_isFeasiblePotential_iff_close_eq_inr hks).mpr ⟨_, h⟩, fun s hs => ?_⟩
     rw [← isFeasiblePotential_iff_of_close_eq_inr h, isFeasiblePotential_distanceGraph_iff] at hs
@@ -280,6 +308,139 @@ theorem isDecoupling_iff_of_close_eq_inr [Nontrivial G] (hD : ∀ i, 0 ≤ D i i
     · refine (hs z j).trans ((add_le_add_left (hs i z) _).trans ?_)
       rw [add_assoc]
       exact add_le_add_right (h₂ i j hl) _
+
+/-- The shortest distances `c` of a decoupling are at most those of the network, `d`. For
+time-points of different agents this also holds for the distance through `z`. -/
+theorem dist_le_of_isDecoupling [Finite V] [Nontrivial G] {d c : V → V → WithTop G}
+    (hd : IsShortestDistanceMatrix D d) (hc : IsShortestDistanceMatrix C c)
+    (h : IsDecoupling z owner D C) :
+    (∀ i j, c i j ≤ d i j) ∧ ∀ i j, ¬ IsLocalPair z owner i j → c i z + c z j ≤ d i j := by
+  classical
+  have := Fintype.ofFinite V
+  have h' : IsDecoupling z owner d C :=
+    { h with isFeasiblePotential := fun s hs =>
+      hd.isFeasiblePotential_iff.mp (h.isFeasiblePotential s hs) }
+  refine ⟨hc.toIsDistanceMatrix.le_of_forall fun s hs =>
+    h'.isFeasiblePotential s (hc.isFeasiblePotential_iff.mpr hs), fun i j hij => ?_⟩
+  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
+  obtain ⟨C', hC'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp h.consistent
+  obtain ⟨-, h₂⟩ := (isDecoupling_iff_of_close_eq_inr (fun i => (hd.self i).ge) h.isLocalPair hks
+    hC').mp h'
+  have := h₂ i j hij
+  simp only [IsLocalPair, not_or] at hij
+  rwa [hc.unique (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hC'),
+    zeroDiag_of_ne _ hij.1, zeroDiag_of_ne _ (Ne.symm hij.2.1)]
+
+section OwnPart
+
+variable {V ι G : Type*} [AddCommMonoid G] [LinearOrder G]
+
+/-- The network of agent `a` in `C`: the entries among `z` and the time-points that `a` owns. -/
+@[expose] def ownPart (z : V) (owner : V → ι) [DecidableEq V] [DecidableEq ι] (a : ι)
+    (C : V → V → WithTop G) : V → V → WithTop G :=
+  fun i j => if (i = z ∨ owner i = a) ∧ (j = z ∨ owner j = a) then C i j else ⊤
+
+variable [IsOrderedAddMonoid G] {z : V} {owner : V → ι} [DecidableEq V] [DecidableEq ι]
+  {C d e : V → V → WithTop G} {a : ι}
+
+omit [AddCommMonoid G] [IsOrderedAddMonoid G] in
+private theorem le_ownPart (i j : V) : C i j ≤ ownPart z owner a C i j := by
+  unfold ownPart; split_ifs <;> simp
+
+/-- A walk of `C` to a time-point of `a` is no shorter than one that stays in the part of `a`. If it
+starts elsewhere, it enters that part at `z`. -/
+private theorem ownPart_le_walkWeight (hC : ∀ i j, C i j ≠ ⊤ → IsLocalPair z owner i j)
+    (hd : IsShortestDistanceMatrix C d) (he : IsShortestDistanceMatrix (ownPart z owner a C) e)
+    {y : V} (hy : y = z ∨ owner y = a) :
+    ∀ {x : V} {p}, (distanceGraph C).IsWalk (fun _ => True) x y p →
+      ((x = z ∨ owner x = a) → e x y ≤ ((distanceGraph C).walkWeight p : G)) ∧
+      (¬ (x = z ∨ owner x = a) → e z y ≤ d z x + ((distanceGraph C).walkWeight p : G))
+  | _, [], h => by
+    obtain rfl : _ = y := h
+    exact ⟨fun _ => by simp [he.self], fun h => absurd hy h⟩
+  | _, ⟨⟨x, u⟩, hxu⟩ :: p, ⟨rfl, _, hp⟩ => by
+    obtain ⟨h₁, h₂⟩ := ownPart_le_walkWeight hC hd he hy hp
+    have hl := hC x u hxu
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
+    change ((x = z ∨ owner x = a) → e x y ≤ _) ∧ (¬ (x = z ∨ owner x = a) → e z y ≤ d z x + _)
+    change (((u = z ∨ owner u = a)) → e u y ≤ _) at h₁
+    change (¬ (u = z ∨ owner u = a) → e z y ≤ d z u + _) at h₂
+    dsimp only
+    by_cases hu : u = z ∨ owner u = a
+    · refine ⟨fun hx => (he.tri x y u).trans (add_le_add ?_ (h₁ hu)), fun hx => ?_⟩
+      · simpa [ownPart, hx, hu] using he.le x u
+      · obtain rfl : u = z := by
+          simp only [IsLocalPair] at hl; grind
+        rw [← add_assoc]
+        refine (h₁ hu).trans (le_add_of_nonneg_left ?_)
+        exact (hd.self u).ge.trans ((hd.tri u u x).trans (add_le_add_right (hd.le x u) _))
+    · refine ⟨fun hx => ?_, fun hx => (h₂ hu).trans ?_⟩
+      · obtain rfl : x = z := by
+          simp only [IsLocalPair] at hl; grind
+        exact (h₂ hu).trans (add_le_add_left (hd.le x u) _)
+      · rw [← add_assoc]
+        exact add_le_add_left ((hd.tri z u x).trans (add_le_add_right (hd.le x u) _)) _
+
+/-- **An agent's part of `C` determines the distances on its own pairs**, because the agents' parts
+meet only at `z`. -/
+private theorem dist_eq_ownPart (hC : ∀ i j, C i j ≠ ⊤ → IsLocalPair z owner i j)
+    (hd : IsShortestDistanceMatrix C d) (he : IsShortestDistanceMatrix (ownPart z owner a C) e)
+    {i j : V} (hi : i = z ∨ owner i = a) (hj : j = z ∨ owner j = a) : d i j = e i j := by
+  refine le_antisymm (hd.toIsDistanceMatrix.le_of_isRealizedByWalks
+    (fun i j => (hd.le i j).trans (le_ownPart i j)) he.walk i j) ?_
+  cases h : d i j with
+  | top => exact le_top
+  | coe w =>
+    obtain ⟨p, hp, rfl⟩ := hd.walk i j w h
+    exact (ownPart_le_walkWeight hC hd he hj hp).1 hi
+
+end OwnPart
+
+/-- **Decouplings in terms of each agent's distances** ([Hunsberger2002], Theorems 10 and 11,
+p. 470): let `d` be the shortest distances of `D`, and `e a` those of the network of agent `a` in
+`C`. Then `C` is a decoupling of `D` exactly when `e a` is at most `d` on each agent's own
+time-points and `z`, and for `i` and `j` of different agents, the distance from `i` to `z` in the
+one network plus that from `z` to `j` in the other is at most `d i j`. That these distances exist
+says that `D` and each agent's network have schedules. -/
+theorem isDecoupling_iff_of_isShortestDistanceMatrix [Nontrivial G] [Finite V]
+    [DecidableEq V] [DecidableEq ι] (hC : ∀ i j, C i j ≠ ⊤ → IsLocalPair z owner i j)
+    {d : V → V → WithTop G} (hd : IsShortestDistanceMatrix D d) {e : ι → V → V → WithTop G}
+    (he : ∀ a, IsShortestDistanceMatrix (ownPart z owner a C) (e a)) :
+    IsDecoupling z owner D C ↔
+      (∀ a i j, (i = z ∨ owner i = a) → (j = z ∨ owner j = a) → e a i j ≤ d i j) ∧
+        ∀ i j, ¬ IsLocalPair z owner i j → e (owner i) i z + e (owner j) z j ≤ d i j := by
+  have := Fintype.ofFinite V
+  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
+  have hcons : ∃ s, (distanceGraph C).IsFeasiblePotential (fun _ => True) s := by
+    refine ((isDecoupling_iff_merge (D := fun _ _ => ⊤) hC).mpr ⟨fun a => ?_, fun t _ =>
+      isFeasiblePotential_distanceGraph_iff.mpr (by simp)⟩).consistent
+    obtain ⟨t, ht⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨_, he a⟩
+    refine ⟨t, fun i j hi hj => ?_⟩
+    simpa [ownPart, hi, hj] using isFeasiblePotential_distanceGraph_iff.mp ht i j
+  obtain ⟨C', h⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp hcons
+  have hc := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h
+  have key : ∀ a i j, (i = z ∨ owner i = a) → (j = z ∨ owner j = a) → i ≠ j → C' i j = e a i j :=
+    fun a i j hi hj hij => by
+      rw [← zeroDiag_of_ne C' hij, dist_eq_ownPart hC hc (he a) hi hj]
+  have hD : IsDecoupling z owner D C ↔ IsDecoupling z owner d C :=
+    ⟨fun ⟨h₁, h₂, h₃⟩ => ⟨h₁, h₂, fun s hs => hd.isFeasiblePotential_iff.mp (h₃ s hs)⟩,
+      fun ⟨h₁, h₂, h₃⟩ => ⟨h₁, h₂, fun s hs => hd.isFeasiblePotential_iff.mpr (h₃ s hs)⟩⟩
+  rw [hD, isDecoupling_iff_of_close_eq_inr (fun i => (hd.self i).ge) hC hks h]
+  refine and_congr ⟨fun H a i j hi hj => ?_, fun H i j hij hl => ?_⟩
+    (forall₂_congr fun i j => forall_congr' fun hij => ?_)
+  · by_cases hij : i = j
+    · subst hij; rw [(he a).self, hd.self]
+    · rw [← key a i j hi hj hij]
+      refine H i j hij ?_
+      simp only [IsLocalPair]; grind
+  · by_cases hi : i = z
+    · rw [key (owner j) i j (.inl hi) (.inr rfl) hij]
+      exact H _ _ _ (.inl hi) (.inr rfl)
+    · have hj : j = z ∨ owner j = owner i := (hl.resolve_left hi).imp_right Eq.symm
+      rw [key (owner i) i j (.inr rfl) hj hij]
+      exact H _ _ _ (.inr rfl) hj
+  · simp only [IsLocalPair, not_or] at hij
+    rw [key _ i z (.inr rfl) (.inl rfl) hij.1, key _ z j (.inl rfl) (.inr rfl) (Ne.symm hij.2.1)]
 
 /-- **A network has a decoupling exactly when it has a schedule** ([Hunsberger2002], Results 8 and
 9, p. 470). As in the source, the decoupling for a schedule fixes every time-point at its time in
@@ -300,7 +461,7 @@ theorem exists_isDecoupling_iff :
       · norm_cast
         rw [add_sub_cancel]
       · simp
-    · rw [isFeasiblePotential_distanceGraph_iff] at hs ht ⊢
+    · rw [isFeasiblePotential_distanceGraph_iff] at ht
       have key : ∀ v, t v = s v + (t z - s z) := fun v => by
         have h₁ := ht z v
         have h₂ := ht v z
@@ -308,9 +469,8 @@ theorem exists_isDecoupling_iff :
         norm_cast at h₁ h₂
         refine le_antisymm (h₁.trans_eq (by abel)) ?_
         exact (add_le_add_right h₂ (s v - s z)).trans_eq' (by abel) |>.trans_eq (by abel)
-      intro i j
-      rw [key i, key j]
-      exact coe_add_le_iff.mpr (hs i j)
+      rw [funext key]
+      exact (ArcGraph.isFeasiblePotential_add_const_iff (t z - s z)).mpr hs
 
 /-! ### The program -/
 
@@ -395,7 +555,7 @@ private theorem isFeasiblePotential_lowerRef_iff {E : V → V → WithTop G} {i 
   rw [lowerRef, isFeasiblePotential_tightenArc_iff, isFeasiblePotential_tightenArc_iff, and_assoc]
 
 omit [AddCommGroup G] [IsOrderedAddMonoid G] in
-/-- `lowerRef` lowers entries, and the two that it is about to `a` and `b` or less. -/
+/-- `lowerRef` lowers entries, sending `(i, z)` to at most `a` and `(z, j)` to at most `b`. -/
 theorem lowerRef_le (E : V → V → WithTop G) (i j : V) (a b : G) :
     (∀ x y, lowerRef z E i j a b x y ≤ E x y) ∧ lowerRef z E i j a b i z ≤ a ∧
       lowerRef z E i j a b z j ≤ b :=
@@ -416,45 +576,22 @@ theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D₀ E : V 
     (t := fun v => if v = z then 0 else if v = i then -a else m - a) (by
       have hzi : ((-a : G) : WithTop G) ≤ E z i := by
         have h := hb.trans (tri z j i)
-        rw [← hm] at h
-        cases he : E z i with
-        | top => exact le_top
-        | coe e =>
-          rw [he] at h
-          norm_cast at h ⊢
-          refine (sub_le_sub_right (sub_le_iff_le_add.mpr h) (w - m) |>.trans' ?_).trans
-            (sub_le_self e (sub_nonneg.mpr hmw))
-          exact le_of_eq (by abel)
-      have hjz : (a : WithTop G) ≤ m + E j z := hm ▸ ha.trans (tri i z j)
-      have hji : (0 : WithTop G) ≤ m + E j i := hm ▸ (zero_le_diag tri i).trans (tri i i j)
+        rw [← hm, add_comm, coe_le_coe_add_iff] at h
+        exact le_trans (by exact_mod_cast (by grind : -a ≤ w - a - m)) h
+      have hjz : ((a - m : G) : WithTop G) ≤ E j z :=
+        coe_le_coe_add_iff.mp (hm ▸ ha.trans (tri i z j))
+      have hji : ((0 - m : G) : WithTop G) ≤ E j i :=
+        coe_le_coe_add_iff.mp (hm ▸ (zero_le_diag tri i).trans (tri i i j))
       rintro x (rfl | rfl | rfl) y (rfl | rfl | rfl) hxy <;>
-        simp only [hi, hj, hij.symm, ite_true, ite_false, ne_eq, not_true_eq_false] at hxy ⊢
+        simp only [hi, hj, hij.symm, ite_true, ite_false, ne_eq, not_true_eq_false] at hxy ⊢ <;>
+        rw [coe_le_coe_add_iff]
       · simpa using hzi
-      · rw [WithTop.coe_zero, zero_add]
-        exact le_trans (by exact_mod_cast sub_le_sub_right hmw a) hb
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at ha
-          norm_cast at ha ⊢
-          simpa using ha
+      · exact le_trans (by exact_mod_cast (by grind : m - a - 0 ≤ w - a)) hb
+      · simpa using ha
       · rw [← hm]
-        norm_cast
-        exact le_of_eq (by abel)
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at hjz
-          norm_cast at hjz ⊢
-          rw [sub_add_eq_add_sub]
-          exact sub_nonneg.mpr hjz
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at hji
-          norm_cast at hji ⊢
-          rw [sub_add_eq_add_sub, ← zero_sub]
-          exact sub_le_sub_right hji a)
+        exact_mod_cast (by grind : m - a - -a ≤ m)
+      · rwa [show 0 - (m - a) = a - m by abel]
+      · rwa [show -a - (m - a) = 0 - m by abel])
   have hz : s z = 0 := by simpa using hst (by simp : z ∈ ({z, i, j} : Set V))
   have hsi : s i = -a := by simpa [hi] using hst (by simp : i ∈ ({z, i, j} : Set V))
   have hsj : s j = m - a := by
@@ -704,6 +841,32 @@ private theorem decouple_pair :
 
 private example : IsDecoupling 0 pairOwner pair pairDecoupled :=
   isDecoupling_of_decouple_eq_some decouple_pair
+
+/-- Each schedule violates the other owner's constraints. The raw gap is `6`, but the gap
+measured from the two reference times is bounded by `1`. -/
+private example :
+    let s : Fin 3 → ℤ := ![0, 2, 4]
+    let t : Fin 3 → ℤ := ![5, 5, 8]
+    (t 2 - t 0) - (s 1 - s 0) ≤ 1 := by
+  dsimp only
+  have h := (isDecoupling_of_decouple_eq_some decouple_pair).sub_le_of_owner_ne
+    (i := 1) (j := 2) (s := ![0, 2, 4]) (t := ![5, 5, 8]) (by decide)
+    (by unfold MeetsOwn; decide) (by unfold MeetsOwn; decide)
+  exact WithTop.coe_le_coe.mp h
+
+/-- With one owner, two schedules of `pair` can have a mixed gap of `4` across the bound `1`. -/
+private example :
+    let s : Fin 3 → ℤ := ![0, 0, 0]
+    let t : Fin 3 → ℤ := ![0, 4, 4]
+    IsDecoupling 0 (fun _ => false) pair pair ∧
+      (distanceGraph pair).IsFeasiblePotential (fun _ => True) s ∧
+      (distanceGraph pair).IsFeasiblePotential (fun _ => True) t ∧
+      pair 1 2 < (((t 2 - t 0) - (s 1 - s 0) : ℤ) : WithTop ℤ) := by
+  dsimp only
+  have hs : (distanceGraph pair).IsFeasiblePotential (fun _ => True) ![0, 0, 0] :=
+    isFeasiblePotential_distanceGraph_iff.mpr (by decide)
+  exact ⟨⟨fun _ _ _ => Or.inr (Or.inr rfl), ⟨_, hs⟩, fun _ h => h⟩, hs,
+    isFeasiblePotential_distanceGraph_iff.mpr (by decide), by decide⟩
 
 /-! Dropping the entries between the agents is not enough: `t 1 = 0` and `t 2 = 4` meet the rest. -/
 

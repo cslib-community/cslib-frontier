@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtra
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
@@ -22,6 +23,7 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -280,25 +282,30 @@ theorem succProbability_ipaTreeAcceptGame_le (setup : ℕ → PMF F.Desc) (k : �
       exact le_self_add
   · simp only [hL, ↓reduceIte, zero_le]
 
-/-- **Concrete finite-control multi-round soundness**: any `DiscreteLog` bound `ε_dl` within
-`WithinDiscreteLogControl` yields an explicit finite-control soundness bound on `ipaTreeSoundGame`
-with additive slack `1 / m n + 3 * (2 * 2 ^ k n + 1) / 2 ^ n`. -/
-theorem ipaTreeSound_succWithin_of_control (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
-    {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) :
+/-- **Concrete finite-control multi-round soundness**: there exist reduction overheads
+`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of `setup`, `ε_dl`,
+`hdl`, `m`, `n`, `B`, and `A`) such that any `DiscreteLog` bound `ε_dl` within
+`WithinDiscreteLogControl` yields a finite-control soundness bound on `ipaTreeSoundGame` with the
+explicit profile shape `ipaTreeToDLControlProfile` and additive slack
+`1 / m n + 3 * (2 * 2 ^ k n + 1) / 2 ^ n`. -/
+theorem ipaTreeSound_succWithin_of_control {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      Game.SuccWithin (F.ipaTreeSoundGame setup k) (WithinIPATreeControl F) fun n B =>
-        ε_dl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) +
-          1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ k n + 1 : ℝ≥0) / 2 ^ n := by
+      ∀ (setup : ℕ → PMF F.Desc) {ε_dl : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl →
+        ∀ {m : ℕ → ℕ}, (∀ n, 0 < m n) → (∀ n, ∀ desc ∈ (setup n).support, m n ≤ F.order desc) →
+        Game.SuccWithin (F.ipaTreeSoundGame setup k) (WithinIPATreeControl F) fun n B =>
+          ε_dl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) +
+            1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ k n + 1 : ℝ≥0) / 2 ^ n := by
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hvec⟩ := F.exists_withinControlProfile_ipaTreeToVectorRel hk
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hdlVec⟩ :=
-    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin setup
-      (computableInPolyTime_ipaTreeVecLen hk) hdl hm0 hm
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hA => ?_⟩
+    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin
+      (computableInPolyTime_ipaTreeVecLen hk)
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun setup ε_dl hdl m hm0 hm n B A hA => ?_⟩
   simpa [ipaTreeToDLControlProfile, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
-    (F.ipaTreeSoundGame_le_vectorRelationGame setup k A n).trans (hdlVec n _ _ (hvec n B A hA))
+    (F.ipaTreeSoundGame_le_vectorRelationGame setup k A n).trans
+      (hdlVec setup hdl hm0 hm n _ _ (hvec n B A hA))
 
 /-- **Asymptotic multi-round transcript-tree soundness under `DiscreteLog`**: when `n ↦ 2 ^ k n`
 is computable in unary polynomial time, every uniform strict-PPT `IPATreeAdversary` succeeds in
@@ -1195,25 +1202,14 @@ have order at most `7` (there are at most `(7 - 1) / 2 = 3 < 4` nonzero squares 
 theorem ipaKExtractSuccGame_eq_zero_of_order_le_seven (setup : ℕ → PMF F.Desc) {k₀ : ℕ}
     (hk₀ : 1 ≤ k₀) (P : F.IPAKProver) (n : ℕ) (hq : ∀ d ∈ (setup n).support, F.order d ≤ 7) :
     Game.succProbability (F.ipaKExtractSuccGame setup k₀ P n) = 0 := by
-  classical
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hk₀
-  rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_zero]
-  simp only [ipaKExtractSuccGame, ipaKTreeExtract, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
-  refine le_antisymm (Probability.PMF.bind_apply_le_on_support _ fun d hd =>
-    Probability.PMF.bind_apply_le_on_support _ fun _ _ =>
-      Probability.PMF.bind_apply_le_on_support _ fun _ _ => ?_) zero_le
-  dsimp only [ipaKForkSubtree]
-  simp only [ProbComp.eval_bind, PMF.bind_bind]
-  refine Probability.PMF.bind_apply_le_on_support _ fun _ _ =>
-    Probability.PMF.bind_apply_le_on_support _ fun xs _ => ?_
-  rw [allFourSquaresDistinct_false_of_le_seven (F.prime_order d) (hq d hd) xs]
-  simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_apply]
-  split_ifs with h
-  · rcases of_decide_eq_true h.symm with ⟨_, _, _, _, hnone, _⟩
-    simp only [Option.elim_none] at hnone
-    cases hnone
-  · exact le_rfl
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [ipaKExtractSuccGame, ipaKTreeExtract]
+    with ⟨d, hd, _, _, _, ⟨_, _, treeOpt, htree, rfl⟩, rfl⟩
+  simp only [ipaKForkSubtree, allFourSquaresDistinct_false_of_le_seven (F.prime_order d) (hq d hd),
+    Bool.false_eq_true, ↓reduceIte] at htree
+  supp_cases htree
+  simp
 
 end InteractiveKRoundProver
 

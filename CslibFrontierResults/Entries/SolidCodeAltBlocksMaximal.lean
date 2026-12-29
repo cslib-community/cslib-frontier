@@ -27,11 +27,15 @@ register_result "non-extendable-solid-codes-two-or-four-blocks" where
   corollaries := [
     Cslib.Language.solidityConditionAt_one_iff
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21379 at commit \
-    407de9ceb0 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
-    592–594 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7997463857; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-solid-classification-source-21379 at commit 61d3460f04 (printed pp. 516, 555 \
+    and 592–594), carried to the merged head 9c17359370 by the reviewed restack: \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7999015121 and \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#pullrequestreview-6488628910. (2) \
+    Same-fleet check by claude-source-21379 at commit 407de9ceb0 (printed pp. 592–594): \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7997463857. Agent \
     review, not human review."
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`) of an arbitrary alphabet and \
     `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` (`twoOrFourBlocks`): `C` is a solid code that is not a proper subset \
@@ -44,5 +48,6 @@ register_result "non-extendable-solid-codes-two-or-four-blocks" where
     types `FF`, `II`, `IF`, `FI`, because it is already part of `f`, `g` being as in Lemma \
     11.1. The chapter credits Theorem 11.8 to its reference [55] and gives no proof; the proof \
     here is original, and [55] was not consulted. The corollary (not stated in the source) \
-    rewrites `Sol` at `k = 1` as `y₂ < f(x) ∨ x₁ < g(y)` for all `x, y ∈ N₁`. Not formalized: \
-    Theorem 11.9 (maximal solid codes over `X`, pp. 593–594) and Theorem 11.10 (p. 594)."
+    rewrites `Sol` at `k = 1` as `y₂ < f(x) ∨ x₁ < g(y)` for all `x, y ∈ N₁`. Theorems 11.9, \
+    11.10(1)–(3) and 11.11 (pp. 593–595) are the entries maximal-solid-codes-two-or-four-blocks \
+    and maximal-solid-codes-two-or-four-blocks-classes."

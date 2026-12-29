@@ -8,15 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
-import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
-import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU
 import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
-import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
-import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
-import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
@@ -827,8 +821,8 @@ private theorem firstBitVerifier_qipUnitaryValue (x : List Bool) :
   have hacc (p : ℕ) (s : firstBitVerifier.Strategy x.length p) :
       firstBitVerifier.acceptProb x s = if x.headD false then 1 else 0 := by
     have hinter : firstBitVerifier.interaction x.length s = [] := rfl
-    unfold UniformInteractiveVerifier.acceptProb
-    rw [hinter, Circuit.run, Circuit.eval_nil]
+    rw [UniformInteractiveVerifier.acceptProb_eq_measureProb, hinter, Circuit.run,
+      Circuit.eval_nil]
     change measureProb (ket (inputState (x.length + 1 + 0 + p) x))
       (accepting (x.length + 1 + 0 + p)) = _
     rw [measureProb_ket]
@@ -883,14 +877,8 @@ def messageCopyVerifier : UniformInteractiveVerifier where
 
 private theorem messageCopyVerifier_step0 :
     (messageCopyVerifier.toQIPVerifier []).step ⟨0, by decide⟩ = 1 := by
-  rw [messageCopyVerifier.toQIPVerifier_step_lt [] ⟨0, by decide⟩ (by decide)]
-  apply Subtype.ext
-  ext a b
-  rw [reindexUnitary_coe]
-  change (1 : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ)
-      (Fin.appendEquiv 1 1 a) (Fin.appendEquiv 1 1 b) = if a = b then 1 else 0
-  simp only [Matrix.one_apply]
-  exact if_congr ((Fin.appendEquiv 1 1).apply_eq_iff_eq) rfl rfl
+  exact (messageCopyVerifier.toQIPVerifier_step_lt [] ⟨0, by decide⟩ (by decide)).trans
+    (turnUnitary_nil _ _)
 
 private theorem messageCopyVerifier_step1_ket (a b : Fin 1 → Bool) :
     unitaryEquiv ((messageCopyVerifier.toQIPVerifier []).step ⟨1, by decide⟩) (ket (a, b)) =
@@ -902,7 +890,7 @@ private theorem messageCopyVerifier_step1_ket (a b : Fin 1 → Bool) :
     exact lt_add_one _
   change unitaryEquiv ((messageCopyVerifier.toQIPVerifier []).step
     ⟨(messageCopyVerifier.exchangeTurns [].length).length, hlt⟩) (ket (a, b)) = _
-  rw [hstep, unitaryEquiv_reindexUnitary]
+  rw [hstep, turnUnitary, unitaryEquiv_reindexUnitary]
   have hre : (reindexVec (Fin.appendEquiv 1 1).symm).symm (ket (a, b)) = ket (Fin.append a b) :=
     (LinearIsometryEquiv.symm_apply_eq _).mpr ((reindexVec_ket _ _).trans
       (congrArg ket ((Fin.appendEquiv 1 1).symm_apply_apply (a, b)))).symm

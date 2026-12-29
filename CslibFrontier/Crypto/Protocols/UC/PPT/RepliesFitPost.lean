@@ -1,0 +1,329 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
+
+/-!
+# Reply Caps for Composed Callers
+
+`RepliesFitOn m iI iE b L oracle prog s₀ s` states that every reply of the machine `m` along the
+typed execution of `prog` fits in `L` bits. This module gives rules that prove such a bound for a
+composed caller one activation at a time. They apply when the caller has no request-cost bound of
+its own, for example because it forwards replies.
+
+All rules quantify over supported outcomes. They are statements about lengths and carry no
+polynomial-time or security claim.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.RepliesFitPost`: Hoare triple that combines `RepliesFitOn` for every
+  import oracle with a postcondition on supported outcomes.
+* `Cslib.Crypto.Protocols.UC.ActivationBounds`: reply-length and state-growth bounds for every
+  activation of a machine, relative to a state size measure.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.bind`: bind rule along the supported outcomes of
+  `Machine.runFrom`.
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_eval_run_eq`: transport `RepliesFitOn` between closed
+  machines (`OracleSpec.empty`) with identical output distributions on all `Bool`-valued programs.
+* `Cslib.Crypto.Protocols.UC.RepliesFitPost.pure`, `Cslib.Crypto.Protocols.UC.RepliesFitPost.query`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitPost.bind`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitPost.sample_bind`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitPost.mono`, `Cslib.Crypto.Protocols.UC.RepliesFitPost.map`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitPost.pi_const`:
+  rules for the Hoare triple.
+* `Cslib.Crypto.Protocols.UC.ActivationBounds.query_fits`: one call to a machine with
+  `ActivationBounds`.
+* `Cslib.Crypto.Protocols.UC.RepliesFitPost.runFrom_comp_of_inv`: both reply caps of a composition
+  `W.comp P` along a caller of bounded request cost, from an invariant that relates the remaining
+  cost to both machine states.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Probability
+
+/-- `RepliesFitOn` for `prog >>= k`: `prog` fits, and `k` fits from every machine and oracle state
+supported after running `prog`. -/
+theorem RepliesFitOn.bind {ιI ιE α β State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {prog : ProbOracleComp E α} {k : α → ProbOracleComp E β} {s₀ : m.State} {s : State}
+    (hprog : RepliesFitOn m iI iE b L oracle prog s₀ s)
+    (hk : ∀ a s₁ s', ((a, s₁), s') ∈ (ProbOracleComp.runWith oracle
+        (ProbOracleComp.lowerWith iI b (m.runFrom prog s₀)) s).support →
+      RepliesFitOn m iI iE b L oracle (k a) s₁ s') :
+    RepliesFitOn m iI iE b L oracle (prog >>= k) s₀ s := by
+  induction hprog with
+  | pure a s₀ s => exact hk a s₀ s (by simp)
+  | @coin j cont s₀ s next ih =>
+    refine .coin fun a => ih a fun c s₁ s' hy => hk c s₁ s' ?_
+    change ((c, s₁), s') ∈ (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith iI b
+      (m.runFrom (ProbOracleComp.sample (ProbComp.unifFin j) >>= cont) s₀)) s).support
+    rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
+      ProbOracleComp.lowerWith_bind, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff]
+    exact ⟨(a, s), by simp [ProbComp.eval_unifFin], hy⟩
+  | @query q cont s₀ s fits next ih =>
+    refine .query fits fun x hx => ih x hx fun c s₁ s' hy => hk c s₁ s' ?_
+    change ((c, s₁), s') ∈ (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith iI b
+      (m.runFrom (ProbOracleComp.query q >>= cont) s₀)) s).support
+    rw [Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.lowerWith_bind,
+      ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff]
+    exact ⟨x, hx, hy⟩
+
+private def checkFits {ιE : Type} {E : ιE → Type} (iE : WordInterface E) (L : ℕ) {α : Type} :
+    ProbOracleComp E α → ProbOracleComp E Bool
+  | .pure _ => pure true
+  | .liftBind (.inl k) cont =>
+    ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => checkFits iE L (cont a)
+  | .liftBind (.inr q) cont =>
+    ProbOracleComp.query q >>= fun r =>
+      if (iE.reply q r).length ≤ L then checkFits iE L (cont r) else pure false
+
+private theorem repliesFitOn_iff_checkFits {ιE α State : Type} {E : ιE → Type}
+    (M : Machine OracleSpec.empty E) (iE : WordInterface E) (b L : ℕ)
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    (prog : ProbOracleComp E α) (s₀ : M.State) (sO : State) :
+    RepliesFitOn M WordInterface.empty iE b L oracle prog s₀ sO ↔
+      ∀ sF, (false, sF) ∉ (Machine.closeEval (M.runFrom (checkFits iE L prog) s₀)).support := by
+  induction prog generalizing s₀ with
+  | pure a =>
+    simp only [checkFits, Machine.runFrom_pure, Machine.mem_support_closeEval_pure, Prod.mk.injEq,
+      Bool.false_eq_true, false_and, not_false_eq_true, implies_true, iff_true]
+    exact .pure a s₀ sO
+  | liftBind op cont ih =>
+    cases op with
+    | inl k =>
+      simp only [checkFits, Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
+        Machine.mem_support_closeEval_bind, Machine.closeEval_sample, not_exists, not_and]
+      refine ⟨fun h sF a _ => ?_, fun h => .coin fun a => (ih a s₀).mpr fun sF =>
+        h sF a (by simp [ProbComp.eval_unifFin])⟩
+      cases h with
+      | coin next => exact (ih a s₀).mp (next a) sF
+    | inr q =>
+      simp only [checkFits, Machine.runFrom_bind, Machine.runFrom_query,
+        Machine.mem_support_closeEval_bind, not_exists, not_and, Prod.forall]
+      constructor
+      · intro h sF r s₁ hr
+        cases h with
+        | query hfit hnext =>
+          have hx : ((r, s₁), sO) ∈ (ProbOracleComp.runWith oracle
+              (ProbOracleComp.lowerWith WordInterface.empty b ((M.handle q).run s₀)) sO).support :=
+            runWith_lowerWith_empty _ _ _ _ ▸
+              (PMF.mem_support_map_iff _ _ _).mpr ⟨(r, s₁), hr, rfl⟩
+          simpa only [hfit _ hx, ↓reduceIte] using (ih r s₁).mp (hnext _ hx) sF
+      · intro h
+        have hfit : ∀ {r s₁}, (r, s₁) ∈ (Machine.closeEval ((M.handle q).run s₀)).support →
+            (iE.reply q r).length ≤ L := fun {r s₁} hr => by
+          by_contra hgt
+          exact h s₁ r s₁ hr (by
+            simp only [hgt, ↓reduceIte, Machine.runFrom_pure, Machine.mem_support_closeEval_pure])
+        refine .query (fun x hx => ?_) (fun x hx => ?_) <;>
+          rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hx <;>
+          rcases hx with ⟨⟨r, s₁⟩, hr, rfl⟩
+        · exact hfit hr
+        · exact (ih r s₁).mpr fun sF => by simpa only [hfit hr, ↓reduceIte] using h sF r s₁ hr
+
+/-- Transport `RepliesFitOn` between two closed machines (`OracleSpec.empty`) that induce the same
+output distribution on every `Bool`-valued caller program. -/
+theorem RepliesFitOn.of_eval_run_eq {ιE α State : Type} {E : ιE → Type}
+    {M₁ M₂ : Machine OracleSpec.empty E} {iE : WordInterface E} {b L : ℕ}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {prog : ProbOracleComp E α} {s₁ : M₁.State} {sO : State}
+    (heq : ∀ p : ProbOracleComp E Bool, (M₁.run p).eval = (M₂.run p).eval)
+    (hs₁ : s₁ ∈ M₁.init.eval.support)
+    (h₂ : ∀ s₂ ∈ M₂.init.eval.support,
+      RepliesFitOn M₂ WordInterface.empty iE b L oracle prog s₂ sO) :
+    RepliesFitOn M₁ WordInterface.empty iE b L oracle prog s₁ sO := by
+  refine (repliesFitOn_iff_checkFits M₁ iE b L oracle prog s₁ sO).mpr fun sF hF => ?_
+  have hf : false ∈ (M₁.run (checkFits iE L prog)).eval.support := by
+    rw [Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff]
+    exact ⟨s₁, hs₁, (PMF.mem_support_map_iff _ _ _).mpr ⟨(false, sF), hF, rfl⟩⟩
+  rw [heq, Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff] at hf
+  obtain ⟨s₂, hs₂, hmap⟩ := hf
+  rw [PMF.mem_support_map_iff] at hmap
+  obtain ⟨⟨_, sF'⟩, hF', hfst⟩ := hmap
+  cases hfst
+  exact (repliesFitOn_iff_checkFits M₂ iE b L oracle prog s₂ sO).mp (h₂ s₂ hs₂) sF' hF'
+
+/-- A Hoare triple for a caller program `prog` run against the machine `m` from state `s₀` under
+the import prefix `b`: every reply of `m` fits in `L` bits, for every import oracle, and every
+supported result and final state satisfy `post`. -/
+@[expose] def RepliesFitPost {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
+    (m : Machine I E) (iI : WordInterface I) (iE : WordInterface E) (b L : ℕ)
+    (prog : ProbOracleComp E α) (s₀ : m.State) (post : α → m.State → Prop) : Prop :=
+  (∀ (State : Type) (oracle : iI.Channel × List Bool → StateT State PMF (List Bool)) (s : State),
+      RepliesFitOn m iI iE b L oracle prog s₀ s) ∧
+    ∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s₀)), post y.1 y.2
+
+namespace RepliesFitPost
+
+variable {ιI ιE α β : Type} {I : ιI → Type} {E : ιE → Type} {m : Machine I E}
+  {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+
+/-- Returning a value makes no calls and keeps the state. -/
+theorem pure {a : α} {s₀ : m.State} {post : α → m.State → Prop} (h : post a s₀) :
+    RepliesFitPost m iI iE b L (Pure.pure a) s₀ post :=
+  ⟨fun _ _ s => .pure a s₀ s, fun y hy => by
+    rw [Machine.runFrom_pure] at hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+    exact h⟩
+
+/-- One call: its reply fits, and the reply and next state satisfy the postcondition. -/
+theorem query {q : ιE} {s₀ : m.State} {post : E q → m.State → Prop}
+    (h : ∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s₀)),
+      (iE.reply q y.1).length ≤ L ∧ post y.1 y.2) :
+    RepliesFitPost m iI iE b L (ProbOracleComp.query q) s₀ post :=
+  ⟨fun _ oracle _ => .query (fun x hx => (h x.1 (ProbOracleComp.mem_support_of_mem oracle hx)).1)
+    fun x _ => .pure x.1.1 x.1.2 x.2, fun y hy => (h y (by rwa [Machine.runFrom_query] at hy)).2⟩
+
+/-- Sequencing: the continuation is checked from every outcome allowed by the first program. -/
+theorem bind {prog : ProbOracleComp E α} {k : α → ProbOracleComp E β} {s₀ : m.State}
+    {mid : α → m.State → Prop} {post : β → m.State → Prop}
+    (hprog : RepliesFitPost m iI iE b L prog s₀ mid)
+    (hk : ∀ a s, mid a s → RepliesFitPost m iI iE b L (k a) s post) :
+    RepliesFitPost m iI iE b L (prog >>= k) s₀ post := by
+  refine ⟨fun State oracle s => (hprog.1 State oracle s).bind fun a s₁ s' hy =>
+    (hk _ _ (hprog.2 (a, s₁) (ProbOracleComp.mem_support_of_mem oracle hy))).1 State oracle s',
+    fun y hy => ?_⟩
+  rw [Machine.runFrom_bind] at hy
+  obtain ⟨x, hx, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+  exact (hk _ _ (hprog.2 x hx)).2 y hy
+
+/-- Sampling: the continuation is checked from every value in the support of `p`. -/
+theorem sample_bind {p : ProbComp α} {k : α → ProbOracleComp E β} {s₀ : m.State}
+    {post : β → m.State → Prop}
+    (h : ∀ a ∈ p.eval.support, RepliesFitPost m iI iE b L (k a) s₀ post) :
+    RepliesFitPost m iI iE b L (ProbOracleComp.sample p >>= k) s₀ post := by
+  refine ⟨fun State oracle s => RepliesFitOn.bind_sample_iff.mpr fun a ha =>
+    (h a ha).1 State oracle s, fun y hy => ?_⟩
+  rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hy
+  obtain ⟨a, ha, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+  rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at ha
+  exact (h a ha).2 y hy
+
+/-- Weakening the postcondition. -/
+theorem mono {prog : ProbOracleComp E α} {s₀ : m.State} {post post' : α → m.State → Prop}
+    (h : RepliesFitPost m iI iE b L prog s₀ post) (hpost : ∀ a s, post a s → post' a s) :
+    RepliesFitPost m iI iE b L prog s₀ post' :=
+  ⟨h.1, fun y hy => hpost _ _ (h.2 y hy)⟩
+
+/-- Postprocessing the result of a program. -/
+theorem map {prog : ProbOracleComp E α} {f : α → β} {s₀ : m.State}
+    {post : β → m.State → Prop}
+    (h : RepliesFitPost m iI iE b L prog s₀ fun a s => post (f a) s) :
+    RepliesFitPost m iI iE b L (f <$> prog) s₀ post := by
+  rw [← bind_pure_comp]
+  exact h.bind fun _ _ => .pure
+
+/-- Running a finite family of state-preserving programs with `OracleComp.pi` fits and preserves
+the state whenever each component does. -/
+theorem pi_const {s₀ : m.State} :
+    ∀ {k : ℕ} {α : Fin k → Type} {progs : ∀ i, ProbOracleComp E (α i)} {val : ∀ i, α i},
+      (∀ i, RepliesFitPost m iI iE b L (progs i) s₀ fun a s => a = val i ∧ s = s₀) →
+      RepliesFitPost m iI iE b L (OracleComp.pi progs) s₀ fun f s => f = val ∧ s = s₀
+  | 0, _, _, _, _ => .pure ⟨funext fun i => i.elim0, rfl⟩
+  | _ + 1, _, _, _, h =>
+    (h 0).bind fun _ s₁ ⟨ha, hs⟩ => by
+      subst hs
+      exact RepliesFitPost.map <|
+        (pi_const fun i => h i.succ).mono fun _ _ ⟨hf, hs'⟩ =>
+          ⟨funext fun i => Fin.cases ha (fun j => congrFun hf j) i, hs'⟩
+
+end RepliesFitPost
+
+/-- Length bounds for every activation of the machine `m` under the import prefix `b`, given by a
+state size measure `size` and one monotone function `rep`. A reply is bounded in terms of the
+request length plus the current state size. The state grows by a function of the request length
+alone. -/
+structure ActivationBounds {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type} (m : Machine I E)
+    (iI : WordInterface I) (iE : WordInterface E) (b : ℕ) (size : m.State → ℕ) (rep : ℕ → ℕ) :
+    Prop where
+  /-- The bound function is monotone. -/
+  mono : Monotone rep
+  /-- Reply and state-growth bounds of one activation. -/
+  step : ∀ q s, ∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)),
+    (iE.reply q y.1).length ≤ rep ((iE.request q).length + size s) ∧
+      size y.2 ≤ size s + rep (iE.request q).length
+
+/-- One call to a machine with `ActivationBounds`, for a request of length at most `z` and a state
+of size at most `w`. -/
+theorem ActivationBounds.query_fits {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L z w : ℕ}
+    {size : m.State → ℕ} {rep : ℕ → ℕ} (h : ActivationBounds m iI iE b size rep) {q : ιE}
+    {s₀ : m.State} (hz : (iE.request q).length ≤ z) (hw : size s₀ ≤ w) (hL : rep (z + w) ≤ L) :
+    RepliesFitPost m iI iE b L (ProbOracleComp.query q) s₀ fun r s =>
+      (iE.reply q r).length ≤ rep (z + w) ∧ size s ≤ w + rep z :=
+  .query fun y hy =>
+    have hy := h.step q s₀ y hy
+    have hr := hy.1.trans (h.mono (Nat.add_le_add hz hw))
+    ⟨hr.trans hL, hr, hy.2.trans (Nat.add_le_add hw (h.mono hz))⟩
+
+/-- Reply caps for a composition `W.comp P` along a caller program of bounded request cost. The
+invariant `inv k sW sP` relates the remaining cost `k` to both machine states. If every activation
+of `W` keeps `inv` while the replies of `P` to `W` and of `W` to the caller fit in `L` bits, then
+all replies of both kinds fit along the whole program. No request-cost bound for `W` itself is
+needed. -/
+theorem RepliesFitPost.runFrom_comp_of_inv {ιI ιJ ιE α : Type} {I : ιI → Type} {J : ιJ → Type}
+    {E : ιE → Type} {W : Machine J E} {P : Machine I J} {iI : WordInterface I}
+    {iJ : WordInterface J} {iE : WordInterface E} {b L : ℕ}
+    (inv : ℕ → W.State → P.State → Prop)
+    (step : ∀ k q sW sP, inv (k + iE.requestCost (.inr q)) sW sP →
+      RepliesFitPost P iI iJ b L ((W.handle q).run sW) sP fun y s =>
+        (iE.reply q y.1).length ≤ L ∧ inv k y.2 s)
+    {prog : ProbOracleComp E α} {k : ℕ} (hk : OracleComp.IsCostBounded iE.requestCost prog k) :
+    ∀ sW sP, inv k sW sP →
+      RepliesFitPost P iI iJ b L (W.runFrom prog sW) sP (fun _ _ => True) ∧
+        ∀ (State : Type) (oracle : iI.Channel × List Bool → StateT State PMF (List Bool))
+          (s : State), RepliesFitOn (W.comp P) iI iE b L oracle prog (sW, sP) s := by
+  induction hk with
+  | pure a _ => exact fun sW sP _ => ⟨.pure trivial, fun _ _ s =>
+    RepliesFitOn.pure (m := W.comp P) a (sW, sP) s⟩
+  | liftBind op cont k _ ih =>
+    intro sW sP hinv
+    cases op with
+    | inl j =>
+      have hrun : W.runFrom (PFunctor.FreeM.liftBind (Sum.inl j) cont) sW =
+          ProbOracleComp.sample (ProbComp.unifFin j) >>= fun a => W.runFrom (cont a) sW :=
+        (Machine.runFrom_bind W (ProbOracleComp.sample (ProbComp.unifFin j)) cont sW).trans
+          ((congrArg (· >>= _) (Machine.runFrom_sample W _ sW)).trans (bind_map_left _ _ _))
+      exact ⟨(congrArg (fun p => RepliesFitPost P _ _ b L p sP _) hrun).mpr
+        (.sample_bind fun a _ => (ih a sW sP hinv).1),
+        fun State oracle s => .coin fun a => (ih a sW sP hinv).2 State oracle s⟩
+    | inr q =>
+      have hstep := step k q sW sP hinv
+      have hrun : W.runFrom (PFunctor.FreeM.liftBind (Sum.inr q) cont) sW =
+          (W.handle q).run sW >>= fun y => W.runFrom (cont y.1) y.2 :=
+        (Machine.runFrom_bind W (ProbOracleComp.query q) cont sW).trans
+          (congrArg (· >>= _) (Machine.runFrom_query W q sW))
+      refine ⟨(congrArg (fun p => RepliesFitPost P _ _ b L p sP _) hrun).mpr
+        (hstep.bind fun y s hy => (ih y.1 y.2 s hy.2).1), fun State oracle s => ?_⟩
+      have hout : ∀ z ∈ (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith iI b
+          (((W.comp P).handle q).run (sW, sP))) s).support,
+          ∃ y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
+            (P.runFrom ((W.handle q).run sW) sP)), z.1 = (y.1.1, (y.1.2, y.2)) := fun z hz => by
+        have hm := ProbOracleComp.mem_support_of_mem oracle hz
+        change z.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iI b
+          (Equiv.prodAssoc _ _ _ <$> P.runFrom ((W.handle q).run sW) sP)) at hm
+        rw [ProbOracleComp.lowerWith_map] at hm
+        obtain ⟨y, hy, he⟩ := OracleComp.mem_supportWith_map_iff.mp hm
+        exact ⟨y, hy, he.symm⟩
+      refine .query (fun ⟨z, _⟩ hz => ?_) fun ⟨z, s'⟩ hz => ?_ <;>
+        obtain ⟨y, hy, he⟩ := hout _ hz <;> cases he
+      · exact (hstep.2 y hy).1
+      · exact (ih y.1.1 y.1.2 y.2 (hstep.2 y hy).2).2 State oracle s'
+
+end Cslib.Crypto.Protocols.UC
+
+end

@@ -503,6 +503,27 @@ open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Text
 #guard (parseOPB "min: +1 x1 ;\nmin: +1 x1 ;\n").isNone
 -- A constraint needs a relation.
 #guard (parseOPB "+1 x1 1 ;\n").isNone
+-- Every literal needs an explicit integer coefficient; bare literals and non-linear product terms
+-- `a l1 l2` are rejected in both constraints and objectives.
+#guard (parseOPB "+1 x1 +1 x2 >= 1;\n").isSome
+#guard (parseOPB "-1 x1 +1 x2 >= 0 ;\n").isSome
+#guard parseOPB "+1 x1 x2 >= 1;\n" == none
+#guard parseOPB "-1 x1 x2 >= 0 ;\n" == none
+#guard parseOPB "x1 >= 1 ;\n" == none
+#guard parseOPB "~x1 >= 1;\n" == none
+#guard parseOPB "min: 1 x1 x2 ;\n" == none
+#guard parseOPB "min: +2 x1 x2;\n" == none
+#guard parseOPBWith (opbNames "+1 x1 +1 x2 >= 1;\n") "+1 x1 x2 >= 1;\n" == none
+-- `%` is rejected in OPB and inline DIMACS lines (only `*` / `c` start comments, and SATLIB `%`
+-- marks end-of-formula on its own line in DIMACS), while `%` comments remain valid in `.pbp`
+-- proofs.
+#guard parseOPB "+1 x1 >= 1;\n% +1 ~x1 >= 1;\n" == none
+#guard parseOPB "+1 x1 >= 1; % comment\n" == none
+#guard (parseOPB "* % comment\n+1 x1 >= 1;\n").isSome
+#guard parseDIMACS "p cnf 1 1\n1 % -1\n0\n" == none
+#guard parseDIMACS "p cnf 1 1\n1 0 % comment\n" == none
+#guard parseDIMACS "c % comment\np cnf 1 2\n1 0\n-1 0\n%\n0\n" ==
+  some [[(0, true)], [(0, false)]]
 
 -- DIMACS clauses may span lines; the variable `v + 1` is `v`.
 #guard parseDIMACS "c comment\np cnf 2 2\n1 -2 0\n2\n0\n" ==
@@ -523,6 +544,7 @@ end pseudo-Boolean proof;
 "
 
 #guard checkOPB php32 php32Proof == some (.unsat 12)
+#guard checkOPB php32 (php32Proof.replace "f 9;" "f 9; % inline proof comment") == some (.unsat 12)
 
 -- The conclusion must name the contradiction.
 #guard (checkOPB php32 (php32Proof.replace "UNSAT : 12" "UNSAT : 11")).isNone
@@ -1963,6 +1985,139 @@ private example :
     parseScope ["scope", "leq", "end", "scope", "geq", ";", "qed", ";"] = none ∧
     parseScope ["scope", "geq", "end", "scope", "bogus", ";", "qed", ";"] = none := by
   decide
+
+-- Subproof `qed` closer-label validation across `red`, `dom`, `delc`, `pbc`, `proof`, and
+-- `proofgoal` (unnamed and matching closers accepted; mismatched rule/goal closers, undefined
+-- `@label`s, rebound `@label`s, and double punctuation `:` / `;` rejected).
+section QedCloserValidation
+
+/-- Labelled unsatisfiable 2-clause OPB fixture for `qed` closer-label tests. -/
+def qedOpb : String := "@c1 +1 x1 >= 1;\n@c2 +1 ~x1 >= 1;\n"
+
+/-- DIMACS 2-clause fixture for `qed` closer-label tests. -/
+def qedCnf : String := "p cnf 1 2\n1 0\n-1 0\n"
+
+/-- Valid proof with explicit matching `qed 2`, `qed red`, and `qed pbc` closers. -/
+def qedValidNamed : String :=
+  "pseudo-Boolean proof version 3.0\n" ++
+  "red +1 x1 >= 1 : x1 -> 1 : subproof\n" ++
+  "proofgoal 2\nrup >= 1 : 1 2;\nqed 2 : 5;\n" ++
+  "qed red;\n" ++
+  "pbc >= 1 : subproof\nrup >= 1 : 1 2;\nqed pbc : 8;\n" ++
+  "output NONE;\nconclusion UNSAT : 9;\nend pseudo-Boolean proof;\n"
+
+/-- Valid proof closing `proofgoal 2` with its matching constraint label `@c2`. -/
+def qedValidLabelGoal : String :=
+  "pseudo-Boolean proof version 3.0\n" ++
+  "red +1 x1 >= 1 : x1 -> 1 : subproof\n" ++
+  "proofgoal 2\nrup >= 1 : 1 2;\nqed @c2 : 5;\n" ++
+  "qed;\n" ++
+  "pbc >= 1 : subproof\nrup >= 1 : 1 2;\nqed : 8;\n" ++
+  "output NONE;\nconclusion UNSAT : 9;\nend pseudo-Boolean proof;\n"
+
+/-- Malformed proof combining mismatched `qed #9`, undefined `qed @u`, and `qed : : 8`. -/
+def qedMalformedCombined : String :=
+  "pseudo-Boolean proof version 3.0\n" ++
+  "red +1 x1 >= 1 : x1 -> 1 : subproof\n" ++
+  "proofgoal 2\nrup >= 1 : 1 2;\nqed #9 : 5;\n" ++
+  "qed @u;\n" ++
+  "pbc >= 1 : subproof\nrup >= 1 : 1 2;\nqed : : 8;\n" ++
+  "output NONE;\nconclusion UNSAT : 9;\nend pseudo-Boolean proof;\n"
+
+-- Positive named and unnamed `qed` closers.
+#guard (parseProof 2 1 qedValidNamed).isSome
+#guard checkOPB qedOpb qedValidNamed == some (.unsat 9)
+#guard checkDIMACS qedCnf qedValidNamed == some (.unsat 9)
+#guard checkOPB qedOpb qedValidLabelGoal == some (.unsat 9)
+#guard checkOPB qedOpb (qedValidLabelGoal.replace "proofgoal 2" "proofgoal @c2") == some (.unsat 9)
+#guard checkOPB qedOpb
+  ((qedValidLabelGoal.replace "proofgoal 2" "proofgoal @c2").replace "qed @c2 : 5;" "qed 2 : 5;") ==
+  some (.unsat 9)
+#guard checkOPB emptyOpb ((domSwap "scope geq\nproofgoal #2\npol 4 3 + 1 +;\nqed #2 : 5;\nend;\n")
+  |>.replace "qed;\noutput" "qed dom;\noutput") == some .noClaim
+#guard checkOPB emptyOpb ((withNotAux 0 "").replace "qed : 10;\nqed;" "qed #1 : 10;\nqed proof;"
+  |>.replace "spec\nred 1 $a1 1 u1 >= 1 : $a1 -> 1 : subproof\nqed;"
+    "spec\nred 1 $a1 1 u1 >= 1 : $a1 -> 1 : subproof\nqed red;") == some .noClaim
+
+-- Combined malformed witness and individual mismatched/undefined/punctuation closers are rejected.
+#guard (parseProof 2 1 qedMalformedCombined).isNone
+#guard checkOPB qedOpb qedMalformedCombined == none
+#guard checkDIMACS qedCnf qedMalformedCombined == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed 2 : 5;" "qed #9 : 5;") == none
+#guard checkDIMACS qedCnf (qedValidNamed.replace "qed 2 : 5;" "qed #9 : 5;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed 2 : 5;" "qed 1 : 5;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed 2 : 5;" "qed @c1 : 5;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed 2 : 5;" "qed @u : 5;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed 2 : 5;" "qed : : 5;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed 2 : 5;" "qed ; : 5;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed red;" "qed dom;") == none
+#guard checkDIMACS qedCnf (qedValidNamed.replace "qed red;" "qed dom;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed red;" "qed @u;") == none
+#guard checkDIMACS qedCnf (qedValidNamed.replace "qed red;" "qed @u;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed red;" "qed : ;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed pbc : 8;" "qed red : 8;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed pbc : 8;" "qed @u : 8;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed pbc : 8;" "qed : : 8;") == none
+#guard checkDIMACS qedCnf (qedValidNamed.replace "qed pbc : 8;" "qed : : 8;") == none
+#guard checkOPB qedOpb (qedValidNamed.replace "qed pbc : 8;" "qed ; : 8;") == none
+#guard checkOPB ck (ckProof.replace "qed delc;" "qed red;") == none
+#guard checkOPB one (coreProof.replace "qed delc : 4;" "qed dom : 4;") == none
+#guard checkOPB emptyOpb ((domSwap "scope geq\nproofgoal #2\npol 4 3 + 1 +;\nqed : 5;\nend;\n")
+  |>.replace "qed;\noutput" "qed red;\noutput") == none
+#guard checkOPB emptyOpb ((withNotAux 0 "").replace "qed : 10;\nqed;" "qed : 10;\nqed red;") == none
+#guard checkOPB emptyOpb ((withNotAux 0 "").replace
+  "spec\nred 1 $a1 1 u1 >= 1 : $a1 -> 1 : subproof\nqed;"
+  "spec\nred 1 $a1 1 u1 >= 1 : $a1 -> 1 : subproof\nqed proof;") == none
+
+-- Rebinding `@c2` inside `proofgoal @c2` invalidates `qed @c2 : @c2;` while `qed 2 : @c2;` holds.
+#guard checkOPB qedOpb
+  ((qedValidLabelGoal.replace "proofgoal 2" "proofgoal @c2").replace
+    "rup >= 1 : 1 2;\nqed @c2 : 5;" "@c2 rup >= 1 : 1 2;\nqed @c2 : @c2;") == none
+#guard checkOPB qedOpb
+  ((qedValidLabelGoal.replace "proofgoal 2" "proofgoal @c2").replace
+    "rup >= 1 : 1 2;\nqed @c2 : 5;" "@c2 rup >= 1 : 1 2;\nqed 2 : @c2;") == some (.unsat 9)
+
+-- Universal parser rejection theorems via `Closer.matchesTok_eq_true_iff`, `qedId_named`,
+-- `qedOpt_named`, and `qedOpt_named_id`.
+example (c : ProofParser.Numbering) (expected : ProofParser.Closer) (n : String)
+    (ts : List String) :
+    ProofParser.qedId expected c ("qed" :: ":" :: ":" :: n :: ";" :: ts) = none ∧
+    ProofParser.qedId expected c ("qed" :: ";" :: ":" :: n :: ";" :: ts) = none := by
+  have hcol : expected.matchesTok c ":" = false :=
+    Bool.eq_false_iff.2 fun h =>
+      (ProofParser.Closer.matchesTok_eq_true_iff c expected ":").1 h |>.1 rfl
+  have hsemi : expected.matchesTok c ";" = false :=
+    Bool.eq_false_iff.2 fun h =>
+      (ProofParser.Closer.matchesTok_eq_true_iff c expected ";").1 h |>.2.1 rfl
+  rw [ProofParser.qedId_named, ProofParser.qedId_named, hcol, hsemi]
+  exact ⟨rfl, rfl⟩
+
+example (c : ProofParser.Numbering) (g : GoalId) (kw tok n : String) (ts : List String)
+    (hlbl : isLabel tok = true) (hundef : c.labels.lookup tok = none)
+    (hkw : isLabel kw = false) :
+    ProofParser.qedId (.goal g) c ("qed" :: tok :: ":" :: n :: ";" :: ts) = none ∧
+    ProofParser.qedOpt kw c ("qed" :: tok :: ";" :: ts) = none ∧
+    ProofParser.qedOpt kw c ("qed" :: tok :: ":" :: n :: ";" :: ts) = none := by
+  have hne_semi : tok ≠ ";" := fun h => by subst h; revert hlbl; decide
+  have hne_kw : tok ≠ kw := fun h => by subst h; exact Bool.false_ne_true (hkw.symm.trans hlbl)
+  have hgoal : ProofParser.goalId c tok = none := by
+    have hdrop : dropChar? '#' tok = none := by
+      unfold isLabel at hlbl
+      unfold dropChar?
+      split at hlbl <;> simp_all
+    simp [ProofParser.goalId, hdrop, ProofParser.Numbering.ref?, hlbl, hundef]
+  have hm_goal : (ProofParser.Closer.goal g).matchesTok c tok = false :=
+    Bool.eq_false_iff.2 fun h => by
+      have hg := (ProofParser.Closer.matchesTok_eq_true_iff c (.goal g) tok).1 h |>.2.2
+      exact Option.some_ne_none g (hg.symm.trans hgoal)
+  have hm_rule : (ProofParser.Closer.rule kw).matchesTok c tok = false :=
+    Bool.eq_false_iff.2 fun h =>
+      hne_kw ((ProofParser.Closer.matchesTok_eq_true_iff c (.rule kw) tok).1 h).2.2
+  rw [ProofParser.qedId_named, ProofParser.qedOpt_named kw c hne_semi,
+    ProofParser.qedOpt_named_id kw c hne_semi, hm_goal, hm_rule]
+  exact ⟨rfl, rfl, rfl⟩
+
+end QedCloserValidation
 -- A scope may be entered twice: all three accept.
 #guard checkOPB emptyOpb (domSwap "scope geq
 end;

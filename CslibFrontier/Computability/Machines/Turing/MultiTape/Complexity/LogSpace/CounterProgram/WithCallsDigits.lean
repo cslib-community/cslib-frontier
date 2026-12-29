@@ -79,6 +79,12 @@ theorem code_le {d : ℤ} (hd : IsSignedDigit d) : code d ≤ 12 := by
   simp only [code]
   omega
 
+/-- A code fits a register of `s` bits for `16 ≤ 2 ^ s`. -/
+theorem code_lt_two_pow {d : ℤ} (hd : IsSignedDigit d) {s : ℕ} (hs : 16 ≤ 2 ^ s) :
+    code d < 2 ^ s := by
+  have := code_le hd
+  omega
+
 theorem code_cast {d : ℤ} (hd : IsSignedDigit d) : (code d : ℤ) = d + 6 := by
   have := isSignedDigit_iff_le.1 hd
   simp only [code]
@@ -124,6 +130,11 @@ theorem mono {b' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hb : b ≤ b') 
     DigitProc P w W G pl d Ok x J D b' := fun g hg j hj =>
   (h g hg j hj).mono (by omega)
 
+/-- A larger cost of a place and a larger budget. -/
+theorem lift {D' b' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hD : D ≤ D') (hb : b ≤ b') :
+    DigitProc P w W G pl d Ok x J D' b' := fun g hg j hj =>
+  (h g hg j hj).mono (Nat.add_le_add (Nat.mul_le_mul_right j hD) hb)
+
 /-- Fewer places. -/
 theorem le {J' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hJ : J' ≤ J) :
     DigitProc P w W G pl d Ok x J' D b := fun g hg j hj =>
@@ -167,6 +178,21 @@ theorem runs_of_start_eq {s : Stmt} {x x' y : List ℕ × List ℕ} {n : ℕ}
 theorem runs_of_end_eq {s : Stmt} {x y y' : List ℕ × List ℕ} {n : ℕ}
     (h : P.Runs w W G s x n y) (hy : y = y') : P.Runs w W G s x n y' :=
   hy ▸ h
+
+/-- An assignment to an explicit end state. -/
+theorem runs_assign_eq {i : ℕ} {e : Expr} {g r r' : List ℕ} {n : ℕ} (h₁ : Fits W G (g, r))
+    (h₂ : Fits W G (g, r')) (h : write r i (e.eval r) = r') :
+    P.Runs w W G (.assign i e) (g, r) n (g, r') := h ▸ .assign h₁ (h ▸ h₂)
+
+/-- A load to an explicit end state. -/
+theorem runs_load_eq {i j : ℕ} {g r r' : List ℕ} {n : ℕ} (h₁ : Fits W G (g, r))
+    (h₂ : Fits W G (g, r')) (h : write r i (g.getD j 0) = r') :
+    P.Runs w W G (.load i j) (g, r) n (g, r') := h ▸ .load h₁ (h ▸ h₂)
+
+/-- A store to an explicit end state. -/
+theorem runs_store_eq {j : ℕ} {e : Expr} {g g' r : List ℕ} {n : ℕ} (h₁ : Fits W G (g, r))
+    (h₂ : Fits W G (g', r)) (h : write g j (e.eval r) = g') :
+    P.Runs w W G (.store j e) (g, r) n (g', r) := h ▸ .store h₁ (h ▸ h₂)
 
 /-- One step of a scan: ask the digits of `d₁` and `d₂` at the place into local registers `1` and
 `2`, run `step`, move the place register `pl` up by one and count down local register `3`. -/

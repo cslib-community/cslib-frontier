@@ -23,15 +23,23 @@ stop, if it reaches one. The region holds the later groups of the row and the ro
 them, and it may contain nodes that the run from a given candidate never reaches. The procedures
 of the tour are specified on it.
 
+Until the first stop the run closes no record on top of `rs`, so the first state that the
+test accepts at `rs.length` pops onto `rs`, right after the close
+(`PositionDescent.stopAt_below`).
+
 ## Main definitions
 
 * `PositionDescent.stopAt`: a pop node with `m` records.
 * `PositionDescent.Below`: the region of the visits from the candidates of a group of a row.
+* `PositionDescent.Entry`: the entry nodes of these visits.
 
 ## Main results
 
 * `PositionDescent.below_step`: a step from a node of the region that the stop test rejects stays
   in the region.
+* `PositionDescent.not_entry_of_below_step`: no step from a node of the region reaches an entry
+  node, so a visit asks the predecessor step only away from the entry nodes.
+* `PositionDescent.stopAt_below`: a visit stops at a pop onto `rs`.
 -/
 
 @[expose] public section
@@ -75,6 +83,14 @@ private theorem ext_cons {rs rs' : List Record} {ℓ : ℕ} {r : Record} (h : Ex
   obtain ⟨e, r', rfl, h⟩ := h
   exact ⟨r :: e, r', rfl, h⟩
 
+/-- **The entry nodes of the visits** from the candidates of the group `ℓ` of the row of the
+records `rs` that lie on the route of that group: the chosen nodes `chosen rs ℓ e` and the walk
+nodes `walk rs (ℓ + 1) o` of the next group. The predecessor step at them runs the inverse route of
+the group `ℓ`, which runs the representative test of that group itself. -/
+def Entry (rs : List Record) (ℓ : ℕ) : Node → Prop
+  | .walk rs' (ℓ' + 1) _ | .chosen rs' ℓ' _ => rs' = rs ∧ ℓ' = ℓ
+  | _ => False
+
 /-- A pop onto the records of a node below `rs`: a stop of the visit, or again below `rs`. -/
 private theorem below_pop {rs rs' : List Record} {ℓ ℓ' n : ℕ} {r : Record}
     (h : rs' = rs ∧ ℓ ≤ r.code ∨ Ext rs ℓ (r :: rs')) (hℓ : ℓ' = r.code) :
@@ -89,6 +105,17 @@ private theorem below_pop {rs rs' : List Record} {ℓ ℓ' n : ℕ} {r : Record}
   | cons r₀ e =>
     obtain ⟨-, rfl⟩ := List.cons.inj he
     exact .inr ⟨e, r', rfl, h⟩
+
+/-- The stop test of a visit is false below `rs` except at its stops, the pops onto `rs`. -/
+theorem stopAt_below {rs : List Record} {ℓ : ℕ} {k : Node} (h : Below rs ℓ k)
+    (hs : stopAt rs.length k = true) : ∃ ℓ' n, k = .pop rs ℓ' n ∧ ℓ ≤ ℓ' := by
+  cases k with
+  | pop rs' ℓ' n =>
+    rcases h with ⟨rfl, h⟩ | ⟨e, r, rfl, -⟩
+    · exact ⟨ℓ', n, rfl, h⟩
+    · simp only [stopAt, List.length_append, List.length_cons, beq_iff_eq] at hs
+      omega
+  | _ => simp [stopAt] at hs
 
 /-- **A visit stays below its group**: a step from a node below `rs` that is not a stop is again
 below `rs`. -/
@@ -116,6 +143,28 @@ theorem below_step {rs : List Record} {ℓ : ℕ} {z y : σ × Node} (hb : Below
   · rintro _ rs' ℓ' _ _ (⟨rfl, -⟩ | h) hs
     · simp [stopAt] at hs
     · exact .inr h
+
+/-- **No step from the region of a visit reaches an entry node**: the entry nodes of the group
+`ℓ` are reached only from the walks of that group, which are not in the region. -/
+theorem not_entry_of_below_step {rs : List Record} {ℓ : ℕ} {z y : σ × Node}
+    (hb : Below rs ℓ z.2) (hy : D.step root z = some y) : ¬ Entry rs ℓ y.2 := by
+  obtain ⟨x, k⟩ := z
+  refine step_cases (Q := fun z y => Below rs ℓ z.2 → ¬ Entry rs ℓ y.2) hy
+    (fun _ _ _ hb _ => hb.elim) ?_ ?_ (fun _ _ _ _ _ _ _ _ _ _ _ h => h)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ h => h) (fun _ _ _ _ _ _ _ _ _ _ _ h => h)
+    (fun _ _ _ _ _ _ h => h) (fun _ _ _ _ _ h => h) (fun _ _ _ _ _ _ h => h) hb
+  · rintro _ _ _ _ _ _ _ _ (⟨rfl, hℓ⟩ | ⟨e, r, he, -⟩) ⟨h, rfl⟩
+    · omega
+    · subst h
+      have := congrArg List.length he
+      simp only [List.length_append, List.length_cons] at this
+      omega
+  · rintro _ _ _ _ _ _ _ _ (⟨rfl, hℓ⟩ | ⟨e, r, he, -⟩) ⟨h, rfl⟩
+    · omega
+    · subst h
+      have := congrArg List.length he
+      simp only [List.length_append, List.length_cons] at this
+      omega
 
 end PositionDescent
 

@@ -25,6 +25,12 @@ register_result "odonnell-f2-polynomial-degree" where
     Cslib.BitString.totalDegree_bitVal_eq_card_iff,
     Cslib.BitString.totalDegree_bitVal_le_totalDegree_signVal
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against O'Donnell \
+    (arXiv:2105.10386v1, SHA-256 624b3357, §6.2, printed pp. 149-150, Proposition 6.21, Corollary \
+    6.22, Proposition 6.23): verified all three statements, ring generalizations, and Nonempty \
+    iota guard for Corollary 6.22."
   scope := "Functions on the cube (ι → Bool) over a finite coordinate type, with n = card ι. \
     Proposition 6.21: over ZMod 2, and over every commutative ring of characteristic two, the \
     coefficient of the monomial of S, the subset Möbius transform at S, is the sum of the \
@@ -47,6 +53,14 @@ register_result "siegenthaler-correlation-immune-f2-degree" where
     Cslib.BitString.IsCorrelationImmune.totalDegree_le_card_sub,
     Cslib.BitString.IsCorrelationImmune.totalDegree_le_card_sub_sub_one
   ]
+  review := .recorded
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against ODonnell2014 \
+    (arXiv:2105.10386v1, SHA-256 624b3357, §6.2, printed = PDF pp. 150-151, Proposition 6.24 and \
+    unnumbered Siegenthaler's Theorem; Defs 6.15 and 6.20 pp. 147, 149). Verified both theorems \
+    and IsCorrelationImmune/totalDegree in CorrelationImmunity.lean; all 6 points match. Kept at \
+    .recorded because co-cited secondary source Siegenthaler1984 (IEEE paywalled) remains \
+    unverified."
   scope := "Boolean functions f on (ι → Bool) over a finite coordinate type, n = card ι. \
     IsCorrelationImmune k f says the Fourier coefficients of f read as signs vanish on every \
     nonempty set of at most k coordinates ((0, k)-regularity, Definition 6.15). Siegenthaler's \
@@ -54,4 +68,5 @@ register_result "siegenthaler-correlation-immune-f2-degree" where
     characteristic two, at most n - k (truncated subtraction; the \
     source assumes k < n, and for k ≥ n the bound 0 also holds). Proposition 6.24: if moreover \
     𝔼 x, signVal (f x) = 0 (k-resilience) and k + 1 < n, that total degree is at most \
-    n - k - 1. The proof is the source's counting argument. Theorem 6.25 is not covered."
+    n - k - 1. The proof is the source's counting argument. Theorem 6.25 is registered separately \
+    as odonnell-correlation-immunity-bound."

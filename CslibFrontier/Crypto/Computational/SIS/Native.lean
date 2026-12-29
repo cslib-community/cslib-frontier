@@ -36,7 +36,8 @@ representation algebra; it supplies neither a new encryption algorithm nor a sec
 
 ## Main results
 
-* `negacyclicMulResidues_ofFn`: exact canonical coefficients for positive moduli.
+* `negacyclicMulResidues_ofFn`, `negacyclicMulIntResidues_ofFn`: exact canonical coefficients for
+  positive moduli and exact integer negacyclic products for all dimensions.
 * `addResidues_polyResidues`, `scaleResidues_polyResidues`, `padResidues_eq_polyResidues`,
   `negacyclicInnerResidues_polyVecResidues`, `valMinAbsResidue_eq`, `valMinAbsResidue_val`: the
   list and centered-residue operations match algebraic operations.
@@ -81,6 +82,18 @@ theorem negacyclicMulResidues_ofFn {n q : ℕ} (hq : 0 < q)
     ← negacyclicMul_eq_coeff_mul ai bi ⟨i, hin⟩, ← ZMod.val_intCast]
   simpa only [Int.toNat_natCast] using congrArg ZMod.val (hcast ⟨i, hin⟩)
 
+/-- `negacyclicMulIntResidues` agrees with `negacyclicMul` on `Fin d → ℤ` for all `d : ℕ`. -/
+theorem negacyclicMulIntResidues_ofFn {d : ℕ} (a b : Fin d → ℤ) :
+    negacyclicMulIntResidues d (List.ofFn a) (List.ofFn b) =
+      List.ofFn (negacyclicMul a b) := by
+  refine List.ext_getElem (by simp [negacyclicMulIntResidues]) fun i hi _ => ?_
+  have hid : i < d := by simpa [negacyclicMulIntResidues] using hi
+  simp only [negacyclicMulIntResidues, List.take_of_length_le List.length_ofFn.le,
+    List.getElem_map, List.getElem_range, List.getElem_ofFn, ← coeff_ofCoeffList,
+    coeff_ofCoeffList_mulZJet (by omega : i < 2 * d),
+    coeff_ofCoeffList_mulZJet (by omega : d + i < 2 * d),
+    ← negacyclicMul_eq_coeff_mul a b ⟨i, hid⟩]
+
 /-- The canonical residues `f₀.val, …, f_{n-1}.val` of a polynomial in coefficient form. -/
 @[expose] def polyResidues {n m : ℕ} (f : Fin n → ZMod m) : List ℕ :=
   List.ofFn fun i => (f i).val
@@ -102,6 +115,11 @@ theorem decodePolyResidues_polyResidues {d q : ℕ} [NeZero q] (v : Fin d → ZM
     decodePolyResidues d q (polyResidues v) = Negacyclic.ofCoeffs v := by
   ext i
   simp [decodePolyResidues, polyResidues, List.getD_eq_getElem?_getD]
+
+/-- Decoding the empty residue list yields the zero polynomial. -/
+theorem decodePolyResidues_nil (d q : ℕ) : decodePolyResidues d q [] = 0 := by
+  ext i
+  simp [decodePolyResidues]
 
 /-- The residue lists of the polynomials of a vector, in order. -/
 @[expose] def polyVecResidues {k n m : ℕ} (v : Fin k → Fin n → ZMod m) : List (List ℕ) :=

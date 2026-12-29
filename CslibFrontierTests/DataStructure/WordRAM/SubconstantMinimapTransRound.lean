@@ -237,7 +237,8 @@ theorem test_native_transRunRoundLoop :
     (scheme := fun _ => Equiv.refl (Fin 6)) (rOld := ⟨0, by decide⟩) (xNew := ⟨1, by decide⟩)
     (s := ⟨roundMem0, 90⟩) testBaseValid roundMem0_wf (by decide) (by decide) roundMem0_elem
     roundMem0_sch hxn (fun u => hS'_eq ▸ roundMem0_actA u) roundMem0_actB
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_transRunRoundLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_transRunRoundLoop.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w
     (((testBaseEnv, (⟨⟨0, 0, 1⟩, 0⟩ : TransRowArgs)), 0), 4) ⟨roundMem0, 90⟩ testRoundInput_fits
     roundMem0_wf hft.1 hft.2.validHistory
@@ -536,7 +537,8 @@ example :
     (by decide) emitMem0_elem emitMem0_tables hxn (Fin.isLt _) (Fin.isLt _) (emitMem0_reloc5 hxn)
   have hinp : ∀ i, Fits testBaseEnv.mm.w (WordEncoding.encode inp i) := fits_prod testBaseEnv_fits
     fun i => by fin_cases i <;> first | decide | exact (Fin.isLt _).trans (by decide)
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_transEmitRow
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_transEmitRow.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w inp ⟨emitMem0, 90⟩ hinp
     emitMem0_wf ⟨2, testScheme, by decide, by decide, ⟨1, by decide⟩, testBaseValid, rfl,
       by decide, Fin.isLt _, emitMem0_elem, emitMem0_tables, hxn, emitMem0_reloc5 hxn⟩
@@ -634,13 +636,14 @@ theorem test_native_initMinimapTablesGen :
   obtain ⟨hS0, _, _, hS'_eq, hxn⟩ := test_S0_props
   have hft := initMinimapTablesGenProg_framedTriple testBaseEnv 2 testScheme ⟨initMem0, 90⟩
     testBaseValid hwf hsch
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_initMinimapTablesGen
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_initMinimapTablesGen.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w testBaseEnv ⟨initMem0, 90⟩
     testBaseEnv_fits hwf ⟨2, testScheme, rfl, testBaseValid, hwf, hsch⟩ hft.validHistory
   rw [(rfl : testBaseEnv.mm.w = 64)] at hex
   have hmy : y.mem = ((Memory.spec testBaseEnv.mm.w).clientState ⟨initMem0, 90⟩
       (initMinimapTablesGenProg testBaseEnv)).mem := congrArg Memory.State.mem hm
-  obtain ⟨_, _, hrep, htr, hch⟩ := hft.post
+  obtain ⟨_, _, hrep, htr, hch, _⟩ := hft.post
   have hS'_card : (insert (1 : Fin 4)
       (S₀.val.erase (S₀.val.orderEmbOfFin S₀.property ⟨0, by decide⟩))).card = 2 := by
     rw [hS'_eq]

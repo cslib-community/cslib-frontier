@@ -18,7 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -210,6 +210,7 @@ private structure LSAGGameSpec where
       ((sigsOf out).mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig)
       tbl).map (fun r => (r.1.all id, r.2))
   hselAcc : ∀ ctx out st,
+    ctx.tagBase = F.encode ctx.desc ((ctx.beta : ZMod (F.order ctx.desc)) • F.generator ctx.desc) →
     (∀ fg ∈ sigsOf out,
       F.lsagVerifyFormat ctx.desc ctx.chalBits ctx.tagBase fg.ring fg.sig = true) →
     acceptBool ctx.desc ctx.pkList out (lsagForkEraseState st) true = true →
@@ -284,7 +285,7 @@ private noncomputable def lsagEufCmaSpec : F.LSAGGameSpec where
   haccFunc := fun _ _ _ _ _ => rfl
   haccEq := fun _ _ _ _ _ => rfl
   hverEq := fun fg m d hWord tbl => F.lsagVerifyWord_mapM_singleton_eq d m hWord fg tbl
-  hselAcc := fun ctx fg st hfmt hacc =>
+  hselAcc := fun ctx fg st _ hfmt hacc =>
     F.lsagSelectTarget_of_eufCmaAccept ctx fg st (hfmt fg (List.mem_singleton_self _)) hacc
   haccFalse := fun _ pkList fg st => lsagEufCmaAccept_false pkList fg st
   hlenVer := lsagTotalVerifyLen_le_encForge
@@ -305,10 +306,10 @@ private noncomputable def lsagLinkabilitySpec : F.LSAGGameSpec where
   haccFunc := fun _ _ _ _ _ => rfl
   haccEq := fun _ _ _ _ _ => rfl
   hverEq := fun _ _ _ _ _ => rfl
-  hselAcc := fun ctx out st hfmt hacc => by
+  hselAcc := fun ctx out st htb hfmt hacc => by
     have hall : (out.sigs.all fun _ : WordLSAGForge => true) = true :=
       List.all_eq_true.mpr fun _ _ => rfl
-    exact F.lsagSelectTarget_of_linkAccept ctx out st hfmt
+    exact F.lsagSelectTarget_of_linkAccept ctx out st htb hfmt
       (by simpa only [lsagLinkabilityAccept, lsagLinkabilityAcceptOk, List.length_map,
         beq_self_eq_true, Bool.and_true, List.all_map, Function.comp_def, id_eq, hall] using hacc)
   haccFalse := fun _ _ _ _ => by simp [lsagLinkabilityAcceptOk]
@@ -539,10 +540,9 @@ private theorem lsag_gameCoreProg_det_sel (spec : F.LSAGGameSpec) (t : F.LSAGCor
     (by change 0 + t.Q_adv ≤ t.Q_fork; omega)
   simp only [List.length_nil, List.drop_zero, List.nil_append] at hrep
   have hctx : F.lsagTypedSeedCtx t.n t.Q_adv (t.seed 0 0) = t.ctx0 := rfl
-  have hsb : (t.seed 0 0).simBanks = t.simBanks := rfl
-  have htp : (t.seed 0 0).tape = t.tape := rfl
   dsimp only [lsagGameCoreProg] at hcore
-  simp only [hctx, hsb, htp] at hcore
+  simp only [hctx, show (t.seed 0 0).simBanks = t.simBanks from rfl,
+    show (t.seed 0 0).tape = t.tape from rfl] at hcore
   rw [OracleComp.runWithAnswers_bind] at hcore
   generalize OracleComp.runWithAnswers defaultAns
     ((OracleComp.interpret
@@ -581,8 +581,10 @@ private theorem lsag_gameCoreProg_det_sel (spec : F.LSAGGameSpec) (t : F.LSAGCor
       (F.lsagVerifyListDet_mem_spec t.ctx0.desc t.m t.ctx0.tagBase t.answers
         (spec.sigsOf (spec.decOut.decode t.detRun.1)) t.detRun.2.table t.detRun.2.hashCount
         (by dsimp only [LSAGCoreTrial.answers]; simp only [List.length_ofFn]; omega) hver1 hfg).1
-    obtain ⟨hs1, hs2, hs3⟩ := spec.hselAcc t.ctx0 (spec.decOut.decode t.detRun.1) t.detRun.2 hfmt
-      (by simpa only [hver1] using hcoreVer)
+    obtain ⟨hs1, hs2, hs3⟩ := spec.hselAcc t.ctx0 (spec.decOut.decode t.detRun.1) t.detRun.2
+      (congrArg (fun b : ZMod (F.order t.d) => F.encode t.d (b • F.generator t.d))
+        (ZMod.natCast_zmod_val t.beta).symm)
+      hfmt (by simpa only [hver1] using hcoreVer)
     rw [← hrawEq] at hs1 hs2 hs3
     have hvEq' : _ = t.ver spec := hvEq
     rw [hvEq'] at hvSpec hvCnt
@@ -803,12 +805,7 @@ private theorem lsag_idealGame_toReal_le_fork (spec : F.LSAGGameSpec)
         (ringSize n) Q_adv Q_adv le_rfl ⟨d, beta, sks, tape, simBanks, kStar, qNext⟩) 0,
       PMF.bind_map]
   simp only [zero_add, Function.comp_def]
-  conv_rhs =>
-    enter [2, 1, 2, kStar]
-    rw [PMF.bind_comm]
-  conv_rhs =>
-    enter [2, 1]
-    rw [PMF.bind_comm]
+  rhl_swap right x to_front
   refine bind_apply_le_const_mul _ _ _ _ fun ansVec _ => ?_
   let t : F.LSAGCoreTrial :=
     ⟨M, n, chalBits n, ringSize n, Q_adv, Q_fork, d, beta, sks, tape, simBanks, ansVec⟩
@@ -902,23 +899,20 @@ private theorem lsag_fork_dl_per_iTarget (isLink : Bool) (M : LSAGReplayMachine)
         (F.lsagTwoPassDLTargetInner isLink M n m ringSize Q_adv ringMax Q_adv Q_fork Q_adv d
           (F.encode d (α • F.generator d)) iTarget).map
           fun guess => decide ((ofBits guess : ZMod (F.order d)) = α) := by
-  simp only [lsagPerDescSeedPMF, lsagTwoPassDLTargetInner, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+  simp only [lsagPerDescSeedPMF, lsagTwoPassDLTargetInner, rhl_inline]
   conv_lhs =>
     arg 2; ext beta
     rw [← PMF.iid_bind_update (PMF.uniformOfFintype (ZMod (F.order d))) ⟨iTarget, hi⟩]
-    simp only [pmf_norm, Function.update_self]
-    rw [PMF.bind_comm (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ringSize)]
-  rw [PMF.bind_comm]
+    simp only [rhl_inline, Function.update_self]
+  rhl_swap left sks to_front
   refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun beta =>
     congrArg (PMF.bind _) (funext fun sks0 => congrArg (PMF.bind _) (funext fun tape =>
     congrArg (PMF.bind _) (funext fun simBanks => ?_)))))
-  conv_lhs =>
-    arg 2; ext kStar; arg 2; ext qNext; arg 2; ext ans1; arg 2; ext ans2
-    rw [← F.lsagBuildForkContext_update_eq n d m α beta sks0 hi Q_adv kStar qNext Q_adv tape
-      simBanks]
-  pmf_swap with ans1 ans2 kStar qNext
-  rfl
+  rhl_swap left ans1 before kStarGuess
+  rhl_swap left ans2 before kStarGuess
+  refine congrArg (PMF.bind _) (funext fun ans1 => congrArg (PMF.bind _) (funext fun ans2 =>
+    congrArg (PMF.bind _) (funext fun kStar => congrArg (PMF.bind _) (funext fun qNext => ?_))))
+  rw [← F.lsagBuildForkContext_update_eq n d m α beta sks0 hi Q_adv kStar qNext Q_adv tape simBanks]
 
 private noncomputable def lsagForkHitPMF (isLink : Bool) (M : LSAGReplayMachine)
     (n m ringSize Q_adv Q_fork : ℕ) (s : LSAGTypedSeed F m ringSize Q_adv)
@@ -967,18 +961,7 @@ private theorem lsag_fork_dl_per_d (isLink : Bool) (M : LSAGReplayMachine)
         (PMF.uniformOfFintype (Fin Q_fork → BitString m)).bind fun ans1 =>
         (PMF.uniformOfFintype (Fin Q_fork → BitString m)).bind fun ans2 =>
           F.lsagForkHitPMF isLink M n m ringSize Q_adv Q_fork s ans1 ans2 iTarget) true := by
-    have hpull : ∀ f : LSAGTypedSeed F m ringSize Q_adv → (Fin Q_fork → BitString m) →
-        (Fin Q_fork → BitString m) → ℕ → PMF Bool,
-        (seedPMF.bind fun s => (PMF.uniformOfFintype (Fin Q_fork → BitString m)).bind fun ans1 =>
-          (PMF.uniformOfFintype (Fin Q_fork → BitString m)).bind fun ans2 =>
-          (ProbComp.eval (ProbComp.sampleDyadicIndex ringSize)).bind (f s ans1 ans2)) =
-        (ProbComp.eval (ProbComp.sampleDyadicIndex ringSize)).bind fun iTarget =>
-          seedPMF.bind fun s => (PMF.uniformOfFintype (Fin Q_fork → BitString m)).bind fun ans1 =>
-          (PMF.uniformOfFintype (Fin Q_fork → BitString m)).bind fun ans2 =>
-            f s ans1 ans2 iTarget := fun f => by
-      pmf_swap with iTarget
-      rfl
-    rw [← hpull]
+    rhl_swap right iTarget after ans2
     refine bind_apply_le_const_mul _ _ _ _ fun s hs =>
       bind_apply_le_const_mul _ _ _ _ fun ans1 _ =>
       bind_apply_le_const_mul _ _ _ _ fun ans2 _ => ?_
@@ -996,7 +979,7 @@ private theorem lsag_fork_dl_per_d (isLink : Bool) (M : LSAGReplayMachine)
         (F.lsagForkHitPMF isLink M n m ringSize Q_adv Q_fork s ans1 ans2)
       simpa [lsagForkHitPMF, i₀.isLt, hpass, PMF.pure_map, hi₀] using hle'
   refine hpoint.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
-  conv_rhs => rw [PMF.bind_comm]
+  rhl_swap right iTarget to_front
   refine Probability.PMF.bind_apply_mono_on_support _ true fun iTarget _ => ?_
   by_cases hi : iTarget < ringSize
   · simp only [lsagForkHitPMF, hi, ↓reduceDIte]
@@ -1063,8 +1046,9 @@ private theorem lsag_realGame_succProb_arith
     (n ringSizeN chalBitsN Q_realN ringMaxRealN Q_adv ringMax Q_fork : ℕ)
     (pReal pIdeal pDL : ℝ≥0)
     (hworld : (pReal : ℝ) ≤ (pIdeal : ℝ) + ((((1 + ringSizeN : ℕ) : ℝ≥0) / 2 ^ n +
+      ((1 + ringSizeN : ℕ) : ℝ≥0) / ((2 ^ chalBitsN : ℕ) : ℝ≥0) +
       (Q_realN : ℝ≥0) * (((ringMaxRealN + 1 : ℕ) : ℝ≥0) / 2 ^ n +
-        ((ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ≥0) /
+        ((1 + ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ≥0) /
           ((2 ^ chalBitsN : ℕ) : ℝ≥0)) : ℝ≥0) : ℝ))
     (htr : ((pIdeal : ℝ≥0∞) / (dyadicSize Q_adv * dyadicSize Q_fork : ℕ)).toReal ≤
       (Q_fork : ℝ) / (Fintype.card (Fin chalBitsN → Bool) : ℝ) +
@@ -1072,8 +1056,9 @@ private theorem lsag_realGame_succProb_arith
           ((pDL : ℝ≥0∞) + ((((1 + ringSizeN + Q_adv * ringMax : ℕ) : ℝ≥0) *
             (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞))).toReal)) + (0 : ℝ≥0∞).toReal) :
     (pReal : ℝ) ≤ ((1 + ringSizeN : ℕ) : ℝ) / 2 ^ n +
+      ((1 + ringSizeN : ℕ) : ℝ) / 2 ^ chalBitsN +
       (Q_realN : ℝ) * (((ringMaxRealN + 1 : ℕ) : ℝ) / 2 ^ n +
-        ((ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ) /
+        ((1 + ringMaxRealN * (Q_realN * max 1 ringMaxRealN + ringMaxRealN) : ℕ) : ℝ) /
           2 ^ chalBitsN) +
       (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) * ((Q_fork : ℝ) / 2 ^ chalBitsN +
         √((Q_fork : ℝ) * (dyadicSize ringSizeN : ℝ) *
@@ -1127,8 +1112,9 @@ private theorem lsag_realGame_succProb_le (spec : F.LSAGGameSpec)
     (Game.succProbability
       (F.lsagGenericGameReal setup ringSize chalBits program spec.verifyProg spec.accept n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
           ((Q_fork : ℝ) / 2 ^ chalBits n +
@@ -1232,8 +1218,9 @@ private theorem discreteLog_lsagGenericSecure (spec : F.LSAGGameSpec)
   have hbound : ∀ n, (Game.succProbability
       (F.lsagGenericGameReal setup ringSize chalBits program spec.verifyProg spec.accept n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1) : ℝ) *
           ((Q_adv n + Q_adv n + 1 : ℝ) / 2 ^ chalBits n +
@@ -1300,8 +1287,9 @@ theorem lsagEufCmaGame_succProb_le
       machine c dm pubC pubD
     (Game.succProbability (F.lsagEufCmaGame setup ringSize chalBits program n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
           ((Q_fork : ℝ) / 2 ^ chalBits n +
@@ -1365,8 +1353,9 @@ theorem lsagLinkabilityGame_succProb_le
       machine c dm pubC pubD
     (Game.succProbability (F.lsagLinkabilityGame setup ringSize chalBits program n) : ℝ) ≤
       ((1 + ringSize n : ℕ) : ℝ) / 2 ^ n +
+        ((1 + ringSize n : ℕ) : ℝ) / 2 ^ chalBits n +
         (Q_real n : ℝ) * (((ringMaxReal n + 1 : ℕ) : ℝ) / 2 ^ n +
-          ((ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
+          ((1 + ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n) : ℕ) : ℝ) /
             2 ^ chalBits n) +
         (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
           ((Q_fork : ℝ) / 2 ^ chalBits n +
@@ -1419,8 +1408,9 @@ theorem DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure {F : DecodablePrimeOrder
 LSAG fixed-tag-base computational `t`-linkability against adversary-supplied witnessed `(pk, sk)`
 pairs in the random-oracle model under `DiscreteLog`.** Any uniform oracle-PPT adversary returning
 valid witnessed `(pk, sk)` pairs chosen at game end (`lsagValidCorruptPairs`) and strictly more
-valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than `#corrupt + #signedHonest`
-succeeds with negligible probability (against fixed setup tag base `h` vs. `H₂(ring)`).
+valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than distinct corrupted or
+`Sign`-queried honest keys appearing across `out.sigs` (`usedPks`) succeeds with negligible
+probability (against fixed setup tag base `h` vs. `H₂(ring)`).
 
 Requires a growing-order `DecodablePrimeOrderGroupFamily` so that `DiscreteLog`, `hchal_ord`, and
 `hchal_neg` are jointly satisfiable; on any fixed-order curve (`ristretto255`, `P-256`, `P-384`),
