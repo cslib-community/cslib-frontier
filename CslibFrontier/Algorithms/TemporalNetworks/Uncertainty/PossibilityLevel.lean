@@ -232,7 +232,8 @@ private theorem isDynamicallyControllable_one :
       exact hx ⟨0, by simp only [withBounds, deadline]; omega⟩
     simp [this]
 
-/-- The first level that can be controlled is that of the outer durations. -/
+/-- The first level that can be controlled is `1`. Its value is the possibility of the durations
+outside `2` to `5`. -/
 private theorem failureLevel_deadline : deadline.failureLevel least greatest 3 = 1 := by
   have hs := isLevelled_deadline.failureLevel_spec.2
   have h₀ := (hs 0 (by decide)).not.mp not_isDynamicallyControllable_zero
