@@ -60,8 +60,9 @@ Both regimes satisfy the identical bucket-window failure bound `≤ 1 / (nFloor 
 * `TreeSchedule.smallRouterDegree_le`: constant `O_{ε, α}(1)` polynomial degree below threshold.
 * `TreeSchedule.dens_routerRound_outside_bounds_le`: unified `1 / (nFloor ℓ) ^ 2` child-load failure
   bound across both child-router regimes (`Lemma 5.1(c)`, PDF p. 32 / printed p. 31).
-* `TreeSchedule.dens_not_isGoodNodeSeed_le`, `TreeSchedule.exists_isGoodNodeSeed`:
-  unified `3 / (nFloor ℓ) ^ 2` node-seed failure bound and good-seed existence
+* `TreeSchedule.dens_not_isGoodNodeSeed_le`, `TreeSchedule.dens_not_isGoodNodeSeed_of_sub_le`,
+  `TreeSchedule.exists_isGoodNodeSeed`: unified `3 / (nFloor ℓ) ^ 2` node-seed failure bounds
+  (including the relaxed `[nLow ℓ - 2 * delta ℓ, nHigh ℓ]` window) and good-seed existence
   (`Section 5.5`, PDF p. 34 / printed p. 33).
 
 ## References
@@ -356,20 +357,49 @@ private theorem trinomial_conc_params {P : TreeSchedule} {ℓ : ℕ}
   · rw [ha2, ← hu3]
     linarith [mul_le_mul_of_nonneg_right h150 (pow_nonneg hu_pos.le 3)]
 
+private theorem trinomial_conc_params_quarter {P : TreeSchedule} {ℓ : ℕ}
+    (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
+    (hconc_hi : 2 ^ P.branchBits ℓ * (96 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ≤ #S) :
+    let m_hi := FeistelPerm.childRouterHalfInd (P.nHigh ℓ)
+    let μ : ℝ := (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)
+    let a : ℝ := ((1 : ℝ) / 4) * μ
+    1 ≤ m_hi ∧ 2 * (m_hi : ℝ) ≤ 3 * μ ∧ 0 < a ∧ 3 * (m_hi : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
+  intro m_hi μ a
+  have hm1 : 1 ≤ m_hi :=
+    (Nat.succ_le_succ (Nat.zero_le _)).trans_eq (FeistelPerm.childRouterHalfInd_eq (P.nHigh ℓ)).symm
+  have h96 : 96 * (m_hi : ℝ) ≤ μ := by
+    dsimp only [μ]
+    rw [le_div_iff₀ (by positivity), mul_comm]
+    exact_mod_cast hconc_hi
+  have hm1_r : (1 : ℝ) ≤ (m_hi : ℝ) := by exact_mod_cast hm1
+  have hμ_pos : 0 < μ := by linarith only [h96, hm1_r]
+  have ha_pos : 0 < a := by
+    dsimp only [a]
+    linarith only [hμ_pos]
+  refine ⟨hm1, by linarith only [h96, hm1_r], ha_pos,
+    (div_le_iff₀ (sq_pos_of_pos ha_pos)).mpr ?_⟩
+  have hmul : 96 * (m_hi : ℝ) * μ ≤ μ * μ := mul_le_mul_of_nonneg_right h96 hμ_pos.le
+  have ha2 : a ^ 2 = ((1 : ℝ) / 16) * (μ * μ) := by
+    dsimp only [a]
+    ring
+  rw [ha2]
+  linarith only [hmul]
+
 open scoped Classical in
-private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} {ℓ : ℕ}
+private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} {ℓ : ℕ} {a : ℝ}
     (hℓ : ℓ < P.depth) (hdt : ¬P.usesDoubleTabRouter ℓ)
     (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
-    (hhi : #S ≤ P.nHigh ℓ)
-    (hconc_hi : 2 ^ P.branchBits ℓ * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 ≤ #S)
+    (hhi : #S ≤ P.nHigh ℓ) (h2s : 2 ^ P.branchBits ℓ ≤ #S)
+    (hm1 : 1 ≤ FeistelPerm.childRouterHalfInd (P.nHigh ℓ))
+    (hmμ : 2 * (FeistelPerm.childRouterHalfInd (P.nHigh ℓ) : ℝ) ≤
+      3 * ((#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)))
+    (ha_pos : 0 < a)
+    (hrat : 3 * (FeistelPerm.childRouterHalfInd (P.nHigh ℓ) : ℝ) *
+      ((#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)) / a ^ 2 ≤ (1 : ℝ) / 2)
     (hwin_imp : ∀ f : Fin (P.routerRightUniv ℓ) → Fin (2 ^ P.branchBits ℓ),
       (∀ b : Fin (2 ^ P.branchBits ℓ),
-        (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ) -
-            ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)) ^ ((2 : ℝ) / 3) ≤
-          (FeistelPerm.bucketLoad f S b : ℝ) ∧
-        (FeistelPerm.bucketLoad f S b : ℝ) ≤
-          (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ) +
-            ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)) ^ ((2 : ℝ) / 3)) →
+        (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ) - a ≤ (FeistelPerm.bucketLoad f S b : ℝ) ∧
+        (FeistelPerm.bucketLoad f S b : ℝ) ≤ (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ) + a) →
       ∀ b : Fin (2 ^ P.branchBits ℓ),
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad f S b ∧
           FeistelPerm.bucketLoad f S b ≤ P.nHigh (ℓ + 1)) :
@@ -381,11 +411,9 @@ private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} 
   let m_hi := FeistelPerm.childRouterHalfInd (P.nHigh ℓ)
   let L_hi := Nat.clog 2 (max (P.nHigh ℓ) 2)
   have hm_eq : m_hi = 3 * L_hi + 4 := FeistelPerm.childRouterHalfInd_eq (P.nHigh ℓ)
-  obtain ⟨hm1, hmμ, ha_pos, hrat⟩ := trinomial_conc_params S hconc_hi
   have hnF_pos : (0 : ℝ) < (P.nFloor ℓ : ℝ) := Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le)
   have h2s_le : 2 ^ P.branchBits ℓ ≤ 2 ^ L_hi :=
-    ((Nat.le_mul_of_pos_right _ (by positivity)).trans hconc_hi).trans
-      ((hhi.trans (le_max_left _ 2)).trans (Nat.le_pow_clog Nat.one_lt_two _))
+    h2s.trans ((hhi.trans (le_max_left _ 2)).trans (Nat.le_pow_clog Nat.one_lt_two _))
   have hnF_le : P.nFloor ℓ ≤ 2 ^ L_hi :=
     ((show P.nFloor ℓ ≤ P.nHigh ℓ by
         rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
@@ -420,22 +448,11 @@ private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} 
     by linarith only [(abs_lt.mp (hno b)).2]⟩)
 
 open scoped Classical in
-private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady) {ℓ : ℕ}
+private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady) {ℓ lo : ℕ}
     (hℓ : ℓ < P.depth)
     (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
-    (h2m : P.nFloor ℓ ≤ 2 * #S) (hhi : #S ≤ P.nHigh ℓ)
-    (hconc_hi : 2 ^ P.branchBits ℓ * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 ≤ #S)
-    (hwin_imp : ∀ f : Fin (P.routerRightUniv ℓ) → Fin (2 ^ P.branchBits ℓ),
-      (∀ b : Fin (2 ^ P.branchBits ℓ),
-        (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ) -
-            ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)) ^ ((2 : ℝ) / 3) ≤
-          (FeistelPerm.bucketLoad f S b : ℝ) ∧
-        (FeistelPerm.bucketLoad f S b : ℝ) ≤
-          (#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ) +
-            ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ P.branchBits ℓ : ℝ)) ^ ((2 : ℝ) / 3)) →
-      ∀ b : Fin (2 ^ P.branchBits ℓ),
-        P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad f S b ∧
-          FeistelPerm.bucketLoad f S b ≤ P.nHigh (ℓ + 1)) :
+    (hlo : lo ≤ #S) (hhi : #S ≤ P.nHigh ℓ) (h2m : P.nFloor ℓ ≤ 2 * #S)
+    (hcw : P.LevelConcWindow ℓ lo) :
     (dens {θ : P.RouterSeed ℓ |
       ¬ ∀ b : Fin (2 ^ P.branchBits ℓ),
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
@@ -450,15 +467,36 @@ private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady
       omega
     have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by
       exact_mod_cast (show P.nFloor ℓ ^ 2 ≤ 4 * #S ^ 2 by nlinarith)
-    refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
-      ((FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold (hcr.gap_bound ℓ hℓ)
-        S (hdt.trans (P.nLow_le_routerDom hℓ)) ((by gcongr : _ ≤ 2 ^ P.branchBits ℓ *
-          (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3).trans hconc_hi)).trans
-        (one_div_le_one_div_of_le (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le))) h4S))
-    simp only [mem_filter, Finset.mem_univ, true_and, routerSeedDoubleTabEquiv_apply] at hseed ⊢
-    rw [funext (P.routerRound_doubleTab ℓ hdt seed)] at hseed
-    exact fun hgood => hseed (hwin_imp _ hgood)
-  · exact dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi hconc_hi hwin_imp
+    have hinv : (1 : ℝ) / (4 * (#S : ℝ) ^ 2) ≤ 1 / (P.nFloor ℓ : ℝ) ^ 2 :=
+      one_div_le_one_div_of_le (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le))) h4S
+    rcases hcw with ⟨hconc, hwin⟩ | ⟨hconc, hwin⟩
+    · refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
+        ((FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold
+          (hcr.gap_bound ℓ hℓ) S (hdt.trans (P.nLow_le_routerDom hℓ))
+          ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.mul_le_mul_left 150 hm_mono) 3)).trans
+            (hconc.trans hlo))).trans hinv)
+      simp only [mem_filter, Finset.mem_univ, true_and, routerSeedDoubleTabEquiv_apply] at hseed ⊢
+      rw [funext (P.routerRound_doubleTab ℓ hdt seed)] at hseed
+      exact fun hgood => hseed fun b => hwin #S _ hlo hhi (hgood b).1 (hgood b).2
+    · refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
+        ((FeistelPerm.dens_childRouter_bucketLoad_outside_quarter_le_of_domain_threshold
+          (hcr.gap_bound ℓ hℓ) S (hdt.trans (P.nLow_le_routerDom hℓ))
+          ((Nat.mul_le_mul_left _ (Nat.mul_le_mul_left 96 hm_mono)).trans
+            (hconc.trans hlo))).trans hinv)
+      simp only [mem_filter, Finset.mem_univ, true_and, routerSeedDoubleTabEquiv_apply] at hseed ⊢
+      rw [funext (P.routerRound_doubleTab ℓ hdt seed)] at hseed
+      exact fun hgood => hseed fun b => hwin #S _ hlo hhi (hgood b).1 (hgood b).2
+  · rcases hcw with ⟨hconc, hwin⟩ | ⟨hconc, hwin⟩
+    · have hconc_hi := hconc.trans hlo
+      obtain ⟨hm1, hmμ, ha_pos, hrat⟩ := trinomial_conc_params S hconc_hi
+      exact dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi
+        ((Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.mul_pos (by decide) hm1))).trans hconc_hi)
+        hm1 hmμ ha_pos hrat fun _ hf b => hwin #S _ hlo hhi (hf b).1 (hf b).2
+    · have hconc_hi := hconc.trans hlo
+      obtain ⟨hm1, hmμ, ha_pos, hrat⟩ := trinomial_conc_params_quarter S hconc_hi
+      exact dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi
+        ((Nat.le_mul_of_pos_right _ (Nat.mul_pos (by decide) hm1)).trans hconc_hi)
+        hm1 hmμ ha_pos hrat fun _ hf b => hwin #S _ hlo hhi (hf b).1 (hf b).2
 
 open scoped Classical in
 /-- **Unified child-router bucket-load concentration (`Lemma 5.1(c)` across both regimes)**:
@@ -476,34 +514,8 @@ theorem dens_routerRound_outside_bounds_le (hcr : P.ConcentrationReady) {ℓ : �
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
           FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ≤ P.nHigh (ℓ + 1)} : ℝ) ≤
       1 / (P.nFloor ℓ : ℝ) ^ 2 :=
-  P.dens_routerRound_outside_bounds_core hcr hℓ S (P.nFloor_le_two_mul_of_nLow_le hcr hℓ.le hlo)
-    hhi ((hcr.conc_bound ℓ hℓ).trans hlo) fun f hf b =>
-      hcr.window_contained ℓ hℓ #S (FeistelPerm.bucketLoad f S b) hlo hhi (hf b).1 (hf b).2
-
-open scoped Classical in
-/-- Relaxed-window child-router bucket-load concentration on
-`nLow ℓ - 2 * delta ℓ ≤ #S ≤ nHigh ℓ`. -/
-private theorem dens_routerRound_outside_bounds_of_sub_le (hcr : P.ConcentrationReady) {ℓ : ℕ}
-    (hℓ : ℓ < P.depth)
-    (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
-    (hlo : P.nLow ℓ - 2 * P.delta ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ)
-    (h2m : P.nFloor ℓ ≤ 2 * #S)
-    (hconc : 2 ^ P.branchBits ℓ * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 ≤
-      P.nLow ℓ - 2 * P.delta ℓ)
-    (hwin : ∀ m b_load : ℕ, P.nLow ℓ - 2 * P.delta ℓ ≤ m → m ≤ P.nHigh ℓ →
-      (m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ -
-          ((1 : ℝ) / 5) * ((m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ) ^ ((2 : ℝ) / 3) ≤ (b_load : ℝ) →
-      (b_load : ℝ) ≤
-        (m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ +
-          ((1 : ℝ) / 5) * ((m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ) ^ ((2 : ℝ) / 3) →
-      P.nLow (ℓ + 1) ≤ b_load ∧ b_load ≤ P.nHigh (ℓ + 1)) :
-    (dens {θ : P.RouterSeed ℓ |
-      ¬ ∀ b : Fin (2 ^ P.branchBits ℓ),
-        P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
-          FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ≤ P.nHigh (ℓ + 1)} : ℝ) ≤
-      1 / (P.nFloor ℓ : ℝ) ^ 2 :=
-  P.dens_routerRound_outside_bounds_core hcr hℓ S h2m hhi (hconc.trans hlo) fun f hf b =>
-    hwin #S (FeistelPerm.bucketLoad f S b) hlo hhi (hf b).1 (hf b).2
+  P.dens_routerRound_outside_bounds_core hcr hℓ S hlo hhi
+    (P.nFloor_le_two_mul_of_nLow_le hcr hℓ.le hlo) (hcr.conc_window ℓ hℓ)
 
 /-! ## Section 2: Grouped per-node hash seeds `g_u` and unified `3 / n_ℓ ^ 2` bound -/
 
@@ -711,24 +723,15 @@ theorem dens_not_isGoodNodeSeed_of_sub_le (hcr : P.ConcentrationReady) {ℓ : �
     (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (S : Finset (P.PrimId ℓ))
     (hlo : P.nLow ℓ - 2 * P.delta ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ)
     (h2m : P.nFloor ℓ ≤ 2 * #S)
-    (hconc : ℓ < P.depth →
-      2 ^ P.branchBits ℓ * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 ≤
-        P.nLow ℓ - 2 * P.delta ℓ)
-    (hwin : ℓ < P.depth → ∀ m b_load : ℕ, P.nLow ℓ - 2 * P.delta ℓ ≤ m → m ≤ P.nHigh ℓ →
-      (m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ -
-          ((1 : ℝ) / 5) * ((m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ) ^ ((2 : ℝ) / 3) ≤ (b_load : ℝ) →
-      (b_load : ℝ) ≤
-        (m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ +
-          ((1 : ℝ) / 5) * ((m : ℝ) / (2 : ℝ) ^ P.branchBits ℓ) ^ ((2 : ℝ) / 3) →
-      P.nLow (ℓ + 1) ≤ b_load ∧ b_load ≤ P.nHigh (ℓ + 1)) :
+    (hcw : ℓ < P.depth → P.LevelConcWindow ℓ (P.nLow ℓ - 2 * P.delta ℓ)) :
     (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} : ℝ) ≤
       3 / (P.nFloor ℓ : ℝ) ^ 2 := by
   cases ℓ with
   | zero => omega
   | succ j =>
     exact P.dens_not_isGoodNodeSeed_succ_core hcr hℓ S hhi fun hlt S_id hcard_id =>
-      P.dens_routerRound_outside_bounds_of_sub_le hcr hlt S_id (hcard_id.symm ▸ hlo)
-        (hcard_id.symm ▸ hhi) (hcard_id.symm ▸ h2m) (hconc hlt) (hwin hlt)
+      P.dens_routerRound_outside_bounds_core hcr hlt S_id (hcard_id.symm ▸ hlo)
+        (hcard_id.symm ▸ hhi) (hcard_id.symm ▸ h2m) (hcw hlt)
 
 open scoped Classical in
 /-- Under `P.ConcentrationReady`, at least `(1 - 3 / n_ℓ ^ 2) ≥ 11 / 12` of all seeds in
