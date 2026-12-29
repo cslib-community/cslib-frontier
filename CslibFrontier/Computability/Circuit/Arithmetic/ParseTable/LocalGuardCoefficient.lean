@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.Diagonal
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixTally
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDirectoryInput
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorDirectoryTally
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectedScalarCoverage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateWeight
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -38,11 +39,12 @@ reduces the scalar monomials modulo `q`, and the flat guard array is split into 
 and the directory record.
 
 The right side, `NativeLocalJob.localGuardFlatSum`, depends on the input network only through its
-widths, when both selections have scalar banks at the bases of the orbits
+widths, when the first selection has scalar banks at the bases of the orbits
 (`NativeLocalJob.localGuardFlatSum_congr`): the compact head and the seed table of every local job
-read the input network only through its widths. So the local guard sum of the coefficient network
-equals that of any network with the same widths, such as one with zero tensors, whose selection
-has these banks.
+read the input network only through its widths. The two selections follow the fixed grid on the
+same tapes, so they agree under translation by the zero lane, and the banks pass to the second
+selection. So the local guard sum of the coefficient network equals that of any network with the
+same widths, such as one with zero tensors.
 
 ## Main definitions
 
@@ -58,7 +60,7 @@ has these banks.
 * `NativeLocalJob.freeDiagramCoefficient_eq_localGuardFlatSum`: the wiring count modulo `q` is
   the flat guard sum of the local jobs.
 * `NativeLocalJob.localGuardFlatSum_congr`: the local guard sum reads the input network only
-  through its widths, when both selections have scalar banks at the bases of the orbits.
+  through its widths, when the first selection has scalar banks at the bases of the orbits.
 * `NativeLocalJob.flatGuard_read`: memory that holds the flat guard array holds its admission
   bits, the directory bits of each arc and the payload at their offsets.
 
@@ -443,11 +445,74 @@ directory record on the terminal level of that summand (`decodedLevel`). -/
       (DirectoryTape.recvList (decodedLevel T v L N.width (decode c)) u dir) claim))
     n P_loc pos
 
+/-! ### Translation by the zero lane -/
+
+/-- Two zero strings append to the zero string. -/
+private theorem append_zero_zero {α : Type*} [Zero α] {a b : ℕ} :
+    Fin.append (0 : Fin a → α) (0 : Fin b → α) = 0 := by
+  funext i
+  refine Fin.addCases (fun i => ?_) (fun i => ?_) i <;> simp
+
+/-- The history lane embedding sends the zero lane to zero. -/
+private theorem historyLaneEmbed_zero (port suffix : ℕ) :
+    (js : List ℕ) → historyLaneEmbed port suffix js 0 = 0
+  | [] => rfl
+  | j :: js => by
+    simp only [historyLaneEmbed, shrinkLaneEmbed, historyLaneEmbed_zero port suffix js,
+      append_zero_zero]
+    rfl
+
+/-- The iteration lane embedding sends the zero lane to zero. -/
+private theorem iterationLaneEmbed_zero {K D : Type} [Fintype D] (T : BlockTables K D) (r : ℕ) :
+    (t : ℕ) → T.iterationLaneEmbed r t 0 = 0
+  | 0 => rfl
+  | t + 1 => by
+    simp only [iterationLaneEmbed, BlockVertexHistory.blockLaneEmbed,
+      RefreshNumbering.refreshLaneEmbed, iterationLaneEmbed_zero T r t, append_zero_zero,
+      historyLaneEmbed_zero]
+    rfl
+
+/-- Translation by the zero lane fixes every descriptor row. -/
+private theorem rowShift_zero (n j r Q : ℕ) (i : Fin (bundleCount n j r * Q)) :
+    rowShift n j r Q 0 i = i := by
+  simpa [rowShift, Geometry.positionShift, Geometry.shiftPosition] using
+    finProdFinEquiv.apply_symm_apply i
+
+/-- Translation by the zero lane fixes every row of the shrinking stages. -/
+private theorem rowsPerm_zero (port suffix : ℕ) : (js : List ℕ) → (n : ℕ) →
+    (i : Fin (guessRows port suffix js n)) → rowsPerm port suffix js n 0 i = i
+  | [], _, i => i.elim0
+  | j :: js, n, i => by
+    refine Fin.addCases
+      (m := bundleCount n j (laneBits port suffix js) * (3 * Geometry.quarter (2 ^ j)))
+      (n := guessRows port suffix js (n * 2 ^ tagBits (2 ^ j))) ?_ ?_ i
+    · intro k
+      rw [rowsPerm_castAdd, historyLaneEmbed_zero, rowShift_zero]
+    · intro k
+      rw [rowsPerm_natAdd, rowsPerm_zero]
+
+/-- Translation by the zero lane fixes every numbered position. -/
+private theorem shiftNum_zero {α : Type*} {r : ℕ} (y : α × BitString r) : shiftNum 0 y = y :=
+  Prod.ext rfl (add_zero y.2)
+
+/-- Translation by the zero lane fixes every iteration tape. -/
+private theorem tapeShift_zero {K D : Type} [Fintype D] (T : BlockTables K D) {r : ℕ} :
+    (t n : ℕ) → (τ : T.IterationTape r t n) → T.tapeShift 0 t n τ = τ
+  | 0, _, _ => rfl
+  | t + 1, _, τ => by
+    rw [tapeShift, tapeShift_zero T t, iterationLaneEmbed_zero]
+    refine Prod.ext (Prod.ext (funext fun i => ?_) (funext fun y => ?_)) rfl
+    · simp [selectionShift, RefreshNumbering.refreshLaneEmbed, append_zero_zero, rowsPerm_zero]
+    · simp [selectionShift, shiftNum_zero]
+
 /-- **The local guard sum reads the input network only through its widths.** Let `fixed` and
 `fixed'` select the summands of the width-level plans of input networks `N` and `N'` with the same
 widths, with any output networks, and let their guess tapes have public widths `Wd` (`bound`,
-`bound'`). If every summand of both selections has a scalar bank into `scalar` at the base
-`(b, 0)` of every orbit `b` (`bank`, `bank'`), then the two local guard sums are equal. -/
+`bound'`). If every summand of the first selection has a scalar bank into `scalar` at the base
+`(b, 0)` of every orbit `b` (`bank`), then the two local guard sums are equal.
+
+The two selections follow the fixed grid on the same tapes, so they agree under translation by the
+zero lane, and every summand of the second selection has these banks too. -/
 theorem localGuardFlatSum_congr {K D : Type} [CommSemiring K] [Nontrivial K] [Fintype D]
     [DecidableEq D] {T : BlockTables K D} {v : T.Valid} (e : D ≃ Fin (Fintype.card D))
     {card : ℕ} (scalar : Fin card → K) {r depth k : ℕ}
@@ -467,8 +532,6 @@ theorem localGuardFlatSum_congr {K D : Type} [CommSemiring K] [Nontrivial K] [Fi
     (hw : ∀ a, N.width a = N'.width a)
     (bank : ∀ b j, Nonempty (((NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords
       (fixed j)).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar))
-    (bank' : ∀ b j, Nonempty (((NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords
-      (fixed' j)).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar))
     (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -488,6 +551,18 @@ theorem localGuardFlatSum_congr {K D : Type} [CommSemiring K] [Nontrivial K] [Fi
   obtain ⟨width, f, hf⟩ := N
   obtain ⟨width', g, hg⟩ := N'
   obtain rfl : width = width' := funext hw
+  open NativeOwnerSchedule PreparedContraction in
+  have bank' (b) (j) : Nonempty (((SelectedBlocks.ofMatchesGridWords (fixed' j)).prepared
+      (RecordFamily.original _)).ScalarBank (b, 0) scalar) := by
+    have h := (SelectedBlocks.ofMatchesGridWords (fixed' j)).shiftAgree_of_tapeShift 0
+      (SelectedBlocks.ofMatchesGridWords (fixed j)) (tapeShift_zero T _ _ _).symm
+      (SelectedBlocks.ofMatchesGridWords_allFollowGrid (fixed' j))
+      (SelectedBlocks.ofMatchesGridWords_allFollowGrid (fixed j))
+      fun a => by rw [iterationLaneEmbed_zero, shiftNum_zero]
+    refine ScalarBank.nonempty_iff.mpr
+      (SelectedBlocks.scalar_mem_range_of_shiftAgree 0 _ _ _ h.1 _ ?_)
+    rw [shiftNum_zero]
+    exact ScalarBank.nonempty_iff.mp (bank b j)
   have hseed (b) := orbitSeedTable_congr (laneOrders canonicalOrders) scalar fixed fixed' b
     (fun j => ⟨j, rfl, bank b j⟩) (fun j => ⟨j, rfl, bank' b j⟩)
   have hhead (j) (b) := summandCompactHead_eq_of_width_eq e (laneOrders canonicalOrders) scalar
