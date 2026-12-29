@@ -7,11 +7,14 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.MultiWordCertificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.MultiWordExecCut
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingPPT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingRealize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ChannelConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
@@ -3776,3 +3779,372 @@ private theorem test_multiSyncSig_promoted_api :
   enc_len
 
 end CslibFrontierTests.Crypto.UCMultiSyncSig
+
+/-! ## Tests for `UCAdaptiveOTPChannel.ErasingSampling{,PPT,Realize}`
+
+Non-vacuous positive and negative witnesses on the concrete prime-order Schnorr group
+`(p = 23, q = 11, g = 2)` via `schnorrDecodableGroups` (plus an abstract `F` assuming
+`F.toPrimeOrderGroupFamily.DDH`, never assuming DDH for toy `d23`), directly exercising all
+public definitions and theorems of `ErasingSampling`, `ErasingSamplingPPT`, and
+`ErasingSamplingRealize`.
+-/
+namespace CslibFrontierTests.Crypto.UCAdaptiveOTPChannelSampling
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open Turing.MultiTapeTM
+open scoped NNReal
+
+private abbrev F23 := schnorrDecodableGroups
+
+private def d23 : SchnorrGroup.Desc :=
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
+
+private abbrev constD23 : ℕ → F23.Desc := fun _ => d23
+
+private abbrev g23 : F23.Carrier d23 := F23.generator d23
+
+private abbrev badWord23 : List Bool := (d23.modulus - 1).bits
+
+private theorem badWord23_not_isElem : F23.isElem (d23, badWord23) = false :=
+  schnorrDecodableGroups_isElem_modulus_sub_one_false d23 (by decide)
+
+private theorem badWord23_decode_none : F23.decode d23 badWord23 = none := by
+  have h := badWord23_not_isElem
+  simp only [DecodablePrimeOrderGroupFamily.isElem] at h
+  cases hd : F23.decode d23 badWord23 with
+  | none => rfl
+  | some _ => simp [hd] at h
+
+/-! ### `ErasingSampling`: sanitization, word-level arithmetic, and preservation -/
+
+-- Positive + negative sanitization on `d23`: valid `encode g23` is retained, order-2 twist
+-- residue `badWord23` is dropped, and `senderExp := some 15` is clamped to `some 4` (`≠ s`).
+example :
+    let wG := F23.encode d23 g23
+    let dirty : BHState := { pubA := some badWord23, pubB := some wG, senderExp := some 15 }
+    let clean : BHState := { pubA := none, pubB := some wG, senderExp := some 4 }
+    bhSanitizeOpt F23 d23 (some wG) = some wG ∧
+    bhSanitizeOpt F23 d23 (some badWord23) = none ∧
+    bhSanitizeOpt F23 d23 (bhSanitizeOpt F23 d23 (some badWord23)) = none ∧
+    bhSanitizeState F23 d23 dirty = clean ∧
+    bhSanitizeState F23 d23 dirty ≠ dirty ∧
+    bhSanitizeState F23 d23 (bhSanitizeState F23 d23 dirty) = clean ∧
+    bhSanitizeState F23 d23 { corrupted := {0} } = { corrupted := {0} } := by
+  intro wG dirty clean
+  have hg : F23.isElem (d23, wG) = true := F23.isElem_encode d23 g23
+  have hb : F23.isElem (d23, badWord23) = false := badWord23_not_isElem
+  have hclean : bhSanitizeState F23 d23 dirty = clean := by
+    have h15 : 15 % F23.order d23 = 4 := by decide
+    simp only [bhSanitizeState, bhSanitizeOpt, dirty, clean, hg, hb, h15, Option.map_some,
+      Bool.false_eq_true, ↓reduceIte]
+  refine ⟨bhSanitizeOpt_some_of_isElem hg, by simp [bhSanitizeOpt, hb],
+    (bhSanitizeOpt_idemp F23 d23 (some badWord23)).trans (by simp [bhSanitizeOpt, hb]),
+    hclean, ?_, ?_, bhSanitizeState_empty F23 d23 {0}⟩
+  · intro heq
+    have := congrArg BHState.pubA (hclean.symm.trans heq)
+    cases this
+  · have hid := bhSanitizeState_idemp F23 d23 dirty
+    rw [hclean] at hid
+    rw [hclean]
+    exact hid
+
+-- Direct coverage of `bhSanitizeState_iff`, `bhSanitizeState_with`, `bhSanitizeState_withFlags`,
+-- `bhSanitizeState_setDeliveredA`, `bhSanitizeState_senderInit`, `bhSanitizeState_recvDerive`,
+-- `bhSanitizeState_bhFinishSenderWord`, `bhSanitizeState_bhDeliverB`,
+-- `bhSanitizeState_bhDeliverCWord`, and `applyInitialCorruptions_bhOTPChannelSampled`.
+example :
+    let wG := F23.encode d23 g23
+    let w2 := F23.smul (d23, 2, wG)
+    let base : BHState := { corrupted := ∅ }
+    let sWith := bhSanitizeState F23 d23
+      ⟨some wG, none, none, none, none, some 2, none, false, false, none, none, ∅⟩
+    sWith = ⟨some wG, none, none, none, none, some 2, none, false, false, none, none, ∅⟩ ∧
+    bhSanitizeState F23 d23 (bhDeliverB F23 d23 badWord23 base) =
+      bhDeliverB F23 d23 badWord23 base ∧
+    bhSanitizeState F23 d23 (bhFinishSenderWord F23 d23 base) = bhFinishSenderWord F23 d23 base ∧
+    bhSanitizeState F23 d23 (bhDeliverCWord F23 d23 wG base) = bhDeliverCWord F23 d23 wG base ∧
+    (bhOTPChannelSampled F23 constD23).applyInitialCorruptions 0 {1} {} = { corrupted := {1} } ∧
+    bhSanitizeOpt F23 d23 (some w2) = some w2 := by
+  intro wG w2 base sWith
+  have hg : F23.isElem (d23, wG) = true := F23.isElem_encode d23 g23
+  have h0 : bhSanitizeState F23 d23 base = base := bhSanitizeState_empty F23 d23 ∅
+  have hord : 2 < F23.order d23 := by decide
+  have hwith : sWith =
+      ⟨some wG, none, none, none, none, some 2, none, false, false, none, none, ∅⟩ :=
+    bhSanitizeState_with (bhSanitizeOpt_some_of_isElem hg) rfl rfl rfl rfl
+      (by simp [Nat.mod_eq_of_lt hord]) rfl rfl rfl
+  have _ := bhSanitizeState_iff.mp h0
+  have _ := bhSanitizeState_withFlags h0 true {0}
+  have _ := bhSanitizeState_setDeliveredA h0 hg
+  have _ := bhSanitizeState_senderInit h0 hord (w := none) rfl
+  have _ := bhSanitizeState_recvDerive h0 hg 2
+  refine ⟨hwith, bhSanitizeState_bhDeliverB badWord23 h0,
+    bhSanitizeState_bhFinishSenderWord h0, bhSanitizeState_bhDeliverCWord wG h0,
+    applyInitialCorruptions_bhOTPChannelSampled F23 constD23 0 {1},
+    bhSanitizeOpt_some_of_isElem (by
+      exact (congrArg (fun x => F23.isElem (d23, x))
+        (F23.smul_encode d23 2 g23)).trans (F23.isElem_encode d23 _))⟩
+
+-- Word-level subtraction and step equivalences on valid and twist-residue words.
+private theorem wordSub_wrap_test (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (bad : List Bool) (hbad : F.decode desc bad = none) :
+    let g := F.generator desc
+    let wC := F.encode desc (7 • g)
+    let wM := F.encode desc (2 • g)
+    let wK := F.encode desc (5 • g)
+    let sFin : BHState := { senderExp := some 2, pendingMsg := some wM, deliveredB := some wK }
+    let sDel : BHState := { recvKey := some wK, pubC := none, corrupted := {0} }
+    bhFinishSenderWord F desc sFin = bhFinishSender F desc sFin ∧
+    bhDeliverCWord F desc wC sDel = bhDeliverC F desc wC sDel ∧
+    bhDeliverCWord F desc bad sDel = sDel ∧
+    F.isElem (desc, F.smul (desc, 2, F.encode desc g)) = true ∧
+    (match some wC, some wM with
+      | some w₁, some w₂ => if F.isElem (desc, w₁) && F.isElem (desc, w₂) then
+          some (F.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
+      | _, _ => none) = some wK ∧
+    (match some wC, some bad with
+      | some w₁, some w₂ => if F.isElem (desc, w₁) && F.isElem (desc, w₂) then
+          some (F.toPrimeOrderGroupFamily.wordSub desc w₁ w₂) else none
+      | _, _ => none) = none := by
+  intro g wC wM wK sFin sDel
+  have hsub1 := bhWordSubOpt_eq F desc (some wC) (some wM)
+  have hsub2 := bhWordSubOpt_eq F desc (some wC) (some bad)
+  simp only [Option.bind_some, hbad, wC, wM, F.decode_encode] at hsub1 hsub2
+  have h72 : 7 • g - 2 • g = 5 • g := sub_eq_iff_eq_add.mpr (by rw [← add_nsmul])
+  rw [h72] at hsub1
+  have hbe : F.isElem (desc, bad) = false := by
+    simp [DecodablePrimeOrderGroupFamily.isElem, hbad]
+  refine ⟨bhFinishSenderWord_eq F desc sFin, bhDeliverCWord_eq F desc wC sDel, ?_, ?_, hsub1, hsub2⟩
+  · simp [bhDeliverCWord, sDel, hbe]
+  · rw [F.smul_encode]
+    exact F.isElem_encode desc _
+
+example : True := by
+  have _ := wordSub_wrap_test F23 d23 badWord23 badWord23_decode_none
+  trivial
+
+-- Support sanitization for all four sampled transition functions, plus direct references to
+-- `bhNetStepSampled`, `bhSimSyncSenderSampled`, `bhSimSyncRecvSampled`,
+-- `bhSimSyncDeliverSampled`, `bhSimSyncSampled`, `bhSimDeliverCSampled`, `bhSimBodySampled`, and
+-- `bhOTPSimSampled`.
+example (κ : ℕ) :
+    let wG := F23.encode d23 g23
+    let base : BHState := { corrupted := ∅ }
+    let sm : SmtStatus := { submitted := false, live := false, receiverActive := false }
+    let st0 : BHSimState := { bh := base }
+    (∀ p ∈ (bhSenderStepSampled F23 κ d23 (.send wG) base).eval.support,
+      bhSanitizeState F23 d23 p.2 = p.2) ∧
+    (∀ s' ∈ (bhRecvDeriveSampled F23 κ d23 wG base).eval.support,
+      bhSanitizeState F23 d23 s' = s') ∧
+    (∀ p ∈ (bhRecvStepSampled F23 κ d23 base).eval.support,
+      bhSanitizeState F23 d23 p.2 = p.2) ∧
+    (∀ p ∈ (bhDeliverASampled F23 κ d23 wG base).eval.support,
+      bhSanitizeState F23 d23 p.2 = p.2) ∧
+    bhNetStepSampled F23 κ d23 .leakA base = pure (.leak none, base) ∧
+    bhSimSyncSenderSampled F23 κ d23 sm base = pure base ∧
+    bhSimSyncRecvSampled F23 κ d23 sm base = pure base ∧
+    bhSimSyncDeliverSampled F23 κ d23 sm st0 base = pure st0 ∧
+    bhSimSyncSampled F23 κ d23 { bh := { corrupted := {0, 1} } } =
+      (queryNet (.net .status) >>= fun _ => pure { bh := { corrupted := {0, 1} } }) ∧
+    bhSimDeliverCSampled F23 d23 wG { st0 with simDelivered := true } =
+      pure (.net .ack, { st0 with simDelivered := true }) ∧
+    bhSimBodySampled F23 κ d23 (.net .leakA) st0 = pure (.net (.leak none), st0) ∧
+    (bhOTPSimSampled F23 constD23 (fun _ => ∅)).initial κ = ∅ := by
+  intro wG base sm st0
+  have h0 : bhSanitizeState F23 d23 base = base := bhSanitizeState_empty F23 d23 ∅
+  have hg : F23.isElem (d23, wG) = true := F23.isElem_encode d23 g23
+  refine ⟨fun _ hp => bhSanitizeState_bhSenderStepSampled h0 hp,
+    fun _ hp => bhSanitizeState_bhRecvDeriveSampled h0 hg hp,
+    fun _ hp => bhSanitizeState_bhRecvStepSampled h0 hp,
+    fun _ hp => bhSanitizeState_bhDeliverASampled h0 hp,
+    rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
+  simp only [bhSimSyncSampled, bhSimSyncSenderSampled, bhSimSyncRecvSampled,
+    bhSimSyncDeliverSampled]
+  congr 1
+
+/-! ### `ErasingSamplingPPT`: word-port round-trip, reply bounds, and strict-PPT certificates -/
+
+-- `fsmtAdaptiveNetPort` round-trips a valid query and decodes a malformed word safely (negative).
+example :
+    let q : AdaptiveNetQ 2 SmtInput SmtBackdoor := .net .deliver
+    fsmtAdaptiveNetPort.queryDecoder.decode (fsmtAdaptiveNetPort.query q) = q ∧
+    fsmtAdaptiveNetPort.reply (.net { submitted := true, live := false, receiverActive := false })
+      ≠ fsmtAdaptiveNetPort.reply (.net { submitted := false, live := false,
+                                          receiverActive := false }) := by
+  intro q
+  refine ⟨fsmtAdaptiveNetPort.queryDecoder.decode_enc q, fun h => ?_⟩
+  have hinj := fsmtAdaptiveNetPort.reply.injective h
+  cases hinj
+
+-- Reply bounds and strict-PPT certificates on `constD23` for both `CorruptionMode.erasing` and
+-- `CorruptionMode.nonErasing`, plus `isPPT_compAdaptiveSim_bhOTPSimSampled` on the dummy
+-- adversary.
+example :
+    let D0 := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool) (View := BHView)
+      (fun _ => ∅) BHNetQ BHNetR
+    Machine.IsReplyBounded (n := 0) (fun κ _ => (bhOTPChannelSampled F23 constD23).machine κ)
+      WordInterface.empty (WordInterface.protocol smtParty bhNetPort) ∧
+    Machine.IsPPTFamily (n := 0) (fun κ _ => (bhOTPChannelSampled F23 constD23).machine κ)
+      WordInterface.empty (WordInterface.protocol smtParty bhNetPort) ∧
+    (bhOTPChannelSampled F23 constD23).toStatic.IsPPT smtParty bhNetPort ∧
+    Machine.IsReplyBounded (fun κ C => adaptiveRouter .static
+      (bhOTPChannelSampled F23 constD23) κ C) WordInterface.empty bhDummyInterface ∧
+    Machine.IsReplyBounded (fun κ C => adaptiveRouter .adaptive
+      (bhOTPChannelSampled F23 constD23) κ C) WordInterface.empty bhDummyInterface ∧
+    Machine.IsPPTFamily (fun κ C => adaptiveRouter .static
+      (bhOTPChannelSampled F23 constD23) κ C) WordInterface.empty bhDummyInterface ∧
+    Machine.IsPPTFamily (fun κ C => adaptiveRouter .adaptive
+      (bhOTPChannelSampled F23 constD23) κ C) WordInterface.empty bhDummyInterface ∧
+    Machine.IsReplyBounded (n := 0)
+      (fun κ _ => (bhOTPSimSampled F23 constD23 (fun _ => ∅)).machine κ)
+      (WordInterface.net fsmtAdaptiveNetPort) (WordInterface.net bhAdaptiveNetPort) ∧
+    (bhOTPSimSampled F23 constD23 (fun _ => ∅)).IsPPT fsmtAdaptiveNetPort bhAdaptiveNetPort ∧
+    (compAdaptiveSim (bhOTPSimSampled F23 constD23 (fun _ => ∅)) D0).IsPPT
+      fsmtAdaptiveNetPort bhAdaptiveNetPort := by
+  intro D0
+  have hd : ComputableInPolyTime constD23 encUnary F23.encDesc := .const d23
+  have hC₀ : ComputableInPolyTime (fun _ : ℕ => (∅ : Finset (Fin 2))) encUnary
+      (encFinite (Finset (Fin 2))) := .const ∅
+  have hB : PolynomiallyBounded fun κ => F23.elemLenBound (constD23 κ) := by
+    dsimp only [constD23]
+    fun_prop
+  have hD0 : D0.IsPPT bhAdaptiveNetPort bhAdaptiveNetPort :=
+    Machine.isPPTFamily_id (WordInterface.net bhAdaptiveNetPort)
+  exact ⟨bhOTPChannelSampled_machine_isReplyBounded F23 hB,
+    bhOTPChannelSampled_machine_isPPT F23 hd,
+    bhOTPChannelSampled_toStatic_isPPT F23 hd,
+    bhOTPChannelSampled_router_isReplyBounded .static F23 hB,
+    bhOTPChannelSampled_router_isReplyBounded .adaptive F23 hB,
+    bhOTPChannelSampled_router_isPPT .static F23 hd,
+    bhOTPChannelSampled_router_isPPT .adaptive F23 hd,
+    bhOTPSimSampled_isReplyBounded F23 (fun _ => ∅) hB,
+    bhOTPSimSampled_isPPT F23 hd hC₀,
+    isPPT_compAdaptiveSim_bhOTPSimSampled F23 hd hC₀ bhAdaptiveNetPort hD0⟩
+
+/-! ### `ErasingSamplingRealize`: completeness, dyadic closeness, DDH-free, and DDH bounds -/
+
+-- Honest completeness (real and ideal), dyadic sampling closeness (both corruption modes and
+-- `compAdaptiveSim`), and nonempty-`C₀` DDH-free bounds (concrete, `IndistinguishableWithin`, and
+-- `Computational.Close`) on `constD23` with non-identity message `g23`.
+example (κ : ℕ) (z : List Bool) :
+    let D0 := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool) (View := BHView)
+      (fun _ => ∅) BHNetQ BHNetR
+    let D1 := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool) (View := BHView)
+      (fun _ => {0}) BHNetQ BHNetR
+    let S0 := bhOTPSimSampled F23 constD23 (fun _ => ∅)
+    let S1 := bhOTPSimSampled F23 constD23 (fun _ => {0})
+    let Zg := bhHonestEnv F23 constD23 (fun _ => g23)
+    (adaptiveExec .adaptive (bhOTPChannelSampled F23 constD23) D0 Zg κ z).eval = PMF.pure true ∧
+    (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23) S0 Zg κ z).eval = PMF.pure true ∧
+    CloseTo (adaptiveExec .static (bhOTPChannelSampled F23 constD23) D0 Zg κ z).eval
+      (adaptiveExec .static (bhOTPChannel F23 constD23) D0 Zg κ z).eval (2 / 2 ^ κ : ℝ≥0) ∧
+    CloseTo (adaptiveExec .adaptive (bhOTPChannelSampled F23 constD23) D0 Zg κ z).eval
+      (adaptiveExec .adaptive (bhOTPChannel F23 constD23) D0 Zg κ z).eval (2 / 2 ^ κ : ℝ≥0) ∧
+    CloseTo (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23) S0 Zg κ z).eval
+      (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23)
+        (bhOTPSim F23 constD23 (fun _ => ∅)) Zg κ z).eval (3 / 2 ^ κ : ℝ≥0) ∧
+    CloseTo (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23)
+        (compAdaptiveSim S0 D0) Zg κ z).eval
+      (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23)
+        (compAdaptiveSim (bhOTPSim F23 constD23 (fun _ => ∅)) D0) Zg κ z).eval (3 / 2 ^ κ : ℝ≥0) ∧
+    adaptiveAdvantage .adaptive (bhOTPChannelSampled F23 constD23)
+      (fsmtGroupAdaptive F23 constD23) D1 (compAdaptiveSim S1 D1) Zg κ z ≤ (4 : ℝ≥0) / 2 ^ κ ∧
+    Game.IndistinguishableWithin
+      (adaptiveWorld .adaptive (bhOTPChannelSampled F23 constD23) D1)
+      (adaptiveWorld .adaptive (fsmtGroupAdaptive F23 constD23) (compAdaptiveSim S1 D1))
+      (fun k (r : ULift.{1} ℕ) test => AdaptiveEnvWithin k r.down test)
+      (fun k _ => (4 : ℝ≥0) / 2 ^ k) ∧
+    Computational.Close (adaptiveExec .adaptive (bhOTPChannelSampled F23 constD23) D1 Zg)
+      (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23) (compAdaptiveSim S1 D1) Zg) := by
+  intro D0 D1 S0 S1 Zg
+  have hne : ∀ k : ℕ, D1.initial k ≠ ∅ := fun _ => by
+    dsimp only [D1, adaptiveDummyAdversary]
+    decide
+  exact ⟨eval_adaptiveExec_bhOTPChannelSampled_honest_complete F23 constD23 (fun _ => g23) κ z,
+    eval_adaptiveExec_fsmt_bhOTPSimSampled_honest_complete F23 constD23 (fun _ => g23) κ z,
+    closeTo_eval_adaptiveExec_bhOTPChannelSampled .static F23 constD23 D0 Zg κ z,
+    closeTo_eval_adaptiveExec_bhOTPChannelSampled .adaptive F23 constD23 D0 Zg κ z,
+    closeTo_eval_adaptiveExec_bhOTPSimSampled F23 constD23 (fun _ => ∅) Zg κ z,
+    closeTo_eval_adaptiveExec_compAdaptiveSim_bhOTPSimSampled F23 constD23 (fun _ => ∅) D0 Zg κ z,
+    advantage_bhOTPChannelSampled_fsmt_of_nonempty F23 constD23 D1 Zg κ (hne κ) z,
+    bhOTPChannelSampled_fsmt_indistinguishableWithin_of_nonempty F23 constD23 D1 hne _,
+    close_bhOTPChannelSampled_fsmt_of_nonempty F23 constD23 D1 hne Zg⟩
+
+-- Negative boundary witness: twist-residue `badWord23` is rejected by `bhDeliverB` whereas valid
+-- `encode g23` is accepted (and `∅` fails `C₀ ≠ ∅` required by the DDH-free theorems).
+example :
+    let wG := F23.encode d23 g23
+    let base : BHState := { pubB := some wG }
+    bhDeliverB F23 d23 badWord23 base = base ∧
+    bhDeliverB F23 d23 wG base ≠ base ∧
+    ¬ ((∅ : Finset (Fin 2)) ≠ ∅) := by
+  intro wG base
+  have hb : F23.isElem (d23, badWord23) = false := badWord23_not_isElem
+  have hg : F23.isElem (d23, wG) = true := F23.isElem_encode d23 g23
+  refine ⟨by
+      simp only [bhDeliverB, base, hb, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte],
+    fun heq => ?_, by decide⟩
+  have h := congrArg BHState.deliveredB heq
+  simp only [bhDeliverB, base, hg, Option.isNone_none, Bool.true_and, decide_true,
+    Bool.true_or, ↓reduceIte] at h
+  cases h
+
+-- Concrete DDH + sampling bounds on `constD23` (sampled, fixed, and `compAdaptiveSim`).
+example (κ : ℕ) (z : List Bool) :
+    let gen := fun n => PMF.pure (constD23 n)
+    let Z0 := bhZeroPadEnv F23 constD23
+    let D0 := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool) (View := BHView)
+      (fun _ => ∅) BHNetQ BHNetR
+    let S0 := bhOTPSimSampled F23 constD23 (fun _ => ∅)
+    let draw : Computational.Sampler := fun _ => pure z
+    Game.advantage
+      (Computational.sampled (adaptiveExec .adaptive (bhOTPChannelSampled F23 constD23) D0 Z0)
+        draw κ)
+      (Computational.sampled (adaptiveExec .adaptive (fsmtGroupAdaptive F23 constD23) S0 Z0)
+        draw κ) ≤
+      Game.advantage
+        (F23.ddhRealGame gen (bhDDHDistinguisherSampled F23 (fun _ => ∅) Z0 draw) κ)
+        (F23.ddhRandomGame gen (bhDDHDistinguisherSampled F23 (fun _ => ∅) Z0 draw) κ) +
+        (5 : ℝ≥0) / 2 ^ κ ∧
+    adaptiveAdvantage .adaptive (bhOTPChannelSampled F23 constD23)
+      (fsmtGroupAdaptive F23 constD23) D0 S0 Z0 κ z ≤
+      Game.advantage
+        (F23.ddhRealGame gen (bhDDHDistinguisher F23 (fun _ => ∅) Z0 z) κ)
+        (F23.ddhRandomGame gen (bhDDHDistinguisher F23 (fun _ => ∅) Z0 z) κ) +
+        (5 : ℝ≥0) / 2 ^ κ ∧
+    adaptiveAdvantage .adaptive (bhOTPChannelSampled F23 constD23)
+      (fsmtGroupAdaptive F23 constD23) D0 (compAdaptiveSim S0 D0) Z0 κ z ≤
+      Game.advantage
+        (F23.ddhRealGame gen (bhDDHDistinguisher F23 (fun _ => ∅)
+          (absorbAdaptiveAdversary D0 Z0) z) κ)
+        (F23.ddhRandomGame gen (bhDDHDistinguisher F23 (fun _ => ∅)
+          (absorbAdaptiveAdversary D0 Z0) z) κ) + (5 : ℝ≥0) / 2 ^ κ :=
+  ⟨advantage_bhOTPChannelSampled_fsmt_sampled_le_ddh F23 constD23 (fun _ => ∅) _ _ κ,
+   advantage_bhOTPChannelSampled_fsmt_le_ddh F23 constD23 (fun _ => ∅) _ κ z,
+   advantage_bhOTPChannelSampled_fsmt_compAdaptiveSim_le_ddh F23 constD23 _ _ κ z⟩
+
+-- Asymptotic `Computational.Close` for an abstract group family `F` assuming `DDH` (never
+-- assuming `DDH` for fixed-width `d23`).
+example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))
+    (hzero : ComputableInPolyTime (fun κ => F.encode (d κ) 0) encUnary encBits)
+    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n))) :
+    let D := adaptiveDummyAdversary (In := SmtInput) (Out := List Bool) (View := BHView)
+      C₀ BHNetQ BHNetR
+    let S := bhOTPSimSampled F d C₀
+    Computational.Close (adaptiveExec .adaptive (bhOTPChannelSampled F d) D (bhZeroPadEnv F d))
+      (adaptiveExec .adaptive (fsmtGroupAdaptive F d) S (bhZeroPadEnv F d)) ∧
+    Computational.Close (adaptiveExec .adaptive (bhOTPChannelSampled F d) D (bhZeroPadEnv F d))
+      (adaptiveExec .adaptive (fsmtGroupAdaptive F d) (compAdaptiveSim S D)
+        (bhZeroPadEnv F d)) := by
+  intro D S
+  have hZ0 := isOraclePPTOn_bhZeroPadEnv F hzero
+  have hA : D.IsPPT bhAdaptiveNetPort bhAdaptiveNetPort :=
+    Machine.isPPTFamily_id (WordInterface.net bhAdaptiveNetPort)
+  have hrb := (Machine.isReplyBounded_id (n := 0) (WordInterface.net bhAdaptiveNetPort)).liftRight
+    (iL := bhAdaptivePartyInterface)
+  exact ⟨close_bhOTPChannelSampled_fsmt_of_ddh F hddh hZ0,
+    close_bhOTPChannelSampled_fsmt_compAdaptiveSim_of_ddh F hddh hA hZ0
+      (Computational.ReplyCapOn.of_global _ ∅ hrb)⟩
+
+end CslibFrontierTests.Crypto.UCAdaptiveOTPChannelSampling
