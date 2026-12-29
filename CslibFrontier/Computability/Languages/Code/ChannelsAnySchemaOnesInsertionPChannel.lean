@@ -51,6 +51,12 @@ namespace Cslib.Language
 
 variable {α : Type*}
 
+private theorem AnySchema.IsBlock.zero_mem_dom {β : Type*} {φ : AnySchema β} {b : AnySchema.Block}
+    (hb : φ.IsBlock b) : 0 ∈ b.dom := by
+  rcases b with ⟨s, p⟩ | s | s | c
+  · exact ⟨le_rfl, by exact_mod_cast hb.1⟩
+  all_goals simp [AnySchema.Block.dom]
+
 namespace FullChannel
 
 open AnySchema
