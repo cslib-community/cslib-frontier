@@ -39,12 +39,15 @@ register_result "opendp-tabular-fallible-combinators" where
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point audit by \
     tholop-source-opendp-tabular-combinators at commit \
-    bd2bdc143b779bc4dad55d8230a44d13471f6414 (meaning hash 15662b4155589b2f; not human \
-    review): 6/6 SOURCE PASS for library-original entry (original := true, sources := []), \
-    verifying all opened metric-cast, fallible, coupling, stochastic-rounding, and tabular \
-    definitions, all 11 registered theorems and 3 corollaries, standard-3 axioms \
-    [propext, Classical.choice, Quot.sound], scope disclosures, and all 4 inline concrete \
-    non-vacuous witnesses."
+    db069f7d3b35a356192bedfc0e25b883c8a1e46f (meaning hash 6827d35803d8c19c; \
+    https://github.com/cslib-community/cslib-frontier/pull/24300; not human review): \
+    6/6 SOURCE PASS for library-original entry (original := true, sources := []), \
+    verifying polymorphic Combinators.clampTransformation, all opened metric-cast, \
+    fallible, coupling, stochastic-rounding, and tabular definitions (including \
+    [Nonempty ι]-guarded clampedRealMeanGaussianMeasurement and |ι|-scaled \
+    boundedVarianceGaussianMeasurement), all 10 registered theorems and 3 corollaries, \
+    standard-3 axioms [propext, Classical.choice, Quot.sound], scope disclosures, and \
+    all 4 inline concrete non-vacuous witnesses."
   scope := "Library-original Lean formalization extending Cslib.Privacy.Combinators with four \
     OpenDP-style components over exact discrete PMF laws and exact ℤ/ℝ arithmetic: (1) dataset \
     and numeric metric-cast bridges (DataMetric.comap, changeOneHistogramMetric, \
