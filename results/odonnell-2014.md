@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 95 | 0 | 22 | 0 | 19 | **69.9%** | 63.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 177 | 7 | 48 | 0 | 68 | **61.3%** | 59.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 41 | 0 | 10 | 0 | 15 | **62.1%** | 28.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 142 | 7 | 27 | 0 | 149 | **45.8%** | 33.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **455** | **14** | **107** | **0** | **251** | **56.7%** | **45.1%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 143 | 7 | 27 | 0 | 148 | **46.2%** | 34.1% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **456** | **14** | **107** | **0** | **250** | **56.8%** | **45.1%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 11 | **82.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 37 | 4 | 6 | 30 | **53.2%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 38 | 4 | 6 | 29 | **54.5%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **41 covered** (53.2% of formalizable; 37 direct, 4 source corrected), 6 partial, 30 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **42 covered** (54.5% of formalizable; 38 direct, 4 source corrected), 6 partial, 29 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -580,7 +580,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **41 covered** (53.2% of fo
 | Ex. 6.20, Elementary rank computation of the complete quadratic function | Exercise | 166 | **Not located.** Inductive quadratic decomposition of `∑_{i<j} x_i x_j` is not located. |
 | Ex. 6.21, Exact Fourier expansion and exponential regularity of mod_3 | Exercise | 166 | **Covered.** `Cslib.BitString.mod3`, `Cslib.BitString.bitVal_mod3_eq_sum`, `Cslib.BitString.fourierCoeff_bitVal_mod3_empty`, `Cslib.BitString.fourierCoeff_bitVal_mod3_of_nonempty`, and `Cslib.BitString.isFourierRegular_bitVal_mod3` in [ModThree.lean](../CslibFrontier/Foundations/BooleanAnalysis/ModThree.lean) (registered `odonnell-mod3-fourier-regularity`). |
 | Ex. 6.22, Individual bit evaluation in poly(ℓ) time for Theorem 6.30 | Exercise | 166 | **Not located.** Certified `poly(ℓ)` bit-access algorithm for AGHP powering is not located. |
-| Ex. 6.23, Improved bias and block-inner-product modification of Theorem 6.30 | Exercise | 166 | **Not located.** Refinements of the AGHP powering construction are not located. |
+| Ex. 6.23, Improved bias and block-inner-product modification of Theorem 6.30 | Exercise | 166 | **Covered.** Part (a): `Cslib.BitString.isSmallBias_poweringBits_sub_two_zpow` and `Cslib.BitString.exists_isSmallBias_sub_two_zpow` (`2⁻ᵗ - 2⁻ˡ` bias); Part (b): literal `1..n` map (`Cslib.BitString.blockPoweringPos`, `Cslib.BitString.blockPoweringPosBits`, `Cslib.BitString.isSmallBias_blockPoweringPos`, `Cslib.BitString.isSmallBias_blockPoweringPosBits`, `Cslib.BitString.isSmallBias_blockPoweringPosBits_two_zpow`) and combined `0..n-1` map (`Cslib.BitString.blockPowering`, `Cslib.BitString.blockPoweringBits`, `Cslib.BitString.bias_blockPowering`, `Cslib.BitString.isSmallBias_blockPowering`, `Cslib.BitString.isSmallBias_blockPoweringBits`, `Cslib.BitString.isSmallBias_blockPoweringBits_sub_two_zpow`, `Cslib.BitString.exists_isSmallBias_blockPowering`, `Cslib.BitString.exists_isSmallBias_blockPowering_sub_two_zpow`) in [SmallBias/BlockPowering.lean](../CslibFrontier/Probability/SmallBias/BlockPowering.lean) (registered `odonnell-aghp-powering-refinements`). |
 | Ex. 6.24, Random multiset of size O(n/ε^2) is ε-biased w.h.p. | Exercise | 166 | **Covered.** `Cslib.BitString.exists_isSmallBias_map_of_ceil_le` and `Cslib.BitString.exists_isSmallBiasMultiset_of_rat` in [SmallBias/Random.lean](../CslibFrontier/Probability/SmallBias/Random.lean). |
 | Ex. 6.25, Freivalds' matrix-multiplication verification and derandomization | Exercise | 166 | **Not located.** Freivalds' algorithm and its `ε`-biased derandomization are not located. |
 | Ex. 6.26, Pairwise independence (k = 2) with m = ℓ | Exercise | 166 | **Covered (source corrected).** `Cslib.BitString.exists_pairwise_indep_matrix_of_lt_two_pow` and `Cslib.BitString.exists_pairwise_indep_rowSpace_card_le` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). Source correction: the literal carryover `n = 2^ℓ` from Theorem 6.32 cannot be achieved with `m = ℓ` because `𝔽₂^ℓ` has only `2^ℓ - 1` nonzero vectors; the sharp range `n < 2^ℓ` gives a pairwise independent linear subspace of size `≤ 2n` for every `n ≥ 1` via `m = ⌈log₂(n + 1)⌉` (existence and cardinality only; Corollary 6.33's deterministic running time remains open). |
