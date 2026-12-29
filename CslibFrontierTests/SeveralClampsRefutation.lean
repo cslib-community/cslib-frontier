@@ -14,13 +14,13 @@ import CslibFrontier.Tactic.DecideParse
 /-! # Tests for circuits with several supply rails that almost never settle
 
 The circuit and its values are invented: the two-stage amplifier of the tests of `SeveralClamps`
-with a hundred times the gain in its first stage, so that the loop oscillates. Its stages run into
+with a hundred times the gain in its first stage. Its stages run into
 supply rails at `a` and at `lim`. The certificate is the output of an untrusted generator and is
 checked by the kernel (`decide +kernel`).
 
 * **Unstable between the rails**: almost no trajectory comes to rest there, for any constant input.
-* **Rejections**: the certificate for a state in which a clamp conducts (the circuit is then
-  stable), a rate of zero, a rate that is too large, and rails in the wrong order.
+* **Rejections**: the certificate for a state in which a clamp conducts, a rate of zero, a rate that
+  is too large, and rails in the wrong order.
 -/
 
 set_option linter.privateModule false

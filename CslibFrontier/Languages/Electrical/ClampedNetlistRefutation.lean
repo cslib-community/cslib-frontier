@@ -233,14 +233,6 @@ private theorem latch_sound {z₁ z₂ : List ℚ} (h : (latch z₁ z₂).check 
   have h (z : List ℚ) := Netlist.stored_realOfList (c := c.withClamp p q) z ⟨b, hb⟩
   exact_mod_cast (h z₁).symm.trans (h₀.trans (h z₂))
 
-/-- A mode that grows in the Euclidean norm grows in the greatest coordinate. -/
-theorem tendsto_norm_of_toLp {n : ℕ} {f : ℝ → Fin n → ℝ}
-    (h : Tendsto (fun t => ‖WithLp.toLp 2 (f t)‖) atTop atTop) :
-    Tendsto (fun t => ‖f t‖) atTop atTop := by
-  rw [tendsto_norm_atTop_iff_cobounded] at h ⊢
-  exact (PiLp.continuousLinearEquiv 2 ℝ
-    fun _ : Fin n => ℝ).antilipschitzWith.tendsto_cobounded.comp h
-
 /-- The current of a nondecreasing clamp law behind a resistance is unique. -/
 private theorem eq_of_eq_apply_sub_mul {g : ℝ → ℝ} (hg : Monotone g) {r η w w' : ℝ} (hr : 0 ≤ r)
     (hw : w = g (η - r * w)) (hw' : w' = g (η - r * w')) : w = w' := by
@@ -378,13 +370,14 @@ theorem ae_not_tendsto_of_check {dec : SparseDecouplingCert} {real : SparseReali
   obtain ⟨D, F, K, r, hA, hF, hr, hlin, -, hstate⟩ := exists_field h
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨-, ⟨-, hinst⟩, hrate⟩ := h
-  have hgrow := tendsto_norm_of_toLp (InstabilityCert.tendsto_norm_of_check hinst hrate)
+  have hgrow := Cslib.ForMathlib.exists_lt_norm_of_tendsto_norm_toLp
+    (InstabilityCert.tendsto_norm_of_check hinst hrate)
   have hnull := Cslib.ForMathlib.volume_setOf_tendsto_eq_zero hF Metric.isOpen_ball
     (f := -(D.A *ᵥ (D.Q₁' *ᵥ realOfList _ z₀)))
     (fun x hx => by rw [hlin x (Metric.ball_subset_closedBall hx), mulVec_sub, sub_eq_add_neg])
     (by
       rw [hA]
-      exact fun C => ((eventually_ge_atTop 0).and (hgrow.eventually_gt_atTop C)).exists)
+      exact hgrow)
   obtain ⟨X, hX, hXs⟩ := Netlist.exists_stateMap D
   filter_upwards [Netlist.ae_notMem_of_volume_eq_zero hX hnull] with s hs φ i hφ h₀ hlim
   refine hs ⟨_, ?_, hstate φ i hφ, _, Metric.mem_ball_self hr, ?_⟩

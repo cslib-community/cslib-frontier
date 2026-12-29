@@ -174,7 +174,7 @@ private theorem volume_mode_eq_zero {R : Fin K.length → Rails} (hR : ∀ k, (R
   obtain ⟨Kf, hf⟩ := exists_lipschitzWith_field (A := (cert.model c K).toSystem.A)
     (B := (cert.model c K).toSystem.B) (C := (cert.model c K).toSystem.C)
     (fun k => (R k).lipschitzWith_current) f e
-  have hgrow := ClampRefutation.tendsto_norm_of_toLp
+  have hgrow := Cslib.ForMathlib.exists_lt_norm_of_tendsto_norm_toLp
     (InstabilityCert.tendsto_norm_of_check hinst hrate)
   have hopen : IsOpen {z : Fin cert.dec.k → ℝ | ∀ k,
       e k - ((cert.model c K).toSystem.C *ᵥ z) k ∈ (R k).interior (m k)} := by
@@ -184,7 +184,7 @@ private theorem volume_mode_eq_zero {R : Fin K.length → Rails} (hR : ∀ k, (R
     (A := (ofLists cert.dec.k cert.dec.k (cert.modeRows c K fun k => (R k).slope (m k))).map (↑))
     (f := (cert.model c K).toSystem.B *ᵥ (fun k => ((R k).slope (m k) : ℝ) * e k +
       (R k).offset (m k)) + f) (fun x hx => ?_)
-    fun C => ((eventually_ge_atTop 0).and (hgrow.eventually_gt_atTop C)).exists
+    hgrow
   have hw : (fun k => (R k).current (e k - ((cert.model c K).toSystem.C *ᵥ x) k)) =
       (fun k => ((R k).slope (m k) : ℝ) * e k + (R k).offset (m k)) -
         (diagonal (fun k => ((R k).slope (m k) : ℝ)) * (cert.model c K).toSystem.C) *ᵥ x := by
@@ -224,17 +224,18 @@ theorem ae_not_tendsto_of_check (h : cert.check c K R m = true) (u : Fin c.input
   simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨hc, hR⟩, hinst⟩, hrate⟩ := h
-  obtain ⟨f, e, X, Φ, I, hΦ, -, hX, hV, -, htraj, -, S, -, hS⟩ :=
-    ClampLoopCert.exists_coordinates hc (fun k => (R k).lipschitzWith_current.continuous) u
-  filter_upwards [Netlist.ae_notMem_of_volume_eq_zero hX
-    (ClampLoopCert.volume_mode_eq_zero hR hinst hrate f e)]
+  obtain ⟨S⟩ :=
+    ClampLoopCert.nonempty_coordinates hc (fun k => (R k).lipschitzWith_current.continuous) u
+  filter_upwards [Netlist.ae_notMem_of_volume_eq_zero S.surjective_state
+    (ClampLoopCert.volume_mode_eq_zero hR hinst hrate S.f S.e)]
     with s hs φ i hφ h₀ ⟨φ₁, i₁, hm, hφ₁, hi₁⟩
-  obtain ⟨hx, hr⟩ := htraj φ i hφ
-  have hlim := (X.continuous_of_finiteDimensional.tendsto _).comp (hφ₁.prodMk_nhds hi₁)
-  have hφX : φ₁ = Φ (X (φ₁, i₁)) := tendsto_nhds_unique hφ₁
-    (((hΦ.tendsto _).comp hlim).congr' ((eventually_ge_atTop 0).mono fun t ht => (hr t ht).1.symm))
-  refine hs ⟨_, by rw [hS, h₀, ← hS], hx, X (φ₁, i₁), fun k => ?_, hlim⟩
-  rw [← hV, ← hφX]
+  have hlim := (S.state.continuous_of_finiteDimensional.tendsto _).comp (hφ₁.prodMk_nhds hi₁)
+  have hφX : φ₁ = S.potentials (S.state (φ₁, i₁)) := tendsto_nhds_unique hφ₁
+    (((S.continuous_potentials.tendsto _).comp hlim).congr' ((eventually_ge_atTop 0).mono
+      fun t ht => (S.eq_of_isClippedTrajectoryOn φ i hφ t ht).1.symm))
+  refine hs ⟨_, by rw [S.state_eq_ofStored, h₀, ← S.state_eq_ofStored],
+    S.hasDerivWithinAt_state φ i hφ, S.state (φ₁, i₁), fun k => ?_, hlim⟩
+  rw [← S.clampVoltage_potentials, ← hφX]
   exact hm k
 
 end UnstableModeCert
