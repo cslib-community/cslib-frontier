@@ -61,7 +61,8 @@ open Multigraph Equiv Equiv.Perm Function Finset Cslib.Algorithms.ChongHanLam
 open Cslib.ForMathlib.Equiv.Perm
 open Cslib.ForMathlib.Nat (pairSwap pairSwapFin pairSwap_pairSwap pairSwap_div_two)
 open Cslib.FunctionalGraph
-open Cslib.ForMathlib.Equiv.Perm.CycleOrder (IsCyclicSucc sentinel_min isLeast_Iio_of_fin)
+open Cslib.ForMathlib.Equiv.Perm.CycleOrder
+  (IsCyclicSucc sentinel_min isLeast_Iio_of_fin succOfMinima succOfMinima_lt)
 
 /-- The tables of a thread and the parameters of a phase. `wt` and `inI` are indexed by
 edges, and `pres`, `succ` and `thr` by entries: the entries of edge `j` are `2 * j` and
@@ -185,7 +186,7 @@ strictly below `cap`. -/
 /-- The successor after the phase: the cyclic successor among the entries of the merged
 list that are still stored. -/
 @[expose] def succ' (m d : ℕ) : ℕ :=
-  if a.pres' d ≠ 0 then (if a.up m d < 2 * m then a.up m d else a.wrap m d) else d
+  succOfMinima (2 * m) (fun x => a.pres' x ≠ 0) (a.up m) (a.wrap m) d
 
 /-- The table `wt` as the weights of a graph with `m` edges. -/
 @[expose] def weight (m : ℕ) (e : Fin m) : ℕ :=
@@ -542,13 +543,9 @@ private theorem isCyclicSucc_succ' (h : Setting a ends lv rv σ I f P) :
     isLeast_Iio_of_fin (p := fun x => a.pres' x ≠ 0)
       (h.isLeast_fold (fun x => if a.pres' x ≠ 0 then x else 2 * m) (hper ⟨d, hd⟩ hd'))
       fun x => ⟨fun ⟨_, _, hpx, hc⟩ => ⟨hc, hpx⟩, fun ⟨hc, hpx⟩ => ⟨hd, x.isLt, hpx, hc⟩⟩
-  have hlt (d : Fin (2 * m)) : a.succ' m d < 2 * m := by
-    unfold Input.succ'
-    split_ifs with hd' hu
-    · exact hu
-    · exact ((sentinel_min (g := fun z => z) (hwrap d d.isLt hd') fun z hz _ => hz).1
-        ⟨d, d.isLt, d.isLt, d.isLt, hd', SameCycle.refl _ _⟩).1
-    · exact d.isLt
+  have hlt (d : Fin (2 * m)) : a.succ' m d < 2 * m :=
+    succOfMinima_lt d.isLt (hwrap d d.isLt) fun hd' =>
+      ⟨d, d.isLt, d.isLt, d.isLt, hd', SameCycle.refl _ _⟩
   refine ⟨hlt, ?_⟩
   have hcyc := IsCyclicSucc.of_minima (stored := fun d => a.pres' d ≠ 0) (q := Linked a P)
     (nxt := fun d : Fin (2 * m) => ⟨a.succ' m d, hlt d⟩) hup hwrap fun _ => rfl

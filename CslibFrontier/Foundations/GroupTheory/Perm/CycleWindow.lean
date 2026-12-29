@@ -144,12 +144,8 @@ variable {f}
 /-- On a cycle with period at most `2 ^ r`, `ahead` is the least point. -/
 theorem isLeast_ahead {r : ℕ} {x : α} (hx : x ∈ periodicPts f)
     (h : minimalPeriod f x ≤ 2 ^ r) : IsLeast {y | f.SameCycle x y} (ahead f r x) := by
-  have hfx : f x ∈ periodicPts f := hx.imp fun _ hn => ⟨hn.1, hn.2.apply⟩
-  have himg : (fun k => f^[k + 1] x) '' Set.Iio (2 ^ r) = {y | f.SameCycle x y} := by
-    have := image_iterate_Iio hfx (N := 2 ^ r) (by rwa [minimalPeriod_apply hx])
-    simp only [← iterate_succ_apply, sameCycle_apply_left] at this
-    exact this
-  exact himg ▸ isLeast_ahead_image f r x
+  simpa only [ahead, f.image_eq_preimage_symm, Set.preimage_ofPred_eq, sameCycle_symm_apply_right]
+    using isLeast_window_cycle f f hx h
 
 /-- On a cycle with period at most `2 ^ r`, `ahead` is the same for all points. -/
 theorem ahead_eq_of_sameCycle {r : ℕ} {x y : α} (hx : x ∈ periodicPts f)
