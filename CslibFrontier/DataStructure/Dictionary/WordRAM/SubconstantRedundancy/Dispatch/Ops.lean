@@ -454,33 +454,17 @@ slice (independent of registers and of the dynamic-matching scheme). -/
   | .insert _ _ | .delete _ => cSafe * (maxLevelStepCost q_min p_max + 1) * n ^ 2
 
 /-- `noncomputable` fine-grained per-operation amortized expected-time bound in `ℝ≥0∞` returned by
-`exec_op_coupled`, writing `Mq := maxLevelStepCost q_min p_max + 1`: `cQuery * Mq` on `query`,
-`cUpdBase * Mq * (depth + 1)` on non-swap updates, and the base term plus
-`cUpdRounds * leafRoundsOf` and `cUpdReh * Mq` times the two-step expected `rehashSqCost` on
-delete-then-insert swaps. -/
+`exec_op_coupled`: `cQuery * (maxLevelStepCost q_min p_max + 1)` on `query`, and
+`updAmortBound cUpdBase cUpdRounds cUpdReh h scheme s o sw` on `insert` and `delete`. -/
 @[expose] noncomputable def opAmortBound {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
     (s : Dictionary.State U) (o : Dynamic.Op U)
     (sw : (canonicalSchedule h).SeedAssignment × WaitEntries) : ℝ≥0∞ :=
-  let P := canonicalSchedule h
-  let hcr := canonicalSchedule_concentrationReady h
-  let Mq := maxLevelStepCost q_min p_max + 1
-  let D := P.depth + 1
   match o with
-  | .query _ => ((cQuery * Mq : ℕ) : ℝ≥0∞)
+  | .query _ => ((cQuery * (maxLevelStepCost q_min p_max + 1) : ℕ) : ℝ≥0∞)
   | .insert _ _ | .delete _ =>
-    match opSwapKeys h s o with
-    | none => ((cUpdBase * Mq * D : ℕ) : ℝ≥0∞)
-    | some (z, x) =>
-      let S₀ := canonPaddedSet h s
-      let S₁ := S₀.erase z
-      let S₂ := Insert.insert x S₁
-      ((cUpdBase * Mq * D : ℕ) : ℝ≥0∞) +
-        ((cUpdRounds * leafRoundsOf P scheme sw S₀ z : ℕ) : ℝ≥0∞) +
-        ((cUpdReh * Mq : ℕ) : ℝ≥0∞) *
-          ((rehashSqCost P sw.1 S₁ : ℝ≥0∞) +
-            ∑' g₁, idealStepSeedLaw P hcr S₁ sw.1 g₁ * (rehashSqCost P g₁ S₂ : ℝ≥0∞))
+    updAmortBound cUpdBase cUpdRounds cUpdReh h scheme s o sw
 
 /-- `noncomputable` argument encoder placing the operation tag (`0` = `query`, `1` = `insert`,
 `2` = `delete`) in register `0`, key `u.val` in register `1`, inserted value `v` in register `2`,
