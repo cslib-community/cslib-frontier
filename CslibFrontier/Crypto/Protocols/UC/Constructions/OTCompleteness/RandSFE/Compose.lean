@@ -17,12 +17,12 @@ import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 /-!
 # Composing the Coin-Sharing Protocol with a Deterministic SFE Protocol
 
-Library infrastructure (no cited theorem) shared by the `OfBitOT` and `OfDolevStrong` modules of
-this directory. A protocol `π` with simulator `S` for the deterministic family `xorRandCircuit`
-composes with `randSFEHybrid` to a protocol for `fsfeRandCircuitFamily`. Its simulator layers
-`randSFEHonestSim` over `S` if some party is honest, and otherwise runs the composed protocol
-locally (`fullCorruptionSim`). The coin-sharing step is exact, so the advantage is that of `π`
-against the environment that runs `randSFEHybrid`.
+Library infrastructure (no cited theorem) shared by the realization modules of this directory. A
+protocol `π` with simulator `S` for the deterministic family `xorRandCircuit` composes with
+`randSFEHybrid` to a protocol for `fsfeRandCircuitFamily`. Its simulator layers `randSFEHonestSim`
+over `S` if some party is honest, and otherwise runs the composed protocol locally
+(`fullCorruptionSim`). The coin-sharing step is exact, so the advantage is that of `π` against the
+environment that runs `randSFEHybrid`.
 
 ## Model boundary
 
