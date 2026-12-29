@@ -17,18 +17,25 @@ import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalJobLengths
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
-# The clock of the directory gather of the diagonal verifier
+# The step budget of the directory gather of the diagonal verifier
 
-The directory gather `LocalDirectoryGather.code` runs one job per base and lane of a layout, and
-`LocalDirectoryGather.totalTicks` counts its steps. This file bounds that count.
+The directory gather `LocalDirectoryGather.code` runs one job per base and lane of a layout.
+`LocalDirectoryGather.totalTicks` is its step budget: `22`, plus for every base `8` and the charge
+`slotTicks` of every lane number below the lane count `twoPowR` of the header `gcfg`, which is
+zero from `2 ^ rVal` on. This file bounds `totalTicks`. The bounds are on `totalTicks`, not on a
+run of `code`: the lane loop of `code` runs up to the lane count that it reads from the header.
+`LocalDirectoryGather.exec` shows that `code` runs within `totalTicks` steps under
+`GatherJobSpec`, whose header is `gcfg` with `twoPowR = 2 ^ rVal` (its field `twoPow`), and the
+other premises of `exec`.
 
-`LocalDirectoryGather.totalTicks_le` bounds it for any header: each job costs at most a fixed
-amount, linear in the lane bits, in bounds on the tagged base, the halo rows and the received
-rows, plus seven steps per received payload bit and the charge `diagonalWindowCost` of each entry
-of its lane. `diagonal_gather_ticks_le` specializes this to the static region
-`packStaticRegion`, whose received rows are the half-arc entries `levelArcEntry` of a level. The
-half-arcs of all positions read every arc twice (`sum_halfArc_eq_two_mul`), so the payload bits of
-all jobs number twice the payload widths of the arcs.
+`LocalDirectoryGather.totalTicks_le` bounds `totalTicks` for any header: the charge of each base
+and lane below `2 ^ rVal` is at most a fixed amount, linear in the lane bits, in bounds on the
+tagged base, the halo rows and the received rows, plus seven per received payload bit and the
+charge `diagonalWindowCost` of each entry of its lane. `diagonal_gather_ticks_le` specializes this
+to the static region `packStaticRegion`, whose received rows are the half-arc entries
+`levelArcEntry` of a level. The half-arcs of all positions read every arc twice
+(`sum_halfArc_eq_two_mul`), so the payload bits of all jobs number twice the payload widths of the
+arcs.
 
 `diagonal_orbit_windows_le` bounds the window charge of all terminal positions of a vertex
 iteration: every lane's window record is charged at most once
@@ -40,10 +47,10 @@ least `2 ^ low` follows from `2 ^ low ≤ t + 2`, since the advice sorter's gate
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.LocalDirectoryGather.totalTicks_le`: the
-  steps of the gather program for any header.
-* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonal_gather_ticks_le`: the steps of the
-  gather program on a layout of the static region.
+* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.LocalDirectoryGather.totalTicks_le`: a
+  bound on the step budget `totalTicks` of the gather program for any header.
+* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonal_gather_ticks_le`: a bound on
+  `totalTicks` on a layout of the static region.
 * `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonal_orbit_windows_le`: the window
   charge of all terminal positions of a vertex iteration.
 -/
@@ -92,7 +99,7 @@ variable (gcfg : GatherCfg) (wcfg : WindowConfig) (prefLen : ℕ)
   (recvEntries : Fin gcfg.outB → List (ℕ × ℕ))
   (wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)) (wFn : ℕ → ℕ)
 
-/-- The steps of the job of base `b` at lane `s`. -/
+/-- The charge `slotTicks` of base `b` at lane `s`. -/
 private theorem slotTicks_equivFin_le {baseMax haloMax recvMax : ℕ}
     (hBase : ∀ b, (baseEntries b).baseTagLen ≤ baseMax)
     (hHalo : ∀ b, (haloEntries b).length ≤ haloMax)
@@ -114,12 +121,14 @@ private theorem slotTicks_equivFin_le {baseMax haloMax recvMax : ℕ}
   have := hHalo b
   omega
 
-/-- **The steps of the gather program.** If every base entry has a tagged base of at most
-`baseMax` bits, at most `haloMax` halo rows and at most `recvMax` received rows, then `code` runs
-within `22 + 8 * outB` steps plus, for each of the `outB * 2 ^ rVal` jobs `(b, s)`,
-`25 * prefZeros + 27 * rVal + 7 * baseMax + 16 * haloMax + recvMax * (7 * qDir + 36) + 169`
-steps, seven steps per bit of its received payloads, whose widths `wFn` gives, and the charge
-`diagonalWindowCost` of each entry of its lane. -/
+/-- **The step budget of the gather program.** If every base entry has a tagged base of at most
+`baseMax` bits, at most `haloMax` halo rows and at most `recvMax` received rows, then `totalTicks`
+is at most `22 + 8 * outB` plus, for each of the `outB * 2 ^ rVal` pairs `(b, s)` of a base and a
+lane, `25 * prefZeros + 27 * rVal + 7 * baseMax + 16 * haloMax + recvMax * (7 * qDir + 36) + 169`,
+seven per bit of its received payloads, whose widths `wFn` gives, and the charge
+`diagonalWindowCost` of each entry of its lane. This is a bound on `totalTicks`, which charges
+nothing to lane numbers from `2 ^ rVal` on; it bounds the run of `code` through `exec`, whose
+`GatherJobSpec` makes the lane count `twoPowR` equal to `2 ^ rVal`. -/
 theorem totalTicks_le {baseMax haloMax recvMax : ℕ}
     (hBase : ∀ b, (baseEntries b).baseTagLen ≤ baseMax)
     (hHalo : ∀ b, (haloEntries b).length ≤ haloMax)
@@ -134,7 +143,8 @@ theorem totalTicks_le {baseMax haloMax recvMax : ℕ}
         ∑ x : Fin gcfg.outB × BitString gcfg.rVal,
           ((wps x.1 x.2).map (diagonalWindowCost wcfg.dSub1 prefLen)).sum := by
   let slot := slotTicks gcfg wcfg prefLen baseEntries haloEntries recvEntries wps wFn
-  -- Lane numbers from `2 ^ rVal` on have no job, so the loop bound `twoPowR` does not matter.
+  -- `slotTicks` is zero at lane numbers from `2 ^ rVal` on, so the sum up to `twoPowR` is at most
+  -- the sum over the lanes.
   have row (b : Fin gcfg.outB) :
       ((List.range gcfg.twoPowR).map (slot b)).sum ≤
         ∑ s : BitString gcfg.rVal, slot b (BitString.equivFin gcfg.rVal s) := by
@@ -174,14 +184,14 @@ private theorem sum_levelArcEntry_eq {outB deg r : ℕ} (L : Level outB deg r) (
   refine Finset.sum_congr rfl fun side _ => ?_
   simp only [Function.comp_apply, ← arcNumber_halfArc_eq_xor L x.1 x.2 side]
 
-/-- **The gather clock of a layout of the static region.** Let the received rows of layout `lam`
+/-- **The step budget of a layout of the static region.** Let the received rows of layout `lam`
 be the half-arc entries `levelArcEntry` of a level `L` of degree `deg`, and let every base of the
-layout encode in at most `baseMax` bits and have at most `haloMax` halo rows. Then the gather
-program, reading the payload width of arc number `i` as `wFn i`, runs within `22 + 8 * outB` steps,
-plus `14` steps per unit of `wFn` summed over the arc numbers of `L`, plus, for each of the
-`outB * 2 ^ r` jobs,
-`25 * prefZeros + 27 * r + 28 * baseMax + 16 * haloMax + 2 * deg * (7 * qDir + 36) + 183` steps
-and the charge `diagonalWindowCost` of each entry of its lane. -/
+layout encode in at most `baseMax` bits and have at most `haloMax` halo rows. Then the step budget
+`totalTicks` of the gather program, reading the payload width of arc number `i` as `wFn i`, is at
+most `22 + 8 * outB`, plus `14` per unit of `wFn` summed over the arc numbers of `L`, plus, for
+each of the `outB * 2 ^ r` pairs of a base and a lane,
+`25 * prefZeros + 27 * r + 28 * baseMax + 16 * haloMax + 2 * deg * (7 * qDir + 36) + 183` and the
+charge `diagonalWindowCost` of each entry of its lane. -/
 theorem diagonal_gather_ticks_le (inp : StaticRegionInput) (lam : Fin inp.numLayouts) {deg : ℕ}
     (L : Level inp.outB deg inp.r)
     (hRecv : inp.recvs lam = fun b => List.ofFn (levelArcEntry L b))
