@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Combinators
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
+public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.PMF.Mix
 import CslibFrontier.Probability.HockeyStickMixture
 import CslibFrontier.Probability.PMF.Bind
@@ -30,53 +31,58 @@ duplicating the core `DataMetric`, `PrivacyMeasure`, `Transformation`, or `Measu
 already provided there:
 
 1. **Metric-cast bridges:**
-   * `changeOneHistogramMetric` (multiset substitution/change-one distance
+   * `DataMetric.comap` (pullback of any `DataMetric` along a map), `changeOneHistogramMetric`
+     (multiset substitution/change-one distance
      `max (∑ a, (h₁ a - h₂ a)) (∑ a, (h₂ a - h₁ a))`), `tableSymmetricMetric` (table-level
      symmetric distance `histogramL1Dist (rowCount x) (rowCount y)`), `intAbsDistMetric`
      (`(x - y).natAbs ≤ d`), and finite-vector `l1DistMetric` / `l2DistMetric` on `κ → ℝ`.
-   * Exact stability-tracked metric casts: `changeOneToSymmetricTransformation` (factor `2`),
+   * Stability-tracked metric casts: `changeOneToSymmetricTransformation` (factor `2`),
      `symmetricToChangeOneTransformation` (exact halving `d / 2` on fixed-weight histograms
      `{h | histogramWeight h = n}`), `symmetricToChangeOneUnboundedTransformation` (factor `1` on
      unbounded histograms), `rowCountChangeOneTransformation`
-     (`hammingMetric → changeOneHistogramMetric`, factor `1`), `intCastTransformation`,
-     `l1ToL2Transformation` (factor `1`), `l2ToL1Transformation` (exact Cauchy–Schwarz factor
-     `√|κ|`), and `Measurement.ofPermInvariantTableSymmetric` (exact `d / 2` privacy transfer for
+     (`hammingMetric → changeOneHistogramMetric`, factor `1`), `l1ToL2Transformation`
+     (factor `1`), `l2ToL1Transformation` (Cauchy–Schwarz factor `√|κ|`), and
+     `Measurement.ofPermInvariantTableSymmetric` (exact `d / 2` privacy transfer for
      permutation-invariant table measurements via `exists_perm_hammingDist_eq_countExcess`).
 2. **Fallible (`Except E β`) transformations and error-handling soundness:**
    * `exceptMetric E m` equates equal `.error` values and compares `.ok` values under `m`,
-     forbidding `.ok`/`.error` pairs within any distance bound.
+     forbidding `.ok`/`.error` pairs and distinct error tags within any distance bound.
    * `FallibleTransformation` with `.id`, `.ofTransformation`, monadic short-circuiting `.comp`,
      and data-independent `.guard`, plus fail-closed chaining `Measurement.liftExcept` and
      `Measurement.compFallible` over any `ComposablePrivacyMeasure` (`pureDPMeasure`,
      `approxDPMeasure`, `renyiDPMeasure`, `zcdpMeasure`).
-   * Exact privacy-failure impossibility theorems
+   * Privacy-failure impossibility theorems
      (`not_differentiallyPrivate_failClosed_of_dataDependentError`,
-     `not_zeroConcentratedDP_failClosed_of_dataDependentError`): any unguarded data-dependent error
-     on an adjacent pair destroys `(ε, δ)`-DP for every `ε : ℝ` and `δ < 1` and destroys `ρ`-zCDP
-     for every `ρ : ℝ`.
+     `not_zeroConcentratedDP_failClosed_of_dataDependentError`): whenever `f x = .error e` and
+     `f y ≠ .error e` on an adjacent pair `(x, y)` (covering both `.ok` and distinct `.error e'`),
+     `failClosed f M` fails `(ε, δ)`-DP for every `ε : ℝ` and `δ < 1`, and fails `ρ`-zCDP for
+     every `ρ : ℝ`.
 3. **Randomized coupling-stable transformations (`RandTransformation`):**
-   * `couplingMetric D m` on `PMF β` (existence of a joint coupling `γ : PMF (β × β)` supported on
-     `D × D` pairs within `m.Close d`) and `RandTransformation` with `.ofTransformation` and
+   * `couplingMetric D m` on `PMF β` (existence of an exact coupling `IsCoupling γ p q` supported
+     on `D × D` pairs within `m.Close d`) and `RandTransformation` with `.ofTransformation` and
      monadic `.comp`.
    * Measure-polymorphic coupling chaining (`ComposablePrivacyMeasure.bind_of_coupling`,
      `Measurement.compRandTransformation`), preserving pure DP, approximate `(ε, δ)`-DP,
      order-`α` RDP, and `ρ`-zCDP in one unified proof via `ComposablePrivacyMeasure.bind_pair` and
      `Probability.PMF.map_snd_bind_pair`.
-   * Approximate `(d', η)`-coupling transfer (`approxDP_bind_of_approxCoupling`), adding the
-     coupling failure probability `η` to `δ` via `Probability.PMF.hockeyStick_bind_mixture_le`.
+   * Approximate `(G, η)`-coupling transfer (`approxDP_bind_of_approxCoupling`), adding the
+     bad-pair probability `η` outside `G` to `δ` via `Probability.PMF.hockeyStick_bind_mixture_le`.
    * Unbiased stochastic rounding `stochasticRound : ℝ → PMF ℤ` (`stochasticRound_expect`,
      `abs_sub_lt_one_of_mem_support_stochasticRound`) packaged as `stochasticRoundTransformation`
-     from `absDistMetric` to `intAbsDistMetric` with exact monotone-coupling stability `⌈d⌉₊`.
+     from `absDistMetric` to `intAbsDistMetric` with monotone-coupling stability `⌈d⌉₊`.
 4. **Clamped tabular aggregations and end-to-end DP/zCDP measurements:**
    * Row-clamped integer and real sums (`intClampTransformation`, `clampedIntSumTransformation`
-     with exact sensitivity `(b - a).toNat`, `clampedRealSumTransformation` with sensitivity
-     `b - a`), bounded empirical variance (`boundedVarianceTransformation` with sensitivity
-     `d * (b - a)² / |ι|`), and add/remove histogram sums (`histogramIntSumTransformation`,
-     `histogramRealSumTransformation` with exact sensitivity `max |a| |b|`).
+     with sensitivity `d * (b - a).toNat`, `clampedRealSumTransformation` with sensitivity
+     `d * (b - a)`), bounded empirical variance (`boundedVarianceTransformation` with sensitivity
+     `d * (b - a)² / |ι|`), and add/remove histogram sums (`histogramRealSumTransformation` and
+     `histogramIntSumTransformation` with sensitivity `d * max |a| |b|`).
    * Base noise measurements (`discreteLaplaceMeasurement` for `pureDPMeasure`,
-     `discreteGaussianMeasurement` for `zcdpMeasure`) and end-to-end composed clamped sum/mean
-     measurements (`clampedIntSumLaplaceMeasurement`, `clampedIntSumGaussianMeasurement`,
-     `clampedRealMeanGaussianMeasurement`) with explicit finite-sample accuracy tail bounds.
+     `discreteGaussianMeasurement` and `discreteGaussianVecMeasurement` for `zcdpMeasure`) and
+     end-to-end composed clamped sum, histogram sum, mean, and variance measurements
+     (`clampedIntSumLaplaceMeasurement`, `clampedIntSumGaussianMeasurement`,
+     `histogramIntSumLaplaceMeasurement`, `histogramIntSumGaussianMeasurement`,
+     `clampedRealMeanGaussianMeasurement`, `boundedVarianceGaussianMeasurement`) with explicit
+     finite-sample accuracy tail bounds.
 
 **Scope and model disclosures:** This is a library-original Lean formulation over exact `PMF` laws
 and exact `ℤ`/`ℝ` arithmetic. It does not model IEEE-754 floating-point rounding, finite-bit
@@ -86,15 +92,15 @@ timing or memory exceptions.
 
 ## Main definitions
 
-* `Cslib.Privacy.changeOneHistogramMetric`, `Cslib.Privacy.tableSymmetricMetric`,
-  `Cslib.Privacy.intAbsDistMetric`, `Cslib.Privacy.l1DistMetric`, `Cslib.Privacy.l2DistMetric`:
-  dataset and numeric metrics extending `Combinators.lean`.
+* `Cslib.Privacy.DataMetric.comap`, `Cslib.Privacy.changeOneHistogramMetric`,
+  `Cslib.Privacy.tableSymmetricMetric`, `Cslib.Privacy.intAbsDistMetric`,
+  `Cslib.Privacy.l1DistMetric`, `Cslib.Privacy.l2DistMetric`: dataset and numeric metrics
+  extending `Combinators.lean`.
 * `Cslib.Privacy.changeOneToSymmetricTransformation`,
   `Cslib.Privacy.symmetricToChangeOneTransformation`,
   `Cslib.Privacy.symmetricToChangeOneUnboundedTransformation`,
-  `Cslib.Privacy.rowCountChangeOneTransformation`, `Cslib.Privacy.intCastTransformation`,
-  `Cslib.Privacy.l1ToL2Transformation`, `Cslib.Privacy.l2ToL1Transformation`: stability-tracked
-  metric-cast transformations.
+  `Cslib.Privacy.rowCountChangeOneTransformation`, `Cslib.Privacy.l1ToL2Transformation`,
+  `Cslib.Privacy.l2ToL1Transformation`: stability-tracked metric-cast transformations.
 * `Cslib.Privacy.exceptMetric`, `Cslib.Privacy.FallibleTransformation`,
   `Cslib.Privacy.failClosed`: fallible transformations and fail-closed measurement execution.
 * `Cslib.Privacy.couplingMetric`, `Cslib.Privacy.RandTransformation`,
@@ -102,12 +108,16 @@ timing or memory exceptions.
   randomized transformations and unbiased stochastic rounding.
 * `Cslib.Privacy.intClampTransformation`, `Cslib.Privacy.clampedIntSumTransformation`,
   `Cslib.Privacy.clampedRealSumTransformation`, `Cslib.Privacy.boundedVarianceTransformation`,
-  `Cslib.Privacy.histogramIntSumTransformation`, `Cslib.Privacy.histogramRealSumTransformation`:
+  `Cslib.Privacy.histogramRealSumTransformation`, `Cslib.Privacy.histogramIntSumTransformation`:
   clamped tabular sum and variance transformations.
 * `Cslib.Privacy.discreteLaplaceMeasurement`, `Cslib.Privacy.discreteGaussianMeasurement`,
+  `Cslib.Privacy.discreteGaussianVecMeasurement`,
   `Cslib.Privacy.clampedIntSumLaplaceMeasurement`,
   `Cslib.Privacy.clampedIntSumGaussianMeasurement`,
-  `Cslib.Privacy.clampedRealMeanGaussianMeasurement`: end-to-end DP and zCDP measurements.
+  `Cslib.Privacy.histogramIntSumLaplaceMeasurement`,
+  `Cslib.Privacy.histogramIntSumGaussianMeasurement`,
+  `Cslib.Privacy.clampedRealMeanGaussianMeasurement`,
+  `Cslib.Privacy.boundedVarianceGaussianMeasurement`: end-to-end DP and zCDP measurements.
 
 ## Main results
 
@@ -120,15 +130,16 @@ timing or memory exceptions.
   errors destroy `(ε, δ)`-DP (`δ < 1`) and `ρ`-zCDP.
 * `Cslib.Privacy.ComposablePrivacyMeasure.bind_of_coupling`,
   `Cslib.Privacy.Measurement.compRandTransformation`: measure-polymorphic coupling chaining.
-* `Cslib.Privacy.approxDP_bind_of_approxCoupling`: approximate `(d', η)`-coupling transfer for
+* `Cslib.Privacy.approxDP_bind_of_approxCoupling`: approximate `(G, η)`-coupling transfer for
   `approxDPMeasure`.
 * `Cslib.Privacy.stochasticRound_expect`,
   `Cslib.Privacy.abs_sub_lt_one_of_mem_support_stochasticRound`,
-  `Cslib.Privacy.stochasticRound_coupling`: unbiasedness, unit error bound, and exact `⌈d⌉₊`
+  `Cslib.Privacy.stochasticRound_coupling`: unbiasedness, unit error bound, and `⌈d⌉₊`
   monotone coupling for `stochasticRound`.
 * `Cslib.Privacy.clampedIntSumLaplaceMeasurement_accuracy`,
   `Cslib.Privacy.clampedIntSumGaussianMeasurement_accuracy`,
-  `Cslib.Privacy.clampedRealMeanGaussianMeasurement_accuracy`: finite-sample accuracy tail bounds.
+  `Cslib.Privacy.clampedRealMeanGaussianMeasurement_accuracy`,
+  `Cslib.Privacy.boundedVarianceGaussianMeasurement_accuracy`: finite-sample accuracy tail bounds.
 -/
 
 open scoped ENNReal
@@ -141,6 +152,12 @@ universe u u₁ u₂ u₃ u₄ v
 
 section MetricCasts
 
+/-- Pull back a `DataMetric` on `β` along any function `f : α → β`. -/
+@[expose] def DataMetric.comap {α : Type u₁} {β : Type u₂} {Δ : Type u₃} [Preorder Δ]
+    (m : DataMetric β Δ) (f : α → β) : DataMetric α Δ where
+  Close d x y := m.Close d (f x) (f y)
+  mono _ _ hle _ _ h := m.mono hle h
+
 /-- Multiset change-one (substitution) distance on `Histogram X`:
 `max (∑ a, (h₁ a - h₂ a)) (∑ a, (h₂ a - h₁ a)) ≤ d`. For equal-weight histograms, both sums agree
 and equal `histogramL1Dist h₁ h₂ / 2`. -/
@@ -152,9 +169,8 @@ and equal `histogramL1Dist h₁ h₂ / 2`. -/
 /-- Symmetric distance (`histogramL1Dist (rowCount x) (rowCount y) ≤ d`) pulled back to fixed-size
 tables `ι → X`. -/
 @[expose] def tableSymmetricMetric (ι : Type u₁) (X : Type u₂)
-    [Fintype ι] [Fintype X] [DecidableEq X] : DataMetric (ι → X) ℕ where
-  Close d x y := histogramL1Dist (rowCount x) (rowCount y) ≤ d
-  mono _ _ hle _ _ h := h.trans hle
+    [Fintype ι] [Fintype X] [DecidableEq X] : DataMetric (ι → X) ℕ :=
+  (symmetricDistanceMetric X).comap rowCount
 
 /-- Exact integer absolute distance metric `(x - y).natAbs ≤ d` on `ℤ`. -/
 @[expose] def intAbsDistMetric : DataMetric ℤ ℕ where
@@ -171,8 +187,8 @@ tables `ι → X`. -/
   Close d u v := Real.sqrt (∑ k, (u k - v k) ^ 2) ≤ d
   mono _ _ hle _ _ h := h.trans hle
 
-/-- Metric cast from `changeOneHistogramMetric` to `symmetricDistanceMetric` with exact stability
-map `d ↦ 2 * d`. -/
+/-- Metric cast from `changeOneHistogramMetric` to `symmetricDistanceMetric` with stability map
+`d ↦ 2 * d`. -/
 @[expose] def changeOneToSymmetricTransformation (X : Type u₁) [Fintype X] :
     Transformation Set.univ Set.univ (changeOneHistogramMetric X) (symmetricDistanceMetric X) where
   eval := _root_.id
@@ -220,7 +236,7 @@ fixed-weight domain `{h : Histogram X | histogramWeight h = n}`, with `stability
     change max (∑ a, (h₁ a - h₂ a)) (∑ a, (h₂ a - h₁ a)) ≤ d
     exact max_le (by omega) (by omega)
 
-/-- `rowCount` maps `hammingMetric ι X` to `changeOneHistogramMetric X` with exact `1`-stability
+/-- `rowCount` maps `hammingMetric ι X` to `changeOneHistogramMetric X` with `1`-stability
 (avoiding the factor-of-2 loss of `rowCountTransformation` into `symmetricDistanceMetric`). -/
 @[expose] def rowCountChangeOneTransformation (ι : Type u₁) (X : Type u₂)
     [Fintype ι] [Fintype X] [DecidableEq X] :
@@ -242,19 +258,8 @@ fixed-weight domain `{h : Histogram X | histogramWeight h = n}`, with `stability
     change max (∑ a, (rowCount x a - rowCount y a)) (∑ a, (rowCount y a - rowCount x a)) ≤ d
     exact max_le (by omega) (by omega)
 
-/-- Exact cast from `intAbsDistMetric` on `ℤ` to `absDistMetric` on `ℝ`. -/
-@[expose] def intCastTransformation :
-    Transformation Set.univ Set.univ intAbsDistMetric absDistMetric where
-  eval z := (z : ℝ)
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap d := (d : ℝ)
-  stability d x y _ _ hxy := by
-    change |(x : ℝ) - (y : ℝ)| ≤ (d : ℝ)
-    rw [← Int.cast_sub, ← Int.cast_abs, ← Nat.cast_natAbs]
-    exact Nat.cast_le.mpr hxy
-
-/-- Metric cast from `l1DistMetric κ` to `l2DistMetric κ` with exact stability `d ↦ d`,
-reflecting `‖u - v‖₂ ≤ ‖u - v‖₁`. -/
+/-- Metric cast from `l1DistMetric κ` to `l2DistMetric κ` with stability `d ↦ d`, reflecting
+`‖u - v‖₂ ≤ ‖u - v‖₁`. -/
 @[expose] noncomputable def l1ToL2Transformation (κ : Type u₁) [Fintype κ] :
     Transformation Set.univ Set.univ (l1DistMetric κ) (l2DistMetric κ) where
   eval := _root_.id
@@ -269,7 +274,7 @@ reflecting `‖u - v‖₂ ≤ ‖u - v‖₁`. -/
       exact Finset.sum_sq_le_sq_sum_of_nonneg fun k _ => abs_nonneg _
     exact (Real.sqrt_le_sqrt hsq).trans ((Real.sqrt_sq hsum_nn).le.trans huv)
 
-/-- Metric cast from `l2DistMetric κ` to `l1DistMetric κ` with exact Cauchy–Schwarz stability
+/-- Metric cast from `l2DistMetric κ` to `l1DistMetric κ` with Cauchy–Schwarz stability
 `d ↦ √|κ| * d`, reflecting `‖u - v‖₁ ≤ √|κ| · ‖u - v‖₂`. -/
 @[expose] noncomputable def l2ToL1Transformation (κ : Type u₁) [Fintype κ] :
     Transformation Set.univ Set.univ (l2DistMetric κ) (l1DistMetric κ) where
@@ -323,7 +328,7 @@ section Fallible
 
 /-- Metric lift to `Except E β`: two fallible outputs are `d`-close iff either both fail with the
 same error `e` (data-independent failure) or both succeed with `m.Close d`-close values. Mixed
-`.ok`/`.error` pairs are never close at any distance. -/
+`.ok`/`.error` pairs and distinct error tags are never close at any distance. -/
 @[expose] def exceptMetric (E : Type u₁) {β : Type u₂} {Δ : Type u₃} [Preorder Δ]
     (m : DataMetric β Δ) : DataMetric (Except E β) Δ where
   Close d u v := match u, v with
@@ -517,12 +522,13 @@ mechanism `M : β → PMF γ`: `.error e` returns `PMF.pure (.error e)` without 
         simp only [failClosed, hxT, hyT]
         exact Q.map Except.ok (M.privacy (T.mapsTo hx hxT) (T.mapsTo hy hyT) hT)
 
-/-- **Data-dependent errors destroy `(ε, δ)`-DP:** if `f` returns `.error e` on `x` and `.ok b` on
-an adjacent input `y`, then `failClosed f M` fails `(ε, δ)`-differential privacy for every `ε : ℝ`
-and every `δ < 1`, regardless of how private `M` is. -/
+/-- **Data-dependent errors destroy `(ε, δ)`-DP:** if `f` returns `.error e` on `x` and any
+different outcome (`f y ≠ .error e`, either `.ok b` or a distinct `.error e'`) on an adjacent
+input `y`, then `failClosed f M` fails `(ε, δ)`-differential privacy for every `ε : ℝ` and every
+`δ < 1`, regardless of how private `M` is. -/
 theorem not_differentiallyPrivate_failClosed_of_dataDependentError
     {α β γ E : Type*} {Adj : α → α → Prop} {f : α → Except E β} {M : β → PMF γ}
-    {x y : α} {e : E} {b : β} (hxy : Adj x y) (hx : f x = .error e) (hy : f y = .ok b)
+    {x y : α} {e : E} (hxy : Adj x y) (hx : f x = .error e) (hy : f y ≠ .error e)
     (ε : ℝ) {δ : ℝ≥0∞} (hδ : δ < 1) :
     ¬ DifferentiallyPrivate Adj (failClosed f M) ε δ := by
   intro hdp
@@ -530,27 +536,33 @@ theorem not_differentiallyPrivate_failClosed_of_dataDependentError
   have hlhs : (failClosed f M x).toOuterMeasure {Except.error e} = 1 := by
     simp [failClosed, hx]
   have hrhs : (failClosed f M y).toOuterMeasure {Except.error e} = 0 := by
-    rw [failClosed, hy, PMF.toOuterMeasure_map_apply]
-    have hempty : Except.ok ⁻¹' ({Except.error e} : Set (Except E γ)) = ∅ := by
-      ext z
+    cases hfy : f y with
+    | error e' =>
+      have hne : e' ≠ e := fun h => hy (h ▸ hfy)
+      simp [failClosed, hfy, hne]
+    | ok b =>
+      rw [failClosed, hfy, PMF.toOuterMeasure_map_apply]
+      have hempty : Except.ok ⁻¹' ({Except.error e} : Set (Except E γ)) = ∅ := by
+        ext z
+        simp
+      rw [hempty]
       simp
-    rw [hempty]
-    simp
   rw [hlhs, hrhs, mul_zero, zero_add] at hS
   exact not_le_of_gt hδ hS
 
-/-- **Data-dependent errors destroy `ρ`-zCDP:** under the same data-dependent error hypothesis,
-`failClosed f M` fails `ρ`-zCDP for every `ρ : ℝ`. -/
+/-- **Data-dependent errors destroy `ρ`-zCDP:** under the same data-dependent error hypothesis
+(`f x = .error e` and `f y ≠ .error e` on adjacent `x`, `y`), `failClosed f M` fails `ρ`-zCDP for
+every `ρ : ℝ`. -/
 theorem not_zeroConcentratedDP_failClosed_of_dataDependentError
     {α β γ E : Type*} {Adj : α → α → Prop} {f : α → Except E β} {M : β → PMF γ}
-    {x y : α} {e : E} {b : β} (hxy : Adj x y) (hx : f x = .error e) (hy : f y = .ok b)
+    {x y : α} {e : E} (hxy : Adj x y) (hx : f x = .error e) (hy : f y ≠ .error e)
     (ρ : ℝ) :
     ¬ ZeroConcentratedDP Adj (failClosed f M) ρ := by
   intro hz
   have hdp := hz.differentiallyPrivate (δ := (1 : ℝ) / 2) (by norm_num)
   have hlt : ENNReal.ofReal ((1 : ℝ) / 2) < 1 := by
     rw [← ENNReal.ofReal_one]
-    exact ENNReal.ofReal_lt_ofReal_iff zero_lt_one |>.mpr (by norm_num)
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by norm_num)
   exact not_differentiallyPrivate_failClosed_of_dataDependentError hxy hx hy _ hlt hdp
 
 end Fallible
@@ -558,23 +570,23 @@ end Fallible
 section RandomizedCoupling
 
 /-- Coupling closeness on `PMF β` induced by `(D, m)`: `p` and `q` are `d`-coupling-close when
-there exists a joint law `γ : PMF (β × β)` with marginals `p` and `q` supported entirely on pairs
+there exists an exact coupling `Probability.PMF.IsCoupling γ p q` supported entirely on pairs
 `(u, v) ∈ D × D` satisfying `m.Close d u v`. -/
-@[expose] def couplingMetric {β : Type v} {Δ : Type u₂} [Preorder Δ]
+@[expose] def couplingMetric {β : Type u₁} {Δ : Type u₂} [Preorder Δ]
     (D : Set β) (m : DataMetric β Δ) : DataMetric (PMF β) Δ where
   Close d p q :=
-    ∃ γ : PMF (β × β), γ.map Prod.fst = p ∧ γ.map Prod.snd = q ∧
+    ∃ γ : PMF (β × β), Probability.PMF.IsCoupling γ p q ∧
       ∀ uv ∈ γ.support, uv.1 ∈ D ∧ uv.2 ∈ D ∧ m.Close d uv.1 uv.2
   mono _ _ hle _ _ h := by
-    rcases h with ⟨γ, hfst, hsnd, hsupp⟩
-    exact ⟨γ, hfst, hsnd, fun uv huv =>
+    rcases h with ⟨γ, hcoup, hsupp⟩
+    exact ⟨γ, hcoup, fun uv huv =>
       let ⟨h1, h2, hm⟩ := hsupp uv huv
       ⟨h1, h2, m.mono hle hm⟩⟩
 
 /-- A randomized coupling-stable transformation `α → PMF β`: every `x ∈ inputDomain` produces a law
 supported on `outputDomain`, and `d`-close inputs admit a joint coupling supported on
 `stabilityMap d`-close pairs in `outputDomain`. -/
-structure RandTransformation {α : Type u₁} {β : Type v} {Δ₁ : Type u₂} {Δ₂ : Type u₃}
+structure RandTransformation {α : Type u₁} {β : Type u₂} {Δ₁ : Type u₃} {Δ₂ : Type u₄}
     [Preorder Δ₁] [Preorder Δ₂]
     (inputDomain : Set α) (outputDomain : Set β)
     (inputMetric : DataMetric α Δ₁) (outputMetric : DataMetric β Δ₂) where
@@ -591,7 +603,7 @@ structure RandTransformation {α : Type u₁} {β : Type v} {Δ₁ : Type u₂} 
 
 /-- Embed any deterministic `Transformation` as a `RandTransformation` via `PMF.pure`. -/
 @[expose] noncomputable def RandTransformation.ofTransformation
-    {α : Type u₁} {β : Type v} {Δ₁ : Type u₂} {Δ₂ : Type u₃}
+    {α : Type u₁} {β : Type u₂} {Δ₁ : Type u₃} {Δ₂ : Type u₄}
     [Preorder Δ₁] [Preorder Δ₂] {D₁ : Set α} {D₂ : Set β}
     {m₁ : DataMetric α Δ₁} {m₂ : DataMetric β Δ₂}
     (T : Transformation D₁ D₂ m₁ m₂) : RandTransformation D₁ D₂ m₁ m₂ where
@@ -601,13 +613,13 @@ structure RandTransformation {α : Type u₁} {β : Type v} {Δ₁ : Type u₂} 
     exact hy ▸ T.mapsTo hx
   stabilityMap := T.stabilityMap
   couplingStability _ x y hx hy hxy :=
-    ⟨PMF.pure (T.eval x, T.eval y), PMF.pure_map _ _, PMF.pure_map _ _, fun uv huv => by
+    ⟨PMF.pure (T.eval x, T.eval y), ⟨PMF.pure_map _ _, PMF.pure_map _ _⟩, fun uv huv => by
       rw [PMF.support_pure, Set.mem_singleton_iff] at huv
       subst huv
       exact ⟨T.mapsTo hx, T.mapsTo hy, T.stability hx hy hxy⟩⟩
 
 private theorem randTransformation_comp_coupling
-    {α : Type u₁} {β γ : Type v} {Δ₁ Δ₂ Δ₃ : Type*}
+    {α : Type u₁} {β : Type u₂} {γ : Type u₃} {Δ₁ Δ₂ Δ₃ : Type*}
     [Preorder Δ₁] [Preorder Δ₂] [Preorder Δ₃]
     {D₁ : Set α} {D₂ : Set β} {D₃ : Set γ}
     {m₁ : DataMetric α Δ₁} {m₂ : DataMetric β Δ₂} {m₃ : DataMetric γ Δ₃}
@@ -616,27 +628,27 @@ private theorem randTransformation_comp_coupling
     (couplingMetric D₃ m₃).Close (R₂.stabilityMap (R₁.stabilityMap d))
       ((R₁.eval x).bind R₂.eval) ((R₁.eval y).bind R₂.eval) := by
   classical
-  obtain ⟨γ₁, hfst₁, hsnd₁, hsupp₁⟩ := R₁.couplingStability hx hy hxy
+  obtain ⟨γ₁, ⟨hfst₁, hsnd₁⟩, hsupp₁⟩ := R₁.couplingStability hx hy hxy
   let K : β × β → PMF (γ × γ) := fun uv =>
     if huv : uv ∈ γ₁.support then
       let ⟨hu, hv, hclose⟩ := hsupp₁ uv huv
       Classical.choose (R₂.couplingStability hu hv hclose)
     else
-      (R₂.eval uv.1).bind fun a => (R₂.eval uv.2).map (a, ·)
+      Probability.PMF.indepCoupling (R₂.eval uv.1) (R₂.eval uv.2)
   have hK_fst : ∀ uv ∈ γ₁.support, (K uv).map Prod.fst = R₂.eval uv.1 := fun uv huv => by
     simp only [K, dite_eq_left huv]
     exact (Classical.choose_spec (R₂.couplingStability (hsupp₁ uv huv).1 (hsupp₁ uv huv).2.1
-      (hsupp₁ uv huv).2.2)).1
+      (hsupp₁ uv huv).2.2)).1.1
   have hK_snd : ∀ uv ∈ γ₁.support, (K uv).map Prod.snd = R₂.eval uv.2 := fun uv huv => by
     simp only [K, dite_eq_left huv]
     exact (Classical.choose_spec (R₂.couplingStability (hsupp₁ uv huv).1 (hsupp₁ uv huv).2.1
-      (hsupp₁ uv huv).2.2)).2.1
+      (hsupp₁ uv huv).2.2)).1.2
   have hK_supp : ∀ uv ∈ γ₁.support, ∀ w ∈ (K uv).support,
       w.1 ∈ D₃ ∧ w.2 ∈ D₃ ∧ m₃.Close (R₂.stabilityMap (R₁.stabilityMap d)) w.1 w.2 :=
     fun uv huv w hw => by
       simp only [K, dite_eq_left huv] at hw
       exact (Classical.choose_spec (R₂.couplingStability (hsupp₁ uv huv).1 (hsupp₁ uv huv).2.1
-        (hsupp₁ uv huv).2.2)).2.2 w hw
+        (hsupp₁ uv huv).2.2)).2 w hw
   have hmarg : ∀ (proj₁ : β × β → β) (proj₂ : γ × γ → γ) (p : PMF β),
       γ₁.map proj₁ = p → (∀ uv ∈ γ₁.support, (K uv).map proj₂ = R₂.eval (proj₁ uv)) →
       (γ₁.bind K).map proj₂ = p.bind R₂.eval := fun proj₁ proj₂ p hp hK => by
@@ -646,17 +658,17 @@ private theorem randTransformation_comp_coupling
           Probability.PMF.bind_congr_on_support γ₁ _ _ hK
       _ = (γ₁.map proj₁).bind R₂.eval := (PMF.bind_map ..).symm
       _ = p.bind R₂.eval := by rw [hp]
-  refine ⟨γ₁.bind K, hmarg Prod.fst Prod.fst _ hfst₁ hK_fst,
-    hmarg Prod.snd Prod.snd _ hsnd₁ hK_snd, ?_⟩
-  · intro w hw
-    rw [PMF.mem_support_bind_iff] at hw
-    obtain ⟨uv, huv, hwu⟩ := hw
-    exact hK_supp uv huv w hwu
+  refine ⟨γ₁.bind K, ⟨hmarg Prod.fst Prod.fst _ hfst₁ hK_fst,
+    hmarg Prod.snd Prod.snd _ hsnd₁ hK_snd⟩, ?_⟩
+  intro w hw
+  rw [PMF.mem_support_bind_iff] at hw
+  obtain ⟨uv, huv, hwu⟩ := hw
+  exact hK_supp uv huv w hwu
 
 /-- **Monadic composition of randomized coupling-stable transformations:** composing `R₁` with `R₂`
 via `PMF.bind` composes their couplings and their stability maps. -/
 @[expose] noncomputable def RandTransformation.comp
-    {α : Type u₁} {β γ : Type v} {Δ₁ Δ₂ Δ₃ : Type*}
+    {α : Type u₁} {β : Type u₂} {γ : Type u₃} {Δ₁ Δ₂ Δ₃ : Type*}
     [Preorder Δ₁] [Preorder Δ₂] [Preorder Δ₃]
     {D₁ : Set α} {D₂ : Set β} {D₃ : Set γ}
     {m₁ : DataMetric α Δ₁} {m₂ : DataMetric β Δ₂} {m₃ : DataMetric γ Δ₃}
@@ -672,18 +684,19 @@ via `PMF.bind` composes their couplings and their stability maps. -/
     exact randTransformation_comp_coupling R₂ R₁ hx hy hxy
 
 /-- **Measure-polymorphic coupling transfer:** for any `ComposablePrivacyMeasure` `Q`, if `γ`
-couples `p` and `q` so that `K uv.1` and `L uv.2` are `g`-close for every `uv ∈ γ.support`, then
-`p.bind K` and `q.bind L` are `Q.comp Q.zero g`-close. Covers pure DP, `(ε, δ)`-DP, `(α, ε)`-RDP,
-and `ρ`-zCDP in one proof. -/
-theorem ComposablePrivacyMeasure.bind_of_coupling {β R : Type v} {Γ : Type u} [Preorder Γ]
+is an exact coupling of `p` and `q` (`IsCoupling γ p q`) such that `K uv.1` and `L uv.2` are
+`g`-close for every `uv ∈ γ.support`, then `p.bind K` and `q.bind L` are `Q.comp Q.zero g`-close.
+Covers pure DP, `(ε, δ)`-DP, `(α, ε)`-RDP, and `ρ`-zCDP in one proof. -/
+theorem ComposablePrivacyMeasure.bind_of_coupling {β₁ β₂ R : Type v} {Γ : Type u} [Preorder Γ]
     (Q : ComposablePrivacyMeasure.{u, v} Γ) {g : Γ}
-    {p q : PMF β} {K L : β → PMF R}
-    {γ : PMF (β × β)} (hfst : γ.map Prod.fst = p) (hsnd : γ.map Prod.snd = q)
+    {p : PMF β₁} {q : PMF β₂} {K : β₁ → PMF R} {L : β₂ → PMF R}
+    {γ : PMF (β₁ × β₂)} (hcoup : Probability.PMF.IsCoupling γ p q)
     (hclose : ∀ uv ∈ γ.support, Q.Close g (K uv.1) (L uv.2)) :
     Q.Close (Q.comp Q.zero g) (p.bind K) (q.bind L) := by
   have hpair := Q.bind_pair (Q.close_self γ) hclose
   have hmap := Q.map Prod.snd hpair
-  have hmarg : ∀ (proj : β × β → β) (F : β → PMF R) (r : PMF β), γ.map proj = r →
+  have hmarg : ∀ {β' : Type v} (proj : β₁ × β₂ → β') (F : β' → PMF R) (r : PMF β'),
+      γ.map proj = r →
       (γ.bind fun uv => (F (proj uv)).bind fun x => PMF.pure (uv, x)).map Prod.snd = r.bind F :=
     fun proj F r hproj => by
       calc (γ.bind fun uv => (F (proj uv)).bind fun x => PMF.pure (uv, x)).map Prod.snd
@@ -692,7 +705,7 @@ theorem ComposablePrivacyMeasure.bind_of_coupling {β R : Type v} {Γ : Type u} 
             Probability.PMF.map_snd_bind_pair γ (fun uv => F (proj uv))
         _ = (γ.map proj).bind F := (PMF.bind_map ..).symm
         _ = r.bind F := by rw [hproj]
-  rwa [hmarg Prod.fst K p hfst, hmarg Prod.snd L q hsnd] at hmap
+  rwa [hmarg Prod.fst K p hcoup.1, hmarg Prod.snd L q hcoup.2] at hmap
 
 /-- **Randomized transformation–measurement chaining:** precomposing a measurement `M` over any
 `ComposablePrivacyMeasure` `Q` (with left-unit `Q.comp Q.zero g ≤ g`, satisfied by `pureDPMeasure`,
@@ -711,46 +724,52 @@ measurement with privacy map `M.privacyMap ∘ R.stabilityMap`. -/
   eval x := (R.eval x).bind M.eval
   privacyMap := M.privacyMap ∘ R.stabilityMap
   privacy d x y hx hy hxy := by
-    obtain ⟨γ₀, hfst, hsnd, hsupp⟩ := R.couplingStability hx hy hxy
-    exact Q.mono (hzero d) (Q.bind_of_coupling hfst hsnd fun uv huv =>
+    obtain ⟨γ₀, hcoup, hsupp⟩ := R.couplingStability hx hy hxy
+    exact Q.mono (hzero d) (Q.bind_of_coupling hcoup fun uv huv =>
       let ⟨hu, hv, hm⟩ := hsupp uv huv
       M.privacy hu hv hm)
 
-/-- **Approximate-coupling transfer for approximate `(ε, δ)`-DP:** if `γ` couples `p` and `q` with
-bad-pair probability at most `η` outside a set `G` on which `approxDPMeasure.Close (ε, δ) (K uv.1)
-(L uv.2)` holds, then `p.bind K` and `q.bind L` satisfy `approxDPMeasure.Close (ε, δ + η)`. -/
-theorem approxDP_bind_of_approxCoupling {β R : Type v} {ε : ℝ} {δ η : ℝ≥0∞}
-    {p q : PMF β} {K L : β → PMF R}
-    {γ : PMF (β × β)} (hfst : γ.map Prod.fst = p) (hsnd : γ.map Prod.snd = q)
-    (G : Set (β × β)) (hbad : γ.toOuterMeasure Gᶜ ≤ η)
-    (hgood : ∀ uv ∈ G, approxDPMeasure.Close (ε, δ) (K uv.1) (L uv.2)) :
+/-- **Approximate `(G, η)`-coupling transfer for approximate `(ε, δ)`-DP:** if `γ` is an exact
+coupling of `p` and `q` with bad-pair probability at most `η` outside `G`, and
+`approxDPMeasure.Close (ε, δ) (K uv.1) (L uv.2)` holds on `G ∩ γ.support`, then `p.bind K` and
+`q.bind L` satisfy `approxDPMeasure.Close (ε, δ + η)`. -/
+theorem approxDP_bind_of_approxCoupling {β₁ : Type u₁} {β₂ : Type u₂} {R : Type v}
+    {ε : ℝ} {δ η : ℝ≥0∞} {p : PMF β₁} {q : PMF β₂} {K : β₁ → PMF R} {L : β₂ → PMF R}
+    {γ : PMF (β₁ × β₂)} (hcoup : Probability.PMF.IsCoupling γ p q)
+    (G : Set (β₁ × β₂)) (hbad : γ.toOuterMeasure Gᶜ ≤ η)
+    (hgood : ∀ uv ∈ G ∩ γ.support, approxDPMeasure.Close (ε, δ) (K uv.1) (L uv.2)) :
     approxDPMeasure.Close (ε, δ + η) (p.bind K) (q.bind L) := by
   classical
   refine (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top
     (p.bind K) (q.bind L) (δ + η)).mpr ?_
   have hp : p.bind K = γ.bind (fun uv => K uv.1) := by
-    rw [← hfst, PMF.bind_map]
+    rw [← hcoup.1, PMF.bind_map]
     rfl
   have hq : q.bind L = γ.bind (fun uv => L uv.2) := by
-    rw [← hsnd, PMF.bind_map]
+    rw [← hcoup.2, PMF.bind_map]
     rfl
   rw [hp, hq]
-  have hpt (uv : β × β) :
+  have hpt (uv : β₁ × β₂) :
       γ uv * Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2) ≤
         γ uv * δ + Gᶜ.indicator (fun w => γ w) uv := by
-    by_cases huv : uv ∈ G
-    · have hhs : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2) ≤ δ :=
-        (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top
-          (K uv.1) (L uv.2) δ).mp (hgood uv huv)
-      exact (mul_le_mul_right hhs (γ uv)).trans le_self_add
-    · have hmem : uv ∈ Gᶜ := huv
-      have hhs : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2) ≤ 1 :=
-        Probability.PMF.hockeyStick_le_one _ _ _
-      rw [Set.indicator_of_mem hmem]
-      calc γ uv * Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2)
-          ≤ γ uv * 1 := mul_le_mul_right hhs (γ uv)
-        _ = γ uv := mul_one _
-        _ ≤ γ uv * δ + γ uv := le_add_self
+    by_cases hsupp : uv ∈ γ.support
+    · by_cases huv : uv ∈ G
+      · have hhs :
+            Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2) ≤ δ :=
+          (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top
+            (K uv.1) (L uv.2) δ).mp (hgood uv ⟨huv, hsupp⟩)
+        exact (mul_le_mul_right hhs (γ uv)).trans le_self_add
+      · have hmem : uv ∈ Gᶜ := huv
+        have hhs :
+            Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2) ≤ 1 :=
+          Probability.PMF.hockeyStick_le_one _ _ _
+        rw [Set.indicator_of_mem hmem]
+        calc γ uv * Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (K uv.1) (L uv.2)
+            ≤ γ uv * 1 := mul_le_mul_right hhs (γ uv)
+          _ = γ uv := mul_one _
+          _ ≤ γ uv * δ + γ uv := le_add_self
+    · have h0 : γ uv = 0 := not_not.mp (mt (PMF.mem_support_iff γ uv).mpr hsupp)
+      simp [h0]
   calc Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε))
           (γ.bind fun uv => K uv.1) (γ.bind fun uv => L uv.2)
       ≤ ∑' uv, γ uv * Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε))
@@ -842,9 +861,8 @@ private theorem stochasticRound_coupling_of_fract_le {x y d : ℝ}
   let p₁ : ℝ := Int.fract x
   let p₂ : ℝ := Int.fract y
   have hp₁0 : 0 ≤ p₁ := Int.fract_nonneg x
-  have hp₂1 : p₂ ≤ 1 := (Int.fract_lt_one y).le
   have hsub0 : 0 ≤ p₂ - p₁ := sub_nonneg.mpr hfr
-  have h1sub0 : 0 ≤ 1 - p₂ := sub_nonneg.mpr hp₂1
+  have h1sub0 : 0 ≤ 1 - p₂ := sub_nonneg.mpr (Int.fract_lt_one y).le
   let w : Fin 3 → ℝ≥0∞ := ![ENNReal.ofReal p₁, ENNReal.ofReal (p₂ - p₁), ENNReal.ofReal (1 - p₂)]
   have hw : ∑ i : Fin 3, w i = 1 := by
     rw [Fin.sum_univ_three]
@@ -852,8 +870,7 @@ private theorem stochasticRound_coupling_of_fract_le {x y d : ℝ}
     rw [← ENNReal.ofReal_add hp₁0 hsub0, ← ENNReal.ofReal_add (by linarith) h1sub0]
     norm_num
   let pts : Fin 3 → ℤ × ℤ := ![(⌊x⌋ + 1, ⌊y⌋ + 1), (⌊x⌋, ⌊y⌋ + 1), (⌊x⌋, ⌊y⌋)]
-  let γ : PMF (ℤ × ℤ) := (PMF.ofFintype w hw).map pts
-  refine ⟨γ, ?_, ?_, ?_⟩
+  refine ⟨(PMF.ofFintype w hw).map pts, ⟨?_, ?_⟩, ?_⟩
   · ext z
     rw [PMF.map_comp, PMF.map_apply, tsum_fintype, Fin.sum_univ_three]
     simp only [Function.comp_apply, pts, PMF.ofFintype_apply, w, Matrix.cons_val_zero,
@@ -864,10 +881,7 @@ private theorem stochasticRound_coupling_of_fract_le {x y d : ℝ}
     · by_cases hz2 : z = ⌊x⌋
       · have hne : (⌊x⌋ : ℤ) ≠ ⌊x⌋ + 1 := by omega
         simp only [hz2, hne, ↓reduceIte, zero_add]
-        rw [← ENNReal.ofReal_add hsub0 h1sub0]
-        congr 1
-        dsimp only [p₁, p₂]
-        ring
+        rw [← ENNReal.ofReal_add hsub0 h1sub0, show p₂ - p₁ + (1 - p₂) = 1 - p₁ by ring]
       · simp [hz1, hz2]
   · ext z
     rw [PMF.map_comp, PMF.map_apply, tsum_fintype, Fin.sum_univ_three]
@@ -877,10 +891,7 @@ private theorem stochasticRound_coupling_of_fract_le {x y d : ℝ}
     by_cases hz1 : z = ⌊y⌋ + 1
     · have hne : (⌊y⌋ + 1 : ℤ) ≠ ⌊y⌋ := by omega
       simp only [hz1, hne, ↓reduceIte, add_zero]
-      rw [← ENNReal.ofReal_add hp₁0 hsub0]
-      congr 1
-      dsimp only [p₁, p₂]
-      ring
+      rw [← ENNReal.ofReal_add hp₁0 hsub0, show p₁ + (p₂ - p₁) = p₂ by ring]
     · by_cases hz2 : z = ⌊y⌋
       · simp [hz2, p₂]
       · simp [hz1, hz2]
@@ -903,40 +914,30 @@ private theorem stochasticRound_coupling_of_fract_le {x y d : ℝ}
       rw [add_sub_add_right_eq_sub]
       exact hnat (⌊x⌋ - ⌊y⌋) (by cast_linarith) (by cast_linarith)
     · rw [PMF.mem_support_iff, PMF.ofFintype_apply] at hi
-      have hpos : 0 < p₂ - p₁ := by
-        by_contra hle
-        push Not at hle
-        exact hi (ENNReal.ofReal_eq_zero.mpr hle)
-      change (⌊x⌋ - (⌊y⌋ + 1)).natAbs ≤ ⌈d⌉₊
+      have hpos : 0 < p₂ - p₁ := lt_of_not_ge fun hle => hi (ENNReal.ofReal_eq_zero.mpr hle)
       exact hnat (⌊x⌋ - (⌊y⌋ + 1)) (by cast_linarith) (by cast_linarith)
-    · change (⌊x⌋ - ⌊y⌋).natAbs ≤ ⌈d⌉₊
-      exact hnat (⌊x⌋ - ⌊y⌋) (by cast_linarith) (by cast_linarith)
+    · exact hnat (⌊x⌋ - ⌊y⌋) (by cast_linarith) (by cast_linarith)
 
-/-- **Exact monotone-coupling stability of `stochasticRound`:** whenever `|x - y| ≤ d`,
-`stochasticRound x` and `stochasticRound y` admit a joint coupling supported on pairs `(u, v)` with
-`(u - v).natAbs ≤ ⌈d⌉₊`. -/
+/-- **Monotone-coupling stability of `stochasticRound`:** whenever `|x - y| ≤ d`,
+`stochasticRound x` and `stochasticRound y` admit an exact coupling supported on pairs `(u, v)`
+with `(u - v).natAbs ≤ ⌈d⌉₊`. -/
 theorem stochasticRound_coupling {x y d : ℝ} (hxy : |x - y| ≤ d) :
     (couplingMetric Set.univ intAbsDistMetric).Close ⌈d⌉₊
       (stochasticRound x) (stochasticRound y) := by
   rcases le_total (Int.fract x) (Int.fract y) with hle | hle
   · exact stochasticRound_coupling_of_fract_le hxy hle
-  · obtain ⟨γ, hfst, hsnd, hsupp⟩ :=
+  · obtain ⟨γ, hcoup, hsupp⟩ :=
       stochasticRound_coupling_of_fract_le (abs_sub_comm x y ▸ hxy) hle
-    refine ⟨γ.map Prod.swap, ?_, ?_, ?_⟩
-    · rw [PMF.map_comp]
-      exact hsnd
-    · rw [PMF.map_comp]
-      exact hfst
-    · intro uv huv
-      rw [PMF.mem_support_map_iff] at huv
-      obtain ⟨w, hw, rfl⟩ := huv
-      have hm := (hsupp w hw).2.2
-      refine ⟨Set.mem_univ _, Set.mem_univ _, ?_⟩
-      change (w.2 - w.1).natAbs ≤ ⌈d⌉₊
-      rwa [← Int.natAbs_neg, neg_sub]
+    refine ⟨γ.map Prod.swap, hcoup.symm, fun uv huv => ?_⟩
+    rw [PMF.mem_support_map_iff] at huv
+    obtain ⟨w, hw, rfl⟩ := huv
+    have hm := (hsupp w hw).2.2
+    refine ⟨Set.mem_univ _, Set.mem_univ _, ?_⟩
+    change (w.2 - w.1).natAbs ≤ ⌈d⌉₊
+    rwa [← Int.natAbs_neg, neg_sub]
 
 /-- Unbiased stochastic rounding as a `RandTransformation` from `absDistMetric` to
-`intAbsDistMetric` with exact stability map `d ↦ ⌈d⌉₊`. -/
+`intAbsDistMetric` with stability map `d ↦ ⌈d⌉₊`. -/
 @[expose] noncomputable def stochasticRoundTransformation :
     RandTransformation Set.univ Set.univ absDistMetric intAbsDistMetric where
   eval := stochasticRound
@@ -959,10 +960,9 @@ section TabularAggregations
   stability _ _ _ _ _ hxy :=
     (hammingDist_comp_le_hammingDist (fun _ z => max a (min b z))).trans hxy
 
-/-- Clamped integer sum on `{x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b}` (`a ≤ b`): maps
-`hammingMetric ι ℤ` distance `d` to `intAbsDistMetric` with exact sensitivity
-`d * (b - a).toNat`. -/
-@[expose] def clampedIntSumTransformation (ι : Type u₁) [Fintype ι] (a b : ℤ) (hab : a ≤ b) :
+/-- Clamped integer sum on `{x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b}`: maps `hammingMetric ι ℤ`
+distance `d` to `intAbsDistMetric` with sensitivity `d * (b - a).toNat`. -/
+@[expose] def clampedIntSumTransformation (ι : Type u₁) [Fintype ι] (a b : ℤ) :
     Transformation {x : ι → ℤ | ∀ i, a ≤ x i ∧ x i ≤ b} Set.univ
       (hammingMetric ι ℤ) intAbsDistMetric where
   eval x := ∑ i, x i
@@ -970,6 +970,10 @@ section TabularAggregations
   stabilityMap d := d * (b - a).toNat
   stability d x y hx hy hxy := by
     classical
+    rcases isEmpty_or_nonempty ι with hEmpty | ⟨⟨i₀⟩⟩
+    · change (∑ i, x i - ∑ i, y i).natAbs ≤ d * (b - a).toNat
+      simp
+    have hab : a ≤ b := (hx i₀).1.trans (hx i₀).2
     have hsub : ∑ i, (x i - y i) =
         ∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), (x i - y i) :=
       (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => by
@@ -995,7 +999,7 @@ section TabularAggregations
     exact Int.ofNat_le.mp (by rwa [Int.natCast_natAbs])
 
 /-- Clamped real sum on `{x : ι → ℝ | ∀ i, a ≤ x i ∧ x i ≤ b}` (`a ≤ b`): maps `hammingMetric ι ℝ`
-distance `d` to `absDistMetric` with exact sensitivity `d * (b - a)`. -/
+distance `d` to `absDistMetric` with sensitivity `d * (b - a)`. -/
 @[expose] noncomputable def clampedRealSumTransformation (ι : Type u₁) [Fintype ι]
     (a b : ℝ) (hab : a ≤ b) :
     Transformation {x : ι → ℝ | ∀ i, a ≤ x i ∧ x i ≤ b} Set.univ
@@ -1106,57 +1110,8 @@ private theorem boundedVariance_one_side {ι : Type u₁} [Fintype ι] [Nonempty
       ⟨by linarith [boundedVariance_one_side hy hx (hammingDist_comm x y ▸ hxy)],
        boundedVariance_one_side hx hy hxy⟩
 
-private theorem histogramIntSum_natAbs_le {X : Type u₁} [Fintype X] {a b : ℤ} {d : ℕ}
-    {f : X → ℤ} (hf : ∀ v, a ≤ f v ∧ f v ≤ b) {h₁ h₂ : Histogram X}
-    (h12 : histogramL1Dist h₁ h₂ ≤ d) :
-    (∑ v : X, (h₁ v : ℤ) * f v - ∑ v : X, (h₂ v : ℤ) * f v).natAbs ≤
-      d * max a.natAbs b.natAbs := by
-  let M : ℕ := max a.natAbs b.natAbs
-  have hbound : ∀ v : X, |f v| ≤ (M : ℤ) := fun v => by
-    have ha : -(M : ℤ) ≤ a := by
-      have := le_max_left a.natAbs b.natAbs
-      omega
-    have hb : b ≤ (M : ℤ) := by
-      have := le_max_right a.natAbs b.natAbs
-      omega
-    exact abs_le.mpr ⟨ha.trans (hf v).1, (hf v).2.trans hb⟩
-  have hnatDist : ∀ m n : ℕ, |(m : ℤ) - (n : ℤ)| = (Nat.dist m n : ℤ) := fun m n => by
-    rcases le_total m n with h | h
-    · rw [Nat.dist_eq_sub_of_le h, abs_of_nonpos (sub_nonpos.mpr (Int.ofNat_le.mpr h)),
-        neg_sub, Nat.cast_sub h]
-    · rw [Nat.dist_eq_sub_of_le_right h, abs_of_nonneg (sub_nonneg.mpr (Int.ofNat_le.mpr h)),
-        Nat.cast_sub h]
-  have hle : |∑ v : X, (h₁ v : ℤ) * f v - ∑ v : X, (h₂ v : ℤ) * f v| ≤ ((d * M : ℕ) : ℤ) := by
-    rw [← Finset.sum_sub_distrib]
-    calc |∑ v : X, ((h₁ v : ℤ) * f v - (h₂ v : ℤ) * f v)|
-        ≤ ∑ v : X, |(h₁ v : ℤ) * f v - (h₂ v : ℤ) * f v| := Finset.abs_sum_le_sum_abs _ _
-      _ = ∑ v : X, (Nat.dist (h₁ v) (h₂ v) : ℤ) * |f v| :=
-          Finset.sum_congr rfl fun v _ => by
-            rw [← sub_mul, abs_mul, hnatDist]
-      _ ≤ ∑ v : X, (Nat.dist (h₁ v) (h₂ v) : ℤ) * (M : ℤ) :=
-          Finset.sum_le_sum fun v _ =>
-            mul_le_mul_of_nonneg_left (hbound v) (Int.natCast_nonneg _)
-      _ = (histogramL1Dist h₁ h₂ : ℤ) * (M : ℤ) := by
-          rw [← Finset.sum_mul, histogramL1Dist, Nat.cast_sum]
-      _ ≤ (d : ℤ) * (M : ℤ) :=
-          mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr h12) (Int.natCast_nonneg _)
-      _ = ((d * M : ℕ) : ℤ) := by rw [Nat.cast_mul]
-  exact Int.ofNat_le.mp (by rwa [Int.natCast_natAbs])
-
-/-- Bounded integer histogram sum `h ↦ ∑ v, (h v : ℤ) * f v` for `f : X → ℤ` bounded in `[a, b]`:
-under add/remove `symmetricDistanceMetric X`, exact sensitivity is `d * max a.natAbs b.natAbs`
-(contrasting with `d * (b - a).toNat` under row-replacement `hammingMetric`). -/
-@[expose] def histogramIntSumTransformation (X : Type u₁) [Fintype X] (a b : ℤ)
-    (f : X → ℤ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) :
-    Transformation Set.univ Set.univ (symmetricDistanceMetric X) intAbsDistMetric where
-  eval h := ∑ v : X, (h v : ℤ) * f v
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap d := d * max a.natAbs b.natAbs
-  stability _ _ _ _ _ h12 := by
-    exact histogramIntSum_natAbs_le hf h12
-
 /-- Bounded real histogram sum `h ↦ ∑ v, (h v : ℝ) * f v` for `f : X → ℝ` bounded in `[a, b]`:
-under add/remove `symmetricDistanceMetric X`, exact sensitivity is `d * max |a| |b|`. -/
+under add/remove `symmetricDistanceMetric X`, sensitivity is `d * max |a| |b|`. -/
 @[expose] noncomputable def histogramRealSumTransformation (X : Type u₁) [Fintype X] (a b : ℝ)
     (f : X → ℝ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) :
     Transformation Set.univ Set.univ (symmetricDistanceMetric X) absDistMetric where
@@ -1188,6 +1143,34 @@ under add/remove `symmetricDistanceMetric X`, exact sensitivity is `d * max |a| 
       _ ≤ (d : ℝ) * max |a| |b| :=
           mul_le_mul_of_nonneg_right (Nat.cast_le.mpr h12)
             (le_trans (abs_nonneg a) (le_max_left _ _))
+
+/-- Bounded integer histogram sum `h ↦ ∑ v, (h v : ℤ) * f v` for `f : X → ℤ` bounded in `[a, b]`:
+under add/remove `symmetricDistanceMetric X`, sensitivity is `d * max a.natAbs b.natAbs`
+(contrasting with `d * (b - a).toNat` under row-replacement `hammingMetric`). -/
+@[expose] def histogramIntSumTransformation (X : Type u₁) [Fintype X] (a b : ℤ)
+    (f : X → ℤ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) :
+    Transformation Set.univ Set.univ (symmetricDistanceMetric X) intAbsDistMetric where
+  eval h := ∑ v : X, (h v : ℤ) * f v
+  mapsTo _ _ := Set.mem_univ _
+  stabilityMap d := d * max a.natAbs b.natAbs
+  stability d h₁ h₂ _ _ h12 := by
+    have hreal := (histogramRealSumTransformation X (a : ℝ) (b : ℝ) (fun v => (f v : ℝ))
+      fun v => ⟨Int.cast_le.mpr (hf v).1, Int.cast_le.mpr (hf v).2⟩).stability
+      (Set.mem_univ h₁) (Set.mem_univ h₂) h12
+    have hcast :
+        |∑ v : X, (h₁ v : ℝ) * (f v : ℝ) - ∑ v : X, (h₂ v : ℝ) * (f v : ℝ)| =
+          (((∑ v : X, (h₁ v : ℤ) * f v - ∑ v : X, (h₂ v : ℤ) * f v).natAbs : ℕ) : ℝ) := by
+      rw [Nat.cast_natAbs, Int.cast_abs]
+      push_cast
+      rfl
+    have hmax : max |(a : ℝ)| |(b : ℝ)| = ((max a.natAbs b.natAbs : ℕ) : ℝ) := by
+      rw [Nat.cast_max, Nat.cast_natAbs, Nat.cast_natAbs, Int.cast_abs, Int.cast_abs]
+    change (∑ v : X, (h₁ v : ℤ) * f v - ∑ v : X, (h₂ v : ℤ) * f v).natAbs ≤
+      d * max a.natAbs b.natAbs
+    change |∑ v : X, (h₁ v : ℝ) * (f v : ℝ) - ∑ v : X, (h₂ v : ℝ) * (f v : ℝ)| ≤
+      (d : ℝ) * max |(a : ℝ)| |(b : ℝ)| at hreal
+    rw [hcast, hmax, ← Nat.cast_mul] at hreal
+    exact Nat.cast_le.mp hreal
 
 end TabularAggregations
 
@@ -1230,6 +1213,29 @@ integer value is a pure-DP `Measurement` over `intAbsDistMetric` with `privacyMa
     have hα0 : 0 ≤ α := (zero_lt_one.trans hα).le
     gcongr
 
+/-- **Multivariate isotropic Discrete Gaussian base measurement:** adding independent
+`discreteGaussian σ hσ 0` noise to each coordinate of `v : κ → ℤ` is a `zcdpMeasure`
+`Measurement` over `(l2DistMetric κ).comap (fun v k => (v k : ℝ))` with
+`privacyMap d := d ^ 2 / (2 * σ ^ 2)`. -/
+@[expose] noncomputable def discreteGaussianVecMeasurement (κ : Type u₁) [Fintype κ]
+    (σ : ℝ) (hσ : 0 < σ) :
+    Measurement (β := κ → ℤ) Set.univ ((l2DistMetric κ).comap fun (v : κ → ℤ) k => (v k : ℝ))
+      zcdpMeasure.toPrivacyMeasure where
+  eval v := (Probability.PMF.piFintype fun _ : κ => discreteGaussian σ hσ 0).map
+    fun y k => v k + y k
+  privacyMap d := d ^ 2 / (2 * σ ^ 2)
+  privacy d u v _ _ huv := by
+    have hsq : ∑ k : κ, ((u k : ℝ) - (v k : ℝ)) ^ 2 ≤ d ^ 2 := by
+      have hnn : 0 ≤ ∑ k : κ, ((u k : ℝ) - (v k : ℝ)) ^ 2 :=
+        Finset.sum_nonneg fun _ _ => sq_nonneg _
+      have hle : Real.sqrt (∑ k : κ, ((u k : ℝ) - (v k : ℝ)) ^ 2) ≤ d := huv
+      have hd0 : 0 ≤ d := (Real.sqrt_nonneg _).trans hle
+      simpa only [Real.sq_sqrt hnn] using pow_le_pow_left₀ (Real.sqrt_nonneg _) hle 2
+    have hz := zeroConcentratedDP_piFintype_discreteGaussian_isotropic
+      (Adj := fun x y : κ → ℤ => ∑ k : κ, ((x k : ℝ) - y k) ^ 2 ≤ d ^ 2)
+      (q := _root_.id) hσ fun _ _ h => h
+    exact ⟨hz.nonneg, fun _ hα => hz.bound hsq hα⟩
+
 /-- **End-to-end clamped integer sum with Discrete Laplace noise:** chains `intClampTransformation`,
 `clampedIntSumTransformation`, and `discreteLaplaceMeasurement`, achieving pure DP with
 `privacyMap d := (d * (b - a).toNat : ℝ) / t` under `hammingMetric ι ℤ`. -/
@@ -1237,7 +1243,7 @@ integer value is a pure-DP `Measurement` over `intAbsDistMetric` with `privacyMa
     (a b : ℤ) (hab : a ≤ b) (t : ℝ) (ht : 0 < t) :
     Measurement (β := ℤ) Set.univ (hammingMetric ι ℤ) pureDPMeasure.toPrivacyMeasure :=
   (discreteLaplaceMeasurement t ht).compTransformation
-    ((clampedIntSumTransformation ι a b hab).comp (intClampTransformation ι a b hab))
+    ((clampedIntSumTransformation ι a b).comp (intClampTransformation ι a b hab))
 
 /-- **Finite-sample accuracy tail bound for `clampedIntSumLaplaceMeasurement`:** for any threshold
 `r : ℝ` (including `r < 0`), the absolute error from the true clamped sum exceeds `r` with
@@ -1271,7 +1277,7 @@ under `hammingMetric ι ℤ`. -/
     (a b : ℤ) (hab : a ≤ b) (σ : ℝ) (hσ : 0 < σ) :
     Measurement (β := ℤ) Set.univ (hammingMetric ι ℤ) zcdpMeasure.toPrivacyMeasure :=
   (discreteGaussianMeasurement σ hσ).compTransformation
-    ((clampedIntSumTransformation ι a b hab).comp (intClampTransformation ι a b hab))
+    ((clampedIntSumTransformation ι a b).comp (intClampTransformation ι a b hab))
 
 /-- **Finite-sample sub-Gaussian accuracy tail bound for `clampedIntSumGaussianMeasurement`:** for
 `r ≥ 0`, the absolute error from the true clamped sum is at least `r` with probability at most
@@ -1282,6 +1288,25 @@ theorem clampedIntSumGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι]
         {y : ℤ | r ≤ |((y - ∑ i, max a (min b (x i)) : ℤ) : ℝ)|} ≤
       ENNReal.ofReal (2 * Real.exp (-r ^ 2 / (2 * σ ^ 2))) :=
   addNoise_discreteGaussian_toOuterMeasure_abs_sub_le _root_.id hσ hr _
+
+/-- **End-to-end add/remove histogram integer sum with Discrete Laplace noise:** chains
+`histogramIntSumTransformation` with `discreteLaplaceMeasurement`, achieving pure DP with
+`privacyMap d := (d * max a.natAbs b.natAbs : ℝ) / t` under `symmetricDistanceMetric X`. -/
+@[expose] noncomputable def histogramIntSumLaplaceMeasurement (X : Type u₁) [Fintype X]
+    (a b : ℤ) (f : X → ℤ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) (t : ℝ) (ht : 0 < t) :
+    Measurement (β := ℤ) Set.univ (symmetricDistanceMetric X) pureDPMeasure.toPrivacyMeasure :=
+  (discreteLaplaceMeasurement t ht).compTransformation
+    (histogramIntSumTransformation X a b f hf)
+
+/-- **End-to-end add/remove histogram integer sum with Discrete Gaussian noise:** chains
+`histogramIntSumTransformation` with `discreteGaussianMeasurement`, achieving `zcdpMeasure` with
+`privacyMap d := ((d * max a.natAbs b.natAbs : ℕ) : ℝ) ^ 2 / (2 * σ ^ 2)` under
+`symmetricDistanceMetric X`. -/
+@[expose] noncomputable def histogramIntSumGaussianMeasurement (X : Type u₁) [Fintype X]
+    (a b : ℤ) (f : X → ℤ) (hf : ∀ v, a ≤ f v ∧ f v ≤ b) (σ : ℝ) (hσ : 0 < σ) :
+    Measurement (β := ℤ) Set.univ (symmetricDistanceMetric X) zcdpMeasure.toPrivacyMeasure :=
+  (discreteGaussianMeasurement σ hσ).compTransformation
+    (histogramIntSumTransformation X a b f hf)
 
 /-- **End-to-end clamped real empirical mean with stochastic rounding and Discrete Gaussian noise:**
 chains `clampTransformation` (`Combinators.lean`), `clampedRealSumTransformation`,
@@ -1329,16 +1354,53 @@ theorem clampedRealMeanGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι
   exact ((addNoise _root_.id (discreteGaussian σ hσ 0) z).toOuterMeasure.mono hsub).trans
     (addNoise_discreteGaussian_toOuterMeasure_abs_sub_le _root_.id hσ hr' z)
 
+/-- **End-to-end clamped empirical variance with stochastic rounding and Discrete Gaussian noise:**
+chains `clampTransformation` (`Combinators.lean`), `boundedVarianceTransformation`,
+`stochasticRoundTransformation`, and `discreteGaussianMeasurement`, achieving `zcdpMeasure` with
+`privacyMap d := (⌈(d : ℝ) * (b - a) ^ 2 / Fintype.card ι⌉₊ : ℝ) ^ 2 / (2 * σ ^ 2)`. -/
+@[expose] noncomputable def boundedVarianceGaussianMeasurement (ι : Type u₁) [Fintype ι]
+    [Nonempty ι] (a b : ℝ) (hab : a ≤ b) (σ : ℝ) (hσ : 0 < σ) :
+    Measurement (β := ℤ) Set.univ (hammingMetric ι ℝ) zcdpMeasure.toPrivacyMeasure :=
+  ((discreteGaussianMeasurement σ hσ).compRandTransformation stochasticRoundTransformation
+      fun _ => (zero_add _).le).compTransformation
+    ((boundedVarianceTransformation ι a b).comp (clampTransformation ι a b hab))
+
+/-- **Finite-sample accuracy tail bound for `boundedVarianceGaussianMeasurement`:** for any
+error tolerance `r ≥ 1`, the noisy variance deviates from the true clamped empirical variance by at
+least `r` with probability at most `2 * exp (-(r - 1) ^ 2 / (2 * σ ^ 2))`. -/
+theorem boundedVarianceGaussianMeasurement_accuracy {ι : Type u₁} [Fintype ι] [Nonempty ι]
+    (a b : ℝ) (hab : a ≤ b) {σ : ℝ} (hσ : 0 < σ) (x : ι → ℝ) {r : ℝ} (hr : 1 ≤ r) :
+    ((boundedVarianceGaussianMeasurement ι a b hab σ hσ).eval x).toOuterMeasure
+        {y : ℤ | r ≤ |(y : ℝ) -
+          (boundedVarianceTransformation ι a b).eval
+            ((clampTransformation ι a b hab).eval x)|} ≤
+      ENNReal.ofReal (2 * Real.exp (-(r - 1) ^ 2 / (2 * σ ^ 2))) := by
+  set V : ℝ := (boundedVarianceTransformation ι a b).eval ((clampTransformation ι a b hab).eval x)
+  have hr' : 0 ≤ r - 1 := sub_nonneg.mpr hr
+  change ((stochasticRound V).bind fun z =>
+      addNoise _root_.id (discreteGaussian σ hσ 0) z).toOuterMeasure
+      {y : ℤ | r ≤ |(y : ℝ) - V|} ≤ _
+  rw [PMF.toOuterMeasure_bind_apply]
+  refine Probability.PMF.tsum_mul_le_of_support (stochasticRound V) fun z hz => ?_
+  have hround : |(z : ℝ) - V| < 1 := abs_sub_lt_one_of_mem_support_stochasticRound V hz
+  have hsub : {y : ℤ | r ≤ |(y : ℝ) - V|} ⊆ {y : ℤ | r - 1 ≤ |((y - z : ℤ) : ℝ)|} := by
+    intro y hy
+    simp only [Set.mem_ofPred_eq] at hy ⊢
+    have htri : |(y : ℝ) - V| ≤ |(y : ℝ) - (z : ℝ)| + |(z : ℝ) - V| := abs_sub_le _ _ _
+    cast_linarith
+  exact ((addNoise _root_.id (discreteGaussian σ hσ 0) z).toOuterMeasure.mono hsub).trans
+    (addNoise_discreteGaussian_toOuterMeasure_abs_sub_le _root_.id hσ hr' z)
+
 end EndToEndMeasurements
 
 /-! ### Non-vacuous concrete witnesses -/
 
-/-- Metric-cast witness: on fixed-size `Fin 2` histograms over `Bool`,
-`symmetricToChangeOneTransformation` halves `d = 2` to `1`; `l1ToL2Transformation` and
-`l2ToL1Transformation` certify exact constants on `Fin 2 → ℝ`; and
-`ofPermInvariantTableSymmetric` halves symmetric distance `d = 2` to Hamming distance `1` on
-`Fin 2 → Bool`. -/
+/-- Metric-cast witness: exercises all histogram/table/vector metric casts (including `.eval` and
+`.stability`), `discreteGaussianVecMeasurement` over `l2DistMetric`, and
+`ofPermInvariantTableSymmetric` halving `d = 2` to `1` on `Fin 2 → Bool`. -/
 private example :
+    let h₁ : Histogram Bool := fun b => if b then 2 else 0
+    let h₂ : Histogram Bool := fun b => if b then 1 else 1
     let boolCount : Transformation Set.univ {x : Fin 2 → ℤ | ∀ i, 0 ≤ x i ∧ x i ≤ 1}
         (hammingMetric (Fin 2) Bool) (hammingMetric (Fin 2) ℤ) :=
       { eval := fun x i => if x i then 1 else 0
@@ -1351,10 +1413,15 @@ private example :
           (hammingDist_comp_le_hammingDist (f := fun (_ : Fin 2) (b : Bool) =>
             if b then (1 : ℤ) else 0) (x := x) (y := y)).trans h }
     let baseM := (discreteLaplaceMeasurement 2 (by norm_num)).compTransformation
-      ((clampedIntSumTransformation (Fin 2) 0 1 (by norm_num)).comp boolCount)
-    (symmetricToChangeOneTransformation Bool 2).stabilityMap 2 = 1 ∧
+      ((clampedIntSumTransformation (Fin 2) 0 1).comp boolCount)
+    (changeOneHistogramMetric Bool).Close 1 h₁ h₂ ∧
+      (symmetricDistanceMetric Bool).Close 2 h₁ h₂ ∧
+      (changeOneToSymmetricTransformation Bool).stabilityMap 1 = 2 ∧
+      (symmetricToChangeOneUnboundedTransformation Bool).stabilityMap 2 = 2 ∧
+      (rowCountChangeOneTransformation (Fin 2) Bool).stabilityMap 1 = 1 ∧
       (l1ToL2Transformation (Fin 2)).stabilityMap 3 = 3 ∧
       (l2ToL1Transformation (Fin 2)).stabilityMap 2 = Real.sqrt 2 * 2 ∧
+      (discreteGaussianVecMeasurement (Fin 2) 2 (by norm_num)).privacyMap 2 = 1 / 2 ∧
       (Measurement.ofPermInvariantTableSymmetric (M := baseM)
         (fun _ _ _ => Set.mem_univ _)
         (fun x σ _ => by
@@ -1363,104 +1430,167 @@ private example :
             addNoise _root_.id (discreteLaplace 2 (by norm_num))
               (∑ i : Fin 2, if x i then (1 : ℤ) else 0)
           rw [Equiv.sum_comp σ (fun i => if x i then (1 : ℤ) else 0)])).privacyMap 2 = 1 / 2 := by
-  refine ⟨rfl, rfl, ?_, ?_⟩
-  · simp [l2ToL1Transformation]
+  have hh1 : histogramWeight (fun b : Bool => if b then 2 else 0) = 2 := by decide
+  have hh2 : histogramWeight (fun b : Bool => if b then 1 else 1) = 2 := by decide
+  have hsym : (symmetricDistanceMetric Bool).Close 2
+      (fun b : Bool => if b then 2 else 0) (fun b : Bool => if b then 1 else 1) := by
+    change histogramL1Dist (fun b : Bool => if b then 2 else 0)
+      (fun b : Bool => if b then 1 else 1) ≤ 2
+    decide
+  have hco := (symmetricToChangeOneTransformation Bool 2).stability hh1 hh2 hsym
+  refine ⟨hco, hsym, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+  · simp only [l2ToL1Transformation, Fintype.card_fin, Nat.cast_ofNat]
+  · change (2 : ℝ) ^ 2 / (2 * 2 ^ 2) = 1 / 2
+    norm_num
   · change (((1 * (1 - 0 : ℤ).toNat : ℕ) : ℝ) / 2) = 1 / 2
     norm_num
 
-/-- Fallible-combinator positive & falsification witness: a data-independent guard composes cleanly
-into `(1 / 2, 0)`-pure DP via `Measurement.compFallible`, whereas an unguarded data-dependent error
-on adjacent `Fin 2 → ℤ` tables violates both `(ε, 1 / 2)`-DP for every `ε` and `ρ`-zCDP for every
-`ρ`. -/
+/-- Fallible-combinator positive & falsification witness: exercises `FallibleTransformation.id`,
+`.comp`, `.guard` (both true and false branches), `Measurement.liftExcept`, and
+`Measurement.compFallible`, plus unguarded data-dependent errors violating both `(ε, 1 / 2)`-DP
+and `ρ`-zCDP on adjacent `Fin 2 → ℤ` tables. -/
 private example :
-    let T : FallibleTransformation Set.univ {x : Fin 2 → ℤ | ∀ i, 0 ≤ x i ∧ x i ≤ 1}
+    let Ttrue : FallibleTransformation Set.univ {x : Fin 2 → ℤ | ∀ i, 0 ≤ x i ∧ x i ≤ 1}
         (hammingMetric (Fin 2) ℤ) (hammingMetric (Fin 2) ℤ) String :=
-      FallibleTransformation.guard (0 ≤ (1 : ℤ)) "invalid bounds"
-        (fun h => FallibleTransformation.ofTransformation String
-          (intClampTransformation (Fin 2) 0 1 h))
+      (FallibleTransformation.id _ _ String).comp
+        (FallibleTransformation.guard (0 ≤ (1 : ℤ)) "invalid bounds"
+          (fun h => FallibleTransformation.ofTransformation String
+            (intClampTransformation (Fin 2) 0 1 h))
+          (fun d => d) (fun _ _ => le_rfl))
+    let Tfalse : FallibleTransformation Set.univ Set.univ
+        (hammingMetric (Fin 2) ℤ) (hammingMetric (Fin 2) ℤ) String :=
+      FallibleTransformation.guard ((1 : ℤ) ≤ 0) "bad bounds"
+        (fun _ => FallibleTransformation.id Set.univ (hammingMetric (Fin 2) ℤ) String)
         (fun d => d) (fun _ _ => le_rfl)
-    let M := ((discreteLaplaceMeasurement 2 (by norm_num)).compTransformation
-      (clampedIntSumTransformation (Fin 2) 0 1 (by norm_num))).compFallible T
-      (fun d => by
-        simp only [T, FallibleTransformation.guard, Measurement.compTransformation,
-          discreteLaplaceMeasurement, clampedIntSumTransformation, Function.comp_apply,
-          pureDPMeasure]
-        positivity)
+    let M0 := (discreteLaplaceMeasurement 2 (by norm_num)).compTransformation
+      (clampedIntSumTransformation (Fin 2) 0 1)
+    let Mlift := M0.liftExcept (E := String) (fun d => by
+      simp only [M0, Measurement.compTransformation, discreteLaplaceMeasurement,
+        clampedIntSumTransformation, Function.comp_apply, pureDPMeasure]
+      positivity)
+    let Mcomp := M0.compFallible Ttrue (fun d => by
+      simp only [M0, Ttrue, FallibleTransformation.comp, FallibleTransformation.id,
+        FallibleTransformation.guard, Measurement.compTransformation, discreteLaplaceMeasurement,
+        clampedIntSumTransformation, Function.comp_apply, _root_.id, pureDPMeasure]
+      positivity)
     let bad : (Fin 2 → ℤ) → Except String ℤ := fun x =>
       if x 0 = 0 then .error "zero" else .ok (x 0)
-    M.privacyMap 1 = 1 / 2 ∧
+    Tfalse.eval (fun _ => 0) = .error "bad bounds" ∧
+      Mlift.privacyMap 1 = 1 / 2 ∧
+      Mcomp.privacyMap 1 = 1 / 2 ∧
       (∀ ε : ℝ, ¬ DifferentiallyPrivate (HammingAdjacent (ι := Fin 2) (X := ℤ))
         (failClosed bad (discreteLaplaceMeasurement 2 (by norm_num)).eval) ε
         (ENNReal.ofReal (1 / 2))) ∧
       (∀ ρ : ℝ, ¬ ZeroConcentratedDP (HammingAdjacent (ι := Fin 2) (X := ℤ))
         (failClosed bad (discreteLaplaceMeasurement 2 (by norm_num)).eval) ρ) := by
-  refine ⟨?_, ?_, ?_⟩
+  have hadj : HammingAdjacent (fun _ : Fin 2 => (0 : ℤ))
+      (fun i : Fin 2 => if i = 0 then 1 else 0) := by
+    intro i hi j hj
+    fin_cases i <;> fin_cases j <;> simp at hi hj ⊢
+  have hne : (if (if (0 : Fin 2) = 0 then (1 : ℤ) else 0) = 0 then Except.error "zero"
+      else Except.ok (if (0 : Fin 2) = 0 then (1 : ℤ) else 0)) ≠ Except.error "zero" := by
+    simp
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  · change ((1 * (1 - 0 : ℤ).toNat : ℕ) : ℝ) / 2 = 1 / 2
+    norm_num
   · change ((1 * (1 - 0 : ℤ).toNat : ℕ) : ℝ) / 2 = 1 / 2
     norm_num
   · intro ε
-    have hadj : HammingAdjacent (fun _ : Fin 2 => (0 : ℤ))
-        (fun i : Fin 2 => if i = 0 then 1 else 0) := by
-      intro i hi j hj
-      fin_cases i <;> fin_cases j <;> simp at hi hj ⊢
     have hlt : ENNReal.ofReal ((1 : ℝ) / 2) < 1 := by
       rw [← ENNReal.ofReal_one]
       exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by norm_num)
     exact not_differentiallyPrivate_failClosed_of_dataDependentError
       (f := fun x : Fin 2 → ℤ => if x 0 = 0 then .error "zero" else .ok (x 0))
       (M := (discreteLaplaceMeasurement 2 (by norm_num)).eval)
-      hadj rfl rfl ε hlt
+      hadj rfl hne ε hlt
   · intro ρ
-    have hadj : HammingAdjacent (fun _ : Fin 2 => (0 : ℤ))
-        (fun i : Fin 2 => if i = 0 then 1 else 0) := by
-      intro i hi j hj
-      fin_cases i <;> fin_cases j <;> simp at hi hj ⊢
     exact not_zeroConcentratedDP_failClosed_of_dataDependentError
       (f := fun x : Fin 2 → ℤ => if x 0 = 0 then .error "zero" else .ok (x 0))
       (M := (discreteLaplaceMeasurement 2 (by norm_num)).eval)
-      hadj rfl rfl ρ
+      hadj rfl hne ρ
 
-/-- Randomized-coupling witness: `stochasticRoundTransformation` is unbiased at `3 / 2`, chains
-with `discreteLaplaceMeasurement` into pure DP and with `discreteGaussianMeasurement` into zCDP,
-and `approxDP_bind_of_approxCoupling` gives a non-vacuous `(0, 1 / 2)`-DP bound (`1 / 2 < 1`). -/
+/-- Randomized-coupling witness: exercises `RandTransformation.ofTransformation`, `.comp`,
+`stochasticRoundTransformation` chained into pure DP and zCDP, and a genuinely non-vacuous
+`η = 1 / 2 > 0` approximate-coupling instance where `(0, 1 / 2)`-DP holds while `(0, 0)`-DP
+fails. -/
 private example :
+    let Rcomp := stochasticRoundTransformation.comp
+      (RandTransformation.ofTransformation
+        (histogramRealSumTransformation Bool (-1) 2 (fun b => if b then 2 else -1)
+          (fun b => by cases b <;> norm_num)))
+    let half : Set.Icc (0 : ℝ) 1 := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let p : PMF ℤ := PMF.pure 0
+    let q : PMF ℤ := Probability.PMF.mix half (PMF.pure 0) (PMF.pure 1)
     (∑' z : ℤ, (stochasticRound (3 / 2) z).toReal * (z : ℝ)) = 3 / 2 ∧
+      ((discreteGaussianMeasurement 2 (by norm_num)).compRandTransformation Rcomp
+        fun _ => (zero_add _).le).privacyMap 1 = 1 / 2 ∧
       ((discreteLaplaceMeasurement 2 (by norm_num)).compRandTransformation
         stochasticRoundTransformation fun _ => (zero_add _).le).privacyMap (3 / 2) = 1 ∧
-      ((discreteGaussianMeasurement 2 (by norm_num)).compRandTransformation
-        stochasticRoundTransformation fun _ => (zero_add _).le).privacyMap (3 / 2) = 1 / 2 ∧
-      approxDPMeasure.Close (0, ENNReal.ofReal (1 / 2))
-        ((PMF.pure (0 : ℤ)).bind (fun z => PMF.pure z))
-        ((PMF.pure (0 : ℤ)).bind (fun z => PMF.pure z)) := by
-  refine ⟨stochasticRound_expect (3 / 2), ?_, ?_, ?_⟩
+      approxDPMeasure.Close (0, ENNReal.ofReal (1 / 2)) (p.bind PMF.pure) (q.bind PMF.pure) ∧
+      ¬ approxDPMeasure.Close (0, 0) (p.bind PMF.pure) (q.bind PMF.pure) := by
+  let half : Set.Icc (0 : ℝ) 1 := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  let γ : PMF (ℤ × ℤ) :=
+    Probability.PMF.mix half (PMF.pure ((0 : ℤ), (0 : ℤ))) (PMF.pure ((0 : ℤ), (1 : ℤ)))
+  have hcoup : Probability.PMF.IsCoupling γ (PMF.pure 0)
+      (Probability.PMF.mix half (PMF.pure 0) (PMF.pure 1)) := by
+    refine ⟨?_, ?_⟩
+    · rw [Probability.PMF.mix_map, PMF.pure_map, PMF.pure_map, Probability.PMF.mix_self]
+    · rw [Probability.PMF.mix_map, PMF.pure_map, PMF.pure_map]
+  have hbad : γ.toOuterMeasure ({((0 : ℤ), (0 : ℤ))} : Set (ℤ × ℤ))ᶜ ≤ ENNReal.ofReal (1 / 2) := by
+    rw [Probability.PMF.toOuterMeasure_mix]
+    have h1 : (PMF.pure ((0 : ℤ), (0 : ℤ))).toOuterMeasure ({(0, 0)} : Set (ℤ × ℤ))ᶜ = 0 := by
+      simp
+    have h2 : (PMF.pure ((0 : ℤ), (1 : ℤ))).toOuterMeasure ({(0, 0)} : Set (ℤ × ℤ))ᶜ = 1 := by
+      simp
+    rw [h1, h2, mul_zero, zero_add, mul_one]
+    have hsub : (1 : ℝ) - (half : ℝ) = 1 / 2 := by
+      dsimp only [half]
+      norm_num
+    rw [hsub]
+  refine ⟨stochasticRound_expect (3 / 2), ?_, ?_, ?_, ?_⟩
+  · simp only [Measurement.compRandTransformation, discreteGaussianMeasurement,
+      RandTransformation.comp, stochasticRoundTransformation, RandTransformation.ofTransformation,
+      histogramRealSumTransformation, Function.comp_apply, Nat.cast_one]
+    have hmax : (1 : ℝ) * max |(-1 : ℝ)| |(2 : ℝ)| = 2 := by norm_num
+    have hceil : ⌈(1 : ℝ) * max |(-1 : ℝ)| |(2 : ℝ)|⌉₊ = 2 := by
+      rw [hmax, Nat.ceil_eq_iff (by norm_num)]
+      norm_num
+    rw [hceil]
+    norm_num
   · have hceil : ⌈(3 : ℝ) / 2⌉₊ = 2 := by
       rw [Nat.ceil_eq_iff (by norm_num)]
       norm_num
     change (⌈(3 : ℝ) / 2⌉₊ : ℝ) / 2 = 1
     rw [hceil]
     norm_num
-  · have hceil : ⌈(3 : ℝ) / 2⌉₊ = 2 := by
-      rw [Nat.ceil_eq_iff (by norm_num)]
-      norm_num
-    change (⌈(3 : ℝ) / 2⌉₊ : ℝ) ^ 2 / (2 * 2 ^ 2) = 1 / 2
-    rw [hceil]
-    norm_num
   · have h := approxDP_bind_of_approxCoupling (ε := 0) (δ := 0) (η := ENNReal.ofReal (1 / 2))
-      (γ := PMF.pure ((0 : ℤ), (0 : ℤ))) (PMF.pure_map _ _) (PMF.pure_map _ _)
-      (G := {(0, 0)})
-      (by simp)
-      (fun uv huv => by
-        rcases huv with rfl
-        exact approxDPMeasure.close_self (PMF.pure 0))
+      (K := PMF.pure) (L := PMF.pure) hcoup {((0 : ℤ), (0 : ℤ))} hbad fun uv huv => by
+        rcases huv.1 with rfl
+        exact approxDPMeasure.close_self (PMF.pure 0)
     simpa only [zero_add] using h
+  · intro h0
+    have hS := h0 {(0 : ℤ)}
+    simp only [PMF.bind_pure, Real.exp_zero, ENNReal.ofReal_one, one_mul, add_zero,
+      Probability.PMF.toOuterMeasure_mix] at hS
+    have hp0 : (PMF.pure (0 : ℤ)).toOuterMeasure {0} = 1 := by simp
+    have hp1 : (PMF.pure (1 : ℤ)).toOuterMeasure {0} = 0 := by simp
+    rw [hp0, hp1, mul_one, mul_zero, add_zero] at hS
+    have hlt : ENNReal.ofReal (half : ℝ) < 1 := by
+      rw [← ENNReal.ofReal_one]
+      exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by
+        dsimp only [half]
+        norm_num)
+    exact not_le_of_gt hlt hS
 
-/-- End-to-end clamped tabular witness: bounded variance on `[0, 2]` over `Fin 2`, add/remove
-histogram integer sum on `[-1, 2]` (sensitivity `2 = max |-1| |2|`), clamped integer sum Laplace
-and Gaussian accuracy bounds strictly `< 1`, and clamped real mean Gaussian accuracy strictly
-`< 1` on `Fin 2 → ℝ`. -/
+/-- End-to-end clamped tabular witness: exercises `histogramIntSumLaplaceMeasurement`,
+`histogramIntSumGaussianMeasurement`, and non-vacuous strictly `< 1` finite-sample accuracy tails
+for `clampedIntSumLaplaceMeasurement`, `clampedIntSumGaussianMeasurement`,
+`clampedRealMeanGaussianMeasurement`, and `boundedVarianceGaussianMeasurement` on `Fin 2`. -/
 private example :
-    (boundedVarianceTransformation (Fin 2) 0 2).stabilityMap 1 = 2 ∧
-      (histogramIntSumTransformation Bool (-1) 2 (fun b => if b then 2 else -1)
-        (fun b => by cases b <;> norm_num)).stabilityMap 1 = 2 ∧
+    (histogramIntSumLaplaceMeasurement Bool (-1) 2 (fun b => if b then 2 else -1)
+        (fun b => by cases b <;> norm_num) 2 (by norm_num)).privacyMap 1 = 1 ∧
+      (histogramIntSumGaussianMeasurement Bool (-1) 2 (fun b => if b then 2 else -1)
+        (fun b => by cases b <;> norm_num) 2 (by norm_num)).privacyMap 1 = 1 / 2 ∧
       ((clampedIntSumLaplaceMeasurement (Fin 2) 0 1 (by norm_num) 1 (by norm_num)).eval
           (fun _ => 0)).toOuterMeasure
           {y : ℤ | 2 < |((y - ∑ i : Fin 2, max 0 (min 1 (0 : ℤ)) : ℤ) : ℝ)|} < 1 ∧
@@ -1470,7 +1600,12 @@ private example :
       ((clampedRealMeanGaussianMeasurement (Fin 2) 0 1 (by norm_num) 1 (by norm_num)).eval
           (fun _ => 0)).toOuterMeasure
           {y : ℝ | (3 : ℝ) / 2 ≤ |y - (Fintype.card (Fin 2) : ℝ)⁻¹ *
-            ∑ i : Fin 2, max 0 (min 1 (0 : ℝ))|} < 1 := by
+            ∑ i : Fin 2, max 0 (min 1 (0 : ℝ))|} < 1 ∧
+      ((boundedVarianceGaussianMeasurement (Fin 2) 0 2 (by norm_num) 1 (by norm_num)).eval
+          (fun _ => 0)).toOuterMeasure
+          {y : ℤ | 3 ≤ |(y : ℝ) -
+            (boundedVarianceTransformation (Fin 2) 0 2).eval
+              ((clampTransformation (Fin 2) 0 2 (by norm_num)).eval (fun _ => 0))|} < 1 := by
   have hexp : 2 * Real.exp (-2) < 1 := by
     have h2 : (2 : ℝ) < Real.exp 1 := by linarith [Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)]
     have h4 : (4 : ℝ) < Real.exp 2 := by
@@ -1480,8 +1615,10 @@ private example :
     have hpos : 0 < Real.exp 2 := Real.exp_pos 2
     rw [← div_eq_mul_inv, div_lt_one hpos]
     linarith
-  refine ⟨?_, rfl, ?_, ?_, ?_⟩
-  · simp only [boundedVarianceTransformation, Fintype.card_fin]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change ((1 * max (-1 : ℤ).natAbs (2 : ℤ).natAbs : ℕ) : ℝ) / 2 = 1
+    norm_num
+  · change ((1 * max (-1 : ℤ).natAbs (2 : ℤ).natAbs : ℕ) : ℝ) ^ 2 / (2 * 2 ^ 2) = 1 / 2
     norm_num
   · refine (clampedIntSumLaplaceMeasurement_accuracy 0 1 (by norm_num) (by norm_num) _ 2).trans_lt
       ?_
@@ -1504,6 +1641,12 @@ private example :
       have : -((Fintype.card (Fin 2) : ℝ) * (3 / 2) - 1) ^ 2 / (2 * 1 ^ 2) = -2 := by
         simp only [Fintype.card_fin]
         norm_num
+      rwa [this])
+  · refine (boundedVarianceGaussianMeasurement_accuracy 0 2 (by norm_num) (by norm_num) _
+      (by norm_num : (1 : ℝ) ≤ 3)).trans_lt ?_
+    rw [← ENNReal.ofReal_one]
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by
+      have : -((3 : ℝ) - 1) ^ 2 / (2 * 1 ^ 2) = -2 := by norm_num
       rwa [this])
 
 end Cslib.Privacy
