@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.BitString.Balanced
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 
 /-!
 # Correlation immunity, Siegenthaler's theorem, and Bierbrauer–Friedman
@@ -280,20 +281,6 @@ theorem IsCorrelationImmune.three_mul_succ_le_two_mul_card {k : ℕ} {f : (ι �
 
 /-! ### Sharpness constructions (Exercise 6.15) -/
 
-/-- The number of indices in `Fin n` lying in `[lo, hi)` is `hi - lo` when `hi ≤ n`. -/
-private theorem card_filter_fin_Ico {n lo hi : ℕ} (hle : hi ≤ n) :
-    #(univ.filter fun i : Fin n => lo ≤ i.val ∧ i.val < hi) = hi - lo := by
-  have hcard : #(univ.filter fun i : Fin n => lo ≤ i.val ∧ i.val < hi) = #(Finset.Ico lo hi) :=
-    card_bij (fun i _ => i.val)
-      (fun i hi => by
-        simp only [mem_filter, mem_univ, true_and, Finset.mem_Ico] at hi ⊢
-        exact hi)
-      (fun a _ b _ h => Fin.ext h)
-      (fun r hr => by
-        rw [Finset.mem_Ico] at hr
-        exact ⟨⟨r, hr.right.trans_le hle⟩, by simp [hr.left, hr.right], rfl⟩)
-  rw [hcard, Nat.card_Ico]
-
 /-- Two `Fin n` intervals `[a, b)` and `[c, d)` with `b ≤ c` are disjoint. -/
 private theorem disjoint_filter_fin_Ico {n a b c d : ℕ} (hbc : b ≤ c) :
     Disjoint (univ.filter fun i : Fin n => a ≤ i.val ∧ i.val < b)
@@ -360,7 +347,7 @@ theorem exists_isCorrelationImmune_unbiased_totalDegree_eq {R : Type*} [CommRing
   let A : Finset (Fin n) := univ.filter fun i => 0 ≤ i.val ∧ i.val < k + 1
   let B : Finset (Fin n) := Aᶜ
   have hAcard : #A = k + 1 :=
-    (card_filter_fin_Ico (n := n) (lo := 0) (hi := k + 1) (by omega)).trans (Nat.sub_zero _)
+    (Fin.card_filter_val_Ico (n := n) (a := 0) (b := k + 1) (by omega)).trans (Nat.sub_zero _)
   have hBcard : #B = n - k - 1 := by rw [card_compl, Fintype.card_fin, hAcard]; omega
   let f : (Fin n → Bool) → Bool := fun x => parityOn A x ^^ decide (∀ i ∈ B, x i = true)
   have hcoeff_zero : ∀ S : Finset (Fin n), #S ≤ k →
@@ -485,11 +472,11 @@ theorem exists_isCorrelationImmune_biased_two_thirds {n : ℕ} (hn0 : 0 < n) (h3
   have hBC : Disjoint B C := disjoint_filter_fin_Ico le_rfl
   have hAC : Disjoint A C := disjoint_filter_fin_Ico (by omega)
   have hAcard : #A = m :=
-    (card_filter_fin_Ico (n := 3 * m) (lo := 0) (hi := m) (by omega)).trans (Nat.sub_zero _)
+    (Fin.card_filter_val_Ico (n := 3 * m) (a := 0) (b := m) (by omega)).trans (Nat.sub_zero _)
   have hBcard : #B = m :=
-    (card_filter_fin_Ico (n := 3 * m) (lo := m) (hi := 2 * m) (by omega)).trans (by omega)
+    (Fin.card_filter_val_Ico (n := 3 * m) (a := m) (b := 2 * m) (by omega)).trans (by omega)
   have hCcard : #C = m :=
-    (card_filter_fin_Ico (n := 3 * m) (lo := 2 * m) (hi := 3 * m) le_rfl).trans (by omega)
+    (Fin.card_filter_val_Ico (n := 3 * m) (a := 2 * m) (b := 3 * m) le_rfl).trans (by omega)
   let f : (Fin (3 * m) → Bool) → Bool := fun x =>
     (parityOn A x ^^ parityOn B x) && (parityOn B x ^^ parityOn C x)
   have hsign : ∀ x, signVal (f x) =
