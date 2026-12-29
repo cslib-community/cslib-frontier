@@ -5638,6 +5638,15 @@ Ariel Gabizon, Zachary J. Williamson, and Oana Ciobotaru.
 IACR Cryptology ePrint Archive, Paper 2019/953, 2019 (bibliography key `GabizonWilliamsonCiobotaru2019`). https://eprint.iacr.org/2019/953 . Bibliographic metadata checked from secondary records; the primary PDF was not inspected locally on disk, so no internal section, page, or theorem locators are attributed here.
 Cited as background motivation in [PIOP.lean](../CslibFrontier/Crypto/Protocols/Plonk/PIOP.lean) and [KZG.lean](../CslibFrontier/Crypto/Protocols/Plonk/KZG.lean) for PLONK 3-wire gate/copy arithmetization, multiplicative-subgroup univariate PIOP completeness and `(7n + 2) / |F|` soundness, and batched KZG compilation with shifted-trapdoor extraction and `(7n + 3) / |F|` escape probability (AGM knowledge soundness, Fiat–Shamir compilation, zero-knowledge blinding, and computational `t`-SDH PPT reductions are out of scope).
 
+<a id="gaboardihayvadhan2024"></a>
+## gaboardihayvadhan2024
+
+Marco Gaboardi, Michael Hay, and Salil Vadhan.
+"Programming Frameworks for Differential Privacy."
+Preprint `arXiv:2403.11088v1` (March 17, 2024; bibliography key `GaboardiHayVadhan2024`), https://arxiv.org/abs/2403.11088.
+Checked firsthand on 2026-12-22 against `arXiv:2403.11088v1` (20 pp., SHA-256 `15bdf57cbb75d56f3efe697e5e17a53c098aa10fb3da1204399630c227e53f03`): §2.1 (pages 4–6, global stability, equation (1) `1`-stable map transformations, Chaining Rules 1–2, footnote 3 bounded-DP 2-stability under disjoint partitioning, and general closeness relations in OpenDP) and §2.2 (pages 7–10, non-adaptive and adaptive composition, disjoint-partition parallel composition, and extensible composition combinators).
+Cited as conceptual background in [Combinators.lean](../CslibFrontier/Privacy/DifferentialPrivacy/Combinators.lean), whose combinator API is registered as a library-original formulation (`original := true`, `sources := []`) rather than a numbered theorem claim from the survey or from the uninspected May 2020 OpenDP manuscript.
+
 <a id="gajulapallilivolkovich2024"></a>
 ## gajulapallilivolkovich2024
 
@@ -10544,6 +10553,19 @@ For the direct proof here it suffices to separate finite sets of witnesses near 
 [Dilation](../CslibFrontier/Foundations/Probability/Gaussian/Dilation.lean) bounds the change in Gaussian mass under these operations.
 The dilation step uses the shared [Hellinger affinity bound](../CslibFrontier/Foundations/MeasureTheory/Integral/Hellinger.lean).
 The [boundary registry entry](../CslibFrontierResults/Entries/ODonnellGaussianBoundary.lean) records this independent geometric estimate for the Gaussian law alone.
+[SquaredDistance](../CslibFrontier/Foundations/Analysis/InnerProductSpace/SquaredDistance.lean) proves that squared distance to a convex set in a real Hilbert space has a 2-Lipschitz derivative.
+[ConvexCutoff](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ConvexCutoff.lean) applies the first [smoothed step](../CslibFrontier/Foundations/Analysis/Calculus/LipschitzSmoothing.lean) at half-width to the distance from a nonempty set.
+The interval average equals a second difference of squared distances, giving a differentiable test for convex sets that equals one on the set and zero outside its open ε-neighborhood for ε > 0.
+It takes values in [0,1] and has convex upper levels, Lipschitz constant at most `2/ε` and derivative Lipschitz constant at most `16/ε²`.
+[ConvexSmoothing](../CslibFrontier/Foundations/Probability/Gaussian/ConvexSmoothing.lean) shows that a uniform bound δ on the difference of cutoff integrals for closed convex sets at one width gives a bound `δ + 7 d^(1/4) ε` on the mass gap on every convex set for a finite Borel measure against a standard Gaussian.
+Conversely a comparison on closed convex sets transfers to the cutoff integrals without loss for any two finite measures on a real normed space where every open set is measurable.
+[Bentkus, Lemmas 2.1–2.2, p. 402](https://doi.org/10.4213/tvp230) gives a smoothing inequality for random vectors and a Euclidean cutoff with derivative Lipschitz constant at most `8/ε²`.
+The Hilbert-space construction uses the outer profile in [Raič, Lemma 2.1, pp. 8–9](https://arxiv.org/pdf/1802.06475v4#page=8).
+The [smoothing registry entries](../CslibFrontierResults/Entries/ODonnellConvexSmoothing.lean) record both independent results.
+[BerryEsseenInduction](../CslibFrontier/Foundations/Probability/BerryEsseenInduction.lean) reduces the comparison to an expectation estimate for centered independent sums with identity covariance and third-moment sum γ in `(0,1/6)`.
+Suppose a comparison error δ for all deletions on measurable convex sets implies an error at most `A γ + δ/4` for quadratic cutoffs of closed convex sets at width `L γ`, with `L > 0`.
+If this step holds up to the original family size on the same probability space, the coefficient on the whitened third-moment sum for any invertible covariance is at most `max(6, 2 A + 14 L d^(1/4))`.
+The [induction registry entry](../CslibFrontierResults/Entries/ODonnellBerryEsseenInduction.lean) includes this conditional result and the verification of the cutoff step with `A = 60` for sums with independent coordinates in some orthonormal basis.
 The general third-moment estimate in Theorem 5.38 remains open in this formalization.
 Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
 [HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
@@ -10839,6 +10861,9 @@ For codimension `k` the indicator of `H + a` has coefficient `χ_S(a) / 2^k` on 
 Affine changes of variables sum over fibers of the transpose, so restriction cannot increase Fourier sparsity.
 Read on 2026-11-23: §3.6, p. 86, Exercise 3.6, that the spectral 1-norm is submultiplicative, as `sum_abs_fourierCoeff_mul_le` in [SpectralNorm](../CslibFrontier/Foundations/BooleanAnalysis/SpectralNorm.lean), through the product formula `fourierCoeff_mul`; Exercise 3.7(a), p. 86, that restriction reduces the spectral 1-norm, as `sum_abs_fourierCoeff_piecewise_le`; and the consequence of §3.3, p. 76, Proposition 3.21 that `F_{S|J} f` has spectral 1-norm at most `‖f̂‖₁` (used in the proof of Proposition 6.41), as `sum_abs_fourierCoeff_fourierCoeff_piecewise_le`.
 §6.1, p. 144, Definition 6.2 (`ε`-regular functions), Remark 6.3 and the constant and parity cases of Example 6.4, and p. 145, Proposition 6.7, which detects regularity by the fourth spectral moment: [Regularity](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) writes `Var[f]` as `𝔼 (f − 𝔼 f)²` and assumes `0 ≤ ε` in part (2), which fails for negative `ε` when there is at least one coordinate.
+Read on 2026-12-28: §6.1, pp. 144 and 146–147, Definition 6.11 (`(ε, k)`-regularity and `(ε, k)`-wise independence), Example 6.6 (uniqueness of the `0`-biased density), Propositions 6.12 and 6.13 (restricted-mean and covariance characterizations of `(ε, k)`-regularity), Corollary 6.14 (three-way equivalence for `(0, k)`-regularity and `k`-wise independence), and §6.6, p. 164, Exercise 6.6 (variance of the restricted mean and alternate proof of Proposition 6.12(2)).
+[Regularity](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) formalizes `IsKWiseFourierRegular`, `expect_expect_piecewise_sub_expect_sq`, Propositions 6.12–6.13 (explicitly requiring `0 ≤ ε` in the forward bounds of 6.12(1) and 6.13(1), while 6.12(2) and 6.13(2) hold for all real `ε`), and `isKWiseFourierRegular_zero_tfae`; [SmallBias/Regularity](../CslibFrontier/Probability/SmallBias/Regularity.lean) bridges `IsSmallBias`/`IsKWiseSmallBias` to `density X` (`isSmallBias_iff_isFourierRegular_density`, `isKWiseSmallBias_iff_isKWiseFourierRegular_density`), proves uniqueness of the `0`-biased distribution (`isSmallBias_zero_iff`), and proves `isKWiseIndependent_tfae`.
+Registered in [ODonnellKWiseRegularity](../CslibFrontierResults/Entries/ODonnellKWiseRegularity.lean).
 §6.4, p. 157, Lemma 6.38, that an `ε`-biased density fools `f` up to `‖f̂‖₁ ε`: [Fooling](../CslibFrontier/Probability/Fooling.lean) proves it as `IsSmallBias.fools` for a distribution whose biases are the density's Fourier coefficients, with `0 ≤ ε`; Corollary 6.39, p. 157, the same for `f²` with `‖f̂‖₁² ε`, as `IsSmallBias.fools_sq`.
 Propositions 6.40, p. 157, and 6.41, p. 158, give deterministic `poly(n, s, 1/ε)` algorithms with query access to `f`, for `0 < ε ≤ 1/2` and `‖f̂‖₁ ≤ s` with `s ≥ 1`.
 [DeterministicEstimation](../CslibFrontier/Foundations/BooleanAnalysis/DeterministicEstimation.lean) proves the accuracy and query-count steps via sample spaces from the powering construction.
