@@ -12,13 +12,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Computational.Obfuscation.Basic
 import CslibFrontier.Computability.Circuit.Boolean.TMToCircuit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Compact 1-key weakly-selective functional encryption (`CompactSKFE` and `CompactPKFE`)
@@ -286,20 +287,6 @@ private theorem hasSublinearEncTimeWith_toCiphertext {keySamp : ℕ → ℕ → 
     (hbound κ msgLen sizeBound msg hmsg key hkey).mono_val ?_⟩
   simpa only [Turing.MultiTapeTM.encBits_apply] using hcomp.length_le ⟨κ, key, msg⟩ hct
 
-private theorem subExp_eventually_weak_const {d : ℕ} {w : ℕ → ℕ} {X Y : ℕ → PMF (List Bool)}
-    (h : SubExpCircuitIndistinguishableWithExp d w X Y) {γ : ℝ≥0} (hγ : 0 < γ) :
-    ∀ᶠ κ in atTop, ∀ m : ℕ, m ^ d ≤ κ → CircuitIndistinguishableAt (w κ) (2 ^ m) γ (X κ) (Y κ) := by
-  obtain ⟨hd, -, -, hS⟩ := h
-  have hrootLow : PolynomiallyLowerBounded (Nat.nthRoot d) :=
-    ⟨1, d, fun κ => by simpa only [one_mul] using (Nat.lt_pow_nthRoot_add_one hd.ne' κ).le⟩
-  have h0 : Tendsto (fun κ => ((2 : ℝ≥0) ^ Nat.nthRoot d κ)⁻¹) atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using
-      negligible_inv_two_pow_of_polynomiallyLowerBounded hrootLow 0
-  have hneg := h0.eventually (Iio_mem_nhds hγ)
-  exact hS.mp (hneg.mono fun κ hlt hκ m hm =>
-    (hκ (Nat.nthRoot d κ) (Nat.pow_nthRoot_le (.inl hd.ne'))).mono
-      (Nat.pow_le_pow_right (by omega) ((Nat.le_nthRoot_iff hd.ne').2 hm)) hlt.le)
-
 /-! ### 1-key multi-CT compact secret-key functional encryption (`CompactSKFE`) -/
 
 /-- **1-key compact secret-key functional encryption (`CompactSKFE`)** for `MultiBoolCircuit`
@@ -407,7 +394,7 @@ theorem IsSubExpIND.toWeakIND_const {E : CompactSKFE} (h : E.IsSubExpIND)
   obtain ⟨d, hd, hsec⟩ := h
   refine ⟨d, hd, fun sizeBound ch auxMsgs hPoly hAdm hAux => ?_⟩
   obtain ⟨w, hw, hS⟩ := hsec sizeBound ch auxMsgs hPoly hAdm hAux
-  exact ⟨w, hw, subExp_eventually_weak_const hS hγ⟩
+  exact ⟨w, hw, hS.eventually_const_error hγ⟩
 end CompactSKFE
 
 /-! ### 1-key compact public-key functional encryption (`CompactPKFE`) -/
@@ -510,7 +497,7 @@ theorem IsSubExpIND.toWeakIND_const {E : CompactPKFE} (h : E.IsSubExpIND)
   obtain ⟨d, hd, hsec⟩ := h
   refine ⟨d, hd, fun sizeBound ch hPoly hAdm => ?_⟩
   obtain ⟨w, hw, hS⟩ := hsec sizeBound ch hPoly hAdm
-  exact ⟨w, hw, subExp_eventually_weak_const hS hγ⟩
+  exact ⟨w, hw, hS.eventually_const_error hγ⟩
 
 /-- Canonical conversion of `CompactPKFE` to `CompactSKFE` via `encMasterKeyPair`. -/
 @[expose] def toCompactSKFE : CompactSKFE where
@@ -563,21 +550,14 @@ private theorem decPKFEView_field_lengths_le (v : List Bool) :
 private theorem length_encList_encFEEncInput_le (κ w : ℕ) (v : List Bool)
     (auxMsgs : List (List Bool)) {l : ℕ} (hv : v.length ≤ w) (haux : ∀ m ∈ auxMsgs, m.length = l) :
     (encList encFEEncInput (auxMsgs.map fun m => (⟨κ, (decPKFEView v).mpk, m⟩ : FEEncInput))).length
-      ≤ auxMsgs.length * (2 * (2 * κ + 1 + (2 * w + 1 + l)) + 1) := by
-  have hmpk : (decPKFEView v).mpk.length ≤ w := (decPKFEView_field_lengths_le v).1.trans hv
-  induction auxMsgs with
-  | nil => simp
-  | cons m ms ih =>
-    have hm := haux m List.mem_cons_self
-    have hms := ih fun x hx => haux x (List.mem_cons_of_mem m hx)
-    have h1 : (encFEEncInput ⟨κ, (decPKFEView v).mpk, m⟩).length ≤
-        2 * κ + 1 + (2 * w + 1 + l) := by
-      simp only [encFEEncInput_apply, encFEEncInputFields, encProd_apply, encUnary_apply,
-        encBits_apply, List.length_append, Cslib.Encoding.length_delimit, List.length_replicate, hm]
-      omega
-    rw [List.map_cons, encList_cons, List.length_append, Cslib.Encoding.length_delimit,
-      List.length_cons, Nat.add_one_mul ms.length, Nat.add_comm]
-    exact Nat.add_le_add hms (by omega)
+      ≤ auxMsgs.length * (2 * (2 * κ + 1 + (2 * w + 1 + l)) + 1) :=
+  length_encList_le_mul encFEEncInput (List.length_map _).le fun x hx => by
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hx
+    have hmpk := (decPKFEView_field_lengths_le v).1.trans hv
+    simp only [encFEEncInput_apply, encFEEncInputFields, encProd_apply, encUnary_apply,
+      encBits_apply, List.length_append, Cslib.Encoding.length_delimit, List.length_replicate,
+      haux m hm]
+    omega
 
 private def postSKFEView (evalAux : List FEEncInput → List Bool → List (List Bool))
     (κ : ℕ) (auxMsgs : List (List Bool)) (coins v : List Bool) : List Bool :=
@@ -595,11 +575,9 @@ private theorem toCompactSKFE_viewDist_eq_bind_map {E : CompactPKFE}
     E.toCompactSKFE.viewDist κ sizeBound C msg auxMsgs =
       (Cslib.BitString.uniformList len).bind fun coins =>
         (E.viewDist κ sizeBound C msg).map (postSKFEView evalAux κ auxMsgs coins) := by
-  refine Eq.trans ?_ (PMF.bind_comm (E.viewDist κ sizeBound C msg)
-    (Cslib.BitString.uniformList len) _)
-  simp only [CompactSKFE.viewDist, viewDist, toCompactSKFE, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map,
-    Function.comp_def, decMasterKeyPair_encMasterKeyPair]
+  refine Eq.trans ?_ (PMF.bind_comm (E.viewDist κ sizeBound C msg) _ _)
+  simp only [CompactSKFE.viewDist, viewDist, toCompactSKFE, pmf_norm,
+    decMasterKeyPair_encMasterKeyPair]
   refine PMF.bind_congr_on_support _ _ _ fun kp hkp => PMF.bind_congr_on_support _ _ _ fun sk hsk =>
     PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
   have hlaw' := hlaw (encPKFEView ⟨kp.mpk, sk, ct⟩) (by
@@ -623,63 +601,18 @@ private theorem multiCT_post_circuit_family
             F.eval interpretation (toFixedBitString w₁ v) =
               toFixedBitString w₂ (postSKFEView evalAux κ auxMsgs coins v) := by
   intro encAux
-  let fst1 := ComputableInPolyTime.fst encAux encBits
-  let hv := ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.snd encAux encBits)
-  let hpair := (ComputableInPolyTime.fst _ encBits).comp fst1
-  have hinputs : ComputableInPolyTime
-      (fun q : ((ℕ × List (List Bool)) × List Bool) × List Bool =>
-        q.1.1.2.map fun m => (⟨q.1.1.1, (decPKFEView (Cslib.Encoding.undelimit q.2)).mpk, m⟩ :
-          FEEncInput)) (encProd encAux encBits) (encList encFEEncInput) :=
-    ComputableInPolyTime.mapWithInput ((ComputableInPolyTime.snd _ _).comp hpair)
-      (encFEEncInput_mk_polyTime
-        (((ComputableInPolyTime.fst _ _).comp hpair).comp (ComputableInPolyTime.fst _ _))
-        ((ComputableInPolyTime.undelimit.comp hv).comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _))
-  have hF : ComputableInPolyTime
-      (fun q : ((ℕ × List (List Bool)) × List Bool) × List Bool =>
-        Cslib.Encoding.delimit
-          (postSKFEView evalAux q.1.1.1 q.1.1.2 q.1.2 (Cslib.Encoding.undelimit q.2)))
-      (encProd encAux encBits) encBits :=
-    ComputableInPolyTime.delimit.comp (ComputableInPolyTime.of_enc_eq
-      (encSKFEView_mk_polyTime
-        (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.dropDelimited.comp hv))
-        (ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.dropDelimited.comp hv))
-        (heval.comp (hinputs.prod ((ComputableInPolyTime.snd _ _).comp fst1)))) fun _ => rfl)
+  have hF : ComputableInPolyTime (fun q : ((ℕ × List (List Bool)) × List Bool) × List Bool =>
+      Cslib.Encoding.delimit
+        (postSKFEView evalAux q.1.1.1 q.1.1.2 q.1.2 (Cslib.Encoding.undelimit q.2)))
+      (encProd encAux encBits) encBits := by
+    unfold postSKFEView decPKFEView
+    polytime
   obtain ⟨p, hpPoly, hpMono, hp⟩ := exists_multiOutput_circuit_of_computableInPolyTime_aux hF
   refine ⟨p, hpPoly, hpMono, fun κ auxMsgs coins w₁ w₂ => ?_⟩
   obtain ⟨F, hFsize, hFeval⟩ := hp ((κ, auxMsgs), coins) (2 * w₁ + 1) (2 * w₂ + 1)
-  exact ⟨F, hFsize, fun v hv => by
-    have h1 := hFeval (toFixedBitString w₁ v)
-    rwa [undelimit_ofFn_toFixedBitString hv] at h1⟩
-
-private theorem length_encList_bits_le (xs : List (List Bool)) {l : ℕ}
-    (hx : ∀ m ∈ xs, m.length = l) : (encList encBits xs).length ≤ xs.length * (2 * l + 1) := by
-  induction xs with
-  | nil => simp
-  | cons m ms ih =>
-    have h1 := hx m List.mem_cons_self
-    have h2 := ih fun y hy => hx y (List.mem_cons_of_mem m hy)
-    rw [encList_cons, List.length_append, Cslib.Encoding.length_delimit, encBits_apply, h1,
-      List.length_cons, Nat.add_one_mul ms.length, Nat.add_comm]
-    exact Nat.add_le_add_right h2 _
-
-private theorem length_postSKFEView_le {evalAux : List FEEncInput → List Bool → List (List Bool)}
-    {cL dL κ l w : ℕ} {auxMsgs : List (List Bool)} {coins v : List Bool}
-    (hAux : ∀ m ∈ auxMsgs, m.length = l) (hv : v.length ≤ w)
-    (hcts : (encList encBits
-      (evalAux (auxMsgs.map fun m => ⟨κ, (decPKFEView v).mpk, m⟩) coins)).length ≤
-      cL * ((encList encFEEncInput
-        (auxMsgs.map fun m => ⟨κ, (decPKFEView v).mpk, m⟩)).length + 1) ^ dL) :
-    (postSKFEView evalAux κ auxMsgs coins v).length ≤
-      2 * w + 1 + (2 * w + 1 +
-        cL * (auxMsgs.length * (2 * (2 * κ + 1 + (2 * w + 1 + l)) + 1) + 1) ^ dL) := by
-  have hfl := decPKFEView_field_lengths_le v
-  have hin := length_encList_encFEEncInput_le κ w v auxMsgs hv hAux
-  have hbound := hcts.trans
-    (Nat.mul_le_mul_left cL (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) dL))
-  simp only [postSKFEView, encSKFEView_apply, encSKFEViewFields, encProd_apply, encBits_apply,
-    List.length_append, Cslib.Encoding.length_delimit]
-  omega
+  exact ⟨F, hFsize, fun v hv => (hFeval (toFixedBitString w₁ v)).trans
+    (congrArg (toFixedBitString w₂ ∘ postSKFEView evalAux κ auxMsgs coins)
+      (undelimit_ofFn_toFixedBitString hv))⟩
 
 /-- `CompactPKFE.toCompactSKFE` lifts 1-CT sub-exponential PK-FE IND security (with uniform
 strict-PPT encryption) to full **multi-CT** sub-exponential SK-FE IND security. -/
@@ -701,30 +634,30 @@ theorem toCompactSKFE_isSubExpIND {E : CompactPKFE}
   let w₂ κ := 2 * w κ + 1 + (2 * w κ + 1 + cL * (inB κ + 1) ^ dL)
   let auxB κ := 2 * (2 * κ + 1 + (auxMsgs κ).length * (2 * (ch κ).circuit.numInputs + 1)) + 1 +
     coinLen κ + (2 * w κ + 1) + (2 * w₂ κ + 1)
-  have hInB : PolynomiallyBounded inB := by fun_prop
-  have hCoinPoly : PolynomiallyBounded coinLen := by fun_prop
   have hw₂Poly : PolynomiallyBounded w₂ := by fun_prop
   obtain ⟨C, k, hCk⟩ := polynomiallyBounded_iff_le.mp
     ((PolynomiallyBounded.const 2).mul (hpPoly.comp (g := auxB) (by fun_prop)))
-  have hPostLe (κ : ℕ) (coins v : List Bool) (hv : v.length ≤ w κ) :
-      (postSKFEView evalAux κ (auxMsgs κ) coins v).length ≤ w₂ κ :=
-    length_postSKFEView_le (hAux κ) hv (hlenAux _ _ (hsupp _ coins))
-  have hEqV (κ : ℕ) (msg : List Bool)
-      (hM : ∀ v ∈ (E.viewDist κ (sizeBound κ) (ch κ).circuit msg).support, v.length ≤ w κ) :=
-    toCompactSKFE_viewDist_eq_bind_map (E := E) (evalAux := evalAux) (κ := κ)
-      (sizeBound := sizeBound κ) (len := coinLen κ) (C := (ch κ).circuit) (msg := msg)
-      (auxMsgs := auxMsgs κ) fun v hv => hlaw _ _ (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-        (Nat.add_le_add_right
-          (length_encList_encFEEncInput_le κ (w κ) v (auxMsgs κ) (hM v hv) (hAux κ)) 1) dC))
-  have hSup (msg : ℕ → List Bool) (hM : ∀ κ v,
-      v ∈ (E.viewDist κ (sizeBound κ) (ch κ).circuit (msg κ)).support → v.length ≤ w κ)
-      (κ : ℕ) (bs : List Bool) (hbs : bs ∈ (E.toCompactSKFE.viewDist κ (sizeBound κ)
+  have hPostLe κ coins v (hv : v.length ≤ w κ) :
+      (postSKFEView evalAux κ (auxMsgs κ) coins v).length ≤ w₂ κ := by
+    have hfl := decPKFEView_field_lengths_le v
+    have hcts := (hlenAux _ _ (hsupp _ coins)).trans (Nat.mul_le_mul_left cL (Nat.pow_le_pow_left
+      (Nat.add_le_add_right (length_encList_encFEEncInput_le κ (w κ) v _ hv (hAux κ)) 1) dL))
+    simp only [postSKFEView, encSKFEView_apply, encSKFEViewFields, encProd_apply, encBits_apply,
+      List.length_append, Cslib.Encoding.length_delimit, w₂, inB]
+    omega
+  have hEqV κ msg (hM : ∀ v ∈ (E.viewDist κ (sizeBound κ) (ch κ).circuit msg).support,
+      v.length ≤ w κ) :=
+    toCompactSKFE_viewDist_eq_bind_map (len := coinLen κ) fun v hv => hlaw _ _
+      (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right
+        (length_encList_encFEEncInput_le κ (w κ) v _ (hM v hv) (hAux κ)) 1) dC))
+  have hSup {msg : ℕ → List Bool} (hM : ∀ κ v,
+      v ∈ (E.viewDist κ (sizeBound κ) (ch κ).circuit (msg κ)).support → v.length ≤ w κ) κ bs
+      (hbs : bs ∈ (E.toCompactSKFE.viewDist κ (sizeBound κ)
         (ch κ).circuit (msg κ) (auxMsgs κ)).support) : bs.length ≤ w₂ κ := by
-    rw [hEqV κ (msg κ) (hM κ)] at hbs
-    obtain ⟨coins, -, v, hv', rfl⟩ := by
-      simpa only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] using hbs
+    rw [hEqV κ (msg κ) (hM κ), PMF.mem_support_bind_iff] at hbs
+    obtain ⟨coins, -, v, hv', rfl⟩ := by simpa only [PMF.mem_support_map_iff] using hbs
     exact hPostLe κ coins v (hM κ v hv')
-  refine ⟨w₂, hw₂Poly, Nat.succ_pos d, hSup _ hX, hSup _ hY, ?_⟩
+  refine ⟨w₂, hw₂Poly, Nat.succ_pos d, hSup hX, hSup hY, ?_⟩
   filter_upwards [hS, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 1 1,
     (Nat.eventually_mul_pow_le_two_pow_nthRoot hd C k).mono fun κ h => (hCk κ).trans h]
     with κ hκ hsh hbig m hm
@@ -735,16 +668,16 @@ theorem toCompactSKFE_isSubExpIND {E : CompactPKFE}
   refine CircuitIndistinguishableAt.bind_of_support _ _ _ fun coins hcoins => ?_
   obtain ⟨F, hFsize, hFeval⟩ := hcirc κ (auxMsgs κ) coins (w κ) (w₂ κ)
   have hFbig : F.size ≤ p (auxB κ) := hFsize.trans (hpMono (by
-    have hcl := Cslib.BitString.length_of_mem_support_uniformList hcoins
-    have hml := length_encList_bits_le (auxMsgs κ) (hAux κ)
     simp only [encProd_apply, encUnary_apply, encBits_apply, List.length_append,
-      Cslib.Encoding.length_delimit, List.length_replicate, hcl, auxB]
+      Cslib.Encoding.length_delimit, List.length_replicate,
+      Cslib.BitString.length_of_mem_support_uniformList hcoins,
+      length_encList_of_forall encBits (auxMsgs κ) (hAux κ), auxB]
     omega))
-  refine ((hκ (Nat.nthRoot d κ) (Nat.pow_nthRoot_le (.inl hd.ne'))).mono (by omega) ?_).map_circuit
+  have herr : ((2 : ℝ≥0) ^ Nat.nthRoot d κ)⁻¹ ≤ ((2 : ℝ≥0) ^ m)⁻¹ := inv_anti₀ (by positivity)
+    (by exact_mod_cast Nat.pow_le_pow_right (by omega) (by omega : m ≤ Nat.nthRoot d κ))
+  exact ((hκ (Nat.nthRoot d κ) (Nat.pow_nthRoot_le (.inl hd.ne'))).mono (by omega) herr).map_circuit
     F hFbig (fun v hv => hPostLe κ coins v (hX κ v hv)) (fun v hv => hPostLe κ coins v (hY κ v hv))
     (fun v hv => hFeval v (hX κ v hv)) (fun v hv => hFeval v (hY κ v hv))
-  exact inv_anti₀ (by positivity)
-    (by exact_mod_cast Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : m ≤ Nat.nthRoot d κ))
 end CompactPKFE
 
 end Cslib.Crypto.Obfuscation.FE

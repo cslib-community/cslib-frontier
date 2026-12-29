@@ -12,7 +12,10 @@ public import CslibFrontier.Crypto.Computational.Obfuscation.Basic
 public import CslibFrontier.Crypto.Computational.Obfuscation.SPRG.Defs
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.PHFE.Defs
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.CompactFE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Circuit.Boolean.Decoding
+import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Mathlib.Tactic.NormNum
 
@@ -20,11 +23,12 @@ import Mathlib.Tactic.NormNum
 # Non-vacuity and boundary tests for `iO`, `sPRG`, `DeltaRG`, `PHFE`, and `CompactFE`
 
 Exercises `Obfuscation.Basic`, `Obfuscation.SPRG.Defs`, `PHFE.Defs`, and `Obfuscation.FE.CompactFE`
-on `n = 0` circuits, verbatim-leaking obfuscators, constant-zero `sPRG`/`DeltaRG` generators with
-genuine polynomial stretch (plus refutation of constant `1 → 1` stretch), cleartext `SKPHFE` with
-positive `HasLinearCiphertext` witness, multi-output (`m = 2`) `CompactPKFE`/`CompactSKFE`, a
-1-time-pad `CompactSKFE` separating 1-CT security from multi-CT security, and positive `constPKFE`
-witnesses for `IsPPT`, `HasSublinearEncTime`, and multi-CT `toCompactSKFE`.
+on `n = 0` circuits, input-reading `IsPPT` and `Correct` obfuscator / `sPRG` / `DeltaRG` / `SKPHFE`
+/ `PHFESimulator` / `CompactPKFE` / `CompactSKFE` witnesses, non-empty `SparseTerm` (`pubDeg > 0`)
+`HasArithNC0Deg2` certificates, positive `SKPHFE` SIM security (exercising `encUnary nPriv` in
+`encPHFESimInput`) alongside cleartext refutations, multi-output (`m = 2`) `CompactPKFE`/
+`CompactSKFE` refutations, a 1-time-pad `CompactSKFE` separating 1-CT from multi-CT security, and
+positive `constPKFE` compactness and multi-CT `toCompactSKFE` witnesses.
 -/
 
 public section
@@ -146,6 +150,43 @@ theorem verbatimObfuscator_not_io :
     ¬ verbatimObfuscator.IsSubExpIO ∧ ¬ verbatimObfuscator.IsNonuniformIO :=
   ⟨not_isSubExpIO_of_leak (fun _ _ => rfl), not_isNonuniformIO_of_leak (fun _ _ => rfl)⟩
 
+/-- Total polynomial-time decoder for De Morgan circuit codes `encCode`. -/
+private def decCircuitCode : Decoder encCode :=
+  Decoder.pair (Decoder.list (Decoder.pair decOp (Decoder.list Decoder.nat)))
+    (Decoder.list Decoder.nat)
+
+/-- Input-reading, functionally correct obfuscator encoding `C` via `encCircuit 1` and evaluating
+the decoded De Morgan circuit in polynomial time on input bits. -/
+def evalObfuscator : IndistinguishabilityObfuscator where
+  obf _ C := pure (encCircuit 1 C)
+  eval P x :=
+    let code := decCircuitCode.decode (Cslib.Encoding.dropDelimited P)
+    evalOutput x code.1 (code.2.getD 0 0)
+
+/-- `evalObfuscator` witnesses input-reading `IndistinguishabilityObfuscator.IsPPT` and
+`IndistinguishabilityObfuscator.Correct` while refuting `IsUniformIO`. -/
+theorem evalObfuscator_isPPT_and_correct :
+    evalObfuscator.IsPPT ∧ evalObfuscator.Correct ∧ ¬ evalObfuscator.IsUniformIO := by
+  have hPPT : evalObfuscator.IsPPT := by
+    refine ⟨(ComputableInPolyTime.of_enc_eq (encD := encBits)
+      (encObfInput_circuit_polyTime ComputableInPolyTime.id') fun _ => rfl).isPPTOn, ?_⟩
+    have hcode := decCircuitCode.computableInPolyTime.comp
+      (ComputableInPolyTime.dropDelimited.comp
+        (encEvalInput_program_polyTime ComputableInPolyTime.id'))
+    have hout := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hcode.snd'
+      (ComputableInPolyTime.const 0)
+    exact computableInPolyTime_evalOutput
+      (encEvalInput_inputBits_polyTime ComputableInPolyTime.id') hcode.fst' hout
+  have hCorr : evalObfuscator.Correct := by
+    intro κ C P hP x
+    simp only [evalObfuscator, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+    subst hP
+    dsimp only [evalObfuscator]
+    rw [encCircuit_apply, encProd_apply, Cslib.Encoding.dropDelimited_delimit_append,
+      decCircuitCode.decode_enc, Circuit.eval_eq_evalOutput]
+    simp [Circuit.code, List.getD_eq_getElem?_getD]
+  exact ⟨hPPT, hCorr, not_isUniformIO_of_leak fun _ _ => rfl⟩
+
 /-! ### 2. `SPRGScheme` and `DeltaRGScheme` non-vacuity and stretch-guard witnesses -/
 
 /-- `HasPolyStretch` rejects constant `1 → 1` schedules (verifying genuine stretch in `n`). -/
@@ -160,30 +201,113 @@ theorem not_hasPolyStretch_const : ¬ HasPolyStretch (fun (_ : ℕ) (_ : ℕ) =>
   simp only [one_pow] at h
   omega
 
-private theorem computable_replicate_nil {Param : Type} {encParam : Param ↪ List Bool}
-    {seedParam : Param → ℕ} (hSeed : ComputableInPolyTime seedParam encParam encUnary) (p : ℕ) :
+private theorem computable_replicate_terms {Param : Type} {encParam : Param ↪ List Bool}
+    {Index : Param → Type} {encIndex : ∀ p, Index p ↪ List Bool}
+    {seedParam : Param → ℕ} (hSeed : ComputableInPolyTime seedParam encParam encUnary)
+    {p : ℕ} (terms : List (SparseTerm p)) :
     ComputableInPolyTime
-      (fun x : ParamIndex Param (fun _ => Unit) =>
-        (⟨x.param, List.replicate (seedParam x.param ^ 2 + 1) []⟩ :
+      (fun x : ParamIndex Param Index =>
+        (⟨x.param, List.replicate (seedParam x.param ^ 2 + 1) terms⟩ :
           SparsePolyList Param (fun _ => p)))
-      (encParamIndex Param encParam (fun _ => Unit) (fun _ => encUnit))
+      (encParamIndex Param encParam Index encIndex)
       (encSparsePolyList Param encParam (fun _ => p)) := by
-  have hParam := encParamIndex_param_polyTime Param encParam (fun _ => Unit) (fun _ => encUnit)
+  have hParam := encParamIndex_param_polyTime Param encParam Index encIndex
     ComputableInPolyTime.id'
   have hCount : ComputableInPolyTime
-      (fun x : ParamIndex Param (fun _ => Unit) => seedParam x.param ^ 2 + 1)
-      (encParamIndex Param encParam (fun _ => Unit) (fun _ => encUnit)) encUnary :=
+      (fun x : ParamIndex Param Index => seedParam x.param ^ 2 + 1)
+      (encParamIndex Param encParam Index encIndex) encUnary :=
     ComputableInPolyTime.unary_add'
       ((ComputableInPolyTime.unary_pow 2).comp (hSeed.comp hParam))
       (ComputableInPolyTime.const 1)
   have hRep : ComputableInPolyTime
-      (fun x : ParamIndex Param (fun _ => Unit) =>
-        List.replicate (seedParam x.param ^ 2 + 1) ([] : List (SparseTerm p)))
-      (encParamIndex Param encParam (fun _ => Unit) (fun _ => encUnit))
+      (fun x : ParamIndex Param Index =>
+        List.replicate (seedParam x.param ^ 2 + 1) terms)
+      (encParamIndex Param encParam Index encIndex)
       (encList (encList (encSparseTerm p))) :=
-    ComputableInPolyTime.replicate hCount (ComputableInPolyTime.const [])
+    ComputableInPolyTime.replicate hCount (ComputableInPolyTime.const terms)
   exact encSparsePolyList_mk_polyTime Param encParam (fun _ => p) hParam
     (ComputableInPolyTime.of_enc_eq hRep fun _ => rfl)
+
+private theorem encZModVec_one_undelimit (p : ℕ) (v : Fin 1 → ZMod p) :
+    Cslib.Encoding.undelimit (PrimeLWE.encZModVec 1 p v) = PrimeLWE.encZMod p (v 0) := by
+  simp [PrimeLWE.encZModVec]
+
+private theorem encZModVec_const_eq_replicate (m p : ℕ) (a : ZMod p) :
+    PrimeLWE.encZModVec m p (fun _ => a) =
+      encList encBits (List.replicate m (PrimeLWE.encZMod p a)) := by
+  rw [PrimeLWE.encZModVec, Function.Embedding.coeFn_mk, encList_eq_encList_bits_map,
+    List.ofFn_const, List.map_replicate]
+
+private theorem computable_pubRead_sdSamp {Param : Type} {encParam : Param ↪ List Bool}
+    {seedParam : Param → ℕ} (hSeed : ComputableInPolyTime seedParam encParam encUnary) (p : ℕ) :
+    ComputableInPolyTime
+      (fun x : ParamIndex Param (fun _ => ℕ) =>
+        (⟨x.param, ⟨fun _ => (1 : ZMod p), fun _ => 0⟩⟩ :
+          ParamSeedPair Param (fun _ => 1) seedParam (fun _ => p)))
+      (encParamIndex Param encParam (fun _ => ℕ) (fun _ => encUnary))
+      (encParamSeedPair Param encParam (fun _ => 1) seedParam (fun _ => p)) := by
+  have hParam := encParamIndex_param_polyTime Param encParam (fun _ => ℕ) (fun _ => encUnary)
+    ComputableInPolyTime.id'
+  have hPriv : ComputableInPolyTime
+      (fun x : ParamIndex Param (fun _ => ℕ) =>
+        List.replicate (seedParam x.param) (PrimeLWE.encZMod p 0))
+      (encParamIndex Param encParam (fun _ => ℕ) (fun _ => encUnary)) (encList encBits) :=
+    ComputableInPolyTime.replicate (hSeed.comp hParam)
+      (ComputableInPolyTime.const (PrimeLWE.encZMod p 0))
+  have hPubConst : ComputableInPolyTime
+      (fun _ : ParamIndex Param (fun _ => ℕ) => PrimeLWE.encZModVec 1 p fun _ => 1)
+      (encParamIndex Param encParam (fun _ => ℕ) (fun _ => encUnary)) encBits :=
+    ComputableInPolyTime.const (PrimeLWE.encZModVec 1 p fun _ => 1)
+  have hSeeds : ComputableInPolyTime
+      (fun x : ParamIndex Param (fun _ => ℕ) =>
+        encSeedPair 1 (seedParam x.param) p ⟨fun _ => (1 : ZMod p), fun _ => 0⟩)
+      (encParamIndex Param encParam (fun _ => ℕ) (fun _ => encUnary)) encBits :=
+    ComputableInPolyTime.of_enc_eq (hPubConst.prod hPriv) fun x => by
+      simp [encSeedPair_apply, encSeedPairFields, encZModVec_const_eq_replicate]
+  exact encParamSeedPair_mk_polyTime Param encParam (fun _ => 1) seedParam (fun _ => p)
+    hParam hSeeds
+
+private theorem computable_pubRead_eval {Param : Type} {encParam : Param ↪ List Bool}
+    {seedParam : Param → ℕ} (hSeed : ComputableInPolyTime seedParam encParam encUnary) (p : ℕ) :
+    ComputableInPolyTime
+      (fun x : EvalInput Param (fun _ => 1) seedParam (fun _ => p) (fun _ => ℕ) =>
+        (⟨x.param, fun _ => x.seeds.pubSeed 0⟩ :
+          ParamOutput Param (fun q => seedParam q ^ 2 + 1) (fun _ => p)))
+      (encEvalInput Param encParam (fun _ => 1) seedParam (fun _ => p)
+        (fun _ => ℕ) (fun _ => encUnary))
+      (encParamOutput Param encParam (fun q => seedParam q ^ 2 + 1) (fun _ => p)) := by
+  let encIn := encEvalInput Param encParam (fun _ => 1) seedParam (fun _ => p)
+    (fun _ => ℕ) (fun _ => encUnary)
+  have hParam := encEvalInput_param_polyTime Param encParam (fun _ => 1) seedParam (fun _ => p)
+    (fun _ => ℕ) (fun _ => encUnary) ComputableInPolyTime.id'
+  have hSeeds := encEvalInput_seeds_polyTime Param encParam (fun _ => 1) seedParam (fun _ => p)
+    (fun _ => ℕ) (fun _ => encUnary) ComputableInPolyTime.id'
+  have hPub0 : ComputableInPolyTime
+      (fun x : EvalInput Param (fun _ => 1) seedParam (fun _ => p) (fun _ => ℕ) =>
+        PrimeLWE.encZMod p (x.seeds.pubSeed 0)) encIn encBits :=
+    ComputableInPolyTime.of_enc_eq
+      (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.undelimit.comp hSeeds)) fun x => by
+        simp [encSeedPair_apply, encSeedPairFields, encProd_apply, encZModVec_one_undelimit]
+  have hCount : ComputableInPolyTime
+      (fun x : EvalInput Param (fun _ => 1) seedParam (fun _ => p) (fun _ => ℕ) =>
+        seedParam x.param ^ 2 + 1) encIn encUnary :=
+    ComputableInPolyTime.unary_add'
+      ((ComputableInPolyTime.unary_pow 2).comp (hSeed.comp hParam))
+      (ComputableInPolyTime.const 1)
+  have hOut : ComputableInPolyTime
+      (fun x : EvalInput Param (fun _ => 1) seedParam (fun _ => p) (fun _ => ℕ) =>
+        PrimeLWE.encZModVec (seedParam x.param ^ 2 + 1) p fun _ => x.seeds.pubSeed 0)
+      encIn encBits :=
+    ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.replicate hCount hPub0) fun x => by
+      simp [encZModVec_const_eq_replicate]
+  exact encParamOutput_mk_polyTime Param encParam (fun q => seedParam q ^ 2 + 1) (fun _ => p)
+    hParam hOut
+
+private theorem eval_sparse_pub0 {p nPriv : ℕ} (pub : Fin 1 → ZMod p)
+    (priv : Fin nPriv → ZMod p) :
+    MvPolynomial.eval (Sum.elim pub priv)
+      (sparsePolyToMvPoly 1 nPriv [⟨(1 : ZMod p), [0], []⟩]) = pub 0 := by
+  simp [sparsePolyToMvPoly, SparseTerm.toMvPoly]
 
 /-- Constant-zero `SPRGScheme` over `ZMod p` with genuine stretch `outLen κ n = n ^ 2 + 1`. -/
 noncomputable def zeroSPRGOf (p : ℕ) [Fact (Nat.Prime p)] : SPRGScheme where
@@ -199,8 +323,8 @@ noncomputable def zeroSPRGOf (p : ℕ) [Fact (Nat.Prime p)] : SPRGScheme where
   arithPoly :=
     { pubDeg := 0
       genPoly := fun q _ => List.replicate (q.seedParam ^ 2 + 1) []
-      genPoly_poly := computable_replicate_nil
-        (encSPRGParam_seedParam_polyTime ComputableInPolyTime.id') p
+      genPoly_poly := computable_replicate_terms
+        (encSPRGParam_seedParam_polyTime ComputableInPolyTime.id') []
       genPoly_length := fun _ _ => List.length_replicate
       terms_valid := fun _ _ q hq t ht => by
         rw [List.mem_replicate.mp hq |>.2] at ht
@@ -233,8 +357,8 @@ noncomputable def zeroDeltaRG : DeltaRGScheme where
   arithPoly :=
     { pubDeg := 0
       genPoly := fun q _ => List.replicate (q.seedParam ^ 2 + 1) []
-      genPoly_poly := computable_replicate_nil
-        (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id') 3
+      genPoly_poly := computable_replicate_terms
+        (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id') []
       genPoly_length := fun _ _ => List.length_replicate
       terms_valid := fun _ _ q hq t ht => by
         rw [List.mem_replicate.mp hq |>.2] at ht
@@ -248,6 +372,102 @@ noncomputable def zeroDeltaRG : DeltaRGScheme where
         simp }
   seedLen_bound := ⟨fun _ => 1, PolynomiallyBounded.const 1, fun _ n _ => by simp⟩
   stretch := ⟨2, 1, 0, Nat.one_pos, by omega, fun _ n _ => by simp⟩
+
+/-- Input-reading `SPRGScheme` over `ZMod 2` echoing `pubSeed 0` across `n ^ 2 + 1` outputs with a
+non-empty `SparseTerm` (`pubDeg = 1`) `HasArithNC0Deg2` certificate. -/
+noncomputable def pubReadSPRG : SPRGScheme where
+  prime := fun _ => 2
+  prime_fact := fun _ => ⟨Nat.prime_two⟩
+  Index := fun _ _ => ℕ
+  encIndex := fun _ _ => encUnary
+  pubLen := fun _ _ => 1
+  privLen := fun _ n => n
+  outLen := fun _ n => n ^ 2 + 1
+  idSamp := fun _ n => pure n
+  sdSamp := fun _ _ _ => pure ⟨fun _ => 1, fun _ => 0⟩
+  eval := fun _ _ _ pub _ _ => pub 0
+  arithPoly :=
+    { pubDeg := 1
+      genPoly := fun q _ => List.replicate (q.seedParam ^ 2 + 1) [⟨1, [0], []⟩]
+      genPoly_poly := computable_replicate_terms
+        (encSPRGParam_seedParam_polyTime ComputableInPolyTime.id') [⟨1, [0], []⟩]
+      genPoly_length := fun _ _ => List.length_replicate
+      terms_valid := fun _ _ q hq t ht => by
+        rw [List.mem_replicate.mp hq |>.2] at ht
+        obtain rfl := List.mem_singleton.mp ht
+        simp
+      eval_eq_poly := fun q _ pub priv j => by
+        have hj : j.val < (List.replicate (q.seedParam ^ 2 + 1)
+            ([⟨(1 : ZMod 2), [0], []⟩] : List (SparseTerm 2))).length := by simpa using j.isLt
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some,
+          List.getElem_replicate, eval_sparse_pub0] }
+  seedLen_bound := ⟨fun _ => 1, PolynomiallyBounded.const 1, fun _ n => by dsimp only; omega⟩
+  stretch := ⟨2, 1, 0, Nat.one_pos, by omega, fun _ n _ => by simp⟩
+
+/-- Input-reading `DeltaRGScheme` over `ZMod 3` echoing `pubSeed 0` across `n ^ 2 + 1` outputs with
+a non-empty `SparseTerm` (`pubDeg = 1`) `HasArithNC0Deg2` certificate. -/
+noncomputable def pubReadDeltaRG : DeltaRGScheme where
+  prime := fun _ => 3
+  prime_fact := fun _ => ⟨Nat.prime_three⟩
+  Index := fun _ _ _ => ℕ
+  encIndex := fun _ _ _ => encUnary
+  pubLen := fun _ _ _ => 1
+  privLen := fun _ n _ => n
+  outLen := fun _ n _ => n ^ 2 + 1
+  setupPoly := fun _ n _ => pure n
+  setupSeed := fun _ _ _ _ => pure ⟨fun _ => 1, fun _ => 0⟩
+  eval := fun _ _ _ _ pub _ _ => pub 0
+  arithPoly :=
+    { pubDeg := 1
+      genPoly := fun q _ => List.replicate (q.seedParam ^ 2 + 1) [⟨1, [0], []⟩]
+      genPoly_poly := computable_replicate_terms
+        (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id') [⟨1, [0], []⟩]
+      genPoly_length := fun _ _ => List.length_replicate
+      terms_valid := fun _ _ q hq t ht => by
+        rw [List.mem_replicate.mp hq |>.2] at ht
+        obtain rfl := List.mem_singleton.mp ht
+        simp
+      eval_eq_poly := fun q _ pub priv j => by
+        have hj : j.val < (List.replicate (q.seedParam ^ 2 + 1)
+            ([⟨(1 : ZMod 3), [0], []⟩] : List (SparseTerm 3))).length := by simpa using j.isLt
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some,
+          List.getElem_replicate, eval_sparse_pub0] }
+  seedLen_bound := ⟨fun _ => 1, PolynomiallyBounded.const 1, fun _ n _ => by dsimp only; omega⟩
+  stretch := ⟨2, 1, 0, Nat.one_pos, by omega, fun _ n _ => by simp⟩
+
+/-- `pubReadSPRG` and `pubReadDeltaRG` witness input-reading `SPRGScheme.IsPPT`,
+`DeltaRGScheme.IsPPT`, and non-empty `SparseTerm` (`pubDeg = 1`) `HasArithNC0Deg2` certificates. -/
+theorem pubRead_sprg_and_deltaRG_isPPT :
+    pubReadSPRG.IsPPT ∧ pubReadDeltaRG.IsPPT ∧
+      0 < pubReadSPRG.arithPoly.pubDeg ∧ 0 < pubReadDeltaRG.arithPoly.pubDeg ∧
+      (∀ κ n idx, ∀ q ∈ pubReadSPRG.arithPoly.genPoly ⟨κ, n⟩ idx, q ≠ []) ∧
+      (∀ κ n B idx, ∀ q ∈ pubReadDeltaRG.arithPoly.genPoly ⟨κ, n, B⟩ idx, q ≠ []) := by
+  have hSprgId : ComputableInPolyTime
+      (fun p : SPRGParam => (⟨p, p.seedParam⟩ : ParamIndex SPRGParam fun _ => ℕ))
+      encSPRGParam (encParamIndex SPRGParam encSPRGParam (fun _ => ℕ) (fun _ => encUnary)) :=
+    encParamIndex_mk_polyTime SPRGParam encSPRGParam (fun _ => ℕ) (fun _ => encUnary)
+      ComputableInPolyTime.id'
+      (ComputableInPolyTime.of_enc_eq (encD := encBits)
+        (encSPRGParam_seedParam_polyTime ComputableInPolyTime.id') fun _ => rfl)
+  have hDeltaId : ComputableInPolyTime
+      (fun p : DeltaRGParam => (⟨p, p.seedParam⟩ : ParamIndex DeltaRGParam fun _ => ℕ))
+      encDeltaRGParam
+      (encParamIndex DeltaRGParam encDeltaRGParam (fun _ => ℕ) (fun _ => encUnary)) :=
+    encParamIndex_mk_polyTime DeltaRGParam encDeltaRGParam (fun _ => ℕ) (fun _ => encUnary)
+      ComputableInPolyTime.id'
+      (ComputableInPolyTime.of_enc_eq (encD := encBits)
+        (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id') fun _ => rfl)
+  refine ⟨⟨hSprgId.isPPTOn,
+      (computable_pubRead_sdSamp (encSPRGParam_seedParam_polyTime ComputableInPolyTime.id')
+        2).isPPTOn,
+      computable_pubRead_eval (encSPRGParam_seedParam_polyTime ComputableInPolyTime.id') 2⟩,
+    ⟨hDeltaId.isPPTOn,
+      (computable_pubRead_sdSamp (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id')
+        3).isPPTOn,
+      computable_pubRead_eval (encDeltaRGParam_seedParam_polyTime ComputableInPolyTime.id') 3⟩,
+    Nat.one_pos, Nat.one_pos,
+    fun _ _ _ q hq => by rw [(List.mem_replicate.mp hq).2]; exact List.cons_ne_nil _ _,
+    fun _ _ _ _ q hq => by rw [(List.mem_replicate.mp hq).2]; exact List.cons_ne_nil _ _⟩
 
 /-- `zeroSPRG` fails concrete `(sizeBound, err)`-pseudorandomness at `n = 0` (`outLen = 1`)
 whenever `err < 1 / 2`. -/
@@ -367,12 +587,12 @@ private theorem length_encZModVec_two_le {n : ℕ} (Y : Fin n → ZMod 2) :
   simpa [PrimeLWE.encZModVec] using hlist (List.ofFn Y)
 
 /-- `cleartextPHFE` is correct, satisfies `HasLinearCiphertext`, and refutes `IsSimSecureAt`
-(`err < 1 / 2`) and `IsSubExpSimSecure`. -/
+(`err < 1 / 2` across same-eval private inputs) and `IsSubExpSimSecure`. -/
 theorem cleartextPHFE_refutation (Sim : PHFESimulator constZeroPHFEFunc)
-    (width : (κ : ℕ) → constZeroPHFEFunc.Fn κ → ℕ → ℕ)
-    (sizeBound κ : ℕ) {err : ℝ≥0} (herr : err < 1 / 2) :
+    (κ w sizeBound : ℕ) {err : ℝ≥0} (herr : err < 1 / 2) :
     cleartextPHFE.Correct ∧ cleartextPHFE.HasLinearCiphertext ∧
-      ¬ cleartextPHFE.IsSimSecureAt Sim width sizeBound err κ ∧
+      ¬ (cleartextPHFE.IsSimSecureAt Sim κ w sizeBound err () Fin.elim0 (fun _ => 0) [] ∧
+         cleartextPHFE.IsSimSecureAt Sim κ w sizeBound err () Fin.elim0 (fun _ => 1) []) ∧
       ¬ cleartextPHFE.IsSubExpSimSecure := by
   let Y₀ : Fin 1 → ZMod 2 := fun _ => 0
   let Y₁ : Fin 1 → ZMod 2 := fun _ => 1
@@ -380,7 +600,7 @@ theorem cleartextPHFE_refutation (Sim : PHFESimulator constZeroPHFEFunc)
       encPHFEView ⟨[], [], PrimeLWE.encZModVec 1 2 Y₁, []⟩ := fun h =>
     absurd (congrFun ((PrimeLWE.encZModVec 1 2).injective (congrArg PHFEView.ct
       (encPHFEView.injective h))) 0) (by decide)
-  have hdist (Y : Fin 1 → ZMod 2) (κ' : ℕ) :
+  have hdist (κ' : ℕ) (Y : constZeroPHFEFunc.PrivVec κ' ()) :
       cleartextPHFE.realViewDist κ' () Fin.elim0 Y [] =
         PMF.pure (encPHFEView ⟨[], [], PrimeLWE.encZModVec 1 2 Y, []⟩) := by
     simp [SKPHFE.realViewDist, cleartextPHFE, constZeroPHFEFunc]
@@ -389,24 +609,202 @@ theorem cleartextPHFE_refutation (Sim : PHFESimulator constZeroPHFEFunc)
       simp only [cleartextPHFE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
       subst hct
       exact (length_encZModVec_two_le Y).trans (Nat.mul_le_mul_left 5 (by omega))⟩, ?_, ?_⟩
-  · intro hSim
-    have hind := hSim.ind_of_same_eval (f := ()) (X := Fin.elim0) (Y₀ := Y₀) (Y₁ := Y₁) [] rfl
-    rw [hdist Y₀ κ, hdist Y₁ κ] at hind
+  · rintro ⟨hSim₀, hSim₁⟩
+    have hind := hSim₀.ind_of_same_eval hSim₁ rfl
+    rw [hdist κ (fun _ => 0), hdist κ (fun _ => 1)] at hind
     have h2e : 2 * err < 1 := by
       rw [← NNReal.coe_lt_coe] at herr ⊢
       push_cast at herr ⊢
       linarith
     exact not_circuitIndistinguishableAt_pure_ne hne h2e hind
   · intro hSub
-    obtain ⟨w, -, d, -, -, -, hsec⟩ := hSub.subExpIND_of_same_eval
+    obtain ⟨w', -, d, -, -, -, hsec⟩ := hSub.subExpIND_of_same_eval
       (fun _ => ()) (fun _ => Fin.elim0) (fun _ => Y₀) (fun _ => Y₁) (fun _ => [])
       (PolynomiallyBounded.const (Nat.log 2 2 + (encUnit ()).length + 0 + 1 + 0 + 0))
       (fun _ => rfl)
     obtain ⟨N, hN⟩ := eventually_atTop.mp hsec
     have h1 := hN (max N 1) (le_max_left _ _) 1 (by rw [one_pow]; exact le_max_right _ _)
     dsimp only at h1
-    rw [hdist Y₀, hdist Y₁] at h1
+    rw [hdist (max N 1) Y₀, hdist (max N 1) Y₁] at h1
     exact not_circuitIndistinguishableAt_pure_ne hne (by norm_num) h1
+
+/-- PHFE functionality over `ZMod 2` with binary function descriptors `f : ℕ` (`encNat`),
+function-dependent private length `privLen κ f = f`, and public echo `eval κ f X Y = X`. Because
+`encNat f` has logarithmic length in `f`, a strict-PPT simulator producing `|pp| = f` genuinely
+relies on `encUnary (F.privLen x.secParam x.fn)` inside `encPHFESimInput`. -/
+@[expose] def privLenPHFEFunc : PHFEFunctionality where
+  prime := fun _ => 2
+  prime_fact := fun _ => ⟨Nat.prime_two⟩
+  Fn := fun _ => ℕ
+  encFn := fun _ => encNat
+  pubLen := fun _ _ => 1
+  privLen := fun _ f => f
+  outLen := fun _ _ => 1
+  eval := fun _ _ X _ => X
+
+/-- Information-theoretically hiding, input-reading `SKPHFE` for `privLenPHFEFunc` whose public
+parameter length grows with `nPriv = F.privLen κ f`. -/
+def hidingPHFE : SKPHFE privLenPHFEFunc where
+  ppGen _ _ nPriv := pure (encUnary nPriv)
+  setup _ pp := pure pp
+  keyGen _ _ _ f := pure (encNat f)
+  enc _ _ _ nPub _ X _ := pure (PrimeLWE.encZModVec nPub 2 X)
+  dec _ _ _ _ _ _ _ ct :=
+    some fun _ => if Cslib.Encoding.undelimit ct = PrimeLWE.encZMod 2 1 then 1 else 0
+
+/-- Matching strict-PPT simulator for `hidingPHFE`, reading `encUnary (privLen κ f)` from
+`encPHFESimInput`. -/
+def hidingPHFESim : PHFESimulator privLenPHFEFunc where
+  simChallenge _ f X _ :=
+    pure ⟨encUnary f, encUnary f, encNat f, PrimeLWE.encZModVec 1 2 X⟩
+  encSim2 _ _ nPub _ X _ := pure (PrimeLWE.encZModVec nPub 2 X)
+
+private theorem eval_mapM_pure {α β : Type*} (g : α → β) (l : List α) :
+    ProbComp.eval (l.mapM fun a => (pure (g a) : ProbComp β)) = PMF.pure (l.map g) := by
+  induction l with
+  | nil => simp
+  | cons a as _ => simp [List.mapM_cons]
+
+private theorem hidingPHFE_real_eq_ideal (κ : ℕ) (f : privLenPHFEFunc.Fn κ)
+    (X : privLenPHFEFunc.PubVec κ f) (Y : privLenPHFEFunc.PrivVec κ f)
+    (auxInputs : List (PHFEInputPair privLenPHFEFunc κ f)) :
+    hidingPHFE.realViewDist κ f X Y auxInputs = hidingPHFESim.idealViewDist κ f X Y auxInputs := by
+  simp only [SKPHFE.realViewDist, PHFESimulator.idealViewDist, hidingPHFE, hidingPHFESim,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  rfl
+
+/-- `hidingPHFE` and `hidingPHFESim` witness input-reading `SKPHFE.IsPPT`, `SKPHFE.Correct`,
+`SKPHFE.HasLinearCiphertext`, `PHFESimulator.IsPPT` (using `encUnary nPriv` in `encPHFESimInput`),
+positive concrete `SKPHFE.IsSimSecureAt`, and positive asymptotic `SKPHFE.IsSubExpSimSecure`
+(alongside `IsSubExpSimSecure.eventually_isSimSecureAt`). -/
+theorem hidingPHFE_positive_witness :
+    hidingPHFE.IsPPT ∧ hidingPHFE.Correct ∧ hidingPHFE.HasLinearCiphertext ∧
+      hidingPHFESim.IsPPT ∧
+      (∀ κ w sizeBound (f : privLenPHFEFunc.Fn κ) (X : privLenPHFEFunc.PubVec κ f)
+          (Y : privLenPHFEFunc.PrivVec κ f) (auxInputs : List (PHFEInputPair privLenPHFEFunc κ f)),
+        (encPHFEView ⟨encUnary f, encNat f, PrimeLWE.encZModVec 1 2 X,
+          auxInputs.map fun p => PrimeLWE.encZModVec 1 2 p.pubIn⟩).length ≤ w →
+        hidingPHFE.IsSimSecureAt hidingPHFESim κ w sizeBound 0 f X Y auxInputs) ∧
+      hidingPHFE.IsSubExpSimSecure := by
+  have hPHFE_ppt : hidingPHFE.IsPPT := by
+    refine ⟨(ComputableInPolyTime.of_enc_eq (encD := encBits)
+        (encPHFEPPGenInput_nPriv_polyTime ComputableInPolyTime.id') fun _ => rfl).isPPTOn,
+      (encPHFESetupInput_pp_polyTime ComputableInPolyTime.id').isPPTOn,
+      (encPHFEKeyGenInput_fn_polyTime privLenPHFEFunc ComputableInPolyTime.id').isPPTOn,
+      (encPHFEEncInput_pubIn_polyTime privLenPHFEFunc ComputableInPolyTime.id').isPPTOn, ?_⟩
+    have hsec := encPHFEDecInput_secParam_polyTime privLenPHFEFunc ComputableInPolyTime.id'
+    have houtLen := encPHFEDecInput_outLen_polyTime privLenPHFEFunc ComputableInPolyTime.id'
+    have hct := encPHFEDecInput_ct_polyTime privLenPHFEFunc ComputableInPolyTime.id'
+    have hbit := ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.undelimit.comp hct) (ComputableInPolyTime.const (PrimeLWE.encZMod 2 1))
+    have helem : ComputableInPolyTime (fun x : PHFEDecInput privLenPHFEFunc =>
+        cond (decide (Cslib.Encoding.undelimit x.ct = PrimeLWE.encZMod 2 1))
+          (PrimeLWE.encZMod 2 1) (PrimeLWE.encZMod 2 0))
+        (encPHFEDecInput privLenPHFEFunc) encBits :=
+      ComputableInPolyTime.cond' hbit
+        (ComputableInPolyTime.const (PrimeLWE.encZMod 2 1))
+        (ComputableInPolyTime.const (PrimeLWE.encZMod 2 0))
+    have hopt := (ComputableInPolyTime.const [true]).bitsAppend
+      (ComputableInPolyTime.of_enc_eq (encD := encBits)
+        (ComputableInPolyTime.replicate houtLen helem) fun _ => rfl)
+    refine encPHFEOutput_mk_polyTime privLenPHFEFunc hsec houtLen
+      (ComputableInPolyTime.of_enc_eq (encD := encBits) hopt fun x => ?_)
+    simp only [hidingPHFE, encSilentOption_some, List.singleton_append,
+      encZModVec_const_eq_replicate, encBits_apply]
+    split_ifs with h
+    · simp only [h, decide_true, Bool.cond_true, privLenPHFEFunc, encList, List.flatMap_def]
+      rfl
+    · simp only [h, decide_false, Bool.cond_false, privLenPHFEFunc, encList, List.flatMap_def]
+      rfl
+  have hCorr : hidingPHFE.Correct := by
+    intro κ outBound f X Y _ pp hpp msk hmsk sk hsk ct hct
+    simp only [hidingPHFE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    subst hct
+    let X' : Fin 1 → ZMod 2 := X
+    change (some fun _ : Fin 1 =>
+        if Cslib.Encoding.undelimit (PrimeLWE.encZModVec 1 2 X') = PrimeLWE.encZMod 2 1 then
+          (1 : ZMod 2)
+        else 0) = some X'
+    have hbit (a : ZMod 2) :
+        (if PrimeLWE.encZMod 2 a = PrimeLWE.encZMod 2 1 then (1 : ZMod 2) else 0) = a := by
+      split_ifs with h
+      · exact ((PrimeLWE.encZMod 2).injective h).symm
+      · have hne : a ≠ 1 := fun ha => h (congrArg (PrimeLWE.encZMod 2) ha)
+        fin_cases a
+        · rfl
+        · exact absurd rfl hne
+    rw [encZModVec_one_undelimit, hbit]
+    congr 1
+    funext j
+    fin_cases j
+    rfl
+  have hLin : hidingPHFE.HasLinearCiphertext :=
+    ⟨fun _ => 5, PolynomiallyBounded.const 5, fun _ nPub nPriv X _ _ _ _ _ ct hct => by
+      simp only [hidingPHFE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+      subst hct
+      exact (length_encZModVec_two_le X).trans (Nat.mul_le_mul_left 5 (by omega))⟩
+  have hSim_ppt : hidingPHFESim.IsPPT := by
+    have hf := encPHFESimInput_fields_polyTime privLenPHFEFunc
+    have hpp : ComputableInPolyTime
+        (fun x : PHFESimInput privLenPHFEFunc => encUnary x.fn)
+        (encPHFESimInput privLenPHFEFunc) encBits :=
+      ComputableInPolyTime.of_enc_eq (encD := encBits) hf.snd'.fst' fun _ => rfl
+    exact ⟨(encPHFESimState_mk_polyTime hpp hpp hf.snd'.snd'.fst'
+        hf.snd'.snd'.snd'.fst').isPPTOn,
+      (encPHFESimEncInput_pubIn_polyTime privLenPHFEFunc ComputableInPolyTime.id').isPPTOn⟩
+  have hViewSupp : ∀ κ (f : privLenPHFEFunc.Fn κ) (X : privLenPHFEFunc.PubVec κ f)
+      (Y : privLenPHFEFunc.PrivVec κ f) (auxInputs : List (PHFEInputPair privLenPHFEFunc κ f)) bs,
+      bs ∈ (hidingPHFE.realViewDist κ f X Y auxInputs).support →
+      bs = encPHFEView ⟨encUnary f, encNat f, PrimeLWE.encZModVec 1 2 X,
+        auxInputs.map fun p => PrimeLWE.encZModVec 1 2 p.pubIn⟩ := by
+    intro κ f X Y auxInputs bs hbs
+    simp only [SKPHFE.realViewDist, hidingPHFE, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind] at hbs
+    rw [eval_mapM_pure] at hbs
+    simp only [PMF.pure_bind, PMF.pure_map, PMF.mem_support_pure_iff] at hbs
+    exact hbs
+  have hSimAt : ∀ κ w sizeBound (f : privLenPHFEFunc.Fn κ) (X : privLenPHFEFunc.PubVec κ f)
+      (Y : privLenPHFEFunc.PrivVec κ f) (auxInputs : List (PHFEInputPair privLenPHFEFunc κ f)),
+      (encPHFEView ⟨encUnary f, encNat f, PrimeLWE.encZModVec 1 2 X,
+        auxInputs.map fun p => PrimeLWE.encZModVec 1 2 p.pubIn⟩).length ≤ w →
+      hidingPHFE.IsSimSecureAt hidingPHFESim κ w sizeBound 0 f X Y auxInputs := by
+    intro κ w sizeBound f X Y auxInputs hw
+    dsimp only [SKPHFE.IsSimSecureAt]
+    rw [hidingPHFE_real_eq_ideal]
+    refine CircuitIndistinguishableAt.refl fun bs hbs => ?_
+    rw [← hidingPHFE_real_eq_ideal] at hbs
+    exact (hViewSupp κ f X Y auxInputs bs hbs) ▸ hw
+  have hSubSim : hidingPHFE.IsSubExpSimSecure := by
+    refine ⟨hidingPHFESim, hSim_ppt, 1, Nat.one_pos, fun f X Y auxInputs hV => ?_⟩
+    have hlenF : PolynomiallyBounded fun κ => (encNat (f κ)).length :=
+      hV.mono (Eventually.of_forall fun κ => by dsimp only [privLenPHFEFunc]; omega)
+    have hpriv : PolynomiallyBounded fun κ => privLenPHFEFunc.privLen κ (f κ) :=
+      hV.mono (Eventually.of_forall fun κ => by dsimp only [privLenPHFEFunc]; omega)
+    have haux : PolynomiallyBounded fun κ => (auxInputs κ).length :=
+      hV.mono (Eventually.of_forall fun κ => by dsimp only [privLenPHFEFunc]; omega)
+    refine ⟨fun κ => 2 * privLenPHFEFunc.privLen κ (f κ) + 1 + (2 * (encNat (f κ)).length + 1 +
+        (2 * 5 + 1 + (auxInputs κ).length * 11)), by fun_prop, ?_⟩
+    have hreal_eq : (fun κ => hidingPHFE.realViewDist κ (f κ) (X κ) (Y κ) (auxInputs κ)) =
+        (fun κ => hidingPHFESim.idealViewDist κ (f κ) (X κ) (Y κ) (auxInputs κ)) :=
+      funext fun κ => hidingPHFE_real_eq_ideal κ (f κ) (X κ) (Y κ) (auxInputs κ)
+    rw [hreal_eq]
+    refine SubExpCircuitIndistinguishableWithExp.refl Nat.one_pos fun κ bs hbs => ?_
+    rw [← hidingPHFE_real_eq_ideal] at hbs
+    rw [hViewSupp κ (f κ) (X κ) (Y κ) (auxInputs κ) bs hbs]
+    have hct : (PrimeLWE.encZModVec 1 2 (X κ)).length ≤ 5 := length_encZModVec_two_le (X κ)
+    have hauxL : (encList encBits
+        ((auxInputs κ).map fun p => PrimeLWE.encZModVec 1 2 p.pubIn)).length ≤
+        (auxInputs κ).length * (2 * 5 + 1) :=
+      length_encList_le_mul encBits (b := 5) (List.length_map _).le fun ct hct' => by
+        obtain ⟨p, -, rfl⟩ := List.mem_map.mp hct'
+        exact length_encZModVec_two_le (n := 1) p.pubIn
+    have hppLen : (encUnary (f κ)).length = privLenPHFEFunc.privLen κ (f κ) :=
+      List.length_replicate
+    simp only [encPHFEView_apply, encPHFEViewFields, encProd_apply, encBits_apply,
+      List.length_append, Cslib.Encoding.length_delimit, hppLen]
+    omega
+  have _ := hSubSim.eventually_isSimSecureAt
+  exact ⟨hPHFE_ppt, hCorr, hLin, hSim_ppt, hSimAt, hSubSim⟩
 
 /-! ### 4. Multi-output `CompactSKFE`/`CompactPKFE` non-vacuity and multi-CT separation -/
 
@@ -622,5 +1020,48 @@ theorem constPKFE_positive_witness :
   exact ⟨CompactPKFE.toCompactSKFE_isPPT hPPT, hEncTime,
     CompactPKFE.toCompactSKFE_hasSublinearCiphertext hEncTime.toSublinearCiphertext,
     CompactPKFE.toCompactSKFE_isSubExpIND hPPT.enc_ppt hPKInd⟩
+
+/-- Input-reading, functionally correct cleartext `CompactPKFE` storing `encMultiBoolCircuit C` in
+`sk_C`, `msg` in `ct`, and evaluating `C` in polynomial time during decryption. -/
+def evalPKFE : CompactPKFE where
+  setup κ msgLen _ := pure ⟨encUnary κ, encUnary msgLen⟩
+  keyGen _ _ C := pure (encMultiBoolCircuit C)
+  enc _ _ msg := pure msg
+  dec _ sk ct :=
+    Cslib.Complexity.evalCircuitOutputs
+      (decCircuitCode.decode (Cslib.Encoding.dropDelimited (Cslib.Encoding.dropDelimited sk))) ct
+
+/-- `evalPKFE` and `evalPKFE.toCompactSKFE` witness input-reading `CompactPKFE.IsPPT`,
+`CompactPKFE.Correct`, `CompactSKFE.IsPPT`, and `CompactSKFE.Correct`. -/
+theorem evalPKFE_inputReading_isPPT_and_correct :
+    evalPKFE.IsPPT ∧ evalPKFE.Correct ∧
+      evalPKFE.toCompactSKFE.IsPPT ∧ evalPKFE.toCompactSKFE.Correct := by
+  have hPPT : evalPKFE.IsPPT := by
+    refine ⟨(encMasterKeyPair_mk_polyTime
+        (ComputableInPolyTime.of_enc_eq (encD := encBits)
+          (encFESetupInput_secParam_polyTime ComputableInPolyTime.id') fun _ => rfl)
+        (ComputableInPolyTime.of_enc_eq (encD := encBits)
+          (encFESetupInput_msgLen_polyTime ComputableInPolyTime.id') fun _ => rfl)).isPPTOn,
+      (ComputableInPolyTime.of_enc_eq (encD := encBits)
+        (encFEKeyGenInput_circuit_polyTime ComputableInPolyTime.id') fun _ => rfl).isPPTOn,
+      (encFEEncInput_msg_polyTime ComputableInPolyTime.id').isPPTOn,
+      Cslib.Complexity.computableInPolyTime_evalCircuitOutputs
+        (decCircuitCode.computableInPolyTime.comp (ComputableInPolyTime.dropDelimited.comp
+          (ComputableInPolyTime.dropDelimited.comp
+            (encFEDecInput_sk_polyTime ComputableInPolyTime.id'))))
+        (encFEDecInput_ct_polyTime ComputableInPolyTime.id')⟩
+  have hCorr : evalPKFE.Correct := by
+    intro κ sizeBound C hC msg hmsg kp hkp sk hsk ct hct
+    simp only [evalPKFE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsk hct
+    subst hsk
+    subst hct
+    dsimp only [evalPKFE, encMultiBoolCircuit]
+    rw [Function.Embedding.coeFn_mk, encProd_apply, Cslib.Encoding.dropDelimited_delimit_append,
+      encBits_apply, encCircuit_apply, encProd_apply, Cslib.Encoding.dropDelimited_delimit_append,
+      decCircuitCode.decode_enc]
+    conv_lhs => rw [← Cslib.BitString.ofFn_ofList hmsg]
+    rw [Cslib.Complexity.evalCircuitOutputs_code, MultiBoolCircuit.evalList]
+  exact ⟨hPPT, hCorr, CompactPKFE.toCompactSKFE_isPPT hPPT,
+    CompactPKFE.toCompactSKFE_correct hCorr⟩
 
 end CslibFrontierTests.Crypto.ObfuscationInterfaces

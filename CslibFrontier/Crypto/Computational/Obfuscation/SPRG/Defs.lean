@@ -17,8 +17,6 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.ValMinAbs
-import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 
 /-!
 # Structured-seed PRGs (`sPRG`) and perturbation-resilient generators (`DeltaRG`)
@@ -286,60 +284,48 @@ theorem hasBidegree_sparsePolyToMvPoly {p nPub nPriv dPub dPriv : ℕ}
       simpa [SparseTerm.toMvPoly] using h1.mono (by omega) (by omega)
     exact hterm.add (ih fun s hs => h s (List.mem_cons_of_mem t hs))
 
-private theorem card_support_mul_le_one {R : Type*} [CommSemiring R] {σ : Type*}
-    {P Q : MvPolynomial σ R} (hP : P.support.card ≤ 1) (hQ : Q.support.card ≤ 1) :
-    (P * Q).support.card ≤ 1 := by
-  classical
-  refine (Finset.card_le_card (MvPolynomial.support_mul P Q)).trans ?_
-  calc (P.support + Q.support).card
-      ≤ (P.support ×ˢ Q.support).card := Finset.card_image_le
-    _ = P.support.card * Q.support.card := Finset.card_product _ _
-    _ ≤ 1 * 1 := Nat.mul_le_mul hP hQ
-    _ = 1 := one_mul 1
-
-private theorem card_support_list_prod_le_one {R : Type*} [CommSemiring R] {σ : Type*}
-    (ps : List (MvPolynomial σ R)) (h : ∀ P ∈ ps, P.support.card ≤ 1) :
-    ps.prod.support.card ≤ 1 := by
-  induction ps with
-  | nil =>
-    exact (Finset.card_le_card (Finsupp.support_single_subset)).trans (by simp)
-  | cons P ps ih =>
-    rw [List.prod_cons]
-    exact card_support_mul_le_one (h P List.mem_cons_self)
-      (ih fun Q hQ => h Q (List.mem_cons_of_mem P hQ))
-
 /-- The support cardinality of `sparsePolyToMvPoly nPub nPriv terms` is at most `terms.length`. -/
 theorem card_support_sparsePolyToMvPoly_le {p nPub nPriv : ℕ} (terms : List (SparseTerm p)) :
     (sparsePolyToMvPoly nPub nPriv terms).support.card ≤ terms.length := by
   classical
+  have hprod : ∀ ps : List (MvPolynomial (Fin nPub ⊕ Fin nPriv) (ZMod p)),
+      (∀ P ∈ ps, ∃ μ c, P = MvPolynomial.monomial μ c) →
+      ∃ μ c, ps.prod = MvPolynomial.monomial μ c := fun ps => by
+    induction ps with
+    | nil => exact fun _ => ⟨0, 1, by simp [MvPolynomial.monomial_zero']⟩
+    | cons P ps ih =>
+      intro h
+      obtain ⟨μ₁, c₁, h1⟩ := h P List.mem_cons_self
+      obtain ⟨μ₂, c₂, h2⟩ := ih fun Q hQ => h Q (List.mem_cons_of_mem P hQ)
+      exact ⟨μ₁ + μ₂, c₁ * c₂,
+        by rw [List.prod_cons, h1, h2, MvPolynomial.monomial_mul_monomial]⟩
+  have hvar (v : Fin nPub ⊕ Fin nPriv) :
+      ∃ μ c, (MvPolynomial.X v : MvPolynomial _ (ZMod p)) = MvPolynomial.monomial μ c :=
+    ⟨Finsupp.single v 1, 1, rfl⟩
   induction terms with
   | nil => simp [sparsePolyToMvPoly]
   | cons t ts ih =>
-    simp only [sparsePolyToMvPoly, List.map_cons, List.sum_cons, List.length_cons]
-    have hsingle (x : MvPolynomial (Fin nPub ⊕ Fin nPriv) (ZMod p))
-        (hx : (∃ v, x = MvPolynomial.X v) ∨ x = 1) : x.support.card ≤ 1 := by
-      rcases hx with ⟨v, rfl⟩ | rfl <;>
-        exact (Finset.card_le_card Finsupp.support_single_subset).trans (by simp)
+    have hsum : sparsePolyToMvPoly nPub nPriv (t :: ts) =
+        t.toMvPoly nPub nPriv + sparsePolyToMvPoly nPub nPriv ts := rfl
+    rw [hsum, List.length_cons]
+    obtain ⟨μ₁, c₁, h1⟩ := hprod (t.pubVars.map fun i =>
+        if h : i < nPub then MvPolynomial.X (.inl ⟨i, h⟩) else 1) fun Q hQ => by
+      obtain ⟨i, -, rfl⟩ := List.mem_map.mp hQ
+      split_ifs with hi
+      · exact hvar (.inl ⟨i, hi⟩)
+      · exact ⟨0, 1, by simp [MvPolynomial.monomial_zero']⟩
+    obtain ⟨μ₂, c₂, h2⟩ := hprod (t.privVars.map fun j =>
+        if h : j < nPriv then MvPolynomial.X (.inr ⟨j, h⟩) else 1) fun Q hQ => by
+      obtain ⟨j, -, rfl⟩ := List.mem_map.mp hQ
+      split_ifs with hj
+      · exact hvar (.inr ⟨j, hj⟩)
+      · exact ⟨0, 1, by simp [MvPolynomial.monomial_zero']⟩
     have ht1 : (t.toMvPoly nPub nPriv).support.card ≤ 1 := by
-      refine card_support_mul_le_one (card_support_mul_le_one ?_ ?_) ?_
-      · exact (Finset.card_le_card Finsupp.support_single_subset).trans (by simp)
-      · refine card_support_list_prod_le_one _ fun Q hQ => ?_
-        obtain ⟨i, -, rfl⟩ := List.mem_map.mp hQ
-        split_ifs with hi
-        · exact hsingle _ (Or.inl ⟨.inl ⟨i, hi⟩, rfl⟩)
-        · exact hsingle _ (Or.inr rfl)
-      · refine card_support_list_prod_le_one _ fun Q hQ => ?_
-        obtain ⟨j, -, rfl⟩ := List.mem_map.mp hQ
-        split_ifs with hj
-        · exact hsingle _ (Or.inl ⟨.inr ⟨j, hj⟩, rfl⟩)
-        · exact hsingle _ (Or.inr rfl)
-    calc (t.toMvPoly nPub nPriv + sparsePolyToMvPoly nPub nPriv ts).support.card
-        ≤ ((t.toMvPoly nPub nPriv).support ∪ (sparsePolyToMvPoly nPub nPriv ts).support).card :=
-          Finset.card_le_card MvPolynomial.support_add
-      _ ≤ (t.toMvPoly nPub nPriv).support.card +
-          (sparsePolyToMvPoly nPub nPriv ts).support.card := Finset.card_union_le _ _
-      _ ≤ 1 + ts.length := Nat.add_le_add ht1 ih
-      _ = ts.length + 1 := Nat.add_comm _ _
+      rw [SparseTerm.toMvPoly, h1, h2, ← MvPolynomial.monomial_zero',
+        MvPolynomial.monomial_mul_monomial, MvPolynomial.monomial_mul_monomial]
+      exact (Finset.card_le_card MvPolynomial.support_monomial_subset).trans (by simp)
+    exact ((Finset.card_le_card MvPolynomial.support_add).trans (Finset.card_union_le _ _)).trans
+      (Nat.add_comm 1 _ ▸ Nat.add_le_add ht1 ih)
 
 /-! ### Structured runtime parameter, index, seed, and `(I, P, y)` view records -/
 
@@ -683,18 +669,9 @@ theorem IsSubExpPseudorandom.toSubExpWithError_const {S : SPRGScheme} {d : ℕ}
     (h : S.IsSubExpPseudorandom d) {γ : ℝ≥0} (hγ : 0 < γ) :
     S.IsSubExpPseudorandomWithError d (fun _ => γ) := by
   obtain ⟨hd, hsec⟩ := h
-  have hrootLow : PolynomiallyLowerBounded (Nat.nthRoot d) :=
-    ⟨1, d, fun κ => by simpa only [one_mul] using (Nat.lt_pow_nthRoot_add_one hd.ne' κ).le⟩
-  have hev : ∀ᶠ κ in atTop, ((2 : ℝ≥0) ^ Nat.nthRoot d κ)⁻¹ ≤ γ := by
-    have h0 := negligible_inv_two_pow_of_polynomiallyLowerBounded hrootLow 0
-    simp only [pow_zero, one_mul] at h0
-    exact (h0.eventually (Iio_mem_nhds hγ)).mono fun _ hlt => hlt.le
   refine ⟨hd, fun n hn => ?_⟩
-  obtain ⟨w, hw, -, -, -, hS⟩ := hsec n hn
-  refine ⟨w, hw, ?_⟩
-  filter_upwards [hS, hev] with κ hκ hle m hm
-  exact (hκ (Nat.nthRoot d κ) (Nat.pow_nthRoot_le (Or.inl hd.ne'))).mono
-    (Nat.pow_le_pow_right (by omega) ((Nat.le_nthRoot_iff hd.ne').2 hm)) hle
+  obtain ⟨w, hw, hS⟩ := hsec n hn
+  exact ⟨w, hw, hS.eventually_const_error hγ⟩
 end SPRGScheme
 
 /-! ### Perturbation-resilient generator (`DeltaRGScheme`, JLS21 Defs 5.1-5.3, pp. 23-24) -/

@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.SubExp.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.ValMinAbs
-import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 
 /-!
 # Secret-key partially-hiding functional encryption (`SKPHFE`) interfaces
@@ -35,8 +34,10 @@ simulated challenge ciphertext alongside `Q_ct(κ)` additional honest ciphertext
 ## Main results
 
 * `Cslib.Crypto.PHFE.PHFEFunctionality.OutBounded.mono`,
+  `Cslib.Crypto.PHFE.encPHFESimInput_fields_polyTime`,
   `Cslib.Crypto.PHFE.SKPHFE.IsSimSecureAt.mono`, `IsSimSecureAt.ind_of_same_eval`,
-  `IsSubExpSimSecure.subExpIND_of_same_eval`, `IsSubExpSimSecure.nonuniformSim`.
+  `IsSubExpSimSecure.eventually_isSimSecureAt`, `IsSubExpSimSecure.subExpIND_of_same_eval`,
+  `IsSubExpSimSecure.nonuniformSim`.
 
 ## References
 
@@ -260,14 +261,49 @@ structure PHFESimInput (F : PHFEFunctionality) where
   /-- Evaluation output `z = f(X, Y)`. -/
   evalOut : F.OutVec secParam fn
 
-/-- Framed binary encoding of `PHFESimInput F`. -/
-enc_structure encPHFESimInput (F : PHFEFunctionality) : PHFESimInput F where
-  secParam : encUnary,
-  fn : (F.encFn secParam) using (F.encFn secParam).injective,
-  pubIn : (PrimeLWE.encZModVec (F.pubLen secParam fn) (F.prime secParam))
-    using (PrimeLWE.encZModVec (F.pubLen secParam fn) (F.prime secParam)).injective,
-  evalOut : (PrimeLWE.encZModVec (F.outLen secParam fn) (F.prime secParam))
-    using (PrimeLWE.encZModVec (F.outLen secParam fn) (F.prime secParam)).injective
+/-- Tuple encoding for `encPHFESimInput F`: unary `secParam`, unary `privLen`, encoded function
+descriptor, public input vector, and evaluation output vector. -/
+abbrev encPHFESimInputFields :=
+  encProd encUnary (encProd encUnary (encProd encBits (encProd encBits encBits)))
+
+/-- Framed binary encoding of `PHFESimInput F`: `(1^κ, 1^{|Y|}, F.encFn κ fn, pubIn, evalOut)`.
+Including `encUnary (F.privLen secParam fn)` ensures a strict-PPT simulator receives `|Y|` in unary
+so its running time and simulated public-parameter length can scale with `|Y|`, matching
+`PPGen(1^κ, 1^{|X|}, 1^{|Y|})`. -/
+@[expose] def encPHFESimInput (F : PHFEFunctionality) : PHFESimInput F ↪ List Bool :=
+  ⟨fun x => encPHFESimInputFields
+      (x.secParam, F.privLen x.secParam x.fn, F.encFn x.secParam x.fn,
+        PrimeLWE.encZModVec (F.pubLen x.secParam x.fn) (F.prime x.secParam) x.pubIn,
+        PrimeLWE.encZModVec (F.outLen x.secParam x.fn) (F.prime x.secParam) x.evalOut), by
+    rintro ⟨κ₁, f₁, X₁, z₁⟩ ⟨κ₂, f₂, X₂, z₂⟩ h
+    have h0 := encPHFESimInputFields.injective h
+    simp only [Prod.mk.injEq] at h0
+    obtain ⟨rfl, -, hf, hX, hz⟩ := h0
+    have hf' := (F.encFn κ₁).injective hf
+    subst hf'
+    have hX' := (PrimeLWE.encZModVec (F.pubLen κ₁ f₁) (F.prime κ₁)).injective hX
+    have hz' := (PrimeLWE.encZModVec (F.outLen κ₁ f₁) (F.prime κ₁)).injective hz
+    subst hX'
+    subst hz'
+    rfl⟩
+
+/-- Unfolding lemma for `encPHFESimInput`. -/
+@[simp] theorem encPHFESimInput_apply (F : PHFEFunctionality) (x : PHFESimInput F) :
+    encPHFESimInput F x = encPHFESimInputFields
+      (x.secParam, F.privLen x.secParam x.fn, F.encFn x.secParam x.fn,
+        PrimeLWE.encZModVec (F.pubLen x.secParam x.fn) (F.prime x.secParam) x.pubIn,
+        PrimeLWE.encZModVec (F.outLen x.secParam x.fn) (F.prime x.secParam) x.evalOut) := rfl
+
+/-- Projecting the encoded field tuple `(secParam, privLen, fn, pubIn, evalOut)` from
+`encPHFESimInput F` is computable in polynomial time. -/
+theorem encPHFESimInput_fields_polyTime (F : PHFEFunctionality) :
+    ComputableInPolyTime
+      (fun x : PHFESimInput F =>
+        (x.secParam, F.privLen x.secParam x.fn, F.encFn x.secParam x.fn,
+          PrimeLWE.encZModVec (F.pubLen x.secParam x.fn) (F.prime x.secParam) x.pubIn,
+          PrimeLWE.encZModVec (F.outLen x.secParam x.fn) (F.prime x.secParam) x.evalOut))
+      (encPHFESimInput F) encPHFESimInputFields :=
+  ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl
 
 /-- Input record to `PHFESimulator.encSim2(1^κ, mskSim, X_i, Y_i)`. -/
 structure PHFESimEncInput (F : PHFEFunctionality) where
@@ -358,7 +394,7 @@ structure IsPPT : Prop where
         E.dec x.secParam x.outBound x.pp x.sk x.nPub x.outLen x.pubIn x.ct⟩ : PHFEOutput F))
     (encPHFEDecInput F) (encPHFEOutput F)
 
-/-- **Bounded-output correctness** (JLS21 Appendix A, Definition A.1, p. 36): for every runtime
+/-- **Bounded-output correctness** (JLS21 Appendix A, Definition A.2, p. 36): for every runtime
 output-magnitude bound `outBound`, function `f`, and `(X, Y)` with `OutBounded outBound`,
 decryption with unary bound `outBound` recovers `some (F.eval κ f X Y)`. -/
 @[expose] def Correct : Prop :=
@@ -370,7 +406,7 @@ decryption with unary bound `outBound` recovers `some (F.eval κ f X Y)`. -/
           ∀ ct ∈ (ProbComp.eval (E.enc κ pp msk _ _ X Y)).support,
             E.dec κ outBound pp sk _ _ X ct = some (F.eval κ f X Y)
 
-/-- **Linear ciphertext size** (JLS21 Appendix A, Def A.2, p. 36):
+/-- **Linear ciphertext size** (JLS21 Appendix A, linear efficiency property, p. 36):
 `|ct| ≤ p κ * (|X| + |Y| + 1)`. -/
 @[expose] def HasLinearCiphertext : Prop :=
   ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
@@ -393,38 +429,40 @@ decryption with unary bound `outBound` recovers `some (F.eval κ f X Y)`. -/
       E.enc κ pp msk (F.pubLen κ f) (F.privLen κ f) p.pubIn p.privIn
     return (⟨pp, sk, ct, auxCts⟩ : PHFEView)).map encPHFEView
 
-/-- Concrete `(sizeBound, err)` multi-CT multi-output weakly-selective SIM security at `κ`
-(JLS21 Appendix A, Definition A.3, p. 37). -/
-@[expose] def IsSimSecureAt (Sim : PHFESimulator F)
-    (width : (κ : ℕ) → F.Fn κ → ℕ → ℕ) (sizeBound : ℕ) (err : ℝ≥0) (κ : ℕ) : Prop :=
-  ∀ (f : F.Fn κ) (X : F.PubVec κ f) (Y : F.PrivVec κ f)
-    (auxInputs : List (PHFEInputPair F κ f)),
-    CircuitIndistinguishableAt (width κ f auxInputs.length) sizeBound err
-      (E.realViewDist κ f X Y auxInputs) (Sim.idealViewDist κ f X Y auxInputs)
+/-- Concrete `(sizeBound, err)` multi-CT multi-output weakly-selective SIM security on a concrete
+query `(f, X, Y, auxInputs)` at parameter `κ` and width `w` (JLS21 Appendix A, Definition A.3,
+p. 37). -/
+@[expose] def IsSimSecureAt (Sim : PHFESimulator F) (κ w sizeBound : ℕ) (err : ℝ≥0)
+    (f : F.Fn κ) (X : F.PubVec κ f) (Y : F.PrivVec κ f)
+    (auxInputs : List (PHFEInputPair F κ f)) : Prop :=
+  CircuitIndistinguishableAt w sizeBound err
+    (E.realViewDist κ f X Y auxInputs) (Sim.idealViewDist κ f X Y auxInputs)
 
 /-- Monotonicity of concrete multi-CT weakly-selective SIM security in `(sizeBound, err)`. -/
 theorem IsSimSecureAt.mono {E : SKPHFE F} {Sim : PHFESimulator F}
-    {width : (κ : ℕ) → F.Fn κ → ℕ → ℕ} {sizeBound₁ sizeBound₂ κ : ℕ} {err₁ err₂ : ℝ≥0}
-    (h : E.IsSimSecureAt Sim width sizeBound₂ err₁ κ)
+    {κ w sizeBound₁ sizeBound₂ : ℕ} {err₁ err₂ : ℝ≥0}
+    {f : F.Fn κ} {X : F.PubVec κ f} {Y : F.PrivVec κ f}
+    {auxInputs : List (PHFEInputPair F κ f)}
+    (h : E.IsSimSecureAt Sim κ w sizeBound₂ err₁ f X Y auxInputs)
     (hsize : sizeBound₁ ≤ sizeBound₂) (herr : err₁ ≤ err₂) :
-    E.IsSimSecureAt Sim width sizeBound₁ err₂ κ :=
-  fun f X Y auxInputs => (h f X Y auxInputs).mono hsize herr
+    E.IsSimSecureAt Sim κ w sizeBound₁ err₂ f X Y auxInputs :=
+  CircuitIndistinguishableAt.mono h hsize herr
 
 /-- Concrete multi-CT weakly-selective `SIM → IND` with factor-`2` error loss on same-eval
 pairs. -/
 theorem IsSimSecureAt.ind_of_same_eval {E : SKPHFE F} {Sim : PHFESimulator F}
-    {width : (κ : ℕ) → F.Fn κ → ℕ → ℕ} {sizeBound κ : ℕ} {err : ℝ≥0}
-    (h : E.IsSimSecureAt Sim width sizeBound err κ)
-    {f : F.Fn κ} {X : F.PubVec κ f} {Y₀ Y₁ : F.PrivVec κ f}
-    (auxInputs : List (PHFEInputPair F κ f))
+    {κ w sizeBound : ℕ} {err : ℝ≥0} {f : F.Fn κ} {X : F.PubVec κ f} {Y₀ Y₁ : F.PrivVec κ f}
+    {auxInputs : List (PHFEInputPair F κ f)}
+    (h₀ : E.IsSimSecureAt Sim κ w sizeBound err f X Y₀ auxInputs)
+    (h₁ : E.IsSimSecureAt Sim κ w sizeBound err f X Y₁ auxInputs)
     (hEq : F.eval κ f X Y₀ = F.eval κ f X Y₁) :
-    CircuitIndistinguishableAt (width κ f auxInputs.length) sizeBound (2 * err)
+    CircuitIndistinguishableAt w sizeBound (2 * err)
       (E.realViewDist κ f X Y₀ auxInputs) (E.realViewDist κ f X Y₁ auxInputs) := by
-  have h1 := h f X Y₁ auxInputs
   have hId : Sim.idealViewDist κ f X Y₀ auxInputs = Sim.idealViewDist κ f X Y₁ auxInputs := by
     simp only [PHFESimulator.idealViewDist, hEq]
-  rw [← hId] at h1
-  simpa only [two_mul] using (h f X Y₀ auxInputs).trans h1.symm
+  dsimp only [IsSimSecureAt] at h₀ h₁
+  rw [← hId] at h₁
+  simpa only [two_mul] using h₀.trans h₁.symm
 
 /-- **Sub-exponential multi-CT multi-output weakly-selective SIM security** (JLS21 Appendix A,
 Definition A.3, p. 37). -/
@@ -439,20 +477,22 @@ Definition A.3, p. 37). -/
           (fun κ => E.realViewDist κ (f κ) (X κ) (Y κ) (auxInputs κ))
           (fun κ => Sim.idealViewDist κ (f κ) (X κ) (Y κ) (auxInputs κ))
 
-private theorem subExp_widen {d : ℕ} {w₁ w₂ : ℕ → ℕ} {A B : ℕ → PMF (List Bool)}
-    (hw : ∀ κ, w₁ κ ≤ w₂ κ) (h : SubExpCircuitIndistinguishableWithExp d w₁ A B) :
-    SubExpCircuitIndistinguishableWithExp (d + 1) w₂ A B := by
-  obtain ⟨-, hA, hB, hS⟩ := h
-  refine ⟨Nat.succ_pos d, fun κ bs hbs => (hA κ bs hbs).trans (hw κ),
-    fun κ bs hbs => (hB κ bs hbs).trans (hw κ), ?_⟩
-  filter_upwards [hS, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 1 2] with κ hκ hsh m hm
-  have hsz : 2 ^ m + 2 ≤ 2 ^ (m + 2) := by
-    have := Nat.one_le_pow m 2 (by omega)
-    have : 2 ^ (m + 2) = 4 * 2 ^ m := by ring
-    omega
-  refine ((hκ (m + 2) (by simpa only [one_mul] using hsh m hm)).mono hsz ?_).of_width_le (hw κ)
-  exact inv_anti₀ (by positivity)
-    (by exact_mod_cast Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : m ≤ m + 2))
+/-- Sub-exponential multi-CT weakly-selective SIM security yields concrete `IsSimSecureAt` bounds
+at every sufficiently large `κ` and `m ^ d ≤ κ` for every valid query family. -/
+theorem IsSubExpSimSecure.eventually_isSimSecureAt {E : SKPHFE F} (h : E.IsSubExpSimSecure) :
+    ∃ (Sim : PHFESimulator F), Sim.IsPPT ∧ ∃ d : ℕ, 0 < d ∧
+      ∀ (f : (κ : ℕ) → F.Fn κ) (X : (κ : ℕ) → F.PubVec κ (f κ))
+        (Y : (κ : ℕ) → F.PrivVec κ (f κ))
+        (auxInputs : (κ : ℕ) → List (PHFEInputPair F κ (f κ))),
+        F.IsValidQuery f auxInputs →
+        ∃ width : ℕ → ℕ, PolynomiallyBounded width ∧
+          ∀ᶠ κ in atTop, ∀ m : ℕ, m ^ d ≤ κ →
+            E.IsSimSecureAt Sim κ (width κ) (2 ^ m) ((2 : ℝ≥0) ^ m)⁻¹
+              (f κ) (X κ) (Y κ) (auxInputs κ) := by
+  obtain ⟨Sim, hPPT, d, hd, hsec⟩ := h
+  refine ⟨Sim, hPPT, d, hd, fun f X Y auxInputs hV => ?_⟩
+  obtain ⟨w, hw, -, -, -, hS⟩ := hsec f X Y auxInputs hV
+  exact ⟨w, hw, hS⟩
 
 /-- Sub-exponential multi-CT weakly-selective `SIM → IND` for same-evaluation pairs. -/
 theorem IsSubExpSimSecure.subExpIND_of_same_eval {E : SKPHFE F}
@@ -467,13 +507,13 @@ theorem IsSubExpSimSecure.subExpIND_of_same_eval {E : SKPHFE F}
   obtain ⟨Sim, -, _, _, hsec⟩ := h
   obtain ⟨w₀, hw₀, h0⟩ := hsec f X Y₀ auxInputs hV
   obtain ⟨w₁, hw₁, h1⟩ := hsec f X Y₁ auxInputs hV
-  have h1' := subExp_widen (fun κ => Nat.le_add_left (w₁ κ) (w₀ κ)) h1
+  have h1' := h1.of_width_le fun κ => Nat.le_add_left (w₁ κ) (w₀ κ)
   have hId : (fun κ => Sim.idealViewDist κ (f κ) (X κ) (Y₀ κ) (auxInputs κ)) =
       (fun κ => Sim.idealViewDist κ (f κ) (X κ) (Y₁ κ) (auxInputs κ)) :=
     funext fun κ => by simp only [PHFESimulator.idealViewDist, hEq κ]
   rw [← hId] at h1'
   exact ⟨fun κ => w₀ κ + w₁ κ, by fun_prop,
-    ((subExp_widen (fun κ => Nat.le_add_right (w₀ κ) (w₁ κ)) h0).trans h1'.symm).subExp⟩
+    ((h0.of_width_le fun κ => Nat.le_add_right (w₀ κ) (w₁ κ)).trans h1'.symm).subExp⟩
 
 /-- Sub-exponential multi-CT weakly-selective SIM security implies nonuniform `P/poly` SIM
 security. -/
