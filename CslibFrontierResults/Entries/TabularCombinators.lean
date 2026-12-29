@@ -1,0 +1,60 @@
+/-
+Copyright (c) 2026 Pierre Tholoniat. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Pierre Tholoniat
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Privacy.DifferentialPrivacy.TabularCombinators
+
+/-!
+# Collected results: OpenDP metric-cast, fallible, coupling, and tabular combinators
+-/
+
+register_result "opendp-tabular-fallible-combinators" where
+  title := "OpenDP metric-cast bridges, fallible and randomized coupling combinators, and \
+    clamped tabular sum/mean/variance measurements"
+  topic := "differential privacy"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Privacy.not_differentiallyPrivate_failClosed_of_dataDependentError,
+    Cslib.Privacy.not_zeroConcentratedDP_failClosed_of_dataDependentError,
+    Cslib.Privacy.ComposablePrivacyMeasure.bind_of_coupling,
+    Cslib.Privacy.approxDP_bind_of_approxCoupling,
+    Cslib.Privacy.stochasticRound_expect,
+    Cslib.Privacy.abs_sub_lt_one_of_mem_support_stochasticRound,
+    Cslib.Privacy.stochasticRound_coupling,
+    Cslib.Privacy.clampedIntSumLaplaceMeasurement_accuracy,
+    Cslib.Privacy.clampedIntSumGaussianMeasurement_accuracy,
+    Cslib.Privacy.clampedRealMeanGaussianMeasurement_accuracy
+  ]
+  corollaries := [
+    Cslib.Privacy.stochasticRound_apply_floor,
+    Cslib.Privacy.stochasticRound_apply_floor_add_one,
+    Cslib.Privacy.stochasticRound_support_subset
+  ]
+  review := .recorded
+  reviewNote := "Pending separate-context non-author 6-point primary-source audit before staging."
+  scope := "Library-original Lean formalization extending Cslib.Privacy.Combinators with four \
+    OpenDP-style components over exact discrete PMF laws and exact ℤ/ℝ arithmetic: (1) dataset \
+    and numeric metric-cast bridges (changeOneHistogramMetric, tableSymmetricMetric, \
+    intAbsDistMetric, l1DistMetric, l2DistMetric; exact 2×, fixed-weight d/2, unbounded 1×, \
+    rowCount 1×, ℓ₁→ℓ₂ 1×, and Cauchy-Schwarz ℓ₂→ℓ₁ √|κ| stability-tracked casts; plus exact d/2 \
+    symmetric-distance transfer for permutation-invariant table measurements via optimal row \
+    matching); (2) fallible Except E β transformations (exceptMetric, FallibleTransformation, \
+    failClosed, Measurement.liftExcept, Measurement.compFallible) preserving any \
+    ComposablePrivacyMeasure when errors are data-independent, alongside impossibility theorems \
+    proving unguarded data-dependent errors destroy (ε, δ)-DP for all δ < 1 and ρ-zCDP for all ρ; \
+    (3) randomized coupling-stable transformations (couplingMetric, RandTransformation, \
+    measure-polymorphic ComposablePrivacyMeasure.bind_of_coupling and \
+    Measurement.compRandTransformation covering pure DP, (ε, δ)-DP, RDP, and zCDP, plus \
+    approximate (d', η)-coupling transfer approxDP_bind_of_approxCoupling and unbiased stochastic \
+    rounding stochasticRound with exact ⌈d⌉₊ monotone coupling); and (4) clamped tabular sum, \
+    bounded empirical variance (d·(b-a)²/|ι|), and add/remove histogram sum (d·max|a||b|) \
+    transformations composed end-to-end with DiscreteLaplace (pure DP) and DiscreteGaussian \
+    (ρ-zCDP) measurements and explicit finite-sample accuracy tail bounds. Does not model \
+    IEEE-754 floating-point arithmetic, finite-bit sampler implementations, continuous Measure \
+    mechanisms, or side-channel exceptions."
