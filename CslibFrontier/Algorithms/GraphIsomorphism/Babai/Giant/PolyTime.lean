@@ -38,7 +38,10 @@ This module is an **intermediate prerequisite step** toward Babai's quasipolynom
 isomorphism algorithm (`https://github.com/cslib-community/cslib-frontier/issues/23324`;
 [Babai2017GraphIsomorphism]). Building natively on `Turing.MultiTapeTM.ComputableInPolyTime`,
 `Sims.Ops`, `Sims.PolyTime`, `Contracts`, and `Cslib.GroupTheory.Perm.AltQuotient`, it provides
-exact deterministic polynomial-time permutation-group recognition and witness routines:
+exact deterministic polynomial-time permutation-group recognition and witness routines. Because `ℕ`
+arguments use `encUnary` (matching `PermRep`), polynomial-time bounds here are polynomial in the
+permutation degree `n` (the natural input size for graph isomorphism on an `n`-vertex graph, rather
+than binary `log n`):
 
 * **Concrete transpositions and 3-cycles (`swapPerm`, `threeCyclePerm`):** total `FinPerm`
   constructors with `ComputableInPolyTime` certificates and the exact generating criterion
@@ -47,11 +50,10 @@ exact deterministic polynomial-time permutation-group recognition and witness ro
 * **Exact giant and symmetric recognition (`isGiantTable`, `isGiant`, `isSymmetric`):** decides
   `alternatingGroup (Fin n) ≤ G` (`isGiant_eq_true_iff`) and `G = ⊤` (`isSymmetric_eq_true_iff`)
   in `ComputableInPolyTime`.
-* **Invariant base restrictions and `BaseAction` (`restrictPerm`, `restrictGroup`,
-  `restrictGroupGen`, `BaseAction`, `encBaseAction`, `BaseAction.ofHint`):** packages a concrete
-  group acting on an invariant duplicate-free base list, bridges to `StringIso.restrictHom`,
-  `BabaiHint.baseHom`, and `AltQuotient.IsGiant`, and preserves the generator cap
-  `gens.length ≤ base.length ^ 2` via `restrictGroupGen`.
+* **Invariant base actions (`BaseAction`, `encBaseAction`, `BaseAction.ofHint`):** packages a
+  concrete group acting on an invariant duplicate-free base list, reusing `Sims.windowReindex`,
+  `Sims.restrictPerm`, `Sims.restrictGroupRaw`, and `Sims.restrictGroup` to bridge to
+  `StringIso.restrictHom`, `BabaiHint.baseHom`, and `AltQuotient.IsGiant`.
 * **Constructive alternating-representation witnesses (`GiantWitness`, `encGiantWitness`,
   `buildGiantWitness`, `verifyGiantWitness`):** lifts the `|base| - 2` generating 3-cycles back
   into `G` via `Sims.lift` and verifies giant witnesses in `ComputableInPolyTime`.
@@ -70,10 +72,9 @@ exact deterministic polynomial-time permutation-group recognition and witness ro
   transpositions and 3-cycles on `Fin n`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.isGiantTable`, `isGiant`, `isSymmetric`: exact
   polynomial-time giant and full-symmetric-group detectors.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.restrictPerm`, `restrictGroup`,
-  `restrictGroupGen`, `BaseAction`, `encBaseAction`, `BaseAction.Valid`, `BaseAction.isValid`,
-  `BaseAction.hom`, `BaseAction.ofHint`, `BaseAction.isGiant`: concrete invariant-base actions and
-  their `StringIso.restrictHom` / `AltQuotient.IsGiant` bridge.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.BaseAction`, `encBaseAction`, `BaseAction.Valid`,
+  `BaseAction.isValid`, `BaseAction.hom`, `BaseAction.ofHint`, `BaseAction.isGiant`: concrete
+  invariant-base actions and their `StringIso.restrictHom` / `AltQuotient.IsGiant` bridge.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.GiantWitness`, `encGiantWitness`,
   `buildGiantWitness`, `verifyGiantWitness`: explicit 3-cycle lift witnesses for giant actions.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.isAffectedPoint`, `affectedPoints`,
@@ -246,38 +247,6 @@ theorem toPermAt_threeCyclePerm {n a b c : ℕ} (ha : a < n) (hb : b < n) (hc : 
     ComputableInPolyTime (fun x => threeCyclePerm (n x) (a x) (b x) (c x)) encIn encFinPerm := by
   polytime [threeCyclePerm]
 
-private theorem alternatingGroup_eq_bot_of_le_two {n : ℕ} (hn : n ≤ 2) :
-    alternatingGroup (Fin n) = ⊥ := by
-  ext σ
-  simp only [Perm.mem_alternatingGroup, Subgroup.mem_bot]
-  refine ⟨fun hsign => ?_, fun h => h ▸ map_one Perm.sign⟩
-  match n with
-  | 0 => exact Subsingleton.elim σ 1
-  | 1 => exact Subsingleton.elim σ 1
-  | 2 =>
-    have h0 : σ 0 = 0 := by
-      by_contra hne
-      have h01 : σ 0 = 1 := by omega
-      have h10 : σ 1 = 0 := by
-        have hinj : σ 1 ≠ σ 0 := fun he => absurd (σ.injective he) (by decide)
-        omega
-      have hswap : σ = Equiv.swap (0 : Fin 2) 1 := by
-        refine Equiv.ext fun k => ?_
-        fin_cases k
-        · change σ 0 = Equiv.swap (0 : Fin 2) 1 0
-          rw [Equiv.swap_apply_left]; exact h01
-        · change σ 1 = Equiv.swap (0 : Fin 2) 1 1
-          rw [Equiv.swap_apply_right]; exact h10
-      rw [hswap, Perm.sign_swap (by decide : (0 : Fin 2) ≠ 1)] at hsign
-      exact absurd hsign (by decide)
-    refine Equiv.ext fun i => ?_
-    fin_cases i
-    · exact h0
-    · have hinj : σ 1 ≠ σ 0 := fun he => absurd (σ.injective he) (by decide)
-      rw [h0] at hinj
-      change σ 1 = 1
-      omega
-
 private theorem swap_eq_conj_zero {n : ℕ} (h0 : 0 < n) {x y : Fin n} (hx : x ≠ ⟨0, h0⟩)
     (hy : y ≠ ⟨0, h0⟩) (hxy : x ≠ y) :
     Equiv.swap x y =
@@ -302,7 +271,7 @@ theorem alternatingGroup_le_iff_threeCycles {n : ℕ} (H : Subgroup (Perm (Fin n
     decide
   · intro hgen
     by_cases hn : n ≤ 2
-    · rw [alternatingGroup_eq_bot_of_le_two hn]
+    · rw [alternatingGroup.eq_bot_of_card_le_two (by rwa [Nat.card_fin])]
       exact bot_le
     have h0 : 0 < n := by omega
     have h1 : 1 < n := by omega
@@ -461,94 +430,7 @@ theorem isSymmetric_eq_true_iff {n : ℕ} {G : PermGroupGen} (hG_deg : G.deg = n
     unary_lt' (by fun_prop) (const 2)
   polytime [isSymmetric]
 
-/-! ### 3. Base restrictions, `BaseAction`, and `AltQuotient.IsGiant` bridge -/
-
-/-- Restrict a concrete permutation `p` onto the ordered base list `base`, encoding the induced
-permutation of indices `Fin base.length`. -/
-@[expose] def restrictPerm (base : List ℕ) (p : FinPerm) : FinPerm :=
-  ⟨base.length, base.map fun u => base.idxOf (p.applyNat u)⟩
-
-/-- Restrict every generator of `G` onto the ordered base list `base`. -/
-@[expose] def restrictGroup (G : PermGroupGen) (base : List ℕ) : PermGroupGen :=
-  ⟨base.length, G.gens.map (restrictPerm base)⟩
-
-/-- Restricted generating set compressed via Schreier-Sims `generate`, guaranteeing
-`gens.length ≤ base.length ^ 2`. -/
-@[expose] def restrictGroupGen (G : PermGroupGen) (base : List ℕ) : PermGroupGen :=
-  generate (restrictGroup G base)
-
-/-- The degree of `restrictPerm base p` is `base.length`. -/
-@[simp, scoped grind =] theorem restrictPerm_deg (base : List ℕ) (p : FinPerm) :
-    (restrictPerm base p).deg = base.length := rfl
-
-/-- The degree of `restrictGroup G base` is `base.length`. -/
-@[simp, scoped grind =] theorem restrictGroup_deg (G : PermGroupGen) (base : List ℕ) :
-    (restrictGroup G base).deg = base.length := rfl
-
-/-- The degree of `restrictGroupGen G base` is `base.length`. -/
-@[simp, scoped grind =] theorem restrictGroupGen_deg (G : PermGroupGen) (base : List ℕ) :
-    (restrictGroupGen G base).deg = base.length := by
-  simp only [restrictGroupGen, generate_deg, restrictGroup_deg]
-
-/-- `restrictGroupGen G base` unconditionally satisfies `gens.length ≤ base.length ^ 2`. -/
-theorem restrictGroupGen_gens_length_le (G : PermGroupGen) (base : List ℕ) :
-    (restrictGroupGen G base).gens.length ≤ base.length ^ 2 :=
-  generate_gens_length_le (restrictGroup G base)
-
-/-- Evaluation of `restrictPerm base p` at `j < base.length`. -/
-@[scoped grind =] theorem restrictPerm_applyNat {base : List ℕ} {p : FinPerm} {j : ℕ}
-    (hj : j < base.length) :
-    (restrictPerm base p).applyNat j = base.idxOf (p.applyNat (base.getD j 0)) := by
-  rw [restrictPerm, FinPerm.applyNat,
-    List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hj), List.getElem_map,
-    List.getD_eq_getElem _ _ hj]
-
-/-- `restrictPerm base p` is valid whenever `base` is duplicate-free, lies below `p.deg`, and is
-preserved setwise by valid `p`. -/
-theorem restrictPerm_valid {base : List ℕ} {p : FinPerm} (hnd : base.Nodup)
-    (hlt : ∀ u ∈ base, u < p.deg) (hp : p.Valid) (hinv : ∀ u ∈ base, p.applyNat u ∈ base) :
-    (restrictPerm base p).Valid := by
-  refine ⟨List.length_map _, ?_, fun y hy => ?_⟩
-  · change (base.map fun u => base.idxOf (p.applyNat u)).Nodup
-    rw [List.nodup_map_iff_inj_on hnd]
-    intro a ha b hb heq
-    have hfa := hinv a ha
-    have hfb := hinv b hb
-    have hidx : p.applyNat a = p.applyNat b := by
-      rw [← List.getElem_idxOf (List.idxOf_lt_length_of_mem hfa),
-        ← List.getElem_idxOf (List.idxOf_lt_length_of_mem hfb)]
-      simp only [heq]
-    have hinj := (p.toEquivPerm hp).injective (Fin.ext (by
-      simpa only [FinPerm.toEquivPerm_apply] using hidx) :
-        p.toEquivPerm hp ⟨a, hlt a ha⟩ = p.toEquivPerm hp ⟨b, hlt b hb⟩)
-    exact congrArg Fin.val hinj
-  · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hy
-    exact List.idxOf_lt_length_of_mem (hinv u hu)
-
-/-- `restrictPerm` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_restrictPerm {γ : Type} {encIn : γ ↪ List Bool}
-    {base : γ → List ℕ} {p : γ → FinPerm}
-    (hbase : ComputableInPolyTime base encIn (encList encUnary))
-    (hp : ComputableInPolyTime p encIn encFinPerm) :
-    ComputableInPolyTime (fun x => restrictPerm (base x) (p x)) encIn encFinPerm := by
-  refine encFinPerm_mk_polyTime (by fun_prop) (mapWithInput hbase ?_)
-  exact idxOfWithInput (by fun_prop) (by fun_prop)
-
-/-- `restrictGroup` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_restrictGroup {γ : Type} {encIn : γ ↪ List Bool}
-    {G : γ → PermGroupGen} {base : γ → List ℕ}
-    (hG : ComputableInPolyTime G encIn encPermGroupGen)
-    (hbase : ComputableInPolyTime base encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => restrictGroup (G x) (base x)) encIn encPermGroupGen := by
-  polytime [restrictGroup]
-
-/-- `restrictGroupGen` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_restrictGroupGen {γ : Type} {encIn : γ ↪ List Bool}
-    {G : γ → PermGroupGen} {base : γ → List ℕ}
-    (hG : ComputableInPolyTime G encIn encPermGroupGen)
-    (hbase : ComputableInPolyTime base encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => restrictGroupGen (G x) (base x)) encIn encPermGroupGen := by
-  polytime [restrictGroupGen]
+/-! ### 3. `BaseAction` and `AltQuotient.IsGiant` bridge -/
 
 /-- A concrete permutation group `group` together with a `group`-invariant ordered base list `base`,
 representing the restriction homomorphism `group →* Equiv.Perm (Fin base.length)`. -/
@@ -617,34 +499,24 @@ theorem Valid.isInvariant_baseSet {A : BaseAction} (hA : A.Valid) :
   rw [FinPerm.toPermAt_apply]
   exact hA.base_invariant g hg u.val hu
 
-/-- Bijection `Fin A.base.length ≃ A.baseSet` induced by list order and `List.idxOf`. -/
-def baseEquiv (A : BaseAction) (hA : A.Valid) : Fin A.base.length ≃ A.baseSet where
-  toFun j := ⟨⟨A.base[j.val], hA.base_lt _ (List.getElem_mem j.isLt)⟩, List.getElem_mem j.isLt⟩
-  invFun i := ⟨A.base.idxOf i.val.val, List.idxOf_lt_length_of_mem i.property⟩
-  left_inv j := Fin.ext (hA.base_nodup.idxOf_getElem j.val j.isLt)
-  right_inv i := Subtype.ext (Fin.ext (List.getElem_idxOf (List.idxOf_lt_length_of_mem i.property)))
-
-/-- Evaluation of `baseEquiv` on an index `j : Fin A.base.length`. -/
-@[simp, scoped grind =] theorem baseEquiv_apply_val (A : BaseAction) (hA : A.Valid)
-    (j : Fin A.base.length) : ((A.baseEquiv hA j : Fin A.group.deg) : ℕ) = A.base.getD j.val 0 := by
-  simp only [baseEquiv, Equiv.coe_fn_mk, List.getD_eq_getElem _ _ j.isLt]
-
 /-- The restriction homomorphism `A.group.toSubgroup →* Equiv.Perm (Fin A.base.length)` induced by
 the ordered base `A.base`. -/
 def hom (A : BaseAction) (hA : A.Valid) :
     A.group.toSubgroup hA.group_valid →* Perm (Fin A.base.length) :=
-  StringIso.restrictHom hA.isInvariant_baseSet (A.baseEquiv hA)
+  StringIso.restrictHom hA.isInvariant_baseSet (windowReindex hA.base_nodup hA.base_lt)
 
 /-- Pointwise evaluation equation for `BaseAction.hom`. -/
 @[scoped grind =] theorem hom_apply_getD (A : BaseAction) (hA : A.Valid)
     (g : A.group.toSubgroup hA.group_valid) (j : Fin A.base.length) :
-    A.base.getD (A.hom hA g j).val 0 = ((g : Perm (Fin A.group.deg)) (A.baseEquiv hA j)).val := by
+    A.base.getD (A.hom hA g j).val 0 =
+      ((g : Perm (Fin A.group.deg)) (windowReindex hA.base_nodup hA.base_lt j)).val := by
   have h := congrArg Fin.val (StringIso.restrictHom_apply hA.isInvariant_baseSet
-    (A.baseEquiv hA) g j)
-  simpa only [hom, baseEquiv_apply_val] using h
+    (windowReindex hA.base_nodup hA.base_lt) g j)
+  rw [List.getD_eq_getElem _ _ (A.hom hA g j).isLt, ← windowReindex_val hA.base_nodup hA.base_lt]
+  exact h
 
 /-- Evaluating `A.hom hA` on any concrete permutation `p ∈ A.group.toSubgroup` agrees with
-`restrictPerm A.base p`. -/
+`Sims.restrictPerm A.base p`. -/
 theorem hom_eq_toPermAt_restrictPerm {A : BaseAction} (hA : A.Valid) {p : FinPerm}
     (hp_deg : p.deg = A.group.deg) (hp : p.Valid)
     (hmem : p.toPermAt hp_deg hp ∈ A.group.toSubgroup hA.group_valid) :
@@ -653,71 +525,39 @@ theorem hom_eq_toPermAt_restrictPerm {A : BaseAction} (hA : A.Valid) {p : FinPer
       simpa only [baseSet, Set.mem_ofPred_eq, FinPerm.toPermAt_apply] using h
     A.hom hA ⟨p.toPermAt hp_deg hp, hmem⟩ =
       (restrictPerm A.base p).toPermAt (restrictPerm_deg A.base p)
-        (restrictPerm_valid hA.base_nodup (fun u hu => hp_deg.symm ▸ hA.base_lt u hu) hp hinv) := by
+        (restrictPerm_valid hA.base_nodup hA.base_lt hp_deg hp hinv) := by
   intro hinv
-  ext j
-  rw [FinPerm.toPermAt_apply, restrictPerm_applyNat j.isLt]
-  have hget := hom_apply_getD A hA ⟨p.toPermAt hp_deg hp, hmem⟩ j
-  rw [FinPerm.toPermAt_apply, baseEquiv_apply_val] at hget
-  have hlt := (A.hom hA ⟨p.toPermAt hp_deg hp, hmem⟩ j).isLt
-  rw [List.getD_eq_getElem A.base 0 hlt] at hget
-  have hidx := hA.base_nodup.idxOf_getElem (A.hom hA ⟨p.toPermAt hp_deg hp, hmem⟩ j).val hlt
-  rw [hget] at hidx
-  exact hidx.symm
+  exact (toPermAt_restrictPerm hA.base_nodup hA.base_lt hA.isInvariant_baseSet
+    hp_deg hp hmem (restrictPerm_valid hA.base_nodup hA.base_lt hp_deg hp hinv)).symm
 
-/-- `restrictGroup A.group A.base` is valid whenever `A.Valid`. -/
-theorem Valid.restrictGroup_valid {A : BaseAction} (hA : A.Valid) :
-    (restrictGroup A.group A.base).Valid := by
-  intro r hr
-  obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hr
-  refine ⟨rfl, restrictPerm_valid hA.base_nodup ?_ (hA.group_valid g hg).2 (hA.base_invariant g hg)⟩
-  intro u hu
-  exact (hA.group_valid g hg).1.symm ▸ hA.base_lt u hu
+/-- `restrictGroupRaw A.base A.group` is valid whenever `A.Valid`. -/
+theorem Valid.restrictGroupRaw_valid {A : BaseAction} (hA : A.Valid) :
+    (restrictGroupRaw A.base A.group).Valid :=
+  Sims.restrictGroupRaw_valid rfl hA.group_valid hA.base_nodup hA.base_lt
+    ((PermGroupGen.toSubgroupAt_rfl A.group hA.group_valid).symm ▸ hA.isInvariant_baseSet)
 
-/-- The range of `A.hom hA` equals the subgroup generated by `restrictGroup A.group A.base`. -/
+/-- The range of `A.hom hA` equals the subgroup generated by `restrictGroupRaw A.base A.group`. -/
 theorem range_hom_eq (A : BaseAction) (hA : A.Valid) :
     (A.hom hA).range =
-      (restrictGroup A.group A.base).toSubgroupAt (restrictGroup_deg A.group A.base)
-        hA.restrictGroup_valid := by
-  refine le_antisymm ?_ ?_
-  · rintro _ ⟨⟨σ, hσ⟩, rfl⟩
-    induction hσ using Subgroup.closure_induction with
-    | mem τ hτ =>
-      obtain ⟨g, hg, rfl⟩ := hτ
-      have hmem : g.toPermAt (hA.group_valid g hg).1 (hA.group_valid g hg).2 ∈
-          A.group.toSubgroup hA.group_valid :=
-        A.group.mem_toSubgroup_of_mem_gens hA.group_valid hg
-      rw [hom_eq_toPermAt_restrictPerm hA (hA.group_valid g hg).1 (hA.group_valid g hg).2 hmem]
-      exact (restrictGroup A.group A.base).mem_toSubgroupAt_of_mem_gens
-        (restrictGroup_deg A.group A.base) hA.restrictGroup_valid (List.mem_map.2 ⟨g, hg, rfl⟩)
-    | one =>
-      change A.hom hA 1 ∈ _
-      rw [map_one]
-      exact Subgroup.one_mem _
-    | mul τ₁ τ₂ h₁ h₂ ih₁ ih₂ =>
-      change A.hom hA (⟨τ₁, h₁⟩ * ⟨τ₂, h₂⟩) ∈ _
-      rw [map_mul]
-      exact Subgroup.mul_mem _ ih₁ ih₂
-    | inv τ hτ ih =>
-      change A.hom hA ⟨τ, hτ⟩⁻¹ ∈ _
-      rw [map_inv]
-      exact Subgroup.inv_mem _ ih
-  · rw [PermGroupGen.toSubgroupAt_eq_closure, Subgroup.closure_le]
-    rintro _ ⟨r, hr, rfl⟩
-    obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hr
-    have hmem := A.group.mem_toSubgroup_of_mem_gens hA.group_valid hg
-    exact ⟨⟨_, hmem⟩,
-      hom_eq_toPermAt_restrictPerm hA (hA.group_valid g hg).1 (hA.group_valid g hg).2 hmem⟩
+      (restrictGroupRaw A.base A.group).toSubgroupAt (restrictGroupRaw_deg A.base A.group)
+        hA.restrictGroupRaw_valid := by
+  have hW : StringIso.IsInvariant (A.group.toSubgroupAt rfl hA.group_valid) A.baseSet :=
+    (PermGroupGen.toSubgroupAt_rfl A.group hA.group_valid).symm ▸ hA.isInvariant_baseSet
+  rw [toSubgroupAt_restrictGroupRaw rfl hA.group_valid hA.base_nodup hA.base_lt hW]
+  generalize hG : A.group.toSubgroupAt rfl hA.group_valid = G at hW
+  cases hG.symm.trans (PermGroupGen.toSubgroupAt_rfl A.group hA.group_valid)
+  rfl
 
-/-- Executable giant test for a `BaseAction`: tests whether `restrictGroup A.group A.base` is a
+/-- Executable giant test for a `BaseAction`: tests whether `restrictGroupRaw A.base A.group` is a
 giant. -/
 @[expose] def isGiant (A : BaseAction) : Bool :=
-  Giant.isGiant (restrictGroup A.group A.base)
+  Giant.isGiant (restrictGroupRaw A.base A.group)
 
 /-- **Sound and complete giant bridge:** `A.isGiant = true` iff `AltQuotient.IsGiant (A.hom hA)`. -/
 theorem isGiant_eq_true_iff (A : BaseAction) (hA : A.Valid) :
     A.isGiant = true ↔ AltQuotient.IsGiant (A.hom hA) := by
-  rw [isGiant, Giant.isGiant_eq_true_iff (restrictGroup_deg A.group A.base) hA.restrictGroup_valid,
+  rw [isGiant,
+    Giant.isGiant_eq_true_iff (restrictGroupRaw_deg A.base A.group) hA.restrictGroupRaw_valid,
     ← range_hom_eq A hA, isGiant_iff]
 
 /-- `BaseAction.isGiant` is computable in polynomial time. -/
@@ -774,12 +614,14 @@ theorem ofHint_isGiant_iff {I : StringIsoInstance} {H : BabaiHint} (hI : I.Valid
       have hget : ∀ k < I.deg - H.stringDeg, (ofHint I H).base.getD k 0 = H.stringDeg + k := by
         intro k hk
         simp only [ofHint, List.getD_map_range _ _ hk]
-      have hbe : (((ofHint I H).baseEquiv hA j).val : ℕ) = H.stringDeg + j.val := by
-        rw [baseEquiv_apply_val, hget j.val (hlen ▸ j.isLt)]
+      have hbe : ((windowReindex hA.base_nodup hA.base_lt j).val : ℕ) =
+          H.stringDeg + j.val := by
+        rw [windowReindex_val]
+        simp only [ofHint, List.getElem_map, List.getElem_range]
       rw [hget _ (hlen ▸ ((ofHint I H).hom hA g j).isLt)] at h2
       have hval : ((Equiv.permCongr (finCongr hI.group_deg) g.val)
             ⟨H.stringDeg + (e j).val, by omega⟩).val =
-          (g.val ((ofHint I H).baseEquiv hA j).val).val := by
+          (g.val (windowReindex hA.base_nodup hA.base_lt j).val).val := by
         simp only [Equiv.permCongr_apply, finCongr_apply, Fin.val_cast, finCongr_symm]
         exact congrArg (fun x : Fin I.group.deg => (g.val x).val) (Fin.ext hbe.symm)
       dsimp only at h1
@@ -810,15 +652,16 @@ theorem ofHint_isGiant_iff {I : StringIsoInstance} {H : BabaiHint} (hI : I.Valid
 
 /-- **Subgroup image bridge for `BaseAction`:** if `H` is a valid `PermGroupGen` of degree
 `A.group.deg` denoting a subgroup `S ≤ A.group.toSubgroup`, then `(BaseAction.mk H A.base).Valid`
-holds and `S.map (A.hom hA)` equals the restricted group generated by `restrictGroup H A.base`. -/
-theorem range_restrictGroup_of_subgroup_eq {A : BaseAction} (hA : A.Valid) {H : PermGroupGen}
+holds and `S.map (A.hom hA)` equals the restricted group generated by
+`restrictGroupRaw A.base H`. -/
+theorem range_restrictGroupRaw_of_subgroup_eq {A : BaseAction} (hA : A.Valid) {H : PermGroupGen}
     (hH_deg : H.deg = A.group.deg) (hH_val : H.Valid)
     {S : Subgroup (A.group.toSubgroup hA.group_valid)}
     (hS : H.toSubgroupAt hH_deg hH_val = S.map (A.group.toSubgroup hA.group_valid).subtype) :
     ∃ hHA : (BaseAction.mk H A.base).Valid,
       S.map (A.hom hA) =
-        (restrictGroup H A.base).toSubgroupAt (restrictGroup_deg H A.base)
-          hHA.restrictGroup_valid := by
+        (restrictGroupRaw A.base H).toSubgroupAt (restrictGroupRaw_deg A.base H)
+          hHA.restrictGroupRaw_valid := by
   have hHA : (BaseAction.mk H A.base).Valid := by
     refine ⟨hH_val, hA.base_nodup, fun u hu => hH_deg.symm ▸ hA.base_lt u hu, fun g hg u hu => ?_⟩
     have hgM : g.toPermAt ((hH_val g hg).1.trans hH_deg) (hH_val g hg).2 ∈
@@ -839,12 +682,11 @@ theorem range_restrictGroup_of_subgroup_eq {A : BaseAction} (hA : A.Valid) {H : 
     ext j
     have h1 := hom_apply_getD ⟨H, A.base⟩ hHA g j
     have h2 := hom_apply_getD A hA g' j
-    have hval : (g.val ((BaseAction.mk H A.base).baseEquiv hHA j).val).val =
-        (g'.val (A.baseEquiv hA j).val).val := by
+    have hval : (g.val (windowReindex hHA.base_nodup hHA.base_lt j).val).val =
+        (g'.val (windowReindex hA.base_nodup hA.base_lt j).val).val := by
       rw [← heq, Equiv.permCongr_apply, finCongr_apply, Fin.val_cast]
       refine congrArg (fun x : Fin H.deg => (g.val x).val) (Fin.ext ?_)
-      simp only [eH, finCongr_symm, finCongr_apply, Fin.val_cast, baseEquiv_apply_val]
-      exact baseEquiv_apply_val ⟨H, A.base⟩ hHA j
+      simp only [eH, finCongr_symm, finCongr_apply, Fin.val_cast, windowReindex_val]
     have hget := h1.trans (hval.trans h2.symm)
     rw [List.getD_eq_getElem _ _ (((BaseAction.mk H A.base).hom hHA g j).isLt),
       List.getD_eq_getElem _ _ ((A.hom hA g' j).isLt)] at hget
@@ -948,10 +790,10 @@ theorem verifyGiantWitness_buildGiantWitness {A : BaseAction} (hA : A.Valid)
     have htc := congrArg (fun p : Perm (Fin A.base.length) => (p ⟨i, hi⟩).val)
       (hσeq.trans (toPermAt_threeCyclePerm (by omega) (by omega) hlt).symm)
     rw [FinPerm.toPermAt_apply] at htc
-    have hrv : r.applyNat (A.base.getD i 0) = (σ (A.baseEquiv hA ⟨i, hi⟩)).val := by
-      have hbe := BaseAction.baseEquiv_apply_val A hA ⟨i, hi⟩
-      rw [← hbe]
-      exact FinPerm.ofEquivPerm_applyNat σ (A.baseEquiv hA ⟨i, hi⟩)
+    have hrv : r.applyNat (A.base.getD i 0) =
+        (σ (windowReindex hA.base_nodup hA.base_lt ⟨i, hi⟩)).val := by
+      rw [List.getD_eq_getElem _ _ hi, ← windowReindex_val hA.base_nodup hA.base_lt ⟨i, hi⟩]
+      exact FinPerm.ofEquivPerm_applyNat σ (windowReindex hA.base_nodup hA.base_lt ⟨i, hi⟩)
     rw [hrv, ← hact, htc]
   obtain ⟨hl_deg, hl_val, hl_mem, hl_map⟩ := lift_spec rfl hA.group_valid hA.base_nodup hA.base_lt
     hr_deg hr_val hrG hmap
@@ -997,7 +839,7 @@ theorem verifyGiantWitness_buildGiantWitness {A : BaseAction} (hA : A.Valid)
 /-- Test whether `x` is affected by `A.hom hA`: whether the point stabilizer `stabilizer A.group x`
 fails to act as a giant on `A.base`. -/
 @[expose] def isAffectedPoint (A : BaseAction) (x : ℕ) : Bool :=
-  !(Giant.isGiant (restrictGroup (stabilizer A.group x) A.base))
+  !(Giant.isGiant (restrictGroupRaw A.base (stabilizer A.group x)))
 
 /-- Filter `window` to the points affected by `A`. -/
 @[expose] def affectedPoints (A : BaseAction) (window : List ℕ) : List ℕ :=
@@ -1039,10 +881,10 @@ theorem isAffectedPoint_eq_true_iff {A : BaseAction} (hA : A.Valid) {x : ℕ}
     simp only [Subgroup.mem_inf, MulAction.mem_stabilizer_iff, Subgroup.mem_map,
       Subgroup.coe_subtype]
     exact ⟨fun ⟨hG, hfix⟩ => ⟨⟨σ, hG⟩, hfix, rfl⟩, fun ⟨⟨τ, hG⟩, hfix, h⟩ => h ▸ ⟨hG, hfix⟩⟩
-  obtain ⟨hA_stab, hmap⟩ := BaseAction.range_restrictGroup_of_subgroup_eq hA hS_deg hS_val hS_eq
+  obtain ⟨hA_stab, hmap⟩ := BaseAction.range_restrictGroupRaw_of_subgroup_eq hA hS_deg hS_val hS_eq
   rw [isAffectedPoint, Bool.not_eq_true', Bool.eq_false_iff, isAffected_iff, hmap]
-  exact not_congr (isGiant_eq_true_iff (G := restrictGroup (stabilizer A.group x) A.base)
-    (restrictGroup_deg _ _) hA_stab.restrictGroup_valid)
+  exact not_congr (isGiant_eq_true_iff (G := restrictGroupRaw A.base (stabilizer A.group x))
+    (restrictGroupRaw_deg _ _) hA_stab.restrictGroupRaw_valid)
 
 /-- Membership characterization for `affectedPoints A window` against `AltQuotient.affectedSet`. -/
 theorem mem_affectedPoints_iff {A : BaseAction} (hA : A.Valid) {window : List ℕ}
@@ -1094,11 +936,11 @@ theorem unaffectedStabilizer_isGiant {K : ℕ → ℕ} (hL : AltQuotientIso K) (
     (Finite.card_subtype_le _).trans (by rw [Nat.card_fin])
   have hun := unaffected_stabilizer hL hK (A.group.toSubgroup hA.group_valid) (A.hom hA) hgiant
     (by rwa [Fintype.card_fin]) horb (by rwa [Fintype.card_fin])
-  obtain ⟨hUA, hmap⟩ := BaseAction.range_restrictGroup_of_subgroup_eq hA
+  obtain ⟨hUA, hmap⟩ := BaseAction.range_restrictGroupRaw_of_subgroup_eq hA
     (unaffectedStabilizer_deg A _) (kernel_valid hA.group_valid _)
     (toSubgroup_unaffectedStabilizer hA)
-  rw [BaseAction.isGiant, isGiant_eq_true_iff (restrictGroup_deg _ _) hUA.restrictGroup_valid,
-    ← hmap]
+  rw [BaseAction.isGiant,
+    isGiant_eq_true_iff (restrictGroupRaw_deg _ _) hUA.restrictGroupRaw_valid, ← hmap]
   exact hun
 
 /-- `isAffectedPoint` is computable in polynomial time. -/
@@ -1229,7 +1071,8 @@ theorem rowSize_eq_sub_iff {n : ℕ} {H : Subgroup (Perm (Fin n))} {T : SimsTabl
 
 /-- Stepwise stabilizer characterization of `t`-transitivity on `Fin n`: `H` is `t`-transitive iff
 for every `i < t`, the pointwise stabilizer of `{0, ..., i - 1}` in `H` sends `i` to every
-`j ≥ i`. -/
+`j ≥ i`. Flat `Fin n` prefix recursion avoids nested `SubMulAction.ofStabilizer` transport and
+aligns directly with the rows of a standard-base Schreier-Sims table. -/
 theorem isMultiplyPretransitive_iff_stepwise {n t : ℕ} (H : Subgroup (Perm (Fin n)))
     (ht : t ≤ n) :
     MulAction.IsMultiplyPretransitive H (Fin n) t ↔
@@ -1288,19 +1131,22 @@ theorem isMultiplyPretransitive_iff_stepwise {n t : ℕ} (H : Subgroup (Perm (Fi
     rw [Perm.mul_apply, hf₁ k k.isLt, ← hf₂ k k.isLt, ← Perm.mul_apply, inv_mul_cancel,
       Perm.coe_one, id_eq]
 
-/-- **Exact `k`-transitivity decision:** for valid `G` of degree `n` and `t ≤ n`,
-`isKTransitive G t = true` iff `G.toSubgroupAt hG_deg hG` is `t`-transitive on `Fin n`. -/
+/-- **Exact `k`-transitivity decision:** for valid `G` of degree `n`, `isKTransitive G t = true`
+iff `t ≤ n` and `G.toSubgroupAt hG_deg hG` is `t`-transitive on `Fin n` (the explicit `t ≤ n`
+conjunct excludes vacuous pretransitivity on empty `Fin t ↪ Fin n` when `t > n`). -/
 theorem isKTransitive_eq_true_iff {n : ℕ} {G : PermGroupGen} (hG_deg : G.deg = n) (hG : G.Valid)
-    {t : ℕ} (ht : t ≤ n) :
+    (t : ℕ) :
     isKTransitive G t = true ↔
-      MulAction.IsMultiplyPretransitive (G.toSubgroupAt hG_deg hG) (Fin n) t := by
+      t ≤ n ∧ MulAction.IsMultiplyPretransitive (G.toSubgroupAt hG_deg hG) (Fin n) t := by
   have hC := complete_build ((BaseOrder.standard_deg G.deg).trans hG_deg)
     (BaseOrder.standard_valid G.deg) hG_deg hG
   have hdeg : (buildTable (BaseOrder.standard G.deg) G).deg = n := by
     rw [buildTable_deg, BaseOrder.standard_deg, hG_deg]
   rw [isKTransitive, isKTransitiveTable, hdeg, Bool.and_eq_true, decide_eq_true_eq,
-    List.all_eq_true, isMultiplyPretransitive_iff_stepwise _ ht]
-  simp only [ht, true_and, List.mem_range, decide_eq_true_eq]
+    List.all_eq_true]
+  refine and_congr_right fun ht => ?_
+  rw [isMultiplyPretransitive_iff_stepwise _ ht]
+  simp only [List.mem_range, decide_eq_true_eq]
   exact forall_congr' fun i => forall_congr' fun hi =>
     rowSize_eq_sub_iff (hG_deg.symm ▸ hC) (lt_of_lt_of_le hi ht)
 
@@ -1329,14 +1175,15 @@ theorem transitivityDegree_spec {n : ℕ} {G : PermGroupGen} (hG_deg : G.deg = n
       have hprev := hmin.2.2 i hi
       simp only [Bool.not_not, decide_eq_true_eq] at hprev
       exact hprev
-  refine ⟨?_, fun hlt hsucc => ?_⟩
-  · rw [← isKTransitive_eq_true_iff hG_deg hG hd_le, isKTransitive, isKTransitiveTable, ← hT_def,
-      hdeg, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  refine ⟨((isKTransitive_eq_true_iff hG_deg hG _).1 ?_).2, fun hlt hsucc => ?_⟩
+  · rw [isKTransitive, isKTransitiveTable, ← hT_def, hdeg, Bool.and_eq_true, decide_eq_true_eq,
+      List.all_eq_true]
     exact ⟨hd_le, fun i hi => decide_eq_true (hfind i (List.mem_range.1 hi))⟩
-  · rw [← isKTransitive_eq_true_iff hG_deg hG hlt, isKTransitive, isKTransitiveTable, ← hT_def,
-      hdeg, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hsucc
+  · have htr := (isKTransitive_eq_true_iff hG_deg hG _).2 ⟨hlt, hsucc⟩
+    rw [isKTransitive, isKTransitiveTable, ← hT_def, hdeg, Bool.and_eq_true, decide_eq_true_eq,
+      List.all_eq_true] at htr
     have hd_eq : rowSize T (transitivityDegree G) = n - transitivityDegree G :=
-      of_decide_eq_true (hsucc.2 _ (List.mem_range.2 (Nat.lt_succ_self _)))
+      of_decide_eq_true (htr.2 _ (List.mem_range.2 (Nat.lt_succ_self _)))
     unfold transitivityDegree transitivityDegreeTable at hlt hd_eq
     rw [← hT_def, hdeg] at hlt hd_eq
     cases hf : (List.range n).find? (fun k => !decide (rowSize T k = n - k)) with
@@ -1355,7 +1202,9 @@ theorem transitivityDegree_add_two_le_of_not_giant {n : ℕ} {G : PermGroupGen} 
   by_contra hge
   have hn2 : 2 ≤ n := by
     by_contra hn
-    exact hng (by rw [alternatingGroup_eq_bot_of_le_two (by omega)]; exact bot_le)
+    exact hng (by
+      rw [alternatingGroup.eq_bot_of_card_le_two (by rw [Nat.card_fin]; omega)]
+      exact bot_le)
   have hm1 : MulAction.IsMultiplyPretransitive (G.toSubgroupAt hG_deg hG) (Fin n) (n - 1) :=
     MulAction.isMultiplyPretransitive_of_le (n := transitivityDegree G) (by omega)
       (by rw [Nat.card_fin]; omega)

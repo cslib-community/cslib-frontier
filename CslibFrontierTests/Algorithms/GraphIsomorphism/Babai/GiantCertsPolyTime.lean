@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Giant.PolyTime
+import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Sims.PolyTime -- shake: keep
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -119,8 +120,8 @@ example :
       show buildFuel b.deg G.gens.length = (buildFuel b.deg G.gens.length - k) + k by omega,
       Function.iterate_add_apply, Function.iterate_fixed (by simp only [buildStep, hdone])]
   have hdegA3 : a3ext.deg = 4 := rfl
-  have hdegRes : (restrictGroup a3ext [0, 1, 2]).deg = 3 := rfl
-  have htRes := hbuild (BaseOrder.standard 3) (restrictGroup a3ext [0, 1, 2]) 25
+  have hdegRes : (restrictGroupRaw [0, 1, 2] a3ext).deg = 3 := rfl
+  have htRes := hbuild (BaseOrder.standard 3) (restrictGroupRaw [0, 1, 2] a3ext) 25
     (by decide) (by decide)
   have htP : ∀ x ∈ ([0, 1, 2, 3] : List ℕ), buildTable (BaseOrder.pointFirst 4 x) a3ext =
       ((buildStep (BaseOrder.pointFirst 4 x))^[25]
@@ -129,17 +130,17 @@ example :
     fin_cases hx <;> exact hbuild _ _ 25 (by decide) (by decide)
   have htSub : ∀ x ∈ ([0, 1, 2, 3] : List ℕ),
       buildTable (BaseOrder.standard 3)
-        (restrictGroup (strongGenSet ((buildStep (BaseOrder.pointFirst 4 x))^[25]
-          (buildInit (BaseOrder.pointFirst 4 x) a3ext)).table 1) [0, 1, 2]) =
+        (restrictGroupRaw [0, 1, 2] (strongGenSet ((buildStep (BaseOrder.pointFirst 4 x))^[25]
+          (buildInit (BaseOrder.pointFirst 4 x) a3ext)).table 1)) =
       ((buildStep (BaseOrder.standard 3))^[25] (buildInit (BaseOrder.standard 3)
-        (restrictGroup (strongGenSet ((buildStep (BaseOrder.pointFirst 4 x))^[25]
-          (buildInit (BaseOrder.pointFirst 4 x) a3ext)).table 1) [0, 1, 2]))).table := by
+        (restrictGroupRaw [0, 1, 2] (strongGenSet ((buildStep (BaseOrder.pointFirst 4 x))^[25]
+          (buildInit (BaseOrder.pointFirst 4 x) a3ext)).table 1)))).table := by
     intro x hx
     fin_cases hx <;> exact hbuild _ _ 25 (by decide) (by decide)
   have hAff : ∀ x ∈ ([0, 1, 2, 3] : List ℕ), isAffectedPoint act x = decide (x ∈ [0, 1, 2]) := by
     intro x hx
     simp only [act, isAffectedPoint, stabilizer, prefixStabilizer, isGiant, hdegA3,
-      restrictGroup_deg]
+      restrictGroupRaw_deg]
     rw [htP x hx]
     have hlen : ([0, 1, 2] : List ℕ).length = 3 := rfl
     rw [hlen, htSub x hx]
@@ -174,7 +175,7 @@ example {γ : Type} {encIn : γ ↪ List Bool}
         encIn encBool ∧
       ComputableInPolyTime (fun x => transitivityDegree (unaffectedStabilizer (act x) (dom x)))
         encIn encUnary ∧
-      ComputableInPolyTime (fun x => isKTransitive (restrictGroupGen (G x) (dom x)) (t x))
+      ComputableInPolyTime (fun x => isKTransitive (restrictGroup (dom x) (G x)) (t x))
         encIn encBool ∧
       ComputableInPolyTime (fun x => isSymmetric (G x)) encIn encBool :=
   ⟨by polytime, by polytime, by polytime, by polytime⟩
