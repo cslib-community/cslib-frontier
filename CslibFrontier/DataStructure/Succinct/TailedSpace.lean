@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.AddressSpace
 public import CslibFrontier.DataStructure.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.BitView
-import Batteries.Data.Nat.Lemmas
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 
 /-!
@@ -74,7 +73,7 @@ Lemma 4.3(a)â€“(b) expected bounds, and Word-RAM instruction-count realizationâ€
 * `SplitPort`, `SplitOp`, `SplitOp.Result`, `SplitOp.readWord`, `SplitOp.writeWord`,
   `SplitOp.readBit`, `SplitOp.writeBit`, `SplitOp.accessWeight`, `SplitOp.resizeWeight`,
   `SplitOp.opWeight`: split-tape ports, operations, read/write abbreviations, and charges.
-* `SplitTape.sig`, `SplitTape.State`, `SplitTape.State.wordLen`, `SplitTape.State.bitLen`,
+* `SplitTape.State`, `SplitTape.State.wordLen`, `SplitTape.State.bitLen`,
   `SplitTape.State.totalBits`, `SplitTape.State.word`, `SplitTape.State.extraBit`,
   `SplitTape.State.flatBit`, `SplitTape.State.ofTapes`, `SplitTape.State.empty`,
   `SplitTape.State.ofFlatBits`: bounded two-tape state and flattened bit view.
@@ -127,7 +126,7 @@ public section
 
 namespace Cslib.DataStructure.Succinct
 
-open Cslib.WordRAM (AddressSpace AddressSpaceSig AddressSpaceStore Fits fits_zero)
+open Cslib.WordRAM (AddressSpace AddressSpaceStore Fits fits_zero)
 
 /-! ## Masked updates, slot widths, and the small-tail predicate -/
 
@@ -605,9 +604,6 @@ other operations). -/
 end SplitOp
 
 namespace SplitTape
-
-/-- Full read-write resizable capability signature for both ports of a split tape. -/
-@[expose] def sig : AddressSpaceSig SplitPort := fun _ => .readWrite .full
 
 /-- Mathematical state of a split tape at cell width `wCell`: a bounded two-port
 `AddressSpaceStore SplitPort` with widths `wCell` and `1` and strictly fewer than `2 * wCell`

@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Succinct.TailedSpace
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.OfMap
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Nat.Log
+import Mathlib.Data.Fintype.OfMap
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Sigma
 
 /-!
 # Random-swap seed, layout, encoding, and access plans
@@ -34,9 +34,9 @@ and 38–40 / printed pp. 15–16 and 37–39).
   selects `k = if L_i < L then i else i - 1` at `i = min (Nat.log 2 L) K`.
 * **Few-word threshold and `SmallTail`:** The threshold `L_r` ranges over
   `[wCell / 64, wCell / 32]` (instead of `[w / 20, w / 11)`), paired with `SmallTail` (instead of
-  Definition 4.2's word-dominant interval) and `512 ≤ wCell` (which in the short-tail case
-  `L > L_r` guarantees `L ≥ 9`, and together with `L ≤ 2 ^ K` yields `L_k ≥ 4` and `s_k ≠ s_k'`,
-  as well as `15 * L_r < wCell - 1`).
+  Definition 4.2's word-dominant interval). Here `192 ≤ wCell` guarantees `L_r ≥ 3` (hence `L ≥ 4`
+  and `s_k ≠ s_k'` in the short-tail case `L > L_r` when `L ≤ 2 ^ K`), while `512 ≤ wCell`
+  further ensures `L ≥ 9`, `L_k ≥ 4`, and `15 * L_r < wCell - 1`.
 * **Atomic masked `rmwWord` for tail writes:** A single atomic masked `rmwWord` (weight `1`) lets a
   tail write (`idx = L`) preserve the upper `wCell - T` bits of `slot1` or `slot2` in one
   `SplitOp`, rather than using a separate read plus write as in [LiLiangYuZhou2024, Section 3.2].
@@ -57,8 +57,9 @@ and 38–40 / printed pp. 15–16 and 37–39).
   length/resize predicates.
 * `RandomSwap.swapWord`, `RandomSwap.swapIdx`, `RandomSwap.encode`, `RandomSwap.decode`,
   `RandomSwap.Inv`: bit-index involution, encoding, total decoding, and refinement invariant.
-* `RandomSwap.rmwPlan`, `RandomSwap.rmwCount`, `RandomSwap.execRmwPlan`: eight-case access planner,
-  weighted access count, and split-tape client.
+* `RandomSwap.rmwPlan`, `RandomSwap.rmwCount`, `RandomSwap.execRmwPlan`,
+  `RandomSwap.planHits`: eight-case access planner, weighted access count, split-tape client,
+  and targeted flat-bit predicate.
 
 ## Main results
 
@@ -79,7 +80,8 @@ and 38–40 / printed pp. 15–16 and 37–39).
   `RandomSwap.extraBit_encode_not_short`, `RandomSwap.word_encode_short`,
   `RandomSwap.extraBit_encode_short`: involution, bijection round-trips, and cell-level layout.
 * `RandomSwap.rmwPlan_bounds`, `RandomSwap.rmwCount_le_indicator`, `RandomSwap.execRmwPlan_cost`,
-  `RandomSwap.execRmwPlan_spec`: access-plan bounds, indicator bound, cost, and correctness.
+  `RandomSwap.execRmwPlan_flat`, `RandomSwap.execRmwPlan_spec`: access-plan bounds, indicator
+  bound, cost, flat-bit semantics, and correctness.
 
 ## Implementation notes
 
@@ -287,16 +289,19 @@ theorem le_levelBound_scaleIdx_succ {wCell K L : ℕ} (sd : Seed wCell K)
     rw [hidx]
     omega
 
-/-- For `2 ≤ L ≤ 2 ^ K`, `L < 4 * L_k`. -/
+/-- For `L ≤ 2 ^ K`, `L < 4 * L_k`. -/
 theorem lt_four_mul_levelBound_scaleIdx {wCell K L : ℕ} (sd : Seed wCell K)
-    (hlo : 2 ≤ L) (hhi : L ≤ 2 ^ K) : L < 4 * sd.levelBound (sd.scaleIdx L) := by
-  have hle := sd.le_levelBound_scaleIdx_succ hlo hhi
-  have hup := (sd.levelBound_bounds
-    ⟨(sd.scaleIdx L).val + 1, Nat.add_lt_add_right (sd.scaleIdx_lt hlo hhi) 1⟩).2
+    (hhi : L ≤ 2 ^ K) : L < 4 * sd.levelBound (sd.scaleIdx L) := by
   have hdn := (sd.levelBound_bounds (sd.scaleIdx L)).1
-  dsimp only at hup
-  rw [Nat.pow_succ, Nat.pow_succ] at hup
-  omega
+  have hpos : 1 ≤ 2 ^ (sd.scaleIdx L).val := Nat.one_le_two_pow
+  by_cases hlo : 2 ≤ L
+  · have hle := sd.le_levelBound_scaleIdx_succ hlo hhi
+    have hup := (sd.levelBound_bounds
+      ⟨(sd.scaleIdx L).val + 1, Nat.add_lt_add_right (sd.scaleIdx_lt hlo hhi) 1⟩).2
+    dsimp only at hup
+    rw [Nat.pow_succ, Nat.pow_succ] at hup
+    omega
+  · omega
 
 /-- For `8 ≤ L ≤ 2 ^ K`, `4 ≤ L_k`. -/
 theorem four_le_levelBound_scaleIdx {wCell K L : ℕ} (sd : Seed wCell K)
@@ -407,7 +412,7 @@ theorem slot2_lt_pred {wCell K L : ℕ} (sd : Seed wCell K) (hlo : 2 ≤ L) :
 /-- For `4 ≤ L ≤ 2 ^ K`, the two swap slots are distinct (`s_k ≠ (s_k + 1) % L_k`). -/
 theorem slot1_ne_slot2 {wCell K L : ℕ} (sd : Seed wCell K)
     (hlo : 4 ≤ L) (hhi : L ≤ 2 ^ K) : sd.slot1 L ≠ sd.slot2 L := by
-  have h4 := sd.lt_four_mul_levelBound_scaleIdx (by omega) hhi
+  have h4 := sd.lt_four_mul_levelBound_scaleIdx hhi
   have hs : sd.slot1 L < sd.levelBound (sd.scaleIdx L) := (sd.slot (sd.scaleIdx L)).isLt
   dsimp only [slot2]
   by_cases hlast : sd.slot1 L + 1 < sd.levelBound (sd.scaleIdx L)
@@ -465,20 +470,30 @@ theorem bitLen_lt {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K) (M : �
   split_ifs <;> omega
 
 /-- Under `SmallTail`, the bit-tape length is at most `128 * (M / wCell)`. -/
-theorem bitLen_le_mul {wCell K M : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
+theorem bitLen_le_mul {wCell K M : ℕ} (sd : Seed wCell K)
     (hst : SmallTail wCell M) : bitLen wCell sd M ≤ 128 * (M / wCell) := by
-  have ht := Nat.mod_lt M hw
-  have hlr := (sd.lrVal_bounds).1
-  dsimp only [bitLen]
-  by_cases hsh : isShort wCell sd M = true
-  · have h : sd.lrVal < M / wCell ∧ M % wCell ≤ sd.a.val := of_decide_eq_true hsh
-    rw [ite_eq_left hsh]
-    omega
-  · rw [ite_eq_right hsh]
-    by_cases hfew : M / wCell ≤ wCell / 32
-    · have := hst hfew
+  by_cases hw : 1 ≤ wCell
+  · have ht := Nat.mod_lt M hw
+    have hlr := (sd.lrVal_bounds).1
+    dsimp only [bitLen]
+    by_cases hsh : isShort wCell sd M = true
+    · have h : sd.lrVal < M / wCell ∧ M % wCell ≤ sd.a.val := of_decide_eq_true hsh
+      rw [ite_eq_left hsh]
       omega
-    · omega
+    · rw [ite_eq_right hsh]
+      by_cases hfew : M / wCell ≤ wCell / 32
+      · have := hst hfew
+        omega
+      · omega
+  · have h0 : wCell = 0 := by omega
+    subst h0
+    have hmod : M % 0 ≤ 15 * (M / 0) := hst (by rw [Nat.div_zero])
+    rw [Nat.mod_zero] at hmod
+    have hM0 : M = 0 := by omega
+    subst hM0
+    dsimp only [bitLen]
+    rw [Nat.div_zero, Nat.mod_zero, Nat.mul_zero]
+    split_ifs <;> exact Nat.zero_le _
 
 /-- In the short-tail case at `512 ≤ wCell`, there are at least `9` complete words. -/
 theorem nine_le_div_of_isShort {wCell K M : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
@@ -546,18 +561,22 @@ private theorem div_succ_le {wCell M : ℕ} (hw : 1 ≤ wCell) :
   exact (Nat.div_le_div_right hle).trans_eq (Nat.add_div_right M hw)
 
 /-- A single resize step changes `M / wCell` by at most `1`. -/
-theorem ResizeStep.div_diff_le_one {wCell M M' : ℕ} (hw : 1 ≤ wCell)
-    (h : ResizeStep wCell M M') :
+theorem ResizeStep.div_diff_le_one {wCell M M' : ℕ} (h : ResizeStep wCell M M') :
     M / wCell ≤ M' / wCell + 1 ∧ M' / wCell ≤ M / wCell + 1 := by
-  rcases h with rfl | rfl | rfl | rfl
-  · have ⟨h1, h2⟩ := div_succ_le (M := M) hw
-    exact ⟨by omega, h2⟩
-  · have ⟨h1, h2⟩ := div_succ_le (M := M') hw
-    exact ⟨h2, by omega⟩
-  · rw [Nat.add_div_right M hw]
-    exact ⟨by omega, le_rfl⟩
-  · rw [Nat.add_div_right M' hw]
-    exact ⟨le_rfl, by omega⟩
+  by_cases hw : 1 ≤ wCell
+  · rcases h with rfl | rfl | rfl | rfl
+    · have ⟨h1, h2⟩ := div_succ_le (M := M) hw
+      exact ⟨by omega, h2⟩
+    · have ⟨h1, h2⟩ := div_succ_le (M := M') hw
+      exact ⟨h2, by omega⟩
+    · rw [Nat.add_div_right M hw]
+      exact ⟨by omega, le_rfl⟩
+    · rw [Nat.add_div_right M' hw]
+      exact ⟨le_rfl, by omega⟩
+  · have h0 : wCell = 0 := by omega
+    subst h0
+    simp only [Nat.div_zero]
+    exact ⟨Nat.le_add_left _ _, Nat.le_add_left _ _⟩
 
 private theorem wordLen_succ_diff_le_one {wCell K M : ℕ} (sd : Seed wCell K) :
     wordLen wCell sd M ≤ wordLen wCell sd (M + 1) + 1 ∧
@@ -677,71 +696,123 @@ seed-determined layout of `e.totalBits`. -/
     e.wordLen = wordLen wCell sd e.totalBits ∧
     e.bitLen = bitLen wCell sd e.totalBits
 
-private theorem swapWord_involutive {wCell K M : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (hlo : 2 ≤ M / wCell) (hhi : M / wCell ≤ 2 ^ K) (i r : ℕ) :
+private theorem slot_le_zero_of_le_one {wCell K : ℕ} (sd : Seed wCell K) (L : ℕ)
+    (hL : L ≤ 1) : sd.slot1 L = 0 ∧ sd.slot2 L = 0 := by
+  have hlog : Nat.log 2 L = 0 := by
+    rcases (by omega : L = 0 ∨ L = 1) with rfl | rfl
+    · exact Nat.log_zero_right 2
+    · exact Nat.log_one_right 2
+  have hv : (sd.scaleIdx L).val = 0 := by
+    dsimp only [Seed.scaleIdx]
+    simp only [hlog, Nat.zero_min]
+    split_ifs <;> rfl
+  have hb := sd.levelBound_bounds (sd.scaleIdx L)
+  rw [hv] at hb
+  have hl1 : sd.levelBound (sd.scaleIdx L) = 1 := by omega
+  have hs1 : sd.slot1 L = 0 := by
+    have hlt := (sd.slot (sd.scaleIdx L)).isLt
+    change sd.slot1 L < sd.levelBound (sd.scaleIdx L) at hlt
+    omega
+  have hs2 : sd.slot2 L = 0 := by
+    dsimp only [Seed.slot2]
+    rw [hs1, hl1]
+  exact ⟨hs1, hs2⟩
+
+private theorem swapWord_involutive {wCell K M : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (hhi : M / wCell ≤ 2 ^ K) (i r : ℕ) :
     swapWord wCell sd M (swapWord wCell sd M i r) r = i := by
-  have hs1 : sd.slot1 (M / wCell) < M / wCell - 1 := sd.slot1_lt_pred hlo
-  by_cases hsh : isShort wCell sd M = true
-  · have h9 : 9 ≤ M / wCell := nine_le_div_of_isShort hw sd hsh
-    have hs2 : sd.slot2 (M / wCell) < M / wCell - 1 := sd.slot2_lt_pred hlo
-    have hne : sd.slot1 (M / wCell) ≠ sd.slot2 (M / wCell) := sd.slot1_ne_slot2 (by omega) hhi
-    dsimp only [swapWord]
-    rw [ite_eq_left hsh]
-    split_ifs <;> omega
-  · dsimp only [swapWord]
-    rw [ite_eq_right hsh]
+  by_cases hlo : 2 ≤ M / wCell
+  · have hs1 : sd.slot1 (M / wCell) < M / wCell - 1 := sd.slot1_lt_pred hlo
+    by_cases hsh : isShort wCell sd M = true
+    · have hlr := sd.lrVal_bounds.1
+      have h4 : 4 ≤ M / wCell := by
+        have : sd.lrVal < M / wCell := (of_decide_eq_true hsh).1
+        omega
+      have hs2 : sd.slot2 (M / wCell) < M / wCell - 1 := sd.slot2_lt_pred hlo
+      have hne : sd.slot1 (M / wCell) ≠ sd.slot2 (M / wCell) := sd.slot1_ne_slot2 h4 hhi
+      dsimp only [swapWord]
+      rw [ite_eq_left hsh]
+      split_ifs <;> omega
+    · dsimp only [swapWord]
+      rw [ite_eq_right hsh]
+      split_ifs <;> omega
+  · have hlr := sd.lrVal_bounds.1
+    have hsh : isShort wCell sd M = false := by
+      dsimp only [isShort]
+      exact decide_eq_false (by omega)
+    have hs10 : sd.slot1 (M / wCell) = 0 := (slot_le_zero_of_le_one sd (M / wCell) (by omega)).1
+    simp only [swapWord, hsh, Bool.false_eq_true, ↓reduceIte, hs10]
     split_ifs <;> omega
 
+private theorem mul_add_div_mod {wCell a b : ℕ} (hw : 0 < wCell) (hb : b < wCell) :
+    (a * wCell + b) / wCell = a ∧ (a * wCell + b) % wCell = b :=
+  ⟨by rw [Nat.mul_comm, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, Nat.add_zero],
+   by rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]⟩
+
 /-- `swapIdx` is an involution on `ℕ`. -/
-theorem swapIdx_involutive {wCell K M : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (hlo : 2 ≤ M / wCell) (hhi : M / wCell ≤ 2 ^ K) (q : ℕ) :
+theorem swapIdx_involutive {wCell K M : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (hhi : M / wCell ≤ 2 ^ K) (q : ℕ) :
     swapIdx wCell sd M (swapIdx wCell sd M q) = q := by
   have hw0 : 0 < wCell := by omega
   have hr : q % wCell < wCell := Nat.mod_lt q hw0
   dsimp only [swapIdx]
-  rw [Nat.mul_comm (swapWord wCell sd M (q / wCell) (q % wCell)) wCell,
-    Nat.mul_add_div hw0, Nat.div_eq_of_lt hr, Nat.add_zero,
-    Nat.mul_add_mod, Nat.mod_eq_of_lt hr,
-    swapWord_involutive hw sd hlo hhi, Nat.mul_comm, Nat.div_add_mod]
+  rw [(mul_add_div_mod hw0 hr).1, (mul_add_div_mod hw0 hr).2,
+    swapWord_involutive hw sd hhi, Nat.mul_comm, Nat.div_add_mod]
 
 /-- `swapIdx` maps `[0, M)` into `[0, M)`. -/
-theorem swapIdx_lt {wCell K M q : ℕ} (sd : Seed wCell K)
-    (hlo : 2 ≤ M / wCell) (hq : q < M) :
+theorem swapIdx_lt {wCell K M q : ℕ} (sd : Seed wCell K) (hq : q < M) :
     swapIdx wCell sd M q < M := by
-  have hw0 : 0 < wCell := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, Nat.div_zero] at hlo
-    omega
-  have hdm : wCell * (M / wCell) + M % wCell = M := Nat.div_add_mod M wCell
-  have hr : q % wCell < wCell := Nat.mod_lt q hw0
-  have hqdm : wCell * (q / wCell) + q % wCell = q := Nat.div_add_mod q wCell
-  have hqdiv : q / wCell < M / wCell ∨ (q / wCell = M / wCell ∧ q % wCell < M % wCell) := by
-    by_cases hlt : q / wCell < M / wCell
-    · exact Or.inl hlt
-    · have hle : M / wCell ≤ q / wCell := Nat.le_of_not_lt hlt
-      have hmul := Nat.mul_le_mul_left wCell hle
-      have heq : q / wCell = M / wCell := by
-        by_contra hne
-        have hgt : M / wCell + 1 ≤ q / wCell := by omega
-        have hm := Nat.mul_le_mul_left wCell hgt
-        rw [Nat.mul_add, Nat.mul_one] at hm
-        have hmod := Nat.mod_lt M hw0
-        omega
-      rw [heq] at hqdm
-      exact Or.inr ⟨heq, by omega⟩
-  have hs1 := sd.slot1_lt_pred hlo
-  have hs2 := sd.slot2_lt_pred hlo
-  have hsw : swapWord wCell sd M (q / wCell) (q % wCell) < M / wCell ∨
-      (swapWord wCell sd M (q / wCell) (q % wCell) = M / wCell ∧ q % wCell < M % wCell) := by
-    dsimp only [swapWord]
-    split_ifs <;> rcases hqdiv with h | ⟨h1, h2⟩ <;> omega
-  dsimp only [swapIdx]
-  rcases hsw with hlt | ⟨heq, hrem⟩
-  · have hm : (swapWord wCell sd M (q / wCell) (q % wCell) + 1) * wCell ≤ (M / wCell) * wCell :=
-      Nat.mul_le_mul_right wCell hlt
-    rw [Nat.add_one_mul, Nat.mul_comm (M / wCell) wCell] at hm
-    omega
-  · rw [heq, Nat.mul_comm (M / wCell) wCell]
-    omega
+  by_cases hw : 1 ≤ wCell
+  · have hdm : wCell * (M / wCell) + M % wCell = M := Nat.div_add_mod M wCell
+    have hr : q % wCell < wCell := Nat.mod_lt q hw
+    have hqdm : wCell * (q / wCell) + q % wCell = q := Nat.div_add_mod q wCell
+    have hqdiv : q / wCell < M / wCell ∨ (q / wCell = M / wCell ∧ q % wCell < M % wCell) := by
+      by_cases hlt : q / wCell < M / wCell
+      · exact Or.inl hlt
+      · have hle : M / wCell ≤ q / wCell := Nat.le_of_not_lt hlt
+        have heq : q / wCell = M / wCell := by
+          by_contra hne
+          have hgt : M / wCell + 1 ≤ q / wCell := by omega
+          have hm := Nat.mul_le_mul_left wCell hgt
+          rw [Nat.mul_add, Nat.mul_one] at hm
+          have hmod := Nat.mod_lt M hw
+          omega
+        rw [heq] at hqdm
+        exact Or.inr ⟨heq, by omega⟩
+    have hsw : swapWord wCell sd M (q / wCell) (q % wCell) < M / wCell ∨
+        (swapWord wCell sd M (q / wCell) (q % wCell) = M / wCell ∧ q % wCell < M % wCell) := by
+      by_cases hlo : 2 ≤ M / wCell
+      · have hs1 := sd.slot1_lt_pred hlo
+        have hs2 := sd.slot2_lt_pred hlo
+        dsimp only [swapWord]
+        split_ifs <;> rcases hqdiv with h | ⟨h1, h2⟩ <;> omega
+      · obtain ⟨hs1, hs2⟩ := slot_le_zero_of_le_one sd (M / wCell) (by omega)
+        have hnz : M / wCell = 0 → isShort wCell sd M = false := fun h0 => by
+          dsimp only [isShort]
+          rw [h0]
+          exact decide_eq_false (by omega)
+        by_cases h0 : M / wCell = 0
+        · rw [h0] at hs1 hs2 hqdiv
+          simp only [swapWord, h0, hnz h0, Bool.false_eq_true, ↓reduceIte, hs1]
+          split_ifs <;> rcases hqdiv with h | ⟨h1, h2⟩ <;> omega
+        · have h1 : M / wCell = 1 :=
+            Nat.le_antisymm (Nat.lt_succ_iff.mp (Nat.lt_of_not_ge hlo)) (Nat.pos_of_ne_zero h0)
+          rw [h1] at hs1 hs2 hqdiv
+          simp only [swapWord, h1, hs1, hs2]
+          split_ifs <;> rcases hqdiv with h | ⟨h1', h2⟩ <;> omega
+    dsimp only [swapIdx]
+    rcases hsw with hlt | ⟨heq, hrem⟩
+    · have hm : (swapWord wCell sd M (q / wCell) (q % wCell) + 1) * wCell ≤ (M / wCell) * wCell :=
+        Nat.mul_le_mul_right wCell hlt
+      rw [Nat.add_one_mul, Nat.mul_comm (M / wCell) wCell] at hm
+      omega
+    · rw [heq, Nat.mul_comm (M / wCell) wCell]
+      omega
+  · have h0 : wCell = 0 := by omega
+    subst h0
+    dsimp only [swapIdx]
+    rw [Nat.mul_zero, Nat.zero_add, Nat.mod_zero]
+    exact hq
 
 /-- Decoding preserves total bit length `wCell * e.wordLen + e.bitLen`. -/
 @[simp] theorem decode_bitLen (wCell : ℕ) {K : ℕ} (sd : Seed wCell K)
@@ -753,25 +824,34 @@ theorem encode_totalBits (wCell : ℕ) (hw : 1 ≤ wCell) {K : ℕ} (sd : Seed w
     (s : TailedSpace.State) : (encode wCell hw sd s).totalBits = s.bitLen :=
   mul_wordLen_add_bitLen wCell sd s.bitLen
 
+private theorem flatBit_encode {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
+    (s : TailedSpace.State) {q : ℕ} (hq : q < s.bitLen) :
+    (encode wCell hw sd s).flatBit q = s.bit (swapIdx wCell sd s.bitLen q) := by
+  dsimp only [encode]
+  rw [SplitTape.State.flatBit_ofFlatBits, mul_wordLen_add_bitLen, ite_eq_left hq]
+
+private theorem mul_add_lt_of_word {wCell lw lb i r : ℕ} (hi : i < lw) (hr : r < wCell) :
+    i * wCell + r < wCell * lw + lb := by
+  have hm := Nat.mul_le_mul_right wCell hi
+  rw [Nat.add_one_mul, Nat.mul_comm lw wCell] at hm
+  omega
+
 /-- Decoding after encoding recovers `s`. -/
-theorem decode_encode {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K) :
+theorem decode_encode {wCell K : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (s : TailedSpace.State) (hhi : s.bitLen / wCell ≤ 2 ^ K) :
     decode wCell sd (encode wCell (by omega) sd s) = s := by
   refine TailedSpace.State.ext_bits (by rw [decode_bitLen, encode_totalBits]) fun q hq => ?_
   have hq' : q < s.bitLen := by
     rw [decode_bitLen, encode_totalBits] at hq
     exact hq
   dsimp only [decode]
-  rw [TailedSpace.State.bit_ofBits, encode_totalBits, ite_eq_left hq']
-  dsimp only [encode]
-  rw [SplitTape.State.flatBit_ofFlatBits, mul_wordLen_add_bitLen,
-    ite_eq_left (swapIdx_lt sd hlo hq'), swapIdx_involutive hw sd hlo hhi]
+  rw [TailedSpace.State.bit_ofBits, encode_totalBits, ite_eq_left hq',
+    flatBit_encode (by omega) sd s (swapIdx_lt sd hq'), swapIdx_involutive hw sd hhi]
 
 /-- Encoding after decoding recovers any split-tape state whose word-tape length matches the
 seed-determined layout (the bit-tape length follows from `mul_wordLen_add_bitLen`). -/
-theorem encode_decode {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (e : SplitTape.State wCell) (hlo : 2 ≤ e.totalBits / wCell)
-    (hhi : e.totalBits / wCell ≤ 2 ^ K)
+theorem encode_decode {wCell K : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (e : SplitTape.State wCell) (hhi : e.totalBits / wCell ≤ 2 ^ K)
     (hlw : e.wordLen = wordLen wCell sd e.totalBits) :
     encode wCell (by omega) sd (decode wCell sd e) = e := by
   have hlb : e.bitLen = bitLen wCell sd e.totalBits := by
@@ -783,11 +863,10 @@ theorem encode_decode {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
   have hq' : q < e.totalBits := by
     rw [encode_totalBits, decode_bitLen] at hq
     exact hq
-  dsimp only [encode]
-  rw [SplitTape.State.flatBit_ofFlatBits, decode_bitLen, mul_wordLen_add_bitLen, ite_eq_left hq']
+  rw [flatBit_encode (by omega) sd (decode wCell sd e) hq', decode_bitLen]
   dsimp only [decode]
-  rw [TailedSpace.State.bit_ofBits, ite_eq_left (swapIdx_lt sd hlo hq'),
-    swapIdx_involutive hw sd hlo hhi]
+  rw [TailedSpace.State.bit_ofBits, ite_eq_left (swapIdx_lt sd hq'),
+    swapIdx_involutive hw sd hhi]
 
 /-- Encoding any tailed space of admissible length satisfies `Inv`. -/
 theorem inv_encode {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
@@ -806,18 +885,12 @@ private theorem testBit_encode_word {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : See
     (s : TailedSpace.State) {i r : ℕ} (hi : i < wordLen wCell sd s.bitLen) (hr : r < wCell) :
     ((encode wCell hw sd s).word i).testBit r =
       s.bit (swapWord wCell sd s.bitLen i r * wCell + r) := by
-  have hwi : i < (encode wCell hw sd s).wordLen := hi
   have hq : i * wCell + r < s.bitLen := by
-    have h1 : (i + 1) * wCell ≤ wordLen wCell sd s.bitLen * wCell := Nat.mul_le_mul_right wCell hi
-    have hdm := mul_wordLen_add_bitLen wCell sd s.bitLen
-    rw [Nat.add_one_mul, Nat.mul_comm (wordLen wCell sd s.bitLen) wCell] at h1
-    omega
-  rw [← (encode wCell hw sd s).flatBit_word hwi hr]
-  dsimp only [encode]
-  rw [SplitTape.State.flatBit_ofFlatBits, mul_wordLen_add_bitLen, ite_eq_left hq]
+    rw [← mul_wordLen_add_bitLen wCell sd s.bitLen]
+    exact mul_add_lt_of_word hi hr
+  rw [← (encode wCell hw sd s).flatBit_word hi hr, flatBit_encode hw sd s hq]
   dsimp only [swapIdx]
-  rw [Nat.mul_comm i wCell, Nat.mul_add_div (Nat.zero_lt_of_lt hr), Nat.div_eq_of_lt hr,
-    Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
+  rw [(mul_add_div_mod (Nat.zero_lt_of_lt hr) hr).1, (mul_add_div_mod (Nat.zero_lt_of_lt hr) hr).2]
 
 private theorem wordLen_not_short {wCell K M : ℕ} (sd : Seed wCell K)
     (hsh : isShort wCell sd M = false) :
@@ -829,30 +902,6 @@ private theorem wordLen_short {wCell K M : ℕ} (sd : Seed wCell K)
     (hsh : isShort wCell sd M = true) :
     wordLen wCell sd M = M / wCell - 1 := by
   dsimp only [wordLen]
-  rw [ite_eq_left hsh]
-
-private theorem wordLen_encode_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hsh : isShort wCell sd s.bitLen = false) :
-    (encode wCell hw sd s).wordLen = s.bitLen / wCell :=
-  wordLen_not_short sd hsh
-
-private theorem wordLen_encode_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hsh : isShort wCell sd s.bitLen = true) :
-    (encode wCell hw sd s).wordLen = s.bitLen / wCell - 1 :=
-  wordLen_short sd hsh
-
-private theorem bitLen_encode_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hsh : isShort wCell sd s.bitLen = false) :
-    (encode wCell hw sd s).bitLen = s.bitLen % wCell := by
-  dsimp only [encode, SplitTape.State.ofFlatBits, SplitTape.State.ofTapes,
-    SplitTape.State.bitLen, Cslib.WordRAM.AddressSpace.ofMem, bitLen]
-  rw [ite_eq_right (hsh.symm ▸ Bool.false_ne_true)]
-
-private theorem bitLen_encode_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hsh : isShort wCell sd s.bitLen = true) :
-    (encode wCell hw sd s).bitLen = wCell + s.bitLen % wCell := by
-  dsimp only [encode, SplitTape.State.ofFlatBits, SplitTape.State.ofTapes,
-    SplitTape.State.bitLen, Cslib.WordRAM.AddressSpace.ofMem, bitLen]
   rw [ite_eq_left hsh]
 
 private theorem testBit_readSlot_lt_pow {s : TailedSpace.State} {wCell i j : ℕ}
@@ -879,12 +928,7 @@ private theorem extraBit_encode_eq {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed
     (encode wCell hw sd s).extraBit p =
       s.bit (swapIdx wCell sd s.bitLen (wCell * wordLen wCell sd s.bitLen + p)) := by
   rw [← (encode wCell hw sd s).flatBit_extra p]
-  dsimp only [encode]
-  rw [show (SplitTape.State.ofFlatBits wCell (wordLen wCell sd s.bitLen)
-      (bitLen wCell sd s.bitLen) (bitLen_lt hw sd s.bitLen)
-      (fun q => s.bit (swapIdx wCell sd s.bitLen q))).wordLen =
-      wordLen wCell sd s.bitLen from rfl,
-    SplitTape.State.flatBit_ofFlatBits, mul_wordLen_add_bitLen, ite_eq_left hp]
+  exact flatBit_encode hw sd s hp
 
 /-- Word-tape contents of `encode` in the few-word and long-tail cases. -/
 theorem word_encode_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
@@ -921,8 +965,8 @@ theorem word_encode_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCel
 
 /-- Bit-tape contents of `encode` in the few-word and long-tail cases. -/
 theorem extraBit_encode_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell)
-    (hsh : isShort wCell sd s.bitLen = false) {p : ℕ} (hp : p < s.bitLen % wCell) :
+    (s : TailedSpace.State) (hsh : isShort wCell sd s.bitLen = false)
+    {p : ℕ} (hp : p < s.bitLen % wCell) :
     (encode wCell hw sd s).extraBit p =
       (s.readSlot wCell (sd.slot1 (s.bitLen / wCell))).testBit p := by
   have hwl := wordLen_not_short sd hsh
@@ -934,10 +978,18 @@ theorem extraBit_encode_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed 
   dsimp only [swapIdx, swapWord]
   rw [Nat.mul_add_div hw, Nat.div_eq_of_lt hpw, Nat.add_zero, Nat.mul_add_mod,
     Nat.mod_eq_of_lt hpw, ite_eq_right (hsh.symm ▸ Bool.false_ne_true)]
-  have hs1 := sd.slot1_lt_pred hlo
-  rw [ite_eq_right (fun h => by omega), ite_eq_left ⟨rfl, hp⟩,
-    TailedSpace.State.testBit_readSlot,
-    slotWidth_of_lt (by omega : sd.slot1 (s.bitLen / wCell) < _), ite_eq_left hpw]
+  by_cases h0 : s.bitLen / wCell = 0
+  · have hs1 := (slot_le_zero_of_le_one sd 0 (Nat.zero_le _)).1
+    rw [h0, hs1, ite_eq_left ⟨rfl, hp⟩, TailedSpace.State.testBit_readSlot, ← h0,
+      slotWidth_of_eq hw, ite_eq_left hp]
+  · have hs1L : sd.slot1 (s.bitLen / wCell) < s.bitLen / wCell := by
+      by_cases h2 : 2 ≤ s.bitLen / wCell
+      · have := sd.slot1_lt_pred h2
+        omega
+      · have := (slot_le_zero_of_le_one sd (s.bitLen / wCell) (by omega)).1
+        omega
+    rw [ite_eq_right (fun h => by omega), ite_eq_left ⟨rfl, hp⟩,
+      TailedSpace.State.testBit_readSlot, slotWidth_of_lt hs1L, ite_eq_left hpw]
 
 /-- Word-tape contents of `encode` in the short-tail case. -/
 theorem word_encode_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
@@ -982,29 +1034,47 @@ theorem word_encode_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
 
 /-- Bit-tape contents of `encode` in the short-tail case. -/
 theorem extraBit_encode_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell)
-    (hsh : isShort wCell sd s.bitLen = true) {p : ℕ} (hp : p < wCell + s.bitLen % wCell) :
+    (s : TailedSpace.State) (hsh : isShort wCell sd s.bitLen = true)
+    {p : ℕ} (hp : p < wCell + s.bitLen % wCell) :
     (encode wCell hw sd s).extraBit p =
       if p < wCell then
         (s.readSlot wCell (sd.slot1 (s.bitLen / wCell))).testBit p
       else
         (s.readSlot wCell (sd.slot2 (s.bitLen / wCell))).testBit (p - wCell) := by
   have hwl := wordLen_short sd hsh
+  have hpos : 1 ≤ s.bitLen / wCell := by
+    have : sd.lrVal < s.bitLen / wCell := (of_decide_eq_true hsh).1
+    omega
   have hmul : wCell * (s.bitLen / wCell - 1) + wCell = wCell * (s.bitLen / wCell) := by
-    rw [← Nat.mul_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega)]
+    rw [← Nat.mul_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel hpos]
   have hq : wCell * (s.bitLen / wCell - 1) + p < s.bitLen := by
     have hdm := Nat.div_add_mod s.bitLen wCell
     omega
   rw [extraBit_encode_eq hw sd s (hwl.symm ▸ hq), hwl]
-  have hs1 := sd.slot1_lt_pred hlo
-  have hs2 := sd.slot2_lt_pred hlo
+  have hsl : sd.slot1 (s.bitLen / wCell) < s.bitLen / wCell ∧
+      sd.slot2 (s.bitLen / wCell) < s.bitLen / wCell := by
+    by_cases h2 : 2 ≤ s.bitLen / wCell
+    · have hs1 := sd.slot1_lt_pred h2
+      have hs2 := sd.slot2_lt_pred h2
+      exact ⟨Nat.lt_of_lt_of_le hs1 (Nat.sub_le _ _), Nat.lt_of_lt_of_le hs2 (Nat.sub_le _ _)⟩
+    · obtain ⟨hs1, hs2⟩ := slot_le_zero_of_le_one sd (s.bitLen / wCell) (by omega)
+      omega
   dsimp only [swapIdx, swapWord]
   rw [ite_eq_left hsh]
   by_cases hpw : p < wCell
   · rw [ite_eq_left hpw, Nat.mul_add_div hw, Nat.div_eq_of_lt hpw, Nat.add_zero, Nat.mul_add_mod,
-      Nat.mod_eq_of_lt hpw, ite_eq_right (by omega), ite_eq_left rfl,
-      TailedSpace.State.testBit_readSlot,
-      slotWidth_of_lt (by omega : sd.slot1 (s.bitLen / wCell) < s.bitLen / wCell), ite_eq_left hpw]
+      Nat.mod_eq_of_lt hpw]
+    have hsw : (if s.bitLen / wCell - 1 = sd.slot1 (s.bitLen / wCell) then s.bitLen / wCell - 1
+        else if s.bitLen / wCell - 1 = s.bitLen / wCell - 1 then sd.slot1 (s.bitLen / wCell)
+        else if s.bitLen / wCell - 1 = sd.slot2 (s.bitLen / wCell) ∧ p < s.bitLen % wCell then
+          s.bitLen / wCell
+        else if s.bitLen / wCell - 1 = s.bitLen / wCell ∧ p < s.bitLen % wCell then
+          sd.slot2 (s.bitLen / wCell)
+        else s.bitLen / wCell - 1) = sd.slot1 (s.bitLen / wCell) := by
+      by_cases h1 : s.bitLen / wCell - 1 = sd.slot1 (s.bitLen / wCell)
+      · rw [ite_eq_left h1, h1]
+      · rw [ite_eq_right h1, ite_eq_left rfl]
+    rw [hsw, TailedSpace.State.testBit_readSlot, slotWidth_of_lt hsl.1, ite_eq_left hpw]
   · have hsub : p - wCell < s.bitLen % wCell := by omega
     have hsubw : p - wCell < wCell := hsub.trans (Nat.mod_lt _ hw)
     have hqe : wCell * (s.bitLen / wCell - 1) + p = wCell * (s.bitLen / wCell) + (p - wCell) := by
@@ -1012,9 +1082,7 @@ theorem extraBit_encode_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCel
     rw [ite_eq_right hpw, hqe, Nat.mul_add_div hw, Nat.div_eq_of_lt hsubw, Nat.add_zero,
       Nat.mul_add_mod, Nat.mod_eq_of_lt hsubw, ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (fun h => by omega), ite_eq_left ⟨rfl, hsub⟩,
-      TailedSpace.State.testBit_readSlot,
-      slotWidth_of_lt (by omega : sd.slot2 (s.bitLen / wCell) < s.bitLen / wCell),
-      ite_eq_left hsubw]
+      TailedSpace.State.testBit_readSlot, slotWidth_of_lt hsl.2, ite_eq_left hsubw]
 
 /-! ## Eight-case read-modify-write plan and client -/
 
@@ -1060,14 +1128,15 @@ private theorem fits_full_xor_lo {wCell T : ℕ} (hT : T < wCell) :
     (Nat.sub_lt (Nat.two_pow_pos T) Nat.one_pos).trans_le (Nat.pow_le_pow_right Nat.two_pos hT.le)
   exact Nat.xor_lt_two_pow h1 h2
 
-/-- Every in-bounds `rmwPlan` stays within the word tape, bit tape, and `wCell`-bit mask width. -/
-theorem rmwPlan_bounds {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hlo : 2 ≤ M / wCell) (hidx : idx ≤ M / wCell) :
+private theorem rmwPlan_bounds_aux {wCell K M idx : ℕ} (sd : Seed wCell K)
+    (hlo : 1 ≤ M / wCell) (hsh : isShort wCell sd M = true → 2 ≤ M / wCell)
+    (hidx : idx ≤ M / wCell) :
     let pl := rmwPlan wCell sd M idx
     (pl.hasWord = true → pl.wIdx < wordLen wCell sd M) ∧
       Fits wCell pl.wMask ∧
       pl.bOff + pl.bLen ≤ bitLen wCell sd M ∧
-      pl.bLen ≤ wCell := by
+      pl.bLen ≤ wCell ∧
+      pl.bOff % wCell = 0 := by
   have hw0 : 0 < wCell := Nat.pos_of_ne_zero fun h0 => by
     rw [h0, Nat.div_zero] at hlo
     omega
@@ -1077,19 +1146,42 @@ theorem rmwPlan_bounds {wCell K M idx : ℕ} (sd : Seed wCell K)
     (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos).trans_le
       (Nat.pow_le_pow_right Nat.two_pos hT.le)
   have hhiMask : Fits wCell ((2 ^ wCell - 1) ^^^ (2 ^ (M % wCell) - 1)) := fits_full_xor_lo hT
-  have hs1 := sd.slot1_lt_pred hlo
-  have hs2 := sd.slot2_lt_pred hlo
-  dsimp only [rmwPlan, wordLen, bitLen]
-  split_ifs
-  all_goals dsimp only
-  · exact ⟨False.elim, Cslib.WordRAM.fits_zero wCell, by omega, le_rfl⟩
-  · exact ⟨fun _ => hs1, hfull, Nat.zero_le _, Nat.zero_le _⟩
-  · exact ⟨fun _ => hs2, hhiMask, by omega, hT.le⟩
-  · exact ⟨fun _ => hs2, hloMask, Nat.zero_le _, Nat.zero_le _⟩
-  · exact ⟨fun _ => by omega, hfull, Nat.zero_le _, Nat.zero_le _⟩
-  · exact ⟨fun _ => by omega, hhiMask, by omega, hT.le⟩
-  · exact ⟨fun _ => by omega, hloMask, Nat.zero_le _, Nat.zero_le _⟩
-  · exact ⟨fun _ => by omega, hfull, Nat.zero_le _, Nat.zero_le _⟩
+  have hs1 : sd.slot1 (M / wCell) < M / wCell := by
+    by_cases h2 : 2 ≤ M / wCell
+    · have := sd.slot1_lt_pred h2
+      omega
+    · have := (slot_le_zero_of_le_one sd (M / wCell) (by omega)).1
+      omega
+  by_cases hshort : isShort wCell sd M = true
+  · have h2 := hsh hshort
+    have hs1' := sd.slot1_lt_pred h2
+    have hs2 := sd.slot2_lt_pred h2
+    simp only [rmwPlan, wordLen, bitLen, hshort, ↓reduceIte]
+    split_ifs
+    all_goals dsimp only
+    · exact ⟨False.elim, Cslib.WordRAM.fits_zero wCell, by omega, le_rfl, Nat.zero_mod _⟩
+    · exact ⟨fun _ => hs1', hfull, Nat.zero_le _, Nat.zero_le _, Nat.zero_mod _⟩
+    · exact ⟨fun _ => hs2, hhiMask, by omega, hT.le, Nat.mod_self _⟩
+    · exact ⟨fun _ => hs2, hloMask, Nat.zero_le _, Nat.zero_le _, Nat.zero_mod _⟩
+    · exact ⟨fun _ => by omega, hfull, Nat.zero_le _, Nat.zero_le _, Nat.zero_mod _⟩
+  · simp only [rmwPlan, wordLen, bitLen, Bool.eq_false_iff.mpr hshort, Bool.false_eq_true,
+      ↓reduceIte]
+    split_ifs
+    all_goals dsimp only
+    · exact ⟨fun _ => by omega, hhiMask, by omega, hT.le, Nat.zero_mod _⟩
+    · exact ⟨fun _ => by omega, hloMask, Nat.zero_le _, Nat.zero_le _, Nat.zero_mod _⟩
+    · exact ⟨fun _ => by omega, hfull, Nat.zero_le _, Nat.zero_le _, Nat.zero_mod _⟩
+
+/-- Every in-bounds `rmwPlan` stays within the word tape, bit tape, and `wCell`-bit mask width. -/
+theorem rmwPlan_bounds {wCell K M idx : ℕ} (sd : Seed wCell K)
+    (hlo : 2 ≤ M / wCell) (hidx : idx ≤ M / wCell) :
+    let pl := rmwPlan wCell sd M idx
+    (pl.hasWord = true → pl.wIdx < wordLen wCell sd M) ∧
+      Fits wCell pl.wMask ∧
+      pl.bOff + pl.bLen ≤ bitLen wCell sd M ∧
+      pl.bLen ≤ wCell := by
+  obtain ⟨h1, h2, h3, h4, _⟩ := rmwPlan_bounds_aux sd (by omega) (fun _ => hlo) hidx
+  exact ⟨h1, h2, h3, h4⟩
 
 /-- Pointwise indicator upper bound on `rmwCount` in terms of hitting `slot1` or `slot2`. -/
 theorem rmwCount_le_indicator (wCell : ℕ) {K : ℕ} (sd : Seed wCell K) (M idx : ℕ) :
@@ -1164,645 +1256,284 @@ theorem execRmwPlan_cost {wCell : ℕ} (e : SplitTape.State wCell) (pl : RmwPlan
       e.totalBits
     rw [hpk2, Nat.max_self]
 
-private theorem execRmwPlan_run_word {wCell : ℕ} (e : SplitTape.State wCell) (pl : RmwPlan)
-    (m v : ℕ) (hhw : pl.hasWord = true) (hwBound : pl.wIdx < e.wordLen)
-    (hmask : Fits wCell pl.wMask) (hbBound : pl.bOff + pl.bLen ≤ e.bitLen) (hv : Fits wCell v) :
-    let p := execRmwPlan pl m v
-    let e' := (SplitTape.spec wCell).clientState e p
-    (SplitTape.spec wCell).ValidHistory e ((SplitTape.spec wCell).clientHistory e p) ∧
-      (SplitTape.spec wCell).clientResult e p =
-        (e.word pl.wIdx &&& pl.wMask) |||
-          Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) ∧
-      e'.wordLen = e.wordLen ∧
-      e'.bitLen = e.bitLen ∧
-      (∀ i < e.wordLen, e'.word i =
-        if i = pl.wIdx then maskUpdate (e.word i) (m &&& pl.wMask) v else e.word i) ∧
-      (∀ p, e'.extraBit p =
-        if pl.bOff ≤ p ∧ p < pl.bOff + pl.bLen ∧ m.testBit (p - pl.bOff) = true then
-          v.testBit (p - pl.bOff)
-        else e.extraBit p) := by
-  dsimp only [execRmwPlan]
-  simp only [ite_eq_left hhw, client_simps]
-  set s₁ := (SplitTape.step wCell e (.rmwWord pl.wIdx (m &&& pl.wMask) v)).1
-  have hs₁w := SplitTape.step_rmwWord_words e (m &&& pl.wMask) v hwBound
-  have hwl₁ : s₁.wordLen = e.wordLen := by
-    dsimp only [s₁, SplitTape.State.wordLen]
-    rw [hs₁w]
-  have hbl₁ : s₁.bitLen = e.bitLen := rfl
-  have hmfit : Fits wCell (m &&& pl.wMask) := Nat.and_lt_two_pow m hmask
-  have hmask_eq : m &&& pl.wMask &&& (2 ^ wCell - 1) = m &&& pl.wMask := by
-    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hmfit]
-  have hval := SplitTape.rmwBits_valid s₁ pl.bOff pl.bLen m v (hbl₁ ▸ hbBound)
-  have hres := SplitTape.rmwBits_result s₁ pl.bOff pl.bLen m v
-  obtain ⟨hw₂, hbl₂, hex₂⟩ := SplitTape.rmwBits_state s₁ pl.bOff pl.bLen m v (hbl₁ ▸ hbBound)
-  have hcs₁ : (SplitTape.spec wCell).clientState e
-      (SplitTape.call (.rmwWord pl.wIdx (m &&& pl.wMask) v)) = s₁ := rfl
-  have hcr₁ : (SplitTape.spec wCell).clientResult e
-      (SplitTape.call (.rmwWord pl.wIdx (m &&& pl.wMask) v)) = e.word pl.wIdx := rfl
-  rw [hcs₁, hcr₁]
-  have hwl₂ : ((SplitTape.spec wCell).clientState s₁
-      (SplitTape.rmwBits pl.bOff pl.bLen m v)).wordLen = s₁.wordLen :=
-    congrArg Cslib.WordRAM.AddressSpace.frontier hw₂
-  refine ⟨⟨⟨⟨hwBound, hmfit, hv⟩, trivial⟩, trivial, hval, trivial⟩, ?_, hwl₂.trans hwl₁,
-    hbl₂.trans hbl₁, fun i hi => ?_, fun p => (hex₂ p).trans ?_⟩
-  · rw [hres]
-    rfl
-  · dsimp only [SplitTape.State.word]
-    rw [hw₂, hs₁w]
-    dsimp only
-    by_cases heq : i = pl.wIdx
-    · subst heq
-      rw [ite_eq_left rfl, Function.update_self, hmask_eq]
-    · rw [ite_eq_right heq, Function.update_of_ne heq _ _]
-  · rfl
-
-private theorem execRmwPlan_run {wCell : ℕ} (e : SplitTape.State wCell) (pl : RmwPlan)
-    (m v : ℕ) (hwBound : pl.hasWord = true → pl.wIdx < e.wordLen)
-    (hmask : Fits wCell pl.wMask) (hbBound : pl.bOff + pl.bLen ≤ e.bitLen) (hv : Fits wCell v) :
-    let p := execRmwPlan pl m v
-    let e' := (SplitTape.spec wCell).clientState e p
-    (SplitTape.spec wCell).ValidHistory e ((SplitTape.spec wCell).clientHistory e p) ∧
-      (SplitTape.spec wCell).clientResult e p =
-        (if pl.hasWord then e.word pl.wIdx &&& pl.wMask else 0) |||
-          Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) ∧
-      e'.wordLen = e.wordLen ∧
-      e'.bitLen = e.bitLen ∧
-      (∀ i < e.wordLen, e'.word i =
-        if pl.hasWord = true ∧ i = pl.wIdx then
-          maskUpdate (e.word i) (m &&& pl.wMask) v
-        else e.word i) ∧
-      (∀ p, e'.extraBit p =
-        if pl.bOff ≤ p ∧ p < pl.bOff + pl.bLen ∧ m.testBit (p - pl.bOff) = true then
-          v.testBit (p - pl.bOff)
-        else e.extraBit p) := by
-  by_cases hhw : pl.hasWord = true
-  · obtain ⟨hval, hres, hwl, hbl, hwords, hextra⟩ :=
-      execRmwPlan_run_word e pl m v hhw (hwBound hhw) hmask hbBound hv
-    refine ⟨hval, ?_, hwl, hbl, fun i hi => ?_, hextra⟩
-    · rw [ite_eq_left hhw]
-      exact hres
-    · rw [hwords i hi]
-      simp only [hhw, true_and]
-  · have hhwf : pl.hasWord = false := Bool.eq_false_iff.mpr hhw
-    dsimp only [execRmwPlan]
-    simp only [hhwf, Bool.false_eq_true, false_and, ↓reduceIte, client_simps]
-    have hval := SplitTape.rmwBits_valid e pl.bOff pl.bLen m v hbBound
-    have hres := SplitTape.rmwBits_result e pl.bOff pl.bLen m v
-    obtain ⟨hw₂, hbl₂, hex₂⟩ := SplitTape.rmwBits_state e pl.bOff pl.bLen m v hbBound
-    have hwl₂ : ((SplitTape.spec wCell).clientState e
-        (SplitTape.rmwBits pl.bOff pl.bLen m v)).wordLen = e.wordLen :=
-      congrArg Cslib.WordRAM.AddressSpace.frontier hw₂
-    refine ⟨⟨trivial, hval, trivial⟩, congrArg (0 ||| ·) hres, hwl₂, hbl₂, fun i _ => ?_, hex₂⟩
-    dsimp only [SplitTape.State.word]
-    rw [hw₂]
+/-- Flat-bit positions targeted by an `RmwPlan` on a `SplitTape` with `lw` words of width
+`wCell`. -/
+@[expose] def planHits (wCell lw : ℕ) (pl : RmwPlan) (q : ℕ) : Bool :=
+  (pl.hasWord && decide (q / wCell = pl.wIdx) && pl.wMask.testBit (q % wCell)) ||
+    decide (wCell * lw + pl.bOff ≤ q ∧ q < wCell * lw + pl.bOff + pl.bLen)
 
 private theorem testBit_hi_mask (wCell T j : ℕ) (hTw : T ≤ wCell) :
     ((2 ^ wCell - 1) ^^^ (2 ^ T - 1)).testBit j = decide (T ≤ j ∧ j < wCell) := by
   rw [Nat.testBit_xor, Nat.testBit_two_pow_sub_one, Nat.testBit_two_pow_sub_one]
   by_cases hjw : j < wCell
   · by_cases hjT : j < T
-    · simp only [decide_eq_true hjw, decide_eq_true hjT, Bool.xor_self,
-        decide_eq_false (by omega : ¬ (T ≤ j ∧ j < wCell))]
-    · simp only [decide_eq_true hjw, decide_eq_false hjT, Bool.bne_false,
-        decide_eq_true (by omega : T ≤ j ∧ j < wCell)]
-  · have hjT : ¬ j < T := by omega
-    simp only [decide_eq_false hjw, decide_eq_false hjT, Bool.xor_self,
-      decide_eq_false (by omega : ¬ (T ≤ j ∧ j < wCell))]
+    · rw [decide_eq_true hjw, decide_eq_true hjT, Bool.xor_self, decide_eq_false (by omega)]
+    · rw [decide_eq_true hjw, decide_eq_false hjT, Bool.xor_false,
+        decide_eq_true ⟨Nat.le_of_not_lt hjT, hjw⟩]
+  · rw [decide_eq_false hjw, decide_eq_false (by omega), Bool.xor_self,
+      decide_eq_false (by omega)]
 
-private theorem maskUpdate_hi_comm (A B m v wCell T : ℕ) (hTw : T ≤ wCell) :
-    maskUpdate (maskUpdate A (2 ^ T - 1) B) (m &&& ((2 ^ wCell - 1) ^^^ (2 ^ T - 1))) v =
-      maskUpdate (maskUpdate A (m &&& (2 ^ wCell - 1)) v) (2 ^ T - 1) B := by
-  refine Nat.eq_of_testBit_eq fun j => ?_
-  rw [testBit_maskUpdate, testBit_maskUpdate, testBit_maskUpdate, testBit_maskUpdate,
-    Nat.testBit_and, Nat.testBit_and, testBit_hi_mask wCell T j hTw,
-    Nat.testBit_two_pow_sub_one, Nat.testBit_two_pow_sub_one]
-  by_cases hjT : j < T
-  · simp only [decide_eq_true hjT, decide_eq_false (by omega : ¬ (T ≤ j ∧ j < wCell)),
-      Bool.and_false, ↓reduceIte, Bool.false_eq_true]
-  · by_cases hjw : j < wCell
-    · simp only [decide_eq_false hjT, decide_eq_true hjw,
-        decide_eq_true (by omega : T ≤ j ∧ j < wCell), Bool.and_true, ↓reduceIte,
-        Bool.false_eq_true]
-    · simp only [decide_eq_false hjT, decide_eq_false hjw,
-        decide_eq_false (by omega : ¬ (T ≤ j ∧ j < wCell)), Bool.and_false, ↓reduceIte,
-        Bool.false_eq_true]
+private theorem mul_add_mem_iff {wCell lw off len q : ℕ} (hw : 0 < wCell)
+    (hoff : off % wCell = 0) (hlen : len ≤ wCell) :
+    wCell * lw + off ≤ q ∧ q < wCell * lw + off + len ↔
+      q / wCell = lw + off / wCell ∧ q % wCell < len := by
+  have hdm := Nat.div_add_mod q wCell
+  have hodm := Nat.div_add_mod off wCell
+  rw [hoff, Nat.add_zero] at hodm
+  have hbase : wCell * lw + off = (lw + off / wCell) * wCell := by
+    rw [Nat.add_mul, Nat.mul_comm lw wCell, Nat.mul_comm (off / wCell) wCell, hodm]
+  rw [hbase]
+  refine ⟨fun ⟨h1, h2⟩ => ?_, fun ⟨hq, hr⟩ => ?_⟩
+  · have hge : lw + off / wCell ≤ q / wCell := (Nat.le_div_iff_mul_le hw).mpr h1
+    have hlt : q / wCell < lw + off / wCell + 1 := (Nat.div_lt_iff_lt_mul hw).mpr (by
+      rw [Nat.add_one_mul]
+      omega)
+    have heq : q / wCell = lw + off / wCell := by omega
+    rw [heq, Nat.mul_comm wCell (lw + off / wCell)] at hdm
+    exact ⟨heq, by omega⟩
+  · rw [← hdm, hq, Nat.mul_comm wCell _]
+    omega
 
-private theorem maskUpdate_lo_comm (A B m v T : ℕ) :
-    maskUpdate (maskUpdate A (2 ^ T - 1) B) (m &&& (2 ^ T - 1)) v =
-      maskUpdate A (2 ^ T - 1) (maskUpdate B (m &&& (2 ^ T - 1)) v) := by
-  refine Nat.eq_of_testBit_eq fun j => ?_
-  rw [testBit_maskUpdate, testBit_maskUpdate, testBit_maskUpdate, testBit_maskUpdate,
-    Nat.testBit_and, Nat.testBit_two_pow_sub_one]
-  by_cases hjT : j < T
-  · simp only [decide_eq_true hjT, Bool.and_true, ↓reduceIte]
-  · simp only [decide_eq_false hjT, Bool.and_false, ↓reduceIte, Bool.false_eq_true]
+private theorem mod_eq_sub_of_mem {wCell lw off d q : ℕ} (hoff : off % wCell = 0)
+    (hd : d < wCell) (hq : q = wCell * lw + off + d) : q % wCell = d := by
+  rw [hq, Nat.add_mod, Nat.mul_add_mod, hoff, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt hd]
 
-private theorem rmwPlan_not_short {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = false) :
-    rmwPlan wCell sd M idx =
-      if idx = sd.slot1 (M / wCell) then
-        { hasWord := true, wIdx := sd.slot1 (M / wCell),
-          wMask := (2 ^ wCell - 1) ^^^ (2 ^ (M % wCell) - 1),
-          bOff := 0, bLen := M % wCell }
-      else if idx = M / wCell then
-        { hasWord := true, wIdx := sd.slot1 (M / wCell),
-          wMask := 2 ^ (M % wCell) - 1, bOff := 0, bLen := 0 }
-      else
-        { hasWord := true, wIdx := idx, wMask := 2 ^ wCell - 1, bOff := 0, bLen := 0 } := by
-  dsimp only [rmwPlan]
-  rw [ite_eq_right (hsh.symm ▸ Bool.false_ne_true)]
+private theorem execRmwPlan_split {wCell : ℕ} (e : SplitTape.State wCell) (pl : RmwPlan)
+    (m v : ℕ) (hwB : pl.hasWord = true → pl.wIdx < e.wordLen) (hm : Fits wCell pl.wMask)
+    (hbB : pl.bOff + pl.bLen ≤ e.bitLen) (hv : Fits wCell v) :
+    let s₁ := if pl.hasWord then
+      (SplitTape.step wCell e (.rmwWord pl.wIdx (m &&& pl.wMask) v)).1 else e
+    (SplitTape.spec wCell).ValidHistory e
+        ((SplitTape.spec wCell).clientHistory e (execRmwPlan pl m v)) ∧
+      (SplitTape.spec wCell).clientState e (execRmwPlan pl m v) =
+        (SplitTape.spec wCell).clientState s₁ (SplitTape.rmwBits pl.bOff pl.bLen m v) ∧
+      (SplitTape.spec wCell).clientResult e (execRmwPlan pl m v) =
+        (if pl.hasWord then e.word pl.wIdx &&& pl.wMask else 0) |||
+          (SplitTape.spec wCell).clientResult s₁ (SplitTape.rmwBits pl.bOff pl.bLen m v) ∧
+      s₁.wordLen = e.wordLen ∧ s₁.bitLen = e.bitLen ∧ (∀ p, s₁.extraBit p = e.extraBit p) ∧
+      ∀ i < e.wordLen, s₁.word i = if pl.hasWord = true ∧ i = pl.wIdx then
+        maskUpdate (e.word i) (m &&& pl.wMask) v else e.word i := by
+  by_cases hhw : pl.hasWord = true
+  · have hw := SplitTape.step_rmwWord_words e (m &&& pl.wMask) v (hwB hhw)
+    have hwl : (SplitTape.step wCell e (.rmwWord pl.wIdx (m &&& pl.wMask) v)).1.wordLen =
+        e.wordLen := by
+      rw [SplitTape.State.wordLen, hw]
+    have hv_op : (SplitTape.spec wCell).valid e (.rmwWord pl.wIdx (m &&& pl.wMask) v) :=
+      ⟨hwB hhw, Nat.and_lt_two_pow m hm, hv⟩
+    have hv_bits := SplitTape.rmwBits_valid
+      (SplitTape.step wCell e (.rmwWord pl.wIdx (m &&& pl.wMask) v)).1 pl.bOff pl.bLen m v hbB
+    simp only [execRmwPlan, hhw, ↓reduceIte, client_simps]
+    refine ⟨⟨⟨hv_op, trivial⟩, trivial, hv_bits, trivial⟩, rfl, rfl, hwl, rfl, fun _ => rfl,
+      fun i _ => ?_⟩
+    simp only [SplitTape.State.word, hw, Nat.and_two_pow_sub_one_eq_mod,
+      Nat.mod_eq_of_lt (Nat.and_lt_two_pow m hm)]
+    split_ifs with heq
+    · rw [heq.2, Function.update_self]
+    · exact Function.update_of_ne (fun h => heq ⟨trivial, h⟩) _ _
+  · have hhf := Bool.eq_false_iff.mpr hhw
+    simp only [execRmwPlan, hhf, Bool.false_eq_true, ↓reduceIte, client_simps]
+    exact ⟨⟨trivial, SplitTape.rmwBits_valid e pl.bOff pl.bLen m v hbB, trivial⟩,
+      trivial, trivial, trivial, trivial, fun _ => trivial,
+      fun i _ => (ite_eq_right fun h => h.1.elim).symm⟩
 
-private theorem rmwPlan_not_short_s1 {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = false) (h1 : idx = sd.slot1 (M / wCell)) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := sd.slot1 (M / wCell),
-        wMask := (2 ^ wCell - 1) ^^^ (2 ^ (M % wCell) - 1),
-        bOff := 0, bLen := M % wCell } := by
-  rw [rmwPlan_not_short sd hsh, ite_eq_left h1]
+/-- Executing `execRmwPlan` on any bounded split-tape state preserves `wordLen`/`bitLen`,
+maintains valid history, returns the masked word bits OR'd with the extra bits, and updates
+exactly the `planHits` flat-bit positions masked by `m`. -/
+theorem execRmwPlan_flat {wCell : ℕ} (e : SplitTape.State wCell)
+    (pl : RmwPlan) (m v : ℕ) (hwB : pl.hasWord = true → pl.wIdx < e.wordLen)
+    (hm : Fits wCell pl.wMask) (hbB : pl.bOff + pl.bLen ≤ e.bitLen) (hbo : pl.bOff % wCell = 0)
+    (hbl : pl.bLen ≤ wCell) (hv : Fits wCell v) :
+    let p := execRmwPlan pl m v
+    let e' := (SplitTape.spec wCell).clientState e p
+    (SplitTape.spec wCell).ValidHistory e ((SplitTape.spec wCell).clientHistory e p) ∧
+      e'.wordLen = e.wordLen ∧ e'.bitLen = e.bitLen ∧
+      (SplitTape.spec wCell).clientResult e p =
+        (if pl.hasWord then e.word pl.wIdx &&& pl.wMask else 0) |||
+          Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) ∧
+      (∀ q, e'.flatBit q =
+        if planHits wCell e.wordLen pl q && m.testBit (q % wCell) then
+          v.testBit (q % wCell) else e.flatBit q) := by
+  have hw0 : 0 < wCell := by
+    have := e.bitLen_lt
+    omega
+  set s₁ := if pl.hasWord then
+    (SplitTape.step wCell e (.rmwWord pl.wIdx (m &&& pl.wMask) v)).1 else e
+  obtain ⟨hvh, hst, hrs, hwl₁, hbl₁, hx₁, hs₁w⟩ := execRmwPlan_split e pl m v hwB hm hbB hv
+  obtain ⟨hw₂, hbl₂, hx₂⟩ := SplitTape.rmwBits_state s₁ pl.bOff pl.bLen m v (hbl₁ ▸ hbB)
+  have hwl₂ : ((SplitTape.spec wCell).clientState s₁
+      (SplitTape.rmwBits pl.bOff pl.bLen m v)).wordLen = e.wordLen := by
+    rw [SplitTape.State.wordLen, hw₂, ← SplitTape.State.wordLen, hwl₁]
+  refine ⟨hvh, hst ▸ hwl₂, hst ▸ hbl₂.trans hbl₁, ?_, fun q => ?_⟩
+  · rw [hrs, SplitTape.rmwBits_result]
+    simp only [hx₁]
+  · rw [hst]
+    by_cases hqw : q < wCell * e.wordLen
+    · have hi : q / wCell < e.wordLen :=
+        (Nat.div_lt_iff_lt_mul hw0).mpr (Nat.mul_comm wCell _ ▸ hqw)
+      have hr : q % wCell < wCell := Nat.mod_lt q hw0
+      have hdm : q / wCell * wCell + q % wCell = q := by rw [Nat.mul_comm, Nat.div_add_mod]
+      rw [← hdm, SplitTape.State.flatBit_word _ (hwl₂ ▸ hi) hr, SplitTape.State.word, hw₂,
+        ← SplitTape.State.word, hs₁w _ hi, apply_ite (fun x : ℕ => x.testBit (q % wCell)),
+        testBit_maskUpdate, Nat.testBit_and, ← e.flatBit_word hi hr, hdm]
+      simp only [planHits, decide_eq_false (by omega : ¬ (wCell * e.wordLen + pl.bOff ≤ q ∧
+        q < wCell * e.wordLen + pl.bOff + pl.bLen)), Bool.or_false]
+      by_cases h1 : pl.hasWord = true ∧ q / wCell = pl.wIdx
+      · cases hm1 : pl.wMask.testBit (q % wCell) <;> cases hm2 : m.testBit (q % wCell) <;>
+          simp only [h1.1, h1.2, decide_true, Bool.and_true, Bool.and_false,
+            Bool.false_eq_true, true_and, ↓reduceIte]
+      · rw [ite_eq_right h1]
+        rcases not_and_or.mp h1 with h | h
+        · simp only [Bool.eq_false_iff.mpr h, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        · simp only [decide_eq_false h, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+            ↓reduceIte]
+    · have hno : (pl.hasWord && decide (q / wCell = pl.wIdx) && pl.wMask.testBit (q % wCell)) =
+          false := by
+        by_cases hhw : pl.hasWord = true
+        · have := (Nat.le_div_iff_mul_le hw0).mpr (Nat.mul_comm wCell _ ▸ Nat.le_of_not_lt hqw)
+          have := hwB hhw
+          simp only [hhw, Bool.true_and, decide_eq_false (by omega : q / wCell ≠ pl.wIdx),
+            Bool.false_and]
+        · simp only [Bool.eq_false_iff.mpr hhw, Bool.false_and]
+      rw [SplitTape.State.flatBit, hwl₂, ite_eq_right hqw, hx₂]
+      dsimp only [SplitTape.State.flatBit]
+      rw [ite_eq_right hqw, hx₁]
+      simp only [planHits, hno, Bool.false_or]
+      by_cases hmem : wCell * e.wordLen + pl.bOff ≤ q ∧ q < wCell * e.wordLen + pl.bOff + pl.bLen
+      · rw [← mod_eq_sub_of_mem (lw := e.wordLen) (d := q - wCell * e.wordLen - pl.bOff)
+          (q := q) hbo (by omega) (by omega), decide_eq_true hmem, Bool.true_and]
+        simp only [show pl.bOff ≤ q - wCell * e.wordLen from by omega,
+          show q - wCell * e.wordLen < pl.bOff + pl.bLen from by omega, true_and]
+      · rw [decide_eq_false hmem, Bool.false_and, ite_eq_right (by decide : false ≠ true),
+          ite_eq_right (fun h => hmem ⟨by omega, by omega⟩)]
 
-private theorem rmwPlan_not_short_last {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = false) (hn1 : idx ≠ sd.slot1 (M / wCell))
-    (hL : idx = M / wCell) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := sd.slot1 (M / wCell),
-        wMask := 2 ^ (M % wCell) - 1, bOff := 0, bLen := 0 } := by
-  rw [rmwPlan_not_short sd hsh, ite_eq_right hn1, ite_eq_left hL]
+private theorem rmwPlan_hits_iff {wCell K M idx q : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (hlo : 1 ≤ M / wCell) (hhi : M / wCell ≤ 2 ^ K) (hidx : idx ≤ M / wCell) (hq : q < M) :
+    planHits wCell (wordLen wCell sd M) (rmwPlan wCell sd M idx) q = true ↔
+      swapWord wCell sd M (q / wCell) (q % wCell) = idx := by
+  have hw0 : 0 < wCell := by omega
+  have hT : M % wCell < wCell := Nat.mod_lt M hw0
+  have hr : q % wCell < wCell := Nat.mod_lt q hw0
+  have hdm := Nat.div_add_mod M wCell
+  have hqdm := Nat.div_add_mod q wCell
+  have hiL : q / wCell ≤ M / wCell := Nat.div_le_div_right hq.le
+  have hqdiv : q / wCell < M / wCell ∨ (q / wCell = M / wCell ∧ q % wCell < M % wCell) := by
+    by_cases hlt : q / wCell < M / wCell
+    · exact Or.inl hlt
+    · have heq : q / wCell = M / wCell := by omega
+      rw [heq] at hqdm
+      exact Or.inr ⟨heq, by omega⟩
+  by_cases hsh : isShort wCell sd M = true
+  · have hlr := sd.lrVal_bounds.1
+    have h4 : 4 ≤ M / wCell := by
+      have : sd.lrVal < M / wCell := (of_decide_eq_true hsh).1
+      omega
+    have hs1 := sd.slot1_lt_pred (L := M / wCell) (by omega)
+    have hs2 := sd.slot2_lt_pred (L := M / wCell) (by omega)
+    have hne := sd.slot1_ne_slot2 h4 hhi
+    dsimp only [planHits, rmwPlan, wordLen, swapWord]
+    rw [ite_eq_left hsh, ite_eq_left hsh, ite_eq_left hsh]
+    split_ifs
+    all_goals dsimp only
+    all_goals
+      simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.false_and, Bool.false_or, Bool.true_and,
+        Nat.testBit_two_pow_sub_one, decide_eq_true_eq, Nat.zero_div, Nat.div_self hw0,
+        testBit_hi_mask wCell (M % wCell) (q % wCell) hT.le,
+        mul_add_mem_iff hw0 (Nat.zero_mod wCell) le_rfl,
+        mul_add_mem_iff hw0 (Nat.mod_self wCell) hT.le,
+        mul_add_mem_iff hw0 (Nat.zero_mod wCell) (Nat.zero_le wCell)]
+    all_goals omega
+  · have hs1 : sd.slot1 (M / wCell) < M / wCell := by
+      by_cases h2 : 2 ≤ M / wCell
+      · have := sd.slot1_lt_pred h2
+        omega
+      · have := (slot_le_zero_of_le_one sd (M / wCell) (by omega)).1
+        omega
+    dsimp only [planHits, rmwPlan, wordLen, swapWord]
+    rw [ite_eq_right hsh, ite_eq_right hsh, ite_eq_right hsh]
+    split_ifs
+    all_goals dsimp only
+    all_goals
+      simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.true_and,
+        Nat.testBit_two_pow_sub_one, decide_eq_true_eq, Nat.zero_div,
+        testBit_hi_mask wCell (M % wCell) (q % wCell) hT.le,
+        mul_add_mem_iff hw0 (Nat.zero_mod wCell) hT.le,
+        mul_add_mem_iff hw0 (Nat.zero_mod wCell) (Nat.zero_le wCell)]
+    all_goals omega
 
-private theorem rmwPlan_not_short_other {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = false) (hn1 : idx ≠ sd.slot1 (M / wCell))
-    (hnL : idx ≠ M / wCell) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := idx, wMask := 2 ^ wCell - 1, bOff := 0, bLen := 0 } := by
-  rw [rmwPlan_not_short sd hsh, ite_eq_right hn1, ite_eq_right hnL]
-
-private theorem rmwPlan_short {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = true) :
-    rmwPlan wCell sd M idx =
-      if idx = sd.slot1 (M / wCell) then
-        { hasWord := false, wIdx := 0, wMask := 0, bOff := 0, bLen := wCell }
-      else if idx = M / wCell - 1 then
-        { hasWord := true, wIdx := sd.slot1 (M / wCell), wMask := 2 ^ wCell - 1,
-          bOff := 0, bLen := 0 }
-      else if idx = sd.slot2 (M / wCell) then
-        { hasWord := true, wIdx := sd.slot2 (M / wCell),
-          wMask := (2 ^ wCell - 1) ^^^ (2 ^ (M % wCell) - 1),
-          bOff := wCell, bLen := M % wCell }
-      else if idx = M / wCell then
-        { hasWord := true, wIdx := sd.slot2 (M / wCell),
-          wMask := 2 ^ (M % wCell) - 1, bOff := 0, bLen := 0 }
-      else
-        { hasWord := true, wIdx := idx, wMask := 2 ^ wCell - 1, bOff := 0, bLen := 0 } := by
-  dsimp only [rmwPlan]
-  rw [ite_eq_left hsh]
-
-private theorem rmwPlan_short_s1 {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = true) (h1 : idx = sd.slot1 (M / wCell)) :
-    rmwPlan wCell sd M idx =
-      { hasWord := false, wIdx := 0, wMask := 0, bOff := 0, bLen := wCell } := by
-  rw [rmwPlan_short sd hsh, ite_eq_left h1]
-
-private theorem rmwPlan_short_pred {wCell K : ℕ} (sd : Seed wCell K) {M idx : ℕ}
-    (hsh : isShort wCell sd M = true) (hne1 : idx ≠ sd.slot1 (M / wCell))
-    (hpred : idx = M / wCell - 1) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := sd.slot1 (M / wCell), wMask := 2 ^ wCell - 1,
-        bOff := 0, bLen := 0 } := by
-  rw [rmwPlan_short sd hsh, ite_eq_right hne1, ite_eq_left hpred]
-
-private theorem rmwPlan_short_s2 {wCell K M idx : ℕ} (sd : Seed wCell K)
-    (hsh : isShort wCell sd M = true) (hne1 : idx ≠ sd.slot1 (M / wCell))
-    (hnp : idx ≠ M / wCell - 1) (h2 : idx = sd.slot2 (M / wCell)) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := sd.slot2 (M / wCell),
-        wMask := (2 ^ wCell - 1) ^^^ (2 ^ (M % wCell) - 1),
-        bOff := wCell, bLen := M % wCell } := by
-  rw [rmwPlan_short sd hsh, ite_eq_right hne1, ite_eq_right hnp, ite_eq_left h2]
-
-private theorem rmwPlan_short_last {wCell K : ℕ} (sd : Seed wCell K) {M idx : ℕ}
-    (hsh : isShort wCell sd M = true) (hne1 : idx ≠ sd.slot1 (M / wCell))
-    (hnp : idx ≠ M / wCell - 1) (hne2 : idx ≠ sd.slot2 (M / wCell)) (hL : idx = M / wCell) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := sd.slot2 (M / wCell), wMask := 2 ^ (M % wCell) - 1,
-        bOff := 0, bLen := 0 } := by
-  rw [rmwPlan_short sd hsh, ite_eq_right hne1, ite_eq_right hnp, ite_eq_right hne2, ite_eq_left hL]
-
-private theorem rmwPlan_short_other {wCell K : ℕ} (sd : Seed wCell K) {M idx : ℕ}
-    (hsh : isShort wCell sd M = true) (hne1 : idx ≠ sd.slot1 (M / wCell))
-    (hnp : idx ≠ M / wCell - 1) (hne2 : idx ≠ sd.slot2 (M / wCell)) (hnL : idx ≠ M / wCell) :
-    rmwPlan wCell sd M idx =
-      { hasWord := true, wIdx := idx, wMask := 2 ^ wCell - 1, bOff := 0, bLen := 0 } := by
-  rw [rmwPlan_short sd hsh, ite_eq_right hne1, ite_eq_right hnp, ite_eq_right hne2,
-    ite_eq_right hnL]
-
-private def RmwOk {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (idx m v : ℕ) : Prop :=
-  let e := encode wCell hw sd s
-  let p := execRmwPlan (rmwPlan wCell sd s.bitLen idx) m v
-  (SplitTape.spec wCell).ValidHistory e ((SplitTape.spec wCell).clientHistory e p) ∧
-    (SplitTape.spec wCell).clientResult e p = s.readSlot wCell idx ∧
-    (SplitTape.spec wCell).clientState e p = encode wCell hw sd (s.rmwSlot wCell idx m v)
-
-private theorem evalPlan_congr {wCell : ℕ} (e : SplitTape.State wCell) {pl pl' : RmwPlan}
-    (h : pl = pl') :
-    (if pl.hasWord then e.word pl.wIdx &&& pl.wMask else 0) |||
-        Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) =
-      (if pl'.hasWord then e.word pl'.wIdx &&& pl'.wMask else 0) |||
-        Nat.ofBits (fun j : Fin pl'.bLen => e.extraBit (pl'.bOff + j.val)) := by
-  subst h
-  rfl
-
-private theorem evalWordPlan_congr {wCell : ℕ} (e : SplitTape.State wCell) {pl pl' : RmwPlan}
-    (h : pl = pl') :
-    (e.word pl.wIdx &&& pl.wMask) |||
-        Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) =
-      (e.word pl'.wIdx &&& pl'.wMask) |||
-        Nat.ofBits (fun j : Fin pl'.bLen => e.extraBit (pl'.bOff + j.val)) := by
-  subst h
-  rfl
-
-private theorem maskUpdate_hi_split {s : TailedSpace.State} {wCell slot L T : ℕ}
-    (hT : T ≤ wCell) :
-    (maskUpdate (s.readSlot wCell slot) (2 ^ T - 1) (s.readSlot wCell L) &&&
-        ((2 ^ wCell - 1) ^^^ (2 ^ T - 1))) |||
-      Nat.ofBits (fun j : Fin T => (s.readSlot wCell slot).testBit j.val) =
-      s.readSlot wCell slot := by
-  refine Nat.eq_of_testBit_eq fun j => ?_
-  rw [Nat.testBit_or, Nat.testBit_and, testBit_hi_mask wCell T j hT,
-    testBit_maskUpdate, Nat.testBit_two_pow_sub_one]
-  by_cases hjT : j < T
-  · rw [Nat.testBit_ofBits_lt _ _ hjT, decide_eq_false (by omega : ¬ (T ≤ j ∧ j < wCell)),
-      Bool.and_false, Bool.false_or]
-  · rw [Nat.testBit_ofBits_ge _ _ (Nat.le_of_not_lt hjT), Bool.or_false]
-    by_cases hjw : j < wCell
-    · rw [decide_eq_true (⟨Nat.le_of_not_lt hjT, hjw⟩ : T ≤ j ∧ j < wCell), Bool.and_true,
-        decide_eq_false hjT, ite_eq_right Bool.false_ne_true]
-    · rw [decide_eq_false (fun (h : T ≤ j ∧ j < wCell) => hjw h.2), Bool.and_false,
-        testBit_readSlot_lt_pow (Nat.le_of_not_lt hjw)]
-
-private theorem maskUpdate_lo_recover {wCell : ℕ} (hw : 1 ≤ wCell)
-    (s : TailedSpace.State) (slot : ℕ) :
-    maskUpdate (s.readSlot wCell slot) (2 ^ (s.bitLen % wCell) - 1)
-        (s.readSlot wCell (s.bitLen / wCell)) &&&
-      (2 ^ (s.bitLen % wCell) - 1) =
-      s.readSlot wCell (s.bitLen / wCell) := by
-  refine Nat.eq_of_testBit_eq fun j => ?_
-  rw [Nat.testBit_and, Nat.testBit_two_pow_sub_one, testBit_maskUpdate,
-    Nat.testBit_two_pow_sub_one]
-  by_cases hjT : j < s.bitLen % wCell
-  · rw [decide_eq_true hjT, Bool.and_true, ite_eq_left (rfl : true = true)]
-  · rw [decide_eq_false hjT, Bool.and_false, TailedSpace.State.testBit_readSlot,
-      slotWidth_of_eq hw, ite_eq_right hjT]
-
-private theorem not_short_result {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell)
-    (hsh : isShort wCell sd s.bitLen = false) {idx : ℕ} (hidx : idx ≤ s.bitLen / wCell) :
-    let e := encode wCell hw sd s
-    let pl := rmwPlan wCell sd s.bitLen idx
-    (e.word pl.wIdx &&& pl.wMask) |||
-        Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) =
-      s.readSlot wCell idx := by
-  set L := s.bitLen / wCell
-  set T := s.bitLen % wCell
-  set s1 := sd.slot1 L
-  have hs1 : s1 < L - 1 := sd.slot1_lt_pred hlo
-  have hs1L : s1 < L := Nat.lt_of_lt_of_le hs1 (Nat.sub_le L 1)
-  have hT : T < wCell := Nat.mod_lt _ hw
-  dsimp only
-  by_cases h1 : idx = s1
-  · rw [evalWordPlan_congr _ (rmwPlan_not_short_s1 sd hsh h1)]
-    dsimp only
-    have hex : Nat.ofBits (fun j : Fin T => (encode wCell hw sd s).extraBit (0 + j.val)) =
-        Nat.ofBits (fun j : Fin T => (s.readSlot wCell s1).testBit j.val) := by
-      refine congrArg Nat.ofBits (funext fun j => ?_)
-      rw [Nat.zero_add, extraBit_encode_not_short hw sd s hlo hsh j.isLt]
-    rw [word_encode_not_short hw sd s hsh hs1L, ite_eq_left rfl, hex, h1]
-    exact maskUpdate_hi_split hT.le
-  · by_cases hL : idx = L
-    · rw [evalWordPlan_congr _ (rmwPlan_not_short_last sd hsh h1 hL)]
-      dsimp only
-      rw [Nat.ofBits_zero, Nat.or_zero, word_encode_not_short hw sd s hsh hs1L, ite_eq_left rfl,
-        hL]
-      exact maskUpdate_lo_recover hw s s1
-    · rw [evalWordPlan_congr _ (rmwPlan_not_short_other sd hsh h1 hL)]
-      dsimp only
-      rw [Nat.ofBits_zero, Nat.or_zero, word_encode_not_short hw sd s hsh (by omega),
-        ite_eq_right h1, Nat.and_two_pow_sub_one_eq_mod,
-        Nat.mod_eq_of_lt (s.readSlot_fits wCell idx)]
-
-private theorem not_short_word {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell)
-    (hsh : isShort wCell sd s.bitLen = false) {idx m v : ℕ}
-    {e' : SplitTape.State wCell}
-    (hwords : ∀ i < (encode wCell hw sd s).wordLen, e'.word i =
-      if (rmwPlan wCell sd s.bitLen idx).hasWord = true ∧
-          i = (rmwPlan wCell sd s.bitLen idx).wIdx then
-        maskUpdate ((encode wCell hw sd s).word i)
-          (m &&& (rmwPlan wCell sd s.bitLen idx).wMask) v
-      else (encode wCell hw sd s).word i)
-    {i : ℕ} (hi : i < s.bitLen / wCell) :
-    e'.word i = (encode wCell hw sd (s.rmwSlot wCell idx m v)).word i := by
-  set L := s.bitLen / wCell
-  set T := s.bitLen % wCell
-  set s1 := sd.slot1 L
-  set s' := s.rmwSlot wCell idx m v
-  have hs1 : s1 < L - 1 := sd.slot1_lt_pred hlo
-  have hT : T < wCell := Nat.mod_lt _ hw
-  have hlen : s'.bitLen = s.bitLen := rfl
-  rw [hwords i (wordLen_encode_not_short hw sd s hsh ▸ hi), word_encode_not_short hw sd s' hsh hi,
-    word_encode_not_short hw sd s hsh hi, hlen]
-  by_cases h1 : idx = s1
-  · simp only [rmwPlan_not_short_s1 sd hsh h1, true_and]
-    subst h1
-    rw [s.readSlot_rmwSlot_ne wCell m v (by omega : L ≠ s1)]
-    by_cases his1 : i = s1
-    · subst his1
-      rw [ite_eq_left rfl, ite_eq_left (rfl : s1 = sd.slot1 L),
-        ite_eq_left (rfl : s1 = sd.slot1 L), maskUpdate_hi_comm _ _ m v wCell T hT.le,
-        s.readSlot_rmwSlot_self wCell s1 m v, slotWidth_of_lt hi]
-    · rw [ite_eq_right his1, ite_eq_right his1, ite_eq_right his1,
-        s.readSlot_rmwSlot_ne wCell m v his1]
-  · by_cases hL : idx = L
-    · simp only [rmwPlan_not_short_last sd hsh h1 hL, true_and]
-      subst hL
-      by_cases his1 : i = s1
-      · subst his1
-        rw [ite_eq_left rfl, ite_eq_left (rfl : s1 = sd.slot1 L),
-          ite_eq_left (rfl : s1 = sd.slot1 L), maskUpdate_lo_comm,
-          s.readSlot_rmwSlot_self wCell L m v, slotWidth_of_eq hw,
-          s.readSlot_rmwSlot_ne wCell m v (by omega : s1 ≠ L)]
-      · rw [ite_eq_right his1, ite_eq_right his1, ite_eq_right his1,
-          s.readSlot_rmwSlot_ne wCell m v (by omega : i ≠ L)]
-    · simp only [rmwPlan_not_short_other sd hsh h1 hL, true_and]
-      rw [s.readSlot_rmwSlot_ne wCell m v (Ne.symm hL)]
-      by_cases hii : i = idx
-      · subst hii
-        rw [ite_eq_left rfl, ite_eq_right h1, ite_eq_right h1, s.readSlot_rmwSlot_self wCell i m v,
-          slotWidth_of_lt hi]
-      · rw [ite_eq_right hii, s.readSlot_rmwSlot_ne wCell m v hii]
-
-private theorem not_short_extra {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell)
-    (hsh : isShort wCell sd s.bitLen = false) {idx m v : ℕ}
-    {e' : SplitTape.State wCell}
-    (hextra : ∀ p, e'.extraBit p =
-      if (rmwPlan wCell sd s.bitLen idx).bOff ≤ p ∧
-          p < (rmwPlan wCell sd s.bitLen idx).bOff + (rmwPlan wCell sd s.bitLen idx).bLen ∧
-          m.testBit (p - (rmwPlan wCell sd s.bitLen idx).bOff) = true then
-        v.testBit (p - (rmwPlan wCell sd s.bitLen idx).bOff)
-      else (encode wCell hw sd s).extraBit p)
-    {p : ℕ} (hp : p < s.bitLen % wCell) :
-    e'.extraBit p = (encode wCell hw sd (s.rmwSlot wCell idx m v)).extraBit p := by
-  set L := s.bitLen / wCell
-  set s1 := sd.slot1 L
-  set s' := s.rmwSlot wCell idx m v
-  have hs1 : s1 < L - 1 := sd.slot1_lt_pred hlo
-  have hT : s.bitLen % wCell < wCell := Nat.mod_lt _ hw
-  have hlen : s'.bitLen = s.bitLen := rfl
-  rw [hextra p, extraBit_encode_not_short hw sd s' hlo hsh hp,
-    extraBit_encode_not_short hw sd s hlo hsh hp, hlen]
-  by_cases h1 : idx = s1
-  · simp only [rmwPlan_not_short_s1 sd hsh h1]
-    subst h1
-    rw [s.readSlot_rmwSlot_self wCell s1 m v, testBit_maskUpdate, Nat.testBit_and,
-      Nat.testBit_two_pow_sub_one, slotWidth_of_lt (by omega : s1 < L),
-      decide_eq_true (hp.trans hT), Bool.and_true, Nat.sub_zero]
-    by_cases hm : m.testBit p = true
-    · rw [ite_eq_left ⟨Nat.zero_le p, by omega, hm⟩, ite_eq_left hm]
-    · rw [ite_eq_right (fun ⟨_, _, hm'⟩ => hm (Nat.sub_zero p ▸ hm')), ite_eq_right hm]
-  · by_cases hL : idx = L
-    · simp only [rmwPlan_not_short_last sd hsh h1 hL]
-      rw [ite_eq_right (by omega), s.readSlot_rmwSlot_ne wCell m v (Ne.symm h1)]
-    · simp only [rmwPlan_not_short_other sd hsh h1 hL]
-      rw [ite_eq_right (by omega), s.readSlot_rmwSlot_ne wCell m v (Ne.symm h1)]
-
-private theorem execRmwPlan_not_short {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell)
-    (hsh : isShort wCell sd s.bitLen = false)
-    {idx m v : ℕ} (hidx : idx ≤ s.bitLen / wCell) (hv : Fits wCell v) :
-    RmwOk hw sd s idx m v := by
-  obtain ⟨hwIdx, hmask, hbBound, _⟩ := rmwPlan_bounds sd hlo hidx
-  set e := encode wCell hw sd s
-  set pl := rmwPlan wCell sd s.bitLen idx
-  have hhw : pl.hasWord = true := by
-    dsimp only [pl]
-    rw [rmwPlan_not_short sd hsh]
-    split_ifs <;> rfl
-  obtain ⟨hval, hres, hwl, hbl, hwords, hextra⟩ :=
-    execRmwPlan_run e pl m v hwIdx hmask hbBound hv
-  rw [ite_eq_left hhw] at hres
-  have hwl' := wordLen_encode_not_short hw sd s hsh
-  have hbl' := bitLen_encode_not_short hw sd s hsh
-  refine ⟨hval, hres.trans (not_short_result hw sd s hlo hsh hidx), ?_⟩
-  refine SplitTape.State.ext_cells hwl hbl (fun i hi => ?_) (fun p hp => ?_)
-  · exact not_short_word hw sd s hlo hsh hwords ((hwl.trans hwl') ▸ hi)
-  · exact not_short_extra hw sd s hlo hsh hextra ((hbl.trans hbl') ▸ hp)
-
-private theorem short_result {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
-    (hsh : isShort wCell sd s.bitLen = true) {idx : ℕ} (hidx : idx ≤ s.bitLen / wCell) :
+private theorem execRmwPlan_result {wCell K : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (s : TailedSpace.State) (hlo : 1 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
+    {idx : ℕ} (hidx : idx ≤ s.bitLen / wCell)
+    (hwB : (rmwPlan wCell sd s.bitLen idx).hasWord = true →
+      (rmwPlan wCell sd s.bitLen idx).wIdx < (encode wCell (by omega) sd s).wordLen)
+    (hm : Fits wCell (rmwPlan wCell sd s.bitLen idx).wMask)
+    (hbo : (rmwPlan wCell sd s.bitLen idx).bOff % wCell = 0)
+    (hbl : (rmwPlan wCell sd s.bitLen idx).bLen ≤ wCell)
+    (hbB : (rmwPlan wCell sd s.bitLen idx).bOff + (rmwPlan wCell sd s.bitLen idx).bLen ≤
+      (encode wCell (by omega) sd s).bitLen) :
     let e := encode wCell (by omega) sd s
     let pl := rmwPlan wCell sd s.bitLen idx
     (if pl.hasWord then e.word pl.wIdx &&& pl.wMask else 0) |||
         Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val)) =
       s.readSlot wCell idx := by
-  set L := s.bitLen / wCell
-  set T := s.bitLen % wCell
-  set s1 := sd.slot1 L
-  set s2 := sd.slot2 L
-  have h9 : 9 ≤ L := nine_le_div_of_isShort hw sd hsh
-  have hs1 : s1 < L - 1 := sd.slot1_lt_pred hlo
-  have hs2 : s2 < L - 1 := sd.slot2_lt_pred hlo
-  have hne : s1 ≠ s2 := sd.slot1_ne_slot2 (by omega) hhi
-  have hT : T < wCell := Nat.mod_lt _ (by omega)
-  dsimp only
-  by_cases h1 : idx = s1
-  · rw [evalPlan_congr _ (rmwPlan_short_s1 sd hsh h1)]
-    simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_or]
-    refine Nat.eq_of_testBit_eq fun j => ?_
-    by_cases hjw : j < wCell
-    · rw [Nat.testBit_ofBits_lt _ _ hjw]
-      dsimp only
-      rw [Nat.zero_add, extraBit_encode_short (by omega) sd s hlo hsh (by omega),
-        ite_eq_left hjw, h1]
-    · rw [Nat.testBit_ofBits_ge _ _ (Nat.le_of_not_lt hjw),
-        testBit_readSlot_lt_pow (Nat.le_of_not_lt hjw)]
-  · by_cases hpred : idx = L - 1
-    · rw [evalPlan_congr _ (rmwPlan_short_pred sd hsh h1 hpred), ite_eq_left rfl,
-        Nat.ofBits_zero, Nat.or_zero, word_encode_short (by omega) sd s hsh hs1, ite_eq_left rfl,
-        Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (s.readSlot_fits wCell (L - 1)), hpred]
-    · by_cases h2 : idx = s2
-      · rw [evalPlan_congr _ (rmwPlan_short_s2 sd hsh h1 hpred h2), ite_eq_left rfl]
-        have hex : Nat.ofBits (fun j : Fin T => (encode wCell (by omega) sd s).extraBit
-            (wCell + j.val)) =
-            Nat.ofBits (fun j : Fin T => (s.readSlot wCell s2).testBit j.val) := by
-          refine congrArg Nat.ofBits (funext fun j => ?_)
-          rw [extraBit_encode_short (by omega) sd s hlo hsh (by omega),
-            ite_eq_right (by omega : ¬ wCell + j.val < wCell),
-            show wCell + j.val - wCell = j.val by omega]
-        rw [word_encode_short (by omega) sd s hsh hs2, ite_eq_right hne.symm, ite_eq_left rfl,
-          hex, h2]
-        exact maskUpdate_hi_split hT.le
-      · by_cases hL : idx = L
-        · rw [evalPlan_congr _ (rmwPlan_short_last sd hsh h1 hpred h2 hL), ite_eq_left rfl,
-            Nat.ofBits_zero, Nat.or_zero, word_encode_short (by omega) sd s hsh hs2,
-            ite_eq_right hne.symm, ite_eq_left rfl, hL]
-          exact maskUpdate_lo_recover (by omega) s s2
-        · rw [evalPlan_congr _ (rmwPlan_short_other sd hsh h1 hpred h2 hL), ite_eq_left rfl,
-            Nat.ofBits_zero, Nat.or_zero,
-            word_encode_short (by omega) sd s hsh (by omega : idx < L - 1),
-            ite_eq_right h1, ite_eq_right h2, Nat.and_two_pow_sub_one_eq_mod,
-            Nat.mod_eq_of_lt (s.readSlot_fits wCell idx)]
-
-private theorem short_word {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
-    (hsh : isShort wCell sd s.bitLen = true) {idx m v : ℕ}
-    {e' : SplitTape.State wCell}
-    (hwords : ∀ i < (encode wCell (by omega) sd s).wordLen, e'.word i =
-      if (rmwPlan wCell sd s.bitLen idx).hasWord = true ∧
-          i = (rmwPlan wCell sd s.bitLen idx).wIdx then
-        maskUpdate ((encode wCell (by omega) sd s).word i)
-          (m &&& (rmwPlan wCell sd s.bitLen idx).wMask) v
-      else (encode wCell (by omega) sd s).word i)
-    {i : ℕ} (hi : i < s.bitLen / wCell - 1) :
-    e'.word i = (encode wCell (by omega) sd (s.rmwSlot wCell idx m v)).word i := by
-  set L := s.bitLen / wCell
-  set s1 := sd.slot1 L
-  set s2 := sd.slot2 L
-  have hs1 : s1 < L - 1 := sd.slot1_lt_pred hlo
-  have hs2 : s2 < L - 1 := sd.slot2_lt_pred hlo
-  have hne : s1 ≠ s2 :=
-    sd.slot1_ne_slot2 (Nat.le_trans (by decide) (nine_le_div_of_isShort hw sd hsh)) hhi
-  rw [hwords i (wordLen_encode_short (by omega) sd s hsh ▸ hi),
-    word_encode_short (by omega) sd s hsh hi,
-    word_encode_short (by omega) sd (s.rmwSlot wCell idx m v) hsh hi,
-    show (s.rmwSlot wCell idx m v).bitLen = s.bitLen from rfl]
-  by_cases h1 : idx = s1
-  · simp only [rmwPlan_short_s1 sd hsh h1, Bool.false_eq_true, false_and, ↓reduceIte]
-    subst h1
-    rw [s.readSlot_rmwSlot_ne wCell m v (by omega : L - 1 ≠ s1),
-      s.readSlot_rmwSlot_ne wCell m v (by omega : L ≠ s1)]
-    by_cases his1 : i = s1
-    · rw [ite_eq_left his1, ite_eq_left his1]
-    · rw [ite_eq_right his1, ite_eq_right his1, s.readSlot_rmwSlot_ne wCell m v his1]
-  · by_cases hpred : idx = L - 1
-    · simp only [rmwPlan_short_pred sd hsh h1 hpred, true_and]
-      subst hpred
-      by_cases his1 : i = s1
-      · rw [ite_eq_left his1, ite_eq_left his1, ite_eq_left his1,
-          s.readSlot_rmwSlot_self wCell (L - 1) m v, slotWidth_of_lt (by omega)]
-      · rw [ite_eq_right his1, ite_eq_right his1, ite_eq_right his1,
-          s.readSlot_rmwSlot_ne wCell m v (by omega : L ≠ L - 1),
-          s.readSlot_rmwSlot_ne wCell m v (by omega : i ≠ L - 1)]
-    · by_cases h2 : idx = s2
-      · simp only [rmwPlan_short_s2 sd hsh h1 hpred h2, true_and]
-        subst h2
-        rw [s.readSlot_rmwSlot_ne wCell m v (by omega : L - 1 ≠ s2),
-          s.readSlot_rmwSlot_ne wCell m v (by omega : L ≠ s2)]
-        by_cases his2 : i = s2
-        · subst his2
-          rw [ite_eq_right hne.symm, ite_eq_right hne.symm, ite_eq_left rfl, ite_eq_left rfl,
-            ite_eq_left rfl, maskUpdate_hi_comm _ _ m v _ _ (Nat.mod_lt _ (by omega)).le,
-            s.readSlot_rmwSlot_self wCell s2 m v, slotWidth_of_lt (by omega : s2 < L)]
-        · rw [ite_eq_right his2, ite_eq_right his2, ite_eq_right his2,
-            s.readSlot_rmwSlot_ne wCell m v his2]
-      · by_cases hL : idx = L
-        · simp only [rmwPlan_short_last sd hsh h1 hpred h2 hL, true_and]
-          subst hL
-          rw [s.readSlot_rmwSlot_ne wCell m v (by omega : L - 1 ≠ L)]
-          by_cases his2 : i = s2
-          · subst his2
-            rw [ite_eq_right hne.symm, ite_eq_right hne.symm, ite_eq_left rfl, ite_eq_left rfl,
-              ite_eq_left rfl, maskUpdate_lo_comm, s.readSlot_rmwSlot_self wCell L m v,
-              slotWidth_of_eq (by omega), s.readSlot_rmwSlot_ne wCell m v (Ne.symm h2)]
-          · rw [ite_eq_right his2, ite_eq_right his2, ite_eq_right his2,
-              s.readSlot_rmwSlot_ne wCell m v (by omega : i ≠ L)]
-        · simp only [rmwPlan_short_other sd hsh h1 hpred h2 hL, true_and]
-          rw [s.readSlot_rmwSlot_ne wCell m v (Ne.symm hpred),
-            s.readSlot_rmwSlot_ne wCell m v (Ne.symm hL)]
-          by_cases hiidx : i = idx
-          · subst hiidx
-            rw [ite_eq_left rfl, ite_eq_right h1, ite_eq_right h1, ite_eq_right h2, ite_eq_right h2,
-              s.readSlot_rmwSlot_self wCell i m v, slotWidth_of_lt (by omega)]
-          · rw [ite_eq_right hiidx, s.readSlot_rmwSlot_ne wCell m v hiidx]
-
-private theorem short_extra {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
-    (hsh : isShort wCell sd s.bitLen = true) {idx m v : ℕ}
-    {e' : SplitTape.State wCell}
-    (hextra : ∀ p, e'.extraBit p =
-      if (rmwPlan wCell sd s.bitLen idx).bOff ≤ p ∧
-          p < (rmwPlan wCell sd s.bitLen idx).bOff + (rmwPlan wCell sd s.bitLen idx).bLen ∧
-          m.testBit (p - (rmwPlan wCell sd s.bitLen idx).bOff) = true then
-        v.testBit (p - (rmwPlan wCell sd s.bitLen idx).bOff)
-      else (encode wCell (by omega) sd s).extraBit p)
-    {p : ℕ} (hp : p < wCell + s.bitLen % wCell) :
-    e'.extraBit p = (encode wCell (by omega) sd (s.rmwSlot wCell idx m v)).extraBit p := by
-  set L := s.bitLen / wCell
-  set s1 := sd.slot1 L
-  set s2 := sd.slot2 L
-  have h9 : 9 ≤ L := nine_le_div_of_isShort hw sd hsh
-  have hs1 : s1 < L - 1 := sd.slot1_lt_pred hlo
-  have hs2 : s2 < L - 1 := sd.slot2_lt_pred hlo
-  have hne : s1 ≠ s2 := sd.slot1_ne_slot2 (by omega) hhi
-  have hT : s.bitLen % wCell < wCell := Nat.mod_lt _ (by omega)
-  rw [hextra p, extraBit_encode_short (by omega) sd (s.rmwSlot wCell idx m v) hlo hsh hp,
-    extraBit_encode_short (by omega) sd s hlo hsh hp,
-    show (s.rmwSlot wCell idx m v).bitLen = s.bitLen from rfl]
-  by_cases h1 : idx = s1
-  · simp only [rmwPlan_short_s1 sd hsh h1]
-    subst h1
-    by_cases hpw : p < wCell
-    · rw [ite_eq_left hpw, ite_eq_left hpw, s.readSlot_rmwSlot_self wCell s1 m v,
-        testBit_maskUpdate, Nat.testBit_and, Nat.testBit_two_pow_sub_one,
-        slotWidth_of_lt (by omega : s1 < L), decide_eq_true hpw, Bool.and_true, Nat.sub_zero]
-      by_cases hm : m.testBit p = true
-      · rw [ite_eq_left ⟨Nat.zero_le p, (Nat.zero_add wCell).symm ▸ hpw, hm⟩, ite_eq_left hm]
-      · rw [ite_eq_right (fun ⟨_, _, hm'⟩ => hm (Nat.sub_zero p ▸ hm')), ite_eq_right hm]
-    · rw [ite_eq_right hpw, ite_eq_right hpw,
-        ite_eq_right (fun ⟨_, hlt, _⟩ => hpw (Nat.zero_add wCell ▸ hlt)),
-        s.readSlot_rmwSlot_ne wCell m v hne.symm]
-  · by_cases h2 : idx = s2
-    · simp only [rmwPlan_short_s2 sd hsh h1 (by omega) h2]
-      subst h2
-      by_cases hpw : p < wCell
-      · rw [ite_eq_left hpw, ite_eq_left hpw,
-          ite_eq_right (by omega : ¬ (wCell ≤ p ∧
-            p < wCell + s.bitLen % wCell ∧ m.testBit (p - wCell) = true)),
-          s.readSlot_rmwSlot_ne wCell m v hne]
-      · rw [ite_eq_right hpw, ite_eq_right hpw, s.readSlot_rmwSlot_self wCell s2 m v,
-          testBit_maskUpdate, Nat.testBit_and, Nat.testBit_two_pow_sub_one,
-          slotWidth_of_lt (by omega : s2 < L), decide_eq_true (by omega : p - wCell < wCell),
-          Bool.and_true]
-        by_cases hm : m.testBit (p - wCell) = true
-        · rw [ite_eq_left ⟨Nat.le_of_not_lt hpw, hp, hm⟩, ite_eq_left hm]
-        · rw [ite_eq_right (fun ⟨_, _, hm'⟩ => hm hm'), ite_eq_right hm]
-    · have hb0 : (rmwPlan wCell sd s.bitLen idx).bLen = 0 := by
-        rw [rmwPlan_short sd hsh, ite_eq_right h1]
-        split_ifs <;> rfl
-      rw [ite_eq_right (by omega), s.readSlot_rmwSlot_ne wCell m v (Ne.symm h1),
-        s.readSlot_rmwSlot_ne wCell m v (Ne.symm h2)]
-
-private theorem execRmwPlan_short {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
-    (hsh : isShort wCell sd s.bitLen = true)
-    {idx m v : ℕ} (hidx : idx ≤ s.bitLen / wCell) (hv : Fits wCell v) :
-    RmwOk (by omega) sd s idx m v := by
-  obtain ⟨hwIdx, hmask, hbBound, _⟩ := rmwPlan_bounds sd hlo hidx
   set e := encode wCell (by omega) sd s
   set pl := rmwPlan wCell sd s.bitLen idx
-  obtain ⟨hval, hres, hwl, hbl, hwords, hextra⟩ :=
-    execRmwPlan_run e pl m v hwIdx hmask hbBound hv
-  have hwl' := wordLen_encode_short (by omega) sd s hsh
-  have hbl' := bitLen_encode_short (by omega) sd s hsh
-  refine ⟨hval, hres.trans (short_result hw sd s hlo hhi hsh hidx), ?_⟩
-  refine SplitTape.State.ext_cells hwl hbl (fun i hi => ?_) (fun p hp => ?_)
-  · exact short_word hw sd s hlo hhi hsh hwords ((hwl.trans hwl') ▸ hi)
-  · exact short_extra hw sd s hlo hhi hsh hextra ((hbl.trans hbl') ▸ hp)
+  have hw0 : 0 < wCell := by omega
+  refine Nat.eq_of_testBit_eq fun r => ?_
+  rw [Nat.testBit_or, TailedSpace.State.testBit_readSlot]
+  by_cases hr : r < wCell
+  · have hdm {a : ℕ} := mul_add_div_mod (a := a) hw0 hr
+    have hread {k} (hk : k < s.bitLen) (hh : planHits wCell (wordLen wCell sd s.bitLen) pl k = true)
+        (hrk : k % wCell = r) : e.flatBit k = s.bit (idx * wCell + r) :=
+      (flatBit_encode hw0 sd s hk).trans (congrArg s.bit
+        (congrArg₂ (· * wCell + ·) ((rmwPlan_hits_iff hw sd hlo hhi hidx hk).mp hh) hrk))
+    have h1 : (if pl.hasWord then e.word pl.wIdx &&& pl.wMask else 0).testBit r =
+        ((pl.hasWord && pl.wMask.testBit r) && s.bit (idx * wCell + r)) := by
+      cases hhw : pl.hasWord <;> cases hmr : pl.wMask.testBit r
+      all_goals simp only [hmr, Bool.false_eq_true, ↓reduceIte, Bool.false_and, Bool.true_and,
+        Nat.zero_testBit, Nat.testBit_and, Bool.and_false, Bool.and_true]
+      rw [← e.flatBit_word (hwB hhw) hr]
+      exact hread (mul_wordLen_add_bitLen wCell sd s.bitLen ▸ mul_add_lt_of_word (hwB hhw) hr)
+        (by simp only [planHits, hhw, hdm.1, decide_true, hdm.2, hmr, Bool.and_true, Bool.true_or])
+        hdm.2
+    have h2 : (Nat.ofBits (fun j : Fin pl.bLen => e.extraBit (pl.bOff + j.val))).testBit r =
+        (decide (r < pl.bLen) && s.bit (idx * wCell + r)) := by
+      by_cases hrb : r < pl.bLen
+      · have hwm := mul_wordLen_add_bitLen wCell sd s.bitLen
+        have hbb : pl.bOff + pl.bLen ≤ bitLen wCell sd s.bitLen := hbB
+        rw [Nat.testBit_ofBits_lt _ _ hrb, decide_eq_true hrb, Bool.true_and, ← e.flatBit_extra,
+          show e.wordLen = wordLen wCell sd s.bitLen from rfl]
+        refine hread (by omega) ?_ (mod_eq_sub_of_mem hbo hr (Nat.add_assoc _ _ _).symm)
+        simp only [planHits, Bool.or_eq_true, decide_eq_true_eq]
+        exact Or.inr ⟨by omega, by omega⟩
+      · rw [Nat.testBit_ofBits_ge _ _ (Nat.le_of_not_lt hrb), decide_eq_false hrb, Bool.false_and]
+    rw [h1, h2]
+    cases hb : s.bit (idx * wCell + r)
+    · simp only [Bool.and_false, Bool.or_false, ite_self]
+    · by_cases hrw : r < slotWidth wCell s.bitLen idx
+      · have hq : swapIdx wCell sd s.bitLen (idx * wCell + r) < s.bitLen :=
+          swapIdx_lt sd (Nat.add_lt_of_lt_sub' (hrw.trans_le (Nat.min_le_right _ _)))
+        have hhit := (rmwPlan_hits_iff hw sd hlo hhi hidx hq).mpr (by
+          simp only [swapIdx, hdm.1, hdm.2]
+          exact swapWord_involutive hw sd hhi idx r)
+        simp only [planHits, swapIdx, hdm.1, hdm.2, Bool.or_eq_true, Bool.and_eq_true,
+          decide_eq_true_eq] at hhit
+        simp only [hrw, ↓reduceIte, Bool.and_true]
+        rcases hhit with ⟨⟨hhw, _⟩, hmr⟩ | hmem
+        · rw [hhw, hmr, Bool.true_and, Bool.true_or]
+        · rw [decide_eq_true ((hdm (a := swapWord wCell sd s.bitLen idx r)).2 ▸
+            ((mul_add_mem_iff hw0 hbo hbl).mp hmem).2), Bool.or_true]
+      · have hsw : slotWidth wCell s.bitLen idx = min wCell (s.bitLen - idx * wCell) := rfl
+        exact Bool.noConfusion (hb.symm.trans (s.bit_eq_false_of_ge (by omega)))
+  · cases hhw : pl.hasWord <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.testBit_and,
+      Nat.testBit_lt_two_pow (hm.trans_le (Nat.pow_le_pow_right Nat.two_pos (Nat.le_of_not_lt hr))),
+      Bool.and_false, Nat.zero_testBit, Nat.testBit_ofBits_ge _ _ (hbl.trans (Nat.le_of_not_lt hr)),
+      Bool.false_or, ite_eq_right (Nat.not_lt.mpr ((slotWidth_le wCell s.bitLen idx).trans
+        (Nat.le_of_not_lt hr)))]
 
 /-- Executing `rmwPlan` on `encode` realizes `TailedSpace.State.rmwSlot` and returns the prior
 slot value. -/
-theorem execRmwPlan_spec {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (hlo : 2 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
+theorem execRmwPlan_spec {wCell K : ℕ} (hw : 192 ≤ wCell) (sd : Seed wCell K)
+    (s : TailedSpace.State) (hlo : 1 ≤ s.bitLen / wCell) (hhi : s.bitLen / wCell ≤ 2 ^ K)
     {idx m v : ℕ} (hidx : idx ≤ s.bitLen / wCell) (hv : Fits wCell v) :
     let e := encode wCell (by omega) sd s
     let p := execRmwPlan (rmwPlan wCell sd s.bitLen idx) m v
@@ -1810,9 +1541,38 @@ theorem execRmwPlan_spec {wCell K : ℕ} (hw : 512 ≤ wCell) (sd : Seed wCell K
       (SplitTape.spec wCell).clientResult e p = s.readSlot wCell idx ∧
       (SplitTape.spec wCell).clientState e p =
         encode wCell (by omega) sd (s.rmwSlot wCell idx m v) := by
-  cases hsh : isShort wCell sd s.bitLen with
-  | false => exact execRmwPlan_not_short (by omega) sd s hlo hsh hidx hv
-  | true => exact execRmwPlan_short hw sd s hlo hhi hsh hidx hv
+  set e := encode wCell (by omega) sd s
+  set pl := rmwPlan wCell sd s.bitLen idx
+  have hw0 : 0 < wCell := by omega
+  obtain ⟨hwBound, hmask, hbBound, hblen, hboff⟩ := rmwPlan_bounds_aux sd hlo (fun hsh => by
+    have hlr := sd.lrVal_bounds.1
+    have hlt := (of_decide_eq_true hsh).1
+    omega) hidx
+  obtain ⟨hval, hwl, hbl, hres, hflat⟩ :=
+    execRmwPlan_flat e pl m v hwBound hmask hbBound hboff hblen hv
+  refine ⟨hval, hres.trans (execRmwPlan_result hw sd s hlo hhi hidx hwBound hmask hboff hblen
+    hbBound), SplitTape.State.ext_flatBits hwl hbl fun q hq => ?_⟩
+  have hq' : q < s.bitLen := encode_totalBits wCell (by omega) sd s ▸ Nat.lt_of_lt_of_eq hq
+    (by rw [SplitTape.State.totalBits, SplitTape.State.totalBits, hwl, hbl])
+  rw [hflat q, show e.wordLen = wordLen wCell sd s.bitLen from rfl,
+    flatBit_encode hw0 sd s hq', flatBit_encode hw0 sd (s.rmwSlot wCell idx m v) hq',
+    TailedSpace.State.bit_rmwSlot, show (s.rmwSlot wCell idx m v).bitLen = s.bitLen from rfl]
+  by_cases hh : planHits wCell (wordLen wCell sd s.bitLen) pl q = true
+  · have hp : swapIdx wCell sd s.bitLen q = idx * wCell + q % wCell :=
+      congrArg (· * wCell + q % wCell) ((rmwPlan_hits_iff hw sd hlo hhi hidx hq').mp hh)
+    have hlt : idx * wCell + q % wCell < s.bitLen := hp ▸ swapIdx_lt sd hq'
+    have hr := Nat.mod_lt q hw0
+    have hmin : slotWidth wCell s.bitLen idx = min wCell (s.bitLen - idx * wCell) := rfl
+    simp only [hh, Bool.true_and, hp, Nat.add_sub_cancel_left, Nat.le_add_right, true_and,
+      show idx * wCell + q % wCell < idx * wCell + slotWidth wCell s.bitLen idx from by omega]
+  · rw [Bool.eq_false_iff.mpr hh, Bool.false_and, ite_eq_right Bool.false_ne_true,
+      ite_eq_right fun ⟨h1, h2, _⟩ => by
+        have := slotWidth_le wCell s.bitLen idx
+        have hd := congrArg (· / wCell) (show swapIdx wCell sd s.bitLen q =
+          idx * wCell + (swapIdx wCell sd s.bitLen q - idx * wCell) by omega)
+        rw [(mul_add_div_mod hw0 (by omega : swapIdx wCell sd s.bitLen q - idx * wCell <
+          wCell)).1, swapIdx, (mul_add_div_mod hw0 (Nat.mod_lt q hw0)).1] at hd
+        exact hh ((rmwPlan_hits_iff hw sd hlo hhi hidx hq').mpr hd)]
 
 /-! ## Boundary witnesses -/
 
