@@ -20,9 +20,9 @@ At the end of a column, the diagonal verifier runs a program that satisfies
 `packStaticRegion` lays out: the bit pins that copy the boxed indices and exponents into tier 3,
 the guess pins of the entry template and the three scratch sizes of the evaluator.
 
-`StaticRegionInput.installEntry` writes these five fields. The guess pins come from the entry
-template at one representative index `seed` and the zero exponent. By
-`TorusEntryAddresses.nativePins_eq` the template is the same at every pair of indices and every
+`StaticRegionInput.installEntry` writes these five fields. The guess pins are
+`TorusEntryAddresses.entryPins` at one representative index `seed` and the zero exponent. By
+`TorusEntryAddresses.nativePins_eq` they are the same at every pair of indices and every
 exponent, so one static region serves every query. The scratch sizes are `sd n`, `U n` and
 `se (U n)` at the number `n` of guess pins.
 
@@ -56,23 +56,21 @@ namespace StaticRegionInput
 variable {ι : Type u₁} {k : Type u₂} [Fintype ι] [DecidableEq ι] [Field k] [Finite k]
   {p a b c H : ℕ} [Fact p.Prime] [CharP k p] [Algebra (ZMod p) k]
 
-/-- **Install the Cartier entry.** Set `pinsBit` to the bit pins that read the indices and
-exponents boxed at `entrySrc` through `param` and `axes`, `pinsGuess` to the pins of the packed
-entry template at destination `tier3Base`, and `sdN`, `uN` and `seU` to `sd n`, `U n` and
-`se (U n)`, where `n` is the number of guess pins. The template is taken at the representative
-pair `seed`, `seed` and the zero exponent; by `TorusEntryAddresses.nativePins_eq` it does not
-depend on that choice. The enumeration `param` has `inp.h` coordinates, the number that sizes the
-index rows and the exponent box at `entrySrc`. Every other field is copied from `inp`. -/
+/-- **Install the Cartier entry.** Set `pinsBit` to the bit pins that read the indices and exponents
+boxed at `entrySrc` through `param` and `axes`, `pinsGuess` to the guess pins
+`TorusEntryAddresses.entryPins` of the packed addresses at destination `tier3Base`, and `sdN`, `uN`
+and `seU` to `sd n`, `U n` and `se (U n)`, where `n` is the number of guess pins. The pins are taken
+at the representative pair `seed`, `seed` and the zero exponent; by
+`TorusEntryAddresses.nativePins_eq` they do not depend on that choice. The enumeration `param` has
+`inp.h` coordinates, the number that sizes the index rows and the exponent box at `entrySrc`. Every
+other field is copied from `inp`. -/
 @[expose] noncomputable def installEntry (inp : StaticRegionInput) (param : ι ≃ Fin inp.h)
     (axes : Option ι ≃ Fin c) (B : Module.Basis (Fin a) (ZMod p) k) (u S W I M : ℕ)
     (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
     (seed : Index ι (Fin a) H) (circuit : List (ArithOp ℕ × List ℕ) × List ℕ)
     (sd se U : ℕ → ℕ) : StaticRegionInput :=
-  let pins := ((TorusEntryAddresses.packed c I M (Nat.clog 2 a) inp.tier3Base).layout
-      (torusEntryAxis (k := k) (p := p) axes u S H I M seed seed fun _ => 0)
-      b (Nat.clog 2 p)).nativePins
-    (publicTorusEntryOfGuesses axes B u S H W I M V seed seed (fun _ => 0)
-      (fun _ _ _ => false) circuit (fun _ => false)) torusReadOrDraw
+  let pins := (TorusEntryAddresses.packed c I M (Nat.clog 2 a) inp.tier3Base).entryPins axes B u S
+    H W V circuit seed seed fun _ => 0
   { inp with
     sdN := sd pins.length
     uN := U pins.length

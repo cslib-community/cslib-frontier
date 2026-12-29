@@ -86,15 +86,16 @@ theorem CartierImage.of_packed {mem : ℕ → ℕ} {header dst table decode raw 
 /-- The program `code`, with configuration register `cfgReg`, output register `out`, clock `T` and
 scratch sizes `sd`, `U` and `se`, evaluates a Cartier entry. For every finite field `k`, input box
 `src` and pair of indices `i` and `j`, assume that `cfgReg` holds the address `header` of a
-`CartierImage` with destination `dst`, the bit pins of `src`, the guess pins of the entry template
-for `i`, `j` and `m` at `dst`, and scratch sizes `sd n`, `U n` and `se (U n)`, where `n` is the
-number of guess pins. Assume also that the indices and the exponents `m` are boxed at `src`, that
-`circuit` decides the entry threshold of `g` on these indices, that `2 * H < 2 ^ I`, that the
-exponents are below `2 ^ M`, that the sources lie below `dst`, that the source words of the bit pins
-fit `w` bits and that the end `dst + len + res` of the work area fits `w` bits. Then every run ends
-within `cartierEntryClock T len n` steps with at most `R` coin flips, changes no word outside the
-work area `[dst, dst + len + res)`, has exact binary depth `R`, and register `out` holds `1` with
-probability `Nat.card (BinaryPolynomialEntryChoices …) / 2 ^ R`. -/
+`CartierImage` with destination `dst`, the bit pins of `src`, the guess pins
+`TorusEntryAddresses.entryPins` of the entry template for `i`, `j` and `m` at `dst`, and scratch
+sizes `sd n`, `U n` and `se (U n)`, where `n` is the number of guess pins. Assume also that the
+indices and the exponents `m` are boxed at `src`, that `circuit` decides the entry threshold of `g`
+on these indices, that `2 * H < 2 ^ I`, that the exponents are below `2 ^ M`, that the sources lie
+below `dst`, that the source words of the bit pins fit `w` bits and that the end `dst + len + res`
+of the work area fits `w` bits. Then every run ends within `cartierEntryClock T len n` steps with at
+most `R` coin flips, changes no word outside the work area `[dst, dst + len + res)`, has exact
+binary depth `R`, and register `out` holds `1` with probability
+`Nat.card (BinaryPolynomialEntryChoices …) / 2 ^ R`. -/
 @[expose] def FixedCartierEntry {r : ℕ} (code : Code .exact r) (cfgReg out : Fin r)
     (T sd se U : ℕ → ℕ) : Prop :=
   ∀ {ι k : Type*} [Fintype ι] [DecidableEq ι] [Field k] [Finite k]
@@ -109,12 +110,9 @@ probability `Nat.card (BinaryPolynomialEntryChoices …) / 2 ^ R`. -/
     let len := TorusEntryInput.span c I M (Nat.clog 2 a)
     let base := dst + len
     let addr := TorusEntryAddresses.packed c I M (Nat.clog 2 a) dst
-    let axis := torusEntryAxis (k := k) (p := p) axes u S H I M i j μ
-    let fixed := publicTorusEntryOfGuesses axes B u S H W I M V i j μ
-      (fun _ _ _ => false) circuit (fun _ => false)
     let sources := TorusEntryInput.addresses param axes src
     let pins := TorusEntryInput.pins I M (Nat.clog 2 a) sources
-    let guesses := (addr.layout axis b (Nat.clog 2 p)).nativePins fixed torusReadOrDraw
+    let guesses := addr.entryPins axes B u S H W V circuit i j μ
     let n := guesses.length
     let R := c * (b * Nat.clog 2 p) + Nat.clog 2 p
     let res := entryReservation n (sd n) (U n) (se (U n))
@@ -148,8 +146,11 @@ theorem exists_fixed_cartier_entry :
   refine ⟨_, (BitFrame.Header.code bank).seq test, FrameHeader.ptr _, out, T, sd, se, U,
     ht, hs, he, hu, ?_⟩
   intro ι k _ _ _ _ p a b h c H _ _ _ param axes src B u S W I M V g i j m circuit
-    w header dst x μ len base addr axis fixed sources pins guesses n R res
+    w header dst x μ len base addr sources pins guesses n R res
     hp stored box hI hM correct safe read space
+  let axis := torusEntryAxis (k := k) (p := p) axes u S H I M i j μ
+  let fixed := publicTorusEntryOfGuesses axes B u S H W I M V i j μ
+    (fun _ _ _ => false) circuit (fun _ => false)
   obtain ⟨bitTable, guessTable, cfg, bits, hdr, field, conf, bt, gt, below, bitEnd, guessEnd,
     cfgEnd⟩ := stored
   have size : pins.length = len := TorusEntryInput.pins_length sources
