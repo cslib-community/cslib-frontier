@@ -34,7 +34,15 @@ register_result "fortnow-two-queries-collapse" where
     Cslib.Complexity.TwoQueries.seedTest_eq_true_iff,
     Cslib.Complexity.TwoQueries.exists_seed_of_fooling
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent source check (not human review). A six-point check by a \
+    separate-context Claude Code agent, not the author, on 2026-12-29 read the pinned PDF \
+    (SHA-256 bc78b0631e265b66, text extraction with printed page numbers) against winWin, \
+    PH_eq_PNPOne_of_twoQueryHypothesis and the definitions they use at commit 6fcc725588 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24373#issuecomment-8196833024). \
+    Its first pass, at commit 78c970dfaf, found that the scope omitted that M decides a language \
+    and that Theorem 1 assumed Cai's part of Theorem 2, which the library proves; both are fixed \
+    at the checked commit. It did not inspect the Lean proofs or rendered page images."
   scope := "winWin is Lemma 10 with no hypothesis beyond its statement, for a machine that decides \
     a language: for a sound proof system E in NP and A in PSPACE there is d₀ such that for every \
     d ≥ d₀ a polynomial-time algorithm with a SAT oracle, on x, h and ℓ (h and ℓ in unary) with \

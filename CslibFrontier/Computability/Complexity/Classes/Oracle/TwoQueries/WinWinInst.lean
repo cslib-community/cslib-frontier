@@ -7,9 +7,9 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.AccSem
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.SigmaTwoCollapse
 public import CslibFrontier.Computability.Complexity.Classes.S2P
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.AccSem
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgArith
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgNum
 import CslibFrontier.Computability.Complexity.Classes.S2P.ZPPNP.Inclusion
@@ -36,7 +36,7 @@ the checking program of [Fortnow2026, Section 5] has the data of
   Query*][Fortnow2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.TwoQueries
 
@@ -158,11 +158,12 @@ theorem winWin : WinWin :=
 /-- **Theorem 1 of [Fortnow2026]: if `P^{NP[1]} = P^{NP[2]}`, then `PH = P^{NP[1]}`.** The
 hypothesis `H` is the inclusion `P^{NP[2]} ⊆ P^{NP[1]}`; the other one always holds.
 
-The theorem is conditional on the two results that the paper cites from published work and that are
-not in the library: Theorem 2, used as the two implications `HBF` (`P^{NP} ⊆ P^{NP[1]}`, Buhrman and
-Fortnow) and `HS` (`Σ₂ ⊆ S₂P`, Fortnow, Pavan and Sengupta) from the two-queries hypothesis, and
-Theorem 3 (`HardTablePRG`). The third part of Theorem 2, `S₂P ⊆ ZPP^{NP}`, is Cai's theorem
-[Cai2007], `S2P_subset_ZPPNP` in the library. Lemma 10, the win-win lemma, is proved (`winWin`). -/
+The theorem is conditional on the parts of two results, cited by the paper from published work, that
+are not in the library: two parts of Theorem 2, used as the implications `HBF`
+(`P^{NP} ⊆ P^{NP[1]}`, Buhrman and Fortnow) and `HS` (`Σ₂ ⊆ S₂P`, Fortnow, Pavan and Sengupta) from
+the two-queries hypothesis, and Theorem 3 (`HardTablePRG`). The third part of Theorem 2,
+`S₂P ⊆ ZPP^{NP}`, is Cai's theorem [Cai2007], `S2P_subset_ZPPNP` in the library. Lemma 10, the
+win-win lemma, is proved (`winWin`). -/
 theorem PH_eq_PNPOne_of_twoQueryHypothesis (HBF : TwoQueryHypothesis → PNPCollapse)
     (HS : TwoQueryHypothesis → SigmaP 2 encBits ⊆ S2P encBits) (HG : HardTablePRG)
     (H : TwoQueryHypothesis) : PH encBits = PWithOracleQueries 𝒮 (fun _ => 1) encBits :=
