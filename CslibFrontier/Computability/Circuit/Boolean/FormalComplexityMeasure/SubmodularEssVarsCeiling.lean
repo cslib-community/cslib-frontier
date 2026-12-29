@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasur
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.EssentialVars
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.BooleanAnalysis.InfluenceBasic
 import CslibFrontier.Foundations.Data.BitString.FlipExpect
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -420,11 +419,6 @@ theorem totalInfluence_signVal_coord {n : ℕ} (j : Fin n) :
     totalInfluence (fun x : BitString n => signVal (x j)) = 1 := by
   simpa only [parityOn_singleton, card_singleton, Nat.cast_one] using
     totalInfluence_signVal_parityOn ({j} : Finset (Fin n))
-
-/-- Total influence is negation-invariant on Boolean functions. -/
-theorem totalInfluence_signVal_not {n : ℕ} (f : BooleanFunction n) :
-    totalInfluence (fun x => signVal (!f x)) = totalInfluence (fun x => signVal (f x)) :=
-  Cslib.BitString.totalInfluence_signVal_not f
 
 /-- The directed even-to-odd hypercube cut functional `μ_eo`:
 `4 * 𝔼_u [1[parity(u) = false] * ∑_j 1[f(u) = false ∧ f(u ⊕ e_j) = true]]`. -/
