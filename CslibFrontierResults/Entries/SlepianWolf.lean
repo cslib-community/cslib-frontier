@@ -41,7 +41,14 @@ register_result "slepian-wolf-coding-region" where
     Cslib.Probability.Coding.slepianWolfAchievable_identicalFairBits_iff,
     Cslib.Probability.Coding.slepianWolfAchievable_independentFairBits_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source check (codex-source-24273) at \
+    https://github.com/cslib-community/cslib-frontier/pull/24273#issuecomment-8185269276 \
+    and independent code review at \
+    https://github.com/cslib-community/cslib-frontier/pull/24273#pullrequestreview-6544688542 \
+    (audit baseline commit b45beaa825d7761cfba1ca84ad855482a0b3ad20), covering both \
+    registered headlines (slepianWolfAchievable_iff and slepianWolfAchievableRegion_eq) \
+    against CoverThomas2006, 2nd ed., §15.4, Theorem 15.4.1, p. 550."
   scope := "Correlated i.i.d. draws from a joint distribution p : PMF (α × β) on finite types \
     (nonempty via p.support_nonempty), with deterministic separate encoders into Fin (M n) and \
     Fin (N n) of positive message counts and a joint decoder reconstructing both length-n blocks. \
