@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Engines
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
 
 /-!
 # Cited Res(⊕) exchange: `Family`
@@ -28,24 +29,6 @@ variable {I J : Type} [Fintype I] {w b d t s : ℕ} {H : I → Finset J}
 
 
 variable {r : ℕ}
-open Classical in
-/-- For w ≥ 1 and r ≤ N, pruning pays at least the common exponent. -/
-theorem rate_le_prune {N : ℕ} (pos : 0 < w) (np : 0 < N) (cap : r ≤ N) :
-    rate w N r ≤ (r:ℝ)^2 / (((2 * Majority.bits w * N : ℕ) : ℝ)) := by
-  have bp : 0 < Majority.bits w := Nat.succ_pos _
-  have small : (r:ℝ) / N ≤ 1 :=
-    (div_le_one (by positivity)).mpr (by exact_mod_cast cap)
-  have weaker := pow_le_pow_of_le_one (by positivity) small (show 1 ≤ w from pos)
-  rw [pow_one] at weaker
-  calc
-    _ = (r:ℝ) * ((r:ℝ)/N)^w / (2 * (Majority.bits w:ℝ)) := by
-      unfold rate Majority.mass
-      rw [pow_succ,div_pow,mul_comm ((r:ℝ)^w),mul_div_assoc]
-    _ ≤ (r:ℝ) * ((r:ℝ)/N) / (2 * (Majority.bits w:ℝ)) := by gcongr
-    _ = _ := by
-      push_cast
-      field_simp
-
 open Classical in
 /-- The factor from the base instance size, before scaling the width. -/
 theorem size_bound {N d : ℕ} (hd : 0 < d)

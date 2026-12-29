@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Adapter
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Basis
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Local
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import Mathlib.RingTheory.Noetherian.Basic
@@ -30,71 +31,6 @@ variable {I J : Type} [Fintype I] {w b d t s : ℕ} {H : I → Finset J}
   {F : Set (Pattern I d)} {a : Pattern I d} {ρ : I → Mode}
   {P C T : Term I b} {Γ : Set (Term I b)}
 
-
-section
-variable {K : Type} [Field K]
-open MvPolynomial
-
-open Classical in
-/-- All functions vanishing on the legal views of a small base scope. -/
-def Local (K : Type) [Field K] (H : I → Finset J) (F : Set (Pattern I d)) (b : Pattern I d) :
-    Set ((I → Bool) → K) :=
-  {f | ∃ U : Finset I, #U ≤ d ∧ DependsOn f U ∧ ∀ x, Allowed H F b U x → f x = 0}
-open Classical in
-theorem local_hard (st : Stable H F) {b : Pattern I d} (ok : b ∉ F) (hd : 0 < d) :
-    (1 : (I → Bool) → K) ∉ cubeDerivable (Local K H F b) d := by
-  classical
-  intro der
-  let L := Local K H F b
-  obtain ⟨S,sub,span⟩ := (Submodule.fg_span_iff_fg_span_finset_subset L).mp
-    (IsNoetherian.noetherian (R := K) (Submodule.span K L))
-  have pick (i : ↥S) : ∃ f : MvPolynomial I K, Input H F b f ∧
-      f.totalDegree ≤ d ∧ evalCubeHom I K f = i.val := by
-    obtain ⟨U,hu,dep,van⟩ := sub i.property
-    have low := local_low hu (fun _ _ h => dep h)
-    rw [lowDegree_eq_map_restrictTotalDegree] at low
-    obtain ⟨p,hp,e⟩ := low
-    have ev : evalCubeHom I K p = i.val := e
-    have point (x) : eval (fieldBit K ∘ x) p = i.val x := by
-      rw [← ev, evalCubeHom_apply]
-      rfl
-    refine ⟨p, ⟨U,by omega,?_,?_⟩,(mem_restrictTotalDegree _ _ _).mp hp,ev⟩
-    · intro x y he
-      rw [point,point]; exact dep he
-    · intro x hx
-      rw [point]; exact van x hx
-  choose g hg using pick
-  let ps := S.attach.toList.map g
-  let A := evalCubeHom I K '' {f | f ∈ ps}
-  have le : cubeDerivable L d ≤ cubeDerivable A d := by
-    refine cubeDerivable_le (fun f hf _ => ?_) (fun i p hp h => bitVal_mul_mem_cubeDerivable hp h)
-    have mem : f ∈ Submodule.span K (S : Set ((I → Bool) → K)) := by
-      rw [← span]; exact Submodule.subset_span hf
-    refine (Submodule.span_le.mpr ?_ : Submodule.span K (S : Set ((I → Bool) → K)) ≤
-      cubeDerivable A d) mem
-    intro t ht
-    let i : ↥S := ⟨t,ht⟩
-    obtain ⟨U,hu,dep,_⟩ := sub ht
-    exact mem_cubeDerivable_of_mem ⟨g i,List.mem_map.mpr ⟨i,by simp,rfl⟩,(hg i).2.2⟩
-      (local_low hu (fun _ _ h => dep h))
-  apply ok
-  apply st
-  refine Reject.pc K (ps ++ Algebraic.boolAxioms I K) ?_
-    ((PC.RefutableInDegree.of_one_mem_cubeDerivable ?_ (le der)).mono (List.Subset.refl _)
-      (by omega))
-  · intro f hf
-    rcases List.mem_append.mp hf with h | h
-    · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
-      exact (hg i).1
-    obtain ⟨i,rfl⟩ := Algebraic.mem_boolAxioms.mp h
-    exact boolean_input hd i
-  · intro f hf
-    obtain ⟨i,_,rfl⟩ := List.mem_map.mp hf
-    exact (hg i).2.1.trans (by omega)
-
-
-
-end
 
 open Classical in
 /-- Only the first 2w+1 address bits vary. -/
