@@ -5373,6 +5373,18 @@ open scoped NNReal
 private theorem bcCap_unary : ComputableInPolyTime bcCap encUnary encUnary := by
   realize_ppt [bcCap]
 
+-- Direct checks for shared `computable_authGMWCaps_unary` and `authGMWOfBitOTBaseErr_eq`.
+private example (n κ : ℕ) :
+    ComputableInPolyTime (authGMWMultiCap n bcCap) encUnary encUnary ∧
+      ComputableInPolyTime (authGMWPairCap bcCap) encUnary encUnary ∧
+      ComputableInPolyTime (multiHComPairCap n (authGMWMultiCap n bcCap)) encUnary encUnary ∧
+      authGMWOfBitOTBaseErr n bcCap κ =
+        multiHComWordOfBitOTErr n (authGMWMultiCap n bcCap) κ +
+          (pairCount n : ℝ≥0) * hComMulOfBitOTErr (authGMWPairCap bcCap) κ +
+          authGMWWordErr n bcCap κ := by
+  obtain ⟨h1, h2, h3⟩ := computable_authGMWCaps_unary n bcCap_unary
+  exact ⟨h1, h2, h3, authGMWOfBitOTBaseErr_eq n bcCap κ⟩
+
 private abbrev ARQ := AuthGMWOfBCBitOTRealQ
 private abbrev ARR := AuthGMWOfBCBitOTRealR
 private abbrev ACQ := AuthGMWOfBCBitOTCompNetQ
@@ -5384,14 +5396,6 @@ private def tailSim3 := authGMWWordTailSimOfBCBitOT 3 bcCap
 private def sim3 := authGMWWordSimOfBCBitOT 3 bcCap
 private def callSrc3 := authGMWOfBCBitOTCallSource 3 bitsPort
 private def execCallSrc3 := authGMWOfBCBitOTExecCutCallSource 3 bitsPort
-
-private abbrev execCallTgt (n : ℕ) [NeZero n] (cap : ℕ → ℕ) {Q R : Type}
-    (control : WordPort Q R) :
-    Computational.ConcreteProfile n (AuthGMWInput n) AuthGMWOutput
-      (AuthGMWBackQ n) (AuthGMWBackR n) Q R ℕ :=
-  { adversary := (authGMWExecCutTarget n cap control).Eligible control
-    tester := fun _ _ S C Z _ =>
-      (authGMWExecCutTarget n cap control).Tests (authGMWPartyPort n) control S C Z }
 
 private abbrev slot1 (n : ℕ) : Fin (pairCount n + 2) := (0 : Fin (pairCount n + 1)).succ
 
@@ -5781,7 +5785,7 @@ private theorem execCut_closeout (n κ₀ : ℕ) [NeZero n] (i : Fin n)
         (compSim (authGMWWordSimOfBCBitOT n bcCap)
           (dummyAdversary n (AuthGMWOfBCBitOTRealQ n) (AuthGMWOfBCBitOTRealR n)))
         C (closeEnv n i q₂) ∧
-      (execCallTgt n bcCap (authGMWOfBCBitOTRealNetPort n)).tester κ₀ 4
+      (authGMWExecCutCallTarget n bcCap (authGMWOfBCBitOTRealNetPort n)).tester κ₀ 4
         (compSim (authGMWWordSimOfBCBitOT n bcCap)
           (dummyAdversary n (AuthGMWOfBCBitOTRealQ n) (AuthGMWOfBCBitOTRealR n)))
         C (closeEnv n i q₂) bcUnaryDraw ∧
@@ -5902,7 +5906,7 @@ private example {Q R : Type} (control : WordPort Q R) (P : ℕ → Bool) (C : Fi
     Computational.ConcreteEmulates callSrc3 (authGMWWordCallTarget 3 bitsPort) proto3
       (fAuthGMWWord 3 bcCap).toProtocol (fun _ q => q) (authGMWOfBCBitOTErr 3 bcCap)) <|
   And.intro (authGMWWordOfBCBitOT_execCut_concreteEmulates_of_syncBarrier 3 bcCap_unary bitsPort :
-    Computational.ConcreteEmulates execCallSrc3 (execCallTgt 3 bcCap bitsPort) proto3
+    Computational.ConcreteEmulates execCallSrc3 (authGMWExecCutCallTarget 3 bcCap bitsPort) proto3
       (fAuthGMWWord 3 bcCap).toProtocol (fun _ q => q) (authGMWOfBCBitOTErr 3 bcCap))
     (execCap_authGMWWordProtocolOfBCBitOT_of_cost 3 bcCap_unary hD.1 hD.2.requestCostBounded C ZP
       hcostP)
@@ -6075,7 +6079,7 @@ private example (C : Finset (Fin 3)) :
         (fAuthGMWWord 3 bcCap).toProtocol S C fb ∧
       ¬ (authGMWExecCutTarget 3 bcCap bitsPort).Tests (authGMWPartyPort 3) bitsPort S C fb ∧
       ¬ (authGMWOfBCBitOTExecCutSource 3 bitsPort).Tests (authGMWPartyPort 3) bitsPort A C fb ∧
-      ¬ (execCallTgt 3 bcCap bitsPort).tester 60 0 S C fb bcUnaryDraw ∧
+      ¬ (authGMWExecCutCallTarget 3 bcCap bitsPort).tester 60 0 S C fb bcUnaryDraw ∧
       ¬ execCallSrc3.tester 60 0 A C fb bcUnaryDraw ∧
       ¬ Nonempty (Computational.Witness (authGMWPartyPort 3) bitsPort
         (authGMWOfBCBitOTSource 3 bitsPort) (authGMWExecCutTarget 3 bcCap bitsPort)
@@ -6208,7 +6212,7 @@ private example :
     ¬ Computational.EmulatesOn (authGMWPartyPort 3) port (authGMWOfBCBitOTExecCutSource 3 port)
         (authGMWExecCutTarget 3 bcCap port) forge3 (fAuthGMWWord 3 bcCap).toProtocol ∧
       ¬ Computational.ConcreteEmulates (authGMWOfBCBitOTExecCutCallSource 3 port)
-        (execCallTgt 3 bcCap port) forge3 (fAuthGMWWord 3 bcCap).toProtocol
+        (authGMWExecCutCallTarget 3 bcCap port) forge3 (fAuthGMWWord 3 bcCap).toProtocol
         (fun _ q => q) (authGMWOfBCBitOTErr 3 bcCap) := by
   intro port
   have hD := authGMWOfBCBitOTSource_eligible_dummy 3
