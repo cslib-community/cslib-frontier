@@ -48,9 +48,8 @@ observability and logging-policy separations for `ObservableRO.obsResource`.
   `Cslib.Crypto.Protocols.UC.ObservableRO.toObsReq`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.toProgReq`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.eraseObserve`,
-  `Cslib.Crypto.Protocols.UC.ObservableRO.eraseProgram`,
-  `Cslib.Crypto.Protocols.UC.ObservableRO.mapGlobalPort`: shared hash/read-only interface,
-  embeddings, and stamp-preserving erasure maps.
+  `Cslib.Crypto.Protocols.UC.ObservableRO.eraseProgram`: shared hash/read-only interface,
+  embeddings, and erasure maps (lifted via `Cslib.Crypto.Protocols.UC.GlobalPort.mapGlobalPort`).
 * `Cslib.Crypto.Protocols.UC.ObservableRO.obsROReaderProto`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.obsROCheckObserveProto`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.obsROUnauthObserveProto`,
@@ -65,9 +64,7 @@ observability and logging-policy separations for `ObservableRO.obsResource`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.ObservableRO.obsROCoinBitCost_hash`,
-  `Cslib.Crypto.Protocols.UC.ObservableRO.obsROCoinBitCost_observe`,
-  `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_handle_isCostBounded_hash_hit`,
+* `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_handle_isCostBounded_hash_hit`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_handle_isCostBounded_hash_miss_iff`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_handle_isCostBounded_coinBits`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_runFrom_isCostBounded_coinBits`,
@@ -77,9 +74,7 @@ observability and logging-policy separations for `ObservableRO.obsResource`.
   `Cslib.Crypto.Protocols.UC.ObservableRO.globalExec_obsResource_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.globalExec_obsResource_auth_isQueryBounded`: exact
   hit/miss coin-bit bounds, zero-cost cached/observe-only runs, and tight factor-`1` budgets.
-* `Cslib.Crypto.Protocols.UC.ObservableRO.mapGlobalPort_comp`,
-  `Cslib.Crypto.Protocols.UC.ObservableRO.gAbsorbAdversary_mapGlobalPort`,
-  `Cslib.Crypto.Protocols.UC.ObservableRO.eval_globalExec_obsResource_hashOnly_eq_progResource`,
+* `Cslib.Crypto.Protocols.UC.ObservableRO.eval_globalExec_obsResource_hashOnly_eq_progResource`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.globalExec_obsResource_eraseObserve`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.globalExec_progResource_eraseProgram`,
   `Cslib.Crypto.Protocols.UC.ObservableRO.obsResource_run_eval_eq_of_policy_agree`,
@@ -367,30 +362,6 @@ abbrev HashReply (Sid : Type) {X : Type} (V : X → Type) : Sid × X → Type :=
   | .read sid x => ProbOracleComp.query (sid, x)
   | .program _ => pure false
 
-/-- Translate the global-port requests of a stamped or scoped program along `σ`, preserving caller
-stamps and the left port. -/
-@[expose] def mapGlobalPort {ι I Q₁ Q₂ : Type} {L : ι → Type} {R₁ : Q₁ → Type} {R₂ : Q₂ → Type}
-    {α : Type} (σ : (q : Q₁) → ProbOracleComp R₂ (R₁ q))
-    (p : ProbOracleComp (L ⊕ₒ (fun r : I × Q₁ => R₁ r.2)) α) :
-    ProbOracleComp (L ⊕ₒ (fun r : I × Q₂ => R₂ r.2)) α :=
-  ProbOracleComp.simulate (fun
-    | .inl i => ProbOracleComp.query (spec := L ⊕ₒ (fun r : I × Q₂ => R₂ r.2)) (.inl i)
-    | .inr (c, q) => ProbOracleComp.simulate
-        (fun r => ProbOracleComp.query (spec := L ⊕ₒ (fun r : I × Q₂ => R₂ r.2)) (.inr (c, r)))
-        (σ q)) p
-
-/-- Composing two `mapGlobalPort` translations matches the composed per-request translator. -/
-theorem mapGlobalPort_comp {ι I α Q₁ Q₂ Q₃ : Type} {L : ι → Type}
-    {R₁ : Q₁ → Type} {R₂ : Q₂ → Type} {R₃ : Q₃ → Type}
-    (σ₁ : (q : Q₁) → ProbOracleComp R₂ (R₁ q)) (σ₂ : (q : Q₂) → ProbOracleComp R₃ (R₂ q))
-    (σ₃ : (q : Q₁) → ProbOracleComp R₃ (R₁ q))
-    (h : ∀ q, ProbOracleComp.simulate σ₂ (σ₁ q) = σ₃ q)
-    (p : ProbOracleComp (L ⊕ₒ (fun r : I × Q₁ => R₁ r.2)) α) :
-    mapGlobalPort σ₂ (mapGlobalPort σ₁ p) = mapGlobalPort σ₃ p := by
-  simp only [mapGlobalPort, ProbOracleComp.simulate_simulate]
-  refine congrArg (ProbOracleComp.simulate · p) (funext fun | .inl _ => rfl | .inr (_, q) => ?_)
-  simp only [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_query, ← h q]
-
 private theorem outside_no_func {D : Set (Position Sid n)}
     (hfunc : ∀ i : Sid, (⟨i, none⟩ : Position Sid n) ∈ D) (C : Finset (Fin n))
     {c : Caller (Position Sid n)} (hc : c ∈ outside D Position.party C) (i : Sid) :
@@ -399,56 +370,19 @@ private theorem outside_no_func {D : Set (Position Sid n)}
   obtain ⟨_, -, hp⟩ := hc (hfunc i)
   cases hp
 
-/-- Absorbing an adversary whose global-port calls are translated by `mapGlobalPort σ` into an
-environment translated by `mapGlobalPort σ` commutes with `mapGlobalPort σ`. -/
-theorem gAbsorbAdversary_mapGlobalPort {In Out NQ NR AQ AR I Q₁ Q₂ : Type}
-    {R₁ : Q₁ → Type} {R₂ : Q₂ → Type} (σ : (q : Q₁) → ProbOracleComp R₂ (R₁ q)) (C : Finset (Fin n))
-    (A : GlobalAdversary n AQ AR NQ NR (fun r : I × Q₁ => R₁ r.2))
-    (Z : GlobalEnvironment n In Out AQ AR (fun r : I × Q₁ => R₁ r.2)) (κ : ℕ) (z : List Bool) :
-    gAbsorbAdversary C (fun k c => ⟨_, (A k c).init, fun q s =>
-        mapGlobalPort σ (((A k c).handle q).run s)⟩) (fun k w => mapGlobalPort σ (Z k w)) κ z =
-      mapGlobalPort σ (gAbsorbAdversary C A Z κ z) := by
-  let M₁ := gLiftAdversary (n := n) (In := In) (Out := Out)
-    ⟨(A κ C).State, (A κ C).init, fun q s => mapGlobalPort σ (((A κ C).handle q).run s)⟩
-  refine Machine.link_simulate_left M₁ (gLiftAdversary (A κ C)) id _ _ (id_map _).symm
-    (fun q s => ?_) (Z κ z)
-  simp only [M₁, gLiftAdversary, Prod.map_id, id_map] at s ⊢
-  rcases q with (p | q) | ⟨c, g⟩
-  · exact (Machine.runFrom_query M₁ (.inl (.inl p)) s).trans (by
-      simp [M₁, gLiftAdversary, StateT.run, StateT.lift, bind_pure_comp, mapGlobalPort])
-  · refine (Machine.runFrom_query M₁ (.inl (.inr q)) s).trans ?_
-    simp only [M₁, gLiftAdversary, StateT.run, liftNetWithG, mapGlobalPort, ProbOracleComp.simulate,
-      OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
-    refine congrArg (OracleComp.interpret · (((A κ C).handle q).run s)) (funext fun
-      | .inl _ | .inr (.inl _) => by simp [OracleComp.sumHandler, ProbOracleComp.sample,
-          ProbComp.unifFin, ProbOracleComp.query]
-      | .inr (.inr _) => by
-        simp only [OracleComp.sumHandler, ProbOracleComp.query, OracleComp.interpret_query,
-          OracleComp.interpret_interpret]
-        exact congrArg (OracleComp.interpret · (σ _)) (funext fun q' => by
-          cases q' <;> simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin]))
-  · refine (Machine.runFrom_simulate_of_forward M₁ s
-      (fun r => ProbOracleComp.query (Sum.inr (c, r)))
-      (fun r => ProbOracleComp.query (Sum.inr (c, r)))
-      (fun r => (Machine.runFrom_query M₁ (.inr (c, r)) s).trans (by
-        simp [M₁, gLiftAdversary, StateT.run, StateT.lift, bind_pure_comp])) (σ g)).trans ?_
-    simp [StateT.run, StateT.lift, bind_pure_comp, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query]
-    rfl
-
 private theorem globalExec_strip_auth {D : Set (Position Sid n)} {In Out NQ NR AQ AR Q : Type}
     {R : Q → Type} (hfunc : ∀ i : Sid, (⟨i, none⟩ : Position Sid n) ∈ D)
     (G : GlobalSetup (Stamped (Position Sid n) R)) (f : Sid × X → Q)
     (strip : (q : Q) → ProbOracleComp (fun p => R (f p)) (R q))
     (hstrip : ∀ c, (∀ i, c ≠ .component ⟨i, none⟩) → ∀ κ q s, ((G κ).handle (c, q)).run s =
       (G κ).runFrom (ProbOracleComp.simulate (fun r => ProbOracleComp.query (c, f r)) (strip q)) s)
-    (ψ : GlobalProtocol n In Out NQ NR (Inside D (fun p => R (f p))))
+    (π : GlobalProtocol n In Out NQ NR (Inside D R))
     (A : ScopedAdv D Position.party AQ AR (RoutedNetQ n In NQ) (RoutedNetR Out NR) R)
     (C : Finset (Fin n)) (Z : GlobalEnvironment n In Out AQ AR
       (Inside (outside D Position.party C) R)) (κ : ℕ) (z : List Bool) :
-    GlobalExec G (bindTarget (inside D) (bindTarget (B := Inside D R) (Prod.map id f) ψ))
+    GlobalExec G (bindTarget (inside D) π)
       (routeAccess A) C (bindEnv (install (outside D Position.party C)) Z) κ z =
-    GlobalExec G (bindTarget (Prod.map id f) (bindTarget (inside D) ψ))
+    GlobalExec G (bindTarget (inside D) π)
       (bindAdv (Prod.map id f) (routeAccess fun k c => ⟨_, (A k c).init,
         fun q s => mapGlobalPort strip (((A k c).handle q).run s)⟩)) C
       (bindEnv (Prod.map id f) (bindEnv (install (outside D Position.party C))
@@ -458,11 +392,8 @@ private theorem globalExec_strip_auth {D : Set (Position Sid n)} {In Out NQ NR A
   let A₁ :=
     bindAdv (n := n) (B := Inside P R) (accessOutsideMap D Position.party C) fun k _ => A k C
   let Zc := gAbsorbAdversary C A₁ Z κ z
-  let M := (shareRight (routeCorrupt C (bindTarget (B := S)
-    (Prod.map id f) (bindTarget (inside D) ψ) κ C))).comp (G κ)
-  refine (congrArg (fun p => GlobalExec G p (routeAccess.atSet A C) C (bindEnv (install P) Z) κ z)
-    ((bindTarget_comp (B := S) (inside D) (Prod.map id f) ψ).trans
-      (bindTarget_comp (B := S) (Prod.map id f) (inside D) ψ).symm)).trans ?_
+  let M := (shareRight (routeCorrupt C (bindTarget (B := S) (inside D) π κ C))).comp (G κ)
+  change GlobalExec G _ (routeAccess.atSet A C) C (bindEnv (install P) Z) κ z = _
   rw [gExec_eq_gExec_dummy, gAbsorbAdversary_install, gExec_dummyAdversary, ← Machine.run_comp,
     gExec_eq_gExec_dummy, gAbsorbAdversary_bind, gExec_dummyAdversary, ← Machine.run_comp]
   let E := execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)
@@ -748,22 +679,21 @@ theorem eval_globalExec_obsResource_policy_eq_of_auth
 /-- **Authenticated `.observe` erasure on `GlobalExec`:** when `D` reserves all functionality
 positions (`∀ i, ⟨i, none⟩ ∈ D`), replacing every `.observe` call of a scoped adversary `A` and
 outside environment `Z` by `pure none` via `eraseObserve` preserves `GlobalExec` identically on any
-hash-only protocol `ψ`. -/
+protocol `π` over `Inside D (ObsReply Sid V)` (including protocols that themselves call `.observe`
+at reserved functionality positions). -/
 theorem globalExec_obsResource_eraseObserve {D : Set (Position Sid n)}
     {In Out NQ NR AQ AR : Type} (hfunc : ∀ i : Sid, (⟨i, none⟩ : Position Sid n) ∈ D)
     (shouldLog : Caller (Position Sid n) → Sid → Bool)
-    (ψ : GlobalProtocol n In Out NQ NR (Inside D (HashReply Sid V)))
+    (π : GlobalProtocol n In Out NQ NR (Inside D (ObsReply Sid V)))
     (A : ScopedAdv D Position.party AQ AR (RoutedNetQ n In NQ) (RoutedNetR Out NR) (ObsReply Sid V))
     (C : Finset (Fin n))
     (Z : GlobalEnvironment n In Out AQ AR (Inside (outside D Position.party C) (ObsReply Sid V)))
     (κ : ℕ) (z : List Bool) :
     GlobalExec (obsResource n Sid V shouldLog)
-        (bindTarget (inside D) (bindTarget (B := Inside D (ObsReply Sid V))
-          (Prod.map id toObsReq) ψ))
+        (bindTarget (inside D) π)
         (routeAccess A) C (bindEnv (install (outside D Position.party C)) Z) κ z =
       GlobalExec (obsResource n Sid V shouldLog)
-        (bindTarget (B := Stamped (Position Sid n) (ObsReply Sid V))
-          (Prod.map id toObsReq) (bindTarget (inside D) ψ))
+        (bindTarget (inside D) π)
         (bindAdv (B := Stamped (Position Sid n) (ObsReply Sid V)) (Prod.map id toObsReq)
           (routeAccess fun k c => ⟨(A k c).State, (A k c).init, fun q s =>
             mapGlobalPort eraseObserve (((A k c).handle q).run s)⟩)) C
@@ -779,14 +709,15 @@ theorem globalExec_obsResource_eraseObserve {D : Set (Position Sid n)}
         · rfl
         · exact False.elim (hc i rfl)
         · rfl)
-    ψ A C Z κ z
+    π A C Z κ z
 
 /-- **Authenticated `.program` erasure on `GlobalExec`:** symmetric dual for
 `ProgrammableRO.resource`, replacing unauthorized `.program` calls of `A` and `Z` by `pure false`
-via `eraseProgram`. -/
+via `eraseProgram` on any protocol `π` over `Inside D (ProgrammableRO.Reply Sid V)` (including
+protocols that themselves call `.program` at reserved functionality positions). -/
 theorem globalExec_progResource_eraseProgram {D : Set (Position Sid n)}
     {In Out NQ NR AQ AR : Type} (hfunc : ∀ i : Sid, (⟨i, none⟩ : Position Sid n) ∈ D)
-    (ψ : GlobalProtocol n In Out NQ NR (Inside D (HashReply Sid V)))
+    (π : GlobalProtocol n In Out NQ NR (Inside D (ProgrammableRO.Reply Sid V)))
     (A : ScopedAdv D Position.party AQ AR (RoutedNetQ n In NQ) (RoutedNetR Out NR)
       (ProgrammableRO.Reply Sid V))
     (C : Finset (Fin n))
@@ -794,12 +725,10 @@ theorem globalExec_progResource_eraseProgram {D : Set (Position Sid n)}
       (Inside (outside D Position.party C) (ProgrammableRO.Reply Sid V)))
     (κ : ℕ) (z : List Bool) :
     GlobalExec (ProgrammableRO.resource n Sid V)
-        (bindTarget (inside D) (bindTarget (B := Inside D (ProgrammableRO.Reply Sid V))
-          (Prod.map id toProgReq) ψ))
+        (bindTarget (inside D) π)
         (routeAccess A) C (bindEnv (install (outside D Position.party C)) Z) κ z =
       GlobalExec (ProgrammableRO.resource n Sid V)
-        (bindTarget (B := Stamped (Position Sid n) (ProgrammableRO.Reply Sid V))
-          (Prod.map id toProgReq) (bindTarget (inside D) ψ))
+        (bindTarget (inside D) π)
         (bindAdv (B := Stamped (Position Sid n) (ProgrammableRO.Reply Sid V))
           (Prod.map id toProgReq)
           (routeAccess fun k c => ⟨(A k c).State, (A k c).init, fun q s =>
@@ -817,7 +746,7 @@ theorem globalExec_progResource_eraseProgram {D : Set (Position Sid n)}
         · rfl
         · exact False.elim (hc i rfl)
         · rfl)
-    ψ A C Z κ z
+    π A C Z κ z
 
 /-- **Authenticated passive-observation erasure (`AuthEmulatesWithin` equivalence):** when `D`
 reserves all functionality positions (`∀ i, ⟨i, none⟩ ∈ D`), hash-only protocols `π` and `φ` satisfy
@@ -838,16 +767,12 @@ theorem authEmulatesWithin_obsResource_iff_progResource
         (bindTarget (B := Inside D (ProgrammableRO.Reply Sid V)) (Prod.map id toProgReq) π)
         (bindTarget (B := Inside D (ProgrammableRO.Reply Sid V))
           (Prod.map id toProgReq) φ) g ε := by
-  let o2p : (q : ObsRequest Sid X) → ProbOracleComp (ProgrammableRO.Reply Sid V) (ObsReply Sid V q)
-    | .hash s x => ProbOracleComp.query (spec := ProgrammableRO.Reply Sid V) (.read s x)
-    | .observe => pure none
+  let o2p : ∀ q, ProbOracleComp (ProgrammableRO.Reply Sid V) (ObsReply Sid V q)
+    | .hash s x => ProbOracleComp.query (toProgReq (V := V) (s, x)) | .observe => pure none
   let p2o : ∀ q, ProbOracleComp (ObsReply Sid V) (ProgrammableRO.Reply Sid V q)
-    | .read s x => ProbOracleComp.query (spec := ObsReply Sid V) (.hash s x)
-    | .program _ => pure false
-  have ho2p : ∀ q, ProbOracleComp.simulate eraseProgram (o2p q) = eraseObserve q
-    | .hash _ _ | .observe => rfl
-  have hp2o : ∀ q, ProbOracleComp.simulate eraseObserve (p2o q) = eraseProgram q
-    | .read _ _ | .program _ => rfl
+    | .read s x => ProbOracleComp.query (toObsReq (s, x)) | .program _ => pure false
+  have ho2p q : ProbOracleComp.simulate eraseProgram (o2p q) = eraseObserve q := by cases q <;> rfl
+  have hp2o q : ProbOracleComp.simulate eraseObserve (p2o q) = eraseProgram q := by cases q <;> rfl
   have hqb_o : ∀ q, OracleComp.IsQueryBounded (o2p q) 1
     | .hash _ _ => .query _ | .observe => .pure _ 1
   have hqb_p : ∀ q, OracleComp.IsQueryBounded (p2o q) 1
@@ -880,9 +805,13 @@ theorem authEmulatesWithin_obsResource_iff_progResource
       (bindTarget (inside D) ψ) (routeAccess (mapA eraseObserve A₂)) C
       (bindEnv (install _) fun k w => mapGlobalPort eraseObserve (Z₂ k w)) κ z
     conv_rhs at h1 => rw [← hA, ← funext fun k => funext (hZ k)]
-    exact (congrArg _ (globalExec_progResource_eraseProgram hfunc ψ A₁ C Z₁ κ z)).trans <|
-      h1.symm.trans (congrArg _
-        (globalExec_obsResource_eraseObserve hfunc shouldLog ψ A₂ C Z₂ κ z)).symm
+    have hsw {Q} (R : Q → Type) (f : Sid × X → Q) (h : GlobalProtocol n X' Y NQ NR _) :=
+      (bindTarget_comp (B := Stamped (Position Sid n) R) (Prod.map id f) (inside D) h).trans
+        (bindTarget_comp (B := Stamped (Position Sid n) R) (inside D) (Prod.map id f) h).symm
+    have h1' := hsw (ObsReply Sid V) toObsReq ψ ▸ hsw (ProgrammableRO.Reply Sid V) toProgReq ψ ▸ h1
+    exact (congrArg _ (globalExec_progResource_eraseProgram hfunc _ A₁ C Z₁ κ z)).trans <|
+      h1'.symm.trans (congrArg _
+        (globalExec_obsResource_eraseObserve hfunc shouldLog _ A₂ C Z₂ κ z)).symm
   refine ⟨fun h Aq Ar A pA hA => ?_, fun h Aq Ar A pA hA => ?_⟩
   · obtain ⟨S, pS, hS, hg, hadv⟩ := h Aq Ar (mapA p2o A) pA
       fun k c => ⟨(hA k c).1, fun _ _ => hqb hqb_p ((hA k c).2 _ _)⟩

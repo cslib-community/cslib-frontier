@@ -15,7 +15,8 @@ import Mathlib.Tactic.NormNum
 # Concrete UC Global-RO Checks
 
 Non-vacuous concrete finite-security checks for
-`CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete` and
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete`,
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ObservableROConcrete`, and
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROConcrete`:
 * exact `1 / 8` cache-miss probability mass (`gRO_closeEval_handle_miss_apply`), `0`-cost
   multi-query cached runs (`gRO_runFrom_isCostBounded_of_cached`), and tight composed `GlobalExec`
@@ -26,7 +27,12 @@ Non-vacuous concrete finite-security checks for
   threshold refutations;
 * `ProgrammableROConcrete` plain-UC local realization and `1 / 3 < 1` drift sharpness at
   `Val := Fin 3`, authenticated `progROReinstallProto` emulation and tight composition, and
-  `1`-vs-`2` authenticated separations (`0` at `q = 1`, `2 / 3` and `1` at `q = 2`).
+  `1`-vs-`2` authenticated separations (`0` at `q = 1`, `2 / 3` and `1` at `q = 2`);
+* `ObservableROConcrete` exact coin-bit hit/miss bounds (`0` on hit, `2` vs. `¬ 1` on miss at
+  `Val := Fin 3`), zero-cost observe-only and cached runs, tight authenticated `GlobalExec`
+  budgets, non-zero-query `.observe`/`.program` erasure on `Inside D` protocols and logging-policy
+  invariance, `0`-error authorized `.observe` realization and composition, and sharp `1`-vs-`2` /
+  `0`-vs-`1` separations (including plain-UC `ConcreteProfile.ofCalls` refutation at `qZ = 1`).
 -/
 
 set_option linter.privateModule false
@@ -508,27 +514,64 @@ private def obsOneQueryProg :
     (.environment, .hash () false)
   return v == 0
 
-private def obsUnitAdv :
-    ScopedAdv (Set.univ : Set (Position Unit 1)) Position.party Unit Unit
+private def obsProbeAdv :
+    ScopedAdv (Set.univ : Set (Position Unit 1)) Position.party Unit Bool
       (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) (ObsReply Unit ObsVal) :=
-  fun _ _ => { State := Unit, init := pure (), handle := fun _ s => pure ((), s) }
+  fun _ C => {
+    State := Unit
+    init := pure ()
+    handle := fun _ s => do
+      let log? ← ProbOracleComp.query
+        (spec := netSpec (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) ⊕ₒ
+          Inside (access (Set.univ : Set (Position Unit 1)) Position.party C)
+            (ObsReply Unit ObsVal))
+        (.inr (⟨.adversary, trivial⟩, .observe))
+      return ((log? : Option _).isSome, s) }
 
-private def obsUnitEnv :
-    GlobalEnvironment 1 Bool (Fin 3) Unit Unit
+private def obsProbeEnv :
+    GlobalEnvironment 1 Bool (Fin 3) Unit Bool
       (Inside (outside (Set.univ : Set (Position Unit 1)) Position.party ∅)
         (ObsReply Unit ObsVal)) :=
-  fun _ _ => pure false
+  fun _ _ =>
+    let spec := execSpec 1 Bool (Fin 3) Unit Bool ⊕ₒ
+      Inside (outside (Set.univ : Set (Position Unit 1)) Position.party ∅) (ObsReply Unit ObsVal)
+    do
+      let _ ← ProbOracleComp.query (spec := spec) (.inr (⟨.environment, trivial⟩, .hash () false))
+      let r ← ProbOracleComp.query (spec := spec) (.inl (.inl ((0 : Fin 1), false)))
+      let advSaw ← ProbOracleComp.query (spec := spec) (.inl (.inr ()))
+      let envLog? ← ProbOracleComp.query (spec := spec) (.inr (⟨.environment, trivial⟩, .observe))
+      return (r : Option (Fin 3)).isSome && ((advSaw : Bool) || (envLog? : Option _).isSome)
 
-private def progUnitAdv :
-    ScopedAdv (Set.univ : Set (Position Unit 1)) Position.party Unit Unit
+private def progProbeAdv :
+    ScopedAdv (Set.univ : Set (Position Unit 1)) Position.party Unit Bool
       (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) (ProgrammableRO.Reply Unit ObsVal) :=
-  fun _ _ => { State := Unit, init := pure (), handle := fun _ s => pure ((), s) }
+  fun _ C => {
+    State := Unit
+    init := pure ()
+    handle := fun _ s => do
+      let ok ← ProbOracleComp.query
+        (spec := netSpec (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) ⊕ₒ
+          Inside (access (Set.univ : Set (Position Unit 1)) Position.party C)
+            (ProgrammableRO.Reply Unit ObsVal))
+        (.inr (⟨.adversary, trivial⟩, .program [⟨false, 1⟩]))
+      return (ok, s) }
 
-private def progUnitEnv :
-    GlobalEnvironment 1 Bool (Fin 3) Unit Unit
+private def progProbeEnv :
+    GlobalEnvironment 1 Bool (Fin 3) Unit Bool
       (Inside (outside (Set.univ : Set (Position Unit 1)) Position.party ∅)
         (ProgrammableRO.Reply Unit ObsVal)) :=
-  fun _ _ => pure false
+  fun _ _ =>
+    let spec := execSpec 1 Bool (Fin 3) Unit Bool ⊕ₒ
+      Inside (outside (Set.univ : Set (Position Unit 1)) Position.party ∅)
+        (ProgrammableRO.Reply Unit ObsVal)
+    do
+      let advOk ← ProbOracleComp.query (spec := spec) (.inl (.inr ()))
+      let envOk ← ProbOracleComp.query (spec := spec)
+        (.inr (⟨.environment, trivial⟩, .program [⟨false, 2⟩]))
+      let r ← ProbOracleComp.query (spec := spec) (.inl (.inl ((0 : Fin 1), false)))
+      let v : Fin 3 ← ProbOracleComp.query (spec := spec)
+        (.inr (⟨.environment, trivial⟩, .read () false))
+      return (advOk : Bool) || (envOk : Bool) || (r : Option (Fin 3)) == some 1 || v == 2
 
 private theorem obsRO_cost_and_budget_checks :
     obsROCoinBitCost (n := 1) ObsVal (.environment, .hash () false) = 2 ∧
@@ -562,16 +605,9 @@ private theorem obsRO_cost_and_budget_checks :
         (GlobalExec (obsResource 1 Unit ObsVal crossSessionLog)
           (bindTarget (inside Set.univ)
             (obsROReaderProto Bool (Fin 3) () Set.univ fun _ => trivial))
-          (routeAccess obsUnitAdv) ∅
-          (bindEnv (install (outside Set.univ Position.party ∅)) obsUnitEnv) 2 [])
-        (ucAbsorbBound (ucAbsorbBound 0 0) 1) ∧
-      OracleComp.IsQueryBounded
-        (GlobalExec (obsResource 1 Unit ObsVal crossSessionLog)
-          (bindTarget (inside Set.univ)
-            (obsROReaderProto Bool (Fin 3) () Set.univ fun _ => trivial))
-          (routeAccess obsUnitAdv) ∅
-          (bindEnv (install (outside Set.univ Position.party ∅)) obsUnitEnv) 2 [])
-        (ucAbsorbBound (ucAbsorbBound 0 0) 1) := by
+          (routeAccess obsProbeAdv) ∅
+          (bindEnv (install (outside Set.univ Position.party ∅)) obsProbeEnv) 2 [])
+        (ucAbsorbBound (ucAbsorbBound 4 1) 1) := by
   have hclog : Nat.clog 2 (Fintype.card (ObsVal false)) = 2 := by
     have hcard : Fintype.card (ObsVal false) = 3 := Fintype.card_fin 3
     rw [hcard]
@@ -598,8 +634,14 @@ private theorem obsRO_cost_and_budget_checks :
       rcases q with ⟨_, _⟩ | _
       · exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)
       · exact .pure _ 1⟩
-  have hAB : (obsUnitAdv 2 ∅).IsBounded 0 := ⟨.pure _ 0, fun _ _ => .pure _ 0⟩
-  have hZB : OracleComp.IsQueryBounded (obsUnitEnv 2 []) 0 := .pure _ 0
+  have hAB : (obsProbeAdv 2 ∅).IsBounded 1 :=
+    ⟨.pure _ 1, fun _ _ =>
+      ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)⟩
+  have hZB : OracleComp.IsQueryBounded (obsProbeEnv 2 []) 4 :=
+    ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ =>
+          (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)
   refine ⟨(obsROCoinBitCost_hash (n := 1) ObsVal .environment () false).trans hclog,
     obsROCoinBitCost_observe (n := 1) (Sid := Unit) ObsVal .environment,
     obsResource_handle_isCostBounded_hash_hit ObsVal gROCoinBitCost crossSessionLog 2
@@ -618,11 +660,7 @@ private theorem obsRO_cost_and_budget_checks :
     obsResource_run_isQueryBounded ObsVal crossSessionLog 2 _
       (((OracleComp.IsCostBounded.query _).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)),
-    globalExec_obsResource_isQueryBounded ObsVal crossSessionLog _ _ ∅ _
-      (bindTarget_isBounded (inside Set.univ) hπB)
-      (bindAdv_isBounded (install (access Set.univ Position.party ∅)) hAB)
-      (bindEnv_isQueryBounded (install (outside Set.univ Position.party ∅)) hZB),
-    globalExec_obsResource_auth_isQueryBounded ObsVal crossSessionLog _ obsUnitAdv ∅ obsUnitEnv
+    globalExec_obsResource_auth_isQueryBounded ObsVal crossSessionLog _ obsProbeAdv ∅ obsProbeEnv
       hπB hAB hZB⟩
 
 private theorem obsRO_erasure_and_policy_checks :
@@ -637,105 +675,95 @@ private theorem obsRO_erasure_and_policy_checks :
             (Prod.map id toObsReq)
             (bindTarget (inside Set.univ) (obsHashOnlyProto Set.univ trivial)))
           (bindAdv (B := Stamped (Position Unit 1) (ObsReply Unit ObsVal))
-            (Prod.map id toObsReq) (routeAccess fun k c => ⟨(obsUnitAdv k c).State,
-              (obsUnitAdv k c).init, fun q s =>
-                mapGlobalPort eraseObserve (((obsUnitAdv k c).handle q).run s)⟩)) ∅
+            (Prod.map id toObsReq) (routeAccess fun k c => ⟨(obsProbeAdv k c).State,
+              (obsProbeAdv k c).init, fun q s =>
+                mapGlobalPort eraseObserve (((obsProbeAdv k c).handle q).run s)⟩)) ∅
           (bindEnv (B := Stamped (Position Unit 1) (ObsReply Unit ObsVal))
             (Prod.map id toObsReq)
             (bindEnv (install (outside Set.univ Position.party ∅)) fun k w =>
-              mapGlobalPort eraseObserve (obsUnitEnv k w))) 2 []).eval =
+              mapGlobalPort eraseObserve (obsProbeEnv k w))) 2 []).eval =
         (GlobalExec (ProgrammableRO.resource 1 Unit ObsVal)
           (bindTarget (B := Stamped (Position Unit 1) (ProgrammableRO.Reply Unit ObsVal))
             (Prod.map id toProgReq)
             (bindTarget (inside Set.univ) (obsHashOnlyProto Set.univ trivial)))
           (bindAdv (B := Stamped (Position Unit 1) (ProgrammableRO.Reply Unit ObsVal))
-            (Prod.map id toProgReq) (routeAccess fun k c => ⟨(obsUnitAdv k c).State,
-              (obsUnitAdv k c).init, fun q s =>
-                mapGlobalPort eraseObserve (((obsUnitAdv k c).handle q).run s)⟩)) ∅
+            (Prod.map id toProgReq) (routeAccess fun k c => ⟨(obsProbeAdv k c).State,
+              (obsProbeAdv k c).init, fun q s =>
+                mapGlobalPort eraseObserve (((obsProbeAdv k c).handle q).run s)⟩)) ∅
           (bindEnv (B := Stamped (Position Unit 1) (ProgrammableRO.Reply Unit ObsVal))
             (Prod.map id toProgReq)
             (bindEnv (install (outside Set.univ Position.party ∅)) fun k w =>
-              mapGlobalPort eraseObserve (obsUnitEnv k w))) 2 []).eval ∧
+              mapGlobalPort eraseObserve (obsProbeEnv k w))) 2 []).eval ∧
       GlobalExec (obsResource 1 Unit ObsVal crossSessionLog)
           (bindTarget (inside Set.univ)
-            (bindTarget (B := Inside Set.univ (ObsReply Unit ObsVal))
-              (Prod.map id toObsReq) (obsHashOnlyProto Set.univ trivial)))
-          (routeAccess obsUnitAdv) ∅
-          (bindEnv (install (outside Set.univ Position.party ∅)) obsUnitEnv) 2 [] =
+            (obsROCheckObserveProto Bool (Fin 3) () Set.univ trivial fun _ => trivial))
+          (routeAccess obsProbeAdv) ∅
+          (bindEnv (install (outside Set.univ Position.party ∅)) obsProbeEnv) 2 [] =
         GlobalExec (obsResource 1 Unit ObsVal crossSessionLog)
-          (bindTarget (B := Stamped (Position Unit 1) (ObsReply Unit ObsVal))
-            (Prod.map id toObsReq)
-            (bindTarget (inside Set.univ) (obsHashOnlyProto Set.univ trivial)))
+          (bindTarget (inside Set.univ)
+            (obsROCheckObserveProto Bool (Fin 3) () Set.univ trivial fun _ => trivial))
           (bindAdv (B := Stamped (Position Unit 1) (ObsReply Unit ObsVal))
-            (Prod.map id toObsReq) (routeAccess fun k c => ⟨(obsUnitAdv k c).State,
-              (obsUnitAdv k c).init, fun q s =>
-                mapGlobalPort eraseObserve (((obsUnitAdv k c).handle q).run s)⟩)) ∅
+            (Prod.map id toObsReq) (routeAccess fun k c => ⟨(obsProbeAdv k c).State,
+              (obsProbeAdv k c).init, fun q s =>
+                mapGlobalPort eraseObserve (((obsProbeAdv k c).handle q).run s)⟩)) ∅
           (bindEnv (B := Stamped (Position Unit 1) (ObsReply Unit ObsVal))
             (Prod.map id toObsReq)
             (bindEnv (install (outside Set.univ Position.party ∅)) fun k w =>
-              mapGlobalPort eraseObserve (obsUnitEnv k w))) 2 [] ∧
+              mapGlobalPort eraseObserve (obsProbeEnv k w))) 2 [] ∧
       GlobalExec (ProgrammableRO.resource 1 Unit ObsVal)
           (bindTarget (inside Set.univ)
-            (bindTarget (B := Inside Set.univ (ProgrammableRO.Reply Unit ObsVal))
-              (Prod.map id toProgReq) (obsHashOnlyProto Set.univ trivial)))
-          (routeAccess progUnitAdv) ∅
-          (bindEnv (install (outside Set.univ Position.party ∅)) progUnitEnv) 2 [] =
+            (ProgrammableRO.progROReinstallProto Bool (Fin 3) () Set.univ trivial fun _ => trivial))
+          (routeAccess progProbeAdv) ∅
+          (bindEnv (install (outside Set.univ Position.party ∅)) progProbeEnv) 2 [] =
         GlobalExec (ProgrammableRO.resource 1 Unit ObsVal)
-          (bindTarget (B := Stamped (Position Unit 1) (ProgrammableRO.Reply Unit ObsVal))
-            (Prod.map id toProgReq)
-            (bindTarget (inside Set.univ) (obsHashOnlyProto Set.univ trivial)))
+          (bindTarget (inside Set.univ)
+            (ProgrammableRO.progROReinstallProto Bool (Fin 3) () Set.univ trivial fun _ => trivial))
           (bindAdv (B := Stamped (Position Unit 1) (ProgrammableRO.Reply Unit ObsVal))
-            (Prod.map id toProgReq) (routeAccess fun k c => ⟨(progUnitAdv k c).State,
-              (progUnitAdv k c).init, fun q s =>
-                mapGlobalPort eraseProgram (((progUnitAdv k c).handle q).run s)⟩)) ∅
+            (Prod.map id toProgReq) (routeAccess fun k c => ⟨(progProbeAdv k c).State,
+              (progProbeAdv k c).init, fun q s =>
+                mapGlobalPort eraseProgram (((progProbeAdv k c).handle q).run s)⟩)) ∅
           (bindEnv (B := Stamped (Position Unit 1) (ProgrammableRO.Reply Unit ObsVal))
             (Prod.map id toProgReq)
             (bindEnv (install (outside Set.univ Position.party ∅)) fun k w =>
-              mapGlobalPort eraseProgram (progUnitEnv k w))) 2 [] ∧
+              mapGlobalPort eraseProgram (progProbeEnv k w))) 2 [] ∧
       ((obsResource 1 Unit ObsVal crossSessionLog 2).run obsOneQueryProg).eval =
         ((obsResource 1 Unit ObsVal nonFuncLog 2).run obsOneQueryProg).eval ∧
       (GlobalExec (obsResource 1 Unit ObsVal crossSessionLog)
           (bindTarget (inside Set.univ)
             (obsROReaderProto Bool (Fin 3) () Set.univ fun _ => trivial))
-          (routeAccess obsUnitAdv) ∅
-          (bindEnv (install (outside Set.univ Position.party ∅)) obsUnitEnv) 2 []).eval =
+          (routeAccess obsProbeAdv) ∅
+          (bindEnv (install (outside Set.univ Position.party ∅)) obsProbeEnv) 2 []).eval =
         (GlobalExec (obsResource 1 Unit ObsVal nonFuncLog)
           (bindTarget (inside Set.univ)
             (obsROReaderProto Bool (Fin 3) () Set.univ fun _ => trivial))
-          (routeAccess obsUnitAdv) ∅
-          (bindEnv (install (outside Set.univ Position.party ∅)) obsUnitEnv) 2 []).eval ∧
+          (routeAccess obsProbeAdv) ∅
+          (bindEnv (install (outside Set.univ Position.party ∅)) obsProbeEnv) 2 []).eval ∧
       AuthEmulatesWithin (ProgrammableRO.resource 1 Unit ObsVal) Position.party
         (bindTarget (B := Inside Set.univ (ProgrammableRO.Reply Unit ObsVal))
           (Prod.map id toProgReq) (obsHashOnlyProto Set.univ trivial))
         (bindTarget (B := Inside Set.univ (ProgrammableRO.Reply Unit ObsVal))
           (Prod.map id toProgReq) (obsHashOnlyProto Set.univ trivial))
-        Polynomial.X (fun _ _ _ => 0) := by
-  have hrefl : AuthEmulatesWithin (obsResource 1 Unit ObsVal crossSessionLog) Position.party
-      (bindTarget (B := Inside Set.univ (ObsReply Unit ObsVal))
-        (Prod.map id toObsReq) (obsHashOnlyProto Set.univ trivial))
-      (bindTarget (B := Inside Set.univ (ObsReply Unit ObsVal))
-        (Prod.map id toObsReq) (obsHashOnlyProto Set.univ trivial))
-      Polynomial.X (fun _ _ _ => 0) := by
-    intro Aq Ar A pA hA
-    refine ⟨A, pA, hA, fun _ => by simp, fun C Z pZ _ κ z => ?_⟩
-    simp [gAdvantage, Game.advantage]
-  refine ⟨fun p => mapGlobalPort_comp _ eraseProgram eraseObserve
+        Polynomial.X (fun _ _ _ => 0) :=
+  ⟨fun p => mapGlobalPort_comp _ eraseProgram eraseObserve
       (fun | .hash _ _ | .observe => rfl) p,
     eval_globalExec_obsResource_hashOnly_eq_progResource crossSessionLog _ _ ∅ _ 2 [],
     globalExec_obsResource_eraseObserve (fun _ => trivial) crossSessionLog
-      (obsHashOnlyProto Set.univ trivial) obsUnitAdv ∅ obsUnitEnv 2 [],
-    globalExec_progResource_eraseProgram (fun _ => trivial) (obsHashOnlyProto Set.univ trivial)
-      progUnitAdv ∅ progUnitEnv 2 [],
+      (obsROCheckObserveProto Bool (Fin 3) () Set.univ trivial fun _ => trivial)
+      obsProbeAdv ∅ obsProbeEnv 2 [],
+    globalExec_progResource_eraseProgram (fun _ => trivial)
+      (ProgrammableRO.progROReinstallProto Bool (Fin 3) () Set.univ trivial fun _ => trivial)
+      progProbeAdv ∅ progProbeEnv 2 [],
     obsResource_run_eval_eq_of_policy_agree ∅ crossSessionLog nonFuncLog 2 obsOneQueryProg
       ((ProbOracleComp.QueriesSatisfy.query (by simp)).bind fun _ => .pure _),
     eval_globalExec_obsResource_policy_eq_of_auth (fun _ => trivial) crossSessionLog nonFuncLog
-      (obsROReaderProto Bool (Fin 3) () Set.univ fun _ => trivial) obsUnitAdv ∅ obsUnitEnv 2 []
+      (obsROReaderProto Bool (Fin 3) () Set.univ fun _ => trivial) obsProbeAdv ∅ obsProbeEnv 2 []
       (fun q s => by
         rcases q with ⟨_, _⟩ | _
         · exact (ProbOracleComp.QueriesSatisfy.query (by simp)).bind fun _ => .pure _
         · exact .pure _),
     (authEmulatesWithin_obsResource_iff_progResource (fun _ => trivial) crossSessionLog
-      (obsHashOnlyProto Set.univ trivial) (obsHashOnlyProto Set.univ trivial)).mp hrefl⟩
+      (obsHashOnlyProto Set.univ trivial) (obsHashOnlyProto Set.univ trivial)).mp
+      (AuthEmulatesWithin.refl _ _)⟩
 
 private theorem obsRO_realization_and_separations :
     (∀ (A : GlobalExecAdversary 1 Bool (Fin 3) Unit Unit Unit Unit
@@ -842,35 +870,22 @@ private theorem obsRO_realization_and_separations :
     not_authEmulatesWithin_obsROSelfLog_nonFunc_false () Set.univ trivial trivial 2 hlt⟩
 
 private theorem obsRO_plain_uc_separation
-    (A S : ExecAdversary 1 Bool Bool Unit Unit Unit Unit) :
-    OracleComp.IsQueryBounded (localObsROProbeEnv Bool (AdvQ := Unit) (AdvR := Unit) false 2 []) 1 ∧
+    (qA qS : ℕ → ℕ) (A S : ExecAdversary 1 Bool Bool Unit Unit Unit Unit) :
+    OracleComp.IsQueryBounded
+        (localObsROProbeEnv Bool (AdvQ := Unit) (AdvR := Unit) false 2 []) 1 ∧
       advantage (localObsROLogProto Bool (Fin 3) crossSessionLog)
         (localObsROLogProto Bool (Fin 3) nonFuncLog) A S ∅
         (localObsROProbeEnv Bool false) 2 [] = 1 ∧
       ¬ ConcreteWitness
-        ({ adversary := fun _ => True, tester := fun _ (_ : Unit) _ _ _ _ => True } :
-          ConcreteProfile 1 Bool Bool Unit Unit Unit Unit Unit)
-        ({ adversary := fun _ => True, tester := fun _ (_ : Unit) _ _ _ _ => True } :
-          ConcreteProfile 1 Bool Bool Unit Unit Unit Unit Unit)
+        (ConcreteProfile.ofCalls qA) (ConcreteProfile.ofCalls qS)
         (localObsROLogProto Bool (Fin 3) crossSessionLog)
         (localObsROLogProto Bool (Fin 3) nonFuncLog) A S
-        (fun _ _ => ()) (fun _ _ => (3 / 4 : ℝ≥0)) :=
+        (fun _ qZ => qZ) (fun _ qZ => if qZ = 1 then (3 / 4 : ℝ≥0) else 1) :=
   ⟨localObsROProbeEnv_isQueryBounded Bool false 2 [],
     localObsROLogProto_advantage_eq_one Bool (Fin 3) false A S 2 [],
-    not_concreteWitness_localObsRO_crossSession_nonFunc Bool (Fin 3) false A S 2 () trivial
+    not_concreteWitness_localObsRO_crossSession_nonFunc Bool (Fin 3) false A S 2 1
+      ⟨trivial, fun z _ => localObsROProbeEnv_isQueryBounded Bool false 2 z⟩
       (by norm_num)⟩
-
-private theorem obsRO_gAbsorbAdversary_mapGlobalPort_check
-    (A : GlobalAdversary 1 Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
-      (Stamped (Position Unit 1) (ObsReply Unit ObsVal)))
-    (Z : GlobalEnvironment 1 Bool Bool Unit Unit
-      (Stamped (Position Unit 1) (ObsReply Unit ObsVal))) :
-    gAbsorbAdversary (∅ : Finset (Fin 1))
-        (fun k c => ⟨_, (A k c).init, fun q s =>
-          mapGlobalPort eraseObserve (((A k c).handle q).run s)⟩)
-        (fun k w => mapGlobalPort eraseObserve (Z k w)) 2 [] =
-      mapGlobalPort eraseObserve (gAbsorbAdversary (∅ : Finset (Fin 1)) A Z 2 []) :=
-  gAbsorbAdversary_mapGlobalPort eraseObserve ∅ A Z 2 []
 
 end ObservableROChecks
 
