@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Regularity
+import CslibFrontier.Foundations.Algebra.BigOperators.ZPowSum
 import Mathlib.Basic.Complex.BigOperators
 
 /-!
@@ -146,16 +147,11 @@ private theorem re_omega3_zpow_sum (x : ι → Bool) :
         ∑ S : Finset ι with Even #S,
           (-1 : ℝ) ^ (#S / 2) * Real.sqrt 3 ^ #S * chi ℝ S x := by
   classical
-  have hzpow_sum : ∀ s : Finset ι,
-      omega3 ^ (∑ i ∈ s, if x i then (-1 : ℤ) else 1) =
-        ∏ i ∈ s, omega3 ^ (if x i then (-1 : ℤ) else 1) := fun s => by
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih => rw [sum_insert ha, prod_insert ha, zpow_add₀ omega3_ne_zero, ih]
   have hprod : omega3 ^ (∑ i : ι, if x i then (-1 : ℤ) else 1) =
       (-1 / 2 : ℂ) ^ Fintype.card ι *
         ∑ S : Finset ι, (-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ) := by
-    rw [hzpow_sum, prod_congr rfl fun i _ => omega3_zpow_sign (x i), prod_mul_distrib, prod_const,
+    rw [Cslib.ForMathlib.Finset.zpow_sum_eq_prod _ _ omega3_ne_zero,
+      prod_congr rfl fun i _ => omega3_zpow_sign (x i), prod_mul_distrib, prod_const,
       card_univ, prod_one_add, powerset_univ]
     congr 1
     refine sum_congr rfl fun S _ => ?_
