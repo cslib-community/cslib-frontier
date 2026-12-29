@@ -49,7 +49,8 @@ digits and takes the checksum digits of [BonehShoup2023], logarithmic in `n`.
   in unary, with the bounds domination-freeness needs.
 * `digits`, `keyGen`, `sign`, `verify`, `scheme`: the scheme as a `SignatureScheme`.
 * `stepFn`, `stepValid`, `chainSource`, `chainSourceMix`: the one-step map on framed triples
-  `(k, c, y)`, its domain, the challenge source at level `c`, and at a random level below `P.d n`.
+  `(k, c, y)`, its domain, the challenge source at level `c`, and at a random level below `P.d n`
+  (`sampleLevel`).
 * `simKeys`, `simKeysGen`, `simSign`, `extract`, `inverter`: the reduction from a one-time forger
   to an inverter of `stepFn`.
 * `collisionCandidates`, `findCollision`, `finder`: the reduction to a collision finder for `H`,
@@ -62,8 +63,11 @@ digits and takes the checksum digits of [BonehShoup2023], logarithmic in `n`.
 * `isPPT_inverter`, `isPPT_finder`: both reductions are strict PPT for every oracle-PPT forger.
 * `succProbability_eufOneTimeGame_le`: for `n ≥ 1`,
   `succ(forger) ≤ dyadicSize (P.len n) · ∑_{c < P.d n} succ(inverter, level c) + succ(finder)`.
-* `sum_succProbability_le_mix`: the sum over the levels is at most `dyadicSize (P.d n)` times the
-  success against the random level.
+* `eval_sampleLevel_of_lt`, `eval_sampleLevel_top`, `eval_sampleLevel_two_pow`: the exact law of
+  the random level; it is uniform when `P.d n` is a power of two, and not in general.
+* `succProbability_eufOneTimeGame_le_mix`: the same bound with one inversion success, against the
+  random level, and the extra factor `dyadicSize (P.d n - 1)`.
+  `succProbability_eufOneTimeGame_le_mix_two_pow` is the uniform case, with the factor `P.d n`.
 * `oneTimeEUFCMA`: one-wayness of one chain step at a random level and collision resistance of `H`
   on `n`-bit words give one-time EUF-CMA security, for any polynomial `P.d`.
 * `oneTimeEUFCMA_of_levels`, `oneTimeEUFCMA_const`: for a constant number of steps `d`,
@@ -340,10 +344,10 @@ theorem polynomiallyBounded_dyadicSize_len (P : Params) :
     fun n => dyadicSize_le _
 
 theorem polynomiallyBounded_dyadicSize_d (P : Params) :
-    PolynomiallyBounded fun n => dyadicSize (P.d n) := by
+    PolynomiallyBounded fun n => dyadicSize (P.d n - 1) := by
   have := P.d_polyBounded
   refine PolynomiallyBounded.mono_of_le (g := fun n => 2 * (P.d n + 1)) (by fun_prop)
-    fun n => dyadicSize_le _
+    fun n => (dyadicSize_le _).trans (by change _ ≤ 2 * (P.d n + 1); omega)
 
 end Params
 
@@ -828,7 +832,7 @@ theorem exists_ne_of_length_pos {msg : List Bool} (h : 1 ≤ msg.length) :
 /-- If two signers agree on all requests satisfying `agree`, running any adaptive program against
 `oneTimeSigningOracleOn adm` with either signer assigns the same probability to every outcome whose
 query log satisfies `agree` (`run_oneTimeSigningOracle_apply_eq_of_agree`, for two signers). -/
-theorem run_oneTimeSigningOracleOn_apply_eq_of_agree {α : Type} (adm : List Bool → Bool)
+private theorem run_oneTimeSigningOracleOn_apply_eq_of_agree {α : Type} (adm : List Bool → Bool)
     (sign₁ sign₂ : List Bool → List Bool → ProbComp (List Bool)) (sk₁ sk₂ : List Bool)
     {agree : List Bool → Prop} (hagree : ∀ req, agree req → sign₁ sk₁ req = sign₂ sk₂ req)
     (prog : FunctionOracleComp Unit α) (s : List (List Bool)) (a : α)
@@ -1278,7 +1282,7 @@ theorem eval_inversionGameFrom (adversary : Forger) (n c : ℕ) :
   refine PMF.bind_congr_on_support _ _ _ fun x0 _ => ?_
   split_ifs <;> simp [pmf_norm]
 
-theorem dyadicSize_mul_eval_inversionGameFrom (adversary : Forger) (n c : ℕ) :
+private theorem dyadicSize_mul_eval_inversionGameFrom (adversary : Forger) (n c : ℕ) :
     (dyadicSize (P.len n) : ℝ≥0∞) *
         ProbComp.eval (inversionGameFrom (stepFn H) stepValid (chainSource H c)
           (inverter H P adversary) n) true =
@@ -1413,13 +1417,75 @@ end Coupling
 
 /-! ### Asymptotic security -/
 
-/-- The challenge source at a random level: `i` uniform below `dyadicSize (P.d n)` (fair coins),
-capped at `P.d n - 1`, then `chainSource H i`. Chain one-wayness against it is chain
-one-wayness on average over the levels below `P.d n`. -/
+/-- A random level below `d`: uniform below `dyadicSize (d - 1)` (fair coins), capped at `d - 1`.
+Its law is `eval_sampleLevel_of_lt` and `eval_sampleLevel_top`. The cap makes the top level
+heavier: for `d = 3` the levels have probabilities `1/4`, `1/4`, `1/2`. It is uniform when `d` is
+a power of two (`eval_sampleLevel_two_pow`). -/
+@[expose] noncomputable def sampleLevel (d : ℕ) : ProbComp ℕ := do
+  let i ← sampleDyadicIndex (d - 1)
+  pure (min i (d - 1))
+
+theorem eval_sampleLevel (d : ℕ) :
+    ProbComp.eval (sampleLevel d) =
+      (PMF.uniformOfFintype (Fin (dyadicSize (d - 1)))).map fun i => min i.val (d - 1) := by
+  simp only [sampleLevel, pmf_norm, eval_sampleDyadicIndex, PMF.map, Function.comp_def]
+
+/-- Every level below the top one has probability `1 / dyadicSize (d - 1)`. -/
+theorem eval_sampleLevel_of_lt {d c : ℕ} (hc : c + 1 < d) :
+    (ProbComp.eval (sampleLevel d) c).toNNReal = (dyadicSize (d - 1) : ℝ≥0)⁻¹ := by
+  have hlt := lt_dyadicSize (d - 1)
+  rw [eval_sampleLevel, PMF.map_apply, tsum_fintype,
+    Finset.sum_eq_single (⟨c, by omega⟩ : Fin (dyadicSize (d - 1)))]
+  · rw [ite_eq_left (by simp only; omega), PMF.uniformOfFintype_apply, Fintype.card_fin,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  · intro i _ hi
+    refine ite_eq_right fun h => hi (Fin.ext ?_)
+    simp only
+    omega
+  · exact fun h => absurd (Finset.mem_univ _) h
+
+/-- The top level `d - 1` takes the rest of the mass:
+`(dyadicSize (d - 1) - (d - 1)) / dyadicSize (d - 1)`. -/
+theorem eval_sampleLevel_top (d : ℕ) :
+    (ProbComp.eval (sampleLevel d) (d - 1)).toNNReal =
+      ((dyadicSize (d - 1) - (d - 1) : ℕ) : ℝ≥0) * (dyadicSize (d - 1) : ℝ≥0)⁻¹ := by
+  have hlt := lt_dyadicSize (d - 1)
+  rw [eval_sampleLevel, PMF.map_apply, tsum_fintype]
+  refine (congrArg ENNReal.toNNReal ((Finset.sum_subset
+    (Finset.subset_univ (Finset.Ici (⟨d - 1, hlt⟩ : Fin (dyadicSize (d - 1)))))
+    fun i _ hi => ite_eq_right fun h => hi ?_).symm.trans
+      (Finset.sum_congr rfl fun i hi => ite_eq_left ?_))).trans ?_
+  · rw [Finset.mem_Ici, Fin.le_def]
+    simp only
+    omega
+  · rw [Finset.mem_Ici, Fin.le_def] at hi
+    simp only at hi
+    omega
+  · simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Finset.sum_const, Fin.card_Ici,
+      nsmul_eq_mul, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+
+theorem dyadicSize_two_pow_sub_one (k : ℕ) : dyadicSize (2 ^ (k + 1) - 1) = 2 ^ (k + 1) := by
+  have h : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [pow_succ, Nat.mul_comm]
+  have hpos : 0 < 2 ^ k := by positivity
+  rw [dyadicSize, Nat.log_eq_of_pow_le_of_lt_pow (m := k) (by omega) (by omega)]
+
+/-- **The uniform case**: for a power of two `d = 2 ^ (k + 1)`, every level below `d` has
+probability `1 / d`. -/
+theorem eval_sampleLevel_two_pow {k c : ℕ} (hc : c < 2 ^ (k + 1)) :
+    (ProbComp.eval (sampleLevel (2 ^ (k + 1))) c).toNNReal = ((2 ^ (k + 1) : ℕ) : ℝ≥0)⁻¹ := by
+  rcases Nat.lt_or_ge (c + 1) (2 ^ (k + 1)) with h | h
+  · rw [eval_sampleLevel_of_lt h, dyadicSize_two_pow_sub_one]
+  · obtain rfl : c = 2 ^ (k + 1) - 1 := by omega
+    rw [eval_sampleLevel_top, dyadicSize_two_pow_sub_one,
+      show 2 ^ (k + 1) - (2 ^ (k + 1) - 1) = 1 by omega, Nat.cast_one, one_mul]
+
+/-- The challenge source at a random level: `c` from `sampleLevel (P.d n)`, then
+`chainSource H c`. Chain one-wayness against it is chain one-wayness on average over the levels
+below `P.d n`, with the weights of `sampleLevel`. -/
 @[expose] noncomputable def chainSourceMix (H : List Bool → List Bool → List Bool) (P : Params)
     (n : ℕ) : ProbComp (List Bool) := do
-  let i ← sampleDyadicIndex (P.d n)
-  chainSource H (min i (P.d n - 1)) n
+  let c ← sampleLevel (P.d n)
+  chainSource H c n
 
 /-- Every challenge of `chainSourceMix` is in the domain of `stepFn`: the `supported` field of
 the hypothesis `OneWayFrom (stepFn H) stepValid (chainSourceMix H P)` of `oneTimeEUFCMA` holds
@@ -1427,56 +1493,92 @@ for a length-preserving `H`. -/
 theorem stepValid_of_mem_support_chainSourceMix {H : List Bool → List Bool → List Bool}
     (hlen : ∀ k x, (H k x).length = x.length) (P : Params) (n : ℕ) (w : List Bool)
     (hw : w ∈ (ProbComp.eval (chainSourceMix H P n)).support) : stepValid n w = true := by
-  supp_cases hw [chainSourceMix] with ⟨i, -, hw⟩
+  supp_cases hw [chainSourceMix] with ⟨c, -, hw⟩
   exact stepValid_of_mem_support_chainSource hlen _ n w hw
 
 theorem eval_inversionGameFrom_mix (H : List Bool → List Bool → List Bool) (P : Params)
     (inv : Inverter) (n : ℕ) :
     ProbComp.eval (inversionGameFrom (stepFn H) stepValid (chainSourceMix H P) inv n) =
-      (PMF.uniformOfFintype (Fin (dyadicSize (P.d n)))).bind fun i =>
+      (PMF.uniformOfFintype (Fin (dyadicSize (P.d n - 1)))).bind fun i =>
         ProbComp.eval (inversionGameFrom (stepFn H) stepValid
           (chainSource H (min i.val (P.d n - 1))) inv n) := by
-  simp only [inversionGameFrom, chainSourceMix, pmf_norm, eval_sampleDyadicIndex]
+  simp only [inversionGameFrom, chainSourceMix, sampleLevel, pmf_norm, eval_sampleDyadicIndex]
 
 /-- **The levels against the mixed source**: the sum over the levels `c < P.d n` of the
-inversion successes is at most `dyadicSize (P.d n)` times the success against `chainSourceMix`. -/
+inversion successes is at most `dyadicSize (P.d n - 1)` times the success against
+`chainSourceMix`. -/
 theorem sum_succProbability_le_mix (H : List Bool → List Bool → List Bool) (P : Params)
     (inv : Inverter) (n : ℕ) :
     ∑ c : Fin (P.d n), Game.succProbability (ProbComp.eval
         (inversionGameFrom (stepFn H) stepValid (chainSource H c) inv n)) ≤
-      (dyadicSize (P.d n) : ℝ≥0) * Game.succProbability (ProbComp.eval
+      (dyadicSize (P.d n - 1) : ℝ≥0) * Game.succProbability (ProbComp.eval
         (inversionGameFrom (stepFn H) stepValid (chainSourceMix H P) inv n)) := by
   set g : ℕ → ℝ≥0∞ := fun c =>
     ProbComp.eval (inversionGameFrom (stepFn H) stepValid (chainSource H c) inv n) true with hg
   have hfin (c : ℕ) : g c ≠ ⊤ := PMF.apply_ne_top _ _
-  have hD : (dyadicSize (P.d n) : ℝ≥0∞) * ProbComp.eval
+  have hD : (dyadicSize (P.d n - 1) : ℝ≥0∞) * ProbComp.eval
       (inversionGameFrom (stepFn H) stepValid (chainSourceMix H P) inv n) true =
-      ∑ i : Fin (dyadicSize (P.d n)), g (min i.val (P.d n - 1)) := by
+      ∑ i : Fin (dyadicSize (P.d n - 1)), g (min i.val (P.d n - 1)) := by
     rw [eval_inversionGameFrom_mix, PMF.bind_apply, tsum_fintype, Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ← mul_assoc,
       ENNReal.mul_inv_cancel (by exact_mod_cast (dyadicSize_pos _).ne')
         (ENNReal.natCast_ne_top _), one_mul]
   have hle : ∑ c : Fin (P.d n), g c ≤
-      ∑ i : Fin (dyadicSize (P.d n)), g (min i.val (P.d n - 1)) := by
+      ∑ i : Fin (dyadicSize (P.d n - 1)), g (min i.val (P.d n - 1)) := by
     rw [Fin.sum_univ_eq_sum_range g,
       Fin.sum_univ_eq_sum_range (fun i => g (min i (P.d n - 1)))]
     calc ∑ c ∈ Finset.range (P.d n), g c = ∑ c ∈ Finset.range (P.d n), g (min c (P.d n - 1)) :=
           Finset.sum_congr rfl fun c hc => by
             rw [Finset.mem_range] at hc
             rw [min_eq_left (by omega)]
-      _ ≤ _ := Finset.sum_le_sum_of_subset (Finset.range_mono (lt_dyadicSize _).le)
+      _ ≤ _ := Finset.sum_le_sum_of_subset (Finset.range_mono
+          (by have := lt_dyadicSize (P.d n - 1); omega))
   calc ∑ c : Fin (P.d n), Game.succProbability (ProbComp.eval
           (inversionGameFrom (stepFn H) stepValid (chainSource H c) inv n))
       = (∑ c : Fin (P.d n), g c).toNNReal := by
         rw [ENNReal.toNNReal_sum fun _ _ => hfin _]
-    _ ≤ ((dyadicSize (P.d n) : ℝ≥0∞) * ProbComp.eval
+    _ ≤ ((dyadicSize (P.d n - 1) : ℝ≥0∞) * ProbComp.eval
           (inversionGameFrom (stepFn H) stepValid (chainSourceMix H P) inv n) true).toNNReal :=
         ENNReal.toNNReal_mono (by rw [hD]; exact ENNReal.sum_ne_top.mpr fun _ _ => hfin _)
           (hle.trans hD.symm.le)
     _ = _ := by
         rw [ENNReal.toNNReal_mul]
         simp [Game.succProbability]
+
+/-- **Concrete security against the random level**: the bound of
+`succProbability_eufOneTimeGame_le` with the sum over the levels replaced by one success, against
+`chainSourceMix`, whose level has the exact law of `sampleLevel (P.d n)`. The loss is
+`dyadicSize (P.len n) * dyadicSize (P.d n - 1)`; no uniformity is used. -/
+theorem succProbability_eufOneTimeGame_le_mix {H : List Bool → List Bool → List Bool}
+    {P : Params}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = x.length) (adversary : Forger) {n : ℕ} (hn : 1 ≤ n) :
+    Game.succProbability (ProbComp.eval ((scheme H P hH hlen).eufOneTimeGame adversary n)) ≤
+      (dyadicSize (P.len n) : ℝ≥0) * ((dyadicSize (P.d n - 1) : ℝ≥0) *
+        Game.succProbability (ProbComp.eval (inversionGameFrom (stepFn H) stepValid
+          (chainSourceMix H P) (inverter H P adversary) n))) +
+      Game.succProbability (ProbComp.eval (collisionGame H crValid (finder H P adversary) n)) :=
+  (succProbability_eufOneTimeGame_le P hH hlen adversary hn).trans (add_le_add_left
+    (mul_le_mul_of_nonneg_left (sum_succProbability_le_mix H P _ n) zero_le) _)
+
+/-- **The uniform case of the concrete bound**: if the number of steps at `n` is a power of two
+`2 ^ (k + 1)`, the level is uniform (`eval_sampleLevel_two_pow`) and it costs exactly the factor
+`P.d n`. -/
+theorem succProbability_eufOneTimeGame_le_mix_two_pow {H : List Bool → List Bool → List Bool}
+    {P : Params}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = x.length) (adversary : Forger) {n k : ℕ} (hn : 1 ≤ n)
+    (hd : P.d n = 2 ^ (k + 1)) :
+    Game.succProbability (ProbComp.eval ((scheme H P hH hlen).eufOneTimeGame adversary n)) ≤
+      (dyadicSize (P.len n) : ℝ≥0) * ((P.d n : ℝ≥0) *
+        Game.succProbability (ProbComp.eval (inversionGameFrom (stepFn H) stepValid
+          (chainSourceMix H P) (inverter H P adversary) n))) +
+      Game.succProbability (ProbComp.eval (collisionGame H crValid (finder H P adversary) n)) := by
+  have h := succProbability_eufOneTimeGame_le_mix hH hlen adversary hn (P := P)
+  rwa [show dyadicSize (P.d n - 1) = P.d n by rw [hd, dyadicSize_two_pow_sub_one]] at h
 
 /-- **One-time security of keyed Winternitz.** If one step of the chains is one-way against the
 source at a random level below `P.d n` (`chainSourceMix`) and `H` is collision resistant on
@@ -1495,8 +1597,7 @@ theorem oneTimeEUFCMA {H : List Bool → List Bool → List Bool} {P : Params}
   have := P.polynomiallyBounded_len
   have := P.d_polyBounded
   negligible eventually (Filter.eventually_atTop.mpr ⟨1, fun n hn =>
-    (succProbability_eufOneTimeGame_le P hH hlen adversary hn).trans (add_le_add_left
-      (mul_le_mul_of_nonneg_left (sum_succProbability_le_mix H P _ n) zero_le) _)⟩)
+    succProbability_eufOneTimeGame_le_mix hH hlen adversary hn⟩)
 
 /-- **One-time security with a constant number of steps**, from one-wayness at each level. If
 `P.d n = d` for all `n`, one step of the chains is one-way at every level `c < d`, and `H` is

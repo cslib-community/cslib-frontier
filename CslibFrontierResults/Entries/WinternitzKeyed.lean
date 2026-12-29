@@ -26,15 +26,27 @@ register_result "winternitz-keyed-one-time-signature" where
       locator := "Section 4.3, p. 105" }
   ]
   theorems := [
+    Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le,
+    Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le_mix,
     Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA,
     Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA_of_levels,
-    Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA_const,
-    Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le
+    Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA_const
   ]
   corollaries := [
+    Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le_mix_two_pow,
     Cslib.Crypto.WinternitzKeyed.verify_sign
   ]
-  scope := "Independent formulation; it does not claim Theorem 14.4 of the source. Scheme: plain \
+  scope := "Concrete bound (succProbability_eufOneTimeGame_le), for n ≥ 1: the forger's success \
+    is at most dyadicSize (P.len n) times the sum over the levels c < P.d n of the inverter's \
+    successes, plus the finder's success; the position guess uses fair coins over \
+    dyadicSize (P.len n) slots, where the source's loss is n·d. \
+    succProbability_eufOneTimeGame_le_mix replaces the sum by dyadicSize (P.d n - 1) times one \
+    success, against a level with the exact law of sampleLevel: fair coins below \
+    dyadicSize (P.d n - 1), capped at P.d n - 1, so the top level is heavier in general (for \
+    d = 3 the levels have probabilities 1/4, 1/4, 1/2) and the level is uniform when P.d n is a \
+    power of two (succProbability_eufOneTimeGame_le_mix_two_pow, with the factor P.d n). The \
+    asymptotic theorems are derived from these bounds and do not use uniformity. \
+    Independent formulation; it does not claim Theorem 14.4 of the source. Scheme: plain \
     Winternitz (no masks, no tweaks) over a keyed family H k : {0,1}^n → {0,1}^n, polynomial \
     time and length preserving. The key k is uniform, part of the public key, and known to the \
     adversary. The secret words are sampled directly and the public key lists every chain top; \
@@ -51,8 +63,7 @@ register_result "winternitz-keyed-one-time-signature" where
     with any preimage under H k. oneTimeEUFCMA_of_levels asks this at every level c < d for a \
     constant number of steps d, the keyed counterpart of one-wayness on d iterates (Definition \
     14.5) with the level fixed in advance; oneTimeEUFCMA asks it against chainSourceMix, a \
-    level sampled with fair coins below P.d n and capped at P.d n - 1 (uniform when P.d n \
-    is a power of two), and allows P.d n to grow polynomially. (b) H is \
+    level from sampleLevel, and allows P.d n to grow polynomially. (b) H is \
     collision resistant on n-bit words (CollisionResistantOn H crValid), a hypothesis on the \
     chain function that the source's theorem does not make; here it covers a forged word whose \
     walk leaves the honest chain. Whether (b) can be removed is open here. \
@@ -67,8 +78,4 @@ register_result "winternitz-keyed-one-time-signature" where
     Adversaries: uniform strict oracle-PPT forgers with at most one signing query \
     (SignatureScheme.OneTimeEUFCMA); the inverter and the collision finder are certified strict \
     PPT (isPPT_inverter, isPPT_finder). Asymptotic conclusion. \
-    succProbability_eufOneTimeGame_le is the bound behind it, for n ≥ 1: the forger's success \
-    is at most dyadicSize (P.len n) times the sum over the levels c < P.d n of the inverter's \
-    successes, plus the finder's success; the position guess uses fair coins over \
-    dyadicSize (P.len n) slots, where the source's loss is n·d. verify_sign is correctness for \
-    honest keys and messages of n bits."
+    verify_sign is correctness for honest keys and messages of n bits."

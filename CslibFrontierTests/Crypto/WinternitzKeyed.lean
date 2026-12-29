@@ -13,9 +13,9 @@ import CslibFrontier.Crypto.Computational.WinternitzKeyed
 # Keyed Winternitz Tests
 
 Checked clients of `CslibFrontier.Crypto.Computational.WinternitzKeyed`: the three parameter
-families at small and at standard sizes, the two bundled fields of the one-wayness hypothesis
-that hold for every length-preserving polynomial-time `H`, and the security theorems applied with
-no hypothesis beyond their own.
+families at small and at standard sizes, the law of the random level at three and four steps, the
+two bundled fields of the one-wayness hypothesis that hold for every length-preserving
+polynomial-time `H`, and the security theorems applied with no hypothesis beyond their own.
 -/
 
 set_option linter.privateModule false
@@ -48,6 +48,28 @@ example : (Params.baseShort 1 le_rfl).len 256 = 265 := by decide
 example : (Params.base 4 (by decide)).n0 0 = 0 := by decide
 
 end ParamsTests
+
+section LevelTests
+
+/-- Three steps per chain: four coin outcomes for three levels, so the random level is not
+uniform. The levels `0`, `1`, `2` have probabilities `1/4`, `1/4`, `1/2`. -/
+example : (ProbComp.eval (sampleLevel 3) 0).toNNReal = 1 / 4 ∧
+    (ProbComp.eval (sampleLevel 3) 1).toNNReal = 1 / 4 ∧
+    (ProbComp.eval (sampleLevel 3) 2).toNNReal = 1 / 2 := by
+  have h : Probability.dyadicSize (3 - 1) = 4 := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · rw [eval_sampleLevel_of_lt (by decide), h]; norm_num
+  · rw [eval_sampleLevel_of_lt (by decide), h]; norm_num
+  · have h2 := eval_sampleLevel_top 3
+    rw [h] at h2
+    norm_num at h2 ⊢
+    exact h2
+
+/-- Four steps per chain, a power of two: every level has probability `1/4`. -/
+example (c : ℕ) (hc : c < 4) : (ProbComp.eval (sampleLevel 4) c).toNNReal = 1 / 4 := by
+  simpa using eval_sampleLevel_two_pow (k := 1) (c := c) (by omega)
+
+end LevelTests
 
 section HypothesisTests
 
