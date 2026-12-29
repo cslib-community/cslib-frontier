@@ -239,10 +239,12 @@ example : ({ interval with start := [0, 7] } : InvariantPolyhedronCert).check co
     ({ interval with input := [] } : InvariantPolyhedronCert).check comparator 1 1 = false := by
   decide +kernel
 
-/-- Rejected: a system without modes, and one whose matrix has the wrong shape. -/
+/-- Rejected: a system without modes, and one with a row that is too long in the first matrix. Only
+the shape is wrong there: the multipliers fit, because the arithmetic ignores the extra entry. -/
 example : ({ interval with mult := [] } : InvariantPolyhedronCert).check ⟨[], comparator.input⟩ 1 1
       = false ∧
-    interval.check { comparator with modes := [⟨[[1, 0]], [[1]], [-1], []⟩] } 1 1 = false := by
+    interval.check { comparator with
+      modes := ⟨[[1, 0]], [[1]], [-1], [⟨[-1], 0⟩]⟩ :: comparator.modes.drop 1 } 1 1 = false := by
   decide +kernel
 
 end CslibFrontierTests.InvariantEllipsoidCertificate
