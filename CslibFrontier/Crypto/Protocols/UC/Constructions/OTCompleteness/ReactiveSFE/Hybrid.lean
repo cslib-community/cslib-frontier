@@ -320,38 +320,6 @@ theorem reactiveSFEHybrid_isPPT (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams}
       (WordPort.ofDecoder Decoder.unit Decoder.unit) (authGMWPartyPort n) :=
   ⟨reactiveSFEHybridCert n C hR hwS hwI hC⟩
 
-private theorem length_authGMWQuery_le_log {n M : ℕ} [NeZero n]
-    (i : Fin n) {cmd : AuthGMWInput n} (hcmd : cmd.wiresLt M) :
-    ((authGMWPartyPort n).query (i, cmd)).length + 1 ≤ 5 * (encNat M).length + 4 * n + 10 := by
-  have hfin (j : Fin n) := ((length_encFinEnum_lt j).trans_eq (Nat.card_fin n)).le
-  have hi := hfin i
-  change (encProd (encFinEnum (Fin n)) (authGMWInputPort n).query (i, cmd)).length + 1 ≤ _
-  rw [length_encProd, authGMWInputPort_query_apply]
-  cases cmd with
-  | commitInput _ o _ | openTo _ o =>
-    have := length_encNat_mono hcmd.le
-    have := hfin o
-    enc_len [authGMWInputEquiv, Equiv.coe_fn_mk]
-  | queryWire _ | queryOpen _ =>
-    have := length_encNat_mono hcmd.le
-    enc_len [authGMWInputEquiv, Equiv.coe_fn_mk]
-  | gate _ g =>
-    have := length_encNat_mono hcmd.1.le
-    cases g with
-    | const _ =>
-      enc_len [authGMWInputEquiv, encAuthGMWGateOp, authGMWGateOpEquiv,
-        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
-    | not _ =>
-      have := length_encNat_mono (by simpa [AuthGMWGateOp.inBounds] using hcmd.2 : _ < M).le
-      enc_len [authGMWInputEquiv, encAuthGMWGateOp, authGMWGateOpEquiv,
-        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
-    | xor _ _ | and _ _ =>
-      obtain ⟨h1, h2⟩ : _ < M ∧ _ < M := by simpa [AuthGMWGateOp.inBounds] using hcmd.2
-      have := length_encNat_mono h1.le
-      have := length_encNat_mono h2.le
-      enc_len [authGMWInputEquiv, encAuthGMWGateOp, authGMWGateOpEquiv,
-        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
-
 /-- Explicit per-activation encoded request-cost bound for `reactiveSFEHybrid` over
 `authGMWPartyPort n` (mirroring `maliciousGMWCircuitFamilyHybrid_isCostBounded`, sharpened to
 logarithmic `(encNat M).length` per wire ID so binary-output `cfg.maxRounds` suffices): writing
@@ -383,7 +351,7 @@ theorem reactiveSFEHybrid_isCostBounded (n : ℕ) [NeZero n] (cfg : ReactiveSFEP
         ((2 * stride + n) * K) :=
     ((OracleComp.IsCostBounded.mapM (n := K) fun x hx =>
       (OracleComp.IsCostBounded.query (Sum.inr (i, f x))).mono
-        (length_authGMWQuery_le_log i (hw x hx))).bind fun _ => .pure _ 0).mono
+        (length_authGMWPartyPort_query_le_of_wiresLt i (hw x hx))).bind fun _ => .pure _ 0).mono
       (by simpa only [Nat.add_zero] using Nat.mul_le_mul_right K hl)
   rcases q with ⟨i, ⟨r, val⟩ | ⟨r⟩⟩ | ⟨⟩ <;> dsimp only [reactiveSFEHybridHandle, StateT.run] <;>
     (try split_ifs with hc) <;> try exact .pure _ _
@@ -433,22 +401,11 @@ theorem reactiveSFEHybrid_isPPT_compose (n : ℕ) [NeZero n] {cfg : ReactiveSFEP
       (ComputableInPolyTime.binary_mul' hR
         (ComputableInPolyTime.unary_to_binary.comp hstr)).encoding_comp
     realize_ppt [hybCost]
-  · have hcost := reactiveSFEHybrid_isCostBounded n cfg C p.secParam
-    rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-    · exact (isCostBounded_liftParty nq
-        (hcost (.inl ((reactiveSFEPartyPort n).queryDecoder.decode w)) st)).mono
-          (Nat.le_add_right _ _)
-    · change OracleComp.IsCostBounded _
-        ((hybridWrap (reactiveSFEHybrid n cfg C p.secParam p.corrupted)).handle
-          (.inr (compNet.queryDecoder.decode w)) |>.run st) _
-      rcases compNet.queryDecoder.decode w with u | sq
-      · refine (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inl _ u st)).mpr ?_
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((isCostBounded_liftParty nq (hcost (.inr u) st)).mono (Nat.le_add_right _ _))
-      · refine (congrArg (OracleComp.IsCostBounded _ · _)
-          (hybridWrap_handle_inr_inr _ sq st)).mpr ?_
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left _ _))
+  · exact (isCostBounded_hybridWrap (WordPort.ofDecoder Decoder.unit Decoder.unit)
+      (authGMWPartyPort n) nq _ (reactiveSFEHybrid_isCostBounded n cfg C p.secParam) _ st).mono
+      (Nat.add_le_add_left (by
+        cases req.1 <;>
+          simp [compNet, WordInterface.protocol, WordInterface.sum, WordInterface.net]) _)
 
 /-- Uniform strict-PPT certificate for `reactiveSFEProtocol n cfg C` over `fAuthGMWWord` (fixed
 `n ≥ 1`, binary-output `cfg.maxRounds`, static-corruption pull-based word-port UC model; not ITM UC

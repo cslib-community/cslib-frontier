@@ -682,12 +682,12 @@ private theorem expectedVal_stateIn_succ {n wState wIn wOut : ℕ}
     Cslib.Complexity.evalCircuitOutputs_code, show k < wState + n * wOut by omega]
 
 /-- Evaluating any wire operation in round `r`'s `reactiveSFERoundWireSpec` against consistent wire
-values and round-`r` committed input bits produces `reactiveSFEExpectedVal` (assuming every earlier
-round's `xs t i`, `t < r`, has length `wIn`). -/
+values and round-`r` committed input bits produces `reactiveSFEExpectedVal` (assuming the
+immediately preceding round's `xs t i`, when `t + 1 = r`, has length `wIn`). -/
 theorem evalWireOp_eq_reactiveSFEExpectedVal {n wState wIn wOut : ℕ}
     {C : Circuit Boolean.signature (wState + n * wIn) (wState + n * wOut)}
     {a : AuthGMWState n} {xs : ℕ → Fin n → List Bool} {r w : ℕ} {op : AuthGMWWireOp n} {v : Bool}
-    (hlen : ∀ t < r, ∀ i, (xs t i).length = wIn)
+    (hlen : ∀ t, t + 1 = r → ∀ i, (xs t i).length = wIn)
     (hin : ∀ (i : Fin n) (k : ℕ), k < wIn → ∀ b,
       a.inputVal (r * reactiveSFECodeStride n wState wIn C.code + wState + i.val * wIn + k) i =
         some b → (xs r i).getD k false = b)
@@ -717,7 +717,7 @@ theorem evalWireOp_eq_reactiveSFEExpectedVal {n wState wIn wOut : ℕ}
         simp only [h1, h2, Option.some.injEq, reduceCtorEq] at heval
       rw [← heval, hw _ _ h1, Nat.add_assoc,
         (hw _ _ h2).trans (reactiveSFEExpectedVal_zeroBarrier C xs r'),
-        Bool.xor_false, expectedVal_stateIn_succ C (hlen r' r'.lt_succ_self) hk]
+        Bool.xor_false, expectedVal_stateIn_succ C (hlen r' rfl) hk]
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
     have hok := fin_mul_add_lt o hk
     rw [show r * stride + wState + o.val * wIn + k = r * stride + (wState + (o.val * wIn + k)) by
@@ -901,16 +901,6 @@ section PolyTime
 
 open ComputableInPolyTime
 
-private abbrev encGateSum : (Bool ⊕ (ℕ ⊕ ((ℕ × ℕ) ⊕ (ℕ × ℕ)))) ↪ List Bool :=
-  encSum encBool (encSum encNat (encSum (encProd encNat encNat) (encProd encNat encNat)))
-
-private theorem computable_gate_of_sum {γ : Type} {e : γ ↪ List Bool}
-    {g : γ → AuthGMWGateOp} {s : γ → Bool ⊕ (ℕ ⊕ ((ℕ × ℕ) ⊕ (ℕ × ℕ)))}
-    (hgs : ∀ a, authGMWGateOpEquiv (g a) = s a) (hs : ComputableInPolyTime s e encGateSum) :
-    ComputableInPolyTime g e encAuthGMWGateOp :=
-  hs.of_enc_eq fun a => by
-    simp only [encAuthGMWGateOp, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, hgs]
-
 private theorem computable_shiftGate {γ : Type} {e : γ ↪ List Bool}
     {base : γ → ℕ} {g : γ → AuthGMWGateOp}
     (hb : ComputableInPolyTime base e encNat) (hg : ComputableInPolyTime g e encAuthGMWGateOp) :
@@ -919,15 +909,13 @@ private theorem computable_shiftGate {γ : Type} {e : γ ↪ List Bool}
     (fC := fun _ b => .const b) (fN := fun a u => .not (base a + u))
     (fX := fun a p => .xor (base a + p.1) (base a + p.2))
     (fA := fun a p => .and (base a + p.1) (base a + p.2))
-    (computable_gate_of_sum (s := fun p => .inl p.2) (fun _ => rfl) (by realize_ppt))
-    (computable_gate_of_sum (s := fun p => .inr (.inl (base p.1 + p.2))) (fun _ => rfl)
-      (by realize_ppt))
-    (computable_gate_of_sum (s := fun p => .inr (.inr (.inl (base p.1 + p.2.1, base p.1 + p.2.2))))
-      (fun _ => rfl) (by realize_ppt))
-    (computable_gate_of_sum (s := fun p => .inr (.inr (.inr (base p.1 + p.2.1, base p.1 + p.2.2))))
-      (fun _ => rfl) (by realize_ppt))).comp (id'.prod hg)).of_enc_eq fun a => by
-    dsimp only [Function.comp_apply]
-    cases g a <;> rfl
+    (computable_authGMWGateOp_of_sum (s := fun p => .inl p.2) (fun _ => rfl) (by realize_ppt))
+    (computable_authGMWGateOp_not (by realize_ppt))
+    (computable_authGMWGateOp_xor (by realize_ppt) (by realize_ppt))
+    (computable_authGMWGateOp_and (by realize_ppt) (by realize_ppt))).comp (id'.prod hg)).of_enc_eq
+    fun a => by
+      dsimp only [Function.comp_apply]
+      cases g a <;> rfl
 
 /-- `reactiveSFECodeStride n` is unary-output polynomial-time computable. -/
 @[fun_prop] theorem computableInPolyTime_reactiveSFECodeStride (n : ℕ) {γ : Type}
@@ -961,10 +949,6 @@ private theorem computable_shiftGate {γ : Type} {e : γ ↪ List Bool}
   have hprev := binary_mul' (binary_sub' hr (const 1)) hstB
   have hpzb := binary_add' hprev hzbB
   have hr0 := hr.decide_eq' (const 0)
-  have hxor {δ : Type} {eD : δ ↪ List Bool} {u v : δ → ℕ}
-      (hu : ComputableInPolyTime u eD encNat) (hv : ComputableInPolyTime v eD encNat) :=
-    computable_gate_of_sum (g := fun z => .xor (u z) (v z))
-      (s := fun z => .inr (.inr (.inl (u z, v z)))) (fun _ => rfl) (by realize_ppt)
   have hf := fst e encUnary
   have hkB := unary_to_binary.comp (snd e encUnary)
   have hstateIn : ComputableInPolyTime (fun a => (List.range (wState a)).map fun k =>
@@ -974,7 +958,8 @@ private theorem computable_shiftGate {γ : Type} {e : γ ↪ List Bool}
     listTabulate hwS <| (binary_add' (hbase.comp hf) hkB).prod
       ((computable_authGMWWireOp_gate n).comp ((hr0.comp hf).ite_decide
         (const (AuthGMWGateOp.const false))
-        (hxor (binary_add' ((binary_add' hprev hobB).comp hf) hkB) (hpzb.comp hf))))
+        (computable_authGMWGateOp_xor
+          (binary_add' ((binary_add' hprev hobB).comp hf) hkB) (hpzb.comp hf))))
   have hpartyIn : ComputableInPolyTime (fun a => (List.finRange n).flatMap fun o =>
       (List.range (wIn a)).map fun k =>
         (r a * st a + wState a + o.val * wIn a + k, AuthGMWWireOp.input o))
@@ -984,7 +969,7 @@ private theorem computable_shiftGate {γ : Type} {e : γ ↪ List Bool}
         (binary_mul' (const o.val) (unary_to_binary.comp hwI))).comp hf) hkB).prod
         (const (AuthGMWWireOp.input o))
   have hbar0 := (binary_add' hbase hmB).prod ((computable_authGMWWireOp_gate n).comp
-    (hr0.ite_decide (const (AuthGMWGateOp.const false)) (hxor hpzb hpzb)))
+    (hr0.ite_decide (const (AuthGMWGateOp.const false)) (computable_authGMWGateOp_xor hpzb hpzb)))
   have htail := mapWithInput
     (f := fun a (p : ℕ × AuthGMWWireOp 1) => match p with
       | (loc, .gate g) =>
@@ -1057,43 +1042,17 @@ private theorem computable_shiftGate {γ : Type} {e : γ ↪ List Bool}
         (computableInPolyTime_reactiveSFECodeStride n hwS hwI hcode)))
       (unary_to_binary.comp hwS))
     (binary_mul' (unary_to_binary.comp (finVal hi)) (unary_to_binary.comp hwI))
-  let eCtx := encProd e encNat
-  let fI (aw : γ × ℕ) (o : Fin n) : AuthGMWInput n :=
-    let off := r aw.1 * reactiveSFECodeStride n (wState aw.1) (wIn aw.1) (code aw.1) +
-      wState aw.1 + (i aw.1).val * wIn aw.1
-    .commitInput aw.2 o (if o = i aw.1 ∧ off ≤ aw.2 then (val aw.1).getD (aw.2 - off) false
-      else false)
-  let fG (aw : γ × ℕ) (g : AuthGMWGateOp) : AuthGMWInput n := .gate aw.2 g
-  have hI : ComputableInPolyTime (fun p : (γ × ℕ) × Fin n => fI p.1 p.2)
-      (encProd eCtx (encFinEnum (Fin n))) (authGMWInputPort n).query := by
-    have ha := (fst eCtx (encFinEnum (Fin n))).fst'
-    have hw := (fst eCtx (encFinEnum (Fin n))).snd'
-    have ho := snd eCtx (encFinEnum (Fin n))
-    have hcond := bool_and' (ho.decide_eq' (hi.comp ha)) (binary_le' (hoff.comp ha) hw)
-    have hbit := hcond.ite'
-      (listGetD_binary (encA := encBool) false (hval.comp ha) (binary_sub' hw (hoff.comp ha)))
-      (const false)
-    exact ((computable_authGMWInputEquiv_symm n).comp
-      ((sumInl (encAuthGMWCommitPayload n) _).comp (hw.prod (ho.prod hbit)))).of_enc_eq
-      fun ⟨⟨a, w⟩, o⟩ => congrArg (authGMWInputPort n).query (by
-        change AuthGMWInput.commitInput w o _ = AuthGMWInput.commitInput w o _
-        congr 1
-        by_cases hc : o = i a ∧ r a * reactiveSFECodeStride n (wState a) (wIn a) (code a) +
-            wState a + (i a).val * wIn a ≤ w <;> simp [hc])
-  have hG : ComputableInPolyTime (fun p : (γ × ℕ) × AuthGMWGateOp => fG p.1 p.2)
-      (encProd eCtx encAuthGMWGateOp) (authGMWInputPort n).query :=
-    ((computable_authGMWInputEquiv_symm n).comp
-      ((sumInr _ _).comp ((sumInl _ _).comp
-        ((fst eCtx encAuthGMWGateOp).snd'.prod (snd eCtx encAuthGMWGateOp))))).of_enc_eq
-      fun _ => rfl
   have hwires := mapWithInput
-    (f := fun a (p : ℕ × AuthGMWWireOp n) => match p with
-      | (w, .input o) => fI (a, w) o
-      | (w, .gate g) => fG (a, w) g)
+    (f := fun a (p : ℕ × AuthGMWWireOp n) =>
+      match p with
+      | (w, .input o) =>
+        let off := r a * reactiveSFECodeStride n (wState a) (wIn a) (code a) +
+          wState a + (i a).val * wIn a
+        AuthGMWInput.commitInput w o (if o = i a ∧ off ≤ w then (val a).getD (w - off) false
+          else false)
+      | (w, .gate g) => .gate w g)
     (computableInPolyTime_reactiveSFERoundWireSpec n hwS hwI hcode hr)
-    (((authGMWWireOp_elim_poly n (fI := fI) (fG := fG) hI hG).comp
-      (((fst e _).prod (snd e _).fst').prod (snd e _).snd')).of_enc_eq
-      fun ⟨_, _, op⟩ => by cases op <;> rfl)
+    (computable_authGMWInput_wireCmd n hoff hi hval)
   have hopens := flatMapConst (List.finRange n) fun p _ =>
     mapWithInput (f := fun _ w => AuthGMWInput.openTo w p)
       (computableInPolyTime_reactiveSFERoundOpenWires n hwS hwI hcode hr (const p))

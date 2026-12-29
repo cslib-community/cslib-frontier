@@ -124,10 +124,6 @@ past the end of `F`'s output (matching `fsfePolyTime`).
   `Cslib.Crypto.Protocols.UC.ReactiveSFEIdealQ`, `Cslib.Crypto.Protocols.UC.ReactiveSFEIdealR`,
   `Cslib.Crypto.Protocols.UC.reactiveSFEIdealNetPort`: `κ`-independent binary word ports reusing
   `SFEOutput`, `SFEBackdoorReply`, and `sfeBackPort`'s reply codec.
-* `Cslib.Crypto.Protocols.UC.encReactiveSFEState`,
-  `Cslib.Crypto.Protocols.UC.reactiveSFEStateDecoder`: total binary state encoding and decoder for
-  `ReactiveSFEState (m + 1)` (indexed by `m` because `dec_structure` takes no `[NeZero n]` binder;
-  no `of_finite` or `Decoder.finite`).
 
 ## Main results
 
@@ -140,15 +136,11 @@ past the end of `F`'s output (matching `fsfePolyTime`).
 * `Cslib.Crypto.Protocols.UC.eval_exec_fReactiveSFECircuitFamily_eq_fReactiveSFE`: exact execution
   equality when `C κ` computes the padded output bits of `F (κ, ·)`.
 * `Cslib.Crypto.Protocols.UC.computable_reactiveSFE_wOut_of_code`,
-  `Cslib.Crypto.Protocols.UC.ReactiveSFEState.computable_evalAt`,
-  `Cslib.Crypto.Protocols.UC.ReactiveSFEState.computable_onInput`,
-  `Cslib.Crypto.Protocols.UC.ReactiveSFEState.computable_onBackdoor`,
   `Cslib.Crypto.Protocols.UC.fReactiveSFE_isPPT`,
   `Cslib.Crypto.Protocols.UC.fReactiveSFECircuitFamily_isPPT`,
-  `Cslib.Crypto.Protocols.UC.fReactiveSFE_replyCap`: derived output-width computability, reusable
-  per-component evaluation and state-step polynomial-time theorems (mirroring
-  `SFEFamilyState.computable_inputWith` and `computable_polyTimeSFEEval`), uniform strict-PPT
-  certificates (with binary-output `maxRounds` and `wIn`), and reachable `Computational.ReplyCap`.
+  `Cslib.Crypto.Protocols.UC.fReactiveSFE_replyCap`: derived output-width computability, uniform
+  strict-PPT certificates (with binary-output `maxRounds` and `wIn`), and reachable
+  `Computational.ReplyCap`.
 
 ## References
 
@@ -537,10 +529,7 @@ theorem computable_reactiveSFE_wOut_of_code (n : ℕ) [NeZero n] {cfg : Reactive
       (ComputableInPolyTime.length_list' hC.snd') hwState)).of_enc_eq fun κ => by
     simp [Circuit.code, Nat.mul_div_right _ (NeZero.pos n)]
 
-/-- Total binary encoding and decoder for `ReactiveSFEState (m + 1)` (unary `secParam`, framed
-association lists with binary `encNat` rounds and unary `Fin (m + 1)` party indices, and Boolean
-abort flags). -/
-dec_structure encReactiveSFEState reactiveSFEStateDecoder (m : ℕ) :
+private dec_structure encReactiveSFEState reactiveSFEStateDecoder (m : ℕ) :
     ReactiveSFEState (m + 1) where
   secParam : Decoder.unary,
   inputs : (Decoder.list ((Decoder.nat.pair (WordPort.finDecoder (m + 1))).pair Decoder.bits)),
@@ -593,7 +582,7 @@ private theorem computable_stepRaw {m : ℕ} {γ : Type} {e : γ ↪ List Bool}
 /-- Output evaluation `reactiveSFEEvalAt` on an encoded `ReactiveSFEState (m + 1)` and unary round
 index `r` is polynomial-time computable for each party `i`, folding `F` across `r` steps with
 constant hidden-state width `wState s.secParam`. -/
-theorem ReactiveSFEState.computable_evalAt {m : ℕ} {wState wOut : ℕ → ℕ}
+private theorem ReactiveSFEState.computable_evalAt {m : ℕ} {wState wOut : ℕ → ℕ}
     {F : ℕ × List Bool → List Bool}
     (hwState : ComputableInPolyTime wState encUnary encUnary)
     (hwOut : ComputableInPolyTime wOut encUnary encUnary)
@@ -758,7 +747,7 @@ private theorem computable_onInput_party {m : ℕ} {cfg : ReactiveSFEParams}
 `reactiveSFEPartyPort (m + 1)` and `encReactiveSFEState m` (mirroring
 `SFEFamilyState.computable_inputWith`), requiring only binary-output `cfg.maxRounds` and `cfg.wIn`.
 -/
-theorem ReactiveSFEState.computable_onInput (m : ℕ) {cfg : ReactiveSFEParams}
+private theorem ReactiveSFEState.computable_onInput (m : ℕ) {cfg : ReactiveSFEParams}
     {F : ℕ × List Bool → List Bool}
     (hR : ComputableInPolyTime cfg.maxRounds encUnary encNat)
     (hwState : ComputableInPolyTime cfg.wState encUnary encUnary)
@@ -813,7 +802,7 @@ private theorem computable_roundStatus (m : ℕ) {cfg : ReactiveSFEParams}
 /-- The pure backdoor step `ReactiveSFEState.onBackdoor` is polynomial-time computable over
 `reactiveSFEBackPort (m + 1)` and `encReactiveSFEState m` whenever `cfg.maxRounds` is
 unary-to-binary polynomial-time computable. -/
-theorem ReactiveSFEState.computable_onBackdoor (m : ℕ) {cfg : ReactiveSFEParams}
+private theorem ReactiveSFEState.computable_onBackdoor (m : ℕ) {cfg : ReactiveSFEParams}
     (hR : ComputableInPolyTime cfg.maxRounds encUnary encNat) :
     ComputableInPolyTime
       (fun p : ReactiveSFEBackdoor (m + 1) × ReactiveSFEState (m + 1) => p.2.onBackdoor cfg p.1)
