@@ -376,17 +376,6 @@ private def tmDecide (x : TSPInstance) : Bool :=
 private def maxDist (D : List (List ℕ)) : ℕ :=
   listMax (listMax id) D
 
-private theorem dist_le_maxDist (D : List (List ℕ)) (i j : ℕ) :
-    dist D i j ≤ maxDist D := by
-  unfold dist maxDist
-  simp_rw [List.getD_eq_getElem?_getD]
-  rcases h1 : D[i]? with _ | row
-  · simp
-  · rcases h2 : row[j]? with _ | a
-    · simp [h2]
-    · simpa [h2] using (le_listMax (f := id) (List.mem_of_getElem? h2)).trans
-        (le_listMax (f := listMax id) (List.mem_of_getElem? h1))
-
 private theorem maxDist_lt_two_pow (x : TSPInstance) :
     maxDist x.dist < 2 ^ (encTSP x).length := by
   have hpos : 0 < 2 ^ (encTSP x).length := Nat.two_pow_pos _
@@ -404,10 +393,10 @@ private theorem walkCost_le_mul_maxDist (D : List (List ℕ)) {n : ℕ}
     (a : Fin (n + 1)) (L : List (Fin (n + 1))) (b : Fin (n + 1)) :
     walkCost (fun i j : Fin (n + 1) => dist D i j) a L b ≤ (L.length + 1) * maxDist D := by
   induction L generalizing a with
-  | nil => simpa [walkCost] using dist_le_maxDist D a b
+  | nil => simpa [walkCost, maxDist] using dist_le_listMax D a b
   | cons x L ih =>
     simp only [walkCost, List.length_cons]
-    nlinarith only [dist_le_maxDist D a x, ih x]
+    nlinarith only [show dist D a x ≤ maxDist D from dist_le_listMax D a x, ih x]
 
 private def ValidFun (D : List (List ℕ)) (n : ℕ) (G : Finset (Fin n) → Row) : Prop :=
   ∀ S : Finset (Fin n), (G S).length = n + 1 ∧
@@ -844,8 +833,8 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
       by rw [h1]; exact hdist_le, by enc_len [st, h1], ?_⟩
     have hst_len : (encHKState st).length ≤
         2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 6 * ((encTSP x).length + 1) := by
-      enc_len [encHKState_apply, encHKStateFields, encHKParam_apply, encHKParamFields, st, h1]
-        at htab_len ⊢
+      enc_len [encHKState_apply, encHKStateFields, encHKParam_apply, encHKParamFields,
+        encDistMatrix, st, h1] at htab_len hdist_le ⊢
     simp only [expPoly, hx, Nat.add_sub_cancel]
     nlinarith only [hst_len, Nat.le_self_pow two_ne_zero ((encTSP x).length + 1),
       Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _), @Nat.one_le_two_pow n]
@@ -879,7 +868,7 @@ private theorem computableInO_hkInit :
         (b := (encTSP x).length + 1) fun o ho => by
         obtain ⟨t, -, rfl⟩ := List.mem_map.1 ho
         have := length_encNat_le_of_lt_two_pow
-          ((dist_le_maxDist x.dist 0 t).trans_lt (maxDist_lt_two_pow x))
+          ((dist_le_listMax x.dist 0 t).trans_lt (maxDist_lt_two_pow x))
         enc_len
       simp only [row0, List.length_map, List.length_range] at h1
       dsimp only [encRow, row0]

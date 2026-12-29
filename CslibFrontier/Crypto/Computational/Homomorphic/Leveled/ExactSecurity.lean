@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
@@ -31,25 +31,29 @@ secret-bit coordinates from power-of-two ranges `dyadicSize (2 * budget n)` and
 `16 * (2 * budget n + 1) * (capacity n + 1)`.
 
 This module formalizes the two remaining quantitative refinements noted in Issue #1104 (Item 3)
-for [Gentry2009, Section 2, Theorem 4, p. 171], up to a constant factor in the loss and without
-the theorem's running-time clause:
+motivated by [Gentry2009, Section 2, Theorem 4, p. 171], up to a constant factor in the loss and
+without the theorem's running-time clause:
 
-1. **Exact `(2 * budget n) * (capacity n)` hybrid loss and `sampleModNat` bridge**:
-   * `Scheme.exactKeyChainHybridGame` and `Scheme.exactLinkAdversary` sample the reverse link index
-     uniformly from `Fin (depth n)` and the secret-bit index uniformly from `Fin (capacity n)` when
-     both bounds are positive, achieving the exact key-chain advantage identity with loss
-     `(depth n : ℝ≥0) * capacity n` (`Scheme.publicKeyChainHybrid_advantage_exactLinkAdversary`)
-     and no `dyadicSize` factor.
-   * `Leveled.exactLeveledAdversary` combines the two key-chain hybrid hops and the zero-link hop
-     using a uniform `Fin 3` hop selector and uniform `Fin (2 * budget n) × Fin (capacity n)`
-     coordinates, achieving the exact concrete-security identity with loss
-     `3 * (2 * budget n : ℝ≥0) * capacity n` (`Leveled.advantage_scheme_eq_exactLeveledAdversary`),
-     together with the unattenuated three-hop decomposition bound
-     `Leveled.advantage_scheme_le_exactLinkAdversary_add_zeroLinkAdversary`.
-   * `Scheme.dyadicExactLinkAdversary` and `Leveled.dyadicExactLeveledAdversary` wrap
+1. **Idealized `(2 * budget n) * (capacity n)` hybrid loss and strict-PPT `sampleModNat` bridge**:
+   * `Scheme.exactKeyChainHybridGame`, `Scheme.exactLinkAdversary`, and
+     `Leveled.exactLeveledAdversary` are **idealized non-dyadic intermediate PMF reductions** that
+     sample via `ProbComp.uniform` over `Fin 3`, `Fin (depth n)`, and `Fin (capacity n)`. They are
+     **not strict-PPT** (`¬ IsPPT` at non-power-of-two ranges, and inadmissible in
+     `Encryption.INDCPA`), so `Scheme.publicKeyChainHybrid_advantage_exactLinkAdversary`,
+     `Leveled.advantage_scheme_le_exactLinkAdversary_add_zeroLinkAdversary`,
+     `Leveled.gap_exactLeveledAdversary`, and `Leveled.advantage_scheme_eq_exactLeveledAdversary`
+     are intermediate probability-identity steps rather than a strict-PPT formalization of
+     [Gentry2009, Section 2, Theorem 4, p. 171]. For strict-PPT concrete IND-CPA reductions, see
+     `Leveled.advantage_scheme_le_modLeveledAdversary` below and
+     `Leveled.advantage_scheme_le_flatLeveledAdversary` (in
+     `CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity`).
+   * `Scheme.dyadicExactLinkAdversary` and `Leveled.dyadicExactLeveledAdversary` gate
      `Scheme.exactLinkAdversary` and `Leveled.exactLeveledAdversary` behind exact dyadic acceptance
-     coins (`sampleDyadicCoin`), certifying both via uniform strict-PPT witnesses
-     (`Scheme.isPPT_dyadicExactLinkAdversary`, `Leveled.isPPT_dyadicExactLeveledAdversary`).
+     coins (`sampleDyadicCoin`). Cancelling the non-power-of-two denominators (at the cost of
+     re-introducing the `dyadicSize` loss factor) makes those dyadic-gated wrappers uniform
+     strict-PPT (`Scheme.isPPT_dyadicExactLinkAdversary`,
+     `Leveled.isPPT_dyadicExactLeveledAdversary`), whereas the unattenuated `exactLinkAdversary`
+     and `exactLeveledAdversary` themselves are not `IsPPT`.
    * `Scheme.modLinkAdversary` and `Leveled.modLeveledAdversary` replace exact finite-range index
      sampling by strict-PPT modular sampling via `ProbComp.sampleModNat`, certified uniform strict
      PPT (`Scheme.isPPT_modLinkAdversary`, `Leveled.isPPT_modLeveledAdversary`). When every
@@ -80,13 +84,15 @@ the theorem's running-time clause:
 
 * `Cslib.Crypto.Homomorphic.Scheme.exactKeyChainHybridGame`: exact uniform
   `Fin depth × Fin capacity` key-chain hybrid game.
-* `Cslib.Crypto.Homomorphic.Scheme.exactLinkAdversary`: uniform-index two-stage key-chain reduction.
+* `Cslib.Crypto.Homomorphic.Scheme.exactLinkAdversary`: idealized non-dyadic two-stage key-chain
+  PMF reduction (not strict-PPT).
 * `Cslib.Crypto.Homomorphic.Scheme.dyadicExactLinkAdversary`: dyadic-coin-gated strict-PPT wrapper
   of `exactLinkAdversary`.
 * `Cslib.Crypto.Homomorphic.Scheme.modLinkAdversary`: strict-PPT `sampleModNat` key-chain reduction.
 * `Cslib.Crypto.Homomorphic.Scheme.linkStateLengthBound`: explicit upper bound on active link-state
   length.
-* `Cslib.Crypto.Homomorphic.Leveled.exactLeveledAdversary`: uniform-index unified leveled reduction.
+* `Cslib.Crypto.Homomorphic.Leveled.exactLeveledAdversary`: idealized non-dyadic unified leveled
+  PMF reduction (not strict-PPT).
 * `Cslib.Crypto.Homomorphic.Leveled.dyadicExactLeveledAdversary`: dyadic-coin-gated strict-PPT
   wrapper of `exactLeveledAdversary`.
 * `Cslib.Crypto.Homomorphic.Leveled.modLeveledAdversary`: strict-PPT `sampleModNat` unified leveled
@@ -99,16 +105,19 @@ the theorem's running-time clause:
 
 ## Main results
 
-* `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_advantage_exactLinkAdversary`: exact
-  key-chain reduction loss `(depth n : ℝ≥0) * capacity n`.
+* `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_advantage_exactLinkAdversary`: intermediate
+  key-chain probability identity with factor `(depth n : ℝ≥0) * capacity n` via the idealized
+  non-PPT `exactLinkAdversary`.
 * `Cslib.Crypto.Homomorphic.Scheme.isPPT_dyadicExactLinkAdversary`: uniform strict-PPT certificate
   for `dyadicExactLinkAdversary`.
 * `Cslib.Crypto.Homomorphic.Scheme.isPPT_modLinkAdversary`,
   `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_advantage_le_modLinkAdversary`: strict-PPT
   modular key-chain reduction and concrete advantage bound.
-* `Cslib.Crypto.Homomorphic.Leveled.advantage_scheme_eq_exactLeveledAdversary`: exact
-  concrete-security identity with loss `3 * (2 * budget n : ℝ≥0) * capacity n` and no dyadic
-  rounding (Gentry's Theorem 4 up to a constant factor).
+* `Cslib.Crypto.Homomorphic.Leveled.advantage_scheme_eq_exactLeveledAdversary`: intermediate
+  probability-identity step with factor `3 * (2 * budget n : ℝ≥0) * capacity n` via the idealized
+  non-PPT `exactLeveledAdversary` (inadmissible in `Encryption.INDCPA`; see
+  `advantage_scheme_le_modLeveledAdversary` and
+  `FlatSecurity.advantage_scheme_le_flatLeveledAdversary` for strict-PPT reductions).
 * `Cslib.Crypto.Homomorphic.Leveled.isPPT_dyadicExactLeveledAdversary`: uniform strict-PPT
   certificate for `dyadicExactLeveledAdversary`.
 * `Cslib.Crypto.Homomorphic.Leveled.isPPT_modLeveledAdversary`,
@@ -216,8 +225,7 @@ theorem publicKeyChainHybrid_exact_gap (n depth width capacity : ℕ)
         (PMF.uniformOfFintype (Fin depth)).bind (if b then fun i : Fin depth => replacement i.val
           else fun i : Fin depth => original i.val) := by
       cases b <;> simp only [exactKeyChainHybridGame, dite_eq_left_of_eq_true (eq_true hpos),
-        Bool.false_eq_true, ↓reduceIte, original, replacement, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, Nat.add_zero]
+        Bool.false_eq_true, ↓reduceIte, original, replacement, rhl_inline, Nat.add_zero]
     simpa only [hworld, Bool.false_eq_true, ↓reduceIte] using h
   · simp only [exactKeyChainHybridGame, dite_eq_right_of_eq_false (eq_false hpos),
       PMF.monad_pure_eq_pure, sub_self, mul_zero]
@@ -229,15 +237,13 @@ theorem publicKeyChainHybrid_exact_gap (n depth width capacity : ℕ)
       rw [ProbComp.eval_bind, E.eval_publicKeyChainHybrid_of_secret_empty n depth depth hempty,
         ← ProbComp.eval_bind, sub_self]
 
-/-- Two-stage base IND-CPA reduction that samples the reverse link coordinate uniformly from
-`Fin (depth n)` and the bit coordinate uniformly from `Fin (capacity n)` when both bounds are
-positive, avoiding the factor-of-four dyadic rounding loss of `Scheme.linkAdversary`. Its
-dyadic-coin-gated wrapper `dyadicExactLinkAdversary` is certified uniform strict PPT
-(`isPPT_dyadicExactLinkAdversary`); when every supported base secret key has length at most
-`capacity n`, `Scheme.linkAdversary` matches its acceptance probability in both challenge worlds up
-to the exact factor `(dyadicSize (depth n) * dyadicSize (capacity n)) / (depth n * capacity n)`,
-while `modLinkAdversary` is the modular statistical-tail counterpart
-(`advantage_exactLinkAdversary_modLinkAdversary_le`). -/
+/-- Idealized non-dyadic intermediate PMF reduction (not strict-PPT at non-power-of-two ranges, and
+inadmissible in `Encryption.INDCPA`): two-stage base reduction that samples the reverse link
+coordinate uniformly from `Fin (depth n)` and the bit coordinate uniformly from `Fin (capacity n)`
+when both bounds are positive. Only its dyadic-attenuated wrapper `dyadicExactLinkAdversary`
+(`isPPT_dyadicExactLinkAdversary`, which re-introduces the `dyadicSize` loss factor matching
+`Scheme.linkAdversary`) and its modular counterpart `modLinkAdversary` (`isPPT_modLinkAdversary`,
+`publicKeyChainHybrid_advantage_le_modLinkAdversary`) are strict-PPT. -/
 noncomputable def exactLinkAdversary (depth capacity : ℕ → ℕ)
     (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool) :
     Encryption.Adversary where
@@ -264,16 +270,15 @@ theorem eval_exactLinkAdversary (depth capacity : ℕ → ℕ)
   · have : NeZero (depth n) := ⟨hpos.1.ne'⟩
     have : NeZero (capacity n) := ⟨hpos.2.ne'⟩
     simp only [Encryption.game, Encryption.gameOn, exactLinkAdversary, exactKeyChainHybridGame,
-      dite_eq_left_of_eq_true (eq_true hpos), ↓reduceIte, bind_assoc, ProbComp.eval_uniform,
-      pmf_norm]
+      dite_eq_left_of_eq_true (eq_true hpos), ↓reduceIte, ProbComp.eval_uniform, rhl_inline]
     peel_binds i j
     simpa only [Encryption.game, Encryption.gameOn, ↓reduceIte,
       linkAdversaryAt, ProbComp.eval_bind, PMF.monad_pure_eq_pure] using
       E.eval_linkAdversaryAt (fun _ => depth n - i.val - 1) (fun _ => i.val)
         (fun _ => j.val) test n width bit hwidth
   · simp only [Encryption.game, Encryption.gameOn, exactLinkAdversary, exactKeyChainHybridGame,
-      dite_eq_right_of_eq_false (eq_false hpos), ↓reduceIte, rejectLinkChoice, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, guessLink_reject, PMF.bind_const, PMF.monad_pure_eq_pure]
+      dite_eq_right_of_eq_false (eq_false hpos), ↓reduceIte, rejectLinkChoice, rhl_inline,
+      guessLink_reject, PMF.bind_const]
 
 private theorem eval_bind_sampleDyadicCoin_uniform {α : Type} (m : ℕ)
     (f : ℕ → ProbComp α) (fallback : α) :
@@ -295,9 +300,8 @@ private theorem eval_bind_sampleDyadicCoin_uniform {α : Type} (m : ℕ)
     have hle : m ≤ dyadicSize m := (lt_dyadicSize m).le
     have hmne : (m : ENNReal) ≠ 0 := by exact_mod_cast hm.ne'
     ext a
-    simp only [sampleDyadicCoin, bind_assoc, pure_bind, ProbComp.eval_bind,
-      eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def, hm, ↓reduceDIte, PMF.bind_apply,
-      PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype, ← Finset.mul_sum]
+    simp only [sampleDyadicCoin, eval_sampleDyadicIndex, rhl_inline, hm, ↓reduceDIte,
+      PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype, ← Finset.mul_sum]
     congr 1
     have hL : (∑ k : Fin (dyadicSize m),
         ProbComp.eval (if decide (k.val < m) = true then
@@ -326,7 +330,7 @@ private theorem eval_bind_sampleDyadicCoin_uniform {α : Type} (m : ℕ)
     exact hL.trans hR.symm
   · obtain rfl : m = 0 := Nat.eq_zero_of_not_pos hm
     simp only [sampleDyadicCoin, Nat.not_lt_zero, decide_false, Bool.false_eq_true, ↓reduceIte,
-      ↓reduceDIte, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+      ↓reduceDIte, rhl_inline, PMF.bind_const]
 
 private theorem eval_bind_dyadicCoin_push {α : Type} (m : ℕ) (g : ProbComp Bool)
     (body : ℕ → ProbComp α) (fallback : α) :
@@ -354,9 +358,9 @@ private theorem eval_bind_dyadicCoin_push {α : Type} (m : ℕ) (g : ProbComp Bo
   · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
   · by_cases hm : 0 < m
     · have : NeZero m := ⟨hm.ne'⟩
-      simp only [Bool.true_and, hm, ↓reduceIte, ↓reduceDIte, ProbComp.eval_bind,
-        ProbComp.eval_uniform]
-      pmf_swap with k₂
+      simp only [Bool.true_and, hm, ↓reduceIte, ↓reduceDIte, rhl_inline, ProbComp.eval_uniform]
+      rhl_swap right k₂ to_front
+      peel_binds k₂
       cases k₂ <;> simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const]
     · simp only [Bool.true_and, hm, ↓reduceIte, ↓reduceDIte, ProbComp.eval_pure, ite_self,
@@ -502,13 +506,13 @@ private theorem succProbability_linkAdversary_eq_exactLinkAdversary
     by_cases hi : i < depth n
     · by_cases hj : j < capacity n
       · simp only [hi, hj, ↓reduceIte]
-      · simp only [hi, hj, ↓reduceIte, chooseLinkAt, pmf_norm]
+      · simp only [hi, hj, ↓reduceIte, chooseLinkAt, rhl_inline]
         refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun _ _ =>
           (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun pred hpred => by
             simp only [Nat.not_lt.mpr ((hcap pred hpred).trans (Nat.le_of_not_lt hj)), ↓reduceIte,
-              rejectLinkChoice, pmf_norm, guessLink_reject, PMF.bind_const]).trans
+              rejectLinkChoice, rhl_inline, guessLink_reject, PMF.bind_const]).trans
             (PMF.bind_const _ _)).trans ?_
-        simp only [rejectLinkChoice, pmf_norm, guessLink_reject, PMF.bind_const]
+        simp only [rejectLinkChoice, rhl_inline, guessLink_reject, PMF.bind_const]
     · simp only [hi, ↓reduceIte]
   have hdyad : ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.dyadicExactLinkAdversary depth capacity test) bit n) =
@@ -520,22 +524,25 @@ private theorem succProbability_linkAdversary_eq_exactLinkAdversary
                 (E.exactLinkAdversary depth capacity test) bit n)
             else PMF.pure false
         else PMF.pure false := by
-    simp only [Encryption.game, Encryption.gameOn, ↓reduceIte, dyadicExactLinkAdversary, pmf_norm]
-    pmf_swap with kd
+    simp only [Encryption.game, Encryption.gameOn, ↓reduceIte, dyadicExactLinkAdversary, rhl_inline]
+    rhl_swap left keepDepth to_front
+    peel_binds kd
     cases kd
     · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, exactLinkAdversary,
-        rejectLinkChoice, pmf_norm, guessLink_reject, PMF.bind_const]
+        rejectLinkChoice, rhl_inline, guessLink_reject, PMF.bind_const]
     · simp only [Bool.true_and, ↓reduceIte]
-      pmf_swap with kc
+      rhl_swap left keepCap to_front
+      peel_binds kc
       cases kc
       · simp only [Bool.false_eq_true, ↓reduceIte, exactLinkAdversary,
-          rejectLinkChoice, pmf_norm, guessLink_reject, PMF.bind_const]
-      · simp only [↓reduceIte, pmf_norm]
+          rejectLinkChoice, rhl_inline, guessLink_reject, PMF.bind_const]
+      · simp only [↓reduceIte, rhl_inline]
   rw [heq, hdyad, mul_right_comm, succProbability_dyadicCoin_gate, mul_assoc,
     mul_comm _ (dyadicSize (capacity n) : ℝ), succProbability_dyadicCoin_gate, ← mul_assoc]
 
-/-- Signed key-chain hybrid gap in terms of `exactLinkAdversary`, with exact factor
-`(depth n : ℝ) * capacity n`. -/
+/-- Intermediate probability-identity step via the idealized non-dyadic reduction
+`exactLinkAdversary` (not strict-PPT, inadmissible in `Encryption.INDCPA`): signed key-chain hybrid
+gap with exact factor `(depth n : ℝ) * capacity n`. -/
 theorem publicKeyChainHybrid_gap_exactLinkAdversary (depth capacity : ℕ → ℕ)
     (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
     (n width : ℕ)
@@ -554,8 +561,10 @@ theorem publicKeyChainHybrid_gap_exactLinkAdversary (depth capacity : ℕ → �
     E.eval_exactLinkAdversary depth capacity test n width true hwidth]
   exact E.publicKeyChainHybrid_exact_gap n (depth n) width (capacity n) hwidth hcapacity (test n)
 
-/-- Unsigned key-chain hybrid advantage in terms of `exactLinkAdversary`, with exact factor
-`(depth n : ℝ≥0) * capacity n` and no `dyadicSize` rounding. -/
+/-- Intermediate probability-identity step via the idealized non-dyadic reduction
+`exactLinkAdversary` (not strict-PPT, inadmissible in `Encryption.INDCPA`; see
+`publicKeyChainHybrid_advantage_le_modLinkAdversary` for the strict-PPT bound): unsigned key-chain
+hybrid advantage with exact factor `(depth n : ℝ≥0) * capacity n`. -/
 theorem publicKeyChainHybrid_advantage_exactLinkAdversary (depth capacity : ℕ → ℕ)
     (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
     (n width : ℕ)
@@ -757,10 +766,12 @@ open scoped NNReal Cslib.Probability.PMF Encryption
 
 /-! ### Exact uniform-index leveled reduction and three-hop decomposition -/
 
-/-- Unattenuated three-hop concrete-security bound for the leveled scheme `scheme D budget`:
-its IND-CPA advantage is bounded by the sum of the two `exactLinkAdversary` advantages (each
-scaled by the exact hybrid count `(2 * budget n) * capacity n`) and the `zeroLinkAdversary`
-advantage, with no dyadic rounding factor. -/
+/-- Intermediate three-hop probability bound via the idealized non-dyadic reduction
+`exactLinkAdversary` (not strict-PPT, inadmissible in `Encryption.INDCPA`; see
+`advantage_scheme_le_modLeveledAdversary` and
+`FlatSecurity.advantage_scheme_le_flatLeveledAdversary` for strict-PPT bounds): the chosen-message
+advantage of `scheme D budget` is bounded by the sum of the two `exactLinkAdversary` advantages
+(each scaled by `(2 * budget n) * capacity n`) and the `zeroLinkAdversary` advantage. -/
 theorem advantage_scheme_le_exactLinkAdversary_add_zeroLinkAdversary {E : Scheme}
     {secretWidth ciphertextWidth : ℕ → ℕ}
     (D : DecryptionCircuits E secretWidth ciphertextWidth)
@@ -796,16 +807,16 @@ theorem advantage_scheme_le_exactLinkAdversary_add_zeroLinkAdversary {E : Scheme
        (E.publicKeyChainHybrid n (2 * budget n) 0 >>= publicKeyGame E adversary true n)]
     using [h1.le, by rw [← hzFalse, ← hzTrue], h2.le]
 
-/-- Unified two-stage base IND-CPA reduction for the leveled construction that samples the hop
-selector uniformly from `Fin 3`, the reverse link coordinate uniformly from `Fin (depth n)`, and
-the secret-bit coordinate uniformly from `Fin (capacity n)` when `0 < depth n ∧ 0 < capacity n`,
-eliminating the `dyadicSize` rounding factor of `leveledAdversary`. Its dyadic-coin-gated wrapper
-`dyadicExactLeveledAdversary` is certified uniform strict PPT
-(`isPPT_dyadicExactLeveledAdversary`); when every supported base secret key has length at most
-`capacity n`, `leveledAdversary` matches its acceptance probability in both challenge worlds up to
-the exact scaling factor (`4 * dyadicSize (depth n) * dyadicSize (capacity n)` against
-`3 * depth n * capacity n` when positive and `1` otherwise), while `modLeveledAdversary` is the
-modular statistical-tail counterpart (`advantage_exactLeveledAdversary_modLeveledAdversary_le`). -/
+/-- Idealized non-dyadic intermediate PMF reduction (not strict-PPT whenever `0 < depth n` and
+`0 < capacity n`, and inadmissible in `Encryption.INDCPA`): unified two-stage base reduction for
+the leveled construction that samples the hop selector uniformly from `Fin 3`, the reverse link
+coordinate uniformly from `Fin (depth n)`, and the secret-bit coordinate uniformly from
+`Fin (capacity n)` when `0 < depth n ∧ 0 < capacity n`. Only its dyadic-attenuated wrapper
+`dyadicExactLeveledAdversary` (`isPPT_dyadicExactLeveledAdversary`, which re-introduces the
+`4 * dyadicSize (depth n) * dyadicSize (capacity n)` scaling of `leveledAdversary`), its modular
+counterpart `modLeveledAdversary` (`isPPT_modLeveledAdversary`,
+`advantage_scheme_le_modLeveledAdversary`), and `FlatSecurity.flatLeveledAdversary`
+(`FlatSecurity.advantage_scheme_le_flatLeveledAdversary`) are strict-PPT. -/
 noncomputable def exactLeveledAdversary (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) : Encryption.Adversary where
   choose n challengePk :=
@@ -970,9 +981,8 @@ private theorem eval_leveled_hop_zero (E : Scheme) (depth capacity : ℕ → ℕ
       let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
       (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt sub bit n) := by
-  simp only [pmf_norm, Encryption.game, Encryption.gameOn, leveledAdversary, Scheme.linkAdversary,
-    tagLeveledChoice, List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte,
-    Function.comp_def, hguess]
+  simp only [rhl_inline, Encryption.game, Encryption.gameOn, leveledAdversary, Scheme.linkAdversary,
+    tagLeveledChoice, List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, hguess]
 
 private theorem eval_leveled_hop_one (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (sub : Encryption.Adversary)
@@ -984,9 +994,9 @@ private theorem eval_leveled_hop_one (E : Scheme) (depth capacity : ℕ → ℕ)
       (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt sub (!bit) n) := by
   cases bit <;>
-    simp only [pmf_norm, Encryption.game, Encryption.gameOn, leveledAdversary, Scheme.linkAdversary,
-      tagLeveledChoice, swapLeveledChoice, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-      Bool.not_false, Bool.not_true, ↓reduceIte, Function.comp_def, hguess]
+    simp only [rhl_inline, Encryption.game, Encryption.gameOn, leveledAdversary,
+      Scheme.linkAdversary, tagLeveledChoice, swapLeveledChoice, List.headD_cons, List.tail_cons,
+      Bool.false_eq_true, Bool.not_false, Bool.not_true, ↓reduceIte, hguess]
 
 private theorem eval_leveled_hop_two (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n i j : ℕ) :
@@ -1008,9 +1018,9 @@ private theorem eval_leveled_hop_two (E : Scheme) (depth capacity : ℕ → ℕ)
       else PMF.pure false
     else PMF.pure false := by
   by_cases hi : i = 0 <;> by_cases hj : j = 0 <;>
-    simp only [pmf_norm, Encryption.game, Encryption.gameOn, hi, hj, leveledAdversary,
+    simp only [rhl_inline, Encryption.game, Encryption.gameOn, hi, hj, leveledAdversary,
       tagLeveledChoice, rejectLeveledChoice, List.headD_cons, List.tail_cons, Bool.false_eq_true,
-      ↓reduceIte, PMF.bind_const, Function.comp_def]
+      ↓reduceIte, PMF.bind_const]
 
 /-- Exact distributional decomposition of `exactLeveledAdversary` when `0 < depth n` and
 `0 < capacity n`. -/
@@ -1133,15 +1143,18 @@ private theorem succProbability_leveledAdversary_eq_exactLeveledAdversary
     have hmul : depth n * capacity n = 0 := Nat.mul_eq_zero.mpr (by omega)
     rw [← Nat.cast_mul, hmul, Nat.cast_zero, zero_mul, zero_mul, zero_add, zero_add]
     congr 1
-    simp only [pmf_norm, Encryption.game, Encryption.gameOn, exactLeveledAdversary,
+    simp only [rhl_inline, Encryption.game, Encryption.gameOn, exactLeveledAdversary,
       dite_eq_right_of_eq_false (eq_false hpos), leveledAdversary, tagLeveledChoice,
-      List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Function.comp_def]
+      List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte]
 
-/-- Signed chosen-message gap of the leveled scheme in terms of `exactLeveledAdversary` when
-`0 < budget n`, `0 < capacity n`, and every base secret key in the support of `E.keyGen n` has
-the same length `width ≤ capacity n`, with exact factor `3 * (2 * budget n : ℝ) * capacity n`
-([Gentry2009], Section 2, Theorem 4, p. 171, up to a constant factor in the loss;
-the running-time clause is not formalized). -/
+/-- Intermediate probability-identity step via the idealized non-dyadic reduction
+`exactLeveledAdversary` (not strict-PPT and inadmissible in `Encryption.INDCPA`; a step after
+[Gentry2009], Section 2, Theorem 4, p. 171, not a strict-PPT formalization of that theorem; see
+`advantage_scheme_le_modLeveledAdversary` and
+`FlatSecurity.advantage_scheme_le_flatLeveledAdversary` for strict-PPT reductions): signed
+chosen-message gap of the leveled scheme when `0 < budget n`, `0 < capacity n`, and every base
+secret key in the support of `E.keyGen n` has the same length `width ≤ capacity n`, with factor
+`3 * (2 * budget n : ℝ) * capacity n`. -/
 theorem gap_exactLeveledAdversary (E : Scheme) (budget capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (n width : ℕ)
     (hbudget_pos : 0 < budget n) (hcapacity_pos : 0 < capacity n)
@@ -1164,13 +1177,14 @@ theorem gap_exactLeveledAdversary (E : Scheme) (budget capacity : ℕ → ℕ)
   simp only [hpos, and_self, ↓reduceIte, Nat.cast_mul, Nat.cast_ofNat] at hlev
   rw [hgap, mul_sub, hlev false, hlev true, ← mul_sub]
 
-/-- Exact unsigned concrete-security identity for the depth-budgeted scheme `scheme D budget` via
-`exactLeveledAdversary` ([Gentry2009], Section 2, Theorem 4, p. 171, up to a constant factor in
-the loss; the running-time clause is not formalized): when `0 < budget n`, `0 < capacity n`, and
-every base secret key in the support of `E.keyGen n` has the same length `width ≤ capacity n`,
-the advantage equals `3 * (2 * budget n : ℝ≥0) * capacity n` times the base advantage of
-`exactLeveledAdversary`, eliminating the `dyadicSize` rounding factor of
-`advantage_scheme_eq_leveledAdversary`. -/
+/-- Intermediate probability-identity step via the idealized non-dyadic reduction
+`exactLeveledAdversary` (not strict-PPT and inadmissible in `Encryption.INDCPA`; a step after
+[Gentry2009], Section 2, Theorem 4, p. 171, not a strict-PPT formalization of that theorem; see
+`advantage_scheme_le_modLeveledAdversary` and
+`FlatSecurity.advantage_scheme_le_flatLeveledAdversary` for strict-PPT reductions): when
+`0 < budget n`, `0 < capacity n`, and every base secret key in the support of `E.keyGen n` has the
+same length `width ≤ capacity n`, the advantage of `scheme D budget` equals
+`3 * (2 * budget n : ℝ≥0) * capacity n` times the base advantage of `exactLeveledAdversary`. -/
 theorem advantage_scheme_eq_exactLeveledAdversary {E : Scheme}
     {secretWidth ciphertextWidth : ℕ → ℕ}
     (D : DecryptionCircuits E secretWidth ciphertextWidth)

@@ -19,7 +19,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -171,7 +171,7 @@ private def buildKskResidues (d q b_dec ℓ k : ℕ) (s : List ℕ) (kskA e : Li
   (List.range ℓ).map fun j =>
     let aj := kskA.getD j []; let c := 2 ^ (j * b_dec) % q
     [aj, addResidues q (addResidues q (negacyclicMulResidues d q aj s)
-      (gs.map fun x => (c * x) % q)) (e.getD j [])]
+      (scaleResidues q c gs)) (e.getD j [])]
 
 private def buildKeyBundleWord (d q b_dec ℓ : ℕ) (s : List ℕ) (kskA2 e2 : List (List (List ℕ))) :
     List Bool :=
@@ -202,13 +202,10 @@ private theorem buildKskResidues_eq {d q b_dec ℓ k : ℕ} [NeZero q] (_hd : d 
   set jf : Fin ℓ := ⟨j, hjℓ⟩
   simp only [buildKskResidues, hgs, List.getElem_map, List.getElem_range, List.getElem_ofFn,
     List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hjℓ, Option.getD_some]
-  have hsc : (polyResidues (galoisAutomorph k hk s).coeffs).map
-        (fun x => (2 ^ (j * b_dec) % q * x) % q) =
-      polyResidues (((2 ^ (j * b_dec) : ZMod q) • galoisAutomorph k hk s).coeffs) :=
-    List.ext_getElem (by simp [polyResidues]) fun _ _ _ => by
-      simp only [polyResidues, List.getElem_map, List.getElem_ofFn, Negacyclic.coeffs_smul,
-        Pi.smul_apply, smul_eq_mul, ← ZMod.val_natCast, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-        ZMod.natCast_zmod_val]
+  have hsc : scaleResidues q (2 ^ (j * b_dec) % q) (polyResidues (galoisAutomorph k hk s).coeffs) =
+      polyResidues (((2 ^ (j * b_dec) : ZMod q) • galoisAutomorph k hk s).coeffs) := by
+    rw [scaleResidues_polyResidues, ZMod.natCast_mod, Nat.cast_pow, Nat.cast_ofNat,
+      Negacyclic.coeffs_smul]
   have hmul : negacyclicMulResidues d q (polyResidues (kskA jf).coeffs) (polyResidues s.coeffs) =
       polyResidues (kskA jf * s).coeffs :=
     negacyclicMulResidues_ofFn (NeZero.pos q) (kskA jf).coeffs s.coeffs
@@ -436,9 +433,8 @@ private theorem eval_sampleCbdZMod (q η : ℕ) :
 
 private theorem eval_sampleCbdResidue (q η : ℕ) [NeZero q] :
     ProbComp.eval (sampleCbdResidue q η) = (ProbComp.eval (sampleCbdZMod q η)).map ZMod.val := by
-  simp only [sampleCbdResidue, sampleCbdZMod, ProbComp.eval_map, PMF.map_comp]
+  simp only [sampleCbdResidue, sampleCbdZMod, rhl_inline]
   congr 1 with z : 1
-  simp only [Function.comp_apply]
   zify; rw [Int.toNat_of_nonneg (Int.emod_nonneg z (by exact_mod_cast NeZero.ne q)),
     ZMod.val_intCast]
 
@@ -455,8 +451,7 @@ private theorem pmf_pi_fin2 {α : Type*} [Finite α] (μ : PMF α) :
       μ.bind fun x0 => μ.map fun x1 => Fin.cons x0 (Fin.cons x1 Fin.elim0) := by
   have h0 : (PMF.pi fun _ : Fin 0 => μ) = PMF.pure Fin.elim0 := by
     ext f; simp [Subsingleton.elim f Fin.elim0]
-  rw [PMF.pi_fin_succ, PMF.pi_fin_succ, h0]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [PMF.pi_fin_succ, h0, PMF.map, rhl_inline]
 
 private noncomputable def approxSecretLaw (F : ReInsPIReFamily) [∀ κ, NeZero (F.q κ)] (κ : ℕ) :
     PMF (Negacyclic (ZMod (F.q κ)) (F.d κ)) :=
@@ -507,9 +502,7 @@ private theorem kskLaw_eq_bind {m q b_dec ℓ : ℕ} [NeZero q]
           ⟨kskA j, kskA j * s + (2 ^ (j.val * b_dec) : ZMod q) • s_in + e j⟩⟩ := by
   change (PMF.pi fun j : Fin ℓ => (PMF.uniformOfFintype _).bind fun a => err.map fun e =>
     (a, a * s + (2 ^ (j.val * b_dec) : ZMod q) • s_in + e)).map _ = _
-  rw [PMF.pi_bind, PMF.pi_uniformOfFintype, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun kskA => ?_)
-  rw [PMF.pi_map]; simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [PMF.pi_bind, PMF.pi_uniformOfFintype, PMF.pi_map, rhl_inline]
 
 private def encKeyBundleOfCoeffs (bDec : ℕ) {m q ℓ : ℕ} (s : Negacyclic (ZMod q) (2 ^ m))
     (kskA2 e2 : Fin 2 → Fin ℓ → Negacyclic (ZMod q) (2 ^ m)) : List Bool :=
@@ -535,24 +528,25 @@ private theorem closeTo_sampleKeyBundleWord (F : ReInsPIReFamily) [∀ κ, NeZer
         InspiRING.encodeKeyBundle =
       (PMF.uniformOfFintype (Fin 2 → Fin (F.ℓ κ) → Negacyclic (ZMod (F.q κ)) (F.d κ))).bind
         fun kskA2 => e2Law.map fun e2 => encKeyBundleOfCoeffs (F.bDec κ) s kskA2 e2 := by
-    unfold InspiRING.keyBundleLaw
-    dsimp only [e2Law, ReInsPIReFamily.d]
-    rw [kskLaw_eq_bind (F.kskErrorLaw κ), kskLaw_eq_bind (F.kskErrorLaw κ),
-      ← PMF.pi_uniformOfFintype (ι := Fin 2), pmf_pi_fin2, pmf_pi_fin2]
-    pmf_swap
+    simp only [InspiRING.keyBundleLaw, e2Law, ReInsPIReFamily.d,
+      kskLaw_eq_bind (F.kskErrorLaw κ), ← PMF.pi_uniformOfFintype (ι := Fin 2), pmf_pi_fin2,
+      PMF.map]
+    simp only [rhl_inline]
+    refine congrArg (PMF.bind _) (funext fun _ => ?_)
+    rhl_swap left kskA to_front
+    rfl
   have hR : ProbComp.eval (sampleKeyBundleWord F κ (polyResidues s.coeffs)) =
       kskA2Mod.bind fun kskA2 => e2Law.map fun e2 =>
         encKeyBundleOfCoeffs (F.bDec κ) s kskA2 e2 := by
     have hA1 := eval_replicate_negacyclic_map
       (ProbComp.eval_sampleModNat_eq_map_val ((F.q κ).size + κ) (F.q κ)) (F.d κ)
     have he1 := eval_replicate_negacyclic_map (eval_sampleCbdResidue (F.q κ) (F.ηKsk κ)) (F.d κ)
-    simp only [sampleKeyBundleWord, ProbComp.eval_bind, ProbComp.eval_map,
+    simp only [sampleKeyBundleWord,
       ProbComp.eval_replicateFin_map (ProbComp.eval_replicateFin_map hA1 (F.ℓ κ)) 2,
       ProbComp.eval_replicateFin_map (ProbComp.eval_replicateFin_map he1 (F.ℓ κ)) 2,
-      ProbComp.eval_replicateFin, ProbComp.eval_map, eval_sampleCbdZMod, PMF.bind_map,
-      PMF.map_comp, Function.comp_def, kskA2Mod, e2Law]
-    exact congrArg (PMF.bind _) (funext fun A => congrArg (PMF.map · _) (funext fun E =>
-      buildKeyBundleWord_eq s A E))
+      ProbComp.eval_replicateFin, eval_sampleCbdZMod, rhl_inline, kskA2Mod, e2Law,
+      buildKeyBundleWord_eq]
+    rfl
   rw [hL, hR]
   exact CloseTo.bind_left (by simpa only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype, Nat.cast_ofNat]
     using ((closeTo_uniform_polyMod (F.d κ) (F.q κ) κ).iid (F.ℓ κ)).iid 2) _
@@ -590,11 +584,9 @@ private theorem closeTo_sampleQueriesWord (F : ReInsPIReFamily) [∀ κ, NeZero 
           InspiRING.encodeLWEQueries (InspiRING.encryptLWEQueries s a e (msg κ)) := by
     have ha1 := ProbComp.eval_replicateFin_map
       (ProbComp.eval_sampleModNat_eq_map_val ((F.q κ).size + κ) (F.q κ)) (F.d κ)
-    simp only [sampleQueriesWord, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_replicateFin_map ha1 Q,
+    simp only [sampleQueriesWord, ProbComp.eval_replicateFin_map ha1 Q,
       ProbComp.eval_replicateFin_map (eval_sampleCbdResidue (F.q κ) (F.ηE κ)) Q,
-      ProbComp.eval_replicateFin, ProbComp.eval_map, eval_sampleCbdZMod, PMF.bind_map,
-      PMF.map_comp, Function.comp_def, eQLaw]
+      ProbComp.eval_replicateFin, eval_sampleCbdZMod, rhl_inline, eQLaw]
     exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.map · _) (funext fun e =>
       buildQueriesWord_eq s a e (msg κ)))
   rw [hL, hR]
@@ -608,32 +600,17 @@ private theorem closeTo_reinspireServerQuerySamp_clientView (F : ReInsPIReFamily
         (fun k => F.secretLaw k) (fun k => F.kskErrorLaw k) (fun k => F.queryErrorLaw Q k) msg κ)
       (ProbComp.eval (Prod.snd <$> reinspireQuerySamp F Q msg κ))
       ((((2 * F.ℓ κ + Q + 1) * F.d κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ : ℝ≥0) := by
-  have hExact : InspiRING.clientViewEnsemble F.m (fun _ => Q) F.q F.bDec F.ℓ
-      (fun k => F.secretLaw k) (fun k => F.kskErrorLaw k) (fun k => F.queryErrorLaw Q k) msg κ =
-      ((F.secretLaw κ).map fun s => Negacyclic.ofCoeffs (s 0)).bind fun s =>
-        ((InspiRING.keyBundleLaw (F.bDec κ) (F.ℓ κ) (F.kskErrorLaw κ) s).map
-          InspiRING.encodeKeyBundle).bind fun kbW =>
-            ((PMF.uniformOfFintype (Fin Q → Fin (F.d κ) → ZMod (F.q κ))).bind fun a =>
-              (F.queryErrorLaw Q κ).map fun e => InspiRING.encodeLWEQueries
-                (InspiRING.encryptLWEQueries s a (fun r => e r ⟨0, Nat.two_pow_pos (F.m κ)⟩)
-                  (msg κ))).map fun qW => encProd encBits encBits (kbW, qW) := by
-    simp only [InspiRING.clientViewEnsemble, InspiRING.clientViewLaw, InspiRING.encodeClientView,
-      PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
-      Function.comp_def]
-  have hApprox : ProbComp.eval (Prod.snd <$> reinspireQuerySamp F Q msg κ) =
-      (approxSecretLaw F κ).bind fun s =>
-        (ProbComp.eval (sampleKeyBundleWord F κ (polyResidues s.coeffs))).bind fun kbW =>
-          (ProbComp.eval (sampleQueriesWord F Q msg κ (polyResidues s.coeffs))).map
-            fun qW => encProd encBits encBits (kbW, qW) := by
-    simp only [reinspireQuerySamp, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      eval_sampleSecretResidues F κ, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  rw [hExact, hApprox]
-  refine ((closeTo_approxSecretLaw F κ).bind fun s _ =>
+  convert (closeTo_approxSecretLaw F κ).bind fun s _ =>
     (closeTo_sampleKeyBundleWord F κ s).bind fun kbW _ =>
-    (closeTo_sampleQueriesWord F Q msg κ s).map fun qW => encProd encBits encBits (kbW, qW)).mono
-      ?_
-  rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
-    ENNReal.coe_ofNat]; push_cast; simp only [div_eq_mul_inv, one_mul]; exact le_of_eq (by ring)
+    (closeTo_sampleQueriesWord F Q msg κ s).map fun qW => encProd encBits encBits (kbW, qW) using 1
+  · simp only [InspiRING.clientViewEnsemble, InspiRING.clientViewLaw, InspiRING.encodeClientView,
+      PMF.map, rhl_inline]
+  · simp only [reinspireQuerySamp, eval_sampleSecretResidues F κ, PMF.map, rhl_inline]
+  · rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
+      ENNReal.coe_ofNat]
+    push_cast
+    simp only [div_eq_mul_inv, one_mul]
+    ring
 
 private theorem reinspireServerQuerySamp_indistinguishable (F : ReInsPIReFamily)
     [∀ κ, NeZero (F.q κ)] (Q : ℕ) (msg₀ msg₁ : (κ : ℕ) → Fin Q → ZMod (F.q κ)) (hF : F.IsPolyTime)
@@ -667,9 +644,6 @@ private structure DecodedClientView (d Q q ℓ : ℕ) where
   kb : InspiRING.KeyBundle d q ℓ
   queries : InspiRING.LWEQueries Q d q
 
-private def decodePolyResidues (d q : ℕ) (l : List ℕ) : Negacyclic (ZMod q) d :=
-  Negacyclic.ofCoeffs fun i => (l.getD i.val 0 : ZMod q)
-
 private def decodeClientView (d Q q ℓ : ℕ) (w : List Bool) : DecodedClientView d Q q ℓ :=
   let pair := (Decoder.pair Decoder.bits Decoder.bits).decode w
   let kbL := (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode pair.1
@@ -682,10 +656,6 @@ private def decodeClientView (d Q q ℓ : ℕ) (w : List Bool) : DecodedClientVi
     queries :=
       { masks := fun r i => ((qPair.1.getD r.val []).getD i.val 0 : ZMod q)
         bodies := fun r => (qPair.2.getD r.val 0 : ZMod q) } }
-
-private theorem decodePolyResidues_polyResidues {d q : ℕ} [NeZero q] (p : Negacyclic (ZMod q) d) :
-    decodePolyResidues d q (polyResidues p.coeffs) = p := by
-  ext i; simp [decodePolyResidues, polyResidues, List.getD_eq_getElem?_getD]
 
 private theorem decodeClientView_encode {d Q q ℓ : ℕ} [NeZero q]
     (kb : InspiRING.KeyBundle d q ℓ) (qs : InspiRING.LWEQueries Q d q) :
@@ -743,7 +713,7 @@ theorem reinspireSingleServerCPIR_reconstruct_encode (F : ReInsPIReFamily) (N W 
       reinspireDecode (F.singleParams N W κ) s
         (decodeReInsPIReDownload (F.singleParams N W κ) aWord) ⟨0, Nat.zero_lt_one⟩ := by
   change reinspireDecode (F.singleParams N W κ) _ _ _ = _
-  rw [Decoder.decode_enc, decodePolyResidues_polyResidues]
+  rw [Decoder.decode_enc, decodePolyResidues_polyResidues, Negacyclic.ofCoeffs_coeffs]
 
 /-- **`PartitionedCPIR` instantiation of ReInsPIRe** (`P` independent single-table `P = 1`
 instances: each partition `c` samples its own fresh 2-KSK InspiRING bundle and packs

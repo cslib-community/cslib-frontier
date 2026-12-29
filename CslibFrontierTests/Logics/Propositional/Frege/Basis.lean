@@ -7,16 +7,14 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Logics.Propositional.ExtendedFrege
+import CslibFrontier.Computability.Complexity.ProofSystem.ResolutionReflection
+meta import CslibFrontier.Logics.Propositional.ExtendedFrege.CookReckhow
 import CslibFrontier.Logics.Propositional.ExtendedFrege.Pigeonhole
 import CslibFrontier.Logics.Propositional.Frege.Basis
 import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege
 import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
 import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-! # Tests for Frege bases, Extended Frege, Threshold Frege, and Tseitin -/
 
@@ -149,9 +147,9 @@ example : ¬ unsatCNF2.Satisfiable := by
   have hRef : EF.RefutableInSize Γ
       (proofSize [⊥, Proposition.neg (var 0), imp (Proposition.neg (var 0)) ⊥] +
         proofSize [Formula.iff (var 1) (var 0)]) :=
-    ⟨M' ++ [Formula.iff (var 1) (var 0)], hEF, hmem ⊥ List.mem_cons_self, by
+    hEF.derivableInSize (hmem ⊥ List.mem_cons_self) (by
       rw [proofSize_append]
-      exact Nat.add_le_add_right hMsize _⟩
+      exact Nat.add_le_add_right hMsize _)
   exact CNF.not_satisfiable_of_ef (hRef.mono le_rfl)
 
 example :
@@ -163,12 +161,69 @@ example :
     simp only [unsatCNF2, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true] at hσ
     cases σ 0 <;> simp at hσ
-  · refine ⟨[φ], (Frege.IsProof.nil.hyp List.mem_cons_self).toEF φ, List.mem_cons_self, ?_⟩
+  · refine ((Frege.IsProof.nil.hyp List.mem_cons_self).toEF φ).derivableInSize List.mem_cons_self ?_
     simp
   · rw [EF.exists_isProof_iff_forall_eval]
     intro h
     have := h (fun _ => false) (by simp)
     simp at this
+
+/-- Positive and negative extension-pool witnesses on an atom-exhausted `Fin 1` formula:
+1. `EF.RefutableInSize` refutes `unsatCNF1 : CNF (Fin 1)` using a fresh `Sum.inr 0` extension line
+   actually consumed by `mp` to derive `⊥`;
+2. ambient `EF.IsProof` on `Fin 1` with `Γ = [var 0, ¬ var 0]` admits no fresh atom for `ext`;
+3. a satisfiable `Fin 1` CNF has no `EF.RefutableInSize` refutation. -/
+example :
+    let unsat1 : CNF (Fin 1) := [[(0, true)], [(0, false)]]
+    let sat1 : CNF (Fin 1) := [[(0, true)]]
+    (∃ s, EF.RefutableInSize (unsat1.map Clause.toFormula) s) ∧
+    (∀ v : Fin 1, ¬ ∀ γ ∈ ([var 0, Proposition.neg (var 0)] : List (Formula (Fin 1))),
+      v ∉ γ.atoms) ∧
+    (¬ ∃ s, EF.RefutableInSize (sat1.map Clause.toFormula) s) := by
+  intro unsat1 sat1
+  refine ⟨?_, ?_, ?_⟩
+  · let Γ := (unsat1.map Clause.toFormula).map
+      (Proposition.subst (var ∘ (Sum.inl : Fin 1 → Fin 1 ⊕ ℕ)))
+    let v0 : Formula (Fin 1 ⊕ ℕ) := var (Sum.inl 0)
+    let e0 : Formula (Fin 1 ⊕ ℕ) := var (Sum.inr 0)
+    let hpos : Formula (Fin 1 ⊕ ℕ) := imp (Proposition.neg v0) ⊥
+    let hneg : Formula (Fin 1 ⊕ ℕ) := imp v0 ⊥
+    let extL : Formula (Fin 1 ⊕ ℕ) := Formula.iff e0 v0
+    have hΓ : Γ = [hpos, hneg] := rfl
+    have h1 : EF.IsProof Γ ⊥ [hpos] := EF.IsProof.nil.hyp (by simp [hΓ])
+    have h2 : EF.IsProof Γ ⊥ [hneg, hpos] := h1.hyp (by simp [hΓ])
+    have h3 : EF.IsProof Γ ⊥ [extL, hneg, hpos] :=
+      h2.ext (v := Sum.inr 0) (ψ := v0) (by simp [v0, Proposition.atoms])
+        (by
+          intro γ hγ
+          rw [hΓ] at hγ
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hγ
+          rcases hγ with rfl | rfl <;> simp [hpos, hneg, v0, Proposition.atoms])
+        (by simp [Proposition.atoms])
+        (by
+          intro χ hχ
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hχ
+          rcases hχ with rfl | rfl <;> simp [hneg, hpos, v0, Proposition.atoms])
+    have h4 := h3.ax (Frege.IsAxiom.dne v0)
+    have h5 := h4.mp (ψ := hpos) (χ := v0) (by simp) (by simp [hpos, Proposition.neg])
+    have h6 := h5.ax (Frege.IsAxiom.andElimR (imp e0 v0) (imp v0 e0))
+    have h7 := h6.mp (ψ := extL) (χ := imp v0 e0) (by simp) (by simp [extL, Formula.iff])
+    have h8 := h7.mp (ψ := v0) (χ := e0) (by simp) (by simp)
+    have h9 := h8.ax (Frege.IsAxiom.andElimL (imp e0 v0) (imp v0 e0))
+    have h10 := h9.mp (ψ := extL) (χ := imp e0 v0) (by simp) (by simp [extL, Formula.iff])
+    have h11 := h10.ax (Frege.IsAxiom.k hneg e0)
+    have h12 := h11.mp (ψ := hneg) (χ := imp e0 hneg) (by simp) (by simp)
+    have h13 := h12.ax (Frege.IsAxiom.s e0 v0 ⊥)
+    have h14 := h13.mp (ψ := imp e0 hneg) (χ := imp (imp e0 v0) (imp e0 ⊥))
+      (by simp) (by simp [hneg])
+    have h15 := h14.mp (ψ := imp e0 v0) (χ := imp e0 ⊥) (by simp) (by simp)
+    have h16 := h15.mp (ψ := e0) (χ := ⊥) (by simp) (by simp)
+    exact ⟨_, _, h16, List.mem_cons_self, le_rfl⟩
+  · intro v hv
+    fin_cases v
+    exact hv (var 0) List.mem_cons_self (by simp [Proposition.atoms])
+  · rintro ⟨s, hs⟩
+    exact CNF.not_satisfiable_of_ef hs ⟨fun _ => true, by decide⟩
 
 /-! ### Concrete Boolean circuit wire-extension compilation in Extended Frege -/
 
@@ -673,7 +728,7 @@ example :
   obtain ⟨LT, hLT, hbotT, hlenT, hsymT⟩ := hC endsTri χTri hdegTri hχTri
   simp only [Fintype.card_fin] at hlen0 hsym0 hlenL hsymL hlenT hsymT
   refine ⟨hincLoop, C, ⟨L0, hL0, hbot0, hlen0, hsym0⟩, ⟨LL, hLL, hbotL, hlenL, hsymL⟩,
-    ⟨LT, hLT, hbotT, hlenT, hsymT⟩, ⟨LT, hLT.toEF ⊥, hbotT, hsymT⟩⟩
+    ⟨LT, hLT, hbotT, hlenT, hsymT⟩, (hLT.toEF ⊥).derivableInSize hbotT hsymT⟩
 
 /-- Uniform `Frege`/`EF` vs. `Resolution` expander separation for all `n ≥ 4392000` behind shared
 polynomial constants `C_line, C_sym`. -/
@@ -712,4 +767,229 @@ example {f : ℕ → ℕ}
   EF.two_pow_le_of_forall_refutableInSize_pigeonhole hf
 
 end CslibFrontierTests.ExtendedFregePigeonhole
+end
+
+/-! ## Logics/Propositional/ExtendedFrege/Reflection.lean -/
+
+section
+namespace CslibFrontierTests.ExtendedFregeReflection
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL
+
+/-- Positive witness: `EF.resVerifierCircuitFamily` is an explicit `EF.VerifierCircuitFamily` for
+`Resolution.proofSystem` admitting polynomial-size `EF` reflection proofs. -/
+example : EF.HasPolyReflection EF.resVerifierCircuitFamily :=
+  EF.hasPolyReflection_resVerifierCircuitFamily
+
+private noncomputable def replaceZeroSliceCircuit {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m L : ℕ) :
+    Circuit Boolean.signature (2 * m * n + L) 1 :=
+  match m with
+  | 0 => Circuit.oneGate (Boolean.Op.const false) Fin.elim0
+  | m' + 1 => V.circuit n (m' + 1) L
+
+private theorem replaceZeroSlice_size_le {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m L : ℕ) :
+    (replaceZeroSliceCircuit V n m L).size ≤ (V.sizePoly + 1).eval (n + m + L) := by
+  cases m with
+  | zero =>
+    simp [replaceZeroSliceCircuit, Circuit.oneGate]
+  | succ m' =>
+    have h := V.size_le n (m' + 1) L
+    simp only [replaceZeroSliceCircuit, Polynomial.eval_add, Polynomial.eval_one]
+    omega
+
+private theorem replaceZeroSlice_sound {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m L : ℕ) :
+    EF.IsSoundVerifierCircuit n m L (replaceZeroSliceCircuit V n m L) := by
+  cases m with
+  | zero =>
+    intro _ _ h
+    simp [replaceZeroSliceCircuit, Circuit.eval_oneGate, Boolean.interpretation] at h
+  | succ m' => exact V.sound n (m' + 1) L
+
+private theorem replaceZeroSlice_complete {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m : ℕ) (π : List Bool)
+    (hlen : (P π).compact.length = m) (hvars : ∀ v ∈ (P π).compact.vars, v < n) :
+    ∃ (L : ℕ) (w : Cslib.BitString L), L ≤ V.witnessPoly.eval (n + m + π.length) ∧
+      (replaceZeroSliceCircuit V n m L).eval Boolean.interpretation
+        (Fin.append (EF.cnfMatrixBits n m (P π).compact) w) 0 = true := by
+  cases m with
+  | zero =>
+    exfalso
+    refine (CNF.satisfiable_compact (P π)).not.2 (P.mem π) ⟨fun _ => false, ?_⟩
+    rw [List.length_eq_zero_iff.1 hlen]
+    rfl
+  | succ m' => exact V.complete n (m' + 1) π hlen hvars
+
+/-- Boundary witness for `EF.VerifierCircuitFamily`: replacing the `m = 0` slice of any
+`V : EF.VerifierCircuitFamily P` by the constant-`false` single-gate circuit
+`Circuit.oneGate (.const false) Fin.elim0` preserves `EF.VerifierCircuitFamily P`, demonstrating
+that `VerifierCircuitFamily.complete` leaves `m = 0` unconstrained. -/
+private noncomputable def replaceZeroSlice {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) : EF.VerifierCircuitFamily P where
+  circuit := replaceZeroSliceCircuit V
+  sizePoly := V.sizePoly + 1
+  witnessPoly := V.witnessPoly
+  size_le := replaceZeroSlice_size_le V
+  sound := replaceZeroSlice_sound V
+  complete := replaceZeroSlice_complete V
+
+example (n L : ℕ) :
+    (replaceZeroSlice EF.resVerifierCircuitFamily).circuit n 0 L =
+      Circuit.oneGate (Boolean.Op.const false) Fin.elim0 :=
+  rfl
+
+end CslibFrontierTests.ExtendedFregeReflection
+end
+
+/-! ## Logics/Propositional/ExtendedFrege/CookReckhow.lean -/
+
+section
+namespace CslibFrontierTests.ExtendedFregeCookReckhow
+
+open Cslib.Logic.PL Cslib.Logic.PL.Frege Cslib.Logic.PL.Frege.Formula
+
+/-- Valid Frege refutation of `x₀ ∧ ¬x₀` exercising hypothesis lookup, `IsAxiom.dne`, and two
+Modus Ponens steps. -/
+private def validFregeCert : RefutationCertificate :=
+  ⟨[[(0, true)], [(0, false)]],
+    [⊥, var 0, imp (var 0) ⊥,
+      imp (Proposition.neg (Proposition.neg (var 0))) (var 0),
+      imp (Proposition.neg (var 0)) ⊥]⟩
+
+/-- Valid Extended Frege refutation introducing fresh extension atom `x₂ ↔ (x₀ ∧ x₁)`, accepted by
+`checkEF`/`checkEFFast` and rejected by `checkFrege`/`checkFregeFast`. -/
+private def validEFCert : RefutationCertificate :=
+  ⟨[[]], [⊥, Formula.iff (var 2) (.and (var 0) (var 1)), ⊥]⟩
+
+/-- Duplicate extension line `x₂ ↔ x₀` after `x₂` is already active in `earlier`. -/
+private def dupExtCert : RefutationCertificate :=
+  ⟨[[]], [⊥, Formula.iff (var 2) (var 0), Formula.iff (var 2) (var 0), ⊥]⟩
+
+/-- Kernel-checked acceptance, separation, and rejection boundaries for `checkFrege`,
+`checkFregeFast`, `checkEF`, `checkEFFast`, `Frege.proofSystem`, and `EF.proofSystem`. -/
+example :
+    checkFrege validFregeCert = true ∧
+    checkFregeFast validFregeCert = true ∧
+    checkEF validFregeCert = true ∧
+    checkEFFast validFregeCert = true ∧
+    Frege.proofSystem (encRefutationCertificate validFregeCert) = [[(0, true)], [(0, false)]] ∧
+    checkEF validEFCert = true ∧
+    checkEFFast validEFCert = true ∧
+    checkFrege validEFCert = false ∧
+    checkFregeFast validEFCert = false ∧
+    EF.proofSystem (encRefutationCertificate validEFCert) = [[]] ∧
+    checkEF ⟨[[]], []⟩ = false ∧
+    checkFrege ⟨[[(0, true)]], [Clause.toFormula [(0, true)]]⟩ = false ∧
+    checkEFFast dupExtCert = false := by
+  have hF_pf : Frege.IsProof (validFregeCert.formula.map Clause.toFormula) validFregeCert.lines :=
+    ((((Frege.IsProof.nil.hyp List.mem_cons_self).ax (.dne (var 0))).hyp
+      (List.mem_cons_of_mem _ List.mem_cons_self)).mp
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
+      (List.mem_cons_of_mem _ List.mem_cons_self)).mp
+      List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self)
+  have hF_ok : checkFrege validFregeCert = true :=
+    (checkFrege_eq_true_iff _).2 ⟨hF_pf, List.mem_cons_self⟩
+  have hFE_ok : checkEF validFregeCert = true :=
+    (checkEF_eq_true_iff _).2 ⟨hF_pf.toEF ⊥, List.mem_cons_self⟩
+  have hEF_pf : EF.IsProof (validEFCert.formula.map Clause.toFormula) ⊥ validEFCert.lines :=
+    ((EF.IsProof.nil.hyp List.mem_cons_self).ext
+      (by decide) (by decide) (by decide) (by decide)).hyp List.mem_cons_self
+  have hEF_ok : checkEF validEFCert = true :=
+    (checkEF_eq_true_iff _).2 ⟨hEF_pf, List.mem_cons_self⟩
+  have hEF_notF : checkFrege validEFCert = false :=
+    Bool.eq_false_iff.2 fun h => by
+      obtain ⟨h1, -⟩ := (checkFrege_eq_true_iff _).1 h
+      cases h1 with
+      | hyp h2 _ | ax h2 _ | mp h2 _ _ =>
+        cases h2 with
+        | hyp _ hm => simp [validEFCert, Clause.toFormula, Formula.iff] at hm
+        | ax _ hax => nomatch hax
+        | mp _ _ himp => simp [Formula.iff] at himp
+  have hnil : checkEF ⟨[[]], []⟩ = false :=
+    Bool.eq_false_iff.2 fun h => nomatch ((checkEF_eq_true_iff _).1 h).2
+  have hnobot : checkFrege ⟨[[(0, true)]], [Clause.toFormula [(0, true)]]⟩ = false :=
+    Bool.eq_false_iff.2 fun h => absurd ((checkFrege_eq_true_iff _).1 h).2 (by decide)
+  have hdup : checkEF dupExtCert = false :=
+    Bool.eq_false_iff.2 fun h => by
+      obtain ⟨h1, -⟩ := (checkEF_eq_true_iff _).1 h
+      cases h1 with
+      | hyp h2 _ | ax h2 _ | mp h2 _ _ =>
+        cases h2 with
+        | hyp _ hm => simp [dupExtCert, Clause.toFormula, Formula.iff] at hm
+        | ax _ hax => nomatch hax
+        | mp _ _ himp => simp [Formula.iff] at himp
+        | ext _ _ _ _ hvL =>
+          have hv := hvL (Formula.iff (var 2) (var 0)) List.mem_cons_self
+          simp [Formula.iff, Proposition.atoms] at hv
+  rw [← checkFrege_eq_checkFregeFast, ← checkEF_eq_checkEFFast]
+  exact ⟨hF_ok, hF_ok, hFE_ok, hFE_ok,
+    Frege.proofSystem_encRefutationCertificate hF_pf List.mem_cons_self,
+    hEF_ok, hEF_ok, hEF_notF, hEF_notF,
+    EF.proofSystem_encRefutationCertificate hEF_pf List.mem_cons_self,
+    hnil, hnobot, hdup⟩
+
+private meta def selfImpProofMeta : List (Proposition ℕ) :=
+  [imp (var 0) (var 0),
+    imp (var 0) (imp (var 0) (var 0)),
+    imp (imp (var 0) (imp (var 0) (var 0))) (imp (var 0) (var 0)),
+    imp (var 0) (imp (imp (var 0) (var 0)) (var 0)),
+    imp (imp (var 0) (imp (imp (var 0) (var 0)) (var 0)))
+      (imp (imp (var 0) (imp (var 0) (var 0))) (imp (var 0) (var 0)))]
+
+private meta def mkEFChainTest (m : ℕ) : RefutationCertificate :=
+  let extLines : List (Proposition ℕ) :=
+    (List.range m).map fun i => Formula.iff (.atom (i + 10)) (.atom 0)
+  ⟨[[]], (⊥ : Proposition ℕ) :: (extLines ++ [(⊥ : Proposition ℕ)])⟩
+
+private meta def mkFregeMPChainTest (m : ℕ) : RefutationCertificate :=
+  let stepClauses : CNF ℕ :=
+    (List.range m).map fun i => [(i, false), (i + 1, true)]
+  let cnf : CNF ℕ := [[(0, true)]] ++ stepClauses ++ [[(m, false)]]
+  let initRev : List (Proposition ℕ) :=
+    [imp (Proposition.neg (.atom 0)) ⊥,
+      imp (Proposition.neg (Proposition.neg (.atom 0))) (.atom 0),
+      .atom 0]
+  let bodyRev : List (Proposition ℕ) :=
+    (List.range m).flatMap fun i =>
+      [imp (.atom i) (imp (Proposition.neg (.atom (i + 1))) ⊥),
+        imp (Proposition.neg (.atom (i + 1))) ⊥,
+        imp (Proposition.neg (Proposition.neg (.atom (i + 1)))) (.atom (i + 1)),
+        .atom (i + 1)]
+  let allRev := initRev ++ bodyRev ++ [imp (.atom m) ⊥, ⊥]
+  ⟨cnf, allRev.reverse⟩
+
+/-- info: ([true, false, false, false, false, false, false, false, false], [true, true]) -/
+#guard_msgs in
+#eval
+  let dupFrege : RefutationCertificate :=
+    ⟨[[(0, true)], [(0, false)]],
+      [⊥, var 0, var 0, imp (var 0) ⊥,
+        imp (Proposition.neg (Proposition.neg (var 0))) (var 0),
+        imp (Proposition.neg (Proposition.neg (var 0))) (var 0),
+        imp (Proposition.neg (var 0)) ⊥]⟩
+  let badCerts : List RefutationCertificate :=
+    [⟨[[]], []⟩,
+      ⟨[[(0, true)]], [Clause.toFormula [(0, true)]]⟩,
+      ⟨[[(0, true)], [(0, false)]],
+        [⊥, imp (var 0) ⊥, imp (Proposition.neg (var 0)) ⊥, var 0,
+          imp (Proposition.neg (Proposition.neg (var 0))) (var 0)]⟩,
+      ⟨[[]], (⊥ :: var 0 :: selfImpProofMeta) ++ [⊥]⟩,
+      ⟨[[], [(2, true)]], [⊥, Formula.iff (var 2) (var 0), ⊥]⟩,
+      ⟨[[]], [⊥, Formula.iff (var 2) (.and (var 0) (var 2)), ⊥]⟩,
+      ⟨[[]], [⊥, Formula.iff (var 2) (var 0), imp ⊥ (imp (var 2) ⊥), ⊥]⟩,
+      ⟨[[]], [⊥, .and (imp (var 2) (var 0)) (imp (var 1) (var 2)), ⊥]⟩]
+  let ef400 := mkEFChainTest 400
+  let fr400 := mkFregeMPChainTest 400
+  let dup400 : RefutationCertificate :=
+    ⟨ef400.formula, Formula.iff (.atom 10) (.atom 0) :: ef400.lines⟩
+  let collide400 : RefutationCertificate := ⟨[[], [(10, true)]], ef400.lines⟩
+  let missingBot400 : RefutationCertificate := ⟨fr400.formula, fr400.lines.tail⟩
+  ((dupFrege :: badCerts).map fun c => checkEF c && checkEFFast c,
+    [checkEF ef400 && checkEFFast ef400 && !checkFrege ef400 && !checkFregeFast ef400,
+      checkFrege fr400 && checkFregeFast fr400 && checkEF fr400 && checkEFFast fr400 &&
+        !checkEF dup400 && !checkEF collide400 && !checkFrege missingBot400])
+
+end CslibFrontierTests.ExtendedFregeCookReckhow
 end

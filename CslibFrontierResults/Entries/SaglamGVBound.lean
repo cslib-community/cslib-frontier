@@ -20,8 +20,9 @@ register_result "kirshner-samorodnitsky-moment-and-tail" where
     { paper := KirshnerSamorodnitsky2021,
       theorem := "Theorem 1.3 (upper bound), Corollary 1.4, Theorem 1.5 (upper tail), Lemma 2.5, \
         and Proposition 2.6",
-      locator := "arXiv:1909.11929v1 (26 Sep 2019, 69 pp., SHA-256 2aa990dc), §1.2.1 p. 10 \
-        (Thm. 1.3 eq. (5), Cor. 1.4), §1.2.2 p. 11 (Thm. 1.5 eq. (6)), and §2.1.1–2.1.4 pp. 15–17" }
+      locator := "arXiv:1909.11929v1 (26 Sep 2019, 69 pp., printed = PDF pp., SHA-256 \
+        2aa990dc), §1.2.1 p. 10 (Thm. 1.3 eq. (5), Cor. 1.4), §1.2.2 p. 11 (Thm. 1.5 eq. (6)), \
+        and §2.1.1–2.1.4 pp. 15–17" }
   ]
   theorems := [
     Cslib.BitString.expect_abs_rpow_le_of_lowDegree,
@@ -36,7 +37,15 @@ register_result "kirshner-samorodnitsky-moment-and-tail" where
     Cslib.BitString.ksPsi_eq_ksMomentExp,
     Cslib.BitString.ksPsi_three_eq
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against \
+    KirshnerSamorodnitsky2021 (https://arxiv.org/pdf/1909.11929v1.pdf, 69 pp., printed = PDF pp. \
+    1–69, SHA-256 2aa990dcff563d831ec212bf02abeb63ff6e47f6183fae74bc3ecb5a0d2b185d: §1.2.1 Theorem \
+    1.3 eq. (5) & Corollary 1.4 p. 10, §1.2.2 Theorem 1.5 eq. (6) p. 11, §2.1.1–2.1.4 pp. 15–17 \
+    with Lemma 2.5 & Proposition 2.6 p. 17). Checked all four moment-ratio and upper-tail theorems \
+    in CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky; scope discloses omission \
+    of Krawtchouk lower-bound tightness parts and 0 < w, f ≠ 0 guards."
   scope := "Uniform Boolean cube (ι → Bool) with finite index type ι. Proves the upper moment \
     ratio bound E|f|^p ≤ (E f^2)^(p/2) exp(|ι| ψ(p, w / |ι|)) for every p ≥ 2, 2 w ≤ |ι|, and \
     f ∈ lowDegree ℝ ι w (Corollary 1.4, in nats), its closed-form p = 3 specialization with \
@@ -51,14 +60,14 @@ register_result "kirshner-samorodnitsky-moment-and-tail" where
     Theorem 1.5) are not formalized here."
 
 register_result "saglam-linear-codes-beyond-gv" where
-  title := "Binary linear codes exceeding the Gilbert–Varshamov bound by Ω(n)"
+  title := "Binary linear codes exceeding the Gilbert-Varshamov bound by Ω(n)"
   topic := "coding theory"
   sources := [
     { paper := Saglam2027,
       theorem :=
         "Abstract existence theorem, Section 3.3 sharp constant, Lemma 3.1, and Remark 3.2",
-      locator := "STOC 2027 submission 1516 (7 pp., SHA-256 ac6f2bba), Abstract p. 1, §§1–2 pp. \
-        1–3, Lemma 3.1 p. 4, §3.3 and Remark 3.2 pp. 4–5, Appendix A pp. 6–7" }
+      locator := "arXiv:2612.08065v1 (3 Nov 2026, 7 pp., SHA-256 d2d6f12a), Abstract p. 1, \
+        §§1-2 pp. 1-3, Lemma 3.1 p. 4, §3.3 and Remark 3.2 pp. 4-5, Appendix A pp. 6-7" }
   ]
   theorems := [
     Cslib.Code.exists_parityCheckCode_sharp,
@@ -71,7 +80,17 @@ register_result "saglam-linear-codes-beyond-gv" where
     Cslib.Code.exists_le_minDist_parityCheckCode_of_moment_tail,
     Cslib.Code.card_filter_not_linearIndepOn_div_le_moment_add_tail
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Saglam2027 \
+    (https://arxiv.org/pdf/2612.08065.pdf, arXiv:2612.08065v1, 3 Nov 2026, 7 pp., SHA-256 \
+    d2d6f12ab2710459, Abstract p. 1, §§1-2 pp. 1-3, Lemma 3.1 p. 4, §3.3 and Remark 3.2 pp. 4-5, \
+    Appendix A pp. 6-7): verified all 3 primary theorems and 4 corollaries in \
+    OddCircuitAsymptotic.lean, PuncturedBallFourier.lean, and OddCircuitFourier.lean match \
+    arXiv:2612.08065v1 across all 6 points. Replaced dead STOC 2027 submission 1516 locator pin \
+    (SHA-256 ac6f2bba; GitHub release URL 1516.pdf returned HTTP 404) with stable public \
+    arXiv:2612.08065v1 (the references.bib URL/note for Saglam2027 still points to the old \
+    release URL and awaits a separate bibliography update)."
   scope := "Unconditional existence over 𝔽₂ = ZMod 2 with explicit uniform asymptotic quantifiers: \
     for every 0 < ε < 1/2 and 0 < ζ < 1 there are K and N such that for all n ≥ N and \
     K log₂ n ≤ d ≤ (1/2 - ε) n, some binary parity-check matrix H defines a linear code of minimum \

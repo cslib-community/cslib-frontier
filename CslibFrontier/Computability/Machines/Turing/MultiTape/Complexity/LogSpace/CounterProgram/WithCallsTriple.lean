@@ -76,6 +76,16 @@ theorem mono {n' : ℕ} (h : P.Triple w W G n pre s post) (hn : n ≤ n') :
   let ⟨x', hr, hq⟩ := h x hx
   ⟨x', hr.mono hn, hq⟩
 
+/-- **Postconditions combine**, since runs are deterministic: if the statement runs from every
+start with `pre` to registers with `Q i` for each `i`, it runs to registers with all of them. -/
+theorem forall_post {ι : Sort*} (i₀ : ι) {Q : ι → List ℕ × List ℕ → Prop}
+    (h : ∀ i, P.Triple w W G n pre s (Q i)) : P.Triple w W G n pre s fun y => ∀ i, Q i y := by
+  intro x hx
+  obtain ⟨y, hy, -⟩ := h i₀ x hx
+  refine ⟨y, hy, fun i => ?_⟩
+  obtain ⟨y', hy', hq⟩ := h i x hx
+  rwa [hy.det hy']
+
 /-- `skip`: the registers fit and meet the postcondition. -/
 theorem skip (h : ∀ x, pre x → Fits W G x ∧ post x) : P.Triple w W G n pre .skip post :=
   fun x hx => ⟨x, .skip (h x hx).1, (h x hx).2⟩
@@ -236,6 +246,45 @@ theorem HoldsAt.returns {p : ℕ} {g args : List ℕ} (h : S.HoldsAt P w W G p g
     ∃ v, P.Returns w W G p g args (S.need p g args) v ∧ ∃ g', S.post p g args g' v :=
   let ⟨x, hr, hq⟩ := h hpre _ rfl
   ⟨_, ⟨x, hr, rfl⟩, x.1, hq⟩
+
+/-- A call of a procedure that meets its specification, within its budget and with its
+postcondition. -/
+theorem HoldsAt.call {p : ℕ} {g args : List ℕ} (h : S.HoldsAt P w W G p g args)
+    (hpre : S.pre p g args) : S.Call P w W G p g args (S.need p g args) (S.post p g args) :=
+  ⟨h, hpre, le_rfl, fun _ _ hq => hq⟩
+
+/-- A call with a postcondition gives every weaker postcondition. -/
+theorem Call.imp {p : ℕ} {g args : List ℕ} {n : ℕ} {Q Q' : List ℕ → ℕ → Prop}
+    (h : S.Call P w W G p g args n Q) (hQ : ∀ g' v, Q g' v → Q' g' v) :
+    S.Call P w W G p g args n Q' :=
+  ⟨h.1, h.2.1, h.2.2.1, fun g' v hq => hQ g' v (h.2.2.2 g' v hq)⟩
+
+/-- **A call fits the global width at both ends**: the global registers `g` of a call, and the
+registers `g₁` that its postcondition names, have width at most `G`. -/
+theorem Call.width_le {p : ℕ} {g args g₁ : List ℕ} {n : ℕ} {R : ℕ → Prop}
+    (h : S.Call P w W G p g args n fun g' v => g' = g₁ ∧ R v) : width g ≤ G ∧ width g₁ ≤ G := by
+  obtain ⟨hS, hpre, -, hQ⟩ := h
+  obtain ⟨y, hy, hp⟩ := hS hpre _ rfl
+  exact ⟨hy.fits_start.1, (hQ _ _ hp).1 ▸ hy.fits_end.1⟩
+
+/-- The specification that takes the specification of each procedure from the family `sel`, so
+that the procedures of one program can be specified separately. -/
+def pick (sel : ℕ → Spec) : Spec where
+  pre p := (sel p).pre p
+  post p := (sel p).post p
+  need p := (sel p).need p
+
+/-- A call under `Turing.CounterProgram.WithCalls.Spec.pick` is a call under the specification of
+the callee. -/
+theorem pick_call {sel : ℕ → Spec} {p : ℕ} {g args : List ℕ} {n : ℕ} {Q : List ℕ → ℕ → Prop} :
+    (pick sel).Call P w W G p g args n Q ↔ (sel p).Call P w W G p g args n Q :=
+  Iff.rfl
+
+/-- A procedure meets `Turing.CounterProgram.WithCalls.Spec.pick` where it meets its own
+specification. -/
+theorem pick_holdsAt {sel : ℕ → Spec} {p : ℕ} {g args : List ℕ} :
+    (pick sel).HoldsAt P w W G p g args ↔ (sel p).HoldsAt P w W G p g args :=
+  Iff.rfl
 
 end Spec
 

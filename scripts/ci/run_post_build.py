@@ -10,9 +10,9 @@ post-build audits against the compiled `.olean`/`.ilean` outputs. This orchestra
 1. Verifies build output freshness once upfront (unless `--no-build-check` is passed) instead of
    re-running `lake build --no-build` in each child audit.
 2. Runs one shared `scripts/SecurityPremises.lean --bundle` scan whenever two or more of the
-   security-premises / reduction-witnesses / hardness-assumptions audits are active, and one
-   shared `scripts/ExportResults.lean` export whenever both hardness-assumptions and result
-   registry checks are active, eliminating redundant full-library `.olean` scans.
+   security-premises / elaborated-semantics / reduction-witnesses / hardness-assumptions audits are
+   active, and one shared `scripts/ExportResults.lean` export whenever both hardness-assumptions
+   and result registry checks are active, eliminating redundant full-library `.olean` scans.
 3. Schedules shared producers and checks longest-first (LPT) under worker, Lean-subprocess
    concurrency, and estimated memory budgets. Buffers subprocess output to prevent
    interleaving, preserves GitHub Actions
@@ -58,9 +58,10 @@ PR_AND_LOCAL = frozenset({"pull_request", "local"})
 PR_MG_AND_LOCAL = frozenset({"pull_request", "merge_group", "local"})
 NON_PR_CI_EVENTS = frozenset({"merge_group", "push", "workflow_dispatch"})
 BASE_PLACEHOLDER = "{BASE}"
-# Full scan reached ~15 GiB RSS in #17893. On 16 GiB hosted runners, let it run alone
-# under the default 10 GiB budget. Lightweight consumers need only their JSON input.
-SCAN_WEIGHT_GIB = 15
+# Native `security_premises` detaches needed metadata per module and frees `.olean` regions
+# immediately (~2.3 GiB peak RSS; <4 GiB under interpreted fallback). Weight at 4 GiB so it
+# overlaps safely with `check_axioms` (6 GiB) or lightweight checks under a 10 GiB budget.
+SCAN_WEIGHT_GIB = 4
 SECURITY_BUNDLE_KEY = "security_bundle"
 RESULTS_EXPORT_KEY = "results_export"
 
@@ -143,6 +144,20 @@ CHECKS: tuple[Check, ...] = (
         lean_heavy=True,
         build_targets=("CslibFrontier",),
         security_scan_kind="premises",
+    ),
+    Check(
+        name="Elaborated semantic notices (changed modules)",
+        command=(
+            "python3", "-B", "scripts/check_elaborated_semantics.py",
+            "--base", BASE_PLACEHOLDER, "--advisory", "--no-build-check",
+        ),
+        events=PR_AND_LOCAL,
+        needs_base=True,
+        memory_weight_gib=SCAN_WEIGHT_GIB,
+        est_seconds=85,
+        lean_heavy=True,
+        build_targets=("CslibFrontier",),
+        security_scan_kind="semantic",
     ),
     Check(
         name="Reduction witness ratchet (changed modules)",
@@ -535,10 +550,16 @@ def _plan_tasks(
                 premises_file = tmp_dir / "security_premises.jsonl"
                 assumptions_file = tmp_dir / "security_assumptions.jsonl"
                 reductions_file = tmp_dir / "security_reductions.jsonl"
+                semantic_file = tmp_dir / "security_semantic.jsonl"
                 premises_arg = str(premises_file) if "premises" in bundled_kinds else "-"
                 assumptions_arg = str(assumptions_file) if "assumptions" in bundled_kinds else "-"
                 reductions_arg = str(reductions_file) if "reductions" in bundled_kinds else "-"
-                needs_context = "assumptions" in bundled_kinds or "reductions" in bundled_kinds
+                semantic_arg = str(semantic_file) if "semantic" in bundled_kinds else "-"
+                needs_context = (
+                    "assumptions" in bundled_kinds
+                    or "reductions" in bundled_kinds
+                    or "semantic" in bundled_kinds
+                )
                 upstream = root / ".lake/packages/cslib/.lake/build/lib/lean"
                 lib_dir = root / ".lake/build/lib/lean"
                 stdin_lines = (
@@ -546,16 +567,20 @@ def _plan_tasks(
                     + csp.library_modules(root)
                     + via_lines
                 )
+                bundle_args = ["--bundle", premises_arg, assumptions_arg, reductions_arg]
+                bundle_est_seconds = 85
+                if "semantic" in bundled_kinds:
+                    bundle_args.append(semantic_arg)
+                    bundle_est_seconds = 220
                 producers.append(
                     _Task(
                         task_id=SECURITY_BUNDLE_KEY,
                         name="[shared] SecurityPremises --bundle",
-                        command=(
-                            "lake", "env", "lean", "--run", csp.TOOL, str(lib_dir),
-                            "--bundle", premises_arg, assumptions_arg, reductions_arg,
+                        command=tuple(
+                            csp.security_premises_command(root, str(lib_dir), *bundle_args)
                         ),
                         memory_weight_gib=SCAN_WEIGHT_GIB,
-                        est_seconds=60,
+                        est_seconds=bundle_est_seconds,
                         lean_heavy=True,
                         is_producer=True,
                         stdin_text="\n".join(stdin_lines) + "\n",
@@ -565,6 +590,7 @@ def _plan_tasks(
                     "premises": premises_file,
                     "assumptions": assumptions_file,
                     "reductions": reductions_file,
+                    "semantic": semantic_file,
                 }
                 for kind, idx in bundled_kinds.items():
                     scan_paths[idx] = kind_to_file[kind]

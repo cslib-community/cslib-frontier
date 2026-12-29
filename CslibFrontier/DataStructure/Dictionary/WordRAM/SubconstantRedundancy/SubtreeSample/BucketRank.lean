@@ -29,7 +29,7 @@ implements that redistribution step via stable counting sort and a packed exclus
 2. **Exclusive prefix-sum loop (`§2`):** implements the non-exposed `@[irreducible]` Word-RAM loop
    `prefixSumLoopProg` replacing each packed `e.cntBits`-bit bucket counter `cnt[b]` in place with
    the exclusive prefix sum `∑_{c < b} cnt₀[c]` in `cost ≤ 6 * e.numBuckets` memory operations,
-   certified with `realizes_prefixSumLoop` (`Realizes .exact`, `¬ReadsWidth`) and
+   certified with `realizesBounded_prefixSumLoop` (`RealizesBounded .exact`, `¬ReadsWidth`) and
    `prefixSumLoop_spec` (`Memory.FramedTriple`).
 
 ## Main definitions
@@ -47,9 +47,10 @@ implements that redistribution step via stable counting sort and a packed exclus
 * `sum_bucketCount_eq`, `bucketPrefix_add_count_le_prefix`, `bucketPrefix_add_count_le_len`,
   `bucketRank_lt_count`, `bucketRankPerm_bkt_mono`: partition sum, slice-endpoint monotonicity,
   within-bucket rank bounds, and bucket-order monotonicity under `bucketRankPerm`.
+* `bucketRank_lt_of_lt`: strict monotonicity of `bucketRank` within a single bucket.
 * `bucketSeen_zero`, `bucketSeen_succ`, `bucketSeen_eq_bucketCount`: base, step, and full-slice
   identities for running per-bucket counts.
-* `realizes_prefixSumLoop`, `prefixSumLoop_spec`: `Realizes .exact` certificate and
+* `realizesBounded_prefixSumLoop`, `prefixSumLoop_spec`: `RealizesBounded .exact` certificate and
   `Memory.FramedTriple` functional specification (`cost ≤ 6 * e.numBuckets`).
 
 ## References
@@ -135,7 +136,8 @@ theorem bucketRank_lt_count {len numB : ℕ} (bkt : Fin len → Fin numB) (i : F
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     exact Nat.lt_irrefl _ (Finset.mem_filter.mp hm).2.1
 
-private theorem bucketRank_lt_of_lt {len numB : ℕ} (bkt : Fin len → Fin numB) {i j : Fin len}
+/-- Within a single bucket, `bucketRank` is strictly increasing in the item index. -/
+theorem bucketRank_lt_of_lt {len numB : ℕ} (bkt : Fin len → Fin numB) {i j : Fin len}
     (hij : i.val < j.val) (hb : bkt i = bkt j) :
     bucketRank bkt i < bucketRank bkt j := by
   refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨?_, ?_⟩)
@@ -233,13 +235,13 @@ private def PrefixSumStepPre (w : ℕ) : BucketCntEnv × (ℕ × ℕ) → Memory
       acc + readBitsAt e.streamBase (e.cntBitOff + b * e.cntBits) e.cntBits w s.mem <
         2 ^ e.cntBits
 
-private theorem realizes_prefixSumStep :
-    Realizes .exact prefixSumStepProg
+private theorem realizesBounded_prefixSumStep :
+    RealizesBounded .exact prefixSumStepProg
       (WordEncoding.encode (α := BucketCntEnv × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       PrefixSumStepPre (fun _ _ => 0) := by
-  have hr := realizes_readBitsAtGen
-  have hw0 := realizes_writeBitsAtGen
+  have hr := realizesBounded_readBitsAtGen
+  have hw0 := realizesBounded_writeBitsAtGen
   realize
   all_goals (
     rcases d with ⟨e, ⟨b, acc⟩⟩
@@ -372,15 +374,16 @@ private theorem prefixSumLoop_iter_spec {w totalBits b acc fuel : ℕ} {e : Buck
         exact hout off width hob)
     fun _ _ ⟨_, hsfr, hswf, hdone, _, hout⟩ _ => ⟨hsfr, hswf, hdone, hout⟩
 
-/-- Parameter-free `Realizes .exact` certificate for `prefixSumLoopProg`. -/
-theorem realizes_prefixSumLoop :
-    Realizes .exact prefixSumLoopProg
+/-- Parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`prefixSumLoopProg`. -/
+theorem realizesBounded_prefixSumLoop :
+    RealizesBounded .exact prefixSumLoopProg
       (WordEncoding.encode (α := (BucketCntEnv × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       PrefixSumLoopPre (fun _ _ => 0) := by
   unfold prefixSumLoopProg
-  exact (Realizes.iterate₀ (WordEncoding.encode (α := BucketCntEnv))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizes_prefixSumStep fun ⟨_, _⟩ _ => by
+  exact (RealizesBounded.iterate₀ (WordEncoding.encode (α := BucketCntEnv))
+    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_prefixSumStep fun ⟨_, _⟩ _ => by
       dsimp only [prefixSumStepProg]
       prog_cost [memoryCost_readBitsAtGenProg]).consequence
     (fun _ ⟨⟨_, (_, _)⟩, _⟩ _ _ hwf ⟨_, hv, hbl, hsum⟩ =>

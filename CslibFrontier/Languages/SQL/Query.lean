@@ -93,12 +93,7 @@ def Row.product (rs : List (Row n)) (ss : List (Row m)) : List (Row (n + m)) :=
 /-- A row of the cross join is a left row joined with a right row. -/
 theorem Row.mem_product {rs : List (Row n)} {ss : List (Row m)} {t : Row (n + m)} :
     t ∈ Row.product rs ss ↔ ∃ r ∈ rs, ∃ s ∈ ss, Fin.append r s = t := by
-  simp only [Row.product, List.mem_map, List.mem_product, Prod.exists]
-  constructor
-  · rintro ⟨r, s, ⟨hr, hs⟩, rfl⟩
-    exact ⟨r, hr, s, hs, rfl⟩
-  · rintro ⟨r, hr, s, hs, rfl⟩
-    exact ⟨r, s, ⟨hr, hs⟩, rfl⟩
+  simp only [Row.product, List.mem_map, List.mem_product, Prod.exists, and_assoc, exists_and_left]
 
 /-- The rows of a cross join of conforming rows conform to the joined typing context. -/
 theorem Row.conforms_of_mem_product {Γ : Fin n → SqlType} {Δ : Fin m → SqlType}
@@ -113,38 +108,59 @@ namespace Expr
 /-! ### `SELECT` lists and `WHERE` on rows -/
 
 /-- Evaluate a `SELECT` list on a row, from left to right: the row of results, or the first
-error. -/
-def evalRow : {k : ℕ} → (Fin k → Expr n) → Row n → Except EvalError (Row k)
-  | 0, _, _ => .ok ![]
-  | _ + 1, es, r => do
-    let d ← (es 0).eval r
-    let ds ← evalRow (fun i => es i.succ) r
-    return Matrix.vecCons d ds
+error. The result row is backed by a flat vector so column lookup is `O(1)` rather than
+exponential in `k`. -/
+def evalRow (es : Fin k → Expr n) (r : Row n) : Except EvalError (Row k) := do
+  let ds ← go (fun i => (es i).eval r) k (Array.emptyWithCapacity k)
+    (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil, Nat.zero_add])
+  return fun i => ds[i]
+where
+  /-- Evaluate `f ⟨acc.size, _⟩, …, f ⟨k - 1, _⟩` from left to right into `acc`, returning the
+  filled vector or the first error. -/
+  go {k : ℕ} (f : Fin k → Except EvalError Datum) :
+      (rem : ℕ) → (acc : Array Datum) → acc.size + rem = k → Except EvalError (Vector Datum k)
+    | 0, acc, h => .ok ⟨acc, by omega⟩
+    | rem + 1, acc, h => do
+      let d ← f ⟨acc.size, by omega⟩
+      go f rem (acc.push d) (by simp only [Array.size_push]; omega)
 
 /-- Keep the rows on which the predicate is `TRUE`, in order, as `WHERE` and `ON` do. The predicate
 is evaluated on every row, and the first error fails the whole filter. -/
 def filterRows (p : Expr n) (rs : List (Row n)) : Except EvalError (List (Row n)) :=
   rs.filterMapM fun r => do return if (← p.evalTruth r).isTrue then some r else none
 
+private theorem evalRow_go_eq_ok_iff {k : ℕ} {f : Fin k → Except EvalError Datum}
+    {rem : ℕ} {acc : Array Datum} {h : acc.size + rem = k} {d : Row k} :
+    evalRow.go f rem acc h = .ok (Vector.ofFn d) ↔
+      (∀ j (hj : j < acc.size), acc[j] = d ⟨j, by omega⟩) ∧
+      (∀ i : Fin k, acc.size ≤ i → f i = .ok (d i)) := by
+  induction rem generalizing acc with
+  | zero =>
+    simp only [evalRow.go, Except.ok.injEq, Vector.ext_iff, Vector.getElem_mk, Vector.getElem_ofFn]
+    exact ⟨fun h' => ⟨fun j hj => h' j (by omega), fun i _ => absurd i.isLt (by omega)⟩,
+      fun ⟨h', _⟩ j hj => h' j (by omega)⟩
+  | succ rem ih =>
+    simp only [evalRow.go, Except.bind_eq_ok, ih, Array.size_push]
+    refine ⟨fun ⟨x, hx, ha, hr⟩ => ⟨fun j hj => ?_, fun ⟨j, hj₂⟩ hj₁ => ?_⟩,
+      fun ⟨ha, hr⟩ => ⟨d ⟨acc.size, by omega⟩, hr ⟨acc.size, by omega⟩ le_rfl,
+        fun j hj => ?_, fun i hi => hr i (by omega)⟩⟩
+    · simpa only [Array.getElem_push_lt hj] using ha j (by omega)
+    · rcases eq_or_lt_of_le hj₁ with rfl | hlt
+      · exact (Array.getElem_push_eq.symm.trans (ha acc.size (by omega))) ▸ hx
+      · exact hr ⟨j, hj₂⟩ hlt
+    · rw [Array.getElem_push]
+      split_ifs with hlt
+      exacts [ha j hlt, congrArg d (Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ hj)
+        (Nat.not_lt.mp hlt)).symm)]
+
 /-- A `SELECT` list succeeds with the row `d` exactly when each expression succeeds with its cell
 of `d`. -/
 theorem evalRow_eq_ok_iff {es : Fin k → Expr n} {r : Row n} {d : Row k} :
     evalRow es r = .ok d ↔ ∀ i, (es i).eval r = .ok (d i) := by
-  induction k with
-  | zero =>
-    simp only [evalRow, Except.ok.injEq, IsEmpty.forall_iff, iff_true]
-    exact Subsingleton.elim _ _
-  | succ k ih =>
-    simp only [evalRow, Fin.forall_fin_succ]
-    constructor
-    · intro h
-      obtain ⟨d₀, h₀, h⟩ := Except.bind_eq_ok.mp h
-      obtain ⟨ds, hds, h⟩ := Except.bind_eq_ok.mp h
-      cases h
-      exact ⟨h₀, ih.mp hds⟩
-    · rintro ⟨h₀, hs⟩
-      rw [h₀, Except.ok_bind, ih.mpr hs, Except.ok_bind]
-      exact congrArg Except.ok (Matrix.cons_head_tail d)
+  have hv {ds : Vector Datum k} : (fun i : Fin k => ds[i.val]) = d ↔ ds = Vector.ofFn d :=
+    ⟨fun h => Vector.ext fun j hj => by simpa using congrFun h ⟨j, hj⟩,
+      fun h => funext fun i => by simp [h]⟩
+  simp [evalRow, Except.bind_eq_ok, hv, evalRow_go_eq_ok_iff]
 
 /-- A `SELECT` list succeeds exactly when each of its expressions does. -/
 theorem exists_evalRow_eq_ok_iff {es : Fin k → Expr n} {r : Row n} :
@@ -152,30 +168,31 @@ theorem exists_evalRow_eq_ok_iff {es : Fin k → Expr n} {r : Row n} :
   simp only [evalRow_eq_ok_iff]
   exact (Classical.skolem (p := fun i d => (es i).eval r = .ok d)).symm
 
+private theorem exists_eq_error_of_evalRow_go_eq_error {k : ℕ}
+    {f : Fin k → Except EvalError Datum} {rem : ℕ} {acc : Array Datum} {h : acc.size + rem = k}
+    {e : EvalError} (he : evalRow.go f rem acc h = .error e) : ∃ i, f i = .error e := by
+  induction rem generalizing acc with
+  | zero => cases he
+  | succ rem ih =>
+    rcases h₀ : f ⟨acc.size, by omega⟩ with e₀ | d₀ <;> simp only [evalRow.go, h₀] at he
+    exacts [⟨_, Except.error.inj he ▸ h₀⟩, ih he]
+
 /-- When a `SELECT` list fails, one of its expressions fails with that error. -/
 theorem exists_eval_eq_error_of_evalRow_eq_error {es : Fin k → Expr n} {r : Row n}
     {e : EvalError} (h : evalRow es r = .error e) : ∃ i, (es i).eval r = .error e := by
-  induction k with
-  | zero => simp [evalRow] at h
-  | succ k ih =>
-    rcases h₀ : (es 0).eval r with e₀ | d₀
-    · simp only [evalRow, h₀, Except.error_bind, Except.error.injEq] at h
-      exact ⟨0, h ▸ h₀⟩
-    · rcases hs : evalRow (fun i => es i.succ) r with e' | ds
-      · simp only [evalRow, h₀, hs, Except.ok_bind, Except.error_bind, Except.error.injEq] at h
-        obtain ⟨i, hi⟩ := ih (h ▸ hs)
-        exact ⟨i.succ, hi⟩
-      · simp [evalRow, h₀, hs] at h
+  unfold evalRow at h
+  rcases hgo : evalRow.go (fun i => (es i).eval r) k _ _ with e' | ds <;> rw [hgo] at h
+  exacts [exists_eq_error_of_evalRow_go_eq_error (Except.error.inj h ▸ hgo), nomatch h]
 
 /-- `SELECT` lists whose expressions have the same observations on a row have the same
 observation on it. -/
 theorem toOption_evalRow_congr {es es' : Fin k → Expr n} {r : Row n}
     (h : ∀ i, ((es i).eval r).toOption = ((es' i).eval r).toOption) :
-    (evalRow es r).toOption = (evalRow es' r).toOption := by
-  refine Option.ext fun d => ?_
-  rw [Except.toOption_eq_some_iff, Except.toOption_eq_some_iff, evalRow_eq_ok_iff,
-    evalRow_eq_ok_iff]
-  simp only [← Except.toOption_eq_some_iff, h]
+    (evalRow es r).toOption = (evalRow es' r).toOption :=
+  Option.ext fun _ => by
+    rw [Except.toOption_eq_some_iff, Except.toOption_eq_some_iff, evalRow_eq_ok_iff,
+      evalRow_eq_ok_iff]
+    simp only [← Except.toOption_eq_some_iff, h]
 
 /-- `WHERE` succeeds exactly when the predicate succeeds on every row, and then keeps the rows on
 which it is `TRUE`, in order. -/
@@ -184,40 +201,34 @@ theorem toOption_filterRows (p : Expr n) (rs : List (Row n)) :
       if ∀ r ∈ rs, (p.evalTruth r).toOption.isSome then
         some (rs.filter fun r => (p.evalTruth r).toOption = some .true)
       else none := by
-  have key : ∀ r : Row n,
+  have key (r : Row n) :
       ((do return if (← p.evalTruth r).isTrue then some r else none :
         Except EvalError (Option (Row n)))).toOption =
         (p.evalTruth r).toOption.map fun t => if t.isTrue then some r else none := by
-    intro r
     cases p.evalTruth r <;> rfl
   rw [filterRows, Except.toOption_filterMapM]
   simp only [key, Option.isSome_map]
   split_ifs
   · rw [← List.filterMap_eq_filter]
     refine congrArg some (List.filterMap_congr rfl fun r _ => ?_)
-    rcases h : p.evalTruth r with e | t
-    · simp [h, Option.guard]
-    · cases t <;> simp [h, Option.guard]
+    rcases h : p.evalTruth r with _ | (_ | _ | _) <;> simp [Option.guard, h]
   · rfl
 
 /-- When `WHERE` succeeds, it keeps some of its input rows. -/
 theorem mem_of_filterRows_eq_ok {p : Expr n} {rs rs' : List (Row n)}
     (h : p.filterRows rs = .ok rs') {r : Row n} (hr : r ∈ rs') : r ∈ rs := by
-  have h' := congrArg Except.toOption h
-  rw [toOption_filterRows] at h'
+  have h' := (Except.toOption_eq_some_iff.mpr h).symm.trans (toOption_filterRows p rs)
   split_ifs at h'
-  · simp only [Except.toOption_ok, Option.some.injEq] at h'
-    exact (List.mem_filter.mp (h' ▸ hr)).1
-  · simp at h'
+  exact (List.mem_filter.mp (Option.some.inj h' ▸ hr)).1
 
 /-- Type soundness for predicates: on a conforming row, a boolean predicate has a truth value, or
 divides by zero, which requires a division that is not `divSafe`. -/
 theorem evalTruth_spec {Γ : Fin n → SqlType} {r : Row n} (hr : r.Conforms Γ) {p : Expr n}
     (hp : p.typeOf Γ = some .bool) :
     (p.evalTruth r).Spec (fun _ => True) fun err => err = .divisionByZero ∧ p.divSafe = false :=
-  (eval_spec hr hp).bind fun d _ hd => by
-    obtain ⟨t, ht⟩ := Datum.exists_toTruth_eq_ok_iff.mpr hd
-    simp [ht]
+  (eval_spec hr hp).bind fun _ _ hd =>
+    let ⟨_, ht⟩ := Datum.exists_toTruth_eq_ok_iff.mpr hd
+    by simp [ht]
 
 /-- On rows conforming to `Γ`, `WHERE` with a boolean predicate keeps conforming rows, or divides
 by zero. -/
@@ -226,8 +237,8 @@ private theorem filterRows_spec {Γ : Fin n → SqlType} {rs : List (Row n)}
     (p.filterRows rs).Spec (fun rs' => ∀ r ∈ rs', r.Conforms Γ)
       fun err => err = .divisionByZero ∧ p.divSafe = false :=
   (Except.Spec.filterMapM (R := fun r r' => r' = r) fun r hr =>
-    (evalTruth_spec (hrs r hr) hp).bind fun t _ _ => by split <;> simp).mono
-    (fun _ h r' hr' => by obtain ⟨r, hr, rfl⟩ := h r' hr'; exact hrs _ hr) fun _ => id
+    (evalTruth_spec (hrs r hr) hp).bind fun _ _ _ => by split <;> simp).mono
+    (fun _ h r' hr' => match h r' hr' with | ⟨_, hr, hEq⟩ => hEq ▸ hrs _ hr) fun _ => id
 
 /-- Type soundness for `SELECT` lists: on a conforming row, well-typed expressions give a row of
 their types, or one of them divides by zero. -/
@@ -237,8 +248,7 @@ private theorem evalRow_spec {Γ : Fin n → SqlType} {Δ : Fin k → SqlType} {
       fun err => err = .divisionByZero ∧ ∃ i, (es i).divSafe = false := by
   rcases h : evalRow es r with e | d
   · obtain ⟨i, hi⟩ := exists_eval_eq_error_of_evalRow_eq_error h
-    have hi' := (eval_spec hr (hes i)).of_eq_error hi
-    exact ⟨hi'.1, i, hi'.2⟩
+    exact ((eval_spec hr (hes i)).of_eq_error hi).imp_right (⟨i, ·⟩)
   · exact fun i => (eval_spec hr (hes i)).of_eq_ok (evalRow_eq_ok_iff.mp h i)
 
 /-! ### Equijoin predicates -/
@@ -252,11 +262,8 @@ def eqCols (i : Fin n) (j : Fin m) : Expr (n + m) :=
 /-- The equijoin predicate on a joined row is the three-valued comparison of the two keys. -/
 theorem evalTruth_eqCols (i : Fin n) (j : Fin m) (r : Row n) (s : Row m) :
     (eqCols i j).evalTruth (Fin.append r s) = CmpOp.eq.eval (r i) (s j) := by
-  simp only [evalTruth, eqCols, eval_binary, eval_col, Fin.append_left, Fin.append_right,
-    Except.ok_bind, evalBinOp]
-  rcases CmpOp.eq.eval (r i) (s j) with e | t
-  · rfl
-  · exact Datum.toTruth_toDatum t
+  rcases h : CmpOp.eq.eval (r i) (s j) with _ | t <;>
+    simp [evalTruth, eqCols, eval_binary, evalBinOp, h]
 
 /-- The equijoin predicate keeps a pair of rows exactly when both keys are the same non-null
 value. -/
@@ -349,89 +356,103 @@ theorem eval_join_eq_ok_of_forall {D : Database S} {θ : Expr (n + m)} {q₁ : Q
     (join θ q₁ q₂).eval D =
       .ok (((rs ×ˢ ss).filter fun (r, s) => (θ.evalTruth (Fin.append r s)).toOption = some .true)
         |>.map fun (r, s) => Fin.append r s) := by
-  have hall : ∀ t ∈ Row.product rs ss, (θ.evalTruth t).toOption.isSome := by
-    intro t ht
-    obtain ⟨r, hr, s, hs, rfl⟩ := Row.mem_product.mp ht
-    obtain ⟨u, hu⟩ := hθ r hr s hs
-    simp [hu]
   rw [eval_join, h₁, h₂, Except.ok_bind, Except.ok_bind, ← Except.toOption_eq_some_iff,
-    Expr.toOption_filterRows, ite_eq_left hall, Row.product, List.filter_map]
+    Expr.toOption_filterRows, ite_eq_left fun t ht => by
+      obtain ⟨r, hr, s, hs, rfl⟩ := Row.mem_product.mp ht
+      obtain ⟨_, hu⟩ := hθ r hr s hs
+      simp [hu], Row.product, List.filter_map]
   rfl
 
 /-! ### Typing and safety -/
 
 /-- The typing context of the query's result rows, if the query is well-typed: `WHERE` and `ON`
 predicates are boolean over their input, the expressions of a `SELECT` list are well-typed, and
-the inputs of `UNION ALL` have the same types. -/
+the inputs of `UNION ALL` have the same types. Projected and joined contexts are materialized in
+flat vectors so nested typing stays linear rather than rebuilding closures on each lookup. -/
 def typeOf : {n : ℕ} → Query S n → Option (Fin n → SqlType)
   | _, table t => some (S.ctx t)
   | _, select p q => do
     let Γ ← q.typeOf
     if p.typeOf Γ = some .bool then some Γ else none
-  | _, project es q => do
+  | k, project es q => do
     let Γ ← q.typeOf
-    if h : ∀ i, ((es i).typeOf Γ).isSome then some fun i => ((es i).typeOf Γ).get (h i)
-    else none
+    let τs ← projectTypes (fun i => (es i).typeOf Γ) k (Array.emptyWithCapacity k)
+      (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil, Nat.zero_add])
+    return fun i => τs[i]
   | _, join θ q₁ q₂ => do
     let Γ ← q₁.typeOf
     let Δ ← q₂.typeOf
-    if θ.typeOf (Fin.append Γ Δ) = some .bool then some (Fin.append Γ Δ) else none
+    let τs := Vector.ofFn (Fin.append Γ Δ)
+    let ctx : Fin (_ + _) → SqlType := fun i => τs[i]
+    if θ.typeOf ctx = some .bool then some ctx else none
   | _, unionAll q₁ q₂ => do
     let Γ ← q₁.typeOf
     if q₂.typeOf = some Γ then some Γ else none
   | _, distinct q => q.typeOf
+where
+  /-- Collect `f ⟨acc.size, _⟩, …, f ⟨k - 1, _⟩` into a flat vector, returning `none` if any
+  entry fails. Structurally recursive so kernel reduction (`decide`) evaluates it directly. -/
+  projectTypes {k : ℕ} (f : Fin k → Option SqlType) :
+      (rem : ℕ) → (acc : Array SqlType) → acc.size + rem = k → Option (Vector SqlType k)
+    | 0, acc, h => some ⟨acc, by omega⟩
+    | rem + 1, acc, h => do
+      let τ ← f ⟨acc.size, by omega⟩
+      projectTypes f rem (acc.push τ) (by simp only [Array.size_push]; omega)
 
 @[simp] theorem typeOf_table (t : S.Table) : (table t).typeOf = some (S.ctx t) := rfl
 
+private theorem typeOf_projectTypes_eq_some_iff {k : ℕ} {f : Fin k → Option SqlType}
+    {rem : ℕ} {acc : Array SqlType} {h : acc.size + rem = k} {v : Vector SqlType k} :
+    typeOf.projectTypes f rem acc h = some v ↔
+      (∀ j (hj : j < acc.size), v[j]'(by omega) = acc[j]) ∧
+      (∀ j, acc.size ≤ j → ∀ hj : j < k, f ⟨j, hj⟩ = some v[j]) := by
+  induction rem generalizing acc with
+  | zero =>
+    simp only [typeOf.projectTypes, Option.some.injEq, Vector.ext_iff, Vector.getElem_mk]
+    grind
+  | succ rem ih =>
+    simp only [typeOf.projectTypes, Option.bind_eq_bind, Option.bind_eq_some_iff, ih]
+    constructor
+    · rintro ⟨τ, hτ, hacc, hrest⟩
+      refine ⟨fun j hj => ?_, fun j hj₁ hj₂ => ?_⟩
+      · have := hacc j (by simp only [Array.size_push]; omega)
+        grind
+      · by_cases hEq : j = acc.size
+        · subst hEq
+          have := hacc acc.size (by simp only [Array.size_push]; omega)
+          grind
+        · exact hrest j (by simp only [Array.size_push]; omega) hj₂
+    · rintro ⟨hacc, hrest⟩
+      refine ⟨v[acc.size]'(by omega), hrest acc.size le_rfl (by omega), fun j hj => ?_,
+        fun j hj₁ hj₂ => hrest j (by simp only [Array.size_push] at hj₁; omega) hj₂⟩
+      grind
+
 theorem typeOf_select_eq_some {p : Expr n} {q : Query S n} {Γ : Fin n → SqlType} :
     (select p q).typeOf = some Γ ↔ q.typeOf = some Γ ∧ p.typeOf Γ = some .bool := by
-  simp only [typeOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
-    Option.some.injEq]
-  constructor
-  · rintro ⟨Γ', h, hp, rfl⟩
-    exact ⟨h, hp⟩
-  · rintro ⟨h, hp⟩
-    exact ⟨Γ, h, hp, rfl⟩
+  simp [typeOf, Option.bind_eq_some_iff, Option.ite_none_right_eq_some]
 
 theorem typeOf_project_eq_some {es : Fin k → Expr n} {q : Query S n} {Δ : Fin k → SqlType} :
     (project es q).typeOf = some Δ ↔
       ∃ Γ, q.typeOf = some Γ ∧ ∀ i, (es i).typeOf Γ = some (Δ i) := by
-  simp only [typeOf, Option.bind_eq_bind, Option.bind_eq_some_iff]
-  refine exists_congr fun Γ => and_congr_right fun _ => ?_
-  split_ifs with h
-  · simp only [Option.some.injEq]
-    constructor
-    · rintro rfl i
-      simp
-    · intro hΔ
-      funext i
-      simp [hΔ i]
-  · simp only [false_iff, not_forall]
-    obtain ⟨i, hi⟩ := not_forall.mp h
-    exact ⟨i, fun h' => hi (by simp [h'])⟩
+  simp only [typeOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq, typeOf_projectTypes_eq_some_iff, Array.emptyWithCapacity_eq,
+    List.size_toArray, List.length_nil, Nat.not_lt_zero, IsEmpty.forall_iff, forall_const,
+    true_and, Nat.zero_le]
+  exact exists_congr fun _ => and_congr_right fun _ =>
+    ⟨fun ⟨_, hτs, hEq⟩ i => hEq ▸ hτs i.val i.isLt, fun hΔ =>
+      ⟨Vector.ofFn Δ, fun j hj => by simpa only [Vector.getElem_ofFn] using hΔ ⟨j, hj⟩,
+        funext fun _ => by simp only [Fin.getElem_fin, Vector.getElem_ofFn]⟩⟩
 
 theorem typeOf_join_eq_some {θ : Expr (n + m)} {q₁ : Query S n} {q₂ : Query S m}
     {Γ' : Fin (n + m) → SqlType} :
     (join θ q₁ q₂).typeOf = some Γ' ↔
       ∃ Γ Δ, q₁.typeOf = some Γ ∧ q₂.typeOf = some Δ ∧
         θ.typeOf (Fin.append Γ Δ) = some .bool ∧ Fin.append Γ Δ = Γ' := by
-  simp only [typeOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
-    Option.some.injEq]
-  constructor
-  · rintro ⟨Γ, h₁, Δ, h₂, hθ, rfl⟩
-    exact ⟨Γ, Δ, h₁, h₂, hθ, rfl⟩
-  · rintro ⟨Γ, Δ, h₁, h₂, hθ, rfl⟩
-    exact ⟨Γ, h₁, Δ, h₂, hθ, rfl⟩
+  simp [typeOf, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, exists_and_left]
 
 theorem typeOf_unionAll_eq_some {q₁ q₂ : Query S n} {Γ : Fin n → SqlType} :
     (unionAll q₁ q₂).typeOf = some Γ ↔ q₁.typeOf = some Γ ∧ q₂.typeOf = some Γ := by
-  simp only [typeOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
-    Option.some.injEq]
-  constructor
-  · rintro ⟨Γ', h₁, h₂, rfl⟩
-    exact ⟨h₁, h₂⟩
-  · rintro ⟨h₁, h₂⟩
-    exact ⟨Γ, h₁, h₂, rfl⟩
+  simp [typeOf, Option.bind_eq_some_iff, Option.ite_none_right_eq_some]
 
 @[simp] theorem typeOf_distinct (q : Query S n) : (distinct q).typeOf = q.typeOf := rfl
 
@@ -458,31 +479,30 @@ theorem eval_spec {D : Database S} (hD : D.Conforms) {q : Query S n} {Γ : Fin n
     (q.eval D).Spec (fun rs => ∀ r ∈ rs, r.Conforms Γ)
       fun err => err = .divisionByZero ∧ q.divSafe = false := by
   induction q with
-  | table t => cases hq; exact hD t
+  | table t => exact Option.some.inj hq ▸ hD t
   | select p q ih =>
     obtain ⟨hq, hp⟩ := typeOf_select_eq_some.mp hq
-    exact ((ih hq).imp_error fun hs => by simp [divSafe, hs]).bind fun rs _ hrs =>
+    exact ((ih hq).imp_error fun hs => by simp [divSafe, hs]).bind fun _ _ hrs =>
       (Expr.filterRows_spec hrs hp).imp_error fun hs => by simp [divSafe, hs]
   | project es q ih =>
-    obtain ⟨Γ₀, hq, hes⟩ := typeOf_project_eq_some.mp hq
-    refine ((ih hq).imp_error fun hs => by simp [divSafe, hs]).bind fun rs _ hrs =>
+    obtain ⟨_, hq, hes⟩ := typeOf_project_eq_some.mp hq
+    exact ((ih hq).imp_error fun hs => by simp [divSafe, hs]).bind fun _ _ hrs =>
       (Except.Spec.mapM fun r hr => Expr.evalRow_spec (hrs r hr) hes).mono
-        (fun _ h d hd => by obtain ⟨_, _, h⟩ := h d hd; exact h) fun _ h => ⟨h.1, ?_⟩
-    obtain ⟨i, hi⟩ := h.2
-    simp only [divSafe, Bool.and_eq_false_iff, decide_eq_false_iff_not, not_forall]
-    exact .inl ⟨i, by simp [hi]⟩
+        (fun _ h d hd => match h d hd with | ⟨_, _, h'⟩ => h')
+        fun _ ⟨he, i, hi⟩ => ⟨he, Bool.and_eq_false_iff.mpr (.inl
+          (decide_eq_false_iff_not.mpr fun h => by simpa [hi] using h i))⟩
   | join θ q₁ q₂ ih₁ ih₂ =>
-    obtain ⟨Γ₁, Γ₂, h₁, h₂, hθ, rfl⟩ := typeOf_join_eq_some.mp hq
-    exact ((ih₁ h₁).imp_error fun hs => by simp [divSafe, hs]).bind fun rs _ hrs =>
-      ((ih₂ h₂).imp_error fun hs => by simp [divSafe, hs]).bind fun ss _ hss =>
+    obtain ⟨_, _, h₁, h₂, hθ, rfl⟩ := typeOf_join_eq_some.mp hq
+    exact ((ih₁ h₁).imp_error fun hs => by simp [divSafe, hs]).bind fun _ _ hrs =>
+      ((ih₂ h₂).imp_error fun hs => by simp [divSafe, hs]).bind fun _ _ hss =>
       (Expr.filterRows_spec (fun _ => Row.conforms_of_mem_product hrs hss) hθ).imp_error
         fun hs => by simp [divSafe, hs]
   | unionAll q₁ q₂ ih₁ ih₂ =>
     obtain ⟨h₁, h₂⟩ := typeOf_unionAll_eq_some.mp hq
-    exact ((ih₁ h₁).imp_error fun hs => by simp [divSafe, hs]).bind fun rs _ hrs =>
-      ((ih₂ h₂).imp_error fun hs => by simp [divSafe, hs]).bind fun ss _ hss r hr =>
+    exact ((ih₁ h₁).imp_error fun hs => by simp [divSafe, hs]).bind fun _ _ hrs =>
+      ((ih₂ h₂).imp_error fun hs => by simp [divSafe, hs]).bind fun _ _ hss r hr =>
       (List.mem_append.mp hr).elim (hrs r) (hss r)
-  | distinct q ih => exact (ih hq).bind fun rs _ hrs r hr => hrs r (List.mem_dedup.mp hr)
+  | distinct q ih => exact (ih hq).bind fun _ _ hrs r hr => hrs r (List.mem_dedup.mp hr)
 
 /-- Type soundness: on a conforming instance, a well-typed query returns rows of its type, or
 divides by zero, which requires a division that is not `divSafe`. -/
@@ -505,10 +525,9 @@ theorem conforms_of_eval_eq_ok {D : Database S} (hD : D.Conforms) {q : Query S n
 
 /-- A safe query succeeds on every conforming instance. -/
 theorem IsSafe.exists_eval_eq_ok {q : Query S n} (hs : q.IsSafe) {D : Database S}
-    (hD : D.Conforms) : ∃ rs, q.eval D = .ok rs := by
-  obtain ⟨Γ, hΓ⟩ := Option.isSome_iff_exists.mp hs.1
-  obtain ⟨rs, h, -⟩ := (eval_spec hD hΓ).exists_eq_ok (by simp [hs.2])
-  exact ⟨rs, h⟩
+    (hD : D.Conforms) : ∃ rs, q.eval D = .ok rs :=
+  let ⟨_, hΓ⟩ := Option.isSome_iff_exists.mp hs.1
+  ((eval_spec hD hΓ).exists_eq_ok (by simp [hs.2])).imp fun _ => And.left
 
 end Query
 

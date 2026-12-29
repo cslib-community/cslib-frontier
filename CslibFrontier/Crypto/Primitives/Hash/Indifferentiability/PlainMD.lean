@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Basic
 
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PRHL
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -109,7 +110,7 @@ theorem interpret_mdIter_pure {H B : Type} (f : H × B → H) (iv : H) (bs : Lis
   induction bs generalizing iv with
   | nil => rfl
   | cons b bs ih =>
-    simp only [mdIter, mdEval_cons, interp_norm, pmf_norm, ih]
+    simp only [mdIter, mdEval_cons, interp_norm, rhl_inline, ih]
 
 /-! ### Plain Merkle–Damgård Length-Extension Attack -/
 
@@ -169,84 +170,68 @@ theorem mdIndiffLenExt_real_eq_pure_true {H B : Type}
   have hfixed (f : H × B → H) :
       indiffRealFixed (mdIter iv) f (mdIndiffLenExtDistinguisher m₂) = PMF.pure true := by
     simp only [indiffRealFixed, mdIndiffLenExtDistinguisher, indiffQueryH, indiffQueryP,
-      interp_norm, pmf_norm, interpret_mdIter_pure, ProbComp.eval_uniform, mdEval,
-      List.foldl_cons, List.foldl_nil, decide_true]
-    exact PMF.bind_const _ _
+      interp_norm, rhl_inline, interpret_mdIter_pure, ProbComp.eval_uniform, mdEval,
+      List.foldl_cons, List.foldl_nil, decide_true, PMF.bind_const]
   simp [hfixed]
 
 section PlainMDLowerBound
 
-private noncomputable def lenExtStep1 {H B : Type} [Fintype H] [Nonempty H] [DecidableEq B]
-    (m₁ m₂ : B) (h₁ : H) (q : List B) (c : RandomOracle.Cache (fun _ : List B => H)) :
-    PMF (H × (RandomOracle.Cache (fun _ : List B => H) × Bool)) :=
-  if q = [m₁] then PMF.pure (h₁, (c, true))
-  else (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) q c).map
-    fun (y, c') => (y, (c', decide (q = [m₁, m₂])))
+private def lenExtBad {B : Type} [DecidableEq B] (m₁ m₂ : B) (q : List B) : Bool :=
+  decide (q = [m₁] ∨ q = [m₁, m₂])
 
-private noncomputable def lenExtStep2 {H B : Type} [Fintype H] [Nonempty H] [DecidableEq B]
-    (m₁ m₂ : B) (q : List B) (c : RandomOracle.Cache (fun _ : List B => H)) :
-    PMF (H × (RandomOracle.Cache (fun _ : List B => H) × Bool)) :=
-  (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) q c).map
-    fun (y, c') => (y, (c', decide (q = [m₁] ∨ q = [m₁, m₂])))
+private noncomputable def lenExtBase1 {H B : Type} [Fintype H] [Nonempty H] [DecidableEq B]
+    (m₁ : B) (h₁ : H) (q : List B) :
+    StateT (RandomOracle.Cache (fun _ : List B => H)) PMF H := fun c =>
+  if q = [m₁] then PMF.pure (h₁, c)
+  else RandomOracle.answer (fun _ => PMF.uniformOfFintype H) q c
 
 private theorem lenExtH1_map_state {H B α : Type} [Fintype H] [Nonempty H] [DecidableEq B]
     (m₁ m₂ : B) (h₁ : H) (prog : ProbOracleComp (fun _ : List B => H) α) :
-    (ProbOracleComp.runWith (withBadFlag (lenExtStep1 m₁ m₂ h₁)) prog (fun _ => none, false)).map
+    (ProbOracleComp.runWith
+        (withLatch (lenExtBase1 m₁ h₁) fun _ q _ _ => lenExtBad m₁ m₂ q)
+        prog (fun _ => none, false)).map
         (fun (a, st) => (a, Function.update st.1 [m₁] (some h₁))) =
       ProbOracleComp.runWith (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)) prog
         (Function.update (fun _ => none) [m₁] (some h₁)) := by
-  refine ProbOracleComp.runWith_map_state (withBadFlag (lenExtStep1 m₁ m₂ h₁))
+  refine ProbOracleComp.runWith_map_state
+    (withLatch (lenExtBase1 m₁ h₁) fun _ q _ _ => lenExtBad m₁ m₂ q)
     (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
     (fun st => Function.update st.1 [m₁] (some h₁))
     (fun q ⟨c, b⟩ => ?_) prog _
   by_cases hq : q = [m₁]
   · subst hq
-    simp [withBadFlag, lenExtStep1, RandomOracle.answer, PMF.pure_map]
-  · simp only [withBadFlag, lenExtStep1, hq, ↓reduceIte, RandomOracle.answer,
-      Function.update_of_ne hq]
+    simp only [withLatch_apply, lenExtBase1, ↓reduceIte, RandomOracle.answer,
+      Function.update_self, rhl_inline]
+  · simp only [withLatch_apply, lenExtBase1, hq, ↓reduceIte, RandomOracle.answer,
+      Function.update_of_ne hq, rhl_inline]
     cases hc : c q with
-    | none =>
-      simp only [PMF.map_comp, Function.comp_def]
-      congr 1 with y : 1
-      exact Prod.ext rfl (Function.update_comm hq _ _ c)
-    | some y => simp [PMF.pure_map]
+    | none => simp only [rhl_inline, Function.update_comm hq]
+    | some y => simp only [rhl_inline]
 
 private def lenExtTranscriptHit {H B : Type} [DecidableEq B] (m₁ m₂ : B)
     (tr : Transcript (fun _ : List B => H)) : Bool :=
-  tr.any fun e => decide (e.1 = [m₁] ∨ e.1 = [m₁, m₂])
-
-private theorem lenExt_withTranscript_eq_h2 {H B α : Type} [Fintype H] [Nonempty H] [DecidableEq B]
-    (m₁ m₂ : B) (prog : ProbOracleComp (fun _ : List B => H) α) :
-    (ProbOracleComp.runWith
-        (withTranscript (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)))
-        prog (fun _ => none, [])).map
-        (fun (a, (c, tr)) => (a, (c, lenExtTranscriptHit m₁ m₂ tr))) =
-      ProbOracleComp.runWith (withBadFlag (lenExtStep2 m₁ m₂)) prog (fun _ => none, false) := by
-  refine ProbOracleComp.runWith_map_state
-    (withTranscript (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)))
-    (withBadFlag (lenExtStep2 m₁ m₂))
-    (fun (c, tr) => (c, lenExtTranscriptHit m₁ m₂ tr)) (fun q ⟨c, tr⟩ => ?_) prog _
-  simp only [withTranscript, withBadFlag, lenExtStep2, PMF.map_comp, Function.comp_def]
-  congr 1 with ⟨y, c'⟩ : 1
-  simp [lenExtTranscriptHit, Bool.or_comm]
+  tr.any fun e => lenExtBad m₁ m₂ e.1
 
 private theorem lenExt_avg_bad_le {H B α : Type} [Fintype H] [Nonempty H]
     [Fintype B] [Nonempty B] [DecidableEq B] (m₂ : B) (qS : ℕ)
     (prog : ProbOracleComp (fun _ : List B => H) α)
     (hprog : ProbOracleComp.IsQueryBounded prog qS) :
     ((PMF.uniformOfFintype B).bind fun m₁ =>
-      (ProbOracleComp.runWith (withBadFlag (lenExtStep2 (H := H) m₁ m₂)) prog
-        (fun _ => none, false)).map fun (_, (_, hit)) => hit) true ≤
+      (ProbOracleComp.runWith
+        (withLatch (RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H))
+          fun _ q _ _ => lenExtBad m₁ m₂ q)
+        prog (fun _ => none, false)).map fun (_, (_, hit)) => hit) true ≤
       (qS : ℝ≥0∞) * (Fintype.card B : ℝ≥0∞)⁻¹ := by
-  let runT := ProbOracleComp.runWith
-    (withTranscript (RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H)))
-    prog (fun _ => none, [])
+  set ro := RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H)
+  let runT := ProbOracleComp.runWith (withTranscript ro) prog (fun _ => none, [])
   have hmap (m₁ : B) :
-      (ProbOracleComp.runWith (withBadFlag (lenExtStep2 (H := H) m₁ m₂)) prog
-        (fun _ => none, false)).map (fun (_, (_, hit)) => hit) =
+      (ProbOracleComp.runWith (withLatch ro fun _ q _ _ => lenExtBad m₁ m₂ q)
+        prog (fun _ => none, false)).map (fun (_, (_, hit)) => hit) =
         runT.map fun (_, (_, tr)) => lenExtTranscriptHit m₁ m₂ tr := by
-    rw [← lenExt_withTranscript_eq_h2 m₁ m₂ prog, PMF.map_comp]
-    rfl
+    have htr := ProbOracleComp.runWith_withTranscript_map_withLatch ro
+      (fun q _ => lenExtBad m₁ m₂ q) prog (fun _ => none) []
+    rw [List.any_nil] at htr
+    simp only [← htr, rhl_inline, runT, lenExtTranscriptHit]
   simp_rw [hmap]
   refine Probability.PMF.bind_uniformOfFintype_map_true_le runT
     (fun m₁ (_, (_, tr)) => lenExtTranscriptHit m₁ m₂ tr) _ fun ⟨_, _, tr⟩ hmem => ?_
@@ -258,7 +243,8 @@ private theorem lenExt_avg_bad_le {H B α : Type} [Fintype H] [Nonempty H]
   refine Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_filterMap tr extract (fun _ => 1)
     _ qS (fun m₁ hm₁ => ?_) (fun _ _ _ _ => le_rfl) (by
       simpa using hprog.length_transcript_le _ hmem)
-  simp only [Set.mem_ofPred_eq, lenExtTranscriptHit, List.any_eq_true, decide_eq_true_eq] at hm₁
+  simp only [Set.mem_ofPred_eq, lenExtTranscriptHit, lenExtBad, List.any_eq_true,
+    decide_eq_true_eq] at hm₁
   obtain ⟨⟨q, r⟩, he, rfl | rfl⟩ := hm₁ <;> exact ⟨⟨_, r⟩, he, by simp [extract]⟩
 
 private theorem lenExt_inner_ideal_le {H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
@@ -267,26 +253,27 @@ private theorem lenExt_inner_ideal_le {H B : Type} [Fintype H] [Nonempty H] [Dec
         (S.sim (h₁, m₂) S.init) (Function.update (fun _ => none) [m₁] (some h₁))).bind fun x =>
       ((RandomOracle.answer (fun _ => PMF.uniformOfFintype H) [m₁, m₂] x.2).map
         fun y => decide (x.1.1 = y.1))) true ≤
-      ((ProbOracleComp.runWith (withBadFlag (lenExtStep2 (H := H) m₁ m₂))
+      ((ProbOracleComp.runWith
+          (withLatch (RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H))
+            fun _ q _ _ => lenExtBad m₁ m₂ q)
           (S.sim (h₁, m₂) S.init) (fun _ => none, false)).map fun (_, (_, hit)) => hit) true +
         (Fintype.card H : ℝ≥0∞)⁻¹ := by
   let prog := S.sim (h₁, m₂) S.init
-  let r1 := ProbOracleComp.runWith (withBadFlag (lenExtStep1 (H := H) m₁ m₂ h₁)) prog
-    (fun _ => none, false)
-  let r2 := ProbOracleComp.runWith (withBadFlag (lenExtStep2 (H := H) m₁ m₂)) prog
-    (fun _ => none, false)
+  let ro := RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H)
+  let r1 := ProbOracleComp.runWith (withLatch (lenExtBase1 m₁ h₁) fun _ q _ _ => lenExtBad m₁ m₂ q)
+    prog (fun _ => none, false)
+  let r2 := ProbOracleComp.runWith (withLatch ro fun _ q _ _ => lenExtBad m₁ m₂ q)
+    prog (fun _ => none, false)
   let next : (H × S.State) × (RandomOracle.Cache (fun _ : List B => H) × Bool) → PMF Bool :=
     fun ((ans, _), (c, _)) => (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) [m₁, m₂]
       (Function.update c [m₁] (some h₁))).map fun y => decide (ans = y.1)
   rw [← lenExtH1_map_state m₁ m₂ h₁ prog, PMF.bind_map]
   change (r1.bind next) true ≤
     (r2.map fun (_, (_, hit)) => hit) true + (Fintype.card H : ℝ≥0∞)⁻¹
-  have hiub : ProbOracleComp.IdenticalUntilBad
-      (withBadFlag (lenExtStep1 (H := H) m₁ m₂ h₁))
-      (withBadFlag (lenExtStep2 (H := H) m₁ m₂)) FlagBad :=
-    ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun q c a c' => by
-      by_cases h1 : q = [m₁] <;> by_cases h2 : q = [m₁, m₂] <;>
-        simp [lenExtStep1, lenExtStep2, h1, h2, PMF.map_apply]
+  have hiub := ProbOracleComp.identicalUntilBad_withLatch (lenExtBase1 m₁ h₁) ro
+    (fun _ q _ _ => lenExtBad m₁ m₂ q) fun q _ _ _ hq => by
+      simp only [lenExtBad, decide_eq_false_iff_not, not_or] at hq
+      simp only [lenExtBase1, hq.1, ↓reduceIte, ro]
   rw [← PMF.toOuterMeasure_apply_singleton (r1.bind next) true]
   refine (Probability.PMF.toOuterMeasure_bind_le_add r1 next {x | FlagBad x.2} {true}
     (Fintype.card H : ℝ≥0∞)⁻¹ ?_).trans_eq ?_
@@ -294,15 +281,17 @@ private theorem lenExt_inner_ideal_le {H B : Type} [Fintype H] [Nonempty H] [Dec
     obtain rfl : hit = false := Bool.eq_false_iff.mpr hnot
     have hmem2 : (a, (c, false)) ∈ r2.support := by
       rwa [PMF.mem_support_iff, ← hiub.run_apply prog _ a (c, false) hnot, ← PMF.mem_support_iff]
-    dsimp only [r2] at hmem2
-    rw [← lenExt_withTranscript_eq_h2 m₁ m₂ prog, PMF.mem_support_map_iff] at hmem2
+    have htr_eq := ProbOracleComp.runWith_withTranscript_map_withLatch ro
+      (fun q _ => lenExtBad m₁ m₂ q) prog (fun _ => none) []
+    rw [List.any_nil] at htr_eq
+    rw [show r2 = _ from htr_eq.symm, PMF.mem_support_map_iff] at hmem2
     obtain ⟨⟨a', c', tr⟩, htr, heq⟩ := hmem2
     rcases Prod.mk.inj heq with ⟨rfl, hst⟩
     rcases Prod.mk.inj hst with ⟨rfl, hhit⟩
     have hnot_mem : ∀ e ∈ tr, e.1 ≠ [m₁, m₂] := by
       intro e he hq
-      have : lenExtTranscriptHit m₁ m₂ tr = true :=
-        List.any_eq_true.mpr ⟨e, he, by simp [hq]⟩
+      have : tr.any (fun e => lenExtBad m₁ m₂ e.1) = true :=
+        List.any_eq_true.mpr ⟨e, he, by simp [lenExtBad, hq]⟩
       simp [hhit] at this
     have hupd : Function.update c' [m₁] (some h₁) [m₁, m₂] = none := by
       rw [Function.update_of_ne (by simp)]
@@ -311,40 +300,24 @@ private theorem lenExt_inner_ideal_le {H B : Type} [Fintype H] [Nonempty H] [Dec
       RandomOracle.answer_decide_eq_true _ _ [m₁, m₂] a'.1 hupd, PMF.uniformOfFintype_apply]
   · rw [hiub.bad_eq, Probability.PMF.map_apply_eq_toOuterMeasure]
 
-private theorem lenExt_ideal_eq {H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
-    [Fintype B] [Nonempty B] [DecidableEq B]
-    (S : IndiffSimulator (List B) H (H × B) H) (m₂ : B) :
-    indiffIdealGame (indiffLazyUniformRO (List B) H) S (mdIndiffLenExtDistinguisher m₂) =
-      (PMF.uniformOfFintype B).bind fun m₁ =>
-        (PMF.uniformOfFintype H).bind fun h₁ =>
-          (ProbOracleComp.runWith (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
-              (S.sim (h₁, m₂) S.init) (Function.update (fun _ => none) [m₁] (some h₁))).bind
-            fun x =>
-              (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) [m₁, m₂] x.2).map
-                fun y => decide (x.1.1 = y.1) := by
-  unfold indiffIdealGame indiffIdealHandler mdIndiffLenExtDistinguisher
-  simp_rw [← ProbOracleComp.runWith_eq_run_interpret]
-  simp only [indiffLazyUniformRO, indiffQueryH, indiffQueryP, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    ProbComp.eval_uniform, sumHandler, pmf_norm]
-  congr 1 with m₁ : 1
-  rw [RandomOracle.answer_of_none (fun _ : List B => PMF.uniformOfFintype H)
-    (fun _ => none) [m₁] rfl]
-  simp only [pmf_norm]
-  rfl
-
 private theorem lenExt_ideal_true_le {H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
     [Fintype B] [Nonempty B] [DecidableEq B] (m₂ : B)
     (S : IndiffSimulator (List B) H (H × B) H) (qS : ℕ)
     (hS : ∀ h₁ : H, ProbOracleComp.IsQueryBounded (S.sim (h₁, m₂) S.init) qS) :
     indiffIdealGame (indiffLazyUniformRO (List B) H) S (mdIndiffLenExtDistinguisher m₂) true ≤
       (qS : ℝ≥0∞) * (Fintype.card B : ℝ≥0∞)⁻¹ + (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  rw [lenExt_ideal_eq]
+  unfold indiffIdealGame indiffIdealHandler mdIndiffLenExtDistinguisher
+  simp_rw [← ProbOracleComp.runWith_eq_run_interpret]
+  simp only [indiffLazyUniformRO, indiffQueryH, indiffQueryP, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+    ProbComp.eval_uniform, sumHandler,
+    RandomOracle.answer_of_none (fun _ : List B => PMF.uniformOfFintype H) (fun _ => none) _ rfl,
+    rhl_inline]
   refine le_trans (Probability.PMF.bind_apply_le_add_const_on_support _ true fun m₁ _ =>
     Probability.PMF.bind_apply_le_add_const_on_support _ true fun h₁ _ =>
       lenExt_inner_ideal_le S m₁ m₂ h₁) ?_
   refine add_le_add ?_ le_rfl
-  rw [PMF.bind_comm]
+  rhl_swap left h₁ to_front
   exact Probability.PMF.bind_apply_le_on_support _ fun h₁ _ =>
     lenExt_avg_bad_le m₂ qS _ (hS h₁)
 

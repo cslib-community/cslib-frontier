@@ -17,7 +17,9 @@ is not a virtual-welfare maximizer. Myerson's theorem compares Vickrey with and 
 two i.i.d. uniform bidders, so its hypotheses are satisfiable. The rising density `2v` on `[0, 1]`
 (`F(v) = v²`), which vanishes at `0` with `φ(v) → −∞` as `v → 0⁺`, satisfies `IsRegular` with
 reserve price `1 / √3`, and its reserve auction is DSIC, IR and revenue-optimal despite the
-division-by-zero value `φ(0) = 0`.
+division-by-zero value `φ(0) = 0`. Atomic-prior, signed general-bound (`B = 2`), and negative
+point-mass (`Measure.dirac (-1)`) witnesses also exercise `myerson_isBayesNash_id` and
+`integrable_myerson_update`.
 -/
 
 namespace CslibFrontierTests.GameTheory.OptimalAuction
@@ -62,7 +64,7 @@ example : ¬ IsReserveThreshold unifVirtualValue 0 := by
 /-! ### Vickrey with reserve price `1/2` -/
 
 theorem unifVirtualValue_monotoneOn : MonotoneOn unifVirtualValue (Ioi 0) :=
-  (isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
+  isRegular_uniform.strictMonoOn_Ioi.monotoneOn
 
 /-- Bids `(0.3, 0.4)` are both below the reserve, so the item is not sold. -/
 example : reserveAllocation unifVirtualValue ![(3 / 10 : ℝ), 2 / 5] 0 = 0 ∧
@@ -148,7 +150,7 @@ expected revenue at most that of the Vickrey auction with reserve price `1/2`. T
 example : ∫ v, ∑ i, (mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun _ => unif) ≤
     ∫ v, ∑ i, (myerson (reserveAllocation (ι := Fin 2) unifVirtualValue)).payment v i
       ∂Measure.pi (fun _ => unif) :=
-  integral_sum_payment_le_reserve hasValueDensity_uniform isRegular_uniform mechanism_isDSIC
+  integral_sum_payment_le_reserve isRegular_uniform mechanism_isDSIC
     mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation
@@ -216,11 +218,6 @@ theorem rising_real_Ioi {v : ℝ} (hv0 : 0 ≤ v) (hv1 : v ≤ 1) :
     rising.real (Ioi v) = 1 - v ^ 2 := by
   rw [measureReal_def, rising_Ioi hv0 hv1, ENNReal.toReal_ofReal (by nlinarith)]
 
-theorem hasValueDensity_rising : HasValueDensity rising risingDensity 1 where
-  measurable := (measurable_const.mul measurable_id).real_toNNReal
-  eq_withDensity := rfl
-  pos := fun _ hv => Real.toNNReal_pos.2 (by linarith [hv.1])
-
 instance : IsProbabilityMeasure rising := by
   refine ⟨?_⟩
   have hIoc : Ioi (0 : ℝ) ∩ Icc 0 1 = Ioc 0 1 := by
@@ -234,6 +231,12 @@ instance : IsProbabilityMeasure rising := by
     ← setLIntegral_congr Ioc_ae_eq_Icc, h0]
   norm_num
 
+theorem hasValueDensity_rising : HasValueDensity rising risingDensity 1 where
+  isFiniteMeasure := inferInstance
+  measurable := (measurable_const.mul measurable_id).real_toNNReal
+  eq_withDensity := rfl
+  pos := fun _ hv => Real.toNNReal_pos.2 (by linarith [hv.1])
+
 /-- On `(0, 1]`, the virtual valuation of `rising` is `(3v² − 1) / (2v)`. -/
 theorem virtualValue_rising {v : ℝ} (hv0 : 0 < v) (hv1 : v ≤ 1) :
     risingVirtualValue v = (3 * v ^ 2 - 1) / (2 * v) := by
@@ -244,14 +247,16 @@ theorem virtualValue_rising {v : ℝ} (hv0 : 0 < v) (hv1 : v ≤ 1) :
 
 /-- The rising density `2v` on `[0, 1]` is regular: `φ(v) = (3v² − 1) / (2v)` is strictly
 increasing on `(0, 1)`. -/
-theorem isRegular_rising : IsRegular rising risingDensity 1 := by
-  intro a ha b hb hab
-  rw [show virtualValue rising risingDensity a = (3 * a ^ 2 - 1) / (2 * a) from
-      virtualValue_rising ha.1 ha.2.le,
-    show virtualValue rising risingDensity b = (3 * b ^ 2 - 1) / (2 * b) from
-      virtualValue_rising hb.1 hb.2.le,
-    div_lt_div_iff₀ (by linarith [ha.1]) (by linarith [hb.1])]
-  nlinarith [mul_pos ha.1 hb.1]
+theorem isRegular_rising : IsRegular rising risingDensity 1 where
+  hasValueDensity := hasValueDensity_rising
+  h_pos := zero_lt_one
+  strictMonoOn a ha b hb hab := by
+    rw [show virtualValue rising risingDensity a = (3 * a ^ 2 - 1) / (2 * a) from
+        virtualValue_rising ha.1 ha.2.le,
+      show virtualValue rising risingDensity b = (3 * b ^ 2 - 1) / (2 * b) from
+        virtualValue_rising hb.1 hb.2.le,
+      div_lt_div_iff₀ (by linarith [ha.1]) (by linarith [hb.1])]
+    nlinarith [mul_pos ha.1 hb.1]
 
 /-- The reserve threshold of `rising` is `1 / √3`. -/
 theorem isReserveThreshold_rising : IsReserveThreshold risingVirtualValue (1 / Real.sqrt 3) := by
@@ -277,7 +282,7 @@ theorem isReserveThreshold_rising : IsReserveThreshold risingVirtualValue (1 / R
 theorem reservePrice_rising :
     reservePrice risingVirtualValue =
       1 / Real.sqrt 3 :=
-  (isRegular_rising.isReserveThreshold hasValueDensity_rising).unique isReserveThreshold_rising
+  isRegular_rising.isReserveThreshold.unique isReserveThreshold_rising
 
 /-- Boundary check at `v = 0`: Lean's `/ 0 = 0` makes `risingVirtualValue 0 = 0` although
 `risingVirtualValue (1/2) = -1/4 < 0`. On the all-zero profile, bidder `0` wins the tie with
@@ -297,7 +302,7 @@ example : risingVirtualValue 0 = 0 ∧ risingVirtualValue (1 / 2) = -1 / 4 ∧
     reserveAllocation_eq_zero_iff.2 fun h => by norm_num at h,
     reserveAllocation_eq_zero_iff.2 fun h => by norm_num at h,
     myerson_isDSIC (isMonotone_reserveAllocation
-      (isRegular_rising.strictMonoOn_Ioi hasValueDensity_rising).monotoneOn),
+      isRegular_rising.strictMonoOn_Ioi.monotoneOn),
     myerson_isIR fun _ _ => reserveAllocation_nonneg _ _⟩
   · rw [virtualValue_rising (by norm_num) (by norm_num)]
     norm_num
@@ -312,7 +317,7 @@ example : ∫ v, ∑ i, (mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun
     ∫ v, ∑ i : Fin 2, max (1 / Real.sqrt 3) (highestOtherBid v i) *
       reserveAllocation risingVirtualValue v i ∂Measure.pi (fun _ => rising) := by
   rw [← reservePrice_rising]
-  exact integral_sum_payment_le_secondPriceReserve hasValueDensity_rising isRegular_rising
+  exact integral_sum_payment_le_secondPriceReserve isRegular_rising
     mechanism_isDSIC mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation
@@ -329,7 +334,7 @@ example :
           (reservePrice unifVirtualValue)
           (highestOtherBid v i) *
           reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif) := by
-  refine ⟨fun h => ?_, integral_sum_payment_le_secondPriceReserve hasValueDensity_uniform
+  refine ⟨fun h => ?_, integral_sum_payment_le_secondPriceReserve
     isRegular_uniform (fun _ _ _ _ _ => le_rfl)
     (fun i b hb => by
       simp only [Mechanism.utility, sub_zero]; exact mul_nonneg (hb i) (by norm_num))
@@ -337,5 +342,82 @@ example :
   rcases h.1 0 with h0 | h1
   · norm_num at h0
   · norm_num at h1
+
+/-! ### Atomic-prior and general-bound Bayes-Nash witnesses -/
+
+/-- Atomic-prior Bayes-Nash witness: `myerson_isBayesNash_id` admits point-mass priors
+`Measure.dirac (1 / 2)` on `[0, 1]` without `HasValueDensity`. -/
+example :
+    Measure.dirac (1 / 2 : ℝ) {1 / 2} = 1 ∧
+      (myerson (allocation (ι := Fin 2))).IsBayesNash
+        (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) :=
+  ⟨Measure.dirac_apply_of_mem (mem_singleton _),
+    myerson_isBayesNash_id (B := 1) (fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num))
+      mechanism_isDSIC.isMonotone measurable_allocation fun b _ i => by
+        rcases (allocation_mem_singleItemFeasible b).1 i with h | h <;> rw [h] <;> norm_num⟩
+
+/-- Signed general-bound (`B = 2`) witnesses: `myerson_isBayesNash_id` admits signed allocations
+taking values `-1` and `2` outside `[0, 1]`, and `integrable_myerson_update` applies without
+monotonicity (witnessed by a non-monotone signed rule). -/
+example :
+    let xSigned : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if 1 ≤ v i then 2 else -1
+    let xNonMono : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if v i ≤ 1 then 2 else -1
+    xSigned 0 0 < 0 ∧ 1 < xSigned (fun _ => 1) 0 ∧
+      (myerson xSigned).IsBayesNash (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) ∧
+      ¬ IsMonotone xNonMono ∧
+      (Integrable (fun w => xNonMono (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (1 / 2 : ℝ)) ∧
+        Integrable (fun w => myersonPayment xNonMono (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (1 / 2 : ℝ))) := by
+  intro xSigned xNonMono
+  have hdirac : ∀ _ : Fin 1, ∀ᵐ v ∂Measure.dirac (1 / 2 : ℝ), v ∈ Icc (0 : ℝ) 1 :=
+    fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num)
+  refine ⟨by norm_num [xSigned], by norm_num [xSigned],
+    myerson_isBayesNash_id (B := 2) hdirac
+      (fun i b _ z₁ _ z₂ _ hle => by
+        simp only [xSigned, Function.update_self]
+        split_ifs with h1 h2 h2
+        · exact le_rfl
+        · exact absurd (h1.trans hle) h2
+        · norm_num
+        · exact le_rfl)
+      (fun i => Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply i))
+        measurable_const measurable_const)
+      (fun v _ i => by
+        dsimp only [xSigned]
+        split_ifs <;> norm_num),
+    fun hmono => by
+      have h := hmono 0 0 (fun _ => le_rfl) (by norm_num : (0 : ℝ) ∈ Ici 0)
+        (by norm_num : (2 : ℝ) ∈ Ici 0) (by norm_num)
+      simp only [xNonMono, Function.update_self] at h
+      norm_num at h,
+    integrable_myerson_update (B := 2) 0 (fun j _ => (hdirac j).mono fun _ hv => hv.1)
+      (Measurable.ite (measurableSet_le (measurable_pi_apply 0) measurable_const)
+        measurable_const measurable_const)
+      (fun v _ => by
+        dsimp only [xNonMono]
+        split_ifs <;> norm_num)
+      (by norm_num)⟩
+
+/-- Negative point-mass check: on `Fin 1` with `Measure.dirac (-1)`, `integrable_myerson_update`
+still succeeds because bidder `0`'s own marginal is overwritten by `z ≥ 0`. -/
+example :
+    let x : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if 0 ≤ v i then 1 else -5
+    Measure.dirac (-1 : ℝ) {-1} = 1 ∧
+      (Integrable (fun w => x (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (-1 : ℝ)) ∧
+        Integrable (fun w => myersonPayment x (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (-1 : ℝ))) := by
+  intro x
+  refine ⟨Measure.dirac_apply_of_mem (mem_singleton _),
+    integrable_myerson_update (B := 1) (0 : Fin 1) (fun j hj => absurd (Subsingleton.elim j 0) hj)
+      (Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply 0))
+        measurable_const measurable_const)
+      (fun v hv => by
+        dsimp only [x]
+        split_ifs with h0
+        · norm_num
+        · exact absurd (hv 0) h0)
+      (by norm_num)⟩
 
 end CslibFrontierTests.GameTheory.OptimalAuction

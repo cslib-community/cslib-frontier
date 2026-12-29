@@ -348,10 +348,15 @@ private theorem margin_lt_of_lt_maxBand {J B t k : ℕ} (ht : t + 16 ≤ J) (hB 
     simp only [bandMargin, mulBaseMargin]
     omega)
 
+/-- Places up to `J` and the counters of the procedures fit `B` bits, for `J / 4 + 24 ≤ B`. -/
+theorem add_1024_le_two_pow {J B : ℕ} (hB : J / 4 + 24 ≤ B) : J + 1024 ≤ 2 ^ B := by
+  have hk : J / 4 + 1 ≤ 2 ^ (J / 4) := Nat.lt_two_pow_self
+  have hpow : 2 ^ (J / 4 + 24) ≤ 2 ^ B := Nat.pow_le_pow_right (by norm_num) hB
+  have h24 : 2 ^ (J / 4 + 24) = 16777216 * 2 ^ (J / 4) := by rw [pow_add]; ring
+  omega
+
 private theorem lt_two_pow_of_div {J B : ℕ} (hB : J / 4 + 24 ≤ B) : J + 1 < 2 ^ B := by
-  have h₁ : J / 4 < 2 ^ (J / 4) := Nat.lt_two_pow_self
-  have h₂ : 2 ^ (J / 4 + 3) ≤ 2 ^ B := Nat.pow_le_pow_right (by norm_num) (by omega)
-  rw [pow_add] at h₂
+  have := add_1024_le_two_pow hB
   omega
 
 private theorem mulRes_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
@@ -454,10 +459,7 @@ theorem prodBody_digitProc {p pl dx dy J J' D b B : ℕ} {Ok : List ℕ → Prop
     refine .seq ((mulRes_runs (t := t - 1) hg hdx hdy (hx g hg) (hy g hg) hD hR (by omega) hB
       (by rfl) (by rfl) (by dsimp only; omega) (by frame_bound)).mono hN) ?_
     frame_steps [bandFrame, hs.1, hs.2, Nat.reduceAdd, ← hA₂, hta, ham]
-  have hz : |streamVal (x g) * streamVal (y g)| ≤ 1 := by
-    rw [abs_mul]
-    exact (mul_le_mul (hvx g hg) (hvy g hg) (abs_nonneg _) zero_le_one).trans (by norm_num)
-  have hdig := diffDigit_isSignedStream hz (mulApprox_isScaledApprox (hx g hg) (hy g hg)) t
+  have hdig := isSignedStream_diffDigit_mulApprox (hx g hg) (hy g hg) (hvx g hg) (hvy g hg) t
   simp only [Frame.getD_regs_0]
   rw [code_diffDigit hdig, hA₁, hA₂, bandFoldMod_toNat_div, bandFoldMod_toNat_div]
 

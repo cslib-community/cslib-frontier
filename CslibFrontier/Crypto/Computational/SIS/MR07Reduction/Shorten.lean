@@ -38,6 +38,7 @@ the finite-parameter reduction step toward `[MicciancioRegev2007]` Lemma 5.10, p
 
 * Row-major `IntTable` column helpers (`intTableCol`, `intTableCol_getD`,
   `computableInPolyTime_intTableCol`, `intTableColSqNorm`, `intTableMaxColSqNorm`,
+  `intTableMaxColSqNorm_le_two_pow`, `norm_intCol_sq_le_intTableMaxColSqNorm`,
   `intTableMaxSqNormIdx`) matching `MR07Shorten.maxSqNormIndex`, plus the square well-formedness
   predicate `intTableIsSquareWF` (`intTableIsSquareWF_eq_true_iff`,
   `computableInPolyTime_intTableIsSquareWF`).
@@ -202,6 +203,17 @@ private theorem intTableColSqNorm_lt_two_pow (T : IntTable) (j : ℕ) :
     omega
   exact h1.trans_lt (hpow ▸ hmul)
 
+/-- `intTableMaxColSqNorm T` is at most `2 ^ (3 * (IntTable.enc T).length)`. -/
+theorem intTableMaxColSqNorm_le_two_pow (T : IntTable) :
+    intTableMaxColSqNorm T ≤ 2 ^ (3 * (IntTable.enc T).length) := by
+  refine intTableMaxColSqNorm_le T fun j _ => ?_
+  have hnr : T.numRows ≤ 2 ^ (IntTable.enc T).length :=
+    (IntTable.numRows_le_length_enc T).trans Nat.lt_two_pow_self.le
+  refine (intTableColSqNorm_le_numRows_mul_two_pow T j).trans
+    ((Nat.mul_le_mul_right _ hnr).trans_eq ?_)
+  rw [← pow_add]
+  exact congrArg (2 ^ ·) (by omega)
+
 private theorem computableInPolyTime_intTableColsFoldl {β : Type} {encB : β ↪ List Bool}
     (init : β) (step : IntTable → β → ℕ → β) (B : IntTable → ℕ)
     (hstep : ComputableInPolyTime (fun q : (IntTable × β) × ℕ => step q.1.1 q.1.2 q.2)
@@ -274,6 +286,17 @@ theorem intTableColSqNorm_cast_eq_norm_sq {n : ℕ} (T : IntTable)
     EuclideanSpace.norm_sq_eq]
   refine Finset.sum_congr rfl fun k _ => ?_
   simp [intCol, Real.norm_eq_abs, sq]
+
+/-- Squared Euclidean norm of column `j` of `A` is at most
+`intTableMaxColSqNorm (RowTable.ofMatrix A)`. -/
+theorem norm_intCol_sq_le_intTableMaxColSqNorm {n : ℕ} (A : Matrix (Fin n) (Fin n) ℤ)
+    (j : Fin n) :
+    ‖intCol A j‖ ^ 2 ≤ (intTableMaxColSqNorm (RowTable.ofMatrix A) : ℝ) := by
+  have hcol : ((intTableColSqNorm (RowTable.ofMatrix A) j.val : ℕ) : ℝ) = ‖intCol A j‖ ^ 2 := by
+    rw [intTableColSqNorm_cast_eq_norm_sq (RowTable.ofMatrix A) rfl j]
+    exact congrArg (fun v : EuclideanSpace ℝ (Fin n) => ‖v‖ ^ 2) (PiLp.ext fun i =>
+      congrArg (Int.cast : ℤ → ℝ) (RowTable.entry_ofMatrix_of_lt A i.isLt j.isLt))
+  exact hcol ▸ Nat.cast_le.mpr (intTableColSqNorm_le_max (RowTable.ofMatrix A) j.isLt)
 
 /-- Exact equality between executable `intTableMaxSqNormIdx T` and `MR07Shorten.maxSqNormIndex`. -/
 theorem intTableMaxSqNormIdx_eq_maxSqNormIndex {m : ℕ} (T : IntTable)
@@ -648,38 +671,6 @@ theorem guardedUpdateIntTable_invariants (n : ℕ) (T : IntTable) (iStar : ℕ) 
         exact intTableColSqNorm_le_max T (hc.symm ▸ hj)
     · exact ⟨hwf.1, hwf.2.1, hwf.2.2, fun j hj => intTableColSqNorm_le_max T (hwf.2.1.symm ▸ hj)⟩
     · exact ⟨hwf.1, hwf.2.1, hwf.2.2, fun j hj => intTableColSqNorm_le_max T (hwf.2.1.symm ▸ hj)⟩
-
-/-- Real linear independence of the columns `intCol M` is equivalent to `M.det ≠ 0`. -/
-theorem linearIndependent_intCol_iff_det_ne_zero {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) :
-    LinearIndependent ℝ (intCol M) ↔ M.det ≠ 0 := by
-  let MR : Matrix (Fin n) (Fin n) ℝ := M.map Int.cast
-  have hdetR : MR.det = (M.det : ℝ) := by simpa [MR] using ((Int.castRingHom ℝ).map_det M).symm
-  have hsum_eq (c : Fin n → ℝ) : (∑ j : Fin n, c j • intCol M j = 0) ↔ MR *ᵥ c = 0 := by
-    have hcoord (i : Fin n) : (∑ j : Fin n, c j • intCol M j).ofLp i = (MR *ᵥ c) i := by
-      have hlin : (WithLp.linearEquiv 2 ℝ (Fin n → ℝ) (∑ j : Fin n, c j • intCol M j)) i =
-          ∑ j : Fin n, c j * (M i j : ℝ) := by
-        rw [map_sum, Finset.sum_apply]
-        exact Finset.sum_congr rfl fun j _ => by
-          rw [map_smul, Pi.smul_apply, smul_eq_mul]
-          rfl
-      simpa [MR, Matrix.mulVec, dotProduct, mul_comm] using hlin
-    refine ⟨fun h => funext fun i => ?_, fun h => PiLp.ext fun i => ?_⟩
-    · rw [← hcoord i, h]
-      rfl
-    · change (∑ j, c j • intCol M j).ofLp i = 0
-      rw [hcoord i, h]
-      rfl
-  rw [Fintype.linearIndependent_iff]
-  refine ⟨fun hli hdet0 => ?_, fun hdet c hc => ?_⟩
-  · obtain ⟨c, hc_ne, hmul⟩ :=
-      Matrix.exists_mulVec_eq_zero_iff.mpr (by rw [hdetR, hdet0, Int.cast_zero])
-    exact hc_ne (funext (hli c ((hsum_eq c).mpr hmul)))
-  · have hunit : IsUnit MR.det := isUnit_iff_ne_zero.mpr (hdetR.symm ▸ Int.cast_ne_zero.mpr hdet)
-    exact congrFun (by
-      calc c = (1 : Matrix (Fin n) (Fin n) ℝ) *ᵥ c := (Matrix.one_mulVec c).symm
-        _ = (MR⁻¹ * MR) *ᵥ c := by rw [Matrix.nonsing_inv_mul MR hunit]
-        _ = MR⁻¹ *ᵥ (MR *ᵥ c) := (Matrix.mulVec_mulVec _ _ _).symm
-        _ = 0 := by rw [(hsum_eq c).mp hc, Matrix.mulVec_zero])
 
 private theorem vecSqNormNat_cast_eq_norm_sq (n : ℕ) (u : List ℤ) :
     ((vecSqNormNat n u : ℕ) : ℝ) =

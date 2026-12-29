@@ -9,7 +9,14 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Complexity.ProofSystem.Resolution
+meta import CslibFrontier.Logics.Propositional.Resolution.Interpolation.Extraction
+meta import CslibFrontier.Logics.Propositional.Resolution.Interpolation.MonotoneExtraction
+meta import CslibFrontier.Computability.Circuit.Encoding.Basic
+meta import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+meta import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
+meta import Cslib.Computability.Circuit.Boolean.Basic
+meta import CslibFrontier.Computability.Circuit.Monotone.Encoding
 
 /-!
 # Tests: extracting interpolants from resolution refutations
@@ -31,6 +38,13 @@ while `x₀` still occurs only negatively in `B`, so the dual gate `(x₀ ∧ c�
 computes `x₀`. In the swapped formula neither polarity holds: the code still has `14` gates and
 decodes, but it computes the constant `true`, which is not an interpolant, since the only one is
 `¬x`.
+
+Compiled `#guard` regressions exercise the hash-indexed `@[csimp]` implementation of
+`Cslib.Logic.PL.Interpolant.gatesOf` on a 303-line resolution chain (`s = 150`) for both De Morgan
+and monotone extraction, and verify exact first-match tie-breaking (`A`-over-`B` precedence,
+duplicate-line earliest indices, competing non-axiom premise pairs with different
+`(leftIndex, rightIndex)` ordering and distinct pivots, and self-resolution) against kernel
+`decide`.
 -/
 
 public section
@@ -261,5 +275,266 @@ example : ComputableInPolyTime
       (encList (encClause (encSum encNat (encSum encNat encNat))))))
     Monotone.encCode :=
   CNF.computableInPolyTime_monotoneInterpolantCode encNat encNat
+
+/-! ### Deduplicated `ProofCert` monotone extraction vs. duplicate-literal `Clause.resolvent` -/
+
+section DeduplicatedProofCert
+
+open Cslib.Complexity Cslib.Complexity.SplitCNFInstance
+
+/-- `A(x) = x`, with shared variable `x = .inl 0` occurring positively. -/
+private def dupA : CNF (ℕ ⊕ ℕ) := [[(.inl 0, true)]]
+
+/-- `B(x, z) = (¬x ∨ z) ∧ (¬x ∨ ¬z)`, whose raw resolvent on `z` duplicates `¬x`. -/
+private def dupB : CNF (ℕ ⊕ ℕ) :=
+  [[(.inl 0, false), (.inr 0, true)], [(.inl 0, false), (.inr 0, false)]]
+
+private def dupInst : SplitCNFInstance := ⟨1, dupA, dupB⟩
+
+/-- Five-line deduplicated `Resolution.ProofCert` refuting `dupInst.toCNF`: resolving `(¬x ∨ z)`
+and `(¬x ∨ ¬z)` on `z` (encoded variable `3`) deduplicates `[(0, false), (0, false)]` via
+`List.eraseDups` to `[(0, false)]`, then resolves with `[(0, true)]` on `0` to `[]`. -/
+private def dupCert : Resolution.ProofCert where
+  formula := [[(0, true)], [(0, false), (3, true)], [(0, false), (3, false)]]
+  lines := [
+    ⟨[(0, true)], none⟩,
+    ⟨[(0, false), (3, true)], none⟩,
+    ⟨[(0, false), (3, false)], none⟩,
+    ⟨[(0, false)], some ⟨1, 2, 3⟩⟩,
+    ⟨[], some ⟨0, 3, 0⟩⟩
+  ]
+
+/-- Positive check: `dupCert` passes `Resolution.checkCert` for `dupInst.toCNF`, and
+`Resolution.certMonotoneInterpolantCode` emits `10` monotone gates decoding to a circuit that
+computes the exact monotone interpolant `x`. -/
+example :
+    Resolution.checkCert dupCert = true ∧
+    dupCert.formula = dupInst.toCNF ∧
+    (Resolution.certMonotoneInterpolantCode dupInst dupCert).1.length = 10 ∧
+    (Circuit.ofCode 1 1 (Resolution.certMonotoneInterpolantCode dupInst dupCert) :
+      Option (Circuit Monotone.signature 1 1)).isSome ∧
+    ∀ b : Bool,
+      monotoneValue [b] (Resolution.certMonotoneInterpolantCode dupInst dupCert) 10 = b := by
+  decide
+
+/-- Positive theorem instantiation: `Resolution.length_certMonotoneInterpolantCode`,
+`Resolution.ofCode_certMonotoneInterpolantCode`, and
+`Resolution.exists_polyTime_monotoneInterpolant_proofSystem` on `(dupInst, dupCert)` (plus the
+rejected-certificate `2`-gate fallback). -/
+example :
+    (Resolution.certMonotoneInterpolantCode dupInst dupCert).1.length = 10 ∧
+    (Resolution.certMonotoneInterpolantCode dupInst { dupCert with lines := [] }).1.length = 2 := by
+  rw [Resolution.length_certMonotoneInterpolantCode, Resolution.length_certMonotoneInterpolantCode]
+  decide
+
+example :
+    ∃ C : Circuit Monotone.signature 1 1,
+      Circuit.ofCode 1 1 (Resolution.certMonotoneInterpolantCode dupInst dupCert) = some C ∧
+      C.size = 10 ∧
+      dupA.IsInterpolant dupB fun a => C.eval Monotone.interpretation (fun i => a i) 0 :=
+  Resolution.ofCode_certMonotoneInterpolantCode (I := dupInst) (cert := dupCert)
+    (by simp [SplitCNFInstance.SharedBounded, dupInst, dupA, dupB])
+    (Or.inl (by simp [dupInst, dupA])) (by decide) (by decide)
+
+example :
+    ∃ extract : SplitCNFInstance × List Bool → List (Monotone.Op × List ℕ) × List ℕ,
+      ComputableInPolyTime extract (encProd encSplitCNF encBits) Monotone.encCode ∧
+      ∃ C : Circuit Monotone.signature 1 1,
+        Circuit.ofCode 1 1 (extract (dupInst, Resolution.encProofCert dupCert)) = some C ∧
+        dupA.IsInterpolant dupB fun a => C.eval Monotone.interpretation (fun i => a i) 0 := by
+  obtain ⟨extract, hpoly, hextract⟩ := Resolution.exists_polyTime_monotoneInterpolant_proofSystem
+  refine ⟨extract, hpoly, hextract dupInst (Resolution.encProofCert dupCert)
+    (by simp [SplitCNFInstance.SharedBounded, dupInst, dupA, dupB])
+    (Or.inl (by simp [dupInst, dupA])) ?_⟩
+  rw [Resolution.proofSystem_apply, Resolution.evalCert, Resolution.proofCertDecoder.decode_enc]
+  decide
+
+/-- Dual `Or.inr` (negative-in-`B`) polarity check on a deduplicated `Resolution.ProofCert`: adding
+`¬x₁ ∨ x₀` to `dupA` breaks positive-in-`A` polarity (`MonotoneInterpolant.positive = false`) while
+shared variables still occur only negatively in `dupB`, exercising Pudlák's dual gate
+`(x₀ ∧ c₂) ∨ c₁` and `Resolution.computableInPolyTime_certMonotoneInterpolantCode`. -/
+private def dupDualInst : SplitCNFInstance :=
+  ⟨2, dupA ++ [[(.inl 1, false), (.inl 0, true)]], dupB⟩
+
+private def dupDualCert : Resolution.ProofCert :=
+  { dupCert with formula := dupDualInst.toCNF }
+
+example :
+    ComputableInPolyTime
+      (fun p : SplitCNFInstance × Resolution.ProofCert =>
+        Resolution.certMonotoneInterpolantCode p.1 p.2)
+      (encProd encSplitCNF Resolution.encProofCert) Monotone.encCode ∧
+    MonotoneInterpolant.positive dupDualInst.left = false ∧
+    (∃ C : Circuit Monotone.signature 2 1,
+      Circuit.ofCode 2 1 (Resolution.certMonotoneInterpolantCode dupDualInst dupDualCert) =
+        some C ∧
+      C.size = 10 ∧
+      dupDualInst.left.IsInterpolant dupDualInst.right
+        fun a => C.eval Monotone.interpretation (fun i => a i) 0) :=
+  ⟨Resolution.computableInPolyTime_certMonotoneInterpolantCode, by decide,
+    Resolution.ofCode_certMonotoneInterpolantCode (I := dupDualInst) (cert := dupDualCert)
+      (by simp [SplitCNFInstance.SharedBounded, dupDualInst, dupA, dupB]; omega)
+      (Or.inr (by simp [dupDualInst, dupB])) (by decide) rfl⟩
+
+/-- Regression test documenting the duplicate-literal `Clause.resolvent` mismatch on raw clause
+lists: resolving `[(x, false), (z, true)]` and `[(x, false), (z, false)]` on `z` produces
+`[(x, false), (x, false)]` rather than `[(x, false)]`, so `Interpolant.findStep` returns `none` on
+the deduplicated clause `[(x, false)]` and `CNF.monotoneInterpolantCode` on the deduplicated line
+list outputs `false` even at `x = true` (where `dupA` is satisfied). -/
+example :
+    Clause.resolvent ([(x, false), (z, true)] : Clause (ℕ ⊕ (Unit ⊕ Unit)))
+      [(x, false), (z, false)] z = [(x, false), (x, false)] ∧
+    Interpolant.findStep
+      [[(x, true)], [(x, false), (z, true)], [(x, false), (z, false)]] [(x, false)] = none ∧
+    monotoneValue [true]
+      (CNF.monotoneInterpolantCode 1 [[(.inl 0, true)]]
+        [[(.inl 0, false), (.inr (), true)], [(.inl 0, false), (.inr (), false)]]
+        [[], [(x, false)], [(x, false), (z, false)], [(x, false), (z, true)], [(x, true)]])
+      10 = false := by
+  decide
+
+end DeduplicatedProofCert
+
+end CslibFrontierTests.ProofComplexity.InterpolationExtraction
+
+end
+
+namespace CslibFrontierTests.ProofComplexity.InterpolationExtraction
+
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Logic.PL
+
+/-! ### Compiled `@[csimp]` regression and scaling tests for `Interpolant.gatesOf` -/
+
+section CompiledGatesOf
+
+set_option linter.hashCommand false
+
+/-- Chain refutation of length `2 * s + 3` resolving `A`-private variables `0, ..., s` into `[]`,
+exercising compiled `CNF.interpolantCode` and `CNF.monotoneInterpolantCode` at scale (`s = 150`). -/
+private def chainA (s : ℕ) : CNF (ℕ ⊕ ℕ) :=
+  [[(Sum.inr 0, true)], [(Sum.inr s, false)]] ++
+    (List.range s).map fun i => [(Sum.inr i, false), (Sum.inr (i + 1), true)]
+
+private def chainLines (s : ℕ) : List (Clause (ℕ ⊕ (ℕ ⊕ ℕ))) :=
+  let v (i : ℕ) : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inl i)
+  ([[(v 0, true)]] ++
+    (List.range s).flatMap (fun i => [[(v i, false), (v (i + 1), true)], [(v (i + 1), true)]]) ++
+    [[(v s, false)], []]).reverse
+
+#guard
+  let code := CNF.interpolantCode 1 (chainA 150) ([] : CNF (ℕ ⊕ ℕ)) (chainLines 150)
+  code.1.length == 4 * (2 * 150 + 3) &&
+  code.2 == [4 * (2 * 150 + 3)] &&
+  code.1.any (·.1 == .or) &&
+  (Circuit.ofCode 1 1 code : Option (Circuit signature 1 1)).isSome &&
+  evalOutput [false] code.1 (4 * (2 * 150 + 3)) == false &&
+  evalOutput [true] code.1 (4 * (2 * 150 + 3)) == false
+
+#guard
+  let code := CNF.monotoneInterpolantCode 1 (chainA 150) ([] : CNF (ℕ ⊕ ℕ)) (chainLines 150)
+  code.1.length == 2 * (2 * 150 + 3) &&
+  code.2 == [2 * (2 * 150 + 3)] &&
+  code.1.any (·.1 == .or) &&
+  (Circuit.ofCode 1 1 code : Option (Circuit Monotone.signature 1 1)).isSome &&
+  (evalCode Monotone.interpretation false [false] code.1).getD (2 * (2 * 150 + 3)) false == false &&
+  (evalCode Monotone.interpretation false [true] code.1).getD (2 * (2 * 150 + 3)) false == false
+
+/-- Exact first-match tie-breaking when a shared clause belongs to both `A` and `B` (`A` wins with
+`false`, and the axiom line is still indexed for later resolutions), when duplicate earlier lines
+derive the same clause (earliest `(leftIndex, rightIndex)` wins), and when a clause belongs only
+to `B` (`true`). -/
+private def tieA : CNF (ℕ ⊕ ℕ) := [[(.inl 0, true)]]
+private def tieB : CNF (ℕ ⊕ ℕ) := [[(.inl 0, true)], [(.inl 0, false), (.inr 0, true)]]
+private def tieLines : List (Clause (ℕ ⊕ (ℕ ⊕ ℕ))) :=
+  let sx : ℕ ⊕ (ℕ ⊕ ℕ) := .inl 0
+  let sz : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inr 0)
+  [ [(sx, true)],
+    [(sx, false), (sz, true)],
+    [(sx, true)],
+    [(sx, false), (sz, true)],
+    [(sz, true)] ]
+
+#guard Interpolant.gates 1 tieA tieB tieLines ==
+  [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+   (.const true, []), (.const true, []), (.const true, []), (.const true, []),
+   (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+   (.const true, []), (.const true, []), (.const true, []), (.const true, []),
+   (.not, [0]), (.and, [17, 4]), (.and, [0, 8]), (.or, [18, 19])]
+
+example : Interpolant.gates 1 tieA tieB tieLines =
+    [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.const true, []), (.const true, []), (.const true, []), (.const true, []),
+     (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.const true, []), (.const true, []), (.const true, []), (.const true, []),
+     (.not, [0]), (.and, [17, 4]), (.and, [0, 8]), (.or, [18, 19])] := by
+  decide
+
+/-- Exact `(leftIndex, rightIndex)` tie-breaking when two competing non-axiom premise pairs with
+distinct pivots derive the same clause at different split points: line `3` is derived both by
+`(0, 2)` on shared pivot `v₁` and by `(1, 0)` on `A`-private pivot `v₂`. First-match
+`leftIndex`-first order picks `(0, 2)` (wires `4` and `12`, selector on `v₁`) rather than
+`rightIndex`-first `(1, 0)` (wires `8` and `4`, disjunction on `v₂`). -/
+private def orderLines : List (Clause (ℕ ⊕ (ℕ ⊕ ℕ))) :=
+  let v₁ : ℕ ⊕ (ℕ ⊕ ℕ) := .inl 0
+  let v₂ : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inl 0)
+  let v₃ : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inr 0)
+  [ [(v₂, false), (v₁, true)],
+    [(v₂, false), (v₂, true), (v₃, true)],
+    [(v₃, true), (v₁, false), (v₁, true)],
+    [(v₂, false), (v₃, true), (v₁, true)] ]
+
+example :
+    let v₁ : ℕ ⊕ (ℕ ⊕ ℕ) := .inl 0
+    let v₂ : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inl 0)
+    (v₁, true) ∈ orderLines[0] ∧ (v₁, false) ∈ orderLines[2] ∧
+      orderLines[0].resolvent orderLines[2] v₁ = orderLines[3] ∧
+    (v₂, true) ∈ orderLines[1] ∧ (v₂, false) ∈ orderLines[0] ∧
+      orderLines[1].resolvent orderLines[0] v₂ = orderLines[3] := by
+  decide
+
+#guard
+  Interpolant.gates 1 ([] : CNF (ℕ ⊕ ℕ)) ([] : CNF (ℕ ⊕ ℕ)) orderLines ==
+    [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.not, [0]), (.and, [13, 4]), (.and, [0, 12]), (.or, [14, 15])] &&
+  Interpolant.gates 1 ([] : CNF (ℕ ⊕ ℕ)) ([] : CNF (ℕ ⊕ ℕ))
+      [orderLines[0], orderLines[1], orderLines[3]] ==
+    [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.const false, []), (.const false, []), (.const false, []), (.or, [8, 4])]
+
+example :
+    Interpolant.gates 1 ([] : CNF (ℕ ⊕ ℕ)) ([] : CNF (ℕ ⊕ ℕ)) orderLines =
+      [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+       (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+       (.const false, []), (.const false, []), (.const false, []), (.const false, []),
+       (.not, [0]), (.and, [13, 4]), (.and, [0, 12]), (.or, [14, 15])] := by
+  decide
+
+/-- Self-resolution (`i₁ = i₂`) and multi-split matching (`p₁ ≠ []`, `p₂ ≠ []`) on mixed shared,
+`A`-private, and `B`-private variables. -/
+private def selfLines : List (Clause (ℕ ⊕ (ℕ ⊕ ℕ))) :=
+  let sx : ℕ ⊕ (ℕ ⊕ ℕ) := .inl 0
+  let sy : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inl 1)
+  let sz : ℕ ⊕ (ℕ ⊕ ℕ) := .inr (.inr 2)
+  [ [(sy, true), (sx, true), (sx, false), (sz, false)],
+    [(sy, true), (sx, false), (sz, false), (sy, true), (sx, true), (sz, false)],
+    [(sy, true), (sx, true), (sx, false), (sz, false)] ]
+
+#guard
+  Interpolant.gates 1 ([] : CNF (ℕ ⊕ ℕ)) ([] : CNF (ℕ ⊕ ℕ)) selfLines ==
+    [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+     (.not, [0]), (.and, [5, 4]), (.and, [0, 4]), (.or, [6, 7]),
+     (.const false, []), (.const false, []), (.const false, []), (.const false, [])]
+
+example :
+    Interpolant.gates 1 ([] : CNF (ℕ ⊕ ℕ)) ([] : CNF (ℕ ⊕ ℕ)) selfLines =
+      [(.const false, []), (.const false, []), (.const false, []), (.const false, []),
+       (.not, [0]), (.and, [5, 4]), (.and, [0, 4]), (.or, [6, 7]),
+       (.const false, []), (.const false, []), (.const false, []), (.const false, [])] := by
+  decide
+
+end CompiledGatesOf
 
 end CslibFrontierTests.ProofComplexity.InterpolationExtraction

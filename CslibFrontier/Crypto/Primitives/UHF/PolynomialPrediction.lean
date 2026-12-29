@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
 public import CslibFrontier.Probability.HashFamily.Polynomial
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -81,9 +83,9 @@ theorem eval_predictionExperiment_xpolyHash {F : Type} [Field F] [Fintype F] [De
     ProbComp.eval (predictionExperiment
       (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m.val)
       (xpolyPrediction hℓ)) true = 1 := by
-  have hne : (⟨[0], hℓ⟩ : {m : List F // m.length ≤ ℓ}) ≠ ⟨[], by simp⟩ := by
-    simp
-  simp [predictionExperiment, xpolyPrediction, xpolyHash, polyHash, hne, ENNReal.mul_inv_cancel]
+  simp only [predictionExperiment, xpolyPrediction, rhl_inline, xpolyHash, polyHash, List.foldl_nil,
+    List.foldl_cons, add_zero, mul_one, one_mul, ne_eq, Subtype.mk.injEq, reduceCtorEq,
+    not_false_eq_true, and_self, decide_true, PMF.bind_const, PMF.pure_apply_self]
 
 /-- Uniform binary-modulus `Hxpoly` predictor taking the prime modulus `p` in binary as stage-1
 setup input. Stage 1 queries the empty message `[]` and stores `p` in its saved state; stage 2
@@ -131,13 +133,12 @@ theorem eval_xpolyPredictionExperiment_xpolyPredictionUniform {p ℓ : ℕ} [Fac
       ProbComp.eval (predictionExperiment
         (fun k (m : {m : List (ZMod p) // m.length ≤ ℓ}) => xpolyHash k m.val)
         (xpolyPrediction hℓ)) := by
-  have hp : p.Prime := Fact.out
-  simp only [xpolyPredictionExperiment, hp, ↓reduceDIte, xpolyPredictionUniform,
-    predictionExperiment, xpolyPrediction, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  congr 1
-  funext k
-  have hpos : 0 < p := hp.pos
-  simp [hℓ, hpos, xpolyHash, polyHash, ZMod.val_mul]
+  simp only [xpolyPredictionExperiment, Fact.out (p := p.Prime), ↓reduceDIte, predictionExperiment,
+    xpolyPredictionUniform, xpolyPrediction, rhl_inline, List.length_nil, Nat.zero_le, hℓ, ne_eq,
+    List.not_mem_nil, IsEmpty.forall_iff, implies_true, List.length_cons, List.mem_singleton,
+    forall_eq, (Fact.out (p := p.Prime)).pos, reduceCtorEq, not_false_eq_true, List.map_nil,
+    List.map_cons, Nat.cast_zero, xpolyHash, polyHash, List.foldl_nil, List.foldl_cons, add_zero,
+    mul_one, one_mul, ← ZMod.val_mul, true_and, Subtype.mk.injEq]
 
 /-- Setup-indexed prediction game for `Hxpoly` over prime moduli drawn from `setup n` with length
 cap `ℓ n`, matching the public-setup pattern of `differenceGame`. -/
@@ -157,20 +158,14 @@ theorem not_indistinguishable_xpolyPredictionGame (setup : ℕ → ProbComp ℕ)
       (fun _ _ => PMF.pure false)
       (TwoStage.IsPPT encNat encXpolyMessage encNat
         (encPredictionGuess encXpolyMessage encNat) encNat) := by
-  intro h
-  have hnegl := h (fun _ => xpolyPredictionUniform) isPPT_xpolyPredictionUniform
-  have hwin (n : ℕ) :
-      xpolyPredictionGame setup ℓ (fun _ => xpolyPredictionUniform) n true = 1 := by
-    simp only [xpolyPredictionGame, Game.withSetup, PMF.bind_apply]
-    have hterm (p : ℕ) : ProbComp.eval (setup n) p *
-        ProbComp.eval (xpolyPredictionExperiment p (ℓ n) xpolyPredictionUniform) true =
-        ProbComp.eval (setup n) p := by
-      by_cases hp : ProbComp.eval (setup n) p = 0
-      · simp [hp]
-      · have : Fact p.Prime := ⟨hsetup n p ((PMF.mem_support_iff _ _).mpr hp)⟩
-        rw [eval_xpolyPredictionExperiment_xpolyPredictionUniform (hℓ n),
-          eval_predictionExperiment_xpolyHash (hℓ n), mul_one]
-    simp only [hterm, PMF.tsum_coe]
-  exact not_negligible_const one_ne_zero (by simpa [Game.succProbability, hwin] using hnegl)
+  exact fun h => not_negligible_const one_ne_zero <| by
+    convert h (fun _ => xpolyPredictionUniform) isPPT_xpolyPredictionUniform using 1
+    funext n
+    refine (Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun _ hb => ?_)
+      fun _ h => by simpa only [PMF.support_pure, Set.mem_singleton_iff] using h).symm
+    obtain ⟨p, hp, hb⟩ := (PMF.mem_support_bind_iff _ _ _).mp hb
+    have : Fact p.Prime := ⟨hsetup n p hp⟩
+    simpa only [Set.mem_singleton_iff, eval_xpolyPredictionExperiment_xpolyPredictionUniform (hℓ n),
+      (PMF.apply_eq_one_iff _ _).mp (eval_predictionExperiment_xpolyHash (hℓ n))] using hb
 
 end Cslib.Crypto.UHF

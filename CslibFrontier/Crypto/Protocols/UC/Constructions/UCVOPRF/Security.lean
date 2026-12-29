@@ -15,7 +15,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete UC Security Bounds for Verifiable `2HashDH` VOPRF (RFC 9497 Mode `0x01`)
+# Concrete UC Security Bounds for Verifiable `2HashDH` VOPRF (Adapting RFC 9497 Mode `0x01`)
 
 This module provides **original local-model concrete security bounds** (no cited theorem is
 claimed) instantiating `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`
@@ -46,8 +46,9 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
      assumptions** (information-theoretic in the programmable ROM).
 3. **Standalone algebraic DLEQ commitment-collision bound:**
    `prob_zkCollision_le` bounds the single-proof collision probability of
-   `dleqCommitTranscript F d pk a b r` against any finite set `S : Finset DLEQTranscript` of
-   already-queried transcripts by `(S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹`. (With write-once
+   `dleqCommitTranscript F d pk a b (r : ZMod (F.order d))` for uniform nonzero
+   `r : (ZMod (F.order d))ˣ` against any finite set `S : Finset DLEQTranscript` of already-queried
+   transcripts by `(S.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹`. (With write-once
    `registerKey` in `fvoprf`, the honest-server simulator `voprfSim` samples its own secret key and
    runs the real Chaum–Pedersen prover without programming `H_chal`, so `advantage_voprf_le_bad`
    incurs zero ZK-programming collision loss.)
@@ -63,6 +64,20 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
   (DH `H₂` / one-more DH queries; DLEQ proofs are simulated faithfully under the simulator's
   registered honest key without `H_chal` programming); computational PPT DH reductions for
   honest-server `2HashDH` remain tracked in `#17987` (Milestones 2 and 5) and `#5293`.
+* **Implicit setup/channels, fixed two-party scope, and RFC 9497 mode `0x01` deviations
+  (see `CslibFrontier/Crypto/Protocols/UC/Constructions/UCVOPRF/Protocol.lean`).**
+  `voprfHybrid` operates in the `fro`-hybrid model with implicit trusted group setup `gen κ` (not
+  `fcrs`), shared non-equivocating write-once `pubKey` (not `freg`), implicit authenticated,
+  single-in-flight, no-replay point-to-point channels when the sender is honest (baked into
+  `allowVDeliverToServer` and `allowVDeliverToClient` rather than `fauth`; under `0 ∈ C` the
+  server-to-client channel is unauthenticated because `authOk = true`), fixed `Fin 2`
+  single-client/single-pending-slot scope (no concurrent honest and corrupted clients sharing a
+  server), and `serverEval` permitted prior to `publishPK`. Material deviations from RFC 9497 mode
+  `0x01`: unbatched single-element DLEQ without `ComputeComposites` or domain-separation tags
+  (DSTs), `hashOut` omitting `desc`/context, and failed DLEQ verification silently dropping while
+  preserving `clientPending` instead of aborting with `VerifyError` (under `0 ∈ C`, allowing
+  retries strengthens a corrupted server and each `deliverToClient` attempt is counted by
+  `voprfChalCost`).
 
 ## Main definitions
 
@@ -91,7 +106,7 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
   concrete `≤ qChal / M κ` corrupted-server (`0 ∈ C`) UC security bounds with zero DH assumptions.
 * `Cslib.Crypto.Protocols.UC.VOPRF.dleqCommitTranscript_injective`,
   `Cslib.Crypto.Protocols.UC.VOPRF.prob_zkCollision_le`: prover commitment injectivity and exact
-  `≤ |S| / q` per-proof DLEQ ZK programming collision bound.
+  `≤ |S| / (q - 1)` per-proof DLEQ ZK programming collision bound over nonzero nonces `(ZMod q)ˣ`.
 
 ## References
 
@@ -103,10 +118,16 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
 * [A. Fiat, A. Shamir, *How to Prove Yourself: Practical Solutions to Identification and Signature
   Problems*][FiatShamir1986] (locator not verified): Fiat–Shamir transform background.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Theorem 4.7 (`IdenticalUntilBad`) and Sections 11.6.3, 19.5.2, 20.3.3 (Sections 19.5.2 and
-  20.3.3 locators not verified).
+  Theorem 4.7 (Difference Lemma, `IdenticalUntilBad`, printed p. 136 / PDF p. 152), Section 11.6.3
+  (printed pp. 454-456 / PDF pp. 470-472), Section 19.5.2 (The Chaum-Pedersen protocol for
+  DH-triples, printed pp. 777-778 / PDF pp. 791-792), and Section 20.3.3 (The Fiat-Shamir
+  transform, printed pp. 833-834 / PDF pp. 847-848; non-interactive zero knowledge and
+  Chaum-Pedersen instantiation in Sections 20.3.5-20.3.6, printed pp. 834-838 / PDF pp. 848-852).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC security framework.
-* IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Sections 2.2.1-2.2.2 (DLEQ `GenerateProof` and `VerifyProof`), Section 3.1
+  (`modeVOPRF = 0x01`), and Section 3.3.2 (VOPRF Protocol): protocol background.
 -/
 
 public section
@@ -367,33 +388,37 @@ theorem dleqCommitTranscript_injective (F : DecodablePrimeOrderGroupFamily) (d :
     congrArg DLEQTranscript.commitG h
   exact F.smul_generator_injective d (F.encode_injective d hG)
 
-/-- **Per-proof honest-server DLEQ ZK programming collision bound (`≤ |S| / q`):** when the
-honest server draws a fresh uniform nonce `r : ZMod (F.order d)`, the probability that its
-commitment transcript `dleqCommitTranscript F d pk a b r` collides with a finite set `S` of
-already-queried transcripts is at most `(S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹`. -/
+/-- **Per-proof honest-server DLEQ ZK programming collision bound (`≤ |S| / (q - 1)`):** when the
+honest server draws a fresh uniform nonzero nonce `r : (ZMod (F.order d))ˣ`, the probability that
+its commitment transcript `dleqCommitTranscript F d pk a b r` collides with a finite set `S` of
+already-queried transcripts is at most `(S.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹`. -/
 theorem prob_zkCollision_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (pk a b : List Bool) (S : Finset DLEQTranscript) :
-    (PMF.uniformOfFintype (ZMod (F.order d))).toOuterMeasure
-        {r | dleqCommitTranscript F d pk a b r ∈ S} ≤
-      (S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+    (PMF.uniformOfFintype (ZMod (F.order d))ˣ).toOuterMeasure
+        {r | dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S} ≤
+      (S.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   classical
-  let T : Finset (ZMod (F.order d)) :=
-    Finset.univ.filter fun r => dleqCommitTranscript F d pk a b r ∈ S
+  let T : Finset (ZMod (F.order d))ˣ :=
+    Finset.univ.filter fun r => dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S
   have hcard : T.card ≤ S.card :=
-    Finset.card_le_card_of_injOn (dleqCommitTranscript F d pk a b)
+    Finset.card_le_card_of_injOn (fun r : (ZMod (F.order d))ˣ =>
+        dleqCommitTranscript F d pk a b (r : ZMod (F.order d)))
       (fun r hr => (Finset.mem_filter.mp hr).2)
-      (fun r₁ _ r₂ _ h => dleqCommitTranscript_injective F d pk a b h)
+      (fun r₁ _ r₂ _ h => Units.val_injective (dleqCommitTranscript_injective F d pk a b h))
   rw [PMF.toOuterMeasure_apply, tsum_fintype]
-  have hsum : (∑ r : ZMod (F.order d),
-        ({r | dleqCommitTranscript F d pk a b r ∈ S} : Set _).indicator
-          (PMF.uniformOfFintype (ZMod (F.order d))) r) =
-      (T.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
-    have hpt : ∀ r : ZMod (F.order d),
-        ({r | dleqCommitTranscript F d pk a b r ∈ S} : Set _).indicator
-          (PMF.uniformOfFintype (ZMod (F.order d))) r =
-        if r ∈ T then (F.order d : ℝ≥0∞)⁻¹ else 0 := fun r => by
-      by_cases hm : dleqCommitTranscript F d pk a b r ∈ S <;>
-        simp [T, Set.indicator, hm, PMF.uniformOfFintype_apply, ZMod.card]
+  have hsum : (∑ r : (ZMod (F.order d))ˣ,
+        ({r : (ZMod (F.order d))ˣ |
+            dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S}).indicator
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) r) =
+      (T.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    have hpt : ∀ r : (ZMod (F.order d))ˣ,
+        ({r : (ZMod (F.order d))ˣ |
+            dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S}).indicator
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) r =
+        if r ∈ T then ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ else 0 := fun r => by
+      by_cases hm : dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S <;>
+        simp [T, Set.indicator, hm, PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient,
+          Nat.totient_prime (F.prime_order d)]
     simp_rw [hpt, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
   rw [hsum]
   exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) zero_le

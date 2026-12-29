@@ -16,8 +16,6 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.GameTheory.Mechanism.Myerson
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Archer–Tardos Characterization and Truthful Scheduling on Related Machines
@@ -31,17 +29,22 @@ Each agent `i : ι` has a private unit cost `cᵢ > 0` (for related machines of 
 `cᵢ = 1 / sᵢ`), is assigned work `work c i ≥ 0`, and receives a payment `payment c i`, yielding
 quasilinear utility `payment c i - cᵢ * work c i`. A work rule is *antitone* (`IsAntitoneWork`) if
 increasing an agent's own cost `cᵢ` never increases its assigned work `work (update c i cᵢ') i`.
-Whenever the tail `x ↦ work (update c i x) i` is integrable on `(cᵢ, ∞)`, the **Archer–Tardos
-payment formula** `pᵢ(c) = cᵢ * work c i + ∫ x in Ioi (cᵢ), work (update c i x) i` makes every
-antitone work rule DSIC and individually rational, and is the unique DSIC payment rule satisfying
-the normalization `lim_{x → ∞} pᵢ(update c i x) = 0`.
+Whenever the tail `x ↦ work (update c i x) i` is integrable on `(cᵢ, ∞)` (`HasIntegrableTail`),
+the **Archer-Tardos payment formula**
+`pᵢ(c) = cᵢ * work c i + ∫ x in Ioi (cᵢ), work (update c i x) i` makes every antitone work rule
+DSIC and individually rational, and is the unique DSIC payment rule satisfying the normalization
+`lim_{x → ∞} pᵢ(update c i x) = 0`. Conversely, no DSIC cost mechanism with real-valued payments
+can be individually rational if some agent's assigned work on `(cᵢ, ∞)` remains bounded below by a
+positive constant (`CostMechanism.IsDSIC.not_isIR_of_work_ge_pos`).
 
 On uniformly related machines with public nonnegative job weights `w : J → ℝ` and `m ≥ 2`
-machines, exact makespan minimization with any fixed cost-independent tie-breaking linear order on
-schedules (`lexOptAlloc`) is antitone in machine unit costs (equivalently, monotone in machine
-speeds) and assigns zero work to any machine whose unit cost is sufficiently large. Consequently
-its work tail is compactly supported, integrable, and yields a DSIC, individually rational exact
-makespan-minimization mechanism (`lexOptMechanism_isDSIC`, `lexOptMechanism_isIR`).
+machines (`[Nontrivial M]`), exact makespan minimization with any fixed cost-independent
+tie-breaking linear order on schedules (`lexOptAlloc`) is antitone in machine unit costs
+(equivalently, monotone in machine speeds) and assigns zero work to any machine whose unit cost is
+sufficiently large. Consequently its work tail is compactly supported, integrable
+(`lexOptWork_hasIntegrableTail`), and yields a DSIC, individually rational exact
+makespan-minimization mechanism (`lexOptMechanism`, `lexOptMechanism_isDSIC`,
+`lexOptMechanism_isIR`).
 
 ## Main definitions
 
@@ -62,6 +65,8 @@ makespan-minimization mechanism (`lexOptMechanism_isDSIC`, `lexOptMechanism_isIR
   `archerTardosMechanism_isDSIC`, `archerTardosMechanism_isIR`, `archerTardosPayment_nonneg`:
   antitone work rules with integrable (e.g., eventually vanishing) tails are DSIC and individually
   rational under Archer–Tardos payments.
+* `CostMechanism.IsDSIC.not_isIR_of_work_ge_pos`: monopoly impossibility for real-valued payments
+  when assigned work remains bounded below by a positive constant on `(cᵢ, ∞)`.
 * `CostMechanism.IsDSIC.payment_eq_archerTardosPayment`:
   uniqueness of Archer–Tardos payments under `lim_{x → ∞} pᵢ(x, c₋ᵢ) = 0`.
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.lexOptWork_isAntitoneWork`,
@@ -104,9 +109,7 @@ variable {ι : Type*}
 
 theorem update_mem_posCosts [DecidableEq ι] {c : ι → ℝ} (hc : c ∈ posCosts) (i : ι) {x : ℝ}
     (hx : 0 < x) : Function.update c i x ∈ posCosts := fun j => by
-  rcases eq_or_ne j i with rfl | hji
-  · simpa only [Function.update_self] using hx
-  · simpa only [Function.update_of_ne hji] using hc j
+  by_cases h : j = i <;> simp only [Function.update_apply, h, ↓reduceIte, hx, hc j]
 
 /-- Quasilinear utility `payment c i - v * work c i` of agent `i` with true unit cost `v` on
 reported profile `c`. -/
@@ -145,26 +148,29 @@ theorem hasIntegrableTail_of_antitone_of_eventually_zero [DecidableEq ι]
     HasIntegrableTail q := by
   intro c hc i a ha
   obtain ⟨C, hC⟩ := hzero c hc i
-  have haB : a ≤ max a C := le_max_left a C
-  have hIoc : IntegrableOn (fun x => q (Function.update c i x) i)
-      (Set.Ioc a (max a C)) volume :=
-    ((hanti c hc i).mono fun _ ht =>
-      ha.trans_le (Set.uIcc_of_le haB ▸ ht).1).intervalIntegrable.1
-  exact Set.Ioc_union_Ioi_eq_Ioi haB ▸ hIoc.union
-    ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a C))).congr_fun
-      (fun x hx => (hC x ((le_max_right a C).trans_lt hx)).symm) measurableSet_Ioi)
+  exact Set.Ioc_union_Ioi_eq_Ioi (le_max_left a C) ▸
+    (((hanti c hc i).mono fun _ ht =>
+        ha.trans_le (Set.uIcc_of_le (le_max_left a C) ▸ ht).1).intervalIntegrable.1).union
+      ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a C))).congr_fun
+        (fun x hx => (hC x ((le_max_right a C).trans_lt hx)).symm) measurableSet_Ioi)
 
-/-- **Archer–Tardos payment formula** ([ArcherTardos2001];
+/-- **Archer-Tardos payment formula** ([ArcherTardos2001];
 [NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2, Theorem 12.2, p. 305):
-`pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x)`. -/
-@[expose] noncomputable def archerTardosPayment [DecidableEq ι] (q : (ι → ℝ) → ι → ℝ)
-    (c : ι → ℝ) (i : ι) : ℝ :=
+for a work rule `q` with integrable tails (`HasIntegrableTail q`),
+`pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x)`. On positive cost profiles
+(`c ∈ posCosts`), requiring `HasIntegrableTail q` guarantees integrability of the `(cᵢ, ∞)` tail
+and prevents divergent tail integrals from silently collapsing to `0` under Bochner integration
+(`HasIntegrableTail` quantifies over `posCosts`, and therefore says nothing about slices where
+`cᵢ` or another agent's cost is nonpositive). -/
+@[expose] noncomputable def archerTardosPayment [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
+    (_hint : HasIntegrableTail q) (c : ι → ℝ) (i : ι) : ℝ :=
   c i * q c i + ∫ x in Set.Ioi (c i), q (Function.update c i x) i
 
-/-- The cost mechanism pairing work rule `q` with Archer–Tardos payments. -/
-@[expose] noncomputable def archerTardosMechanism [DecidableEq ι] (q : (ι → ℝ) → ι → ℝ) :
-    CostMechanism ι :=
-  ⟨q, archerTardosPayment q⟩
+/-- The cost mechanism pairing a work rule `q` having integrable tails (`HasIntegrableTail q`)
+with Archer-Tardos payments. -/
+@[expose] noncomputable def archerTardosMechanism [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
+    (hint : HasIntegrableTail q) : CostMechanism ι :=
+  ⟨q, archerTardosPayment hint⟩
 
 /-- Along one agent's own positive cost coordinate, negating work and payment turns a DSIC cost
 mechanism into a one-dimensional truthful pair on `(0, ∞)`. -/
@@ -193,47 +199,44 @@ Chapter 12, §12.2, Theorem 12.2, p. 305): an antitone work rule with
 integrable tails is DSIC under `archerTardosPayment`. -/
 theorem archerTardosMechanism_isDSIC [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
     (hq : IsAntitoneWork q) (hint : HasIntegrableTail q) :
-    (archerTardosMechanism q).IsDSIC := by
-  intro c hc i v hv
-  have hT := SingleParameter.isTruthfulOn_of_utility_sub_utility_eq_integral
+    (archerTardosMechanism hint).IsDSIC := fun c hc i v hv => by
+  have h := SingleParameter.isTruthfulOn_of_utility_sub_utility_eq_integral
     (X := fun x => -q (Function.update c i x) i)
-    (P := fun x => -archerTardosPayment q (Function.update c i x) i)
-    (hq c hc i).neg Set.ordConnected_Ioi fun a ha b _ hab => by
-      have hsplit := setIntegral_Ioi_split hab (hint c hc i a ha)
+    (P := fun x => -archerTardosPayment hint (Function.update c i x) i)
+    (hq c hc i).neg Set.ordConnected_Ioi (fun a ha _ _ hab => by
       simp only [archerTardosPayment, Function.update_self, Function.update_idem,
         intervalIntegral.integral_of_le hab, MeasureTheory.integral_neg]
-      linarith
-  have h := hT v hv (c i) (hc i)
+      linarith [setIntegral_Ioi_split hab (hint c hc i a ha)]) v hv (c i) (hc i)
   simp only [CostMechanism.utility, archerTardosMechanism, Function.update_eq_self] at h ⊢
   linarith
 
-/-- Truthful utility under Archer–Tardos payments equals the tail integral
+/-- Truthful utility under Archer-Tardos payments equals the tail integral
 `∫ x in Ioi (c i), q (update c i x) i`. -/
-theorem utility_archerTardosMechanism [DecidableEq ι] (q : (ι → ℝ) → ι → ℝ) (i : ι)
-    (c : ι → ℝ) :
-    (archerTardosMechanism q).utility i (c i) c =
-      ∫ x in Set.Ioi (c i), q (Function.update c i x) i := by
-  simp only [CostMechanism.utility, archerTardosMechanism, archerTardosPayment]; ring
+theorem utility_archerTardosMechanism [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
+    (hint : HasIntegrableTail q) (i : ι) (c : ι → ℝ) :
+    (archerTardosMechanism hint).utility i (c i) c =
+      ∫ x in Set.Ioi (c i), q (Function.update c i x) i :=
+  add_sub_cancel_left _ _
 
-/-- With nonnegative work and an integrable tail, Archer–Tardos payments are individually
+/-- With nonnegative work and an integrable tail, Archer-Tardos payments are individually
 rational. -/
 theorem archerTardosMechanism_isIR [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
     (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ q c i) (hint : HasIntegrableTail q) :
-    (archerTardosMechanism q).IsIR := fun c hc i => by
+    (archerTardosMechanism hint).IsIR := fun c hc i => by
   rw [utility_archerTardosMechanism]
   exact (integral_zero (μ := volume.restrict (Set.Ioi (c i))) (G := ℝ)).symm.trans_le <|
     setIntegral_mono_on (integrableOn_zero (μ := volume) (s := Set.Ioi (c i)))
       (hint c hc i (c i) (hc i)) measurableSet_Ioi fun _ hx =>
         hq0 _ (update_mem_posCosts hc i ((hc i).trans hx)) i
 
-/-- With nonnegative work and an integrable tail, Archer–Tardos payments are nonnegative on
+/-- With nonnegative work and an integrable tail, Archer-Tardos payments are nonnegative on
 positive cost profiles. -/
 theorem archerTardosPayment_nonneg [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
     (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ q c i) (hint : HasIntegrableTail q) {c : ι → ℝ}
     (hc : c ∈ posCosts) (i : ι) :
-    0 ≤ archerTardosPayment q c i :=
+    0 ≤ archerTardosPayment hint c i :=
   add_nonneg (mul_nonneg (hc i).le (hq0 c hc i))
-    (utility_archerTardosMechanism q i c ▸ archerTardosMechanism_isIR hq0 hint c hc i)
+    (utility_archerTardosMechanism hint i c ▸ archerTardosMechanism_isIR hq0 hint c hc i)
 
 /-- Finite-interval payment identity for any DSIC cost mechanism: on `0 < a ≤ b`,
 `(p(a) - a q(a)) - (p(b) - b q(b)) = ∫ x in Ioc a b, q(x)`. -/
@@ -248,34 +251,60 @@ theorem CostMechanism.IsDSIC.utility_sub_utility_eq_integral [DecidableEq ι] {M
     CostMechanism.utility] at hU ⊢
   linarith
 
+/-- **Archer-Tardos monopoly impossibility** (lower-bound corollary of the finite-payment
+condition in [ArcherTardos2001], Section 4, Theorem 4.4, with Theorem 4.2 supplying the truthful
+payment identity): no DSIC cost mechanism with real-valued payments can be individually rational
+if some agent's assigned work on `(c i, ∞)` remains bounded below by a positive constant `W > 0`.
+In particular, when a single monopolist machine must process positive total job weight regardless
+of its reported cost, no finite-payment DSIC and individually rational mechanism exists. -/
+theorem CostMechanism.IsDSIC.not_isIR_of_work_ge_pos [DecidableEq ι] {M : CostMechanism ι}
+    (hM : M.IsDSIC) {c : ι → ℝ} (hc : c ∈ posCosts) (i : ι) {W : ℝ} (hW : 0 < W)
+    (hge : ∀ x : ℝ, c i < x → W ≤ M.work (Function.update c i x) i) :
+    ¬ M.IsIR := fun hIR => by
+  set U₀ := M.utility i (c i) c
+  set b := c i + (max 0 U₀ + 1) / W
+  have hba : c i ≤ b :=
+    le_add_of_nonneg_right (div_nonneg (add_nonneg (le_max_left 0 U₀) zero_le_one) hW.le)
+  have hid := hM.utility_sub_utility_eq_integral hc i (hc i) hba
+  rw [Function.update_eq_self] at hid
+  have hanti : IntervalIntegrable (fun x => M.work (Function.update c i x) i) volume (c i) b :=
+    ((hM.isAntitoneWork c hc i).mono fun _ hx =>
+      (hc i).trans_le (Set.uIcc_of_le hba ▸ hx).1).intervalIntegrable
+  have hint_ge : max 0 U₀ + 1 ≤ ∫ x in Set.Ioc (c i) b, M.work (Function.update c i x) i := by
+    have hmono := setIntegral_mono_on
+      (integrableOn_const (C := W) (hs := Real.volume_Ioc ▸ ENNReal.ofReal_ne_top))
+      hanti.1 measurableSet_Ioc fun x hx => hge x hx.1
+    rw [setIntegral_const, Measure.real, Real.volume_Ioc,
+      ENNReal.toReal_ofReal (sub_nonneg.2 hba), smul_eq_mul, add_sub_cancel_left,
+      div_mul_cancel₀ _ hW.ne'] at hmono
+    exact hmono
+  have hIR_b := hIR (Function.update c i b) (update_mem_posCosts hc i ((hc i).trans_le hba)) i
+  rw [Function.update_self] at hIR_b
+  linarith [le_max_right (0 : ℝ) U₀]
+
 private theorem tendsto_mul_zero_of_antitoneOn_integrableOn {f : ℝ → ℝ} {a : ℝ} (ha : 0 < a)
     (hnonneg : ∀ x > 0, 0 ≤ f x) (hf : AntitoneOn f (Set.Ioi 0))
     (hint : IntegrableOn f (Set.Ioi a) volume) :
     Tendsto (fun b => b * f b) atTop (𝓝 0) := by
-  have htail : Tendsto (fun b => ∫ x in Set.Ioi (b / 2), f x) atTop (𝓝 0) := by
-    refine (sub_self (∫ x in Set.Ioi a, f x) ▸ tendsto_const_nhds.sub
+  have htail : Tendsto (fun b => ∫ x in Set.Ioi (b / 2), f x) atTop (𝓝 0) :=
+    (sub_self (∫ x in Set.Ioi a, f x) ▸ tendsto_const_nhds.sub
       ((intervalIntegral_tendsto_integral_Ioi a hint tendsto_id).comp
-        (tendsto_id.atTop_div_const zero_lt_two))).congr' ?_
-    filter_upwards [eventually_ge_atTop (2 * a)] with b hb
-    have hab2 : a ≤ b / 2 := by linarith
-    simp only [Function.comp_apply, id_eq, intervalIntegral.integral_of_le hab2,
-      setIntegral_Ioi_split hab2 hint]
-    ring
-  refine squeeze_zero' ?_ ?_ (by simpa only [mul_zero] using htail.const_mul 2)
-  · filter_upwards [eventually_gt_atTop (0 : ℝ)] with b hb
-    exact mul_nonneg hb.le (hnonneg b hb)
-  · filter_upwards [eventually_ge_atTop (2 * a)] with b hb
-    have hb2 : 0 < b / 2 := by linarith
-    have hab2 : a ≤ b / 2 := by linarith
-    have hIoc :=
+        (tendsto_id.atTop_div_const zero_lt_two))).congr' <| by
+      filter_upwards [eventually_ge_atTop (2 * a)] with b hb
+      simp only [Function.comp_apply, id_eq,
+        intervalIntegral.integral_of_le (by linarith : a ≤ b / 2)]
+      linarith [setIntegral_Ioi_split (by linarith : a ≤ b / 2) hint]
+  refine squeeze_zero' (by
+      filter_upwards [eventually_gt_atTop (0 : ℝ)] with b hb using mul_nonneg hb.le (hnonneg b hb))
+    ?_ (by simpa only [mul_zero] using htail.const_mul 2)
+  filter_upwards [eventually_ge_atTop (2 * a)] with b hb
+  have hb2 : 0 < b / 2 := by linarith
+  linarith [intervalIntegral.integral_of_le (f := f) (by linarith : b / 2 ≤ b) ▸
       ((hf.mono (Set.ordConnected_Ioi.out hb2 (by linarith : (0 : ℝ) < b))).intervalIntegral_bounds
-        (by linarith : b / 2 ≤ b)).1
-    rw [intervalIntegral.integral_of_le (by linarith : b / 2 ≤ b)] at hIoc
-    have hsub : ∫ x in Set.Ioc (b / 2) b, f x ≤ ∫ x in Set.Ioi (b / 2), f x :=
-      setIntegral_mono_set (hint.mono_set (Set.Ioi_subset_Ioi hab2))
-        (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => hnonneg x (hb2.trans hx))
-        (Eventually.of_forall Set.Ioc_subset_Ioi_self)
-    linarith
+        (by linarith : b / 2 ≤ b)).1,
+    setIntegral_mono_set (hint.mono_set (Set.Ioi_subset_Ioi (by linarith : a ≤ b / 2)))
+      (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => hnonneg x (hb2.trans hx))
+      (Eventually.of_forall (Set.Ioc_subset_Ioi_self : Set.Ioc (b / 2) b ⊆ Set.Ioi (b / 2)))]
 
 /-- **Archer–Tardos payment uniqueness** ([ArcherTardos2001];
 [NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2, Theorem 12.2, p. 305): for any DSIC cost
@@ -285,24 +314,20 @@ theorem CostMechanism.IsDSIC.payment_eq_archerTardosPayment [DecidableEq ι] {M 
     (hM : M.IsDSIC) (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ M.work c i)
     (hint : HasIntegrableTail M.work) {c : ι → ℝ} (hc : c ∈ posCosts) (i : ι)
     (hlim : Tendsto (fun x => M.payment (Function.update c i x) i) atTop (𝓝 0)) :
-    M.payment c i = archerTardosPayment M.work c i := by
-  set f : ℝ → ℝ := fun x => M.work (Function.update c i x) i
-  have hf_int : IntegrableOn f (Set.Ioi (c i)) volume := hint c hc i (c i) (hc i)
-  have hmul : Tendsto (fun b => b * f b) atTop (𝓝 0) :=
-    tendsto_mul_zero_of_antitoneOn_integrableOn (hc i)
-      (fun x hx => hq0 _ (update_mem_posCosts hc i hx) i) (hM.isAntitoneWork c hc i) hf_int
-  have hconst_lim : Tendsto (fun _ : ℝ => M.utility i (c i) c) atTop
-      (𝓝 (∫ x in Set.Ioi (c i), f x)) := by
-    refine (add_zero (∫ x in Set.Ioi (c i), f x) ▸
-      (intervalIntegral_tendsto_integral_Ioi (c i) hf_int tendsto_id).add
-        (by simpa only [CostMechanism.utility, sub_zero] using hlim.sub hmul)).congr' ?_
-    filter_upwards [eventually_ge_atTop (c i)] with b hb
-    have hid := hM.utility_sub_utility_eq_integral hc i (hc i) hb
-    rw [Function.update_eq_self] at hid
-    simp only [id_eq, intervalIntegral.integral_of_le hb, CostMechanism.utility, f] at hid ⊢
-    linarith
-  have heq := tendsto_nhds_unique tendsto_const_nhds hconst_lim
-  simp only [CostMechanism.utility, archerTardosPayment] at heq ⊢; linarith
+    M.payment c i = archerTardosPayment hint c i :=
+  sub_eq_iff_eq_add'.1 <| tendsto_nhds_unique tendsto_const_nhds <|
+    (add_zero (∫ x in Set.Ioi (c i), M.work (Function.update c i x) i) ▸
+      (intervalIntegral_tendsto_integral_Ioi (c i) (hint c hc i (c i) (hc i)) tendsto_id).add
+        (by
+          simpa only [CostMechanism.utility, sub_zero] using hlim.sub
+            (tendsto_mul_zero_of_antitoneOn_integrableOn (hc i)
+              (fun x hx => hq0 _ (update_mem_posCosts hc i hx) i)
+              (hM.isAntitoneWork c hc i) (hint c hc i (c i) (hc i))))).congr' <| by
+      filter_upwards [eventually_ge_atTop (c i)] with b hb
+      have hid := hM.utility_sub_utility_eq_integral hc i (hc i) hb
+      simp only [Function.update_eq_self, id_eq, intervalIntegral.integral_of_le hb,
+        CostMechanism.utility] at hid ⊢
+      linarith
 
 end ArcherTardos
 
@@ -390,78 +415,49 @@ theorem lexOptAlloc_le_of_optimal [LinearOrder (J → M)] (w : J → ℝ) (c : M
 for any fixed cost-independent linear order on schedules, the work
 assigned to each machine is antitone in its unit cost (equivalently, monotone in its speed). -/
 theorem lexOptWork_isAntitoneWork [LinearOrder (J → M)] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
-    IsAntitoneWork (fun c : M → ℝ => work w (lexOptAlloc w c)) := by
-  intro c hc i x hx y hy hxy
-  rcases hxy.eq_or_lt with rfl | hlt
-  · exact le_rfl
-  let cx := Function.update c i x
-  let cy := Function.update c i y
-  let ax := lexOptAlloc w cx
-  let ay := lexOptAlloc w cy
-  change work w ay i ≤ work w ax i
-  by_contra hnot
-  have hwork_lt : work w ax i < work w ay i := lt_of_not_ge hnot
-  -- Every schedule's makespan at `cx` is at most its makespan at `cy`.
-  have hmono (a : J → M) : relatedMakespan w cx a ≤ relatedMakespan w cy a :=
-    (relatedMakespan_le_iff w cx a).2 fun k => by
-      rcases eq_or_ne k i with rfl | hki
-      · calc cx k * work w a k
-          _ = x * work w a k := by simp only [cx, Function.update_self]
-          _ ≤ y * work w a k := mul_le_mul_of_nonneg_right hlt.le (work_nonneg hw a k)
-          _ = cy k * work w a k := by simp only [cy, Function.update_self]
-          _ ≤ relatedMakespan w cy a := cost_mul_work_le_relatedMakespan w cy a k
-      · calc cx k * work w a k
-          _ = cy k * work w a k := by simp only [cx, cy, Function.update_of_ne hki]
-          _ ≤ relatedMakespan w cy a := cost_mul_work_le_relatedMakespan w cy a k
-  have hopt_x : relatedMakespan w cx ax = optRelatedMakespan w cx := lexOptAlloc_isOptimal w cx
-  have hopt_y : relatedMakespan w cy ay = optRelatedMakespan w cy := lexOptAlloc_isOptimal w cy
-  have hax_le_ay : relatedMakespan w cx ax ≤ relatedMakespan w cx ay :=
-    hopt_x.trans_le (optRelatedMakespan_le w cx ay)
-  have hay_le_ax_cy : relatedMakespan w cy ay ≤ relatedMakespan w cy ax :=
-    hopt_y.trans_le (optRelatedMakespan_le w cy ax)
-  -- Show `relatedMakespan w cy ax ≤ relatedMakespan w cy ay`:
-  -- machine `i` has strictly less completion time under `ax` than under `ay` at cost `y`,
-  -- and every other machine `k ≠ i` has the same cost under `cx` and `cy`.
-  have hax_cy_i : cy i * work w ax i < relatedMakespan w cy ay :=
-    (mul_lt_mul_of_pos_left hwork_lt
-      (by simpa only [cy, Function.update_self] using Set.mem_Ioi.1 hy)).trans_le
-      (cost_mul_work_le_relatedMakespan w cy ay i)
-  have hax_cy_le : relatedMakespan w cy ax ≤ relatedMakespan w cy ay :=
-    (relatedMakespan_le_iff w cy ax).2 fun k => by
-      rcases eq_or_ne k i with rfl | hki
-      · exact hax_cy_i.le
-      · calc cy k * work w ax k
-          _ = cx k * work w ax k := by simp only [cx, cy, Function.update_of_ne hki]
-          _ ≤ relatedMakespan w cx ax := cost_mul_work_le_relatedMakespan w cx ax k
-          _ ≤ relatedMakespan w cx ay := hax_le_ay
-          _ ≤ relatedMakespan w cy ay := hmono ay
-  have hax_opt_cy : relatedMakespan w cy ax = optRelatedMakespan w cy :=
-    (le_antisymm hax_cy_le hay_le_ax_cy).trans hopt_y
-  -- Now `ax` attains `relatedMakespan w cy ax = relatedMakespan w cy ay` on some machine `k₀`.
-  -- That `k₀` cannot be `i` (strict inequality above), so `k₀ ≠ i`, forcing
-  -- `relatedMakespan w cx ay = optRelatedMakespan w cx` as well!
-  obtain ⟨k₀, -, hk₀⟩ := Finset.exists_mem_eq_sup' (Finset.univ_nonempty (α := M))
-    (fun k => cy k * work w ax k)
-  change relatedMakespan w cy ax = cy k₀ * work w ax k₀ at hk₀
-  have hk₀_ne : k₀ ≠ i := fun h =>
-    hax_cy_i.ne ((h ▸ hk₀).symm.trans (hax_opt_cy.trans hopt_y.symm))
-  have hay_cx_le : relatedMakespan w cx ay ≤ relatedMakespan w cx ax :=
-    calc relatedMakespan w cx ay ≤ relatedMakespan w cy ay := hmono ay
-      _ = cx k₀ * work w ax k₀ := by
-        rw [hopt_y, ← hax_opt_cy, hk₀]
-        simp only [cx, cy, Function.update_of_ne hk₀_ne]
-      _ ≤ relatedMakespan w cx ax := cost_mul_work_le_relatedMakespan w cx ax k₀
-  have hay_opt_cx : relatedMakespan w cx ay = optRelatedMakespan w cx :=
-    (le_antisymm hay_cx_le hax_le_ay).trans hopt_x
-  exact lt_irrefl _ (le_antisymm (lexOptAlloc_le_of_optimal w cx hay_opt_cx)
-    (lexOptAlloc_le_of_optimal w cy hax_opt_cy) ▸ hwork_lt)
-
-/-- The **Archer–Tardos exact related-machine scheduling mechanism** combining `lexOptAlloc`
-with `archerTardosPayment` ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
-Exercise 12.1, p. 328). -/
-@[expose] noncomputable def lexOptMechanism [LinearOrder (J → M)] (w : J → ℝ) :
-    CostMechanism M :=
-  archerTardosMechanism fun c => work w (lexOptAlloc w c)
+    IsAntitoneWork (fun c : M → ℝ => work w (lexOptAlloc w c)) :=
+  fun c _ i x _ y hy hxy => hxy.eq_or_lt.elim (· ▸ le_rfl) fun hlt => by_contra fun hnot => by
+    have hwork_lt : work w (lexOptAlloc w (Function.update c i x)) i <
+        work w (lexOptAlloc w (Function.update c i y)) i := lt_of_not_ge hnot
+    have hmono (a : J → M) :
+        relatedMakespan w (Function.update c i x) a ≤ relatedMakespan w (Function.update c i y) a :=
+      (relatedMakespan_le_iff ..).2 fun k =>
+        (mul_le_mul_of_nonneg_right (by
+            by_cases h : k = i <;>
+              simp only [Function.update_apply, h, ↓reduceIte, hlt.le, le_rfl])
+          (work_nonneg hw a k)).trans (cost_mul_work_le_relatedMakespan ..)
+    have hax_le_ay := (lexOptAlloc_isOptimal w (Function.update c i x)).trans_le
+      (optRelatedMakespan_le w _ (lexOptAlloc w (Function.update c i y)))
+    have hax_cy_i : Function.update c i y i * work w (lexOptAlloc w (Function.update c i x)) i <
+        relatedMakespan w (Function.update c i y) (lexOptAlloc w (Function.update c i y)) :=
+      (mul_lt_mul_of_pos_left hwork_lt
+        (by simpa only [Function.update_self] using Set.mem_Ioi.1 hy)).trans_le
+        (cost_mul_work_le_relatedMakespan ..)
+    have hax_opt_cy : relatedMakespan w (Function.update c i y)
+        (lexOptAlloc w (Function.update c i x)) = optRelatedMakespan w (Function.update c i y) :=
+      (le_antisymm ((relatedMakespan_le_iff ..).2 fun k =>
+        (eq_or_ne k i).elim (· ▸ hax_cy_i.le) fun hki =>
+          ((by simp only [Function.update_of_ne hki] :
+              Function.update c i y k = Function.update c i x k) ▸
+            cost_mul_work_le_relatedMakespan w (Function.update c i x)
+              (lexOptAlloc w (Function.update c i x)) k).trans (hax_le_ay.trans (hmono _)))
+        ((lexOptAlloc_isOptimal w _).trans_le (optRelatedMakespan_le ..))).trans
+        (lexOptAlloc_isOptimal w _)
+    obtain ⟨k₀, -, hk₀⟩ := Finset.exists_mem_eq_sup' (Finset.univ_nonempty (α := M))
+      fun k => Function.update c i y k * work w (lexOptAlloc w (Function.update c i x)) k
+    have hk₀_ne : k₀ ≠ i := fun h =>
+      hax_cy_i.ne ((h ▸ hk₀).symm.trans (hax_opt_cy.trans (lexOptAlloc_isOptimal w _).symm))
+    have hay_opt_cx : relatedMakespan w (Function.update c i x)
+        (lexOptAlloc w (Function.update c i y)) = optRelatedMakespan w (Function.update c i x) :=
+      (le_antisymm ((hmono _).trans <|
+          ((lexOptAlloc_isOptimal w _).trans (hax_opt_cy.symm.trans hk₀)).trans_le <|
+            (by simp only [Function.update_of_ne hk₀_ne] :
+                Function.update c i y k₀ = Function.update c i x k₀) ▸
+              cost_mul_work_le_relatedMakespan w (Function.update c i x)
+                (lexOptAlloc w (Function.update c i x)) k₀)
+        hax_le_ay).trans (lexOptAlloc_isOptimal w _)
+    exact lt_irrefl _ (le_antisymm (lexOptAlloc_le_of_optimal w _ hay_opt_cx)
+      (lexOptAlloc_le_of_optimal w _ hax_opt_cy) ▸ hwork_lt)
 
 end NonemptyMachines
 
@@ -477,34 +473,26 @@ theorem lexOptWork_eq_zero_of_large_cost {w : J → ℝ}
   obtain ⟨k, hki⟩ := exists_ne i
   let posJobs : Finset J := Finset.univ.filter fun j => 0 < w j
   by_cases hne : posJobs.Nonempty
-  · let wMin : ℝ := posJobs.inf' hne w
-    have hwMin_pos : 0 < wMin := (Finset.lt_inf'_iff hne).2 fun _ hj => (Finset.mem_filter.1 hj).2
-    let W : ℝ := ∑ j : J, w j
-    refine ⟨(c k * W) / wMin, fun x hx => ?_⟩
-    set cx := Function.update c i x
-    have hopt_le : optRelatedMakespan w cx ≤ c k * W :=
-      (optRelatedMakespan_le w cx fun _ => k).trans <| (relatedMakespan_le_iff w cx _).2 fun m => by
-        rcases eq_or_ne m k with rfl | hmk
-        · simp only [cx, Function.update_of_ne hki, work, Finset.filter_true, W, le_refl]
-        · rw [work, Finset.filter_false_of_mem fun _ _ => Ne.symm hmk, Finset.sum_empty, mul_zero]
-          exact mul_nonneg (hc k).le (Finset.sum_nonneg fun j _ => hw j)
-    have hle_opt : x * work w (lexOptAlloc w cx) i ≤ c k * W :=
-      calc x * work w (lexOptAlloc w cx) i
-        _ = cx i * work w (lexOptAlloc w cx) i := by simp only [cx, Function.update_self]
-        _ ≤ relatedMakespan w cx (lexOptAlloc w cx) :=
-              cost_mul_work_le_relatedMakespan w cx (lexOptAlloc w cx) i
-        _ = optRelatedMakespan w cx := lexOptAlloc_isOptimal w cx
-        _ ≤ c k * W := hopt_le
-    refine Finset.sum_eq_zero fun j hj => ?_
-    by_contra hne0
-    have hwMin_le : wMin ≤ work w (lexOptAlloc w cx) i :=
-      (Finset.inf'_le w (Finset.mem_filter.2 ⟨Finset.mem_univ j, (hw j).lt_of_ne' hne0⟩)).trans
-        (Finset.single_le_sum (fun j' _ => hw j') hj)
-    have hgt : c k * W < x * wMin := (div_lt_iff₀ hwMin_pos).1 hx
-    have hW0 : 0 ≤ c k * W := mul_nonneg (hc k).le (Finset.sum_nonneg fun j _ => hw j)
-    nlinarith
-  · refine ⟨0, fun x _ => Finset.sum_eq_zero fun j _ => le_antisymm ?_ (hw j)⟩
-    exact not_lt.1 fun hpos => hne ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, hpos⟩⟩
+  · have hwMin : 0 < posJobs.inf' hne w :=
+      (Finset.lt_inf'_iff hne).2 fun _ hj => (Finset.mem_filter.1 hj).2
+    have hW0 : 0 ≤ c k * ∑ j : J, w j := mul_nonneg (hc k).le (Finset.sum_nonneg fun j _ => hw j)
+    refine ⟨(c k * ∑ j : J, w j) / posJobs.inf' hne w, fun x hx =>
+      Finset.sum_eq_zero fun j hj => by_contra fun hne0 => ?_⟩
+    have hle_opt : x * work w (lexOptAlloc w (Function.update c i x)) i ≤ c k * ∑ j : J, w j :=
+      ((Function.update_self i x c) ▸
+        cost_mul_work_le_relatedMakespan w (Function.update c i x) _ i).trans <|
+        (lexOptAlloc_isOptimal w _).trans_le <| (optRelatedMakespan_le w _ fun _ => k).trans <|
+        (relatedMakespan_le_iff w _ _).2 fun m => (eq_or_ne m k).elim
+          (fun h => by simp only [h, Function.update_of_ne hki, work, Finset.filter_true, le_refl])
+          fun hmk => by simpa only [work, Finset.filter_false_of_mem fun _ _ => hmk.symm,
+            Finset.sum_empty, mul_zero] using hW0
+    have hgt : c k * ∑ j : J, w j < x * posJobs.inf' hne w := (div_lt_iff₀ hwMin).1 hx
+    exact hle_opt.not_gt <| hgt.trans_le <| mul_le_mul_of_nonneg_left
+      ((Finset.inf'_le w (Finset.mem_filter.2 ⟨Finset.mem_univ j, (hw j).lt_of_ne' hne0⟩)).trans
+        (Finset.single_le_sum (fun j' _ => hw j') hj))
+      (pos_of_mul_pos_left (hW0.trans_lt hgt) hwMin.le).le
+  · exact ⟨0, fun _ _ => Finset.sum_eq_zero fun j _ => le_antisymm
+      (not_lt.1 fun hpos => hne ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, hpos⟩⟩) (hw j)⟩
 
 /-- With at least two machines, the work tail of `lexOptAlloc` is integrable on every `(a, ∞)`. -/
 theorem lexOptWork_hasIntegrableTail {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
@@ -512,17 +500,24 @@ theorem lexOptWork_hasIntegrableTail {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
   hasIntegrableTail_of_antitone_of_eventually_zero (lexOptWork_isAntitoneWork hw)
     fun _ hc i => lexOptWork_eq_zero_of_large_cost hw hc i
 
+/-- The **Archer-Tardos exact related-machine scheduling mechanism** combining `lexOptAlloc`
+with `archerTardosPayment` for `m ≥ 2` machines (`[Nontrivial M]`) and nonnegative job weights
+([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Exercise 12.1, p. 328). -/
+@[expose] noncomputable def lexOptMechanism {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
+    CostMechanism M :=
+  archerTardosMechanism (lexOptWork_hasIntegrableTail hw)
+
 /-- **Truthfulness of `lexOptMechanism`**: for `m ≥ 2` related machines and nonnegative job
-weights, exact makespan minimization with fixed tie-breaking and Archer–Tardos payments is DSIC. -/
+weights, exact makespan minimization with fixed tie-breaking and Archer-Tardos payments is DSIC. -/
 theorem lexOptMechanism_isDSIC {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
-    (lexOptMechanism (M := M) (J := J) w).IsDSIC :=
+    (lexOptMechanism (M := M) (J := J) hw).IsDSIC :=
   archerTardosMechanism_isDSIC (lexOptWork_isAntitoneWork hw) (lexOptWork_hasIntegrableTail hw)
 
 /-- **Individual rationality of `lexOptMechanism`**: for `m ≥ 2` related machines and nonnegative
-job weights, exact makespan minimization with fixed tie-breaking and Archer–Tardos payments is
+job weights, exact makespan minimization with fixed tie-breaking and Archer-Tardos payments is
 individually rational. -/
 theorem lexOptMechanism_isIR {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
-    (lexOptMechanism (M := M) (J := J) w).IsIR :=
+    (lexOptMechanism (M := M) (J := J) hw).IsIR :=
   archerTardosMechanism_isIR (fun c _ i => work_nonneg hw (lexOptAlloc w c) i)
     (lexOptWork_hasIntegrableTail hw)
 

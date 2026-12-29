@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -488,6 +489,45 @@ private theorem computableInPolyTime_evenLen :
 private theorem evenLenLang_mem_P : (evenLenLang : Set (List Bool)) ∈ P encBits :=
   mem_P.mpr ⟨evenLen, computableInPolyTime_evenLen, fun _ => Iff.rfl⟩
 
+/-- Uniform Gödelian padding witness on `evenLenLang`: a single uniform polynomial-time
+`G : Pi1Form → List Bool → Bool` decides `evenLenLang` on `testEmptyDesc` (`Pi1True`) and fails to
+decide `evenLenLang` on `testAlwaysFalseDesc` (`¬ Pi1True`), hence behaves differently across
+`d_con`. -/
+example : ∃ G : Pi1Form → List Bool → Bool,
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => G p.1 p.2)
+      (encProd Universal.eDesc encBits) encBool ∧
+    (∀ x, x ∈ evenLenLang ↔ G testEmptyDesc x = true) ∧
+    ¬ (∀ x, x ∈ evenLenLang ↔ G testAlwaysFalseDesc x = true) ∧
+    G testEmptyDesc ≠ G testAlwaysFalseDesc := by
+  obtain ⟨G, hG, hiff⟩ := exists_uniform_polyTime_decides_iff_pi1True evenLenLang_mem_P
+  have hpos : ∀ x, x ∈ evenLenLang ↔ G testEmptyDesc x = true :=
+    (hiff testEmptyDesc).mpr (pi1True_of_table_eq_nil rfl)
+  have hneg : ¬ (∀ x, x ∈ evenLenLang ↔ G testAlwaysFalseDesc x = true) := fun hdec =>
+    (hiff testAlwaysFalseDesc).mp hdec 0 1 (runBool_testAlwaysFalseDesc_one (encNat 0))
+  exact ⟨G, hG, hpos, hneg, fun hEq => hneg (hEq ▸ hpos)⟩
+
+/-- Direct uniform polynomial-time witness for `godelPaddedFun · evenLen` showing explicit
+pointwise disagreement at `[false]` between `testEmptyDesc` and `testAlwaysFalseDesc`. -/
+example :
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => godelPaddedFun p.1 evenLen p.2)
+      (encProd Universal.eDesc encBits) encBool ∧
+    godelPaddedFun testEmptyDesc evenLen [false] ≠
+      godelPaddedFun testAlwaysFalseDesc evenLen [false] := by
+  refine ⟨computableInPolyTime_godelPaddedFun_pair computableInPolyTime_evenLen, ?_⟩
+  have hpos : godelPaddedFun testEmptyDesc evenLen [false] = false := by
+    have hdec := (godelPaddedFun_decides_iff_pi1True testEmptyDesc (A := evenLenLang)
+      (f := evenLen) fun _ => Iff.rfl).mpr (pi1True_of_table_eq_nil rfl)
+    exact Bool.eq_false_iff.mpr fun h =>
+      absurd (show evenLen [false] = true from (hdec [false]).mpr h) (by decide)
+  have hneg : godelPaddedFun testAlwaysFalseDesc evenLen [false] = true := by
+    have h1 : hasBoundedRefutation testAlwaysFalseDesc 1 = true :=
+      hasBoundedRefutation_eq_true_iff.mpr
+        ⟨0, Nat.zero_lt_one, runBool_testAlwaysFalseDesc_one (encNat 0)⟩
+    rw [godelPaddedFun, show ([false] : List Bool).length = 1 from rfl, h1]
+    rfl
+  rw [hpos, hneg]
+  decide
+
 private theorem evenLenLang_mem_NP : (evenLenLang : Set (List Bool)) ∈ NP encBits :=
   P_subset_NP evenLenLang_mem_P
 
@@ -592,23 +632,43 @@ example :
   rw [hc0, hc1] at hfn
   cases hfn
 
+private noncomputable def headTruePhi : ℕ → Pi1Form :=
+  circuitBlockHardPi1 expGrowthWitness.desc expGrowthWitness.total headTrueLang
+    isDecidable_headTrueLang
+
+private noncomputable def headTrueForm : Sigma2Form :=
+  circuitEasyForm headTrueLang isDecidable_headTrueLang
+
+private theorem headTruePhi_spec (M : ℕ) :
+    ComputesBool encNat (headTruePhi M)
+      (circuitBlockHardCheck expGrowthWitness.desc expGrowthWitness.total headTrueLang M) :=
+  (runBool_circuitBlockHardPi1_spec expGrowthWitness.desc expGrowthWitness.total headTrueLang
+    isDecidable_headTrueLang M).2
+
+private theorem headTrueForm_spec :
+    ComputesBool (encProd encNat encNat) headTrueForm.desc (circuitEasyCheck headTrueLang) :=
+  (runBool_circuitEasyForm_spec headTrueLang isDecidable_headTrueLang).2
+
 private noncomputable def headTrueRETheory : ArithDeductiveSystem :=
   reArithSystem
-    (circuitBlockBridgeAx expGrowthWitness headTrueLang isDecidable_headTrueLang)
-    (circuitBlockBridgeAx_sound expGrowthWitness headTrueLang isDecidable_headTrueLang)
+    (singleTargetBridgeAx headTruePhi headTrueForm)
+    (singleTargetBridgeAx_circuit_sound expGrowthWitness headTrueLang
+      headTruePhi_spec headTrueForm_spec)
 
 private theorem headTrueRETheory_isRE : headTrueRETheory.IsRE :=
   reArithSystem_isRE
-    (circuitBlockBridgeAx_sound expGrowthWitness headTrueLang isDecidable_headTrueLang)
-    (isRE_circuitBlockBridgeAx expGrowthWitness headTrueLang isDecidable_headTrueLang)
+    (singleTargetBridgeAx_circuit_sound expGrowthWitness headTrueLang
+      headTruePhi_spec headTrueForm_spec)
+    (isRE_singleTargetBridgeAx
+      (computableInPolyTime_circuitBlockHardPi1 expGrowthWitness.desc expGrowthWitness.total
+        headTrueLang isDecidable_headTrueLang)
+      headTrueForm)
 
 private theorem unprov_circuitEasyForm_headTrue :
-    ¬ (pi1TrueExtension headTrueRETheory).ProvesPi2
-        (circuitEasyForm headTrueLang isDecidable_headTrueLang) := by
+    ¬ (pi1TrueExtension headTrueRETheory).ProvesPi2 headTrueForm := by
   intro hprov
   have hneg := (pi1TrueExtension headTrueRETheory).sound_pi2 _ hprov
-  obtain ⟨c, hc⟩ := (circuitEasyForm_holds_iff_mem_PPoly headTrueLang
-    isDecidable_headTrueLang).mpr headTrueLang_mem_PPoly
+  obtain ⟨c, hc⟩ := (circuitEasy_holds_iff_mem_PPoly headTrueForm_spec).mpr headTrueLang_mem_PPoly
   exact hneg c hc
 
 private theorem unprov_diagEasyForm_headTrueRETheory :
@@ -621,8 +681,7 @@ private theorem unprov_diagEasyForm_headTrueRETheory :
     cases hEq
   · have hHolds : diagEasyForm.Holds := by
       rw [heq]
-      exact (circuitEasyForm_holds_iff_mem_PPoly headTrueLang isDecidable_headTrueLang).mpr
-        headTrueLang_mem_PPoly
+      exact (circuitEasy_holds_iff_mem_PPoly headTrueForm_spec).mpr headTrueLang_mem_PPoly
     exact diagonal_notMem_P (diagEasyForm_holds_iff_mem_P.mp hHolds)
 
 /-- Non-vacuous quasipolynomial circuit deduction, `BlockInfinitelyOften ⊆ InfinitelyOften`,
@@ -638,8 +697,7 @@ example :
         (Cslib.Circuits.single f)}
     headTrueRETheory.IsRE ∧
     ¬ (pi1TrueExtension headTrueRETheory).ProvesPi2 diagEasyForm ∧
-    Pi1TrueDetaches headTrueRETheory.ProvesPi1ImpSigma2
-      (circuitEasyForm headTrueLang isDecidable_headTrueLang) ∧
+    Pi1TrueDetaches headTrueRETheory.ProvesPi1ImpSigma2 headTrueForm ∧
     (∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
       H.clockedGrowth k ≤ n →
       n ≤ H.clockedGrowth (H.clockedGrowth k) →
@@ -659,25 +717,25 @@ example :
   let C : ∀ n, Set (Cslib.BooleanFunction n) := fun n =>
     {f | s n < Cslib.Circuits.complexity Cslib.Circuits.Boolean.interpretation
       (Cslib.Circuits.single f)}
-  have hbr := reArithSystem_circuitBlockBridgeAx_provesCircuitBlockImpliesHard H headTrueLang
-    isDecidable_headTrueLang
+  have hbr : ProvesCircuitBlockImpliesHard headTrueRETheory.ProvesPi1ImpPi2 H headTrueLang
+      headTruePhi headTrueForm :=
+    ⟨headTruePhi_spec, headTrueForm_spec, fun M => Or.inl ⟨rfl, M, rfl⟩⟩
   have hblk := circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard H
-    headTrueLang isDecidable_headTrueLang hbr unprov_circuitEasyForm_headTrue
+    headTrueLang hbr unprov_circuitEasyForm_headTrue
   have hmem := circuit_mem_blockIO_SIZE_of_provesCircuitBlockImpliesHard H
-    headTrueLang isDecidable_headTrueLang hbr unprov_circuitEasyForm_headTrue
+    headTrueLang hbr unprov_circuitEasyForm_headTrue
   have hUse : Cslib.Circuits.Boolean.NaturalProof.IsUseful
       (Cslib.Circuits.Boolean.SIZE s) C :=
     fun L hL => Eventually.of_forall fun n hmemC => Nat.not_lt_of_ge (hL n) hmemC
-  have hDet : Pi1TrueDetaches headTrueRETheory.ProvesPi1ImpSigma2
-      (circuitEasyForm headTrueLang isDecidable_headTrueLang) := by
+  have hDet : Pi1TrueDetaches headTrueRETheory.ProvesPi1ImpSigma2 headTrueForm := by
     by_contra hnot
     exact (notMem_PPoly_iff_not_pi1TrueDetaches headTrueRETheory.sound_pi1ImpSigma2
-      headTrueRETheory.exists_intro headTrueLang isDecidable_headTrueLang).mpr hnot
+      headTrueRETheory.exists_intro headTrueLang headTrueForm_spec).mpr hnot
       headTrueLang_mem_PPoly
   exact ⟨headTrueRETheory_isRE, unprov_diagEasyForm_headTrueRETheory, hDet,
     hblk, hmem, BlockInfinitelyOften.mem_infinitelyOften hmem,
     not_eventually_mem_useful_of_provesCircuitBlockImpliesHard H headTrueLang
-      isDecidable_headTrueLang hbr unprov_circuitEasyForm_headTrue hUse⟩
+      hbr unprov_circuitEasyForm_headTrue hUse⟩
 
 /-- Direct bare-relation invocation of `circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard`
 without constructing an `ArithDeductiveSystem`. -/
@@ -689,14 +747,135 @@ example :
         (Cslib.Circuits.single (headTrueLang.slice n)) ≤
         slowInverse expGrowthWitness.desc n * (n + 1) ^ (slowInverse expGrowthWitness.desc n) :=
   circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard
-    (ProvesPi1ImpPi2 := circuitBlockBridgeAx expGrowthWitness headTrueLang isDecidable_headTrueLang)
-    expGrowthWitness headTrueLang isDecidable_headTrueLang
-    (fun M => ⟨rfl, M, rfl⟩)
+    (ProvesPi1ImpPi2 := singleTargetBridgeAx headTruePhi headTrueForm)
+    expGrowthWitness headTrueLang
+    ⟨headTruePhi_spec, headTrueForm_spec, fun M => ⟨rfl, M, rfl⟩⟩
     (fun ⟨φ, hφ, hAx⟩ =>
-      let ⟨c, hc⟩ := (circuitEasyForm_holds_iff_mem_PPoly headTrueLang
-        isDecidable_headTrueLang).mpr headTrueLang_mem_PPoly
-      circuitBlockBridgeAx_sound expGrowthWitness headTrueLang isDecidable_headTrueLang
-        φ _ hAx hφ c hc)
+      let ⟨c, hc⟩ := (circuitEasy_holds_iff_mem_PPoly headTrueForm_spec).mpr headTrueLang_mem_PPoly
+      singleTargetBridgeAx_circuit_sound expGrowthWitness headTrueLang
+        headTruePhi_spec headTrueForm_spec φ _ hAx hφ c hc)
+
+/-- Positive caller-supplied instantiation: passes descriptions `φ'` and `s'` provably distinct
+from `circuitBlockHardPi1` and `circuitEasyForm` (via `Universal.hardwire · []`) through a sound
+r.e. `reArithSystem` and `circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard`. -/
+example :
+    let φ' : ℕ → Pi1Form := fun M => Universal.hardwire (headTruePhi M) []
+    let s' : Sigma2Form := ⟨Universal.hardwire headTrueForm.desc []⟩
+    s' ≠ headTrueForm ∧
+    (∀ M, φ' M ≠ headTruePhi M) ∧
+    (∃ T : ArithDeductiveSystem, T.IsRE ∧
+      ProvesCircuitBlockImpliesHard T.ProvesPi1ImpPi2 expGrowthWitness headTrueLang φ' s' ∧
+      ¬ ProvesCircuitBlockImpliesHard T.ProvesPi1ImpPi2 expGrowthWitness headTrueLang
+        φ' headTrueForm) ∧
+    ∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
+      expGrowthWitness.clockedGrowth k ≤ n →
+      n ≤ expGrowthWitness.clockedGrowth (expGrowthWitness.clockedGrowth k) →
+      Cslib.Circuits.complexity Cslib.Circuits.Boolean.interpretation
+        (Cslib.Circuits.single (headTrueLang.slice n)) ≤
+        slowInverse expGrowthWitness.desc n * (n + 1) ^ (slowInverse expGrowthWitness.desc n) := by
+  let φ' : ℕ → Pi1Form := fun M => Universal.hardwire (headTruePhi M) []
+  let s' : Sigma2Form := ⟨Universal.hardwire headTrueForm.desc []⟩
+  have hs'_ne : s' ≠ headTrueForm := fun h => by
+    have ht : (Universal.hardwire headTrueForm.desc []).tapes = headTrueForm.desc.tapes :=
+      congrArg (fun x : Sigma2Form => x.desc.tapes) h
+    change headTrueForm.desc.tapes + 1 = headTrueForm.desc.tapes at ht
+    omega
+  have hφ'_ne : ∀ M, φ' M ≠ headTruePhi M := fun M h => by
+    have ht : (Universal.hardwire (headTruePhi M) []).tapes = (headTruePhi M).tapes :=
+      congrArg Universal.Desc.tapes h
+    change (headTruePhi M).tapes + 1 = (headTruePhi M).tapes at ht
+    omega
+  have hφ' : ∀ M, ComputesBool encNat (φ' M)
+      (circuitBlockHardCheck expGrowthWitness.desc expGrowthWitness.total headTrueLang M) :=
+    fun M => (headTruePhi_spec M).hardwire_nil
+  have hs' : ComputesBool (encProd encNat encNat) s'.desc (circuitEasyCheck headTrueLang) :=
+    headTrueForm_spec.hardwire_nil
+  have hφ'_poly : ComputableInPolyTime φ' encNat Universal.eDesc :=
+    Universal.computableInPolyTime_hardwire.comp
+      ((computableInPolyTime_circuitBlockHardPi1 expGrowthWitness.desc expGrowthWitness.total
+        headTrueLang isDecidable_headTrueLang).prod (.const []))
+  have hSound := singleTargetBridgeAx_circuit_sound expGrowthWitness headTrueLang hφ' hs'
+  let T := reArithSystem (singleTargetBridgeAx φ' s') hSound
+  have hbr : ProvesCircuitBlockImpliesHard T.ProvesPi1ImpPi2 expGrowthWitness headTrueLang φ' s' :=
+    ⟨hφ', hs', fun M => Or.inl ⟨rfl, M, rfl⟩⟩
+  have hNotOld : ¬ ProvesCircuitBlockImpliesHard T.ProvesPi1ImpPi2 expGrowthWitness headTrueLang
+      φ' headTrueForm := fun ⟨_, _, hprov⟩ => by
+    rcases hprov 0 with ⟨heq, -⟩ | hstep1 | ⟨_, _, heq, -⟩
+    · exact hs'_ne heq.symm
+    · have h1 := headTrueForm_spec.1 (1, 0) 1 false (runBool_one_of_emitsFalseStep1 hstep1 _)
+      have hle : circuitEasyCheck headTrueLang (1, 0) = true := by
+        rw [circuitEasyCheck_eq_true_iff]
+        have h0 : headTrueLang.slice 0 = fun _ => false := by
+          funext x
+          rw [Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff]
+          change ¬ ((List.ofFn x).headD false = true)
+          simp
+        rw [h0]
+        exact (Cslib.Circuits.Synthesis.const false).complexity_le.trans (by simp)
+      rw [hle] at h1
+      cases h1
+    · exact hs'_ne heq.symm
+  have hUnprov : ¬ Pi1TrueDetaches T.ProvesPi1ImpPi2 s' := fun ⟨φ, hφ, hp⟩ =>
+    let ⟨c, hc⟩ := (circuitEasy_holds_iff_mem_PPoly hs').mpr headTrueLang_mem_PPoly
+    T.sound_pi1ImpPi2 φ s' hp hφ c hc
+  exact ⟨hs'_ne, hφ'_ne,
+    ⟨T, reArithSystem_isRE hSound (isRE_singleTargetBridgeAx hφ'_poly s'), hbr, hNotOld⟩,
+    circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard expGrowthWitness headTrueLang hbr hUnprov⟩
+
+/-- Negative intensionality witness: two extensionally equivalent `ComputesBool` `Sigma2Form`
+descriptions (`⟨testAlwaysFalseDesc⟩` and `⟨testDelayedFalseDesc⟩`, both computing
+`fun _ => false`) receive opposite `Π₂⁰` provability verdicts under a sound, `Σ₁`-complete, r.e.
+`ArithDeductiveSystem` (even after `pi1TrueExtension`). -/
+example :
+    let s₁ : Sigma2Form := ⟨testAlwaysFalseDesc⟩
+    let s₂ : Sigma2Form := ⟨testDelayedFalseDesc⟩
+    let T₀ : ArithDeductiveSystem :=
+      reArithSystem (fun _ _ => False) (fun _ _ h _ => False.elim h)
+    s₁ ≠ s₂ ∧
+    ComputesBool (encProd encNat encNat) s₁.desc (fun _ => false) ∧
+    ComputesBool (encProd encNat encNat) s₂.desc (fun _ => false) ∧
+    T₀.IsRE ∧
+    T₀.IsSigma1Complete ∧
+    (pi1TrueExtension T₀).ProvesPi2 s₁ ∧
+    ¬ (pi1TrueExtension T₀).ProvesPi2 s₂ := by
+  let s₁ : Sigma2Form := ⟨testAlwaysFalseDesc⟩
+  let s₂ : Sigma2Form := ⟨testDelayedFalseDesc⟩
+  let T₀ : ArithDeductiveSystem :=
+    reArithSystem (fun _ _ => False) (fun _ _ h _ => False.elim h)
+  have hStep1 : emitsFalseStep1 s₁.desc = true := by decide
+  have hNotStep1 : emitsFalseStep1 s₂.desc = false := by decide
+  have hRE : T₀.IsRE := reArithSystem_isRE _ (by
+    have hEq : {p : Pi1Form × Sigma2Form | False} =
+        {p : Pi1Form × Sigma2Form | (fun _ => false) p = true} := by
+      ext p
+      simp
+    exact hEq ▸ isRE_of_computableInPolyTime_decider (.const false))
+  have hs₁ : ComputesBool (encProd encNat encNat) s₁.desc (fun _ => false) :=
+    ⟨fun p t b h => by
+      have h1 := Universal.runBool_mono (le_max_left 1 t)
+        (runBool_testAlwaysFalseDesc_one (encProd encNat encNat p))
+      have h2 := Universal.runBool_mono (le_max_right 1 t) h
+      exact Option.some.inj (h2.symm.trans h1),
+     fun p => ⟨1, fun _ ht => Universal.runBool_mono ht (runBool_testAlwaysFalseDesc_one _)⟩⟩
+  have hs₂ : ComputesBool (encProd encNat encNat) s₂.desc (fun _ => false) :=
+    ⟨fun p t b h => by
+      have h1 := Universal.runBool_mono (le_max_left 2 t)
+        (runBool_testDelayedFalseDesc_two (encProd encNat encNat p))
+      have h2 := Universal.runBool_mono (le_max_right 2 t) h
+      exact Option.some.inj (h2.symm.trans h1),
+     fun p => ⟨2, fun _ ht => Universal.runBool_mono ht (runBool_testDelayedFalseDesc_two _)⟩⟩
+  have hne : s₁ ≠ s₂ := fun h => by
+    have := congrArg (fun s : Sigma2Form => emitsFalseStep1 s.desc) h
+    rw [hStep1, hNotStep1] at this
+    cases this
+  have hUnprov₂ : ¬ (pi1TrueExtension T₀).ProvesPi2 s₂ := by
+    rw [pi1TrueExtension_reArithSystem_provesPi2_iff]
+    rintro (h1 | ⟨_, _, hf⟩)
+    · rw [hNotStep1] at h1
+      cases h1
+    · exact hf
+  exact ⟨hne, hs₁, hs₂, hRE, reArithSystem_isSigma1Complete _ _,
+    (pi1TrueExtension_reArithSystem_provesPi2_iff _ _ s₁).mpr (Or.inl hStep1), hUnprov₂⟩
 
 private theorem encBits_inhabited : ∀ᶠ n in atTop, ∃ x : List Bool, (encBits x).length = n :=
   Eventually.of_forall fun n => ⟨List.replicate n false, by simp⟩
@@ -755,12 +934,24 @@ example :
     encBits_inhabited expGrowthWitness_superPoly hf hred hlen hBlk
   exact ⟨c, d, A', t, hA', hsub⟩
 
+private noncomputable def satPhi : ℕ → Pi1Form :=
+  satBlockHardPi1 expGrowthWitness.desc expGrowthWitness.total
+
+private theorem satPhi_spec (M : ℕ) :
+    ComputesBool encNat (satPhi M)
+      (satBlockHardCheck expGrowthWitness.desc expGrowthWitness.total M) :=
+  (runBool_satBlockHardPi1_spec expGrowthWitness.desc expGrowthWitness.total M).2
+
 private noncomputable def satRETheory : ArithDeductiveSystem :=
-  reArithSystem (satBlockBridgeAx expGrowthWitness) (satBlockBridgeAx_sound expGrowthWitness)
+  reArithSystem (singleTargetBridgeAx satPhi levinSatForm)
+    (singleTargetBridgeAx_sat_sound expGrowthWitness satPhi_spec runBool_levinSatForm_spec.2)
 
 private theorem satRETheory_isRE : satRETheory.IsRE :=
-  reArithSystem_isRE (satBlockBridgeAx_sound expGrowthWitness)
-    (isRE_satBlockBridgeAx expGrowthWitness)
+  reArithSystem_isRE
+    (singleTargetBridgeAx_sat_sound expGrowthWitness satPhi_spec runBool_levinSatForm_spec.2)
+    (isRE_singleTargetBridgeAx
+      (computableInPolyTime_satBlockHardPi1 expGrowthWitness.desc expGrowthWitness.total)
+      levinSatForm)
 
 /-- Checked instantiation of `SAT_mem_blockIO_DTIME`, `SAT_mem_blockIO_DTIME_of_*`,
 `SAT_notMem_P_iff_not_pi1TrueDetaches`, and `mem_NP_subinterval_of_SAT_blockIO` on
@@ -788,7 +979,7 @@ example (hSATP : SAT ∈ P encCNF) :
   have hUnprov : ¬ (pi1TrueExtension satRETheory).ProvesPi2 levinSatForm := by
     intro hprov
     have hneg := (pi1TrueExtension satRETheory).sound_pi2 _ hprov
-    obtain ⟨c₀, hc₀⟩ := levinSatForm_holds_iff_SAT_mem_P.mpr hSATP
+    obtain ⟨c₀, hc₀⟩ := (levinSat_holds_iff_SAT_mem_P runBool_levinSatForm_spec.2).mpr hSATP
     exact hneg c₀ hc₀
   have hDiagUnprov : ¬ (pi1TrueExtension satRETheory).ProvesPi2 diagEasyForm := by
     rw [satRETheory, pi1TrueExtension_reArithSystem_provesPi2_iff]
@@ -801,10 +992,12 @@ example (hSATP : SAT ∈ P encCNF) :
   have hDet : Pi1TrueDetaches satRETheory.ProvesPi1ImpSigma2 levinSatForm := by
     by_contra hnot
     exact (SAT_notMem_P_iff_not_pi1TrueDetaches satRETheory.sound_pi1ImpSigma2
-      satRETheory.exists_intro).mpr hnot hSATP
+      satRETheory.exists_intro runBool_levinSatForm_spec.2).mpr hnot hSATP
+  have hbr : ProvesSatBlockImpliesHard satRETheory.ProvesPi1ImpPi2 expGrowthWitness satPhi
+      levinSatForm :=
+    ⟨satPhi_spec, runBool_levinSatForm_spec.2, fun M => Or.inl ⟨rfl, M, rfl⟩⟩
   obtain ⟨C, B, hB_sub, hB_DT, -, hSAT_blk⟩ :=
-    SAT_mem_blockIO_DTIME_of_provesSatBlockImpliesHard expGrowthWitness
-      (reArithSystem_satBlockBridgeAx_provesSatBlockImpliesHard expGrowthWitness) hUnprov
+    SAT_mem_blockIO_DTIME_of_provesSatBlockImpliesHard expGrowthWitness hbr hUnprov
   have hmono_inv : Monotone (slowInverse expGrowthWitness.desc) := by
     intro n₁ n₂ hn
     by_contra hlt
@@ -827,5 +1020,52 @@ example (hSATP : SAT ∈ P encCNF) :
 example : ¬ Cslib.Circuits.Boolean.NaturalProof.IsLarge (fun n => {evenLenLang.slice n}) ∧
     ¬ Cslib.Circuits.Boolean.NaturalProof.IsLarge (fun n => {headTrueLang.slice n}) :=
   ⟨not_isLarge_singleton_slices evenLenLang, not_isLarge_singleton_slices headTrueLang⟩
+
+/-- Positive instantiation and negative scope-boundary witness for
+`reArithSystem_unprovable_diagEasyForm_notMem_blockIO`: instantiates the universally quantified
+theorem via `exists_expGrowthDesc` (recovering `∀ k, 2 ^ k ≤ H.clockedGrowth k` and the concrete
+`singleTargetBridgeAx`-based toy system `T`), and confirms that the 2-step unconditionally-false
+machine `⟨testDelayedFalseDesc⟩` halts with `some false` in 2 steps on every input (so
+`Pi2NegHolds ⟨testDelayedFalseDesc⟩` holds) yet is unprovable in `pi1TrueExtension T`. -/
+example :
+    ∃ H : TotalGrowthDesc,
+      (∀ k, 2 ^ k ≤ H.clockedGrowth k) ∧
+      let φ := satBlockHardPi1 H.desc H.total
+      let hSound := singleTargetBridgeAx_sat_sound H
+        (fun M => (runBool_satBlockHardPi1_spec H.desc H.total M).2)
+        runBool_levinSatForm_spec.2
+      let T := reArithSystem (singleTargetBridgeAx φ levinSatForm) hSound
+      T.IsRE ∧
+      T.IsSigma1Complete ∧
+      ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ levinSatForm ∧
+      ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm ∧
+      (∀ w, Universal.runBool testDelayedFalseDesc w 2 = some false) ∧
+      Pi2NegHolds ⟨testDelayedFalseDesc⟩ ∧
+      ¬ (pi1TrueExtension T).ProvesPi2 ⟨testDelayedFalseDesc⟩ ∧
+      ∀ C : ℕ, {x | diagonal x = true} ∉ BlockInfinitelyOften encBits H.clockedGrowth
+        (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) := by
+  obtain ⟨d_H, htot, hexp⟩ := exists_expGrowthDesc
+  let H : TotalGrowthDesc := ⟨d_H, htot⟩
+  have hexp' : ∀ k, 2 ^ k ≤ H.clockedGrowth k := fun k => by
+    change 2 ^ k ≤ clockedGrowth d_H htot k
+    have := hexp k
+    omega
+  obtain ⟨_, _, _, hRE, hSig1, hBr, _, hDiagUnprov, hNotBlk⟩ :=
+    reArithSystem_unprovable_diagEasyForm_notMem_blockIO H hexp'
+  refine ⟨H, hexp', hRE, hSig1, hBr, hDiagUnprov, runBool_testDelayedFalseDesc_two,
+    fun _ hc => hc 0 2 (runBool_testDelayedFalseDesc_two _), ?_, hNotBlk⟩
+  rw [pi1TrueExtension_reArithSystem_provesPi2_iff]
+  rintro (h1 | ⟨_, _, heq, -⟩)
+  · have hNot1 : emitsFalseStep1 testDelayedFalseDesc = false := by decide
+    rw [hNot1] at h1
+    cases h1
+  · let n : ℕ := Ladner.index (encProd encCNF encBits ([[]], []))
+    have hdesc : testDelayedFalseDesc = levinSatForm.desc := congrArg Sigma2Form.desc heq
+    have hrun : Universal.runBool levinSatForm.desc (encProd encNat encNat (0, n)) 2 = some false :=
+      hdesc ▸ runBool_testDelayedFalseDesc_two (encProd encNat encNat (0, n))
+    have hsat_false := runBool_levinSatForm_spec.2.1 (0, n) 2 false hrun
+    have hver : SAT.verifier ([[]], []) = false := rfl
+    simp only [n, levinSatCheck_index, hver, Bool.not_false, Bool.true_or] at hsat_false
+    cases hsat_false
 
 end CslibFrontierTests.BenDavidHaleviBridge

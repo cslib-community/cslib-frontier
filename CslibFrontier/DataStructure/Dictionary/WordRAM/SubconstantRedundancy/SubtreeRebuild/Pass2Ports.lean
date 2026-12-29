@@ -1,0 +1,527 @@
+/-
+Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Renfei Zhou
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Ports
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass2Prep
+import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.RealizeStore
+
+/-!
+# Five-Word Multi-Port Pass-2 Relocation and End-to-End Flat Compilation
+
+Original formalization infrastructure for the subconstant-redundancy dynamic dictionary
+([LiLiangYuZhou2024], `arXiv:2310.20536v1`, Algorithm 4 (`Rehash`) in Section 5.5). Replaces the
+`36`-word `Pass2RelocateInput` parameter record of `Pass2Prep.pass2RelocateProg` with a `5`-word
+`Pass2Args` record (`lvl0`, `rootU1`, `subRoot`, `len`, `freshValLow`) by loading the remaining
+`31` static `base = 0` layout words from slots `2..32` of the read-only `CorePort.cfg` port and
+running `pass2RelocateProg` on `CorePort.core` via `Store.onPort`:
+
+1. **Multi-port program and realization**: `pass2Relocate` is a `Store.Prog coreSig Unit`
+   certified uniformly with zero local work by `realizes_pass2Relocate` (`Store.Realizes` on
+   `Basis.exact`), using `realize` (`CslibFrontier.Tactic.RealizeStore`) to compose
+   `Layout.loadCfgSlice` (`31` words, `2` instructions per word, `0` extra scratch) with
+   `realizesBounded_pass2Relocate`.
+2. **Framed store triple**: `pass2Relocate_storeTriple` discharges `Pass2RelocateStorePre` and
+   proves `Store.StoreTriple` within `79 + 80 * 2 ^ (P.idBits a.lvl0 / 4) + 886 * a.len` store
+   operations under `StoreFootprint.only {.core}`, preserving `cfg`, the appended radix-scratch
+   suffix `[totalSpaceWords h w, (s .core).frontier)`, and establishing `Pass2RelocatePost`.
+3. **End-to-end flat Word-RAM compilation**: `exists_pass2Relocate_flat` compiles the uniform
+   `coreSig` emitter through `Layout.compilePhysToFlat` (`Code.mapPort` + `packWithHeaderAt` +
+   `Code.toFlat`), prepending three flat instructions that load `w` from `cfg` slot `2` at
+   `base + 8` into `rg.rW` (so callers need not pre-load `w` into `rg.rW`, and `¬ReadsWidth`
+   holds). It proves `ExecBounded w L` in at most
+   `29 + 3 * (C * (80 + 80 * 2 ^ (P.idBits a.lvl0 / 4) + 886 * a.len))` steps,
+   `Modifies (Finset.range L)`, `[0, base)` and header preservation, verbatim preservation of `cfg`
+   and all five global-rehash bridge ports, preservation of the appended radix-scratch suffix,
+   `Pass2RelocatePost` on `core`, and preservation of all flat registers outside
+   `Set.range (rg.rm ∘ rg.pack.slot)` other than `rg.rW`.
+
+A closing unconditional `private example` built from `SubtreeHarvest.exists_canonical_desc_witness`
+exercises `exists_pass2Relocate_flat` at the weak boundary `U = V = 2 ^ w` and runtime offset
+`base = 2` (`len = 0`, `rW` initialized to `0`), together with `fullSpaceWords_le`,
+`coreRadixBases_valid`, and sentinel preservation across `[0, 2)`, cell `L`, `cfg` slots `0..1`
+(`2 ^ w - 1`), and all five bridge ports.
+
+## Main definitions
+
+* `Pass2Args`, `encPass2Args`: `5`-word runtime argument record
+  `(lvl0, rootU1, subRoot, len, freshValLow)` and its faithful register encoding.
+* `pass2Relocate`, `Pass2RelocateStorePre`: two-port `Store.Prog coreSig Unit` loading `31`
+  configuration words from `CorePort.cfg` and invoking `pass2RelocateProg` via `Store.onPort`,
+  with its non-exposed safety domain.
+* `Pass2CoreReady`: bundled canonical preconditions for `pass2Relocate` on `CorePort.core` at
+  `base = 0` (shared by `pass2Relocate_storeTriple` and `exists_pass2Relocate_flat`).
+
+## Main results
+
+* `realizes_pass2Relocate`: uniform parameter-free `Store.Realizes coreSig .exact` certificate
+  (`work = 0`) for `pass2Relocate`.
+* `pass2Relocate_storeTriple`: canonical `Pass2RelocateStorePre` and `Store.StoreTriple`
+  (`≤ 79 + 80 * 2 ^ qB + 886 * len` store operations) with `cfg` and radix-scratch preservation.
+* `exists_pass2Relocate_flat`: uniform parameter-free flat `Cslib.WordRAM.Code .exact` emitter
+  satisfying `¬ReadsWidth`, `ExecBounded w L`, `Modifies (Finset.range L)`, `[0, base)` and header
+  framing, `cfg` and five-bridge-port preservation, and `Pass2RelocatePost`.
+
+## References
+
+* [T. Li, J. Liang, H. Yu, and R. Zhou,
+  *Dynamic Dictionary with Subconstant Wasted Bits per Key*][LiLiangYuZhou2024]
+-/
+
+public section
+
+namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild
+
+open Cslib.WordRAM
+open Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (CodeExecPeak HasPackHeaderAt ofMem_bounded packOffset)
+open Cslib.WordRAM.RegisterReduce (exactAdditiveSimExact)
+open Cslib.DataStructure Cslib.DataStructure.WordRAM.AddressSpace
+open Cslib.DataStructure.Dictionary.SubconstantRedundancy
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
+
+/-! ## Section 1: Five-Word Arguments and Constant-Offset `cfg` Loader -/
+
+/-- Five-word runtime argument record for `pass2Relocate`, replacing the `36`-word
+`Pass2RelocateInput` once the `31` static layout words live in read-only `CorePort.cfg`. -/
+structure Pass2Args where
+  /-- Subtree root level `1 ≤ lvl0 ≤ depth`. -/
+  lvl0 : ℕ
+  /-- Owning level-1 root index `u₁`. -/
+  rootU1 : ℕ
+  /-- Subtree root node index `u₀` at level `lvl0`. -/
+  subRoot : ℕ
+  /-- Number of items `len` to relocate. -/
+  len : ℕ
+  /-- Fresh-insert low-value payload `< 2 ^ valLowBitsOf h` for `oldCode = 0`. -/
+  freshValLow : ℕ
+  deriving DecidableEq
+
+/-- Faithful `5`-word register encoding of `Pass2Args`. -/
+word_enc_structure encPass2Args : Pass2Args where
+  lvl0 : wordWords, rootU1 : wordWords, subRoot : wordWords,
+  len : wordWords, freshValLow : wordWords
+
+instance : WordEncoding Pass2Args := ⟨5, encPass2Args⟩
+
+private def loadPass2Cfg (_ : Unit) : Store.Prog coreSig (Fin 31 → ℕ) :=
+  loadCfgSlice 31 2
+
+private theorem loadPass2Cfg_res (s : AddressSpaceStore CorePort) :
+    (Store.spec coreSig 0).clientResult s (loadPass2Cfg ()) =
+      fun i : Fin 31 => (s .cfg).mem (2 + i.val) :=
+  (loadCfgSlice_run 31 2 s).1
+
+private theorem loadPass2Cfg_state (s : AddressSpaceStore CorePort) :
+    (Store.spec coreSig 0).clientState s (loadPass2Cfg ()) = s :=
+  let ⟨_, hs, _, _⟩ := loadCfgSlice_run 31 2 s
+  hs
+
+private theorem realizes_loadPass2Cfg :
+    Store.Realizes coreSig .exact loadPass2Cfg WordEncoding.encode
+      (Function.Embedding.refl (Fin 31 → ℕ)) (fun w _ _ => Fits w 32) (fun _ _ => 0) :=
+  realizes_loadCfgSlice 30 2
+
+/-! ## Section 2: `pass2Relocate`, Realization, and `StoreTriple` Specification -/
+
+private abbrev mkPass2Input (c : Fin 31 → ℕ) (a : Pass2Args) : Pass2RelocateInput :=
+  { decIn :=
+      { lvl0 := a.lvl0, rootU1 := a.rootU1, subRoot := a.subRoot
+        depth := c 14, cumBranchBitsDepth := c 15, descBaseOff := c 16, descFieldBits := c 17
+        extTabBitOff := c 18, extTabCap := c 19, payloadBaseOff := c 20, leafSlotsBaseOff := c 21
+        leafN := c 22, mSp := c 23
+        fe := ⟨c 0, c 1, c 2, c 3, c 4, c 5, c 6, c 7, c 8, c 9, c 10, c 11, c 12, c 13⟩ }
+    work := ⟨c 24, c 25, c 26, c 27, c 28⟩
+    itemsBitOff := c 29, doneOff := c 30, len := a.len, freshValLow := a.freshValLow }
+
+/-- Two-port active Pass-2 low-value relocation: load the `31` static layout words from slots
+`2..32` of read-only `CorePort.cfg`, then invoke `pass2RelocateProg` on `CorePort.core` via
+`Store.onPort`. -/
+def pass2Relocate (a : Pass2Args) : Store.Prog coreSig Unit := do
+  let c ← loadPass2Cfg ()
+  Store.onPort .core rfl (pass2RelocateProg (mkPass2Input c a))
+
+private def Pass2RelocateStorePreBody (w : ℕ) (a : Pass2Args)
+    (s : AddressSpaceStore CorePort) : Prop :=
+  let inp := mkPass2Input (fun i : Fin 31 => (s .cfg).mem (2 + i.val)) a
+  Fits w 32 ∧ (s .core).width = w ∧ Fits w (s .core).frontier ∧
+    Pass2RelocatePre w inp ⟨(s .core).mem, (s .core).frontier⟩ ∧
+    ((Memory.spec 0).clientState ⟨(s .core).mem, (s .core).frontier⟩
+      (pass2RelocateProg inp)).frontier ≤ (s .core).frontier
+
+/-- Non-exposed safety domain for `pass2Relocate`, discharged by `pass2Relocate_storeTriple`. -/
+def Pass2RelocateStorePre (w : ℕ) (a : Pass2Args) (s : AddressSpaceStore CorePort) : Prop :=
+  Pass2RelocateStorePreBody w a s
+
+/-- Uniform parameter-free `Store.Realizes coreSig .exact` certificate (`work = 0`) for
+`pass2Relocate`. -/
+theorem realizes_pass2Relocate :
+    Store.Realizes coreSig .exact pass2Relocate WordEncoding.encode WordEncoding.encode
+      Pass2RelocateStorePre (fun _ _ => 0) := by
+  realize [realizes_loadPass2Cfg, realizesBounded_pass2Relocate]
+  all_goals
+    obtain ⟨-, hw, hff, hpre, hfr⟩ := h
+    simp only [loadPass2Cfg_res, loadPass2Cfg_state]
+    first | exact hw | exact hff | exact hpre | exact hfr
+
+private theorem forty_two_le_packOffset {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) :
+    42 ≤ packOffset (physPrefixLens h w) 6 := by
+  have h6 := packOffset_physPrefixLens h w
+  have h0 : physPrefixLens h w ⟨0, by decide⟩ = 95 := rfl
+  omega
+
+/-- Bundled canonical preconditions of `pass2Relocate_canonical_spec` at `base = 0` inside
+`CorePort.core`, shared by `pass2Relocate_storeTriple` and `exists_pass2Relocate_flat`. -/
+structure Pass2CoreReady {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) (a : Pass2Args)
+    (oldCode newCode : Fin a.len → ℕ) (s₀ : Memory.State) : Prop where
+  /-- Key universe satisfies the weak word-fit bound `U ≤ 2 ^ w`. -/
+  u_le : U ≤ 2 ^ w
+  /-- Value universe satisfies the weak word-fit bound `V ≤ 2 ^ w`. -/
+  v_le : V ≤ 2 ^ w
+  /-- Core memory state is `w`-bit well-formed. -/
+  wf : Memory.WellFormed w s₀
+  /-- Core frontier covers the canonical dictionary block `[0, totalSpaceWords h w)`. -/
+  frontier_ge : totalSpaceWords h w ≤ s₀.frontier
+  /-- Canonical `LevelDesc` table is loaded in `s₀.mem`. -/
+  desc : LevelDescTableRep (canonicalSchedule h) (canonicalLayoutOffsets (canonicalSchedule h))
+    (canonicalTreeLayout h w 0).mm.streamBase (canonicalTreeLayout h w 0).dfs.descBaseOff
+    (canonicalTreeLayout h w 0).dfs.descFieldBits w (canonicalSchedule h).cap s₀.mem
+  /-- Subtree root level is at least `1`. -/
+  lvl0_pos : 1 ≤ a.lvl0
+  /-- Subtree root level is at most `depth`. -/
+  lvl0_le : a.lvl0 ≤ (canonicalSchedule h).depth
+  /-- Owning level-1 root index is in range. -/
+  rootU1_lt : a.rootU1 < (canonicalSchedule h).numNodes 1
+  /-- Subtree root node index is in range at level `a.lvl0`. -/
+  subRoot_lt : a.subRoot < (canonicalSchedule h).numNodes a.lvl0
+  /-- Item count fits in `workMaxSubtreeItems`. -/
+  len_le_max : a.len ≤ workMaxSubtreeItems (canonicalSchedule h)
+  /-- Item count fits in `2 ^ (idBits a.lvl0 / 4)`. -/
+  len_le_qb : a.len ≤ 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4)
+  /-- Fresh-insert payload fits in `valLowBitsOf h` bits. -/
+  fresh_lt : a.freshValLow < 2 ^ valLowBitsOf h
+  /-- Item-buffer field `f4` stores `oldCode`. -/
+  old_eq : ∀ k : Fin a.len, (readItemTuple (canonicalItemBuf h w 0) s₀.mem k.val).f4 = oldCode k
+  /-- Item-buffer field `f1` stores `newCode`. -/
+  new_eq : ∀ k : Fin a.len, (readItemTuple (canonicalItemBuf h w 0) s₀.mem k.val).f1 = newCode k
+  /-- Source slot codes are pairwise distinct. -/
+  old_inj : Function.Injective oldCode
+  /-- Target slot codes are pairwise distinct. -/
+  new_inj : Function.Injective newCode
+  /-- Shared level-1 root value pool, external strict-ancestor slot table, and active slot-code
+  bounds witnessed by `(count1, extLen, counts, vals)`. -/
+  pool_codes : ∃ (count1 extLen : ℕ) (counts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ),
+    RootPoolRep V (rootPoolEnv (canonicalTreeLayout h w 0).fe) counts vals s₀.mem ∧
+    count1 ≤ counts a.rootU1 ∧
+    ExtTabValid (canonicalSchedule h)
+      (mkCanonicalSlotDecodeCfg h w 0 a.lvl0 a.rootU1 a.subRoot) a.lvl0 count1 extLen s₀.mem ∧
+    (∀ k : Fin a.len, oldCode k = 0 ∨
+      CanonicalActiveCode (canonicalSchedule h) ((canonicalSchedule h).idBits a.lvl0 / 4)
+        a.lvl0 count1 extLen (oldCode k)) ∧
+    (∀ k : Fin a.len,
+      CanonicalActiveCode (canonicalSchedule h) ((canonicalSchedule h).idBits a.lvl0 / 4)
+        a.lvl0 count1 extLen (newCode k))
+
+/-- Canonical safety precondition and framed `Store.StoreTriple`
+(`cost ≤ 79 + 80 * 2 ^ qB + 886 * len`) for `pass2Relocate`, preserving `CorePort.cfg` and every
+word in the appended radix-scratch suffix `[totalSpaceWords h w, (s .core).frontier)`. -/
+theorem pass2Relocate_storeTriple {U V n R p_min q_min p_max q_max w : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    {a : Pass2Args} {oldCode newCode : Fin a.len → ℕ} {s : AddressSpaceStore CorePort}
+    (hcfg : CfgRep h w (s .cfg)) (hw : (s .core).width = w)
+    (hrdy : Pass2CoreReady h w a oldCode newCode ⟨(s .core).mem, (s .core).frontier⟩) :
+    Pass2RelocateStorePre w a s ∧
+      Store.StoreTriple w s (pass2Relocate a)
+        (79 + 80 * 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4) + 886 * a.len)
+        (StoreFootprint.only {.core}) fun _ s' =>
+          s' .cfg = s .cfg ∧
+          (∀ idx, totalSpaceWords h w ≤ idx → idx < (s .core).frontier →
+            (s' .core).mem idx = (s .core).mem idx) ∧
+          Pass2RelocatePost h w 0 a.lvl0 a.rootU1 a.subRoot a.len a.freshValLow
+            oldCode newCode ⟨(s .core).mem, (s .core).frontier⟩
+            ⟨(s' .core).mem, (s' .core).frontier⟩ := by
+  obtain ⟨hU, hV, hwf, hfr, hdesc, h1, hℓ₀, hru, hu₀, hlen, hlen_qb, hfresh, hold_eq, hnew_eq,
+    hold_inj, hnew_inj, ⟨_, _, _, _, hpool, hcnt1, hext, hold_code, hnew_code⟩⟩ := hrdy
+  obtain ⟨hpre, hft⟩ := pass2Relocate_canonical_spec (base := 0) h hU hV hwf
+    ((Nat.zero_add _).le.trans hfr) hdesc hpool h1 hℓ₀ hru hu₀ hcnt1 hext hlen hlen_qb hfresh
+    hold_eq hnew_eq hold_inj hnew_inj hold_code hnew_code
+  have hceq : (fun i : Fin 31 => (s .cfg).mem (2 + i.val)) =
+      fun i : Fin 31 => canonicalCfgWord h w (2 + i.val) :=
+    funext fun i => hcfg.2 (2 + i.val) (show 2 + i.val < 95 by omega)
+  have hinp : mkPass2Input (fun i : Fin 31 => (s .cfg).mem (2 + i.val)) a =
+      Pass2RelocateInput.ofLayout (canonicalTreeLayout h w 0)
+        a.lvl0 a.rootU1 a.subRoot a.len a.freshValLow := by
+    rw [hceq]
+    rfl
+  obtain ⟨hf95, hld⟩ := loadCfgSlice_of_cfgRep h hU hV 31 2 (by decide) hcfg
+  have hst_eq := (canonical_streamBase_add_eq (w := w) (base := 0) h).trans (Nat.zero_add _)
+  obtain ⟨hfr0, -, hof⟩ := onPort_core_step (M := Set.Ico _ _) h hw hwf
+    (fun _ hm => hm.2.trans_eq hst_eq) hft (fun _ _ hp => hp.frontier_eq)
+  refine ⟨⟨(by decide : 32 ≤ cfgWords).trans_lt hf95, hw, hwf.frontier_fits,
+    by rwa [← hinp] at hpre, by rwa [← hinp] at hfr0⟩, ?_⟩
+  rw [← hinp] at hof
+  obtain ⟨hv, hcost, hms, hcfg', -, -, htail, hpost⟩ := Store.storeTriple_iff.mp hof
+  let q : (Fin 31 → ℕ) → Store.Prog coreSig Unit :=
+    fun c => Store.onPort (σ := coreSig) CorePort.core rfl (pass2RelocateProg (mkPass2Input c a))
+  rw [show pass2Relocate a = loadCfgSlice 31 2 >>= q from rfl]
+  refine Store.StoreTriple.bind (σ := coreSig) (F := StoreFootprint.only {CorePort.core})
+    (F₂ := StoreFootprint.only {CorePort.core}) (q := q) hld ?_
+    (fun _ _ hm => by simp only [StoreFootprint.only, Set.mem_ofPred_eq,
+      Set.mem_empty_iff_false] at hm)
+    Set.Subset.rfl (fun _ => Set.Subset.rfl) Set.Subset.rfl
+    (show 31 + (48 + 80 * 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4) + 886 * a.len) ≤
+      79 + 80 * 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4) + 886 * a.len by omega)
+  rintro c s' ⟨hc, hs'⟩
+  subst hc hs'
+  exact Store.storeTriple_iff.mpr ⟨hv, hcost, hms, hcfg', htail, hpost⟩
+
+attribute [local irreducible] pass2Relocate
+
+/-! ## Section 3: End-to-End Flat Word-RAM Compilation -/
+
+/-- Uniform parameter-free flat `Cslib.WordRAM.Code .exact` emitter for `pass2Relocate` over the
+seven-port packed layout at any runtime base `base`. Prepends three flat instructions loading `w`
+from `cfg` slot `2` (`base + 8`) into `rg.rW` (so callers need not pre-load `w`, requiring
+`rg.rW ≠ rg.rLen`), runs in at most `29 + 3 * (C * (80 + 80 * 2 ^ qB + 886 * a.len))` steps,
+satisfies `¬ReadsWidth`, modifies only `Finset.range L`, and preserves `[0, base)`, the `6`-word
+header, `cfg`, all five bridge ports, the appended radix-scratch suffix, and every flat register
+outside `Set.range (rg.rm ∘ rg.pack.slot)` other than `rg.rW`. -/
+theorem exists_pass2Relocate_flat :
+    ∃ (nScr C : ℕ)
+      (emit : ∀ {r_p r' : ℕ}, CoreFlatRegs (5 + (nScr + 1)) r_p r' →
+        Cslib.WordRAM.Code .exact r'),
+      ∀ {r_p r' : ℕ} (rg : CoreFlatRegs (5 + (nScr + 1)) r_p r'),
+        ¬(emit rg).ReadsWidth ∧
+        (rg.rW ≠ rg.rLen →
+        ∀ {U V n R p_min q_min p_max q_max w base L : ℕ}
+          (h : ValidRegime U V n R p_min q_min p_max q_max)
+          (a : Pass2Args) (oldCode newCode : Fin a.len → ℕ)
+          (x₀ : Cslib.WordRAM.Data r'),
+          let st₀ := decodePhysStore h w base L x₀.mem
+          x₀.Bounded w →
+          x₀.regs (rg.rm rg.rBase0) = base →
+          x₀.regs rg.rLen = L →
+          (∀ i : Fin 5, x₀.regs (rg.rm (rg.pack.regMap (Fin.castAdd (nScr + 1) i))) =
+            encPass2Args a i) →
+          HasPackHeaderAt base (physPrefixLens h w)
+            (Cslib.WordRAM.AddressSpace.ofMem w L x₀.mem) →
+          CfgRep h w (st₀ .cfg) →
+          Pass2CoreReady h w a oldCode newCode ⟨(st₀ .core).mem, (st₀ .core).frontier⟩ →
+          ∃ z : Cslib.WordRAM.Data r',
+            let st' := decodePhysStore h w base L z.mem
+            ExecBounded w L (emit rg) x₀ z
+              (29 + 3 * (C * (80 + 80 * 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4) +
+                886 * a.len))) ∧
+            z.Bounded w ∧
+            Cslib.WordRAM.Modifies (Finset.range L) x₀.mem z.mem ∧
+            (∀ addr < base, z.mem addr = x₀.mem addr) ∧
+            HasPackHeaderAt base (physPrefixLens h w)
+              (Cslib.WordRAM.AddressSpace.ofMem w L z.mem) ∧
+            (∀ p : PhysPort, p ≠ .core → st' p = st₀ p) ∧
+            (∀ idx, totalSpaceWords h w ≤ idx → idx < (st₀ .core).frontier →
+              (st' .core).mem idx = (st₀ .core).mem idx) ∧
+            Pass2RelocatePost h w 0 a.lvl0 a.rootU1 a.subRoot a.len a.freshValLow
+              oldCode newCode ⟨(st₀ .core).mem, (st₀ .core).frontier⟩
+              ⟨(st' .core).mem, (st' .core).frontier⟩ ∧
+            (∀ j : Fin r', j ∉ Set.range (rg.rm ∘ rg.pack.slot) → j ≠ rg.rW →
+              z.regs j = x₀.regs j)) := by
+  obtain ⟨nScr, C, emitCore, hspec⟩ := realizes_pass2Relocate
+  let src : Fin 5 → Fin (5 + (nScr + 1)) := Fin.castAdd (nScr + 1)
+  let tmp : Fin (0 + nScr + 1) → Fin (5 + (nScr + 1)) := fun j => ⟨5 + j.val, by omega⟩
+  obtain ⟨hnw, hrun⟩ := hspec src tmp
+    (fun i j he => Fin.ext (Nat.add_left_cancel
+      (show 5 + i.val = 5 + j.val from congrArg Fin.val he)))
+    (fun i j he => absurd (congrArg Fin.val he)
+      (Nat.ne_of_lt ((show i.val < 5 from i.isLt).trans_le (Nat.le_add_right 5 j.val))))
+  refine ⟨nScr, C, fun rg =>
+    .seq (loadCfgWidthCode (rg.rm rg.rBase0) rg.rW)
+      (compilePhysToFlat exactAdditiveSimExact rg
+        ((emitCore src tmp).mapPort CorePort.toPhys coreSig_le_physSig)),
+    fun rg => ⟨fun hr => hr.elim (loadCfgWidth_not_readsWidth _ _)
+      (compilePhysToFlat_not_readsWidth _ _
+        (mt (Cslib.WordRAM.AddressSpace.Code.readsWidth_mapPort ..).mp hnw)),
+      fun hrW_ne {_ _ _ _ _ _ _ _ w base L} h a oldCode newCode x₀
+        hx₀ hb0 hLen hin hhdr hcfg hrdy => ?_⟩⟩
+  let st₀ := decodePhysStore h w base L x₀.mem
+  obtain ⟨hpre3, hx₃_bd, hx₃_rm, hx₃_Len, hxc_bd, -, hext⟩ :=
+    CoreFlatRegs.loadCfgWidth_core h rg hrW_ne hx₀ hb0 hLen hhdr.1 hcfg
+  let x_c : Cslib.WordRAM.AddressSpace.Data CorePort (5 + (nScr + 1)) :=
+    ⟨(x₀.set rg.rW w).regs ∘ rg.rm ∘ rg.pack.regMap, st₀ ∘ CorePort.toPhys⟩
+  obtain ⟨hpre, htr⟩ := pass2Relocate_storeTriple (s := x_c.addressSpaces) h hcfg rfl hrdy
+  obtain ⟨hv, hcost, -, -, hscr, hpost⟩ := Store.storeTriple_iff.mp htr
+  obtain ⟨y, hy, hys, -, -⟩ := hrun w a x_c hxc_bd
+    (funext fun i => (hx₃_rm _).trans (hin i)) hpre hv
+  have hmap := hy.mapPort CorePort.toPhys CorePort.toPhys_injective coreSig_le_physSig st₀
+  rw [show x_c.embedPort CorePort.toPhys st₀ = decodePhysData h w base L rg (x₀.set rg.rW w) from
+    Cslib.WordRAM.AddressSpace.Data.ext rfl hext] at hmap
+  obtain ⟨_, _, z, ⟨_, _, ⟨hy_c, -⟩, hy_p, -⟩, hex, hdec, hfrm⟩ :=
+    compilePhysToFlat_execBounded h exactAdditiveSimExact rg hx₃_bd
+      ((hx₃_rm _).trans hb0) hx₃_Len (Function.update_self _ _ _) hhdr hmap
+  have hst : decodePhysStore h w base L z.mem =
+      Function.extend CorePort.toPhys y.addressSpaces st₀ :=
+    congrArg Cslib.WordRAM.AddressSpace.Data.addressSpaces (hdec.trans
+      (hy_p.trans (congrArg (Cslib.WordRAM.AddressSpace.Data.embedPort CorePort.toPhys st₀) hy_c)))
+  have hcore := (congrFun hst .core).trans
+    ((CorePort.toPhys_injective.extend_apply _ _ .core).trans (congrFun hys .core))
+  rw [← hcore] at hscr hpost
+  have hC : C * (Store.cost (pass2Relocate a) x_c.addressSpaces + 0 + 1) ≤
+      C * (80 + 80 * 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4) + 886 * a.len) :=
+    Nat.mul_le_mul_left C (by omega)
+  exact ⟨z, (hpre3.seq hex).mono
+      ((Nat.add_assoc 3 26 _).symm.le.trans (Nat.add_le_add_left (Nat.mul_le_mul_left 3 hC) 29)),
+    hfrm.bounded, hfrm.modifies, hfrm.below_eq, hfrm.header,
+    fun p hp => if hc : p = .cfg then hc ▸ hfrm.cfg_eq else (congrFun hst p).trans
+      (Function.extend_apply' _ _ _ fun ⟨q, hq⟩ =>
+        match q with | .cfg => hc hq.symm | .core => hp hq.symm),
+    hscr, hpost, fun j hj hjw => (hfrm.regs_out j hj).trans (Function.update_of_ne hjw _ _)⟩
+
+/-! ## Section 4: Closed Non-Vacuity Witness at `U = V = 2 ^ w` and `base = 2` -/
+
+private theorem ex_core_ready :
+    ∃ (k : ℕ) (h : ValidRegime (2 ^ (2 * k)) (2 ^ (2 * k)) (2 ^ k) (2 ^ k) 1 1 1 1)
+      (cm : ℕ → ℕ),
+      let w := 2 * k
+      Fits w (2 + fullSpaceWords h w) ∧ (∀ a, Fits w (cm a)) ∧
+      (∀ a, coreWords h w ≤ a → cm a = 0) ∧
+      Pass2CoreReady h w ⟨2, 0, 0, 0, 0⟩ Fin.elim0 Fin.elim0 ⟨cm, coreWords h w⟩ := by
+  obtain ⟨k, h, s₀, -, -, -, hwf₀, hdesc₀, -⟩ := exists_canonical_desc_witness
+  let w := 2 * k
+  let P := canonicalSchedule h
+  obtain ⟨h5, hfs_fit⟩ := fits_fullSpaceWords (w := w) h le_rfl le_rfl
+  have h8 := validRegime_eight_mul_n_mul_w_lt_two_pow (w := w) h le_rfl
+  have h42 : 42 ≤ fullSpaceWords h w := (forty_two_le_packOffset h w).trans (Nat.le_add_right _ _)
+  have hfitL : Fits w (2 + fullSpaceWords h w) := by
+    have h5a := Nat.mul_assoc 5 (2 ^ k) w
+    have h8a := Nat.mul_assoc 8 (2 ^ k) w
+    change 2 + fullSpaceWords h w < 2 ^ w
+    omega
+  have hcw_fit : Fits w (coreWords h w) :=
+    (physPrefixLens_le_fullSpaceWords h w ⟨1, by decide⟩).trans_lt hfs_fit
+  let s₀' : Memory.State :=
+    ⟨(Cslib.WordRAM.AddressSpace.ofMem w (coreWords h w) s₀.mem).mem, coreWords h w⟩
+  have hsp_le : totalSpaceWords h w ≤ coreWords h w := by
+    dsimp only [coreWords]
+    omega
+  have hrf := canonical_rootForestEnvValid (base := 0) (s := s₀') h le_rfl le_rfl
+    ((Nat.zero_add _).le.trans hsp_le)
+  have hwf₀' : Memory.WellFormed w s₀' :=
+    ⟨hcw_fit, (ofMem_bounded (fr := coreWords h w) fun a _ => hwf₀.mem_fits a).mem_fits⟩
+  obtain ⟨-, -, -, ⟨hfr_s, hwf_s, hpool, -, hinit_eq⟩, hz_s⟩ := Memory.framedTriple_iff.mp
+    (Memory.FramedTriple.zeroAbove (fun _ ha => ite_eq_right (Nat.not_lt_of_ge ha))
+      (poolInitDir_framedTriple hrf.pool hwf₀' hrf.frontier_le))
+  have ctx := canonical_preForest_ctx (w := w) h le_rfl
+  have hdesc := hdesc₀.congr fun o _ hh =>
+    (hinit_eq o _ (Or.inl ((hh.trans ctx.desc_le_fbo).trans
+      (coreStreamCut_mono h (by decide : 23 ≤ 24))))).trans
+      (readBitsAt_congr_of_add_le ctx.w_pos
+        ((hh.trans ctx.desc_le_fbo).trans (forestBitOff_lt_layoutTotalBits h).le)
+        fun _ _ ha => ite_eq_left (ha.trans_le hrf.frontier_le))
+  exact ⟨k, h, _, hfitL, hwf_s.mem_fits, fun _ ha => hz_s _ (hfr_s.le.trans ha),
+    ⟨le_rfl, le_rfl, ⟨hcw_fit, hwf_s.mem_fits⟩, hsp_le, hdesc, by decide, P.two_le_depth,
+      P.numNodes_pos 1, P.numNodes_pos 2, Nat.zero_le _, Nat.zero_le _, Nat.two_pow_pos _,
+      fun i => i.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0,
+      ⟨0, 0, fun _ => 0, fun _ _ => 0, hpool, le_rfl,
+        ⟨Nat.zero_le _, fun _ _ => by omega, fun _ _ => by omega⟩,
+        fun i => i.elim0, fun i => i.elim0⟩⟩⟩
+
+/-- Closed, unconditional witness at `U = V = 2 ^ w` and `base = 2` (`len = 0`, `rW` initialized to
+`0`) exercising `exists_pass2Relocate_flat`, `exists_pack_decodePhysStore`, `fullSpaceWords_le`,
+and `coreRadixBases_valid`. -/
+private example :
+    ∃ (w n r' T : ℕ) (h : ValidRegime (2 ^ w) (2 ^ w) n n 1 1 1 1)
+      (flat : Cslib.WordRAM.Code .exact r') (x₀ z : Cslib.WordRAM.Data r'),
+      let L := 2 + fullSpaceWords h w
+      let st₀ := decodePhysStore h w 2 L x₀.mem
+      let st' := decodePhysStore h w 2 L z.mem
+      fullSpaceWords h w ≤
+        (infoBits (2 ^ w) (2 ^ w) n + (layoutSpaceConst + 28) * n + w - 1) / w + 133 ∧
+      RadixScratchValid h w 0 1 (workMaxSubtreeItems (canonicalSchedule h))
+        (coreWords h w) (coreRadixBases h w) ∧
+      ¬flat.ReadsWidth ∧ ExecBounded w L flat x₀ z T ∧ z.Bounded w ∧
+      Cslib.WordRAM.Modifies (Finset.range L) x₀.mem z.mem ∧
+      z.mem 0 = 1 ∧ z.mem 1 = 1 ∧ z.mem L = 1 ∧
+      (st' .cfg).mem 0 = 2 ^ w - 1 ∧ (st' .cfg).mem 1 = 2 ^ w - 1 ∧
+      (∀ p : PhysPort, p ≠ .core → st' p = st₀ p) ∧
+      (∀ p : PhysPort, p ≠ .cfg → p ≠ .core → (st' p).mem 0 = 1) ∧
+      Pass2RelocatePost h w 0 2 0 0 0 0 Fin.elim0 Fin.elim0
+        ⟨(st₀ .core).mem, (st₀ .core).frontier⟩ ⟨(st' .core).mem, (st' .core).frontier⟩ := by
+  obtain ⟨nScr, _, emit, hflat⟩ := exists_pass2Relocate_flat
+  obtain ⟨k, h, cm, hfitL, hcm, hcz, hrdy⟩ := ex_core_ready
+  let w := 2 * k
+  let L := 2 + fullSpaceWords h w
+  let r_c := 5 + (nScr + 1)
+  let r_p := r_c + 2 * 6 + 2 + 1
+  let rg := CoreFlatRegs.mkContiguous r_c
+  have ⟨hfit2, hfit1⟩ : Fits (2 * k) 2 ∧ Fits (2 * k) 1 := ⟨by fits, by fits⟩
+  let st : AddressSpaceStore PhysPort := fun
+    | .cfg => .ofMem w cfgWords (canonicalCfgWord h w) | .core => ⟨w, coreWords h w, cm⟩
+    | p => .ofMem w (physPortWords h w p) (fun _ => 1)
+  obtain ⟨mem, hmem_lt, hmem_pre, hmem_ge, hhdr, hdec⟩ :=
+    exists_pack_decodePhysStore h (fun _ : Fin 2 => 1) (fun _ => 1) st (fun _ => hfit1)
+      (fun i => (physPrefixLens_le_fullSpaceWords h w i).trans_lt
+        (fits_fullSpaceWords (w := w) h le_rfl le_rfl).2)
+      (fun p => by cases p <;> rfl) (fun p => by cases p <;> rfl) (fun
+        | .cfg => ofMem_bounded fun a _ => canonicalCfgWord_fits (w := w) h le_rfl le_rfl a
+        | .core => ⟨fun a _ => hcm a, hcz⟩
+        | .rootPref | .bridgeSeed | .overflowCnt | .overflowSlots | .rKeys =>
+          ofMem_bounded fun _ _ => hfit1)
+  have hmem_bd (a : ℕ) : Fits w (mem a) := if ha : a < L then hmem_lt a ha
+    else Eq.mpr (congrArg (Fits w) (hmem_ge a (Nat.le_of_not_lt ha))) hfit1
+  have hcfg : CfgRep h w (decodePhysStore h w 2 L mem .cfg) :=
+    Eq.mpr (congrArg (CfgRep h w) (congrFun hdec .cfg)) ⟨le_rfl, fun _ hi => ite_eq_left hi⟩
+  let initRegs (j : Fin (r_p + 2)) : ℕ :=
+    if h5 : j.val < 5 then encPass2Args ⟨2, 0, 0, 0, 0⟩ ⟨j.val, h5⟩
+    else if j.val = r_c + 2 * 6 + 2 then 2 else if j.val = r_p then L else 0
+  have hreg_bd (j : Fin (r_p + 2)) : Fits w (initRegs j) := by
+    dsimp only [initRegs]
+    split_ifs with h5
+    · exact encPass2Args_fits hfit2 (fits_zero w) (fits_zero w) (fits_zero w) (fits_zero w)
+        ⟨j.val, h5⟩
+    · exact hfit2
+    · exact hfitL
+    · exact fits_zero w
+  obtain ⟨hnw, hrun⟩ := hflat rg
+  obtain ⟨z, hex, hz_bd, hmod, hbelow, -, hkeep, -, hpost, -⟩ :=
+    hrun (fun he => Nat.succ_ne_self r_p (show r_p + 1 = r_p from congrArg Fin.val he))
+      h ⟨2, 0, 0, 0, 0⟩ Fin.elim0 Fin.elim0 ⟨initRegs, mem⟩ ⟨hreg_bd, hmem_bd⟩
+      (by
+        dsimp only [initRegs, rg, CoreFlatRegs.mkContiguous, Fin.val_castAdd, Fin.val_last]
+        rw [dite_eq_right (by omega), ite_eq_left rfl])
+      (by
+        dsimp only [initRegs, rg, CoreFlatRegs.mkContiguous]
+        rw [dite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl])
+      (fun i => dite_eq_left i.isLt) hhdr hcfg
+      (Eq.mpr (congrArg (fun b : Cslib.WordRAM.AddressSpace => Pass2CoreReady h w
+        ⟨2, 0, 0, 0, 0⟩ Fin.elim0 Fin.elim0 ⟨b.mem, b.frontier⟩) (congrFun hdec .core)) hrdy)
+  have hcfg' := hkeep .cfg (by decide)
+  exact ⟨w, 2 ^ k, r_p + 2, _, h, emit rg, ⟨initRegs, mem⟩, z, fullSpaceWords_le h,
+    coreRadixBases_valid h le_rfl (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)
+      le_rfl le_rfl, hnw, hex, hz_bd, hmod,
+    (hbelow 0 (by decide)).trans (hmem_pre 0), (hbelow 1 (by decide)).trans (hmem_pre 1),
+    (hmod L Finset.notMem_range_self).trans (hmem_ge L le_rfl),
+    (congrArg (fun b => b.mem 0) hcfg').trans (hcfg.2 0 (by decide)),
+    (congrArg (fun b => b.mem 1) hcfg').trans (hcfg.2 1 (by decide)),
+    hkeep, fun p h1 h2 => (congrArg (fun b => b.mem 0) ((hkeep p h2).trans (congrFun hdec p))).trans
+      (by cases p <;> first | exact absurd rfl h1 | exact absurd rfl h2 | rfl), hpost⟩
+
+end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild
+
+end

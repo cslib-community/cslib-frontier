@@ -48,16 +48,19 @@ Pure mathematical and probabilistic bridges for subtree seed resampling toward `
 
 * `quotAt_succ_val_eq`, `routeStep_coord_vals`, `canonical_quot_and_xR_bounds`: routing coordinate
   recurrences and `ValidRegime` width bounds.
-* `lt_sliceCut_iff`, `spliceSlicePerm_apply_of_mem`, `spliceSlicePerm_apply_of_not_mem`,
-  `spliceSlicePerm_symm_apply_of_not_mem`: monotone slice-partition and local slice-permutation
-  action laws.
+* `card_activeAt_one_bounds_of_good`: level-`1` active-load bounds under a good root seed on
+  `primSetZero`.
+* `lt_sliceCut_iff`, `sliceCut_le_and_lt_iff`, `spliceSlicePerm_apply_of_mem`,
+  `spliceSlicePerm_apply_of_not_mem`, `spliceSlicePerm_symm_apply_of_not_mem`: monotone
+  slice-partition and local slice-permutation action laws.
 * `uniformOfFinset_goodNodeSeeds_eq_queryGoodOrArb`, `partialSubtreeDensity_base`,
   `isGoodNodeSeed_of_partialSubtreeDensity_ne_zero`, `partialSubtreeDensity_step`:
   single-node and subtree density laws.
 * `evalWith_initIdealTrunc_toFull_apply`, `evalWith_stepIdealTrunc_subtree_apply`,
   `evalWith_stepIdealTrunc_toFull_apply`, `stepIdealTrunc_toFull_eq_initIdealTrunc_of_root_bad`,
-  `eq_evalWith_stepIdealTrunc_of_subtreeSeedDensity`, `foldRootSubtrees_eq_initIdealTrunc`:
-  exact PMF equivalences to `TreeSchedule.initIdealTrunc` and `TreeSchedule.stepIdealTrunc`.
+  `eq_evalWith_stepIdealTrunc_of_subtreeSeedDensity`, `foldRootSubtrees_eq_initIdealTrunc`,
+  `foldRootSubtrees_congr_seed_zero`: exact PMF equivalences to `TreeSchedule.initIdealTrunc` and
+  `TreeSchedule.stepIdealTrunc`, and independence of the full-forest fold from initial lower seeds.
 
 ## References
 
@@ -237,6 +240,14 @@ theorem lt_sliceCut_iff {len : ℕ} {f : Fin len → ℕ}
       Finset.mem_filter.mpr ⟨Finset.mem_univ i,
         (hmono i k (Fin.le_def.mp (Finset.mem_Iic.mp hi))).trans_lt hfk⟩
     exact (Fin.card_Iic k).symm.trans_le (Finset.card_le_card hsub)
+
+/-- On a monotone array `f`, index `k` lies in `[sliceCut f v, sliceCut f (v + 1))` iff
+`f k = v`. -/
+theorem sliceCut_le_and_lt_iff {len : ℕ} {f : Fin len → ℕ}
+    (hmono : ∀ i j : Fin len, i.val ≤ j.val → f i ≤ f j) (k : Fin len) (v : ℕ) :
+    (sliceCut f v ≤ k.val ∧ k.val < sliceCut f (v + 1)) ↔ f k = v := by
+  rw [← Nat.not_lt, lt_sliceCut_iff hmono k v, lt_sliceCut_iff hmono k (v + 1)]
+  omega
 
 /-- `sliceCut f` is monotone in the cutoff threshold `v`. -/
 theorem sliceCut_mono {len : ℕ} (f : Fin len → ℕ) {v₁ v₂ : ℕ} (h : v₁ ≤ v₂) :
@@ -682,6 +693,23 @@ theorem primSetAt_zero (P : TreeSchedule) (seeds : P.SeedAssignment)
   rw [seeds.activeAt_zero]
   exact Finset.image_congr fun x _ => congrArg Prod.snd (seeds.primCoordAt_zero x)
 
+/-- A good level-`0` seed on `primSetZero P S` places every level-`1` active-key set inside
+`[P.nLow 1, P.nHigh 1]` (without assuming `S.card ∈ [P.nLow 0, P.nHigh 0]`). -/
+theorem card_activeAt_one_bounds_of_good {P : TreeSchedule} {g : P.SeedAssignment}
+    {S : Finset (Fin P.paddedUniv)}
+    (htop : P.IsGoodNodeSeed 0 (g.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩)
+      (primSetZero P S))
+    (u : Fin (P.numNodes 1)) :
+    P.nLow 1 ≤ (g.activeAt S 1 (Nat.one_le_of_lt P.two_le_depth) u).card ∧
+      (g.activeAt S 1 (Nat.one_le_of_lt P.two_le_depth) u).card ≤ P.nHigh 1 := by
+  have hp : P.parentNode 0 u = ⟨0, P.numNodes_pos 0⟩ := Subsingleton.elim _ _
+  rcases hs0 : g.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩ with ⟨r₀⟩
+  rw [hs0] at htop
+  have hc := g.card_activeAt_one_eq_bucketLoad S u (by rwa [hp])
+  rw [primSetAt_zero] at hc
+  rw [hc]
+  exact htop (P.childBranch 0 u)
+
 open Classical in
 private theorem evalWith_pi_map_extend_apply {P : TreeSchedule}
     (law : ∀ q, PMF (P.goodSeedSpec q))
@@ -1048,11 +1076,9 @@ private abbrev OffFrom {P : TreeSchedule} (seeds_init : P.SeedAssignment) (k : �
 open Classical in
 private noncomputable def rootSubtreePref {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (S : Finset (Fin P.paddedUniv)) (seeds_init : P.SeedAssignment)
-    (k : ℕ) (x : P.SeedAssignment) : ℝ≥0∞ :=
+    (p₀ : P.NodeSeed 0 → ℝ≥0∞) (k : ℕ) (x : P.SeedAssignment) : ℝ≥0∞ :=
   if OffFrom seeds_init k x then
-    evalWith (P.goodSeedLaw hcr)
-        (P.queryGoodOrArb 0 (Nat.zero_le _) (primSetZero P S))
-        (x.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩) *
+    p₀ (x.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩) *
       ∏ u ∈ Finset.univ.filter (fun u : Fin (P.numNodes 1) => u.val < k),
         ∏ j ∈ Finset.Ico 1 (P.depth + 1),
           ∏ v ∈ Finset.univ.filter (fun v : Fin (P.numNodes j) => P.InSubtree 1 u j v),
@@ -1065,13 +1091,13 @@ private noncomputable def rootSubtreePref {P : TreeSchedule} (hcr : P.Concentrat
 open Classical in
 private theorem foldRootSubtrees_pref {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (S : Finset (Fin P.paddedUniv)) (seeds_init : P.SeedAssignment)
-    {μ₀ : PMF P.SeedAssignment}
-    (hμ₀ : ∀ x : P.SeedAssignment, μ₀ x = rootSubtreePref hcr S seeds_init 0 x)
+    {p₀ : P.NodeSeed 0 → ℝ≥0∞} {μ₀ : PMF P.SeedAssignment}
+    (hμ₀ : ∀ x : P.SeedAssignment, μ₀ x = rootSubtreePref hcr S seeds_init p₀ 0 x)
     (kern : ℕ → P.SeedAssignment → PMF P.SeedAssignment)
     (hkern : ∀ (u₁ : ℕ) (hu₁ : u₁ < P.numNodes 1) (s g : P.SeedAssignment),
       kern u₁ s g = subtreeSeedDensity P hcr S 1 ⟨u₁, hu₁⟩ s g) :
     ∀ k ≤ P.numNodes 1, ∀ x : P.SeedAssignment,
-      (μ₀.bind (foldStepPMF kern 0 k)) x = rootSubtreePref hcr S seeds_init k x
+      (μ₀.bind (foldStepPMF kern 0 k)) x = rootSubtreePref hcr S seeds_init p₀ k x
   | 0, _, x => (congrArg (fun p : PMF _ => p x) (PMF.bind_pure μ₀)).trans (hμ₀ x)
   | k + 1, hk1, x => by
     let uk : Fin (P.numNodes 1) := ⟨k, hk1⟩
@@ -1151,7 +1177,9 @@ theorem foldRootSubtrees_eq_initIdealTrunc {P : TreeSchedule}
     μ₀.bind (foldStepPMF stepKernel 0 (P.numNodes 1)) =
       evalWith (P.goodSeedLaw hcr)
         (P.initIdealTrunc (P.depth + 1) le_rfl S >>= fun ts => pure ts.toFull) := by
-  have hμ₀_app : ∀ x : P.SeedAssignment, μ₀ x = rootSubtreePref hcr S seeds_init 0 x := fun x => by
+  have hμ₀_app : ∀ x : P.SeedAssignment, μ₀ x = rootSubtreePref hcr S seeds_init
+      (evalWith (P.goodSeedLaw hcr) (P.queryGoodOrArb 0 (Nat.zero_le _) (primSetZero P S)))
+      0 x := fun x => by
     rw [hμ₀]
     dsimp only [rootSubtreePref]
     rw [Finset.filter_false_of_mem (fun _ _ => Nat.not_lt_zero _), Finset.prod_empty, mul_one]
@@ -1177,6 +1205,56 @@ theorem foldRootSubtrees_eq_initIdealTrunc {P : TreeSchedule}
     ← Finset.prod_range_mul_prod_Ico _ (Nat.succ_le_succ (Nat.zero_le P.depth)),
     Finset.prod_range_one, Fintype.prod_subsingleton _ ⟨0, P.numNodes_pos 0⟩,
     dite_eq_left (Nat.zero_le _), primSetAt_zero]
+
+open Classical in
+/-- Sequentially resampling every level-`1` root subtree `u₁ = 0 .. P.numNodes 1 - 1` via
+`subtreeSeedDensity` removes all dependence on initial seeds at levels `1 ≤ j ≤ P.depth`: any two
+starting seed assignments sharing the same level-`0` root seed yield the same final `PMF`. -/
+theorem foldRootSubtrees_congr_seed_zero {P : TreeSchedule}
+    (hcr : P.ConcentrationReady) (S : Finset (Fin P.paddedUniv))
+    {s₁ s₂ : P.SeedAssignment}
+    (h0 : s₁.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩ =
+      s₂.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩)
+    (stepKernel : ℕ → P.SeedAssignment → PMF P.SeedAssignment)
+    (hkern : ∀ (u₁ : ℕ) (hu₁ : u₁ < P.numNodes 1) (s g : P.SeedAssignment),
+      stepKernel u₁ s g = subtreeSeedDensity P hcr S 1 ⟨u₁, hu₁⟩ s g) :
+    foldStepPMF stepKernel 0 (P.numNodes 1) s₁ =
+      foldStepPMF stepKernel 0 (P.numNodes 1) s₂ := by
+  have hfold (s g : P.SeedAssignment) :
+      foldStepPMF stepKernel 0 (P.numNodes 1) s g =
+        rootSubtreePref hcr S s (PMF.pure (s.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩))
+          (P.numNodes 1) g := by
+    have hμ : ∀ x : P.SeedAssignment, PMF.pure s x =
+        rootSubtreePref hcr S s (PMF.pure (s.seed 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩))
+          0 x := fun x => by
+      dsimp only [rootSubtreePref]
+      rw [Finset.filter_false_of_mem (fun _ _ => Nat.not_lt_zero _), Finset.prod_empty, mul_one,
+        PMF.pure_apply, PMF.pure_apply]
+      by_cases heq : x = s
+      · subst x
+        rw [ite_eq_left rfl, ite_eq_left (fun _ _ _ _ _ => rfl : OffFrom s 0 s), ite_eq_left rfl]
+      · rw [ite_eq_right heq]
+        by_cases hoff : OffFrom s 0 x
+        · rw [ite_eq_left hoff]
+          symm
+          refine ite_eq_right fun htop => heq ?_
+          ext j hj v
+          rcases Nat.eq_zero_or_pos j with rfl | hj1
+          · rw [Subsingleton.elim v ⟨0, P.numNodes_pos 0⟩]
+            exact htop
+          · exact hoff j hj v hj1 (Nat.zero_le _)
+        · rw [ite_eq_right hoff]
+    exact (congrArg (fun p : PMF _ => p g)
+      (PMF.pure_bind s (foldStepPMF stepKernel 0 (P.numNodes 1)))).symm.trans
+      (foldRootSubtrees_pref hcr S s hμ stepKernel hkern (P.numNodes 1) le_rfl g)
+  ext g
+  rw [hfold s₁ g, hfold s₂ g]
+  dsimp only [rootSubtreePref]
+  rw [ite_eq_left (fun _ _ v hj1 hge => absurd hge (not_le.mpr (P.ancestorAt hj1 v).isLt) :
+        OffFrom s₁ (P.numNodes 1) g),
+    ite_eq_left (fun _ _ v hj1 hge => absurd hge (not_le.mpr (P.ancestorAt hj1 v).isLt) :
+        OffFrom s₂ (P.numNodes 1) g),
+    h0]
 
 /-! ## Section 5: Non-Vacuity Witness -/
 

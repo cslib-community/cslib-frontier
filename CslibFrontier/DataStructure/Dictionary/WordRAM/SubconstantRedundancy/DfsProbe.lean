@@ -24,8 +24,9 @@ matching invariant (`Sub3SubtreeMatches`), lookup-table representation (`DfsLook
 needed on a hit (`cost ≤ 10`, empty modifies-set).
 
 `DfsEnv`, `DfsProbeArgs`, `DfsProbeResult`, `DfsProbeReady`, `DfsProbePre`, `Sub3SubtreeMatches`,
-`DfsLookupEntrySpec`, `DfsLookupTabRep`, and the `Memory.FramedTriple` / `Realizes .exact`
-certificates are original formalization infrastructure over `DfsLevelDesc` and `InnerStorageTable`.
+`DfsLookupEntrySpec`, `DfsLookupTabRep`, and the `Memory.FramedTriple` / `RealizesBounded .exact`
+certificates are original formalization infrastructure over `DfsLevelDesc` and
+`InnerStorageTable`.
 
 ## Main definitions
 
@@ -45,7 +46,8 @@ certificates are original formalization infrastructure over `DfsLevelDesc` and `
 * `sub3SubtreeMatches_of_slice`: constructs `Sub3SubtreeMatches` from single-slice agreement via
   `extractNodeSeed_congr_of_slice` and `InnerTableMetaRep.congr`.
 * `DfsLookupTabRep.congr`: bitstream slice congruence for `DfsLookupTabRep`.
-* `realizes_dfsProbeGen`: uniform `Realizes .exact` certificate for `dfsProbeGenProg`.
+* `realizesBounded_dfsProbeGen`: uniform `RealizesBounded .exact` certificate for
+  `dfsProbeGenProg`.
 * `dfsProbe_clientResult_of_ready`, `dfsProbe_clientResult_of_pre`: `DfsProbeReady` and
   `DfsProbePre`-level `clientResult` / bounds specifications for `dfsProbeGenProg`.
 * `dfsProbe_framedTriple`: `Memory.FramedTriple` specification (`cost ≤ 10`, frame `∅`) establishing
@@ -157,11 +159,14 @@ theorem sub3_u_val_lt (P : TreeSchedule) {j : ℕ} (h3j : 3 ≤ j)
     (u₃.val <<< cumBranchFrom P 3 j) + v_rel < P.numNodes j :=
   Nat.shiftLeft_eq _ _ ▸ (Nat.add_lt_add_left hv_rel _).trans_le (subtreeBase_add_count_le P h3j u₃)
 
-/-- Relation asserting that the `< 2 ^ sub3TotalBits`-bit integer `M` matches the seeds, inner
-storage-table metadata, and leaf domain subsets of `(st, u₃)` across all `3 ≤ j ≤ depth`. -/
+/-- Relation asserting that `sub3TotalBits P leafSubBits ≤ w` (satisfying `Bitstream.readBitsAt`'s
+two-word `k ≤ w` field-width contract) and that the `< 2 ^ sub3TotalBits`-bit integer `M` matches
+the seeds, inner storage-table metadata, and leaf domain subsets of `(st, u₃)` across all
+`3 ≤ j ≤ depth`. -/
 @[expose] def Sub3SubtreeMatches (P : TreeSchedule)
     (n_clmul w streamBase leafSubBits : ℕ)
     (st : P.TreeState) (u₃ : Fin (P.numNodes 3)) (M : ℕ) : Prop :=
+  sub3TotalBits P leafSubBits ≤ w ∧
   M < 2 ^ sub3TotalBits P leafSubBits ∧
   ∀ (off₀ : ℕ) (mem : ℕ → ℕ),
     readBitsAt streamBase off₀ (sub3TotalBits P leafSubBits) w mem = M →
@@ -219,12 +224,9 @@ theorem sub3SubtreeMatches_of_slice {P : TreeSchedule}
             ⟨(st.leaves (hjeq ▸ u_j)).dom, (st.leaves (hjeq ▸ u_j)).card_dom⟩).val)) :
     Sub3SubtreeMatches P n_clmul w streamBase leafSubBits st u₃
       (readBitsAt streamBase baseOff (sub3TotalBits P leafSubBits) w mem₀) := by
-  refine ⟨readBitsAt_lt _ _ _ _ _, fun off₀ mem heq j h3j hjd v_rel hv_rel => ?_⟩
+  refine ⟨hlen, readBitsAt_lt _ _ _ _ _, fun off₀ mem heq j h3j hjd v_rel hv_rel => ?_⟩
   obtain ⟨hs0, hm0⟩ := hseed j h3j hjd v_rel hv_rel
-  have hrel_le : sub3RelOff P leafSubBits j + v_rel * sub3NodeBits P leafSubBits j +
-      sub3NodeBits P leafSubBits j ≤ sub3TotalBits P leafSubBits := by
-    stride_omega [sub3RelOff_add_level_le_total P leafSubBits h3j hjd,
-      numNodes_div_eq_two_pow_cumBranchFrom P h3j ▸ hv_rel]
+  have hrel_le := sub3RelOff_add_node_le_total P leafSubBits h3j hjd hv_rel
   refine ⟨hs0.trans (by
     simpa only [Nat.add_assoc] using (extractNodeSeed_congr_of_slice hlen
       ((Nat.add_le_add_left (Nat.le_add_right _ _) _).trans hrel_le) heq).symm), ?_⟩
@@ -244,11 +246,15 @@ theorem sub3SubtreeMatches_of_slice {P : TreeSchedule}
 
 /-! ## Section 2: Level-3 DFS lookup table representation -/
 
-/-- Entry-level specification for a packed DFS lookup entry `entry` at `(M, id3)`. -/
+/-- Entry-level specification for a packed DFS lookup entry `entry` at `(M, id3)`. Enforces the
+positive field-width guard `sub3TotalBits P e.leafSubBits ≤ e.sc.w` (matching
+`Bitstream.readBitsAt`'s two-word `k ≤ w` contract) so `Sub3SubtreeMatches` cannot collapse
+vacuously when `sub3TotalBits P e.leafSubBits > e.sc.w`. -/
 @[expose] def DfsLookupEntrySpec (P : TreeSchedule) (e : DfsEnv) (n_clmul : ℕ)
     (h3 : 3 ≤ P.depth) (id3 : Fin (2 ^ P.idBits 3)) (M entry : ℕ) : Prop :=
   let tag := entry &&& (2 ^ e.tagBits - 1)
   let payload := entry >>> e.tagBits
+  sub3TotalBits P e.leafSubBits ≤ e.sc.w ∧
   tag ≤ P.depth - 2 ∧
   ∀ (st : P.TreeState) (u₃ : Fin (P.numNodes 3)) (q₃ : Fin (P.quotUniv 3)),
     Sub3SubtreeMatches P n_clmul e.sc.w e.sc.streamBase e.leafSubBits st u₃ M →
@@ -270,15 +276,21 @@ theorem sub3SubtreeMatches_of_slice {P : TreeSchedule}
             (st.seeds.nodeAt j₀ hjd x))
 
 /-- Representation invariant for the Section 5.6 precomputed level-3 DFS lookup table at
-`e.dfsTabOff` (`3 ≤ depth`). -/
+`e.dfsTabOff` (`3 ≤ depth`). Under `3 ≤ P.depth`, positively enforces
+`e.sub3TotalBits = sub3TotalBits P e.leafSubBits` and `sub3TotalBits P e.leafSubBits ≤ e.sc.w`
+(matching `Bitstream.readBitsAt`'s two-word `k ≤ w` contract) so neither `e.sub3TotalBits = 0`
+nor `sub3TotalBits P e.leafSubBits > e.sc.w` satisfies the invariant vacuously. -/
 @[expose] def DfsLookupTabRep (P : TreeSchedule)
     (e : DfsEnv) (n_clmul : ℕ) (mem : ℕ → ℕ) : Prop :=
-  ∀ (h3 : 3 ≤ P.depth) (M : ℕ), M < 2 ^ e.sub3TotalBits →
-    ∀ (id3 : Fin (2 ^ P.idBits 3)),
-      DfsLookupEntrySpec P e n_clmul h3 id3 M
-        (readBitsAt e.sc.streamBase
-          (e.dfsTabOff + ((M <<< P.idBits 3) + id3.val) * e.dfsEntryBits)
-          e.dfsEntryBits e.sc.w mem)
+  ∀ (h3 : 3 ≤ P.depth),
+    e.sub3TotalBits = sub3TotalBits P e.leafSubBits ∧
+    sub3TotalBits P e.leafSubBits ≤ e.sc.w ∧
+    ∀ (M : ℕ), M < 2 ^ e.sub3TotalBits →
+      ∀ (id3 : Fin (2 ^ P.idBits 3)),
+        DfsLookupEntrySpec P e n_clmul h3 id3 M
+          (readBitsAt e.sc.streamBase
+            (e.dfsTabOff + ((M <<< P.idBits 3) + id3.val) * e.dfsEntryBits)
+            e.dfsEntryBits e.sc.w mem)
 
 /-- Bitstream slice congruence for `DfsLookupTabRep`. -/
 theorem DfsLookupTabRep.congr {P : TreeSchedule}
@@ -290,11 +302,13 @@ theorem DfsLookupTabRep.congr {P : TreeSchedule}
       readBitsAt e.sc.streamBase off e.dfsEntryBits e.sc.w mem' =
         readBitsAt e.sc.streamBase off e.dfsEntryBits e.sc.w mem) :
     DfsLookupTabRep P e n_clmul mem' := by
-  intro h3 M hM id3
+  intro h3
+  obtain ⟨hsub3, hlen, hentry⟩ := h h3
+  refine ⟨hsub3, hlen, fun M hM id3 => ?_⟩
   have hidx_lt : (M <<< P.idBits 3) + id3.val < 2 ^ (e.sub3TotalBits + P.idBits 3) := by
     simp only [Nat.shiftLeft_eq, Nat.pow_add]; stride_omega
   exact (heq (e.dfsTabOff + ((M <<< P.idBits 3) + id3.val) * e.dfsEntryBits)
-    (Nat.le_add_right _ _) (by stride_omega)).symm ▸ h h3 M hM id3
+    (Nat.le_add_right _ _) (by stride_omega)).symm ▸ hentry M hM id3
 
 /-! ## Section 3: `O(1)` subtree probe program and specifications -/
 
@@ -552,10 +566,10 @@ private theorem dfsProbe_hit_step_bounds {P : TreeSchedule} {lo : LayoutOffsets}
   exact (Nat.add_lt_add_left hrq_lt _).trans_le
     ((Nat.succ_mul q3 _).symm ▸ Nat.mul_le_mul_right _ hq3)
 
-private theorem realizes_dfsProbeHit :
-    Realizes .exact dfsProbeHitProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_dfsProbeHit :
+    RealizesBounded .exact dfsProbeHitProg WordEncoding.encode WordEncoding.encode
       DfsProbeHitPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals (
     obtain ⟨totalBits, P, lo, n_clmul, hr, hu3, hq3, ht1, htle, hent_lt⟩ := h
     obtain ⟨hj0_ge, hj0_le, hcb_mono, hcb3_w, hidJ_w, hcr3_w, huJ_lt, hqJ_lt⟩ :=
@@ -574,11 +588,12 @@ private theorem realizes_dfsProbeHit :
     | exact ⟨totalBits, trivial, hr.tagBits_pos.trans hr.tagBits_lt, hr.descField_le_w,
         by stride_omega [hr.desc_bound, hr.descTableRep.fieldBits_pos], hr.frontier_le⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `dfsProbeGenProg`. -/
-theorem realizes_dfsProbeGen :
-    Realizes .exact dfsProbeGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`dfsProbeGenProg`. -/
+theorem realizesBounded_dfsProbeGen :
+    RealizesBounded .exact dfsProbeGenProg WordEncoding.encode WordEncoding.encode
       DfsProbePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_dfsProbeHit]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_dfsProbeHit]
   all_goals (
     obtain ⟨totalBits, P, lo, n_clmul, hr, hu3, hid3, hq3, htag_le⟩ := h
     obtain ⟨hsub3_pos, hsub3_w, hm_bd, hm_fit, hM_lt, hM_sh_w, hidx_lt, hidx_w,
@@ -709,7 +724,8 @@ theorem dfsProbe_framedTriple {P : TreeSchedule} {lo : LayoutOffsets} {e : DfsEn
             (st.seeds.nodeAt r.level hjd x)) := by
   obtain ⟨_, _, hm_bd, _, hM_lt, _, _, _, _, htab_bd, _⟩ :=
     dfsProbe_index_bounds hr u₃.isLt id3.isLt
-  obtain ⟨htag_le, hor⟩ := htab hr.depth_ge _ hM_lt id3
+  obtain ⟨_, _, htab_entries⟩ := htab hr.depth_ge
+  obtain ⟨_, htag_le, hor⟩ := htab_entries _ hM_lt id3
   rw [hr.w_eq] at htag_le hor
   have hres := dfsProbe_clientResult_of_ready (a := ⟨e, u₃.val, id3.val, q₃.val⟩)
     hr u₃.isLt q₃.isLt htag_le
@@ -874,6 +890,32 @@ private example :
   exact ⟨sampleW, sampleEnv, sampleMem, packedWords sampleTotalBits 1 sampleW,
     sample_pre (by decide) (by decide), congrArg DfsProbeResult.level h0,
     sample_pre (by decide) (by decide), congrArg DfsProbeResult.level h1.1⟩
+
+private theorem sample_eight_lt_sub3TotalBits : 8 < sub3TotalBits sampleSched 8 := by
+  have hpos := sub3TotalBits_pos sampleSched 0 (by decide)
+  have hdiff : sub3TotalBits sampleSched 8 = sub3TotalBits sampleSched 0 + 8 := by
+    simp only [sub3TotalBits, show sampleSched.depth = 3 from rfl, Finset.Icc_self,
+      Finset.sum_singleton, Nat.div_self (sampleSched.numNodes_pos 3), one_mul, sub3NodeBits,
+      lt_self_iff_false, ↓reduceIte, Nat.add_zero]
+  omega
+
+private example :
+    let e : DfsEnv := { sampleEnv with sc := { sampleEnv.sc with w := 8 } }
+    ¬ DfsLookupTabRep sampleSched e 0 (fun _ => 0) ∧
+    ¬ DfsLookupEntrySpec sampleSched e 0 (by decide) ⟨0, by decide⟩ 0 0 := by
+  intro e
+  exact ⟨fun hrep => Nat.not_le_of_gt sample_eight_lt_sub3TotalBits
+      (hrep (by decide : 3 ≤ sampleSched.depth)).2.1,
+    fun hent => Nat.not_le_of_gt sample_eight_lt_sub3TotalBits hent.1⟩
+
+private example :
+    let e : DfsEnv := { sampleEnv with sub3TotalBits := 0 }
+    ¬ DfsLookupTabRep sampleSched e 0 (fun _ => 0) := by
+  intro e hrep
+  have heq := (hrep (by decide : 3 ≤ sampleSched.depth)).1
+  have hgt := sample_eight_lt_sub3TotalBits
+  change 0 = sub3TotalBits sampleSched 8 at heq
+  omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
 end

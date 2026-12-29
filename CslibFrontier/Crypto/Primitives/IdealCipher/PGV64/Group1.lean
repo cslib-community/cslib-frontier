@@ -9,20 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Basic
 
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Game.FailureEvent
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Group-1 PGV schemes: compression collision and preimage resistance
@@ -99,9 +97,12 @@ private theorem maskArg_eval_eq [AddCommGroup B] (hB : ∀ x : B, x + x = 0) (v�
     s.maskArg.eval v₀ h m = s.inputArg.eval v₀ h m + pgvTwist s (s.keyArg.eval v₀ h m) := by
   have hB' : ∀ x y : B, x + (x + y) = y := fun x y => by rw [← add_assoc, hB, zero_add]
   obtain ⟨a, b, c⟩ := s
-  simp only [pgvGroup1, Finset.mem_filter, Finset.mem_univ, true_and] at hs
-  obtain ⟨ha, hb, hc, hba, hca⟩ := hs
-  cases a <;> cases b <;> cases c <;> simp_all [pgvTwist, add_comm, add_left_comm]
+  cases a <;> cases b <;> cases c
+  all_goals try exact absurd hs (by decide)
+  all_goals simp only [PGVArg.eval, pgvTwist, reduceCtorEq, ↓reduceIte, add_zero]
+  all_goals first | exact add_comm _ _ | rw [add_assoc, hB, add_zero] |
+    rw [add_right_comm, hB, zero_add] | exact (hB' _ _).symm |
+    exact (add_comm m h ▸ hB' m h).symm
 
 /-- A group-1 scheme over blocks of order `2` is Davies–Meyer on `(a, b)` under the twisted
 cipher. -/
@@ -155,7 +156,9 @@ private theorem interpret_pgvTwistHandler [AddCommGroup B] (s : PGVScheme) (E : 
       PMF.pure (evalPerm (pgvTwistCipher s E q.1) q.2)) (pgvTwistHandler s q) =
       PMF.pure (evalPerm (E q.1) q.2) := by
   obtain ⟨k, x | y⟩ := q <;>
-    simp [pgvTwistHandler, pgvTwistCipher, interp_norm, pmf_norm]
+    simp only [pgvTwistHandler, pgvTwistCipher, interp_norm, rhl_inline, evalPerm_forward,
+      evalPerm_inverse, Equiv.coe_fn_mk, Equiv.trans_apply, Equiv.coe_addRight,
+      Equiv.symm_trans_apply, Equiv.addRight_symm, add_sub_cancel_right, add_neg_cancel_right]
 
 variable [Fintype B] [DecidableEq B]
 
@@ -165,15 +168,15 @@ private theorem collisionGame_pgvCompress_eq [AddCommGroup B] (hB : ∀ x : B, x
     {s : PGVScheme} (hs : s ∈ pgvGroup1) (A : CollisionFinder B B) :
     collisionGame (pgvCompress v₀ s) A =
       collisionGame (daviesMeyer (K := B) (B := B)) (pgvToDMFinder v₀ s A) := by
-  unfold collisionGame
-  rw [IdealCipher.complete_nil, PMF.pi_uniformOfFintype]
-  relabel_uniform (pgvTwistCipher s) with E
-  rw [pgvToDMFinder, interpret_map, ProbOracleComp.interpret_simulate]
-  simp_rw [interpret_pgvTwistHandler]
-  rw [PMF.monad_map_eq_map, PMF.map_comp]
-  refine congrArg (fun f => PMF.map f _) (funext fun x => ?_)
-  have hinj := pgvKeyInput_injective v₀ (isDecodable_of_mem_pgvGroup1 hs)
-  simp [collides, pgvCompress_eq_daviesMeyer hB v₀ hs, hinj.eq_iff]
+  simp only [collisionGame, IdealCipher.complete_nil, PMF.pi_uniformOfFintype]
+  rhl_prob_le
+  rhl_rnd using pgvTwistCipher s with E
+  simp only [pgvToDMFinder, interpret_map, ProbOracleComp.interpret_simulate,
+    interpret_pgvTwistHandler, rhl_inline]
+  rhl_bind with x
+  rhl_pure
+  simp only [collides, pgvCompress_eq_daviesMeyer hB v₀ hs, ne_eq,
+    (pgvKeyInput_injective v₀ (isDecodable_of_mem_pgvGroup1 hs)).eq_iff]
 
 /-- **Group-1 compression collision resistance** ([BlackRogawayShrimpton2002], Section 3,
 Lemma 3.3, p. 9): for each of the 12 group-1 PGV schemes over blocks of order `2`, every randomized
@@ -191,15 +194,6 @@ theorem pgvGroup1_collision_le [AddCommGroup B] (hB : ∀ x : B, x + x = 0) (v�
   exact daviesMeyer_collisionGame_le (isQueryBounded_pgvToDMFinder v₀ s hQ)
 
 /-! ### Transferring preimage finders -/
-
-omit [Fintype B] [DecidableEq B] in
-/-- Running the substituted adversary against the twisted cipher is running it against `E`. -/
-private theorem icRun_simulate_pgvTwistHandler [AddCommGroup B] (s : PGVScheme)
-    (E : B → Equiv.Perm B) {α : Type} (A : ProbOracleComp (Spec B B) α) :
-    icRun (pgvTwistCipher s E) (ProbOracleComp.simulate (pgvTwistHandler s) A) = icRun E A := by
-  rw [icRun, ProbOracleComp.interpret_simulate]
-  simp_rw [interpret_pgvTwistHandler]
-  rfl
 
 omit [Fintype B] [DecidableEq B] in
 /-- The Davies–Meyer preimage finder obtained from a group-1 preimage finder `A`. -/
@@ -221,16 +215,14 @@ private theorem pgvPreimageGame_pgvCompress_eq [AddCommGroup B] (hB : ∀ x : B,
     (v₀ σ : B) {s : PGVScheme} (hs : s ∈ pgvGroup1) (A : ProbOracleComp (Spec B B) (B × B)) :
     pgvPreimageGame (pgvCompress v₀ s) σ A =
       pgvPreimageGame (daviesMeyer (K := B) (B := B)) σ (pgvToDMInverter v₀ s A) := by
-  unfold pgvPreimageGame
-  rw [IdealCipher.complete_nil, PMF.pi_uniformOfFintype]
-  relabel_uniform (pgvTwistCipher s) with E
-  have hmap : icRun (pgvTwistCipher s E) (pgvKeyInput v₀ s <$>
-      ProbOracleComp.simulate (pgvTwistHandler s) A) = (icRun E A).map (pgvKeyInput v₀ s) := by
-    rw [icRun, interpret_map, ← icRun, icRun_simulate_pgvTwistHandler]
-    rfl
-  rw [pgvToDMInverter, hmap, PMF.map_comp]
-  refine congrArg (fun f => PMF.map f _) (funext fun p => ?_)
-  simp [pgvCompress_eq_daviesMeyer hB v₀ hs]
+  simp only [pgvPreimageGame, IdealCipher.complete_nil, PMF.pi_uniformOfFintype]
+  rhl_prob_le
+  rhl_rnd using pgvTwistCipher s with E
+  simp only [pgvToDMInverter, icRun, interpret_map, ProbOracleComp.interpret_simulate,
+    interpret_pgvTwistHandler, rhl_inline]
+  rhl_bind with p
+  rhl_pure
+  simp only [pgvCompress_eq_daviesMeyer hB v₀ hs]
 
 /-! ### Davies–Meyer preimage resistance via the exact lazy sampler -/
 
@@ -259,13 +251,10 @@ private theorem pgvPreimageGame_daviesMeyer_eq [Add B] (σ : B)
         (PMF.pi (fun _ : B => PMF.uniformOfFintype (Equiv.Perm B))).bind fun E =>
           interpret (fun (q : Query B B) => PMF.pure (evalPerm (E q.1) q.2))
             (dmPreimageProgram σ (ProbOracleComp.fixCoins A ω)) := by
-  unfold pgvPreimageGame icRun dmPreimageProgram
-  rw [IdealCipher.complete_nil]
-  simp_rw [← fun E : B → Equiv.Perm B =>
-    ProbOracleComp.bind_interpret_fixCoins A fun (q : Query B B) => evalPerm (E q.1) q.2,
-    PMF.map_bind]
-  pmf_swap with ω E
-  simp only [evalPerm_forward, interp_norm, pmf_norm, daviesMeyer]
+  simp only [pgvPreimageGame, icRun, dmPreimageProgram, IdealCipher.complete_nil,
+    ← ProbOracleComp.bind_interpret_fixCoins, evalPerm_forward, interp_norm, rhl_inline,
+    daviesMeyer, PMF.map]
+  rhl_swap left ω to_front
   rfl
 
 /-- Some cache entry `(x, y)`, under some key, has Davies–Meyer digest `y + x = σ`. -/
@@ -283,11 +272,10 @@ private theorem dmHits_update [Add B] {σ : B} {st : B → Cache B} {k : B} {e :
   obtain ⟨k', e', he', hσ⟩ := h
   by_cases hk : k' = k
   · subst hk
-    rcases List.mem_cons.mp (by simpa using he') with rfl | he'
+    rcases List.mem_cons.mp (by rwa [Function.update_self] at he' : e' ∈ e :: st k') with rfl | he'
     · exact Or.inr hσ
     · exact Or.inl ⟨k', e', he', hσ⟩
-  · rw [Function.update_of_ne hk] at he'
-    exact Or.inl ⟨k', e', he', hσ⟩
+  · exact Or.inl ⟨k', e', by rwa [Function.update_of_ne hk] at he', hσ⟩
 
 omit [Fintype B] [DecidableEq B] in
 private theorem digest_toCacheEntry_injective [AddCommGroup B] (pq : PermQuery B) :
@@ -301,8 +289,9 @@ private theorem sum_length_le_of_mem_support_answer [Nonempty B] (q : Query B B)
   rcases x with ⟨a, st'⟩
   supp_cases hx [IdealCipher.answer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   refine IdealCipher.sum_length_update_le ?_
-  rcases RandomPermutation.mem_support_answer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
-    dsimp only at hc <;> simp [hc]
+  rcases RandomPermutation.mem_support_answer hbc with ⟨-, hc⟩ | ⟨-, hc⟩
+  · exact (congrArg List.length hc).trans_le (Nat.le_succ _)
+  · exact (congrArg List.length hc).le
 
 private theorem toOuterMeasure_dmHits_answer_le [AddCommGroup B] (σ : B) (q : Query B B)
     (st : B → Cache B) (hst : ¬DMHits σ st) {Q : ℕ} (hsz : (st q.1).length ≤ Q) :
@@ -312,63 +301,27 @@ private theorem toOuterMeasure_dmHits_answer_le [AddCommGroup B] (σ : B) (q : Q
   have : Nonempty B := ⟨0⟩
   obtain ⟨k, pq⟩ := q
   dsimp only at hsz
-  have hcard : Fintype.card B - (st k).length ≤ (freshAnswers (st k) pq).card :=
-    card_freshAnswers_ge (st k) pq
+  have hcard := card_freshAnswers_ge (st k) pq
   simp only [IdealCipher.answer, PMF.toOuterMeasure_map_apply]
   cases h : cachedAnswer (st k) pq with
   | some a =>
     rw [RandomPermutation.answer_of_cachedAnswer_eq_some h, PMF.toOuterMeasure_pure_apply]
-    simp [hst]
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.update_eq_self, hst, ↓reduceIte,
+      zero_le]
   | none =>
     by_cases hne : (freshAnswers (st k) pq).Nonempty
     · rw [answer_of_cachedAnswer_eq_none h hne, PMF.toOuterMeasure_map_apply,
         Probability.PMF.toOuterMeasure_uniformOfFinset]
-      calc _ ≤ (1 : ℝ≥0∞) * ((freshAnswers (st k) pq).card : ℝ≥0∞)⁻¹ := by
-            gcongr
-            norm_cast
-            refine Finset.card_le_one.mpr fun a ha b hb => ?_
-            simp only [Finset.mem_filter, Set.mem_preimage, Set.mem_ofPred_eq] at ha hb
-            refine digest_toCacheEntry_injective pq ?_
-            exact ((dmHits_update ha.2).resolve_left hst).trans
-              ((dmHits_update hb.2).resolve_left hst).symm
-        _ ≤ _ := by
-            rw [one_mul]
-            gcongr
-            omega
-    · have h0 : Fintype.card B - Q = 0 := by
-        rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty] at hcard
-        omega
-      simp [h0]
-
-omit [Fintype B] [DecidableEq B] in
-/-- A size-guarded union bound: if, from a good state of size below `M`, each call turns bad with
-probability at most `ε`, and each call grows the size by at most `1`, then a program making at
-most `n` calls from a good state of size at most `M - n` ends bad with probability at most
-`n · ε`. -/
-private theorem toOuterMeasure_bad_le_of_size {ι S α : Type} {spec : ι → Type}
-    {handler : (q : ι) → StateT S PMF (spec q)} {bad : S → Prop} (size : S → ℕ) (M : ℕ)
-    (ε : ℝ≥0∞)
-    (hstep : ∀ q s, ¬bad s → size s < M → (handler q s).toOuterMeasure {x | bad x.2} ≤ ε)
-    (hgrow : ∀ q s, ∀ x ∈ (handler q s).support, size x.2 ≤ size s + 1)
-    {program : OracleComp spec α} {n : ℕ} (hn : IsQueryBounded program n) {s : S}
-    (hs : ¬bad s) (hsz : size s + n ≤ M) :
-    ((interpret handler program).run s).toOuterMeasure {x | bad x.2} ≤ n * ε := by
-  induction hn generalizing s with
-  | pure a n =>
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply, ite_eq_right (show (a, s) ∉ {x : α × S | bad x.2} from hs)]
-    exact zero_le
-  | liftBind q cont n _ ih =>
-    simp only [interp_norm, Probability.PMF.monad_bind_eq_bind]
-    calc _ ≤ (handler q s).toOuterMeasure {x | bad x.2} + n * ε :=
-          Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ _ fun y hmem hy =>
-            ih y.1 hy (by have := hgrow q s y hmem; omega)
-      _ ≤ ε + n * ε := by
-          gcongr
-          exact hstep q s hs (by omega)
-      _ = (n + 1 : ℕ) * ε := by
-          push_cast
-          ring
+      refine (mul_le_mul' (b := (1 : ℝ≥0∞)) ?_ le_rfl).trans ?_
+      · norm_cast
+        refine Finset.card_le_one.mpr fun a ha b hb => digest_toCacheEntry_injective pq ?_
+        simp only [Finset.mem_filter, Set.mem_preimage, Set.mem_ofPred_eq] at ha hb
+        exact ((dmHits_update ha.2).resolve_left hst).trans
+          ((dmHits_update hb.2).resolve_left hst).symm
+      · rw [one_mul]
+        exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (by omega))
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty] at hcard
+      simp only [show Fintype.card B - Q = 0 by omega, Nat.cast_zero, ENNReal.inv_zero, le_top]
 
 private theorem dmHits_of_mem_support [Add B] [Nonempty B] (σ : B)
     {C : OracleComp (Spec B B) (B × B)} {st₀ st : B → Cache B}
@@ -379,7 +332,7 @@ private theorem dmHits_of_mem_support [Add B] [Nonempty B] (σ : B)
     ⟨⟨p, stA⟩, -, ⟨y, st₁⟩, hy, hbool, rfl⟩
   supp_cases hy [IdealCipher.answer, StateT.run] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   refine ⟨p.1, (p.2, b), ?_, of_decide_eq_true hbool.symm⟩
-  simpa [PermQuery.toCacheEntry_forward] using
+  simpa only [PermQuery.toCacheEntry_forward, Function.update_self] using
     RandomPermutation.toCacheEntry_mem_of_mem_support_answer hbc
 
 /-- **Davies–Meyer preimage bound for a coin-fixed finder**: against uniformly random independent
@@ -392,21 +345,21 @@ private theorem dmPreimageProgram_le [AddCommGroup B] (σ : B) {C : OracleComp (
         (dmPreimageProgram σ C)) true ≤
       ((Q + 1 : ℕ) : ℝ≥0∞) * ((Fintype.card B - Q : ℕ) : ℝ≥0∞)⁻¹ := by
   have : Nonempty B := ⟨0⟩
-  have hlazy := uniform_interpret_eq_lazy (Key := B) (Block := B) (dmPreimageProgram σ C)
-  rw [Probability.PMF.monad_bind_eq_bind] at hlazy
-  rw [hlazy]
+  rw [← Probability.PMF.monad_bind_eq_bind, uniform_interpret_eq_lazy (Key := B) (Block := B)]
   refine (Cslib.Probability.PMF.map_apply_le_toOuterMeasure _ Prod.fst true
       fun ⟨b, st⟩ hsupp hb =>
         dmHits_of_mem_support σ ((show b = true from hb) ▸ hsupp)).trans
-    (toOuterMeasure_bad_le_of_size (handler := IdealCipher.answer) (bad := DMHits σ)
-      (fun st : B → Cache B => ∑ k, (st k).length) (Q + 1) _
-      (fun q st hst hsz => toOuterMeasure_dmHits_answer_le σ q st hst
-        (by
-          have := Finset.single_le_sum (fun k _ => Nat.zero_le ((st k).length))
-            (Finset.mem_univ q.1)
-          omega))
-      sum_length_le_of_mem_support_answer (isQueryBounded_dmPreimageProgram σ hC)
-      (not_dmHits_nil σ) (by simp))
+    ((Cslib.Crypto.Game.toOuterMeasure_bad_le_sum_Ico_of_isCostBounded
+      (handler := IdealCipher.answer) (fun _ => 1) (fun _ => True) (DMHits σ)
+      (fun st : B → Cache B => ∑ k, (st k).length) (Q + 1)
+      (fun _ => ((Fintype.card B - Q : ℕ) : ℝ≥0∞)⁻¹) monotoneOn_const
+      (fun q st _ hst hsz => by
+        have := Finset.single_le_sum (fun k _ => Nat.zero_le ((st k).length)) (Finset.mem_univ q.1)
+        simpa only [Nat.Ico_succ_singleton, Finset.sum_singleton] using
+          toOuterMeasure_dmHits_answer_le σ q st hst (by omega))
+      (fun q st _ _ _ x hx _ => ⟨trivial, sum_length_le_of_mem_support_answer q st x hx⟩)
+      (isQueryBounded_dmPreimageProgram σ hC) trivial (not_dmHits_nil σ) (by simp)).trans_eq
+      (by simp))
 
 private theorem div_sub_le_two_mul_div {Q N : ℕ} (h : 2 * (Q + 1) ≤ N) :
     ((Q + 1 : ℕ) : ℝ) * ((N - Q : ℕ) : ℝ)⁻¹ ≤ 2 * (Q + 1 : ℝ) / N := by
@@ -433,8 +386,7 @@ theorem pgvGroup1_preimage_le [AddCommGroup B] (hB : ∀ x : B, x + x = 0) (v₀
     ennreal_to_real at hle
     exact hle.trans (div_sub_le_two_mul_div h2)
   · refine (Probability.PMF.toReal_apply_le_one _ _).trans ?_
-    have hN : 0 < Fintype.card B := Fintype.card_pos_iff.mpr ⟨0⟩
-    rw [le_div_iff₀ (by exact_mod_cast hN), one_mul]
+    rw [le_div_iff₀ (Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨0⟩)), one_mul]
     exact_mod_cast (by omega : Fintype.card B ≤ 2 * (Q + 1))
 
 /-- **Group-1 compression inversion resistance** ([BlackRogawayShrimpton2002], Section 6,

@@ -16,12 +16,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Trace
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -31,8 +31,8 @@ import CslibFrontier.Tactic.SuppCases
 # Single-Request Issuance Blindness
 
 This module formalizes two narrowed security steps toward IETF RFC 9578 (*Privacy Pass Issuance
-Protocols*, S. Celi, A. Davidson, S. Valdez, and C. A. Wood, June 2024; Section 5,
-locator not verified) on top of the merged RFC 9497 VOPRF specification
+Protocols*, S. Celi, A. Davidson, S. Valdez, and C. A. Wood, June 2024, Sections 5.1-5.4) on top
+of the merged RFC 9497 VOPRF specification
 (`CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec`) and the merged word-level ROM Diffie–Hellman
 OPRF security framework (`CslibFrontier.Crypto.Protocols.OPRF.Scheme`,
 `CslibFrontier.Crypto.Protocols.OPRF.Security`). Full blind-issuance RFC 9578 VOPRF one-more
@@ -146,10 +146,12 @@ separately in `#18278`:
 ## References
 
 * S. Celi, A. Davidson, S. Valdez, and C. A. Wood, *Privacy Pass Issuance Protocols*, IETF RFC
-  9578, June 2024 (locator not verified).
+  9578, June 2024, Section 5 (Sections 5.1-5.4, privately verifiable token issuance and
+  verification) and Section 7 (Security Considerations).
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023], Section 3.1 (`modeVOPRF = 0x01`), Sections 3.3.1-3.3.2
+  (`VOPRF Protocol`), and Section 4.4 (`OPRF(P-384, SHA-384)`).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 11.6.3 (eq. (11.21), pp. 454–456) and Exercise 11.3
   (p. 458).
@@ -275,22 +277,20 @@ private noncomputable def oprfReplyLimit (F : PrimeOrderGroupFamily) (outLen : �
   | .eval => outLen n
 
 private noncomputable def directEvalLogHandler (F : PrimeOrderGroupFamily) (outLen : ℕ → ℕ)
-    (n : ℕ) (d : F.Desc) (req : OPRFOp × List Bool) :
-    StateT (List (List Bool)) (FunctionOracleComp OPRFOp) (List Bool) :=
-  fun issued =>
-    (fun reply => (reply, match req.1 with | .eval => req.2 :: issued | _ => issued)) <$>
-      (List.take (oprfReplyLimit F outLen n d req.1) <$>
-        ProbOracleComp.query (spec := fun _ : OPRFOp × List Bool => List Bool) req)
+    (n : ℕ) (d : F.Desc) :
+    (req : OPRFOp × List Bool) →
+      StateT (List (List Bool)) (FunctionOracleComp OPRFOp) (List Bool) :=
+  OracleComp.traceHandler
+    (fun req => List.take (oprfReplyLimit F outLen n d req.1) <$>
+      ProbOracleComp.query (spec := fun _ : OPRFOp × List Bool => List Bool) req)
+    (fun req _ => match req.1 with | .eval => [req.2] | _ => [])
 
 private noncomputable def runWithIssuanceLog (F : PrimeOrderGroupFamily) (outLen : ℕ → ℕ)
     (adversary : ℕ × F.Desc × List Bool → FunctionOracleComp OPRFOp TokenForgeryAttempt)
     (input : ℕ × F.Desc × List Bool) :
     FunctionOracleComp OPRFOp (TokenForgeryAttempt × List (List Bool)) :=
-  (OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (directEvalLogHandler F outLen input.1 input.2.1))
-    (adversary input)).run []
+  let (n, d, _) := input
+  (ProbOracleComp.simulateState (directEvalLogHandler F outLen n d) (adversary input)).run []
 
 private def selectFreshClaim (attempt : TokenForgeryAttempt) (issued : List (List Bool)) :
     Option TokenClaim :=
@@ -409,6 +409,7 @@ private theorem isOraclePPTOn_runWithIssuanceLog {F : PrimeOrderGroupFamily}
     (by polytime) (isOraclePPTOn_directEvalLogHandlerStep hout) (by polytime) (by growth_poly) ?_
   intro caller req issued result hresult
   obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+  dsimp only
   cases req.1
   · exact Or.inl rfl
   · exact Or.inl rfl
@@ -493,7 +494,7 @@ private theorem memoize_discard_bind {β : Type} (dist : List Bool → PMF (List
     (q₁ q₂ : List Bool) (f : List Bool → PMF β) (cache : List (List Bool × List Bool)) :
     ((memoize dist q₁ cache).bind fun r => (memoize dist q₂ r.2).bind fun r' => f r'.1) =
     (memoize dist q₂ cache).bind fun r' => f r'.1 := by
-  simpa only [ProbOracleComp.runWith_query, pmf_norm] using
+  simpa only [ProbOracleComp.runWith_query, rhl_inline] using
     congrArg (PMF.bind · f) (RandomOracle.runWith_memoize_discard_prog dist
       (ProbOracleComp.query (spec := fun _ : List Bool => List Bool) q₁)
       (ProbOracleComp.query (spec := fun _ : List Bool => List Bool) q₂) cache)
@@ -506,13 +507,15 @@ private theorem evalRealTokenClaim_after (F : PrimeOrderGroupFamily) (n : ℕ) (
       Prod.fst <$> evalRealTokenClaim F n d outLen k c st₁) =
     ProbComp.eval (Prod.fst <$> evalRealTokenClaim F n d outLen k c st) := by
   rcases st with ⟨cH, cH'⟩
-  simp only [evalRealTokenClaim, oprfPRFRealHandler, ProbComp.eval_memoize, pmf_norm]
+  simp only [evalRealTokenClaim, oprfPRFRealHandler, ProbComp.eval_memoize, rhl_inline]
   refine (congrArg (PMF.bind _) (funext fun r₁ => ?_)).trans
     (memoize_discard_bind (fun _ => ProbComp.eval (oprfSampleGroupWord F n d)) x₀ c.tokenInput
       (fun hWord => (memoize (fun _ => ProbComp.eval (BitString.sampleList outLen))
         (encProd encBits encBits (c.tokenInput, F.smul (d, k, hWord))) cH').bind fun r₄ =>
           PMF.pure (r₄.1 == c.authenticator)) cH)
-  pmf_swap with r₃
+  change ((_ : PMF _).bind fun _ => (_ : PMF _).bind fun r₃ => _) = _
+  rhl_swap left r₃ to_front
+  refine congrArg (PMF.bind _) (funext fun r₃ => ?_)
   exact memoize_discard_bind _ _ _ (fun y => PMF.pure (y == c.authenticator)) _
 
 private theorem verifyRealTokenClaims_prob_le_mem (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -524,16 +527,16 @@ private theorem verifyRealTokenClaims_prob_le_mem (F : PrimeOrderGroupFamily) (n
   | nil => cases hc
   | cons c₀ cs ih =>
     rcases List.mem_cons.mp hc with rfl | hcs
-    · simp only [verifyRealTokenClaims, pmf_norm]
+    · simp only [verifyRealTokenClaims, rhl_inline]
       exact PMF.bind_apply_mono_on_support _ true fun
-        | (false, _), _ => by simp
+        | (false, _), _ => by simp only [Bool.false_eq_true, ↓reduceIte, rhl_inline, le_rfl]
         | (true, _), _ => (PMF.coe_le_one _ true).trans_eq (PMF.pure_apply_self true).symm
     · rw [← evalRealTokenClaim_after F n d outLen k c₀.tokenInput c st]
-      simp only [verifyRealTokenClaims, evalRealTokenClaim, pmf_norm]
+      simp only [verifyRealTokenClaims, evalRealTokenClaim, rhl_inline]
       exact PMF.bind_apply_mono_on_support _ true fun ⟨expected, st₁⟩ _ => by
         split_ifs
-        · simpa only [evalRealTokenClaim, pmf_norm] using ih hcs st₁
-        · simp
+        · simpa only [evalRealTokenClaim, rhl_inline] using ih hcs st₁
+        · simp only [rhl_inline, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
 private def RealCacheLenBounded (F : PrimeOrderGroupFamily) (d : F.Desc) (outLen : ℕ)
     (st : List (List Bool × List Bool) × List (List Bool × List Bool)) : Prop :=
@@ -589,27 +592,26 @@ private theorem runWith_runWithIssuanceLog_real_eq {α : Type} (F : PrimeOrderGr
     (hst : RealCacheLenBounded F d (outLen n) st) (issued : List (List Bool)) :
     (ProbOracleComp.runWith
         (fun req s => ProbComp.eval (oprfPRFRealHandler F n d (outLen n) k req s))
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (directEvalLogHandler F outLen n d))
-          prog).run issued) st).map (fun ((a, iss'), st') => (a, (st', iss'))) =
+        ((ProbOracleComp.simulateState (directEvalLogHandler F outLen n d) prog).run issued)
+        st).map (fun ((a, iss'), st') => (a, (st', iss'))) =
       ProbOracleComp.runWith
         (fun req s => ProbComp.eval (directEvalRealHandler F n d (outLen n) k req s))
-        prog (st, issued) :=
-  ProbOracleComp.runWith_run_interpret_map_state_of_invariant
-    (directEvalLogHandler F outLen n d) _ _
-    (fun iss s => (s, iss)) (fun _ s => RealCacheLenBounded F d (outLen n) s)
-    (fun q _ s hs _ _ _ hm => by
-      supp_cases hm [StateT.run, directEvalLogHandler, runWith_norm, pmf_norm] with
-        ⟨⟨_, _⟩, hr, rfl, rfl, rfl⟩
-      exact (oprfPRFRealHandler_len_preserved F n d outLen k q hs hr).2)
-    (fun q iss s hs => by
-      simp only [StateT.run, directEvalLogHandler, directEvalRealHandler, runWith_norm, pmf_norm]
-      exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun r hr =>
-        congrArg (fun w => (w, r.2, match q.1 with | .eval => q.2 :: iss | _ => iss))
-          (List.take_of_length_le (oprfPRFRealHandler_len_preserved F n d outLen k q hs hr).1))
-    prog issued st hst
+        prog (st, issued) := by
+  rw [directEvalLogHandler, ProbOracleComp.runWith_simulateState_traceHandler]
+  simpa only [id_eq, Prod.mk.eta, PMF.map_id'] using
+    ProbOracleComp.runWith_map_state_of_invariant _ _ id
+      (fun p => RealCacheLenBounded F d (outLen n) p.1)
+      (fun q ⟨s, _⟩ hs _ _ hm => by
+        supp_cases hm [OracleComp.withTrace_apply, runWith_norm, rhl_inline] with
+          ⟨⟨_, _⟩, hr, rfl, rfl, rfl⟩
+        exact (oprfPRFRealHandler_len_preserved F n d outLen k q hs hr).2)
+      (fun q ⟨s, _⟩ hs => by
+        simp only [OracleComp.withTrace_apply, directEvalRealHandler, runWith_norm, rhl_inline,
+          id_eq]
+        refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun r hr => ?_
+        rw [List.take_of_length_le (oprfPRFRealHandler_len_preserved F n d outLen k q hs hr).1]
+        cases q.1 <;> rfl)
+      prog (st, issued) hst
 
 private theorem directEvalOneMoreForgeGame_true_le_realDistinguisher (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (includePK : Bool) (outLen : ℕ → ℕ)
@@ -619,14 +621,12 @@ private theorem directEvalOneMoreForgeGame_true_le_realDistinguisher (F : PrimeO
       oprfPRFWordRealGame F setup includePK outLen
         (directEvalToOPRFDistinguisher F outLen adversary) n true := by
   simp only [directEvalOneMoreForgeGame, oprfPRFWordRealGame, Game.withSetup,
-    directEvalToOPRFDistinguisher, runWithIssuanceLog, ProbOracleComp.eval_runState, pmf_norm]
+    directEvalToOPRFDistinguisher, runWithIssuanceLog, ProbOracleComp.eval_runState, rhl_inline]
   refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun d _ => ?_
   refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun kp _ => ?_
   set pk := if includePK then kp.publicKey else []
-  rw [ProbOracleComp.runWith_bind, PMF.map_bind,
-    ← runWith_runWithIssuanceLog_real_eq F n d outLen kp.secretKey
-      (adversary (n, d, pk)) ([], []) ⟨by simp, by simp⟩ [],
-    PMF.bind_map]
+  rw [← runWith_runWithIssuanceLog_real_eq F n d outLen kp.secretKey
+      (adversary (n, d, pk)) ([], []) ⟨by simp, by simp⟩ [], PMF.bind_map]
   refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true
     fun ⟨⟨attempt, issued⟩, st⟩ hr => ?_
   have hst : RealCacheLenBounded F d (outLen n) st :=
@@ -637,12 +637,10 @@ private theorem directEvalOneMoreForgeGame_true_le_realDistinguisher (F : PrimeO
   by_cases hvalid : (attempt.claims.map TokenClaim.tokenInput).Nodup ∧
       issued.length < attempt.claims.length
   · obtain ⟨c, hsel, hmem, _⟩ := selectFreshClaim_isSome_of_valid hvalid.1 hvalid.2
-    simp only [hvalid, and_self, ↓reduceIte, hsel, Option.elim_some, runWith_norm, pmf_norm]
-    have hle := verifyRealTokenClaims_prob_le_mem F n d (outLen n) kp.secretKey
-      attempt.claims hmem st
-    rw [ProbComp.eval_map] at hle
-    refine hle.trans_eq ?_
-    simp only [evalRealTokenClaim, pmf_norm]
+    simp only [hvalid, and_self, ↓reduceIte, hsel, Option.elim_some, runWith_norm, rhl_inline]
+    refine (ProbComp.eval_map .. ▸ verifyRealTokenClaims_prob_le_mem F n d (outLen n) kp.secretKey
+      attempt.claims hmem st).trans_eq ?_
+    simp only [evalRealTokenClaim, rhl_inline]
     exact congrFun (congrArg DFunLike.coe (Cslib.Probability.PMF.map_congr_on_support _ _ _
       fun r hy => congrArg (· == c.authenticator) (List.take_of_length_le
         (oprfPRFRealHandler_len_preserved F n d outLen kp.secretKey
@@ -679,33 +677,6 @@ private theorem oprfPRFIdealHandler_eval_subset (F : PrimeOrderGroupFamily) (n :
       req.2 cEval (fun p hp => List.mem_cons_of_mem _ (hsub p hp))
       (fun _ _ => List.mem_cons_self) (reply, cEval₁) hmr).2
 
-private theorem runWith_runWithIssuanceLog_ideal_support {α : Type} (F : PrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (outLen : ℕ → ℕ)
-    (prog : FunctionOracleComp OPRFOp α)
-    (st : List (List Bool × List Bool) × List (List Bool × List Bool) ×
-      List (List Bool × List Bool))
-    (issued : List (List Bool)) (hsub : IdealEvalSubset issued st)
-    {a : α} {issued' : List (List Bool)}
-    {st' : List (List Bool × List Bool) × List (List Bool × List Bool) ×
-      List (List Bool × List Bool)}
-    (hmem : ((a, issued'), st') ∈
-      (ProbOracleComp.runWith
-        (fun req s => ProbComp.eval (oprfPRFIdealHandler F n d (outLen n) req s))
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (directEvalLogHandler F outLen n d))
-          prog).run issued) st).support) :
-    IdealEvalSubset issued' st' := by
-  rw [ProbOracleComp.runWith_run_interpret] at hmem
-  supp_cases hmem with ⟨⟨a', iss', s'⟩, hsupp, ⟨rfl, rfl⟩, rfl⟩
-  exact ProbOracleComp.runWith_invariant _ (fun s => IdealEvalSubset s.1 s.2)
-    (fun req ⟨iss, s⟩ hs _ ⟨iss₁, s₁⟩ hm => by
-      supp_cases hm [StateT.run, directEvalLogHandler, runWith_norm, pmf_norm] with
-        ⟨⟨_, _⟩, hr, rfl, rfl, rfl⟩
-      exact oprfPRFIdealHandler_eval_subset F n d (outLen n) req hs hr)
-    prog (issued, st) hsub a' (iss', s') hsupp
-
 private theorem idealDistinguisher_true_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (includePK : Bool) (outLen : ℕ → ℕ)
     (adversary : ℕ × F.Desc × List Bool → FunctionOracleComp OPRFOp TokenForgeryAttempt)
@@ -713,25 +684,30 @@ private theorem idealDistinguisher_true_le (F : PrimeOrderGroupFamily)
     oprfPRFWordIdealGame F setup includePK outLen
         (directEvalToOPRFDistinguisher F outLen adversary) n true ≤
       ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := by
-  simp only [oprfPRFWordIdealGame, Game.withSetup, ProbOracleComp.eval_runState, pmf_norm]
+  simp only [oprfPRFWordIdealGame, Game.withSetup, directEvalToOPRFDistinguisher,
+    runWithIssuanceLog, ProbOracleComp.eval_runState, runWith_norm, rhl_inline]
   refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun d _ => ?_
   refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun kp _ => ?_
   set pk := if includePK then kp.publicKey else []
-  unfold directEvalToOPRFDistinguisher runWithIssuanceLog
-  rw [ProbOracleComp.runWith_bind, PMF.map_bind]
   refine Cslib.Probability.PMF.bind_apply_le_on_support _
     fun ⟨⟨attempt, issued⟩, ⟨cH, cH', cEval⟩⟩ hmem => ?_
-  have hsub := runWith_runWithIssuanceLog_ideal_support F n d outLen
-    (adversary (n, d, pk)) ([], [], []) [] (by simp [IdealEvalSubset]) hmem
+  have hsub : IdealEvalSubset issued (cH, cH', cEval) :=
+    ProbOracleComp.runWith_simulateState_traceHandler_invariant _ _ _ IdealEvalSubset
+      (fun ⟨op, w⟩ _ _ hs _ _ hm => by
+        supp_cases hm [runWith_norm, rhl_inline] with ⟨⟨_, _⟩, hr, rfl, rfl⟩
+        have hstep := oprfPRFIdealHandler_eval_subset F n d (outLen n) (op, w) hs hr
+        cases op <;> exact hstep)
+      (adversary (n, d, pk)) (by simp [IdealEvalSubset]) hmem
   cases hsel : selectFreshClaim attempt issued with
   | none =>
-    simp [hsel, runWith_norm, pmf_norm]
+    simp only [Option.elim_none, runWith_norm, rhl_inline, PMF.pure_apply, Bool.true_eq_false,
+      ↓reduceIte, zero_le]
   | some freshClaim =>
     have hnotmem : freshClaim.tokenInput ∉ issued := selectFreshClaim_eq_some_not_mem hsel
     have hlookup : cEval.lookup freshClaim.tokenInput = none :=
       List.lookup_eq_none_iff.mpr fun p hp =>
         bne_iff_ne.mpr fun heq => hnotmem (heq ▸ hsub p hp)
-    simp only [hsel, Option.elim_some, runWith_norm, pmf_norm, oprfPRFIdealHandler, memoize,
+    simp only [Option.elim_some, runWith_norm, rhl_inline, oprfPRFIdealHandler, memoize,
       hlookup, BitString.eval_sampleList, PMF.bind_apply]
     rw [tsum_eq_single freshClaim.authenticator fun y hy => by
       by_cases hsup : y ∈ (BitString.uniformList (outLen n)).support
@@ -858,11 +834,11 @@ theorem directEvalOneMoreForgeGame_zeroOutLen_prob_eq_one (F : PrimeOrderGroupFa
         PMF.map Prod.fst (ProbComp.eval (verifyRealTokenClaims F n d 0 kp.secretKey [⟨[], []⟩]
           ([], []))) = PMF.pure true := fun d kp => by
       simp [verifyRealTokenClaims, evalRealTokenClaim, oprfPRFRealHandler, memoize,
-        BitString.eval_sampleList, BitString.uniformList_zero, pmf_norm]
-    simp only [directEvalOneMoreForgeGame, Game.withSetup, zeroOutLenForger,
-      ProbOracleComp.eval_runState, runWith_norm, pmf_norm, List.map_cons, List.map_nil,
-      List.nodup_cons, List.not_mem_nil, not_false_eq_true, List.nodup_nil, and_self,
-      List.length_nil, List.length_cons, Nat.zero_lt_succ, ↓reduceIte, hinner, PMF.bind_const]
+        BitString.eval_sampleList, BitString.uniformList_zero, rhl_inline]
+    simp only [directEvalOneMoreForgeGame, Game.withSetup, zeroOutLenForger, runWith_norm,
+      rhl_inline, List.map_cons, List.map_nil, List.nodup_cons, List.not_mem_nil, not_false_eq_true,
+      List.nodup_nil, and_self, List.length_nil, List.length_cons, Nat.zero_lt_succ, ↓reduceIte,
+      hinner, PMF.bind_const]
   rw [hgame]
   simp
 
@@ -922,8 +898,8 @@ to any (even unbounded and randomized) adversarial issuer `issuer`. -/
   (PMF.uniformOfFintype (ZMod q)ˣ).bind fun r =>
     issuer (createTokenRequest H1 p.nonce p.challengeDigest tokenKeyId r)
 
-/-- **Exact information-theoretic single-request issuance blindness** (RFC 9578 Section 5,
-locator not verified): formalizes single-request issuance blindness (the blinded request
+/-- **Exact information-theoretic single-request issuance blindness** (IETF RFC 9578, Section 5.1):
+formalizes single-request issuance blindness (the blinded request
 distribution alone, without modeling issuer responses, VOPRF DLEQ verification, or redeemed `Token`
 observation) rather than full malicious-issuer issuance-to-redemption RFC 9578 VOPRF unlinkability
 (tracked in `#18278`). In a prime-order group `G` generated by `g`, for any two valid
@@ -960,7 +936,7 @@ theorem requestBlindness_advantage_eq_zero {q : ℕ} [Fact q.Prime] {G : Type} [
 single-request issuance blindness; full malicious-issuer RFC 9578 VOPRF unlinkability is tracked in
 `#18278`): validates `tokenInput`, rejects `H1 ti = 0`, and blinds `F.encode d (H1 ti)` with a
 fair-coin nonzero exponent drawn via `F.sampleNonzeroExp n d`. -/
-@[expose] noncomputable def wordCreateTokenRequest (F : PrimeOrderGroupFamily) (n : ℕ)
+@[expose] noncomputable def wordCreateTokenRequest (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (H1 : List Byte → F.Carrier d) (tokenKeyId : List Byte)
     (p : TokenMintParams) : ProbComp (Option WordTokenRequest) :=
   match tokenInput ⟨tokenTypeVOPRF, p.nonce, p.challengeDigest, tokenKeyId⟩ with
@@ -969,7 +945,7 @@ fair-coin nonzero exponent drawn via `F.sampleNonzeroExp n d`. -/
       if H1 ti = 0 then
         pure none
       else
-        (fun st => some ⟨tokenTypeVOPRF, truncatedKeyId tokenKeyId, st.requestWord⟩) <$>
+        (Option.map fun st => ⟨tokenTypeVOPRF, truncatedKeyId tokenKeyId, st.requestWord⟩) <$>
           oprfBlind1Word F n d (F.encode d (H1 ti))
 
 /-- Fair-coin word-level single-request issuance blindness game: formalizes only the blinded
@@ -977,7 +953,7 @@ request distribution (without modeling issuer responses, VOPRF DLEQ verification
 `Token` observation) rather than full malicious-issuer issuance-to-redemption RFC 9578 VOPRF
 unlinkability (tracked in `#18278`). Generates a word-level blinded request via
 `wordCreateTokenRequest` and feeds it to any adversarial issuer. -/
-@[expose] noncomputable def wordRequestBlindnessGame (F : PrimeOrderGroupFamily) (n : ℕ)
+@[expose] noncomputable def wordRequestBlindnessGame (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (H1 : List Byte → F.Carrier d) (tokenKeyId : List Byte)
     (p : TokenMintParams) (issuer : Option WordTokenRequest → Game) : Game :=
   (ProbComp.eval (wordCreateTokenRequest F n d H1 tokenKeyId p)).bind issuer
@@ -989,7 +965,7 @@ malicious-issuer issuance-to-redemption RFC 9578 VOPRF unlinkability (tracked in
 any two valid `(nonce, challengeDigest)` pairs `p₀, p₁` sharing `tokenKeyId` with `H1 ti₀ ≠ 0` and
 `H1 ti₁ ≠ 0`, every (even unbounded) adversarial issuer has distinguishing advantage at most
 `2 / 2 ^ n`. Reduces directly to `Cslib.Crypto.Protocols.OPRF.oprf1_receiver_blindness`. -/
-theorem wordRequestBlindness_advantage_le (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+theorem wordRequestBlindness_advantage_le (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (H1 : List Byte → F.Carrier d) (tokenKeyId : List Byte)
     (p₀ p₁ : TokenMintParams) {ti₀ ti₁ : List Byte}
     (hti₀ : tokenInput ⟨tokenTypeVOPRF, p₀.nonce, p₀.challengeDigest, tokenKeyId⟩ = some ti₀)
@@ -1004,10 +980,12 @@ theorem wordRequestBlindness_advantage_le (F : PrimeOrderGroupFamily) (n : ℕ) 
       (hH : H1 ti ≠ 0) :
       wordRequestBlindnessGame F n d H1 tokenKeyId p issuer =
         ((ProbComp.eval (oprfBlind1Word F n d (F.encode d (H1 ti)))).map
-          OPRF1BlindState.requestWord).bind fun w =>
-          issuer (some ⟨tokenTypeVOPRF, truncatedKeyId tokenKeyId, w⟩) := by
+          (Option.map OPRF1BlindState.requestWord)).bind fun wOpt =>
+          issuer (wOpt.map fun w => ⟨tokenTypeVOPRF, truncatedKeyId tokenKeyId, w⟩) := by
     simp only [wordRequestBlindnessGame, wordCreateTokenRequest, hti, hH, ↓reduceIte,
       ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun opt => ?_)
+    cases opt <;> rfl
   rw [hlaw p₀ hti₀ hH₀, hlaw p₁ hti₁ hH₁]
   exact Game.advantage_bind_le_of_closeTo (oprf1_receiver_blindness F n d hH₀ hH₁) _
 
@@ -1017,7 +995,7 @@ verification, or redeemed `Token` observation) rather than full malicious-issuer
 issuance-to-redemption RFC 9578 VOPRF unlinkability (tracked in `#18278`). Allowing `d`, `H1`,
 `tokenKeyId`, `p₀`, `p₁`, and `issuer` all to depend on the security parameter `n`, the fair-coin
 issuer distinguishing advantage is negligible in `n`. -/
-theorem wordRequestBlindness_negligible (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+theorem wordRequestBlindness_negligible (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (H1 : ∀ n, List Byte → F.Carrier (d n)) (tokenKeyId : ℕ → List Byte)
     (p₀ p₁ : ℕ → TokenMintParams) {ti₀ ti₁ : ℕ → List Byte}
     (hti₀ : ∀ n, tokenInput ⟨tokenTypeVOPRF, (p₀ n).nonce, (p₀ n).challengeDigest,

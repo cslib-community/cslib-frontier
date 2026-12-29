@@ -29,8 +29,9 @@ namespace Cslib.Logic.PL.VeriPB.Text
 /-- The terms `a ℓ` of a constraint or an objective, up to the relation, `;` or `:`, as an integer
 linear form and a constant: that contributed by negative literals (`a ¬x = a - a x`) and, in an
 objective, a final constant term, with the literals read by `lit` (`Names.lit?` in a proof,
-`Names.opbLit?` in an instance). A constraint never ends in `;` or `:` before its relation, so
-`constr` still rejects a constant there. -/
+`Names.opbLit?` in an instance). Every literal requires an explicit integer coefficient, so bare
+literals and non-linear product terms `a ℓ₁ ℓ₂` are rejected. A constraint never ends in `;` or `:`
+before its relation, so `constr` still rejects a constant there. -/
 @[expose] def terms (lit : String → Option (Literal ℕ)) :
     List String → List (ℕ × ℤ) → ℤ → Option (List (ℕ × ℤ) × ℤ × List String)
   | [], _, _ => none
@@ -50,12 +51,7 @@ objective, a final constant term, with the literals read by `lit` (`Names.lit?` 
             | some (v, false) => terms lit rest (PBConstr.insertCoeff v (-a) L) (k + a)
             | none => none
         | [] => none
-      | none =>
-        -- A literal with coefficient `1`.
-        match lit t with
-        | some (v, true) => terms lit ts (PBConstr.insertCoeff v 1 L) k
-        | some (v, false) => terms lit ts (PBConstr.insertCoeff v (-1) L) (k + 1)
-        | none => none
+      | none => none
 
 /-- A constraint `∑ aᵢ ℓᵢ ⋈ A`, its literals read by `lit`: one or two constraints `≥` (`=` gives
 two), and the rest. -/
@@ -74,14 +70,12 @@ two), and the rest. -/
       else none
   | _ => none
 
-/-- A single constraint `∑ aᵢ ℓᵢ >= A`, as in proof steps. -/
+/-- A single constraint `∑ aᵢ ℓᵢ >= A`, as in proof steps (strictly requiring `>=` and rejecting
+`<=` and `=`). -/
 @[expose] def geq (N : Names) (ts : List String) : Option (PBConstr × List String) :=
-  match ts.head? with
-  | none => none
-  | some _ =>
-    match constr N.lit? ts with
-    | some ([c], rest) => some (c, rest)
-    | _ => none
+  match terms N.lit? ts [] 0 with
+  | some (L, k, ">=" :: d :: rest) => (int? d).map fun A => (PBConstr.fromLinear L (A - k), rest)
+  | _ => none
 
 /-! ### Formulas -/
 
@@ -217,6 +211,22 @@ ignored, a line whose first token starts with `%` ends the formula (as in SATLIB
   | _ => none
 
 /-! ### Regression checks -/
+
+private example :
+    (geq ⟨[], 1⟩ ["+1", "x1", ">=", "0", ";"]).isSome = true ∧
+    geq ⟨[], 1⟩ ["+1", "x1", "<=", "0", ";"] = none ∧
+    geq ⟨[], 1⟩ ["+1", "x1", "=", "0", ";"] = none := by
+  decide
+
+private example :
+    (parseOPB "+1 x1 +1 x2 >= 1;\n").isSome ∧
+    parseOPB "+1 x1 x2 >= 1;\n" = none ∧
+    parseOPB "-1 x1 x2 >= 0;\n" = none ∧
+    parseOPB "x1 >= 1;\n" = none ∧
+    parseOPB "~x1 >= 1;\n" = none ∧
+    parseOPB "min: +2 x1 x2;\n" = none ∧
+    parseOPBWith (opbNames "+1 x1 +1 x2 >= 1;\n") "+1 x1 x2 >= 1;\n" = none := by
+  decide
 
 private example :
     (parseOPB "+1 x1 >= 1;\n% +1 ~x1 >= 1;\n").isNone ∧
