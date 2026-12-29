@@ -258,8 +258,10 @@ theorem satisfiable_reduce (pairs : List (α × α)) (hpairs : ∀ p, p ∈ pair
 promise, halving the guaranteed fraction of violated constraints. -/
 theorem mapsTo_reduce (pairs : List (α × α)) (hpairs : ∀ p, p ∈ pairs) (a b : α) (hab : a ≠ b)
     (s : ℝ) :
-    Set.MapsTo (reduce pairs a b) (GapTwoCSP α s).yes (GapLabelCover (α × α) α 1 ((1 + s) / 2)).yes ∧
-    Set.MapsTo (reduce pairs a b) (GapTwoCSP α s).no (GapLabelCover (α × α) α 1 ((1 + s) / 2)).no := by
+    Set.MapsTo (reduce pairs a b) (GapTwoCSP α s).yes
+      (GapLabelCover (α × α) α 1 ((1 + s) / 2)).yes ∧
+    Set.MapsTo (reduce pairs a b) (GapTwoCSP α s).no
+      (GapLabelCover (α × α) α 1 ((1 + s) / 2)).no := by
   constructor
   · intro g hg
     simp only [GapLabelCover, PromiseProblem.mem_yes_gapMax,
