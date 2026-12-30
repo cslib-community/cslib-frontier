@@ -11,6 +11,11 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Step-Budget Security and Burst Transfers for `UC.TypedPush`
@@ -36,6 +41,10 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 * `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushGame`: `Game` adapter for `ucTypedPushSystem`
   embedded from pull-based `UC.exec` via
   `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushSampled`: auxiliary-averaged `Game` abbreviation
+  over `UC.Computational.sampled` for `ucTypedPushSystem`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.pushProbeEnv`: one-query environment witnessing sharpness of
+  `ucPullBridgeFuel 1 1 = 5` against the dummy adversary.
 
 ## Main results
 
@@ -51,10 +60,19 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
   `ucTypedPushGame_compSim_indistinguishableWithin`: concrete pull-to-push step transfers lifting
   `ucGame` and `compSim` realizations over
   `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean` using `ucPullBridgeFuel`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_typedPush_pushProbeEnv_four`,
+  `eval_run_typedPush_pushProbeEnv_five`,
+  `advantage_ucTypedPushGame_pushProbeEnv`,
+  `not_ucTypedPushGame_indistinguishableWithin_four`: protocol-generic sharpness of the scheduler
+  step threshold `ucPullBridgeFuel 1 1 = 5` against `UC.dummyAdversary` (timeout with probability
+  `1` at `4` steps, completion from `5` steps on, and advantage `1` vs. `0`; caused by the
+  scheduler timeout alone, not by a protocol attack).
 
 ## Interface lemmas
 
-`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `ucTypedPushGame_eq_ucGame`.
+`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `succProbability_exec_le_of_run_eq`,
+`one_sub_le_advantage_exec_of_run_eq`, `ucTypedPushGame_eq_ucGame`,
+`ucTypedPushSampled_eq_sampled`, `eval_exec_pushProbeEnv`.
 
 ## References
 
@@ -95,6 +113,32 @@ theorem eval_typedPushGame_true (S : TypedSystem envSig nodeSig) (aux : List Boo
   rw [typedPushGame, eval_exec, PMF.map_apply, tsum_eq_single (some true)]
   · simp
   · rintro (_ | _ | _) hr <;> simp_all
+
+/-- If `run` completes with the output distribution of a game `g` at some fuel `fuel₀`, then the
+acceptance probability of `exec` at **every** fuel is at most that of `g`, since timeouts read as
+`false`. -/
+theorem succProbability_exec_le_of_run_eq (S : TypedSystem envSig nodeSig) (aux : List Bool)
+    {fuel₀ : ℕ} {g : Game} (hrun : (run S aux fuel₀).eval = g.map some) (fuel : ℕ) :
+    Game.succProbability (exec S aux fuel).eval ≤ Game.succProbability g := by
+  have hstable := eval_run_eq_of_none_eq_zero S aux (fuel₀ := fuel₀)
+    (by simp [hrun, PMF.map_apply]) (le_max_right fuel fuel₀)
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
+  refine (eval_typedPushGame_true S aux fuel).trans_le
+    ((eval_run_some_mono S aux (le_max_left fuel fuel₀) true).trans_eq ?_)
+  rw [hstable, hrun, PMF.map_apply, tsum_eq_single true (fun _ hx => by simp [hx])]
+  simp
+
+/-- A run accepting with probability `1` has advantage at least `1 - b` over any run whose
+acceptance probability is at most `b`. -/
+theorem one_sub_le_advantage_exec_of_run_eq {Node₂ : Type} [DecidableEq Node₂] [FinEnum Node₂]
+    {envSig₂ : PortSig} {nodeSig₂ : Node₂ → PortSig} {S : TypedSystem envSig nodeSig}
+    {S₂ : TypedSystem envSig₂ nodeSig₂} {aux : List Bool} {fuel₁ fuel₂ : ℕ} {b : ℝ≥0}
+    (hrun : (run S aux fuel₁).eval = PMF.pure (some true))
+    (hb : Game.succProbability (exec S₂ aux fuel₂).eval ≤ b) :
+    1 - b ≤ Game.advantage (exec S aux fuel₁).eval (exec S₂ aux fuel₂).eval := by
+  rw [eval_exec S, hrun, PMF.pure_map, Option.getD_some, Game.advantage_pure_true_left,
+    Game.failProbability_eq]
+  exact tsub_le_tsub_left hb 1
 
 /-- Timeout probability of `typedPushTimeoutGame S aux fuel` equals `(run S aux fuel).eval none`. -/
 @[simp, scoped grind =, typed_push_simps]
@@ -228,6 +272,30 @@ theorem ucTypedPushGame_eq_ucGame {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     ucTypedPushGame π A fuel test κ = ucGame π A test κ :=
   eval_exec_ucTypedPushSystem π A test.corrupted test.env κ test.aux hZ hA hfuel
 
+/-- Auxiliary-averaged `Game` view of `ucTypedPushSystem`, matching `UC.Computational.sampled`. -/
+noncomputable abbrev ucTypedPushSampled {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : UC.Protocol m In Out NetQ NetR)
+    (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin m)) (Z : UC.Environment m In Out AdvQ AdvR)
+    (fuel : ℕ → List Bool → ℕ) (draw : UC.Computational.Sampler) (κ : ℕ) : Game :=
+  UC.Computational.sampled (fun κ' aux => exec (ucTypedPushSystem π A C Z κ') aux (fuel κ' aux))
+    draw κ
+
+/-- `ucTypedPushSampled` equals `UC.Computational.sampled` once fuel meets `ucPullBridgeFuel` on
+every auxiliary input in `(draw κ).eval.support`. -/
+theorem ucTypedPushSampled_eq_sampled {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : UC.Protocol m In Out NetQ NetR)
+    (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin m)) (Z : UC.Environment m In Out AdvQ AdvR)
+    (fuel : ℕ → List Bool → ℕ) (draw : UC.Computational.Sampler) {κ tA : ℕ}
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hsuff : ∀ aux ∈ (draw κ).eval.support,
+      ∃ bZ, ProbOracleComp.IsQueryBounded (Z κ aux) bZ ∧ ucPullBridgeFuel bZ tA ≤ fuel κ aux) :
+    ucTypedPushSampled π A C Z fuel draw κ = UC.Computational.sampled (UC.exec π A C Z) draw κ :=
+  PMF.bind_congr_on_support _ _ _ fun aux haux => by
+    obtain ⟨bZ, hZ, hfuel⟩ := hsuff aux haux
+    exact eval_exec_ucTypedPushSystem π A C Z κ aux hZ hA hfuel
+
 /-- Zero-error `Game.IndistinguishableWithin` equivalence between `ucTypedPushGame` and `ucGame`
 over any `{Resource : Type*}` and `Within` whenever every admissible test admits external query
 bounds `bZ`, `tA` meeting `ucPullBridgeFuel bZ tA ≤ fuel κ test.aux`. -/
@@ -311,5 +379,121 @@ theorem ucTypedPushGame_compSim_indistinguishableWithin {m : ℕ}
     (hmk A hA hfuel₁) (hmk (UC.compSim S_D A) hcomp.1 hfuel₂)⟩
 
 end PullToPushConcrete
+
+/-! ### Fuel-timeout sharpness at `ucPullBridgeFuel 1 1 = 5` -/
+
+section PullBridgeSharpness
+
+variable {n : ℕ} {In Out NetQ NetR : Type}
+
+/-- The environment that makes the single adversary-port query `q` and then outputs `true`. -/
+@[expose] def pushProbeEnv {n : ℕ} {In Out AdvQ AdvR : Type} (q : AdvQ) :
+    UC.Environment n In Out AdvQ AdvR :=
+  fun _ _ => (fun _ => true) <$> queryAdv q
+
+private theorem exists_netReply_of_mem_support (π : UC.Protocol n In Out NetQ NetR) (κ : ℕ)
+    (C : Finset (Fin n)) (rq : UC.RoutedNetQ n In NetQ) (sP : (π κ C).State)
+    {y : PushOutcome (ucProtoSig n In Out NetQ NetR) × (π κ C).State}
+    (hy : y ∈ ((ucProtoComp π κ C).handle ⟨.netQuery, rq⟩ sP).eval.support) :
+    ∃ r s, y = (.emit .netReply r, s) := by
+  have hy' : y ∈ (((fun x : UC.RoutedNetR Out NetR × (π κ C).State =>
+      ((.emit .netReply x.1, x.2) : PushOutcome (ucProtoSig n In Out NetQ NetR) ×
+        (π κ C).State)) <$>
+      Machine.closeProgram (((UC.corruptRouter C (π κ C)).handle (.inr rq)).run sP)) :
+        ProbComp _).eval.support := by
+    rw [← bind_pure_comp]
+    exact hy
+  rw [ProbComp.eval_map] at hy'
+  obtain ⟨x, -, rfl⟩ := (PMF.mem_support_map_iff ..).mp hy'
+  exact ⟨_, _, rfl⟩
+
+/-- Against the dummy adversary, `pushProbeEnv q` always times out at `4` scheduler steps, one below
+`ucPullBridgeFuel 1 1 = 5`, for every protocol. -/
+theorem eval_run_typedPush_pushProbeEnv_four (π : UC.Protocol n In Out NetQ NetR)
+    (C : Finset (Fin n)) (q : UC.RoutedNetQ n In NetQ) (κ : ℕ) (z : List Bool) :
+    (run (ucTypedPushSystem π (UC.dummyAdversary n _ _) C (pushProbeEnv q) κ) z 4).eval =
+      PMF.pure none := by
+  let Sys := ucTypedPushSystem π (UC.dummyAdversary n _ (UC.RoutedNetR Out NetR)) C
+    (pushProbeEnv q) κ
+  have hrun (sP : (π κ C).State) :
+      ((runFrom Sys 4 (SchedulerState.initial z)
+        (SystemState.mk none fun i => PushRole.casesOn i (UCAdvState.idle PUnit.unit) sP)).eval).map
+          (fun x => x.1.output) = PMF.pure none := by
+    rw [runFrom_succ_env_of_pure Sys 3 rfl rfl rfl,
+      runFrom_succ_node_of_pure Sys 2 (i := .adv) rfl rfl (Finset.notMem_empty _) rfl,
+      runFrom_succ_node Sys 1 (i := .proto) rfl rfl (Finset.notMem_empty _), ProbComp.eval_bind,
+      PMF.map_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun y hy => ?_
+    obtain ⟨r, s', rfl⟩ := exists_netReply_of_mem_support π κ C q sP hy
+    rw [runFrom_succ_node_of_pure Sys 0 (i := .adv) rfl rfl (Finset.notMem_empty _) rfl,
+      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  rw [eval_run, eval_init_ucTypedPushSystem]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st hst => ?_
+  supp_cases hst with ⟨sA, -, sP, -, rfl⟩
+  exact hrun sP
+
+/-- Every pull-model execution of `pushProbeEnv q` outputs `true`. -/
+theorem eval_exec_pushProbeEnv {AdvQ AdvR : Type} (π : UC.Protocol n In Out NetQ NetR)
+    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR) (C : Finset (Fin n)) (q : AdvQ)
+    (κ : ℕ) (z : List Bool) :
+    (UC.exec π A C (pushProbeEnv q) κ z).eval = PMF.pure true := by
+  rw [UC.exec, Machine.eval_run_eq_bind_closeEval]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
+  rw [pushProbeEnv, Machine.runFrom_map, Machine.closeEval_map, PMF.map_comp]
+  exact PMF.map_const _ _
+
+/-- Against the dummy adversary, `pushProbeEnv q` completes with output `true` from `5` scheduler
+steps on. -/
+theorem eval_run_typedPush_pushProbeEnv_five (π : UC.Protocol n In Out NetQ NetR)
+    (C : Finset (Fin n)) (q : UC.RoutedNetQ n In NetQ) (κ : ℕ) (z : List Bool) {fuel : ℕ}
+    (hf : 5 ≤ fuel) :
+    (run (ucTypedPushSystem π (UC.dummyAdversary n _ _) C (pushProbeEnv q) κ) z fuel).eval =
+      PMF.pure (some true) := by
+  rw [eval_run_ucTypedPushSystem π (UC.dummyAdversary n _ _) C (pushProbeEnv q) κ z
+    (bZ := 1) (tA := 1)
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (Machine.isExtQueryBounded_id _) hf, eval_exec_pushProbeEnv, PMF.pure_map]
+
+/-- The step budget `ucPullBridgeFuel 1 1 = 5` is sharp for every protocol `π`: against every
+pull-model ideal execution, `pushProbeEnv q` has advantage `1` at `4` steps and `0` at `5`. The gap
+at `4` steps is caused by the scheduler timeout alone, not by a protocol attack. -/
+theorem advantage_ucTypedPushGame_pushProbeEnv {NetQ₂ NetR₂ : Type}
+    (π : UC.Protocol n In Out NetQ NetR)
+    (φ : UC.Protocol n In Out NetQ₂ NetR₂)
+    (Sim : UC.ExecAdversary n In Out NetQ₂ NetR₂
+      (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR))
+    (C : Finset (Fin n)) (q : UC.RoutedNetQ n In NetQ) (κ : ℕ) (z : List Bool) :
+    Game.advantage
+        (ucTypedPushGame π (UC.dummyAdversary n _ _) (fun _ _ => 4) ⟨C, pushProbeEnv q, z⟩ κ)
+        (ucGame φ Sim ⟨C, pushProbeEnv q, z⟩ κ) = 1 ∧
+      Game.advantage
+        (ucTypedPushGame π (UC.dummyAdversary n _ _) (fun _ _ => 5) ⟨C, pushProbeEnv q, z⟩ κ)
+        (ucGame φ Sim ⟨C, pushProbeEnv q, z⟩ κ) = 0 := by
+  simp only [ucTypedPushGame, typedPushGame, exec, ProbComp.eval_map, ucGame,
+    eval_exec_pushProbeEnv, eval_run_typedPush_pushProbeEnv_four,
+    eval_run_typedPush_pushProbeEnv_five _ _ _ _ _ le_rfl, PMF.pure_map, Option.getD_none,
+    Option.getD_some, Game.advantage_self, and_true]
+  exact Game.advantage_pure_of_ne (by decide)
+
+/-- One scheduler step below `ucPullBridgeFuel 1 1`, no error `ε < 1` is achievable on any class
+admitting `pushProbeEnv q`, for any protocol `π`, ideal protocol `φ`, and simulator `Sim`. -/
+theorem not_ucTypedPushGame_indistinguishableWithin_four {NetQ₂ NetR₂ : Type} {Resource : Type*}
+    (π : UC.Protocol n In Out NetQ NetR)
+    (φ : UC.Protocol n In Out NetQ₂ NetR₂)
+    (Sim : UC.ExecAdversary n In Out NetQ₂ NetR₂
+      (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR))
+    {Within : ℕ → Resource →
+      UCTest n In Out (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR) → Prop}
+    {ε : ℕ → Resource → ℝ≥0}
+    {κ : ℕ} {r : Resource} {C : Finset (Fin n)} {q : UC.RoutedNetQ n In NetQ} {z : List Bool}
+    (hW : Within κ r ⟨C, pushProbeEnv q, z⟩) (hε : ε κ r < 1) :
+    ¬ Game.IndistinguishableWithin
+        (ucTypedPushGame π (UC.dummyAdversary n _ _) fun _ _ => 4)
+        (ucGame φ Sim) Within ε := fun h =>
+  (((advantage_ucTypedPushGame_pushProbeEnv π φ Sim C q κ z).1.symm.le.trans
+    (h κ r _ hW)).trans_lt hε).false
+
+end PullBridgeSharpness
 
 end Cslib.Crypto.Protocols.UC.TypedPush
