@@ -522,7 +522,7 @@ private theorem exists_quantumWinProbOn_insert_le_nontrivial
     (C : Finset (Fin n)) (S : RepeatedStrategy)
     (e : Fin (n - C.card) ≃ {i : Fin n // i ∉ C})
     (hα : 0 < (α : ℝ)) (hC : C.card < n) (hCne : C.Nonempty)
-    {v : ℝ} (hv0 : 0 ≤ v)
+    {v : ℝ}
     (hv : ∀ T : QuantumStrategy (Option X) (Option Y) A B ι κ,
       (G.anchored α).quantumWinProb T ≤ v)
     (hp_pos : 0 < quantumWinProbOn G α C S) :
@@ -567,7 +567,7 @@ private theorem exists_quantumWinProbOn_insert_le_nontrivial
       (by positivity) (by positivity) hlt
   rw [checkedWinProb_eq_quantumWinProbOn] at hloss
   refine ⟨j.val, j.property, ?_⟩
-  nlinarith [quantumWinProbOn_insert_le_of_prepared G α C S j U V hU hV hwin hv0 hv hprep,
+  nlinarith [quantumWinProbOn_insert_le_of_prepared G α C S j U V hU hV hwin hv hprep,
     mul_le_mul_of_nonneg_left (totalPrepError_le_stepConst hα ht_pos htriv ht8) hp_pos.le]
 
 /-- **Single-coordinate decay step** for anchored parallel repetition: for any strict subset
@@ -612,7 +612,7 @@ theorem exists_quantumWinProbOn_insert_le (C : Finset (Fin n)) (S : RepeatedStra
     rw [hdiv]
     nlinarith [quantumWinProbOn_anti G α S (Finset.subset_insert j₀.val C)]
   obtain ⟨j, hj, hbound⟩ := exists_quantumWinProbOn_insert_le_nontrivial G α C S e hα hC
-    (Finset.ne_empty_iff_nonempty.mp hCempty) hv0 hv hp_pos (not_le.mp htriv)
+    (Finset.ne_empty_iff_nonempty.mp hCempty) hv hp_pos (not_le.mp htriv)
   exact ⟨j, hj, by simpa only [hdiv] using hbound⟩
 
 end CoordinateStep
