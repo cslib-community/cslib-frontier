@@ -31,7 +31,16 @@ register_result "hdhsh22-floating-point-precision-attack" where
   corollaries := [
     Cslib.Privacy.not_differentiallyPrivate_zero_fpAddNoise
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source audit by \
+    tholop-source-floating-point-snapping at commit \
+    d5a8a3b3a22f28107c862b606a97870a11bc45ef (meaning hash bc1d4b71adad1c7a; not human review): \
+    6/6 SOURCE PASS against HaneyDesfontainesHartmanShresthaHay2022 arXiv:2207.13793v1 \
+    (27 Jul 2022, 15 pp., SHA-256 \
+    39a3bbff13b1eeddfa17fad04b30a1b8a55e3f074ecd8c43eb5260a47a88ab2c; \
+    §2 p. 3 and Appendix A Theorem 2 p. 10), verifying all opened definitions, both registered \
+    theorems, pure-DP corollary, standard-3 axioms [propext, Classical.choice, Quot.sound], \
+    normal-float scope disclosures, and concrete k = 52 witnesses (δ = 0 and δ = 1/2)."
   scope := "Normal k-bit binary floating-point model augmented with zero (IsBinFloat k), omitting \
     subnormals, signed zeros, ±∞, and NaN (matching Appendix A, p. 10 of arXiv:2207.13793v1) and \
     generalizing IEEE-754 double precision (k = 52) to arbitrary mantissa width k : ℕ and any \
@@ -78,7 +87,16 @@ register_result "csvw22-floating-point-sensitivity-underestimation" where
     Cslib.Privacy.fpIterSum_eq_sum_of_isBinFloat,
     Cslib.Privacy.fpIterSum_sub_sum_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source audit by \
+    tholop-source-floating-point-snapping at commit \
+    d5a8a3b3a22f28107c862b606a97870a11bc45ef (meaning hash b7538a46e2485f53; not human review): \
+    6/6 SOURCE PASS against CasacubertaShoemateVadhanWagaman2022 arXiv:2207.10635v2 \
+    (10 Nov 2022, 91 pp., SHA-256 \
+    1eefbeac22d671ada6138c3bdcfb9ded489e7a48932f8355253f65bb912e61a4; \
+    §1.6 p. 11, §§2.5.1-2.5.2 pp. 30-32, §5.4 pp. 43-45, §6.5 pp. 64-66, §6.7 pp. 76-78), \
+    verifying all 11 registered theorems and 7 corollaries, explicit n*(n-1) ≤ 2^(k+1) guard, \
+    standard-3 axioms [propext, Classical.choice, Quot.sound], and concrete witnesses."
   scope := "Normal k-bit binary floating-point model (IsNormalBinFloat k, IsNormalFloat k eMin \
     eMax, IsBinFloat k) with nearest-float and ties-to-even banker's rounding (IsNearestBinFloat, \
     IsBankersRound), omitting subnormals and ±∞ saturation (matching the no-overflow normal-float \
@@ -120,7 +138,15 @@ register_result "dp-perturbed-grid-snapping-mechanism" where
     Cslib.Privacy.snappingPMF_eq_map,
     Cslib.Privacy.snappingPMF_apply_mul
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point audit by \
+    tholop-source-floating-point-snapping at commit \
+    d5a8a3b3a22f28107c862b606a97870a11bc45ef (meaning hash 86a70fc3392896cb; not human review): \
+    6/6 SOURCE PASS for library-original entry (original := true, sources := []), verifying \
+    snappingIdxPMF, snappingPMF, snappingMechanism, snappingMeasurement, all 4 registered \
+    theorems and 5 corollaries, exact γ = 0 and k-bit binFloat specializations, standard-3 \
+    axioms [propext, Classical.choice, Quot.sound], scope disclosures, and concrete k = 52 \
+    existential witness (ε < 2, tail < 1)."
   scope := "Library-original Lean formalization of a perturbed-grid clamped Laplace snapping \
     mechanism over exact continuous laplaceMeasure 0 σ noise plus an arbitrary monotone \
     approximate adder fpAdd satisfying a compact-box error bound |fpAdd w z - (w + z)| ≤ γ < Λ / 2 \
