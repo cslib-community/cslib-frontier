@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Sources
-import Mathlib.RingTheory.LocalRing.Basic
 
 /-!
 # Cited Res(⊕) exchange: `Citations`

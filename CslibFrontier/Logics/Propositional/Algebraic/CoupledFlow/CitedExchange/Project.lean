@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Rank
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SwitchedIndex
-import Mathlib.RingTheory.Noetherian.Basic
 
 /-!
 # Cited Res(⊕) exchange: `Project`

@@ -107,9 +107,10 @@ register_result "coupled-flow-cited-res-xor" where
   sources := []
   theorems := [Cslib.Logic.PL.CoupledFlow.CitedExchange.Cited.of_cited_xor]
   review := .recorded
-  scope := "In the cited game, a semantic refutation whose lines are linear clauses over GF(2) and \
-    whose premises are admissible inputs, earlier linear clauses included, gives a certificate \
-    of cost at most its number of lines. No expansion into an ordinary CNF is needed."
+  scope := "For each w ≥ 1, in the cited game, a semantic refutation whose lines are linear \
+    clauses over GF(2) and whose premises are admissible inputs, earlier linear clauses \
+    included, gives a certificate of cost at most its number of lines. No expansion into an \
+    ordinary CNF is needed."
 
 register_result "linear-rank-free-block" where
   title := "One of r + 1 disjoint blocks stays free below a linear map of rank r"

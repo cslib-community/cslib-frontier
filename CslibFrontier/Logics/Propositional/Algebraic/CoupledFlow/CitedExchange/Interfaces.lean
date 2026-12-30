@@ -12,8 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExch
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
 import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Engines
-public import
-CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.PersistentFamily
 
 /-!
 # Cited Res(⊕) exchange: `Interfaces`

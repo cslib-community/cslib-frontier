@@ -118,7 +118,7 @@ open Classical in
 theorem Build.zero : Build w G U 0 :=
   fun A => A.push [] (by simp [Uses,Degree]) (.inr (.inl (by ext; simp [Z])))
 open Classical in
-theorem Build.repr (h : Build w G U f) : Repr w U f := by
+private theorem Build.repr (h : Build w G U f) : Repr w U f := by
   obtain ⟨B,_,i,e⟩ := h ⟨0,Fin.elim0,fun j => j.elim0,fun j => j.elim0⟩
   exact ⟨_,B.ok i,e⟩
 open Classical in

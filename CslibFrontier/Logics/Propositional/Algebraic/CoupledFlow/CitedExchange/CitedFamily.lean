@@ -53,7 +53,7 @@ private theorem free_copy (unsat : ¬ (traceCNF H b).Satisfiable) :
       let q := clauseToLinClause (R := K₂) c
       have eq (z) : q.Holds z ↔ c.eval z = true := holds_clauseToLinClause_iff _ _
       have hc := sub (a := c) List.mem_cons_self
-      have allow : Permit H m t q := .inr ⟨c,hc,fun z => (eq z).mpr⟩
+      have allow : Permit H m t q := copy_permitted hc
       have test : Persistent.Proof w H ∅ (onPath ∅ D \ region q) 1 := by
         apply one_line
         obtain ⟨T,hT⟩ := Persistent.trace (Γ := ∅) (D := Set.univ) hc
@@ -113,7 +113,7 @@ theorem comparison (w : ℕ) (pos : 0 < w) (N₀ : ℕ) :
     fun ⟨z,hz⟩ => nc ⟨_,(traceCNF_eval cub z).mp hz⟩
   obtain ⟨lo,up⟩ := variable_count I (by omega)
   refine ⟨I,J,fi,H,t,old.trans big,cub,unsat,tp,by omega,hi,lo,up,
-    (traceCNF_bounds cub b).1,fun c h r => .inr ⟨c,h,fun _ e => (piece_iff _ _ _).mpr (.inr e)⟩,
+    (traceCNF_bounds cub b).1,fun _ h r => mask_permitted h r,
     free_copy unsat,(iff_unsat cub).mpr nc,fun s tree => ?_⟩
   have sp : 0 < scale w := by unfold scale; omega
   refine (Real.exp_le_exp.mpr ?_).trans (exp_bound surv.survives cub pos wide le_rfl tp

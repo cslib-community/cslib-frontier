@@ -56,11 +56,11 @@ open Classical in
 def Permit (H : I → Finset J) (m t : ℕ) (q : Message I b) :=
   Writable m t q ∨ ∃ c ∈ traceCNF H b, ∀ z, c.eval z = true → z ∈ region q
 open Classical in
-theorem mask_permitted {c : Clause (Bit I (b + 1))} (hc : c ∈ traceCNF H (b + 1)) (r : K₂) :
+theorem mask_permitted {c : Clause (Bit I b)} (hc : c ∈ traceCNF H b) (r : K₂) :
     Permit H m t (piece c r) :=
   .inr ⟨c,hc,fun _ hit => (piece_iff _ _ _).mpr (.inr hit)⟩
 open Classical in
-theorem copy_permitted {c : Clause (Bit I (b + 1))} (hc : c ∈ traceCNF H (b + 1)) :
+theorem copy_permitted {c : Clause (Bit I b)} (hc : c ∈ traceCNF H b) :
     Permit H m t (clauseToLinClause c) :=
   .inr ⟨c,hc,fun _ hit => (holds_clauseToLinClause_iff _ _).mpr hit⟩
 open Classical in

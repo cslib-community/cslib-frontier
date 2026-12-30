@@ -58,7 +58,7 @@ theorem ranks_of_fits {q : Message I b} (h : fits m q) : Ranks m t q :=
   fun _ => ⟨∅,by simp,fun i _ => h i _⟩
 omit [Fintype I] in
 open Classical in
-theorem grids_off [Finite I] {q : Message I b} (cap : m ≤ b)
+private theorem grids_off [Finite I] {q : Message I b} (cap : m ≤ b)
     (ρ : I → Mode) (v : I → Block b)
     (room : ∀ i ∉ U, m + Nat.clog 2 (finrank K₂ (data q i (ρ i).1).range + 1) +
       finrank K₂ (address q i (ρ i).1).range ≤ b) :
