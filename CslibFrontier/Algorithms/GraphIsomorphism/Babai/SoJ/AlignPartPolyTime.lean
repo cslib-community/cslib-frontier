@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.Data.List.Sort
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.GroupTheory.Perm.Support.Finset.Card
@@ -73,6 +74,8 @@ assembly, and colored-partition alignment primitives for Babai's Split-or-Johnso
   `SoJPartData`; unified permutation assembly via `permFromLists` and `Babai.swapPerm`; and
   replaced greedy matching with `PartAlignKey` sorting certified via the shared
   `insertionSortWithInput` layer.
+* Reuses `List.flatMap_prefix_add_lt` and `List.getElem_flatMap_prefix_add` from Erik Demaine's
+  `CslibFrontier.Foundations.Data.List.FlatMapPositions`.
 * László Babai, *Graph Isomorphism in Quasipolynomial Time*, `arXiv:1512.03547v2` (2016) and
   [Babai2017GraphIsomorphism], Section 7.
 -/
@@ -237,69 +240,59 @@ theorem permFromLists_valid {m : ℕ} {src dst : List ℕ}
       exact hdlt _ (List.getElem_mem hk)
     · exact him
 
+private theorem permFromLists_self (m : ℕ) (L : List ℕ) :
+    permFromLists m L L = FinPerm.id m := by
+  refine FinPerm.ext rfl (List.ext_getElem (by simp [permFromLists, FinPerm.id]) fun i hi _ => ?_)
+  simp only [permFromLists, FinPerm.id, List.getElem_map, List.getElem_range, decide_eq_true_eq]
+  split_ifs with h
+  · have hk : L.idxOf i < L.length := List.idxOf_lt_length_of_mem h
+    rw [List.getD_eq_getElem _ _ hk, List.getElem_idxOf hk]
+  · rfl
+
 /-- Evaluation of `permFromLists` at `src[k]`. -/
 theorem permFromLists_apply_getElem {m : ℕ} {src dst : List ℕ}
-    (hsnd : src.Nodup) (hlen : src.length = dst.length) (hslt : ∀ x ∈ src, x < m)
-    {k : ℕ} (hk : k < src.length) :
-    (permFromLists m src dst).applyNat src[k] = dst[k]'(by omega) := by
-  rw [permFromLists_applyNat (hslt _ (List.getElem_mem hk))]
+    (hsnd : src.Nodup) {k : ℕ} (hk : k < src.length) (hkd : k < dst.length)
+    (hkm : src[k] < m) :
+    (permFromLists m src dst).applyNat src[k] = dst[k] := by
+  rw [permFromLists_applyNat hkm]
   simp only [List.getElem_mem hk, ↓reduceIte]
-  rw [hsnd.idxOf_getElem k hk, List.getD_eq_getElem _ _ (by omega)]
-
-private theorem flatten_getElem_of_block {α : Type*} (blocks : List (List α)) {i pos : ℕ}
-    (hi : i < blocks.length) (hpos : pos < blocks[i].length) :
-    let off := ((blocks.take i).map List.length).sum
-    ∃ hlt : off + pos < blocks.flatten.length, blocks.flatten[off + pos]'hlt = blocks[i][pos] := by
-  have hsplit : blocks = blocks.take i ++ blocks[i] :: blocks.drop (i + 1) := by
-    conv_lhs => rw [← List.take_append_drop i blocks]
-    rw [List.drop_eq_getElem_cons hi]
-  have hflat : blocks.flatten =
-      (blocks.take i).flatten ++ blocks[i] ++ (blocks.drop (i + 1)).flatten := by
-    calc blocks.flatten = (blocks.take i ++ blocks[i] :: blocks.drop (i + 1)).flatten :=
-          congrArg List.flatten hsplit
-      _ = (blocks.take i).flatten ++ blocks[i] ++ (blocks.drop (i + 1)).flatten := by
-          rw [List.flatten_append, List.flatten_cons, ← List.append_assoc]
-  have htake : (blocks.take i).flatten.length = ((blocks.take i).map List.length).sum :=
-    List.length_flatten
-  have hlt : ((blocks.take i).map List.length).sum + pos < blocks.flatten.length := by
-    rw [hflat, List.length_append, List.length_append, htake]
-    omega
-  refine ⟨hlt, ?_⟩
-  have h1 : blocks.flatten[((blocks.take i).map List.length).sum + pos]? = some blocks[i][pos] := by
-    rw [hflat, List.getElem?_append_left (by rw [List.length_append, htake]; omega),
-      List.getElem?_append_right (by rw [htake]; omega), htake, Nat.add_sub_cancel_left,
-      List.getElem?_eq_getElem hpos]
-  rw [List.getElem?_eq_getElem hlt] at h1
-  exact Option.some.inj h1
+  rw [hsnd.idxOf_getElem k hk, List.getD_eq_getElem _ _ hkd]
 
 /-- Block-mapping specification for `permFromLists` on matching flattened block lists plus optional
 trailing tails `sr` and `dr`. -/
 theorem permFromLists_flatten_mem {m : ℕ} {srcB dstB : List (List ℕ)} {sr dr : List ℕ}
     (hblen : srcB.length = dstB.length)
     (heq : ∀ i (hi : i < srcB.length), srcB[i].length = (dstB[i]'(by omega)).length)
-    (hsnd : (srcB.flatten ++ sr).Nodup)
-    (hlen : (srcB.flatten ++ sr).length = (dstB.flatten ++ dr).length)
-    (hslt : ∀ x ∈ srcB.flatten ++ sr, x < m)
-    {i : ℕ} (hi : i < srcB.length) {x : ℕ} (hx : x ∈ srcB[i]) :
+    (hsnd : srcB.flatten.Nodup)
+    {i : ℕ} (hi : i < srcB.length) {x : ℕ} (hx : x ∈ srcB[i]) (hxlt : x < m) :
     (permFromLists m (srcB.flatten ++ sr) (dstB.flatten ++ dr)).applyNat x ∈
       dstB[i]'(by omega) := by
   obtain ⟨pos, hpos, rfl⟩ := List.getElem_of_mem hx
-  have hpos2 : pos < (dstB[i]'(by omega)).length := by have := heq i hi; omega
-  obtain ⟨hlt1, hget1⟩ := flatten_getElem_of_block srcB hi hpos
-  obtain ⟨hlt2, hget2⟩ := flatten_getElem_of_block dstB (by omega : i < dstB.length) hpos2
-  have hoff : ((srcB.take i).map List.length).sum = ((dstB.take i).map List.length).sum := by
+  have hi2 : i < dstB.length := by omega
+  have hpos2 : pos < dstB[i].length := by have := heq i hi; omega
+  have hlt1 : (srcB.take i).flatten.length + pos < srcB.flatten.length := by
+    simpa only [List.flatMap_id] using List.flatMap_prefix_add_lt srcB id hi hpos
+  have hget1 : srcB.flatten[(srcB.take i).flatten.length + pos]'hlt1 = srcB[i][pos] := by
+    simpa only [List.flatMap_id, id_eq] using List.getElem_flatMap_prefix_add srcB id hi hpos
+  have hlt2 : (dstB.take i).flatten.length + pos < dstB.flatten.length := by
+    simpa only [List.flatMap_id] using List.flatMap_prefix_add_lt dstB id hi2 hpos2
+  have hget2 : dstB.flatten[(dstB.take i).flatten.length + pos]'hlt2 = dstB[i][pos] := by
+    simpa only [List.flatMap_id, id_eq] using List.getElem_flatMap_prefix_add dstB id hi2 hpos2
+  have hoff : (srcB.take i).flatten.length = (dstB.take i).flatten.length := by
+    simp only [List.length_flatten]
     refine congrArg List.sum (List.ext_getElem (by simp; omega) fun j hj _ => ?_)
     have hj' : j < srcB.length := by simp at hj; omega
     simp only [List.getElem_map, List.getElem_take]
     exact heq j hj'
-  set off := ((srcB.take i).map List.length).sum
-  have hidx : off + pos < (srcB.flatten ++ sr).length := by rw [List.length_append]; omega
-  have hsrc : (srcB.flatten ++ sr)[off + pos]'hidx = srcB[i][pos] := by
-    rw [List.getElem_append_left hlt1]; exact hget1
-  have hdst : (dstB.flatten ++ dr)[off + pos]'(by omega) = (dstB[i]'(by omega))[pos]'hpos2 := by
-    rw [List.getElem_append_left (by omega : off + pos < dstB.flatten.length)]
-    simpa only [off, hoff] using hget2
-  rw [← hsrc, permFromLists_apply_getElem hsnd hlen hslt hidx, hdst]
+  have hx_flat : srcB[i][pos] ∈ srcB.flatten := hget1 ▸ List.getElem_mem hlt1
+  rw [permFromLists_applyNat hxlt]
+  simp only [List.mem_append, hx_flat, true_or, ↓reduceIte]
+  have hdst : dstB.flatten[(srcB.take i).flatten.length + pos]'(by omega) = dstB[i][pos] := by
+    simpa only [hoff] using hget2
+  rw [List.idxOf_append_of_mem hx_flat, ← hget1, hsnd.idxOf_getElem _ hlt1,
+    List.getD_eq_getElem _ _ (by rw [List.length_append]; omega),
+    List.getElem_append_left (by omega : (srcB.take i).flatten.length + pos < dstB.flatten.length),
+    hdst]
   exact List.getElem_mem hpos2
 
 /-- `permFromLists` is computable in polynomial time. -/
@@ -480,30 +473,28 @@ private theorem partBlkList_disj_of_ne {m t : ℕ} {p : SoJPartData}
     (hp.blk_eq ⟨r₂, hr2⟩ (mem_univ _) ⟨w, hwm⟩ hb2)
   exact hne (partReps_blk_inj h1 h2 heq)
 
-/-- `exchBlocksFinPerm` on two distinct equal-color blocks is a valid `FinPerm`. -/
+/-- `exchBlocksFinPerm` on any two blocks of a valid colored partition is a valid `FinPerm`. -/
 theorem exchBlocksFinPerm_valid {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) {r₁ r₂ : ℕ}
-    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) (hne : r₁ ≠ r₂)
-    (hcol : p.colors.getD r₁ 0 = p.colors.getD r₂ 0) :
+    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) :
     (exchBlocksFinPerm m (partBlkList m p r₁) (partBlkList m p r₂)).Valid := by
-  have hr1 : r₁ < m := List.mem_range.mp (List.mem_filter.mp h1).1
-  have hr2 : r₂ < m := List.mem_range.mp (List.mem_filter.mp h2).1
-  have hdisj := partBlkList_disj_of_ne hp h1 h2 hne
-  have hlen : (partBlkList m p r₁).length = (partBlkList m p r₂).length := by
-    rw [length_partBlkList_eq_card ⟨r₁, hr1⟩, length_partBlkList_eq_card ⟨r₂, hr2⟩]
-    exact hp.card_eq ⟨r₁, hr1⟩ (mem_univ _) ⟨r₂, hr2⟩ (mem_univ _) hcol
-  exact permFromLists_valid
-    ((partBlkList_nodup m p r₂).append (partBlkList_nodup m p r₁) hdisj.symm)
-    (by simp [hlen])
-    (fun x hx => (List.mem_append.mp hx).elim (fun h => (mem_partBlkList.mp h).1)
-      fun h => (mem_partBlkList.mp h).1)
-    (fun x _ => by simp [List.mem_append, or_comm])
+  by_cases hne : r₁ = r₂
+  · subst hne
+    rw [exchBlocksFinPerm, permFromLists_self]
+    exact FinPerm.id_valid m
+  · have hdisj := partBlkList_disj_of_ne hp h1 h2 hne
+    exact permFromLists_valid
+      ((partBlkList_nodup m p r₂).append (partBlkList_nodup m p r₁) hdisj.symm)
+      (by simp [Nat.add_comm])
+      (fun x hx => (List.mem_append.mp hx).elim (fun h => (mem_partBlkList.mp h).1)
+        fun h => (mem_partBlkList.mp h).1)
+      (fun x _ => by simp [List.mem_append, or_comm])
 
 private theorem exchBlocksFinPerm_smul_blk_aux {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) {r₁ r₂ : ℕ}
     (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) (hne : r₁ ≠ r₂)
     (hcol : p.colors.getD r₁ 0 = p.colors.getD r₂ 0) :
-    let hg := exchBlocksFinPerm_valid hp h1 h2 hne hcol
+    let hg := exchBlocksFinPerm_valid hp h1 h2
     let π := (exchBlocksFinPerm m (partBlkList m p r₁) (partBlkList m p r₂)).toPermAt
       (exchBlocksFinPerm_deg _ _ _) hg
     π • (p.toColoredPartitionAt m).blk ⟨r₁, List.mem_range.mp (List.mem_filter.mp h1).1⟩ =
@@ -518,13 +509,8 @@ private theorem exchBlocksFinPerm_smul_blk_aux {m t : ℕ} {p : SoJPartData}
   have hlen : L₁.length = L₂.length := by
     rw [length_partBlkList_eq_card ⟨r₁, hr1⟩, length_partBlkList_eq_card ⟨r₂, hr2⟩]
     exact hp.card_eq ⟨r₁, hr1⟩ (mem_univ _) ⟨r₂, hr2⟩ (mem_univ _) hcol
-  have hnd : ([L₁, L₂].flatten ++ []).Nodup := by
+  have hnd : [L₁, L₂].flatten.Nodup := by
     simpa using (partBlkList_nodup m p r₁).append (partBlkList_nodup m p r₂) hdisj
-  have hlt : ∀ x ∈ [L₁, L₂].flatten ++ [], x < m := fun x hx => by
-    simp only [List.flatten, List.append_eq, List.append_nil] at hx
-    exact (List.mem_append.mp hx).elim (fun h => (mem_partBlkList.mp h).1)
-      fun h => (mem_partBlkList.mp h).1
-  have hfl : ([L₁, L₂].flatten ++ []).length = ([L₂, L₁].flatten ++ []).length := by simp [hlen]
   have hbe : ∀ i (hi : i < [L₁, L₂].length),
       [L₁, L₂][i].length = ([L₂, L₁][i]'(by simpa using hi)).length :=
     fun i hi => by
@@ -534,10 +520,10 @@ private theorem exchBlocksFinPerm_smul_blk_aux {m t : ℕ} {p : SoJPartData}
       · simp at hi
   have hmap (i : ℕ) (hi : i < 2) (x : Fin m) (hx : x.val ∈ [L₁, L₂][i]) :
       ((exchBlocksFinPerm m L₁ L₂).toPermAt (exchBlocksFinPerm_deg _ _ _)
-        (exchBlocksFinPerm_valid hp h1 h2 hne hcol) x).val ∈ [L₂, L₁][i] := by
+        (exchBlocksFinPerm_valid hp h1 h2) x).val ∈ [L₂, L₁][i] := by
     rw [FinPerm.toPermAt_apply, exchBlocksFinPerm]
     have hm := permFromLists_flatten_mem (m := m) (srcB := [L₁, L₂]) (dstB := [L₂, L₁])
-      (sr := []) (dr := []) rfl hbe hnd hfl hlt hi hx
+      (sr := []) (dr := []) rfl hbe hnd hi hx x.isLt
     simpa using hm
   refine ⟨Finset.eq_of_subset_of_card_le (fun y hy => ?_) (by
       rw [card_smul_finset]
@@ -555,12 +541,11 @@ private theorem exchBlocksFinPerm_smul_blk_aux {m t : ℕ} {p : SoJPartData}
 /-- `exchBlocksFinPerm` fixes every point outside both exchanged blocks. -/
 theorem exchBlocksFinPerm_fix {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) {r₁ r₂ : ℕ}
-    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) (hne : r₁ ≠ r₂)
-    (hcol : p.colors.getD r₁ 0 = p.colors.getD r₂ 0) {x : Fin m}
+    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) {x : Fin m}
     (hx1 : x ∉ (p.toColoredPartitionAt m).blk ⟨r₁, List.mem_range.mp (List.mem_filter.mp h1).1⟩)
     (hx2 : x ∉ (p.toColoredPartitionAt m).blk ⟨r₂, List.mem_range.mp (List.mem_filter.mp h2).1⟩) :
     (exchBlocksFinPerm m (partBlkList m p r₁) (partBlkList m p r₂)).toPermAt
-      (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2 hne hcol) x = x := by
+      (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2) x = x := by
   refine Fin.ext ?_
   rw [FinPerm.toPermAt_apply, exchBlocksFinPerm, permFromLists_applyNat x.isLt]
   have hnx1 : x.val ∉ partBlkList m p r₁ := fun h =>
@@ -572,15 +557,23 @@ theorem exchBlocksFinPerm_fix {m t : ℕ} {p : SoJPartData}
 /-- `exchBlocksFinPerm` stabilizes `p.toColoredPartitionAt m`. -/
 theorem exchBlocksFinPerm_smul {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) {r₁ r₂ : ℕ}
-    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) (hne : r₁ ≠ r₂)
+    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p)
     (hcol : p.colors.getD r₁ 0 = p.colors.getD r₂ 0) :
     (exchBlocksFinPerm m (partBlkList m p r₁) (partBlkList m p r₂)).toPermAt
-      (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2 hne hcol) •
+      (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2) •
       p.toColoredPartitionAt m = p.toColoredPartitionAt m := by
+  by_cases hne : r₁ = r₂
+  · subst hne
+    have hid : (exchBlocksFinPerm m (partBlkList m p r₁) (partBlkList m p r₁)).toPermAt
+        (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2) = 1 := by
+      ext x
+      rw [FinPerm.toPermAt_apply, exchBlocksFinPerm, permFromLists_self, FinPerm.id_applyNat x.isLt]
+      rfl
+    rw [hid, one_smul]
   have hr1 : r₁ < m := List.mem_range.mp (List.mem_filter.mp h1).1
   have hr2 : r₂ < m := List.mem_range.mp (List.mem_filter.mp h2).1
   set π := (exchBlocksFinPerm m (partBlkList m p r₁) (partBlkList m p r₂)).toPermAt
-    (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2 hne hcol)
+    (exchBlocksFinPerm_deg _ _ _) (exchBlocksFinPerm_valid hp h1 h2)
   obtain ⟨hB1, hB2⟩ := exchBlocksFinPerm_smul_blk_aux hp h1 h2 hne hcol
   rw [smul_coloredPartition_eq_iff]
   intro x
@@ -594,13 +587,13 @@ theorem exchBlocksFinPerm_smul {m t : ℕ} {p : SoJPartData}
       refine ⟨(hp.col_eq ⟨r₁, hr1⟩ (mem_univ _) (π x) hπx).trans
           (hcol.trans (hp.col_eq ⟨r₂, hr2⟩ (mem_univ _) x hx2).symm), ?_⟩
       rw [hp.blk_eq ⟨r₁, hr1⟩ (mem_univ _) (π x) hπx, hp.blk_eq ⟨r₂, hr2⟩ (mem_univ _) x hx2, hB2]
-    · have hxf : π x = x := exchBlocksFinPerm_fix hp h1 h2 hne hcol hx1 hx2
+    · have hxf : π x = x := exchBlocksFinPerm_fix hp h1 h2 hx1 hx2
       refine ⟨by rw [hxf], ?_⟩
       rw [hxf]
       ext y
       rw [mem_smul_finset]
       have hyf (z : Fin m) (hz : z ∈ (p.toColoredPartitionAt m).blk x) : π z = z :=
-        exchBlocksFinPerm_fix hp h1 h2 hne hcol
+        exchBlocksFinPerm_fix hp h1 h2
           (fun h => hx1 (hp.blk_eq ⟨r₁, hr1⟩ (mem_univ _) z h ▸
             (hp.blk_eq x (mem_univ _) z hz).symm ▸ hp.mem_blk x (mem_univ x)))
           (fun h => hx2 (hp.blk_eq ⟨r₂, hr2⟩ (mem_univ _) z h ▸
@@ -616,10 +609,10 @@ theorem partStabGens_valid {m t : ℕ} {p : SoJPartData}
   intro g hg
   simp only [partStabGens, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_filter,
     decide_eq_true_eq] at hg
-  rcases hg with ⟨r, hr, w, ⟨hw, _⟩, rfl⟩ | ⟨r, ⟨hr, hne⟩, rfl⟩
+  rcases hg with ⟨r, hr, w, ⟨hw, _⟩, rfl⟩ | ⟨r, ⟨hr, _⟩, rfl⟩
   · exact ⟨swapPerm_deg m r w, swapPerm_valid m r w⟩
-  · obtain ⟨hmem₀, hcol₀⟩ := partFirstRep_spec hr
-    exact ⟨rfl, exchBlocksFinPerm_valid hp hmem₀ hr hne hcol₀⟩
+  · obtain ⟨hmem₀, _⟩ := partFirstRep_spec hr
+    exact ⟨rfl, exchBlocksFinPerm_valid hp hmem₀ hr⟩
 
 /-- Swapping two vertices in the same block stabilizes a colored partition. -/
 theorem swap_mem_stabilizer_part {m t : ℕ} {P : ColoredPartition (Fin m) ℕ}
@@ -658,9 +651,7 @@ theorem swap_mem_stabilizer_part {m t : ℕ} {P : ColoredPartition (Fin m) ℕ}
       rw [Equiv.Perm.smul_def, hfz z hz] at hzy
       exact hzy ▸ hz⟩
 
-/-- Every permutation in `(partStabGens m p).toSubgroupAt` stabilizes
-`p.toColoredPartitionAt m`. -/
-theorem partStabGens_le_stabilizer {m t : ℕ} {p : SoJPartData}
+private theorem partStabGens_le_stabilizer {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) :
     (partStabGens m p).toSubgroupAt (partStabGens_deg m p) (partStabGens_valid hp) ≤
       MulAction.stabilizer (Equiv.Perm (Fin m)) (p.toColoredPartitionAt m) := by
@@ -670,7 +661,7 @@ theorem partStabGens_le_stabilizer {m t : ℕ} {p : SoJPartData}
   rw [MulAction.mem_stabilizer_iff]
   simp only [partStabGens, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_filter,
     decide_eq_true_eq] at hg
-  rcases hg with ⟨r, hr, w, ⟨hw, _⟩, rfl⟩ | ⟨r, ⟨hr, hne⟩, rfl⟩
+  rcases hg with ⟨r, hr, w, ⟨hw, _⟩, rfl⟩ | ⟨r, ⟨hr, _⟩, rfl⟩
   · have hr' := List.mem_range.mp (List.mem_filter.mp hr).1
     obtain ⟨hw', hwb⟩ := mem_partBlkList_fin (v := ⟨r, hr'⟩).mp hw
     have hsw : (swapPerm m r w).toPermAt (swapPerm_deg m r w) (swapPerm_valid m r w) =
@@ -678,7 +669,7 @@ theorem partStabGens_le_stabilizer {m t : ℕ} {p : SoJPartData}
     rw [show (swapPerm m r w).toPermAt _ _ = Equiv.swap (⟨r, hr'⟩ : Fin m) ⟨w, hw'⟩ from hsw]
     exact swap_mem_stabilizer_part hp hwb
   · obtain ⟨hmem₀, hcol₀⟩ := partFirstRep_spec hr
-    exact exchBlocksFinPerm_smul hp hmem₀ hr hne hcol₀
+    exact exchBlocksFinPerm_smul hp hmem₀ hr hcol₀
 
 /-- Every within-block transposition lies in `(partStabGens m p).toSubgroupAt`. -/
 theorem mem_partStabGens_swap {m t : ℕ} {p : SoJPartData}
@@ -726,8 +717,7 @@ private theorem mem_partStabGens_exch_first {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) {r₀ r : ℕ}
     (h0 : r₀ ∈ partReps m p) (hr : r ∈ partReps m p)
     (hfr : partFirstRep m p r = r₀) (hn : r₀ ≠ r) :
-    let hcol : p.colors.getD r₀ 0 = p.colors.getD r 0 := hfr ▸ (partFirstRep_spec hr).2
-    let hg := exchBlocksFinPerm_valid hp h0 hr hn hcol
+    let hg := exchBlocksFinPerm_valid hp h0 hr
     (exchBlocksFinPerm m (partBlkList m p r₀) (partBlkList m p r)).toPermAt
       (exchBlocksFinPerm_deg _ _ _) hg ∈
       (partStabGens m p).toSubgroupAt (partStabGens_deg m p) (partStabGens_valid hp) := by
@@ -768,11 +758,11 @@ private theorem exch_conj_spec {m : ℕ} {B₀ B₁ B₂ : Finset (Fin m)} {π�
       have h1f : π₁⁻¹ x = x := Equiv.Perm.inv_eq_iff_eq.mpr (hfix1 x hx0 hx1).symm
       simp only [Equiv.Perm.mul_apply, h2f, h1f, hfix2 x hx0 hx2]
 
-/-- Any two distinct equal-color blocks can be exchanged by an element of `partStabGens` fixing all
+/-- Any two equal-color blocks can be exchanged by an element of `partStabGens` fixing all
 other blocks pointwise. -/
 theorem mem_partStabGens_exch {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m)) {r₁ r₂ : ℕ}
-    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p) (hne : r₁ ≠ r₂)
+    (h1 : r₁ ∈ partReps m p) (h2 : r₂ ∈ partReps m p)
     (hcol : p.colors.getD r₁ 0 = p.colors.getD r₂ 0) :
     ∃ π ∈ (partStabGens m p).toSubgroupAt (partStabGens_deg m p) (partStabGens_valid hp),
       π • (p.toColoredPartitionAt m).blk ⟨r₁, List.mem_range.mp (List.mem_filter.mp h1).1⟩ =
@@ -782,6 +772,9 @@ theorem mem_partStabGens_exch {m t : ℕ} {p : SoJPartData}
         x ∉ (p.toColoredPartitionAt m).blk ⟨r₂, List.mem_range.mp (List.mem_filter.mp h2).1⟩ →
         π x = x := by
   set G := (partStabGens m p).toSubgroupAt (partStabGens_deg m p) (partStabGens_valid hp)
+  by_cases hne : r₁ = r₂
+  · subst hne
+    exact ⟨1, G.one_mem, one_smul _ _, fun _ _ _ => rfl⟩
   set r₀ := partFirstRep m p r₁
   obtain ⟨h0, hcol0⟩ := partFirstRep_spec h1
   have hfr2 : partFirstRep m p r₂ = r₀ := (partFirstRep_eq_of_col h1 hcol).symm
@@ -789,7 +782,7 @@ theorem mem_partStabGens_exch {m t : ℕ} {p : SoJPartData}
   · have hfr2' : partFirstRep m p r₂ = r₁ := h01 ▸ hfr2
     refine ⟨_, mem_partStabGens_exch_first hp h1 h2 hfr2' hne,
       (exchBlocksFinPerm_smul_blk_aux hp h1 h2 hne hcol).1,
-      fun x hx1 hx2 => exchBlocksFinPerm_fix hp h1 h2 hne hcol hx1 hx2⟩
+      fun x hx1 hx2 => exchBlocksFinPerm_fix hp h1 h2 hx1 hx2⟩
   · by_cases h02 : r₀ = r₂
     · have hne' : r₂ ≠ r₁ := Ne.symm hne
       have hfr1' : partFirstRep m p r₁ = r₂ := h02
@@ -798,7 +791,7 @@ theorem mem_partStabGens_exch {m t : ℕ} {p : SoJPartData}
       · rw [inv_smul_eq_iff]
         exact (exchBlocksFinPerm_smul_blk_aux hp h2 h1 hne' hcol.symm).1.symm
       · exact Equiv.Perm.inv_eq_iff_eq.mpr
-          (exchBlocksFinPerm_fix hp h2 h1 hne' hcol.symm hx2 hx1).symm
+          (exchBlocksFinPerm_fix hp h2 h1 hx2 hx1).symm
     · have hm1 := mem_partStabGens_exch_first hp h0 h1 rfl h01
       have hm2 := mem_partStabGens_exch_first hp h0 h2 hfr2 h02
       obtain ⟨hB1, _⟩ := exchBlocksFinPerm_smul_blk_aux hp h0 h1 h01 hcol0
@@ -811,8 +804,8 @@ theorem mem_partStabGens_exch {m t : ℕ} {p : SoJPartData}
             (hp.blk_eq _ (mem_univ _) z hzb)))
       have hconj := exch_conj_spec (hdisj r₀ r₁ h0 h1 h01) (hdisj r₀ r₂ h0 h2 h02)
         (hdisj r₁ r₂ h1 h2 hne) hB1 hB2 hB2'
-        (fun x hx0 hx1 => exchBlocksFinPerm_fix hp h0 h1 h01 hcol0 hx0 hx1)
-        (fun x hx0 hx2 => exchBlocksFinPerm_fix hp h0 h2 h02 (hcol0.trans hcol) hx0 hx2)
+        (fun x hx0 hx1 => exchBlocksFinPerm_fix hp h0 h1 hx0 hx1)
+        (fun x hx0 hx2 => exchBlocksFinPerm_fix hp h0 h2 hx0 hx2)
       exact ⟨_, G.mul_mem (G.mul_mem hm2 (G.inv_mem hm1)) (G.inv_mem hm2), hconj⟩
 
 /-- Every block-preserving permutation lies in the subgroup generated by within-block swaps. -/
@@ -916,15 +909,11 @@ theorem partStabGens_toSubgroup_eq_stabilizer {m t : ℕ} {p : SoJPartData}
     have hxm : τ x ∉ P.blk x := (mem_filter.mp hx).2
     obtain ⟨r₁, hr₁, hr₁', hblk₁⟩ := partReps_cover hp x
     obtain ⟨r₂, hr₂, hr₂', hblk₂⟩ := partReps_cover hp (τ x)
-    have hne : r₁ ≠ r₂ := fun h => hxm <| by
-      have := hblk₁.symm.trans (by subst h; exact hblk₂)
-      rw [this]
-      exact hp.mem_blk (τ x) (mem_univ _)
     have hcol : p.colors.getD r₁ 0 = p.colors.getD r₂ 0 :=
       (hp.col_eq ⟨r₁, hr₁'⟩ (mem_univ _) x (hblk₁ ▸ hp.mem_blk x (mem_univ x))).symm.trans
         (((smul_coloredPartition_eq_iff τ P P).mp hτ x).1.symm.trans
           (hp.col_eq ⟨r₂, hr₂'⟩ (mem_univ _) (τ x) (hblk₂ ▸ hp.mem_blk (τ x) (mem_univ _))))
-    obtain ⟨π, hπG, hπB, hπfix⟩ := mem_partStabGens_exch hp hr₁ hr₂ hne hcol
+    obtain ⟨π, hπG, hπB, hπfix⟩ := mem_partStabGens_exch hp hr₁ hr₂ hcol
     have hτ' : (π⁻¹ * τ) • P = P := by
       rw [mul_smul, hτ, inv_smul_eq_iff]
       exact (MulAction.mem_stabilizer_iff.mp (hle hπG)).symm
@@ -981,19 +970,16 @@ private theorem isoPart_flatMap_apply {m t₁ : ℕ} {p q : SoJPartData}
     (permFromLists m (ks₁.flatMap fun k => partBlkList m p k.rep)
       (ks₂.flatMap fun k => partBlkList m q k.rep)).applyNat x ∈
       partBlkList m q (ks₂[i]'(by omega)).rep := by
-  obtain ⟨hsnd, hslt, _⟩ := flatMap_partBlkList_cover hp hp1
-  have hflen := flatMap_partBlkList_length_eq hklen hblk_len
+  obtain ⟨hsnd, _, _⟩ := flatMap_partBlkList_cover hp hp1
   have hm := permFromLists_flatten_mem (m := m)
     (srcB := ks₁.map fun k => partBlkList m p k.rep)
     (dstB := ks₂.map fun k => partBlkList m q k.rep) (sr := []) (dr := [])
     (by simp only [List.length_map, hklen])
     (fun j hj => by
       simpa only [List.getElem_map] using hblk_len j (by simpa only [List.length_map] using hj))
-    (by rwa [List.append_nil, ← List.flatMap_def])
-    (by rwa [List.append_nil, List.append_nil, ← List.flatMap_def, ← List.flatMap_def])
-    (by rwa [List.append_nil, ← List.flatMap_def])
+    (by rwa [← List.flatMap_def])
     (i := i) (by simp only [List.length_map, hi]) (x := x)
-    (by simpa only [List.getElem_map] using hx)
+    (by simpa only [List.getElem_map] using hx) (mem_partBlkList.mp hx).1
   simpa only [List.append_nil, ← List.flatMap_def, List.getElem_map] using hm
 
 private theorem isoPart_perm_of_keys {m t₁ t₂ : ℕ} {p q : SoJPartData}
