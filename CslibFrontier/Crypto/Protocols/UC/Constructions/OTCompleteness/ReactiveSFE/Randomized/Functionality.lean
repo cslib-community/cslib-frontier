@@ -135,7 +135,7 @@ theorem fReactiveRandSFE_isPPT (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams} {w
           ReactiveRandSFEState (m + 1)))
         (encProd encUnary (encFinite (Finset (Fin (m + 1))))) (encReactiveRandSFEState m) :=
       encReactiveRandSFEState_mk_polyTime m
-        (encRandBaseState_mk_polyTime m hκ (.const []) (.const []) (.const false) hca)
+        (encReactiveSFEState_mk_polyTime m hκ (.const []) (.const []) (.const false) hca)
         (ComputableInPolyTime.replicate (hR.comp hκ)
           ((ComputableInPolyTime.bitsReplicate false).comp (hwRand.comp hκ)))
     have hdec := (pp.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod

@@ -8,13 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Functionality
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Functionality
 public import CslibFrontier.Crypto.Protocols.UC.PPT.FullCorruption
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
+public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
+import CslibFrontier.Foundations.Data.List.Flatten
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -68,11 +71,8 @@ simulation, `Profile.execCut` emulation, and bit-OT composition live in `Reactiv
   `Cslib.Crypto.Protocols.UC.computable_reactiveRandDetF`: block-extraction identity and uniform
   polynomial-time computability of the deterministic coin-sharing transition.
 * `Cslib.Crypto.Protocols.UC.isBounded_reactiveRandHybrid`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_reactiveRandHybrid_handle`,
   `Cslib.Crypto.Protocols.UC.reactiveRandHybrid_isPPT_compose`,
   `Cslib.Crypto.Protocols.UC.reactiveRandProtocol_isPPT`,
-  `Cslib.Crypto.Protocols.UC.computable_reactiveRandSimQuery`,
-  `Cslib.Crypto.Protocols.UC.computable_reactiveRandSimReply`,
   `Cslib.Crypto.Protocols.UC.reactiveRandHonestSim_isPPT`,
   `Cslib.Crypto.Protocols.UC.reactiveRandHonestSim_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.reactiveRandSim_isPPT`: call bound, generic strict-PPT composition,
@@ -113,18 +113,6 @@ each party's augmented `(wIn κ + wRand κ)`-bit block into input `xⱼ` and tap
     let rs := List.ofFn fun j : Fin n => (rest.drop (j.val * blk + wI)).take wR
     F (κ, u.take wS ++ xs ++ BitString.listXor wR rs)
 
-private theorem flatten_ofFn_drop_take {α : Type} :
-    ∀ {n blk : ℕ} (f : Fin n → List α) (_ : ∀ k, (f k).length = blk) (j : Fin n),
-      ((List.ofFn f).flatten.drop (j.val * blk)).take blk = f j
-  | 0, _, _, _, j => j.elim0
-  | n + 1, blk, f, hlen, j => by
-    rw [List.ofFn_succ, List.flatten_cons]
-    refine Fin.cases ?_ (fun k => ?_) j
-    · simp [List.take_left' (hlen 0)]
-    · rw [Fin.val_succ, Nat.add_mul, Nat.one_mul, Nat.add_comm, ← List.drop_drop,
-        List.drop_left' (hlen 0)]
-      exact flatten_ofFn_drop_take (f ∘ Fin.succ) (fun m => hlen m.succ) k
-
 /-- On well-formed `st ‖ (x₀ ‖ r₀) ‖ ⋯ ‖ (xₙ₋₁ ‖ rₙ₋₁)`, `reactiveRandDetF` evaluates `F` on
 `st ‖ x₀ ‖ ⋯ ‖ xₙ₋₁ ‖ (r₀ ⊕ ⋯ ⊕ rₙ₋₁)`. -/
 theorem reactiveRandDetF_eq_of_length {n : ℕ} (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
@@ -133,22 +121,25 @@ theorem reactiveRandDetF_eq_of_length {n : ℕ} (cfg : ReactiveSFEParams) (wRand
     (hr : ∀ j, (r j).length = wRand κ) :
     reactiveRandDetF n cfg wRand F (κ, st ++ (List.ofFn fun j => x j ++ r j).flatten) =
       F (κ, st ++ (List.ofFn x).flatten ++ BitString.listXor (wRand κ) (List.ofFn r)) := by
-  have hblk (j : Fin n) : (x j ++ r j).length = cfg.wIn κ + wRand κ := by
-    rw [List.length_append, hx j, hr j]
-  have hslice (j : Fin n) := flatten_ofFn_drop_take (fun k => x k ++ r k) hblk j
+  let L := List.ofFn fun k => x k ++ r k
+  have hslice (j : Fin n) : (L.flatten.drop (j.val * (cfg.wIn κ + wRand κ))).take
+      (cfg.wIn κ + wRand κ) = x j ++ r j := by
+    have hpref : (L.take j.val).flatten.length = j.val * (cfg.wIn κ + wRand κ) := by
+      have hl : List.length ∘ (fun k => x k ++ r k) = fun _ => cfg.wIn κ + wRand κ :=
+        funext fun k => by rw [Function.comp_apply, List.length_append, hx k, hr k]
+      simp [L, List.length_flatten, List.map_take, List.map_ofFn, hl, List.ofFn_const]
+    have hdrop := List.drop_flatten_take L (show j.val < L.length by simp [L])
+    rw [hpref, List.getElem_ofFn] at hdrop
+    rw [hdrop, List.take_left' (by rw [List.length_append, hx j, hr j])]
   have hxj (j : Fin n) :
-      (((List.ofFn fun k => x k ++ r k).flatten.drop (j.val * (cfg.wIn κ + wRand κ))).take
-        (cfg.wIn κ)) = x j := by
+      (L.flatten.drop (j.val * (cfg.wIn κ + wRand κ))).take (cfg.wIn κ) = x j := by
     have h1 := congrArg (List.take (cfg.wIn κ)) (hslice j)
-    rw [List.take_take, Nat.min_eq_left (Nat.le_add_right _ _), List.take_left' (hx j)] at h1
-    exact h1
+    simpa [List.take_take, Nat.min_eq_left (Nat.le_add_right _ _), List.take_left' (hx j)] using h1
   have hrj (j : Fin n) :
-      (((List.ofFn fun k => x k ++ r k).flatten.drop
-        (j.val * (cfg.wIn κ + wRand κ) + cfg.wIn κ)).take (wRand κ)) = r j := by
+      (L.flatten.drop (j.val * (cfg.wIn κ + wRand κ) + cfg.wIn κ)).take (wRand κ) = r j := by
     have h1 := congrArg (List.drop (cfg.wIn κ)) (hslice j)
-    rw [List.drop_take, Nat.add_sub_cancel_left, List.drop_drop, List.drop_left' (hx j)] at h1
-    exact h1
-  simp only [reactiveRandDetF, List.take_left' hst, List.drop_left' hst, hxj, hrj]
+    simpa [List.drop_take, List.drop_drop, List.drop_left' (hx j)] using h1
+  simp only [reactiveRandDetF, List.take_left' hst, List.drop_left' hst, L, hxj, hrj]
 
 /-- `reactiveRandDetF` is polynomial-time computable whenever `wState`, `wIn`, and `wRand` are
 unary-to-unary and `F` is polynomial-time computable (all `n : ℕ`). -/
@@ -285,12 +276,10 @@ section HybridPPT
 
 open ComputableInPolyTime
 
-/-- Uniform oracle-PPT certificate for the word-level handler of `reactiveRandHybrid`. -/
-theorem isOraclePPTOn_reactiveRandHybrid_handle (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
+private theorem isOraclePPTOn_reactiveRandHybrid_handle (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
     (hwRand : ComputableInPolyTime wRand encUnary encUnary) :
     IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite (Unit ⊕ Unit)) encBits)
-      (encProd encBits encBits)
-      (fun (p, req, sw) =>
+      (encProd encBits encBits) (fun (p, req, sw) =>
         wordHandle (reactiveRandHybrid n wRand) (WordInterface.net (reactiveSFEPartyPort n))
           (WordInterface.protocol (reactiveSFEPartyPort n)
             (WordPort.ofDecoder Decoder.unit Decoder.unit))
@@ -301,23 +290,20 @@ theorem isOraclePPTOn_reactiveRandHybrid_handle (n : ℕ) [NeZero n] {wRand : �
     fun (_, (_, w), _) => port.queryDecoder.decode w
   have hκ : ComputableInPolyTime (fun x => x.1.secParam) eH encUnary := by realize_ppt [eH]
   have hlim : ComputableInPolyTime (fun x => x.1.replyBound) eH encUnary := by realize_ppt [eH]
-  have hq : ComputableInPolyTime q eH
-      (encProd (encFinEnum (Fin n)) reactiveSFEInputPort.query) := by
+  have hq : ComputableInPolyTime q eH port.query := by
     have := port.queryDecoder.computableInPolyTime
     realize_ppt [eH]
   have heq : ComputableInPolyTime (fun x => reactiveSFEInputEquiv (q x).2) eH
       (encProd encNat (encSilentOption encBits)) := hq.snd'.of_enc_eq fun _ => rfl
-  have hval := optionGetDWithInput heq.snd' (const [])
-  have hreq : ComputableInPolyTime
-      (fun p : (PPTParam n × ((Unit ⊕ Unit) × List Bool) × List Bool) × List Bool =>
-        ((q p.1).1, ReactiveSFEInput.input (reactiveSFEInputEquiv (q p.1).2).1
-          ((reactiveSFEInputEquiv (q p.1).2).2.getD [] ++ p.2)))
+  have hreq : ComputableInPolyTime (fun p => ((q p.1).1, ReactiveSFEInput.input
+      (reactiveSFEInputEquiv (q p.1).2).1 ((reactiveSFEInputEquiv (q p.1).2).2.getD [] ++ p.2)))
       (encProd eH encBits) port.query :=
-    (hq.fst'.comp (fst eH encBits)).prod
-      (((heq.fst'.comp (fst eH encBits)).prod ((optionSome encBits).comp
-        ((hval.comp (fst eH encBits)).bitsAppend (snd eH encBits)))).of_enc_eq fun _ => rfl)
+    (hq.fst'.comp (fst eH encBits)).prod (((heq.fst'.comp (fst eH encBits)).prod
+      ((optionSome encBits).comp (((optionGetDWithInput heq.snd' (const [])).comp
+        (fst eH encBits)).bitsAppend (snd eH encBits)))).of_enc_eq fun _ => rfl)
   have hparty := ((IsOraclePPTOn.cond heq.snd'.optionIsSome
-    (port.lowerWith_sampleBind (k := fun x t => queryNet ((q x).1, ReactiveSFEInput.input
+    (port.lowerWith_sampleBind (lim := fun x => x.1.replyBound)
+      (k := fun x t => queryNet ((q x).1, ReactiveSFEInput.input
         (reactiveSFEInputEquiv (q x).2).1 ((reactiveSFEInputEquiv (q x).2).2.getD [] ++ t)))
       (ComputableInPolyTime.uniformBits (hwRand.comp hκ))
       (port.isOraclePPTOn_netCall hreq (hlim.comp (fst eH encBits))))
@@ -327,21 +313,20 @@ theorem isOraclePPTOn_reactiveRandHybrid_handle (n : ℕ) [NeZero n] {wRand : �
             >>= fun t => queryNet (i, .input r (x ++ t))
         | (i, .query r) => queryNet (i, .query r))) fun a => by
           rcases q a with ⟨_, ⟨_, _⟩ | ⟨_⟩⟩ <;> rfl).map
-    ((ComputableInPolyTime.of_eq (f := port.reply) (encOut := encBits) fun _ => rfl).prod
-      (.const (encOut := encBits) ([] : List Bool)))
+    ((of_eq (f := port.reply) (encOut := encBits) fun _ => rfl).prod
+      (.const (encOut := encBits) []))
   refine (IsOraclePPTOn.cond (show ComputableInPolyTime
       (fun (_, (tag, _), _) => decide (tag = Sum.inl ())) eH encBool by realize_ppt [eH])
     hparty (show IsOraclePPTOn _ _ (fun _ => pure ([], [])) by realize_ppt [eH])).of_eq ?_
-  rintro ⟨p, ⟨u | u, req⟩, sw⟩ <;> cases u
+  rintro ⟨p, ⟨⟨⟩ | ⟨⟩, req⟩, sw⟩
   · rw [ite_eq_left (by simp)]
     dsimp only [wordHandle, reactiveRandHybrid, WordInterface.protocol, WordInterface.sum,
-      WordInterface.net, q]
+      WordInterface.net, q, port]
     rcases (reactiveSFEPartyPort n).queryDecoder.decode req with ⟨_, ⟨_, _⟩ | ⟨_⟩⟩ <;>
-      simp only [StateT.run_lift, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
-        map_eq_pure_bind, bind_assoc, pure_bind, punitWordCodec] <;> rfl
+      simp only [StateT.run_lift, map_eq_pure_bind, ProbOracleComp.lowerWith_bind,
+        ProbOracleComp.lowerWith_pure, bind_assoc, pure_bind, punitWordCodec] <;>
+      rfl
   · rw [ite_eq_right (by simp)]
-    simp only [wordHandle, reactiveRandHybrid, WordInterface.protocol, WordInterface.sum,
-      WordInterface.net, WordPort.ofDecoder, punitWordCodec]
     rfl
 
 private def reactiveRandHybridCert (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
@@ -350,13 +335,14 @@ private def reactiveRandHybridCert (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
       (WordInterface.protocol (reactiveSFEPartyPort n)
         (WordPort.ofDecoder Decoder.unit Decoder.unit)) where
   codec _ _ := punitWordCodec
-  init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  init := (const ([] : List Bool)).isPPTOn
   handle := isOraclePPTOn_reactiveRandHybrid_handle n hwRand
-  normalize := ComputableInPolyTime.const ([] : List Bool)
+  normalize := const ([] : List Bool)
   growth _ _ := 0
   growth_poly := PolyBounded.const 0
-  preserve _ _ _ _ h :=
-    match OracleComp.mem_supportWith_map_iff.mp h with | ⟨_, _, e⟩ => e ▸ Nat.zero_le _
+  preserve _ _ _ _ h := by
+    obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
+    exact le_rfl
 
 /-- Composing `reactiveRandHybrid n wRand` with **any** uniform strict-PPT protocol `π` over
 `reactiveSFEPartyPort n` yields a uniform strict-PPT protocol (fixed `n ≥ 1`). -/
@@ -373,9 +359,8 @@ theorem reactiveRandHybrid_isPPT_compose (n : ℕ) [NeZero n] {wRand : ℕ → �
   have hlen (i r) (x t : List Bool) :
       (pf.query (i, .input r (x ++ t))).length = (pf.query (i, .input r x)).length + t.length := by
     change (encProd (encFinEnum (Fin n)) (encProd encNat (encSilentOption encBits))
-      (i, (r, some (x ++ t)))).length =
-      (encProd (encFinEnum (Fin n)) (encProd encNat (encSilentOption encBits))
-        (i, (r, some x))).length + t.length
+      (i, (r, some (x ++ t)))).length = (encProd (encFinEnum (Fin n))
+      (encProd encNat (encSilentOption encBits)) (i, (r, some x))).length + t.length
     enc_len [encSilentOption_some]
   refine ((reactiveRandHybridCert n hwRand).hybridWrap (nq := nq)).isPPT_comp_of_steady_cost
     (hπ.corruptRouter (WordPort.computable_partyIndex reactiveSFEInputPort))
@@ -397,7 +382,7 @@ theorem reactiveRandHybrid_isPPT_compose (n : ℕ) [NeZero n] {wRand : ℕ → �
         (.inl (i, .input r x))).run PUnit.unit) = _ from StateT.run_lift _ _, bind_assoc]
       refine (OracleComp.IsCostBounded.bind_on_support (n := 0)
         (m := (pf.query (i, .input r x)).length + wRand p.secParam + 1)
-        (ProbOracleComp.isCostBounded_sample _ _) fun t ht => ?_).mono (le_of_eq (Nat.zero_add _))
+        (ProbOracleComp.isCostBounded_sample _ _) fun t ht => ?_).mono (by omega)
       refine ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (le_of_eq ?_)
       change (pf.query (i, .input r (x ++ t))).length + 1 + 0 = _
       rw [hlen, (BitString.length_of_mem_support_uniformList (by
@@ -405,17 +390,17 @@ theorem reactiveRandHybrid_isPPT_compose (n : ℕ) [NeZero n] {wRand : ℕ → �
     · refine (isCostBounded_liftParty nq (by
         rw [show (((reactiveRandHybrid n wRand p.secParam p.corrupted).handle
           (.inl (i, .query r))).run PUnit.unit) = _ from StateT.run_lift _ _]
-        exact (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0)).mono ?_
-      exact (Nat.add_zero _).trans_le
-        (Nat.add_le_add_right (Nat.le_add_right_of_le (Nat.le_add_right _ _)) 1)
+        exact (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0)).mono
+        ((Nat.add_zero _).trans_le
+          (Nat.add_le_add_right (Nat.le_add_right_of_le (Nat.le_add_right _ _)) 1))
   · change OracleComp.IsCostBounded _ (((hybridWrap (reactiveRandHybrid n wRand p.secParam
       p.corrupted)).handle (.inr (cn.queryDecoder.decode w))).run PUnit.unit) _
     rcases cn.queryDecoder.decode w with ⟨⟩ | sq
-    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inl _ () _)).mpr <|
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ _)
-    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inr _ sq _)).mpr <|
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr <| (OracleComp.IsCostBounded.query _).mono <|
-          Nat.le_add_right_of_le <| Nat.le_add_right_of_le (Nat.le_add_left _ _)
+    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inl _ () _)).mpr
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ _))
+    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inr _ sq _)).mpr
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.IsCostBounded.query _).mono
+          (Nat.le_add_right_of_le (Nat.le_add_right_of_le (Nat.le_add_left _ _)))))
 
 /-- `reactiveRandProtocol n cfg wRand F` is uniform strict PPT for fixed `n ≥ 1`. -/
 theorem reactiveRandProtocol_isPPT (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams} {wRand : ℕ → ℕ}
@@ -433,17 +418,7 @@ theorem reactiveRandProtocol_isPPT (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams
       (ComputableInPolyTime.unary_to_binary.comp (hwI.unary_add' hwR)) hwO
       (computable_reactiveRandDetF n hwS hwI hwR hF)).toProtocol
 
-private theorem comp_sumSnd {γ α β δ : Type} {eg : γ ↪ List Bool} {ea : α ↪ List Bool}
-    {eb : β ↪ List Bool} {ed : δ ↪ List Bool} {f : γ × (α ⊕ β) → δ}
-    (hl : ComputableInPolyTime (fun p : γ × α => f (p.1, .inl p.2)) (encProd eg ea) ed)
-    (hr : ComputableInPolyTime (fun p : γ × β => f (p.1, .inr p.2)) (encProd eg eb) ed) :
-    ComputableInPolyTime f (encProd eg (encSum ea eb)) ed :=
-  (sumElimSnd (left := fun g a => f (g, .inl a)) (right := fun g b => f (g, .inr b))
-    hl hr).of_enc_eq fun | ⟨_, .inl _⟩ | ⟨_, .inr _⟩ => rfl
-
-/-- `reactiveRandSimQuery` is polynomial-time computable whenever `wIn` and `wRand` are
-unary-to-unary (fixed `n ≥ 1`). -/
-theorem computable_reactiveRandSimQuery (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams}
+private theorem computable_reactiveRandSimQuery (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams}
     {wRand : ℕ → ℕ} (hwIn : ComputableInPolyTime cfg.wIn encUnary encUnary)
     (hwRand : ComputableInPolyTime wRand encUnary encUnary) :
     ComputableInPolyTime
@@ -451,40 +426,37 @@ theorem computable_reactiveRandSimQuery (n : ℕ) [NeZero n] {cfg : ReactiveSFEP
       (encProd encUnary (reactiveRandRealNetPort n).query) (reactiveSFEIdealNetPort n).query := by
   let eP := (reactiveSFEPartyPort n).query
   let eB := (reactiveSFEBackPort n).query
-  refine comp_sumSnd (const (Sum.inr (ReactiveSFEBackdoor.query 0)))
-    (comp_sumSnd (const (Sum.inr (ReactiveSFEBackdoor.query 0)))
-      (comp_sumSnd ?_ ((sumInr eP eB).comp (snd encUnary eB))))
+  let q0 : ReactiveSFEIdealQ n := Sum.inr (.query 0)
+  refine computable_sumSnd (const q0) (computable_sumSnd (const q0)
+    (computable_sumSnd ?_ ((sumInr eP eB).comp (snd encUnary eB))))
   have hκ := fst encUnary eP
   have hq := snd encUnary eP
   have heq : ComputableInPolyTime (fun (_, (_, inp)) => reactiveSFEInputEquiv inp)
       (encProd encUnary eP) (encProd encNat (encSilentOption encBits)) :=
     hq.snd'.of_enc_eq fun _ => rfl
-  let eSub := encProd (encProd encUnary eP) encBits
   have hp := fst (encProd encUnary eP) encBits
   have hy := snd (encProd encUnary eP) encBits
   have hlen := (length_bits.comp hy).decide_eq'
     (unary_add' (hwIn.comp (hκ.comp hp)) (hwRand.comp (hκ.comp hp)))
   have hacc : ComputableInPolyTime (fun ((κ, (i, inp)), y) =>
-      (Sum.inl (i, ReactiveSFEInput.input (reactiveSFEInputEquiv inp).1
-        (y.take (cfg.wIn κ))) : ReactiveSFEIdealQ n))
-      eSub (reactiveSFEIdealNetPort n).query :=
-    (sumInl eP eB).comp ((hq.fst'.comp hp).prod
-      (((heq.fst'.comp hp).prod ((optionSome encBits).comp
-        (bitsTakeWithInput hy (hwIn.comp (hκ.comp hp))))).of_enc_eq fun _ => rfl))
+      (Sum.inl (i, .input (reactiveSFEInputEquiv inp).1 (y.take (cfg.wIn κ))) :
+        ReactiveSFEIdealQ n)) (encProd (encProd encUnary eP) encBits)
+      (reactiveSFEIdealNetPort n).query :=
+    (sumInl eP eB).comp ((hq.fst'.comp hp).prod (((heq.fst'.comp hp).prod
+      ((optionSome encBits).comp (bitsTakeWithInput hy (hwIn.comp (hκ.comp hp))))).of_enc_eq
+      fun _ => rfl))
   have hqry : ComputableInPolyTime (fun (_, (i, inp)) =>
-      (Sum.inl (i, ReactiveSFEInput.query (reactiveSFEInputEquiv inp).1) :
-        ReactiveSFEIdealQ n)) (encProd encUnary eP) (reactiveSFEIdealNetPort n).query :=
-    (sumInl eP eB).comp (hq.fst'.prod
-      ((heq.fst'.prod (const (encOut := encSilentOption encBits) none)).of_enc_eq fun _ => rfl))
-  refine (optionElimWithInput (body := fun (κ, (i, inp)) y =>
+      (Sum.inl (i, .query (reactiveSFEInputEquiv inp).1) : ReactiveSFEIdealQ n))
+      (encProd encUnary eP) (reactiveSFEIdealNetPort n).query :=
+    (sumInl eP eB).comp (hq.fst'.prod ((heq.fst'.prod
+      (const (encOut := encOption encBits) none)).of_enc_eq fun _ => rfl))
+  exact (optionElimWithInput (body := fun (κ, (i, inp)) y =>
       if y.length = cfg.wIn κ + wRand κ then
-        Sum.inl (i, ReactiveSFEInput.input (reactiveSFEInputEquiv inp).1 (y.take (cfg.wIn κ)))
-      else Sum.inr (.query 0))
-    heq.snd' hqry (hlen.ite_decide hacc (const (Sum.inr (.query 0))))).of_enc_eq fun ⟨_, _, x⟩ => ?_
-  cases x <;> rfl
+        Sum.inl (i, .input (reactiveSFEInputEquiv inp).1 (y.take (cfg.wIn κ))) else q0)
+    heq.snd' hqry (hlen.ite_decide hacc (const q0))).of_enc_eq
+    fun ⟨_, _, x⟩ => by cases x <;> rfl
 
-/-- `reactiveRandSimReply` is polynomial-time computable (fixed `n ≥ 1`). -/
-theorem computable_reactiveRandSimReply (n : ℕ) [NeZero n] :
+private theorem computable_reactiveRandSimReply (n : ℕ) [NeZero n] :
     ComputableInPolyTime
       (fun p : ReactiveRandRealQ n × ReactiveSFEIdealR n => reactiveRandSimReply p.1 p.2)
       (encProd (reactiveRandRealNetPort n).query (reactiveSFEIdealNetPort n).reply)
@@ -492,25 +464,19 @@ theorem computable_reactiveRandSimReply (n : ℕ) [NeZero n] :
   let eP := (reactiveSFEPartyPort n).reply
   let eU := (WordPort.ofDecoder Decoder.unit Decoder.unit).reply
   let eI := (reactiveSFEIdealNetPort n).reply
-  have hwrap : ComputableInPolyTime
-      (fun r : ReactiveSFEIdealR n => (Sum.inr (Sum.inr r) : ReactiveRandRealR n))
-      eI (reactiveRandRealNetPort n).reply := (sumInr eP (encSum eU eI)).comp (sumInr eU eI)
-  refine ComputableInPolyTime.comp
-    (f := fun p : ReactiveSFEIdealR n × ReactiveRandRealQ n => reactiveRandSimReply p.2 p.1)
-    ?_ ((snd (reactiveRandRealNetPort n).query eI).prod (fst _ _))
-  refine comp_sumSnd (const (Sum.inl none))
-    (comp_sumSnd (const (Sum.inr (Sum.inl ())))
-      (comp_sumSnd ?_ (hwrap.comp (fst eI (reactiveSFEBackPort n).query))))
-  have hq : ComputableInPolyTime Prod.snd (encProd eI (reactiveSFEPartyPort n).query)
-      (encProd (encFinEnum (Fin n)) reactiveSFEInputPort.query) := snd _ _
+  let hwrap := (sumInr eP (encSum eU eI)).comp (sumInr eU eI)
+  refine (computable_sumSnd
+      (f := fun p : ReactiveSFEIdealR n × ReactiveRandRealQ n => reactiveRandSimReply p.2 p.1)
+      (const (Sum.inl none)) (computable_sumSnd (const (Sum.inr (Sum.inl ())))
+        (computable_sumSnd ?_ (hwrap.comp (fst eI (reactiveSFEBackPort n).query))))).comp
+    ((snd (reactiveRandRealNetPort n).query eI).prod (fst _ _))
   have heq : ComputableInPolyTime (fun (_, (_, inp)) => reactiveSFEInputEquiv inp)
       (encProd eI (reactiveSFEPartyPort n).query) (encProd encNat (encSilentOption encBits)) :=
-    hq.snd'.of_enc_eq fun _ => rfl
-  have hout : ComputableInPolyTime (fun r : ReactiveSFEIdealR n => r.elim _root_.id fun _ => none)
-      eI eP := sumElim .id' (const none)
-  refine (hwrap.comp ((sumInl eP (reactiveSFEBackPort n).reply).comp
-    (heq.snd'.optionIsSome.ite' (const none) (hout.comp (fst _ _))))).of_enc_eq fun ⟨_, _, x⟩ => ?_
-  cases x <;> rfl
+    (snd _ _).snd'.of_enc_eq fun _ => rfl
+  have hout := sumElim (encA := eP) (encB := (reactiveSFEBackPort n).reply) .id' (const none)
+  exact (hwrap.comp ((sumInl eP (reactiveSFEBackPort n).reply).comp
+    (heq.snd'.optionIsSome.ite' (const none) (hout.comp (fst _ _))))).of_enc_eq
+    fun ⟨_, _, x⟩ => by cases x <;> rfl
 
 /-- `reactiveRandHonestSim` is uniform strict PPT for fixed `n ≥ 1` (independent of `F`). -/
 theorem reactiveRandHonestSim_isPPT (n : ℕ) [NeZero n] {cfg : ReactiveSFEParams} {wRand : ℕ → ℕ}
@@ -532,23 +498,17 @@ theorem reactiveRandHonestSim_isPPT (n : ℕ) [NeZero n] {cfg : ReactiveSFEParam
       real.reply (reactiveRandSimReply (real.queryDecoder.decode req) r))
       (encProd eH ideal.reply) encBits :=
     ((computable_reactiveRandSimReply n).comp
-      ((hq.comp (fst _ _)).prod (snd _ _))).of_enc_eq fun _ => rfl
-  exact ⟨{
-    codec := fun _ _ => punitWordCodec
-    init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-    handle := (hcall.map_with (f := fun (_, (_, req), _) r =>
-        (real.reply (reactiveRandSimReply (real.queryDecoder.decode req) r), ([] : List Bool)))
+      ((hq.comp (fst eH ideal.reply)).prod (snd eH ideal.reply))).of_enc_eq fun _ => rfl
+  exact ⟨⟨fun _ _ => punitWordCodec, (const ([] : List Bool)).isPPTOn,
+    (hcall.map_with (f := fun (_, (_, req), _) r =>
+      (real.reply (reactiveRandSimReply (real.queryDecoder.decode req) r), ([] : List Bool)))
       (hrep.prod (const (encOut := encBits) []))).of_eq fun x => by
-      dsimp only [wordHandle]
-      rw [reactiveRandHonestSim_handle_run]
-      simp only [ProbOracleComp.lowerWith]
-      rfl
-    normalize := ComputableInPolyTime.const ([] : List Bool)
-    growth := fun _ _ => 0
-    growth_poly := PolyBounded.const 0
-    preserve := fun _ _ _ _ h => by
+        dsimp only [wordHandle]
+        rw [reactiveRandHonestSim_handle_run]
+        rfl,
+    const ([] : List Bool), fun _ _ => 0, PolyBounded.const 0, fun _ _ _ _ h => by
       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
-      exact Nat.zero_le _ }⟩
+      exact Nat.zero_le _⟩⟩
 
 /-- `reactiveRandHonestSim` is globally `Machine.IsReplyBounded` relative to its imported reply
 bound (no uniformity hypothesis). -/

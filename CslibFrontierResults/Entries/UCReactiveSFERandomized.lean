@@ -8,6 +8,8 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Functionality
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Simulation
 
 /-!
 # Collected results: randomized multi-round reactive polynomial-time SFE over ideal bit OT
@@ -80,9 +82,7 @@ register_result "uc-reactive-rand-sfe-polytime-of-bit-ot" where
     isPPT_real_exec_reactiveRandOfBitOT_of_cost,
     isPPT_ideal_exec_reactiveRandOfBitOT_of_cost,
     reactiveRandProtocolOfBitOT_isPPT,
-    reactiveRandSimOfBitOT_isPPT,
-    reactiveRandExecCutSource_eligible_dummy,
-    reactiveRandOfBitOTExecCutSource_eligible_dummy
+    reactiveRandSimOfBitOT_isPPT
   ]
   review := .recorded
   scope := "Library-original unconditional (zero computational hardness assumptions) UC emulation \

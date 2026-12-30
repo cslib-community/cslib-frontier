@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Hybrid
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Semantics
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Operation
 
 /-!
@@ -31,14 +32,9 @@ backdoor query. Both executions induce the same effect (`ReactiveRandOp.ofQuery`
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.closeEval_rHybrid_party`,
-  `Cslib.Crypto.Protocols.UC.closeEval_rHybrid_sub`,
-  `Cslib.Crypto.Protocols.UC.closeEval_rHybrid_real_party`,
-  `Cslib.Crypto.Protocols.UC.closeEval_rHonestSim_handle`,
-  `Cslib.Crypto.Protocols.UC.closeEval_rHonestSim_party`,
-  `Cslib.Crypto.Protocols.UC.closeEval_reactiveRand_real_handle`,
-  `Cslib.Crypto.Protocols.UC.closeEval_reactiveRand_ideal_handle`: handler reduction for the
-  coin-sharing hybrid, honest simulator, and real vs. ideal executions.
+* `Cslib.Crypto.Protocols.UC.closeEval_reactiveRand_real_handle`,
+  `Cslib.Crypto.Protocols.UC.closeEval_reactiveRand_ideal_handle`: handler reduction for the real
+  and ideal executions.
 
 ## References
 
@@ -113,11 +109,8 @@ section Handlers
 
 variable {n : ℕ}
 
-/-- Closed-evaluation reduction for a party-port activation of `reactiveRandHybrid` composed with an
-arbitrary subroutine machine `P`. -/
-theorem closeEval_rHybrid_party (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n))
-    {NQ NR : Type}
-    (P : Machine OracleSpec.empty
+private theorem closeEval_rHybrid_party (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n))
+    {NQ NR : Type} (P : Machine OracleSpec.empty
       (protocolSpec n ReactiveSFEInput (SFEOutput (List Bool)) NQ NR))
     (i : Fin n) (x : ReactiveSFEInput) (u : PUnit) (s : P.State) :
     Machine.closeEval ((((hybridWrap (reactiveRandHybrid n wRand κ Cset)).comp P).handle
@@ -130,7 +123,7 @@ theorem closeEval_rHybrid_party (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset 
   have hq (x' : ReactiveSFEInput) : Machine.closeEval (P.runFrom (liftParty
       ((fun o => (o, u)) <$> ProbOracleComp.query (spec := partySpec n _ _) (i, x'))) s) =
       (Machine.closeEval ((P.handle (.inl (i, x'))).run s)).map fun y => ((y.1, u), y.2) := by
-    rw [liftParty_map, liftParty_query, Machine.runFrom_map, Machine.runFrom_query,
+    simp only [liftParty_map, liftParty_query, Machine.runFrom_map, Machine.runFrom_query,
       Machine.closeEval_map]
     rfl
   refine (Machine.closeEval_comp_handle (hybridWrap (reactiveRandHybrid n wRand κ Cset)) P _ u
@@ -139,37 +132,17 @@ theorem closeEval_rHybrid_party (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset 
   | query r =>
     dsimp only
     rw [PMF.pure_bind]
-    exact (congrArg (PMF.map _) (Eq.trans (congrArg (fun p => Machine.closeEval
-      (P.runFrom (liftParty p) s)) ((StateT.run_lift _ _).trans (bind_pure_comp _ _)))
-        (hq (.query r)))).trans (PMF.map_comp _ _ _)
+    exact (congrArg (PMF.map _) ((congrArg (fun p => Machine.closeEval (P.runFrom (liftParty p) s))
+      ((StateT.run_lift _ _).trans (bind_pure_comp _ _))).trans (hq (.query r)))).trans
+      (PMF.map_comp _ _ _)
   | input r v =>
-    refine (congrArg (PMF.map _) ((congrArg (fun p => Machine.closeEval
-      (P.runFrom (liftParty p) s)) ((StateT.run_lift _ _).trans ((bind_assoc _ _ _).trans
+    refine (congrArg (PMF.map _) ((congrArg (fun p => Machine.closeEval (P.runFrom (liftParty p) s))
+      ((StateT.run_lift _ _).trans ((bind_assoc _ _ _).trans
         (bind_congr fun _ => bind_pure_comp _ _)))).trans
-        (closeEval_runFrom_liftParty_sample_bind P _ _ s))).trans ((PMF.map_bind _ _ _).trans ?_)
+      (closeEval_runFrom_liftParty_sample_bind P _ _ s))).trans ((PMF.map_bind _ _ _).trans ?_)
     rw [BitString.eval_uniformBits, PMF.bind_map]
     exact congrArg (PMF.bind _) (funext fun _ =>
       (congrArg (PMF.map _) (hq _)).trans (PMF.map_comp _ _ _))
-
-/-- Closed-evaluation reduction for a forwarded subroutine-network query of `reactiveRandHybrid`
-composed with an arbitrary subroutine machine `P`. -/
-theorem closeEval_rHybrid_sub (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n))
-    {NQ NR : Type}
-    (P : Machine OracleSpec.empty
-      (protocolSpec n ReactiveSFEInput (SFEOutput (List Bool)) NQ NR))
-    (q : NQ) (u : PUnit) (s : P.State) :
-    Machine.closeEval ((((hybridWrap (reactiveRandHybrid n wRand κ Cset)).comp P).handle
-        (.inr (.inr q))).run (u, s)) =
-      (Machine.closeEval ((P.handle (.inr q)).run s)).map fun y => (.inr y.1, (u, y.2)) := by
-  have hq : Machine.closeEval (P.runFrom ((fun a => ((Sum.inr a : Unit ⊕ NR), u)) <$>
-      ProbOracleComp.query (spec := protocolSpec n _ _ NQ NR) (.inr q)) s) =
-      (Machine.closeEval ((P.handle (.inr q)).run s)).map fun y => ((.inr y.1, u), y.2) := by
-    rw [Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map]
-    rfl
-  exact (Machine.closeEval_comp_handle (hybridWrap (reactiveRandHybrid n wRand κ Cset)) P _ u
-    s).trans ((congrArg (fun p => (Machine.closeEval (P.runFrom p s)).map _)
-      (hybridWrap_handle_inr_inr (reactiveRandHybrid n wRand κ Cset) q u)).trans
-        ((congrArg (PMF.map _) hq).trans (PMF.map_comp _ _ _)))
 
 private theorem onInput_query_snd (cfg : ReactiveSFEParams) (F : ℕ × List Bool → List Bool)
     (i : Fin n) (r : ℕ) (s : ReactiveSFEState n) :
@@ -183,15 +156,24 @@ private theorem onInput_input_fst (cfg : ReactiveSFEParams) (F : ℕ × List Boo
   dsimp only [ReactiveSFEState.onInput]
   split_ifs <;> rfl
 
-private theorem onInput_input_of_len_ne (cfg : ReactiveSFEParams) (F : ℕ × List Bool → List Bool)
-    (i : Fin n) (r : ℕ) {v : List Bool} {s : ReactiveSFEState n}
-    (hne : v.length ≠ cfg.wIn s.secParam) :
-    s.onInput cfg F i (.input r v) = (none, s) := by
-  simp [ReactiveSFEState.onInput, hne]
+private theorem closeEval_rHybrid_sub (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n))
+    {NQ NR : Type} (P : Machine OracleSpec.empty
+      (protocolSpec n ReactiveSFEInput (SFEOutput (List Bool)) NQ NR))
+    (q : NQ) (u : PUnit) (s : P.State) :
+    Machine.closeEval ((((hybridWrap (reactiveRandHybrid n wRand κ Cset)).comp P).handle
+        (.inr (.inr q))).run (u, s)) =
+      (Machine.closeEval ((P.handle (.inr q)).run s)).map fun y => (.inr y.1, (u, y.2)) := by
+  have hq : Machine.closeEval (P.runFrom ((fun a => ((Sum.inr a : Unit ⊕ NR), u)) <$>
+      ProbOracleComp.query (spec := protocolSpec n _ _ NQ NR) (.inr q)) s) =
+      (Machine.closeEval ((P.handle (.inr q)).run s)).map fun y => ((.inr y.1, u), y.2) := by
+    rw [Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map]
+    rfl
+  exact (Machine.closeEval_comp_handle (hybridWrap (reactiveRandHybrid n wRand κ Cset)) P _ u
+    s).trans ((congrArg (fun p => (Machine.closeEval (P.runFrom p s)).map _)
+      (hybridWrap_handle_inr_inr (reactiveRandHybrid n wRand κ Cset) q u)).trans
+      ((congrArg (PMF.map _) hq).trans (PMF.map_comp _ _ _)))
 
-/-- Closed-evaluation reduction for a party-port activation of `reactiveRandHybrid` composed with
-routed deterministic `fReactiveSFE`. -/
-theorem closeEval_rHybrid_real_party (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
+private theorem closeEval_rHybrid_real_party (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
     (F : ℕ × List Bool → List Bool) (κ : ℕ) (Cset : Finset (Fin n)) (i : Fin n)
     (x : ReactiveSFEInput) (u : PUnit) (s : ReactiveSFEState n) :
     let Q := (fReactiveSFE n (reactiveRandDetCfg cfg wRand)
@@ -215,9 +197,6 @@ theorem closeEval_rHybrid_real_party (cfg : ReactiveSFEParams) (wRand : ℕ → 
       randSFETapeLaw, Option.elim_none, PMF.map_bind, PMF.pure_bind, PMF.pure_map, PMF.bind_map,
       Function.comp_def, onInput_input_fst, onInput_query_snd] <;> rfl
 
-private theorem map_eq_pure {α β : Type} (f : α → β) {p : PMF α} {a : α} (h : p = PMF.pure a) :
-    p.map f = PMF.pure (f a) := h ▸ PMF.pure_map f a
-
 /-- Every activation of the routed real protocol `reactiveRandProtocol` has the effect
 `ReactiveRandOp.realStep` of `ReactiveRandOp.ofQuery`. -/
 theorem closeEval_reactiveRand_real_handle (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
@@ -232,8 +211,7 @@ theorem closeEval_reactiveRand_real_handle (cfg : ReactiveSFEParams) (wRand : �
   let Q := (fReactiveSFE n (reactiveRandDetCfg cfg wRand)
     (reactiveRandDetF n cfg wRand F)).toProtocol κ Cset
   have hparty := closeEval_rHybrid_real_party cfg wRand F κ Cset
-  have hnoop (q' : (Fin n × ReactiveSFEInput) ⊕ ReactiveRandRealQ n)
-      (h : ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) q' = .noop) :
+  have hnoop (q') (h : ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) q' = .noop) :
       ((ReactiveRandOp.realStep cfg wRand F (wRand κ)
         (ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) q') s).map
           fun y => (ReactiveRandOp.wrapReply q' y.1, (u, y.2))) =
@@ -245,8 +223,8 @@ theorem closeEval_reactiveRand_real_handle (cfg : ReactiveSFEParams) (wRand : �
     · exact (hparty i x u s).trans (ite_eq_right hi)
   · by_cases hi : i ∈ Cset
     · exact (closeEval_corruptRouter_inr_inl_mem _ _ hi x _).trans
-        ((map_eq_pure _ ((hparty i x u s).trans (ite_eq_left hi))).trans
-          (hnoop (.inr (.inl (i, x))) rfl).symm)
+        ((congrArg (PMF.map _) ((hparty i x u s).trans (ite_eq_left hi))).trans
+          ((PMF.pure_map _ _).trans (hnoop (.inr (.inl (i, x))) rfl).symm))
     · exact (closeEval_corruptRouter_inr_inl_notMem _ _ hi x _).trans
         (hnoop (.inr (.inl (i, x))) rfl).symm
   · exact (closeEval_corruptRouter_inr_inr _ _ _ _).trans ((PMF.pure_map _ _).trans
@@ -256,32 +234,30 @@ theorem closeEval_reactiveRand_real_handle (cfg : ReactiveSFEParams) (wRand : �
         (corruptRouter Cset Q) q u s)).trans ((PMF.map_comp _ _ _).trans ?_))
     rcases q with ⟨i, x⟩ | q
     · by_cases hi : i ∈ Cset
-      · refine (map_eq_pure _ ((closeEval_corruptRouter_inr_inl_mem Cset Q hi x s).trans
-          (map_eq_pure _ (Machine.closeEval_sample _)))).trans ?_
+      · refine (congrArg (PMF.map _) ((closeEval_corruptRouter_inr_inl_mem Cset Q hi x s).trans
+          ((congrArg (PMF.map _) (Machine.closeEval_sample _)).trans (PMF.pure_map _ _)))).trans
+          ((PMF.pure_map _ _).trans ?_)
         cases x with
         | query r =>
-          simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, ReactiveRandOp.realStep, PMF.pure_map,
-            onInput_query_snd]
+          simp [ReactiveRandOp.ofQuery, hi, ReactiveRandOp.realStep, onInput_query_snd]
           rfl
         | input r y =>
           by_cases hy : y.length = cfg.wIn κ + wRand κ
-          · simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, hy, ReactiveRandOp.realStep,
-              randSFETapeLaw, Option.elim_some, PMF.pure_bind, PMF.pure_map, List.take_append_drop,
-              onInput_input_fst]
+          · simp only [ReactiveRandOp.ofQuery, hi, hy, ReactiveRandOp.realStep, randSFETapeLaw,
+              Option.elim_some, PMF.pure_bind, PMF.pure_map, List.take_append_drop,
+              onInput_input_fst, ↓reduceIte]
             rfl
-          · have hrej := onInput_input_of_len_ne (reactiveRandDetCfg cfg wRand)
-              (reactiveRandDetF n cfg wRand F) i r (s := s) (by simpa [reactiveRandDetCfg, hsec])
-            simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, hy, ReactiveRandOp.realStep,
-              PMF.pure_map, hrej]
+          · simp [ReactiveRandOp.ofQuery, hi, hy, ReactiveRandOp.realStep,
+              ReactiveSFEState.onInput, reactiveRandDetCfg, hsec]
             rfl
-      · exact (map_eq_pure _ (closeEval_corruptRouter_inr_inl_notMem Cset Q hi x s)).trans
-          (hnoop (.inr (.inr (.inr (.inl (i, x))))) (by cases x <;> exact ite_eq_right hi)).symm
-    · exact (map_eq_pure _ ((closeEval_corruptRouter_inr_inr Cset Q q s).trans
-        (map_eq_pure _ (Machine.closeEval_sample _)))).trans (PMF.pure_map _ _).symm
+      · exact (congrArg (PMF.map _) (closeEval_corruptRouter_inr_inl_notMem Cset Q hi x s)).trans
+          ((PMF.pure_map _ _).trans (hnoop (.inr (.inr (.inr (.inl (i, x)))))
+            (by cases x <;> exact ite_eq_right hi)).symm)
+    · exact (congrArg (PMF.map _) ((closeEval_corruptRouter_inr_inr Cset Q q s).trans
+        ((congrArg (PMF.map _) (Machine.closeEval_sample _)).trans (PMF.pure_map _ _)))).trans
+        ((PMF.pure_map _ _).trans (PMF.pure_map _ _).symm)
 
-/-- Closed-evaluation reduction for a network activation of `execMachine` pairing `fReactiveRandSFE`
-with `reactiveRandHonestSim`. -/
-theorem closeEval_rHonestSim_handle (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
+private theorem closeEval_rHonestSim_handle (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
     (F : ℕ × List Bool → List Bool) (κ : ℕ) (Cset : Finset (Fin n)) (q : ReactiveRandRealQ n)
     (u : PUnit) (s : ReactiveRandSFEState n) :
     let π := (fReactiveRandSFE n cfg wRand F).toProtocol
@@ -306,20 +282,7 @@ theorem closeEval_rHonestSim_handle (cfg : ReactiveSFEParams) (wRand : ℕ → �
         (reactiveRandHonestSim_handle_run n cfg wRand κ Cset q u)).trans
           ((congrArg (PMF.map _) (hq _ s)).trans (PMF.map_comp _ _ _))))
 
-private theorem randOnInput_input_map_none (cfg : ReactiveSFEParams)
-    (F : ℕ × List Bool → List Bool) (i : Fin n) (r : ℕ) (v : List Bool)
-    (s : ReactiveRandSFEState n) :
-    (s.onInput cfg F i (.input r v)).eval.map (fun y => (none, y.2)) =
-      (s.onInput cfg F i (.input r v)).eval := by
-  dsimp only [ReactiveRandSFEState.onInput]
-  split_ifs
-  · rw [ProbComp.eval_map, PMF.map_comp]
-    rfl
-  all_goals exact PMF.pure_map _ _
-
-/-- Closed-evaluation reduction for a party-port activation of the ideal execution with
-`reactiveRandHonestSim`. -/
-theorem closeEval_rHonestSim_party (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
+private theorem closeEval_rHonestSim_party (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
     (F : ℕ × List Bool → List Bool) (κ : ℕ) (Cset : Finset (Fin n)) (i : Fin n)
     (x : ReactiveSFEInput) (u : PUnit) (s : ReactiveRandSFEState n) :
     let π := (fReactiveRandSFE n cfg wRand F).toProtocol
@@ -329,10 +292,9 @@ theorem closeEval_rHonestSim_party (cfg : ReactiveSFEParams) (wRand : ℕ → �
         (.inl (i, x))) s).map fun y => (ReactiveRandOp.wrapReply (.inl (i, x)) y.1, (u, y.2)) := by
   intro π
   by_cases hi : i ∈ Cset
-  · rw [execMachine_handle_inl_of_mem _ _ _ _ hi]
-    have ho : ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) (.inl (i, x)) = .noop := by
-      cases x <;> exact ite_eq_left hi
-    rw [ho, ReactiveRandOp.idealStep, PMF.pure_map]
+  · rw [execMachine_handle_inl_of_mem _ _ _ _ hi,
+      show ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) (.inl (i, x)) = .noop by
+        cases x <;> exact ite_eq_left hi, ReactiveRandOp.idealStep, PMF.pure_map]
     rfl
   · refine (congrArg Machine.closeEval (execMachine_handle_inl_of_notMem π
       (reactiveRandHonestSim n cfg wRand) κ Cset hi x (u, s))).trans ((Machine.closeEval_map _
@@ -342,9 +304,14 @@ theorem closeEval_rHonestSim_party (cfg : ReactiveSFEParams) (wRand : ℕ → �
       simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, ReactiveRandOp.idealStep, PMF.map_comp]
       rfl
     | input r v =>
+      have hnone : (s.onInput cfg F i (.input r v)).eval.map (fun y => (none, y.2)) =
+          (s.onInput cfg F i (.input r v)).eval := by
+        dsimp only [ReactiveRandSFEState.onInput]
+        split_ifs <;> simp [ProbComp.eval_map, PMF.map_comp]
+        rfl
       simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, ReactiveRandOp.idealStep, PMF.map_comp]
       change PMF.map (fun p => (p.1, (u, p.2))) (s.onInput cfg F i (.input r v)).eval = _
-      conv_lhs => rw [← randOnInput_input_map_none cfg F i r v s, PMF.map_comp]
+      conv_lhs => rw [← hnone, PMF.map_comp]
       rfl
 
 /-- Every activation of the ideal execution with `reactiveRandHonestSim` has the effect
@@ -365,10 +332,9 @@ theorem closeEval_reactiveRand_ideal_handle (cfg : ReactiveSFEParams) (wRand : �
       Machine.closeEval (((corruptRouter Cset (π κ Cset)).handle (.inr (.inr b))).run s) =
         PMF.pure (.inr (s.onBackdoor cfg b).1, (s.onBackdoor cfg b).2) :=
     (closeEval_corruptRouter_inr_inr Cset (π κ Cset) b s).trans
-      (map_eq_pure _ (Machine.closeEval_sample _))
+      ((congrArg (PMF.map _) (Machine.closeEval_sample _)).trans (PMF.pure_map _ _))
   refine (closeEval_rHonestSim_handle cfg wRand F κ Cset q u s).trans ?_
-  have hnoopR (q' : ReactiveRandRealQ n)
-      (h : ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) (.inr q') = .noop) :
+  have hnoopR (q') (h : ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) (.inr q') = .noop) :
       (ReactiveRandOp.idealStep cfg F (ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ) (.inr q'))
         s).map (fun y => (ReactiveRandOp.wrapReply (.inr q') y.1, (u, y.2))) =
         PMF.pure (ReactiveRandOp.wrapReply (.inr q') (.inl none), (u, s)) := h ▸ PMF.pure_map _ _
@@ -376,44 +342,47 @@ theorem closeEval_reactiveRand_ideal_handle (cfg : ReactiveSFEParams) (wRand : �
       Machine.closeEval (((corruptRouter Cset (π κ Cset)).handle (.inr q₁)).run s) =
         Machine.closeEval (((corruptRouter Cset (π κ Cset)).handle (.inr q₂)).run s) := h ▸ rfl
   rcases q with ⟨i, x⟩ | (⟨⟨⟩⟩ | (⟨i, x⟩ | q))
-  · exact (map_eq_pure _ (hback (.query 0))).trans (hnoopR (.inl (i, x)) rfl).symm
-  · exact (map_eq_pure _ (hback (.query 0))).trans (hnoopR (.inr (.inl ())) rfl).symm
+  · exact (congrArg (PMF.map _) (hback (.query 0))).trans
+      ((PMF.pure_map _ _).trans (hnoopR (.inl (i, x)) rfl).symm)
+  · exact (congrArg (PMF.map _) (hback (.query 0))).trans
+      ((PMF.pure_map _ _).trans (hnoopR (.inr (.inl ())) rfl).symm)
   · by_cases hi : i ∈ Cset
     · cases x with
       | query r =>
-        refine (congrArg (PMF.map _) ((closeEval_corruptRouter_inr_inl_mem Cset (π κ Cset) hi
+        exact (congrArg (PMF.map _) ((closeEval_corruptRouter_inr_inl_mem Cset (π κ Cset) hi
           (.query r) s).trans (congrArg (PMF.map _) (Machine.closeEval_sample _)))).trans
-            ((PMF.map_comp _ _ _).trans ?_)
-        simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, ReactiveRandOp.idealStep, PMF.map_comp]
-        rfl
+          ((PMF.map_comp _ _ _).trans (by
+            simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, ReactiveRandOp.idealStep,
+              PMF.map_comp]
+            rfl))
       | input r y =>
         by_cases hy : y.length = cfg.wIn κ + wRand κ
-        · refine (congrArg (PMF.map _) ((hheq (ite_eq_left hy)).trans
+        · exact (congrArg (PMF.map _) ((hheq (ite_eq_left hy)).trans
             ((closeEval_corruptRouter_inr_inl_mem Cset (π κ Cset) hi
               (.input r (y.take (cfg.wIn κ))) s).trans (congrArg (PMF.map _)
-                (Machine.closeEval_sample _))))).trans ((PMF.map_comp _ _ _).trans ?_)
-          simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, hy, ReactiveRandOp.idealStep,
-            PMF.map_comp]
-          rfl
-        · exact (map_eq_pure _ ((hheq (ite_eq_right hy)).trans (hback (.query 0)))).trans
-            (hnoopR (.inr (.inr (.inl (i, .input r y))))
-              (by simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, hy])).symm
+                (Machine.closeEval_sample _))))).trans ((PMF.map_comp _ _ _).trans (by
+              simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, hy, ReactiveRandOp.idealStep,
+                PMF.map_comp]
+              rfl))
+        · exact (congrArg (PMF.map _) ((hheq (ite_eq_right hy)).trans (hback (.query 0)))).trans
+            ((PMF.pure_map _ _).trans (hnoopR (.inr (.inr (.inl (i, .input r y))))
+              (by simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, hy])).symm)
     · have hno : ReactiveRandOp.ofQuery Cset (cfg.wIn κ) (wRand κ)
           (.inr (.inr (.inr (.inl (i, x))))) = .noop := by cases x <;> exact ite_eq_right hi
       cases x with
       | query r =>
-        exact (map_eq_pure _ (closeEval_corruptRouter_inr_inl_notMem Cset (π κ Cset) hi
-          (.query r) s)).trans (hnoopR _ hno).symm
+        exact (congrArg (PMF.map _) (closeEval_corruptRouter_inr_inl_notMem Cset (π κ Cset) hi
+          (.query r) s)).trans ((PMF.pure_map _ _).trans (hnoopR _ hno).symm)
       | input r y =>
         by_cases hy : y.length = cfg.wIn κ + wRand κ
-        · exact (map_eq_pure _ ((hheq (ite_eq_left hy)).trans
+        · exact (congrArg (PMF.map _) ((hheq (ite_eq_left hy)).trans
             (closeEval_corruptRouter_inr_inl_notMem Cset (π κ Cset) hi _ s))).trans
-              (hnoopR _ hno).symm
-        · exact (map_eq_pure _ ((hheq (ite_eq_right hy)).trans (hback (.query 0)))).trans
-            (hnoopR _ hno).symm
-  · dsimp only [ReactiveRandOp.ofQuery, ReactiveRandOp.idealStep]
-    rw [PMF.pure_map]
-    exact map_eq_pure _ (hback q)
+            ((PMF.pure_map _ _).trans (hnoopR _ hno).symm)
+        · exact (congrArg (PMF.map _) ((hheq (ite_eq_right hy)).trans (hback (.query 0)))).trans
+            ((PMF.pure_map _ _).trans (hnoopR _ hno).symm)
+  · exact (congrArg (PMF.map _) (hback q)).trans ((PMF.pure_map _ _).trans (by
+      simp [ReactiveRandOp.ofQuery, ReactiveRandOp.idealStep, ReactiveRandOp.wrapReply,
+        reactiveRandSimReply]))
 
 end Handlers
 

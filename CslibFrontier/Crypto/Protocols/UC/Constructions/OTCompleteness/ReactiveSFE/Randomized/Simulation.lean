@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Hybrid
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Semantics
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Coupling
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 
@@ -105,7 +106,7 @@ private theorem eval_real_eq_ghost (κ : ℕ) {Cset : Finset (Fin n)} {i₀ : Fi
   · refine Eq.trans ?_ (PMF.pure_bind _ _).symm
     exact (PMF.map_const _ _).symm
   · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hg
-    refine ⟨rfl, (fun _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h), List.length_replicate,
+    refine ⟨rfl, (fun _ _ _ h => nomatch h), List.length_replicate,
       fun r hr => by simp [List.getD_eq_getElem?_getD, hr], (fun _ _ _ h => nomatch h)⟩
 
 private theorem eval_ideal_eq_ghost (κ : ℕ) (Cset : Finset (Fin n))

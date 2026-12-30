@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Operation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Coupling
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Probability.BitString.List.Xor
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -46,14 +47,10 @@ pointwise across all rounds `t ≤ r` by `reactiveRandDetF_eq_of_length`.
   single-coordinate splitting for `reactiveRandProdPMF`.
 * `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.eval_step_ideal`: projecting out `ghost` recovers
   `ReactiveRandOp.idealStep`.
-* `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.detStep_toReal`,
-  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.detQuery_toReal`,
-  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.toReal_accept_eq`,
-  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.bind_tapesPosterior_submit_rhs`,
-  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.bind_tapesPosterior_submit_acc`,
-  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.onBackdoor_toReal`,
-  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.bind_tapesPosterior_realStep`: the product posterior
-  intertwines `ReactiveRandGhost.step` with `ReactiveRandOp.realStep`.
+* `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.detQuery_toReal`,
+  `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.bind_tapesPosterior_realStep`: pointwise poll
+  agreement and intertwining of `ReactiveRandGhost.step` with `ReactiveRandOp.realStep` under
+  `tapesPosterior`.
 * `Cslib.Crypto.Protocols.UC.ReactiveRandGhost.valid_step`: every admissible step preserves
   `ReactiveRandGhost.Valid`.
 
@@ -144,52 +141,6 @@ structure ReactiveRandGhost (n : ℕ) : Type where
   /-- Recorded tape share per `(round, party)`. -/
   ghost : ℕ → Fin n → List Bool
 
-private theorem lookup_map_kv {α β γ : Type*} [BEq α] [LawfulBEq α]
-    (l : List (α × β)) (f : α → β → γ) (k : α) :
-    (l.map fun e => (e.1, f e.1 e.2)).lookup k = (l.lookup k).map (f k) := by
-  induction l with
-  | nil => rfl
-  | cons e rest ih =>
-    rcases e with ⟨k', v⟩
-    by_cases h : k = k'
-    · subst h
-      simp
-    · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr h, ih]
-
-private theorem ne_of_lookup_eq_none {α β : Type*} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} {k : α} (h : l.lookup k = none) {e : α × β} (he : e ∈ l) : e.1 ≠ k := by
-  intro heq
-  induction l with
-  | nil => cases he
-  | cons a rest ih =>
-    rcases List.mem_cons.mp he with rfl | hmem
-    · simp [heq] at h
-    · by_cases hka : k = a.1
-      · simp [hka] at h
-      · rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hka] at h
-        exact ih h hmem
-
-private theorem listXor_update {n : ℕ} (b : ℕ) (i₀ : Fin n) (gh : Fin n → List Bool)
-    (r : List Bool) :
-    BitString.listXor b (List.ofFn (Function.update gh i₀ r)) =
-      BitString.listXor b [r, RandSFEGhost.otherTapes b i₀ gh] := by
-  have hsum (v : List Bool) : ∑ i, BitString.ofList b (Function.update gh i₀ v i) =
-      BitString.ofList b v + ∑ i ∈ Finset.univ \ {i₀}, BitString.ofList b (gh i) := by
-    rw [← Finset.sum_update_of_mem (Finset.mem_univ i₀)]
-    exact Finset.sum_congr rfl fun i _ => by
-      rw [← Function.apply_update (fun _ => BitString.ofList b)]
-  have h0 : BitString.ofList b [] = 0 := rfl
-  rw [RandSFEGhost.otherTapes, BitString.listXor_pair, BitString.listXor_eq_ofFn_sum,
-    BitString.listXor_eq_ofFn_sum, BitString.ofList_ofFn, hsum, hsum, h0, zero_add]
-
-private theorem listXor_posterior {n : ℕ} (b : ℕ) (i₀ : Fin n) (gh : Fin n → List Bool)
-    {t : List Bool} (ht : t.length = b) :
-    BitString.listXor b (List.ofFn (Function.update gh i₀
-      (BitString.listXor b [t, RandSFEGhost.otherTapes b i₀ gh]))) = t := by
-  rw [listXor_update, BitString.listXor_pair_comm b t,
-    BitString.listXor_pair_comm b _ (RandSFEGhost.otherTapes b i₀ gh),
-    BitString.listXor_pair_self_left_of_length _ ht]
-
 section Coupling
 
 variable {n : ℕ} (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ) (F : ℕ × List Bool → List Bool)
@@ -244,12 +195,12 @@ private theorem toReal_lookup (i₀ : Fin n) (g : ReactiveRandGhost n) (ts : ℕ
   have hm : (g.toReal i₀ ts).inputs = g.ideal.base.inputs.map fun e => (e.1, f e.1 e.2) :=
     List.map_congr_left fun ((_, _), _) _ => rfl
   rw [hm]
-  exact lookup_map_kv g.ideal.base.inputs f (r, j)
+  exact Cslib.ForMathlib.List.lookup_map_pair f g.ideal.base.inputs (r, j)
 
 private theorem toReal_prefixSubmitted (i₀ : Fin n) (g : ReactiveRandGhost n)
     (ts : ℕ → List Bool) (r : ℕ) :
     (g.toReal i₀ ts).prefixSubmitted r = g.ideal.base.prefixSubmitted r := by
-  simp [ReactiveSFEState.prefixSubmitted, toReal_lookup]
+  simp [ReactiveSFEState.prefixSubmitted, ReactiveSFEState.roundSubmitted, toReal_lookup]
 
 /-- Single-round conditional distribution of `i₀`'s share in round `r`. -/
 @[expose] noncomputable def ReactiveRandGhost.roundPosterior (b : ℕ) (i₀ : Fin n)
@@ -270,8 +221,6 @@ structure ReactiveRandGhost.Valid (κ : ℕ) (i₀ : Fin n) (g : ReactiveRandGho
   secParam_eq : g.ideal.base.secParam = κ
   /-- Every recorded input has length `cfg.wIn κ`. -/
   inputs_length : ∀ r i v, g.ideal.base.inputs.lookup (r, i) = some v → v.length = cfg.wIn κ
-  /-- Every recorded key belongs to a round `< cfg.maxRounds κ`. -/
-  keys_lt : ∀ r i v, ((r, i), v) ∈ g.ideal.base.inputs → r < cfg.maxRounds κ
   /-- Pre-allocated tape list length equals `cfg.maxRounds κ`. -/
   tapes_length : g.ideal.tapes.length = cfg.maxRounds κ
   /-- Every tape slot `< cfg.maxRounds κ` has length `wRand κ`. -/
@@ -325,9 +274,7 @@ private theorem onInput_rejected {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ} {x : L
     exact absurd ⟨hr, hx, hnone⟩ hrej
   · rw [ite_eq_right h]
 
-/-- On the support of `tapesPosterior`, one round `t ≤ r` of `reactiveRandDetF` on `g.toReal i₀ ts`
-agrees with `F` evaluated on `g.ideal`'s inputs and tape `g.ideal.tapes.getD t []`. -/
-theorem ReactiveRandGhost.detStep_toReal {κ : ℕ} {i₀ : Fin n} {g : ReactiveRandGhost n}
+private theorem detStep_toReal {κ : ℕ} {i₀ : Fin n} {g : ReactiveRandGhost n}
     (hg : g.Valid cfg wRand κ i₀) {ts : ℕ → List Bool}
     (hts : ts ∈ (g.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀).support)
     {r t : ℕ} (hr : r < cfg.maxRounds κ) (hpre : g.ideal.base.prefixSubmitted r = true)
@@ -335,6 +282,12 @@ theorem ReactiveRandGhost.detStep_toReal {κ : ℕ} {i₀ : Fin n} {g : Reactive
     reactiveRandDetF n cfg wRand F
         (κ, st ++ (List.ofFn ((g.toReal i₀ ts).roundInputs t)).flatten) =
       F (κ, st ++ (List.ofFn (g.ideal.base.roundInputs t)).flatten ++ g.ideal.tapes.getD t []) := by
+  have hts_eq : ts t = BitString.listXor (wRand κ)
+      [g.ideal.tapes.getD t [], RandSFEGhost.otherTapes (wRand κ) i₀ (g.ghost t)] := by
+    have hrs := (g.ideal.base.roundSubmitted_eq_true t).mpr
+      ((g.ideal.base.prefixSubmitted_eq_true r).mp hpre t ht)
+    simpa [ReactiveRandGhost.roundPosterior, hrs] using
+      mem_support_reactiveRandProdPMF hts t (Nat.lt_of_le_of_lt ht hr)
   have hround : (g.toReal i₀ ts).roundInputs t =
       fun j => g.ideal.base.roundInputs t j ++ Function.update (g.ghost t) i₀ (ts t) j := by
     funext j
@@ -343,14 +296,6 @@ theorem ReactiveRandGhost.detStep_toReal {κ : ℕ} {i₀ : Fin n} {g : Reactive
     dsimp only [ReactiveSFEState.roundInputs]
     rw [toReal_lookup, hv]
     by_cases hj : j = i₀ <;> simp [hj]
-  have hts_eq : ts t = BitString.listXor (wRand κ)
-      [g.ideal.tapes.getD t [], RandSFEGhost.otherTapes (wRand κ) i₀ (g.ghost t)] := by
-    have hmem := mem_support_reactiveRandProdPMF hts t (Nat.lt_of_le_of_lt ht hr)
-    have hrs : g.ideal.base.roundSubmitted t = true :=
-      (g.ideal.base.roundSubmitted_eq_true t).mpr
-        ((g.ideal.base.prefixSubmitted_eq_true r).mp hpre t ht)
-    rw [ReactiveRandGhost.roundPosterior, ite_eq_left hrs] at hmem
-    exact (PMF.mem_support_pure_iff _ _).mp hmem
   rw [hround, reactiveRandDetF_eq_of_length cfg wRand F κ hst (fun j => ?_) (fun j => ?_),
     hts_eq, listXor_posterior (wRand κ) i₀ (g.ghost t)
       (hg.tapes_entry t (Nat.lt_of_le_of_lt ht hr))]
@@ -358,10 +303,9 @@ theorem ReactiveRandGhost.detStep_toReal {κ : ℕ} {i₀ : Fin n} {g : Reactive
       ((g.ideal.base.prefixSubmitted_eq_true r).mp hpre t ht j)
     simpa [ReactiveSFEState.roundInputs, hv] using hg.inputs_length t j v hv
   · by_cases hj : j = i₀
-    · subst hj
-      simp [hts_eq]
-    · rw [Function.update_of_ne hj]
-      exact hg.ghost_length t j hj ((g.ideal.base.prefixSubmitted_eq_true r).mp hpre t ht j)
+    · simp [hj, hts_eq]
+    · have hp := (g.ideal.base.prefixSubmitted_eq_true r).mp hpre t ht j
+      simpa [hj] using hg.ghost_length t j hj hp
 
 /-- On the support of `tapesPosterior`, real deterministic polls agree pointwise with ideal
 randomized polls. -/
@@ -389,8 +333,7 @@ theorem ReactiveRandGhost.detQuery_toReal {κ : ℕ} {i₀ : Fin n} {g : Reactiv
       · have hstEq : ∀ t ≤ r, reactiveSFEStateAt (cfg.wState κ)
             (fun u => reactiveRandDetF n cfg wRand F (κ, u)) (g.toReal i₀ ts).roundInputs t =
             reactiveRandStateAt (cfg.wState κ) (fun u => F (κ, u)) g.ideal.base.roundInputs
-              (fun t => g.ideal.tapes.getD t []) t := by
-          intro t
+              (fun t => g.ideal.tapes.getD t []) t := fun t => by
           induction t with
           | zero => exact fun _ => rfl
           | succ t ih =>
@@ -398,11 +341,11 @@ theorem ReactiveRandGhost.detQuery_toReal {κ : ℕ} {i₀ : Fin n} {g : Reactiv
             have hlt : t ≤ r := Nat.le_of_succ_le ht
             simp only [reactiveSFEStateAt, reactiveSFENextState, reactiveRandStateAt,
               reactiveRandNextState, ih hlt,
-              g.detStep_toReal cfg wRand F hg hts hr hpre hlt (length_reactiveRandStateAt ..)]
+              detStep_toReal cfg wRand F hg hts hr hpre hlt (length_reactiveRandStateAt ..)]
         rw [ReactiveSFEState.onInput, toReal_prefixSubmitted]
         simp only [reactiveRandDetCfg, hsec, hsecR, hdelR, hr, hdel, hpre, decide_true, ↓reduceIte,
           reactiveSFEEvalAt, reactiveRandEvalAt, hstEq r le_rfl,
-          g.detStep_toReal cfg wRand F hg hts hr hpre le_rfl (length_reactiveRandStateAt ..),
+          detStep_toReal cfg wRand F hg hts hr hpre le_rfl (length_reactiveRandStateAt ..),
           Fin.val_cast]
       · rw [ReactiveSFEState.onInput, toReal_prefixSubmitted]
         simp only [reactiveRandDetCfg, hsec, hsecR, hdelR, hr, hdel,
@@ -414,202 +357,132 @@ theorem ReactiveRandGhost.detQuery_toReal {κ : ℕ} {i₀ : Fin n} {g : Reactiv
   · rw [ReactiveSFEState.onInput]
     simp only [reactiveRandDetCfg, hsec, hsecR, hr, decide_false, Bool.false_eq_true, ↓reduceIte]
 
-/-- Accepting a submission in `g.toReal i₀ ts` updates the reconstructed real state to the image of
-the updated ghost state, replacing `ts r₀` with `ri` when `i = i₀`. -/
-theorem ReactiveRandGhost.toReal_accept_eq {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ} {x ri : List Bool}
-    {g : ReactiveRandGhost n} (hg : g.Valid cfg wRand κ i₀)
-    (hr₀ : r₀ < cfg.maxRounds κ) (hx : x.length = cfg.wIn κ)
-    (hri : ri.length = wRand κ) (hnone : g.ideal.base.inputs.lookup (r₀, i) = none)
-    (ts : ℕ → List Bool) (tapes' : List (List Bool)) :
-    let b : ReactiveSFEState n :=
-      { secParam := g.ideal.base.secParam, inputs := ((r₀, i), x) :: g.ideal.base.inputs
-        delivered := g.ideal.base.delivered, aborted := g.ideal.base.aborted
-        canAbort := g.ideal.base.canAbort }
-    let gh' := Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)
-    ((g.toReal i₀ ts).onInput (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F) i
-      (.input r₀ (x ++ ri))).2 =
-      (⟨⟨b, tapes'⟩, gh'⟩ : ReactiveRandGhost n).toReal i₀
-        (if i = i₀ then Function.update ts r₀ ri else ts) := by
-  dsimp only [ReactiveSFEState.onInput, reactiveRandDetCfg]
-  rw [toReal_lookup, hnone]
-  simp only [hg.secParam_eq, hr₀, List.length_append, hx, hri, decide_true, Option.map_none,
-    Option.isNone_none, Bool.and_self, ↓reduceIte, ReactiveRandGhost.toReal, List.map_cons]
-  congr 1
-  refine congrArg₂ List.cons ?_ (List.map_congr_left fun ((r, j), v) he => ?_)
-  · by_cases hi : i = i₀ <;> simp [hi]
-  · have hne : (r, j) ≠ (r₀, i) := ne_of_lookup_eq_none hnone he
-    by_cases hr : r = r₀
-    · have hne2 : j ≠ i := fun h => hne (Prod.ext hr h)
-      by_cases hj : j = i₀ <;> by_cases hi : i = i₀ <;>
-        first | exact absurd (hj.trans hi.symm) hne2 | simp [hr, hj, hi, hne2]
-    · by_cases hj : j = i₀ <;> by_cases hi : i = i₀ <;> simp [hr, hj, hi]
-
-private theorem roundPosterior_submit_other {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ} {x ri : List Bool}
-    {g : ReactiveRandGhost n} {tapes' : List (List Bool)}
-    (ht : ∀ r ≠ r₀, tapes'.getD r [] = g.ideal.tapes.getD r []) :
-    let base' : ReactiveSFEState n :=
-      { secParam := g.ideal.base.secParam, inputs := ((r₀, i), x) :: g.ideal.base.inputs
-        delivered := g.ideal.base.delivered, aborted := g.ideal.base.aborted
-        canAbort := g.ideal.base.canAbort }
-    Function.update (ReactiveRandGhost.roundPosterior (wRand κ) i₀
-      ⟨⟨base', tapes'⟩, Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)⟩) r₀
-        (PMF.pure []) =
-      Function.update (g.roundPosterior (wRand κ) i₀) r₀ (PMF.pure []) := by
-  intro base'
-  funext r
-  by_cases hrr : r = r₀
-  · simp [hrr]
-  · simp only [Function.update_of_ne hrr, ReactiveRandGhost.roundPosterior,
-      ReactiveSFEState.roundSubmitted, base', ht r hrr]
-    congr 2
-    exact List.all_congr rfl fun j => by
-      simp [List.lookup_cons_eq_ite, show (r, j) ≠ (r₀, i) from fun h => hrr (congrArg Prod.fst h)]
-
-/-- Ideal-side posterior law after an accepted submission in round `r₀`: factors coordinate `r₀`
-out as a fresh uniform `wRand κ`-bit share regardless of whether round `r₀` just completed. -/
-theorem ReactiveRandGhost.bind_tapesPosterior_submit_rhs {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ}
-    {x ri : List Bool}
-    {g : ReactiveRandGhost n} (hg : g.Valid cfg wRand κ i₀)
-    (hr₀ : r₀ < cfg.maxRounds κ) (hx : x.length = cfg.wIn κ)
-    (hnone : g.ideal.base.inputs.lookup (r₀, i) = none) :
-    let base' : ReactiveSFEState n :=
-      { secParam := g.ideal.base.secParam, inputs := ((r₀, i), x) :: g.ideal.base.inputs
-        delivered := g.ideal.base.delivered, aborted := g.ideal.base.aborted
-        canAbort := g.ideal.base.canAbort }
-    let gh' := Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)
-    let μRest := reactiveRandProdPMF (Function.update (g.roundPosterior (wRand κ) i₀) r₀
-      (PMF.pure [])) (cfg.maxRounds κ)
+private theorem bind_tapesPosterior_submit_rhs {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ} {x : List Bool}
+    {g : ReactiveRandGhost n} (hg : g.Valid cfg wRand κ i₀) (hr₀ : r₀ < cfg.maxRounds κ)
+    (hx : x.length = cfg.wIn κ) (hnone : g.ideal.base.inputs.lookup (r₀, i) = none)
+    (ri : List Bool) :
+    let b := { g.ideal.base with inputs := ((r₀, i), x) :: g.ideal.base.inputs }
+    let gh := Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)
     ((g.ideal.onInput cfg F i (.input r₀ x)).eval.bind fun y =>
-      (ReactiveRandGhost.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀ ⟨y.2, gh'⟩).map fun ts =>
+      (ReactiveRandGhost.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀ ⟨y.2, gh⟩).map fun ts =>
         ((Sum.inl none : ReactiveSFEIdealR n),
-          (⟨y.2, gh'⟩ : ReactiveRandGhost n).toReal i₀ ts)) =
-      μRest.bind fun ts => (BitString.uniformList (wRand κ)).map fun r =>
-        ((Sum.inl none : ReactiveSFEIdealR n),
-          (⟨⟨base', g.ideal.tapes⟩, gh'⟩ : ReactiveRandGhost n).toReal i₀
+          (⟨y.2, gh⟩ : ReactiveRandGhost n).toReal i₀ ts)) =
+      (reactiveRandProdPMF
+        (Function.update (g.roundPosterior (wRand κ) i₀) r₀ (PMF.pure []))
+        (cfg.maxRounds κ)).bind fun ts => (BitString.uniformList (wRand κ)).map fun r =>
+          (.inl none, (⟨⟨b, g.ideal.tapes⟩, gh⟩ : ReactiveRandGhost n).toReal i₀
             (Function.update ts r₀ r)) := by
-  intro base' gh' μRest
+  intro b gh
+  have hother (tp : List (List Bool)) (ht : ∀ r ≠ r₀, tp.getD r [] = g.ideal.tapes.getD r []) :
+      Function.update (ReactiveRandGhost.roundPosterior (wRand κ) i₀ ⟨⟨b, tp⟩, gh⟩) r₀
+        (PMF.pure []) = Function.update (g.roundPosterior (wRand κ) i₀) r₀ (PMF.pure []) :=
+    funext fun r => if hrr : r = r₀ then by simp [hrr] else by
+      simp only [Function.update_of_ne hrr, ReactiveRandGhost.roundPosterior,
+        ReactiveSFEState.roundSubmitted, b, gh, ht r hrr]
+      congr 2
+      exact List.all_congr rfl fun j => by
+        simp [List.lookup_cons_eq_ite, show (r, j) ≠ (r₀, i) from (hrr <| congrArg Prod.fst ·)]
   rw [ReactiveRandSFEState.onInput, ite_eq_left (by simp [hg.secParam_eq, hr₀, hx, hnone])]
   dsimp only
-  by_cases hdone : base'.roundSubmitted r₀ = true
+  by_cases hdone : b.roundSubmitted r₀ = true
   · rw [ite_eq_left hdone, ProbComp.eval_map, BitString.eval_uniformBits,
       hg.tapes_entry r₀ hr₀, PMF.bind_map]
-    have hspl (tp : List Bool) :
-        ReactiveRandGhost.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀
-            ⟨⟨base', g.ideal.tapes.set r₀ tp⟩, gh'⟩ =
-          μRest.bind fun ts => PMF.pure (Function.update ts r₀
-            (BitString.listXor (wRand κ) [tp, RandSFEGhost.otherTapes (wRand κ) i₀ (gh' r₀)])) := by
+    have hspl (tp : List Bool) : ReactiveRandGhost.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀
+        ⟨⟨b, g.ideal.tapes.set r₀ tp⟩, gh⟩ =
+        (reactiveRandProdPMF (Function.update (g.roundPosterior (wRand κ) i₀) r₀ (PMF.pure []))
+          (cfg.maxRounds κ)).bind fun ts => PMF.pure (Function.update ts r₀
+            (BitString.listXor (wRand κ) [tp, RandSFEGhost.otherTapes (wRand κ) i₀ (gh r₀)])) := by
       rw [ReactiveRandGhost.tapesPosterior, reactiveRandProdPMF_split _ hr₀,
-        roundPosterior_submit_other wRand (fun r hne =>
-          Cslib.ForMathlib.List.getD_set_ne (Ne.symm hne))]
-      refine congrArg (PMF.bind _) (funext fun ts => ?_)
+        hother _ fun _ hne => Cslib.ForMathlib.List.getD_set_ne (Ne.symm hne)]
       simp only [ReactiveRandGhost.roundPosterior, hdone, ↓reduceIte,
         Cslib.ForMathlib.List.getD_set_self (hg.tapes_length.symm ▸ hr₀), PMF.pure_map]
-    dsimp only [base'] at hspl
+    dsimp only [b] at hspl
     simp only [Function.comp_def, hspl, PMF.map_bind, PMF.pure_map]
     rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun ts => ?_)
-    exact BitString.uniformList_bind_listXor_left (wRand κ)
-      (RandSFEGhost.otherTapes (wRand κ) i₀ (gh' r₀)) fun r =>
-        PMF.pure ((Sum.inl none : ReactiveSFEIdealR n),
-          (⟨⟨base', g.ideal.tapes⟩, gh'⟩ : ReactiveRandGhost n).toReal i₀ (Function.update ts r₀ r))
+    exact congrArg (PMF.bind _) (funext fun ts =>
+      BitString.uniformList_bind_listXor_left (wRand κ) _ fun r => PMF.pure
+        ((Sum.inl none : ReactiveSFEIdealR n),
+          (⟨⟨b, g.ideal.tapes⟩, gh⟩ : ReactiveRandGhost n).toReal i₀ (Function.update ts r₀ r)))
   · rw [ite_eq_right hdone, ProbComp.eval_pure, PMF.pure_bind, ReactiveRandGhost.tapesPosterior,
-      reactiveRandProdPMF_split _ hr₀, roundPosterior_submit_other wRand (fun _ _ => rfl)]
-    have hnr : ReactiveRandGhost.roundPosterior (wRand κ) i₀ ⟨⟨base', g.ideal.tapes⟩, gh'⟩ r₀ =
+      reactiveRandProdPMF_split _ hr₀, hother _ fun _ _ => rfl]
+    have hnr : ReactiveRandGhost.roundPosterior (wRand κ) i₀ ⟨⟨b, g.ideal.tapes⟩, gh⟩ r₀ =
         BitString.uniformList (wRand κ) := by
       rw [ReactiveRandGhost.roundPosterior, ite_eq_right hdone]
-    dsimp only [base'] at hnr
+    dsimp only [b] at hnr
     rw [hnr]
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
     rfl
 
-/-- Accepted submission coupling: factors coordinate `r₀` out of `tapesPosterior` and applies XOR
-uniformity. -/
-theorem ReactiveRandGhost.bind_tapesPosterior_submit_acc {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ}
-    {x : List Bool} {t : Option (List Bool)} {g : ReactiveRandGhost n}
-    (hg : g.Valid cfg wRand κ i₀) (hop : (ReactiveRandOp.submit r₀ i x t).Admissible (wRand κ) i₀)
-    (hr₀ : r₀ < cfg.maxRounds κ) (hx : x.length = cfg.wIn κ)
-    (hnone : g.ideal.base.inputs.lookup (r₀, i) = none) :
+private theorem bind_tapesPosterior_submit_acc {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ} {x : List Bool}
+    {t : Option (List Bool)} {g : ReactiveRandGhost n} (hg : g.Valid cfg wRand κ i₀)
+    (hop : (ReactiveRandOp.submit r₀ i x t).Admissible (wRand κ) i₀) (hr₀ : r₀ < cfg.maxRounds κ)
+    (hx : x.length = cfg.wIn κ) (hnone : g.ideal.base.inputs.lookup (r₀, i) = none) :
     ((g.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀).bind fun ts =>
       ReactiveRandOp.realStep cfg wRand F (wRand κ) (.submit r₀ i x t) (g.toReal i₀ ts)) =
       (g.step cfg wRand F κ (.submit r₀ i x t)).eval.bind fun y =>
         (y.2.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀).map fun ts =>
           (y.1, y.2.toReal i₀ ts) := by
-  let base' : ReactiveSFEState n :=
-    { secParam := g.ideal.base.secParam, inputs := ((r₀, i), x) :: g.ideal.base.inputs
-      delivered := g.ideal.base.delivered, aborted := g.ideal.base.aborted
-      canAbort := g.ideal.base.canAbort }
-  let μRest := reactiveRandProdPMF (Function.update (g.roundPosterior (wRand κ) i₀) r₀
-    (PMF.pure [])) (cfg.maxRounds κ)
-  have hnotDone : g.ideal.base.roundSubmitted r₀ = false := Bool.eq_false_iff.mpr fun h => by
-    simpa [hnone] using (g.ideal.base.roundSubmitted_eq_true r₀).mp h i
+  let b := { g.ideal.base with inputs := ((r₀, i), x) :: g.ideal.base.inputs }
+  let gh ri := Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)
+  let mk ri r ts : ReactiveSFEIdealR n × ReactiveSFEState n :=
+    (.inl none, (⟨⟨b, g.ideal.tapes⟩, gh ri⟩ : ReactiveRandGhost n).toReal i₀
+      (Function.update ts r₀ r))
   simp only [ReactiveRandGhost.step, ProbComp.eval_bind, ProbComp.eval_pure, eval_drawTape,
-    hg.secParam_eq, hr₀, hx, hnone, and_self, ↓reduceIte, PMF.bind_bind, PMF.pure_bind,
-    g.bind_tapesPosterior_submit_rhs cfg wRand F hg hr₀ hx hnone]
+    hg.secParam_eq, hr₀, hx, hnone, and_self, ↓reduceIte, PMF.bind_bind, PMF.pure_bind]
+  change _ = (randSFETapeLaw (wRand κ) t).bind fun ri =>
+    (g.ideal.onInput cfg F i (.input r₀ x)).eval.bind fun y =>
+      (ReactiveRandGhost.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀ ⟨y.2, gh ri⟩).map fun ts =>
+        ((Sum.inl none : ReactiveSFEIdealR n), (⟨y.2, gh ri⟩ : ReactiveRandGhost n).toReal i₀ ts)
+  dsimp only [gh]
+  simp_rw [bind_tapesPosterior_submit_rhs cfg wRand F hg hr₀ hx hnone]
   rw [ReactiveRandGhost.tapesPosterior, reactiveRandProdPMF_split _ hr₀,
     show g.roundPosterior (wRand κ) i₀ r₀ = BitString.uniformList (wRand κ) by
-      simp [ReactiveRandGhost.roundPosterior, hnotDone],
-    PMF.bind_comm (randSFETapeLaw (wRand κ) t) μRest]
+      simp [ReactiveRandGhost.roundPosterior, Bool.eq_false_iff.mpr fun h => by
+        simpa [hnone] using (g.ideal.base.roundSubmitted_eq_true r₀).mp h i],
+    PMF.bind_comm (randSFETapeLaw (wRand κ) t)]
   simp only [ReactiveRandOp.realStep, PMF.bind_bind, PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun ts => ?_)
-  have hstep (r : List Bool) := Probability.PMF.bind_congr_on_support (randSFETapeLaw (wRand κ) t) _
-    (fun ri => PMF.pure ((Sum.inl none : ReactiveSFEIdealR n),
-      (⟨⟨base', g.ideal.tapes⟩, Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)⟩ :
-        ReactiveRandGhost n).toReal i₀ (Function.update ts r₀ (if i = i₀ then ri else r))))
-    fun ri hri => congrArg (fun s => PMF.pure ((Sum.inl none : ReactiveSFEIdealR n), s)) <| by
-      have hacc := g.toReal_accept_eq cfg wRand F hg hr₀ hx (length_mem_tapeLaw hop hri) hnone
-        (Function.update ts r₀ r) g.ideal.tapes
-      split_ifs at hacc ⊢ with hi <;> simpa [Function.update_idem] using hacc
-  simp only [hstep, base', hg.secParam_eq]
+  have hstep (r : List Bool) :
+      ((randSFETapeLaw (wRand κ) t).bind fun ri => PMF.pure ((Sum.inl none : ReactiveSFEIdealR n),
+        ((g.toReal i₀ (Function.update ts r₀ r)).onInput (reactiveRandDetCfg cfg wRand)
+          (reactiveRandDetF n cfg wRand F) i (.input r₀ (x ++ ri))).2)) =
+      (randSFETapeLaw (wRand κ) t).bind fun ri =>
+        PMF.pure (mk ri (if i = i₀ then ri else r) ts) :=
+    Probability.PMF.bind_congr_on_support _ _ _ fun ri hri =>
+      congrArg (fun s => PMF.pure ((Sum.inl none : ReactiveSFEIdealR n), s)) <| by
+        rw [ReactiveSFEState.onInput, toReal_lookup]
+        simp only [reactiveRandDetCfg, hnone, hg.secParam_eq, hr₀, List.length_append, hx,
+          length_mem_tapeLaw hop hri, decide_true, Option.map_none, Option.isNone_none,
+          Bool.and_self, ↓reduceIte, ReactiveRandGhost.toReal, List.map_cons, b, gh]
+        refine congrArg (fun inp => ({ g.ideal.base with secParam := κ, inputs := inp } :
+            ReactiveSFEState n)) (congrArg₂ List.cons (by by_cases hi : i = i₀ <;> simp [hi])
+          (List.map_congr_left fun ((r', j), _) he => ?_))
+        have hne := bne_iff_ne.mp (List.lookup_eq_none_iff.mp hnone _ he)
+        by_cases hr' : r' = r₀
+        · have hji : j ≠ i := fun h => hne (Prod.ext hr'.symm h.symm)
+          by_cases hj : j = i₀ <;> by_cases hi : i = i₀ <;>
+            first | exact absurd (hj.trans hi.symm) hji | simp [hr', hj, hi, hji]
+        · by_cases hj : j = i₀ <;> simp [hr', hj]
+  simp_rw [hstep]
   by_cases hi : i = i₀
   · subst hi
     cases t with
     | some _ => exact absurd rfl hop.2
     | none =>
-      have hR (b : ReactiveSFEState n) (ri r : List Bool) :
-          (⟨⟨b, g.ideal.tapes⟩, Function.update g.ghost r₀ (Function.update (g.ghost r₀) i ri)⟩ :
-            ReactiveRandGhost n).toReal i (Function.update ts r₀ r) =
-          (⟨⟨b, g.ideal.tapes⟩, g.ghost⟩ : ReactiveRandGhost n).toReal i
-            (Function.update ts r₀ r) := by
-        simp only [ReactiveRandGhost.toReal]
-        congr 1
-        exact List.map_congr_left fun ((r', j), _) _ => by
-          by_cases h1 : j = i <;> by_cases h2 : r' = r₀ <;> simp [h1, h2]
-      simp only [↓reduceIte, randSFETapeLaw, Option.elim_none, hR, PMF.map, Function.comp_def,
-        PMF.bind_const]
+      have hR (ri r) : mk ri r ts = mk (g.ghost r₀ i) r ts :=
+        congrArg (fun inp => ((Sum.inl none : ReactiveSFEIdealR n), { b with inputs := inp }))
+          (List.map_congr_left fun (p : (ℕ × Fin n) × List Bool) _ => by
+            rcases p with ⟨⟨r', j⟩, _⟩
+            by_cases h1 : j = i
+            · simp [h1]
+            · by_cases h2 : r' = r₀ <;> simp [gh, h1, h2])
+      dsimp only [mk, b, gh] at hR ⊢
+      simp only [randSFETapeLaw, Option.elim_none, ite_true, hR, PMF.map, PMF.bind_const,
+        Function.comp_def]
   · simp only [hi, ↓reduceIte, PMF.map, Function.comp_def]
     exact PMF.bind_comm _ _ _
 
-private theorem bind_tapesPosterior_submit_rej {κ : ℕ} {i₀ i : Fin n} {r₀ : ℕ} {x : List Bool}
-    {t : Option (List Bool)} {g : ReactiveRandGhost n} (hg : g.Valid cfg wRand κ i₀)
-    (hop : (ReactiveRandOp.submit r₀ i x t).Admissible (wRand κ) i₀)
-    (hrej : ¬(r₀ < cfg.maxRounds κ ∧ x.length = cfg.wIn κ ∧
-      g.ideal.base.inputs.lookup (r₀, i) = none)) :
-    ((g.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀).bind fun ts =>
-      ReactiveRandOp.realStep cfg wRand F (wRand κ) (.submit r₀ i x t) (g.toReal i₀ ts)) =
-      (g.step cfg wRand F κ (.submit r₀ i x t)).eval.bind fun y =>
-        (y.2.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀).map fun ts =>
-          (y.1, y.2.toReal i₀ ts) := by
-  simp only [ReactiveRandGhost.step, hg.secParam_eq, hrej, ↓reduceIte,
-    onInput_rejected cfg wRand F hg hrej, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-    PMF.bind_const, ReactiveRandOp.realStep]
-  refine congrArg (PMF.bind _) (funext fun ts => ?_)
-  refine (Probability.PMF.bind_congr_on_support (randSFETapeLaw (wRand κ) t) _
-    (fun _ => PMF.pure (.inl none, g.toReal i₀ ts)) fun ri hri => ?_).trans (PMF.bind_const _ _)
-  have hreal : ((g.toReal i₀ ts).onInput (reactiveRandDetCfg cfg wRand)
-      (reactiveRandDetF n cfg wRand F) i (.input r₀ (x ++ ri))).2 = g.toReal i₀ ts := by
-    dsimp only [ReactiveSFEState.onInput, reactiveRandDetCfg]
-    split_ifs with h
-    · rw [toReal_lookup] at h
-      simp only [Bool.and_eq_true, decide_eq_true_eq, List.length_append,
-        length_mem_tapeLaw hop hri, Nat.add_right_cancel_iff, Option.isNone_map,
-        Option.isNone_iff_eq_none, ReactiveRandGhost.toReal, hg.secParam_eq] at h
-      rcases h with ⟨⟨hr, hx⟩, hnone⟩
-      exact absurd ⟨hr, hx, hnone⟩ hrej
-    · rfl
-  exact congrArg (fun s => PMF.pure ((Sum.inl none : ReactiveSFEIdealR n), s)) hreal
-
-/-- Reconstructing the real state via `toReal i₀ ts` commutes with `onBackdoor`. -/
-theorem ReactiveRandGhost.onBackdoor_toReal (q : ReactiveSFEBackdoor n) (i₀ : Fin n)
+private theorem onBackdoor_toReal (q : ReactiveSFEBackdoor n) (i₀ : Fin n)
     (g : ReactiveRandGhost n) (ts : ℕ → List Bool) :
     (g.toReal i₀ ts).onBackdoor (reactiveRandDetCfg cfg wRand) q =
       ((g.ideal.onBackdoor cfg q).1,
@@ -623,10 +496,10 @@ theorem ReactiveRandGhost.onBackdoor_toReal (q : ReactiveSFEBackdoor n) (i₀ : 
     have hsub : (fun i => ((g.toReal i₀ ts).inputs.lookup (r, i)).isSome) =
         fun i => (g.ideal.base.inputs.lookup (r, i)).isSome :=
       funext fun i => by rw [toReal_lookup, Option.isSome_map]
-    dsimp only [ReactiveRandSFEState.onBackdoor, ReactiveSFEState.onBackdoor,
-      ReactiveSFEState.roundStatus, reactiveRandDetCfg]
-    rw [hsub]
-    by_cases hr : r < cfg.maxRounds g.ideal.base.secParam <;> simp [hr, ReactiveRandGhost.toReal]
+    simp only [ReactiveRandSFEState.onBackdoor, ReactiveSFEState.onBackdoor,
+      ReactiveSFEState.roundStatus, reactiveRandDetCfg, hsub]
+    by_cases hr : r < cfg.maxRounds g.ideal.base.secParam <;>
+      simp [hr, ReactiveRandGhost.toReal]
   | deliver r j =>
     dsimp only [ReactiveRandSFEState.onBackdoor, ReactiveSFEState.onBackdoor, reactiveRandDetCfg]
     rw [toReal_prefixSubmitted]
@@ -653,11 +526,26 @@ theorem ReactiveRandGhost.bind_tapesPosterior_realStep {κ : ℕ} {i₀ : Fin n}
     by_cases hacc : r₀ < cfg.maxRounds κ ∧ x.length = cfg.wIn κ ∧
         g.ideal.base.inputs.lookup (r₀, i) = none
     · rcases hacc with ⟨hr₀, hx, hnone⟩
-      exact g.bind_tapesPosterior_submit_acc cfg wRand F hg hop hr₀ hx hnone
-    · exact bind_tapesPosterior_submit_rej cfg wRand F hg hop hacc
+      exact bind_tapesPosterior_submit_acc cfg wRand F hg hop hr₀ hx hnone
+    · simp only [ReactiveRandGhost.step, hg.secParam_eq, hacc, ↓reduceIte,
+        onInput_rejected cfg wRand F hg hacc, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind, PMF.bind_const, ReactiveRandOp.realStep]
+      refine congrArg (PMF.bind _) (funext fun ts =>
+        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (.inl none, g.toReal i₀ ts))
+          fun ri hri => congrArg (fun s => PMF.pure ((Sum.inl none : ReactiveSFEIdealR n), s)) <|
+            by
+              dsimp only [ReactiveSFEState.onInput, reactiveRandDetCfg]
+              split_ifs with h
+              · rw [toReal_lookup] at h
+                simp only [Bool.and_eq_true, decide_eq_true_eq, List.length_append,
+                  length_mem_tapeLaw hop hri, Nat.add_right_cancel_iff, Option.isNone_map,
+                  Option.isNone_iff_eq_none, ReactiveRandGhost.toReal, hg.secParam_eq] at h
+                rcases h with ⟨⟨hr, hx⟩, hn⟩
+                exact absurd ⟨hr, hx, hn⟩ hacc
+              · rfl).trans (PMF.bind_const _ _))
   | poll r i =>
-    have hq : g.ideal.onInput cfg F i (.query r) =
-        pure (if decide (r < cfg.maxRounds g.ideal.base.secParam) then
+    have hq : g.ideal.onInput cfg F i (.query r) = pure
+        (if decide (r < cfg.maxRounds g.ideal.base.secParam) then
           if g.ideal.base.delivered.contains (r, i) then
             if g.ideal.base.prefixSubmitted r then
               some (.output (reactiveRandEvalAt (cfg.wState g.ideal.base.secParam)
@@ -669,21 +557,19 @@ theorem ReactiveRandGhost.bind_tapesPosterior_realStep {κ : ℕ} {i₀ : Fin n}
       dsimp only [ReactiveRandSFEState.onInput]
       split_ifs <;> rfl
     simp only [ReactiveRandGhost.step, hq, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ts hts => ?_
-    dsimp only [ReactiveRandOp.realStep]
-    rw [g.detQuery_toReal cfg wRand F hg hts]
-    rfl
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun ts hts => by
+      dsimp only [ReactiveRandOp.realStep]
+      rw [g.detQuery_toReal cfg wRand F hg hts]
+      rfl
   | back q =>
     have hpost : (⟨(g.ideal.onBackdoor cfg q).2, g.ghost⟩ : ReactiveRandGhost n).tapesPosterior
         (cfg.maxRounds κ) (wRand κ) i₀ = g.tapesPosterior (cfg.maxRounds κ) (wRand κ) i₀ :=
       reactiveRandProdPMF_congr fun r _ => by
-        have hsub : (g.ideal.onBackdoor cfg q).2.base.roundSubmitted r =
-            g.ideal.base.roundSubmitted r := by
-          simp only [ReactiveSFEState.roundSubmitted, onBackdoor_inputs]
-        have ht : (g.ideal.onBackdoor cfg q).2.tapes = g.ideal.tapes := rfl
-        simp only [ReactiveRandGhost.roundPosterior, hsub, ht]
+        simp only [ReactiveRandGhost.roundPosterior, ReactiveSFEState.roundSubmitted,
+          onBackdoor_inputs]
+        rfl
     simp only [ReactiveRandGhost.step, ProbComp.eval_pure, PMF.pure_bind, hpost,
-      ReactiveRandOp.realStep, ReactiveRandGhost.onBackdoor_toReal]
+      ReactiveRandOp.realStep, onBackdoor_toReal cfg wRand q i₀ g]
     rfl
 
 private theorem onBackdoor_secParam (q : ReactiveSFEBackdoor n) (s : ReactiveRandSFEState n) :
@@ -710,7 +596,6 @@ theorem ReactiveRandGhost.valid_step {κ : ℕ} {i₀ : Fin n} {op : ReactiveRan
     have hin := onBackdoor_inputs cfg q g.ideal
     exact ⟨(onBackdoor_secParam cfg q g.ideal).trans hg.secParam_eq,
       fun r j v hv => hg.inputs_length r j v (hin ▸ hv),
-      fun r j v he => hg.keys_lt r j v (hin ▸ he),
       hg.tapes_length, hg.tapes_entry, fun r j h0 hj => hg.ghost_length r j h0 (hin ▸ hj)⟩
   | submit r₀ i x t =>
     supp_cases hy [ReactiveRandGhost.step, eval_drawTape] with ⟨ri, hri, y', hy', rfl⟩
@@ -735,14 +620,11 @@ theorem ReactiveRandGhost.valid_step {κ : ℕ} {i₀ : Fin n} {op : ReactiveRan
               (BitString.length_of_mem_support_uniformList htp).trans (hg.tapes_entry r₀ hr)
           · simpa only [Cslib.ForMathlib.List.getD_set_ne hrr] using hg.tapes_entry r hr
         · exact (PMF.mem_support_pure_iff _ _).mp hy' ▸ ⟨rfl, hg.tapes_length, hg.tapes_entry⟩
-      refine ⟨hbase ▸ hg.secParam_eq, fun r j v hv => ?_, fun r j v he => ?_,
-        htlen, htentry, fun r j h0 hj => ?_⟩
+      refine ⟨hbase ▸ hg.secParam_eq, fun r j v hv => ?_, htlen, htentry, fun r j h0 hj => ?_⟩
       · rw [hbase, List.lookup_cons_eq_ite] at hv
         split_ifs at hv
         · exact (Option.some.inj hv).symm ▸ hx
         · exact hg.inputs_length r j v hv
-      · rw [hbase] at he
-        exact (List.mem_cons.mp he).elim (fun h => match h with | rfl => hr₀) (hg.keys_lt r j v)
       · rw [hbase, List.lookup_cons_eq_ite] at hj
         split_ifs at hj with hkey
         · rcases Prod.mk.inj hkey with ⟨rfl, rfl⟩
