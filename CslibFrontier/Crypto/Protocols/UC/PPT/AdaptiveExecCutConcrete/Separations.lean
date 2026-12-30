@@ -254,7 +254,9 @@ private theorem repliesFitOn_router_of_execReplyBounded_dummy {n : ℕ} {I O NQ 
     exact hstep q (PUnit.unit, s) (x.1, (PUnit.unit, x.2)) hs (hxeq.symm ▸ hcl')
   · simp only [adaptiveExecMachine, Machine.comp, liftAdaptiveAdversary, Machine.liftRight,
       adaptiveDummyAdversary, Machine.id, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨s₀, hs₀, (PMF.mem_support_pure_iff _ _).mpr rfl⟩
+    change (PUnit.unit, s₀) ∈ (R.init.eval.bind fun a => PMF.pure (PUnit.unit, a)).support
+    rw [PMF.mem_support_bind_iff]
+    exact ⟨s₀, hs₀, by rw [PMF.mem_support_pure_iff]⟩
 
 private theorem exists_orRepeat_bernStep_uniform_witness (mode : CorruptionMode) (k : ℕ) :
     let ρ := orRepeatAdaptiveHybrid k .erasing

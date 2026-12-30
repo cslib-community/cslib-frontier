@@ -100,4 +100,5 @@ register_result "uc-adaptive-execcut-concrete-separations" where
     corruptProbeEnv zero-call simulator separation (advantage 1 in .adaptive when i not in C_0 \
     kappa vs 0 in .static), the joint concrete upper bound and exact 1 - (1 - 1 / 2^L)^k \
     k-factor sharpness (refuting c < k), and the linear >= k absorbed-budget threshold sharpness \
-    at qZ = 1 (advantage 1)."
+    over askOnceEnv.toAdaptive (for 1 <= k, zero subroutine error below k calls, refuting any \
+    witness charging if qSub kappa b < k then 0 else 1 whenever qSub 0 (budget 0) < k)."

@@ -45,13 +45,12 @@ All definitions live in `Cslib.Crypto.Protocols.UC` (and `.Computational`):
 * `AdaptiveConcreteProfile`, `AdaptiveConcreteWitness`, `AdaptiveConcreteEmulates`: machine-
   polymorphic concrete adaptive UC profiles, designated witnesses, and emulation.
 * `WithinAdaptiveEnvControlTime`, `WithinAdaptiveRuntime`, `AdaptiveConcreteProfile.ofRuntime`,
-  `.execCutRuntime`, `.steadyExecCutRuntime`: finite-control `RuntimeBudget` admissibility and
-  runtime-indexed profile lifts.
+  `.execCutRuntime`: finite-control `RuntimeBudget` admissibility and runtime-indexed profile lifts.
 
 ## Main results
 
-* `Machine.IsReachableReplyBounded.comp`, `.compAdaptiveSim`, `.adaptiveRouter`, `.composeAdaptive`:
-  reachable reply-bound closure under composition, `.erasing` routing, and `composeAdaptive`.
+* `Machine.IsReachableReplyBounded.comp`, `.compAdaptiveSim`, `.composeAdaptive`: reachable
+  reply-bound closure under composition and `composeAdaptive`.
 * `AdaptiveExecReplyBoundedOn.of_erasing_reachable`, `.of_erasing_repliesWithin`: polynomial
   execution-boundary reply schedules from reachable bounds and `Machine.RepliesWithin`.
 * `AdaptiveConcreteWitness.refl`, `.mono`, `.trans`, `.not_of_lt`, `.toAdaptiveWitness`,
@@ -83,6 +82,35 @@ section ReachableClosure
 
 variable {n : ℕ} {I O N₁ R₁ V₁ N₂ R₂ V₂ NQ NR V Q R : Type}
 
+private theorem mem_supportWith_runFrom_of_inv {ιI ιJ α : Type} {I : ιI → Type}
+    {J : ιJ → Type} (D : Machine I J) (iI : WordInterface I) (iJ : WordInterface J)
+    {bI bJ : ℕ} (inv : D.State → Prop)
+    (hstep : ∀ q s, inv s → ∀ x ∈ OracleComp.support (ProbOracleComp.lowerWith iI bI
+        ((D.handle q).run s)), (iJ.reply q x.1).length ≤ bJ ∧ inv x.2)
+    (prog : ProbOracleComp J α) {s : D.State} (hs : inv s) {y : α × D.State}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI bI (D.runFrom prog s))) :
+    y.1 ∈ OracleComp.supportWith (iJ.fittingReplies bJ) prog ∧ inv y.2 := by
+  induction prog using ProbOracleComp.induction generalizing s y with
+  | pure a =>
+    supp_cases hy [Machine.runFrom_pure, ProbOracleComp.lowerWith_pure]
+    exact ⟨rfl, hs⟩
+  | sample_bind k cont ih =>
+    supp_cases hy [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
+      ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample] with ⟨u, _, hrest⟩
+    obtain ⟨ha, hs'⟩ := ih u hs hrest
+    refine ⟨OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨u, ?_, ha⟩, hs'⟩
+    change u ∈ OracleComp.supportWith (iJ.fittingReplies bJ) (OracleComp.query (Sum.inl k))
+    rw [OracleComp.supportWith_query]
+    trivial
+  | query_bind q cont ih =>
+    supp_cases hy [Machine.runFrom_bind, Machine.runFrom_query,
+      ProbOracleComp.lowerWith_bind] with ⟨⟨r, s₁⟩, hr, hrest⟩
+    obtain ⟨hlen, hs₁⟩ := hstep q s hs (r, s₁) hr
+    obtain ⟨ha, hs'⟩ := ih r hs₁ hrest
+    refine ⟨OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨r, ?_, ha⟩, hs'⟩
+    rw [ProbOracleComp.supportWith_query]
+    exact hlen
+
 private theorem mem_support_lowerWith_runFrom_of_inv {ιI ιJ α : Type} {I : ιI → Type}
     {J : ιJ → Type} (D : Machine I J) (iI : WordInterface I) (iJ : WordInterface J)
     {bI bJ : ℕ} (inv : D.State → Prop)
@@ -91,27 +119,15 @@ private theorem mem_support_lowerWith_runFrom_of_inv {ιI ιJ α : Type} {I : ι
     (prog : ProbOracleComp J α) {s : D.State} (hs : inv s) {y : α × D.State}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI bI (D.runFrom prog s))) :
     y.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ bJ prog) ∧ inv y.2 := by
-  induction prog using ProbOracleComp.induction generalizing s y with
-  | pure a =>
-    rw [Machine.runFrom_pure, ProbOracleComp.lowerWith_pure] at hy
-    rw [ProbOracleComp.lowerWith_pure]
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-    exact ⟨rfl, hs⟩
-  | sample_bind k cont ih =>
-    rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, ProbOracleComp.lowerWith_bind,
-      ProbOracleComp.lowerWith_sample] at hy
-    obtain ⟨u, hu, hrest⟩ := OracleComp.mem_supportWith_freeMBind_iff.mp hy
-    obtain ⟨ha, hs'⟩ := ih u hs hrest
-    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample]
-    exact ⟨OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨u, hu, ha⟩, hs'⟩
-  | query_bind q cont ih =>
-    rw [Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.lowerWith_bind] at hy
-    obtain ⟨⟨r, s₁⟩, hr, hrest⟩ := OracleComp.mem_supportWith_freeMBind_iff.mp hy
-    obtain ⟨hlen, hs₁⟩ := hstep q s hs (r, s₁) hr
-    obtain ⟨ha, hs'⟩ := ih r hs₁ hrest
-    rw [ProbOracleComp.lowerWith_bind]
-    exact ⟨OracleComp.mem_supportWith_freeMBind_iff.mpr
-      ⟨r, iJ.mem_support_lowerWith_query q r bJ hlen, ha⟩, hs'⟩
+  obtain ⟨ha, hs'⟩ := mem_supportWith_runFrom_of_inv D iI iJ inv hstep prog hs hy
+  refine ⟨?_, hs'⟩
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
+    OracleComp.supportWith_substitute]
+  exact OracleComp.supportWith_mono (fun
+    | .inl _ => fun _ _ => by simp [ProbOracleComp.support_sample, PMF.uniformOfFintype_apply]
+    | .inr q => fun r hr => by
+      simpa only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query] using
+        iJ.mem_support_lowerWith_query q r bJ hr) _ ha
 
 private theorem polyBounded_withCap {n : ℕ} {b : PPTParam n → ℕ}
     (hb : Turing.MultiTapeTM.PolyBounded (fun p => (encPPTParam n p).length) b) :
@@ -164,95 +180,6 @@ theorem AdaptiveAdversary.IsReachableReplyBounded.compAdaptiveSim
     (UC.compAdaptiveSim S_D A).IsReachableReplyBounded net₂ control :=
   Machine.IsReachableReplyBounded.comp hA hS
 
-private theorem inv_applyInitialCorruptions {n : ℕ} {S : Type} (onC : Fin n → S → S)
-    (C : Finset (Fin n)) (inv : S → Prop) (hC : ∀ i s, inv s → inv (onC i s))
-    {s : S} (hs : inv s) :
-    inv ((List.finRange n).foldl (fun acc i => if i ∈ C then onC i acc else acc) s) := by
-  have go : ∀ l : List (Fin n), ∀ a, inv a →
-      inv (l.foldl (fun acc i => if i ∈ C then onC i acc else acc) a) := fun l => by
-    induction l with
-    | nil => exact fun _ ha => ha
-    | cons i _ ih =>
-      intro a ha
-      dsimp only [List.foldl_cons]
-      split_ifs
-      · exact ih _ (hC i a ha)
-      · exact ih _ ha
-  exact go (List.finRange n) s hs
-
-private theorem length_erasingReport_le {View : Type} {encView : View ↪ List Bool}
-    (v : View) {B : ℕ} (hv : (encView v).length ≤ B) :
-    (encCorruptionReport View encView ⟨v, none⟩).length ≤ 2 * B + 2 := by
-  change (encProd encView (encSilentOption (encList encView)) (v, none)).length ≤ _
-  enc_len
-
-/-- An `.erasing`, reachably reply-bounded `AdaptiveProtocol` yields a `C₀`-uniform reachable
-reply bound on `adaptiveRouter` across both corruption modes. -/
-theorem AdaptiveProtocol.IsReachableReplyBounded.adaptiveRouter {n : ℕ}
-    {In Out NetQ NetR View : Type} {P : AdaptiveProtocol n In Out NetQ NetR View}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {encView : View ↪ List Bool} (dView : Decoder encView)
-    (hP : P.IsReachableReplyBounded party net encView) (herasing : P.memory = .erasing) :
-    ∃ bound : PPTParam 0 → ℕ,
-      Turing.MultiTapeTM.PolyBounded (fun p => (encPPTParam 0 p).length) bound ∧
-      ∀ (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n)),
-        ∃ inv : (p : PPTParam 0) → (UC.adaptiveRouter mode P p.secParam (C₀ p.secParam)).State →
-            Prop,
-          (∀ (p : PPTParam 0), ∀ s ∈
-            (UC.adaptiveRouter mode P p.secParam (C₀ p.secParam)).init.eval.support, inv p s) ∧
-          ∀ p q s, inv p s →
-            ∀ x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
-              (((UC.adaptiveRouter mode P p.secParam (C₀ p.secParam)).handle q).run s)),
-              ((WordInterface.adaptiveExec party (WordPort.adaptiveNet party net dView)).reply
-                q x.1).length ≤ bound p ∧ inv p x.2 := by
-  obtain ⟨b, inv, hb, hinit, hcor, hview, hstep⟩ := hP
-  let c0 := (party.reply none).length + Nat.card (Finset (Fin n)) + 6
-  refine ⟨fun p => 2 * b p + c0, by growth_poly [hb], fun mode C₀ =>
-    ⟨fun p s => inv p s.inner, fun p s hs => ?_, fun p q s hs ⟨rx, sx⟩ hx => ?_⟩⟩
-  · supp_cases hs [UC.adaptiveRouter, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨s0, hs0, rfl⟩
-    exact inv_applyInitialCorruptions (P.onCorrupt p.secParam) (C₀ p.secParam) (inv p) (hcor p)
-      (hinit p s0 hs0)
-  · dsimp only
-    have hrep (i : Fin n) (s' : AdaptiveRouterState (P.machine p.secParam).State View n)
-        (hs' : inv p s'.inner) : ((WordPort.adaptiveNet party net dView).reply
-          (.corrupt (some (P.corruptionReport p.secParam i s')))).length ≤ 2 * b p + c0 := by
-      dsimp only [AdaptiveProtocol.corruptionReport]
-      rw [ite_eq_right (by simp [herasing])]
-      have h1 := length_erasingReport_le (P.view p.secParam i s'.inner) (hview p i _ hs')
-      exact show (encCorruptionReport View encView _).length + 3 ≤ _ by omega
-    rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq) <;>
-      dsimp only [UC.adaptiveRouter, StateT.run] at hx
-    · split_ifs at hx
-      · supp_cases hx [ProbOracleComp.lowerWith_pure]
-        exact ⟨show (party.reply none).length ≤ _ by omega, hs⟩
-      · supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
-          ⟨y, hy, rfl, rfl⟩
-        obtain ⟨hl, hi⟩ := hstep p (.inl (i, x)) s.inner hs y hy
-        exact ⟨hl.trans (by omega), hi⟩
-    · supp_cases hx [ProbOracleComp.lowerWith_pure]
-      exact ⟨(length_encFinite_lt s.corrupted).le.trans (by omega), hs⟩
-    · split_ifs at hx
-      · supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
-          ⟨y, hy, rfl, rfl⟩
-        obtain ⟨hl, hi⟩ := hstep p (.inl (i, x)) s.inner hs y hy
-        exact ⟨(Nat.add_le_add_right hl 1).trans (by omega), hi⟩
-      · supp_cases hx [ProbOracleComp.lowerWith_pure]
-        exact ⟨show (party.reply none).length + 1 ≤ _ by omega, hs⟩
-    · cases mode with
-      | static =>
-        split_ifs at hx <;> supp_cases hx [ProbOracleComp.lowerWith_pure]
-        · exact ⟨hrep i s hs, hs⟩
-        · exact ⟨show 2 ≤ _ by omega, hs⟩
-      | adaptive =>
-        supp_cases hx [ProbOracleComp.lowerWith_pure]
-        by_cases hi : i ∈ s.corrupted <;> simp only [hi, ↓reduceIte]
-        · exact ⟨hrep i s hs, hs⟩
-        · exact ⟨hrep i _ (hcor p i s.inner hs), hcor p i s.inner hs⟩
-    · supp_cases hx [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] with
-        ⟨y, hy, rfl, rfl⟩
-      obtain ⟨hl, hi⟩ := hstep p (.inr nq) s.inner hs y hy
-      exact ⟨(Nat.add_le_add_right hl 2).trans (by omega), hi⟩
-
 private theorem subPartyMachine_step_inv {n κ b bσ : ℕ} {SubIn SubOut NQ NR View₁ : Type}
     {sub : WordPort (Fin n × SubIn) (Option SubOut)} {nq : WordPort NQ NR}
     {σ : AdaptiveProtocol n SubIn SubOut NQ NR View₁} {invσ : (σ.machine κ).State → Prop}
@@ -279,8 +206,8 @@ private theorem length_hybridView_erasing_le {Vρ V₁ : Type} {encVρ : Vρ ↪
     (hρ : (encVρ vρ).length ≤ bρ) (h₁ : (encV₁ v₁).length ≤ b₁) :
     (encAdaptiveHybridView Vρ V₁ encVρ encV₁ ⟨⟨vρ, none⟩, ⟨v₁, none⟩⟩).length ≤
       4 * bρ + 2 * b₁ + 8 := by
-  have r₁ := length_erasingReport_le vρ hρ
-  have r₂ := length_erasingReport_le v₁ h₁
+  have r₁ := length_erasing_corruptionReport_le vρ hρ
+  have r₂ := length_erasing_corruptionReport_le v₁ h₁
   change (encProd (encCorruptionReport Vρ encVρ) (encCorruptionReport V₁ encV₁)
     (⟨vρ, none⟩, ⟨v₁, none⟩)).length ≤ _
   enc_len
@@ -466,56 +393,6 @@ theorem AdaptiveExecReplyBoundedOn.mono {κ rc₁ rc₂ : ℕ}
   let ⟨inv, hi, hs⟩ := h
   ⟨inv, hi, fun q s x hinv hx => ⟨(hs q s x hinv hx).1.trans hle, (hs q s x hinv hx).2⟩⟩
 
-/-- Unconditional `AdaptiveExecReplyBoundedOn` when every reply fits in `rc` bits. -/
-theorem AdaptiveExecReplyBoundedOn.of_forall (mode : CorruptionMode)
-    (X : AdaptiveProtocol n I O N₁ R₁ V₁) (A : AdaptiveAdversary n I O N₁ R₁ V₁ Q R)
-    (κ : ℕ) {rc : ℕ}
-    (h : ∀ q (r : adaptiveExecSpec n I O Q R q),
-      ((WordInterface.adaptiveExec party control).reply q r).length ≤ rc) :
-    AdaptiveExecReplyBoundedOn mode party control X A κ rc :=
-  ⟨fun _ => True, fun _ _ => trivial, fun q _ x _ _ => ⟨h q x.1, trivial⟩⟩
-
-private theorem mem_supportWith_closeEval {α : Type} {p : ProbOracleComp OracleSpec.empty α}
-    (b : ℕ) {x : α} (hx : x ∈ (Machine.closeEval p).support) :
-    x ∈ OracleComp.supportWith (WordInterface.empty.fittingReplies b) p := by
-  induction p using OracleComp.induction with
-  | pure a => exact Machine.mem_support_closeEval_pure.mp hx
-  | query_bind q cont ih =>
-    cases q with
-    | inr q => exact q.elim
-    | inl k =>
-      obtain ⟨a, _, ha⟩ := Machine.mem_support_closeEval_bind.mp (by exact hx)
-      refine OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨a, ?_, ih a ha⟩
-      rw [OracleComp.supportWith_query]
-      trivial
-
-private theorem mem_supportWith_runFrom_of_inv {ιI ιJ α : Type} {I : ιI → Type}
-    {J : ιJ → Type} (D : Machine I J) (iI : WordInterface I) (iJ : WordInterface J)
-    {bI bJ : ℕ} (inv : D.State → Prop)
-    (hstep : ∀ q s, inv s → ∀ x ∈ OracleComp.supportWith (iI.fittingReplies bI)
-        ((D.handle q).run s), (iJ.reply q x.1).length ≤ bJ ∧ inv x.2)
-    (prog : ProbOracleComp J α) {s : D.State} (hs : inv s) {y : α × D.State}
-    (hy : y ∈ OracleComp.supportWith (iI.fittingReplies bI) (D.runFrom prog s)) :
-    y.1 ∈ OracleComp.supportWith (iJ.fittingReplies bJ) prog ∧ inv y.2 := by
-  induction prog using ProbOracleComp.induction generalizing s y with
-  | pure a =>
-    rw [Machine.runFrom_pure] at hy
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-    exact ⟨rfl, hs⟩
-  | sample_bind k cont ih =>
-    rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hy
-    obtain ⟨u, hu, hrest⟩ := OracleComp.mem_supportWith_freeMBind_iff.mp hy
-    obtain ⟨ha, hs'⟩ := ih u hs hrest
-    exact ⟨OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨u, hu, ha⟩, hs'⟩
-  | query_bind q cont ih =>
-    rw [Machine.runFrom_bind, Machine.runFrom_query] at hy
-    obtain ⟨⟨r, s₁⟩, hr, hrest⟩ := OracleComp.mem_supportWith_freeMBind_iff.mp hy
-    obtain ⟨hlen, hs₁⟩ := hstep q s hs (r, s₁) hr
-    obtain ⟨ha, hs'⟩ := ih r hs₁ hrest
-    refine ⟨OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨r, ?_, ha⟩, hs'⟩
-    rw [ProbOracleComp.supportWith_query]
-    exact hlen
-
 private theorem polyBounded_eval_zero {b : PPTParam 0 → ℕ}
     (hb : Turing.MultiTapeTM.PolyBounded (fun p => (encPPTParam 0 p).length) b) :
     PolynomiallyBounded fun κ => b ⟨κ, 0, ∅⟩ := by
@@ -576,20 +453,15 @@ theorem AdaptiveExecReplyBoundedOn.of_erasing_repliesWithin (dV₁ : Decoder enc
   · supp_cases hs [adaptiveExecMachine, Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure] with
       ⟨sR, hsR, _, _, rfl⟩
     exact hinitR ⟨κ, 0, ∅⟩ sR hsR
-  · obtain ⟨⟨⟨ry, sA'⟩, sR'⟩, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp
-      (by exact mem_supportWith_closeEval 0 hx)
-    have hstepF q' s' (hs' : invR ⟨κ, 0, ∅⟩ s') z (hz : z ∈ OracleComp.supportWith
-        (WordInterface.empty.fittingReplies 0)
-        (((adaptiveRouter mode X κ (A₀.initial κ)).handle q').run s')) :=
-      hstepR ⟨κ, 0, ∅⟩ q' s' hs' z (by
-        rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-          OracleComp.supportWith_substitute]
-        exact OracleComp.supportWith_mono (fun
-          | .inl _ => fun _ _ => by simp [ProbOracleComp.support_sample, PMF.uniformOfFintype_apply]
-          | .inr e => e.elim) _ hz)
+  · have hx' := mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx
+    change x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0
+      (Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode X κ (A₀.initial κ)).runFrom
+        (((liftAdaptiveAdversary (A₀.machine κ)).handle q).run sA) sR)) at hx'
+    rw [ProbOracleComp.lowerWith_map] at hx'
+    obtain ⟨⟨⟨ry, sA'⟩, sR'⟩, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx'
     obtain ⟨hr, hsR'⟩ := mem_supportWith_runFrom_of_inv (adaptiveRouter mode X κ (A₀.initial κ))
       WordInterface.empty (WordInterface.adaptiveExec party (WordPort.adaptiveNet party net₁ dV₁))
-      (invR ⟨κ, 0, ∅⟩) hstepF _ hsR hy
+      (invR ⟨κ, 0, ∅⟩) (hstepR ⟨κ, 0, ∅⟩) _ hsR hy
     rcases q with pq | aq
     · obtain ⟨r, hrr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp (by exact hr)
       rw [ProbOracleComp.supportWith_query] at hrr
@@ -994,14 +866,6 @@ noncomputable abbrev AdaptiveConcreteProfile.execCutRuntime (mode : CorruptionMo
     (P : AdaptiveProtocol n I O NQ NR V) (minCap : ℕ → ℕ) :
     AdaptiveConcreteProfile n I O NQ NR V Q R RuntimeBudget :=
   ofRuntime party control (AdaptiveProfile.execCut mode party net dV control P) minCap
-
-/-- Shorthand for `AdaptiveConcreteProfile.ofRuntime` over `AdaptiveProfile.steadyExecCut`. -/
-noncomputable abbrev AdaptiveConcreteProfile.steadyExecCutRuntime (mode : CorruptionMode)
-    (party : WordPort (Fin n × I) (Option O)) (net : WordPort NQ NR)
-    {encV : V ↪ List Bool} (dV : Decoder encV) (control : WordPort Q R)
-    (P : AdaptiveProtocol n I O NQ NR V) (minCap : ℕ → ℕ) :
-    AdaptiveConcreteProfile n I O NQ NR V Q R RuntimeBudget :=
-  ofRuntime party control (AdaptiveProfile.steadyExecCut mode party net dV control P) minCap
 
 /-- Recover an asymptotic `AdaptiveWitness` from a `RuntimeBudget` `AdaptiveConcreteWitness`. -/
 theorem AdaptiveConcreteWitness.toAdaptiveWitness_runtime

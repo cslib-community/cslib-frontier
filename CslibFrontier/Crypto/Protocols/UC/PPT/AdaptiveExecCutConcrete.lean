@@ -39,18 +39,15 @@ while leaving `A`'s concrete resource bounds explicit (`IsBounded`, `Machine.Rep
 ## Main results
 
 All theorems below live in `Cslib.Crypto.Protocols.UC.Computational`:
-* `adaptiveConcreteWitness_of_dummy_execCut_runtime`,
-  `adaptiveConcreteWitness_of_dummy_execCut_runtime_of_erasing`,
+* `adaptiveConcreteWitness_of_dummy_execCut_runtime_of_erasing`,
   `adaptiveConcreteEmulates_steadyExecCut_runtime_of_dummy`,
   `adaptiveConcreteEmulates_execCut_runtime_of_dummy_boundedState`,
   `adaptiveConcreteWitness_dummy_of_steadyExecCut_runtime`: concrete `RuntimeBudget`
   execution-capped adaptive dummy-adversary lifts and converse projection.
-* `adaptiveEmulatesOn_steadyExecCut_of_dummy_adaptiveEnvWithin`,
-  `adaptiveBoundedEmulation_of_dummy_adaptiveEnvWithin_boundedState`,
-  `adaptiveBoundedEmulation_of_dummy_adaptiveEnvWithin_subsingleton`: asymptotic `execCut` and full
+* `adaptiveBoundedEmulation_of_dummy_adaptiveEnvWithin_boundedState`,
+  `adaptiveBoundedEmulation_of_dummy_adaptiveEnvWithin_subsingleton`: asymptotic
   `AdaptiveBoundedEmulation` lifts from `AdaptiveEnvWithin` without `IsBounded` on `A`, `S_D`, `Z`.
-* `composeAdaptive_dummy_execCut_runtime`,
-  `composeAdaptive_dummy_execCut_runtime_of_corruptSync`,
+* `composeAdaptive_dummy_execCut_runtime_of_corruptSync`,
   `composeAdaptive_execCut_runtime_of_erasing`,
   `composeAdaptive_execCut_runtime_of_corruptSync`,
   `composeAdaptive_universal_execCut_runtime`,
@@ -67,7 +64,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC.Computational
 
 open Cslib.Crypto Cslib.Probability _root_.Turing _root_.Turing.MultiTapeTM
-open AdaptiveConcreteProfile (ofRuntime execCutRuntime steadyExecCutRuntime)
+open AdaptiveConcreteProfile (ofRuntime execCutRuntime)
 open scoped NNReal
 
 /-! ### 1. Concrete and asymptotic execution-capped dummy-adversary lifting -/
@@ -97,7 +94,7 @@ private theorem execCut_carry_compAdaptiveSim
 call budget `qA`: compiles dummy simulator `S_D` (budget `qD`) to `compAdaptiveSim S_D A` of call
 budget `adaptiveCompSimBound (qD κ) (qA κ)` and error
 `ε κ (adaptiveAbsorbBound (2 * b.env.steps) (qA κ))`, transferring `AdaptiveExecCap`. -/
-theorem adaptiveConcreteWitness_of_dummy_execCut_runtime
+private theorem adaptiveConcreteWitness_of_dummy_execCut_runtime
     {minCap₁ minCap₂ qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
     (A : AdaptiveAdversary n I O N₁ R₁ V₁ Q R)
     {S_D : AdaptiveAdversary n I O N₂ R₂ V₂ (AdaptiveNetQ n I N₁) (AdaptiveNetR O R₁ V₁)}
@@ -362,32 +359,6 @@ theorem adaptiveConcreteWitness_dummy_of_steadyExecCut_runtime
   exact ⟨S_D, w.mono (fun _ b => b) Φ ε id (fun _ _ _ _ ht => ht) (fun _ _ _ _ _ ht => ht)
     (fun _ _ => le_rfl)⟩
 
-/-- Lift per-schedule `AdaptiveEnvWithin` dummy-adversary witnesses directly to asymptotic
-`AdaptiveEmulatesOn` at `steadyExecCut → execCut`, with no `IsBounded` premise on `A`, `S_D`, or
-`Z`. -/
-theorem adaptiveEmulatesOn_steadyExecCut_of_dummy_adaptiveEnvWithin
-    (hFE : F.memory = .erasing) (hFR : F.IsReachableReplyBounded party net₂ encV₂)
-    (hdum : ∀ C₀ : ℕ → Finset (Fin n),
-      ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))) →
-      ∃ (S_D : AdaptiveAdversary n I O N₂ R₂ V₂ (AdaptiveNetQ n I N₁) (AdaptiveNetR O R₁ V₁))
-        (ε : ℕ → ℕ → ℝ≥0),
-        S_D.IsPPT (WordPort.adaptiveNet party net₂ dV₂) (WordPort.adaptiveNet party net₁ dV₁) ∧
-        ComputableInPolyTime S_D.initial encUnary (encFinite (Finset (Fin n))) ∧
-        S_D.IsReachableReplyBounded (WordPort.adaptiveNet party net₂ dV₂)
-          (WordPort.adaptiveNet party net₁ dV₁) ∧
-        Game.IndistinguishableWithin
-          (adaptiveWorld mode P (adaptiveDummyAdversary C₀ N₁ R₁))
-          (adaptiveWorld mode F S_D) AdaptiveEnvWithin ε ∧
-        ∀ q : ℕ → ℕ, PolynomiallyBounded q → Negligible (fun κ => ε κ (q κ))) :
-    AdaptiveEmulatesOn mode party control
-      (AdaptiveProfile.steadyExecCut mode party net₁ dV₁ control P)
-      (AdaptiveProfile.execCut mode party net₂ dV₂ control F) P F :=
-  (adaptiveEmulatesOn_steady_execCut_iff_dummy mode party net₁ dV₁ net₂ dV₂ P F).mpr (fun C₀ hC₀ =>
-    let ⟨S_D, _, hSDppt, hSDi, hSDR, hInd, hneg⟩ := hdum C₀ hC₀
-    ⟨S_D, adaptiveWitness_execCut_of_adaptiveEnvWithin (net₁ := net₁) (dV₁ := dV₁) ⟨hSDppt, hSDi⟩
-      (fun _ _ => AdaptiveExecCap.of_erasing_reachable mode dV₂ hFR hFE hSDR _) hInd hneg⟩)
-    Q R control
-
 /-- Lift per-schedule `AdaptiveEnvWithin` dummy-adversary witnesses with reply-bounded,
 bounded-state strict-PPT simulators directly to full `AdaptiveBoundedEmulation` (dropping steadiness
 and all `IsBounded` hypotheses on `A`, `S_D`, and `Z`). -/
@@ -484,56 +455,9 @@ private theorem execCut_carry_composeAdaptive_erasing
         (hρR.replyCapOn_absorb dVρ nq₂ dV₂ hρE mode A.initial _)
         (hφR.replyCapOn_router dV₂ hφE mode A.initial _)⟩
 
-/-- Concrete `RuntimeBudget` execution-capped dummy-adversary `composeAdaptive` composition
-without `CorruptSync`, achieving simulator budget `qD κ + 1` and error
-`ε κ (absorbAdaptiveCheckBound (2 * b.env.steps) (qρ κ))`. -/
-theorem composeAdaptive_dummy_execCut_runtime {C₀ : ℕ → Finset (Fin n)}
-    {minCap₁ minCap₂ qρ qD : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    {S_D : AdaptiveAdversary n J K FQ FR V₂ (AdaptiveNetQ n J XQ) (AdaptiveNetR K XR V₁)}
-    (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))))
-    (hρE : ρ.memory = .erasing) (hπE : π.memory = .erasing) (hφE : φ.memory = .erasing)
-    (hρR : ρ.IsReachableReplyBounded party raw sub encVρ)
-    (hφR : φ.IsReachableReplyBounded sub nq₂ encV₂)
-    (hSR : S_D.IsReachableReplyBounded (WordPort.adaptiveNet sub nq₂ dV₂)
-      (WordPort.adaptiveNet sub nq₁ dV₁))
-    (hSD_ppt : S_D.IsPPT (WordPort.adaptiveNet sub nq₂ dV₂) (WordPort.adaptiveNet sub nq₁ dV₁))
-    (hρ : ∀ κ, (ρ.machine κ).IsBounded (qρ κ))
-    (hSD : ∀ κ, (S_D.machine κ).IsBounded (qD κ))
-    (hReal : Game.IndistinguishableWithin
-      (adaptiveWorld mode π (adaptiveDummyAdversary C₀ XQ XR))
-      (adaptiveWorld mode φ S_D) AdaptiveEnvWithin ε)
-    (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ)
-    (hbdReal : ∀ κ, AdaptiveExecReplyBoundedOn mode party
-      (adaptiveOuterNetPort party raw sub nq₁ dVρ dV₁)
-      (composeAdaptive ρ π) (adaptiveDummyAdversary C₀ _ _) κ (minCap₁ κ))
-    (hbdIdeal : ∀ κ, AdaptiveExecReplyBoundedOn mode party
-      (adaptiveOuterNetPort party raw sub nq₁ dVρ dV₁)
-      (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) κ (minCap₁ κ)) :
-    (∀ κ, ((adaptiveHybridSim (In := I) (Out := O) (NetQ := N) (NetR := B) (Viewρ := Vρ)
-        mode C₀ S_D).machine κ).IsBounded (qD κ + 1)) ∧
-      AdaptiveConcreteWitness mode
-        (execCutRuntime mode party (WordPort.sum raw (WordPort.sum sub nq₁))
-          (adaptiveHybridViewDecoder dVρ dV₁) (adaptiveOuterNetPort party raw sub nq₁ dVρ dV₁)
-          (composeAdaptive ρ π) minCap₁)
-        (execCutRuntime mode party (WordPort.sum raw (WordPort.sum sub nq₂))
-          (adaptiveHybridViewDecoder dVρ dV₂) (adaptiveOuterNetPort party raw sub nq₁ dVρ dV₁)
-          (composeAdaptive ρ φ) minCap₂)
-        (composeAdaptive ρ π) (composeAdaptive ρ φ)
-        (adaptiveDummyAdversary C₀ _ _) (adaptiveHybridSim mode C₀ S_D)
-        (fun _ b => b) (fun κ b => ε κ (absorbAdaptiveCheckBound (2 * b.env.steps) (qρ κ))) :=
-  let ⟨hHD, hInd⟩ := composeAdaptive_dummy_indistinguishableWithin
-    (.of_erasing hρE) (.of_erasing hπE) (.of_erasing hφE) hρ hSD hReal
-  ⟨hHD, AdaptiveConcreteWitness.of_adaptiveEnvWithin_runtime hInd
-    ⟨hSD_ppt.adaptiveHybridSim mode hC₀ party raw dVρ, hC₀⟩ hmin
-    (fun _ _ => ⟨((hSR.adaptiveHybridSim mode C₀ party raw dVρ).liftRight
-        (WordInterface.adaptiveParty party)).replyCapOn _ ∅,
-      adaptiveProtocolCap_composeAdaptive mode (.of_erasing hρE) (.of_erasing hφE)
-        (hρR.replyCapOn_absorb dVρ nq₂ dV₂ hρE mode C₀ _)
-        (hφR.replyCapOn_router dV₂ hφE mode C₀ _)⟩)
-    (fun κ _ _ => hbdReal κ) (fun κ _ _ => hbdIdeal κ)⟩
-
-/-- Tighter `CorruptSync` concrete `RuntimeBudget` dummy-adversary `composeAdaptive` composition,
-replacing `absorbAdaptiveCheckBound` by `adaptiveAbsorbBound`. -/
+/-- Concrete `RuntimeBudget` execution-capped dummy-adversary `composeAdaptive` composition under
+`CorruptSync`, achieving simulator budget `qD κ + 1` and error
+`ε κ (adaptiveAbsorbBound (2 * b.env.steps) (qρ κ))`. -/
 theorem composeAdaptive_dummy_execCut_runtime_of_corruptSync {C₀ : ℕ → Finset (Fin n)}
     {minCap₁ minCap₂ qρ qD : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
     {S_D : AdaptiveAdversary n J K FQ FR V₂ (AdaptiveNetQ n J XQ) (AdaptiveNetR K XR V₁)}
