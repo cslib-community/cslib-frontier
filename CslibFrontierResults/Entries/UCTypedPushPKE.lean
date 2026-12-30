@@ -25,24 +25,14 @@ register_result "uc-typedpush-pke" where
     pkeProtocol_isBounded,
     pkeSim_isExtQueryBounded,
     not_isExtQueryBounded_one_pkeSim,
-    isExtQueryBounded_compSim_pkeSim,
-    isQueryBounded_run_ucTypedPushSystem_pkeProtocol,
-    isQueryBounded_run_ucTypedPushSystem_fpke_compSim,
-    eval_run_ucTypedPushSystem_fpke_pkeSim_none_eq_zero,
-    eval_run_ucTypedPushSystem_fpke_compSim_none_eq_zero,
-    ucTypedPushSampled_eq_sampled,
     typedPush_advantage_pkeProtocol_eq_cca2,
     typedPush_pkeProtocol_corruptDecryptor_eq,
     typedPush_pkeProtocol_corruptDecryptor_indistinguishableWithin,
     typedPush_pkeProtocol_indistinguishableWithin_of_reduction_within,
     typedPush_pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within,
-    typedPush_of_pkeProtocol_realize,
     typedPush_of_pkeProtocol_execCut_dummy,
     typedPush_of_pkeProtocol_execCut,
-    typedPush_of_pkeProtocol_wordINDCCA2_execCut,
-    typedPush_of_cramerShoup_execCut,
     typedPush_of_pkeProtocol_boundedEmulation,
-    typedPush_of_cramerShoup_boundedEmulation,
     eval_run_ucTypedPushSystem_pkeDeliver0Env_four,
     eval_run_ucTypedPushSystem_pkeDeliver0Env_five,
     eval_run_ucTypedPushSystem_pkeKeyGenEnv_real,
@@ -54,21 +44,20 @@ register_result "uc-typedpush-pke" where
     single-token UC.TypedPush pull bridge (PullBridge, PullBridgeConcrete, Concrete). Applies \
     strictly to embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary \
     native PushComponent adversaries or EnvComponent environments, with no ITM UC equivalence \
-    claim and no IND-CPA theorem (UCPKE proves INDCCA2On, WordINDCCA2, and Cramer-Shoup DDH plus \
-    collision-resistance realizations). Inherits fpke's single-session pull-port differences from \
-    Canetti-Herzog Appendix B.2 Figure 14, sealed-coin black-box port corruption for 0 in C and \
-    C = {1}, uncapped pkeTargetProfile (#10521) on typedPush_of_pkeProtocol_realize, \
+    claim and no IND-CPA theorem (UCPKE proves INDCCA2On and WordINDCCA2 realizations; concrete \
+    scheme witnesses compose directly with typedPush_of_witness in PullBridge). Inherits fpke's \
+    single-session pull-port differences from Canetti-Herzog Appendix B.2 Figure 14, sealed-coin \
+    black-box port corruption for 0 in C and C = {1}, \
     AdversaryRequestCostBounded/HasPolyRequestCost restrictions on pkeExecCutSource, and \
     PKESavedCoinWithin's conditional algebraic transfer caveat on the _of_reduction_within \
-    theorems. \
-    Covers: (1) total-call bound max tK tE for pkeProtocol, exact per-activation external-query \
-    bound 2 (refuting 1) for pkeSim independent of E's coin-draw cost, tA * 2 scaling for \
-    compSim (pkeSim E) A, reachable-run sampling budgets, and zero-timeout completion via \
-    ucPullBridgeFuel; (2) ucTypedPushSampled/ucTypedPushGame equalities and the lifted exact 1CCA \
-    identity typedPush_advantage_pkeProtocol_eq_cca2; (3) unconditional 0-error corrupt-decryptor \
-    (0 in C) and conditional _of_reduction_within concrete bounds; (4) asymptotic Realize, \
-    pkeExecCutSource/pkeExecCutTarget (dummy, general, WordINDCCA2/fpkeWord, Cramer-Shoup), and \
-    matched Profile.execCut bounded-emulation transfers with strict-PPT output-law certificates; \
+    theorems (not standalone concrete security theorems; #5293, #8377). \
+    Covers: (1) valid-message-guarded total-call bound max tK tE for pkeProtocol and exact \
+    per-activation external-query bound 2 (refuting 1) for pkeSim independent of E's coin-draw \
+    cost; (2) the lifted exact 1CCA identity typedPush_advantage_pkeProtocol_eq_cca2 under \
+    PKETypedPushFuelWithin; (3) unconditional 0-error corrupt-decryptor (0 in C) and conditional \
+    _of_reduction_within concrete bounds (general and WordINDCCA2/fpkeWord); (4) general \
+    pkeExecCutSource/pkeExecCutTarget (dummy and compSim) and matched Profile.execCut \
+    bounded-emulation transfers with strict-PPT output-law certificates via typedPush_of_witness; \
     and (5) exact ucPullBridgeFuel 1 1 = 5 sharpness (pkeDeliver0Env times out with probability 1 \
     at fuel 4 and finishes with probability 1 at fuel 5 for all E, C, kappa, z) plus the \
     pkeKeyGenEnv real-vs-ideal fuel-timeout separation for 0 not in C (advantage 1 at fuel 10, \

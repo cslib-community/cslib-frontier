@@ -38,6 +38,8 @@ types or type-incompatible wiring definitions.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.sysState_eq_of_roles`: extensionality for `SystemState` over
+  `PushRole` from equality of the environment, `.adv`, and `.proto` states.
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_pushWiring_proto_netQuery_from_adv`,
   `Cslib.Crypto.Protocols.UC.TypedPush.support_pushWiring_proto_partyQuery_from_env`: multi-step
   port-capability isolation showing `.proto`'s `.netQuery` tokens come only from `.adv` and
@@ -184,6 +186,19 @@ environment `Z`. -/
     | .adv => A
     | .proto => P
   wiring := pushWiring PIn POut AIn AOut NIn NOut
+
+/-- Two `SystemState`s of a three-role (`PushRole`) `TypedSystem` agree whenever their environment,
+`.adv`, and `.proto` states agree. -/
+theorem sysState_eq_of_roles {envSig : PortSig} {nodeSig : PushRole → PortSig}
+    {S : TypedSystem envSig nodeSig} {e₁ e₂ : S.env.State} {n₁ n₂ : ∀ i, (S.comp i).State}
+    (he : e₁ = e₂) (ha : n₁ .adv = n₂ .adv) (hp : n₁ .proto = n₂ .proto) :
+    SystemState.mk e₁ n₁ = SystemState.mk e₂ n₂ := by
+  cases he
+  congr 1
+  funext i
+  cases i
+  · exact ha
+  · exact hp
 
 /-- **Multi-step network-port isolation**: for *any* environment and component implementations
 wired by `pushWiring`, whenever `.proto` receives a `.netQuery` token during `runFull`, the most

@@ -55,6 +55,8 @@ deferred to follow-up layers under `#11047` so game and timeout constructors can
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.ucPullBridgeFuel_mono_adv`: monotonicity of
+  `ucPullBridgeFuel` in the per-activation adversary external-query bound.
 * `Cslib.Crypto.Protocols.UC.TypedPush.isBounded_ucProtoComp`,
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_ucEnvComp_handle`,
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_ucAdvComp_handle`,
@@ -77,6 +79,11 @@ adversary activation makes at most `tA` external queries (private draws inside a
 not consume extra scheduler steps). -/
 @[expose] def ucPullBridgeFuel (bZ tA : ℕ) : ℕ :=
   2 * bZ * (tA + 1) + 1
+
+/-- `ucPullBridgeFuel` is monotone in the per-activation adversary query bound. -/
+theorem ucPullBridgeFuel_mono_adv {bZ t₁ t₂ : ℕ} (h : t₁ ≤ t₂) :
+    ucPullBridgeFuel bZ t₁ ≤ ucPullBridgeFuel bZ t₂ :=
+  Nat.succ_le_succ (Nat.mul_le_mul_left _ (Nat.succ_le_succ h))
 
 /-- Wrapping a `tP`-call-bounded protocol in `ucProtoComp` preserves the sampling budget `tP` with
 zero overhead for every static corruption set `C`. -/

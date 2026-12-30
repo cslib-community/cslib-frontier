@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete Step-Budget Security and Burst Transfers for `UC.TypedPush`
@@ -36,6 +37,8 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 * `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushGame`: `Game` adapter for `ucTypedPushSystem`
   embedded from pull-based `UC.exec` via
   `CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushSampled`: auxiliary-averaged `Game` abbreviation
+  over `UC.Computational.sampled` for `ucTypedPushSystem`.
 
 ## Main results
 
@@ -54,7 +57,8 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 
 ## Interface lemmas
 
-`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `ucTypedPushGame_eq_ucGame`.
+`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `ucTypedPushGame_eq_ucGame`,
+`ucTypedPushSampled_eq_sampled`.
 
 ## References
 
@@ -227,6 +231,30 @@ theorem ucTypedPushGame_eq_ucGame {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (hfuel : ucPullBridgeFuel bZ tA ≤ fuel κ test.aux) :
     ucTypedPushGame π A fuel test κ = ucGame π A test κ :=
   eval_exec_ucTypedPushSystem π A test.corrupted test.env κ test.aux hZ hA hfuel
+
+/-- Auxiliary-averaged `Game` view of `ucTypedPushSystem`, matching `UC.Computational.sampled`. -/
+noncomputable abbrev ucTypedPushSampled {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : UC.Protocol m In Out NetQ NetR)
+    (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin m)) (Z : UC.Environment m In Out AdvQ AdvR)
+    (fuel : ℕ → List Bool → ℕ) (draw : UC.Computational.Sampler) (κ : ℕ) : Game :=
+  UC.Computational.sampled (fun κ' aux => exec (ucTypedPushSystem π A C Z κ') aux (fuel κ' aux))
+    draw κ
+
+/-- `ucTypedPushSampled` equals `UC.Computational.sampled` once fuel meets `ucPullBridgeFuel` on
+every auxiliary input in `(draw κ).eval.support`. -/
+theorem ucTypedPushSampled_eq_sampled {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : UC.Protocol m In Out NetQ NetR)
+    (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin m)) (Z : UC.Environment m In Out AdvQ AdvR)
+    (fuel : ℕ → List Bool → ℕ) (draw : UC.Computational.Sampler) {κ tA : ℕ}
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hsuff : ∀ aux ∈ (draw κ).eval.support,
+      ∃ bZ, ProbOracleComp.IsQueryBounded (Z κ aux) bZ ∧ ucPullBridgeFuel bZ tA ≤ fuel κ aux) :
+    ucTypedPushSampled π A C Z fuel draw κ = UC.Computational.sampled (UC.exec π A C Z) draw κ :=
+  PMF.bind_congr_on_support _ _ _ fun aux haux => by
+    obtain ⟨bZ, hZ, hfuel⟩ := hsuff aux haux
+    exact eval_exec_ucTypedPushSystem π A C Z κ aux hZ hA hfuel
 
 /-- Zero-error `Game.IndistinguishableWithin` equivalence between `ucTypedPushGame` and `ucGame`
 over any `{Resource : Type*}` and `Within` whenever every admissible test admits external query

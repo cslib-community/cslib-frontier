@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Lifting UC Public-Key Encryption (`UCPKE`) to `UC.TypedPush`
@@ -27,13 +26,18 @@ Lifts `UCPKE` (`pkeProtocol`, `fpke`, `pkeSim`, `compSim (pkeSim E) A`) across
 
 * **Scope & caveats:** applies strictly to embedded pull wrappers (`ucProtoComp`, `ucAdvComp`,
   `ucEnvComp`), not native push components. No ITM UC equivalence and no IND-CPA claim (`UCPKE`
-  uses single-challenge `INDCCA2On`, `WordINDCCA2`, or Cramer-Shoup DDH + CR). Inherits `fpke`'s
-  differences from Canetti-Herzog App. B.2 Fig. 14, sealed-coin corruption (`0 ∈ C`, `C = {1}`),
-  uncapped `pkeTargetProfile` (`#10521`) on `typedPush_of_pkeProtocol_realize`,
+  uses single-challenge `INDCCA2On` / `WordINDCCA2`). Inherits `fpke`'s differences from
+  Canetti-Herzog App. B.2 Fig. 14, sealed-coin corruption (`0 ∈ C`, `C = {1}`), uncapped
+  `pkeTargetProfile` (`#10521`) on `typedPush_of_pkeProtocol_realize`,
   `AdversaryRequestCostBounded`/`HasPolyRequestCost` on `pkeExecCutSource`, and
-  `PKESavedCoinWithin`'s conditional transfer caveat on `_of_reduction_within`.
-* **Budgets:** `pkeSim E κ C` makes at most `2` external queries per activation (refuting `1`) with
-  no coin-draw bound on `E`, so `compSim (pkeSim E) A κ C` scales `tA` to `tA * 2` external queries.
+  `PKESavedCoinWithin`'s conditional transfer caveat on `_of_reduction_within` (not standalone
+  concrete security theorems; `#5293`, `#8377`). Concrete scheme instantiations (such as
+  `WordINDCCA2` or Cramer-Shoup) compose their existing `Computational.Witness` directly with
+  `typedPush_of_witness` (in `TypedPush.PullBridge`) or the general `INDCCA2On` lifts below.
+* **Budgets:** `pkeProtocol E κ C` needs only a valid-message encryption bound (`E.validMsg κ m =
+  true`); `pkeSim E κ C` makes at most `2` external queries per activation (refuting `1`) with no
+  coin-draw bound on `E`, so `compSim (pkeSim E) A κ C` scales `tA` to `tA * 2` via
+  `Machine.IsExtQueryBounded.comp`.
 -/
 
 public section
@@ -43,12 +47,14 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Component budgets, reachable-run bounds, and completion -/
+/-! ### 1. Component call and external-query budgets -/
 
-/-- Total call budget (private coin draws only) for `pkeProtocol E κ C`. -/
+/-- Total call budget (private coin draws only) for `pkeProtocol E κ C`, requiring an encryption
+bound only on messages accepted by `E.validMsg κ`. -/
 theorem pkeProtocol_isBounded {E : WordPKEScheme} {κ tK tE : ℕ}
     (hK : (E.keyGen κ).IsQueryBounded tK)
-    (hEnc : ∀ pk m, (E.encrypt κ pk m).IsQueryBounded tE) (C : Finset (Fin 2)) :
+    (hEnc : ∀ pk m, E.validMsg κ m = true → (E.encrypt κ pk m).IsQueryBounded tE)
+    (C : Finset (Fin 2)) :
     (pkeProtocol E κ C).IsBounded (max tK tE) := by
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | (_ | _) <;> dsimp only [pkeProtocol, StateT.run]
@@ -62,8 +68,9 @@ theorem pkeProtocol_isBounded {E : WordPKEScheme} {κ tK tE : ℕ}
       · rcases s.ready0 with _ | _ | _ <;> try exact .pure _ _
         rcases s.keys with _ | ⟨_, _⟩ <;> exact .pure _ _
     · rcases x with _ | ⟨pk', m⟩ | _ | _ <;> simp only [hi, ↓reduceIte] <;> try exact .pure _ _
-      split_ifs
-      · exact ((Machine.isQueryBounded_sample (hEnc pk' m)).bind fun _ => .pure _ 0).mono
+      split_ifs with hcond
+      · exact ((Machine.isQueryBounded_sample
+          (hEnc pk' m (Bool.and_eq_true_iff.mp hcond).2)).bind fun _ => .pure _ 0).mono
           (le_max_right _ _)
       · exact .pure _ _
   · rcases s.pending0 with _ | (_ | _) <;> exact .pure _ _
@@ -90,16 +97,6 @@ theorem pkeSim_isExtQueryBounded (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin
     rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact .pure _ 1
     simpa only [Nat.zero_add] using (hs _ (E.encrypt κ pk' m')).bind fun _ => (hq _).bind_pure
 
-private theorem exists_isQueryBounded_of_sample_bind {ι α β : Type} {spec : OracleSpec ι}
-    {m : ProbComp α} {f : α → ProbOracleComp spec β}
-    (h : ProbOracleComp.IsQueryBounded (ProbOracleComp.sample m >>= f) 0) :
-    ∃ a, ProbOracleComp.IsQueryBounded (f a) 0 := by
-  induction m using OracleComp.induction with
-  | pure a => exact ⟨a, h⟩
-  | query_bind k cont ih =>
-    have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h).2 ⟨0, Nat.succ_pos k⟩
-    exact ih ⟨0, Nat.succ_pos k⟩ h1
-
 /-- Sharpness of `pkeSim_isExtQueryBounded`: `.inr .deliver0` from `none` makes two queries. -/
 theorem not_isExtQueryBounded_one_pkeSim (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2)) :
     ¬ (pkeSim E κ C).IsExtQueryBounded 1 := by
@@ -108,88 +105,10 @@ theorem not_isExtQueryBounded_one_pkeSim (E : WordPKEScheme) (κ : ℕ) (C : Fin
   dsimp only [pkeSim, StateT.run, queryNet] at h0
   have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h0).2 (.inr (.pending0 (some .keyGen)))
   simp only [Sum.elim_inr, Nat.sub_self] at h1
-  obtain ⟨_, h2⟩ := exists_isQueryBounded_of_sample_bind h1
-  have h3 := (OracleComp.IsCostBounded.liftBind_iff.mp h2).1
-  simp only [Sum.elim_inr] at h3
-  omega
+  obtain ⟨_, _, h2⟩ := ProbOracleComp.exists_isQueryBounded_of_sample_bind h1
+  exact ProbOracleComp.not_isQueryBounded_zero_of_query_bind h2
 
-/-- Composing `pkeSim E` scales any `tA`-external-query adversary to `tA * 2` external queries. -/
-theorem isExtQueryBounded_compSim_pkeSim {Q R : Type} (E : WordPKEScheme)
-    {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R} {κ tA : ℕ} {C : Finset (Fin 2)}
-    (hA : (A κ C).IsExtQueryBounded tA) :
-    (compSim (pkeSim E) A κ C).IsExtQueryBounded (tA * 2) :=
-  hA.comp (pkeSim_isExtQueryBounded E κ C)
-
-/-- Reachable-run total sampling budget for `ucTypedPushSystem (pkeProtocol E) A C Z κ`. -/
-theorem isQueryBounded_run_ucTypedPushSystem_pkeProtocol {E : WordPKEScheme} {Q R : Type}
-    {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R} {C : Finset (Fin 2)}
-    {Z : Environment 2 PKEInput PKEOutput Q R} {κ tK tE tA tZ : ℕ} {z : List Bool}
-    (hK : (E.keyGen κ).IsQueryBounded tK) (hEnc : ∀ pk m, (E.encrypt κ pk m).IsQueryBounded tE)
-    (hA : (A κ C).IsBounded tA) (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (pkeProtocol E) A C Z κ) z fuel).IsQueryBounded
-      (tA + max tK tE + fuel * max tZ (max tA (max tK tE))) :=
-  isQueryBounded_run_ucTypedPushSystem (pkeProtocol_isBounded hK hEnc C) hA hZ fuel
-
-/-- Reachable-run total sampling budget for `fpke` paired with `compSim (pkeSim E) A`. -/
-theorem isQueryBounded_run_ucTypedPushSystem_fpke_compSim {E : WordPKEScheme} {Q R : Type}
-    {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R} {C : Finset (Fin 2)}
-    {Z : Environment 2 PKEInput PKEOutput Q R} {κ tK tE tA tZ : ℕ} {z : List Bool}
-    (hK : (E.keyGen κ).IsQueryBounded tK) (hEnc : ∀ pk m, (E.encrypt κ pk m).IsQueryBounded tE)
-    (hA : (A κ C).IsBounded tA) (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (fpke E.validMsg E.dummy).toProtocol
-      (compSim (pkeSim E) A) C Z κ) z fuel).IsQueryBounded
-      (ucCompSimBound (max tK tE + 2) tA + fuel * max tZ (ucCompSimBound (max tK tE + 2) tA)) := by
-  simpa only [Nat.add_zero, Nat.max_zero] using isQueryBounded_run_ucTypedPushSystem
-    (fpke_isBounded E.validMsg E.dummy κ C) (hA.comp (pkeSim_isBounded hK hEnc C)) hZ fuel
-
-/-- Zero timeout probability for `fpke` with `pkeSim E` at fuel `ucPullBridgeFuel bZ 2`. -/
-theorem eval_run_ucTypedPushSystem_fpke_pkeSim_none_eq_zero (E : WordPKEScheme) (C : Finset (Fin 2))
-    (Z : Environment 2 PKEInput PKEOutput
-      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
-    (κ : ℕ) (z : List Bool) {bZ fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hfuel : ucPullBridgeFuel bZ 2 ≤ fuel) : (run (ucTypedPushSystem (fpke E.validMsg
-      E.dummy).toProtocol (pkeSim E) C Z κ) z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero (fpke E.validMsg E.dummy).toProtocol (pkeSim E) C Z κ z
-    hZ (pkeSim_isExtQueryBounded E κ C) hfuel
-
-/-- Zero timeout probability for `fpke` with `compSim (pkeSim E) A` at `ucPullBridgeFuel`. -/
-theorem eval_run_ucTypedPushSystem_fpke_compSim_none_eq_zero {E : WordPKEScheme} {Q R : Type}
-    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R) (C : Finset (Fin 2))
-    (Z : Environment 2 PKEInput PKEOutput Q R) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ (tA * 2) ≤ fuel) :
-    (run (ucTypedPushSystem (fpke E.validMsg E.dummy).toProtocol
-      (compSim (pkeSim E) A) C Z κ) z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero (fpke E.validMsg E.dummy).toProtocol
-    (compSim (pkeSim E) A) C Z κ z hZ (isExtQueryBounded_compSim_pkeSim E hA) hfuel
-
-/-! ### 2. Pull-to-push game adapters and exact 1CCA identity -/
-
-/-- Auxiliary-averaged `Game` view of `ucTypedPushSystem`, matching `UC.Computational.sampled`. -/
-@[expose] noncomputable def ucTypedPushSampled {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : UC.Protocol n In Out NetQ NetR)
-    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR)
-    (fuel : ℕ → List Bool → ℕ) (draw : Computational.Sampler) (κ : ℕ) : Game :=
-  (draw κ).eval.bind fun aux => ucTypedPushGame π A fuel ⟨C, Z, aux⟩ κ
-
-/-- `ucTypedPushSampled` equals `UC.Computational.sampled` once fuel meets `ucPullBridgeFuel`. -/
-theorem ucTypedPushSampled_eq_sampled {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : UC.Protocol n In Out NetQ NetR)
-    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR)
-    (fuel : ℕ → List Bool → ℕ) (draw : Computational.Sampler) {κ tA : ℕ}
-    (hA : (A κ C).IsExtQueryBounded tA) (hsuff : ∀ aux ∈ (draw κ).eval.support,
-    ∃ bZ, ProbOracleComp.IsQueryBounded (Z κ aux) bZ ∧ ucPullBridgeFuel bZ tA ≤ fuel κ aux) :
-    ucTypedPushSampled π A C Z fuel draw κ = Computational.sampled (UC.exec π A C Z) draw κ :=
-  PMF.bind_congr_on_support _ _ _ fun aux haux => by
-    obtain ⟨bZ, hZ, hfuel⟩ := hsuff aux haux
-    exact ucTypedPushGame_eq_ucGame π A fuel hZ hA hfuel
-
-private theorem ucPullBridgeFuel_mono_adv {bZ t₁ t₂ : ℕ} (h : t₁ ≤ t₂) :
-    ucPullBridgeFuel bZ t₁ ≤ ucPullBridgeFuel bZ t₂ := by
-  unfold ucPullBridgeFuel
-  nlinarith
+/-! ### 2. Fuel sufficiency and exact 1CCA identity -/
 
 /-- Fuel-sufficiency predicate matching both real (`fuel₁`) and ideal (`fuel₂`) sampled runs. -/
 @[expose] def PKETypedPushFuelWithin {Q R : Type} (C : Finset (Fin 2))
@@ -213,9 +132,12 @@ private theorem sampled_eq_pair {E : WordPKEScheme} {Q R : Type}
         Computational.sampled (UC.exec F (compSim (pkeSim E) A) C Z) draw κ := by
   obtain ⟨tA, hA, hsuff⟩ := hf
   exact ⟨ucTypedPushSampled_eq_sampled _ _ _ _ _ _ hA fun aux h =>
-      let ⟨bZ, hZ, hf1, _⟩ := hsuff aux h; ⟨bZ, hZ, hf1⟩,
-    ucTypedPushSampled_eq_sampled _ _ _ _ _ _ (isExtQueryBounded_compSim_pkeSim E hA) fun aux h =>
-      let ⟨bZ, hZ, _, hf2⟩ := hsuff aux h; ⟨bZ, hZ, hf2⟩⟩
+      let ⟨bZ, hZ, hf1, _⟩ := hsuff aux h
+      ⟨bZ, hZ, hf1⟩,
+    ucTypedPushSampled_eq_sampled _ _ _ _ _ _
+      (hA.comp (pkeSim_isExtQueryBounded E κ C)) fun aux h =>
+      let ⟨bZ, hZ, _, hf2⟩ := hsuff aux h
+      ⟨bZ, hZ, hf2⟩⟩
 
 /-- Exact multiplicative 1CCA identity lifted to `ucTypedPushSampled` for `0 ∉ C`. -/
 theorem typedPush_advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hCorr : E.Correct) {Q R : Type}
@@ -275,27 +197,29 @@ theorem typedPush_pkeProtocol_corruptDecryptor_eq (E : WordPKEScheme) {Q R : Typ
       (compSim (pkeSim E) A) fuel₂ test κ := by
   rw [ucTypedPushGame_eq_ucGame (pkeProtocol E) A fuel₁ hZ hA hf1,
     ucTypedPushGame_eq_ucGame (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A)
-      fuel₂ hZ (isExtQueryBounded_compSim_pkeSim E hA) hf2]
+      fuel₂ hZ (hA.comp (pkeSim_isExtQueryBounded E κ test.corrupted)) hf2]
   exact eval_exec_pkeProtocol_of_mem E A h0 test.env κ test.aux
 
-/-- Unconditional zero-error `Game.IndistinguishableWithin` on `ucTypedPushSampled` when `0 ∈ C`. -/
+/-- Unconditional zero-error `Game.IndistinguishableWithin` on `ucTypedPushSampled` when `0 ∈ C`
+(sealed-key corruption model). -/
 theorem typedPush_pkeProtocol_corruptDecryptor_indistinguishableWithin (E : WordPKEScheme)
     {Q R : Type} (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (draw : Computational.Sampler)
-    (fuel₁ fuel₂ : ℕ → List Bool → ℕ) {UCRes : Type*}
-    (Within : ℕ → UCRes → Environment 2 PKEInput PKEOutput Q R → Prop) :
+    (fuel₁ fuel₂ : ℕ → List Bool → ℕ) :
     Game.IndistinguishableWithin (fun Z κ => ucTypedPushSampled (pkeProtocol E) A C Z fuel₁ draw κ)
       (fun Z κ => ucTypedPushSampled (fpke E.validMsg E.dummy).toProtocol
         (compSim (pkeSim E) A) C Z fuel₂ draw κ)
-      (fun κ r Z => Within κ r Z ∧ PKETypedPushFuelWithin C A draw fuel₁ fuel₂ κ Z)
+      (fun κ (_ : Unit) Z => PKETypedPushFuelWithin C A draw fuel₁ fuel₂ κ Z)
       (fun _ _ => 0) := by
-  intro κ r Z ⟨hW, hf⟩
+  intro κ _ Z hf
   obtain ⟨hR, hI⟩ := sampled_eq_pair (E := E) (F := (fpke E.validMsg E.dummy).toProtocol) hf
   dsimp only
   rw [hR, hI]
-  exact pkeProtocol_corruptDecryptor_indistinguishableWithin E A h0 draw Within κ r Z hW
+  exact pkeProtocol_corruptDecryptor_indistinguishableWithin E A h0 draw
+    (fun _ (_ : Unit) _ => True) κ () Z trivial
 
-/-- Conditional 1CCA transfer step lifted to `ucTypedPushSampled` (`PKESavedCoinWithin`). -/
+/-- Conditional 1CCA transfer step lifted to `ucTypedPushSampled` (`PKESavedCoinWithin`;
+not a standalone concrete security theorem; #5293, #8377). -/
 theorem typedPush_pkeProtocol_indistinguishableWithin_of_reduction_within {E : WordPKEScheme}
     (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
     (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
@@ -322,7 +246,8 @@ theorem typedPush_pkeProtocol_indistinguishableWithin_of_reduction_within {E : W
   exact pkeProtocol_indistinguishableWithin_of_reduction_within hdummyValid hdummyIdem hCorr A C
     draw hCCA mapRes hops κ r Z hW
 
-/-- Conditional algebraic 1CCA transfer step specialized to `WordINDCCA2` and `fpkeWord`. -/
+/-- Conditional algebraic 1CCA transfer step specialized to `WordINDCCA2` and `fpkeWord`
+(not a standalone concrete security theorem; #5293, #8377). -/
 theorem typedPush_pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
@@ -351,72 +276,6 @@ theorem typedPush_pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_w
 
 /-! ### 4. Asymptotic realizations and `Profile.execCut` transfers -/
 
-/-- Bundled `Profile.execCut` conclusion: target admission, closeness, and strict-PPT laws. -/
-@[expose] def PKETypedPushExecCutBundle {Q R : Type} (control : WordPort Q R)
-    (E : WordPKEScheme) (F : Protocol 2 PKEInput PKEOutput PKEBackQ PKEBackR)
-    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
-    (S : ExecAdversary 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R)
-    (C : Finset (Fin 2)) (Z : Environment 2 PKEInput PKEOutput Q R)
-    (f : ℕ → List Bool → ℕ) : Prop :=
-  (pkeExecCutTarget E.validMsg E.dummy control).Tests pkePartyPort control S C Z ∧
-    Computational.Close (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z))
-      (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (f κ z)) ∧
-    IsPPT encBool (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z)) ∧
-    IsPPT encBool (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (f κ z))
-
-private theorem typedPush_close_compSim_pkeSim {E : WordPKEScheme} {Q R : Type}
-    {F : Protocol 2 PKEInput PKEOutput PKEBackQ PKEBackR}
-    {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R} {C : Finset (Fin 2)}
-    {Z : Environment 2 PKEInput PKEOutput Q R} (hclose : Computational.Close
-      (UC.exec (pkeProtocol E) A C Z) (UC.exec F (compSim (pkeSim E) A) C Z))
-    {bZ f : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hA : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    Computational.Close (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z))
-      (fun κ z => exec (ucTypedPushSystem F (compSim (pkeSim E) A) C Z κ) z (f κ z)) :=
-  typedPush_of_close hclose hZ hA (fun κ => isExtQueryBounded_compSim_pkeSim E (hA κ))
-    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
-
-private theorem isPPT_typedPush_of_eq {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR} {bZ f : ℕ → List Bool → ℕ}
-    {tA : ℕ → ℕ} (hppt : IsPPT encBool (UC.exec π A C Z))
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hA : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ f κ z) :
-    IsPPT encBool (fun κ z => exec (ucTypedPushSystem π A C Z κ) z (f κ z)) :=
-  hppt.congr fun κ z => (eval_exec_ucTypedPushSystem π A C Z κ z (hZ κ z) (hA κ) (hf κ z)).symm
-
-private theorem pkeExecCut_bundle_of_witness {E : WordPKEScheme} {Q R : Type}
-    {control : WordPort Q R} {source : Computational.Profile 2 PKEInput PKEOutput PKENetQ Unit Q R}
-    {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R}
-    (hnet : source.network = pkeRealNetPort) (hPPT : E.IsPPT) (hLeak : E.LeakagePPT)
-    (hA : source.Eligible control A) (w : Computational.Witness pkePartyPort control source
-      (pkeExecCutTarget E.validMsg E.dummy control) (pkeProtocol E)
-      (fpke E.validMsg E.dummy).toProtocol A (compSim (pkeSim E) A))
-    {C : Finset (Fin 2)} {Z : Environment 2 PKEInput PKEOutput Q R}
-    (hZadm : source.Tests pkePartyPort control A C Z)
-    (hRcap : Computational.ExecCap pkePartyPort pkeNetPort control (pkeProtocol E) A C Z)
-    {bZ f : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    PKETypedPushExecCutBundle control E (fpke E.validMsg E.dummy).toProtocol
-      A (compSim (pkeSim E) A) C Z f := by
-  have hA' : A.IsPPT pkeRealNetPort control := by
-    rw [← hnet]
-    exact hA.1
-  have hRppt := isPPT_exec_of_reachable (WordPort.computable_partyIndex pkeInputPort)
-    (pkeProtocol_isPPT hPPT hLeak.validMsg) hA' hZadm.1 C hRcap.1 hRcap.2
-  have hIppt := w.isPPT_ideal_exec rfl (fun ht => ht.2)
-    (WordPort.computable_partyIndex pkeInputPort)
-    (fpke_isPPT E.validMsg E.dummy hLeak.validMsg hLeak.dummy).toProtocol hZadm
-  exact ⟨w.carry C Z hZadm, typedPush_close_compSim_pkeSim (w.close C Z hZadm) hZ hAext hf,
-    isPPT_typedPush_of_eq hRppt hZ hAext
-      (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)),
-    isPPT_typedPush_of_eq hIppt hZ (fun κ => isExtQueryBounded_compSim_pkeSim E (hAext κ)) hf⟩
-
 /-- Lift `witness_pkeProtocol` over `pkeSourceProfile` (uncapped `pkeTargetProfile`, `#10521`). -/
 theorem typedPush_of_pkeProtocol_realize {E : WordPKEScheme}
     (hPPT : E.IsPPT) (hLeak : E.LeakagePPT) (hCorr : E.Correct)
@@ -425,8 +284,8 @@ theorem typedPush_of_pkeProtocol_realize {E : WordPKEScheme}
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     (hA : (pkeSourceProfile E control).Eligible control A)
     {C : Finset (Fin 2)} {Z : Environment 2 PKEInput PKEOutput Q R}
-    (hZadm : (pkeSourceProfile E control).Tests pkePartyPort control A C Z)
     {bZ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ} {fuel : ℕ → List Bool → ℕ}
+    (hZadm : (pkeSourceProfile E control).Tests pkePartyPort control A C Z)
     (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
     (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ fuel κ z) :
@@ -434,8 +293,9 @@ theorem typedPush_of_pkeProtocol_realize {E : WordPKEScheme}
       (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (fuel κ z))
       (fun κ z => exec (ucTypedPushSystem (fpke E.validMsg E.dummy).toProtocol
         (compSim (pkeSim E) A) C Z κ) z (fuel κ z)) :=
-  typedPush_close_compSim_pkeSim
-    ((witness_pkeProtocol hPPT hLeak hCorr hCCA control A hA).close C Z hZadm) hZ hAext hfuel
+  typedPush_of_close ((witness_pkeProtocol hPPT hLeak hCorr hCCA control A hA).close C Z hZadm)
+    hZ hAext (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
+    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hfuel κ z)) hfuel
 
 /-- Lift `witness_pkeProtocol_execCut_dummy` (`dummyAdversary`, `pkeSim E`) to `UC.TypedPush`. -/
 theorem typedPush_of_pkeProtocol_execCut_dummy {E : WordPKEScheme}
@@ -449,22 +309,24 @@ theorem typedPush_of_pkeProtocol_execCut_dummy {E : WordPKEScheme}
     {bZ : ℕ → List Bool → ℕ} {fuel : ℕ → List Bool → ℕ}
     (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) 2 ≤ fuel κ z) :
-    PKETypedPushExecCutBundle pkeRealNetPort E (fpke E.validMsg E.dummy).toProtocol
-      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
-      (pkeSim E) C Z fuel := by
-  let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
-  have w := witness_pkeProtocol_execCut_dummy hPPT hLeak hCorr hCCA
-  have hD := pkeExecCutSource_eligible_dummy
-  have hDext : ∀ κ, (D κ C).IsExtQueryBounded 1 := fun _ => Machine.isExtQueryBounded_id _
-  have hSext : ∀ κ, (pkeSim E κ C).IsExtQueryBounded 2 := fun κ => pkeSim_isExtQueryBounded E κ C
-  have hRcap := execCap_pkeProtocol_of_cost hPPT hD.1 hD.2 C Z hZadm.2
-  have hRppt := isPPT_exec_of_reachable (WordPort.computable_partyIndex pkeInputPort)
-    (pkeProtocol_isPPT hPPT hLeak.validMsg) hD.1 hZadm.1 C hRcap.1 hRcap.2
-  have hIppt := isPPT_ideal_exec_pkeProtocol_dummy_execCut hPPT hLeak.validMsg hLeak.dummy C hZadm
-  have hf1 : ∀ κ z, ucPullBridgeFuel (bZ κ z) 1 ≤ fuel κ z :=
-    fun κ z => (ucPullBridgeFuel_mono_adv (by omega : 1 ≤ 2)).trans (hfuel κ z)
-  exact ⟨w.carry C Z hZadm, typedPush_of_close (w.close C Z hZadm) hZ hDext hSext hf1 hfuel,
-    isPPT_typedPush_of_eq hRppt hZ hDext hf1, isPPT_typedPush_of_eq hIppt hZ hSext hfuel⟩
+    let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
+    let F := (fpke E.validMsg E.dummy).toProtocol
+    (pkeExecCutTarget E.validMsg E.dummy pkeRealNetPort).Tests
+        pkePartyPort pkeRealNetPort (pkeSim E) C Z ∧
+      Computational.Close
+        (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) D C Z κ) z (fuel κ z))
+        (fun κ z => exec (ucTypedPushSystem F (pkeSim E) C Z κ) z (fuel κ z)) ∧
+      IsPPT encBool (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) D C Z κ) z (fuel κ z)) ∧
+      IsPPT encBool (fun κ z => exec (ucTypedPushSystem F (pkeSim E) C Z κ) z (fuel κ z)) :=
+  typedPush_of_witness (witness_pkeProtocol_execCut_dummy hPPT hLeak hCorr hCCA)
+    (WordPort.computable_partyIndex pkeInputPort) (pkeProtocol_isPPT hPPT hLeak.validMsg)
+    (fpke_isPPT E.validMsg E.dummy hLeak.validMsg hLeak.dummy).toProtocol
+    pkeExecCutSource_eligible_dummy.1 rfl hZadm
+    (execCap_pkeProtocol_of_cost hPPT pkeExecCutSource_eligible_dummy.1
+      pkeExecCutSource_eligible_dummy.2 C Z hZadm.2)
+    (fun ht => ht.2) hZ (fun _ => Machine.isExtQueryBounded_id _)
+    (fun κ => pkeSim_isExtQueryBounded E κ C)
+    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : 1 ≤ 2)).trans (hfuel κ z)) hfuel
 
 /-- Lift `witness_pkeProtocol_execCut` into `UC.TypedPush` for any `pkeExecCutSource` adversary. -/
 theorem typedPush_of_pkeProtocol_execCut {E : WordPKEScheme} (hPPT : E.IsPPT) (hLeak : E.LeakagePPT)
@@ -477,64 +339,20 @@ theorem typedPush_of_pkeProtocol_execCut {E : WordPKEScheme} (hPPT : E.IsPPT) (h
     (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
     (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
     (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    PKETypedPushExecCutBundle control E (fpke E.validMsg E.dummy).toProtocol
-      A (compSim (pkeSim E) A) C Z f :=
-  pkeExecCut_bundle_of_witness rfl hPPT hLeak hA
-    (witness_pkeProtocol_execCut hPPT hLeak hCorr hCCA control A hA) hZadm
-    (execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZadm.2) hZ hAext hf
-
-/-- Lift `witness_pkeProtocol_wordINDCCA2_execCut` into `UC.TypedPush` targeting `fpkeWord`. -/
-theorem typedPush_of_pkeProtocol_wordINDCCA2_execCut {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hEncrypt : IsPPTOn (encKeyedInput encBits) encBits (fun ⟨n, pk, m⟩ => encrypt n pk m))
-    (hDecrypt : ComputableInPolyTime (fun ⟨n, sk, c⟩ => decrypt n sk c)
-      (encKeyedInput encBits) (encSilentOption encBits))
-    (hCorr : ({ keyGen, encrypt, decrypt } : WordPKEScheme).Correct)
-    (hCCA : Encryption.WordINDCCA2 keyGen encrypt decrypt) {Q R : Type} (control : WordPort Q R)
-    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
-    (hA : (pkeExecCutSource control).Eligible control A) {C : Finset (Fin 2)}
-    {Z : Environment 2 PKEInput PKEOutput Q R} {bZ f : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZadm : (pkeExecCutSource control).Tests pkePartyPort control A C Z)
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    let E : WordPKEScheme := { keyGen, encrypt, decrypt }
-    PKETypedPushExecCutBundle control E fpkeWord.toProtocol A (compSim (pkeSim E) A) C Z f := by
-  let E : WordPKEScheme := { keyGen, encrypt, decrypt }
-  have hLeak : E.LeakagePPT :=
-    ⟨.const true, by realize_ppt [E], fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
-  exact pkeExecCut_bundle_of_witness rfl ⟨hKeyGen, hEncrypt, hDecrypt⟩ hLeak hA
-    (witness_pkeProtocol_wordINDCCA2_execCut hKeyGen hEncrypt hDecrypt hCorr hCCA control A hA)
-    hZadm (execCap_pkeProtocol_of_cost ⟨hKeyGen, hEncrypt, hDecrypt⟩ hA.1 hA.2 C Z hZadm.2)
-    hZ hAext hf
-
-/-- Lift `witness_cramerShoup_execCut` into `UC.TypedPush` under DDH and collision resistance. -/
-theorem typedPush_of_cramerShoup_execCut {F : DecodablePrimeOrderGroupFamily}
-    {H : (F.Desc × List Bool) × List Bool → List Bool} {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
-      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
-      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
-      (fun _ p => F.toPrimeOrderGroupFamily.isCramerShoupHashInput false F.isElem p.1))
-    {Q R : Type} (control : WordPort Q R) (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
-    (hA : (pkeExecCutSource control).Eligible control A) {C : Finset (Fin 2)}
-    {Z : Environment 2 PKEInput PKEOutput Q R} {bZ f : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZadm : (pkeExecCutSource control).Tests pkePartyPort control A C Z)
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    let E := cramerShoupWordPKEScheme F H d keyLen
-    PKETypedPushExecCutBundle control E (fpke E.validMsg E.dummy).toProtocol
-      A (compSim (pkeSim E) A) C Z f := by
-  have hPPT := cramerShoupWordPKEScheme_isPPT hH hd hkeyLen
-  exact pkeExecCut_bundle_of_witness rfl hPPT (cramerShoupWordPKEScheme_leakagePPT H keyLen hd) hA
-    (witness_cramerShoup_execCut hH hd hkeyLen hDDH hCR control A hA) hZadm
-    (execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZadm.2) hZ hAext hf
+    let F := (fpke E.validMsg E.dummy).toProtocol
+    let S := compSim (pkeSim E) A
+    (pkeExecCutTarget E.validMsg E.dummy control).Tests pkePartyPort control S C Z ∧
+      Computational.Close
+        (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z))
+        (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (f κ z)) ∧
+      IsPPT encBool (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z)) ∧
+      IsPPT encBool (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (f κ z)) :=
+  typedPush_of_witness (witness_pkeProtocol_execCut hPPT hLeak hCorr hCCA control A hA)
+    (WordPort.computable_partyIndex pkeInputPort) (pkeProtocol_isPPT hPPT hLeak.validMsg)
+    (fpke_isPPT E.validMsg E.dummy hLeak.validMsg hLeak.dummy).toProtocol hA.1 rfl hZadm
+    (execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZadm.2) (fun ht => ht.2) hZ hAext
+    (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
+    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
 
 /-- Lift matched `Profile.execCut` emulation (`#10521`-safe) for `OutputBounded` schemes. -/
 theorem typedPush_of_pkeProtocol_boundedEmulation {E : WordPKEScheme} (hPPT : E.IsPPT)
@@ -548,53 +366,20 @@ theorem typedPush_of_pkeProtocol_boundedEmulation {E : WordPKEScheme} (hPPT : E.
     (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
     (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
     (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    PKETypedPushExecCutBundle control E (fpke E.validMsg E.dummy).toProtocol
-      A (compSim (pkeSim E) A) C Z f :=
-  pkeExecCut_bundle_of_witness rfl hPPT hLeak hA
-    (witness_pkeProtocol_execCut_of_outputBounded hPPT hLeak hCorr hOB hCCA control A hA) hZadm
-    hZadm.2 hZ hAext hf
-
-/-- Lift matched `Profile.execCut` Cramer-Shoup emulation over `schnorrDecodableGroups`. -/
-theorem typedPush_of_cramerShoup_boundedEmulation
-    {H : (schnorrDecodableGroups.Desc × List Bool) × List Bool → List Bool}
-    {d : ℕ → schnorrDecodableGroups.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encProd schnorrDecodableGroups.withKey.encDesc encBits) encBits)
-    (hd : ComputableInPolyTime d encUnary schnorrDecodableGroups.encDesc)
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn (encProd schnorrDecodableGroups.encDesc encBits)
-      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
-      (fun (p : schnorrDecodableGroups.Desc × List Bool) x =>
-        (ofBits (H (p, x)) : ZMod (schnorrDecodableGroups.order p.1)))
-      (fun _ p => schnorrDecodableGroups.toPrimeOrderGroupFamily.isCramerShoupHashInput false
-        schnorrDecodableGroups.isElem p.1)) {Q R : Type} (control : WordPort Q R)
-    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
-    (hA : (Computational.Profile.execCut pkePartyPort pkeNetPort control
-      (pkeProtocol (cramerShoupWordPKEScheme schnorrDecodableGroups H d keyLen))).Eligible
-        control A) {C : Finset (Fin 2)} {Z : Environment 2 PKEInput PKEOutput Q R}
-    (hZadm : (Computational.Profile.execCut pkePartyPort pkeNetPort control
-      (pkeProtocol (cramerShoupWordPKEScheme schnorrDecodableGroups H d keyLen))).Tests
-        pkePartyPort control A C Z) {bZ f : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAext : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * 2) ≤ f κ z) :
-    let E := cramerShoupWordPKEScheme schnorrDecodableGroups H d keyLen
-    PKETypedPushExecCutBundle control E (fpke E.validMsg E.dummy).toProtocol
-      A (compSim (pkeSim E) A) C Z f := by
-  let E := cramerShoupWordPKEScheme schnorrDecodableGroups H d keyLen
-  have hinv : Negligible fun n => (1 / schnorrDecodableGroups.order (d n) : ℝ≥0) := by
-    simpa only [one_div] using PrimeOrderGroupFamily.DDH.negligible_inv_order hDDH
-  have hCCA := DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup hH hd hkeyLen hDDH hCR
-    (fun n => (schnorrDecodableGroups.prime_order (d n)).pos) (fun _ => le_rfl) hinv
-  have hval : E.validPair = schnorrDecodableGroups.cramerShoupValid d := by
-    funext n pk m₀ m₁
-    simp [WordPKEScheme.validPair, E, cramerShoupWordPKEScheme,
-      DecodablePrimeOrderGroupFamily.cramerShoupValid, PrimeOrderGroupFamily.cramerShoupValid]
-  exact typedPush_of_pkeProtocol_boundedEmulation (cramerShoupWordPKEScheme_isPPT hH hd hkeyLen)
-    (cramerShoupWordPKEScheme_leakagePPT H keyLen hd)
-    (cramerShoupWordPKEScheme_correct schnorrDecodableGroups H d keyLen)
-    (schnorrDecodableGroups_cramerShoup_outputBounded hd hkeyLen) (hval ▸ hCCA)
-    control A hA hZadm hZ hAext hf
+    let F := (fpke E.validMsg E.dummy).toProtocol
+    let S := compSim (pkeSim E) A
+    (pkeExecCutTarget E.validMsg E.dummy control).Tests pkePartyPort control S C Z ∧
+      Computational.Close
+        (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z))
+        (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (f κ z)) ∧
+      IsPPT encBool (fun κ z => exec (ucTypedPushSystem (pkeProtocol E) A C Z κ) z (f κ z)) ∧
+      IsPPT encBool (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (f κ z)) :=
+  typedPush_of_witness
+    (witness_pkeProtocol_execCut_of_outputBounded hPPT hLeak hCorr hOB hCCA control A hA)
+    (WordPort.computable_partyIndex pkeInputPort) (pkeProtocol_isPPT hPPT hLeak.validMsg)
+    (fpke_isPPT E.validMsg E.dummy hLeak.validMsg hLeak.dummy).toProtocol hA.1 rfl hZadm hZadm.2
+    (fun ht => ht.2) hZ hAext (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
+    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
 
 /-! ### 5. Exact fuel-timeout sharpness and real-vs-ideal separation -/
 
@@ -610,41 +395,6 @@ theorem typedPush_of_cramerShoup_boundedEmulation
     ProbOracleComp.query (.inr (.inr .deliver0)) >>= fun _ =>
       ProbOracleComp.query (.inl (0, .poll)) >>= fun (r : Option PKEOutput) =>
         pure (match r with | some (.publicKey _) => true | _ => false)
-
-private theorem eval_run_ucTypedPush_pure_init {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    (fuel : ℕ) {sA : (A κ C).State} {sP : (π κ C).State}
-    (hA : (A κ C).init.eval = PMF.pure sA) (hP : (π κ C).init.eval = PMF.pure sP) :
-    (run (ucTypedPushSystem π A C Z κ) z fuel).eval = ((fun x => x.1.output) <$> runFrom
-      (ucTypedPushSystem π A C Z κ) fuel (SchedulerState.initial z)
-      (SystemState.mk none (fun i => PushRole.casesOn i (.idle sA) sP))).eval := by
-  rw [eval_run, eval_init_ucTypedPushSystem, hA, hP]
-  simp only [PMF.pure_bind, PMF.pure_map, ProbComp.eval_map]
-
-private theorem advance_sample_bind {ι α β : Type} {spec : ι → Type} (m : ProbComp α)
-    (f : α → ProbOracleComp spec β) :
-    UC.advance (ProbOracleComp.sample m >>= f) = m >>= fun a => UC.advance (f a) := by
-  induction m using OracleComp.induction with
-  | pure a => simp only [ProbOracleComp.sample_pure, pure_bind]
-  | query_bind k cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind, bind_assoc]
-    change UC.advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k))
-      (fun a => ProbOracleComp.sample (cont a) >>= f)) = _
-    rw [UC.advance_sample, bind_assoc]
-    simp only [ih]
-    rfl
-
-private theorem sysState_eq_of_roles {envSig : PortSig} {nodeSig : PushRole → PortSig}
-    {S : TypedSystem envSig nodeSig} {e₁ e₂ : S.env.State} {n₁ n₂ : ∀ i, (S.comp i).State}
-    (he : e₁ = e₂) (ha : n₁ .adv = n₂ .adv) (hp : n₁ .proto = n₂ .proto) :
-    SystemState.mk e₁ n₁ = SystemState.mk e₂ n₂ := by
-  cases he
-  congr 1
-  funext i
-  cases i
-  · exact ha
-  · exact hp
 
 private def pkePollCont : Option PKEOutput → ProbOracleComp (execSpec 2 PKEInput PKEOutput
     (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) Bool :=
@@ -823,7 +573,7 @@ private theorem pkeKeyGenEnv_ideal_run_prefix (E : WordPKEScheme) {C : Finset (F
         refine (show _ = ucAdvAction <$> UC.advance (ProbOracleComp.sample (E.keyGen κ) >>=
           fun keys => queryNet (Sum.inr (PKEBackQ.deliverKeyGen keys.1)) >>= fun _ =>
             pure (Sum.inr (), some keys)) from rfl).trans ?_
-        rw [advance_sample_bind]
+        rw [UC.advance_sample_bind]
         uc_norm [ucAdvAction, queryNet, UC.advance_query]]
   uc_norm
   refine congrArg ((E.keyGen κ).eval.bind) (funext fun ks => ?_)
@@ -884,9 +634,9 @@ theorem eval_run_ucTypedPushSystem_pkeKeyGenEnv_separation (E : WordPKEScheme)
 
 /-! ### 6. Closed non-vacuous inline checks -/
 
-private def unitPKEScheme : WordPKEScheme :=
-  ⟨fun _ => pure ([], []), fun _ _ _ => pure [],
-    fun _ _ _ => some [], fun _ _ => true, fun _ _ => []⟩
+private noncomputable def emptyMsgPKEScheme : WordPKEScheme :=
+  ⟨fun _ => pure ([], []), fun _ _ m => BitString.sampleList m.length,
+    fun _ _ _ => some [], fun _ m => m.isEmpty, fun _ _ => []⟩
 
 private theorem isQueryBounded_pkeKeyGenEnv : ProbOracleComp.IsQueryBounded (pkeKeyGenEnv 0 []) 3 :=
   let hq := fun q => ProbOracleComp.IsQueryBounded.query (spec := execSpec 2 PKEInput PKEOutput
@@ -894,9 +644,26 @@ private theorem isQueryBounded_pkeKeyGenEnv : ProbOracleComp.IsQueryBounded (pke
   ((hq (.inl (0, .keyGen))).bind fun _ => (hq (.inr (.inr .deliver0))).bind fun _ =>
     (hq (.inl (0, .poll))).bind fun _ => .pure _ 0).mono (by omega)
 
+private def pkeAuxProbeLoop (κ : ℕ) : List Bool → ProbOracleComp (execSpec 2 PKEInput PKEOutput
+    (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) Bool
+  | [] => pure false
+  | b :: rest => ProbOracleComp.query (.inl (1, .encrypt (List.replicate κ b) rest)) >>=
+      fun _ => (· || b) <$> pkeAuxProbeLoop κ rest
+
+private theorem isQueryBounded_pkeAuxProbeLoop (κ : ℕ) (aux : List Bool) :
+    ProbOracleComp.IsQueryBounded (pkeAuxProbeLoop κ aux) aux.length := by
+  induction aux with
+  | nil => exact .pure false 0
+  | cons b rest ih =>
+    have hq := ProbOracleComp.IsQueryBounded.query (spec := execSpec 2 PKEInput PKEOutput
+      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
+      (.inl (1, .encrypt (List.replicate κ b) rest))
+    exact (hq.bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr ih).mono
+      (by rw [List.length_cons, Nat.add_comm])
+
 private example :
     let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
-    let S := ucTypedPushSystem (pkeProtocol unitPKEScheme) D ∅ pkeDeliver0Env 0
+    let S := ucTypedPushSystem (pkeProtocol emptyMsgPKEScheme) D ∅ pkeDeliver0Env 0
     (run S [] (ucPullBridgeFuel 1 1 - 1)).eval none = 1 ∧
       (run S [] (ucPullBridgeFuel 1 1)).eval none = 0 ∧
       (run S [] (ucPullBridgeFuel 1 1)).IsQueryBounded 6 := by
@@ -905,41 +672,60 @@ private example :
   have hZ : OracleComp.IsQueryBounded (pkeDeliver0Env 0 []) 1 :=
     (OracleComp.IsCostBounded.query (cost := fun _ => 1)
       (Sum.inr (Sum.inr (Sum.inr PKENetQ.deliver0)))).bind fun _ => .pure true 0
-  refine ⟨(eval_run_ucTypedPushSystem_pkeDeliver0Env_four unitPKEScheme ∅ 0 []).1,
-    (eval_run_ucTypedPushSystem_pkeDeliver0Env_five unitPKEScheme ∅ 0 []).1, ?_⟩
-  simpa [ucPullBridgeFuel] using isQueryBounded_run_ucTypedPushSystem_pkeProtocol
-    (E := unitPKEScheme) (.pure _ 0) (fun _ _ => .pure _ 0) hD hZ (ucPullBridgeFuel 1 1)
+  have hEnc : ∀ pk m, emptyMsgPKEScheme.validMsg 0 m = true →
+      (emptyMsgPKEScheme.encrypt 0 pk m).IsQueryBounded 0 := by
+    intro _ m hm
+    cases m with
+    | nil => exact .pure [] 0
+    | cons _ _ => simp [emptyMsgPKEScheme] at hm
+  refine ⟨(eval_run_ucTypedPushSystem_pkeDeliver0Env_four emptyMsgPKEScheme ∅ 0 []).1,
+    (eval_run_ucTypedPushSystem_pkeDeliver0Env_five emptyMsgPKEScheme ∅ 0 []).1, ?_⟩
+  simpa [ucPullBridgeFuel] using isQueryBounded_run_ucTypedPushSystem
+    (pkeProtocol_isBounded (E := emptyMsgPKEScheme) (.pure _ 0) hEnc ∅) hD hZ
+    (ucPullBridgeFuel 1 1)
 
 private example :
     let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
-    let SR := ucTypedPushSystem (pkeProtocol unitPKEScheme) D ∅ pkeKeyGenEnv 0
-    let SI := ucTypedPushSystem (fpke unitPKEScheme.validMsg unitPKEScheme.dummy).toProtocol
-      (pkeSim unitPKEScheme) ∅ pkeKeyGenEnv 0
+    let SR := ucTypedPushSystem (pkeProtocol emptyMsgPKEScheme) D ∅ pkeKeyGenEnv 0
+    let SI := ucTypedPushSystem (fpke emptyMsgPKEScheme.validMsg emptyMsgPKEScheme.dummy).toProtocol
+      (pkeSim emptyMsgPKEScheme) ∅ pkeKeyGenEnv 0
     Game.advantage (typedPushGame SR [] 10) (typedPushGame SI [] 10) = 1 ∧
       Game.advantage (typedPushGame SR [] 11) (typedPushGame SI [] 11) = 0 ∧
       (run SI [] (ucPullBridgeFuel 3 2)).eval none = 0 := by
   obtain ⟨_, _, h10, _, h11⟩ := eval_run_ucTypedPushSystem_pkeKeyGenEnv_separation
-    unitPKEScheme (C := ∅) (by simp) 0 []
-  exact ⟨h10, h11, eval_run_ucTypedPushSystem_fpke_pkeSim_none_eq_zero unitPKEScheme ∅
-    pkeKeyGenEnv 0 [] isQueryBounded_pkeKeyGenEnv le_rfl⟩
+    emptyMsgPKEScheme (C := ∅) (by simp) 0 []
+  exact ⟨h10, h11, eval_run_ucTypedPushSystem_none_eq_zero
+    (fpke emptyMsgPKEScheme.validMsg emptyMsgPKEScheme.dummy).toProtocol
+    (pkeSim emptyMsgPKEScheme) ∅ pkeKeyGenEnv 0 [] isQueryBounded_pkeKeyGenEnv
+    (pkeSim_isExtQueryBounded emptyMsgPKEScheme 0 ∅) le_rfl⟩
 
 private example :
     let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
-    (pkeSim unitPKEScheme 0 {(0 : Fin 2)}).IsExtQueryBounded 2 ∧
-      ¬ (pkeSim unitPKEScheme 0 {(0 : Fin 2)}).IsExtQueryBounded 1 ∧
-      Game.advantage (ucTypedPushSampled (pkeProtocol unitPKEScheme) D {(0 : Fin 2)} pkeKeyGenEnv
-          (fun _ _ => ucPullBridgeFuel 3 1) (fun _ => pure []) 0)
-        (ucTypedPushSampled (fpke unitPKEScheme.validMsg unitPKEScheme.dummy).toProtocol
-          (compSim (pkeSim unitPKEScheme) D) {(0 : Fin 2)} pkeKeyGenEnv
-          (fun _ _ => ucPullBridgeFuel 3 2) (fun _ => pure []) 0) = 0 := by
-  have hle := typedPush_pkeProtocol_corruptDecryptor_indistinguishableWithin unitPKEScheme
-    (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
-    (C := {(0 : Fin 2)}) (by simp) (fun _ => pure []) (fun _ _ => ucPullBridgeFuel 3 1)
-    (fun _ _ => ucPullBridgeFuel 3 2) (fun _ (_ : Unit) _ => True) 0 () pkeKeyGenEnv
-    ⟨trivial, 1, Machine.isExtQueryBounded_id _, fun aux haux => by
-      obtain rfl : aux = [] := by simpa [ProbComp.eval_pure] using haux
-      exact ⟨3, isQueryBounded_pkeKeyGenEnv, le_rfl, le_rfl⟩⟩
-  exact ⟨pkeSim_isExtQueryBounded unitPKEScheme 0 {(0 : Fin 2)},
-    not_isExtQueryBounded_one_pkeSim unitPKEScheme 0 {(0 : Fin 2)}, le_antisymm hle zero_le⟩
+    ∀ (C : Finset (Fin 2)) (κ : ℕ),
+      (pkeSim emptyMsgPKEScheme κ C).IsExtQueryBounded 2 ∧
+        ¬ (pkeSim emptyMsgPKEScheme κ C).IsExtQueryBounded 1 ∧
+        PKETypedPushFuelWithin C D BitString.sampleList
+          (fun n _ => ucPullBridgeFuel n 1) (fun n _ => ucPullBridgeFuel n 2)
+          κ pkeAuxProbeLoop ∧
+        ((0 : Fin 2) ∈ C →
+          Game.advantage
+            (ucTypedPushSampled (pkeProtocol emptyMsgPKEScheme) D C pkeAuxProbeLoop
+              (fun n _ => ucPullBridgeFuel n 1) BitString.sampleList κ)
+            (ucTypedPushSampled (fpke emptyMsgPKEScheme.validMsg emptyMsgPKEScheme.dummy).toProtocol
+              (compSim (pkeSim emptyMsgPKEScheme) D) C pkeAuxProbeLoop
+              (fun n _ => ucPullBridgeFuel n 2) BitString.sampleList κ) = 0) := by
+  intro D C κ
+  have hf : PKETypedPushFuelWithin C D BitString.sampleList
+      (fun n _ => ucPullBridgeFuel n 1) (fun n _ => ucPullBridgeFuel n 2) κ pkeAuxProbeLoop := by
+    refine ⟨1, Machine.isExtQueryBounded_id _, fun aux haux => ?_⟩
+    rw [BitString.eval_sampleList] at haux
+    exact ⟨aux.length, isQueryBounded_pkeAuxProbeLoop κ aux,
+      by rw [BitString.length_of_mem_support_uniformList haux],
+      by rw [BitString.length_of_mem_support_uniformList haux]⟩
+  refine ⟨pkeSim_isExtQueryBounded emptyMsgPKEScheme κ C,
+    not_isExtQueryBounded_one_pkeSim emptyMsgPKEScheme κ C, hf, fun h0 => le_antisymm ?_ zero_le⟩
+  exact typedPush_pkeProtocol_corruptDecryptor_indistinguishableWithin emptyMsgPKEScheme D h0
+    BitString.sampleList (fun n _ => ucPullBridgeFuel n 1) (fun n _ => ucPullBridgeFuel n 2)
+    κ () pkeAuxProbeLoop hf
 
 end Cslib.Crypto.Protocols.UC.TypedPush
