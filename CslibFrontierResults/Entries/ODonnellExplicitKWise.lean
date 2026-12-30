@@ -51,6 +51,9 @@ register_result "odonnell-explicit-kwise-small-bias" where
     Cslib.BitString.kWiseSmallBiasMasks_ceil_length_le,
     Cslib.BitString.isKWiseSmallBias_kWiseSmallBiasMasks_ceil
   ]
+  corollaries := [
+    Cslib.BitString.isKWiseSmallBias_kWiseSmallBiasMasks
+  ]
   scope := "Combines the uniform deterministic poly-time AGHP small-bias powering family \
     poweringMasks with the executable ((k - 1) ℓ + 1) × n binary BCH parity-check matrix \
     bchColWords to form kWiseSmallBiasMasks n k r. Certifies uniform deterministic multi-tape TM \
