@@ -45,9 +45,9 @@ register_result "fortnow-two-queries-dichotomy-collapse" where
     strings count as unsatisfiable. The theorems say that such a pair gives P^NP ⊆ \
     P^{NP[1]} and so P^{NP[2]} ⊆ P^{NP[1]} (the other inclusion of the paper's (a), \
     P^{NP[1]} ⊆ P^{NP[2]}, is immediate), for the oracle encCNF '' SAT. The implication \
-    (a) ⇒ (b) of Theorem 15 is not formalized: it needs the main Theorem 1 of the paper \
-    (Sections 4 to 6), so the conclusion that P^{NP[1]} = P^{NP[2]} gives a pair is not \
-    proved here. The proof follows the paper: the machine's \
+    (a) ⇒ (b) of Theorem 15, which needs the main Theorem 1 of the paper (Sections 4 to 6), \
+    and the equivalence are the entry fortnow-two-queries-uniform-characterization. The \
+    proof follows the paper: the machine's \
     transcript of queries is answered by search at the scale given by the running time, which \
     is polynomial-time computable (Turing.MultiTapePTM.computableInPolyTime_oracleReplies); in \
     NP one guesses a transcript certified at that scale, with a satisfying assignment for each \

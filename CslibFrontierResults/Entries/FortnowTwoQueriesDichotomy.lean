@@ -64,7 +64,10 @@ register_result "fortnow-two-queries-dichotomy" where
   scope := "The pair (D, P) of condition (b) of the paper's Theorem 15 is a hypothesis here, the \
     structure Dichotomy, and Corollary 16 and Theorems 17 and 18 are proved for every such pair; \
     nothing else is assumed. The implication (a) ⇒ (b) of Theorem 15, which gives such a pair \
-    from P^{NP[1]} = P^{NP[2]}, and the implication (b) ⇒ (a) are not in this entry. The search \
+    from P^{NP[1]} = P^{NP[2]}, and the implication (b) ⇒ (a) are not in this entry: they are \
+    the entries fortnow-two-queries-uniform-characterization and \
+    fortnow-two-queries-dichotomy-collapse, and the first also has Corollary 16 as printed, \
+    from P^{NP[1]} = P^{NP[2]} (coNP_eq_union_of_twoQueryHypothesis). The search \
     algorithm is in decision form: search (n, z) says that D(1^n, z) returns an assignment, and \
     it may do so only for satisfiable z, which is what the paper's D gives (its assignments are \
     checked), so the hypothesis is weaker and the statements stronger. Strings that do not \
