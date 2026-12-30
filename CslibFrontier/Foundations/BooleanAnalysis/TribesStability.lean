@@ -9,6 +9,10 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
+import CslibFrontier.Foundations.BooleanAnalysis.NoiseAffine
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -73,8 +77,8 @@ private theorem noiseStability_allTrue (w : ℕ) (ρ : ℝ) :
   have hcoeff (U : Finset (Fin w)) :
       fourierCoeff (fun z : Fin w → Bool => if z = fun _ => true then (1 : ℝ) else 0) U ^ 2 =
         (4⁻¹ : ℝ) ^ w := by
-    rw [fourierCoeff_ite_eq, div_pow, sq (chi ℝ U _), chi_mul_chi, symmDiff_self, bot_eq_empty,
-      chi_empty, Fintype.card_fin, one_div, ← pow_mul, mul_comm w 2, pow_mul, ← inv_pow]
+    rw [fourierCoeff_ite_eq, div_pow, sq (chi ℝ U _), chi_mul_self, Fintype.card_fin, one_div,
+      ← pow_mul, mul_comm w 2, pow_mul, ← inv_pow]
     norm_num
   simp_rw [hcoeff, ← sum_mul]
   have hsum : ∑ U : Finset (Fin w), ρ ^ #U = (1 + ρ) ^ w := by
@@ -89,15 +93,13 @@ private theorem noiseStability_one_sub_allTrue (w : ℕ) (ρ : ℝ) :
   let a : (Fin w → Bool) → ℝ := fun z => if z = fun _ => true then 1 else 0
   have ha_exp : 𝔼 z : Fin w → Bool, a z = 2⁻¹ ^ w := by
     rw [← fourierCoeff_empty, fourierCoeff_ite_eq, chi_empty, Fintype.card_fin, one_div, inv_pow]
-  have hpt (z : Fin w → Bool) :
-      (1 - a z) * noiseOp ρ (fun y => 1 - a y) z =
-        1 - a z - noiseOp ρ a z + a z * noiseOp ρ a z := by
-    rw [noiseOp_sub, noiseOp_const]
+  have hsub : (fun z : Fin w → Bool => 1 - if z = fun _ => true then (1 : ℝ) else 0) =
+      fun z => 1 + (-1 : ℝ) * a z := by
+    funext z
+    change 1 - a z = 1 + (-1 : ℝ) * a z
     ring
-  rw [noiseStability, expect_congr rfl fun z _ => hpt z, expect_add_distrib, expect_sub_distrib,
-    expect_sub_distrib, Fintype.expect_const, expect_noiseOp, ha_exp]
-  change 1 - 2⁻¹ ^ w - 2⁻¹ ^ w + noiseStability ρ a = _
-  rw [show noiseStability ρ a = ((1 + ρ) / 4) ^ w from noiseStability_allTrue w ρ]
+  rw [hsub, noiseStability_affine, ha_exp,
+    show noiseStability ρ a = ((1 + ρ) / 4) ^ w from noiseStability_allTrue w ρ]
   ring
 
 /-- **Noise stability of `Tribes_{w,s}`** [O'Donnell, Exercise 2.38][ODonnell2014]:
@@ -109,22 +111,10 @@ theorem noiseStability_signVal_tribes (w s : ℕ) (ρ : ℝ) :
   let g : (Fin w → Bool) → ℝ := fun z => 1 - if z = fun _ => true then 1 else 0
   let H : BitString (s * w) → ℝ := fun x => ∏ j, g (fun i => x (finProdFinEquiv (j, i)))
   have hbit (x : BitString (s * w)) : bitVal ℝ (tribes w s x) = 1 - H x := by
-    have hiff : tribes w s x = true ↔ ∃ j : Fin s, (fun i => x (finProdFinEquiv (j, i))) =
-        fun _ => true := by
-      rw [tribes_eq_true_iff]
-      exact exists_congr fun j => funext_iff.symm
-    by_cases h : tribes w s x = true
-    · obtain ⟨j₀, hj₀⟩ := hiff.1 h
-      have hH0 : H x = 0 := prod_eq_zero (mem_univ j₀) (by simp [g, hj₀])
-      simp [h, bitVal, hH0]
-    · have hne : ∀ j : Fin s, (fun i => x (finProdFinEquiv (j, i))) ≠ fun _ => true :=
-        fun j hj => h (hiff.2 ⟨j, hj⟩)
-      have hH1 : H x = 1 := prod_eq_one fun j _ => by simp [g, hne j]
-      have hf : tribes w s x = false := Bool.eq_false_iff.2 h
-      simp [hf, bitVal, hH1]
-  have hH_tribes (x : BitString (s * w)) : signVal (tribes w s x) = 2 * H x - 1 := by
-    rw [signVal_eq_one_sub_two_mul_bitVal, hbit]
-    ring
+    simpa only [H, g, tribes, mem_univ, true_and, forall_const, bitVal, decide_eq_true_eq,
+      funext_iff] using
+      bitVal_decide_exists_mem (R := ℝ) univ fun j : Fin s =>
+        ∀ i : Fin w, x (finProdFinEquiv (j, i)) = true
   have hH_exp : 𝔼 x, H x = (1 - 2⁻¹ ^ w) ^ s := by
     have htri := expect_bitVal_tribes w s
     simp_rw [hbit, expect_sub_distrib, Fintype.expect_const] at htri
@@ -132,17 +122,12 @@ theorem noiseStability_signVal_tribes (w s : ℕ) (ρ : ℝ) :
   have hH_stab : noiseStability ρ H = (1 - 2 * 2⁻¹ ^ w + ((1 + ρ) / 4) ^ w) ^ s := by
     rw [noiseStability_prod_tribe (g := fun _ => g), prod_const, card_univ, Fintype.card_fin]
     exact congrArg (· ^ s) (noiseStability_one_sub_allTrue w ρ)
-  have hpt (x : BitString (s * w)) :
-      signVal (tribes w s x) * noiseOp ρ (fun y => signVal (tribes w s y)) x =
-        4 * (H x * noiseOp ρ H x) - 2 * H x - 2 * noiseOp ρ H x + 1 := by
-    have hfun : (fun y => signVal (tribes w s y)) = fun y => 2 * H y - 1 := funext hH_tribes
-    rw [hH_tribes, hfun, noiseOp_sub, noiseOp_const_mul, noiseOp_const]
+  have hfun : (fun x : BitString (s * w) => signVal (tribes w s x)) =
+      fun x => (-1 : ℝ) + 2 * H x := by
+    funext x
+    rw [signVal_eq_one_sub_two_mul_bitVal, hbit]
     ring
-  rw [noiseStability, expect_congr rfl fun x _ => hpt x, expect_add_distrib, expect_sub_distrib,
-    expect_sub_distrib, ← mul_expect, ← mul_expect, ← mul_expect, Fintype.expect_const,
-    expect_noiseOp, hH_exp]
-  change 4 * noiseStability ρ H - 2 * (1 - 2⁻¹ ^ w) ^ s - 2 * (1 - 2⁻¹ ^ w) ^ s + 1 = _
-  rw [hH_stab]
+  rw [hfun, noiseStability_affine, hH_exp, hH_stab]
   ring
 
 /-- **Noise sensitivity of `Tribes_{w,s}`**: for all `w, s : ℕ` and every real `δ`,
