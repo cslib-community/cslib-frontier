@@ -22,9 +22,9 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Sharp `#10521` echo-doubling separations and witnesses for `AdaptiveJointStateExecCut`
+# Sharp echo-doubling separations and witnesses for `AdaptiveJointStateExecCut`
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521: companion to
+Original library infrastructure (no cited theorem): companion to
 `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveJointStateExecCut` showing both interaction-link
 reply caps in `Computational.AdaptiveProfile.execCut` are sharp on both adaptive JUC endpoints
 (`composeAdaptive ρ.toJoint (F.multiSession (Fin m)).toProtocol` and `composeMultiAdaptive ρ F`) in
@@ -241,9 +241,9 @@ private abbrev echoStep (m n : ℕ) [NeZero m] (w : List Bool) :=
 
 end Fixtures
 
-/-! ### 2. Sharp `#10521` echo-doubling separations -/
+/-! ### 2. Sharp echo-doubling separations -/
 
-/-- Library theorem (no cited result, `#10521`): universal control-port echo-doubling separation for
+/-- Library theorem (no cited result): universal control-port echo-doubling separation for
 adaptive joint-state UC (`m, n ≥ 1`, any `mode`, `ρ`, `F`, `dVH`, and polynomial-time `C₀`),
 directly lifting `exists_adaptive_control_echoDouble_separation` across `adaptiveJointDemux`. Both
 `A` and `adaptiveJointDemux A` are `steadyExecCut`-eligible, pass `AdaptiveProfile.all` and
@@ -323,7 +323,7 @@ private theorem echoFunc_isPPT (n : ℕ) [NeZero n] :
   exact ⟨⟨c', .const (), fun _ => 0, by growth_poly, fun _ _ _ => le_rfl,
     c'.normalize.comp (stateArg_to_normArg n), fun _ => 0, by growth_poly, fun _ _ _ => le_rfl⟩⟩
 
-/-- Library theorem (no cited result, `#10521`): sub-session backdoor echo-doubling separation for
+/-- Library theorem (no cited result): sub-session backdoor echo-doubling separation for
 adaptive joint-state UC (`m, n ≥ 1`, any `mode`, any polynomial-time `C₀`). A strict-PPT stateless
 `F` (with strict-PPT `F.multiSession (Fin m)`) and strict-PPT `.erasing` reachably reply-bounded
 `ρ` under `adaptiveDummyAdversary` yield exact threshold `2 ^ (κ + 1) + 4 ≤ L`, passing

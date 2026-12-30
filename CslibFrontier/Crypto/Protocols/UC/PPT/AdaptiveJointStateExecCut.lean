@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Execution-capped computational adaptive joint-state UC composition
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521, lifting
+Original library infrastructure (no cited theorem), lifting
 `CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState` into `Computational.AdaptiveProfile.execCut`
 (`CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut`), mirroring `JointStateExecCut` in this
 library's fixed-party (`n ≥ 1`), fixed-session (`m ≥ 1` where `Fin m` sub-session ports are decoded;
@@ -45,10 +45,10 @@ untagged-output, uniform strict-PPT, snapshot adaptive-corruption word-port UC m
   `Finset (Fin n)` (so `adaptiveEmulatesOn_execCut_of_dummy_subsingleton` does not apply for
   `n ≥ 1`; removing steadiness is tracked in #5293). Bidirectional relabelling requires **no**
   steadiness and **no** hypotheses on `ρ` or `F`. Computational composition uses
-  `AdaptiveAdversary.CorruptSync` (#6043, #8377); `adaptiveCompose_toJoint_execCut_within_of_calls`
+  `AdaptiveAdversary.CorruptSync`; `adaptiveCompose_toJoint_execCut_within_of_calls`
   drops `CorruptSync` using a statistical `AdaptiveEnvWithin` premise and
   `absorbAdaptiveCheckBound`. Chain with an outer emulation via `AdaptiveEmulatesOn.trans`.
-* **Concrete budgets (`#5285`, `#11047`):** `adaptiveCompose_toJoint_execCut_sampled_of_corruptSync`
+* **Concrete budgets (`#5285`):** `adaptiveCompose_toJoint_execCut_sampled_of_corruptSync`
   gives an exact factor-`1` (no `m` factor) pointwise `Game.advantage` equality on
   `Computational.sampled` for each fixed `execCut`-admitted `Z₀` (with explicit `execCut`-admitted
   reduction `adaptiveInnerTester mode ρ.toJoint A Z₀`) and every `Sampler` and `κ` (subsuming
@@ -58,9 +58,9 @@ untagged-output, uniform strict-PPT, snapshot adaptive-corruption word-port UC m
   We intentionally do **not** intersect `AdaptiveEnvWithin` with `execCut.Tests` inside a
   fixed-`κ` `Game.IndistinguishableWithin` bound, because quantifying `IsPPT` without a concrete
   time/control-size budget collapses to unbounded-control query-bounded security (`#5285`);
-  dedicated adaptive `RuntimeBudget` / `PPTEnvBudget` profiles are not introduced here (`#11047`).
+  dedicated adaptive `RuntimeBudget` / `PPTEnvBudget` profiles are not introduced here.
 
-Sharp `#10521` echo-doubling separations and inline witnesses live in
+Sharp echo-doubling separations and inline witnesses live in
 `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveJointStateExecCut.Separations`.
 
 ## Main results

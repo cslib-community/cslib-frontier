@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState.Defs
-public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut
-public import CslibFrontier.Crypto.Protocols.UC.PPT.JointStateExecCut
+public import CslibFrontier.Crypto.Protocols.UC.JointStatePorts
+public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveProtocolPPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Protocols.SSP.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.ReserveCodec
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -23,7 +24,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Strict-PPT and reachable reply-bound certificates for `AdaptiveIdealFunctionality.multiSession`
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521, providing the
+Original library infrastructure (no cited theorem), providing the
 canonical `Fin m`-order multi-session view codec and proving that lazy
 `AdaptiveIdealFunctionality.multiSession (Fin m)` preserves both `IsReachableReplyBounded` and
 `AdaptiveProtocol.IsPPT` in this library's fixed-party (`n ≥ 1`), fixed-session (`m ≥ 1`),

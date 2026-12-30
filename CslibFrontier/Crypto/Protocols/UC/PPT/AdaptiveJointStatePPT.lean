@@ -8,15 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState.Defs
+public import CslibFrontier.Crypto.Protocols.UC.JointStatePorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut
-public import CslibFrontier.Crypto.Protocols.UC.PPT.JointStateExecCut
+public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+import CslibFrontier.Crypto.Protocols.UC.PPT.JointStatePortMap
 import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT and reply-bound lifts for adaptive joint-state relabelling
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521, supplying
+Original library infrastructure (no cited theorem), supplying
 strict-PPT, steadiness, and reachable reply-bound predicates and lifts for
 `AdaptiveMultiHybridProtocol.toJoint`, `adaptiveJointDemux`, and `adaptiveJointMux`
 (`CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState.Defs`) in this library's fixed-party
@@ -120,20 +122,6 @@ abbrev AdaptiveMultiHybridProtocol.IsReachableReplyBounded
 
 /-! ### 2. Shared reply-preserving `PortMap` and `mapNetMachine` lifts -/
 
-private theorem adapt_idReply_eq {ιJ ιK α : Type} {K : ιK → Type} (f : ιJ → ιK)
-    {iJ : WordInterface (fun j => K (f j))} {iK : WordInterface K}
-    (pm : WordInterface.PortMap iJ iK) (hq : pm.queryMap = f)
-    (hr : ∀ j r, pm.replyBack j r = hq ▸ r) (prog : ProbOracleComp (fun j => K (f j)) α) :
-    pm.adapt prog = OracleComp.interpret (OracleComp.sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec K) (.inl k))
-      fun j => ProbOracleComp.query (spec := K) (f j)) prog := by
-  cases pm with | mk qm rb cm wm rm hcm hwm hdr hwp hrp =>
-  dsimp only at hq hr
-  subst hq
-  rw [WordInterface.PortMap.adapt, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine congrArg (OracleComp.interpret · prog) (funext fun | .inl _ => rfl | .inr j => ?_)
-  exact (congrArg (· <$> ProbOracleComp.query (spec := K) (qm j)) (funext (hr j))).trans (id_map _)
-
 private noncomputable def adaptImportCert {ιJ ιK ιE : Type}
     {J : ιJ → Type} {K : ιK → Type} {E : ιE → Type}
     {iJ : WordInterface J} {iK : WordInterface K} {iE : WordInterface E}
@@ -168,9 +156,10 @@ private theorem mapNet_handle_eq {Q₁ Q₂ R AdvQ AdvR : Type}
     (hr : ∀ w, p₁.replyDecoder.decode w = p₂.replyDecoder.decode w)
     (M : Machine (netSpec Q₁ R) (netSpec AdvQ AdvR)) (q : AdvQ) (s : M.State) :
     ((mapNetMachine f M).handle q).run s =
-      (netQueryPortMap p₁ p₂ f fw hfw hq hr).adapt ((M.handle q).run s) :=
-  (adapt_idReply_eq (K := netSpec Q₂ R) f (netQueryPortMap p₁ p₂ f fw hfw hq hr)
-    rfl (fun _ _ => rfl) ((M.handle q).run s)).symm
+      (netQueryPortMap p₁ p₂ f fw hfw hq hr).adapt ((M.handle q).run s) := by
+  rw [WordInterface.PortMap.adapt, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  exact congrArg (OracleComp.interpret · _)
+    (funext fun | .inl _ => rfl | .inr _ => (id_map _).symm)
 
 private def pullRightOracle {St : Type} (fw : List Bool → List Bool)
     (o : (Bool ⊕ Unit) × List Bool → StateT St PMF (List Bool)) :
@@ -485,44 +474,13 @@ variable {m n : ℕ} [NeZero m] [NeZero n] {In Out NetQ NetR SubIn SubOut Viewρ
   {party : WordPort (Fin n × In) (Option Out)} {raw : WordPort NetQ NetR}
   {subIn : WordPort SubIn SubOut} {encVρ : Viewρ ↪ List Bool} {dVρ : Decoder encVρ}
 
-private noncomputable def adaptiveToJointPortMap (sIn : WordPort SubIn SubOut) :
-    WordInterface.PortMap
-      (hetMultiPartyInterface (m := m) fun _ : Fin m => WordPort.party (n := n) sIn)
-      (WordInterface.net (jointSubPartyPort m n sIn)) where
-  queryMap c := (c.party, ⟨c.session, c.input⟩)
-  replyBack _ r := r
-  channelMap _ := ()
-  wordMap j w := delimit (undelimit w) ++ (delimit (encFinEnum (Fin m) j) ++ dropDelimited w)
-  replyMap _ w := w
-  channelMap_channel _ := rfl
-  wordMap_request c := by
-    change delimit (undelimit (delimit (encFinEnum (Fin n) c.party) ++ sIn.query c.input)) ++
-        (delimit (encFinEnum (Fin m) c.session) ++
-          dropDelimited (delimit (encFinEnum (Fin n) c.party) ++ sIn.query c.input)) =
-      delimit (encFinEnum (Fin n) c.party) ++
-        (delimit (encFinEnum (Fin m) c.session) ++ sIn.query c.input)
-    rw [undelimit_delimit_append, dropDelimited_delimit_append]
-  decodeReply_replyMap _ _ := rfl
-  wordMap_poly := by
-    have _ : ComputableInPolyTime (encFinEnum (Fin m)) (encFinite (Fin m)) encBits := .of_finite _
-    realize_ppt
-  replyMap_poly := .snd (encFinite (Fin m)) encBits
-
-private theorem toJoint_handle_eq (sIn : WordPort SubIn SubOut) (κ : ℕ)
-    (q : (Fin n × In) ⊕ NetQ) (s : (ρ.machine κ).State) :
-    ((ρ.toJoint.machine κ).handle q).run s =
-      (adaptiveToJointPortMap (m := m) (n := n) sIn).adapt (((ρ.machine κ).handle q).run s) :=
-  (adapt_idReply_eq (K := partySpec n (SubSessionInput (Fin m) SubIn) SubOut)
-    (fun c : HetSubSessionCall m n (fun _ => SubIn) => (c.party, ⟨c.session, c.input⟩))
-    (adaptiveToJointPortMap sIn) rfl (fun _ _ => rfl) (((ρ.machine κ).handle q).run s)).symm
-
 /-- Relabelling an `AdaptiveMultiHybridProtocol` via `toJoint` preserves strict PPT. -/
 theorem AdaptiveMultiHybridProtocol.IsPPT.toJoint
     (hρ : ρ.IsPPT party raw (WordPort.party (n := n) subIn) dVρ) :
     ρ.toJoint.IsPPT party raw (jointSubPartyPort m n subIn) dVρ :=
   let ⟨c⟩ := hρ
-  ⟨⟨adaptImportCert c.machine (adaptiveToJointPortMap subIn) (fun _ _ => rfl)
-      (fun κ => (ρ.toJoint.machine κ).handle) (toJoint_handle_eq subIn),
+  ⟨⟨adaptImportCert c.machine (toJointPortMap subIn) (fun _ _ => rfl)
+      (fun κ => (ρ.toJoint.machine κ).handle) (fun _ _ _ => (adapt_toJointPortMap subIn _).symm),
     c.view_poly, c.viewBound, c.viewBound_poly, c.view_le,
     c.onCorrupt_poly, c.corruptGrowth, c.corruptGrowth_poly, c.corrupt_le⟩⟩
 
@@ -533,11 +491,9 @@ theorem AdaptiveMultiHybridProtocol.IsReachableReplyBounded.toJoint
     ρ.toJoint.IsReachableReplyBounded party raw (jointSubPartyPort m n subIn) encVρ := by
   obtain ⟨bound, inv, hpoly, hinit, hcor, hview, hstep⟩ := hρ
   refine ⟨bound, inv, hpoly, hinit, hcor, hview, fun p q s hs x hx => hstep p q s hs x ?_⟩
-  have hx' : x ∈ OracleComp.support (ProbOracleComp.lowerWith _ p.replyBound
-      ((adaptiveToJointPortMap (m := m) (n := n) subIn).adapt
-        (((ρ.machine p.secParam).handle q).run s))) :=
-    toJoint_handle_eq (ρ := ρ) subIn p.secParam q s ▸ hx
-  rwa [WordInterface.PortMap.support_lowerWith_adapt _ (fun _ _ => rfl)] at hx'
+  dsimp only [AdaptiveMultiHybridProtocol.toJoint, MultiHybridProtocol.toJoint, StateT.run] at hx
+  rw [← adapt_toJointPortMap subIn] at hx
+  rwa [(toJointPortMap (m := m) (n := n) subIn).support_lowerWith_adapt (fun _ _ => rfl)] at hx
 
 end ToJoint
 
