@@ -49,10 +49,12 @@ register_result "csvw22-floating-point-sensitivity-underestimation" where
   topic := "differential privacy"
   sources := [
     { paper := CasacubertaShoemateVadhanWagaman2022,
-      theorem := "Lemma 2.27, Theorem 5.12 & Remark 5.15 (rounding-based sensitivity blow-up), \
-        Lemma 6.21, Theorem 6.22(1), Theorem 6.23(1), and Method 6.40 / Theorem 6.42 / \
-        Corollaries 6.43–6.44 / Theorem 6.47 (reducing floats to integers)",
-      locator := "arXiv:2207.10635v2, §§2.5.1, 5.4, 6.5, 6.7, pp. 30–31, 43–45, 64–66, 76–78" }
+      theorem := "§1.6 (nearest-float relative error), Definition 2.25, Lemma 2.27, Definition \
+        2.33, Theorem 5.12 & Remark 5.15 (rounding-based sensitivity blow-up), Lemma 6.21, \
+        Theorem 6.22(1), Theorem 6.23(1), and Method 6.40 / Theorem 6.42 / Corollaries \
+        6.43–6.44 / Theorem 6.47 (reducing floats to integers)",
+      locator := "arXiv:2207.10635v2, §§1.6, 2.5.1–2.5.2, 5.4, 6.5, 6.7, pp. 11, 30–32, 43–45, \
+        64–66, 76–78" }
   ]
   theorems := [
     Cslib.Privacy.isNormalBinFloat_iff_isIntMultiple,
@@ -62,12 +64,18 @@ register_result "csvw22-floating-point-sensitivity-underestimation" where
     Cslib.Privacy.fpSum_sub_sum_le,
     Cslib.Privacy.fpBoundedSum_accuracy_le,
     Cslib.Privacy.fpBoundedSum_sensitivity_le,
+    Cslib.Privacy.float2Int_sum_sensitivity_le,
+    Cslib.Privacy.differentiallyPrivate_float2IntLaplaceMeasurement,
     Cslib.Privacy.float2Int_sum_error_le,
     Cslib.Privacy.float2IntLaplaceMeasurement_accuracy
   ]
   corollaries := [
     Cslib.Privacy.abs_sub_le_unitRoundoff_mul,
+    Cslib.Privacy.isNearestBinFloat_monotone,
+    Cslib.Privacy.isBankersRound_midpoint_even,
+    Cslib.Privacy.isNearestBinFloat_upper_half,
     Cslib.Privacy.exists_bankersRound,
+    Cslib.Privacy.fpIterSum_eq_sum_of_isBinFloat,
     Cslib.Privacy.fpIterSum_sub_sum_le
   ]
   review := .recorded
@@ -83,12 +91,15 @@ register_result "csvw22-floating-point-sensitivity-underestimation" where
     fpBoundedSumTransformation via approxTransformation) establish the quadratic n^2 / 2^{k + 1} \
     and (U - L) + n^2 / 2^k bounds under the explicit range guard n * (n - 1) ≤ 2 ^ (k + 1) \
     (needed because (1 + u)^{n - 1} - 1 exceeds n · u when n > 2^{k + 1}). \
-    float2IntTransformation, float2IntLaplaceMeasurement, float2Int_sum_error_le, and \
+    float2IntTransformation, float2IntLaplaceMeasurement, float2Int_sum_sensitivity_le, \
+    differentiallyPrivate_float2IntLaplaceMeasurement, float2Int_sum_error_le, and \
     float2IntLaplaceMeasurement_accuracy formalize Method 6.40 / Theorem 6.42 / Corollaries \
-    6.43–6.44 / Theorem 6.47 over exact discreteLaplace PMF laws without modeling fixed-width \
-    integer overflow or randomized rounding (Theorems 6.48–6.50). Does not cover integer \
-    repeated-rounding attacks (§§5.5–5.6), pairwise/Kahan summation (Theorems 6.22–6.23(2–3)), or \
-    split summation with random permutation (§6.6)."
+    6.43–6.44 / Theorem 6.47 over exact discreteLaplace PMF laws, generalizing Method 6.40's \
+    shift to arbitrary M : ℝ and enforcing [L, U] via inputDomain rather than re-clamping .eval \
+    (matching §1.5), without modeling fixed-width integer overflow or randomized rounding \
+    (Theorems 6.48–6.50). Does not cover integer repeated-rounding attacks (§§5.5–5.6), \
+    pairwise/Kahan summation (Theorems 6.22–6.23(2–3)), or split summation with random \
+    permutation (§6.6)."
 
 register_result "dp-perturbed-grid-snapping-mechanism" where
   title := "Perturbed-grid clamped Laplace snapping mechanism: pure differential privacy under \
@@ -104,6 +115,8 @@ register_result "dp-perturbed-grid-snapping-mechanism" where
   ]
   corollaries := [
     Cslib.Privacy.snappingIdxPMF_apply,
+    Cslib.Privacy.snappingIdxPMF_support_subset,
+    Cslib.Privacy.snappingIdxPMF_apply_le,
     Cslib.Privacy.snappingPMF_eq_map,
     Cslib.Privacy.snappingPMF_apply_mul
   ]

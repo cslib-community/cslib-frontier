@@ -55,7 +55,8 @@ layers:
      6.22(1), Theorem 6.23(1), pp. 64–66]: exact `((1 + u)^{n - 1} - 1)` error recurrence and
      explicit `n^2 / 2^{k + 1}` (resp. `(U - L) + n^2 / 2^k`) upper bounds under `n (n - 1) ≤
      2^{k + 1}`, packaged as an OpenDP `Transformation`.
-   * `float2IntTransformation`, `float2IntLaplaceMeasurement`, `float2Int_sum_error_le`, and
+   * `float2IntTransformation`, `float2IntLaplaceMeasurement`, `float2Int_sum_sensitivity_le`,
+     `differentiallyPrivate_float2IntLaplaceMeasurement`, `float2Int_sum_error_le`, and
      `float2IntLaplaceMeasurement_accuracy` [CasacubertaShoemateVadhanWagaman2022, Method 6.40,
      Theorem 6.42, Corollaries 6.43–6.44, Theorem 6.47, pp. 76–78]: fixed-point reduction to
      clamped integer summation + `discreteLaplace` + deterministic rescaling, achieving exact pure
@@ -99,9 +100,12 @@ simplification under the explicit range guard `n * (n - 1) ≤ 2 ^ (k + 1)` (nec
   `Cslib.Privacy.fpBoundedSum_accuracy_le`, `Cslib.Privacy.fpBoundedSum_sensitivity_le`:
   accuracy-to-sensitivity and iterative summation bounds [CasacubertaShoemateVadhanWagaman2022,
   Lemma 6.21, Theorem 6.22(1), Theorem 6.23(1)].
-* `Cslib.Privacy.float2Int_sum_error_le`, `Cslib.Privacy.float2IntLaplaceMeasurement_accuracy`:
-  float-to-integer pure DP and discretization accuracy [CasacubertaShoemateVadhanWagaman2022,
-  Method 6.40, Theorem 6.42, Corollaries 6.43–6.44, Theorem 6.47].
+* `Cslib.Privacy.float2Int_sum_sensitivity_le`,
+  `Cslib.Privacy.differentiallyPrivate_float2IntLaplaceMeasurement`,
+  `Cslib.Privacy.float2Int_sum_error_le`, `Cslib.Privacy.float2IntLaplaceMeasurement_accuracy`:
+  float-to-integer sensitivity, pure DP, and discretization accuracy
+  [CasacubertaShoemateVadhanWagaman2022, Method 6.40, Theorem 6.42, Corollaries 6.43–6.44,
+  Theorem 6.47].
 
 ## References
 
@@ -534,12 +538,31 @@ private theorem hasEvenMantissa_neg {k : ℕ} {r : ℝ} (h : HasEvenMantissa k r
     push_cast
     ring
 
-/-- **Midpoint ties-to-even rounding rule**: if `q` is even with `2^k ≤ q` and `q + 1 < 2^{k + 1}`,
+/-- Every nearest `k`-bit binary floating-point rounding function is monotone. -/
+theorem isNearestBinFloat_monotone {k : ℕ} {roundFP : ℝ → ℝ}
+    (hround : ∀ x, IsNearestBinFloat k x (roundFP x)) : Monotone roundFP := by
+  intro x₁ x₂ hx
+  by_contra hlt
+  push Not at hlt
+  have hx_lt : x₁ < x₂ := lt_of_le_of_ne hx fun h => by
+    subst h
+    exact lt_irrefl _ hlt
+  have h1 : (roundFP x₁ - x₁) ^ 2 ≤ (roundFP x₂ - x₁) ^ 2 :=
+    sq_le_sq.mpr ((hround x₁).2 (roundFP x₂) (hround x₂).1)
+  have h2 : (roundFP x₂ - x₂) ^ 2 ≤ (roundFP x₁ - x₂) ^ 2 :=
+    sq_le_sq.mpr ((hround x₂).2 (roundFP x₁) (hround x₁).1)
+  nlinarith
+
+/-- **Midpoint ties-to-even rounding rule**: if `q` is even with `2^k ≤ q < 2^{k + 1}`,
 then banker's rounding of the midpoint `(q + 1 / 2) · 2^{e - k}` rounds down to `q · 2^{e - k}`. -/
 theorem isBankersRound_midpoint_even {k : ℕ} {e q : ℤ} {r : ℝ}
-    (hlo : (2 : ℤ) ^ k ≤ q) (hhi : q + 1 < (2 : ℤ) ^ (k + 1)) (heven : (2 : ℤ) ∣ q)
+    (hlo : (2 : ℤ) ^ k ≤ q) (hhi : q < (2 : ℤ) ^ (k + 1)) (heven : (2 : ℤ) ∣ q)
     (hbr : IsBankersRound k (((q : ℝ) + 1 / 2) * (2 : ℝ) ^ (e - k)) r) :
     r = (q : ℝ) * (2 : ℝ) ^ (e - k) := by
+  have hhi1 : q + 1 < (2 : ℤ) ^ (k + 1) := by
+    rcases heven with ⟨s, hs⟩
+    rcases dvd_pow_self (2 : ℤ) (Nat.succ_ne_zero k) with ⟨t, ht⟩
+    omega
   set u : ℝ := (2 : ℝ) ^ (e - k)
   set x : ℝ := ((q : ℝ) + 1 / 2) * u
   have hu : 0 < u := two_zpow_pos (e - k)
@@ -562,7 +585,7 @@ theorem isBankersRound_midpoint_even {k : ℕ} {e q : ℤ} {r : ℝ}
       ring
     rw [heq, abs_of_pos (by linarith)]
   have hdist : |r - x| = u / 2 := by
-    have hge := isNearestBinFloat_between_consec hlo (by omega) hx1 hx2 hbr.1.1
+    have hge := isNearestBinFloat_between_consec hlo hhi hx1 hx2 hbr.1.1
     rw [hdist_lo, hdist_hi, min_self] at hge
     linarith [hbr.1.2 _ hlo_f]
   rcases (abs_eq (by linarith : (0 : ℝ) ≤ u / 2)).mp hdist with h | h
@@ -572,7 +595,7 @@ theorem isBankersRound_midpoint_even {k : ℕ} {e q : ℤ} {r : ℝ}
       cast_linarith [h]
     have hlo_near : IsNearestBinFloat k x ((q : ℝ) * u) :=
       ⟨hlo_f, fun y hy => by
-        have := isNearestBinFloat_between_consec hlo (by omega) hx1 hx2 hy
+        have := isNearestBinFloat_between_consec hlo hhi hx1 hx2 hy
         rwa [hdist_lo, hdist_hi, min_self, ← hdist_lo] at this⟩
     have hne : (q : ℝ) * u ≠ r := by
       rw [hr_eq]
@@ -582,7 +605,7 @@ theorem isBankersRound_midpoint_even {k : ℕ} {e q : ℤ} {r : ℝ}
     have hodd : ¬ (2 : ℤ) ∣ q + 1 := fun ⟨t, ht⟩ => by
       rcases heven with ⟨s, hs⟩
       omega
-    exact not_hasEvenMantissa_pos_of_odd (by omega) hhi hodd hev
+    exact not_hasEvenMantissa_pos_of_odd (by omega) hhi1 hodd hev
   · dsimp only [x] at h
     linarith
 
@@ -876,88 +899,88 @@ private theorem fpIterSum_append_singleton (roundFP : ℝ → ℝ) (l : List ℝ
     fpIterSum roundFP (l ++ [x]) = roundFP (fpIterSum roundFP l + x) := by
   simp [fpIterSum, List.foldl_append]
 
-private theorem fpIterSum_replicate_exact {k j : ℕ} {m : ℤ} {bround : ℝ → ℝ}
-    (hb : ∀ x, IsBankersRound k x (bround x)) (hj : 1 < j) (hjk : 2 * j < k + 1) :
-    let L : ℝ := (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m
-    ∀ t : ℕ, t ≤ 2 ^ j → fpIterSum bround (List.replicate t L) = (t : ℝ) * L := by
-  intro L t ht
-  induction t with
-  | zero => simp [fpIterSum]
-  | succ t ih =>
-    have hsum : (t : ℝ) * L + L = ((t + 1 : ℕ) : ℝ) * L := by
-      push_cast
-      ring
-    rw [List.replicate_succ', fpIterSum_append_singleton, ih (by omega), hsum]
-    have hfloat : IsBinFloat k (((t + 1 : ℕ) : ℝ) * L) := by
-      rcases lt_or_eq_of_le ht with hlt | heq
-      · have hpos : (0 : ℝ) < ((t + 1 : ℕ) : ℝ) * L := by
-          have : (0 : ℝ) < L := by positivity
-          positivity
-        obtain ⟨e, hlo, hhi⟩ := exists_binade hpos.ne'
-        have hlt_pow : ((t + 1 : ℕ) : ℝ) * L < (2 : ℝ) ^ (m + j) := by
-          have ht1 : ((t + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ j - 1 := by cast_linarith [hlt]
-          have h2jk : (2 : ℝ) ^ j * (2 : ℝ) ^ ((j : ℤ) - (k + 1)) < 1 := by
-            rw [two_pow_mul_zpow (c := (2 * j : ℤ) - (k + 1)) (by omega)]
-            exact (zpow_lt_zpow_right₀ (by norm_num : (1 : ℝ) < 2) (by omega)).trans_eq
-              (zpow_zero 2)
-          calc ((t + 1 : ℕ) : ℝ) * L
-              ≤ ((2 : ℝ) ^ j - 1) * (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m := by
-                rw [mul_assoc]
-                exact mul_le_mul_of_nonneg_right ht1 (by positivity)
-            _ < (2 : ℝ) ^ j * (2 : ℝ) ^ m :=
-                mul_lt_mul_of_pos_right (by nlinarith [two_zpow_pos ((j : ℤ) - (k + 1))])
-                  (two_zpow_pos m)
-            _ = (2 : ℝ) ^ (m + j) := two_pow_mul_zpow (by omega)
-        have he_le : e ≤ m + j - 1 := by
-          have : e < m + j := (zpow_lt_zpow_iff_right₀ (a := (2 : ℝ)) (by norm_num)).mp
-            (hlo.trans_lt (by rwa [abs_of_pos hpos]))
-          omega
-        have hL_mult : IsIntMultiple ((2 : ℝ) ^ (m + j - (k + 1))) L := by
-          refine ⟨(2 : ℤ) ^ (k + 1 - j) + 1, ?_⟩
-          have hp1 := two_pow_mul_zpow (a := k + 1 - j) (b := m + j - (k + 1)) (c := m) (by omega)
-          have hp2 := two_zpow_mul_zpow (a := (j : ℤ) - (k + 1)) (b := m)
-            (c := m + j - (k + 1)) (by omega)
-          dsimp only [L]
-          push_cast
-          rw [add_mul, one_mul, add_mul, one_mul, hp1, hp2]
-        rcases hL_mult with ⟨z, hz⟩
-        have hmul : IsIntMultiple ((2 : ℝ) ^ (m + j - (k + 1))) (((t + 1 : ℕ) : ℝ) * L) := by
-          refine ⟨(t + 1 : ℤ) * z, ?_⟩
-          rw [hz]
-          push_cast
-          ring
-        exact Or.inr ((isNormalBinFloat_iff_isIntMultiple k hlo hhi).mpr
-          (isIntMultiple_zpow_of_le (by omega) hmul))
-      · rw [heq]
-        refine Or.inr ⟨false, m + j, 2 ^ (j - 1), Nat.pow_lt_pow_right (by norm_num) (by omega), ?_⟩
-        have hp1 := two_pow_mul_zpow (a := j) (b := m) (c := m + j) (by omega)
-        have hp2 := two_pow_mul_zpow (a := j - 1) (b := -(k : ℤ)) (c := (j : ℤ) - (k + 1))
-          (by omega)
-        simp only [Bool.false_eq_true, ↓reduceIte, one_mul, Nat.cast_pow, Nat.cast_ofNat, L]
-        rw [hp2, mul_left_comm, hp1]
-    exact isNearestBinFloat_eq_self hfloat (hb _).1
+/-- If `roundFP` rounds to a nearest `k`-bit binary float and every prefix sum of `l` is a `k`-bit
+binary float, then iterative floating-point summation computes the exact sum `l.sum`. -/
+theorem fpIterSum_eq_sum_of_isBinFloat {k : ℕ} {roundFP : ℝ → ℝ}
+    (hround : ∀ x, IsNearestBinFloat k x (roundFP x)) :
+    ∀ l : List ℝ, (∀ m ≤ l.length, IsBinFloat k (l.take m).sum) →
+      fpIterSum roundFP l = l.sum := by
+  intro l
+  induction l using List.reverseRecOn with
+  | nil =>
+    intro _
+    simp [fpIterSum]
+  | append_singleton l a ih =>
+    intro hpref
+    have hsub : ∀ m ≤ l.length, IsBinFloat k (l.take m).sum := fun m hm => by
+      have hm' : m ≤ (l ++ [a]).length := by
+        simp only [List.length_append, List.length_singleton]
+        omega
+      simpa [List.take_append_of_le_length hm] using hpref m hm'
+    rw [fpIterSum_append_singleton, ih hsub, List.sum_append, List.sum_singleton]
+    have htot := hpref (l ++ [a]).length le_rfl
+    rw [List.take_length, List.sum_append, List.sum_singleton] at htot
+    exact isNearestBinFloat_eq_self htot (hround _)
+
+private theorem blowup_mul_isBinFloat {k j : ℕ} {m : ℤ} (hj : 1 < j) (hjk : 2 * j < k + 1)
+    {t : ℕ} (ht : t ≤ 2 ^ j) :
+    IsBinFloat k ((t : ℝ) * ((1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m)) := by
+  set L : ℝ := (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m
+  rcases Nat.eq_zero_or_pos t with rfl | ht0
+  · exact Or.inl (by simp)
+  · rcases lt_or_eq_of_le ht with hlt | rfl
+    · have hpos : (0 : ℝ) < (t : ℝ) * L := mul_pos (by positivity) (by positivity)
+      obtain ⟨e, hlo, hhi⟩ := exists_binade hpos.ne'
+      have hlt_pow : (t : ℝ) * L < (2 : ℝ) ^ (m + j) := by
+        have ht1 : (t : ℝ) ≤ (2 : ℝ) ^ j - 1 := by cast_linarith [hlt]
+        have h2jk : (2 : ℝ) ^ j * (2 : ℝ) ^ ((j : ℤ) - (k + 1)) < 1 := by
+          rw [two_pow_mul_zpow (c := (2 * j : ℤ) - (k + 1)) (by omega)]
+          exact (zpow_lt_zpow_right₀ (by norm_num : (1 : ℝ) < 2) (by omega)).trans_eq (zpow_zero 2)
+        have h1 : (t : ℝ) * L ≤
+            ((2 : ℝ) ^ j - 1) * (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m := by
+          rw [mul_assoc]
+          exact mul_le_mul_of_nonneg_right ht1 (by positivity)
+        have h2 : ((2 : ℝ) ^ j - 1) * (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m <
+            (2 : ℝ) ^ j * (2 : ℝ) ^ m :=
+          mul_lt_mul_of_pos_right (by nlinarith [two_zpow_pos ((j : ℤ) - (k + 1))]) (two_zpow_pos m)
+        exact (h1.trans_lt h2).trans_eq (two_pow_mul_zpow (by omega))
+      have he_le : e ≤ m + j - 1 := by
+        have : e < m + j := (zpow_lt_zpow_iff_right₀ (a := (2 : ℝ)) (by norm_num)).mp
+          (hlo.trans_lt (by rwa [abs_of_pos hpos]))
+        omega
+      have hmul : IsIntMultiple ((2 : ℝ) ^ (m + j - (k + 1))) ((t : ℝ) * L) := by
+        refine ⟨(t : ℤ) * ((2 : ℤ) ^ (k + 1 - j) + 1), ?_⟩
+        have hp1 := two_pow_mul_zpow (a := k + 1 - j) (b := m + j - (k + 1)) (c := m) (by omega)
+        have hp2 := two_zpow_mul_zpow (a := (j : ℤ) - (k + 1)) (b := m)
+          (c := m + j - (k + 1)) (by omega)
+        dsimp only [L]
+        push_cast
+        linear_combination (t : ℝ) * (-hp1 + hp2)
+      exact Or.inr ((isNormalBinFloat_iff_isIntMultiple k hlo hhi).mpr
+        (isIntMultiple_zpow_of_le (by omega) hmul))
+    · refine Or.inr ⟨false, m + j, 2 ^ (j - 1), Nat.pow_lt_pow_right (by norm_num) (by omega), ?_⟩
+      have hp1 := two_pow_mul_zpow (a := j) (b := m) (c := m + j) (by omega)
+      have hp2 := two_pow_mul_zpow (a := j - 1) (b := -(k : ℤ)) (c := (j : ℤ) - (k + 1)) (by omega)
+      simp only [Bool.false_eq_true, ↓reduceIte, one_mul, Nat.cast_pow, Nat.cast_ofNat, L]
+      rw [hp2, mul_left_comm, hp1]
 
 private theorem blowup_q_bounds {k j : ℕ} (hj : 1 < j) (hjk : 2 * j < k + 1) :
     let q : ℤ := (2 : ℤ) ^ k + (2 : ℤ) ^ (j - 1) + (2 : ℤ) ^ (k - j)
-    (2 : ℤ) ^ k ≤ q ∧ q + 1 < (2 : ℤ) ^ (k + 1) ∧ (2 : ℤ) ∣ q := by
+    (2 : ℤ) ^ k ≤ q ∧ q < (2 : ℤ) ^ (k + 1) ∧ (2 : ℤ) ∣ q := by
   intro q
   have h1 : (2 : ℤ) ^ (j - 1) ≤ (2 : ℤ) ^ (k - 2) := pow_le_pow_right₀ (by norm_num) (by omega)
   have h2 : (2 : ℤ) ^ (k - j) ≤ (2 : ℤ) ^ (k - 2) := pow_le_pow_right₀ (by norm_num) (by omega)
-  have hpow2 : (2 : ℤ) ^ (k - 2) + (2 : ℤ) ^ (k - 2) = (2 : ℤ) ^ (k - 1) := by
-    conv_rhs => rw [show k - 1 = (k - 2) + 1 by omega, pow_succ]
-    ring
-  have hpow3 : (2 : ℤ) ^ k = (2 : ℤ) ^ (k - 1) + (2 : ℤ) ^ (k - 1) := by
-    conv_lhs => rw [show k = (k - 1) + 1 by omega, pow_succ]
-    ring
-  have hge2 : (2 : ℤ) ≤ (2 : ℤ) ^ (k - 1) :=
-    (show (2 : ℤ) = (2 : ℤ) ^ 1 by norm_num).trans_le (pow_le_pow_right₀ (by norm_num) (by omega))
-  have h4 : (2 : ℤ) ^ k + (2 : ℤ) ^ k = (2 : ℤ) ^ (k + 1) := by
+  have h3 : 2 * (2 : ℤ) ^ (k - 2) < (2 : ℤ) ^ k := by
+    have hk : k = (k - 2) + 2 := by omega
+    conv_rhs => rw [hk, pow_add]
+    have : (0 : ℤ) < (2 : ℤ) ^ (k - 2) := by positivity
+    omega
+  have h4 : (2 : ℤ) ^ (k + 1) = 2 * (2 : ℤ) ^ k := by
     rw [pow_succ]
     ring
   have hq_nn : (0 : ℤ) ≤ (2 : ℤ) ^ (j - 1) + (2 : ℤ) ^ (k - j) := by positivity
-  refine ⟨by omega, by omega, ?_⟩
-  exact dvd_add (dvd_add (dvd_pow_self 2 (by omega)) (dvd_pow_self 2 (by omega)))
-    (dvd_pow_self 2 (by omega))
+  refine ⟨by omega, by omega, dvd_add (dvd_add (dvd_pow_self 2 (by omega))
+    (dvd_pow_self 2 (by omega))) (dvd_pow_self 2 (by omega))⟩
 
 private theorem blowup_L_sum_eq {k j : ℕ} {m : ℤ} (hj : 1 < j) (hjk : 2 * j < k + 1) :
     let L : ℝ := (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m
@@ -966,23 +989,16 @@ private theorem blowup_L_sum_eq {k j : ℕ} {m : ℤ} (hj : 1 < j) (hjk : 2 * j 
     (2 : ℝ) ^ j * L + L = ((q : ℝ) + 1 / 2) * u := by
   intro L q u
   have hp1 : (2 : ℝ) ^ k * u = (2 : ℝ) ^ j * (2 : ℝ) ^ m := by
-    rw [← zpow_natCast, ← zpow_natCast, ← zpow_add₀ two_zpow_ne_zero, ← zpow_add₀ two_zpow_ne_zero]
-    congr 1
-    omega
+    rw [two_pow_mul_zpow (c := m + j) (by omega), two_pow_mul_zpow (c := m + j) (by omega)]
   have hp2 : (2 : ℝ) ^ (j - 1) * u =
       (2 : ℝ) ^ j * (2 : ℝ) ^ ((j : ℤ) - (k + 1)) * (2 : ℝ) ^ m := by
-    rw [← zpow_natCast, ← zpow_natCast, ← zpow_add₀ two_zpow_ne_zero,
-      ← zpow_add₀ two_zpow_ne_zero, ← zpow_add₀ two_zpow_ne_zero]
-    congr 1
-    omega
-  have hp3 : (2 : ℝ) ^ (k - j) * u = (2 : ℝ) ^ m := by
-    rw [← zpow_natCast, ← zpow_add₀ two_zpow_ne_zero]
-    congr 1
-    omega
+    rw [two_pow_mul_zpow (c := m + 2 * j - k - 1) (by omega),
+      two_pow_mul_zpow (c := 2 * j - k - 1) (by omega),
+      two_zpow_mul_zpow (c := m + 2 * j - k - 1) (by omega)]
+  have hp3 := two_pow_mul_zpow (a := k - j) (b := m + j - k) (c := m) (by omega)
   have hp4 : (1 / 2 : ℝ) * u = (2 : ℝ) ^ ((j : ℤ) - (k + 1)) * (2 : ℝ) ^ m := by
-    rw [one_div, ← zpow_neg_one, ← zpow_add₀ two_zpow_ne_zero, ← zpow_add₀ two_zpow_ne_zero]
-    congr 1
-    omega
+    rw [one_div, ← zpow_neg_one, two_zpow_mul_zpow (c := m + j - k - 1) (by omega),
+      two_zpow_mul_zpow (c := m + j - k - 1) (by omega)]
   dsimp only [L, q]
   cast_linarith [hp1, hp2, hp3, hp4]
 
@@ -1014,66 +1030,53 @@ theorem exists_fpSum_sensitivity_blowup {k j : ℕ} {m : ℤ} {bround : ℝ → 
     ⟨false, m, 2 ^ (j - 1), Nat.pow_lt_pow_right (by norm_num) (by omega), by
       simp only [Bool.false_eq_true, ↓reduceIte, one_mul, Nat.cast_pow, Nat.cast_ofNat, L, hp_j]⟩
   have hU_norm : IsNormalBinFloat k U := by
-    refine ⟨false, m, 2 ^ (j - 1) + 1, ?_, ?_⟩
-    · have h1 : 2 ^ (j - 1) < 2 ^ (k - 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-      have h2 : 2 ^ (k - 1) + 1 ≤ 2 ^ k := by
-        have hpos : 1 ≤ 2 ^ (k - 1) := Nat.one_le_pow _ _ (by norm_num)
-        conv_rhs => rw [show k = (k - 1) + 1 by omega, pow_succ]
-        omega
+    have h1 : 2 ^ (j - 1) < 2 ^ (k - 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
+    have h2 : 2 ^ (k - 1) + 2 ^ (k - 1) = 2 ^ k := by
+      conv_rhs => rw [show k = (k - 1) + 1 by omega, pow_succ]
       omega
-    · have hp2 := two_zpow_mul_zpow (a := -(k : ℤ)) (b := m) (c := m - k) (by omega)
-      simp only [Bool.false_eq_true, ↓reduceIte, one_mul, U, L, Nat.cast_add, Nat.cast_one,
-        Nat.cast_pow, Nat.cast_ofNat]
-      calc (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m + (2 : ℝ) ^ (m - k)
-          = (2 : ℝ) ^ m + (2 : ℝ) ^ (j - 1) * (2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ m +
-              (2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ m := by
-              rw [hp_j, hp2]
-              ring
-        _ = (1 + ((2 : ℝ) ^ (j - 1) + 1) * (2 : ℝ) ^ (-(k : ℤ))) * (2 : ℝ) ^ m := by ring
+    have h3 : 1 ≤ 2 ^ (k - 1) := Nat.one_le_pow _ _ (by norm_num)
+    refine ⟨false, m, 2 ^ (j - 1) + 1, by omega, ?_⟩
+    have hp2 := two_zpow_mul_zpow (a := -(k : ℤ)) (b := m) (c := m - k) (by omega)
+    simp only [Bool.false_eq_true, ↓reduceIte, one_mul, U, L, Nat.cast_add, Nat.cast_one,
+      Nat.cast_pow, Nat.cast_ofNat]
+    linear_combination -((2 : ℝ) ^ m * hp_j + hp2)
   have hLU : L < U := lt_add_of_pos_right L (two_zpow_pos (m - k))
-  have hpref := fpIterSum_replicate_exact (m := m) hb hj hjk (2 ^ j) le_rfl
-  have hfp_v : fpSum bround v = bround ((2 : ℝ) ^ j * L + L) := by
-    have hlv : List.ofFn v = List.replicate (2 ^ j) L ++ [L] := by
-      have h1 : List.ofFn v = List.replicate (2 ^ j + 1) L :=
-        List.ext_getElem (by simp [n]) fun _ _ _ => by
-          simp only [List.getElem_ofFn, List.getElem_replicate, v]
-      rw [h1, List.replicate_succ']
-    rw [fpSum, hlv, fpIterSum_append_singleton, hpref]
-    simp [L]
-  have hfp_u : fpSum bround u = bround ((2 : ℝ) ^ j * L + U) := by
-    have hlu : List.ofFn u = List.replicate (2 ^ j) L ++ [U] :=
+  have hpref : fpIterSum bround (List.replicate (2 ^ j) L) = (2 : ℝ) ^ j * L := by
+    simpa [List.sum_replicate, nsmul_eq_mul] using
+      fpIterSum_eq_sum_of_isBinFloat (fun x => (hb x).1) (List.replicate (2 ^ j) L) fun t ht => by
+        rw [List.take_replicate, List.sum_replicate, nsmul_eq_mul, min_eq_left (by simpa using ht)]
+        exact blowup_mul_isBinFloat hj hjk (by simpa using ht)
+  have hfp_of : ∀ (w : Fin n → ℝ) (a : ℝ), (∀ i : Fin n, w i = if i.val < 2 ^ j then L else a) →
+      fpSum bround w = bround ((2 : ℝ) ^ j * L + a) ∧ ∑ i, w i = (2 : ℝ) ^ j * L + a := by
+    intro w a hw
+    have hlist : List.ofFn w = List.replicate (2 ^ j) L ++ [a] :=
       List.ext_getElem (by simp [n]) fun i _ _ => by
-        simp only [List.getElem_ofFn, u, List.getElem_append, List.length_replicate,
+        simp only [List.getElem_ofFn, hw, List.getElem_append, List.length_replicate,
           List.getElem_replicate, List.getElem_singleton]
         split_ifs <;> rfl
-    rw [fpSum, hlu, fpIterSum_append_singleton, hpref]
-    simp [L]
-  have hsum_v : ∑ i, v i = (2 : ℝ) ^ j * L + L := by
-    simp only [v, Finset.sum_const, Finset.card_univ, Fintype.card_fin, n, nsmul_eq_mul]
-    push_cast
-    ring
-  have hsum_u : ∑ i, u i = (2 : ℝ) ^ j * L + U := by
+    refine ⟨by rw [fpSum, hlist, fpIterSum_append_singleton, hpref], ?_⟩
     rw [Fin.sum_univ_castSucc]
-    simp only [u, Fin.val_castSucc, Fin.is_lt, ↓reduceIte, Fin.val_last, lt_self_iff_false,
+    simp only [hw, Fin.val_castSucc, Fin.is_lt, ↓reduceIte, Fin.val_last, lt_self_iff_false,
       Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     push_cast
     ring
-  obtain ⟨hq_lo, hq1_lt, heven_q⟩ := blowup_q_bounds hj hjk
+  obtain ⟨hfp_v, hsum_v⟩ := hfp_of v L fun i => by simp [v]
+  obtain ⟨hfp_u, hsum_u⟩ := hfp_of u U fun _ => rfl
+  obtain ⟨hq_lo, hq_lt, heven_q⟩ := blowup_q_bounds hj hjk
   set q : ℤ := (2 : ℤ) ^ k + (2 : ℤ) ^ (j - 1) + (2 : ℤ) ^ (k - j)
   have hbr_L : bround ((2 : ℝ) ^ j * L + L) = (q : ℝ) * (2 : ℝ) ^ (m + j - k) := by
     rw [blowup_L_sum_eq hj hjk]
-    exact isBankersRound_midpoint_even hq_lo hq1_lt heven_q (hb _)
+    exact isBankersRound_midpoint_even hq_lo hq_lt heven_q (hb _)
   have hbr_U : bround ((2 : ℝ) ^ j * L + U) = ((q + 1 : ℤ) : ℝ) * (2 : ℝ) ^ (m + j - k) := by
+    have hp5 := two_zpow_mul_zpow (a := -(j : ℤ)) (b := m + j - k) (c := m - k) (by omega)
     have hU_eq : (2 : ℝ) ^ j * L + U =
         ((q : ℝ) + (1 / 2 + (2 : ℝ) ^ (-(j : ℤ)))) * (2 : ℝ) ^ (m + j - k) := by
-      have hp5 := two_zpow_mul_zpow (a := -(j : ℤ)) (b := m + j - k) (c := m - k) (by omega)
       dsimp only [U]
-      rw [← add_assoc, blowup_L_sum_eq hj hjk]
-      linarith [hp5]
+      linear_combination blowup_L_sum_eq (m := m) hj hjk - hp5
     have h2j_le : (2 : ℝ) ^ (-(j : ℤ)) ≤ 1 / 4 :=
       (zpow_le_zpow_right₀ (by norm_num) (by omega : -(j : ℤ) ≤ -2)).trans_eq (by norm_num)
     rw [hU_eq]
-    exact isNearestBinFloat_upper_half hq_lo (by omega)
+    exact isNearestBinFloat_upper_half hq_lo hq_lt
       (by linarith [two_zpow_pos (-(j : ℤ))]) (by linarith) (hb _).1
   have hdiff : |fpSum bround u - fpSum bround v| = (2 : ℝ) ^ ((j : ℤ) + m - k) := by
     rw [hfp_u, hfp_v, hbr_U, hbr_L, show m + (j : ℤ) - k = (j : ℤ) + m - k by omega,
@@ -1089,20 +1092,16 @@ theorem exists_fpSum_sensitivity_blowup {k j : ℕ} {m : ℤ} {bround : ℝ → 
   refine ⟨u, v, fun i => ?_, fun _ => ⟨hL_norm, le_rfl, hLU.le⟩, ?_, hdiff, hdiff.trans hscale, ?_⟩
   · dsimp only [u]
     split_ifs <;> exact ⟨‹_›, by linarith, by linarith⟩
-  · change (Finset.univ.filter (fun i : Fin n => u i ≠ v i)).card = 1
-    refine Finset.card_eq_one.mpr ⟨Fin.last (2 ^ j), ?_⟩
-    ext i
+  · refine Finset.card_eq_one.mpr ⟨Fin.last (2 ^ j), Finset.ext fun i => ?_⟩
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, u, v]
-    constructor
-    · intro hne
-      split_ifs at hne with hlt
-      · exact absurd rfl hne
-      · ext
-        change i.val = 2 ^ j
-        have := i.isLt
-        omega
-    · rintro rfl
-      simpa [Fin.last] using hLU.ne'
+    refine ⟨fun hne => Fin.ext ?_, fun h => by
+      subst h
+      simpa [Fin.last] using hLU.ne'⟩
+    split_ifs at hne with hlt
+    · exact absurd rfl hne
+    · change i.val = 2 ^ j
+      have := i.isLt
+      omega
   · rw [hsum_u, hsum_v, ← hfp_u, ← hfp_v]
     exact hdiff.trans hscale
 
@@ -1372,7 +1371,9 @@ theorem fpBoundedSum_sensitivity_le {k n : ℕ} {L U : ℝ} (hLU : L ≤ U) {rou
 [CasacubertaShoemateVadhanWagaman2022, Method 6.40 & Corollaries 6.43–6.44, pp. 76–77]: chains
 `float2IntTransformation`, `clampedIntSumTransformation`, `discreteLaplaceMeasurement`, and
 deterministic rescaling `z ↦ z · D + M · |ι|`, achieving exact pure DP with
-`privacyMap d = d * (⌈(U - M) / D⌉ - ⌊(L - M) / D⌋).toNat / t`. -/
+`privacyMap d = d * (⌈(U - M) / D⌉ - ⌊(L - M) / D⌋).toNat / t`. Generalizes Method 6.40's
+default shift (`max {L, 0}` or `min {U, 0}`) to arbitrary `M : ℝ`, and enforces `[L, U]` via
+`inputDomain` (matching §1.5) rather than re-clamping `.eval`. -/
 @[expose] noncomputable def float2IntLaplaceMeasurement (ι : Type*) [Fintype ι]
     (L U M D : ℝ) (hD : 0 < D) (t : ℝ) (ht : 0 < t) :
     Measurement (β := ℝ) {u : ι → ℝ | ∀ i, L ≤ u i ∧ u i ≤ U}
@@ -1381,6 +1382,35 @@ deterministic rescaling `z ↦ z · D + M · |ι|`, achieving exact pure DP with
     ((clampedIntSumTransformation ι ⌊(L - M) / D⌋ ⌈(U - M) / D⌉).comp
       (float2IntTransformation ι L U M D hD))).postProcess
     fun z => (z : ℝ) * D + M * Fintype.card ι
+
+/-- **Sensitivity of discretized integer bounded sum**
+[CasacubertaShoemateVadhanWagaman2022, Theorem 6.42, p. 77]: on `[L, U]`-bounded real datasets
+`u, v : ι → ℝ` at Hamming distance `≤ d`, the integer-discretized sums `∑ i, float2Int M D · i`
+differ by at most `d · (⌈(U - M) / D⌉ - ⌊(L - M) / D⌋).toNat`. -/
+theorem float2Int_sum_sensitivity_le {ι : Type*} [Fintype ι]
+    {L U M D : ℝ} (hD : 0 < D) {d : ℕ} {u v : ι → ℝ}
+    (hu : ∀ i, L ≤ u i ∧ u i ≤ U) (hv : ∀ i, L ≤ v i ∧ v i ≤ U) (huv : hammingDist u v ≤ d) :
+    Int.natAbs (∑ i, float2Int M D u i - ∑ i, float2Int M D v i) ≤
+      d * (⌈(U - M) / D⌉ - ⌊(L - M) / D⌋).toNat :=
+  ((clampedIntSumTransformation ι ⌊(L - M) / D⌋ ⌈(U - M) / D⌉).comp
+    (float2IntTransformation ι L U M D hD)).stability hu hv huv
+
+/-- **Pure differential privacy of `float2IntLaplaceMeasurement`**
+[CasacubertaShoemateVadhanWagaman2022, Corollaries 6.43–6.44, p. 77]: on `[L, U]`-bounded real
+datasets under Hamming-1 adjacency, `float2IntLaplaceMeasurement` is pure
+`((⌈(U - M) / D⌉ - ⌊(L - M) / D⌋).toNat / t, 0)`-differentially private. -/
+theorem differentiallyPrivate_float2IntLaplaceMeasurement (ι : Type*) [Fintype ι]
+    (L U M : ℝ) {D t : ℝ} (hD : 0 < D) (ht : 0 < t) :
+    DifferentiallyPrivate
+      (fun u v : ι → ℝ =>
+        (∀ i, L ≤ u i ∧ u i ≤ U) ∧ (∀ i, L ≤ v i ∧ v i ≤ U) ∧ hammingDist u v ≤ 1)
+      (float2IntLaplaceMeasurement ι L U M D hD t ht).eval
+      (((⌈(U - M) / D⌉ - ⌊(L - M) / D⌋).toNat : ℝ) / t) 0 := by
+  intro u v ⟨hu, hv, huv⟩ S
+  have h := (float2IntLaplaceMeasurement ι L U M D hD t ht).privacy (d := 1) hu hv huv S
+  simpa [float2IntLaplaceMeasurement, Measurement.postProcess, Measurement.compTransformation,
+    Transformation.comp, discreteLaplaceMeasurement, clampedIntSumTransformation,
+    float2IntTransformation] using h
 
 /-- **Deterministic discretization accuracy of `float2Int`**
 [CasacubertaShoemateVadhanWagaman2022, Theorem 6.47, p. 77]: for discretization step `D > 0`,
@@ -1458,24 +1488,36 @@ section Witnesses
 
 /-- Concrete non-vacuous witness of the Haney et al. (CCS 2022) precision-based attack on 64-bit
 IEEE-754 doubles (`k = 52`): adding noise supported on `2^{-54}` to a `0`/`1` counting query breaks
-pure `(ε, 0)`-DP for every `ε : ℝ`. -/
+both pure `(ε, 0)`-DP and approximate `(ε, 1 / 2)`-DP for every `ε : ℝ`. -/
 private example (roundFP : ℝ → ℝ) (hround : ∀ z, IsNearestBinFloat 52 z (roundFP z)) (ε : ℝ) :
     ¬ DifferentiallyPrivate (fun b₁ b₂ : Bool => b₁ ≠ b₂)
       (fun b => (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).map
-        (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε 0 := by
-  refine not_differentiallyPrivate_zero_fpAddNoise hround
-    (x := false) (y := true) Bool.false_ne_true rfl rfl
-    (fun r hr => by
-      have hr' : r = (2 : ℝ) ^ (-54 : ℤ) := by simpa using hr
-      rw [hr']
-      exact isBinFloat_zpow 52 (-54))
-    (r₀ := (2 : ℝ) ^ (-54 : ℤ)) (by simp) ?_ ε
-  rintro ⟨z, hz⟩
-  rw [show (2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ)) = 2 * (2 : ℝ) ^ (-54 : ℤ) by norm_num] at hz
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (-54 : ℤ) := by positivity
-  have hmul : (1 : ℝ) = (z : ℝ) * 2 := mul_right_cancel₀ hpos.ne' (by linarith)
-  have hzZ : (1 : ℤ) = z * 2 := by exact_mod_cast hmul
-  omega
+        (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε 0 ∧
+    ¬ DifferentiallyPrivate (fun b₁ b₂ : Bool => b₁ ≠ b₂)
+      (fun b => (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).map
+        (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε (ENNReal.ofReal (1 / 2)) := by
+  have hnot : ¬ IsIntMultiple ((2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ))) ((2 : ℝ) ^ (-54 : ℤ)) := by
+    rintro ⟨z, hz⟩
+    rw [show (2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ)) = 2 * (2 : ℝ) ^ (-54 : ℤ) by norm_num] at hz
+    have hpos : (0 : ℝ) < (2 : ℝ) ^ (-54 : ℤ) := by positivity
+    have hmul : (1 : ℝ) = (z : ℝ) * 2 := mul_right_cancel₀ hpos.ne' (by linarith)
+    have hzZ : (1 : ℤ) = z * 2 := by exact_mod_cast hmul
+    omega
+  have hsupp : ∀ r ∈ (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).support, IsBinFloat 52 r := fun r hr => by
+    have hr' : r = (2 : ℝ) ^ (-54 : ℤ) := by simpa using hr
+    rw [hr']
+    exact isBinFloat_zpow 52 (-54)
+  refine ⟨not_differentiallyPrivate_zero_fpAddNoise hround
+      (x := false) (y := true) Bool.false_ne_true rfl rfl hsupp
+      (r₀ := (2 : ℝ) ^ (-54 : ℤ)) (by simp) hnot ε,
+    not_differentiallyPrivate_fpAddNoise_of_not_intMultiple hround
+      (x := false) (y := true) Bool.false_ne_true rfl rfl hsupp ε ?_⟩
+  have hmass : (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).toOuterMeasure
+      {r : ℝ | ¬ IsIntMultiple ((2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ))) r} = 1 := by
+    simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hnot, not_false_eq_true,
+      ↓reduceIte]
+  rw [hmass]
+  exact ENNReal.ofReal_lt_one.mpr (by norm_num)
 
 /-- Concrete non-vacuous witness of Casacuberta et al. (CCS 2022) Example Attack 5.13 (`k = 52`,
 `j = 4`, `m = -1`, `n = 17`): iterative and idealized compensated 64-bit floating-point bounded sum
@@ -1495,18 +1537,28 @@ private example :
 
 /-- Concrete non-vacuous witness of Casacuberta et al. (CCS 2022) Method 6.40 float-to-integer
 bounded sum (`n = 10`, `[0, 1]`, `M = 0`, `D = 1/100`, `t = 100`), delivering exact pure `1`-DP
-and finite-sample accuracy tail `≤ 2 exp (-r)`. -/
+and non-trivial finite-sample accuracy tail `≤ 2 exp (-3) < 1`. -/
 private example (u : Fin 10 → ℝ) :
     (float2IntLaplaceMeasurement (Fin 10) 0 1 0 (1 / 100) (by norm_num) 100
       (by norm_num)).privacyMap 1 = 1 ∧
     ((float2IntLaplaceMeasurement (Fin 10) 0 1 0 (1 / 100) (by norm_num) 100 (by norm_num)).eval
       u).toOuterMeasure {y : ℝ | 3 + 10 * (1 / 100) / 2 < |y - ∑ i, u i|} ≤
-      ENNReal.ofReal (2 * Real.exp (-3)) := by
-  refine ⟨?_, ?_⟩
-  · change ((1 * (⌈(1 - 0 : ℝ) / (1 / 100)⌉ - ⌊(0 - 0 : ℝ) / (1 / 100)⌋).toNat : ℕ) : ℝ) / 100 = 1
+      ENNReal.ofReal (2 * Real.exp (-3)) ∧
+    ENNReal.ofReal (2 * Real.exp (-3)) < 1 := by
+  refine ⟨?_, ?_, ?_⟩
+  · change ((1 * (⌈(1 - 0 : ℝ) / (1 / 100)⌉ -
+      ⌊(0 - 0 : ℝ) / (1 / 100)⌋).toNat : ℕ) : ℝ) / 100 = 1
     norm_num
   · simpa using float2IntLaplaceMeasurement_accuracy (ι := Fin 10) 0 1 0 (D := 1 / 100) (t := 100)
       (by norm_num) (by norm_num) u 3
+  · refine ENNReal.ofReal_lt_one.mpr ?_
+    have h1 : (2 : ℝ) < Real.exp 1 := by
+      linarith [Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)]
+    have h3 : (2 : ℝ) < Real.exp 3 := h1.trans (Real.exp_lt_exp.mpr (by norm_num))
+    rw [Real.exp_neg]
+    have hexp_pos : 0 < Real.exp 3 := Real.exp_pos 3
+    rw [← div_eq_mul_inv, div_lt_one hexp_pos]
+    exact h3
 
 end Witnesses
 
