@@ -7,7 +7,9 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Probability.IID.Fintype
@@ -16,6 +18,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Foundations.Algebra.Order.Round
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
@@ -23,7 +26,6 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
-import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -107,14 +109,14 @@ model choices and deviations relative to the literature prose:
 
 * `Cslib.Privacy.chebyshevOrDeg`, `Cslib.Privacy.chebyshevOrPoly`: degree bound and explicit
   univariate `OR_t`-approximating polynomial.
-* `Cslib.Privacy.MonomialIndex`, `Cslib.Privacy.evalMonomial`, `Cslib.Privacy.evalMultilinear`,
-  `Cslib.Privacy.surjCount`, `Cslib.Privacy.polyRowCoeff`: multilinear monomial basis and exact
-  row-wise expansion of `y ↦ g (∑ j, w_j · y_j)`.
+* `Cslib.Privacy.MonomialIndex`, `Cslib.Privacy.evalMultilinear`,
+  `Cslib.Privacy.surjCount`, `Cslib.Privacy.polyRowCoeff`: multilinear monomial basis (over
+  `Cslib.BitString.monomial ℝ`) and exact row-wise expansion of `y ↦ g (∑ j, w_j · y_j)`.
 * `Cslib.Privacy.roundGridStep`, `Cslib.Privacy.discreteLaplaceVec`: pure-DP quantized
   discrete-Laplace release for real-valued vectors.
-* `Cslib.Privacy.monotoneDisj`, `Cslib.Privacy.disjWeight`, `Cslib.Privacy.chebyshevDisjCoeffs`,
-  `Cslib.Privacy.chebyshevDisjMechanism`: monotone `t`-way disjunctions and private polynomial
-  summary mechanism.
+* `Cslib.Privacy.monotoneDisj`, `Cslib.Privacy.chebyshevDisjCoeffs`,
+  `Cslib.Privacy.chebyshevDisjMechanism`: monotone `t`-way disjunctions (bounded via
+  `Cslib.BitString.weight`) and private polynomial summary mechanism.
 * `Cslib.Privacy.evalMarginalQuery`, `Cslib.Privacy.liftLiterals`,
   `Cslib.Privacy.marginalNegDisj`, `Cslib.Privacy.evalMarginalSummary`,
   `Cslib.Privacy.chebyshevMarginalsMechanism`: general `t`-way conjunction (marginal) queries
@@ -509,45 +511,20 @@ theorem card_monomialIndex_eq_sum_choose [Fintype α] (s : ℕ) :
     Fintype.card (MonomialIndex α s) =
       ∑ r ∈ Finset.range (s + 1), (Fintype.card α).choose r := by
   classical
-  have heq : (Finset.univ : Finset (MonomialIndex α s)).card =
-      ((Finset.univ : Finset α).powerset.filter fun I => I.card ≤ s).card := by
-    refine Finset.card_bij (fun I _ => I.val) (fun I _ => ?_) (fun _ _ _ _ h => Subtype.ext h)
-      (fun I hI => ?_)
-    · exact Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.subset_univ _), I.property⟩
-    · exact ⟨⟨I, (Finset.mem_filter.mp hI).2⟩, Finset.mem_univ _, rfl⟩
-  rw [← Finset.card_univ, heq]
-  have hbi : (Finset.univ : Finset α).powerset.filter (fun I => I.card ≤ s) =
-      (Finset.range (s + 1)).biUnion fun r => (Finset.univ : Finset α).powersetCard r := by
-    ext I
-    simp only [Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and,
-      Finset.mem_biUnion, Finset.mem_range, Finset.mem_powersetCard, Nat.lt_succ_iff]
-    exact ⟨fun h => ⟨I.card, h, rfl⟩, fun ⟨_, hr, he⟩ => he ▸ hr⟩
-  rw [hbi, Finset.card_biUnion]
-  · refine Finset.sum_congr rfl fun r _ => ?_
-    rw [Finset.card_powersetCard, Finset.card_univ]
-  · intro r₁ _ r₂ _ hne
-    refine Finset.disjoint_left.mpr fun I hI₁ hI₂ => hne ?_
-    rw [← (Finset.mem_powersetCard.mp hI₁).2, (Finset.mem_powersetCard.mp hI₂).2]
+  rw [Fintype.card_subtype]
+  exact Finset.card_filter_card_le_eq_sum_choose s
 
 /-- Cardinality upper bound for `MonomialIndex α s`: `|MonomialIndex α s| ≤ (|α| + 1) ^ s`. -/
 theorem card_monomialIndex_le [Fintype α] (s : ℕ) :
     Fintype.card (MonomialIndex α s) ≤ (Fintype.card α + 1) ^ s := by
-  rw [card_monomialIndex_eq_sum_choose, add_pow]
-  refine Finset.sum_le_sum fun r hr => ?_
-  have hrs : r ≤ s := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-  have h1 : (Fintype.card α).choose r ≤ (Fintype.card α) ^ r := Nat.choose_le_pow _ r
-  have h2 : 1 ≤ s.choose r := Nat.choose_pos hrs
-  simp only [one_pow, mul_one]
-  exact h1.trans (Nat.le_mul_of_pos_right _ h2)
-
-/-- Evaluate the square-free multilinear monomial `∏_{j ∈ I} y_j` on `y : α → Bool`. -/
-@[expose] def evalMonomial (I : Finset α) (y : α → Bool) : ℝ :=
-  if ∀ j ∈ I, y j = true then 1 else 0
+  classical
+  rw [Fintype.card_subtype]
+  exact Cslib.BitString.card_filter_card_le_le_pow s
 
 /-- Evaluate a degree-`s` multilinear polynomial with coefficient vector `c` at `y : α → Bool`. -/
 @[expose] def evalMultilinear [Fintype α] {s : ℕ}
     (c : MonomialIndex α s → ℝ) (y : α → Bool) : ℝ :=
-  ∑ I : MonomialIndex α s, c I * evalMonomial I.val y
+  ∑ I : MonomialIndex α s, c I * Cslib.BitString.monomial ℝ I.val y
 
 /-- Evaluating the difference of two multilinear polynomials on any Boolean point `y` is bounded
 by the `ℓ₁` distance between their coefficient vectors. -/
@@ -557,8 +534,8 @@ theorem abs_evalMultilinear_sub_le [Fintype α] {s : ℕ}
   rw [evalMultilinear, evalMultilinear, ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun I _ => ?_)
   rw [← sub_mul, abs_mul]
-  have hm : |evalMonomial I.val y| ≤ 1 := by
-    unfold evalMonomial
+  have hm : |Cslib.BitString.monomial ℝ I.val y| ≤ 1 := by
+    rw [Cslib.BitString.monomial_apply]
     split_ifs <;> norm_num
   exact mul_le_of_le_one_right (abs_nonneg _) hm
 
@@ -573,11 +550,11 @@ theorem surjCount_le_card_pow [DecidableEq α] (k : ℕ) (I : Finset α) :
       ≤ (Finset.univ : Finset (Fin k → I)).card := Finset.card_filter_le _ _
     _ = I.card ^ k := by simp
 
-private theorem prod_bit_eq_evalMonomial [DecidableEq α] {S : Finset α} {k : ℕ}
+private theorem prod_bit_eq_monomial [DecidableEq α] {S : Finset α} {k : ℕ}
     (f : Fin k → S) (y : α → Bool) :
     (∏ r : Fin k, if y (f r).val = true then (1 : ℝ) else 0) =
-      evalMonomial (Finset.univ.image fun r => (f r).val) y := by
-  unfold evalMonomial
+      Cslib.BitString.monomial ℝ (Finset.univ.image fun r => (f r).val) y := by
+  rw [Cslib.BitString.monomial_apply]
   split_ifs with h
   · refine Finset.prod_eq_one fun r _ => ?_
     rw [ite_eq_left (h (f r).val (Finset.mem_image.mpr ⟨r, Finset.mem_univ r, rfl⟩))]
@@ -618,7 +595,8 @@ private theorem pow_sum_bit_eq_sum_surjCount [Fintype α] [DecidableEq α]
     (S : Finset α) (y : α → Bool) {k s : ℕ} (hks : k ≤ s) :
     (∑ j ∈ S, if y j = true then (1 : ℝ) else 0) ^ k =
       ∑ I : MonomialIndex α s,
-        (if I.val ⊆ S then (surjCount k I.val : ℝ) else 0) * evalMonomial I.val y := by
+        (if I.val ⊆ S then (surjCount k I.val : ℝ) else 0) *
+          Cslib.BitString.monomial ℝ I.val y := by
   have hexp : (∑ j ∈ S, if y j = true then (1 : ℝ) else 0) ^ k =
       ∑ f : Fin k → S, ∏ r : Fin k, if y (f r).val = true then (1 : ℝ) else 0 := by
     rw [← Finset.sum_attach S, Finset.sum_pow']
@@ -630,9 +608,11 @@ private theorem pow_sum_bit_eq_sum_surjCount [Fintype α] [DecidableEq α]
     (fun _ _ => Finset.mem_univ _)]
   refine Finset.sum_congr rfl fun I _ => ?_
   have hterm : ∀ f ∈ Finset.univ.filter (fun f : Fin k → S => img f = I),
-      (∏ r : Fin k, if y (f r).val = true then (1 : ℝ) else 0) = evalMonomial I.val y :=
-    fun f hf => (prod_bit_eq_evalMonomial f y).trans
-      (congrArg (fun J => evalMonomial J y) (congrArg Subtype.val (Finset.mem_filter.mp hf).2))
+      (∏ r : Fin k, if y (f r).val = true then (1 : ℝ) else 0) =
+        Cslib.BitString.monomial ℝ I.val y :=
+    fun f hf => (prod_bit_eq_monomial f y).trans
+      (congrArg (fun J => Cslib.BitString.monomial ℝ J y)
+        (congrArg Subtype.val (Finset.mem_filter.mp hf).2))
   rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul]
   congr 1
   split_ifs with hIS
@@ -669,7 +649,7 @@ theorem evalMultilinear_polyRowCoeff [Fintype α] [DecidableEq α] {g : ℝ[X]} 
       g.coeff k * (∑ j ∈ S, if y j = true then (1 : ℝ) else 0) ^ k =
         ∑ I : MonomialIndex α s,
           (if I.val ⊆ S then g.coeff k * (surjCount k I.val : ℝ) else 0) *
-            evalMonomial I.val y := fun k hk => by
+            Cslib.BitString.monomial ℝ I.val y := fun k hk => by
     rw [pow_sum_bit_eq_sum_surjCount S y (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)),
       Finset.mul_sum]
     refine Finset.sum_congr rfl fun I _ => ?_
@@ -953,10 +933,6 @@ variable {ι α : Type*}
 @[expose] def monotoneDisj [Fintype α] (y w : α → Bool) : Bool :=
   decide (∃ j : α, y j = true ∧ w j = true)
 
-/-- Hamming weight of a Boolean query indicator `y : α → Bool`. -/
-@[expose] def disjWeight [Fintype α] (y : α → Bool) : ℕ :=
-  (Finset.univ.filter fun j : α => y j = true).card
-
 /-- Coefficient magnitude bound `2 ^ (4 * s) * s ^ s` for each row polynomial at degree
 `s = chebyshevOrDeg t γ`. -/
 @[expose] noncomputable def chebyshevCoeffBound (t : ℕ) (γ : ℝ) : ℝ :=
@@ -971,11 +947,11 @@ variable {ι α : Type*}
     ∑ i : ι, polyRowCoeff (chebyshevOrPoly t γ) (chebyshevOrDeg t γ) (x i) I
 
 /-- Row-wise uniform approximation error of the Chebyshev polynomial on monotone `t`-way
-disjunctions: for every `w, y : α → Bool` with `disjWeight y ≤ t` and `γ > 0`,
+disjunctions: for every `w, y : α → Bool` with `Cslib.BitString.weight y ≤ t` and `γ > 0`,
 `|evalMultilinear (polyRowCoeff (chebyshevOrPoly t γ) (chebyshevOrDeg t γ) w) y -
   (if monotoneDisj y w then 1 else 0)| ≤ γ`. -/
 theorem abs_evalMultilinear_polyRowCoeff_sub_disj_le [Fintype α] [DecidableEq α]
-    (t : ℕ) {γ : ℝ} (hγ : 0 < γ) (w y : α → Bool) (hy : disjWeight y ≤ t) :
+    (t : ℕ) {γ : ℝ} (hγ : 0 < γ) (w y : α → Bool) (hy : Cslib.BitString.weight y ≤ t) :
     |evalMultilinear (polyRowCoeff (chebyshevOrPoly t γ) (chebyshevOrDeg t γ) w) y -
         (if monotoneDisj y w then 1 else 0)| ≤ γ := by
   rw [evalMultilinear_polyRowCoeff (natDegree_chebyshevOrPoly_le t γ) w y]
@@ -1005,7 +981,7 @@ nonempty dataset `x : ι → α → Bool`, `chebyshevDisjCoeffs t γ x` approxim
 `countingQueryVec monotoneDisj x y` uniformly within `γ` for every `y` of weight at most `t`. -/
 theorem abs_evalMultilinear_chebyshevDisjCoeffs_sub_le [Fintype ι] [Nonempty ι]
     [Fintype α] [DecidableEq α] (t : ℕ) {γ : ℝ} (hγ : 0 < γ) (x : ι → α → Bool)
-    (y : α → Bool) (hy : disjWeight y ≤ t) :
+    (y : α → Bool) (hy : Cslib.BitString.weight y ≤ t) :
     |evalMultilinear (chebyshevDisjCoeffs t γ x) y - countingQueryVec monotoneDisj x y| ≤ γ := by
   have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have heval : evalMultilinear (chebyshevDisjCoeffs t γ x) y =
@@ -1093,7 +1069,7 @@ summary answers all monotone `t`-way disjunctions simultaneously within
 theorem chebyshevDisjMechanism_accuracy [Fintype ι] [Nonempty ι] [Fintype α] [DecidableEq α]
     (t : ℕ) {γ ε β : ℝ} (hγ : 0 < γ) (hε : 0 < ε) (hβ : 0 < β) (x : ι → α → Bool) :
     (chebyshevDisjMechanism t γ ε hε x).toOuterMeasure
-        {summary | ∃ y : α → Bool, disjWeight y ≤ t ∧
+        {summary | ∃ y : α → Bool, Cslib.BitString.weight y ≤ t ∧
           γ + 4 * (Fintype.card (MonomialIndex α (chebyshevOrDeg t γ)) : ℝ) ^ 2 *
               chebyshevCoeffBound t γ *
               Real.log (2 * Fintype.card (MonomialIndex α (chebyshevOrDeg t γ)) / β) /
@@ -1108,7 +1084,7 @@ theorem chebyshevDisjMechanism_accuracy [Fintype ι] [Nonempty ι] [Fintype α] 
   have hΔ : 0 ≤ 2 * M / Fintype.card ι := div_nonneg (by positivity) (Nat.cast_nonneg _)
   have hsub :
       {summary : MonomialIndex α (chebyshevOrDeg t γ) → ℝ |
-        ∃ y : α → Bool, disjWeight y ≤ t ∧
+        ∃ y : α → Bool, Cslib.BitString.weight y ≤ t ∧
           γ + 4 * C ^ 2 * M * Real.log (2 * C / β) / (ε * Fintype.card ι) <
             |evalMultilinear summary y - countingQueryVec monotoneDisj x y|} ⊆
       {summary | 2 * C ^ 2 * (2 * M / Fintype.card ι) * Real.log (2 * C / β) / ε <
@@ -1153,9 +1129,9 @@ whether `w j = b`. -/
   fun jb => decide (q jb.1 = some !jb.2)
 
 /-- The negated-disjunction indicator of `q` has Hamming weight `q.support.card`. -/
-theorem disjWeight_marginalNegDisj {d : ℕ} (q : Cslib.BitString.PartialAssignment (Fin d)) :
-    disjWeight (marginalNegDisj q) = q.support.card := by
-  unfold disjWeight marginalNegDisj
+theorem weight_marginalNegDisj {d : ℕ} (q : Cslib.BitString.PartialAssignment (Fin d)) :
+    Cslib.BitString.weight (marginalNegDisj q) = q.support.card := by
+  unfold Cslib.BitString.weight marginalNegDisj
   refine Finset.card_bij (fun jb _ => jb.1) (fun jb hjb => ?_) (fun jb₁ h₁ jb₂ h₂ heq => ?_)
     (fun j hj => ?_)
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] at hjb
@@ -1294,12 +1270,12 @@ theorem chebyshevMarginalsMechanism_accuracy {ι : Type*} [Fintype ι] [Nonempty
         ∃ q : Cslib.BitString.PartialAssignment (Fin d), q.support.card ≤ t ∧
           α / 2 + 4 * C ^ 2 * M * Real.log (2 * C / β) / (ε * Fintype.card ι) <
             |evalMarginalSummary summary q - countingQueryVec evalMarginalQuery x q|} ⊆
-      {summary | ∃ y : Fin d × Bool → Bool, disjWeight y ≤ t ∧
+      {summary | ∃ y : Fin d × Bool → Bool, Cslib.BitString.weight y ≤ t ∧
         α / 2 + 4 * C ^ 2 * M * Real.log (2 * C / β) / (ε * Fintype.card ι) <
           |evalMultilinear summary y -
             countingQueryVec monotoneDisj (fun i => liftLiterals (x i)) y|} := by
     intro summary ⟨q, hq, herr⟩
-    refine ⟨marginalNegDisj q, (disjWeight_marginalNegDisj q).trans_le hq, ?_⟩
+    refine ⟨marginalNegDisj q, (weight_marginalNegDisj q).trans_le hq, ?_⟩
     rw [evalMarginalSummary, countingQueryVec_evalMarginalQuery x q,
       show (1 - evalMultilinear summary (marginalNegDisj q)) -
         (1 - countingQueryVec monotoneDisj (fun i => liftLiterals (x i)) (marginalNegDisj q)) =
