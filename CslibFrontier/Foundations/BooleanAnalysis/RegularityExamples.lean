@@ -15,8 +15,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.Subspace
-import CslibFrontier.Foundations.Data.Nat.Choose.Central
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 
 /-!
 # Examples of `ε`-regular functions
@@ -67,7 +66,6 @@ public section
 namespace Cslib.BitString
 
 open Finset Module
-open scoped BigOperators
 
 /-- **Affine subspace indicators are `2⁻ᵏ`-regular** [O'Donnell, Example 6.4][ODonnell2014]: if
 `H ≤ (ι → Bool)` has codimension `k = finrank Bool (orthogonal H)`, then the indicator of any coset
@@ -98,27 +96,6 @@ theorem isFourierRegular_bitVal_completeQuadratic (m : ℕ) :
   rw [fourierCoeff_bitVal_of_nonempty _ hS, abs_div, abs_neg,
     abs_fourierCoeff_signVal_completeQuadratic_even, abs_of_pos two_pos, div_div, pow_succ]
 
-/-- Elementary central binomial bound `C(2m, m) / 4 ^ m ≤ 1 / √(2m + 1)` derived from
-`Nat.centralBinom_sq_mul_le`. -/
-private theorem choose_two_mul_div_four_pow_le_inv_sqrt (m : ℕ) :
-    ((2 * m).choose m : ℝ) / (4 : ℝ) ^ m ≤ 1 / Real.sqrt (2 * (m : ℝ) + 1) := by
-  have hpos : (0 : ℝ) < 2 * (m : ℝ) + 1 := by positivity
-  have hnat : ((2 * m).choose m : ℝ) ^ 2 * (2 * (m : ℝ) + 1) ≤ ((4 : ℝ) ^ m) ^ 2 := by
-    have h := Nat.centralBinom_sq_mul_le m
-    rw [Nat.centralBinom_eq_two_mul_choose] at h
-    have hreal : ((2 * m).choose m : ℝ) ^ 2 * (2 * (m : ℝ) + 1) ≤ (16 : ℝ) ^ m := by
-      exact_mod_cast h
-    have h16 : (16 : ℝ) ^ m = ((4 : ℝ) ^ m) ^ 2 := by
-      rw [← pow_mul, mul_comm, pow_mul]
-      norm_num
-    exact h16 ▸ hreal
-  have hsq :
-      ((((2 * m).choose m : ℝ) / (4 : ℝ) ^ m) * Real.sqrt (2 * (m : ℝ) + 1)) ^ 2 ≤ 1 ^ 2 := by
-    rw [mul_pow, div_pow, Real.sq_sqrt hpos.le, div_mul_eq_mul_div, one_pow,
-      div_le_one (by positivity)]
-    exact hnat
-  exact (le_div_iff₀ (Real.sqrt_pos.mpr hpos)).mpr (le_of_sq_le_sq hsq zero_le_one)
-
 /-- **Majority is `(1 / √n)`-regular** [O'Donnell, Example 6.4][ODonnell2014]: for odd arity
 `n = 2 m + 1`, every Fourier coefficient of `Maj_n` has magnitude at most `1 / √n`. -/
 theorem isFourierRegular_signVal_majority (m : ℕ) :
@@ -127,6 +104,6 @@ theorem isFourierRegular_signVal_majority (m : ℕ) :
   intro S _
   have hle := abs_fourierCoeff_signVal_majority_le_singleton m S ⟨0, Nat.succ_pos _⟩
   rw [fourierCoeff_signVal_majority_singleton] at hle
-  exact hle.trans (choose_two_mul_div_four_pow_le_inv_sqrt m)
+  exact hle.trans (Cslib.choose_two_mul_div_four_pow_le_inv_sqrt m)
 
 end Cslib.BitString
