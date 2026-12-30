@@ -41,6 +41,24 @@ register_result "qma-subset-a0pp" where
     a pure quantum witness, completeness at least 2/3 and soundness at most 1/3 yields a GapP \
     function with a signed binary FP threshold. The source uses strict error inequalities."
 
+register_result "awpp-subset-a0pp" where
+  title := "AWPP is contained in A₀PP"
+  topic := "counting complexity"
+  sources := [
+    { paper := Vyalyi2003, theorem := "Observation following Definition 2",
+      locator := "ECCC TR03-021, §1, p. 3; AWPP argument on p. 4" }
+  ]
+  theorems := [Cslib.Complexity.AWPP_subset_A0PP]
+  review := .agentReviewed
+  reviewNote := "Independent six-point source check by a GitHub Copilot research agent \
+    (2026-12-29, not human review), against the 3 April 2003 manuscript, pp. 2–4, via a PDF \
+    preview of https://web.archive.org/web/20260927085922id_/https://eccc.weizmann.ac.il/\
+    report/2003/021/download/ (preview SHA-256 fab61e27e460e842)."
+  scope := "For every input encoding, Lean uses differences of verifier counts and AWPP's \
+    dyadic denominator N rather than the paper's general FP denominator. The weak AWPP bounds \
+    are strict since three does not divide N. Gap 3g and binary FP threshold 2N avoid rounding \
+    the threshold up to the gap on members."
+
 register_result "a0pp-subset-pp" where
   title := "A₀PP is contained in PP"
   topic := "counting complexity"
