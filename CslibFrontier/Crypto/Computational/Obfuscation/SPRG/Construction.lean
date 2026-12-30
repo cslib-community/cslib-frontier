@@ -17,6 +17,9 @@ public import CslibFrontier.Crypto.Primitives.PRG.NC0
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+public import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -30,9 +33,9 @@ of [JainLinSahai2021] (`arXiv:2008.09317v1`, Section 4, pp. 10-19) from any cons
 `NC⁰` PRG family `G : PRG.NC0PRGFamily` and prime-field sparse LPN parameters (`JLS21SPRGParams`):
 
 1. **Computable `privEquiv` and explicit `SparseTerm` generator (`evalG3Terms`, `evalG3`):**
-   packs `(s̄^{⊗h}, {U_i, V_i})` using explicit arithmetic indices (`finFunEquivFinPow`,
-   `uFlatIdx`, `vFlatIdx`), emits explicit bidegree-`(G.zDegree + 1, 2)` sparse terms
-   (`evalG3Terms_valid`), and proves exact honest evaluation (`evalG3_honest_eq`).
+   packs `(s̄^{⊗h}, {U_i, V_i})` using Mathlib's `finFunctionFinEquiv` and `finProdFinEquiv`,
+   emits explicit bidegree-`(G.zDegree + 1, 2)` sparse terms (`evalG3Terms_valid`), and proves
+   exact honest evaluation (`evalG3_honest_eq`).
 2. **Runtime-`(κ, n)` parameter bundle (`JLS21SPRGParams`), `HasLinearSeedLen`, and Claim 4.1
    `HasPolyStretch`:** derives `secDim κ n`, `sampleLen κ n = secDim ^ h`, and truncated
    `outLen κ n = Nat.nthRoot v (sampleLen ^ (v + 1))` so combined seed length satisfies
@@ -41,12 +44,11 @@ of [JainLinSahai2021] (`arXiv:2008.09317v1`, Section 4, pp. 10-19) from any cons
 
 ## Main definitions
 
-* `Cslib.Crypto.Obfuscation.SPRG.halfDeg`, `sBar`, `tensorPow`, `privLenOf`,
-  `finFunEquivFinPow`, `uFlatIdx`, `vFlatIdx`, `tripleFlatEquiv`, `privEquiv`, `privPack`,
-  `RawLinTerm`, `encRawLinTerm`, `linFormRawTermsAux`, `matrixToNatRows`, `finVecToNatList`,
-  `bucketFiberCountNat`, `underCapacityNat`, `bucketRankNat`, `canonicalSlotNat`,
-  `evalG3TermsCoord`, `evalG3Terms`, `evalG3`.
-* `Cslib.Crypto.Obfuscation.SPRG.binRootStep`, `lpnNoiseNum`, `encFinNatVec`, `JLS21SPRGParams`,
+* `Cslib.Crypto.Obfuscation.SPRG.halfDeg`, `sBar`, `tensorPow`, `privLenOf`, `privEquiv`,
+  `privPack`, `RawLinTerm`, `encRawLinTerm`, `linFormRawTermsAux`, `matrixToNatRows`,
+  `finVecToNatList`, `bucketFiberCountNat`, `underCapacityNat`, `bucketRankNat`,
+  `canonicalSlotNat`, `evalG3TermsCoord`, `evalG3Terms`, `evalG3`.
+* `Cslib.Crypto.Obfuscation.SPRG.lpnNoiseNum`, `encFinNatVec`, `JLS21SPRGParams`,
   `JLS21SPRGParams.secDim`, `sampleLen`, `outLen`, `bucketParams`, `Index`, `encIndex`, `pubLen`,
   `privLen`, `idSamp`, `assembleSeeds`, `sdSamp`, `genPoly`, `eval`.
 
@@ -65,7 +67,8 @@ of [JainLinSahai2021] (`arXiv:2008.09317v1`, Section 4, pp. 10-19) from any cons
   (`https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
   `84cdd93364589aee75231ce618c04f24e4182372`), including
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Structure.lean`
-  (Christian Reitwiessner, Samuel Schlesinger).
+  (Christian Reitwiessner, Samuel Schlesinger) and
+  `CslibFrontier/Foundations/Data/List/OfFn.lean` (OpenAI, Karn Seth, Samuel Schlesinger).
 -/
 
 public section
@@ -98,114 +101,17 @@ theorem le_two_mul_halfDeg (d : ℕ) : d ≤ 2 * halfDeg d := by
 @[expose] def privLenOf (h ℓ : ℕ) (P : BucketParams) : ℕ :=
   (ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap + P.numBuckets * P.rankCap * P.matDim
 
-/-- Explicit base-`(k + 1)` equivalence `(Fin h → Fin (k + 1)) ≃ Fin ((k + 1) ^ h)`. -/
-@[expose] def finFunEquivFinPow : (h k : ℕ) → (Fin h → Fin (k + 1)) ≃ Fin ((k + 1) ^ h)
-  | 0, _ =>
-    { toFun := fun _ => ⟨0, by simp⟩
-      invFun := fun _ => Fin.elim0
-      left_inv := fun t => funext fun i => Fin.elim0 i
-      right_inv := fun idx => Fin.ext (by
-        dsimp only
-        have := idx.isLt
-        simp only [pow_zero] at this
-        omega) }
-  | h + 1, k =>
-    let ih := finFunEquivFinPow h k
-    { toFun := fun t =>
-        ⟨(t 0).val + (k + 1) * (ih (t ∘ Fin.succ)).val, by
-          have h0 := (t 0).isLt
-          have h1 := (ih (t ∘ Fin.succ)).isLt
-          rw [pow_succ']
-          nlinarith⟩
-      invFun := fun idx =>
-        Fin.cons ⟨idx.val % (k + 1), Nat.mod_lt _ (Nat.succ_pos k)⟩
-          (ih.symm ⟨idx.val / (k + 1), by
-            rw [Nat.div_lt_iff_lt_mul (Nat.succ_pos k), mul_comm, ← pow_succ']
-            exact idx.isLt⟩)
-      left_inv := fun t => by
-        funext r
-        refine Fin.cases ?_ (fun r' => ?_) r
-        · simp [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (t 0).isLt]
-        · simp only [Fin.cons_succ]
-          have hdiv : ((t 0).val + (k + 1) * (ih (t ∘ Fin.succ)).val) / (k + 1) =
-              (ih (t ∘ Fin.succ)).val := by
-            rw [Nat.add_mul_div_left _ _ (Nat.succ_pos k), Nat.div_eq_of_lt (t 0).isLt, zero_add]
-          rw [show (⟨((t 0).val + (k + 1) * (ih (t ∘ Fin.succ)).val) / (k + 1), by
-              rw [hdiv]; exact (ih (t ∘ Fin.succ)).isLt⟩ : Fin ((k + 1) ^ h)) = ih (t ∘ Fin.succ)
-            from Fin.ext hdiv, ih.symm_apply_apply]
-          rfl
-      right_inv := fun idx => Fin.ext <| by
-        simp only [Fin.cons_zero, Function.comp_def, Fin.cons_succ, ih.apply_symm_apply]
-        exact (Nat.mod_add_div idx.val (k + 1)).trans rfl }
-
-/-- Explicit row-major flat index for `U` entries `(i, k, a)`. -/
-@[expose] def uFlatIdx (P : BucketParams) (i : Fin P.numBuckets) (k : Fin P.matDim)
-    (a : Fin P.rankCap) : Fin (P.numBuckets * P.matDim * P.rankCap) :=
-  ⟨(i.val * P.matDim + k.val) * P.rankCap + a.val, by
-    have h1 : i.val * P.matDim + k.val < P.numBuckets * P.matDim := by
-      have := (Nat.add_one_mul i.val P.matDim).symm ▸ Nat.mul_le_mul_right P.matDim i.isLt
-      omega
-    have h2 := (Nat.add_one_mul (i.val * P.matDim + k.val) P.rankCap).symm ▸
-      Nat.mul_le_mul_right P.rankCap h1
-    omega⟩
-
-/-- Explicit row-major flat index for `V` entries `(i, a, l)`. -/
-@[expose] def vFlatIdx (P : BucketParams) (i : Fin P.numBuckets) (a : Fin P.rankCap)
-    (l : Fin P.matDim) : Fin (P.numBuckets * P.rankCap * P.matDim) :=
-  ⟨(i.val * P.rankCap + a.val) * P.matDim + l.val, by
-    have h1 : i.val * P.rankCap + a.val < P.numBuckets * P.rankCap := by
-      have := (Nat.add_one_mul i.val P.rankCap).symm ▸ Nat.mul_le_mul_right P.rankCap i.isLt
-      omega
-    have h2 := (Nat.add_one_mul (i.val * P.rankCap + a.val) P.matDim).symm ▸
-      Nat.mul_le_mul_right P.matDim h1
-    omega⟩
-
-/-- Explicit row-major equivalence `(Fin a × Fin b × Fin c) ≃ Fin (a * b * c)`. -/
-@[expose] def tripleFlatEquiv (a b c : ℕ) : (Fin a × Fin b × Fin c) ≃ Fin (a * b * c) where
-  toFun := fun ⟨i, j, k⟩ =>
-    ⟨(i.val * b + j.val) * c + k.val, by
-      have h1 : i.val * b + j.val < a * b := by
-        have := (Nat.add_one_mul i.val b).symm ▸ Nat.mul_le_mul_right b i.isLt
-        omega
-      have h2 := (Nat.add_one_mul (i.val * b + j.val) c).symm ▸ Nat.mul_le_mul_right c h1
-      omega⟩
-  invFun idx :=
-    have hc : 0 < c := Nat.pos_of_ne_zero fun h => by
-      subst h; exact Nat.not_lt_zero _ idx.isLt
-    have hb : 0 < b := Nat.pos_of_ne_zero fun h => by
-      subst h; have := idx.isLt; simp at this
-    have hq : idx.val / c < a * b := (Nat.div_lt_iff_lt_mul hc).mpr idx.isLt
-    (⟨(idx.val / c) / b, (Nat.div_lt_iff_lt_mul hb).mpr hq⟩,
-     ⟨(idx.val / c) % b, Nat.mod_lt _ hb⟩,
-     ⟨idx.val % c, Nat.mod_lt _ hc⟩)
-  left_inv := fun ⟨i, j, k⟩ => by
-    dsimp only
-    have hc : 0 < c := lt_of_le_of_lt (Nat.zero_le _) k.isLt
-    have hb : 0 < b := lt_of_le_of_lt (Nat.zero_le _) j.isLt
-    have hdiv1 : ((i.val * b + j.val) * c + k.val) / c = i.val * b + j.val := by
-      rw [mul_comm _ c, Nat.mul_add_div hc, Nat.div_eq_of_lt k.isLt, add_zero]
-    refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) (Fin.ext ?_))
-    · dsimp only; rw [hdiv1, mul_comm _ b, Nat.mul_add_div hb, Nat.div_eq_of_lt j.isLt, add_zero]
-    · dsimp only; rw [hdiv1, mul_comm _ b, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
-    · dsimp only; rw [mul_comm _ c, Nat.mul_add_mod, Nat.mod_eq_of_lt k.isLt]
-  right_inv idx := Fin.ext <| by
-    dsimp only
-    have hc : 0 < c := Nat.pos_of_ne_zero fun h => by
-      subst h; exact Nat.not_lt_zero _ idx.isLt
-    have hb : 0 < b := Nat.pos_of_ne_zero fun h => by
-      subst h; have := idx.isLt; simp at this
-    have h1 : (idx.val / c) / b * b + (idx.val / c) % b = idx.val / c := by
-      rw [mul_comm, Nat.div_add_mod]
-    rw [h1, mul_comm, Nat.div_add_mod]
-
 /-- Explicit computable equivalence indexing `(s̄^{⊗h}, {U_i}, {V_i})` inside
 `Fin (privLenOf h ℓ P)`. -/
 @[expose] def privEquiv (h ℓ : ℕ) (P : BucketParams) :
     ((Fin h → Fin (ℓ + 1)) ⊕ (Fin P.numBuckets × Fin P.matDim × Fin P.rankCap) ⊕
       (Fin P.numBuckets × Fin P.rankCap × Fin P.matDim)) ≃ Fin (privLenOf h ℓ P) :=
   ((Equiv.sumAssoc _ _ _).symm.trans
-    (((finFunEquivFinPow h ℓ).sumCongr (tripleFlatEquiv P.numBuckets P.matDim P.rankCap)).sumCongr
-      (tripleFlatEquiv P.numBuckets P.rankCap P.matDim))).trans
+    ((finFunctionFinEquiv.sumCongr
+      ((Equiv.prodAssoc _ _ _).symm.trans
+        ((finProdFinEquiv.prodCongr (Equiv.refl _)).trans finProdFinEquiv))).sumCongr
+      ((Equiv.prodAssoc _ _ _).symm.trans
+        ((finProdFinEquiv.prodCongr (Equiv.refl _)).trans finProdFinEquiv)))).trans
     ((finSumFinEquiv.sumCongr (Equiv.refl _)).trans finSumFinEquiv)
 
 /-- Pack `(sHat, U, V)` into a flat private seed vector over `ZMod p`. -/
@@ -223,10 +129,14 @@ theorem privPack_tensor {h ℓ p : ℕ} {P : BucketParams}
     (U : Fin P.numBuckets → Matrix (Fin P.matDim) (Fin P.rankCap) (ZMod p))
     (V : Fin P.numBuckets → Matrix (Fin P.rankCap) (Fin P.matDim) (ZMod p))
     (idx : Fin ((ℓ + 1) ^ h)) :
-    privPack sHat U V ⟨idx.val, by dsimp only [privLenOf]; omega⟩ =
-      sHat ((finFunEquivFinPow h ℓ).symm idx) := by
-  have heq : (⟨idx.val, by dsimp only [privLenOf]; omega⟩ : Fin (privLenOf h ℓ P)) =
-      privEquiv h ℓ P (Sum.inl ((finFunEquivFinPow h ℓ).symm idx)) := Fin.ext <| by
+    privPack sHat U V ⟨idx.val, by
+      dsimp only [privLenOf]
+      omega⟩ =
+      sHat (finFunctionFinEquiv.symm idx) := by
+  have heq : (⟨idx.val, by
+        dsimp only [privLenOf]
+        omega⟩ : Fin (privLenOf h ℓ P)) =
+      privEquiv h ℓ P (Sum.inl (finFunctionFinEquiv.symm idx)) := Fin.ext <| by
     simp only [privEquiv, Equiv.trans_apply, Equiv.sumAssoc_symm_apply_inl,
       Equiv.sumCongr_apply, Sum.map_inl, Equiv.apply_symm_apply]
     rfl
@@ -239,10 +149,14 @@ theorem privPack_u {h ℓ p : ℕ} {P : BucketParams}
     (V : Fin P.numBuckets → Matrix (Fin P.rankCap) (Fin P.matDim) (ZMod p))
     (i : Fin P.numBuckets) (k : Fin P.matDim) (a : Fin P.rankCap) :
     privPack sHat U V
-      ⟨(ℓ + 1) ^ h + (uFlatIdx P i k a).val, by
-        have := (uFlatIdx P i k a).isLt; dsimp only [privLenOf]; omega⟩ = U i k a := by
-  have heq : (⟨(ℓ + 1) ^ h + (uFlatIdx P i k a).val, by
-        have := (uFlatIdx P i k a).isLt; dsimp only [privLenOf]; omega⟩ : Fin (privLenOf h ℓ P)) =
+      ⟨(ℓ + 1) ^ h + (finProdFinEquiv (finProdFinEquiv (i, k), a)).val, by
+        have := (finProdFinEquiv (finProdFinEquiv (i, k), a)).isLt
+        dsimp only [privLenOf]
+        omega⟩ = U i k a := by
+  have heq : (⟨(ℓ + 1) ^ h + (finProdFinEquiv (finProdFinEquiv (i, k), a)).val, by
+        have := (finProdFinEquiv (finProdFinEquiv (i, k), a)).isLt
+        dsimp only [privLenOf]
+        omega⟩ : Fin (privLenOf h ℓ P)) =
       privEquiv h ℓ P (Sum.inr (Sum.inl (i, k, a))) := Fin.ext rfl
   rw [heq, privPack, Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr, Sum.elim_inl]
 
@@ -253,10 +167,16 @@ theorem privPack_v {h ℓ p : ℕ} {P : BucketParams}
     (V : Fin P.numBuckets → Matrix (Fin P.rankCap) (Fin P.matDim) (ZMod p))
     (i : Fin P.numBuckets) (a : Fin P.rankCap) (l : Fin P.matDim) :
     privPack sHat U V
-      ⟨(ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap + (vFlatIdx P i a l).val, by
-        have := (vFlatIdx P i a l).isLt; dsimp only [privLenOf]; omega⟩ = V i a l := by
-  have heq : (⟨(ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap + (vFlatIdx P i a l).val, by
-        have := (vFlatIdx P i a l).isLt; dsimp only [privLenOf]; omega⟩ : Fin (privLenOf h ℓ P)) =
+      ⟨(ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap +
+        (finProdFinEquiv (finProdFinEquiv (i, a), l)).val, by
+        have := (finProdFinEquiv (finProdFinEquiv (i, a), l)).isLt
+        dsimp only [privLenOf]
+        omega⟩ = V i a l := by
+  have heq : (⟨(ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap +
+        (finProdFinEquiv (finProdFinEquiv (i, a), l)).val, by
+        have := (finProdFinEquiv (finProdFinEquiv (i, a), l)).isLt
+        dsimp only [privLenOf]
+        omega⟩ : Fin (privLenOf h ℓ P)) =
       privEquiv h ℓ P (Sum.inr (Sum.inr (i, a, l))) := Fin.ext rfl
   rw [heq, privPack, Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr, Sum.elim_inr]
 
@@ -302,7 +222,9 @@ private theorem linFormRawTermsAux_spec {p ℓ n : ℕ} (aRows : List (List ℕ)
     simp only [linFormRawTermsAux, List.tail_nil, List.mem_map] at ht
     obtain ⟨u, hu, rfl⟩ := ht
     obtain ⟨hv, hl, hi⟩ := linFormRawTermsAux_spec aRows h [] (by simp) u hu
-    exact ⟨hv, hl, by rw [pow_succ']; nlinarith⟩
+    exact ⟨hv, hl, by
+      rw [pow_succ']
+      nlinarith⟩
   | h + 1, i :: rest, hL, t, ht => by
     have hiLt : i < n := hL i List.mem_cons_self
     have hrest : ∀ a ∈ rest, a < n := fun a ha => hL a (List.mem_cons_of_mem i ha)
@@ -311,9 +233,13 @@ private theorem linFormRawTermsAux_spec {p ℓ n : ℕ} (aRows : List (List ℕ)
     obtain ⟨u, hu, hcase⟩ := ht
     obtain ⟨hv, hl, hi⟩ := linFormRawTermsAux_spec aRows h rest hrest u hu
     rcases hcase with ⟨c, hcLt, rfl⟩ | rfl
-    · exact ⟨hv, hl.trans (Nat.le_succ _), by rw [pow_succ']; nlinarith⟩
+    · exact ⟨hv, hl.trans (Nat.le_succ _), by
+        rw [pow_succ']
+        nlinarith⟩
     · exact ⟨fun a ha => (List.mem_cons.mp ha).elim (· ▸ hiLt) (hv a),
-        Nat.succ_le_succ hl, by rw [pow_succ']; nlinarith⟩
+        Nat.succ_le_succ hl, by
+          rw [pow_succ']
+          nlinarith⟩
 
 /-- Convert a matrix `A : Matrix (Fin n) (Fin ℓ) (ZMod p)` to nested residue rows. -/
 @[expose] def matrixToNatRows {n ℓ p : ℕ} (A : Matrix (Fin n) (Fin ℓ) (ZMod p)) :
@@ -324,23 +250,11 @@ private theorem linFormRawTermsAux_spec {p ℓ n : ℕ} (aRows : List (List ℕ)
 @[expose] def finVecToNatList {m B : ℕ} (φ : Fin m → Fin B) : List ℕ :=
   List.ofFn fun j => (φ j).val
 
-private theorem list_sum_flatMap {α β R : Type*} [AddCommMonoid R] (l : List α)
-    (f : α → List β) (g : β → R) :
-    ((l.flatMap f).map g).sum = (l.map fun a => ((f a).map g).sum).sum := by
-  induction l with
-  | nil => simp
-  | cons a rest ih => simp [List.flatMap_cons, List.map_append, List.sum_append, ih]
-
-private theorem list_sum_map_range {R : Type*} [AddCommMonoid R] (m : ℕ) (g : ℕ → R) :
-    ((List.range m).map g).sum = ∑ k : Fin m, g k.val := by
-  rw [← List.sum_ofFn]
-  exact congrArg List.sum (List.ext_getElem (by simp) fun k hk _ => by simp at hk; simp)
-
 private noncomputable def evalLinFormTerm {n ℓ p : ℕ} (b : Fin n → ZMod p) (s : Fin ℓ → ZMod p)
     (h : ℕ) (t : RawLinTerm) : ZMod p :=
   (t.coeff : ZMod p) * (t.pubVars.map fun a => if ha : a < n then b ⟨a, ha⟩ else 1).prod *
     if hidx : t.privIdx < (ℓ + 1) ^ h then
-      tensorPow h (sBar s) ((finFunEquivFinPow h ℓ).symm ⟨t.privIdx, hidx⟩)
+      tensorPow h (sBar s) (finFunctionFinEquiv.symm ⟨t.privIdx, hidx⟩)
     else 0
 
 private noncomputable def evalSparseTermAt {p nPub nPriv : ℕ} (pub : Fin nPub → ZMod p)
@@ -348,19 +262,20 @@ private noncomputable def evalSparseTermAt {p nPub nPriv : ℕ} (pub : Fin nPub 
   t.coeff * (t.pubVars.map fun i => if hi : i < nPub then pub ⟨i, hi⟩ else 1).prod *
     (t.privVars.map fun k => if hk : k < nPriv then priv ⟨k, hk⟩ else 1).prod
 
-private theorem tensorPow_finFunEquivFinPow_step {ℓ p : ℕ} (s : Fin ℓ → ZMod p) (h c idx : ℕ)
+private theorem tensorPow_finFunctionFinEquiv_step {ℓ p : ℕ} (s : Fin ℓ → ZMod p) (h c idx : ℕ)
     (hc : c < ℓ + 1) (hidx : idx < (ℓ + 1) ^ h)
     (hstep : c + (ℓ + 1) * idx < (ℓ + 1) ^ (h + 1)) :
-    tensorPow (h + 1) (sBar s) ((finFunEquivFinPow (h + 1) ℓ).symm ⟨c + (ℓ + 1) * idx, hstep⟩) =
-      sBar s ⟨c, hc⟩ * tensorPow h (sBar s) ((finFunEquivFinPow h ℓ).symm ⟨idx, hidx⟩) := by
-  simp only [tensorPow, Fin.prod_univ_succ, finFunEquivFinPow, Equiv.coe_fn_symm_mk,
-    Fin.cons_zero, Fin.cons_succ]
-  have hmod : (c + (ℓ + 1) * idx) % (ℓ + 1) = c := by
-    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hc]
-  have hdiv : (c + (ℓ + 1) * idx) / (ℓ + 1) = idx := by
-    rw [Nat.add_mul_div_left _ _ (Nat.succ_pos ℓ), Nat.div_eq_of_lt hc, zero_add]
-  rw [show (⟨(c + (ℓ + 1) * idx) % (ℓ + 1), _⟩ : Fin (ℓ + 1)) = ⟨c, hc⟩ from Fin.ext hmod,
-    show (⟨(c + (ℓ + 1) * idx) / (ℓ + 1), _⟩ : Fin ((ℓ + 1) ^ h)) = ⟨idx, hidx⟩ from Fin.ext hdiv]
+    tensorPow (h + 1) (sBar s) (finFunctionFinEquiv.symm ⟨c + (ℓ + 1) * idx, hstep⟩) =
+      sBar s ⟨c, hc⟩ * tensorPow h (sBar s) (finFunctionFinEquiv.symm ⟨idx, hidx⟩) := by
+  have h0 : finFunctionFinEquiv.symm (⟨c + (ℓ + 1) * idx, hstep⟩ : Fin ((ℓ + 1) ^ (h + 1))) 0 =
+      ⟨c, hc⟩ := Fin.ext <| by
+    simp [finFunctionFinEquiv_symm_apply_val, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hc]
+  have hsucc (r : Fin h) :
+      finFunctionFinEquiv.symm (⟨c + (ℓ + 1) * idx, hstep⟩ : Fin ((ℓ + 1) ^ (h + 1))) r.succ =
+        finFunctionFinEquiv.symm (⟨idx, hidx⟩ : Fin ((ℓ + 1) ^ h)) r := Fin.ext <| by
+    simp [finFunctionFinEquiv_symm_apply_val, pow_succ', ← Nat.div_div_eq_div_mul,
+      Nat.add_mul_div_left _ _ (Nat.succ_pos ℓ), Nat.div_eq_of_lt hc]
+  simp [tensorPow, Fin.prod_univ_succ, h0, hsucc]
 
 private theorem eval_linFormRawTermsAux_step {n ℓ p : ℕ} [NeZero p]
     (A : Matrix (Fin n) (Fin ℓ) (ZMod p)) (b : Fin n → ZMod p) (s : Fin ℓ → ZMod p)
@@ -380,13 +295,15 @@ private theorem eval_linFormRawTermsAux_step {n ℓ p : ℕ} [NeZero p]
     rw [hv, Nat.mod_eq_of_lt hltp, ZMod.natCast_mod, Nat.cast_sub hltp.le, ZMod.natCast_self,
       ZMod.natCast_zmod_val, zero_sub]
   rw [List.map_append, List.sum_append, List.map_singleton, List.sum_singleton, List.map_map,
-    Function.comp_def, list_sum_map_range]
-  have hlastIdx : ℓ + (ℓ + 1) * u.privIdx < (ℓ + 1) ^ (h + 1) := by rw [pow_succ']; nlinarith
+    Function.comp_def, List.sum_map_range]
+  have hlastIdx : ℓ + (ℓ + 1) * u.privIdx < (ℓ + 1) ^ (h + 1) := by
+    rw [pow_succ']
+    nlinarith
   have hlast : evalLinFormTerm b s (h + 1) ⟨u.coeff, i :: u.pubVars, ℓ + (ℓ + 1) * u.privIdx⟩ =
       b ⟨i, hiLt⟩ * evalLinFormTerm b s h u := by
     simp only [evalLinFormTerm, dite_eq_left hlastIdx, dite_eq_left huLt, List.map_cons,
       List.prod_cons, dite_eq_left hiLt]
-    rw [tensorPow_finFunEquivFinPow_step s h ℓ u.privIdx (Nat.lt_succ_self ℓ) huLt hlastIdx]
+    rw [tensorPow_finFunctionFinEquiv_step s h ℓ u.privIdx (Nat.lt_succ_self ℓ) huLt hlastIdx]
     simp only [sBar, show (⟨ℓ, Nat.lt_succ_self ℓ⟩ : Fin (ℓ + 1)) = Fin.last ℓ from rfl,
       Fin.snoc_last, one_mul]
     ring
@@ -397,10 +314,12 @@ private theorem eval_linFormRawTermsAux_step {n ℓ p : ℕ} [NeZero p]
     simp only [Matrix.mulVec, dotProduct, ← Finset.sum_neg_distrib, Finset.sum_mul]
     refine Finset.sum_congr rfl fun c _ => ?_
     have hidx : c.val + (ℓ + 1) * u.privIdx < (ℓ + 1) ^ (h + 1) := by
-      have := c.isLt; rw [pow_succ']; nlinarith
+      have := c.isLt
+      rw [pow_succ']
+      nlinarith
     simp only [evalLinFormTerm, dite_eq_left hidx, dite_eq_left huLt, ZMod.natCast_mod,
       Nat.cast_mul, hrow c]
-    rw [tensorPow_finFunEquivFinPow_step s h c.val u.privIdx
+    rw [tensorPow_finFunctionFinEquiv_step s h c.val u.privIdx
       (c.isLt.trans (Nat.lt_succ_self ℓ)) huLt hidx]
     simp only [sBar, show (⟨c.val, c.isLt.trans (Nat.lt_succ_self ℓ)⟩ : Fin (ℓ + 1)) =
       c.castSucc from rfl, Fin.snoc_castSucc]
@@ -421,9 +340,11 @@ private theorem eval_linFormRawTermsAux {n ℓ p : ℕ} [NeZero p]
       List.prod_nil] at ih ⊢
     refine (congrArg List.sum (List.map_congr_left fun u hu => ?_)).trans ih
     obtain ⟨-, -, huLt⟩ := linFormRawTermsAux_spec (n := n) (matrixToNatRows A) h [] (by simp) u hu
-    have hidxLt : ℓ + (ℓ + 1) * u.privIdx < (ℓ + 1) ^ (h + 1) := by rw [pow_succ']; nlinarith
+    have hidxLt : ℓ + (ℓ + 1) * u.privIdx < (ℓ + 1) ^ (h + 1) := by
+      rw [pow_succ']
+      nlinarith
     simp only [evalLinFormTerm, dite_eq_left huLt, dite_eq_left hidxLt]
-    rw [tensorPow_finFunEquivFinPow_step s h ℓ u.privIdx (Nat.lt_succ_self ℓ) huLt hidxLt]
+    rw [tensorPow_finFunctionFinEquiv_step s h ℓ u.privIdx (Nat.lt_succ_self ℓ) huLt hidxLt]
     simp only [sBar, show (⟨ℓ, Nat.lt_succ_self ℓ⟩ : Fin (ℓ + 1)) = Fin.last ℓ from rfl,
       Fin.snoc_last, one_mul]
   | h + 1, i :: rest, hlen, hL => by
@@ -431,7 +352,7 @@ private theorem eval_linFormRawTermsAux {n ℓ p : ℕ} [NeZero p]
     have hrest : ∀ a ∈ rest, a < n := fun a ha => hL a (List.mem_cons_of_mem i ha)
     have ih := eval_linFormRawTermsAux A b s h rest (by simpa using hlen) hrest
     simp only [linFormRawTermsAux, List.tail_cons, List.map_cons, List.prod_cons, dite_eq_left hiLt]
-    rw [list_sum_flatMap, ← ih, ← List.sum_map_mul_left]
+    rw [List.sum_map_flatMap, ← ih, ← List.sum_map_mul_left]
     refine congrArg List.sum (List.map_congr_left fun u hu => ?_)
     obtain ⟨-, -, huLt⟩ := linFormRawTermsAux_spec (matrixToNatRows A) h rest hrest u hu
     exact eval_linFormRawTermsAux_step A b s h i hiLt u huLt
@@ -460,20 +381,10 @@ private theorem eval_linFormRawTermsAux {n ℓ p : ℕ} [NeZero p]
 private theorem bucketFiberCountNat_eq {m B : ℕ} (φ : Fin m → Fin B) (i : Fin B) :
     bucketFiberCountNat m B (finVecToNatList φ) i.val = (bucketFiber φ i).card := by
   dsimp only [bucketFiberCountNat, finVecToNatList, bucketFiber]
-  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_bij (fun a _ => ⟨a, by
-      have := List.mem_toFinset.mp ‹_›
-      exact List.mem_range.mp (List.mem_filter.mp this).1⟩)
-    (fun a ha => by
-      have hf := List.mem_filter.mp (List.mem_toFinset.mp ha)
-      have haLt := List.mem_range.mp hf.1
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, haLt, ↓reduceDIte,
-        Option.getD_some, Nat.mod_eq_of_lt (φ ⟨a, haLt⟩).isLt, beq_iff_eq] at hf
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, Fin.ext hf.2⟩)
-    (fun _ _ _ _ eq => congrArg Fin.val eq)
-    (fun j hj => ⟨j.val, List.mem_toFinset.mpr (List.mem_filter.mpr ⟨List.mem_range.mpr j.isLt, by
-      simp [List.getD_eq_getElem?_getD, j.isLt, (Finset.mem_filter.mp hj).2,
-        Nat.mod_eq_of_lt i.isLt]⟩), Fin.ext rfl⟩)
+  rw [← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
+  congr 1
+  ext j
+  simp [List.getD_eq_getElem?_getD, Nat.mod_eq_of_lt (φ j).isLt, Fin.ext_iff]
 
 /-- `underCapacityNat P (finVecToNatList φ)` agrees with `decide (UnderCapacity φ P.capacity)`. -/
 theorem underCapacityNat_eq (P : BucketParams) (φ : Fin P.outLen → Fin P.numBuckets) :
@@ -493,22 +404,18 @@ theorem bucketRankNat_eq {m B : ℕ} (φ : Fin m → Fin B) (j : Fin m) :
   dsimp only [bucketRankNat, finVecToNatList, bucketRank]
   have hmodj : (List.ofFn fun k => (φ k).val).getD j.val 0 % B = (φ j).val := by
     simp [List.getD_eq_getElem?_getD, j.isLt, Nat.mod_eq_of_lt (φ j).isLt]
-  rw [hmodj, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_bij (fun a ha => ⟨a, (List.mem_range.mp
-      (List.mem_filter.mp (List.mem_toFinset.mp ha)).1).trans j.isLt⟩)
+  rw [hmodj, ← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
+  refine Finset.card_bij (fun a _ => ⟨a.val, a.isLt.trans j.isLt⟩)
     (fun a ha => by
-      have hf := List.mem_filter.mp (List.mem_toFinset.mp ha)
-      have haLt := List.mem_range.mp hf.1
-      have haM := haLt.trans j.isLt
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, haM, ↓reduceDIte,
-        Option.getD_some, Nat.mod_eq_of_lt (φ ⟨a, haM⟩).isLt, beq_iff_eq] at hf
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, haLt, Fin.ext hf.2⟩)
-    (fun _ _ _ _ eq => congrArg Fin.val eq)
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.getD_eq_getElem?_getD,
+        List.getElem?_ofFn, a.isLt.trans j.isLt, ↓reduceDIte, Option.getD_some,
+        Nat.mod_eq_of_lt (φ ⟨a.val, a.isLt.trans j.isLt⟩).isLt, beq_iff_eq] at ha
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, a.isLt, Fin.ext ha⟩)
+    (fun _ _ _ _ eq => Fin.ext (Fin.mk.inj eq))
     (fun j' hj' => by
       obtain ⟨-, hlt, hφ⟩ := Finset.mem_filter.mp hj'
-      exact ⟨j'.val, List.mem_toFinset.mpr (List.mem_filter.mpr ⟨List.mem_range.mpr hlt, by
-        simp [List.getD_eq_getElem?_getD, j'.isLt, hφ, Nat.mod_eq_of_lt (φ j).isLt]⟩),
-        Fin.ext rfl⟩)
+      exact ⟨⟨j'.val, hlt⟩, by
+        simp [List.getD_eq_getElem?_getD, j'.isLt, hφ, Nat.mod_eq_of_lt (φ j).isLt], rfl⟩)
 
 /-- `canonicalSlotNat P (finVecToNatList φ) j.val` agrees identically with `canonicalSlot`. -/
 theorem canonicalSlotNat_eq (P : BucketParams) [NeZero P.matDim]
@@ -546,7 +453,10 @@ private theorem canonicalSlotNat_lt (P : BucketParams) [NeZero P.numBuckets] [Ne
           exact (lt_irrefl j) (List.mem_range.mp
             (List.mem_filter.mp (List.mem_toFinset.mp (hsub hj2))).1)
       exact hsub.trans_le hall
-    exact ⟨Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hbc), Nat.mod_lt _ (NeZero.pos P.matDim)⟩
+    exact ⟨Nat.div_lt_of_lt_mul (by
+        rw [mul_comm]
+        exact hbc),
+      Nat.mod_lt _ (NeZero.pos P.matDim)⟩
   · exact ⟨NeZero.pos P.matDim, NeZero.pos P.matDim⟩
 
 /-- Explicit bidegree-`(G.zDegree + 1, 2)` sparse term list for output coordinate `j` of `G^(3)`. -/
@@ -618,11 +528,17 @@ theorem evalG3Terms_valid (G : PRG.NC0PRGFamily) {p n ℓ : ℕ} (P : BucketPara
       Nat.mod_lt _ (NeZero.pos P.numBuckets)
     have hslot := canonicalSlotNat_lt P φList hj
     have huLt : (φList.getD j 0 % P.numBuckets * P.matDim + (canonicalSlotNat P φList j).1) *
-        P.rankCap + a < P.numBuckets * P.matDim * P.rankCap :=
-      (uFlatIdx P ⟨_, hbkt⟩ ⟨_, hslot.1⟩ ⟨a, ha⟩).isLt
+        P.rankCap + a < P.numBuckets * P.matDim * P.rankCap := by
+      have hlt := (finProdFinEquiv
+        (finProdFinEquiv ((⟨_, hbkt⟩ : Fin P.numBuckets), (⟨_, hslot.1⟩ : Fin P.matDim)),
+          (⟨a, ha⟩ : Fin P.rankCap))).isLt
+      simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using hlt
     have hvLt : (φList.getD j 0 % P.numBuckets * P.rankCap + a) * P.matDim +
-        (canonicalSlotNat P φList j).2 < P.numBuckets * P.rankCap * P.matDim :=
-      (vFlatIdx P ⟨_, hbkt⟩ ⟨a, ha⟩ ⟨_, hslot.2⟩).isLt
+        (canonicalSlotNat P φList j).2 < P.numBuckets * P.rankCap * P.matDim := by
+      have hlt := (finProdFinEquiv
+        (finProdFinEquiv ((⟨_, hbkt⟩ : Fin P.numBuckets), (⟨a, ha⟩ : Fin P.rankCap)),
+          (⟨_, hslot.2⟩ : Fin P.matDim))).isLt
+      simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using hlt
     refine ⟨by simp, fun k hk => ?_, by simp, by simp⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
     rcases hk with rfl | rfl <;> dsimp only [privLenOf] <;> omega
@@ -669,12 +585,14 @@ private theorem eval_g1Monomial_honest (G : PRG.NC0PRGFamily) {n ℓ p : ℕ} [N
       exact Fin.snoc_castSucc (α := fun _ => ZMod p) flag b ⟨i, hlt⟩)
   have hprivTerm (t : RawLinTerm) (ht : t.privIdx < (ℓ + 1) ^ h) :
       (if hk : t.privIdx < privLenOf h ℓ P then priv ⟨t.privIdx, hk⟩ else 1) =
-        tensorPow h (sBar s) ((finFunEquivFinPow h ℓ).symm ⟨t.privIdx, ht⟩) := by
-    rw [dite_eq_left (by dsimp only [privLenOf]; omega)]
+        tensorPow h (sBar s) (finFunctionFinEquiv.symm ⟨t.privIdx, ht⟩) := by
+    rw [dite_eq_left (by
+      dsimp only [privLenOf]
+      omega)]
     exact privPack_tensor (tensorPow h (sBar s)) U V ⟨t.privIdx, ht⟩
   conv_rhs => rw [← List.take_append_drop h m.vars, List.map_append, List.prod_append]
   rw [← eval_linFormRawTermsAux A b s h _ (List.length_take_le h _) htakeLt,
-    ← eval_linFormRawTermsAux A b s h _ hdropLen hdropLt, list_sum_flatMap,
+    ← eval_linFormRawTermsAux A b s h _ hdropLen hdropLt, List.sum_map_flatMap,
     ← List.sum_map_mul_right, ← List.sum_map_mul_left, ← List.sum_map_mul_left]
   refine congrArg List.sum (List.map_congr_left fun t1 ht1 => ?_)
   obtain ⟨hv1, -, hi1⟩ := linFormRawTermsAux_spec (matrixToNatRows A) h _ htakeLt t1 ht1
@@ -708,31 +626,29 @@ private theorem eval_g2Terms_honest (G : PRG.NC0PRGFamily) {n ℓ p : ℕ}
   intro h pub
   have hbkt : (finVecToNatList φ).getD j.val 0 % P.numBuckets = (φ j).val := by
     simp [finVecToNatList, List.getD_eq_getElem?_getD, j.isLt, Nat.mod_eq_of_lt (φ j).isLt]
-  rw [List.map_map, Function.comp_def, Matrix.mul_apply, Finset.mul_sum, list_sum_map_range]
+  rw [List.map_map, Function.comp_def, Matrix.mul_apply, Finset.mul_sum, List.sum_map_range]
   refine Finset.sum_congr rfl fun a _ => ?_
   rw [hbkt, canonicalSlotNat_eq P φ j]
-  have huLt : (ℓ + 1) ^ h + (uFlatIdx P (φ j) (canonicalSlot (s := P.matDim) φ j).1 a).val <
-      privLenOf h ℓ P := by
-    have := (uFlatIdx P (φ j) (canonicalSlot (s := P.matDim) φ j).1 a).isLt
-    dsimp only [privLenOf]; omega
-  have hvLt : (ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap +
-      (vFlatIdx P (φ j) a (canonicalSlot (s := P.matDim) φ j).2).val < privLenOf h ℓ P := by
-    have := (vFlatIdx P (φ j) a (canonicalSlot (s := P.matDim) φ j).2).isLt
-    dsimp only [privLenOf]; omega
+  let uIdx := finProdFinEquiv (finProdFinEquiv (φ j, (canonicalSlot (s := P.matDim) φ j).1), a)
+  let vIdx := finProdFinEquiv (finProdFinEquiv (φ j, a), (canonicalSlot (s := P.matDim) φ j).2)
+  have huLt : (ℓ + 1) ^ h + uIdx.val < privLenOf h ℓ P :=
+    (Nat.add_lt_add_left uIdx.isLt _).trans_le (Nat.le_add_right _ _)
+  have hvLt : (ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap + vIdx.val < privLenOf h ℓ P :=
+    Nat.add_lt_add_left vIdx.isLt _
   simp only [evalSparseTermAt, List.map_cons, List.prod_cons, List.map_nil, List.prod_nil, one_mul,
     mul_one, dite_eq_left (Nat.lt_succ_self n),
     show pub ⟨n, Nat.lt_succ_self n⟩ = flag from Fin.snoc_last _ _,
     show (ℓ + 1) ^ h + ((φ j).val * P.matDim + (canonicalSlot (s := P.matDim) φ j).1.val) *
-        P.rankCap + a.val =
-      (ℓ + 1) ^ h + (uFlatIdx P (φ j) (canonicalSlot (s := P.matDim) φ j).1 a).val by
-        dsimp only [uFlatIdx]; omega,
+        P.rankCap + a.val = (ℓ + 1) ^ h + uIdx.val by
+      simp only [uIdx, finProdFinEquiv_apply_val]
+      ring,
     show (ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap +
         ((φ j).val * P.rankCap + a.val) * P.matDim + (canonicalSlot (s := P.matDim) φ j).2.val =
-      (ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap +
-        (vFlatIdx P (φ j) a (canonicalSlot (s := P.matDim) φ j).2).val by
-        dsimp only [vFlatIdx]; omega,
-    dite_eq_left huLt, dite_eq_left hvLt,
-    privPack_u (tensorPow h (sBar s)) U V, privPack_v (tensorPow h (sBar s)) U V]
+      (ℓ + 1) ^ h + P.numBuckets * P.matDim * P.rankCap + vIdx.val by
+      simp only [vIdx, finProdFinEquiv_apply_val]
+      ring,
+    dite_eq_left huLt, dite_eq_left hvLt]
+  rw [privPack_u (tensorPow h (sBar s)) U V, privPack_v (tensorPow h (sBar s)) U V]
 
 /-- **Exact honest evaluation correctness**: when `b = A *ᵥ s + e + σ`, `flag = bucketFlag`,
 `sHat = s̄^{⊗h}`, and `(U, V)` are the sparse rank-1 bucket factors on `flag = true` (else `0`),
@@ -768,7 +684,7 @@ theorem evalG3_honest_eq (G : PRG.NC0PRGFamily) {n ℓ p : ℕ} [NeZero p] (P : 
         (evalSparseTermAt (Fin.snoc b (boolToZMod p flag))
           (privPack (tensorPow h (sBar s)) U V))).sum =
       boolToZMod p flag * prgPolyEval G p n j.val (b - A *ᵥ s) := by
-    rw [prgPolyEval, ← List.sum_map_mul_left, list_sum_flatMap]
+    rw [prgPolyEval, ← List.sum_map_mul_left, List.sum_map_flatMap]
     refine congrArg List.sum (List.map_congr_left fun m hm => ?_)
     obtain ⟨hmlen, -, hmLt, -⟩ := activeMonomials_mem_spec G n j.val hm
     exact eval_g1Monomial_honest G P A b (boolToZMod p flag) s U V hmlen hmLt
@@ -793,27 +709,9 @@ theorem evalG3_honest_eq (G : PRG.NC0PRGFamily) {n ℓ p : ℕ} [NeZero p] (P : 
 
 /-! ### 2. Dyadic LPN rounding, runtime-`(κ, n)` `JLS21SPRGParams`, and Claim 4.1 bounds -/
 
-/-- Binary-search step computing the exact integer `k`-th root of `target` in `bits` steps. -/
-@[expose] def binRootStep (k target : ℕ) : ℕ → ℕ → ℕ
-  | 0, acc => acc
-  | b + 1, acc =>
-    let cand := acc + 2 ^ b
-    binRootStep k target b (if cand ^ k ≤ target then cand else acc)
-
-private theorem binRootStep_spec (k target : ℕ) :
-    ∀ (b acc : ℕ), acc ^ k ≤ target → target < (acc + 2 ^ b) ^ k →
-      (binRootStep k target b acc) ^ k ≤ target ∧ target < (binRootStep k target b acc + 1) ^ k
-  | 0, acc, hlo, hhi => by simpa [binRootStep] using ⟨hlo, hhi⟩
-  | b + 1, acc, hlo, hhi => by
-    dsimp only [binRootStep]
-    split_ifs with hcand
-    · exact binRootStep_spec k target b (acc + 2 ^ b) hcand
-        (by rwa [show acc + 2 ^ b + 2 ^ b = acc + 2 ^ (b + 1) by ring])
-    · exact binRootStep_spec k target b acc hlo (lt_of_not_ge hcand)
-
-/-- Exact dyadic numerator `⌊(ℓ : ℝ) ^ (-δNum / δDen) * 2 ^ κ⌋₊` via pure `ℕ` binary search. -/
+/-- Exact dyadic numerator `⌊(ℓ : ℝ) ^ (-δNum / δDen) * 2 ^ κ⌋₊` via `Nat.nthRoot`. -/
 @[expose] def lpnNoiseNum (δNum δDen ℓ κ : ℕ) : ℕ :=
-  if ℓ = 0 then 0 else binRootStep δDen (2 ^ (κ * δDen) / ℓ ^ δNum) (κ + 1) 0
+  if ℓ = 0 then 0 else Nat.nthRoot δDen (2 ^ (κ * δDen) / ℓ ^ δNum)
 
 /-- `lpnNoiseNum` equals `⌊(lpnRate ℓ (δNum / δDen) : ℝ) * 2 ^ κ⌋₊` for `0 < δNum, δDen`. -/
 theorem lpnNoiseNum_eq_floor {δNum δDen ℓ κ : ℕ} (hNum : 0 < δNum) (hDen : 0 < δDen) :
@@ -824,11 +722,9 @@ theorem lpnNoiseNum_eq_floor {δNum δDen ℓ κ : ℕ} (hNum : 0 < δNum) (hDen
     simp [lpnRate_zero (div_pos (Nat.cast_pos.mpr hNum) (Nat.cast_pos.mpr hDen))]
   · have hℓpos : 0 < ℓ := Nat.pos_of_ne_zero hℓ
     set target := 2 ^ (κ * δDen) / ℓ ^ δNum
-    have hlt : target < (0 + 2 ^ (κ + 1)) ^ δDen := by
-      have h1 := (Nat.div_le_self (2 ^ (κ * δDen)) (ℓ ^ δNum)).trans_lt
-        (Nat.pow_lt_pow_right (by omega : 1 < 2) (by nlinarith : κ * δDen < (κ + 1) * δDen))
-      simpa [zero_add, ← pow_mul] using h1
-    obtain ⟨hlo, hhi⟩ := binRootStep_spec δDen target (κ + 1) 0 (by simp [Nat.zero_pow hDen]) hlt
+    have hlo : (Nat.nthRoot δDen target) ^ δDen ≤ target := Nat.pow_nthRoot_le (Or.inl hDen.ne')
+    have hhi : target < (Nat.nthRoot δDen target + 1) ^ δDen :=
+      Nat.lt_pow_nthRoot_add_one hDen.ne' target
     have hℓR : (0 : ℝ) < ℓ := by exact_mod_cast hℓpos
     have hDenR : (0 : ℝ) < δDen := by exact_mod_cast hDen
     have hcast (x : ℝ) (hx : 0 ≤ x) :
@@ -1048,11 +944,14 @@ instance instNeZeroBucketParamsMatDim (κ n : ℕ) : NeZero (P.bucketParams κ n
 theorem rootExp_pos : 0 < P.rootExp := lt_of_lt_of_le (by omega) P.hroot_ge
 
 /-- Positivity of `halfDeg P.prg.zDegree`. -/
-theorem halfDeg_pos : 0 < halfDeg P.prg.zDegree := by dsimp only [halfDeg]; omega
+theorem halfDeg_pos : 0 < halfDeg P.prg.zDegree := by
+  dsimp only [halfDeg]
+  omega
 
 /-- Positivity of `P.stretchDen`. -/
 theorem stretchDen_pos : 0 < P.stretchDen := by
-  have := P.hstretchDen_ge; omega
+  have := P.hstretchDen_ge
+  omega
 
 /-- `P.secDim κ n` always exceeds `(κ + 2) ^ (7 * P.rootExp)`. -/
 theorem pow_le_secDim (κ n : ℕ) : (κ + 2) ^ (7 * P.rootExp) ≤ P.secDim κ n :=
@@ -1062,12 +961,15 @@ theorem pow_le_secDim (κ n : ℕ) : (κ + 2) ^ (7 * P.rootExp) ≤ P.secDim κ 
 theorem lt_sampleLen (κ n : ℕ) : n < P.sampleLen κ n := by
   have h1 : Nat.nthRoot (halfDeg P.prg.zDegree) n + 1 ≤ P.secDim κ n := by
     have h2 : 1 ≤ (κ + 2) ^ (7 * P.rootExp) := Nat.one_le_pow _ _ (by omega)
-    dsimp only [secDim]; omega
+    dsimp only [secDim]
+    omega
   exact (Nat.lt_pow_nthRoot_add_one P.halfDeg_pos.ne' n).trans_le (Nat.pow_le_pow_left h1 _)
 
 /-- `κ + 2 ≤ P.sampleLen κ n` holds unconditionally for all `(κ, n)`. -/
 theorem add_two_le_sampleLen (κ n : ℕ) : κ + 2 ≤ P.sampleLen κ n := by
-  have hq : 7 * P.rootExp ≠ 0 := by have := P.rootExp_pos; omega
+  have hq : 7 * P.rootExp ≠ 0 := by
+    have := P.rootExp_pos
+    omega
   have h1 : κ + 2 ≤ P.secDim κ n :=
     (Nat.le_self_pow hq (κ + 2)).trans (P.pow_le_secDim κ n)
   exact h1.trans (Nat.le_self_pow P.halfDeg_pos.ne' _)
@@ -1081,8 +983,10 @@ private theorem sampleLen_le_poly_mul (κ n : ℕ) :
     (Nat.pow_le_pow_left (show Nat.nthRoot h n + B ≤ 2 * max (Nat.nthRoot h n) B by omega) h).trans
       ((mul_pow 2 _ h).trans_le (Nat.mul_le_mul_left _ (by
         rcases le_total (Nat.nthRoot h n) B with hle | hle
-        · rw [max_eq_right hle]; exact Nat.le_add_left _ _
-        · rw [max_eq_left hle]; exact Nat.le_add_right _ _)))
+        · rw [max_eq_right hle]
+          exact Nat.le_add_left _ _
+        · rw [max_eq_left hle]
+          exact Nat.le_add_right _ _)))
   have hroot : (Nat.nthRoot h n) ^ h ≤ n := Nat.pow_nthRoot_le (Or.inl P.halfDeg_pos.ne')
   have hpow1 : 1 ≤ B ^ h := Nat.one_le_pow _ _ (Nat.one_le_pow _ _ (by omega))
   have hadd : n + B ^ h ≤ B ^ h * (n + 1) := by nlinarith
@@ -1090,7 +994,9 @@ private theorem sampleLen_le_poly_mul (κ n : ℕ) :
   calc P.sampleLen κ n ≤ 2 ^ h * (n + B ^ h) :=
         hsum.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right hroot _))
     _ ≤ 2 ^ h * (B ^ h * (n + 1)) := Nat.mul_le_mul_left _ hadd
-    _ = 2 ^ h * (κ + 2) ^ (7 * P.rootExp * h) * (n + 1) := by rw [hBh]; ring
+    _ = 2 ^ h * (κ + 2) ^ (7 * P.rootExp * h) * (n + 1) := by
+      rw [hBh]
+      ring
 
 private theorem outLen_le_scale_mul_sampleLen (κ n : ℕ) :
     P.outLen κ n ≤
@@ -1103,7 +1009,9 @@ private theorem outLen_le_scale_mul_sampleLen (κ n : ℕ) :
   set L := max 1 (Nat.nthRoot q ℓ)
   have hqPos : 0 < q := P.rootExp_pos
   have hL1 : 1 ≤ Nat.nthRoot q ℓ := (Nat.one_le_pow 7 (κ + 2) (by omega)).trans
-    ((Nat.le_nthRoot_iff hqPos.ne').2 (by rw [← pow_mul]; exact P.pow_le_secDim κ n))
+    ((Nat.le_nthRoot_iff hqPos.ne').2 (by
+      rw [← pow_mul]
+      exact P.pow_le_secDim κ n))
   have hℓle : ℓ ≤ (2 * L) ^ q := by
     rw [show L = Nat.nthRoot q ℓ from max_eq_right hL1]
     exact (Nat.lt_pow_nthRoot_add_one hqPos.ne' ℓ).le.trans (Nat.pow_le_pow_left (by omega) q)
@@ -1158,7 +1066,9 @@ theorem seedLen_bound : HasLinearSeedLen P.pubLen P.privLen := by
   let coeff (κ : ℕ) : ℕ :=
     (2 + 2 ^ h + 8 * (κ + 1) ^ 2 * (2 ^ (h * q) * κ + 2)) *
       (2 ^ h * (κ + 2) ^ (7 * q * h))
-  refine ⟨coeff, by dsimp only [coeff]; fun_prop, fun κ n => ?_⟩
+  refine ⟨coeff, by
+    dsimp only [coeff]
+    fun_prop, fun κ n => ?_⟩
   have hBst := P.bucketFactorSeed_le κ n
   have hten : (P.secDim κ n + 1) ^ h ≤ 2 ^ h * P.sampleLen κ n := by
     have h1 : 1 ≤ P.secDim κ n := (Nat.one_le_pow _ _ (by omega)).trans (P.pow_le_secDim κ n)
@@ -1174,7 +1084,8 @@ theorem seedLen_bound : HasLinearSeedLen P.pubLen P.privLen := by
       (P.bucketParams κ n).matDim = (P.bucketParams κ n).numBuckets *
       (P.bucketParams κ n).matDim * (P.bucketParams κ n).rankCap by ring]
   exact hcomb.trans ((Nat.mul_le_mul_left _ (P.sampleLen_le_poly_mul κ n)).trans_eq (by
-    dsimp only [coeff]; ring))
+    dsimp only [coeff]
+    ring))
 
 /-- **Claim 4.1 genuine uniform polynomial stretch (`HasPolyStretch`)**: for all `κ` and all
 `n ≥ 2 ^ (2 * v)`, `n ^ (2 * v + 1) ≤ (P.outLen κ n) ^ (2 * v)`. -/
@@ -1185,7 +1096,9 @@ theorem stretch : HasPolyStretch P.outLen := by
   have hm1 : 1 ≤ P.outLen κ n :=
     (Nat.le_nthRoot_iff hvPos.ne').2 (by
       rw [one_pow]
-      exact Nat.one_le_pow _ _ (by have := P.add_two_le_sampleLen κ n; omega))
+      exact Nat.one_le_pow _ _ (by
+        have := P.add_two_le_sampleLen κ n
+        omega))
   have hstep1 : n ^ (v + 1) ≤ 2 ^ v * (P.outLen κ n) ^ v :=
     ((Nat.pow_le_pow_left (P.lt_sampleLen κ n).le (v + 1)).trans
       (Nat.lt_pow_nthRoot_add_one hvPos.ne' _).le).trans
@@ -1208,7 +1121,8 @@ theorem eventually_outLen_le_prgOutLen :
   have hvR : (0 : ℝ) < v := by exact_mod_cast hvPos
   have hgap : 0 < P.prg.stretchExp - ((v + 1 : ℕ) : ℝ) / v := by
     have h1 : ((v + 1 : ℕ) : ℝ) / v = 1 + 1 / (v : ℝ) := by
-      push_cast; rw [add_div, div_self hvR.ne']
+      push_cast
+      rw [add_div, div_self hvR.ne']
     linarith [P.hstretchDen_lt]
   have hbig : ∀ᶠ x in atTop, Nat.nthRoot v (x ^ (v + 1)) ≤ P.prg.outLen x := by
     filter_upwards [P.prg.stretch_bound, eventually_ge_atTop 1] with x hstr hx1

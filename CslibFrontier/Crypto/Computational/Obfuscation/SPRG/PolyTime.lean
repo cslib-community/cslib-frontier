@@ -15,8 +15,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -63,9 +64,10 @@ Certifies the deterministic polynomial-time components required to instantiate t
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Int/Binary.lean`
   (Samuel Schlesinger, Karn Seth),
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/BinaryDiv.lean`
-  (Samuel Schlesinger, Karn Seth), and
+  (Samuel Schlesinger, Karn Seth),
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/NthRoot.lean`
-  (Christian Reitwiessner).
+  (Christian Reitwiessner), and
+  `CslibFrontier/Foundations/Data/List/OfFn.lean` (OpenAI, Karn Seth, Samuel Schlesinger).
 -/
 
 public section
@@ -78,95 +80,22 @@ open scoped BigOperators _root_.Matrix
 
 /-! ### 1. Runtime schedule and matrix/vector decoding certificates -/
 
-private theorem binRootStep_eq_foldl (k target : ℕ) :
-    ∀ (bits acc : ℕ), binRootStep k target bits acc =
-      (List.range bits).reverse.foldl
-        (fun a b => let cand := a + 2 ^ b; if decide (cand ^ k ≤ target) then cand else a) acc
-  | 0, acc => by simp [binRootStep]
-  | bits + 1, acc => by
-    rw [List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append,
-      List.foldl_cons, binRootStep]
-    by_cases hc : (acc + 2 ^ bits) ^ k ≤ target
-    · simp only [hc, decide_true, ↓reduceIte]
-      exact binRootStep_eq_foldl k target bits _
-    · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact binRootStep_eq_foldl k target bits _
-
 /-- `lpnNoiseNum δNum δDen ℓ κ` is computable in binary polynomial time from unary `(κ, ℓ)`. -/
-theorem computableInPolyTime_lpnNoiseNum {δNum δDen : ℕ} (hDen : 0 < δDen) :
+theorem computableInPolyTime_lpnNoiseNum {δNum δDen : ℕ} :
     ComputableInPolyTime (fun p : ℕ × ℕ => lpnNoiseNum δNum δDen p.2 p.1)
       (encProd encUnary encUnary) encNat := by
-  let target : ℕ × ℕ → ℕ := fun p => 2 ^ (p.1 * δDen) / p.2 ^ δNum
-  have hstep : ComputableInPolyTime
-      (fun ((t, acc), b) => let cand := acc + 2 ^ b; if decide (cand ^ δDen ≤ t) then cand else acc)
-      (encProd (encProd encNat encNat) encUnary) encNat := by polytime
-  have hfold : ComputableInPolyTime
-      (fun p : ℕ × ℕ => (List.range (p.1 + 1)).reverse.foldl
-        (fun a b => let cand := a + 2 ^ b; if decide (cand ^ δDen ≤ target p) then cand else a) 0)
-      (encProd encUnary encUnary) encNat :=
-    ComputableInPolyTime.foldlWith_nat_le (par := target)
-      (list := fun p : ℕ × ℕ => (List.range (p.1 + 1)).reverse)
-      (init := fun _ => 0) (bound := fun p : ℕ × ℕ => 2 ^ (p.1 + 1))
-      (step := fun t acc b =>
-        let cand := acc + 2 ^ b; if decide (cand ^ δDen ≤ t) then cand else acc)
-      (by dsimp only [target]; polytime) (by polytime) (by polytime) (by polytime) hstep
-      (fun _ => Nat.zero_le _) fun p acc b _ hacc => by
-        dsimp only
-        split_ifs with hc
-        · have hlt : target p < (2 ^ (p.1 + 1)) ^ δDen := by
-            have h1 := (Nat.div_le_self (2 ^ (p.1 * δDen)) (p.2 ^ δNum)).trans_lt
-              (Nat.pow_lt_pow_right (by omega : 1 < 2)
-                (by nlinarith : p.1 * δDen < (p.1 + 1) * δDen))
-            simpa [← pow_mul] using h1
-          exact ((Nat.pow_lt_pow_iff_left hDen.ne').mp ((decide_eq_true_eq.mp hc).trans_lt hlt)).le
-        · exact hacc
   have hite : ComputableInPolyTime
-      (fun p : ℕ × ℕ => if p.2 == 0 then 0 else (List.range (p.1 + 1)).reverse.foldl
-        (fun a b => let cand := a + 2 ^ b; if decide (cand ^ δDen ≤ target p) then cand else a) 0)
+      (fun p : ℕ × ℕ =>
+        if p.2 == 0 then 0 else Nat.nthRoot δDen (2 ^ (p.1 * δDen) / p.2 ^ δNum))
       (encProd encUnary encUnary) encNat := by polytime
   refine hite.of_enc_eq fun p => congrArg encNat ?_
   dsimp only [lpnNoiseNum]
-  by_cases h0 : p.2 = 0 <;> simp [h0, binRootStep_eq_foldl, target]
+  by_cases h0 : p.2 = 0 <;> simp [h0]
 
 private theorem decodeNatList_encFinNatVec {m B : ℕ} (φ : Fin m → Fin B) :
     (Decoder.list Decoder.nat).decode (encFinNatVec m B φ) = finVecToNatList φ := by
   simp only [encFinNatVec, finVecToNatList, Function.Embedding.coeFn_mk,
     (Decoder.list Decoder.nat).decode_enc]
-
-/-- Decoding `PrimeLWE.encMatrix n ℓ p A` via `PrimeLWE.decodeZModRows` recovers
-`matrixToNatRows A`. -/
-theorem decodeZModRows_encMatrix {n ℓ p : ℕ} (hp : 0 < p)
-    (A : Matrix (Fin n) (Fin ℓ) (ZMod p)) :
-    PrimeLWE.decodeZModRows p (PrimeLWE.encMatrix n ℓ p A) = matrixToNatRows A := by
-  have : NeZero p := ⟨hp.ne'⟩
-  simp only [PrimeLWE.decodeZModRows, PrimeLWE.encMatrix, PrimeLWE.encZMod,
-    matrixToNatRows, Function.Embedding.coeFn_mk, frames_encList, List.map_map, Function.comp_def]
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.getElem_map, List.getElem_ofFn]
-  refine List.ext_getElem (by simp) fun c hc _ => ?_
-  simp only [List.getElem_map, List.getElem_ofFn, decodeIntBin_encIntBin, ZMod.cast_eq_val]
-  have hlt : (A ⟨i, by simpa using hi⟩ ⟨c, by simpa using hc⟩).val < p :=
-    ZMod.val_lt _
-  have hmod : (((A ⟨i, by simpa using hi⟩
-      ⟨c, by simpa using hc⟩).val : ℤ) % (p : ℤ)) =
-      ((A ⟨i, by simpa using hi⟩ ⟨c, by simpa using hc⟩).val : ℤ) :=
-    Int.emod_eq_of_lt (Int.natCast_nonneg _) (by exact_mod_cast hlt)
-  rw [hmod]
-  rfl
-
-private theorem decodeZModVecRows_encZModVec {n p : ℕ} (hp : 0 < p) (v : Fin n → ZMod p) :
-    PrimeLWE.decodeZModVecRows p (PrimeLWE.encZModVec n p v) = List.ofFn fun i => (v i).val := by
-  have : NeZero p := ⟨hp.ne'⟩
-  simp only [PrimeLWE.decodeZModVecRows, PrimeLWE.encZModVec, PrimeLWE.encZMod,
-    Function.Embedding.coeFn_mk, frames_encList, List.map_map, Function.comp_def]
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.getElem_map, List.getElem_ofFn, decodeIntBin_encIntBin, ZMod.cast_eq_val]
-  have hlt : (v ⟨i, by simpa using hi⟩).val < p := ZMod.val_lt _
-  have hmod : (((v ⟨i, by simpa using hi⟩).val : ℤ) % (p : ℤ)) =
-      ((v ⟨i, by simpa using hi⟩).val : ℤ) :=
-    Int.emod_eq_of_lt (Int.natCast_nonneg _) (by exact_mod_cast hlt)
-  rw [hmod]
-  rfl
 
 namespace JLS21SPRGParams
 variable (P : JLS21SPRGParams)
@@ -262,7 +191,9 @@ private theorem linFormRawTermsAux_poly :
     ∀ h : ℕ, ComputableInPolyTime
       (fun x : LinFormCtx => linFormRawTermsAux x.prime x.secDim x.aRows h x.vars)
       encLinFormCtx (encList encRawLinTerm)
-  | 0 => by unfold linFormRawTermsAux; polytime
+  | 0 => by
+    unfold linFormRawTermsAux
+    polytime
   | h + 1 => by
     have ih := linFormRawTermsAux_poly h
     have htail : ComputableInPolyTime
@@ -340,7 +271,8 @@ private theorem canonicalSlotNat_poly :
   have hrk := bucketRankNat_poly
   change ComputableInPolyTime
     (fun (c, j) => if underCapacityNat c.toParams c.phiList then
-      let r := bucketRankNat c.numBuckets c.phiList j; (r / c.matDim, r % c.matDim) else (0, 0))
+      let r := bucketRankNat c.numBuckets c.phiList j
+      (r / c.matDim, r % c.matDim) else (0, 0))
     (encProd encBucketCtx encUnary) (encProd encUnary encUnary)
   polytime
 
@@ -498,14 +430,13 @@ theorem genPolyCtxOfWord_eq (p : SPRGParam) (idx : P.Index p.secParam p.seedPara
          finVecToNatList idx.2⟩,
         matrixToNatRows idx.1⟩ := by
   rcases idx with ⟨A, φ⟩
-  have hp : 0 < P.prime p.secParam := (Fact.out : Nat.Prime (P.prime p.secParam)).pos
   have henc : P.encIndex p.secParam p.seedParam (A, φ) =
       delimit (PrimeLWE.encMatrix (P.sampleLen p.secParam p.seedParam)
         (P.secDim p.secParam p.seedParam) (P.prime p.secParam) A) ++
       encFinNatVec (P.outLen p.secParam p.seedParam)
         (P.bucketParams p.secParam p.seedParam).numBuckets φ := rfl
   simp only [genPolyCtxOfWord, henc, undelimit_delimit_append, dropDelimited_delimit_append,
-    decodeZModRows_encMatrix hp, decodeNatList_encFinNatVec]
+    PrimeLWE.decodeZModRows_encMatrix, decodeNatList_encFinNatVec, matrixToNatRows]
 
 private theorem evalG3TermsCoordWord_map_eq (p : SPRGParam) (idx : P.Index p.secParam p.seedParam) :
     let ctx := P.genPolyCtxOfWord p (P.encIndex p.secParam p.seedParam idx)
@@ -645,9 +576,9 @@ theorem eval_poly :
   rw [encParamOutput_apply, encParamOutputFields, encBits_apply]
   congr 1
   simp only [Prod.mk.injEq, true_and, evFn, primeF, pubF, privF, encIdxF, encSeedPair_apply,
-    encSeedPairFields, undelimit_encProd, dropDelimited_encProd, decodeZModVecRows_encZModVec hp,
-    frames_encList, encBits_apply, P.evalG3TermsCoordWord_map_eq x.param x.index,
-    List.map_map, Function.comp_def]
+    encSeedPairFields, undelimit_encProd, dropDelimited_encProd,
+    PrimeLWE.decodeZModVecRows_encZModVec, frames_encList, encBits_apply,
+    P.evalG3TermsCoordWord_map_eq x.param x.index, List.map_map, Function.comp_def]
   symm
   refine PrimeLWE.encodeNatVec_eq_encZModVec _ _ (by simp [genPoly, bucketParams, jlsBucketParams])
     (fun _ hy => (List.mem_map.mp hy).elim fun q ⟨_, hq⟩ =>
@@ -689,62 +620,50 @@ theorem tensorListAux_lt {p : ℕ} (hp : 0 < p) (v : List ℕ) :
     obtain ⟨_, _, _, _, rfl⟩ := hx
     exact Nat.mod_lt _ hp
 
-private theorem flatMap_mul_getD {ℓ p : ℕ} (v : List ℕ) (hv : v.length = ℓ + 1) :
-    ∀ (L : List ℕ) (k : ℕ), k < L.length * (ℓ + 1) →
-      ((L.flatMap fun tv => v.map fun x0 => (x0 * tv) % p).getD k 0) =
-        (v.getD (k % (ℓ + 1)) 0 * L.getD (k / (ℓ + 1)) 0) % p
-  | [], _, hk => by simp at hk
-  | a :: rest, k, hk => by
-    simp only [List.flatMap_cons, List.getD_eq_getElem?_getD, List.getElem?_append]
-    have hlen : (v.map fun x0 => (x0 * a) % p).length = ℓ + 1 := by simp [hv]
-    by_cases hlt : k < ℓ + 1
-    · rw [ite_eq_left (hlen.symm ▸ hlt), List.getElem?_map,
-        List.getElem?_eq_getElem (hv.symm ▸ hlt), Option.map_some, Option.getD_some,
-        Nat.mod_eq_of_lt hlt, Nat.div_eq_of_lt hlt]
-      simp [hv.symm ▸ hlt]
-    · have hge : ℓ + 1 ≤ k := not_lt.mp hlt
-      rw [ite_eq_right (hlen.symm ▸ hlt), hlen]
-      have hk' : k - (ℓ + 1) < rest.length * (ℓ + 1) := by
-        simp only [List.length_cons, Nat.add_one_mul] at hk; omega
-      have hrec := flatMap_mul_getD (p := p) v hv rest (k - (ℓ + 1)) hk'
-      simp only [List.getD_eq_getElem?_getD] at hrec
-      rw [hrec]
-      have hmod : (k - (ℓ + 1)) % (ℓ + 1) = k % (ℓ + 1) := by
-        have := Nat.add_mod_right (k - (ℓ + 1)) (ℓ + 1)
-        rw [Nat.sub_add_cancel hge] at this
-        exact this.symm
-      have hdiv : k / (ℓ + 1) = (k - (ℓ + 1)) / (ℓ + 1) + 1 := by
-        have := Nat.add_div_right (k - (ℓ + 1)) (Nat.succ_pos ℓ)
-        rwa [Nat.sub_add_cancel hge] at this
-      rw [hmod, hdiv]
-      simp
-
 /-- Casting entry `idx` of `tensorListAux p v h` into `ZMod p` recovers `tensorPow h (sBar s)`. -/
-theorem tensorListAux_getD_cast {ℓ p : ℕ} [NeZero p] (v : List ℕ) (hv : v.length = ℓ + 1)
+theorem tensorListAux_getD_cast {ℓ p : ℕ} (v : List ℕ) (hv : v.length = ℓ + 1)
     (s : Fin ℓ → ZMod p) (hcast : ∀ r : Fin (ℓ + 1), (v.getD r.val 0 : ZMod p) = sBar s r) :
     ∀ (h : ℕ) (idx : Fin ((ℓ + 1) ^ h)),
       ((tensorListAux p v h).getD idx.val 0 : ZMod p) =
-        tensorPow h (sBar s) ((finFunEquivFinPow h ℓ).symm idx)
+        tensorPow h (sBar s) (finFunctionFinEquiv.symm idx)
   | 0, idx => by
-    have h0 : idx.val = 0 := by have := idx.isLt; simp at this; omega
+    have h0 : idx.val = 0 := by
+      have := idx.isLt
+      simp only [pow_zero] at this
+      omega
     simp [tensorListAux, h0, tensorPow]
   | h + 1, idx => by
     have hqLt : idx.val / (ℓ + 1) < (ℓ + 1) ^ h := by
       rw [Nat.div_lt_iff_lt_mul (Nat.succ_pos ℓ), mul_comm, ← pow_succ']
       exact idx.isLt
     have hrLt : idx.val % (ℓ + 1) < ℓ + 1 := Nat.mod_lt _ (Nat.succ_pos ℓ)
-    have hidxLt : idx.val < (tensorListAux p v h).length * (ℓ + 1) := by
-      rw [length_tensorListAux, hv, mul_comm, ← pow_succ']
-      exact idx.isLt
-    rw [tensorListAux, flatMap_mul_getD v hv _ _ hidxLt, ZMod.natCast_mod, Nat.cast_mul,
-      hcast ⟨idx.val % (ℓ + 1), hrLt⟩,
+    have hflat : (tensorListAux p v (h + 1)).getD idx.val 0 =
+        (v.getD (idx.val % (ℓ + 1)) 0 * (tensorListAux p v h).getD (idx.val / (ℓ + 1)) 0) % p := by
+      have hlen : idx.val / (ℓ + 1) < (tensorListAux p v h).length := by
+        simpa [length_tensorListAux, hv] using hqLt
+      have hvLt : idx.val % (ℓ + 1) < v.length := by omega
+      conv_lhs => rw [tensorListAux, List.flatMap_def, ← Nat.div_add_mod' idx.val (ℓ + 1)]
+      rw [Cslib.ForMathlib.List.flatten_getD_of_length_eq _ (ℓ + 1)
+        (fun b hb => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp hb
+          simp [hv])
+        (idx.val / (ℓ + 1)) (idx.val % (ℓ + 1)) hrLt]
+      simp [List.getD_eq_getElem?_getD, hlen, hvLt]
+    rw [hflat, ZMod.natCast_mod, Nat.cast_mul, hcast ⟨idx.val % (ℓ + 1), hrLt⟩,
       tensorListAux_getD_cast v hv s hcast h ⟨idx.val / (ℓ + 1), hqLt⟩]
-    simp [tensorPow, Fin.prod_univ_succ, finFunEquivFinPow]
+    have h0 : finFunctionFinEquiv.symm idx 0 = ⟨idx.val % (ℓ + 1), hrLt⟩ :=
+      Fin.ext (by simp [finFunctionFinEquiv_symm_apply_val])
+    have hsucc (r : Fin h) : finFunctionFinEquiv.symm idx r.succ =
+        finFunctionFinEquiv.symm (⟨idx.val / (ℓ + 1), hqLt⟩ : Fin ((ℓ + 1) ^ h)) r :=
+      Fin.ext (by simp [finFunctionFinEquiv_symm_apply_val, pow_succ', Nat.div_div_eq_div_mul])
+    simp [tensorPow, Fin.prod_univ_succ, h0, hsucc]
 
 private theorem tensorListAux_poly :
     ∀ h : ℕ, ComputableInPolyTime
       (fun (p, v) => tensorListAux p v h) (encProd encNat (encList encNat)) (encList encNat)
-  | 0 => by unfold tensorListAux; polytime
+  | 0 => by
+    unfold tensorListAux
+    polytime
   | h + 1 => by
     have ih := tensorListAux_poly h
     unfold tensorListAux
@@ -761,24 +680,22 @@ private theorem activeRankNat_eq {m B : ℕ} (φ : Fin m → Fin B) (act : Fin m
   dsimp only [activeRankNat, finVecToNatList, activeRank]
   have hmodj : (List.ofFn fun k => (φ k).val).getD j.val 0 % B = (φ j).val := by
     simp [List.getD_eq_getElem?_getD, j.isLt, Nat.mod_eq_of_lt (φ j).isLt]
-  rw [hmodj, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_bij (fun a ha => ⟨a, (List.mem_range.mp
-      (List.mem_filter.mp (List.mem_toFinset.mp ha)).1).trans j.isLt⟩)
+  rw [hmodj, ← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
+  refine Finset.card_bij (fun a _ => ⟨a.val, a.isLt.trans j.isLt⟩)
     (fun a ha => by
-      have hf := List.mem_filter.mp (List.mem_toFinset.mp ha)
-      have haLt := List.mem_range.mp hf.1
-      have haM := haLt.trans j.isLt
-      simp only [Bool.and_eq_true, List.getD_eq_getElem?_getD, List.getElem?_ofFn, haM, ↓reduceDIte,
-        Option.getD_some, Nat.mod_eq_of_lt (φ ⟨a, haM⟩).isLt, beq_iff_eq] at hf
-      have haAct : act ⟨a, haM⟩ = true := by
-        simpa [List.getD_eq_getElem?_getD] using (hbad ⟨a, haM⟩).symm.trans hf.2.2
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, haLt, Fin.ext hf.2.1, haAct⟩)
-    (fun _ _ _ _ eq => congrArg Fin.val eq)
+      have haM := a.isLt.trans j.isLt
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true,
+        List.getD_eq_getElem?_getD, List.getElem?_ofFn, haM, ↓reduceDIte, Option.getD_some,
+        Nat.mod_eq_of_lt (φ ⟨a.val, haM⟩).isLt, beq_iff_eq] at ha
+      have haAct : act ⟨a.val, haM⟩ = true := by
+        simpa [List.getD_eq_getElem?_getD] using (hbad ⟨a.val, haM⟩).symm.trans ha.2
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, a.isLt, Fin.ext ha.1, haAct⟩)
+    (fun _ _ _ _ eq => Fin.ext (Fin.mk.inj eq))
     (fun j' hj' => by
       obtain ⟨-, hlt, hφ, hact⟩ := Finset.mem_filter.mp hj'
-      refine ⟨j'.val, List.mem_toFinset.mpr (List.mem_filter.mpr ⟨List.mem_range.mpr hlt, ?_⟩),
-        Fin.ext rfl⟩
-      rw [(hbad j').trans hact]
+      refine ⟨⟨j'.val, hlt⟩, ?_, rfl⟩
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true, beq_iff_eq]
+      rw [hbad j', hact]
       simp [List.getD_eq_getElem?_getD, j'.isLt, hφ, Nat.mod_eq_of_lt (φ j).isLt])
 
 /-- Computable `ℕ` entry `(i, k, a)` of `factorU` modulo `p`. -/
@@ -811,35 +728,14 @@ theorem factorUEntryNat_cast {p : ℕ} (P : BucketParams) [NeZero P.matDim]
   dsimp only [factorUEntryNat, factorU, Matrix.of_apply]
   rw [ZMod.natCast_mod, Finset.sum_boole]
   congr 1
-  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_bij (fun j hj => ⟨j, List.mem_range.mp
-      (List.mem_filter.mp (List.mem_toFinset.mp hj)).1⟩)
-    (fun j hj => by
-      have hf := List.mem_filter.mp (List.mem_toFinset.mp hj)
-      have hjLt := List.mem_range.mp hf.1
-      let jf : Fin P.outLen := ⟨j, hjLt⟩
-      have hφj : (finVecToNatList φ).getD jf.val 0 % P.numBuckets = (φ jf).val := by
-        simp [finVecToNatList, List.getD_eq_getElem?_getD, jf, hjLt, Nat.mod_eq_of_lt (φ jf).isLt]
-      have hpred : ((finVecToNatList φ).getD jf.val 0 % P.numBuckets == i.val) &&
-          badList.getD jf.val false &&
-          (activeRankNat P.numBuckets (finVecToNatList φ) badList jf.val == a.val) &&
-          ((canonicalSlotNat P (finVecToNatList φ) jf.val).1 == k.val) = true := hf.2
-      simp only [Bool.and_eq_true, hφj, hbad jf, activeRankNat_eq φ act badList hbad jf,
-        canonicalSlotNat_eq P φ jf, beq_iff_eq, decide_eq_true_eq] at hpred
-      obtain ⟨⟨⟨hφ, hba⟩, hrk⟩, hsk⟩ := hpred
-      exact Finset.mem_filter.mpr ⟨(mem_bucketFiber φ i jf).mpr (Fin.ext hφ), hba, hrk,
-        Fin.ext hsk⟩)
-    (fun _ _ _ _ eq => congrArg Fin.val eq)
-    (fun j hj => by
-      obtain ⟨hfib, hact, hr, hk⟩ := Finset.mem_filter.mp hj
-      have hφj : (finVecToNatList φ).getD j.val 0 % P.numBuckets = i.val := by
-        have := (mem_bucketFiber φ i j).mp hfib
-        simp [finVecToNatList, List.getD_eq_getElem?_getD, j.isLt, this, Nat.mod_eq_of_lt i.isLt]
-      refine ⟨j.val, List.mem_toFinset.mpr (List.mem_filter.mpr ⟨List.mem_range.mpr j.isLt, ?_⟩),
-        Fin.ext rfl⟩
-      rw [hφj, hbad j, hact, activeRankNat_eq φ act badList hbad j, hr,
-        canonicalSlotNat_eq P φ j, hk]
-      simp)
+  rw [← List.countP_eq_length_filter, List.countP_range_eq_card_filter]
+  congr 1
+  ext j
+  have hφj : (finVecToNatList φ).getD j.val 0 % P.numBuckets = (φ j).val := by
+    simp [finVecToNatList, List.getD_eq_getElem?_getD, j.isLt, Nat.mod_eq_of_lt (φ j).isLt]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_bucketFiber, Bool.and_eq_true,
+    hφj, hbad j, activeRankNat_eq φ act badList hbad j, canonicalSlotNat_eq P φ j,
+    beq_iff_eq, Fin.ext_iff, and_assoc]
 
 /-- `factorVEntryNat` stays `< p` and casts to `factorV`. -/
 theorem factorVEntryNat_spec {p : ℕ} (hp : 0 < p) (P : BucketParams) [NeZero P.matDim]
@@ -868,11 +764,15 @@ theorem factorVEntryNat_spec {p : ℕ} (hp : 0 < p) (P : BucketParams) [NeZero P
       rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
       have hsplit : (Finset.univ.filter fun j : Fin P.outLen => j.val < k + 1) =
           insert ⟨k, hk⟩ (Finset.univ.filter fun j : Fin P.outLen => j.val < k) :=
-        Finset.ext fun j => by simp [Fin.ext_iff]; omega
+        Finset.ext fun j => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
+          omega
       rw [hsplit, Finset.sum_insert (by simp)]
       by_cases hpk : pred k = true
       · simp only [hpk, ↓reduceIte]
-        refine ⟨by rw [safeMod_eq_mod _ hp]; exact Nat.mod_lt _ hp, ?_⟩
+        refine ⟨by
+          rw [safeMod_eq_mod _ hp]
+          exact Nat.mod_lt _ hp, ?_⟩
         rw [safeMod_eq_mod _ hp, ZMod.natCast_mod, Nat.cast_add, hcast, hcorr ⟨k, hk⟩]
         ring
       · simp only [hpk, Bool.false_eq_true, ↓reduceIte, zero_add]
@@ -1138,9 +1038,15 @@ theorem assembleSeedsWordFromCore_poly (G : PRG.NC0PRGFamily) :
               sc.badList sc.corrList i a l
     else (List.range (sc.ctx.bkt.numBuckets * sc.ctx.bkt.rankCap * sc.ctx.bkt.matDim)).map
       fun _ => 0
-  have htList : ComputableInPolyTime tF encSeedCore (encList encNat) := by dsimp only [tF]; polytime
-  have huList : ComputableInPolyTime uF encSeedCore (encList encNat) := by dsimp only [uF]; polytime
-  have hvList : ComputableInPolyTime vF encSeedCore (encList encNat) := by dsimp only [vF]; polytime
+  have htList : ComputableInPolyTime tF encSeedCore (encList encNat) := by
+    dsimp only [tF]
+    polytime
+  have huList : ComputableInPolyTime uF encSeedCore (encList encNat) := by
+    dsimp only [uF]
+    polytime
+  have hvList : ComputableInPolyTime vF encSeedCore (encList encNat) := by
+    dsimp only [vF]
+    polytime
   have hpubEnc := PrimeLWE.computableInPolyTime_encodeNatVec
     (by polytime : ComputableInPolyTime
       (fun sc : SeedCore => sc.bList ++ [(if sc.flag then 1 else 0) % sc.ctx.prime])
