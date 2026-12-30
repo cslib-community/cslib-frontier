@@ -21,8 +21,19 @@ import Mathlib.Data.Finset.Lattice.Fold
 Instruments `raftSMLts` (`Raft.ClientSM`) with `Cslib.Distributed.ConcurrentObjects.History` for
 writes and ReadIndex reads (extended [OngaroOusterhout2014], §8, p. 13), and proves Herlihy-Wing
 linearizability ([HerlihyWing1990], §2.2, p. 469, amended L2 of [SelaHerlihyPetrank2021], §4,
-Def. 4.1, p. 6) and sequential consistency against `SeqSpec.ofMachine`, reusing `LinearizationSim`
-from `Linearizability.Nonblocking`.
+Def. 4.1, p. 6) against `SeqSpec.ofMachine`, reusing `LinearizationSim` from
+`Linearizability.Nonblocking`.
+
+**Model scope and abstractions:** Three safety-preserving modeling abstractions relative to the
+paper text are noted explicitly (cf. `Raft.Defs` and `Raft.ClientSM`). First, ReadIndex heartbeat
+confirmation is inherited from `Raft.ClientSM`: `.confirmReadHeartbeat p q cid` atomically inspects
+`(s.raft.servers q).currentTerm ≤ rt.term` and inserts `q` into `rt.acks` without placing
+`AppendEntries` heartbeat RPC packets in `s.raft.msgs` or updating `q.currentTerm`; any
+asynchronous heartbeat round trip answered positively by `q` after the ticket opens refines into
+this step. Second, `.startRead` uses `HasCurrentTermCommit`, allowing any committed current-term
+entry rather than requiring a dedicated start-of-term `.noop`. Third, `.returnWrite p cid` permits
+any server `p` whose local `s.sm.sessions p cid` holds `seq` to return the cached write output,
+strictly generalizing leader-only replies.
 
 ## Main definitions
 
@@ -30,12 +41,12 @@ from `Linearizability.Nonblocking`.
   `SeqSpec.ofMachine` for writes and reads over an arbitrary `Consensus.SMRSpec`.
 * `Cslib.Distributed.Raft.ClientPhase`, `RaftHistState`, `RaftHistAction`, `raftHistLtsCore`,
   `raftHistLts`, `RaftHistReachable`, `RaftHistNoHeartbeat`: history-instrumented Raft client-SMR
-  LTS and paired unsafe variant omitting the Extended §8 majority heartbeat check.
+  LTS and paired unsafe variant omitting the majority heartbeat check on ReadIndex completion.
 
 ## Main results
 
-* `Cslib.Distributed.Raft.raftHist_mTr_sm`, `raftHist_sm_reachable`, `raftHist_wellFormed`,
-  `raftSM_isLinearizable`, `raftSM_isSequentiallyConsistent`, `exists_stale_read_without_heartbeat`.
+* `Cslib.Distributed.Raft.raftHist_mTr_sm`, `raftHist_sm_reachable`,
+  `raftSM_isLinearizable`, `exists_stale_read_without_heartbeat`.
 
 ## References
 
@@ -194,7 +205,8 @@ instance instDecidableRaftHistEnabledCore [Fintype P] [DecidableEq P] [Decidable
     cases s.clients cid <;> cases s.sm.sessions p cid <;> exact inferInstance
   | .internal _ => inferInstanceAs (Decidable (_ ∧ _))
 
-/-- Exact Extended §8 enabling predicate for the history-instrumented Raft client-SMR LTS. -/
+/-- Enabling predicate for `raftHistLts` requiring atomic majority heartbeat confirmation for
+ReadIndex reads. -/
 @[expose] def raftHistEnabled [Fintype P] (s : RaftHistState P ClientId State Cmd Output)
     (act : RaftHistAction P ClientId Cmd) : Prop := raftHistEnabledCore true s act
 
@@ -246,7 +258,8 @@ instance instDecidableRaftHistEnabled [Fintype P] [DecidableEq P] [DecidableEq C
     LTS (RaftHistState P ClientId State Cmd Output) (RaftHistAction P ClientId Cmd) where
   Tr s act s' := raftHistEnabledCore requireHeartbeat s act ∧ s' = raftHistStep spec s act
 
-/-- Exact Extended §8 history-instrumented Raft client-SMR LTS. -/
+/-- History-instrumented Raft client-SMR LTS with atomic majority heartbeat confirmation for
+ReadIndex reads. -/
 @[expose] def raftHistLts [Fintype P] [DecidableEq P] [DecidableEq ClientId] [DecidableEq Cmd]
     (spec : SMRSpec State Cmd Output) :
     LTS (RaftHistState P ClientId State Cmd Output) (RaftHistAction P ClientId Cmd) :=
@@ -255,7 +268,7 @@ instance instDecidableRaftHistEnabled [Fintype P] [DecidableEq P] [DecidableEq C
 @[expose] def RaftHistReachable [Fintype P] [DecidableEq P] [DecidableEq ClientId] [DecidableEq Cmd]
     (spec : SMRSpec State Cmd Output) (s : RaftHistState P ClientId State Cmd Output) : Prop :=
   (raftHistLts spec).CanReach (raftHistInitState spec) s
-/-- Paired unsafe variant omitting ONLY the Extended §8 majority heartbeat check. -/
+/-- Paired unsafe variant omitting ONLY the majority heartbeat check on ReadIndex completion. -/
 @[expose] def RaftHistNoHeartbeat [Fintype P] [DecidableEq P] [DecidableEq ClientId]
     [DecidableEq Cmd] (spec : SMRSpec State Cmd Output) :
     LTS (RaftHistState P ClientId State Cmd Output) (RaftHistAction P ClientId Cmd) :=
@@ -366,10 +379,13 @@ theorem raftHist_mTr_sm {req : Bool} {spec : SMRSpec State Cmd Output}
   | refl => exact ⟨[], LTS.MTr.refl⟩
   | stepL htr _ ih => exact ih.elim fun _ hsm => ⟨_, LTS.MTr.comp _ (hist_tr_sm htr) hsm⟩
 
-/-- Every reachable state of `raftHistLts spec` has a reachable underlying `RaftSMState`. -/
-theorem raftHist_sm_reachable {spec : SMRSpec State Cmd Output}
-    {s : RaftHistState P ClientId State Cmd Output} (hr : RaftHistReachable spec s) :
-    RaftSMReachable spec s.sm := hr.elim fun _ hm => raftHist_mTr_sm hm
+/-- Every reachable state of `raftHistLtsCore req spec` has a reachable underlying `RaftSMState`
+in `raftSMLtsCore req spec`. -/
+theorem raftHist_sm_reachable {req : Bool} {spec : SMRSpec State Cmd Output}
+    {s : RaftHistState P ClientId State Cmd Output}
+    (hr : (raftHistLtsCore req spec).CanReach (raftHistInitState spec) s) :
+    (raftSMLtsCore req spec).CanReach (raftSMInitState spec) s.sm :=
+  hr.elim fun _ hm => raftHist_mTr_sm hm
 
 private def traceState (spec : SMRSpec State Cmd Output) (tr : List (HAct P ClientId Cmd))
     (t : ℕ) : HState P ClientId State Cmd Output :=
@@ -446,17 +462,13 @@ private lemma trace_slice_mTr (hm : (raftHistLts spec).MTr (raftHistInitState sp
     (raftHistLts spec).MTr (raftHistInitState spec) (tr.take t₁) (traceState spec tr t₁) ∧
     (raftHistLts spec).MTr (traceState spec tr t₁) ((tr.drop t₁).take (t₂ - t₁))
       (traceState spec tr t₂) := by
-  have htake : tr.take t₁ ++ (tr.drop t₁).take (t₂ - t₁) = tr.take t₂ := by
-    simpa [List.take_take, Nat.min_eq_left hle, List.drop_take]
-      using List.take_append_drop t₁ (tr.take t₂)
-  rw [show tr = tr.take t₁ ++ (tr.drop t₁).take (t₂ - t₁) ++ tr.drop t₂ by
-    rw [htake, List.take_append_drop]] at hm
-  obtain ⟨s₁₂, hm₁₂, _⟩ := hm.split
-  obtain ⟨s₁, hm₁, hm₂⟩ := hm₁₂.split
+  obtain ⟨s₂, hm₂, _⟩ := (List.take_append_drop t₂ tr ▸ hm).split
+  obtain ⟨s₁, hm₁, hm₁₂⟩ := (List.take_append_drop t₁ (tr.take t₂) ▸ hm₂).split
+  rw [List.take_take, Nat.min_eq_left hle] at hm₁
+  rw [List.drop_take] at hm₁₂
   have hs₁ : s₁ = traceState spec tr t₁ := hist_mTr_foldl_eq hm₁
-  have hs₁₂ : s₁₂ = traceState spec tr t₂ := by
-    rw [hist_mTr_foldl_eq hm₂, hs₁, traceState, traceState, ← List.foldl_append, htake]
-  exact ⟨hs₁ ▸ hm₁, hs₁ ▸ hs₁₂ ▸ hm₂⟩
+  have hs₂ : s₂ = traceState spec tr t₂ := hist_mTr_foldl_eq hm₂
+  exact ⟨hs₁ ▸ hm₁, hs₁ ▸ hs₂ ▸ hm₁₂⟩
 private lemma trace_step_tr (hm : (raftHistLts spec).MTr (raftHistInitState spec) tr s)
     {t : ℕ} (ht : t < tr.length) :
     (raftHistLts spec).Tr (traceState spec tr t) tr[t] (traceState spec tr (t + 1)) := by
@@ -804,11 +816,9 @@ private lemma readCutOf_ge_maxCommit (hm : (raftHistLts spec).MTr (raftHistInitS
     · have hmono := (trace_clients_mono hm cid (t_ret + 1) t hlt (le_of_lt ht)).1
       rw [(trace_step_tr hm ht_ret).2, htr_eq, raftHistStep, hc_ret, hidle] at hmono
       exact Nat.not_succ_le_self _ (by simpa [ClientPhase.seq, Function.update_self] using hmono)
-  rcases Nat.eq_zero_or_pos (maxCommit spec tr t) with h0 | hpos
+  rcases maxCommit_witness spec tr t with h0 | ⟨t_w, htw_le, w_p, hw_p⟩
   · exact h0 ▸ Nat.zero_le _
-  · obtain ⟨t_w, htw_le, w_p, hw_p⟩ :=
-      (maxCommit_witness spec tr t).resolve_left (Nat.ne_of_gt hpos)
-    have hen_ret := (trace_step_tr hm ht_ret).1
+  · have hen_ret := (trace_step_tr hm ht_ret).1
     rw [htr_eq] at hen_ret
     simp only [raftHistEnabledCore, hc_ret] at hen_ret
     cases hrt : (traceState spec tr t_ret).sm.readTickets p cid with
@@ -817,10 +827,9 @@ private lemma readCutOf_ge_maxCommit (hm : (raftHistLts spec).MTr (raftHistInitS
       simp only [raftSMEnabledCore, hrt, true_implies] at hen_ret
       obtain ⟨hreq, _, _, hri_le, hmaj⟩ := hen_ret
       obtain ⟨hm_tw, hm_tw_ret⟩ := trace_slice_mTr hm (le_trans htw_le (le_of_lt ht_lt))
-      obtain ⟨_, hsm1⟩ := raftHist_mTr_sm hm_tw
-      obtain ⟨_, hsm2⟩ := raftHist_mTr_sm hm_tw_ret
       have hcm := trace_clients_mono hm cid t_w t htw_le (le_of_lt ht)
-      have hri := raftSM_readIndex_ge_prior_commit hsm1 hsm2 hpos (le_of_eq hw_p.symm)
+      have hri := raftSM_readIndex_ge_prior_commit (raftHist_mTr_sm hm_tw)
+        (raftHist_mTr_sm hm_tw_ret) w_p
         (fun rt₁ h1 => (trace_ticket_bound hm t_w
             (le_trans htw_le (le_of_lt ht)) p cid rt₁ h1).elim
           (fun hlt1 => ne_of_lt (hreq.symm ▸ lt_of_lt_of_le hlt1
@@ -1113,7 +1122,8 @@ end TraceLemmas
 
 /-- **Herlihy-Wing Linearizability of Crash-Recovery Raft Client SMR**:
 every reachable history of `raftHistLts spec` (writes, deduplicated retries, volatile restarts,
-and Extended §8 majority-confirmed ReadIndex reads) is linearizable for `raftSeqSpec spec`. -/
+and ReadIndex reads under the atomic majority heartbeat abstraction) is linearizable for
+`raftSeqSpec spec`. -/
 theorem raftSM_isLinearizable (spec : SMRSpec State Cmd Output)
     {s : RaftHistState P ClientId State Cmd Output} (hr : RaftHistReachable spec s) :
     IsLinearizable (raftSeqSpec spec) s.history := by
@@ -1133,18 +1143,6 @@ theorem raftSM_isLinearizable (spec : SMRSpec State Cmd Output)
   unfold SimAt at hsim
   rw [hs_eq] at hsim
   exact hsim.isLinearizable
-/-- Every reachable history of `raftHistLts spec` is well-formed (`History.WellFormed`). -/
-theorem raftHist_wellFormed {spec : SMRSpec State Cmd Output}
-    {s : RaftHistState P ClientId State Cmd Output} (hr : RaftHistReachable spec s) :
-    History.WellFormed s.history := by
-  obtain ⟨_, ⟨_, _, rfl, hwf'⟩, _⟩ := raftSM_isLinearizable spec hr
-  exact hwf'.of_append_left
-/-- **Sequential Consistency Corollary**: every reachable history of `raftHistLts spec` is
-sequentially consistent (`IsSequentiallyConsistent (raftSeqSpec spec) s.history`). -/
-theorem raftSM_isSequentiallyConsistent (spec : SMRSpec State Cmd Output)
-    {s : RaftHistState P ClientId State Cmd Output} (hr : RaftHistReachable spec s) :
-    IsSequentiallyConsistent (raftSeqSpec spec) s.history :=
-  (raftSM_isLinearizable spec hr).isSequentiallyConsistent
 
 end LinearizationProof
 
@@ -1288,7 +1286,7 @@ private lemma stale_read_history_not_linearizable :
     exact History.prec_irrefl _ ⟨0, 0⟩ (History.prec_trans hprec01 hlt)
   · exact absurd (heqS 0) (by simp [H, OpCall.toEvents])
 
-/-- **Concrete `Fin 3` Negative Witness (Necessity of Extended §8 Majority Heartbeat Round)**:
+/-- **Concrete `Fin 3` Negative Witness (Necessity of ReadIndex Majority Heartbeat Check)**:
 omitting ONLY the majority heartbeat check on ReadIndex completion (`RaftHistNoHeartbeat`) allows
 partitioned term-1 leader `0` to serve a stale read `.readResp 0` to client `1` strictly after
 term-2 leader `1` has committed, applied, and returned client `0`'s `.write 42`, violating

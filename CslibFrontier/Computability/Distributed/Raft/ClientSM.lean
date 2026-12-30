@@ -19,9 +19,21 @@ Wraps the crash-recovery Raft LTS (`Raft.Defs`) over `RaftClientCmd` (`.noop` an
 `.clientOp cid seq cmd`) and an arbitrary `Cslib.Distributed.Consensus.SMRSpec State Cmd Output`,
 adding explicit volatile execution (`lastApplied`, `smState`), client serial-number deduplication
 (`sessions`), and ReadIndex tickets (`readTickets`, requiring a current-term commit and majority
-heartbeat round, [OngaroOusterhout2014], Fig. 2-3, pp. 308-309, extended tech. report [29],
+heartbeat confirmation, [OngaroOusterhout2014], Fig. 2-3, pp. 308-309, extended tech. report [29],
 May 20, 2014, §8, p. 13). On `.restart p`, volatile fields reset while persistent
 `(currentTerm, votedFor, log)` survives and `.applyNext p` replays committed entries identically.
+
+**Model scope and abstractions:** Two modeling abstractions relative to the paper text are noted
+explicitly (cf. `Raft.Defs`). First, `.confirmReadHeartbeat p q cid` models the ReadIndex
+heartbeat confirmation as an atomic cross-server safety abstraction: it directly inspects
+`(s.raft.servers q).currentTerm ≤ rt.term` and inserts `q` into `rt.acks` without placing
+`AppendEntries` heartbeat RPC packets in `s.raft.msgs` or updating `q.currentTerm`. Any
+asynchronous heartbeat round trip sent after the ticket opens and answered positively by `q` while
+`q.currentTerm ≤ rt.term` refines into this atomic step, so ReadIndex freshness and linearizability
+proved here hold a fortiori for concrete asynchronous heartbeat RPC rounds. Second,
+`HasCurrentTermCommit` permits `.startRead` once the leader has committed any current-term entry
+(`logTerm st.log st.commitIndex = st.currentTerm`, whether a blank start-of-term `.noop` or a
+client entry), strictly generalizing a dedicated start-of-term `.noop` commit.
 
 ## Main definitions
 
@@ -379,7 +391,7 @@ inductive RaftSMAction (P ClientId Cmd : Type*) where
   | applyNext (p : P)
   /-- Leader `p` opens a ReadIndex ticket for client `cid` and request id `reqId`. -/
   | startRead (p : P) (cid : ClientId) (reqId : ℕ)
-  /-- Leader `p` records heartbeat confirmation from `q` (`currentTerm q ≤ rt.term`) on `cid`. -/
+  /-- Leader `p` atomically checks `currentTerm q ≤ rt.term` and adds `q` to `cid`'s acks. -/
   | confirmReadHeartbeat (p q : P) (cid : ClientId)
   /-- Leader `p` completes `cid`'s ReadIndex ticket once applied and heartbeat-confirmed. -/
   | completeRead (p : P) (cid : ClientId) (reqId : ℕ)
@@ -394,7 +406,8 @@ variable {P ClientId State Cmd Output : Type*}
     RaftSMState P ClientId State Cmd Output :=
   ⟨raftInitState, fun _ => 0, fun _ => spec.init, fun _ _ => none, fun _ _ => none⟩
 
-/-- Parameterized enabling predicate (`true`: full Extended §8; `false`: no heartbeat check). -/
+/-- Parameterized enabling predicate (`true`: atomic majority heartbeat check for ReadIndex;
+`false`: no heartbeat check). -/
 @[expose] def raftSMEnabledCore [Fintype P] (requireHeartbeat : Bool)
     (s : RaftSMState P ClientId State Cmd Output) (act : RaftSMAction P ClientId Cmd) : Prop :=
   match act with
@@ -423,7 +436,7 @@ instance instDecidableRaftSMEnabledCore [Fintype P] [DecidableEq P] [DecidableEq
     dsimp only [raftSMEnabledCore]
     cases s.readTickets p cid <;> exact inferInstance
 
-/-- Exact Extended §8 enabling predicate requiring majority heartbeat confirmation for reads. -/
+/-- Client-SMR enabling predicate requiring atomic majority heartbeat confirmation for reads. -/
 @[expose] def raftSMEnabled [Fintype P] (s : RaftSMState P ClientId State Cmd Output)
     (act : RaftSMAction P ClientId Cmd) : Prop := raftSMEnabledCore true s act
 
@@ -472,7 +485,7 @@ instance instDecidableRaftSMEnabled [Fintype P] [DecidableEq P] [DecidableEq Cli
     LTS (RaftSMState P ClientId State Cmd Output) (RaftSMAction P ClientId Cmd) where
   Tr s act s' := raftSMEnabledCore requireHeartbeat s act ∧ s' = raftSMStep spec s act
 
-/-- Exact Extended §8 Raft client-SMR LTS. -/
+/-- Raft client-SMR LTS with atomic majority heartbeat confirmation for ReadIndex reads. -/
 @[expose] def raftSMLts [Fintype P] [DecidableEq P] [DecidableEq ClientId] [DecidableEq Cmd]
     (spec : SMRSpec State Cmd Output) :
     LTS (RaftSMState P ClientId State Cmd Output) (RaftSMAction P ClientId Cmd) :=
@@ -720,7 +733,8 @@ theorem raftSM_smState_eq_execLog {s : RaftSMState P ClientId State Cmd Output}
     (dedupSMRSpec_execLog_fst spec _)
 
 /-- State at step `t` along a finite `raftSMLtsCore` trace `xl` from `raftSMInitState spec`. -/
-@[expose] def raftSMTraceState (xl : List (RaftSMAction P ClientId Cmd)) (t : Fin (xl.length + 1)) :
+@[expose] def raftSMTraceState (spec : SMRSpec State Cmd Output)
+    (xl : List (RaftSMAction P ClientId Cmd)) (t : Fin (xl.length + 1)) :
     RaftSMState P ClientId State Cmd Output :=
   (xl.take t.val).foldl (raftSMStep spec) (raftSMInitState spec)
 private lemma mTr_foldl_eq {s₀ s : RSt P ClientId State Cmd Output}
@@ -733,21 +747,14 @@ private lemma trace_prefix_canReach {s : RSt P ClientId State Cmd Output}
     {xl : List (RSMAct P ClientId Cmd)}
     (hmtr : (raftSMLtsCore req spec).MTr (raftSMInitState spec) xl s)
     (t₁ t₂ : Fin (xl.length + 1)) (hle : t₁.val ≤ t₂.val) :
-    (raftSMLtsCore req spec).CanReach (raftSMInitState spec)
-        (raftSMTraceState (spec := spec) xl t₁) ∧
-      (raftSMLtsCore req spec).CanReach (raftSMTraceState (spec := spec) xl t₁)
-        (raftSMTraceState (spec := spec) xl t₂) := by
-  have htake : xl.take t₁.val ++ (xl.drop t₁.val).take (t₂.val - t₁.val) = xl.take t₂.val := by
-    simpa [List.take_take, Nat.min_eq_left hle, List.drop_take]
-      using List.take_append_drop t₁.val (xl.take t₂.val)
-  rw [show xl = xl.take t₁.val ++ (xl.drop t₁.val).take (t₂.val - t₁.val) ++ xl.drop t₂.val by
-    rw [htake, List.take_append_drop]] at hmtr
-  obtain ⟨s₁₂, hm₁₂, _⟩ := hmtr.split
-  obtain ⟨s₁, hm₁, hm₂⟩ := hm₁₂.split
-  have hs₁ : s₁ = raftSMTraceState (spec := spec) xl t₁ := mTr_foldl_eq hm₁
-  have hs₁₂ : s₁₂ = raftSMTraceState (spec := spec) xl t₂ := by
-    rw [mTr_foldl_eq hm₂, hs₁, raftSMTraceState, raftSMTraceState, ← List.foldl_append, htake]
-  exact ⟨⟨_, hs₁ ▸ hm₁⟩, ⟨_, hs₁ ▸ hs₁₂ ▸ hm₂⟩⟩
+    (raftSMLtsCore req spec).CanReach (raftSMInitState spec) (raftSMTraceState spec xl t₁) ∧
+      (raftSMLtsCore req spec).CanReach (raftSMTraceState spec xl t₁)
+        (raftSMTraceState spec xl t₂) := by
+  obtain ⟨s₂, hm₂, _⟩ := (List.take_append_drop t₂.val xl ▸ hmtr).split
+  obtain ⟨s₁, hm₁, hm₁₂⟩ := (List.take_append_drop t₁.val (xl.take t₂.val) ▸ hm₂).split
+  have hs₁ : s₁ = raftSMTraceState spec xl t₁ := by
+    simpa [raftSMTraceState, List.take_take, Nat.min_eq_left hle] using mTr_foldl_eq hm₁
+  exact ⟨⟨_, hs₁ ▸ hm₁⟩, ⟨_, hs₁ ▸ (mTr_foldl_eq hm₂ : s₂ = raftSMTraceState spec xl t₂) ▸ hm₁₂⟩⟩
 
 /-- Any two reachable servers agree on every common committed log prefix up to `k`. -/
 theorem raftSM_commitPrefix_eq {s₁ s₂ : RaftSMState P ClientId State Cmd Output}
@@ -773,10 +780,10 @@ private lemma appliedLog_prefixCompat_trace {s : RSt P ClientId State Cmd Output
     (hmtr : (raftSMLtsCore req spec).MTr (raftSMInitState spec) xl s)
     (t₁ t₂ : Fin (xl.length + 1)) (p₁ p₂ : P) :
     LogPrefixCompat
-      (((raftSMTraceState (spec := spec) xl t₁).raft.servers p₁).log.take
-        ((raftSMTraceState (spec := spec) xl t₁).lastApplied p₁))
-      (((raftSMTraceState (spec := spec) xl t₂).raft.servers p₂).log.take
-        ((raftSMTraceState (spec := spec) xl t₂).lastApplied p₂)) := by
+      (((raftSMTraceState spec xl t₁).raft.servers p₁).log.take
+        ((raftSMTraceState spec xl t₁).lastApplied p₁))
+      (((raftSMTraceState spec xl t₂).raft.servers p₂).log.take
+        ((raftSMTraceState spec xl t₂).lastApplied p₂)) := by
   have htp : ∀ {a b : ℕ} (l : List (LogEntry (RaftClientCmd ClientId Cmd))),
       a ≤ b → l.take a <+: l.take b := fun {a b} l h =>
     ⟨(l.take b).drop a, by simpa [List.take_take, Nat.min_eq_left h]
@@ -802,7 +809,7 @@ theorem raftSM_smrLogAgreement {s : RaftSMState P ClientId State Cmd Output}
     {xl : List (RaftSMAction P ClientId Cmd)}
     (hmtr : (raftSMLtsCore req spec).MTr (raftSMInitState spec) xl s) :
     SMRLogAgreement (∅ : Finset P)
-      (fun (t : Fin (xl.length + 1)) p => appliedCmdLog (raftSMTraceState (spec := spec) xl t) p) :=
+      (fun (t : Fin (xl.length + 1)) p => appliedCmdLog (raftSMTraceState spec xl t) p) :=
   fun t₁ t₂ p₁ _ p₂ _ => (appliedLog_prefixCompat_trace hmtr t₁ t₂ p₁ p₂).imp
     (fun h => h.map LogEntry.cmd) (fun h => h.map LogEntry.cmd)
 /-- **SMR Log Agreement (`Consensus.SMRLogAgreement`)** on deduplicated effective `Cmd` logs. -/
@@ -810,8 +817,7 @@ theorem raftSM_effectiveLogAgreement {s : RaftSMState P ClientId State Cmd Outpu
     {xl : List (RaftSMAction P ClientId Cmd)}
     (hmtr : (raftSMLtsCore req spec).MTr (raftSMInitState spec) xl s) :
     SMRLogAgreement (∅ : Finset P)
-      (fun (t : Fin (xl.length + 1)) p =>
-        appliedEffectiveLog (raftSMTraceState (spec := spec) xl t) p) :=
+      (fun (t : Fin (xl.length + 1)) p => appliedEffectiveLog (raftSMTraceState spec xl t) p) :=
   fun t₁ t₂ p₁ _ p₂ _ =>
     logPrefixCompat_effectiveCmds (appliedLog_prefixCompat_trace hmtr t₁ t₂ p₁ p₂)
 /-- **Figure-3 State Machine Safety on Explicit `lastApplied`** ([OngaroOusterhout2014], Fig. 3,
@@ -820,14 +826,14 @@ theorem raftSM_stateMachineSafety {s : RaftSMState P ClientId State Cmd Output}
     {xl : List (RaftSMAction P ClientId Cmd)}
     (hmtr : (raftSMLtsCore req spec).MTr (raftSMInitState spec) xl s)
     {t₁ t₂ : Fin (xl.length + 1)} {p₁ p₂ : P}
-    (hlen : (appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₁) p₁).length ≤
-      (appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₂) p₂).length) :
-    (raftSMTraceState (spec := spec) xl t₁).smState p₁ =
-        spec.execLog ((appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₂) p₂).take
-          (appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₁) p₁).length) ∧
-      spec.execOutputs (appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₁) p₁) =
-        spec.execOutputs ((appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₂) p₂).take
-          (appliedEffectiveLog (raftSMTraceState (spec := spec) xl t₁) p₁).length) := by
+    (hlen : (appliedEffectiveLog (raftSMTraceState spec xl t₁) p₁).length ≤
+      (appliedEffectiveLog (raftSMTraceState spec xl t₂) p₂).length) :
+    (raftSMTraceState spec xl t₁).smState p₁ =
+        spec.execLog ((appliedEffectiveLog (raftSMTraceState spec xl t₂) p₂).take
+          (appliedEffectiveLog (raftSMTraceState spec xl t₁) p₁).length) ∧
+      spec.execOutputs (appliedEffectiveLog (raftSMTraceState spec xl t₁) p₁) =
+        spec.execOutputs ((appliedEffectiveLog (raftSMTraceState spec xl t₂) p₂).take
+          (appliedEffectiveLog (raftSMTraceState spec xl t₁) p₁).length) := by
   have hsmr := smr_stateMachineSafety spec (raftSM_effectiveLogAgreement hmtr)
     (t₁ := t₁) (t₂ := t₂) (p₁ := p₁) (p₂ := p₂) (Finset.notMem_empty p₁) (Finset.notMem_empty p₂)
     hlen
@@ -868,7 +874,7 @@ theorem raftSM_dedup_idempotent {s : RaftSMState P ClientId State Cmd Output}
 
 end SafetyTheorems
 
-/-! ### ReadIndex Freshness Theorem (Extended §8 Majority Heartbeat Soundness) -/
+/-! ### ReadIndex Freshness Theorem (Atomic Heartbeat Abstraction Soundness) -/
 
 section ReadIndexSoundness
 
@@ -1105,19 +1111,22 @@ private lemma freshTicketSince_of_mTr_aux {req : Bool} {spec : SMRSpec State Cmd
       ⟨yl ++ [_], LTS.MTr.comp _ hyl (LTS.MTr.stepL htr LTS.MTr.refl)⟩
       (htr.2 ▸ freshTicketSince_step ⟨yl, hyl⟩ hft htr.1)
 
-/-- **Extended §8 ReadIndex Freshness Theorem**: if `p` locally committed `i` in `s₁`
-(`1 ≤ i ≤ commitIndex`), and along `s₁ ⟶* s₂` leader `L` holds a fresh majority-confirmed
-ReadIndex ticket `rt`, then `i ≤ rt.readIndex`. -/
+/-- **ReadIndex Freshness Theorem** (under the atomic cross-server heartbeat abstraction of
+extended [OngaroOusterhout2014], §8, p. 13): if `s₁` is reachable and along `s₁ ⟶* s₂` leader `L`
+holds a fresh majority-confirmed ReadIndex ticket `rt`, then
+`(s₁.raft.servers p).commitIndex ≤ rt.readIndex` for every server `p`. -/
 theorem raftSM_readIndex_ge_prior_commit {req : Bool} {spec : SMRSpec State Cmd Output}
     {s₁ s₂ : RaftSMState P ClientId State Cmd Output}
-    {xl₁ xl₂ : List (RaftSMAction P ClientId Cmd)}
-    {p L : P} {cid : ClientId} {i : ℕ} {rt : ReadTicket P}
-    (hm₁ : (raftSMLtsCore req spec).MTr (raftSMInitState spec) xl₁ s₁)
-    (hm₂ : (raftSMLtsCore req spec).MTr s₁ xl₂ s₂)
-    (hi1 : 1 ≤ i) (hci1 : i ≤ (s₁.raft.servers p).commitIndex)
+    (hr₁ : (raftSMLtsCore req spec).CanReach (raftSMInitState spec) s₁)
+    (h₁₂ : (raftSMLtsCore req spec).CanReach s₁ s₂)
+    (p : P) {L : P} {cid : ClientId} {rt : ReadTicket P}
     (hfresh : ∀ rt₁, s₁.readTickets L cid = some rt₁ → rt₁.reqId ≠ rt.reqId)
     (hrt : s₂.readTickets L cid = some rt) (hmaj : Fintype.card P < 2 * rt.acks.card) :
-    i ≤ rt.readIndex := by
+    (s₁.raft.servers p).commitIndex ≤ rt.readIndex := by
+  rcases Nat.eq_zero_or_pos (s₁.raft.servers p).commitIndex with h0 | hi1
+  · exact h0 ▸ Nat.zero_le _
+  obtain ⟨xl₁, hm₁⟩ := hr₁
+  obtain ⟨xl₂, hm₂⟩ := h₁₂
   obtain ⟨hacks, s_open, ⟨xl_o, hm_o⟩, hctc_o, hterm_o, hri_o⟩ :=
     (freshTicketSince_of_mTr_aux hm₂ ⟨[], LTS.MTr.refl⟩
       ⟨fun _ => le_refl _, fun _ _ r hr hn => absurd rfl (hn r hr)⟩).fresh L cid rt hrt hfresh
@@ -1141,14 +1150,17 @@ theorem raftSM_readIndex_ge_prior_commit {req : Bool} {spec : SMRSpec State Cmd 
   let sh₂ := (projectRaftActions xl_o).foldl shadowStep sh₁
   have hctc : HasCurrentTermCommit (sh₂.state.servers L) := hsim2.servers_eq ▸ hctc_o
   have hlt_older : ∀ {t_c k}, t_c < rt.term → TermCommitted sh₁ t_c k →
-      i ≤ k → i ≤ (s_open.raft.servers L).commitIndex := fun {t_c k} hlt htc hik => by
-    have hklt := readIndex_gt_older_commit hinv2 hctc
-      (by simpa [← hsim2.servers_eq, hterm_o] using hlt) (htc_mono t_c k htc)
-    rw [← hsim2.servers_eq] at hklt
-    omega
+      (s₁.raft.servers p).commitIndex ≤ k →
+      (s₁.raft.servers p).commitIndex ≤ (s_open.raft.servers L).commitIndex :=
+    fun {t_c k} hlt htc hik => by
+      have hklt := readIndex_gt_older_commit hinv2 hctc
+        (by simpa [← hsim2.servers_eq, hterm_o] using hlt) (htc_mono t_c k htc)
+      rw [← hsim2.servers_eq] at hklt
+      omega
+  have hci1 : (s₁.raft.servers p).commitIndex ≤ (sh₁.state.servers p).commitIndex := by
+    rw [hsim1.servers_eq]
   by_cases hel0 : sh₁.elected rt.term = none
-  · obtain ⟨t_c, k, _, _, htc, hik, _, _⟩ :=
-      hinv1.commit.commit_source p i hi1 (hsim1.servers_eq ▸ hci1)
+  · obtain ⟨t_c, k, _, _, htc, hik, _, _⟩ := hinv1.commit.commit_source p _ hi1 hci1
     rcases lt_trichotomy t_c rt.term with hlt | heq | hgt
     · exact hlt_older hlt htc hik
     · exact htc.elim fun _ h => h.elim fun _ h => (by cases hel0.symm.trans (heq ▸ h.1))
@@ -1158,7 +1170,7 @@ theorem raftSM_readIndex_ge_prior_commit {req : Bool} {spec : SMRSpec State Cmd 
       (by simpa [← hsim2.servers_eq, hterm_o] using hinv2.term.leader_elected hctc.1))
     obtain ⟨hr1, ht1, hci12⟩ := leader_persists_of_elected_mTr hsim2.mtr hinv1 hL₀
       (hL_eq.symm ▸ hctc.1) (by rw [hL_eq, ← hsim2.servers_eq, hterm_o])
-    rcases hclb1.commit_bound rt.term L₀ p i hr1 ht1 hi1 (hsim1.servers_eq ▸ hci1) with
+    rcases hclb1.commit_bound rt.term L₀ p _ hr1 ht1 hi1 hci1 with
       h1 | ⟨t_c, k, hlt, htc, hik⟩ | ⟨t', hlt, hsome⟩
     · exact le_trans h1 (hL_eq ▸ hsim2.servers_eq ▸ hci12)
     · exact hlt_older hlt htc hik
