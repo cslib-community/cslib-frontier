@@ -67,7 +67,7 @@ private theorem idealExperiment_eq_half_of_surj {m : ℕ} (φ : BitString m →+
 /-- Constant-false `NC⁰` family with quadratic stretch `n ↦ n ^ 2` and locality `0`. -/
 def constFalseFamily : NC0PRGFamily :=
   NC0PRGFamily.ofLocality (fun n => n ^ 2) (fun _ _ _ => false) 0 2 (by norm_num)
-    eventually_floor_sq (by fun_prop)
+    eventually_floor_sq
     (fun _ _ => by simp [BitString.essVars_const_false])
     (by
       have heq : (fun p : ℕ × List Bool =>
@@ -147,7 +147,7 @@ private theorem ofFn_copySeedEval (n : ℕ) (bs : List Bool) :
 /-- Copy-seed `NC⁰` family with quadratic stretch `n ↦ n ^ 2` and exact locality `1`. -/
 def copySeedFamily : NC0PRGFamily :=
   NC0PRGFamily.ofLocality (fun n => n ^ 2) copySeedEval 1 2 (by norm_num)
-    eventually_floor_sq (by fun_prop)
+    eventually_floor_sq
     (fun n j => by
       by_cases hj : j.val < n
       · have heq : (fun x => copySeedEval n x j) = fun x => x ⟨j.val, hj⟩ :=

@@ -442,12 +442,6 @@ private def activeExpand {κ h : ℕ} (P : Finset (BitString h))
     BitString.block (Y ⟨Fin.init q, hp⟩) (finTwoEquiv.symm (q (Fin.last h)))
   else 0
 
-private theorem expect_restrict_mem {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
-    [Nonempty α] (P : Finset ι) (f : ({u // u ∈ P} → α) → ℝ) :
-    (𝔼 x : ι → α, f fun u => x u.val) = 𝔼 x, f x :=
-  (Fintype.expect_equiv (Equiv.piEquivPiSubtypeProd (· ∈ P) fun _ => α) _ _ fun _ => rfl).trans
-    (Fintype.expect_comp_fst f)
-
 private theorem complexity_multi_slice_le {κ n Q h m : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xs : Fin Q → BitString n)
     (D : BitString (Q * κ) → Bool) (hh : h + 1 + m = n) (P : Finset (BitString h))
@@ -495,7 +489,8 @@ private theorem abs_multiHybridProb_step_le {κ n Q h m : ℕ}
       𝔼 s : {u : BitString h // u ∈ P} → BitString κ,
         if D (multiLeaves G xs (h + 1) m (by omega) (activeExpand P fun q => G (s q)))
         then 1 else 0 := by
-    rw [multiHybridProb, ← expect_restrict_mem P]
+    rw [multiHybridProb, Subsingleton.elim (Finset.Subtype.fintype P) (Subtype.fintype (· ∈ P)),
+      ← Fintype.expect_restrict_coordinates (p := (· ∈ P))]
     refine expect_congr rfl fun labels _ => congrArg (if · then (1 : ℝ) else 0) <|
       congrArg D <| congrArg (BitString.blocksEquiv (m := Q) (k := κ)).symm <| funext fun i => by
         rw [leaves_succ G hh, hact]
@@ -506,7 +501,8 @@ private theorem abs_multiHybridProb_step_le {κ n Q h m : ℕ}
       ← Fintype.expect_equiv (reshape (k := κ) (j := h))
         (fun g => if D (multiLeaves G xs (h + 1) m (by omega) (reshape g)) then 1 else 0)
         _ (fun _ => rfl),
-      ← expect_restrict_mem P]
+      Subsingleton.elim (Finset.Subtype.fintype P) (Subtype.fintype (· ∈ P)),
+      ← Fintype.expect_restrict_coordinates (p := (· ∈ P))]
     refine expect_congr rfl fun g _ => congrArg (if · then (1 : ℝ) else 0) <|
       congrArg D <| congrArg (BitString.blocksEquiv (m := Q) (k := κ)).symm <| funext fun i =>
         hact g i

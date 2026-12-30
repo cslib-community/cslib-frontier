@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.Data.BitString.EssentialVars
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Probability.Uniform
@@ -60,6 +61,8 @@ yielding both `IsSubexponentiallySecure` and `SubExpCircuitIndistinguishable`.
   circuit-size bounds from constant input locality.
 * `Cslib.Crypto.PRG.HasLocality.hasZDegree`: every `c`-local Boolean family has multilinear
   `ℤ`-degree at most `c`.
+* `Cslib.Crypto.PRG.NC0PRGFamily.outLen_poly`: polynomial upper bound on `G.outLen` derived from
+  `G.eval_poly`.
 * `Cslib.Crypto.PRG.NC0PRGFamily.eventually_two_mul_le_outLen`: polynomial stretch `τ > 1`
   eventually satisfies `2 * n ≤ G.outLen n`.
 * `Cslib.Crypto.PRG.NC0PRGFamily.computableInPolyTime_doublingWord`,
@@ -198,8 +201,6 @@ structure NC0PRGFamily where
   stretch_gt_one : 1 < stretchExp
   /-- Asymptotic stretch lower bound `⌊n ^ τ⌋₊ ≤ outLen n`. -/
   stretch_bound : ∀ᶠ (n : ℕ) in atTop, ⌊(n : ℝ) ^ stretchExp⌋₊ ≤ outLen n
-  /-- Polynomial upper bound on the output length `outLen`. -/
-  outLen_poly : PolynomiallyBounded outLen
   /-- Constant input locality certificate. -/
   hasLocality : HasLocality locality eval
   /-- Multilinear `ℤ`-degree certificate. -/
@@ -217,7 +218,6 @@ structure NC0PRGFamily where
     (eval : ∀ n, BitString n → BitString (outLen n)) (locality : ℕ) (stretchExp : ℝ)
     (stretch_gt_one : 1 < stretchExp)
     (stretch_bound : ∀ᶠ (n : ℕ) in atTop, ⌊(n : ℝ) ^ stretchExp⌋₊ ≤ outLen n)
-    (outLen_poly : PolynomiallyBounded outLen)
     (hasLocality : HasLocality locality eval)
     (eval_poly : ComputableInPolyTime
       (fun p : ℕ × List Bool => List.ofFn (eval p.1 (BitString.ofList p.1 p.2)))
@@ -229,7 +229,6 @@ structure NC0PRGFamily where
   stretchExp := stretchExp
   stretch_gt_one := stretch_gt_one
   stretch_bound := stretch_bound
-  outLen_poly := outLen_poly
   hasLocality := hasLocality
   hasZDegree := hasLocality.hasZDegree
   zDegree_le_locality := le_rfl
@@ -251,6 +250,18 @@ advantage at most `(2 ^ m)⁻¹`. -/
 namespace NC0PRGFamily
 
 variable (G : NC0PRGFamily)
+
+/-- The output bit-length schedule `G.outLen` is polynomially bounded, derived from
+`G.eval_poly`. -/
+theorem outLen_poly : PolynomiallyBounded G.outLen := by
+  have ha : PolynomiallyBounded fun n : ℕ => (encUnary n).length := by
+    simpa only [encUnary_apply, List.length_replicate, id_eq] using
+      (by fun_prop : PolynomiallyBounded fun n => n)
+  have hb : PolynomiallyBounded fun _ : ℕ => (encBits ([] : List Bool)).length := by
+    simpa only [encBits_apply, List.length_nil] using
+      (by fun_prop : PolynomiallyBounded fun _ => 0)
+  simpa only [encBits_apply, List.length_ofFn, id_eq] using
+    G.eval_poly.polynomiallyBounded_length_prod (a := id) (b := fun _ => ([] : List Bool)) ha hb
 
 /-- Length-doubling generator `n ↦ 2 * n` obtained by prefix truncation of `G.eval n` (padded with
 `false` at small seed lengths where `G.outLen n < 2 * n`). -/
