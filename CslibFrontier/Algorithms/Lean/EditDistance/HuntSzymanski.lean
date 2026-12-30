@@ -402,47 +402,19 @@ order. -/
 @[expose] def huntSzymanskiThresh (x y : List α) : List ℕ :=
   x.foldl (huntSzymanskiRow y) []
 
-@[specialize key]
-private def bisectArr {β : Type*} (key : β → ℕ) (arr : Array β) (j lo hi : ℕ)
-    (hhi : hi ≤ arr.size) : ℕ :=
-  if h : lo < hi then
-    let mid := (lo + hi) / 2
-    if key arr[mid] < j then bisectArr key arr j (mid + 1) hi hhi
-    else bisectArr key arr j lo mid (by omega)
-  else lo
-termination_by hi - lo
-decreasing_by all_goals omega
-
-private theorem bisectArr_eq_lowerBound {β : Type*} (key : β → ℕ) (arr : Array β)
-    (j lo hi : ℕ) (hhi : hi ≤ arr.size) (d : β) :
-    bisectArr key arr j lo hi hhi =
-      lowerBound (fun i => decide (key (arr.toList.getD i d) < j)) lo hi := by
-  fun_induction bisectArr key arr j lo hi hhi with
-  | case1 lo hi hhi hlt mid hkey ih =>
-    rw [lowerBound, dite_eq_left hlt]
-    have hmid : mid < arr.size := by omega
-    simpa [mid, List.getD_eq_getElem?_getD, hmid, hkey] using ih
-  | case2 lo hi hhi hlt mid hkey ih =>
-    rw [lowerBound, dite_eq_left hlt]
-    have hmid : mid < arr.size := by omega
-    simpa [mid, List.getD_eq_getElem?_getD, hmid, hkey] using ih
-  | case3 lo hi hhi hle =>
-    rw [lowerBound, dite_eq_right hle]
-
 private def threshStepArr (T : Array ℕ) (j : ℕ) : Array ℕ :=
-  let k := bisectArr id T j 0 T.size (Nat.le_refl _)
+  let k := lowerBound (fun i => decide (T.getD i 0 < j)) 0 T.size
   if hk : k < T.size then T.set k j hk else T.push j
 
-private def threshRowLoop (T : Array ℕ) : List ℕ → Array ℕ
-  | [] => T
-  | j :: js => threshRowLoop (threshStepArr T j) js
+private def threshRowArr (T : Array ℕ) (js : List ℕ) : Array ℕ :=
+  js.foldl threshStepArr T
 
 private def threshOuterLoop (y : List α) (T : Array ℕ) : List α → Array ℕ
   | [] => T
-  | a :: xs => threshOuterLoop y (threshRowLoop T (matchList a y)) xs
+  | a :: xs => threshOuterLoop y (threshRowArr T (matchList a y)) xs
 
 /-- Array-backed backend for `huntSzymanskiThresh x y`, maintaining the threshold sequence in an
-`Array ℕ` with specialized array bisection and in-place updates. -/
+`Array ℕ` with specialized `lowerBound` bisection and in-place updates. -/
 def huntSzymanskiThreshImpl (x y : List α) : List ℕ :=
   (threshOuterLoop y #[] x).toList
 
@@ -451,25 +423,25 @@ def huntSzymanskiThreshImpl (x y : List α) : List ℕ :=
     @huntSzymanskiThresh = @huntSzymanskiThreshImpl := by
   funext α _ x y
   have hstep (T : Array ℕ) (j : ℕ) : threshStep T.toList j = (threshStepArr T j).toList := by
+    have hpred : (fun i => decide (T.toList.getD i 0 < j)) =
+        (fun i => decide (T.getD i 0 < j)) := by
+      funext i
+      simp only [Array.getD, List.getD_eq_getElem?_getD, Array.getElem?_toList]
+      by_cases hi : i < T.size <;> simp [hi]
     dsimp only [threshStep, threshStepArr]
-    have hbk := bisectArr_eq_lowerBound id T j 0 T.size (Nat.le_refl _) 0
-    simp only [id_eq] at hbk
-    have hle : bisectArr id T j 0 T.size (Nat.le_refl _) ≤ T.size :=
-      hbk ▸ by simpa using (lowerBound_bounds _ 0 T.size).2
-    simp only [Array.length_toList, hbk] at hle ⊢
-    by_cases hk : lowerBound (fun i => decide (T.toList.getD i 0 < j)) 0 T.size < T.size
+    rw [Array.length_toList, hpred]
+    have hle : lowerBound (fun i => decide (T.getD i 0 < j)) 0 T.size ≤ T.size := by
+      simpa using (lowerBound_bounds _ 0 T.size).2
+    by_cases hk : lowerBound (fun i => decide (T.getD i 0 < j)) 0 T.size < T.size
     · rw [ite_eq_right (by omega), dite_eq_left hk, Array.toList_set]
     · rw [ite_eq_left (by omega), dite_eq_right hk, Array.toList_push]
-  have hrow (js : List ℕ) (T : Array ℕ) :
-      js.foldl threshStep T.toList = (threshRowLoop T js).toList := by
-    induction js generalizing T with
-    | nil => rfl
-    | cons j js ih => rw [List.foldl_cons, threshRowLoop, ← ih, hstep]
   have houter (xs : List α) (T : Array ℕ) :
       xs.foldl (huntSzymanskiRow y) T.toList = (threshOuterLoop y T xs).toList := by
     induction xs generalizing T with
     | nil => rfl
-    | cons a xs ih => rw [List.foldl_cons, threshOuterLoop, ← ih, huntSzymanskiRow, hrow]
+    | cons a xs ih =>
+      rw [List.foldl_cons, threshOuterLoop, threshRowArr, ← ih, huntSzymanskiRow,
+        List.foldl_hom Array.toList hstep]
   exact houter x #[]
 
 /-- Length of a longest common subsequence computed by the Hunt–Szymanski threshold traversal. -/
@@ -480,31 +452,39 @@ def huntSzymanskiThreshImpl (x y : List α) : List ℕ :=
 @[expose] def huntSzymanskiTrace (x y : List α) : List (ThreshEntry α) :=
   x.foldl (fun entries a => (matchList a y).foldl (fun acc j => threshStepEntry acc a j) entries) []
 
-private def threshStepEntryArr {α : Type*} (entries : Array (ℕ × List α)) (a : α) (j : ℕ) :
-    Array (ℕ × List α) :=
-  let k := bisectArr Prod.fst entries j 0 entries.size (Nat.le_refl _)
+/-- Internal threshold-trace entry storing the minimal target end-index `pos` together with a
+realizing common subsequence `revWord` in reversed order for `O(1)` cons extension. -/
+private structure TraceEntry (α : Type*) where
+  /-- Zero-based target index in `y` at which `revWord.reverse` ends. -/
+  pos : ℕ
+  /-- Realizing common subsequence stored in reverse order. -/
+  revWord : List α
+
+private def threshStepEntryArr {α : Type*} (entries : Array (TraceEntry α)) (a : α) (j : ℕ) :
+    Array (TraceEntry α) :=
+  let k := lowerBound
+    (fun i => decide ((if h : i < entries.size then entries[i].pos else 0) < j)) 0 entries.size
   let revW :=
     if hk0 : 0 < k then
-      if hk1 : k - 1 < entries.size then a :: entries[k - 1].2 else [a]
+      if hk1 : k - 1 < entries.size then a :: entries[k - 1].revWord else [a]
     else [a]
-  if hk : k < entries.size then entries.set k (j, revW) hk else entries.push (j, revW)
+  if hk : k < entries.size then entries.set k ⟨j, revW⟩ hk else entries.push ⟨j, revW⟩
 
-private def traceRowLoop {α : Type*} (a : α) (entries : Array (ℕ × List α)) :
-    List ℕ → Array (ℕ × List α)
+private def traceRowArr {α : Type*} (a : α) (entries : Array (TraceEntry α)) (js : List ℕ) :
+    Array (TraceEntry α) :=
+  js.foldl (fun acc j => threshStepEntryArr acc a j) entries
+
+private def traceOuterLoop (y : List α) (entries : Array (TraceEntry α)) :
+    List α → Array (TraceEntry α)
   | [] => entries
-  | j :: js => traceRowLoop a (threshStepEntryArr entries a j) js
+  | a :: xs => traceOuterLoop y (traceRowArr a entries (matchList a y)) xs
 
-private def traceOuterLoop (y : List α) (entries : Array (ℕ × List α)) :
-    List α → Array (ℕ × List α)
-  | [] => entries
-  | a :: xs => traceOuterLoop y (traceRowLoop a entries (matchList a y)) xs
-
-private def decodeTraceLoop {α : Type*} (entries : Array (ℕ × List α)) :
+private def decodeTraceLoop {α : Type*} (entries : Array (TraceEntry α)) :
     (i : ℕ) → i ≤ entries.size → List (ThreshEntry α) → List (ThreshEntry α)
   | 0, _, acc => acc
   | i + 1, hi, acc =>
     let e := entries[i]
-    decodeTraceLoop entries i (Nat.le_of_succ_le hi) (⟨e.1, e.2.reverse⟩ :: acc)
+    decodeTraceLoop entries i (Nat.le_of_succ_le hi) (⟨e.pos, e.revWord.reverse⟩ :: acc)
 
 /-- Array-backed backend for `huntSzymanskiTrace x y`, storing each threshold witness word in
 reversed order for `O(1)` cons extension during matching and reversing each final entry once. -/
@@ -516,24 +496,22 @@ def huntSzymanskiTraceImpl (x y : List α) : List (ThreshEntry α) :=
 @[csimp] theorem huntSzymanskiTrace_eq_huntSzymanskiTraceImpl :
     @huntSzymanskiTrace = @huntSzymanskiTraceImpl := by
   funext α _ x y
-  let f (e : ℕ × List α) : ThreshEntry α := ⟨e.1, e.2.reverse⟩
-  let dec (entries : Array (ℕ × List α)) : List (ThreshEntry α) := entries.toList.map f
-  have hstep (entries : Array (ℕ × List α)) (a : α) (j : ℕ) :
+  let f (e : TraceEntry α) : ThreshEntry α := ⟨e.pos, e.revWord.reverse⟩
+  let dec (entries : Array (TraceEntry α)) : List (ThreshEntry α) := entries.toList.map f
+  have hstep (entries : Array (TraceEntry α)) (a : α) (j : ℕ) :
       threshStepEntry (dec entries) a j = dec (threshStepEntryArr entries a j) := by
-    dsimp only [dec, threshStepEntry, threshStepEntryArr]
-    have hpred : (fun i => decide ((entries.toList.getD i (0, [])).1 < j)) =
-        (fun i => decide (((entries.toList.map f).getD i ⟨0, []⟩).pos < j)) := by
+    have hpred : (fun i => decide (((entries.toList.map f).getD i ⟨0, []⟩).pos < j)) =
+        (fun i => decide ((if h : i < entries.size then entries[i].pos else 0) < j)) := by
       funext i
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-      cases entries.toList[i]? <;> rfl
-    have hbk := bisectArr_eq_lowerBound Prod.fst entries j 0 entries.size (Nat.le_refl _) (0, [])
-    have hle : bisectArr Prod.fst entries j 0 entries.size (Nat.le_refl _) ≤ entries.size :=
-      hbk ▸ by simpa using (lowerBound_bounds _ 0 entries.size).2
-    simp only [List.length_map, Array.length_toList, hbk, hpred] at hle ⊢
-    set k := lowerBound (fun i => decide (((entries.toList.map f).getD i ⟨0, []⟩).pos < j))
-      0 entries.size
-    have hw : f (j, if hk0 : 0 < k then
-        if hk1 : k - 1 < entries.size then a :: entries[k - 1].2 else [a] else [a]) =
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_map, Array.getElem?_toList]
+      by_cases hi : i < entries.size <;> simp [hi, f]
+    dsimp only [dec, threshStepEntry, threshStepEntryArr]
+    rw [List.length_map, Array.length_toList, hpred]
+    set k := lowerBound
+      (fun i => decide ((if h : i < entries.size then entries[i].pos else 0) < j)) 0 entries.size
+    have hle : k ≤ entries.size := by simpa using (lowerBound_bounds _ 0 entries.size).2
+    have hw : f ⟨j, if hk0 : 0 < k then
+        if hk1 : k - 1 < entries.size then a :: entries[k - 1].revWord else [a] else [a]⟩ =
         ⟨j, if k = 0 then [a] else ((entries.toList.map f).getD (k - 1) ⟨0, []⟩).word ++ [a]⟩ := by
       dsimp only [f]
       split_ifs with hk0 hk1 hk2 <;> try omega
@@ -543,19 +521,15 @@ def huntSzymanskiTraceImpl (x y : List α) : List (ThreshEntry α) :=
     · rw [ite_eq_right (by omega), dite_eq_left hk, Array.toList_set, List.map_set, hw]
     · rw [ite_eq_left (by omega), dite_eq_right hk, Array.toList_push, List.map_append,
         List.map_singleton, hw]
-  have hrow (a : α) (js : List ℕ) (entries : Array (ℕ × List α)) :
-      js.foldl (fun acc j => threshStepEntry acc a j) (dec entries) =
-        dec (traceRowLoop a entries js) := by
-    induction js generalizing entries with
-    | nil => rfl
-    | cons j js ih => rw [List.foldl_cons, traceRowLoop, ← ih, hstep]
-  have houter (xs : List α) (entries : Array (ℕ × List α)) :
+  have houter (xs : List α) (entries : Array (TraceEntry α)) :
       xs.foldl (fun e a => (matchList a y).foldl (fun acc j => threshStepEntry acc a j) e)
           (dec entries) = dec (traceOuterLoop y entries xs) := by
     induction xs generalizing entries with
     | nil => rfl
-    | cons a xs ih => rw [List.foldl_cons, traceOuterLoop, ← ih, hrow]
-  have hdec (entries : Array (ℕ × List α)) (i : ℕ) (hi : i ≤ entries.size)
+    | cons a xs ih =>
+      rw [List.foldl_cons, traceOuterLoop, traceRowArr, ← ih,
+        List.foldl_hom dec fun acc j => hstep acc a j]
+  have hdec (entries : Array (TraceEntry α)) (i : ℕ) (hi : i ≤ entries.size)
       (acc : List (ThreshEntry α)) :
       decodeTraceLoop entries i hi acc = (entries.toList.take i).map f ++ acc := by
     induction i generalizing acc with
