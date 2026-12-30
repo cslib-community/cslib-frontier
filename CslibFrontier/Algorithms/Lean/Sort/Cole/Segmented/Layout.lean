@@ -96,12 +96,6 @@ variable (A : Layout D R)
 /-- Is this a right child? -/
 @[expose] def side (h i : ℕ) : Bool := decide (A.pos i / 2 ^ h % 2 = 1)
 
-/-- First slot in a block or the absent sentinel. -/
-@[expose] def first (h : ℕ) (n : Node) : ℕ := A.atPos n.group (n.start h)
-
-/-- A physical representative for the block of `i` at height `h`. -/
-@[expose] def anchor (h i : ℕ) : ℕ := A.first h (A.node h i)
-
 theorem node_eq (i h : ℕ) :
     (A.node (h + 1) i).child (A.side h i) = A.node h i := by
   simp only [node, Node.child, side, pow_succ, ← Nat.div_div_eq_div_mul]
@@ -120,38 +114,10 @@ theorem start_le (h i : ℕ) : (A.node h i).start h ≤ A.pos i := Nat.div_mul_l
 theorem before_end (h i : ℕ) : A.pos i < (A.node h i).start h + 2 ^ h :=
   Nat.lt_div_mul_add (Nat.pow_pos (by decide) : 0 < 2 ^ h)
 
-theorem anchor_lt (hi : i < D) (h : ℕ) : A.anchor h i < D := by
-  by_contra! bad
-  have he := A.absent _ _ bad _ (A.start_le h i)
-  change A.atPos (A.group i) (A.pos i) = D at he
-  rw [A.locate i hi] at he
-  exact hi.ne he
-
-theorem node_of_atPos (h : ℕ) {j : ℕ} (lo : n.start h ≤ j) (hi : j < n.start h + 2 ^ h)
+private theorem node_of_atPos (h : ℕ) {j : ℕ} (lo : n.start h ≤ j) (hi : j < n.start h + 2 ^ h)
     (live : A.atPos n.group j < D) : A.node h (A.atPos n.group j) = n := by
   obtain ⟨hg, hp⟩ := A.inverse _ _ live
   rw [node, hg, hp, Nat.div_eq_of_lt_le lo (by rw [Nat.succ_mul]; exact hi)]
-
-theorem node_first (live : A.first h n < D) : A.node h (A.first h n) = n :=
-  A.node_of_atPos h le_rfl (Nat.lt_add_of_pos_right (Nat.pow_pos (by decide) : 0 < 2 ^ h)) live
-
-theorem node_anchor (hi : i < D) (h : ℕ) : A.node h (A.anchor h i) = A.node h i :=
-  A.node_first (A.anchor_lt hi h)
-
-theorem anchor_zero (hi : i < D) : A.anchor 0 i = i := by
-  simpa [anchor, first, node, Node.start] using A.locate i hi
-
-theorem anchor_self (live : A.first h n < D) :
-    A.anchor h (A.first h n) = A.first h n := by rw [anchor, A.node_first live]
-
-theorem anchor_step (h i : ℕ) :
-    A.anchor h i = if A.side h i then A.first h ((A.node (h + 1) i).child true)
-      else A.anchor (h + 1) i := by
-  rw [anchor, ← A.node_eq i h]
-  cases A.side h i
-  · simp only [first, Node.start_left, anchor, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  · rfl
 
 theorem parent_of_node {b : Bool} (eq : A.node h i = n.child b) :
     A.node (h + 1) i = n ∧ A.side h i = b := by
@@ -218,12 +184,6 @@ theorem key_of_mem (hn : n.Fits R h) (hx : x ∈ A.all h n) :
   rw [padded, ite_eq_left live, A.decode _ live]
   exact ⟨live, rfl, A.node_of_atPos _ lo hi live⟩
 
-theorem first_lt_of_mem (hn : n.Fits R h)
-    (hx : x ∈ A.all h n) : A.first h n < D := by
-  obtain ⟨hi, _, eq⟩ := A.key_of_mem hn hx
-  rw [← eq]
-  exact A.anchor_lt hi h
-
 /-- Each real key belongs to the root of exactly its segment. -/
 theorem keys_root (hi : i < D) :
     x ∈ A.all R (A.node R i) ↔
@@ -239,5 +199,33 @@ theorem keys_root (hi : i < D) :
     exact A.key_mem hj R
 
 end Layout
+
+namespace Segments
+
+variable {D i j : ℕ}
+
+/-- Positive sortable key with a physical tie breaker. -/
+@[expose] def encode (D R v i : ℕ) : ℕ := (2 ^ R + v) * D + i
+
+theorem encode_mod (hi : i < D) (R v : ℕ) : encode D R v i % D = i :=
+  Nat.mul_add_mod_of_lt hi
+
+theorem encode_lt_bound (hi : i < D) {v B : ℕ} (hv : v < B) (R : ℕ) :
+    encode D R v i < (2 ^ R + B) * D := by
+  have below := Nat.mul_le_mul_right D (show (2 ^ R + v).succ ≤ 2 ^ R + B by omega)
+  rw [Nat.succ_mul] at below
+  unfold encode
+  omega
+
+theorem encode_lt (hi : i < D) (hj : j < D) (R v u : ℕ) :
+    encode D R v i < encode D R u j ↔ v < u ∨ v = u ∧ i < j := by
+  rcases lt_trichotomy v u with lt | rfl | gt
+  · exact iff_of_true ((encode_lt_bound hi lt R).trans_le (Nat.le_add_right _ _)) (.inl lt)
+  · simp [encode]
+  · have h : encode D R u j < encode D R v i :=
+      (encode_lt_bound hj gt R).trans_le (Nat.le_add_right _ _)
+    omega
+
+end Segments
 
 end Cslib.Algorithms.Cole.Segmented

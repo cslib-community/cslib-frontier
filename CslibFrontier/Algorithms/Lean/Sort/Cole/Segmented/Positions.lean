@@ -7,7 +7,7 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Sort.Cole.Segmented.Anchors
+public import CslibFrontier.Algorithms.Lean.Sort.Cole.Segmented.Layout
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Doubling
 import Mathlib.Algebra.BigOperators.Intervals
 
@@ -189,32 +189,6 @@ theorem absent (ha : D ≤ locate D R f g i j) (hk : j ≤ k) :
     exact (ha.not_gt hb).elim
   · rfl
 
-omit H in
-/-- Positive sortable key with a physical tie breaker. -/
-@[expose] def encode (D R v i : ℕ) : ℕ := (2 ^ R + v) * D + i
-
-omit H in
-theorem encode_mod (hi : i < D) (R v : ℕ) : encode D R v i % D = i :=
-  Nat.mul_add_mod_of_lt hi
-
-omit H in
-theorem encode_lt_bound (hi : i < D) {v B : ℕ} (hv : v < B) (R : ℕ) :
-    encode D R v i < (2 ^ R + B) * D := by
-  have below := Nat.mul_le_mul_right D (show (2 ^ R + v).succ ≤ 2 ^ R + B by omega)
-  rw [Nat.succ_mul] at below
-  unfold encode
-  omega
-
-omit H in
-theorem encode_lt (hi : i < D) (hj : j < D) (R v u : ℕ) :
-    encode D R v i < encode D R u j ↔ v < u ∨ v = u ∧ i < j := by
-  rcases lt_trichotomy v u with lt | rfl | gt
-  · exact iff_of_true ((encode_lt_bound hi lt R).trans_le (Nat.le_add_right _ _)) (.inl lt)
-  · simp [encode]
-  · have h : encode D R u j < encode D R v i :=
-      (encode_lt_bound hj gt R).trans_le (Nat.le_add_right _ _)
-    omega
-
 /-- Sort by a payload with ties broken by slot. -/
 @[expose] noncomputable def layout (H : Segments D R f g) (v : ℕ → ℕ) : Layout D R where
   group := g
@@ -230,11 +204,6 @@ theorem encode_lt (hi : i < D) (hj : j < D) (R v u : ℕ) :
   locate := fun _ hi => H.locate_self hi
   inverse := fun _ _ hi => locate_eq hi
   absent := fun _ _ he _ hk => H.absent he hk
-
-theorem layout_backward (v : ℕ → ℕ) : (H.layout v).Backward f := by
-  refine ⟨H.closed, fun i hi hp => ?_⟩
-  have ne := mt (position_zero (R := R) (f := f)).2 (Nat.ne_of_gt hp)
-  exact ⟨H.same _ hi ne, H.position_step hi ne⟩
 
 end Segments
 
