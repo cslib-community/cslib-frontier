@@ -174,7 +174,7 @@ theorem sent_gap (hn : n.Fits R (h + 1)) (s x : ℕ) (b : Bool) :
     gap (A.sent h s (n.child b)) (cut (A.work (h + 1) s n) x) x ≤ 4 := by
   cases s with
   | zero =>
-    rw [sent_start, work_start, (gap_zero (cut_le ..)).2 le_rfl]
+    rw [sent_start, work_start, gap_zero.2 le_rfl]
     decide
   | succ s =>
     rw [work_step _ _ _ _ b]

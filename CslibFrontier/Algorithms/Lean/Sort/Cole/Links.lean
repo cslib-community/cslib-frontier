@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Sort.Cole.Ranks
+import CslibFrontier.Algorithms.Lean.Sort.Cole.Pivots
 
 /-!
 # Ordered links for Cole's merge
@@ -156,20 +157,11 @@ theorem rank_next (h : next A p ≠ 0) :
   rw [orderedRank_eq_iff_disjoint_Ico (next_mem h).2]
   exact Set.disjoint_left.2 fun _ hy h => h.2.not_ge (next_bound hy h.1).2
 
-theorem gap_zero (h : p ≤ x) : gap A p x = 0 ↔ cut A x ≤ p := by
-  have le := A.orderedRank_mono (Nat.succ_le_succ h)
-  rw [gap, intervalCount, Nat.sub_eq_zero_iff_le]
-  refine (show _ ↔ A.orderedRank (p + 1) = A.orderedRank (x + 1) from
-    ⟨fun hi => le.antisymm hi, Eq.ge⟩).trans ?_
-  rw [orderedRank_eq_iff_disjoint_Ico (Nat.succ_le_succ h)]
-  constructor
-  · intro hd
-    by_contra hn
-    have lt := Nat.lt_of_not_ge hn
-    exact Set.disjoint_left.1 hd (cut_mem (Nat.ne_of_gt (Nat.zero_lt_of_lt lt)))
-      ⟨lt, Nat.lt_succ_of_le (cut_le _ _)⟩
-  · exact fun hc => Set.disjoint_left.2 fun _ hy hi => (Nat.lt_of_succ_le hi.1).not_ge
-      ((le_cut hy (Nat.le_of_lt_succ hi.2)).trans hc)
+theorem gap_zero : gap A p x = 0 ↔ cut A x ≤ p := by
+  rw [gap, intervalCount, Nat.sub_eq_zero_iff_le, ← rank_cut A x]
+  refine ⟨fun ranks => le_of_not_gt fun lt => ?_, fun h => A.orderedRank_mono (Nat.succ_le_succ h)⟩
+  have mem := cut_mem (Nat.ne_of_gt (Nat.zero_lt_of_lt lt))
+  exact ((A.orderedRank_mono lt).trans_lt ((rank_lt_iff mem).2 (Nat.lt_succ_self _))).not_ge ranks
 
 theorem gap_next (hn : next A p ≠ 0) (hle : next A p ≤ x) :
     gap A p x = gap A (next A p) x + 1 := by
@@ -193,7 +185,7 @@ theorem walk_eq_cut (le : p ≤ x) (bound : gap A p x ≤ k) :
   induction k generalizing p with
   | zero =>
     rw [walk]
-    have h := (gap_zero le).1 (Nat.eq_zero_of_le_zero bound)
+    have h := gap_zero.1 (Nat.eq_zero_of_le_zero bound)
     exact le_antisymm (cut_mono A le) (by
       by_cases hz : cut A x = 0
       · simp [hz]
@@ -228,12 +220,12 @@ private theorem gap_one_iff : x ∈ A ∧ p < x ∧ gap A p x = 1 ↔
   · rintro ⟨hx, lt, h⟩
     obtain ⟨hl, hu⟩ := next_bound hx lt
     rw [gap_next (Nat.ne_of_gt (Nat.zero_lt_of_lt hl)) hu] at h
-    have le := (gap_zero (A := A) hu).1 (by omega)
+    have le := (gap_zero (A := A) (x := x) (p := next A p)).1 (by omega)
     rw [cut_self hx] at le
     exact ⟨hu.antisymm le, Nat.ne_of_gt (Nat.zero_lt_of_lt lt)⟩
   · rintro ⟨rfl, hn⟩
     exact ⟨(next_mem hn).1, (next_mem hn).2, by
-      rw [gap_next hn le_rfl, (gap_zero le_rfl).2 (cut_le _ _)]⟩
+      rw [gap_next hn le_rfl, gap_zero.2 (cut_le _ _)]⟩
 
 /-- A nonzero result has exactly the requested rank offset, and every such key is reached. -/
 theorem seek_iff : seek (next A) k p = x ∧ x ≠ 0 ↔
@@ -254,23 +246,23 @@ theorem seek_iff : seek (next A) k p = x ∧ x ≠ 0 ↔
       have hu := (next_bound hx lt).2
       rw [gap_next hn hu] at h
       refine ⟨hx, hu.lt_of_ne fun eq => ?_, Nat.succ.inj h⟩
-      rw [eq, (gap_zero le_rfl).2 (cut_le _ _)] at h
+      rw [eq, gap_zero.2 (cut_le _ _)] at h
       omega
 
 theorem seek_cut (A : Finset ℕ) (k p : ℕ) :
     seek (next A) k (cut A p) = seek (next A) k p := by
   cases k <;> simp only [seek, next_cut]
 
-/-- A pivot owns only the open interval before its successor. A key
-already in the pivot set can read its own two cuts. -/
+/-- Test the upper endpoint of the pivot's interval. The sender's forward
+search already ensures the candidate lies strictly above the pivot. -/
 @[expose] def owns (link : ℕ → ℕ) (p x : ℕ) : Prop :=
   link p = 0 ∨ x < link p
 
-theorem owns_iff (hp : p ∈ A) (lt : p < x) :
+theorem owns_iff (hp : p ∈ A) (le : p ≤ x) :
     owns (next A) p x ↔ p = cut A x := by
   constructor
   · intro h
-    refine (le_cut hp lt.le).antisymm (le_of_not_gt fun gt => ?_)
+    refine (le_cut hp le).antisymm (le_of_not_gt fun gt => ?_)
     have mem := cut_mem (Nat.ne_of_gt (Nat.zero_lt_of_lt gt))
     have := next_bound mem gt
     have := cut_le A x
@@ -289,7 +281,7 @@ theorem gap_le_four {old : Finset ℕ} (h : HasDensity old A) (sub : old ⊆ B)
     · simp [hz]
     exact le_cut (sub (cut_mem hz)) (cut_le old x)
   have hd : gap A (cut B x) x ≤ 2 * gap old (cut B x) x + 4 := h (Nat.succ_le_succ le)
-  rwa [(gap_zero le).2 small] at hd
+  rwa [gap_zero.2 small] at hd
 
 /-- Start at the last old key at most `x`. The interval beyond that key
 contains no old sample key. -/
@@ -323,10 +315,8 @@ theorem remaining_merge (hd : Disjoint A B) (hx : x ∈ A) :
   have hb := orderedRank_le_card B x
   split
   · rename_i he
-    have eq : B.orderedRank x = B.card := by
-      unfold orderedRank
-      exact congrArg card (filter_true_of_mem fun y hy =>
-        ((next_eq_zero_iff.1 he) y hy).lt_of_ne (ne_of_mem_of_not_mem hy hn))
+    have eq : B.orderedRank x = B.card := rank_at_ceiling fun y hy =>
+      ((next_eq_zero_iff.1 he) y hy).lt_of_ne (ne_of_mem_of_not_mem hy hn)
     omega
   · rename_i he
     rw [remaining, rank_next he, rank_succ, ite_eq_right hn]

@@ -89,7 +89,7 @@ theorem head_pos (hi : i < D) : 0 < head D R g v i :=
   (next_bound (mem_code hi) (code_pos hi)).1
 
 theorem head_slot (hi : i < D) : head D R g v i % D < D :=
-  (slot (next_mem (head_pos hi).ne').1).1
+  Nat.mod_lt _ (Nat.zero_lt_of_lt hi)
 
 theorem ordinal_eq (hi : i < D) :
     let j := head D R g v i % D
@@ -151,12 +151,10 @@ theorem ordinal_zero (hi : i < D) (hv : v i = 0) :
     obtain ⟨hvj, hji⟩ := ((code_lt hj hi).1 lt).resolve_left (by rw [hv]; omega)
     exact ⟨⟨j, hj⟩, ⟨hg, hvj.trans hv, hji⟩, rfl⟩
 
-theorem ordinal_mono (hi : i < D) (hj : j < D) (hg : g j = g i)
-    (hv : v j = v i) (le : j ≤ i) : ordinal D R g v j ≤ ordinal D R g v i := by
-  rcases le.eq_or_lt with rfl | lt
-  · exact le_rfl
-  rw [ordinal, ordinal, keys_same hg]
-  exact orderedRank_mono _ ((code_lt hj hi).2 (Or.inr ⟨hv, lt⟩)).le
+theorem ordinal_mono (hg : g j = g i) (hv : v j = v i) (le : j ≤ i) :
+    ordinal D R g v j ≤ ordinal D R g v i := by
+  rw [ordinal, ordinal, keys_same hg, code, code, hv]
+  exact orderedRank_mono _ (Nat.add_le_add_left le _)
 
 /-- A selected prefix of the initial class, within each segment. -/
 @[expose] def Prefix (D : ℕ) (g v : ℕ → ℕ) (keep : ℕ → Prop) : Prop :=

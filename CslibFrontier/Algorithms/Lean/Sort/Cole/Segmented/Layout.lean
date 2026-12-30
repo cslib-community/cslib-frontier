@@ -162,8 +162,8 @@ theorem parent_of_node {b : Bool} (eq : A.node h i = n.child b) :
   have hb : c = b := by cases c <;> cases b <;> simp_all <;> omega
   exact ⟨by cases p; cases n; simp_all; omega, hb⟩
 
-/-- The full tree is only used for reasoning. Positions outside the segment use
-their own index as a dummy key, below the common threshold. -/
+/-- The full tree is only used for reasoning. Within its range `j < 2 ^ R`,
+a missing position uses its own index as a dummy key below the common threshold. -/
 @[expose] def padded (g j : ℕ) : ℕ :=
   if A.atPos g j < D then A.key (A.atPos g j) else j
 

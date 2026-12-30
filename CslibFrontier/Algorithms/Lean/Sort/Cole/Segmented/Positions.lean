@@ -37,6 +37,20 @@ structure Segments (D R : ℕ) (f g : ℕ → ℕ) : Prop where
   /-- Each slot reaches the root in fewer than the window length steps. -/
   reach : ∀ i < D, ∃ k < 2 ^ R, f^[k] i = g i
 
+-- The root may point away, and the other slot uses the full distance budget.
+example : Segments 2 1 (fun i => 1 - i) (fun _ => 0) where
+  closed := fun i hi => by omega
+  injective := by
+    intro i hi j hj eq
+    simp only [Set.mem_Iio] at hi hj
+    dsimp at eq
+    omega
+  same := fun _ _ _ => rfl
+  reach := by
+    intro i hi
+    refine ⟨i, hi, ?_⟩
+    rcases show i = 0 ∨ i = 1 by omega with rfl | rfl <;> rfl
+
 namespace Segments
 
 variable {D R i j k : ℕ} {f g : ℕ → ℕ}
@@ -105,25 +119,25 @@ theorem position_step (hi : i < D) (ne : i ≠ g i) :
     rw [window_add, window_add]
     exact (congrArg (· + 1) eq').trans ((cost_next f ne k).symm.trans eq.symm)
 
-theorem position_zero (hi : i < D) : position R f g i = 0 ↔ i = g i := by
-  constructor
-  · intro eq
-    by_contra ne
-    have := H.position_step hi ne
-    omega
-  · intro eq
-    rw [position, window_add]
-    exact cost_root f eq _
+omit H in
+theorem position_zero : position R f g i = 0 ↔ i = g i := by
+  rw [position, window_add]
+  by_cases eq : i = g i
+  · exact iff_of_true (cost_root f eq _) eq
+  refine iff_of_false ?_ eq
+  change cost f g (2 ^ R) i ≠ 0
+  rw [← Nat.sub_add_cancel (Nat.two_pow_pos R), cost_next f eq]
+  exact Nat.succ_ne_zero _
 
 theorem unique (hi : i < D) (hj : j < D) (hg : g i = g j)
     (hp : position R f g i = position R f g j) : i = j := by
   generalize hu : position R f g i = n at *
   induction n generalizing i j with
   | zero =>
-    exact ((H.position_zero hi).1 hu).trans (hg.trans ((H.position_zero hj).1 hp.symm).symm)
+    exact (position_zero.1 hu).trans (hg.trans (position_zero.1 hp.symm).symm)
   | succ n ih =>
-    have ni : i ≠ g i := mt (H.position_zero hi).2 (by omega)
-    have nj : j ≠ g j := mt (H.position_zero hj).2 (by omega)
+    have ni : i ≠ g i := mt (position_zero (R := R) (f := f)).2 (by omega)
+    have nj : j ≠ g j := mt (position_zero (R := R) (f := f)).2 (by omega)
     have ei := H.position_step hi ni
     have ej := H.position_step hj nj
     apply H.injective hi hj
@@ -138,7 +152,7 @@ theorem earlier (hi : i < D) (le : j ≤ position R f g i) :
   | self => exact ⟨i, hi, rfl, rfl⟩
   | of_succ k _ ih =>
     obtain ⟨a, ha, he, hp⟩ := ih
-    have ne : a ≠ g a := mt (H.position_zero ha).2 (by omega)
+    have ne : a ≠ g a := mt (position_zero (R := R) (f := f)).2 (by omega)
     exact ⟨f a, H.closed _ ha, (H.same _ ha ne).trans he,
       Nat.succ.inj ((H.position_step ha ne).trans hp)⟩
 
@@ -219,7 +233,7 @@ theorem encode_lt (hi : i < D) (hj : j < D) (R v u : ℕ) :
 
 theorem layout_backward (v : ℕ → ℕ) : (H.layout v).Backward f := by
   refine ⟨H.closed, fun i hi hp => ?_⟩
-  have ne := mt (H.position_zero hi).2 (Nat.ne_of_gt hp)
+  have ne := mt (position_zero (R := R) (f := f)).2 (Nat.ne_of_gt hp)
   exact ⟨H.same _ hi ne, H.position_step hi ne⟩
 
 end Segments

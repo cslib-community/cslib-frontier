@@ -79,7 +79,7 @@ private theorem sends (sel : j.Selected A h s) :
     x ∈ B ∧ A.key j.slot = cut (A.work (h + 1) s n) x ∧ A.key j.slot < x ∧
       gap B (A.key j.slot) x = j.offset.val + 1 := by
   obtain ⟨hx, lt, g⟩ := seek_iff.1 ⟨(seek_cut _ _ _).symm, sel.2.1⟩
-  exact ⟨hx, (owns_iff sel.1 lt).1 sel.2.2, lt, g⟩
+  exact ⟨hx, (owns_iff sel.1 lt.le).1 sel.2.2, lt, g⟩
 
 theorem destination (sel : j.Selected A h s) (hh : h < R) :
     let x := j.candidate A h s
@@ -137,7 +137,7 @@ theorem covers (hi : i < D) (hh : h < R)
     rwa [A.node_eq]
   have bound : gap B p (A.key i) ≤ 4 := A.sent_gap (A.node_fits hi hh) _ _ _
   have lo : gap B p (A.key i) ≠ 0 := by
-    rw [ne_eq, gap_zero lt.le, cut_self hx]
+    rw [ne_eq, gap_zero, cut_self hx]
     exact lt.not_ge
   let k : Fin 4 := ⟨gap B p (A.key i) - 1, by omega⟩
   obtain ⟨hk, nz⟩ := (seek_iff (k := k.val)).2 ⟨hx, lt, by dsimp [k]; omega⟩
@@ -150,7 +150,7 @@ theorem covers (hi : i < D) (hh : h < R)
     exact hk
   refine ⟨j, ?_, by rw [eq, A.decode _ hi]⟩
   rw [Selected, Enabled, key, node, eq]
-  exact ⟨hp, nz, (owns_iff hp lt).2 rfl⟩
+  exact ⟨hp, nz, (owns_iff hp lt.le).2 rfl⟩
 
 /-- Starting cut in the opposite sample. -/
 @[expose] def seed (A : Layout D R) (h s i : ℕ) : ℕ :=

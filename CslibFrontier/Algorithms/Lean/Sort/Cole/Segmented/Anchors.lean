@@ -70,16 +70,26 @@ theorem Backward.anchor_next (B : A.Backward f) (hi : i < D) (h : ℕ) :
 @[expose] def RightSlot (A : Layout D R) (h i : ℕ) : Prop :=
   A.side h i = true ∧ A.anchor h i = i
 
-theorem RightSlot.value (hi : i < D) (H : A.RightSlot h i) :
+theorem RightSlot.value (H : A.RightSlot h i) :
     A.first h ((A.node (h + 1) (A.anchor (h + 1) i)).child true) = i := by
-  rw [A.node_anchor hi]
-  exact (ite_eq_left H.1).symm.trans ((A.anchor_step h i).symm.trans H.2)
+  have val : A.first h ((A.node (h + 1) i).child true) = i :=
+    (ite_eq_left H.1).symm.trans ((A.anchor_step h i).symm.trans H.2)
+  suffices same : A.node (h + 1) (A.anchor (h + 1) i) = A.node (h + 1) i by
+    rw [same]
+    exact val
+  rcases lt_or_ge (A.anchor (h + 1) i) D with live | miss
+  · exact A.node_first live
+  have missing : A.first h ((A.node (h + 1) i).child true) = D := by
+    rw [first, Node.start_right]
+    exact A.absent _ _ miss _ (Nat.le_add_right ..)
+  have eq : A.anchor (h + 1) i = D := A.absent _ _ miss _ le_rfl
+  exact congrArg _ (eq.trans (missing.symm.trans val))
 
-theorem RightSlot.unique (hi : i < D) (hj : j < D) (H : A.RightSlot h i)
-    (J : A.RightSlot h j) (eq : A.anchor (h + 1) i = A.anchor (h + 1) j) : i = j := by
-  have v := H.value hi
+theorem RightSlot.unique (H : A.RightSlot h i) (J : A.RightSlot h j)
+    (eq : A.anchor (h + 1) i = A.anchor (h + 1) j) : i = j := by
+  have v := H.value
   rw [eq] at v
-  exact v.symm.trans (J.value hj)
+  exact v.symm.trans J.value
 
 /-- A live right child has a sender at its first slot. -/
 theorem right_exists (A : Layout D R) (self : A.anchor (h + 1) i = i)

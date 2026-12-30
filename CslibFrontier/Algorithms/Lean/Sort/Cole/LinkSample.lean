@@ -56,10 +56,12 @@ argument terminates the search, so an empty sample and a missing link are safe. 
   | k + 1, y =>
     if y = 0 then 0 else if count y % d = 0 then y else find link count d k (link y)
 
-private theorem gap_empty_sample (hd : 0 < d) (le : p ≤ x)
+private theorem gap_empty_sample (hd : 0 < d)
     (empty : cut (sample A d hd) x ≤ p) : gap A p x < d := by
+  rcases le_total x p with le | le
+  · rwa [gap_zero.2 ((cut_le A x).trans le)]
   have h := (intervalCount_sample A d hd (Nat.add_le_add_right le 1)).2
-  have eq := (gap_zero le).2 empty
+  have eq := gap_zero.2 empty
   unfold gap at *
   rw [eq, Nat.mul_zero] at h
   omega
@@ -75,7 +77,7 @@ private theorem find_next (hd : 0 < d)
     symm
     by_contra hn
     obtain ⟨hm, lt⟩ := next_mem hn
-    have le := (gap_zero (A := A) lt.le).1 (Nat.eq_zero_of_le_zero (h hn))
+    have le := gap_zero.1 (Nat.eq_zero_of_le_zero (h hn))
     rw [cut_self (sub hm)] at le
     exact lt.not_ge le
   | succ k ih =>
@@ -125,7 +127,7 @@ theorem next_sample (A : Finset ℕ) (p : ℕ) (hd : 0 < d) (hk : d ≤ k) :
     have le := (next_bound mem gt).2
     have := cut_le B (next B p - 1)
     omega
-  have h := gap_empty_sample hd (by omega : p ≤ next B p - 1) no
+  have h := gap_empty_sample hd no
   rw [gap, intervalCount, Nat.sub_add_cancel (Nat.zero_lt_of_lt hlt)] at h
   change gap A p (next B p) ≤ k
   rw [gap, intervalCount, rank_succ, ite_eq_left (sample_subset A d hd hm)]
@@ -177,7 +179,7 @@ private theorem find_cut (hd : 0 < d)
 includes the case where the query precedes the first sampled key. -/
 theorem cut_sample (A : Finset ℕ) (x : ℕ) (hd : 0 < d) (hk : d ≤ k) :
     cut (sample A d hd) x = find (prev A) (remaining A) d k (cut A x) :=
-  (find_cut hd ((gap_empty_sample hd (cut_le _ _) le_rfl).trans_le hk)).symm
+  (find_cut hd ((gap_empty_sample hd le_rfl).trans_le hk)).symm
 
 /-- Recover a sampled predecessor at a key of the full run. -/
 theorem prev_sample (A : Finset ℕ) (x : ℕ) (hd : 0 < d) (hk : d ≤ k) :
