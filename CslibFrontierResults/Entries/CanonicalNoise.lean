@@ -36,7 +36,15 @@ register_result "awan-vadhan-canonical-noise-distributions" where
     Cslib.Probability.IsCND.cdf_cdfQuantile_add_one,
     Cslib.Probability.cdf_cndMeasure_eq
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) at commit c985ae436603ceb30774f2e785bff03ac369f573: SOURCE PASS against \
+    Jordan Awan and Salil Vadhan, Canonical Noise Distributions and Private Hypothesis Tests, \
+    arXiv:2108.04303v4 (13 Jan 2023; 46 pages; SHA-256 \
+    73731511a6cef5bbce3de34e9602582adf1c0578c9eb724eb012f651eb2ed2fb; §§2–3 & App. F, printed \
+    pp. 4–9 & Supp. pp. 5–13), opening IsNontrivialTradeOff, tradeOffFixedPoint, cdfQuantile, \
+    IsCND, cndCDF, cndDensity, and cndMeasure; published Annals of Statistics pagination not \
+    inspected."
   scope := "Pure-probability theory of canonical noise distributions (CNDs) for nontrivial \
     symmetric trade-off functions f. Formalizes generalized quantile inverse cdfQuantile on \
     interior levels p ∈ (0, 1) and 0 < F t (Lemmas F.1–F.2), fixed point c ∈ [0, 1/2) and \
@@ -64,7 +72,15 @@ register_result "awan-vadhan-gaussian-and-tulap-cnds" where
     Cslib.Probability.tradeOffFixedPoint_approxDPTradeOff,
     Cslib.Probability.isNontrivialTradeOff_approxDPTradeOff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) at commit c985ae436603ceb30774f2e785bff03ac369f573: SOURCE PASS against \
+    Jordan Awan and Salil Vadhan, Canonical Noise Distributions and Private Hypothesis Tests, \
+    arXiv:2108.04303v4 (13 Jan 2023; 46 pages; SHA-256 \
+    73731511a6cef5bbce3de34e9602582adf1c0578c9eb724eb012f651eb2ed2fb; §§3–3.1 & App. F, \
+    printed pp. 8, 10, 19 & Supp. p. 13), opening IsCND, tulapZeroCDF, tulapCDF, \
+    tradeOffFixedPoint, cndCDF, and cndMeasure; published Annals of Statistics pagination not \
+    inspected."
   scope := "Concrete CND instantiations for Gaussian DP and (ε, δ)-DP: proves that \
     𝒩(0, 1/μ²) is a CND for gaussianTradeOff μ for every μ > 0 (Example 3.4, correcting the \
     printed p. 8 variance typo 1/μ to 1/μ²), computes tradeOffFixedPoint (approxDPTradeOff ε δ) \
@@ -103,7 +119,15 @@ register_result "awan-vadhan-private-hypothesis-tests" where
     Cslib.Privacy.fdp_laplaceMeasure_shift,
     Cslib.Privacy.sensitivity_countTrue
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) at commit c985ae436603ceb30774f2e785bff03ac369f573: SOURCE PASS against \
+    Jordan Awan and Salil Vadhan, Canonical Noise Distributions and Private Hypothesis Tests, \
+    arXiv:2108.04303v4 (13 Jan 2023; 46 pages; SHA-256 \
+    73731511a6cef5bbce3de34e9602582adf1c0578c9eb724eb012f651eb2ed2fb; §§3–4.2 & App. F, \
+    printed pp. 7–14 & Supp. pp. 13–17), opening additiveNoiseMechanism, IsFDPTest, \
+    cndTestStatistic, cndPValue, cndCompositePValue, IsExchangeable, countTrue, and binSumPMF; \
+    published Annals of Statistics pagination not inspected."
   scope := "Differential-privacy and private hypothesis-testing layer for CNDs. Formalizes \
     additive-noise CND mechanisms (Definition 3.1(1) equivalence, f-DP and exact tightness at \
     |q x - q y| = Δ, specialization to cndMeasure and gaussianMechanism), the continuous Laplace \
