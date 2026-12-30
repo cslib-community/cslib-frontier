@@ -638,7 +638,6 @@ example :
 /-! ### Concrete BGG+14 static selective security (`Hybrids`) and negative boundary witnesses -/
 
 open Cslib.ForMathlib.ZLattice
-open scoped SelectiveView
 
 private theorem concreteParams_statErr_lt_one :
     (bgg14StatErr concreteParams 1 1 0 ((1 / 2 : ℝ) ^ 20) : ℝ) < 1 := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE.BGG14.SampleRig
 
 import CslibFrontier.Crypto.Computational.LWE.DiscreteGaussian
 import CslibFrontier.Crypto.Game.CloseTo.IntBox
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
@@ -32,21 +33,19 @@ and earlier secret keys).
 
 ## Main definitions
 
-* `Cslib.Crypto.AdvancedEnc.BGG14.SelectiveView`, `selectiveViewReal`, `selectiveEnsemble`,
-  `bgg14StatErr`, `BGG14GaussianRegime`: static selective multi-key IND-CPA view, encoded ensemble,
-  concrete statistical error budget, and fixed-parameter Gaussian/sampler regime.
-* `Cslib.Crypto.AdvancedEnc.BGG14.padTopTrapdoor`, `keyGenRight`, `sampleKeysList`,
-  `boxErrorLaw`, `hybrid5`, `hybrid6`: trapdoor padding, right-branch key sampler, 1-D box error
-  law, and the LWE-ready (`H5`) and ideal (`H6`) hybrids shared with the LWE reduction.
+* `Cslib.Crypto.AdvancedEnc.BGG14.SelectiveView`, `selectiveViewReal`, `bgg14StatErr`,
+  `BGG14GaussianRegime`: static selective multi-key IND-CPA view, concrete statistical error
+  budget, and fixed-parameter Gaussian/sampler regime.
+* `Cslib.Crypto.AdvancedEnc.BGG14.padTopTrapdoor`, `keyGenRight`, `boxErrorLaw`, `hybrid5`,
+  `hybrid6`: trapdoor padding, right-branch key sampler, 1-D box error law, and the LWE-ready
+  (`H5`) and ideal (`H6`) hybrids shared with the LWE reduction.
 
 ## Main results
 
 * `Cslib.Crypto.AdvancedEnc.BGG14.bgg14StatErr_le_mul_one`: linearity upper bound lifting a
   single-query (`Q = 1`) statistical error bound across arbitrary query counts `Q`.
 * `Cslib.Crypto.AdvancedEnc.BGG14.natAbs_padTopTrapdoor_le_one`,
-  `eval_mapM_eq_sampleKeysList`, `sampleKeysList_eq_piFin_map`,
-  `mem_support_boxErrorLaw_natAbs_le`: trapdoor entry bound, sequential key-sampling bridges, and
-  box-error support bound.
+  `mem_support_boxErrorLaw_natAbs_le`: trapdoor entry bound and box-error support bound.
 * `Cslib.Crypto.AdvancedEnc.BGG14.staticSelectiveINDCPA_concrete_stat_closeTo`: concrete 5-hop
   statistical closeness between `selectiveViewReal` (`H0`) and `hybrid5` (`H5`) within
   `bgg14StatErr`.
@@ -62,8 +61,9 @@ and earlier secret keys).
   Smaller*][MicciancioPeikert2012] (customary Sections 5.2 and 5.4; exact paper locators are not
   audited here).
 * Builds natively on `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/Construction.lean`,
-  `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/SampleRight.lean`, and
-  `CslibFrontier/Foundations/Data/BitString/Block.lean` (Samuel Schlesinger;
+  `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/SampleRight.lean`,
+  `CslibFrontier/Foundations/Data/BitString/Block.lean`, and
+  `CslibFrontier/Languages/Probabilistic/Traverse.lean` (Samuel Schlesinger;
   `https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
   `37a94bac13d2e423fcc62a6b77574cb190188311`).
 -/
@@ -100,8 +100,6 @@ enc_structure enc : SelectiveView where
 
 end SelectiveView
 
-open scoped SelectiveView
-
 /-- Real static (non-adaptive) selective multi-key IND-CPA view of BGG+14 KP-ABE on a challenge
 attribute `xStar` and policy-circuit list `circuits` both fixed prior to `setup`, together with
 challenge plaintext bit `msg`. -/
@@ -114,16 +112,6 @@ challenge plaintext bit `msg`. -/
   let keys ← circuits.mapM fun C => keyGen P msk ⟨P.attrLen, C⟩
   let ct ← encrypt P sampleNoise mpk (List.ofFn xStar) msg
   return ⟨mpk, keys, ct⟩
-
-/-- Encoded bitstring ensemble of `selectiveViewReal` for a security-parameter schedule where both
-`xStar κ` and `circuits κ` are fixed non-adaptively before `setup`. -/
-@[expose] noncomputable def selectiveEnsemble (P : ℕ → BGG14Params)
-    (sampleNoise : (κ : ℕ) → ProbComp (ZMod (P κ).modulus))
-    (xStar : (κ : ℕ) → Fin (P κ).attrLen → Bool)
-    (circuits : (κ : ℕ) → List (Circuit Boolean.signature (P κ).attrLen 1))
-    (msg : Bool) (κ : ℕ) : PMF (List Bool) :=
-  (ProbComp.eval (selectiveViewReal (P κ) (sampleNoise κ) (xStar κ) (circuits κ) msg)).map
-    SelectiveView.enc
 
 /-- Explicit concrete statistical distance bound between the real static selective view `H0` and
 the LWE-ready hybrid `H5` across all 5 statistical hops (sampler approximation, binary LHL matrix
@@ -258,52 +246,17 @@ private noncomputable def keyGenLeft (P : BGG14Params)
       encodeModVec u, P.sSq, P.sGSq, P.tail, P.prec, P.maxTrials⟩)).map fun k =>
     ⟨⟨P.attrLen, C⟩, k, matB, P.modulus, P.n, P.width, P.mbar⟩
 
-/-- Independent sequential key sampler over a list of circuits. -/
-@[expose] noncomputable def sampleKeysList {α : Type*} (f : α → PMF BGG14Sk) :
-    List α → PMF (List BGG14Sk)
-  | [] => PMF.pure []
-  | a :: as => (f a).bind fun sk => (sampleKeysList f as).map (sk :: ·)
-
-/-- Evaluating `List.mapM` on a `ProbComp BGG14Sk` family equals `sampleKeysList`. -/
-theorem eval_mapM_eq_sampleKeysList {α : Type*} (f : α → ProbComp BGG14Sk) (l : List α) :
-    ProbComp.eval (l.mapM f) = sampleKeysList (fun a => ProbComp.eval (f a)) l := by
-  induction l with
-  | nil => simp [sampleKeysList]
-  | cons a as ih =>
-    simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, sampleKeysList, ih,
-      PMF.map, Function.comp_def]
-
-/-- When every key sampler `f a` factors as a deterministic function `g a` of `coinLen` uniform
-bits, `sampleKeysList f l` factors as a single `PMF.piFin` draw of independent coin tapes. -/
-theorem sampleKeysList_eq_piFin_map {α : Type*}
-    {f : α → PMF BGG14Sk} {g : α → List Bool → BGG14Sk} {coinLen : ℕ}
-    (l : List α) (h : ∀ a ∈ l, f a = (BitString.uniformList coinLen).map (g a)) :
-    sampleKeysList f l =
-      (PMF.piFin fun _ : Fin l.length => BitString.uniformList coinLen).map
-        fun coins => List.ofFn fun i : Fin l.length => g l[i.val] (coins i) := by
-  induction l with
-  | nil =>
-    simp only [sampleKeysList, List.length_nil, PMF.piFin, PMF.pure_map]
-    exact congrArg PMF.pure (by simp)
-  | cons a as ih =>
-    simp only [sampleKeysList, List.length_cons, PMF.piFin, PMF.map_bind, PMF.map_comp,
-      Function.comp_def]
-    rw [h a (List.mem_cons_self ..), PMF.bind_map,
-      ih fun b hb => h b (List.mem_cons_of_mem a hb)]
-    simp only [Function.comp_def, PMF.map_comp]
-    refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.map · _) (funext fun cs => ?_))
-    simp [List.ofFn_succ]
-
-private theorem closeTo_sampleKeysList {α : Type*} {f g : α → PMF BGG14Sk} {ε : ℝ≥0∞}
+private theorem closeTo_mapM {α : Type*} {β : Type} {f g : α → PMF β} {ε : ℝ≥0∞}
     (l : List α) (h : ∀ a ∈ l, CloseTo (f a) (g a) ε) :
-    CloseTo (sampleKeysList f l) (sampleKeysList g l) ((l.length : ℝ≥0∞) * ε) := by
+    CloseTo (l.mapM f) (l.mapM g) ((l.length : ℝ≥0∞) * ε) := by
   induction l with
-  | nil => simp [sampleKeysList, CloseTo.refl]
+  | nil => simp [PMF.monad_pure_eq_pure]
   | cons a as ih =>
-    simp only [sampleKeysList, List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+    simp only [List.mapM_cons, List.length_cons, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      Nat.cast_add, Nat.cast_one, add_mul, one_mul]
     have h1 := h a (List.mem_cons_self ..)
     have h2 := ih fun b hb => h b (List.mem_cons_of_mem a hb)
-    exact (h1.bind fun sk _ => h2.map (sk :: ·)).mono (by rw [add_comm])
+    exact (h1.bind fun x _ => h2.bind_left fun xs => PMF.pure (x :: xs)).mono (by rw [add_comm])
 
 private noncomputable def trapdoorLaw (P : BGG14Params) :
     PMF (_root_.Matrix (Fin P.mbar) (Fin P.n × Fin P.width) ℤ) :=
@@ -315,7 +268,7 @@ private noncomputable def trapdoorLaw (P : BGG14Params) :
 @[expose] noncomputable def boxErrorLaw (P : BGG14Params) :
     PMF (Fin P.attrLen → Fin P.mG → ℤ) :=
   (PMF.piFin fun _ : Fin (P.attrLen * P.mG) => uniformBox1D P.smudgeBound).map
-    fun v idx j => v (finProdFinEquiv (idx, j))
+    Cslib.BitString.blocksEquiv
 
 /-- Every coordinate drawn from `boxErrorLaw P` has absolute value at most `P.smudgeBound`. -/
 theorem mem_support_boxErrorLaw_natAbs_le {P : BGG14Params}
@@ -329,7 +282,7 @@ theorem mem_support_boxErrorLaw_natAbs_le {P : BGG14Params}
     by_contra hnot
     exact hvk (by simp [hnot])
   rw [Finset.mem_Icc] at hmem
-  dsimp only
+  simp only [blocksEquiv_apply, block_apply]
   omega
 
 private noncomputable def mkHybridView (P : BGG14Params) [NeZero P.modulus]
@@ -359,7 +312,7 @@ private noncomputable def hybrid1 (P : BGG14Params) [NeZero P.modulus]
   let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
   let A := mpToModMatrix (taggedMatrixMod P.modulus P.width pair.1 R_A 1)
   mkHybridView P noiseLaw xStar msg A pair.2 u
-    (sampleKeysList (keyGenLeft P pair.1 R_A pair.2 u) circuits)
+    (circuits.mapM (keyGenLeft P pair.1 R_A pair.2 u))
 
 private noncomputable def hybrid2 (P : BGG14Params) [NeZero P.modulus]
     (noiseLaw : PMF (ZMod P.modulus)) (xStar : Fin P.attrLen → Bool)
@@ -372,7 +325,7 @@ private noncomputable def hybrid2 (P : BGG14Params) [NeZero P.modulus]
   let R_A ← trapdoorLaw P
   let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
   let A := mpToModMatrix (taggedMatrixMod P.modulus P.width Abar R_A 1)
-  mkHybridView P noiseLaw xStar msg A B u (sampleKeysList (keyGenLeft P Abar R_A B u) circuits)
+  mkHybridView P noiseLaw xStar msg A B u (circuits.mapM (keyGenLeft P Abar R_A B u))
 
 private noncomputable def hybrid3 (P : BGG14Params) [NeZero P.modulus]
     (noiseLaw : PMF (ZMod P.modulus)) (xStar : Fin P.attrLen → Bool)
@@ -386,7 +339,7 @@ private noncomputable def hybrid3 (P : BGG14Params) [NeZero P.modulus]
     if xStar idx then flatGadget P.n P.modulus P.width else 0
   let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
   mkHybridView P noiseLaw xStar msg A B u
-    (sampleKeysList (keyGenRight P A B u xStar Rtop) circuits)
+    (circuits.mapM (keyGenRight P A B u xStar Rtop))
 
 private noncomputable def hybrid4 (P : BGG14Params) [NeZero P.modulus]
     (noiseLaw : PMF (ZMod P.modulus)) (xStar : Fin P.attrLen → Bool)
@@ -398,7 +351,7 @@ private noncomputable def hybrid4 (P : BGG14Params) [NeZero P.modulus]
     if xStar idx then flatGadget P.n P.modulus P.width else 0
   let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
   mkHybridView P noiseLaw xStar msg A B u
-    (sampleKeysList (keyGenRight P A B u xStar Rtop) circuits)
+    (circuits.mapM (keyGenRight P A B u xStar Rtop))
 
 /-- LWE-ready hybrid `H5`: uses real LWE samples `(A, u, c_0 = s ᵥ* A + e_0, c_u = s ⬝ᵥ u + e_u)`
 with programmed `B_i = A * R_i - x^*_i • G`, `SampleRight` keys, and `c_i = c_0 ᵥ* R_i + e_i`. -/
@@ -411,7 +364,7 @@ with programmed `B_i = A * R_i - x^*_i • G`, `SampleRight` keys, and `c_i = c_
   let B := fun idx => A * (padTopTrapdoor (Rtop idx)).map (Int.cast : ℤ → ZMod P.modulus) -
     if xStar idx then flatGadget P.n P.modulus P.width else 0
   let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
-  let keys ← sampleKeysList (keyGenRight P A B u xStar Rtop) circuits
+  let keys ← circuits.mapM (keyGenRight P A B u xStar Rtop)
   let s ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
   let e0 ← PMF.piFin fun _ : Fin P.mA => noiseLaw
   let eu ← noiseLaw
@@ -433,7 +386,7 @@ hiding `msg` information-theoretically (`hybrid6 ... false = hybrid6 ... true`).
   let B := fun idx => A * (padTopTrapdoor (Rtop idx)).map (Int.cast : ℤ → ZMod P.modulus) -
     if xStar idx then flatGadget P.n P.modulus P.width else 0
   let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
-  let keys ← sampleKeysList (keyGenRight P A B u xStar Rtop) circuits
+  let keys ← circuits.mapM (keyGenRight P A B u xStar Rtop)
   let c0 ← PMF.uniformOfFintype (Fin P.mA → ZMod P.modulus)
   let cuBase ← PMF.uniformOfFintype (ZMod P.modulus)
   let eB ← boxErrorLaw P
@@ -511,15 +464,12 @@ private theorem closeTo_real_hybrid1 {P : BGG14Params} [NeZero P.modulus]
     rwa [PMF.piFin_map (fun _ : Fin P.mA => noiseLaw), PMF.map_comp] at h1
   have heB : CloseTo (ProbComp.eval (OracleComp.replicate (P.attrLen * P.mG)
         (sampleIntBox P.smudgeBound P.smudgeWidth)))
-      ((boxErrorLaw P).map fun eB => List.ofFn fun k : Fin (P.attrLen * P.mG) =>
-        eB (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2)
+      ((boxErrorLaw P).map fun eB => List.ofFn fun k => Cslib.BitString.blocksEquiv.symm eB k)
       (((P.attrLen * P.mG : ℕ) : ℝ≥0∞) * ((2 * P.smudgeBound + 1 : ℝ≥0∞) / 2 ^ P.smudgeWidth)) := by
     rw [ProbComp.eval_replicate_iid, ← PMF.piFin_const]
     convert (CloseTo.piFin fun _ : Fin (P.attrLen * P.mG) =>
       (closeTo_uniformBox1D_sampleIntBox P.smudgeBound P.smudgeWidth).symm).map List.ofFn using 1
-    rw [boxErrorLaw, PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun v => congrArg List.ofFn (funext fun k => ?_))
-    exact congrArg v (finProdFinEquiv.apply_symm_apply k)
+    simp only [boxErrorLaw, PMF.map_comp, Function.comp_def, Equiv.symm_apply_apply]
   have hR0 : CloseTo (ProbComp.eval (OracleComp.replicate (P.mbar * P.mG)
       (ProbComp.sampleCenteredBinomial P.trapdoorBound)))
       ((trapdoorLaw P).map fun R_A => List.ofFn fun k : Fin (P.mbar * P.mG) =>
@@ -534,18 +484,18 @@ private theorem closeTo_real_hybrid1 {P : BGG14Params} [NeZero P.modulus]
       idModTable P.n P.modulus⟩ abarList rList) bFlat uVec
   have hchain := hAbar.bind fun abar _ => hR0.bind fun rL _ => hB.bind fun bF _ =>
     hu.bind fun uV _ => CloseTo.bind (CloseTo.refl
-      (sampleKeysList (fun C => ProbComp.eval (keyGen P (S abar rL bF uV).2 ⟨P.attrLen, C⟩))
-        circuits)) fun keys _ => hu.bind fun sL _ => he0.bind fun e0L _ => heu.bind fun euV _ =>
+      (circuits.mapM (fun C => ProbComp.eval (keyGen P (S abar rL bF uV).2 ⟨P.attrLen, C⟩))))
+      fun keys _ => hu.bind fun sL _ => he0.bind fun e0L _ => heu.bind fun euV _ =>
       heB.bind fun eBF _ => CloseTo.refl (PMF.pure (SelectiveView.mk (S abar rL bF uV).1 keys
         (assembleCiphertext P (S abar rL bF uV).1 (List.ofFn xStar) msg sL e0L euV eBF)))
   convert hchain.mono ?_ using 1
-  · simp only [selectiveViewReal, setup, pptTrapGen, encrypt, S, w, eval_mapM_eq_sampleKeysList,
-      pmf_norm]
+  · simp only [selectiveViewReal, setup, pptTrapGen, encrypt, S, w, ProbComp.eval_mapM,
+      Function.comp_def, pmf_norm]
   · simp only [hybrid1, mkHybridView, S, ← PMF.uniformOfFintype_prod, pmf_norm]
     peel_binds Abar B R_A u
     have hflatA (k : Fin (P.n * P.mbar)) :
         eA.symm Abar k = Abar (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2 := rfl
-    simp only [hflatA, flatBEquiv_symm_apply,
+    simp only [hflatA, flatBEquiv_symm_apply, Cslib.BitString.blocksEquiv_symm_apply,
       assembleSetupOutput_exact NeZero.one_le, assembleCiphertext_exact NeZero.one_le]
     rfl
   · refine le_of_eq ?_
@@ -566,7 +516,7 @@ private theorem closeTo_hybrid1_hybrid2 (P : BGG14Params) [NeZero P.modulus]
     let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
     let A := mpToModMatrix (taggedMatrixMod P.modulus P.width pair.1 R_A 1)
     mkHybridView P noiseLaw xStar msg A pair.2 u
-      (sampleKeysList (keyGenLeft P pair.1 R_A pair.2 u) circuits)
+      (circuits.mapM (keyGenLeft P pair.1 R_A pair.2 u))
   have h := (closeTo_primeLHL_programmed (n := P.n) (mbar := P.mbar) (w := P.width)
     (q := P.modulus) xStar).bind fun p _ => CloseTo.refl (cont p)
   rw [add_zero] at h
@@ -600,7 +550,7 @@ private theorem closeTo_hybrid2_hybrid3 {P : BGG14Params} [NeZero P.modulus] {ε
   dsimp only [hybrid2, hybrid3, mkHybridView]
   peel_binds Abar Rtop R_A u
   simp only [tagged_mul_padTopTrapdoor_eq]
-  refine ((closeTo_sampleKeysList
+  refine ((closeTo_mapM
     (ε := (((2 : ℝ≥0) * Real.toNNReal
       (mp12SamplePreError P.n P.mA P.width P.tail P.prec P.maxTrials εG εG εG) : ℝ≥0) : ℝ≥0∞))
     circuits fun C hCm => ?_).bind fun keys _ => CloseTo.refl _).mono ?_
@@ -653,7 +603,7 @@ private theorem closeTo_hybrid3_hybrid4 (P : BGG14Params) [NeZero P.modulus]
       if xStar idx then flatGadget P.n P.modulus P.width else 0
     let u ← PMF.uniformOfFintype (Fin P.n → ZMod P.modulus)
     mkHybridView P noiseLaw xStar msg A B u
-      (sampleKeysList (keyGenRight P A B u xStar Rtop) circuits)
+      (circuits.mapM (keyGenRight P A B u xStar Rtop))
   have h := (closeTo_primeLHL_centeredBinomial P.n P.mbar P.width P.modulus hη).bind
     fun A _ => CloseTo.refl (cont A)
   rw [add_zero] at h
