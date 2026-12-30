@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 96 | 0 | 22 | 0 | 18 | **70.6%** | 64.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 180 | 7 | 48 | 0 | 65 | **62.3%** | 60.5% |
-| Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
+| Definition | 150 | 14 | 9.3% | 136 | 97 | 0 | 22 | 0 | 17 | **71.3%** | 64.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 181 | 7 | 49 | 0 | 63 | **62.7%** | 60.8% |
+| Lemma | 142 | 76 | 53.5% | 66 | 43 | 0 | 10 | 0 | 13 | **65.2%** | 30.3% |
 | Exercise | 440 | 115 | 26.1% | 325 | 158 | 7 | 31 | 1 | 128 | **50.8%** | 37.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **476** | **14** | **111** | **1** | **225** | **59.3%** | **47.1%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **479** | **14** | **112** | **1** | **221** | **59.6%** | **47.4%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 58 | 3 | 2 | 0 | 4 | **91.0%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 51 | 4 | 9 | 1 | 12 | **71.4%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 54 | 4 | 10 | 1 | 8 | **75.3%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **61 covered** (91.0% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **55 covered** (71.4% of formalizable; 51 direct, 4 source corrected), 9 partial, 1 source issue, 12 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **58 covered** (75.3% of formalizable; 54 direct, 4 source corrected), 10 partial, 1 source issue, 8 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -554,10 +554,10 @@ Audited 87 items (77 formalizable, 10 not reusable): **55 covered** (71.4% of fo
 | 6.45, Remark 6.45 (Derandomized BLR near-1 acceptance regime) | Lemma | 159 | **Covered.** `Cslib.BitString.exists_hammingDist_xor_parityOn_le_of_one_sub_le_derandomizedBLRAcceptance` in [DerandomizedBLR.lean](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean) (registered `odonnell-derandomized-blr-test`). |
 | 6.46, Definition 6.46 (Density ε-fooling a function class C) | Definition | 160 | **Covered.** `Cslib.BitString.Fools` in [Fooling.lean](../CslibFrontier/Probability/Fooling.lean). |
 | 6.47, Example 6.47 (Support of IP_n is small-bias yet fails to fool degree-2 𝔽_2-polynomials) | Lemma | 160 | **Not reusable.** Motivational counterexample showing one `ε`-biased sample cannot fool degree-2 `𝔽_2`-polynomials (worked out formally in Exercise 6.7). |
-| 6 §6.5 (Viola), Viola's Theorem | Theorem | 161 | **Not located.** Sum of `d` independent `ε`-biased distributions fooling degree-`d` `𝔽_2`-polynomials is not located. |
-| 6.48, Definition 6.48 (Directional derivative Δ_y f over 𝔽_2) | Definition | 161 | **Not located.** Additive directional derivative `Δ_y f(x) = f(x + y) - f(x)` over `𝔽_2` is not located. |
-| 6.49, Fact 6.49 (Directional derivative lowers 𝔽_2-degree) | Lemma | 161 | **Not located.** `deg_{𝔽_2}(Δ_y f) ≤ deg_{𝔽_2}(f) - 1` is not located. |
-| 6.50, Proposition 6.50 (Difference of two translates lowers 𝔽_2-degree) | Theorem | 162 | **Not located.** `deg_{𝔽_2}(f(x+y) - f(x+y')) ≤ d - 1` is not located. |
+| 6 §6.5 (Viola), Viola's Theorem | Theorem | 161 | **Partial.** `Cslib.BitString.viola_xor_fools_signVal` and `Cslib.BitString.viola_xor_fools_lowDegree` in [SmallBias/ViolaLowDegree.lean](../CslibFrontier/Probability/SmallBias/ViolaLowDegree.lean) prove that the XOR of `d` independent `ε`-biased distributions fools degree-`d` `𝔽_2`-polynomials within `16 ε^(1/2^(d-1))` (Viola 2009, Theorem 2); O'Donnell's tighter leading constant `9 ε^(1/2^(d-1))` on p. 161 is not separately proved. |
+| 6.48, Definition 6.48 (Directional derivative Δ_y f over 𝔽_2) | Definition | 161 | **Covered.** Additive directional derivative `fun x => f x + f (x + y)` in characteristic two via `Cslib.BitString.add_comp_add_mem_lowDegree` in [LowDegree/Addition.lean](../CslibFrontier/Foundations/BooleanAnalysis/LowDegree/Addition.lean) (registered `odonnell-f2-directional-derivative`). |
+| 6.49, Fact 6.49 (Directional derivative lowers 𝔽_2-degree) | Lemma | 161 | **Covered.** `Cslib.BitString.add_comp_add_mem_lowDegree` in [LowDegree/Addition.lean](../CslibFrontier/Foundations/BooleanAnalysis/LowDegree/Addition.lean) proves `(fun x => f x + f (x + y)) ∈ lowDegree K ι (D - 1)` over every commutative ring of characteristic two (registered `odonnell-f2-directional-derivative`). |
+| 6.50, Proposition 6.50 (Difference of two translates lowers 𝔽_2-degree) | Theorem | 162 | **Covered.** `Cslib.BitString.sub_comp_add_mem_lowDegree` in [LowDegree/Addition.lean](../CslibFrontier/Foundations/BooleanAnalysis/LowDegree/Addition.lean) proves `(fun x => f (x + y) - f (x + y')) ∈ lowDegree K ι (D - 1)` over every commutative ring of characteristic two (registered `odonnell-f2-directional-derivative`). |
 | Ex. 6.1, Variance of Fourier coefficients of a p-biased random function | Exercise | 163 | **Covered.** `Cslib.BitString.variance_bernoulliPMF_fourierCoeff_bitVal` (and mean `Cslib.BitString.expect_bernoulliPMF_fourierCoeff_bitVal`) in [RandomRegularity.lean](../CslibFrontier/Probability/BitString/RandomRegularity.lean) proves `Var[f̂(S)] = p(1 - p) / 2^n` for every `S` (registered `odonnell-random-function-regularity`). |
 | Ex. 6.2, Prove Fact 6.8 | Exercise | 163 | **Not reusable.** Proof-completion exercise duplicating Fact 6.8 with no separate reusable statement. |
 | Ex. 6.3, Nonconstant k-junta has a coordinate with large stable influence | Exercise | 163 | **Covered.** `Cslib.BitString.exists_stableInfluence_ge_of_dependsOn` in [StableInfluenceSeparations.lean](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluenceSeparations.lean) (registered `odonnell-stable-influence-random-and-junta`). |
