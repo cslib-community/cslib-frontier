@@ -1034,9 +1034,9 @@ private example :
     not_isExtQueryBounded_four_bhOTPSimSampled tpF tpConstD23 C₁ 3, hbs, hHR, hHI, hElig, hTest,
     hPR, hPI, hInd, lt_of_le_of_lt hplug (by norm_num), hsep5 5 5 le_rfl (by decide)⟩
 
-/- Negative falsifiability of dropping `DDH` (or `A.initial κ ≠ ∅`) on `tpD23` at `C₀ = ∅`,
-`execCut` distinguisher strict-PPT, and `.static`-mode separation (`bhZeroPadEnv`, `bZ = 8`,
-advantage `≥ 10 / 121 - 5 / 2 ^ κ`, refuting `Computational.Close`). -/
+/- Negative falsifiability of dropping `DDH` (or `A.initial κ ≠ ∅`) on `tpD23` at `C₀ = ∅`
+(`bhZeroPadEnv`, `bZ = 8`, `10 / 121 ≤ advantage + 5 / 2 ^ κ`, refuting `Computational.Close`),
+`execCut` distinguisher strict-PPT, and `.static`-mode separation (`bhCorruptProbeEnv 0`). -/
 private example :
     let C₀ : ℕ → Finset (Fin 2) := fun _ => ∅
     let D := tpDummy C₀

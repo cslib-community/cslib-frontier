@@ -10,11 +10,41 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.TypedPush
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.TypedPush.Budgets
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.TypedPush.Composition
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
 
 /-!
-# Collected results: statically typed push-semantics (`UC.TypedPush`) lift of the sampled erasing
-DH-OTP channel
+# Collected results: adaptive pull-bridge sampling budgets and statically typed push-semantics
+(`UC.TypedPush`) lift of the sampled erasing DH-OTP channel
 -/
+
+register_result "uc-typedpush-adaptive-pull-bridge-concrete" where
+  title := "Concrete component, single-step, and all-fuel reachable-run sampling-call budgets for \
+    adaptiveTypedPushSystem in UC.TypedPush"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_adaptiveEnvComp_handle,
+    Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_adaptiveAdvComp_handle,
+    Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_step_adaptiveTypedPushSystem,
+    Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_adaptiveTypedPushSystem
+  ]
+  review := .recorded
+  scope := "Independent formulation (original := true, sources := []) providing protocol-generic \
+    sampling-call budgets for the statically typed three-role snapshot-adaptive pull-to-push \
+    embedding adaptiveTypedPushSystem (fixed-n-party UC.Adaptive in UC.TypedPush), mirroring the \
+    static-corruption PullBridgeConcrete layer. Applies strictly to embedded pull-model wrappers \
+    (adaptiveProtoComp, adaptiveAdvComp, adaptiveEnvComp), not arbitrary native PushComponent \
+    adversaries or EnvComponent environments, and not Canetti's ITM UC model. Given total-call \
+    budgets (Machine.IsBounded and OracleComp.IsQueryBounded, charging 1 per private sampling call \
+    and 1 per external query) tP, tA, and tZ on P.machine kappa, A.machine kappa, and Z kappa z, \
+    proves single-activation continuation-budget preservation for adaptiveEnvComp and \
+    adaptiveAdvComp, single-step invariant preservation with step budget max tZ (max tA tP), and \
+    the all-fuel reachable-run sampling-call budget tA + tP + fuel * max tZ (max tA tP) in every \
+    CorruptionMode, for every PartyMemory discipline, and for every fuel : Nat (including partial \
+    fuel below ucPullBridgeFuel). Zero-timeout completion \
+    (eval_run_adaptiveTypedPushSystem_none_eq_zero) is registered separately under \
+    uc-typedpush-adaptive-pull-bridge. No PPT or Word-RAM runtime bound is claimed."
 
 register_result "uc-typedpush-adaptive-otp-budgets" where
   title := "Tight query and all-fuel sampling-call budgets for the sampled erasing DH-OTP channel \

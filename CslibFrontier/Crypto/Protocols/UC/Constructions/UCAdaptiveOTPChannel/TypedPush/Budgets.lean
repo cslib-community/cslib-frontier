@@ -12,9 +12,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChann
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Query and Sampling Budgets for the Sampled Erasing DH-OTP Channel in `UC.TypedPush`
@@ -40,11 +39,10 @@ sampling-call budgets for the fair-coin sampled Beaver–Haber erasing adaptive 
   `.corrupt i` queries. Thus `adaptiveHybridSim mode C₀ (bhOTPSimSampled F d C₀)` also stays within
   `5` external queries per activation (rather than `6`). With coins counted (`cc = true`),
   `bhOTPSimSampled` satisfies `IsBounded (3 * L + 4)`.
-* **Reachable-run sampling budgets:** Because `adaptiveEnvComp` and `adaptiveAdvComp` store
-  arbitrary continuations in their states, `isQueryBounded_run_adaptiveTypedPushSystem_*` propagate
-  continuation budgets along reachable runs via `UC.isCostBounded_advance`,
-  `UC.mem_support_advance_wait_isCostBounded`, `adaptiveRouter_isBounded`, and
-  `OracleComp.IsCostBounded.bind_on_support`, matching `PullBridgeConcrete`'s static-bridge formula
+* **Reachable-run sampling budgets:** `isQueryBounded_run_adaptiveTypedPushSystem_*` instantiate the
+  generic reachable-run bound `TypedPush.isQueryBounded_run_adaptiveTypedPushSystem`
+  (`UC.TypedPush.Adaptive.PullBridgeConcrete`) with the per-activation budgets above (plus
+  `compAdaptiveSim_isBounded`, `composeAdaptive_isBounded`, and `adaptiveHybridSim_isBounded_at`)
   for all `fuel : ℕ` (including partial fuel below `ucPullBridgeFuel`). No PPT or Word-RAM runtime
   claim is made here; security lifts live in `UCAdaptiveOTPChannel.TypedPush` and
   `UCAdaptiveOTPChannel.TypedPush.Composition`.
@@ -529,191 +527,6 @@ theorem isQueryBounded_bhCorruptProbeEnv (i : Fin 2) (κ : ℕ) (z : List Bool) 
 
 /-! ### 4. All-fuel reachable-run sampling-call budgets -/
 
-private theorem advance_map_bounded {ι α β : Type} {spec : ι → Type} {t : ℕ}
-    {prog : ProbOracleComp spec α} (hp : OracleComp.IsQueryBounded prog t)
-    (f : CompStep spec α → β) (P : β → Prop)
-    (hdone : ∀ a, P (f (.done a)))
-    (hwait : ∀ q k, (∀ r, OracleComp.IsQueryBounded (k r) t) → P (f (.wait q k))) :
-    (f <$> advance prog).IsQueryBounded t ∧ ∀ y ∈ (f <$> advance prog).eval.support, P y := by
-  refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (isCostBounded_advance hp), fun y hy => ?_⟩
-  supp_cases hy with ⟨cs, hcs, rfl⟩
-  cases cs with
-  | done a => exact hdone a
-  | wait q k =>
-    exact hwait q k fun r =>
-      ((mem_support_advance_wait_isCostBounded hp hcs).2 r).mono (Nat.sub_le _ 1)
-
-private theorem pure_bounded_inv {α : Type} (x : α) (t : ℕ) {P : α → Prop} (hx : P x) :
-    (pure x : ProbComp α).IsQueryBounded t ∧ ∀ y ∈ (pure x : ProbComp α).eval.support, P y :=
-  ⟨.pure _ t, fun _ hy => by
-    supp_cases hy
-    exact hx⟩
-
-private abbrev AdaptRunInv {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
-    (mode : CorruptionMode) (P : AdaptiveProtocol n In Out NetQ NetR View)
-    (A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ tA tZ : ℕ) (z : List Bool)
-    (x : SchedulerState (adaptiveEnvSig n In Out AdvQ AdvR)
-        (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR) ×
-      SystemState (adaptiveTypedPushSystem mode P A Z κ)) : Prop :=
-  (∀ z', x.1.token = .env (.start z') → z' = z) ∧
-    (∀ q cont, x.2.env = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ) ∧
-    (∀ cont, x.2.node .adv = .waiting cont → ∀ nr, OracleComp.IsQueryBounded (cont nr) tA)
-
-private theorem adaptEnv_handle_bounded {n : ℕ} {In Out AdvQ AdvR : Type}
-    {Z : AdaptiveEnvironment n In Out AdvQ AdvR} {κ tZ : ℕ}
-    {d : EnvDelivery (adaptiveEnvSig n In Out AdvQ AdvR)}
-    {sE : Option (AdaptiveEnvCont n In Out AdvQ AdvR)}
-    (hstart : ∀ z, d = .start z → OracleComp.IsQueryBounded (Z κ z) tZ)
-    (hsE : ∀ q cont, sE = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ) :
-    ((adaptiveEnvComp Z κ).handle d sE).IsQueryBounded tZ ∧
-      ∀ y ∈ ((adaptiveEnvComp Z κ).handle d sE).eval.support,
-        ∀ q cont, y.2 = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ := by
-  have ha {p : ProbOracleComp (adaptiveExecSpec n In Out AdvQ AdvR) Bool}
-      (hp : OracleComp.IsQueryBounded p tZ) := advance_map_bounded hp adaptiveEnvAction
-    (fun y => ∀ q cont, y.2 = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ)
-    (fun _ _ _ h => by cases h) fun q' k hk q cont h => by
-      have ⟨rfl, heq⟩ : q' = q ∧ HEq k cont := by
-        cases q' <;> simpa only [adaptiveEnvAction, Option.some.injEq, Sigma.mk.injEq] using h
-      exact eq_of_heq heq ▸ hk
-  have hp := pure_bounded_inv (EnvOutcome.decide (sig := adaptiveEnvSig n In Out AdvQ AdvR) false,
-    sE) tZ (P := fun y => ∀ q c, y.2 = some ⟨q, c⟩ → ∀ r, OracleComp.IsQueryBounded (c r) tZ) hsE
-  rcases d with z | ⟨_ | _, m⟩ | _ <;> try exact hp
-  · exact ha (hstart z rfl)
-  · rcases m with o | C <;> rcases sE with _ | ⟨(_ | _) | _, _⟩ <;>
-      first | exact ha (hsE _ _ rfl o) | exact ha (hsE _ _ rfl C) | exact hp
-  · rcases sE with _ | ⟨_ | _, _⟩ <;> first | exact ha (hsE _ _ rfl m) | exact hp
-
-private theorem adaptAdv_handle_bounded {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
-    {A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR} {κ tA : ℕ}
-    (hA : (A.machine κ).IsBounded tA)
-    (inp : PortInput (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
-    (sA : AdaptiveAdvState n In Out NetQ NetR View AdvR (A.machine κ).State)
-    (hsA : ∀ c, sA = .waiting c → ∀ nr, OracleComp.IsQueryBounded (c nr) tA) :
-    ((adaptiveAdvComp A κ).handle inp sA).IsQueryBounded tA ∧
-      ∀ y ∈ ((adaptiveAdvComp A κ).handle inp sA).eval.support,
-        ∀ c, y.2 = .waiting c → ∀ nr, OracleComp.IsQueryBounded (c nr) tA := by
-  have ha {sub : ProbOracleComp (netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View))
-      (AdvR × (A.machine κ).State)} (hs : OracleComp.IsQueryBounded sub tA) :=
-    advance_map_bounded hs (adaptiveAdvAction (AdvQ := AdvQ))
-      (fun y => ∀ c, y.2 = .waiting c → ∀ nr, OracleComp.IsQueryBounded (c nr) tA)
-      (fun ⟨_, _⟩ _ h => by cases h) fun _ _ hk _ h => by
-        cases h
-        exact hk
-  have hp := pure_bounded_inv
-    (PushOutcome.yield (sig := adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR), sA) tA
-    (P := fun y => ∀ c, y.2 = .waiting c → ∀ nr, OracleComp.IsQueryBounded (c nr) tA) hsA
-  rcases inp with ⟨_ | _, m⟩ <;> cases sA <;>
-    first | exact ha (hA.2 m _) | exact ha (hsA _ rfl m) | exact hp
-
-section AdaptRunBudget
-
-variable {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
-  {P : AdaptiveProtocol n In Out NetQ NetR View}
-  {A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR}
-  {Z : AdaptiveEnvironment n In Out AdvQ AdvR} {κ tP tA tZ : ℕ} {z : List Bool}
-
-private theorem adaptStep_bounded {mode : CorruptionMode}
-    (hP : (P.machine κ).IsBounded tP) (hA : (A.machine κ).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ)
-    (x : SchedulerState (adaptiveEnvSig n In Out AdvQ AdvR)
-        (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR) ×
-      SystemState (adaptiveTypedPushSystem mode P A Z κ))
-    (hx : AdaptRunInv mode P A Z κ tA tZ z x) :
-    (TypedPush.step (adaptiveTypedPushSystem mode P A Z κ) x.1 x.2).IsQueryBounded
-        (max tZ (max tA tP)) ∧
-      ∀ y ∈ (TypedPush.step (adaptiveTypedPushSystem mode P A Z κ) x.1 x.2).eval.support,
-        AdaptRunInv mode P A Z κ tA tZ z y := by
-  rcases x with ⟨ts, st⟩
-  rcases hx with ⟨hts, hE, hAdv⟩
-  cases ho : ts.output with
-  | some _ =>
-    simp only [TypedPush.step, ho]
-    exact pure_bounded_inv (ts, st) _ ⟨hts, hE, hAdv⟩
-  | none =>
-    cases ht : ts.token with
-    | env d =>
-      obtain ⟨hb, hsup⟩ := adaptEnv_handle_bounded (Z := Z) (κ := κ)
-        (fun z' hd => (hts z' (ht.trans (congrArg ActiveToken.env hd))) ▸ hZ) hE
-      simp only [TypedPush.step, ho, ht, bind_pure_comp]
-      refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hb.mono (by omega)), fun _ hy => ?_⟩
-      supp_cases hy with ⟨⟨o, _⟩, hs, rfl⟩
-      refine ⟨fun z' hz => ?_, hsup _ hs, hAdv⟩
-      cases o with
-      | decide _ => exact hts z' hz
-      | emit p _ => cases p <;> simp [adaptiveTypedPushSystem, execSystem, typed_push_simps,
-          pushWiring, ActiveToken.ofDest] at hz
-    | node i inp =>
-      by_cases hh : i ∈ ts.halted
-      · simp only [TypedPush.step, ho, ht, hh, ↓reduceIte]
-        exact pure_bounded_inv (P := AdaptRunInv mode P A Z κ tA tZ z)
-          ({ ts with token := .env .resume, output := none }, st) _
-          ⟨fun _ hz => by simp at hz, hE, hAdv⟩
-      have hns (j : PushRole) (o : PushOutcome (adaptiveNodeSig n In Out NetQ NetR View AdvQ
-          AdvR j)) (z' : List Bool) :
-          (ts.stepNode (adaptiveWiring n In Out NetQ NetR View AdvQ AdvR) j o).token ≠
-            .env (.start z') := by
-        cases o with
-        | emit p _ =>
-          cases j <;> cases p <;> simp [typed_push_simps, pushWiring, ActiveToken.ofDest]
-        | _ => simp [typed_push_simps]
-      simp only [TypedPush.step, ho, ht, hh, ↓reduceIte, bind_pure_comp]
-      cases i with
-      | proto =>
-        have hR := (adaptiveRouter_isBounded mode P κ (A.initial κ) hP).2
-        have hpb : ((adaptiveProtoComp mode P κ (A.initial κ)).handle inp
-            (st.node .proto)).IsQueryBounded tP := by
-          rcases inp with ⟨_ | _, _⟩ <;>
-            simp only [adaptiveProtoComp, adaptiveClosedProtoComp, bind_pure_comp,
-              OracleComp.isCostBounded_map_iff] <;>
-            exact Machine.isQueryBounded_closeProgram (hR _ _)
-        refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hpb.mono (by omega)), fun _ hy => ?_⟩
-        supp_cases hy with ⟨⟨o, _⟩, _, rfl⟩
-        exact ⟨fun z' hz => absurd hz (hns .proto o z'), hE, hAdv⟩
-      | adv =>
-        obtain ⟨hb, hsup⟩ := adaptAdv_handle_bounded hA inp (st.node .adv) hAdv
-        refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hb.mono (by omega)), fun _ hy => ?_⟩
-        supp_cases hy with ⟨⟨o, _⟩, hs, rfl⟩
-        exact ⟨fun z' hz => absurd hz (hns .adv o z'), hE, hsup _ hs⟩
-
-private theorem isQueryBounded_run_adaptive (mode : CorruptionMode)
-    (hP : (P.machine κ).IsBounded tP) (hA : (A.machine κ).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (TypedPush.run (adaptiveTypedPushSystem mode P A Z κ) z fuel).IsQueryBounded
-      (tA + tP + fuel * max tZ (max tA tP)) := by
-  let S := adaptiveTypedPushSystem mode P A Z κ
-  have hinit : (initSystem S).IsQueryBounded (tA + tP) := by
-    unfold initSystem
-    dsimp only [FinEnum.card, FinEnum.equiv]
-    refine ((OracleComp.IsCostBounded.pure _ 0).bind fun _ => ?_).mono (Nat.zero_add _).le
-    rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
-    have ha : ((S.comp (pushRoleEquivFin2.symm 0)).init).IsQueryBounded tA :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr hA.1
-    have hp : ((S.comp (pushRoleEquivFin2.symm (Fin.succ 0))).init).IsQueryBounded tP :=
-      (adaptiveRouter_isBounded mode P κ (A.initial κ) hP).1
-    simpa only [Nat.add_zero] using (ha.bind fun _ =>
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (hp.bind fun _ =>
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ 0))).bind fun _ => .pure _ 0
-  have hiter (f : ℕ) : ∀ x : SchedulerState _ _ × SystemState S,
-      AdaptRunInv mode P A Z κ tA tZ z x →
-      (TypedPush.runFrom S f x.1 x.2).IsQueryBounded (f * max tZ (max tA tP)) := by
-    induction f with
-    | zero => exact fun _ _ => by simpa only [typed_push_simps, Nat.zero_mul] using .pure _ 0
-    | succ f ih =>
-      intro x hx
-      rw [TypedPush.runFrom_succ]
-      obtain ⟨hb, hinv⟩ := adaptStep_bounded hP hA hZ x hx
-      exact (hb.bind_on_support fun y hy =>
-        ih y (hinv y (by rwa [ProbComp.support_eval]))).mono (by rw [Nat.succ_mul, Nat.add_comm])
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (hinit.bind_on_support fun st₀ hst₀ => hiter fuel (SchedulerState.initial z, st₀) ?_)
-  rw [← ProbComp.support_eval, eval_init_adaptiveTypedPushSystem] at hst₀
-  supp_cases hst₀ with ⟨_, _, _, _, rfl⟩
-  exact ⟨fun _ h => (EnvDelivery.start.inj (ActiveToken.env.inj h)).symm,
-    (fun _ _ h => nomatch h), (fun _ h => nomatch h)⟩
-
-end AdaptRunBudget
-
 /-- Reachable-run sampling-call budgets for `bhOTPChannelSampled` and `fsmtGroupAdaptive` (with
 `compAdaptiveSim (bhOTPSimSampled F d A.initial) A`) in `adaptiveTypedPushSystem`, in every
 `CorruptionMode` and for all `fuel₁, fuel₂ : ℕ` (including partial fuel below
@@ -733,10 +546,11 @@ theorem isQueryBounded_run_adaptiveTypedPushSystem_bhOTPChannelSampled
       (TypedPush.run (adaptiveTypedPushSystem mode (fsmtGroupAdaptive F d)
           (compAdaptiveSim (bhOTPSimSampled F d A.initial) A) Z κ)
         z fuel₂).IsQueryBounded (qS + fuel₂ * max qZ qS) := by
-  refine ⟨isQueryBounded_run_adaptive mode (isBounded_bhOTPChannelSampled F d κ) hA hZ fuel₁, ?_⟩
+  refine ⟨isQueryBounded_run_adaptiveTypedPushSystem mode
+    (isBounded_bhOTPChannelSampled F d κ) hA hZ fuel₁, ?_⟩
   have hS := compAdaptiveSim_isBounded (isBounded_bhOTPSimSampled F d A.initial κ) hA
   simpa only [Nat.add_zero, Nat.max_zero] using
-    isQueryBounded_run_adaptive mode (isBounded_fsmtGroupAdaptive F d κ) hS hZ fuel₂
+    isQueryBounded_run_adaptiveTypedPushSystem mode (isBounded_fsmtGroupAdaptive F d κ) hS hZ fuel₂
 
 /-- Reachable-run sampling-call budgets for the single-session composed `adaptiveTypedPushSystem`
 runs of `composeAdaptive ρ (bhOTPChannelSampled F d)` and
@@ -765,8 +579,9 @@ theorem isQueryBounded_run_adaptiveTypedPushSystem_compose_bhOTPSampled
       composeAdaptive_isBounded hρ (isBounded_fsmtGroupAdaptive F d κ)
   have hHS := adaptiveHybridSim_isBounded_at (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
     (Viewρ := Viewρ) mode A.initial (isBounded_bhOTPSimSampled F d A.initial κ)
-  exact ⟨isQueryBounded_run_adaptive mode
+  exact ⟨isQueryBounded_run_adaptiveTypedPushSystem mode
       (composeAdaptive_isBounded hρ (isBounded_bhOTPChannelSampled F d κ)) hA hZ fuel₁,
-    isQueryBounded_run_adaptive mode hI (compAdaptiveSim_isBounded hHS hA) hZ fuel₂⟩
+    isQueryBounded_run_adaptiveTypedPushSystem mode hI
+      (compAdaptiveSim_isBounded hHS hA) hZ fuel₂⟩
 
 end Cslib.Crypto.Protocols.UC
