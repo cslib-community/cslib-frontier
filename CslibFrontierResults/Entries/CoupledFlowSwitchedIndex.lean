@@ -34,11 +34,11 @@ register_result "coupled-flow-switched-mixed" where
     column is read at the selected address. In mixed clause exchange each published clause has a \
     private certificate, PCR over any field or a binary triangle DAG for the search problem; cost \
     counts one per query and two per publication plus the certificate's monomials or vertices. \
-    With b = 1000 ⌈log₂ N⌉ and t ≥ 3, survival at width d ≥ 4t gives cost at least (4/3)^t. For \
-    every r ≥ 1 there are cubic unsatisfiable covers of semantic CG rank at most 2 with \
-    r ≤ N ≤ 10^10 r (log₂ N + 2) columns whose lifts have mixed refutations, all of cost at least \
-    2^r. With at most cap interpolation factors per algebraic step the same holds for \
-    N ≤ 10^10 r (cap + 1)(log₂ N + 2)."
+    For cubic covers, with b = 1000 ⌈log₂ N⌉ and t ≥ 3, survival at width d ≥ 4t gives cost at \
+    least (4/3)^t. For every r ≥ 1 there are cubic unsatisfiable covers of semantic CG rank at \
+    most 2 with r ≤ N ≤ 10^10 r (log₂ N + 2) columns whose lifts have mixed refutations, all \
+    of cost at least 2^r. With at most cap interpolation factors per algebraic step the same \
+    holds for N ≤ 10^10 r (cap + 1)(log₂ N + 2)."
 
 register_result "coupled-flow-switched-inequalities" where
   title := "Inequality exchange on switched-index lifts of coupled-flow exact covers"
@@ -67,11 +67,11 @@ register_result "coupled-flow-switched-direct" where
   scope := "Proofs from a public network of triangle comparisons and an equation bank: a query \
     charges both branches plus one, a public triangle one plus its private nodes when justified \
     conditionally, an algebraic publication one plus the monomials of its new lines. With list \
-    budget k, b = 1000 ⌈log₂ N⌉ and ⌈log₂ N⌉ ≤ t, survival at width d ≥ 256 (k + 1) t gives \
-    cost at least (4/3)^t, and d ≥ 1536 (k + 1) t does so with conditional justifications. For \
-    every k and all large r there are cubic unsatisfiable covers of semantic CG rank at most 2 \
-    with r ≤ N ≤ (128 (k + 1) + 1) 10^10 r (log₂ N + 2) columns whose lifts are directly \
-    refutable, at cost at least 2^r."
+    budget k, b = 1000 ⌈log₂ N⌉ and ⌈log₂ N⌉ ≤ t, survival of a cubic cover at width \
+    d ≥ 256 (k + 1) t gives cost at least (4/3)^t, and d ≥ 1536 (k + 1) t does so with \
+    conditional justifications. For every k and all large r there are cubic unsatisfiable \
+    covers of semantic CG rank at most 2 with r ≤ N ≤ (128 (k + 1) + 1) 10^10 r (log₂ N + 2) \
+    columns whose lifts are directly refutable, at cost at least 2^r."
 
 register_result "coupled-flow-switched-export" where
   title := "List-budget separation and guarded imports on switched-index lifts"
@@ -91,8 +91,8 @@ register_result "coupled-flow-switched-export" where
     size polynomial in the trace CNF and degree at most 3 (b + 2) + 1 takes both values above \
     every base assignment, even with all blocks but one fixed. The guarded selector import has \
     a nonempty class of checks and explicit cut certificates. For t ≥ 3 and survival at width \
-    d ≥ 4t, every such certificate with s lines satisfies 4^t ≤ (s + m² + 2m + 2) 3^t, where m \
-    is the number of clauses of the trace CNF."
+    d ≥ 4t, every such certificate whose lines have s monomials in total (its PC size) satisfies \
+    4^t ≤ (s + m² + 2m + 2) 3^t, where m is the number of clauses of the trace CNF."
 
 register_result "polynomial-reasons-triangle-dags" where
   title := "Triangle-DAG lower bounds from polynomial reasons on dense boxes"

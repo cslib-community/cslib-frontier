@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BooleanQuotient
-public import CslibFrontier.Foundations.BooleanAnalysis.GrobnerShattering
+import CslibFrontier.Foundations.BooleanAnalysis.GrobnerShattering
 public import CslibFrontier.Computability.Communication.Lifting.Density
 
 /-!

@@ -296,11 +296,11 @@ private theorem row_scope (U : Finset I) (f : U → Hint b) :
   exact i.property
 
 /-- The clause denying a conjunction `T`. -/
-@[expose] public def deny (T : Term I b) : Clause (Bit I b) :=
+private def deny (T : Term I b) : Clause (Bit I b) :=
   T.toList.map fun l => (l.1, !l.2)
 
 /-- Evaluation of the clause denying a term `T`. -/
-public theorem deny_eval (T : Term I b) (z : Bit I b → Bool) :
+private theorem deny_eval (T : Term I b) (z : Bit I b → Bool) :
     Clause.eval z (deny T) = false ↔ Holds T z := by
   rw [Clause.eval, List.any_eq_false]
   simp only [deny, List.forall_mem_map, mem_toList, Holds]
