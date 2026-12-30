@@ -18,6 +18,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -43,7 +45,7 @@ functional encryption construction:
 
 ## Main definitions
 
-* `Cslib.Crypto.Obfuscation.FE.GKP13.singleOutCircuit`, `.singleOutCode`, `.fheEvalOut`:
+* `Cslib.Crypto.Obfuscation.FE.GKP13.singleOutCircuit`, `.fheEvalOut`:
   single-output projection of a `MultiBoolCircuit` and its homomorphic `PrimeGSW` evaluation.
 * `Cslib.Crypto.Obfuscation.FE.GKP13.fheEvalCircuit`, `.fheEvalCode`: De Morgan Boolean circuit
   computing `fheEvalOut` and its uniform polynomial-time raw code generator.
@@ -78,11 +80,14 @@ functional encryption construction:
   `CslibFrontier/Crypto/Computational/Obfuscation/FE/CompactFE.lean`,
   `CslibFrontier/Crypto/Computational/Homomorphic/PrimeGSW/Basic.lean`,
   `CslibFrontier/Computability/Circuit/Boolean/Layered/Compile/Correctness.lean`,
-  `CslibFrontier/Computability/Circuit/Boolean/Layered/Compile/PolyTime.lean`, and
-  `CslibFrontier/Computability/Circuit/Boolean/BalancedCode.lean` (Samuel Schlesinger);
+  `CslibFrontier/Computability/Circuit/Boolean/Layered/Compile/PolyTime.lean`,
+  `CslibFrontier/Computability/Circuit/Boolean/BalancedCode.lean`, and
+  `CslibFrontier/Foundations/Data/List/Blocks.lean` (Samuel Schlesinger);
   with supporting imports from
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/List/Range.lean`
-  (Erik Demaine, Samuel Schlesinger, Olivia Daniels) and
+  (Erik Demaine, Samuel Schlesinger, Olivia Daniels),
+  `CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/Automation.lean`
+  (Samuel Schlesinger, Erik Demaine), and
   `CslibFrontier/Foundations/Data/List/Lookup.lean` (Christian Reitwiessner, Samuel Schlesinger).
 -/
 
@@ -106,12 +111,10 @@ def singleOutCircuit (C : MultiBoolCircuit) (o : ℕ) : Circuit signature C.numI
   else
     falseWordCircuit C.numInputs 1
 
-/-- Raw code of `singleOutCircuit C o`. -/
-@[expose] def singleOutCode (n m : ℕ) (code : Code) (o : ℕ) : Code :=
+private def singleOutCode (n m : ℕ) (code : Code) (o : ℕ) : Code :=
   if o < m then (code.1, [code.2.getD o 0]) else falseWordCode n 1
 
-/-- Raw code agreement for `singleOutCircuit`. -/
-theorem singleOutCode_eq_code (C : MultiBoolCircuit) (o : ℕ) :
+private theorem singleOutCode_eq_code (C : MultiBoolCircuit) (o : ℕ) :
     singleOutCode C.numInputs C.numOutputs C.circuit.code o = (singleOutCircuit C o).code := by
   unfold singleOutCode singleOutCircuit
   split_ifs with ho
@@ -128,23 +131,6 @@ theorem eval_singleOutCircuit {C : MultiBoolCircuit} {o : ℕ} (ho : o < C.numOu
       C.circuit.eval interpretation x ⟨o, ho⟩ := by
   simp [singleOutCircuit, ho]
 
-private theorem outputDepth_le_depth {n m : ℕ} (c : Circuit signature n m) (j : Fin m) :
-    c.outputDepths j ≤ c.depth := by
-  have hfold : ∀ (k : ℕ) (f : Fin k → ℕ) (acc : ℕ) (i : Fin k),
-      f i ≤ Fin.foldl k (fun d t => max d (f t)) acc := by
-    intro k
-    induction k with
-    | zero =>
-      intro _ _ i
-      exact Fin.elim0 i
-    | succ k ih =>
-      intro f acc i
-      rw [Fin.foldl_succ_last]
-      refine Fin.lastCases ?_ (fun j => ?_) i
-      · exact le_max_right _ _
-      · exact (ih (fun t => f t.castSucc) acc j).trans (le_max_left _ _)
-  exact hfold m c.outputDepths 0 j
-
 /-- Depth of `singleOutCircuit C o` is at most `C.circuit.depth` for every valid output index. -/
 theorem depth_singleOutCircuit_le {C : MultiBoolCircuit} {o : ℕ} (ho : o < C.numOutputs) :
     (singleOutCircuit C o).depth ≤ C.circuit.depth := by
@@ -153,7 +139,7 @@ theorem depth_singleOutCircuit_le {C : MultiBoolCircuit} {o : ℕ} (ho : o < C.n
     unfold Circuit.depth
     simp [Fin.foldl_succ, Circuit.outputDepths, Circuit.comapOutputs]
   rw [singleOutCircuit, dite_eq_left ho, h1]
-  exact outputDepth_le_depth C.circuit ⟨o, ho⟩
+  exact C.circuit.outputDepths_le_depth ⟨o, ho⟩
 
 /-- Homomorphic `PrimeGSW` evaluation of output `o` of `C` on serialized input ciphertexts. -/
 @[expose] def fheEvalOut (k p : ℕ) (C : MultiBoolCircuit) (o : ℕ)
@@ -195,43 +181,6 @@ private theorem size_selectSlotCircuit_le (k p w idx : ℕ) :
   unfold selectSlotCircuit
   split_ifs <;> simp
 
-private theorem getD_flatten_fixed {w cW : ℕ} {ws : List (List Bool)}
-    (hlen : ws.length = w) (heach : ∀ v ∈ ws, v.length = cW)
-    {i : ℕ} (hi : i < w) (b : Fin cW) :
-    ws.flatten.getD (i * cW + b.val) false = (ws.getD i []).getD b.val false := by
-  induction ws generalizing w i with
-  | nil =>
-    simp at hlen
-    omega
-  | cons v rest ih =>
-    have hv : v.length = cW := heach v List.mem_cons_self
-    have hrest : ∀ u ∈ rest, u.length = cW := fun u hu => heach u (List.mem_cons_of_mem _ hu)
-    cases i with
-    | zero =>
-      simp only [Nat.zero_mul, Nat.zero_add, List.flatten_cons, List.getD_eq_getElem?_getD,
-        List.getElem?_cons_zero, Option.getD_some]
-      rw [List.getElem?_append_left (hv.symm ▸ b.isLt)]
-    | succ i =>
-      simp only [Nat.succ_mul, List.flatten_cons, List.getD_eq_getElem?_getD,
-        List.getElem?_cons_succ]
-      have hge : v.length ≤ i * cW + cW + b.val := by omega
-      rw [List.getElem?_append_right hge, hv,
-        show i * cW + cW + b.val - cW = i * cW + b.val by omega]
-      have hlen' : rest.length = w - 1 := by
-        simp at hlen
-        omega
-      simpa only [List.getD_eq_getElem?_getD] using ih hlen' hrest (by omega)
-
-private theorem length_flatten_fixed {w cW : ℕ} {ws : List (List Bool)}
-    (hlen : ws.length = w) (heach : ∀ v ∈ ws, v.length = cW) :
-    ws.flatten.length = w * cW := by
-  rw [List.length_flatten]
-  have hmap : ws.map List.length = List.replicate w cW :=
-    List.eq_replicate_iff.mpr ⟨by simp [hlen], fun _ h => by
-      obtain ⟨v, hv, rfl⟩ := List.mem_map.mp h
-      exact heach v hv⟩
-  rw [hmap, List.sum_replicate, smul_eq_mul]
-
 private theorem eval_selectSlotCircuit {k p w idx : ℕ} (h : idx < w)
     {ws : List (List Bool)} (hlen : ws.length = w)
     (heach : ∀ v ∈ ws, v.length = ciphertextWidth k p) :
@@ -245,8 +194,9 @@ private theorem eval_selectSlotCircuit {k p w idx : ℕ} (h : idx < w)
   have hb' : b < ciphertextWidth k p := by simpa using hb
   simp only [selectSlotCircuit, h, ↓reduceDIte, Circuit.eval_wiring, Function.comp_apply,
     List.getElem_ofFn, ofList]
-  rw [getD_flatten_fixed hlen heach h ⟨b, hb'⟩, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (hiLen.symm ▸ hb'), Option.getD_some]
+  rw [Cslib.ForMathlib.List.flatten_getD_of_length_eq ws (ciphertextWidth k p) heach idx b hb'
+      false,
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hiLen.symm ▸ hb'), Option.getD_some]
 
 private def evalNodeCircuit (k p w : ℕ) :
     Layered.Node → Circuit signature (w * ciphertextWidth k p) (ciphertextWidth k p)
@@ -396,9 +346,11 @@ private theorem eval_evalNodeCircuit {k p w : ℕ} {node : Layered.Node} (hvalid
       funext idx
       refine Fin.addCases (fun b => ?_) (fun b => ?_) idx
       · simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left, ofList]
-        exact getD_flatten_fixed hlen heach hvalid.1 b
+        exact Cslib.ForMathlib.List.flatten_getD_of_length_eq ws (ciphertextWidth k p) heach i
+          b.val b.isLt false
       · simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right, ofList]
-        exact getD_flatten_fixed hlen heach hvalid.2 b
+        exact Cslib.ForMathlib.List.flatten_getD_of_length_eq ws (ciphertextWidth k p) heach j
+          b.val b.isLt false
     simp only [evalNodeCircuit, PrimeGSW.evaluateNode]
     rw [dite_eq_left (show i < w ∧ j < w from hvalid), Circuit.eval_comp, Circuit.eval_wiring,
       hpair, eval_nandCircuit k p _ _ hl hr]
@@ -587,10 +539,12 @@ theorem eval_fheEvalCircuit (k p : ℕ) (C : MultiBoolCircuit) (o : ℕ)
   set c := singleOutCircuit C o
   set compiled := Layered.compile C.numInputs c.code
   have hwf : Layered.WellFormed C.numInputs compiled.1 := Layered.wellFormed_compile c
+  have hflat : inputs.flatten.length = C.numInputs * ciphertextWidth k p := by
+    simp [List.length_flatten, List.map_eq_replicate_iff.mpr heach, hlen]
   have hacc0 : List.ofFn ((Circuit.wiring signature (id : Fin (C.numInputs * ciphertextWidth k p) →
       Fin (C.numInputs * ciphertextWidth k p))).eval interpretation
         (ofList (C.numInputs * ciphertextWidth k p) inputs.flatten)) = inputs.flatten := by
-    simp [ofFn_ofList (length_flatten_fixed hlen heach)]
+    simp [ofFn_ofList hflat]
   have ⟨hev, hlenOut, heachOut⟩ := eval_evalLayersCircuitAux
     (Circuit.wiring signature id) (ofList (C.numInputs * ciphertextWidth k p) inputs.flatten)
     hlen heach hacc0 hwf
@@ -701,7 +655,8 @@ abbrev attrLen (kF pF msgLen outLen : ℕ) : ℕ :=
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hv
     simp only [List.length_append, List.length_take, List.length_replicate]
     omega
-  exact length_flatten_fixed (by simp) heach
+  rw [fheAttrPrefix, List.length_flatten, List.map_eq_replicate_iff.mpr heach]
+  simp
 
 /-- On well-sized input ciphertexts, `fheAttrPrefix` equals `fheCts.flatten`. -/
 theorem fheAttrPrefix_eq_flatten {kF pF msgLen : ℕ} {fheCts : List (List Bool)}
@@ -940,18 +895,18 @@ theorem policyCode_eq_code (kF pF outLen : ℕ) (C : MultiBoolCircuit) (o j : �
         (tagBits outLen (ciphertextWidth kF pF) o j b)).code) = _
   rw [appendCode_code, compCode_code]
 
-/-- Exact evaluation of `policyCircuit` on any well-sized FHE ciphertext list and tag
-`(o', j', b')`. -/
-theorem eval_policyCircuit {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o j o' j' : ℕ}
-    (ho : o < outLen) (ho' : o' < outLen) (hj : j < ciphertextWidth kF pF)
-    (hj' : j' < ciphertextWidth kF pF) (b b' : Bool) {fheCts : List (List Bool)}
+private theorem eval_policyCircuit_raw {kF pF outLen : ℕ} (C : MultiBoolCircuit)
+    (o j o' j' : ℕ) (b b' : Bool) {fheCts : List (List Bool)}
     (hlen : fheCts.length = C.numInputs)
     (heach : ∀ ct ∈ fheCts, ct.length = ciphertextWidth kF pF) :
     (policyCircuit kF pF outLen C o j b).eval interpretation
         (ofList (attrLen kF pF C.numInputs outLen)
           (attrBits kF pF C.numInputs outLen fheCts o' j' b')) 0 =
-      (((fheEvalOut kF pF C o fheCts).getD j false == b) &&
-        decide (o' = o ∧ j' = j ∧ b' = b)) := by
+      ((if j < ciphertextWidth kF pF then
+          ((fheEvalOut kF pF C o fheCts).getD j false == b)
+        else false) &&
+        decide (tagBits outLen (ciphertextWidth kF pF) o' j' b' =
+          tagBits outLen (ciphertextWidth kF pF) o j b)) := by
   set cW := ciphertextWidth kF pF
   set fheLen := C.numInputs * cW
   set tW := tagWidth outLen cW
@@ -965,23 +920,24 @@ theorem eval_policyCircuit {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o j o' j
     simp [Fin.append_left]
   have hfhe : (fheBitStageCircuit kF pF outLen C o j b).eval interpretation
       (ofList (fheLen + tW) (attrBits kF pF C.numInputs outLen fheCts o' j' b')) 0 =
-      ((fheEvalOut kF pF C o fheCts).getD j false == b) := by
-    have hev := eval_fheEvalCircuit kF pF C o hlen heach
-    have hbit : (fheEvalCircuit kF pF C o).eval interpretation
-        (ofList fheLen fheCts.flatten) ⟨j, hj⟩ =
-        (fheEvalOut kF pF C o fheCts).getD j false := by
-      have hget := congrArg (fun l => l.getD j false) hev
-      have hj' : j < ciphertextWidth kF pF := hj
-      simpa [fheLen, cW, List.getD_eq_getElem?_getD, hj'] using hget
+      if j < cW then ((fheEvalOut kF pF C o fheCts).getD j false == b) else false := by
     unfold fheBitStageCircuit
     dsimp only
-    rw [dite_eq_left hj, Circuit.eval_comp, Circuit.eval_comp, Circuit.eval_wiring, hproj]
-    cases b <;> simp [Circuit.eval_oneGate, Circuit.eval_wiring, interpretation, hbit]
+    by_cases hj : j < cW
+    · have hev := eval_fheEvalCircuit kF pF C o hlen heach
+      have hbit : (fheEvalCircuit kF pF C o).eval interpretation
+          (ofList fheLen fheCts.flatten) ⟨j, hj⟩ =
+          (fheEvalOut kF pF C o fheCts).getD j false := by
+        have hget := congrArg (fun l => l.getD j false) hev
+        simpa [fheLen, cW, List.getD_eq_getElem?_getD, hj] using hget
+      rw [dite_eq_left hj, ite_eq_left hj, Circuit.eval_comp, Circuit.eval_comp,
+        Circuit.eval_wiring, hproj]
+      cases b <;> simp [Circuit.eval_oneGate, Circuit.eval_wiring, interpretation, hbit]
+    · rw [dite_eq_right hj, ite_eq_right hj, eval_falseWordCircuit]
   have hmatch : (tagMatchCircuit fheLen tW (tagBits outLen cW o j b)).eval interpretation
       (ofList (fheLen + tW) (attrBits kF pF C.numInputs outLen fheCts o' j' b')) 0 =
-      decide (o' = o ∧ j' = j ∧ b' = b) := by
+      decide (tagBits outLen cW o' j' b' = tagBits outLen cW o j b) := by
     rw [attrBits, eval_tagMatchCircuit _ htagT _ _ hpre htag]
-    exact decide_eq_decide.mpr (tagBits_eq_iff ho' ho hj' hj)
   unfold policyCircuit
   dsimp only
   change (andGate2.comp ((fheBitStageCircuit kF pF outLen C o j b).append
@@ -989,10 +945,25 @@ theorem eval_policyCircuit {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o j o' j
     (ofList (fheLen + tW) (attrBits kF pF C.numInputs outLen fheCts o' j' b')) 0 = _
   rw [Circuit.eval_comp, Circuit.eval_append, eval_andGate2, hfhe, hmatch]
 
+/-- Exact evaluation of `policyCircuit` on any well-sized FHE ciphertext list and tag
+`(o', j', b')`. -/
+theorem eval_policyCircuit {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o j o' j' : ℕ}
+    (ho : o < outLen) (ho' : o' < outLen) (hj : j < ciphertextWidth kF pF)
+    (hj' : j' < ciphertextWidth kF pF) (b b' : Bool) {fheCts : List (List Bool)}
+    (hlen : fheCts.length = C.numInputs)
+    (heach : ∀ ct ∈ fheCts, ct.length = ciphertextWidth kF pF) :
+    (policyCircuit kF pF outLen C o j b).eval interpretation
+        (ofList (attrLen kF pF C.numInputs outLen)
+          (attrBits kF pF C.numInputs outLen fheCts o' j' b')) 0 =
+      (((fheEvalOut kF pF C o fheCts).getD j false == b) &&
+        decide (o' = o ∧ j' = j ∧ b' = b)) := by
+  rw [eval_policyCircuit_raw C o j o' j' b b' hlen heach, ite_eq_left hj,
+    decide_eq_decide.mpr (tagBits_eq_iff ho' ho hj' hj)]
+
 /-- Active policy acceptance: when `b` matches bit `j` of `fheEvalOut kF pF C o fheCts`, the
 policy circuit evaluates to `true` on the matching `(o, j, b)` attribute. -/
 theorem eval_policyCircuit_active {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o j : ℕ}
-    (ho : o < outLen) (hj : j < ciphertextWidth kF pF) {fheCts : List (List Bool)}
+    (hj : j < ciphertextWidth kF pF) {fheCts : List (List Bool)}
     (hlen : fheCts.length = C.numInputs)
     (heach : ∀ ct ∈ fheCts, ct.length = ciphertextWidth kF pF) :
     let b := (fheEvalOut kF pF C o fheCts).getD j false
@@ -1000,13 +971,13 @@ theorem eval_policyCircuit_active {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o
       (ofList (attrLen kF pF C.numInputs outLen) (attrBits kF pF C.numInputs outLen fheCts o j b))
       0 = true := by
   intro b
-  rw [eval_policyCircuit C ho ho hj hj b b hlen heach]
+  rw [eval_policyCircuit_raw C o j o j b b hlen heach, ite_eq_left hj]
   simp [b]
 
 /-- Inactive policy rejection: for EVERY policy key `(o, j, b)` and EVERY inactive attribute
 `(o', j', !bit_{o', j'})`, `policyCircuit kF pF outLen C o j b` evaluates to `false`. -/
 theorem eval_policyCircuit_inactive {kF pF outLen : ℕ} (C : MultiBoolCircuit) {o j o' j' : ℕ}
-    (ho : o < outLen) (ho' : o' < outLen) (hj : j < ciphertextWidth kF pF)
+    (ho : o < outLen) (ho' : o' < outLen)
     (hj' : j' < ciphertextWidth kF pF) (b : Bool) {fheCts : List (List Bool)}
     (hlen : fheCts.length = C.numInputs)
     (heach : ∀ ct ∈ fheCts, ct.length = ciphertextWidth kF pF) :
@@ -1015,14 +986,17 @@ theorem eval_policyCircuit_inactive {kF pF outLen : ℕ} (C : MultiBoolCircuit) 
       (ofList (attrLen kF pF C.numInputs outLen)
         (attrBits kF pF C.numInputs outLen fheCts o' j' bInact)) 0 = false := by
   intro bInact
-  rw [eval_policyCircuit C ho ho' hj hj' b bInact hlen heach]
-  by_cases heq : o' = o ∧ j' = j ∧ bInact = b
-  · rcases heq with ⟨rfl, rfl, rfl⟩
-    have hne : ((fheEvalOut kF pF C o' fheCts).getD j' false ==
-        !(fheEvalOut kF pF C o' fheCts).getD j' false) = false := by
-      cases (fheEvalOut kF pF C o' fheCts).getD j' false <;> rfl
-    rw [show bInact = !(fheEvalOut kF pF C o' fheCts).getD j' false from rfl, hne, Bool.false_and]
-  · rw [decide_eq_false heq, Bool.and_false]
+  by_cases hj : j < ciphertextWidth kF pF
+  · rw [eval_policyCircuit C ho ho' hj hj' b bInact hlen heach]
+    by_cases heq : o' = o ∧ j' = j ∧ bInact = b
+    · rcases heq with ⟨rfl, rfl, rfl⟩
+      have hne : ((fheEvalOut kF pF C o' fheCts).getD j' false ==
+          !(fheEvalOut kF pF C o' fheCts).getD j' false) = false := by
+        cases (fheEvalOut kF pF C o' fheCts).getD j' false <;> rfl
+      rw [show bInact = !(fheEvalOut kF pF C o' fheCts).getD j' false from rfl, hne,
+        Bool.false_and]
+    · rw [decide_eq_false heq, Bool.and_false]
+  · rw [eval_policyCircuit_raw C o j o' j' b bInact hlen heach, ite_eq_right hj, Bool.false_and]
 
 /-- Explicit depth bound for `policyCircuit`: at most `policyMaxDepth kF pF outLen C.circuit.depth`
 for every valid output index `o < C.numOutputs`. -/
@@ -1091,8 +1065,10 @@ private theorem computableInPolyTime_multiBoolCircuit_unpack {C : α → MultiBo
 @[local fun_prop]
 private theorem computableInPolyTime_singleOutCode {n m o : α → ℕ} {code : α → Code}
     (hn : ComputableInPolyTime n enc encNat) (hm : ComputableInPolyTime m enc encNat)
-    (hcode : ComputableInPolyTime code enc encCode) (ho : ComputableInPolyTime o enc encUnary) :
+    (hcode : ComputableInPolyTime code enc encCode) (ho : ComputableInPolyTime o enc encNat) :
     ComputableInPolyTime (fun a => singleOutCode (n a) (m a) (code a) (o a)) enc encCode := by
+  have hget : ComputableInPolyTime (fun a => (code a).2.getD (o a) 0) enc encNat :=
+    listGetD_binary 0 hcode.snd' ho
   polytime [singleOutCode]
 
 @[local fun_prop]
@@ -1166,13 +1142,6 @@ private theorem outputWidth_le_add_sum (n : ℕ) (ls : List (List Layered.Node))
     simp only [Layered.outputWidth, List.map_cons, List.sum_cons]
     omega
 
-private theorem outputWidth_append_singleton (w : ℕ) (ls : List (List Layered.Node))
-    (layer : List Layered.Node) :
-    Layered.outputWidth w (ls ++ [layer]) = layer.length := by
-  induction ls generalizing w with
-  | nil => rfl
-  | cons _ r ih => exact ih _
-
 private theorem polyBounded_evalLayers_acc {k p n : α → ℕ}
     {layers : α → List (List Layered.Node)}
     (hk : ComputableInPolyTime k enc encUnary) (hp : ComputableInPolyTime p enc encNat)
@@ -1185,12 +1154,7 @@ private theorem polyBounded_evalLayers_acc {k p n : α → ℕ}
     PolyBounded (fun a => (enc a).length) fun a =>
       (2 * (n a + M a) + 1) +
         ((2 * S a * (23 + 8 * (N a + S a)) + 1) + W a * (2 * (N a + S a) + 1)) := by
-  have hM := hlayers.polyBounded_length
-  have hcW : PolyBounded (fun a => (enc a).length) (fun a => ciphertextWidth (k a) (p a)) :=
-    (computableInPolyTime_ciphertextWidth hk hp).polyBounded_length.mono fun a => by
-      simp [encUnary_apply]
-  have hn' : PolyBounded (fun a => (enc a).length) n :=
-    hn.polyBounded_length.mono fun a => by simp [encUnary_apply]
+  have _ := computableInPolyTime_ciphertextWidth hk hp
   have hS0 : PolyBounded (fun a => (enc a).length) (fun a => (nandCircuit (k a) (p a)).size) :=
     (computableInPolyTime_nandCode hk hp).polyBounded_length.mono fun a => by
       have h1 : (nandCircuit (k a) (p a)).size = (nandCode (k a) (p a)).1.length := by
@@ -1201,14 +1165,7 @@ private theorem polyBounded_evalLayers_acc {k p n : α → ℕ}
           (encCode (nandCode (k a) (p a))).length :=
         length_le_encProd_left (encList encGate) (encList encNat) _
       omega
-  have hN := hn'.mul hcW
-  have hW := (hn'.add hM).mul hcW
-  have hS := hM.mul ((PolyBounded.const 2).add hS0)
-  have hNS := hN.add hS
-  exact (((PolyBounded.const 2).mul (hn'.add hM)).add (PolyBounded.const 1)).add
-    (((((PolyBounded.const 2).mul hS).mul
-      ((PolyBounded.const 23).add ((PolyBounded.const 8).mul hNS))).add (PolyBounded.const 1)).add
-      (hW.mul (((PolyBounded.const 2).mul hNS).add (PolyBounded.const 1))))
+  growth_poly
 
 private theorem computableInPolyTime_evalLayersCodeStep :
     ComputableInPolyTime
@@ -1294,7 +1251,7 @@ private theorem computableInPolyTime_evalLayersCode {k p n : α → ℕ}
           consumed).code)
       (fun a => ⟨rfl, (Circuit.code_wiring_id (σ := signature)).symm⟩)
       (fun a consumed st layer _ ⟨hw, hcode⟩ =>
-        ⟨(outputWidth_append_singleton (n a) consumed layer).symm, by
+        ⟨by simp [evalLayersCodeStep, Layered.outputWidth_append], by
           simp only [evalLayersCodeStep]
           rw [hw, hcode, code_evalLayersCircuitAux_append]⟩)
       (polyBounded_evalLayers_acc hk hp hn hlayers)
@@ -1306,7 +1263,7 @@ private theorem computableInPolyTime_evalLayersCode {k p n : α → ℕ}
 theorem computableInPolyTime_fheEvalCode {k p o : α → ℕ} {C : α → MultiBoolCircuit}
     (hk : ComputableInPolyTime k enc encUnary) (hp : ComputableInPolyTime p enc encNat)
     (hC : ComputableInPolyTime C enc encMultiBoolCircuit)
-    (ho : ComputableInPolyTime o enc encUnary) :
+    (ho : ComputableInPolyTime o enc encNat) :
     ComputableInPolyTime (fun a => fheEvalCode (k a) (p a) (C a) (o a)) enc encCode := by
   have ⟨hm, hn, hcode⟩ := computableInPolyTime_multiBoolCircuit_unpack hC
   have _ := computableInPolyTime_ciphertextWidth hk hp
@@ -1400,7 +1357,7 @@ theorem computableInPolyTime_policyCode {kF pF outLen o j : α → ℕ} {C : α 
     (hk : ComputableInPolyTime kF enc encUnary) (hp : ComputableInPolyTime pF enc encNat)
     (hout : ComputableInPolyTime outLen enc encNat)
     (hC : ComputableInPolyTime C enc encMultiBoolCircuit)
-    (ho : ComputableInPolyTime o enc encUnary) (hj : ComputableInPolyTime j enc encNat)
+    (ho : ComputableInPolyTime o enc encNat) (hj : ComputableInPolyTime j enc encNat)
     (hb : ComputableInPolyTime b enc encBool) :
     ComputableInPolyTime (fun a => policyCode (kF a) (pF a) (outLen a) (C a) (o a) (j a) (b a))
       enc encCode := by
@@ -1409,8 +1366,7 @@ theorem computableInPolyTime_policyCode {kF pF outLen o j : α → ℕ} {C : α 
   have _ := computableInPolyTime_tagWidth hout
     (unary_to_binary.comp (computableInPolyTime_ciphertextWidth hk hp))
   have _ := computableInPolyTime_tagBits hout
-    (unary_to_binary.comp (computableInPolyTime_ciphertextWidth hk hp))
-    (unary_to_binary.comp ho) hj hb
+    (unary_to_binary.comp (computableInPolyTime_ciphertextWidth hk hp)) ho hj hb
   have _ : ComputableInPolyTime
       (fun a => List.range ((C a).numInputs * ciphertextWidth (kF a) (pF a)))
       enc (encList encNat) := range_binary.comp (by polytime)
@@ -1428,7 +1384,7 @@ theorem computableInPolyTime_policyCircuit {kF pF outLen o j : α → ℕ} {C : 
     (hk : ComputableInPolyTime kF enc encUnary) (hp : ComputableInPolyTime pF enc encNat)
     (hout : ComputableInPolyTime outLen enc encNat)
     (hC : ComputableInPolyTime C enc encMultiBoolCircuit)
-    (ho : ComputableInPolyTime o enc encUnary) (hj : ComputableInPolyTime j enc encNat)
+    (ho : ComputableInPolyTime o enc encNat) (hj : ComputableInPolyTime j enc encNat)
     (hb : ComputableInPolyTime b enc encBool) :
     ComputableInPolyTime
       (fun a => (⟨attrLen (kF a) (pF a) (C a).numInputs (outLen a),
@@ -1446,7 +1402,7 @@ theorem computableInPolyTime_fheEvalOut {kF pF o : α → ℕ} {C : α → Multi
     {inputs : α → List (List Bool)}
     (hk : ComputableInPolyTime kF enc encUnary) (hp : ComputableInPolyTime pF enc encNat)
     (hC : ComputableInPolyTime C enc encMultiBoolCircuit)
-    (ho : ComputableInPolyTime o enc encUnary)
+    (ho : ComputableInPolyTime o enc encNat)
     (hin : ComputableInPolyTime inputs enc (encList encBits)) :
     ComputableInPolyTime (fun a => fheEvalOut (kF a) (pF a) (C a) (o a) (inputs a))
       enc encBits := by
