@@ -50,8 +50,7 @@ equivalence with Canetti's ITM UC model [Canetti2020] is claimed.
 
 ## Main definitions and results
 
-* `keGroupAdapter_step`, `closeTo_eval_exec_padSimCleanWith`, `dhOtpHonestDeliverEnv`,
-  `dhOtpProtocol_honestDeliver_runFrom`; `isExtQueryBounded_dhOtpSim`,
+* `dhOtpHonestDeliverEnv`, `isExtQueryBounded_dhOtpSim`,
   `isQueryBounded_run_dhOtpProtocol_typedPush`, `isQueryBounded_run_fsmt_dhOtpSim_typedPush`.
 * `dhOtp_typedPush_none_eq_zero`, `closeTo_run_dhOtp_typedPush`,
   `eval_run_dhOtp_typedPush_eq_of_nonempty`.
@@ -79,81 +78,71 @@ open scoped ENNReal NNReal
 
 section PullSecurity
 
-/-- Exact single-step simulation between `compose (keGroupAdapter F) (fkeGroup ...)` and
-`execMachine (fke P.keyGen P.keyDom) (keGroupAdapterSim F desc)` preserving `ke.secParam = κ`. -/
-theorem keGroupAdapter_step (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc)
+private theorem keGroupAdapter_step (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (C : Finset (Fin 2)) (κ : ℕ) q (ke : KeState) (hκ : ke.secParam = κ) :
-    ∃ r ke',
-      ((corruptRouter C (compose (keGroupAdapter F)
-        (fkeGroup F (fun n => pure (desc n))).toProtocol κ C)).handle q).run
-          ((), ⟨desc κ, ke⟩) = pure (r, ((), ⟨desc κ, ke'⟩)) ∧
-      ((execMachine (fke (PadScheme.group F desc).keyGen (PadScheme.group F desc).keyDom).toProtocol
-        (keGroupAdapterSim F desc) κ C).handle q).run ((), ke) = pure (r, ((), ke')) ∧
+    let P := PadScheme.group F desc
+    ∃ r ke', ((corruptRouter C (compose (keGroupAdapter F)
+      (fkeGroup F fun n => pure (desc n)).toProtocol κ C)).handle q).run ((), ⟨desc κ, ke⟩) =
+        pure (r, ((), ⟨desc κ, ke'⟩)) ∧ ((execMachine (fke P.keyGen P.keyDom).toProtocol
+      (keGroupAdapterSim F desc) κ C).handle q).run ((), ke) = pure (r, ((), ke')) ∧
       ke'.secParam = κ := by
-  let P := PadScheme.group F desc
+  intro P
+  let G := fkeGroup F fun n => pure (desc n)
+  let K := fke P.keyGen P.keyDom
   have hin i : (KeState.input i ke).2.secParam = κ := by
     simp only [KeState.input, KeState.setReq, apply_ite KeState.secParam, ite_self, hκ]
   let rG rq := routedPure C KeGroupState.input (KeGroupState.backdoor F) rq ⟨desc κ, ke⟩
   let rK rq := routedPure C (fun i (_ : Unit) => KeState.input i) (KeState.backdoor P.keyDom) rq ke
-  have hM1 rq r' ke' (hy : rG rq = (r', ⟨desc κ, ke'⟩)) :
-      ((corruptRouter C (compose (keGroupAdapter F)
-        (fkeGroup F (fun n => pure (desc n))).toProtocol κ C)).handle (.inr (.inr (.inr rq)))).run
-          ((), ⟨desc κ, ke⟩) = pure (.inr (.inr r'), ((), ⟨desc κ, ke'⟩)) := by
+  have hM1 rq r' ke' (hy : rG rq = (r', ⟨desc κ, ke'⟩)) : ((corruptRouter C (compose
+      (keGroupAdapter F) G.toProtocol κ C)).handle (.inr (.inr (.inr rq)))).run ((), ⟨desc κ, ke⟩) =
+        pure (.inr (.inr r'), ((), ⟨desc κ, ke'⟩)) := by
     refine (congrArg (StateT.run · _) (corruptRouter_handle_inr_inr C _ _)).trans
-      ((StateT.run_map _ _ _).trans ?_)
+      ((StateT.run_map ..).trans ?_)
     dsimp only [compose, Machine.comp, hybridWrap, StateT.run, StateT.lift, queryAdv]
-    uc_norm [((fkeGroup F fun n => pure (desc n)).corruptRouter_handle_inr_run_pure κ C
-      (fun _ _ _ => rfl) (fun _ _ => rfl) rq ⟨desc κ, ke⟩).trans (congrArg pure hy)]
+    uc_norm [(G.corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) rq
+      ⟨desc κ, ke⟩).trans (congrArg pure hy)]
   have hM2 {q'} rq (g : _ → RoutedNetR (List Bool) (Unit ⊕ KeGroupNetR F)) (hsim :
       ((keGroupAdapterSim F desc κ C).handle q').run () = (fun r => (g r, ())) <$> queryNet rq) :
-      ((execMachine (fke P.keyGen P.keyDom).toProtocol (keGroupAdapterSim F desc) κ C).handle
-        (.inr q')).run ((), ke) = pure (g (rK rq).1, ((), (rK rq).2)) :=
-    (execMachine_handle_inr (fke P.keyGen P.keyDom).toProtocol
-      (keGroupAdapterSim F desc) κ C q' ((), ke)).trans (by
-      rw [hsim]
-      uc_norm [queryNet, (fke P.keyGen P.keyDom).corruptRouter_handle_inr_run_pure κ C
-        (fun _ _ _ => rfl) (fun _ _ => rfl) rq ke])
+      ((execMachine K.toProtocol (keGroupAdapterSim F desc) κ C).handle (.inr q')).run ((), ke) =
+        pure (g (rK rq).1, ((), (rK rq).2)) := (execMachine_handle_inr ..).trans (hsim ▸ by
+    uc_norm [queryNet, K.corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl)
+      (fun _ _ => rfl) rq ke])
   rcases q with ⟨i, ⟨⟩⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩ | ⟨i, _ | _⟩ | b
   · by_cases hi : i ∈ C
     · exact ⟨none, ke, congrArg (StateT.run · _) (corruptRouter_handle_inl_of_mem C _ hi ()),
         congrArg (StateT.run · _) (execMachine_handle_inl_of_mem _ _ κ C hi ()), hκ⟩
     · refine ⟨_, _, (congrArg (StateT.run · _) (corruptRouter_handle_inl_of_notMem C _ hi ())).trans
         ?_, execMachine_handle_inl_of_notMem _ _ κ C hi () _, hin i⟩
-      uc_norm [compose, Machine.comp, hybridWrap, keGroupAdapter, StateT.run, hi, ↓reduceIte,
+      uc_norm [compose, Machine.comp, hybridWrap, keGroupAdapter, StateT.run, hi, ↓reduceIte, G,
         corruptRouter_handle_inl_of_notMem C _ hi, IdealFunctionality.toProtocol, fkeGroup,
         KeGroupState.input]
       cases (KeState.input i ke).1 <;> rfl
   · by_cases hi : i ∈ C
     · exact ⟨.inl none, ke, (congrArg (StateT.run · _) (corruptRouter_handle_inr_inl_of_mem C _ hi
-        ())).trans ((StateT.run_map _ _ _).trans (by uc_norm [compose, Machine.comp, hybridWrap,
+        ())).trans ((StateT.run_map ..).trans (by uc_norm [compose, Machine.comp, hybridWrap,
           keGroupAdapter, StateT.run, hi])), rfl, hκ⟩
     · exact ⟨.inl none, ke, congrArg (StateT.run · _)
         (corruptRouter_handle_inr_inl_of_notMem C _ hi ()), rfl, hκ⟩
   · exact ⟨.inr (.inl ()), ke, rfl, rfl, hκ⟩
-  · exact ⟨.inr (.inr (.inl (if i ∈ C then some (.inl (desc κ)) else none))), ke,
-      hM1 _ _ _ (by by_cases h : i ∈ C <;> simp [rG, routedPure_inl, h, KeGroupState.input]),
-      rfl, hκ⟩
+  · exact ⟨.inr (.inr (.inl (if i ∈ C then some (.inl (desc κ)) else none))), ke, hM1 _ _ _
+      (by by_cases h : i ∈ C <;> simp [rG, routedPure_inl, h, KeGroupState.input]), rfl, hκ⟩
   · exact ⟨.inr (.inr (.inl (if i ∈ C then Sum.inr <$> (KeState.input i ke).1 else none))),
-      if i ∈ C then (KeState.input i ke).2 else ke,
-      hM1 _ _ _ (by by_cases h : i ∈ C <;> simp [rG, routedPure_inl, h, KeGroupState.input]),
-      (hM2 (.inl (i, ())) _ rfl).trans (by
-        by_cases hi : i ∈ C <;> simp only [rK, routedPure_inl, hi, ↓reduceIte] <;> rfl),
-      by split_ifs <;> first | exact hin i | exact hκ⟩
+      if i ∈ C then (KeState.input i ke).2 else ke, hM1 _ _ _ (by by_cases h : i ∈ C <;>
+        simp only [rG, routedPure_inl, h, ↓reduceIte, KeGroupState.input]), (hM2 (.inl (i, ())) _
+        rfl).trans (by by_cases hi : i ∈ C <;> simp only [rK, routedPure_inl, hi, ↓reduceIte] <;>
+          rfl), by split_ifs <;> first | exact hin i | exact hκ⟩
   · have hb : KeState.backdoor (fun _ k => F.isElem (desc κ, k)) b ke =
         KeState.backdoor P.keyDom b ke ∧ (KeState.backdoor P.keyDom b ke).2.secParam = κ := by
       cases b <;> dsimp only [KeState.backdoor, KeState.setOut, P, PadScheme.group] <;>
         (try split_ifs) <;> simp_all
     rcases hr : KeState.backdoor P.keyDom b ke with ⟨⟨r0, r1⟩, ke'⟩
-    exact ⟨.inr (.inr (.inr ⟨desc κ, r0, r1⟩)), ke',
-      hM1 (.inr b) _ _ (by simp [rG, routedPure_inr, KeGroupState.backdoor, hb.1, hr]),
-      (hM2 (.inr b) _ rfl).trans (by
-        dsimp only [rK]
-        rw [routedPure_inr, hr]),
-      by simpa only [hr] using hb.2⟩
+    exact ⟨.inr (.inr (.inr ⟨desc κ, r0, r1⟩)), ke', hM1 (.inr b) _ _ (by simp [rG, routedPure_inr,
+      KeGroupState.backdoor, hb.1, hr]), (hM2 (.inr b) _ rfl).trans (by rw [show rK (.inr b) =
+        (.inr (r0, r1), ke') from by simp [rK, routedPure_inr, hr]]), by simpa only [hr] using hb.2⟩
 
 private theorem dhOtp_sub0_ideal_eq (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc)
-    (C : Finset (Fin 2)) (Z₀ : Environment 2 Unit (List Bool) (RoutedNetQ 2 Unit (Unit ⊕ DhRealQ))
-      (RoutedNetR (List Bool) (Unit ⊕ DhRealR F))) (κ : ℕ) (z : List Bool) :
+    (C : Finset (Fin 2)) (Z₀ : Environment 2 Unit (List Bool)
+      (RoutedNetQ 2 Unit (Unit ⊕ DhRealQ)) (RoutedNetR (List Bool) (Unit ⊕ DhRealR F))) κ z :
     (exec (padSubProtocols (PadScheme.group F desc) 0) (dhOtpSubSim F desc 0) C Z₀ κ z).eval =
       (exec (fkeGroup F (fun n => pure (desc n))).toProtocol (dhSim F) C
         (absorbHybrid C (keGroupAdapter F) Z₀) κ z).eval := by
@@ -167,106 +156,88 @@ private theorem dhOtp_sub0_ideal_eq (F : DecodablePrimeOrderGroupFamily) (desc :
       (fun x => PMF.pure ((), { desc := desc κ, ke := x.2 })) ?_ ?_ ?_ ?_ (Z₁ κ z)
     · rintro q ⟨⟨⟩, ke⟩ hκ
       obtain ⟨_, _, h1, h2, -⟩ := keGroupAdapter_step F desc C κ q ke hκ
-      have h1' := (congrArg Machine.closeEval h1).trans (Machine.closeEval_pure _)
-      have h2' := (congrArg Machine.closeEval h2).trans (Machine.closeEval_pure _)
-      exact (PMF.pure_bind _ _).trans (h1'.trans (Eq.symm ((congrArg (·.bind
-        fun ⟨r, _, ke''⟩ => PMF.map (fun s₁ => (r, s₁))
-          (PMF.pure ((), ({ desc := desc κ, ke := ke'' } : KeGroupState F)))) h2').trans (by
-            refine (PMF.pure_bind _ _).trans ?_
-            exact PMF.pure_map _ _))))
+      exact (PMF.pure_bind _ _).trans (((congrArg Machine.closeEval h1).trans
+        (Machine.closeEval_pure _)).trans (Eq.symm ((congrArg (PMF.bind · fun ⟨r, _, ke''⟩ =>
+          PMF.map (r, ·) (PMF.pure ((), ({ desc := desc κ, ke := ke'' } : KeGroupState F))))
+          ((congrArg Machine.closeEval h2).trans (Machine.closeEval_pure _))).trans
+          ((PMF.pure_bind _ _).trans (PMF.pure_map _ _)))))
     · rintro q ⟨⟨⟩, ke⟩ hκ y hy
       obtain ⟨_, _, -, h2, hκ'⟩ := keGroupAdapter_step F desc C κ q ke hκ
-      have h2' := (congrArg Machine.closeEval h2).trans (Machine.closeEval_pure _)
-      exact (PMF.mem_support_pure_iff _ _).mp (h2' ▸ hy) ▸ hκ'
+      exact (PMF.mem_support_pure_iff _ _).mp
+        ((congrArg Machine.closeEval h2).trans (Machine.closeEval_pure _) ▸ hy) ▸ hκ'
     · by_cases hC : C = ∅ <;> uc_norm [P, PadScheme.group, compose, execMachine, Machine.comp,
         corruptRouter, liftAdversary, Machine.liftRight, hybridWrap, keGroupAdapter,
         keGroupAdapterSim, IdealFunctionality.toProtocol, fkeGroup, fke, hC, ite_true, ite_false]
     · rintro ⟨⟨⟩, ke⟩ hx
-      have hke : ke ∈ (if C = ∅ then (fun k => ({ secParam := κ, external := false, key := some k }
-          : KeState)) <$> P.keyGen κ else pure { secParam := κ, external := true, key := none }
-          ).eval.support := (mem_support_execMachine_init hx).2
-      split_ifs at hke
-      · obtain ⟨_, -, hs⟩ := (PMF.mem_support_map_iff _ _ _).mp (ProbComp.eval_map _ _ ▸ hke)
-        exact (congrArg KeState.secParam hs).symm
-      · exact congrArg KeState.secParam ((PMF.mem_support_pure_iff _ _).mp hke)
+      have hke := (mem_support_execMachine_init hx).2
+      by_cases hC : C = ∅ <;>
+        supp_cases hke [IdealFunctionality.toProtocol, fke, hC] <;> simp_all
   change (exec (fke P.keyGen P.keyDom).toProtocol
     (compSim (keGroupAdapterSim F desc) (hybridSim (dhSim F))) C Z₀ κ z).eval = _
   rw [exec_compSim, ← had, ← exec_eq_exec_dummy, eval_exec_compose_hybridSim]
 
 private theorem padIdealNet_msg_some (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) (j : Fin 2)
-    (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) (s : PadSimState) (f : SmtState)
-    (c : List Bool) (h : s.auth.slot.msg.isSome ∨ (padDraws C (s, f) = true ∧ P.ctDom κ c = true)) :
+    (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) (s : PadSimState) (f : SmtState) c
+    (h : s.auth.slot.msg.isSome ∨ (padDraws C (s, f) = true ∧ P.ctDom κ c = true)) :
     (match padIdealNet P κ C c j a (s, f) with | (_, (s', _)) => s'.auth.slot.msg ≠ none) := by
   set st := (SmtState.backdoor .status f).1
   set s₁ := s.observe C st
   set s₂ := s₁.materialise P κ C (s₁.needsCt C st)
     (padFetchP P.msgDom C (s₁.needsCt C st && decide ((1 : Fin 2) ∈ C)) f).1 c
-  obtain ⟨w, hw⟩ : ∃ w, s₂.auth.slot.msg = some w := by
-    rcases h with hsome | ⟨hd, hc⟩
-    · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hsome
-      exact ⟨w, by simp [s₂, s₁, PadSimState.materialise, PadSimState.needsCt,
-        PadSimState.observe_auth, hw]⟩
-    · simp only [padDraws, PadSimState.needsCt, PadSimState.observe_auth, Bool.and_eq_true,
+  obtain ⟨w, hw⟩ : ∃ w, s₂.auth.slot.msg = some w := h.elim
+    (fun hs => (Option.isSome_iff_exists.mp hs).imp fun _ hw => by
+      simp [s₂, s₁, PadSimState.materialise, PadSimState.needsCt, PadSimState.observe_auth, hw])
+    fun ⟨hd, hc⟩ => ⟨c, by
+      simp only [padDraws, PadSimState.needsCt, PadSimState.observe_auth, Bool.and_eq_true,
         decide_eq_true_eq, Option.isNone_iff_eq_none] at hd
-      exact ⟨c, by simp [s₂, s₁, st, PadSimState.materialise, PadSimState.needsCt,
-        PadSimState.observe_auth, PadSimState.putCt, AuthSlot.submit, hd, hc]⟩
-  have hkeep : (s₂.stepSubP P C j a).2.auth.slot.msg = some w := by
-    fin_cases j
-    · exact hw
-    · rcases a with ⟨i, x⟩ | b
-      · by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inl, hi,
-          ↓reduceIte, hw]
-        obtain ⟨-, hmsg, -⟩ := AuthState.input_facts P.ctDom i x s₂.auth
-        exact hmsg w hw
-      · cases b <;> simp [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
-          AuthSlot.release_msg, hw]
-  exact show (s₂.stepSubP P C j a).2.auth.slot.msg ≠ none from hkeep ▸ Option.some_ne_none w
+      simp [s₂, s₁, st, PadSimState.materialise, PadSimState.needsCt, PadSimState.observe_auth,
+        PadSimState.putCt, AuthSlot.submit, hd, hc]⟩
+  suffices (s₂.stepSubP P C j a).2.auth.slot.msg = some w from
+    show (s₂.stepSubP P C j a).2.auth.slot.msg ≠ none from this ▸ Option.some_ne_none w
+  fin_cases j
+  · exact hw
+  · rcases a with ⟨i, x⟩ | b
+    · by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inl, hi,
+        ↓reduceIte, hw, (AuthState.input_facts P.ctDom i x s₂.auth).2.1 w hw]
+    · cases b <;> simp [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
+        AuthSlot.release_msg, hw]
 
-/-- Replacing `P.ctGen κ` by any `ε`-close sampler `gen κ` inside `padSimCleanWith` shifts the
-ideal-world execution distribution by at most `ε` when `C = ∅`, and by `0` when `C.Nonempty`. -/
-theorem closeTo_eval_exec_padSimCleanWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool))
-    (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR)
-    (κ : ℕ) (z : List Bool) {ε : ℝ≥0} (hclose : CloseTo (P.ctGen κ).eval (gen κ).eval ε) :
+private theorem closeTo_eval_exec_padSimCleanWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool))
+    (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR) κ z {ε : ℝ≥0}
+    (hclose : CloseTo (P.ctGen κ).eval (gen κ).eval ε) :
     CloseTo (exec (fsmt P.msgDom).toProtocol (padSimClean P) C Z κ z).eval
       (exec (fsmt P.msgDom).toProtocol (padSimCleanWith P gen) C Z κ z).eval
       (if C = ∅ then ε else 0) := by
   rw [padSimClean, eval_exec_padSimCleanWith_eq, eval_exec_padSimCleanWith_eq]
+  let M g := padIdealMachine P g κ C
   let err (x : PadSimState × SmtState) : ℝ≥0∞ := if C = ∅ ∧ x.1.auth.slot.msg.isNone then ε else 0
-  refine CloseTo.symm (Machine.closeTo_eval_run (padIdealMachine P gen κ C)
-    (padIdealMachine P P.ctGen κ C) Eq err (if C = ∅ then ε else 0) (Z κ z)
+  refine CloseTo.symm (Machine.closeTo_eval_run (M gen) (M P.ctGen) Eq err _ (Z κ z)
     (fun k₁ k₂ hk => ?_) ?_)
-  · have hinit g : (padIdealMachine P g κ C).init.eval = PMF.pure (PadSimState.initial κ C,
-        { secParam := κ }) := by uc_norm [padIdealMachine, execMachine, Machine.comp,
-      liftAdversary, Machine.liftRight, IdealFunctionality.toProtocol, corruptRouter, fsmt,
-      padSimWith]
+  · have hinit g : (M g).init.eval = PMF.pure (PadSimState.initial κ C, { secParam := κ }) := by
+      uc_norm [M, padIdealMachine, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+        IdealFunctionality.toProtocol, corruptRouter, fsmt, padSimWith]
     exact (congrArg (·.bind k₁) (hinit gen)).trans (PMF.pure_bind _ _) ▸
       (congrArg (·.bind k₂) (hinit P.ctGen)).trans (PMF.pure_bind _ _) ▸
-      (hk (PadSimState.initial κ C, { secParam := κ }) _ rfl).mono (by
-        dsimp only [err]
-        split_ifs <;> simp_all)
+      (hk _ _ rfl).mono (by by_cases hC : C = ∅ <;> simp [err, hC, PadSimState.initial])
   · rintro q ⟨s, f⟩ _ k₁ k₂ rfl hk
-    have hpure {r} {f' : SmtState} (h : ∀ g, ((padIdealMachine P g κ C).handle q).run (s, f) =
-        pure (r, (s, f'))) : CloseTo (Machine.closeEval (((padIdealMachine P gen κ C).handle q).run
-          (s, f)) |>.bind k₁) (Machine.closeEval (((padIdealMachine P P.ctGen κ C).handle q).run
-          (s, f)) |>.bind k₂) (err (s, f)) :=
+    have hpure {r f'} (h : ∀ g, ((M g).handle q).run (s, f) = pure (r, (s, f'))) :
+        CloseTo ((Machine.closeEval (((M gen).handle q).run (s, f))).bind k₁)
+          ((Machine.closeEval (((M P.ctGen).handle q).run (s, f))).bind k₂) (err (s, f)) :=
       have hb g k := (congrArg (·.bind k) ((congrArg Machine.closeEval (h g)).trans
         (Machine.closeEval_pure _))).trans (PMF.pure_bind _ _)
       Eq.mpr (congrArg₂ (CloseTo · · (err (s, f'))) (hb gen k₁) (hb P.ctGen k₂)) (hk _ _ _ rfl)
     rcases q with ⟨i, x⟩ | qL | ⟨⟩ | ⟨j, a⟩
-    · by_cases hi : i ∈ C
-      · exact hpure fun g => padIdealMachine_handle_inl_of_mem P g κ C hi x s f
-      · exact hpure fun g => padIdealMachine_handle_inl_of_notMem P g κ C hi x s f
-    · exact hpure fun g => padIdealMachine_handle_inr_inl P g κ C qL s f
-    · exact hpure fun g => padIdealMachine_handle_outer P g κ C s f
+    · exact dite (i ∈ C) (fun h => hpure (padIdealMachine_handle_inl_of_mem P · κ C h x s f))
+        fun h => hpure (padIdealMachine_handle_inl_of_notMem P · κ C h x s f)
+    · exact hpure (padIdealMachine_handle_inr_inl P · κ C qL s f)
+    · exact hpure (padIdealMachine_handle_outer P · κ C s f)
     · let step c := ((Sum.inr (Sum.inr ⟨j, (padIdealNet P κ C c j a (s, f)).1⟩) : PadRealR),
         (padIdealNet P κ C c j a (s, f)).2)
       have hn g (k : PadRealR × (PadSimState × SmtState) → PMF Bool) :=
-        (congrArg (·.bind k) (padIdealMachine_handle_net P g κ C j a s f)).trans
-          (PMF.bind_map _ _ _)
+        (congrArg (·.bind k) (padIdealMachine_handle_net P g κ C j a s f)).trans (PMF.bind_map ..)
       refine Eq.mpr (congrArg₂ (CloseTo · · _) (hn gen k₁) (hn P.ctGen k₂)) ?_
-      have hite c (hc : s.auth.slot.msg.isSome ∨ (padDraws C (s, f) = true ∧ P.ctDom κ c = true)) :
-          err (step c).2 = 0 := ite_eq_right fun h => padIdealNet_msg_some P κ C j a s f c hc
-        (Option.isNone_iff_eq_none.mp h.2)
+      have hite c hc : err (step c).2 = 0 := ite_eq_right fun h =>
+        padIdealNet_msg_some P κ C j a s f c hc (Option.isNone_iff_eq_none.mp h.2)
       cases hd : padDraws C (s, f)
       · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
         refine (hk (step []).1 (step []).2 _ rfl).mono ?_
@@ -278,14 +249,13 @@ theorem closeTo_eval_exec_padSimCleanWith (P : PadScheme) (gen : ℕ → ProbCom
       · obtain ⟨⟨⟨h0, -⟩, hnone⟩, h1⟩ := by
           simpa only [padDraws, PadSimState.needsCt, PadSimState.observe_auth, Bool.and_eq_true,
             decide_eq_true_eq, Option.isNone_iff_eq_none] using hd
-        have hC : C = ∅ :=
-          Finset.eq_empty_iff_forall_notMem.mpr fun i => by fin_cases i <;> assumption
+        have hC : C = ∅ := Finset.eq_empty_iff_forall_notMem.mpr
+          fun i => by fin_cases i <;> assumption
+        have hnone' := (congrArg (·.slot.msg) (PadSimState.observe_auth C
+          (SmtState.backdoor SmtBackdoor.status f).1 s)).symm.trans hnone
         simp only [↓reduceIte]
         exact (hclose.symm.bind (δ := 0) fun c hc => (hk (step c).1 (step c).2 _ rfl).mono
-          (hite c (.inr ⟨hd, P.ctGen_dom κ c hc⟩)).le).mono (by
-            have hnone' := (congrArg (fun a => a.slot.msg) (PadSimState.observe_auth C
-              (SmtState.backdoor SmtBackdoor.status f).1 s)).symm.trans hnone
-            simp [err, hC, hnone'])
+          (hite c (.inr ⟨hd, P.ctGen_dom κ c hc⟩)).le).mono (by simp [err, hC, hnone'])
 
 private theorem closeTo_padHybrid_dhOtpSim (F : DecodablePrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (C : Finset (Fin 2))
@@ -299,8 +269,8 @@ private theorem closeTo_padHybrid_dhOtpSim (F : DecodablePrimeOrderGroupFamily)
     simpa only [uniformKey, sampleGroupKey, bind_pure_comp, ProbComp.eval_map,
       ProbComp.eval_uniform, PMF.map_comp, Function.comp_def,
       funext (shareWord_eq_encode F (desc κ))] using (F.toPrimeOrderGroupFamily
-        |>.closeTo_uniform_sampleExp κ (desc κ)).map
-          fun c => F.encode (desc κ) (c • F.generator (desc κ))
+        |>.closeTo_uniform_sampleExp κ (desc κ)).map fun c =>
+          F.encode (desc κ) (c • F.generator (desc κ))
   rw [eval_exec_padProtocol_eq_padSimClean, exec_compSim, dhOtpSim, exec_compSim]
   exact closeTo_eval_exec_padSimCleanWith _ (sampleGroupKey F desc) C _ κ z hkey
 
@@ -728,142 +698,121 @@ DH share `0` and `fauth`, and checks receiver `1` outputs `some m`. -/
   let out ← queryParty (1 : Fin 2) .recv
   pure (decide (out = some m))
 
-private noncomputable abbrev dhOtpR (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc)
-    (κ : ℕ) := hetSessionRouter ∅ fun j => dhOtpSubProtocols F desc j κ ∅
+section HonestRun
 
-private def dhOtpSubPack (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ)
-    (sd : DhState F) (du : DuplexState) (au : AuthState) :
+variable (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ)
+
+private noncomputable abbrev dhOtpR := hetSessionRouter ∅ (dhOtpSubProtocols F desc · κ ∅)
+
+private def dhOtpSubPack (sd : DhState F) (du : DuplexState) (au : AuthState) :
     (dhOtpR F desc κ).State | 0 => ((), (sd, du)) | 1 => au
 
-private def dhOtpPack (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ)
-    (p : PadState) (t : (dhOtpR F desc κ).State) :
-    (corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).State := (p, t)
-
-private theorem dhOtp_sub_step (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ)
-    (j : Fin 2) q sd du au {r} (s' : _) {t' : (dhOtpR F desc κ).State}
+private theorem dhOtp_sub_step (j : Fin 2) q sd du au {r} (s' : _) {t' : (dhOtpR F desc κ).State}
     (h : ((corruptRouter ∅ (dhOtpSubProtocols F desc j κ ∅)).handle q).run
       (dhOtpSubPack F desc κ sd du au j) = pure (r, s'))
     (ht : Function.update (dhOtpSubPack F desc κ sd du au) j s' = t' := by
       exact funext fun | 0 => rfl | 1 => rfl) :
     ((dhOtpR F desc κ).handle ⟨j, q⟩).run (dhOtpSubPack F desc κ sd du au) = pure (r, t') :=
   (SSP.parFinDep_handle (fun j => corruptRouter ∅ (dhOtpSubProtocols F desc j κ ∅)) j q _).trans
-    (by
-      rw [h, map_pure, ht]
-      rfl)
+    ((congrArg (Functor.map _) h).trans ((map_pure ..).trans (ht ▸ rfl)))
 
-private theorem dhOtp_run_query {α} (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ)
-    c (k : hetMultiPartySpec 2 2 padSubIn padSubOut c → ProbOracleComp _ α) t :
-    (dhOtpR F desc κ).runFrom (liftHetMultiParty (ProbOracleComp.query c >>= k)) t =
+private theorem dhOtp_run_query {α} c (k : _ → ProbOracleComp _ α) (t : (dhOtpR F desc κ).State) :
+    (dhOtpR F desc κ).runFrom (liftHetMultiParty (ProbOracleComp.query
+      (spec := hetMultiPartySpec 2 2 padSubIn padSubOut) c >>= k)) t =
       ((dhOtpR F desc κ).handle ⟨c.session, .inl (c.party, c.input)⟩).run t >>= fun y =>
         (dhOtpR F desc κ).runFrom (liftHetMultiParty (k y.1)) y.2 := by
   rw [liftHetMultiParty_bind, Machine.runFrom_bind]
-  exact congrArg (fun m : ProbOracleComp _ (hetMultiPartySpec 2 2 padSubIn padSubOut c × _) =>
-    m >>= fun y => (dhOtpR F desc κ).runFrom (liftHetMultiParty (k y.1)) y.2)
-    ((congrArg ((dhOtpR F desc κ).runFrom · t) (liftHetMultiParty_query_inr c)).trans
-      (Machine.runFrom_query _ _ t))
+  exact congrArg (· >>= _) ((congrArg ((dhOtpR F desc κ).runFrom · t)
+    (liftHetMultiParty_query_inr c)).trans (Machine.runFrom_query _ _ t))
 
-private theorem dhOtp_ke (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ)
-    (i : Fin 2) sd du au : ((dhOtpR F desc κ).handle ⟨0, .inl (i, ())⟩).run
-      (dhOtpSubPack F desc κ sd du au) = pure ((dhRealKeyStep F i sd du).1.bind Sum.getRight?,
-    match (dhRealKeyStep F i sd du).2 with | (sd', du') => dhOtpSubPack F desc κ sd' du' au) := by
-  refine dhOtp_sub_step F desc κ 0 _ sd du au ((), (dhRealKeyStep F i sd du).2) ?_
-  refine (congrArg (StateT.run · _)
-    (corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i) ())).trans ?_
+private theorem dhOtp_ke (i : Fin 2) sd du au : ((dhOtpR F desc κ).handle ⟨0, .inl (i, ())⟩).run
+    (dhOtpSubPack F desc κ sd du au) = pure ((dhRealKeyStep F i sd du).1.bind Sum.getRight?,
+      match (dhRealKeyStep F i sd du).2 with | (sd', du') => dhOtpSubPack F desc κ sd' du' au) := by
+  refine dhOtp_sub_step F desc κ 0 _ sd du au ((), (dhRealKeyStep F i sd du).2)
+    ((congrArg (StateT.run · _) (corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)
+      ())).trans ?_)
   uc_norm [dhOtpSubProtocols, compose, Machine.comp, hybridWrap, keGroupAdapter, StateT.run,
     Finset.notMem_empty, ↓reduceIte]
   exact (congrArg (fun m => (fun a : Option (F.Desc ⊕ List Bool) × (DhState F × DuplexState) =>
     (a.1.bind Sum.getRight?, ((), a.2))) <$> m) (dhRealMachine_handle_key F
       (fun n => pure (desc n)) κ ∅ (Finset.notMem_empty i) sd du)).trans (map_pure _ _)
 
-private theorem dhOtp_net (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ) j q
-    (p : PadState) (t : (dhOtpR F desc κ).State) :
-    ((corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).handle (.inr (.inr (.sub j q)))).run
-      (dhOtpPack F desc κ p t) = (fun y => ((.inr (.inr ⟨j, y.1⟩) : DhOtpRealR F),
-        dhOtpPack F desc κ p y.2)) <$> ((dhOtpR F desc κ).handle ⟨j, .inr q⟩).run t := by
-  refine (congrArg (StateT.run · _) (corruptRouter_handle_inr_inr ∅ _ _)).trans
-    ((StateT.run_map _ _ _).trans ?_)
-  uc_norm [dhOtpProtocol, composeHetFamily, pkgComposeHetFamily, pkgMultiHybridWrap,
-    Machine.comp, StateT.run, StateT.lift, hetReplyPkg, dhOtpR]
-  exact bind_pure_comp _ _
-
-/-- **Pull-model honest-delivery completeness for `dhOtpProtocol`:** from initial exponents `e`
-and valid encoded group element `m`, running `dhOtpHonestDeliverEnv F m` at `C = ∅` outputs `true`
-with probability `1`. -/
-theorem dhOtpProtocol_honestDeliver_runFrom (F : DecodablePrimeOrderGroupFamily)
-    (desc : ℕ → F.Desc) (κ : ℕ) (m z : List Bool) (hm : F.isElem (desc κ, m) = true) (e : DhExps) :
+private theorem dhOtpProtocol_honestDeliver_runFrom (m z : List Bool) (e : DhExps)
+    (hm : F.isElem (desc κ, m) = true) :
     Prod.fst <$> (corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).runFrom
-      (dhOtpHonestDeliverEnv F m κ z) (({}, fun
-        | 0 => ((), ({ desc := desc κ, exps := e }, { secParam := κ }))
-        | 1 => ({ secParam := κ } : AuthState)) :
+      (dhOtpHonestDeliverEnv F m κ z) (({}, dhOtpSubPack F desc κ
+        { desc := desc κ, exps := e } { secParam := κ } { secParam := κ }) :
         (corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).State) = pure true := by
   let P := PadScheme.group F desc
-  have hauth i x sd du au := dhOtp_sub_step F desc κ 1 (.inl (i, x)) sd du au
-    (AuthState.input P.ctDom i x au).2 (t' := dhOtpSubPack F desc κ sd du
-      (AuthState.input P.ctDom i x au).2) (congrArg (StateT.run · au)
-      (corruptRouter_handle_inl_of_notMem ∅ (dhOtpSubProtocols F desc 1 κ ∅)
-        (Finset.notMem_empty i) x))
-  have hrel (j : Fin 2) sd du au : ((dhOtpR F desc κ).handle ⟨0, .inr (.inr (.inr (.inr (.inr
-      (.inr (.release j))))))⟩).run (dhOtpSubPack F desc κ sd du au) = pure (.inr (.inr (.inr (.inr
-      (.inr none)))), dhOtpSubPack F desc κ sd (DuplexState.backdoor (.release j) du).2 au) :=
-    dhOtp_sub_step F desc κ 0 _ sd du au ((), (sd, (DuplexState.backdoor (.release j) du).2))
-      (by cases j using Fin.cases <;> rfl)
-  have hin i x (p : PadState) (t : (dhOtpR F desc κ).State) : ((corruptRouter ∅ (dhOtpProtocol F
-      desc κ ∅)).handle (.inl (i, x))).run (dhOtpPack F desc κ p t) = (fun ⟨⟨o, p'⟩, t'⟩ =>
-      (o, dhOtpPack F desc κ p' t')) <$> (dhOtpR F desc κ).runFrom
-      (liftHetMultiParty ((padProtocol P κ ∅).handle (.inl (i, x)) p)) t :=
-    congrArg (StateT.run · _) (corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i) x)
+  let pk := dhOtpSubPack F desc κ
+  let pack (p : PadState) (t : (dhOtpR F desc κ).State) :
+      (corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).State := (p, t)
   let k := F.encode (desc κ) (((e.exp0 : ZMod (F.order (desc κ))) * e.exp1) • F.generator (desc κ))
+  have hauth i x sd du au := dhOtp_sub_step F desc κ 1 (.inl (i, x)) sd du au
+    (AuthState.input P.ctDom i x au).2 (t' := pk sd du (AuthState.input P.ctDom i x au).2)
+    (congrArg (StateT.run · au) (corruptRouter_handle_inl_of_notMem ∅
+      (dhOtpSubProtocols F desc 1 κ ∅) (Finset.notMem_empty i) x))
+  have hrel (j : Fin 2) sd du au := dhOtp_sub_step F desc κ 0 (.inr (.inr (.inr (.inr (.inr
+    (.inr (.release j))))))) sd du au (r := .inr (.inr (.inr (.inr (.inr none)))))
+    ((), (sd, (DuplexState.backdoor (.release j) du).2)) (t' := pk sd _ au) (by fin_cases j <;> rfl)
+  have hnet j q p t : ((corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).handle
+      (.inr (.inr (.sub j q)))).run (pack p t) = (fun y => ((.inr (.inr ⟨j, y.1⟩) : DhOtpRealR F),
+        pack p y.2)) <$> ((dhOtpR F desc κ).handle ⟨j, .inr q⟩).run t :=
+    (congrArg (StateT.run · _) (corruptRouter_handle_inr_inr ∅ _ _)).trans ((StateT.run_map ..)
+      |>.trans (by uc_norm [dhOtpProtocol, composeHetFamily, pkgComposeHetFamily, Machine.comp,
+                     pkgMultiHybridWrap, StateT.run, StateT.lift, hetReplyPkg, dhOtpR]
+                   exact bind_pure_comp _ _))
+  have hin i x p t : ((corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).handle (.inl (i, x))).run
+      (pack p t) = (fun ⟨⟨o, p'⟩, t'⟩ => (o, pack p' t')) <$> (dhOtpR F desc κ).runFrom
+        (liftHetMultiParty ((padProtocol P κ ∅).handle (.inl (i, x)) p)) t :=
+    congrArg (StateT.run · _) (corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i) x)
   have hlp {α} (x : α) t : (dhOtpR F desc κ).runFrom (liftHetMultiParty (pure x)) t = pure (x, t) :=
-    (congrArg ((dhOtpR F desc κ).runFrom · t) (OracleComp.interpret_pure _ x)).trans
-      (Machine.runFrom_pure _ x t)
-  change Prod.fst <$> (corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).runFrom
-    (dhOtpHonestDeliverEnv F m κ z) (dhOtpPack F desc κ {} (dhOtpSubPack F desc κ
-      { desc := desc κ, exps := e } { secParam := κ } { secParam := κ })) = pure true
+    (congrArg ((dhOtpR F desc κ).runFrom · t) (OracleComp.interpret_pure _ x)).trans rfl
   have hcomm := (deriveKey_shareWord F (desc κ) e.exp1 e.exp0).trans (by rw [mul_comm])
   have hmap o : (Sum.inr <$> o : Option (F.Desc ⊕ List Bool)) = o.map Sum.inr := rfl
-  dsimp only [dhOtpHonestDeliverEnv, queryParty, queryAdv]
-  simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, hin 0, padProtocol,
-    Finset.notMem_empty, ↓reduceIte, PadState.clean, PadState.record, P, PadScheme.group, hm,
-    Option.filter_none, Option.isNone_none, Bool.and_self, Option.isSome_some, Bool.not_false]
+  change Prod.fst <$> (corruptRouter ∅ (dhOtpProtocol F desc κ ∅)).runFrom (dhOtpHonestDeliverEnv
+    F m κ z) (pack {} (pk { desc := desc κ, exps := e } { secParam := κ } { secParam := κ })) = _
+  simp only [dhOtpHonestDeliverEnv, queryParty, queryAdv, Machine.runFrom_bind,
+    Machine.runFrom_query, Machine.runFrom_pure, hin 0, padProtocol, Finset.notMem_empty,
+    ↓reduceIte, PadState.clean, PadState.record, P, PadScheme.group, hm, Option.filter_none,
+    Option.isNone_none, Option.isSome_some, Bool.and_self, Bool.not_false]
   rw [dhOtp_run_query, dhOtp_ke, pure_bind]
-  simp only [dhRealKeyStep, dhke_simps, DhState.setStarted, DuplexState.get, AuthSlot.submit,
-    AuthSlot.read, Option.isNone_none, Bool.and_self, Bool.not_false, Bool.false_eq_true,
-    ↓reduceIte, hmap, Option.map_none, Option.bind_none, hlp, map_pure, pure_bind, hin 1,
-    padProtocol, Finset.notMem_empty, one_ne_zero, dhOtp_run_query]
+  simp only [dhRealKeyStep, dhke_simps, DhState.setStarted, DuplexState.get, AuthSlot.submit, hmap,
+    AuthSlot.read, Option.isNone_none, Bool.and_self, Bool.not_false, Bool.false_eq_true, hlp,
+    ↓reduceIte, Option.map_none, Option.bind_none, map_pure, pure_bind, hin 1, padProtocol,
+    Finset.notMem_empty, one_ne_zero, dhOtp_run_query]
   rw [dhOtp_ke, pure_bind]
-  simp only [dhRealKeyStep, dhke_simps, DhState.setStarted, DuplexState.get, AuthSlot.submit,
-    AuthSlot.read, Option.isNone_none, Bool.and_self, Bool.not_false, Bool.false_eq_true,
-    one_ne_zero, ↓reduceIte, hmap, Option.map_none, hauth, map_pure, pure_bind]
-  rw [dhOtp_net, hrel, map_pure, pure_bind]
+  simp only [dhRealKeyStep, dhke_simps, DhState.setStarted, DuplexState.get, AuthSlot.submit, hmap,
+    AuthSlot.read, Option.isNone_none, Bool.and_self, Bool.not_false, Bool.false_eq_true, hauth,
+    one_ne_zero, ↓reduceIte, Option.map_none, map_pure, pure_bind]
+  rw [hnet, hrel, map_pure, pure_bind]
   simp only [hin 0, padProtocol, Finset.notMem_empty, ↓reduceIte, PadState.clean, PadState.record,
     P, PadScheme.group, hm, Option.filter_some, Option.isSome_some, Bool.not_false, Bool.and_self]
   rw [dhOtp_run_query, dhOtp_ke, pure_bind]
   simp only [dhRealKeyStep, dhke_simps, DuplexState.backdoor, DuplexState.get, AuthSlot.release,
-    AuthSlot.read, hmap, Option.map_some, Option.bind_some, deriveKey_shareWord, Fin.isValue,
+    AuthSlot.read, hmap, Option.map_some, Option.bind_some, deriveKey_shareWord, Fin.isValue, hlp,
     one_ne_zero, Bool.not_true, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, Sum.getRight?,
-    dhOtp_run_query, pure_bind, hauth, hlp, map_pure]
-  rw [dhOtp_net, hrel, map_pure, pure_bind, dhOtp_net, dhOtp_sub_step F desc κ 1 _ _ _ _
-    (AuthState.backdoor .release _).2 rfl (t' := dhOtpSubPack F desc κ _ _
-      (AuthState.backdoor .release _).2), map_pure, pure_bind, hin 1]
+    dhOtp_run_query, pure_bind, hauth, map_pure]
+  rw [hnet, hrel, map_pure, pure_bind, hnet, dhOtp_sub_step F desc κ 1 _ _ _ _ (AuthState.backdoor
+    .release _).2 rfl (t' := pk _ _ (AuthState.backdoor .release _).2), map_pure, pure_bind, hin 1]
   simp only [padProtocol, Finset.notMem_empty, one_ne_zero, ↓reduceIte, dhOtp_run_query]
   rw [dhOtp_ke, pure_bind]
-  simp [dhRealKeyStep, dhke_simps, DuplexState.backdoor, DuplexState.get, AuthState.input,
-    AuthState.backdoor, AuthSlot.submit, AuthSlot.release, AuthSlot.read, dhOtpSubPack, hauth, hlp,
-    hcomm, k, show P.ctDom κ (F.add (desc κ, k, m)) = true from P.mask_dom κ k m
+  simp [dhRealKeyStep, dhke_simps, DuplexState.backdoor, DuplexState.get, AuthState.input, hauth,
+    AuthState.backdoor, AuthSlot.submit, AuthSlot.release, AuthSlot.read, dhOtpSubPack, hlp, hcomm,
+    k, show P.ctDom κ (F.add (desc κ, k, m)) = true from P.mask_dom κ k m
       (F.isElem_encode (desc κ) _) hm, show P.unmask κ k (F.add (desc κ, k, m)) = m from
       P.unmask_mask κ k m (F.isElem_encode (desc κ) _) hm]
 
 /-- **Honest-run completeness in `ucTypedPushSystem`:** for every valid encoded group element `m`
 and `fuel ≥ ucPullBridgeFuel 7 1` (`= 29`), `dhOtpProtocol` against `dummyAdversary` at `C = ∅`
 delivers `m` to party `1` and decides `some true` with probability `1`. -/
-theorem eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true
-    (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) (κ : ℕ) (m z : List Bool)
+theorem eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true (m z : List Bool)
     (hm : F.isElem (desc κ, m) = true) {fuel : ℕ} (hfuel : ucPullBridgeFuel 7 1 ≤ fuel) :
     (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc)
       (dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)) ∅ (dhOtpHonestDeliverEnv F m) κ)
       z fuel).eval = PMF.pure (some true) := by
-  have hZb : ProbOracleComp.IsQueryBounded (dhOtpHonestDeliverEnv F m κ z) 7 :=
-    ext_of_total (OracleComp.IsCostBounded.mono (n := 1 + (1 + (1 + (1 + (1 + (1 + (1 + 0))))))) (by
+  have hZb : ProbOracleComp.IsQueryBounded (dhOtpHonestDeliverEnv F m κ z) 7 := ext_of_total
+    (OracleComp.IsCostBounded.mono (n := 1 + (1 + (1 + (1 + (1 + (1 + (1 + 0))))))) (by
       dsimp only [dhOtpHonestDeliverEnv, queryParty, queryAdv, ProbOracleComp.query]
       repeat refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ => ?_
       exact .pure _ 0) (by decide))
@@ -880,16 +829,15 @@ theorem eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true
     ProbComp.eval_bind, ProbComp.eval_pure] at h0
   obtain ⟨x0, -, h0'⟩ := (PMF.mem_support_bind_iff _ _ _).mp h0
   obtain ⟨x1, -, h0eq⟩ := (PMF.mem_support_bind_iff _ _ _).mp h0'
-  have hsubEq : sub = (fun
-        | 0 => ((), ({ desc := desc κ, exps := ⟨x0 % F.order (desc κ), x1 % F.order (desc κ)⟩ },
-            { secParam := κ }))
-        | 1 => ({ secParam := κ } : AuthState)) := funext fun
-        | 0 => (PMF.mem_support_pure_iff _ _).mp h0eq
-        | 1 => (PMF.mem_support_pure_iff _ _).mp ((ProbComp.mem_support_pi_iff _ sub).mp hsub' 1)
-  rw [hsubEq, ← Machine.closeEval_map]
-  exact (congrArg (PMF.map some ∘ Machine.closeEval)
-    (dhOtpProtocol_honestDeliver_runFrom F desc κ m z hm _)).trans
-    ((congrArg (PMF.map some) (Machine.closeEval_pure _)).trans (PMF.pure_map _ _))
+  have hsubEq : sub = dhOtpSubPack F desc κ
+      { desc := desc κ, exps := ⟨x0 % F.order (desc κ), x1 % F.order (desc κ)⟩ }
+      { secParam := κ } { secParam := κ } := funext fun
+    | 0 => (PMF.mem_support_pure_iff _ _).mp h0eq
+    | 1 => (PMF.mem_support_pure_iff _ _).mp ((ProbComp.mem_support_pi_iff _ sub).mp hsub' 1)
+  rw [hsubEq, ← Machine.closeEval_map, dhOtpProtocol_honestDeliver_runFrom F desc κ m z _ hm,
+    Machine.closeEval_pure, PMF.pure_map]
+
+end HonestRun
 
 /-- **Equal-fuel timeout separation for `dhOtpProtocol` (`3 ≤ fuel ≤ 4`):** on
 `repeatAdvEnv (.inr (.outer ())) 1`, `dhOtpSim` answers locally in `3` steps (deciding `true`),
