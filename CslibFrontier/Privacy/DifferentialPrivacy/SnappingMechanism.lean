@@ -58,10 +58,9 @@ uninspected snapping-mechanism papers.
 
 ## Main results
 
-* `Cslib.Privacy.snappingIdxPMF_apply`, `Cslib.Privacy.snappingIdxPMF_support_subset`,
-  `Cslib.Privacy.snappingIdxPMF_apply_le`, `Cslib.Privacy.snappingPMF_eq_map`,
-  `Cslib.Privacy.snappingPMF_apply_mul`, `Cslib.Privacy.snappingPMF_support_subset`: mass, support,
-  and pointwise ratio laws for the snapped grid distribution.
+* `Cslib.Privacy.snappingIdxPMF_support_subset`, `Cslib.Privacy.snappingIdxPMF_apply_le`,
+  `Cslib.Privacy.snappingPMF_apply_mul`, `Cslib.Privacy.snappingPMF_support_subset`: support,
+  grid-mass, and pointwise ratio laws for the snapped grid distribution.
 * `Cslib.Privacy.differentiallyPrivate_snappingMechanism`,
   `Cslib.Privacy.differentiallyPrivate_snappingMechanism_exact`,
   `Cslib.Privacy.differentiallyPrivate_snappingMechanism_binFloat`: pure differential privacy under
@@ -148,22 +147,22 @@ private theorem snappingIdxPMF_hasSum (M : ℕ) {Λ σ : ℝ} (hΛ : 0 < Λ)
 
 /-- Finite-support integer grid-index law induced by pushing `laplaceMeasure 0 σ` through
 `snapIdx M Λ ∘ add`. -/
-noncomputable def snappingIdxPMF (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (_hσ : 0 < σ)
+noncomputable def snappingIdxPMF (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) : PMF ℤ :=
   ⟨fun k => laplaceMeasure 0 σ {z : ℝ | snapIdx M Λ (add z) = k},
     snappingIdxPMF_hasSum M hΛ add hmono⟩
 
 /-- Defining mass equation for `snappingIdxPMF`. -/
-theorem snappingIdxPMF_apply (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+theorem snappingIdxPMF_apply (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) (k : ℤ) :
-    snappingIdxPMF M Λ σ hΛ hσ add hmono k =
+    snappingIdxPMF M Λ σ hΛ add hmono k =
       laplaceMeasure 0 σ {z : ℝ | snapIdx M Λ (add z) = k} := by
   rfl
 
 /-- Support bound for `snappingIdxPMF`: every index with nonzero mass lies in `[-M, M]`. -/
-theorem snappingIdxPMF_support_subset (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+theorem snappingIdxPMF_support_subset (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) :
-    (snappingIdxPMF M Λ σ hΛ hσ add hmono).support ⊆ (Finset.Icc (-(M : ℤ)) (M : ℤ) : Set ℤ) := by
+    (snappingIdxPMF M Λ σ hΛ add hmono).support ⊆ (Finset.Icc (-(M : ℤ)) (M : ℤ) : Set ℤ) := by
   intro k hk
   by_contra hnot
   have hempty : {z : ℝ | snapIdx M Λ (add z) = k} = ∅ := Set.eq_empty_iff_forall_notMem.mpr
@@ -172,21 +171,21 @@ theorem snappingIdxPMF_support_subset (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (h�
 
 /-- **Perturbed-grid clamped Laplace snapping distribution (`PMF ℝ`)**: pushes `snappingIdxPMF`
 onto the uniform grid `k ↦ k · Λ`. -/
-noncomputable def snappingPMF (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+noncomputable def snappingPMF (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) : PMF ℝ :=
-  (snappingIdxPMF M Λ σ hΛ hσ add hmono).map (fun k : ℤ => (k : ℝ) * Λ)
+  (snappingIdxPMF M Λ σ hΛ add hmono).map (fun k : ℤ => (k : ℝ) * Λ)
 
 /-- Defining pushforward equation for `snappingPMF`. -/
-theorem snappingPMF_eq_map (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+theorem snappingPMF_eq_map (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) :
-    snappingPMF M Λ σ hΛ hσ add hmono =
-      (snappingIdxPMF M Λ σ hΛ hσ add hmono).map (fun k : ℤ => (k : ℝ) * Λ) := by
+    snappingPMF M Λ σ hΛ add hmono =
+      (snappingIdxPMF M Λ σ hΛ add hmono).map (fun k : ℤ => (k : ℝ) * Λ) := by
   rfl
 
 /-- Mass of a grid point `k · Λ` under `snappingPMF`. -/
-theorem snappingPMF_apply_mul (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+theorem snappingPMF_apply_mul (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) (k : ℤ) :
-    snappingPMF M Λ σ hΛ hσ add hmono ((k : ℝ) * Λ) =
+    snappingPMF M Λ σ hΛ add hmono ((k : ℝ) * Λ) =
       laplaceMeasure 0 σ {z : ℝ | snapIdx M Λ (add z) = k} := by
   rw [snappingPMF_eq_map]
   exact Probability.PMF.map_apply_eq_of_unique _ rfl fun k' _ hk' => by
@@ -194,20 +193,20 @@ theorem snappingPMF_apply_mul (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < 
 
 /-- Support bound for `snappingPMF`: every output with nonzero mass lies on the finite uniform grid
 `{(k : ℝ) * Λ | -M ≤ k ≤ M}`. -/
-theorem snappingPMF_support_subset (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+theorem snappingPMF_support_subset (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ)
     (add : ℝ → ℝ) (hmono : Monotone add) :
-    (snappingPMF M Λ σ hΛ hσ add hmono).support ⊆
+    (snappingPMF M Λ σ hΛ add hmono).support ⊆
       (fun k : ℤ => (k : ℝ) * Λ) '' (Finset.Icc (-(M : ℤ)) (M : ℤ) : Set ℤ) := by
   rw [snappingPMF_eq_map, PMF.support_map]
-  exact Set.image_mono (snappingIdxPMF_support_subset M Λ σ hΛ hσ add hmono)
+  exact Set.image_mono (snappingIdxPMF_support_subset M Λ σ hΛ add hmono)
 
 /-- **Perturbed-grid clamped Laplace snapping mechanism** (`D → PMF ℝ`): clamps `q x` to
 `[-M Λ, M Λ]`, perturbs with `fpAdd` against `laplaceMeasure 0 σ`, and snaps to `{k Λ | -M ≤ k ≤
 M}`. -/
 @[expose] noncomputable def snappingMechanism {D : Type*} (M : ℕ) (Λ σ : ℝ)
-    (hΛ : 0 < Λ) (hσ : 0 < σ) (fpAdd : ℝ → ℝ → ℝ) (hmono : ∀ x, Monotone (fpAdd x))
+    (hΛ : 0 < Λ) (fpAdd : ℝ → ℝ → ℝ) (hmono : ∀ x, Monotone (fpAdd x))
     (q : D → ℝ) (x : D) : PMF ℝ :=
-  snappingPMF M Λ σ hΛ hσ (fpAdd (clampReal (M * Λ) (q x))) (hmono _)
+  snappingPMF M Λ σ hΛ (fpAdd (clampReal (M * Λ) (q x))) (hmono _)
 
 private theorem setLIntegral_Ioo_affine (f : ℝ → ℝ≥0∞) (hf : Measurable f) {a b : ℝ} (hab : a < b) :
     ∫⁻ x in Ioo a b, f x =
@@ -495,9 +494,9 @@ theorem snappingIdxPMF_apply_le {M : ℕ} {Λ σ Δ γ x y : ℝ}
     {fpAdd : ℝ → ℝ → ℝ} (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ)
     (k : ℤ) :
-    snappingIdxPMF M Λ σ hΛ hσ (fpAdd x) (hmono x) k ≤
+    snappingIdxPMF M Λ σ hΛ (fpAdd x) (hmono x) k ≤
       ENNReal.ofReal (Real.exp ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ)))) *
-        snappingIdxPMF M Λ σ hΛ hσ (fpAdd y) (hmono y) k := by
+        snappingIdxPMF M Λ σ hΛ (fpAdd y) (hmono y) k := by
   have hγ0 : 0 ≤ γ := (abs_nonneg _).trans
     (herr 0 0 (by simpa using mul_nonneg (Nat.cast_nonneg M) hΛ.le)
       (by simpa using mul_nonneg (by positivity : (0 : ℝ) ≤ (M : ℝ) + 1) hΛ.le))
@@ -574,10 +573,10 @@ theorem differentiallyPrivate_snappingMechanism {D : Type*} {Adj : D → D → P
     {fpAdd : ℝ → ℝ → ℝ} (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ)
     {q : D → ℝ} (hq : Sensitivity Adj q Δ) :
-    DifferentiallyPrivate Adj (snappingMechanism M Λ σ hΛ hσ fpAdd hmono q)
+    DifferentiallyPrivate Adj (snappingMechanism M Λ σ hΛ fpAdd hmono q)
       ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))) 0 := by
   have hidx : DifferentiallyPrivate Adj
-      (fun x => snappingIdxPMF M Λ σ hΛ hσ (fpAdd (clampReal (M * Λ) (q x))) (hmono _))
+      (fun x => snappingIdxPMF M Λ σ hΛ (fpAdd (clampReal (M * Λ) (q x))) (hmono _))
       ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))) 0 := by
     refine DifferentiallyPrivate.of_apply_le fun x y hxy k => ?_
     have hB : 0 ≤ (M : ℝ) * Λ := by positivity
@@ -591,7 +590,7 @@ preserves exact `(Δ / σ, 0)`-differential privacy. -/
 theorem differentiallyPrivate_snappingMechanism_exact {D : Type*} {Adj : D → D → Prop}
     (M : ℕ) {Λ σ Δ : ℝ} (hΛ : 0 < Λ) (hσ : 0 < σ) {q : D → ℝ} (hq : Sensitivity Adj q Δ) :
     DifferentiallyPrivate Adj
-      (snappingMechanism M Λ σ hΛ hσ (· + ·) (fun _ _ _ h => add_le_add le_rfl h) q)
+      (snappingMechanism M Λ σ hΛ (· + ·) (fun _ _ _ h => add_le_add le_rfl h) q)
       (Δ / σ) 0 := by
   have h := differentiallyPrivate_snappingMechanism M (γ := 0) hΛ hσ (by linarith)
     (fpAdd := (· + ·)) (fun _ _ _ h => add_le_add le_rfl h)
@@ -659,7 +658,7 @@ theorem differentiallyPrivate_snappingMechanism_binFloat {D : Type*} {Adj : D �
     {q : D → ℝ} (hq : Sensitivity Adj q Δ) :
     let γ : ℝ := (2 : ℝ) ^ (-(k + 1 : ℤ)) * ((3 * M + 3 : ℝ) * Λ)
     DifferentiallyPrivate Adj
-      (snappingMechanism M Λ σ hΛ hσ (fun w z => roundFP (w + roundFP z))
+      (snappingMechanism M Λ σ hΛ (fun w z => roundFP (w + roundFP z))
         (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h =>
           add_le_add le_rfl (isNearestBinFloat_monotone hround h)) q)
       ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))) 0 := by
@@ -689,7 +688,7 @@ directly with `approxTransformation` and `fpBoundedSumTransformation`. -/
     (fpAdd : ℝ → ℝ → ℝ) (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ) :
     Measurement (β := ℝ) Set.univ absDistMetric pureDPMeasure.toPrivacyMeasure where
-  eval := snappingMechanism M Λ σ hΛ hσ fpAdd hmono _root_.id
+  eval := snappingMechanism M Λ σ hΛ fpAdd hmono _root_.id
   privacyMap d := (d + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))
   privacy d x y _ _ hxy S := by
     have hdp := differentiallyPrivate_snappingMechanism M hΛ hσ hγ hmono herr
@@ -762,29 +761,29 @@ theorem snappingMechanism_accuracy {D : Type*} (M : ℕ) {Λ σ γ : ℝ}
     {fpAdd : ℝ → ℝ → ℝ} (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ)
     {q : D → ℝ} {x : D} (hx : |q x| ≤ M * Λ) (r : ℝ) :
-    (snappingMechanism M Λ σ hΛ hσ fpAdd hmono q x).toOuterMeasure
+    (snappingMechanism M Λ σ hΛ fpAdd hmono q x).toOuterMeasure
         {y : ℝ | r + γ + Λ / 2 < |y - q x|} ≤
       ENNReal.ofReal (Real.exp (-r / σ)) := by
   have hγ0 : 0 ≤ γ := (abs_nonneg _).trans
     (herr 0 0 (by simpa using mul_nonneg (Nat.cast_nonneg M) hΛ.le)
       (by simpa using mul_nonneg (by positivity : (0 : ℝ) ≤ (M : ℝ) + 1) hΛ.le))
   rcases le_total 0 r with hr | hr
-  · have hsame : snappingMechanism M Λ σ hΛ hσ fpAdd hmono q x =
-        snappingPMF M Λ σ hΛ hσ (fpAdd (q x)) (hmono (q x)) := by
+  · have hsame : snappingMechanism M Λ σ hΛ fpAdd hmono q x =
+        snappingPMF M Λ σ hΛ (fpAdd (q x)) (hmono (q x)) := by
       simp only [snappingMechanism, clampReal_eq_self hx]
     rw [hsame, snappingPMF_eq_map, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
     set S : Set ℤ := {k : ℤ | r + γ + Λ / 2 < |(k : ℝ) * Λ - q x|}
     have hmeas : ∀ k : ℤ, MeasurableSet {z : ℝ | snapIdx M Λ (fpAdd (q x) z) = k} := fun k =>
       ((snapIdx_monotone M hΛ).comp (hmono (q x))).measurable (MeasurableSet.singleton k)
     have hsupp : ∀ k : ℤ, k ∉ Finset.Icc (-(M : ℤ)) (M : ℤ) →
-        S.indicator (snappingIdxPMF M Λ σ hΛ hσ (fpAdd (q x)) (hmono (q x))) k = 0 := fun k hk => by
+        S.indicator (snappingIdxPMF M Λ σ hΛ (fpAdd (q x)) (hmono (q x))) k = 0 := fun k hk => by
       have hempty : {z : ℝ | snapIdx M Λ (fpAdd (q x) z) = k} = ∅ :=
         Set.eq_empty_iff_forall_notMem.mpr fun z h => hk (h ▸ snapIdx_mem_Icc M Λ (fpAdd (q x) z))
       simp [Set.indicator_apply, snappingIdxPMF_apply, hempty]
-    change ∑' k : ℤ, S.indicator (snappingIdxPMF M Λ σ hΛ hσ (fpAdd (q x)) (hmono (q x))) k ≤ _
+    change ∑' k : ℤ, S.indicator (snappingIdxPMF M Λ σ hΛ (fpAdd (q x)) (hmono (q x))) k ≤ _
     rw [tsum_eq_sum hsupp]
     have hfilt : ∑ k ∈ Finset.Icc (-(M : ℤ)) (M : ℤ),
-          S.indicator (snappingIdxPMF M Λ σ hΛ hσ (fpAdd (q x)) (hmono (q x))) k =
+          S.indicator (snappingIdxPMF M Λ σ hΛ (fpAdd (q x)) (hmono (q x))) k =
         ∑ k ∈ (Finset.Icc (-(M : ℤ)) (M : ℤ)).filter (· ∈ S),
           laplaceMeasure 0 σ {z : ℝ | snapIdx M Λ (fpAdd (q x) z) = k} := by
       rw [Finset.sum_filter]
@@ -828,11 +827,11 @@ private example :
         (isNearestBinFloat_monotone hround).comp fun _ _ h =>
           add_le_add le_rfl (isNearestBinFloat_monotone hround h)
       DifferentiallyPrivate (fun b₁ b₂ => b₁ ≠ b₂)
-        (snappingMechanism 100 1 1 zero_lt_one zero_lt_one
+        (snappingMechanism 100 1 1 zero_lt_one
           (fun w z => roundFP (w + roundFP z)) hmono q)
         ((1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ))) 0 ∧
       (1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ)) < 1 + 1 / 1000 ∧
-      (snappingMechanism 100 1 1 zero_lt_one zero_lt_one
+      (snappingMechanism 100 1 1 zero_lt_one
         (fun w z => roundFP (w + roundFP z)) hmono q false).toOuterMeasure
         {y : ℝ | 5 + γ + 1 / 2 < |y - q false|} ≤
         ENNReal.ofReal (Real.exp (-5)) ∧
