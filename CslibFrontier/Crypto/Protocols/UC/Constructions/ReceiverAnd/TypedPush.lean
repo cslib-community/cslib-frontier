@@ -42,15 +42,14 @@ quantitative theorem; background context in [BonehShoup2023] Sections 23.5.3 and
   (`Machine.IsBounded 0`), `inOT` and `simulator` make at most `1` call per activation
   (`not_simulator_extQueryBounded_zero` shows `1` is tight for `simulator`), and
   `compSim simulator A` preserves both `Machine.IsBounded tA` and `Machine.IsExtQueryBounded tA`
-  with factor `1`. Both
-  real and ideal runs therefore finish with zero timeout mass at the same scheduler fuel threshold
-  `ucPullBridgeFuel bZ tA`.
+  with factor `1`. Both real and ideal runs therefore finish with zero timeout mass at the same
+  scheduler fuel threshold `ucPullBridgeFuel bZ tA`.
 * **Honest-run completion and sharp fuel lower bounds:** for every `(a, b)` at `C = ∅`,
   `honestEnv a b` (4 external queries) times out with prob `1` at `fuel = 10` and completes with
   timeout prob `0` and output `some true` (delivering `a && b` to receiver `1`) for all
   `fuel >= 11` in both real and ideal runs. On `receiverAndProbeEnv` (`bZ = 1`, `tA = 1`,
   `ucPullBridgeFuel 1 1 = 5`), real execution with `dummyAdversary` times out with prob `1` at
-  `fuel = 4` and finishes with prob `0` at `fuel = 5`, while `simulator` answers the raw unit
+  `fuel = 4` and times out with prob `0` at `fuel = 5`, while `simulator` answers the raw unit
   query in `3` steps (advantage `1` at `fuel = 4` for every `C`, vs pull-model advantage `0`).
 * **Unmasked-receiver boundary separation:** lifting `noRecvMaskSepEnv` from
   `ReceiverAnd.MaskConcrete` separates `compose inOTNoRecvMask (fot Bool).toProtocol` from
@@ -1005,15 +1004,15 @@ theorem advantage_noRecvMask_typedPush_eq_one
 
 /-- Concrete impossibility in `ucTypedPushGame`: `compose inOTNoRecvMask (fot Bool).toProtocol`
 cannot achieve `Game.IndistinguishableWithin` against `functionality.toProtocol` and any
-`tS`-external-query-bounded simulator `S` at error `ε 1 4 < 1` once fuels meet `ucPullBridgeFuel`.
--/
+simulator `S` with `(S κ {0}).IsExtQueryBounded tS` at error `ε κ 4 < 1` once `fuelR κ []` and
+`fuelI κ []` meet `ucPullBridgeFuel`. -/
 theorem not_inOTNoRecvMask_typedPush_indistinguishableWithin
     (S : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply NetQ NetR)
-    {tS : ℕ} (hS : ∀ κ, (S κ {0}).IsExtQueryBounded (tS))
+    (κ : ℕ) {tS : ℕ} (hS : (S κ {0}).IsExtQueryBounded tS)
     {fuelR fuelI : ℕ → List Bool → ℕ}
-    (hfuelR : ∀ κ z, TypedPush.ucPullBridgeFuel 4 1 ≤ fuelR κ z)
-    (hfuelI : ∀ κ z, TypedPush.ucPullBridgeFuel 4 tS ≤ fuelI κ z)
-    (ε : ℕ → ℕ → ℝ≥0) (κ : ℕ) (hε : ε κ 4 < 1) :
+    (hfuelR : TypedPush.ucPullBridgeFuel 4 1 ≤ fuelR κ [])
+    (hfuelI : TypedPush.ucPullBridgeFuel 4 tS ≤ fuelI κ [])
+    (ε : ℕ → ℕ → ℝ≥0) (hε : ε κ 4 < 1) :
     ¬ Game.IndistinguishableWithin
         (TypedPush.ucTypedPushGame (compose inOTNoRecvMask (fot Bool).toProtocol)
           (dummyAdversary 2 NetQ NetR) fuelR)
@@ -1023,7 +1022,7 @@ theorem not_inOTNoRecvMask_typedPush_indistinguishableWithin
         ε := by
   intro h
   have h1 := h κ 4 ⟨{0}, noRecvMaskSepEnv, []⟩ ⟨rfl, noRecvMaskSepEnv_isQueryBounded κ []⟩
-  have heq := advantage_noRecvMask_typedPush_eq_one S κ [] (hS κ) (hfuelR κ []) (hfuelI κ [])
+  have heq := advantage_noRecvMask_typedPush_eq_one S κ [] hS hfuelR hfuelI
   simp only [TypedPush.ucTypedPushGame, TypedPush.typedPushGame, heq] at h1
   exact absurd h1 (not_le_of_gt hε)
 
