@@ -39,7 +39,9 @@ Lifts the static-corruption, single-session, fixed-party (`Fin 2`), pull-based H
 * Unconditional: completion, budgets, honest agreement, `0 ∈ C` equality / `(5 * q + 1) / 2 ^ κ`,
   pre-delivery `qH2 / M κ`, `0 ∈ C` `Profile.execCut`, fuel sharpness.
   `close_ucTypedPushSystem_oprfReal_of_gapCDH` uses standard `GapCDH`;
-  `close_ucTypedPushSystem_oprfRealSampled_execCut_of_oneMoreGapDH` uses novel `OneMoreGapDH`.
+  `close_ucTypedPushSystem_oprfRealSampled_execCut_of_oneMoreGapDH` uses novel `OneMoreGapDH`;
+  discharging `OneMoreGapDH` from a standard assumption and certifying a sampled-world `IsPPT`
+  simulator before registering in `CslibFrontierResults/Entries/` are tracked in #24600.
 
 ## Main definitions
 
@@ -63,7 +65,8 @@ Lifts the static-corruption, single-session, fixed-party (`Fin 2`), pull-based H
   `ucTypedPushGame_oprfReal_preDeliver_dummy_indistinguishableWithin`: concrete transfers.
 * `close_ucTypedPushSystem_oprfReal_of_gapCDH`,
   `close_ucTypedPushSystem_oprfRealSampled_execCut_of_serverCorrupt`,
-  `close_ucTypedPushSystem_oprfRealSampled_execCut_of_oneMoreGapDH`: asymptotic lifts.
+  `close_ucTypedPushSystem_oprfRealSampled_execCut_of_oneMoreGapDH`: asymptotic lifts (the last
+  remains outside `CslibFrontierResults/Entries/`, tracked in #24600).
 * `ucTypedPushSystem_oprfReal_fuel_sharpness`,
   `ucTypedPushSystem_oprfRealSampled_fuel_sharpness`: advantage-`1` separations at `fuel = 4`.
 
@@ -783,7 +786,9 @@ theorem close_ucTypedPushSystem_oprfRealSampled_execCut_of_serverCorrupt {Q R : 
     hfuel⟩
 
 /-- All-corruption `Profile.execCut` lift for fair-coin `oprfRealSampled` into `ucTypedPushSystem`
-under the novel assumption `DecodablePrimeOrderGroupFamily.OneMoreGapDH`. -/
+under the novel assumption `DecodablePrimeOrderGroupFamily.OneMoreGapDH`. Discharging
+`OneMoreGapDH` from a standard assumption and certifying a sampled-world `IsPPT` simulator before
+registering this theorem in `CslibFrontierResults/Entries/` are tracked in #24600. -/
 theorem close_ucTypedPushSystem_oprfRealSampled_execCut_of_oneMoreGapDH {Q R : Type}
     (F : DecodablePrimeOrderGroupFamily) (dd : Decoder F.encDesc)
     {gen : ℕ → ProbComp F.Desc} {out : ℕ → ℕ}
