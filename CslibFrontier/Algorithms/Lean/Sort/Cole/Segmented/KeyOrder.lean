@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Sort.Cole.Segmented.Positions
 public import CslibFrontier.Algorithms.Lean.Sort.Cole.Links
-public import Mathlib.Data.Set.Card
 
 /-!
 # Stable order in a packed segment
