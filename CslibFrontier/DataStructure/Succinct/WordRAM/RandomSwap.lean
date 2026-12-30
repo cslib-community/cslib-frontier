@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Succinct.RandomSwap
 public import CslibFrontier.DataStructure.Succinct.WordRAM.BitTable
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.RealizeStore
@@ -31,12 +32,12 @@ starting at a configurable bit offset `seedOff` inside a shared bitstream, stori
 `hdrBitsOf wCell = Nat.clog 2 (max wCell 2)` bits each followed by `K + 1` threshold entries and
 `K + 1` slot entries of `K + 1` bits each. The floor-logarithm table stores `Nat.log 2 L` for
 `0 ≤ L ≤ Lm` in `logTableBitsOf Lm = (Lm + 1) * logBitsOf Lm` bits (plus `packedWords` rounding
-and `2` slack words, requiring `L ≤ Lm` and built in at most `6 * (Lm + 1)` memory operations) at
+and `2` slack words, requiring `L ≤ Lm`) at
 an independent bit offset `logOff`. This shared table avoids a most-significant-bit instruction in
 the Section 4 adapter tree, departing from standalone Lemma 4.3(c)'s `O(log^2 N)`-bit seed bound
 when `Lm` scales with `N`. As in `CslibFrontier/DataStructure/Succinct/RandomSwap/Encoding.lean`,
 the layout uses `0`-based indexing and `L_r ∈ [wCell / 64, wCell / 32]`. All lookups use
-`readBitsRO` with no write capability on the table port, divisions by `32` and `64` use chained
+`readBitsRO` with no write capability on the table port, division by `64` uses chained
 shifts by `2`, `3`, and `1`, and low-bit masks use `Store.lowMaskProg` / `Store.Realizes.lowMask`,
 so every intermediate fits in `w` for all `2 ≤ wCell ≤ w` and `K + 1 ≤ w`.
 
@@ -213,17 +214,10 @@ universe u
 @[expose] def totalBitsOf (wCell K Lm : ℕ) : ℕ :=
   seedBitsOf wCell K + logTableBitsOf Lm
 
-private theorem clog_max_two_le (n : ℕ) : Nat.clog 2 (max n 2) ≤ Nat.log 2 n + 1 := by
-  apply Nat.clog_le_of_le_pow
-  apply max_le
-  · exact (Nat.lt_pow_succ_log_self (by decide) n).le
-  · exact Nat.le_trans (by decide : 2 ≤ 2 ^ 1)
-      (Nat.pow_le_pow_right (by decide) (by omega))
-
 /-- Explicit `O(K ^ 2 + log wCell)` upper bound on `seedBitsOf wCell K`. -/
 theorem seedBitsOf_le (wCell K : ℕ) :
     seedBitsOf wCell K ≤ 6 * K ^ 2 + 2 * Nat.log 2 wCell + 4 := by
-  have hh := clog_max_two_le wCell
+  have hh := Cslib.ForMathlib.Nat.clog_two_max_two_le wCell
   have hK2 : (K + 1) ^ 2 = K * K + 2 * K + 1 := by ring
   have hK : K ≤ K * K := Nat.le_mul_self K
   dsimp only [seedBitsOf, hdrBitsOf]
@@ -236,7 +230,8 @@ theorem totalBitsOf_le (wCell K Lm : ℕ) :
       6 * K ^ 2 + 2 * Nat.log 2 wCell + 4 +
         (Lm + 1) * (Nat.log 2 (Nat.log 2 Lm + 1) + 1) := by
   have hs := seedBitsOf_le wCell K
-  have hl := Nat.mul_le_mul_left (Lm + 1) (clog_max_two_le (Nat.log 2 Lm + 1))
+  have hl := Nat.mul_le_mul_left (Lm + 1)
+    (Cslib.ForMathlib.Nat.clog_two_max_two_le (Nat.log 2 Lm + 1))
   dsimp only [totalBitsOf, logTableBitsOf, logBitsOf]
   omega
 
@@ -899,6 +894,17 @@ private theorem SeedEnv.Valid.two_le_w {totalBits frontier : ℕ} {e : SeedEnv}
     (hv : e.Valid totalBits frontier) : 2 ≤ e.w :=
   hv.two_le_wCell.trans hv.wCell_le_w
 
+private theorem SeedEnv.Valid.three_le_w {totalBits frontier : ℕ} {e : SeedEnv}
+    (hv : e.Valid totalBits frontier) : 3 ≤ e.w := by
+  refine hv.totalBits_fits.lt_of_pow_le ?_
+  have hh := hv.hdrBits_pos
+  have hsq : 1 ≤ (e.maxScale + 1) * (e.maxScale + 1) :=
+    Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+  have hend := hv.endBit_le
+  dsimp only [SeedEnv.endBit] at hend
+  rw [Nat.mul_assoc] at hend
+  omega
+
 /-- Both seed header fields (`2 * e.hdrBits`) end strictly before `e.endBit`. -/
 theorem SeedEnv.two_hdr_lt_endBit (e : SeedEnv) : e.seedOff + 2 * e.hdrBits < e.endBit := by
   dsimp only [SeedEnv.endBit]
@@ -997,11 +1003,6 @@ theorem readLayoutProg_storeTriple {ι : Type u} [DecidableEq ι] {σ : AddressS
       le_rfl)
     le_rfl
 
-private theorem two_mul_sub_one_lt_two_pow {n : ℕ} (hn : 2 ≤ n) : 2 * n - 1 < 2 ^ n := by
-  rcases Nat.eq_or_lt_of_le hn with rfl | h3
-  · decide
-  · exact lt_of_le_of_lt (Nat.sub_le _ _) (Nat.two_mul_lt_two_pow h3)
-
 private def readLayoutProgAux {ι : Type u} {σ : AddressSpaceSig ι} (tab : ι) :
     SeedEnv × ℕ → Store.Prog σ LayoutInfo
   | (e, M) => do
@@ -1050,8 +1051,8 @@ theorem realizes_readLayout {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig
       | exact lt_of_lt_of_le (by decide : 3 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hw2)
       | (have hT : d.2 % d.1.wCell < d.1.wCell :=
            Nat.mod_lt _ (Nat.lt_of_lt_of_le (by decide : 0 < 2) hv.two_le_wCell)
-         exact lt_of_le_of_lt (show d.1.wCell + d.2 % d.1.wCell ≤ 2 * d.1.w - 1 by omega)
-           (two_mul_sub_one_lt_two_pow hw2))
+         exact lt_of_le_of_lt (show d.1.wCell + d.2 % d.1.wCell ≤ 2 * d.1.w by omega)
+           (Nat.two_mul_lt_two_pow hv.three_le_w))
       | (have hdiv : ((d.1.wCell >>> 2) >>> 3) >>> 1 = d.1.wCell / 64 :=
            shiftRight_2_3_1_eq_div64 _
          have hlr_eq : (Store.spec σ 0).clientResult s
@@ -1533,10 +1534,10 @@ theorem realizes_readSwapInfo {ι : Type u} [DecidableEq ι] {σ : AddressSpaceS
             rw [Nat.shiftLeft_eq, Nat.one_mul] at *
             first
             | exact hlk_lt | exact hlk_pos.ne'
-            | exact lt_of_le_of_lt (show d.1.seed.maxScale + 1 + kFin.val ≤ 2 * d.1.seed.w - 1 by
+            | exact lt_of_le_of_lt (show d.1.seed.maxScale + 1 + kFin.val ≤ 2 * d.1.seed.w by
                 have := hv1.scale_le_w
                 have := kFin.isLt
-                omega) (two_mul_sub_one_lt_two_pow hv1.two_le_w)
+                omega) (Nat.two_mul_lt_two_pow hv1.three_le_w)
             | fits))
   exact haux.congr (readSwapInfoProgAux_eq tab)
 
