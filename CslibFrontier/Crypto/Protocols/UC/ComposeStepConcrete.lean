@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
-import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
@@ -30,7 +30,7 @@ step-level `CloseTo` transfers, and minimal-query sharpness separations built on
 ## Model and scope
 
 All bounds operate in `cslib-frontier`'s statistical, unbounded-local-computation, call-bounded,
-static-corruption, pull-only UC port model (#6043, #11047): `OracleComp.IsQueryBounded` /
+static-corruption, pull-only UC port model (#11047): `OracleComp.IsQueryBounded` /
 `Machine.IsBounded` / `ucWithinCalls` count both external oracle queries and private coin draws,
 whereas `ProbOracleComp.IsQueryBounded` counts external oracle queries only.
 
@@ -49,10 +49,13 @@ whereas `ProbOracleComp.IsQueryBounded` counts external oracle queries only.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.Machine.isExtQueryBounded_liftRightProgram`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_absorbHybrid`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_liftSubNet`,
+  `Cslib.Crypto.Protocols.UC.hybridSim_isExtQueryBounded`,
   `Cslib.Crypto.Protocols.UC.isQueryBounded_routedStep`,
   `Cslib.Crypto.Protocols.UC.isBounded_toProtocol`: pointwise query/call budgets for
-  `Machine.liftRightProgram`, `IdealFunctionality.routedStep`, and
-  `IdealFunctionality.toProtocol`.
+  `Machine.liftRightProgram`, `absorbHybrid`, `liftSubNet`, `hybridSim`,
+  `IdealFunctionality.routedStep`, and `IdealFunctionality.toProtocol`.
 * `Cslib.Crypto.Protocols.UC.corruptRouter_party_exact_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.corruptRouter_party_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.corruptRouter_net_exact_indistinguishableWithin`,
@@ -101,6 +104,79 @@ theorem Machine.isExtQueryBounded_liftRightProgram {ιL ιR : Type} (L : ιL →
   h.interpret fun
     | .inl _ => OracleComp.IsCostBounded.query _
     | .inr _ => OracleComp.IsCostBounded.query _
+
+/-- If a hybrid protocol makes at most `qρ` external calls per activation, then absorbing it into a
+`q`-query environment yields at most `max qρ 1 * q` external calls (forwarded subroutine-network
+queries cost `1`, so the bound specializes to `q` at `qρ = 1`). Private coins, including
+initialization, are not counted. -/
+theorem isExtQueryBounded_absorbHybrid
+    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut} {κ qρ q : ℕ} {C : Finset (Fin n)}
+    (hρ : (ρ κ C).IsExtQueryBounded qρ)
+    {Z : Environment n In Out (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
+      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))} {z : List Bool}
+    (hq : ProbOracleComp.IsQueryBounded (Z κ z) q) :
+    ProbOracleComp.IsQueryBounded (absorbHybrid C ρ Z κ z) (max qρ 1 * q) := by
+  let P := hybridWrap (NQ := RoutedNetQ n SubIn NQ) (NR := RoutedNetR SubOut NR) (ρ κ C)
+  have hlift {β : Type} {p : ProbOracleComp (partySpec n SubIn SubOut) β}
+      (hp : ProbOracleComp.IsQueryBounded p qρ) : ProbOracleComp.IsQueryBounded
+        (liftParty (NetQ := RoutedNetQ n SubIn NQ) (NetR := RoutedNetR SubOut NR) p)
+        (max qρ 1) :=
+    (Machine.isExtQueryBounded_liftLeftProgram _ hp).mono (le_max_left qρ 1)
+  have hP : P.IsExtQueryBounded (max qρ 1) := by
+    rintro (p | oq | sq) s
+    · exact (hybridWrap_handle_inl _ p s).symm ▸ hlift (hρ (.inl p) s)
+    · exact (hybridWrap_handle_inr_inl _ oq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (hlift (hρ (.inr oq) s))
+    · exact (hybridWrap_handle_inr_inr _ sq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((ProbOracleComp.IsQueryBounded.query _).mono (le_max_right qρ 1))
+  have hM : (routeCorrupt C P).IsExtQueryBounded (max qρ 1) := by
+    rintro (⟨i, x⟩ | ⟨i, x⟩ | nq) s
+    · refine (routeCorrupt_handle_inl C P i x s).symm ▸ ?_
+      split_ifs
+      exacts [.pure _ _, hP (.inl (i, x)) s]
+    · refine (routeCorrupt_handle_inr_inl C P i x s).symm ▸ ?_
+      split_ifs
+      exacts [(OracleComp.isCostBounded_map_iff _ _ _).mpr (hP (.inl (i, x)) s), .pure _ _]
+    · exact (routeCorrupt_handle_inr_inr C P nq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP (.inr nq) s)
+  exact Machine.isExtQueryBounded_link hM hq
+
+/-- Lifting a subroutine-network program through `liftSubNet` preserves its external-only
+`ProbOracleComp.IsQueryBounded` query budget with zero overhead. -/
+theorem isExtQueryBounded_liftSubNet
+    {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
+    {t : ℕ} (h : ProbOracleComp.IsQueryBounded program t) :
+    ProbOracleComp.IsQueryBounded
+      (liftSubNet (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) program) t :=
+  h.interpret fun
+    | .inl _ => OracleComp.IsCostBounded.query _
+    | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+
+/-- Wrapping a subroutine simulator `S` in `hybridSim` preserves external-only query bounds up to
+`max tS 1` (forwarded outer-party and outer-network queries each issue `1` external query). -/
+theorem hybridSim_isExtQueryBounded {NQ₁ NR₁ NQ₂ NR₂ : Type}
+    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    {κ tS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded tS) :
+    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C).IsExtQueryBounded
+      (max tS 1) := by
+  intro q s
+  match q with
+  | .inl _ | .inr (.inl _) =>
+    dsimp only [hybridSim, hybridSimMachine, StateT.run, StateT.lift, queryNet]
+    simp only [bind_pure_comp, Functor.map_map]
+    refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_).mono (le_max_right tS 1)
+    exact OracleComp.IsCostBounded.query (Sum.inr _)
+  | .inr (.inr q) =>
+    let sS : (S κ C).State := s
+    let f : RoutedNetR SubOut NR₁ → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) :=
+      fun r => Sum.inr (Sum.inr r)
+    change ProbOracleComp.IsQueryBounded (liftSubNet ((f <$> (S κ C).handle q).run sS)) (max tS 1)
+    have hinner : ((f <$> (S κ C).handle q).run sS).IsQueryBounded tS := by
+      rw [StateT.run_map]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS q sS)
+    exact (isExtQueryBounded_liftSubNet hinner).mono (le_max_left tS 1)
 
 /-- Total coin-draw budget for `IdealFunctionality.routedStep G C`: `t` whenever `G.onInput` (on
 corrupted parties `i ∈ C`) and `G.onBackdoor` make at most `t` draws per activation. -/
