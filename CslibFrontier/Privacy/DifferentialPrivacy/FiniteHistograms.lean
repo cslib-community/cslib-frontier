@@ -229,26 +229,10 @@ distribution `μ'` at distance at most `η` from `μ` with an arbitrary distribu
 `γ` stays within statistical distance `γ + η` of `μ`. -/
 theorem closeTo_mix_of_closeTo {μ μ' bg : PMF R} {γ : I} {η : ℝ≥0∞}
     (hclose : Probability.CloseTo μ' μ η) :
-    Probability.CloseTo (Probability.PMF.mix γ bg μ') μ (ENNReal.ofReal γ + η) := by
-  intro E
-  rw [Probability.PMF.toOuterMeasure_mix]
-  have h1 : ENNReal.ofReal (γ : ℝ) * bg.toOuterMeasure E ≤ ENNReal.ofReal (γ : ℝ) := by
-    calc ENNReal.ofReal (γ : ℝ) * bg.toOuterMeasure E
-        ≤ ENNReal.ofReal (γ : ℝ) * 1 := by
-          gcongr
-          exact Probability.PMF.toOuterMeasure_le_one bg E
-      _ = ENNReal.ofReal (γ : ℝ) := mul_one _
-  have h2 : ENNReal.ofReal (1 - (γ : ℝ)) * μ'.toOuterMeasure E ≤ μ.toOuterMeasure E + η := by
-    have h1γ : ENNReal.ofReal (1 - (γ : ℝ)) ≤ 1 :=
-      ENNReal.ofReal_le_one.mpr (sub_le_self 1 γ.property.1)
-    calc ENNReal.ofReal (1 - (γ : ℝ)) * μ'.toOuterMeasure E
-        ≤ 1 * μ'.toOuterMeasure E := by gcongr
-      _ = μ'.toOuterMeasure E := one_mul _
-      _ ≤ μ.toOuterMeasure E + η := hclose E
-  calc ENNReal.ofReal (γ : ℝ) * bg.toOuterMeasure E +
-        ENNReal.ofReal (1 - (γ : ℝ)) * μ'.toOuterMeasure E
-      ≤ ENNReal.ofReal (γ : ℝ) + (μ.toOuterMeasure E + η) := add_le_add h1 h2
-    _ = μ.toOuterMeasure E + (ENNReal.ofReal (γ : ℝ) + η) := by ac_rfl
+    Probability.CloseTo (Probability.PMF.mix γ bg μ') μ (ENNReal.ofReal γ + η) :=
+  (Probability.CloseTo.of_le_apply γ.property.1 fun r => by
+    rw [Probability.PMF.mix_apply]
+    exact le_add_self).trans hclose
 
 end BackgroundMixture
 
@@ -642,18 +626,29 @@ theorem basicHistogram_simultaneous_accuracy {n : ℕ} (hn : Fintype.card ι ≤
 
 /-- **Simultaneous accuracy of `basicHistogram` (linearized union-bound corollary)**
 ([BalcerVadhan2018, §5.1, Theorem 5.2 Part (iii), pp. 21–22]):
-`Pr[∀ x ∈ A, |h x - c_x(D)| ≤ a] ≥ 1 - |A| * β` for `β ≤ 1`. -/
+`Pr[∀ x ∈ A, |h x - c_x(D)| ≤ a] ≥ 1 - |A| * β`. -/
 theorem basicHistogram_simultaneous_accuracy_union {n : ℕ} (hn : Fintype.card ι ≤ n)
-    {M : ℕ → PMF ℕ} {a β : ℝ} (hβ1 : β ≤ 1)
+    {M : ℕ → PMF ℕ} {a β : ℝ}
     (hacc : ∀ c ≤ n, ENNReal.ofReal (1 - β) ≤ (M c).toOuterMeasure {y | |(y : ℝ) - c| ≤ a})
     (A : Finset X) (D : ι → X) :
     ENNReal.ofReal (1 - A.card * β) ≤
       (basicHistogram M A D).toOuterMeasure {h | ∀ x : A, |(h x : ℝ) - rowCount D x.val| ≤ a} := by
-  have hbern : 1 - (A.card : ℝ) * β ≤ (1 - β) ^ A.card := by
-    have h := one_add_mul_le_pow (a := -β) (by linarith) A.card
-    simpa only [sub_eq_add_neg, mul_neg] using h
-  exact (ENNReal.ofReal_le_ofReal hbern).trans
-    (basicHistogram_simultaneous_accuracy hn hβ1 hacc A D)
+  rcases le_or_gt β 1 with hβ1 | hβ1
+  · have hbern : 1 - (A.card : ℝ) * β ≤ (1 - β) ^ A.card := by
+      have h := one_add_mul_le_pow (a := -β) (by linarith) A.card
+      simpa only [sub_eq_add_neg, mul_neg] using h
+    exact (ENNReal.ofReal_le_ofReal hbern).trans
+      (basicHistogram_simultaneous_accuracy hn hβ1 hacc A D)
+  · rcases A.eq_empty_or_nonempty with rfl | hne
+    · have huniv : {h : (∅ : Finset X) → ℕ |
+          ∀ x : (∅ : Finset X), |(h x : ℝ) - rowCount D x.val| ≤ a} = Set.univ :=
+        Set.eq_univ_of_forall fun _ x => (Finset.notMem_empty x.val x.property).elim
+      rw [huniv, PMF.toOuterMeasure_apply]
+      simp only [Finset.card_empty, Nat.cast_zero, zero_mul, sub_zero, ENNReal.ofReal_one,
+        Set.indicator_univ, PMF.tsum_coe, le_rfl]
+    · have hnonpos : 1 - (A.card : ℝ) * β ≤ 0 := by cast_nlinarith [hne.card_pos, hβ1]
+      rw [ENNReal.ofReal_of_nonpos hnonpos]
+      exact zero_le
 
 /-- **Full Bounded Geometric Histogram** ([BalcerVadhan2018, §5.1, Algorithm 5.1 with Algorithm 4.5,
 Figure 3 row 1, pp. 21–23]; [GhoshRoughgardenSundararajan2012]): applies `boundedGeometric |ι| ε`
@@ -748,13 +743,8 @@ theorem boundedGeometricHistogram_simultaneous_accuracy [Fintype X] {ε β : ℝ
     simp only [Set.indicator_univ, PMF.tsum_coe]
     exact ENNReal.ofReal_le_one.mpr (by linarith)
   have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-  rcases le_or_gt (Fintype.card X : ℝ) β with hbig | hlt
-  · have h1β : (1 : ℝ) ≤ β := by cast_linarith [Fintype.card_pos (α := X), hbig]
-    rw [ENNReal.ofReal_of_nonpos (by linarith)]
-    exact zero_le
   set β' : ℝ := β / Fintype.card X
   have hβ'0 : 0 < β' := div_pos hβ hXpos
-  have hβ'1 : β' ≤ 1 := (div_le_one hXpos).mpr hlt.le
   have hinv : 1 / β' = (Fintype.card X : ℝ) / β := by
     simp only [β']
     field_simp
@@ -772,7 +762,7 @@ theorem boundedGeometricHistogram_simultaneous_accuracy [Fintype X] {ε β : ℝ
     simp only [Finset.card_univ, β']
     field_simp
   rw [← hcard]
-  exact basicHistogram_simultaneous_accuracy_union le_rfl hβ'1
+  exact basicHistogram_simultaneous_accuracy_union le_rfl
     (fun c hc => boundedGeometric_accuracy_ge (Fintype.card ι) hε hβ'0 hc)
     (Finset.univ : Finset X) D
 
@@ -1036,17 +1026,29 @@ theorem perQuery_error_lowerBound_pure [Nontrivial X] {M : (ι → X) → PMF (X
 
 /-- **Per-query error lower bound for approximate DP** ([BalcerVadhan2018, §7, Theorem 7.1
 Part (i), p. 39]): for a nontrivial universe `X`, any `(ε, δ)`-private mechanism (`ε, δ > 0`)
-with `(a, β)`-per-query accuracy (`0 < β ≤ 1 / 2`) satisfies
+with `(a, β)`-per-query accuracy (`0 < β < 1`) satisfies
 `a ≥ (1 / 2) * min (1 / ε * log (1 / (4 * β)) - 1) (1 / ε * log (ε / (4 * δ)) - 1) |ι|`. -/
 theorem perQuery_error_lowerBound_approx [Nontrivial X] {M : (ι → X) → PMF (X → ℝ)}
     {ε δ a β : ℝ} (hM : DifferentiallyPrivate HammingAdjacent M ε (ENNReal.ofReal δ))
-    (hε : 0 < ε) (hδ : 0 < δ) (hβ0 : 0 < β) (hβ1 : β ≤ 1 / 2)
+    (hε : 0 < ε) (hδ : 0 < δ) (hβ0 : 0 < β) (hβ1 : β < 1)
     (hacc : ∀ D x, ENNReal.ofReal (1 - β) ≤
       (M D).toOuterMeasure {h | |h x - (rowCount D x : ℝ)| ≤ a}) :
     (1 / 2 : ℝ) * min (min (1 / ε * Real.log (1 / (4 * β)) - 1)
-      (1 / ε * Real.log (ε / (4 * δ)) - 1)) (Fintype.card ι : ℝ) ≤ a :=
-  min_lowerBound_of_exp_approx hε hβ1 hβ0 hδ fun ha =>
-    perQuery_error_exp_bound hM hε hδ.le (by linarith) hacc ha
+      (1 / ε * Real.log (ε / (4 * δ)) - 1)) (Fintype.card ι : ℝ) ≤ a := by
+  rcases le_or_gt β (1 / 2) with hβ | hβ
+  · exact min_lowerBound_of_exp_approx hε hβ hβ0 hδ fun ha =>
+      perQuery_error_exp_bound hM hε hδ.le hβ1 hacc ha
+  · have ha0 : 0 ≤ a := nonneg_of_perQuery_accuracy hβ1 hacc
+    have hlog : Real.log (1 / (4 * β)) ≤ 0 := by
+      refine Real.log_nonpos (by positivity) ?_
+      rw [div_le_one (by positivity)]
+      linarith
+    have hmul : 1 / ε * Real.log (1 / (4 * β)) ≤ 0 :=
+      mul_nonpos_of_nonneg_of_nonpos (by positivity) hlog
+    have hmin : min (min (1 / ε * Real.log (1 / (4 * β)) - 1)
+        (1 / ε * Real.log (ε / (4 * δ)) - 1)) (Fintype.card ι : ℝ) ≤ 0 :=
+      ((min_le_left _ _).trans (min_le_left _ _)).trans (by linarith)
+    linarith
 
 end Helpers
 
@@ -1165,54 +1167,59 @@ theorem simultaneous_error_lowerBound_approx [Nontrivial X] {M : (ι → X) → 
 open Classical in
 /-- **Core exponential lower bound for sparse histograms** ([BalcerVadhan2018, §7, Theorem 7.2,
 p. 40]): if an `(ε, δ)`-private mechanism outputs histograms with at most `n'` nonzero bins on its
-support and achieves `(a, β)`-per-query accuracy (`β < 1`) with `a < |ι| / 2`, then
+support and achieves `(a, β)`-per-query accuracy with `a < |ι| / 2`, then
 `(1 - β) * exp (-((2 * a + 1) * ε)) ≤ n' / |X| + δ / ε`. Using `m = ⌊2 a⌋₊ + 1` ensures strict
 positivity `h x > 0` on the accuracy event even at `a = 0`. -/
 theorem sparseHistogram_perQuery_exp_bound [Nonempty X] {M : (ι → X) → PMF (X → ℝ)}
     {ε δ a β : ℝ} {n' : ℕ}
     (hM : DifferentiallyPrivate HammingAdjacent M ε (ENNReal.ofReal δ))
-    (hε : 0 < ε) (hδ : 0 ≤ δ) (hβ : β < 1)
+    (hε : 0 < ε) (hδ : 0 ≤ δ)
     (hsparse : ∀ D, ∀ h ∈ (M D).support, (Finset.univ.filter fun x => h x ≠ 0).card ≤ n')
     (hacc : ∀ D x, ENNReal.ofReal (1 - β) ≤
       (M D).toOuterMeasure {h | |h x - (rowCount D x : ℝ)| ≤ a})
     (ha : a < (Fintype.card ι : ℝ) / 2) :
     (1 - β) * Real.exp (-((2 * a + 1) * ε)) ≤ (n' : ℝ) / Fintype.card X + δ / ε := by
-  have ha0 : 0 ≤ a := nonneg_of_perQuery_accuracy hβ hacc
-  obtain ⟨x₀⟩ := ‹Nonempty X›
-  let D₀ : ι → X := fun _ => x₀
-  set m : ℕ := ⌊2 * a⌋₊ + 1
-  obtain ⟨hm_le, hm_gt, hm_le_real⟩ := floor_two_mul_add_one_bounds ha0 ha
-  have hbin_lower (x : X) :
-      (1 - β) * Real.exp (-(m * ε)) - δ / ε ≤ ((M D₀).toOuterMeasure {h | h x ≠ 0}).toReal := by
-    obtain ⟨D, hdist, hcx, _, _⟩ := exists_prefixConst_dataset (ι := ι) hm_le x₀ x
-    have hsub : {h : X → ℝ | |h x - (rowCount D x : ℝ)| ≤ a} ⊆ {h : X → ℝ | h x ≠ 0} := by
-      intro h hh
-      simp only [Set.mem_ofPred_eq] at hh ⊢
-      have h1 := (abs_le.mp hh).1
-      cast_linarith [hcx, h1, hm_gt, ha0]
-    exact exp_neg_mul_sub_le_of_hammingDist_le hM hε hδ hdist
-      ((hacc D x).trans ((M D).toOuterMeasure.mono hsub))
-  have hsum_upper : ∑ x : X, ((M D₀).toOuterMeasure {h | h x ≠ 0}).toReal ≤ (n' : ℝ) := by
-    have heq (x : X) : (M D₀).toOuterMeasure {h | h x ≠ 0} =
-        ((M D₀).map fun h => decide (h x ≠ 0)) true := by
-      rw [PMF.toOuterMeasure_apply, PMF.map_apply]
-      refine tsum_congr fun h => ?_
-      by_cases hh : h x ≠ 0 <;> simp [hh]
-    simp_rw [heq]
-    exact Probability.PMF.sum_toReal_indicator_le (M D₀) (fun h x => decide (h x ≠ 0)) n'
-      fun h hh => by simpa only [decide_eq_true_eq] using hsparse D₀ h hh
-  have hsum_lower : (Fintype.card X : ℝ) * ((1 - β) * Real.exp (-(m * ε)) - δ / ε) ≤
-      ∑ x : X, ((M D₀).toOuterMeasure {h | h x ≠ 0}).toReal := by
-    rw [← Finset.card_univ, ← nsmul_eq_mul, ← Finset.sum_const]
-    exact Finset.sum_le_sum fun x _ => hbin_lower x
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-  have hdiv : (1 - β) * Real.exp (-(m * ε)) - δ / ε ≤ (n' : ℝ) / Fintype.card X :=
-    (le_div_iff₀' hXpos).mpr (hsum_lower.trans hsum_upper)
-  have hmono : Real.exp (-((2 * a + 1) * ε)) ≤ Real.exp (-(m * ε)) :=
-    Real.exp_le_exp.mpr (by nlinarith)
-  have hstep : (1 - β) * Real.exp (-((2 * a + 1) * ε)) ≤ (1 - β) * Real.exp (-(m * ε)) :=
-    mul_le_mul_of_nonneg_left hmono (sub_nonneg.mpr hβ.le)
-  linarith
+  rcases lt_or_ge β 1 with hβ | hβ
+  · have ha0 : 0 ≤ a := nonneg_of_perQuery_accuracy hβ hacc
+    obtain ⟨x₀⟩ := ‹Nonempty X›
+    let D₀ : ι → X := fun _ => x₀
+    set m : ℕ := ⌊2 * a⌋₊ + 1
+    obtain ⟨hm_le, hm_gt, hm_le_real⟩ := floor_two_mul_add_one_bounds ha0 ha
+    have hbin_lower (x : X) :
+        (1 - β) * Real.exp (-(m * ε)) - δ / ε ≤ ((M D₀).toOuterMeasure {h | h x ≠ 0}).toReal := by
+      obtain ⟨D, hdist, hcx, _, _⟩ := exists_prefixConst_dataset (ι := ι) hm_le x₀ x
+      have hsub : {h : X → ℝ | |h x - (rowCount D x : ℝ)| ≤ a} ⊆ {h : X → ℝ | h x ≠ 0} := by
+        intro h hh
+        simp only [Set.mem_ofPred_eq] at hh ⊢
+        have h1 := (abs_le.mp hh).1
+        cast_linarith [hcx, h1, hm_gt, ha0]
+      exact exp_neg_mul_sub_le_of_hammingDist_le hM hε hδ hdist
+        ((hacc D x).trans ((M D).toOuterMeasure.mono hsub))
+    have hsum_upper : ∑ x : X, ((M D₀).toOuterMeasure {h | h x ≠ 0}).toReal ≤ (n' : ℝ) := by
+      have heq (x : X) : (M D₀).toOuterMeasure {h | h x ≠ 0} =
+          ((M D₀).map fun h => decide (h x ≠ 0)) true := by
+        rw [PMF.toOuterMeasure_apply, PMF.map_apply]
+        refine tsum_congr fun h => ?_
+        by_cases hh : h x ≠ 0 <;> simp [hh]
+      simp_rw [heq]
+      exact Probability.PMF.sum_toReal_indicator_le (M D₀) (fun h x => decide (h x ≠ 0)) n'
+        fun h hh => by simpa only [decide_eq_true_eq] using hsparse D₀ h hh
+    have hsum_lower : (Fintype.card X : ℝ) * ((1 - β) * Real.exp (-(m * ε)) - δ / ε) ≤
+        ∑ x : X, ((M D₀).toOuterMeasure {h | h x ≠ 0}).toReal := by
+      rw [← Finset.card_univ, ← nsmul_eq_mul, ← Finset.sum_const]
+      exact Finset.sum_le_sum fun x _ => hbin_lower x
+    have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
+    have hdiv : (1 - β) * Real.exp (-(m * ε)) - δ / ε ≤ (n' : ℝ) / Fintype.card X :=
+      (le_div_iff₀' hXpos).mpr (hsum_lower.trans hsum_upper)
+    have hmono : Real.exp (-((2 * a + 1) * ε)) ≤ Real.exp (-(m * ε)) :=
+      Real.exp_le_exp.mpr (by nlinarith)
+    have hstep : (1 - β) * Real.exp (-((2 * a + 1) * ε)) ≤ (1 - β) * Real.exp (-(m * ε)) :=
+      mul_le_mul_of_nonneg_left hmono (sub_nonneg.mpr hβ.le)
+    linarith
+  · have hlhs : (1 - β) * Real.exp (-((2 * a + 1) * ε)) ≤ 0 :=
+      mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hβ) (Real.exp_pos _).le
+    have hrhs : (0 : ℝ) ≤ (n' : ℝ) / Fintype.card X + δ / ε := by positivity
+    linarith
 
 open Classical in
 /-- **Sparse-histogram per-query error lower bound for pure DP** ([BalcerVadhan2018, §7,
@@ -1236,7 +1243,7 @@ theorem sparseHistogram_perQuery_lowerBound_pure [Nonempty X] {M : (ι → X) �
     field_simp
   rw [← hrew]
   exact min_lowerBound_of_exp_pure hε (div_pos hn'pos (mul_pos (sub_pos.mpr hβ) hXpos)) fun ha => by
-    have h := sparseHistogram_perQuery_exp_bound hM' hε le_rfl hβ hsparse hacc ha
+    have h := sparseHistogram_perQuery_exp_bound hM' hε le_rfl hsparse hacc ha
     rw [zero_div, add_zero] at h
     rw [div_mul_eq_div_div_swap]
     exact (le_div_iff₀' (sub_pos.mpr hβ)).mpr h
@@ -1329,8 +1336,8 @@ theorem sparseHistogram_perQuery_lowerBound [Nontrivial X] {M : (ι → X) → P
       field_simp
     rw [← hrew]
     exact min_lowerBound_of_exp_approx hε hβ1 (div_pos hn'pos hXpos) hδ fun ha =>
-      sparseHistogram_perQuery_exp_bound hM hε hδ.le (by linarith) hsparse hacc ha
-  have hpq := perQuery_error_lowerBound_approx hM hε hδ hβ0 hβ1 hacc
+      sparseHistogram_perQuery_exp_bound hM hε hδ.le hsparse hacc ha
+  have hpq := perQuery_error_lowerBound_approx hM hε hδ hβ0 (by linarith) hacc
   set A := 1 / ε * Real.log (Fintype.card X / (4 * n')) - 1
   set B := 1 / ε * Real.log (1 / (4 * β)) - 1
   set C := 1 / ε * Real.log (ε / (4 * δ)) - 1
