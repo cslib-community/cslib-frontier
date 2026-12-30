@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup.Defs
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -24,9 +23,9 @@ import CslibFrontier.Tactic.SuppCases
 Original library infrastructure (no cited theorem, no hardness assumption) layering
 external-query preservation for `UC.GlobalPort` bindings and composition, the concrete `Game`
 adapter `ucGTypedPushGame`, zero-error authenticated composition transfer
-(`typedPush_compose_auth_zero`), generic `TypedSystem` node-stepping timeout lemmas, and an
-inductive `k`-query probe-timeout and sharpness helper (`HasMinExtQueries`, `gAdvPartyProbeEnv`,
-`eval_run_gAdvPartyProbe_none`, `probe_fuel_sharpness_of_none`) on top of
+(`typedPush_compose_auth_zero`), and an inductive `k`-query probe-timeout and sharpness helper
+(`HasMinExtQueries`, `gAdvPartyProbeEnv`, `eval_run_gAdvPartyProbe_none`,
+`probe_fuel_sharpness_of_minExtQueries`) on top of
 `CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup`.
 
 ## Scope and model boundary
@@ -53,15 +52,14 @@ participants. No equivalence with interactive-Turing-machine UC [Canetti2020] or
   `UC.GlobalPort.AuthEmulatesWithin` composition into `ucGTypedPushSystem`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_gAdvPartyProbe_none`: inductive timeout at fuel
   `2 * k + 4` on `gAdvPartyProbeEnv` for every `k : ℕ` (unconditional at `k = 0`).
-* `Cslib.Crypto.Protocols.UC.TypedPush.probe_fuel_sharpness_of_none`: asymmetric `(1, 1, tR)` vs.
-  `(1, 1, tI)` probe fuel-sharpness assembly from maximal-timeout witnesses.
+* `Cslib.Crypto.Protocols.UC.TypedPush.probe_fuel_sharpness_of_minExtQueries`: asymmetric
+  `(1, 1, tR)` vs. `(1, 1, tI)` probe fuel-sharpness assembly from `HasMinExtQueries` bounds.
 
 ## Interface lemmas
 
 `gDummyAdversary_isExtQueryBounded`, `toGlobalProtocol_isExtQueryBounded_zero`,
 `extQueryBounded_bindTarget`, `extQueryBounded_bindAdv`, `extQueryBounded_bindEnv`,
-`eval_runFrom_node_one_none`, `eval_runFrom_node_support_pure`, `eval_run_ucGTypedPush_of_start`,
-`hasMinExtQueries_bindTarget`.
+`eval_run_ucGTypedPush_of_start`, `probe_fuel_sharpness_bindTarget`.
 
 ## References
 
@@ -238,30 +236,6 @@ end ConcreteTransfers
 
 section FuelSharpness
 
-/-- One scheduler step on a non-halted node with `ts.output = none` still outputs `none`. -/
-theorem eval_runFrom_node_one_none {Node : Type} [DecidableEq Node] {envSig : PortSig}
-    {nodeSig : Node → PortSig} (S : TypedSystem envSig nodeSig) {ts : SchedulerState envSig nodeSig}
-    {i : Node} {inp : PortInput (nodeSig i)} (st : SystemState S)
-    (ho : ts.output = none) (ht : ts.token = .node i inp) (hh : i ∉ ts.halted) :
-    (runFrom S 1 ts st).eval.map (·.1.output) = PMF.pure none := by
-  rw [runFrom_succ_node S 0 ho ht hh]
-  simp only [runFrom_zero, pmf_norm]
-  exact PMF.bind_eq_pure_of_forall_mem_support fun o _ => by
-    cases o.1 <;> exact congrArg PMF.pure ho
-
-/-- Step a non-halted node when every supported outcome leads to `PMF.pure out`. -/
-theorem eval_runFrom_node_support_pure {Node : Type} [DecidableEq Node] {envSig : PortSig}
-    {nodeSig : Node → PortSig} (S : TypedSystem envSig nodeSig) (f : ℕ)
-    {ts : SchedulerState envSig nodeSig} {i : Node} {inp : PortInput (nodeSig i)}
-    {st : SystemState S} {out : Option Bool}
-    (ho : ts.output = none) (ht : ts.token = .node i inp) (hh : i ∉ ts.halted)
-    (hk : ∀ x ∈ ((S.comp i).handle inp (st.node i)).eval.support,
-      (runFrom S f (ts.stepNode S.wiring i x.1) (st.updateNode i x.2)).eval.map (·.1.output) =
-        PMF.pure out) :
-    (runFrom S (f + 1) ts st).eval.map (·.1.output) = PMF.pure out := by
-  rw [runFrom_succ_node S f ho ht hh, ProbComp.eval_bind, PMF.map_bind]
-  exact PMF.bind_eq_pure_of_forall_mem_support hk
-
 /-- Unfold initialization and the initial `.start z` environment step of `ucGTypedPushSystem`. -/
 theorem eval_run_ucGTypedPush_of_start {n : ℕ} {In Out NetQ NetR AdvQ AdvR ιG : Type}
     {GSpec : ιG → Type} (G : UC.GlobalSetup GSpec) (π : UC.GlobalProtocol n In Out NetQ NetR GSpec)
@@ -293,7 +267,7 @@ theorem eval_run_ucGTypedPush_of_start {n : ℕ} {In Out NetQ NetR AdvQ AdvR ιG
   | .liftBind (.inr _) cont, k + 1 => ∀ r, HasMinExtQueries (cont r) k
 
 /-- Re-indexing a global protocol's setup port preserves `HasMinExtQueries`. -/
-theorem hasMinExtQueries_bindTarget {n : ℕ} {X Y U V Q R : Type} {B : R → Type} (f : Q → R)
+private theorem hasMinExtQueries_bindTarget {n : ℕ} {X Y U V Q R : Type} {B : R → Type} (f : Q → R)
     {π : UC.GlobalProtocol n X Y U V (fun q => B (f q))} {κ k : ℕ} {C : Finset (Fin n)}
     {q : (Fin n × X) ⊕ U} {s : (π κ C).State}
     (h : HasMinExtQueries (((π κ C).handle q).run s) k) :
@@ -353,7 +327,6 @@ private theorem eval_run_gProtoNet_none {n : ℕ} {In Out NetQ NetR AdvQ AdvR ι
       simp only [UC.advance_pure, map_pure, pure_bind, ucGProtoNetAction, Nat.mul_zero,
         Nat.zero_add]
       exact eval_runFrom_node_one_none S _ (by simp [typed_push_simps, ho]) rfl
-        (by simp [typed_push_simps, hh])
     | succ _ => exact hsub.elim
   | query_bind u cont ih =>
     rcases u with m | g
@@ -367,7 +340,6 @@ private theorem eval_run_gProtoNet_none {n : ℕ} {In Out NetQ NetR AdvQ AdvR ι
       cases k with
       | zero =>
         exact eval_runFrom_node_one_none S _ (by simp [typed_push_simps, ho]) rfl
-          (by simp [typed_push_simps, hh])
       | succ k =>
         rw [show 2 * (k + 1) + 1 = (2 * k + 2) + 1 by omega]
         refine eval_runFrom_node_support_pure S (2 * k + 2) (by simp [typed_push_simps, ho]) rfl
@@ -435,55 +407,89 @@ private theorem gAdvPartyProbeEnv_isQueryBounded {n : ℕ} {In Out NetQ NetR ιG
   (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
 
 /-- Assemble the 6-conjunct asymmetric `(1, 1, tR)` vs. `(1, 1, tI)` probe fuel-sharpness theorem
-on `gAdvPartyProbeEnv i x₀` (`tI < tR`) from the two maximal-timeout witnesses. -/
-theorem probe_fuel_sharpness_of_none {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ ιG : Type}
+on `gAdvPartyProbeEnv i x₀` (`tI < tR`) from pathwise `HasMinExtQueries` lower bounds. -/
+theorem probe_fuel_sharpness_of_minExtQueries {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ ιG : Type}
     {GSpec : ιG → Type} (G : UC.GlobalSetup GSpec)
     (π : UC.GlobalProtocol n In Out NQ₁ NR₁ GSpec)
     (φ : UC.GlobalProtocol n In Out NQ₂ NR₂ GSpec)
-    {i : Fin n} (x₀ : In) (κ : ℕ) (z : List Bool) {tR tI fR fRm fI fIm fuel₁ fuel₂ : ℕ}
-    (hlt : tI < tR) (hfR : ucGPullBridgeFuel 1 1 tR = fR) (hfRm : fR - 1 = fRm)
-    (hfI : ucGPullBridgeFuel 1 1 tI = fI) (hfIm : fI - 1 = fIm)
-    (hπ : (π κ {i}).IsExtQueryBounded tR) (hφ : (φ κ {i}).IsExtQueryBounded tI)
-    (hRnone : (run (ucGTypedPushSystem G π (UC.gDummyAdversary n _ _ _) {i}
-      (gAdvPartyProbeEnv i x₀) κ) z fRm).eval = PMF.pure none)
-    (hInone : (run (ucGTypedPushSystem G φ (UC.gDummyAdversary n _ _ _) {i}
-      (gAdvPartyProbeEnv i x₀) κ) z fIm).eval = PMF.pure none)
+    {i : Fin n} (x₀ : In) (κ : ℕ) (z : List Bool) (tR tI : ℕ) {fuel₁ fuel₂ : ℕ}
+    (hlt : tI < tR) (hπ : (π κ {i}).IsExtQueryBounded tR) (hφ : (φ κ {i}).IsExtQueryBounded tI)
+    (hRmin : ∀ sP ∈ (π κ {i}).init.eval.support,
+      HasMinExtQueries (((π κ {i}).handle (.inl (i, x₀))).run sP) tR)
+    (hImin : ∀ sP ∈ (φ κ {i}).init.eval.support,
+      HasMinExtQueries (((φ κ {i}).handle (.inl (i, x₀))).run sP) tI)
     (hf₁ : fuel₁ < ucGPullBridgeFuel 1 1 tR) (hf₂ : fuel₂ < ucGPullBridgeFuel 1 1 tI) :
     let SR := ucGTypedPushSystem G π (UC.gDummyAdversary n _ _ _) {i} (gAdvPartyProbeEnv i x₀) κ
     let SI := ucGTypedPushSystem G φ (UC.gDummyAdversary n _ _ _) {i} (gAdvPartyProbeEnv i x₀) κ
     (run SR z fuel₁).eval none = 1 ∧ (run SR z (ucGPullBridgeFuel 1 1 tR)).eval none = 0 ∧
       (run SI z fuel₂).eval none = 1 ∧ (run SI z (ucGPullBridgeFuel 1 1 tI)).eval none = 0 ∧
-      Game.advantage (exec SR z fRm).eval (exec SI z fRm).eval = 1 ∧
-      Game.advantage (exec SR z fR).eval (exec SI z fIm).eval = 1 := by
-  subst hfR hfRm hfI hfIm
+      Game.advantage (exec SR z (2 * tR + 4)).eval (exec SI z (2 * tR + 4)).eval = 1 ∧
+      Game.advantage (exec SR z (2 * tR + 5)).eval (exec SI z (2 * tI + 4)).eval = 1 := by
   dsimp only
   let SR := ucGTypedPushSystem G π (UC.gDummyAdversary n _ _ _) {i} (gAdvPartyProbeEnv i x₀) κ
   let SI := ucGTypedPushSystem G φ (UC.gDummyAdversary n _ _ _) {i} (gAdvPartyProbeEnv i x₀) κ
+  have hfuel : ∀ k, ucGPullBridgeFuel 1 1 k = 2 * k + 5 := fun k => by
+    simp only [ucGPullBridgeFuel]
+    omega
+  have hRnone : (run SR z (2 * tR + 4)).eval = PMF.pure none :=
+    eval_run_gAdvPartyProbe_none G π {i} i x₀ κ z tR (fun _ => Finset.mem_singleton_self i) hRmin
+  have hInone : (run SI z (2 * tI + 4)).eval = PMF.pure none :=
+    eval_run_gAdvPartyProbe_none G φ {i} i x₀ κ z tI (fun _ => Finset.mem_singleton_self i) hImin
   have hZ1 := gAdvPartyProbeEnv_isQueryBounded (Out := Out) (NetQ := NQ₁) (NetR := NR₁)
     (GSpec := GSpec) i x₀ κ z
   have hZ2 := gAdvPartyProbeEnv_isQueryBounded (Out := Out) (NetQ := NQ₂) (NetR := NR₂)
     (GSpec := GSpec) i x₀ κ z
-  have hRfull : (run SR z (ucGPullBridgeFuel 1 1 tR)).eval = PMF.pure (some true) := by
+  have hRfull : (run SR z (2 * tR + 5)).eval = PMF.pure (some true) := by
     rw [eval_run_ucGTypedPushSystem G π _ {i} _ κ z hZ1
-      (gDummyAdversary_isExtQueryBounded n _ _ GSpec κ {i}) hπ le_rfl,
+      (gDummyAdversary_isExtQueryBounded n _ _ GSpec κ {i}) hπ (hfuel tR).le,
       eval_gExec_map_true G π _ {i} _ κ z _ rfl, PMF.pure_map]
-  have hImid : (run SI z (ucGPullBridgeFuel 1 1 tR - 1)).eval = PMF.pure (some true) := by
+  have hImid : (run SI z (2 * tR + 4)).eval = PMF.pure (some true) := by
     rw [eval_run_ucGTypedPushSystem G φ _ {i} _ κ z hZ2
       (gDummyAdversary_isExtQueryBounded n _ _ GSpec κ {i}) hφ
       (by
-        simp only [ucGPullBridgeFuel]
+        rw [hfuel]
         omega),
       eval_gExec_map_true G φ _ {i} _ κ z _ rfl, PMF.pure_map]
   have hIfull := eval_run_ucGTypedPushSystem_none_eq_zero G φ _ {i} _ κ z hZ2
     (gDummyAdversary_isExtQueryBounded n _ _ GSpec κ {i}) hφ le_rfl
-  refine ⟨by rw [eval_run_eq_pure_none_of_le SR z (by omega) hRnone, PMF.pure_apply_self],
+  refine ⟨by
+      rw [hfuel] at hf₁
+      rw [eval_run_eq_pure_none_of_le SR z (by omega) hRnone, PMF.pure_apply_self],
     by
-      rw [hRfull]
+      rw [hfuel, hRfull]
       simp,
-    by rw [eval_run_eq_pure_none_of_le SI z (by omega) hInone, PMF.pure_apply_self],
+    by
+      rw [hfuel] at hf₂
+      rw [eval_run_eq_pure_none_of_le SI z (by omega) hInone, PMF.pure_apply_self],
     hIfull,
     by simpa [typedPushGame] using advantage_typedPushGame_of_eval_run_eq_pure hRnone hImid,
     by simpa [typedPushGame] using advantage_typedPushGame_of_eval_run_eq_pure hRfull hInone⟩
+
+/-- `bindTarget` specialization of `probe_fuel_sharpness_of_minExtQueries` for port-indexed
+protocols sharing a binding `f : Q → R`. -/
+theorem probe_fuel_sharpness_bindTarget {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ Q R : Type} {B : R → Type}
+    (f : Q → R) (G : UC.GlobalSetup B)
+    {π : UC.GlobalProtocol n In Out NQ₁ NR₁ (fun q => B (f q))}
+    {φ : UC.GlobalProtocol n In Out NQ₂ NR₂ (fun q => B (f q))}
+    {i : Fin n} (x₀ : In) (κ : ℕ) (z : List Bool) (tR tI : ℕ) {fuel₁ fuel₂ : ℕ}
+    (hlt : tI < tR) (hπ : (π κ {i}).IsExtQueryBounded tR) (hφ : (φ κ {i}).IsExtQueryBounded tI)
+    (hRmin : ∀ sP ∈ (π κ {i}).init.eval.support,
+      HasMinExtQueries (((π κ {i}).handle (.inl (i, x₀))).run sP) tR)
+    (hImin : ∀ sP ∈ (φ κ {i}).init.eval.support,
+      HasMinExtQueries (((φ κ {i}).handle (.inl (i, x₀))).run sP) tI)
+    (hf₁ : fuel₁ < ucGPullBridgeFuel 1 1 tR) (hf₂ : fuel₂ < ucGPullBridgeFuel 1 1 tI) :
+    let SR := ucGTypedPushSystem G (UC.GlobalPort.bindTarget (B := B) f π)
+      (UC.gDummyAdversary n _ _ _) {i} (gAdvPartyProbeEnv i x₀) κ
+    let SI := ucGTypedPushSystem G (UC.GlobalPort.bindTarget (B := B) f φ)
+      (UC.gDummyAdversary n _ _ _) {i} (gAdvPartyProbeEnv i x₀) κ
+    (run SR z fuel₁).eval none = 1 ∧ (run SR z (ucGPullBridgeFuel 1 1 tR)).eval none = 0 ∧
+      (run SI z fuel₂).eval none = 1 ∧ (run SI z (ucGPullBridgeFuel 1 1 tI)).eval none = 0 ∧
+      Game.advantage (exec SR z (2 * tR + 4)).eval (exec SI z (2 * tR + 4)).eval = 1 ∧
+      Game.advantage (exec SR z (2 * tR + 5)).eval (exec SI z (2 * tI + 4)).eval = 1 :=
+  probe_fuel_sharpness_of_minExtQueries G _ _ x₀ κ z tR tI hlt
+    (extQueryBounded_bindTarget (B := B) f hπ) (extQueryBounded_bindTarget (B := B) f hφ)
+    (fun sP hsP => hasMinExtQueries_bindTarget (B := B) f (hRmin sP hsP))
+    (fun sP hsP => hasMinExtQueries_bindTarget (B := B) f (hImin sP hsP)) hf₁ hf₂
 
 end FuelSharpness
 

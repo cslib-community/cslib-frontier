@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetupBridge
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.PartyOnly
 import CslibFrontier.Tactic.SuppCases
@@ -21,8 +20,34 @@ Original library infrastructure (no cited theorem, no hardness assumption) lifti
 `gROReaderProto`, `flipROProto`, `indepROFunc`, `localROProto`, and `localUncachedROProto` from
 `UCGlobalSetup.{GlobalRO,GlobalROConcrete,ExecCut}` into `ucTypedPushSystem`/`ucGTypedPushSystem`.
 Quantifies strictly over embedded pull-model wrappers, not arbitrary native push components;
-adversary-free separations hold for all embedded `A`, `S` with no query bound. No equivalence with
-ITM UC [Canetti2020] or GUC [CanettiDPW2007] is claimed.
+the uncached-RO and `gRO` separations (`advantage_localRO_uncachedRO_typedPush_eq`,
+`not_close_execCut_localRO_uncachedRO_typedPush`, `gRO_typedPush_reader_indepRO_advantage_eq`,
+`not_gRO_typedPush_indistinguishableWithin_reader_indepRO`,
+`gRO_typedPush_reader_flipRO_advantage_eq_one`,
+`not_gRO_typedPush_indistinguishableWithin_reader_flipRO`) fix `UC.dummyAdversary` /
+`UC.gDummyAdversary` on the left and hold for every embedded `S` with no query bound, while
+`localRO_typedPush_fuel_sharpness`, `not_localRO_typedPush_indistinguishableWithin_of_fuel_lt`, and
+`gRO_typedPush_mismatch_fuel_sharpness` hold for all embedded `A`, `S` with no query bound. No
+equivalence with ITM UC [Canetti2020] or GUC [CanettiDPW2007] is claimed.
+
+## Main results
+
+* `gROReaderProto_isExtQueryBounded_iff`, `flipROProto_isExtQueryBounded_iff`: exact `1`-query
+  characterizations.
+* `localROProto_typedPush_indistinguishableWithin`, `localROProto_typedPush_execCut_pptBudget`,
+  `localROProto_typedPush_execCut_runtime`, `localROProto_typedPush_execCut`,
+  `isPPT_real_exec_localROProto_typedPush_execCut`,
+  `isPPT_ideal_exec_indepROFunc_typedPush_execCut`: plain-UC `localROProto` realization and
+  strict-PPT laws.
+* `advantage_localRO_uncachedRO_typedPush_eq`, `not_close_execCut_localRO_uncachedRO_typedPush`,
+  `gRO_typedPush_reader_indepRO_within_one_eq_zero`, `gRO_typedPush_reader_indepRO_advantage_eq`,
+  `not_gRO_typedPush_indistinguishableWithin_reader_indepRO`,
+  `gRO_typedPush_reader_flipRO_within_one_eq_zero`, `gRO_typedPush_reader_flipRO_advantage_eq_one`,
+  `not_gRO_typedPush_indistinguishableWithin_reader_flipRO`: uncached-RO and `1`-vs-`2` `gRO`
+  separations.
+* `localRO_typedPush_fuel_sharpness`, `not_localRO_typedPush_indistinguishableWithin_of_fuel_lt`,
+  `gRO_typedPush_probe_fuel_sharpness`, `gRO_typedPush_mismatch_fuel_sharpness`: exact
+  fuel-timeout sharpness witnesses.
 
 ## References
 
@@ -375,7 +400,7 @@ end GlobalROSep
 
 section Sharpness
 
-private theorem eval_exec_localRO_roSameKey_pure_true (outLen : ℕ → ℕ) (A : LAdv1 RNQ RNR)
+private theorem eval_run_indepRO_roSameKey_pure_true (outLen : ℕ → ℕ) (A : LAdv1 RNQ RNR)
     (κ : ℕ) (z : Bits) :
     (run (ucTypedPushSystem (UC.indepROFunc outLen).toProtocol A ∅ UC.roSameKeyEnv κ) z 5).eval =
       PMF.pure (some true) := by
@@ -421,7 +446,7 @@ theorem localRO_typedPush_fuel_sharpness (outLen : ℕ → ℕ) (A S : LAdv1 RNQ
       (roSameKeyEnv_partyOnly κ z) (ext_of_total (roSameKeyEnv_isQueryBounded κ z)) le_rfl,
       PMF.map_apply]
     simp
-  have hI5 := eval_exec_localRO_roSameKey_pure_true outLen S κ z
+  have hI5 := eval_run_indepRO_roSameKey_pure_true outLen S κ z
   have hI : (run (ucTypedPushSystem (UC.indepROFunc outLen).toProtocol S ∅ UC.roSameKeyEnv κ)
       z fuel₂).eval = PMF.pure (some true) :=
     (eval_run_eq_of_none_eq_zero _ z (by simp [hI5]) hf₂).trans hI5
@@ -450,17 +475,13 @@ theorem gRO_typedPush_probe_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bits) 
     (run SR z fuel₁).eval none = 1 ∧ (run SR z (ucGPullBridgeFuel 1 1 1)).eval none = 0 ∧
       (run SI z fuel₂).eval none = 1 ∧ (run SI z (ucGPullBridgeFuel 1 1 0)).eval none = 0 ∧
       Game.advantage (exec SR z 6).eval (exec SI z 6).eval = 1 ∧
-      Game.advantage (exec SR z 7).eval (exec SI z 4).eval = 1 :=
-  probe_fuel_sharpness_of_none (UC.gRO outLen) UC.gROReaderProto
-    (UC.indepROFunc outLen).toGlobalProtocol q₀ κ z (fR := 7) (fRm := 6) (fI := 5) (fIm := 4)
-    Nat.zero_lt_one rfl rfl rfl rfl
-    (gROReaderProto_isBounded κ {0}).isExtQueryBounded
-    (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ {0})
-    (eval_run_gAdvPartyProbe_none _ _ {0} 0 q₀ κ z 1 (fun _ => Finset.mem_singleton_self 0)
-      fun _ _ _ => trivial)
-    (eval_run_gAdvPartyProbe_none _ _ {0} 0 q₀ κ z 0 (by omega)
-      fun _ _ => by simp [HasMinExtQueries])
-    hf₁ hf₂
+      Game.advantage (exec SR z 7).eval (exec SI z 4).eval = 1 := by
+  simpa only [Nat.reduceMul, Nat.reduceAdd] using
+    probe_fuel_sharpness_of_minExtQueries (UC.gRO outLen) UC.gROReaderProto
+      (UC.indepROFunc outLen).toGlobalProtocol q₀ κ z 1 0 Nat.zero_lt_one
+      (gROReaderProto_isBounded κ {0}).isExtQueryBounded
+      (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ {0})
+      (fun _ _ _ => trivial) (fun _ _ => by simp [HasMinExtQueries]) hf₁ hf₂
 
 /-- **Exact `roMismatchEnv` fuel sharpness (`7` vs. `6` and `5` vs. `4`)** for every `A`, `S`. -/
 theorem gRO_typedPush_mismatch_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bits) (A S : GAdvD)
@@ -489,7 +510,7 @@ theorem gRO_typedPush_mismatch_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bit
           rfl),
       runFrom_succ_env_of_pure SR 1 (d := .deliver ⟨.partyReply, some v⟩) rfl rfl
         (out := .emit .globalQuery q₀) rfl]
-    exact eval_runFrom_node_one_none SR _ rfl rfl (Finset.notMem_empty _)
+    exact eval_runFrom_node_one_none SR _ rfl rfl
   have hI4 : (run SI z 4).eval = PMF.pure none := by
     refine eval_run_ucGTypedPush_of_start _ _ _ ∅ _ κ 3 z rfl fun _ _ _ _ _ _ =>
       eval_runFrom_node_support_pure SI 2 rfl rfl (Finset.notMem_empty _) fun _ hx => ?_
@@ -500,7 +521,7 @@ theorem gRO_typedPush_mismatch_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bit
     cases cs with
     | done _ =>
       rw [runFrom_succ_env_of_pure SI 1 rfl rfl rfl]
-      exact eval_runFrom_node_one_none SI _ rfl rfl (Finset.notMem_empty _)
+      exact eval_runFrom_node_one_none SI _ rfl rfl
     | wait _ _ =>
       have := (UC.mem_support_advance_wait_isCostBounded
         (ProbOracleComp.IsQueryBounded.sample _) hcs).1

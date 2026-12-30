@@ -22,6 +22,26 @@ for all embedded `A`, `S` with no query bound. `progROFreshProgProto` makes at m
 setup queries per activation (its fresh uniform sample is a private coin draw). No equivalence with
 ITM UC [Canetti2020] or GUC [CanettiDPW2007] is claimed.
 
+## Main results
+
+* `progROReinstallProto_isExtQueryBounded_iff`: exact `2`-query characterization.
+* `localProgROProto_typedPush_indistinguishableWithin`, `localProgRO_typedPush_execCut_runtime`,
+  `localProgRO_typedPush_execCut`, `isPPT_real_exec_localProgRO_typedPush_execCut`,
+  `isPPT_ideal_exec_indepTypedRO_typedPush_execCut`,
+  `localProgRO_typedPush_drift_indistinguishableWithin`, `localProgRO_typedPush_drift_advantage_eq`:
+  plain-UC realization, strict-PPT laws, and sharp `(card Val)⁻¹` drift bounds.
+* `progROReinstall_typedPush_eq_reader`, `progROReinstall_typedPush_compose`,
+  `isPPT_globalExec_progROReinstall_typedPush_of_fixedFinite`,
+  `progRO_typedPush_auth_indep_within_one_eq_zero`,
+  `progRO_typedPush_auth_freshProg_within_one_eq_zero`,
+  `progRO_typedPush_auth_derangeProg_within_one_eq_zero`,
+  `progRO_typedPush_reader_indepTypedRO_advantage_eq`,
+  `progRO_typedPush_reader_freshProg_advantage_eq`,
+  `progRO_typedPush_reader_derangeProg_advantage_eq`: shared `resource` realization, composition,
+  fixed-finite strict-PPT law, and `1`-vs-`2` separations.
+* `progROReinstall_typedPush_probe_fuel_sharpness`, `localProgRO_typedPush_fuel_sharpness`: exact
+  fuel-timeout sharpness witnesses.
+
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], §3.1.2.
@@ -515,20 +535,12 @@ theorem progROReinstall_typedPush_probe_fuel_sharpness {n : ℕ} {Sid X Val : Ty
     (run SR z fuel₁).eval none = 1 ∧ (run SR z (ucGPullBridgeFuel 1 1 2)).eval none = 0 ∧
       (run SI z fuel₂).eval none = 1 ∧ (run SI z (ucGPullBridgeFuel 1 1 1)).eval none = 0 ∧
       Game.advantage (exec SR z 8).eval (exec SI z 8).eval = 1 ∧
-      Game.advantage (exec SR z 9).eval (exec SI z 6).eval = 1 :=
-  probe_fuel_sharpness_of_none (PRes n Sid Val)
-    (bindTarget (inside D) (progROReinstallProto X Val t D hc hp))
-    (bindTarget (inside D) (progROReaderProto X Val t D hp)) x₀ κ z (fR := 9) (fRm := 8) (fI := 7)
-    (fIm := 6) (by decide) rfl rfl rfl rfl
-    (extQueryBounded_bindTarget (B := PSt Sid n X Val) (inside D)
-      (progROReinstallProto_isBounded t D hc hp κ {i}).isExtQueryBounded)
-    (extQueryBounded_bindTarget (B := PSt Sid n X Val) (inside D)
-      (progROReaderProto_isBounded t D hp κ {i}).isExtQueryBounded)
-    (eval_run_gAdvPartyProbe_none _ _ {i} i x₀ κ z 2 (fun _ => Finset.mem_singleton_self i)
-      fun _ _ => hasMinExtQueries_bindTarget (B := PSt Sid n X Val) (inside D) fun _ _ => trivial)
-    (eval_run_gAdvPartyProbe_none _ _ {i} i x₀ κ z 1 (fun _ => Finset.mem_singleton_self i)
-      fun _ _ => hasMinExtQueries_bindTarget (B := PSt Sid n X Val) (inside D) fun _ => trivial)
-    hf₁ hf₂
+      Game.advantage (exec SR z 9).eval (exec SI z 6).eval = 1 := by
+  simpa only [Nat.reduceMul, Nat.reduceAdd] using
+    probe_fuel_sharpness_bindTarget (B := PSt Sid n X Val) (inside D) (PRes n Sid Val)
+      x₀ κ z 2 1 (by decide) (progROReinstallProto_isBounded t D hc hp κ {i}).isExtQueryBounded
+      (progROReaderProto_isBounded t D hp κ {i}).isExtQueryBounded (fun _ _ _ _ => trivial)
+      (fun _ _ _ => trivial) hf₁ hf₂
 
 /-- **Exact plain-UC fuel sharpness (`5` vs. `4`)** on `localProgRODriftCheckEnv x₀` at `C = ∅`. -/
 theorem localProgRO_typedPush_fuel_sharpness {X Val Q R : Type} [DecidableEq X] [Fintype Val]

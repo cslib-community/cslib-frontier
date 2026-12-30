@@ -21,8 +21,30 @@ import CslibFrontier.Probability.PMF.Bind
 Original library infrastructure (no cited theorem, no hardness assumption) lifting `UC.ObservableRO`
 into `ucTypedPushSystem` and `ucGTypedPushSystem`. Quantifies strictly over embedded pull-model
 wrappers, not arbitrary native push components; adversary-free separations require no query bound on
-`A` or `S`, while `not_obsROReplay_typedPush_indistinguishableWithin` takes a `tS`-bounded `S`. No
-equivalence with ITM UC [Canetti2020] or GUC [CanettiDPW2007] is claimed.
+`A` or `S`, and the replay separation (`advantage_obsROReplay_typedPush_ge`,
+`not_obsROReplay_typedPush_indistinguishableWithin`) holds for every embedded simulator `S` with no
+query bound and every ideal fuel `fuel₂` (real fuel `≥ 7`). No equivalence with ITM UC [Canetti2020]
+or GUC [CanettiDPW2007] is claimed.
+
+## Main results
+
+* `obsROReaderProto_isExtQueryBounded_iff`, `obsROCheckObserveProto_isExtQueryBounded_iff`: exact
+  per-activation external-query bounds (`1` and `2`).
+* `obsROTranscriptProto_typedPush_indistinguishableWithin`,
+  `obsROTranscriptProto_typedPush_execCut_runtime`, `obsROTranscriptProto_typedPush_execCut`,
+  `isPPT_exec_obsROTranscriptProto_typedPush`, `isPPT_exec_obsROTranscriptFunc_typedPush`: plain-UC
+  transcript realization and strict-PPT laws.
+* `localObsROLogProto_typedPush_advantage_eq_one`, `advantage_obsROReplay_typedPush_ge`,
+  `not_obsROReplay_typedPush_indistinguishableWithin`: plain-UC logging and replay separations.
+* `obsRO_typedPush_hashOnly_eq_progResource`, `obsRO_typedPush_policy_eq_of_auth`,
+  `obsROCheckObserve_typedPush_eq_reader`, `obsROCheckObserve_typedPush_compose`,
+  `obsRO_typedPush_checkObserve_unauth_advantage_eq_one`,
+  `obsRO_typedPush_crossSession_selfLog_within_one_eq_zero`,
+  `obsRO_typedPush_selfLog_false_advantage_eq_one`,
+  `obsRO_typedPush_selfLog_nonFunc_oneQuery_advantage_eq_one`: global `obsResource` invariance,
+  composition, and `1`-vs-`2` separations.
+* `localObsRO_typedPush_fuel_sharpness`, `obsROCheckObserve_typedPush_probe_fuel_sharpness`: exact
+  fuel-timeout sharpness witnesses.
 
 ## References
 
@@ -273,44 +295,61 @@ theorem localObsROLogProto_typedPush_advantage_eq_one {Q R : Type} (x₀ : X)
     eval_exec_execSystem_of_partyOnly _ _ ∅ _ κ z S hpo hp hf₂]
   exact localObsROLogProto_advantage_eq_one X Val x₀ A S κ z
 
-/-- Replay lower bound in `ucTypedPushSystem` for any `tS`-ext-query-bounded simulator `S`. -/
+/-- Replay lower bound in `ucTypedPushSystem` at real fuel `≥ 7`, for every embedded simulator `S`
+(no query bound) and every ideal fuel `fuel₂ : ℕ`. -/
 theorem advantage_obsROReplay_typedPush_ge {n : ℕ} [DecidableEq Val] {shouldLog : OPol Unit n}
     {logged' : Fin n → Bool} {p₀ : Fin n} (hlog : shouldLog (.component ⟨(), some p₀⟩) () = true)
     (hlog' : logged' p₀ = false) (x₀ : X)
     (S : TAdv n X Val (UC.RoutedNetQ n X Unit) (UC.RoutedNetR Val (List (X × Val))))
-    {κ tS fuel₁ fuel₂ : ℕ} (z : List Bool) (hS : (S κ ∅).IsExtQueryBounded tS)
-    (hf₁ : ucPullBridgeFuel 2 1 ≤ fuel₁) (hf₂ : ucPullBridgeFuel 2 tS ≤ fuel₂) :
+    {κ fuel₁ fuel₂ : ℕ} (z : List Bool) (hf₁ : 7 ≤ fuel₁) :
     1 - (Fintype.card Val : ℝ≥0)⁻¹ ≤
       Game.advantage
         (exec (ucTypedPushSystem (obsROTranscriptProto n X Val shouldLog)
           (UC.dummyAdversary n _ _) ∅ (obsROReplayEnv p₀ x₀) κ) z fuel₁).eval
         (exec (ucTypedPushSystem (obsROTranscriptFunc n X Val logged').toProtocol S ∅
           (obsROReplayEnv p₀ x₀) κ) z fuel₂).eval := by
-  have hZ := obsROReplayEnv_isExtQueryBounded (Val := Val) p₀ x₀ κ z
+  let logged : Fin n → Bool := fun i => shouldLog (.component ⟨(), some i⟩) ()
+  have hZ : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1))))
+      (obsROReplayEnv (Val := Val) p₀ x₀ κ z) 6 :=
+    ((OracleComp.IsCostBounded.query (cost := _) _).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := _) _).bind fun _ => .pure _ 0).mono le_rfl
   have hD : (UC.dummyAdversary n (UC.RoutedNetQ n X Unit)
       (UC.RoutedNetR Val (List (X × Val))) κ ∅).IsExtQueryBounded 1 :=
     Machine.isExtQueryBounded_id _
-  rw [eval_exec_ucTypedPushSystem _ _ ∅ _ κ z hZ hD hf₁,
-      eval_exec_ucTypedPushSystem _ S ∅ _ κ z hZ hS hf₂, eval_exec_obsROTranscriptProto]
-  exact (isLeast_advantage_obsROReplay (X := X) (Val := Val)
-    (logged := fun i => shouldLog (.component ⟨(), some i⟩) ()) hlog hlog' x₀ κ z).2 ⟨S, rfl⟩
+  have hR : (run (ucTypedPushSystem (obsROTranscriptProto n X Val shouldLog)
+      (UC.dummyAdversary n _ _) ∅ (obsROReplayEnv p₀ x₀) κ) z fuel₁).eval =
+      PMF.pure (some true) := by
+    rw [eval_run_ucTypedPushSystem_of_cost _ _ ∅ _ κ z hZ hD hf₁,
+      eval_exec_obsROTranscriptProto, eval_exec_replay_logged (logged := logged) hlog, PMF.pure_map]
+  have hle := (isLeast_advantage_obsROReplay (X := X) (Val := Val) (logged := logged)
+    hlog hlog' x₀ κ z).2 ⟨S, rfl⟩
+  dsimp only at hle
+  rw [UC.advantage, eval_exec_replay_logged (logged := logged) hlog, Game.advantage_pure_true_left,
+    Game.failProbability_eq] at hle
+  rw [eval_exec, hR, PMF.pure_map, Option.getD_some, Game.advantage_pure_true_left,
+    Game.failProbability_eq]
+  refine hle.trans (tsub_le_tsub_left ?_ 1)
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
+  exact (eval_typedPushGame_true _ z fuel₂).trans_le
+    (eval_run_ucTypedPushSystem_some_le _ S ∅ _ κ z fuel₂ true)
 
-/-- Refutes `ucTypedPushGame` replay indistinguishability below `1 - (card Val)⁻¹`. -/
+/-- Refutes `ucTypedPushGame` replay indistinguishability below `1 - (card Val)⁻¹` for every
+embedded simulator `S` (no query bound) and every ideal fuel schedule `fuel₂`. -/
 theorem not_obsROReplay_typedPush_indistinguishableWithin {n : ℕ} [DecidableEq Val]
     {Resource : Type*} {Within : ℕ → Resource → UCTest n X Val
       (UC.RoutedNetQ n X Unit) (UC.RoutedNetR Val (List (X × Val))) → Prop}
     {shouldLog : OPol Unit n} {logged' : Fin n → Bool} {p₀ : Fin n}
     (hlog : shouldLog (.component ⟨(), some p₀⟩) () = true) (hlog' : logged' p₀ = false)
     (x₀ : X) (S : TAdv n X Val (UC.RoutedNetQ n X Unit) (UC.RoutedNetR Val (List (X × Val))))
-    {fuel₁ fuel₂ : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0} {κ tS : ℕ} (r : Resource)
-    (z : List Bool) (hW : Within κ r ⟨∅, obsROReplayEnv p₀ x₀, z⟩)
-    (hS : (S κ ∅).IsExtQueryBounded tS) (hf₁ : ucPullBridgeFuel 2 1 ≤ fuel₁ κ z)
-    (hf₂ : ucPullBridgeFuel 2 tS ≤ fuel₂ κ z) (hε : ε κ r < 1 - (Fintype.card Val : ℝ≥0)⁻¹) :
+    {fuel₁ fuel₂ : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} (r : Resource)
+    (z : List Bool) (hW : Within κ r ⟨∅, obsROReplayEnv p₀ x₀, z⟩) (hf₁ : 7 ≤ fuel₁ κ z)
+    (hε : ε κ r < 1 - (Fintype.card Val : ℝ≥0)⁻¹) :
     ¬ Game.IndistinguishableWithin
       (ucTypedPushGame (obsROTranscriptProto n X Val shouldLog) (UC.dummyAdversary n _ _) fuel₁)
       (ucTypedPushGame (obsROTranscriptFunc n X Val logged').toProtocol S fuel₂) Within ε :=
   Game.IndistinguishableWithin.not_of_lt κ r ⟨∅, obsROReplayEnv p₀ x₀, z⟩ hW
-    (hε.trans_le (advantage_obsROReplay_typedPush_ge hlog hlog' x₀ S z hS hf₁ hf₂))
+    (hε.trans_le (advantage_obsROReplay_typedPush_ge hlog hlog' x₀ S z hf₁))
 
 end ObsPlainUCSep
 
@@ -592,20 +631,12 @@ theorem obsROCheckObserve_typedPush_probe_fuel_sharpness {n : ℕ} {Sid X Val : 
     (run SR z fuel₁).eval none = 1 ∧ (run SR z (ucGPullBridgeFuel 1 1 2)).eval none = 0 ∧
       (run SI z fuel₂).eval none = 1 ∧ (run SI z (ucGPullBridgeFuel 1 1 1)).eval none = 0 ∧
       Game.advantage (exec SR z 8).eval (exec SI z 8).eval = 1 ∧
-      Game.advantage (exec SR z 9).eval (exec SI z 6).eval = 1 :=
-  probe_fuel_sharpness_of_none (ORes n Sid X Val shouldLog)
-    (bindTarget (inside D) (obsROCheckObserveProto X Val t D hf hp))
-    (bindTarget (inside D) (obsROReaderProto X Val t D hp)) x₀ κ z (fR := 9) (fRm := 8) (fI := 7)
-    (fIm := 6) (by decide) rfl rfl rfl rfl
-    (extQueryBounded_bindTarget (B := OSt Sid n X Val) (inside D)
-      (obsROCheckObserveProto_isBounded t D hf hp κ {i}).isExtQueryBounded)
-    (extQueryBounded_bindTarget (B := OSt Sid n X Val) (inside D)
-      (obsROReaderProto_isBounded t D hp κ {i}).isExtQueryBounded)
-    (eval_run_gAdvPartyProbe_none _ _ {i} i x₀ κ z 2 (fun _ => Finset.mem_singleton_self i)
-      fun _ _ => hasMinExtQueries_bindTarget (B := OSt Sid n X Val) (inside D) fun _ _ => trivial)
-    (eval_run_gAdvPartyProbe_none _ _ {i} i x₀ κ z 1 (fun _ => Finset.mem_singleton_self i)
-      fun _ _ => hasMinExtQueries_bindTarget (B := OSt Sid n X Val) (inside D) fun _ => trivial)
-    hf₁ hf₂
+      Game.advantage (exec SR z 9).eval (exec SI z 6).eval = 1 := by
+  simpa only [Nat.reduceMul, Nat.reduceAdd] using
+    probe_fuel_sharpness_bindTarget (B := OSt Sid n X Val) (inside D) (ORes n Sid X Val shouldLog)
+      x₀ κ z 2 1 (by decide) (obsROCheckObserveProto_isBounded t D hf hp κ {i}).isExtQueryBounded
+      (obsROReaderProto_isBounded t D hp κ {i}).isExtQueryBounded (fun _ _ _ _ => trivial)
+      (fun _ _ _ => trivial) hf₁ hf₂
 
 end ObsSharpness
 

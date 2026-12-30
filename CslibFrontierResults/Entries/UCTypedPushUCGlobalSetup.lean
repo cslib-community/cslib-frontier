@@ -24,7 +24,7 @@ register_result "uc-typedpush-uc-global-setup-bridge" where
   original := true
   sources := []
   theorems := [extQueryBounded_globalPortCompose, typedPush_compose_auth_zero,
-    eval_run_gAdvPartyProbe_none, probe_fuel_sharpness_of_none]
+    eval_run_gAdvPartyProbe_none, probe_fuel_sharpness_of_minExtQueries]
   review := .recorded
   scope := "Original formulation (no hardness assumption) in wrapper-only ucGTypedPushSystem (no \
     arbitrary native push components; no ITM UC/GUC equivalence). Covers GlobalPort.compose \
@@ -73,7 +73,8 @@ register_result "uc-typedpush-uc-global-setup-observable-ro" where
   review := .recorded
   scope := "Original wrapper-only embedded typed-push lift of UCGlobalSetup ObservableRO (no \
     hardness assumption; no native push components; no ITM UC/GUC equivalence). Replay refutation \
-    assumes a tS-ext-query-bounded simulator S; adversary-free separations need no bound on A/S."
+    holds for every embedded simulator S (no query bound) and every ideal fuel (real fuel >= 7); \
+    adversary-free separations need no bound on A/S."
 
 register_result "uc-typedpush-uc-global-setup-programmable-ro" where
   title := "Embedded typed-push (UC.TypedPush) lift of ProgrammableRO constructions and separations"
