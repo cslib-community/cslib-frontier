@@ -37,8 +37,8 @@ bridges are reused directly.
   `2 * q / 2 ^ κ + (q * (q + 1) / 2) / M` for `∅` / `{1}`); add `(6 * q + 1) / 2 ^ κ` for sampled.
 * `Cslib.Crypto.Protocols.UC.TypedPush.voprfDHError`: supremum over admitted honest-server tests of
   the explicit `voprfGapCDHRed` (`C = ∅`) and `voprfOMGapDHRed` (`C = {1}`) success probabilities.
-* `Cslib.Crypto.Protocols.UC.TypedPush.voprfProbeEnv`: one-query routed-`publishPK` environment
-  deciding `true`, witnessing both fuel-timeout sharpness separations.
+* `Cslib.Crypto.Protocols.UC.TypedPush.voprfProbeEnv`: `pushProbeEnv (.inr (.inl .publishPK))`,
+  the one-query routed-`publishPK` environment witnessing both fuel-timeout sharpness separations.
 
 ## Main results
 
@@ -638,12 +638,13 @@ end ExecCut
 
 /-! ### Exact fuel-timeout sharpness separations -/
 
-/-- Minimal one-query environment sending one routed `publishPK` query and deciding `true`. -/
+/-- Minimal one-query environment sending one routed `publishPK` query and deciding `true`,
+specializing `pushProbeEnv`. -/
 @[expose] def voprfProbeEnv (F : DecodablePrimeOrderGroupFamily) :
     Environment 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
       (RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
       (RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)) :=
-  fun _ _ => (fun _ => true) <$> ProbOracleComp.query (.inr (.inr (.inl .publishPK)))
+  pushProbeEnv (.inr (.inl .publishPK))
 
 /-- `voprfProbeEnv F` makes at most one total call. -/
 theorem voprfProbeEnv_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (z : List Bool) :
@@ -653,16 +654,6 @@ theorem voprfProbeEnv_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (κ : 
 private theorem voprfProbeEnv_isExtQueryBounded (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (z : List Bool) : ProbOracleComp.IsQueryBounded (voprfProbeEnv F κ z) 1 :=
   (voprfProbeEnv_isQueryBounded F κ z).of_le fun q => by cases q <;> simp
-
-private theorem eval_exec_voprfProbeEnv (F : DecodablePrimeOrderGroupFamily) {NetQ NetR : Type}
-    (π : Protocol 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) NetQ NetR)
-    (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) NetQ NetR _ _)
-    (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool) :
-    (UC.exec π A C (voprfProbeEnv F) κ z).eval = PMF.pure true := by
-  rw [UC.exec, voprfProbeEnv, Machine.run, Machine.link]
-  simp only [Machine.runFrom_map, Functor.map_map, Prod.map_fst]
-  rw [← map_bind, Machine.closeProgram_map, ProbComp.eval_map]
-  exact PMF.map_const _ _
 
 private theorem eval_runFrom_proto_two_eq_none {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
@@ -686,22 +677,6 @@ private theorem eval_runFrom_proto_two_eq_none {n : ℕ} {In Out NetQ NetR AdvQ 
   simp only [runFrom_zero, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
   drop_uniform with o
   cases o.1 <;> exact congrArg PMF.pure ho
-
-private theorem eval_run_voprf_dummy_probe_four (F : DecodablePrimeOrderGroupFamily)
-    (π : Protocol 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
-      (VOPRFRealNetQ F) (VOPRFRealNetR F)) (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool) :
-    (run (ucTypedPushSystem π (dummyAdversary 2 _ _) C (voprfProbeEnv F) κ) z 4).eval =
-      PMF.pure none := by
-  let S := ucTypedPushSystem π (dummyAdversary 2 _ _) C (voprfProbeEnv F) κ
-  let q : RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F) := .inr (.inl .publishPK)
-  rw [eval_run]
-  refine (PMF.bind_congr_on_support _ _ _ fun st hst => ?_).trans (PMF.bind_const _ (PMF.pure none))
-  rw [eval_init_ucTypedPushSystem] at hst
-  supp_cases hst with ⟨⟨⟩, _, sP, _, rfl⟩
-  rw [runFrom_succ_env_of_pure S 3 (d := .start z) (out := .emit .advQuery q) rfl rfl rfl,
-    runFrom_succ_node_of_pure S 2 (i := .adv) (input := ⟨.advQuery, q⟩) (out := .emit .netQuery q)
-      rfl rfl (Finset.notMem_empty _) rfl]
-  exact eval_runFrom_proto_two_eq_none π _ C _ κ _ _ q rfl rfl rfl
 
 private theorem eval_run_voprfSimSampled_probe_six (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
@@ -779,12 +754,14 @@ theorem voprfSampled_typedPush_real_fuel_sharpness (C : Finset (Fin 2)) (κ : �
     (run R z 4).eval none = 1 ∧ (run R z 5).eval none = 0 ∧
       Game.advantage (exec R z 4).eval (exec I z fuel₂).eval = 1 := by
   have hZ := voprfProbeEnv_isExtQueryBounded F κ z
-  have h4 := eval_run_voprf_dummy_probe_four F (voprfRealSampled F gen outBits) C κ z
-  refine ⟨by simp [h4], eval_run_ucTypedPushSystem_none_eq_zero _ (dummyAdversary 2 _ _) C _ κ z hZ
-    (Machine.isExtQueryBounded_id _) (by decide), ?_⟩
-  rw [eval_exec_eq_pure_false_of_none_eq_one _ z le_rfl (by simp [h4]),
+  have h4 := eval_run_typedPush_pushProbeEnv_four (voprfRealSampled F gen outBits) C
+    (.inr (.inl .publishPK)) κ z
+  refine ⟨by simp [voprfProbeEnv, h4], eval_run_ucTypedPushSystem_none_eq_zero _
+    (dummyAdversary 2 _ _) C _ κ z hZ (Machine.isExtQueryBounded_id _) (by decide), ?_⟩
+  rw [eval_exec_eq_pure_false_of_none_eq_one _ z le_rfl (by simp [voprfProbeEnv, h4]),
     eval_exec_ucTypedPushSystem _ (voprfSimSampled F outBits) C _ κ z hZ
-      (voprfSimSampled_isExtQueryBounded F outBits κ C) hfuel₂, eval_exec_voprfProbeEnv]
+      (voprfSimSampled_isExtQueryBounded F outBits κ C) hfuel₂, voprfProbeEnv,
+    eval_exec_pushProbeEnv]
   simp [Game.advantage, Game.succProbability]
 
 /-- **Exact ideal-side (and shared-fuel) sharpness (`6` vs `7 = ucPullBridgeFuel 1 2`):** for
@@ -804,7 +781,8 @@ theorem voprfSampled_typedPush_ideal_fuel_sharpness {C : Finset (Fin 2)} (h0 : (
     κ z hZ (voprfSimSampled_isExtQueryBounded F outBits κ C) (by decide), ?_⟩
   rw [eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) C _ κ z hZ
       (Machine.isExtQueryBounded_id _) hfuel₁,
-    eval_exec_voprfProbeEnv, eval_exec_eq_pure_false_of_none_eq_one _ z le_rfl (by simp [h6])]
+    eval_exec_eq_pure_false_of_none_eq_one _ z le_rfl (by simp [h6]), voprfProbeEnv,
+    eval_exec_pushProbeEnv]
   simp [Game.advantage, Game.succProbability]
 
 /-- Under-fueling one side below its `bZ = 1` threshold while the other meets its own (including
@@ -828,13 +806,13 @@ theorem not_voprfSampled_typedPush_indistinguishableWithin_lowFuel {fuel₁ fuel
     rw [eval_exec_eq_pure_false_of_none_eq_one _ [] hf₁ h4,
       eval_exec_ucTypedPushSystem _ (voprfSimSampled F outBits) ∅ _ κ [] hZ
         (voprfSimSampled_isExtQueryBounded F outBits κ ∅) hf₂,
-      eval_exec_voprfProbeEnv, hadv] at hle
+      voprfProbeEnv, eval_exec_pushProbeEnv, hadv] at hle
     exact hε.not_ge hle
   · have h6 := (voprfSampled_typedPush_ideal_fuel_sharpness F gen outBits
       (Finset.notMem_empty 0) κ [] hf₁).1
-    rw [eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) ∅ _ κ [] hZ
-        (Machine.isExtQueryBounded_id _) hf₁,
-      eval_exec_voprfProbeEnv, eval_exec_eq_pure_false_of_none_eq_one _ [] hf₂ h6,
+    rw [eval_exec_eq_pure_false_of_none_eq_one _ [] hf₂ h6,
+      eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) ∅ _ κ [] hZ
+        (Machine.isExtQueryBounded_id _) hf₁, voprfProbeEnv, eval_exec_pushProbeEnv,
       Game.advantage_comm, hadv] at hle
     exact hε.not_ge hle
 
@@ -966,7 +944,8 @@ private example :
       (query := fun _ => .inr q₀) (limit := EnvParam.replyBound) (.const (Sum.inr ()))
       (.const ((WordInterface.exec exPP exRP).request (.inr q₀))) (by fun_prop)).map
       (f := fun _ => true) (.const true)).of_eq fun _ => by
-        simp only [voprfProbeEnv, ProbOracleComp.lowerWith_map, Functor.map_map, q₀]
+        simp only [voprfProbeEnv, pushProbeEnv, queryAdv, ProbOracleComp.lowerWith_map,
+          Functor.map_map, q₀]
   have hZc : HasPolyRequestCost exPP exRP (voprfProbeEnv exPair) :=
     ⟨fun _ => (exRP.query q₀).length + 1, .const _, fun _ _ =>
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)⟩
