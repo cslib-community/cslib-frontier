@@ -14,6 +14,9 @@ import CslibFrontier.GameTheory.Debate.SAT.KernelTail
 import CslibFrontier.GameTheory.Debate.SAT.StubBoundary
 import CslibFrontier.GameTheory.Debate.SAT.StubWeights
 import CslibFrontier.GameTheory.Debate.SAT.StubCoefficients
+import CslibFrontier.GameTheory.Debate.SAT.SingletonSum
+import CslibFrontier.GameTheory.Debate.SAT.BoundaryEntropy
+import CslibFrontier.GameTheory.Debate.SAT.BoundaryEstimates
 
 /-!
 # Tests for the SAT debate configuration counts
@@ -59,5 +62,29 @@ example : oddStubs ({(0, 0), (0, 1)} : Finset (Fin 1 × Fin 3)) = ∅ ∧
     stubBoundary (1 : Equiv.Perm (Fin 1 × Fin 3)) {0} = {0} ∧
     stubMatrix (1 : Equiv.Perm (Fin 1 × Fin 3)) 0 0 = 1 := by
   decide
+
+example : 1 ∈ Ico 1 ((7 * 2000 / 80 + 1) / 2) ∧
+    87 ∈ Ico 1 ((7 * 2000 / 80 + 1) / 2) ∧ 88 ∉ Ico 1 ((7 * 2000 / 80 + 1) / 2) ∧
+    21 / 1250 + (1 / 100000 : ℚ) < 19 / 1000 := by
+  decide +kernel
+
+example {σ : Equiv.Perm (Fin 4 × Fin 3)} :
+    #(stubBoundary σ {0, 1}) ≠ 1 := by
+  intro h
+  have := Nat.odd_iff.mp (odd_of_stubBoundary_singleton h)
+  simp at this
+
+open Classical in
+-- At exactly one percent the large-set estimate still counts these configurations.
+example :
+    (∑ σ : Equiv.Perm (Fin 100 × Fin 3),
+      (#{C ∈ powersetCard 9 univ | #(stubBoundary σ C) = 1} : ℚ)) / (3 * 100).factorial ≤
+        4 * (991 / 1000 : ℚ) ^ 100 := by
+  refine le_trans ?_ (large_boundary_moment (N := 100) (k := 9) (by decide) (by decide))
+  apply div_le_div_of_nonneg_right _ (by positivity)
+  refine sum_le_sum fun σ _ => Nat.cast_le.mpr (card_le_card ?_)
+  intro C h
+  obtain ⟨hm, he⟩ := mem_filter.mp h
+  exact mem_filter.mpr ⟨hm, he.le⟩
 
 end Cslib.GameTheory.Debate.SAT
