@@ -303,7 +303,7 @@ theorem hasAdmissibleFactorizations_deletion (m l : ℕ) :
 for `m < l`, the deletion channel `δ(m, l)` is a P-channel. -/
 theorem isPChannel_deletion {m l : ℕ} (hml : m < l) :
     (deletion m l : FullChannel α).IsPChannel :=
-  (isPChannel_deletion_iff hml).mpr (hasAdmissibleFactorizations_deletion m l)
+  isPChannel_deletion_iff.mpr ⟨hml, hasAdmissibleFactorizations_deletion m l⟩
 
 end FullChannel
 
