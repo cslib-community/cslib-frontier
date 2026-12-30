@@ -585,73 +585,60 @@ private abbrev latch1Send (qs : List (AuthGMWNetQ 1)) (k : ProbOracleComp Latch1
   qs.foldr (fun q acc => queryAdv (.inr (.inr (.inr (.outer (.step q))))) >>= fun _ => acc) k
 
 private def latch1OkQ : AuthGMWNetQ 1 → Bool
-  | .initZero _ | .finishInputShare _ _ | .startOpen _ _ _ | .finalizeOpen _ _ => true
   | .startWire _ _ (.gate (.and _ _)) | .finalizeWire _ (.gate (.and _ _)) => false
-  | .startWire _ _ _ | .finalizeWire _ _ => true
-  | _ => false
+  | .initZero _ | .finishInputShare _ _ | .startOpen _ _ _ | .finalizeOpen _ _
+  | .startWire _ _ _ | .finalizeWire _ _ => true | _ => false
 
 private def latch1Const {α : Type} (a : α) : ProbOracleComp (AuthGMWBCSubSpec 1) α → Prop
-  | .pure x => x = a
-  | .liftBind (.inl _) _ => False
+  | .pure x => x = a | .liftBind (.inl _) _ => False
   | .liftBind (.inr _) k => ∀ r, latch1Const a (k r)
 
-private def latch1Pure : ProbComp Bool → Option Bool
-  | .pure b => some b | .liftBind _ _ => none
-
-private abbrev latch1Router (κ : ℕ) :=
-  hetSessionRouter (∅ : Finset (Fin 1)) fun j => authGMWBCSubFamily 1 (fun _ => 16) j κ ∅
-private abbrev latch1Sub (κ : ℕ) := authGMWWordProtocolOfBC 1 (fun _ => 16) κ ∅
 private abbrev latch1M (κ : ℕ) := corruptRouter (∅ : Finset (Fin 1))
   (compose (reactiveSFEHybrid 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit)
     (authGMWWordProtocolOfBC 1 (fun _ => 16)) κ ∅)
 
+private def latch1Pure : ProbComp Bool → Bool | .pure b => b | _ => false
+
 private def latch1OkProg : ProbOracleComp Latch1Spec Bool → Prop
-  | .pure _ => True
-  | .liftBind (.inl _) _ => False
+  | .pure _ => True | .liftBind (.inl _) _ => False
   | .liftBind (.inr (.inl _)) k => ∀ o, latch1OkProg (k o)
   | .liftBind (.inr (.inr (.inr (.inr (.inr (.outer (.step q))))))) k =>
-    latch1OkQ q = true ∧ ∀ r, latch1OkProg (k r)
-  | .liftBind (.inr (.inr _)) _ => False
+    latch1OkQ q = true ∧ ∀ r, latch1OkProg (k r) | .liftBind (.inr (.inr _)) _ => False
 
-open AuthGMWWordState in
+open AuthGMWWordState AuthGMWBCKey AuthGMWBCWordState AuthGMWNetQ Finset PubState Bool List in
 private theorem latch1_net_const (q) (hq : latch1OkQ q = true) (st : AuthGMWBCWordState 1) :
     ∃ st', ∀ k, latch1Const (.ack, st') (authGMWBCNetHandle k 16 ∅ (.step q) st) := by
-  have hfe : ∀ a b : Fin 1, (a = b) = True := fun a b => eq_true (Subsingleton.elim a b)
-  have hlp (x : AuthGMWNetR × HybridState 1) : liftAuthGMWSubs (n := 1) (pure x) = pure x := rfl
   rcases q with i | ⟨i, w, o | (_ | _ | _ | _)⟩ | ⟨i, w⟩ | _ | _ | _ | _ | _ | _ | _ | _ | _ |
     _ | _ | _ | ⟨w, o | (_ | _ | _ | _)⟩ | ⟨i, w, r⟩ | _ | ⟨w, r⟩ | _ <;> cases hq
-  all_goals dsimp only [authGMWBCNetHandle, AuthGMWNetQ.bcKey, AuthGMWBCKey.sender,
-    AuthGMWBCKey.valid, AuthGMWBCWordState.recordAt, PubState.record]
-  all_goals simp only [AuthGMWNetQ.actor?, AuthGMWBCWordState.localState, PubState.get, pure_bind,
-    netHandleWord, netInitZero, netStartWire, netFinishInput, netFinalizeWire, partyCanFinalize,
-    netStartOpen, netFinalizeOpen, wireOpAsInput, wireOpAsAnd, mpGMWGateOpen, authGMWForPeers,
-    authGMWQueryPairAllPeers, Finset.notMem_empty, not_false_eq_true, true_and, ne_eq, hfe,
-    not_true_eq_false, ↓reduceIte, ↓reduceDIte, List.finRange_succ, List.finRange_zero,
-    List.map_nil, List.foldlM_cons, List.foldlM_nil, Option.isSome_none, Bool.false_eq_true]
-  all_goals split_ifs <;> (try simp only [hlp, pure_bind]) <;> (try split_ifs) <;>
-    (try dsimp only) <;> try (first | exact ⟨_, fun _ => rfl⟩ | exact ⟨_, fun _ _ => rfl⟩ |
-      exact ⟨_, fun _ _ _ => rfl⟩)
+  all_goals dsimp only [authGMWBCNetHandle, bcKey, sender, valid, recordAt, record]
+  all_goals simp only [actor?, localState, PubState.get, pure_bind, netHandleWord, netInitZero,
+    netStartWire, netFinishInput, netFinalizeWire, partyCanFinalize, netStartOpen, netFinalizeOpen,
+    wireOpAsInput, wireOpAsAnd, mpGMWGateOpen, authGMWForPeers, authGMWQueryPairAllPeers,
+    notMem_empty, not_false_eq_true, _root_.true_and, ne_eq, not_true_eq_false, ↓reduceIte,
+    ↓reduceDIte, show ∀ a b : Fin 1, (a = b) = True from fun a b => eq_true (Subsingleton.elim a b),
+    finRange_succ, finRange_zero, map_nil, foldlM_cons, foldlM_nil, Option.isSome_none]
+  all_goals split_ifs <;> (try simp only [show ∀ x : AuthGMWNetR × HybridState 1,
+      liftAuthGMWSubs (n := 1) (pure x) = pure x from fun _ => rfl, pure_bind]) <;>
+    (try contradiction) <;> (try split_ifs) <;> (try dsimp only) <;>
+    try first | exact ⟨_, fun _ => rfl⟩ | exact ⟨_, fun _ _ => rfl⟩ | exact ⟨_, fun _ _ _ => rfl⟩
   rcases (st.party i).wireCmdAt 16 w with _ | (_ | _) <;>
     first | exact ⟨_, fun _ => rfl⟩ | exact ⟨_, fun _ _ => rfl⟩
 
-private theorem latch1_prog_kappa (p : ProbOracleComp Latch1Spec Bool) (hp : latch1OkProg p)
-    (h : List (ℕ × Fin 1)) (st : AuthGMWBCWordState 1) : ∃ b, ∀ k (s : (latch1Router k).State),
-      ∃ t, (latch1M k).runFrom p (h, (st, s)) = pure (b, t) := by
-  let rec hrunC {k α β} (f : α → β) {a : α} : ∀ (q : ProbOracleComp (AuthGMWBCSubSpec 1) α),
-      latch1Const a q → ∀ s : (latch1Router k).State, ∃ s', (latch1Router k).runFrom
-        (liftHetMultiParty (q >>= fun y => pure (f y))) s = pure (f a, s')
-    | .pure _, hq, s => ⟨s, hq ▸ rfl⟩
-    | .liftBind (.inl _) _, hq, _ => hq.elim
-    | .liftBind (.inr ⟨⟨0, _⟩, _, _⟩) c, hq, _ => hrunC f (c _) (hq _) _
-    | .liftBind (.inr ⟨⟨1, _⟩, _, _⟩) c, hq, _ => hrunC f (c _) (hq _) _
-  let rec hparty {α} : ∀ (q : ProbOracleComp (partySpec 1 (AuthGMWInput 1) AuthGMWOutput) α),
-      q.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) 0 → ∀ st : AuthGMWBCWordState 1,
-      ∃ a st', ∀ k (s : (latch1Router k).State),
-        (corruptRouter ∅ (latch1Sub k)).runFrom (liftParty q) (st, s) = pure (a, (st', s))
-    | .pure a, _, st => ⟨a, st, fun _ _ => rfl⟩
-    | .liftBind (.inl _) _, hq, _ => nomatch (OracleComp.IsCostBounded.liftBind_iff.mp hq).1
-    | .liftBind (.inr (i, cmd)) c, hq, st =>
-      hparty (c ((st.party i).stepInput 16 i cmd).1)
+private theorem latch1_prog_kappa (p : ProbOracleComp Latch1Spec Bool) (hp : latch1OkProg p) h st :
+    ∃ b, ∀ k s, ∃ t, (latch1M k).runFrom p (h, (st, s)) = pure (b, t) := by
+  let rec hrunC {k} {a : AuthGMWNetR × AuthGMWBCWordState 1} (q) (hq : latch1Const a q) (s) :
+      ∃ s', (hetSessionRouter ∅ fun j => authGMWBCSubFamily 1 (fun _ => 16) j k ∅).runFrom
+        (liftHetMultiParty (q >>= fun y => pure ((Sum.inl y.1 : AuthGMWBCCompNetR 1), y.2))) s =
+        pure ((Sum.inl a.1, a.2), s') := match q, hq with
+    | .pure _, hq => ⟨s, hq ▸ rfl⟩ | .liftBind (.inl _) _, hq => hq.elim
+    | .liftBind (.inr ⟨⟨0, _⟩, _, _⟩) c, hq => hrunC (c _) (hq _) _
+    | .liftBind (.inr ⟨⟨1, _⟩, _, _⟩) c, hq => hrunC (c _) (hq _) _
+  let rec hparty {α} (q : ProbOracleComp (partySpec 1 (AuthGMWInput 1) AuthGMWOutput) α)
+      (hq : q.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) 0) (st : AuthGMWBCWordState 1) :
+      ∃ a st', ∀ k s, (corruptRouter ∅ (authGMWWordProtocolOfBC 1 (fun _ => 16) k ∅)).runFrom
+        (liftParty q) (st, s) = pure (a, (st', s)) := match q, hq with
+    | .pure a, _ => ⟨a, st, fun _ _ => rfl⟩ | .liftBind (.inl _) _, hq => nomatch hq
+    | .liftBind (.inr (i, cmd)) c, hq => hparty (c ((st.party i).stepInput 16 i cmd).1)
         ((OracleComp.IsCostBounded.liftBind_iff.mp hq).2 _)
         { st with party := Function.update st.party i ((st.party i).stepInput 16 i cmd).2 }
   induction p generalizing h st with
@@ -659,29 +646,23 @@ private theorem latch1_prog_kappa (p : ProbOracleComp Latch1Spec Bool) (hp : lat
   | liftBind u c ih =>
     rcases u with _ | (⟨i, x⟩ | q)
     · exact hp.elim
-    · have hc : ((reactiveSFEHybridHandle 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit
-          0 (.inl (i, x))).run h).IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) 0 := by
-        cases x <;> dsimp only [reactiveSFEHybridHandle, StateT.run] <;> split_ifs <;>
-          first | exact .pure _ 0 | exact ((OracleComp.IsCostBounded.mapM (n := 0) fun _ _ =>
-            OracleComp.IsCostBounded.query (Sum.inr _)).bind fun _ => .pure _ 0).mono (by simp)
-      obtain ⟨⟨o, h'⟩, st', hs⟩ := hparty _ hc st
+    · obtain ⟨⟨o, h'⟩, st', hs⟩ := hparty ((reactiveSFEHybridHandle 1 reactiveSFEOfBCLatch1Cfg
+        reactiveSFEOfBCLatch1Circuit 0 (.inl (i, x))).run h) (by cases x <;> dsimp only
+          [reactiveSFEHybridHandle, StateT.run] <;> split_ifs <;> first | exact .pure _ 0 |
+          exact ((OracleComp.IsCostBounded.mapM (n := 0) fun _ _ => .query (Sum.inr _)).bind
+            fun _ => .pure _ 0).mono (by simp)) st
       obtain ⟨b, hb⟩ := ih o (hp o) h' st'
-      exact ⟨b, fun k s => let ⟨t, ht⟩ := hb k s
-        ⟨t, (congrArg (fun m => (Equiv.prodAssoc _ _ _ <$> m) >>= fun y =>
-          (latch1M k).runFrom (c y.1) y.2) (hs k s)).trans ht⟩⟩
+      exact ⟨b, fun k s => ⟨(hb k s).choose, (congrArg (fun m => (Equiv.prodAssoc _ _ _ <$> m) >>=
+        fun y => (latch1M k).runFrom (c y.1) y.2) (hs k s)).trans (hb k s).choose_spec⟩⟩
     · rcases q with _ | (_ | (_ | (⟨q | _⟩ | _))) <;> try exact hp.elim
       obtain ⟨st', hnc⟩ := latch1_net_const q hp.1 st
       obtain ⟨b, hb⟩ := ih (.inr (.inr (.inr (.inl .ack)))) (hp.2 _) h st'
-      refine ⟨b, fun k s => ?_⟩
-      obtain ⟨s', hs'⟩ := hrunC (fun y => ((Sum.inl y.1 : AuthGMWBCCompNetR 1), y.2)) _ (hnc k) s
-      obtain ⟨t, ht⟩ := hb k s'
-      exact ⟨t, (congrArg (fun m : ProbOracleComp OracleSpec.empty
-          (AuthGMWBCCompNetR 1 × (latch1Sub k).State) =>
-        ((Equiv.prodAssoc (ReactiveSFEOfBCNetR 1) (List (ℕ × Fin 1)) (latch1Sub k).State <$>
-          ((m >>= fun (a, s₁) => pure ((Sum.inr a : AuthGMWBCRealR 1), s₁)) >>= fun (a, s₁) =>
-            pure ((Sum.inr a, h), s₁))) >>= fun (a, s₁) => pure ((Sum.inr a : Latch1R), s₁)) >>=
-          fun y => (latch1M k).runFrom (c y.1) y.2)
-        (congrArg (Equiv.prodAssoc _ _ _ <$> ·) hs')).trans ht⟩
+      exact ⟨b, fun k s => let ⟨s', hs'⟩ := hrunC _ (hnc k) s
+        let S := (corruptRouter ∅ (authGMWWordProtocolOfBC 1 (fun _ => 16) k ∅)).State
+        ⟨(hb k s').choose, (congrArg (fun m : ProbOracleComp _ (AuthGMWBCCompNetR 1 × S) =>
+          ((Equiv.prodAssoc _ _ S <$> ((m >>= fun p => pure (Sum.inr p.1, p.2)) >>= fun p =>
+            pure ((Sum.inr p.1, h), p.2))) >>= fun p => pure (Sum.inr p.1, p.2)) >>= fun y =>
+            (latch1M k).runFrom (c y.1) y.2) (congrArg _ hs')).trans (hb k s').choose_spec⟩⟩
 
 /-- Pull-model single-party (`n = 1`, `Cset = ∅`) honest 2-round stateful completeness for
 `reactiveSFEOfBCLatch1Env b₀ b₁` across all `b₀`, `b₁`, `κ`, and `z` (does not cover `n ≥ 2`
@@ -690,31 +671,24 @@ theorem eval_exec_reactiveSFEOfBCLatch1_eq_true (b₀ b₁ : Bool) (κ : ℕ) (z
     (UC.exec (reactiveSFEProtocolOfBC 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit)
       (dummyAdversary 1 _ _) ∅ (reactiveSFEOfBCLatch1Env b₀ b₁) κ z).eval = PMF.pure true := by
   let rec hokS : ∀ qs k, qs.all latch1OkQ = true → latch1OkProg k → latch1OkProg (latch1Send qs k)
-    | [], _, _, hk => hk
-    | _ :: _, _, h, hk =>
+    | [], _, _, hk => hk | _ :: _, _, h, hk =>
       ⟨((Bool.and_eq_true _ _).mp h).1, fun _ => hokS _ _ ((Bool.and_eq_true _ _).mp h).2 hk⟩
   obtain ⟨b, hb⟩ := latch1_prog_kappa (reactiveSFEOfBCLatch1Env b₀ b₁ 0 []) (fun _ =>
     hokS _ _ (by decide) fun _ _ => hokS _ _ (by decide) fun _ => trivial) [] {}
   have hex k z' : (UC.exec latch1Proto (dummyAdversary 1 _ _) ∅
       (reactiveSFEOfBCLatch1Env b₀ b₁) k z').eval = PMF.pure b := by
     rw [exec_dummyAdversary, latch1Proto, reactiveSFEProtocolOfBC,
-      show reactiveSFECap 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit = fun _ => 16
-        from funext fun _ => rfl]
-    obtain ⟨s0, hs0⟩ : ∃ s0, (latch1M k).init = pure (([], ({}, s0)) : (latch1M k).State) :=
-      ⟨_, rfl⟩
-    obtain ⟨t, ht⟩ := hb k s0
-    let st0 : (latch1M k).State := ([], ({}, s0))
+      show reactiveSFECap 1 _ _ = fun _ => 16 from funext fun _ => rfl]
     change ((latch1M k).run (reactiveSFEOfBCLatch1Env b₀ b₁ 0 [])).eval = PMF.pure b
-    rw [Machine.eval_run_eq_bind_closeEval, show (latch1M k).init = pure st0 from hs0,
-      ProbComp.eval_pure, PMF.pure_bind,
-      show (latch1M k).runFrom (reactiveSFEOfBCLatch1Env b₀ b₁ 0 []) st0 = pure (b, t) from ht,
-      Machine.closeEval_pure, PMF.pure_map]
+    obtain ⟨s, hs⟩ : ∃ s, (latch1M k).init = pure (([], ({}, s)) : (latch1M k).State) := ⟨_, rfl⟩
+    let st0 : (latch1M k).State := ([], ({}, s))
+    rw [Machine.eval_run_eq_bind_closeEval, show (latch1M k).init = pure st0 from hs,
+      ProbComp.eval_pure, PMF.pure_bind, (hb k s).choose_spec, Machine.closeEval_pure, PMF.pure_map]
   have hv := (show ∀ x y : Bool, latch1Pure (UC.exec latch1Proto (dummyAdversary 1 _ _) ∅
-    (reactiveSFEOfBCLatch1Env x y) 0 []) = some true by decide +kernel) b₀ b₁
-  refine (hex κ z).trans ((hex 0 []).symm.trans ?_)
+    (reactiveSFEOfBCLatch1Env x y) 0 []) = true by decide +kernel) b₀ b₁
   cases he : UC.exec latch1Proto (dummyAdversary 1 _ _) ∅ (reactiveSFEOfBCLatch1Env b₀ b₁) 0 [] <;>
-    simp only [he, latch1Pure, Option.some.injEq, reduceCtorEq] at hv
-  exact hv ▸ ProbComp.eval_pure true
+    simp only [he, latch1Pure, Bool.false_eq_true] at hv
+  exact (hex κ z).trans ((hex 0 []).symm.trans (he ▸ hv ▸ ProbComp.eval_pure true))
 
 /-- Single-party (`n = 1`, `Cset = ∅`) honest 2-round stateful completion and exact real-side
 weighted fuel threshold for `reactiveSFEOfBCLatch1Env b₀ b₁` (all `κ`, `b₀`, `b₁`, `z`; does not
@@ -755,27 +729,22 @@ private def latch1Bit (b₀ b₁ : Bool) (r : ℕ) : Bool := if r = 0 then b₀ 
 private def latch1InputsOk (κ : ℕ) (b₀ b₁ : Bool) (s : ReactiveSFEState 1) : Prop :=
   s.secParam = κ ∧ ∀ p ∈ s.inputs, match p with | ((r, _), v) => v = [latch1Bit b₀ b₁ r]
 
-private def latch1GoodIn (b₀ b₁ : Bool) : ReactiveSFEInput → Prop
-  | .input r v => v = [latch1Bit b₀ b₁ r]
-  | .query _ => True
-
 private def latch1GoodRep (F : ℕ × List Bool → List Bool) (κ : ℕ) (b₀ b₁ : Bool) :
     ReactiveSFEInput → Option (SFEOutput (List Bool)) → Prop
   | .query 0, o => o = some (.output [false]) → (F (κ, [false, b₀])).getD 1 false = false
   | .query 1, o => o = some (.output [b₀]) →
-      (F (κ, [(F (κ, [false, b₀])).getD 0 false, b₁])).getD 1 false = b₀
-  | _, _ => True
+      (F (κ, [(F (κ, [false, b₀])).getD 0 false, b₁])).getD 1 false = b₀ | _, _ => True
 
 private def latch1SafeProg (F : ℕ × List Bool → List Bool) (κ : ℕ) (b₀ b₁ : Bool) :
     ProbOracleComp Latch1Spec Bool → Prop
-  | .pure b => b = false
-  | .liftBind (.inl _) _ => False
-  | .liftBind (.inr (.inl (_, x))) k =>
-    latch1GoodIn b₀ b₁ x ∧ ∀ o, latch1GoodRep F κ b₀ b₁ x o → latch1SafeProg F κ b₀ b₁ (k o)
+  | .pure b => b = false | .liftBind (.inl _) _ => False
+  | .liftBind (.inr (.inl (_, x))) k => (match x with
+      | .input r v => v = [latch1Bit b₀ b₁ r] | .query _ => True) ∧
+      ∀ o, latch1GoodRep F κ b₀ b₁ x o → latch1SafeProg F κ b₀ b₁ (k o)
   | .liftBind (.inr (.inr _)) k => ∀ r, latch1SafeProg F κ b₀ b₁ (k r)
 
 private theorem latch1_onInput_ok {F κ b₀ b₁ s x} (hs : latch1InputsOk κ b₀ b₁ s)
-    (hx : latch1GoodIn b₀ b₁ x) :
+    (hx : match x with | .input r v => v = [latch1Bit b₀ b₁ r] | .query _ => True) :
     latch1InputsOk κ b₀ b₁ (s.onInput reactiveSFEOfBCLatch1Cfg F 0 x).2 ∧
       latch1GoodRep F κ b₀ b₁ x (s.onInput reactiveSFEOfBCLatch1Cfg F 0 x).1 := by
   rcases x with ⟨r, v⟩ | r <;> dsimp only [ReactiveSFEState.onInput]
@@ -785,18 +754,16 @@ private theorem latch1_onInput_ok {F κ b₀ b₁ s x} (hs : latch1InputsOk κ b
     have hri t (ht : (s.inputs.lookup (t, 0)).isSome) : s.roundInputs t 0 = [latch1Bit b₀ b₁ t] :=
       let ⟨v, hv⟩ := Option.isSome_iff_exists.mp ht
       let ⟨_, _, hl, _⟩ := List.lookup_eq_some_iff.mp hv
-      by simpa [ReactiveSFEState.roundInputs, hv] using
-        (hs.2 ((t, 0), v) (by simp [hl]) : v = [latch1Bit b₀ b₁ t])
+      by simpa [ReactiveSFEState.roundInputs, hv] using hs.2 ((t, 0), v) (by simp [hl])
     rcases r with _ | _ | _ <;> split_ifs with _ _ hp <;>
-      simp only [latch1GoodRep, Option.some.injEq, reduceCtorEq, false_implies]
-    · intro ho
-      simpa [reactiveSFEOfBCLatch1Cfg, hs.1, reactiveSFEEvalAt, reactiveSFEStateAt, List.ofFn_succ,
-        latch1Bit, hri 0 ((s.prefixSubmitted_eq_true 0).mp hp 0 le_rfl 0)] using ho
-    · intro ho
-      have hp' := (s.prefixSubmitted_eq_true 1).mp hp
-      simpa [reactiveSFEOfBCLatch1Cfg, hs.1, reactiveSFEEvalAt, reactiveSFEStateAt,
-        reactiveSFENextState, List.ofFn_succ, latch1Bit, hri 0 (hp' 0 (Nat.zero_le 1) 0),
-        hri 1 (hp' 1 le_rfl 0)] using ho
+      simp only [latch1GoodRep, Option.some.injEq, reduceCtorEq, false_implies,
+        reactiveSFEOfBCLatch1Cfg, hs.1, reactiveSFEEvalAt, reactiveSFEStateAt,
+        reactiveSFENextState, List.ofFn_succ]
+    · exact fun ho => by
+        simpa [latch1Bit, hri 0 ((s.prefixSubmitted_eq_true 0).mp hp 0 le_rfl 0)] using ho
+    · have hp' := (s.prefixSubmitted_eq_true 1).mp hp
+      exact fun ho => by
+        simpa [latch1Bit, hri 0 (hp' 0 (Nat.zero_le 1) 0), hri 1 (hp' 1 le_rfl 0)] using ho
 
 /-- Necessity of `hCeval` (and stateful cross-round semantics) on `reactiveSFEOfBCLatch1Env`: for
 every `F` disagreeing with the 1-bit latch on round `0`'s or round `1`'s output bit, **every**
@@ -815,32 +782,31 @@ theorem advantage_reactiveSFEOfBCLatch1_mismatch_eq_one (b₀ b₁ : Bool) (κ :
       (TypedPush.exec (ucTypedPushSystem (fReactiveSFE 1 reactiveSFEOfBCLatch1Cfg F).toProtocol
         Sim ∅ (reactiveSFEOfBCLatch1Env b₀ b₁) κ) z fuelI).eval = 1 := by
   let φ := (fReactiveSFE 1 reactiveSFEOfBCLatch1Cfg F).toProtocol
+  let M := execMachine φ Sim κ ∅
   have hss qs k (hk : latch1SafeProg F κ b₀ b₁ k) : latch1SafeProg F κ b₀ b₁ (latch1Send qs k) :=
     List.rec hk (fun _ _ ih _ => ih) qs
   have hsafe : latch1SafeProg F κ b₀ b₁ (reactiveSFEOfBCLatch1Env b₀ b₁ κ z) :=
-    ⟨rfl, fun _ _ => hss _ _ ⟨trivial, fun r₀ h₀ => ⟨rfl, fun _ _ => hss _ _ ⟨trivial, fun r₁ h₁ =>
-      match r₀, r₁ with
+    ⟨rfl, fun _ _ => hss _ _ ⟨trivial, fun r₀ h₀ => ⟨rfl, fun _ _ => hss _ _ ⟨trivial,
+      fun r₁ h₁ => match r₀, r₁ with
       | some (.output _), some (.output _) => decide_eq_false fun ⟨a, b⟩ =>
           hF.elim (fun h => nomatch (h₀ (a ▸ rfl)).symm.trans h) (· (h₁ (b ▸ rfl)))
       | some (.output _), none | some (.output _), some .aborted
       | none, _ | some .aborted, _ => rfl⟩⟩⟩⟩
+  have hlb {q c} (s : M.State) : M.runFrom (α := Bool) (.liftBind (.inr q) c) s =
+      (M.handle q).run s >>= fun y => M.runFrom (c y.1) y.2 := rfl
   have hrun (p : ProbOracleComp Latch1Spec Bool) (hp : latch1SafeProg F κ b₀ b₁ p)
-      (st : (execMachine φ Sim κ ∅).State) (hs : latch1InputsOk κ b₀ b₁ st.2) :
-      (Machine.closeEval ((execMachine φ Sim κ ∅).runFrom p st)).map Prod.fst = PMF.pure false := by
+      (st : M.State) (hs : latch1InputsOk κ b₀ b₁ st.2) :
+      (Machine.closeEval (M.runFrom p st)).map Prod.fst = PMF.pure false := by
     induction p generalizing st with
     | pure b => exact (show b = false from hp) ▸ PMF.pure_map Prod.fst (false, st)
     | liftBind u c ih =>
       rcases u with _ | (⟨j, x⟩ | q)
       · exact hp.elim
       · obtain rfl := Fin.eq_zero j
-        change (Machine.closeEval (((execMachine φ Sim κ ∅).handle (.inl (0, x))).run st >>=
-          fun y => (execMachine φ Sim κ ∅).runFrom (c y.1) y.2)).map Prod.fst = PMF.pure false
-        rw [execMachine_handle_inl_of_notMem φ Sim κ ∅ (Finset.notMem_empty 0)]
-        obtain ⟨hP', hR'⟩ := latch1_onInput_ok hs hp.1
+        rw [hlb, execMachine_handle_inl_of_notMem φ Sim κ ∅ (Finset.notMem_empty 0)]
+        obtain ⟨hP', hR'⟩ := latch1_onInput_ok hs (x := x) (by cases x <;> exact hp.1)
         exact ih _ (hp.2 _ hR') (st.1, _) hP'
-      · change (Machine.closeEval (((execMachine φ Sim κ ∅).handle (.inr q)).run st >>=
-          fun y => (execMachine φ Sim κ ∅).runFrom (c y.1) y.2)).map Prod.fst = PMF.pure false
-        rw [execMachine_handle_inr, Machine.closeEval_bind, Machine.closeEval_map,
+      · rw [hlb, execMachine_handle_inr, Machine.closeEval_bind, Machine.closeEval_map,
           closeEval_runFrom_liftNet, PMF.map_bind, PMF.bind_map]
         refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨⟨r, sA'⟩, sP'⟩ hy =>
           ih r (hp r) (sA', sP') (ProbOracleComp.runWith_invariant _ (latch1InputsOk κ b₀ b₁)
@@ -849,17 +815,14 @@ theorem advantage_reactiveSFEOfBCLatch1_mismatch_eq_one (b₀ b₁ : Bool) (κ :
         · rw [corruptRouter_handle_inr_inl_of_notMem _ _ (Finset.notMem_empty _)] at hmem
           exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hmem)).2 ▸ ht
         · rw [corruptRouter_handle_inr_inr] at hmem
-          have ht' : t' = (ReactiveSFEState.onBackdoor reactiveSFEOfBCLatch1Cfg bq t).2 :=
-            (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hmem)).2
-          rw [ht']
+          obtain rfl := (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hmem)).2
           cases bq <;> dsimp only [ReactiveSFEState.onBackdoor] <;> (try split_ifs) <;> exact ht
   have hpull : (UC.exec φ Sim ∅ (reactiveSFEOfBCLatch1Env b₀ b₁) κ z).eval = PMF.pure false := by
     rw [eval_exec_eq_bind_closeProgram]
     refine PMF.bind_eq_pure_of_forall_mem_support fun sA _ =>
-      PMF.bind_eq_pure_of_forall_mem_support fun sP hsP => ?_
-    obtain rfl : sP = { secParam := κ } := (PMF.mem_support_pure_iff _ _).mp hsP
-    simpa only [ProbComp.eval_map, Machine.closeEval] using
-      hrun _ hsafe (sA, { secParam := κ }) ⟨rfl, by simp⟩
+      PMF.bind_eq_pure_of_forall_mem_support fun sP hsP => by
+        rw [(PMF.mem_support_pure_iff _ _).mp hsP]
+        simpa only [ProbComp.eval_map, Machine.closeEval] using hrun _ hsafe (sA, _) ⟨rfl, by simp⟩
   obtain ⟨_, hR, _⟩ := eval_run_reactiveSFEOfBCLatch1_honest_complete b₀ b₁ κ z
   rw [eval_exec, hR fuelR hfuelR, PMF.pure_map,
     eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false φ Sim ∅ _ κ z hpull fuelI]
