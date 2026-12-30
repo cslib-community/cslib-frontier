@@ -32,17 +32,16 @@ r` and `a * Q ≡ 1 (mod q)`.
   `q` and zeroing all others.
 * `Cslib.ForMathlib.ZMod.primeBlockEmbed`: zero-extension additive homomorphism from a
   constant-modulus block `{k : κ // m k = q} → ZMod q` into `∀ k : κ, ZMod (m k)`.
+* `Cslib.ForMathlib.ZMod.primeBlockProj`: restriction additive homomorphism from
+  `∀ k : κ, ZMod (m k)` to the constant-modulus block `{k : κ // m k = q} → ZMod q`.
 * `Cslib.ForMathlib.ZMod.primeBlockSubgroup`: constant-modulus-`q` isotypic block subgroup
   obtained by pulling an `AddSubgroup` back along `primeBlockEmbed`.
 
 ## Main results
 
 * `Cslib.ForMathlib.ZMod.primeProj_apply`: coordinatewise evaluation of `primeProj`.
-* `Cslib.ForMathlib.ZMod.primeBlockEmbed_apply`: coordinatewise evaluation of `primeBlockEmbed`.
 * `Cslib.ForMathlib.ZMod.primeBlockEmbed_restrict`: zero-extending a constant-modulus restriction
   recovers `primeProj`.
-* `Cslib.ForMathlib.ZMod.mem_primeBlockSubgroup`: membership characterization of
-  `primeBlockSubgroup`.
 * `Cslib.ForMathlib.ZMod.primeProj_mem_of_addSubgroup`: every additive subgroup of
   `∀ k, ZMod (m k)` is closed under `primeProj m q`.
 * `Cslib.ForMathlib.ZMod.mem_addSubgroup_iff_forall_primeProj`: membership in an additive subgroup
@@ -94,12 +93,30 @@ def primeBlockEmbed {κ : Type*} (m : κ → ℕ) (q : ℕ) :
     primeBlockEmbed m q v k = if hk : m k = q then hk.symm ▸ v ⟨k, hk⟩ else 0 :=
   (rfl)
 
+/-- Restriction additive homomorphism from `∀ k : κ, ZMod (m k)` to the constant-modulus block
+`{k : κ // m k = q} → ZMod q`. -/
+def primeBlockProj {κ : Type*} (m : κ → ℕ) (q : ℕ) :
+    (∀ k : κ, ZMod (m k)) →+ ({k : κ // m k = q} → ZMod q) where
+  toFun x k := k.property ▸ x k.val
+  map_zero' := funext fun ⟨_, h⟩ => by
+    cases h
+    rfl
+  map_add' _ _ := funext fun ⟨_, h⟩ => by
+    cases h
+    rfl
+
+/-- Coordinatewise evaluation of `primeBlockProj`. -/
+@[simp] theorem primeBlockProj_apply {κ : Type*} (m : κ → ℕ) (q : ℕ)
+    (x : ∀ k : κ, ZMod (m k)) (k : {k : κ // m k = q}) :
+    primeBlockProj m q x k = k.property ▸ x k.val :=
+  (rfl)
+
 /-- Zero-extending the constant-modulus-`q` restriction of `x` recovers `primeProj m q x`. -/
 theorem primeBlockEmbed_restrict {κ : Type*} (m : κ → ℕ) (q : ℕ)
     (x : ∀ k : κ, ZMod (m k)) :
-    primeBlockEmbed m q (fun k : {k : κ // m k = q} => k.property ▸ x k.val) = primeProj m q x :=
+    primeBlockEmbed m q (primeBlockProj m q x) = primeProj m q x :=
   funext fun k => by
-    simp only [primeBlockEmbed_apply, primeProj_apply]
+    simp only [primeBlockEmbed_apply, primeBlockProj_apply, primeProj_apply]
     split_ifs with hk
     · cases hk
       rfl
@@ -179,8 +196,7 @@ many distinct values is equivalent to membership of every constant-modulus restr
 theorem mem_addSubgroup_iff_forall_primeBlock {κ : Type*} (m : κ → ℕ)
     [∀ k, Fact (m k).Prime] (hm : (Set.range m).Finite)
     (H : AddSubgroup (∀ k : κ, ZMod (m k))) (x : ∀ k : κ, ZMod (m k)) :
-    x ∈ H ↔ ∀ q ∈ Set.range m,
-      (fun k : {k : κ // m k = q} => k.property ▸ x k.val) ∈ primeBlockSubgroup m q H := by
+    x ∈ H ↔ ∀ q ∈ Set.range m, primeBlockProj m q x ∈ primeBlockSubgroup m q H := by
   simp_rw [mem_primeBlockSubgroup, primeBlockEmbed_restrict]
   exact mem_addSubgroup_iff_forall_primeProj m hm H x
 

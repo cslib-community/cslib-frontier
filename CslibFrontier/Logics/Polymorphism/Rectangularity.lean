@@ -30,9 +30,9 @@ import Mathlib.Tactic.FinCases
 /-!
 # Coordinate Rectangularity, Hereditary Absorption-Freeness, and Minimal Prime-Linear Quotients
 
-This module establishes the rectangularity criteria and minimal prime-linear congruence structure
-for finite idempotent algebras over a positive-arity signature `AlgSig` and over the single-arity
-weak near-unanimity signature `wnuSig m`:
+This module establishes rectangularity criteria and minimal prime-linear congruence structure for
+idempotent algebras over a positive-arity signature `AlgSig` and over the single-arity weak
+near-unanimity signature `wnuSig m`:
 
 1. **Linked-component rectangularity criterion** (`isRectangularAt_iff_linkedComp_full`,
    `not_isRectangularAt_exists_linkedComp_abs_or_center`): an indexed relation `R ⊆ ∀ i, α i` is
@@ -61,8 +61,9 @@ weak near-unanimity signature `wnuSig m`:
    quotient isomorphic to a finite product of prime-field coordinatewise-sum algebras (and is proper
    with strictly smaller equivalence classes when `A` is nontrivial, special-WNU,
    binary-absorption-free, central-free, and admits no proper polynomially complete quotient), and
-   that every critical relation on a product of such minimal prime-linear quotients is cut out by a
-   single-prime affine equation `∑ i, f i (t i) = b` with surjective `wnuOp m`-homomorphisms `f i`.
+   that every critical relation on a finite product of such minimal prime-linear quotients (for
+   arbitrary, not necessarily finite, carriers `α : ι → Type v`) is cut out by a single-prime
+   affine equation `∑ i, f i (t i) = b` with surjective `wnuOp m`-homomorphisms `f i`.
 
 ## Boundary behavior
 
@@ -108,6 +109,8 @@ cited as background algebraic CSP context; no uninspected Zhuk theorem or page l
 * `Cslib.Logic.Polymorphism.IdemAlg.primeProduct_subalg_equiv_and_hyperplane`: injective affine
   parametrization and meet-irreducible hyperplane characterization of nonempty subalgebras of
   finite prime-field products.
+* `Cslib.Logic.Polymorphism.IdemAlg.isCong_minLinearCong`: congruence status of `minLinearCong A`
+  for arbitrary carriers.
 * `Cslib.Logic.Polymorphism.IdemAlg.minLinearCong_spec`: prime-field product structure and
   properness of `minLinearCong A`.
 * `Cslib.Logic.Polymorphism.IdemAlg.isCriticalRel_minLinearQuot_hyperplane`: single-prime surjective
@@ -139,6 +142,17 @@ proper nonempty absorbing subalgebra. -/
 @[expose] def minLinearCong {m : ℕ} [NeZero m] {α : Type u} (A : IdemAlg (wnuSig m) α) :
     SetRel α α :=
   ⋂ (θ : SetRel α α) (_ : ∃ hθ : A.IsCong θ, hθ.quotAlg.IsPrimeLinearWNU), θ
+
+/-- `minLinearCong A` is a congruence of `A` (including when no prime-linear congruence exists, in
+which case it equals `Set.univ`). -/
+theorem isCong_minLinearCong {m : ℕ} [NeZero m] {α : Type u} (A : IdemAlg (wnuSig m) α) :
+    A.IsCong (minLinearCong A) :=
+  ⟨⟨fun a => Set.mem_iInter₂.mpr fun _ ⟨hθ, _⟩ => hθ.1.refl a,
+    fun hab => Set.mem_iInter₂.mpr fun θ ⟨hθ, hm⟩ =>
+      hθ.1.symm (Set.mem_iInter₂.mp hab θ ⟨hθ, hm⟩),
+    fun hab hbc => Set.mem_iInter₂.mpr fun θ ⟨hθ, hm⟩ =>
+      hθ.1.trans (Set.mem_iInter₂.mp hab θ ⟨hθ, hm⟩) (Set.mem_iInter₂.mp hbc θ ⟨hθ, hm⟩)⟩,
+    isSubalg_iInter fun _ => isSubalg_iInter fun ⟨hθ, _⟩ => hθ.2⟩
 
 /-- Coordinatewise-sum `wnuSig m` idempotent algebra on `ZMod q` when `q ∣ m - 1`. -/
 @[expose] def zmodSumWNUAlg (m q : ℕ) [NeZero m] (hdvd : q ∣ m - 1) :
@@ -428,21 +442,20 @@ theorem classify_simple_binAbs_centralFree {m : ℕ} [NeZero m]
     rw [Equiv.trans_apply, hσ.equivOfEqId_op hσid, he]
     rfl
 
-/-- Every subdirect subalgebra of a finite product of `IsGoodPC` or `IsPrimeLinearWNU` algebras is
-rectangular at every coordinate (via `subdirect_pc_primeLinear_decomp` and Mal'cev closure). -/
+/-- Every subdirect subalgebra of a finite product of finite algebras that are either polynomially
+complete (with binary-absorption-freeness, central-freeness, and a Taylor term) or
+`IsPrimeLinearWNU` is rectangular at every coordinate (via `subdirect_pc_primeLinear_decomp` and
+Mal'cev closure). -/
 theorem isRectangularAt_of_pc_primeLinear {m : ℕ} [NeZero m]
-    {ι : Type u} [Finite ι] [DecidableEq ι] {α : ι → Type v}
+    {ι : Type u} [Finite ι] [DecidableEq ι] {α : ι → Type v} [∀ i, Finite (α i)]
     (A : ∀ i, IdemAlg (wnuSig m) (α i))
-    (hclass : ∀ i, IsGoodPC (A i) ∨ (A i).IsPrimeLinearWNU)
+    (hclass : ∀ i,
+      ((A i).IsPolynomiallyComplete ∧ (A i).IsBinAbsFree ∧
+        (A i).IsCentralFree ∧ (A i).HasTaylorTerm) ∨
+      (A i).IsPrimeLinearWNU)
     {R : Set (∀ i, α i)} (hR : (IdemAlg.pi A).IsSubalg R) (hsub : IsSubdirectPi R) (i : ι) :
     IsRectangularAt R i := by
-  have (j : ι) : Finite (α j) := match hclass j with
-    | .inl h => h.1
-    | .inr ⟨_, p, hp, e, _⟩ =>
-      have : NeZero p := ⟨hp.ne_zero⟩
-      Finite.of_equiv (ZMod p) e.symm
-  obtain ⟨hR_iff, hpair⟩ := subdirect_pc_primeLinear_decomp A
-    (fun j => (hclass j).imp (fun h => h.2.2) id) hR hsub
+  obtain ⟨hR_iff, hpair⟩ := subdirect_pc_primeLinear_decomp A hclass hR hsub
   intro t u a b hta htb hua
   have hcross {j : ι} (hj : (A j).IsPolynomiallyComplete) (hji : j ≠ i)
       (hiPC : (A i).IsPolynomiallyComplete) : ∃ w ∈ R, w i = b ∧ w j = u j := by
@@ -471,7 +484,7 @@ theorem isRectangularAt_of_pc_primeLinear {m : ℕ} [NeZero m]
         by simp only [Function.update_of_ne h2.symm]⟩
   · rcases hclass i with hiPC | hiPL
     · refine ⟨Function.update u i a, hua, fun j hj => ?_⟩
-      have hji : j ≠ i := fun h => hj.not_isPolynomiallyComplete (h ▸ hiPC.2.2.1)
+      have hji : j ≠ i := fun h => hj.not_isPolynomiallyComplete (h ▸ hiPC.1)
       simp only [Function.update_of_ne hji]
     · let ιL := {j : ι // (A j).IsPrimeLinearWNU}
       choose p hp e he using fun j : ιL => j.property.2
@@ -538,16 +551,37 @@ theorem isCriticalRel_of_pc_primeLinear_conAt_id {m : ℕ} [NeZero m]
 
 /-! ### Internal minimal prime-linear congruence helpers -/
 
-/-- `minLinearCong A` is a congruence of `A` (including when no prime-linear congruence exists, in
-which case it equals `Set.univ`). -/
-theorem isCong_minLinearCong {m : ℕ} [NeZero m] {α : Type u} (A : IdemAlg (wnuSig m) α) :
-    A.IsCong (minLinearCong A) :=
-  ⟨⟨fun a => Set.mem_iInter₂.mpr fun _ ⟨hθ, _⟩ => hθ.1.refl a,
-    fun hab => Set.mem_iInter₂.mpr fun θ ⟨hθ, hm⟩ =>
-      hθ.1.symm (Set.mem_iInter₂.mp hab θ ⟨hθ, hm⟩),
-    fun hab hbc => Set.mem_iInter₂.mpr fun θ ⟨hθ, hm⟩ =>
-      hθ.1.trans (Set.mem_iInter₂.mp hab θ ⟨hθ, hm⟩) (Set.mem_iInter₂.mp hbc θ ⟨hθ, hm⟩)⟩,
-    isSubalg_iInter fun _ => isSubalg_iInter fun ⟨hθ, _⟩ => hθ.2⟩
+/-- On an arbitrary `IdemAlg (wnuSig m) α`, the quotient by `minLinearCong A` embeds via an
+injective `wnuOp m`-preserving map into the product of prime fields `ZMod (p s)` (`p s ∣ m - 1`)
+indexed by all congruences of `A` with prime linear WNU quotient. -/
+private theorem minLinearCong_embed {m : ℕ} [NeZero m] {α : Type u}
+    (A : IdemAlg (wnuSig m) α) (hlin : A.IsCong (minLinearCong A)) :
+    let S := {θ : SetRel α α // ∃ hθ : A.IsCong θ, hθ.quotAlg.IsPrimeLinearWNU}
+    ∃ (p : S → ℕ) (_ : ∀ s, (p s).Prime) (_ : ∀ s, p s ∣ m - 1)
+      (emb : Quotient hlin.setoid → ∀ s : S, ZMod (p s)),
+      Function.Injective emb ∧
+      ∀ x : Fin m → Quotient hlin.setoid,
+        emb (hlin.quotAlg.op (wnuOp m) x) = fun s => ∑ k : Fin m, emb (x k) s := by
+  classical
+  let S := {θ : SetRel α α // ∃ hθ : A.IsCong θ, hθ.quotAlg.IsPrimeLinearWNU}
+  choose hθ hlinS using fun s : S => s.property
+  choose p hp e he using fun s : S => (hlinS s).2
+  let emb : Quotient hlin.setoid → ∀ s : S, ZMod (p s) :=
+    Quotient.lift (fun a s => e s (Quotient.mk (hθ s).setoid a)) fun a b hab => funext fun s =>
+      congrArg (e s) (Quotient.sound (Set.mem_iInter₂.mp hab s.val s.property))
+  refine ⟨p, hp, fun s => primeLinear_dvd_sub_one (e s) (he s), emb, ?_, ?_⟩
+  · intro q₁ q₂ hq
+    refine Quotient.inductionOn₂ q₁ q₂ (fun a b hab => Quotient.sound ?_) hq
+    exact Set.mem_iInter₂.mpr fun θ hθ_mem =>
+      Quotient.exact ((e ⟨θ, hθ_mem⟩).injective (congrFun hab ⟨θ, hθ_mem⟩))
+  · intro x
+    choose a ha using fun k => Quotient.exists_rep (x k)
+    have hx : x = fun k => Quotient.mk hlin.setoid (a k) := funext fun k => (ha k).symm
+    rw [hx, hlin.quotAlg_op_mk]
+    funext s
+    change e s (Quotient.mk (hθ s).setoid (A.op (wnuOp m) a)) = _
+    rw [← (hθ s).quotAlg_op_mk (wnuOp m) a, he s]
+    rfl
 
 /-- On a finite `IdemAlg (wnuSig m) α` admitting at least one prime-linear congruence, `2 ≤ m` and
 the quotient by `minLinearCong A` embeds via a `wnuOp m`-preserving map into a finite product of
@@ -563,30 +597,13 @@ theorem minLinearCong_embed_primeProduct {m : ℕ} [NeZero m] {α : Type u} [Fin
           emb (hlin.quotAlg.op (wnuOp m) x) = fun s => ∑ k : Fin m, emb (x k) s := by
   classical
   obtain ⟨_, _, hm, _⟩ := hex
-  let S := {θ : SetRel α α // ∃ hθ : A.IsCong θ, hθ.quotAlg.IsPrimeLinearWNU}
-  let idx : Fin (Nat.card S) ≃ S := (Finite.equivFin S).symm
-  choose hθ hlinS using fun s : Fin (Nat.card S) => (idx s).property
-  choose p hp e he using fun s : Fin (Nat.card S) => (hlinS s).2
-  let f (a : α) (s : Fin (Nat.card S)) : ZMod (p s) := e s (Quotient.mk (hθ s).setoid a)
-  let emb : Quotient hlin.setoid → ∀ s : Fin (Nat.card S), ZMod (p s) :=
-    Quotient.lift f fun a b hab => funext fun s =>
-      congrArg (e s) (Quotient.sound (Set.mem_iInter₂.mp hab (idx s).val (idx s).property))
-  refine ⟨hm, Nat.card S, p, hp, fun s => primeLinear_dvd_sub_one (e s) (he s), emb, ?_, ?_⟩
-  · intro q₁ q₂ hq
-    refine Quotient.inductionOn₂ q₁ q₂ (fun a b hab => Quotient.sound ?_) hq
-    refine Set.mem_iInter₂.mpr fun θ hθ_mem => ?_
-    obtain ⟨s, hs⟩ := idx.surjective ⟨θ, hθ_mem⟩
-    have hmk : e s (Quotient.mk (hθ s).setoid a) = e s (Quotient.mk (hθ s).setoid b) :=
-      congrFun hab s
-    exact (show (idx s).val = θ from congrArg Subtype.val hs) ▸ Quotient.exact ((e s).injective hmk)
-  · intro x
-    choose a ha using fun k => Quotient.exists_rep (x k)
-    have hx : x = fun k => Quotient.mk hlin.setoid (a k) := funext fun k => (ha k).symm
-    rw [hx, hlin.quotAlg_op_mk]
-    funext s
-    change e s (Quotient.mk (hθ s).setoid (A.op (wnuOp m) a)) = _
-    rw [← (hθ s).quotAlg_op_mk (wnuOp m) a, he s]
-    rfl
+  obtain ⟨p, hp, hdvd, emb, hemb_inj, hemb_op⟩ := minLinearCong_embed A hlin
+  let idx := (Finite.equivFin {θ : SetRel α α //
+    ∃ hθ : A.IsCong θ, hθ.quotAlg.IsPrimeLinearWNU}).symm
+  refine ⟨hm, _, fun s => p (idx s), fun s => hp (idx s), fun s => hdvd (idx s),
+    fun q s => emb q (idx s), fun q₁ q₂ h => hemb_inj (funext fun s =>
+      let ⟨r, hr⟩ := idx.surjective s; hr ▸ congrFun h r),
+    fun x => funext fun s => congrFun (hemb_op x) (idx s)⟩
 
 public section
 
@@ -720,7 +737,7 @@ theorem isRectangularAt_of_hereditarilyAbsFree {sig : AlgSig}
     · exact hDF fun D' h1 h2 hD' => hD_abs D' h1 h2 hD'.1
   exact ⟨hrect, fun hsub i => (isCong_conAt_of_isRectangularAt A hR (hsub i) (hrect i)).1⟩
 
-/-- Every subdirect subalgebra `R` of a finite product of finite nontrivial simple,
+/-- Every subdirect subalgebra `R` of a finite product of finite simple,
 binary-absorption-free, central-free, special-WNU algebras is rectangular at every coordinate; when
 `R` is critical, every `conAt R i` equals `SetRel.id` and `R` is either a binary `IsGoodPC`
 isomorphism graph on two coordinates covering `ι` or a single-prime affine hyperplane with all
@@ -729,7 +746,6 @@ theorem isRectangularAt_of_simple_binAbs_centralFree {m : ℕ} [NeZero m]
     {ι : Type u} [Fintype ι] [DecidableEq ι] {α : ι → Type v} [∀ i, Finite (α i)]
     (A : ∀ i, IdemAlg (wnuSig m) (α i))
     (hw : ∀ i, (A i).IsSpecialWNUTerm (wnuTerm m))
-    (hcard : ∀ i, 2 ≤ Nat.card (α i))
     (hsimp : ∀ i, (A i).IsSimple)
     (hBAF : ∀ i, (A i).IsBinAbsFree)
     (hCF : ∀ i, (A i).IsCentralFree)
@@ -747,14 +763,27 @@ theorem isRectangularAt_of_simple_binAbs_centralFree {m : ℕ} [NeZero m]
             e i ((A i).op (wnuOp m) x) = ∑ k : Fin m, e i (x k)) ∧
           (∀ i, c i ≠ 0) ∧
           ∀ t : ∀ i, α i, t ∈ R ↔ ∑ i : ι, c i * e i (t i) = b))) := by
-  have hclass (i : ι) : IsGoodPC (A i) ∨ (A i).IsPrimeLinearWNU :=
-    classify_simple_binAbs_centralFree (A i) (hw i) (hcard i) (hsimp i) (hBAF i) (hCF i)
+  have hparts (i : ι) :
+      ((A i).IsPolynomiallyComplete ∧ (A i).IsBinAbsFree ∧
+        (A i).IsCentralFree ∧ (A i).HasTaylorTerm) ∨
+      (A i).IsPrimeLinearWNU := by
+    by_cases hc : 2 ≤ Nat.card (α i)
+    · exact (classify_simple_binAbs_centralFree (A i) (hw i) hc
+        (hsimp i) (hBAF i) (hCF i)).imp (fun h => h.2.2) id
+    · have : Subsingleton (α i) := Finite.card_le_one_iff_subsingleton.mp (by omega)
+      exact .inl (subsingleton_isGoodPC_parts (A i))
   have hrect (i : ι) : IsRectangularAt R i :=
-    isRectangularAt_of_pc_primeLinear A hclass hR hsub i
+    isRectangularAt_of_pc_primeLinear A hparts hR hsub i
   refine ⟨hrect, fun hcrit => ?_⟩
   have hid (i : ι) : conAt R i = SetRel.id :=
     (hsimp i (conAt R i)
       (isCong_conAt_of_isRectangularAt A hR (hsub i) (hrect i)).1).resolve_right (hcrit.2.2 i)
+  have hclass (i : ι) : IsGoodPC (A i) ∨ (A i).IsPrimeLinearWNU := by
+    have hc : 2 ≤ Nat.card (α i) := by
+      by_contra hc
+      have : Subsingleton (α i) := Finite.card_le_one_iff_subsingleton.mp (by omega)
+      exact hcrit.2.2 i <| Set.eq_univ_of_forall fun ⟨a, b⟩ _ => by rw [Subsingleton.elim a b]
+    exact classify_simple_binAbs_centralFree (A i) (hw i) hc (hsimp i) (hBAF i) (hCF i)
   exact ⟨hid, isCriticalRel_of_pc_primeLinear_conAt_id A hclass hcrit hid⟩
 
 /-- For `2 ≤ m` and primes `q j ∣ m - 1`, every nonempty subalgebra `S` of
@@ -867,11 +896,12 @@ theorem minLinearCong_spec {m : ℕ} [NeZero m] {α : Type u} [Finite α] [Nonem
       exact hne <| Set.eq_univ_of_forall fun p => hlin.1.trans (hlin.1.symm (hall p.1)) (hall p.2)
     exact Finite.card_subtype_lt hb
 
-/-- Every critical relation `R` on a finite product of minimal prime-linear quotients of finite
-`IdemAlg (wnuSig m)` algebras is cut out by a single-prime affine equation `∑ i, f i (t i) = b`
-over `ZMod p` where each `f i` is a surjective `wnuOp m`-homomorphism. -/
+/-- Every critical relation `R` on a finite product of minimal prime-linear quotients of
+`IdemAlg (wnuSig m)` algebras (with arbitrary, not necessarily finite, carriers `α : ι → Type v`)
+is cut out by a single-prime affine equation `∑ i, f i (t i) = b` over `ZMod p` where each `f i`
+is a surjective `wnuOp m`-homomorphism. -/
 theorem isCriticalRel_minLinearQuot_hyperplane {m : ℕ} [NeZero m]
-    {ι : Type u} [Fintype ι] [DecidableEq ι] {α : ι → Type v} [∀ i, Finite (α i)]
+    {ι : Type u} [Fintype ι] [DecidableEq ι] {α : ι → Type v}
     (A : ∀ i, IdemAlg (wnuSig m) (α i))
     (hlin : ∀ i, (A i).IsCong (minLinearCong (A i)))
     {R : Set (∀ i, Quotient (hlin i).setoid)}
@@ -884,62 +914,62 @@ theorem isCriticalRel_minLinearQuot_hyperplane {m : ℕ} [NeZero m]
       ∀ t : ∀ i, Quotient (hlin i).setoid, t ∈ R ↔ ∑ i : ι, f i (t i) = b := by
   classical
   rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
-  · refine ⟨2, Nat.prime_two, isEmptyElim, 1, isEmptyElim, fun t => ?_⟩
-    have hnot : t ∉ R := fun ht =>
-      hR.2.1.2.1 (Set.eq_univ_of_forall fun u => Subsingleton.elim u t ▸ ht)
-    simp only [hnot, Finset.univ_eq_empty, Finset.sum_empty]
-    decide
-  have hα_ne (i : ι) : Nonempty (α i) := by_contra fun h =>
+  · exact ⟨2, Nat.prime_two, isEmptyElim, 1, isEmptyElim, fun t => iff_of_false
+      (fun ht => hR.2.1.2.1 (Set.eq_univ_of_forall fun u => Subsingleton.elim u t ▸ ht))
+      (by
+        simp only [Finset.univ_eq_empty, Finset.sum_empty]
+        decide)⟩
+  have : ∀ i, Nonempty (α i) := fun i => by_contra fun h =>
     hR.2.1.2.1 (Set.eq_univ_of_forall fun t => Quotient.inductionOn (t i) fun a => (h ⟨a⟩).elim)
-  have hm : 2 ≤ m := by
-    by_contra! hm1
-    exact hR.2.2 i₀ <| Set.eq_univ_of_forall fun ⟨q₁, q₂⟩ _ =>
-      Quotient.inductionOn₂ q₁ q₂ fun _ _ => by
-        rw [show Quotient.mk (hlin i₀).setoid _ = Quotient.mk (hlin i₀).setoid _ from
-          Quotient.sound (Set.mem_iInter₂.mpr fun _ ⟨_, hm', _⟩ => absurd hm' (by omega))]
-  choose _ hspec _ using fun i : ι => minLinearCong_spec (A i)
-  choose k q hq e he using hspec
-  let q' (s : Σ i : ι, Fin (k i)) : ℕ := q s.1 s.2
-  have he_sum (i : ι) (x : Fin m → Quotient (hlin i).setoid) :
-      e i ((hlin i).quotAlg.op (wnuOp m) x) = ∑ r : Fin m, e i (x r) :=
-    (he i x).trans (funext fun j => (Finset.sum_apply j Finset.univ fun r => e i (x r)).symm)
-  have hq_sum (s : Σ i : ι, Fin (k i)) (a : ZMod (q' s)) : m • a = a := by
-    simpa only [Pi.smul_apply, Pi.single_eq_same] using
-      congrFun (nsmul_eq_self_of_equiv_sum (e s.1) (he_sum s.1) (Pi.single s.2 a)) s.2
-  let Φ : (∀ i : ι, Quotient (hlin i).setoid) ≃ (∀ s : Σ i : ι, Fin (k i), ZMod (q' s)) :=
-    (Equiv.piCongrRight e).trans (Equiv.piCurry fun i (j : Fin (k i)) => ZMod (q i j)).symm
-  let P := IdemAlg.pi fun s : Σ i : ι, Fin (k i) => addCommGroupWNUAlg m (ZMod (q' s)) (hq_sum s)
-  have hS_mir : P.IsMeetIrredSubalg (Φ.symm ⁻¹' R) :=
-    hR.2.1.preimage_equiv (A := P) Φ.symm (by
-      intro n ⟨hnm⟩ y
-      subst n
-      exact funext fun i => (e i).injective <| by
-        change e i ((e i).symm fun j => ∑ r : Fin m, y r ⟨i, j⟩) =
-          e i ((hlin i).quotAlg.op (wnuOp m) fun r => (e i).symm fun j => y r ⟨i, j⟩)
-        simp only [Equiv.apply_symm_apply, he i])
-  have hS_ne : (Φ.symm ⁻¹' R).Nonempty := by
-    obtain ⟨t, htR, _⟩ := hR.1 i₀ (Quotient.mk _ (Classical.arbitrary _))
-    exact ⟨Φ t, by rwa [Set.mem_preimage, Φ.symm_apply_apply]⟩
-  obtain ⟨p, hp, c, b, _, hS_iff⟩ :=
-    (primeProduct_isMeetIrred_iff_hyperplane hm (q := q') (fun s => hq s.1 s.2) hq_sum hS_ne).mp
-      hS_mir
-  let f (i : ι) (y : Quotient (hlin i).setoid) : ZMod p :=
-    primeWeightedSum (fun j hj => c ⟨i, j⟩ hj) (e i y)
-  have hR_iff (t : ∀ i, Quotient (hlin i).setoid) : t ∈ R ↔ ∑ i : ι, f i (t i) = b := by
-    have ht : t ∈ R ↔ Φ t ∈ Φ.symm ⁻¹' R := by rw [Set.mem_preimage, Φ.symm_apply_apply]
-    exact ht.trans ((hS_iff (Φ t)).trans (by
-      rw [Fintype.sum_sigma]
-      simp only [f, primeWeightedSum_apply]
-      rfl))
-  refine ⟨p, hp, f, b, fun i => ⟨fun x => by simp only [f, he_sum i, map_sum], ?_⟩, hR_iff⟩
-  refine (primeWeightedSum_surjective hp (fun j hj => c ⟨i, j⟩ hj) ?_).comp (e i).surjective
-  by_contra! hc0
-  refine hR.2.2 i (Set.eq_univ_of_forall fun _ t => ?_)
-  simp only [hR_iff]
-  refine (congrArg (· = b) (Finset.sum_congr rfl fun i' _ => ?_)).to_iff
-  rcases eq_or_ne i' i with rfl | hi'
-  · simp only [Function.update_self, f, primeWeightedSum_eq_zero hc0]
-  · simp only [Function.update_of_ne hi']
+  have hm : 2 ≤ m := by_contra fun hm1 => hR.2.2 i₀ <| Set.eq_univ_of_forall fun ⟨q₁, q₂⟩ _ =>
+    Quotient.inductionOn₂ q₁ q₂ fun a b =>
+      (Quotient.sound (Set.mem_iInter₂.mpr fun _ ⟨_, hm', _⟩ => (hm1 hm').elim) :
+        Quotient.mk (hlin i₀).setoid a = Quotient.mk (hlin i₀).setoid b) ▸ Iff.rfl
+  let S (i : ι) := {θ : SetRel (α i) (α i) // ∃ hθ : (A i).IsCong θ, hθ.quotAlg.IsPrimeLinearWNU}
+  choose p hp _ emb hemb_inj hemb_op using fun i : ι => minLinearCong_embed (A i) (hlin i)
+  let p' (s : Σ i, S i) : ℕ := p s.1 s.2
+  let Φ (t : ∀ i, Quotient (hlin i).setoid) (s : Σ i, S i) : ZMod (p' s) := emb s.1 (t s.1) s.2
+  have hΦ_op x : Φ ((IdemAlg.pi fun i => (hlin i).quotAlg).op (wnuOp m) x) = ∑ r, Φ (x r) :=
+    funext fun s => (congrFun (hemb_op s.1 fun r => x r s.1) s.2).trans
+      (Finset.sum_apply s Finset.univ fun r => Φ (x r)).symm
+  obtain ⟨t₀, ht₀, _⟩ := hR.1 i₀ (Quotient.mk _ (Classical.arbitrary _))
+  obtain ⟨q, hq, g, hR_iff⟩ := exists_primeFunctional_of_meetIrred hm p' (fun s => hp s.1 s.2)
+    Φ (fun _ _ h => funext fun i => hemb_inj i (funext fun s => congrFun h ⟨i, s⟩)) hΦ_op hR.2.1 ht₀
+  let G : (∀ s : Σ i, S i, ZMod (p' s)) →+ ZMod q := g.toAddMonoidHom.comp (primeBlockProj p' q)
+  let f (i : ι) (y : Quotient (hlin i).setoid) : ZMod q := G (Φ (Function.update t₀ i y) - Φ t₀)
+  have hiff t : t ∈ R ↔ ∑ i : ι, f i (t i) = 0 := by
+    rw [hR_iff t, ← LinearMap.toAddMonoidHom_coe g,
+      ← AddMonoidHom.comp_apply g.toAddMonoidHom (primeBlockProj p' q), ← map_sum]
+    refine (congrArg (G · = 0) (funext fun ⟨i, s⟩ => Eq.symm <| by
+      rw [Finset.sum_apply ⟨i, s⟩ Finset.univ (fun j => Φ (Function.update t₀ j (t j)) - Φ t₀),
+        Fintype.sum_eq_single i fun j hji => by simp [Φ, Function.update_of_ne hji.symm]]
+      simp only [Φ, Pi.sub_apply, Function.update_self])).to_iff
+  have hf_op i x : f i ((hlin i).quotAlg.op (wnuOp m) x) = ∑ r : Fin m, f i (x r) := by
+    rw [← map_sum]
+    refine congrArg G (funext fun ⟨j, s⟩ => ?_)
+    rcases eq_or_ne j i with rfl | hji
+    · have ht₀s := (congrFun (hemb_op j _) s).symm.trans
+        (congrArg (emb j · s) ((hlin j).quotAlg.op_idem (wnuOp m) (t₀ j)))
+      simp only [Φ, Pi.sub_apply, Function.update_self, Finset.sum_apply, Finset.sum_sub_distrib,
+        hemb_op, ht₀s]
+    · simp only [Φ, Pi.sub_apply, Function.update_of_ne hji, sub_self, Finset.sum_apply,
+        Finset.sum_const_zero]
+  refine ⟨q, hq, f, 0, fun i => ⟨hf_op i, fun z => ?_⟩, hiff⟩
+  obtain ⟨y, hy⟩ : ∃ y, f i y ≠ 0 := by
+    by_contra! hf0
+    refine hR.2.2 i <| Set.eq_univ_of_forall fun _ t => (hiff _).trans <|
+      (congrArg (· = 0) (Finset.sum_congr rfl fun j _ => by
+        rcases eq_or_ne j i with rfl | h
+        · simp only [Function.update_self, hf0]
+        · simp only [Function.update_of_ne h])).to_iff.trans (hiff _).symm
+  have : Fact q.Prime := ⟨hq⟩
+  let K := shiftAddSubgroup (r₀ := (0 : ZMod q))
+    (maltsev_image_of_map_sum hm (hf_op i) (isSubalg_univ _))
+    ⟨t₀ i, trivial, by simp only [f, Function.update_eq_self, sub_self, map_zero]⟩
+  obtain ⟨w, _, hw⟩ := mem_shiftAddSubgroup.mp (K.nsmul_mem
+    (mem_shiftAddSubgroup.mpr ⟨y, trivial, (zero_add _).symm⟩) (z * (f i y)⁻¹).val)
+  exact ⟨w, by simpa only [zero_add, nsmul_eq_mul, ZMod.natCast_zmod_val, mul_assoc,
+    inv_mul_cancel₀ hy, mul_one] using hw⟩
 
 end
 

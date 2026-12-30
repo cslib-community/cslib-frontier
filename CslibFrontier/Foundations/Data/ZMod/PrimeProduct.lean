@@ -43,7 +43,6 @@ subgroup `H : AddSubgroup (∀ j : κ, ZMod (q j))` when every `q j` is prime:
 
 ## Main results
 
-* `Cslib.ForMathlib.ZMod.primeWeightedSum_apply`: evaluation of `primeWeightedSum c`.
 * `Cslib.ForMathlib.ZMod.primeWeightedSum_eq_zero`: vanishing when all coefficients are zero.
 * `Cslib.ForMathlib.ZMod.primeWeightedSum_surjective`: surjectivity for prime `p` when at least one
   coefficient is nonzero.
@@ -208,7 +207,7 @@ theorem primeProduct_addSubgroup_equiv {κ : Type*} [Fintype κ]
       (mem_addSubgroup_iff_forall_primeBlock q (Set.finite_range q) H z).mp hz p.val (hp_mem p)
     exact ⟨y, funext fun j => by
       rw [hsum_at y ⟨q j, Finset.mem_image_of_mem q (Finset.mem_univ j)⟩ ⟨j, rfl⟩, hy]
-      simp only [primeBlockEmbed_apply, ↓reduceDIte]⟩
+      simp only [primeBlockEmbed_apply, primeBlockProj_apply, ↓reduceDIte]⟩
 
 end Cslib.ForMathlib.ZMod
 

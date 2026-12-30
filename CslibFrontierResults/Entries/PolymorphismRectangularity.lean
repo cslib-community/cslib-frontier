@@ -47,7 +47,7 @@ register_result "idem-alg-rectangular-linear-quotient" where
     and rectangularity of all subalgebras (yielding conAt congruences when subdirect); \
     (5) isRectangularAt_of_simple_binAbs_centralFree — rectangularity and critical-relation \
     PC-isomorphism-graph vs. single-prime hyperplane classification (with conAt R i = SetRel.id) \
-    for finite nontrivial simple binary-absorption-free central-free special-WNU families; \
+    for finite simple binary-absorption-free central-free special-WNU families; \
     (6) primeProduct_subalg_equiv_and_hyperplane — for 2 ≤ m and primes q j ∣ m - 1, injective \
     wnuOp m-preserving parametrization (with k' ≤ k, and k' < k when proper) and meet-irreducible \
     iff single-prime nonzero hyperplane characterization of nonempty subalgebras of finite \
@@ -57,6 +57,7 @@ register_result "idem-alg-rectangular-linear-quotient" where
     nonempty algebras; and \
     (8) isCriticalRel_minLinearQuot_hyperplane — single-prime affine hyperplane representation \
     ∑ i, f i (t i) = b with surjective wnuOp m-homomorphisms f i for critical relations on finite \
-    products of minimal prime-linear quotients (including the IsEmpty ι empty-relation boundary \
+    products of minimal prime-linear quotients over arbitrary (not necessarily finite) carriers \
+    α : ι → Type v (including the IsEmpty ι empty-relation boundary \
     with p = 2, f = isEmptyElim, b = 1). \
     Does not cover reduction soundness or the full finite-domain CSP dichotomy algorithm."

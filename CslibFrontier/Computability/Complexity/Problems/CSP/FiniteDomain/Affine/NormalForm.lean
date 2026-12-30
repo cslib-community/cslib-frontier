@@ -130,13 +130,7 @@ theorem exists_separating_primeEquation_of_nonempty {κ : Type*} [Finite κ] (m 
       simpa [H] using
         (mem_addSubgroup_iff_forall_primeProj m (Set.finite_range m) H (a - c)).mpr h)
   let ι := {k : κ // m k = m k₀}
-  let proj : (∀ k : κ, ZMod (m k)) →+ (ι → ZMod (m k₀)) :=
-    { toFun := fun x i => i.property ▸ x i.val
-      map_zero' := funext fun i => (by rintro _ rfl; rfl : ∀ {n : ℕ} (h : n = m k₀),
-        (h ▸ (0 : ZMod n) : ZMod (m k₀)) = 0) i.property
-      map_add' := fun x y => funext fun i => (by rintro _ rfl _ _; rfl :
-        ∀ {n : ℕ} (h : n = m k₀) (u v : ZMod n),
-          (h ▸ (u + v) : ZMod (m k₀)) = (h ▸ u) + (h ▸ v)) i.property (x i.val) (y i.val) }
+  let proj := primeBlockProj m (m k₀)
   let W : Submodule (ZMod (m k₀)) (ι → ZMod (m k₀)) :=
     AddSubgroup.toZModSubmodule (m k₀) (primeBlockSubgroup m (m k₀) H)
   have hmem_W (x : ∀ k, ZMod (m k)) : proj x ∈ W ↔ primeProj m (m k₀) x ∈ H := by
@@ -157,8 +151,7 @@ theorem exists_separating_primeEquation_of_nonempty {κ : Type*} [Finite κ] (m 
               refine Finset.sum_congr rfl fun i _ => ?_
               rw [ZMod.natCast_zmod_val, (by rintro _ _ rfl z; exact ZMod.natCast_zmod_val z :
                 ∀ {n : ℕ} [NeZero n] (h : n = m k₀) (z : ZMod n),
-                  (z.val : ZMod (m k₀)) = h ▸ z) i.property (x i.val)]
-              rfl
+                  (z.val : ZMod (m k₀)) = h ▸ z) i.property (x i.val), ← primeBlockProj_apply]
         _ = f (∑ i : ι, proj x i • Pi.single i 1) := by
             simp only [map_sum, map_smul, smul_eq_mul]
             exact Finset.sum_congr rfl fun i _ => mul_comm _ _
