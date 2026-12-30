@@ -36,22 +36,18 @@ at a suffix `r` and a depth `depth`, with `h = T.inputLanes r depth` lanes:
   `stageBits T.fieldGrowth W0` of the width, so it is at most a coefficient `C_tpp`, fixed by the
   tables and the decision parameters, times `m.log2 + T.fieldGrowth + 12`.
 
-The coefficient `C_tpp` enters the issue cost, so it is chosen before every other quantity. A
-clock of which an eighth covers every step count up to the issue bound, and another eighth covers
-the extra term, then satisfies `hwork`.
+The coefficient `C_tpp` enters the issue cost, so it is chosen before every other quantity.
 
-At the border clocks the issue cost is a polynomial in the word width `wc`, which
-`exists_issue_cost_threshold` fits under the shorter clock for every small reservation exponent.
-The lanes and the digits of the local clock are at most linear in `wc`, because
-`2 ^ h * m ^ (1 / 20) ≤ 16 * U < 2 ^ (wc + 4)` for the larger clock `U` (`fits_border_clock`), so
-the issue bound applies at the width `20 * (wc + 4)`. Every constant multiple of the sum of the
-reservation `R` and the scaled work then eventually fits the shorter clock.
+At the border clocks the issue cost is a polynomial in the word width `wc`, and
+`exists_issue_cost_threshold` fits every constant multiple of the issue bound plus `R` times the
+cost under the shorter clock, for every small reservation exponent. The lanes and the digits of
+the local clock are at most linear in `wc`, because `2 ^ h * m ^ (1 / 20) ≤ 16 * U < 2 ^ (wc + 4)`
+for the larger clock `U` (`fits_border_clock`), so the issue bound applies at the width
+`20 * (wc + 4)`. Every constant multiple of the sum of the reservation `R` and the scaled work then
+eventually fits the shorter clock, which covers the premise `hwork`.
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.exists_diagonalWork_le_clock`: the premise
-  `hwork` of `diagonal_verifier_clock` at the jobs, arcs, guess bits and position steps of the
-  tables.
 * `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.exists_diagonalWork_threshold`: at the
   border clocks, every constant multiple of the sum of the reservation and the scaled work
   eventually fits the shorter clock, for every small reservation exponent.
@@ -80,23 +76,14 @@ private theorem positionTicks_le {K D : Type} [Fintype D] (T : BlockTables K D)
   ring_nf
   omega
 
-/-- **The work of the diagonal schedule fits its clock.** Fix block tables `T` and the decision
-parameters `i`, `t`, `d` and `per`. There is a coefficient `C_tpp` with the following property. At
-a suffix `r` and a depth `depth`, with `h = T.inputLanes r depth` lanes and
-`outB = T.outputBases depth h` output bases, take the `outB * 2 ^ r` jobs, the
-`outB * deg * 2 ^ r` arcs, the guess bits `guessBitCharge T T.fieldGrowth r depth h W0` of an
-initial width `W0` of at most `m.log2 + 1` bits, and `DecisionRoot.positionTicks T i t d per W0`
-steps per position. Assume the premises of `diagonal_issue_bound` on `n`, `h`, `wc`, `m`, `qDir`,
-`U`, the halo, the base and the payload bits `Rc`. Suppose that eight times every step count up to
-`U * (n ^ (-δ) + n ^ (-(7 * ε / 400)))` times `diagonalIssueCost` is at most `clock`, where the
-cost is taken at `C_tpp`, with the words per position and the growth bits of one stage scaled by
-the bound `wc + 6` on the number of stages, and that `extra ≤ clock / 8`. Then `extra` plus
-`1000 * (wc + 1) ^ 4` times the work `diagonalWork` is at most `clock / 4`. This is the premise
-`hwork` of `diagonal_verifier_clock` with `h` lanes. -/
-theorem exists_diagonalWork_le_clock {K D : Type} [Fintype D] (T : BlockTables K D)
+/-- At one input length, the scaled work of the diagonal schedule is at most the issue bound of
+`diagonal_issue_bound`. The coefficient `C_tpp` of the position steps is fixed by the tables and
+the decision parameters, and the words per position and the growth bits of one stage are scaled by
+the bound `wc + 6` on the number of stages. -/
+private theorem exists_diagonalWork_le_issue {K D : Type} [Fintype D] (T : BlockTables K D)
     (i t : Params) (d per : ℕ) :
-    ∃ C_tpp : ℕ, ∀ {n U m wc r depth W0 Rc qDir base halo adm deg Kcard C_T hdrBound energy
-      extra clock : ℕ} {ε δ : ℝ},
+    ∃ C_tpp : ℕ, ∀ {n U m wc r depth W0 Rc qDir base halo adm deg Kcard C_T energy : ℕ}
+      {ε δ : ℝ},
       let h := T.inputLanes r depth
       let outB := T.outputBases depth h
       let G := guessBitCharge T T.fieldGrowth r depth h W0
@@ -105,26 +92,21 @@ theorem exists_diagonalWork_le_clock {K D : Type} [Fintype D] (T : BlockTables K
       ((2 ^ h : ℕ) : ℝ) ≤ 16 * (U : ℝ) / (m : ℝ) ^ (1 / 20 : ℝ) →
       (1 / 2 : ℝ) * (n : ℝ) ^ (7 * ε / 400) ≤ (m : ℝ) ^ (7 / 400 : ℝ) →
       (halo : ℝ) ≤ 3 * (C_T : ℝ) * (m : ℝ) ^ (13 / 400 : ℝ) →
-      (base : ℝ) ≤ (600 * (C_T : ℝ) + 4 * (hdrBound : ℝ) + 2000) *
-        ((wc + 6 : ℕ) : ℝ) * (m : ℝ) ^ (13 / 400 : ℝ) →
+      (base : ℝ) ≤ (600 * (C_T : ℝ) + 2000) * ((wc + 6 : ℕ) : ℝ) * (m : ℝ) ^ (13 / 400 : ℝ) →
       W0.size ≤ m.log2 + 1 →
       (Rc : ℝ) ≤ 1 + (U : ℝ) * (n : ℝ) ^ (-δ) *
         ((8 * (wc + 6) ^ 4 * (257 * deg + energy) : ℕ) : ℝ) →
-      (∀ ticks : ℕ, (ticks : ℝ) ≤ (U : ℝ) * ((n : ℝ) ^ (-δ) + (n : ℝ) ^ (-(7 * ε / 400))) *
-          diagonalIssueCost deg Kcard adm C_T C_tpp hdrBound
+      ((1000 * (wc + 1) ^ 4 * diagonalWork (outB * 2 ^ r) (outB * deg * 2 ^ r) G Rc deg qDir
+          base halo wc Kcard m.log2 (h * 2 ^ h) tpp adm : ℕ) : ℝ) ≤
+        (U : ℝ) * ((n : ℝ) ^ (-δ) + (n : ℝ) ^ (-(7 * ε / 400))) *
+          diagonalIssueCost deg Kcard adm C_T C_tpp 0
             ((wc + 6) * (guessRows T.port 0 T.degrees 1 * 8))
             ((wc + 6) * (T.nextBases 1 * Fintype.card D))
-            ((wc + 6) * Nat.clog 2 (T.fieldGrowth + 1)) T.fieldGrowth energy wc →
-        8 * ticks ≤ clock) →
-      extra ≤ clock / 8 →
-      extra + 1000 * (wc + 1) ^ 4 *
-          diagonalWork (outB * 2 ^ r) (outB * deg * 2 ^ r) G Rc deg qDir base halo wc Kcard m.log2
-            (h * 2 ^ h) tpp adm ≤
-        clock / 4 := by
+            ((wc + 6) * Nat.clog 2 (T.fieldGrowth + 1)) T.fieldGrowth energy wc := by
   refine ⟨DecisionRoot.positionTicks T i t d per 0 + 5 +
     22 * (guessRows T.port 0 T.degrees 1 * 8 + T.nextBases 1 * Fintype.card D), ?_⟩
-  intro n U m wc r depth W0 Rc qDir base halo adm deg Kcard C_T hdrBound energy extra clock ε δ
-    h outB G tpp hn hw hd hq hpos hsave hhalo hbase hW0 hRc hissue hextra
+  intro n U m wc r depth W0 Rc qDir base halo adm deg Kcard C_T energy ε δ
+    h outB G tpp hn hw hd hq hpos hsave hhalo hbase hW0 hRc
   have hJ : outB * 2 ^ r ≤ h * 2 ^ h := by
     have hv := volume_split T r depth 0 h
     rw [Nat.zero_add] at hv
@@ -151,11 +133,8 @@ theorem exists_diagonalWork_le_clock {K D : Type} [Fintype D] (T : BlockTables K
   have htpp := (positionTicks_le T i t d per W0).trans
     (Nat.mul_le_mul_left _ (by omega : stageBits T.fieldGrowth W0 + 1 ≤
       m.log2 + 1 + T.fieldGrowth + 11))
-  have hwork : 8 * (1000 * (wc + 1) ^ 4 * diagonalWork (outB * 2 ^ r) (outB * deg * 2 ^ r) G Rc
-      deg qDir base halo wc Kcard m.log2 (h * 2 ^ h) tpp adm) ≤ clock :=
-    hissue _ (diagonal_issue_bound hn hw hd hq hpos hsave hhalo hbase hJ
-      ((Nat.mul_right_comm ..).trans_le (Nat.mul_le_mul_right deg hJ)) hG htpp hRc)
-  omega
+  exact diagonal_issue_bound hn hw hd hq hpos hsave hhalo (hbase.trans_eq (by norm_num)) hJ
+    ((Nat.mul_right_comm ..).trans_le (Nat.mul_le_mul_right deg hJ)) hG htpp hRc
 
 /-- The lane premise of `diagonal_issue_bound` caps the lanes and the digits of the local clock by
 the word width: if `2 ^ h ≤ 16 * U / m ^ (1 / 20)` and `U < 2 ^ wc`, then `2 ^ h` and
@@ -191,8 +170,10 @@ the decision parameters `i`, `t`, `d` and `per`, the coefficients `deg`, `Kcard`
 that for every reservation exponent `0 < ρ < η` and every constant `C`, every large `n` satisfies
 the following, at `R = 2 ^ ⌈n ^ ρ⌉₊`, the word width `wc = ⌈20 * logb 2 (n * R)⌉₊`, the larger
 clock `U = ⌈R * n ^ (1 + b)⌉₊` and the shorter clock `clock = ⌊R * n ^ (1 - b)⌋₊`. Take a local
-clock `m`, a suffix `r` and a depth `depth`, with `h = T.inputLanes r depth` lanes, and the jobs,
-arcs, guess bits and position steps of `exists_diagonalWork_le_clock`. If `2 ^ h` is at most
+clock `m`, a suffix `r` and a depth `depth`, with `h = T.inputLanes r depth` lanes and
+`outB = T.outputBases depth h` output bases, and take the `outB * 2 ^ r` jobs, the
+`outB * deg * 2 ^ r` arcs, the guess bits `guessBitCharge T T.fieldGrowth r depth h W0` and the
+steps `DecisionRoot.positionTicks T i t d per W0` per position. If `2 ^ h` is at most
 `16 * U / m ^ (1 / 20)`, `m ^ (7 / 400)` is at least half of `n ^ (7 * ε / 400)`, the halo and
 the base are at most `3 * C_T` and `600 * C_T + 1800` times `m ^ (13 / 400)`, the directory
 words have at most `2 * (m.log2 + 1)` bits, the initial width `W0` has at most `m.log2 + 1` bits
@@ -221,7 +202,7 @@ theorem exists_diagonalWork_threshold {K D : Type} [Fintype D] (T : BlockTables 
           diagonalWork (outB * 2 ^ r) (outB * deg * 2 ^ r)
             (guessBitCharge T T.fieldGrowth r depth h W0) Rc deg qDir base halo wc Kcard m.log2
             (h * 2 ^ h) (DecisionRoot.positionTicks T i t d per W0) adm) ≤ clock := by
-  obtain ⟨C_tpp, hWork⟩ := exists_diagonalWork_le_clock T i t d per
+  obtain ⟨C_tpp, hWork⟩ := exists_diagonalWork_le_issue T i t d per
   -- The issue bound applies at the width `v wc`, which covers `m.log2` and `h`.
   let v (w : ℕ) := 20 * (w + 4)
   let cost (w : ℕ) := diagonalIssueCost deg Kcard adm C_T C_tpp 0
@@ -234,28 +215,15 @@ theorem exists_diagonalWork_threshold {K D : Type} [Fintype D] (T : BlockTables 
   obtain ⟨η, hη, hFits⟩ := exists_issue_cost_threshold (a := 4 * δ / 3) (z := 7 * ε / 400) hb
     (by linarith only [hδ]) hε hcost
   refine ⟨η, hη, fun ρ hρ hρη C => ?_⟩
-  filter_upwards [hFits ρ hρ hρη (8 * (C + 1)), eventually_ge_atTop 2] with n hfit hn
+  filter_upwards [hFits ρ hρ hρη C, eventually_ge_atTop 2] with n hfit hn
   intro R wc U clock m r depth W0 Rc qDir base halo h outB hq hpos hsave hhalo hbase hW0 hRc
   rw [show 3 * (4 * δ / 3) / 4 = δ by ring] at hfit
   have hc : 0 < cost wc := by
     dsimp only [cost, diagonalIssueCost]
     positivity
-  have hfit' (ticks : ℕ) (ht : (ticks : ℝ) ≤
-      (U : ℝ) * ((n : ℝ) ^ (-δ) + (n : ℝ) ^ (-(7 * ε / 400))) * cost wc) :
-      8 * ticks ≤ clock / (C + 1) := by
-    have := hfit ticks (ht.trans (mul_le_mul_of_nonneg_right
-      (le_add_of_nonneg_right (Nat.cast_nonneg R)) (Nat.cast_nonneg _)))
-    rw [Nat.le_div_iff_mul_le C.succ_pos]
-    exact (Nat.mul_right_comm ..).trans_le this
-  have hextra : R ≤ clock / (C + 1) / 8 := by
-    have := hfit R ((le_add_of_nonneg_left (by positivity)).trans
-      (le_mul_of_one_le_right (by positivity) (Nat.one_le_cast.mpr hc)))
-    rw [Nat.le_div_iff_mul_le (by norm_num), Nat.le_div_iff_mul_le C.succ_pos]
-    calc R * 8 * (C + 1) = 8 * (C + 1) * R := by ring
-      _ ≤ clock := this
   obtain ⟨hw, hd⟩ := lanes_lt_of_lt_two_pow (fits_border_clock hn hb.le) hpos
-  have hbase' : (base : ℝ) ≤ (600 * (C_T : ℝ) + 4 * ((0 : ℕ) : ℝ) + 2000) *
-      ((v wc + 6 : ℕ) : ℝ) * (m : ℝ) ^ (13 / 400 : ℝ) :=
+  have hbase' : (base : ℝ) ≤ (600 * (C_T : ℝ) + 2000) * ((v wc + 6 : ℕ) : ℝ) *
+      (m : ℝ) ^ (13 / 400 : ℝ) :=
     hbase.trans (mul_le_mul_of_nonneg_right (le_trans (by norm_num)
       (le_mul_of_one_le_right (by positivity) (Nat.one_le_cast.mpr (by omega)))) (by positivity))
   have hRc' : (Rc : ℝ) ≤ 1 + (U : ℝ) * (n : ℝ) ^ (-δ) *
@@ -264,13 +232,15 @@ theorem exists_diagonalWork_threshold {K D : Type} [Fintype D] (T : BlockTables 
     dsimp only [v]
     gcongr
     omega
-  have key := hWork (n := n) (U := U) (wc := v wc) (r := r) (depth := depth) (hdrBound := 0)
-    (adm := adm) (Kcard := Kcard) (extra := R) (clock := clock / (C + 1))
-    (by exact_mod_cast (show 0 < n by omega))
+  have key := hWork (n := n) (U := U) (wc := v wc) (r := r) (depth := depth) (adm := adm)
+    (Kcard := Kcard) (by exact_mod_cast (show 0 < n by omega))
     (show h ≤ 20 * (wc + 4) + 6 by omega) (show m.log2 ≤ 20 * (wc + 4) by omega) hq hpos hsave
-    hhalo hbase' hW0 hRc' hfit' hextra
-  refine (Nat.mul_le_mul_left C ((Nat.add_le_add_left ?_ R).trans key)).trans
-    ((Nat.mul_le_mul (Nat.le_succ C) (Nat.div_le_self _ 4)).trans (Nat.mul_div_le clock (C + 1)))
+    hhalo hbase' hW0 hRc'
+  -- `R` is at most `R` times the cost, and the work at `wc` is at most the work at `v wc`.
+  apply hfit
+  rw [Nat.cast_add, add_mul, add_comm (R : ℝ)]
+  refine add_le_add ((Nat.cast_le.mpr ?_).trans key)
+    (le_mul_of_one_le_right (by positivity) (Nat.one_le_cast.mpr hc))
   dsimp only [diagonalWork, v]
   gcongr <;> omega
 
