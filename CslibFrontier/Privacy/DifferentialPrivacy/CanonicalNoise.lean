@@ -261,26 +261,25 @@ theorem fdp_laplaceMeasure_shift {ε : ℝ} (hε : 0 < ε) :
           rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le]
   exact ⟨toReal_le hle1, toReal_le hle2⟩
 
-private theorem laplaceMeasure_map_neg {ε : ℝ} (hε : 0 < ε) :
-    (laplaceMeasure 0 (1 / ε)).map Neg.neg = laplaceMeasure 0 (1 / ε) := by
-  have hσ : 0 < 1 / ε := div_pos one_pos hε
-  rw [laplaceMeasure_of_pos 0 hσ]
+private theorem laplaceMeasure_map_neg {b : ℝ} (hb : 0 < b) :
+    (laplaceMeasure 0 b).map Neg.neg = laplaceMeasure 0 b := by
+  rw [laplaceMeasure_of_pos 0 hb]
   ext s hs
   rw [Measure.map_apply measurable_neg hs, withDensity_apply _ (hs.preimage measurable_neg),
     withDensity_apply _ hs]
   conv_lhs =>
     rw [← Measure.map_neg_eq_self (volume : Measure ℝ), measurableEmbedding_neg.restrict_map,
-      lintegral_map (measurable_laplacePDF 0 (1 / ε)) measurable_neg]
+      lintegral_map (measurable_laplacePDF 0 b) measurable_neg]
   have hpre : Neg.neg ⁻¹' (Neg.neg ⁻¹' s) = s := by
     ext x
     simp
   rw [hpre]
   refine setLIntegral_congr_fun hs fun x _ => ?_
-  rw [laplacePDF_of_pos 0 hσ, laplacePDF_of_pos 0 hσ, sub_zero, sub_zero, abs_neg]
+  rw [laplacePDF_of_pos 0 hb, laplacePDF_of_pos 0 hb, sub_zero, sub_zero, abs_neg]
 
-/-- Exact one-sided tail probability of `laplaceMeasure 0 (1 / ε)` for `ε > 0` and `t ≥ 0`. -/
-theorem laplaceMeasure_real_Ioi {ε : ℝ} (hε : 0 < ε) {t : ℝ} (ht : 0 ≤ t) :
-    (laplaceMeasure 0 (1 / ε)).real (Ioi t) = (1 / 2) * Real.exp (-(ε * t)) := by
+/-- Exact one-sided tail probability of `laplaceMeasure 0 b` for `b > 0` and `t ≥ 0`. -/
+theorem laplaceMeasure_real_Ioi {b : ℝ} (hb : 0 < b) {t : ℝ} (ht : 0 ≤ t) :
+    (laplaceMeasure 0 b).real (Ioi t) = (1 / 2) * Real.exp (-t / b) := by
   have hgt : {x : ℝ | t < |x - 0|} = Iio (-t) ∪ Ioi t := by
     ext x
     simp [lt_abs, lt_neg, or_comm]
@@ -288,18 +287,18 @@ theorem laplaceMeasure_real_Ioi {ε : ℝ} (hε : 0 < ε) {t : ℝ} (ht : 0 ≤ 
     Set.disjoint_iff.mpr fun x ⟨h1, h2⟩ => by
       simp only [mem_Iio, mem_Ioi] at h1 h2
       linarith
-  have heq_neg : laplaceMeasure 0 (1 / ε) (Iio (-t)) = laplaceMeasure 0 (1 / ε) (Ioi t) := by
-    conv_lhs => rw [← laplaceMeasure_map_neg hε]
+  have heq_neg : laplaceMeasure 0 b (Iio (-t)) = laplaceMeasure 0 b (Ioi t) := by
+    conv_lhs => rw [← laplaceMeasure_map_neg hb]
     rw [Measure.map_apply measurable_neg measurableSet_Iio]
     congr 1
     ext x
     simp
-  have htot := laplaceMeasure_abs_sub_gt 0 (div_pos one_pos hε) ht
+  have htot := laplaceMeasure_abs_sub_gt 0 hb ht
   rw [hgt, measure_union hdisj measurableSet_Ioi, heq_neg, ← two_mul] at htot
   have hreal := congrArg ENNReal.toReal htot
   rw [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_ofReal (Real.exp_pos _).le]
     at hreal
-  rw [measureReal_def, show -(ε * t) = -t / (1 / ε) by field_simp [hε.ne']]
+  rw [measureReal_def]
   linarith
 
 private theorem laplaceMeasure_one_real_Ioi_half {ε : ℝ} (hε : 0 < ε) :
@@ -321,15 +320,16 @@ private theorem laplaceMeasure_one_real_Ioi_half {ε : ℝ} (hε : 0 < ε) :
       (measurableSet_singleton _), hnoatom, add_zero]
   have hneg : (laplaceMeasure 0 (1 / ε)).real (Iio (-1 / 2 : ℝ)) =
       (laplaceMeasure 0 (1 / ε)).real (Ioi (1 / 2 : ℝ)) := by
-    conv_lhs => rw [← laplaceMeasure_map_neg hε]
+    conv_lhs => rw [← laplaceMeasure_map_neg hσ]
     rw [map_measureReal_apply measurable_neg measurableSet_Iio]
     congr 1
     ext x
     simp only [mem_preimage, mem_Iio, mem_Ioi]
     constructor <;> intro h <;> linarith
   rw [hpre, measureReal_compl measurableSet_Iic, probReal_univ, hIio, hneg,
-    laplaceMeasure_real_Ioi hε (by norm_num)]
-  ring_nf
+    laplaceMeasure_real_Ioi hσ (by norm_num)]
+  congr 2
+  field_simp [hε.ne']
 
 private theorem laplacePDFReal_cmp_half {ε x : ℝ} (hε : 0 < ε) :
     (1 * laplacePDFReal 0 (1 / ε) x < laplacePDFReal 1 (1 / ε) x → 1 / 2 < x) ∧
@@ -384,8 +384,9 @@ theorem tradeOff_laplaceMeasure_one_mid {ε : ℝ} (hε : 0 < ε) :
     (fun x hx => Set.indicator_of_mem ((laplacePDFReal_cmp_half hε).1 hx) 1)
     (fun x hx => Set.indicator_of_notMem ((laplacePDFReal_cmp_half hε).2 hx) 1)
   have hP : ∫ x, ψ x ∂laplaceMeasure 0 (1 / ε) = (1 / 2) * Real.exp (-ε / 2) := by
-    rw [integral_indicator_one measurableSet_Ioi, laplaceMeasure_real_Ioi hε (by norm_num)]
-    ring_nf
+    rw [integral_indicator_one measurableSet_Ioi, laplaceMeasure_real_Ioi hσ (by norm_num)]
+    congr 2
+    field_simp [hε.ne']
   have hQ : ∫ x, ψ x ∂laplaceMeasure 1 (1 / ε) = 1 - (1 / 2) * Real.exp (-ε / 2) := by
     rw [integral_indicator_one measurableSet_Ioi, laplaceMeasure_one_real_Ioi_half hε]
   rw [hP, hQ] at hnp
@@ -466,34 +467,30 @@ satisfies **`f`-differential privacy** when the binary release mechanism `x ↦ 
   FDP Adj (fun x => bernoulliMeasure true false (φ x)) f
 
 private theorem convexOn_three_point {f : ℝ → ℝ} (hconv : ConvexOn ℝ (Icc (0 : ℝ) 1) f)
-    {x : ℝ} (hx : x ∈ Icc (0 : ℝ) 1) {a b : ℝ} (ha0 : 0 ≤ a) (hb0 : 0 ≤ b)
+    {x : ℝ} (hx : x ∈ Icc (0 : ℝ) 1) {a b : ℝ} (ha0 : 0 ≤ a)
     (hab : a ≤ b) (hb1 : b ≤ 1) :
     f ((1 - b) * 0 + (b - a) * x + a * 1) ≤ (1 - b) * f 0 + (b - a) * f x + a * f 1 := by
-  rcases eq_or_lt_of_le (sub_nonneg.mpr hb1) with h1b | h1b
-  · have hb_eq : b = 1 := by linarith
-    subst hb_eq
-    have hstep := hconv.2 hx ⟨zero_le_one, le_rfl⟩ (by linarith : 0 ≤ 1 - a) ha0 (by ring)
-    simpa [smul_eq_mul] using hstep
-  · have hst : 0 < 1 - a := by linarith
-    have h1 := hconv.2 ⟨le_rfl, zero_le_one⟩ hx
-      (div_nonneg (by linarith : 0 ≤ 1 - b) hst.le)
-      (div_nonneg (by linarith : 0 ≤ b - a) hst.le)
-      (by
-        field_simp [hst.ne']
-        ring)
-    have hmid_mem : (1 - b) / (1 - a) * 0 + (b - a) / (1 - a) * x ∈ Icc (0 : ℝ) 1 := by
-      refine ⟨add_nonneg (by norm_num) (mul_nonneg (div_nonneg (by linarith) hst.le) hx.1), ?_⟩
-      have hle1 : (b - a) / (1 - a) ≤ 1 := (div_le_one hst).mpr (by linarith)
-      nlinarith [hx.1, hx.2]
-    have h2 := hconv.2 hmid_mem ⟨zero_le_one, le_rfl⟩ hst.le ha0 (by ring)
-    have heq : (1 - a) * ((1 - b) / (1 - a) * 0 + (b - a) / (1 - a) * x) + a * 1 =
-        (1 - b) * 0 + (b - a) * x + a * 1 := by field_simp [hst.ne']
-    simp only [smul_eq_mul] at h1 h2
-    rw [heq] at h2
-    have h3 := mul_le_mul_of_nonneg_left h1 hst.le
-    have hrhs : (1 - a) * ((1 - b) / (1 - a) * f 0 + (b - a) / (1 - a) * f x) =
-        (1 - b) * f 0 + (b - a) * f x := by field_simp [hst.ne']
-    linarith
+  let w : Fin 3 → ℝ := fun i => match i with | 0 => 1 - b | 1 => b - a | 2 => a
+  let p : Fin 3 → ℝ := fun i => match i with | 0 => 0 | 1 => x | 2 => 1
+  have hw0 : ∀ i ∈ (Finset.univ : Finset (Fin 3)), 0 ≤ w i := fun i _ => by
+    fin_cases i
+    · dsimp [w]
+      linarith
+    · dsimp [w]
+      linarith
+    · exact ha0
+  have hwsum : ∑ i : Fin 3, w i = 1 := by
+    rw [Fin.sum_univ_three]
+    dsimp [w]
+    ring
+  have hpmem : ∀ i ∈ (Finset.univ : Finset (Fin 3)), p i ∈ Icc (0 : ℝ) 1 := fun i _ => by
+    fin_cases i
+    · exact ⟨le_rfl, zero_le_one⟩
+    · exact hx
+    · exact ⟨zero_le_one, le_rfl⟩
+  have h := hconv.map_sum_le hw0 hwsum hpmem
+  rw [Fin.sum_univ_three, Fin.sum_univ_three] at h
+  simpa only [w, p, smul_eq_mul] using h
 
 /-- **Characterization of `f`-DP tests** ([AwanVadhan2023, Lemma 4.1, p. 11 & App. F, pp. 13–14]):
 for symmetric adjacency and a symmetric trade-off function `f`, a test `φ : D → unitInterval`
@@ -538,11 +535,11 @@ theorem isFDPTest_iff {Adj : D → D → Prop} (hsym : ∀ ⦃x y⦄, Adj x y �
     have hanti : f α ≤ f (p * u + (1 - p) * v) := hf.1.2.2.1 hα'_mem hα hP
     have hconv : f (p * u + (1 - p) * v) ≤ 1 - (q * u + (1 - q) * v) := by
       rcases le_total v u with hvu | huv
-      · have h3 := convexOn_three_point hf.1.1 hp (hψ0 false) (hψ0 true) hvu (hψ1 true)
+      · have h3 := convexOn_three_point hf.1.1 hp (hψ0 false) hvu (hψ1 true)
         have harg : (1 - u) * 0 + (u - v) * p + v * 1 = p * u + (1 - p) * v := by ring
         rw [harg, hf1] at h3
         nlinarith [hψ1 true, hvu]
-      · have h3 := convexOn_three_point hf.1.1 h1mp (hψ0 true) (hψ0 false) huv (hψ1 false)
+      · have h3 := convexOn_three_point hf.1.1 h1mp (hψ0 true) huv (hψ1 false)
         have harg : (1 - v) * 0 + (v - u) * (1 - p) + u * 1 = p * u + (1 - p) * v := by ring
         rw [harg, hf1] at h3
         nlinarith [hψ1 false, huv]
@@ -992,30 +989,24 @@ theorem exists_perm_of_countTrue_eq {n : ℕ} {x y : Fin n → Bool}
 theorem sensitivity_countTrue (n : ℕ) :
     Sensitivity HammingAdjacent (fun x : Fin n → Bool => (countTrue x : ℝ)) 1 := by
   intro x y hxy
-  by_cases heq : x = y
-  · simp [heq]
-  · obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
-    have hupd := hxy.eq_update hi
-    have hsub : ∀ a b : Fin n → Bool, b = Function.update a i (b i) →
-        countTrue a ≤ countTrue b + 1 := by
-      intro a b hab
-      have hinc : (Finset.univ.filter fun j => a j = true) ⊆
-          insert i (Finset.univ.filter fun j => b j = true) := by
-        intro j hj
-        by_cases hji : j = i
-        · simp [hji]
-        · rw [Finset.mem_insert]
-          right
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-          rw [hab, Function.update_of_ne hji]
-          exact hj
-      exact (Finset.card_le_card hinc).trans (Finset.card_insert_le _ _)
-    have h1 : (countTrue x : ℝ) ≤ (countTrue y : ℝ) + 1 := by
-      exact_mod_cast hsub x y hupd
-    have h2 : (countTrue y : ℝ) ≤ (countTrue x : ℝ) + 1 := by
-      exact_mod_cast hsub y x (hxy.symm.eq_update hi.symm)
-    rw [abs_sub_le_iff]
-    constructor <;> linarith
+  have heq : ∀ z : Fin n → Bool, countTrue z = hammingDist z (fun _ => false) := fun z => by
+    simp [countTrue, hammingDist]
+  have h1 : (countTrue x : ℝ) ≤ (countTrue y : ℝ) + 1 := by
+    have hnat : countTrue x ≤ countTrue y + 1 := by
+      have htri := hammingDist_triangle x y (fun _ => false)
+      have hadj := hammingAdjacent_iff_hammingDist_le_one.mp hxy
+      rw [heq x, heq y]
+      omega
+    exact_mod_cast hnat
+  have h2 : (countTrue y : ℝ) ≤ (countTrue x : ℝ) + 1 := by
+    have hnat : countTrue y ≤ countTrue x + 1 := by
+      have htri := hammingDist_triangle y x (fun _ => false)
+      have hadj := hammingAdjacent_iff_hammingDist_le_one.mp hxy.symm
+      rw [heq y, heq x]
+      omega
+    exact_mod_cast hnat
+  rw [abs_sub_le_iff]
+  constructor <;> linarith
 
 /-- Expectation of a function of `countTrue x` under `P` equals the weighted sum against
 `binSumPMF P`. -/
@@ -1058,21 +1049,23 @@ theorem binSumPMF_mlr {n : ℕ} {P Q : PMF (Fin n → Bool)}
   · simp
   · simp
 
+private theorem countTrue_decide_lt {n k : ℕ} (hk : k ≤ n) :
+    countTrue (fun i : Fin n => decide (i.val < k)) = k := by
+  have hcard : (Finset.univ.filter fun i : Fin n => i.val < k).card = k := by
+    refine (Finset.card_bij (fun (i : Fin n) _ => i.val) ?_ ?_ ?_).trans (Finset.card_range k)
+    · intro i hi
+      simpa [Finset.mem_range] using hi
+    · intro i _ j _ hij
+      exact Fin.ext hij
+    · intro r hr
+      exact ⟨⟨r, (Finset.mem_range.mp hr).trans_le hk⟩, by simpa using Finset.mem_range.mp hr, rfl⟩
+  simpa [countTrue] using hcard
+
 private theorem exists_binary_step_pair {n : ℕ} {k : ℕ} (hk : k < n) :
     ∃ x y : Fin n → Bool, HammingAdjacent x y ∧ countTrue x = k ∧ countTrue y = k + 1 := by
   let x : Fin n → Bool := fun i => decide (i.val < k)
   let y : Fin n → Bool := Function.update x ⟨k, hk⟩ true
-  have hx : countTrue x = k := by
-    have hcard : (Finset.univ.filter fun i : Fin n => i.val < k).card = k := by
-      refine (Finset.card_bij (fun (i : Fin n) _ => i.val) ?_ ?_ ?_).trans (Finset.card_range k)
-      · intro i hi
-        simpa [Finset.mem_range] using hi
-      · intro i _ j _ hij
-        exact Fin.ext hij
-      · intro r hr
-        have hrn : r < n := (Finset.mem_range.mp hr).trans hk
-        exact ⟨⟨r, hrn⟩, by simpa using Finset.mem_range.mp hr, rfl⟩
-    simpa [countTrue, x] using hcard
+  have hx : countTrue x = k := countTrue_decide_lt hk.le
   have hy : countTrue y = k + 1 := by
     have hfilt : (Finset.univ.filter fun i : Fin n => y i = true) =
         insert ⟨k, hk⟩ (Finset.univ.filter fun i : Fin n => x i = true) := by
@@ -1208,7 +1201,7 @@ private theorem ump_binary_crossing_tail_pos {n : ℕ} {p φk ψk : Fin (n + 1) 
 /-- Single-crossing property for `f`-DP binary tests against a CND threshold test
 `k ↦ F(k - m)` ([AwanVadhan2023, Proof of Theorem 4.8, App. F, p. 17], repairing the `z_m < y`
 edge case by restricting the crossing index to `z_m ≥ y`). -/
-theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsTradeOffFunction f)
     {μ : Measure ℝ} (hμ : IsCND μ f) {p : Fin (n + 1) → ℝ} (hp : ∀ k, 0 ≤ p k)
     {α m : ℝ} (hα : 0 < α)
     {ψk : Fin (n + 1) → ℝ} (hψ0 : ∀ k, 0 ≤ ψk k) (hψ1 : ∀ k, ψk k ≤ 1)
@@ -1264,10 +1257,10 @@ theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOf
         rw [heq]
         exact hφ_pos_ge ⟨zm_nat + d, Nat.lt_succ_of_lt hlt⟩ (le_trans hy_zm (Nat.le_add_right _ _))
       have hrec : φk ⟨zm_nat + d + 1, hr⟩ = 1 - f (φk ⟨zm_nat + d, Nat.lt_succ_of_lt hlt⟩) := by
-        have h1 := hμ.cdf_eq_one_sub_of_pos hf.1 hφ_pos
+        have h1 := hμ.cdf_eq_one_sub_of_pos hf hφ_pos
         rw [heq] at h1
         exact h1
-      have hanti := hf.1.2.2.1 ⟨hψ0 _, hψ1 _⟩ ⟨cdf_nonneg μ _, cdf_le_one μ _⟩ hih
+      have hanti := hf.2.2.1 ⟨hψ0 _, hψ1 _⟩ ⟨cdf_nonneg μ _, cdf_le_one μ _⟩ hih
       calc ψk ⟨zm_nat + d + 1, hr⟩
           ≤ 1 - f (ψk ⟨zm_nat + d, Nat.lt_succ_of_lt hlt⟩) := hstep (zm_nat + d) hlt
         _ ≤ 1 - f (φk ⟨zm_nat + d, Nat.lt_succ_of_lt hlt⟩) := by linarith
@@ -1277,14 +1270,14 @@ theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOf
 
 /-- **Theorem 4.8 (Part 2, optimality)** ([AwanVadhan2023, p. 14 & App. F, p. 17]):
 for exchangeable binary distributions `P, Q` with monotone likelihood ratio in `countTrue`,
-the CND threshold test `x ↦ F(countTrue x - m)` calibrated to level `α ∈ (0, 1)` maximizes
+the CND threshold test `x ↦ F(countTrue x - m)` calibrated to level `α > 0` maximizes
 power under `Q` among all level-`α` `f`-DP tests. -/
 theorem ump_binary_test_optimality {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
     {μ : Measure ℝ} (hμ : IsCND μ f) {P Q : PMF (Fin n → Bool)}
     (hP : IsExchangeable P) (hQ : IsExchangeable Q)
     (hmlr : ∀ x y : Fin n → Bool, countTrue x ≤ countTrue y →
       (Q x).toReal * (P y).toReal ≤ (Q y).toReal * (P x).toReal)
-    {α m : ℝ} (hα : α ∈ Ioo (0 : ℝ) 1)
+    {α m : ℝ} (hα : 0 < α)
     (hlevel : PMF.expect P (fun x => cdf μ ((countTrue x : ℝ) - m)) = α)
     {ψ : (Fin n → Bool) → I} (hψ_fdp : IsFDPTest HammingAdjacent ψ f)
     (hψ_level : PMF.expect P (fun x => (ψ x : ℝ)) ≤ α) :
@@ -1295,22 +1288,11 @@ theorem ump_binary_test_optimality {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetric
   rw [← hψ'_exp Q hQ]
   rw [← hψ'_exp P hP] at hψ_level
   let xrep : ℕ → Fin n → Bool := fun k i => decide (i.val < k)
-  have hxrep : ∀ k ≤ n, countTrue (xrep k) = k := fun k hk => by
-    have hcard : (Finset.univ.filter fun i : Fin n => i.val < k).card = k := by
-      refine (Finset.card_bij (fun (i : Fin n) _ => i.val) ?_ ?_ ?_).trans (Finset.card_range k)
-      · intro i hi
-        simpa [Finset.mem_range] using hi
-      · intro i _ j _ hij
-        exact Fin.ext hij
-      · intro r hr
-        exact ⟨⟨r, (Finset.mem_range.mp hr).trans_le hk⟩,
-          by simpa using Finset.mem_range.mp hr, rfl⟩
-    simpa [countTrue, xrep] using hcard
   let ψk : Fin (n + 1) → ℝ := fun k => (ψ' (xrep k.val) : ℝ)
   have hψ'_eq : ∀ x : Fin n → Bool,
       (ψ' x : ℝ) = ψk ⟨countTrue x, Nat.lt_succ_of_le (countTrue_le x)⟩ := by
     intro x
-    obtain ⟨π, hπ⟩ := exists_perm_of_countTrue_eq (hxrep (countTrue x) (countTrue_le x))
+    obtain ⟨π, hπ⟩ := exists_perm_of_countTrue_eq (countTrue_decide_lt (countTrue_le x))
     have heq := hψ'_perm π (xrep (countTrue x))
     rw [hπ] at heq
     exact congrArg Subtype.val heq
@@ -1334,7 +1316,7 @@ theorem ump_binary_test_optimality {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetric
     have hineq := (isFDPTest_iff (fun _ _ h => h.symm) hf).mp hψ'_fdp hadj.symm
     rw [hψ'_eq y', hψ'_eq x] at hineq
     simpa [hx, hy'] using hineq
-  obtain ⟨zm, hlo, hhi, hpos_j⟩ := ump_binary_crossing hf hμ (binSumPMF_nonneg P) hα.1
+  obtain ⟨zm, hlo, hhi, hpos_j⟩ := ump_binary_crossing hf.1 hμ (binSumPMF_nonneg P) hα
     (fun k => (ψ' (xrep k.val)).property.1) (fun k => (ψ' (xrep k.val)).property.2)
     hstep_ψ hP_φ (hexp_ψ' P ▸ hψ_level)
   rw [expect_comp_countTrue Q (fun k => cdf μ ((k : ℝ) - m)), hexp_ψ' Q]
@@ -1360,7 +1342,7 @@ private theorem cnd_cdf_step_le_one_sub {μ : Measure ℝ} {f : ℝ → ℝ} (h�
 App. F, p. 16]): a level-`α` (`α > 0`) CND threshold test `k ↦ F(k - m)` on `Fin (n + 1)`
 equals `0` below `y`, `c ∈ (0, 1 - f 0]` at `y` (with `y = 0` when `f 0 = 1`), and
 `1 - f (F((k - 1) - m))` for `k > y`. -/
-theorem cnd_binary_recurrence_form {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+theorem cnd_binary_recurrence_form {n : ℕ} {f : ℝ → ℝ} (hf : IsTradeOffFunction f)
     {μ : Measure ℝ} (hμ : IsCND μ f) {P : PMF (Fin n → Bool)} {α m : ℝ} (hα : 0 < α)
     (hGm : PMF.expect P (fun x => cdf μ ((countTrue x : ℝ) - m)) = α) :
     ∃ y : Fin (n + 1), ∃ c : ℝ, 0 < c ∧ (0 < y.val → c ≤ 1 - f 0) ∧ (f 0 = 1 → y.val = 0) ∧
@@ -1411,7 +1393,7 @@ theorem cnd_binary_recurrence_form {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetric
         have hle : (y_nat : ℝ) ≤ ((k.val - 1 : ℕ) : ℝ) := by
           exact_mod_cast (by omega : y_nat ≤ k.val - 1)
         exact hy_pos.trans_le (monotone_cdf μ (by linarith))
-      simpa [hsub] using hμ.cdf_eq_one_sub_of_pos hf.1 hprev_pos
+      simpa [hsub] using hμ.cdf_eq_one_sub_of_pos hf hprev_pos
 
 private theorem continuous_and_limits_expect_cdf {n : ℕ} {μ : Measure ℝ} {f : ℝ → ℝ}
     (hμ : IsCND μ f) (P : PMF (Fin n → Bool)) :
@@ -1493,7 +1475,7 @@ theorem exists_ump_fdp_binary_test {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetric
       funext z
       ring
     rw [additiveNoiseMechanism, hfun, measureReal_add_const_Ici hμ]
-  refine ⟨m, cnd_binary_recurrence_form hf hμ hα.1 hGm, ?_, hGm, ?_, hT, hGset, ?_⟩
+  refine ⟨m, cnd_binary_recurrence_form hf.1 hμ hα.1 hGm, ?_, hGm, ?_, hT, hGset, ?_⟩
   · have hmap : ∀ x : Fin n → Bool,
         (additiveNoiseMechanism (fun y => (countTrue y : ℝ)) 1 μ x).map
           (fun t : ℝ => decide (m ≤ t)) =
@@ -1502,7 +1484,7 @@ theorem exists_ump_fdp_binary_test {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetric
       fun x => map_decide_ge_eq_bernoulliMeasure m _ (hIci x)
     simpa [IsFDPTest, hmap] using hT.map (measurable_decide_ge m)
   · intro ψ hψ_fdp hψ_level
-    exact ump_binary_test_optimality hf hμ hP hQ hmlr hα hGm hψ_fdp hψ_level
+    exact ump_binary_test_optimality hf hμ hP hQ hmlr hα.1 hGm hψ_fdp hψ_level
   · intro x
     rw [hGset, hIci x]
 

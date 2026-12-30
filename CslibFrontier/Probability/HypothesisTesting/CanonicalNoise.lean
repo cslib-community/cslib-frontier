@@ -473,6 +473,21 @@ theorem IsCND.map_neg_eq {μ : Measure ℝ} {f : ℝ → ℝ} (h : IsCND μ f) :
   have := h.isProbabilityMeasure
   exact map_neg_eq_of_continuous_cdf_symm h.continuous_cdf h.cdf_symm
 
+private theorem map_sub_self_swap {μ : Measure ℝ} (hneg : μ.map Neg.neg = μ) (m : ℝ) :
+    μ.map (fun x => m - x) = μ.map (· + m) ∧
+      (μ.map (· + m)).map (fun x => m - x) = μ := by
+  refine ⟨?_, ?_⟩
+  · have hcomp : (fun x : ℝ => m - x) = (· + m) ∘ Neg.neg := by
+      funext x
+      simp [Function.comp]
+      ring
+    rw [hcomp, ← Measure.map_map (by fun_prop) measurable_neg, hneg]
+  · rw [Measure.map_map (by fun_prop) (by fun_prop)]
+    have hcomp : (fun x : ℝ => m - x) ∘ (· + m) = Neg.neg := by
+      funext x
+      simp [Function.comp]
+    rw [hcomp, hneg]
+
 /-- For a symmetric probability measure `μ`, `T(μ, μ.map (· + m)) = T(μ.map (· + m), μ)`
 ([AwanVadhan2023, Lemma F.5(1), App. F, p. 9]). -/
 theorem tradeOff_shift_comm_of_map_neg {μ : Measure ℝ} [IsProbabilityMeasure μ]
@@ -489,20 +504,9 @@ theorem tradeOff_shift_comm_of_map_neg {μ : Measure ℝ} [IsProbabilityMeasure 
       measurable_invFun := by
         change Measurable fun x : ℝ => m - x
         fun_prop }
-  have hm1 : μ.map e = μ.map (· + m) := by
-    have hcomp : (e : ℝ → ℝ) = (· + m) ∘ Neg.neg := by
-      funext x
-      dsimp [e]
-      ring
-    rw [hcomp, ← Measure.map_map (by fun_prop) measurable_neg, hsym]
-  have hm2 : (μ.map (· + m)).map e = μ := by
-    rw [Measure.map_map e.measurable (by fun_prop)]
-    have hcomp : (e : ℝ → ℝ) ∘ (· + m) = Neg.neg := by
-      funext x
-      dsimp [e]
-      ring
-    rw [hcomp, hsym]
+  obtain ⟨hm1, hm2⟩ := map_sub_self_swap hsym m
   have h := tradeOff_map_equiv μ (μ.map (· + m)) e hα
+  change tradeOff (μ.map fun x => m - x) ((μ.map (· + m)).map fun x => m - x) α = _ at h
   rw [hm1, hm2] at h
   exact h.symm
 
@@ -980,97 +984,45 @@ theorem cndCDF_eq_apply_one_sub_of_lt_one {f : ℝ → ℝ} (hf : IsSymmetricTra
   rw [cndCDF_symm f (-x), neg_neg, cndCDF_symm f (-x - 1), show -(-x - 1) = x + 1 by ring] at hstep
   linarith
 
-private theorem concaveOn_Icc_of_affine_left_crossing {g : ℝ → ℝ} {a b c s x y u v : ℝ}
-    (hbc : b ≤ c) (haff : ∀ t ∈ Icc a b, g t = g b + s * (t - b))
-    (hconc : ConcaveOn ℝ (Icc b c) g) (htang : ∀ t ∈ Icc b c, g t ≤ g b + s * (t - b))
-    (hxab : x ∈ Icc a b) (hybc : y ∈ Icc b c) (hby : b < y)
-    (hu : 0 ≤ u) (huv : u + v = 1) (hbz : b < u * x + v * y) :
-    u * g x + v * g y ≤ g (u * x + v * y) := by
-  set z := u * x + v * y with hz_def
-  have hby_pos : 0 < y - b := sub_pos.mpr hby
-  set t := (y - z) / (y - b)
-  set w := (z - b) / (y - b)
-  have hzy : z ≤ y := by
-    rw [hz_def]
-    have hux : u * x ≤ u * y := mul_le_mul_of_nonneg_left (hxab.2.trans hybc.1) hu
-    have huy : u * y + v * y = y := by linear_combination y * huv
-    linarith
-  have ht0 : 0 ≤ t := div_nonneg (sub_nonneg.mpr hzy) hby_pos.le
-  have hw0 : 0 ≤ w := div_nonneg (sub_nonneg.mpr hbz.le) hby_pos.le
-  have htw : t + w = 1 := by
-    simp only [t, w, ← add_div]
-    rw [show y - z + (z - b) = y - b by ring, div_self hby_pos.ne']
-  have hcomb : t * b + w * y = z := by
-    simp only [t, w]
-    field_simp [hby_pos.ne']
-    ring
-  have hmid : t * g b + w * g y ≤ g z := by
-    have hm := hconc.2 ⟨le_rfl, hbc⟩ hybc ht0 hw0 htw
-    simpa only [smul_eq_mul, hcomb] using hm
-  have hvw : 0 ≤ v - w := by
-    have heq : (v - w) * (y - b) = u * (b - x) := by
-      simp only [w, z]
-      field_simp [hby_pos.ne']
-      linear_combination -b * huv
-    exact nonneg_of_mul_nonneg_left (heq ▸ mul_nonneg hu (sub_nonneg.mpr hxab.2)) hby_pos
-  have hbal : u * (x - b) + (v - w) * (y - b) = 0 := by
-    have hv1 : v = 1 - u := by linarith
-    simp only [w, z]
-    field_simp [hby_pos.ne']
-    rw [hv1]
-    ring
-  have h1 : g x - g b = s * (x - b) := by
-    rw [haff x hxab]
-    ring
-  have h2 : g y - g b ≤ s * (y - b) := by linarith [htang y hybc]
-  have hmul := mul_le_mul_of_nonneg_left h2 hvw
-  have hdiff : u * (g x - g b) + (v - w) * (g y - g b) ≤ 0 := by
-    have hs : u * (g x - g b) = s * (u * (x - b)) := by
-      rw [h1]
-      ring
-    have ht : s * (u * (x - b)) + s * ((v - w) * (y - b)) = 0 := by
-      linear_combination s * hbal
-    linarith
-  have hrem : u * g x + v * g y - (t * g b + w * g y) =
-      u * (g x - g b) + (v - w) * (g y - g b) := by
-    linear_combination g b * (huv - htw)
-  linarith
-
-/-- Gluing lemma: if `g` is affine with slope `s` on `[a, b]`, concave on `[b, c]`, and satisfies
-`g y ≤ g b + s * (y - b)` on `[b, c]`, then `g` is concave on `[a, c]`. -/
-theorem concaveOn_Icc_of_affine_left {g : ℝ → ℝ} {a b c s : ℝ} (hbc : b ≤ c)
+private theorem concaveOn_Icc_of_affine_left {g : ℝ → ℝ} {a b c s : ℝ} (hbc : b ≤ c)
     (haff : ∀ x ∈ Icc a b, g x = g b + s * (x - b))
     (hconc : ConcaveOn ℝ (Icc b c) g)
     (htang : ∀ y ∈ Icc b c, g y ≤ g b + s * (y - b)) :
     ConcaveOn ℝ (Icc a c) g := by
-  refine ⟨convex_Icc a c, fun x hx y hy u v hu hv huv => ?_⟩
-  simp only [smul_eq_mul]
-  have hstep : ∀ x ∈ Icc a c, ∀ y ∈ Icc a c, x ≤ y →
-      ∀ u v : ℝ, 0 ≤ u → 0 ≤ v → u + v = 1 → u * g x + v * g y ≤ g (u * x + v * y) := by
-    intro x hx y hy hxy u v hu hv huv
-    by_cases hyb : y ≤ b
-    · have hz : u * x + v * y ∈ Icc a b :=
-        convex_Icc a b ⟨hx.1, hxy.trans hyb⟩ ⟨hy.1, hyb⟩ hu hv huv
-      rw [haff x ⟨hx.1, hxy.trans hyb⟩, haff y ⟨hy.1, hyb⟩, haff _ hz]
-      exact le_of_eq (by linear_combination (g b - s * b) * huv)
-    · by_cases hbx : b ≤ x
-      · exact hconc.2 ⟨hbx, hx.2⟩ ⟨hbx.trans hxy, hy.2⟩ hu hv huv
-      · have hxab : x ∈ Icc a b := ⟨hx.1, (not_le.mp hbx).le⟩
-        have hybc : y ∈ Icc b c := ⟨(not_le.mp hyb).le, hy.2⟩
-        by_cases hzb : u * x + v * y ≤ b
-        · have hzab : u * x + v * y ∈ Icc a b := ⟨(convex_Icc a c hx hy hu hv huv).1, hzb⟩
-          rw [haff x hxab, haff _ hzab]
-          have hgy := mul_le_mul_of_nonneg_left (htang y hybc) hv
-          have hlin : u * (g b + s * (x - b)) + v * (g b + s * (y - b)) =
-              g b + s * (u * x + v * y - b) := by
-            linear_combination (g b - s * b) * huv
-          linarith
-        · exact concaveOn_Icc_of_affine_left_crossing hbc haff hconc htang hxab hybc
-            (not_le.mp hyb) hu huv (not_le.mp hzb)
-  rcases le_total x y with hxy | hyx
-  · exact hstep x hx y hy hxy u v hu hv huv
-  · rw [add_comm (u * g x), add_comm (u * x)]
-    exact hstep y hy x hx hyx v u hv hu (by linarith)
+  rw [← neg_convexOn_iff, convexOn_iff_slope_mono_adjacent]
+  refine ⟨convex_Icc a c, fun x y z hx hz hxy hyz => ?_⟩
+  simp only [Pi.neg_apply, neg_sub_neg]
+  have hy : y ∈ Icc a c := ⟨hx.1.trans hxy.le, hyz.le.trans hz.2⟩
+  have haff_slope : ∀ {p q : ℝ}, p ∈ Icc a b → q ∈ Icc a b → p < q →
+      (g p - g q) / (q - p) = -s := fun {p q} hp hq hpq => by
+    rw [haff p hp, haff q hq]
+    field_simp [(sub_pos.mpr hpq).ne']
+    ring
+  rcases le_or_gt z b with hzb | hbz
+  · rw [haff_slope ⟨hx.1, (hxy.trans hyz).le.trans hzb⟩ ⟨hy.1, hyz.le.trans hzb⟩ hxy,
+      haff_slope ⟨hy.1, hyz.le.trans hzb⟩ ⟨hz.1, hzb⟩ hyz]
+  · rcases le_or_gt b x with hbx | hxb
+    · have h2 := hconc.neg.slope_mono_adjacent ⟨hbx, hx.2⟩
+        ⟨hbx.trans (hxy.trans hyz).le, hz.2⟩ hxy hyz
+      simp only [Pi.neg_apply, neg_sub_neg] at h2
+      exact h2
+    · rcases le_or_gt b y with hby | hyb
+      · have hR : -s ≤ (g y - g z) / (z - y) ∧ g b - g y ≤ (y - b) * ((g y - g z) / (z - y)) := by
+          rcases hby.eq_or_lt with rfl | hby_lt
+          · exact ⟨(le_div_iff₀ (sub_pos.mpr hyz)).mpr (by linarith [htang z ⟨hbz.le, hz.2⟩]),
+              by simp⟩
+          · have h2 := hconc.neg.slope_mono_adjacent ⟨le_rfl, hbc⟩ ⟨hbz.le, hz.2⟩ hby_lt hyz
+            simp only [Pi.neg_apply, neg_sub_neg] at h2
+            refine ⟨((le_div_iff₀ (sub_pos.mpr hby_lt)).mpr
+              (by linarith [htang y ⟨hby, hy.2⟩])).trans h2, ?_⟩
+            rw [mul_comm]
+            exact (div_le_iff₀ (sub_pos.mpr hby_lt)).mp h2
+        rw [div_le_iff₀ (sub_pos.mpr hxy), haff x ⟨hx.1, hxb.le⟩]
+        have hmul := mul_le_mul_of_nonneg_left hR.1 (sub_pos.mpr hxb).le
+        linarith [hR.2]
+      · rw [haff_slope ⟨hx.1, hxb.le⟩ ⟨hy.1, hyb.le⟩ hxy, le_div_iff₀ (sub_pos.mpr hyz),
+          haff y ⟨hy.1, hyb.le⟩]
+        linarith [htang z ⟨hbz.le, hz.2⟩]
 
 /-- Right-side tangent bound for `cndCDF f` at `1 / 2` on `[1 / 2, 3 / 2]`. -/
 private theorem cndCDF_le_tangent_first {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f) {y : ℝ}
@@ -1668,38 +1620,6 @@ private theorem cndMeasure_shift_approxClose_right {f : ℝ → ℝ} (hf : IsSym
   rw [hBunion, measureReal_union hBdisj hB₁, measureReal_union hBdisj hB₁]
   linarith [hclose1 B₁ hB₁]
 
-/-- For a zero-symmetric measure `μ`, a one-sided `(ε, δ)` event bound from `μ.map (· + m)` to `μ`
-implies the reverse bound from `μ` to `μ.map (· + m)` by reflection `x ↦ m - x`. -/
-theorem approxClose_shift_of_map_neg {μ : Measure ℝ}
-    (hmap_neg : μ.map Neg.neg = μ) {m ε δ : ℝ}
-    (hQle : ∀ B : Set ℝ, MeasurableSet B →
-      (μ.map (· + m)).real B ≤ Real.exp ε * μ.real B + δ)
-    {A : Set ℝ} (hA : MeasurableSet A) :
-    μ.real A ≤ Real.exp ε * (μ.map (· + m)).real A + δ := by
-  let g : ℝ → ℝ := fun x => m - x
-  have hg : Measurable g := measurable_const.sub measurable_id
-  have hPmap : μ.map g = μ.map (· + m) := by
-    have hcomp : g = (· + m) ∘ Neg.neg := by
-      funext x
-      dsimp [g]
-      ring
-    rw [hcomp, ← Measure.map_map (by fun_prop) measurable_neg, hmap_neg]
-  have hQmap : (μ.map (· + m)).map g = μ := by
-    rw [Measure.map_map hg (by fun_prop)]
-    have hcomp : g ∘ (· + m) = Neg.neg := by
-      funext x
-      change m - (x + m) = -x
-      ring
-    rw [hcomp, hmap_neg]
-  have hPA : μ.real A = (μ.map (· + m)).real (g ⁻¹' A) := by
-    conv_lhs => rw [← hQmap]
-    rw [map_measureReal_apply hg hA]
-  have hQA : (μ.map (· + m)).real A = μ.real (g ⁻¹' A) := by
-    conv_lhs => rw [← hPmap]
-    rw [map_measureReal_apply hg hA]
-  rw [hPA, hQA]
-  exact hQle (g ⁻¹' A) (hg hA)
-
 /-- Shift lower bound for `cndMeasure f`: for every `m ∈ [0, 1]` and `α ∈ [0, 1]`,
 `f α ≤ T(cndMeasure f, (cndMeasure f).map (· + m)) α`
 ([AwanVadhan2023, Theorem 3.9, App. F, pp. 11–12]). -/
@@ -1744,7 +1664,17 @@ theorem tradeOff_cndMeasure_shift_ge {f : ℝ → ℝ} (hf : IsSymmetricTradeOff
         Real.exp ε * (cndMeasure f).real B + (1 + tradeOffConj f (-Real.exp ε)) :=
     fun B hB => cndMeasure_shift_approxClose_right hf hnt hm hε
       (fun S hS => (hclose1 ε hε S hS).2) hB
-  exact ⟨approxClose_shift_of_map_neg hmap_neg hQle hA, hQle A hA⟩
+  obtain ⟨hPmap, hQmap⟩ := map_sub_self_swap hmap_neg m
+  have hg : Measurable (fun x : ℝ => m - x) := by fun_prop
+  have hPA : (cndMeasure f).real A =
+      ((cndMeasure f).map (· + m)).real ((fun x => m - x) ⁻¹' A) := by
+    conv_lhs => rw [← hQmap]
+    rw [map_measureReal_apply hg hA]
+  have hQA : ((cndMeasure f).map (· + m)).real A =
+      (cndMeasure f).real ((fun x => m - x) ⁻¹' A) := by
+    conv_lhs => rw [← hPmap]
+    rw [map_measureReal_apply hg hA]
+  exact ⟨hPA.symm ▸ hQA.symm ▸ hQle _ (hg hA), hQle A hA⟩
 
 /-- **Theorem 3.9** ([AwanVadhan2023, p. 9 & App. F, pp. 11–12]): for every symmetric nontrivial
 trade-off function `f`, `cndMeasure f` is a canonical noise distribution for `f`. -/

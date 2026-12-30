@@ -94,8 +94,8 @@ register_result "awan-vadhan-private-hypothesis-tests" where
   topic := "differential privacy"
   sources := [
     { paper := AwanVadhan2023,
-      theorem := "Definition 3.1, Example 3.2, Theorem 3.9, Lemma 4.1, Corollary 4.3, Theorem 4.5, \
-        Lemma 4.7, Theorem 4.8, and Lemmas F.7–F.9",
+      theorem := "Definition 3.1, Example 3.2 (continuous Laplace), Theorem 3.9, Lemma 4.1, \
+        Corollary 4.3, Theorem 4.5, Lemma 4.7, Theorem 4.8, and Lemma F.9",
       locator := "arXiv:2108.04303v4, §§3–4.2 & App. F, pp. 7–14 & Supp. pp. 13–17" }
   ]
   theorems := [
@@ -117,7 +117,8 @@ register_result "awan-vadhan-private-hypothesis-tests" where
   corollaries := [
     Cslib.Privacy.gaussianMechanism_eq_additiveNoiseMechanism,
     Cslib.Privacy.fdp_laplaceMeasure_shift,
-    Cslib.Privacy.sensitivity_countTrue
+    Cslib.Privacy.sensitivity_countTrue,
+    Cslib.Privacy.neymanPearson_mlr_fin
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \

@@ -316,76 +316,7 @@ theorem tulapCDF_symm {b q : ℝ} (hb : 0 < b) (hq1 : q < 1) (t : ℝ) :
   · linarith
   · linarith
 
-/-- On `[-1 / 2, 1 / 2]`, `tulapCDF` matches `cndCDF (approxDPTradeOff ε δ)`. -/
-theorem tulapCDF_of_mem_Icc {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
-    {t : ℝ} (ht : t ∈ Icc (-1 / 2 : ℝ) (1 / 2)) :
-    tulapCDF (Real.exp (-ε))
-      (2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε))) t =
-      cndCDF (approxDPTradeOff ε δ) t := by
-  set b := Real.exp (-ε)
-  have hb0 : 0 < b := Real.exp_pos (-ε)
-  have hb1 : b < 1 := Real.exp_lt_one_iff.mpr (by linarith)
-  have hden : 0 < 1 - b + 2 * δ * b := by nlinarith
-  set q := 2 * δ * b / (1 - b + 2 * δ * b)
-  have h1mq : 1 - q = (1 - b) / (1 - b + 2 * δ * b) := by
-    simp only [q]
-    field_simp [hden.ne']
-    ring
-  have hq2 : q / 2 = δ * b / (1 - b + 2 * δ * b) := by
-    simp only [q]
-    field_simp [hden.ne']
-  have hc : tradeOffFixedPoint (approxDPTradeOff ε δ) = (1 - δ) * b / (1 + b) := by
-    rw [tradeOffFixedPoint_approxDPTradeOff hε.le hδ0 hδ1,
-      show Real.exp ε = b⁻¹ by simp [b, Real.exp_neg]]
-    field_simp [hb0.ne', (show 1 + b ≠ 0 by linarith)]
-    ring
-  have ht0 := tulapZeroCDF_of_mem_Icc hb0 ht
-  have h1 : 0 ≤ b * (1 - b) * (1 - δ) := by
-    have : 0 ≤ (1 - b) * (1 - δ) := mul_nonneg (by linarith) (by linarith)
-    nlinarith
-  have hlo : q / 2 ≤ tulapZeroCDF b t := by
-    rw [ht0, hq2, div_le_div_iff₀ hden (by linarith : 0 < 1 + b)]
-    have h2 : 0 ≤ (t + 1 / 2) * (1 - b) * (1 - b + 2 * δ * b) :=
-      mul_nonneg (mul_nonneg (by linarith [ht.1]) (by linarith)) hden.le
-    linarith
-  have hhi : tulapZeroCDF b t ≤ 1 - q / 2 := by
-    rw [ht0, hq2, sub_div' hden.ne', div_le_div_iff₀ (by linarith : 0 < 1 + b) hden]
-    have h2 : 0 ≤ (1 / 2 - t) * (1 - b) * (1 - b + 2 * δ * b) :=
-      mul_nonneg (mul_nonneg (by linarith [ht.2]) (by linarith)) hden.le
-    linarith
-  rw [tulapCDF, ite_eq_right (not_lt.mpr hlo), ite_eq_left hhi, cndCDF_of_mem_Icc _ ht, hc, ht0,
-    hq2, h1mq]
-  have h1b : 1 + b ≠ 0 := by linarith
-  have h1mb : 1 - b ≠ 0 := by linarith
-  field_simp [hden.ne', h1b, h1mb]
-  ring
-
-/-- On `[(1 - δ) e^{-ε} / (1 + e^{-ε}), ∞)`, `approxDPTradeOff ε δ` reduces to its right linear
-branch `max 0 (e^{-ε} (1 - δ - x))`. -/
-theorem approxDPTradeOff_eq_right_branch {ε δ x : ℝ} (hε : 0 < ε)
-    (hx : (1 - δ) * Real.exp (-ε) / (1 + Real.exp (-ε)) ≤ x) :
-    approxDPTradeOff ε δ x = max 0 (Real.exp (-ε) * (1 - δ - x)) := by
-  set b := Real.exp (-ε)
-  have hb0 : 0 < b := Real.exp_pos (-ε)
-  have hb1 : b < 1 := Real.exp_lt_one_iff.mpr (by linarith)
-  have h1b : 1 + b ≠ 0 := by linarith
-  rw [approxDPTradeOff]
-  have hlin : 1 - δ - Real.exp ε * x ≤ b * (1 - δ - x) := by
-    rw [show Real.exp ε = b⁻¹ by simp [b, Real.exp_neg]]
-    have hmul := mul_le_mul_of_nonneg_left hx (by positivity : (0 : ℝ) ≤ (1 + b) / b)
-    have hrhs : (1 + b) / b * ((1 - δ) * b / (1 + b)) = 1 - δ := by field_simp [hb0.ne', h1b]
-    rw [hrhs] at hmul
-    have hlhs : (1 + b) / b * x = b⁻¹ * x + x := by field_simp [hb0.ne']
-    have hdiff : b * (1 - δ - x) - (1 - δ - b⁻¹ * x) = (1 - b) * (b⁻¹ * x + x - (1 - δ)) := by
-      field_simp [hb0.ne']
-      ring
-    nlinarith
-  rw [max_eq_right hlin]
-
-/-- Recurrence step for `tulapCDF` matching `1 - approxDPTradeOff ε δ (tulapCDF · (t - 1))`
-for `t > 1 / 2`. -/
-theorem tulapCDF_recurrence_step {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ)
-    {t : ℝ} (ht : 1 / 2 < t)
+private theorem tulapCDF_step_aux {ε δ t : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ) (ht : 1 / 2 < t)
     (hprev_ge : (1 - δ) * Real.exp (-ε) / (1 + Real.exp (-ε)) ≤
       tulapCDF (Real.exp (-ε))
         (2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε))) (t - 1))
@@ -394,58 +325,50 @@ theorem tulapCDF_recurrence_step {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ)
     tulapCDF (Real.exp (-ε))
       (2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε))) t =
       1 - approxDPTradeOff ε δ (tulapCDF (Real.exp (-ε))
-        (2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε))) (t - 1)) := by
+        (2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε))) (t - 1)) ∧
+      2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε)) / 2 ≤
+        tulapZeroCDF (Real.exp (-ε)) t := by
   set b := Real.exp (-ε)
   have hb0 : 0 < b := Real.exp_pos (-ε)
   have hb1 : b < 1 := Real.exp_lt_one_iff.mpr (by linarith)
-  have hden : 0 < 1 - b + 2 * δ * b := by nlinarith
-  set q := 2 * δ * b / (1 - b + 2 * δ * b)
-  have hq1 : q < 1 := (div_lt_one hden).mpr (by linarith)
-  have h1mq : 1 - q = (1 - b) / (1 - b + 2 * δ * b) := by
-    simp only [q]
-    field_simp [hden.ne']
-    ring
-  have hq2 : q / 2 = δ * b / (1 - b + 2 * δ * b) := by
-    simp only [q]
-    field_simp [hden.ne']
+  set d := 1 - b + 2 * δ * b
+  have hd : 0 < d := by nlinarith
+  set q := 2 * δ * b / d
+  have h1mq : 0 < 1 - q := sub_pos.mpr ((div_lt_one hd).mpr (by linarith))
   have hstep := tulapZeroCDF_step hb0 ht.le
-  have hcur_lo : q / 2 ≤ tulapZeroCDF b t := by
-    have hle1 := tulapZeroCDF_le_one hb0 hb1 (t - 1)
-    nlinarith
-  rw [approxDPTradeOff_eq_right_branch hε hprev_ge]
-  have hrel : ∀ u : ℝ, (b * (1 - u) - q / 2) / (1 - q) =
-      b * (1 - δ - (u - q / 2) / (1 - q)) := fun u => by
-    rw [hq2, h1mq]
-    have h1mb : 1 - b ≠ 0 := by linarith
-    field_simp [hden.ne', h1mb]
-    ring
-  have hq0 : 0 ≤ q := div_nonneg (by positivity) hden.le
-  by_cases hcur_hi : tulapZeroCDF b t ≤ 1 - q / 2
-  · have hprev_hi : tulapZeroCDF b (t - 1) ≤ 1 - q / 2 := by
-      have h2 := nonneg_of_mul_nonneg_right
-        (hstep ▸ show 0 ≤ 1 - tulapZeroCDF b t by linarith) hb0
-      nlinarith
-    rw [tulapCDF, ite_eq_right (not_lt.mpr hcur_lo), ite_eq_left hcur_hi,
-      tulapCDF, ite_eq_right (not_lt.mpr hprev_lo), ite_eq_left hprev_hi, ← hrel]
-    have heq : 1 - (tulapZeroCDF b t - q / 2) / (1 - q) =
-        (b * (1 - tulapZeroCDF b (t - 1)) - q / 2) / (1 - q) := by
-      rw [← hstep]
-      field_simp [(sub_pos.mpr hq1).ne']
+  have hcur_lo : q / 2 ≤ tulapZeroCDF b t := by nlinarith [tulapZeroCDF_le_one hb0 hb1 (t - 1)]
+  refine ⟨?_, hcur_lo⟩
+  have htulap_min : ∀ y, q / 2 ≤ tulapZeroCDF b y →
+      tulapCDF b q y = min 1 ((tulapZeroCDF b y - q / 2) / (1 - q)) := fun y hy => by
+    rw [tulapCDF, ite_eq_right (not_lt.mpr hy)]
+    split_ifs with hhi
+    · exact (min_eq_right ((div_le_one h1mq).mpr (by linarith))).symm
+    · exact (min_eq_left ((one_le_div h1mq).mpr (by linarith))).symm
+  have hlin : 1 - δ - Real.exp ε * tulapCDF b q (t - 1) ≤ b * (1 - δ - tulapCDF b q (t - 1)) := by
+    rw [show Real.exp ε = b⁻¹ by simp [b, Real.exp_neg]]
+    have h1 : (1 - δ) * b ≤ tulapCDF b q (t - 1) * (1 + b) :=
+      (div_le_iff₀ (by linarith)).mp hprev_ge
+    have h2 : (b * (1 - δ - tulapCDF b q (t - 1)) - (1 - δ - b⁻¹ * tulapCDF b q (t - 1))) * b =
+        (1 - b) * (tulapCDF b q (t - 1) * (1 + b) - (1 - δ) * b) := by
+      field_simp [hb0.ne']
       ring
-    have hnn : 0 ≤ (b * (1 - tulapZeroCDF b (t - 1)) - q / 2) / (1 - q) := by
-      rw [← heq]
-      have : (tulapZeroCDF b t - q / 2) / (1 - q) ≤ 1 :=
-        (div_le_one (sub_pos.mpr hq1)).mpr (by linarith)
-      linarith
-    rw [max_eq_right hnn, ← heq, sub_sub_cancel]
-  · rw [tulapCDF, ite_eq_right (not_lt.mpr hcur_lo), ite_eq_right hcur_hi]
-    have hneg : b * (1 - δ - tulapCDF b q (t - 1)) ≤ 0 := by
-      rw [tulapCDF, ite_eq_right (not_lt.mpr hprev_lo)]
-      split_ifs with hprev_hi
-      · rw [← hrel, ← hstep]
-        exact div_nonpos_of_nonpos_of_nonneg (by linarith) (sub_pos.mpr hq1).le
-      · nlinarith
-    rw [max_eq_left hneg, sub_zero]
+    nlinarith
+  set v₀ := (tulapZeroCDF b (t - 1) - q / 2) / (1 - q)
+  set v := (tulapZeroCDF b t - q / 2) / (1 - q)
+  have hv : 1 - v = b * (1 - δ - v₀) := by
+    have h1mq_eq : 1 - q = (1 - b) / d :=
+      (one_sub_div hd.ne').trans (congrArg (· / d) (add_sub_cancel_right (1 - b) (2 * δ * b)))
+    have hu : tulapZeroCDF b t = 1 - b * (1 - tulapZeroCDF b (t - 1)) := by linarith
+    simp only [v, v₀, hu, h1mq_eq, q, d]
+    field_simp [hd.ne', (by linarith : 1 - b ≠ 0)]
+    ring
+  rw [approxDPTradeOff, max_eq_right hlin, htulap_min t hcur_lo, htulap_min (t - 1) hprev_lo]
+  by_cases hv1 : v ≤ 1
+  · rw [min_eq_right hv1, min_eq_right (by nlinarith : v₀ ≤ 1), ← hv,
+      max_eq_right (by linarith), sub_sub_cancel]
+  · have hneg : b * (1 - δ - min 1 v₀) ≤ 0 :=
+      mul_nonpos_of_nonneg_of_nonpos hb0.le (sub_nonpos.mpr (le_min (by linarith) (by nlinarith)))
+    rw [min_eq_left (not_le.mp hv1).le, max_eq_left hneg, sub_zero]
 
 /-- **Corollary 3.10 (exact CDF coincidence)** ([AwanVadhan2023, p. 10 & App. F, p. 13]):
 for `0 < ε` and `0 ≤ δ ≤ 1`, letting `b = exp (-ε)` and `q = 2 * δ * b / (1 - b + 2 * δ * b)`,
@@ -458,60 +381,58 @@ theorem tulapCDF_eq_cndCDF {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ) (hδ1 
   set b := Real.exp (-ε)
   have hb0 : 0 < b := Real.exp_pos (-ε)
   have hb1 : b < 1 := Real.exp_lt_one_iff.mpr (by linarith)
-  have hden : 0 < 1 - b + 2 * δ * b := by nlinarith
-  set q := 2 * δ * b / (1 - b + 2 * δ * b)
-  have hq1 : q < 1 := (div_lt_one hden).mpr (by linarith)
+  set d := 1 - b + 2 * δ * b
+  have hd : 0 < d := by nlinarith
+  set q := 2 * δ * b / d
+  have hq1 : q < 1 := (div_lt_one hd).mpr (by linarith)
   have htf := (isSymmetricTradeOff_approxDPTradeOff hε.le hδ0).1
   have hc : tradeOffFixedPoint (approxDPTradeOff ε δ) = (1 - δ) * b / (1 + b) := by
     rw [tradeOffFixedPoint_approxDPTradeOff hε.le hδ0 hδ1,
       show Real.exp ε = b⁻¹ by simp [b, Real.exp_neg]]
-    field_simp [hb0.ne', (show 1 + b ≠ 0 by linarith)]
+    field_simp [hb0.ne', (by linarith : 1 + b ≠ 0)]
     ring
-  have hlo_mid : ∀ t ∈ Icc (-1 / 2 : ℝ) (1 / 2), q / 2 ≤ tulapZeroCDF b t := fun t ht => by
-    have hq2 : q / 2 = δ * b / (1 - b + 2 * δ * b) := by
-      simp only [q]
-      field_simp [hden.ne']
-    rw [tulapZeroCDF_of_mem_Icc hb0 ht, hq2, div_le_div_iff₀ hden (by linarith : 0 < 1 + b)]
-    have h1 : 0 ≤ b * (1 - b) * (1 - δ) :=
-      mul_nonneg (mul_nonneg hb0.le (by linarith)) (by linarith)
-    have h2 : 0 ≤ (t + 1 / 2) * (1 - b) * (1 - b + 2 * δ * b) :=
-      mul_nonneg (mul_nonneg (by linarith [ht.1]) (by linarith)) hden.le
-    linarith
+  have hbase : ∀ t ∈ Icc (-1 / 2 : ℝ) (1 / 2),
+      tulapCDF b q t = cndCDF (approxDPTradeOff ε δ) t ∧ q / 2 ≤ tulapZeroCDF b t := fun t ht => by
+    have hq2_le : q / 2 ≤ b / (1 + b) := by
+      rw [div_div, div_le_div_iff₀ (by positivity) (by linarith : 0 < 1 + b)]
+      nlinarith [mul_nonneg (sub_nonneg.mpr hb1.le) (sub_nonneg.mpr hδ1)]
+    have ht0 := tulapZeroCDF_of_mem_Icc hb0 ht
+    have hlo : q / 2 ≤ tulapZeroCDF b t := hq2_le.trans
+      (ht0 ▸ (div_le_div_iff_of_pos_right (by linarith : 0 < 1 + b)).mpr (by nlinarith [ht.1]))
+    have hhi : tulapZeroCDF b t ≤ 1 - q / 2 := by
+      have h1 : tulapZeroCDF b t ≤ 1 - b / (1 + b) :=
+        ht0 ▸ (sub_div' (by linarith : 1 + b ≠ 0)).symm ▸
+          (div_le_div_iff_of_pos_right (by linarith : 0 < 1 + b)).mpr (by nlinarith [ht.2])
+      linarith
+    refine ⟨?_, hlo⟩
+    rw [tulapCDF, ite_eq_right (not_lt.mpr hlo), ite_eq_left hhi, cndCDF_of_mem_Icc _ ht, hc, ht0]
+    simp only [q, d]
+    field_simp [hd.ne', (by linarith : 1 + b ≠ 0), (by linarith : 1 - b ≠ 0)]
+    ring
   have hpos_branch : ∀ n : ℕ, ∀ t ∈ Icc (-1 / 2 : ℝ) (n + 1 / 2),
-      tulapCDF b q t = cndCDF (approxDPTradeOff ε δ) t ∧ q / 2 ≤ tulapZeroCDF b t := by
-    intro n
+      tulapCDF b q t = cndCDF (approxDPTradeOff ε δ) t ∧ q / 2 ≤ tulapZeroCDF b t := fun n => by
     induction n with
-    | zero =>
-      intro t ht
-      simp only [Nat.cast_zero, zero_add] at ht
-      exact ⟨tulapCDF_of_mem_Icc hε hδ0 hδ1 ht, hlo_mid t ht⟩
+    | zero => exact fun t ht => hbase t (by simpa using ht)
     | succ n ih =>
       intro t ht
       by_cases ht_half : t ≤ 1 / 2
-      · exact ⟨tulapCDF_of_mem_Icc hε hδ0 hδ1 ⟨ht.1, ht_half⟩, hlo_mid t ⟨ht.1, ht_half⟩⟩
+      · exact hbase t ⟨ht.1, ht_half⟩
       · have hgt : 1 / 2 < t := not_le.mp ht_half
         have ht2 : t ≤ (n : ℝ) + 1 + 1 / 2 := by simpa [Nat.cast_add, Nat.cast_one] using ht.2
         obtain ⟨ih_eq, ih_lo⟩ := ih (t - 1) ⟨by linarith, by linarith⟩
-        have hprev_ge : (1 - δ) * b / (1 + b) ≤ tulapCDF b q (t - 1) := by
-          rw [ih_eq, ← hc]
-          exact (cndCDF_mem_Icc_fixedPoint_one htf n (t - 1) ⟨by linarith, by linarith⟩).1
-        refine ⟨?_, ?_⟩
-        · rw [tulapCDF_recurrence_step hε hδ0 hgt hprev_ge ih_lo, ih_eq,
-            cndCDF_of_half_lt _ hgt]
-        · have hstep := tulapZeroCDF_step hb0 hgt.le
-          have hle1 := tulapZeroCDF_le_one hb0 hb1 (t - 1)
-          nlinarith
+        have hprev_ge : (1 - δ) * b / (1 + b) ≤ tulapCDF b q (t - 1) := ih_eq ▸ hc ▸
+          (cndCDF_mem_Icc_fixedPoint_one htf n (t - 1) ⟨by linarith, by linarith⟩).1
+        obtain ⟨hrec, hcur_lo⟩ := tulapCDF_step_aux hε hδ0 hgt hprev_ge ih_lo
+        exact ⟨by rw [hrec, ih_eq, cndCDF_of_half_lt _ hgt], hcur_lo⟩
   have hle_ceil : ∀ y : ℝ, y ≤ ((⌈y⌉.toNat + 1 : ℕ) : ℝ) + 1 / 2 := fun y => by
-    have h1 : y ≤ (⌈y⌉ : ℝ) := Int.le_ceil y
     have h2 : (⌈y⌉ : ℝ) ≤ (⌈y⌉.toNat : ℝ) := by exact_mod_cast Int.self_le_toNat ⌈y⌉
     push_cast
-    linarith
+    linarith [Int.le_ceil y]
   by_cases hx : -1 / 2 ≤ x
   · exact (hpos_branch (⌈x⌉.toNat + 1) x ⟨hx, hle_ceil x⟩).1
-  · have hpos_neg := (hpos_branch (⌈-x⌉.toNat + 1) (-x) ⟨by linarith, hle_ceil (-x)⟩).1
-    have h1 := tulapCDF_symm hb0 hq1 (-x)
-    rw [neg_neg] at h1
-    rw [h1, hpos_neg, cndCDF_symm _ x]
+  · have h1 := tulapCDF_symm hb0 hq1 (-x)
+    rw [neg_neg, (hpos_branch (⌈-x⌉.toNat + 1) (-x) ⟨by linarith, hle_ceil (-x)⟩).1] at h1
+    exact h1.trans (cndCDF_symm _ x).symm
 
 /-- **Corollary 3.10 (Tulap CND for `(ε, δ)`-DP)** ([AwanVadhan2023, p. 10 & App. F, p. 13]):
 for `0 < ε` and `0 ≤ δ ≤ 1`, `cndMeasure (approxDPTradeOff ε δ)` is a CND for
