@@ -11,12 +11,14 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.GameTree
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
+public import CslibFrontier.Foundations.Data.BitString.List.WordCode
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
@@ -189,7 +191,7 @@ theorem image_decodeWord_iterate_firstCode :
       BitString.shortWords L := by
   ext w
   simp only [mem_image, mem_range, BitString.mem_shortWords]
-  refine ⟨fun ⟨i, hi, hw⟩ => hw ▸ length_decodeWord_le (lsbValue_iterate_firstCode hi).2,
+  refine ⟨fun ⟨i, hi, hw⟩ => hw ▸ length_decodeWord_le (lsbValue_iterate_firstCode hi).2.le,
     fun hw => ?_⟩
   have hlen := length_encodeWord hw
   have hlt := hlen ▸ BitString.lsbValue_lt (encodeWord L w)

@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Data.List.Append
 A word `w` of length at most `L` is coded among the words of length `L + 1` by `L - |w|` zeros,
 a one, then `w` (`Cslib.BitString.encodeWord`); a word is decoded by dropping everything up to
 its first one (`Cslib.BitString.decodeWord`). Every word of length at most `L` is the decoding of
-its code, and every word of length `L + 1` decodes to a word of length at most `L`.
+its code, and every word of length at most `L + 1` decodes to a word of length at most `L`.
 
 ## Main definitions
 
@@ -28,8 +28,8 @@ its code, and every word of length `L + 1` decodes to a word of length at most `
 * `Cslib.BitString.decodeWord_encodeWord`: decoding inverts coding.
 * `Cslib.BitString.length_encodeWord`: the code of a word of length at most `L` has length
   `L + 1`.
-* `Cslib.BitString.length_decodeWord_le`: a word decoded from a word of length `L + 1` has length
-  at most `L`.
+* `Cslib.BitString.length_decodeWord_le`: a word decoded from a word of length at most `L + 1` has
+  length at most `L`.
 -/
 
 @[expose] public section
@@ -54,8 +54,8 @@ theorem length_encodeWord {L : ℕ} {w : List Bool} (hw : w.length ≤ L) :
   simp only [encodeWord, List.length_append, List.length_replicate, List.length_cons]
   omega
 
-/-- Any word decoded from a word of length `L + 1` has length at most `L`. -/
-theorem length_decodeWord_le {L : ℕ} {u : List Bool} (hu : u.length = L + 1) :
+/-- Any word decoded from a word of length at most `L + 1` has length at most `L`. -/
+theorem length_decodeWord_le {L : ℕ} {u : List Bool} (hu : u.length ≤ L + 1) :
     (decodeWord u).length ≤ L := by
   simp only [decodeWord, List.length_drop]
   omega
