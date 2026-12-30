@@ -129,7 +129,8 @@ register_result "uc-typedpush-otc-randsfe-bc-bitot-honest" where
     the real protocol `randSFEProtocolOfBCBitOT` (retaining the synchronous-barrier and \
     local-subroutine stand-ins of `RandSFE/OfBCBitOT`, #1212): only the pending-state acceptance \
     lower bound `1 - pairCount n * mulExtCap * 2⁻¹ ^ κ` on `honestRandSFEEnv` for arbitrary input \
-    tuples `x`, against every adversary with a per-activation external-query bound. Full-delivery \
+    tuples `x`, against every adversary (no external-query bound required, once \
+    `ucPullBridgeFuel (2 * n) 0 ≤ fuelR`). Full-delivery \
     completion is proved only for the ideal `fsfeRandCircuitFamily`, not for \
     `randSFEProtocolOfBCBitOT`. Full model boundary appears in \
     `uc-typedpush-otc-randsfe-bc-bitot`; general 1-query 4-vs-5 scheduler sharpness is registered \
