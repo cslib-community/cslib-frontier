@@ -27,7 +27,7 @@ The kernels certify labeling and descriptor publication under the same write rul
 * `InferenceLayout.program_spec` characterizes acceptance by finite principal
   depth. For *n* source rows, `d = 3 * n` always suffices. On success any
   upper bound *d* on the joint principal depth suffices. The resource bound
-  `InferenceLayout.limit` uses at most `d` strict rounds, one terminal round and
+  `InferenceLayout.limit` uses at most *d* strict rounds, one terminal round and
   `d + 1` peeling waves.
 * `InferenceResult.principal` characterizes the source typings by substitution.
   `InferenceResult.joint_readback` characterizes simultaneous typings of all

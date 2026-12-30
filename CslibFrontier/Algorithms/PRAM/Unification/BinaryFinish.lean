@@ -23,7 +23,7 @@ The first flag word is zero exactly when every row has been marked.
 ## Main results
 
 * `FinishLayout.solve_minCrcw` uses minimum-combining writes, with fuel `n + 1`
-  for `n` vertices. The bound charges for the first round attaining closure
+  for *n* vertices. The bound charges for the first round attaining closure
   and the first stopping wave. `FinishLayout.solve_spec` works with any
   verified publisher and labeler for the same write rule.
 * `BinarySolveResult.accepts_iff_model` characterizes acceptance by existence
