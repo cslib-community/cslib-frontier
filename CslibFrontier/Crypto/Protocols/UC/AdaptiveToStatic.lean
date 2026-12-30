@@ -250,15 +250,19 @@ private noncomputable def execState (mode : CorruptionMode)
   closeEval (ProbOracleComp.sample (adaptiveExecMachine mode P A κ).init >>=
     fun s => (adaptiveExecMachine mode P A κ).runFrom program s)
 
-private def queryStatus : ProbOracleComp (adaptiveExecSpec n In Out AdvQ AdvR) (Finset (Fin n)) :=
+/-- Query the current corruption set from the execution oracle. -/
+@[expose] def queryStatus :
+    ProbOracleComp (adaptiveExecSpec n In Out AdvQ AdvR) (Finset (Fin n)) :=
   ProbOracleComp.query (spec := adaptiveExecSpec n In Out AdvQ AdvR) (.inl .status)
 
-private abbrev statusPostEnv (Z : AdaptiveEnvironment n In Out AdvQ AdvR)
-    (C₀ : Finset (Fin n)) (target : Bool) : AdaptiveEnvironment n In Out AdvQ AdvR :=
+/-- Post-process an adaptive environment by querying `.status` and checking that its output
+matches `target` while the final corrupted set equals `C₀ κ`. -/
+@[expose] def statusPostEnv (C₀ : ℕ → Finset (Fin n)) (target : Bool)
+    (Z : AdaptiveEnvironment n In Out AdvQ AdvR) : AdaptiveEnvironment n In Out AdvQ AdvR :=
   fun κ' z' => do
     let b ← Z κ' z'
     let C ← queryStatus
-    pure ((b == target) && decide (C = C₀))
+    pure ((b == target) && decide (C = C₀ κ'))
 
 private theorem eval_adaptiveExec_eq_execState_map (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View)
@@ -271,18 +275,18 @@ private theorem eval_adaptiveExec_eq_execState_map (mode : CorruptionMode)
 private theorem eval_adaptiveExec_status_post (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View)
     (A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (f : Bool → Finset (Fin n) → Bool)
+    (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (f : ℕ → Bool → Finset (Fin n) → Bool)
     (κ : ℕ) (z : List Bool) :
     (adaptiveExec mode P A (fun κ z => do
         let b ← Z κ z
         let C ← queryStatus
-        pure (f b C)) κ z).eval =
-      (execState mode P A (Z κ z) κ).map fun x => f x.1 x.2.2.corrupted := by
+        pure (f κ b C)) κ z).eval =
+      (execState mode P A (Z κ z) κ).map fun x => f κ x.1 x.2.2.corrupted := by
   change closeEval _ = (closeEval _).map _
   have hrun (s : (adaptiveExecMachine mode P A κ).State) :
       Prod.fst <$> (adaptiveExecMachine mode P A κ).runFrom
-          (Z κ z >>= fun b => queryStatus >>= fun C => pure (f b C)) s =
-        (fun x => f x.1 x.2.2.corrupted) <$>
+          (Z κ z >>= fun b => queryStatus >>= fun C => pure (f κ b C)) s =
+        (fun x => f κ x.1 x.2.2.corrupted) <$>
           (adaptiveExecMachine mode P A κ).runFrom (Z κ z) s := by
     rcases s with ⟨sA, rs⟩
     refine (congrArg (Prod.fst <$> ·) (Machine.runFrom_bind _ _ _ _)).trans <|
@@ -519,8 +523,9 @@ private theorem apply_true_status_post_le
     (Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂)
     (S : AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂ AdvQ AdvR)
     (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) (target : Bool) :
-    (adaptiveExec .adaptive Q S (statusPostEnv Z (S.initial κ) target) κ z).eval true ≤
+    (adaptiveExec .adaptive Q S (statusPostEnv S.initial target Z) κ z).eval true ≤
       (adaptiveExec .adaptive Q S.clampStatic Z κ z).eval target := by
+  unfold statusPostEnv
   rw [eval_adaptiveExec_status_post, eval_adaptiveExec_eq_execState_map,
     PMF.map_apply, PMF.map_apply]
   refine tsum_le_tsum fun x => ?_
@@ -533,8 +538,9 @@ private theorem apply_true_status_post_eq_noNewCorrupt
     (P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)
     (A : AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR) (hno : A.NoNewCorrupt)
     (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) (target : Bool) :
-    (adaptiveExec .adaptive P A (statusPostEnv Z (A.initial κ) target) κ z).eval true =
+    (adaptiveExec .adaptive P A (statusPostEnv A.initial target Z) κ z).eval true =
       (adaptiveExec .adaptive P A Z κ z).eval target := by
+  unfold statusPostEnv
   rw [eval_adaptiveExec_status_post, eval_adaptiveExec_eq_execState_map,
     PMF.map_apply, PMF.map_apply]
   refine tsum_congr fun x => ?_
@@ -570,21 +576,27 @@ private theorem static_advantage_le_of_adaptive_clampStatic
     adaptiveExec_static_eq_adaptive_of_noCorrupt Q S.clampStatic S.noNewCorrupt_clampStatic]
   by_cases hinit : S.initial κ = A.initial κ
   · have hZ_post (target : Bool) :
-        (statusPostEnv Z (A.initial κ) target).PolyBounded (pZ + 1) := fun κ' z' =>
+        (statusPostEnv A.initial target Z).PolyBounded (pZ + 1) := fun κ' z' =>
       ((hZ κ' z').bind fun _ =>
         (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ => .pure _ 0).mono
         (by simp)
     have hbound (target : Bool) :
         ((adaptiveExec .adaptive P A.clampStatic Z κ z).eval target).toReal -
           ((adaptiveExec .adaptive Q S.clampStatic Z κ z).eval target).toReal ≤ (ν κ : ℝ) := by
-      have hQS := hinit ▸ apply_true_status_post_le Q S Z κ z target
+      have hcongr : statusPostEnv S.initial target Z κ z =
+          statusPostEnv A.initial target Z κ z := by
+        dsimp only [statusPostEnv]
+        rw [hinit]
+      have hQS : (adaptiveExec .adaptive Q S (statusPostEnv A.initial target Z) κ z).eval true ≤
+          (adaptiveExec .adaptive Q S.clampStatic Z κ z).eval target := by
+        simpa only [adaptiveExec, hcongr] using apply_true_status_post_le Q S Z κ z target
       have hadv_real := NNReal.coe_le_coe.mpr
-        (hadv (statusPostEnv Z (A.initial κ) target) (hZ_post target) κ z)
+        (hadv (statusPostEnv A.initial target Z) (hZ_post target) κ z)
       have heq := apply_true_status_post_eq_noNewCorrupt P A.clampStatic
         A.noNewCorrupt_clampStatic Z κ z target
       simp only [adaptiveAdvantage, Game.coe_advantage, Game.coe_succProbability] at hadv_real
       rw [show (adaptiveExec .adaptive P A.clampStatic
-          (statusPostEnv Z (A.initial κ) target) κ z).eval true = _ from heq] at hadv_real
+          (statusPostEnv A.initial target Z) κ z).eval true = _ from heq] at hadv_real
       linarith [(abs_sub_le_iff.mp hadv_real).1,
         ENNReal.toReal_mono (PMF.apply_ne_top _ _) hQS]
     rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability,

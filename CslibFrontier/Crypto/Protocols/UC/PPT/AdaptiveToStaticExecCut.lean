@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Execution-capped computational static-from-adaptive UC emulation
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521, lifting
+Original library infrastructure (no cited theorem), lifting
 `CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic` into the execution-capped computational
 adaptive UC layer `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut`
 (`AdaptiveProfile.execCut`, `AdaptiveEmulatesOn`, `AdaptiveBoundedEmulation`).
@@ -39,13 +39,14 @@ adaptive UC layer `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut`
   unconditionally (`AdaptiveToStaticExecCut.Clamp`). Unconditional lifting targets
   `AdaptiveProfile.withAdversaryCap`, while matched `execCut → execCut` lifting uses an explicit
   ideal-side `AdaptiveProtocolCap .static`, `S.NoNewCorrupt`, or `F.memory = .erasing` +
-  `F.IsReachableReplyBounded`. Separations and `#10521` echo-doubling sharpness live in
+  `F.IsReachableReplyBounded`. Separations and echo-doubling sharpness live in
   `AdaptiveToStaticExecCut.Separations` and `AdaptiveToStaticExecCut.Sharpness`.
 
 ## Main definitions and results
 
-* `Cslib.Crypto.Protocols.UC.Computational.statusPostEnv`, `statusProbeEnv`: uniform `.status`
-  distinguishers parameterized by `C₀ : ℕ → Finset (Fin n)`.
+* `Cslib.Crypto.Protocols.UC.Computational.statusProbeEnv`: uniform `.status` distinguisher
+  parameterized by `C₀ : ℕ → Finset (Fin n)` (reusing
+  `Cslib.Crypto.Protocols.UC.statusPostEnv` and `Cslib.Crypto.Protocols.UC.queryStatus`).
 * `Cslib.Crypto.Protocols.UC.Computational.sampled_advantage_static_clampStatic_le`: factor-1
   concrete sampled distinguishing-advantage transfer.
 * `Cslib.Crypto.Protocols.UC.Computational.AdaptiveWitness.static_of_adaptive_of_protocolCap`,
@@ -74,19 +75,10 @@ section StatusEnvs
 
 variable {n : ℕ} {I O N₁ R₁ V₁ N₂ R₂ V₂ Q R : Type}
 
-/-- Post-processing an adaptive environment by querying `.status` and checking that its output
-matches `target` while the final corrupted set equals `C₀ κ`. -/
-@[expose] def statusPostEnv (C₀ : ℕ → Finset (Fin n)) (target : Bool)
-    (Z : AdaptiveEnvironment n I O Q R) : AdaptiveEnvironment n I O Q R :=
-  fun κ z => do
-    let b ← Z κ z
-    let C ← ProbOracleComp.query (spec := adaptiveExecSpec n I O Q R) (.inl .status)
-    pure ((b == target) && (fun c : Finset (Fin n) => decide (c = C₀ κ)) C)
-
 /-- Single-query adaptive environment probing `.status` and checking equality with `C₀ κ`. -/
 @[expose] def statusProbeEnv (C₀ : ℕ → Finset (Fin n)) : AdaptiveEnvironment n I O Q R :=
   fun κ _ => do
-    let C ← ProbOracleComp.query (spec := adaptiveExecSpec n I O Q R) (.inl .status)
+    let C ← queryStatus
     pure ((fun c : Finset (Fin n) => decide (c = C₀ κ)) C)
 
 private theorem statusProbeEnv_isPPT {party : WordPort (Fin n × I) (Option O)}
@@ -100,8 +92,7 @@ private theorem statusProbeEnv_isPPT {party : WordPort (Fin n × I) (Option O)}
   refine (hq.map_with (f := fun (e : EnvParam) (w : List Bool) =>
       decide ((Decoder.finite (Finset (Fin n))).decode w = C₀ e.secParam))
     (by realize_ppt)).of_eq fun e => ?_
-  simp only [statusProbeEnv, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
-    map_eq_pure_bind, bind_assoc, pure_bind, iE]
+  simp only [statusProbeEnv, queryStatus, map_eq_pure_bind, bind_assoc, pure_bind, iE]
   congr 1
   funext (C : Finset (Fin n))
   change pure (decide ((Decoder.finite (Finset (Fin n))).decode
@@ -121,15 +112,27 @@ private theorem statusPostEnv_isPPT {party : WordPort (Fin n × I) (Option O)}
         ProbOracleComp.lowerWith iE e.replyBound (statusProbeEnv C₀ e.secParam e.aux))
     (hprobe.map_with (f := fun (p : EnvParam × Bool) (ok : Bool) => (p.2 == target) && ok)
       (by realize_ppt))).of_eq fun e => ?_
-  simp only [statusPostEnv, statusProbeEnv, ProbOracleComp.lowerWith_bind,
-    ProbOracleComp.lowerWith_pure, map_bind, map_pure, iE]
+  simp only [statusPostEnv, statusProbeEnv, queryStatus, iE]
+  change (ProbOracleComp.lowerWith (WordInterface.adaptiveExec party control) e.replyBound
+        (Z e.secParam e.aux) >>= fun b =>
+      (fun ok => (b == target) && ok) <$>
+        ProbOracleComp.lowerWith (WordInterface.adaptiveExec party control) e.replyBound
+          (ProbOracleComp.query (spec := adaptiveExecSpec n I O Q R) (.inl .status) >>=
+            fun (C : adaptiveExecSpec n I O Q R (.inl .status)) =>
+              pure ((fun c : Finset (Fin n) => decide (c = C₀ e.secParam)) C))) =
+    ProbOracleComp.lowerWith (WordInterface.adaptiveExec party control) e.replyBound
+      (Z e.secParam e.aux >>= fun b =>
+        ProbOracleComp.query (spec := adaptiveExecSpec n I O Q R) (.inl .status) >>=
+          fun (C : adaptiveExecSpec n I O Q R (.inl .status)) =>
+            pure ((b == target) && (fun c : Finset (Fin n) => decide (c = C₀ e.secParam)) C))
+  simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, map_bind, map_pure]
 
 private theorem absorb_statusPostEnv {NQ NR V : Type}
     (A : AdaptiveAdversary n I O NQ NR V Q R) (C₀ : ℕ → Finset (Fin n)) (target : Bool)
     (Z : AdaptiveEnvironment n I O Q R) (κ : ℕ) (z : List Bool) :
     absorbAdaptiveAdversary A (statusPostEnv C₀ target Z) κ z =
       statusPostEnv C₀ target (absorbAdaptiveAdversary A Z) κ z := by
-  dsimp only [absorbAdaptiveAdversary, statusPostEnv, Machine.link]
+  dsimp only [absorbAdaptiveAdversary, statusPostEnv, queryStatus, Machine.link]
   rw [bind_assoc]
   refine bind_congr fun sA => ?_
   rw [Machine.runFrom_bind, map_bind, bind_map_left]
@@ -144,6 +147,20 @@ private theorem absorb_statusProbeEnv {NQ NR V : Type}
   refine bind_congr fun sA => ?_
   uc_norm [liftAdaptiveAdversary, Machine.liftRight, StateT.run]
 
+private theorem repliesFitOn_queryStatus_iff {ιI α St : Type} {I' : ιI → Type}
+    {m : Machine I' (adaptiveExecSpec n I O Q R)} {iI : WordInterface I'}
+    {iE : WordInterface (adaptiveExecSpec n I O Q R)} {b L : ℕ}
+    {o : iI.Channel × List Bool → StateT St PMF (List Bool)}
+    {k : Finset (Fin n) → ProbOracleComp (adaptiveExecSpec n I O Q R) α}
+    {s₀ : m.State} {s : St} :
+    RepliesFitOn m iI iE b L o (queryStatus >>= k) s₀ s ↔
+      ∀ (C : Finset (Fin n)) s₁ t,
+        ((C, s₁), t) ∈ (ProbOracleComp.runWith o
+          (ProbOracleComp.lowerWith iI b ((m.handle (.inl .status)).run s₀)) s).support →
+        (iE.reply (Sum.inl AdaptivePartyQ.status) C).length ≤ L ∧
+          RepliesFitOn m iI iE b L o (k C) s₁ t :=
+  repliesFitOn_query_iff (q := Sum.inl AdaptivePartyQ.status)
+
 private theorem replyCapOn_statusProbe {m : ℕ} {ιI : Type} {I' : ιI → Type}
     {iI : WordInterface I'} (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
     (M : ℕ → Finset (Fin m) → Machine I' (adaptiveExecSpec n I O Q R))
@@ -151,8 +168,8 @@ private theorem replyCapOn_statusProbe {m : ℕ} {ιI : Type} {I' : ιI → Type
     ReplyCapOn M iI (WordInterface.adaptiveExec party control) Cset (statusProbeEnv C₀) := by
   refine ⟨fun _ => Nat.card (Finset (Fin n)), .const _, fun e St o sO s₀ _ => ?_⟩
   dsimp only [statusProbeEnv]
-  rw [repliesFitOn_query_iff]
-  intro (C : Finset (Fin n)) s₁ t _
+  rw [repliesFitOn_queryStatus_iff]
+  intro C s₁ t _
   exact ⟨(length_encFinite_lt C).le, .pure _ s₁ t⟩
 
 private theorem replyCapOn_statusPost {m : ℕ} {ιI : Type} {I' : ιI → Type}
@@ -168,8 +185,8 @@ private theorem replyCapOn_statusPost {m : ℕ} {ιI : Type} {I' : ιI → Type}
     fun e St o sO s₀ hs₀ => ?_⟩
   dsimp only [statusPostEnv]
   refine ((hfit e St o sO s₀ hs₀).mono_cap (Nat.le_add_right _ _)).bind fun b s₁ s' _ => ?_
-  rw [repliesFitOn_query_iff]
-  intro (C : Finset (Fin n)) s₂ t _
+  rw [repliesFitOn_queryStatus_iff]
+  intro C s₂ t _
   exact ⟨(length_encFinite_lt C).le.trans (Nat.le_add_left _ _), .pure _ s₂ t⟩
 
 private theorem adaptiveExecCap_statusProbe (mode : CorruptionMode)
@@ -183,8 +200,8 @@ private theorem adaptiveExecCap_statusProbe (mode : CorruptionMode)
   rw [absorb_statusProbeEnv, RepliesFitOn.bind_sample_iff]
   intro _ _
   dsimp only [statusProbeEnv]
-  rw [repliesFitOn_query_iff]
-  intro (C : Finset (Fin n)) s₁ t _
+  rw [repliesFitOn_queryStatus_iff]
+  intro C s₁ t _
   exact ⟨(length_encFinite_lt C).le, .pure _ s₁ t⟩
 
 private theorem adaptiveExecCap_statusPost (mode : CorruptionMode)
@@ -263,14 +280,14 @@ private theorem closeEval_runFrom_statusPost {NQ NR V : Type}
   rw [← Machine.closeEval_map, ← Machine.closeEval_map]
   congr 1
   have hbind := Machine.runFrom_bind (adaptiveRouter mode P κ (C₀ κ)) (Z κ z)
-    (fun b => ProbOracleComp.query (.inl .status) >>= fun C =>
-      pure ((b == target) && (fun c : Finset (Fin n) => decide (c = C₀ κ)) C)) rs
+    (fun b => queryStatus >>= fun C =>
+      pure ((b == target) && decide (C = C₀ κ))) rs
   change Prod.fst <$> (adaptiveRouter mode P κ (C₀ κ)).runFrom
-    (Z κ z >>= fun b => ProbOracleComp.query (.inl .status) >>= fun C =>
-      pure ((b == target) && (fun c : Finset (Fin n) => decide (c = C₀ κ)) C)) rs = _
+    (Z κ z >>= fun b => queryStatus >>= fun C =>
+      pure ((b == target) && decide (C = C₀ κ))) rs = _
   rw [hbind, map_bind]
   refine (bind_congr fun ⟨b, rs'⟩ => ?_).trans (map_eq_pure_bind _ _).symm
-  uc_norm [adaptiveRouter, StateT.run]
+  uc_norm [queryStatus, adaptiveRouter, StateT.run]
 
 private theorem eval_adaptiveExec_statusProbe {NQ NR V : Type}
     (mode : CorruptionMode) (P : AdaptiveProtocol n I O NQ NR V)
@@ -282,7 +299,7 @@ private theorem eval_adaptiveExec_statusProbe {NQ NR V : Type}
   refine (PMF.bind_congr_on_support _ _ _ fun rs hrs => ?_).trans (PMF.bind_const _ _)
   have hC := mem_support_router_init_corrupted hrs
   rw [← Machine.closeEval_map]
-  uc_norm [statusProbeEnv, adaptiveRouter, StateT.run, hC]
+  uc_norm [statusProbeEnv, queryStatus, adaptiveRouter, StateT.run, hC]
   exact PMF.bind_const _ _
 
 private theorem eval_statusPost_le_static {NQ NR V : Type}

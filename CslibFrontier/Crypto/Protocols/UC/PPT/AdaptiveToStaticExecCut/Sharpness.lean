@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Sharpness of ideal-side `AdaptiveProtocolCap .static` under `clampStatic`
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521: companion to
+Original library infrastructure (no cited theorem): companion to
 `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut` showing that clamping an `.adaptive`
 `execCut`-witness simulator `S` to `S.clampStatic` can break ideal-side `AdaptiveProtocolCap
 .static` when `F` is not reply-bounded, even when `F` is `1`-party, `.erasing`, and strict PPT.
@@ -29,7 +29,7 @@ No equivalence to Canetti's ITM UC model ([Canetti2020]) or ordinary static `UC.
 
 * `Cslib.Crypto.Protocols.UC.Computational.exists_adaptive_execCut_clampStatic_protocolCap_failure`:
   `1`-party `.erasing` strict-PPT protocol and adaptive `execCut` simulator whose `clampStatic`
-  hits a `(κ + 1)`-round `#10521` echo-doubling branch (`2 ^ (κ + 1) + 2 ≤ L`) on a `1`-query
+  hits a `(κ + 1)`-round echo-doubling branch (`2 ^ (κ + 1) + 2 ≤ L`) on a `1`-query
   static `execCut` environment, violating `AdaptiveProtocolCap .static`.
 
 ## References

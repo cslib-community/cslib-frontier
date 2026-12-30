@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Execution-capped adaptive-vs-static UC separations
 
-Original library infrastructure (no cited theorem) toward #6043, #8377, and #10521: companion to
+Original library infrastructure (no cited theorem): companion to
 `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut` establishing two execution-capped
 computational separations inside the fixed-`n`, pull-only, single-session snapshot corruption
 router (no equivalence to Canetti's ITM UC model [Canetti2020] or ordinary static `UC.exec`).
@@ -30,10 +30,9 @@ router (no equivalence to Canetti's ITM UC model [Canetti2020] or ordinary stati
   `Bool`-view `.erasing` separation on `staticVsAdaptReal` vs. `staticVsAdaptIdeal` (matched
   `.static` `steadyExecCut` emulation over every control port, vs. exact `1 / 2` adaptive advantage
   refuting `steadyExecCut` to `all` and `AdaptiveBoundedEmulation .adaptive`).
-* `Cslib.Crypto.Protocols.UC.Computational`
-  (`exists_unitErasing_adaptiveBoundedEmulation_static_not_adaptive`): `2`-party `Unit`-view
-  `.erasing` separation with `0`-error static `AdaptiveBoundedEmulation` over every control port
-  and exact adaptive advantage `1`.
+* `UC.Computational.exists_unitErasing_adaptiveBoundedEmulation_static_not_adaptive`:
+  `2`-party `Unit`-view `.erasing` separation with `0`-error static `AdaptiveBoundedEmulation` over
+  every control port and exact adaptive advantage `1`.
 
 ## References
 

@@ -17,8 +17,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Strict-PPT and execution-cap closure of `AdaptiveAdversary.clampStatic`
 
-Original library infrastructure (no cited theorem) supporting `AdaptiveToStaticExecCut` (#6043,
-#8377, #10521).
+Original library infrastructure (no cited theorem) supporting `AdaptiveToStaticExecCut`.
 
 ## Main results
 
@@ -518,20 +517,6 @@ private theorem repliesFitOn_coin_iff {ιI ιE α St : Type} {I' : ιI → Type}
     RepliesFitOn m iI iE b L o (PFunctor.FreeM.liftBind (Sum.inl k) cont) s0 s ↔
       ∀ u : Fin (k + 1), RepliesFitOn m iI iE b L o (cont u) s0 s :=
   ⟨fun h => by cases h with | coin next => exact next, .coin⟩
-
-private theorem runFrom_liftBind_inl {ιI ιE α : Type} {I' : ιI → Type} {E' : ιE → Type}
-    (m : Machine I' E') (k : ℕ) (cont : Fin (k + 1) → ProbOracleComp E' α) (s : m.State) :
-    m.runFrom (PFunctor.FreeM.liftBind (Sum.inl k) cont) s =
-      ProbOracleComp.sample (ProbComp.unifFin k) >>= fun u => m.runFrom (cont u) s :=
-  (Machine.runFrom_bind m (ProbOracleComp.sample (ProbComp.unifFin k)) cont s).trans
-    (by rw [Machine.runFrom_sample, bind_map_left])
-
-private theorem runFrom_liftBind_inr {ιI ιE α : Type} {I' : ιI → Type} {E' : ιE → Type}
-    (m : Machine I' E') (q : ιE) (cont : E' q → ProbOracleComp E' α) (s : m.State) :
-    m.runFrom (PFunctor.FreeM.liftBind (Sum.inr q) cont) s =
-      (m.handle q).run s >>= fun y => m.runFrom (cont y.1) y.2 :=
-  (Machine.runFrom_bind m (ProbOracleComp.query q) cont s).trans
-    (congrArg (· >>= _) (Machine.runFrom_query m q s))
 
 private theorem repliesFitOn_router_adaptive_clampNetProgram {St α β : Type}
     (party : WordPort (Fin n × I) (Option O)) (net : WordPort NQ NR)

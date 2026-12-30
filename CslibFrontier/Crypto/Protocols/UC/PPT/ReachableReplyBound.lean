@@ -58,14 +58,18 @@ section ReplyCapComp
 variable {ιI ιJ ιE α β State : Type} {I : ιI → Type} {J : ιJ → Type} {E : ιE → Type}
   {iI : WordInterface I} {iJ : WordInterface J} {iE : WordInterface E}
 
-private theorem runFrom_liftBind_inl (m : Machine I E) (k : ℕ)
+/-- Running `PFunctor.FreeM.liftBind (Sum.inl k) cont` on `m` samples `ProbComp.unifFin k` and
+continues with `m.runFrom`. -/
+theorem runFrom_liftBind_inl (m : Machine I E) (k : ℕ)
     (cont : Fin (k + 1) → ProbOracleComp E α) (s : m.State) :
     m.runFrom (PFunctor.FreeM.liftBind (Sum.inl k) cont) s =
       ProbOracleComp.sample (ProbComp.unifFin k) >>= fun u => m.runFrom (cont u) s :=
   (Machine.runFrom_bind m (ProbOracleComp.sample (ProbComp.unifFin k)) cont s).trans
     (by rw [Machine.runFrom_sample, bind_map_left])
 
-private theorem runFrom_liftBind_inr (m : Machine I E) (q : ιE)
+/-- Running `PFunctor.FreeM.liftBind (Sum.inr q) cont` on `m` executes `m.handle q` and continues
+with `m.runFrom`. -/
+theorem runFrom_liftBind_inr (m : Machine I E) (q : ιE)
     (cont : E q → ProbOracleComp E α) (s : m.State) :
     m.runFrom (PFunctor.FreeM.liftBind (Sum.inr q) cont) s =
       (m.handle q).run s >>= fun y => m.runFrom (cont y.1) y.2 :=
