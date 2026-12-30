@@ -58,9 +58,10 @@ register_result "balcer-vadhan-2018-finite-histograms" where
   review := .agentReviewed
   reviewNote := "6-point primary-source check (SOURCE PASS; separate-context agent check, not \
     human review) by tholop-source-balcer-vadhan-finite-histograms at commit \
-    459cd5ff019ff38aff5c9dd72aeb1ddc27a88ccc (meaning hash ca064db5abd16a78; full 6-point report \
-    recorded in the creating PR description): verified BalcerVadhan2018 (arXiv:1709.05396v3, \
-    December 24, 2018 / posted January 17, 2019, 51 pp., SHA-256 \
+    72fa17a2981b61aab9cb378a8f08604aee81920f (meaning hash 6095fb14d79c49e9; delta-verified from \
+    459cd5ff019ff38aff5c9dd72aeb1ddc27a88ccc; full 6-point report recorded in \
+    https://github.com/cslib-community/cslib-frontier/pull/24718): verified BalcerVadhan2018 \
+    (arXiv:1709.05396v3, December 24, 2018 / posted January 17, 2019, 51 pp., SHA-256 \
     f650d58505d8f15803831afec0eb0b491ab4363f107af0073d1d16f00b7559a8), §1 Theorem 1.5 (p. 5), \
     §2.1 Lemma 2.3 (p. 7), §3 Algorithm 3.1 and Lemma 3.2 Part (i) eq. (1) (p. 12), §4 Definition \
     4.1, Lemma 4.4, Algorithm 4.5, and Theorem 4.6 (pp. 13–15), §5.1 Algorithm 5.1, Theorem 5.2 \
