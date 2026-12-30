@@ -18,7 +18,7 @@ register_result "odonnell-ptf-total-influence-elementary" where
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014,
-      theorem := "Exercise 5.45",
+      theorem := "Exercise 5.45(a)–(e)",
       locator := "arXiv:2105.10386v1, §5.6, printed p. 139" }
   ]
   theorems := [
@@ -28,8 +28,9 @@ register_result "odonnell-ptf-total-influence-elementary" where
     Cslib.BitString.totalInfluence_le_sqrt_card_add_sum_totalInfluence_derivative,
     Cslib.BitString.IsPTF.totalInfluence_le_two_mul_rpow
   ]
-  scope := "Formalizes all five parts (a)–(e) of O'Donnell Exercise 5.45 (DHK+10): for any \
-    real polynomial p with f = sgn(p), proves E[f(x) x_i sgn(D_i p(x))] = Inf_i[f], \
-    I[f] ≤ E[|∑_i x_i sgn(D_i p(x))|], the Cauchy–Schwarz off-diagonal bound, \
-    I[f] ≤ √(n + ∑_i I[sgn(D_i p)]) via Exercise 2.19 and AM–GM, and by induction on k that \
-    every degree-k PTF on any finite cube satisfies I[f] ≤ 2 * n ^ (1 - 1 / 2 ^ k)."
+  scope := "Formalizes parts (a)–(e) of O'Donnell Exercise 5.45 (DHK+10; part (f) on p. 140 \
+    remains unformalized): for any real polynomial p with f = sgn(p), proves \
+    E[f(x) x_i sgn(D_i p(x))] = Inf_i[f], I[f] ≤ E[|∑_i x_i sgn(D_i p(x))|], the Cauchy–Schwarz \
+    off-diagonal bound, I[f] ≤ √(n + ∑_i I[sgn(D_i p)]) via Exercise 2.19 and AM–GM, and by \
+    induction on k that every degree-k PTF on any finite cube satisfies \
+    I[f] ≤ 2 * n ^ (1 - 1 / 2 ^ k)."
