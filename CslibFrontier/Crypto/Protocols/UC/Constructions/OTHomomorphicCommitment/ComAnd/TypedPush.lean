@@ -25,8 +25,8 @@ the two-party, single-session, static-corruption word-state committed-AND protoc
 `comAndWordProtocol cap` and its execution-capped realization of `(fHComAndWord cap).toProtocol`
 (`ComAnd.WordRealize`, `ComAnd.WordExecCut`) into the statically typed three-role pull-bridge
 embedding `ucTypedPushSystem` (`UC.TypedPush.{PullBridge,PullBridgeConcrete,Concrete}`).
-Per-activation budgets, reachable-run sampling budgets, ideal zero-timeout completion, and
-`comAndWordHonestEnv` live in `ComAnd.TypedPush.Budgets`.
+Per-activation budgets, reachable-run sampling budgets, ideal zero-timeout completion, and the
+`5 * κ + 12` query bound for `comAndHonestEnv` live in `ComAnd.TypedPush.Budgets`.
 
 ## Main results
 
@@ -41,7 +41,7 @@ Per-activation budgets, reachable-run sampling budgets, ideal zero-timeout compl
   `isPPT_ideal_exec_comAndWord_typedPush_of_cost`,
   `isPPT_ideal_exec_comAndSimWord_typedPush_execCut`: asymptotic, `Profile.execCut`, and
   steadiness-free closed strict-PPT (`IsPPT encBool`) output-law lifts.
-* `eval_run_comAndWordHonestEnv_typedPush`: honest-run completeness in `ucTypedPushSystem`
+* `eval_run_comAndHonestEnv_typedPush`: honest-run completeness in `ucTypedPushSystem`
   (`5 * κ + 12` queries, real `PMF.pure (some true)` and ideal success probability at least
   `1 - (cap κ : ℝ≥0) * 2⁻¹ ^ κ`).
 * `comAndWord_typedPush_real_fuel_sharpness`, `comAndWord_typedPush_ideal_fuel_sharpness`,
@@ -382,13 +382,13 @@ distinct slots `idA, idB, idD < cap κ`, the real dummy run outputs `PMF.pure (s
 `fuel₁ ≥ ucPullBridgeFuel (5 * κ + 12) 1`, and the ideal `fHComAndWord` + `comAndSimWord` run has
 zero timeout and success probability at least `1 - (cap κ : ℝ≥0) * 2⁻¹ ^ κ` for all
 `fuel₂ ≥ ucPullBridgeFuel (5 * κ + 12) 2`. -/
-theorem eval_run_comAndWordHonestEnv_typedPush (cap : ℕ → ℕ) (sender : Fin 2) {idA idB idD : ℕ}
+theorem eval_run_comAndHonestEnv_typedPush (cap : ℕ → ℕ) (sender : Fin 2) {idA idB idD : ℕ}
     (a b : Bool) (κ : ℕ) (z : List Bool)
     (hA : idA < cap κ) (hB : idB < cap κ) (hD : idD < cap κ)
     (hAB : idA ≠ idB) (hAD : idA ≠ idD) (hBD : idB ≠ idD)
     {fuel₁ fuel₂ : ℕ} (hfuel₁ : ucPullBridgeFuel (5 * κ + 12) 1 ≤ fuel₁)
     (hfuel₂ : ucPullBridgeFuel (5 * κ + 12) 2 ≤ fuel₂) :
-    let Z := comAndWordHonestEnv cap sender idA idB idD a b
+    let Z := comAndHonestEnv cap sender idA idB idD a b
     let SR := ucTypedPushSystem (comAndWordProtocol cap) (dummyAdversary 2 _ _) ∅ Z κ
     let SI := ucTypedPushSystem (fHComAndWord cap).toProtocol (comAndSimWord cap) ∅ Z κ
     (run SR z fuel₁).eval = PMF.pure (some true) ∧
@@ -396,16 +396,16 @@ theorem eval_run_comAndWordHonestEnv_typedPush (cap : ℕ → ℕ) (sender : Fin
       (1 : ℝ≥0) ≤ Game.succProbability (exec SI z fuel₂).eval +
         (cap κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ := by
   dsimp only
-  let Z := comAndWordHonestEnv cap sender idA idB idD a b
+  let Z := comAndHonestEnv cap sender idA idB idD a b
   have hZb : ProbOracleComp.IsQueryBounded (Z κ z) (5 * κ + 12) :=
-    (comAndWordHonestEnv_isQueryBounded cap sender idA idB idD a b κ z).of_le fun u => by
+    (comAndHonestEnv_isQueryBounded cap sender idA idB idD a b κ z).of_le fun u => by
       cases u <;> simp
   have hR : (run (ucTypedPushSystem (comAndWordProtocol cap) (dummyAdversary 2 _ _) ∅ Z κ)
       z fuel₁).eval = PMF.pure (some true) := by
     rw [eval_run_ucTypedPushSystem (comAndWordProtocol cap) (dummyAdversary 2 _ _)
         ∅ Z κ z hZb (Machine.isExtQueryBounded_id _) hfuel₁,
       eval_exec_comAndWordProtocol_eq,
-      eval_exec_comAndWordHonestEnv cap sender a b κ z hA hB hD hAB hAD hBD, PMF.pure_map]
+      eval_exec_comAndHonestEnv cap sender a b κ z hA hB hD hAB hAD hBD, PMF.pure_map]
   have hI0 : (run (ucTypedPushSystem (fHComAndWord cap).toProtocol (comAndSimWord cap) ∅ Z κ)
       z fuel₂).eval none = 0 :=
     eval_run_fHComAndWord_comAndSimWord_typedPush_none_eq_zero cap hZb
@@ -754,9 +754,9 @@ private example :
     let D := dummyAdversary 2 (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
       (RoutedNetR HComAndOutput ComAndFullNetR)
     (run (ucTypedPushSystem (comAndWordProtocol fun _ => 4) D ∅
-      (comAndWordHonestEnv (fun _ => 4) 0 0 1 2 true true) 2) [] 89).eval = PMF.pure (some true) ∧
+      (comAndHonestEnv (fun _ => 4) 0 0 1 2 true true) 2) [] 89).eval = PMF.pure (some true) ∧
       (run (ucTypedPushSystem (fHComAndWord fun _ => 4).toProtocol (comAndSimWord fun _ => 4) ∅
-        (comAndWordHonestEnv (fun _ => 4) 0 0 1 2 true true) 2) [] 133).eval none = 0 ∧
+        (comAndHonestEnv (fun _ => 4) 0 0 1 2 true true) 2) [] 133).eval none = 0 ∧
       ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (comAndWordProtocol fun _ => 4) D fun _ _ => 4)
         (ucTypedPushGame (fHComAndWord fun _ => 4).toProtocol (comAndSimWord fun _ => 4)
@@ -767,7 +767,7 @@ private example :
         (ucTypedPushGame (fHComAndWord fun _ => 4).toProtocol (comAndSimWord fun _ => 4)
           fun _ _ => 6)
         ucWithinCalls (fun _ _ => 1 / 2) := by
-  obtain ⟨hR, hI0, _⟩ := eval_run_comAndWordHonestEnv_typedPush (fun _ => 4) 0
+  obtain ⟨hR, hI0, _⟩ := eval_run_comAndHonestEnv_typedPush (fun _ => 4) 0
     (idA := 0) (idB := 1) (idD := 2) true true 2 []
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (fuel₁ := 89) (fuel₂ := 133) (by decide) (by decide)

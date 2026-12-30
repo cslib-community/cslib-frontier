@@ -33,7 +33,7 @@ register_result "uc-typedpush-ot-homomorphic-commitment" where
     isPPT_real_exec_comAndWord_typedPush_of_cost,
     isPPT_ideal_exec_comAndWord_typedPush_of_cost,
     isPPT_ideal_exec_comAndSimWord_typedPush_execCut,
-    eval_run_comAndWordHonestEnv_typedPush,
+    eval_run_comAndHonestEnv_typedPush,
     comAndWord_typedPush_real_fuel_sharpness,
     comAndWord_typedPush_ideal_fuel_sharpness,
     not_comAndWord_typedPush_indistinguishableWithin_of_fuel_lt
@@ -55,10 +55,10 @@ register_result "uc-typedpush-ot-homomorphic-commitment" where
     uncapped comAndSource and Profile.execCut (comAndWordExecCutTarget and abstract fHComAnd) \
     lifts for dummy and SteadyAdversaryAdmissible adversaries with explicit external-query and \
     ucPullBridgeFuel schedules, plus steadiness-free closed strict-PPT IsPPT encBool output laws \
-    (real-only fuel on real runs, no PolynomiallyBounded cap); (3) honest-run completeness on the \
-    exposed comAndWordHonestEnv schedule matching comAndHonestEnv (5 * kappa + 12 queries, real \
-    PMF.pure (some true), ideal zero timeout and success probability >= \
-    1 - (cap kappa : NNReal) * 2⁻¹ ^ kappa); and (4) exact one-query (bZ = 1) fuel-timeout \
+    (real-only fuel on real runs, no PolynomiallyBounded cap); (3) honest-run completeness on \
+    comAndHonestEnv (5 * kappa + 12 queries, real PMF.pure (some true), ideal zero timeout and \
+    success probability >= 1 - (cap kappa : NNReal) * 2⁻¹ ^ kappa, reusing \
+    ComAnd.Protocol.Completeness.eval_exec_comAndHonestEnv); and (4) exact one-query (bZ = 1) \
     sharpness reusing pushProbeEnv across every C : Finset (Fin 2) (real threshold 5, ideal \
     threshold 5 at {0, 1} and 7 otherwise, attaining advantage 1) and single-point (C, kappa, z) \
     under-fueling separation. Per-activation and reachable-run budgets live in \
@@ -81,8 +81,7 @@ register_result "uc-typedpush-ot-homomorphic-commitment-budgets" where
     isQueryBounded_run_fHComAnd_typedPush,
     eval_run_fHComAndWord_comAndSimWord_typedPush_none_eq_zero,
     eval_run_fHComAndWord_typedPush_none_eq_zero,
-    comAndWordHonestEnv_isQueryBounded,
-    eval_exec_comAndWordHonestEnv
+    comAndHonestEnv_isQueryBounded
   ]
   review := .recorded
   scope := "Independent library formulation (original := true, sources := []; no external theorem \
@@ -96,5 +95,5 @@ register_result "uc-typedpush-ot-homomorphic-commitment-budgets" where
     otherwise); (2) reachable-run sampling budgets (stated on the ideal side for abstract \
     (fHComAnd cap).toProtocol because fHComAndWord is unexposed outside AndWordState; execution \
     distributions coincide via eval_exec_fHComAndWord_eq) and zero-timeout completion for \
-    (fHComAndWord cap).toProtocol; and (3) the query bound (5 * kappa + 12) and exact pull-model \
-    honest-run completeness (PMF.pure true) for comAndWordHonestEnv, matching comAndHonestEnv."
+    (fHComAndWord cap).toProtocol; and (3) the query bound (5 * kappa + 12) for comAndHonestEnv \
+    (exposed from ComAnd.Protocol.Completeness to reuse eval_exec_comAndHonestEnv directly)."
