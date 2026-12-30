@@ -7,14 +7,20 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.FineGrained.GapCMMSA
 import CslibFrontier.Computability.Complexity.FineGrained.GapHittingSet
 import CslibFrontier.Computability.Complexity.FineGrained.GapIndependentSetClique
+import CslibFrontier.Computability.Complexity.FineGrained.GapLabelCover
+import CslibFrontier.Computability.Complexity.FineGrained.GapLabelCoverRepeated
 import CslibFrontier.Computability.Complexity.FineGrained.GapLin
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxCut
+import CslibFrontier.Computability.Complexity.FineGrained.GapMaxExactThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxTwoSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapSetCover
+import CslibFrontier.Computability.Complexity.FineGrained.GapSmoothLabelCover
 import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSP
 import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSPAmplified
+import CslibFrontier.Computability.Complexity.FineGrained.GapTwoCSPRegular
 import CslibFrontier.Computability.Complexity.FineGrained.GapVertexCover
 import CslibFrontier.Computability.Complexity.FineGrained.MaxThreeSATApproximation
 import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT
@@ -486,6 +492,26 @@ register_result "sh-max-lin-search-approximation" where
     seeded clock includes seed preparation. The same bound holds when the approximation \
     guarantee is required only for systems with at most three occurrences per equation."
 
+register_result "sh-gap-max-exact-three-sat" where
+  title := "SH and randomized SH clause-count lower bounds for perfect-completeness Max-E3SAT"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Hastad2001,
+      theorem := "Theorem 6.5 (gap reduction background)",
+      locator := "§6, author PDF pp. 42–49" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.exists_gapMaxExactThreeSAT_one_power_lower_bounds]
+  scope := "For every ε in (0, 1/8), some d ≥ 1 gives a lower bound for distinguishing \
+    satisfiable formulas from formulas of value at most 7/8 + ε, with exactly three distinct \
+    variables per clause in both branches. Under SH and randomized SH, respectively, \
+    deterministic and bounded-error seeded multitape solvers cannot run in time \
+    2^O((m + 1)^p) times a polynomial in encoded formula length for 0 < p < 1/d, where m \
+    counts listed clauses."
+
 register_result "sh-gap-max-two-sat" where
   title := "Gap Max-2SAT clause-count lower bounds under SH and randomized SH"
   topic := "fine-grained complexity"
@@ -607,6 +633,46 @@ register_result "sh-gap-two-csp-amplified" where
     solvers cannot run in time 2^O((k + 1)^p) times a polynomial in the input encoding length \
     for 0 < p < 1, whether k counts the listed constraints or the declared vertices."
 
+register_result "sh-gap-two-csp-regular" where
+  title := "Regular 128-label gap 2-CSP lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.gapTwoCSP_regular_power_lower_bounds,
+    Cslib.Complexity.gapTwoCSP_regular_vertexCount_power_lower_bounds
+  ]
+  scope := "For well-formed 128-label constraint graphs with 1 + 2 · 257^12 incoming and \
+    outgoing occurrences per declared vertex, distinguish satisfiable instances from those of \
+    value at most 1 − 1/(2 · (1 + 2 · 257^12) · 2^61). Under SH and randomized SH respectively, \
+    deterministic and bounded-error seeded multitape solvers cannot run in time \
+    2^O((k + 1)^p) times a polynomial in the input encoding length for 0 < p < 1, where k \
+    counts the listed constraints or the declared vertices."
+
+register_result "sh-max-two-csp-regular-search-approximation" where
+  title := "Regular 128-label Max 2-CSP search lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.maxTwoCSP_regular_approximation_power_lower_bounds,
+    Cslib.Complexity.maxTwoCSP_regular_vertexCount_approximation_power_lower_bounds
+  ]
+  scope := "For 128-label graphs with 1 + 2 · 257^12 incoming and outgoing occurrences per vertex, \
+    return a vertex labelling retaining a fraction ρ of the optimum satisfied fraction. Under SH \
+    and randomized SH respectively, deterministic and bounded-error seeded multitape algorithms \
+    cannot guarantee ρ > 1 − 1/(2 · (1 + 2 · 257^12) · 2^61) in time 2^O((k + 1)^p) times a \
+    polynomial in the input encoding length for 0 < p < 1, where k counts the listed constraints \
+    or the declared vertices."
+
 register_result "sh-max-two-csp-amplified-search-approximation" where
   title := "Amplified 128-label Max 2-CSP search lower bounds under SH and randomized SH"
   topic := "fine-grained complexity"
@@ -644,6 +710,81 @@ register_result "sh-max-two-csp-eight-labels-search-approximation" where
     deterministic and bounded-error seeded multitape algorithms cannot guarantee a retained \
     fraction ρ > 1 − 1/(9 · 2^77) in time 2^O((k + 1)^p) times a polynomial in the input \
     encoding length for 0 < p < 1, whether k counts listed constraints or declared vertices."
+
+register_result "sh-gap-cmmsa" where
+  title := "SH and randomized SH formula-count lower bounds for constant-gap CMMSA"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" },
+    { paper := Hirahara2022,
+      theorem := "CMMSA (problem background)",
+      locator := "§II.B, p. 974" }
+  ]
+  theorems := [Cslib.Complexity.exists_gapCMMSA_power_lower_bounds]
+  scope := "For each fixed gap g ≥ 1 some positive k gives a lower bound for the proportion-one \
+    CMMSA promise with at most 2 · 128^(2k) literals per formula. Under SH and randomized SH, \
+    respectively, deterministic and bounded-error seeded multitape solvers cannot run in time \
+    2^O((m + 1)^p) times a polynomial in encoded input length for 0 < p and k · p < 1, where m \
+    counts listed monotone formulas."
+
+register_result "sh-gap-label-cover" where
+  title := "Label Cover edge-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapLabelCover_power_lower_bounds]
+  scope := "On well-formed total-projection instances with 128² left labels and 128 right labels, \
+    distinguish perfect completeness from value at most 1 − 2⁻⁶². Under SH and randomized SH, \
+    respectively, this rules out deterministic and bounded-error seeded multitape solvers in \
+    worst-case time 2^O((m + 1)^p) times a polynomial in the encoded input length for 0 < p < 1, \
+    where m counts listed projection edge occurrences."
+
+register_result "sh-gap-label-cover-repeated" where
+  title := "SH and randomized SH lower bounds for repeated Label Cover"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapLabelCover_repeated_power_lower_bounds]
+  corollaries := [Cslib.Complexity.exists_gapLabelCover_smallSoundness_power_lower_bounds]
+  scope := "For each fixed k ≥ 1, distinguish perfect completeness from value at most \
+    (1 − 1/(6000 · 2¹⁸⁶))^(k/21) on well-formed total-projection instances with 128^(2k) left \
+    labels and 128^k right labels. Under SH and randomized SH, respectively, deterministic and \
+    bounded-error seeded multitape solvers cannot do so in worst-case time 2^O((m + 1)^p) times \
+    a polynomial in the encoded input length, where m counts listed projection edges and the \
+    power satisfies 0 < p and k · p < 1. For any requested soundness δ strictly between zero and \
+    one, the corollary chooses a single k that provides the bound at soundness δ for this whole \
+    range of powers."
+
+register_result "sh-gap-label-cover-smooth" where
+  title := "SH and randomized SH lower bounds for smooth, large-image Label Cover"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapSmoothLabelCover_power_lower_bounds]
+  corollaries := [Cslib.Complexity.exists_gapSmoothLabelCover_power_lower_bounds]
+  scope := "For fixed smooth incidence parameter t and repetition count k ≥ 1, distinguish \
+    perfect completeness from value at most (1 − 1/(6000 · 2¹⁸⁶))^(k/(28t + 21)). The \
+    well-formed projection instances have smoothness at most 1/(t + 1) and every projection \
+    has an image of size at least 128^(2tk). Under SH and randomized SH, respectively, \
+    deterministic and bounded-error seeded multitape solvers cannot do so in worst-case time \
+    2^O((m + 1)^p) times a polynomial in the encoded input length, where m counts listed \
+    projection edges and 0 < p < 1/((t + 1)k). The corollary chooses a single t and k for any \
+    soundness in (0, 1), positive smoothness ceiling, and minimum projection image size."
 
 register_result "sh-gap-independent-set-clique" where
   title := "Gap Independent Set and Clique vertex-count lower bounds under SH and randomized SH"

@@ -55,6 +55,10 @@ answers it in the same way.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.isBounded_randSFEHybrid`: at most two calls per activation.
+* `Cslib.Crypto.Protocols.UC.randSFEHybrid_isPPT`,
+  `Cslib.Crypto.Protocols.UC.randSFEHybrid_isCostBounded`: strict PPT and per-activation
+  request-cost bound of `randSFEHybrid`.
 * `Cslib.Crypto.Protocols.UC.randSFEHybrid_isPPT_compose`,
   `Cslib.Crypto.Protocols.UC.randSFEProtocol_isPPT`: strict PPT of the protocol over any strict-PPT
   subroutine, and over ideal deterministic SFE.
@@ -167,6 +171,25 @@ abbrev randSFERealNetPort (n : ℕ) [NeZero n] : WordPort (RandSFERealQ n) (Rand
   WordPort.sum (sfeFamilyPartyPort n)
     (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) (sfeFamilyIdealNetPort n))
 
+/-- An activation of `randSFEHybrid` makes at most two calls: its coins and the subroutine. -/
+theorem isBounded_randSFEHybrid (n : ℕ) (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
+    (randSFEHybrid n wRand κ Cset).IsBounded 2 := by
+  have h (q : (Fin n × SFEInput (List Bool)) ⊕ Unit) (s : PUnit) :
+      OracleComp.IsQueryBounded (((randSFEHybrid n wRand κ Cset).handle q).run s) 2 := by
+    rcases q with ⟨i, x | _⟩ | ⟨⟩
+    · have hsub (r : List Bool) : OracleComp.IsQueryBounded (ProbOracleComp.query
+          (spec := partySpec n (SFEInput (List Bool)) (SFEOutput (List Bool)))
+          (i, .input (x ++ r))) 1 := .query _
+      dsimp only [randSFEHybrid]
+      rw [StateT.run_lift]
+      exact ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind
+        hsub).bind fun _ => .pure _ 0
+    · dsimp only [randSFEHybrid]
+      rw [StateT.run_lift]
+      exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
+    · exact .pure _ _
+  exact ⟨.pure _ _, h⟩
+
 section PPT
 
 open ComputableInPolyTime
@@ -238,6 +261,47 @@ private def randSFEHybridCert (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
   preserve _ _ _ _ h :=
     match OracleComp.mem_supportWith_map_iff.mp h with | ⟨_, _, e⟩ => e ▸ Nat.zero_le _
 
+/-- `randSFEHybrid` is uniform strict PPT for every fixed `n ≥ 1` and unary polynomial-time tape
+width `wRand` (definitionally `HybridProtocol.IsPPT`). -/
+theorem randSFEHybrid_isPPT (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
+    (hwRand : ComputableInPolyTime wRand encUnary encUnary) :
+    Machine.IsPPTFamily (randSFEHybrid n wRand) (WordInterface.net (sfeFamilyPartyPort n))
+      (WordInterface.protocol (sfeFamilyPartyPort n)
+        (WordPort.ofDecoder Decoder.unit Decoder.unit)) :=
+  ⟨randSFEHybridCert n hwRand⟩
+
+/-- Each activation of `randSFEHybrid` sends at most one subroutine query, whose encoded length plus
+one is at most the incoming party request length plus `wRand κ + 1` (and `0` on the `Unit` network
+port), with private coins uncharged. -/
+theorem randSFEHybrid_isCostBounded (n : ℕ) [NeZero n] (wRand : ℕ → ℕ) (κ : ℕ)
+    (Cset : Finset (Fin n)) (q : (Fin n × SFEInput (List Bool)) ⊕ Unit) (s : PUnit) :
+    OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun pq => ((sfeFamilyPartyPort n).query pq).length + 1)
+      (((randSFEHybrid n wRand κ Cset).handle q).run s)
+      (q.elim (fun pq => ((sfeFamilyPartyPort n).query pq).length + wRand κ + 1) fun _ => 0) := by
+  let pf := sfeFamilyPartyPort n
+  rcases q with ⟨i, x | _⟩ | ⟨⟩
+  · have hlen (r : List Bool) :
+        (pf.query (i, .input (x ++ r))).length = (pf.query (i, .input x)).length + r.length := by
+      have hv (w) : (sfeFamilyInputPort.query (.input w)).length = w.length + 1 := rfl
+      change (encProd (encFinEnum (Fin n)) sfeFamilyInputPort.query (i, .input (x ++ r))).length =
+        (encProd (encFinEnum (Fin n)) sfeFamilyInputPort.query (i, .input x)).length + r.length
+      enc_len [hv]
+    rw [show (((randSFEHybrid n wRand κ Cset).handle (.inl (i, .input x))).run s) = _ from
+      StateT.run_lift _ _, bind_assoc]
+    refine (OracleComp.IsCostBounded.bind_on_support (n := 0)
+      (m := (pf.query (i, .input x)).length + wRand κ + 1)
+      (ProbOracleComp.isCostBounded_sample _ _) fun r hr => ?_).mono (le_of_eq (Nat.zero_add _))
+    refine ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (le_of_eq ?_)
+    change (pf.query (i, .input (x ++ r))).length + 1 + 0 = _
+    rw [hlen, (BitString.length_of_mem_support_uniformList (by
+      rwa [ProbOracleComp.support_sample, BitString.eval_uniformBits] at hr) : r.length = _)]
+  · rw [show (((randSFEHybrid n wRand κ Cset).handle (.inl (i, .query))).run s) = _ from
+      StateT.run_lift _ _]
+    exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono
+      ((Nat.add_zero _).trans_le (Nat.add_le_add_right (Nat.le_add_right _ _) 1))
+  · exact .pure _ 0
+
 /-- The coin-sharing protocol is uniform strict PPT over every strict-PPT subroutine `π`. An
 activation costs the length of the input plus one tape share. -/
 theorem randSFEHybrid_isPPT_compose (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
@@ -250,12 +314,6 @@ theorem randSFEHybrid_isPPT_compose (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
   let nq := WordPort.sum (sfeFamilyPartyPort n) net
   let cn := WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq
   let pf := sfeFamilyPartyPort n
-  have hlen (i) (x r) :
-      (pf.query (i, .input (x ++ r))).length = (pf.query (i, .input x)).length + r.length := by
-    have hv (w) : (sfeFamilyInputPort.query (.input w)).length = w.length + 1 := rfl
-    change (encProd (encFinEnum (Fin n)) sfeFamilyInputPort.query (i, .input (x ++ r))).length =
-      (encProd (encFinEnum (Fin n)) sfeFamilyInputPort.query (i, .input x)).length + r.length
-    enc_len [hv]
   refine ((randSFEHybridCert n hwRand).hybridWrap (nq := nq)).isPPT_comp_of_steady_cost
     (hπ.corruptRouter (WordPort.computable_partyIndex sfeFamilyInputPort))
     (fun _ _ _ => by simp [PPTCertificate.hybridWrap, PPTCertificate.hybridWrapWith,
@@ -269,24 +327,9 @@ theorem randSFEHybrid_isPPT_compose (n : ℕ) [NeZero n] {wRand : ℕ → ℕ}
   rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
   · change OracleComp.IsCostBounded _ (liftParty (((randSFEHybrid n wRand p.secParam
       p.corrupted).handle (.inl (pf.queryDecoder.decode w))).run PUnit.unit)) _
-    rcases pf.queryDecoder.decode w with ⟨i, x | _⟩
-    · refine (isCostBounded_liftParty nq ?_).mono
-        (Nat.add_le_add_right (Nat.add_le_add_right (Nat.le_add_right _ _) _) 1)
-      rw [show (((randSFEHybrid n wRand p.secParam p.corrupted).handle
-        (.inl (i, .input x))).run PUnit.unit) = _ from StateT.run_lift _ _, bind_assoc]
-      refine (OracleComp.IsCostBounded.bind_on_support (n := 0)
-        (m := (pf.query (i, .input x)).length + wRand p.secParam + 1)
-        (ProbOracleComp.isCostBounded_sample _ _) fun r hr => ?_).mono (le_of_eq (Nat.zero_add _))
-      refine ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (le_of_eq ?_)
-      change (pf.query (i, .input (x ++ r))).length + 1 + 0 = _
-      rw [hlen, (BitString.length_of_mem_support_uniformList (by
-        rwa [ProbOracleComp.support_sample, BitString.eval_uniformBits] at hr) : r.length = _)]
-    · refine (isCostBounded_liftParty nq (by
-        rw [show (((randSFEHybrid n wRand p.secParam p.corrupted).handle
-          (.inl (i, .query))).run PUnit.unit) = _ from StateT.run_lift _ _]
-        exact (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0)).mono ?_
-      exact (Nat.add_zero _).trans_le
-        (Nat.add_le_add_right (Nat.le_add_right_of_le (Nat.le_add_right _ _)) 1)
+    exact (isCostBounded_liftParty nq (randSFEHybrid_isCostBounded n wRand p.secParam p.corrupted
+      (.inl (pf.queryDecoder.decode w)) PUnit.unit)).mono
+      (Nat.add_le_add_right (Nat.add_le_add_right (Nat.le_add_right _ _) _) 1)
   · change OracleComp.IsCostBounded _ (((hybridWrap (randSFEHybrid n wRand p.secParam
       p.corrupted)).handle (.inr (cn.queryDecoder.decode w))).run PUnit.unit) _
     rcases cn.queryDecoder.decode w with ⟨⟩ | sq
