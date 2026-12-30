@@ -11,7 +11,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.SmallBias.ViolaLowDegree
-import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

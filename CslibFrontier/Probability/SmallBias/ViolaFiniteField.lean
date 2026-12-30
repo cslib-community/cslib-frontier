@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.SmallBias.Modular
-public import CslibFrontier.Probability.StatisticalDistance
+public import Cslib.Probability.StatisticalDistance
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
