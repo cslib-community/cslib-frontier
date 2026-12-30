@@ -173,6 +173,16 @@ private theorem authBounded_simWord (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finse
     · exact (OracleComp.IsCostBounded.of_forall_cost_eq_zero (by
         rintro (_ | _) <;> simp [authCost, hU]) _).mono (Nat.zero_le _)
     have hb := two_add_four_mul_card_le hU
+    have hcost (q) : authCost Cset q = match q with
+        | .inl (_, .queryOpen _) => 2 | .inr .abort => 2
+        | .inr (.deliverOpen _ _) => Cset.card + 2 | _ => 1 := ite_eq_right hU
+    have hB_le (bq) : authCost Cset (.inr bq) ≤ maliciousGMW2SimExtBound Cset :=
+      (hcost _).le.trans (by cases bq <;> dsimp only <;> omega)
+    have hD_le (w op) : 1 + authCost Cset (.inr (.deliverWire w op)) ≤
+        maliciousGMW2SimExtBound Cset := by
+      rw [hcost]
+      dsimp only
+      omega
     have hP := costLe_qParty Cset
     have hB := costLe_qBack Cset
     cases nq
@@ -182,26 +192,28 @@ private theorem authBounded_simWord (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finse
       | exact .pure _ _
       | with_reducible refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
       | split
-    · exact (hB _).bind_pure.mono (by simp only [authCost, hU, ↓reduceIte]; omega)
+    · exact (hB _).bind_pure.mono (hB_le _)
     · refine (OracleComp.IsCostBounded.bind (n := 1) ?_ fun _ => (hB _).bind_pure).mono
-        (by simp only [authCost, hU, ↓reduceIte]; omega)
+        (hD_le _ _)
       dsimp only [agmwSubmitCorruptVoteWord]
       have hV (i : Fin 2) (hm) (w : ℕ) (op) :
           authCost Cset (.inl (i, agmwCorruptVoteWord hm i w op)) ≤ 1 := by
-        cases op <;> simp [authCost, hU, agmwCorruptVoteWord]
+        cases op <;> simp [hcost, agmwCorruptVoteWord]
       split_ifs
       · exact (hP _ _).bind_pure.mono (hV _ _ _ _)
       · exact (hP _ _).bind_pure.mono (hV _ _ _ _)
       · exact .pure _ _
-    · exact (hB _).bind_pure.mono (by simp only [authCost, hU, ↓reduceIte]; omega)
+    · exact (hB _).bind_pure.mono (hB_le _)
     · have hpos := Finset.card_pos.mpr ⟨_, ‹_ ∈ Cset›⟩
-      exact ((hP _ _).bind fun _ => (hB _).bind fun _ => (hP _ _).bind_pure).mono
-        (by simp only [authCost, hU, ↓reduceIte]; omega)
+      refine ((hP _ _).bind fun _ => (hB _).bind fun _ => (hP _ _).bind_pure).mono ?_
+      simp only [hcost]
+      omega
     · have hpos := Finset.card_pos.mpr ⟨_, ‹_ ∈ Cset›⟩
-      exact ((hP _ _).bind_pure.bind fun _ => (hB _).bind_pure).mono
-        (by simp only [authCost, hU, ↓reduceIte]; omega)
-    · exact (hB _).bind_pure.mono (by simp only [authCost, hU, ↓reduceIte]; omega)
-    · exact (hB _).bind_pure.mono (by simp only [authCost, hU, ↓reduceIte]; omega)
+      refine ((hP _ _).bind_pure.bind fun _ => (hB _).bind_pure).mono ?_
+      simp only [hcost]
+      omega
+    · exact (hB _).bind_pure.mono (hB_le _)
+    · exact (hB _).bind_pure.mono (hB_le _)
   · exact .pure _ 0
 
 private def familyCost (Cset : Finset (Fin 2)) : GMWCircuitFamilyRealQ 2 → ℕ
@@ -395,140 +407,55 @@ private def extCalls {Q R α : Type} (r : R) : ProbOracleComp (netSpec Q R) α �
   | .liftBind (.inl _) k => extCalls r (k 0)
   | .liftBind (.inr _) k => extCalls r (k r) + 1
 
-private theorem extCalls_le {Q R α : Type} (r : R) {p : ProbOracleComp (netSpec Q R) α} {b : ℕ}
-    (h : p.IsQueryBounded b) : extCalls r p ≤ b := by
-  induction h with
-  | pure => exact Nat.zero_le _
-  | liftBind q k n hq ih =>
-    rcases q with _ | _
-    · exact ih 0
-    · exact Nat.succ_le_succ (ih r)
-
 private abbrev idCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) :=
   Circuit.wiring Boolean.signature id
 
+private abbrev idSim :=
+  maliciousGMWCircuitFamilySim 2 (fun _ => 1) (fun _ => 1) (fun _ => idCircuit)
+
 -- A state in which the opening of wire `w` to party `r` is started and its pad is delivered.
 private def sharpWord (w : ℕ) (r : Fin 2) : AGMWSimWordState :=
-  let bank : HComWordState := { cap := 100, opened := [(agmwLinOpen w r, false)],
-                                openDelivered := [agmwLinOpen w r] }
+  let b : HComWordState := { cap := 100, opened := [(agmwLinOpen w r, false)]
+                             openDelivered := [agmwLinOpen w r] }
   { parties := { party0 := { openStarted := [(w, r)] }, party1 := { openStarted := [(w, r)] } }
-    hm := { flags := { shares := [(agmwMulPad w r, (false, false))]
-                       deliv0 := [agmwMulPad w r], deliv1 := [agmwMulPad w r] }
-            hcomAnd := { hcom := { bank0 := bank, bank1 := bank } } } }
+    hm := { flags := { shares := [(agmwMulPad w r, (false, false))], deliv0 := [agmwMulPad w r]
+                       deliv1 := [agmwMulPad w r] }
+            hcomAnd := { hcom := { bank0 := b, bank1 := b } } } }
 
 -- A state in which every wire except `w` has been opened to both parties.
-private def sharpDense (w : ℕ) : DenseAuthState 2 where
-  wires := List.replicate 8 (some false)
-  inputVal := List.replicate 8 (fun _ => none)
-  wireCmd := List.replicate 8 (fun _ => none)
-  openVote := List.replicate 8 (fun _ _ => true)
-  opened := (List.replicate 8 (fun _ => true)).set w (fun _ => false)
-  aborted := false
-  canAbort := true
+private def sharpDense (w : ℕ) : DenseAuthState 2 :=
+  { wires := List.replicate 8 (some false), inputVal := List.replicate 8 (fun _ => none)
+    wireCmd := List.replicate 8 (fun _ => none), openVote := List.replicate 8 (fun _ _ => true)
+    opened := (List.replicate 8 (fun _ => true)).set w (fun _ => false)
+    aborted := false, canAbort := true }
+
+section
+open HComMulWordState HCom2WordState HComOutput HComAndOutput
 
 private theorem extractMulShare_sharpWord (i : Fin 2) (w : ℕ) (r : Fin 2)
-    (h : agmwMulPad w r < 100) :
-    (agmwExtractMulShare ((sharpWord w r).hm.stepInput i (.queryMul (agmwMulPad w r))).1).isSome =
-      true := by
-  rw [congrArg Prod.fst (HComMulWordState.stepInput_toHComMulState _ _ _)]
-  dsimp only [HComMulState.stepInput]
-  rw [HComMulWordState.toHComMulState_cap]
-  fin_cases i <;> simp [HComMulWordState.toHComMulState, HComMulWordState.mulSlot,
-    HComMulWordState.cap, mkBool2, sharpWord, agmwExtractMulShare, h]
-
-private theorem extractOpened_sharpWord :
-    (agmwExtractOpened ((sharpWord 5 0).hm.stepInput 0 (.queryOpen (agmwLinOpen 5 0))).1).isSome =
-      true := by
-  rw [congrArg Prod.fst (HComMulWordState.stepInput_toHComMulState _ _ _)]
-  simp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver, HComMulWordState.toHComMulState_cap]
-  simp [HComMulWordState.toHComMulState, HCom2WordState.toHCom2State, HCom2WordState.bank,
-    HComWordState.toHComState, HComMulWordState.cap, sharpWord, agmwExtractOpened, agmwLinOpen,
-    agmwSlotShare, agmwSlotPad, HComOutput.toAnd, HComAndOutput.toMul]
-
-private theorem syncHonest_false {M wI : ℕ} (spec : List (ℕ × AuthGMWWireOp 2))
-    (ow : Fin 2 → List ℕ) (Cset : Finset (Fin 2)) {s : DenseAuthState 2} (hs : s.Valid M) :
-    (s.normalizeCap M).syncHonest M wI spec ow Cset (fun _ => false) = s := by
-  rw [DenseAuthState.normalizeCap_eq_self_of_valid hs, DenseAuthState.syncHonest_eq]
-  rcases s with ⟨_, _, _, _, _, _, _⟩
-  simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, DenseAuthState.mk.injEq,
-    true_and, and_true]
-  refine ⟨?_, ?_, ?_⟩ <;>
-    exact List.ext_getElem
-      (by simp [hs.inputVal_length, hs.wireCmd_length, hs.openVote_length]) fun i _ hi => by
-        simp [List.getD_eq_getElem?_getD, hi]
-
-private abbrev familyRun {α : Type} (κ : ℕ) (Cset : Finset (Fin 2))
-    (p : ProbOracleComp AGMWIdealNetSpec α) (s : DenseAuthState 2) :=
-  (maliciousGMWCircuitFamilySim 2 (fun _ => 1) (fun _ => 1) (fun _ => idCircuit) κ Cset).runFrom
-    (liftAuth p) s
-
-private abbrev calls {α : Type} (p : ProbOracleComp (netSpec (GMWCircuitFamilyIdealQ 2)
-    (GMWCircuitFamilyIdealR 2)) α) : ℕ := extCalls (.inr .ack) p
+    (h : agmwMulPad w r < 100) : (agmwExtractMulShare ((sharpWord w r).hm.stepInput i
+      (.queryMul (agmwMulPad w r))).1).isSome = true := by
+  rw [congrArg Prod.fst (stepInput_toHComMulState _ _ _)]
+  simp only [HComMulState.stepInput, toHComMulState_cap]
+  fin_cases i <;> simp [toHComMulState, mulSlot, cap, mkBool2, sharpWord, agmwExtractMulShare, h]
 
 -- One authenticated-GMW query costs one status poll plus the calls of its handler `body`.
-private theorem calls_step {α : Type} {κ : ℕ} {Cset : Finset (Fin 2)}
-    {q : RoutedNetQ 2 (AuthGMWInput 2) (AuthGMWBackQ 2)} {s : DenseAuthState 2} (hs : s.Valid 8)
-    (body : DenseAuthState 2 → ProbOracleComp (netSpec (GMWCircuitFamilyIdealQ 2)
-      (GMWCircuitFamilyIdealR 2)) (GMWCircuitFamilyRealR 2 × DenseAuthState 2))
-    (hq : ((maliciousGMWCircuitFamilySim 2 (fun _ => 1) (fun _ => 1) (fun _ => idCircuit) κ
-      Cset).handle (.inr (.inr q))).run s = gmwFamilyPollSubmitted 2 >>= fun sub =>
-        body ((s.normalizeCap 8).syncHonest 8 1 (gmwCodeWireSpec 2 1 idCircuit.code)
-          (gmwCodePartyOpenWires 2 1 idCircuit.code) Cset sub))
-    (k : RoutedNetR AuthGMWOutput (AuthGMWBackR 2) → ProbOracleComp AGMWIdealNetSpec α) :
-    calls (familyRun κ Cset (queryNet q >>= k) s) =
-      calls (body s >>= fun p => familyRun κ Cset (k (subReply p.1)) p.2) + 1 := by
-  rw [familyRun, family_query, hq, ← congrArg body (syncHonest_false _ _ Cset hs)]
-  rfl
-
-private theorem sharpDense_valid (w : ℕ) : (sharpDense w).Valid 8 :=
-  ⟨rfl, rfl, rfl, rfl, by simp [sharpDense], fun row hr _ _ h => by
-    rw [List.eq_of_mem_replicate hr] at h
-    cases h⟩
-
-private theorem calls_finalizeOpen (κ : ℕ) :
-    calls (familyRun κ ∅ (agmwSimNetWord 8 ∅ (.finalizeOpen 5 0) (sharpWord 5 0)) (sharpDense 5)) =
-      2 := by
-  dsimp only [agmwSimNetWord, agmwSimFinalizeOpenWord]
-  rw [extractMulShare_sharpWord 0 5 0 (by decide), extractOpened_sharpWord]
-  exact (calls_step (sharpDense_valid 5) (fun s₁ =>
-    let s₂ := (s₁.stepBackdoor 8 (.deliverOpen 5 0)).2
-    gmwFamilyDeliverOpenSync 1 idCircuit.code ∅ s₁ s₂ 5 0 >>= fun _ =>
-      pure (.inr (.inr (.inr .ack)), s₂)) rfl _).trans rfl
-
-private theorem calls_sendOpen (κ : ℕ) (r : Fin 2) :
-    calls (familyRun κ {r} (agmwSimNetWord 8 {r} (.sendOpen 6 r) (sharpWord 6 r)) (sharpDense 6)) =
-      6 := by
-  dsimp only [agmwSimNetWord, agmwSimSendOpenWord]
-  rw [extractMulShare_sharpWord _ 6 r (by revert r; decide)]
-  let post (out : Option AuthGMWOutput) := agmwSimSendOpenStateWord 6 r
-    (agmwSimMaskedOpenWord (sharpWord 6 r).hm 6 r (agmwOpenedBitOf out)) (sharpWord 6 r)
-  let s₁ := ((sharpDense 6).stepBackdoor 8 (.deliverOpen 6 r)).2
-  have h₁ : (sharpDense 6).stepInput 8 r (.openTo 6 r) = (none, sharpDense 6) := by
-    fin_cases r <;> simp [DenseAuthState.stepInput, sharpDense]
-  have h₃ : calls (familyRun κ {r} (qAGMWIdealParty r (.queryOpen 6) >>= fun out =>
-      pure (post out)) s₁) = 2 :=
-    (calls_step ((sharpDense_valid 6).stepBackdoor _) (fun s =>
-      gmwFamilyCorruptOpenReply 1 idCircuit.code s r 6 >>= fun rep =>
-        pure (.inr (.inr (.inl rep)), s)) (by fin_cases r <;> rfl) _).trans
-          (by fin_cases r <;> rfl)
-  have h₂ : calls (familyRun κ {r} (qAGMWIdealBack (.deliverOpen 6 r) >>= fun _ =>
-      qAGMWIdealParty r (.queryOpen 6) >>= fun out => pure (post out)) (sharpDense 6)) = 5 :=
-    (calls_step (sharpDense_valid 6) (fun s =>
-      let s₂ := (s.stepBackdoor 8 (.deliverOpen 6 r)).2
-      gmwFamilyDeliverOpenSync 1 idCircuit.code {r} s s₂ 6 r >>= fun _ =>
-        pure (.inr (.inr (.inr .ack)), s₂)) (by fin_cases r <;> rfl) _).trans
-          (congrArg (· + 1) ((show _ = calls (familyRun κ {r} (qAGMWIdealParty r (.queryOpen 6) >>=
-            fun out => pure (post out)) s₁) + 2 by fin_cases r <;> rfl).trans
-              (congrArg (· + 2) h₃)))
-  refine (show _ = calls (familyRun κ {r} (qAGMWIdealParty r (.openTo 6 r) >>= fun _ =>
-    qAGMWIdealBack (.deliverOpen 6 r) >>= fun _ => qAGMWIdealParty r (.queryOpen 6) >>= fun out =>
-      pure (post out)) (sharpDense 6)) by fin_cases r <;> rfl).trans ?_
-  refine (calls_step (sharpDense_valid 6) (fun s =>
-    let (rep, s₂) := s.stepInput 8 r (.openTo 6 r)
-    pure (.inr (.inr (.inl rep)), s₂)) (by fin_cases r <;> rfl) _).trans (congrArg (· + 1) ?_)
-  simp only [h₁, pure_bind]
-  exact h₂
+private theorem calls_step {α κ Cset q} {s : DenseAuthState 2} {k : _ → ProbOracleComp _ α}
+    (body : DenseAuthState 2 → ProbOracleComp _ (GMWCircuitFamilyRealR 2 × DenseAuthState 2))
+    (hs : s.Valid 8) (hq : ((idSim κ Cset).handle (.inr (.inr q))).run s =
+      gmwFamilyPollSubmitted 2 >>= fun b => body ((s.normalizeCap 8).syncHonest 8 1
+        (gmwCodeWireSpec 2 1 idCircuit.code) (gmwCodePartyOpenWires 2 1 idCircuit.code) Cset b)) :
+    extCalls (.inr .ack) ((idSim κ Cset).runFrom (liftAuth (queryNet q >>= k)) s) =
+      extCalls (.inr .ack) (body s >>= fun p =>
+        (idSim κ Cset).runFrom (liftAuth (k (subReply p.1))) p.2) + 1 := by
+  rw [family_query, hq]
+  refine congrArg (extCalls (.inr .ack) · + 1) (congrArg (· >>= _) (congrArg body ?_))
+  rw [DenseAuthState.normalizeCap_eq_self_of_valid hs, DenseAuthState.syncHonest_eq]
+  cases s
+  simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, DenseAuthState.mk.injEq,
+    true_and, and_true]
+  refine ⟨?_, ?_, ?_⟩ <;> exact List.ext_getElem (by simp [hs.inputVal_length,
+    hs.wireCmd_length, hs.openVote_length]) fun i _ hi => by simp [List.getD_eq_getElem?_getD, hi]
 
 private theorem simExtBound_le_of_forwards {NQ NR : Type} {S : AuthSim NQ NR} {κ t : ℕ}
     {Cset : Finset (Fin 2)} (hS : OuterForwards S κ 8 Cset)
@@ -536,17 +463,57 @@ private theorem simExtBound_le_of_forwards {NQ NR : Type} {S : AuthSim NQ NR} {�
     maliciousGMW2SimExtBound Cset ≤ t := by
   obtain ⟨s, -⟩ := (S κ Cset).init.eval.support_nonempty
   obtain ⟨mk, -, -, hS⟩ := hS s
-  have hle (nq : AGMWNetQ) (sW : AGMWSimWordState) (sD : DenseAuthState 2) :
-      calls (familyRun κ Cset (agmwSimNetWord 8 Cset nq sW) sD) ≤ t := by
-    have hq := h (.inr (.inr (.inr (.inl nq)))) (mk sW, sD)
-    rw [familySim_outer nq sW (hS nq sW) sD] at hq
-    exact extCalls_le _ ((OracleComp.isCostBounded_map_iff _ _ _).mp hq)
-  have hcases : ∀ T : Finset (Fin 2), T = Finset.univ ∨ T = ∅ ∨ T = {0} ∨ T = {1} := by decide
-  rcases hcases Cset with rfl | rfl | rfl | rfl
+  have hv (w) : (sharpDense w).Valid 8 := ⟨rfl, rfl, rfl, rfl, by simp [sharpDense],
+    fun _ hr _ _ h => by cases (List.eq_of_mem_replicate hr) ▸ h⟩
+  have hle (nq sW sD) : extCalls (.inr .ack)
+      ((idSim κ Cset).runFrom (liftAuth (agmwSimNetWord 8 Cset nq sW)) sD) ≤ t :=
+    ((OracleComp.isCostBounded_map_iff _ _ _).mp
+      (familySim_outer nq sW (hS nq sW) sD ▸ h (.inr (.inr (.inr (.inl nq)))) (mk sW, sD))).rec
+      (motive := fun p b _ => extCalls (.inr .ack) p ≤ b) (fun _ _ => Nat.zero_le _)
+      fun q _ _ _ ih => by
+        cases q with | inl => exact ih 0 | inr => exact Nat.succ_le_succ (ih (.inr .ack))
+  have hsend (r : Fin 2) : extCalls (.inr .ack) ((idSim κ {r}).runFrom
+      (liftAuth (agmwSimNetWord 8 {r} (.sendOpen 6 r) (sharpWord 6 r))) (sharpDense 6)) = 6 := by
+    simp only [agmwSimNetWord, agmwSimSendOpenWord,
+      extractMulShare_sharpWord _ 6 r ((by decide : ∀ r, agmwMulPad 6 r < 100) r)]
+    fin_cases r
+    all_goals
+      rw [ite_eq_left (by decide), ite_eq_left (by decide)]
+      simp only [qAGMWIdealParty, qAGMWIdealBack, bind_assoc]
+      rw [calls_step (fun s => pure (.inr (.inr (.inl (s.stepInput 8 _ (.openTo 6 _)).1)),
+          (s.stepInput 8 _ (.openTo 6 _)).2)) (hv 6) rfl]
+      simp only [show (sharpDense 6).stepInput 8 _ (.openTo 6 _) = (none, sharpDense 6) by
+        simp [DenseAuthState.stepInput, sharpDense], pure_bind, subReply]
+      rw [calls_step (fun s₁ => let s₂ := (s₁.stepBackdoor 8 (.deliverOpen 6 _)).2
+          gmwFamilyDeliverOpenSync 1 idCircuit.code _ s₁ s₂ 6 _ >>= fun _ =>
+            pure (.inr (.inr (.inr .ack)), s₂)) (hv 6) rfl]
+      change extCalls (.inr .ack) ((idSim κ _).runFrom (liftAuth (queryNet (.inl (_, .queryOpen 6))
+        >>= _)) ((sharpDense 6).stepBackdoor 8 (.deliverOpen 6 _)).2) + 2 + 1 + 1 = 6
+      rw [calls_step (fun s => gmwFamilyCorruptOpenReply 1 idCircuit.code s _ 6 >>= fun rep =>
+        pure (.inr (.inr (.inl rep)), s)) ((hv 6).stepBackdoor _) rfl]
+      rfl
+  rcases (by decide : ∀ T : Finset (Fin 2), T = Finset.univ ∨ T = ∅ ∨ T = {0} ∨ T = {1})
+    Cset with rfl | rfl | rfl | rfl
   · exact Nat.zero_le _
-  · exact (calls_finalizeOpen κ).ge.trans (hle _ _ _)
-  · exact (calls_sendOpen κ 0).ge.trans (hle _ _ _)
-  · exact (calls_sendOpen κ 1).ge.trans (hle _ _ _)
+  · refine (hle (.finalizeOpen 5 0) (sharpWord 5 0) (sharpDense 5)).trans' ?_
+    have hex : (agmwExtractOpened ((sharpWord 5 0).hm.stepInput 0
+        (.queryOpen (agmwLinOpen 5 0))).1).isSome = true := by
+      rw [congrArg Prod.fst (stepInput_toHComMulState _ _ _)]
+      simp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+        HCom2State.stepInput, HComState.stepReceiver, toHComMulState_cap]
+      simp [toHComMulState, toHCom2State, bank, HComWordState.toHComState, cap, sharpWord,
+        agmwExtractOpened, agmwLinOpen, agmwSlotShare, agmwSlotPad, toAnd, toMul]
+    simp only [agmwSimNetWord, agmwSimFinalizeOpenWord, extractMulShare_sharpWord 0 5 0 (by decide),
+      hex, Finset.notMem_empty, ↓reduceIte, qAGMWIdealBack, pure_bind, bind_assoc]
+    rw [ite_eq_left (by decide), calls_step (fun s₁ =>
+      let s₂ := (s₁.stepBackdoor 8 (.deliverOpen 5 0)).2
+      gmwFamilyDeliverOpenSync 1 idCircuit.code ∅ s₁ s₂ 5 0 >>= fun _ =>
+        pure (.inr (.inr (.inr .ack)), s₂)) (hv 5) rfl]
+    exact le_rfl
+  · exact (hsend 0).ge.trans (hle _ _ _)
+  · exact (hsend 1).ge.trans (hle _ _ _)
+
+end
 
 private theorem outerForwards_idCircuit (κ : ℕ) (Cset : Finset (Fin 2)) :
     OuterForwards (authGMW2SimWord (gmwCircuitFamilyCap 2 (fun _ => 1) (fun _ => 1)
