@@ -7,11 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -42,13 +42,15 @@ components; no equivalence with Canetti's ITM UC model [Canetti2020] is claimed.
 
 ## Main definitions and results
 
-* `dhCorruptReleaseEnv`, `isExtQueryBounded_dhSim`.
+* `dhCorruptReleaseEnv`, `extBounded_of_total`, `isExtQueryBounded_dhSim`.
 * `dhReal_isBounded`, `isQueryBounded_run_dhReal_typedPush`,
   `isQueryBounded_run_fkeGroup_dhSim_typedPush`.
 * `dh_typedPush_none_eq_zero`, `closeTo_run_dh_typedPush`, `eval_run_dh_typedPush_eq_of_nonempty`.
 * `dh_typedPush_close_of_ddh`, `dh_typedPush_dummy_close_of_ddh`,
   `dh_typedPush_execCut_dummy_close_of_ddh`.
 * `eval_run_fkeGroup_dhSim_corruptRelease_timeout`, `advantage_dh_typedPush_corruptRelease_eq_one`.
+* `dhD23`, `dhD23Family`: closed Schnorr-group (`p = 23`, `q = 11`) sanity-witness fixtures
+  (constant setup fails DDH), shared with the composed-channel witnesses.
 
 ## References
 
@@ -70,7 +72,9 @@ open scoped ENNReal NNReal
 
 section ExternalQueries
 
-private theorem extBounded_of_total {ι α : Type} {spec : ι → Type} {p : ProbOracleComp spec α}
+/-- Every total-call bound on a `ProbOracleComp` implies the same external-query bound (private
+coin draws are uncharged by `ProbOracleComp.IsQueryBounded`). -/
+theorem extBounded_of_total {ι α : Type} {spec : ι → Type} {p : ProbOracleComp spec α}
     {t : ℕ} (h : OracleComp.IsQueryBounded p t) : ProbOracleComp.IsQueryBounded p t :=
   h.of_le fun q => by cases q <;> simp
 
@@ -599,68 +603,71 @@ end Sharpness
 section Witnesses
 
 /-- Schnorr group of order `11` in `(ZMod 23)ˣ` (sanity witness; constant setup fails DDH). -/
-private noncomputable def d23 : schnorrDecodableGroups.Desc :=
+@[expose] noncomputable def dhD23 : schnorrDecodableGroups.Desc :=
   ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
-/-- Singleton `Unit`-indexed restriction of `schnorrDecodableGroups` to `d23` (witnesses uniform
+/-- Singleton `Unit`-indexed restriction of `schnorrDecodableGroups` to `dhD23` (witnesses uniform
 `orderBits = 4` and `Decoder.unit`; DDH is false on this fixed group). -/
-private noncomputable def d23Family : DecodablePrimeOrderGroupFamily :=
+@[expose] noncomputable def dhD23Family : DecodablePrimeOrderGroupFamily :=
   let S := schnorrDecodableGroups
-  have c {α} {e : α ↪ List Bool} : ComputableInPolyTime (fun _ => d23) e S.encDesc := .const d23
+  have c {α} {e : α ↪ List Bool} : ComputableInPolyTime (fun _ => dhD23) e S.encDesc :=
+    .const dhD23
   { Desc := Unit, encDesc := encUnit, order := fun _ => 11, prime_order := fun _ => by decide
-    Carrier := fun _ => S.Carrier d23, addCommGroup := fun _ => S.addCommGroup d23
-    module := fun _ => S.module d23, generator := fun _ => S.generator d23
-    card_carrier := fun _ => S.card_carrier d23, generator_ne_zero := fun _ => S.generator_ne_zero _
-    encode := fun _ => S.encode d23, encode_injective := fun _ => S.encode_injective d23
-    add := fun p => S.add (d23, p.2), add_encode := fun _ => S.add_encode d23
-    smul := fun p => S.smul (d23, p.2), smul_encode := fun _ => S.smul_encode d23
+    Carrier := fun _ => S.Carrier dhD23, addCommGroup := fun _ => S.addCommGroup dhD23
+    module := fun _ => S.module dhD23, generator := fun _ => S.generator dhD23
+    card_carrier := fun _ => S.card_carrier dhD23
+    generator_ne_zero := fun _ => S.generator_ne_zero _
+    encode := fun _ => S.encode dhD23, encode_injective := fun _ => S.encode_injective dhD23
+    add := fun p => S.add (dhD23, p.2), add_encode := fun _ => S.add_encode dhD23
+    smul := fun p => S.smul (dhD23, p.2), smul_encode := fun _ => S.smul_encode dhD23
     computableInPolyTime_order := .const 11, computableInPolyTime_generator := .const _
     computableInPolyTime_add := S.computableInPolyTime_add.comp (c.prod (by fun_prop))
     computableInPolyTime_smul := S.computableInPolyTime_smul.comp (c.prod (by fun_prop))
-    decode := fun _ => S.decode d23, decode_encode := fun _ => S.decode_encode d23
+    decode := fun _ => S.decode dhD23, decode_encode := fun _ => S.decode_encode dhD23
     encode_eq_of_decode_eq_some := S.encode_eq_of_decode_eq_some
     computableInPolyTime_isElem := S.computableInPolyTime_isElem.comp (c.prod (by fun_prop)) }
 
-/-- Closed witness on `d23Family` (`orderBits = 4`, `Decoder.unit`): `dhSource` dummy eligibility,
+/-- Closed witness on `dhD23Family` (`orderBits = 4`, `Decoder.unit`): `dhSource` dummy eligibility,
 sampling budgets, zero-timeout completion, and corrupted equality at `κ = 2`, `C = {0}`. -/
 private example :
-    let gen : ℕ → ProbComp d23Family.Desc := fun _ => pure ()
-    let A := dummyAdversary 2 DhRealQ (DhRealR d23Family)
-    let Z : Environment 2 KeGroupInput (d23Family.Desc ⊕ List Bool) DhRealQ (DhRealR d23Family) :=
+    let gen : ℕ → ProbComp dhD23Family.Desc := fun _ => pure ()
+    let A := dummyAdversary 2 DhRealQ (DhRealR dhD23Family)
+    let Z : Environment 2 KeGroupInput (dhD23Family.Desc ⊕ List Bool) DhRealQ
+        (DhRealR dhD23Family) :=
       TypedPush.repeatPushProbeEnv (.inr (.inl ())) 1
-    let rR := TypedPush.run (ucTypedPushSystem (dhReal d23Family gen) A {0} Z 2) [] 5
-    let rI := TypedPush.run (ucTypedPushSystem (fkeGroup d23Family gen).toProtocol
-      (compSim (dhSim d23Family) A) {0} Z 2) [] 9
-    (dhSource d23Family Decoder.unit (dhRealNetPort d23Family Decoder.unit)).Eligible
-        (dhRealNetPort d23Family Decoder.unit) A ∧
+    let rR := TypedPush.run (ucTypedPushSystem (dhReal dhD23Family gen) A {0} Z 2) [] 5
+    let rI := TypedPush.run (ucTypedPushSystem (fkeGroup dhD23Family gen).toProtocol
+      (compSim (dhSim dhD23Family) A) {0} Z 2) [] 9
+    (dhSource dhD23Family Decoder.unit (dhRealNetPort dhD23Family Decoder.unit)).Eligible
+        (dhRealNetPort dhD23Family Decoder.unit) A ∧
       rR.IsQueryBounded 73 ∧ rI.IsQueryBounded 311 ∧
       (rR.eval none = 0 ∧ rI.eval none = 0) ∧ rR.eval = rI.eval := by
   intro gen A Z
   dsimp only
-  have hord : ∀ d : d23Family.Desc, (Encoding.encNat (d23Family.order d)).length ≤ 4 :=
+  have hord : ∀ d : dhD23Family.Desc, (Encoding.encNat (dhD23Family.order d)).length ≤ 4 :=
     fun _ => show (Encoding.encNat 11).length ≤ 4 by decide
   have hA : (A 2 {0}).IsBounded 1 := by
     simpa only [Polynomial.eval_one] using
-      dummyAdversary_polyBounded 2 DhRealQ (DhRealR d23Family) 2 {0}
+      dummyAdversary_polyBounded 2 DhRealQ (DhRealR dhD23Family) 2 {0}
   have hZ : OracleComp.IsQueryBounded (Z 2 []) 1 :=
     TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 2 []
   have hgen : (gen 2).IsQueryBounded 0 := .pure () 0
   have hAe : (A 2 {0}).IsExtQueryBounded 1 := hA.isExtQueryBounded
-  exact ⟨dhSource_eligible_dummy d23Family Decoder.unit,
-    (isQueryBounded_run_dhReal_typedPush d23Family hgen (fun d _ => hord d) hA hZ 5).mono
+  exact ⟨dhSource_eligible_dummy dhD23Family Decoder.unit,
+    (isQueryBounded_run_dhReal_typedPush dhD23Family hgen (fun d _ => hord d) hA hZ 5).mono
       (by decide),
-    (isQueryBounded_run_fkeGroup_dhSim_typedPush d23Family hgen hord hA hZ 9).mono (by decide),
-    dh_typedPush_none_eq_zero d23Family gen A Z 2 [] {0} (extBounded_of_total hZ) hAe
+    (isQueryBounded_run_fkeGroup_dhSim_typedPush dhD23Family hgen hord hA hZ 9).mono (by decide),
+    dh_typedPush_none_eq_zero dhD23Family gen A Z 2 [] {0} (extBounded_of_total hZ) hAe
       (by decide) (by decide),
-    eval_run_dh_typedPush_eq_of_nonempty d23Family gen A Z 2 [] (Finset.singleton_nonempty 0)
+    eval_run_dh_typedPush_eq_of_nonempty dhD23Family gen A Z 2 [] (Finset.singleton_nonempty 0)
       (extBounded_of_total hZ) hAe (by decide) (by decide)⟩
 
-/-- Closed witness on `schnorrDecodableGroups` at `d23`: exact `ucPullBridgeFuel 2 1 = 9` threshold
-and equal-fuel corrupted-party separation at `fuel = 9` (`m = 1`) and `19` (`m = 2`). -/
+/-- Closed witness on `schnorrDecodableGroups` at `dhD23`: exact `ucPullBridgeFuel 2 1 = 9`
+threshold and equal-fuel corrupted-party separation at `fuel = 9` (`m = 1`) and `19` (`m = 2`). -/
 private example :
     let F := schnorrDecodableGroups
-    let gen : ℕ → ProbComp F.Desc := fun _ => pure d23
-    let w := F.encode d23 (F.generator d23)
+    let gen : ℕ → ProbComp F.Desc := fun _ => pure dhD23
+    let w := F.encode dhD23 (F.generator dhD23)
     let A := dummyAdversary 2 DhRealQ (DhRealR F)
     (TypedPush.run (ucTypedPushSystem (dhReal F gen) A ∅
       (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 2) 0) [] 8).eval = PMF.pure none ∧
@@ -674,12 +681,12 @@ private example :
         (dhCorruptReleaseEnv F w 2) 0) [] (ucPullBridgeFuel 3 2)).eval
       (TypedPush.exec (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0}
         (dhCorruptReleaseEnv F w 2) 0) [] (ucPullBridgeFuel 3 2)).eval = 1 := by
-  have hw : ∀ d ∈ (pure d23 : ProbComp schnorrDecodableGroups.Desc).eval.support,
-      schnorrDecodableGroups.isElem (d, schnorrDecodableGroups.encode d23
-        (schnorrDecodableGroups.generator d23)) = true := fun d hd => by
+  have hw : ∀ d ∈ (pure dhD23 : ProbComp schnorrDecodableGroups.Desc).eval.support,
+      schnorrDecodableGroups.isElem (d, schnorrDecodableGroups.encode dhD23
+        (schnorrDecodableGroups.generator dhD23)) = true := fun d hd => by
     rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst hd
-    exact schnorrDecodableGroups.isElem_encode d23 _
+    exact schnorrDecodableGroups.isElem_encode dhD23 _
   exact ⟨(TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).1 8 (by decide),
     (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).2 9 (by decide),
     advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 1 0 [] hw (by decide) (by decide),

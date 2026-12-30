@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.OTPChannel
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.TypedPush
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
@@ -386,10 +385,6 @@ end PullSecurity
 
 section Budgets
 
-private theorem ext_of_total {ι α : Type} {spec : ι → Type} {p : ProbOracleComp spec α} {t : ℕ}
-    (h : OracleComp.IsQueryBounded p t) : ProbOracleComp.IsQueryBounded p t :=
-  h.of_le fun q => by cases q <;> simp
-
 private theorem keGroupAdapterSim_isBounded (F : DecodablePrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) : (keGroupAdapterSim F desc κ C).IsBounded 1 :=
   ⟨.pure () 1, fun q ⟨⟩ => match q with
@@ -411,8 +406,10 @@ theorem isExtQueryBounded_dhOtpSim (F : DecodablePrimeOrderGroupFamily) (desc : 
       (dhOtpSubSim F desc) κ C).IsExtQueryBounded 3 := by
     rw [hetMultiHybridSim_eq_pkg]
     rintro (p | u | ⟨j, q''⟩) s'
-    · exact (ext_of_total (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s')).mono (by omega)
-    · exact (ext_of_total (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s')).mono (by omega)
+    · exact (extBounded_of_total
+        (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s')).mono (by omega)
+    · exact (extBounded_of_total
+        (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s')).mono (by omega)
     · exact OracleComp.IsCostBounded.interpret (cost := Sum.elim (fun _ => 0) (fun _ => 1))
         (fun | Sum.inl k => .query (Sum.inl k)
              | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -766,8 +763,9 @@ theorem eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true (m z : List Boo
     (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc)
       (dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)) ∅ (dhOtpHonestDeliverEnv F m) κ)
       z fuel).eval = PMF.pure (some true) := by
-  have hZb : ProbOracleComp.IsQueryBounded (dhOtpHonestDeliverEnv F m κ z) 7 := ext_of_total
-    (OracleComp.IsCostBounded.mono (n := 1 + (1 + (1 + (1 + (1 + (1 + (1 + 0))))))) (by
+  have hZb : ProbOracleComp.IsQueryBounded (dhOtpHonestDeliverEnv F m κ z) 7 :=
+    extBounded_of_total (OracleComp.IsCostBounded.mono
+      (n := 1 + (1 + (1 + (1 + (1 + (1 + (1 + 0))))))) (by
       dsimp only [dhOtpHonestDeliverEnv, queryParty, queryAdv, ProbOracleComp.query]
       repeat refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ => ?_
       exact .pure _ 0) (by decide))
@@ -835,34 +833,12 @@ end CompletenessAndSharpness
 
 section Witnesses
 
-/-- Schnorr group of order `11` in `(ZMod 23)ˣ` (sanity witness; constant `desc` fails DDH). -/
-private noncomputable def d23 : schnorrDecodableGroups.Desc :=
-  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
-
-/-- `Unit`-indexed restriction of `schnorrDecodableGroups` to `d23` (`orderBits = 4`; no DDH). -/
-private noncomputable def d23Fam : DecodablePrimeOrderGroupFamily :=
-  let S := schnorrDecodableGroups
-  have c {α} {e : α ↪ List Bool} : ComputableInPolyTime (fun _ => d23) e S.encDesc := .const d23
-  { Desc := Unit, encDesc := encUnit, order := fun _ => 11, prime_order := fun _ => by decide
-    Carrier := fun _ => S.Carrier d23, addCommGroup := fun _ => S.addCommGroup d23
-    module := fun _ => S.module d23, generator := fun _ => S.generator d23
-    card_carrier := fun _ => S.card_carrier d23, generator_ne_zero := fun _ => S.generator_ne_zero _
-    encode := fun _ => S.encode d23, encode_injective := fun _ => S.encode_injective d23
-    add := fun p => S.add (d23, p.2), add_encode := fun _ => S.add_encode d23
-    smul := fun p => S.smul (d23, p.2), smul_encode := fun _ => S.smul_encode d23
-    computableInPolyTime_order := .const 11, computableInPolyTime_generator := .const _
-    computableInPolyTime_add := S.computableInPolyTime_add.comp (c.prod (by fun_prop))
-    computableInPolyTime_smul := S.computableInPolyTime_smul.comp (c.prod (by fun_prop))
-    decode := fun _ => S.decode d23, decode_encode := fun _ => S.decode_encode d23
-    encode_eq_of_decode_eq_some := S.encode_eq_of_decode_eq_some
-    computableInPolyTime_isElem := S.computableInPolyTime_isElem.comp (c.prod (by fun_prop)) }
-
-/-- Closed witness on `schnorrDecodableGroups` at `d23`: honest delivery at `fuel = 29`, zero-fuel
+/-- Closed witness on `schnorrDecodableGroups` at `dhD23`: honest delivery at `fuel = 29`, zero-fuel
 timeout, outer-query separation at `fuel = 4`, and real completion at `fuel = 5`. -/
 private example :
     let F := schnorrDecodableGroups
-    let desc : ℕ → F.Desc := fun _ => d23
-    let m := F.encode d23 (F.generator d23)
+    let desc : ℕ → F.Desc := fun _ => dhD23
+    let m := F.encode dhD23 (F.generator dhD23)
     let A := dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)
     (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc) A ∅
       (dhOtpHonestDeliverEnv F m) 0) [] 29).eval = PMF.pure (some true) ∧
@@ -876,43 +852,43 @@ private example :
     (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc) A ∅
       (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 5).eval = PMF.pure (some true) :=
   ⟨eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true _ _ 0 _ []
-      (schnorrDecodableGroups.isElem_encode d23 _) (by decide),
+      (schnorrDecodableGroups.isElem_encode dhD23 _) (by decide),
     TypedPush.eval_run_zero _ [],
     advantage_dhOtp_typedPush_outerFuel_eq_one _ _ ∅ 0 [] (by decide) (by decide),
     (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 1).2 5 (by decide)⟩
 
-/-- Closed witness on `d23Fam` (`orderBits = 4`, `Decoder.unit`): strict-PPT `dhOtpSim`, steady
+/-- Closed witness on `dhD23Family` (`orderBits = 4`, `Decoder.unit`): strict-PPT `dhOtpSim`, steady
 dummy adversary, sampling budgets, zero-timeout completion, and corrupted equality at `C = {0}`. -/
 private example :
-    let desc : ℕ → d23Fam.Desc := fun _ => ()
-    let A := dummyAdversary 2 DhOtpRealQ (DhOtpRealR d23Fam)
-    let Z : Environment 2 SmtInput (List Bool) DhOtpRealQ (DhOtpRealR d23Fam) :=
+    let desc : ℕ → dhD23Family.Desc := fun _ => ()
+    let A := dummyAdversary 2 DhOtpRealQ (DhOtpRealR dhD23Family)
+    let Z : Environment 2 SmtInput (List Bool) DhOtpRealQ (DhOtpRealR dhD23Family) :=
       TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1
-    let rR := TypedPush.run (ucTypedPushSystem (dhOtpProtocol d23Fam desc) A {0} Z 0) [] 5
+    let rR := TypedPush.run (ucTypedPushSystem (dhOtpProtocol dhD23Family desc) A {0} Z 0) [] 5
     let rI := TypedPush.run (ucTypedPushSystem
-      (fsmt (PadScheme.group d23Fam desc).msgDom).toProtocol
-      (compSim (dhOtpSim d23Fam desc) A) {0} Z 0) [] 27
-    (dhOtpSim d23Fam desc).IsPPT smtNet (dhOtpRealPort d23Fam Decoder.unit) ∧
-      SteadyAdversaryAdmissible (dhOtpRealPort d23Fam Decoder.unit)
-        (dhOtpRealPort d23Fam Decoder.unit) A ∧
+      (fsmt (PadScheme.group dhD23Family desc).msgDom).toProtocol
+      (compSim (dhOtpSim dhD23Family desc) A) {0} Z 0) [] 27
+    (dhOtpSim dhD23Family desc).IsPPT smtNet (dhOtpRealPort dhD23Family Decoder.unit) ∧
+      SteadyAdversaryAdmissible (dhOtpRealPort dhD23Family Decoder.unit)
+        (dhOtpRealPort dhD23Family Decoder.unit) A ∧
       (∃ qR qI, rR.IsQueryBounded qR ∧ rI.IsQueryBounded qI) ∧
       (rR.eval none = 0 ∧ rI.eval none = 0) ∧ rR.eval = rI.eval := by
   intro desc A Z
   dsimp only
-  have hord : ∀ d : d23Fam.Desc, (Encoding.encNat (d23Fam.order d)).length ≤ 4 :=
+  have hord : ∀ d : dhD23Family.Desc, (Encoding.encNat (dhD23Family.order d)).length ≤ 4 :=
     fun _ => show (Encoding.encNat 11).length ≤ 4 by decide
   have hA : (A 0 {0}).IsBounded 1 := Machine.isBounded_id _
   have hZ : OracleComp.IsQueryBounded (Z 0 []) 1 :=
     TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 0 []
   have hAe : (A 0 {0}).IsExtQueryBounded 1 := hA.isExtQueryBounded
-  exact ⟨isPPT_dhOtpSim d23Fam Decoder.unit (.const ()),
-    steadyAdversaryAdmissible_dummy 2 (dhOtpRealPort d23Fam Decoder.unit),
-    ⟨_, _, isQueryBounded_run_dhOtpProtocol_typedPush d23Fam desc hA hZ 5,
-      isQueryBounded_run_fsmt_dhOtpSim_typedPush d23Fam desc hord hA hZ 27⟩,
-    dhOtp_typedPush_none_eq_zero d23Fam desc A Z 0 [] {0} (ext_of_total hZ) hAe
+  exact ⟨isPPT_dhOtpSim dhD23Family Decoder.unit (.const ()),
+    steadyAdversaryAdmissible_dummy 2 (dhOtpRealPort dhD23Family Decoder.unit),
+    ⟨_, _, isQueryBounded_run_dhOtpProtocol_typedPush dhD23Family desc hA hZ 5,
+      isQueryBounded_run_fsmt_dhOtpSim_typedPush dhD23Family desc hord hA hZ 27⟩,
+    dhOtp_typedPush_none_eq_zero dhD23Family desc A Z 0 [] {0} (extBounded_of_total hZ) hAe
       (by decide) (by decide),
-    eval_run_dhOtp_typedPush_eq_of_nonempty d23Fam desc A Z 0 [] (Finset.singleton_nonempty 0)
-      (ext_of_total hZ) hAe (by decide) (by decide)⟩
+    eval_run_dhOtp_typedPush_eq_of_nonempty dhD23Family desc A Z 0 [] (Finset.singleton_nonempty 0)
+      (extBounded_of_total hZ) hAe (by decide) (by decide)⟩
 
 end Witnesses
 

@@ -81,10 +81,6 @@ private theorem cleanAuth_opt_len {dom : ℕ → List Bool → Bool} {ℓ : Poly
   | none => exact Nat.zero_le _
   | some w => exact Nat.add_le_add_right (hℓ κ w ((cleanAuth_step dom κ s).1 w hm)) 1
 
-private theorem polyBounded_param_eval (ℓ : Polynomial ℕ) :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (fun p => ℓ.eval p.secParam) :=
-  .of_polynomiallyBounded_comp (.polynomial_eval ℓ) (by growth_poly)
-
 /-- `fauthClean dom` is uniform strict PPT for polytime, polynomially length-bounded `dom`. -/
 theorem isPPT_fauthClean {dom : ℕ → List Bool → Bool}
     (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => dom x.1 x.2)
@@ -135,7 +131,11 @@ theorem isPPT_fauthClean {dom : ℕ → List Bool → Bool}
           (WordInterface.empty.isOraclePPTOn_lowerWith_pure
             (lim := fun ⟨⟨p, _⟩, _⟩ => p.replyBound) hn)).congr fun _ _ _ _ => rfl
     growth := fun p _ => 2 * p.secParam + 2 * (ℓ.eval p.secParam + 1) + 3
-    growth_poly := by growth_poly [polyBounded_param_eval ℓ]
+    growth_poly := by
+      have hℓp : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
+          (fun p => ℓ.eval p.secParam) :=
+        .of_polynomiallyBounded_comp (.polynomial_eval ℓ) (by growth_poly)
+      growth_poly [hℓp]
     preserve := fun p req s _ hres => by
       obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
       obtain ⟨-, hin, hbk⟩ := cleanAuth_step dom p.secParam (d.decode (encAuthState s))
@@ -149,7 +149,8 @@ theorem fauthClean_isReplyBounded {dom : ℕ → List Bool → Bool} {ℓ : Poly
     (hℓ : ∀ κ w, dom κ w = true → w.length ≤ ℓ.eval κ) :
     Machine.IsReplyBounded (fauthClean dom) WordInterface.empty
       (WordInterface.protocol authPartyPort authBack) := by
-  refine ⟨fun p => ℓ.eval p.secParam + 1, by growth_poly [polyBounded_param_eval ℓ], ?_⟩
+  refine ⟨fun p => ℓ.eval p.secParam + 1,
+    .add (.of_polynomiallyBounded_comp (.polynomial_eval ℓ) (by growth_poly)) (.const 1), ?_⟩
   rintro p (⟨_, _ | _⟩ | (_ | _)) s y hy
   · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.zero_le _
   · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy

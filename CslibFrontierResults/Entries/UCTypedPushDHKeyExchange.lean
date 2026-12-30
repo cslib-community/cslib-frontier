@@ -28,6 +28,12 @@ register_result "uc-typedpush-dh-key-exchange" where
     Cslib.Crypto.Protocols.UC.dh_typedPush_execCut_dummy_close_of_ddh,
     Cslib.Crypto.Protocols.UC.advantage_dh_typedPush_corruptRelease_eq_one
   ]
+  corollaries := [
+    Cslib.Crypto.Protocols.UC.dh_typedPush_none_eq_zero,
+    Cslib.Crypto.Protocols.UC.isQueryBounded_run_dhReal_typedPush,
+    Cslib.Crypto.Protocols.UC.isQueryBounded_run_fkeGroup_dhSim_typedPush,
+    Cslib.Crypto.Protocols.UC.eval_run_fkeGroup_dhSim_corruptRelease_timeout
+  ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) in this library's statically \
     typed single-token push runtime TypedPush.ucTypedPushSystem, quantifying exclusively over \
@@ -59,6 +65,12 @@ register_result "uc-typedpush-dh-otp-channel" where
     Cslib.Crypto.Protocols.UC.dhOtp_typedPush_close_of_ddh,
     Cslib.Crypto.Protocols.UC.eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true,
     Cslib.Crypto.Protocols.UC.advantage_dhOtp_typedPush_outerFuel_eq_one
+  ]
+  corollaries := [
+    Cslib.Crypto.Protocols.UC.isExtQueryBounded_dhOtpSim,
+    Cslib.Crypto.Protocols.UC.dhOtp_typedPush_none_eq_zero,
+    Cslib.Crypto.Protocols.UC.isQueryBounded_run_dhOtpProtocol_typedPush,
+    Cslib.Crypto.Protocols.UC.isQueryBounded_run_fsmt_dhOtpSim_typedPush
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) in this library's statically \

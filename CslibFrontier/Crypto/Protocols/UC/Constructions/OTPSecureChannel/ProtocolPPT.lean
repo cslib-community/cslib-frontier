@@ -24,7 +24,8 @@ two-party (`Fin 2`) static-corruption pull model; no ITM UC equivalence [Canetti
 
 ## Main definitions and results
 
-* `padSubPartyPort`, `padHetRealPort`: subroutine party ports and `WordPort.hetMultiNet` real port.
+* `padSubPartyPort`, `padHetRealPort`, `otpUnitPort`: subroutine party ports,
+  `WordPort.hetMultiNet` real port, and trivial `Unit` port.
 * `isPPT_compSim_padSimCleanWith_het`, `isPPT_padProtocol`, `padProtocol_isReplyBounded`.
 
 ## References
@@ -47,7 +48,9 @@ noncomputable abbrev padHetRealPort : WordPort PadRealQ PadRealR :=
   WordPort.sum smtParty (WordPort.hetMultiNet (WordPort.ofDecoder .unit .unit) fun j =>
     WordPort.sum (padSubPartyPort j) (match j with | 0 => keBack | 1 => authBack))
 
-private abbrev uPort : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
+/-- Trivial binary `WordPort` for `Unit` queries and `Unit` replies. -/
+abbrev otpUnitPort : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
+
 private noncomputable abbrev padI := hetMultiPartyInterface padSubPartyPort
 
 private noncomputable def toPadRealQ (w : List Bool) : List Bool :=
@@ -307,12 +310,12 @@ theorem isPPT_padProtocol :
     init := (isPPTOn_iff_encoded.mp (ComputableInPolyTime.const (encIn := encPPTParam 2)
       (encOut := encPadProtoState) ({} : PadState)).isPPTOn).congr fun _ => rfl
     handle := IsOraclePPTOn.finite_cases (tag := fun ⟨_, ⟨c, _⟩, _⟩ => c) (by realize_ppt)
-      (tagEncoding := encFinite (WordInterface.protocol smtParty uPort).Channel)
+      (tagEncoding := encFinite (WordInterface.protocol smtParty otpUnitPort).Channel)
       (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ => wordHandle (padProtocol P) padI
-        (WordInterface.protocol smtParty uPort) (fun _ _ => .ofDecoder d) p (c, w) sw) fun
+        (WordInterface.protocol smtParty otpUnitPort) (fun _ _ => .ofDecoder d) p (c, w) sw) fun
       | .inl () => (PPTCertificate.ofDecoder_branch d smtParty
           (isOraclePPTOn_padProtocol_party P hmsg hmask hunmask)).congr fun _ _ _ _ => rfl
-      | .inr () => (PPTCertificate.ofDecoder_branch d uPort (padI.isOraclePPTOn_lowerWith_pure
+      | .inr () => (PPTCertificate.ofDecoder_branch d otpUnitPort (padI.isOraclePPTOn_lowerWith_pure
           (lim := fun ((p, _), _) => p.replyBound) (by realize_ppt : ComputableInPolyTime
             (fun ((p, s), ()) => ((), s.clean P p.secParam)) _ _))).congr fun _ _ _ _ => rfl
     growth := fun _ w => 2 * ((smtParty.query (smtParty.queryDecoder.decode w)).length + 1)

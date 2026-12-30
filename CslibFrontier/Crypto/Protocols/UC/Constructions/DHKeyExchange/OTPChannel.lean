@@ -206,19 +206,18 @@ section PPT
 
 variable (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
 
-private abbrev unitPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
 private abbrev padSubBackPort : (j : Fin 2) → WordPort (padSubBackQ j) (padSubBackR j)
   | 0 => keBack | 1 => authBack
 private abbrev dhOtpSubBackPort : (j : Fin 2) → WordPort (dhOtpSubNetQ j) (dhOtpSubNetR F j)
-  | 0 => WordPort.sum unitPort (dhRealNetPort F descDecoder) | 1 => authBack
+  | 0 => WordPort.sum otpUnitPort (dhRealNetPort F descDecoder) | 1 => authBack
 private abbrev keAdaptNetPort :=
-  WordPort.sum keParty (WordPort.sum unitPort (dhIdealNetPort F descDecoder))
+  WordPort.sum keParty (WordPort.sum otpUnitPort (dhIdealNetPort F descDecoder))
 private noncomputable abbrev dhOtpSubClean (desc : ℕ → F.Desc) :
     (j : Fin 2) → Protocol 2 (padSubIn j) (padSubOut j) (dhOtpSubNetQ j) (dhOtpSubNetR F j)
   | 0 => dhOtpSubProtocols F desc 0 | 1 => fauthClean (PadScheme.group F desc).ctDom
 
 private theorem dhOtpRealPort_eq :
-    dhOtpRealPort F descDecoder = WordPort.sum smtParty (WordPort.hetMultiNet unitPort fun j =>
+    dhOtpRealPort F descDecoder = WordPort.sum smtParty (WordPort.hetMultiNet otpUnitPort fun j =>
       WordPort.sum (padSubPartyPort j) (dhOtpSubBackPort F descDecoder j)) := rfl
 
 private theorem ptime_of_bits {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
@@ -351,31 +350,32 @@ theorem isPPT_dhOtpSim {desc : ℕ → F.Desc} (hdesc : ComputableInPolyTime des
   have hsub : ∀ j, (dhOtpSubSim F desc j).IsPPT ((padSubPartyPort j).sum (padSubBackPort j))
       ((padSubPartyPort j).sum (dhOtpSubBackPort F descDecoder j)) := fun j => by
     fin_cases j
-    · exact ((isPPT_dhSim F descDecoder).hybridSim keParty unitPort)
+    · exact ((isPPT_dhSim F descDecoder).hybridSim keParty otpUnitPort)
         |>.comp_of_replyBounded_subsingleton (isPPT_keGroupAdapterSim F descDecoder hdesc)
           (isReplyBounded_keGroupAdapterSim F descDecoder hdesc)
           (fun _ _ => inferInstanceAs (Subsingleton Unit))
     · exact Adversary.isPPT_dummyAdversary 2 authIdealNetPort
-  have hp : smtParty.sum (WordPort.hetMultiNet unitPort fun j =>
+  have hp : smtParty.sum (WordPort.hetMultiNet otpUnitPort fun j =>
       (padSubPartyPort j).sum (padSubBackPort j)) = padHetRealPort :=
-    congrArg (smtParty.sum ∘ WordPort.hetMultiNet unitPort) (funext fun j => by fin_cases j <;> rfl)
+    congrArg (smtParty.sum ∘ WordPort.hetMultiNet otpUnitPort)
+      (funext fun j => by fin_cases j <;> rfl)
   rw [dhOtpRealPort_eq]
   exact isPPT_compSim_padSimCleanWith_het _ (groupPad_efficient F hdesc) (hp ▸
-    Adversary.IsPPT.hetMultiHybridSim smtParty unitPort padSubPartyPort
+    Adversary.IsPPT.hetMultiHybridSim smtParty otpUnitPort padSubPartyPort
       (dhOtpSubBackPort F descDecoder) padSubBackPort hsub)
 
 private theorem isPPT_keGroupAdapter :
-    (keGroupAdapter F).IsPPT keParty unitPort (keGroupPartyPort F descDecoder) := by
+    (keGroupAdapter F).IsPPT keParty otpUnitPort (keGroupPartyPort F descDecoder) := by
   let sub := keGroupPartyPort F descDecoder
   have hproj : ComputableInPolyTime (fun r : Option (F.Desc ⊕ List Bool) =>
       (r.bind Sum.getRight?, ())) sub.reply (encProd keParty.reply encUnit) := (ptime_of_bits
     (g := fun u => if u.tail.headD false then true :: u.tail.tail else []) (by realize_ppt)
     fun | none | some (.inl _) | some (.inr _) => rfl).prod (.const ())
   exact isPPTFamily_unit (fun κ C => (keGroupAdapter F κ C).handle) (IsOraclePPTOn.finite_cases
-    (tagEncoding := encFinite (WordInterface.protocol keParty unitPort).Channel)
+    (tagEncoding := encFinite (WordInterface.protocol keParty otpUnitPort).Channel)
     (tag := fun ⟨_, ⟨c, _⟩, _⟩ => c) (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ =>
       wordHandle (keGroupAdapter F) (WordInterface.net sub) (WordInterface.protocol keParty
-        unitPort) (fun _ _ => .ofDecoder .unit) p (c, w) sw)
+        otpUnitPort) (fun _ _ => .ofDecoder .unit) p (c, w) sw)
     ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))) fun
     | .inl () => (PPTCertificate.ofDecoder_branch .unit keParty (f := fun ⟨⟨p, s⟩, q⟩ =>
         ProbOracleComp.lowerWith (WordInterface.net sub) p.replyBound (((keGroupAdapter F p.secParam
@@ -384,12 +384,12 @@ private theorem isPPT_keGroupAdapter :
         (.const (none, ()))) (((sub.isOraclePPTOn_netCall (((ComputableInPolyTime.fst _ _).comp
         (.snd _ _)).prod (.const .key)) (by realize_ppt)).map hproj).of_eq fun _ =>
         (ProbOracleComp.lowerWith_map _ _ _ _).symm))).congr fun _ _ _ _ => rfl
-    | .inr () => (PPTCertificate.ofDecoder_branch .unit unitPort (sub.lowerWith_pure
+    | .inr () => (PPTCertificate.ofDecoder_branch .unit otpUnitPort (sub.lowerWith_pure
         (lim := fun ⟨⟨p, _⟩, _⟩ => p.replyBound) (.const ((), ())))).congr fun _ _ _ _ => rfl)
 
 private theorem isReplyBounded_keGroupAdapter : Machine.IsReplyBounded (keGroupAdapter F)
     (WordInterface.net (keGroupPartyPort F descDecoder))
-    (WordInterface.protocol keParty unitPort) := by
+    (WordInterface.protocol keParty otpUnitPort) := by
   let sub := keGroupPartyPort F descDecoder
   obtain ⟨cR, dR, hcR⟩ := sub.exists_decodeReply_length_bound
   refine ⟨fun p => cR * (p.replyBound + 1) ^ dR, by growth_poly, fun p q ⟨⟩ y hy => ?_⟩
