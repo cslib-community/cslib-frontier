@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Computational.Obfuscation.SPRG.SeedAssembly
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -65,8 +66,10 @@ pp. 10-19) across all runtime `(κ, n)` schedules:
 * Directly builds on in-repo `cslib-frontier` modules
   (`https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
   `84cdd93364589aee75231ce618c04f24e4182372`):
+  `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/Binary.lean`
+  (Samuel Schlesinger, Karn Seth),
   `CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean`
-  (Phillipp Schoppmann) and
+  (Phillipp Schoppmann), and
   `CslibFrontier/Probability/PMF/Bind.lean` (Josha Dekker, Devon Tuma, Kexing Ying,
   Karn Seth, Samuel Schlesinger).
 -/
@@ -75,7 +78,7 @@ public section
 
 namespace Cslib.Crypto.Obfuscation.SPRG
 
-open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto Cslib.Crypto.FieldLPN
+open Cslib Cslib.Crypto Cslib.Crypto.FieldLPN
 open Cslib.Probability Cslib.ProbComp Turing.MultiTapeTM Filter Finset
 open scoped BigOperators NNReal ENNReal _root_.Matrix
 
@@ -129,12 +132,6 @@ private theorem idSampWord_eq (κ n : ℕ) {flatA : List ℕ}
   · refine congrArg (encList encNat) (List.ext_getElem (by simp) fun j _ _ => by
       simp [listToFinVec])
 
-private theorem nat_size_poly {α : Type*} {enc : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInPolyTime f enc encNat) :
-    ComputableInPolyTime (fun x => (f x).size) enc encUnary :=
-  (ComputableInPolyTime.length_bits.comp hf.encoding_comp).of_enc_eq fun x =>
-    congrArg encUnary (by simp [encNat_apply, Nat.size_eq_bits_len])
-
 private def idSampWordPair : (SPRGParam × List ℕ) → List ℕ → List Bool
   | (p, flatA), flatPhi => P.idSampWord p flatA flatPhi
 
@@ -183,8 +180,8 @@ theorem idSamp_ppt :
   have hsdim := P.secDim_poly
   have hout := P.outLen_poly
   have hnumB := P.numBuckets_poly
-  have hpSize := nat_size_poly hprime
-  have hnumBSize := nat_size_poly (by polytime : ComputableInPolyTime
+  have hpSize := ComputableInPolyTime.binary_size.comp hprime
+  have hnumBSize := ComputableInPolyTime.binary_size.comp (by polytime : ComputableInPolyTime
     (fun p : SPRGParam => (P.bucketParams p.secParam p.seedParam).numBuckets) encSPRGParam encNat)
   have hA : IsPPTOn encSPRGParam (encList encNat)
       (fun p => OracleComp.replicate
@@ -251,7 +248,7 @@ theorem sdSamp_ppt :
   have hprime := P.prime_param_poly
   have hsamp := P.sampleLen_poly
   have hsdim := P.secDim_poly
-  have hpSize := nat_size_poly (hprime.comp hparam)
+  have hpSize := ComputableInPolyTime.binary_size.comp (hprime.comp hparam)
   have hnoise := computableInPolyTime_lpnNoiseNum (δNum := P.δNum) (δDen := P.δDen)
   have hg := P.genPolyCtxOfWord_poly
   have hc := computeSeedCore_poly P.prg
@@ -284,9 +281,6 @@ theorem isPPT : P.toSPRGScheme.IsPPT where
 
 /-! ### 2. Polynomial encoding widths and schedule growth bounds -/
 
-/-- Upper bound on the encoded bit length of `PrimeLWE.encZModVec k q`. -/
-@[expose] def encZModVecMaxLen (k q : ℕ) : ℕ := k * (2 * (q.size + 1) + 1)
-
 /-- Upper bound on the encoded bit length of `encFinNatVec m B`. -/
 @[expose] def encFinNatVecMaxLen (m B : ℕ) : ℕ := m * (2 * B.size + 1)
 
@@ -298,13 +292,13 @@ theorem isPPT : P.toSPRGScheme.IsPPT where
 /-- Upper bound on the encoded bit length of `encMainWord P κ n`. -/
 @[expose] def mainWidth (κ n : ℕ) : ℕ :=
   2 * P.indexMaxLen κ n + 1 +
-    (2 * encZModVecMaxLen (P.sampleLen κ n) (P.prime κ) + 1 + P.outLen κ n)
+    (2 * PrimeLWE.encZModVecMaxLen (P.sampleLen κ n) (P.prime κ) + 1 + P.outLen κ n)
 
 /-- Upper bound on the encoded bit length of `encIndexSeedOutput` for `P.toSPRGScheme`. -/
 @[expose] def sprgOutputWidth (κ n : ℕ) : ℕ :=
   2 * P.indexMaxLen κ n + 1 +
-    (2 * encZModVecMaxLen (P.pubLen κ n) (P.prime κ) + 1 +
-      encZModVecMaxLen (P.outLen κ n) (P.prime κ))
+    (2 * PrimeLWE.encZModVecMaxLen (P.pubLen κ n) (P.prime κ) + 1 +
+      PrimeLWE.encZModVecMaxLen (P.outLen κ n) (P.prime κ))
 
 /-- Framed main-view word `(A, φ, b, y)` before applying the 1-bit `flag` mask. -/
 @[expose] def encMainWord (κ n : ℕ)
@@ -314,17 +308,6 @@ theorem isPPT : P.toSPRGScheme.IsPPT where
     (y : BitString (P.outLen κ n)) : List Bool :=
   encProd (P.encIndex κ n) (encProd (PrimeLWE.encZModVec (P.sampleLen κ n) (P.prime κ)) encBits)
     (⟨A, φ⟩, (b, List.ofFn y))
-
-/-- Encoded bit length of `PrimeLWE.encZModVec k q v` is at most `encZModVecMaxLen k q`. -/
-theorem length_encZModVec_le {k q : ℕ} [NeZero q] (v : Fin k → ZMod q) :
-    (PrimeLWE.encZModVec k q v).length ≤ encZModVecMaxLen k q := by
-  dsimp only [PrimeLWE.encZModVec, Function.Embedding.coeFn_mk, encZModVecMaxLen]
-  refine length_encList_le_mul (PrimeLWE.encZMod q) (by simp) fun x hx => ?_
-  rw [List.mem_ofFn] at hx
-  obtain ⟨i, rfl⟩ := hx
-  dsimp only [PrimeLWE.encZMod, Function.Embedding.coeFn_mk]
-  rw [length_encIntBin, ZMod.cast_eq_val, Int.natAbs_natCast]
-  exact Nat.add_le_add_right (Nat.size_le_size (ZMod.val_lt (v i)).le) 1
 
 /-- Encoded bit length of `encFinNatVec m B φ` is at most `encFinNatVecMaxLen m B`. -/
 theorem length_encFinNatVec_le {m B : ℕ} (φ : Fin m → Fin B) :
@@ -356,7 +339,7 @@ theorem length_encMainWord_le (κ n : ℕ)
   exact Nat.add_le_add (Nat.add_le_add_right
     (Nat.mul_le_mul_left 2 (P.length_encIndex_le κ n ⟨A, φ⟩)) 1)
     (Nat.add_le_add_right (Nat.add_le_add_right
-      (Nat.mul_le_mul_left 2 (length_encZModVec_le b)) 1) (P.outLen κ n))
+      (Nat.mul_le_mul_left 2 (PrimeLWE.length_encZModVec_le b)) 1) (P.outLen κ n))
 
 /-- Encoded bit length of `encIndexSeedOutput` is at most `P.sprgOutputWidth κ n`. -/
 theorem length_encIndexSeedOutput_le (κ n : ℕ)
@@ -367,8 +350,9 @@ theorem length_encIndexSeedOutput_le (κ n : ℕ)
   rw [encIndexSeedOutput_apply, encIndexSeedOutputFields]
   simp only [encProd_apply, List.length_append, length_delimit, sprgOutputWidth]
   exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (P.length_encIndex_le κ n idx))
-    1) (Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (length_encZModVec_le pub)) 1)
-      (length_encZModVec_le out))
+    1) (Nat.add_le_add
+      (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (PrimeLWE.length_encZModVec_le pub)) 1)
+      (PrimeLWE.length_encZModVec_le out))
 
 /-- `(P.prime κ).size` is polynomially bounded in `κ`. -/
 theorem primeSize_polyBound : PolynomiallyBounded (fun κ => (P.prime κ).size) := by
@@ -419,7 +403,7 @@ theorem mainWidth_polyBound {n : ℕ → ℕ} (hn : PolynomiallyBounded n) :
     (P.secDim_polyBound hn) P.primeSize_polyBound
   have := PolynomiallyBounded.mono_of_le (P.numBuckets_polyBound hn) fun κ =>
     Nat.size_le_self (P.bucketParams κ (n κ)).numBuckets
-  unfold mainWidth indexMaxLen encFinNatVecMaxLen encZModVecMaxLen
+  unfold mainWidth indexMaxLen encFinNatVecMaxLen PrimeLWE.encZModVecMaxLen PrimeLWE.encZModMaxLen
   fun_prop
 
 /-- `fun κ => P.sprgOutputWidth κ (n κ)` is polynomially bounded. -/
@@ -433,67 +417,28 @@ theorem sprgOutputWidth_polyBound {n : ℕ → ℕ} (hn : PolynomiallyBounded n)
     (P.secDim_polyBound hn) P.primeSize_polyBound
   have := PolynomiallyBounded.mono_of_le (P.numBuckets_polyBound hn) fun κ =>
     Nat.size_le_self (P.bucketParams κ (n κ)).numBuckets
-  unfold sprgOutputWidth indexMaxLen encFinNatVecMaxLen encZModVecMaxLen pubLen
+  unfold sprgOutputWidth indexMaxLen encFinNatVecMaxLen PrimeLWE.encZModVecMaxLen
+    PrimeLWE.encZModMaxLen pubLen
   fun_prop
 
 end JLS21SPRGParams
 
 /-! ### 3. `CloseTo` bridges and exact-vs-approximate sampling -/
 
-/-- Total-variation closeness `CloseTo X Y ε` implies `CircuitIndistinguishableAt` for all sizes. -/
-theorem circuitIndistinguishableAt_of_closeTo {w sizeBound : ℕ} {ε : ℝ≥0}
-    {X Y : PMF (List Bool)} (hX : ∀ bs ∈ X.support, bs.length ≤ w)
-    (hY : ∀ bs ∈ Y.support, bs.length ≤ w) (h : CloseTo X Y ε) :
-    CircuitIndistinguishableAt w sizeBound ε X Y := by
-  refine ⟨hX, hY, fun D _ => ?_⟩
-  rw [← NNReal.coe_le_coe, coe_circuitDistinguishingAdvantage]
-  have hmap := h.map fun bs => D.eval interpretation (toFixedBitString w bs) 0
-  rw [← ENNReal.ofReal_coe_nnreal] at hmap
-  simpa only [PMF.toOuterMeasure_apply_singleton] using hmap.abs_toReal_sub_le ε.coe_nonneg {true}
-
-private theorem closeTo_replicate_of_closeTo {α β : Type} {p : ProbComp α} {f : α → β} {ν : PMF β}
-    {ε : ℝ≥0} (h : CloseTo ((ProbComp.eval p).map f) ν ε) (k : ℕ) :
-    CloseTo ((ProbComp.eval (OracleComp.replicate k p)).map (List.map f))
-      ((Probability.PMF.iid ν k).map List.ofFn) (((k : ℝ≥0) * ε : ℝ≥0)) := by
-  induction k with
-  | zero => simp [Probability.PMF.iid]
-  | succ k ih =>
-    have hlhs : (ProbComp.eval (OracleComp.replicate (k + 1) p)).map (List.map f) =
-        ((ProbComp.eval p).map f).bind fun b =>
-          ((ProbComp.eval (OracleComp.replicate k p)).map (List.map f)).map (List.cons b) := by
-      simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind,
-        PMF.bind_map, PMF.map_comp, Function.comp_def, List.map_cons]
-    have hrhs : (Probability.PMF.iid ν (k + 1)).map List.ofFn =
-        ν.bind fun b => ((Probability.PMF.iid ν k).map List.ofFn).map (List.cons b) := by
-      simp only [Probability.PMF.iid, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.map_comp,
-        Function.comp_def, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
-    have hsum : ((((k + 1 : ℕ) : ℝ≥0) * ε : ℝ≥0) : ℝ≥0∞) =
-        (ε : ℝ≥0∞) + (((k : ℝ≥0) * ε : ℝ≥0) : ℝ≥0∞) := by
-      rw [← ENNReal.coe_add]
-      refine congrArg ENNReal.ofNNReal ?_
-      push_cast
-      ring
-    rw [hlhs, hrhs, hsum]
-    exact h.bind fun b _ => ih.map (List.cons b)
-
 private theorem closeTo_replicate_vec {β : Type} [Finite β] {prog : ProbComp ℕ} {f : ℕ → β}
-    {d : β} (hf0 : f 0 = d) {ν : PMF β} {ε : ℝ≥0}
-    (h : CloseTo ((ProbComp.eval prog).map f) ν ε) (k : ℕ) :
+    {ν : PMF β} {ε : ℝ≥0} (h : CloseTo ((ProbComp.eval prog).map f) ν ε) (k : ℕ) :
     CloseTo ((ProbComp.eval (OracleComp.replicate k prog)).map fun xs (i : Fin k) =>
         f (xs.getD i.val 0))
       (PMF.pi fun _ : Fin k => ν) (((k : ℝ≥0) * ε : ℝ≥0)) := by
   let _ : Fintype β := Fintype.ofFinite β
-  let g (xs : List β) : Fin k → β := fun i => xs.getD i.val d
-  have hlhs : ∀ xs : List ℕ, g (xs.map f) = fun i => f (xs.getD i.val 0) := fun xs =>
-    funext fun i => by
-      simp only [g, List.getD_eq_getElem?_getD, List.getElem?_map]
-      cases xs[i.val]? <;> simp [hf0]
-  have hrhs : ((Probability.PMF.iid ν k).map List.ofFn).map g = PMF.pi fun _ : Fin k => ν := by
-    rw [Probability.PMF.iid_eq_pi, PMF.map_comp]
-    exact (congrArg (PMF.map · _) (funext fun v => funext fun i => by
-      simp [g, List.getD_eq_getElem?_getD, i.isLt])).trans (PMF.map_id _)
-  simpa [PMF.map_comp, Function.comp_def, hlhs, hrhs] using
-    (closeTo_replicate_of_closeTo h k).map g
+  have hlhs : (ProbComp.eval (OracleComp.replicate k prog)).map
+      (fun xs (i : Fin k) => f (xs.getD i.val 0)) =
+      Probability.PMF.iid ((ProbComp.eval prog).map f) k := by
+    rw [ProbComp.eval_replicate_iid, PMF.map_comp, Probability.PMF.iid_map]
+    exact congrArg (PMF.map · _) (funext fun v => funext fun i => by
+      simp [List.getD_eq_getElem?_getD, i.isLt])
+  rw [hlhs, ← Probability.PMF.iid_eq_pi, ENNReal.coe_mul, ENNReal.coe_natCast]
+  exact h.iid k
 
 namespace JLS21SPRGParams
 variable (P : JLS21SPRGParams)
@@ -549,8 +494,7 @@ private theorem closeTo_flatToMatrix_uniform (rows cols q prec : ℕ) [NeZero q]
   rw [one_div_two_pow_coe] at hbase
   let eMat : (Fin (rows * cols) → ZMod q) ≃ Matrix (Fin rows) (Fin cols) (ZMod q) :=
     (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl _)).trans (Equiv.curry _ _ _)
-  have hmap := (closeTo_replicate_vec (d := (0 : ZMod q)) Nat.cast_zero hbase (rows * cols)).map
-    eMat
+  have hmap := (closeTo_replicate_vec hbase (rows * cols)).map eMat
   have hunif : (PMF.pi fun _ : Fin (rows * cols) => PMF.uniformOfFintype (ZMod q)).map eMat =
       PMF.uniformOfFintype (Matrix (Fin rows) (Fin cols) (ZMod q)) := by
     rw [PMF.pi_uniformOfFintype]
@@ -575,7 +519,7 @@ private theorem closeTo_listToFinVec_uniform (m B prec : ℕ) [NeZero B] :
       right_inv := fun i => Fin.ext (ZMod.val_natCast_of_lt i.isLt) }
   have hb := (closeTo_uniform_sampleModNat_residue B prec).symm.map toFin
   rw [Probability.PMF.uniformOfFintype_map_equiv toFin, PMF.map_comp, one_div_two_pow_coe] at hb
-  have hmap := closeTo_replicate_vec (d := (⟨0, NeZero.pos B⟩ : Fin B)) (by simp [toFin]) hb m
+  have hmap := closeTo_replicate_vec hb m
   rw [PMF.pi_uniformOfFintype] at hmap
   rw [show listToFinVec m B = fun xs (j : Fin m) => (toFin ∘ Nat.cast) (xs.getD j.val 0) from
     funext fun xs => funext fun j => Fin.ext (by simp [toFin, listToFinVec])]
@@ -614,14 +558,14 @@ theorem closeTo_approxSeedLaw_exactSeedLaw (κ n : ℕ) :
     CloseTo (P.approxSeedLaw κ n) (P.exactSeedLaw κ n) (P.seedTVErr κ n) := by
   have hS0 := (closeTo_uniform_sampleModNat_residue (P.prime κ) κ).symm
   rw [one_div_two_pow_coe] at hS0
-  have hS := closeTo_replicate_vec (d := (0 : ZMod (P.prime κ))) Nat.cast_zero hS0 (P.secDim κ n)
+  have hS := closeTo_replicate_vec hS0 (P.secDim κ n)
   rw [PMF.pi_uniformOfFintype] at hS
   have hfl : lpnNoiseNum P.δNum P.δDen (P.secDim κ n) κ =
       ⌊(lpnRate (P.secDim κ n) P.delta : ℝ) * (2 : ℝ) ^ κ⌋₊ :=
     lpnNoiseNum_eq_floor P.hδNum (P.hδNum.trans P.hδLt)
   have he1 := hfl ▸ closeTo_bernoulliFieldNoise_of_real (coinBits := κ) (prec := κ) (p := P.prime κ)
     (r := lpnRate (P.secDim κ n) P.delta) (lpnRate_le_one _ P.delta_pos.le)
-  have hE := closeTo_replicate_vec (d := (0 : ZMod (P.prime κ))) Nat.cast_zero he1 (P.sampleLen κ n)
+  have hE := closeTo_replicate_vec he1 (P.sampleLen κ n)
   have hσ : (ProbComp.eval (BitString.sampleList (P.sampleLen κ n))).map
       (BitString.ofList (P.sampleLen κ n)) =
       PMF.uniformOfFintype (BitString (P.sampleLen κ n)) := by
@@ -715,34 +659,13 @@ theorem eventually_seedTVErr_le {n : ℕ → ℕ} (hn : PolynomiallyBounded n) {
   have hnumPoly : PolynomiallyBounded (fun κ =>
       P.sampleLen κ (n κ) * P.secDim κ (n κ) + P.outLen κ (n κ) + P.secDim κ (n κ) +
         2 * P.sampleLen κ (n κ)) := by
-    have h1 := P.sampleLen_polyBound hn
-    have h2 := P.secDim_polyBound hn
-    have h3 := P.outLen_polyBound hn
+    have := P.sampleLen_polyBound hn
+    have := P.secDim_polyBound hn
+    have := P.outLen_polyBound hn
     fun_prop
-  obtain ⟨K, hK⟩ := exists_nat_gt (1 / (ε : ℝ))
-  have hneg := (negligible_geometric (ratio := (2 : ℝ≥0)⁻¹)
-    (by norm_num)).eventually_le_inv_polynomial
-    (p := fun κ => (K + 1) * (P.sampleLen κ (n κ) * P.secDim κ (n κ) + P.outLen κ (n κ) +
-      P.secDim κ (n κ) + 2 * P.sampleLen κ (n κ) + 1))
-    (by fun_prop) (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
-  filter_upwards [hneg] with κ hκ
-  rw [← NNReal.coe_le_coe, seedTVErr, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
-    NNReal.coe_ofNat]
-  simp only [inv_pow, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] at hκ
-  have hεpos : (0 : ℝ) < ε := NNReal.coe_pos.mpr hε
-  have hden : ((K + 1 : ℕ) : ℝ) * (((P.sampleLen κ (n κ) * P.secDim κ (n κ) + P.outLen κ (n κ) +
-      P.secDim κ (n κ) + 2 * P.sampleLen κ (n κ) + 1 : ℕ) : ℝ)) ≤ (2 : ℝ) ^ κ :=
-    (inv_le_inv₀ (by positivity) (by positivity)).mp (by simpa [one_div] using hκ)
-  rw [div_le_iff₀ (by positivity)]
-  have h1 : (1 : ℝ) ≤ ((K + 1 : ℕ) : ℝ) * (ε : ℝ) := by
-    have hK' : 1 / (ε : ℝ) < ((K + 1 : ℕ) : ℝ) := by cast_linarith
-    exact ((div_lt_iff₀ hεpos).mp hK').le
-  have hnum : ((P.sampleLen κ (n κ) * P.secDim κ (n κ) + P.outLen κ (n κ) + P.secDim κ (n κ) +
-      2 * P.sampleLen κ (n κ) : ℕ) : ℝ) ≤
-      ((P.sampleLen κ (n κ) * P.secDim κ (n κ) + P.outLen κ (n κ) + P.secDim κ (n κ) +
-        2 * P.sampleLen κ (n κ) + 1 : ℕ) : ℝ) := by
-    exact_mod_cast Nat.le_succ _
-  nlinarith
+  have htend : Tendsto (fun κ => P.seedTVErr κ (n κ)) atTop (nhds 0) := by
+    simpa [seedTVErr] using hnumPoly.negligible_div_two_pow 0
+  exact ((tendsto_order.mp htend).2 ε hε).mono fun _ h => h.le
 
 /-! ### 4. Asymptotic JLS21 Claim 4.4 failure bound -/
 
