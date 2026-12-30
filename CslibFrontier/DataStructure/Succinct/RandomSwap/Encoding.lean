@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Succinct.TailedSpace
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.BlockDiv
 import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
@@ -511,27 +512,13 @@ theorem slots_lt_wordLen {wCell K M : ℕ} (sd : Seed wCell K) (hlo : 2 ≤ M / 
   dsimp only [wordLen]
   split_ifs <;> omega
 
-private theorem div_add_one_of_mod_pred {wCell M : ℕ} (hw : 2 ≤ wCell)
-    (ht : M % wCell = wCell - 1) : (M + 1) / wCell = M / wCell + 1 := by
-  have hdm : wCell * (M / wCell) + M % wCell = M := Nat.div_add_mod M wCell
-  have heq : M + 1 = (M / wCell + 1) * wCell := by
-    rw [Nat.add_one_mul, Nat.mul_comm (M / wCell) wCell]
-    omega
-  rw [heq, Nat.mul_div_left _ (by omega)]
-
 /-- Under `SmallTail` and `2 ≤ wCell`, a tail of length `wCell - 1` is not in the short-tail case
 (`isShort = false`) and appending one bit enters the short-tail case. -/
 theorem isShort_wrap_of_tail_pred {wCell K M : ℕ} (hw : 2 ≤ wCell) (sd : Seed wCell K)
     (hst : SmallTail wCell M) (ht : M % wCell = wCell - 1) :
     isShort wCell sd M = false ∧ isShort wCell sd (M + 1) = true := by
   have ha : sd.a.val < wCell - 1 := sd.a.isLt.trans_eq (Nat.max_eq_left (by omega))
-  have hdiv := div_add_one_of_mod_pred hw ht
-  have hmod : (M + 1) % wCell = 0 := by
-    have hdm : wCell * (M / wCell) + M % wCell = M := Nat.div_add_mod M wCell
-    have heq : M + 1 = (M / wCell + 1) * wCell := by
-      rw [Nat.add_one_mul, Nat.mul_comm (M / wCell) wCell]
-      omega
-    rw [heq, Nat.mul_mod_left]
+  obtain ⟨hdiv, hmod⟩ := Cslib.ForMathlib.Nat.div_mod_add_one_of_eq (by omega) ht
   have hlr : sd.lrVal < M / wCell + 1 := by
     by_contra hle
     have hlt : M / wCell < sd.lrVal := by omega
@@ -593,7 +580,7 @@ private theorem wordLen_succ_diff_le_one {wCell K M : ℕ} (sd : Seed wCell K) :
       generalize M / wCell = q
       split_ifs <;> omega
     · have hmod : M % wCell = wCell - 1 := by omega
-      have hdiv := div_add_one_of_mod_pred hw2 hmod
+      have hdiv := (Cslib.ForMathlib.Nat.div_mod_add_one_of_eq (by omega) hmod).1
       have ha : sd.a.val < wCell - 1 := sd.a.isLt.trans_eq (Nat.max_eq_left (by omega))
       have hsh : isShort wCell sd M = false := decide_eq_false (by omega)
       dsimp only [wordLen]
