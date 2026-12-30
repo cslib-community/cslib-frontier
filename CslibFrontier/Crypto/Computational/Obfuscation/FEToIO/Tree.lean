@@ -178,18 +178,7 @@ def feToIOEval (E : CompactPKFE) (progWord x : List Bool) : Bool :=
 private theorem ofFn_append_cast {w : ℕ} (u v : BitString w) :
     List.ofFn (Fin.append u v ∘ Fin.cast (by omega : 2 * w = w + w)) =
       List.ofFn u ++ List.ofFn v :=
-  List.ext_getElem (by
-    simp only [List.length_ofFn, List.length_append]
-    omega) fun j hj _ => by
-    by_cases hj1 : j < w
-    · rw [List.getElem_ofFn, List.getElem_append_left (by simpa using hj1), List.getElem_ofFn]
-      simpa [Function.comp_apply] using Fin.append_left u v ⟨j, hj1⟩
-    · rw [List.getElem_ofFn, List.getElem_append_right (by simpa using Nat.le_of_not_lt hj1),
-        List.getElem_ofFn]
-      simp only [Function.comp_apply, List.length_ofFn]
-      have hj' : j < 2 * w := by simpa using hj
-      rw [show Fin.cast (by omega : 2 * w = w + w) ⟨j, hj'⟩ = Fin.natAdd w ⟨j - w, by omega⟩ from
-          Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt hj1)).symm, Fin.append_right]
+  (List.ofFn_congr (Nat.two_mul w).symm (Fin.append u v)).symm.trans (List.ofFn_fin_append u v)
 
 private theorem treeEncTimeMax_le_treeCtLen {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (G : PRG.NC0PRGFamily) (κ₂ n S_C : ℕ) :
