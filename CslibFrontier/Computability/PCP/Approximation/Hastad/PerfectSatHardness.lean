@@ -80,6 +80,9 @@ reductions (`PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT 1 (7 / 8 + ε))`)
   numerical): any polynomial-time algorithm satisfying at least `ρ * φ.length` clauses
   (`7 / 8 < ρ`) on every satisfiable `CNF.IsExactThreeDistinct` formula implies `P = NP`.
 
+The public promise adapter `Cslib.Complexity.GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT`
+forgets distinctness at perfect completeness and preserves membership in both promise sides.
+
 ## References
 
 * [J. Håstad, *Some optimal inapproximability results*][Hastad2001], Section 6, Theorem 6.5
@@ -171,17 +174,29 @@ theorem GapMaxExactThreeSAT_one_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 
   obtain ⟨f, _, hf, hy, hn, _⟩ := hred (β := β) encG
   exact hLC.trans ⟨f, hf, hy, hn⟩
 
+/-- Forgetting distinctness of the three variables in each clause preserves both sides of the
+perfect-completeness promise. The formula and its encoding are unchanged. -/
+theorem GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT {s : ℝ} (hs : s < 1) :
+    Set.MapsTo id (GapMaxExactThreeSAT 1 s).yes (GapExactThreeSAT s).yes ∧
+    Set.MapsTo id (GapMaxExactThreeSAT 1 s).no (GapExactThreeSAT s).no := by
+  refine ⟨?_, ?_⟩
+  · intro φ hφ
+    obtain ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
+    exact yes_GapExactThreeSAT ▸ ⟨fun c hc => (hdist c hc).length_eq, hsat⟩
+  · intro φ hφ
+    obtain ⟨hdist, hval⟩ := (mem_no_GapMaxExactThreeSAT hs).1 hφ
+    change φ ∈ (GapExactThreeSAT s).no
+    exact (mem_no_GapExactThreeSAT hs).2 ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩
+
 /-- **Håstad's Theorem 6.5 on `GapExactThreeSAT`**: for every `0 < ε < 1 / 8`, distinguishing
 satisfiable exact 3-CNF formulas (with repeated literals permitted) from those in which every
 assignment satisfies at most `7 / 8 + ε` of the clauses is NP-hard, improving the fixed-constant
 PCP bound `Cslib.Complexity.GapExactThreeSAT_npHard`. -/
 theorem GapExactThreeSAT_seven_div_eight_add_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 / 8) :
-    PromiseProblem.NPHard encCNF (GapExactThreeSAT (7 / 8 + ε)) :=
-  (GapMaxExactThreeSAT_one_npHard hε hε1).mono
-    (fun _ hφ => let ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
-      yes_GapExactThreeSAT ▸ ⟨fun c hc => (hdist c hc).length_eq, hsat⟩)
-    (fun _ hφ => let ⟨hdist, hval⟩ := (mem_no_GapMaxExactThreeSAT (by linarith)).1 hφ
-      (mem_no_GapExactThreeSAT (by linarith)).2 ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩)
+    PromiseProblem.NPHard encCNF (GapExactThreeSAT (7 / 8 + ε)) := by
+  obtain ⟨hy, hn⟩ := GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT
+    (s := 7 / 8 + ε) (by linarith)
+  exact (GapMaxExactThreeSAT_one_npHard hε hε1).mono hy hn
 
 /-- **Corollary of Håstad's Theorem 6.5 (assignment-returning approximation form)**: whereas
 `[Hastad2001]`'s formulation for satisfiable instances is the gap itself (Definition 2.17) and
