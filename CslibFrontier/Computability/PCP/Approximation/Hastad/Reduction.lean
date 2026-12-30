@@ -73,6 +73,7 @@ author PDF pp. 27–28 / JACM pp. 821–822][Hastad2001].
 
 * `Cslib.PCP.Hastad.Reduction.scopes_reduce`: every emitted equation has three distinct variables.
 * `Cslib.PCP.Hastad.Reduction.length_reduce_pos`: the output system is nonempty.
+* `Cslib.PCP.Hastad.Reduction.exists_length_reduce_le`: the output equation count grows linearly.
 * `Cslib.PCP.Hastad.Reduction.exists_countSat_reduce_ge`: completeness transfer with loss at most
   `(1 - 1 / m) ^ |β|`.
 * `Cslib.PCP.Hastad.Reduction.countSat_reduce_div_length_le`: soundness transfer with factor at
@@ -324,6 +325,22 @@ private theorem totalAll_pos {m : ℕ} (hm : 2 ≤ m) {g : Graph (β → γ)} (h
     (0 : ℝ) < (g.edges.length : ℝ) * (triplesPerEdge β γ m : ℝ) :=
   mul_pos (Nat.cast_pos.2 (List.length_pos_of_ne_nil hg))
     (Nat.cast_pos.2 (triplesPerEdge_pos (by omega)))
+
+omit [DecidableEq β] [Fintype γ] [DecidableEq γ] in
+/-- For fixed tables the reduction emits at most linearly many equations in the number of
+listed edges. The constant also covers the single equation used for edgeless input. -/
+theorem exists_length_reduce_le [Finite γ] {m : ℕ} (hm : 2 ≤ m) {T : Tables β γ m} (hT : T.Valid) :
+    ∃ K : ℕ, ∀ g, (reduce T g).length ≤ K * g.edges.length + K := by
+  classical
+  let _ := Fintype.ofFinite γ
+  refine ⟨triplesPerEdge β γ m + 1, fun g => ?_⟩
+  rcases eq_or_ne g.edges [] with hedge | hedge
+  · simp [reduce_of_edges_nil T hedge, hedge]
+  · have hcount : (reduce T g).length ≤ g.edges.length * triplesPerEdge β γ m := by
+      exact_mod_cast (total_counts_bounds hm hT hedge (fun _ => false)).2.1
+    rw [Nat.mul_comm g.edges.length] at hcount
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
 
 /-- **Soundness transfer of the folded Long Code reduction**: for every assignment `σ`, the
 fraction of equations in `reduce T g` that `σ` satisfies is at most
