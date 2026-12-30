@@ -384,11 +384,7 @@ theorem computeSeedCore_poly (G : PRG.NC0PRGFamily) :
     ComputableInPolyTime (computeSeedCore G) encSeedCtx encSeedCore := by
   have hbList := bList_poly
   have hact := activeMonomials_poly G
-  have huc : ComputableInPolyTime
-      (fun ctx : SeedCtx => underCapacityNat ctx.bkt.toParams ctx.bkt.phiList)
-      encSeedCtx encBool := by
-    unfold underCapacityNat bucketFiberCountNat BucketCtx.toParams BucketParams.capacity
-    polytime
+  have huc := underCapacityNat_poly
   have htr := truncEvalBit_poly G
   have hprg := prgPolyEvalNat_poly G
   have hbad : ComputableInPolyTime (fun ctx => (computeSeedCore G ctx).badList)
@@ -437,27 +433,6 @@ private theorem activeRankNat_poly :
   unfold activeRankNat
   polytime
 
-private theorem seedCore_canonicalSlotNat_poly :
-    ComputableInPolyTime
-      (fun (sc, j) => canonicalSlotNat sc.ctx.bkt.toParams sc.ctx.bkt.phiList j)
-      (encProd encSeedCore encUnary) (encProd encUnary encUnary) := by
-  have huc : ComputableInPolyTime
-      (fun sc : SeedCore => underCapacityNat sc.ctx.bkt.toParams sc.ctx.bkt.phiList)
-      encSeedCore encBool := by
-    unfold underCapacityNat bucketFiberCountNat BucketCtx.toParams BucketParams.capacity
-    polytime
-  have hrk : ComputableInPolyTime
-      (fun (sc, j) => bucketRankNat sc.ctx.bkt.numBuckets sc.ctx.bkt.phiList j)
-      (encProd encSeedCore encUnary) encUnary := by
-    unfold bucketRankNat
-    polytime
-  change ComputableInPolyTime
-    (fun (sc, j) => if underCapacityNat sc.ctx.bkt.toParams sc.ctx.bkt.phiList then
-      let r := bucketRankNat sc.ctx.bkt.numBuckets sc.ctx.bkt.phiList j
-      (r / sc.ctx.bkt.matDim, r % sc.ctx.bkt.matDim) else (0, 0))
-    (encProd encSeedCore encUnary) (encProd encUnary encUnary)
-  polytime
-
 private theorem factorVEntryNat_poly :
     ComputableInPolyTime
       (fun (((sc, i), a), l) =>
@@ -465,7 +440,7 @@ private theorem factorVEntryNat_poly :
           sc.badList sc.corrList i a l)
       (encProd (encProd (encProd encSeedCore encUnary) encUnary) encUnary) encNat := by
   have hark := activeRankNat_poly
-  have hslot := seedCore_canonicalSlotNat_poly
+  have hslot := canonicalSlotNat_poly
   let encIAL := encProd (encProd (encProd encSeedCore encUnary) encUnary) encUnary
   have hstep : ComputableInPolyTime
       (fun ((((((sc : SeedCore), i), a), l), acc), j) =>
@@ -496,7 +471,7 @@ theorem assembleSeedsWordFromCore_poly (G : PRG.NC0PRGFamily) :
     ComputableInPolyTime (assembleSeedsWordFromCore G) encSeedCore encBits := by
   have hten := tensorListAux_poly (halfDeg G.zDegree)
   have hark := activeRankNat_poly
-  have hslot := seedCore_canonicalSlotNat_poly
+  have hslot := canonicalSlotNat_poly
   have hvEnt := factorVEntryNat_poly
   have huEnt : ComputableInPolyTime
       (fun (((sc : SeedCore), i), k, a) =>

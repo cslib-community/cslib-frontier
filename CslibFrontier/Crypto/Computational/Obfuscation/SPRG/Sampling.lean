@@ -16,12 +16,13 @@ import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 import CslibFrontier.Crypto.Computational.Obfuscation.SPRG.SeedAssembly
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Languages.Probabilistic.IIDApprox
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -65,11 +66,13 @@ pp. 10-19) across all runtime `(κ, n)` schedules:
   Assumptions*][JainLinSahai2021], STOC 2021 (`arXiv:2008.09317v1`), Section 4 (pp. 10-19).
 * Directly builds on in-repo `cslib-frontier` modules
   (`https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
-  `84cdd93364589aee75231ce618c04f24e4182372`):
+  `2493c86c58cf1fb7d874e3d8c86bca366680e080`):
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/Binary.lean`
   (Samuel Schlesinger, Karn Seth),
   `CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean`
-  (Phillipp Schoppmann), and
+  (Phillipp Schoppmann),
+  `CslibFrontier/Languages/Probabilistic/IIDApprox.lean`
+  (Samuel Schlesinger, Phillipp Schoppmann), and
   `CslibFrontier/Probability/PMF/Bind.lean` (Josha Dekker, Devon Tuma, Kexing Ying,
   Karn Seth, Samuel Schlesinger).
 -/
@@ -425,21 +428,6 @@ end JLS21SPRGParams
 
 /-! ### 3. `CloseTo` bridges and exact-vs-approximate sampling -/
 
-private theorem closeTo_replicate_vec {β : Type} [Finite β] {prog : ProbComp ℕ} {f : ℕ → β}
-    {ν : PMF β} {ε : ℝ≥0} (h : CloseTo ((ProbComp.eval prog).map f) ν ε) (k : ℕ) :
-    CloseTo ((ProbComp.eval (OracleComp.replicate k prog)).map fun xs (i : Fin k) =>
-        f (xs.getD i.val 0))
-      (PMF.pi fun _ : Fin k => ν) (((k : ℝ≥0) * ε : ℝ≥0)) := by
-  let _ : Fintype β := Fintype.ofFinite β
-  have hlhs : (ProbComp.eval (OracleComp.replicate k prog)).map
-      (fun xs (i : Fin k) => f (xs.getD i.val 0)) =
-      Probability.PMF.iid ((ProbComp.eval prog).map f) k := by
-    rw [ProbComp.eval_replicate_iid, PMF.map_comp, Probability.PMF.iid_map]
-    exact congrArg (PMF.map · _) (funext fun v => funext fun i => by
-      simp [List.getD_eq_getElem?_getD, i.isLt])
-  rw [hlhs, ← Probability.PMF.iid_eq_pi, ENNReal.coe_mul, ENNReal.coe_natCast]
-  exact h.iid k
-
 namespace JLS21SPRGParams
 variable (P : JLS21SPRGParams)
 
@@ -494,7 +482,9 @@ private theorem closeTo_flatToMatrix_uniform (rows cols q prec : ℕ) [NeZero q]
   rw [one_div_two_pow_coe] at hbase
   let eMat : (Fin (rows * cols) → ZMod q) ≃ Matrix (Fin rows) (Fin cols) (ZMod q) :=
     (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl _)).trans (Equiv.curry _ _ _)
-  have hmap := (closeTo_replicate_vec hbase (rows * cols)).map eMat
+  have hmap :=
+    (closeTo_eval_replicate_pi (rows * cols) _ 0 (Nat.cast : ℕ → ZMod q) _ hbase).map eMat
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hmap
   have hunif : (PMF.pi fun _ : Fin (rows * cols) => PMF.uniformOfFintype (ZMod q)).map eMat =
       PMF.uniformOfFintype (Matrix (Fin rows) (Fin cols) (ZMod q)) := by
     rw [PMF.pi_uniformOfFintype]
@@ -519,8 +509,8 @@ private theorem closeTo_listToFinVec_uniform (m B prec : ℕ) [NeZero B] :
       right_inv := fun i => Fin.ext (ZMod.val_natCast_of_lt i.isLt) }
   have hb := (closeTo_uniform_sampleModNat_residue B prec).symm.map toFin
   rw [Probability.PMF.uniformOfFintype_map_equiv toFin, PMF.map_comp, one_div_two_pow_coe] at hb
-  have hmap := closeTo_replicate_vec hb m
-  rw [PMF.pi_uniformOfFintype] at hmap
+  have hmap := closeTo_eval_replicate_pi m _ 0 (toFin ∘ Nat.cast) _ hb
+  rw [PMF.pi_uniformOfFintype, ← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hmap
   rw [show listToFinVec m B = fun xs (j : Fin m) => (toFin ∘ Nat.cast) (xs.getD j.val 0) from
     funext fun xs => funext fun j => Fin.ext (by simp [toFin, listToFinVec])]
   exact hmap
@@ -558,14 +548,15 @@ theorem closeTo_approxSeedLaw_exactSeedLaw (κ n : ℕ) :
     CloseTo (P.approxSeedLaw κ n) (P.exactSeedLaw κ n) (P.seedTVErr κ n) := by
   have hS0 := (closeTo_uniform_sampleModNat_residue (P.prime κ) κ).symm
   rw [one_div_two_pow_coe] at hS0
-  have hS := closeTo_replicate_vec hS0 (P.secDim κ n)
-  rw [PMF.pi_uniformOfFintype] at hS
+  have hS := closeTo_eval_replicate_pi (P.secDim κ n) _ 0 (Nat.cast : ℕ → ZMod (P.prime κ)) _ hS0
+  rw [PMF.pi_uniformOfFintype, ← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hS
   have hfl : lpnNoiseNum P.δNum P.δDen (P.secDim κ n) κ =
       ⌊(lpnRate (P.secDim κ n) P.delta : ℝ) * (2 : ℝ) ^ κ⌋₊ :=
     lpnNoiseNum_eq_floor P.hδNum (P.hδNum.trans P.hδLt)
   have he1 := hfl ▸ closeTo_bernoulliFieldNoise_of_real (coinBits := κ) (prec := κ) (p := P.prime κ)
     (r := lpnRate (P.secDim κ n) P.delta) (lpnRate_le_one _ P.delta_pos.le)
-  have hE := closeTo_replicate_vec he1 (P.sampleLen κ n)
+  have hE := closeTo_eval_replicate_pi (P.sampleLen κ n) _ 0 (Nat.cast : ℕ → ZMod (P.prime κ)) _ he1
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hE
   have hσ : (ProbComp.eval (BitString.sampleList (P.sampleLen κ n))).map
       (BitString.ofList (P.sampleLen κ n)) =
       PMF.uniformOfFintype (BitString (P.sampleLen κ n)) := by
@@ -678,23 +669,21 @@ theorem eventually_seedTVErr_le {n : ℕ → ℕ} (hn : PolynomiallyBounded n) {
 private theorem bucket_scale_sq_mul_lpnRate_le_one (κ n : ℕ) :
     let L := max 1 (Nat.nthRoot P.rootExp (P.secDim κ n))
     ((L * L : ℕ) : ℝ) * (lpnRate (P.secDim κ n) P.delta : ℝ) ≤ 1 := by
-  have hL1 : 1 ≤ Nat.nthRoot P.rootExp (P.secDim κ n) := by
-    refine (Nat.one_le_pow 7 (κ + 2) (by omega)).trans
-      ((Nat.le_nthRoot_iff P.rootExp_pos.ne').2 ?_)
-    rw [← pow_mul]
-    exact P.pow_le_secDim κ n
+  have hL1 : 1 ≤ Nat.nthRoot P.rootExp (P.secDim κ n) :=
+    (Nat.one_le_pow 7 (κ + 2) (by omega)).trans
+      ((Nat.le_nthRoot_iff P.rootExp_pos.ne').2 (pow_mul (κ + 2) 7 P.rootExp ▸ P.pow_le_secDim κ n))
   set L := max 1 (Nat.nthRoot P.rootExp (P.secDim κ n))
-  have hLq : L ^ P.rootExp ≤ P.secDim κ n := by
-    rw [show L = Nat.nthRoot P.rootExp (P.secDim κ n) from max_eq_right hL1]
-    exact Nat.pow_nthRoot_le (Or.inl P.rootExp_pos.ne')
+  have hLq : L ^ P.rootExp ≤ P.secDim κ n :=
+    (Nat.pow_le_pow_left (max_le hL1 le_rfl) _).trans
+      (Nat.pow_nthRoot_le (Or.inl P.rootExp_pos.ne'))
   have hℓR : (0 : ℝ) < P.secDim κ n :=
     by exact_mod_cast lt_of_lt_of_le (Nat.pow_pos (le_max_left 1 _)) hLq
   have hDenR : (0 : ℝ) < P.δDen := by exact_mod_cast P.hδNum.trans P.hδLt
-  have hnat : (L * L) ^ P.δDen ≤ (P.secDim κ n) ^ P.δNum := by
-    calc (L * L) ^ P.δDen = L ^ (2 * P.δDen) := by rw [← sq, ← pow_mul]
-      _ ≤ L ^ (P.rootExp * P.δNum) := Nat.pow_le_pow_right (le_max_left 1 _) P.hroot_rate
-      _ = (L ^ P.rootExp) ^ P.δNum := by rw [pow_mul]
-      _ ≤ (P.secDim κ n) ^ P.δNum := Nat.pow_le_pow_left hLq _
+  have hnat : (L * L) ^ P.δDen ≤ (P.secDim κ n) ^ P.δNum := calc
+    (L * L) ^ P.δDen = L ^ (2 * P.δDen) := by rw [← sq, ← pow_mul]
+    _ ≤ L ^ (P.rootExp * P.δNum) := Nat.pow_le_pow_right (le_max_left 1 _) P.hroot_rate
+    _ = (L ^ P.rootExp) ^ P.δNum := by rw [pow_mul]
+    _ ≤ (P.secDim κ n) ^ P.δNum := Nat.pow_le_pow_left hLq _
   have hle : ((L * L : ℕ) : ℝ) ≤ (P.secDim κ n : ℝ) ^ P.delta :=
     (Real.rpow_le_rpow_iff (by positivity) (by positivity) hDenR).mp (by
       rw [← Real.rpow_mul hℓR.le, delta, div_mul_cancel₀ _ hDenR.ne', Real.rpow_natCast,
@@ -704,20 +693,69 @@ private theorem bucket_scale_sq_mul_lpnRate_le_one (κ n : ℕ) :
     mul_inv_le_iff₀ (by positivity), one_mul]
   exact hle
 
-/-- Pointwise Claim 4.4 bound `Pr[honestFlag = false] ≤ c / (log₂(κ+2)+1) + 2 * B * exp(-κ)`. -/
-theorem probFlagFalse_le_log_add_exp {κ n : ℕ}
-    (hlog : 2 * (Nat.log 2 (κ + 2) + 1) ≤ κ) :
+private theorem probFlagFalse_le_of_le_seven {κ n : ℕ} (hκ7 : κ ≤ 7) :
     (P.probFlagFalse κ n : ℝ) ≤
       (P.prg.locality : ℝ) / ((Nat.log 2 (κ + 2) + 1 : ℕ) : ℝ) +
         2 * ((P.bucketParams κ n).numBuckets : ℝ) * Real.exp (-(κ : ℝ)) := by
-  have hκ : 1 ≤ κ := by omega
+  have hp1 : (P.probFlagFalse κ n : ℝ) ≤ 1 :=
+    ENNReal.toReal_le_of_le_ofReal zero_le_one (ENNReal.ofReal_one.symm ▸ PMF.coe_le_one _ false)
+  have hexpB : Real.exp (κ : ℝ) ≤ ((P.bucketParams κ n).numBuckets : ℝ) := by
+    rcases Nat.eq_zero_or_pos κ with rfl | hκpos
+    · rw [Nat.cast_zero, Real.exp_zero]
+      exact_mod_cast Nat.succ_le_of_lt (NeZero.pos (P.bucketParams 0 n).numBuckets)
+    · set L := max 1 (Nat.nthRoot P.rootExp (P.secDim κ n))
+      have hL3 : 3 ^ 7 ≤ Nat.nthRoot P.rootExp (P.secDim κ n) :=
+        (Nat.pow_le_pow_left (by omega : 3 ≤ κ + 2) 7).trans
+          ((Nat.le_nthRoot_iff P.rootExp_pos.ne').2
+            (pow_mul (κ + 2) 7 P.rootExp ▸ P.pow_le_secDim κ n))
+      have hL3out : L ^ 3 ≤ P.outLen κ n := calc
+        L ^ 3 ≤ L ^ P.rootExp := Nat.pow_le_pow_right (le_max_left 1 _) P.hroot_ge
+        _ ≤ P.secDim κ n :=
+            (Nat.pow_le_pow_left (max_le ((by decide : 1 ≤ 3 ^ 7).trans hL3) le_rfl) _).trans
+              (Nat.pow_nthRoot_le (Or.inl P.rootExp_pos.ne'))
+        _ ≤ P.sampleLen κ n := Nat.le_self_pow P.halfDeg_pos.ne' _
+        _ ≤ P.outLen κ n := (Nat.le_nthRoot_iff P.stretchDen_pos.ne').2
+            (Nat.pow_le_pow_right
+              ((Nat.le_add_left 1 (κ + 1)).trans (P.add_two_le_sampleLen κ n)) (Nat.le_succ _))
+      have hLB : 3 ^ 7 ≤ (P.bucketParams κ n).numBuckets :=
+        hL3.trans ((le_max_right 1 _).trans
+          (((Nat.le_div_iff_mul_le (Nat.mul_pos (le_max_left 1 _) (le_max_left 1 _))).2
+            ((show L * (L * L) = L ^ 3 by ring).symm ▸
+              hL3out.trans (Nat.le_mul_of_pos_right _ hκpos))).trans (Nat.le_add_right _ 2)))
+      calc Real.exp (κ : ℝ) ≤ Real.exp ((7 : ℕ) : ℝ) := Real.exp_le_exp.mpr (by exact_mod_cast hκ7)
+        _ = (Real.exp 1) ^ 7 := by rw [← Real.exp_natCast_mul, mul_one]
+        _ ≤ (3 : ℝ) ^ 7 := pow_le_pow_left₀ (Real.exp_pos 1).le
+            (by linarith [Real.exp_one_lt_d9]) 7
+        _ ≤ ((P.bucketParams κ n).numBuckets : ℝ) := by exact_mod_cast hLB
+  have h1le : 1 ≤ ((P.bucketParams κ n).numBuckets : ℝ) * Real.exp (-(κ : ℝ)) := by
+    have := mul_le_mul_of_nonneg_right hexpB (Real.exp_pos (-(κ : ℝ))).le
+    rwa [← Real.exp_add, add_neg_cancel, Real.exp_zero] at this
+  linarith [show (0 : ℝ) ≤ (P.prg.locality : ℝ) / ((Nat.log 2 (κ + 2) + 1 : ℕ) : ℝ) by positivity]
+
+/-- Pointwise Claim 4.4 bound `Pr[honestFlag = false] ≤ c / (log₂(κ+2)+1) + 2 * B * exp(-κ)`. -/
+theorem probFlagFalse_le_log_add_exp (κ n : ℕ) :
+    (P.probFlagFalse κ n : ℝ) ≤
+      (P.prg.locality : ℝ) / ((Nat.log 2 (κ + 2) + 1 : ℕ) : ℝ) +
+        2 * ((P.bucketParams κ n).numBuckets : ℝ) * Real.exp (-(κ : ℝ)) := by
+  by_cases hκ7 : κ ≤ 7
+  · exact P.probFlagFalse_le_of_le_seven hκ7
+  have hlog : 2 * (Nat.log 2 (κ + 2) + 1) ≤ κ := by
+    have hind : ∀ m : ℕ, 4 ≤ m → 2 * m + 3 < 2 ^ m := fun m hm => by
+      induction m, hm using Nat.le_induction with
+      | base => decide
+      | succ k _ ih =>
+        rw [pow_succ]
+        omega
+    have := (Nat.log_lt_iff_lt_pow (by omega) (by omega)).mpr
+      (lt_of_le_of_lt (by omega : κ + 2 ≤ 2 * (κ / 2) + 3) (hind (κ / 2) (by omega)))
+    omega
   set L := max 1 (Nat.nthRoot P.rootExp (P.secDim κ n))
   have hmain := prob_bucketFlag_false_le (p := P.prime κ) (r := lpnRate (P.secDim κ n) P.delta)
     (lpnRate_le_one _ P.delta_pos.le) (P.bucketParams κ n)
     (fun j => depVars P.prg (P.sampleLen κ n) j.val)
     (fun j => depVars_card_le P.prg (P.sampleLen κ n) j.val)
     (jlsBucketParams_two_mul_badCap_le P.rootExp (P.outLen κ n) (P.secDim κ n) κ hlog)
-    (jlsBucketParams_four_mul_outLen_le P.rootExp (P.outLen κ n) (P.secDim κ n) κ hκ)
+    (jlsBucketParams_four_mul_outLen_le P.rootExp (P.outLen κ n) (P.secDim κ n) κ (by omega))
     (jlsBucketParams_two_mul_rankCap_le P.rootExp (P.outLen κ n) (P.secDim κ n) κ)
   have ht1 : ((P.bucketParams κ n).outLen : ℝ) * (P.prg.locality : ℝ) *
       (lpnRate (P.secDim κ n) P.delta : ℝ) / (((P.bucketParams κ n).badCap : ℝ) + 1) ≤
@@ -730,8 +768,7 @@ theorem probFlagFalse_le_log_add_exp {κ n : ℕ}
       nlinarith
     have hdivR : (P.outLen κ n : ℝ) * ((Nat.log 2 (κ + 2) + 1 : ℕ) : ℝ) ≤
         (((P.bucketParams κ n).badCap : ℝ) + 1) * ((L * L : ℕ) : ℝ) := by
-      have hL0 : (0 : ℝ) ≤ (L : ℝ) * (L : ℝ) := by positivity
-      cast_nlinarith [hdiv, hL0]
+      cast_nlinarith [hdiv, show (0 : ℝ) ≤ (L : ℝ) * L by positivity]
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
     have hmul := mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_left hdivR (by positivity : (0 : ℝ) ≤ P.prg.locality))
@@ -779,19 +816,9 @@ theorem eventually_probFlagFalse_le {n : ℕ → ℕ} (hn : PolynomiallyBounded 
     have hexpPos : 0 < Real.exp 1 * Real.exp (-((κ + 1 : ℕ) : ℝ)) := by positivity
     rw [hexp]
     nlinarith
-  have h2log : ∀ᶠ κ in atTop, 2 * (Nat.log 2 (κ + 2) + 1) ≤ κ := by
-    filter_upwards [eventually_ge_atTop 16] with κ hκ
-    have hind : ∀ m : ℕ, 8 ≤ m → 2 * m + 3 < 2 ^ m := fun m hm => by
-      induction m, hm using Nat.le_induction with
-      | base => decide
-      | succ k hk ih =>
-        rw [pow_succ]
-        omega
-    have := (Nat.log_lt_iff_lt_pow (by omega) (by omega)).mpr
-      (lt_of_le_of_lt (by omega : κ + 2 ≤ 2 * (κ / 2) + 3) (hind (κ / 2) (by omega)))
-    omega
-  filter_upwards [h2log, hterm1, hterm2] with κ hlog ht1 ht2
-  exact NNReal.coe_le_coe.mp ((P.probFlagFalse_le_log_add_exp hlog).trans (by linarith [ht1, ht2]))
+  filter_upwards [hterm1, hterm2] with κ ht1 ht2
+  exact NNReal.coe_le_coe.mp
+    ((P.probFlagFalse_le_log_add_exp κ (n κ)).trans (by linarith [ht1, ht2]))
 
 end JLS21SPRGParams
 
