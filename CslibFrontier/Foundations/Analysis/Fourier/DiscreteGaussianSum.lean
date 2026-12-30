@@ -31,8 +31,7 @@ characteristic-function contraction:
 * `Cslib.Fourier.sum_exp_mod_eq`: discrete Fourier orthogonality / indicator sum over `Fin k`.
 * `Cslib.Fourier.one_sub_cos_two_pi_div_ge`: Jordan-type lower bound
   `8 * (min r (k - r) / k) ^ 2 ≤ 1 - cos (2 π r / k)`.
-* `Cslib.Fourier.sum_erase_zero_le_two_mul_Icc`, `Cslib.Fourier.sum_inv_sub_inv_Icc_le`, and
-  `Cslib.Fourier.sum_exp_neg_sq_le`: discrete Gaussian tail sum bound
+* `Cslib.Fourier.sum_exp_neg_sq_le`: discrete Gaussian tail sum bound
   `(1 / k) * ∑_{r ≠ 0} exp (-c * (min r (k - r) / k) ^ 2) ≤ 4 / √c + 2 / k`.
 -/
 
@@ -43,16 +42,14 @@ namespace Cslib.Fourier
 /-- Modulus contraction of a convex combination `q₀ + q₁ · exp (-i θ)` whose weights lie in
 `[a, 1 - a]`: `‖q₀ + q₁ · exp (-i θ)‖ ≤ 1 - a (1 - a) (1 - cos θ)`. -/
 theorem norm_add_exp_neg_I_le {q₀ q₁ a θ : ℝ} (hq : q₀ + q₁ = 1)
-    (ha0 : 0 ≤ a) (ha1 : a ≤ 1 / 2) (hq0 : a ≤ q₀) (hq1 : q₀ ≤ 1 - a) :
+    (hq0 : a ≤ q₀) (hq1 : q₀ ≤ 1 - a) :
     ‖(q₀ : ℂ) + (q₁ : ℂ) * Complex.exp (-(Complex.I * θ))‖ ≤
       1 - a * (1 - a) * (1 - Real.cos θ) := by
   set d := a * (1 - a) * (1 - Real.cos θ)
   have hcos_le : Real.cos θ ≤ 1 := Real.cos_le_one θ
   have hcos_ge : -1 ≤ Real.cos θ := Real.neg_one_le_cos θ
-  have hd0 : 0 ≤ d := mul_nonneg (mul_nonneg ha0 (by linarith)) (by linarith)
   have hd_le : d ≤ 1 / 2 := by
-    have ha_prod : a * (1 - a) ≤ 1 / 4 := by nlinarith
-    have h1c : 1 - Real.cos θ ≤ 2 := by linarith
+    have ha_prod : a * (1 - a) ≤ 1 / 4 := by nlinarith [sq_nonneg (a - 1 / 2)]
     nlinarith
   have hnorm_sq : ‖(q₀ : ℂ) + (q₁ : ℂ) * Complex.exp (-(Complex.I * θ))‖ ^ 2 =
       1 - 2 * q₀ * q₁ * (1 - Real.cos θ) := by
@@ -79,13 +76,13 @@ theorem norm_add_exp_neg_I_le {q₀ q₁ a θ : ℝ} (hq : q₀ + q₁ = 1)
     have h2 : 2 * d ≤ 2 * q₀ * q₁ * (1 - Real.cos θ) := by
       dsimp only [d]
       nlinarith
-    nlinarith
+    nlinarith [sq_nonneg d]
   exact (sq_le_sq₀ (norm_nonneg _) (by linarith)).mp hsq_le
 
 /-- Two-point `L²` Fourier contraction step for independent bounded-bias convex combinations with
 weights in `[a, 1 - a]` and phase shift `exp (i θ)`. -/
 theorem two_point_char_step {p₀ p₁ q₀ q₁ a θ : ℝ} (hp : p₀ + p₁ = 1)
-    (hq : q₀ + q₁ = 1) (ha0 : 0 ≤ a) (ha1 : a ≤ 1 / 2) (hp0 : a ≤ p₀)
+    (hq : q₀ + q₁ = 1) (ha0 : 0 ≤ a) (hp0 : a ≤ p₀)
     (hp1 : p₀ ≤ 1 - a) (hq0 : a ≤ q₀) (hq1 : q₀ ≤ 1 - a) (z₀ z₁ : ℂ) :
     q₀ * ‖(p₀ : ℂ) * z₀ + (p₁ : ℂ) * z₁‖ ^ 2 +
         q₁ * ‖(p₀ : ℂ) * z₀ +
@@ -128,13 +125,11 @@ theorem two_point_char_step {p₀ p₁ q₀ q₁ a θ : ℝ} (hp : p₀ + p₁ =
   have hd0 : 0 ≤ d :=
     mul_nonneg (mul_nonneg ha0 (by linarith)) (sub_nonneg.mpr (Real.cos_le_one θ))
   have hd_le : d ≤ 1 / 2 := by
-    have ha_prod : a * (1 - a) ≤ 1 / 4 := by nlinarith
-    have h1c : 1 - Real.cos θ ≤ 2 := by linarith [Real.neg_one_le_cos θ]
-    nlinarith [Real.cos_le_one θ]
+    nlinarith [sq_nonneg (a - 1 / 2), Real.neg_one_le_cos θ, Real.cos_le_one θ]
   have hcross : (((q₀ : ℂ) + (q₁ : ℂ) * Complex.exp (-(Complex.I * θ))) *
       (z₀ * starRingEnd ℂ z₁)).re ≤ (1 - d) * ((‖z₀‖ ^ 2 + ‖z₁‖ ^ 2) / 2) :=
     ((Complex.re_le_norm _).trans_eq (by rw [norm_mul, norm_mul, Complex.norm_conj])).trans
-      (mul_le_mul (norm_add_exp_neg_I_le (θ := θ) hq ha0 ha1 hq0 hq1)
+      (mul_le_mul (norm_add_exp_neg_I_le (θ := θ) hq hq0 hq1)
         (by nlinarith [sq_nonneg (‖z₀‖ - ‖z₁‖)]) (by positivity) (by linarith))
   rw [havg]
   calc p₀ ^ 2 * ‖z₀‖ ^ 2 + p₁ ^ 2 * ‖z₁‖ ^ 2 +
@@ -145,12 +140,9 @@ theorem two_point_char_step {p₀ p₁ q₀ q₁ a θ : ℝ} (hp : p₀ + p₁ =
     _ = p₀ * (1 - p₁ * d) * ‖z₀‖ ^ 2 + p₁ * (1 - p₀ * d) * ‖z₁‖ ^ 2 := by
         linear_combination (p₀ * ‖z₀‖ ^ 2 + p₁ * ‖z₁‖ ^ 2) * hp
     _ ≤ (1 - a * d) * (p₀ * ‖z₀‖ ^ 2 + p₁ * ‖z₁‖ ^ 2) := by
-        have h1' : 1 - p₁ * d ≤ 1 - a * d := by nlinarith
-        have h2' : 1 - p₀ * d ≤ 1 - a * d := by nlinarith
-        nlinarith [mul_nonneg hp0_nn (sq_nonneg ‖z₀‖),
-          mul_nonneg hp1_nn (sq_nonneg ‖z₁‖)]
-    _ = (1 - a ^ 2 * (1 - a) * (1 - Real.cos θ)) *
-          (p₀ * ‖z₀‖ ^ 2 + p₁ * ‖z₁‖ ^ 2) := by
+        nlinarith [mul_le_mul_of_nonneg_right hp0 hd0, mul_le_mul_of_nonneg_right hp1_ge hd0,
+          mul_nonneg hp0_nn (sq_nonneg ‖z₀‖), mul_nonneg hp1_nn (sq_nonneg ‖z₁‖)]
+    _ = (1 - a ^ 2 * (1 - a) * (1 - Real.cos θ)) * (p₀ * ‖z₀‖ ^ 2 + p₁ * ‖z₁‖ ^ 2) := by
         dsimp only [d]
         ring
 
@@ -214,11 +206,11 @@ theorem sum_exp_mod_eq {k : ℕ} (hk : 0 < k) (n s : ℕ) :
       exact hmod (by exact_mod_cast hmod')
     rw [geom_sum_eq hζne1, hζk, sub_self, zero_div]
 
-/-- Jordan-type cosine lower bound on `ℤ / kℤ`: for `0 < k` and `r < k`,
+/-- Jordan-type cosine lower bound on `ℤ / kℤ`: for `r < k`,
 `8 * (min r (k - r) / k) ^ 2 ≤ 1 - cos (2 π r / k)`. -/
-theorem one_sub_cos_two_pi_div_ge {k r : ℕ} (hk : 0 < k) (hr2 : r < k) :
+theorem one_sub_cos_two_pi_div_ge {k r : ℕ} (hr2 : r < k) :
     8 * (((min r (k - r) : ℕ) : ℝ) / k) ^ 2 ≤ 1 - Real.cos (2 * Real.pi * r / k) := by
-  have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
+  have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr (Nat.zero_lt_of_lt hr2)
   have hcos_eq : 1 - Real.cos (2 * Real.pi * r / k) =
       2 * Real.sin (Real.pi * r / k) ^ 2 := by
     have h := Real.cos_two_mul' (Real.pi * r / k)
@@ -248,80 +240,55 @@ theorem one_sub_cos_two_pi_div_ge {k r : ℕ} (hk : 0 < k) (hr2 : r < k) :
   have hsq_le := pow_le_pow_left₀ (by positivity) hjord 2
   nlinarith
 
-/-- Fold a symmetric nonzero frequency sum over `(Fin k) \ {0}` onto
-`2 * ∑_{u ∈ Icc 1 (k / 2)}`. -/
-theorem sum_erase_zero_le_two_mul_Icc (c : ℝ) (k : ℕ) [NeZero k] :
-    ∑ r ∈ (Finset.univ : Finset (Fin k)).erase 0,
-        Real.exp (-c * (((min r.val (k - r.val) : ℕ) : ℝ) / k) ^ 2) ≤
-      2 * ∑ u ∈ Finset.Icc 1 (k / 2), Real.exp (-c * ((u : ℝ) / k) ^ 2) := by
-  let S₁ : Finset (Fin k) :=
-    ((Finset.univ : Finset (Fin k)).erase 0).filter fun r => r.val ≤ k - r.val
-  let S₂ : Finset (Fin k) :=
-    ((Finset.univ : Finset (Fin k)).erase 0).filter fun r => ¬ r.val ≤ k - r.val
-  have hsplit : ∑ r ∈ (Finset.univ : Finset (Fin k)).erase 0,
-      Real.exp (-c * (((min r.val (k - r.val) : ℕ) : ℝ) / k) ^ 2) =
-      (∑ r ∈ S₁, Real.exp (-c * ((r.val : ℝ) / k) ^ 2)) +
-      ∑ r ∈ S₂, Real.exp (-c * (((k - r.val : ℕ) : ℝ) / k) ^ 2) := by
-    rw [← Finset.sum_filter_add_sum_filter_not _ (fun r : Fin k => r.val ≤ k - r.val)]
-    congr 1
-    · refine Finset.sum_congr rfl fun r hr => ?_
-      rw [Nat.min_eq_left (Finset.mem_filter.mp hr).2]
-    · refine Finset.sum_congr rfl fun r hr => ?_
-      rw [Nat.min_eq_right (le_of_not_ge (Finset.mem_filter.mp hr).2)]
-  rw [hsplit, two_mul]
+private theorem sum_erase_zero_min_le_two_mul_Icc (k : ℕ) [NeZero k] {f : ℕ → ℝ}
+    (hf : ∀ u, 0 ≤ f u) :
+    ∑ r ∈ (Finset.univ : Finset (Fin k)).erase 0, f (min r.val (k - r.val)) ≤
+      2 * ∑ u ∈ Finset.Icc 1 (k / 2), f u := by
+  rw [← Finset.sum_filter_add_sum_filter_not _ (fun r : Fin k => r.val ≤ k - r.val), two_mul]
   refine add_le_add ?_ ?_
-  · have himg : ∑ r ∈ S₁, Real.exp (-c * ((r.val : ℝ) / k) ^ 2) =
-        ∑ u ∈ S₁.image Fin.val, Real.exp (-c * ((u : ℝ) / k) ^ 2) :=
-      (Finset.sum_image (f := fun u : ℕ => Real.exp (-c * ((u : ℝ) / k) ^ 2))
-        fun _ _ _ _ h => Fin.ext h).symm
-    rw [himg]
-    refine Finset.sum_le_sum_of_subset_of_nonneg (fun u hu => ?_)
-      (fun _ _ _ => (Real.exp_pos _).le)
-    obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hu
-    have hne : r.val ≠ 0 := Fin.val_ne_of_ne (Finset.mem_erase.mp (Finset.mem_filter.mp hr).1).1
-    have hle := (Finset.mem_filter.mp hr).2
-    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-  · have himg : ∑ r ∈ S₂, Real.exp (-c * (((k - r.val : ℕ) : ℝ) / k) ^ 2) =
-        ∑ u ∈ S₂.image (fun r : Fin k => k - r.val), Real.exp (-c * ((u : ℝ) / k) ^ 2) :=
-      (Finset.sum_image (f := fun u : ℕ => Real.exp (-c * ((u : ℝ) / k) ^ 2))
-        fun (a : Fin k) _ (b : Fin k) _ h => Fin.ext (by
-          have ha := a.isLt
-          have hb := b.isLt
-          omega)).symm
-    rw [himg]
-    refine Finset.sum_le_sum_of_subset_of_nonneg (fun u hu => ?_)
-      (fun _ _ _ => (Real.exp_pos _).le)
-    obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hu
-    have hgt := not_le.mp (Finset.mem_filter.mp hr).2
-    have hlt := r.isLt
-    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+  · calc ∑ r ∈ ((Finset.univ : Finset (Fin k)).erase 0).filter (fun r => r.val ≤ k - r.val),
+            f (min r.val (k - r.val))
+        = ∑ u ∈ (((Finset.univ : Finset (Fin k)).erase 0).filter
+            (fun r => r.val ≤ k - r.val)).image Fin.val, f u := by
+          rw [Finset.sum_image (fun _ _ _ _ h => Fin.ext h)]
+          exact Finset.sum_congr rfl fun r hr =>
+            congrArg f (Nat.min_eq_left (Finset.mem_filter.mp hr).2)
+      _ ≤ ∑ u ∈ Finset.Icc 1 (k / 2), f u := Finset.sum_le_sum_of_subset_of_nonneg (fun u hu => by
+          obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hu
+          have hne : r.val ≠ 0 :=
+            Fin.val_ne_of_ne (Finset.mem_erase.mp (Finset.mem_filter.mp hr).1).1
+          have hle := (Finset.mem_filter.mp hr).2
+          exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩) (fun u _ _ => hf u)
+  · calc ∑ r ∈ ((Finset.univ : Finset (Fin k)).erase 0).filter (fun r => ¬ r.val ≤ k - r.val),
+            f (min r.val (k - r.val))
+        = ∑ u ∈ (((Finset.univ : Finset (Fin k)).erase 0).filter
+            (fun r => ¬ r.val ≤ k - r.val)).image (fun r : Fin k => k - r.val), f u := by
+          rw [Finset.sum_image (fun (a : Fin k) _ (b : Fin k) _ h => Fin.ext (by
+            have ha := a.isLt
+            have hb := b.isLt
+            omega))]
+          exact Finset.sum_congr rfl fun r hr =>
+            congrArg f (Nat.min_eq_right (le_of_not_ge (Finset.mem_filter.mp hr).2))
+      _ ≤ ∑ u ∈ Finset.Icc 1 (k / 2), f u := Finset.sum_le_sum_of_subset_of_nonneg (fun u hu => by
+          obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hu
+          have hgt := not_le.mp (Finset.mem_filter.mp hr).2
+          have hlt := r.isLt
+          exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩) (fun u _ _ => hf u)
 
-/-- Telescoping bound on the reciprocal differences over `Icc (L + 1) N` for `0 < L`:
-`∑_{u ∈ Icc (L + 1) N} (1 / (u - 1) - 1 / u) ≤ 1 / L`. -/
-theorem sum_inv_sub_inv_Icc_le {L : ℕ} (_hL : 0 < L) (N : ℕ) :
-    ∑ u ∈ Finset.Icc (L + 1) N, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) ≤
-      1 / (L : ℝ) := by
-  by_cases hLN : L + 1 ≤ N
-  · have hbij : ∑ u ∈ Finset.Icc (L + 1) N, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) =
-        ∑ i ∈ Finset.range (N - L),
-          (1 / ((L + i : ℕ) : ℝ) - 1 / ((L + (i + 1) : ℕ) : ℝ)) := by
-      refine Finset.sum_bij (fun u _ => u - (L + 1)) (fun u hu => ?_) (fun u hu v hv h => ?_)
-        (fun i hi => ⟨L + 1 + i, Finset.mem_Icc.mpr ⟨by omega, by
-          have hi' := Finset.mem_range.mp hi
-          omega⟩, by omega⟩) (fun u hu => ?_)
-      · have := Finset.mem_Icc.mp hu
-        exact Finset.mem_range.mpr (by omega)
-      · have := Finset.mem_Icc.mp hu
-        have := Finset.mem_Icc.mp hv
-        omega
-      · have := Finset.mem_Icc.mp hu
-        have h1 : u - 1 = L + (u - (L + 1)) := by omega
-        have h2 : u = L + (u - (L + 1) + 1) := by omega
-        exact congrArg₂ (fun (a b : ℕ) => (1 : ℝ) / (a : ℝ) - 1 / (b : ℝ)) h1 h2
-    rw [hbij, Finset.sum_range_sub' (fun i => 1 / ((L + i : ℕ) : ℝ))]
-    simp only [add_zero]
-    linarith [show (0 : ℝ) ≤ 1 / ((L + (N - L) : ℕ) : ℝ) by positivity]
-  · rw [Finset.Icc_eq_empty hLN, Finset.sum_empty]
+private theorem sum_inv_sub_inv_Icc_le (L N : ℕ) :
+    ∑ u ∈ Finset.Icc (L + 1) N, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) ≤ 1 / (L : ℝ) := by
+  by_cases hLN : L ≤ N
+  · have htel : ∀ n, L ≤ n →
+        ∑ u ∈ Finset.Icc (L + 1) n, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) =
+          1 / (L : ℝ) - 1 / (n : ℝ) := fun n hn => by
+      induction n, hn using Nat.le_induction with
+      | base => simp
+      | succ k hk ih =>
+        rw [Finset.sum_Icc_succ_top (by omega), ih, Nat.add_sub_cancel]
+        ring
+    rw [htel N hLN]
+    linarith [show (0 : ℝ) ≤ 1 / (N : ℝ) by positivity]
+  · rw [Finset.Icc_eq_empty (by omega), Finset.sum_empty]
     positivity
 
 /-- Discrete Gaussian frequency tail sum bound on `Fin k \ {0}`: for `0 < c`,
@@ -355,8 +322,7 @@ theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
     have hhead : ∑ u ∈ (Finset.Icc 1 (k / 2)).filter (· ≤ L),
         Real.exp (-c * ((u : ℝ) / k) ^ 2) ≤ (L : ℝ) :=
       (Finset.sum_le_sum fun u _ => Real.exp_le_one_iff.mpr (by
-        have : 0 ≤ c * ((u : ℝ) / k) ^ 2 := by positivity
-        linarith)).trans <| by
+        nlinarith [sq_nonneg ((u : ℝ) / k)])).trans <| by
           rw [Finset.sum_const, nsmul_eq_mul, mul_one]
           simpa using (Nat.cast_le (α := ℝ)).mpr (Finset.card_le_card
             (s := (Finset.Icc 1 (k / 2)).filter (· ≤ L)) (t := Finset.Icc 1 L)
@@ -369,14 +335,13 @@ theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
               simp only [Finset.mem_filter, Finset.mem_Icc] at hu ⊢
               omega) fun _ _ _ => (Real.exp_pos _).le
         _ ≤ ((k : ℝ) ^ 2 / c) *
-              ∑ u ∈ Finset.Icc (L + 1) (k / 2),
-                (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) := by
+              ∑ u ∈ Finset.Icc (L + 1) (k / 2), (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) := by
             rw [Finset.mul_sum]
             exact Finset.sum_le_sum fun u hu => htail u (by
               have := (Finset.mem_Icc.mp hu).1
               omega)
         _ ≤ ((k : ℝ) ^ 2 / c) * (Real.sqrt c / k) :=
-            mul_le_mul_of_nonneg_left ((sum_inv_sub_inv_Icc_le (by omega) (k / 2)).trans <| by
+            mul_le_mul_of_nonneg_left ((sum_inv_sub_inv_Icc_le L (k / 2)).trans <| by
               rw [div_le_div_iff₀ (by exact_mod_cast (show 0 < L by omega)) hk']
               linarith [(div_le_iff₀ (Real.sqrt_pos.mpr hc)).mp
                 (Nat.le_ceil ((k : ℝ) / Real.sqrt c))]) (by positivity)
@@ -386,7 +351,8 @@ theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
             nlinarith
     linarith [hhead, htail_sum, Nat.ceil_lt_add_one (a := (k : ℝ) / Real.sqrt c) (by positivity),
       show 2 * (k : ℝ) / Real.sqrt c = (k : ℝ) / Real.sqrt c + (k : ℝ) / Real.sqrt c by ring]
-  exact (mul_le_mul_of_nonneg_left ((sum_erase_zero_le_two_mul_Icc c k).trans
+  exact (mul_le_mul_of_nonneg_left ((sum_erase_zero_min_le_two_mul_Icc k
+      (f := fun u => Real.exp (-c * ((u : ℝ) / k) ^ 2)) fun _ => (Real.exp_pos _).le).trans
     (mul_le_mul_of_nonneg_left hsum_Icc zero_le_two)) (by positivity)).trans_eq (by
       field_simp [hk'.ne']
       ring)

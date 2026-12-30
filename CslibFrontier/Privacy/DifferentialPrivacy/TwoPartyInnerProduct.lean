@@ -16,6 +16,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Anticoncentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PoissonBinomial.Anticoncentration
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -481,12 +482,12 @@ theorem twoPartyInnerProductProtocol_outputLaw {m : ℕ} {ε : ℝ} (hε : 0 < �
   rfl
 
 /-- **Hoeffding concentration for the randomized-response inner product estimator:** for
-`m ≠ 0`, coin bias `p > 1 / 2`, vectors `x, y : Fin m → Bool`, and `α ≥ 0`, the debiased
+`m ≠ 0`, coin bias `p ≠ 1 / 2`, vectors `x, y : Fin m → Bool`, and `α ≥ 0`, the debiased
 inner-product estimate from `x̂ ~ randomizedResponseSurveyLaw p x` deviates from
 `normalizedInnerProduct x y` by at least `α` with probability at most
 `2 * exp (-2 * m * (2 * p - 1) ^ 2 * α ^ 2)`. -/
 theorem randomizedResponseSurveyLaw_innerProduct_error_ge_le {m : ℕ} (hm : m ≠ 0) {p : I}
-    (hp : 1 / 2 < (p : ℝ)) (x y : Fin m → Bool) {α : ℝ} (hα : 0 ≤ α) :
+    (hp : (p : ℝ) ≠ 1 / 2) (x y : Fin m → Bool) {α : ℝ} (hα : 0 ≤ α) :
     ((randomizedResponseSurveyLaw p x).toOuterMeasure
         {xhat | α ≤ |((boolInnerProduct xhat y : ℝ) -
             (1 - (p : ℝ)) * (Finset.univ.filter fun i : Fin m => y i = true).card) /
@@ -494,7 +495,8 @@ theorem randomizedResponseSurveyLaw_innerProduct_error_ge_le {m : ℕ} (hm : m �
       2 * Real.exp (-2 * m * (2 * (p : ℝ) - 1) ^ 2 * α ^ 2) := by
   have : Nonempty (Fin m) := ⟨⟨0, Nat.pos_of_ne_zero hm⟩⟩
   have hm' : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hm)
-  have hbias : (0 : ℝ) < 2 * (p : ℝ) - 1 := by linarith
+  have hbias : 2 * (p : ℝ) - 1 ≠ 0 := fun h => hp (by linarith)
+  have hbias_pos : 0 < |2 * (p : ℝ) - 1| := abs_pos.mpr hbias
   let score : Fin m → Bool → ℝ := fun i b => if y i = true ∧ b = true then 1 else 0
   have hmean : ∑ i : Fin m, ∑ b : Bool, (randomizedResponseLaw p (x i) b).toReal * score i b =
       (1 - (p : ℝ)) * (Finset.univ.filter fun i : Fin m => y i = true).card +
@@ -520,7 +522,7 @@ theorem randomizedResponseSurveyLaw_innerProduct_error_ge_le {m : ℕ} (hm : m �
       {xhat : Fin m → Bool | α ≤ |((boolInnerProduct xhat y : ℝ) -
           (1 - (p : ℝ)) * (Finset.univ.filter fun i : Fin m => y i = true).card) /
           (m * (2 * (p : ℝ) - 1)) - normalizedInnerProduct x y|} =
-      {xhat : Fin m → Bool | (Fintype.card (Fin m) : ℝ) * (α * (2 * (p : ℝ) - 1)) ≤
+      {xhat : Fin m → Bool | (Fintype.card (Fin m) : ℝ) * (α * |2 * (p : ℝ) - 1|) ≤
         |(∑ i : Fin m, score i (xhat i)) -
           ∑ i : Fin m, ∑ b : Bool, (randomizedResponseLaw p (x i) b).toReal * score i b|} := by
     ext xhat
@@ -532,21 +534,20 @@ theorem randomizedResponseSurveyLaw_innerProduct_error_ge_le {m : ℕ} (hm : m �
         (m * (2 * (p : ℝ) - 1)) * (((boolInnerProduct xhat y : ℝ) -
           (1 - (p : ℝ)) * (Finset.univ.filter fun i : Fin m => y i = true).card) /
           (m * (2 * (p : ℝ) - 1)) - normalizedInnerProduct x y) := by
-      rw [mul_sub, mul_div_cancel₀ _ (mul_ne_zero hm'.ne' hbias.ne'), normalizedInnerProduct,
+      rw [mul_sub, mul_div_cancel₀ _ (mul_ne_zero hm'.ne' hbias), normalizedInnerProduct,
         mul_comm (m : ℝ), mul_assoc, mul_div_cancel₀ _ hm'.ne']
       ring
-    simp only [Set.mem_ofPred_eq, hsum, hmean, hdiff, Fintype.card_fin, abs_mul,
-      abs_of_pos (mul_pos hm' hbias)]
-    rw [show (m : ℝ) * (α * (2 * (p : ℝ) - 1)) = (m : ℝ) * (2 * (p : ℝ) - 1) * α by ring]
-    exact (mul_le_mul_iff_right₀ (mul_pos hm' hbias)).symm
+    simp only [Set.mem_ofPred_eq, hsum, hmean, hdiff, Fintype.card_fin, abs_mul, abs_of_pos hm']
+    rw [show (m : ℝ) * (α * |2 * (p : ℝ) - 1|) = (m : ℝ) * |2 * (p : ℝ) - 1| * α by ring]
+    exact (mul_le_mul_iff_right₀ (mul_pos hm' hbias_pos)).symm
   rw [hevent, randomizedResponseSurveyLaw_eq_pi]
   refine (Probability.PMF.pi_sum_abs_sub_mean_ge_card_mul
     (fun i => randomizedResponseLaw p (x i)) score
     (fun i b _ => by
       simp only [score]
       split_ifs <;> simp)
-    (mul_nonneg hα hbias.le)).trans_eq ?_
-  simp only [Fintype.card_fin]
+    (mul_nonneg hα hbias_pos.le)).trans_eq ?_
+  simp only [Fintype.card_fin, mul_pow, sq_abs]
   ring_nf
 
 private theorem dlap_pair_noise_tail {ε β a : ℝ} (hε : 0 < ε) (hβ : 0 < β)
@@ -948,7 +949,7 @@ private theorem innerProduct_charFun_sq_step {m : ℕ} {ε : ℝ}
     rw [← hw_eq, ← one_sub_inv_exp_add_one] at hq_b
     have hstep := mul_le_mul_of_nonneg_left (Cslib.Fourier.two_point_char_step (θ := θ)
       (headMass_toReal_sum μ) (by rw [← add_div, ← hw_eq, div_self hw_pos.ne'])
-      ha0 ha1 hp_b.1 hp_b.2 hq_b.1 hq_b.2 (f false y') (f true y')) hw_pos.le
+      ha0 hp_b.1 hp_b.2 hq_b.1 hq_b.2 (f false y') (f true y')) hw_pos.le
     rw [mul_add, ← mul_assoc, mul_div_cancel₀ _ hw_pos.ne', ← mul_assoc,
       mul_div_cancel₀ _ hw_pos.ne'] at hstep
     linarith
@@ -1148,21 +1149,22 @@ private theorem mod_prob_sub_inv_le_sum {m k : ℕ} [NeZero k] {ε : ℝ}
   rw [norm_mul, hphase, one_mul]
   refine (norm_innerProduct_charFun_le hμ hν (2 * Real.pi * r.val / k)).trans
     (Real.exp_le_exp.mpr ?_)
-  have hcos := Cslib.Fourier.one_sub_cos_two_pi_div_ge hk r.isLt
+  have hcos := Cslib.Fourier.one_sub_cos_two_pi_div_ge r.isLt
   have hc_nn : 0 ≤ (m : ℝ) * (Real.exp ε / (Real.exp ε + 1) ^ 3) := by positivity
   nlinarith
 
 /-- **Modulo-`k` inner-product extractor for independent `HammingRatioBounded` sources**
-([Vadhan2016, §9.3, Theorem 9.4 proof sketch, p. 76]): for every `m : ℕ`, `0 < k`, `ε : ℝ`,
+([Vadhan2016, §9.3, Theorem 9.4 proof sketch, p. 76]): for every `m : ℕ`, `ε : ℝ`,
 independent `ε`-Hamming-ratio-bounded sources `μ, ν` on `Fin m → Bool`, and every residue
 `s : Fin k`, the probability that `⟨X, Y⟩ mod k = s` deviates from `1 / k` by at most
 `exp (-4 * m * (exp ε / (exp ε + 1) ^ 3) / k ^ 2)`. -/
-theorem innerProduct_mod_dist_le {m k : ℕ} (hk : 0 < k) {ε : ℝ}
+theorem innerProduct_mod_dist_le {m k : ℕ} {ε : ℝ}
     {μ ν : PMF (Fin m → Bool)} (hμ : HammingRatioBounded ε μ)
     (hν : HammingRatioBounded ε ν) (s : Fin k) :
     |((μ.bind fun x => ν.map fun y => boolInnerProduct x y % k).toOuterMeasure
           {r | r = s.val}).toReal - 1 / (k : ℝ)| ≤
       Real.exp (-4 * (m : ℝ) * (Real.exp ε / (Real.exp ε + 1) ^ 3) / (k : ℝ) ^ 2) := by
+  have hk : 0 < k := Fin.pos s
   have : NeZero k := ⟨hk.ne'⟩
   have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
   have hbase := mod_prob_sub_inv_le_sum (k := k) hμ hν s.val
@@ -1226,7 +1228,7 @@ theorem innerProduct_eq_le {m : ℕ} (hm : m ≠ 0) {ε : ℝ} {μ ν : PMF (Fin
   set c : ℝ := 4 * (m : ℝ) * (Real.exp ε / (Real.exp ε + 1) ^ 3)
   have hc : 0 < c := by positivity
   have hsqrt_eq : 4 / Real.sqrt c = 2 * Real.sqrt ((Real.exp ε + 1) ^ 3 / (Real.exp ε * m)) := by
-    rw [show c = 4 * (Real.exp ε * m / (Real.exp ε + 1) ^ 3) by
+    rw [show c = 4 * (Real.exp ε * m / (Real.exp ε + 1) ^ 3) from by
           dsimp only [c]
           ring,
       Real.sqrt_mul (by norm_num),
@@ -1260,14 +1262,12 @@ theorem innerProduct_eq_le {m : ℕ} (hm : m ≠ 0) {ε : ℝ} {μ ν : PMF (Fin
   have hbound :
       ((μ.bind fun x => ν.map fun y => boolInnerProduct x y % k).toOuterMeasure
           {r | r = s % k}).toReal - 1 / (k : ℝ) ≤
-        4 / Real.sqrt c + 2 / (k : ℝ) := by
-    refine ((abs_le.mp (mod_prob_sub_inv_le_sum (k := k) hμ hν s)).2.trans_eq ?_).trans
+        4 / Real.sqrt c + 2 / (k : ℝ) :=
+    ((abs_le.mp (mod_prob_sub_inv_le_sum (k := k) hμ hν s)).2.trans_eq
+      (congrArg _ (Finset.sum_congr rfl fun r _ => congrArg Real.exp (by
+        dsimp only [c]
+        ring)))).trans
       (Cslib.Fourier.sum_exp_neg_sq_le hc k)
-    congr 1
-    refine Finset.sum_congr rfl fun r _ => by
-      congr 1
-      dsimp only [c]
-      ring
   rw [hmod_eq]
   linarith [show 1 / (k : ℝ) + 2 / (k : ℝ) = 3 / (k : ℝ) by ring]
 
@@ -1284,25 +1284,8 @@ theorem innerProduct_abs_sub_le {m : ℕ} (hm : m ≠ 0) {ε : ℝ} {μ ν : PMF
   classical
   set P := μ.bind fun x => ν.map fun y => boolInnerProduct x y
   set K : Finset ℕ := (Finset.range (m + 1)).filter fun k => |(k : ℝ) - c| ≤ r
-  have hKcard : (K.card : ℝ) ≤ 2 * r + 1 := by
-    rcases K.eq_empty_or_nonempty with hE | hNE
-    · rw [hE, Finset.card_empty, Nat.cast_zero]
-      linarith
-    · let lo := K.min' hNE
-      let hi := K.max' hNE
-      have hle : lo ≤ hi := Finset.min'_le K hi (Finset.max'_mem K hNE)
-      have hcard : K.card ≤ hi - lo + 1 := by
-        have h1 := Finset.card_le_card (s := K) (t := Finset.Icc lo hi) fun k hk =>
-          Finset.mem_Icc.mpr ⟨Finset.min'_le K k hk, Finset.le_max' K k hk⟩
-        rw [Nat.card_Icc] at h1
-        omega
-      have hlo_ge : c - r ≤ (lo : ℝ) := by
-        linarith [(abs_le.mp (Finset.mem_filter.mp (Finset.min'_mem K hNE)).2).1]
-      have hhi_le : (hi : ℝ) ≤ c + r := by
-        linarith [(abs_le.mp (Finset.mem_filter.mp (Finset.max'_mem K hNE)).2).2]
-      have hcardR : (K.card : ℝ) ≤ ((hi - lo : ℕ) : ℝ) + 1 := by exact_mod_cast hcard
-      rw [Nat.cast_sub hle] at hcardR
-      linarith
+  have hKcard : (K.card : ℝ) ≤ 2 * r + 1 :=
+    Probability.PMF.card_filter_abs_sub_le (Finset.range (m + 1)) c hr
   have hP_le : (P.toOuterMeasure {k | |(k : ℝ) - c| ≤ r}).toReal ≤
       ∑ k ∈ K, (P.toOuterMeasure {j | j = k}).toReal := by
     have hsub : P.toOuterMeasure {k | |(k : ℝ) - c| ≤ r} ≤
@@ -1571,12 +1554,12 @@ private example :
     one_pos).exists_twoParty_innerProduct_error_gt_one (β := 1 / 2) (by norm_num) (by norm_num)
 
 private example :
-    |(((Probability.PMF.uniformOfFintype (Fin 4 → Bool)).bind fun x =>
-          (Probability.PMF.uniformOfFintype (Fin 4 → Bool)).map fun y =>
+    |(((Probability.PMF.uniformOfFintype (Fin 8 → Bool)).bind fun x =>
+          (Probability.PMF.uniformOfFintype (Fin 8 → Bool)).map fun y =>
             boolInnerProduct x y % 2).toOuterMeasure {r | r = (0 : Fin 2).val}).toReal -
         1 / (2 : ℝ)| ≤
-      Real.exp (-4 * (4 : ℝ) * (Real.exp 0 / (Real.exp 0 + 1) ^ 3) / (2 : ℝ) ^ 2) :=
-  innerProduct_mod_dist_le (m := 4) (k := 2) two_pos (ε := 0)
+      Real.exp (-4 * (8 : ℝ) * (Real.exp 0 / (Real.exp 0 + 1) ^ 3) / (2 : ℝ) ^ 2) :=
+  innerProduct_mod_dist_le (m := 8) (k := 2) (ε := 0)
     (fun _ _ _ => by simp) (fun _ _ _ => by simp) ⟨0, two_pos⟩
 
 end Cslib.Privacy
