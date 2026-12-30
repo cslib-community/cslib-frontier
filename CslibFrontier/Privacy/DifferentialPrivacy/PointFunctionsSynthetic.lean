@@ -14,6 +14,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Data.Finset.TopSelection
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -163,20 +164,11 @@ section TopKTruncate
 
 variable {X : Type*} [Fintype X]
 
-private noncomputable def univList (X : Type*) [Fintype X] : List X :=
-  (List.finRange (Fintype.card X)).map (Fintype.equivFin X).symm
-
-private theorem nodup_univList (X : Type*) [Fintype X] : (univList X).Nodup :=
-  (List.nodup_finRange _).map (Fintype.equivFin X).symm.injective
-
-private theorem mem_univList (y : X) : y ∈ univList X :=
-  List.mem_map.mpr ⟨Fintype.equivFin X y, List.mem_finRange _, Equiv.symm_apply_apply _ _⟩
-
 open Classical in
 /-- Canonical set of `min k |X|` indices with the largest values of `a : X → ℝ`, chosen via
 `List.selectLargest`. -/
 noncomputable def topKSet (k : ℕ) (a : X → ℝ) : Finset X :=
-  List.selectLargest a k (univList X)
+  List.selectLargest a k (Finset.univ : Finset X).toList
 
 open Classical in
 /-- Top-`k` sparse truncation of `a : X → ℝ`: preserves entries in `topKSet k a` and zeros all
@@ -198,14 +190,16 @@ theorem topKTruncate_of_notMem {k : ℕ} {a : X → ℝ} {y : X} (hy : y ∉ top
 theorem card_topKSet (k : ℕ) (a : X → ℝ) :
     (topKSet k a).card = min k (Fintype.card X) := by
   classical
-  simpa [topKSet, univList] using List.card_selectLargest a k (nodup_univList X)
+  rw [topKSet, List.card_selectLargest a k (Finset.univ : Finset X).nodup_toList,
+    Finset.length_toList, Finset.card_univ]
 
 /-- Dominance property of `topKSet k a`: every omitted entry has value at most every selected
 entry. -/
 theorem le_of_notMem_topKSet_of_mem {k : ℕ} {a : X → ℝ} {y u : X}
     (hy : y ∉ topKSet k a) (hu : u ∈ topKSet k a) : a y ≤ a u := by
   classical
-  exact List.weight_le_of_notMem_selectLargest a k (univList X) (mem_univList y) hy hu
+  exact List.weight_le_of_notMem_selectLargest a k (Finset.univ : Finset X).toList
+    (Finset.mem_toList.mpr (Finset.mem_univ y)) hy hu
 
 /-- `topKTruncate k a` has at most `k` nonzero entries. -/
 theorem card_support_topKTruncate_le (k : ℕ) (a : X → ℝ) :
@@ -224,15 +218,6 @@ theorem card_support_topKTruncate_le (k : ℕ) (a : X → ℝ) :
   refine topKTruncate_of_notMem ?_
   have hempty : topKSet 0 a = ∅ := Finset.card_eq_zero.mp (by rw [card_topKSet, Nat.zero_min])
   simp [hempty]
-
-/-- When `|X| ≤ k`, `topKTruncate k a` leaves `a` unchanged. -/
-theorem topKTruncate_of_card_le {k : ℕ} (hk : Fintype.card X ≤ k) (a : X → ℝ) :
-    topKTruncate k a = a := by
-  funext y
-  refine topKTruncate_of_mem ?_
-  have huniv : topKSet k a = Finset.univ :=
-    Finset.eq_univ_of_card _ ((card_topKSet k a).trans (min_eq_right hk))
-  simp [huniv]
 
 /-- **Accuracy of top-`k` sparse truncation:** for any sub-probability vector `p : X → ℝ`
 (`0 ≤ p u`, `∑ u, p u ≤ 1`) and any approximation `a : X → ℝ` with uniform error `|a u - p u| ≤ η`,
@@ -874,52 +859,6 @@ theorem pointFunctionsSynthetic_accuracy [Nonempty ι] {ε δ β : ℝ} (hε : 0
       · exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (ENNReal.one_le_ofReal.mpr
           (one_le_beta_of_stabilityPointError_nonpos hε hδ0 hδ2 hβ (not_lt.mp hSpos)))
 
-omit [Fintype X] [Nonempty X] [DecidableEq X] in
-private theorem four_mul_stabilityPointError_le_vadhan [Nonempty ι] {ε δ β : ℝ} (hε : 0 < ε)
-    (hδ0 : 0 < δ) (hδn : δ ≤ 1 / (Fintype.card ι : ℝ)) (hδhalf : δ ≤ 1 / 2)
-    (hε_le : ε ≤ Real.log (2 / δ)) (hβδ : δ ≤ β) :
-    4 * stabilityPointError (Fintype.card ι) ε δ β ≤
-      56 * Real.log (1 / δ) / (ε * Fintype.card ι) := by
-  have hβ0 : 0 < β := hδ0.trans_le hβδ
-  have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  have hn_le : (Fintype.card ι : ℝ) ≤ 1 / δ :=
-    (le_div_iff₀ hδ0).mpr (by rwa [le_div_iff₀ hn_pos, mul_comm] at hδn)
-  have hlog1 : Real.log (2 * (Fintype.card ι : ℝ) / β) ≤ 2 * Real.log (2 / δ) := by
-    have h2n : 2 * (Fintype.card ι : ℝ) / β ≤ (2 / δ) ^ 2 := by
-      calc 2 * (Fintype.card ι : ℝ) / β ≤ 2 * (Fintype.card ι : ℝ) / δ := by gcongr
-        _ ≤ 2 * (1 / δ) / δ := by gcongr
-        _ = 2 / δ ^ 2 := by ring
-        _ ≤ 4 / δ ^ 2 := div_le_div_of_nonneg_right (by norm_num) (sq_nonneg δ)
-        _ = (2 / δ) ^ 2 := by ring
-    have hpow : Real.log ((2 / δ) ^ 2) = 2 * Real.log (2 / δ) := by
-      rw [Real.log_pow]
-      norm_num
-    exact (Real.log_le_log (by positivity) h2n).trans_eq hpow
-  have hlog2 : Real.log (2 / δ) ≤ 2 * Real.log (1 / δ) := by
-    have h2le : (2 : ℝ) ≤ 1 / δ := (le_div_iff₀ hδ0).mpr (by linarith)
-    have harg : 2 / δ ≤ (1 / δ) ^ 2 := by
-      calc 2 / δ = 2 * (1 / δ) := by ring
-        _ ≤ (1 / δ) * (1 / δ) := by gcongr
-        _ = (1 / δ) ^ 2 := by ring
-    have hpow : Real.log ((1 / δ) ^ 2) = 2 * Real.log (1 / δ) := by
-      rw [Real.log_pow]
-      norm_num
-    exact (Real.log_le_log (by positivity) harg).trans_eq hpow
-  have h1_le : 1 ≤ Real.log (2 / δ) / ε := (one_le_div hε).mpr hε_le
-  have hnum : 1 + (2 / ε) * Real.log (2 / δ) +
-      (2 / ε) * Real.log (2 * (Fintype.card ι : ℝ) / β) ≤ 7 * Real.log (2 / δ) / ε := by
-    have hmul := mul_le_mul_of_nonneg_left hlog1 (show (0 : ℝ) ≤ 2 / ε by positivity)
-    linarith [show (2 / ε) * Real.log (2 / δ) + (2 / ε) * (2 * Real.log (2 / δ)) =
-      6 * Real.log (2 / δ) / ε by ring,
-      show Real.log (2 / δ) / ε + 6 * Real.log (2 / δ) / ε = 7 * Real.log (2 / δ) / ε by ring]
-  unfold stabilityPointError
-  calc 4 * ((1 + (2 / ε) * Real.log (2 / δ) +
-          (2 / ε) * Real.log (2 * (Fintype.card ι : ℝ) / β)) / Fintype.card ι)
-      ≤ 4 * ((7 * Real.log (2 / δ) / ε) / Fintype.card ι) := by gcongr
-    _ = 28 * Real.log (2 / δ) / (ε * Fintype.card ι) := by ring
-    _ ≤ 28 * (2 * Real.log (1 / δ)) / (ε * Fintype.card ι) := by gcongr
-    _ = 56 * Real.log (1 / δ) / (ε * Fintype.card ι) := by ring
-
 /-- **Vadhan §7.1 Theorem 7.1 accuracy specialization (non-asymptotic information-theoretic
 bound):** for every nonempty finite dataset `x : ι → X`, nonempty finite universe `X`,
 `0 < δ ≤ min (1 / |ι|) (1 / 2)`, `0 < ε ≤ log (2 / δ)`, and failure probability
@@ -949,24 +888,43 @@ theorem pointFunctionsSynthetic_vadhan_accuracy [Nonempty ι] {ε δ β : ℝ} (
     (pointFunctionsSynthetic_accuracy hε hδ0 (by linarith) hβ0 x)
   simp only [Set.mem_ofPred_eq] at hz ⊢
   obtain ⟨y, hy⟩ := hz
-  refine ⟨y, lt_of_le_of_lt (min_le_min ?_ (min_le_min
-    (four_mul_stabilityPointError_le_vadhan hε hδ0 hδn hδhalf hε_le hβδ) le_rfl)) hy⟩
-  have hinv : 1 / β ≤ Fintype.card X :=
-    (div_le_iff₀ hβ0).mpr (by linarith [(div_le_iff₀ hX_pos).mp hβX])
-  have harg : 2 * (Fintype.card X : ℝ) / β ≤ (Fintype.card X : ℝ) ^ 3 := by
-    calc 2 * (Fintype.card X : ℝ) / β = 2 * (Fintype.card X : ℝ) * (1 / β) := by ring
-      _ ≤ 2 * (Fintype.card X : ℝ) * (Fintype.card X : ℝ) := by gcongr
-      _ ≤ (Fintype.card X : ℝ) * (Fintype.card X : ℝ) * (Fintype.card X : ℝ) := by nlinarith
-      _ = (Fintype.card X : ℝ) ^ 3 := by ring
-  have hpow : Real.log ((Fintype.card X : ℝ) ^ 3) = 3 * Real.log (Fintype.card X) := by
-    rw [Real.log_pow]
-    norm_num
-  have hlog : Real.log (2 * (Fintype.card X : ℝ) / β) ≤ 3 * Real.log (Fintype.card X) :=
-    (Real.log_le_log (by positivity) harg).trans_eq hpow
-  unfold laplacePointError
-  calc 8 * (2 * Real.log (2 * (Fintype.card X : ℝ) / β) / (ε * Fintype.card ι))
-      ≤ 8 * (2 * (3 * Real.log (Fintype.card X)) / (ε * Fintype.card ι)) := by gcongr
-    _ = 48 * Real.log (Fintype.card X) / (ε * Fintype.card ι) := by ring
+  refine ⟨y, lt_of_le_of_lt (min_le_min ?_ (min_le_min ?_ le_rfl)) hy⟩
+  · have hinv : 1 / β ≤ Fintype.card X :=
+      (div_le_iff₀ hβ0).mpr (by linarith [(div_le_iff₀ hX_pos).mp hβX])
+    have harg : 2 * (Fintype.card X : ℝ) / β ≤ (Fintype.card X : ℝ) ^ 3 := by
+      calc 2 * (Fintype.card X : ℝ) / β = 2 * (Fintype.card X : ℝ) * (1 / β) := by ring
+        _ ≤ 2 * (Fintype.card X : ℝ) * (Fintype.card X : ℝ) := by gcongr
+        _ ≤ (Fintype.card X : ℝ) * (Fintype.card X : ℝ) * (Fintype.card X : ℝ) := by nlinarith
+        _ = (Fintype.card X : ℝ) ^ 3 := by ring
+    have hlog : Real.log (2 * (Fintype.card X : ℝ) / β) ≤ 3 * Real.log (Fintype.card X) := by
+      calc Real.log (2 * (Fintype.card X : ℝ) / β)
+          ≤ Real.log ((Fintype.card X : ℝ) ^ 3) := Real.log_le_log (by positivity) harg
+        _ = 3 * Real.log (Fintype.card X) := by
+          rw [Real.log_pow]
+          norm_num
+    unfold laplacePointError
+    calc 8 * (2 * Real.log (2 * (Fintype.card X : ℝ) / β) / (ε * Fintype.card ι))
+        ≤ 8 * (2 * (3 * Real.log (Fintype.card X)) / (ε * Fintype.card ι)) := by gcongr
+      _ = 48 * Real.log (Fintype.card X) / (ε * Fintype.card ι) := by ring
+  · have hstab := stabilityPointQueries_error_le_vadhan hε hδ0 hδn hε_le hβδ
+    have hlog2 : Real.log (2 / δ) ≤ 2 * Real.log (1 / δ) := by
+      have h2le : (2 : ℝ) ≤ 1 / δ := (le_div_iff₀ hδ0).mpr (by linarith)
+      have harg : 2 / δ ≤ (1 / δ) ^ 2 := by
+        calc 2 / δ = 2 * (1 / δ) := by ring
+          _ ≤ (1 / δ) * (1 / δ) := by gcongr
+          _ = (1 / δ) ^ 2 := by ring
+      calc Real.log (2 / δ)
+          ≤ Real.log ((1 / δ) ^ 2) := Real.log_le_log (by positivity) harg
+        _ = 2 * Real.log (1 / δ) := by
+          rw [Real.log_pow]
+          norm_num
+    unfold stabilityPointError
+    calc 4 * ((1 + (2 / ε) * Real.log (2 / δ) +
+            (2 / ε) * Real.log (2 * (Fintype.card ι : ℝ) / β)) / Fintype.card ι)
+        ≤ 4 * (7 * Real.log (2 / δ) / (ε * Fintype.card ι)) := by gcongr
+      _ = 28 * Real.log (2 / δ) / (ε * Fintype.card ι) := by ring
+      _ ≤ 28 * (2 * Real.log (1 / δ)) / (ε * Fintype.card ι) := by gcongr
+      _ = 56 * Real.log (1 / δ) / (ε * Fintype.card ι) := by ring
 
 end CombinedPointFunctionsSynthetic
 
@@ -1024,19 +982,7 @@ private example :
         {z | ∃ y : Fin 2, err < |queryAvg (pointQuery y) z - queryAvg (pointQuery y) x|} ≤
       ENNReal.ofReal β := by
   intro ε δ β err
-  have he1_lt : Real.exp 1 < 3 := by
-    have hneg : (5 / 6 : ℝ) < Real.exp (-1 / 6) := by
-      linarith [Real.add_one_lt_exp (show (-1 / 6 : ℝ) ≠ 0 by norm_num)]
-    have hmul : Real.exp (1 / 6) * Real.exp (-1 / 6) = 1 := by
-      rw [← Real.exp_add]
-      norm_num
-    have hpos : Real.exp (1 / 6) < 6 / 5 := by nlinarith [Real.exp_pos (1 / 6)]
-    have hexp6 : Real.exp (1 / 6) ^ 6 = Real.exp 1 := by
-      rw [← Real.exp_natCast_mul]
-      norm_num
-    calc Real.exp 1 = Real.exp (1 / 6) ^ 6 := hexp6.symm
-      _ < (6 / 5 : ℝ) ^ 6 := pow_lt_pow_left₀ hpos (Real.exp_pos _).le (by norm_num)
-      _ < 3 := by norm_num
+  have he1_lt : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
   have hlog10_ge : (2 : ℝ) ≤ Real.log 10 := by
     have he2 : Real.exp 2 < 10 := by
       rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
@@ -1096,31 +1042,11 @@ private example :
           err < |queryAvg (pointQuery y) z - queryAvg (pointQuery y) x|} ≤
       ENNReal.ofReal β := by
   intro ε δ β err
-  have hlog2_ge : (1 / 2 : ℝ) < Real.log 2 := by
-    have hneg : (1 / 2 : ℝ) < Real.exp (-1 / 2) := by
-      linarith [Real.add_one_lt_exp (show (-1 / 2 : ℝ) ≠ 0 by norm_num)]
-    have hmul : Real.exp (1 / 2) * Real.exp (-1 / 2) = 1 := by
-      rw [← Real.exp_add]
-      norm_num
-    have he : Real.exp (1 / 2) < 2 := by nlinarith [Real.exp_pos (1 / 2)]
-    exact (Real.log_exp (1 / 2)).symm.trans_lt (Real.log_lt_log (Real.exp_pos _) he)
+  have hlog2_ge : (1 / 2 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hlogδ_le : Real.log (1 / δ) ≤ 14 :=
     Real.log_le_of_le_two_pow (by positivity) (by norm_num [δ])
-  have hlog2δ_ge : (1 : ℝ) ≤ Real.log (2 / δ) := by
-    have hneg : (5 / 6 : ℝ) < Real.exp (-1 / 6) := by
-      linarith [Real.add_one_lt_exp (show (-1 / 6 : ℝ) ≠ 0 by norm_num)]
-    have hmul : Real.exp (1 / 6) * Real.exp (-1 / 6) = 1 := by
-      rw [← Real.exp_add]
-      norm_num
-    have hpos : Real.exp (1 / 6) < 6 / 5 := by nlinarith [Real.exp_pos (1 / 6)]
-    have hexp6 : Real.exp (1 / 6) ^ 6 = Real.exp 1 := by
-      rw [← Real.exp_natCast_mul]
-      norm_num
-    have h2e : Real.exp 1 < 2 / δ := by
-      calc Real.exp 1 = Real.exp (1 / 6) ^ 6 := hexp6.symm
-        _ < (6 / 5 : ℝ) ^ 6 := pow_lt_pow_left₀ hpos (Real.exp_pos _).le (by norm_num)
-        _ < 2 / δ := by norm_num [δ]
-    exact (Real.log_exp 1 ▸ Real.log_lt_log (Real.exp_pos 1) h2e).le
+  have hlog2δ_ge : (1 : ℝ) ≤ Real.log (2 / δ) :=
+    (Real.le_log_iff_exp_le (by positivity)).mpr (Real.exp_one_lt_d9.le.trans (by norm_num [δ]))
   have hcardX : (Fintype.card (Fin 220 → Bool) : ℝ) = (2 : ℝ) ^ 220 := by
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat]
