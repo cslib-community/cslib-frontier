@@ -72,7 +72,7 @@ transporting the pull statements along `ucTypedPushSystem`:
 * `not_voleACT_fact_typedPush_immediateIssue_indistinguishableWithin_lt`,
   `not_voleACT_fact_typedPush_stmtBound_indistinguishableWithin_lt`: concrete
   `¬ Game.IndistinguishableWithin` forms.
-* `not_voleACTPushEmulatesFactOn_mono`: contravariant monotonicity of non-emulation in the
+* `not_voleACTPushEmulatesFactOn_mono`: covariant monotonicity of non-emulation in the
   source profile.
 * `not_voleACTPushEmulatesFactOn_execCut_immediateIssue`,
   `not_voleACTPushEmulatesFactOn_execCut_stmtBound`: unconditional asymptotic non-emulation on the
@@ -798,7 +798,7 @@ theorem not_voleACTPushEmulatesFactOn_execCut_immediateIssue {C : Finset (Fin (n
       (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
         (voleACTProtocol cfg n))) := by
   obtain ⟨A, hA, hT⟩ := exists_eligible_execCap_actIssueEnv n control
-  exact not_voleACTPushEmulatesFactOn_of_advantage hA (hT cfg C hc0 hcC ctx amt).1
+  exact not_voleACTPushEmulatesFactOn_of_advantage hA (hT cfg C client ctx amt).1
     (hfreq.mono fun κ ⟨hctx, hamt₂⟩ => advantage_voleACT_fact_typedPush_immediateIssue cfg h0C hc0
       hcC hctx hamt₁ hamt₂ [])
 
@@ -821,7 +821,7 @@ theorem not_voleACTPushEmulatesFactOn_execCut_stmtBound {C : Finset (Fin (n + 1)
       (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
         (voleACTProtocol cfg n))) := by
   obtain ⟨A, hA, hT⟩ := exists_eligible_execCap_actIssueEnv n control
-  exact not_voleACTPushEmulatesFactOn_of_advantage hA (hT cfg C hc0 hcC ctx amt).2
+  exact not_voleACTPushEmulatesFactOn_of_advantage hA (hT cfg C client ctx amt).2
     (hfreq.mono fun κ ⟨hctx, hamt₂, hstmt⟩ => advantage_voleACT_fact_typedPush_stmtBound cfg hc0 hcC
       hctx hamt₁ hamt₂ hstmt [])
 
