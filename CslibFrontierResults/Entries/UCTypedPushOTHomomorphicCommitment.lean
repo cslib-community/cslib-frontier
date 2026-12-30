@@ -26,7 +26,7 @@ register_result "uc-typedpush-ot-homomorphic-commitment" where
     comAndWord_typedPush_dummy_indistinguishableWithin,
     comAndWord_typedPush_execCut_runtime,
     comAndWord_typedPush_dummy_close,
-    comAndWord_typedPush_admissible_close,
+    comAndWord_typedPush_close,
     comAndWord_typedPush_dummy_execCut,
     comAndWord_typedPush_admissible_execCut,
     comAndWord_typedPush_fHComAnd_execCut,
@@ -52,17 +52,19 @@ register_result "uc-typedpush-ot-homomorphic-commitment" where
     Game.IndistinguishableWithin lifts with error (cap kappa : NNReal) * 2⁻¹ ^ kappa (dropping \
     SteadyAdversaryAdmissible and coin bounds) and the RuntimeBudget-indexed \
     comAndWord_typedPush_execCut_runtime lift (no PolynomiallyBounded cap); (2) asymptotic \
-    uncapped comAndSource and Profile.execCut (comAndWordExecCutTarget and abstract fHComAnd) \
-    lifts for dummy and SteadyAdversaryAdmissible adversaries with explicit external-query and \
-    ucPullBridgeFuel schedules, plus steadiness-free closed strict-PPT IsPPT encBool output laws \
-    (real-only fuel on real runs, no PolynomiallyBounded cap); (3) honest-run completeness on \
-    comAndHonestEnv (5 * kappa + 12 queries, real PMF.pure (some true), ideal zero timeout and \
-    success probability >= 1 - (cap kappa : NNReal) * 2⁻¹ ^ kappa, reusing \
+    Computational.Close lifts (comAndWord_typedPush_dummy_close, comAndWord_typedPush_close, \
+    requiring only PolynomiallyBounded cap and explicit external-query and ucPullBridgeFuel \
+    schedules, dropping ComputableInPolyTime, IsPPT, SteadyAdversaryAdmissible, and WordPort), \
+    plus Profile.execCut (comAndWordExecCutTarget and abstract fHComAnd) lifts for dummy and \
+    SteadyAdversaryAdmissible adversaries and steadiness-free closed strict-PPT IsPPT encBool \
+    output laws (real-only fuel on real runs, no PolynomiallyBounded cap); (3) honest-run \
+    completeness on comAndHonestEnv (5 * kappa + 12 queries, real PMF.pure (some true), ideal zero \
+    timeout and success probability >= 1 - (cap kappa : NNReal) * 2⁻¹ ^ kappa, reusing \
     ComAnd.Protocol.Completeness.eval_exec_comAndHonestEnv); and (4) exact one-query (bZ = 1) \
-    sharpness reusing pushProbeEnv across every C : Finset (Fin 2) (real threshold 5, ideal \
-    threshold 5 at {0, 1} and 7 otherwise, attaining advantage 1) and single-point (C, kappa, z) \
-    under-fueling separation. Per-activation and reachable-run budgets live in \
-    uc-typedpush-ot-homomorphic-commitment-budgets."
+    sharpness reusing pushProbeEnv and eval_run_typedPush_pushProbeEnv_four across every \
+    C : Finset (Fin 2) (real threshold 5, ideal threshold 5 at {0, 1} and 7 otherwise, attaining \
+    advantage 1) and single-point (C, kappa, z) under-fueling separation. Per-activation and \
+    reachable-run budgets live in uc-typedpush-ot-homomorphic-commitment-budgets."
 
 open Cslib.Crypto.Protocols.UC.TypedPush in
 register_result "uc-typedpush-ot-homomorphic-commitment-budgets" where
