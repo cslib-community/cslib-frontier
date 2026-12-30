@@ -17,10 +17,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.SXDH
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -46,8 +42,8 @@ deterministic polynomial-time compiler from `SPRG.Defs.SparseTerm` lists (`HasAr
   zero-sum shares, and affine IK matrix coefficients.
 * `Cslib.Crypto.PHFE.PHFEPp`, `PHFEMsk`, `PHFESk`, `PHFECt`: wire-level structured records and
   framed encodings/decoders for the `(ABP, deg 2)` `SKPHFE` construction.
-* `Cslib.Crypto.PHFE.phfeIKMatrixWord`, `phfeSchurWeights`, `phfeTermEvalAndWeights`: executable
-  division-free ABP evaluation and Schur weights.
+* `Cslib.Crypto.PHFE.phfeTermEvalAndWeights`: executable division-free ABP evaluation and
+  Schur weights via `IKRandomizedEncoding`.
 
 ## Main results
 
@@ -70,12 +66,8 @@ deterministic polynomial-time compiler from `SPRG.Defs.SparseTerm` lists (`HasAr
   Polynomials*][IshaiKushilevitz2002] (ICALP 2002; public-`x` ABP randomized encodings).
 * Builds on in-repo `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
   Apache-2.0, commit `46966f3adca4574fe44e5e50c5df408f8cc4174c`), including direct imports
-  `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger),
-  `CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/Automation.lean`
-  (Samuel Schlesinger, Erik Demaine),
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Int/Binary.lean`
   (Samuel Schlesinger, Karn Seth),
-  `CslibFrontier/Foundations/Data/List/OfFn.lean` (OpenAI, Karn Seth, Samuel Schlesinger),
   and `CslibFrontier/Computability/Circuit/Arithmetic/ABP/IKRandomizedEncoding.lean`,
   `CslibFrontier/Crypto/Computational/AdvancedEnc/IPFE/DualBasisSample.lean`,
   `CslibFrontier/Crypto/Computational/AdvancedEnc/PHFE/Defs.lean`,
@@ -110,9 +102,12 @@ Row `0` of `(prependOne P).ikMatrix x` is `[1, 0, …, 0]`, independent of `x`. 
     if h0 : p.row.val = 0 then
       if p.col.val = 1 then ⟨1, fun _ => 0⟩ else AffineLabel.ofScalar 0
     else
-      P.edge ⟨⟨p.row.val - 1, by have := p.row.isLt; omega⟩,
-        ⟨p.col.val - 1, by have := p.col.isLt; omega⟩,
-        by change p.row.val - 1 < p.col.val - 1; have := p.lt; omega⟩
+      P.edge ⟨⟨p.row.val - 1, Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.pos_of_ne_zero h0) Nat.one_pos)
+          (Nat.le_of_lt_succ p.row.isLt)⟩,
+        ⟨p.col.val - 1, Nat.lt_of_lt_of_le
+          (Nat.sub_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) p.lt) Nat.one_pos)
+          (Nat.le_of_lt_succ p.col.isLt)⟩,
+        Nat.sub_lt_sub_right (Nat.pos_of_ne_zero h0) p.lt⟩
 
 /-- Entry `(0, 0)` of `(prependOne P).ikMatrix x` is `1`. -/
 @[scoped grind =]
@@ -248,13 +243,6 @@ end PrependOne
 /-- Augmented vector `(1, v_0, …, v_{n-1}) : Fin (n + 1) → R`. -/
 abbrev augVec {R : Type*} [One R] {n : ℕ} (v : Fin n → R) : Fin (n + 1) → R :=
   Fin.cons 1 v
-
-theorem augVec_zero {R : Type*} [One R] {n : ℕ} (v : Fin n → R) : augVec v 0 = 1 :=
-  Fin.cons_zero ..
-
-theorem augVec_succ {R : Type*} [One R] {n : ℕ} (v : Fin n → R) (i : Fin n) :
-    augVec v i.succ = v i :=
-  Fin.cons_succ ..
 
 /-- One term `P(X) * Y'_{idxA} * Y'_{idxB}` of a quadratic-in-private, ABP-in-public function,
 where `Y' = (1, Y_0, …, Y_{nPriv-1})`. The ABP matrix dimension is `dimPred + 1 ≥ 1`. -/
@@ -433,7 +421,7 @@ private theorem toMatrixABP_compileSparseTerm_edge {q nPub nPriv : ℕ} [NeZero 
           simp only [Option.map_some, Option.getD_some, beq_iff_eq]
           rw [ite_eq_right hne]
           simp
-        · intro h; exact absurd (Finset.mem_univ _) h
+        · exact fun h => absurd (Finset.mem_univ _) h
       · simp
   · simp [hstep]
 
@@ -450,7 +438,7 @@ private theorem pathSums_compileSparseTerm {q nPub nPriv : ℕ} [NeZero q]
     rw [MatrixABP.pathSums_succ]
     change (∑ j : Fin 1, P.pathSums X ⟨j.val, by omega⟩ *
       (P.edge ⟨⟨j.val, by omega⟩, (0 : Fin (t.pubVars.length + 1)).succ,
-        by change j.val < 1; exact j.isLt⟩).eval X) = _
+        j.isLt⟩).eval X) = _
     rw [Fin.sum_univ_one]
     change P.pathSums X 0 * (P.edge ⟨0, (0 : Fin (t.pubVars.length + 1)).succ,
       Fin.succ_pos 0⟩).eval X = _
@@ -471,11 +459,11 @@ private theorem pathSums_compileSparseTerm {q nPub nPriv : ℕ} [NeZero q]
       simp only [Fin.val_last]
       change P.pathSums X ⟨r + 1, Nat.succ_lt_succ (Nat.lt_succ_of_le (Nat.le_of_succ_le hr))⟩ *
         (P.edge ⟨⟨r + 1, Nat.succ_lt_succ (Nat.lt_succ_of_le (Nat.le_of_succ_le hr))⟩,
-          colIdx.succ, by change r + 1 < r + 2; omega⟩).eval X = _
+          colIdx.succ, Nat.lt_succ_self (r + 1)⟩).eval X = _
       rw [ih]
       have hedge := toMatrixABP_compileSparseTerm_edge (nPriv := nPriv) t X
         ⟨⟨r + 1, Nat.succ_lt_succ (Nat.lt_succ_of_le (Nat.le_of_succ_le hr))⟩, colIdx.succ,
-          by change r + 1 < r + 2; omega⟩
+          Nat.lt_succ_self (r + 1)⟩
       simp only [colIdx, Fin.val_succ, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
         Nat.add_sub_cancel] at hedge
       change _ * ((P.edge ⟨⟨r + 1, _⟩, colIdx.succ, _⟩).eval X) = _
@@ -486,12 +474,14 @@ private theorem pathSums_compileSparseTerm {q nPub nPriv : ℕ} [NeZero q]
     · intro a _ ha
       have haLt : a.val < t.pubVars.length + 2 := by omega
       have hedge := toMatrixABP_compileSparseTerm_edge (nPriv := nPriv) t X
-        ⟨⟨a.val, haLt⟩, colIdx.succ, by change a.val < r + 2; omega⟩
-      have hne : r + 2 ≠ a.val + 1 := fun heq => ha (Fin.ext (by simp; omega))
+        ⟨⟨a.val, haLt⟩, colIdx.succ, a.isLt⟩
+      have hne : r + 2 ≠ a.val + 1 := fun heq => ha (Fin.ext (by
+        simp only [Fin.val_last]
+        omega))
       simp only [colIdx, Fin.val_succ, hne, ↓reduceIte] at hedge
       change _ * ((P.edge ⟨⟨a.val, haLt⟩, colIdx.succ, _⟩).eval X) = 0
       rw [hedge, mul_zero]
-    · intro h; exact absurd (Finset.mem_univ _) h
+    · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- Exact evaluation preservation of `compileSparseTermToQuadABP` for every `SparseTerm` with
 private degree `≤ 2`. -/
@@ -717,14 +707,16 @@ theorem phfeDim_eq (nPub nPriv : ℕ) : phfeDim nPub nPriv = 6 * nPriv + 2 * nPu
     (h1 : ComputableInPolyTime nPub encIn encUnary)
     (h2 : ComputableInPolyTime nPriv encIn encUnary) :
     ComputableInPolyTime (fun a => phfeSlotBLen (nPub a) (nPriv a)) encIn encUnary := by
-  unfold phfeSlotBLen; polytime
+  unfold phfeSlotBLen
+  polytime
 
 @[fun_prop] theorem computableInPolyTime_phfeDim {α : Type} {encIn : α ↪ List Bool}
     {nPub nPriv : α → ℕ}
     (h1 : ComputableInPolyTime nPub encIn encUnary)
     (h2 : ComputableInPolyTime nPriv encIn encUnary) :
     ComputableInPolyTime (fun a => phfeDim (nPub a) (nPriv a)) encIn encUnary := by
-  unfold phfeDim phfeSlotALen phfeSlotBLen; polytime
+  unfold phfeDim phfeSlotALen phfeSlotBLen
+  polytime
 
 /-- Number of FH-IPFE key rows for one output's term list (`∑ (dimPred + 2)`). -/
 @[expose] def outputKeyCount (terms : List QuadABPTerm) : ℕ :=
@@ -839,9 +831,9 @@ theorem dotProduct_ikEdgeCoeffs {q nPub : ℕ} [NeZero q] (t : QuadABPTerm)
   by_cases hle : row ≤ col
   · have hlt : row.val < col.val + 1 := by omega
     rw [ite_eq_left hlt, MatrixABP.ikMatrix_apply_of_le _ _ hle, dotProduct, Fin.sum_univ_succ]
-    simp only [augVec_zero, mul_one, augVec_succ, toZModVec_apply, Fin.val_zero, Fin.val_succ,
-      Fin.val_castSucc, QuadABPTerm.toMatrixABP, QuadABPTerm.toABPCode, ABPCode.toMatrixABP,
-      AffineLabel.eval, Algebra.algebraMap_self, RingHom.id_apply]
+    simp only [augVec, Fin.cons_zero, mul_one, Fin.cons_succ, toZModVec_apply, Fin.val_zero,
+      Fin.val_succ, Fin.val_castSucc, QuadABPTerm.toMatrixABP, QuadABPTerm.toABPCode,
+      ABPCode.toMatrixABP, AffineLabel.eval, Algebra.algebraMap_self, RingHom.id_apply]
     change (((((List.range (nPub + 1)).map fun u =>
         ((t.edges.getD row.val []).getD (col.val + 1) []).getD u 0 % q).getD 0 0 : ℕ) : ZMod q)) +
         ∑ i : Fin nPub, ((((List.range (nPub + 1)).map fun u =>
@@ -863,27 +855,19 @@ theorem dotProduct_ikEdgeCoeffs {q nPub : ℕ} [NeZero q] (t : QuadABPTerm)
     · rw [ite_eq_left (by simp [hsub]),
         MatrixABP.ikMatrix_apply_subdiag _ _ (Fin.ext (by simp [hsub])), dotProduct,
         Fin.sum_univ_succ]
-      simp only [augVec_zero, mul_one, augVec_succ, toZModVec_apply, Fin.val_zero, Fin.val_succ,
-        List.getD_cons_zero, List.getD_cons_succ, ZMod.natCast_mod]
+      simp only [augVec, Fin.cons_zero, mul_one, Fin.cons_succ, toZModVec_apply, Fin.val_zero,
+        Fin.val_succ, List.getD_cons_zero, List.getD_cons_succ, ZMod.natCast_mod]
       have hrest : ∑ i : Fin nPub,
           (((List.replicate nPub 0).getD i.val 0 : ℕ) : ZMod q) * X i = 0 :=
         Finset.sum_eq_zero fun i _ => by simp [List.getD_eq_getElem?_getD, i.isLt]
       rw [hrest, add_zero, Nat.cast_sub hq, ZMod.natCast_self, zero_sub, Nat.cast_one]
-    · rw [ite_eq_right (by simp [hsub]),
-        MatrixABP.ikMatrix_apply_below_subdiag _ _ (show col.succ < row.castSucc by
-          change col.val + 1 < row.val; omega), dotProduct]
+    · have hbelow : col.succ < row.castSucc := by
+        change col.val + 1 < row.val
+        omega
+      rw [ite_eq_right (by simp [hsub]),
+        MatrixABP.ikMatrix_apply_below_subdiag _ _ hbelow, dotProduct]
       exact Finset.sum_eq_zero fun i _ => by
         simp [toZModVec_apply, List.getD_eq_getElem?_getD, i.isLt]
-
-/-- Pairwise binary-index upper-bound test `idxA x < bound x && idxB x < bound x` is polytime. -/
-theorem computableInPolyTime_idxPair_lt {α : Type} {enc : α ↪ List Bool}
-    {idxA idxB bound : α → ℕ}
-    (hA : ComputableInPolyTime idxA enc encNat) (hB : ComputableInPolyTime idxB enc encNat)
-    (hbd : ComputableInPolyTime bound enc encUnary) :
-    ComputableInPolyTime (fun x => idxA x < bound x && idxB x < bound x) enc encBool := by
-  have _ := computableInPolyTime_binLtUnary hA hbd
-  have _ := computableInPolyTime_binLtUnary hB hbd
-  polytime
 
 /-- Input record to `ikEdgeCoeffs`. -/
 structure IKEdgeCoeffsInput where
@@ -992,152 +976,13 @@ dec_structure encPHFECt decPHFECt : PHFECt where
 
 /-! ### Executable IK matrix and division-free Schur weights -/
 
-private def phfeSafeMod (q x : ℕ) : ℕ :=
-  if q == 0 then 0 else x % q
-
-private theorem encNat_length_phfeSafeMod_le (q x : ℕ) :
-    (encNat (phfeSafeMod q x)).length ≤ (encNat q).length := by
-  unfold phfeSafeMod
-  rcases Nat.eq_zero_or_pos q with rfl | hq
-  · simp
-  · have hq0 : q ≠ 0 := Nat.ne_of_gt hq
-    simp only [beq_iff_eq, hq0, ↓reduceIte, encNat_apply, Nat.size_eq_bits_len]
-    exact Nat.size_le_size (Nat.mod_lt x hq).le
-
-private theorem computableInPolyTime_phfeSafeMod :
-    ComputableInPolyTime (fun p : ℕ × ℕ => phfeSafeMod p.1 p.2) (encProd encNat encNat) encNat := by
-  unfold phfeSafeMod
-  exact ComputableInPolyTime.ite' (by polytime) (.const 0)
-    (ComputableInPolyTime.binary_mod' (by polytime) (by polytime))
-
-private def phfeEvalEdgeMod (q nPub : ℕ) (edge xNat : List ℕ) : ℕ :=
-  phfeSafeMod q (edge.getD 0 0 +
-    ((List.range nPub).map fun idx => edge.getD (idx + 1) 0 * xNat.getD idx 0).sum)
-
-/-- Executable row-major `(t.dimPred + 1) × (t.dimPred + 1)` IK matrix `P.ikMatrix X` modulo `q`. -/
-def phfeIKMatrixWord (q nPub : ℕ) (t : QuadABPTerm) (xNat : List ℕ) : List (List ℕ) :=
-  (List.range (t.dimPred + 1)).map fun i =>
-    (List.range (t.dimPred + 1)).map fun j =>
-      if i < j + 1 then phfeEvalEdgeMod q nPub ((t.edges.getD i []).getD (j + 1) []) xNat
-      else if i == j + 1 then phfeSafeMod q (q - 1)
-      else 0
-
-private def phfeBackSubStep (q k : ℕ) (M : List (List ℕ)) (acc : List ℕ) (s : ℕ) : List ℕ :=
-  let row := k - s
-  let next := phfeSafeMod q (((List.range (s + 1)).map fun u =>
-    ((M.getD row []).getD (row + u) 0) * acc.getD u 0).sum)
-  next :: acc
-
-/-- Division-free back-substitution computing `schurWeight E` modulo `q` for an IK Hessenberg matrix
-`M` of dimension `k + 1`. -/
-def phfeSchurWeights (q k : ℕ) (M : List (List ℕ)) : List ℕ :=
-  (List.range k).foldl (phfeBackSubStep q k M) [phfeSafeMod q 1]
-
 /-- Compute `(P.eval X, schurWeight ((prependOne P).ikMatrix X))` modulo `q` for term `t` and
 public input `xNat`. -/
 def phfeTermEvalAndWeights (q nPub : ℕ) (t : QuadABPTerm) (xNat : List ℕ) :
     ℕ × List ℕ :=
-  let M := phfeIKMatrixWord q nPub t xNat
-  let w := phfeSchurWeights q t.dimPred M
-  let evalP := phfeSafeMod q (((List.range (t.dimPred + 1)).map fun j =>
-    (M.getD 0 []).getD j 0 * w.getD j 0).sum)
-  (evalP, evalP :: w)
-
-private theorem phfeEvalEdgeMod_cast {q nPub : ℕ} [NeZero q] (edge : List ℕ)
-    (X : Fin nPub → ZMod q) :
-    (phfeEvalEdgeMod q nPub edge (zmodVecToNatList X) : ZMod q) =
-      (edge.getD 0 0 : ZMod q) +
-        ∑ idx : Fin nPub, (edge.getD (idx.val + 1) 0 : ZMod q) * X idx := by
-  have hq : q ≠ 0 := NeZero.ne q
-  simp only [phfeEvalEdgeMod, phfeSafeMod, beq_iff_eq, hq, ↓reduceIte, ZMod.natCast_mod,
-    Nat.cast_add, List.sum_map_range, Nat.cast_sum, Nat.cast_mul]
-  congr 1
-  refine Finset.sum_congr rfl fun idx _ => ?_
-  simp [zmodVecToNatList]
-
-/-- `phfeIKMatrixWord` produces the exact row-major `matrixToWord` serialization of
-`(t.toMatrixABP q nPub).ikMatrix X`. -/
-theorem phfeIKMatrixWord_eq_matrixToWord {q nPub : ℕ} [NeZero q] (t : QuadABPTerm)
-    (X : Fin nPub → ZMod q) :
-    phfeIKMatrixWord q nPub t (zmodVecToNatList X) =
-      matrixToWord ((t.toMatrixABP q nPub).ikMatrix X) := by
-  have hq : q ≠ 0 := NeZero.ne q
-  apply List.ext_getElem (by simp [phfeIKMatrixWord, matrixToWord])
-  intro i hi _
-  simp only [phfeIKMatrixWord, matrixToWord, List.getElem_map, List.getElem_range,
-    List.getElem_ofFn]
-  apply List.ext_getElem (by simp)
-  intro j hj _
-  simp only [phfeIKMatrixWord, List.length_map, List.length_range] at hi hj
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-  let ii : Fin (t.dimPred + 1) := ⟨i, hi⟩
-  let jj : Fin (t.dimPred + 1) := ⟨j, hj⟩
-  by_cases h1 : i < j + 1
-  · have hle : ii ≤ jj := by change i ≤ j; omega
-    rw [ite_eq_left h1, MatrixABP.ikMatrix_apply_of_le _ _ hle]
-    have hval : phfeEvalEdgeMod q nPub ((t.edges.getD i []).getD (j + 1) [])
-        (zmodVecToNatList X) < q := by
-      simp only [phfeEvalEdgeMod, phfeSafeMod, beq_iff_eq, hq, ↓reduceIte]
-      exact Nat.mod_lt _ (NeZero.pos q)
-    rw [← ZMod.val_natCast_of_lt hval, phfeEvalEdgeMod_cast]
-    rfl
-  · rw [ite_eq_right h1]
-    by_cases h2 : i = j + 1
-    · rw [ite_eq_left (beq_iff_eq.mpr h2),
-        MatrixABP.ikMatrix_apply_subdiag _ _ (Fin.ext (by simp [h2]))]
-      simp only [phfeSafeMod, beq_iff_eq, hq, ↓reduceIte]
-      rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (NeZero.pos q)), ZMod.natCast_mod,
-        ZMod.natCast_self_sub_one]
-    · have hgt : jj.succ < ii.castSucc := by change j + 1 < i; omega
-      rw [ite_eq_right (by simp [h2]), MatrixABP.ikMatrix_apply_below_subdiag _ _ hgt]
-      simp
-
-private theorem phfeSchurWeights_prefix {q k : ℕ} [NeZero q]
-    {E : Matrix (Fin (k + 1)) (Fin (k + 1)) (ZMod q)} (hE : IsIKHessenberg E) :
-    ∀ (s : ℕ) (hs : s ≤ k),
-      let acc := (List.range s).foldl (phfeBackSubStep q k (matrixToWord E)) [phfeSafeMod q 1]
-      acc.length = s + 1 ∧
-      ∀ u : ℕ, (hu : u ≤ s) → (acc.getD u 0 : ZMod q) = schurWeight E ⟨k - s + u, by omega⟩
-  | 0, _ => by
-    refine ⟨by simp, fun u hu => ?_⟩
-    have hu0 : u = 0 := Nat.eq_zero_of_le_zero hu
-    subst hu0
-    have hq : q ≠ 0 := NeZero.ne q
-    have hlast : (⟨k - 0 + 0, by omega⟩ : Fin (k + 1)) = Fin.last k := Fin.ext (by simp)
-    rw [hlast]; simp [phfeSafeMod, hq, schurWeight]
-  | s + 1, hs => by
-    obtain ⟨hlen, hacc⟩ := phfeSchurWeights_prefix hE s (by omega)
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    set acc := (List.range s).foldl (phfeBackSubStep q k (matrixToWord E)) [phfeSafeMod q 1]
-    have hq : q ≠ 0 := NeZero.ne q
-    refine ⟨by simp [phfeBackSubStep, hlen], fun u hu => ?_⟩
-    cases u with
-    | zero =>
-      simp only [phfeBackSubStep, List.getD_cons_zero, phfeSafeMod, beq_iff_eq, hq, ↓reduceIte,
-        ZMod.natCast_mod]
-      rw [List.sum_map_range, Nat.cast_sum]
-      have hi : k - (s + 1) < k := by omega
-      have hidx : (⟨k - (s + 1) + 0, by omega⟩ : Fin (k + 1)) =
-          (⟨k - (s + 1), hi⟩ : Fin k).castSucc := Fin.ext (by simp)
-      rw [hidx, schurWeight_recurrence hE ⟨k - (s + 1), hi⟩]
-      refine Finset.sum_equiv (finCongr (by dsimp only; omega)) (fun _ => by simp) fun a _ => ?_
-      rw [Nat.cast_mul, hacc a.val (by omega)]
-      have hM : (((matrixToWord E).getD (k - s) []).getD (k - s + a.val) 0 : ZMod q) =
-          E ⟨k - s, by omega⟩ ⟨k - s + a.val, by omega⟩ := by
-        simp only [matrixToWord, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-          show k - s < k + 1 by omega, ↓reduceDIte, Option.getD_some,
-          show k - s + a.val < k + 1 by omega, ZMod.natCast_zmod_val]
-      rw [hM]
-      congr 1
-      · congr 1
-        · exact Fin.ext (by simp only [Fin.val_succ]; omega)
-        · exact Fin.ext (by simp only [finCongr_apply, Fin.val_cast]; omega)
-      · exact congrArg (schurWeight E)
-          (Fin.ext (by simp only [finCongr_apply, Fin.val_cast]; omega))
-    | succ u' =>
-      simp only [phfeBackSubStep, List.getD_cons_succ]
-      rw [hacc u' (by omega)]
-      exact congrArg (schurWeight E) (Fin.ext (by dsimp only; omega))
+  let M := ikMatrixWord (t.toABPCode q nPub) xNat
+  let evalP := ikLinearDecodeWord ⟨q, M⟩
+  (evalP, evalP :: schurWeightWord q M)
 
 /-- Exact soundness of `phfeTermEvalAndWeights`: recovers `(P.eval X, schurWeight (prependOne P))`
 modulo `q`. -/
@@ -1150,40 +995,22 @@ theorem phfeTermEvalAndWeights_spec {q nPub : ℕ} [NeZero q] (t : QuadABPTerm)
       (res.2.getD j.val 0 : ZMod q) =
         schurWeight ((prependOne (t.toMatrixABP q nPub)).ikMatrix X) j := by
   dsimp only [phfeTermEvalAndWeights]
-  rw [phfeIKMatrixWord_eq_matrixToWord]
+  have : NeZero (t.toABPCode q nPub).modulus := ‹NeZero q›
+  have hM : ikMatrixWord (t.toABPCode q nPub) (zmodVecToNatList X) =
+      matrixToWord ((t.toMatrixABP q nPub).ikMatrix X) :=
+    ikMatrixWord_eq_matrixToWord (t.toABPCode q nPub) X
+  rw [hM]
   set P := t.toMatrixABP q nPub
   have hH := isIKHessenberg_ikMatrix P X
-  obtain ⟨hwLen, hwGet⟩ := phfeSchurWeights_prefix hH t.dimPred le_rfl
-  have hq : q ≠ 0 := NeZero.ne q
-  have heval : (phfeSafeMod q (((List.range (t.dimPred + 1)).map fun j =>
-      ((matrixToWord (P.ikMatrix X)).getD 0 []).getD j 0 *
-        (phfeSchurWeights q t.dimPred (matrixToWord (P.ikMatrix X))).getD j 0).sum) : ZMod q) =
-      P.eval X := by
-    simp only [phfeSafeMod, beq_iff_eq, hq, ↓reduceIte, ZMod.natCast_mod, List.sum_map_range,
-      Nat.cast_sum, Nat.cast_mul]
-    rw [P.eval_eq_det_ikMatrix X, ← linearReconstruct_eq_det hH, linearReconstruct, dotProduct]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hM0 : (((matrixToWord (P.ikMatrix X)).getD 0 []).getD j.val 0 : ZMod q) =
-        P.ikMatrix X 0 j := by
-      simp only [matrixToWord, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-        Nat.zero_lt_succ, ↓reduceDIte, Option.getD_some, j.isLt, ZMod.natCast_zmod_val]
-      rfl
-    rw [hM0]
-    have hj := hwGet j.val (Nat.le_of_lt_succ j.isLt)
-    have hfin : (⟨t.dimPred - t.dimPred + j.val, by omega⟩ : Fin (t.dimPred + 1)) = j :=
-      Fin.ext (by simp)
-    rw [hfin] at hj
-    exact congrArg (P.ikMatrix X 0 j * ·) hj
-  refine ⟨heval, by simp [phfeSchurWeights, hwLen], fun j => ?_⟩
+  obtain ⟨hwLen, hwGet⟩ := schurWeightWord_matrixToWord hH
+  have heval : (ikLinearDecodeWord ⟨q, matrixToWord (P.ikMatrix X)⟩ : ZMod q) = P.eval X := by
+    rw [ikLinearDecodeWord_matrixToWord hH, linearReconstruct_eq_det hH,
+      ← P.eval_eq_det_ikMatrix X, ZMod.natCast_zmod_val]
+  refine ⟨heval, by simp [hwLen], fun j => ?_⟩
   rw [schurWeight_prependOne]
   refine Fin.cases ?_ (fun j' => ?_) j
   · simpa only [Fin.val_zero, List.getD_cons_zero, Fin.cases_zero] using heval
-  · simp only [Fin.val_succ, List.getD_cons_succ, Fin.cases_succ]
-    have hj := hwGet j'.val (Nat.le_of_lt_succ j'.isLt)
-    have hfin : (⟨t.dimPred - t.dimPred + j'.val, by omega⟩ : Fin (t.dimPred + 1)) = j' :=
-      Fin.ext (by simp)
-    rw [hfin] at hj
-    exact hj
+  · simpa only [Fin.val_succ, List.getD_cons_succ, Fin.cases_succ] using hwGet j'
 
 /-- Input record to `phfeTermEvalAndWeights`. -/
 structure TermWeightsInput where
@@ -1196,125 +1023,39 @@ structure TermWeightsInput where
 enc_structure encTermWeightsInput : TermWeightsInput where
   q : encNat, nPub : encUnary, term : encQuadABPTerm, xNat : (encList encNat)
 
-/-- `phfeIKMatrixWord` is uniformly computable in polynomial time. -/
-theorem computableInPolyTime_phfeIKMatrixWord :
-    ComputableInPolyTime
-      (fun a : TermWeightsInput => phfeIKMatrixWord a.q a.nPub a.term a.xNat)
-      encTermWeightsInput (encList (encList encNat)) := by
-  let Q := (TermWeightsInput × ℕ) × ℕ
-  let encIJ : Q ↪ List Bool := encProd (encProd encTermWeightsInput encUnary) encUnary
-  have hedge : ComputableInPolyTime
-      (fun p : Q =>
-        phfeEvalEdgeMod p.1.1.q p.1.1.nPub
-          ((p.1.1.term.edges.getD p.1.2 []).getD (p.2 + 1) []) p.1.1.xNat)
-      encIJ encNat := by
-    have hsum : ComputableInPolyTime
-        (fun p : Q => ((List.range p.1.1.nPub).map fun idx =>
-          ((p.1.1.term.edges.getD p.1.2 []).getD (p.2 + 1) []).getD (idx + 1) 0 *
-            p.1.1.xNat.getD idx 0).sum) encIJ encNat :=
-      ComputableInPolyTime.binary_sum.comp
-        (ComputableInPolyTime.mapWithInput (encA := encUnary) (encB := encNat) (by polytime)
-          (by polytime))
-    unfold phfeEvalEdgeMod
-    exact computableInPolyTime_phfeSafeMod.comp
-      (g := fun p : Q => (p.1.1.q, ((p.1.1.term.edges.getD p.1.2 []).getD (p.2 + 1) []).getD 0 0 +
-        ((List.range p.1.1.nPub).map fun idx =>
-          ((p.1.1.term.edges.getD p.1.2 []).getD (p.2 + 1) []).getD (idx + 1) 0 *
-            p.1.1.xNat.getD idx 0).sum))
-      (by have _ := hsum; polytime)
-  have hsub : ComputableInPolyTime (fun p : Q => phfeSafeMod p.1.1.q (p.1.1.q - 1)) encIJ encNat :=
-    computableInPolyTime_phfeSafeMod.comp (g := fun p : Q => (p.1.1.q, p.1.1.q - 1)) (by polytime)
-  have hcell : ComputableInPolyTime
-      (fun p : Q =>
-        if p.1.2 < p.2 + 1 then
-          phfeEvalEdgeMod p.1.1.q p.1.1.nPub
-            ((p.1.1.term.edges.getD p.1.2 []).getD (p.2 + 1) []) p.1.1.xNat
-        else if p.1.2 == p.2 + 1 then phfeSafeMod p.1.1.q (p.1.1.q - 1) else 0) encIJ encNat := by
-    simpa only [decide_eq_true_eq] using ComputableInPolyTime.ite'
-      (by polytime : ComputableInPolyTime (fun p : Q => decide (p.1.2 < p.2 + 1)) encIJ encBool)
-      hedge (ComputableInPolyTime.ite (by polytime) hsub (.const 0))
-  unfold phfeIKMatrixWord
-  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (encB := encList encNat)
-    (by polytime) ?_
-  exact ComputableInPolyTime.mapWithInput (encA := encUnary) (encB := encNat) (by polytime) hcell
-
-/-- `phfeSchurWeights` is uniformly computable in polynomial time. -/
-theorem computableInPolyTime_phfeSchurWeights :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List ℕ) => phfeSchurWeights p.1.1 p.1.2 p.2)
-      (encProd (encProd encNat encUnary) (encList (encList encNat))) (encList encNat) := by
-  let encP := encProd (encProd encNat encUnary) (encList (encList encNat))
-  let Q := (((ℕ × ℕ) × List (List ℕ)) × List ℕ) × ℕ
-  let encS : Q ↪ List Bool := encProd (encProd encP (encList encNat)) encUnary
-  have hstep : ComputableInPolyTime
-      (fun q : Q => phfeBackSubStep q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
-      encS (encList encNat) := by
-    have hsum : ComputableInPolyTime
-        (fun q : Q => ((List.range (q.2 + 1)).map fun u =>
-          ((q.1.1.2.getD (q.1.1.1.2 - q.2) []).getD (q.1.1.1.2 - q.2 + u) 0) *
-            q.1.2.getD u 0).sum) encS encNat :=
-      ComputableInPolyTime.binary_sum.comp
-        (ComputableInPolyTime.mapWithInput (encA := encUnary) (encB := encNat) (by polytime)
-          (by polytime))
-    have hnext : ComputableInPolyTime
-        (fun q : Q => phfeSafeMod q.1.1.1.1 (((List.range (q.2 + 1)).map fun u =>
-          ((q.1.1.2.getD (q.1.1.1.2 - q.2) []).getD (q.1.1.1.2 - q.2 + u) 0) *
-            q.1.2.getD u 0).sum)) encS encNat :=
-      computableInPolyTime_phfeSafeMod.comp
-        (g := fun q : Q => (q.1.1.1.1, ((List.range (q.2 + 1)).map fun u =>
-          ((q.1.1.2.getD (q.1.1.1.2 - q.2) []).getD (q.1.1.1.2 - q.2 + u) 0) *
-            q.1.2.getD u 0).sum)) (by have _ := hsum; polytime)
-    unfold phfeBackSubStep
-    exact (ComputableInPolyTime.cons encNat).comp (hnext.prod (by polytime))
-  unfold phfeSchurWeights
-  refine ComputableInPolyTime.foldlWith_of_bounded_growth (encIn := encP) (encA := encUnary)
-    (encB := encList encNat) (encL := encList encUnary) (encP := encP)
-    (par := id) (list := fun p => List.range p.1.2) (init := fun p => [phfeSafeMod p.1.1 1])
-    (step := fun p acc s => phfeBackSubStep p.1.1 p.1.2 p.2 acc s)
-    ComputableInPolyTime.id' (by polytime)
-    ((ComputableInPolyTime.cons encNat).comp
-      ((computableInPolyTime_phfeSafeMod.comp
-        (g := fun p : (ℕ × ℕ) × List (List ℕ) => (p.1.1, 1)) (by polytime)).prod (.const [])))
-    hstep (growth := fun p => 2 * (encP p).length + 1) (by growth_poly) fun p acc s _ => ?_
-  have hqLe : (encNat p.1.1).length ≤ (encP p).length := by enc_len [encP]
-  unfold phfeBackSubStep; dsimp only [id_eq]
-  have hnextLe := (encNat_length_phfeSafeMod_le p.1.1
-    (((List.range (s + 1)).map fun u =>
-      ((p.2.getD (p.1.2 - s) []).getD (p.1.2 - s + u) 0) * acc.getD u 0).sum)).trans hqLe
-  enc_len [encList_cons]
-
 /-- `phfeTermEvalAndWeights` is uniformly computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_phfeTermEvalAndWeights :
     ComputableInPolyTime
       (fun a : TermWeightsInput => phfeTermEvalAndWeights a.q a.nPub a.term a.xNat)
       encTermWeightsInput (encProd encNat (encList encNat)) := by
-  have hM := computableInPolyTime_phfeIKMatrixWord
-  have hw : ComputableInPolyTime
-      (fun a : TermWeightsInput => phfeSchurWeights a.q a.term.dimPred
-        (phfeIKMatrixWord a.q a.nPub a.term a.xNat)) encTermWeightsInput (encList encNat) :=
-    computableInPolyTime_phfeSchurWeights.comp
-      ((by polytime : ComputableInPolyTime (fun a : TermWeightsInput => (a.q, a.term.dimPred))
-        encTermWeightsInput (encProd encNat encUnary)).prod hM)
-  have hsum : ComputableInPolyTime
+  have hcode : ComputableInPolyTime
+      (fun a : TermWeightsInput => a.term.toABPCode a.q a.nPub)
+      encTermWeightsInput encABPCode := by
+    unfold QuadABPTerm.toABPCode
+    exact encABPCode_mk_polyTime (by polytime) (by polytime) (by polytime) (by polytime)
+  have hxNat : ComputableInPolyTime (fun a : TermWeightsInput => a.xNat)
+      encTermWeightsInput (encList encNat) := by
+    polytime
+  have hM : ComputableInPolyTime
+      (fun a : TermWeightsInput => ikMatrixWord (a.term.toABPCode a.q a.nPub) a.xNat)
+      encTermWeightsInput encIKMatrixWord :=
+    computableInPolyTime_ikMatrixWord.comp
+      (g := fun a : TermWeightsInput => (a.term.toABPCode a.q a.nPub, a.xNat)) (hcode.prod hxNat)
+  have hdecIn : ComputableInPolyTime
       (fun a : TermWeightsInput =>
-        ((List.range (a.term.dimPred + 1)).map fun j =>
-          ((phfeIKMatrixWord a.q a.nPub a.term a.xNat).getD 0 []).getD j 0 *
-            (phfeSchurWeights a.q a.term.dimPred
-              (phfeIKMatrixWord a.q a.nPub a.term a.xNat)).getD j 0).sum)
+        (⟨a.q, ikMatrixWord (a.term.toABPCode a.q a.nPub) a.xNat⟩ : IKDecodeInput))
+      encTermWeightsInput encIKDecodeInput :=
+    encIKDecodeInput_mk_polyTime (by polytime) hM
+  have heval : ComputableInPolyTime
+      (fun a : TermWeightsInput =>
+        ikLinearDecodeWord ⟨a.q, ikMatrixWord (a.term.toABPCode a.q a.nPub) a.xNat⟩)
       encTermWeightsInput encNat :=
-    ComputableInPolyTime.binary_sum.comp
-      (ComputableInPolyTime.mapWithInput (encA := encUnary) (encB := encNat) (by polytime)
-        (by
-          have _ := hM.comp (ComputableInPolyTime.fst encTermWeightsInput encUnary)
-          have _ := hw.comp (ComputableInPolyTime.fst encTermWeightsInput encUnary)
-          polytime))
-  have heval := computableInPolyTime_phfeSafeMod.comp
-    (g := fun a : TermWeightsInput =>
-      (a.q, ((List.range (a.term.dimPred + 1)).map fun j =>
-        ((phfeIKMatrixWord a.q a.nPub a.term a.xNat).getD 0 []).getD j 0 *
-          (phfeSchurWeights a.q a.term.dimPred
-            (phfeIKMatrixWord a.q a.nPub a.term a.xNat)).getD j 0).sum))
-    (by have _ := hsum; polytime)
+    computableInPolyTime_ikLinearDecodeWord.comp hdecIn
+  have hw : ComputableInPolyTime
+      (fun a : TermWeightsInput =>
+        schurWeightWord a.q (ikMatrixWord (a.term.toABPCode a.q a.nPub) a.xNat))
+      encTermWeightsInput (encList encNat) :=
+    computableInPolyTime_schurWeightWord.comp hdecIn
   unfold phfeTermEvalAndWeights
   exact heval.prod ((ComputableInPolyTime.cons encNat).comp (heval.prod hw))
 
