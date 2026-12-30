@@ -7,18 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
-public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversaryConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCutConcrete.Core
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveHybridSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 
 /-!
 # Concrete runtime-budget execution-capped adaptive UC theorems
 
-Original library infrastructure (no cited theorem) toward `#6043`, `#8377`, `#10521`, and `#11047`,
-lifting concrete call-bounded adaptive UC (`AdaptiveConcrete`, `AdaptiveDummyAdversaryConcrete`,
-`AdaptiveCompositionConcrete`) into execution-capped computational adaptive UC
+Original library infrastructure (no cited theorem), lifting concrete call-bounded adaptive UC
+(`AdaptiveConcrete`, `AdaptiveCompositionConcrete`) into execution-capped computational adaptive UC
 (`AdaptiveProfile.execCut`, `AdaptiveProfile.steadyExecCut`, `AdaptiveBoundedEmulation`) indexed by
 `RuntimeBudget`. See `AdaptiveExecCutConcrete.Core` for the profile layer, reachable reply-bound
 closures, `HasBoundedStatePPT`, and `RuntimeBudget` bridge, and
@@ -456,13 +454,14 @@ private theorem execCut_carry_composeAdaptive_erasing
         (hφR.replyCapOn_router dV₂ hφE mode A.initial _)⟩
 
 /-- Concrete `RuntimeBudget` execution-capped dummy-adversary `composeAdaptive` composition under
-`CorruptSync`, achieving simulator budget `qD κ + 1` and error
+`CorruptSync` for `.erasing` `ρ`, `φ` and `π.ViewStableOnCorrupt` (given explicit real and ideal
+`AdaptiveExecReplyBoundedOn` bounds), achieving simulator budget `qD κ + 1` and error
 `ε κ (adaptiveAbsorbBound (2 * b.env.steps) (qρ κ))`. -/
 theorem composeAdaptive_dummy_execCut_runtime_of_corruptSync {C₀ : ℕ → Finset (Fin n)}
     {minCap₁ minCap₂ qρ qD : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
     {S_D : AdaptiveAdversary n J K FQ FR V₂ (AdaptiveNetQ n J XQ) (AdaptiveNetR K XR V₁)}
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))))
-    (hρE : ρ.memory = .erasing) (hπE : π.memory = .erasing) (hφE : φ.memory = .erasing)
+    (hρE : ρ.memory = .erasing) (hπ_view : π.ViewStableOnCorrupt) (hφE : φ.memory = .erasing)
     (hρR : ρ.IsReachableReplyBounded party raw sub encVρ)
     (hφR : φ.IsReachableReplyBounded sub nq₂ encV₂)
     (hSR : S_D.IsReachableReplyBounded (WordPort.adaptiveNet sub nq₂ dV₂)
@@ -494,7 +493,7 @@ theorem composeAdaptive_dummy_execCut_runtime_of_corruptSync {C₀ : ℕ → Fin
         (adaptiveDummyAdversary C₀ _ _) (adaptiveHybridSim mode C₀ S_D)
         (fun _ b => b) (fun κ b => ε κ (adaptiveAbsorbBound (2 * b.env.steps) (qρ κ))) :=
   let ⟨hHD, hInd⟩ := composeAdaptive_dummy_indistinguishableWithin_of_corruptSync
-    (.of_erasing hρE) (.of_erasing hπE) (.of_erasing hφE) hSync hρ hSD hReal
+    (.of_erasing hρE) hπ_view (.of_erasing hφE) hSync hρ hSD hReal
   ⟨hHD, AdaptiveConcreteWitness.of_adaptiveEnvWithin_runtime hInd
     ⟨hSD_ppt.adaptiveHybridSim mode hC₀ party raw dVρ, hC₀⟩ hmin
     (fun _ _ => ⟨((hSR.adaptiveHybridSim mode C₀ party raw dVρ).liftRight

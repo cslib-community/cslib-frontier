@@ -7,6 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversaryConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCutConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut.Separations
@@ -16,7 +18,7 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Runtime-budget execution-capped adaptive UC separations and inline witnesses
 
-Original library infrastructure (no cited theorem) toward `#6043`, `#8377`, `#10521`, and `#11047`,
+Original library infrastructure (no cited theorem),
 lifting the adaptive echo-doubling and `.nonErasing` trace-doubling separations of
 `AdaptiveExecCut.Separations`, the zero-call corruption-probe separation of
 `AdaptiveDummyAdversaryConcrete`, and the multiplicative `k`-factor and linear absorbed-budget
@@ -290,7 +292,8 @@ private theorem exists_orRepeat_bernStep_uniform_witness (mode : CorruptionMode)
       (dVρ := Decoder.unit) (dV₁ := Decoder.unit) (dV₂ := Decoder.unit) (ρ := ρ)
       (π := bernStepAdaptiveProto L .erasing) (φ := falseStepAdaptiveProto .erasing) (S_D := cDSub)
       (minCap₁ := minCap) (minCap₂ := minCap) (qρ := fun _ => k) (qD := fun _ => 1) (.const ∅) hρE
-      hLB (falseStepAdaptiveProto_memory .erasing) hρR (isReachable_unitBool _) hdR
+      (bernStepAdaptiveProto_viewStable L .erasing) (falseStepAdaptiveProto_memory .erasing) hρR
+      (isReachable_unitBool _) hdR
       (Machine.isPPTFamily_id _) (corruptSync_adaptiveDummyAdversary mode _ _)
       (orRepeatAdaptiveHybrid_isBounded k .erasing) (fun _ => Machine.isBounded_id _)
       (bernStepAdaptiveProto_dummy_indistinguishableWithin mode _ L .erasing) (fun _ => le_rfl)
@@ -428,7 +431,7 @@ theorem exists_adaptive_runtime_dummy_zeroCall_separation {n : ℕ}
         (i ∉ C₀ κ →
           Game.advantage (sampled (adaptiveExec .adaptive P D Z) (fun _ => pure []) κ)
             (sampled (adaptiveExec .adaptive Q S Z) (fun _ => pure []) κ) = 1 ∧
-          ∀ {Res₂ : Type}
+          ∀ {Res₂ : Type*}
             (t : AdaptiveConcreteProfile n I O N₂ R₂ V₂
               (AdaptiveNetQ n I N₁) (AdaptiveNetR O R₁ V₁) Res₂)
             (Φ : ℕ → RuntimeBudget → Res₂) (ε : ℕ → RuntimeBudget → ℝ≥0), ε κ (budget κ) < 1 →
@@ -498,7 +501,7 @@ theorem exists_adaptive_runtime_compose_factor_sharpness (mode : CorruptionMode)
             D₀ askOnceEnv.toAdaptive) (fun _ => pure []) 0)
           (sampled (adaptiveExec mode (composeAdaptive ρ (falseStepAdaptiveProto .erasing))
             S askOnceEnv.toAdaptive) (fun _ => pure []) 0) = 1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ k ∧
-        ∀ {Res₂ : Type}
+        ∀ {Res₂ : Type*}
           (t : AdaptiveConcreteProfile 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
             (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit)
             (AdaptiveNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
@@ -583,7 +586,7 @@ theorem exists_adaptive_runtime_compose_threshold_sharpness (mode : CorruptionMo
       (∀ κ, (execCutRuntime mode pB oNet oV outP
         (composeAdaptive ρ (thresholdAdaptiveProto k .erasing)) minCap).tester κ (budget κ)
           D₀ askOnceEnv.toAdaptive (fun _ => pure [])) ∧
-      ∀ S {Res₂ : Type}
+      ∀ S {Res₂ : Type*}
         (t : AdaptiveConcreteProfile 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
           (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit)
           (AdaptiveNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))

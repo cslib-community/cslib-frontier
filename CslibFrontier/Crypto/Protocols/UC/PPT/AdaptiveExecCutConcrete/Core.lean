@@ -24,7 +24,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Core runtime-budget and concrete profile layer for execution-capped adaptive UC
 
-Original library infrastructure (no cited theorem) toward `#6043`, `#8377`, `#10521`, and `#11047`,
+Original library infrastructure (no cited theorem),
 providing the shared concrete profiles, reachable reply-bound closures, bounded-state strict-PPT
 simulator wrapper, and finite-control `RuntimeBudget` bridge underlying
 `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCutConcrete`.
@@ -49,8 +49,9 @@ All definitions live in `Cslib.Crypto.Protocols.UC` (and `.Computational`):
 
 ## Main results
 
-* `Machine.IsReachableReplyBounded.comp`, `.compAdaptiveSim`, `.composeAdaptive`: reachable
-  reply-bound closure under composition and `composeAdaptive`.
+* `AdaptiveAdversary.IsReachableReplyBounded.compAdaptiveSim`,
+  `AdaptiveHybridProtocol.IsReachableReplyBounded.composeAdaptive`: reachable reply-bound closure
+  under `compAdaptiveSim` and `composeAdaptive`.
 * `AdaptiveExecReplyBoundedOn.of_erasing_reachable`, `.of_erasing_repliesWithin`: polynomial
   execution-boundary reply schedules from reachable bounds and `Machine.RepliesWithin`.
 * `AdaptiveConcreteWitness.refl`, `.mono`, `.trans`, `.not_of_lt`, `.toAdaptiveWitness`,
@@ -146,7 +147,7 @@ private theorem polyBounded_withCap {n : ℕ} {b : PPTParam n → ℕ}
 
 /-- Sequential composition of two `Machine.IsReachableReplyBounded` families preserves
 `Machine.IsReachableReplyBounded` by feeding the callee's bound into the caller's reply cap. -/
-theorem Machine.IsReachableReplyBounded.comp {n : ℕ} {ιI ιJ ιE : Type} {I : ιI → Type}
+private theorem Machine.IsReachableReplyBounded.comp {n : ℕ} {ιI ιJ ιE : Type} {I : ιI → Type}
     {J : ιJ → Type} {E : ιE → Type} {iI : WordInterface I} {iJ : WordInterface J}
     {iE : WordInterface E} {A : ℕ → Finset (Fin n) → Machine J E}
     {D : ℕ → Finset (Fin n) → Machine I J}
