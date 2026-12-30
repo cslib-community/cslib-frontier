@@ -182,6 +182,13 @@ theorem prod_entry {κ : Type} [Fintype κ] [DecidableEq κ] (b : κ → PartyTe
 theorem unit_entry [Fintype J] (r : ℕ) (x : J → Fin r) :
     (unit K J r).entry x = if ∀ i j, x i = x j then 1 else 0 := rfl
 
+/-- The entries of `(s * t) ^ n` are products of entries of `s ^ n` and `t ^ n`. -/
+theorem mul_pow_entry (s t : PartyTensor K I) (n : ℕ) (x : ∀ p, ((s * t) ^ n).Index p) :
+    ((s * t) ^ n).entry x =
+      (s ^ n).entry (fun p i => (x p i).1) * (t ^ n).entry (fun p i => (x p i).2) := by
+  change ∏ k : Fin n, s.entry _ * t.entry _ = (∏ k : Fin n, s.entry _) * ∏ k : Fin n, t.entry _
+  exact Finset.prod_mul_distrib
+
 variable {L : Type*} [CommSemiring L]
 
 @[simp] theorem mapEntries_one (φ : K →+* L) : mapEntries φ (1 : PartyTensor K I) = 1 :=
