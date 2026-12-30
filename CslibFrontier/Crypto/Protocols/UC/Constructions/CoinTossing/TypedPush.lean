@@ -8,24 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.ExecCut
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
 
 /-!
 # Push-Semantics (`UC.TypedPush`) Realization of Commitment-Hybrid Coin Tossing
 
 Lifts the commitment-hybrid Blum coin-tossing protocol (`coinTossProtocol`, [Blum1983]) and its
 concrete vertical compositions (`CslibFrontier/Crypto/Protocols/UC/Constructions/CoinTossing/`,
-`Concrete.lean`, `Certificates.lean`, `ExecCut.lean`) into the statically typed pull-to-push
-bridge `ucTypedPushSystem` (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`,
+`Concrete.lean`, `Certificates.lean`) into the statically typed pull-to-push bridge
+`ucTypedPushSystem` (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`,
 `PullBridgeConcrete.lean`, `Concrete.lean`; `#8377`, `#11047`).
 
 All definitions and theorems reuse the existing `ucTypedPushSystem`, `ucTypedPushGame`,
 `ucPullBridgeFuel`, `isQueryBounded_run_ucTypedPushSystem`,
 `eval_run_ucTypedPushSystem_none_eq_zero`, `eval_exec_ucTypedPushSystem`,
-`typedPush_of_emulatesWithin`, `typedPush_of_emulates`, and `typedPush_of_close` infrastructure
-without duplicating pull-model simulation proofs.
+`typedPush_of_emulatesWithin`, and `typedPush_of_emulates` infrastructure without duplicating
+pull-model simulation proofs.
 
 ## Main definitions
 
@@ -41,17 +41,20 @@ without duplicating pull-model simulation proofs.
   `eval_run_coinToss_dummy_typedPush_none_eq_zero`,
   `eval_run_fcoin_sim_typedPush_none_eq_zero`.
 * **Exact zero-error push-semantics realization:**
-  `eval_exec_coinToss_dummy_typedPush_eq`, `eval_exec_coinToss_compSim_typedPush_eq`,
-  `coinToss_dummy_typedPush_indistinguishableWithin`,
-  `coinToss_compSim_typedPush_indistinguishableWithin`.
+  `eval_exec_coinToss_dummy_typedPush_eq`, `eval_exec_coinToss_compSim_typedPush_eq` (taking only
+  external-query bounds `Machine.IsExtQueryBounded qA` and simulator fuel `4 * qA`; sampled
+  `UC.Computational.Close` follows immediately via `UC.Computational.Close.of_eval_eq`),
+  `coinToss_dummy_typedPush_indistinguishableWithin`, and
+  `coinToss_compSim_typedPush_indistinguishableWithin` (using external-query bounds
+  `ProbOracleComp.IsQueryBounded` on the environment).
 * **Concrete vertical composition through `coinTossHybrid`:**
   `coinToss_compose_dummy_typedPush_indistinguishableWithin`,
   `coinToss_compose_typedPush_indistinguishableWithin`,
-  `coinToss_roCommit_dummy_typedPush_indistinguishableWithin`,
+  `coinToss_roCommit_dummy_typedPush_indistinguishableWithin`, and
   `coinToss_roCommit_typedPush_indistinguishableWithin`.
-* **Asymptotic and `Profile.execCut` push-semantics lifts:**
+* **Asymptotic push-semantics lifts:**
   `coinToss_typedPush_of_emulatesWithin`, `coinToss_typedPush_of_emulates`,
-  `coinToss_compose_typedPush_of_emulates`, `coinToss_execCut_typedPush_of_close`.
+  `coinToss_compose_typedPush_of_emulates`.
 * **Exact fuel-timeout sharpness and truncation separation:**
   `coinToss_typedPush_fuel_sharpness` shows that for `coinTossProbeEnv` (`bZ = 1`, `tA = 1`,
   `ucPullBridgeFuel 1 1 = 5`) and `C = {1}`, running `coinTossProtocol` with `dummyAdversary` at
@@ -67,11 +70,8 @@ not arbitrary native `PushComponent` adversaries or native `EnvComponent` enviro
 It covers a fixed two-party, single-session, static-corruption (`C : Finset (Fin 2)`) setting
 over the ideal `fcom` commitment hybrid with selective delivery/abort and explicit scheduler fuel
 (`ucPullBridgeFuel`) and query/sampling budgets (plus `froDyadic` local programmable random oracle
-in the `roCommitProtocol` corollaries). The `coinToss_execCut_typedPush_of_close` lift inherits
-`coinTossExecCutSource` (uniform strict-PPT adversaries and environments, uniform strict-PPT
-auxiliary-input samplers) and additionally requires explicit external-query bounds on `Z`, `A`, and
-`compSim coinTossSim A`, since strict-PPT eligibility alone does not supply query bounds. No
-equivalence with polynomial-time ITM UC [Canetti2020] is claimed.
+in the `roCommitProtocol` corollaries). No equivalence with polynomial-time ITM UC [Canetti2020] is
+claimed.
 
 ## References
 
@@ -110,12 +110,6 @@ private theorem coinTossComposedDummySim_isBounded {NQ NR : Type}
     {κ qS : ℕ} {C : Finset (Fin 2)} (hS : (S_com κ C).IsBounded qS) :
     ((coinTossComposedDummySim S_com) κ C).IsBounded (ucCompSimBound 4 (qS + 1)) :=
   (hybridSim_isBounded_at hS).comp (coinTossSim_isBounded κ C)
-
-private theorem isQueryBounded_ext_of_isBounded {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR} {κ qA : ℕ} {C : Finset (Fin n)}
-    (hA : (A κ C).IsBounded qA) :
-    ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) qA :=
-  fun q s => (hA.2 q s).of_le fun q' => by cases q' <;> simp
 
 private theorem ucWithinCalls_ext {n : ℕ} {In Out AdvQ AdvR : Type}
     {κ bZ : ℕ} {test : UCTest n In Out AdvQ AdvR}
@@ -187,7 +181,7 @@ theorem eval_run_coinToss_dummy_typedPush_none_eq_zero (C : Finset (Fin 2))
     (hfuel : ucPullBridgeFuel bZ 1 ≤ fuel) :
     (run (ucTypedPushSystem coinTossProtocol (dummyAdversary 2 _ _) C Z κ) z fuel).eval none = 0 :=
   eval_run_ucTypedPushSystem_none_eq_zero coinTossProtocol (dummyAdversary 2 _ _) C Z κ z hZ
-    (isQueryBounded_ext_of_isBounded (coinTossDummy_isBounded κ C)) hfuel
+    (coinTossDummy_isBounded κ C).isExtQueryBounded hfuel
 
 /-- Zero timeout probability for `fcoin.toProtocol` with `coinTossSim` in `ucTypedPushSystem`
 across all static corruption sets `C : Finset (Fin 2)` once `ucPullBridgeFuel bZ 4 ≤ fuel`. -/
@@ -200,7 +194,7 @@ theorem eval_run_fcoin_sim_typedPush_none_eq_zero (C : Finset (Fin 2))
     (hfuel : ucPullBridgeFuel bZ 4 ≤ fuel) :
     (run (ucTypedPushSystem fcoin.toProtocol coinTossSim C Z κ) z fuel).eval none = 0 :=
   eval_run_ucTypedPushSystem_none_eq_zero fcoin.toProtocol coinTossSim C Z κ z hZ
-    (isQueryBounded_ext_of_isBounded (coinTossSim_isBounded κ C)) hfuel
+    (coinTossSim_isBounded κ C).isExtQueryBounded hfuel
 
 /-! ### Exact zero-error push-semantics realization -/
 
@@ -219,40 +213,44 @@ theorem eval_exec_coinToss_dummy_typedPush_eq (C : Finset (Fin 2))
     (exec (ucTypedPushSystem coinTossProtocol (dummyAdversary 2 _ _) C Z κ) z fuel₁).eval =
       (exec (ucTypedPushSystem fcoin.toProtocol coinTossSim C Z κ) z fuel₂).eval := by
   rw [eval_exec_ucTypedPushSystem coinTossProtocol (dummyAdversary 2 _ _) C Z κ z hZ
-        (isQueryBounded_ext_of_isBounded (coinTossDummy_isBounded κ C)) hfuel₁,
+        (coinTossDummy_isBounded κ C).isExtQueryBounded hfuel₁,
       eval_exec_ucTypedPushSystem fcoin.toProtocol coinTossSim C Z κ z hZ
-        (isQueryBounded_ext_of_isBounded (coinTossSim_isBounded κ C)) hfuel₂,
+        (coinTossSim_isBounded κ C).isExtQueryBounded hfuel₂,
       eval_exec_coinToss_eq]
 
-/-- Exact zero-error `PMF` equality between `coinTossProtocol` (with any `qA`-bounded adversary
-`A`) and `fcoin.toProtocol` (with `compSim coinTossSim A`) inside `ucTypedPushSystem`, across all
-static corruption sets `C : Finset (Fin 2)` (embedded pull components only; not ITM UC
-[Canetti2020]). -/
+/-- Exact zero-error `PMF` equality between `coinTossProtocol` (with any adversary `A` making at
+most `qA` external queries per activation) and `fcoin.toProtocol` (with `compSim coinTossSim A`,
+making at most `4 * qA` external queries per activation) inside `ucTypedPushSystem`, across all
+static corruption sets `C : Finset (Fin 2)` once `fuel₁ ≥ ucPullBridgeFuel bZ qA` and
+`fuel₂ ≥ ucPullBridgeFuel bZ (4 * qA)` (embedded pull components only; not ITM UC [Canetti2020]).
+Sampled `UC.Computational.Close` follows immediately via `UC.Computational.Close.of_eval_eq`. -/
 theorem eval_exec_coinToss_compSim_typedPush_eq {AdvQ AdvR : Type}
     (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR AdvQ AdvR)
     (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput AdvQ AdvR)
     (κ : ℕ) (z : List Bool) {qA bZ fuel₁ fuel₂ : ℕ}
-    (hA : (A κ C).IsBounded qA) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
+    (hA : (A κ C).IsExtQueryBounded qA) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
     (hfuel₁ : ucPullBridgeFuel bZ qA ≤ fuel₁)
-    (hfuel₂ : ucPullBridgeFuel bZ (ucCompSimBound 4 qA) ≤ fuel₂) :
+    (hfuel₂ : ucPullBridgeFuel bZ (4 * qA) ≤ fuel₂) :
     (exec (ucTypedPushSystem coinTossProtocol A C Z κ) z fuel₁).eval =
       (exec (ucTypedPushSystem fcoin.toProtocol (compSim coinTossSim A) C Z κ) z fuel₂).eval := by
-  rw [eval_exec_ucTypedPushSystem coinTossProtocol A C Z κ z hZ
-        (isQueryBounded_ext_of_isBounded hA) hfuel₁,
-      eval_exec_ucTypedPushSystem fcoin.toProtocol (compSim coinTossSim A) C Z κ z hZ
-        (isQueryBounded_ext_of_isBounded (hA.comp (coinTossSim_isBounded κ C))) hfuel₂,
+  have hS : ((compSim coinTossSim A) κ C).IsExtQueryBounded (4 * qA) := by
+    simpa only [compSim, Nat.mul_comm] using hA.comp (coinTossSim_isBounded κ C).isExtQueryBounded
+  rw [eval_exec_ucTypedPushSystem coinTossProtocol A C Z κ z hZ hA hfuel₁,
+      eval_exec_ucTypedPushSystem fcoin.toProtocol (compSim coinTossSim A) C Z κ z hZ hS hfuel₂,
       eval_exec_coinToss_compSim_eq]
 
 /-- Zero-error `Game.IndistinguishableWithin` realization of `fcoin` by `coinTossProtocol` against
-`dummyAdversary` in `ucTypedPushGame` over arbitrary `{Resource : Type*}` and `Within` (embedded
-pull components only, fixed two-party static corruption, explicit fuel/query budgets; not ITM UC
+`dummyAdversary` in `ucTypedPushGame` over arbitrary `{Resource : Type*}` and `Within`, requiring
+only an external-query bound `ProbOracleComp.IsQueryBounded` on the environment (embedded pull
+components only, fixed two-party static corruption, explicit fuel/query budgets; not ITM UC
 [Canetti2020]). -/
 theorem coinToss_dummy_typedPush_indistinguishableWithin {Resource : Type*}
     {Within : ℕ → Resource → UCTest 2 CoinTossInput CoinTossOutput
       (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
       (RoutedNetR CoinTossOutput CoinTossFullNetR) → Prop}
     {bZ : ℕ → Resource → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ r) test)
+    (hZ : ∀ κ r test, Within κ r test →
+      ProbOracleComp.IsQueryBounded (test.env κ test.aux) (bZ κ r))
     (hfuel₁ : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) 1 ≤ fuel₁ κ test.aux)
     (hfuel₂ : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) 4 ≤ fuel₂ κ test.aux) :
     Game.IndistinguishableWithin
@@ -260,30 +258,36 @@ theorem coinToss_dummy_typedPush_indistinguishableWithin {Resource : Type*}
       (ucTypedPushGame fcoin.toProtocol coinTossSim fuel₂) Within (fun _ _ => 0) := by
   intro κ r test hw
   have heq := eval_exec_coinToss_dummy_typedPush_eq test.corrupted test.env κ test.aux
-    (ucWithinCalls_ext (hZ κ r test hw)) (hfuel₁ κ r test hw) (hfuel₂ κ r test hw)
+    (hZ κ r test hw) (hfuel₁ κ r test hw) (hfuel₂ κ r test hw)
   simp only [ucTypedPushGame, typedPushGame, heq, Game.advantage_self, le_rfl]
 
 /-- Zero-error `Game.IndistinguishableWithin` realization of `fcoin` by `coinTossProtocol` against
 any `qA`-bounded adversary `A` with `compSim coinTossSim A` in `ucTypedPushGame`, returning the
-simulator call budget `ucCompSimBound 4 (qA κ)` (embedded pull components only; not ITM UC
-[Canetti2020]). -/
+simulator total-call budget `ucCompSimBound 4 (qA κ)`. The push-bridge side requires only the
+external-query bound `ProbOracleComp.IsQueryBounded` on `Z` and ideal fuel
+`ucPullBridgeFuel (bZ κ r) (4 * qA κ)`; `Machine.IsBounded` on `A` is used only for the returned
+total-call budget (see `eval_exec_coinToss_compSim_typedPush_eq` for purely external-query-bounded
+`A`; embedded pull components only; not ITM UC [Canetti2020]). -/
 theorem coinToss_compSim_typedPush_indistinguishableWithin {AdvQ AdvR : Type} {Resource : Type*}
     (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR AdvQ AdvR)
     {qA : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
     {Within : ℕ → Resource → UCTest 2 CoinTossInput CoinTossOutput AdvQ AdvR → Prop}
     {bZ : ℕ → Resource → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ r) test)
+    (hZ : ∀ κ r test, Within κ r test →
+      ProbOracleComp.IsQueryBounded (test.env κ test.aux) (bZ κ r))
     (hfuel₁ : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) (qA κ) ≤ fuel₁ κ test.aux)
     (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ r) (ucCompSimBound 4 (qA κ)) ≤ fuel₂ κ test.aux) :
+      ucPullBridgeFuel (bZ κ r) (4 * qA κ) ≤ fuel₂ κ test.aux) :
     (∀ κ C, ((compSim coinTossSim A) κ C).IsBounded (ucCompSimBound 4 (qA κ))) ∧
       Game.IndistinguishableWithin
         (ucTypedPushGame coinTossProtocol A fuel₁)
         (ucTypedPushGame fcoin.toProtocol (compSim coinTossSim A) fuel₂)
-        Within (fun _ _ => 0) :=
-  ucTypedPushGame_compSim_indistinguishableWithin coinTossSim_isBounded
-    (fun κ _ test _ => (advantage_coinToss_eq_zero test.corrupted test.env κ test.aux).le)
-    A hA hZ hfuel₁ hfuel₂
+        Within (fun _ _ => 0) := by
+  refine ⟨fun κ C => (hA κ C).comp (coinTossSim_isBounded κ C), fun κ r test hw => ?_⟩
+  have heq := eval_exec_coinToss_compSim_typedPush_eq A test.corrupted test.env κ test.aux
+    (hA κ test.corrupted).isExtQueryBounded (hZ κ r test hw)
+    (hfuel₁ κ r test hw) (hfuel₂ κ r test hw)
+  simp only [ucTypedPushGame, typedPushGame, heq, Game.advantage_self, le_rfl]
 
 /-! ### Concrete vertical composition through `coinTossHybrid` in `UC.TypedPush` -/
 
@@ -315,10 +319,9 @@ theorem coinToss_compose_dummy_typedPush_indistinguishableWithin {NQ NR : Type} 
   have hEm := coinToss_compose_dummy_indistinguishableWithin π S_com ε hπ Within bZ hZ
   refine ⟨hScomp, ucTypedPushGame_indistinguishableWithin hEm
     (fun κ r test hw => ⟨bZ κ r, 1, ucWithinCalls_ext (hZ κ r test hw),
-      isQueryBounded_ext_of_isBounded (coinTossDummy_isBounded κ test.corrupted),
-      hfuel₁ κ r test hw⟩)
+      (coinTossDummy_isBounded κ test.corrupted).isExtQueryBounded, hfuel₁ κ r test hw⟩)
     (fun κ r test hw => ⟨bZ κ r, ucCompSimBound 4 (qS κ + 1), ucWithinCalls_ext (hZ κ r test hw),
-      isQueryBounded_ext_of_isBounded (hScomp κ test.corrupted), hfuel₂ κ r test hw⟩)⟩
+      (hScomp κ test.corrupted).isExtQueryBounded, hfuel₂ κ r test hw⟩)⟩
 
 /-- General-adversary vertical concrete composition through `coinTossHybrid` lifted into
 `ucTypedPushGame` for any `qA`-bounded adversary `A` and `qS`-bounded dummy simulator `S_com`
@@ -352,10 +355,10 @@ theorem coinToss_compose_typedPush_indistinguishableWithin {NQ NR AdvQ AdvR : Ty
   have hEm := coinToss_compose_indistinguishableWithin π S_com A qA hA ε hπ Within bZ hZ
   refine ⟨hSfull, ucTypedPushGame_indistinguishableWithin hEm
     (fun κ r test hw => ⟨bZ κ r, qA κ, ucWithinCalls_ext (hZ κ r test hw),
-      isQueryBounded_ext_of_isBounded (hA κ test.corrupted), hfuel₁ κ r test hw⟩)
+      (hA κ test.corrupted).isExtQueryBounded, hfuel₁ κ r test hw⟩)
     (fun κ r test hw => ⟨bZ κ r, ucCompSimBound (ucCompSimBound 4 (qS κ + 1)) (qA κ),
       ucWithinCalls_ext (hZ κ r test hw),
-      isQueryBounded_ext_of_isBounded (hSfull κ test.corrupted), hfuel₂ κ r test hw⟩)⟩
+      (hSfull κ test.corrupted).isExtQueryBounded, hfuel₂ κ r test hw⟩)⟩
 
 /-- End-to-end concrete `ROCommitment -> CoinTossing` realization against `dummyAdversary` lifted
 into `ucTypedPushGame` (local programmable `froDyadic` oracle, embedded pull components only,
@@ -418,7 +421,7 @@ theorem coinToss_roCommit_typedPush_indistinguishableWithin {AdvQ AdvR : Type} {
       (fun _ _ _ h => h))
     hZ hfuel₁ hfuel₂).2
 
-/-! ### Asymptotic and `Profile.execCut` push-semantics lifts -/
+/-! ### Asymptotic push-semantics lifts -/
 
 /-- Concrete call-bounded zero-error lift of `realizesWithin_coinToss` into `ucTypedPushSystem`
 via `typedPush_of_emulatesWithin` (embedded pull components only; not ITM UC [Canetti2020]). -/
@@ -470,30 +473,6 @@ theorem coinToss_compose_typedPush_of_emulates {NQ NR AdvQ AdvR : Type}
                   (exec (ucTypedPushSystem (compose coinTossHybrid π) A C Z κ) z fuel).eval
                   (exec (ucTypedPushSystem fcoin.toProtocol S C Z κ) z fuel).eval ≤ ν κ :=
   typedPush_of_emulates (realizes_compose_coinToss hπ) A hA
-
-/-- Lift of the `Profile.execCut`-hardened computational witness `coinToss_execCut_witness` into
-`UC.Computational.Close` between embedded `ucTypedPushSystem` executions via `typedPush_of_close`.
-Requires explicit per-run query bounds `bZ` on `Z` and per-activation external-query bounds `tA`
-and `tS` on `A` and `compSim coinTossSim A`, since strict-PPT eligibility alone does not supply
-query bounds (uniform strict-PPT auxiliary-input samplers, embedded pull components only; not
-ITM UC [Canetti2020]). -/
-theorem coinToss_execCut_typedPush_of_close {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (hA : (coinTossExecCutSource ctl).Eligible ctl A)
-    (C : Finset (Fin 2)) {Z : Environment 2 CoinTossInput CoinTossOutput Q R}
-    (hZ : (coinTossExecCutSource ctl).Tests coinTossPartyPort ctl A C Z)
-    {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ} {fuel : ℕ → List Bool → ℕ}
-    (hZq : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAq : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
-    (hSq : ∀ κ q s, ProbOracleComp.IsQueryBounded
-      ((((compSim coinTossSim A) κ C).handle q).run s) (tS κ))
-    (hfuelA : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel κ z)
-    (hfuelS : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel κ z) :
-    UC.Computational.Close
-      (fun κ z => exec (ucTypedPushSystem coinTossProtocol A C Z κ) z (fuel κ z))
-      (fun κ z => exec (ucTypedPushSystem fcoin.toProtocol (compSim coinTossSim A) C Z κ) z
-        (fuel κ z)) :=
-  typedPush_of_close ((coinToss_execCut_witness ctl hA).close C Z hZ) hZq hAq hSq hfuelA hfuelS
 
 /-! ### Fuel-timeout sharpness and truncation separation witness -/
 
@@ -666,31 +645,20 @@ private example (κ : ℕ) (z : List Bool) :
     (by decide : ucPullBridgeFuel 1 1 ≤ 5) (by decide : ucPullBridgeFuel 1 4 ≤ 11)
   exact ⟨rfl, h4, h5, hsep, by rw [heq, Game.advantage_self]⟩
 
--- Non-vacuity of `coinToss_execCut_typedPush_of_close` on `dummyAdversary` and the constant-`true`
--- environment across every static corruption set `C`.
+-- Non-vacuity of the tightened `4 * qA` bound and `UC.Computational.Close.of_eval_eq` on
+-- `coinTossProbeEnv` (`bZ = 1`, `qA = 1`, `ucPullBridgeFuel 1 1 = 5`,
+-- `ucPullBridgeFuel 1 4 = 11`) across every static corruption set `C`.
 private example (C : Finset (Fin 2)) :
     UC.Computational.Close
       (fun κ z => exec (ucTypedPushSystem coinTossProtocol (dummyAdversary 2 _ _) C
-        (fun _ _ => pure true) κ) z 1)
+        coinTossProbeEnv κ) z 5)
       (fun κ z => exec (ucTypedPushSystem fcoin.toProtocol
-        (compSim coinTossSim (dummyAdversary 2 _ _)) C
-        (fun _ _ => pure true) κ) z 1) := by
-  have hZppt : Environment.IsPPT (fun _ _ => pure true :
-      Environment 2 CoinTossInput CoinTossOutput
-        (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-        (RoutedNetR CoinTossOutput CoinTossFullNetR))
-      coinTossPartyPort coinTossRealNetPort :=
-    (Turing.MultiTapeTM.ComputableInPolyTime.const true).isOraclePPTOn.congr fun _ _ _ _ => rfl
-  exact coinToss_execCut_typedPush_of_close coinTossRealNetPort
-    coinTossExecCutSource_eligible_dummy C (coinTossExecCutSource_tests_dummy C hZppt)
-    (bZ := fun _ _ => 0) (tA := fun _ => 1) (tS := fun _ => ucCompSimBound 4 1)
-    (fuel := fun _ _ => 1)
-    (fun _ _ => OracleComp.IsCostBounded.pure true 0)
-    (fun κ => isQueryBounded_ext_of_isBounded (coinTossDummy_isBounded κ C))
-    (fun κ => isQueryBounded_ext_of_isBounded
-      ((coinTossDummy_isBounded κ C).comp (coinTossSim_isBounded κ C)))
-    (fun _ _ => by simp [ucPullBridgeFuel])
-    (fun _ _ => by simp [ucPullBridgeFuel])
+        (compSim coinTossSim (dummyAdversary 2 _ _)) C coinTossProbeEnv κ) z 11) :=
+  UC.Computational.Close.of_eval_eq fun κ z =>
+    eval_exec_coinToss_compSim_typedPush_eq (dummyAdversary 2 _ _) C coinTossProbeEnv κ z
+      (coinTossDummy_isBounded κ C).isExtQueryBounded
+      ((coinTossProbeEnv_isQueryBounded κ z).of_le fun q => by cases q <;> simp)
+      (by decide : ucPullBridgeFuel 1 1 ≤ 5) (by decide : ucPullBridgeFuel 1 (4 * 1) ≤ 11)
 
 end Cslib.Crypto.Protocols.UC.TypedPush
 

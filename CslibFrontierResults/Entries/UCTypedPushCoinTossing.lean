@@ -36,22 +36,24 @@ register_result "uc-typedpush-cointossing" where
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_roCommit_typedPush_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_typedPush_of_emulatesWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_typedPush_of_emulates,
-    Cslib.Crypto.Protocols.UC.TypedPush.coinToss_execCut_typedPush_of_close,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_typedPush_fuel_sharpness
   ]
   review := .recorded
   scope := "Independent formulation (original := true, sources := []) lifting commitment-hybrid \
-    Blum coin tossing (coinTossProtocol, CoinTossing/Concrete.lean, Certificates.lean, \
-    ExecCut.lean) into this library's statically typed three-role pull-bridge embedding \
-    ucTypedPushSystem (TypedPush/PullBridge.lean, PullBridgeConcrete.lean, Concrete.lean). \
+    Blum coin tossing (coinTossProtocol, CoinTossing/Concrete.lean, Certificates.lean) into this \
+    library's statically typed three-role pull-bridge embedding ucTypedPushSystem \
+    (TypedPush/PullBridge.lean, PullBridgeConcrete.lean, Concrete.lean). \
     Covers: (1) reachable-run sampling budgets and zero-timeout completion at sufficient scheduler \
     fuel ucPullBridgeFuel for dummy, coinTossSim, arbitrary qA-bounded, and compSim executions; \
-    (2) exact zero-error PMF equality and Game.IndistinguishableWithin realization of fcoin from \
-    fcom across all static corruption sets C : Finset (Fin 2); (3) concrete vertical composition \
-    through coinTossHybrid (including end-to-end ROCommitment -> CoinTossing over the local \
-    programmable froDyadic oracle); (4) call-bounded (typedPush_of_emulatesWithin, \
-    typedPush_of_emulates) and Profile.execCut (typedPush_of_close) lifts \
-    (coinToss_compose_typedPush_of_emulates stays documented in TypedPush.lean rather than listed \
+    (2) exact zero-error PMF equality (taking only external-query bounds \
+    Machine.IsExtQueryBounded qA and 4 * qA on compSim coinTossSim A; sampled \
+    UC.Computational.Close follows immediately via Close.of_eval_eq) and \
+    Game.IndistinguishableWithin realization of fcoin from fcom across all static corruption sets \
+    C : Finset (Fin 2) under external-query environment bounds ProbOracleComp.IsQueryBounded; \
+    (3) concrete vertical composition through coinTossHybrid (including end-to-end \
+    ROCommitment -> CoinTossing over the local programmable froDyadic oracle); (4) call-bounded \
+    lifts (typedPush_of_emulatesWithin, typedPush_of_emulates; \
+    coinToss_compose_typedPush_of_emulates stays documented in TypedPush.lean rather than listed \
     here because Protocols.UC.Emulates is classified novel in assumptions.md); and \
     (5) coinToss_typedPush_fuel_sharpness, showing on coinTossProbeEnv (bZ = 1, tA = 1, \
     ucPullBridgeFuel 1 1 = 5) at C = {1} that fuel = 4 gives timeout probability 1 and \
@@ -59,7 +61,5 @@ register_result "uc-typedpush-cointossing" where
     Model boundaries: applies only to embedded pull-model components (ucEnvComp, ucAdvComp, \
     ucProtoComp), not arbitrary native PushComponent adversaries or EnvComponent environments; \
     fixed two-party, single-session, static corruption C : Finset (Fin 2) over ideal fcom with \
-    selective delivery/abort and explicit scheduler fuel and query/sampling budgets; \
-    coinToss_execCut_typedPush_of_close inherits coinTossExecCutSource (uniform strict-PPT \
-    auxiliary-input samplers) and takes explicit external-query bounds on Z, A, and \
-    compSim coinTossSim A; no equivalence with polynomial-time ITM UC (Canetti2020) is claimed."
+    selective delivery/abort and explicit scheduler fuel and query/sampling budgets; no \
+    equivalence with polynomial-time ITM UC (Canetti2020) is claimed."
