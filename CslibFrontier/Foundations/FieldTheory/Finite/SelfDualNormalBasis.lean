@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryIrreducible
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.RingTheory.Trace.Defs
+import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 import Mathlib.FieldTheory.Finite.Trace
 import Mathlib.Tactic.Ring
 
@@ -126,19 +127,6 @@ theorem pow_two_pow_finrank [Finite F] (x : F) :
   rw [← hcard]
   exact FiniteField.pow_card x
 
-/-- Iterated Frobenius exponents in a finite binary field reduce modulo `finrank (ZMod 2) F`. -/
-theorem pow_two_pow_mod [Finite F] (x : F) (m : ℕ) :
-    x ^ (2 ^ m) = x ^ (2 ^ (m % Module.finrank (ZMod 2) F)) := by
-  set k := Module.finrank (ZMod 2) F
-  have hmul : ∀ q : ℕ, x ^ (2 ^ (k * q)) = x := fun q => by
-    induction q with
-    | zero => simp
-    | succ q ih =>
-      rw [Nat.mul_succ, pow_add, pow_mul, ih]
-      exact pow_two_pow_finrank x
-  conv_lhs => rw [← Nat.div_add_mod m k]
-  rw [pow_add, pow_mul, hmul (m / k)]
-
 /-- Frobenius squaring preserves the `ZMod 2`-trace on any finite binary field. -/
 theorem trace_sq [Finite F] (x : F) :
     Algebra.trace (ZMod 2) F (x ^ 2) = Algebra.trace (ZMod 2) F x := by
@@ -233,7 +221,7 @@ theorem isSelfDualNormalElem_iff_zero {F : Type*} [Field F] [Finite F] [Algebra 
     let d : Fin k := ⟨(j.val + k - i.val) % k, Nat.mod_lt _ hk⟩
     have hshift : β ^ (2 ^ i.val) * β ^ (2 ^ j.val) = (β * β ^ (2 ^ d.val)) ^ (2 ^ i.val) := by
       rw [mul_pow, ← pow_mul β (2 ^ d.val), ← pow_add 2 d.val i.val,
-        pow_two_pow_mod (x := β) (d.val + i.val)]
+        pow_two_pow_mod (n := k) rfl β (d.val + i.val)]
       congr 3
       dsimp only [d]
       rw [Nat.mod_add_mod, Nat.sub_add_cancel (by omega : i.val ≤ j.val + k),
@@ -338,7 +326,7 @@ theorem basis_sq [Finite F] (hβ : IsSelfDualNormalElem F β)
     (i : Fin (Module.finrank (ZMod 2) F)) :
     (hβ.basis i) ^ 2 =
       hβ.basis ⟨(i.val + 1) % Module.finrank (ZMod 2) F, Nat.mod_lt _ Module.finrank_pos⟩ := by
-  rw [hβ.basis_apply, hβ.basis_apply, ← pow_mul, ← pow_succ, pow_two_pow_mod]
+  rw [hβ.basis_apply, hβ.basis_apply, ← pow_mul, ← pow_succ, pow_two_pow_mod rfl]
 
 /-- Frobenius squaring cyclically shifts self-dual normal coordinates right by one position. -/
 theorem repr_sq [Finite F] (hβ : IsSelfDualNormalElem F β) (x : F)
@@ -476,7 +464,7 @@ private theorem pow_two_pow_zmod_add {F : Type*} [Field F] [Finite F] [Algebra (
     (x : F) (i j : ZMod (Module.finrank (ZMod 2) F)) :
     (x ^ (2 ^ i.val)) ^ (2 ^ j.val) = x ^ (2 ^ (i + j).val) := by
   have : NeZero (Module.finrank (ZMod 2) F) := ⟨Module.finrank_pos.ne'⟩
-  rw [← pow_mul, ← pow_add, pow_two_pow_mod, ZMod.val_add]
+  rw [← pow_mul, ← pow_add, pow_two_pow_mod rfl, ZMod.val_add]
 
 private theorem trace_mul_frob_zmod {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
     (x : F) (i j : ZMod (Module.finrank (ZMod 2) F)) :
@@ -735,9 +723,8 @@ theorem isSelfDualNormalElem_mul_of_coprime_periods {F K₂ : Type*} [Field F] [
     · rw [show ω * ω ^ 2 = ω ^ 3 by ring, hω3, one_pow, CharTwo.add_self_eq_zero]
   have hsecond : ∑ b : Fin m, (γ * γ ^ (2 ^ j.val)) ^ (2 ^ b.val) =
       if m ∣ j.val then 1 else 0 := by
-    have hγ₀_mod : γ₀ ^ (2 ^ j.val) = γ₀ ^ (2 ^ (j.val % m)) := by
-      have h := pow_two_pow_mod γ₀ j.val
-      rwa [hrank2] at h
+    have hγ₀_mod : γ₀ ^ (2 ^ j.val) = γ₀ ^ (2 ^ (j.val % m)) :=
+      pow_two_pow_mod hrank2 γ₀ j.val
     have hγ_eq : ∑ b : Fin m, (γ * γ ^ (2 ^ j.val)) ^ (2 ^ b.val) =
         φ₂ (algebraMap (ZMod 2) K₂
           (Algebra.trace (ZMod 2) K₂ (γ₀ * γ₀ ^ (2 ^ (j.val % m))))) := by
@@ -839,7 +826,7 @@ theorem frob_subsum_four_pow_sixteen {F : Type*} [Field F] [Finite F] [Algebra (
     (∑ r : ZMod d, β ^ (2 ^ (4 * r.val))) ^ 16 = ∑ r : ZMod d, β ^ (2 ^ (4 * r.val)) := by
   rw [show (16 : ℕ) = 2 ^ 4 by decide, sum_pow_two_pow]
   refine Fintype.sum_equiv (Equiv.addRight (1 : ZMod d)) _ _ fun r => ?_
-  rw [← pow_mul, ← pow_add, pow_two_pow_mod, hd,
+  rw [← pow_mul, ← pow_add, pow_two_pow_mod hd,
     show 4 * r.val + 4 = 4 * (r.val + 1) by ring, Nat.mul_mod_mul_left]
   congr 3
   change (r.val + 1) % d = (r + 1).val
