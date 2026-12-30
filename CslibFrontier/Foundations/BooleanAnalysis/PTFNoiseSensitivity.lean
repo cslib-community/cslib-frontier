@@ -31,8 +31,7 @@ of linear and polynomial threshold functions.
    `NS_δ[f] = (1 - Stab_{1 - 2 δ}[F]) / 2`, the derivative of `δ ↦ NS_δ[f]` is the total stable
    influence `I^{(1 - 2 δ)}[F]` (`BitString.hasDerivAt_noiseSensitivity`). Following the book's
    hint, any real function whose Fourier tails satisfy `W^{≥k}[f] ≤ C / √k` for all `k ≥ 1`
-   satisfies the low-degree influence bound `∑_{|S| ≤ k₀} |S| f̂(S) ^ 2 ≤ 2 C √k₀`
-   (`BitString.sum_filter_card_le_mul_fourierCoeff_sq_le`) and hence
+   satisfies the low-degree influence bound `∑_{|S| ≤ k₀} |S| f̂(S) ^ 2 ≤ 2 C √k₀` and hence
    `I^{(1 - 2 δ)}[f] ≤ (3 √2 / 2) C / √δ` for `0 < δ ≤ 1 / 2`
    (`BitString.totalStableInfluence_le_of_sum_fourierCoeff_sq_ge_le`), by splitting at
    `k₀ = ⌊(2 δ)⁻¹⌋₊` and applying `natCast_mul_mul_pow_le_one` above `k₀`. Combining
@@ -56,8 +55,6 @@ of linear and polynomial threshold functions.
 ## Main results
 
 * `Cslib.BitString.hasDerivAt_noiseSensitivity`: `d/dδ NS_δ[f] = I^{(1 - 2 δ)}[f]`.
-* `Cslib.BitString.sum_filter_card_le_mul_fourierCoeff_sq_le`:
-  `W^{≥k}[f] ≤ C / √k` implies `∑_{|S| ≤ k₀} |S| f̂(S) ^ 2 ≤ 2 C √k₀`.
 * `Cslib.BitString.totalStableInfluence_le_of_sum_fourierCoeff_sq_ge_le`:
   `W^{≥k}[f] ≤ C / √k` implies `I^{(1 - 2 δ)}[f] ≤ (3 √2 / 2) C / √δ`.
 * `Cslib.BitString.IsPTF.sum_fourierCoeff_sq_ge_le`: `W^{≥k}[f] ≤ 3 √(3 / 2) / √k` for LTFs.
@@ -110,7 +107,7 @@ theorem hasDerivAt_noiseSensitivity (f : (ι → Bool) → Bool) (δ : ℝ) :
 
 /-- **Low-degree influence bound from `O(1 / √k)` Fourier tails**: if
 `W^{≥k}[f] ≤ C / √k` for all `k ≥ 1`, then `∑_{|S| ≤ k₀} |S| f̂(S) ^ 2 ≤ 2 C √k₀`. -/
-theorem sum_filter_card_le_mul_fourierCoeff_sq_le {f : (ι → Bool) → ℝ} {C : ℝ}
+private theorem sum_filter_card_le_mul_fourierCoeff_sq_le {f : (ι → Bool) → ℝ} {C : ℝ}
     (k₀ : ℕ) (hW : ∀ k : ℕ, 1 ≤ k → ∑ S with k ≤ #S, fourierCoeff f S ^ 2 ≤ C / √(k : ℝ)) :
     ∑ S with #S ≤ k₀, (#S : ℝ) * fourierCoeff f S ^ 2 ≤ 2 * C * √(k₀ : ℝ) := by
   have hC : 0 ≤ C := by
@@ -190,7 +187,7 @@ theorem totalStableInfluence_le_of_sum_fourierCoeff_sq_ge_le {f : (ι → Bool) 
       _ = √2 * C / √δ := by ring
   have hterm (m : ℕ) : (m : ℝ) * r ^ (m - 1) ≤ (2 * δ)⁻¹ := by
     rw [← one_div, le_div_iff₀ (by positivity)]
-    have := natCast_mul_mul_pow_le_one (δ := 2 * δ) (by linarith) (by linarith) m
+    have := natCast_mul_mul_pow_le_one (δ := 2 * δ) (by linarith) m
     linarith
   have hhigh : ∑ S with ¬#S ≤ k₀, (#S : ℝ) * r ^ (#S - 1) * fourierCoeff f S ^ 2 ≤
       √2 / 2 * C / √δ := by
