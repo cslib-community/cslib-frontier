@@ -189,19 +189,15 @@ private theorem degreeOf_dysonPoly_of_zero {R : Type u} [CommRing R] [Nontrivial
     simp only [Finset.sum_ite_eq', Finset.mem_erase, Finset.mem_univ, and_true]
     split_ifs <;> omega
 
-private theorem sum_update_pred {n : ℕ} (a : Fin n → ℕ) {k : Fin n} (hk : 1 ≤ a k) :
-    ∑ i : Fin n, Function.update a k (a k - 1) i = (∑ i : Fin n, a i) - 1 := by
-  have := Finset.sum_apply_update_add_of_mem (Finset.mem_univ k) (fun _ x => x) a (a k - 1)
-  omega
-
 private theorem dysonTargetExp_eq_update_add {n : ℕ} (a : Fin n → ℕ)
     {k : Fin n} (hk1 : 1 ≤ a k) :
     dysonTargetExp a =
       dysonTargetExp (Function.update a k (a k - 1)) +
         ∑ j ∈ Finset.univ.erase k, Finsupp.single j 1 := by
   ext j
-  simp only [add_apply, sum_apply, dysonTargetExp_apply, sum_update_pred a hk1,
-    Finsupp.single_apply, Finset.sum_ite_eq, Finset.mem_erase, Finset.mem_univ, and_true]
+  simp only [add_apply, sum_apply, dysonTargetExp_apply,
+    Cslib.ForMathlib.Finset.sum_update_pred (Finset.mem_univ k) a hk1, Finsupp.single_apply,
+    Finset.sum_ite_eq, Finset.mem_erase, Finset.mem_univ, and_true]
   rcases eq_or_ne j k with rfl | hjk
   · have := Finset.single_le_sum (f := a) (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
     simp only [Function.update_self, ne_eq, not_true_eq_false, ↓reduceIte, add_zero]; omega
@@ -231,7 +227,8 @@ private theorem good_dyson_proper_subset_coeff_zero {n : ℕ} (a : Fin n → ℕ
   · refine mul_eq_zero_of_left (MvPolynomial.notMem_support_iff.mp <|
       MvPolynomial.notMem_support_of_degreeOf_lt r ?_) _
     have hd1 : (dysonPoly ℤ (Function.update a k (a k - 1))).degreeOf r ≤ (∑ i, a i) - 1 :=
-      sum_update_pred a hk1 ▸ degreeOf_dysonPoly_of_zero _ (by simp [hrk, har0])
+      Cslib.ForMathlib.Finset.sum_update_pred (Finset.mem_univ k) a hk1 ▸
+        degreeOf_dysonPoly_of_zero _ (by rw [Function.update_of_ne hrk, har0])
     have hmr : ((∑ j ∈ S.erase k, Finsupp.single j (1 : ℕ)) +
         ((∑ j ∈ Z \ T, Finsupp.single j (1 : ℕ)) + ∑ _j ∈ T, Finsupp.single k (1 : ℕ))) r = 0 := by
       simp [S, Z, Finsupp.single_apply, hrT, hrk.symm, har0]
@@ -271,7 +268,8 @@ private theorem multinomial_pascal_univ {n : ℕ} (a : Fin n → ℕ) (hpos : 1 
       ← Nat.mul_factorial_pred (by omega : a k ≠ 0), mul_assoc (a k),
       ← Finset.prod_apply_update_of_mem (Finset.mem_univ k)
         (fun _ (m : ℕ) => m.factorial) a (a k - 1),
-      mul_assoc, Nat.multinomial_spec, sum_update_pred a hk1],
+      mul_assoc, Nat.multinomial_spec,
+        Cslib.ForMathlib.Finset.sum_update_pred (Finset.mem_univ k) a hk1],
     ← Finset.sum_mul, Finset.sum_filter_of_ne fun _ _ h => by omega,
     Nat.mul_factorial_pred (by omega)]
 
@@ -295,7 +293,8 @@ theorem dyson_constant_term_int {n : ℕ} (a : Fin n → ℕ) :
       intro b hb
       rw [good_dyson_recurrence b (by omega), multinomial_pascal_univ b (by omega), Nat.cast_sum]
       exact Finset.sum_congr rfl fun k hk => ih _ <| by
-        rw [sum_update_pred b (Finset.mem_filter.mp hk).2, hb, Nat.add_sub_cancel]
+        rw [Cslib.ForMathlib.Finset.sum_update_pred (Finset.mem_univ k) b
+          (Finset.mem_filter.mp hk).2, hb, Nat.add_sub_cancel]
   exact ⟨Nat.prod_factorial_dvd_factorial_sum Finset.univ a, hmain _ a rfl, hmain _ a rfl⟩
 
 private theorem dysonPoly_swap (R : Type u) [CommRing R] {n : ℕ} (a : Fin n → ℕ) :

@@ -25,6 +25,9 @@ over `Function.update` in terms of `s.erase i`) with total-sum delta identities 
   `(∑ j ∈ s, g j (Function.update f i b j)) + g i (f i) = (∑ j ∈ s, g j (f j)) + g i b`.
 * `Finset.sum_apply_update_eq_add_sub_of_mem`: additive-group total-sum delta
   `∑ j ∈ s, g j (Function.update f i b j) = (∑ j ∈ s, g j (f j)) + (g i b - g i (f i))`.
+* `Cslib.ForMathlib.Finset.sum_update_succ`, `Cslib.ForMathlib.Finset.sum_update_pred`:
+  natural-number total-sum shift by `1` when incrementing any or decrementing a positive coordinate
+  `i ∈ s`.
 * `Finset.filter_apply_update_of_pos`, `Finset.filter_apply_update_of_neg`,
   `Finset.filter_apply_update_of_iff`: rewriting `s.filter fun j => P j (Function.update f i b j)`
   when `P i b` holds, fails, or agrees with `P i (f i)`.
@@ -106,3 +109,21 @@ theorem card_filter_apply_update_of_neg_of_pos {s : Finset ι} {i : ι} (hi : i 
   exact card_erase_add_one (mem_filter.mpr ⟨hi, hf⟩)
 
 end Finset
+
+namespace Cslib.ForMathlib.Finset
+
+/-- Incrementing one coordinate `i ∈ s` increases the sum of `f` over `s` by `1`. -/
+theorem sum_update_succ {ι : Type*} [DecidableEq ι] {s : Finset ι} {i : ι}
+    (hi : i ∈ s) (f : ι → ℕ) :
+    ∑ j ∈ s, Function.update f i (f i + 1) j = (∑ j ∈ s, f j) + 1 := by
+  have h := Finset.sum_apply_update_add_of_mem hi (fun _ (x : ℕ) => x) f (f i + 1)
+  omega
+
+/-- Decrementing a positive coordinate `i ∈ s` decreases the sum of `f` over `s` by `1`. -/
+theorem sum_update_pred {ι : Type*} [DecidableEq ι] {s : Finset ι} {i : ι}
+    (hi : i ∈ s) (f : ι → ℕ) (hpos : 1 ≤ f i) :
+    ∑ j ∈ s, Function.update f i (f i - 1) j = (∑ j ∈ s, f j) - 1 := by
+  have h := Finset.sum_apply_update_add_of_mem hi (fun _ (x : ℕ) => x) f (f i - 1)
+  omega
+
+end Cslib.ForMathlib.Finset
