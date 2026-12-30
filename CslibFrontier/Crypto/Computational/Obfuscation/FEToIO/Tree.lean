@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Crypto.Computational.Obfuscation.Basic
 public import CslibFrontier.Crypto.Computational.Obfuscation.FEToIO.NodeCircuit
+public import CslibFrontier.Languages.Probabilistic.BitString
+import CslibFrontier.Computability.Circuit.Boolean.Decoding
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Probabilistic.Traverse
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -37,9 +39,9 @@ and in `FEToIO.NodeCircuit`.
    (`feToIO_isPPT`), and exports challenge admissibility hooks (`feToIOObf_zero_eq_of_funcEquiv`,
    `nodeChallenge_admissible`, `leafChallenge_admissible`).
 2. **Concrete non-vacuity and negative witnesses:** instantiates `feToIO_correct` and `feToIO_isPPT`
-   on a concrete plaintext-pass-through `CompactPKFE` and constant-false `NC0PRGFamily` at `n = 0`
-   and `n = 1`, and refutes `FEChallenge.Admissible` on `leafMultiCircuit` for non-equivalent
-   circuits.
+   on a concrete plaintext-pass-through `CompactPKFE` and constant-false `NC0PRGFamily` at `n = 0`,
+   `n = 1`, and `n = 2`, and refutes `FEChallenge.Admissible` on `leafMultiCircuit` for
+   non-equivalent circuits.
 
 ## Main definitions
 
@@ -52,8 +54,8 @@ and in `FEToIO.NodeCircuit`.
 
 * `Cslib.Crypto.Obfuscation.FEToIO.feToIO_correct`: perfect functional correctness across all
   `2 ^ n` inputs (including `n = 0`).
-* `Cslib.Crypto.Obfuscation.FEToIO.computableInPolyTime_feToIOEval`, `feToIOObf_isPPT`,
-  `feToIO_isPPT`: uniform strict-PPT efficiency.
+* `Cslib.Crypto.Obfuscation.FEToIO.computableInPolyTime_feToIOEval`, `feToIO_isPPT`:
+  uniform strict-PPT efficiency.
 * `Cslib.Crypto.Obfuscation.FEToIO.feToIOObf_zero_eq_of_funcEquiv`, `nodeChallenge_admissible`,
   `leafChallenge_admissible`: hybrid-switching admissibility hooks.
 
@@ -68,7 +70,10 @@ and in `FEToIO.NodeCircuit`.
   STOC 2021 (arXiv:2008.09317v1).
 * Builds on existing `cslib-frontier` modules (https://github.com/cslib-community/cslib-frontier,
   Apache-2.0, commit `6a0124e409434758a4f803f7e3d6fc991d9b8b25`), including
-  `CslibFrontier/Computability/Circuit/Boolean/Encoding/PolyTime.lean` (Christian Reitwiessner).
+  `CslibFrontier/Computability/Circuit/Boolean/Decoding.lean` (Samuel Schlesinger, Olivia Daniels),
+  `CslibFrontier/Computability/Circuit/Boolean/Encoding/PolyTime.lean` (Christian Reitwiessner),
+  and `CslibFrontier/Foundations/Data/List/Lookup.lean` (Christian Reitwiessner,
+  Samuel Schlesinger).
 -/
 
 public section
@@ -183,11 +188,6 @@ private theorem ofFn_append_cast {w : ℕ} (u v : BitString w) :
           Fin.natAdd w ⟨j - w, by simp at hj; omega⟩ from Fin.ext (by dsimp; omega),
         Fin.append_right]
 
-@[local simp]
-private theorem getD_ofFn_of_lt {n : ℕ} (f : Fin n → Bool) {k : ℕ} (hk : k < n) (d : Bool) :
-    (List.ofFn f).getD k d = f ⟨k, hk⟩ := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hk, Option.getD_some]
-
 private theorem feToIOEval_node_step {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (hCorr : E.Correct) (G : PRG.NC0PRGFamily) {κ₂ n S_C : ℕ} (hκ : 1 ≤ κ₂) (k : ℕ) (b : Bool)
     {kp kpNext : MasterKeyPair}
@@ -205,7 +205,7 @@ private theorem feToIOEval_node_step {E : CompactPKFE} (hEnc : E.HasSublinearEnc
     let decOut := E.dec κ₂ sk prevCt
     (undelimit (if b then decOut.drop ctLen else decOut.take ctLen)).take ctLen ∈
       (ProbComp.eval (E.enc κ₂ kpNext.mpk
-        (encodeNodePlaintext (childPlaintext G (treeEncTimeMax hEnc G κ₂ n S_C) k hκ
+        (encodeNodePlaintext (childPlaintext G (treeEncTimeMax hEnc G κ₂ n S_C) k
           (normalPlaintext pref code seed) b)))).support := by
   let T := treeEncTimeMax hEnc G κ₂ n S_C
   let pt := normalPlaintext pref code seed
@@ -216,7 +216,7 @@ private theorem feToIOEval_node_step {E : CompactPKFE} (hEnc : E.HasSublinearEnc
     eval_nodeCircuit_normal hEnc G (treeEncTimeMax hEnc G κ₂ n S_C) k hκ, normalNodeOut,
     ofFn_append_cast]
   have hlenOut (c : Bool) : (feEncRunCoins hEnc (List.ofFn (prfChildCoins G κ₂ T hκ pt.prfSeed c))
-      (encFEEncInput ⟨κ₂, kpNext.mpk, encodeNodePlaintext (childPlaintext G T k hκ pt c)⟩)).length
+      (encFEEncInput ⟨κ₂, kpNext.mpk, encodeNodePlaintext (childPlaintext G T k pt c)⟩)).length
       ≤ T := by
     simpa only [List.length_ofFn] using
       length_feEncRunCoins_le hEnc (List.ofFn (prfChildCoins G κ₂ T hκ pt.prfSeed c)) _
@@ -231,10 +231,10 @@ private theorem feToIOEval_node_step {E : CompactPKFE} (hEnc : E.HasSublinearEnc
       List.take_of_length_le ((hlenOut true).trans (by unfold treeCtLen; omega))]
     exact feEncRunCoins_mem_support_tree hEnc G κ₂ n S_C _ (length_encodeNodePlaintext _) hkpNext _
 
-private def treeSeedAt (G : PRG.NC0PRGFamily) (κ₂ T : ℕ) (hκ : 1 ≤ κ₂) (rootSeed x : List Bool) :
+private def treeSeedAt (G : PRG.NC0PRGFamily) (κ₂ T : ℕ) (rootSeed x : List Bool) :
     ℕ → BitString κ₂
   | 0 => BitString.ofList κ₂ rootSeed
-  | k + 1 => prfChildSeed G κ₂ T hκ (treeSeedAt G κ₂ T hκ rootSeed x k) (x.getD k false)
+  | k + 1 => prfChildSeed G κ₂ T (treeSeedAt G κ₂ T rootSeed x k) (x.getD k false)
 
 private theorem feToIOEval_walk_mem_support {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (hCorr : E.Correct) (G : PRG.NC0PRGFamily) {κ₂ n S_C : ℕ} (hκ : 1 ≤ κ₂) (hn1 : 1 ≤ n)
@@ -258,7 +258,7 @@ private theorem feToIOEval_walk_mem_support {E : CompactPKFE} (hEnc : E.HasSubli
           else decOut.take ctLen)).take ctLen) (rootCt.take ctLen)) ∈
         (ProbComp.eval (E.enc κ₂ (kps.getD k ⟨[], []⟩).mpk (encodeNodePlaintext
           (normalPlaintext (fun j : Fin n => if j.val < k then x j else false) code
-            (treeSeedAt G κ₂ (treeEncTimeMax hEnc G κ₂ n S_C) hκ rootSeed
+            (treeSeedAt G κ₂ (treeEncTimeMax hEnc G κ₂ n S_C) rootSeed
               (List.ofFn x) k))))).support := by
   intro k
   dsimp only
@@ -279,7 +279,7 @@ private theorem feToIOEval_walk_mem_support {E : CompactPKFE} (hEnc : E.HasSubli
         else if j.val < k then x j else false) =
         fun j : Fin n => if j.val < k + 1 then x j else false := funext fun j => by
       by_cases hjk : j.val = k
-      · simp only [hjk, ↓reduceIte, Nat.lt_succ_self, getD_ofFn_of_lt x (by omega : k < n)]
+      · simp only [hjk, ↓reduceIte, Nat.lt_succ_self, List.getD_ofFn_of_lt x (by omega : k < n)]
         exact congrArg x (Fin.ext hjk.symm)
       · by_cases hlt : j.val < k <;> simp [hjk, hlt, show j.val < k + 1 ↔ j.val < k by omega]
     simpa only [zero_add, childPlaintext, normalPlaintext, treeSeedAt, hpref] using hstep
@@ -327,9 +327,10 @@ theorem feToIO_correct {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
       hsksLen.symm]
     rw [hCorr κ₂ (treeSizeMax hEnc G κ₂ n S_C) (leafMultiCircuit n S_C κ₂)
       (size_leafCircuit_le hEnc G κ₂ n S_C) _ (length_encodeNodePlaintext _) _
-      (hkpAt (n - 1) (by omega)) leafSk hleafSk _ hleafCt, getD_ofFn_of_lt x (by omega : n - 1 < n)]
+      (hkpAt (n - 1) (by omega)) leafSk hleafSk _ hleafCt,
+      List.getD_ofFn_of_lt x (by omega : n - 1 < n)]
     simp only [MultiBoolCircuit.evalList, leafMultiCircuit, ofList_encodeNodePlaintext]
-    rw [getD_ofFn_of_lt _ (show (if x ⟨n - 1, by omega⟩ = true then 1 else 0) < 2 by
+    rw [List.getD_ofFn_of_lt _ (show (if x ⟨n - 1, by omega⟩ = true then 1 else 0) < 2 by
         cases x ⟨n - 1, by omega⟩ <;> simp),
       eval_leafCircuit hn1 C.2 le_rfl _ (by cases C; rfl)]
     refine congrArg (C.2.eval interpretation · 0) (funext fun j => ?_)
@@ -371,7 +372,9 @@ private theorem computableInPolyTime_decTreeProgram :
 
 open ComputableInPolyTime in
 /-- `feToIOEval` is deterministic polynomial time on `encEvalInput`. -/
-theorem computableInPolyTime_feToIOEval {E : CompactPKFE} (hPPT : E.IsPPT) :
+theorem computableInPolyTime_feToIOEval {E : CompactPKFE}
+    (hDec : ComputableInPolyTime (fun x : FEDecInput => E.dec x.secParam x.sk x.ct)
+      encFEDecInput encBits) :
     ComputableInPolyTime (fun x : EvalInput => feToIOEval E x.program x.inputBits)
       encEvalInput encBool := by
   have hP := computableInPolyTime_decTreeProgram.comp (encEvalInput_program_polyTime id')
@@ -392,7 +395,7 @@ theorem computableInPolyTime_feToIOEval {E : CompactPKFE} (hPPT : E.IsPPT) :
     let encQ := encProd (encProd encPar encBits) encStep
     have hmc : ComputableInPolyTime (fun q : (Par × List Bool) × Step => q.1.1.1.2)
         encQ encUnary := by polytime
-    have hdec := hPPT.dec_poly.comp (encFEDecInput_mk_polyTime
+    have hdec := hDec.comp (encFEDecInput_mk_polyTime
       (by polytime : ComputableInPolyTime (fun q : (Par × List Bool) × Step => q.1.1.1.1) encQ
         encUnary)
       (by polytime : ComputableInPolyTime (fun q : (Par × List Bool) × Step => q.2.1) encQ encBits)
@@ -430,7 +433,7 @@ theorem computableInPolyTime_feToIOEval {E : CompactPKFE} (hPPT : E.IsPPT) :
         | cons _ _ ih => exact fun _ _ => ih _ (by simp [stepFn])
       simpa only [Turing.MultiTapeTM.encBits_apply, Function.comp_apply] using htake _ _ (by simp)
   exact ((encTreeProgram_isLeaf_polyTime hP).ite (encTreeProgram_leafBit_polyTime hP)
-    ((bitsGetD false).comp ((hPPT.dec_poly.comp (encFEDecInput_mk_polyTime hSec
+    ((bitsGetD false).comp ((hDec.comp (encFEDecInput_mk_polyTime hSec
       (encTreeProgram_leafSk_polyTime hP) hfold)).prod (((bitsGetD false).comp
         (hx.prod ((length_list encBits).comp hSks))).ite (.const 1) (.const 0))))).of_enc_eq
     fun _ => rfl
@@ -526,8 +529,7 @@ private theorem isPPTOn_feToIOObf_nodeSks {E : CompactPKFE} (hEnc : E.HasSubline
     (range.comp (unary_sub' (hn0.comp ((fst encObfInput _).comp (fst _ _))) (.const 1)))
 
 open ComputableInPolyTime in
-/-- `feToIOObf` is uniform strict PPT on `encObfInput`. -/
-theorem feToIOObf_isPPT {E : CompactPKFE} (hEnc : E.HasSublinearEncTime) (hPPT : E.IsPPT)
+private theorem feToIOObf_isPPT {E : CompactPKFE} (hEnc : E.HasSublinearEncTime) (hPPT : E.IsPPT)
     (G : PRG.NC0PRGFamily) (κExp : ℕ) :
     IsPPTOn encObfInput encBits
       (fun x : ObfInput => feToIOObf hEnc G κExp x.secParam x.circuit) := by
@@ -588,7 +590,7 @@ theorem feToIOObf_isPPT {E : CompactPKFE} (hEnc : E.HasSublinearEncTime) (hPPT :
 /-- Uniform strict-PPT efficiency of `feToIO` (obfuscation and evaluation). -/
 theorem feToIO_isPPT {E : CompactPKFE} (hEnc : E.HasSublinearEncTime) (hPPT : E.IsPPT)
     (G : PRG.NC0PRGFamily) (κExp : ℕ) : (feToIO E hEnc G κExp).IsPPT :=
-  ⟨feToIOObf_isPPT hEnc hPPT G κExp, computableInPolyTime_feToIOEval hPPT⟩
+  ⟨feToIOObf_isPPT hEnc hPPT G κExp, computableInPolyTime_feToIOEval hPPT.dec_poly⟩
 
 /-! ### Hybrid-level switching admissibility hooks -/
 
@@ -660,74 +662,13 @@ theorem leafChallenge_admissible {E : CompactPKFE} (hEnc : E.HasSublinearEncTime
 
 /-! ### Concrete non-vacuity and negative witnesses -/
 
-private def decPlainOp (n : ℕ) : Op :=
-  match n with | 0 => .const false | 1 => .const true | 2 => .not | 3 => .and | _ => .or
-
-private def decPlainCode (bs : List Bool) : List (Op × List ℕ) × List ℕ :=
-  ((frames (undelimit bs)).map fun g =>
-      (decPlainOp (undelimit g).length, (frames (dropDelimited g)).map ofBits),
-    (frames (dropDelimited bs)).map ofBits)
-
-private theorem decPlainCode_encCode (code : List (Op × List ℕ) × List ℕ) :
-    decPlainCode (encCode code) = code := by
-  rcases code with ⟨gates, outs⟩
-  have hnat (ns : List ℕ) : (frames (encList encNat ns)).map ofBits = ns := by
-    rw [frames_encList, List.map_map]
-    exact List.map_id'' (fun n => Nat.foldr_bit_bits n) ns
-  have hgate (g : Op × List ℕ) :
-      (decPlainOp (undelimit (encGate g)).length,
-        (frames (dropDelimited (encGate g))).map ofBits) = g := by
-    rcases g with ⟨op, wires⟩
-    refine Prod.ext ?_ (by
-      simpa [encGate, Circuit.encGate, Turing.MultiTapeTM.encProd_apply] using hnat wires)
-    cases op with
-    | const b =>
-      cases b <;>
-        simp [encGate, Circuit.encGate, Turing.MultiTapeTM.encProd_apply, encOp, Op.toNat,
-          decPlainOp]
-    | not =>
-      simp [encGate, Circuit.encGate, Turing.MultiTapeTM.encProd_apply, encOp, Op.toNat, decPlainOp]
-    | and =>
-      simp [encGate, Circuit.encGate, Turing.MultiTapeTM.encProd_apply, encOp, Op.toNat, decPlainOp]
-    | or =>
-      simp [encGate, Circuit.encGate, Turing.MultiTapeTM.encProd_apply, encOp, Op.toNat, decPlainOp]
-  refine Prod.ext ?_ (by
-    simpa [decPlainCode, encCode, Circuit.encCode, Turing.MultiTapeTM.encProd_apply,
-      dropDelimited_delimit_append] using hnat outs)
-  simp only [decPlainCode, encCode, Circuit.encCode, Turing.MultiTapeTM.encProd_apply,
-    undelimit_delimit_append, frames_encList, List.map_map]
-  exact List.map_id'' hgate gates
-
-open ComputableInPolyTime in
-private theorem computableInPolyTime_decPlainCode :
-    ComputableInPolyTime decPlainCode encBits encCode := by
-  have hNatL : ComputableInPolyTime (fun bs => (frames bs).map ofBits) encBits (encList encNat) :=
-    (map bitsToNat).comp computableInPolyTime_frames
-  have hop : ComputableInPolyTime (fun g => decPlainOp (undelimit g).length) encBits encOp := by
-    have hlb := unary_to_binary.comp (length_bits.comp undelimit)
-    have h0 : ComputableInPolyTime (fun g => decide ((undelimit g).length = 0)) encBits encBool :=
-      by polytime
-    have h1 : ComputableInPolyTime (fun g => decide ((undelimit g).length = 1)) encBits encBool :=
-      by polytime
-    have h2 : ComputableInPolyTime (fun g => decide ((undelimit g).length = 2)) encBits encBool :=
-      by polytime
-    have h3 : ComputableInPolyTime (fun g => decide ((undelimit g).length = 3)) encBits encBool :=
-      by polytime
-    exact (h0.ite (const (encOut := encOp) (Op.const false))
-      (h1.ite (const (encOut := encOp) (Op.const true))
-        (h2.ite (const (encOut := encOp) Op.not)
-          (h3.ite (const (encOut := encOp) Op.and) (const (encOut := encOp) Op.or))))).of_enc_eq
-      fun g => by rcases (undelimit g).length with _ | _ | _ | _ | n <;> rfl
-  exact ((map (hop.prod (hNatL.comp dropDelimited))).comp
-    (computableInPolyTime_frames.comp undelimit)).prod (hNatL.comp dropDelimited)
-
 /-- Concrete plaintext-pass-through `CompactPKFE` witnessing
 `IsPPT ∧ HasSublinearEncTime ∧ Correct`. -/
 private def plainPKFE : CompactPKFE where
   setup _ _ _ := pure ⟨[], []⟩
   keyGen _ _ C := pure (encCode C.circuit.code)
   enc _ _ msg := pure msg
-  dec _ sk ct := Cslib.Complexity.evalCircuitOutputs (decPlainCode sk) ct
+  dec _ sk ct := Cslib.Complexity.evalCircuitOutputs (decCode.decode sk) ct
 
 private theorem plainPKFE_props :
     plainPKFE.IsPPT ∧ plainPKFE.HasSublinearEncTime ∧ plainPKFE.Correct := by
@@ -750,7 +691,7 @@ private theorem plainPKFE_props :
        have hm := encFEEncInput_msg_polyTime .id'
        realize_ppt,
      Cslib.Complexity.computableInPolyTime_evalCircuitOutputs
-       (computableInPolyTime_decPlainCode.comp (encFEDecInput_sk_polyTime .id'))
+       (decCode.computableInPolyTime.comp (encFEDecInput_sk_polyTime .id'))
        (encFEDecInput_ct_polyTime .id')⟩
   obtain ⟨k, State, hfin, machine, c, d, hrun⟩ := hPPT.enc_ppt.exists_halting_polyClock
   have hEnc : plainPKFE.HasSublinearEncTime := by
@@ -769,7 +710,7 @@ private theorem plainPKFE_props :
     simp only [plainPKFE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsk hct
     subst hsk hct
     simp only [plainPKFE]
-    rw [decPlainCode_encCode, ← BitString.ofFn_ofList hmsg,
+    rw [decCode.decode_enc, ← BitString.ofFn_ofList hmsg,
       Cslib.Complexity.evalCircuitOutputs_code]
     simp [MultiBoolCircuit.evalList, BitString.ofList_ofFn]
   exact ⟨hPPT, hEnc, hCorr⟩
@@ -785,7 +726,7 @@ private def witnessNC0PRG : PRG.NC0PRGFamily :=
         (encProd encUnary encBits) encUnary)).of_enc_eq fun p => congrArg encBits (by simp))
 
 /-- Concrete non-vacuity witness: `feToIO` instantiated on `plainPKFE` and `witnessNC0PRG` is PPT
-and perfectly correct on concrete 0-input and 1-input circuits. -/
+and perfectly correct on concrete 0-input, 1-input, and 2-input circuits. -/
 private example :
     let hEnc := plainPKFE_props.2.1
     let O := feToIO plainPKFE hEnc witnessNC0PRG 1
@@ -794,14 +735,21 @@ private example :
         O.eval P [] = false) ∧
       (∀ (b : Bool) (P : List Bool),
         P ∈ (ProbComp.eval (O.obf 1 ⟨1, Circuit.id signature 1⟩)).support →
-        O.eval P [b] = b) :=
+        O.eval P [b] = b) ∧
+      (∀ (a b : Bool) (P : List Bool),
+        P ∈ (ProbComp.eval (O.obf 1 ⟨2, Circuit.oneGate Op.and id⟩)).support →
+        O.eval P [a, b] = (a && b)) :=
   ⟨feToIO_isPPT plainPKFE_props.2.1 plainPKFE_props.1 witnessNC0PRG 1,
    fun P hP => by
      simpa [interpretation] using feToIO_correct plainPKFE_props.2.1 plainPKFE_props.2.2
        witnessNC0PRG 1 1 ⟨0, Circuit.oneGate (.const false) Fin.elim0⟩ P hP Fin.elim0,
    fun b P hP => by
      simpa using feToIO_correct plainPKFE_props.2.1 plainPKFE_props.2.2 witnessNC0PRG 1 1
-       ⟨1, Circuit.id signature 1⟩ P hP (fun _ => b)⟩
+       ⟨1, Circuit.id signature 1⟩ P hP (fun _ => b),
+   fun a b P hP => by
+     simpa [interpretation, List.ofFn_succ] using
+       feToIO_correct plainPKFE_props.2.1 plainPKFE_props.2.2 witnessNC0PRG 1 1
+         ⟨2, Circuit.oneGate Op.and id⟩ P hP (fun i : Fin 2 => if i.val = 0 then a else b)⟩
 
 /-- Concrete negative witness: `leafMultiCircuit` rejects non-equivalent 1-input circuits (`false`
 vs `true`) as inadmissible for `FEChallenge.Admissible`. -/

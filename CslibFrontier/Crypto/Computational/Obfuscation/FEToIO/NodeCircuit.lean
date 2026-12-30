@@ -366,8 +366,8 @@ theorem computableInPolyTime_code_leafCircuit :
   (BitString.blocksEquiv (m := prfNumQueries T) (k := κ₂)).symm fun j =>
     GGM.evalBits (G.doublingGen κ₂) prfSeed (queryBits (prfDepth T) j.val)
 
-/-- Child `b`'s next-level PRF seed projected from `prfExpandBits` (for `1 ≤ κ₂`). -/
-@[expose] def prfChildSeed (G : PRG.NC0PRGFamily) (κ₂ T : ℕ) (hκ : 1 ≤ κ₂)
+/-- Child `b`'s next-level PRF seed projected from `prfExpandBits`. -/
+@[expose] def prfChildSeed (G : PRG.NC0PRGFamily) (κ₂ T : ℕ)
     (prfSeed : BitString κ₂) (b : Bool) : BitString κ₂ := fun j =>
   prfExpandBits G κ₂ T prfSeed ⟨(if b then κ₂ else 0) + j.val, by
     have hj := j.isLt
@@ -386,10 +386,10 @@ theorem computableInPolyTime_code_leafCircuit :
   GGM.evalBits (G.doublingGen κ₂) otpSeed (queryBits (otpDepth T) j.val) ⟨0, hκ⟩
 
 /-- Child `b`'s plaintext produced in normal mode at `level`. -/
-@[expose] def childPlaintext {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (T level : ℕ) (hκ : 1 ≤ κ₂)
+@[expose] def childPlaintext {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (T level : ℕ)
     (pt : NodePlaintext κ₂ n S_C) (b : Bool) : NodePlaintext κ₂ n S_C :=
   normalPlaintext (fun j : Fin n => if j.val = level then b else pt.prefixBits j) pt.circCode
-    (prfChildSeed G κ₂ T hκ pt.prfSeed b)
+    (prfChildSeed G κ₂ T pt.prfSeed b)
 
 /-- Normal-mode output vector `Fin.append ct₀ ct₁` of width `2 * (2 * T + 1)` for `nodeCircuit`. -/
 @[expose] noncomputable def normalNodeOut {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
@@ -398,7 +398,7 @@ theorem computableInPolyTime_code_leafCircuit :
   let ct (b : Bool) : BitString (2 * T + 1) :=
     toFixedBitString T (feEncRunCoins hEnc
       (List.ofFn (prfChildCoins G κ₂ T hκ pt.prfSeed b))
-      (encFEEncInput ⟨κ₂, mpk, encodeNodePlaintext (childPlaintext G T level hκ pt b)⟩))
+      (encFEEncInput ⟨κ₂, mpk, encodeNodePlaintext (childPlaintext G T level pt b)⟩))
   Fin.append (ct false) (ct true) ∘ Fin.cast (by omega)
 
 /-- Trapdoor-mode output vector `fun j => xor (otpMaskBits ... j) (maskedTrap j)`. -/
@@ -516,10 +516,10 @@ noncomputable def nodeCircuit {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
   ⟨nodeMsgLen κ₂ n S_C, 2 * (2 * T + 1), nodeCircuit hEnc G κ₂ n S_C level T mpk maskedTrap⟩
 
 private theorem eval_encChildBody {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (level T : ℕ)
-    (hκ : 1 ≤ κ₂) (pt : NodePlaintext κ₂ n S_C) (b : Bool) (m : ℕ) (hm : m < nodeMsgLen κ₂ n S_C) :
+    (pt : NodePlaintext κ₂ n S_C) (b : Bool) (m : ℕ) (hm : m < nodeMsgLen κ₂ n S_C) :
     (encChildBody κ₂ n S_C level T b m).elim
         (Fin.append (packNodePlaintext pt) (prfExpandBits G κ₂ T pt.prfSeed)) id =
-      packNodePlaintext (childPlaintext G T level hκ pt b) ⟨m, hm⟩ := by
+      packNodePlaintext (childPlaintext G T level pt b) ⟨m, hm⟩ := by
   simp only [encChildBody, packNodePlaintext, childPlaintext, normalPlaintext]
   by_cases hm0 : m = 0
   · simp [hm0]
@@ -550,7 +550,7 @@ private theorem eval_encChildWire {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (le
       (Fin.append (packNodePlaintext pt) (prfExpandBits G κ₂ T pt.prfSeed)) =
       Fin.append (prfChildCoins G κ₂ T hκ pt.prfSeed b)
         (BitString.ofList ((encPrefixBits κ₂ mpk).length + nodeMsgLen κ₂ n S_C)
-          (encFEEncInput ⟨κ₂, mpk, encodeNodePlaintext (childPlaintext G T level hκ pt b)⟩)) := by
+          (encFEEncInput ⟨κ₂, mpk, encodeNodePlaintext (childPlaintext G T level pt b)⟩)) := by
   funext i
   rw [eval_substituteCircuit]
   simp only [substitute, encChildSub]
@@ -576,7 +576,7 @@ private theorem eval_encChildWire {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (le
       rw [List.getElem?_append_right (by omega), encodeNodePlaintext, List.getElem?_ofFn,
         show i.val - T - (encPrefixBits κ₂ mpk).length =
           i.val - (T + (encPrefixBits κ₂ mpk).length) by omega, dite_eq_left hm, Option.getD_some]
-      exact eval_encChildBody G level T hκ pt b _ hm
+      exact eval_encChildBody G level T pt b _ hm
 
 private theorem eval_normalBranchCirc {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (G : PRG.NC0PRGFamily) {κ₂ n S_C : ℕ} (T level : ℕ) (hκ : 1 ≤ κ₂) (mpk : List Bool)
@@ -584,7 +584,7 @@ private theorem eval_normalBranchCirc {E : CompactPKFE} (hEnc : E.HasSublinearEn
     (normalBranchCirc hEnc G κ₂ n S_C level T mpk).eval interpretation (packNodePlaintext pt) =
       normalNodeOut hEnc G T level hκ mpk pt := by
   have hlen (b : Bool) : (encFEEncInput ⟨κ₂, mpk, encodeNodePlaintext
-      (childPlaintext G T level hκ pt b)⟩).length = (encPrefixBits κ₂ mpk).length +
+      (childPlaintext G T level pt b)⟩).length = (encPrefixBits κ₂ mpk).length +
       nodeMsgLen κ₂ n S_C := by
     rw [encFEEncInput_eq_prefix_append, List.length_append, length_encodeNodePlaintext]
   have hprf : (ggmExpandCircuit G κ₂ (prfDepth T) (prfNumQueries T)).eval interpretation
