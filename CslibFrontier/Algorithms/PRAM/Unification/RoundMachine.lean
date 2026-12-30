@@ -343,7 +343,8 @@ theorem Kernels.static_safe (kernels : layout.Kernels rule P w) :
     (layout.requests_safe.mono_right static)).union_left
     (kernels.publication_safe.mono Set.subset_union_left static)
 
-/-- The anchor column gives the minimum constructor ID for each current label. -/
+/-- For each label, the anchor is the least vertex with that label and a nonzero tag,
+or the sentinel `n` if there is none. -/
 @[expose] def Published (layout : RoundLayout n s M) (label : Fin n → Fin n) (tag : Fin n → ℕ)
     (mem : Memory M w) : Prop :=
   ClashFlags.Inputs.Published ⟨label, tag, fun c => (mem (layout.graph.anchors.cell c)).val⟩
