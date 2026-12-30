@@ -66,7 +66,7 @@ register_result "uc-typedpush-anonymous-credit-token" where
     advantage_voleACT_fact_typedPush_stmtBound,
     not_voleACT_fact_typedPush_immediateIssue_indistinguishableWithin_lt,
     not_voleACT_fact_typedPush_stmtBound_indistinguishableWithin_lt,
-    VOLEACTPushEmulatesFactOn.mono,
+    not_voleACTPushEmulatesFactOn_mono,
     not_voleACTPushEmulatesFactOn_execCut_immediateIssue,
     not_voleACTPushEmulatesFactOn_execCut_stmtBound
   ]
@@ -90,6 +90,6 @@ register_result "uc-typedpush-anonymous-credit-token" where
     (no nonemptiness assumption on the control reply type), hence unconditional non-emulation on \
     the ExecCap-restricted source profile (voleACTExecCutSource n control).andTester (ExecCap ...) \
     with no computability or PPT hypothesis on cfg (subsuming voleACTExecCutSource, \
-    voleACTExecCutTarget, and Profile.all via VOLEACTPushEmulatesFactOn.mono). \
+    voleACTExecCutTarget, and Profile.all via not_voleACTPushEmulatesFactOn_mono). \
     The separations concern this formulation of fact and are not attacks on the published \
     VOLE-ACT protocol; no simulator and no UC realization of fact is claimed."

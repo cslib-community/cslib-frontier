@@ -72,7 +72,8 @@ transporting the pull statements along `ucTypedPushSystem`:
 * `not_voleACT_fact_typedPush_immediateIssue_indistinguishableWithin_lt`,
   `not_voleACT_fact_typedPush_stmtBound_indistinguishableWithin_lt`: concrete
   `¬ Game.IndistinguishableWithin` forms.
-* `VOLEACTPushEmulatesFactOn.mono`: contravariant monotonicity in the source profile.
+* `not_voleACTPushEmulatesFactOn_mono`: contravariant monotonicity of non-emulation in the
+  source profile.
 * `not_voleACTPushEmulatesFactOn_execCut_immediateIssue`,
   `not_voleACTPushEmulatesFactOn_execCut_stmtBound`: unconditional asymptotic non-emulation on the
   `ExecCap`-restricted source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)`,
@@ -749,18 +750,21 @@ schedules. -/
 
 variable {cfg control}
 
-/-- Monotonicity of `VOLEACTPushEmulatesFactOn`: contravariant in source adversary eligibility and
-test admission, matching `Computational.EmulatesOn.mono`. -/
-theorem VOLEACTPushEmulatesFactOn.mono
+/-- Contrapositive monotonicity of `VOLEACTPushEmulatesFactOn`: if `voleACTProtocol cfg n` does not
+push-emulate `fact` on a profile `p'`, then it does not push-emulate `fact` on any profile `p`
+admitting every adversary and test of `p'`. Matches the contrapositive of
+`Computational.EmulatesOn.mono`. -/
+theorem not_voleACTPushEmulatesFactOn_mono
     {p p' : Computational.Profile (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n)
       (ACTFullNetR n) Q R}
-    (h : VOLEACTPushEmulatesFactOn cfg control p)
+    (h : ¬ VOLEACTPushEmulatesFactOn cfg control p')
     (hpE : ∀ A, p'.Eligible control A → p.Eligible control A)
     (hpT : ∀ A, p'.Eligible control A → ∀ C Z,
       p'.Tests (actPartyPort n) control A C Z → p.Tests (actPartyPort n) control A C Z) :
-    VOLEACTPushEmulatesFactOn cfg control p' := fun A hA =>
-  let ⟨S, hS⟩ := h A (hpE A hA)
-  ⟨S, fun C Z hZ => hS C Z (hpT A hA C Z hZ)⟩
+    ¬ VOLEACTPushEmulatesFactOn cfg control p := fun hem =>
+  h fun A hA =>
+    let ⟨S, hS⟩ := hem A (hpE A hA)
+    ⟨S, fun C Z hZ => hS C Z (hpT A hA C Z hZ)⟩
 
 private theorem not_voleACTPushEmulatesFactOn_of_advantage {t : ℕ} {C : Finset (Fin (n + 1))}
     {p : Computational.Profile (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
@@ -785,7 +789,7 @@ private theorem not_voleACTPushEmulatesFactOn_of_advantage {t : ℕ} {C : Finset
 simulators emulates `fact` for `voleACTProtocol cfg n` in push execution on the `ExecCap`-restricted
 source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)`, with no computability or
 PPT hypothesis on `cfg`. Subsumes non-emulation on `voleACTExecCutSource`, `voleACTExecCutTarget`,
-and `Computational.Profile.all (actRealNetPort n)` via `VOLEACTPushEmulatesFactOn.mono`. -/
+and `Computational.Profile.all (actRealNetPort n)` via `not_voleACTPushEmulatesFactOn_mono`. -/
 theorem not_voleACTPushEmulatesFactOn_execCut_immediateIssue {C : Finset (Fin (n + 1))}
     (h0C : (0 : Fin (n + 1)) ∉ C) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
     {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
@@ -803,7 +807,7 @@ non-emulation on `(voleACTExecCutSource n control).andTester (ExecCap ...)`, wit
 one-query test, whenever `cfg.stmtBound` infinitely often rejects the issuance statement of a
 request that `fact` admits. The issuer may be corrupted, and no computability or PPT hypothesis on
 `cfg` is assumed. Subsumes `voleACTExecCutSource`, `voleACTExecCutTarget`, and
-`Computational.Profile.all (actRealNetPort n)` via `VOLEACTPushEmulatesFactOn.mono`. -/
+`Computational.Profile.all (actRealNetPort n)` via `not_voleACTPushEmulatesFactOn_mono`. -/
 theorem not_voleACTPushEmulatesFactOn_execCut_stmtBound {C : Finset (Fin (n + 1))}
     {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
     {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
@@ -851,7 +855,8 @@ private example (cfg : VOLEACTConfig) (κ : ℕ) :
     (h2 0 3).trans (ite_eq_left (by decide)), (h2 3 2).trans (ite_eq_right (by decide))⟩
 
 -- Closed asymptotic non-emulation over every control port on the `ExecCap`-restricted source,
--- and on `voleACTExecCutSource` and `voleACTExecCutTarget` via `VOLEACTPushEmulatesFactOn.mono`.
+-- and on `voleACTExecCutSource` and `voleACTExecCutTarget` via
+-- `not_voleACTPushEmulatesFactOn_mono`.
 private example (cfg : VOLEACTConfig) {Q R : Type} (control : WordPort Q R) :
     let c : VOLEACTConfig := { cfg with maxCredit := fun _ => 2, ctxBound := fun _ => 0 }
     ¬ VOLEACTPushEmulatesFactOn (n := 1) c control
@@ -865,9 +870,10 @@ private example (cfg : VOLEACTConfig) {Q R : Type} (control : WordPort Q R) :
     (control := control) (C := ∅) (client := 1) (ctx := []) (amt := 1) (by simp) (by decide)
     (by simp) le_rfl (Filter.Frequently.of_forall fun _ => ⟨le_rfl, Nat.one_lt_two⟩)
   exact ⟨h,
-    fun hem => h (hem.mono (fun _ hA => hA) fun _ _ _ _ ⟨hZ, hcost, _⟩ => ⟨hZ, hcost⟩),
-    fun hem => h (hem.mono (fun _ ⟨hAp, _⟩ => ⟨hAp, trivial⟩)
-      fun _ _ _ _ ⟨hZ, _, hcap⟩ => ⟨hZ, hcap⟩)⟩
+    not_voleACTPushEmulatesFactOn_mono h (fun _ hA => hA)
+      (fun _ _ _ _ ⟨hZ, hcost, _⟩ => ⟨hZ, hcost⟩),
+    not_voleACTPushEmulatesFactOn_mono h (fun _ ⟨hAp, _⟩ => ⟨hAp, trivial⟩)
+      (fun _ _ _ _ ⟨hZ, _, hcap⟩ => ⟨hZ, hcap⟩)⟩
 
 -- Spend-order anonymity from a state holding two spendable notes, at the step budget `13`.
 private example (C : Finset (Fin 3)) :
