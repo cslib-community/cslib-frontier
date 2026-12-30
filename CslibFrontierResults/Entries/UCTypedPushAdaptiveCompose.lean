@@ -109,9 +109,10 @@ register_result "uc-typedpush-adaptive-composition" where
   review := .recorded
   scope := "Library-original independent formulation (not Canetti's PPT ITM composition theorem) \
     in the statistical, unbounded-local-computation, call-bounded, single-token push runtime and \
-    the snapshot adaptive-corruption model UC.Adaptive. If a subroutine push-emulates another for \
-    every initial corruption schedule, so do the hybrids built from them by UC.composeAdaptive, \
-    where one corruption query corrupts a party in the hybrid and in its subroutine together. \
+    the snapshot adaptive-corruption model UC.Adaptive. If a subroutine push-emulates another at \
+    one initial corruption schedule, so do the hybrids built from them by UC.composeAdaptive at \
+    that same schedule, where one corruption query corrupts a party in the hybrid and in its \
+    subroutine together. \
     Requires a polynomially call-bounded adaptive hybrid and ViewStableOnCorrupt for the hybrid \
     and both subroutines (vacuous for erasing protocols). One subroutine instance; no dynamic \
     spawning, multi-session replacement, write-once storage enforcement, or Word-RAM time bounds."

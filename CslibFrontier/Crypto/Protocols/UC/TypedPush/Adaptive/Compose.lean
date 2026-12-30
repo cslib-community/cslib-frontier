@@ -18,17 +18,17 @@ import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose
 /-!
 # Adaptive UC Composition in the Push Runtime
 
-If `π` push-emulates `φ` for every initial corruption schedule, then the adaptive hybrid protocol
-`ρ` calling `π` push-emulates `ρ` calling `φ`. One `.corrupt i` query corrupts party `i` in `ρ` and
-in its subroutine together (`UC.composeAdaptive`), unlike in the static-wiring theorem
-`PushEmulates.compose`, whose hybrid and subroutine have separate network ports. Hypotheses and
-conclusions quantify over all native push adversaries and environments.
+If `π` push-emulates `φ` for an initial corruption schedule `C₀`, then for the same `C₀` the
+adaptive hybrid protocol `ρ` calling `π` push-emulates `ρ` calling `φ`. One `.corrupt i` query
+corrupts party `i` in `ρ` and in its subroutine together (`UC.composeAdaptive`), unlike in the
+static-wiring theorem `PushEmulates.compose`, whose hybrid and subroutine have separate network
+ports. Hypotheses and conclusions quantify over all native push adversaries and environments.
 
-The proof transports the hypothesis to the pull model, composes there, and transports back, using
+The proof takes the native dummy simulator for `C₀` to the pull model, builds the hybrid simulator
+there, and runs it natively, using
 `CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/Emulation.lean`. The module also extends the
-modular corruption router of
-`CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/RouterBurst.lean` from embedded pull
-participants to native ones.
+modular corruption router of `CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/RouterBurst.lean`
+from embedded pull participants to native ones.
 
 ## Model and scope
 
@@ -72,46 +72,121 @@ variable {mode : UC.CorruptionMode}
   {π : UC.AdaptiveProtocol n SubIn SubOut NQ₁ NR₁ View₁}
   {φ : UC.AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂} {pρ : Polynomial ℕ}
 
+/-- Shared step of the composition theorems, at one initial corruption schedule `C₀`. A native dummy
+simulator `S_D` for the subroutine gives a native simulator for the hybrid against `A`, whose
+advantage is at most that of `S_D` in a native environment within the absorbed budget. -/
+private theorem exists_composeAdaptive_sim (hρ_view : ρ.ViewStableOnCorrupt)
+    (hπ_view : π.ViewStableOnCorrupt) (hφ_view : φ.ViewStableOnCorrupt) (hρ : ρ.PolyBounded pρ)
+    (C₀ : ℕ → Finset (Fin n)) {pD pA : Polynomial ℕ}
+    {S_D : PushAdversary (UC.AdaptiveNetQ n SubIn NQ₁) (UC.AdaptiveNetR SubOut NR₁ View₁)
+      (UC.AdaptiveNetQ n SubIn NQ₂) (UC.AdaptiveNetR SubOut NR₂ View₂)}
+    (hD : S_D.PolyBounded pD) {AIn AOut : Type}
+    {A : PushAdversary AIn AOut (UC.AdaptiveNetQ n In (NetQ ⊕ UC.RoutedNetQ n SubIn NQ₁))
+      (UC.AdaptiveNetR Out (NetR ⊕ UC.RoutedNetR SubOut NR₁) (UC.AdaptiveHybridView Viewρ View₁))}
+    (hA : A.PolyBounded pA) :
+    let pS := pushPullAdvPoly pA * (pushPullAdvPoly pD + 1 + 1) + (pushPullAdvPoly pD + 1)
+    ∃ S, PushAdversary.PolyBounded S pS ∧ ∀ Z pZ, PushEnvironment.PolyBounded Z pZ →
+      ∀ κ aux fuel, pushExecFuel (pZ.eval κ) (max (pA.eval κ) (pS.eval κ)) ≤ fuel →
+        let pZ' := UC.absorbAdaptiveCheckPoly
+          (UC.absorbPoly (pushPullEnvPoly pZ) (pushPullAdvPoly pA)) pρ
+        ∃ Z', PushEnvironment.PolyBounded Z' pZ' ∧
+          pushAdvantage (adaptivePushProtocol mode (UC.composeAdaptive ρ π) C₀)
+              (adaptivePushProtocol mode (UC.composeAdaptive ρ φ) C₀) A S Z κ aux fuel ≤
+            pushAdvantage (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀)
+              (pushDummyAdversary _ _) S_D Z' κ aux
+              (pushExecFuel (pZ'.eval κ) (pD.eval κ)) := by
+  classical
+  intro pS
+  let S₁ := pushToPullAdv S_D C₀ pD.eval (·.getD (.party none))
+  let A' := pushToPullAdv A C₀ pA.eval id
+  have hA' : A'.PolyBounded _ := pushToPullAdv_polyBounded hA C₀ id
+  let S₂ := UC.compAdaptiveSim (UC.adaptiveHybridSim mode C₀ S₁) A'
+  have hS₂ : S₂.PolyBounded pS := UC.compAdaptiveSim_polyBounded
+    (UC.adaptiveHybridSim_polyBounded mode C₀ (pushToPullAdv_polyBounded hD C₀ _)) hA'
+  refine ⟨pullToPushAdv S₂ pS.eval, pullToPushAdv_polyBounded hS₂,
+    fun Z pZ hZ κ aux fuel hf => ?_⟩
+  intro pZ'
+  have hZA := UC.absorbAdaptiveAdversary_polyBounded hA' (pushToPullEnv_polyBounded hZ id)
+  obtain ⟨W, hW, hle⟩ := UC.adaptiveAdvantage_compose_dummy_le_at mode C₀ hρ_view hπ_view hφ_view
+    S₁ _ κ aux (hρ κ) (hZA κ aux)
+  let W' : UC.AdaptiveEnvironment n SubIn SubOut (UC.AdaptiveNetQ n SubIn NQ₁)
+      (UC.AdaptiveNetR SubOut NR₁ View₁) :=
+    fun κ' z => if κ' = κ ∧ z = aux then W κ' z else pure false
+  have hW' : W'.PolyBounded pZ' := by
+    intro κ' z
+    by_cases h : κ' = κ ∧ z = aux
+    · obtain ⟨rfl, rfl⟩ := h
+      simpa only [W', pZ', and_self, ↓reduceIte, UC.eval_absorbAdaptiveCheckPoly] using hW
+    · simpa only [W', h, ↓reduceIte] using .pure _ _
+  refine ⟨pullToPushEnv W' (.party none) _, pullToPushEnv_polyBounded hW' _, ?_⟩
+  rw [← adaptiveAdvantage_pushToPullAdv mode π φ C₀ hD hW' _ κ aux le_rfl, pushAdvantage,
+    eval_pushExec_eq_adaptiveExec mode _ κ id id A Z C₀ pZ.eval pA.eval aux (hZ κ).2 (hA κ).2
+      (fun _ _ => rfl) ((pushExecFuel_mono le_rfl (le_max_left _ _)).trans hf),
+    eval_pushExec_eq_adaptiveExec mode _ κ id id _ Z C₀ pZ.eval pS.eval aux (hZ κ).2
+      (pullToPushAdv_polyBounded hS₂ κ).2 (fun _ _ => rfl)
+      ((pushExecFuel_mono le_rfl (le_max_right _ _)).trans hf),
+    eval_adaptiveExec_pushToPullAdv_pullToPushAdv (t := pS.eval) (C₀ := C₀) mode _ S₂ (hS₂ κ) rfl]
+  refine (UC.adaptiveAdvantage_compAdaptiveSim mode _ _ _ A' _ κ aux).trans_le (hle.trans_eq ?_)
+  simp only [UC.adaptiveAdvantage, UC.adaptiveExec, W', and_self, ↓reduceIte, S₁]
+
 /-- **Concrete adaptive composition in the push runtime.** Replacing the subroutine `φ` by `π` in a
-`pρ`-bounded adaptive hybrid `ρ` keeps push emulation. The error is that of the subroutine for the
-dummy adversary, at the budget of the environment that absorbs the adversary and `ρ`. -/
+`pρ`-bounded adaptive hybrid `ρ` keeps push emulation at the same initial corruption schedule `C₀`.
+The error is that of the subroutine for the dummy adversary, at the budget of the environment that
+absorbs the adversary and `ρ`. -/
 theorem PushEmulatesWithin.composeAdaptive (hρ_view : ρ.ViewStableOnCorrupt)
     (hπ_view : π.ViewStableOnCorrupt) (hφ_view : φ.ViewStableOnCorrupt) (hρ : ρ.PolyBounded pρ)
-    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h : ∀ C₀, PushEmulatesWithin (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀)
-      g ε) (C₀ : ℕ → Finset (Fin n)) :
+    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} {C₀ : ℕ → Finset (Fin n)}
+    (h : PushEmulatesWithin (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀)
+      g ε) :
     PushEmulatesWithin (adaptivePushProtocol mode (UC.composeAdaptive ρ π) C₀)
       (adaptivePushProtocol mode (UC.composeAdaptive ρ φ) C₀)
       ((UC.compSimPoly (pushPullAdvPoly g + 1)).comp
         (Polynomial.X + pushPullAdvPoly Polynomial.X))
       (fun pA pZ => ε 0 (UC.absorbAdaptiveCheckPoly
-        (UC.absorbPoly (pushPullEnvPoly pZ) (pushPullAdvPoly pA)) pρ)) :=
-  pushEmulatesWithin_of_adaptiveEmulatesWithin
-    ((adaptiveEmulatesDummyWithin_of_pushEmulatesDummyWithin fun C₁ =>
-      (h C₁).pushEmulatesDummyWithin).compose hρ_view hπ_view hφ_view hρ).emulatesWithin C₀
+        (UC.absorbPoly (pushPullEnvPoly pZ) (pushPullAdvPoly pA)) pρ)) := by
+  obtain ⟨S_D, hD, hadv⟩ := h.pushEmulatesDummyWithin
+  intro AIn AOut A pA hA
+  obtain ⟨S, hS, hb⟩ := exists_composeAdaptive_sim hρ_view hπ_view hφ_view hρ C₀ hD hA
+  refine ⟨S, _, hS, fun κ => ?_, fun Z pZ hZ κ aux fuel hf => ?_⟩
+  · rw [Polynomial.eval_comp]
+    refine (UC.simPolyBound_compSim _ _ κ).trans (Polynomial.eval_mono _ ?_)
+    simp only [pushPullAdvPoly, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X,
+      Polynomial.eval_one, Polynomial.eval_ofNat]
+    nlinarith
+  · obtain ⟨Z', hZ', hle⟩ := hb Z pZ hZ κ aux fuel hf
+    exact hle.trans (hadv Z' _ hZ' κ aux _ le_rfl)
 
 /-- **Asymptotic adaptive composition in the push runtime.** Replacing the subroutine `φ` by `π` in
-a polynomially bounded adaptive hybrid `ρ` keeps push emulation. -/
+a polynomially bounded adaptive hybrid `ρ` keeps push emulation at the same initial corruption
+schedule `C₀`. -/
 theorem PushEmulates.composeAdaptive (hρ_view : ρ.ViewStableOnCorrupt)
     (hπ_view : π.ViewStableOnCorrupt) (hφ_view : φ.ViewStableOnCorrupt) (hρ : ρ.PolyBounded pρ)
-    (h : ∀ C₀, PushEmulates (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀))
-    (C₀ : ℕ → Finset (Fin n)) :
+    {C₀ : ℕ → Finset (Fin n)}
+    (h : PushEmulates (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀)) :
     PushEmulates (adaptivePushProtocol mode (UC.composeAdaptive ρ π) C₀)
-      (adaptivePushProtocol mode (UC.composeAdaptive ρ φ) C₀) :=
-  pushEmulates_of_adaptiveEmulates (((adaptiveEmulates_iff_pushEmulates mode π φ).mpr h).compose
-    hρ_view hπ_view hφ_view hρ) C₀
+      (adaptivePushProtocol mode (UC.composeAdaptive ρ φ) C₀) := by
+  obtain ⟨S_D, pD, hD, hadv⟩ := (pushEmulates_iff_pushEmulatesDummy _ _).mp h
+  intro AIn AOut A pA hA
+  obtain ⟨S, hS, hb⟩ := exists_composeAdaptive_sim hρ_view hπ_view hφ_view hρ C₀ hD hA
+  refine ⟨S, _, hS, fun pZ => ?_⟩
+  obtain ⟨ν, hν, hν_le⟩ := hadv (UC.absorbAdaptiveCheckPoly
+    (UC.absorbPoly (pushPullEnvPoly pZ) (pushPullAdvPoly pA)) pρ)
+  refine ⟨ν, hν, fun Z hZ κ aux fuel hf => ?_⟩
+  obtain ⟨Z', hZ', hle⟩ := hb Z pZ hZ κ aux fuel hf
+  exact hle.trans (hν_le Z' hZ' κ aux _ le_rfl)
 
-/-- **Adaptive realization through a hybrid.** If `ρ` calling `φ` realizes `ψ` and `π` realizes `φ`,
-then `ρ` calling `π` realizes `ψ`. -/
+/-- **Adaptive realization through a hybrid.** If, at one initial corruption schedule `C₀`, `ρ`
+calling `φ` realizes `ψ` and `π` realizes `φ`, then `ρ` calling `π` realizes `ψ` at `C₀`. -/
 theorem PushEmulates.composeAdaptive_trans {NetQ' NetR' View' : Type}
     {ψ : UC.AdaptiveProtocol n In Out NetQ' NetR' View'} (hρ_view : ρ.ViewStableOnCorrupt)
     (hπ_view : π.ViewStableOnCorrupt) (hφ_view : φ.ViewStableOnCorrupt) (hρ : ρ.PolyBounded pρ)
-    (h : ∀ C₀, PushEmulates (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀))
-    (hψ : ∀ C₀, PushEmulates (adaptivePushProtocol mode (UC.composeAdaptive ρ φ) C₀)
-      (adaptivePushProtocol mode ψ C₀)) (C₀ : ℕ → Finset (Fin n)) :
+    {C₀ : ℕ → Finset (Fin n)}
+    (h : PushEmulates (adaptivePushProtocol mode π C₀) (adaptivePushProtocol mode φ C₀))
+    (hψ : PushEmulates (adaptivePushProtocol mode (UC.composeAdaptive ρ φ) C₀)
+      (adaptivePushProtocol mode ψ C₀)) :
     PushEmulates (adaptivePushProtocol mode (UC.composeAdaptive ρ π) C₀)
       (adaptivePushProtocol mode ψ C₀) :=
-  (PushEmulates.composeAdaptive hρ_view hπ_view hφ_view hρ h C₀).trans (hψ C₀)
+  (PushEmulates.composeAdaptive hρ_view hπ_view hφ_view hρ h).trans hψ
 
 end Compose
 
@@ -232,7 +307,7 @@ private example (C₀ : ℕ → Finset (Fin 1)) :
     · exact .pure _ _
   have h := pushEmulatesWithin_of_adaptiveEmulatesWithin echoProto_adaptiveEmulates.emulatesWithin
   exact (PushEmulatesWithin.composeAdaptive (.of_erasing rfl) (.of_erasing rfl) (.of_erasing rfl)
-    hρ h C₀).pushEmulates fun _ _ => negligible_zero
+    hρ (h C₀)).pushEmulates fun _ _ => negligible_zero
 
 end Witness
 
