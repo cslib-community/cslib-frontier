@@ -24,18 +24,16 @@ register_result "uc-typedpush-dolevstrong" where
     Cslib.Crypto.Protocols.UC.DolevStrong.typedPush_dsProtocol_dummy_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.DolevStrong.typedPush_dsProtocol_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.DolevStrong.typedPush_of_realizesWithin_dolevStrong,
-    Cslib.Crypto.Protocols.UC.DolevStrong.dsWord_execCut_dummy_typedPush_close,
+    Cslib.Crypto.Protocols.UC.DolevStrong.eval_exec_ucTypedPushSystem_dsWordProtocol_eq_ideal,
+    Cslib.Crypto.Protocols.UC.DolevStrong.eval_exec_ucTypedPushSystem_dsWordProtocol_eq_ideal_adv,
     Cslib.Crypto.Protocols.UC.DolevStrong.typedPush_dsProtocol_stepProbe_sharp,
     Cslib.Crypto.Protocols.UC.DolevStrong.typedPush_dsProtocol_pollProbe_sharp
   ]
   corollaries := [
-    Cslib.Crypto.Protocols.UC.DolevStrong.typedPush_of_realizes_dolevStrong,
-    Cslib.Crypto.Protocols.UC.DolevStrong.isQueryBounded_run_ucTypedPushSystem_dsProtocol,
-    Cslib.Crypto.Protocols.UC.DolevStrong.isQueryBounded_run_ucTypedPushSystem_dsSim,
-    Cslib.Crypto.Protocols.UC.DolevStrong.eval_run_ucTypedPushSystem_dsProtocol_none_eq_zero,
-    Cslib.Crypto.Protocols.UC.DolevStrong.eval_run_ucTypedPushSystem_dsSim_none_eq_zero,
     Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_ideal_exec_dsWord_execCut_dummy_typedPush,
-    Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_real_exec_dsWord_execCut_dummy_typedPush
+    Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_real_exec_dsWord_execCut_dummy_typedPush,
+    Cslib.Crypto.Protocols.UC.DolevStrong.eval_exec_ucTypedPushSystem_dsProtocol_honest_complete,
+    Cslib.Crypto.Protocols.UC.DolevStrong.eval_exec_ucTypedPushSystem_dsWordProtocol_honest_complete
   ]
   review := .recorded
   scope := "Independent library-original pull-to-push bridge lifts of Dolev-Strong authenticated \
@@ -45,13 +43,17 @@ register_result "uc-typedpush-dolevstrong" where
     [Canetti2020]). Fixed n and t with static corruptions; omits the two-value relay cap and \
     O(n^2) communication bound of [DolevStrong1983] Theorem 3. Concrete \
     Game.IndistinguishableWithin bounds hold at error 0 for arbitrary thresholds C.card <= t or \
-    C = Finset.univ and dishonest majority t = n - 1, plus dynamic multi-session composition under \
-    ucWithinCalls. Word-state Profile.execCut lifts inherit SteadyAdversaryAdmissible (#5293); \
-    dummy execCut lifts take a per-run query bound bZ (with isQueryBounded_of_requestCost \
-    converting #10521 requestCost bounds) and need no extra adversary query bound (tight \
-    real-only fuel ucPullBridgeFuel (bZ k z) 1 for the real strict-PPT law), while \
-    general-adversary execCut lifts take an explicit external-query bound tA k matching \
-    TypedPush.typedPush_of_close. Sharpness proves exact 4-vs-5 timeout \
+    C = Finset.univ and dishonest majority t = n - 1 (under per-test external-query bounds \
+    ProbOracleComp.IsQueryBounded on the environment), plus dynamic multi-session composition \
+    under ucWithinCalls. Honest completeness on honestBroadcastEnv holds unconditionally at \
+    ucPullBridgeFuel ((t + 3) * n + t + 2) 1 via honestBroadcastEnv_isQueryBounded. Word-state \
+    dummy and general-adversary simulations hold as exact .eval equalities (Computational.Close \
+    follows directly via Computational.Close.of_eval_eq without Profile.execCut hypotheses). \
+    Word-state Profile.execCut strict-PPT lifts inherit SteadyAdversaryAdmissible (#5293); dummy \
+    execCut strict-PPT lifts take a per-run external-query bound bZ and need no extra adversary \
+    query bound (ucPullBridgeFuel (bZ k z) 2 for ideal and tight real-only fuel \
+    ucPullBridgeFuel (bZ k z) 1 for real), while general-adversary execCut strict-PPT lifts take \
+    an explicit per-activation external-query bound tA k. Sharpness proves exact 4-vs-5 timeout \
     separation attaining ucPullBridgeFuel 1 1 = 5 (dsStepProbeEnv) and exact 2-vs-3 party-port \
     separation (dsPollProbeEnv) for every C (single-query dummy-adversary probes, not arbitrary \
     (bZ, tA))."
