@@ -57,7 +57,12 @@ register_result "uc-typedpush-otc-reactivesfe-of-bc-budgets" where
     remains sufficient from the idle state because the third query requires zeroCommitted = true \
     and wire 0 ready); (5) weighted per-query cost bound 4 * cP + 43 * cA, 47-call total-query \
     bound (0 private coins), and 180-step dummy-adversary lower bound (HasMinDummySteps) for the \
-    single-party 2-round stateful 1-bit latch environment reactiveSFEOfBCLatch1Env. Generic \
+    single-party 2-round stateful 1-bit latch environment reactiveSFEOfBCLatch1Env. Shared \
+    weighted-cost infrastructure (Machine.isCostBounded_runFrom in UC/LinkingConcrete.lean, and \
+    isCostBounded_foldlM_corrupt, AuthGMWSimWordState.QueryWeights, and \
+    AuthGMWSimWordState.QueryWeights.isCostBounded_authGMWSimWord in \
+    AuthGMWSimWordState/QueryBounds.lean) is reused by both ReactiveSFE/TypedPushOfBC/Budgets.lean \
+    and RandSFE/TypedPushOfBitOT/Budgets.lean. Generic \
     one-query real-side 4-vs-5 sharpness is reused from and recorded separately in \
     uc-typedpush-pullbridge-fuel-sharpness."
 
@@ -105,7 +110,8 @@ register_result "uc-typedpush-otc-reactivesfe-of-bc" where
     nor Finset.univ, with no PPT or steadiness premise); (2) fixed n >= 1 ([NeZero n]) \
     RuntimeBudget lifts (uncapped, reply-cap floor 0, bounding only (Z, draw), query and fuel \
     bounds on (draw kappa).eval.support only), Profile.execCut lifts (SteadyAdversaryAdmissible \
-    adversaries, direct dummyAdversary witness, HasPolyRequestCost environments), and closed \
+    adversaries, direct dummyAdversary witness, HasPolyRequestCost environments, with target-test \
+    carry independent of adversary and environment query bounds), and closed \
     strict-PPT IsPPT encBool output laws without steadiness (binary cfg.maxRounds on the real \
     side; unary on the ideal side with no separate F computability premise), transferred \
     distributionally via isPPT_typedPush_of_eq (wrapping IsPPT.congr) rather than a Turing-machine \

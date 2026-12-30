@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Rea
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Support
@@ -41,7 +41,8 @@ closed `IsPPT`, and 2-round honest-completion lifts live in the parent module
 * **Constant protocol budget and linear simulator budgets.** Because `authGMWHybridWordOfBC`'s
   party handler is pure, `reactiveSFEProtocolOfBC` inherits the sufficient constant-in-`κ`
   total-call budget `authGMWBCProtocolBudget n` (independent of `cfg` and `C`; not claimed
-  minimal). Weighted per-query costs via `OracleComp.IsCostBounded.run_interpret` yield the linear,
+  minimal). Weighted per-query costs via `Machine.isCostBounded_runFrom` and
+  `AuthGMWSimWordState.QueryWeights` yield the linear,
   `κ`/`cfg`/`C`-independent external-query budget `reactiveSFESimOfBCExtBudget n Cset` (`0` at
   `Cset = Finset.univ`, `3` at `n = 1, Cset = ∅`, `2` at `n ≥ 2, Cset = ∅`, and
   `max 3 (Cset.card + 1)` otherwise) instead of a cubic product of layer budgets, because
@@ -120,187 +121,60 @@ states; whenever `Cset ≠ Finset.univ`, this equals `reactiveSFESimOfBCExtBudge
 
 section BudgetProofs
 
+open AuthGMWSimWordState (QueryWeights)
+
 private abbrev coinCost {ι : Type} (coin : ℕ) (w : ι → ℕ) : ℕ ⊕ ι → ℕ :=
   Sum.elim (fun _ => coin) w
 
-private structure SimWeights where
-  coin : ℕ
-  vote : ℕ
-  qry : ℕ
-  dw : ℕ
-  do_ : ℕ
-  ab : ℕ
-
-private def SimWeights.ideal {n : ℕ} (wt : SimWeights) :
-    RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n) → ℕ
-  | .inl (_, .queryOpen _) => wt.qry
-  | .inl _ => wt.vote
-  | .inr (.queryWire _ _) | .inr (.queryOpen _ _) => wt.qry
-  | .inr (.deliverWire _ _) => wt.dw
-  | .inr (.deliverOpen _ _) => wt.do_
-  | .inr .abort => wt.ab
-
-private def SimWeights.real {n : ℕ} (wt : SimWeights) (Cset : Finset (Fin n)) :
-    AuthGMWRealQ n → ℕ
-  | .inl _ => 0
-  | .inr (.sub j _) => Fin.cases 0 (fun _ => wt.coin) j
-  | .inr (.outer nq) => match nq with
-    | .initZero _ | .finishInputShare _ _ | .finishAndShare _ _ | .sacFinishProd _ _ _
-    | .sacOpenV _ _ _ | .sacVerify _ _ _ | .syncVerify _ => 0
-    | .sacStart i _ _ | .sacCommitCoin i _ _ | .sacOpenCoin i _ _ | .sacOpenD i _ _ =>
-      if i ∈ Cset then 0 else wt.coin
-    | .syncCommitMask sk | .syncRespond sk _ => if sk.sender ∈ Cset then 0 else wt.coin
-    | .syncChallenge sk _ => if sk.verifier ∈ Cset then 0 else wt.coin
-    | .startWire i _ _ | .startOpen i _ _ => if i ∈ Cset then 0 else wt.qry
-    | .sendOpen s _ r =>
-      if s ∈ Cset then 0 else if r ∈ Cset then Cset.card * wt.vote + wt.do_ + wt.qry else wt.coin
-    | .finalizeOpen _ r => if r ∈ Cset then 0 else Cset.card * wt.vote + wt.do_
-    | .finalizeWire _ _ => if Cset = Finset.univ then 0 else Cset.card * wt.vote + wt.dw
-    | .abort => if Cset = Finset.univ ∨ Cset = ∅ then 0 else wt.ab
-
-private def SimWeights.bcCap (wt : SimWeights) (n : ℕ) (Cset : Finset (Fin n)) : ℕ :=
+private def bcCap (wt : QueryWeights) (n : ℕ) (Cset : Finset (Fin n)) : ℕ :=
   if Cset = Finset.univ then (if 2 ≤ n then wt.coin else 0)
-  else if n = 1 then max (3 * wt.qry) (max wt.coin (max wt.do_ wt.dw))
-  else if Cset = ∅ then max (2 * wt.coin) (max (wt.qry + wt.coin) (max wt.do_ wt.dw))
-  else max (2 * wt.coin) (max (wt.qry + wt.coin)
-    (max (Cset.card * wt.vote + wt.do_ + wt.qry) (max (Cset.card * wt.vote + wt.dw) wt.ab)))
+  else if n = 1 then max (3 * wt.backQuery) (max wt.coin (max wt.deliverOpen wt.deliverWire))
+  else if Cset = ∅ then
+    max (2 * wt.coin) (max (wt.backQuery + wt.coin) (max wt.deliverOpen wt.deliverWire))
+  else max (2 * wt.coin) (max (wt.backQuery + wt.coin)
+    (max (Cset.card * wt.vote + wt.deliverOpen + wt.partyQueryOpen)
+      (max (Cset.card * wt.vote + wt.deliverWire) wt.abort)))
 
-private theorem cost_runFrom {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : Machine I E} {coin b : ℕ} {cI : ιI → ℕ} {cE : ιE → ℕ}
-    (hM : ∀ q s, ((M.handle q).run s).IsCostBounded (coinCost coin cI) (cE q))
-    {prog : ProbOracleComp E α} (hp : prog.IsCostBounded (coinCost coin cE) b) (s : M.State) :
-    (M.runFrom prog s).IsCostBounded (coinCost coin cI) b :=
-  OracleComp.IsCostBounded.run_interpret (fun
-    | .inl m, _ => by
-      simp only [Machine.handler, OracleComp.sumHandler, StateT.run_lift,
-        ProbOracleComp.sample_unifFin, bind_pure_comp, OracleComp.isCostBounded_map_iff]
-      exact OracleComp.IsCostBounded.query (Sum.inl m)
-    | .inr q, st => hM q st) hp s
-
-private theorem cost_foldlM_corrupt {n : ℕ} {ι : Type} {I : ι → Type} {cost : ℕ ⊕ ι → ℕ}
-    (Cset : Finset (Fin n)) (k : ℕ) (body : Fin n → ProbOracleComp I Unit)
-    (hb : ∀ j ∈ Cset, (body j).IsCostBounded cost k) :
-    ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then body j else pure ()) ()).IsCostBounded
-      cost (Cset.card * k) := by
-  have hlist : ∀ l : List (Fin n),
-      (l.foldlM (fun _ j => if j ∈ Cset then body j else pure ()) ()).IsCostBounded
-        cost ((l.filter fun j => decide (j ∈ Cset)).length * k) := fun l => by
-    induction l with
-    | nil => exact .pure () _
-    | cons j js ih =>
-      simp only [List.foldlM_cons, List.filter_cons]
-      by_cases hj : j ∈ Cset
-      · simp only [hj, ↓reduceIte, decide_true, List.length_cons, Nat.succ_mul, Nat.add_comm _ k]
-        exact (hb j hj).bind fun _ => ih
-      · simpa only [hj, ↓reduceIte, decide_false, Bool.false_eq_true, pure_bind] using ih
-  have hlen : ((List.finRange n).filter fun j => decide (j ∈ Cset)).length = Cset.card := by
-    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _)]
-    congr 1
-    ext j
-    simp
-  exact hlen ▸ hlist (List.finRange n)
-
-private theorem cost_authGMWSimWord {n : ℕ} (wt : SimWeights) (cap : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin n)) (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) :
-    (((authGMWSimWord n cap κ Cset).handle q).run s).IsCostBounded
-      (coinCost wt.coin wt.ideal) (wt.real Cset q) := by
-  let c := coinCost (ι := RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n)) wt.coin wt.ideal
-  have hcoin {α : Type} {p : ProbComp α} (hp : p.IsQueryBounded 1) :
-      (ProbOracleComp.sample (spec := AuthGMWSim.IdealNetSpec n) p).IsCostBounded c wt.coin := by
-    have hh := OracleComp.IsCostBounded.interpret (cost' := c)
-      (fun k => OracleComp.IsCostBounded.query (spec := probOracleSpec (AuthGMWSim.IdealNetSpec n))
-        (Sum.inl k))
-      (hp.mul_of_le (c := wt.coin) (cost' := fun _ => wt.coin) fun _ => by simp)
-    simpa only [ProbOracleComp.sample, OracleComp.substitute_eq_interpret, Nat.one_mul] using hh
-  have hqB (bq : AuthGMWBackQ n) :
-      (AuthGMWSim.qIdealBack bq).IsCostBounded c (wt.ideal (.inr bq)) :=
-    (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr bq))).bind_zero_right fun r => by
-      cases r <;> exact .pure _ 0
-  have hqP (i : Fin n) (x : AuthGMWInput n) :
-      (AuthGMWSim.qIdealParty i x).IsCostBounded c (wt.ideal (.inl (i, x))) :=
-    (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl (i, x)))).bind_zero_right fun r => by
-      cases r <;> exact .pure _ 0
-  have hfc (f : Fin n → AuthGMWInput n) (hf : ∀ j, wt.ideal (.inl (j, f j)) ≤ wt.vote) :
-      (AuthGMWSim.forCorrupt Cset f).IsCostBounded c (Cset.card * wt.vote) :=
-    cost_foldlM_corrupt Cset wt.vote _ fun j _ => ((hqP j (f j)).mono (hf j)).bind_pure
-  have hneU (hp : AuthGMWSim.pivot? Cset ≠ none) : Cset ≠ Finset.univ := fun h =>
-    hp (by simp [h, AuthGMWSim.pivot?])
-  have hneE : Cset.Nonempty → Cset ≠ ∅ := Finset.Nonempty.ne_empty
-  rcases q with _ | (nq | ⟨j, subQ⟩)
-  · exact .pure _ 0
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    cases nq <;> dsimp only [AuthGMWSimWordState.simNetWord, SimWeights.real,
-      AuthGMWSimWordState.simStartWireWord, AuthGMWSimWordState.simSacStartWord,
-      AuthGMWSimWordState.simSacCommitCoinWord, AuthGMWSimWordState.simSacOpenCoinWord,
-      AuthGMWSimWordState.simSacOpenDWord, AuthGMWSimWordState.simSyncCommitMaskWord,
-      AuthGMWSimWordState.simSyncChallengeWord, AuthGMWSimWordState.simSyncRespondWord,
-      AuthGMWSimWordState.simStartOpenWord, AuthGMWSimWordState.simSendOpenWord,
-      AuthGMWSimWordState.simFinalizeOpenWord, AuthGMWSimWordState.simFinalizeWireWord,
-      AuthGMWSimWordState.simAbortWord]
-    all_goals repeat' (first
-      | exact .pure _ _
-      | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      | split
-      | exact (hcoin unifBool_isQueryBounded).bind_pure
-      | exact (hqB _).bind_pure
-      | exact (hqB _).bind_zero_right fun _ => by split <;> exact .pure _ 0
-      | exact (hfc _ fun _ => le_rfl).bind fun _ => (hqB _).bind_pure
-      | exact (hfc _ fun _ => by cases ‹AuthGMWWireOp n› <;> exact le_rfl).bind fun _ =>
-          (hqB _).bind_pure
-      | exact ((hfc _ fun _ => le_rfl).bind fun _ => (hqB _).bind fun _ =>
-          (hqP _ _).bind_pure).mono (Nat.add_assoc _ _ _).ge)
-    all_goals exact False.elim (by simp_all)
-  · refine Fin.cases (fun _ => .pure _ 0) (fun e subQ => ?_) j subQ
-    simp only [authGMWSimWord, StateT.run, AuthGMWSimWordState.handleWord,
-      AuthGMWSimWordState.simSubWord, SimWeights.real, Fin.cases_succ]
-    refine (hcoin ?_).bind_pure
-    rcases subQ with ⟨i, x⟩ | bq
-    · dsimp only [AuthGMWSimWordState.simPairRoutedWord]
-      repeat' (first | exact .pure _ 1 | split)
-    · refine OracleComp.IsCostBounded.bind_pure ?_
-      cases bq <;> dsimp only [AuthGMWSimWordState.simPairBackdoorWord]
-      all_goals repeat' (first | exact unifBool_isQueryBounded.bind_pure | exact .pure _ 1 | split)
-
-private theorem real_le_bcCap {n : ℕ} (wt : SimWeights) (Cset : Finset (Fin n))
-    (q : AuthGMWRealQ n) : wt.real Cset q ≤ wt.bcCap n Cset := by
+private theorem real_le_bcCap {n : ℕ} (wt : QueryWeights) (Cset : Finset (Fin n))
+    (q : AuthGMWRealQ n) : wt.real Cset q ≤ bcCap wt n Cset := by
   rcases q with _ | (nq | ⟨j, _⟩)
   · exact Nat.zero_le _
   · by_cases hu : Cset = Finset.univ
     · subst hu
-      cases nq <;> simp [SimWeights.real, SimWeights.bcCap]
+      cases nq <;> simp [QueryWeights.real, bcCap]
     · by_cases h1 : n = 1
       · subst h1
         have he : Cset = ∅ := (corruptSet_empty_or_univ_of_le_one le_rfl Cset).resolve_right hu
         subst he
-        cases nq <;> simp only [SimWeights.real, SimWeights.bcCap, hu, Finset.notMem_empty,
+        cases nq <;> simp only [QueryWeights.real, bcCap, hu, Finset.notMem_empty,
           Finset.card_empty, Nat.zero_mul, Nat.zero_add, or_true, ↓reduceIte] <;> omega
       · by_cases he : Cset = ∅
         · subst he
-          cases nq <;> simp [SimWeights.real, SimWeights.bcCap, hu, h1]
-        · cases nq <;> simp only [SimWeights.real, SimWeights.bcCap, hu, h1, he, ↓reduceIte,
+          cases nq <;> simp [QueryWeights.real, bcCap, hu, h1]
+        · cases nq <;> simp only [QueryWeights.real, bcCap, hu, h1, he, ↓reduceIte,
             false_or] <;> (try split_ifs) <;> omega
-  · dsimp only [SimWeights.real]
+  · dsimp only [QueryWeights.real]
     refine Fin.cases (Nat.zero_le _) (fun e => ?_) j
     have hn : 2 ≤ n := by
       match n with
       | 0 | 1 => exact Fin.elim0 e
       | _ + 2 => omega
-    simp only [SimWeights.bcCap, Fin.cases_succ, hn, ↓reduceIte]
+    simp only [bcCap, Fin.cases_succ, hn, ↓reduceIte]
     split_ifs <;> omega
 
-private theorem cost_authGMWSimWordOfBC_one (wt : SimWeights) (cap : ℕ → ℕ) (κ : ℕ)
+private theorem cost_authGMWSimWordOfBC_one (wt : QueryWeights) (cap : ℕ → ℕ) (κ : ℕ)
     (Cset : Finset (Fin 1)) (q : AuthGMWBCRealQ 1)
     (s : (authGMWSimWordOfBC 1 cap κ Cset).State) :
     (((authGMWSimWordOfBC 1 cap κ Cset).handle q).run s).IsCostBounded
-      (coinCost wt.coin wt.ideal) (wt.bcCap 1 Cset) := by
+      (coinCost wt.coin wt.ideal) (bcCap wt 1 Cset) := by
   let cP := Sum.elim (wt.ideal (n := 1)) (wt.real Cset)
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (cost_runFrom (cE := cP) (fun pq st => ?_)
-    ?_ s.2)
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (Machine.isCostBounded_runFrom (cJ := cP) (fun pq st => ?_) ?_ s.2)
   · rcases pq with iq | rq
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
         (OracleComp.IsCostBounded.query (Sum.inr iq))
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (cost_authGMWSimWord wt cap κ Cset rq st)
+        (wt.isCostBounded_authGMWSimWord cap κ Cset rq st)
   · have hsim (rq : AuthGMWCompNetQ 1) : (AuthGMWBCRelay.relay1SimCall rq).IsCostBounded
         (coinCost wt.coin cP) (wt.real Cset (.inr rq)) :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -329,20 +203,20 @@ private theorem cost_authGMWSimWordOfBC_one (wt : SimWeights) (cap : ℕ → ℕ
         | none =>
           have hu : Cset ≠ Finset.univ := fun h => hg.1 (h ▸ Finset.mem_univ _)
           refine ((hbk _).bind fun _ => (hbk _).bind fun _ => (hsim _).bind_pure).mono ?_
-          simp only [SimWeights.ideal, SimWeights.real, SimWeights.bcCap, hu, ↓reduceIte]
+          simp only [QueryWeights.ideal, QueryWeights.real, bcCap, hu, ↓reduceIte]
           split_ifs <;> omega
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ _)
     · refine Fin.cases (fun _ => .pure _ _) (fun j' sq' => ?_) j sq
       exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hsim (.sub j' sq'))).mono
         (real_le_bcCap wt Cset _)
 
-private theorem cost_authGMWSimWordOfBC_ne_one {n : ℕ} (hn : n ≠ 1) (wt : SimWeights)
+private theorem cost_authGMWSimWordOfBC_ne_one {n : ℕ} (hn : n ≠ 1) (wt : QueryWeights)
     (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) (q : AuthGMWBCRealQ n)
     (s : (compSim (authGMWSimWord n cap) (authGMWBCRelay n cap) κ Cset).State) :
     (((compSim (authGMWSimWord n cap) (authGMWBCRelay n cap) κ Cset).handle q).run s).IsCostBounded
-      (coinCost wt.coin wt.ideal) (wt.bcCap n Cset) := by
+      (coinCost wt.coin wt.ideal) (bcCap wt n Cset) := by
   refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (cost_runFrom (cost_authGMWSimWord wt cap κ Cset) ?_ s.2)
+    (Machine.isCostBounded_runFrom (wt.isCostBounded_authGMWSimWord cap κ Cset) ?_ s.2)
   have hcall (rq : AuthGMWCompNetQ n) : (AuthGMWBCRelay.relayCall rq).IsCostBounded
       (coinCost wt.coin (wt.real Cset)) (wt.real Cset (.inr rq)) :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -368,15 +242,15 @@ private theorem cost_authGMWSimWordOfBC_ne_one {n : ℕ} (hn : n ≠ 1) (wt : Si
             rfl
           subst hnq
           exact ((hcall _).bind fun _ => (hcall _).bind_pure).mono (by
-            simpa only [SimWeights.real, Nat.add_zero] using
+            simpa only [QueryWeights.real, Nat.add_zero] using
               hle (.outer (.syncRespond sk false)))
         · dsimp only
           split_ifs <;> try exact .pure _ _
           have hsp : (AuthGMWBCRelay.relaySyncPeers Cset fun j =>
               .startOpen j w r).IsCostBounded (coinCost wt.coin (wt.real Cset)) 0 := by
             simpa only [Nat.mul_zero, AuthGMWBCRelay.relaySyncPeers] using
-              cost_foldlM_corrupt Cset 0 _ fun j hj =>
-                (hcall (.outer (.startOpen j w r))).bind_pure.mono (by simp [SimWeights.real, hj])
+              isCostBounded_foldlM_corrupt Cset 0 _ fun j hj =>
+                (hcall (.outer (.startOpen j w r))).bind_pure.mono (by simp [QueryWeights.real, hj])
           exact (hsp.bind fun _ => (hcall (.outer nq)).bind_pure).mono
             (by simpa only [Nat.zero_add] using hle _)
     | some key =>
@@ -391,18 +265,24 @@ private theorem cost_authGMWSimWordOfBC_ne_one {n : ℕ} (hn : n ≠ 1) (wt : Si
       · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hcall _)).mono (hle _)
       · refine ((hcall _).bind fun _ =>
           (OracleComp.isCostBounded_map_iff _ _ _).mpr (hcall _)).mono ?_
-        simp only [SimWeights.real, SimWeights.bcCap, hu, hn, ↓reduceIte]
+        simp only [QueryWeights.real, bcCap, hu, hn, ↓reduceIte]
         split_ifs <;> omega
       · cases AuthGMWBCRelay.openProbe? i r <;> try exact .pure _ _
         refine ((hcall _).bind fun _ => (hcall _).bind_pure).mono ?_
-        simp only [SimWeights.real, SimWeights.bcCap, hu, hn, ↓reduceIte, Fin.cases_succ]
+        simp only [QueryWeights.real, bcCap, hu, hn, ↓reduceIte, Fin.cases_succ]
         split_ifs <;> omega
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ _)
   · refine Fin.cases (fun _ => .pure _ _) (fun j' sq' => ?_) j sq
     exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hcall (.sub j' sq'))).mono (hle _)
 
-private def rsfeWeights {n : ℕ} (coin : ℕ) (Cset : Finset (Fin n)) : SimWeights :=
-  ⟨coin, 0, 1, Cset.card + 1, 2, 1⟩
+private def rsfeWeights {n : ℕ} (coin : ℕ) (Cset : Finset (Fin n)) : QueryWeights where
+  coin := coin
+  vote := 0
+  partyQueryOpen := 1
+  backQuery := 1
+  deliverWire := Cset.card + 1
+  deliverOpen := 2
+  abort := 1
 
 private def rsfeOuterCost {n : ℕ} (coin : ℕ) (Cset : Finset (Fin n)) :
     ReactiveSFERealQ n → ℕ
@@ -421,7 +301,8 @@ private theorem cost_reactiveSFESim {n : ℕ} (coin : ℕ) (cfg : ReactiveSFEPar
   have hpoll (r : ℕ) : (reactiveSFEPollSubmitted n r).IsCostBounded c 1 :=
     (hq _).bind_zero_right fun rep => by rcases rep with _ | (_ | _) <;> exact .pure _ 0
   rcases q with _ | (⟨⟩ | (⟨_, x⟩ | bq)) <;>
-    dsimp only [reactiveSFESimHandle, StateT.run, rsfeOuterCost, rsfeWeights, SimWeights.ideal] <;>
+    dsimp only [reactiveSFESimHandle, StateT.run, rsfeOuterCost, rsfeWeights,
+      QueryWeights.ideal] <;>
     try exact .pure _ _
   · split_ifs <;> try exact .pure _ _
     cases x with
@@ -441,7 +322,8 @@ private theorem cost_reactiveSFESim {n : ℕ} (coin : ℕ) (cfg : ReactiveSFEPar
       refine OracleComp.IsCostBounded.bind_pure ?_
       dsimp only [reactiveSFEDeliverWireSync, reactiveSFEFlushCorrupt]
       split_ifs <;> try exact .pure _ _
-      simpa only [Nat.mul_one] using cost_foldlM_corrupt Cset 1 _ fun _ _ => (hq _).bind_pure
+      simpa only [Nat.mul_one] using
+        isCostBounded_foldlM_corrupt Cset 1 _ fun _ _ => (hq _).bind_pure
     · refine (hpoll _).bind (m := 1) fun _ => OracleComp.IsCostBounded.bind_pure ?_
       dsimp only [reactiveSFEDeliverOpenSync]
       split_ifs <;> first | exact (hq _).bind_pure | exact .pure _ _
@@ -452,9 +334,9 @@ private theorem cost_reactiveSFESimOfBC (coin n : ℕ) (cfg : ReactiveSFEParams)
     (q : RoutedNetQ n ReactiveSFEInput (ReactiveSFEOfBCNetQ n))
     (s : (reactiveSFESimOfBC n cfg C κ Cset).State) :
     (((reactiveSFESimOfBC n cfg C κ Cset).handle q).run s).IsCostBounded
-      (coinCost coin fun _ => 1) ((rsfeWeights coin Cset).bcCap n Cset) := by
+      (coinCost coin fun _ => 1) (bcCap (rsfeWeights coin Cset) n Cset) := by
   refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (cost_runFrom (cost_reactiveSFESim coin cfg C κ Cset) ?_ s.2)
+    (Machine.isCostBounded_runFrom (cost_reactiveSFESim coin cfg C κ Cset) ?_ s.2)
   rcases q with p | (⟨⟩ | sq)
   · exact ((OracleComp.isCostBounded_run_lift_map s.1).mpr
       (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl p)))).mono (Nat.zero_le _)
@@ -517,7 +399,7 @@ theorem reactiveSFEProtocolOfBC_isBounded (n : ℕ) (cfg : ReactiveSFEParams)
     · exact hrout.2 (.inr rq) st
   change OracleComp.IsCostBounded (fun _ => 1) _ _
   rw [← h1]
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (cost_runFrom hM ?_ sP)
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (Machine.isCostBounded_runFrom hM ?_ sP)
   rcases q with ⟨_, x⟩ | (⟨⟩ | rq)
   · dsimp only [hybridWrap, hybridWrapWith, StateT.run, liftParty]
     refine (OracleComp.IsCostBounded.interpret (cost := coinCost 1 fun _ => 0) (fun
@@ -539,19 +421,19 @@ theorem authGMWSimWordOfBC_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ :
     (Cset : Finset (Fin n)) :
     (authGMWSimWordOfBC n cap κ Cset).IsExtQueryBounded (authGMWSimWordOfBCExtBudget n Cset) := by
   intro q s
-  let wt : SimWeights := ⟨0, 1, 1, 1, 1, 1⟩
+  let wt : QueryWeights := ⟨0, 1, 1, 1, 1, 1, 1⟩
   have hid : wt.ideal (n := n) = fun _ => 1 := funext fun
     | .inl (_, x) => by cases x <;> rfl
     | .inr bq => by cases bq <;> rfl
   have h : (((authGMWSimWordOfBC n cap κ Cset).handle q).run s).IsCostBounded
-      (coinCost wt.coin wt.ideal) (wt.bcCap n Cset) :=
+      (coinCost wt.coin wt.ideal) (bcCap wt n Cset) :=
     match n with
     | 1 => cost_authGMWSimWordOfBC_one wt cap κ Cset q s
     | 0 => cost_authGMWSimWordOfBC_ne_one (by decide) wt cap κ Cset q s
     | _ + 2 => cost_authGMWSimWordOfBC_ne_one (by omega) wt cap κ Cset q s
   rw [hid] at h
   refine h.mono ?_
-  simp only [SimWeights.bcCap, authGMWSimWordOfBCExtBudget, wt, Nat.mul_one, Nat.mul_zero]
+  simp only [bcCap, authGMWSimWordOfBCExtBudget, wt, Nat.mul_one, Nat.mul_zero]
   split_ifs <;> omega
 
 /-- Every activation of `reactiveSFESimOfBC n cfg C κ Cset` makes at most
@@ -563,7 +445,7 @@ theorem reactiveSFESimOfBC_isExtQueryBounded (n : ℕ) (cfg : ReactiveSFEParams)
   intro q s
   have hcard : Cset.card ≤ n := (Finset.card_le_univ Cset).trans_eq (Fintype.card_fin n)
   refine (cost_reactiveSFESimOfBC 0 n cfg C κ Cset q s).mono ?_
-  simp only [SimWeights.bcCap, rsfeWeights, reactiveSFESimOfBCExtBudget, Nat.mul_zero]
+  simp only [bcCap, rsfeWeights, reactiveSFESimOfBCExtBudget, Nat.mul_zero]
   split_ifs <;> simp_all
 
 /-- Every activation (and initialization) of `reactiveSFESimOfBC n cfg C κ Cset` makes at most
@@ -586,7 +468,7 @@ theorem reactiveSFESimOfBC_isBounded (n : ℕ) (cfg : ReactiveSFEParams)
   rw [h1] at h
   have hcard : Cset.card ≤ n := (Finset.card_le_univ Cset).trans_eq (Fintype.card_fin n)
   refine h.mono ?_
-  simp only [SimWeights.bcCap, rsfeWeights, reactiveSFESimOfBCCallBudget,
+  simp only [bcCap, rsfeWeights, reactiveSFESimOfBCCallBudget,
     reactiveSFESimOfBCExtBudget, Nat.mul_zero, Nat.mul_one]
   split_ifs <;> simp_all
 
@@ -966,15 +848,6 @@ outputs `[b₀]`. -/
               | some (.output v₀), some (.output v₁) => decide (v₀ = [false] ∧ v₁ = [b₀])
               | _, _ => false)))
 
-private def latch1Sched (r : ℕ) : List (AuthGMWNetQ 1) :=
-  let code := (reactiveSFEOfBCLatch1Circuit 0).code
-  (reactiveSFERoundWireSpec 1 1 1 code r).flatMap (fun
-    | (w, .input owner) =>
-      [.startWire 0 w (.input owner), .finishInputShare 0 w, .finalizeWire w (.input owner)]
-    | (w, .gate g) => [.startWire 0 w (.gate g), .finalizeWire w (.gate g)]) ++
-  (reactiveSFERoundOpenWires 1 1 1 code r 0).flatMap fun w =>
-    [.startOpen 0 w 0, .finalizeOpen w 0]
-
 /-- Weighted per-query cost bound for `reactiveSFEOfBCLatch1Env b₀ b₁` (`4` party queries, `43`
 adversary scheduling queries, `0` private coin draws; coin cost is unconstrained). -/
 theorem isCostBounded_reactiveSFEOfBCLatch1Env (b₀ b₁ : Bool) (κ : ℕ) (z : List Bool)
@@ -986,10 +859,11 @@ theorem isCostBounded_reactiveSFEOfBCLatch1Env (b₀ b₁ : Bool) (κ : ℕ) (z 
   let S := execSpec 1 ReactiveSFEInput (SFEOutput (List Bool))
     (RoutedNetQ 1 ReactiveSFEInput (ReactiveSFEOfBCNetQ 1))
     (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 1))
-  have hsend (qs : List (AuthGMWNetQ 1)) {k : ProbOracleComp S Bool} {m : ℕ}
-      (hk : k.IsCostBounded cost m) :
+  have hsend (qs : List (AuthGMWNetQ 1)) (len : ℕ) (hlen : qs.length = len)
+      {k : ProbOracleComp S Bool} {m : ℕ} (hk : k.IsCostBounded cost m) :
       (qs.foldr (fun q acc => queryAdv (.inr (.inr (.inr (.outer (.step q))))) >>= fun _ => acc)
-        k).IsCostBounded cost (qs.length * cA + m) := by
+        k).IsCostBounded cost (len * cA + m) := by
+    subst hlen
     induction qs with
     | nil => simpa only [List.foldr_nil, List.length_nil, Nat.zero_mul, Nat.zero_add]
     | cons _ qs ih =>
@@ -1001,12 +875,8 @@ theorem isCostBounded_reactiveSFEOfBCLatch1Env (b₀ b₁ : Bool) (κ : ℕ) (z 
       {m : ℕ} (hk : ∀ r, (k r).IsCostBounded cost m) :
       (queryParty 0 x >>= k).IsCostBounded cost (cP + m) :=
     ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl (0, x)))).mono (hP _)).bind hk
-  have hl0 : (latch1Sched 0).length = 21 := by decide
-  have hl1 : (latch1Sched 1).length = 21 := by decide
-  refine (hqp fun _ => hsend (.initZero 0 :: latch1Sched 0) (hqp fun _ => hqp fun _ =>
-    hsend (latch1Sched 1) (hqp fun _ => .pure _ 0))).mono ?_
-  simp only [List.length_cons, hl0, hl1]
-  omega
+  exact (hqp fun _ => hsend _ 22 (by decide) (hqp fun _ => hqp fun _ =>
+    hsend _ 21 (by decide) (hqp fun _ => .pure _ 0))).mono (by omega)
 
 /-- `reactiveSFEOfBCLatch1Env b₀ b₁` makes at most `47` total calls (4 party queries, 43 adversary
 scheduling queries, 0 private coin draws) at every `κ` and `z`. -/
@@ -1024,21 +894,18 @@ theorem hasMinDummySteps_reactiveSFEOfBCLatch1Env (b₀ b₁ : Bool) (κ : ℕ) 
     (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 1))
   let send (qs : List (AuthGMWNetQ 1)) (k : ProbOracleComp S Bool) :=
     qs.foldr (fun q acc => queryAdv (.inr (.inr (.inr (.outer (.step q))))) >>= fun _ => acc) k
-  have hms (qs : List (AuthGMWNetQ 1)) (k : ProbOracleComp S Bool) (m : ℕ)
-      (hk : HasMinDummySteps k m) : HasMinDummySteps (send qs k) (4 * qs.length + m) := by
+  have hms (qs : List (AuthGMWNetQ 1)) (k : ProbOracleComp S Bool) (m tot : ℕ)
+      (htot : 4 * qs.length + m = tot) (hk : HasMinDummySteps k m) :
+      HasMinDummySteps (send qs k) tot := by
+    subst htot
     induction qs with
     | nil => simpa only [send, List.foldr_nil, List.length_nil, Nat.mul_zero, Nat.zero_add]
     | cons _ qs ih =>
       intro _
       change HasMinDummySteps (send qs k) (4 * (qs.length + 1) + m - 4)
       rwa [show 4 * (qs.length + 1) + m - 4 = 4 * qs.length + m by omega]
-  intro _
-  change HasMinDummySteps _ 178
-  rw [show (178 : ℕ) = 4 * (AuthGMWNetQ.initZero 0 :: latch1Sched 0).length + 90 by decide]
-  refine hms _ _ 90 fun _ _ => ?_
-  change HasMinDummySteps _ 86
-  rw [show (86 : ℕ) = 4 * (latch1Sched 1).length + 2 by decide]
-  exact hms _ _ 2 fun _ => rfl
+  exact fun _ => hms _ _ 90 178 (by decide) fun _ _ =>
+    hms _ _ 2 86 (by decide) fun _ => rfl
 
 -- Concrete budget values across all branches (n = 0, n = 1, and Cset = Finset.univ).
 private example :

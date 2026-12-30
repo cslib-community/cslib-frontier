@@ -547,22 +547,23 @@ theorem reactiveSFEOfBC_typedPush_execCut_of_syncBarrier {AdvQ AdvR : Type}
     let tgt := Computational.Profile.execCut (reactiveSFEPartyPort n) (reactiveSFEBackPort n) ctl
       (fReactiveSFE n cfg F).toProtocol
     tgt.Eligible ctl (compSim (reactiveSFESimOfBC n cfg C) A) ∧
-      ∀ (Cset : Finset (Fin n)) {tA : ℕ → ℕ}, (∀ κ, (A κ Cset).IsExtQueryBounded (tA κ)) →
-        ∀ (Z : Environment n ReactiveSFEInput (SFEOutput (List Bool)) AdvQ AdvR),
-          (reactiveSFEOfBCExecCutSource n ctl).Tests (reactiveSFEPartyPort n) ctl A Cset Z →
-          tgt.Tests (reactiveSFEPartyPort n) ctl (compSim (reactiveSFESimOfBC n cfg C) A) Cset Z ∧
-            ∀ {bZ fuelR fuelI : ℕ → List Bool → ℕ},
-              (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
-              (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuelR κ z) →
-              (∀ κ z, ucPullBridgeFuel (bZ κ z)
-                (tA κ * reactiveSFESimOfBCExtBudget n Cset) ≤ fuelI κ z) →
-              Computational.Close
-                (fun κ z => TypedPush.exec
-                  (ucTypedPushSystem (reactiveSFEProtocolOfBC n cfg C) A Cset Z κ) z (fuelR κ z))
-                (fun κ z => TypedPush.exec (ucTypedPushSystem (fReactiveSFE n cfg F).toProtocol
-                  (compSim (reactiveSFESimOfBC n cfg C) A) Cset Z κ) z (fuelI κ z)) := by
+      ∀ (Cset : Finset (Fin n))
+        (Z : Environment n ReactiveSFEInput (SFEOutput (List Bool)) AdvQ AdvR),
+        (reactiveSFEOfBCExecCutSource n ctl).Tests (reactiveSFEPartyPort n) ctl A Cset Z →
+        tgt.Tests (reactiveSFEPartyPort n) ctl (compSim (reactiveSFESimOfBC n cfg C) A) Cset Z ∧
+          ∀ {tA : ℕ → ℕ} {bZ fuelR fuelI : ℕ → List Bool → ℕ},
+            (∀ κ, (A κ Cset).IsExtQueryBounded (tA κ)) →
+            (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuelR κ z) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z)
+              (tA κ * reactiveSFESimOfBCExtBudget n Cset) ≤ fuelI κ z) →
+            Computational.Close
+              (fun κ z => TypedPush.exec
+                (ucTypedPushSystem (reactiveSFEProtocolOfBC n cfg C) A Cset Z κ) z (fuelR κ z))
+              (fun κ z => TypedPush.exec (ucTypedPushSystem (fReactiveSFE n cfg F).toProtocol
+                (compSim (reactiveSFESimOfBC n cfg C) A) Cset Z κ) z (fuelI κ z)) := by
   have hw := reactiveSFEOfBC_execCut_witness_of_syncBarrier n C hR hwS hwI hC hCeval ctl hA
-  exact ⟨hw.eligible, fun Cset _ hAq Z hZ => ⟨hw.carry Cset Z hZ, fun hZq hfR hfI =>
+  exact ⟨hw.eligible, fun Cset Z hZ => ⟨hw.carry Cset Z hZ, fun hAq hZq hfR hfI =>
     typedPush_of_close_two_fuel (hw.close Cset Z hZ) hZq hAq
       (fun κ => (hAq κ).comp (reactiveSFESimOfBC_isExtQueryBounded n cfg C κ Cset)) hfR hfI⟩⟩
 
@@ -834,117 +835,97 @@ end Latch1
 
 section BoundaryWitnesses
 
-private def rGrowCfg : ReactiveSFEParams :=
-  ⟨fun κ => κ + 1, fun κ => κ + 1, fun κ => κ + 1, fun κ => κ + 1⟩
+private abbrev rProbe3 : Environment 3 ReactiveSFEInput (SFEOutput (List Bool))
+    (RoutedNetQ 3 ReactiveSFEInput (ReactiveSFEOfBCNetQ 3))
+    (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 3)) :=
+  pushProbeEnv (.inr (.inl ()))
 
-private def rGrowF : ℕ × List Bool → List Bool := fun p => p.2.map (!·)
-
-private def rScaleEnv {Q R : Type} (q : Q) :
-    Environment 3 ReactiveSFEInput (SFEOutput (List Bool)) Q R := fun κ _ => do
-  let _ ← queryParty (AdvQ := Q) (AdvR := R) (0 : Fin 3) (.input 0 (List.replicate (κ + 1) true))
-  let _ ← queryAdv (n := 3) (In := ReactiveSFEInput) (Out := SFEOutput (List Bool)) (AdvR := R) q
-  pure true
-
-private theorem comp_rPartyInput0 {γ : Type} {encIn : γ ↪ List Bool} {v : γ → List Bool}
-    (hv : ComputableInPolyTime v encIn encBits) :
-    ComputableInPolyTime (fun x => (reactiveSFEPartyPort 3).query ((0 : Fin 3), .input 0 (v x)))
-      encIn encBits :=
-  (show ComputableInPolyTime (fun x => ((0 : Fin 3), (0, some (v x)))) encIn
-    (encProd (encFinEnum (Fin 3)) (encProd encNat (encOption encBits))) by polytime).encoding_comp
-
-private theorem rScaleEnv_isPPT {Q R : Type} (ctl : WordPort Q R) (q : Q) :
-    (rScaleEnv (R := R) q).IsPPT (reactiveSFEPartyPort 3) ctl := by
-  let iE := WordInterface.exec (reactiveSFEPartyPort 3) ctl
-  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
-  have hv : ComputableInPolyTime (fun e : EnvParam => List.replicate (e.secParam + 1) true)
-      encEnvParam encBits := by realize_ppt
-  have hq0 := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl ())
-    (comp_rPartyInput0 hv) hlim
-  have hq1 := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inr ())
-    (.const (ctl.query q)) hlim
-  exact (hq0.seq (hq1.map (.const true))).congr fun _ _ o t =>
-    congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
-      simp only [rScaleEnv, queryParty, queryAdv, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-        WordInterface.lowerQuery, map_eq_bind_pure_comp, iE, WordInterface.exec, WordInterface.sum,
-        WordInterface.net, Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr]
-      rfl)
-
-private theorem rScaleEnv_cost {Q R : Type} (ctl : WordPort Q R) (q : Q) :
-    HasPolyRequestCost (reactiveSFEPartyPort 3) ctl (rScaleEnv (R := R) q) := by
-  have _ := comp_rPartyInput0 (show ComputableInPolyTime (fun p : ℕ × List Bool =>
-      List.replicate (p.1 + 1) true) (encProd encUnary encBits) encBits by realize_ppt)
-  exact ⟨fun p => (((reactiveSFEPartyPort 3).query
-      ((0 : Fin 3), .input 0 (List.replicate (p.1 + 1) true))).length + 1) +
-      (((ctl.query q).length + 1) + 0),
-    by realize_ppt, fun _ _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0⟩
-
-private abbrev rZ3 :=
-  rScaleEnv (Q := RoutedNetQ 3 ReactiveSFEInput (ReactiveSFEOfBCNetQ 3))
-    (R := RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 3)) (.inr (.inl ()))
 private abbrev rD3 := dummyAdversary 3 (RoutedNetQ 3 ReactiveSFEInput (ReactiveSFEOfBCNetQ 3))
   (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 3))
-private theorem rZ3_q (κ : ℕ) (z : List Bool) : ProbOracleComp.IsQueryBounded (rZ3 κ z) 2 :=
-  (OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
 
--- 1. Dishonest-majority, non-downward-closed (`n = 3`, `Cset = {1, 2}`), growing `κ + 1` witness.
+private theorem rProbe3_ok :
+    rProbe3.IsPPT (reactiveSFEPartyPort 3) (reactiveSFEOfBCRealNetPort 3) ∧
+      HasPolyRequestCost (reactiveSFEPartyPort 3) (reactiveSFEOfBCRealNetPort 3) rProbe3 ∧
+      ∀ κ z, ProbOracleComp.IsQueryBounded (rProbe3 κ z) 1 := by
+  let ctl := reactiveSFEOfBCRealNetPort 3
+  refine ⟨(((WordInterface.exec (reactiveSFEPartyPort 3) ctl).isOraclePPTOn_lowerWith_query
+      (input := encEnvParam) (query := fun _ => .inr (.inr (.inl ())))
+      (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)).map
+      (.const true)).of_eq fun _ => ?_,
+    ⟨fun _ => (ctl.query (.inr (.inl ()))).length + 1, .const _, fun _ _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)⟩,
+    fun _ _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)⟩
+  simp only [rProbe3, pushProbeEnv, queryAdv, ProbOracleComp.lowerWith_map, Functor.map_map]
+  rfl
+
+-- 1. Dishonest-majority, non-downward-closed (`n = 3`, `Cset = {1, 2}`), growing `κ + 1` witness
+-- reusing `pushProbeEnv` (including `execCut` target-test carry without supplying `tA`).
 private example :
-    ∃ C : ReactiveSFECircuitFamily 3 rGrowCfg,
-      let φ := (fReactiveSFE 3 rGrowCfg rGrowF).toProtocol
-      let S := reactiveSFESimOfBC 3 rGrowCfg C
+    let cfg : ReactiveSFEParams := ⟨(· + 1), (· + 1), (· + 1), (· + 1)⟩
+    let F : ℕ × List Bool → List Bool := fun p => p.2.map (!·)
+    let ctl := reactiveSFEOfBCRealNetPort 3
+    ∃ C : ReactiveSFECircuitFamily 3 cfg,
+      let φ := (fReactiveSFE 3 cfg F).toProtocol
+      let S := reactiveSFESimOfBC 3 cfg C
       let eR κ z := TypedPush.exec
-        (ucTypedPushSystem (reactiveSFEProtocolOfBC 3 rGrowCfg C) rD3 {1, 2} rZ3 κ) z 9
-      let eI κ z := TypedPush.exec (ucTypedPushSystem φ S {1, 2} rZ3 κ) z 17
-      Computational.Close eR eI ∧ IsPPT encBool eR ∧ IsPPT encBool eI ∧
+        (ucTypedPushSystem (reactiveSFEProtocolOfBC 3 cfg C) rD3 {1, 2} rProbe3 κ) z 5
+      let eI κ z := TypedPush.exec (ucTypedPushSystem φ S {1, 2} rProbe3 κ) z 9
+      (Computational.Profile.execCut (reactiveSFEPartyPort 3) (reactiveSFEBackPort 3) ctl φ).Tests
+          (reactiveSFEPartyPort 3) ctl (compSim S rD3) {1, 2} rProbe3 ∧
+        Computational.Close eR eI ∧ IsPPT encBool eR ∧ IsPPT encBool eI ∧
         IsPPT encBool (fun κ z =>
-          TypedPush.exec (ucTypedPushSystem φ (compSim S rD3) {1, 2} rZ3 κ) z 17) := by
+          TypedPush.exec (ucTypedPushSystem φ (compSim S rD3) {1, 2} rProbe3 κ) z 9) := by
+  intro cfg F ctl
   have h1 : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary := by realize_ppt
-  obtain ⟨C, hcode, hCeval⟩ := exists_reactiveSFECircuitFamily 3 (cfg := rGrowCfg) (F := rGrowF)
-    h1 h1 h1 (by realize_ppt [rGrowF])
-  have hZ := rScaleEnv_isPPT (reactiveSFEOfBCRealNetPort 3) (.inr (.inl ()))
-  have hZc := rScaleEnv_cost (reactiveSFEOfBCRealNetPort 3) (.inr (.inl ()))
+  obtain ⟨C, hcode, hCeval⟩ := exists_reactiveSFECircuitFamily 3 (cfg := cfg) (F := F)
+    h1 h1 h1 (by realize_ppt [F])
+  obtain ⟨hZ, hZc, hZq⟩ := rProbe3_ok
   obtain ⟨hD, hDs⟩ := reactiveSFEOfBCSource_eligible_dummy 3
   obtain ⟨_, hcut⟩ :=
     reactiveSFEOfBC_typedPush_execCut_dummy_of_syncBarrier 3 C h1 h1 h1 hcode hCeval
-  obtain ⟨_, hcl⟩ := hcut {1, 2} rZ3 ⟨hZ, hZc⟩
+  obtain ⟨_, hcutA⟩ :=
+    reactiveSFEOfBC_typedPush_execCut_of_syncBarrier 3 C h1 h1 h1 hcode hCeval ctl ⟨hD, hDs⟩
   have hb : reactiveSFESimOfBCExtBudget 3 ({1, 2} : Finset (Fin 3)) = 3 := by decide
-  refine ⟨C, hcl rZ3_q (fun _ _ => le_rfl) (fun _ _ => by simp [ucPullBridgeFuel, hb]),
+  exact ⟨C, (hcutA {1, 2} rProbe3 ⟨hZ, hZc⟩).1,
+    (hcut {1, 2} rProbe3 ⟨hZ, hZc⟩).2 hZq (fun _ _ => le_rfl)
+      (fun _ _ => by simp [ucPullBridgeFuel, hb]),
     isPPT_real_exec_reactiveSFEOfBC_typedPush_of_cost 3 C (by polytime) h1 h1 hcode hD
-      hDs.requestCostBounded {1, 2} hZ hZc (fun _ => Machine.isExtQueryBounded_id _) rZ3_q
+      hDs.requestCostBounded {1, 2} hZ hZc (fun _ => Machine.isExtQueryBounded_id _) hZq
       (fun _ _ => le_rfl),
     isPPT_ideal_exec_reactiveSFEOfBC_dummy_typedPush_of_cost 3 C h1 h1 h1 hcode hCeval {1, 2}
-      hZ hZc rZ3_q (fun _ _ => by simp [ucPullBridgeFuel, hb]),
+      hZ hZc hZq (fun _ _ => by simp [ucPullBridgeFuel, hb]),
     isPPT_ideal_exec_reactiveSFEOfBC_typedPush_of_cost 3 C h1 h1 h1 hcode hCeval hD
-      hDs.requestCostBounded {1, 2} hZ hZc (fun _ => Machine.isExtQueryBounded_id _) rZ3_q
+      hDs.requestCostBounded {1, 2} hZ hZc (fun _ => Machine.isExtQueryBounded_id _) hZq
       (fun _ _ => by simp [ucPullBridgeFuel, hb])⟩
 
 -- 2. Exponential `maxRounds κ = 2 ^ κ` binary-only real `IsPPT` witness.
 private example :
     let expCfg : ReactiveSFEParams := ⟨fun κ => 2 ^ κ, fun _ => 1, fun _ => 1, fun _ => 1⟩
     ∃ C : ReactiveSFECircuitFamily 3 expCfg, IsPPT encBool (fun κ z => TypedPush.exec
-      (ucTypedPushSystem (reactiveSFEProtocolOfBC 3 expCfg C) rD3 {1, 2} rZ3 κ) z 9) := by
+      (ucTypedPushSystem (reactiveSFEProtocolOfBC 3 expCfg C) rD3 {1, 2} rProbe3 κ) z 5) := by
   intro expCfg
-  obtain ⟨C, hcode, _⟩ := exists_reactiveSFECircuitFamily 3 (cfg := expCfg) (F := rGrowF)
-    (.const 1) (.const 1) (.const 1) (by realize_ppt [rGrowF])
+  obtain ⟨C, hcode, _⟩ := exists_reactiveSFECircuitFamily 3 (cfg := expCfg) (F := Prod.snd)
+    (.const 1) (.const 1) (.const 1) (by realize_ppt)
+  obtain ⟨hZ, hZc, hZq⟩ := rProbe3_ok
   obtain ⟨hD, hDs⟩ := reactiveSFEOfBCSource_eligible_dummy 3
   exact ⟨C, isPPT_real_exec_reactiveSFEOfBC_typedPush_of_cost 3 C (by realize_ppt) (.const 1)
-    (.const 1) hcode hD hDs.requestCostBounded {1, 2} (rScaleEnv_isPPT _ _) (rScaleEnv_cost _ _)
-    (fun _ => Machine.isExtQueryBounded_id _) rZ3_q (fun _ _ => le_rfl)⟩
+    (.const 1) hcode hD hDs.requestCostBounded {1, 2} hZ hZc
+    (fun _ => Machine.isExtQueryBounded_id _) hZq (fun _ _ => le_rfl)⟩
 
 -- 3. `n = 0` exact equality, 4-vs-5 reuse, equal-fuel refutations, and stateless-`F` mismatch.
-private example (κ : ℕ) (z : List Bool) (C0 : ReactiveSFECircuitFamily 0 rGrowCfg)
+private example (κ : ℕ) (z : List Bool) (cfg : ReactiveSFEParams)
+    (C0 : ReactiveSFECircuitFamily 0 cfg)
     (Sim : ExecAdversary 1 ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveSFEBackdoor 1) (SFEBackdoorReply 1) Latch1Q Latch1R) (fuelI : ℕ) :
     let q1 : Latch1Q := .inr (.inr (.inr (.outer (.step (.startOpen 0 0 0)))))
     let Fs : ℕ × List Bool → List Bool := fun p => [false, p.2.getD 1 false]
     let φ1 := (fReactiveSFE 1 reactiveSFEOfBCLatch1Cfg Fs).toProtocol
     let S1 := reactiveSFESimOfBC 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit
-    (TypedPush.exec (ucTypedPushSystem (reactiveSFEProtocolOfBC 0 rGrowCfg C0)
+    (TypedPush.exec (ucTypedPushSystem (reactiveSFEProtocolOfBC 0 cfg C0)
         (dummyAdversary 0 _ _) ∅ (pushProbeEnv (.inr (.inl ()))) κ) z 5).eval =
-      (TypedPush.exec (ucTypedPushSystem (fReactiveSFECircuitFamily 0 rGrowCfg C0).toProtocol
-        (reactiveSFESimOfBC 0 rGrowCfg C0) ∅ (pushProbeEnv (.inr (.inl ()))) κ) z 3).eval ∧
+      (TypedPush.exec (ucTypedPushSystem (fReactiveSFECircuitFamily 0 cfg C0).toProtocol
+        (reactiveSFESimOfBC 0 cfg C0) ∅ (pushProbeEnv (.inr (.inl ()))) κ) z 3).eval ∧
     Game.advantage (ucTypedPushGame latch1Proto (dummyAdversary 1 _ _) (fun _ _ => 4)
         ⟨∅, pushProbeEnv q1, z⟩ κ) (ucGame φ1 S1 ⟨∅, pushProbeEnv q1, z⟩ κ) = 1 ∧
     Game.advantage (TypedPush.exec (ucTypedPushSystem latch1Proto (dummyAdversary 1 _ _) ∅
@@ -964,14 +945,15 @@ private example (κ : ℕ) (z : List Bool) (C0 : ReactiveSFECircuitFamily 0 rGro
       (reactiveSFESimOfBC 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit) ∅ _ κ z).1,
     hgap 6 (by omega) 6 (by omega),
     advantage_reactiveSFEOfBCLatch1_mismatch_eq_one true false κ z Fs (.inl rfl) Sim le_rfl fuelI⟩
-  exact eval_exec_reactiveSFEOfBC_typedPush_dummy_eq_of_empty_or_univ 0 rGrowCfg C0
+  exact eval_exec_reactiveSFEOfBC_typedPush_dummy_eq_of_empty_or_univ 0 cfg C0
     (F := fun p => Cslib.Complexity.evalCircuitOutputs (C0 p.1).code p.2) κ
     (reactiveSFECircuitFamily_eval_eq C0 κ) (.inl rfl) (pushProbeEnv (.inr (.inl ()))) z (bZ := 1)
     ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
     le_rfl (by decide)
 
 -- 4. Echo-doubling `execCut` separation reusing `DynamicMultiSessionExecCut.Separations`.
-private example (C : ReactiveSFECircuitFamily 3 rGrowCfg) (Cset : Finset (Fin 3)) :
+private example (cfg : ReactiveSFEParams) (F : ℕ × List Bool → List Bool)
+    (C : ReactiveSFECircuitFamily 3 cfg) (Cset : Finset (Fin 3)) :
     let Z := dynFeedbackEnv 3 ReactiveSFEInput (SFEOutput (List Bool))
     let A := dynDoublingAdv 3 _ (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 3))
     (reactiveSFEOfBCSource 3 dynEchoBitsPort).Eligible dynEchoBitsPort A ∧
@@ -980,9 +962,9 @@ private example (C : ReactiveSFECircuitFamily 3 rGrowCfg) (Cset : Finset (Fin 3)
       ¬ (reactiveSFEOfBCExecCutSource 3 dynEchoBitsPort).Tests
         (reactiveSFEPartyPort 3) dynEchoBitsPort A Cset Z ∧
       ¬ (Computational.Profile.execCut (reactiveSFEPartyPort 3) (reactiveSFEBackPort 3)
-          dynEchoBitsPort (fReactiveSFE 3 rGrowCfg rGrowF).toProtocol).Tests
+          dynEchoBitsPort (fReactiveSFE 3 cfg F).toProtocol).Tests
         (reactiveSFEPartyPort 3) dynEchoBitsPort
-        (compSim (reactiveSFESimOfBC 3 rGrowCfg C) A) Cset Z := by
+        (compSim (reactiveSFESimOfBC 3 cfg C) A) Cset Z := by
   intro Z A
   have hZ := dynFeedbackEnv_isPPT (reactiveSFEPartyPort 3)
   exact ⟨⟨dynDoublingAdv_isPPT 3 _, dynDoublingAdv_steady 3 _⟩, ⟨hZ, trivial⟩,
@@ -990,7 +972,7 @@ private example (C : ReactiveSFECircuitFamily 3 rGrowCfg) (Cset : Finset (Fin 3)
       (reactiveSFEOfBCRealNetPort 3) Cset (fun _ _ _ => ⟨_, rfl⟩)
       ((dynDoublingAdv_isPPT 3 _).liftAdversary.replyCapOn_of_cost Cset Z hc),
     fun ⟨_, hc, _⟩ => not_adversaryCap_dynFeedbackEnv (reactiveSFEPartyPort 3)
-      (reactiveSFEIdealNetPort 3) (T := compSim (reactiveSFESimOfBC 3 rGrowCfg C) A) Cset
+      (reactiveSFEIdealNetPort 3) (T := compSim (reactiveSFESimOfBC 3 cfg C) A) Cset
       (fun _ _ ⟨⟨⟩, s⟩ => ⟨(PUnit.unit, s), rfl⟩) hc⟩
 
 end BoundaryWitnesses
