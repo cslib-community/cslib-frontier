@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.AdaptiveGlobalSetup
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveGlobalSetupExecCut.Core
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveGlobalSetupExecCut.Certificates
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveGlobalSetupExecCut.Internal
-import CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared
+import CslibFrontier.Crypto.Protocols.UC.PPT.StateEquiv
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -566,30 +566,6 @@ theorem adaptiveEnvironment_toGlobal_isPPT_empty_iff
       | .inl _ => by simp [skipSetup, mIn]
       | .inr _ => by simp [skipSetup, mIn])
 
-private noncomputable def certOfEquiv {ιE : Type} {E : ιE → Type}
-    {M M' : ℕ → Finset (Fin 0) → Machine OracleSpec.empty E} {iE : WordInterface E}
-    (e : ∀ κ C, (M κ C).State ≃ (M' κ C).State)
-    (hinit : ∀ κ C, (M κ C).init.eval.map (e κ C) = (M' κ C).init.eval)
-    (hstep : ∀ κ C q s, Prod.map _root_.id (e κ C) <$> ((M κ C).handle q).run s =
-      ((M' κ C).handle q).run (e κ C s))
-    (c : PPTCertificate M' WordInterface.empty iE) : PPTCertificate M WordInterface.empty iE :=
-  let codec : StateCodec M := fun κ C => ⟨(e κ C).toEmbedding.trans (c.codec κ C).enc,
-    fun w => (e κ C).symm ((c.codec κ C).decode w), fun s => by simp [(c.codec κ C).decode_enc]⟩
-  have hword (p r w) : wordHandle M WordInterface.empty iE codec p r w =
-      wordHandle M' WordInterface.empty iE c.codec p r w := by
-    have hs := hstep p.secParam p.corrupted (iE.decodeQuery r.1 r.2)
-      ((codec p.secParam p.corrupted).decode w)
-    simp only [codec, Equiv.apply_symm_apply] at hs
-    simp only [wordHandle, ← hs, ProbOracleComp.lowerWith_map, Functor.map_map]
-    rfl
-  { codec, growth := c.growth, growth_poly := c.growth_poly
-    init := c.init.congr fun p => by
-      rw [ProbComp.eval_map, ← hinit, PMF.map_comp, ProbComp.eval_map]
-      rfl
-    handle := c.handle.congr fun x _ _ _ => by rw [hword]
-    normalize := c.normalize.of_enc_eq fun _ => by simp [codec]
-    preserve := fun p r s res hr => c.preserve p r (e _ _ s) res (hword p r _ ▸ hr) }
-
 /-- Closing an `OracleSpec.empty`-setup protocol with `Ambient.emptySetup` preserves strict PPT in
 both directions. -/
 theorem adaptiveGlobalProtocol_close_empty_isPPT_iff
@@ -614,18 +590,18 @@ theorem adaptiveGlobalProtocol_close_empty_isPPT_iff
       ((congrArg (Equiv.prodAssoc _ _ _ <$> ·)
         (Machine.runFrom_id (((P.machine κ).handle q).run s'.1) s'.2)).trans
         (Functor.map_map ..))).trans (Functor.map_map ..)).trans (id_map _)
-  refine ⟨fun ⟨c⟩ => ⟨⟨certOfEquiv (fun κ C => (e κ C).symm)
+  refine ⟨fun ⟨c⟩ => ⟨⟨c.machine.ofStateEquiv (fun κ C => (e κ C).symm)
       (fun κ C => (congrArg (PMF.map (e κ C).symm) (hi κ).symm).trans
         ((PMF.map_comp _ _ _).trans ((congrArg (PMF.map · _)
           (funext fun x => (e κ ∅).symm_apply_apply x)).trans (PMF.map_id _))))
       (fun κ C q s => (congrArg (Prod.map _root_.id (e κ C).symm <$> ·)
         (hs κ q ((e κ C).symm s)).symm).trans ((Functor.map_map ..).trans
           ((congrArg (· <$> _) (funext fun y =>
-            Prod.ext rfl ((e κ ∅).symm_apply_apply y.2))).trans (id_map _)))) c.machine,
+            Prod.ext rfl ((e κ ∅).symm_apply_apply y.2))).trans (id_map _)))),
     c.view_poly, c.viewBound, c.viewBound_poly, fun κ i s => c.view_le κ i (s, PUnit.unit),
     c.onCorrupt_poly, c.corruptGrowth, c.corruptGrowth_poly,
     fun κ i s => c.corrupt_le κ i (s, PUnit.unit)⟩⟩,
-    fun ⟨c⟩ => ⟨⟨certOfEquiv e (fun κ _ => hi κ) (fun κ _ => hs κ) c.machine,
+    fun ⟨c⟩ => ⟨⟨c.machine.ofStateEquiv e (fun κ _ => hi κ) (fun κ _ => hs κ),
       c.view_poly, c.viewBound, c.viewBound_poly, fun κ i s => c.view_le κ i s.1,
       c.onCorrupt_poly, c.corruptGrowth, c.corruptGrowth_poly,
       fun κ i s => c.corrupt_le κ i s.1⟩⟩⟩
@@ -634,80 +610,338 @@ end EmptySetup
 
 /-! ### 4. Closed non-vacuity checks -/
 
-private abbrev unitProto {ιG : Type} (GSpec : ιG → Type) :
-    AdaptiveGlobalProtocol 1 Unit Unit Unit Unit Unit GSpec :=
-  ⟨fun _ => ⟨PUnit, pure .unit, fun q => pure (Sum.rec
-      (motive := protocolSpec 1 Unit Unit Unit Unit) (fun _ => none) (fun _ => ()) q)⟩,
-    fun _ _ _ => (), fun _ _ s => s, .erasing⟩
+private abbrev wBool : WordPort Bool Bool := WordPort.ofDecoder .bool .bool
 
-private theorem unitProto_isPPT {ιG : Type} {GSpec : ιG → Type} (iG : WordInterface GSpec) :
-    (unitProto GSpec).IsPPT (WordPort.party (WordPort.ofDecoder .unit .unit))
-      (WordPort.ofDecoder .unit .unit) .unit iG := by
-  let uP : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
-  obtain ⟨cP⟩ := Machine.isPPTFamily_punit_pure (n := 0) iG (WordInterface.protocol uP.party uP)
-    (Sum.rec (motive := protocolSpec 1 Unit Unit Unit Unit) (fun _ => none) (fun _ => ()))
-    (fun _ _ => []) (fun _ => .const []) (fun ch _ => by rcases ch with _ | _ <;> rfl)
-  have h0 : PolyBounded (fun κ => (encUnary κ).length) (fun _ => 0) := .const 0
-  exact ⟨⟨cP, .const (), fun _ => 0, h0, fun _ _ _ => le_rfl,
-    cP.normalize.comp (by realize_ppt : ComputableInPolyTime
-      (fun x : AdaptiveStateArg 1 => ((⟨x.secParam, 0, ∅⟩ : PPTParam 0), x.stateWord)) _ _),
-    fun _ => 0, h0, fun _ _ _ => le_rfl⟩⟩
+private abbrev wParty : WordPort (Fin 2 × Bool) (Option Bool) := WordPort.party wBool
 
-/- Positive non-vacuity over a non-empty 1-bit shared setup at `n = 1`. -/
+private abbrev wIG : WordInterface (netSpec Bool Bool) := WordInterface.net wBool
+
+private abbrev boolStateCodec : WordCodec Bool :=
+  ⟨encBool, Decoder.bool.decode, Decoder.bool.decode_enc⟩
+
+private abbrev WCall := PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool
+
+private noncomputable abbrev encWCall :=
+  encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
+
+private def wCallW (x : WCall) : List Bool := match x with | (_, (_, w), _) => w
+
+private theorem wCall_in_poly :
+    ComputableInPolyTime (fun x : WCall => encBool (wParty.queryDecoder.decode (wCallW x)).2)
+      encWCall encBits := by
+  have := wParty.queryDecoder.computableInPolyTime
+  realize_ppt [encWCall, encHandlerCall, wCallW]
+
+private theorem wCall_lim_poly :
+    ComputableInPolyTime (fun x : WCall => x.1.replyBound) encWCall encUnary := by
+  realize_ppt [encWCall, encHandlerCall]
+
+private theorem boolProto_isPPT {ιI : Type} {I : ιI → Type} {iI : WordInterface I}
+    (hdl : (q : (Fin 2 × Bool) ⊕ Bool) →
+      StateT Bool (ProbOracleComp I) (protocolSpec 2 Bool Bool Bool Bool q))
+    (hNet : ∀ q s, (hdl (.inr q)).run s = pure (xor q s, s))
+    (hP : IsOraclePPTOn (Operation := iI.Channel) encWCall (encProd encBits encBits)
+      (fun x => match x with
+        | (p, (_, w), st) =>
+          (fun y => (wParty.reply y.1, encBool y.2)) <$>
+            ProbOracleComp.lowerWith iI p.replyBound
+              ((hdl (.inl (wParty.queryDecoder.decode w))).run (Decoder.bool.decode st)))) :
+    AdaptiveGlobalProtocol.IsPPT ⟨fun _ => ⟨Bool, pure false, hdl⟩,
+      fun _ _ s => s, fun _ _ s => !s, .erasing⟩ wParty wBool .bool iI := by
+  let M : ℕ → Finset (Fin 0) → Machine I (protocolSpec 2 Bool Bool Bool Bool) :=
+    fun _ _ => ⟨Bool, pure false, hdl⟩
+  have hHdl : IsOraclePPTOn (Operation := iI.Channel) encWCall (encProd encBits encBits)
+      (fun x => wordHandle M iI (WordInterface.protocol wParty wBool)
+        (fun _ _ => boolStateCodec) x.1 x.2.1 x.2.2) :=
+    IsOraclePPTOn.finite_cases (tagEncoding := encFinite (Unit ⊕ Unit))
+      (tag := fun (x : WCall) => match x with | (_, (ch, _), _) => ch)
+      (branch := fun ch (x : WCall) => match x with
+        | (p, (_, w), st) =>
+          wordHandle M iI (WordInterface.protocol wParty wBool) (fun _ _ => boolStateCodec)
+            p (ch, w) st)
+      (by realize_ppt [encWCall, encHandlerCall]) fun
+        | .inl () => hP
+        | .inr () =>
+            (by realize_ppt [encWCall, encHandlerCall] : ComputableInPolyTime
+              (fun (x : WCall) => match x with
+                | (_, (_, w), st) =>
+                  (encBool (xor (Decoder.bool.decode w) (Decoder.bool.decode st)),
+                    encBool (Decoder.bool.decode st))) encWCall
+              (encProd encBits encBits)).isOraclePPTOn.of_eq fun ⟨_, ⟨_, _⟩, _⟩ => by
+                dsimp only [wordHandle, M, WordInterface.protocol, WordInterface.sum,
+                  WordInterface.net, wBool, WordPort.ofDecoder]
+                rw [hNet, ProbOracleComp.lowerWith_pure, map_pure]
+  have h1 : PolyBounded (fun κ => (encUnary κ).length) (fun _ => 1) :=
+    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBool) false).polyBounded_length
+  exact ⟨⟨⟨fun _ _ => boolStateCodec, (ComputableInPolyTime.const (encBool false)).isPPTOn, hHdl,
+      by realize_ppt, fun _ _ => 1, .const 1, fun _ _ s _ hres => by
+        obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+        exact show (encBool y.2).length ≤ (encBool s).length + 1 by simp⟩,
+    by realize_ppt, fun _ => 1, h1, fun _ _ _ => le_rfl,
+    by realize_ppt, fun _ => 1, h1, fun _ _ _ => by simp⟩⟩
+
+private theorem boolProto_reachable {ιI : Type} {I : ιI → Type}
+    (P : AdaptiveGlobalProtocol 2 Bool Bool Bool Bool Bool I) (iI : WordInterface I) :
+    P.IsReachableReplyBounded wParty wBool encBool iI :=
+  ⟨fun _ => 2, fun _ _ => True, .const 2, fun _ _ _ => trivial, fun _ _ _ _ => trivial,
+    fun _ _ _ _ => Nat.le_succ 1, fun _ q _ _ x _ =>
+      ⟨match q, x.1 with
+        | .inl _, none => Nat.zero_le 2
+        | .inl _, some _ => le_rfl
+        | .inr _, _ => Nat.le_succ 1, trivial⟩⟩
+
+private def wEnv {AdvQ AdvR : Type} :
+    AdaptiveGlobalEnvironment 2 Bool Bool AdvQ AdvR (netSpec Bool Bool) := fun κ z => do
+  let i : Fin 2 := if z.headD false then 1 else 0
+  let b : Bool := xor (z.tail.headD false) (decide (0 < κ))
+  let o ← ProbOracleComp.query
+    (spec := adaptiveGSpec 2 Bool Bool AdvQ AdvR (netSpec Bool Bool)) (.inl (.party i b))
+  let g ← ProbOracleComp.query
+    (spec := adaptiveGSpec 2 Bool Bool AdvQ AdvR (netSpec Bool Bool)) (.inr (.inr b))
+  pure (xor (o.getD false) g)
+
+private theorem wEnv_isPPT {AdvQ AdvR : Type} (adv : WordPort AdvQ AdvR) :
+    (wEnv (AdvQ := AdvQ) (AdvR := AdvR)).IsPPT wParty adv wIG := by
+  let iE := WordInterface.adaptiveGExec wParty adv wIG
+  have hpos : ComputableInPolyTime (fun e : EnvParam => decide (0 < e.secParam))
+      encEnvParam encBool :=
+    (by realize_ppt : ComputableInPolyTime (fun e : EnvParam => (encUnary e.secParam).headD false)
+      encEnvParam encBool).of_enc_eq fun e => by cases e.secParam <;> rfl
+  have hb : ComputableInPolyTime (fun e : EnvParam => xor (e.aux.tail.headD false)
+      (decide (0 < e.secParam))) encEnvParam encBool := by realize_ppt
+  have hq₁ : ComputableInPolyTime (fun e : EnvParam => wParty.query
+      (if e.aux.headD false then 1 else 0, xor (e.aux.tail.headD false) (decide (0 < e.secParam))))
+      encEnvParam encBits := by
+    have hcond : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+        encEnvParam encBool := by realize_ppt
+    have hidx : ComputableInPolyTime (fun e : EnvParam =>
+        encFinEnum (Fin 2) (if e.aux.headD false then (1 : Fin 2) else 0)) encEnvParam encBits :=
+      (ComputableInPolyTime.ite hcond (.const (encFinEnum (Fin 2) 1))
+        (.const (encFinEnum (Fin 2) 0))).of_enc_eq fun e => by cases e.aux.headD false <;> rfl
+    change ComputableInPolyTime (fun e : EnvParam =>
+      delimit (encFinEnum (Fin 2) (if e.aux.headD false then 1 else 0)) ++
+        encBool (xor (e.aux.tail.headD false) (decide (0 < e.secParam)))) encEnvParam encBits
+    realize_ppt
+  have hq₂ : ComputableInPolyTime (fun e : EnvParam =>
+      encBool (xor (e.aux.tail.headD false) (decide (0 < e.secParam)))) encEnvParam encBits := by
+    realize_ppt
+  let repF (p : EnvParam × List Bool) (u₂ : List Bool) : Bool :=
+    xor (if p.2.isEmpty then false else Decoder.bool.decode p.2.tail) (Decoder.bool.decode u₂)
+  have hrep : ComputableInPolyTime (fun x : (EnvParam × List Bool) × List Bool => repF x.1 x.2)
+      (encProd (encProd encEnvParam encBits) encBits) encBool := by realize_ppt [repF]
+  have hlim₁ : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
+  have hlim₂ : ComputableInPolyTime (fun x : EnvParam × List Bool => x.1.replyBound)
+      (encProd encEnvParam encBits) encUnary := hlim₁.comp (.fst _ _)
+  have h₂ := (IsOraclePPTOn.query_take (Operation := iE.Channel) (.inr (.inr ()))
+    (hq₂.comp (.fst _ _)) hlim₂).map_with (f := repF) hrep
+  exact ((IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl false) hq₁ hlim₁).bind_with
+    (second := fun e u₁ => repF (e, u₁) <$> (List.take e.replyBound <$>
+      ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool)
+        (.inr (.inr ()), encBool (xor (e.aux.tail.headD false) (decide (0 < e.secParam))))))
+    h₂).of_eq fun e => by
+    dsimp only [wEnv]
+    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+      WordInterface.lowerQuery, bind_map_left, bind_map_left]
+    refine bind_congr fun u₁ => ?_
+    dsimp only
+    rw [Functor.map_map, map_eq_pure_bind, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_query, WordInterface.lowerQuery, bind_map_left]
+    refine bind_congr fun u₂ => ?_
+    dsimp only
+    rw [ProbOracleComp.lowerWith_pure]
+    cases u₁.take e.replyBound <;> rfl
+
+/- Non-`Unit` input-reading non-vacuity at `n = 2` over a stateful `Bool` setup `G`, an
+input-reading setup-querying protocol `P`, and `wEnv`, for every `CorruptionMode`. -/
+private example (mode : CorruptionMode) :
+    let G : GlobalSetup (netSpec Bool Bool) := fun _ =>
+      ⟨Bool, pure false, fun b s => pure (xor b s, b)⟩
+    let P : AdaptiveGlobalProtocol 2 Bool Bool Bool Bool Bool (netSpec Bool Bool) :=
+      ⟨fun _ => ⟨Bool, pure false, fun
+          | .inl q => fun s =>
+              (fun g => (some (xor (xor q.2 g) s), xor (xor q.2 g) s)) <$> ProbOracleComp.query q.2
+          | .inr q => fun s => pure (xor q s, s)⟩,
+        fun _ _ s => s, fun _ _ s => !s, .erasing⟩
+    let D := adaptiveGDummyAdversary (In := Bool) (Out := Bool) (View := Bool)
+      (fun _ => ({0} : Finset (Fin 2))) Bool Bool (netSpec Bool Bool)
+    let rnet := WordPort.adaptiveNet wParty wBool .bool
+    G.IsPPT wIG ∧ P.IsPPT wParty wBool .bool wIG ∧ wEnv.IsPPT wParty rnet wIG ∧
+      IsPPT encBool (fun κ z => adaptiveGExec mode G P D wEnv κ z) ∧
+      (adaptiveGHybridSim mode (fun _ => {0}) D).IsPPT
+        (adaptiveOuterNetPort wParty wBool wParty wBool .bool .bool)
+        (adaptiveOuterNetPort wParty wBool wParty wBool .bool .bool) wIG := by
+  intro G P D rnet
+  have hG : G.IsPPT wIG := ⟨⟨fun _ _ => boolStateCodec,
+    (ComputableInPolyTime.const (encBool false)).isPPTOn,
+    (by realize_ppt [encHandlerCall] : ComputableInPolyTime
+      (fun (x : PPTParam 0 × (wIG.Channel × List Bool) × List Bool) => match x with
+        | (_, (_, w), st) =>
+          (encBool (xor (Decoder.bool.decode w) (Decoder.bool.decode st)),
+            encBool (Decoder.bool.decode w)))
+      (encHandlerCall (encPPTParam 0) (encFinite wIG.Channel) encBits)
+      (encProd encBits encBits)).isOraclePPTOn.of_eq fun ⟨_, ⟨_, _⟩, _⟩ => by
+        simp only [wordHandle, G, StateT.run]
+        rfl,
+    by realize_ppt, fun _ _ => 1, .const 1, fun _ _ s _ hres => by
+      obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      exact show (encBool y.2).length ≤ (encBool s).length + 1 by simp⟩⟩
+  have hP : P.IsPPT wParty wBool .bool wIG := by
+    let postF (x : WCall) (u : List Bool) : List Bool × List Bool := match x with
+      | (_, (_, w), st) =>
+        let y := xor (xor (wParty.queryDecoder.decode w).2 (Decoder.bool.decode u))
+          (Decoder.bool.decode st)
+        (true :: encBool y, encBool y)
+    have hpost : ComputableInPolyTime (fun p => postF p.1 p.2)
+        (encProd encWCall encBits) (encProd encBits encBits) := by
+      have := wParty.queryDecoder.computableInPolyTime
+      realize_ppt [encWCall, encHandlerCall, postF]
+    refine boolProto_isPPT _ (fun _ _ => rfl) (((IsOraclePPTOn.query_take (Operation := wIG.Channel)
+      () wCall_in_poly wCall_lim_poly).map_with (f := postF) hpost).of_eq fun ⟨_, ⟨_, _⟩, _⟩ => ?_)
+    simp only [StateT.run, ProbOracleComp.lowerWith, Functor.map_map]
+    rfl
+  have hGR : Machine.IsReachableReplyBounded (n := 0) (fun κ _ => G κ) .empty wIG :=
+    ⟨fun _ => 1, fun _ _ => True, .const 1, fun _ _ _ => trivial,
+      fun _ _ _ _ _ _ => ⟨le_rfl, trivial⟩⟩
+  have hD := AdaptiveGlobalAdversary.isPPT_dummy (fun _ => ({0} : Finset (Fin 2))) rnet wIG
+  have hDR := AdaptiveGlobalAdversary.isReachableReplyBounded_dummy
+    (fun _ => ({0} : Finset (Fin 2))) rnet wIG
+  exact ⟨hG, hP, wEnv_isPPT rnet,
+    isPPT_adaptiveGExec_of_reachable mode (.const {0}) (WordPort.computable_partyIndex wBool)
+      hG hP hD (wEnv_isPPT rnet) ((hDR.adaptiveGLift wParty).replyCapOn _ ∅)
+      (((boolProto_reachable P wIG).adaptiveGOpenRouter .bool rfl mode _).replyCapOn _ ∅)
+      (hGR.replyCapOn _ ∅),
+    hD.adaptiveGHybridSim mode (.const {0}) wParty wBool .bool⟩
+
+/- Concrete hybrid protocol `ρ` at `n = 2` calling both its subroutine and `GSpec`, inhabiting
+`ρ.IsPPT`, `ρ.IsReachableReplyBounded`, `absorbAdaptiveGMachine`, and
+`adaptiveGAbsorbHybrid_of_reachable` for every `CorruptionMode`. -/
+private example (mode : CorruptionMode) :
+    let ρ : AdaptiveGlobalHybridProtocol 2 Bool Bool Bool Bool Bool Bool Bool (netSpec Bool Bool) :=
+      ⟨fun _ => ⟨Bool, pure false, fun
+          | .inl q => fun s => do
+              let rSub ← ProbOracleComp.query
+                (spec := partySpec 2 (Bool ⊕ Bool) (Bool ⊕ Sigma (netSpec Bool Bool)))
+                (q.1, .inl q.2)
+              let rG ← ProbOracleComp.query
+                (spec := partySpec 2 (Bool ⊕ Bool) (Bool ⊕ Sigma (netSpec Bool Bool)))
+                (q.1, .inr q.2)
+              let bSub := match rSub with | some (.inl b) => b | _ => false
+              let bG := match rG with | some (.inr ⟨_, b⟩) => b | _ => false
+              let y := xor (xor q.2 bSub) (xor bG s)
+              pure (some y, y)
+          | .inr q => fun s => pure (xor q s, s)⟩,
+        fun _ _ s => s, fun _ _ s => !s, .erasing⟩
+    let rnet := WordPort.adaptiveNet wParty wBool .bool
+    let onet := adaptiveOuterNetPort wParty wBool wParty wBool .bool .bool
+    ρ.IsPPT wParty wBool wParty .bool wIG ∧
+      ρ.IsReachableReplyBounded wParty wBool wParty encBool wIG ∧
+      Machine.IsPPTFamily (n := 0)
+        (fun κ _ => absorbAdaptiveGMachine (NQ := Bool) (NR := Bool) (View₁ := Bool)
+          mode {0} ρ κ)
+        (WordInterface.adaptiveGExec wParty rnet wIG)
+        (WordInterface.adaptiveGExec wParty onet wIG) ∧
+      (adaptiveGAbsorbHybrid (NQ := Bool) (NR := Bool) (View₁ := Bool)
+        mode (fun _ => {0}) ρ wEnv).IsPPT wParty rnet wIG := by
+  intro ρ rnet onet
+  let iSub := WordInterface.adaptiveGSub wParty wIG
+  have hρ : ρ.IsPPT wParty wBool wParty .bool wIG := by
+    have hgetW : ComputableInPolyTime wCallW encWCall encBits := by
+      realize_ppt [encWCall, encHandlerCall, wCallW]
+    have hq₁ : ComputableInPolyTime (fun x => wParty.query (wParty.queryDecoder.decode (wCallW x)))
+        encWCall encBits :=
+      (wParty.queryDecoder.computableInPolyTime.comp hgetW).of_enc_eq fun _ => rfl
+    have hch₂ : ComputableInPolyTime (fun p : WCall × List Bool =>
+        (Sum.inr ((wParty.queryDecoder.decode (wCallW p.1)).1, ()) : Unit ⊕ (Fin 2 × Unit)))
+        (encProd encWCall encBits) (encFinite (Unit ⊕ (Fin 2 × Unit))) :=
+      (ComputableInPolyTime.of_finite (encIn := encFinite (Fin 2))
+        (encOut := encFinite (Unit ⊕ (Fin 2 × Unit))) fun i => Sum.inr (i, ())).comp
+        ((WordPort.computable_partyIndex wBool).comp (hgetW.comp (.fst _ _)))
+    let postF (p : WCall × List Bool) (u₂ : List Bool) : List Bool × List Bool := match p with
+      | ((_, (_, w), st), u₁) =>
+        let b₁ := if u₁.isEmpty then false else Decoder.bool.decode u₁.tail
+        let b₂ := if u₂.isEmpty then false else Decoder.bool.decode u₂.tail
+        let y := xor (xor (wParty.queryDecoder.decode w).2 b₁) (xor b₂ (Decoder.bool.decode st))
+        (true :: encBool y, encBool y)
+    have hpost : ComputableInPolyTime (fun p => postF p.1 p.2)
+        (encProd (encProd encWCall encBits) encBits) (encProd encBits encBits) := by
+      have := wParty.queryDecoder.computableInPolyTime
+      realize_ppt [encWCall, encHandlerCall, postF]
+    have h₂ := (IsOraclePPTOn.query_take_with (Operation := iSub.Channel) hch₂
+      (wCall_in_poly.comp (.fst _ _)) (wCall_lim_poly.comp (.fst _ _))).map_with (f := postF) hpost
+    refine boolProto_isPPT (ρ.toTyped.machine 0).handle (fun _ _ => rfl)
+      (((IsOraclePPTOn.query_take (Operation := iSub.Channel) (.inl ()) hq₁
+          wCall_lim_poly).bind_with (second := fun x u₁ => postF (x, u₁) <$>
+            (List.take x.1.replyBound <$> ProbOracleComp.query
+              (spec := fun _ : iSub.Channel × List Bool => List Bool)
+              (.inr ((wParty.queryDecoder.decode (wCallW x)).1, ()),
+                encBool (wParty.queryDecoder.decode (wCallW x)).2))) h₂).of_eq
+      fun ⟨p, ⟨_, w⟩, st⟩ => ?_)
+    dsimp only [AdaptiveGlobalHybridProtocol.toTyped, ρ, StateT.run]
+    rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, subPartyToG,
+      ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_map, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
+      bind_map_left, bind_map_left]
+    refine bind_congr fun u₁ => ?_
+    dsimp only
+    rw [Functor.map_map, map_eq_pure_bind, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, subPartyToG, ProbOracleComp.lowerWith_bind,
+      ProbOracleComp.lowerWith_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+      WordInterface.lowerQuery, map_bind, Functor.map_map, bind_map_left]
+    refine bind_congr fun u₂ => ?_
+    dsimp only
+    rw [ProbOracleComp.simulate_pure, ProbOracleComp.lowerWith_pure, map_pure]
+    cases u₁.take p.replyBound <;> cases u₂.take p.replyBound <;> rfl
+  have hρR : ρ.IsReachableReplyBounded wParty wBool wParty encBool wIG :=
+    boolProto_reachable ρ.toTyped iSub
+  exact ⟨hρ, hρR,
+    hρ.absorbAdaptiveGMachine (nq := wBool) mode (.const {0}) .bool
+      (WordPort.computable_partyIndex wBool),
+    (wEnv_isPPT onet).adaptiveGAbsorbHybrid_of_reachable mode (.const {0}) .bool
+      (WordPort.computable_partyIndex wBool) hρ
+      ((hρR.absorbAdaptiveGMachine .bool wBool .bool rfl mode (fun _ => {0})).replyCapOn wEnv ∅)⟩
+
+/- Empty-setup bridges and steady simulator composition at `n = 2` with `Bool` inputs/views. -/
 private example :
-    let uP : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
-    let party : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uP
-    let iG := WordInterface.net (WordPort.ofDecoder .unit .bool)
-    let G : GlobalSetup (netSpec Unit Bool) := fun _ => ⟨PUnit, pure .unit, fun _ => pure true⟩
-    let P := unitProto (netSpec Unit Bool)
-    let D := adaptiveGDummyAdversary (In := Unit) (Out := Unit) (View := Unit)
-      (fun _ => ∅) Unit Unit (netSpec Unit Bool)
-    IsPPT encBool (fun κ z => adaptiveGExec .adaptive G P D (fun _ _ => pure true) κ z) ∧
-      (adaptiveGHybridSim .adaptive (fun _ => ∅) D).IsPPT
-        (adaptiveOuterNetPort party uP party uP .unit .unit)
-        (adaptiveOuterNetPort party uP party uP .unit .unit) iG := by
-  intro uP party iG G P D
-  have hPR : P.IsReachableReplyBounded party uP encUnit iG := ⟨fun _ => 0, fun _ _ => True,
-    .const 0, fun _ _ _ => trivial, fun _ _ _ _ => trivial, fun _ _ _ _ => le_rfl,
-    fun _ q _ _ _ hx => by
-      rcases q with _ | _ <;> exact WordInterface.eq_of_mem_lowerWith_pure hx ▸ ⟨le_rfl, trivial⟩⟩
-  have hGR : Machine.IsReachableReplyBounded (n := 0) (fun κ _ => G κ) .empty iG := ⟨fun _ => 1,
-    fun _ _ => True, .const 1, fun _ _ _ => trivial, fun _ _ _ _ _ hx =>
-      WordInterface.eq_of_mem_lowerWith_pure hx ▸ ⟨le_rfl, trivial⟩⟩
-  have hD := AdaptiveGlobalAdversary.isPPT_dummy (fun _ => (∅ : Finset (Fin 1)))
-    (WordPort.adaptiveNet party uP .unit) iG
-  have hDR := AdaptiveGlobalAdversary.isReachableReplyBounded_dummy (fun _ => (∅ : Finset (Fin 1)))
-    (WordPort.adaptiveNet party uP .unit) iG
-  have hG := Machine.isPPTFamily_punit_pure (n := 0) .empty iG (fun _ => true)
-    (fun _ _ => encBool true) (fun _ => .const _) (fun _ _ => rfl)
-  exact ⟨isPPT_adaptiveGExec_of_reachable .adaptive (.const ∅) (WordPort.computable_partyIndex uP)
-      hG (unitProto_isPPT iG) hD (ComputableInPolyTime.const true).isOraclePPTOn
-      ((hDR.adaptiveGLift party).replyCapOn _ ∅)
-      ((hPR.adaptiveGOpenRouter .unit rfl .adaptive _).replyCapOn _ ∅) (hGR.replyCapOn _ ∅),
-    hD.adaptiveGHybridSim .adaptive (.const ∅) party uP .unit⟩
-
-/- Empty-setup bridges and steady simulator composition at `n = 1`. -/
-private example :
-    let uP : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
-    let party : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uP
-    let rnet := WordPort.adaptiveNet party uP .unit
-    let P := unitProto OracleSpec.empty
-    let D := adaptiveGDummyAdversary (In := Unit) (Out := Unit) (View := Unit)
-      (fun _ => ∅) Unit Unit OracleSpec.empty
-    let D₀ := adaptiveDummyAdversary (In := Unit) (Out := Unit) (View := Unit)
-      (fun _ => (∅ : Finset (Fin 1))) Unit Unit
-    let Z : AdaptiveEnvironment 1 Unit Unit _ _ := fun _ _ => pure true
-    Ambient.emptySetup.IsPPT .empty ∧ (Z.toGlobal OracleSpec.empty).IsPPT party rnet .empty ∧
+    let rnet := WordPort.adaptiveNet wParty wBool .bool
+    let P₀ : AdaptiveGlobalProtocol 2 Bool Bool Bool Bool Bool OracleSpec.empty :=
+      ⟨fun _ => ⟨Bool, pure false, fun
+          | .inl q => fun s => pure (some (xor q.2 s), xor q.2 s)
+          | .inr q => fun s => pure (xor q s, s)⟩,
+        fun _ _ s => s, fun _ _ s => !s, .erasing⟩
+    let D := adaptiveGDummyAdversary (In := Bool) (Out := Bool) (View := Bool)
+      (fun _ => ({0} : Finset (Fin 2))) Bool Bool OracleSpec.empty
+    let D₀ := adaptiveDummyAdversary (In := Bool) (Out := Bool) (View := Bool)
+      (fun _ => ({0} : Finset (Fin 2))) Bool Bool
+    let Z₀ : AdaptiveEnvironment 2 Bool Bool _ _ := fun κ z =>
+      pure (xor (z.headD false) (decide (0 < κ)))
+    Ambient.emptySetup.IsPPT .empty ∧ (Z₀.toGlobal OracleSpec.empty).IsPPT wParty rnet .empty ∧
       (D₀.toGlobal OracleSpec.empty).IsPPT rnet rnet .empty ∧
-      (P.close Ambient.emptySetup).IsPPT party uP .unit ∧
+      (P₀.close Ambient.emptySetup).IsPPT wParty wBool .bool ∧
       (adaptiveGCompSim D D).IsPPT rnet rnet .empty := by
-  intro uP party rnet P D D₀ Z
-  exact ⟨isPPT_emptySetup,
-    (adaptiveEnvironment_toGlobal_isPPT_empty_iff Z party rnet).mpr
-      (ComputableInPolyTime.const true).isOraclePPTOn,
+  intro rnet P₀ D D₀ Z₀
+  have hP₀ : P₀.IsPPT wParty wBool .bool .empty :=
+    boolProto_isPPT (iI := .empty) _ (fun _ _ => rfl) ((by
+        have := wParty.queryDecoder.computableInPolyTime
+        realize_ppt [encWCall, encHandlerCall] : ComputableInPolyTime
+          (fun (x : WCall) => match x with
+            | (_, (_, w), st) =>
+              let y := xor (wParty.queryDecoder.decode w).2 (Decoder.bool.decode st)
+              (true :: encBool y, encBool y)) encWCall
+          (encProd encBits encBits)).isOraclePPTOn.of_eq fun ⟨_, ⟨_, _⟩, _⟩ => by
+      simp only [StateT.run]
+      rfl)
+  have hZ₀ : Z₀.IsPPT wParty rnet := by
+    have hpos : ComputableInPolyTime (fun e : EnvParam => decide (0 < e.secParam))
+        encEnvParam encBool :=
+      (by realize_ppt : ComputableInPolyTime (fun e : EnvParam => (encUnary e.secParam).headD false)
+        encEnvParam encBool).of_enc_eq fun e => by cases e.secParam <;> rfl
+    exact (by realize_ppt : ComputableInPolyTime (fun e : EnvParam =>
+      xor (e.aux.headD false) (decide (0 < e.secParam))) encEnvParam encBool).isOraclePPTOn.of_eq
+      fun _ => by simp only [Z₀, ProbOracleComp.lowerWith_pure]
+  exact ⟨isPPT_emptySetup, (adaptiveEnvironment_toGlobal_isPPT_empty_iff Z₀ wParty rnet).mpr hZ₀,
     (adaptiveAdversary_toGlobal_isPPT_empty_iff D₀ rnet rnet).mpr
       (Machine.isPPTFamily_id (WordInterface.net rnet)),
-    (adaptiveGlobalProtocol_close_empty_isPPT_iff P party uP .unit).mpr (unitProto_isPPT .empty),
+    (adaptiveGlobalProtocol_close_empty_isPPT_iff P₀ wParty wBool .bool).mpr hP₀,
     (AdaptiveGlobalAdversary.isSteady_dummy _ rnet .empty).isPPT_adaptiveGCompSim
       (AdaptiveGlobalAdversary.isPPT_dummy _ rnet .empty)⟩
 

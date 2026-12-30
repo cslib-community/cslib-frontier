@@ -204,15 +204,6 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut View Viewρ NQ NR View₁ ιG 
   {encViewρ : Viewρ ↪ List Bool} {dViewρ : Decoder encViewρ}
   {encView₁ : View₁ ↪ List Bool} {iG : WordInterface GSpec}
 
-private theorem reply_le_of_lowerWith_query {ι : Type} {E : ι → Type} (iE : WordInterface E)
-    {b : PPTParam 0 → ℕ} (hle : ∀ (p : PPTParam 0) (q : ι) (w : List Bool),
-      (iE.reply q (iE.decodeReply q (w.take p.replyBound))).length ≤ b p)
-    (p : PPTParam 0) (q : ι) {r : E q}
-    (hr : r ∈ OracleComp.support (ProbOracleComp.lowerWith iE p.replyBound
-      (ProbOracleComp.query q))) : (iE.reply q r).length ≤ b p := by
-  obtain ⟨u, hu, rfl⟩ := iE.exists_word_of_mem_support_lowerWith_query p.replyBound q hr
-  simpa only [List.take_of_length_le hu] using hle p q u
-
 private noncomputable abbrev rawAbsorbM [NeZero n] {ιI : Type} {I : ιI → Type}
     (V₁ : Type) (iI : WordInterface I) (mode : CorruptionMode) (C : Finset (Fin n))
     (P : AdaptiveGlobalProtocol n In Out NetQ NetR View I) (κ : ℕ) :=
@@ -576,7 +567,7 @@ theorem AdaptiveGlobalProtocol.IsReachableReplyBounded.adaptiveGOpenRouter
     exact ⟨(Nat.add_le_add_right hl 2).trans (by omega), hi'⟩
   · supp_cases hx [UC.adaptiveGOpenRouter, StateT.run_lift, bind_pure_comp,
       ProbOracleComp.lowerWith_map] with ⟨_, hr, rfl⟩
-    exact ⟨(reply_le_of_lowerWith_query iG hleG p g hr).trans (by omega), hs⟩
+    exact ⟨(reply_le_of_mem_lowerWith_query iG hleG p g hr).trans (by omega), hs⟩
 
 private noncomputable def subGToExecSim {Q R : Type}
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (adv : WordPort Q R)
@@ -756,7 +747,7 @@ theorem AdaptiveGlobalHybridProtocol.IsReachableReplyBounded.absorbAdaptiveGMach
     (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun p i v s hs _ hy =>
       ⟨(Nat.add_le_add_right (hsub p (.inl (i, v)) s hs hy).1 1).trans (by omega),
         (hsub p (.inl (i, v)) s hs hy).2⟩) fun p q s hs hne x hx => ?_
-  have hq := fun q₀ {r} hr => reply_le_of_lowerWith_query iK hleK p q₀ (r := r) hr
+  have hq := fun q₀ {r} hr => reply_le_of_mem_lowerWith_query iK hleK p q₀ (r := r) hr
   rcases q with (⟨i, v⟩ | i | (qO | qS)) | g
   · exact absurd rfl (hne i v)
   · dsimp only [UC.absorbAdaptiveGMachine, StateT.run] at hx
