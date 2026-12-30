@@ -38,8 +38,9 @@ register_result "awan-vadhan-canonical-noise-distributions" where
   ]
   review := .recorded
   scope := "Pure-probability theory of canonical noise distributions (CNDs) for nontrivial \
-    symmetric trade-off functions f. Formalizes generalized quantile inverse cdfQuantile (Lemmas \
-    F.1–F.2), fixed point c ∈ [0, 1/2) and iterate convergence (Lemma F.4), the CND recurrence \
+    symmetric trade-off functions f. Formalizes generalized quantile inverse cdfQuantile on \
+    interior levels p ∈ (0, 1) and 0 < F t (Lemmas F.1–F.2), fixed point c ∈ [0, 1/2) and \
+    iterate convergence (Lemma F.4), the CND recurrence \
     F(x) = 1 - f(F(x - 1)) and F(x - 1) = f(1 - F(x)) (Lemma 3.6, repairing Lemma F.3's proof \
     gap for non-interval plateaus), the explicit piecewise-recursive CND cndCDF / cndMeasure \
     with concavity/convexity, density, continuity, exact CDF match, and CND optimality \

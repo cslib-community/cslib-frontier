@@ -11,13 +11,14 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.GaussianDP
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 public import CslibFrontier.Probability.HypothesisTesting.CanonicalNoise
-public import CslibFrontier.Probability.HypothesisTesting.Tulap
 public import CslibFrontier.Probability.PMF.RealExpect
 public import Mathlib.Probability.Distributions.Bernoulli
+import CslibFrontier.Probability.HypothesisTesting.Tulap
 import Mathlib.Data.Fintype.Perm
 import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.Prod
+import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Order.IntermediateValue
 
 /-!
@@ -77,7 +78,7 @@ testing results of [AwanVadhan2023]:
 public section
 
 open MeasureTheory ProbabilityTheory Set Filter
-open scoped ENNReal NNReal BigOperators unitInterval Topology
+open scoped ENNReal BigOperators unitInterval Topology
 
 namespace Cslib.Privacy
 
@@ -98,9 +99,8 @@ variable {D : Type*}
 instance isProbabilityMeasure_additiveNoiseMechanism (q : D → ℝ) (Δ : ℝ) (μ : Measure ℝ)
     [IsProbabilityMeasure μ] (x : D) :
     IsProbabilityMeasure (additiveNoiseMechanism q Δ μ x) := by
-  refine ⟨?_⟩
-  rw [additiveNoiseMechanism, Measure.map_apply (by fun_prop) MeasurableSet.univ]
-  simp
+  unfold additiveNoiseMechanism
+  infer_instance
 
 /-- For `0 < Δ`, the trade-off function between two outputs of `additiveNoiseMechanism q Δ μ`
 reduces to the standardized shift `(q y - q x) / Δ` of `μ`. -/
@@ -134,43 +134,6 @@ theorem tradeOff_additiveNoiseMechanism (q : D → ℝ) {Δ : ℝ} (hΔ : 0 < Δ
     ring
   rw [hy, additiveNoiseMechanism, show (fun z => q x + Δ * z) = (e : ℝ → ℝ) from rfl,
     tradeOff_map_equiv μ (μ.map (· + (q y - q x) / Δ)) e hα]
-
-private theorem tradeOff_shift_neg_eq {μ : Measure ℝ} [IsProbabilityMeasure μ]
-    (hneg : μ.map Neg.neg = μ) (m : ℝ) {α : ℝ} (hα : 0 ≤ α) :
-    tradeOff μ (μ.map (· + (-m))) α = tradeOff μ (μ.map (· + m)) α := by
-  let e : ℝ ≃ᵐ ℝ :=
-    { toFun := (· + m)
-      invFun := (· - m)
-      left_inv := fun z => by ring
-      right_inv := fun z => by ring
-      measurable_toFun := by
-        change Measurable fun z : ℝ => z + m
-        fun_prop
-      measurable_invFun := by
-        change Measurable fun z : ℝ => z - m
-        fun_prop }
-  have hmap : (μ.map (· + (-m))).map e = μ := by
-    rw [Measure.map_map e.measurable (by fun_prop)]
-    have hid : (e : ℝ → ℝ) ∘ (· + (-m)) = id := by
-      funext z
-      dsimp [e]
-      ring
-    rw [hid, Measure.map_id]
-  rw [← tradeOff_map_equiv μ (μ.map (· + (-m))) e hα, hmap,
-    show (e : ℝ → ℝ) = (· + m) from rfl]
-  exact (tradeOff_shift_comm_of_map_neg hneg m hα).symm
-
-/-- If `μ` is symmetric around `0` and satisfies the shift lower bound on `[0, 1]`, it also
-satisfies the shift lower bound for all shifts `m` with `|m| ≤ 1`. -/
-theorem tradeOff_shift_ge_of_abs_le {μ : Measure ℝ} [IsProbabilityMeasure μ]
-    (hneg : μ.map Neg.neg = μ) {f : ℝ → ℝ}
-    (hshift : ∀ m ∈ Icc (0 : ℝ) 1, ∀ α ∈ Icc (0 : ℝ) 1, f α ≤ tradeOff μ (μ.map (· + m)) α)
-    {m : ℝ} (hm : |m| ≤ 1) {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
-    f α ≤ tradeOff μ (μ.map (· + m)) α := by
-  rcases le_total 0 m with hm0 | hm0
-  · exact hshift m ⟨hm0, (le_abs_self m).trans hm⟩ α hα
-  · rw [show m = -(-m) by ring, tradeOff_shift_neg_eq hneg (-m) hα.1]
-    exact hshift (-m) ⟨by linarith, (neg_le_abs m).trans hm⟩ α hα
 
 /-- **Additive-noise CND mechanism is `f`-DP** ([AwanVadhan2023, Definition 3.1(1), p. 7]):
 for any CND `μ` of `f` and any query `q : D → ℝ` with `Sensitivity Adj q Δ`,
@@ -315,7 +278,8 @@ private theorem laplaceMeasure_map_neg {ε : ℝ} (hε : 0 < ε) :
   refine setLIntegral_congr_fun hs fun x _ => ?_
   rw [laplacePDF_of_pos 0 hσ, laplacePDF_of_pos 0 hσ, sub_zero, sub_zero, abs_neg]
 
-private theorem laplaceMeasure_real_Ioi {ε : ℝ} (hε : 0 < ε) {t : ℝ} (ht : 0 ≤ t) :
+/-- Exact one-sided tail probability of `laplaceMeasure 0 (1 / ε)` for `ε > 0` and `t ≥ 0`. -/
+theorem laplaceMeasure_real_Ioi {ε : ℝ} (hε : 0 < ε) {t : ℝ} (ht : 0 ≤ t) :
     (laplaceMeasure 0 (1 / ε)).real (Ioi t) = (1 / 2) * Real.exp (-(ε * t)) := by
   have hgt : {x : ℝ | t < |x - 0|} = Iio (-t) ∪ Ioi t := by
     ext x
@@ -391,7 +355,9 @@ private theorem laplacePDFReal_cmp_half {ε x : ℝ} (hε : 0 < ε) :
     · rw [abs_of_pos (by linarith), abs_of_nonneg (by linarith)] at hx
       linarith
 
-private theorem tradeOff_laplaceMeasure_one_mid {ε : ℝ} (hε : 0 < ε) :
+/-- Exact unit-shift trade-off of `laplaceMeasure 0 (1 / ε)` at level `(1 / 2) * exp (-ε / 2)`,
+witnessing the strict gap above `approxDPTradeOff ε 0` ([AwanVadhan2023, Example 3.2, p. 7]). -/
+theorem tradeOff_laplaceMeasure_one_mid {ε : ℝ} (hε : 0 < ε) :
     tradeOff (laplaceMeasure 0 (1 / ε)) (laplaceMeasure 1 (1 / ε))
       ((1 / 2) * Real.exp (-ε / 2)) = (1 / 2) * Real.exp (-ε / 2) := by
   have hσ : 0 < 1 / ε := div_pos one_pos hε
@@ -654,39 +620,23 @@ private theorem map_decide_ge_eq_bernoulliMeasure {ν : Measure ℝ} [IsProbabil
     (m : ℝ) (p : I) (htrue : ν.real (Ici m) = (p : ℝ)) :
     ν.map (fun t : ℝ => decide (m ≤ t)) = bernoulliMeasure true false p := by
   have hmeas := measurable_decide_ge m
-  have : IsProbabilityMeasure (ν.map (fun t : ℝ => decide (m ≤ t))) := by
-    refine ⟨?_⟩
-    rw [Measure.map_apply hmeas MeasurableSet.univ, Set.preimage_univ, measure_univ]
   have h1 : (ν.map (fun t : ℝ => decide (m ≤ t))).real {true} = (p : ℝ) := by
     rw [map_measureReal_apply hmeas (measurableSet_singleton true)]
     have hpre : (fun t : ℝ => decide (m ≤ t)) ⁻¹' {true} = Ici m := by
       ext t
       simp
     rw [hpre, htrue]
-  refine eq_bernoulliMeasure ?_ ?_ ?_ ?_
-  · intro s _ ht hf'
-    have huniv : s = univ := by
-      ext b
-      cases b <;> simp [ht, hf']
-    rw [huniv, measure_univ]
-  · intro s _ ht hf'
-    have hs : s = {true} := by
-      ext b
-      cases b <;> simp [ht, hf']
-    rw [hs, ← ofReal_measureReal, h1]
-    exact (ENNReal.ofReal_eq_coe_nnreal p.property.1).trans rfl
-  · intro s _ ht hf'
-    have hs : s = ({true} : Set Bool)ᶜ := by
-      ext b
-      cases b <;> simp [ht, hf']
-    rw [hs, ← ofReal_measureReal, measureReal_compl (measurableSet_singleton true),
-      probReal_univ, h1]
+  refine Measure.ext_of_singleton fun b => ?_
+  cases b
+  · have hfalse : ({false} : Set Bool) = ({true} : Set Bool)ᶜ := by
+      ext x
+      cases x <;> simp
+    rw [bernoulliMeasure_apply_singleton_right p (by decide : true ≠ false), hfalse,
+      ← ofReal_measureReal, measureReal_compl (measurableSet_singleton true), probReal_univ, h1]
     exact (ENNReal.ofReal_eq_coe_nnreal (sub_nonneg.mpr p.property.2)).trans rfl
-  · intro s _ ht hf'
-    have hs : s = ∅ := by
-      ext b
-      cases b <;> simp [ht, hf']
-    rw [hs, measure_empty]
+  · rw [bernoulliMeasure_apply_singleton_left p (by decide : true ≠ false),
+      ← ofReal_measureReal, h1]
+    exact (ENNReal.ofReal_eq_coe_nnreal p.property.1).trans rfl
 
 /-- **Theorem 4.5(2)** ([AwanVadhan2023, p. 12]): thresholding `T(x) = F⁻¹(φ x) + N` at `0`
 yields `Bern(φ x)`. -/
@@ -764,6 +714,13 @@ private theorem continuous_and_limits_integral_cdf [MeasurableSpace D] {μ : Mea
     exact cdf_le_one μ _
   have hmeas : ∀ t : ℝ, AEStronglyMeasurable (fun x => cdf μ (g x - t)) P := fun t =>
     (hμ.continuous_cdf.measurable.comp (hg.sub measurable_const)).aestronglyMeasurable
+  have hlim : ∀ (l : Filter ℝ) [l.IsCountablyGenerated] (c : ℝ),
+      (∀ x : D, Tendsto (fun t : ℝ => cdf μ (g x - t)) l (𝓝 c)) →
+      Tendsto (fun t : ℝ => ∫ x, cdf μ (g x - t) ∂P) l (𝓝 c) := fun l _ c hpt => by
+    simpa using tendsto_integral_filter_of_dominated_convergence (fun _ : D => (1 : ℝ))
+      (Eventually.of_forall hmeas)
+      (Eventually.of_forall fun t => Eventually.of_forall (hbound t)) (integrable_const 1)
+      (Eventually.of_forall hpt)
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [continuous_iff_continuousAt]
     intro t₀
@@ -778,24 +735,14 @@ private theorem continuous_and_limits_integral_cdf [MeasurableSpace D] {μ : Mea
       (Integrable.of_mem_Icc 0 1 (hmeas t₁).aemeasurable
         (Eventually.of_forall fun x => ⟨cdf_nonneg μ _, cdf_le_one μ _⟩))
       fun x => monotone_cdf μ (by linarith)
-  · have hlim := tendsto_integral_filter_of_dominated_convergence (fun _ : D => (1 : ℝ))
-      (Eventually.of_forall hmeas)
-      (Eventually.of_forall fun t => Eventually.of_forall (hbound t)) (integrable_const 1)
-      (Eventually.of_forall fun x => by
-        have hsub : Tendsto (fun t : ℝ => g x - t) atTop atBot := by
-          simpa [sub_eq_add_neg] using
-            tendsto_atBot_add_const_left atTop (g x) tendsto_neg_atTop_atBot
-        exact (tendsto_cdf_atBot μ).comp hsub)
-    simpa using hlim
-  · have hlim := tendsto_integral_filter_of_dominated_convergence (fun _ : D => (1 : ℝ))
-      (Eventually.of_forall hmeas)
-      (Eventually.of_forall fun t => Eventually.of_forall (hbound t)) (integrable_const 1)
-      (Eventually.of_forall fun x => by
-        have hsub : Tendsto (fun t : ℝ => g x - t) atBot atTop := by
-          simpa [sub_eq_add_neg] using
-            tendsto_atTop_add_const_left atBot (g x) tendsto_neg_atBot_atTop
-        exact (tendsto_cdf_atTop μ).comp hsub)
-    simpa using hlim
+  · exact hlim atTop 0 fun x =>
+      (tendsto_cdf_atBot μ).comp (show Tendsto (fun t : ℝ => g x - t) atTop atBot by
+        simpa [sub_eq_add_neg] using
+          tendsto_atBot_add_const_left atTop (g x) tendsto_neg_atTop_atBot)
+  · exact hlim atBot 1 fun x =>
+      (tendsto_cdf_atTop μ).comp (show Tendsto (fun t : ℝ => g x - t) atBot atTop by
+        simpa [sub_eq_add_neg] using
+          tendsto_atTop_add_const_left atBot (g x) tendsto_neg_atBot_atTop)
 
 private theorem survival_sublevel_eq_Ici {G : ℝ → ℝ} (hcont : Continuous G) (hanti : Antitone G)
     (htop : Tendsto G atTop (𝓝 0)) (hbot : Tendsto G atBot (𝓝 1))
@@ -1007,7 +954,9 @@ theorem exists_exchangeable_isFDPTest {n : ℕ} {X : Type*} [Fintype X]
 private theorem countTrue_le {n : ℕ} (x : Fin n → Bool) : countTrue x ≤ n :=
   (Finset.card_filter_le _ _).trans_eq (by simp)
 
-private theorem exists_perm_of_countTrue_eq {n : ℕ} {x y : Fin n → Bool}
+/-- Two binary vectors with the same number of `true` entries are related by a coordinate
+permutation. -/
+theorem exists_perm_of_countTrue_eq {n : ℕ} {x y : Fin n → Bool}
     (h : countTrue x = countTrue y) : ∃ π : Equiv.Perm (Fin n), x ∘ π = y := by
   let Sx : Finset (Fin n) := Finset.univ.filter fun i => x i = true
   let Sy : Finset (Fin n) := Finset.univ.filter fun i => y i = true
@@ -1068,7 +1017,9 @@ theorem sensitivity_countTrue (n : ℕ) :
     rw [abs_sub_le_iff]
     constructor <;> linarith
 
-private theorem expect_comp_countTrue {n : ℕ} (P : PMF (Fin n → Bool)) (g : ℕ → ℝ) :
+/-- Expectation of a function of `countTrue x` under `P` equals the weighted sum against
+`binSumPMF P`. -/
+theorem expect_comp_countTrue {n : ℕ} (P : PMF (Fin n → Bool)) (g : ℕ → ℝ) :
     PMF.expect P (fun x => g (countTrue x)) =
       ∑ k : Fin (n + 1), binSumPMF P k * g k.val := by
   simp only [binSumPMF, Finset.sum_mul, ite_mul, zero_mul]
@@ -1082,14 +1033,16 @@ private theorem expect_comp_countTrue {n : ℕ} (P : PMF (Fin n → Bool)) (g : 
   · intro h
     exact absurd (Finset.mem_univ _) h
 
-private theorem binSumPMF_nonneg {n : ℕ} (P : PMF (Fin n → Bool)) (k : Fin (n + 1)) :
+/-- `binSumPMF P k` is nonnegative for every `k : Fin (n + 1)`. -/
+theorem binSumPMF_nonneg {n : ℕ} (P : PMF (Fin n → Bool)) (k : Fin (n + 1)) :
     0 ≤ binSumPMF P k :=
   Finset.sum_nonneg fun x _ => by
     split_ifs
     · exact ENNReal.toReal_nonneg
     · exact le_rfl
 
-private theorem binSumPMF_mlr {n : ℕ} {P Q : PMF (Fin n → Bool)}
+/-- Multiplication-form monotone likelihood ratio transfers from binary datasets to `binSumPMF`. -/
+theorem binSumPMF_mlr {n : ℕ} {P Q : PMF (Fin n → Bool)}
     (hmlr : ∀ x y : Fin n → Bool, countTrue x ≤ countTrue y →
       (Q x).toReal * (P y).toReal ≤ (Q y).toReal * (P x).toReal)
     {i j : Fin (n + 1)} (hij : i ≤ j) :
@@ -1135,7 +1088,11 @@ private theorem exists_binary_step_pair {n : ℕ} {k : ℕ} (hk : k < n) :
     rw [countTrue, hfilt, Finset.card_insert_of_notMem hnot, ← countTrue, hx]
   exact ⟨x, y, hammingAdjacent_update x ⟨k, hk⟩ true, hx, hy⟩
 
-private theorem neymanPearson_mlr_fin {n : ℕ} {p q φ ψ : Fin (n + 1) → ℝ}
+/-- **Finite monotone-likelihood-ratio Neyman–Pearson lemma** ([AwanVadhan2023, Lemma F.9,
+App. F, p. 16]): on `Fin (n + 1)`, if `q / p` is increasing in multiplication form and `φ` crosses
+`ψ` once from below to above at `zm` with positive null mass above `zm`, then `∑ p ψ ≤ ∑ p φ`
+implies `∑ q ψ ≤ ∑ q φ`. -/
+theorem neymanPearson_mlr_fin {n : ℕ} {p q φ ψ : Fin (n + 1) → ℝ}
     (hp : ∀ i, 0 ≤ p i) (hq : ∀ i, 0 ≤ q i)
     (hmlr : ∀ i j, i ≤ j → q i * p j ≤ q j * p i)
     (hlevel : ∑ i, p i * ψ i ≤ ∑ i, p i * φ i)
@@ -1248,7 +1205,10 @@ private theorem ump_binary_crossing_tail_pos {n : ℕ} {p φk ψk : Fin (n + 1) 
     · exact mul_lt_mul_of_pos_left (hlt_mid k0 hk0_y hk0_z) hk0_pos
   linarith
 
-private theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+/-- Single-crossing property for `f`-DP binary tests against a CND threshold test
+`k ↦ F(k - m)` ([AwanVadhan2023, Proof of Theorem 4.8, App. F, p. 17], repairing the `z_m < y`
+edge case by restricting the crossing index to `z_m ≥ y`). -/
+theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
     {μ : Measure ℝ} (hμ : IsCND μ f) {p : Fin (n + 1) → ℝ} (hp : ∀ k, 0 ≤ p k)
     {α m : ℝ} (hα : 0 < α)
     {ψk : Fin (n + 1) → ℝ} (hψ0 : ∀ k, 0 ≤ ψk k) (hψ1 : ∀ k, ψk k ≤ 1)
@@ -1315,7 +1275,11 @@ private theorem ump_binary_crossing {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetri
   exact ⟨zm, hlo, hhi,
     ump_binary_crossing_tail_pos hp hφ_zero hlo hlt_mid (hP_φ.symm ▸ hα) (hP_ψ.trans_eq hP_φ.symm)⟩
 
-private theorem ump_binary_test_optimality {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+/-- **Theorem 4.8 (Part 2, optimality)** ([AwanVadhan2023, p. 14 & App. F, p. 17]):
+for exchangeable binary distributions `P, Q` with monotone likelihood ratio in `countTrue`,
+the CND threshold test `x ↦ F(countTrue x - m)` calibrated to level `α ∈ (0, 1)` maximizes
+power under `Q` among all level-`α` `f`-DP tests. -/
+theorem ump_binary_test_optimality {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
     {μ : Measure ℝ} (hμ : IsCND μ f) {P Q : PMF (Fin n → Bool)}
     (hP : IsExchangeable P) (hQ : IsExchangeable Q)
     (hmlr : ∀ x y : Fin n → Bool, countTrue x ≤ countTrue y →
@@ -1392,7 +1356,11 @@ private theorem cnd_cdf_step_le_one_sub {μ : Measure ℝ} {f : ℝ → ℝ} (h�
     ⟨cdf_nonneg μ _, cdf_le_one μ _⟩
   linarith
 
-private theorem cnd_binary_recurrence_form {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+/-- **Theorem 4.8 (Part 1, equivalence with piecewise recurrence)** ([AwanVadhan2023, p. 14 &
+App. F, p. 16]): a level-`α` (`α > 0`) CND threshold test `k ↦ F(k - m)` on `Fin (n + 1)`
+equals `0` below `y`, `c ∈ (0, 1 - f 0]` at `y` (with `y = 0` when `f 0 = 1`), and
+`1 - f (F((k - 1) - m))` for `k > y`. -/
+theorem cnd_binary_recurrence_form {n : ℕ} {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
     {μ : Measure ℝ} (hμ : IsCND μ f) {P : PMF (Fin n → Bool)} {α m : ℝ} (hα : 0 < α)
     (hGm : PMF.expect P (fun x => cdf μ ((countTrue x : ℝ) - m)) = α) :
     ∃ y : Fin (n + 1), ∃ c : ℝ, 0 < c ∧ (0 < y.val → c ≤ 1 - f 0) ∧ (f 0 = 1 → y.val = 0) ∧
@@ -1445,19 +1413,6 @@ private theorem cnd_binary_recurrence_form {n : ℕ} {f : ℝ → ℝ} (hf : IsS
         exact hy_pos.trans_le (monotone_cdf μ (by linarith))
       simpa [hsub] using hμ.cdf_eq_one_sub_of_pos hf.1 hprev_pos
 
-private theorem tendsto_finset_sum_real {ι : Type*} {l : Filter ℝ} (s : Finset ι)
-    {g : ι → ℝ → ℝ} {c : ι → ℝ} (hg : ∀ i ∈ s, Tendsto (g i) l (𝓝 (c i))) :
-    Tendsto (fun t => ∑ i ∈ s, g i t) l (𝓝 (∑ i ∈ s, c i)) := by
-  induction s using Finset.cons_induction with
-  | empty => simpa using tendsto_const_nhds
-  | cons a s ha ih =>
-    have heq : (fun t => ∑ i ∈ s.cons a ha, g i t) = fun t => g a t + ∑ i ∈ s, g i t := by
-      funext t
-      exact Finset.sum_cons ha
-    rw [heq, Finset.sum_cons ha]
-    exact (hg a (Finset.mem_cons_self a s)).add
-      (ih fun i hi => hg i (Finset.mem_cons.mpr (Or.inr hi)))
-
 private theorem continuous_and_limits_expect_cdf {n : ℕ} {μ : Measure ℝ} {f : ℝ → ℝ}
     (hμ : IsCND μ f) (P : PMF (Fin n → Bool)) :
     Continuous (fun t : ℝ => PMF.expect P (fun x => cdf μ ((countTrue x : ℝ) - t))) ∧
@@ -1466,23 +1421,20 @@ private theorem continuous_and_limits_expect_cdf {n : ℕ} {μ : Measure ℝ} {f
       Tendsto (fun t : ℝ => PMF.expect P (fun x => cdf μ ((countTrue x : ℝ) - t))) atBot (𝓝 1) := by
   have : IsProbabilityMeasure μ := hμ.isProbabilityMeasure
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [continuous_iff_continuousAt]
-    intro t₀
-    exact tendsto_finset_sum_real Finset.univ fun x _ =>
-      (continuous_const.mul
-        (hμ.continuous_cdf.comp (continuous_const.sub continuous_id))).continuousAt
+  · exact continuous_finsetSum Finset.univ fun x _ =>
+      continuous_const.mul (hμ.continuous_cdf.comp (continuous_const.sub continuous_id))
   · intro t₁ t₂ hle
     exact Finset.sum_le_sum fun x _ =>
       mul_le_mul_of_nonneg_left (monotone_cdf μ (by linarith)) ENNReal.toReal_nonneg
-  · have hsum := tendsto_finset_sum_real (Finset.univ : Finset (Fin n → Bool))
-      (c := fun _ => (0 : ℝ)) fun x _ => by
+  · have hsum := tendsto_finsetSum (Finset.univ : Finset (Fin n → Bool))
+      (a := fun _ => (0 : ℝ)) fun x _ => by
         have hsub : Tendsto (fun t : ℝ => (countTrue x : ℝ) - t) atTop atBot := by
           simpa [sub_eq_add_neg] using
             tendsto_atBot_add_const_left atTop (countTrue x : ℝ) tendsto_neg_atTop_atBot
         simpa using ((tendsto_cdf_atBot μ).comp hsub).const_mul (P x).toReal
     simpa [PMF.expect] using hsum
-  · have hsum := tendsto_finset_sum_real (Finset.univ : Finset (Fin n → Bool))
-      (c := fun x => (P x).toReal) fun x _ => by
+  · have hsum := tendsto_finsetSum (Finset.univ : Finset (Fin n → Bool))
+      (a := fun x => (P x).toReal) fun x _ => by
         have hsub : Tendsto (fun t : ℝ => (countTrue x : ℝ) - t) atBot atTop := by
           simpa [sub_eq_add_neg] using
             tendsto_atTop_add_const_left atBot (countTrue x : ℝ) tendsto_neg_atBot_atTop
@@ -1588,6 +1540,16 @@ private example :
   fdp_cndMechanism (fun _ _ _ => by simp)
     (isSymmetricTradeOff_approxDPTradeOff zero_le_one zero_le_one)
     (isNontrivialTradeOff_approxDPTradeOff zero_le_one zero_le_one (Or.inl one_pos))
+
+-- Concrete Theorem 4.5 free p-value witness (simple null exact level and power preservation).
+private example :
+    let μ := gaussianReal 0 ((1 / 1 : ℝ) ^ 2).toNNReal
+    let φ : Bool → I := fun _ => ⟨1 / 2, by norm_num, by norm_num⟩
+    ((Measure.dirac true).prod μ).map
+      (fun p : Bool × ℝ => cdfQuantile (cdf μ) (φ p.1) + p.2)
+      |>.real {t : ℝ | cndPValue μ φ (Measure.dirac true) t ≤ 1 / 2} = 1 / 2 :=
+  cndPValue_exact_level (isCND_gaussianReal one_pos) (fun _ => by norm_num)
+    measurable_const (Measure.dirac true) (by norm_num)
 
 -- Concrete Theorem 4.8 UMP binary test witness (`n = 2`, uniform null/alternative, `1`-GDP).
 private example :

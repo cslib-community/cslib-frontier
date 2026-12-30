@@ -60,11 +60,7 @@ namespace Cslib.Probability
 Gaussian distribution `𝒩(0, 1 / μ²)` is a canonical noise distribution for `gaussianTradeOff μ`. -/
 theorem isCND_gaussianReal {μ : ℝ} (hμ : 0 < μ) :
     IsCND (gaussianReal 0 ((1 / μ) ^ 2).toNNReal) (gaussianTradeOff μ) := by
-  have hv : ((1 / μ) ^ 2).toNNReal ≠ 0 := by
-    intro h0
-    have hcoe : (((1 / μ) ^ 2).toNNReal : ℝ) = 0 := congrArg NNReal.toReal h0
-    rw [Real.coe_toNNReal _ (sq_nonneg _)] at hcoe
-    exact (pow_pos (div_pos one_pos hμ) 2).ne' hcoe
+  have hv : ((1 / μ) ^ 2).toNNReal ≠ 0 := (Real.toNNReal_pos.mpr (by positivity)).ne'
   have hsqrt : √(((1 / μ) ^ 2).toNNReal : ℝ) = 1 / μ := by
     rw [Real.coe_toNNReal _ (sq_nonneg _), Real.sqrt_sq (div_pos one_pos hμ).le]
   have hcdf_scale : ∀ x : ℝ, cdf (gaussianReal 0 ((1 / μ) ^ 2).toNNReal) x =
@@ -168,7 +164,8 @@ theorem isNontrivialTradeOff_approxDPTradeOff {ε δ : ℝ} (hε : 0 ≤ ε) (h�
       have h2 : 0 < Real.exp (-ε) := Real.exp_pos _
       nlinarith
 
-private theorem tulapZeroCDF_symm {b : ℝ} (hb : 0 < b) (x : ℝ) :
+/-- Zero-symmetry of `tulapZeroCDF b`: `tulapZeroCDF b (-x) = 1 - tulapZeroCDF b x` for `b > 0`. -/
+theorem tulapZeroCDF_symm {b : ℝ} (hb : 0 < b) (x : ℝ) :
     tulapZeroCDF b (-x) = 1 - tulapZeroCDF b x := by
   have h1b : 1 + b ≠ 0 := by linarith
   by_cases hx0 : x = 0
@@ -215,7 +212,8 @@ private theorem tulapZeroCDF_symm {b : ℝ} (hb : 0 < b) (x : ℝ) :
       linarith
     · exact hpos_case x hgt
 
-private theorem tulapZeroCDF_step {b : ℝ} (hb : 0 < b) {x : ℝ} (hx : 1 / 2 ≤ x) :
+/-- Right-tail geometric recurrence for `tulapZeroCDF b` on `[1 / 2, ∞)`. -/
+theorem tulapZeroCDF_step {b : ℝ} (hb : 0 < b) {x : ℝ} (hx : 1 / 2 ≤ x) :
     1 - tulapZeroCDF b x = b * (1 - tulapZeroCDF b (x - 1)) := by
   have hfl : ⌊x + 1 / 2⌋ = ⌊(x - 1) + 1 / 2⌋ + 1 := by
     have hcast : x + 1 / 2 = ((x - 1) + 1 / 2) + (1 : ℤ) := by
@@ -240,7 +238,8 @@ private theorem tulapZeroCDF_step {b : ℝ} (hb : 0 < b) {x : ℝ} (hx : 1 / 2 �
     push_cast
     ring
 
-private theorem tulapZeroCDF_le_one {b : ℝ} (hb0 : 0 < b) (hb1 : b < 1) (t : ℝ) :
+/-- Upper bound `tulapZeroCDF b t ≤ 1` for `0 < b < 1`. -/
+theorem tulapZeroCDF_le_one {b : ℝ} (hb0 : 0 < b) (hb1 : b < 1) (t : ℝ) :
     tulapZeroCDF b t ≤ 1 := by
   by_cases ht : t ≤ 0
   · rw [tulapZeroCDF, ite_eq_left ht]
@@ -270,7 +269,8 @@ private theorem tulapZeroCDF_le_one {b : ℝ} (hb0 : 0 < b) (hb1 : b < 1) (t : �
       mul_nonneg (div_nonneg hbp (by linarith)) (by nlinarith)
     linarith
 
-private theorem tulapZeroCDF_of_mem_Icc {b : ℝ} (hb0 : 0 < b) {t : ℝ}
+/-- Affine formula for `tulapZeroCDF b` on the central interval `[-1 / 2, 1 / 2]`. -/
+theorem tulapZeroCDF_of_mem_Icc {b : ℝ} (hb0 : 0 < b) {t : ℝ}
     (ht : t ∈ Icc (-1 / 2 : ℝ) (1 / 2)) :
     tulapZeroCDF b t = (b + (t + 1 / 2) * (1 - b)) / (1 + b) := by
   have h1b : 1 + b ≠ 0 := by linarith
@@ -300,7 +300,8 @@ private theorem tulapZeroCDF_of_mem_Icc {b : ℝ} (hb0 : 0 < b) {t : ℝ}
       field_simp
       ring
 
-private theorem tulapCDF_symm {b q : ℝ} (hb : 0 < b) (hq1 : q < 1) (t : ℝ) :
+/-- Zero-symmetry of `tulapCDF b q` for `b > 0` and `q < 1`. -/
+theorem tulapCDF_symm {b q : ℝ} (hb : 0 < b) (hq1 : q < 1) (t : ℝ) :
     tulapCDF b q (-t) = 1 - tulapCDF b q t := by
   rw [tulapCDF, tulapCDF, tulapZeroCDF_symm hb t]
   split_ifs with h1 h2 h3 h4
@@ -315,7 +316,8 @@ private theorem tulapCDF_symm {b q : ℝ} (hb : 0 < b) (hq1 : q < 1) (t : ℝ) :
   · linarith
   · linarith
 
-private theorem tulapCDF_of_mem_Icc {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
+/-- On `[-1 / 2, 1 / 2]`, `tulapCDF` matches `cndCDF (approxDPTradeOff ε δ)`. -/
+theorem tulapCDF_of_mem_Icc {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
     {t : ℝ} (ht : t ∈ Icc (-1 / 2 : ℝ) (1 / 2)) :
     tulapCDF (Real.exp (-ε))
       (2 * δ * Real.exp (-ε) / (1 - Real.exp (-ε) + 2 * δ * Real.exp (-ε))) t =
@@ -358,7 +360,9 @@ private theorem tulapCDF_of_mem_Icc {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ �
   field_simp [hden.ne', h1b, h1mb]
   ring
 
-private theorem approxDPTradeOff_eq_right_branch {ε δ x : ℝ} (hε : 0 < ε)
+/-- On `[(1 - δ) e^{-ε} / (1 + e^{-ε}), ∞)`, `approxDPTradeOff ε δ` reduces to its right linear
+branch `max 0 (e^{-ε} (1 - δ - x))`. -/
+theorem approxDPTradeOff_eq_right_branch {ε δ x : ℝ} (hε : 0 < ε)
     (hx : (1 - δ) * Real.exp (-ε) / (1 + Real.exp (-ε)) ≤ x) :
     approxDPTradeOff ε δ x = max 0 (Real.exp (-ε) * (1 - δ - x)) := by
   set b := Real.exp (-ε)
@@ -378,7 +382,9 @@ private theorem approxDPTradeOff_eq_right_branch {ε δ x : ℝ} (hε : 0 < ε)
     nlinarith
   rw [max_eq_right hlin]
 
-private theorem tulapCDF_recurrence_step {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ)
+/-- Recurrence step for `tulapCDF` matching `1 - approxDPTradeOff ε δ (tulapCDF · (t - 1))`
+for `t > 1 / 2`. -/
+theorem tulapCDF_recurrence_step {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 ≤ δ)
     {t : ℝ} (ht : 1 / 2 < t)
     (hprev_ge : (1 - δ) * Real.exp (-ε) / (1 + Real.exp (-ε)) ≤
       tulapCDF (Real.exp (-ε))

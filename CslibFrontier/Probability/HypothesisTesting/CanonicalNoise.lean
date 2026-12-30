@@ -68,16 +68,9 @@ introduced by [AwanVadhan2023] (§2.1, §3, and Appendix F):
 public section
 
 open MeasureTheory ProbabilityTheory Set Filter
-open scoped ENNReal NNReal Topology
+open scoped ENNReal Topology
 
 namespace Cslib.Probability
-
-private theorem isProbabilityMeasure_map_of_measurable {Ω Ω' : Type*} [MeasurableSpace Ω]
-    [MeasurableSpace Ω'] (μ : Measure Ω) [IsProbabilityMeasure μ] {g : Ω → Ω'}
-    (hg : Measurable g) : IsProbabilityMeasure (μ.map g) := by
-  refine ⟨?_⟩
-  rw [Measure.map_apply hg MeasurableSet.univ]
-  simp
 
 /-! ### Nontrivial trade-off functions and unique fixed point -/
 
@@ -321,15 +314,13 @@ Intended for `p ∈ (0, 1)` on a CDF `F`, where `{x | p ≤ F x}` is nonempty an
 @[expose] noncomputable def cdfQuantile (F : ℝ → ℝ) (p : ℝ) : ℝ :=
   sInf {x : ℝ | p ≤ F x}
 
-/-- `{x : ℝ | p ≤ F x}` is nonempty when `F` tends to `1` at `+∞` and `p < 1`. -/
-theorem cdfQuantile_set_nonempty {F : ℝ → ℝ} (hTop : Tendsto F atTop (𝓝 1)) {p : ℝ} (hp : p < 1) :
-    {x : ℝ | p ≤ F x}.Nonempty := by
+private theorem cdfQuantile_set_nonempty {F : ℝ → ℝ} (hTop : Tendsto F atTop (𝓝 1)) {p : ℝ}
+    (hp : p < 1) : {x : ℝ | p ≤ F x}.Nonempty := by
   obtain ⟨x, hx⟩ := (hTop.eventually (Ioi_mem_nhds hp)).exists
   exact ⟨x, hx.le⟩
 
-/-- `{x : ℝ | p ≤ F x}` is bounded below when `F` is monotone, tends to `0` at `-∞`, and `0 < p`. -/
-theorem cdfQuantile_set_bddBelow {F : ℝ → ℝ} (hMono : Monotone F) (hBot : Tendsto F atBot (𝓝 0))
-    {p : ℝ} (hp : 0 < p) : BddBelow {x : ℝ | p ≤ F x} := by
+private theorem cdfQuantile_set_bddBelow {F : ℝ → ℝ} (hMono : Monotone F)
+    (hBot : Tendsto F atBot (𝓝 0)) {p : ℝ} (hp : 0 < p) : BddBelow {x : ℝ | p ≤ F x} := by
   obtain ⟨M, hM⟩ := (hBot.eventually (Iio_mem_nhds hp)).exists
   refine ⟨M, fun x hx => ?_⟩
   by_contra hlt
@@ -459,8 +450,6 @@ theorem IsCND.apply_eq_cdf {μ : Measure ℝ} {f : ℝ → ℝ} (h : IsCND μ f)
 theorem map_neg_eq_of_continuous_cdf_symm {μ : Measure ℝ} [IsProbabilityMeasure μ]
     (hcont : Continuous (cdf μ)) (hsymm : ∀ x : ℝ, cdf μ x = 1 - cdf μ (-x)) :
     μ.map Neg.neg = μ := by
-  have : IsProbabilityMeasure (μ.map Neg.neg) :=
-    isProbabilityMeasure_map_of_measurable μ measurable_neg
   refine Measure.eq_of_cdf _ _ ?_
   ext x
   rw [cdf_eq_real, map_measureReal_apply measurable_neg measurableSet_Iic]
@@ -513,11 +502,48 @@ theorem tradeOff_shift_comm_of_map_neg {μ : Measure ℝ} [IsProbabilityMeasure 
       dsimp [e]
       ring
     rw [hcomp, hsym]
-  have : IsProbabilityMeasure (μ.map (· + m)) :=
-    isProbabilityMeasure_map_of_measurable μ (measurable_add_const m)
   have h := tradeOff_map_equiv μ (μ.map (· + m)) e hα
   rw [hm1, hm2] at h
   exact h.symm
+
+/-- For a zero-symmetric probability measure `μ`, shifting by `-m` has the same trade-off function
+as shifting by `m`. -/
+theorem tradeOff_shift_neg_eq {μ : Measure ℝ} [IsProbabilityMeasure μ]
+    (hneg : μ.map Neg.neg = μ) (m : ℝ) {α : ℝ} (hα : 0 ≤ α) :
+    tradeOff μ (μ.map (· + (-m))) α = tradeOff μ (μ.map (· + m)) α := by
+  let e : ℝ ≃ᵐ ℝ :=
+    { toFun := (· + m)
+      invFun := (· - m)
+      left_inv := fun z => by ring
+      right_inv := fun z => by ring
+      measurable_toFun := by
+        change Measurable fun z : ℝ => z + m
+        fun_prop
+      measurable_invFun := by
+        change Measurable fun z : ℝ => z - m
+        fun_prop }
+  have hmap : (μ.map (· + (-m))).map e = μ := by
+    rw [Measure.map_map e.measurable (by fun_prop)]
+    have hid : (e : ℝ → ℝ) ∘ (· + (-m)) = id := by
+      funext z
+      dsimp [e]
+      ring
+    rw [hid, Measure.map_id]
+  rw [← tradeOff_map_equiv μ (μ.map (· + (-m))) e hα, hmap,
+    show (e : ℝ → ℝ) = (· + m) from rfl]
+  exact (tradeOff_shift_comm_of_map_neg hneg m hα).symm
+
+/-- If `μ` is symmetric around `0` and satisfies the shift lower bound on `[0, 1]`, it also
+satisfies the shift lower bound for all shifts `m` with `|m| ≤ 1`. -/
+theorem tradeOff_shift_ge_of_abs_le {μ : Measure ℝ} [IsProbabilityMeasure μ]
+    (hneg : μ.map Neg.neg = μ) {f : ℝ → ℝ}
+    (hshift : ∀ m ∈ Icc (0 : ℝ) 1, ∀ α ∈ Icc (0 : ℝ) 1, f α ≤ tradeOff μ (μ.map (· + m)) α)
+    {m : ℝ} (hm : |m| ≤ 1) {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
+    f α ≤ tradeOff μ (μ.map (· + m)) α := by
+  rcases le_total 0 m with hm0 | hm0
+  · exact hshift m ⟨hm0, (le_abs_self m).trans hm⟩ α hα
+  · rw [show m = -(-m) by ring, tradeOff_shift_neg_eq hneg (-m) hα.1]
+    exact hshift (-m) ⟨by linarith, (neg_le_abs m).trans hm⟩ α hα
 
 /-- **Lemma F.3** ([AwanVadhan2023, App. F, p. 6], positive-mass shift invariance of plateaus):
 if `μ` is a CND for a trade-off function `f` and `cdf μ` is constant with positive value on
@@ -1012,7 +1038,7 @@ private theorem concaveOn_Icc_of_affine_left_crossing {g : ℝ → ℝ} {a b c s
 
 /-- Gluing lemma: if `g` is affine with slope `s` on `[a, b]`, concave on `[b, c]`, and satisfies
 `g y ≤ g b + s * (y - b)` on `[b, c]`, then `g` is concave on `[a, c]`. -/
-private theorem concaveOn_Icc_of_affine_left {g : ℝ → ℝ} {a b c s : ℝ} (hbc : b ≤ c)
+theorem concaveOn_Icc_of_affine_left {g : ℝ → ℝ} {a b c s : ℝ} (hbc : b ≤ c)
     (haff : ∀ x ∈ Icc a b, g x = g b + s * (x - b))
     (hconc : ConcaveOn ℝ (Icc b c) g)
     (htang : ∀ y ∈ Icc b c, g y ≤ g b + s * (y - b)) :
@@ -1537,12 +1563,13 @@ private theorem cndDensity_neymanPearson_bounds {f : ℝ → ℝ} (hf : IsSymmet
       have hmul := mul_le_mul_of_nonneg_right hc_le (cndDensity_nonneg hf x)
       linarith
 
-private theorem tradeOff_cndMeasure_one {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+/-- Exact unit-shift trade-off of `cndMeasure f` on `(0, 1)`: attains both `f α` and
+`cndCDF f (cdfQuantile (cndCDF f) (1 - α) - 1)` ([AwanVadhan2023, Theorem 3.9, App. F, p. 11]). -/
+theorem tradeOff_cndMeasure_one {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
     (hnt : IsNontrivialTradeOff f) {α : ℝ} (hα : α ∈ Ioo (0 : ℝ) 1) :
     tradeOff (cndMeasure f) ((cndMeasure f).map (· + 1)) α = f α ∧
       f α = cndCDF f (cdfQuantile (cndCDF f) (1 - α) - 1) := by
   have := isProbabilityMeasure_cndMeasure hf hnt
-  have := isProbabilityMeasure_map_of_measurable (cndMeasure f) (measurable_add_const (1 : ℝ))
   have h1mα : 1 - α ∈ Ioo (0 : ℝ) 1 := ⟨by linarith [hα.2], by linarith [hα.1]⟩
   set t := cdfQuantile (cndCDF f) (1 - α)
   have hFt : cndCDF f t = 1 - α :=
@@ -1596,8 +1623,6 @@ private theorem cndMeasure_shift_approxClose_right {f : ℝ → ℝ} (hf : IsSym
     ((cndMeasure f).map (· + m)).real B ≤
       Real.exp ε * (cndMeasure f).real B + (1 + tradeOffConj f (-Real.exp ε)) := by
   have := isProbabilityMeasure_cndMeasure hf hnt
-  have := isProbabilityMeasure_map_of_measurable (cndMeasure f) (measurable_add_const m)
-  have := isProbabilityMeasure_map_of_measurable (cndMeasure f) (measurable_add_const (1 : ℝ))
   let B₀ := B ∩ Iio (1 / 2 : ℝ)
   let B₁ := B ∩ Ici (1 / 2 : ℝ)
   have hB₀ : MeasurableSet B₀ := hB.inter measurableSet_Iio
@@ -1643,7 +1668,9 @@ private theorem cndMeasure_shift_approxClose_right {f : ℝ → ℝ} (hf : IsSym
   rw [hBunion, measureReal_union hBdisj hB₁, measureReal_union hBdisj hB₁]
   linarith [hclose1 B₁ hB₁]
 
-private theorem cndMeasure_shift_approxClose_left {μ : Measure ℝ}
+/-- For a zero-symmetric measure `μ`, a one-sided `(ε, δ)` event bound from `μ.map (· + m)` to `μ`
+implies the reverse bound from `μ` to `μ.map (· + m)` by reflection `x ↦ m - x`. -/
+theorem approxClose_shift_of_map_neg {μ : Measure ℝ}
     (hmap_neg : μ.map Neg.neg = μ) {m ε δ : ℝ}
     (hQle : ∀ B : Set ℝ, MeasurableSet B →
       (μ.map (· + m)).real B ≤ Real.exp ε * μ.real B + δ)
@@ -1673,55 +1700,66 @@ private theorem cndMeasure_shift_approxClose_left {μ : Measure ℝ}
   rw [hPA, hQA]
   exact hQle (g ⁻¹' A) (hg hA)
 
-/-- **Theorem 3.9** ([AwanVadhan2023, p. 9 & App. F, pp. 11–12]): for every symmetric nontrivial
-trade-off function `f`, `cndMeasure f` is a canonical noise distribution for `f`. -/
-theorem isCND_cndMeasure {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f) (hnt : IsNontrivialTradeOff f) :
-    IsCND (cndMeasure f) f := by
+/-- Shift lower bound for `cndMeasure f`: for every `m ∈ [0, 1]` and `α ∈ [0, 1]`,
+`f α ≤ T(cndMeasure f, (cndMeasure f).map (· + m)) α`
+([AwanVadhan2023, Theorem 3.9, App. F, pp. 11–12]). -/
+theorem tradeOff_cndMeasure_shift_ge {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
+    (hnt : IsNontrivialTradeOff f) {m : ℝ} (hm : m ∈ Icc (0 : ℝ) 1) {α : ℝ}
+    (hα : α ∈ Icc (0 : ℝ) 1) :
+    f α ≤ tradeOff (cndMeasure f) ((cndMeasure f).map (· + m)) α := by
   have := isProbabilityMeasure_cndMeasure hf hnt
-  have := isProbabilityMeasure_map_of_measurable (cndMeasure f) (measurable_add_const (1 : ℝ))
   have hcdf_eq : (cdf (cndMeasure f) : ℝ → ℝ) = cndCDF f := funext (cdf_cndMeasure_eq hf hnt)
   have hcont : Continuous (cdf (cndMeasure f)) := hcdf_eq.symm ▸ continuous_cndCDF hf.1
   have hsymm : ∀ x : ℝ, cdf (cndMeasure f) x = 1 - cdf (cndMeasure f) (-x) := fun x => by
     rw [cdf_cndMeasure_eq hf hnt x, cdf_cndMeasure_eq hf hnt (-x)]
     exact cndCDF_symm f x
-  have hone : ∀ α ∈ Ioo (0 : ℝ) 1,
-      tradeOff (cndMeasure f) ((cndMeasure f).map (· + 1)) α = f α := fun α hα =>
-    (tradeOff_cndMeasure_one hf hnt hα).1
-  have hIcc1 : ∀ α ∈ Icc (0 : ℝ) 1,
-      f α ≤ tradeOff (cndMeasure f) ((cndMeasure f).map (· + 1)) α := by
-    intro α hα
-    rcases hα.2.eq_or_lt with rfl | hα1
+  have hIcc1 : ∀ β ∈ Icc (0 : ℝ) 1,
+      f β ≤ tradeOff (cndMeasure f) ((cndMeasure f).map (· + 1)) β := by
+    intro β hβ
+    rcases hβ.2.eq_or_lt with rfl | hβ1
     · rw [hf.1.apply_one]
       exact tradeOff_nonneg _ _ 1
-    rcases hα.1.eq_or_lt with rfl | hα0
+    rcases hβ.1.eq_or_lt with rfl | hβ0
     · have htend : Tendsto f (nhdsWithin 0 (Ioo 0 1)) (𝓝 (f 0)) :=
         (hf.1.2.1 0 ⟨le_rfl, zero_le_one⟩).mono_left (nhdsWithin_mono 0 Ioo_subset_Icc_self)
-      have hev : ∀ᶠ β in nhdsWithin (0 : ℝ) (Ioo 0 1),
-          f β ≤ tradeOff (cndMeasure f) ((cndMeasure f).map (· + 1)) 0 :=
-        eventually_nhdsWithin_of_forall fun β hβ =>
-          (hone β hβ).symm.trans_le (tradeOff_antitoneOn _ _ le_rfl hβ.1.le hβ.1.le)
+      have hev : ∀ᶠ γ in nhdsWithin (0 : ℝ) (Ioo 0 1),
+          f γ ≤ tradeOff (cndMeasure f) ((cndMeasure f).map (· + 1)) 0 :=
+        eventually_nhdsWithin_of_forall fun γ hγ =>
+          (tradeOff_cndMeasure_one hf hnt hγ).1.symm.trans_le
+            (tradeOff_antitoneOn _ _ le_rfl hγ.1.le hγ.1.le)
       have h0cl : (0 : ℝ) ∈ closure (Ioo (0 : ℝ) 1) := by
         rw [closure_Ioo zero_ne_one]
         exact ⟨le_rfl, zero_le_one⟩
       have : (nhdsWithin (0 : ℝ) (Ioo 0 1)).NeBot := mem_closure_iff_nhdsWithin_neBot.mp h0cl
       exact le_of_tendsto htend hev
-    · exact (hone α ⟨hα0, hα1⟩).ge
+    · exact (tradeOff_cndMeasure_one hf hnt ⟨hβ0, hβ1⟩).1.ge
   have hclose1 := (tradeOff_ge_iff_forall_approxClose (cndMeasure f)
     ((cndMeasure f).map (· + 1)) hf).mp hIcc1
   have hmap_neg : (cndMeasure f).map Neg.neg = cndMeasure f :=
     map_neg_eq_of_continuous_cdf_symm hcont hsymm
-  refine ⟨inferInstance, hcont, ?_, hone, fun α hα => ?_, hsymm⟩
-  · intro m hm
-    have := isProbabilityMeasure_map_of_measurable (cndMeasure f) (measurable_add_const m)
-    rw [tradeOff_ge_iff_forall_approxClose (cndMeasure f) ((cndMeasure f).map (· + m)) hf]
-    intro ε hε A hA
-    have hQle : ∀ B : Set ℝ, MeasurableSet B →
-        ((cndMeasure f).map (· + m)).real B ≤
-          Real.exp ε * (cndMeasure f).real B + (1 + tradeOffConj f (-Real.exp ε)) :=
-      fun B hB => cndMeasure_shift_approxClose_right hf hnt hm hε
-        (fun S hS => (hclose1 ε hε S hS).2) hB
-    exact ⟨cndMeasure_shift_approxClose_left hmap_neg hQle hA, hQle A hA⟩
-  · rw [hone α hα, (tradeOff_cndMeasure_one hf hnt hα).2, hcdf_eq]
+  refine ((tradeOff_ge_iff_forall_approxClose (cndMeasure f) ((cndMeasure f).map (· + m)) hf).mpr
+    fun ε hε A hA => ?_) α hα
+  have hQle : ∀ B : Set ℝ, MeasurableSet B →
+      ((cndMeasure f).map (· + m)).real B ≤
+        Real.exp ε * (cndMeasure f).real B + (1 + tradeOffConj f (-Real.exp ε)) :=
+    fun B hB => cndMeasure_shift_approxClose_right hf hnt hm hε
+      (fun S hS => (hclose1 ε hε S hS).2) hB
+  exact ⟨approxClose_shift_of_map_neg hmap_neg hQle hA, hQle A hA⟩
+
+/-- **Theorem 3.9** ([AwanVadhan2023, p. 9 & App. F, pp. 11–12]): for every symmetric nontrivial
+trade-off function `f`, `cndMeasure f` is a canonical noise distribution for `f`. -/
+theorem isCND_cndMeasure {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f) (hnt : IsNontrivialTradeOff f) :
+    IsCND (cndMeasure f) f := by
+  have := isProbabilityMeasure_cndMeasure hf hnt
+  have hcdf_eq : (cdf (cndMeasure f) : ℝ → ℝ) = cndCDF f := funext (cdf_cndMeasure_eq hf hnt)
+  refine ⟨inferInstance, hcdf_eq.symm ▸ continuous_cndCDF hf.1,
+    fun _ hm _ hα => tradeOff_cndMeasure_shift_ge hf hnt hm hα,
+    fun _ hα => (tradeOff_cndMeasure_one hf hnt hα).1,
+    fun α hα => ?_,
+    fun x => by
+      rw [cdf_cndMeasure_eq hf hnt x, cdf_cndMeasure_eq hf hnt (-x)]
+      exact cndCDF_symm f x⟩
+  rw [(tradeOff_cndMeasure_one hf hnt hα).1, (tradeOff_cndMeasure_one hf hnt hα).2, hcdf_eq]
 
 /-- **Proposition F.6 (central branch)** ([AwanVadhan2023, App. F, p. 12]):
 for `u ∈ [c, 1 - c] ∩ (0, 1)`, `F_f⁻¹ u = (u - 1 / 2) / (1 - 2 * c)`. -/
@@ -1906,7 +1944,6 @@ theorem map_cdfQuantile_cndCDF {f : ℝ → ℝ} (hf : IsSymmetricTradeOff f)
   have : IsProbabilityMeasure (volume.restrict (Ioo (0 : ℝ) 1)) :=
     ⟨by rw [Measure.restrict_apply_univ, Real.volume_Ioo, sub_zero, ENNReal.ofReal_one]⟩
   have hmeas := measurable_cdfQuantile_cndCDF hf hnt
-  have := isProbabilityMeasure_map_of_measurable (volume.restrict (Ioo (0 : ℝ) 1)) hmeas
   refine Measure.eq_of_cdf _ _ ?_
   ext x
   rw [cdf_cndMeasure_eq hf hnt x, cdf_eq_real,
