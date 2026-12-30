@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.TypedPush
 -/
 
 register_result "uc-typedpush-signature" where
-  title := "Embedded typed-push lift, EUF-CMA bounds, and fuel sharpness for UCSignature"
+  title := "Embedded typed-push lift, EUF-CMA bounds, and fuel separation for UCSignature"
   topic := "cryptography"
   original := true
   sources := []
@@ -33,7 +33,6 @@ register_result "uc-typedpush-signature" where
     Cslib.Crypto.Protocols.UC.TypedPush.isPPT_ideal_exec_sig_typedPush_execCut,
     Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_advantage_sigForgerEnv_eq,
     Cslib.Crypto.Protocols.UC.TypedPush.eufCma_of_typedPush_dummy,
-    Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_fuel_sharpness,
     Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_asym_fuel_separation
   ]
   review := .recorded
@@ -55,6 +54,7 @@ register_result "uc-typedpush-signature" where
     against any tS-external-query-bounded simulator (reusing sigForgerEnv_isQueryBounded from \
     UCSignature.Concrete) and \
     necessity of S.EUFCMA from embedded typed-push dummy-adversary closeness (truncating keys \
-    outside S.keyGen's polynomial length bound); and (5) exact ucPullBridgeFuel 1 1 = 5 sharpness \
-    on sigTickKeyGenEnv and real-vs.-ideal fuel asymmetry (13 vs. 14/15 steps, advantage 1 -> 0) \
-    on sigKeyAndSignEnv for every WordSignatureScheme."
+    outside S.keyGen's polynomial length bound); and (5) real-vs.-ideal fuel asymmetry (13 vs. \
+    14/15 steps, advantage 1 -> 0) on sigKeyAndSignEnv for every WordSignatureScheme. \
+    Protocol-generic fuel sharpness at ucPullBridgeFuel 1 1 = 5 is recorded separately in \
+    uc-typedpush-pullbridge-fuel-sharpness."
