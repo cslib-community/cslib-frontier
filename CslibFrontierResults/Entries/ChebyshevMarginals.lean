@@ -45,8 +45,8 @@ register_result "dp-chebyshev-marginals" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context 6-point source and statement audit PASS \
-    (6/6) by tholop-source-dp-chebyshev-marginals on 2026-12-29 at commit \
-    c8a8dcdcfd2ae863a82669b1e1e78ee1d6ef9473 (meaning hash ac47673149da0409; \
+    (6/6) by tholop-source-dp-chebyshev-marginals on 2026-12-30 at commit \
+    695a1006215a1ea36b6a9a13c649c3b1480e5c43 (meaning hash 9542a9e749302f66; \
     https://github.com/cslib-community/cslib-frontier/pull/24378) against Vadhan2016 (August 9, \
     2016 tutorial manuscript PDF, SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §7.3 Theorem 7.5 and \
@@ -55,11 +55,12 @@ register_result "dp-chebyshev-marginals" where
     4b1750dbdd30ea8632afe4664232c24ee7922b6355642ae1de6e80db4126daa5, Theorem 1.1, Lemma 2.3, \
     Theorem 3.1, Fact 4.2, and Lemma 4.3, printed pp. 2 and 6–11): verified original := true, \
     sources := [] framing under policy/statements.md (computational-efficiency claims left open); \
-    opened all 33 tracked definitions (including canonical PartialAssignment (Fin d) marginal \
-    queries); verified same-mechanism privacy/accuracy coupling across all 16 registered theorems \
-    and 4 corollaries, 4 non-vacuous concrete witnesses (including strict Chebyshev branch \
-    chebyshevOrDeg 20 (1 / 2) = 10 < 20, negated literal evaluation on PartialAssignment, and < 1 \
-    error witness on Fin (2 ^ 240)), standard axioms only, and manual/sources.md."
+    opened all 34 tracked definitions (including canonical PartialAssignment (Fin d) marginal \
+    queries, Cslib.BitString.weight, and Cslib.BitString.monomial); verified same-mechanism \
+    privacy/accuracy coupling across all 16 registered theorems and 4 corollaries, 4 non-vacuous \
+    concrete witnesses (including strict Chebyshev branch chebyshevOrDeg 20 (1 / 2) = 10 < 20, \
+    negated literal evaluation on PartialAssignment, and < 1 error witness on Fin (2 ^ 240)), \
+    standard axioms only, and manual/sources.md."
   scope := "Independent finite-sample, information-theoretic PMF formalization (original := true, \
     sources := []) inspired by Vadhan (2016) §7.3 Theorem 7.5 and Fact 7.6 (August 9, 2016 \
     tutorial manuscript PDF, printed pp. 60–62 / PDF pp. 61–63, SHA-256 \
