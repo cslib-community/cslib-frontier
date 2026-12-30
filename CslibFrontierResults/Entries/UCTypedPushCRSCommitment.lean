@@ -22,7 +22,6 @@ register_result "uc-typedpush-crs-commitment" where
   theorems := [
     Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_crsCommit_typedPush,
     Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_fcom_typedPush,
-    Cslib.Crypto.Protocols.UC.TypedPush.eval_run_crsCommit_typedPush_none_eq_zero,
     Cslib.Crypto.Protocols.UC.TypedPush.eval_run_fcom_typedPush_none_eq_zero,
     Cslib.Crypto.Protocols.UC.TypedPush.closeTo_run_crsCommit_typedPush,
     Cslib.Crypto.Protocols.UC.TypedPush.crsCommit_typedPush_indistinguishableWithin,
@@ -37,15 +36,19 @@ register_result "uc-typedpush-crs-commitment" where
     claimed) lifting the CRS-hybrid dual-mode DDH commitment crsCommitProtocol realizing fcom into \
     the statically typed three-role pull-bridge embedding ucTypedPushSystem. Covers: (1) \
     reachable-run sampling budgets, from a budget of 3 * crsCommitExpCoins calls per activation of \
-    the protocol and of crsCommitSim, and zero timeout probability at fuel ucPullBridgeFuel bZ tA \
-    (real) and ucPullBridgeFuel bZ (tA * 2) (ideal); (2) total-variation and \
+    the protocol and of crsCommitSim, and zero ideal-side timeout probability at fuel \
+    ucPullBridgeFuel bZ (tA * 2) (real-side zero timeout at ucPullBridgeFuel bZ tA follows \
+    directly from eval_run_ucTypedPushSystem_none_eq_zero); (2) total-variation and \
     Game.IndistinguishableWithin bounds at every static corruption set C : Finset (Fin 2): 0 for \
     {0, 1}, 1/q + 2^-k for {0} with q the group order, and the DDH advantage of the \
     explicit distinguisher fixedCRSRun plus 7 * 2^-k for the empty set and {1}, with its supremum \
     over admitted tests (crsCommitDDHError) in the uniform bound (a reduction bound without a \
     hardness hypothesis; no running-time bound for fixedCRSRun is derived there); (3) \
-    computational closeness under the DDH assumption for strict-PPT adversaries, environments, and \
-    auxiliary-input samplers, with admission into the Computational.Profile.execCut target \
+    computational closeness under the DDH assumption with a deterministic polynomial-time \
+    group-description setup d (from the unary security parameter) for strict-PPT adversaries, \
+    environments, and auxiliary-input samplers, with crsCommitSource requiring \
+    Computational.AdversaryCap on tests for general adversaries (automatic for dummyAdversary), \
+    and admission into the Computational.Profile.execCut target \
     fcomExecCutTarget; and (4) fuel sharpness on a one-query probe with the dummy adversary: \
     timeout probability 1 at fuel 4 and 0 at fuel 5 = ucPullBridgeFuel 1 1, with real-vs-ideal \
     advantage 1 at real fuel 4. Model boundaries: embedded pull-model components only (ucEnvComp, \

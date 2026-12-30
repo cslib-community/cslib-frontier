@@ -22,7 +22,7 @@ Lifts the CRS-hybrid dual-mode DDH commitment `crsCommitProtocol F d` realizing 
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/`: `Security.lean`,
 `Realize.lean`, `ExecCut.lean`) into the statically typed pull-to-push bridge `ucTypedPushSystem`
 (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`, `PullBridgeConcrete.lean`,
-`Concrete.lean`; `#8377`, `#11047`). Original library infrastructure; no cited theorem.
+`Concrete.lean`). Original library infrastructure; no cited theorem.
 
 The pull-model security proof and the bridge equivalence are reused, not reproved. New here are
 the per-activation budgets of `crsCommitProtocol` and `crsCommitSim`, which determine explicit
@@ -30,7 +30,6 @@ sampling budgets and scheduler fuel, and a separation showing that the real-side
 
 ## Main definitions
 
-* `crsCommitExpCoins F d κ`: coins drawn by one exponent sample `F.sampleExp κ (d κ)`.
 * `crsCommitPushError F d A C Z κ z`: concrete distinguishing error for a static corruption set `C`
   (`0` for `{0, 1}`, `q⁻¹ + 1 / 2 ^ κ` for `{0}`, and the DDH `Game.advantage` of the explicit
   distinguisher `fixedCRSRun` plus `7 / 2 ^ κ` for `∅` and `{1}`, where `q = F.order (d κ)`).
@@ -44,8 +43,8 @@ sampling budgets and scheduler fuel, and a separation showing that the real-side
   `3 * crsCommitExpCoins F d κ` calls per activation), `crsCommitSim_isExtQueryBounded` (at most
   two `fcom` queries per activation), `isQueryBounded_run_crsCommit_typedPush`,
   `isQueryBounded_run_fcom_typedPush`.
-* **Completion:** `eval_run_crsCommit_typedPush_none_eq_zero`,
-  `eval_run_fcom_typedPush_none_eq_zero`.
+* **Completion:** `eval_run_fcom_typedPush_none_eq_zero` (real-side completion at
+  `ucPullBridgeFuel bZ tA` follows directly from `eval_run_ucTypedPushSystem_none_eq_zero`).
 * **Concrete security for every static corruption set:** `closeTo_run_crsCommit_typedPush`,
   `crsCommit_typedPush_indistinguishableWithin`,
   `crsCommit_typedPush_corrupt_indistinguishableWithin`.
@@ -59,9 +58,13 @@ sampling budgets and scheduler fuel, and a separation showing that the real-side
 All statements concern `ucTypedPushSystem`, the typed-push embedding of pull-model components
 (`ucAdvComp`, `ucEnvComp`, `ucProtoComp`), not arbitrary native push adversaries or environments.
 The setting is two-party, single-session, and static-corruption, over a local (non-global) `fcrs`
-with an authenticated `0 → 1` channel. Scheduler fuel and external-query budgets are explicit
-hypotheses: strict-PPT eligibility alone does not supply query bounds. No equivalence with
-interactive Turing machine UC [Canetti2020] is claimed.
+with an authenticated `0 → 1` channel and approximate exponent sampling
+(`PrimeOrderGroupFamily.sampleExp`). Scheduler fuel and external-query budgets are explicit
+hypotheses: strict-PPT eligibility alone does not supply query bounds. The asymptotic DDH theorems
+assume a deterministic polynomial-time group-description setup `d` (from the unary security
+parameter), and `crsCommitSource` requires `Computational.AdversaryCap` on tests for general
+adversaries (automatic for `dummyAdversary`). No equivalence with interactive Turing machine UC
+[Canetti2020] is claimed.
 
 ## References
 
@@ -79,11 +82,6 @@ open scoped NNReal
 
 /-! ### Per-activation budgets of the protocol and the simulator -/
 
-/-- Number of coins drawn by one exponent sample `F.sampleExp κ (d κ)`: `κ` plus the bit length of
-the group order. -/
-@[expose] def crsCommitExpCoins (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) : ℕ :=
-  κ + (encNat (F.order (d κ))).length
-
 section Budgets
 
 variable (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -92,13 +90,6 @@ private theorem crsCommitExpCoins_pos (κ : ℕ) : 0 < crsCommitExpCoins F d κ 
   have h : (encNat (F.order (d κ))).length ≠ 0 := fun h0 => (F.prime_order (d κ)).ne_zero
     (encNat.injective ((List.length_eq_zero_iff.mp h0).trans (by rfl : [] = encNat 0)))
   exact Nat.add_pos_right κ (Nat.pos_of_ne_zero h)
-
-private theorem crsSample_isQueryBounded (κ : ℕ) :
-    (crsSample F d κ).IsQueryBounded (3 * crsCommitExpCoins F d κ) := by
-  have h : (F.sampleExp κ (d κ)).IsQueryBounded (crsCommitExpCoins F d κ) :=
-    F.sampleExp_isQueryBounded κ (d κ)
-  exact (h.bind fun _ => h.bind fun _ => h.bind fun _ => .pure _ 0).mono
-    (by omega)
 
 /-- Charge `a` per private sample and `b` per external query. -/
 private abbrev coinQueryCost {ι : Type} (a b : ℕ) : ℕ ⊕ ι → ℕ :=
@@ -255,13 +246,6 @@ theorem isQueryBounded_run_fcom_typedPush {tA tZ : ℕ} (hA : (A κ C).IsBounded
 
 variable {A C Z κ z} {bZ tA fuel : ℕ}
 
-/-- Push runs of `crsCommitProtocol` never time out at fuel `ucPullBridgeFuel bZ tA`. -/
-theorem eval_run_crsCommit_typedPush_none_eq_zero
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (ucTypedPushSystem (crsCommitProtocol F d) A C Z κ) z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero _ A C Z κ z hZ hA hfuel
-
 /-- Push runs of `fcom` with `compSim (crsCommitSim F d) A` never time out at fuel
 `ucPullBridgeFuel bZ (tA * 2)`, which does not depend on the simulator's coins. -/
 theorem eval_run_fcom_typedPush_none_eq_zero
@@ -345,44 +329,44 @@ committer that `Within` admits at resource `r` (`0` if there are none). -/
 
 variable {Res : Type*}
   {Within : ℕ → Res → UCTest 2 CommitmentInput CommitmentOutput AdvQ AdvR → Prop}
-  {bZ : ℕ → Res → ℕ} {tA : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
+  {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
 
 private theorem crsCommit_typedPush_indistinguishableWithin_of_error {ε : ℕ → Res → ℝ≥0}
-    (hZ : ∀ κ r test, Within κ r test →
-      ProbOracleComp.IsQueryBounded (test.env κ test.aux) (bZ κ r))
-    (hA : ∀ κ r test, Within κ r test → (A κ test.corrupted).IsExtQueryBounded (tA κ))
-    (hfuel₁ : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ r) (tA κ * 2) ≤ fuel₂ κ test.aux)
+    (hsuff : ∀ κ r test, Within κ r test →
+      ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (A κ test.corrupted).IsExtQueryBounded tA ∧
+        ucPullBridgeFuel bZ tA ≤ fuel₁ κ test.aux ∧
+        ucPullBridgeFuel bZ (tA * 2) ≤ fuel₂ κ test.aux)
     (herr : ∀ κ r test, Within κ r test →
       crsCommitPushError F d A test.corrupted test.env κ test.aux ≤ ε κ r) :
     Game.IndistinguishableWithin (ucTypedPushGame (crsCommitProtocol F d) A fuel₁)
       (ucTypedPushGame fcom.toProtocol (compSim (crsCommitSim F d) A) fuel₂) Within ε :=
   ucTypedPushGame_indistinguishableWithin
     (fun κ r test h => (advantage_exec_crsCommit_le F d A _ _ κ _).trans (herr κ r test h))
-    (fun κ r test h => ⟨_, _, hZ κ r test h, hA κ r test h, hfuel₁ κ r test h⟩)
-    fun κ r test h => ⟨_, _, hZ κ r test h,
-      (hA κ r test h).comp (crsCommitSim_isExtQueryBounded F d κ _), hfuel₂ κ r test h⟩
+    (fun κ r test h =>
+      let ⟨bZ, tA, hZ, hA, hf₁, _⟩ := hsuff κ r test h
+      ⟨bZ, tA, hZ, hA, hf₁⟩)
+    fun κ r test h =>
+      let ⟨bZ, tA, hZ, hA, _, hf₂⟩ := hsuff κ r test h
+      ⟨bZ, tA * 2, hZ, hA.comp (crsCommitSim_isExtQueryBounded F d κ _), hf₂⟩
 
 /-- **Concrete push realization across all static corruption sets.** For any admission predicate
-`Within` that supplies external-query bounds and fuel, `crsCommitProtocol` is indistinguishable from
-`fcom` in `ucTypedPushSystem` with error
+`Within` that supplies per-test external-query bounds and fuel, `crsCommitProtocol` is
+indistinguishable from `fcom` in `ucTypedPushSystem` with error
 `max (q⁻¹ + 1 / 2 ^ κ) (crsCommitDDHError F d A Within κ r + 7 / 2 ^ κ)`, where
 `q = F.order (d κ)`. The DDH term is the advantage of explicit distinguishers, so no hardness
 assumption is used. -/
 theorem crsCommit_typedPush_indistinguishableWithin
-    (hZ : ∀ κ r test, Within κ r test →
-      ProbOracleComp.IsQueryBounded (test.env κ test.aux) (bZ κ r))
-    (hA : ∀ κ C, (A κ C).IsExtQueryBounded (tA κ))
-    (hfuel₁ : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ r) (tA κ * 2) ≤ fuel₂ κ test.aux) :
+    (hsuff : ∀ κ r test, Within κ r test →
+      ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (A κ test.corrupted).IsExtQueryBounded tA ∧
+        ucPullBridgeFuel bZ tA ≤ fuel₁ κ test.aux ∧
+        ucPullBridgeFuel bZ (tA * 2) ≤ fuel₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame (crsCommitProtocol F d) A fuel₁)
       (ucTypedPushGame fcom.toProtocol (compSim (crsCommitSim F d) A) fuel₂) Within
       (fun κ r => max ((F.order (d κ) : ℝ≥0)⁻¹ + 1 / 2 ^ κ)
         (crsCommitDDHError F d A Within κ r + 7 / 2 ^ κ)) := by
-  refine crsCommit_typedPush_indistinguishableWithin_of_error F d A hZ
-    (fun κ _ test _ => hA κ test.corrupted) hfuel₁ hfuel₂ fun κ r test h => ?_
+  refine crsCommit_typedPush_indistinguishableWithin_of_error F d A hsuff fun κ r test h => ?_
   unfold crsCommitPushError
   split_ifs with h0
   · exact zero_le
@@ -394,22 +378,20 @@ theorem crsCommit_typedPush_indistinguishableWithin
     exact Game.advantage_le_one _ _
 
 /-- **Unconditional push realization for a corrupt committer.** At a fixed static corruption set
-`C ∋ 0`, the error is `0` for `C = {0, 1}` and `q⁻¹ + 1 / 2 ^ κ` for `C = {0}`, with no hardness
-assumption. -/
+`C ∋ 0`, with per-test external-query bounds and fuel on admitted tests, the error is `0` for
+`C = {0, 1}` and `q⁻¹ + 1 / 2 ^ κ` for `C = {0}`, with no hardness assumption. -/
 theorem crsCommit_typedPush_corrupt_indistinguishableWithin {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (hC : ∀ κ r test, Within κ r test → test.corrupted = C)
-    (hZ : ∀ κ r test, Within κ r test →
-      ProbOracleComp.IsQueryBounded (test.env κ test.aux) (bZ κ r))
-    (hA : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hfuel₁ : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ r) (tA κ * 2) ≤ fuel₂ κ test.aux) :
+    (hsuff : ∀ κ r test, Within κ r test →
+      ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (A κ test.corrupted).IsExtQueryBounded tA ∧
+        ucPullBridgeFuel bZ tA ≤ fuel₁ κ test.aux ∧
+        ucPullBridgeFuel bZ (tA * 2) ≤ fuel₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame (crsCommitProtocol F d) A fuel₁)
       (ucTypedPushGame fcom.toProtocol (compSim (crsCommitSim F d) A) fuel₂) Within
       (fun κ _ => if (1 : Fin 2) ∈ C then 0 else (F.order (d κ) : ℝ≥0)⁻¹ + 1 / 2 ^ κ) :=
-  crsCommit_typedPush_indistinguishableWithin_of_error F d A hZ
-    (fun κ r test h => hC κ r test h ▸ hA κ) hfuel₁ hfuel₂ fun κ r test h => by
-      simp only [crsCommitPushError, hC κ r test h, h0, ↓reduceIte, le_refl]
+  crsCommit_typedPush_indistinguishableWithin_of_error F d A hsuff fun κ r test h => by
+    simp only [crsCommitPushError, hC κ r test h, h0, ↓reduceIte, le_refl]
 
 end Concrete
 
@@ -564,7 +546,7 @@ theorem crsCommit_typedPush_fuel_sharpness (F : PrimeOrderGroupFamily) (d : ℕ 
           crsCommitProbeEnv κ) z fuel₂).eval = 1 := by
   have hZ := crsCommitProbeEnv_isExtQueryBounded κ z
   have h4 := eval_run_dummy_probe_four (crsCommitProtocol F d) C κ z
-  refine ⟨by simp [h4], eval_run_crsCommit_typedPush_none_eq_zero F d hZ
+  refine ⟨by simp [h4], eval_run_ucTypedPushSystem_none_eq_zero _ _ C _ κ z hZ
     (Machine.isExtQueryBounded_id _) (by decide), ?_⟩
   rw [eval_exec, h4, eval_exec_ucTypedPushSystem _ _ C _ κ z hZ
     (crsCommitSim_isExtQueryBounded F d κ C) hfuel₂, eval_exec_crsCommitProbeEnv, PMF.pure_map]
@@ -608,18 +590,42 @@ private example (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) :
   not_crsCommit_typedPush_indistinguishableWithin_four F d (κ := 0) (by decide)
     (by norm_num)
 
--- The hypotheses of the asymptotic theorem are met by a strict-PPT environment with zero queries,
--- at every static corruption set.
+-- Interacting, input-reading strict-PPT witness at every static corruption set: commits
+-- `z.headD false` via party `0`, reads the channel commitment, and compares its encoding to
+-- `z.tail` at fuel `13 = ucPullBridgeFuel 2 2`.
 private example (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) (hddh : F.DDH fun n => PMF.pure (d n))
     (C : Finset (Fin 2)) :
+    let Z : Environment 2 CommitmentInput CommitmentOutput
+        (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+        (RoutedNetR CommitmentOutput CRSCommitFullNetR) := fun _ z => do
+      let _ ← ProbOracleComp.query (Sum.inl (0, .commit (z.headD false)))
+      let r ← ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inl PlainNetQ.readCommit)))
+      pure (decide (crsCommitRealNetPort.reply r = z.tail))
     UC.Computational.Close
-      (fun κ z => exec (ucTypedPushSystem (crsCommitProtocol F d) (dummyAdversary 2 _ _) C
-        (fun _ _ => pure true) κ) z 1)
-      (fun κ z => exec (ucTypedPushSystem fcom.toProtocol (crsCommitSim F d) C
-        (fun _ _ => pure true) κ) z 1) :=
-  (crsCommit_typedPush_dummy_execCut_of_ddh F hd hddh C
-    ((ComputableInPolyTime.const true).isOraclePPTOn.congr fun _ _ _ _ => rfl)
-    (bZ := fun _ _ => 0) (fun _ _ => .pure true 0) fun _ _ => by simp [ucPullBridgeFuel]).2
+      (fun κ z => exec (ucTypedPushSystem (crsCommitProtocol F d) (dummyAdversary 2 _ _) C Z κ)
+        z 13)
+      (fun κ z => exec (ucTypedPushSystem fcom.toProtocol (crsCommitSim F d) C Z κ) z 13) := by
+  intro Z
+  let iE := WordInterface.exec fcomPartyPort crsCommitRealNetPort
+  have haux : ComputableInPolyTime EnvParam.aux encEnvParam encBits := by fun_prop
+  have hq (q) := iE.isOraclePPTOn_lowerWith_query (input := encEnvParam) (query := fun _ => q)
+    (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)
+  have h1 := IsOraclePPTOn.cond ((ComputableInPolyTime.headD false).comp haux)
+    (hq (.inl (0, .commit true))) (hq (.inl (0, .commit false)))
+  have h2 := (hq (.inr (.inr (.inl .readCommit)))).map_with
+    (f := fun e w => decide (w = e.aux.tail)) ((ComputableInPolyTime.snd _ _).decide_eq'
+      (ComputableInPolyTime.bitsTail.comp (haux.comp (.fst _ _))))
+  have h12 {g} (hg : IsOraclePPTOn encEnvParam encBool g) :=
+    h1.bind_with (second := fun e _ => g e) (hg.preprocess (.fst _ _))
+  have hZ : Z.IsPPT fcomPartyPort crsCommitRealNetPort := (h12 h2).congr fun e _ o s =>
+    congrArg (fun p => ProbOracleComp.runWith o p s) <| by
+      rcases e with ⟨_, _, _ | ⟨_ | _, _⟩⟩ <;>
+        simp only [Z, Function.comp_apply, List.headD, ↓reduceIte, Bool.false_eq_true,
+          map_eq_bind_pure_comp, bind_assoc, pure_bind, ProbOracleComp.lowerWith_bind,
+          ProbOracleComp.lowerWith_pure] <;> rfl
+  exact (crsCommit_typedPush_dummy_execCut_of_ddh F hd hddh C hZ (bZ := fun _ _ => 2)
+    (fun _ _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0) fun _ _ => by decide).2
 
 end Cslib.Crypto.Protocols.UC.TypedPush
