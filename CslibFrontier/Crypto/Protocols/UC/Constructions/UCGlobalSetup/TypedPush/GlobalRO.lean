@@ -481,8 +481,7 @@ theorem gRO_typedPush_probe_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bits) 
     (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ {0})
     (eval_run_gAdvPartyProbe_six_none _ _ (Finset.mem_singleton_self 0) q₀ κ z q₀
       (fun r s => (some r, s)) fun _ => rfl)
-    (eval_run_gAdvPartyProbe_four_none _ _ (Finset.mem_singleton_self 0) q₀ κ z
-      (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ {0}))
+    (eval_run_gAdvPartyProbe_four_none _ _ {0} 0 q₀ κ z)
     hf₁ hf₂
 
 /-- **Exact `roMismatchEnv` fuel sharpness (`7` vs. `6` and `5` vs. `4`)** for every `A`, `S`. -/

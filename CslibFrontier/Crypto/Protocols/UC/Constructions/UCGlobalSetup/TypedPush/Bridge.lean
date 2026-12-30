@@ -384,26 +384,9 @@ private abbrev lSt {π : LProt} {A : LAdv} {C : Finset (Fin n)} {Z : LEnv} {κ :
     SystemState (ucTypedPushSystem π A C Z κ) :=
   ⟨sE, fun i => PushRole.casesOn i sA sP⟩
 
-private abbrev gSt {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv} {C : Finset (Fin n)}
-    {Z : GEnv} {κ : ℕ} (sE : UCGEnvState n In Out AdvQ AdvR GSpec) (sG : (G κ).State)
-    (sP : UCGProtoState Out NetR (π κ C).State GSpec)
-    (sA : UCGAdvState n In Out NetQ NetR AdvR (A κ C).State GSpec) :
-    SystemState (ucGTypedPushSystem G π A C Z κ) :=
-  ⟨sE, fun i => GPushRole.casesOn i sG sP sA⟩
-
 private theorem lSt_updP {π : LProt} {A : LAdv} {C : Finset (Fin n)} {Z : LEnv} {κ : ℕ}
     {sE sA sP sP'} : (lSt (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sA sP).updateNode
       .proto sP' = lSt sE sA sP' := congrArg _ (funext fun | .adv | .proto => rfl)
-
-private theorem gSt_updG {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv} {C : Finset (Fin n)}
-    {Z : GEnv} {κ : ℕ} {sE sG sG' sP sA} :
-    (gSt (G := G) (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sG sP sA).updateNode
-      .setup sG' = gSt sE sG' sP sA := congrArg _ (funext fun | .setup | .proto | .adv => rfl)
-
-private theorem gSt_updP {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv} {C : Finset (Fin n)}
-    {Z : GEnv} {κ : ℕ} {sE sG sP sP' sA} :
-    (gSt (G := G) (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sG sP sA).updateNode
-      .proto sP' = gSt sE sG sP' sA := congrArg _ (funext fun | .setup | .proto | .adv => rfl)
 
 private theorem runOut_node {N : Type} [DecidableEq N] {eS : PortSig} {nS : N → PortSig}
     (S : TypedSystem eS nS) (f : ℕ) {ts : SchedulerState eS nS} {st : SystemState S}
@@ -442,35 +425,19 @@ private theorem advance_query_bind {ι α : Type} {spec : ι → Type} (q : ι)
   rw [← PFunctor.FreeM.bind_eq_bind]
   exact UC.advance_query q k
 
-private theorem runOut_gSetup {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv}
-    {C : Finset (Fin n)} {Z : GEnv} {κ f : ℕ} {ts : GTS} {sE sG sP sA} (c : GCaller) (g : ιG)
-    {rhs : GSpec g × (G κ).State → ProbComp (Option Bool)}
-    (ho : ts.output = none) (hh : ts.halted = ∅) (ht : ts.token = .node .setup ⟨c, g⟩)
-    (hk : ∀ y, (·.1.output) <$> runFrom (ucGTypedPushSystem G π A C Z κ) f
-      (ts.stepNode (ucGTypedPushSystem G π A C Z κ).wiring .setup (.emit c ⟨g, y.1⟩))
-      (gSt sE y.2 sP sA) = rhs y) :
-    (·.1.output) <$> runFrom (ucGTypedPushSystem G π A C Z κ) (f + 1) ts (gSt sE sG sP sA) =
-      Machine.closeProgram (((G κ).handle g).run sG) >>= rhs := by
-  let S := ucGTypedPushSystem G π A C Z κ
-  refine runOut_node S f ho ht (by simp [hh]) rfl ?_
-  refine (bind_pure_comp' (Machine.closeProgram (((G κ).handle g).run sG))
-    (fun y => (PushOutcome.emit (sig := ucGSetupSig GSpec) c ⟨g, y.1⟩, y.2)) _).trans ?_
-  exact bind_congr fun y =>
-    (congrArg (fun st => (·.1.output) <$> runFrom S f _ st) gSt_updG).trans (hk y)
+private theorem runFrom_lift_query {ιE ιO α : Type} {E : ιE → Type} {O : ιO → Type}
+    (M : Machine E O) (q : ιO) (sA : α) (sP : M.State) :
+    M.runFrom ((StateT.lift (ProbOracleComp.query q)).run sA) sP =
+      Prod.map (·, sA) _root_.id <$> (M.handle q).run sP := by
+  rw [StateT.run_lift, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query]
 
 private theorem exec_handle_party (π : LProt) (A : LAdv) (C : Finset (Fin n)) (κ : ℕ)
     (qp : Fin n × In) (sA : (A κ C).State) (sP : (π κ C).State) :
     ((UC.execMachine π A κ C).handle (.inl qp)).run (sA, sP) =
-      (fun y => (y.1, (sA, y.2))) <$> ((UC.corruptRouter C (π κ C)).handle (.inl qp)).run sP := by
-  let R := UC.corruptRouter C (π κ C)
-  have h1 : R.runFrom ((StateT.lift (ProbOracleComp.query (Sum.inl qp))).run sA) sP =
-      Prod.map (fun a => (a, sA)) _root_.id <$> (R.handle (.inl qp)).run sP := by
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (Machine.runFrom_map R _ _ sP).trans (congrArg _ (Machine.runFrom_query R _ sP))
-  change Equiv.prodAssoc _ _ _ <$> R.runFrom
-    ((StateT.lift (ProbOracleComp.query (Sum.inl qp))).run sA) sP = _
-  rw [h1, Functor.map_map]
-  rfl
+      (fun y => (y.1, (sA, y.2))) <$> ((UC.corruptRouter C (π κ C)).handle (.inl qp)).run sP :=
+  (congrArg (Equiv.prodAssoc _ _ _ <$> ·)
+    (runFrom_lift_query (UC.corruptRouter C (π κ C)) (.inl qp) sA sP)).trans
+    (Functor.map_map _ _ _)
 
 private theorem close_runFrom_query_map {ιE α : Type} {E : ιE → Type}
     (M : Machine OracleSpec.empty E) (q : ιE) (k : E q → ProbOracleComp E Bool) (s : M.State)
@@ -569,141 +536,124 @@ theorem eval_run_partyOnly_none_zero (π : LProt) (A : LAdv) (C : Finset (Fin n)
   rw [eval_run_ucTypedPush_of_partyOnly π A C Z κ z p hZ hp hfuel, PMF.map_apply]
   simp
 
-private theorem gExec_handle_party (G : UC.GlobalSetup GSpec) (π : GProt) (A : GAdv)
-    (C : Finset (Fin n)) (κ : ℕ) (qp : Fin n × In) (sA : (A κ C).State) (sP : (π κ C).State)
-    (sG : (G κ).State) :
-    ((UC.gExecMachine G π A κ C).handle (.inl (.inl qp))).run ((sA, sP), sG) =
-      (fun x => (x.1.1, (sA, x.1.2), x.2)) <$>
-        (G κ).runFrom (((UC.routeCorrupt C (π κ C)).handle (.inl qp)).run sP) sG := by
-  let M := UC.shareRight (UC.routeCorrupt C (π κ C))
-  have h1 : M.runFrom ((StateT.lift (ProbOracleComp.query (.inl (.inl qp)))).run sA) sP =
-      Prod.map (fun a => (a, sA)) _root_.id <$> (M.handle (.inl (.inl qp))).run sP := by
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (Machine.runFrom_map M _ _ sP).trans (congrArg _ (Machine.runFrom_query M _ sP))
-  change Equiv.prodAssoc _ _ _ <$> (G κ).runFrom (Equiv.prodAssoc _ _ _ <$>
-    M.runFrom ((StateT.lift (ProbOracleComp.query (Sum.inl (Sum.inl qp)))).run sA) sP) sG = _
-  rw [h1, Functor.map_map, Machine.runFrom_map, Functor.map_map]
-  rfl
+private abbrev gSt {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv} {C : Finset (Fin n)}
+    {Z : GEnv} {κ : ℕ} (sE : UCGEnvState n In Out AdvQ AdvR GSpec) (sG : (G κ).State)
+    (sP : UCGProtoState Out NetR (π κ C).State GSpec)
+    (sA : UCGAdvState n In Out NetQ NetR AdvR (A κ C).State GSpec) :
+    SystemState (ucGTypedPushSystem G π A C Z κ) :=
+  ⟨sE, fun i => GPushRole.casesOn i sG sP sA⟩
 
-private theorem liftPG_inl (qp : Fin n × In)
-    (k : Option Out → ProbOracleComp (UC.partySpec n In Out ⊕ₒ GSpec) Bool) :
-    liftPartyGlobal (AdvQ := AdvQ) (AdvR := AdvR) (ProbOracleComp.query (.inl qp) >>= k) =
-      ProbOracleComp.query (.inl (.inl qp)) >>= fun o => liftPartyGlobal (k o) := by
-  simp [liftPartyGlobal]
+section
 
-private theorem liftPG_inr (g : ιG)
-    (k : GSpec g → ProbOracleComp (UC.partySpec n In Out ⊕ₒ GSpec) Bool) :
-    liftPartyGlobal (AdvQ := AdvQ) (AdvR := AdvR) (ProbOracleComp.query (.inr g) >>= k) =
-      ProbOracleComp.query (.inr g) >>= fun o => liftPartyGlobal (k o) := by
-  simp [liftPartyGlobal]
+variable {G : UC.GlobalSetup GSpec} {π : UC.GlobalProtocol n In Out NetQ NetR GSpec}
+  {A : UC.GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR GSpec} {C : Finset (Fin n)}
+  {Z : UC.GlobalEnvironment n In Out AdvQ AdvR GSpec} {κ : ℕ}
 
-private theorem runOut_gProto {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv} {C : Finset (Fin n)}
-    {Z : GEnv} {κ f : ℕ} {ts : GTS} {sE sG sP sA inp sub rhs} (ho : ts.output = none)
-    (ht : ts.token = .node .proto inp) (hh : ts.halted = ∅)
-    (hH : ((ucGTypedPushSystem G π A C Z κ).comp .proto).handle inp sP =
-      ucGProtoPartyAction <$> UC.advance sub)
-    (hk : ((ucGProtoPartyAction <$> UC.advance sub) >>= fun x => (·.1.output) <$>
-      runFrom (ucGTypedPushSystem G π A C Z κ) f
-        (ts.stepNode (ucGTypedPushSystem G π A C Z κ).wiring .proto x.1) (gSt sE sG x.2 sA))
-        = rhs) :
-    (·.1.output) <$> runFrom (ucGTypedPushSystem G π A C Z κ) (f + 1) ts (gSt sE sG sP sA) = rhs :=
-  runOut_node (ucGTypedPushSystem G π A C Z κ) f ho ht (by simp [hh]) hH <| (bind_congr fun _ =>
-    congrArg (fun st => (·.1.output) <$> runFrom _ f _ st) gSt_updP).trans hk
+local notation "GS" => ucGTypedPushSystem G π A C Z κ
 
-private theorem runGProtoParty_out {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv}
-    {C : Finset (Fin n)} {Z : GEnv} {κ bP rem f : ℕ} {ts : GTS} {sE sG sA} {cont}
+private theorem runOut_gSetup {f : ℕ} {ts : GTS} {sE sG sP sA} (c : GCaller) (g : ιG)
+    {rhs : GSpec g × (G κ).State → ProbComp (Option Bool)} (ho : ts.output = none)
+    (hh : ts.halted = ∅) (ht : ts.token = .node .setup ⟨c, g⟩)
+    (hk : ∀ y, (·.1.output) <$> runFrom GS f
+      (ts.stepNode (GS).wiring .setup (.emit c ⟨g, y.1⟩)) (gSt sE y.2 sP sA) = rhs y) :
+    (·.1.output) <$> runFrom GS (f + 1) ts (gSt sE sG sP sA) =
+      Machine.closeProgram (((G κ).handle g).run sG) >>= rhs :=
+  runOut_node GS f ho ht (by simp [hh]) rfl <| (bind_pure_comp' _ _ _).trans <|
+    bind_congr fun y => (congrArg (fun st => (·.1.output) <$> runFrom GS f _ st)
+      (congrArg _ (funext fun | .setup | .proto | .adv => rfl))).trans (hk y)
+
+private theorem runOut_gProto {f : ℕ} {ts : GTS} {sE sG sP sA inp sub rhs}
+    (ho : ts.output = none) (ht : ts.token = .node .proto inp) (hh : ts.halted = ∅)
+    (hH : ((GS).comp .proto).handle inp sP = ucGProtoPartyAction <$> UC.advance sub)
+    (hk : (ucGProtoPartyAction <$> UC.advance sub >>= fun x => (·.1.output) <$>
+      runFrom GS f (ts.stepNode (GS).wiring .proto x.1) (gSt sE sG x.2 sA)) = rhs) :
+    (·.1.output) <$> runFrom GS (f + 1) ts (gSt sE sG sP sA) = rhs :=
+  runOut_node GS f ho ht (by simp [hh]) hH <| (bind_congr fun _ =>
+    congrArg (fun st => (·.1.output) <$> runFrom _ f _ st)
+      (congrArg _ (funext fun | .setup | .proto | .adv => rfl))).trans hk
+
+private theorem runGProtoParty_out {bP rem f : ℕ} {ts : GTS} {sE sG sA} {cont}
     (sub : ProbOracleComp GSpec (Option Out × (π κ C).State))
     (hsub : ProbOracleComp.IsQueryBounded sub bP) (hf : 2 * bP + rem ≤ f)
     (ho : ts.output = none) (hh : ts.halted = ∅)
     (hOut : ∀ o sP' sG' f' (ts' : GTS), ts'.output = none → ts'.halted = ∅ → rem ≤ f' →
-      (·.1.output) <$> runFrom (ucGTypedPushSystem G π A C Z κ) f'
-        (ts'.stepNode (ucGTypedPushSystem G π A C Z κ).wiring .proto (.emit .partyReply o))
+      (·.1.output) <$> runFrom GS f' (ts'.stepNode (GS).wiring .proto (.emit .partyReply o))
         (gSt sE sG' (.idle sP') sA) = cont ((o, sP'), sG')) :
-    ((ucGProtoPartyAction <$> UC.advance sub) >>= fun x => (·.1.output) <$>
-      runFrom (ucGTypedPushSystem G π A C Z κ) f
-        (ts.stepNode (ucGTypedPushSystem G π A C Z κ).wiring .proto x.1) (gSt sE sG x.2 sA)) =
+    (ucGProtoPartyAction <$> UC.advance sub >>= fun x => (·.1.output) <$>
+      runFrom GS f (ts.stepNode (GS).wiring .proto x.1) (gSt sE sG x.2 sA)) =
       Machine.closeProgram ((G κ).runFrom sub sG) >>= cont := by
   induction sub using ProbOracleComp.induction generalizing bP f ts sG with
   | pure r => simpa only [UC.advance_pure, ucGProtoPartyAction, map_pure, pure_bind,
       Machine.runFrom_pure, Machine.closeProgram_pure] using hOut r.1 r.2 sG f ts ho hh (by omega)
   | sample_bind m k ih =>
-    rw [advance_sample_bind, map_bind, bind_assoc, Machine.runFrom_sample_bind,
-      Machine.closeProgram_bind, Machine.closeProgram_sample, bind_assoc]
+    simp only [advance_sample_bind, map_bind, bind_assoc, Machine.runFrom_sample_bind,
+      Machine.closeProgram_bind, Machine.closeProgram_sample]
     exact bind_congr fun a =>
       ih a (by simpa using (OracleComp.IsCostBounded.liftBind_iff.mp hsub).2 a) hf ho hh
   | query_bind g k ih =>
     obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hsub
     simp only [Sum.elim_inr] at hle hk
     obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
-    rw [advance_query_bind, map_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-      Machine.closeProgram_bind, bind_assoc]
-    dsimp only [ucGProtoPartyAction]
+    simp only [advance_query_bind, map_pure, pure_bind, ucGProtoPartyAction,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeProgram_bind, bind_assoc]
     exact runOut_gSetup .proto g (by simp [typed_push_simps, ho]) (by simp [typed_push_simps, hh])
       rfl fun y => runOut_gProto (by simp [typed_push_simps, ho]) rfl
         (by simp [typed_push_simps, hh]) (by simp [ucGTypedPushSystem, gExecSystem, ucGProtoComp])
         (ih y.1 (hk y.1) (by omega) (by simp [typed_push_simps, ho])
           (by simp [typed_push_simps, hh]))
 
-private theorem runPartyGlobal_out {G : UC.GlobalSetup GSpec} {π : GProt} {A : GAdv}
-    {C : Finset (Fin n)} {Z : GEnv} {κ tP b f : ℕ} {ts : GTS} {sG : (G κ).State}
+private theorem runPartyGlobal_out {tP b f : ℕ} {ts : GTS} {sG : (G κ).State}
     {sP : (π κ C).State} {sA : (A κ C).State}
     (q : ProbOracleComp (UC.partySpec n In Out ⊕ₒ GSpec) Bool)
     (hP : (π κ C).IsExtQueryBounded tP) (hq : OracleComp.IsCostBounded (noAdvEnvCost tP) q b)
     (hf : b ≤ f) (ho : ts.output = none) (hh : ts.halted = ∅) :
-    ((ucGEnvAction <$> UC.advance (liftPartyGlobal q)) >>= fun x => (·.1.output) <$>
-      runFrom (ucGTypedPushSystem G π A C Z κ) f
-        (ts.stepEnv (ucGTypedPushSystem G π A C Z κ).wiring x.1)
-        (gSt x.2 sG (.idle sP) (.idle sA))) = (some ∘ Prod.fst) <$> Machine.closeProgram
-          ((UC.gExecMachine G π A κ C).runFrom (liftPartyGlobal q) ((sA, sP), sG)) := by
-  let S := ucGTypedPushSystem G π A C Z κ
+    (ucGEnvAction <$> UC.advance (liftPartyGlobal q) >>= fun x => (·.1.output) <$>
+      runFrom GS f (ts.stepEnv (GS).wiring x.1) (gSt x.2 sG (.idle sP) (.idle sA))) =
+      (some ∘ Prod.fst) <$> Machine.closeProgram
+        ((UC.gExecMachine G π A κ C).runFrom (liftPartyGlobal q) ((sA, sP), sG)) := by
   induction q using ProbOracleComp.induction generalizing b f ts sG sP with
   | pure a =>
     simp only [liftPartyGlobal, ProbOracleComp.simulate_pure, UC.advance_pure, ucGEnvAction,
       map_pure, pure_bind, runFrom_of_output_isSome, typed_push_simps, Option.isSome_some]
     rfl
   | sample_bind m k ih =>
-    rw [show liftPartyGlobal (ProbOracleComp.sample (ProbComp.unifFin m) >>= k) =
-        ProbOracleComp.sample (ProbComp.unifFin m) >>= fun a => liftPartyGlobal (k a) by
-      simp [liftPartyGlobal], advance_sample_bind,
-      Machine.runFrom_sample_bind (UC.gExecMachine G π A κ C) _ _ ((sA, sP), sG)]
-    simp only [map_bind, bind_assoc, Machine.closeProgram_bind, Machine.closeProgram_sample]
+    simp only [liftPartyGlobal, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+      advance_sample_bind, map_bind, bind_assoc]
     exact bind_congr fun a => ih a (by simpa [noAdvEnvCost] using
       (OracleComp.IsCostBounded.liftBind_iff.mp hq).2 a) hf ho hh
   | query_bind u k ih =>
     obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hq
+    simp only [liftPartyGlobal, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
     rcases u with qp | g <;> simp only [noAdvEnvCost] at hle hk
     · obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-      rw [liftPG_inl, advance_query_bind, map_pure, pure_bind]
-      dsimp only [ucGEnvAction]
-      exact close_runFrom_query_map (UC.gExecMachine G π A κ C) (.inl (.inl qp)) _ ((sA, sP), sG)
-        (gExec_handle_party G π A C κ qp sA sP sG) <| runOut_gProto (by simp [typed_push_simps, ho])
-          rfl (by simp [typed_push_simps, hh]) rfl <| runGProtoParty_out _ (bP := tP)
-            (rem := b - (2 * tP + 2) + 1) (UC.isCostBounded_routeCorrupt C hP (.inl qp) sP)
-            (by omega) (by simp [typed_push_simps, ho]) (by simp [typed_push_simps, hh])
+      simp only [advance_query_bind, map_pure, pure_bind, ucGEnvAction]
+      refine close_runFrom_query_map (UC.gExecMachine G π A κ C) (.inl (.inl qp)) _ ((sA, sP), sG)
+        (g := fun x => (x.1.1, (sA, x.1.2), x.2)) ?_ <| runOut_gProto
+          (by simp [typed_push_simps, ho]) rfl (by simp [typed_push_simps, hh]) rfl <|
+          runGProtoParty_out _ (bP := tP) (rem := b - (2 * tP + 2) + 1)
+            (UC.isCostBounded_routeCorrupt C hP (.inl qp) sP) (by omega)
+            (by simp [typed_push_simps, ho]) (by simp [typed_push_simps, hh])
             fun o _ _ g' _ ho' hh' hg' => by
               obtain ⟨g'', rfl⟩ : ∃ g'', g' = g'' + 1 := ⟨g' - 1, by omega⟩
-              exact runOut_env S g'' (by simp [typed_push_simps, ho']) rfl rfl (ih o (hk o)
+              exact runOut_env GS g'' (by simp [typed_push_simps, ho']) rfl rfl (ih o (hk o)
                 (by omega) (by simp [typed_push_simps, ho']) (by simp [typed_push_simps, hh']))
+      have h1 := runFrom_lift_query (UC.shareRight (UC.routeCorrupt C (π κ C)))
+        (.inl (.inl qp)) sA sP
+      refine (congrArg (fun p => Equiv.prodAssoc _ _ _ <$> (G κ).runFrom
+        (Equiv.prodAssoc _ _ _ <$> p) sG) h1).trans ?_
+      rw [Functor.map_map, Machine.runFrom_map, Functor.map_map]
+      rfl
     · obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
-      rw [liftPG_inr, advance_query_bind, map_pure, pure_bind]
-      dsimp only [ucGEnvAction]
+      simp only [advance_query_bind, map_pure, pure_bind, ucGEnvAction]
       exact close_runFrom_query_map (UC.gExecMachine G π A κ C) (.inr g) _ ((sA, sP), sG)
         (UC.gExecMachine_handle_setup G π A κ C g ((sA, sP), sG)) <| runOut_gSetup .env g
           (by simp [typed_push_simps, ho]) (by simp [typed_push_simps, hh]) rfl fun y =>
-            runOut_env S f' (by simp [typed_push_simps, ho]) rfl
-              (by simp [S, ucGTypedPushSystem, gExecSystem, ucGEnvComp]) (ih y.1 (hk y.1) (by omega)
-                (by simp [typed_push_simps, ho]) (by simp [typed_push_simps, hh]))
+            runOut_env GS f' (by simp [typed_push_simps, ho]) rfl
+              (by simp [ucGTypedPushSystem, gExecSystem, ucGEnvComp, liftPartyGlobal])
+              (ih y.1 (hk y.1) (by omega) (by simp [typed_push_simps, ho])
+                (by simp [typed_push_simps, hh]))
 
-private theorem eval_gExec_bind (G : UC.GlobalSetup GSpec) (π : GProt) (A : GAdv)
-    (C : Finset (Fin n)) (Z : GEnv) (κ : ℕ) (z : List Bool) :
-    (UC.GlobalExec G π A C Z κ z).eval = (G κ).init.eval.bind fun sG =>
-      (π κ C).init.eval.bind fun sP => (A κ C).init.eval.bind fun sA => (Prod.fst <$>
-        Machine.closeProgram ((UC.gExecMachine G π A κ C).runFrom (Z κ z) ((sA, sP), sG))).eval :=
-  by
-  rw [UC.GlobalExec, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [UC.gExecMachine, Machine.comp, UC.gLiftAdversary, UC.shareRight, UC.routeCorrupt,
-    Machine.closeEval]
-  simp only [pmf_norm]
+end
 
 /-- Exact-fuel equivalence for global-setup `liftPartyGlobal p` environments (`c + 1 ≤ fuel`). -/
 theorem eval_run_ucGTypedPush_of_partyGlobal (G : UC.GlobalSetup GSpec) (π : GProt) (A : GAdv)
@@ -714,7 +664,15 @@ theorem eval_run_ucGTypedPush_of_partyGlobal (G : UC.GlobalSetup GSpec) (π : GP
     (run (ucGTypedPushSystem G π A C Z κ) z fuel).eval =
       (UC.GlobalExec G π A C Z κ z).eval.map some := by
   obtain ⟨f', rfl⟩ : ∃ f', fuel = f' + 1 := ⟨fuel - 1, by omega⟩
-  rw [eval_gExec_bind, hZ, eval_run, eval_init_ucGTypedPushSystem]
+  have hrhs : (UC.GlobalExec G π A C Z κ z).eval = (G κ).init.eval.bind fun sG =>
+      (π κ C).init.eval.bind fun sP => (A κ C).init.eval.bind fun sA => (Prod.fst <$>
+        Machine.closeProgram ((UC.gExecMachine G π A κ C).runFrom (Z κ z) ((sA, sP), sG))).eval :=
+    by
+    rw [UC.GlobalExec, Machine.eval_run_eq_bind_closeEval]
+    dsimp only [UC.gExecMachine, Machine.comp, UC.gLiftAdversary, UC.shareRight, UC.routeCorrupt,
+      Machine.closeEval]
+    simp only [pmf_norm]
+  rw [hrhs, hZ, eval_run, eval_init_ucGTypedPushSystem]
   simp only [pmf_norm, Function.comp_def]
   refine congrArg _ (funext fun sG => congrArg _ (funext fun sP =>
     congrArg _ (funext fun sA => ?_)))
@@ -871,31 +829,21 @@ private theorem gAdvPartyProbeEnv_isQueryBounded {n : ℕ} {In Out NetQ NetR ιG
       (gAdvPartyProbeEnv (Out := Out) (NetQ := NetQ) (NetR := NetR) (GSpec := GSpec) i x κ z) 1 :=
   (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
 
-/-- Timeout at fuel `4` on `gAdvPartyProbeEnv i x` (`i ∈ C`) for any global protocol `π` whose
-party handler emits no setup query. -/
+/-- Timeout at fuel `4` on `gAdvPartyProbeEnv i x` for any global setup `G`, global protocol `π`,
+corruption set `C`, and party `i` (no membership or setup-query bound required). -/
 theorem eval_run_gAdvPartyProbe_four_none {n : ℕ} {In Out NetQ NetR ιG : Type} {GSpec : ιG → Type}
     (G : UC.GlobalSetup GSpec) (π : UC.GlobalProtocol n In Out NetQ NetR GSpec)
-    {C : Finset (Fin n)} {i : Fin n} (hi : i ∈ C) (x : In) (κ : ℕ) (z : List Bool)
-    (h0 : (π κ C).IsExtQueryBounded 0) :
+    (C : Finset (Fin n)) (i : Fin n) (x : In) (κ : ℕ) (z : List Bool) :
     (run (ucGTypedPushSystem G π (UC.gDummyAdversary n _ _ _) C
       (gAdvPartyProbeEnv i x) κ) z 4).eval = PMF.pure none := by
   let S := ucGTypedPushSystem G π (UC.gDummyAdversary n _ _ _) C (gAdvPartyProbeEnv i x) κ
-  refine eval_run_ucGTypedPush_of_start G π _ C _ κ 3 z rfl fun _ _ sP _ _ _ => ?_
+  refine eval_run_ucGTypedPush_of_start G π _ C _ κ 3 z rfl fun _ _ _ _ _ _ => ?_
   rw [runFrom_succ_node_of_pure S 2 (i := .adv) rfl rfl (Finset.notMem_empty _) rfl]
   refine eval_runFrom_node_support_pure S 1 rfl rfl (Finset.notMem_empty _) fun _ hy => ?_
   simp only [S, ucGTypedPushSystem, gExecSystem, ucGProtoComp, SystemState.updateNode,
-    Function.update, reduceCtorEq, ↓reduceDIte, UC.routeCorrupt, UC.routeNet, hi, ↓reduceIte,
-    ProbComp.eval_map] at hy
-  supp_cases hy with ⟨cs, hcs, rfl⟩
-  cases cs with
-  | done _ => exact eval_runFrom_node_one_none S _ rfl rfl (Finset.notMem_empty _)
-  | wait _ _ =>
-    have hmap : ProbOracleComp.IsQueryBounded
-        ((Prod.map (Sum.inl : Option Out → UC.RoutedNetR Out NetR) id) <$>
-          ((π κ C).handle (.inl (i, x))).run sP) 0 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (h0 (.inl (i, x)) sP)
-    rw [StateT.run_map] at hcs
-    exact absurd (UC.mem_support_advance_wait_isCostBounded hmap hcs).1 (by simp)
+    Function.update, reduceCtorEq, ↓reduceDIte, ProbComp.eval_map] at hy
+  supp_cases hy with ⟨cs, _, rfl⟩
+  cases cs <;> exact eval_runFrom_node_one_none S _ rfl rfl (Finset.notMem_empty _)
 
 /-- Timeout at fuel `6` on `gAdvPartyProbeEnv i x` (`i ∈ C`) when `π` makes one setup query `g₁`
 and returns `ret r` in `0` more setup queries. -/
