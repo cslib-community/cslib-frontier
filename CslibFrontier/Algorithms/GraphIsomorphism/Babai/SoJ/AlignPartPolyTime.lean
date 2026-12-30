@@ -12,11 +12,10 @@ public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.Contracts
 public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.SoJ.StepPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import Mathlib.Data.List.Sort
 public import Mathlib.GroupTheory.Perm.Support.Finset.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.GroupTheory.Perm.Support.Finset.Card
@@ -24,37 +23,39 @@ import Mathlib.GroupTheory.Perm.Support.Finset.Card
 /-!
 # Polynomial-Time Colored-Partition Alignment Primitives
 
-Native `Turing.MultiTapeTM` `ComputableInPolyTime` sorting, concrete `FinPerm` assembly, and
-colored-partition alignment primitives for Babai's Split-or-Johnson recursion
+Native `Turing.MultiTapeTM` `ComputableInPolyTime` partition-key sorting, concrete `FinPerm`
+assembly, and colored-partition alignment primitives for Babai's Split-or-Johnson recursion
 ([Babai2017GraphIsomorphism], Section 7; tracking issue
 `https://github.com/cslib-community/cslib-frontier/issues/23324`):
 
-* **Kernel-reducible polytime sorting (`sortListNatList`):** pure `List.filter`-insertion
-  lexicographic sort on `List (List ℕ)` that is both certified `ComputableInPolyTime` and
-  directly executable under `decide` across `module` boundaries.
-* **Concrete `FinPerm` builders (`swapFinPerm`, `permFromLists`, `exchBlocksFinPerm`):**
-  transpositions, list-bijection permutations, block-exchange involutions, and a shared
-  block-flattening application lemma (`permFromLists_flatten_mem`).
+* **Named alignment keys (`PartAlignKey`):** structured `(color, blockSize, rep)` sorting keys with
+  framed encoding `encPartAlignKey`, explicit profile projection `PartAlignKey.profile`, and
+  lexicographic comparator `PartAlignKey.le`, certified `ComputableInPolyTime` via the shared
+  `Turing.MultiTapeTM.ComputableInPolyTime.insertionSortWithInput`.
+* **Concrete `FinPerm` builders (`permFromLists`, `exchBlocksFinPerm`):** list-bijection
+  permutations, block-exchange permutations, and a shared block-flattening application lemma
+  (`permFromLists_flatten_mem`), reusing `Babai.swapPerm` from `PermRep` for transpositions.
 * **Colored-partition alignment (`partStabGens`, `isoPart`):** exact stabilizer generators in
   `Equiv.Perm (Fin m)` (`partStabGens_toSubgroup_eq_stabilizer`) and canonical isomorphism search
-  via sorted `(color, blockSize, rep)` keys (`isoPart_some`, `isoPart_none`).
+  via sorted `PartAlignKey` lists (`isoPart_some`, `isoPart_none`).
 
 ## Main definitions
 
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.encOptionFinPerm`: framed encoding for
   `Option FinPerm`.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.insertLeListNat`, `sortListNatList`:
-  kernel-reducible polytime lexicographic sort on `List (List ℕ)`.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.swapFinPerm`, `permFromLists`, `exchBlocksFinPerm`:
-  concrete `FinPerm` builders for transpositions, list bijections, and block exchanges.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.PartAlignKey`, `encPartAlignKey`,
+  `PartAlignKey.profile`, `PartAlignKey.le`: named colored-partition alignment key, encoding,
+  profile projection, and lexicographic comparator.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.permFromLists`, `exchBlocksFinPerm`: concrete
+  `FinPerm` builders for list bijections and block exchanges.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.partBlkList`, `partReps`, `partFirstRep`,
   `partStabGens`, `isoPart`: colored-partition alignment primitives.
 
 ## Main results
 
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.sortListNatList_perm`,
-  `pairwise_sortListNatList`, `computableInPolyTime_sortListNatList`: exactness and polytime
-  certificate for kernel-reducible lexicographic sorting.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.PartAlignKey.computableInPolyTime_profile`,
+  `PartAlignKey.computableInPolyTime_le`: polynomial-time projection and comparison certificates
+  for `PartAlignKey`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.permFromLists_valid`,
   `permFromLists_flatten_mem`: validity and block-mapping specification for `permFromLists`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.partStabGens_toSubgroup_eq_stabilizer`,
@@ -69,10 +70,10 @@ colored-partition alignment primitives for Babai's Split-or-Johnson recursion
   (Apache-2.0, commit `70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a`),
   [PartOps.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/Align/PartOps.lean).
   Modified per Apache-2.0 Section 4(b): replaced `Array`/PHOAS cost-language programs with native
-  `Turing.MultiTapeTM` `ComputableInPolyTime` certificates over `PermRep.FinPerm`,
-  `PermGroupGen`, and `SoJPartData`; unified permutation assembly via `permFromLists`; and
-  replaced greedy matching and non-exposed `mergeSort` with kernel-reducible `sortListNatList`
-  key-sorting.
+  `Turing.MultiTapeTM` `ComputableInPolyTime` certificates over `FinPerm`, `PermGroupGen`, and
+  `SoJPartData`; unified permutation assembly via `permFromLists` and `Babai.swapPerm`; and
+  replaced greedy matching with `PartAlignKey` sorting certified via the shared
+  `insertionSortWithInput` layer.
 * László Babai, *Graph Isomorphism in Quasipolynomial Time*, `arXiv:1512.03547v2` (2016) and
   [Babai2017GraphIsomorphism], Section 7.
 -/
@@ -90,166 +91,100 @@ open scoped Pointwise
 abbrev encOptionFinPerm : Option FinPerm ↪ List Bool :=
   encSilentOption encFinPerm
 
-/-! ### 1. Kernel-reducible polytime lexicographic sort on `List (List ℕ)` -/
+/-! ### 1. Named alignment key (`PartAlignKey`) and comparison -/
 
-/-- Insert `x` into a sorted `List (List ℕ)` using pure `List.filter` and append. -/
-@[expose] def insertLeListNat (acc : List (List ℕ)) (x : List ℕ) : List (List ℕ) :=
-  (acc.filter fun y => decide (y ≤ x)) ++ [x] ++ (acc.filter fun y => !(decide (y ≤ x)))
+/-- Named sorting key `(color, blockSize, rep)` for canonical colored-partition alignment. -/
+@[ext] structure PartAlignKey where
+  /-- Color of the block representative. -/
+  color : ℕ
+  /-- Number of vertices in the block. -/
+  blockSize : ℕ
+  /-- Canonical least representative vertex of the block. -/
+  rep : ℕ
+  deriving DecidableEq, Repr, Inhabited
 
-/-- Kernel-reducible lexicographic sort on `List (List ℕ)`, certified `ComputableInPolyTime`. -/
-@[expose] def sortListNatList (ls : List (List ℕ)) : List (List ℕ) :=
-  ls.foldl insertLeListNat []
+/-- Framed encoding of `PartAlignKey` with unary fields. -/
+enc_structure encPartAlignKey : PartAlignKey where
+  color : encUnary,
+  blockSize : encUnary,
+  rep : encUnary
 
-private theorem filter_le_append_not_le_perm (acc : List (List ℕ)) (x : List ℕ) :
-    ((acc.filter fun y => decide (y ≤ x)) ++
-      (acc.filter fun y => !(decide (y ≤ x)))).Perm acc := by
-  induction acc with
-  | nil => simp
-  | cons a t ih =>
-    rw [List.filter_cons, List.filter_cons]
-    cases decide (a ≤ x)
-    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false]
-      exact List.perm_middle.trans (ih.cons a)
-    · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true, List.cons_append]
-      exact ih.cons a
+attribute [fun_prop] encPartAlignKey_color_polyTime encPartAlignKey_blockSize_polyTime
+  encPartAlignKey_rep_polyTime encPartAlignKey_mk_polyTime
 
-private theorem insertLeListNat_perm (acc : List (List ℕ)) (x : List ℕ) :
-    (insertLeListNat acc x).Perm (x :: acc) := by
-  have hf := filter_le_append_not_le_perm acc x
-  have h1 : (insertLeListNat acc x).Perm
-      ([x] ++ ((acc.filter fun y => decide (y ≤ x)) ++
-        (acc.filter fun y => !(decide (y ≤ x))))) := by
-    dsimp only [insertLeListNat]
-    rw [List.append_assoc]
-    exact List.perm_append_comm_assoc _ _ _
-  exact h1.trans (by simpa using hf.cons x)
+namespace PartAlignKey
 
-private theorem pairwise_insertLeListNat {acc : List (List ℕ)} (h : acc.Pairwise (· ≤ ·))
-    (x : List ℕ) : (insertLeListNat acc x).Pairwise (· ≤ ·) := by
-  dsimp only [insertLeListNat]
-  rw [List.append_assoc, List.pairwise_append]
-  refine ⟨h.filter _, ?_, fun a ha b hb => ?_⟩
-  · rw [List.singleton_append, List.pairwise_cons]
-    refine ⟨fun b hb => ?_, h.filter _⟩
-    have hnb : ¬ b ≤ x := by simpa using (List.mem_filter.mp hb).2
-    exact le_of_not_ge hnb
-  · have ha' : a ≤ x := of_decide_eq_true (List.mem_filter.mp ha).2
-    rcases List.mem_cons.mp hb with rfl | hb'
-    · exact ha'
-    · exact ha'.trans (le_of_not_ge (by simpa using (List.mem_filter.mp hb').2))
+/-- `(color, blockSize)` profile of a partition alignment key, forgetting the representative. -/
+@[expose] def profile (k : PartAlignKey) : ℕ × ℕ :=
+  (k.color, k.blockSize)
 
-/-- `sortListNatList ls` is a permutation of `ls`. -/
-theorem sortListNatList_perm (ls : List (List ℕ)) : (sortListNatList ls).Perm ls := by
-  rw [sortListNatList]
-  induction ls using List.reverseRecOn with
-  | nil => exact List.Perm.refl []
-  | append_singleton qs x ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact (insertLeListNat_perm _ x).trans
-      ((ih.cons x).trans (List.perm_append_singleton x qs).symm)
+/-- Lexicographic order on `PartAlignKey` by `(color, blockSize, rep)`. -/
+@[expose] def le (a b : PartAlignKey) : Prop :=
+  a.color < b.color ∨
+    (a.color = b.color ∧ (a.blockSize < b.blockSize ∨ (a.blockSize = b.blockSize ∧ a.rep ≤ b.rep)))
 
-/-- `sortListNatList ls` is sorted in nondecreasing lexicographic order. -/
-theorem pairwise_sortListNatList (ls : List (List ℕ)) :
-    (sortListNatList ls).Pairwise (· ≤ ·) := by
-  rw [sortListNatList]
-  induction ls using List.reverseRecOn with
-  | nil => exact List.Pairwise.nil
-  | append_singleton qs x ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact pairwise_insertLeListNat ih x
+instance : DecidableRel le := fun a b => by
+  unfold le
+  infer_instance
 
-/-- Taking the first entry of `sortListNatList` preserves nondecreasing `ℕ` order. -/
-theorem pairwise_map_headD_sortListNatList (ls : List (List ℕ)) :
-    ((sortListNatList ls).map (·.getD 0 0)).Pairwise (· ≤ ·) := by
-  refine List.pairwise_map.mpr ((pairwise_sortListNatList ls).imp fun {a b} hab => ?_)
-  rcases lt_or_eq_of_le hab with hlt | rfl
-  · cases hlt with
-    | nil => exact Nat.zero_le _
-    | rel h => exact le_of_lt h
-    | cons _ => exact le_rfl
-  · exact le_rfl
+instance : Std.Total le where
+  total a b := by
+    unfold le
+    omega
 
-/-- Taking the 2-element prefix of `sortListNatList` preserves lexicographic order. -/
-theorem pairwise_map_take2_sortListNatList (ls : List (List ℕ)) :
-    ((sortListNatList ls).map (·.take 2)).Pairwise (· ≤ ·) := by
-  refine List.pairwise_map.mpr ((pairwise_sortListNatList ls).imp fun {a b} hab => ?_)
-  rcases lt_or_eq_of_le hab with hlt | rfl
-  · cases hlt with
-    | nil =>
-      simp only [List.take_nil, List.take_succ_cons]
-      exact le_of_lt List.Lex.nil
-    | rel h =>
-      simp only [List.take_succ_cons]
-      exact le_of_lt (List.Lex.rel h)
-    | cons h =>
-      cases h with
-      | nil =>
-        simp only [List.take_succ_cons, List.take_nil]
-        exact le_of_lt (List.Lex.cons List.Lex.nil)
-      | rel h2 =>
-        simp only [List.take_succ_cons]
-        exact le_of_lt (List.Lex.cons (List.Lex.rel h2))
-      | cons _ =>
-        simp only [List.take_succ_cons, List.take_zero]
-        exact le_rfl
-  · exact le_rfl
+instance : IsTrans PartAlignKey le where
+  trans a b c hab hbc := by
+    unfold le at hab hbc ⊢
+    omega
 
-/-- `sortListNatList` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_sortListNatList {γ : Type} {encIn : γ ↪ List Bool}
-    {ls : γ → List (List ℕ)} (hls : ComputableInPolyTime ls encIn encTupleTable) :
-    ComputableInPolyTime (fun a => sortListNatList (ls a)) encIn encTupleTable := by
-  have hle := list_lex_le_unary
-  have hstep : ComputableInPolyTime
-      (fun p : (Unit × List (List ℕ)) × List ℕ => insertLeListNat p.1.2 p.2)
-      (encProd (encProd encUnit encTupleTable) (encList encUnary)) encTupleTable := by
-    have hcmp : ComputableInPolyTime
-        (fun p : ((Unit × List (List ℕ)) × List ℕ) × List ℕ => decide (p.2 ≤ p.1.2))
-        (encProd (encProd (encProd encUnit encTupleTable) (encList encUnary)) (encList encUnary))
-        encBool :=
-      hle.comp ((snd _ _).prod ((snd _ _).comp (fst _ _)))
-    have hflt1 : ComputableInPolyTime
-        (fun p : (Unit × List (List ℕ)) × List ℕ => p.1.2.filter fun y => decide (y ≤ p.2))
-        (encProd (encProd encUnit encTupleTable) (encList encUnary)) encTupleTable :=
-      filterWithInput (by fun_prop) hcmp
-    have hflt2 : ComputableInPolyTime
-        (fun p : (Unit × List (List ℕ)) × List ℕ => p.1.2.filter fun y => !(decide (y ≤ p.2)))
-        (encProd (encProd encUnit encTupleTable) (encList encUnary)) encTupleTable :=
-      filterWithInput (by fun_prop) (bool_not.comp hcmp)
-    polytime [insertLeListNat]
-  have hfn : ComputableInPolyTime sortListNatList encTupleTable encTupleTable := by
-    refine foldlWith (par := fun _ : List (List ℕ) => ()) (list := fun l => l) (init := fun _ => [])
-      (step := fun _ acc x => insertLeListNat acc x) (const ())
-      (ComputableInPolyTime.id' (encIn := encTupleTable)) (const []) hstep
-      (B := fun l =>
-        let L := (encTupleTable l).length
-        L * (2 * L + 1)) (by growth_poly) fun l i _ => ?_
-    set L := (encTupleTable l).length
-    have hp : (sortListNatList (l.take i)).Perm (l.take i) := sortListNatList_perm (l.take i)
-    have hsub := List.take_sublist i l
-    have hlen : (sortListNatList (l.take i)).length ≤ L :=
-      hp.length_eq.le.trans (hsub.length_le.trans
-        (SizedListEncoding.length_le (encA := encList encUnary) (encL := encTupleTable) l))
-    exact length_encList_le_mul (encList encUnary) hlen fun ds hds =>
-      SizedListEncoding.length_elem_le (encA := encList encUnary) (encL := encTupleTable) l ds
-        (hsub.subset (hp.subset hds))
-  exact hfn.comp hls
+/-- `PartAlignKey.profile` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_profile {γ : Type} {encIn : γ ↪ List Bool}
+    {k : γ → PartAlignKey} (hk : ComputableInPolyTime k encIn encPartAlignKey) :
+    ComputableInPolyTime (fun x => (k x).profile) encIn (encProd encUnary encUnary) := by
+  polytime [profile]
 
-/-! ### 2. Concrete `FinPerm` builders (`swapFinPerm`, `permFromLists`, `exchBlocksFinPerm`) -/
+/-- `PartAlignKey.le` is decidable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_le {γ : Type} {encIn : γ ↪ List Bool}
+    {a b : γ → PartAlignKey}
+    (ha : ComputableInPolyTime a encIn encPartAlignKey)
+    (hb : ComputableInPolyTime b encIn encPartAlignKey) :
+    ComputableInPolyTime (fun x => decide ((a x).le (b x))) encIn encBool := by
+  have h : ComputableInPolyTime
+      (fun x => decide ((a x).color < (b x).color) ||
+        (decide ((a x).color = (b x).color) &&
+          (decide ((a x).blockSize < (b x).blockSize) ||
+            (decide ((a x).blockSize = (b x).blockSize) &&
+              decide ((a x).rep ≤ (b x).rep)))))
+      encIn encBool := by
+    polytime
+  refine h.of_enc_eq fun x => congrArg encBool ?_
+  rw [Bool.eq_iff_iff]
+  simp only [le, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
 
-/-- Concrete transposition swapping `a` and `b` on `Fin m`. -/
-@[expose] def swapFinPerm (m a b : ℕ) : FinPerm :=
-  ⟨m, (List.range m).map fun i => if decide (i = a) then b else if decide (i = b) then a else i⟩
+end PartAlignKey
+
+private def profileLe (a b : ℕ × ℕ) : Prop :=
+  a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 ≤ b.2)
+
+private theorem pairwise_map_profile_insertionSort (ks : List PartAlignKey) :
+    ((ks.insertionSort PartAlignKey.le).map PartAlignKey.profile).Pairwise profileLe := by
+  refine List.pairwise_map.mpr ((List.pairwise_insertionSort PartAlignKey.le ks).imp fun hab => ?_)
+  unfold PartAlignKey.le at hab
+  unfold PartAlignKey.profile profileLe
+  omega
+
+/-! ### 2. Concrete `FinPerm` builders (`permFromLists`, `exchBlocksFinPerm`) -/
 
 /-- Concrete permutation mapping `src[k] ↦ dst[k]` and fixing points outside `src`. -/
 @[expose] def permFromLists (m : ℕ) (src dst : List ℕ) : FinPerm :=
   ⟨m, (List.range m).map fun i => if decide (i ∈ src) then dst.getD (src.idxOf i) i else i⟩
 
-/-- Concrete involution exchanging two disjoint equal-length blocks `L₁` and `L₂` pointwise. -/
+/-- Concrete permutation exchanging `L₁` and `L₂` pointwise via
+`permFromLists m (L₁ ++ L₂) (L₂ ++ L₁)`. When `L₁` and `L₂` are disjoint, duplicate-free, of equal
+length, and have all entries `< m`, this is a valid `FinPerm` of degree `m` denoting an involution
+that swaps `L₁` and `L₂` and fixes all points outside `L₁ ++ L₂`. -/
 @[expose] def exchBlocksFinPerm (m : ℕ) (L₁ L₂ : List ℕ) : FinPerm :=
   permFromLists m (L₁ ++ L₂) (L₂ ++ L₁)
-
-/-- Degree of `swapFinPerm m a b` is `m`. -/
-@[simp, scoped grind =] theorem swapFinPerm_deg (m a b : ℕ) : (swapFinPerm m a b).deg = m := rfl
 
 /-- Degree of `permFromLists m src dst` is `m`. -/
 @[simp, scoped grind =] theorem permFromLists_deg (m : ℕ) (src dst : List ℕ) :
@@ -258,29 +193,6 @@ theorem pairwise_map_take2_sortListNatList (ls : List (List ℕ)) :
 /-- Degree of `exchBlocksFinPerm m L₁ L₂` is `m`. -/
 @[simp, scoped grind =] theorem exchBlocksFinPerm_deg (m : ℕ) (L₁ L₂ : List ℕ) :
     (exchBlocksFinPerm m L₁ L₂).deg = m := rfl
-
-/-- `swapFinPerm m a b` is a valid `FinPerm` whenever `a < m` and `b < m`. -/
-theorem swapFinPerm_valid {m a b : ℕ} (ha : a < m) (hb : b < m) :
-    (swapFinPerm m a b).Valid := by
-  have heq : swapFinPerm m a b = FinPerm.ofEquivPerm (Equiv.swap (⟨a, ha⟩ : Fin m) ⟨b, hb⟩) := by
-    refine FinPerm.ext rfl (List.ext_getElem (by simp [swapFinPerm, FinPerm.ofEquivPerm])
-      fun i hi _ => ?_)
-    have him : i < m := by simpa [swapFinPerm] using hi
-    simp only [swapFinPerm, FinPerm.ofEquivPerm, List.getElem_map, List.getElem_range,
-      List.getElem_ofFn, Equiv.swap_apply_def, decide_eq_true_eq]
-    split_ifs <;> simp_all [Fin.ext_iff]
-  exact heq ▸ FinPerm.ofEquivPerm_valid _
-
-/-- `swapFinPerm m a b` decodes directly to `Equiv.swap ⟨a, ha⟩ ⟨b, hb⟩`. -/
-@[simp, scoped grind =] theorem toPermAt_swapFinPerm {m a b : ℕ} (ha : a < m) (hb : b < m) :
-    (swapFinPerm m a b).toPermAt (swapFinPerm_deg m a b) (swapFinPerm_valid ha hb) =
-      Equiv.swap (⟨a, ha⟩ : Fin m) ⟨b, hb⟩ := by
-  ext i
-  rw [FinPerm.toPermAt_apply, FinPerm.applyNat]
-  dsimp only [swapFinPerm]
-  rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getElem_map, List.getElem_range]
-  simp only [Equiv.swap_apply_def, decide_eq_true_eq]
-  split_ifs <;> simp_all [Fin.ext_iff]
 
 /-- Pointwise evaluation of `permFromLists` on any index `i < m`. -/
 theorem permFromLists_applyNat {m : ℕ} {src dst : List ℕ} {i : ℕ} (hi : i < m) :
@@ -390,15 +302,6 @@ theorem permFromLists_flatten_mem {m : ℕ} {srcB dstB : List (List ℕ)} {sr dr
   rw [← hsrc, permFromLists_apply_getElem hsnd hlen hslt hidx, hdst]
   exact List.getElem_mem hpos2
 
-/-- `swapFinPerm` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_swapFinPerm {γ : Type} {encIn : γ ↪ List Bool}
-    {m a b : γ → ℕ}
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (ha : ComputableInPolyTime a encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => swapFinPerm (m x) (a x) (b x)) encIn encFinPerm := by
-  polytime [swapFinPerm]
-
 /-- `permFromLists` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_permFromLists {γ : Type} {encIn : γ ↪ List Bool}
     {m : γ → ℕ} {src dst : γ → List ℕ}
@@ -436,21 +339,23 @@ block exchanges between each block and the first block of its color. -/
 @[expose] def partStabGens (m : ℕ) (p : SoJPartData) : PermGroupGen :=
   let reps := partReps m p
   let within := reps.flatMap fun r =>
-    ((partBlkList m p r).filter fun w => decide (w ≠ r)).map (swapFinPerm m r)
+    ((partBlkList m p r).filter fun w => decide (w ≠ r)).map (swapPerm m r)
   let exch := (reps.filter fun r => decide (partFirstRep m p r ≠ r)).map fun r =>
     exchBlocksFinPerm m (partBlkList m p (partFirstRep m p r)) (partBlkList m p r)
   ⟨m, within ++ exch⟩
 
 /-- Canonical isomorphism search between two colored partitions on `Fin m` via sorted
-`(color, blockSize, rep)` keys. -/
+`PartAlignKey` lists. -/
 @[expose] def isoPart (m : ℕ) (p q : SoJPartData) : Option FinPerm :=
-  let ks₁ := sortListNatList ((partReps m p).map fun r =>
-    [p.colors.getD r 0, (partBlkList m p r).length, r])
-  let ks₂ := sortListNatList ((partReps m q).map fun r =>
-    [q.colors.getD r 0, (partBlkList m q r).length, r])
-  if decide (ks₁.map (·.take 2) = ks₂.map (·.take 2)) then
-    let src := ks₁.flatMap fun k => partBlkList m p (k.getD 2 0)
-    let dst := ks₂.flatMap fun k => partBlkList m q (k.getD 2 0)
+  let ks₁ := ((partReps m p).map fun r =>
+    PartAlignKey.mk (p.colors.getD r 0) (partBlkList m p r).length r).insertionSort
+    PartAlignKey.le
+  let ks₂ := ((partReps m q).map fun r =>
+    PartAlignKey.mk (q.colors.getD r 0) (partBlkList m q r).length r).insertionSort
+    PartAlignKey.le
+  if decide (ks₁.map PartAlignKey.profile = ks₂.map PartAlignKey.profile) then
+    let src := ks₁.flatMap fun k => partBlkList m p k.rep
+    let dst := ks₂.flatMap fun k => partBlkList m q k.rep
     some (permFromLists m src dst)
   else none
 
@@ -712,8 +617,7 @@ theorem partStabGens_valid {m t : ℕ} {p : SoJPartData}
   simp only [partStabGens, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_filter,
     decide_eq_true_eq] at hg
   rcases hg with ⟨r, hr, w, ⟨hw, _⟩, rfl⟩ | ⟨r, ⟨hr, hne⟩, rfl⟩
-  · exact ⟨rfl, swapFinPerm_valid (List.mem_range.mp (List.mem_filter.mp hr).1)
-      (mem_partBlkList.mp hw).1⟩
+  · exact ⟨swapPerm_deg m r w, swapPerm_valid m r w⟩
   · obtain ⟨hmem₀, hcol₀⟩ := partFirstRep_spec hr
     exact ⟨rfl, exchBlocksFinPerm_valid hp hmem₀ hr hne hcol₀⟩
 
@@ -769,9 +673,9 @@ theorem partStabGens_le_stabilizer {m t : ℕ} {p : SoJPartData}
   rcases hg with ⟨r, hr, w, ⟨hw, _⟩, rfl⟩ | ⟨r, ⟨hr, hne⟩, rfl⟩
   · have hr' := List.mem_range.mp (List.mem_filter.mp hr).1
     obtain ⟨hw', hwb⟩ := mem_partBlkList_fin (v := ⟨r, hr'⟩).mp hw
-    have hsw : (swapFinPerm m r w).toPermAt (swapFinPerm_deg m r w) (swapFinPerm_valid hr' hw') =
-        Equiv.swap (⟨r, hr'⟩ : Fin m) ⟨w, hw'⟩ := toPermAt_swapFinPerm hr' hw'
-    rw [show (swapFinPerm m r w).toPermAt _ _ = Equiv.swap (⟨r, hr'⟩ : Fin m) ⟨w, hw'⟩ from hsw]
+    have hsw : (swapPerm m r w).toPermAt (swapPerm_deg m r w) (swapPerm_valid m r w) =
+        Equiv.swap (⟨r, hr'⟩ : Fin m) ⟨w, hw'⟩ := toPermAt_swapPerm hr' hw'
+    rw [show (swapPerm m r w).toPermAt _ _ = Equiv.swap (⟨r, hr'⟩ : Fin m) ⟨w, hw'⟩ from hsw]
     exact swap_mem_stabilizer_part hp hwb
   · obtain ⟨hmem₀, hcol₀⟩ := partFirstRep_spec hr
     exact exchBlocksFinPerm_smul hp hmem₀ hr hne hcol₀
@@ -797,14 +701,14 @@ theorem mem_partStabGens_swap {m t : ℕ} {p : SoJPartData}
     · subst hzr
       rw [Equiv.swap_self]
       exact G.one_mem
-    · have hgm : swapFinPerm m r z.val ∈ (partStabGens m p).gens := by
+    · have hgm : swapPerm m r z.val ∈ (partStabGens m p).gens := by
         simp only [partStabGens, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_filter,
           decide_eq_true_eq]
         exact Or.inl ⟨r, hr, z.val, ⟨mem_partBlkList_fin (v := ⟨r, hr'⟩).mpr ⟨z.isLt, hz⟩,
           fun h => hzr (Fin.ext h)⟩, rfl⟩
       have hmem := PermGroupGen.mem_toSubgroupAt_of_mem_gens (partStabGens_deg m p)
         (partStabGens_valid hp) hgm
-      exact toPermAt_swapFinPerm hr' z.isLt ▸ hmem
+      exact toPermAt_swapPerm hr' z.isLt ▸ hmem
   by_cases hxr : x = ⟨r, hr'⟩
   · exact hxr ▸ hmem_sw y hry
   · by_cases hyr : y = ⟨r, hr'⟩
@@ -812,9 +716,9 @@ theorem mem_partStabGens_swap {m t : ℕ} {p : SoJPartData}
       exact hmem_sw x hrx
     · have hconj : Equiv.swap x y = Equiv.swap ⟨r, hr'⟩ x * Equiv.swap ⟨r, hr'⟩ y *
           Equiv.swap ⟨r, hr'⟩ x := by
-        ext z
-        simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_def]
-        split_ifs <;> simp_all
+        have h := Equiv.swap_apply_apply (Equiv.swap (⟨r, hr'⟩ : Fin m) x) ⟨r, hr'⟩ y
+        rwa [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hyr (Ne.symm hxy),
+          Equiv.swap_inv] at h
       rw [hconj]
       exact G.mul_mem (G.mul_mem (hmem_sw x hrx) (hmem_sw y hry)) (hmem_sw x hrx)
 
@@ -947,9 +851,7 @@ theorem mem_closure_within_of_fix_blks {m t : ℕ} {P : ColoredPartition (Fin m)
     rw [hrew]
     exact G.mul_mem (hsw a (σ a) (hfix a)) hsub
 
-/-- Correcting `τ` by a block-exchange `π` sending `P.blk x` onto `P.blk (τ x)` (and fixing all
-other blocks pointwise) strictly shrinks the set of points moved outside their block. -/
-theorem moved_erase_step {m t : ℕ} {P : ColoredPartition (Fin m) ℕ}
+private theorem moved_erase_step {m t : ℕ} {P : ColoredPartition (Fin m) ℕ}
     (hp : IsColoredPartition univ t P) {τ π : Equiv.Perm (Fin m)} (hτ : τ • P = P)
     {x : Fin m} (hxm : τ x ∉ P.blk x) (hπB : π • P.blk x = P.blk (τ x))
     (hπfix : ∀ z : Fin m, z ∉ P.blk x → z ∉ P.blk (τ x) → π z = z) :
@@ -1035,17 +937,17 @@ theorem partStabGens_toSubgroup_eq_stabilizer {m t : ℕ} {p : SoJPartData}
 
 private theorem flatMap_partBlkList_cover {m t : ℕ} {p : SoJPartData}
     (hp : IsColoredPartition univ t (p.toColoredPartitionAt m))
-    {ks : List (List ℕ)} (hperm : (ks.map fun k => k.getD 2 0).Perm (partReps m p)) :
-    let L := ks.flatMap fun k => partBlkList m p (k.getD 2 0)
+    {ks : List PartAlignKey} (hperm : (ks.map PartAlignKey.rep).Perm (partReps m p)) :
+    let L := ks.flatMap fun k => partBlkList m p k.rep
     L.Nodup ∧ (∀ x ∈ L, x < m) ∧ (∀ x < m, x ∈ L) := by
-  have hnd_r : (ks.map fun k => k.getD 2 0).Nodup :=
+  have hnd_r : (ks.map PartAlignKey.rep).Nodup :=
     hperm.nodup_iff.mpr (List.nodup_range.filter _)
-  have hmem_r : ∀ k ∈ ks, k.getD 2 0 ∈ partReps m p := fun k hk =>
+  have hmem_r : ∀ k ∈ ks, k.rep ∈ partReps m p := fun k hk =>
     hperm.subset (List.mem_map.mpr ⟨k, hk, rfl⟩)
   refine ⟨?_, ?_, ?_⟩
   · rw [List.nodup_flatMap]
     refine ⟨fun k _ => partBlkList_nodup m p _, ?_⟩
-    have hpair : ks.Pairwise fun k₁ k₂ => k₁.getD 2 0 ≠ k₂.getD 2 0 := List.pairwise_map.mp hnd_r
+    have hpair : ks.Pairwise fun k₁ k₂ => k₁.rep ≠ k₂.rep := List.pairwise_map.mp hnd_r
     exact hpair.imp_of_mem fun {k₁ k₂} hk1 hk2 hne => List.disjoint_left.mpr fun w hw1 hw2 =>
       partBlkList_disj_of_ne hp (hmem_r k₁ hk1) (hmem_r k₂ hk2) hne hw1 hw2
   · intro x hx
@@ -1059,73 +961,53 @@ private theorem flatMap_partBlkList_cover {m t : ℕ} {p : SoJPartData}
     exact mem_partBlkList_fin (v := ⟨r, hr'⟩).mpr ⟨hx, hblk ▸ hp.mem_blk ⟨x, hx⟩ (mem_univ _)⟩
 
 private theorem flatMap_partBlkList_length_eq {m : ℕ} {p q : SoJPartData}
-    {ks₁ ks₂ : List (List ℕ)} (hklen : ks₁.length = ks₂.length)
+    {ks₁ ks₂ : List PartAlignKey} (hklen : ks₁.length = ks₂.length)
     (hblk_len : ∀ i (hi : i < ks₁.length),
-      (partBlkList m p (ks₁[i].getD 2 0)).length =
-        (partBlkList m q ((ks₂[i]'(by omega)).getD 2 0)).length) :
-    (ks₁.flatMap fun k => partBlkList m p (k.getD 2 0)).length =
-      (ks₂.flatMap fun k => partBlkList m q (k.getD 2 0)).length := by
+      (partBlkList m p ks₁[i].rep).length = (partBlkList m q (ks₂[i]'(by omega)).rep).length) :
+    (ks₁.flatMap fun k => partBlkList m p k.rep).length =
+      (ks₂.flatMap fun k => partBlkList m q k.rep).length := by
   simp only [List.length_flatMap]
   refine congrArg List.sum (List.ext_getElem (by simp [hklen]) fun j hj _ => ?_)
   simpa only [List.getElem_map] using hblk_len j (by simpa using hj)
 
 private theorem isoPart_flatMap_apply {m t₁ : ℕ} {p q : SoJPartData}
     (hp : IsColoredPartition univ t₁ (p.toColoredPartitionAt m))
-    {ks₁ ks₂ : List (List ℕ)}
-    (hp1 : (ks₁.map fun k => k.getD 2 0).Perm (partReps m p))
+    {ks₁ ks₂ : List PartAlignKey} (hp1 : (ks₁.map PartAlignKey.rep).Perm (partReps m p))
     (hklen : ks₁.length = ks₂.length)
     (hblk_len : ∀ i (hi : i < ks₁.length),
-      (partBlkList m p (ks₁[i].getD 2 0)).length =
-        (partBlkList m q ((ks₂[i]'(by omega)).getD 2 0)).length)
-    {i : ℕ} (hi : i < ks₁.length) {x : ℕ}
-    (hx : x ∈ partBlkList m p (ks₁[i].getD 2 0)) :
-    (permFromLists m (ks₁.flatMap fun k => partBlkList m p (k.getD 2 0))
-      (ks₂.flatMap fun k => partBlkList m q (k.getD 2 0))).applyNat x ∈
-      partBlkList m q ((ks₂[i]'(by omega)).getD 2 0) := by
+      (partBlkList m p ks₁[i].rep).length = (partBlkList m q (ks₂[i]'(by omega)).rep).length)
+    {i : ℕ} (hi : i < ks₁.length) {x : ℕ} (hx : x ∈ partBlkList m p ks₁[i].rep) :
+    (permFromLists m (ks₁.flatMap fun k => partBlkList m p k.rep)
+      (ks₂.flatMap fun k => partBlkList m q k.rep)).applyNat x ∈
+      partBlkList m q (ks₂[i]'(by omega)).rep := by
   obtain ⟨hsnd, hslt, _⟩ := flatMap_partBlkList_cover hp hp1
   have hflen := flatMap_partBlkList_length_eq hklen hblk_len
-  have h1 : ((ks₁.map fun k : List ℕ => partBlkList m p (k.getD 2 0)).flatten ++ []).Nodup := by
-    rw [List.append_nil, ← List.flatMap_def]
-    exact hsnd
-  have h2 : ((ks₁.map fun k : List ℕ => partBlkList m p (k.getD 2 0)).flatten ++ []).length =
-      ((ks₂.map fun k : List ℕ => partBlkList m q (k.getD 2 0)).flatten ++ []).length := by
-    rw [List.append_nil, List.append_nil, ← List.flatMap_def, ← List.flatMap_def]
-    exact hflen
-  have h3 : ∀ y ∈ (ks₁.map fun k : List ℕ => partBlkList m p (k.getD 2 0)).flatten ++ [],
-      y < m := by
-    rw [List.append_nil, ← List.flatMap_def]
-    exact hslt
   have hm := permFromLists_flatten_mem (m := m)
-    (srcB := ks₁.map fun k : List ℕ => partBlkList m p (k.getD 2 0))
-    (dstB := ks₂.map fun k : List ℕ => partBlkList m q (k.getD 2 0)) (sr := []) (dr := [])
+    (srcB := ks₁.map fun k => partBlkList m p k.rep)
+    (dstB := ks₂.map fun k => partBlkList m q k.rep) (sr := []) (dr := [])
     (by simp only [List.length_map, hklen])
     (fun j hj => by
-      have hj' : j < ks₁.length := by simpa only [List.length_map] using hj
-      simp only [List.getElem_map]
-      exact hblk_len j hj')
-    h1 h2 h3 (i := i) (by simp only [List.length_map, hi]) (x := x)
-    (by
-      simp only [List.getElem_map]
-      exact hx)
-  simp only [List.append_nil, ← List.flatMap_def, List.getElem_map] at hm
-  exact hm
+      simpa only [List.getElem_map] using hblk_len j (by simpa only [List.length_map] using hj))
+    (by rwa [List.append_nil, ← List.flatMap_def])
+    (by rwa [List.append_nil, List.append_nil, ← List.flatMap_def, ← List.flatMap_def])
+    (by rwa [List.append_nil, ← List.flatMap_def])
+    (i := i) (by simp only [List.length_map, hi]) (x := x)
+    (by simpa only [List.getElem_map] using hx)
+  simpa only [List.append_nil, ← List.flatMap_def, List.getElem_map] using hm
 
-/-- Aligned key lists with matching `(color, blockSize)` profiles yield a valid `FinPerm`
-transporting `p.toColoredPartitionAt m` onto `q.toColoredPartitionAt m`. -/
-theorem isoPart_perm_of_keys {m t₁ t₂ : ℕ} {p q : SoJPartData}
+private theorem isoPart_perm_of_keys {m t₁ t₂ : ℕ} {p q : SoJPartData}
     (hp : IsColoredPartition univ t₁ (p.toColoredPartitionAt m))
     (hq : IsColoredPartition univ t₂ (q.toColoredPartitionAt m))
-    {ks₁ ks₂ : List (List ℕ)}
-    (hp1 : (ks₁.map fun k => k.getD 2 0).Perm (partReps m p))
-    (hp2 : (ks₂.map fun k => k.getD 2 0).Perm (partReps m q))
+    {ks₁ ks₂ : List PartAlignKey}
+    (hp1 : (ks₁.map PartAlignKey.rep).Perm (partReps m p))
+    (hp2 : (ks₂.map PartAlignKey.rep).Perm (partReps m q))
     (hklen : ks₁.length = ks₂.length)
     (hblk_eq : ∀ i (hi : i < ks₁.length),
-      p.colors.getD (ks₁[i].getD 2 0) 0 = q.colors.getD ((ks₂[i]'(by omega)).getD 2 0) 0 ∧
-      (partBlkList m p (ks₁[i].getD 2 0)).length =
-        (partBlkList m q ((ks₂[i]'(by omega)).getD 2 0)).length)
+      p.colors.getD ks₁[i].rep 0 = q.colors.getD (ks₂[i]'(by omega)).rep 0 ∧
+      (partBlkList m p ks₁[i].rep).length = (partBlkList m q (ks₂[i]'(by omega)).rep).length)
     {g : FinPerm}
-    (hg_eq : g = permFromLists m (ks₁.flatMap fun k => partBlkList m p (k.getD 2 0))
-      (ks₂.flatMap fun k => partBlkList m q (k.getD 2 0))) :
+    (hg_eq : g = permFromLists m (ks₁.flatMap fun k => partBlkList m p k.rep)
+      (ks₂.flatMap fun k => partBlkList m q k.rep)) :
     ∃ (hdeg : g.deg = m) (hg : g.Valid),
       g.toPermAt hdeg hg • p.toColoredPartitionAt m = q.toColoredPartitionAt m := by
   obtain ⟨_, _, hscov⟩ := flatMap_partBlkList_cover hp hp1
@@ -1138,12 +1020,11 @@ theorem isoPart_perm_of_keys {m t₁ t₂ : ℕ} {p q : SoJPartData}
   obtain ⟨r, hr, hr', hblk⟩ := partReps_cover hp x
   obtain ⟨k, hk, hkr⟩ := List.mem_map.mp (hp1.symm.subset hr)
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hk
-  have hr2m : (ks₂[i]'(by omega)).getD 2 0 ∈ partReps m q :=
+  have hr2m : (ks₂[i]'(by omega)).rep ∈ partReps m q :=
     hp2.subset (List.mem_map.mpr ⟨_, List.getElem_mem (by omega), rfl⟩)
-  have hr2' : (ks₂[i]'(by omega)).getD 2 0 < m := List.mem_range.mp (List.mem_filter.mp hr2m).1
+  have hr2' : (ks₂[i]'(by omega)).rep < m := List.mem_range.mp (List.mem_filter.mp hr2m).1
   have hmap (z : Fin m) (hz : z ∈ (p.toColoredPartitionAt m).blk ⟨r, hr'⟩) :
-      g.toPermAt hdeg hg z ∈
-        (q.toColoredPartitionAt m).blk ⟨(ks₂[i]'(by omega)).getD 2 0, hr2'⟩ := by
+      g.toPermAt hdeg hg z ∈ (q.toColoredPartitionAt m).blk ⟨(ks₂[i]'(by omega)).rep, hr2'⟩ := by
     have ha := isoPart_flatMap_apply hp hp1 hklen (fun j hj => (hblk_eq j hj).2) hi
       (by rw [hkr]; exact mem_partBlkList_fin (v := ⟨r, hr'⟩).mpr ⟨z.isLt, hz⟩)
     rw [← hg_eq, ← FinPerm.toPermAt_apply g hdeg hg z] at ha
@@ -1173,47 +1054,49 @@ theorem isoPart_some {m t₁ t₂ : ℕ} {p q : SoJPartData}
     ∃ (hdeg : g.deg = m) (hg : g.Valid),
       g.toPermAt hdeg hg • p.toColoredPartitionAt m = q.toColoredPartitionAt m := by
   dsimp only [isoPart] at hiso
-  let raw₁ := (partReps m p).map fun r => [p.colors.getD r 0, (partBlkList m p r).length, r]
-  let raw₂ := (partReps m q).map fun r => [q.colors.getD r 0, (partBlkList m q r).length, r]
+  let raw₁ := (partReps m p).map fun r =>
+    PartAlignKey.mk (p.colors.getD r 0) (partBlkList m p r).length r
+  let raw₂ := (partReps m q).map fun r =>
+    PartAlignKey.mk (q.colors.getD r 0) (partBlkList m q r).length r
   split_ifs at hiso with hkeys
-  have hkEq : (sortListNatList raw₁).map (·.take 2) = (sortListNatList raw₂).map (·.take 2) :=
-    of_decide_eq_true hkeys
+  have hkEq : (raw₁.insertionSort PartAlignKey.le).map PartAlignKey.profile =
+      (raw₂.insertionSort PartAlignKey.le).map PartAlignKey.profile := of_decide_eq_true hkeys
   cases hiso
-  have hp1 : ((sortListNatList raw₁).map fun k => k.getD 2 0).Perm (partReps m p) := by
-    have h := (sortListNatList_perm raw₁).map (fun k : List ℕ => k.getD 2 0)
-    simpa [raw₁, List.map_map, Function.comp_def] using h
-  have hp2 : ((sortListNatList raw₂).map fun k => k.getD 2 0).Perm (partReps m q) := by
-    have h := (sortListNatList_perm raw₂).map (fun k : List ℕ => k.getD 2 0)
-    simpa [raw₂, List.map_map, Function.comp_def] using h
-  have hklen : (sortListNatList raw₁).length = (sortListNatList raw₂).length := by
-    have := congrArg List.length hkEq
-    simpa using this
-  have hblk_eq : ∀ i (hi : i < (sortListNatList raw₁).length),
-      p.colors.getD ((sortListNatList raw₁)[i].getD 2 0) 0 =
-        q.colors.getD (((sortListNatList raw₂)[i]'(by omega)).getD 2 0) 0 ∧
-      (partBlkList m p ((sortListNatList raw₁)[i].getD 2 0)).length =
-        (partBlkList m q (((sortListNatList raw₂)[i]'(by omega)).getD 2 0)).length := fun i hi => by
-    obtain ⟨r₁, _, hr1⟩ :=
-      List.mem_map.mp ((sortListNatList_perm raw₁).subset (List.getElem_mem hi))
-    have hi₂ : i < (sortListNatList raw₂).length := by omega
-    obtain ⟨r₂, _, hr2⟩ :=
-      List.mem_map.mp ((sortListNatList_perm raw₂).subset (List.getElem_mem hi₂))
-    have hti := congrArg (fun l => l[i]?) hkEq
-    simp only [List.getElem?_map, List.getElem?_eq_getElem hi,
-      List.getElem?_eq_getElem (by omega : i < (sortListNatList raw₂).length),
-      Option.map_some, Option.some.injEq] at hti
-    rw [← hr1, ← hr2] at hti ⊢
-    simpa using hti
+  have hp1 : ((raw₁.insertionSort PartAlignKey.le).map PartAlignKey.rep).Perm (partReps m p) := by
+    simpa [raw₁, List.map_map, Function.comp_def] using
+      (List.perm_insertionSort PartAlignKey.le raw₁).map PartAlignKey.rep
+  have hp2 : ((raw₂.insertionSort PartAlignKey.le).map PartAlignKey.rep).Perm (partReps m q) := by
+    simpa [raw₂, List.map_map, Function.comp_def] using
+      (List.perm_insertionSort PartAlignKey.le raw₂).map PartAlignKey.rep
+  have hklen : (raw₁.insertionSort PartAlignKey.le).length =
+      (raw₂.insertionSort PartAlignKey.le).length := by
+    simpa using congrArg List.length hkEq
+  have hblk_eq : ∀ i (hi : i < (raw₁.insertionSort PartAlignKey.le).length),
+      p.colors.getD (raw₁.insertionSort PartAlignKey.le)[i].rep 0 =
+        q.colors.getD ((raw₂.insertionSort PartAlignKey.le)[i]'(by omega)).rep 0 ∧
+      (partBlkList m p (raw₁.insertionSort PartAlignKey.le)[i].rep).length =
+        (partBlkList m q ((raw₂.insertionSort PartAlignKey.le)[i]'(by omega)).rep).length :=
+    fun i hi => by
+      obtain ⟨r₁, _, hr1⟩ := List.mem_map.mp
+        ((List.perm_insertionSort PartAlignKey.le raw₁).subset (List.getElem_mem hi))
+      have hi₂ : i < (raw₂.insertionSort PartAlignKey.le).length := by omega
+      obtain ⟨r₂, _, hr2⟩ := List.mem_map.mp
+        ((List.perm_insertionSort PartAlignKey.le raw₂).subset (List.getElem_mem hi₂))
+      have hti := congrArg (fun l => l[i]?) hkEq
+      simp only [List.getElem?_map, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hi₂,
+        Option.map_some, Option.some.injEq] at hti
+      rw [← hr1, ← hr2] at hti ⊢
+      simpa [PartAlignKey.profile] using hti
   exact isoPart_perm_of_keys hp hq hp1 hp2 hklen hblk_eq rfl
 
-/-- Any isomorphism between colored partitions permutes their `(color, blockSize)` key lists. -/
+/-- Any isomorphism between colored partitions permutes their `(color, blockSize)` profile lists. -/
 theorem isoPart_keyPerm_of_smul {m t₁ t₂ : ℕ} {p q : SoJPartData}
     (hp : IsColoredPartition univ t₁ (p.toColoredPartitionAt m))
     (hq : IsColoredPartition univ t₂ (q.toColoredPartitionAt m))
     {σ : Equiv.Perm (Fin m)}
     (hσ : σ • p.toColoredPartitionAt m = q.toColoredPartitionAt m) :
-    ((partReps m p).map fun r => [p.colors.getD r 0, (partBlkList m p r).length]).Perm
-      ((partReps m q).map fun r => [q.colors.getD r 0, (partBlkList m q r).length]) := by
+    ((partReps m p).map fun r => (p.colors.getD r 0, (partBlkList m p r).length)).Perm
+      ((partReps m q).map fun r => (q.colors.getD r 0, (partBlkList m q r).length)) := by
   have hbij : ∀ r (hr : r ∈ partReps m p), ∃ r' ∈ partReps m q,
       ∃ hr' : r' < m, (q.toColoredPartitionAt m).blk ⟨r', hr'⟩ =
         σ • (p.toColoredPartitionAt m).blk ⟨r, List.mem_range.mp (List.mem_filter.mp hr).1⟩ ∧
@@ -1260,8 +1143,8 @@ theorem isoPart_keyPerm_of_smul {m t₁ t₂ : ℕ} {p q : SoJPartData}
         ⟨fun h => let ⟨r₁, h1, e⟩ := List.mem_map.mp h; e ▸ hf_mem r₁ h1,
          fun h => let ⟨r₁, h1, e⟩ := hf_surj r₂ h; List.mem_map.mpr ⟨r₁, h1, e⟩⟩
   have hmap : ((partReps m p).map f).map
-        (fun r => [q.colors.getD r 0, (partBlkList m q r).length]) =
-      (partReps m p).map fun r => [p.colors.getD r 0, (partBlkList m p r).length] := by
+        (fun r => (q.colors.getD r 0, (partBlkList m q r).length)) =
+      (partReps m p).map fun r => (p.colors.getD r 0, (partBlkList m p r).length) := by
     rw [List.map_map]
     refine List.map_congr_left fun r hr => ?_
     have hs := (hbij r hr).choose_spec.2.choose_spec
@@ -1277,20 +1160,30 @@ theorem isoPart_none {m t₁ t₂ : ℕ} {p q : SoJPartData}
     σ • p.toColoredPartitionAt m ≠ q.toColoredPartitionAt m := by
   intro hσ
   dsimp only [isoPart] at hnone
-  let raw₁ := (partReps m p).map fun r => [p.colors.getD r 0, (partBlkList m p r).length, r]
-  let raw₂ := (partReps m q).map fun r => [q.colors.getD r 0, (partBlkList m q r).length, r]
+  let raw₁ := (partReps m p).map fun r =>
+    PartAlignKey.mk (p.colors.getD r 0) (partBlkList m p r).length r
+  let raw₂ := (partReps m q).map fun r =>
+    PartAlignKey.mk (q.colors.getD r 0) (partBlkList m q r).length r
   split_ifs at hnone with hkeys
-  have hne : (sortListNatList raw₁).map (·.take 2) ≠ (sortListNatList raw₂).map (·.take 2) :=
+  have hne : (raw₁.insertionSort PartAlignKey.le).map PartAlignKey.profile ≠
+      (raw₂.insertionSort PartAlignKey.le).map PartAlignKey.profile :=
     decide_eq_false_iff_not.mp (Bool.eq_false_iff.mpr hkeys)
   have hpm (r : SoJPartData) :
-      ((sortListNatList ((partReps m r).map fun u =>
-          [r.colors.getD u 0, (partBlkList m r u).length, u])).map (·.take 2)).Perm
-        ((partReps m r).map fun u => [r.colors.getD u 0, (partBlkList m r u).length]) := by
-    have h := (sortListNatList_perm ((partReps m r).map fun u =>
-      [r.colors.getD u 0, (partBlkList m r u).length, u])).map (·.take 2)
-    simpa [List.map_map, Function.comp_def] using h
-  exact hne (((hpm p).trans ((isoPart_keyPerm_of_smul hp hq hσ).trans (hpm q).symm)).eq_of_pairwise'
-    (pairwise_map_take2_sortListNatList raw₁) (pairwise_map_take2_sortListNatList raw₂))
+      (((partReps m r).map fun u =>
+          PartAlignKey.mk (r.colors.getD u 0) (partBlkList m r u).length u).insertionSort
+          PartAlignKey.le |>.map PartAlignKey.profile).Perm
+        ((partReps m r).map fun u => (r.colors.getD u 0, (partBlkList m r u).length)) := by
+    simpa [PartAlignKey.profile, List.map_map, Function.comp_def] using
+      (List.perm_insertionSort PartAlignKey.le ((partReps m r).map fun u =>
+        PartAlignKey.mk (r.colors.getD u 0) (partBlkList m r u).length u)).map
+        PartAlignKey.profile
+  have hanti : ∀ {a b : ℕ × ℕ}, profileLe a b → profileLe b a → a = b := by
+    intro a b hab hba
+    unfold profileLe at hab hba
+    exact Prod.ext (by omega) (by omega)
+  exact hne (((hpm p).trans ((isoPart_keyPerm_of_smul hp hq hσ).trans (hpm q).symm)).eq_of_pairwise
+    (fun _ _ _ _ hab hba => hanti hab hba)
+    (pairwise_map_profile_insertionSort raw₁) (pairwise_map_profile_insertionSort raw₂))
 
 /-! ### 4. Polynomial-time certificates for colored-partition alignment -/
 
@@ -1335,6 +1228,16 @@ theorem isoPart_none {m t₁ t₂ : ℕ} {p q : SoJPartData}
     (hp : ComputableInPolyTime p encIn encSoJPartData)
     (hq : ComputableInPolyTime q encIn encSoJPartData) :
     ComputableInPolyTime (fun x => isoPart (m x) (p x) (q x)) encIn encOptionFinPerm := by
+  have hsort (f : γ → SoJPartData) (hf : ComputableInPolyTime f encIn encSoJPartData) :
+      ComputableInPolyTime
+        (fun x => ((partReps (m x) (f x)).map fun r =>
+          PartAlignKey.mk ((f x).colors.getD r 0)
+            (partBlkList (m x) (f x) r).length r).insertionSort
+          PartAlignKey.le)
+        encIn (encList encPartAlignKey) :=
+    insertionSortWithInput (r := fun _ => PartAlignKey.le) (by polytime) (by polytime)
+  have hks₁ := hsort p hp
+  have hks₂ := hsort q hq
   polytime [isoPart]
 
 end Cslib.Algorithms.GraphIsomorphism.Babai.SoJ

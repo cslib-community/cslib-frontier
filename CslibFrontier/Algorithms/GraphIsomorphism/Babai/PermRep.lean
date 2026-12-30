@@ -48,7 +48,7 @@ set and transversal-sifting consumer tracked under the same issue.
 
 * `FinPerm` (`encFinPerm`): concrete permutations on `Fin deg`, computable bijection to
   `Equiv.Perm (Fin p.deg)` (`FinPerm.toEquivPerm`, `FinPerm.ofEquivPerm`), and
-  `ComputableInPolyTime` operations (`id`, `applyNat`, `comp`, `inv`, `isValid`).
+  `ComputableInPolyTime` operations (`id`, `applyNat`, `comp`, `inv`, `isValid`, `swapPerm`).
 * `PermGroupGen` (`encPermGroupGen`): concrete generator lists with subgroup semantics
   `PermGroupGen.toSubgroup`.
 * `PermSizeBound` (`PermSizeBound.mono`, `PermSizeBound.of_encFinPerm`,
@@ -294,6 +294,91 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 end PolyTime
 
 end FinPerm
+
+/-! ### Concrete transpositions -/
+
+/-- Concrete transposition swapping `a` and `b` on `Fin n` (identity if `n ≤ a` or `n ≤ b`). -/
+@[expose] def swapPerm (n a b : ℕ) : FinPerm :=
+  if decide (a < n) && decide (b < n) then
+    ⟨n, (List.range n).map fun i => if i = a then b else if i = b then a else i⟩
+  else FinPerm.id n
+
+/-- The degree of `swapPerm n a b` is `n`. -/
+@[simp, scoped grind =] theorem swapPerm_deg (n a b : ℕ) : (swapPerm n a b).deg = n := by
+  unfold swapPerm
+  split_ifs <;> rfl
+
+/-- Evaluation of `swapPerm n a b` on in-range indices. -/
+theorem swapPerm_applyNat {n a b i : ℕ} (ha : a < n) (hb : b < n) (hi : i < n) :
+    (swapPerm n a b).applyNat i = if i = a then b else if i = b then a else i := by
+  simp only [swapPerm, ha, hb, decide_true, Bool.and_self, ↓reduceIte, FinPerm.applyNat,
+    List.getD_map_range _ _ hi]
+
+private theorem swap_fin_val {n a b : ℕ} (ha : a < n) (hb : b < n) (i : Fin n) :
+    (if i.val = a then b else if i.val = b then a else i.val) =
+      (Equiv.swap (⟨a, ha⟩ : Fin n) ⟨b, hb⟩ i).val := by
+  by_cases hia : i.val = a
+  · simp only [show i = ⟨a, ha⟩ from Fin.ext hia, ↓reduceIte, Equiv.swap_apply_left]
+  · by_cases hib : i.val = b
+    · have hba : b ≠ a := fun he => hia (hib.trans he)
+      simp only [show i = ⟨b, hb⟩ from Fin.ext hib, hba, ↓reduceIte, Equiv.swap_apply_right]
+    · have hne1 : i ≠ ⟨a, ha⟩ := fun he => hia (congrArg Fin.val he)
+      have hne2 : i ≠ ⟨b, hb⟩ := fun he => hib (congrArg Fin.val he)
+      simp only [hia, hib, ↓reduceIte, Equiv.swap_apply_of_ne_of_ne hne1 hne2]
+
+/-- `swapPerm n a b` is always a valid `FinPerm` of degree `n`. -/
+theorem swapPerm_valid (n a b : ℕ) : (swapPerm n a b).Valid := by
+  by_cases h : a < n ∧ b < n
+  · have heq : swapPerm n a b = FinPerm.ofEquivPerm (Equiv.swap (⟨a, h.1⟩ : Fin n) ⟨b, h.2⟩) := by
+      refine FinPerm.ext (swapPerm_deg n a b) ?_
+      simp only [swapPerm, h.1, h.2, decide_true, Bool.and_self, ↓reduceIte, FinPerm.ofEquivPerm,
+        List.map_range_eq_ofFn]
+      exact congrArg List.ofFn (funext (swap_fin_val h.1 h.2))
+    exact heq ▸ FinPerm.ofEquivPerm_valid _
+  · have hcond : (decide (a < n) && decide (b < n)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      exact not_and_or.mp h
+    simpa only [swapPerm, hcond, Bool.false_eq_true, ↓reduceIte] using FinPerm.id_valid n
+
+/-- `swapPerm n a b` denotes `Equiv.swap ⟨a, ha⟩ ⟨b, hb⟩` for `a, b < n`. -/
+@[simp, scoped grind =] theorem toPermAt_swapPerm {n a b : ℕ} (ha : a < n) (hb : b < n) :
+    (swapPerm n a b).toPermAt (swapPerm_deg n a b) (swapPerm_valid n a b) =
+      Equiv.swap ⟨a, ha⟩ ⟨b, hb⟩ := by
+  ext i
+  rw [FinPerm.toPermAt_apply, swapPerm_applyNat ha hb i.isLt]
+  exact swap_fin_val ha hb i
+
+/-- `swapPerm` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_swapPerm {γ : Type} {encIn : γ ↪ List Bool}
+    {n a b : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary)
+    (ha : ComputableInPolyTime a encIn encUnary)
+    (hb : ComputableInPolyTime b encIn encUnary) :
+    ComputableInPolyTime (fun x => swapPerm (n x) (a x) (b x)) encIn encFinPerm := by
+  have hcond : ComputableInPolyTime (fun x => decide (a x < n x) && decide (b x < n x))
+      encIn encBool :=
+    bool_and' (unary_lt' ha hn) (unary_lt' hb hn)
+  have hbody : ComputableInPolyTime
+      (fun x => FinPerm.mk (n x) ((List.range (n x)).map fun i =>
+        if i = a x then b x else if i = b x then a x else i))
+      encIn encFinPerm := by
+    refine encFinPerm_mk_polyTime hn (mapWithInput (range.comp hn) ?_)
+    have ha' : ComputableInPolyTime (fun p : γ × ℕ => a p.1) (encProd encIn encUnary) encUnary :=
+      ha.comp (fst encIn encUnary)
+    have hb' : ComputableInPolyTime (fun p : γ × ℕ => b p.1) (encProd encIn encUnary) encUnary :=
+      hb.comp (fst encIn encUnary)
+    have hinner : ComputableInPolyTime
+        (fun p : γ × ℕ => if p.2 = b p.1 then a p.1 else p.2) (encProd encIn encUnary) encUnary :=
+      ((by polytime : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = b p.1))
+        (encProd encIn encUnary) encBool).ite' ha' (snd encIn encUnary)).of_enc_eq
+        fun p => by by_cases h : p.2 = b p.1 <;> simp only [h, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte]
+    exact ((by polytime : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = a p.1))
+      (encProd encIn encUnary) encBool).ite' hb' hinner).of_enc_eq
+      fun p => by by_cases h : p.2 = a p.1 <;> simp only [h, decide_true, decide_false,
+        Bool.false_eq_true, ↓reduceIte]
+  exact (hcond.ite' hbody (FinPerm.computableInPolyTime_id hn)).of_enc_eq fun x => by
+    unfold swapPerm
+    rfl
 
 /-! ### Permutation group generators -/
 

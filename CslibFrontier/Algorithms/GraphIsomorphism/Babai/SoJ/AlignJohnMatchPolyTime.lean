@@ -37,8 +37,8 @@ tracking issue `https://github.com/cslib-community/cslib-frontier/issues/23324`)
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.ColoredCellJohnson`, `ColoredJohnsonData`,
   `encColoredJohnsonData`, `ColoredJohnsonData.toColoredCellJohnsonAt`, `JohnsonDataValid`:
   semantic and concrete colored trimmed Johnson structures and representation invariant.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.natListSetEq`, `cjohnRest`, `cjohnCarrierImg`,
-  `cjohnMatchPerm`, `cjohnFirstCell`, `cjohnCellSwapMap`: executable matching helpers.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.cjohnRest`, `cjohnCarrierImg`,
+  `cjohnMatchPerm`: executable matching helpers (reusing `BabaiHint.listSetEq` from `Contracts`).
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.CJohnMatchHyp`: bundled matching invariant for
   `cjohnMatchPerm`.
 
@@ -48,9 +48,8 @@ tracking issue `https://github.com/cslib-community/cslib-frontier/issues/23324`)
   `cjohnMatchPerm_smul_cell`, `cjohnMatchPerm_apply_carrier`, `cjohnMatchPerm_fix_rest`,
   `cjohnMatchPerm_smul`: exact algebraic specification of `cjohnMatchPerm`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.SoJ.computableInPolyTime_cjohnMatchPerm`,
-  `computableInPolyTime_cjohnRest`, `computableInPolyTime_cjohnFirstCell`,
-  `computableInPolyTime_cjohnCellSwapMap`: native `Turing.MultiTapeTM` `ComputableInPolyTime`
-  certificates.
+  `computableInPolyTime_cjohnRest`, `computableInPolyTime_cjohnCarrierImg`: native
+  `Turing.MultiTapeTM` `ComputableInPolyTime` certificates.
 
 ## References
 
@@ -60,7 +59,7 @@ tracking issue `https://github.com/cslib-community/cslib-frontier/issues/23324`)
   and
   [CJohnOps.lean](https://github.com/troyjlee/graph-iso-lean/blob/70d55e26b7fbf8a8725b5faf65c3372a2aa5c26a/lean/GraphIso/Main/CJohnOps.lean).
   Modified per Apache-2.0 Section 4(b): replaced `Array`/PHOAS cost-language programs with native
-  `Turing.MultiTapeTM` `ComputableInPolyTime` certificates over `PermRep.FinPerm` and
+  `Turing.MultiTapeTM` `ComputableInPolyTime` certificates over `FinPerm` and
   `SoJJohnsonData`, and unified permutation assembly via `cjohnMatchPerm` and `permFromLists`.
 * László Babai, *Graph Isomorphism in Quasipolynomial Time*, `arXiv:1512.03547v2` (2016) and
   [Babai2017GraphIsomorphism], Section 7.
@@ -154,18 +153,6 @@ attribute [fun_prop] encColoredJohnsonData_emb_polyTime encColoredJohnsonData_re
     if x ∈ setOf m e.emb.carrier ∨ ∃ A ∈ famOf m e.emb.cells, x ∈ A then 0
     else e.restColors.getD x.val 0 + 1
 
-/-- List-level set equality on `List ℕ`. -/
-@[expose] def natListSetEq (xs ys : List ℕ) : Bool :=
-  (xs.all fun a => decide (a ∈ ys)) && (ys.all fun b => decide (b ∈ xs))
-
-/-- `natListSetEq` decides equality of underlying `Finset ℕ`s. -/
-@[simp, scoped grind =] theorem natListSetEq_eq_true_iff (xs ys : List ℕ) :
-    natListSetEq xs ys = true ↔ xs.toFinset = ys.toFinset := by
-  simp only [natListSetEq, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Finset.ext_iff,
-    List.mem_toFinset]
-  exact ⟨fun ⟨h1, h2⟩ a => ⟨h1 a, h2 a⟩,
-    fun h => ⟨fun a ha => (h a).mp ha, fun a ha => (h a).mpr ha⟩⟩
-
 /-- Remaining vertices in `[0, m)` outside `carrier ∪ ⋃ cells`. -/
 @[expose] def cjohnRest (m : ℕ) (e : ColoredJohnsonData) : List ℕ :=
   (List.range m).filter fun u =>
@@ -174,7 +161,7 @@ attribute [fun_prop] encColoredJohnsonData_emb_polyTime encColoredJohnsonData_re
 /-- Induced carrier image of `v ∈ e₁.emb.carrier` in `e₂.emb.carrier` under cell map `cmap`. -/
 @[expose] def cjohnCarrierImg (e₁ e₂ : ColoredJohnsonData) (cmap : List ℕ) (v : ℕ) : ℕ :=
   let img := (e₁.emb.cellIdx.getD v []).map fun i => cmap.getD i 0
-  (e₂.emb.carrier.find? fun w => natListSetEq img (e₂.emb.cellIdx.getD w [])).getD 0
+  (e₂.emb.carrier.find? fun w => BabaiHint.listSetEq img (e₂.emb.cellIdx.getD w [])).getD 0
 
 /-- Build a permutation matching `e₁` to `e₂` from a cell-index bijection `cmap` and matching
 rest-point lists `restSrc`, `restDst`, inducing the bijection on `carrier` via `cellIdx`. -/
@@ -185,16 +172,6 @@ rest-point lists `restSrc`, `restDst`, inducing the bijection on `carrier` via `
   let dstCells := (List.range k).flatMap fun i => e₂.emb.cells.getD (cmap.getD i 0) []
   let dstCarrier := e₁.emb.carrier.map (cjohnCarrierImg e₁ e₂ cmap)
   permFromLists m (srcCells ++ e₁.emb.carrier ++ restSrc) (dstCells ++ dstCarrier ++ restDst)
-
-/-- First cell index of the same size as cell `i`. -/
-@[expose] def cjohnFirstCell (e : ColoredJohnsonData) (i : ℕ) : ℕ :=
-  let sz := (e.emb.cells.getD i []).length
-  ((List.range e.emb.cells.length).find? fun j =>
-    decide ((e.emb.cells.getD j []).length = sz)).getD i
-
-/-- Cell-index transposition swapping `i₀` and `i` on `Fin k`. -/
-@[expose] def cjohnCellSwapMap (k i₀ i : ℕ) : List ℕ :=
-  (List.range k).map fun t => if decide (t = i₀) then i else if decide (t = i) then i₀ else t
 
 /-- Degree of `cjohnMatchPerm` is `m`. -/
 @[simp, scoped grind =] theorem cjohnMatchPerm_deg (m : ℕ) (e₁ e₂ : ColoredJohnsonData)
@@ -346,8 +323,8 @@ theorem carrierImg_spec (h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst) {v 
         (h.valid₁.embed_lt v hv b (List.mem_toFinset.mp hb)) heq),
       h.valid₁.embed_card v hv, h.subsetSize_eq]
   obtain ⟨w₀, hw₀, hweq⟩ := h.valid₂.embed_surj img.toFinset hsub hcard
-  have hex : ∃ w ∈ e₂.emb.carrier, natListSetEq img (e₂.emb.cellIdx.getD w []) = true :=
-    ⟨w₀, hw₀, (natListSetEq_eq_true_iff _ _).mpr hweq.symm⟩
+  have hex : ∃ w ∈ e₂.emb.carrier, BabaiHint.listSetEq img (e₂.emb.cellIdx.getD w []) = true :=
+    ⟨w₀, hw₀, (BabaiHint.listSetEq_eq_true_iff _ _).mpr hweq.symm⟩
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
   have hfw : cjohnCarrierImg e₁ e₂ cmap v = w := by
     dsimp only [cjohnCarrierImg]
@@ -355,7 +332,7 @@ theorem carrierImg_spec (h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst) {v 
     rfl
   have hsome := List.find?_some hw
   exact ⟨hfw ▸ List.mem_of_find?_eq_some hw,
-    hfw ▸ ((natListSetEq_eq_true_iff _ _).mp hsome).symm⟩
+    hfw ▸ ((BabaiHint.listSetEq_eq_true_iff _ _).mp hsome).symm⟩
 
 /-- `cjohnCarrierImg` is injective on `e₁.emb.carrier`. -/
 theorem carrierImg_inj (h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst) {v₁ v₂ : ℕ}
@@ -792,14 +769,6 @@ theorem cjohnMatchPerm_smul {m : ℕ} {e₁ e₂ : ColoredJohnsonData}
 
 /-! ### 3. Polynomial-time certificates for matching helpers -/
 
-/-- `natListSetEq` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_natListSetEq {γ : Type} {encIn : γ ↪ List Bool}
-    {xs ys : γ → List ℕ}
-    (hxs : ComputableInPolyTime xs encIn (encList encUnary))
-    (hys : ComputableInPolyTime ys encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => natListSetEq (xs x) (ys x)) encIn encBool := by
-  polytime [natListSetEq]
-
 /-- `cjohnRest` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_cjohnRest {γ : Type} {encIn : γ ↪ List Bool}
     {m : γ → ℕ} {e : γ → ColoredJohnsonData}
@@ -831,23 +800,5 @@ theorem cjohnMatchPerm_smul {m : ℕ} {e₁ e₂ : ColoredJohnsonData}
     ComputableInPolyTime (fun x => cjohnMatchPerm (m x) (e₁ x) (e₂ x) (cmap x) (rs x) (rd x))
       encIn encFinPerm := by
   polytime [cjohnMatchPerm]
-
-/-- `cjohnFirstCell` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_cjohnFirstCell {γ : Type} {encIn : γ ↪ List Bool}
-    {e : γ → ColoredJohnsonData} {i : γ → ℕ}
-    (he : ComputableInPolyTime e encIn encColoredJohnsonData)
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => cjohnFirstCell (e x) (i x)) encIn encUnary := by
-  polytime [cjohnFirstCell]
-
-/-- `cjohnCellSwapMap` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_cjohnCellSwapMap {γ : Type} {encIn : γ ↪ List Bool}
-    {k i₀ i : γ → ℕ}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (h0 : ComputableInPolyTime i₀ encIn encUnary)
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => cjohnCellSwapMap (k x) (i₀ x) (i x))
-      encIn (encList encUnary) := by
-  polytime [cjohnCellSwapMap]
 
 end Cslib.Algorithms.GraphIsomorphism.Babai.SoJ
