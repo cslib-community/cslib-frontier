@@ -513,10 +513,9 @@ theorem other_zero :
   rw [hc]
   exact (hu.trans he.le).trans_lt (EReal.coe_lt_top _)
 
-open Classical in
 /-- An exterior half-line of zeros changes the boundary coefficient before cutoff. -/
 theorem boundary :
-    let K := fun x : ℝ => if x ∈ ball (0 : ℝ) 1 then (1 : ℝ) else 0
+    let K := Set.indicator (ball (0 : ℝ) 1) (1 : ℝ → ℝ)
     1 ∈ closure (ball (0 : ℝ) 1) ∧
     learningCoeff K 1 < volumeExponent K 0 1 ∧
     IsLeast (learningCoeff (fun _ : ℝ => (1 : ℝ)) '' closure (ball (0 : ℝ) 1))
@@ -536,7 +535,7 @@ theorem boundary :
       obtain ⟨hx, hx'⟩ := hx
       have ho : x ∉ ball (0 : ℝ) 1 := by
         simp [mem_ball, abs_of_pos (zero_lt_one.trans hx), hx.le]
-      refine ⟨?_, show K x ≤ t by simpa only [K, ite_eq_right ho] using ht0.le⟩
+      refine ⟨?_, show K x ≤ t by simpa only [K, indicator_of_notMem ho] using ht0.le⟩
       rw [mem_ball, Real.dist_eq, abs_of_pos (sub_pos.mpr hx)]
       linarith
     have hlt := lt_of_le_of_lt (measure_mono hs) ht
@@ -545,9 +544,10 @@ theorem boundary :
   have he : closure (ball (0 : ℝ) 1) = closedBall 0 1 := closure_ball 0 one_ne_zero
   have hcut : IsLeast (learningCoeff (fun _ : ℝ => (1 : ℝ)) '' closure (ball (0 : ℝ) 1))
       (volumeExponent K 0 1) := by
-    have heq : (fun x => if x ∈ ball (0 : ℝ) 1 then K x else 1) = fun _ => 1 := by
+    classical
+    have heq : (ball (0 : ℝ) 1).piecewise K (fun _ => 1) = fun _ => 1 := by
       funext x
-      by_cases hx : x ∈ ball (0 : ℝ) 1 <;> simp only [K, hx, ↓reduceIte]
+      by_cases hx : x ∈ ball (0 : ℝ) 1 <;> simp [K, hx]
     simpa only [heq] using isLeast_volumeExponent_cutoff (w := (0 : ℝ)) K one_pos
       (by rw [he]; exact isCompact_closedBall _ _)
   obtain ⟨x, _, hx⟩ := hcut.1

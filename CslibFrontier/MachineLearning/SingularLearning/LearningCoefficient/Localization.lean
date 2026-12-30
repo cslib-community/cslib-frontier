@@ -19,7 +19,6 @@ and a separate formula for an arbitrary fixed ball.
 
 ## Main results
 
-* `volumeExponent_le_learningCoeff_of_mem_ball` bounds the exponent at interior points.
 * `eventually_volumeExponent_eq_iff_isLocalMin` characterizes stabilization at a local minimum.
 * `eventually_volumeExponent_eq_of_finite` uses a finite range near the center.
 * `isLeast_volumeExponent_of_eqOn` handles a uniformly positive exterior cutoff.
@@ -70,13 +69,6 @@ private theorem le_volumeExponent_of_isCompact {S : Set E} (hc : IsCompact S) (h
   refine (measure_mono hs).trans ((measure_biUnion_finset_le I U).trans ?_)
   refine (Finset.sum_le_sum fun x hx => (ht x hx).le).trans ?_
   simpa only [Finset.sum_const, nsmul_eq_mul] using hsmall.le
-
-/-- A ball exponent is bounded above by the local coefficient at any interior point. -/
-theorem volumeExponent_le_learningCoeff_of_mem_ball (K : E → ℝ) {x : E} (hx : x ∈ ball w r) :
-    volumeExponent K w r ≤ learningCoeff K x := by
-  obtain ⟨s, hs, hsub⟩ := Metric.mem_nhds_iff.mp (isOpen_ball.mem_nhds hx)
-  exact (volumeExponent_le_of_ball_subset K hsub).trans
-    (volumeExponent_le_learningCoeff K x hs)
 
 /-- A uniformly positive exterior cutoff makes the ball exponent a minimum on a compact cover. -/
 theorem isLeast_volumeExponent_of_eqOn (K : E → ℝ) {S : Set E} (hc : IsCompact S) (hne : S.Nonempty)
@@ -137,13 +129,12 @@ theorem eventually_volumeExponent_eq_of_finite (hc : IsCompact S) (hn : S ∈ �
   filter_upwards [h, hall] with x hx hlow
   exact le_of_not_gt fun hlt => (lt_irrefl _) (hlow _ ⟨hx, hlt⟩)
 
-open Classical in
 /-- The minimum formula on a compact closure uses the loss cut off outside the open ball. -/
 theorem isLeast_volumeExponent_cutoff (K : E → ℝ) (hr : 0 < r)
-    (hc : IsCompact (closure (ball w r))) :
-    IsLeast (learningCoeff (fun x => if x ∈ ball w r then K x else 1) ''
+    (hc : IsCompact (closure (ball w r))) [DecidablePred (· ∈ ball w r)] :
+    IsLeast (learningCoeff ((ball w r).piecewise K (fun _ => 1)) ''
       closure (ball w r)) (volumeExponent K w r) := by
   exact isLeast_volumeExponent_of_eqOn K hc ⟨w, subset_closure (mem_ball_self hr)⟩ subset_closure _
-    (fun _ hx => by simp [hx]) zero_lt_one (fun _ hx => by simp [hx])
+    (Set.piecewise_eqOn _ _ _) zero_lt_one (fun _ hx => by simp [hx])
 
 end Cslib.MachineLearning
