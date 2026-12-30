@@ -912,7 +912,7 @@ theorem eval_run_plugSystem_adaptiveRouter_eq_adaptiveExec {AdvQ AdvR : Type}
       (ucPullBridgeFuel bZ tA)).eval none = 0 := by
     rw [h1, PMF.map_apply]
     simp
-  exact (eval_run_eq_of_burstSim_none_eq_zero (by decide : 1 ≤ 3)
+  exact (eval_run_eq_of_burstSim_none_eq_zero
     (stepBurstSimPlugSystemAdaptiveRouter ctx mode P κ (A.initial κ)).toBurstSim z
     (exists_init_coupling_plugSystem_adaptiveRouter ctx mode P κ (A.initial κ) z)
     hnone hfuel).trans h1

@@ -9,6 +9,7 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.RouterBurst
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.StaticBridge
 
 /-!
 # Collected results: snapshot adaptive pull bridge and corruption routing in `UC.TypedPush`
@@ -27,9 +28,7 @@ register_result "uc-typedpush-adaptive-pull-bridge" where
     eval_run_adaptiveTypedPushSystem,
     eval_exec_adaptiveTypedPushSystem,
     eval_run_adaptiveTypedPushSystem_none_eq_zero,
-    eval_exec_adaptiveTypedPushSystem_of_polyBounded,
-    eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt,
-    eval_exec_adaptiveTypedPushSystem_ofStatic
+    eval_exec_adaptiveTypedPushSystem_of_polyBounded
   ]
   review := .recorded
   scope := "Library-original infrastructure in the statistical, unbounded-local-computation, \
@@ -37,12 +36,30 @@ register_result "uc-typedpush-adaptive-pull-bridge" where
     the statically typed single-token three-role push runtime (UC.TypedPush.execSystem over \
     PushRole). Corruption-set monotonicity, snapshot trace-prefix monotonicity, static-mode \
     freeze, and adversary wire-log provenance hold for arbitrary native push adversaries and \
-    environments. Exact output-distribution equality with UC.adaptiveExec, zero timeout mass, \
-    mode independence under NoNewCorrupt, and static-bridge agreement with ucTypedPushSystem hold \
-    for embedded pull-model wrappers (adaptiveAdvComp, adaptiveEnvComp) once scheduler fuel meets \
-    ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1. Does not cover PPT/Word-RAM running times, \
-    arbitrary native push participants in the pull-bridge equivalences, security lifts, hybrid \
-    composition, or write-once ITM storage beyond caller-supplied AdaptiveProtocol.view snapshots."
+    environments. Exact output-distribution equality with UC.adaptiveExec and zero timeout mass \
+    hold for embedded pull-model wrappers (adaptiveAdvComp, adaptiveEnvComp) once scheduler fuel \
+    meets ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1. Does not cover PPT/Word-RAM running \
+    times, arbitrary native push participants in the pull-bridge equivalences, security lifts, \
+    hybrid composition, or write-once ITM storage beyond caller-supplied AdaptiveProtocol.view \
+    snapshots."
+
+register_result "uc-typedpush-adaptive-static-bridge" where
+  title := "Unconditional all-fuel mode independence and static-bridge agreement in UC.TypedPush"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt,
+    eval_exec_adaptiveTypedPushSystem_ofStatic
+  ]
+  review := .recorded
+  scope := "Library-original unconditional all-fuel lockstep simulation lemmas for \
+    adaptiveTypedPushSystem in the statistical, unbounded-local-computation, snapshot \
+    adaptive-corruption model (UC.Adaptive). Under A.NoNewCorrupt, .static and .adaptive runs \
+    agree identically at every fuel : Nat. For any CorruptionMode, lifting a static adversary \
+    via UC.AdaptiveAdversary.ofStatic and a static environment via UC.Environment.toAdaptive \
+    agrees identically with ucTypedPushSystem P.toStatic A (C κ) Z κ at every fuel : Nat. No \
+    query-budget or fuel-threshold hypotheses; no PPT/Word-RAM running-time bounds."
 
 register_result "uc-typedpush-adaptive-router" where
   title := "Modular adaptive corruption router and exact (1, 3) burst decomposition in UC.TypedPush"

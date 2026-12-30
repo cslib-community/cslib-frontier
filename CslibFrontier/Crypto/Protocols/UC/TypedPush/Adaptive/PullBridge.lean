@@ -68,9 +68,9 @@ statistical, unbounded-local-computation, call-bounded, snapshot adaptive-corrup
   `eval_run_adaptiveTypedPushSystem_none_eq_zero`,
   `eval_exec_adaptiveTypedPushSystem_of_polyBounded`: exact output-distribution equality with
   `UC.adaptiveExec` and zero timeout mass at `ucPullBridgeFuel bZ tA ≤ fuel`.
-* `eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt`,
-  `eval_exec_adaptiveTypedPushSystem_ofStatic`: mode independence under `NoNewCorrupt` and exact
-  agreement with `ucTypedPushSystem` on lifted static participants.
+
+(Unconditional all-fuel mode independence and static-bridge agreement live in
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/StaticBridge.lean`.)
 
 ## References
 
@@ -226,7 +226,8 @@ Unmatched `(input, state)` pairs yield control back to the environment. -/
 
 /-! ### Shared three-role initialization and corruption-set evolution -/
 
-private theorem eval_init_execSystem {PIn POut AIn AOut NIn NOut : Type}
+/-- Initialization distribution of any three-role `execSystem` over `PushRole`. -/
+theorem eval_init_execSystem {PIn POut AIn AOut NIn NOut : Type}
     (P : PushComponent (pushProtoSig PIn POut NIn NOut))
     (A : PushComponent (pushAdvSig AIn AOut NIn NOut))
     (Z : EnvComponent (pushEnvSig PIn POut AIn AOut)) :
@@ -249,7 +250,8 @@ section CorruptionEvolution
 
 variable {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
 
-private theorem support_adaptiveProtoComp_handle
+/-- Single-step corruption-set and snapshot-trace evolution for `adaptiveProtoComp`. -/
+theorem support_adaptiveProtoComp_handle
     (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
     (κ : ℕ) (C₀ : Finset (Fin n))
     (inp : PortInput (adaptiveProtoSig n In Out NetQ NetR View))
@@ -810,54 +812,6 @@ theorem eval_exec_adaptiveTypedPushSystem_of_polyBounded
   eval_exec_adaptiveTypedPushSystem mode P A Z κ z
     ((hZ κ z).of_le fun q => by cases q <;> simp)
     (fun q s => ((hA κ).2 q s).of_le fun q' => by cases q' <;> simp) hfuel
-
-/-- **Mode independence without new corruptions**: when `A.NoNewCorrupt` holds, `.static` and
-`.adaptive` runs of `adaptiveTypedPushSystem` have identical Boolean output distributions at every
-fuel meeting `ucPullBridgeFuel bZ tA`. -/
-theorem eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt
-    (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR) (hno : A.NoNewCorrupt)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (exec (adaptiveTypedPushSystem .static P A Z κ) z fuel).eval =
-      (exec (adaptiveTypedPushSystem .adaptive P A Z κ) z fuel).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem .static P A Z κ z hZ hA hfuel,
-    eval_exec_adaptiveTypedPushSystem .adaptive P A Z κ z hZ hA hfuel,
-    UC.adaptiveExec_static_eq_adaptive_of_noCorrupt P A hno Z κ z]
-
-/-- **Static-bridge consistency**: for any `mode : UC.CorruptionMode`, lifting a static adversary
-`A` via `UC.AdaptiveAdversary.ofStatic` and a static environment `Z` via
-`UC.Environment.toAdaptive` makes `adaptiveTypedPushSystem` agree identically with
-`ucTypedPushSystem P.toStatic A (C κ) Z κ` once `ucPullBridgeFuel bZ tA ≤ fuel`. -/
-theorem eval_exec_adaptiveTypedPushSystem_ofStatic
-    (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR) (C : ℕ → Finset (Fin n))
-    (Z : UC.Environment n In Out AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ (C κ)).handle q).run s) tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (exec (adaptiveTypedPushSystem mode P (UC.AdaptiveAdversary.ofStatic A C)
-        Z.toAdaptive κ) z fuel).eval =
-      (exec (ucTypedPushSystem P.toStatic A (C κ) Z κ) z fuel).eval := by
-  have hZ' : ProbOracleComp.IsQueryBounded (Z.toAdaptive κ z) bZ :=
-    OracleComp.IsCostBounded.interpret (fun q => by
-      rcases q with k | (⟨i, x⟩ | a) <;> exact OracleComp.IsCostBounded.query _) hZ
-  have hA' : ∀ q s, ProbOracleComp.IsQueryBounded
-      ((((UC.AdaptiveAdversary.ofStatic (View := View) A C).machine κ).handle q).run s) tA :=
-    fun q s => OracleComp.IsCostBounded.interpret (fun u => by
-      rcases u with k | (⟨i, x⟩ | nq)
-      · exact OracleComp.IsCostBounded.query _
-      · exact (OracleComp.isCostBounded_map_iff ..).mpr (OracleComp.IsCostBounded.query _)
-      · exact (OracleComp.isCostBounded_map_iff ..).mpr (OracleComp.IsCostBounded.query _)) (hA q s)
-  rw [eval_exec_adaptiveTypedPushSystem mode P _ _ κ z hZ' hA' hfuel,
-    eval_exec_ucTypedPushSystem P.toStatic A (C κ) Z κ z hZ hA hfuel]
-  cases mode with
-  | static => rw [UC.adaptiveExec_static_ofStatic]
-  | adaptive => rw [UC.adaptiveExec_adaptive_ofStatic]
 
 end BridgeTheorems
 

@@ -172,13 +172,13 @@ theorem eval_initState_plugSub_unit {Sub : Type} [FinEnum Sub]
       inner.initState.eval.map f) (funext fun sc =>
         congrArg (SubCompState.mk · ∅) (funext fun | .inl () => rfl | .inr _ => rfl)))
 
-/-- Exact `Option Bool` equality from a `BurstSim S₁ S₂ k` (`1 ≤ k`) once `S₁` terminates with zero
-timeout at fuel `f₁` and `k * f₁ ≤ f₂`. -/
+/-- Exact `Option Bool` equality from a `BurstSim S₁ S₂ k` once `S₁` terminates with zero timeout
+at fuel `f₁` and `k * f₁ ≤ f₂`. -/
 theorem eval_run_eq_of_burstSim_none_eq_zero {Node₁ Node₂ : Type}
     [DecidableEq Node₁] [FinEnum Node₁] [DecidableEq Node₂] [FinEnum Node₂]
     {eSig₁ eSig₂ : PortSig} {nSig₁ : Node₁ → PortSig} {nSig₂ : Node₂ → PortSig}
     {S₁ : TypedSystem eSig₁ nSig₁} {S₂ : TypedSystem eSig₂ nSig₂}
-    {k f₁ f₂ : ℕ} (hk : 1 ≤ k) (bs : BurstSim S₁ S₂ k) (aux : List Bool)
+    {k f₁ f₂ : ℕ} (bs : BurstSim S₁ S₂ k) (aux : List Bool)
     (hInit : ∃ μ₀ : PMF (SystemState S₁ × SystemState S₂),
       (∀ st ∈ μ₀.support, bs.Rel (SchedulerState.initial aux, st.1)
         (SchedulerState.initial aux, st.2)) ∧
@@ -186,6 +186,17 @@ theorem eval_run_eq_of_burstSim_none_eq_zero {Node₁ Node₂ : Type}
     (hnone : (run S₁ aux f₁).eval none = 0) (hfuel : k * f₁ ≤ f₂) :
     (run S₂ aux f₂).eval = (run S₁ aux f₁).eval := by
   have hle := eval_run_burst_le bs aux hInit
+  have hk : 1 ≤ k := by
+    by_contra hk0
+    have hk' : k = 0 := by omega
+    obtain ⟨o, ho⟩ := ((run S₁ aux f₁).eval).support_nonempty
+    refine ho ?_
+    cases o with
+    | none => exact hnone
+    | some b =>
+      have h0 := hle.1 f₁ b
+      rw [hk', Nat.mul_zero, eval_run_zero, PMF.pure_apply_of_ne _ _ (by simp)] at h0
+      exact le_antisymm h0 zero_le
   have hf12 : f₁ ≤ f₂ := (Nat.le_mul_of_pos_left f₁ hk).trans hfuel
   refine PMF.ext_of_apply_some fun b => le_antisymm ?_ ?_
   · exact (hle.2 f₂ b).trans
