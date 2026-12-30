@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 96 | 0 | 22 | 0 | 18 | **70.6%** | 64.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 179 | 7 | 48 | 0 | 66 | **62.0%** | 60.2% |
+| Theorem | 309 | 9 | 2.9% | 300 | 180 | 7 | 48 | 0 | 65 | **62.3%** | 60.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 151 | 7 | 28 | 1 | 138 | **48.6%** | 35.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **468** | **14** | **108** | **1** | **236** | **58.3%** | **46.3%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 154 | 7 | 28 | 1 | 135 | **49.5%** | 36.6% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **472** | **14** | **108** | **1** | **232** | **58.8%** | **46.7%** |
 
 ### Rationale for non-reusable items
 
@@ -35,8 +35,8 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 86 | 0 | 13 | 0 | 7 | **81.1%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 54 | 3 | 2 | 0 | 8 | **85.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 47 | 4 | 6 | 1 | 19 | **66.2%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 56 | 3 | 2 | 0 | 6 | **88.1%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 49 | 4 | 6 | 1 | 17 | **68.8%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
@@ -404,7 +404,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **46 covered** (100.0% of f
 
 ## Chapter 5: Majority and threshold functions
 
-Audited 90 items (67 formalizable, 23 not reusable): **57 covered** (85.1% of formalizable; 54 direct, 3 source corrected), 2 partial, 8 not located.
+Audited 90 items (67 formalizable, 23 not reusable): **59 covered** (88.1% of formalizable; 56 direct, 3 source corrected), 2 partial, 6 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -460,7 +460,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **57 covered** (85.1% of fo
 | Ex. 5.5, Homogenization of affine linear forms for Theorem 5.2 | Exercise | 134 | **Covered.** `Cslib.BitString.expect_signVal_none_mul_add_sum_eq` and `Cslib.BitString.expect_sq_le_two_mul_expect_abs_sq_of_mem_lowDegree_one` in [KhintchineKahane.lean](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKahane.lean). |
 | Ex. 5.6, Unbiased LTF has a coordinate with influence ≥ 1/√(2n) | Exercise | 134 | **Covered.** `Cslib.BitString.IsPTF.exists_le_influence_of_expect_eq_zero` in [LinearThresholdInfluence](../CslibFrontier/Foundations/BooleanAnalysis/LinearThresholdInfluence.lean) gives the printed bound `1/√(2n)` from the level-one weight. |
 | Ex. 5.7, Correlation distillation across Earth-Venus streams | Exercise | 134–135 | **Covered.** [CoordinateCorrelation.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateCorrelation.lean) proves the one-round identity `E[f(a)bᵢ] = f̂(i)ρᵢ` for independent coordinate pairs in `Cslib.BitString.sum_pair_weight_mul_signVal_mul_signVal`. Among Boolean messages with equal singleton coefficients, `fourierCoeff_singleton_le_majority_of_eq` proves that exactly the majority rules in this class maximize the common value, including every eligible tie choice. |
-| Ex. 5.8, Maximum Fourier coefficient of a random Boolean function | Exercise | 135 | **Not located.** High-probability `2 √n 2^{-n/2}` bound for random functions is not located. |
+| Ex. 5.8, Maximum Fourier coefficient of a random Boolean function | Exercise | 135 | **Covered.** `Cslib.BitString.dens_exists_abs_fourierCoeff_signVal_ge_le` in [RandomFourierMax.lean](../CslibFrontier/Probability/BitString/RandomFourierMax.lean) proves `Pr[∃ S, |f̂(S)| ≥ 2 √n 2^{-n/2}] ≤ 2^{-n}` for every finite cube (in particular `n ≥ 2`; registered `odonnell-random-fourier-max`). |
 | Ex. 5.9, Prove Theorem 5.8 | Exercise | 135 | **Not reusable.** Proof-completion exercise duplicating Theorem 5.8 (`Cslib.BitString.IsPTF.eq_of_fourierCoeff_eq`) with no separate reusable statement. |
 | Ex. 5.10, Only parity and its negation require PTF degree n | Exercise | 135 | **Covered.** [ParityPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTF.lean) proves (a) via `Cslib.BitString.isPTF_parity_iff` and `le_of_nonneg_mul_parity`. For (b), `isPTF_card_sub_one_of_ne_parity` drops the full-set character when the function differs from both parity and its negation. |
 | Ex. 5.11, Degree-k PTF with W^{≤k}[f] < 2^{1-k} | Exercise | 135 | **Not located.** Upper-bound witness on `W^{≤k}` for Theorem 5.9 is not located. |
@@ -478,7 +478,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **57 covered** (85.1% of fo
 | Ex. 5.23, Prove Theorem 5.18 | Exercise | 136 | **Not reusable.** Proof-completion exercise duplicating Theorem 5.18 (`Cslib.BitString.noiseStability_signVal_majority_le`) with no separate reusable statement. |
 | Ex. 5.24, Algebraic inequality (1 - (k+1)/n + k/n^2)^{-1/2} ≤ 1 + 2k/n | Exercise | 136 | **Not reusable.** One-step polynomial inequality inside the proof of Theorem 5.22 (already used as a helper in [MajorityStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean)). |
 | Ex. 5.25, Deduce W^k[Maj_n] limits from Stab_ρ[Maj_n] limit | Exercise | 137 | **Not reusable.** Alternative-proof exercise for Theorem 5.22 yielding no new theorem. |
-| Ex. 5.26, Exact spectral 1-norm of Maj_n and asymptotics | Exercise | 137 | **Not located.** Exact binomial formula and `√(2/π) n^{-1/2} 2^{n/2}` asymptotic for `‖Maj_n^‖_1` are not located. |
+| Ex. 5.26, Exact spectral 1-norm of Maj_n and asymptotics | Exercise | 137 | **Covered.** `Cslib.BitString.sum_abs_fourierCoeff_signVal_majority_of_card_eq` (part (a)), `Cslib.BitString.sum_abs_fourierCoeff_signVal_majority` (part (b)), and `Cslib.BitString.sum_abs_fourierCoeff_signVal_majority_isEquivalent` (part (c), `(2 / √π) n^{-1/2} 2^{n/2}` along odd `n = 2 m + 1`) in [MajoritySpectralNorm.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajoritySpectralNorm.lean) (registered `odonnell-majority-spectral-one-norm`). |
 | Ex. 5.27, Asymptotics of (2/π) arcsin Taylor coefficients and Corollary 5.23 | Exercise | 137 | **Covered.** Part (a) is `Real.two_div_pi_mul_centralBinom_div_mem_Icc` in [ArcsinSeries.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ArcsinSeries.lean) (registered `odonnell-arcsin-series`), and part (b) is Corollary 5.23 in [MajorityStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean). |
 | Ex. 5.28, Kravchuk polynomials K_j | Exercise | 137 | **Not located.** Kravchuk polynomial definitions and generating function are not located. |
 | Ex. 5.29, Prove Proposition 5.24 | Exercise | 137 | **Not reusable.** Proof-completion exercise duplicating Proposition 5.24 (`Cslib.BitString.levelWeight_one_ite_forall_mem_eq`) with no separate reusable statement. |
@@ -501,14 +501,14 @@ Audited 90 items (67 formalizable, 23 not reusable): **57 covered** (85.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **51 covered** (66.2% of formalizable; 47 direct, 4 source corrected), 6 partial, 1 source issue, 19 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **53 covered** (68.8% of formalizable; 49 direct, 4 source corrected), 6 partial, 1 source issue, 17 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 6.1, Proposition 6.1 (Fourier regularity of p-biased random functions) | Theorem | 143 | **Not located.** High-probability concentration of all Fourier coefficients of a random `p`-biased function is not located. |
+| 6.1, Proposition 6.1 (Fourier regularity of p-biased random functions) | Theorem | 143 | **Covered.** `Cslib.BitString.toOuterMeasure_bernoulliPMF_not_regular_le_inv_two_pow`, `Cslib.BitString.toOuterMeasure_bernoulliPMF_not_fourierCoeff_bitVal_le`, `Cslib.BitString.toOuterMeasure_bernoulliPMF_abs_fourierCoeff_bitVal_sub_ge_le`, and `Cslib.BitString.exists_isFourierRegular_bitVal` in [RandomRegularity.lean](../CslibFrontier/Probability/BitString/RandomRegularity.lean) (registered `odonnell-random-function-regularity`). |
 | 6.2, Definition 6.2 (ε-regular function) | Definition | 144 | **Covered.** `Cslib.BitString.IsFourierRegular` in [Regularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean). |
 | 6.3, Remark 6.3 (Every function is ‖f‖_1-regular) | Lemma | 144 | **Covered.** `Cslib.BitString.isFourierRegular_expect_abs` in [Regularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) (registered `odonnell-regularity-fourth-moment`). |
-| 6.4, Example 6.4 (0-regularity of constants, non-regularity of parities, subspaces, IP) | Lemma | 144 | **Partial.** `Cslib.BitString.isFourierRegular_zero_iff` and `Cslib.BitString.not_isFourierRegular_chi` in [Regularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) cover the constant and parity cases (registered `odonnell-regularity-fourth-moment`); the affine subspace and random-function examples are not packaged here. |
+| 6.4, Example 6.4 (0-regularity of constants, non-regularity of parities, subspaces, IP) | Lemma | 144 | **Partial.** `Cslib.BitString.isFourierRegular_zero_iff` and `Cslib.BitString.not_isFourierRegular_chi` in [Regularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) (registered `odonnell-regularity-fourth-moment`) cover the constant and parity cases, and `Cslib.BitString.toOuterMeasure_bernoulliPMF_not_regular_le_inv_two_pow` in [RandomRegularity.lean](../CslibFrontier/Probability/BitString/RandomRegularity.lean) (registered `odonnell-random-function-regularity`) covers random `p`-biased functions; the affine subspace, inner product / complete quadratic, and majority cases are not packaged as `IsFourierRegular` corollaries here. |
 | 6.5, Definition 6.5 (ε-biased probability density / distribution) | Definition | 144 | **Covered.** `Cslib.BitString.bias` and `Cslib.BitString.IsSmallBias` in [SmallBias.lean](../CslibFrontier/Probability/SmallBias.lean), bridged to `IsFourierRegular ε (density X)` by `Cslib.BitString.isSmallBias_iff_isFourierRegular_density` in [SmallBias/Regularity.lean](../CslibFrontier/Probability/SmallBias/Regularity.lean) (registered `odonnell-density-kwise-regularity`). |
 | 6.6, Example 6.6 (1-biased and 0-biased densities) | Lemma | 144 | **Partial.** `Cslib.BitString.isSmallBias_uniformOfFintype` and `Cslib.BitString.isSmallBias_one` in [SmallBias.lean](../CslibFrontier/Probability/SmallBias.lean) cover `0`-bias of uniform and `1`-bias of all distributions, and `Cslib.BitString.isSmallBias_zero_iff` in [SmallBias/Regularity.lean](../CslibFrontier/Probability/SmallBias/Regularity.lean) proves uniqueness of the `0`-biased distribution (registered `odonnell-density-kwise-regularity`); proper-subspace maximal bias and `E = {0, 1}` are not stated separately. |
 | 6.7, Proposition 6.7 (Detecting ε-regularity via the fourth spectral moment) | Theorem | 145 | **Covered (source corrected).** `Cslib.BitString.sum_fourierCoeff_pow_four_sub_le_of_isFourierRegular` and `Cslib.BitString.pow_four_le_sum_fourierCoeff_pow_four_sub_of_not_isFourierRegular` in [Regularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) (registered `odonnell-regularity-fourth-moment`). Source correction: part (2) requires `0 ≤ ε`, which fails for negative `ε` when `n ≥ 1`. |
@@ -558,7 +558,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **51 covered** (66.2% of fo
 | 6.48, Definition 6.48 (Directional derivative Δ_y f over 𝔽_2) | Definition | 161 | **Not located.** Additive directional derivative `Δ_y f(x) = f(x + y) - f(x)` over `𝔽_2` is not located. |
 | 6.49, Fact 6.49 (Directional derivative lowers 𝔽_2-degree) | Lemma | 161 | **Not located.** `deg_{𝔽_2}(Δ_y f) ≤ deg_{𝔽_2}(f) - 1` is not located. |
 | 6.50, Proposition 6.50 (Difference of two translates lowers 𝔽_2-degree) | Theorem | 162 | **Not located.** `deg_{𝔽_2}(f(x+y) - f(x+y')) ≤ d - 1` is not located. |
-| Ex. 6.1, Variance of Fourier coefficients of a p-biased random function | Exercise | 163 | **Not located.** Exact variance computation `Var[f̂(S)]` in the setting of Proposition 6.1 is not located. |
+| Ex. 6.1, Variance of Fourier coefficients of a p-biased random function | Exercise | 163 | **Covered.** `Cslib.BitString.variance_bernoulliPMF_fourierCoeff_bitVal` (and mean `Cslib.BitString.expect_bernoulliPMF_fourierCoeff_bitVal`) in [RandomRegularity.lean](../CslibFrontier/Probability/BitString/RandomRegularity.lean) proves `Var[f̂(S)] = p(1 - p) / 2^n` for every `S` (registered `odonnell-random-function-regularity`). |
 | Ex. 6.2, Prove Fact 6.8 | Exercise | 163 | **Not reusable.** Proof-completion exercise duplicating Fact 6.8 with no separate reusable statement. |
 | Ex. 6.3, Nonconstant k-junta has a coordinate with large stable influence | Exercise | 163 | **Covered.** `Cslib.BitString.exists_stableInfluence_ge_of_dependsOn` in [StableInfluenceSeparations.lean](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluenceSeparations.lean) (registered `odonnell-stable-influence-random-and-junta`). |
 | Ex. 6.4, d-fold convolution of an ε-biased density is ε^d-biased | Exercise | 164 | **Not located.** Convolution power bias decay is not located. |
