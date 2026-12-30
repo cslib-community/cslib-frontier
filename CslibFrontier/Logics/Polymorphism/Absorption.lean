@@ -59,7 +59,8 @@ loop theorems ([BartoKozik2012], Section 3.2 Theorems 3.4–3.6), the Cyclic Ter
 
 ## Main results
 
-* `Cslib.Logic.Polymorphism.IdemAlg.isAbsorbing_image_right`: forward image of an absorbing
+* `Cslib.Logic.Polymorphism.IdemAlg.IsAbsorbingInBy.image_right`,
+  `Cslib.Logic.Polymorphism.IdemAlg.isAbsorbing_image_right`: forward image of an absorbing
   subalgebra along a right-total subalgebra relation absorbs the codomain
   [Barto and Kozik][BartoKozik2012], Section 2.2 Lemma 2.5.
 * `Cslib.Logic.Polymorphism.IdemAlg.isAbsorbingIn_trans`: transitivity of absorption via
@@ -370,15 +371,16 @@ theorem IsAbsorbingInBy.preimage {sig : AlgSig} {α β : Type*}
     isSubalg_univ _, Set.subset_univ _, fun z j _ hz => by
       simpa only [Set.mem_preimage, map_eval f hf] using hT.2.2.2 (f ∘ z) j (fun _ => trivial) hz⟩
 
-/-- Forward image of an absorbing subalgebra along a right-total subalgebra relation absorbs the
-codomain ([Barto and Kozik][BartoKozik2012], Section 2.2 Lemma 2.5). -/
-theorem isAbsorbing_image_right {sig : AlgSig} {α β : Type*}
+/-- Forward image of a `t`-absorbing subalgebra along a right-total subalgebra relation is
+`t`-absorbing in the codomain ([Barto and Kozik][BartoKozik2012], Section 2.2 Lemma 2.5). -/
+theorem IsAbsorbingInBy.image_right {sig : AlgSig} {α β : Type*}
     {A : IdemAlg sig α} {B : IdemAlg sig β}
     {R : SetRel α β} (hR : (A.prod B).IsSubalg R) (hR2 : ∀ b : β, ∃ a : α, (a, b) ∈ R)
-    {C : Set α} (hC : A.IsAbsorbing C) :
-    B.IsAbsorbing {b : β | ∃ c ∈ C, (c, b) ∈ R} := by
-  obtain ⟨k, t, hCsub, _, _, hCabs⟩ := hC
-  refine ⟨k, t, fun _ f y hy => ?_, isSubalg_univ B, Set.subset_univ _, fun y j _ hy => ?_⟩
+    {k : ℕ} {t : sig.toLanguage.Term (Fin k)} {C : Set α}
+    (hC : A.IsAbsorbingInBy t C Set.univ) :
+    B.IsAbsorbingInBy t {b : β | ∃ c ∈ C, (c, b) ∈ R} Set.univ := by
+  obtain ⟨hCsub, _, _, hCabs⟩ := hC
+  refine ⟨fun _ f y hy => ?_, isSubalg_univ B, Set.subset_univ _, fun y j _ hy => ?_⟩
   · choose c hcC hcR using hy
     exact ⟨A.op f c, hCsub.op_mem f c hcC, hR.op_mem f (fun i => (c i, y i)) hcR⟩
   · let x : Fin k → α := fun i =>
@@ -391,6 +393,15 @@ theorem isAbsorbing_image_right {sig : AlgSig} {α β : Type*}
     rw [eval_prod] at hmem
     exact ⟨A.eval t x, hCabs x j (fun _ => trivial) fun i hi => by
       simpa only [x, dite_eq_right hi] using (hy i hi).choose_spec.1, hmem⟩
+
+/-- Forward image of an absorbing subalgebra along a right-total subalgebra relation absorbs the
+codomain ([Barto and Kozik][BartoKozik2012], Section 2.2 Lemma 2.5). -/
+theorem isAbsorbing_image_right {sig : AlgSig} {α β : Type*}
+    {A : IdemAlg sig α} {B : IdemAlg sig β}
+    {R : SetRel α β} (hR : (A.prod B).IsSubalg R) (hR2 : ∀ b : β, ∃ a : α, (a, b) ∈ R)
+    {C : Set α} (hC : A.IsAbsorbing C) :
+    B.IsAbsorbing {b : β | ∃ c ∈ C, (c, b) ∈ R} :=
+  let ⟨k, t, ht⟩ := hC; ⟨k, t, ht.image_right hR hR2⟩
 
 /-- The direct product of two absorption-free idempotent algebras is absorption-free. -/
 theorem IsAbsFree.prod {sig : AlgSig} {α : Type u} {β : Type v}

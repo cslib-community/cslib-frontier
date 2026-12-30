@@ -171,7 +171,7 @@ end
 
 /-- Every finite indexed direct product of idempotent algebras admitting Taylor terms admits a
 Taylor term (transporting `HasTaylorTerm.pi` along `Finite.equivFin`). -/
-theorem hasTaylorTerm_pi_of_finite {sig : AlgSig} {ι : Type u} [Finite ι]
+public theorem hasTaylorTerm_pi_of_finite {sig : AlgSig} {ι : Type u} [Finite ι]
     {α : ι → Type v} (A : ∀ i, IdemAlg sig (α i)) (ht : ∀ i, (A i).HasTaylorTerm) :
     (IdemAlg.pi A).HasTaylorTerm := by
   obtain ⟨r, ⟨e⟩⟩ := Finite.exists_equiv_fin ι
@@ -280,7 +280,7 @@ theorem isSubdirect_isLinked_restrict_linkedComp {γ δ : Type*} [Finite γ]
 /-- Any non-rectangular binary subalgebra `Q ⊆ γ × δ` between finite Taylor algebras yields an
 incident `a₀ : γ` whose linked component `C` and right image `D` are subalgebras with some
 `u ∈ D` omitting `(a₀, u)` and failing binary-absorption-freeness or central-freeness. -/
-theorem exists_linkedComp_abs_or_center {sig : AlgSig} {γ δ : Type*} [Finite γ] [Finite δ]
+public theorem exists_linkedComp_abs_or_center {sig : AlgSig} {γ δ : Type*} [Finite γ] [Finite δ]
     {A : IdemAlg sig γ} {B : IdemAlg sig δ} (htA : A.HasTaylorTerm) (htB : B.HasTaylorTerm)
     {Q : SetRel γ δ} (hQ : (A.prod B).IsSubalg Q)
     (hnot : ¬ ∀ (a₁ a₂ : γ) (b₁ b₂ : δ),
@@ -313,7 +313,7 @@ theorem exists_linkedComp_abs_or_center {sig : AlgSig} {γ δ : Type*} [Finite �
 /-! ### Internal hereditary absorption-freeness helpers -/
 
 /-- Absorption-freeness descends along every surjective `IdemAlg` homomorphism. -/
-theorem isAbsFree_of_surjHom {sig : AlgSig.{w}} {γ δ : Type*}
+public theorem isAbsFree_of_surjHom {sig : AlgSig.{w}} {γ δ : Type*}
     {A : IdemAlg sig γ} {B : IdemAlg sig δ} (f : γ → δ)
     (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → γ),
       f (A.op g x) = B.op g (f ∘ x))
@@ -380,7 +380,7 @@ theorem isHereditarilyAbsFree_prod {sig : AlgSig.{w}} {γ : Type u} {δ : Type v
     ⟨k, t, ht.preimage ι hι⟩
 
 /-- Finite indexed direct products preserve `IsHereditarilyAbsFree`. -/
-theorem isHereditarilyAbsFree_pi {sig : AlgSig} {ι : Type u} [Finite ι]
+public theorem isHereditarilyAbsFree_pi {sig : AlgSig} {ι : Type u} [Finite ι]
     {α : ι → Type v} (A : ∀ i, IdemAlg sig (α i))
     (hfree : ∀ i, (A i).IsHereditarilyAbsFree) :
     (IdemAlg.pi A).IsHereditarilyAbsFree := by
