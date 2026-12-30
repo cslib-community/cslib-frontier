@@ -17,6 +17,9 @@ import CslibFrontier.GameTheory.Debate.SAT.StubCoefficients
 import CslibFrontier.GameTheory.Debate.SAT.SingletonSum
 import CslibFrontier.GameTheory.Debate.SAT.BoundaryEntropy
 import CslibFrontier.GameTheory.Debate.SAT.BoundaryEstimates
+import CslibFrontier.GameTheory.Debate.SAT.StubBalance
+import CslibFrontier.GameTheory.Debate.SAT.KernelBound
+import CslibFrontier.GameTheory.Debate.SAT.KernelBatches
 
 /-!
 # Tests for the SAT debate configuration counts
@@ -86,5 +89,9 @@ example :
   intro C h
   obtain ⟨hm, he⟩ := mem_filter.mp h
   exact mem_filter.mpr ⟨hm, he.le⟩
+
+example : KernelBound.loopOn (fun _ => True) 3 1 0 28 0 = 27 ∧
+    KernelBound.loopOn (fun _ => False) 3 1 0 28 0 = 0 := by
+  decide +kernel
 
 end Cslib.GameTheory.Debate.SAT
