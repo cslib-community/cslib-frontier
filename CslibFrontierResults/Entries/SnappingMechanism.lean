@@ -108,7 +108,9 @@ register_result "csvw22-floating-point-sensitivity-underestimation" where
     p. 65 proof, while fpBoundedSum_accuracy_le and fpBoundedSum_sensitivity_le (packaged as \
     fpBoundedSumTransformation via approxTransformation) establish the quadratic n^2 / 2^{k + 1} \
     and (U - L) + n^2 / 2^k bounds under the explicit range guard n * (n - 1) ≤ 2 ^ (k + 1) \
-    (needed because (1 + u)^{n - 1} - 1 exceeds n · u when n > 2^{k + 1}). \
+    (sufficient hypothesis for the quadratic simplification of the exact recurrence, tight up to a \
+    constant factor for that route since (1 + u)^{n - 1} - 1 ≤ n · u already fails once \
+    (n - 1)^2 ≳ 2^{k + 2}; the printed unconditional statement is not formalized). \
     float2IntTransformation, float2IntLaplaceMeasurement, float2Int_sum_sensitivity_le, \
     differentiallyPrivate_float2IntLaplaceMeasurement, float2Int_sum_error_le, and \
     float2IntLaplaceMeasurement_accuracy formalize Method 6.40 / Theorem 6.42 / Corollaries \
@@ -121,7 +123,7 @@ register_result "csvw22-floating-point-sensitivity-underestimation" where
 
 register_result "dp-perturbed-grid-snapping-mechanism" where
   title := "Perturbed-grid clamped Laplace snapping mechanism: pure differential privacy under \
-    compact-box approximate addition and unconditional accuracy"
+    compact-box approximate addition and accuracy tail bound"
   topic := "differential privacy"
   original := true
   sources := []
@@ -136,17 +138,18 @@ register_result "dp-perturbed-grid-snapping-mechanism" where
     Cslib.Privacy.snappingIdxPMF_support_subset,
     Cslib.Privacy.snappingIdxPMF_apply_le,
     Cslib.Privacy.snappingPMF_eq_map,
-    Cslib.Privacy.snappingPMF_apply_mul
+    Cslib.Privacy.snappingPMF_apply_mul,
+    Cslib.Privacy.snappingPMF_support_subset
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point audit by \
     tholop-source-floating-point-snapping at commit \
-    d5a8a3b3a22f28107c862b606a97870a11bc45ef (meaning hash 86a70fc3392896cb; not human review): \
+    47cef556b922c691d9293c16f6570cd65a800503 (meaning hash cde270d52f2bf8bb; not human review): \
     6/6 SOURCE PASS for library-original entry (original := true, sources := []), verifying \
     snappingIdxPMF, snappingPMF, snappingMechanism, snappingMeasurement, all 4 registered \
-    theorems and 5 corollaries, exact γ = 0 and k-bit binFloat specializations, standard-3 \
-    axioms [propext, Classical.choice, Quot.sound], scope disclosures, and concrete k = 52 \
-    existential witness (ε < 2, tail < 1)."
+    theorems and 6 corollaries, exact γ = 0 and k-bit rounded-noise binFloat specializations, \
+    standard-3 axioms [propext, Classical.choice, Quot.sound], scope disclosures, and concrete \
+    k = 52 existential witness (ε < 1 + 1 / 1000, tail < 1)."
   scope := "Library-original Lean formalization of a perturbed-grid clamped Laplace snapping \
     mechanism over exact continuous laplaceMeasure 0 σ noise plus an arbitrary monotone \
     approximate adder fpAdd satisfying a compact-box error bound |fpAdd w z - (w + z)| ≤ γ < Λ / 2 \
@@ -154,8 +157,13 @@ register_result "dp-perturbed-grid-snapping-mechanism" where
     {k Λ | -M ≤ k ≤ M} and packaged as a finite-support PMF ℝ (snappingPMF, snappingMechanism) and \
     an OpenDP pureDPMeasure Measurement (snappingMeasurement). Proves exact pure \
     ((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)-DP via affine cell change-of-variables \
-    (reducing to Δ / σ at γ = 0 and specializing to k-bit nearest-float addition with \
-    γ = 2^{-(k + 1)} (M + 1) Λ whenever M + 1 < 2^k), together with the unconditional tail bound \
-    Pr[|Y - q x| > r + γ + Λ / 2] ≤ exp (-r / σ) for |q x| ≤ M Λ and all r : ℝ. Does not formalize \
-    finite-bit sampling of ln(U) or IEEE-754 hardware Float instructions, and does not claim \
-    numbered theorem correspondence to uninspected snapping-mechanism papers."
+    (reducing to Δ / σ at γ = 0 and specializing to k-bit rounded-noise floating-point addition \
+    fun w z => roundFP (w + roundFP z) with γ = 2^{-(k + 1)} (3 * M + 3) Λ whenever \
+    3 * M + 3 < 2^k), together with the tail bound Pr[|Y - q x| > r + γ + Λ / 2] ≤ exp (-r / σ) \
+    for |q x| ≤ M Λ and every r : ℝ. Note that adders factoring through exact real addition w + z \
+    already attain (Δ / σ, 0)-DP by post-processing; this theorem addresses non-factoring monotone \
+    adders. Differs from classical snapping mechanisms by using exact continuous laplaceMeasure 0 \
+    σ pre-rounding noise (rather than floating-point λ ⊗ ln(U*)), arbitrary grid spacing Λ > 0 \
+    (rather than 2^⌈log₂ λ⌉), and grid-index clamping to [-M, M] (rather than output re-clamping); \
+    does not formalize finite-bit sampling of ln(U) or IEEE-754 hardware Float instructions, and \
+    does not claim numbered theorem correspondence to uninspected snapping-mechanism papers."
