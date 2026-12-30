@@ -101,7 +101,10 @@ theorem toMeasure_absolutelyContinuous_iff [Countable α] {p q : PMF α} :
   · rw [PMF.toMeasure_apply_eq_zero_iff _ (Set.to_countable s).measurableSet] at hs ⊢
     exact hs.mono_left h
 
-private theorem rnDeriv_toMeasure_ae [Countable α] {p q : PMF α} (h : p.support ⊆ q.support) :
+/-- On a countable measurable space with measurable singletons, if `p.support ⊆ q.support`, the
+Radon–Nikodym derivative of `p.toMeasure` with respect to `q.toMeasure` equals `a ↦ p a / q a`
+almost everywhere under `q.toMeasure`. -/
+theorem rnDeriv_toMeasure_ae [Countable α] {p q : PMF α} (h : p.support ⊆ q.support) :
     p.toMeasure.rnDeriv q.toMeasure =ᵐ[q.toMeasure] fun a => p a / q a :=
   (Measure.ext_of_singleton fun a => by
     simp only [withDensity_apply _ (measurableSet_singleton a), lintegral_singleton,
@@ -274,6 +277,19 @@ theorem entropy_eq_logb_card_sub_klDiv [Nonempty α] [MeasurableSpace α]
     sum_mul_log_div_div_log_two fun _ _ => by simp [PMF.mem_support_iff]]
   simp only [surprisal, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     Real.logb_inv, neg_neg, ← Finset.sum_mul, sum_toReal, one_mul, sub_sub_cancel]
+
+/-- The KL divergence of any `PMF` on a finite nonempty domain from the uniform distribution is at
+most `log |α|`. -/
+theorem toReal_klDiv_uniformOfFintype_le [Nonempty α] [MeasurableSpace α]
+    [MeasurableSingletonClass α] (p : PMF α) :
+    (klDiv p.toMeasure (PMF.uniformOfFintype α).toMeasure).toReal ≤ Real.log (Fintype.card α) := by
+  have hent := entropy_eq_logb_card_sub_klDiv p
+  have hnn : 0 ≤ entropy p := entropy_nonneg p
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  rw [Real.logb] at hent
+  have hle : (klDiv p.toMeasure (PMF.uniformOfFintype α).toMeasure).toReal /
+      Real.log 2 ≤ Real.log (Fintype.card α) / Real.log 2 := by linarith
+  exact (div_le_div_iff_of_pos_right hlog2).mp hle
 
 end Gibbs
 
