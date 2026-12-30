@@ -197,8 +197,9 @@ private theorem padIdealNet_msg_some (P : PadScheme) (κ : ℕ) (C : Finset (Fin
   fin_cases j
   · exact hw
   · rcases a with ⟨i, x⟩ | b
-    · by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inl, hi,
-        ↓reduceIte, hw, (AuthState.input_facts P.ctDom i x s₂.auth).2.1 w hw]
+    · obtain ⟨-, hmsg, -⟩ := AuthState.input_facts P.ctDom i x s₂.auth
+      by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inl, hi,
+        ↓reduceIte, hw, hmsg w hw]
     · cases b <;> simp [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
         AuthSlot.release_msg, hw]
 
@@ -243,8 +244,8 @@ private theorem closeTo_eval_exec_padSimCleanWith (P : PadScheme) (gen : ℕ →
         refine (hk (step []).1 (step []).2 _ rfl).mono ?_
         cases hm : s.auth.slot.msg with
         | none =>
-          by_cases hC : C = ∅ <;> simp [err, hm, hC]
-          split_ifs <;> simp
+          dsimp only [err]
+          split_ifs <;> simp_all
         | some _ => exact (hite [] (.inl (by simp [hm]))).trans_le zero_le
       · obtain ⟨⟨⟨h0, -⟩, hnone⟩, h1⟩ := by
           simpa only [padDraws, PadSimState.needsCt, PadSimState.observe_auth, Bool.and_eq_true,

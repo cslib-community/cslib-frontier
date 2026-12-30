@@ -287,9 +287,9 @@ private theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
     ((PPTCertificate.ofDecoder_branch Decoder.unit (keAdaptNetPort F descDecoder)
       (f := fun ⟨⟨p, s⟩, q⟩ => ProbOracleComp.lowerWith (WordInterface.net keNet) p.replyBound
         (((keGroupAdapterSim F desc p.secParam p.corrupted).handle q).run s))
-    (IsOraclePPTOn.of_sum_snd (keNet.lowerWith_pure (.const ((.inl none : R), ())))
-      (IsOraclePPTOn.of_sum_snd (keNet.lowerWith_pure (.const ((.inr (.inl ()) : R), ())))
-        (IsOraclePPTOn.of_sum_snd ?_ ?_)))).congr fun _ _ _ _ => rfl)
+      (IsOraclePPTOn.of_sum_snd (keNet.lowerWith_pure (.const ((.inl none : R), ())))
+        (IsOraclePPTOn.of_sum_snd (keNet.lowerWith_pure (.const ((.inr (.inl ()) : R), ())))
+          (IsOraclePPTOn.of_sum_snd ?_ ?_)))).congr fun _ _ _ _ => rfl)
   · refine IsOraclePPTOn.finite_cases (tagEncoding := (keGroupPartyPort F descDecoder).query)
       (tag := Prod.snd) (branch := fun q (⟨⟨p, s⟩, _⟩ : (PPTParam 2 × Unit) × _) =>
         ProbOracleComp.lowerWith (α := R × Unit) (WordInterface.net keNet) p.replyBound
@@ -300,7 +300,8 @@ private theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
         if decide (i ∈ p.corrupted) then true :: true :: false :: true :: false ::
           F.encDesc (desc p.secParam) else [true, true, false]) (encPPTParam 2) encBits).comp
         ((ComputableInPolyTime.fst _ _).comp (.fst _ _)) |>.of_enc_eq fun ⟨⟨p, _⟩, _⟩ => by
-          by_cases hi : i ∈ p.corrupted <;> simp [hi] <;> rfl).prod (.const ()))
+          by_cases hi : i ∈ p.corrupted <;> simp only [Function.comp_def, decide_eq_true_eq, hi,
+            ↓reduceIte] <;> rfl).prod (.const ()))
     · exact ((keNet.isOraclePPTOn_netCall (limit := fun ⟨⟨p, _⟩, _⟩ => p.replyBound)
         (.const (.inl (i, ()))) (by realize_ppt)).map hkeyMap).of_eq fun _ =>
         (ProbOracleComp.lowerWith_map _ _ _ _).symm
