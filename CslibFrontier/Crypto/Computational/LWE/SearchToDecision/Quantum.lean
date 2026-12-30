@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.FromPPT
-public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.QuantumCompiler
+public import CslibFrontier.Crypto.Computational.LWE.QuantumOracleWire
+public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase
 public import CslibFrontier.Crypto.Computational.Quantum
 public import CslibFrontier.Foundations.Probability.Gaussian.RegevSample
 
 import CslibFrontier.Computability.Circuit.Quantum.DeferredRoundsHadamard
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.QuantumCompiler
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PolyTime
 
@@ -25,8 +27,10 @@ Independent, unregistered rule-2 intermediate step toward `#23186` (background: 
 Section 2 and Lemmas 4.1-4.2), defining `PrimeLWE.QuantumPrimeDecisionLWE` against native uniform
 quantum distinguishers (`Cslib.Crypto.NativeQuantum.ComputationallyIndistinguishable`) and lifting
 the prime-modulus search-to-decision and good-secret amplification reductions of
-`CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase` to quantum distinguishers
-(`UniformOracleCircuitFamily`, `UniformCircuitFamily`, and `UniformChannelCircuitFamily`).
+`CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase` to native uniform quantum
+distinguishers (`UniformOracleCircuitFamily`, covering unitary `UniformCircuitFamily` and
+mid-circuit `UniformChannelCircuitFamily` distinguishers via `ofCircuitFamily` and
+`toCircuitFamily`).
 
 This module reuses all Hoeffding, Markov averaging, secret re-randomization, and approximate
 sampling total-variation bounds from `SearchToDecision.WorstCase` without duplication, combining
@@ -62,28 +66,17 @@ draws.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeLWE.channelDistinguisherLaw_eq_toCircuitFamily`,
-  `Cslib.Crypto.PrimeLWE.nativeQuantum_test_ofCircuitFamily`,
-  `Cslib.Crypto.PrimeLWE.nativeQuantum_test_ofChannelFamily`: exact decision-law bridges.
 * `Cslib.Crypto.PrimeLWE.QuantumPrimeDecisionLWE.toPrimeDecisionLWE`,
   `Cslib.Crypto.PrimeLWE.QuantumPrimeDecisionLWE.negligible_uniformCircuitFamily`,
   `Cslib.Crypto.PrimeLWE.QuantumPrimeDecisionLWE.negligible_channelCircuitFamily`: classical
   strict-PPT, unitary circuit-family, and channel circuit-family recovery.
-* `Cslib.Crypto.PrimeLWE.exists_probComp_eval_eq_nativeQuantumTest`,
-  `Cslib.Crypto.PrimeLWE.sampleLaw_eq_map_pi_discreteLWESample`: `ProbComp` semantic bridge for
-  native quantum tests and exact sample-law bridge between `PrimeLWE.sampleLaw` and
-  `ProbabilityTheory.discreteLWESample`.
 * `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_nonnegl_advantage`,
-  `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_uniformCircuitFamily_advantage`,
-  `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_channelCircuitFamily_advantage`,
   `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSearchSolver_of_not_quantumPrimeDecisionLWE`,
   `Cslib.Crypto.PrimeLWE.quantumPrimeDecisionLWE_of_quantumWorstCaseSearch`: asymptotic worst-case
   all-secret `1 - 2 ^ (-t κ)` quantum search-to-decision reductions from average-case advantage.
-* `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_nonnegl_goodFraction`,
-  `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_uniformCircuitFamily_goodFraction`,
-  `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_channelCircuitFamily_goodFraction`:
-  asymptotic worst-case all-secret `1 - 2 ^ (-t κ)` quantum search-to-decision reductions from
-  good-secret-fraction distinguishers (even with arbitrary sign cancellations across secrets).
+* `Cslib.Crypto.PrimeLWE.exists_quantumWorstCaseSolver_of_nonnegl_goodFraction`: asymptotic
+  worst-case all-secret `1 - 2 ^ (-t κ)` quantum search-to-decision reduction from good-secret-
+  fraction distinguishers (even with arbitrary sign cancellations across secrets).
 
 ## References
 
@@ -127,33 +120,12 @@ theorem channelDistinguisherLaw_eq_toCircuitFamily (F : UniformChannelCircuitFam
   simp only [channelDistinguisherLaw, quantumDistinguisherLaw,
     UniformChannelCircuitFamily.acceptProb_toCircuitFamily]
 
-/-- Function-level equality between `channelDistinguisherLaw F κ` and
-`quantumDistinguisherLaw F.toCircuitFamily κ`. -/
-@[simp]
-theorem channelDistinguisherLaw_fun_eq (F : UniformChannelCircuitFamily) (κ : ℕ) :
-    channelDistinguisherLaw F κ = quantumDistinguisherLaw F.toCircuitFamily κ :=
-  funext (channelDistinguisherLaw_eq_toCircuitFamily F κ)
-
 /-- Wrapping a `UniformCircuitFamily` via `ofCircuitFamily` yields `quantumDistinguisherLaw`. -/
 @[simp, scoped grind =]
 theorem nativeQuantum_test_ofCircuitFamily (F : UniformCircuitFamily) (κ : ℕ) (x : List Bool) :
     NativeQuantum.test (UniformOracleCircuitFamily.ofCircuitFamily F) κ x =
       quantumDistinguisherLaw F κ x :=
   UniformOracleCircuitFamily.decisionLaw_ofCircuitFamily F κ x _
-
-/-- Function-level equality for `NativeQuantum.test (ofCircuitFamily F) κ`. -/
-@[simp]
-theorem nativeQuantum_test_ofCircuitFamily_fun (F : UniformCircuitFamily) (κ : ℕ) :
-    NativeQuantum.test (UniformOracleCircuitFamily.ofCircuitFamily F) κ =
-      quantumDistinguisherLaw F κ :=
-  funext (nativeQuantum_test_ofCircuitFamily F κ)
-
-/-- Wrapping `F.toCircuitFamily` via `ofCircuitFamily` yields `channelDistinguisherLaw`. -/
-theorem nativeQuantum_test_ofChannelFamily (F : UniformChannelCircuitFamily) (κ : ℕ)
-    (x : List Bool) :
-    NativeQuantum.test (UniformOracleCircuitFamily.ofCircuitFamily F.toCircuitFamily) κ x =
-      channelDistinguisherLaw F κ x := by
-  rw [nativeQuantum_test_ofCircuitFamily, channelDistinguisherLaw_eq_toCircuitFamily]
 
 /-- Post-quantum prime-modulus decision LWE ([Regev2009], Section 2, `A_{s,χ}` and `LWE_{p,χ}`,
 p. 15, and Section 4, Lemma 4.1, p. 30, May 2, 2009 author PDF): `realEnsemble` and
@@ -208,7 +180,9 @@ theorem QuantumPrimeDecisionLWE.negligible_uniformCircuitFamily {n m q : ℕ →
     Negligible fun κ => Game.advantage
       ((realEnsemble n m q noise κ).bind (quantumDistinguisherLaw F κ))
       ((uniformEnsemble n m q κ).bind (quantumDistinguisherLaw F κ)) := by
-  simpa only [NativeQuantum.distinguishingGame_eq_bind, nativeQuantum_test_ofCircuitFamily_fun]
+  have hfun (κ : ℕ) : NativeQuantum.test (UniformOracleCircuitFamily.ofCircuitFamily F) κ =
+      quantumDistinguisherLaw F κ := funext (nativeQuantum_test_ofCircuitFamily F κ)
+  simpa only [NativeQuantum.distinguishingGame_eq_bind, hfun]
     using quantumPrimeDecisionLWE_iff.mp h (UniformOracleCircuitFamily.ofCircuitFamily F)
 
 /-- `QuantumPrimeDecisionLWE` implies negligible advantage for every general
@@ -220,8 +194,9 @@ theorem QuantumPrimeDecisionLWE.negligible_channelCircuitFamily {n m q : ℕ →
     Negligible fun κ => Game.advantage
       ((realEnsemble n m q noise κ).bind (channelDistinguisherLaw F κ))
       ((uniformEnsemble n m q κ).bind (channelDistinguisherLaw F κ)) := by
-  simpa only [channelDistinguisherLaw_fun_eq] using
-    h.negligible_uniformCircuitFamily F.toCircuitFamily
+  have hfun (κ : ℕ) : channelDistinguisherLaw F κ = quantumDistinguisherLaw F.toCircuitFamily κ :=
+    funext (channelDistinguisherLaw_eq_toCircuitFamily F κ)
+  simpa only [hfun] using h.negligible_uniformCircuitFamily F.toCircuitFamily
 
 open Classical in
 /-- Finite set of secrets `s : Fin n → ZMod q` on which native quantum distinguisher `F` at
@@ -236,20 +211,9 @@ at least `θ`. -/
       ((uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0).bind
         (NativeQuantum.test F κ)) : ℝ)
 
-/-! ### 2. Semantic `ProbComp` and `discreteLWESample` Bridges -/
+/-! ### 2. Internal `discreteLWESample` Bridge -/
 
-/-- Semantic `ProbComp Bool` realization of any native quantum test `NativeQuantum.test F`:
-every `UniformOracleCircuitFamily` has an exact `ProbComp Bool` counterpart with identical output
-law on every `(κ, x)` (not claimed to be classically PPT). -/
-theorem exists_probComp_eval_eq_nativeQuantumTest (F : UniformOracleCircuitFamily) :
-    ∃ D : ℕ → List Bool → ProbComp Bool,
-      ∀ κ x, ProbComp.eval (D κ x) = NativeQuantum.test F κ x :=
-  exists_probComp_eval_eq_zeroOracleHeadBit F
-
-/-- Exact sample-law bridge: pushing `M` independent `ProbabilityTheory.discreteLWESample q s noise`
-draws forward by `fun X i => Fin.cons (X i).2 (X i).1` recovers `PrimeLWE.sampleLaw n M q noise s`
-identically. -/
-theorem sampleLaw_eq_map_pi_discreteLWESample {n M q : ℕ} [Fact (Nat.Prime q)]
+private theorem sampleLaw_eq_map_pi_discreteLWESample {n M q : ℕ} [Fact (Nat.Prime q)]
     (noise : PMF (ZMod q)) (s : Fin n → ZMod q) :
     sampleLaw n M q noise s =
       (PMF.pi fun _ : Fin M => discreteLWESample q s noise).map
@@ -320,7 +284,7 @@ theorem exists_quantumWorstCaseSolver_of_nonnegl_advantage (n m q t : ℕ → �
               (quantumTorusLWESolverPMF F_search κ (n κ) (q κ) 0 (M κ)
                 (List.ofFn fun i => lweSampleToList (X i))).map fun raw =>
                 decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j)) true).toReal := by
-  obtain ⟨D, hD⟩ := exists_probComp_eval_eq_nativeQuantumTest F
+  obtain ⟨D, hD⟩ := exists_probComp_eval_eq_zeroOracleHeadBit F
   have hq_bin := unary_to_binary.comp' hq
   obtain ⟨O, hO⟩ := exists_zeroCoinBoolCircuit_of_uniformOracleCircuitFamily hn hq_bin hm F
   obtain ⟨c, d, hc_pos, hfreq⟩ := exists_poly_upper_pos hnonnegl
@@ -356,55 +320,6 @@ theorem exists_quantumWorstCaseSolver_of_nonnegl_advantage (n m q t : ℕ → �
       hadvD s).trans
     (fixedSecretSearchGame_succProb_le_quantumTorusLWESolverPMF (noise κ) κ D F_search s fun P =>
       (hdom κ P s).trans_eq (by rw [hF]))
-
-/-- Specialization of `exists_quantumWorstCaseSolver_of_nonnegl_advantage` to unitary
-`UniformCircuitFamily` distinguishers. -/
-theorem exists_quantumWorstCaseSolver_of_uniformCircuitFamily_advantage (n m q t : ℕ → ℕ)
-    [∀ κ, Fact (Nat.Prime (q κ))] (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (F : UniformCircuitFamily)
-    (hnonnegl : ¬ Negligible fun κ => Game.advantage
-      ((realEnsemble n m q noise κ).bind (quantumDistinguisherLaw F κ))
-      ((uniformEnsemble n m q κ).bind (quantumDistinguisherLaw F κ))) :
-    ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
-      ∃ F_search : UniformCircuitFamily,
-        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin (n κ) → ZMod (q κ),
-          1 - ((2 : ℝ) ^ (t κ))⁻¹ ≤
-            (((PMF.pi fun _ : Fin (M κ) => discreteLWESample (q κ) s (noise κ)).bind fun X =>
-              (quantumTorusLWESolverPMF F_search κ (n κ) (q κ) 0 (M κ)
-                (List.ofFn fun i => lweSampleToList (X i))).map fun raw =>
-                decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j)) true).toReal :=
-  exists_quantumWorstCaseSolver_of_nonnegl_advantage n m q t noise hn hm hq ht
-    (UniformOracleCircuitFamily.ofCircuitFamily F) (by
-      simpa only [NativeQuantum.distinguishingGame_eq_bind, nativeQuantum_test_ofCircuitFamily_fun]
-        using hnonnegl)
-
-/-- Specialization of `exists_quantumWorstCaseSolver_of_nonnegl_advantage` to general
-`UniformChannelCircuitFamily` distinguishers (with mid-circuit measurements, resets, and
-classically controlled feed-forward). -/
-theorem exists_quantumWorstCaseSolver_of_channelCircuitFamily_advantage (n m q t : ℕ → ℕ)
-    [∀ κ, Fact (Nat.Prime (q κ))] (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (F : UniformChannelCircuitFamily)
-    (hnonnegl : ¬ Negligible fun κ => Game.advantage
-      ((realEnsemble n m q noise κ).bind (channelDistinguisherLaw F κ))
-      ((uniformEnsemble n m q κ).bind (channelDistinguisherLaw F κ))) :
-    ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
-      ∃ F_search : UniformCircuitFamily,
-        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin (n κ) → ZMod (q κ),
-          1 - ((2 : ℝ) ^ (t κ))⁻¹ ≤
-            (((PMF.pi fun _ : Fin (M κ) => discreteLWESample (q κ) s (noise κ)).bind fun X =>
-              (quantumTorusLWESolverPMF F_search κ (n κ) (q κ) 0 (M κ)
-                (List.ofFn fun i => lweSampleToList (X i))).map fun raw =>
-                decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j)) true).toReal :=
-  exists_quantumWorstCaseSolver_of_uniformCircuitFamily_advantage n m q t noise hn hm hq ht
-    F.toCircuitFamily (by simpa only [channelDistinguisherLaw_fun_eq] using hnonnegl)
 
 /-- Unfolding `¬ QuantumPrimeDecisionLWE n m q noise` into a worst-case `UniformCircuitFamily`
 search solver achieving `1 - 2 ^ (-t κ)` success for every fixed secret `s` infinitely often. -/
@@ -486,7 +401,7 @@ theorem exists_quantumWorstCaseSolver_of_nonnegl_goodFraction (n m q t : ℕ →
               (quantumTorusLWESolverPMF F_search κ (n κ) (q κ) 0 (M κ)
                 (List.ofFn fun i => lweSampleToList (X i))).map fun raw =>
                 decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j)) true).toReal := by
-  obtain ⟨D, hD⟩ := exists_probComp_eval_eq_nativeQuantumTest F
+  obtain ⟨D, hD⟩ := exists_probComp_eval_eq_zeroOracleHeadBit F
   have hq_bin := unary_to_binary.comp' hq
   obtain ⟨O, hO⟩ := exists_zeroCoinBoolCircuit_of_uniformOracleCircuitFamily hn hq_bin hm F
   obtain ⟨c₁, d₁, hcd₁⟩ := polynomiallyBounded_iff_le.mp hp_gap
@@ -538,63 +453,5 @@ theorem exists_quantumWorstCaseSolver_of_nonnegl_goodFraction (n m q t : ℕ →
     hfrac D₁ (fun _ => rfl) s).trans
     (fixedSecretSearchGame_succProb_le_quantumTorusLWESolverPMF (noise κ) κ D₁ F_search s fun P =>
       (hdom κ P s).trans_eq (by rw [hF]))
-
-/-- Specialization of `exists_quantumWorstCaseSolver_of_nonnegl_goodFraction` to unitary
-`UniformCircuitFamily` distinguishers. -/
-theorem exists_quantumWorstCaseSolver_of_uniformCircuitFamily_goodFraction (n m q t : ℕ → ℕ)
-    [∀ κ, Fact (Nat.Prime (q κ))] (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (F : UniformCircuitFamily)
-    {p_gap p_frac : ℕ → ℕ}
-    (hp_gap : PolynomiallyBounded p_gap) (hp_gap_pos : ∀ κ, 0 < p_gap κ)
-    (hp_frac : PolynomiallyBounded p_frac) (hp_frac_pos : ∀ κ, 0 < p_frac κ)
-    (hfreq : ∃ᶠ κ : ℕ in atTop,
-      (p_frac κ : ℝ)⁻¹ ≤
-        ((quantumGoodSecretSet (n κ) (m κ) (q κ) (noise κ)
-            (UniformOracleCircuitFamily.ofCircuitFamily F) κ (p_gap κ : ℝ)⁻¹).card : ℝ) /
-          ((q κ : ℝ) ^ (n κ))) :
-    ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
-      ∃ F_search : UniformCircuitFamily,
-        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin (n κ) → ZMod (q κ),
-          1 - ((2 : ℝ) ^ (t κ))⁻¹ ≤
-            (((PMF.pi fun _ : Fin (M κ) => discreteLWESample (q κ) s (noise κ)).bind fun X =>
-              (quantumTorusLWESolverPMF F_search κ (n κ) (q κ) 0 (M κ)
-                (List.ofFn fun i => lweSampleToList (X i))).map fun raw =>
-                decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j)) true).toReal :=
-  exists_quantumWorstCaseSolver_of_nonnegl_goodFraction n m q t noise hn hm hq ht
-    (UniformOracleCircuitFamily.ofCircuitFamily F) hp_gap hp_gap_pos hp_frac hp_frac_pos hfreq
-
-/-- Specialization of `exists_quantumWorstCaseSolver_of_nonnegl_goodFraction` to general
-`UniformChannelCircuitFamily` distinguishers. -/
-theorem exists_quantumWorstCaseSolver_of_channelCircuitFamily_goodFraction (n m q t : ℕ → ℕ)
-    [∀ κ, Fact (Nat.Prime (q κ))] (noise : (κ : ℕ) → PMF (ZMod (q κ)))
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (F : UniformChannelCircuitFamily)
-    {p_gap p_frac : ℕ → ℕ}
-    (hp_gap : PolynomiallyBounded p_gap) (hp_gap_pos : ∀ κ, 0 < p_gap κ)
-    (hp_frac : PolynomiallyBounded p_frac) (hp_frac_pos : ∀ κ, 0 < p_frac κ)
-    (hfreq : ∃ᶠ κ : ℕ in atTop,
-      (p_frac κ : ℝ)⁻¹ ≤
-        ((quantumGoodSecretSet (n κ) (m κ) (q κ) (noise κ)
-            (UniformOracleCircuitFamily.ofCircuitFamily F.toCircuitFamily) κ
-            (p_gap κ : ℝ)⁻¹).card : ℝ) /
-          ((q κ : ℝ) ^ (n κ))) :
-    ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
-      ∃ F_search : UniformCircuitFamily,
-        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin (n κ) → ZMod (q κ),
-          1 - ((2 : ℝ) ^ (t κ))⁻¹ ≤
-            (((PMF.pi fun _ : Fin (M κ) => discreteLWESample (q κ) s (noise κ)).bind fun X =>
-              (quantumTorusLWESolverPMF F_search κ (n κ) (q κ) 0 (M κ)
-                (List.ofFn fun i => lweSampleToList (X i))).map fun raw =>
-                decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s j)) true).toReal :=
-  exists_quantumWorstCaseSolver_of_nonnegl_goodFraction n m q t noise hn hm hq ht
-    (UniformOracleCircuitFamily.ofCircuitFamily F.toCircuitFamily) hp_gap hp_gap_pos hp_frac
-    hp_frac_pos hfreq
 
 end Cslib.Crypto.PrimeLWE
