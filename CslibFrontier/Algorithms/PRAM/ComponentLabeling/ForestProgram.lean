@@ -175,7 +175,7 @@ private theorem next_spec (h : T.Holds ρ memory) (fit : Fits w (n + 2 * m))
     refine ⟨⟨hup, fit.of_le (Nat.le_add_left _ _)⟩, ?_⟩
     split
     exacts [hw, hup]
-  · rw [nxt_eq_of_links hl hr hd (bound d hd)]
+  · rw [nxt_eq_of_links hl hr hd (fun _ => bound d hd)]
     simp only [nextCode, linkCode, TableTerm.den, WordRAM.BinOp.eval, hv, ne_eq, ite_not]
     by_cases hup' : ρ .links (n + d) - n < 2 * m <;> simp [hup']
 
@@ -326,7 +326,7 @@ theorem finish_spec (h : T.Holds ρ memory)
     obtain ⟨lab, heq, flat, same⟩ := label_spec hr hends hl hr' hm sub forest
     intro out done
     refine ⟨lab, fun v => (done .label v).trans ?_, flat, same⟩
-    have eq := label_eq_of_links hlinks hr hends hl hr' hm sub forest v
+    have eq := label_eq_of_links (chosen := ρ .mark) hlinks hr v
     conv_rhs at eq => rw [← hv]
     exact eq.symm.trans (heq v)
 

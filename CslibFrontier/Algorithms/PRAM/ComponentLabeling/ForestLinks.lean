@@ -30,7 +30,7 @@ public section
 
 namespace Cslib.PRAM.ComponentLabeling.ForestLabels
 
-open Multigraph Cslib.FunctionalGraph
+open Cslib.FunctionalGraph
 open Cslib.ForMathlib.Equiv.Perm.CycleOrder (sentinel_min succOfMinima)
 
 variable {n m R : ℕ} {left right mark links : ℕ → ℕ}
@@ -97,10 +97,16 @@ private theorem Links.rowMin (h : Links n m left right mark links) (hpos : 0 < 2
       exacts [he.le, he.trans_le y.isLt.le]
     exact (hmin.2 hex).trans (by omega)
 
+private theorem Links.first (h : Links n m left right mark links)
+    (hpos : 0 < 2 * m) (hR : 2 * m ≤ 2 ^ R) {v : ℕ} (hv : v < n) :
+    firstEntry m R left right mark v = links v - n := by
+  refine h.rowMin hpos hR (by omega) hv (ite_eq_left hv) _ (fun x => ?_)
+  exact (and_iff_right (by omega : v < n + x)).symm
+
 /-- A marked entry takes its next link, wrapping to the vertex's link at the end of
 a run. Unmarked entries are fixed. -/
 theorem nxt_eq_of_links (h : Links n m left right mark links) (hR : 2 * m ≤ 2 ^ R)
-    {d : ℕ} (hd : d < 2 * m) (hv : vert left right d < n) :
+    {d : ℕ} (hd : d < 2 * m) (hv : mark (d / 2) ≠ 0 → vert left right d < n) :
     nxt m R left right mark d =
       if mark (d / 2) ≠ 0 then
         if links (n + d) - n < 2 * m then links (n + d) - n else links (vert left right d) - n
@@ -108,31 +114,26 @@ theorem nxt_eq_of_links (h : Links n m left right mark links) (hR : 2 * m ≤ 2 
   unfold nxt succOfMinima
   split
   · rename_i hm
+    specialize hv hm
     have hpos := Nat.zero_lt_of_lt hd
     have hu : up m R left right mark d = links (n + d) - n := by
       refine h.rowMin hpos hR (by omega) hv ?_ _ (fun x => ?_)
       · rw [slotKey, ite_eq_right (by omega : ¬n + d < n), Nat.add_sub_cancel_left,
           ite_eq_left hm]
       · exact and_congr_left' Nat.add_lt_add_iff_left.symm
-    have hw : wrap m R left right mark d = links (vert left right d) - n := by
-      refine h.rowMin hpos hR (by omega) hv (ite_eq_left hv) _ (fun x => ?_)
-      exact (and_iff_right (by omega : vert left right d < n + x)).symm
-    rw [hu, hw]
+    rw [hu, Function.comp_apply, h.first hpos hR hv]
   · rfl
 
 /-- A single link at the vertex finds a marked entry for reading the tour leader. -/
 theorem label_eq_of_links (h : Links n m left right mark links) (hR : 2 * m ≤ 2 ^ R)
-    {ends : Fin m → Sym2 (Fin n)} {lv rv : Fin m → Fin n} {T : Set (Fin m)}
-    (hends : ∀ j, ends j = s(lv j, rv j))
-    (hleft : ∀ j : Fin m, left j = lv j) (hright : ∀ j : Fin m, right j = rv j)
-    {chosen : ℕ → ℕ} (hchosen : ∀ j : Fin m, chosen j ≠ 0 ↔ j ∈ T)
-    (sub : ∀ j ∈ T, mark j ≠ 0) (forest : IsAcyclic ends T) (v : Fin n) :
+    {chosen : ℕ → ℕ} (v : Fin n) :
     label m R left right mark chosen v =
       if links v - n < 2 * m then
         vert left right (lead m R left right mark chosen (links v - n))
       else v := by
-  obtain ⟨hit, least⟩ := h.after (i := v) (by omega) v.isLt (ite_eq_left v.isLt)
-  exact label_eq_of_entry hR hends hleft hright hchosen sub forest (fun hd => (hit hd).2)
-    fun x hx hm he => (least x hx (by omega) hm he).trans_lt hx
+  unfold label
+  rcases Nat.eq_zero_or_pos (2 * m) with he | hp
+  · simp only [he, Nat.not_lt_zero, ↓reduceIte]
+  rw [h.first hp hR v.isLt]
 
 end Cslib.PRAM.ComponentLabeling.ForestLabels

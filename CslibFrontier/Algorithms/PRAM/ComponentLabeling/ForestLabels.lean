@@ -19,20 +19,19 @@ Given `m` edge records with ends `left j` and `right j`, let `mark` flag the sto
 edges and `chosen` a forest among them. The functions below label two vertices alike
 exactly when the forest joins them. Each function is a minimum found by `R` rounds of
 doubling (`Cslib.FunctionalGraph.Doubling.rowMin`, `Cslib.FunctionalGraph.Doubling.window`)
-or a fixed number of lookups of the others, for `2 * m ≤ 2 ^ R`. This is the form in which a
-synchronous parallel program can compute them in `O(R)` rounds, at the cost of a minimum
-over all `2 * m` entries for every entry and every vertex; this file gives the functions
-and no program.
+or a fixed number of lookups of the others, for `2 * m ≤ 2 ^ R`. This definition takes a
+minimum over all entries for each entry and each vertex. The machine program computes
+these minima using the links from a single stable sort.
 
 Edge `j` has the two entries `2 * j`, at its left end, and `2 * j + 1`, at its right end
 (`Cslib.PRAM.ComponentLabeling.vert`, `Cslib.ForMathlib.Nat.pairSwap`).
 
-* `nxt d` is the next entry of a marked edge at the vertex of `d`, in cyclic order: the
-  least one above `d` if there is one (`up d`), and the least one otherwise (`wrap d`).
+* `nxt d` advances a marked entry to the next one at its vertex in cyclic order. It uses
+  the least one above `d` if there is one (`up d`), and the first at that vertex otherwise.
 * `ptr d` crosses the edge if it is chosen, then follows `nxt`. Unchosen entries stay in
   their vertex lists. The cycles of `ptr` on the stored entries are the trees.
 * `lead d` is the least entry on the cycle of `d`, found by `R` rounds of doubling.
-* `label v` is the vertex of `lead d` for an entry `d` at `v`, and `v` if there is none.
+* `label v` uses `lead` at the first marked entry of `v`, and is `v` if there is none.
 
 ## Main definitions
 
@@ -74,15 +73,15 @@ variable (m R : ℕ) (left right mark : ℕ → ℕ)
   Doubling.rowMin (2 * m) (fun x =>
     if d < x ∧ (mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d) then x else 2 * m) R
 
-/-- The least entry of a marked edge at the vertex of `d`, or `2 * m`. -/
-@[expose] def wrap (d : ℕ) : ℕ :=
-  Doubling.rowMin (2 * m) (fun x => if mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d
+/-- First marked entry at vertex `v`, or `2 * m` if there is none. -/
+@[expose] def firstEntry (v : ℕ) : ℕ :=
+  Doubling.rowMin (2 * m) (fun x => if mark (x / 2) ≠ 0 ∧ vert left right x = v
     then x else 2 * m) R
 
 /-- The cyclic successor among the entries of marked edges at one vertex. -/
 @[expose] def nxt (d : ℕ) : ℕ :=
   succOfMinima (2 * m) (fun x => mark (x / 2) ≠ 0)
-    (up m R left right mark) (wrap m R left right mark) d
+    (up m R left right mark) (firstEntry m R left right mark ∘ vert left right) d
 
 variable (chosen : ℕ → ℕ)
 
@@ -96,15 +95,10 @@ the pointer in range even before the window covers the whole table. -/
 @[expose] def lead (d : ℕ) : ℕ :=
   Doubling.window min (ptr m R left right mark chosen) (ptr m R left right mark chosen) R d
 
-/-- The tour leader of the entries of marked edges at `v`, or `2 * m`. -/
-@[expose] def row (v : ℕ) : ℕ :=
-  Doubling.rowMin (2 * m) (fun x => if mark (x / 2) ≠ 0 ∧ vert left right x = v
-    then lead m R left right mark chosen x else 2 * m) R
-
-/-- The label of a vertex: the vertex of its tour leader, or itself. -/
+/-- The vertex of the tour leader, or the input vertex itself if isolated. -/
 @[expose] def label (v : ℕ) : ℕ :=
-  let d := row m R left right mark chosen v
-  if d < 2 * m then vert left right d else v
+  let d := firstEntry m R left right mark v
+  if d < 2 * m then vert left right (lead m R left right mark chosen d) else v
 
 variable {m R left right mark chosen} {n : ℕ} {ends : Fin m → Sym2 (Fin n)} {lv rv : Fin m → Fin n}
   {T : Set (Fin m)}
@@ -116,7 +110,8 @@ private theorem isLeast_up (hR : 2 * m ≤ 2 ^ R) {d : ℕ} (hd : d < 2 * m) :
 
 private theorem isLeast_wrap (hR : 2 * m ≤ 2 ^ R) {d : ℕ} (hd : d < 2 * m) :
     IsLeast ((fun x => if mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d
-      then x else 2 * m) '' Set.Iio (2 * m)) (wrap m R left right mark d) := by
+      then x else 2 * m) '' Set.Iio (2 * m))
+        (firstEntry m R left right mark (vert left right d)) := by
   exact Doubling.isLeast_rowMin _ (Nat.zero_lt_of_lt hd) hR
 
 /-- With enough rounds, the successor at a vertex is an entry. -/
@@ -205,10 +200,8 @@ private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left 
     unfold label
     simp only [hm0, Nat.not_lt_zero, ↓reduceIte]
   have hsent := sentinel_min (p := fun x => mark (x / 2) ≠ 0 ∧ vert left right x = v)
-    (g := lead m R left right mark chosen) (m := row m R left right mark chosen v)
-    (Doubling.isLeast_rowMin _ hpos hR) fun x hx _ => by
-      rw [← hlead ⟨x, hx⟩]
-      exact Fin.isLt _
+    (g := id) (m := firstEntry m R left right mark v)
+    (Doubling.isLeast_rowMin _ hpos hR) fun _ hx _ => hx
   constructor
   · intro d hd hpt
     obtain ⟨hlt, ⟨x₀, hx₀, ⟨hst₀, hv₀⟩, hm⟩, -⟩ := hsent.1
@@ -221,7 +214,7 @@ private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left 
       minimalPeriod_le_card.trans (by rw [Fintype.card_fin]; exact hR)
     unfold label
     simp only [hlt, ↓reduceIte]
-    rw [hm, ← hlead ⟨x₀, hx₀⟩, vert_eq hleft hright,
+    rw [hm, id_eq, ← hlead ⟨x₀, hx₀⟩, vert_eq hleft hright,
       CycleWindow.ahead_eq_of_sameCycle (f.injective.mem_periodicPts d) hper hsame]
   · intro hnone
     have hrow := hsent.2 fun ⟨x, hx, hst, hv⟩ => hnone ⟨x, hx⟩ hst
@@ -229,31 +222,8 @@ private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left 
     unfold label
     simp only [hrow, lt_irrefl, ↓reduceIte]
 
-/-- Read a label from any incident marked entry. If there is none, the vertex is its own
-label. The entry number `d` can be an out-of-range sentinel in this second case. -/
-theorem label_eq_of_entry (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s(lv j, rv j))
-    (hleft : ∀ j : Fin m, left j = lv j) (hright : ∀ j : Fin m, right j = rv j)
-    (hchosen : ∀ j : Fin m, chosen j ≠ 0 ↔ j ∈ T) (sub : ∀ j ∈ T, mark j ≠ 0)
-    (forest : IsAcyclic ends T)
-    {v : Fin n} {d : ℕ} (hit : d < 2 * m → mark (d / 2) ≠ 0 ∧ vert left right d = v)
-    (miss : ∀ x < 2 * m, mark (x / 2) ≠ 0 → vert left right x = v → d < 2 * m) :
-    label m R left right mark chosen v =
-      if d < 2 * m then vert left right (lead m R left right mark chosen d) else v := by
-  obtain ⟨f, hlist, hf⟩ := exists_listing hR hends hleft hright hchosen sub forest
-  have cases := label_cases hR hleft hright hlist hf v
-  split
-  · rename_i hd
-    obtain ⟨hst, hv⟩ := hit hd
-    rw [cases.1 ⟨d, hd⟩ hst (Fin.ext
-      ((vert_eq hleft hright ⟨d, hd⟩).symm.trans hv)),
-      ← vert_eq hleft hright, CycleWindow.val_ahead f hf]
-    rfl
-  · rename_i h
-    refine cases.2 fun x he hv => h (miss x x.isLt he ?_)
-    rw [vert_eq hleft hright, hv]
-
 /-- **Labels of a forest.** If the chosen edges form a forest, `label` is a flat labelling
-of its trees: labels are their own labels, and two vertices have the same label exactly
+of its trees. Labels are their own labels, and two vertices have the same label exactly
 when chosen edges join them. -/
 theorem label_spec (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s(lv j, rv j))
     (hleft : ∀ j : Fin m, left j = lv j) (hright : ∀ j : Fin m, right j = rv j)
