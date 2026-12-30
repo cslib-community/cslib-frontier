@@ -7,47 +7,52 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.LinearZip
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearZip
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.DualPairingAlgebra
 public import CslibFrontier.Crypto.Computational.Pairing.BoundedDLog
 public import CslibFrontier.Crypto.Computational.Pairing.SXDH
 public import Mathlib.Data.ZMod.ValMinAbs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Linear-`msk`, Linear-Time Function-Hiding IPFE Core (Nested `ALS16`)
+# Linear-`msk` Function-Hiding IPFE Core (Nested `ALS16`)
 
-Implements the strictly additive linear-`msk`, strictly linear-encryption-time multi-key
-multi-ciphertext function-hiding inner-product functional encryption (`FH-IPFE`) scheme over
-asymmetric prime-order bilinear groups (`BiDecodablePairingGroupFamily` and `PrimePairingSetup`)
-using nested `k = 1` Agrawal-Libert-Stehle (CRYPTO 2016) in the double-slot architecture of Lin
-(CRYPTO 2017, Section 4.1).
+Implements the strictly additive linear-`msk` multi-key multi-ciphertext function-hiding
+inner-product functional encryption (`FH-IPFE`) scheme over asymmetric prime-order bilinear groups
+(`BiDecodablePairingGroupFamily` and `PrimePairingSetup`) using nested `k = 1`
+Agrawal-Libert-Stehle (CRYPTO 2016) in the double-slot architecture of Lin (CRYPTO 2017,
+Section 4.1).
 
 The master secret key stores `8 * ℓ + 6` scalars modulo `q` (two DDH secrets `(a, b)`, four header
 mask scalars `(w'0, w'1, v'0, v'1)`, and `2 * ℓ` four-scalar slot entries `((w_i, v_i), (w'_i,
 v'_i))`), eliminating `O(ℓ^2)` dual-basis matrices and `GL_N` matrix inversion completely. Both
-keys (`G₀^{2 * ℓ + 4}`) and ciphertexts (`G₁^{2 * ℓ + 4}`) are strictly linear in `ℓ + 1`, and
-streaming encryption (`linFHEncDetWord`) avoids logarithmic zip overhead via `LinearZip` and
-`StreamFoldFinal`.
+keys (`G₀^{2 * ℓ + 4}`) and ciphertexts (`G₁^{2 * ℓ + 4}`) have size linear in `ℓ + 1`, and the
+streaming ciphertext builder (`linFHEncDetWord`) avoids logarithmic zip overhead via `LinearZip`.
 
-This module provides the core algorithms, exact inner-product cancellation, bounded-`GT` decryption
-correctness/soundness/rejection, linear-time bit-word decoding (`decLinFHMskData`), and generic
-in-the-exponent key/ciphertext encoders (`linFHKeyInExp`, `linFHEncInExp`). Explicit linear-time
-encryption certificates and sub-exponential 5-stage security from `SubExpSXDH` live in companion
-modules.
+This module provides the core scheme algorithms, exact inner-product cancellation, bounded-`GT`
+decryption correctness/soundness/rejection, an unconditional degree-1/1 `O(|encList encNat v| + ℓ)`
+certificate for `padZero`, a `ComputableInOWithOutput` certificate for `decLinFHMskData.decode` in
+`O(|w| + (|frames| + 1) * (maxFrameLen + 1) ^ d)`, and generic in-the-exponent key/ciphertext
+encoders (`linFHKeyInExp`, `linFHEncInExp`). Explicit linear-in-`ℓ` (times `poly(κ)`) streaming
+runtime / `IsPPTOn` certificates for `linFHEncDetWord` and `linFHEnc` and sub-exponential 5-stage
+security from `SubExpSXDH` live in companion modules.
 
 ## Main definitions
 
 * `Cslib.Crypto.AdvancedEnc.IPFE.LinFHSlot`, `encLinFHSlot`, `decLinFHSlot`, `LinFHMskData`,
   `encLinFHMskData`, `decLinFHMskData`, `LinFHMsk`, `encLinFHMsk`: linear-size (`8 * ℓ + 6`
-  scalars) master secret key and linear-time decoder.
+  scalars) master secret key and total decoders (`dec_structure`).
 * `Cslib.Crypto.AdvancedEnc.IPFE.twoSlot`, `leftSlot`, `linFHKeyExps`, `linFHCtExps`:
-  double-slot embeddings and nested `ALS16` exponent vectors of length `2 * ℓ + 4`.
+  double-slot embeddings and nested `ALS16` exponent vectors of length `min |slots| |vec| + 4`.
 * `Cslib.Crypto.AdvancedEnc.IPFE.linFHSetupGivenDesc`, `linFHSetup`, `linFHKeyGen`, `linFHEnc`,
-  `linFHDecGT`, `linFHDec`, `linFHViewComp`, `linFHViewEnsemble`: executable `FH-IPFE` algorithms.
+  `linFHDecGT`, `linFHDec`, `linFHViewComp`, `linFHViewEnsemble`: word-level `ProbComp` / `Option`
+  / `PMF` `FH-IPFE` algorithms and real-view distribution (`noncomputable` specifications; uniform
+  strict-PPT / polynomial-time certificates live in the companion Time module).
 * `Cslib.Crypto.AdvancedEnc.IPFE.linFHEncDetWord`, `linFHKeyInExp`, `linFHEncInExp`:
   streaming ciphertext builder and generic in-the-exponent key/ciphertext encoders.
 
@@ -59,10 +64,11 @@ modules.
   bounded-`GT` decryption correctness, soundness, and malformed/out-of-range rejection.
 * `Cslib.Crypto.AdvancedEnc.IPFE.linFHKeyInExp_eq`, `linFHEncInExp_eq`: exact algebraic
   agreement of the in-the-exponent encoders with `linFHKeyExps` and `linFHCtExps`.
-* `Cslib.Crypto.AdvancedEnc.IPFE.linFHMsk_length_linear`,
-  `computableInOWithOutput_decLinFHMskData`, `linFHEncDetWord_eq`: linear `msk` size,
-  linear-time `msk` decoder certificate, and exact agreement of streaming encryption with
-  `linFHCtExps`.
+* `Cslib.Crypto.AdvancedEnc.IPFE.computableInDegree_padZero`,
+  `computableInOWithOutput_padZero`, `linFHMsk_length_linear`,
+  `computableInOWithOutput_decLinFHMskData`, `linFHEncDetWord_eq`: degree-1/1 zero-padding
+  certificate, linear `msk` size, streaming `msk` decoder certificate, and exact agreement of
+  streaming encryption with `linFHCtExps`.
 
 ## References
 
@@ -77,9 +83,12 @@ modules.
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
   Apache-2.0, commit `8b755031fb6c092f1aca190f0e1644b2e5198d9f`), including
   `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger), transitive
-  `PrimeOrderGroupFamily.groupMsmWord` / `negModNat` (Phillipp Schoppmann) and
-  `Cslib.Probability.ComputesInTimeOn` (Karn Seth, Samuel Schlesinger, Phillipp Schoppmann), and
-  `Decoder`, `StreamBatch.lean`, `LinearZip.lean` (Samuel Schlesinger).
+  `length_encNat_mono` (Christian Reitwiessner) and `PrimeOrderGroupFamily.groupMsmWord` /
+  `negModNat` (Phillipp Schoppmann), and `LinearZip.lean`, `Decoder.lean`,
+  `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Decoder/Commands.lean`,
+  `StreamPasses.lean`, `DualPairingAlgebra.lean`, `BoundedDLog.lean`, `SXDH.lean`,
+  `CslibFrontier/Tactic/PolyTime.lean`, and `CslibFrontier/Tactic/SuppCases.lean`
+  (Samuel Schlesinger).
 -/
 
 public section
@@ -90,7 +99,36 @@ open Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Probability
 open Cslib.Complexity.ZModLinAlg Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal Matrix
 
-/-! ### 1. Linear-size master secret key (`8 * ℓ + 6` scalars) and linear-time decoder -/
+/-! ### 1. Unconditional degree-1/1 certificate for `padZero` -/
+
+private theorem padZero_eq_take_append (ℓ : ℕ) (v : List ℕ) :
+    padZero ℓ v = (v ++ List.replicate ℓ 0).take ℓ := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  rw [length_padZero] at hi
+  rw [getElem_padZero, List.getElem_take, List.getD_eq_getElem?_getD]
+  by_cases hlt : i < v.length
+  · rw [List.getElem_append_left hlt, List.getElem?_eq_getElem hlt, Option.getD_some]
+  · have hge : v.length ≤ i := Nat.le_of_not_lt hlt
+    rw [List.getElem_append_right hge, List.getElem_replicate, List.getElem?_eq_none hge,
+      Option.getD_none]
+
+/-- Unconditional degree-1/1 linear-time and linear-space certificate for `padZero`. -/
+theorem computableInDegree_padZero :
+    ComputableInDegree (fun p : ℕ × List ℕ => padZero p.1 p.2)
+      (encProd encUnary (encList encNat)) (encList encNat) 1 1 :=
+  (ComputableInDegree.padRight_of_enc_nil (encA := encNat) (a := 0) rfl).of_enc_eq fun p =>
+    congrArg (encList encNat) (padZero_eq_take_append p.1 p.2)
+
+/-- Unconditional `O(|encList encNat v| + ℓ)` time and charged-workspace certificate for
+`padZero`. -/
+theorem computableInOWithOutput_padZero :
+    ComputableInOWithOutput (fun p : ℕ × List ℕ => padZero p.1 p.2)
+      (encProd encUnary (encList encNat)) (encList encNat)
+      (fun p => (encList encNat p.2).length + p.1)
+      (fun p => (encList encNat p.2).length + p.1) :=
+  computableInDegree_padZero.inO_one.mono 3 (fun p => by enc_len) (fun p => by enc_len)
+
+/-! ### 2. Linear-size master secret key (`8 * ℓ + 6` scalars) and streaming decoder -/
 
 /-- One double-slot coordinate of the nested `ALS16` master secret key:
 `(w_i, v_i, w'_{2 + i}, v'_{2 + i})`. -/
@@ -109,11 +147,6 @@ dec_structure encLinFHSlot decLinFHSlot : LinFHSlot where
 theorem decLinFHSlot_encLinFHSlot (sl : LinFHSlot) : decLinFHSlot.decode (encLinFHSlot sl) = sl :=
   decLinFHSlot.decode_enc sl
 
-@[fun_prop]
-theorem computableInPolyTime_decLinFHSlot :
-    ComputableInPolyTime decLinFHSlot.decode encBits encLinFHSlot :=
-  decLinFHSlot.computableInPolyTime
-
 /-- Pure scalar payload of the linear-`msk` FH-IPFE master secret key (`8 * ℓ + 6` scalars). -/
 structure LinFHMskData where
   /-- Outer `G₁`-DDH secret `a`. -/
@@ -131,73 +164,44 @@ structure LinFHMskData where
   /-- `2 * ℓ` four-scalar slot entries `((w_i, v_i), (w'_{2 + i}, v'_{2 + i}))`. -/
   slots : List LinFHSlot
 
-/-- Framed binary encoding of `LinFHMskData`. -/
-enc_structure encLinFHMskData : LinFHMskData where
-  a : encNat,
-  b : encNat,
-  w'0 : encNat,
-  w'1 : encNat,
-  v'0 : encNat,
-  v'1 : encNat,
-  slots : (encList encLinFHSlot)
+/-- Framed binary encoding and total polynomial-time decoder for `LinFHMskData`. -/
+dec_structure encLinFHMskData decLinFHMskData : LinFHMskData where
+  a : Decoder.nat,
+  b : Decoder.nat,
+  w'0 : Decoder.nat,
+  w'1 : Decoder.nat,
+  v'0 : Decoder.nat,
+  v'1 : Decoder.nat,
+  slots : (Decoder.list decLinFHSlot)
 
 /-- Tail bit word of `encLinFHMskData` holding the framed `slots` list. -/
 @[expose] def linFHMskDataSlotsTail (w : List Bool) : List Bool :=
   dropDelimited (dropDelimited (dropDelimited (dropDelimited (dropDelimited (dropDelimited w)))))
 
-/-- Explicit streaming bit-word decoder for `encLinFHMskData`. -/
-@[expose] def decLinFHMskData (w : List Bool) : LinFHMskData :=
-  let w1 := dropDelimited w
-  let w2 := dropDelimited w1
-  let w3 := dropDelimited w2
-  let w4 := dropDelimited w3
-  let w5 := dropDelimited w4
-  ⟨ofBits (undelimit w), ofBits (undelimit w1), ofBits (undelimit w2),
-    ofBits (undelimit w3), ofBits (undelimit w4), ofBits (undelimit w5),
-    (frames (linFHMskDataSlotsTail w)).map decLinFHSlot.decode⟩
-
-@[scoped grind =]
-theorem decLinFHMskData_encLinFHMskData (d : LinFHMskData) :
-    decLinFHMskData (encLinFHMskData d) = d := by
-  rcases d with ⟨a, b, w'0, w'1, v'0, v'1, slots⟩
-  unfold decLinFHMskData linFHMskDataSlotsTail
-  rw [encLinFHMskData_apply]
-  simp only [encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append,
-    frames_encList, List.map_map]
-  have hnat (n : ℕ) : ofBits (encNat n) = n := Decoder.nat.decode_enc n
-  simp only [hnat]
-  congr 1
-  exact (List.map_congr_left fun sl _ => decLinFHSlot_encLinFHSlot sl).trans (List.map_id slots)
-
 private theorem decLinFHMskData_cost_bound (dm cfr : ℕ) (w : List Bool)
     (hfr : (encList encBits (frames (linFHMskDataSlotsTail w))).length ≤ cfr * (w.length + 1)) :
     w.length + (w.length + (w.length + (w.length + (w.length + (w.length +
-      ((encBits w).length + w.length +
-        ((encProd encUnit (encList encBits) ((), frames (linFHMskDataSlotsTail w))).length +
-          ((frames (linFHMskDataSlotsTail w)).length + 1) *
-            ((encUnit ()).length +
-              listMax (fun a => (encBits a).length) (frames (linFHMskDataSlotsTail w)) + 1) ^
-                dm))))))) ≤
-    (cfr + 12) * (w.length +
+      (w.length + ((encList encBits (frames (linFHMskDataSlotsTail w))).length +
+        ((frames (linFHMskDataSlotsTail w)).length + 1) *
+          (listMax (fun a => (encBits a).length) (frames (linFHMskDataSlotsTail w)) + 1) ^
+            dm))))))) ≤
+    (cfr + 10) * (w.length +
       ((frames (linFHMskDataSlotsTail w)).length + 1) *
         (listMax List.length (frames (linFHMskDataSlotsTail w)) + 1) ^ dm + 1) := by
-  have hbd : (encProd encUnit (encList encBits) ((), frames (linFHMskDataSlotsTail w))).length ≤
-      cfr * (w.length + 1) + 1 := by
-    rw [length_encProd, encUnit_apply, List.length_nil]
-    dsimp only
-    omega
   have hlm : listMax (fun a => (encBits a).length) (frames (linFHMskDataSlotsTail w)) =
       listMax List.length (frames (linFHMskDataSlotsTail w)) := by
     simp only [encBits_apply]
-  rw [hlm, encBits_apply, encUnit_apply, List.length_nil, zero_add]
+  rw [hlm]
   set X := ((frames (linFHMskDataSlotsTail w)).length + 1) *
     (listMax List.length (frames (linFHMskDataSlotsTail w)) + 1) ^ dm
-  have hX : X ≤ (cfr + 12) * X := Nat.le_mul_of_pos_left X (by omega)
+  have hX : X ≤ (cfr + 10) * X := Nat.le_mul_of_pos_left X (by omega)
   nlinarith
 
-/-- Strictly linear-time `ComputableInOWithOutput` certificate for `decLinFHMskData`. -/
+/-- Streaming `ComputableInOWithOutput` certificate for `decLinFHMskData.decode`: time and charged
+workspace are `O(|w| + (|frames| + 1) * (maxFrameLen + 1) ^ d)` (linear in the number of slot
+frames, polynomial in maximum frame length). -/
 theorem computableInOWithOutput_decLinFHMskData :
-    ∃ d, ComputableInOWithOutput decLinFHMskData encBits encLinFHMskData
+    ∃ d, ComputableInOWithOutput decLinFHMskData.decode encBits encLinFHMskData
       (fun w => w.length + ((frames (linFHMskDataSlotsTail w)).length + 1) *
         (listMax List.length (frames (linFHMskDataSlotsTail w)) + 1) ^ d)
       (fun w => w.length + ((frames (linFHMskDataSlotsTail w)).length + 1) *
@@ -227,13 +231,12 @@ theorem computableInOWithOutput_decLinFHMskData :
   have hf3 := hnat.comp_linear (hund.comp_linear hw3)
   have hf4 := hnat.comp_linear (hund.comp_linear hw4)
   have hf5 := hnat.comp_linear (hund.comp_linear hw5)
-  obtain ⟨dm, hm⟩ := computableInO_streamMapWith (encS := encUnit) (encA := encBits)
-    (encB := encLinFHSlot) (fun q : Unit × List Bool => decLinFHSlot.decode q.2)
-    (computableInPolyTime_decLinFHSlot.comp (by polytime))
-  have hslots := hm.comp ((ComputableInOWithOutput.constZero ()).prod (hfr.comp_linear hw6))
+  obtain ⟨dm, hm⟩ := ComputableInOWithOutput.streamMap
+    (encA := encBits) (encB := encLinFHSlot) decLinFHSlot.computableInPolyTime
+  have hslots := hm.comp (hfr.comp_linear hw6)
   have hall := hf0.prod (hf1.prod (hf2.prod (hf3.prod (hf4.prod (hf5.prod hslots)))))
   obtain ⟨cfr, hcfr⟩ := (hfr.comp_linear hw6).length_le
-  refine ⟨dm, (hall.mono (cfr + 12) (fun w => ?_) (fun w => ?_)).of_enc_eq fun w => by
+  refine ⟨dm, (hall.mono (cfr + 10) (fun w => ?_) (fun w => ?_)).of_enc_eq fun w => by
     simp only [encLinFHMskData_apply]
     rfl⟩
   · simpa only [Function.comp_def, id_eq, linFHMskDataSlotsTail] using
@@ -263,29 +266,28 @@ enc_structure encLinFHMsk (F : PrimeOrderGroupFamily) : LinFHMsk F where
     d.slots.length = 2 * ℓ ∧
     ∀ sl ∈ d.slots, sl.w < q ∧ sl.v < q ∧ sl.w' < q ∧ sl.v' < q
 
-theorem length_encNat_le_of_lt {x q : ℕ} (hx : x < q) : (encNat x).length ≤ (encNat q).length := by
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hx.le
-
+/-- Encoded bit-length bound for a single `LinFHSlot` whose four scalars lie below `q`. -/
 theorem length_encLinFHSlot_le {q : ℕ} {sl : LinFHSlot}
     (h : sl.w < q ∧ sl.v < q ∧ sl.w' < q ∧ sl.v' < q) :
     (encLinFHSlot sl).length ≤ 9 * (encNat q).length + 4 := by
-  have h1 := length_encNat_le_of_lt h.1
-  have h2 := length_encNat_le_of_lt h.2.1
-  have h3 := length_encNat_le_of_lt h.2.2.1
-  have h4 := length_encNat_le_of_lt h.2.2.2
+  have h1 := length_encNat_mono h.1.le
+  have h2 := length_encNat_mono h.2.1.le
+  have h3 := length_encNat_mono h.2.2.1.le
+  have h4 := length_encNat_mono h.2.2.2.le
   rw [encLinFHSlot_apply]
   enc_len
 
+/-- Linear bit-length bound for `encLinFHMskData` under `IsBounded q ℓ`. -/
 theorem length_encLinFHMskData_le {q ℓ : ℕ} {d : LinFHMskData} (hb : d.IsBounded q ℓ) :
     (encLinFHMskData d).length ≤ (2 * ℓ + 1) * (18 * (encNat q).length + 12) +
       64 * (encNat q).length + 64 := by
   rcases hb with ⟨ha, hb0, hw0, hw1, hv0, hv1, hslen, hsl⟩
-  have ha' := length_encNat_le_of_lt ha
-  have hb' := length_encNat_le_of_lt hb0
-  have hw0' := length_encNat_le_of_lt hw0
-  have hw1' := length_encNat_le_of_lt hw1
-  have hv0' := length_encNat_le_of_lt hv0
-  have hv1' := length_encNat_le_of_lt hv1
+  have ha' := length_encNat_mono ha.le
+  have hb' := length_encNat_mono hb0.le
+  have hw0' := length_encNat_mono hw0.le
+  have hw1' := length_encNat_mono hw1.le
+  have hv0' := length_encNat_mono hv0.le
+  have hv1' := length_encNat_mono hv1.le
   have hslots : (encList encLinFHSlot d.slots).length ≤
       2 * ℓ * (2 * (9 * (encNat q).length + 4) + 1) := by
     simpa only [hslen] using
@@ -294,7 +296,7 @@ theorem length_encLinFHMskData_le {q ℓ : ℕ} {d : LinFHMskData} (hb : d.IsBou
     length_encProd, length_encProd]
   nlinarith
 
-/-! ### 2. Double-slot embeddings, nested `ALS16` exponents, and FH-IPFE algorithms -/
+/-! ### 3. Double-slot embeddings, nested `ALS16` exponents, and FH-IPFE algorithms -/
 
 /-- Concatenate two zero-padded `ℓ`-dimensional vectors into a `2 * ℓ`-dimensional double-slot
 vector. -/
@@ -362,7 +364,7 @@ theorem dotProduct_twoSlot (q ℓ : ℕ) (xL xR yL yR : List ℕ) :
           omega)⟩)
       fun j _ => by simp [toZModVec_apply]
 
-/-- Nested `ALS16` key-exponent vector of length `data.slots.length + 4` in `G₀`. -/
+/-- Nested `ALS16` key-exponent vector of length `min data.slots.length x2.length + 4` in `G₀`. -/
 @[expose] def linFHKeyExps (q : ℕ) (data : LinFHMskData) (x2 : List ℕ) (r : ℕ) : List ℕ :=
   let rb := (r * data.b) % q
   let paired := data.slots.zip x2
@@ -388,7 +390,8 @@ explicit modulus-zero guard for streaming state-size control. -/
   let ((_, sw), sv) := st
   (sw, sv)
 
-/-- Nested `ALS16` ciphertext-exponent vector of length `data.slots.length + 4` in `G₁`. -/
+/-- Nested `ALS16` ciphertext-exponent vector of length `min data.slots.length y2.length + 4` in
+`G₁`. -/
 @[expose] def linFHCtExps (q : ℕ) (data : LinFHMskData) (y2 : List ℕ) (s : ℕ) : List ℕ :=
   let sa := (s * data.a) % q
   let slotY := (data.slots.zip y2).map fun (sl, y) =>
@@ -408,20 +411,20 @@ theorem length_linFHCtExps {q : ℕ} {data : LinFHMskData} {y2 : List ℕ} {s : 
     (linFHCtExps q data y2 s).length = data.slots.length + 4 := by
   simp [linFHCtExps, hlen]
 
-/-- Streaming intermediate list `slotY = [((w'_i, v'_i), y_tilde_i)]` constructed via
-`padZeroFixed` and `zipFixed`. -/
+/-- Streaming intermediate list `slotY = [((w'_i, v'_i), y_tilde_i)]` constructed via `leftSlot`
+and `zipFixed`. -/
 @[expose] def linFHEncSlotY (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
     (data : LinFHMskData) (y : List ℕ) (s : ℕ) : List ((ℕ × ℕ) × ℕ) :=
   let q := P.G₀.order d
   let W := 9 * (encNat q).length + 8
   let sa := (s * data.a) % q
-  let yMod := y.map (· % q)
-  let y2 := padZeroFixed W ℓ yMod ++ List.replicate ℓ 0
+  let y2 := leftSlot ℓ (y.map (· % q))
   let paired := zipFixed encLinFHSlot encNat decLinFHSlot.decode ofBits W data.slots y2
   paired.map fun (sl, yi) => ((sl.w', sl.v'), (yi + s * sl.w + sa * sl.v) % q)
 
-/-- Streaming word-level deterministic ciphertext builder using `linFHEncSlotY`,
-realizing `linFHCtExps` in `G₁` with strictly linear time and zero logarithmic overhead. -/
+/-- Streaming word-level deterministic ciphertext builder using `linFHEncSlotY`, realizing
+`linFHCtExps` in `G₁` without logarithmic zip overhead (linear-in-`ℓ` times `poly(κ)` runtime
+certificates live in the companion Time module). -/
 @[expose] def linFHEncDetWord (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
     (data : LinFHMskData) (y : List ℕ) (s : ℕ) : List (List Bool) :=
   let q := P.G₀.order d
@@ -468,7 +471,8 @@ realizing `linFHCtExps` in `G₁` with strictly linear time and zero logarithmic
   let g0 := P.G₀.encode msk.desc (P.G₀.generator msk.desc)
   pure (exps.map fun e => P.G₀.smul (msk.desc, e, g0))
 
-/-- Streaming linear-time encryption of vector `y` in `G₁^{2 * ℓ + 4}`. -/
+/-- Streaming encryption of vector `y` in `G₁^{2 * ℓ + 4}` (uniform strict-PPT and linear-in-`ℓ`
+times `poly(κ)` runtime certificates live in the companion Time module). -/
 @[expose] noncomputable def linFHEnc (P : BiDecodablePairingGroupFamily) (κ : ℕ)
     (msk : LinFHMsk P.G₀) (y : List ℕ) : ProbComp (List (List Bool)) := do
   let s ← P.G₀.sampleExp κ msk.desc
@@ -485,9 +489,10 @@ realizing `linFHCtExps` in `G₁` with strictly linear time and zero logarithmic
     (sk ct : List (List Bool)) : Option ℤ :=
   match linFHDecGT P d ℓ sk ct with
   | none => none
-  | some gtWord => P.GT.toFamily.boundedDLog d B gtWord
+  | some gtWord => P.boundedDLogGT d B gtWord
 
-/-- Multi-key multi-ciphertext executable real view `(d, [sk_i], [ct_j])` as a `DPVSView`. -/
+/-- Multi-key multi-ciphertext real view `(d, [sk_i], [ct_j])` as a `DPVSView` (`ProbComp`
+specification; uniform strict-PPT realization lives in the companion Time module). -/
 @[expose] noncomputable def linFHViewComp (P : BiDecodablePairingGroupFamily) (κ ℓ : ℕ)
     (d : P.G₀.Desc) (X Y : List (List ℕ)) : ProbComp (DPVSView P.G₀) := do
   let msk ← linFHSetupGivenDesc P.G₀ κ ℓ d
@@ -501,7 +506,7 @@ realizing `linFHCtExps` in `G₁` with strictly linear time and zero logarithmic
   (S.setupLaw κ).bind fun d =>
     (ProbComp.eval (linFHViewComp S.P κ ℓ d X Y)).map (encDPVSView S.P.G₀)
 
-/-! ### 3. Generic in-the-exponent key and ciphertext encoders (for downstream PHFE reductions) -/
+/-! ### 4. Generic in-the-exponent key and ciphertext encoders (for downstream PHFE reductions) -/
 
 /-- Compute a nested `ALS16` key vector in `G₀^{2 * ℓ + 4}` directly from encoded `G₀` elements
 `x2Words = [x2_0]_0, ..., [x2_{2ℓ-1}]_0`, scalar `r`, and `data`. -/
@@ -537,7 +542,7 @@ elements `y2Words = [y2_0]_1, ..., [y2_{2ℓ-1}]_1`, scalar `s`, and `data`. -/
   let h3 := F.smul (d, sa, g1)
   [h0, h1, h2, h3] ++ yTilde
 
-/-! ### 4. Support invariants, exact algebraic cancellation, and decryption correctness -/
+/-! ### 5. Support invariants, exact algebraic cancellation, and decryption correctness -/
 
 /-- Every master secret key sampled by `linFHSetupGivenDesc` satisfies `IsBounded` and
 preserves `(desc, dim)`. -/
@@ -637,35 +642,31 @@ theorem linFHEncDetWord_eq (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
   set q := P.G₀.order d
   have hq : 0 < q := (P.G₀.prime_order d).pos
   set W := 9 * (encNat q).length + 8
-  have hyMod : ∀ a ∈ y.map (· % q), (encNat a).length ≤ W := fun a ha => by
-    rcases List.mem_map.mp ha with ⟨z, _, rfl⟩
-    exact (length_encNat_le_of_lt (Nat.mod_lt z hq)).trans (by omega)
-  have hrep : List.replicate ℓ 0 = padZero ℓ [] :=
-    List.ext_getElem (by simp) fun i hi _ => by simp [padZero]
-  have hy2 : ∀ a ∈ padZero ℓ (y.map (· % q)) ++ List.replicate ℓ 0, (encNat a).length ≤ W := by
+  have hy2 : ∀ a ∈ leftSlot ℓ (y.map (· % q)), (encNat a).length ≤ W := by
     intro a ha
     rcases List.mem_append.mp ha with h | h
     · rcases List.mem_map.mp h with ⟨i, _, rfl⟩
       by_cases hi : i < (y.map (· % q)).length
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-        exact hyMod _ (List.getElem_mem hi)
+        rcases List.mem_map.mp (List.getElem_mem hi) with ⟨z, _, hz⟩
+        rw [← hz]
+        exact (length_encNat_mono (Nat.mod_lt z hq).le).trans (by omega)
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi),
           Option.getD_none]
         simp [encNat_apply]
-    · rw [(List.mem_replicate.mp h).2]
+    · rcases List.mem_map.mp h with ⟨_, _, rfl⟩
       simp [encNat_apply]
   have hslotY : linFHEncSlotY P d ℓ data y s =
       (data.slots.zip (leftSlot ℓ y)).map fun (sl, yi) =>
         ((sl.w', sl.v'), (yi + s * sl.w + s * data.a % q * sl.v) % q) := by
     unfold linFHEncSlotY
     dsimp only
-    rw [show P.G₀.order d = q from rfl, padZeroFixed_eq_padZero hyMod,
+    rw [show P.G₀.order d = q from rfl,
       zipFixed_eq_zip decLinFHSlot_encLinFHSlot
         (fun n => show ofBits (encNat n) = n from Decoder.nat.decode_enc n)
-        (fun sl hsl => (length_encLinFHSlot_le (hb.2.2.2.2.2.2.2 sl hsl)).trans (by omega)) hy2,
-      hrep]
+        (fun sl hsl => (length_encLinFHSlot_le (hb.2.2.2.2.2.2.2 sl hsl)).trans (by omega)) hy2]
     refine List.ext_getElem (by simp [leftSlot, twoSlot]) fun i hi _ => ?_
-    simp only [List.length_map, List.length_zip, List.length_append, length_padZero] at hi
+    simp only [List.length_map, List.length_zip, length_leftSlot] at hi
     have hlen1 : (leftSlot ℓ (y.map (· % q))).length = ℓ + ℓ := by simp [leftSlot, twoSlot]
     have hlen2 : (leftSlot ℓ y).length = ℓ + ℓ := by simp [leftSlot, twoSlot]
     have hp1 : (padZero ℓ (y.map (· % q))).length = ℓ := length_padZero _ _
@@ -746,7 +747,6 @@ theorem linFHKeyExps_zmod_coords {q L : ℕ} [NeZero q] (data : LinFHMskData)
       ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, negModNat_natCast, h]
     ring
   · have hxi : i.val < x2.length := hx.symm ▸ i.isLt
-    have hlen : (4 : ℕ) ≤ i.val + 4 := by omega
     simp only [v, toZModVec_apply, linFHKeyExps, List.getD_eq_getElem?_getD]
     rw [List.getElem?_append_right (by simp), show ([_, _, _, _] : List ℕ).length = 4 from rfl,
       Nat.add_sub_cancel, List.getElem?_map, hzipX, List.getElem?_ofFn,
@@ -900,7 +900,7 @@ theorem linFHDec_correct (P : BiDecodablePairingGroupFamily) {κ ℓ B : ℕ} {d
     linFHDec P d ℓ B sk ct = some z := by
   unfold linFHDec
   rw [linFHDecGT_correct P hmsk hsk hct, ← hz]
-  exact P.GT.toFamily.boundedDLog_encode_smul hBq hzB
+  exact P.boundedDLogGT_encode_smul hBq hzB
 
 /-- Centered-representative bounded-range decryption correctness (`ZMod.valMinAbs`). -/
 theorem linFHDec_correct_valMinAbs (P : BiDecodablePairingGroupFamily) {κ ℓ B : ℕ} {d : P.G₀.Desc}
@@ -933,7 +933,7 @@ theorem linFHDec_sound (P : BiDecodablePairingGroupFamily) {d : P.G₀.Desc} {�
     cases h
   | some w =>
     rw [hgt] at h
-    obtain ⟨hz, hw⟩ := P.GT.toFamily.boundedDLog_sound h
+    obtain ⟨hz, hw⟩ := P.boundedDLogGT_sound h
     exact ⟨hz, by rw [hw]⟩
 
 /-- Strict malformed-length rejection for `linFHDec`. -/
@@ -946,13 +946,12 @@ theorem linFHDec_eq_none_of_length_ne (P : BiDecodablePairingGroupFamily) (d : P
     rcases hne with h | h <;> simp [h]
   simp [linFHDec, hgt]
 
-/-- Strict out-of-range rejection when `|valMinAbs ⟨x, y⟩| > B` and `2 * B < q`. -/
+/-- Strict out-of-range rejection when `|valMinAbs ⟨x, y⟩| > B`. -/
 theorem linFHDec_eq_none_of_gt (P : BiDecodablePairingGroupFamily) {κ ℓ B : ℕ} {d : P.G₀.Desc}
     {msk : LinFHMsk P.G₀} {sk ct : List (List Bool)} {x y : List ℕ}
     (hmsk : msk ∈ (ProbComp.eval (linFHSetupGivenDesc P.G₀ κ ℓ d)).support)
     (hsk : sk ∈ (ProbComp.eval (linFHKeyGen P κ msk x)).support)
     (hct : ct ∈ (ProbComp.eval (linFHEnc P κ msk y)).support)
-    (hBq : 2 * B < P.G₀.order d)
     (hgt : B < (ZMod.valMinAbs
       (dotProduct (toZModVec (P.G₀.order d) ℓ x) (toZModVec (P.G₀.order d) ℓ y))).natAbs) :
     linFHDec P d ℓ B sk ct = none := by
@@ -963,9 +962,9 @@ theorem linFHDec_eq_none_of_gt (P : BiDecodablePairingGroupFamily) {κ ℓ B : �
   unfold linFHDec
   rw [linFHDecGT_correct P hmsk hsk hct]
   dsimp only
-  change P.GT.toFamily.boundedDLog d B (P.GT.encode d (val • P.GT.generator d)) = none
+  change P.boundedDLogGT d B (P.GT.encode d (val • P.GT.generator d)) = none
   rw [← ZMod.coe_valMinAbs val]
-  exact P.GT.toFamily.boundedDLog_eq_none_of_gt hgt hnowrap
+  exact P.boundedDLogGT_eq_none_of_gt hgt hnowrap
 
 /-- Exact agreement of `linFHKeyInExp` with `linFHKeyExps` encoded in `F`. -/
 theorem linFHKeyInExp_eq (F : PrimeOrderGroupFamily) (d : F.Desc) (data : LinFHMskData)
