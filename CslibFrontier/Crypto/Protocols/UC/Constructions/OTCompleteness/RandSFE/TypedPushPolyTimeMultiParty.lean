@@ -96,19 +96,6 @@ variable {n : ℕ} {NQ NR AdvQ AdvR : Type}
   {A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR AdvQ AdvR}
   {B : Finset (Fin n) → ℕ}
 
-private theorem advantage_of_extBounded {Cset : Finset (Fin n)} {Z : SFEEnv n AdvQ AdvR} {κ q : ℕ}
-    {z : List Bool} {ε : ℝ≥0}
-    (h : ∀ Z' : SFEEnv n _ _,
-      OracleComp.IsQueryBounded (absorbAdversary Cset (dummyAdversary n _ _) Z' κ z) q →
-      advantage π φ (dummyAdversary n _ _) (compSim D (dummyAdversary n _ _)) Cset Z' κ z ≤ ε)
-    (hq : ProbOracleComp.IsQueryBounded (absorbAdversary Cset A Z κ z) q) :
-    advantage π φ A (compSim D A) Cset Z κ z ≤ ε := by
-  rw [advantage_compSim]
-  obtain ⟨prog, hprog, hle⟩ := exists_isQueryBounded_env_advantage_le _ _ _ _ Cset _ hq
-  have h' := h (fun _ _ => prog) (by rwa [absorbAdversary_dummy])
-  rw [advantage_compSim, absorbAdversary_dummy] at h'
-  exact hle.trans h'
-
 private theorem typedPush_pointwise (hD : ∀ κ Cset, (D κ Cset).IsExtQueryBounded (B Cset))
     {Cset : Finset (Fin n)} {Z : SFEEnv n AdvQ AdvR} {κ : ℕ} {z : List Bool}
     {bZ tA fuel₁ fuel₂ : ℕ} (hZ : (Z κ z).IsQueryBounded bZ) (hA : (A κ Cset).IsExtQueryBounded tA)
@@ -216,9 +203,9 @@ end Transfer
 
 /-! ### Endpoints -/
 
-/-- **Intermediate `UC.TypedPush` lift toward `#1212` and `#5285` over ideal explicit broadcast
-`fMultiBCWord`, `fMultiHComWord`, and pairwise `fHComMulWord`** (`_of_syncBarrier` stand-ins and
-pull-bridge embedding; see the module docstring).
+/-- **Intermediate `UC.TypedPush` lift toward `#1212`, `#5285`, and `#5293` over ideal explicit
+broadcast `fMultiBCWord`, `fMultiHComWord`, and pairwise `fHComMulWord`** (`_of_syncBarrier`
+stand-ins and pull-bridge embedding; see the module docstring).
 
 For every polynomial-time `F` with unary-computable widths there is a uniform circuit family `C`
 computing the padded bits of `F` such that `randSFEProtocolOfBC` is uniform strict PPT with
@@ -336,14 +323,14 @@ theorem exists_ucTypedPush_randSFEOfBC_fsfeRandPolyTime_of_syncBarrier (n : ℕ)
       let ⟨w, _, cw⟩ := hwit A hA
       ⟨w, cw⟩) hppt
 
-/-- **Intermediate `UC.TypedPush` lift toward `#1212` and `#5285` over ideal pairwise `fHCom2Word`
-and `fHComMulWord`** with implicit authenticated broadcast (`_of_syncBarrier` stand-ins and
-pull-bridge embedding; see the module docstring).
+/-- **Intermediate `UC.TypedPush` lift toward `#1212`, `#5285`, and `#5293` over ideal pairwise
+`fHCom2Word` and `fHComMulWord`** with implicit authenticated broadcast (`_of_syncBarrier`
+stand-ins and pull-bridge embedding; see the module docstring).
 
 Same guarantees as `exists_ucTypedPush_randSFEOfBC_fsfeRandPolyTime_of_syncBarrier` for
 `randSFEProtocolOfHCom2`, with error `maliciousGMWCircuitFamilyOfHCom2Err` and ideal budget
 `randSFESimOfBitOTExtBound`. The pointwise bound gains the `Cset`-independent opening term
-`n * authGMWMultiCap n cap κ / 2 ^ (κ + 1)`; equality at `∅` holds by
+`n * authGMWMultiCap n cap κ / 2 ^ (κ + 1)`; equality at `∅` and `Finset.univ` holds by
 `eval_exec_randSFEOfHCom2_eq_of_empty_or_univ`. -/
 theorem exists_ucTypedPush_randSFEOfHCom2_fsfeRandPolyTime_of_syncBarrier (n : ℕ) [NeZero n]
     {wIn wRand wOut : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
@@ -451,9 +438,9 @@ theorem exists_ucTypedPush_randSFEOfHCom2_fsfeRandPolyTime_of_syncBarrier (n : �
       let ⟨w, _, cw⟩ := hwit A hA
       ⟨w, cw⟩) hppt
 
-/-- **Intermediate `UC.TypedPush` lift toward `#1212` and `#5285` over ideal pairwise `fHCom2Word`
-and local bit OT `fot Bool`** with implicit authenticated broadcast (`_of_syncBarrier` stand-ins and
-pull-bridge embedding; see the module docstring).
+/-- **Intermediate `UC.TypedPush` lift toward `#1212`, `#5285`, and `#5293` over ideal pairwise
+`fHCom2Word` and local bit OT `fot Bool`** with implicit authenticated broadcast (`_of_syncBarrier`
+stand-ins and pull-bridge embedding; see the module docstring).
 
 Same structure as `exists_ucTypedPush_randSFEOfBC_fsfeRandPolyTime_of_syncBarrier` for
 `randSFEProtocolOfHCom2OT`, with the call-indexed error `randSFEOfHCom2OTErr` at
@@ -564,9 +551,18 @@ theorem exists_ucTypedPush_randSFEOfHCom2OT_fsfeRandPolyTime_of_syncBarrier (n :
   have hD := isExtQueryBounded_randSFESimOfHCom2OT n wIn wRand wOut C
   have hadv {AdvQ AdvR : Type} (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
       (RandSFEOfHCom2OTNetQ n) (RandSFEOfHCom2OTNetR n) AdvQ AdvR) {Cset : Finset (Fin n)}
-      {Z : SFEEnv n AdvQ AdvR} {κ q : ℕ} {z : List Bool} :=
-    advantage_of_extBounded (A := A) (Z := Z) fun Z' =>
-      (hpt (dummyAdversary n _ _) Cset Z' κ z).1 q
+      {Z : SFEEnv n AdvQ AdvR} {κ q : ℕ} {z : List Bool}
+      (hq : ProbOracleComp.IsQueryBounded (absorbAdversary Cset A Z κ z) q) :
+      advantage (randSFEProtocolOfHCom2OT n wIn wRand wOut C)
+        (fsfeRandPolyTime n wIn wRand wOut F).toProtocol A
+        (compSim (randSFESimOfHCom2OT n wIn wRand wOut C) A) Cset Z κ z ≤
+        randSFEOfHCom2OTErr n wIn wRand wOut C κ q := by
+    rw [advantage_compSim]
+    obtain ⟨prog, hprog, hle⟩ := exists_isQueryBounded_env_advantage_le _ _ _ _ Cset _ hq
+    have h' := (hpt (dummyAdversary n _ _) Cset (fun _ _ => prog) κ z).1 q
+      (by rwa [absorbAdversary_dummy])
+    rw [advantage_compSim, absorbAdversary_dummy] at h'
+    exact hle.trans h'
   refine ⟨C, hcode, hC, hπ, hneg, fun A Cset Z κ z bZ tA fuel₁ fuel₂ hZ hA hf₁ hf₂ => ?_,
     fun A _ _ _ _ hsuff hq => typedPush_indist hD hsuff fun κ r test hw =>
       (hq κ r test hw).elim (fun hex => ((hpt A test.corrupted test.env κ test.aux).2 hex).trans
@@ -654,7 +650,8 @@ private example : ∃ C : (κ : ℕ) → Circuit Boolean.signature (3 * w1 κ + 
 
 /-- Exactness and asymmetric timeouts at `n = 3` for the explicit-broadcast and commitment
 endpoints: equal output distributions at `∅` once the fuels meet `5` and `7`, and, at `Finset.univ`,
-advantage `1` at equal fuel `4` but `0` at fuel `5`. -/
+advantage `1` at equal fuel `4` but `0` at fuel `5` (for an arbitrary circuit, directly against the
+simulator). -/
 private example (z : List Bool) :
     let ideal := (fsfeRandPolyTime 3 w1 w1 w1 coinShare3).toProtocol
     (∃ C, let Z := pushProbeEnv (.inr (.inl ()))

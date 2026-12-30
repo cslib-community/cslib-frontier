@@ -370,7 +370,7 @@ simulator `S` (in particular `randSFEProtocolOfBC`, `randSFEProtocolOfHCom2`, an
 `randSFEProtocolOfHCom2OT`): on `bZ` coin-sharing probes the ideal run times out below
 `ucPullBridgeFuel bZ 0 = 2 * bZ + 1` and accepts from there on, whereas the real run needs
 `ucPullBridgeFuel bZ 1 = 4 * bZ + 1`. The advantage is `1` below the real threshold (including equal
-fuels) and `0` from it on: a scheduler timeout, not an attack. -/
+fuels for `bZ ≥ 1`) and `0` from it on: a scheduler timeout, not an attack. -/
 theorem eval_run_ucTypedPushSystem_randSFECompose_univ_probe_threshold {n : ℕ} {NQ NR : Type}
     (wRand : ℕ → ℕ) (ρ : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NQ NR)
     (φ : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) (SFEBackdoor n)

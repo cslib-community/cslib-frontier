@@ -1003,21 +1003,21 @@ section SinglePartySharpness
 variable (wIn wRand wOut : ℕ → ℕ)
   (C : (κ : ℕ) → Circuit Boolean.signature (1 * wIn κ + wRand κ) (1 * wOut κ)) (κ : ℕ)
 
-/-- `2` is the least external-query budget of `randSFESimOfHCom2` at `n = 1`, `Cset = ∅`. -/
+/-- Least budget `2` of `randSFESimOfHCom2` at `n = 1`, `Cset = ∅` over arbitrary pre-states. -/
 theorem isLeast_extQueryBound_randSFESimOfHCom2_empty_one :
     IsLeast {b | (randSFESimOfHCom2 1 wIn wRand wOut C κ ∅).IsExtQueryBounded b} 2 :=
   isLeast_succ (isExtQueryBounded_randSFESimOfHCom2 1 wIn wRand wOut C κ ∅) fun h =>
     not_isExtQueryBounded_randSFESimOfBitOT_empty_one wIn wRand wOut C κ
       ((isExtQueryBounded_randSFESimOfHCom2_iff 1 wIn wRand wOut C κ ∅ le_rfl).mp h)
 
-/-- `2` is the least external-query budget of `randSFESimOfHCom2OT` at `n = 1`, `Cset = ∅`. -/
+/-- Least budget `2` of `randSFESimOfHCom2OT` at `n = 1`, `Cset = ∅` over arbitrary pre-states. -/
 theorem isLeast_extQueryBound_randSFESimOfHCom2OT_empty_one :
     IsLeast {b | (randSFESimOfHCom2OT 1 wIn wRand wOut C κ ∅).IsExtQueryBounded b} 2 :=
   isLeast_succ (isExtQueryBounded_randSFESimOfHCom2OT 1 wIn wRand wOut C κ ∅) fun h =>
     not_isExtQueryBounded_randSFESimOfBitOT_empty_one wIn wRand wOut C κ
       ((isExtQueryBounded_randSFESimOfHCom2OT_iff 1 wIn wRand wOut C κ ∅ le_rfl).mp h)
 
-/-- `3` is the least external-query budget of `randSFESimOfBC` at `n = 1`, `Cset = ∅`: on
+/-- Least budget `3` of `randSFESimOfBC` at `n = 1`, `Cset = ∅` over arbitrary pre-states: on
 `startOpen`, `relayOne` polls the ideal functionality twice before `authGMWSimWord` queries it. -/
 theorem isLeast_extQueryBound_randSFESimOfBC_empty_one :
     IsLeast {b | (randSFESimOfBC 1 wIn wRand wOut C κ ∅).IsExtQueryBounded b} 3 := by
