@@ -37,13 +37,22 @@ register_result "uc-typedpush-oblivious-transfer" where
     compSim (pvwOTSim F d) A under explicit per-run environment query bounds bZ, per-activation \
     adversary external-query bounds tA, and sufficient scheduler fuel ucPullBridgeFuel bZ tA \
     (real) and ucPullBridgeFuel bZ (4 * tA) (ideal): (1) reachable-run sampling-call budgets \
-    for both real and simulated ideal ucTypedPushSystem runs for all fuel; (2) concrete \
+    for both real and simulated ideal ucTypedPushSystem runs for all fuel (given total-call \
+    bounds (A kappa C).IsBounded qA and OracleComp.IsQueryBounded (Z kappa z) qZ, using the \
+    tight simulator budget 6 * (kappa + |encNat (F.order (d kappa))|) + 1); (2) concrete \
     zero-timeout completion and TV-distance (Game.advantage) bounds of 0 (C = {0, 1}), \
     (F.order (d kappa))⁻¹ + 6 / 2 ^ kappa (C = {0}), and ddhAdv(pvwDDHDistinguisherSampled) \
     + 6 * (F.order (d kappa))⁻¹ + 25 / 2 ^ kappa (0 ∉ C); (3) unconditional statistical \
     Game.IndistinguishableWithin over ucTypedPushGame when sender 0 ∈ C; (4) asymptotic \
-    Computational.Close in UC.TypedPush from PrimeOrderGroupFamily.DDH \
-    (fun n => PMF.pure (d n)) and ComputableInPolyTime d encUnary F.encDesc (quantifying over \
-    uniform strict-PPT auxiliary-input samplers, not non-uniform advice); and (5) exact honest \
-    completeness on honestPVWOTEnv (ucPullBridgeFuel 7 1 = 29) together with a sharp \
-    10 < 11 <= ucPullBridgeFuel 4 1 = 17 timeout and advantage-1 separation on abortPVWOTEnv."
+    Computational.Close in UC.TypedPush (at shared fuel >= ucPullBridgeFuel (bZ kappa z) \
+    (4 * tA kappa)) from PrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)) for strict-PPT \
+    adversaries A.IsPPT pvwOTRealNetPort control and environments admitted by \
+    (pvwOTSource control).Tests fotBoolPartyPort control A C Z (strict-PPT Z satisfying the \
+    reply cap Computational.AdversaryCap), quantifying over uniform strict-PPT auxiliary-input \
+    samplers (not non-uniform advice), without assuming ComputableInPolyTime d encUnary F.encDesc \
+    (strict-PPT certification of compSim (pvwOTSim F d) A is separate via isPPT_compSim_pvwOTSim \
+    when d is polynomial-time computable); and (5) exact honest completeness on honestPVWOTEnv \
+    (ucPullBridgeFuel 7 1 = 29) together with a sharp 10 < 11 <= ucPullBridgeFuel 4 1 = 17 \
+    timeout and advantage-1 separation on abortPVWOTEnv (C = empty), comparing pvwOTProtocol F d \
+    under dummyAdversary directly against (fot Bool).toProtocol with pvwOTSim F d (not wrapped in \
+    compSim) at ideal fuel >= ucPullBridgeFuel 4 4."

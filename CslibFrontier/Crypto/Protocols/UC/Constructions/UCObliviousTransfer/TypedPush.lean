@@ -10,11 +10,14 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Realize
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -36,11 +39,14 @@ This module lifts `fcrs`-hybrid shifted-key PVW08 1-out-of-2 oblivious transfer
   `0 ∈ C`, security is unconditional (`(F.order (d κ))⁻¹ + 6 / 2 ^ κ` for `C = {0}`, `0` for
   `{0, 1}`). When `0 ∉ C`, concrete TV-distance security reduces to strict-PPT distinguisher
   `pvwDDHDistinguisherSampled` (`+ 6 * (F.order (d κ))⁻¹ + 25 / 2 ^ κ`), yielding asymptotic
-  `Computational.Close` from `PrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n))` and
-  `ComputableInPolyTime d encUnary F.encDesc`.
+  `Computational.Close` from `PrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n))` for strict-PPT
+  adversaries (`A.IsPPT pvwOTRealNetPort control`) and `pvwOTSource` testers (without requiring
+  `ComputableInPolyTime d encUnary F.encDesc`, which is only needed separately to certify
+  `compSim (pvwOTSim F d) A` as strict PPT via `isPPT_compSim_pvwOTSim`).
 * **Fuel sharpness:** `abortPVWOTEnv` (`bZ = 4`) exhibits exact threshold `10 < 11 ≤
   ucPullBridgeFuel 4 1 = 17` on `pvwOTProtocol` with `dummyAdversary` (`fuel ≤ 10` times out with
-  `Game.advantage = 1`; `fuel ≥ 11` decides `true` with probability `1`).
+  `Game.advantage = 1` against `fot Bool` with `pvwOTSim F d` directly; `fuel ≥ 11` decides `true`
+  with probability `1`).
 
 ## Main results
 * Budgets: `isBounded_pvwOTProtocol`, `isExtQueryBounded_pvwOTSim`, `isBounded_pvwOTSim`,
@@ -67,65 +73,29 @@ open scoped ENNReal NNReal
 
 section Budgets
 
-private theorem sampleNonzeroExp_isQueryBounded (F : PrimeOrderGroupFamily) (κ : ℕ)
-    (desc : F.Desc) :
-    (F.sampleNonzeroExp κ desc).IsQueryBounded (κ + (encNat (F.order desc)).length) := by
-  simpa only [PrimeOrderGroupFamily.sampleNonzeroExp, ProbComp.sampleModNat,
-    ProbComp.sampleBinaryNat, OracleComp.isCostBounded_map_iff, Nat.mul_one] using
-    Cslib.BitString.isCostBounded_sampleList (fun _ => 1) (κ + (encNat (F.order desc)).length)
-
 private theorem isQueryBounded_pvwSampleEncPairSampled (F : PrimeOrderGroupFamily)
     (desc : F.Desc) (κ : ℕ) (crs : CRSTriple) (pk : PVWRecvMsg) (msgs : OTMessages Bool) :
     (pvwSampleEncPairSampled F desc κ crs pk msgs).IsQueryBounded
       (4 * (κ + (encNat (F.order desc)).length)) := by
-  have h1 := sampleNonzeroExp_isQueryBounded F κ desc
+  have h1 := F.sampleNonzeroExp_isQueryBounded κ desc
   unfold pvwSampleEncPairSampled
-  exact (h1.bind fun _ => h1.bind fun _ => h1.bind fun _ => h1.bind fun _ =>
-    .pure _ 0).mono (by omega)
-
-private theorem isQueryBounded_pvwCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
-    (pvwCRS F d κ).IsQueryBounded (2 * (κ + (encNat (F.order (d κ))).length)) := by
-  have h1 := F.sampleExp_isQueryBounded κ (d κ)
-  unfold pvwCRS
-  exact (h1.bind fun _ => h1.bind fun _ => .pure _ 0).mono (by omega)
+  exact (h1.bind fun _ => h1.bind fun _ => h1.bind fun _ => h1.bind_pure).mono (by omega)
 
 private theorem isQueryBounded_pvwStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (ocrs : Option CRSTriple)
     (q : (Fin 2 × OTInput Bool) ⊕ PVWNetQ) (stRaw : PVWState) :
     (pvwStep F desc κ C ocrs q stRaw).IsQueryBounded
       (4 * (κ + (encNat (F.order desc)).length)) := by
-  rcases q with ⟨i, _ | b | _⟩ | (_ | pk | _ | ct | _) <;> simp only [pvwStep] <;>
-    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_ <;> split_ifs
-  all_goals try exact .pure _ _
-  all_goals
-    first
-    | (cases (sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (F.order desc) stRaw).senderMsgs <;> exact .pure _ _)
-    | (cases (sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (F.order desc) stRaw).recvChoice <;> cases ocrs <;>
-        first | exact .pure _ _ | exact ((sampleNonzeroExp_isQueryBounded
-          F.toPrimeOrderGroupFamily κ desc).bind fun _ => .pure _ 0).mono (by omega))
-    | (cases (sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (F.order desc) stRaw).senderMsgs <;>
-      cases (sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (F.order desc) stRaw).senderCT <;> cases ocrs <;> dsimp only <;>
-      first | exact .pure _ _ | exact ((isQueryBounded_pvwSampleEncPairSampled
-        F.toPrimeOrderGroupFamily desc κ _ _ _).bind fun _ => .pure _ 0).mono (by omega))
-    | (cases (sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (F.order desc) stRaw).recvOut <;>
-      cases (sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (F.order desc) stRaw).recvChoice <;> dsimp only <;> exact .pure _ _)
-
-private theorem isCostBounded_sample_const {Query : Type} {spec : Query → Type} {α : Type}
-    {sp : ProbComp α} {b sCost qCost : ℕ} (h : sp.IsQueryBounded b) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (ProbOracleComp.sample (spec := spec) sp) (b * sCost) := by
-  induction h with
-  | pure a n => exact .pure a _
-  | liftBind q cont n _ ih =>
-    rw [ProbOracleComp.sample_bind, ProbOracleComp.sample, OracleComp.substitute_query]
-    exact ((OracleComp.IsCostBounded.query (Sum.inl q)).bind ih).mono
-      (by simp [Nat.add_mul, Nat.add_comm])
+  have hnz := F.toPrimeOrderGroupFamily.sampleNonzeroExp_isQueryBounded κ desc
+  have hpair := isQueryBounded_pvwSampleEncPairSampled F.toPrimeOrderGroupFamily desc κ
+  rcases q with ⟨_, _ | _ | _⟩ | (_ | _ | _ | _ | _) <;>
+    dsimp only [pvwStep] <;>
+    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_ <;>
+    repeat' first
+      | exact .pure _ _
+      | split
+      | exact hnz.bind_pure.mono (by omega)
+      | exact (hpair _ _ _).bind_pure
 
 private theorem isCostBounded_sampleOnly_pvwOTHybridAt (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (κ : ℕ) (C : Finset (Fin 2))
@@ -136,33 +106,17 @@ private theorem isCostBounded_sampleOnly_pvwOTHybridAt (F : DecodablePrimeOrderG
   have hstep' (ocrs) : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
       (ProbOracleComp.sample (spec := partySpec 2 Unit CRSTriple)
         (pvwStep F desc κ C ocrs q stRaw))
-      (4 * (κ + (encNat (F.order desc)).length)) := by
-    simpa only [Nat.mul_one] using
-      isCostBounded_sample_const (sCost := 1) (qCost := 0)
-        (isQueryBounded_pvwStep F desc κ C ocrs q stRaw)
-  rcases q with ⟨i, _ | b | _⟩ | (_ | pk | _ | ct | _)
-  · exact hstep' none
-  · dsimp only [pvwOTHybridAt, StateT.run]
+      (4 * (κ + (encNat (F.order desc)).length)) :=
+    (Machine.isQueryBounded_sample (isQueryBounded_pvwStep F desc κ C ocrs q stRaw)).of_le
+      fun x => by cases x <;> simp
+  rcases q with ⟨_, _ | _ | _⟩ | (_ | _ | _ | _ | _) <;>
+    dsimp only [pvwOTHybridAt, StateT.run] <;>
+    try exact hstep' none
+  all_goals
     split_ifs
     · exact hstep' none
-    · refine ((OracleComp.IsCostBounded.query
-        (cost := Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.inr (1, ()))).bind
-        fun ocrs => hstep' ocrs).mono ?_
-      simp only [Sum.elim_inr, Nat.zero_add]
-      exact le_rfl
-  · exact hstep' none
-  · exact hstep' none
-  · dsimp only [pvwOTHybridAt, StateT.run]
-    split_ifs
-    · exact hstep' none
-    · refine ((OracleComp.IsCostBounded.query
-        (cost := Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.inr (0, ()))).bind
-        fun ocrs => hstep' ocrs).mono ?_
-      simp only [Sum.elim_inr, Nat.zero_add]
-      exact le_rfl
-  · exact hstep' none
-  · exact hstep' none
-  · exact hstep' none
+    · exact (OracleComp.IsCostBounded.query
+        (cost := Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.inr _)).bind_zero_left hstep'
 
 /-- Total per-activation sampling budget `4 * (κ + |encNat (F.order (d κ))|)` for
 `pvwOTProtocol F d κ C` across every static corruption set `C`. -/
@@ -179,11 +133,14 @@ theorem isBounded_pvwOTProtocol (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
       · exact .pure _ _
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.pure _ _)
   refine ⟨?_, fun q ⟨sH, sC⟩ => ?_⟩
-  · change OracleComp.IsQueryBounded
+  · have hexp := F.toPrimeOrderGroupFamily.sampleExp_isQueryBounded κ (d κ)
+    have hcrs : (pvwCRS F.toPrimeOrderGroupFamily d κ).IsQueryBounded
+        (2 * (κ + (encNat (F.order (d κ))).length)) :=
+      (hexp.bind fun _ => hexp.bind_pure).mono (by omega)
+    change OracleComp.IsQueryBounded
       (P.init >>= fun s₂ => (pvwOTHybrid F d κ C).init >>= fun s₁ => pure (s₁, s₂))
       (4 * (κ + (encNat (F.order (d κ))).length))
-    refine ((isQueryBounded_pvwCRS F.toPrimeOrderGroupFamily d κ).bind fun _ =>
-      (OracleComp.IsCostBounded.pure () 0).bind fun _ => .pure _ 0).mono ?_
+    refine (hcrs.bind fun _ => (OracleComp.IsCostBounded.pure () 0).bind fun _ => .pure _ 0).mono ?_
     omega
   · have hW : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
         (((hybridWrap (NQ := RoutedNetQ 2 Unit Unit) (NR := RoutedNetR CRSTriple CRSTriple)
@@ -215,161 +172,72 @@ theorem isBounded_pvwOTProtocol (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
           exact hP0 j s) hW sC
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hrun
 
-private theorem isCostBounded_pvwSimSampleBind {α : Type} {sCost qCost : ℕ}
-    {sp : ProbComp α} {m b : ℕ} (hsp : sp.IsQueryBounded b)
-    {k : α → ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (RoutedNetR (OTOutput Bool) OTBackdoorReply))
-      (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)}
-    (hk : ∀ x, OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost)) (k x) m) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (ProbOracleComp.sample sp >>= k) (sCost * b + m) := by
-  have hs : OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (ProbOracleComp.sample sp :
-        ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-          (RoutedNetR (OTOutput Bool) OTBackdoorReply)) α) (b * sCost) :=
-    isCostBounded_sample_const hsp
-  rw [Nat.mul_comm sCost b]
-  exact hs.bind hk
-
-private theorem isCostBounded_pvwSimQueryBind {sCost qCost m : ℕ}
-    {q : RoutedNetQ 2 (OTInput Bool) OTBackdoor}
-    {k : RoutedNetR (OTOutput Bool) OTBackdoorReply →
-      ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-        (RoutedNetR (OTOutput Bool) OTBackdoorReply))
-        (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)}
-    (hk : ∀ r, OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost)) (k r) m) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (queryNet q >>= k) (qCost + m) :=
-  ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => sCost) (fun _ => qCost))
-    (Sum.inr q)).mono (by simp)).bind hk
-
-private theorem isCostBounded_pvwOTSimAt_deliverPK (F : DecodablePrimeOrderGroupFamily)
-    (desc : F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (sCost qCost : ℕ) (pk : PVWRecvMsg)
-    (stRaw : PVWSimState) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (((pvwOTSimAt F desc κ C).handle (.inr (.inl (.deliverPK pk)))).run stRaw)
-      (6 * (sCost * (κ + (encNat (F.order desc)).length)) + 4 * qCost) := by
-  have hexp := F.toPrimeOrderGroupFamily.sampleExp_isQueryBounded κ desc
-  have hpair (crs) (pk') (msgs) :=
-    isQueryBounded_pvwSampleEncPairSampled F.toPrimeOrderGroupFamily desc κ crs pk' msgs
-  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-    simp only [pvwOTSimAt, StateT.run, h0, h1, ↓reduceIte]
-  all_goals try exact .pure _ _
-  all_goals
-    cases (sanitizePVWSimState _ _ stRaw).simCT <;> dsimp only
-    all_goals try exact .pure _ _
-  · by_cases hvalid : pvwValidRecvMsg F desc pk = true <;> simp only [hvalid, ↓reduceIte]
-    · refine (isCostBounded_pvwSimQueryBind
-        (m := 4 * (sCost * (κ + (encNat (F.order desc)).length)) + 3 * qCost) fun r => ?_).mono
-        (by omega)
-      rcases r with _ | s | _ <;> dsimp only <;> try exact .pure _ _
-      by_cases hs : s.senderReady = true <;> simp only [hs, ↓reduceIte]
-      · exact (isCostBounded_pvwSimQueryBind fun _ => isCostBounded_pvwSimQueryBind fun _ =>
-          isCostBounded_pvwSimQueryBind fun _ => isCostBounded_pvwSimSampleBind (hpair _ _ _)
-            fun _ => .pure _ 0).mono (by nlinarith)
-      · exact .pure _ _
-    · exact .pure _ _
-  · refine (isCostBounded_pvwSimQueryBind
-      (m := 6 * (sCost * (κ + (encNat (F.order desc)).length)) + 3 * qCost) fun r => ?_).mono
-      (by omega)
-    rcases r with _ | s | _ <;> dsimp only <;> try exact .pure _ _
-    split_ifs <;> try exact .pure _ _
-    cases (sanitizePVWSimState _ _ stRaw).simPK <;> dsimp only
-    · refine (isCostBounded_pvwSimSampleBind (sCost := sCost) (qCost := qCost)
-        (m := 5 * (sCost * (κ + (encNat (F.order desc)).length))) hexp fun _ =>
-        (isCostBounded_pvwSimSampleBind (sCost := sCost) (qCost := qCost)
-          (m := 4 * (sCost * (κ + (encNat (F.order desc)).length))) hexp fun _ => ?_).mono
-          (by nlinarith)).mono (by nlinarith)
-      rw [pure_bind]
-      split_ifs <;> try exact .pure _ _
-      exact (isCostBounded_pvwSimSampleBind (sCost := sCost) (qCost := qCost) (m := 0)
-        (hpair _ _ _) fun _ => .pure _ 0).mono (by nlinarith)
-    · rw [pure_bind]
-      split_ifs <;> try exact .pure _ _
-      exact (isCostBounded_pvwSimSampleBind (sCost := sCost) (qCost := qCost) (m := 0)
-        (hpair _ _ _) fun _ => .pure _ 0).mono (by nlinarith)
-
-private theorem isCostBounded_pvwOTSimAt_deliverCT (F : DecodablePrimeOrderGroupFamily)
-    (desc : F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (sCost qCost : ℕ) (ct : PVWSendMsg)
-    (stRaw : PVWSimState) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (((pvwOTSimAt F desc κ C).handle (.inr (.inl (.deliverCT ct)))).run stRaw)
-      (6 * (sCost * (κ + (encNat (F.order desc)).length)) + 4 * qCost) := by
-  have hexp := F.toPrimeOrderGroupFamily.sampleExp_isQueryBounded κ desc
-  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-    simp only [pvwOTSimAt, StateT.run, h0, h1, ↓reduceIte]
-  all_goals try exact .pure _ _
-  all_goals
-    split_ifs
-    all_goals try exact .pure _ _
-  · refine (isCostBounded_pvwSimQueryBind
-      (m := sCost * (κ + (encNat (F.order desc)).length) + 2 * qCost) fun r => ?_).mono
-      (by omega)
-    rcases r with _ | s | _ <;> dsimp only <;> try exact .pure _ _
-    split_ifs <;> try exact .pure _ _
-    cases (sanitizePVWSimState _ _ stRaw).simPK
-    · refine (isCostBounded_pvwSimSampleBind hexp (m := 2 * qCost) fun _ => ?_).mono (by omega)
-      rw [pure_bind]
-      exact (isCostBounded_pvwSimQueryBind fun _ =>
-        isCostBounded_pvwSimQueryBind fun _ => .pure _ 0).mono (by omega)
-    · exact (isCostBounded_pvwSimQueryBind fun _ =>
-        isCostBounded_pvwSimQueryBind fun _ => .pure _ 0).mono (by omega)
-  · exact (isCostBounded_pvwSimQueryBind fun _ => .pure _ 0).mono (by omega)
-
-private theorem isCostBounded_pvwOTSimAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (sCost qCost : ℕ)
-    (qIn : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (stRaw : PVWSimState) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => sCost) (fun _ => qCost))
-      (((pvwOTSimAt F desc κ C).handle qIn).run stRaw)
-      (6 * (sCost * (κ + (encNat (F.order desc)).length)) + 4 * qCost) := by
-  have hexp := F.toPrimeOrderGroupFamily.sampleExp_isQueryBounded κ desc
-  rcases qIn with p | (_ | pk | _ | ct | _) | ⟨i, ⟨⟩⟩ | ⟨⟩ <;> try exact .pure _ _
-  · by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-      simp only [pvwOTSimAt, StateT.run, h0, h1, ↓reduceIte]
-    all_goals try exact .pure _ _
-    all_goals
-      cases (sanitizePVWSimState _ _ stRaw).simPK <;> dsimp only
-      all_goals try exact .pure _ _
-      · refine (isCostBounded_pvwSimQueryBind
-          (m := 2 * (sCost * (κ + (encNat (F.order desc)).length))) fun r => ?_).mono (by omega)
-        rcases r with _ | _ | _ <;> dsimp only <;> try exact .pure _ _
-        split_ifs <;>
-          first
-          | exact .pure _ _
-          | (refine (isCostBounded_pvwSimSampleBind hexp fun _ => .pure _ 0).mono (by omega))
-          | (refine (isCostBounded_pvwSimSampleBind hexp fun _ =>
-              isCostBounded_pvwSimSampleBind hexp fun _ => .pure _ 0).mono (by omega))
-  · exact isCostBounded_pvwOTSimAt_deliverPK F desc κ C sCost qCost pk stRaw
-  · exact isCostBounded_pvwOTSimAt_deliverCT F desc κ C sCost qCost ct stRaw
-  · dsimp only [pvwOTSimAt, StateT.run]
-    split_ifs
-    · exact .pure _ _
-    · exact (isCostBounded_pvwSimQueryBind fun _ => .pure _ 0).mono (by omega)
-
 /-- Tight per-activation external-query budget `4` for the PVW08 OT simulator `pvwOTSim F d`. -/
 theorem isExtQueryBounded_pvwOTSim (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) :
     (pvwOTSim F d κ C).IsExtQueryBounded 4 := fun q s => by
-  have h := isCostBounded_pvwOTSimAt F (d κ) κ C 0 1 q s
-  dsimp only [pvwOTSim]
-  simpa only [Nat.zero_mul, Nat.mul_zero, Nat.zero_add, Nat.mul_one] using h
+  rcases q with _ | (_ | _ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;>
+    dsimp only [pvwOTSim, pvwOTSimAt, StateT.run] <;>
+    repeat' first
+      | exact .pure _ _
+      | split
+      | rw [pure_bind]
+      | refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
+      | refine ProbOracleComp.isCostBounded_query_bind fun _ => ?_
 
-/-- Concrete initialization and per-activation total-call budget `6 * (κ + |encNat (F.order
-(d κ))|) + 4` for `pvwOTSim F d κ C`. -/
+/-- Tight initialization and per-activation total-call budget
+`6 * (κ + |encNat (F.order (d κ))|) + 1` for `pvwOTSim F d κ C` (using `F.order (d κ) ≥ 2`, so
+`|encNat (F.order (d κ))| ≥ 2` and the corrupt-receiver `4 * L + 4` branch fits inside
+`6 * L + 1`). -/
 theorem isBounded_pvwOTSim (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) :
-    (pvwOTSim F d κ C).IsBounded (6 * (κ + (encNat (F.order (d κ))).length) + 4) := by
-  have hexp := F.toPrimeOrderGroupFamily.sampleExp_isQueryBounded κ (d κ)
+    (pvwOTSim F d κ C).IsBounded (6 * (κ + (encNat (F.order (d κ))).length) + 1) := by
+  set L := κ + (encNat (F.order (d κ))).length
+  have hexp : (F.toPrimeOrderGroupFamily.sampleExp κ (d κ)).IsQueryBounded L :=
+    F.toPrimeOrderGroupFamily.sampleExp_isQueryBounded κ (d κ)
+  have hpair (crs pk msgs) :
+      (pvwSampleEncPairSampled F.toPrimeOrderGroupFamily (d κ) κ crs pk msgs).IsQueryBounded
+        (4 * L) :=
+    isQueryBounded_pvwSampleEncPairSampled F.toPrimeOrderGroupFamily (d κ) κ crs pk msgs
+  have hL : 2 ≤ L := by
+    have hord : F.order (d κ) < 2 ^ (encNat (F.order (d κ))).length := by
+      simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.lt_size_self (F.order (d κ))
+    by_contra hlt
+    have hpow : 2 ^ (encNat (F.order (d κ))).length ≤ 2 ^ 1 :=
+      Nat.pow_le_pow_right (by omega) (by omega)
+    have htwo := (F.prime_order (d κ)).two_le
+    omega
   refine ⟨?_, fun q s => ?_⟩
   · dsimp only [pvwOTSim, pvwOTSimAt]
     split_ifs
-    · exact (hexp.bind fun _ => hexp.bind fun _ => hexp.bind fun _ => .pure _ 0).mono
-        (by omega)
-    · exact (hexp.bind fun _ => hexp.bind fun _ => .pure _ 0).mono (by omega)
-  · dsimp only [pvwOTSim]
-    refine ((isCostBounded_pvwOTSimAt F (d κ) κ C 1 1 q s).of_le ?_).mono (by omega)
-    intro x
-    cases x <;> exact le_rfl
+    · exact (hexp.bind fun _ => hexp.bind fun _ => hexp.bind_pure).mono (by omega)
+    · exact (hexp.bind fun _ => hexp.bind_pure).mono (by omega)
+  · have hq {q : RoutedNetQ 2 (OTInput Bool) OTBackdoor}
+        {k : RoutedNetR (OTOutput Bool) OTBackdoorReply →
+          ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+            (RoutedNetR (OTOutput Bool) OTBackdoorReply))
+            (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)} {B : ℕ}
+        (hk : ∀ r, OracleComp.IsQueryBounded (k r) (B - 1)) (hc : 1 ≤ B) :
+        OracleComp.IsQueryBounded (queryNet q >>= k) B :=
+      ((OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr q)).bind hk).mono (by omega)
+    have hs {α : Type} {sp : ProbComp α}
+        {k : α → ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+            (RoutedNetR (OTOutput Bool) OTBackdoorReply))
+            (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)} {c B : ℕ}
+        (hsp : sp.IsQueryBounded c)
+        (hk : ∀ x, OracleComp.IsQueryBounded (k x) (B - c)) (hc : c ≤ B) :
+        OracleComp.IsQueryBounded (ProbOracleComp.sample sp >>= k) B :=
+      ((Machine.isQueryBounded_sample hsp).bind hk).mono (Nat.add_sub_cancel' hc).le
+    rcases q with _ | (_ | _ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;>
+      dsimp only [pvwOTSim, pvwOTSimAt, StateT.run] <;>
+      repeat' first
+        | with_reducible_and_instances exact .pure _ _
+        | split
+        | rw [pure_bind]
+        | with_reducible_and_instances refine hq (fun _ => ?_) ?_
+        | with_reducible_and_instances refine hs hexp (fun _ => ?_) ?_
+        | with_reducible_and_instances refine hs (hpair _ _ _) (fun _ => ?_) ?_
+    all_goals omega
 
 private theorem isQueryBounded_pvwQueryBind
     (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
@@ -418,14 +286,14 @@ theorem isQueryBounded_run_ucTypedPushSystem_pvwOT (F : DecodablePrimeOrderGroup
     {κ qA qZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded qA)
     (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) (fuel₁ fuel₂ : ℕ) :
     let qP := 4 * (κ + (encNat (F.order (d κ))).length)
-    let qS := ucCompSimBound (6 * (κ + (encNat (F.order (d κ))).length) + 4) qA
+    let qS := ucCompSimBound (6 * (κ + (encNat (F.order (d κ))).length) + 1) qA
     (TypedPush.run (ucTypedPushSystem (pvwOTProtocol F d) A C Z κ) z fuel₁).IsQueryBounded
         (qA + qP + fuel₁ * max qZ (max qA qP)) ∧
       (TypedPush.run (ucTypedPushSystem (fot Bool).toProtocol (compSim (pvwOTSim F d) A) C Z κ)
           z fuel₂).IsQueryBounded (qS + fuel₂ * max qZ qS) := by
   refine ⟨isQueryBounded_run_ucTypedPushSystem (isBounded_pvwOTProtocol F d κ C) hA hZ fuel₁, ?_⟩
   have hS : ((compSim (pvwOTSim F d) A) κ C).IsBounded
-      (ucCompSimBound (6 * (κ + (encNat (F.order (d κ))).length) + 4) qA) :=
+      (ucCompSimBound (6 * (κ + (encNat (F.order (d κ))).length) + 1) qA) :=
     hA.comp (isBounded_pvwOTSim F d κ C)
   simpa only [Nat.add_zero, Nat.max_zero] using
     isQueryBounded_run_ucTypedPushSystem (fot_isBounded Bool κ C) hS hZ fuel₂
@@ -538,9 +406,11 @@ theorem ucTypedPush_pvwOT_corruptSender_indistinguishableWithin
 
 /-- Asymptotic `Computational.Close` in `UC.TypedPush` for PVW08 OT from
 `PrimeOrderGroupFamily.DDH` across all four static corruption patterns under strict-PPT
-adversaries and `pvwOTSource` testers. -/
-theorem ucTypedPush_pvwOT_close_of_ddh (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
+adversaries (`A.IsPPT pvwOTRealNetPort control`) and `pvwOTSource` testers (strict-PPT `Z`
+satisfying `Computational.AdversaryCap`). Does not assume `ComputableInPolyTime d encUnary
+F.encDesc`; when that holds, `isPPT_compSim_pvwOTSim` separately certifies
+`compSim (pvwOTSim F d) A` as strict PPT. -/
+theorem ucTypedPush_pvwOT_close_of_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {Q R : Type} (control : WordPort Q R)
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
     {A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR Q R}
@@ -556,13 +426,24 @@ theorem ucTypedPush_pvwOT_close_of_ddh (F : DecodablePrimeOrderGroupFamily) {d :
       (fun κ z => TypedPush.exec
         (ucTypedPushSystem (fot Bool).toProtocol (compSim (pvwOTSim F d) A) C Z κ) z
         (fuel κ z)) := by
-  have hclose := (pvwOTWitness_of_ddh F hd control hddh A ⟨hA, trivial⟩).close C Z hZ
-  exact typedPush_of_close hclose hbZ (fun κ => htA κ)
-    (fun κ => isExtQueryBounded_compSim_pvwOTSim F d A κ C (htA κ))
-    (fun κ z => (Nat.le_trans (by
-        simp only [ucPullBridgeFuel]
-        nlinarith) (hfuel κ z)))
-    hfuel
+  intro draw hdraw
+  rcases hZ with ⟨hZppt, -, hcap⟩
+  have hinv := hddh.negligible_inv_order
+  have hle (κ : ℕ) := (ucTypedPush_pvwOT_concrete_bound F d A C Z draw κ (htA κ)
+    (fun z _ => hbZ κ z)
+    (fun z _ => (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1).trans (hfuel κ z))
+    (fun z _ => hfuel κ z)).2
+  simp only [Computational.sampled] at hle ⊢
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · by_cases h1 : (1 : Fin 2) ∈ C
+    · simp only [h0, h1, ↓reduceIte] at hle
+      negligible using hle
+    · simp only [h0, h1, ↓reduceIte] at hle
+      negligible using hle
+  · have hD := hddh _ (isPPT_pvwDDHDistinguisherSampled F C
+      (hZppt.absorbAdversary_of_reachable hA C hcap) hdraw)
+    simp only [h0, ↓reduceIte] at hle
+    negligible using hle
 
 end ConcreteAndAsymptotic
 
@@ -589,378 +470,42 @@ private theorem eval_exec_fot_pvwOTSim_abort (F : DecodablePrimeOrderGroupFamily
     (UC.exec (fot Bool).toProtocol (pvwOTSim F d) ∅ (abortPVWOTEnv msgs b) κ z).eval =
       PMF.pure true := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  rw [UC.exec, Machine.eval_run_eq_bind_closeEval]
-  have hinit : ((execMachine (fot Bool).toProtocol (pvwOTSim F d) κ ∅).init).eval =
-      ((pvwOTSim F d κ ∅).init).eval.map (fun sA => (sA, ({} : OTState Bool))) := by
-    simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fot, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    rfl
-  erw [hinit, PMF.bind_map]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
-    fun (sA : PVWSimState) hsA => ?_).trans (PMF.bind_const _ _)
-  have hrec : sA.recDone = false := by
-    simp only [pvwOTSim, pvwOTSimAt, Finset.notMem_empty, decide_not, decide_false, Bool.and_false,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure] at hsA
-    obtain ⟨_, _, _, _, hs⟩ := by
-      simpa only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] using hsA
-    exact hs ▸ rfl
-  change (Machine.closeEval ((execMachine (fot Bool).toProtocol (pvwOTSim F d) κ ∅).runFrom
-      (abortPVWOTEnv msgs b κ z) (sA, ({} : OTState Bool)))).map Prod.fst = PMF.pure true
-  uc_norm [abortPVWOTEnv, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
-    corruptRouter, routeNet, IdealFunctionality.toProtocol, fot, pvwOTSim, pvwOTSimAt,
-    protocolSpec, execSpec, partySpec, Finset.notMem_empty, h10, hrec, ↓reduceIte, ite_true,
-    ite_false, Option.isNone_none, Option.isSome_some, Bool.false_or, Bool.or_false, Bool.true_and,
-    Bool.not_false, Bool.not_true, Bool.false_eq_true, OTState.status,
-    (by decide : decide False = false), OTState.receiverOutput, sanitizePVWSimState,
-    Equiv.prodAssoc_apply]
-  dsimp only [StateT.run, protocolSpec, execSpec, partySpec]
-  iterate 3
+  rw [UC.eval_exec_eq_bind_closeProgram]
+  have hrun (sA : PVWSimState) (hrec : sA.recDone = false) :
+      (Prod.fst <$> Machine.closeProgram
+        ((execMachine (fot Bool).toProtocol (pvwOTSim F d) κ ∅).runFrom
+          (abortPVWOTEnv msgs b κ z) (sA, ({} : OTState Bool)))).eval = PMF.pure true := by
+    rw [ProbComp.eval_map]
+    change (Machine.closeEval _).map Prod.fst = PMF.pure true
     uc_norm [abortPVWOTEnv, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
       corruptRouter, routeNet, IdealFunctionality.toProtocol, fot, pvwOTSim, pvwOTSimAt,
-      protocolSpec, execSpec, partySpec, StateT.run, Finset.notMem_empty, h10, hrec, ↓reduceIte,
-      ite_true, ite_false, Option.isNone_none, Option.isSome_some, Bool.false_or, Bool.or_false,
-      Bool.true_and, Bool.not_false, Bool.not_true, Bool.false_eq_true, Equiv.prodAssoc_apply]
+      protocolSpec, execSpec, partySpec, Finset.notMem_empty, h10, hrec, ↓reduceIte, ite_true,
+      ite_false, Option.isNone_none, Option.isSome_some, Bool.false_or, Bool.or_false,
+      Bool.true_and, Bool.not_false, Bool.not_true, Bool.false_eq_true, OTState.status,
+      (by decide : decide False = false), OTState.receiverOutput, sanitizePVWSimState,
+      Equiv.prodAssoc_apply]
+    dsimp only [StateT.run, protocolSpec, execSpec, partySpec]
+    iterate 3
+      uc_norm [abortPVWOTEnv, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+        corruptRouter, routeNet, IdealFunctionality.toProtocol, fot, pvwOTSim, pvwOTSimAt,
+        protocolSpec, execSpec, partySpec, StateT.run, Finset.notMem_empty, h10, hrec, ↓reduceIte,
+        ite_true, ite_false, Option.isNone_none, Option.isSome_some, Bool.false_or, Bool.or_false,
+        Bool.true_and, Bool.not_false, Bool.not_true, Bool.false_eq_true, Equiv.prodAssoc_apply]
+      erw [Equiv.prodAssoc_apply]
     erw [Equiv.prodAssoc_apply]
-  erw [Equiv.prodAssoc_apply]
-  simp only [ite_true, decide_true]
-
-private abbrev PVWPushEnvSig := ucEnvSig 2 (OTInput Bool) (OTOutput Bool)
-  (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
-
-private abbrev PVWPushNodeSig := ucNodeSig 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR
-  (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
-
-private abbrev pvwPushW : Wiring PVWPushEnvSig PVWPushNodeSig :=
-  pushWiring (Fin 2 × OTInput Bool) (Option (OTOutput Bool))
-    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
-    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)
-
-private theorem ucPush_step_env {f : ℕ} (S : TypedSystem PVWPushEnvSig PVWPushNodeSig)
-    {ts} (ho : ts.output = none) {d} (ht : ts.token = .env d) (hw : S.wiring = pvwPushW)
-    {sE out sE'} (node) (h : S.env.handle d sE = pure (out, sE')) :
-    TypedPush.runFrom S (f + 1) ts ⟨sE, node⟩ =
-      TypedPush.runFrom S f (ts.stepEnv pvwPushW out) ⟨sE', node⟩ := by
-  rw [runFrom_succ_env S f ho ht, h, pure_bind, hw]
-
-private theorem ucPush_step_node {f : ℕ} (S : TypedSystem PVWPushEnvSig PVWPushNodeSig)
-    {ts} (ho : ts.output = none) {i inp} (ht : ts.token = .node i inp) (hh : i ∉ ts.halted)
-    (hw : S.wiring = pvwPushW) {sE out sI'} (node)
-    (h : (S.comp i).handle inp (node i) = pure (out, sI')) :
-    TypedPush.runFrom S (f + 1) ts ⟨sE, node⟩ =
-      TypedPush.runFrom S f (ts.stepNode pvwPushW i out) ⟨sE, Function.update node i sI'⟩ := by
-  rw [runFrom_succ_node S f ho ht hh, h, pure_bind, hw]
-  dsimp only [SystemState.updateNode]
-
-section AbortStepHelpers
-variable (P : Protocol 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR)
-  (A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR
-    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR))
-  (Z : Environment 2 (OTInput Bool) (OTOutput Bool)
-    (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (RoutedNetR (OTOutput Bool) PVWFullNetR)) (κ : ℕ)
-
-private theorem ucPush_step_env_start {f : ℕ} {ts z q k node} (ho : ts.output = none)
-    (ht : ts.token = .env (.start z)) (hz : Z κ z = ProbOracleComp.query q >>= k) :
-    TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) (f + 1) ts ⟨none, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) f
-        (ts.stepEnv pvwPushW (ucEnvAction (CompStep.wait q k)).1)
-        ⟨(ucEnvAction (CompStep.wait q k)).2, node⟩ := by
-  refine ucPush_step_env _ ho ht rfl node ?_
-  dsimp only [ucTypedPushSystem, execSystem, ucEnvComp]
-  rw [hz]
-  erw [UC.advance_query, map_pure]
-
-private theorem ucPush_step_env_party {f : ℕ} {ts o v cont q k node} (ho : ts.output = none)
-    (ht : ts.token = .env (.deliver ⟨.partyReply, o⟩))
-    (hk : cont o = ProbOracleComp.query q >>= k) :
-    TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) (f + 1) ts ⟨some ⟨.inl v, cont⟩, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) f
-        (ts.stepEnv pvwPushW (ucEnvAction (CompStep.wait q k)).1)
-        ⟨(ucEnvAction (CompStep.wait q k)).2, node⟩ := by
-  refine ucPush_step_env _ ho ht rfl node ?_
-  dsimp only [ucTypedPushSystem, execSystem, ucEnvComp]
-  rw [hk]
-  erw [UC.advance_query, map_pure]
-
-private theorem ucPush_step_env_adv {f : ℕ} {ts r v cont q k node} (ho : ts.output = none)
-    (ht : ts.token = .env (.deliver ⟨.advReply, r⟩))
-    (hk : cont r = ProbOracleComp.query q >>= k) :
-    TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) (f + 1) ts ⟨some ⟨.inr v, cont⟩, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) f
-        (ts.stepEnv pvwPushW (ucEnvAction (CompStep.wait q k)).1)
-        ⟨(ucEnvAction (CompStep.wait q k)).2, node⟩ := by
-  refine ucPush_step_env _ ho ht rfl node ?_
-  dsimp only [ucTypedPushSystem, execSystem, ucEnvComp]
-  rw [hk]
-  erw [UC.advance_query, map_pure]
-
-private theorem ucPush_step_proto_party_bind {f : ℕ} {ts i x sE node sP y}
-    (hpre : ts.output = none ∧ ts.token = .node .proto ⟨.partyQuery, (i, x)⟩ ∧
-      .proto ∉ ts.halted ∧ node .proto = sP)
-    (hp : Machine.closeProgram (((corruptRouter ∅ (P κ ∅)).handle (.inl (i, x))).run sP) = y) :
-    let S := ucTypedPushSystem P A ∅ Z κ
-    TypedPush.runFrom S (f + 1) ts ⟨sE, node⟩ = y >>= fun p =>
-      TypedPush.runFrom S f (ts.stepNode pvwPushW .proto (.emit .partyReply p.1))
-        ⟨sE, Function.update node .proto p.2⟩ := by
-  rcases hpre with ⟨ho, ht, hh, hn⟩
-  dsimp only
-  rw [runFrom_succ_node _ f ho ht hh]
-  dsimp only [ucTypedPushSystem, execSystem, ucProtoComp, SystemState.updateNode]
-  rw [hn, hp]
-  simp only [bind_assoc, pure_bind]
-
-private theorem ucPush_step_proto_party {f : ℕ} {ts i x sE node sP y1 y2}
-    (hpre : ts.output = none ∧ ts.token = .node .proto ⟨.partyQuery, (i, x)⟩ ∧
-      .proto ∉ ts.halted ∧ node .proto = sP)
-    (hp : Machine.closeProgram (((corruptRouter ∅ (P κ ∅)).handle (.inl (i, x))).run sP) =
-      pure (y1, y2)) :
-    TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) (f + 1) ts ⟨sE, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) f
-        (ts.stepNode pvwPushW .proto (.emit .partyReply y1)) ⟨sE, Function.update node .proto y2⟩ :=
-  (ucPush_step_proto_party_bind P A Z κ hpre hp).trans (pure_bind _ _)
-
-private theorem ucPush_step_proto_net {f : ℕ} {ts rq sE node sP y1 y2}
-    (hpre : ts.output = none ∧ ts.token = .node .proto ⟨.netQuery, rq⟩ ∧
-      .proto ∉ ts.halted ∧ node .proto = sP)
-    (hp : Machine.closeProgram (((corruptRouter ∅ (P κ ∅)).handle (.inr rq)).run sP) =
-      pure (y1, y2)) :
-    TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) (f + 1) ts ⟨sE, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P A ∅ Z κ) f
-        (ts.stepNode pvwPushW .proto (.emit .netReply y1))
-        ⟨sE, Function.update node .proto y2⟩ := by
-  rcases hpre with ⟨ho, ht, hh, hn⟩
-  refine ucPush_step_node _ ho ht hh rfl node ?_
-  dsimp only [ucTypedPushSystem, execSystem, ucProtoComp]
-  rw [hn, hp, pure_bind]
-
-private theorem ucPush_step_adv_query {f : ℕ} {ts q sE node}
-    (hpre : ts.output = none ∧ ts.token = .node .adv ⟨.advQuery, q⟩ ∧
-      .adv ∉ ts.halted ∧ node .adv = .idle ()) :
-    TypedPush.runFrom (ucTypedPushSystem P (dummyAdversary 2 _ _) ∅ Z κ) (f + 1) ts ⟨sE, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P (dummyAdversary 2 _ _) ∅ Z κ) f
-        (ts.stepNode pvwPushW .adv (.emit .netQuery q))
-        ⟨sE, Function.update node .adv (.waiting fun a => pure (a, ()))⟩ := by
-  rcases hpre with ⟨ho, ht, hh, hn⟩
-  refine ucPush_step_node _ ho ht hh rfl node ?_
-  dsimp only [ucTypedPushSystem, execSystem, ucAdvComp, dummyAdversary, Machine.id, UC.liftNet,
-    StateT.run]
-  rw [hn]
-  dsimp only
-  erw [UC.advance_query, map_pure]
-  rfl
-
-private theorem ucPush_step_adv_reply {f : ℕ} {ts rr sE node}
-    (hpre : ts.output = none ∧ ts.token = .node .adv ⟨.netReply, rr⟩ ∧
-      .adv ∉ ts.halted ∧ node .adv = .waiting fun a => pure (a, ())) :
-    TypedPush.runFrom (ucTypedPushSystem P (dummyAdversary 2 _ _) ∅ Z κ) (f + 1) ts ⟨sE, node⟩ =
-      TypedPush.runFrom (ucTypedPushSystem P (dummyAdversary 2 _ _) ∅ Z κ) f
-        (ts.stepNode pvwPushW .adv (.emit .advReply rr))
-        ⟨sE, Function.update node .adv (.idle ())⟩ := by
-  rcases hpre with ⟨ho, ht, hh, hn⟩
-  refine ucPush_step_node _ ho ht hh rfl node ?_
-  dsimp only [ucTypedPushSystem, execSystem, ucAdvComp, dummyAdversary, Machine.id, UC.liftNet,
-    StateT.run]
-  rw [hn]
-  dsimp only
-  erw [UC.advance_pure, map_pure]
-  rfl
-
-end AbortStepHelpers
-
-private theorem handle_pvwOT_abort_send (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (κ : ℕ) (crs : CRSTriple) :
-    Machine.closeProgram (((corruptRouter ∅ (pvwOTProtocol F d κ ∅)).handle
-      (.inl (0, .send msgs))).run (({}, crs) : PVWState × CRSTriple)) =
-    pure (none, (({ senderMsgs := some msgs } : PVWState), crs)) := by
-  uc_norm [corruptRouter, pvwOTProtocol, compose, routeCorrupt, Machine.comp, hybridWrap,
-    hybridWrapWith, liftParty, pvwOTHybrid, pvwOTHybridAt, pvwStep, sanitizePVWState,
-    StateT.run, Finset.notMem_empty]
-
-private theorem handle_pvwOT_abort_choose (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (crs : CRSTriple) :
-    Machine.closeProgram (((corruptRouter ∅ (pvwOTProtocol F d κ ∅)).handle
-      (.inl (1, .choose b))).run ((({ senderMsgs := some msgs } : PVWState), crs))) =
-    F.toPrimeOrderGroupFamily.sampleNonzeroExp κ (d κ) >>= fun r =>
-      let pk := pvwChoosePK F.toPrimeOrderGroupFamily (d κ)
-        (clampCRS (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) crs) b (r % F.order (d κ))
-      pure (none, (({ senderMsgs := some msgs, recvChoice := some ⟨b, r % F.order (d κ),
-        pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) pk⟩ } : PVWState),
-        crs)) := by
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
-  uc_norm [corruptRouter, pvwOTProtocol, compose, routeCorrupt, routeNet, Machine.comp, hybridWrap,
-    hybridWrapWith, liftParty, pvwOTHybrid, pvwOTHybridAt, pvwStep, sanitizePVWState, fcrs,
-    IdealFunctionality.toProtocol, Finset.notMem_empty, h10, ite_false]
-  dsimp only [StateT.run]
-  uc_norm [fcrs, IdealFunctionality.toProtocol, Finset.notMem_empty, h10, ProbOracleComp.query,
-    decide_false, Bool.false_or, Bool.or_false, Option.map_none, Option.map_some, ite_false,
-    Option.isSome_none, Bool.false_eq_true, ite_true, OracleComp.interpret_bind, queryParty,
-    OracleComp.interpret_query, OracleComp.interpret_pure, OracleComp.interpret_map,
-    ProbOracleComp.interpret_sample, OracleComp.sumHandler_inr, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.closeProgram_map, Machine.closeProgram_sample,
-    Equiv.prodAssoc_apply]
-  erw [Machine.closeProgram_pure, pure_bind, ← OracleComp.substitute_eq_interpret,
-    Machine.runFrom_sample, Machine.closeProgram_map, Machine.closeProgram_sample, Functor.map_map]
-  simp only [Prod.map_apply, id_eq, sanitizePVWState, Option.map_none, Option.map_some, Nat.mod_mod,
-    map_bind, map_pure]
-  rfl
-
-private theorem handle_pvwOT_abort_abort (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (rc : PVWRecvChoice) (κ : ℕ) (crs : CRSTriple) :
-    let rcSan : PVWRecvChoice := ⟨rc.bit, rc.rand % F.order (d κ),
-      pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) rc.pk⟩
-    Machine.closeProgram (((corruptRouter ∅ (pvwOTProtocol F d κ ∅)).handle
-      (.inr (.inr (.inl PVWNetQ.abort)))).run
-        ((({ senderMsgs := some msgs, recvChoice := some rc } : PVWState), crs))) =
-    pure (.inr (.inl .ack),
-      (({ senderMsgs := some msgs, recvChoice := some rcSan,
-          recvOut := some .aborted } : PVWState), crs)) := by
-  uc_norm [corruptRouter, pvwOTProtocol, compose, routeCorrupt, routeNet, Machine.comp, hybridWrap,
-    hybridWrapWith, liftParty, pvwOTHybrid, pvwOTHybridAt, pvwStep, sanitizePVWState,
-    Finset.notMem_empty, Option.map_some, Equiv.prodAssoc_apply, ite_false]
-  dsimp only [StateT.run]
-  uc_norm [Option.map_some, Option.map_none, OracleComp.interpret_pure, Nat.mod_mod,
-    pvwClampRecvMsg_idem]
-  erw [Equiv.prodAssoc_apply]
-  simp only [sanitizePVWState, Option.map_some, Option.map_none, Nat.mod_mod, pvwClampRecvMsg_idem]
-  rfl
-
-private theorem handle_pvwOT_abort_query (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (rc : PVWRecvChoice) (κ : ℕ) (crs : CRSTriple) :
-    let rcSan : PVWRecvChoice := ⟨rc.bit, rc.rand % F.order (d κ),
-      pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) rc.pk⟩
-    Machine.closeProgram (((corruptRouter ∅ (pvwOTProtocol F d κ ∅)).handle
-      (.inl (1, .query))).run
-        (({ senderMsgs := some msgs, recvChoice := some rc, recvOut := some .aborted }, crs))) =
-    pure (some .aborted,
-      (({ senderMsgs := some msgs, recvChoice := some rcSan,
-          recvOut := some .aborted } : PVWState), crs)) := by
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
-  uc_norm [corruptRouter, pvwOTProtocol, compose, routeCorrupt, Machine.comp, hybridWrap,
-    hybridWrapWith, liftParty, pvwOTHybrid, pvwOTHybridAt, pvwStep, sanitizePVWState,
-    Finset.notMem_empty, h10, Option.map_some, Option.map_none, Nat.mod_mod, pvwClampRecvMsg_idem,
-    Equiv.prodAssoc_apply, ite_false, StateT.run, OracleComp.interpret_pure]
-
-private noncomputable def abortTsEnd (msgs : OTMessages Bool) (b : Bool) (z : List Bool) :
-    SchedulerState PVWPushEnvSig PVWPushNodeSig :=
-  (SchedulerState.initial z)
-    |>.stepEnv pvwPushW (.emit .partyQuery (0, .send msgs))
-    |>.stepNode pvwPushW .proto (.emit .partyReply none)
-    |>.stepEnv pvwPushW (.emit .partyQuery (1, .choose b))
-    |>.stepNode pvwPushW .proto (.emit .partyReply none)
-    |>.stepEnv pvwPushW (.emit .advQuery (.inr (.inl PVWNetQ.abort)))
-    |>.stepNode pvwPushW .adv (.emit .netQuery (.inr (.inl PVWNetQ.abort)))
-    |>.stepNode pvwPushW .proto (.emit .netReply (.inr (.inl .ack)))
-    |>.stepNode pvwPushW .adv (.emit .advReply (.inr (.inl .ack)))
-    |>.stepEnv pvwPushW (.emit .partyQuery (1, .query))
-    |>.stepNode pvwPushW .proto (.emit .partyReply (some .aborted))
-
-private noncomputable def abortRcSan (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (b : Bool) (κ : ℕ) (crs : CRSTriple) (r : ℕ) : PVWRecvChoice :=
-  ⟨b, r % F.order (d κ), pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
-    (pvwChoosePK F.toPrimeOrderGroupFamily (d κ)
-      (clampCRS (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) crs) b (r % F.order (d κ)))⟩
-
-private noncomputable def abortEndNode (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (crs : CRSTriple) (r : ℕ) :
-    ∀ j, (ucTypedPushSystem (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅
-      (abortPVWOTEnv msgs b) κ).comp j |>.State :=
-  let sP₂ : PVWState × CRSTriple :=
-    (({ senderMsgs := some msgs, recvChoice := some (abortRcSan F d b κ crs r) } : PVWState), crs)
-  let stA : PVWState × CRSTriple :=
-    (({ senderMsgs := some msgs, recvChoice := some (abortRcSan F d b κ crs r),
-        recvOut := some .aborted } : PVWState), crs)
-  let n₀ : ∀ j, (ucTypedPushSystem (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅
-      (abortPVWOTEnv msgs b) κ).comp j |>.State :=
-    fun j => PushRole.casesOn j (.idle (() : Unit)) (({} : PVWState), crs)
-  Function.update (Function.update (Function.update (Function.update (Function.update
-    (Function.update n₀ .proto (({ senderMsgs := some msgs } : PVWState), crs))
-    .proto sP₂) .adv (.waiting fun a => pure (a, ()))) .proto stA) .adv (.idle ())) .proto stA
-
-private theorem runFrom_pvwOTProtocol_abort_steps (F : DecodablePrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (z : List Bool)
-    (crs : CRSTriple) :
-    let S := ucTypedPushSystem (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅
-      (abortPVWOTEnv msgs b) κ
-    ((fun x => x.1.output) <$> TypedPush.runFrom S 10 (SchedulerState.initial z)
-        (SystemState.mk none (fun j => PushRole.casesOn j (.idle (() : Unit)) ({}, crs)))).eval =
-      PMF.pure none ∧
-    ((fun x => x.1.output) <$> TypedPush.runFrom S 11 (SchedulerState.initial z)
-        (SystemState.mk none (fun j => PushRole.casesOn j (.idle (() : Unit)) ({}, crs)))).eval =
-      PMF.pure (some true) := by
-  let S := ucTypedPushSystem (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅ (abortPVWOTEnv msgs b) κ
-  have h4 (f : ℕ) : TypedPush.runFrom S (f + 10) (SchedulerState.initial z)
-      (SystemState.mk none (fun j => PushRole.casesOn j (.idle (() : Unit)) ({}, crs))) =
-    F.toPrimeOrderGroupFamily.sampleNonzeroExp κ (d κ) >>= fun r =>
-      TypedPush.runFrom S f (abortTsEnd msgs b z) (SystemState.mk
-        (some ⟨.inl (1, .query), fun out => pure (decide (out = some .aborted))⟩)
-        (abortEndNode F d msgs b κ crs r)) := by
-    rw [ucPush_step_env_start _ _ _ _ rfl rfl (by dsimp only [abortPVWOTEnv])]
-    dsimp only [ucEnvAction]
-    refine (ucPush_step_proto_party _ _ _ _ ?_ (handle_pvwOT_abort_send F d msgs κ crs)).trans ?_
-    · exact ⟨rfl, rfl, by simp [SchedulerState.initial], rfl⟩
-    rw [ucPush_step_env_party _ _ _ _ rfl rfl rfl]
-    dsimp only [ucEnvAction]
-    refine (ucPush_step_proto_party_bind _ _ _ _ ?_
-      (handle_pvwOT_abort_choose F d msgs b κ crs)).trans ?_
-    · exact ⟨rfl, rfl, by simp [SchedulerState.initial], rfl⟩
-    erw [bind_assoc]
-    refine bind_congr (m := ProbComp) fun r => ?_
-    erw [pure_bind]
-    rw [ucPush_step_env_party _ _ _ _ rfl rfl rfl]
-    dsimp only [ucEnvAction]
-    refine (ucPush_step_adv_query _ _ _ (q := .inr (.inl PVWNetQ.abort)) ?_).trans ?_
-    · refine ⟨rfl, rfl, by simp [SchedulerState.initial], ?_⟩
-      dsimp only [Function.update]
-      split_ifs <;> first | exact False.elim ‹_› | rfl
-    refine (ucPush_step_proto_net _ _ _ _ ?_
-      (handle_pvwOT_abort_abort F d msgs (abortRcSan F d b κ crs r) κ crs)).trans ?_
-    · refine ⟨rfl, rfl, by simp [SchedulerState.initial], ?_⟩
-      erw [Function.update_of_ne (by decide), Function.update_self]
-      rfl
-    refine (ucPush_step_adv_reply _ _ _ (rr := .inr (.inl .ack)) ?_).trans ?_
-    · exact ⟨rfl, rfl, by simp [SchedulerState.initial],
-        by erw [Function.update_of_ne (by decide), Function.update_self]⟩
-    rw [ucPush_step_env_adv _ _ _ _ rfl rfl rfl]
-    dsimp only [ucEnvAction]
-    refine (ucPush_step_proto_party _ _ _ _ ?_
-      (handle_pvwOT_abort_query F d msgs (abortRcSan F d b κ crs r) κ crs)).trans ?_
-    · refine ⟨rfl, rfl, by simp [SchedulerState.initial], ?_⟩
-      erw [Function.update_of_ne (by decide), Function.update_self]
-      simp only [abortRcSan, Nat.mod_mod, pvwClampRecvMsg_idem]
-      rfl
-    simp only [Nat.mod_mod, pvwClampRecvMsg_idem, abortTsEnd, abortEndNode, abortRcSan]
-    rfl
-  refine ⟨?_, ?_⟩
-  · rw [h4 0, map_bind, ProbComp.eval_bind]
-    simp only [TypedPush.runFrom_zero, map_pure, ProbComp.eval_pure, PMF.bind_const, abortTsEnd,
-      SchedulerState.stepNode, SchedulerState.stepEnv, SchedulerState.initial]
-  · rw [h4 1, map_bind, ProbComp.eval_bind]
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (some true))
-      fun r _ => ?_).trans (PMF.bind_const _ _)
-    rw [runFrom_succ_env S 0 rfl rfl]
-    dsimp only [S, ucTypedPushSystem, execSystem, ucEnvComp]
-    rw [UC.advance_pure, map_pure, pure_bind]
-    simp only [ucEnvAction, TypedPush.runFrom_zero, map_pure, ProbComp.eval_pure, decide_true,
-      SchedulerState.stepEnv]
-
-private theorem pmf_eq_pure_of_apply_eq_one {α : Type*} {p : PMF α} {a : α} (h : p a = 1) :
-    p = PMF.pure a := by
-  have hs := (PMF.apply_eq_one_iff p a).mp h
-  ext x
-  by_cases hx : x = a
-  · subst hx
-    simp [h]
-  · have hzero : p x = 0 := by
-      by_contra hx0
-      have hmem : x ∈ p.support := hx0
-      rw [hs] at hmem
-      exact hx (Set.mem_singleton_iff.mp hmem)
-    simp [hx, hzero]
+    simp only [ite_true, decide_true]
+  simp only [pvwOTSim, pvwOTSimAt, IdealFunctionality.toProtocol, fot, Finset.notMem_empty,
+    not_false_eq_true, decide_true, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  drop_uniform with _α
+  drop_uniform with _y
+  exact hrun _ rfl
 
 /-- **Sharp scheduler-fuel threshold and timeout separation on `abortPVWOTEnv` (`C = ∅`):**
 `abortPVWOTEnv` (`bZ = 4`) has exact threshold `10 < 11 ≤ ucPullBridgeFuel 4 1 = 17` for
 `pvwOTProtocol F d` with `dummyAdversary`: any `fuel ≤ 10` times out (`eval = PMF.pure none`,
-`Game.advantage = 1` vs sufficiently fueled `fot Bool` + `pvwOTSim F d`), while any `11 ≤ fuel`
-decides `true` (`eval = PMF.pure (some true)`, `Game.advantage = 0`). -/
+`Game.advantage = 1` vs sufficiently fueled `fot Bool` + `pvwOTSim F d` directly), while any
+`11 ≤ fuel` decides `true` (`eval = PMF.pure (some true)`, `Game.advantage = 0`). -/
 theorem eval_run_ucTypedPushSystem_pvwOT_abort_threshold (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (msgs : OTMessages Bool) (b : Bool) (κ : ℕ) (z : List Bool) :
     (∀ fuel, fuel ≤ 10 →
@@ -981,55 +526,34 @@ theorem eval_run_ucTypedPushSystem_pvwOT_abort_threshold (F : DecodablePrimeOrde
           (abortPVWOTEnv msgs b) κ) z fuel).eval
         (TypedPush.exec (ucTypedPushSystem (fot Bool).toProtocol (pvwOTSim F d) ∅
           (abortPVWOTEnv msgs b) κ) z fuel₂).eval = 0) := by
-  let S := ucTypedPushSystem (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅ (abortPVWOTEnv msgs b) κ
-  have hinit : (initSystem S).eval = (pvwCRS F.toPrimeOrderGroupFamily d κ).eval.map fun crs =>
-      SystemState.mk none (fun j => PushRole.casesOn j (UCAdvState.idle ()) ({}, crs)) := by
-    rw [eval_init_ucTypedPushSystem]
-    have hPinit : ((pvwOTProtocol F d κ ∅).init).eval =
-        (pvwCRS F.toPrimeOrderGroupFamily d κ).eval.map
-          (fun crs => (({}, crs) : PVWState × CRSTriple)) := by
-      simp only [pvwOTProtocol, compose, Machine.comp, hybridWrap, hybridWrapWith, pvwOTHybrid,
-        pvwOTHybridAt, fcrs, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind]
-      rfl
-    change ((PMF.pure ()).bind fun sA => _) = _
-    erw [PMF.pure_bind, hPinit, PMF.map_comp]
-    rfl
-  have hr : ∀ k v, (∀ crs : CRSTriple, ((fun x => x.1.output) <$> TypedPush.runFrom S k
-      (SchedulerState.initial z) (SystemState.mk none (fun j =>
-        PushRole.casesOn j (.idle (() : Unit)) ({}, crs)))).eval = PMF.pure v) →
-      (TypedPush.run S z k).eval = PMF.pure v := fun k v hc => by
-    rw [TypedPush.eval_run, hinit, PMF.bind_map]
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure v) fun crs _ => by
-      dsimp only [Function.comp_def]
-      erw [← ProbComp.eval_map]
-      exact hc crs).trans (PMF.bind_const _ _)
-  have h10 := hr 10 none fun crs => (runFrom_pvwOTProtocol_abort_steps F d msgs b κ z crs).1
-  have h11 := hr 11 (some true) fun crs => (runFrom_pvwOTProtocol_abort_steps F d msgs b κ z crs).2
-  have hle10 : ∀ fuel, fuel ≤ 10 → (TypedPush.run S z fuel).eval = PMF.pure none := fun fuel hf =>
-    pmf_eq_pure_of_apply_eq_one (le_antisymm (PMF.coe_le_one _ _)
-      (by simpa [h10] using eval_run_none_antitone S z hf))
-  have hge11 : ∀ fuel, 11 ≤ fuel → (TypedPush.run S z fuel).eval = PMF.pure (some true) :=
-    fun fuel hf => pmf_eq_pure_of_apply_eq_one (le_antisymm (PMF.coe_le_one _ _)
-      (by simpa [h11] using eval_run_some_mono S z hf true))
-  have hideal : ∀ fuel₂, ucPullBridgeFuel 4 4 ≤ fuel₂ →
+  have hle10 (fuel) (hf : fuel ≤ 10) := eval_run_ucTypedPushSystem_dummy_eq_none
+    (pvwOTProtocol F d) ∅ (abortPVWOTEnv msgs b) κ z (k := 10) (fun _ _ _ _ => rfl) hf
+  have hcost : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1))))
+      (abortPVWOTEnv msgs b κ z) 10 :=
+    ProbOracleComp.isCostBounded_query_bind fun _ =>
+      ProbOracleComp.isCostBounded_query_bind fun _ =>
+        ProbOracleComp.isCostBounded_query_bind fun _ =>
+          ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
+  have hge11 (fuel) (hf : 11 ≤ fuel) :
+      (TypedPush.run (ucTypedPushSystem (pvwOTProtocol F d) (dummyAdversary 2 _ _) ∅
+        (abortPVWOTEnv msgs b) κ) z fuel).eval = PMF.pure (some true) := by
+    rw [eval_run_ucTypedPushSystem_of_cost _ (dummyAdversary 2 _ _) ∅ _ κ z hcost
+        (Machine.isExtQueryBounded_id _) hf,
+      eval_exec_pvwOT_abort_complete F d msgs b κ z, PMF.pure_map]
+  have hideal (fuel₂) (hf₂ : ucPullBridgeFuel 4 4 ≤ fuel₂) :
       (TypedPush.exec (ucTypedPushSystem (fot Bool).toProtocol (pvwOTSim F d) ∅
-        (abortPVWOTEnv msgs b) κ) z fuel₂).eval = PMF.pure true := fun fuel₂ hf₂ => by
+        (abortPVWOTEnv msgs b) κ) z fuel₂).eval = PMF.pure true := by
     have hZ : ProbOracleComp.IsQueryBounded (abortPVWOTEnv msgs b κ z) 4 :=
       (isQueryBounded_abortPVWOTEnv msgs b κ z).of_le fun q => by cases q <;> simp
     rw [eval_exec_ucTypedPushSystem _ _ ∅ _ κ z hZ (isExtQueryBounded_pvwOTSim F d κ ∅) hf₂,
       eval_exec_fot_pvwOTSim_abort F d msgs b κ z]
   refine ⟨hle10, hge11, fun fuel fuel₂ hf hf₂ => ?_, fun fuel fuel₂ hf hf₂ => ?_⟩
-  · have hfalse : (TypedPush.exec S z fuel).eval = PMF.pure false := by
-      rw [TypedPush.eval_exec, hle10 fuel hf, PMF.pure_map]
-      rfl
-    rw [hfalse, hideal fuel₂ hf₂, Game.advantage_comm, Game.advantage_pure_false,
-      Game.succProbability]
+  · rw [TypedPush.eval_exec, hle10 fuel hf, PMF.pure_map, Option.getD_none, hideal fuel₂ hf₂,
+      Game.advantage_comm, Game.advantage_pure_false, Game.succProbability]
     simp
-  · have htrue : (TypedPush.exec S z fuel).eval = PMF.pure true := by
-      rw [TypedPush.eval_exec, hge11 fuel hf, PMF.pure_map]
-      rfl
-    rw [htrue, hideal fuel₂ hf₂, Game.advantage_self]
+  · rw [TypedPush.eval_exec, hge11 fuel hf, PMF.pure_map, hideal fuel₂ hf₂]
+    exact Game.advantage_self _
 
 end CompletenessAndSharpness
 
@@ -1042,7 +566,7 @@ private example :
     (∀ C : Finset (Fin 2),
       (pvwOTProtocol schnorrDecodableGroups (fun _ => d23) 1 C).IsBounded 20 ∧
       (pvwOTSim schnorrDecodableGroups (fun _ => d23) 1 C).IsExtQueryBounded 4 ∧
-      (pvwOTSim schnorrDecodableGroups (fun _ => d23) 1 C).IsBounded 34) ∧
+      (pvwOTSim schnorrDecodableGroups (fun _ => d23) 1 C).IsBounded 31) ∧
     (TypedPush.run (ucTypedPushSystem (pvwOTProtocol schnorrDecodableGroups (fun _ => d23))
       (dummyAdversary 2 _ _) ∅ (honestPVWOTEnv ⟨false, true⟩ true) 1) []
       (ucPullBridgeFuel 7 1)).eval = PMF.pure (some true) ∧
