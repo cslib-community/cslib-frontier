@@ -8,6 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCost
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostDescent
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostOptimality
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.IncrementalPathConsistency
 import CslibFrontier.Algorithms.TemporalNetworks.LessGreedyDecoupling
@@ -23,7 +26,11 @@ import CslibFrontier.Algorithms.TemporalNetworks.SimultaneousTimePoints
 import CslibFrontier.Algorithms.TemporalNetworks.StartTimePoint
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening
 
-/-! # Simple temporal networks: consistency, the minimal network, dispatchability and decoupling -/
+/-!
+# Simple temporal networks
+
+Consistency, minimal networks, difference costs, dispatchability and decoupling.
+-/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
   title := "A simple temporal network is consistent iff path consistency closes its matrix \
@@ -133,6 +140,77 @@ register_result "murota-integer-schedule-distance-representation" where
     integer shift closure give equality of the family with the integer feasible potentials of \
     its distance graph. Closure under both unit shifts in the source gives all integer shifts \
     by iteration. Coverage of part (2) is restricted to integer membership."
+
+register_result "murota-integer-stn-difference-cost" where
+  title := "Convex difference penalties give an L-convex cost on finite integer STNs (Murota 2003)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Murota2003,
+      theorem := "Specialization of equation (7.14) to finite unanchored integer STNs",
+      locator := "Section 7.3, equation (7.14), p. 183; Section 7.1, p. 177 (L-convexity); \
+        Section 3.4, equation (3.68), p. 95 (univariate convexity)" }
+  ]
+  theorems := [Cslib.Algorithms.TemporalNetworks.differenceCost_lConvex]
+  review := .agentReviewed
+  reviewNote := "Independent Codex source review at d6c2d62492f0 against Murota (SIAM, 2003), \
+    printed pp. 95, 177, 183–184. Evidence \
+    https://github.com/brandonweeks/cslib-frontier/commit/c891aa62fc4eaba44a9a88cfd01421e676b05fbe."
+  scope := "The source correspondence is for finite time-point sets. The hard difference bounds \
+    admit an integer schedule. The real penalties are finite everywhere on the integers with \
+    nondecreasing first differences. The cost is proper, is \
+    submodular on all integer schedules with infinite cost outside the feasible domain, and \
+    is invariant under uniform integer shifts (translation increment zero). An arbitrary finite \
+    index type permits parallel penalties. In (7.14), sum the soft penalties for each ordered \
+    pair of distinct endpoints, with destination first in the difference and zero for an empty \
+    sum. Add an indicator that is zero when the hard bound holds and infinite when it fails, \
+    even for pairs without soft penalties. An infinite bound gives the zero indicator. \
+    Feasibility makes hard self-bounds automatic, and soft self-loop terms are constants that \
+    can be set aside and restored. Proposition 7.9(2) and Theorem 7.10(6), pp. 183–184, \
+    explain the single difference and summation. Anchor restriction, optimality, algorithms, \
+    and extended-valued univariate penalties are outside this specialization."
+
+register_result "murota-anchored-integer-stn-local-optimality" where
+  title := "Subset unit moves characterize optimality on anchored integer STNs (Murota 2003)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Murota2003,
+      theorem := "Theorem 7.14(2), finite integer STN specialization",
+      locator := "Section 7.5, Theorem 7.14(2), equation (7.20), p. 185; \
+        Section 7.1, equation (7.2), p. 178 (zero-increment lift)" }
+  ]
+  theorems := [Cslib.Algorithms.TemporalNetworks.differenceCost_le_on_anchor_iff_unit_moves]
+  review := .agentReviewed
+  reviewNote := "Independent Codex source review at fb50f0f9ecbf against Murota (SIAM, 2003), \
+    printed pp. 178 and 185. Evidence \
+    https://github.com/brandonweeks/cslib-frontier/commit/73a5653e431095eafea5c8e69bca81ebc9428d28."
+  scope := "The reference event is the extra lift coordinate in (7.2), and fixing it to zero \
+    gives the L-natural-convex function on the finite free-event set in (7.20). Uniform shift \
+    invariance identifies the full cost with the lift of this slice by subtracting the \
+    reference time. The feasible incumbent is in the effective domain of the sum of the real \
+    duration penalties extended by infinity for hard-bound violations. Bounds can be infinite, \
+    and the penalty index type is arbitrary finite. The source tests both signs for every \
+    subset of free events. An infeasible move passes the comparison by its infinite cost. \
+    The equivalence is pointwise at the incumbent and requires no global attainment hypothesis."
+
+register_result "bounded-integer-stn-difference-cost-descent" where
+  title := "Executable subset descent minimizes difference cost on bounded anchored integer STNs"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [Cslib.Algorithms.TemporalNetworks.minimizeDifferenceCost_spec]
+  review := .recorded
+  reviewNote := "Recorded for #24498 as an independent formulation. The module credits Murota, \
+    Discrete Convex Analysis (SIAM, 2003), Section 10.3.1, printed pp. 305–307, for background \
+    on signed subset moves and the stopping criterion."
+  scope := "Starting from a feasible integer schedule with the reference event fixed at zero, \
+    the optimizer returns a feasible anchored schedule minimizing differenceCost on the whole \
+    anchored slice. Finite coordinate intervals must cover every feasible anchored schedule. \
+    There are finitely enumerable free events and finitely many integer duration penalties with \
+    nondecreasing first differences. The implementation enumerates both signs for every subset \
+    of free events and takes the first feasible strict improvement. Murota's implementation \
+    chooses a steepest move by minimizing two submodular set functions. The entry records \
+    correctness for the executable STN specialization and claims no Murota endpoint, running \
+    time, or historical novelty."
 
 register_result "morris-stn-dispatchability" where
   title := "A simple temporal network is dispatchable iff joined time-points have vee-paths \

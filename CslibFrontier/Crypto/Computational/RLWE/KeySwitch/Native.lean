@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.RLWE.Automorphism.Native
 public import CslibFrontier.Crypto.Computational.RLWE.RGSW
 public import CslibFrontier.Crypto.Computational.RLWE.Tensor
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Tactic.RealizePPT
 
@@ -83,8 +86,11 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.keySwitchResidues_eq`,
   `Cslib.Crypto.RLWE.ctTensorResidues_eq`, `Cslib.Crypto.RLWE.relinResidues_eq`,
   `Cslib.Crypto.RLWE.mulRelinResidues_eq`, `Cslib.Crypto.RLWE.automorphKeySwitchResidues_eq`,
+  `Cslib.Crypto.RLWE.automorphKeySwitchResidues_bounds`,
   `Cslib.Crypto.RLWE.rgswExternalProductResidues_eq`, `Cslib.Crypto.RLWE.rgswCMuxResidues_eq`:
-  exact agreement with the corresponding algebraic operations on canonical residue projections.
+  exact agreement with the corresponding algebraic operations on canonical residue projections
+  (and output length/`< q` residue bounds for `automorphKeySwitchResidues` under
+  `d ≠ 0 → q ≠ 0`).
 * `Cslib.Crypto.RLWE.computableInPolyTime_polyDecompResidues`,
   `Cslib.Crypto.RLWE.computableInPolyTime_ctAddResidues`,
   `Cslib.Crypto.RLWE.computableInPolyTime_ctSubResidues`,
@@ -101,13 +107,15 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.computableInPolyTime_rgswExternalProductResidues`,
   `Cslib.Crypto.RLWE.computableInPolyTime_rgswCMuxResidues`:
   uniform polynomial-time Turing machine witnesses.
-* `Cslib.Crypto.RLWE.polyResidues_zero`, `Cslib.Crypto.RLWE.negResidues_polyResidues`,
+* `Cslib.Crypto.RLWE.polyResidues_zero`, `Cslib.Crypto.RLWE.ctResidues_zero`,
+  `Cslib.Crypto.RLWE.negResidues_polyResidues`,
   `Cslib.Crypto.RLWE.padResidues_polyResidues`, `Cslib.Crypto.RLWE.kskResidues_map_fst`,
   `Cslib.Crypto.RLWE.kskResidues_map_snd`, `Cslib.Crypto.RLWE.negacyclicInnerResidues_castPoly`,
   `Cslib.Crypto.RLWE.galoisAutomorphResidues_mod_polyResidues`: auxiliary residue-list projection,
   inner-product, and reduced-exponent automorphism lemmas reused by key-switching realizations.
-* `Cslib.Crypto.RLWE.monomialMulResidues_bounds`: length and residue-bound invariant for
-  polynomial-time monomial-rotation folds.
+* `Cslib.Crypto.RLWE.monomialMulResidues_bounds`,
+  `Cslib.Crypto.RLWE.encCtResidues_length_le_of_bounds`: length and residue-bound invariants for
+  polynomial-time monomial-rotation and ciphertext folds.
 
 ## References
 
@@ -296,6 +304,12 @@ dropped by the inner product zip. -/
 theorem polyResidues_zero {d q : ℕ} :
     polyResidues (0 : Fin d → ZMod q) = List.replicate d 0 :=
   List.ext_getElem (by simp [polyResidues]) fun _ _ _ => by simp [polyResidues]
+
+/-- `ctResidues` maps the zero ciphertext over `ZMod q` to
+`(List.replicate d 0, List.replicate d 0)`. -/
+theorem ctResidues_zero {d q : ℕ} :
+    ctResidues (0 : Ciphertext d q) = (List.replicate d 0, List.replicate d 0) :=
+  Prod.ext polyResidues_zero polyResidues_zero
 
 /-- Subtracting `polyResidues f` from `List.replicate d 0` modulo `q` equals `polyResidues (-f)`. -/
 theorem negResidues_polyResidues {d q : ℕ} [NeZero q] (f : Fin d → ZMod q) :
@@ -528,6 +542,29 @@ theorem automorphKeySwitchResidues_eq {d q ℓ : ℕ} [NeZero q] (b : ℕ) (k : 
       galoisAutomorphResidues_mod_polyResidues (fun _ => NeZero.ne q) k hk]
     exact keySwitchResidues_eq b ksk (ct.mapAut k hk)
 
+/-- `automorphKeySwitchResidues` produces residue lists of length `≤ d` with entries `< q`
+whenever `d ≠ 0 → q ≠ 0`. -/
+theorem automorphKeySwitchResidues_bounds (d q b_ak ℓ_ak k : ℕ) (hq : d ≠ 0 → q ≠ 0)
+    (ksk : List (List ℕ × List ℕ)) (c : List ℕ × List ℕ) :
+    (automorphKeySwitchResidues d q b_ak ℓ_ak k ksk c).1.length ≤ d ∧
+      (automorphKeySwitchResidues d q b_ak ℓ_ak k ksk c).2.length ≤ d ∧
+      (∀ r ∈ (automorphKeySwitchResidues d q b_ak ℓ_ak k ksk c).1, r < q) ∧
+      (∀ r ∈ (automorphKeySwitchResidues d q b_ak ℓ_ak k ksk c).2, r < q) := by
+  by_cases hd : d = 0
+  · subst hd
+    simp [automorphKeySwitchResidues, keySwitchResidues, keySwitchWithResidues,
+      subResidues, padResidues]
+  have hp : (0 : ℤ) < q := Int.natCast_pos.mpr (Nat.pos_of_ne_zero (hq hd))
+  have h (l₁ : List ℕ) (u v : List (List ℕ)) :
+      (subResidues q l₁ (negacyclicInnerResidues d q u v)).length ≤ d ∧
+      ∀ r ∈ subResidues q l₁ (negacyclicInnerResidues d q u v), r < q :=
+    ⟨by simp [subResidues, negacyclicInnerResidues], fun _ hr =>
+      let ⟨_, _, e⟩ := List.mem_map.mp hr
+      Int.ofNat_lt.mp (e ▸ (Int.toNat_of_nonneg (Int.emod_nonneg _ hp.ne')).symm ▸
+        Int.emod_lt_of_pos _ hp)⟩
+  dsimp only [automorphKeySwitchResidues]
+  exact ⟨(h _ _ _).1, (h _ _ _).1, (h _ _ _).2, (h _ _ _).2⟩
+
 /-- `rgswExternalProductResidues` agrees with `rgswExternalProduct` on canonical residue lists. -/
 theorem rgswExternalProductResidues_eq {d q ℓ : ℕ} [NeZero q] (b : ℕ)
     (C : RGSWCiphertext d q ℓ) (ct : Ciphertext d q) :
@@ -623,6 +660,21 @@ theorem monomialMulResidues_bounds (d q e : ℕ) (hq : d ≠ 0 → q ≠ 0) (p :
   simp only [monomialMulResidues, List.mem_map] at hr
   rcases hr with ⟨_, _, rfl⟩
   split_ifs <;> exact Nat.mod_lt _ hpos
+
+/-- Encoded-length bound for an RLWE ciphertext accumulator with both coordinate lists of length at
+most `d` and every residue strictly below `q` (which forces `acc = ([], [])` when `q = 0`). -/
+theorem encCtResidues_length_le_of_bounds (d q : ℕ) (acc : List ℕ × List ℕ)
+    (hinv : acc.1.length ≤ d ∧ acc.2.length ≤ d ∧
+      (∀ r ∈ acc.1, r < q) ∧ (∀ r ∈ acc.2, r < q)) :
+    (encCtResidues acc).length ≤ 3 * (d * (2 * (encNat q).length + 1)) + 1 := by
+  have h1 := length_encList_le_mul encNat hinv.1 fun _ hr =>
+    length_encNat_mono (hinv.2.2.1 _ hr).le
+  have h2 := length_encList_le_mul encNat hinv.2.1 fun _ hr =>
+    length_encNat_mono (hinv.2.2.2 _ hr).le
+  have hprod : (encCtResidues acc).length ≤
+      2 * (encList encNat acc.1).length + 1 + (encList encNat acc.2).length := by
+    simp [encCtResidues, encProd_apply, List.length_append, length_delimit]
+  linarith
 
 /-- `monomialMulResidues` is computable in polynomial time with unary `d` and binary `q`, `e`. -/
 @[fun_prop]
