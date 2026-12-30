@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Alternating
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import CslibFrontier.Foundations.Data.Finset.Expect
 
@@ -187,102 +188,45 @@ theorem Alternating.exists_paddedInnerProduct {a b n : ℕ} (h : a * b + a * b �
 
 /-! ### Fourier `L∞` bound and threshold-of-parities lower bound -/
 
-private def prefixEquiv {m n : ℕ} (hm : m + m ≤ n) :
-    BitString (m + m) × BitString (n - (m + m)) ≃ BitString n :=
-  { toFun := fun p => Fin.append p.fst p.snd ∘ Fin.cast (Nat.add_sub_of_le hm).symm
-    invFun := fun x =>
-      (fun i => x ⟨i.val, by omega⟩, fun j => x ⟨m + m + j.val, by omega⟩)
-    left_inv := fun ⟨z, w⟩ => by
-      ext i <;> simp [Fin.append, Fin.addCases]
-    right_inv := fun x => by
-      funext k
-      by_cases hk : k.val < m + m
-      · simp [Fin.append, Fin.addCases, hk]
-      · simp only [Function.comp_apply, Fin.append, Fin.addCases, Fin.val_cast, hk, ↓reduceDIte,
-          eq_rec_constant]
-        exact congrArg x (Fin.ext (by simp; omega)) }
-
-private theorem paddedInnerProduct_prefixEquiv {m n : ℕ} (hm : m + m ≤ n)
-    (z : BitString (m + m)) (w : BitString (n - (m + m))) :
-    paddedInnerProduct m n hm (prefixEquiv hm (z, w)) = fstBits z ⬝ᵥ sndBits z := by
-  simp only [paddedInnerProduct, dotProduct]
-  refine sum_congr rfl fun i _ => ?_
-  have h1 : prefixEquiv hm (z, w) ⟨i.val, by omega⟩ = fstBits z i := by
-    simp only [prefixEquiv, Equiv.coe_fn_mk, Function.comp_apply, Fin.append, Fin.addCases,
-      Fin.val_cast, show i.val < m + m by omega, ↓reduceDIte]
-    rfl
-  have h2 : prefixEquiv hm (z, w) ⟨m + i.val, by omega⟩ = sndBits z i := by
-    simp only [prefixEquiv, Equiv.coe_fn_mk, Function.comp_apply, Fin.append, Fin.addCases,
-      Fin.val_cast, show m + i.val < m + m by omega, ↓reduceDIte]
-    rfl
-  rw [h1, h2]
-
-private theorem chi_prefixEquiv {m n : ℕ} (hm : m + m ≤ n) (S : Finset (Fin n))
-    (z : BitString (m + m)) (w : BitString (n - (m + m))) :
-    chi ℝ S (prefixEquiv hm (z, w)) =
-      chi ℝ (univ.filter fun i : Fin (m + m) => (⟨i.val, by omega⟩ : Fin n) ∈ S) z *
-        chi ℝ (univ.filter fun j : Fin (n - (m + m)) =>
-          (⟨m + m + j.val, by omega⟩ : Fin n) ∈ S) w := by
-  let e : Fin (m + m) ⊕ Fin (n - (m + m)) ≃ Fin n :=
-    finSumFinEquiv.trans (finCongr (Nat.add_sub_of_le hm))
-  have hS : S = (univ.filter fun i : Fin (m + m) => e (Sum.inl i) ∈ S).map
-      ⟨fun i => e (Sum.inl i), e.injective.comp Sum.inl_injective⟩ ∪
-      (univ.filter fun j : Fin (n - (m + m)) => e (Sum.inr j) ∈ S).map
-      ⟨fun j => e (Sum.inr j), e.injective.comp Sum.inr_injective⟩ := by
-    ext k
-    simp only [mem_union, mem_map, mem_filter, mem_univ, true_and, Function.Embedding.coeFn_mk]
-    constructor
-    · intro hk
-      rcases hke : e.symm k with i | j
-      · have hk' : e (Sum.inl i) = k := by rw [← hke, Equiv.apply_symm_apply]
-        exact Or.inl ⟨i, hk'.symm ▸ hk, hk'⟩
-      · have hk' : e (Sum.inr j) = k := by rw [← hke, Equiv.apply_symm_apply]
-        exact Or.inr ⟨j, hk'.symm ▸ hk, hk'⟩
-    · rintro (⟨i, hi, rfl⟩ | ⟨j, hj, rfl⟩) <;> assumption
-  have hdisj : Disjoint
-      ((univ.filter fun i : Fin (m + m) => e (Sum.inl i) ∈ S).map
-        ⟨fun i => e (Sum.inl i), e.injective.comp Sum.inl_injective⟩)
-      ((univ.filter fun j : Fin (n - (m + m)) => e (Sum.inr j) ∈ S).map
-        ⟨fun j => e (Sum.inr j), e.injective.comp Sum.inr_injective⟩) := by
-    rw [Finset.disjoint_left]
-    intro k hk₁ hk₂
-    simp only [mem_map, Function.Embedding.coeFn_mk] at hk₁ hk₂
-    obtain ⟨i, _, rfl⟩ := hk₁
-    obtain ⟨j, _, hj⟩ := hk₂
-    exact Sum.inl_ne_inr (e.injective hj.symm)
-  nth_rw 1 [hS]
-  rw [chi_eq_prod_signVal, prod_union hdisj, prod_map, prod_map,
-    chi_eq_prod_signVal, chi_eq_prod_signVal]
-  congr 1
-  · refine prod_congr rfl fun i _ => ?_
-    simp only [Function.Embedding.coeFn_mk, e, Equiv.trans_apply, finSumFinEquiv_apply_left,
-      finCongr_apply, prefixEquiv, Equiv.coe_fn_mk, Function.comp_apply, Fin.append, Fin.addCases,
-      Fin.val_cast, Fin.val_castAdd, show i.val < m + m from i.isLt, ↓reduceDIte]
-    rfl
-  · refine prod_congr rfl fun j _ => ?_
-    simp only [Function.Embedding.coeFn_mk, e, Equiv.trans_apply, finSumFinEquiv_apply_right,
-      finCongr_apply, prefixEquiv, Equiv.coe_fn_mk, Function.comp_apply, Fin.append, Fin.addCases,
-      Fin.val_cast, Fin.val_natAdd, show ¬(m + m + j.val < m + m) by omega, ↓reduceDIte]
-    simp only [eq_rec_constant]
-    exact congrArg (fun k => signVal (w k)) (Fin.ext (by simp))
-
 /-- **Fourier `L∞` bound for padded inner product**: every Fourier coefficient of
 `signVal ∘ paddedInnerProduct m n` has magnitude at most `2 ^ (-m)`. -/
 theorem abs_fourierCoeff_paddedInnerProduct_le {m n : ℕ} (hm : m + m ≤ n) (S : Finset (Fin n)) :
     |fourierCoeff (fun x => signVal (paddedInnerProduct m n hm x)) S| ≤ 1 / (2 : ℝ) ^ m := by
-  let S₁ : Finset (Fin (m + m)) := univ.filter fun i => (⟨i.val, by omega⟩ : Fin n) ∈ S
-  let S₂ : Finset (Fin (n - (m + m))) :=
-    univ.filter fun j => (⟨m + m + j.val, by omega⟩ : Fin n) ∈ S
+  let e : Fin (m + m) ⊕ Fin (n - (m + m)) ≃ Fin n :=
+    finSumFinEquiv.trans (finCongr (Nat.add_sub_of_le hm))
+  let T : Finset (Fin (m + m) ⊕ Fin (n - (m + m))) := S.map e.symm.toEmbedding
+  let S₁ : Finset (Fin (m + m)) := T.preimage Sum.inl Sum.inl_injective.injOn
+  let S₂ : Finset (Fin (n - (m + m))) := T.preimage Sum.inr Sum.inr_injective.injOn
+  have hcomp : fourierCoeff (fun x => signVal (paddedInnerProduct m n hm x)) S =
+      fourierCoeff (fun z : Fin (m + m) ⊕ Fin (n - (m + m)) → Bool =>
+        signVal (paddedInnerProduct m n hm (z ∘ e.symm))) T := by
+    have h := fourierCoeff_comp_arrowCongr e
+      (fun x => signVal (paddedInnerProduct m n hm x)) T
+    have hT : T.map e.toEmbedding = S := by ext k; simp [T]
+    rw [hT] at h
+    simpa only [Equiv.arrowCongr_apply, Equiv.refl_apply, Function.comp_def] using h.symm
+  have hpad : ∀ (z : BitString (m + m)) (w : BitString (n - (m + m))),
+      paddedInnerProduct m n hm (Sum.elim z w ∘ e.symm) = fstBits z ⬝ᵥ sndBits z := by
+    intro z w
+    simp only [paddedInnerProduct, dotProduct]
+    refine sum_congr rfl fun i _ => ?_
+    have h1 : e.symm ⟨i.val, by omega⟩ = Sum.inl ⟨i.val, by omega⟩ :=
+      e.symm_apply_eq.mpr (by simp [e, finSumFinEquiv_apply_left])
+    have h2 : e.symm ⟨m + i.val, by omega⟩ = Sum.inl ⟨m + i.val, by omega⟩ :=
+      e.symm_apply_eq.mpr (by simp [e, finSumFinEquiv_apply_left])
+    simp only [Function.comp_apply, h1, h2, Sum.elim_inl]
+    rfl
   have hfc : fourierCoeff (fun x => signVal (paddedInnerProduct m n hm x)) S =
       fourierCoeff (fun z : BitString (m + m) => signVal (fstBits z ⬝ᵥ sndBits z)) S₁ *
         (𝔼 w : BitString (n - (m + m)), chi ℝ S₂ w) := by
-    rw [fourierCoeff, ← Fintype.expect_equiv (prefixEquiv hm)
-      (fun p => signVal (paddedInnerProduct m n hm (prefixEquiv hm p)) *
-        chi ℝ S (prefixEquiv hm p))
-      (fun x => signVal (paddedInnerProduct m n hm x) * chi ℝ S x) (fun _ => rfl),
+    rw [hcomp, fourierCoeff,
+      ← Fintype.expect_equiv (Equiv.sumArrowEquivProdArrow _ _ Bool).symm
+        (fun p => signVal (paddedInnerProduct m n hm (Sum.elim p.1 p.2 ∘ e.symm)) *
+          chi ℝ T (Sum.elim p.1 p.2))
+        (fun z => signVal (paddedInnerProduct m n hm (z ∘ e.symm)) * chi ℝ T z)
+        (fun _ => rfl),
       Fintype.expect_prod_type]
-    simp only [paddedInnerProduct_prefixEquiv, chi_prefixEquiv, ← mul_assoc, ← expect_mul,
-      ← mul_expect]
+    simp only [hpad, chi_sum_elim, ← mul_assoc, ← expect_mul, ← mul_expect]
     rfl
   rw [hfc, abs_mul, abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits, expect_chi]
   by_cases hS₂ : S₂ = ∅

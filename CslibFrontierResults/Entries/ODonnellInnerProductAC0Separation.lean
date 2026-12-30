@@ -22,10 +22,6 @@ register_result "odonnell-depth-three-ac0-ptf-separation" where
       locator := "arXiv:2105.10386v1, §5.6, printed p. 135" }
   ]
   theorems := [
-    Cslib.Circuits.Boolean.Unbounded.Alternating.exists_paddedInnerProduct,
-    Cslib.Circuits.Boolean.Unbounded.abs_fourierCoeff_paddedInnerProduct_le,
-    Cslib.Circuits.Boolean.Unbounded.two_pow_le_card_of_nonneg_mul_paddedInnerProduct,
-    Cslib.Circuits.Boolean.Unbounded.two_pow_le_card_of_isPTFOn_paddedInnerProduct,
     Cslib.Circuits.Boolean.Unbounded.Alternating.exists_depth_three_ptf_size_lower_bound
   ]
   scope := "Formalizes O'Donnell Exercise 5.14 using padded inner product modulo 2 on m = \
