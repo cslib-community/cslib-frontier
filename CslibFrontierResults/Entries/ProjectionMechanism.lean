@@ -51,17 +51,20 @@ register_result "gaussian-projection-mechanism" where
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check (not \
     human review) by tholop-source-projection-mechanism on 2026-12-30 at commit \
-    5773398120a2f8bc165c78ba7c4325c35f5238bc against Vadhan2016 (August 9, 2016 tutorial \
+    80d6d0b5f635e842545764f523be314ac88b52e8 (delta over initial 6-point check at \
+    5773398120a2f8bc165c78ba7c4325c35f5238bc) against Vadhan2016 (August 9, 2016 tutorial \
     manuscript PDF, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692; \
     §7.3 Conjunctions (Marginals) printed pp. 60–65 / PDF pp. 61–66, projection mechanism, SDP \
     relaxation, and Theorem 7.7 on printed pp. 62–65 / PDF pp. 63–66, and bibliography printed \
     pp. 86–90 / PDF pp. 87–91). Library-original entry (original := true, sources := []); \
     verified disclaimers leaving Theorem 7.7's polynomial-time SDP computation, sampling cost, \
-    and DP boosting open, all opened definitions, all 12 primary theorems and 13 corollaries, \
-    explicit Krivine constant and pair-indexing multiplicity disclosures, 4 inline non-vacuity \
-    and Tsirelson CHSH separation witnesses, standard axioms only, and manual/sources.md \
-    (#vadhan2016) (6-point check PASS; full 6-point report recorded in the creating PR for \
-    branch feat/vadhan-projection-mechanism)."
+    and DP boosting open, all opened definitions, all 12 primary theorems and 13 corollaries \
+    (including Round-2 strengthening of gaussianMeanWidth_sdpRelaxation_le_sqrt_six and \
+    norm_productFeatureQueryVec_sub_le and reuse of PartialAssignment.card_withFree), explicit \
+    Krivine constant and pair-indexing multiplicity disclosures, 4 inline non-vacuity and \
+    Tsirelson CHSH separation witnesses, standard axioms only, and manual/sources.md \
+    (#vadhan2016) (6-point check PASS; \
+    https://github.com/cslib-community/cslib-frontier/pull/24727)."
   scope := "Independent measure-theoretic formalization (original := true, sources := []) inspired \
     by Vadhan (2016) §7.3 (August 9, 2016 tutorial manuscript PDF, SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, printed pp. 62–65 / PDF \
