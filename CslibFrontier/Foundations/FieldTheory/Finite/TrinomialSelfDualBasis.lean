@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryIrreducible
 public import CslibFrontier.Foundations.FieldTheory.Finite.SelfDualNormalBasis
+public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryIrreducible
 import Mathlib.FieldTheory.Finite.Trace
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -58,6 +60,9 @@ even-shift traces collapse to a unique `3`-adic valuation match via
 
 ## References
 
+* [F. Arnault, E. J. Pickett, S. Vinatier,
+  *Construction of self-dual normal bases and their complexity*,
+  Theorem 1][ArnaultPickettVinatier2012]
 * [A. Lempel, M. J. Weinberger,
   *Self-Complementary Normal Bases in Finite Fields*][LempelWeinberger1988]
 * [R. Lidl, H. Niederreiter, *Finite Fields*, Section 2.3][LidlNiederreiter1997]
@@ -66,6 +71,10 @@ even-shift traces collapse to a unique `3`-adic valuation match via
   `CslibFrontier/Foundations/FieldTheory/Finite/Trinomial.lean`
   (https://github.com/cslib-community/cslib-frontier, Apache-2.0,
   commit `5b42e6c0d7f1867f7bfc181de95160298dd7cf8b`).
+* Reuses `Cslib.ForMathlib.Nat.testBit_sum_two_pow` and
+  `Cslib.ForMathlib.Nat.sum_injective_lt_two_pow` authored by Erik Demaine in
+  `CslibFrontier/Foundations/Data/Nat/Bitwise/Sparse.lean`
+  (https://github.com/cslib-community/cslib-frontier, Apache-2.0).
 -/
 
 public section
@@ -468,123 +477,35 @@ theorem selfDualNormalBasis_apply (t : ℕ)
     selfDualNormalBasis t i = (selfDualNormalGen t) ^ (2 ^ i.val) :=
   (isSelfDualNormalElem_selfDualNormalGen t).basis_apply i
 
-/-- The power-basis coordinate code of `α ^ j` (`j < 2 * 3 ^ t`) is `2 ^ j`. -/
-theorem val_equivFin_root_pow {t j : ℕ} (hj : j < 2 * 3 ^ t) :
-    (equivFin t ((AdjoinRoot.root (trinomial t)) ^ j)).val = 2 ^ j := by
-  have hbit : ∀ i : Fin (2 * 3 ^ t),
-      equivBits t ((AdjoinRoot.root (trinomial t)) ^ j) i = decide (i.val = j) := fun i => by
-    rw [equivBits_apply, ← basis_apply t ⟨j, hj⟩, Module.Basis.repr_self, Finsupp.single_apply]
-    by_cases hij : i.val = j
-    · have : i = (⟨j, hj⟩ : Fin (2 * 3 ^ t)) := Fin.ext hij
-      rw [ite_eq_left this, decide_eq_true hij]
-      rfl
-    · have : i ≠ (⟨j, hj⟩ : Fin (2 * 3 ^ t)) := fun heq => hij (congrArg Fin.val heq)
-      rw [ite_eq_right this, decide_eq_false hij]
-      rfl
-  apply Nat.eq_of_testBit_eq
-  intro k
-  by_cases hk : k < 2 * 3 ^ t
-  · have htb : (equivFin t ((AdjoinRoot.root (trinomial t)) ^ j)).val.testBit k =
-        equivBits t ((AdjoinRoot.root (trinomial t)) ^ j) ⟨k, hk⟩ := by
-      have h := congrFun
-        ((BitString.equivFin (2 * 3 ^ t)).symm_apply_apply
-          (equivBits t ((AdjoinRoot.root (trinomial t)) ^ j))).symm ⟨k, hk⟩
-      rw [h, BitString.equivFin_symm_apply]
-      rfl
-    rw [htb, hbit, Nat.testBit_two_pow]
-    simp [eq_comm]
-  · rw [Nat.testBit_lt_two_pow ((equivFin t _).isLt.trans_le
-        (Nat.pow_le_pow_right (by decide) (by omega))),
-      Nat.testBit_two_pow, decide_eq_false (by omega)]
-
-private theorem add_two_pow_eq_xor_of_testBit_false :
-    ∀ {j n : ℕ}, n.testBit j = false → 2 ^ j + n = 2 ^ j ^^^ n
-  | 0, n, h => by
-    have hmod : n % 2 = 0 := by
-      rw [Nat.testBit_zero] at h
-      simpa using h
-    apply Nat.eq_of_testBit_eq
-    intro k
-    cases k with
-    | zero =>
-      rw [pow_zero, Nat.testBit_xor, Nat.testBit_zero, Nat.testBit_zero, Nat.testBit_zero]
-      have h1 : (1 + n) % 2 = 1 := by omega
-      simp [hmod, h1]
-    | succ k =>
-      rw [pow_zero, Nat.testBit_xor, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
-      have hdiv : (1 + n) / 2 = n / 2 := by omega
-      simp [hdiv]
-  | j + 1, n, h => by
-    have hhalf : (n / 2).testBit j = false := by
-      rwa [Nat.testBit_succ] at h
-    have ih := add_two_pow_eq_xor_of_testBit_false hhalf
-    apply Nat.eq_of_testBit_eq
-    intro k
-    cases k with
-    | zero =>
-      rw [Nat.testBit_xor, Nat.testBit_zero, Nat.testBit_zero, Nat.testBit_zero]
-      have hpow2 : 2 ^ (j + 1) % 2 = 0 := by
-        rw [pow_succ]
-        omega
-      have hadd2 : (2 ^ (j + 1) + n) % 2 = n % 2 := by omega
-      simp [hpow2, hadd2]
-    | succ k =>
-      rw [Nat.testBit_xor, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
-      have hdiv1 : (2 ^ (j + 1) + n) / 2 = 2 ^ j + n / 2 := by
-        rw [pow_succ]
-        omega
-      have hdiv2 : 2 ^ (j + 1) / 2 = 2 ^ j := by
-        rw [pow_succ]
-        omega
-      rw [hdiv1, hdiv2, ih, Nat.testBit_xor]
-
-private theorem testBit_sum_two_pow (S : Finset ℕ) :
-    ∀ k : ℕ, (∑ j ∈ S, 2 ^ j).testBit k = decide (k ∈ S) := by
-  classical
-  induction S using Finset.induction_on with
-  | empty =>
-    intro k
-    simp
-  | insert a S ha ih =>
-    intro k
-    rw [Finset.sum_insert ha, add_two_pow_eq_xor_of_testBit_false (by
-      rw [ih a]
-      simp [ha]),
-      Nat.testBit_xor, Nat.testBit_two_pow, ih k]
-    by_cases hka : k = a
-    · subst hka
-      simp [ha]
-    · simp [hka, Ne.symm hka]
-
 /-- Any sum of distinct power-basis elements `α ^ j` (`j ∈ S ⊆ [0, 2 * 3 ^ t)`) has coordinate
 code `∑ j ∈ S, 2 ^ j`. -/
 theorem val_equivFin_sum_root_pow {t : ℕ} (S : Finset ℕ)
     (hS : ∀ j ∈ S, j < 2 * 3 ^ t) :
     (equivFin t (∑ j ∈ S, (AdjoinRoot.root (trinomial t)) ^ j)).val = ∑ j ∈ S, 2 ^ j := by
   classical
-  induction S using Finset.induction_on with
-  | empty =>
-    simp only [Finset.sum_empty]
-    apply Nat.eq_of_testBit_eq
-    intro k
-    by_cases hk : k < 2 * 3 ^ t
-    · have h := congrFun
-        ((BitString.equivFin (2 * 3 ^ t)).symm_apply_apply (equivBits t 0)).symm ⟨k, hk⟩
-      have htb : (equivFin t 0).val.testBit k = equivBits t 0 ⟨k, hk⟩ := by
-        rw [h, BitString.equivFin_symm_apply]
-        rfl
-      rw [htb, map_zero, Nat.zero_testBit]
+  have hpoly : polyOfCode (∑ j ∈ S, 2 ^ j) = ∑ j ∈ S, (Polynomial.X : Polynomial (ZMod 2)) ^ j := by
+    ext k
+    rw [coeff_polyOfCode, Polynomial.finsetSum_coeff]
+    simp_rw [Polynomial.coeff_X_pow]
+    rw [Finset.sum_ite_eq]
+    by_cases hk : k ∈ S
+    · rw [ite_eq_left hk, (ForMathlib.Nat.testBit_sum_two_pow S k).mpr hk]
       rfl
-    · rw [Nat.testBit_lt_two_pow ((equivFin t 0).isLt.trans_le
-        (Nat.pow_le_pow_right (by decide) (by omega)))]
-      simp
-  | insert a S ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha, val_equivFin_add,
-      val_equivFin_root_pow (hS a (Finset.mem_insert_self a S)),
-      ih (fun j hj => hS j (Finset.mem_insert_of_mem hj)),
-      add_two_pow_eq_xor_of_testBit_false (by
-        rw [testBit_sum_two_pow]
-        simp [ha])]
+    · rw [ite_eq_right hk,
+        Bool.eq_false_iff.mpr (mt (ForMathlib.Nat.testBit_sum_two_pow S k).mp hk)]
+      rfl
+  have hmk : AdjoinRoot.mk (trinomial t) (polyOfCode (∑ j ∈ S, 2 ^ j)) =
+      ∑ j ∈ S, (AdjoinRoot.root (trinomial t)) ^ j := by
+    rw [hpoly, map_sum]
+    exact Finset.sum_congr rfl fun j _ => by rw [map_pow, AdjoinRoot.mk_X]
+  have hlt : ∑ j ∈ S, 2 ^ j < 2 ^ (2 * 3 ^ t) := by
+    simpa using ForMathlib.Nat.sum_injective_lt_two_pow S id (Set.injOn_id _) (fun _ => true) hS
+  rw [← hmk, val_equivFin_mk_polyOfCode t hlt]
+
+/-- The power-basis coordinate code of `α ^ j` (`j < 2 * 3 ^ t`) is `2 ^ j`. -/
+theorem val_equivFin_root_pow {t j : ℕ} (hj : j < 2 * 3 ^ t) :
+    (equivFin t ((AdjoinRoot.root (trinomial t)) ^ j)).val = 2 ^ j := by
+  simpa using val_equivFin_sum_root_pow (t := t) {j} (by simpa using hj)
 
 /-- The power-basis coordinate code of `selfDualNormalGen t` equals `selfDualNormalGenCode t`. -/
 theorem val_equivFin_selfDualNormalGen (t : ℕ) :

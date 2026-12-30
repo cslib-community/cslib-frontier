@@ -16,12 +16,16 @@ import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialSelfDualBasis
 
 Registers:
 1. The binary (`q = 2`) specialization of Lempel and Weinberger's characterization of finite fields
-   admitting a self-dual (self-complementary) normal basis ([LempelWeinberger1988]).
+   admitting a self-dual (self-complementary) normal basis ([ArnaultPickettVinatier2012],
+   Theorem 1; originally [LempelWeinberger1988]).
 2. The independent explicit closed-form self-dual normal basis construction for
    `Cslib.TrinomialField t` (`original := true`, `sources := []`).
 
 ## References
 
+* [F. Arnault, E. J. Pickett, S. Vinatier,
+  *Construction of self-dual normal bases and their complexity*,
+  Theorem 1 and Sections 1.2-1.3][ArnaultPickettVinatier2012]
 * [A. Lempel, M. J. Weinberger,
   *Self-Complementary Normal Bases in Finite Fields*][LempelWeinberger1988]
 * Uses `CslibFrontierResults.Registry` authored by Christian Reitwiessner and Samuel Schlesinger.
@@ -31,7 +35,11 @@ register_result "lempel-weinberger-binary-self-dual-normal-basis" where
   title := "Lempel-Weinberger characterization of self-dual normal bases over GF(2)"
   topic := "coding theory"
   sources := [
-    { paper := LempelWeinberger1988, theorem := unverified, locator := unverified }
+    { paper := ArnaultPickettVinatier2012,
+      theorem := "Theorem 1 (Lempel-Weinberger), binary (q = 2) specialization",
+      locator := "arXiv:1007.4899v2 (SHA-256 d9cbe7f1), Introduction pp. 1-3 (normal basis p. 1, \
+        self-dual normal basis p. 2, Theorem 1 p. 3), Section 1.2 pp. 6-10 (sufficiency via \
+        Theorem 2 p. 4), and Section 1.3 pp. 10-11 (necessity)" }
   ]
   theorems := [
     Cslib.exists_isSelfDualNormalElem_iff
@@ -42,19 +50,24 @@ register_result "lempel-weinberger-binary-self-dual-normal-basis" where
     Cslib.not_exists_isSelfDualNormalElem_of_four_dvd
   ]
   review := .recorded
-  reviewNote := "Bibliographic metadata and SIAM abstract verified (SIAM J. Discrete Math. 1(2), \
-    pp. 193-198, 1988, doi:10.1137/0401021), which states that GF(q^n) over GF(q) has a \
-    self-complementary normal basis iff n is odd or (n = 2 mod 4 and q is even); full paper PDF \
-    is paywalled on epubs.siam.org so internal printed theorem and section numbers remain \
-    unverified. Awaiting separate-context non-author review (not human review)."
-  scope := "Binary (q = 2) specialization of Lempel and Weinberger (1988): for any finite binary \
-    field F (Field F, Finite F, Algebra (ZMod 2) F), there exists β : F with \
-    IsSelfDualNormalElem F β iff ¬ 4 ∣ Module.finrank (ZMod 2) F. In LempelWeinberger1988, the \
-    general criterion for GF(q^n)/GF(q) is that n is odd or (n = 2 mod 4 and q is even), which \
-    at q = 2 simplifies identically to ¬ 4 ∣ n. General prime-power base fields q > 2 and \
-    algorithmic construction complexity are out of scope. IsSelfDualNormalElem F β requires \
-    FiniteDimensional (ZMod 2) F together with trace-orthonormality Tr(β^(2^i) * β^(2^j)) = \
-    δ_{i,j} on Fin (Module.finrank (ZMod 2) F), ruling out infinite-dimensional extensions."
+  reviewNote := "Verified directly against open-access arXiv:1007.4899v2 (6 May 2011, 22 pages, \
+    SHA-256 d9cbe7f12327eb21ac2ec93a2cd080481787033f92892ad58dcfe5bdcd5ae003, published in Finite \
+    Fields Appl. 18(2):458-472, 2012): normal basis definition p. 1, self-dual normal basis \
+    definition p. 2, Theorem 1 (Lempel-Weinberger) p. 3, constructive sufficiency in Section 1.2 \
+    pp. 6-10 (via Theorem 2 p. 4), and necessity in Section 1.3 pp. 10-11. Historical original \
+    LempelWeinberger1988 (SIAM J. Discrete Math. 1(2):193-198, 1988, doi:10.1137/0401021; SIAM \
+    abstract verified, full PDF paywalled) is credited in scope and references rather than in \
+    sources. Awaiting separate-context non-author 6-point primary-source check (not human review)."
+  scope := "Binary (q = 2) specialization of ArnaultPickettVinatier2012 Theorem 1 (originally \
+    LempelWeinberger1988): for any finite binary field F (Field F, Finite F, Algebra (ZMod 2) F), \
+    there exists β : F with IsSelfDualNormalElem F β iff ¬ 4 ∣ Module.finrank (ZMod 2) F. In \
+    ArnaultPickettVinatier2012 Theorem 1 (p. 3), the general criterion for GF(q^n)/GF(q) is that \
+    n is odd or (n = 2 mod 4 and q is even), which at q = 2 simplifies identically to ¬ 4 ∣ n. \
+    General prime-power base fields q > 2 and algorithmic construction complexity are out of \
+    scope. IsSelfDualNormalElem F β requires FiniteDimensional (ZMod 2) F together with \
+    trace-orthonormality Tr(β^(2^i) * β^(2^j)) = δ_{i,j} on Fin (Module.finrank (ZMod 2) F), \
+    ruling out infinite-dimensional extensions. Historical credit: LempelWeinberger1988 \
+    (paywalled SIAM PDF; SIAM abstract verified)."
 
 register_result "trinomial-field-explicit-self-dual-normal-basis" where
   title := "Explicit closed-form self-dual normal basis for binary cyclotomic trinomial fields"
@@ -71,10 +84,11 @@ register_result "trinomial-field-explicit-self-dual-normal-basis" where
   ]
   review := .recorded
   reviewNote := "Independent library-original construction (original := true, sources := []); no \
-    specific numbered theorem endpoint in LempelWeinberger1988 is claimed. Awaiting \
-    separate-context non-author review (not human review)."
+    specific numbered theorem endpoint in ArnaultPickettVinatier2012 or LempelWeinberger1988 is \
+    claimed. Awaiting separate-context non-author review (not human review)."
   scope := "Explicit closed-form self-dual normal generator selfDualNormalGen t = α^(3^t) + \
     ∑ s < t, (α^(3^t - 3^s) + α^(3^t + 3^s)) for every binary cyclotomic trinomial field \
     TrinomialField t = AdjoinRoot (X^(2*3^t) + X^(3^t) + 1) of degree 2 * 3^t over ZMod 2, \
     together with its sparse (2*t + 1)-bit power-basis coordinate code selfDualNormalGenCode t \
-    under equivFin t. Independent construction with no claimed endpoint in LempelWeinberger1988."
+    under equivFin t. Independent construction with no claimed endpoint in \
+    ArnaultPickettVinatier2012 or LempelWeinberger1988."
