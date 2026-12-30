@@ -32,8 +32,21 @@ register_result "vadhan2016-multiparty-cdp" where
     Cslib.Privacy.testDifferentiallyPrivate_mpc_realView,
     Cslib.Privacy.exists_polySize_circuit_of_coalitionSimulator_isPPT
   ]
-  review := .recorded
-  reviewNote := "Pending independent non-author separate-context 6-point primary-source audit."
+  review := .agentReviewed
+  reviewNote := "Checked by tholop-source-vadhan-mpc-cdp (independent non-author separate-context \
+    6-point primary-source audit, commit 68e35b2b4880cc437fc04da7b6ceb7982489a08c, meaning hash \
+    07c6cff20a33add5, sig f66861b7e9a2d954): PASS. Primary source inspected firsthand: Salil \
+    Vadhan, The Complexity of Differential Privacy (August 9, 2016 tutorial manuscript PDF, \
+    SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §10.1 Def. 10.1 \
+    (printed p. 78 / PDF p. 79) and §10.2 Thm. 10.2 (printed pp. 78–79 / PDF pp. 79–80). Verified \
+    all 7 registered declarations (2 theorems, 5 corollaries) and all 4 relocated helpers depend \
+    only on standard axioms [propext, Classical.choice, Quot.sound] with zero sorry; verified \
+    non-vacuity and soundness via the inline 2-party XOR-with-randomized-response instantiation \
+    and raw-input-leakage falsification witness; verified all accepted modeling choices and \
+    open gaps (ideal ot14World hybrid model vs plain-model sequential OT composition, centralized \
+    joint IsOraclePPT runner, fixed m ≥ 1 in exists_multipartyCompDP_ot14_of_polyTime, \
+    padDelimited fixed-width injective view encoding, and open §10.2 O(1 / (ε n)) accuracy \
+    corollaries) are accurately disclosed."
   scope := "Formalizes multiparty computational ε-differential privacy (MultipartyCompDP) and the \
     semi-honest MPC reduction of Vadhan2016 §10.2 Theorem 10.2 (printed pp. 78–79 / PDF \
     pp. 79–80). Abstractly, testDifferentiallyPrivate_mpc_realView and \
