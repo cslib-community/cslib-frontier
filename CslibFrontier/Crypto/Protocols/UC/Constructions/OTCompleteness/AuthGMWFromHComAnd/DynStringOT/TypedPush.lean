@@ -14,54 +14,53 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Push-Semantics (`UC.TypedPush`) Lift of Dynamic Multi-Session String OT
 
-This module lifts the dynamic-SID multi-session wrapper `dynMultiSessionHybrid` and the dynamic
-multi-session fixed-length string OT protocol `dynStringOTProtocol SID len`
-(`DynStringOT`) into the statically typed three-role
+This module lifts the dynamic multi-session fixed-length string OT protocol
+`dynStringOTProtocol SID len` (`DynStringOT`) into the statically typed three-role
 pull-to-push embedding `UC.TypedPush.ucTypedPushSystem`
 (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`, `PullBridgeConcrete.lean`,
 `Concrete.lean`). All definitions and theorems are original library infrastructure (no cited
 quantitative theorem, zero hardness assumptions). Network, hybrid, and simulator aliases and tight
-per-activation, absorption, and reachable-run budgets live in `DynStringOT.Budgets` and are
-publicly re-exported here.
+simulator and reachable-run budgets live in `DynStringOT.Budgets` and are publicly re-exported here.
 
 ## Summary
 
-1. **Tight budgets and completion (re-exported from `DynStringOT.Budgets`):**
-   uniform total-call budget `0` for `dynMultiSessionHybrid` composed with any `0`-bounded pure
-   ideal functionality, `2` for both `stringOTProtocol len` and `dynStringOTProtocol SID len`,
-   `4` external queries for `stringOTSim len`, `8` total calls and `4` external queries for
-   `dynStringOTHybSim SID len` (`tA * 4` composed with `A`), zero-overhead total-call preservation
-   under `absorbDynHybrid`, reachable-run sampling budgets, and zero timeout probability at
-   `ucPullBridgeFuel bZ tA` (real) and `ucPullBridgeFuel bZ (tA * 4)` (hybrid ideal).
+1. **Tight budgets and completion (from `DynStringOT.Budgets` and shared modules):**
+   reuses uniform total-call budget `2` for `stringOTProtocol len` (`StringOT.Protocol`) and
+   `dynStringOTProtocol SID len` (`DynStringOT`), `4` external queries for `stringOTSim len`
+   (`StringOT.Concrete`), generic `0`-init composition and zero-overhead absorption cost bounds for
+   `dynMultiSessionHybrid` (`DynStringOT`), and re-exports `8` total calls and `4` external queries
+   for `dynStringOTHybSim SID len` (`tA * 4` composed with `A`), reachable-run sampling budgets,
+   and zero timeout probability at `ucPullBridgeFuel bZ tA` (real) and
+   `ucPullBridgeFuel bZ (tA * 4)` (hybrid ideal).
 2. **Concrete and asymptotic hybrid-hop lift (`dynStringOTProtocol` vs. `dynFixedLenOTHybrid`):**
-   exact `PMF (Option Bool)` equality when `0 ∈ C ∨ 1 ∉ C` (covering `∅`, `{0}`, `{0, 1}`),
-   concrete sampled `Game.advantage` and pointwise `CloseTo` (TV distance on `PMF (Option Bool)`,
-   including `none`) bounded by `(qAbs + 1) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)` across all `C` (including
-   `C = {1}`), concrete `Game.IndistinguishableWithin` on `ucTypedPushGame`, and unconditional
-   `Computational.Close` (with no `IsPPT` or hardness premise).
-3. **End-to-end multi-session lifts (`F.multiSession SID`, `(fotFixedLen len).multiSession SID`):**
+   exact `PMF (Option Bool)` equality when `0 ∈ C ∨ 1 ∉ C` (covering `∅`, `{0}`, `{0, 1}`) from
+   external-query bounds on `Z` and `A` alone (no separate absorbed-query bound), concrete sampled
+   `Game.advantage` and pointwise `CloseTo` (TV distance on `PMF (Option Bool)`, including `none`)
+   bounded by `(qAbs + 1) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)` across all `C` (including `C = {1}`) under an
+   external-query bound `ProbOracleComp.IsQueryBounded` on `absorbAdversary C A Z κ z`, concrete
+   `Game.IndistinguishableWithin` on `ucTypedPushGame`, and unconditional `Computational.Close`
+   (with no `IsPPT` or hardness premise).
+3. **End-to-end multi-session lifts (`(fotFixedLen len).multiSession SID`):**
    * `realizesWithin_dynStringOT_of_fot`: concrete call-bounded `RealizesWithin` for
-     `dynStringOTProtocol SID len` realizing `(fotFixedLen len).multiSession SID`, chaining
-     `EmulatesDummyWithin.composeDyn` on `realizesWithin_stringOT` with
-     `realizesWithin_dynMultiSession_of_pure`.
-   * `dynMultiSession_typedPush_of_emulatesWithin`, `dynMultiSession_typedPush_of_emulates`,
-     `dynStringOT_typedPush_of_emulatesWithin`, and `dynStringOT_typedPush_of_emulates`:
-     `ucTypedPushSystem` lifts via `TypedPush.typedPush_of_emulatesWithin` and
+     `dynStringOTProtocol SID len` realizing `(fotFixedLen len).multiSession SID` for every `len`,
+     chaining the `8`-bounded `dynStringOTHybSim SID len` with
+     `realizesWithin_dynMultiSession_of_pure` (simulator overhead
+     `(compSimPoly 1).comp (Polynomial.X + compSimPoly 8)` and error
+     `((absorbPoly pZ pA).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1)`).
+   * `dynStringOT_typedPush_of_emulatesWithin` and `dynStringOT_typedPush_of_emulates`:
+     `len`-unconditional `ucTypedPushSystem` lifts via `TypedPush.typedPush_of_emulatesWithin` and
      `TypedPush.typedPush_of_emulates`.
-4. **Honest completeness and sharp fuel thresholds:**
+4. **Honest completeness and sharp fuel threshold:**
    * `dynStringOTHonestEnv` (`bZ = stringOTCount len κ + 5` calls) achieves probability-`1`
-     delivery in `UC.TypedPush` with exact threshold
-     `4 * N + 14 < 4 * N + 15 ≤ ucPullBridgeFuel (N + 5) 1 = 4 * N + 21`
+     delivery in `UC.TypedPush` (via `SSP.eval_run_parFinLazy_tagDynSessionProg`) with exact
+     threshold `4 * N + 14 < 4 * N + 15 ≤ ucPullBridgeFuel (N + 5) 1 = 4 * N + 21`
      (`dynStringOT_typedPush_honest_threshold`): every `fuel ≤ 4 * N + 14` times out with
      `PMF.pure none` and advantage `1`, while every `fuel ≥ 4 * N + 15` outputs
      `PMF.pure (some true)` and advantage `0` against a sufficiently fueled hybrid-ideal run.
-   * `dynStringOT_typedPush_probe_sharpness`: exact single-step sharpness of
-     `ucPullBridgeFuel 1 1 = 5` on `pushProbeEnv`.
 
 ## Scope and model boundary
 
@@ -100,13 +99,11 @@ publicly re-exported here.
   `advantage_dynStringOT_hyb_typedPush_le`, `closeTo_run_dynStringOT_hyb_typedPush_le`,
   `dynStringOT_hyb_typedPush_indistinguishableWithin`, `dynStringOT_hyb_typedPush_close`:
   hybrid-hop `UC.TypedPush` security.
-* `realizesWithin_dynStringOT_of_fot`, `dynMultiSession_typedPush_of_emulatesWithin`,
-  `dynMultiSession_typedPush_of_emulates`, `dynStringOT_typedPush_of_emulatesWithin`,
+* `realizesWithin_dynStringOT_of_fot`, `dynStringOT_typedPush_of_emulatesWithin`,
   `dynStringOT_typedPush_of_emulates`: end-to-end multi-session lifts.
 * `isQueryBounded_dynStringOTHonestEnv`, `hasMinDummySteps_dynStringOTHonestEnv`,
   `eval_exec_dynStringOTHonestEnv`, `eval_run_dynStringOT_typedPush_honest_complete`,
-  `dynStringOT_typedPush_honest_threshold`, `dynStringOT_typedPush_probe_sharpness`:
-  honest completeness and sharp fuel thresholds.
+  `dynStringOT_typedPush_honest_threshold`: honest completeness and sharp fuel threshold.
 
 ## References
 
@@ -138,20 +135,20 @@ private theorem advantage_dynStringOT_hyb_le (SID : Type) [DecidableEq SID] (len
     (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (κ : ℕ) (z : List Bool) {qAbs : ℕ}
-    (habs : OracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs) :
+    (habs : ProbOracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs) :
     advantage (dynStringOTProtocol SID len) (dynFixedLenOTHybrid SID len)
       A (compSim (dynStringOTHybSim SID len) A) C Z κ z ≤
       if (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C then 0
       else ((qAbs + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
-  have hd := isQueryBounded_absorbDynHybrid_dynMultiSession SID (C := C)
-    (absorbAdversary C A Z) κ z habs
+  have hd := isCostBounded_absorbDynHybrid_dynMultiSession SID (C := C)
+    (absorbAdversary C A Z) κ z 0 habs
   have hrew : advantage (dynStringOTProtocol SID len) (dynFixedLenOTHybrid SID len)
       A (compSim (dynStringOTHybSim SID len) A) C Z κ z =
       advantage (dynStringOTProtocol SID len) (dynFixedLenOTHybrid SID len)
         (dummyAdversary 2 _ _) (dynStringOTHybSim SID len) C (absorbAdversary C A Z) κ z := by
     simp only [advantage, exec_eq_exec_dummy _ A, exec_compSim]
   rw [hrew]
-  refine (advantage_composeDyn_le_sum
+  refine (advantage_composeDyn_le_sum_of_costBounded
     (dynMultiSessionHybrid SID 2 (OTInput (List Bool)) (OTOutput (List Bool)))
     (stringOTProtocol len) (fotFixedLen len).toProtocol (stringOTSim len)
     C (absorbAdversary C A Z) κ z hd).trans ?_
@@ -164,17 +161,16 @@ private theorem advantage_dynStringOT_hyb_le (SID : Type) [DecidableEq SID] (len
 
 /-- Exact `PMF (Option Bool)` equality and zero timeout for `dynStringOTProtocol SID len` against
 `dynFixedLenOTHybrid SID len` with `compSim (dynStringOTHybSim SID len) A` whenever
-`0 ∈ C ∨ 1 ∉ C` (covering `∅`, `{0}`, and `{0, 1}`), given a total-call bound on
-`absorbAdversary C A Z κ z` and external-query fuel thresholds. -/
+`0 ∈ C ∨ 1 ∉ C` (covering `∅`, `{0}`, and `{0, 1}`), given external-query bounds on `Z` and `A`
+and matching fuel thresholds. -/
 theorem eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver
     (SID : Type) [DecidableEq SID] (len : ℕ → ℕ) {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C)
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
-    (κ : ℕ) (z : List Bool) {bZ tA qAbs fuel₁ fuel₂ : ℕ}
+    (κ : ℕ) (z : List Bool) {bZ tA fuel₁ fuel₂ : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA)
-    (habs : OracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs)
     (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ (tA * 4) ≤ fuel₂) :
     (TypedPush.run (ucTypedPushSystem (dynStringOTProtocol SID len) A C Z κ) z fuel₁).eval =
       (TypedPush.run (ucTypedPushSystem (dynFixedLenOTHybrid SID len)
@@ -184,6 +180,8 @@ theorem eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver
     (TypedPush.run (ucTypedPushSystem (dynFixedLenOTHybrid SID len)
       (compSim (dynStringOTHybSim SID len) A) C Z κ) z fuel₂).eval none = 0 := by
   have hS := isExtQueryBounded_compSim_dynStringOTHybSim SID len hA
+  have habs : ProbOracleComp.IsQueryBounded (absorbAdversary C A Z κ z) (max tA 1 * bZ) :=
+    Machine.isExtQueryBounded_link (Machine.isExtQueryBounded_liftRight _ hA) hZ
   refine ⟨?_, TypedPush.eval_run_ucTypedPushSystem_none_eq_zero _ A C Z κ z hZ hA hfuel₁,
     TypedPush.eval_run_ucTypedPushSystem_none_eq_zero _ _ C Z κ z hZ hS hfuel₂⟩
   rw [TypedPush.eval_run_ucTypedPushSystem _ A C Z κ z hZ hA hfuel₁,
@@ -206,7 +204,7 @@ theorem advantage_dynStringOT_hyb_typedPush_le (SID : Type) [DecidableEq SID] (l
     (hZ : ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
     (hA : (A κ C).IsExtQueryBounded tA)
     (habs : ∀ z ∈ (draw κ).eval.support,
-      OracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs)
+      ProbOracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs)
     (hfuel₁ : ∀ z ∈ (draw κ).eval.support, ucPullBridgeFuel (bZ z) tA ≤ fuel₁ z)
     (hfuel₂ : ∀ z ∈ (draw κ).eval.support, ucPullBridgeFuel (bZ z) (tA * 4) ≤ fuel₂ z) :
     Game.advantage
@@ -245,7 +243,7 @@ theorem closeTo_run_dynStringOT_hyb_typedPush_le (SID : Type) [DecidableEq SID] 
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (κ : ℕ) (z : List Bool) {bZ tA qAbs fuel₁ fuel₂ : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA)
-    (habs : OracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs)
+    (habs : ProbOracleComp.IsQueryBounded (absorbAdversary C A Z κ z) qAbs)
     (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ (tA * 4) ≤ fuel₂) :
     CloseTo
       (TypedPush.run (ucTypedPushSystem (dynStringOTProtocol SID len) A C Z κ) z fuel₁).eval
@@ -276,7 +274,7 @@ theorem dynStringOT_hyb_typedPush_indistinguishableWithin (SID : Type) [Decidabl
     (hsuff : ∀ κ r test, Within κ r test →
       ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
         (A κ test.corrupted).IsExtQueryBounded tA ∧
-        OracleComp.IsQueryBounded (absorbAdversary test.corrupted A test.env κ test.aux)
+        ProbOracleComp.IsQueryBounded (absorbAdversary test.corrupted A test.env κ test.aux)
           (qAbs κ r) ∧
         ucPullBridgeFuel bZ tA ≤ fuel₁ κ test.aux ∧
         ucPullBridgeFuel bZ (tA * 4) ≤ fuel₂ κ test.aux) :
@@ -331,7 +329,7 @@ theorem dynStringOT_hyb_typedPush_close (SID : Type) [DecidableEq SID] (len : �
     refine negligible_of_le hneg fun κ => ?_
     refine Game.advantage_bind_le_of_support _ _ _ fun z _ => ?_
     refine (advantage_dynStringOT_hyb_le SID len A C Z κ z
-      (absorbAdversary_polyBounded C hA hZ κ z)).trans ?_
+      ((absorbAdversary_polyBounded C hA hZ κ z).of_le fun q => by cases q <;> simp)).trans ?_
     split_ifs
     · exact zero_le
     · exact le_rfl
@@ -349,94 +347,34 @@ end HybridLift
 section MultiSessionLift
 
 /-- Concrete unconditional `RealizesWithin` for `dynStringOTProtocol SID len` realizing
-`(fotFixedLen len).multiSession SID`, chaining `EmulatesDummyWithin.composeDyn` on
-`realizesWithin_stringOT` with `realizesWithin_dynMultiSession_of_pure`. -/
+`(fotFixedLen len).multiSession SID`, chaining the `8`-bounded hybrid-hop simulator
+`dynStringOTHybSim SID len` with `realizesWithin_dynMultiSession_of_pure`. -/
 theorem realizesWithin_dynStringOT_of_fot (SID : Type) [DecidableEq SID] (len : ℕ → ℕ) :
     RealizesWithin (dynStringOTProtocol SID len) ((fotFixedLen len).multiSession SID)
-      ((compSimPoly 1).comp (Polynomial.X + compSimPoly 17))
+      ((compSimPoly 1).comp (Polynomial.X + compSimPoly 8))
       (fun pA pZ κ =>
-        ((absorbPoly (absorbPoly pZ pA) 1).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
-  have hStr : EmulatesDummyWithin (stringOTProtocol len) (fotFixedLen len).toProtocol 8
-      (fun _ κ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) :=
-    ⟨stringOTSim len, stringOTSim_polyBounded len, fun C Z _ _ κ z =>
-      advantage_stringOT_dummy_le len C Z κ z⟩
-  have hPπ : (stringOTProtocol len).PolyBounded 2 := fun κ C => by
-    simpa only [Polynomial.eval_ofNat] using isBounded_stringOTProtocol_two len κ C
-  have hpoly : (2 : Polynomial ℕ) * 8 + 1 = 17 := by
-    simpa only [map_add, map_mul, map_ofNat, map_one] using
-      congrArg (Polynomial.C : ℕ →+* Polynomial ℕ) (show 2 * 8 + 1 = 17 by decide)
-  have hHop : EmulatesWithin (dynStringOTProtocol SID len) (dynFixedLenOTHybrid SID len)
-      (compSimPoly 17)
-      (fun pA pZ κ =>
-        ((absorbPoly (absorbPoly pZ pA) 1).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
-    have h := (EmulatesDummyWithin.composeDyn (dynMultiSessionHybrid_polyBounded SID 2 _ _)
-      hPπ (fotFixedLen_polyBounded len) hStr).emulatesWithin
-    rwa [hpoly] at h
+        ((absorbPoly pZ pA).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
+  have hHop : EmulatesDummyWithin (dynStringOTProtocol SID len) (dynFixedLenOTHybrid SID len) 8
+      (fun pZ κ => (pZ.eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
+    refine ⟨dynStringOTHybSim SID len, fun κ C => by
+        simpa only [Polynomial.eval_ofNat] using isBounded_dynStringOTHybSim SID len κ C,
+      fun C Z pZ hZ κ z => ?_⟩
+    have habs : ProbOracleComp.IsQueryBounded
+        (absorbAdversary C (dummyAdversary 2 _ _) Z κ z) (pZ.eval κ) := by
+      rw [absorbAdversary_dummy]
+      exact (hZ κ z).of_le fun q => by cases q <;> simp
+    have hle := advantage_dynStringOT_hyb_le SID len (dummyAdversary 2 _ _) C Z κ z habs
+    simp only [advantage, exec_compSim, absorbAdversary_dummy] at hle
+    refine hle.trans ?_
+    dsimp only
+    rw [nsmul_eq_mul]
+    split_ifs
+    · exact zero_le
+    · exact le_rfl
   have hMS := realizesWithin_dynMultiSession_of_pure (SID := SID) (fotFixedLen len)
     (fun κ _ => { msgLen := len κ }) fotFixedLenInput fotFixedLenBackdoor
     (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl)
-  simpa only [add_zero] using hHop.trans hMS
-
-/-- Exact `0`-error embedded `UC.TypedPush` lift of `realizesWithin_dynMultiSession_of_pure`. -/
-theorem dynMultiSession_typedPush_of_emulatesWithin {SID : Type} [DecidableEq SID] {n : ℕ}
-    {SubIn SubOut BackQ BackR : Type}
-    (F : IdealFunctionality n SubIn SubOut BackQ BackR)
-    (initSt : ℕ → Finset (Fin n) → F.State)
-    (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State)
-    (hinitF : ∀ κ C, F.init κ C = pure (initSt κ C))
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary n (SubSessionInput SID SubIn) SubOut
-      (DynNetQ SID Empty (RoutedNetQ n SubIn BackQ))
-      (Empty ⊕ RoutedNetR SubOut BackR) AdvQ AdvR)
-    {pA : Polynomial ℕ} (hA : A.PolyBounded pA) :
-    ∃ (S : ExecAdversary n (SubSessionInput SID SubIn) SubOut
-        (SubSessionBackdoor SID BackQ) BackR AdvQ AdvR) (pS : Polynomial ℕ),
-      S.PolyBounded pS ∧ SimPolyBound (compSimPoly 1) pA pS ∧
-        ∀ (C : Finset (Fin n)) (Z : Environment n (SubSessionInput SID SubIn) SubOut AdvQ AdvR)
-          {pZ : Polynomial ℕ}, Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
-            ucPullBridgeFuel (pZ.eval κ) (max (pA.eval κ) (pS.eval κ)) ≤ fuel →
-            Game.advantage
-              (TypedPush.exec (ucTypedPushSystem
-                (composeDyn (dynMultiSessionHybrid SID n SubIn SubOut) F.toProtocol) A C Z κ)
-                z fuel).eval
-              (TypedPush.exec (ucTypedPushSystem (F.multiSession SID).toProtocol S C Z κ)
-                z fuel).eval ≤ 0 :=
-  TypedPush.typedPush_of_emulatesWithin
-    (realizesWithin_dynMultiSession_of_pure F initSt onIn onBack hinitF hIn hBack) A hA
-
-/-- Asymptotic embedded `UC.TypedPush` lift of `realizes_dynMultiSession_of_pure`. -/
-theorem dynMultiSession_typedPush_of_emulates {SID : Type} [DecidableEq SID] {n : ℕ}
-    {SubIn SubOut BackQ BackR : Type}
-    (F : IdealFunctionality n SubIn SubOut BackQ BackR)
-    (initSt : ℕ → Finset (Fin n) → F.State)
-    (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State)
-    (hinitF : ∀ κ C, F.init κ C = pure (initSt κ C))
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary n (SubSessionInput SID SubIn) SubOut
-      (DynNetQ SID Empty (RoutedNetQ n SubIn BackQ))
-      (Empty ⊕ RoutedNetR SubOut BackR) AdvQ AdvR)
-    {pA : Polynomial ℕ} (hA : A.PolyBounded pA) :
-    ∃ (S : ExecAdversary n (SubSessionInput SID SubIn) SubOut
-        (SubSessionBackdoor SID BackQ) BackR AdvQ AdvR) (pS : Polynomial ℕ),
-      S.PolyBounded pS ∧
-        ∀ pZ : Polynomial ℕ, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-          ∀ (C : Finset (Fin n)) (Z : Environment n (SubSessionInput SID SubIn) SubOut AdvQ AdvR),
-            Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
-              ucPullBridgeFuel (pZ.eval κ) (max (pA.eval κ) (pS.eval κ)) ≤ fuel →
-              Game.advantage
-                (TypedPush.exec (ucTypedPushSystem
-                  (composeDyn (dynMultiSessionHybrid SID n SubIn SubOut) F.toProtocol) A C Z κ)
-                  z fuel).eval
-                (TypedPush.exec (ucTypedPushSystem (F.multiSession SID).toProtocol S C Z κ)
-                  z fuel).eval ≤ ν κ :=
-  TypedPush.typedPush_of_emulates
-    (realizes_dynMultiSession_of_pure F initSt onIn onBack hinitF hIn hBack) A hA
+  simpa only [add_zero] using hHop.emulatesWithin.trans hMS
 
 /-- Concrete end-to-end embedded `UC.TypedPush` lift of `realizesWithin_dynStringOT_of_fot`
 directly against `(fotFixedLen len).multiSession SID`. -/
@@ -448,7 +386,7 @@ theorem dynStringOT_typedPush_of_emulatesWithin (SID : Type) [DecidableEq SID] (
     ∃ (S : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
         (SubSessionBackdoor SID OTBackdoor) OTBackdoorReply AdvQ AdvR) (pS : Polynomial ℕ),
       S.PolyBounded pS ∧
-        SimPolyBound ((compSimPoly 1).comp (Polynomial.X + compSimPoly 17)) pA pS ∧
+        SimPolyBound ((compSimPoly 1).comp (Polynomial.X + compSimPoly 8)) pA pS ∧
         ∀ (C : Finset (Fin 2))
           (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
             AdvQ AdvR)
@@ -459,13 +397,12 @@ theorem dynStringOT_typedPush_of_emulatesWithin (SID : Type) [DecidableEq SID] (
                 z fuel).eval
               (TypedPush.exec (ucTypedPushSystem ((fotFixedLen len).multiSession SID).toProtocol
                 S C Z κ) z fuel).eval ≤
-              ((absorbPoly (absorbPoly pZ pA) 1).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1) :=
+              ((absorbPoly pZ pA).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1) :=
   TypedPush.typedPush_of_emulatesWithin (realizesWithin_dynStringOT_of_fot SID len) A hA
 
 /-- Unconditional asymptotic embedded `UC.TypedPush` lift of `realizes_dynStringOT_of_fot` directly
-against `(fotFixedLen len).multiSession SID`. -/
-theorem dynStringOT_typedPush_of_emulates (SID : Type) [DecidableEq SID]
-    {len : ℕ → ℕ} (hlen : PolynomiallyBounded len)
+against `(fotFixedLen len).multiSession SID`, for every length schedule `len : ℕ → ℕ`. -/
+theorem dynStringOT_typedPush_of_emulates (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       (DynStringOTFullNetQ SID) DynStringOTFullNetR AdvQ AdvR)
@@ -484,7 +421,7 @@ theorem dynStringOT_typedPush_of_emulates (SID : Type) [DecidableEq SID]
                   z fuel).eval
                 (TypedPush.exec (ucTypedPushSystem ((fotFixedLen len).multiSession SID).toProtocol
                   S C Z κ) z fuel).eval ≤ ν κ :=
-  TypedPush.typedPush_of_emulates (realizes_dynStringOT_of_fot SID hlen) A hA
+  TypedPush.typedPush_of_emulates (realizes_dynStringOT_of_fot SID len) A hA
 
 end MultiSessionLift
 
@@ -632,67 +569,11 @@ theorem hasMinDummySteps_dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ) (
   rw [show 4 * stringOTCount len κ + 14 - 2 - 2 = 4 * stringOTCount len κ + 10 by omega]
   exact hloop (stringOTCount len κ) 10 _ htail
 
-private abbrev tagDynSessionHandler (SID : Type) {ιE : Type} (E : ιE → Type) (sid : SID) :=
-  OracleComp.sumHandler
-    (fun k => OracleComp.query (spec := probOracleSpec (SSP.dynSessionSpec SID E)) (.inl k))
-    fun q => ProbOracleComp.query (spec := SSP.dynSessionSpec SID E) (sid, q)
-
-private theorem eval_run_parFinLazy_tagDynSessionProg {SID : Type} [DecidableEq SID]
-    {ιE : Type} {E : ιE → Type} {α : Type} (sid : SID)
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
-    ((SSP.parFinLazy fun _ : SID => M).run
-      (OracleComp.interpret (tagDynSessionHandler SID E sid) prog)).eval = (M.run prog).eval := by
-  have hdraw {ιJ : Type} {J : ιJ → Type} (N : Machine OracleSpec.empty J) (st : N.State) (k : ℕ)
-      (f : Fin (k + 1) → ProbOracleComp J α) :
-      (Machine.closeEval (N.runFrom (OracleComp.query (Sum.inl k) >>= f) st)).map Prod.fst =
-        (ProbComp.unifFin k).eval.bind fun a =>
-          (Machine.closeEval (N.runFrom (f a) st)).map Prod.fst := by
-    rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_bind, Machine.runFrom_sample,
-      bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-  have hrun : ∀ (p : ProbOracleComp E α) (s : (SSP.parFinLazy fun _ : SID => M).State),
-      (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M).runFrom
-        (OracleComp.interpret (tagDynSessionHandler SID E sid) p) s)).map Prod.fst =
-      (match (s : SID → Option M.State) sid with
-       | some sM => PMF.pure sM
-       | none => M.init.eval).bind fun sM => (Machine.closeEval (M.runFrom p sM)).map Prod.fst := by
-    intro p
-    induction p using OracleComp.induction with
-    | pure _ => exact fun s => by cases (s : SID → Option M.State) sid <;> simp
-    | query_bind u cont ih =>
-      intro s
-      rw [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind]
-      rcases u with k | e
-      · rw [OracleComp.interpret_query]
-        change (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M).runFrom
-          (OracleComp.query (Sum.inl k) >>= fun a =>
-            OracleComp.interpret (tagDynSessionHandler SID E sid) (cont a)) s)).map Prod.fst = _
-        rw [hdraw]
-        simp_rw [hdraw]
-        cases hs : (s : SID → Option M.State) sid
-        · pmf_swap
-          simpa only [hs] using ih _ s
-        · exact (PMF.pure_bind _ _).symm ▸ congrArg (PMF.bind _) (funext fun a => by
-            simpa only [hs, PMF.pure_bind] using ih a s)
-      · have hupd (a : E e) (sM' : M.State) :=
-          by simpa only [show Function.update (s : SID → Option M.State) sid (some sM') sid =
-            some sM' from ite_eq_left rfl, PMF.pure_bind] using
-            ih a (Function.update (s : SID → Option M.State) sid (some sM'))
-        cases hs : (s : SID → Option M.State) sid <;>
-          uc_norm [OracleComp.interpret_query, tagDynSessionHandler, SSP.parFinLazy, hs,
-            StateT.run, Machine.runFrom_query]
-        · exact congrArg (PMF.bind _) (funext fun _ =>
-            congrArg (PMF.bind _) (funext fun x => hupd x.1 x.2))
-        · exact congrArg (PMF.bind _) (funext fun x => hupd x.1 x.2)
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
-    show (SSP.parFinLazy fun _ : SID => M).init.eval = PMF.pure (fun _ => none) from
-      ProbComp.eval_pure _]
-  exact (PMF.pure_bind _ _).trans (hrun prog (fun _ => none))
-
 private theorem absorb_dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ)
     (sid : SID) (msgs : OTMessages (List Bool)) (b : Bool) (κ : ℕ) (z : List Bool) :
     absorbDynHybrid ∅ (dynMultiSessionHybrid SID 2 (OTInput (List Bool)) (OTOutput (List Bool)))
       (dynStringOTHonestEnv SID len sid msgs b) κ z =
-      OracleComp.interpret (tagDynSessionHandler SID
+      OracleComp.interpret (SSP.tagDynSessionHandler SID
         (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
           (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
           (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) sid)
@@ -702,7 +583,7 @@ private theorem absorb_dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ)
     (dynMultiSessionHybrid SID 2 (OTInput (List Bool)) (OTOutput (List Bool)) κ ∅))
   let s₀ : M.State := ()
   have hloop (k : ℕ) : M.runFrom (dynStringOTDeliverSubLoop SID sid k) s₀ =
-      (fun a => (a, s₀)) <$> OracleComp.interpret (tagDynSessionHandler SID _ sid)
+      (fun a => (a, s₀)) <$> OracleComp.interpret (SSP.tagDynSessionHandler SID _ sid)
         (stringOTDeliverSubLoop k) := by
     induction k with
     | zero => rfl
@@ -712,7 +593,8 @@ private theorem absorb_dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ)
       refine bind_congr fun _ => ?_
       rw [show M.runFrom _ s₀ = _ from Machine.runFrom_bind M _ _ s₀, Machine.runFrom_query]
       uc_norm [M, s₀, routeCorrupt, routeNet, dynHybridWrap, hybridWrapWith, dynMultiSessionHybrid,
-        tagDynSessionHandler, StateT.run, OracleComp.interpret_bind, OracleComp.interpret_query]
+        SSP.tagDynSessionHandler, StateT.run, OracleComp.interpret_bind,
+        OracleComp.interpret_query]
   have hparty i x : (M.handle (Sum.inl (i, ⟨sid, x⟩))).run s₀ = (fun a => (a, s₀)) <$>
       ProbOracleComp.query (spec := SSP.dynSessionSpec SID _) (sid, Sum.inl (i, x)) := by
     uc_norm [M, s₀, routeCorrupt, dynHybridWrap, hybridWrapWith, dynMultiSessionHybrid, StateT.run]
@@ -738,7 +620,7 @@ theorem eval_exec_dynStringOTHonestEnv (SID : Type) [DecidableEq SID] (len : ℕ
     (exec (dynStringOTProtocol SID len) (dummyAdversary 2 _ _) ∅
       (dynStringOTHonestEnv SID len sid msgs b) κ z).eval = PMF.pure true := by
   rw [exec_composeDyn_dummy, absorb_dynStringOTHonestEnv, dynSessionRouter,
-    eval_run_parFinLazy_tagDynSessionProg]
+    SSP.eval_run_parFinLazy_tagDynSessionProg]
   simpa only [exec, execMachine, dummyAdversary, Machine.liftRight_id, Machine.run_comp,
     Machine.link_id] using eval_exec_stringOTHonestEnv len msgs b κ z hm₀ hm₁
 
@@ -802,11 +684,10 @@ theorem dynStringOT_typedPush_honest_threshold (SID : Type) [DecidableEq SID] (l
       (isQueryBounded_dynStringOTHonestEnv SID len sid msgs b κ z).of_le fun q => by
         cases q <;> simp
     have hS := isExtQueryBounded_dynStringOTHybSim SID len κ ∅
-    have habs : OracleComp.IsQueryBounded
+    have habs : ProbOracleComp.IsQueryBounded
         (absorbAdversary ∅ (dummyAdversary 2 _ _) (dynStringOTHonestEnv SID len sid msgs b) κ z)
         (stringOTCount len κ + 5) := by
-      simpa only [absorbAdversary_dummy] using
-        isQueryBounded_dynStringOTHonestEnv SID len sid msgs b κ z
+      simpa only [absorbAdversary_dummy] using hZ
     have hEq := advantage_dynStringOT_hyb_le SID len (dummyAdversary 2 _ _) ∅
       (dynStringOTHonestEnv SID len sid msgs b) κ z habs
     simp only [advantage, Finset.notMem_empty, not_false_eq_true, or_true, ↓reduceIte,
@@ -820,27 +701,6 @@ theorem dynStringOT_typedPush_honest_threshold (SID : Type) [DecidableEq SID] (l
     simp
   · rw [TypedPush.eval_exec, hge fuel hf, PMF.pure_map, hideal fuel₂ hf₂]
     exact Game.advantage_self _
-
-/-- Single-step sharpness of `ucPullBridgeFuel 1 1 = 5` on `dynStringOTProtocol SID len` against
-any ideal protocol `φ` and simulator `Sim` via `TypedPush.pushProbeEnv`. -/
-theorem dynStringOT_typedPush_probe_sharpness (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
-    {NQ NR : Type}
-    (φ : Protocol 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) NQ NR)
-    (Sim : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) NQ NR
-      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
-      (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR))
-    (C : Finset (Fin 2)) (sid : SID) (κ : ℕ) (z : List Bool) :
-    let q : RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID) :=
-      .inr (.sub sid (.inr (.outer .readCipher)))
-    Game.advantage
-        (ucTypedPushGame (dynStringOTProtocol SID len) (dummyAdversary 2 _ _) (fun _ _ => 4)
-          ⟨C, pushProbeEnv q, z⟩ κ)
-        (ucGame φ Sim ⟨C, pushProbeEnv q, z⟩ κ) = 1 ∧
-      Game.advantage
-        (ucTypedPushGame (dynStringOTProtocol SID len) (dummyAdversary 2 _ _) (fun _ _ => 5)
-          ⟨C, pushProbeEnv q, z⟩ κ)
-        (ucGame φ Sim ⟨C, pushProbeEnv q, z⟩ κ) = 0 :=
-  TypedPush.advantage_ucTypedPushGame_pushProbeEnv (dynStringOTProtocol SID len) φ Sim C _ κ z
 
 end CompletenessAndSharpness
 
@@ -900,20 +760,18 @@ private example :
   let Z : Environment 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
       (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTFullNetQ ℕ))
       (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR) := pushProbeEnv q
-  have hZ : OracleComp.IsQueryBounded (Z 2 []) 1 :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr (Sum.inr q)))
   have hZe : ProbOracleComp.IsQueryBounded (Z 2 []) 1 :=
-    hZ.of_le fun op => by cases op <;> simp
-  have habs (C : Finset (Fin 2)) :
-      OracleComp.IsQueryBounded (absorbAdversary C (dummyAdversary 2 _ _) Z 2 []) 1 := by
-    simpa only [absorbAdversary_dummy] using hZ
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query (Sum.inr q))
+  have habs :
+      ProbOracleComp.IsQueryBounded (absorbAdversary {1} (dummyAdversary 2 _ _) Z 2 []) 1 := by
+    simpa only [absorbAdversary_dummy] using hZe
   refine ⟨(eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver ℕ (fun _ => 1)
     (dummyAdversary 2 _ _) (Or.inl (by decide)) Z 2 [] hZe
-    (Machine.isExtQueryBounded_id _) (habs {0}) (fuel₁ := 5) (fuel₂ := 11)
+    (Machine.isExtQueryBounded_id _) (fuel₁ := 5) (fuel₂ := 11)
     (by decide) (by decide)).1, ?_⟩
   have hcl := closeTo_run_dynStringOT_hyb_typedPush_le ℕ (fun _ => 1) (dummyAdversary 2 _ _) {1}
-    Z 2 [] hZe (Machine.isExtQueryBounded_id _) (habs {1}) (fuel₁ := 5) (fuel₂ := 11)
+    Z 2 [] hZe (Machine.isExtQueryBounded_id _) habs (fuel₁ := 5) (fuel₂ := 11)
     (by decide) (by decide)
   have hnum : (((1 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (2 + 1) : ℝ≥0) = (1 : ℝ≥0) / 4 := by
     norm_num
@@ -946,21 +804,22 @@ private example
       (OracleComp.IsCostBounded.query (cost := fun _ => 1) _))
     (by norm_num)
 
--- Non-vacuity of the end-to-end `dynMultiSession_typedPush_of_emulatesWithin` and
+-- Non-vacuity of the end-to-end `dynStringOT_typedPush_of_emulatesWithin` and
 -- `dynStringOT_typedPush_of_emulates` lifts against `dummyAdversary`.
 private example :
-    (∃ (S : ExecAdversary 2 (SubSessionInput ℕ (OTInput Bool)) (OTOutput Bool)
+    (∃ (S : ExecAdversary 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
         (SubSessionBackdoor ℕ OTBackdoor) OTBackdoorReply _ _) (pS : Polynomial ℕ),
-      S.PolyBounded pS ∧ SimPolyBound (compSimPoly 1) 1 pS ∧
+      S.PolyBounded pS ∧
+        SimPolyBound ((compSimPoly 1).comp (Polynomial.X + compSimPoly 8)) 1 pS ∧
         ∀ (C : Finset (Fin 2)) (Z : Environment 2 _ _ _ _) {pZ : Polynomial ℕ},
           Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
             ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
             Game.advantage
+              (TypedPush.exec (ucTypedPushSystem (dynStringOTProtocol ℕ (fun _ => 1))
+                (dummyAdversary 2 _ _) C Z κ) z fuel).eval
               (TypedPush.exec (ucTypedPushSystem
-                (composeDyn (dynMultiSessionHybrid ℕ 2 (OTInput Bool) (OTOutput Bool))
-                  (fot Bool).toProtocol) (dummyAdversary 2 _ _) C Z κ) z fuel).eval
-              (TypedPush.exec (ucTypedPushSystem ((fot Bool).multiSession ℕ).toProtocol S C Z κ)
-                z fuel).eval ≤ 0) ∧
+                ((fotFixedLen (fun _ => 1)).multiSession ℕ).toProtocol S C Z κ) z fuel).eval ≤
+              ((absorbPoly pZ 1).eval κ + 1) • (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
     (∃ (S : ExecAdversary 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
         (SubSessionBackdoor ℕ OTBackdoor) OTBackdoorReply _ _) (pS : Polynomial ℕ),
       S.PolyBounded pS ∧
@@ -975,17 +834,11 @@ private example :
                   ((fotFixedLen (fun _ => 1)).multiSession ℕ).toProtocol S C Z κ)
                   z fuel).eval ≤ ν κ) :=
   ⟨by simpa only [Polynomial.eval_one] using
-      dynMultiSession_typedPush_of_emulatesWithin (SID := ℕ) (fot Bool) (fun _ _ => {})
-        StringOT.fotBoolInput StringOT.fotBoolBackdoor (fun _ _ => rfl)
-        (fun i x s => by
-          fin_cases i <;> cases x <;> dsimp [fot, StringOT.fotBoolInput, StateT.run] <;>
-            split_ifs <;> rfl)
-        (fun q s => by
-          cases q <;> dsimp [fot, StringOT.fotBoolBackdoor, StateT.run] <;> split_ifs <;> rfl)
+      dynStringOT_typedPush_of_emulatesWithin ℕ (fun _ => 1)
         (dummyAdversary 2 _ _) (dummyAdversary_polyBounded 2 _ _),
     by simpa only [Polynomial.eval_one] using
-      dynStringOT_typedPush_of_emulates ℕ
-        (PolynomiallyBounded.const 1) (dummyAdversary 2 _ _) (dummyAdversary_polyBounded 2 _ _)⟩
+      dynStringOT_typedPush_of_emulates ℕ (fun _ => 1)
+        (dummyAdversary 2 _ _) (dummyAdversary_polyBounded 2 _ _)⟩
 
 end Examples
 
