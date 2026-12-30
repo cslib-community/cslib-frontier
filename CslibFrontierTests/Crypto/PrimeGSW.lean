@@ -250,7 +250,7 @@ theorem exists_primeFamily_bootstrappable_and_subExpRatio :
         (hbd κ).trans (Nat.add_le_add_right (Nat.pow_le_pow_left (hclog κ) 3) 2))
   have hboot := eventually_bootstrappable_of_quasiPoly_le
     (k := fun κ => κ + 2) (p := p) (B := fun κ => κ + 1)
-    (by fun_prop) (by fun_prop) hpsize (Eventually.of_forall fun κ => (hpGt κ).le)
+    (by fun_prop) (by fun_prop) (Eventually.of_forall fun κ => (hpGt κ).le)
   have hratio : ∀ᶠ κ in atTop,
       (p κ : ℝ) ≤ ((κ + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (((κ + 2 : ℕ) : ℝ) ^ (1 / 2 : ℝ)) := by
     filter_upwards [eventually_atTop.mpr ⟨2 ^ 40, fun κ hκ => hκ⟩] with κ hκ

@@ -28,9 +28,9 @@ import CslibFrontier.Tactic.RealizePPT
 # Statistical hiding and base IND-CPA security for prime-modulus GSW
 
 This module proves statistical key-generation closeness, unconditional single- and multi-bit
-uniform-matrix hiding, and base `PrimeGSW` IND-CPA theorems (both sub-exponential circuit
-indistinguishability and standard adaptive uniform `Encryption.INDCPA`) directly from
-`PrimeLWE.SubExpPrimeDecisionLWE`.
+uniform-matrix hiding, sub-exponential IND-CPA for base `PrimeGSW` from
+`PrimeLWE.SubExpPrimeDecisionLWE`, and standard adaptive uniform `Encryption.INDCPA` from
+standard `PrimeLWE.PrimeDecisionLWE`.
 
 ## Main definitions
 
@@ -51,10 +51,11 @@ indistinguishability and standard adaptive uniform `Encryption.INDCPA`) directly
 * `Cslib.Crypto.Homomorphic.PrimeGSW.closeTo_uniformEncryptSingle_ideal`,
   `.closeTo_uniformEncryptList_ideal`: unconditional single- and multi-bit statistical hiding under
   a uniform public matrix via `BitString.SubsetSum.dist_mul_le`.
-* `Cslib.Crypto.Homomorphic.PrimeGSW.baseScheme_indCPA_of_subExpPrimeDecisionLWE`,
-  `.baseIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`,
-  `.baseEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`: uniform and sub-exponential IND-CPA
-  for base `PrimeGSW` from `SubExpPrimeDecisionLWE`.
+* `Cslib.Crypto.Homomorphic.PrimeGSW.baseScheme_indCPA`: standard adaptive uniform
+  `Encryption.INDCPA` for base `PrimeGSW` from standard `PrimeLWE.PrimeDecisionLWE`.
+* `Cslib.Crypto.Homomorphic.PrimeGSW.baseIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`,
+  `.baseEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`: sub-exponential IND-CPA for base
+  `PrimeGSW` from `SubExpPrimeDecisionLWE`.
 
 ## References
 
@@ -746,15 +747,17 @@ theorem baseEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE {k p : ℕ → �
       (subExp_of_closeTo_exp hP1
         (length_baseEnc_of_pkLen μ fun _ _ h => (lengths_of_mem_support_keyGenSerialized h).1)
         (length_baseEnc_of_pkLen μ fun _ _ h => (lengths_of_mem_support_idealKeyGen h).1)
-        fun κ => (closeTo_keyGenSerialized_eval (k := k κ) (m := samples (k κ) (p κ) κ)
-          (p := p κ) (prec := κ) (noise.sample κ)).bind_left _).subExp
+        (Eventually.of_forall fun κ =>
+          (closeTo_keyGenSerialized_eval (k := k κ) (m := samples (k κ) (p κ) κ)
+            (p := p κ) (prec := κ) (noise.sample κ)).bind_left _)).subExp
     have h2 : SubExpCircuitIndistinguishable (baseEncWidth k p)
         mid (baseIdealEncEnsemble k p noise μ) :=
       subExp_of_closeTo_poly_mul hmPoly htv
         (length_baseEnc_of_pkLen μ fun _ _ h => (lengths_of_mem_support_idealKeyGen h).1)
         (length_baseEnc_of_pkLen μ fun _ _ h => (lengths_of_mem_support_idealKeyGen h).1)
-        fun κ => (closeTo_idealKeyGen_noise (k := k κ) (m := samples (k κ) (p κ) κ) (p := p κ)
-          (noise.sample_closeTo κ)).bind_left _
+        (Eventually.of_forall fun κ =>
+          (closeTo_idealKeyGen_noise (k := k κ) (m := samples (k κ) (p κ) κ) (p := p κ)
+            (noise.sample_closeTo κ)).bind_left _)
     exact h1.trans h2
   exact ((hclose false).trans
     (baseIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE)).trans (hclose true).symm
@@ -857,24 +860,24 @@ private theorem baseScheme_indCPA_pointwise {k p : ℕ → ℕ} [∀ κ, Fact (N
     _ ≤ _ := add_le_add (Game.advantage_bind_le_of_closeTo hclose _) htri2
     _ = _ := by simp only [PrimeLWE.realEnsemble, PrimeLWE.uniformEnsemble, m]; ring
 
-/-- Standard adaptive two-stage uniform `Encryption.INDCPA` for `baseScheme k p noise` directly
-from `SubExpPrimeDecisionLWE` (requiring only the built-in `noise.tvErr_negligible`). -/
-theorem baseScheme_indCPA_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
-    {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
+/-- Standard adaptive two-stage uniform `Encryption.INDCPA` for `baseScheme k p noise` from
+standard `PrimeLWE.PrimeDecisionLWE` (requiring only the built-in `noise.tvErr_negligible`). -/
+theorem baseScheme_indCPA {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
+    {noise : PrimeLWE.BoundedPrimeNoise p}
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hp : ComputableInPolyTime p encUnary encNat)
-    (hLWE : PrimeLWE.SubExpPrimeDecisionLWE p k noise ε) :
+    (hLWE : PrimeLWE.PrimeDecisionLWE k (fun κ => samples (k κ) (p κ) κ) p noise.law) :
     Encryption.INDCPA (baseScheme k p noise).keyGen (baseScheme k p noise).encrypt := by
   intro adversary hadversary
-  have ⟨_, _, hkPoly, hratio, _, _, _⟩ := hLWE
+  have hkPoly : PolynomiallyBounded k := hk.polynomiallyBounded
   have hpsize : PolynomiallyBounded fun κ => bitWidth (p κ) :=
-    PrimeLWE.polynomiallyBounded_size_of_subExpRatio hkPoly noise.bound_poly hratio
-  have hmPoly : PolynomiallyBounded fun κ => samples (k κ) (p κ) κ := by
-    unfold samples rows; fun_prop
+    (computableInPolyTime_bitWidth hp).polynomiallyBounded
+  have hmPoly : PolynomiallyBounded fun κ => samples (k κ) (p κ) κ :=
+    (computableInPolyTime_samples hk hp ComputableInPolyTime.id').polynomiallyBounded
   let lweDist : Distinguisher := fun κ word =>
     Encryption.keyDistinguisher (baseScheme k p noise).encrypt adversary κ
       (encMatrixToPublicWord (k κ) (samples (k κ) (p κ) κ) (p κ) word)
-  have hLWEneg := PrimeLWE.SubExpPrimeDecisionLWE.toPrimeDecisionLWE hLWE hmPoly lweDist <| by
+  have hLWEneg := hLWE lweDist <| by
     have hκ := ComputableInPolyTime.fst encUnary encBits
     exact (Encryption.isPPT_keyDistinguisher (isPPTOn_baseScheme_encrypt noise hk hp)
       hadversary).on.preprocess (prepare := fun q : ℕ × List Bool =>

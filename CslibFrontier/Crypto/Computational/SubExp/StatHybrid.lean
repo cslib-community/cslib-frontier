@@ -83,17 +83,18 @@ theorem subExpTVErr_const_div_two_pow (c : ℕ) :
 theorem subExpTVErr_inv_two_pow : SubExpTVErr (fun κ => ((2 : ℝ≥0) ^ κ)⁻¹) := by
   simpa only [Nat.cast_one, one_div] using subExpTVErr_const_div_two_pow 1
 
-/-- Any two bounded-width ensembles whose `CloseTo` distance is at most `P κ / 2 ^ κ` for
-polynomially bounded `P` are `SubExpCircuitIndistinguishableWithExp 2`. -/
+/-- Any two bounded-width ensembles whose `CloseTo` distance is eventually at most
+`P κ / 2 ^ κ` for polynomially bounded `P` are `SubExpCircuitIndistinguishableWithExp 2`. -/
 theorem subExp_of_closeTo_exp {width P : ℕ → ℕ} {X Y : ℕ → PMF (List Bool)}
     (hP : PolynomiallyBounded P)
     (hX : ∀ κ, ∀ bs ∈ (X κ).support, bs.length ≤ width κ)
     (hY : ∀ κ, ∀ bs ∈ (Y κ).support, bs.length ≤ width κ)
-    (hclose : ∀ κ, CloseTo (X κ) (Y κ) (((P κ : ℝ≥0) / (2 : ℝ≥0) ^ κ : ℝ≥0))) :
+    (hclose : ∀ᶠ κ in atTop, CloseTo (X κ) (Y κ) (((P κ : ℝ≥0) / (2 : ℝ≥0) ^ κ : ℝ≥0))) :
     SubExpCircuitIndistinguishableWithExp 2 width X Y := by
   refine ⟨by decide, hX, hY, ?_⟩
-  filter_upwards [(of_polynomiallyBounded hP).eventually_le_two_pow_nthRoot (r := 2) (by decide),
-    eventually_atTop.mpr ⟨4, fun κ hκ => hκ⟩] with κ hPκ hκ4 m hm
+  filter_upwards [hclose,
+    (of_polynomiallyBounded hP).eventually_le_two_pow_nthRoot (r := 2) (by decide),
+    eventually_atTop.mpr ⟨4, fun κ hκ => hκ⟩] with κ hcl hPκ hκ4 m hm
   have hr : m ≤ Nat.nthRoot 2 κ := (Nat.le_nthRoot_iff (by decide)).2 hm
   have h2r : 2 * Nat.nthRoot 2 κ ≤ κ := by
     have hsq := Nat.pow_nthRoot_le (n := 2) (a := κ) (Or.inl (by decide))
@@ -108,21 +109,22 @@ theorem subExp_of_closeTo_exp {width P : ℕ → ℕ} {X Y : ℕ → PMF (List B
     calc (P κ : ℝ≥0) * (2 : ℝ≥0) ^ m ≤ (2 : ℝ≥0) ^ Nat.nthRoot 2 κ * (2 : ℝ≥0) ^ m := by gcongr
       _ = (2 : ℝ≥0) ^ (Nat.nthRoot 2 κ + m) := (pow_add ..).symm
       _ ≤ (2 : ℝ≥0) ^ κ := h2
-  exact (circuitIndistinguishableAt_of_closeTo (hX κ) (hY κ) (hclose κ)).mono le_rfl hPbound
+  exact (circuitIndistinguishableAt_of_closeTo (hX κ) (hY κ) hcl).mono le_rfl hPbound
 
-/-- Any two bounded-width ensembles whose `CloseTo` distance is at most `P κ * err κ` where `P` is
-polynomially bounded and `err` decays sub-exponentially are `SubExpCircuitIndistinguishable`. -/
+/-- Any two bounded-width ensembles whose `CloseTo` distance is eventually at most `P κ * err κ`
+where `P` is polynomially bounded and `err` decays sub-exponentially are
+`SubExpCircuitIndistinguishable`. -/
 theorem subExp_of_closeTo_poly_mul {width P : ℕ → ℕ} {err : ℕ → ℝ≥0} {X Y : ℕ → PMF (List Bool)}
     (hP : PolynomiallyBounded P) (herr : SubExpTVErr err)
     (hX : ∀ κ, ∀ bs ∈ (X κ).support, bs.length ≤ width κ)
     (hY : ∀ κ, ∀ bs ∈ (Y κ).support, bs.length ≤ width κ)
-    (hclose : ∀ κ, CloseTo (X κ) (Y κ) (((P κ : ℝ≥0) * err κ : ℝ≥0))) :
+    (hclose : ∀ᶠ κ in atTop, CloseTo (X κ) (Y κ) (((P κ : ℝ≥0) * err κ : ℝ≥0))) :
     SubExpCircuitIndistinguishable width X Y := by
   obtain ⟨d, hd, hsec⟩ := herr
   refine ⟨d + 1, Nat.succ_pos d, hX, hY, ?_⟩
-  filter_upwards [hsec, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 2 0,
+  filter_upwards [hclose, hsec, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 2 0,
     (of_polynomiallyBounded hP).eventually_le_two_pow_nthRoot (Nat.succ_pos d)]
-    with κ hκ hshift hPκ m hm
+    with κ hcl hκ hshift hPκ m hm
   set r := Nat.nthRoot (d + 1) κ
   have hmr : m ≤ r := (Nat.le_nthRoot_iff d.succ_ne_zero).2 hm
   have h2r : (2 * r) ^ d ≤ κ := by
@@ -136,7 +138,7 @@ theorem subExp_of_closeTo_poly_mul {width P : ℕ → ℕ} {err : ℕ → ℝ≥
       _ = ((2 : ℝ≥0) ^ r)⁻¹ := by
           rw [two_mul, pow_add, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
       _ ≤ ((2 : ℝ≥0) ^ m)⁻¹ := h3
-  exact (circuitIndistinguishableAt_of_closeTo (hX κ) (hY κ) (hclose κ)).mono le_rfl hPbound
+  exact (circuitIndistinguishableAt_of_closeTo (hX κ) (hY κ) hcl).mono le_rfl hPbound
 
 private theorem hybrid_stat_err_le {d κ m hops P : ℕ} (hκ16 : 16 ≤ κ)
     (hmr : m ≤ Nat.nthRoot (d + 2) κ) (hhopsLe : hops ≤ 2 ^ Nat.nthRoot (d + 2) κ)

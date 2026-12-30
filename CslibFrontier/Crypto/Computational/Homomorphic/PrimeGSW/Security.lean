@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.PrimeGSW.Hiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PMFSwap
 
@@ -16,8 +17,7 @@ import CslibFrontier.Tactic.PMFSwap
 # Sub-exponential and uniform IND-CPA security for leveled prime-modulus GSW FHE
 
 This module proves security and asymptotic bootstrappability of acyclic leveled `PrimeGSW`
-(`Leveled.scheme (decryptionCircuits k p noise) budget`) directly from
-`PrimeLWE.SubExpPrimeDecisionLWE`:
+(`Leveled.scheme (decryptionCircuits k p noise) budget`):
 
 1. **Sub-exponential IND-CPA for leveled `PrimeGSW`:** via a `(2 * budget κ + 1)`-step top-down
    acyclic hybrid argument (`leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`),
@@ -27,13 +27,12 @@ This module proves security and asymptotic bootstrappability of acyclic leveled 
    circular-security assumption. When `noise.tvErr` also decays sub-exponentially
    (`SubExpTVErr noise.tvErr`), `leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE` lifts
    this to the actual strict-PPT leveled encryption ensemble.
-2. **Uniform `Encryption.INDCPA`:** `leveledScheme_indCPA_of_subExpPrimeDecisionLWE` establishes
-   standard adaptive two-stage IND-CPA for the actual PPT leveled scheme from
-   `SubExpPrimeDecisionLWE` alone.
+2. **Uniform `Encryption.INDCPA`:** `leveledScheme_indCPA` establishes standard adaptive two-stage
+   IND-CPA for the actual PPT leveled scheme from standard `PrimeLWE.PrimeDecisionLWE`.
 3. **Asymptotic non-vacuity of bootstrappability:** `eventually_bootstrappable_of_quasiPoly_le`
-   proves that every prime modulus family with `2 ^ (Nat.clog 2 (κ + 2) ^ 3) ≤ p κ` and
-   polynomially bounded `k`, `B`, `bitWidth (p κ)` eventually satisfies the exact bootstrappability
-   margin while remaining compatible with `SubExpPrimeDecisionLWE`'s ratio
+   proves that every modulus family with `2 ^ (Nat.clog 2 (κ + 2) ^ 3) ≤ p κ` and polynomially
+   bounded `k`, `B` (with no upper growth assumption on `bitWidth (p κ)`) eventually satisfies the
+   exact bootstrappability margin while remaining compatible with `SubExpPrimeDecisionLWE`'s ratio
    `p κ ≤ B κ * 2 ^ ((k κ) ^ ε)`.
 4. **Leveled FHE assembly:** `exists_leveled_of_subExpPrimeDecisionLWE` combines exact
    correctness, fixed budget-independent widths, strict-PPT algorithms, budget-independent `NC^1`
@@ -47,10 +46,11 @@ This module proves security and asymptotic bootstrappability of acyclic leveled 
 
 ## Main results
 
-* `Cslib.Crypto.Homomorphic.PrimeGSW.leveledScheme_indCPA_of_subExpPrimeDecisionLWE`,
-  `.leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`,
-  `.leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`: uniform and sub-exponential
-  IND-CPA for leveled `PrimeGSW` from `SubExpPrimeDecisionLWE`.
+* `Cslib.Crypto.Homomorphic.PrimeGSW.leveledScheme_indCPA`: standard uniform adaptive two-stage
+  `Encryption.INDCPA` for leveled `PrimeGSW` from standard `PrimeLWE.PrimeDecisionLWE`.
+* `PrimeGSW.leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`,
+  `.leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`: sub-exponential IND-CPA for leveled
+  `PrimeGSW` from `SubExpPrimeDecisionLWE`.
 * `Cslib.Crypto.Homomorphic.PrimeGSW.eventually_bootstrappable_of_quasiPoly_le`: asymptotic
   satisfiability of the bootstrappability margin.
 * `Cslib.Crypto.Homomorphic.PrimeGSW.exists_leveled_of_subExpPrimeDecisionLWE`: combined leveled
@@ -575,32 +575,12 @@ private theorem length_leveledPublicWord_le {k p budget : ℕ → ℕ} (κ : ℕ
   simp only [leveledEncWidth, length_encProd, Turing.MultiTapeTM.encBits_apply, List.length_cons]
   omega
 
-private theorem mem_support_encryptKeyLinks_widths {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
-    (noise : PrimeLWE.BoundedPrimeNoise p) (κ : ℕ) (keys : List (List Bool × List Bool))
-    (hsk : ∀ kv ∈ keys, kv.2.length = secretWidth (k κ) (p κ))
-    {links : List (List (List Bool))}
-    (hlinks : links ∈ (ProbComp.eval ((baseScheme k p noise).encryptKeyLinks κ keys)).support) :
-    links.length = keys.length - 1 ∧
-      ∀ l ∈ links, l.length ≤ secretWidth (k κ) (p κ) ∧
-        ∀ c ∈ l, c.length ≤ ciphertextWidth (k κ) (p κ) := by
-  rw [Scheme.mem_support_encryptKeyLinks_iff] at hlinks
-  refine ⟨hlinks.length_eq, fun l hl => ?_⟩
-  obtain ⟨idx, rfl⟩ := List.mem_iff_get.mp hl
-  have hget := hlinks.getD idx.isLt
-  rw [List.getD_eq_getElem?_getD (l := links), List.getElem?_eq_getElem idx.isLt,
-    Option.getD_some] at hget
-  have hidxLt : idx.val < keys.length := by have := hlinks.length_eq; omega
-  have hskL : (keys.getD idx.val ([], [])).2.length = secretWidth (k κ) (p κ) := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidxLt, Option.getD_some]
-    exact hsk _ (List.getElem_mem hidxLt)
-  refine ⟨(List.Forall₂.length_eq hget).symm.trans hskL |>.le, fun c hc => ?_⟩
-  obtain ⟨t, rfl⟩ := List.mem_iff_get.mp hc
-  have ht := List.Forall₂.get hget (by rw [List.Forall₂.length_eq hget]; exact t.isLt) t.isLt
-  simp only [baseScheme, encryptSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  obtain ⟨_, _, heq⟩ := ht
-  simp only [List.get_eq_getElem] at heq ⊢
-  rw [heq]
+private theorem length_of_mem_support_encryptSerialized {k m p : ℕ} {pk : List Bool} {b : Bool}
+    {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encryptSerialized k m p pk b)).support) :
+    ct.length ≤ ciphertextWidth k p := by
+  simp only [encryptSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
+  obtain ⟨_, _, rfl⟩ := hct
   exact (length_encryptWithCoinsSerialized ..).le
 
 private theorem mem_support_idealUniformLink_widths {k p : ℕ} [NeZero p]
@@ -715,16 +695,14 @@ private theorem leveledAuxValid_of_mem {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Pr
       rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast hne, Option.getD_some]
       obtain ⟨i, hi⟩ := List.mem_ofFn.mp (List.getLast_mem hne)
       exact hi ▸ (hkMem i).2
-    obtain ⟨hlPL, hlPM⟩ := mem_support_encryptKeyLinks_widths noise κ (List.ofFn vK)
-      (fun kv hkv => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv; exact (hkMem i).2) hlP
-    have hctW : ct.length ≤ ciphertextWidth (k κ) (p κ) := by
-      simp only [encryptSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-      obtain ⟨_, _, rfl⟩ := hct
-      exact (length_encryptWithCoinsSerialized ..).le
+    obtain ⟨hlPL, hlPM⟩ := Scheme.length_and_mem_of_mem_support_encryptKeyLinks
+      (width := secretWidth (k κ) (p κ)) (ctBound := ciphertextWidth (k κ) (p κ))
+      (fun kv hkv => ⟨by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv; exact (hkMem i).2.le,
+        fun _ _ hct => length_of_mem_support_encryptSerialized hct⟩) hlP
     refine ⟨rfl, rfl, rfl, by simp; omega, fun pk hpk => ?_, pk_len_of_mem_iid_uniformPkLaw hvP,
       by simp at hlPL ⊢; omega, hlPM, link_len_of_mem_iid_idealUniformLink hvL, by simp,
-      by dsimp; omega, fun _ => hskL, by simp, fun c hc => ?_, hctW⟩
+      by dsimp; omega, fun _ => hskL, by simp, fun c hc => ?_,
+      length_of_mem_support_encryptSerialized hct⟩
     · obtain ⟨kv, hkv, rfl⟩ := List.mem_map.mp hpk
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv
       exact (hkMem i).1.le
@@ -855,19 +833,16 @@ private theorem length_leveledWrap_le {k p budget : ℕ → ℕ} [∀ κ, Fact (
   simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Leveled.scheme, Leveled.encrypt,
     Leveled.publicKeyDecoder_decode_enc, ProbComp.eval_map] at hbs
   obtain ⟨_, ⟨keys, hks, rfl⟩, links, hls, _, ⟨ct, hct, rfl⟩, rfl⟩ := hbs
-  obtain ⟨hlinksLen, hlinksSpec⟩ := mem_support_encryptKeyLinks_widths noise κ (List.ofFn keys)
-    (fun kv hkv => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv; exact (hkeys keys hks i).2) hls
-  have hctW : ct.length ≤ ciphertextWidth (k κ) (p κ) := by
-    simp only [baseScheme, encryptSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-    obtain ⟨_, _, rfl⟩ := hct
-    exact (length_encryptWithCoinsSerialized ..).le
+  obtain ⟨hlinksLen, hlinksSpec⟩ := Scheme.length_and_mem_of_mem_support_encryptKeyLinks
+    (width := secretWidth (k κ) (p κ)) (ctBound := ciphertextWidth (k κ) (p κ))
+    (fun kv hkv => ⟨by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv; exact (hkeys keys hks i).2.le,
+      fun _ _ hct => length_of_mem_support_encryptSerialized hct⟩) hls
   refine length_leveledPublicWord_le κ ((List.ofFn keys).map Prod.fst) links ct (by simp)
     (fun pk hpk => by
       obtain ⟨kv, hkv, rfl⟩ := List.mem_map.mp hpk
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv
       exact (hkeys keys hks i).1.le)
-    (by simp at hlinksLen; omega) hlinksSpec hctW
+    (by simp at hlinksLen; omega) hlinksSpec (length_of_mem_support_encryptSerialized hct)
 
 private theorem leveledEncEnsemble_close_ideal {k p budget : ℕ → ℕ}
     [∀ κ, Fact (Nat.Prime (p κ))] (noise : PrimeLWE.BoundedPrimeNoise p)
@@ -907,21 +882,22 @@ private theorem leveledEncEnsemble_close_ideal {k p budget : ℕ → ℕ}
         (2 * budget κ + 1) * (k κ + samples (k κ) (p κ) κ * k κ))
       (fun κ => heqPPT κ ▸ length_leveledWrap_le noise μ κ _ fun _ h i =>
         lengths_of_mem_support_keyGenSerialized ((PMF.mem_support_iid_iff _ _).mp h i))
-      (fun κ => hIdealLen κ _) fun κ => by
+      (fun κ => hIdealLen κ _) (Eventually.of_forall fun κ => by
         rw [heqPPT]
         refine ((((closeTo_keyGenSerialized_eval (noise.sample κ)).iid
           (2 * budget κ + 1)).map List.ofFn).bind_left _).mono ?_
         simp only [ENNReal.coe_mul, ENNReal.coe_natCast, Nat.cast_mul, div_eq_mul_inv, mul_assoc,
-          le_refl]).subExp
+          le_refl])).subExp
   have h2 : SubExpCircuitIndistinguishable (leveledEncWidth k p budget)
       (fun κ => wrap κ (midKeys κ)) (leveledIdealEncEnsemble k p noise budget μ) :=
     subExp_of_closeTo_poly_mul
       (by fun_prop : PolynomiallyBounded fun κ => (2 * budget κ + 1) * samples (k κ) (p κ) κ) htv
-      (fun κ => hIdealLen κ _) (fun κ => heqIdeal κ ▸ hIdealLen κ _) fun κ => by
+      (fun κ => hIdealLen κ _) (fun κ => heqIdeal κ ▸ hIdealLen κ _)
+      (Eventually.of_forall fun κ => by
         rw [heqIdeal]
         refine ((((closeTo_idealKeyGen_noise (noise.sample_closeTo κ)).iid
           (2 * budget κ + 1)).map List.ofFn).bind_left _).mono ?_
-        simp only [ENNReal.coe_mul, ENNReal.coe_natCast, Nat.cast_mul, mul_assoc, le_refl]
+        simp only [ENNReal.coe_mul, ENNReal.coe_natCast, Nat.cast_mul, mul_assoc, le_refl])
   exact h1.trans h2
 
 /-- Strict-PPT leveled `PrimeGSW` achieves sub-exponential IND-CPA from `SubExpPrimeDecisionLWE`
@@ -944,18 +920,18 @@ theorem leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE {k p budget : 
     (leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE hbudget)).trans h1.symm
 
 /-- Standard uniform adaptive two-stage `Encryption.INDCPA` for leveled `PrimeGSW` from
-`SubExpPrimeDecisionLWE`. -/
-theorem leveledScheme_indCPA_of_subExpPrimeDecisionLWE {k p budget : ℕ → ℕ}
+standard `PrimeLWE.PrimeDecisionLWE`. -/
+theorem leveledScheme_indCPA {k p budget : ℕ → ℕ}
     [∀ κ, Fact (Nat.Prime (p κ))]
-    {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
+    {noise : PrimeLWE.BoundedPrimeNoise p}
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hp : ComputableInPolyTime p encUnary encNat)
     (hbudget : ComputableInPolyTime budget encUnary encUnary)
-    (hLWE : PrimeLWE.SubExpPrimeDecisionLWE p k noise ε) :
+    (hLWE : PrimeLWE.PrimeDecisionLWE k (fun κ => samples (k κ) (p κ) κ) p noise.law) :
     Encryption.INDCPA
       (Leveled.scheme (decryptionCircuits k p noise) budget).keyGen
       (Leveled.scheme (decryptionCircuits k p noise) budget).encrypt :=
-  Leveled.indCPA_scheme (baseScheme_indCPA_of_subExpPrimeDecisionLWE hk hp hLWE)
+  Leveled.indCPA_scheme (baseScheme_indCPA hk hp hLWE)
     (isPPTOn_baseScheme_keyGen noise hk hp) (isPPTOn_baseScheme_encrypt noise hk hp)
     (baseScheme_fixedWidth k p noise).secret_length hbudget (decryptionCircuits k p noise)
 
@@ -976,61 +952,88 @@ private theorem poly_lt_two_pow_clog {κ A c d : ℕ} (hA : A < Nat.clog 2 (κ +
     _ ≤ 2 ^ ((A + 1) * t) :=
         Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right t (by omega))
 
-/-- Any prime-modulus parameter family with polynomially bounded `k`, `B`, `bitWidth (p κ)` whose
-modulus grows at least quasi-polynomially as `2 ^ (Nat.clog 2 (κ + 2) ^ 3) ≤ p κ` eventually
-satisfies the exact `PrimeGSW` bootstrappability margin (while remaining strictly compatible with
-`SubExpPrimeDecisionLWE`'s ratio `p κ ≤ B κ * 2 ^ ((k κ) ^ ε)` for any `0 < ε < 1`). -/
+private theorem sq_clog_le_of_le_pow {w : ℕ} (hw : 2 ^ 20 ≤ w + 2) :
+    284 * Nat.clog 2 (w + 2) * Nat.clog 2 (w + 2) + 4 ≤ w + 1 := by
+  set u := Nat.clog 2 (w + 2)
+  have hu20 : 20 ≤ u := (Nat.clog_pow 2 20 (by decide)).symm.trans_le (Nat.clog_mono_right 2 hw)
+  have hsq : ∀ n, 20 ≤ n → 284 * n * n + 4 ≤ 2 ^ (n - 1) := fun n hn => by
+    induction n, hn using Nat.le_induction with
+    | base => decide +kernel
+    | succ m hm ih =>
+      calc 284 * (m + 1) * (m + 1) + 4 ≤ 2 * (284 * m * m + 4) := by nlinarith
+        _ ≤ 2 * 2 ^ (m - 1) := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ m := by rw [← pow_succ', show m - 1 + 1 = m by omega]
+  have hpow : 2 ^ (u - 1) < w + 2 := by
+    by_contra h
+    have : u ≤ u - 1 := Nat.clog_le_of_le_pow (Nat.le_of_not_lt h)
+    omega
+  exact (hsq u hu20).trans (Nat.lt_succ_iff.mp hpow)
+
+/-- Any modulus parameter family with polynomially bounded `k` and `B` whose modulus grows at least
+quasi-polynomially as `2 ^ (Nat.clog 2 (κ + 2) ^ 3) ≤ p κ` eventually satisfies the exact
+`PrimeGSW` bootstrappability margin (with no upper growth assumption on `bitWidth (p κ)`, while
+remaining strictly compatible with `SubExpPrimeDecisionLWE`'s ratio
+`p κ ≤ B κ * 2 ^ ((k κ) ^ ε)` for any `0 < ε < 1`). -/
 theorem eventually_bootstrappable_of_quasiPoly_le {k p B : ℕ → ℕ}
     (hk : PolynomiallyBounded k) (hB : PolynomiallyBounded B)
-    (hpsize : PolynomiallyBounded fun κ => bitWidth (p κ))
     (hpLower : ∀ᶠ κ in atTop, 2 ^ (Nat.clog 2 (κ + 2) ^ 3) ≤ p κ) :
     ∀ᶠ κ in atTop,
       8 * samples (k κ) (p κ) κ * B κ *
         (rows (k κ) (p κ) + 1) ^ (2 * ((DecryptionCircuit.circuit (k κ) (p κ)).depth + 2)) <
         p κ := by
-  obtain ⟨c1, d1, h1⟩ := polynomiallyBounded_iff_le.mp
-    (by unfold samples rows; fun_prop :
-      PolynomiallyBounded fun κ => 8 * samples (k κ) (p κ) κ * B κ + 1)
-  obtain ⟨c2, d2, h2⟩ := polynomiallyBounded_iff_le.mp
-    (by fun_prop : PolynomiallyBounded fun κ => (k κ + 1) * (bitWidth (p κ) + 1) + 1)
-  obtain ⟨c3, d3, h3⟩ := polynomiallyBounded_iff_le.mp
-    (by unfold rows; fun_prop : PolynomiallyBounded fun κ => rows (k κ) (p κ) + 2)
-  let A : ℕ := c1 + d1 + c2 + d2 + c3 + d3 + 2
+  obtain ⟨c, d, hQ⟩ := polynomiallyBounded_iff_le.mp
+    (by fun_prop : PolynomiallyBounded fun κ => 8 * (k κ + 2 * κ + 2) * (B κ + 1) + 2)
+  let A : ℕ := c + d + 2
   have hA2 : 2 ≤ A := Nat.le_add_left 2 _
-  filter_upwards [hpLower, eventually_atTop.mpr ⟨2 ^ (200 * A * A), fun κ hκ => hκ⟩] with κ hpl hκ
+  filter_upwards [hpLower,
+    eventually_atTop.mpr ⟨2 ^ (1000 * A * A), fun κ hκ => hκ⟩] with κ hpl hκ
   set t := Nat.clog 2 (κ + 2)
-  have htA : 200 * A * A ≤ t :=
-    calc 200 * A * A = Nat.clog 2 (2 ^ (200 * A * A)) := (Nat.clog_pow 2 _ (by decide)).symm
-      _ ≤ Nat.clog 2 (κ + 2) := Nat.clog_mono_right 2 (hκ.trans (Nat.le_add_right κ 2))
-  have hAt : A < t := by nlinarith
-  have hb1 : 8 * samples (k κ) (p κ) κ * B κ < 2 ^ ((A + 1) * t) :=
-    lt_of_le_of_lt (Nat.le_of_succ_le (h1 κ)) (poly_lt_two_pow_clog hAt (by omega) (by omega))
-  have hb2 : Nat.clog 2 ((k κ + 1) * (bitWidth (p κ) + 1)) ≤ (A + 1) * t :=
-    Nat.clog_le_of_le_pow
-      (lt_of_le_of_lt (Nat.le_of_succ_le (h2 κ))
-        (poly_lt_two_pow_clog hAt (by omega) (by omega))).le
-  have hb3 : rows (k κ) (p κ) + 1 < 2 ^ ((A + 1) * t) :=
-    lt_of_le_of_lt (Nat.le_of_succ_le (h3 κ)) (poly_lt_two_pow_clog hAt (by omega) (by omega))
-  have hdepth : 2 * ((DecryptionCircuit.circuit (k κ) (p κ)).depth + 2) ≤ 70 * (A + 1) * t := by
-    have hd := DecryptionCircuit.depth_circuit_le (k κ) (p κ)
-    nlinarith
-  have hprod : 8 * samples (k κ) (p κ) κ * B κ *
-      (rows (k κ) (p κ) + 1) ^ (2 * ((DecryptionCircuit.circuit (k κ) (p κ)).depth + 2)) <
-      2 ^ ((A + 1) * t + (A + 1) * t * (70 * (A + 1) * t)) :=
-    calc _ < 2 ^ ((A + 1) * t) * (2 ^ ((A + 1) * t)) ^ (70 * (A + 1) * t) :=
-          Nat.mul_lt_mul_of_lt_of_le' hb1
-            ((Nat.pow_le_pow_left hb3.le _).trans (Nat.pow_le_pow_right (by positivity) hdepth))
-            (by positivity)
-      _ = 2 ^ ((A + 1) * t + (A + 1) * t * (70 * (A + 1) * t)) := by
-          rw [← pow_mul, ← pow_add]
-  have hexp : (A + 1) * t + (A + 1) * t * (70 * (A + 1) * t) ≤ t ^ 3 := by
-    have h71 : 71 * (A + 1) * (A + 1) ≤ 200 * A * A := by nlinarith
-    have hsq : (A + 1) * t + (A + 1) * t * (70 * (A + 1) * t) ≤
-        71 * (A + 1) * (A + 1) * (t * t) := by nlinarith
-    calc _ ≤ 71 * (A + 1) * (A + 1) * (t * t) := hsq
-      _ ≤ t * (t * t) := Nat.mul_le_mul_right _ (h71.trans htA)
-      _ = t ^ 3 := by ring
-  exact lt_of_lt_of_le hprod ((Nat.pow_le_pow_right (by decide) hexp).trans hpl)
+  set w := bitWidth (p κ)
+  set u := Nat.clog 2 (w + 2)
+  set E := (A + 1) * t + u with hE
+  have htA : 1000 * A * A ≤ t :=
+    (Nat.clog_pow 2 _ (by decide)).symm.trans_le
+      (Nat.clog_mono_right 2 (hκ.trans (Nat.le_add_right κ 2)))
+  have htw : t ^ 3 < w :=
+    (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (lt_of_le_of_lt hpl (lt_pow_bitWidth _))
+  have hQlt : (8 * (k κ + 2 * κ + 2) * (B κ + 1) + 2) * (w + 1) < 2 ^ E := by
+    rw [hE, pow_add]
+    exact Nat.mul_lt_mul_of_lt_of_le'
+      (lt_of_le_of_lt (hQ κ) (poly_lt_two_pow_clog (by nlinarith) (by omega) (by omega)))
+      ((Nat.le_succ _).trans (Nat.le_pow_clog (by decide) _)) (by positivity)
+  have hb1 : 8 * samples (k κ) (p κ) κ * B κ < 2 ^ E := by
+    have hsamp : samples (k κ) (p κ) κ ≤ (k κ + 2 * κ + 2) * (w + 1) :=
+      show (k κ + 1) * w + 2 * κ ≤ _ from by nlinarith
+    exact lt_of_le_of_lt
+      (((Nat.mul_le_mul (Nat.mul_le_mul_left 8 hsamp) (Nat.le_add_right _ 1)).trans_eq
+        (by ring)).trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ 2))) hQlt
+  have hb2 : Nat.clog 2 ((k κ + 1) * (w + 1)) ≤ E :=
+    Nat.clog_le_of_le_pow (lt_of_le_of_lt (Nat.mul_le_mul_right (w + 1) (by nlinarith)) hQlt).le
+  have hb3 : rows (k κ) (p κ) + 1 < 2 ^ E :=
+    lt_of_le_of_lt ((show (k κ + 1) * w + 1 ≤ (k κ + 2) * (w + 1) from by nlinarith).trans
+      (Nat.mul_le_mul_right (w + 1) (by nlinarith))) hQlt
+  have hdepth : 2 * ((DecryptionCircuit.circuit (k κ) (p κ)).depth + 2) ≤ 70 * E := by
+    nlinarith [(DecryptionCircuit.depth_circuit_le (k κ) (p κ) :
+      _ ≤ 25 + 34 * Nat.clog 2 ((k κ + 1) * (w + 1)))]
+  have hexp : E + E * (70 * E) ≤ w - 1 := by
+    have hE1 : 1 ≤ E := by nlinarith
+    have hcs : E * E ≤ 2 * ((A + 1) * (A + 1) * (t * t)) + 2 * (u * u) := by
+      rcases le_total ((A + 1) * t) u with h | h <;> nlinarith
+    have h1 : 284 * (A + 1) * (A + 1) * (t * t) ≤ t ^ 3 :=
+      (Nat.mul_le_mul_right (t * t) (by nlinarith : 284 * (A + 1) * (A + 1) ≤ t)).trans_eq
+        (by ring)
+    have h2 : 284 * u * u + 4 ≤ w + 1 := sq_clog_le_of_le_pow
+      ((by decide : 2 ^ 20 ≤ 128 ^ 3).trans
+        ((Nat.pow_le_pow_left (by nlinarith : 128 ≤ t) 3).trans (by omega)))
+    have : 2 * (E + E * (70 * E) + 1) < 2 * w := by nlinarith
+    omega
+  calc _ < 2 ^ E * (2 ^ E) ^ (70 * E) :=
+        Nat.mul_lt_mul_of_lt_of_le' hb1
+          ((Nat.pow_le_pow_left hb3.le _).trans (Nat.pow_le_pow_right (by positivity) hdepth))
+          (by positivity)
+    _ = 2 ^ (E + E * (70 * E)) := by rw [← pow_mul, ← pow_add]
+    _ ≤ 2 ^ (w - 1) := Nat.pow_le_pow_right (by decide) hexp
+    _ ≤ p κ := pow_bitWidth_sub_one_le (lt_of_lt_of_le (by positivity) hpl)
 
 /-- Assembly step for leveled prime-modulus GSW FHE under `SubExpPrimeDecisionLWE`: for any
 poly-time prime-modulus family `(k, p, noise)` satisfying `SubExpPrimeDecisionLWE` and the
@@ -1101,19 +1104,23 @@ theorem exists_leveled_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ}
     (fresh_margin_of_bootstrappable_margin k p noise.bound hmargin)
   have hfw := baseScheme_fixedWidth k p noise
   have hboot := bootstrappable_of_margin k p noise hmargin
-  have hind := baseScheme_indCPA_of_subExpPrimeDecisionLWE hk hp hLWE
+  have hmPoly : PolynomiallyBounded fun κ => samples (k κ) (p κ) κ :=
+    (computableInPolyTime_samples hk hp ComputableInPolyTime.id').polynomiallyBounded
+  have hLWE' := hLWE.toPrimeDecisionLWE hmPoly
+  have hind := baseScheme_indCPA hk hp hLWE'
   refine ⟨DecryptionCircuit.computableInPolyTime_leveledCircuit.comp (hk.prod hp),
     fun κ => DecryptionCircuit.depth_leveledCircuit_le_log (k κ) (p κ),
     fun budget κ first last payload tag hf hl hc =>
       leveledCircuit_eq_leveled_decrypt k p noise budget κ first last payload tag hf hl hc,
     fun depth hdepth => ?_⟩
-  obtain ⟨budget, hbudget, hle, hLcorr, hLperm, hLfw, -, -, hLkg, hLenc, hLdec, hLeval, hLind⟩ :=
+  obtain ⟨budget, hbudget, hle, hLcorr, hLperm, hLfw, -, -, hLkg, hLenc, hLdec, hLeval, -⟩ :=
     Leveled.exists_scheme_of_polynomiallyBounded (decryptionCircuits k p noise)
       hcorr hfw hboot hind
       (isPPTOn_baseScheme_keyGen noise hk hp) (isPPTOn_baseScheme_encrypt noise hk hp)
       (isPPTOn_baseScheme_evaluate noise hk hp) hD hdepth
   have hbudgetPoly : PolynomiallyBounded budget := hbudget.polynomiallyBounded
-  exact ⟨budget, hbudget, hle, hLcorr, hLperm, hLfw, hLkg, hLenc, hLdec, hLeval, hLind,
+  exact ⟨budget, hbudget, hle, hLcorr, hLperm, hLfw, hLkg, hLenc, hLdec, hLeval,
+    leveledScheme_indCPA hk hp hbudget hLWE',
     leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE hbudgetPoly,
     fun htv => leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE hbudgetPoly htv⟩
 
