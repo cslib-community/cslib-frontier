@@ -19,11 +19,12 @@ register_result "fortnow-two-queries-uniform-characterization" where
   sources := [
     { paper := Fortnow2026,
       theorem := "Theorem 15 (both directions, with the proof of (a) implies (b)) and Corollary \
-        16 (if P^{NP[1]} = P^{NP[2]}, every A in coNP is B ∪ C with B in NP and C in P/1, \
-        agreeing with A at every length)",
-      locator := "Preprint of December 2026, revision 0325a7f45061 of fortnow/AI-Papers, \
-        Section 7.1, pp. 9-10 (the definitions and Theorem 15 on p. 9, the proof of (a) implies \
-        (b) on pp. 9-10, Corollary 16 on p. 10; Remark 7 on p. 5 and Theorem 1 are used)" }
+        16 (if P^{NP[1]} = P^{NP[2]}, every A in coNP is B ∪ C with B in NP and C in P/1, with A \
+        agreeing with B or with C at every length)",
+      locator := "Preprint of December 2026, revision 0325a7f45061 of fortnow/AI-Papers: the \
+        definitions in Section 7 on p. 9; Section 7.1, Theorem 15 on p. 9, the proof of (a) \
+        implies (b) on p. 10 and Corollary 16 on p. 10 (Remark 7 on p. 5 and Theorem 1 on p. 1 \
+        are used)" }
   ]
   theorems := [
     Cslib.Complexity.TwoQueries.twoQueryHypothesis_iff_exists_finds,
@@ -36,7 +37,8 @@ register_result "fortnow-two-queries-uniform-characterization" where
     Cslib.Complexity.TwoQueries.mem_firstLang_iff
   ]
   review := .recorded
-  scope := "twoQueryHypothesis_iff_exists_finds is Theorem 15: P^{NP[2]} ⊆ P^{NP[1]} (the \
+  scope := "twoQueryHypothesis_iff_exists_finds is Theorem 15, under the hypotheses of \
+    Theorem 1 named below: P^{NP[2]} ⊆ P^{NP[1]} (the \
     two-queries hypothesis TwoQueryHypothesis, equivalent to the paper's (a) since one query is \
     at most two) holds exactly when there is a pair Dichotomy (a polynomial-time search \
     algorithm and a scaled proof system with proofs of length polynomial in the scale, sound, \
