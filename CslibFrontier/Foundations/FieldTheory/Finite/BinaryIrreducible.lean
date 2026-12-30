@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import Mathlib.RingTheory.Trace.Defs
 import Mathlib.FieldTheory.Finite.Trace
-import Mathlib.Tactic.Ring
 
 /-!
 # Explicit binary irreducible trinomials and Frobenius trace on `TrinomialField`
@@ -44,17 +43,20 @@ in `CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupIrreducible` 
 
 ## Main results
 
-* `Cslib.polyOfBits_trinomialBits_three_pow`, `Cslib.irreducible_polyOfBits_trinomialBits`,
-  `Cslib.natDegree_polyOfBits_trinomialBits`: bit-list irreducibility and degree `2 * 3 ^ t`.
+* `Cslib.polyOfBits_trinomialBits`, `Cslib.polyOfBits_trinomialBits_three_pow`,
+  `Cslib.irreducible_polyOfBits_trinomialBits`, `Cslib.natDegree_polyOfBits_trinomialBits`:
+  bit-list agreement with `X ^ (2 * r) + X ^ r + 1`, irreducibility, and degree `2 * 3 ^ t`.
 * `Cslib.polyOfCode_trinomialPolyCode_three_pow`: natural-code agreement with `Cslib.trinomial t`.
 * `Cslib.not_four_dvd_two_mul_three_pow`, `Cslib.exists_trinomial_degree_between`: every `n ≥ 1`
   admits a trinomial degree `k = 2 * 3 ^ t ∈ [n, 3 * n]` with `4 ∤ k`.
-* `Cslib.TrinomialField.root_pow_three_pow_succ`, `Cslib.TrinomialField.root_pow_two_pow_half`:
-  `α ^ (3 ^ (t + 1)) = 1` and `α ^ (2 ^ (3 ^ t)) = α⁻¹`.
-* `Cslib.TrinomialField.trace_root_pow_of_not_dvd`, `Cslib.TrinomialField.trace_root_pow_of_dvd`,
-  `Cslib.TrinomialField.trace_root_pow`: exact trace of every power `α ^ m`.
+* `Cslib.TrinomialField.root_pow_three_pow_succ`, `Cslib.TrinomialField.orderOf_root`,
+  `Cslib.TrinomialField.root_pow_two_pow_half`: `α ^ (3 ^ (t + 1)) = 1`,
+  `orderOf α = 3 ^ (t + 1)`, and `α ^ (2 ^ (3 ^ t)) = α⁻¹`.
+* `Cslib.TrinomialField.trace_root_pow`, `Cslib.TrinomialField.trace_root_pow_of_not_dvd`,
+  `Cslib.TrinomialField.trace_root_pow_of_dvd`: exact trace of every power `α ^ m`.
 * `Cslib.TrinomialField.trace_eq_equivBits_half`, `Cslib.TrinomialField.trace_eq_testBit_equivFin`:
   the trace over `ZMod 2` on `TrinomialField t` is the single coordinate bit at index `3 ^ t`.
+* `Cslib.TrinomialField.val_equivFin_sq`: carryless squaring and 4-limb reduction on `equivFin t`.
 
 ## References
 
@@ -80,7 +82,7 @@ open BitString Polynomial
 /-! ### Explicit bit-list and code representations of `X ^ (2 * r) + X ^ r + 1` -/
 
 /-- Coefficient bit list (constant term first) of the binary trinomial `X ^ (2 * r) + X ^ r + 1`
-for `r > 0`. -/
+over `ZMod 2`. -/
 @[expose] def trinomialBits (r : ℕ) : List Bool :=
   (List.range (2 * r + 1)).map fun i => decide (i = 0 ∨ i = r ∨ i = 2 * r)
 
@@ -105,9 +107,7 @@ theorem getElem_trinomialBits (r i : ℕ) (hi : i < (trinomialBits r).length) :
 theorem getElem?_trinomialBits (r i : ℕ) :
     (trinomialBits r)[i]? =
       if i < 2 * r + 1 then some (decide (i = 0 ∨ i = r ∨ i = 2 * r)) else none := by
-  by_cases hi : i < 2 * r + 1
-  · simp [trinomialBits, hi]
-  · simp [trinomialBits, hi]
+  by_cases hi : i < 2 * r + 1 <;> simp [trinomialBits, hi]
 
 /-- Bit lookup with default `false` in `trinomialBits r`. -/
 theorem getD_trinomialBits (r i : ℕ) :
@@ -119,25 +119,28 @@ theorem getD_trinomialBits (r i : ℕ) :
     symm
     exact decide_eq_false (by omega)
 
-/-- For `r > 0`, `polyOfBits (trinomialBits r)` is `X ^ (2 * r) + X ^ r + 1`. -/
-theorem polyOfBits_trinomialBits {r : ℕ} (hr : 0 < r) :
+/-- `polyOfBits (trinomialBits r)` equals `X ^ (2 * r) + X ^ r + 1` over `ZMod 2` for every
+`r : ℕ`. -/
+theorem polyOfBits_trinomialBits (r : ℕ) :
     polyOfBits (trinomialBits r) = (X : (ZMod 2)[X]) ^ (2 * r) + X ^ r + 1 := by
   ext i
   rw [coeff_polyOfBits, getD_trinomialBits, coeff_add, coeff_add, coeff_X_pow, coeff_X_pow,
     coeff_one]
-  by_cases h0 : i = 0
-  · simp [h0, show (0 : ℕ) ≠ r by omega, show (0 : ℕ) ≠ 2 * r by omega]
-  · by_cases hr' : i = r
-    · simp [hr', show r ≠ 0 by omega, show r ≠ 2 * r by omega]
-    · by_cases h2r : i = 2 * r
-      · simp [h2r, show 2 * r ≠ r by omega, show r ≠ 0 by omega]
-      · simp [h0, hr', h2r]
+  rcases eq_or_ne r 0 with rfl | hr
+  · by_cases h0 : i = 0 <;> simp [h0, CharTwo.add_self_eq_zero]
+  · by_cases h0 : i = 0
+    · simp [h0, Ne.symm hr, show (0 : ℕ) ≠ 2 * r by omega]
+    · by_cases hr' : i = r
+      · simp [hr', hr, show r ≠ 2 * r by omega]
+      · by_cases h2r : i = 2 * r
+        · simp [h2r, show 2 * r ≠ r by omega, hr]
+        · simp [h0, hr', h2r]
 
 /-- At `r = 3 ^ t`, `polyOfBits (trinomialBits (3 ^ t))` equals `trinomial t`. -/
 @[simp]
 theorem polyOfBits_trinomialBits_three_pow (t : ℕ) :
     polyOfBits (trinomialBits (3 ^ t)) = trinomial t :=
-  polyOfBits_trinomialBits (Nat.pow_pos (by decide))
+  polyOfBits_trinomialBits (3 ^ t)
 
 /-- `polyOfBits (trinomialBits (3 ^ t))` is irreducible over `ZMod 2` for every `t : ℕ`. -/
 theorem irreducible_polyOfBits_trinomialBits (t : ℕ) :
@@ -263,6 +266,17 @@ theorem root_pow_two_mul_half_ne_one (t : ℕ) :
   rw [h1, add_comm 1 _, add_assoc, CharTwo.add_self_eq_zero, add_zero] at hrel
   exact pow_ne_zero (3 ^ t) (root_ne_zero t) hrel
 
+/-- The root `α = AdjoinRoot.root (trinomial t)` has multiplicative order `3 ^ (t + 1)`. -/
+theorem orderOf_root (t : ℕ) : orderOf (AdjoinRoot.root (trinomial t)) = 3 ^ (t + 1) := by
+  obtain ⟨k, hk, hord⟩ :=
+    (Nat.dvd_prime_pow Nat.prime_three).mp
+      (orderOf_dvd_of_pow_eq_one (root_pow_three_pow_succ t))
+  rcases Nat.eq_or_lt_of_le hk with rfl | hlt
+  · exact hord
+  · exfalso
+    exact root_pow_half_ne_one t
+      (orderOf_dvd_iff_pow_eq_one.mp (hord ▸ Nat.pow_dvd_pow 3 (Nat.lt_succ_iff.mp hlt)))
+
 private theorem isUnit_zmod_three_pow_of_cast_ne_zero {t : ℕ} {z : ZMod (3 ^ (t + 1))}
     (hz : ZMod.castHom (dvd_pow_self 3 (Nat.succ_ne_zero t)) (ZMod 3) z ≠ 0) : IsUnit z := by
   rw [← ZMod.natCast_zmod_val z, ZMod.isUnit_iff_coprime]
@@ -307,170 +321,103 @@ private theorem two_coprime_three_pow (t : ℕ) : Nat.Coprime 2 (3 ^ (t + 1)) :=
   Nat.prime_two.coprime_iff_not_dvd.mpr fun h2 =>
     absurd (Nat.prime_two.dvd_of_dvd_pow h2) (by decide)
 
-private theorem pow_two_bijective_units (t : ℕ) :
-    Function.Bijective (fun i : Fin (2 * 3 ^ t) =>
-      (ZMod.unitOfCoprime 2 (two_coprime_three_pow t) : (ZMod (3 ^ (t + 1)))ˣ) ^ i.val) := by
-  set u : (ZMod (3 ^ (t + 1)))ˣ := ZMod.unitOfCoprime 2 (two_coprime_three_pow t)
-  have hord : orderOf u = 2 * 3 ^ t := by
-    rw [← orderOf_injective (Units.coeHom (ZMod (3 ^ (t + 1)))) Units.coeHom_injective]
-    exact orderOf_two_zmod_three_pow t
-  have hinj : Function.Injective (fun i : Fin (2 * 3 ^ t) => u ^ i.val) := fun i j hij =>
-    Fin.ext (pow_injOn_Iio_orderOf
-      (Nat.lt_of_lt_of_eq i.isLt hord.symm) (Nat.lt_of_lt_of_eq j.isLt hord.symm) hij)
-  have hcard : Fintype.card (Fin (2 * 3 ^ t)) = Fintype.card (ZMod (3 ^ (t + 1)))ˣ := by
-    rw [Fintype.card_fin, ZMod.card_units_eq_totient,
-      Nat.totient_prime_pow Nat.prime_three (Nat.succ_pos t), Nat.succ_sub_one, mul_comm]
-  exact (Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, hcard⟩
+private theorem filter_dvd_three_range (t : ℕ) :
+    (Finset.range (3 ^ (t + 1))).filter (3 ∣ ·) = (Finset.range (3 ^ t)).image (3 * ·) := by
+  ext k
+  simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_image, pow_succ']
+  constructor
+  · rintro ⟨hk, ⟨j, rfl⟩⟩
+    exact ⟨j, by omega, rfl⟩
+  · rintro ⟨j, hj, rfl⟩
+    exact ⟨by omega, dvd_mul_right 3 j⟩
 
-private theorem sum_frob_root_pow_eq_units_sum (t m : ℕ) :
+private theorem sum_frob_root_pow_eq_filter_sum (t m : ℕ) :
     ∑ i ∈ Finset.range (2 * 3 ^ t), ((AdjoinRoot.root (trinomial t)) ^ m) ^ (2 ^ i) =
-      ∑ u : (ZMod (3 ^ (t + 1)))ˣ,
-        (AdjoinRoot.root (trinomial t)) ^ ((u : ZMod (3 ^ (t + 1))).val * m) := by
-  rw [← Fin.sum_univ_eq_sum_range]
-  refine Fintype.sum_bijective _ (pow_two_bijective_units t) _ _ fun i => ?_
-  rw [← pow_mul, mul_comm m (2 ^ i.val), root_pow_mod, root_pow_mod (m := _ * m)]
-  have hval : ((ZMod.unitOfCoprime 2 (two_coprime_three_pow t) ^ i.val :
-      (ZMod (3 ^ (t + 1)))ˣ) : ZMod (3 ^ (t + 1))).val = 2 ^ i.val % 3 ^ (t + 1) := by
-    rw [Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ← Nat.cast_pow, ZMod.val_natCast]
-  rw [hval, Nat.mod_mul_mod]
+      ∑ k ∈ (Finset.range (3 ^ (t + 1))).filter (fun k => ¬ 3 ∣ k),
+        ((AdjoinRoot.root (trinomial t)) ^ m) ^ k := by
+  have hinj : Set.InjOn (fun i => 2 ^ i % 3 ^ (t + 1)) (Finset.range (2 * 3 ^ t)) := by
+    intro i hi j hj hij
+    rw [Finset.mem_coe, Finset.mem_range] at hi hj
+    set u : (ZMod (3 ^ (t + 1)))ˣ := ZMod.unitOfCoprime 2 (two_coprime_three_pow t)
+    have hord : orderOf u = 2 * 3 ^ t :=
+      (orderOf_injective (Units.coeHom _) Units.coeHom_injective u).symm.trans
+        (orderOf_two_zmod_three_pow t)
+    refine pow_injOn_Iio_orderOf (hi.trans_eq hord.symm) (hj.trans_eq hord.symm) (Units.ext ?_)
+    rw [Units.val_pow_eq_pow_val, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime,
+      ← Nat.cast_pow, ← Nat.cast_pow, ← ZMod.natCast_mod (2 ^ i), ← ZMod.natCast_mod (2 ^ j)]
+    exact congrArg Nat.cast hij
+  have hsub : (Finset.range (2 * 3 ^ t)).image (fun i => 2 ^ i % 3 ^ (t + 1)) ⊆
+      (Finset.range (3 ^ (t + 1))).filter (fun k => ¬ 3 ∣ k) := by
+    intro k hk
+    rcases Finset.mem_image.mp hk with ⟨i, _, rfl⟩
+    exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.mod_lt _ (by positivity)), fun h3 =>
+      absurd (Nat.prime_three.dvd_of_dvd_pow
+        ((Nat.dvd_mod_iff (dvd_pow_self 3 (Nat.succ_ne_zero t))).mp h3)) (by decide)⟩
+  have hcard : ((Finset.range (3 ^ (t + 1))).filter (fun k => ¬ 3 ∣ k)).card = 2 * 3 ^ t := by
+    have htot := Finset.card_filter_add_card_filter_not (s := Finset.range (3 ^ (t + 1))) (3 ∣ ·)
+    rw [filter_dvd_three_range, Finset.card_image_of_injective _ (mul_right_injective₀ (by decide)),
+      Finset.card_range, Finset.card_range] at htot
+    have h3 : 3 ^ (t + 1) = 3 * 3 ^ t := pow_succ' 3 t
+    omega
+  rw [← Finset.eq_of_subset_of_card_le hsub
+      (by rw [Finset.card_image_of_injOn hinj, Finset.card_range, hcard]),
+    Finset.sum_image hinj]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [← pow_mul, ← pow_mul, root_pow_mod, root_pow_mod (m := m * (_ % _)),
+    mul_comm m (2 ^ i), mul_comm m (_ % _), Nat.mod_mul_mod]
 
-private theorem shift_unit_of_dvd_three {t d : ℕ} (hd : 3 ∣ d) (u : (ZMod (3 ^ (t + 1)))ˣ) :
-    IsUnit ((u : ZMod (3 ^ (t + 1))) + (d : ZMod (3 ^ (t + 1)))) := by
-  refine isUnit_zmod_three_pow_of_cast_ne_zero fun hcast => ?_
-  have hd0 : (d : ZMod 3) = 0 := (ZMod.natCast_eq_zero_iff d 3).mpr hd
-  rw [map_add, map_natCast, hd0, add_zero] at hcast
-  have hu := Units.isUnit
-    (Units.map (ZMod.castHom (dvd_pow_self 3 (Nat.succ_ne_zero t)) (ZMod 3)).toMonoidHom u)
-  exact (isUnit_iff_ne_zero.mp hu) (by simpa using hcast)
-
-/-- If `3 ^ t ∤ m`, then `Tr_{𝔽_{2^(2*3^t)}/𝔽₂}(α ^ m) = 0`. -/
-theorem trace_root_pow_of_not_dvd {t m : ℕ} (hndvd : ¬ 3 ^ t ∣ m) :
-    Algebra.trace (ZMod 2) (TrinomialField t) ((AdjoinRoot.root (trinomial t)) ^ m) = 0 := by
-  apply (algebraMap (ZMod 2) (TrinomialField t)).injective
-  rw [map_zero, FiniteField.algebraMap_trace_eq_sum_pow, finrank, Nat.card_zmod,
-    sum_frob_root_pow_eq_units_sum]
-  have hm0 : m ≠ 0 := fun h0 => hndvd (h0 ▸ dvd_zero _)
-  let s := Nat.factorization m 3
-  have hs_lt : s < t := by_contra fun hge =>
-    hndvd ((Nat.pow_dvd_pow 3 (not_lt.mp hge)).trans (Nat.ordProj_dvd m 3))
-  obtain ⟨m', hm'⟩ := Nat.ordProj_dvd m 3
-  have hm'_ndvd3 : ¬ 3 ∣ m' := fun ⟨q, hq⟩ =>
-    absurd ((Nat.prime_three.pow_dvd_iff_le_factorization hm0).mp
-      ⟨q, by
-        rw [hm', hq, pow_succ]
-        ring⟩) (by omega)
-  let d : ℕ := 3 ^ (t - s)
-  let shift : (ZMod (3 ^ (t + 1)))ˣ → (ZMod (3 ^ (t + 1)))ˣ :=
-    fun u => (shift_unit_of_dvd_three (dvd_pow_self 3 (by omega : t - s ≠ 0)) u).unit
-  have hshift_bij : Function.Bijective shift :=
-    (Fintype.bijective_iff_injective_and_card shift).mpr
-      ⟨fun _ _ h => Units.ext (add_right_cancel (congrArg Units.val h)), rfl⟩
-  let ζ : TrinomialField t := (AdjoinRoot.root (trinomial t)) ^ (d * m)
-  have hdm : d * m = m' * 3 ^ t := by
-    rw [hm', show 3 ^ (t - s) * (3 ^ s * m') = m' * (3 ^ (t - s) * 3 ^ s) by ring,
-      ← pow_add, Nat.sub_add_cancel hs_lt.le]
-  have hζ_ne_one : ζ ≠ 1 := by
-    have hmod3 : m' % 3 = 1 ∨ m' % 3 = 2 := by
-      have := Nat.mod_lt m' (by decide : 0 < 3)
-      have : m' % 3 ≠ 0 := fun h0 => hm'_ndvd3 (Nat.dvd_of_mod_eq_zero h0)
-      omega
-    dsimp only [ζ]
-    rw [root_pow_mod, hdm, pow_succ', Nat.mul_mod_mul_right]
-    rcases hmod3 with h1 | h2
-    · rw [h1, one_mul]
-      exact root_pow_half_ne_one t
-    · rw [h2]
-      exact root_pow_two_mul_half_ne_one t
-  set S : TrinomialField t :=
-    ∑ u : (ZMod (3 ^ (t + 1)))ˣ,
-      (AdjoinRoot.root (trinomial t)) ^ ((u : ZMod (3 ^ (t + 1))).val * m)
-  have hS : ζ * S = S := by
-    rw [Finset.mul_sum]
-    refine Fintype.sum_bijective shift hshift_bij _ _ fun u => ?_
-    dsimp only [ζ]
-    rw [← pow_add, root_pow_mod, root_pow_mod (m := (shift u : ZMod (3 ^ (t + 1))).val * m)]
-    congr 1
-    change (d * m + (u : ZMod (3 ^ (t + 1))).val * m) % 3 ^ (t + 1) =
-      (((u : ZMod (3 ^ (t + 1))) + (d : ZMod (3 ^ (t + 1)))).val * m) % 3 ^ (t + 1)
-    rw [ZMod.val_add, ZMod.val_natCast, Nat.mod_mul_mod, Nat.add_mul,
-      Nat.add_mod ((u : ZMod (3 ^ (t + 1))).val * m), Nat.mod_mul_mod, ← Nat.add_mod,
-      Nat.add_comm]
-  exact mul_left_cancel₀ (sub_ne_zero.mpr hζ_ne_one) (by linear_combination hS)
-
-private theorem sum_range_two_mul {R : Type*} [AddCommMonoid R] (f : ℕ → R) (n : ℕ) :
-    ∑ i ∈ Finset.range (2 * n), f i = ∑ j ∈ Finset.range n, (f (2 * j) + f (2 * j + 1)) := by
-  induction n with
-  | zero => simp
-  | succ k ih =>
-    rw [Nat.mul_succ, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_succ, ih,
-      add_assoc]
-
-/-- If `3 ^ t ∣ m` and `3 ^ (t + 1) ∤ m`, then `Tr_{𝔽_{2^(2*3^t)}/𝔽₂}(α ^ m) = 1`. -/
-theorem trace_root_pow_of_dvd {t m : ℕ} (hdvd : 3 ^ t ∣ m) (hndvd : ¬ 3 ^ (t + 1) ∣ m) :
-    Algebra.trace (ZMod 2) (TrinomialField t) ((AdjoinRoot.root (trinomial t)) ^ m) = 1 := by
-  apply (algebraMap (ZMod 2) (TrinomialField t)).injective
-  rw [map_one, FiniteField.algebraMap_trace_eq_sum_pow, finrank, Nat.card_zmod]
-  obtain ⟨c, rfl⟩ := hdvd
-  have hc_ndvd : ¬ 3 ∣ c := fun ⟨q, hq⟩ =>
-    hndvd ⟨q, by
-      rw [hq, pow_succ]
-      ring⟩
-  set ω : TrinomialField t := (AdjoinRoot.root (trinomial t)) ^ (3 ^ t * c)
-  have hω3 : ω ^ 3 = 1 := by
-    dsimp only [ω]
-    rw [← pow_mul,
-      show 3 ^ t * c * 3 = 3 ^ (t + 1) * c by
-        rw [pow_succ]
-        ring,
-      pow_mul, root_pow_three_pow_succ, one_pow]
-  have hω_ne1 : ω ≠ 1 := by
-    have hmod3 : c % 3 = 1 ∨ c % 3 = 2 := by
-      have := Nat.mod_lt c (by decide : 0 < 3)
-      have : c % 3 ≠ 0 := fun h0 => hc_ndvd (Nat.dvd_of_mod_eq_zero h0)
-      omega
-    dsimp only [ω]
-    rw [root_pow_mod, mul_comm (3 ^ t) c, pow_succ', Nat.mul_mod_mul_right]
-    rcases hmod3 with h1 | h2
-    · rw [h1, one_mul]
-      exact root_pow_half_ne_one t
-    · rw [h2]
-      exact root_pow_two_mul_half_ne_one t
-  have hω_sum : ω + ω ^ 2 = 1 := by
-    have hfac : (ω - 1) * (ω ^ 2 + ω + 1) = 0 := by linear_combination hω3
-    have h0 : ω ^ 2 + ω + 1 = 0 := (mul_eq_zero.mp hfac).resolve_left (sub_ne_zero.mpr hω_ne1)
-    exact CharTwo.add_eq_zero.mp (by linear_combination h0)
-  have hω_even : ∀ j : ℕ, ω ^ (2 ^ (2 * j)) = ω := fun j => by
-    induction j with
-    | zero => simp
-    | succ j ih =>
-      rw [show 2 * (j + 1) = 2 * j + 2 by omega, pow_add, pow_mul, ih, show 2 ^ 2 = 4 by decide]
-      calc ω ^ 4 = ω ^ 3 * ω := by ring
-        _ = ω := by rw [hω3, one_mul]
-  have hterm (j : ℕ) : ω ^ (2 ^ (2 * j)) + ω ^ (2 ^ (2 * j + 1)) = 1 := by
-    rw [pow_succ, pow_mul ω (2 ^ (2 * j)) 2, hω_even j, hω_sum]
-  rw [sum_range_two_mul (fun i => ω ^ (2 ^ i))]
-  simp only [hterm, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-  have h3 : (3 : TrinomialField t) = 1 := by
-    have h2 : (2 : TrinomialField t) = 0 := CharTwo.two_eq_zero
-    linear_combination h2
-  rw [Nat.cast_pow, Nat.cast_ofNat, h3, one_pow]
+private theorem geom_sum_three_pow {t n : ℕ} {z : TrinomialField t} (hz : z ^ (3 ^ n) = 1) :
+    ∑ k ∈ Finset.range (3 ^ n), z ^ k = if z = 1 then 1 else 0 := by
+  split_ifs with h1
+  · subst h1
+    have h3 : (3 : TrinomialField t) = 1 := by
+      have h2 : (2 : TrinomialField t) = 0 := CharTwo.two_eq_zero
+      linear_combination h2
+    simp [h3]
+  · exact mul_right_cancel₀ (sub_ne_zero.mpr h1)
+      (by rw [geom_sum_mul, hz, sub_self, zero_mul])
 
 /-- **Exact trace of every power `α ^ m` in `TrinomialField t`**: `Tr(α ^ m) = 1` if and only if
 `3 ^ t ∣ m` and `3 ^ (t + 1) ∤ m`. -/
 theorem trace_root_pow (t m : ℕ) :
     Algebra.trace (ZMod 2) (TrinomialField t) ((AdjoinRoot.root (trinomial t)) ^ m) =
       if 3 ^ t ∣ m ∧ ¬ 3 ^ (t + 1) ∣ m then 1 else 0 := by
-  split_ifs with h
-  · exact trace_root_pow_of_dvd h.1 h.2
-  · by_cases hdvd : 3 ^ t ∣ m
-    · obtain ⟨q, rfl⟩ := not_not.mp fun hn => h ⟨hdvd, hn⟩
-      apply (algebraMap (ZMod 2) (TrinomialField t)).injective
-      rw [map_zero, FiniteField.algebraMap_trace_eq_sum_pow, finrank, Nat.card_zmod]
-      have hpow (i : ℕ) : ((AdjoinRoot.root (trinomial t)) ^ (3 ^ (t + 1) * q)) ^ (2 ^ i) = 1 := by
-        rw [pow_mul, root_pow_three_pow_succ, one_pow, one_pow]
-      simp only [hpow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one,
-        Nat.cast_mul, Nat.cast_ofNat, CharTwo.two_eq_zero, zero_mul]
-    · exact trace_root_pow_of_not_dvd hdvd
+  apply (algebraMap (ZMod 2) (TrinomialField t)).injective
+  rw [FiniteField.algebraMap_trace_eq_sum_pow, finrank, Nat.card_zmod,
+    sum_frob_root_pow_eq_filter_sum]
+  set α : TrinomialField t := AdjoinRoot.root (trinomial t)
+  have hpow : (α ^ m) ^ (3 ^ (t + 1)) = 1 := by
+    rw [← pow_mul, mul_comm, pow_mul, root_pow_three_pow_succ, one_pow]
+  have hall : ∑ k ∈ Finset.range (3 ^ (t + 1)), (α ^ m) ^ k =
+      if 3 ^ (t + 1) ∣ m then 1 else 0 := by
+    rw [geom_sum_three_pow hpow]
+    simp only [← orderOf_dvd_iff_pow_eq_one, α, orderOf_root t]
+  have hmul3 : ∑ k ∈ (Finset.range (3 ^ (t + 1))).filter (3 ∣ ·), (α ^ m) ^ k =
+      if 3 ^ t ∣ m then 1 else 0 := by
+    rw [filter_dvd_three_range,
+      Finset.sum_image (fun _ _ _ _ h => mul_right_injective₀ (by decide) h)]
+    simp_rw [pow_mul]
+    rw [geom_sum_three_pow (by rw [← pow_mul, ← pow_succ', hpow])]
+    simp only [← pow_mul, ← orderOf_dvd_iff_pow_eq_one, α, orderOf_root t, pow_succ 3 t,
+      Nat.mul_dvd_mul_iff_right (by decide : 0 < 3)]
+  have hsplit := Finset.sum_filter_add_sum_filter_not
+    (Finset.range (3 ^ (t + 1))) (3 ∣ ·) (fun k => (α ^ m) ^ k)
+  rw [hmul3, hall] at hsplit
+  rw [eq_sub_of_add_eq' hsplit]
+  by_cases h1 : 3 ^ t ∣ m
+  · by_cases h2 : 3 ^ (t + 1) ∣ m <;> simp [h1, h2, CharTwo.neg_eq]
+  · have h2 : ¬ 3 ^ (t + 1) ∣ m := fun h => h1 ((Nat.pow_dvd_pow 3 (Nat.le_succ t)).trans h)
+    simp [h1, h2]
+
+/-- If `3 ^ t ∤ m`, then `Tr_{𝔽_{2^(2*3^t)}/𝔽₂}(α ^ m) = 0`. -/
+theorem trace_root_pow_of_not_dvd {t m : ℕ} (hndvd : ¬ 3 ^ t ∣ m) :
+    Algebra.trace (ZMod 2) (TrinomialField t) ((AdjoinRoot.root (trinomial t)) ^ m) = 0 := by
+  rw [trace_root_pow, ite_eq_right (fun h => hndvd h.1)]
+
+/-- If `3 ^ t ∣ m` and `3 ^ (t + 1) ∤ m`, then `Tr_{𝔽_{2^(2*3^t)}/𝔽₂}(α ^ m) = 1`. -/
+theorem trace_root_pow_of_dvd {t m : ℕ} (hdvd : 3 ^ t ∣ m) (hndvd : ¬ 3 ^ (t + 1) ∣ m) :
+    Algebra.trace (ZMod 2) (TrinomialField t) ((AdjoinRoot.root (trinomial t)) ^ m) = 1 := by
+  rw [trace_root_pow, ite_eq_left ⟨hdvd, hndvd⟩]
 
 /-- `3 ^ t` is strictly less than the field degree `2 * 3 ^ t`. -/
 theorem three_pow_lt_two_mul_three_pow (t : ℕ) : 3 ^ t < 2 * 3 ^ t := by
@@ -488,14 +435,10 @@ theorem trace_eq_equivBits_half (t : ℕ) (x : TrinomialField t) :
   rw [map_sum]
   let idx : Fin (2 * 3 ^ t) := ⟨3 ^ t, three_pow_lt_two_mul_three_pow t⟩
   rw [Finset.sum_eq_single idx]
-  · rw [map_smul, basis_apply, trace_root_pow, ite_eq_left, smul_eq_mul, mul_one]
-    refine ⟨dvd_rfl, fun ⟨q, hq⟩ => ?_⟩
-    have hval : 3 ^ t * 1 = 3 ^ t * (3 * q) := by
-      have : 3 ^ t = 3 ^ (t + 1) * q := hq
-      rw [pow_succ] at this
-      linarith
-    have hq1 : 1 = 3 * q := Nat.eq_of_mul_eq_mul_left (Nat.pow_pos (by decide)) hval
-    omega
+  · rw [map_smul, basis_apply, trace_root_pow,
+      ite_eq_left ⟨dvd_rfl, Nat.not_dvd_of_pos_of_lt (Nat.pow_pos (by decide))
+        (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self t))⟩,
+      smul_eq_mul, mul_one]
   · intro j _ hj
     rw [map_smul, basis_apply, trace_root_pow, smul_eq_mul, ite_eq_right, mul_zero]
     rintro ⟨⟨q, hq⟩, hndvd⟩
