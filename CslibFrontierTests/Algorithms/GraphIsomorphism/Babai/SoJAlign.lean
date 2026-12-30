@@ -103,19 +103,13 @@ example :
       fun S hs hc => hsurj₂ S (Finset.mem_powersetCard.mpr ⟨hs, hc⟩)⟩
   have hMatch : CJohnMatchHyp 10 e₁ e₂ cmap [7, 8] [8, 7] :=
     ⟨hv₁, hv₂, rfl, rfl, rfl, by decide, by decide, by decide, by decide, by decide, rfl,
-      fun u hu => ⟨(by decide : ∀ x ∈ ([7, 8] : List ℕ), x < 10) u hu,
-        hr₁ ▸ (by decide : ∀ x ∈ ([7, 8] : List ℕ), x ∈ ([7, 8, 9] : List ℕ)) u hu⟩,
-      fun u hu => ⟨(by decide : ∀ x ∈ ([8, 7] : List ℕ), x < 10) u hu,
-        hr₂ ▸ (by decide : ∀ x ∈ ([8, 7] : List ℕ), x ∈ ([7, 8, 9] : List ℕ)) u hu⟩,
+      fun u hu => hr₁ ▸ (by decide : ∀ x ∈ ([7, 8] : List ℕ), x ∈ ([7, 8, 9] : List ℕ)) u hu,
+      fun u hu => hr₂ ▸ (by decide : ∀ x ∈ ([8, 7] : List ℕ), x ∈ ([7, 8, 9] : List ℕ)) u hu,
       fun u hu => by
         rw [hr₁, hr₂]
         exact (by decide : ∀ x : Fin 10, x.val ∈ ([7, 8, 9] : List ℕ) → x.val ∉ ([7, 8] : List ℕ) →
           x.val ∈ ([7, 8, 9] : List ℕ) ∧ x.val ∉ ([8, 7] : List ℕ) ∧
             e₁.restColors.getD x.val 0 = e₂.restColors.getD x.val 0) ⟨u, hu⟩,
-      fun u hu => by
-        rw [hr₁, hr₂]
-        exact (by decide : ∀ x : Fin 10, x.val ∈ ([7, 8, 9] : List ℕ) → x.val ∉ ([8, 7] : List ℕ) →
-          x.val ∈ ([7, 8, 9] : List ℕ) ∧ x.val ∉ ([7, 8] : List ℕ)) ⟨u, hu⟩,
       by decide⟩
   refine ⟨rfl, hr₁, rfl, rfl, rfl, rfl, fun h => absurd (congrArg FinPerm.img h) (by decide),
     cjohnMatchPerm_valid hMatch, cjohnMatchPerm_smul hMatch⟩

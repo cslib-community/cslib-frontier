@@ -262,14 +262,12 @@ structure CJohnMatchHyp (m : ℕ) (e₁ e₂ : ColoredJohnsonData)
   /-- Rest-point lists have equal length. -/
   rest_length_eq : restSrc.length = restDst.length
   /-- Source rest-point list lies in `cjohnRest m e₁`. -/
-  restSrc_sub : ∀ u ∈ restSrc, ∃ _ : u < m, u ∈ cjohnRest m e₁
+  restSrc_sub : ∀ u ∈ restSrc, u ∈ cjohnRest m e₁
   /-- Target rest-point list lies in `cjohnRest m e₂`. -/
-  restDst_sub : ∀ u ∈ restDst, ∃ _ : u < m, u ∈ cjohnRest m e₂
+  restDst_sub : ∀ u ∈ restDst, u ∈ cjohnRest m e₂
   /-- Unmoved source rest points are fixed with equal color. -/
   rest_fixed₁ : ∀ u < m, u ∈ cjohnRest m e₁ → u ∉ restSrc →
     u ∈ cjohnRest m e₂ ∧ u ∉ restDst ∧ e₁.restColors.getD u 0 = e₂.restColors.getD u 0
-  /-- Unmoved target rest points are unmoved source rest points. -/
-  rest_fixed₂ : ∀ u < m, u ∈ cjohnRest m e₂ → u ∉ restDst → u ∈ cjohnRest m e₁ ∧ u ∉ restSrc
   /-- Moved rest points preserve `restColors`. -/
   rest_color_eq : ∀ i (hi : i < restSrc.length),
     e₁.restColors.getD restSrc[i] 0 = e₂.restColors.getD (restDst[i]'(by omega)) 0
@@ -393,7 +391,8 @@ private theorem src_nodup_and_lt (h : CJohnMatchHyp m e₁ e₂ cmap restSrc res
       obtain ⟨i, hi, hui⟩ := List.mem_flatMap.mp hu
       exact h.valid₁.carrier_disj u huc i (List.mem_range.mp hi) hui)).append
       h.restSrc_nodup (List.disjoint_left.mpr fun u hu hur => by
-        obtain ⟨hum, hrm⟩ := h.restSrc_sub u hur
+        have hrm := h.restSrc_sub u hur
+        have hum : u < m := List.mem_range.mp (List.mem_filter.mp hrm).1
         have hmr := (mem_cjohnRest_iff hum).mp hrm
         rcases List.mem_append.mp hu with hsc | hcar
         · obtain ⟨i, hi, hui⟩ := List.mem_flatMap.mp hsc
@@ -408,7 +407,7 @@ private theorem src_nodup_and_lt (h : CJohnMatchHyp m e₁ e₂ cmap restSrc res
     · obtain ⟨i, hi, hxi⟩ := List.mem_flatMap.mp hsc
       exact (h.valid₁.cells_valid i (List.mem_range.mp hi)).2.2 x hxi
     · exact h.valid₁.carrier_lt x hcar
-  · exact (h.restSrc_sub x h3).1
+  · exact List.mem_range.mp (List.mem_filter.mp (h.restSrc_sub x h3)).1
 
 private theorem dst_nodup_and_lt (h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst) :
     let dst := ((List.range e₁.emb.cells.length).flatMap fun i =>
@@ -430,7 +429,8 @@ private theorem dst_nodup_and_lt (h : CJohnMatchHyp m e₁ e₂ cmap restSrc res
         exact h.valid₂.carrier_disj _ (h.carrierImg_spec hv).1 _
           (h.cmap_getD_lt (List.mem_range.mp hi)) hui)).append
       h.restDst_nodup (List.disjoint_left.mpr fun u hu hur => by
-        obtain ⟨hum, hrm⟩ := h.restDst_sub u hur
+        have hrm := h.restDst_sub u hur
+        have hum : u < m := List.mem_range.mp (List.mem_filter.mp hrm).1
         have hmr := (mem_cjohnRest_iff hum).mp hrm
         rcases List.mem_append.mp hu with hdc | hcar
         · obtain ⟨i, hi, hui⟩ := List.mem_flatMap.mp hdc
@@ -447,7 +447,7 @@ private theorem dst_nodup_and_lt (h : CJohnMatchHyp m e₁ e₂ cmap restSrc res
       exact (h.valid₂.cells_valid _ (h.cmap_getD_lt (List.mem_range.mp hi))).2.2 x hxi
     · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hcar
       exact h.valid₂.carrier_lt _ (h.carrierImg_spec hv).1
-  · exact (h.restDst_sub x h3).1
+  · exact List.mem_range.mp (List.mem_filter.mp (h.restDst_sub x h3)).1
 
 private theorem mem_src_iff (_h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst)
     {x : ℕ} (hx : x < m) :
@@ -521,25 +521,29 @@ end CJohnMatchHyp
 theorem cjohnMatchPerm_valid {m : ℕ} {e₁ e₂ : ColoredJohnsonData} {cmap restSrc restDst : List ℕ}
     (h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst) :
     (cjohnMatchPerm m e₁ e₂ cmap restSrc restDst).Valid := by
-  refine permFromLists_valid h.dst_nodup_and_lt.1
-    (by simp only [List.length_append, List.length_map, h.cell_flatMap_length_eq, h.rest_length_eq])
-    h.dst_nodup_and_lt.2 fun x hx => ?_
-  rw [h.mem_src_iff hx, h.mem_dst_iff hx]
-  constructor
-  · rintro (h1 | h1)
-    · by_contra h'
-      push Not at h'
-      exact h1 (h.rest_fixed₂ x hx h'.1 h'.2).1
-    · by_contra h'
-      push Not at h'
-      exact (h.rest_fixed₂ x hx h'.1 h'.2).2 h1
-  · rintro (h1 | h1)
-    · by_contra h'
-      push Not at h'
-      exact h1 (h.rest_fixed₁ x hx h'.1 h'.2).1
-    · by_contra h'
-      push Not at h'
-      exact (h.rest_fixed₁ x hx h'.1 h'.2).2.1 h1
+  let src := ((List.range e₁.emb.cells.length).flatMap fun i => e₁.emb.cells.getD i []) ++
+    e₁.emb.carrier ++ restSrc
+  let dst := ((List.range e₁.emb.cells.length).flatMap fun i =>
+    e₂.emb.cells.getD (cmap.getD i 0) []) ++
+    (e₁.emb.carrier.map (cjohnCarrierImg e₁ e₂ cmap)) ++ restDst
+  have hlen : src.length = dst.length := by
+    simp only [src, dst, List.length_append, List.length_map, h.cell_flatMap_length_eq,
+      h.rest_length_eq]
+  have hsub : dst.toFinset ⊆ src.toFinset := fun x hx => by
+    have hxd : x ∈ dst := List.mem_toFinset.mp hx
+    have hxm : x < m := h.dst_nodup_and_lt.2 x hxd
+    rw [List.mem_toFinset, h.mem_src_iff hxm]
+    by_contra h'
+    push Not at h'
+    obtain ⟨h2, hnr2, _⟩ := h.rest_fixed₁ x hxm h'.1 h'.2
+    rcases (h.mem_dst_iff hxm).mp hxd with h1 | h1
+    · exact h1 h2
+    · exact hnr2 h1
+  have heq : dst.toFinset = src.toFinset := Finset.eq_of_subset_of_card_le hsub (by
+    rw [List.toFinset_card_of_nodup h.dst_nodup_and_lt.1,
+      List.toFinset_card_of_nodup h.src_nodup_and_lt.1, hlen])
+  exact permFromLists_valid h.dst_nodup_and_lt.1 hlen h.dst_nodup_and_lt.2 fun x _ => by
+    rw [← List.mem_toFinset, ← List.mem_toFinset, heq]
 
 /-- `cjohnMatchPerm` carries each cell `i` onto cell `cmap[i]`. -/
 theorem cjohnMatchPerm_smul_cell {m : ℕ} {e₁ e₂ : ColoredJohnsonData}
@@ -634,7 +638,9 @@ theorem cjohnMatchPerm_apply_rest {m : ℕ} {e₁ e₂ : ColoredJohnsonData}
     {cmap restSrc restDst : List ℕ} (h : CJohnMatchHyp m e₁ e₂ cmap restSrc restDst)
     {i : ℕ} (hi : i < restSrc.length) :
     ((cjohnMatchPerm m e₁ e₂ cmap restSrc restDst).toPermAt (cjohnMatchPerm_deg _ _ _ _ _ _)
-      (cjohnMatchPerm_valid h) ⟨restSrc[i], (h.restSrc_sub _ (List.getElem_mem hi)).1⟩).val =
+      (cjohnMatchPerm_valid h)
+      ⟨restSrc[i],
+        List.mem_range.mp (List.mem_filter.mp (h.restSrc_sub _ (List.getElem_mem hi))).1⟩).val =
       restDst[i]'(by have := h.rest_length_eq; omega) := by
   set sc := (List.range e₁.emb.cells.length).flatMap fun j => e₁.emb.cells.getD j []
   set dc := (List.range e₁.emb.cells.length).flatMap fun j => e₂.emb.cells.getD (cmap.getD j 0) []
@@ -763,7 +769,9 @@ theorem cjohnMatchPerm_smul {m : ℕ} {e₁ e₂ : ColoredJohnsonData}
         exact h1d'
       by_cases hxrs : x.val ∈ restSrc
       · obtain ⟨i, hi, hix⟩ := List.getElem_of_mem hxrs
-        have hx' : x = ⟨restSrc[i], (h.restSrc_sub _ (List.getElem_mem hi)).1⟩ := Fin.ext hix.symm
+        have hx' : x = ⟨restSrc[i],
+            List.mem_range.mp (List.mem_filter.mp (h.restSrc_sub _ (List.getElem_mem hi))).1⟩ :=
+          Fin.ext hix.symm
         rw [hx', cjohnMatchPerm_apply_rest h hi, ← h.rest_color_eq i hi]
       · rw [cjohnMatchPerm_fix_rest h hxr hxrs, (h.rest_fixed₁ x.val x.isLt hxr hxrs).2.2]
 
