@@ -14,8 +14,6 @@ public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StoreTriple
 public import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Computability.WordRAM.AddressSpace.LiftReadOnly
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
-import CslibFrontier.Computability.WordRAM.BoundedExec
-import CslibFrontier.Computability.WordRAM.RegisterCopy
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.Wire
 

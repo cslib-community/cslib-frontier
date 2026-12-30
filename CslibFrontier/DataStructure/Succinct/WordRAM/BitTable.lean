@@ -22,14 +22,13 @@ import CslibFrontier.Tactic.RealizeStore
 # Read-Only Multi-Port Bit-Slice Reads and Bitstream Fill Helpers
 
 This module provides capability-minimal read-only bit-slice, bitstream, and packed-table lookups
-over `Store.Prog` (requiring no `canWrite` proof and no `StoreFree` certificate), an overflow-free
-low-bit mask realization for `0 ≤ k ≤ w`, a bit-interval preservation predicate
-(`PreservesBitsOutside`), and a flat `Memory.Prog` routine (`fillBitsProg`) that writes a constant
-value into a contiguous run of fixed-width bit fields during table initialization.
+over `Store.Prog` (requiring no `canWrite` proof and no `StoreFree` certificate), a bit-interval
+preservation predicate (`PreservesBitsOutside`), and a flat `Memory.Prog` routine (`fillBitsProg`)
+that writes a constant value into a contiguous run of fixed-width bit fields during table
+initialization.
 
 Because `readBitSliceRO` performs two `Store.read` calls and assembles the result with
-`realizes_lowMask` (computing `2 ^ k - 1` as `0` for `k = 0` and `(1 <<< (k - 1)) +
-((1 <<< (k - 1)) - 1)` for `1 ≤ k ≤ w`), it works on `.readOnly` ports, preserves the store
+`Store.lowMaskProg` / `Store.Realizes.lowMask`, it works on `.readOnly` ports, preserves the store
 verbatim, and handles `k = 0` and `k = w` without underflow or overflow on `Basis.exact`.
 `readTableRO` computes `wordOffset` and `bitOffset` without forming `idx * entryBits` and agrees
 with `StorageBackend.bitPacked.read`. All definitions and results are original library
@@ -57,16 +56,12 @@ infrastructure.
 
 ## Main results
 
-* `Cslib.DataStructure.Succinct.WordRAM.realizesBounded_lowMask`,
-  `Cslib.DataStructure.Succinct.WordRAM.realizes_lowMask`: exact-basis realizations of `2 ^ k - 1`
-  for `0 ≤ k ≤ w`, valid at `w = 0`.
 * `Cslib.DataStructure.Succinct.WordRAM.clientResult_readBitSliceRO`,
   `Cslib.DataStructure.Succinct.WordRAM.peak_readBitSliceRO`,
   `Cslib.DataStructure.Succinct.WordRAM.readBitSliceRO_storeTriple`,
   `Cslib.DataStructure.Succinct.WordRAM.realizes_readBitSliceRO`: result, peak, triple, and
   zero-work realization of `readBitSliceRO`.
-* `Cslib.DataStructure.Succinct.WordRAM.div_add_one_lt_packedWords_of_le`,
-  `Cslib.DataStructure.Succinct.WordRAM.readBitsROPre_of_packed`,
+* `Cslib.DataStructure.Succinct.WordRAM.readBitsROPre_of_packed`,
   `Cslib.DataStructure.Succinct.WordRAM.clientResult_readBitsRO`,
   `Cslib.DataStructure.Succinct.WordRAM.peak_readBitsRO`,
   `Cslib.DataStructure.Succinct.WordRAM.readBitsRO_storeTriple`,
@@ -96,10 +91,6 @@ Thin definitional interface lemmas exported for the unexposed read routines and 
 `Cslib.DataStructure.Succinct.WordRAM.clientState_readTableRO`,
 `Cslib.DataStructure.Succinct.WordRAM.cost_readTableRO`, and
 `Cslib.DataStructure.Succinct.WordRAM.PreservesBitsOutside.refl`.
-
-Because the `realize` tactic skips call matching on `pure`, callers invoking
-`realizesBounded_lowMask` or `realizes_lowMask` through `realize` should wrap `pure (2 ^ k - 1)` in
-a named `def` (or compose the certificate directly).
 -/
 
 public section
@@ -117,51 +108,6 @@ open Cslib.DataStructure.WordRAM.AddressSpace
 open Cslib.DataStructure.WordRAM.AddressSpace.Store (StoreTriple)
 
 universe u
-
-/-! ## Overflow-free low-bit mask -/
-
-private def lowMaskProg (k : ℕ) : Memory.Prog ℕ :=
-  if k = 0 then pure 0
-  else pure ((1 <<< (k - 1)) + ((1 <<< (k - 1)) - 1))
-
-private theorem lowMaskProg_eq (k : ℕ) :
-    lowMaskProg k = pure (2 ^ k - 1) := by
-  dsimp only [lowMaskProg]
-  by_cases hk : k = 0
-  · subst hk
-    rfl
-  · rw [ite_eq_right hk, Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero hk)]
-
-/-- Exact-basis realization of `2 ^ k - 1` for every `0 ≤ k ≤ w` (including `k = 0`, `k = w`, and
-`w = 0`), avoiding both `0 - 1` underflow and `1 <<< w` overflow. Because `realize` skips call
-matching on `pure`, wrap `pure (2 ^ k - 1)` in a named `def` when invoking it via `realize`. -/
-theorem realizesBounded_lowMask :
-    RealizesBounded .exact (fun k : ℕ => (pure (2 ^ k - 1) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun w k _ => k ≤ w) (fun _ _ => 0) := by
-  have hprog : RealizesBounded .exact lowMaskProg WordEncoding.encode WordEncoding.encode
-      (fun w k _ => k ≤ w) (fun _ _ => 0) := by
-    realize
-    all_goals
-      first
-      | omega
-      | (rw [Nat.shiftLeft_eq, Nat.one_mul]
-         exact Nat.one_le_two_pow)
-      | (rw [Nat.shiftLeft_eq, Nat.one_mul]
-         exact Nat.lt_of_lt_of_le (Nat.pow_lt_pow_right (by decide) (by omega))
-           (Nat.pow_le_pow_right (by decide) h))
-      | (rw [Nat.two_pow_pred_add_sub_one (by omega)]
-         exact Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos d) Nat.one_pos)
-           (Nat.pow_le_pow_right (by decide) h))
-  exact hprog.congr lowMaskProg_eq
-
-/-- Port-free `Store.Realizes` counterpart of `realizesBounded_lowMask`; wrap `pure (2 ^ k - 1)` in
-a named `def` when invoking it via `realize`. -/
-theorem realizes_lowMask {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} :
-    Store.Realizes σ .exact (fun k : ℕ => (pure (2 ^ k - 1) : Store.Prog σ ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun w k _ => k ≤ w) (fun _ _ => 0) :=
-  Store.Realizes.of_pure_bounded realizesBounded_lowMask
 
 /-! ## Read-only unaligned bit-slice read -/
 
@@ -197,8 +143,8 @@ def readBitSliceRO {ι : Type u} {σ : AddressSpaceSig ι} (t : ι) (a : BitSlic
   let rem ← pure (a.wordBits - a.bOff)
   let k0 ← pure (if a.width < rem then a.width else rem)
   let k1 ← pure (a.width - k0)
-  let m0 ← pure (2 ^ k0 - 1)
-  let m1 ← pure (2 ^ k1 - 1)
+  let m0 ← Store.lowMaskProg k0
+  let m1 ← Store.lowMaskProg k1
   let lo ← pure ((w0 >>> a.bOff) &&& m0)
   let hi ← pure (w1 &&& m1)
   pure (lo ^^^ (hi <<< k0))
@@ -256,93 +202,63 @@ theorem readBitSliceRO_storeTriple {ι : Type u} [DecidableEq ι] {σ : AddressS
   refine StoreTriple.read_bind hfr (hmem _ hfr) ?_
   exact StoreTriple.pure ⟨clientResult_readBitSliceRO (σ := σ) w t a s, rfl⟩
 
-private def lowMaskStoreProg {ι : Type u} {σ : AddressSpaceSig ι} (k : ℕ) : Store.Prog σ ℕ :=
-  pure (2 ^ k - 1)
-
-@[simp] private theorem clientResult_lowMaskStoreProg {ι : Type u} [DecidableEq ι]
-    {σ : AddressSpaceSig ι} (s : AddressSpaceStore ι) (k : ℕ) :
-    (Store.spec σ 0).clientResult s (lowMaskStoreProg k) = 2 ^ k - 1 :=
-  rfl
-
-@[simp] private theorem clientState_lowMaskStoreProg {ι : Type u} [DecidableEq ι]
-    {σ : AddressSpaceSig ι} (s : AddressSpaceStore ι) (k : ℕ) :
-    (Store.spec σ 0).clientState s (lowMaskStoreProg k) = s :=
-  rfl
-
-private theorem realizes_lowMaskStore {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} :
-    Store.Realizes σ .exact (lowMaskStoreProg (σ := σ)) WordEncoding.encode WordEncoding.encode
-      (fun w k _ => k ≤ w) (fun _ _ => 0) :=
-  realizes_lowMask
-
-private def readBitSliceROAux {ι : Type u} {σ : AddressSpaceSig ι} (t : ι) (a : BitSliceArgs) :
-    Store.Prog σ ℕ := do
-  let addr0 ← pure (a.base + a.wOff)
-  let addr1 ← pure (addr0 + 1)
-  let w0 ← Store.read t addr0
-  let w1 ← Store.read t addr1
-  let rem ← pure (a.wordBits - a.bOff)
-  let k0 ← pure (if a.width < rem then a.width else rem)
-  let k1 ← pure (a.width - k0)
-  let m0 ← lowMaskStoreProg k0
-  let m1 ← lowMaskStoreProg k1
-  let lo ← pure ((w0 >>> a.bOff) &&& m0)
-  let hi ← pure (w1 &&& m1)
-  pure (lo ^^^ (hi <<< k0))
-
 /-- Zero-work exact-basis realization of `readBitSliceRO` on any port `t`. -/
 theorem realizes_readBitSliceRO {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} (t : ι) :
     Store.Realizes σ .exact (readBitSliceRO t) WordEncoding.encode WordEncoding.encode
       (fun w a _ => ReadBitSliceROPre w a) (fun _ _ => 0) := by
-  have hmask := realizes_lowMaskStore (σ := σ)
-  have haux : Store.Realizes σ .exact (readBitSliceROAux t) WordEncoding.encode WordEncoding.encode
-      (fun w a _ => ReadBitSliceROPre w a) (fun _ _ => 0) := by
-    realize with hv
-    all_goals obtain ⟨hb, hkw, hfit⟩ := h
-    all_goals
-      try
-        simp only [clientResult_lowMaskStoreProg, clientState_lowMaskStoreProg]
-    all_goals
-      try
-        (have hk0 : (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) ≤
-            d.width := by split_ifs <;> omega
-         first
-         | exact Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hfit
-         | omega
-         | (simp only [Store.spec, StateTransitionSpec.clientHistory, readBitSliceROAux,
-              Store.read] at hv
-            omega))
-    all_goals
+  have hmask := Store.Realizes.lowMask (σ := σ)
+  realize with hv
+  all_goals obtain ⟨hb, hkw, hfit⟩ := h
+  all_goals
+    try
+      simp only [Store.clientResult_lowMaskProg, Store.clientState_lowMaskProg]
+  all_goals
+    try
       (have hk0 : (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) ≤
-          d.width := by split_ifs <;> omega
-       have hm0 :
-           2 ^ (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) - 1 <
-           2 ^ w :=
-         lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
-           (Nat.pow_le_pow_right (by decide) (hk0.trans hkw))
-       have hlo : ((s t).mem (d.base + d.wOff) >>> d.bOff) &&&
-           (2 ^ (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) - 1) <
-           2 ^ w :=
-         lt_of_le_of_lt Nat.and_le_right hm0
-       have hhi : (s t).mem (d.base + d.wOff + 1) &&&
-           (2 ^ (d.width - (if d.width < d.wordBits - d.bOff then d.width
-             else d.wordBits - d.bOff)) - 1) <
-           2 ^ (d.width - (if d.width < d.wordBits - d.bOff then d.width
-             else d.wordBits - d.bOff)) :=
-         Nat.and_two_pow_sub_one_lt _ _
-       have hsh : ((s t).mem (d.base + d.wOff + 1) &&&
-           (2 ^ (d.width - (if d.width < d.wordBits - d.bOff then d.width
-             else d.wordBits - d.bOff)) - 1)) <<<
-           (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) < 2 ^ w := by
-         rw [Nat.shiftLeft_eq]
-         have hlt := Nat.mul_lt_mul_of_pos_right hhi
-           (Nat.two_pow_pos (if d.width < d.wordBits - d.bOff
-             then d.width else d.wordBits - d.bOff))
-         rw [← Nat.pow_add] at hlt
-         exact lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by omega))
+          d.width := by
+         split_ifs
+         · exact le_rfl
+         · omega
        first
-         | exact hsh
-         | exact Nat.xor_lt_two_pow hlo hsh)
-  exact haux.congr fun _ => rfl
+       | exact Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hfit
+       | omega
+       | (simp only [Store.spec, StateTransitionSpec.clientHistory, readBitSliceRO,
+            Store.read] at hv
+          omega))
+  all_goals
+    (have hk0 : (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) ≤
+        d.width := by
+       split_ifs
+       · exact le_rfl
+       · omega
+     have hm0 :
+         2 ^ (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) - 1 <
+         2 ^ w :=
+       lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
+         (Nat.pow_le_pow_right (by decide) (hk0.trans hkw))
+     have hlo : ((s t).mem (d.base + d.wOff) >>> d.bOff) &&&
+         (2 ^ (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) - 1) <
+         2 ^ w :=
+       lt_of_le_of_lt Nat.and_le_right hm0
+     have hhi : (s t).mem (d.base + d.wOff + 1) &&&
+         (2 ^ (d.width - (if d.width < d.wordBits - d.bOff then d.width
+           else d.wordBits - d.bOff)) - 1) <
+         2 ^ (d.width - (if d.width < d.wordBits - d.bOff then d.width
+           else d.wordBits - d.bOff)) :=
+       Nat.and_two_pow_sub_one_lt _ _
+     have hsh : ((s t).mem (d.base + d.wOff + 1) &&&
+         (2 ^ (d.width - (if d.width < d.wordBits - d.bOff then d.width
+           else d.wordBits - d.bOff)) - 1)) <<<
+         (if d.width < d.wordBits - d.bOff then d.width else d.wordBits - d.bOff) < 2 ^ w := by
+       rw [Nat.shiftLeft_eq]
+       have hlt := Nat.mul_lt_mul_of_pos_right hhi
+         (Nat.two_pow_pos (if d.width < d.wordBits - d.bOff
+           then d.width else d.wordBits - d.bOff))
+       rw [← Nat.pow_add] at hlt
+       exact lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by omega))
+     first
+       | exact hsh
+       | exact Nat.xor_lt_two_pow hlo hsh)
 
 /-! ## Read-only bitstream read -/
 
@@ -384,16 +300,6 @@ theorem peak_readBitsRO {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
     Store.peak (readBitsRO (σ := σ) t a) s q = (s q).frontier :=
   peak_readBitSliceRO t ⟨a.base, a.bitPos / a.wordBits, a.bitPos % a.wordBits,
     a.width, a.wordBits⟩ s q
-
-/-- Both backing words accessed at `bitPos ≤ totalBits` lie strictly inside
-`packedWords totalBits 1 wb` (including the endpoint `bitPos = totalBits`, thanks to the `+ 2`
-padding in `packedWords`). -/
-theorem div_add_one_lt_packedWords_of_le {totalBits bitPos wb : ℕ}
-    (hwb : 0 < wb) (hpos : bitPos ≤ totalBits) :
-    bitPos / wb + 1 < packedWords totalBits 1 wb := by
-  unfold packedWords
-  have h := Nat.div_le_div_right (c := wb) (show bitPos ≤ totalBits * 1 + wb - 1 by omega)
-  omega
 
 /-- Discharge `ReadBitsROPre` from a packed-word region bound ending at or below `2 ^ w`. -/
 theorem readBitsROPre_of_packed {w totalBits : ℕ} {a : BitAccess}
