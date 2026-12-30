@@ -36,7 +36,7 @@ its public surface.
   shared `GlobalExecCap` transport lemmas for asymptotic and concrete transfers.
 * `close_of_queryBounded_advantage`: call-bounded `Inside P B` extraction yielding `Close`.
 * `not_globalSetupCap_ignoreStamp_echo`, `not_close_of_advantage_one`, `tagWrite_indist_zero`,
-  `gAdvantage_tagOverlap_eq_one`, `gAdvantage_tagForge_eq_one`: separation proof helpers.
+  `gAdvantage_tagForge_eq_one`: separation proof helpers.
 -/
 
 public section
@@ -750,72 +750,6 @@ theorem tagSilentBitsProto_isPPT :
     (fun ch _ => if ch.isLeft then tagPartyPort.reply none else [])
     (fun _ => .const _) fun ch _ => by rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> rfl
 
-/-- Exact `GlobalExec` equality between `tagWriteProto` and `tagIdleProto` against `gDummyAdversary`
-for every `outside {false} (fun _ => none) C` environment. -/
-private theorem gExec_tagWrite_eq_tagIdle (C : Finset (Fin 1))
-    (Z : GlobalEnvironment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-      (Inside (outside ({false} : Set Bool) (fun _ => none) C) tagBoolSpec))
-    (κ : ℕ) (z : List Bool) :
-    GlobalExec tagFlagSetup
-        (bindTarget (B := Stamped Bool tagBoolSpec) (inside ({false} : Set Bool)) tagWriteProto)
-        (gDummyAdversary 1 _ _ _) C (bindEnv (B := Stamped Bool tagBoolSpec) (install _) Z) κ z =
-      GlobalExec tagFlagSetup
-        (bindTarget (B := Stamped Bool tagBoolSpec) (inside ({false} : Set Bool)) tagIdleProto)
-        (gDummyAdversary 1 _ _ _) C
-        (bindEnv (B := Stamped Bool tagBoolSpec) (install _) Z) κ z := by
-  let P := outside ({false} : Set Bool) (fun _ => none) C
-  let L := execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-  let M₁ := (shareRight (routeCorrupt C (bindTarget (B := Stamped Bool tagBoolSpec)
-    (inside ({false} : Set Bool)) tagWriteProto κ C))).comp (tagFlagSetup κ)
-  let M₂ := (shareRight (routeCorrupt C (bindTarget (B := Stamped Bool tagBoolSpec)
-    (inside ({false} : Set Bool)) tagIdleProto κ C))).comp (tagFlagSetup κ)
-  have hstep (prog : ProbOracleComp (L ⊕ₒ fun x => Stamped Bool tagBoolSpec (install P x)) Bool) :
-      ∀ (s₁ : M₁.State) (s₂ : M₂.State),
-      Prod.fst <$> M₁.runFrom (rename (B := Stamped Bool tagBoolSpec) L (install P) prog) s₁ =
-        Prod.fst <$> M₂.runFrom (rename (B := Stamped Bool tagBoolSpec) L (install P) prog) s₂ := by
-    induction prog using ProbOracleComp.induction with
-    | pure _ =>
-      intro _ _
-      rfl
-    | sample_bind _ _ ih =>
-      intro s₁ s₂
-      simp only [rename, simulate_bind, simulate_sample, Machine.runFrom_bind,
-        Machine.runFrom_sample, map_bind, bind_map_left]
-      exact bind_congr fun a => ih a s₁ s₂
-    | query_bind q _ ih =>
-      rintro ⟨⟨⟩, b₁⟩ ⟨⟨⟩, b₂⟩
-      rcases q with (⟨i, ⟨⟩⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩) | ⟨⟨c, hc⟩, isW⟩
-      · by_cases hi : i ∈ C <;>
-          simp only [rename, simulate_bind, simulate_query, onRight_inl] <;>
-          uc_norm [M₁, M₂, Machine.comp, shareRight, routeCorrupt, bindTarget, tagWriteProto,
-            tagIdleProto, tagFlagSetup, inside, StateT.run, StateT.lift, simulate_bind,
-            simulate_query, simulate_pure, hi, ↓reduceIte] <;>
-          exact ih _ _ _
-      · by_cases hi : i ∈ C <;>
-          simp only [rename, simulate_bind, simulate_query, onRight_inl, M₁, M₂,
-            Machine.runFrom_bind, Machine.runFrom_query, Machine.comp, shareRight, routeCorrupt,
-            routeNet, hi, ↓reduceIte, StateT.run_map] <;>
-          uc_norm [bindTarget, tagWriteProto, tagIdleProto, tagFlagSetup, inside, StateT.run,
-            StateT.lift, simulate_bind, simulate_query, simulate_pure] <;>
-          exact ih _ _ _
-      · simp only [rename, simulate_bind, simulate_query, onRight_inl]
-        uc_norm [M₁, M₂, Machine.comp, shareRight, routeCorrupt, routeNet, bindTarget,
-          tagWriteProto, tagIdleProto, tagFlagSetup, StateT.run, simulate_pure]
-        exact ih _ _ _
-      · have hne : c ≠ .component false := fun heq => absurd (heq ▸ hc) (by simp [P, outside])
-        simp only [rename, simulate_bind, simulate_query, onRight_inr]
-        uc_norm [M₁, M₂, Machine.comp, shareRight, tagFlagSetup, install, StateT.run, StateT.lift,
-          hne, ↓reduceIte]
-        exact ih _ _ _
-  rw [gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp, ← Machine.run_comp]
-  change Machine.closeProgram (M₁.link _) = Machine.closeProgram (M₂.link _)
-  have hi₁ : M₁.init = pure ((), false) := by
-    simp [M₁, Machine.comp, shareRight, routeCorrupt, bindTarget, tagWriteProto, tagFlagSetup]
-  have hi₂ : M₂.init = pure ((), false) := by
-    simp [M₂, Machine.comp, shareRight, routeCorrupt, bindTarget, tagIdleProto, tagFlagSetup]
-  simp only [Machine.link, hi₁, hi₂]
-  exact congrArg Machine.closeProgram (bind_congr fun s => hstep (Z κ z) s s)
-
 /-- Zero-error `authWithinCalls` indistinguishability of `tagWriteProto` and `tagIdleProto` against
 the scoped dummy simulator. -/
 theorem tagWrite_indist_zero
@@ -827,38 +761,6 @@ theorem tagWrite_indist_zero
   intro κ _ test _
   dsimp only [authDummyGame, authGame, gGame]
   rw [gExec_tagWrite_eq_tagIdle, Game.advantage_self]
-
-/-- `tagPollEnv` distinguishes overlapping `GlobalPort.compose (tagReadHybrid {false} ⟨false, rfl⟩)`
-on `tagWriteProto` vs `tagIdleProto` with advantage `1` against every simulator `S`. -/
-theorem gAdvantage_tagOverlap_eq_one
-    (S : GlobalExecAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
-      (Unit ⊕ RoutedNetR Bool Unit) (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
-      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) (Stamped Bool tagBoolSpec)) (κ : ℕ) :
-    let ρ := tagReadHybrid ({false} : Set Bool) ⟨false, rfl⟩
-    let Z := bindEnv (B := Stamped Bool tagBoolSpec) (Prod.mk .environment) (tagPollEnv _ _)
-    Game.advantage (GlobalExec tagFlagSetup (bindTarget (B := Stamped Bool tagBoolSpec)
-        (inside (({false} : Set Bool) ∪ {false})) (GlobalPort.compose ρ tagWriteProto))
-        (gDummyAdversary 1 _ _ _) ∅ Z κ []).eval
-      (GlobalExec tagFlagSetup (bindTarget (B := Stamped Bool tagBoolSpec)
-        (inside (({false} : Set Bool) ∪ {false})) (GlobalPort.compose ρ tagIdleProto))
-        S ∅ Z κ []).eval = 1 := by
-  intro ρ Z
-  have hp : ∀ {m : Type → Type} [Monad m] {α : Type} (x : α),
-      (pure x : StateT Unit m α) () = pure (x, ()) := fun _ => rfl
-  rw [bindTarget_inside_compose, bindTarget_inside_compose]
-  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm ?_ ?_ <;>
-  · dsimp only [GlobalExec, Z, ρ]
-    rw [Machine.eval_run_eq_bind_closeEval]
-    uc_norm [bindEnv, tagPollEnv, gExecMachine, Machine.comp, gLiftAdversary, shareRight,
-      routeCorrupt, bindTarget, gCompose, gHybridWrap, hybridWrapWith, bindOuter, rename, onRight,
-      liftPartyWithG, tagReadHybrid, tagWriteProto, tagIdleProto, tagFlagSetup, inside,
-      OracleComp.sumHandler, StateT.run, StateT.lift, hp, OracleComp.interpret_bind,
-      OracleComp.interpret_query, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
-      simulate_bind, simulate_query, simulate_pure, Equiv.prodAssoc_apply, Finset.notMem_empty,
-      ↓reduceIte, Bool.false_eq_true, Option.getD_some, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff]
-    rintro _ ⟨_, ⟨_, _, rfl⟩, rfl⟩
-    rfl
 
 /-- Unscoped `tagForgeEnv` distinguishes `tagWriteProto` from `tagIdleProto` with advantage `1`
 against every simulator `S` at `C = ∅`. -/

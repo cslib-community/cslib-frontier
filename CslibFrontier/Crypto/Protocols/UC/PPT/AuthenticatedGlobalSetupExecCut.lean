@@ -32,18 +32,16 @@ not non-uniform advice. Every profile, emulation, composition, closed `IsPPT`, a
 `GlobalWitness.of_authWithinCalls` theorem holds for an arbitrary `WordInterface (Stamped I B)` and
 arbitrary `D`, `E`, and `owner` (including empty or infinite sets).
 
-`authExecCutWithinCalls` pairs `authWithinCalls` (total external oracle calls plus private random
-samples) with `GlobalProfile.authExecCut` test admission; it does not bound concrete Turing-machine
-step, tape, or control-state counts (#5285). Concrete finite-control runtime-budget profiles for
-`GlobalSetup` stay tracked in #11047, and removing `GlobalSteadyAdversary` for arbitrary
-stateful-callee `Machine.comp` stays tracked in #5293. No equivalence is claimed to the ITM GUC/EUC
-model of [CanettiDPW2007] (ePrint 2006/432, §2.2.2–§2.2.4, pp. 15–22) or [Canetti2020].
+Concrete finite-control runtime-budget profiles for `GlobalSetup` stay tracked in #11047, and
+removing `GlobalSteadyAdversary` for arbitrary stateful-callee `Machine.comp` stays tracked in
+#5293. No equivalence is claimed to the ITM GUC/EUC model of [CanettiDPW2007] (ePrint 2006/432,
+§2.2.2–§2.2.4, pp. 15–22) or [Canetti2020].
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.Computational.GlobalProfile.withAuth`, `GlobalProfile.authExecCut`,
-  `AuthGlobalBoundedEmulation`, `authExecCutWithinCalls`: authenticated execution-capped profiles,
-  bounded emulation bundle, and call-budgeted `authExecCut` test predicate.
+  `AuthGlobalBoundedEmulation`: authenticated execution-capped profiles and bounded emulation
+  bundle.
 
 ## Main results
 
@@ -59,11 +57,8 @@ model of [CanettiDPW2007] (ePrint 2006/432, §2.2.2–§2.2.4, pp. 15–22) or [
   `authComposeDummyWitness_execCut_of_reachable`, `authCompose_steady_execCut_of_reachable`,
   `authCompose_children_steady_execCut_of_reachable`, `authCompose_execCut_of_subsingleton`:
   asymptotic dummy-adversary, application-boundary, and disjoint-reservation composition.
-* `Cslib.Crypto.Protocols.UC.Computational.authCompSim_execCut_indistinguishableWithin`,
-  `authCompose_dummy_execCut_indistinguishableWithin`,
-  `authCompose_execCut_indistinguishableWithin`,
-  `authCompose_children_execCut_indistinguishableWithin`, `GlobalWitness.of_authWithinCalls`:
-  concrete `authExecCutWithinCalls` transfers and statistical-to-computational bridge.
+* `Cslib.Crypto.Protocols.UC.Computational.GlobalWitness.of_authWithinCalls`:
+  statistical-to-computational bridge.
 * `Cslib.Crypto.Protocols.UC.Computational.authEchoDouble_execCut_separation`,
   `authSetupEchoDouble_execCut_separation`, `authBoundedEmulation_tagWrite_tagIdle`,
   `not_globalEmulatesOn_execCut_tagWrite_tagIdle`, `not_authCompose_execCut_overlap`:
@@ -568,153 +563,16 @@ end Compose
 
 end Asymptotic
 
-/-! ### 3. Concrete `authExecCutWithinCalls` transfers and `authWithinCalls` bridge -/
+/-! ### 3. Statistical-to-computational `authWithinCalls` bridge -/
 
 section Concrete
 
-variable {I Q : Type} {B : Q → Type} {D E : Set I} {n : ℕ} {owner : I → Option (Fin n)}
-  {In Out NQ NR X Y N₁ R₁ N₂ R₂ AQ AR : Type}
-  {party : WordPort (Fin n × In) (Option Out)} {raw : WordPort NQ NR}
+variable {I Q : Type} {B : Q → Type} {D : Set I} {n : ℕ} {owner : I → Option (Fin n)}
+  {X Y N₁ R₁ N₂ R₂ AQ AR : Type}
   {sub : WordPort (Fin n × X) (Option Y)} {net₁ : WordPort N₁ R₁} {net₂ : WordPort N₂ R₂}
   {control : WordPort AQ AR} {iG : WordInterface (Stamped I B)} {G : GlobalSetup (Stamped I B)}
   {π : GlobalProtocol n X Y N₁ R₁ (Inside D B)} {φ : GlobalProtocol n X Y N₂ R₂ (Inside D B)}
-  {S_D : ScopedAdv D owner (RoutedNetQ n X N₁) (RoutedNetR Y R₁)
-    (RoutedNetQ n X N₂) (RoutedNetR Y R₂) B} {qρ qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-
-/-- Total-call budget (`authWithinCalls`: external oracle queries plus private random samples)
-paired with `GlobalProfile.authExecCut` test admission on `AuthTest`; does not bound concrete
-Turing-machine step, tape, or control-state counts (#5285, #11047). -/
-@[expose] def authExecCutWithinCalls
-    (sub : WordPort (Fin n × X) (Option Y)) (net : WordPort N₁ R₁) (control : WordPort AQ AR)
-    (iG : WordInterface (Stamped I B)) (G : GlobalSetup (Stamped I B))
-    (owner : I → Option (Fin n)) (π : GlobalProtocol n X Y N₁ R₁ (Inside D B))
-    (A : GlobalExecAdversary n X Y N₁ R₁ AQ AR (Stamped I B))
-    (κ qZ : ℕ) (test : AuthTest n X Y AQ AR B D owner) : Prop :=
-  authWithinCalls owner κ qZ test ∧
-    (authExecCut sub net control iG G D owner π).Tests sub control iG A test.corrupted
-      (bindEnv (B := Stamped I B) (install (outside D owner test.corrupted)) test.env)
-
-/-- Concrete dummy-to-general transfer under `authExecCutWithinCalls` for arbitrary `ℕ → ℕ` call
-schedules `qD`, `qA` and any strict-PPT `routeAccess A` (pair with `isPPT_routeAccess_authCompSim`
-for a standalone simulator PPT certificate). -/
-theorem authCompSim_execCut_indistinguishableWithin
-    (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
-    (hReal : Game.IndistinguishableWithin (authDummyGame owner G π)
-      (authGame owner G φ (routeAccess S_D))
-      (authExecCutWithinCalls sub net₁ (sub.sum net₁) iG G owner π (gDummyAdversary n _ _ _)) ε)
-    (A : ScopedAdv D owner AQ AR (RoutedNetQ n X N₁) (RoutedNetR Y R₁) B)
-    (hA_ppt : (routeAccess A).IsPPT (sub.sum net₁) control iG)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
-    (∀ κ C, (authCompSim S_D A κ C).IsBounded (gCompSimBound (qD κ) (qA κ))) ∧
-      Game.IndistinguishableWithin (authGame owner G π (routeAccess A))
-        (authGame owner G φ (routeAccess (authCompSim S_D A)))
-        (authExecCutWithinCalls sub net₁ control iG G owner π (routeAccess A))
-        (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) := by
-  refine ⟨fun κ C => gCompSim_isBounded_at (S_D := fun k _ => S_D k C) (A := fun k _ => A k C)
-      (fun _ => hSD κ C) (fun _ => hA κ C) C, fun κ qZ test ⟨hq, hZ, hc, ho⟩ => ?_⟩
-  let C := test.corrupted
-  let Z' := gAbsorbAdversary C (bindAdv (B := Inside (outside D owner C) B)
-    (accessOutsideMap (Q := Q) D owner C) (fun k _ => A k C)) test.env
-  have hbind : bindEnv (B := Stamped I B) (install (outside D owner C)) Z' =
-      gAbsorbAdversary C (routeAccess A)
-        (bindEnv (B := Stamped I B) (install (outside D owner C)) test.env) :=
-    (gAbsorbAdversary_install A C test.env).symm
-  have hle := hReal κ (ucAbsorbBound qZ (qA κ)) ⟨C, Z', test.aux⟩
-    ⟨gAbsorbAdversary_isBounded_at C (bindAdv_isBounded (B := Inside (outside D owner C) B)
-        (accessOutsideMap (Q := Q) D owner C) (hA κ C)) hq,
-      hbind.symm ▸ hZ.gAbsorbAdversary_of_reachable hA_ppt C hc.adversary,
-      hbind.symm ▸ absorb_adv_execCap hc, hbind.symm ▸ ho.gAbsorbAdversary ⟨A, rfl⟩⟩
-  dsimp only [authDummyGame, authGame, gGame] at hle ⊢
-  rw [routeAccess_authCompSim]
-  exact (gAdvantage_gCompSim G _ _ (routeAccess S_D) (routeAccess A) C _ κ
-    test.aux).trans_le (hbind ▸ hle)
-
-section ConcreteCompose
-
-variable {ρ : GlobalHybridProtocol n In Out NQ NR X Y (Inside E B)}
-  (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
-    encBits (encFinite (Fin n)))
-  (hρ_ppt : (bindOuter (B := Stamped I B) (inside E) ρ).IsPPT party raw sub iG)
-  (hρR : Machine.IsReachableReplyBounded (bindOuter (B := Stamped I B) (inside E) ρ)
-    ((WordInterface.net sub).sum iG) (WordInterface.protocol party raw))
-  (hπR : Machine.IsReachableReplyBounded (bindTarget (B := Stamped I B) (inside D) π)
-    iG (WordInterface.protocol sub net₁))
-  (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ)) (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
-  (hReal : Game.IndistinguishableWithin (authDummyGame owner G π)
-    (authGame owner G φ (routeAccess S_D))
-    (authExecCutWithinCalls sub net₁ (sub.sum net₁) iG G owner π (gDummyAdversary n _ _ _)) ε)
-
-include hparty hρ_ppt hρR hπR hρ hSD hReal
-
-/-- Concrete dummy-adversary disjoint-reservation composition under `authExecCutWithinCalls` (pair
-with `isPPT_routeAccess_authHybridSim` for a standalone simulator PPT certificate). -/
-theorem authCompose_dummy_execCut_indistinguishableWithin (hd : Disjoint D E) :
-    (∀ κ C, (authHybridSim (In := In) (Out := Out) (NQ := NQ) (NR := NR)
-        D E owner S_D κ C).IsBounded (qD κ + 1)) ∧
-      Game.IndistinguishableWithin (authDummyGame owner G (GlobalPort.compose ρ π))
-        (authGame owner G (GlobalPort.compose ρ φ) (routeAccess (authHybridSim D E owner S_D)))
-        (authExecCutWithinCalls party (raw.sum (sub.sum net₁))
-          (outerNetPort party raw sub net₁) iG G owner (GlobalPort.compose ρ π)
-          (gDummyAdversary n _ _ _))
-        (fun κ qZ => ε κ (ucAbsorbBound qZ (qρ κ))) := by
-  refine ⟨fun κ C => gHybridSim_isBounded_at
-      (S := fun k _ => bindAdv (B := Inside (access (D ∪ E) owner C) B)
-        (accessUnionMap D E owner C) (fun k' _ => S_D k' C) k C)
-      (fun _ => bindAdv_isBounded (B := Inside (access (D ∪ E) owner C) B)
-        (accessUnionMap D E owner C) (hSD κ C)) C, fun κ qZ test ⟨hq, hZ, hc, _⟩ => ?_⟩
-  let C := test.corrupted
-  let Z' := gAbsorbHybrid C (bindOuter (B := Inside (outside D owner C) B) (sibling hd owner C) ρ)
-    (bindEnv (B := Inside (outside D owner C) B)
-      (Prod.map (Set.inclusion (outside_union_subset D E owner C)) (id : Q → Q)) test.env)
-  have hbind := gAbsorbHybrid_inside_install (owner := owner) hd ρ C test.env
-  obtain ⟨hZ', hc'⟩ := absorb_hybrid_execCap hparty hρ_ppt hZ
-    ((hρR.gHybridWrap (nq := sub.sum net₁)).routeCorrupt.passRight.replyCapOn _ C)
-    (hπR.routeCorrupt.shareRight.replyCapOn _ C) (bindTarget_inside_compose ρ π ▸ hc.setup)
-  have hle := hReal κ (ucAbsorbBound qZ (qρ κ)) ⟨C, Z', test.aux⟩
-    ⟨gAbsorbHybrid_isBounded_at C (bindOuter_isBounded (sibling hd owner C) (hρ κ C))
-        (bindEnv_isQueryBounded _ hq), hbind ▸ hZ', hbind ▸ hc', ⟨Z', rfl⟩⟩
-  exact (gAdvantage_authCompose (G := G) (ρ := ρ) (π := π) (φ := φ)
-    hd S_D C test.env κ test.aux).trans_le hle
-
-/-- Concrete general-adversary disjoint-reservation composition under `authExecCutWithinCalls` for
-any strict-PPT `routeAccess A` and arbitrary `ℕ → ℕ` call schedules `qρ`, `qD`, `qA`. -/
-theorem authCompose_execCut_indistinguishableWithin (hd : Disjoint D E)
-    (A : ScopedAdv (D ∪ E) owner AQ AR (RoutedNetQ n In (NQ ⊕ RoutedNetQ n X N₁))
-      (RoutedNetR Out (NR ⊕ RoutedNetR Y R₁)) B)
-    (hA_ppt : (routeAccess A).IsPPT (outerNetPort party raw sub net₁) control iG)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
-    (∀ κ C, (authCompSim (authHybridSim D E owner S_D) A κ C).IsBounded
-        (gCompSimBound (qD κ + 1) (qA κ))) ∧
-      Game.IndistinguishableWithin (authGame owner G (GlobalPort.compose ρ π) (routeAccess A))
-        (authGame owner G (GlobalPort.compose ρ φ)
-          (routeAccess (authCompSim (authHybridSim D E owner S_D) A)))
-        (authExecCutWithinCalls party (raw.sum (sub.sum net₁)) control iG G owner
-          (GlobalPort.compose ρ π) (routeAccess A))
-        (fun κ qZ => ε κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ))) :=
-  let ⟨hHD, hInd⟩ := authCompose_dummy_execCut_indistinguishableWithin
-    hparty hρ_ppt hρR hπR hρ hSD hReal hd
-  authCompSim_execCut_indistinguishableWithin hHD hInd A hA_ppt hA
-
-/-- Sibling-`SessionPath` specialization of `authCompose_execCut_indistinguishableWithin`. -/
-theorem authCompose_children_execCut_indistinguishableWithin {Root Label : Type}
-    {p : SessionPath Root Label} {i j : Label} (path : I → SessionPath Root Label) (hne : i ≠ j)
-    (hd : Set.MapsTo path D (p.child i).subtree) (he : Set.MapsTo path E (p.child j).subtree)
-    (A : ScopedAdv (D ∪ E) owner AQ AR (RoutedNetQ n In (NQ ⊕ RoutedNetQ n X N₁))
-      (RoutedNetR Out (NR ⊕ RoutedNetR Y R₁)) B)
-    (hA_ppt : (routeAccess A).IsPPT (outerNetPort party raw sub net₁) control iG)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
-    (∀ κ C, (authCompSim (authHybridSim D E owner S_D) A κ C).IsBounded
-        (gCompSimBound (qD κ + 1) (qA κ))) ∧
-      Game.IndistinguishableWithin (authGame owner G (GlobalPort.compose ρ π) (routeAccess A))
-        (authGame owner G (GlobalPort.compose ρ φ)
-          (routeAccess (authCompSim (authHybridSim D E owner S_D) A)))
-        (authExecCutWithinCalls party (raw.sum (sub.sum net₁)) control iG G owner
-          (GlobalPort.compose ρ π) (routeAccess A))
-        (fun κ qZ => ε κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ))) :=
-  authCompose_execCut_indistinguishableWithin hparty hρ_ppt hρR hπR hρ hSD hReal
-    (((p.disjoint_children hne).preimage path).mono hd he) A hA_ppt hA
-
-end ConcreteCompose
+  {ε : ℕ → ℕ → ℝ≥0}
 
 /-- **Statistical-to-computational bridge:** lift any `authWithinCalls`
 `Game.IndistinguishableWithin` bound (negligible on every polynomially bounded call schedule; no
@@ -880,7 +738,15 @@ theorem not_authCompose_execCut_overlap
     exact globalProtocolCap_gCompose (((tagProto_isReachable _ _).gHybridWrap
         (nq := party.sum unitP)).routeCorrupt.passRight.replyCapOn _ ∅)
       ((tagProto_isReachable iG _).routeCorrupt.shareRight.replyCapOn _ ∅)
-  exact not_close_of_advantage_one (gAdvantage_tagOverlap_eq_one S)
+  have hZ : Z = fun _ _ => do
+      let out ← ProbOracleComp.query
+        (spec := execSpec 1 Unit Bool _ _ ⊕ₒ Stamped Bool tagBoolSpec)
+        (Sum.inl (Sum.inl ((0 : Fin 1), ())))
+      return out.getD false := by
+    funext _ _
+    simp only [Z, bindEnv, tagPollEnv, GlobalPort.rename, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, onRight_inl]
+  exact not_close_of_advantage_one (fun κ => hZ ▸ gAdvantage_tagOverlap_eq_one S κ)
     (w.close ∅ Z ⟨tagPollEnv_bound_isPPT oU iG, ⟨globalAdversaryCap_dummy party oU iG ∅ Z, hcapP,
         (tagFlagSetup_isReachable iG).replyCapOn _ ∅⟩,
       isOutsideEnv_environment D₂ _ ∅ _⟩)
@@ -957,42 +823,17 @@ private example (κ : ℕ) :
   have := (gEchoDouble_repliesFitOn_iff tagPartyPort rU iG κ 0 _ ∅ [] o .unit).mp h
   omega
 
-/- (c) Reservation-isolation, overlap, and 0-error concrete sibling-`SessionPath` boundary on
+/- (c) Reservation-isolation, overlap, and overlapping-reader strict-PPT boundary on
 `stampedInterface Decoder.bool tagBoolI`. -/
 private example :
     let iG := stampedInterface Decoder.bool tagBoolI
-    let ρ := tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩
-    let S₀ := tagDummyScoped {false} (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-    let A₀ := tagDummyScoped ({false} ∪ {true}) (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
-      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))
     (bindOuter (B := Stamped Bool tagBoolSpec) (inside {false})
-        (tagReadHybrid {false} ⟨false, rfl⟩)).IsPPT tagPartyPort tagUnitPort tagPartyPort iG ∧
-      Game.IndistinguishableWithin
-        (authGame (fun _ => none) tagFlagSetup (GlobalPort.compose ρ tagWriteProto)
-          (routeAccess A₀))
-        (authGame (fun _ => none) tagFlagSetup (GlobalPort.compose ρ tagIdleProto)
-          (routeAccess (authCompSim (authHybridSim {false} {true} (fun _ => none) S₀) A₀)))
-        (authExecCutWithinCalls tagPartyPort tagOuterNet tagOuterPort iG tagFlagSetup
-          (fun _ => none) (GlobalPort.compose ρ tagWriteProto) (routeAccess A₀))
-        (fun _ _ => 0) := by
-  intro iG ρ S₀ A₀
-  have hS : routeAccess S₀ = gDummyAdversary 1 _ _ _ := routeAccess_gDummyAdversary _ _
-  have hA : routeAccess A₀ = gDummyAdversary 1 _ _ _ := routeAccess_gDummyAdversary _ _
+      (tagReadHybrid {false} ⟨false, rfl⟩)).IsPPT tagPartyPort tagUnitPort tagPartyPort iG := by
+  intro iG
   have _ := And.intro (authBoundedEmulation_tagWrite_tagIdle iG tagRoutedPort)
     (And.intro (not_globalEmulatesOn_execCut_tagWrite_tagIdle iG)
       (not_authCompose_execCut_overlap iG))
-  exact ⟨tagReadHybrid_isPPT iG {false} ⟨false, rfl⟩,
-    (authCompose_children_execCut_indistinguishableWithin (D := {false}) (E := {true})
-      (qρ := fun _ => 2) (qD := fun _ => 1) (qA := fun _ => 1) (ε := fun _ _ => 0)
-      (WordPort.computable_partyIndex _) (tagReadHybrid_isPPT iG {true} ⟨true, rfl⟩)
-      (tagProto_isReachable _ _) (tagProto_isReachable iG _)
-      (tagReadHybrid_isBounded {true} ⟨true, rfl⟩)
-      (fun κ C => by simpa only [Polynomial.eval_one] using gDummyAdversary_polyBounded 1 _ _ _ κ C)
-      (hS.symm ▸ tagWrite_indist_zero _) (SessionPath.mk () []).child Bool.false_ne_true
-      (fun | _, rfl => SessionPath.mem_subtree _) (fun | _, rfl => SessionPath.mem_subtree _) A₀
-      (hA.symm ▸ GlobalAdversary.isPPT_gDummyAdversary 1 tagOuterPort iG)
-      (fun κ C => by
-        simpa only [Polynomial.eval_one] using gDummyAdversary_polyBounded 1 _ _ _ κ C)).2⟩
+  exact tagReadHybrid_isPPT iG {false} ⟨false, rfl⟩
 
 /- (d) Authenticated-position non-forgery & static-corruption delegation boundary. -/
 private example :

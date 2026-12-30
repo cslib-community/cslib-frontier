@@ -18,8 +18,8 @@ import CslibFrontier.Tactic.RealizePPT
 Original library infrastructure (no cited theorem) toward #6043 and #10521, publicly re-exported by
 `CslibFrontier.Crypto.Protocols.UC.PPT.AuthenticatedGlobalSetupExecCut`. Provides `GlobalPort`
 wiring identities, polynomial-time reply-preserving `ViewMap` translations, canonical
-`stampedInterface` and `PolySet`-restricted `insideInterface`, `accessInterface`, and
-`outsideInterface` word presentations, and the exact image predicates `IsAccessRouted` and
+`stampedInterface` and `PolySet`-restricted `accessInterface` word presentations, and the exact
+image predicates `IsAccessRouted` and
 `IsOutsideEnv` for fixed party count `n` and static position reservations `D, E : Set I` with
 ownership map `owner : I → Option (Fin n)`. Per-`C` assembly (`isPPT_routeAccess_of_forall`,
 `isPPT_routeAccess_iff`) is uniform in `(κ, replyBound, C)` for fixed `n`, not uniform in `n`.
@@ -29,8 +29,8 @@ ownership map `owner : I → Option (Fin n)`. Per-`C` assembly (`isPPT_routeAcce
 * `Cslib.Crypto.Protocols.UC.GlobalPort.ViewMap`: polynomial-time reply-preserving view map.
 * `Cslib.Crypto.Protocols.UC.GlobalPort.callerEquiv`, `encCaller`, `callerDecoder`, `encSet`,
   `PolySet`: canonical `Caller I` encoding and polynomial-time decidable subset wrappers.
-* `Cslib.Crypto.Protocols.UC.GlobalPort.taggedInterface`, `stampedInterface`, `insideInterface`,
-  `emptyInsideInterface`, `callerViewInterface`, `accessInterface`, `outsideInterface`:
+* `Cslib.Crypto.Protocols.UC.GlobalPort.taggedInterface`, `stampedInterface`,
+  `callerViewInterface`, `accessInterface`:
   canonical framed and restricted `WordInterface` presentations.
 * `Cslib.Crypto.Protocols.UC.GlobalPort.IsAccessRouted`, `IsOutsideEnv`: exact image predicates of
   `routeAccess` and `bindEnv (install (outside D owner C))`.
@@ -42,7 +42,7 @@ ownership map `owner : I → Option (Fin n)`. Per-`C` assembly (`isPPT_routeAcce
 * `Cslib.Crypto.Protocols.UC.GlobalPort.ViewMap.isPPT_bindTarget`, `ViewMap.isPPT_bindOuter`,
   `ViewMap.isPPT_bindAdv`, `ViewMap.isPPT_bindEnv`, `isPPT_routeAccess_of_forall`,
   `isReachableReplyBounded_routeAccess_of_forall`: strict-PPT and reachable reply-bound lifts.
-* `Cslib.Crypto.Protocols.UC.GlobalPort.isPPT_bindEnv_install_iff`, `isPPT_routeAccess_iff`,
+* `Cslib.Crypto.Protocols.UC.GlobalPort.isPPT_routeAccess_iff`,
   `isPPT_bindTarget_atPosition`, `isReachableReplyBounded_bindTarget_atPosition_iff`,
   `isPPT_ignoreStamp`, `isReachableReplyBounded_ignoreStamp_iff`: canonical `stampedInterface`
   certificates and same-wire equivalences.
@@ -406,16 +406,6 @@ private theorem computable_owner_mem {n : ℕ} {I : Type} {encI : I ↪ List Boo
     [DecidablePred (· ∈ P)] : PolySet enc P :=
   ⟨fun a => decide (a ∈ P), fun _ => decide_eq_true_iff, .of_finite _⟩
 
-/-- Closure of `PolySet` under binary union `D ∪ E`. -/
-@[expose] def union {α : Type} {enc : α ↪ List Bool} {D E : Set α}
-    (hD : PolySet enc D) (hE : PolySet enc E) : PolySet enc (D ∪ E) where
-  test a := hD.test a || hE.test a
-  test_iff a := by simp [hD.test_iff, hE.test_iff]
-  computable := by
-    have _ := hD.computable
-    have _ := hE.computable
-    realize_ppt
-
 /-- Polynomial-time membership test for `GlobalPort.access D owner C`. -/
 @[expose] def access {n : ℕ} {I : Type} {encI : I ↪ List Bool} {D : Set I}
     (hD : PolySet encI D) (owner : I → Option (Fin n))
@@ -429,26 +419,6 @@ private theorem computable_owner_mem {n : ℕ} {I : Type} {encI : I ↪ List Boo
     have _ := hD.computable
     have _ := computable_owner_mem howner C
     exact computable_caller_bool false true (by realize_ppt)
-
-/-- Polynomial-time membership test for `GlobalPort.outside D owner C`. -/
-@[expose] def outside {n : ℕ} {I : Type} {encI : I ↪ List Bool} {D : Set I}
-    (hD : PolySet encI D) (owner : I → Option (Fin n))
-    (howner : ComputableInPolyTime owner encI (encFinite (Option (Fin n)))) (C : Finset (Fin n)) :
-    PolySet (encCaller encI) (GlobalPort.outside D owner C) where
-  test
-    | .environment => true | .adversary => true
-    | .component i => !hD.test i || decide (∃ p ∈ C, owner i = some p)
-  test_iff c := by
-    cases c with
-    | environment | adversary => simp [GlobalPort.outside]
-    | component i =>
-      simp only [GlobalPort.outside, Set.mem_ofPred_eq, Bool.or_eq_true, Bool.not_eq_true',
-        decide_eq_true_eq, ← hD.test_iff i]
-      cases hD.test i <;> simp
-  computable := by
-    have _ := hD.computable
-    have _ := computable_owner_mem howner C
-    exact computable_caller_bool true true (by realize_ppt)
 
 /-- Total polynomial-time decoder for `encSet P enc`, falling back to `dflt` outside `P`. -/
 @[expose] def decoder {α : Type} {enc : α ↪ List Bool} {P : Set α}
@@ -473,12 +443,6 @@ private theorem computable_owner_mem {n : ℕ} {I : Type} {encI : I ↪ List Boo
 end PolySet
 
 section StampedInterfaces
-
-private theorem computable_empty_channel {Ch : Type} [Finite Ch] (he : IsEmpty Ch)
-    (f : Ch × List Bool → List Bool) :
-    ComputableInPolyTime f (encProd (encFinite Ch) encBits) encBits := by
-  have : IsEmpty (Ch × List Bool) := ⟨fun x => he.false x.1⟩
-  exact .of_finite _
 
 private theorem simulate_rename_eq {Q₁ Q₂ ιL ιS α : Type} {B : Q₂ → Type} {L : ιL → Type}
     {S : ιS → Type} (f : Q₁ → Q₂) (h₂ : ∀ q, ProbOracleComp S ((L ⊕ₒ B) q))
@@ -521,24 +485,6 @@ variable {T I Q : Type} {B : Q → Type} {encT : T ↪ List Bool} {encI : I ↪ 
 abbrev stampedInterface (decI : Decoder encI) (iB : WordInterface B) :
     WordInterface (Stamped I B) := taggedInterface (callerDecoder decI) iB
 
-/-- Restricted word interface for a nonempty `PolySet` reservation `D : Set I`. -/
-abbrev insideInterface {D : Set I} (decI : Decoder encI) (iB : WordInterface B)
-    (hD : PolySet encI D) (d₀ : D) : WordInterface (Inside D B) :=
-  taggedInterface (hD.decoder decI d₀) iB
-
-/-- Word interface for the empty reservation `Inside (∅ : Set I) B` (no channels). -/
-@[expose] def emptyInsideInterface (I : Type) (B : Q → Type) :
-    WordInterface (Inside (∅ : Set I) B) :=
-  { Channel := Empty
-    channel := fun r => False.elim r.1.property, request := fun r => False.elim r.1.property
-    decodeQuery := fun c _ => c.elim, decodeQuery_request := fun r => False.elim r.1.property
-    reply := fun r => False.elim r.1.property, decodeReply := fun r => False.elim r.1.property
-    decodeReply_reply := fun r => False.elim r.1.property
-    replyNormalize := fun c _ => c.elim, reply_decodeReply := fun r => False.elim r.1.property
-    computable_replyNormalize := by exact computable_empty_channel inferInstance _
-    requestNormalize := fun c _ => c.elim, request_decodeQuery := fun c _ => c.elim
-    computable_requestNormalize := by exact computable_empty_channel inferInstance _ }
-
 /-- Same-wire restricted word interface for a nonempty `PolySet` of permitted callers `P`. -/
 abbrev callerViewInterface {P : Set (Caller I)} (decI : Decoder encI) (iB : WordInterface B)
     (hP : PolySet (encCaller encI) P) (c₀ : P) : WordInterface (Inside P B) :=
@@ -551,57 +497,16 @@ abbrev accessInterface {n : ℕ} {D : Set I} (decI : Decoder encI) (iB : WordInt
     WordInterface (Inside (access D owner C) B) :=
   callerViewInterface decI iB (hD.access owner howner C) ⟨.adversary, trivial⟩
 
-/-- Same-wire restricted word interface for `outside D owner C` (default `.environment`). -/
-abbrev outsideInterface {n : ℕ} {D : Set I} (decI : Decoder encI) (iB : WordInterface B)
-    (hD : PolySet encI D) (owner : I → Option (Fin n))
-    (howner : ComputableInPolyTime owner encI (encFinite (Option (Fin n)))) (C : Finset (Fin n)) :
-    WordInterface (Inside (outside D owner C) B) :=
-  callerViewInterface decI iB (hD.outside owner howner C) ⟨.environment, trivial⟩
-
 /-- `ViewMap` fixing a constant tag `t : T` in `taggedInterface decT iB`. -/
 @[expose] def ViewMap.tag (decT : Decoder encT) (iB : WordInterface B) (t : T) :
     ViewMap (B := fun r : T × Q => B r.2) (Prod.mk t) iB (taggedInterface decT iB) :=
   ⟨id, fun _ w => delimit (encT t) ++ w, fun _ => rfl, fun _ => rfl, fun _ _ => rfl, by realize_ppt⟩
-
-/-- `ViewMap` embedding `insideInterface` into `stampedInterface` via `Caller.component`. -/
-@[expose] def ViewMap.inside {D : Set I} (decI : Decoder encI) (iB : WordInterface B)
-    (hD : PolySet encI D) (d₀ : D) : ViewMap (B := Stamped I B) (GlobalPort.inside D)
-      (insideInterface decI iB hD d₀) (stampedInterface decI iB) :=
-  ⟨id, fun _ w => delimit (true :: undelimit w) ++ dropDelimited w, fun _ => rfl,
-    fun ⟨⟨_, _⟩, _⟩ => by
-      simp only [taggedInterface, undelimit_delimit_append, dropDelimited_delimit_append]
-      rfl,
-    fun _ _ => rfl, by realize_ppt⟩
-
-/-- `ViewMap` embedding `emptyInsideInterface` into any stamped interface. -/
-@[expose] def ViewMap.insideEmpty (iS : WordInterface (Stamped I B)) :
-    ViewMap (B := Stamped I B) (GlobalPort.inside (∅ : Set I)) (emptyInsideInterface I B) iS :=
-  ⟨Empty.elim, fun c _ => c.elim, fun r => False.elim r.1.property,
-    fun r => False.elim r.1.property, fun r => False.elim r.1.property,
-    by exact computable_empty_channel ⟨fun c => c.elim⟩ _⟩
 
 /-- Same-wire `ViewMap` embedding `callerViewInterface` into `stampedInterface`. -/
 @[expose] def ViewMap.install {P : Set (Caller I)} (decI : Decoder encI) (iB : WordInterface B)
     (hP : PolySet (encCaller encI) P) (c₀ : P) : ViewMap (B := Stamped I B) (GlobalPort.install P)
       (callerViewInterface decI iB hP c₀) (stampedInterface decI iB) :=
   ⟨id, fun _ w => w, fun _ => rfl, fun _ => rfl, fun _ _ => rfl, .snd _ _⟩
-
-/-- On `stampedInterface`, `IsPPT` of `bindEnv (install P) Z` coincides with `IsPPT` of `Z` on
-`callerViewInterface` (including `outsideInterface`). -/
-theorem isPPT_bindEnv_install_iff {n : ℕ} {In Out AQ AR : Type} {P : Set (Caller I)}
-    (decI : Decoder encI) (iB : WordInterface B) (hP : PolySet (encCaller encI) P) (c₀ : P)
-    (party : WordPort (Fin n × In) (Option Out)) (adv : WordPort AQ AR)
-    (Z : GlobalEnvironment n In Out AQ AR (Inside P B)) :
-    (bindEnv (B := Stamped I B) (install P) Z).IsPPT party adv (stampedInterface decI iB) ↔
-      Z.IsPPT party adv (callerViewInterface decI iB hP c₀) := by
-  have heq (e : EnvParam) := simulate_rename_eq (B := Stamped I B)
-    (L := execSpec n In Out AQ AR) (install P)
-    (WordInterface.lowerQuery ((WordInterface.exec party adv).sum (stampedInterface decI iB))
-      e.replyBound)
-    (WordInterface.lowerQuery
-      ((WordInterface.exec party adv).sum (callerViewInterface decI iB hP c₀)) e.replyBound)
-    (fun _ => rfl) (fun _ => rfl) (Z e.secParam e.aux)
-  exact ⟨fun h => h.of_eq heq, fun h => h.of_eq fun e => (heq e).symm⟩
 
 /-- On `stampedInterface`, `(routeAccess A).IsPPT` coincides with per-`C` `IsPPT` on
 `accessInterface` (for fixed `n`). -/

@@ -33,9 +33,6 @@ register_result "uc-authenticated-global-setup-execcut" where
     Cslib.Crypto.Protocols.UC.Computational.authCompose_steady_execCut_of_reachable,
     Cslib.Crypto.Protocols.UC.Computational.authCompose_children_steady_execCut_of_reachable,
     Cslib.Crypto.Protocols.UC.Computational.authCompose_execCut_of_subsingleton,
-    Cslib.Crypto.Protocols.UC.Computational.authCompSim_execCut_indistinguishableWithin,
-    Cslib.Crypto.Protocols.UC.Computational.authCompose_execCut_indistinguishableWithin,
-    Cslib.Crypto.Protocols.UC.Computational.authCompose_children_execCut_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.Computational.GlobalWitness.of_authWithinCalls,
     Cslib.Crypto.Protocols.UC.Computational.authEchoDouble_execCut_separation,
     Cslib.Crypto.Protocols.UC.Computational.authSetupEchoDouble_execCut_separation,
@@ -66,15 +63,10 @@ register_result "uc-authenticated-global-setup-execcut" where
     single-session disjoint-reservation and sibling-SessionPath GlobalPort.compose theorems \
     (authComposeDummyWitness_execCut_of_reachable, authCompose_steady_execCut_of_reachable, \
     authCompose_children_steady_execCut_of_reachable, authCompose_execCut_of_subsingleton) over \
-    arbitrary WordInterface (Stamped I B) and arbitrary D, E, owner; (3) concrete \
-    Game.IndistinguishableWithin transfers under authExecCutWithinCalls (pairing authWithinCalls \
-    total external oracle calls plus private random samples with authExecCut.Tests; does not bound \
-    concrete Turing-machine step, tape, or control-state counts, #5285 / #11047) for arbitrary \
-    ℕ → ℕ call schedules (authCompSim_execCut_indistinguishableWithin, \
-    authCompose_execCut_indistinguishableWithin, \
-    authCompose_children_execCut_indistinguishableWithin), plus the statistical-to-computational \
-    bridge GlobalWitness.of_authWithinCalls lifting authWithinCalls bounds with negligible error \
-    on every PolynomiallyBounded schedule (no monotonicity on ε, no PolySet on D); and (4) sharp \
+    arbitrary WordInterface (Stamped I B) and arbitrary D, E, owner; (3) the \
+    statistical-to-computational bridge GlobalWitness.of_authWithinCalls lifting authWithinCalls \
+    bounds with negligible error on every PolynomiallyBounded schedule (no monotonicity on ε, no \
+    PolySet on D); and (4) sharp \
     #10521 control-port and direct stamped-setup echo-doubling separations \
     (authEchoDouble_execCut_separation, authSetupEchoDouble_execCut_separation) plus \
     reservation-isolation and Disjoint D E sharpness witnesses on tagFlagSetup \
