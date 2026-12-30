@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.CL.Sampler
 public import CslibFrontier.Probability.PMF.AnchorPair
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Closure properties of conditionally linear functions
@@ -603,23 +604,12 @@ theorem SupportedOn.mapOfPrefix_directSum {P Q : CLFun F ι ℓ} {T₁ T₂ : Fi
     CLFun F (Fin (s₁ + s₂)) ℓ :=
   (P.embedLeft s₂).directSum (Q.embedRight s₁)
 
-/-- Right-embedded indices `Fin.natAddEmb s₁ j` never collide with left indices
-`Fin.castAdd s₂ i`. -/
-theorem natAddEmb_ne_castAdd {s₁ s₂ : ℕ} (i : Fin s₁) (j : Fin s₂) :
-    Fin.natAddEmb s₁ j ≠ Fin.castAdd s₂ i := fun h => by
+private theorem natAddEmb_ne_castAdd {s₁ s₂ : ℕ} (i : Fin s₁) (j : Fin s₂) :
+    Fin.natAddEmb s₁ j ≠ Fin.castAddEmb s₂ i := fun h => by
   have hv : s₁ + j.val = i.val := congrArg Fin.val h
   exact Nat.not_lt.mpr (Nat.le_add_right s₁ j.val) (hv ▸ i.isLt)
 
-/-- Left-embedded indices `Fin.castAddEmb s₂ j` never collide with right indices
-`Fin.natAdd s₁ i`. -/
-theorem castAddEmb_ne_natAdd {s₁ s₂ : ℕ} (i : Fin s₂) (j : Fin s₁) :
-    Fin.castAddEmb s₂ j ≠ Fin.natAdd s₁ i := fun h => by
-  have hv : s₁ + i.val = j.val := (congrArg Fin.val h).symm
-  exact Nat.not_lt.mpr (Nat.le_add_right s₁ i.val) (hv ▸ j.isLt)
-
-/-- The left and right coordinate embeddings of `Fin s₁` and `Fin s₂` into `Fin (s₁ + s₂)` are
-disjoint. -/
-theorem disjoint_map_castAdd_natAdd (s₁ s₂ : ℕ) :
+private theorem disjoint_map_castAdd_natAdd (s₁ s₂ : ℕ) :
     Disjoint (Finset.univ.map (Fin.castAddEmb s₂)) (Finset.univ.map (Fin.natAddEmb s₁)) := by
   rw [Finset.disjoint_left]
   intro _ h1 h2
@@ -644,25 +634,71 @@ theorem ExactlyOn.prodDirectSum {s₁ s₂ ℓ : ℕ} {P : CLFun F (Fin s₁) �
   rw [← union_map_castAdd_natAdd s₁ s₂]
   exact (hP.mapEmb _).directSum (hQ.mapEmb _) (disjoint_map_castAdd_natAdd s₁ s₂)
 
+private theorem eval_mapEmb_directSum {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    (P : CLFun F ι₁ ℓ) (Q : CLFun F ι₂ ℓ) (x : ι → F) :
+    (∀ i, ((P.mapEmb e₁).directSum (Q.mapEmb e₂)).eval x (e₁ i) = P.eval (x ∘ e₁) i) ∧
+    (∀ j, ((P.mapEmb e₁).directSum (Q.mapEmb e₂)).eval x (e₂ j) = Q.eval (x ∘ e₂) j) := by
+  induction P generalizing x with
+  | zero => cases Q with | zero => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | cons S₁ L₁ next₁ ih =>
+    cases Q with
+    | cons S₂ L₂ next₂ =>
+      have hS : Disjoint (S₁.map e₁) (S₂.map e₂) := by
+        rw [Finset.disjoint_left]
+        intro _ h1 h2
+        obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp h1
+        obtain ⟨j, -, heq⟩ := Finset.mem_map.mp h2
+        exact hdisj i j heq
+      have hL₁ : (L₁.mapEmb e₁ x) ∘ e₁ = L₁ (x ∘ e₁) :=
+        funext fun i => L₁.mapEmb_apply_emb e₁ x i
+      have hL₂ : (L₂.mapEmb e₂ x) ∘ e₂ = L₂ (x ∘ e₂) :=
+        funext fun j => L₂.mapEmb_apply_emb e₂ x j
+      have hC₁ : (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₁ = regComplProj S₁ (x ∘ e₁) := by
+        funext i
+        have hnot : e₁ i ∉ S₂.map e₂ := by
+          simp only [Finset.mem_map, not_exists, not_and]
+          exact fun j _ => hdisj i j
+        simp [hnot]
+      have hC₂ : (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₂ = regComplProj S₂ (x ∘ e₂) := by
+        funext j
+        have hnot : e₂ j ∉ S₁.map e₁ := by
+          simp only [Finset.mem_map, not_exists, not_and]
+          exact fun i _ => (hdisj i j).symm
+        simp [hnot]
+      have hstep :
+          (((cons S₁ L₁ next₁).mapEmb e₁).directSum ((cons S₂ L₂ next₂).mapEmb e₂)).eval x =
+            L₁.mapEmb e₁ x + L₂.mapEmb e₂ x +
+              (((next₁ (L₁ (x ∘ e₁))).mapEmb e₁).directSum
+                ((next₂ (L₂ (x ∘ e₂))).mapEmb e₂)).eval
+                (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) := by
+        simp only [CLFun.mapEmb, CLFun.directSum, eval_cons]
+        rw [(L₁.mapEmb e₁).regProj_left_directSum (L₂.mapEmb e₂) hS x,
+          (L₁.mapEmb e₁).regProj_right_directSum (L₂.mapEmb e₂) hS x,
+          hL₁, hL₂, RegLinear.directSum_apply]
+      obtain ⟨ih₁, ih₂⟩ := ih (L₁ (x ∘ e₁)) (next₂ (L₂ (x ∘ e₂)))
+        (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x)
+      refine ⟨fun i => ?_, fun j => ?_⟩
+      · rw [congrFun hstep (e₁ i), Pi.add_apply, Pi.add_apply, L₁.mapEmb_apply_emb,
+          L₂.mapEmb_apply_of_forall_ne e₂ x (hdisj i), add_zero, ih₁ i, hC₁, eval_cons,
+          Pi.add_apply]
+      · rw [congrFun hstep (e₂ j), Pi.add_apply, Pi.add_apply, L₂.mapEmb_apply_emb,
+          L₁.mapEmb_apply_of_forall_ne e₁ x (fun i => (hdisj i j).symm), zero_add, ih₂ j, hC₂,
+          eval_cons, Pi.add_apply]
+
 /-- Left coordinate evaluation of `prodDirectSum`. -/
-theorem SupportedOn.eval_prodDirectSum_castAdd {s₁ s₂ ℓ : ℕ} {P : CLFun F (Fin s₁) ℓ}
-    {Q : CLFun F (Fin s₂) ℓ} (hP : P.SupportedOn Finset.univ) (hQ : Q.SupportedOn Finset.univ)
-    (x : Fin (s₁ + s₂) → F) (i : Fin s₁) :
-    (P.prodDirectSum Q).eval x (Fin.castAdd s₂ i) = P.eval (x ∘ Fin.castAdd s₂) i := by
-  unfold CLFun.prodDirectSum CLFun.embedLeft CLFun.embedRight
-  rw [(hP.mapEmb _).eval_directSum (hQ.mapEmb _) (disjoint_map_castAdd_natAdd s₁ s₂), Pi.add_apply,
-    Q.eval_mapEmb_of_forall_ne _ x (natAddEmb_ne_castAdd i), add_zero]
-  exact P.eval_mapEmb_emb (Fin.castAddEmb s₂) x i
+@[simp, scoped grind =]
+theorem eval_prodDirectSum_castAdd {s₁ s₂ ℓ : ℕ} (P : CLFun F (Fin s₁) ℓ)
+    (Q : CLFun F (Fin s₂) ℓ) (x : Fin (s₁ + s₂) → F) (i : Fin s₁) :
+    (P.prodDirectSum Q).eval x (Fin.castAdd s₂ i) = P.eval (x ∘ Fin.castAdd s₂) i :=
+  (eval_mapEmb_directSum natAddEmb_ne_castAdd P Q x).1 i
 
 /-- Right coordinate evaluation of `prodDirectSum`. -/
-theorem SupportedOn.eval_prodDirectSum_natAdd {s₁ s₂ ℓ : ℕ} {P : CLFun F (Fin s₁) ℓ}
-    {Q : CLFun F (Fin s₂) ℓ} (hP : P.SupportedOn Finset.univ) (hQ : Q.SupportedOn Finset.univ)
-    (x : Fin (s₁ + s₂) → F) (i : Fin s₂) :
-    (P.prodDirectSum Q).eval x (Fin.natAdd s₁ i) = Q.eval (x ∘ Fin.natAdd s₁) i := by
-  unfold CLFun.prodDirectSum CLFun.embedLeft CLFun.embedRight
-  rw [(hP.mapEmb _).eval_directSum (hQ.mapEmb _) (disjoint_map_castAdd_natAdd s₁ s₂), Pi.add_apply,
-    P.eval_mapEmb_of_forall_ne _ x (castAddEmb_ne_natAdd i), zero_add]
-  exact Q.eval_mapEmb_emb (Fin.natAddEmb s₁) x i
+@[simp, scoped grind =]
+theorem eval_prodDirectSum_natAdd {s₁ s₂ ℓ : ℕ} (P : CLFun F (Fin s₁) ℓ)
+    (Q : CLFun F (Fin s₂) ℓ) (x : Fin (s₁ + s₂) → F) (i : Fin s₂) :
+    (P.prodDirectSum Q).eval x (Fin.natAdd s₁ i) = Q.eval (x ∘ Fin.natAdd s₁) i :=
+  (eval_mapEmb_directSum natAddEmb_ne_castAdd P Q x).2 i
 
 end CLFun
 
@@ -689,42 +725,25 @@ private def finAddSplitEquiv (α : Type*) (s₁ s₂ : ℕ) :
   right_inv p := Prod.ext (funext fun i => by simp [Fin.castAdd, i.isLt])
     (funext fun j => by simp [Fin.natAdd, show ¬ (s₁ + j.val < s₁) by omega])
 
-private theorem map_uniformOfFintype_equiv {α β : Type*} [Fintype α] [Fintype β]
-    [Nonempty α] [Nonempty β] (e : α ≃ β) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype β := by
-  ext b
-  rw [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_eq_single (e.symm b)]
-  · simp [PMF.uniformOfFintype_apply, Fintype.card_congr e]
-  · exact fun a ha => ite_eq_right fun h => ha (e.injective (by simp [h]))
-
 /-- **Direct-sum product distribution:** splitting the outputs of `prodDirectSum` into their left
 and right coordinates produces the exact independent product of the two component CL distributions.
 -/
 theorem clDist_prodDirectSum {s₁ s₂ ℓ : ℕ}
-    (P₁ Q₁ : CLFun (ZMod 2) (Fin s₁) ℓ) (P₂ Q₂ : CLFun (ZMod 2) (Fin s₂) ℓ)
-    (hP₁ : P₁.SupportedOn Finset.univ) (hQ₁ : Q₁.SupportedOn Finset.univ)
-    (hP₂ : P₂.SupportedOn Finset.univ) (hQ₂ : Q₂.SupportedOn Finset.univ) :
+    (P₁ Q₁ : CLFun (ZMod 2) (Fin s₁) ℓ) (P₂ Q₂ : CLFun (ZMod 2) (Fin s₂) ℓ) :
     (clDist (P₁.prodDirectSum P₂).eval (Q₁.prodDirectSum Q₂).eval).map
       (fun ab => ((ab.1 ∘ Fin.castAdd s₂, ab.2 ∘ Fin.castAdd s₂),
         (ab.1 ∘ Fin.natAdd s₁, ab.2 ∘ Fin.natAdd s₁))) =
       (clDist P₁.eval Q₁.eval).bind fun ab₁ =>
         (clDist P₂.eval Q₂.eval).map fun ab₂ => (ab₁, ab₂) := by
-  let e := finAddSplitEquiv (ZMod 2) s₁ s₂
-  have hunif := (map_uniformOfFintype_equiv e.symm).symm
-  simp only [clDist, PMF.map_comp, PMF.bind_map]
-  rw [hunif, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_bind]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin s₁ → ZMod 2))) (funext fun x₁ => ?_)
-  simp only [PMF.map_comp]
-  refine congrArg (fun g => (PMF.uniformOfFintype (Fin s₂ → ZMod 2)).map g) (funext fun x₂ => ?_)
-  have h1 : e.symm (x₁, x₂) ∘ Fin.castAdd s₂ = x₁ := congrArg Prod.fst (e.apply_symm_apply (x₁, x₂))
-  have h2 : e.symm (x₁, x₂) ∘ Fin.natAdd s₁ = x₂ := congrArg Prod.snd (e.apply_symm_apply (x₁, x₂))
+  simp only [clDist]
+  relabel_uniform (finAddSplitEquiv (ZMod 2) s₁ s₂) with x
   refine Prod.ext
     (Prod.ext
-      (funext fun i => by simp only [Function.comp_apply, hP₁.eval_prodDirectSum_castAdd hP₂, h1])
-      (funext fun i => by simp only [Function.comp_apply, hQ₁.eval_prodDirectSum_castAdd hQ₂, h1]))
+      (funext fun i => by simp [finAddSplitEquiv])
+      (funext fun i => by simp [finAddSplitEquiv]))
     (Prod.ext
-      (funext fun i => by simp only [Function.comp_apply, hP₁.eval_prodDirectSum_natAdd hP₂, h2])
-      (funext fun i => by simp only [Function.comp_apply, hQ₁.eval_prodDirectSum_natAdd hQ₂, h2]))
+      (funext fun i => by simp [finAddSplitEquiv])
+      (funext fun i => by simp [finAddSplitEquiv]))
 
 /-! ## 3. Anchoring (`ℓ → ℓ + 2`, exact match with `PMF.anchorPair`) -/
 
@@ -907,15 +926,10 @@ theorem clDist_anchor_eq_anchorPair {s ℓ : ℕ}
     (clDist (P.anchor .alice).eval (Q.anchor .bob).eval).map
       (fun p => (decodeAnchor .alice p.1, decodeAnchor .bob p.2)) =
     Cslib.Probability.PMF.anchorPair (clDist P.eval Q.eval) α α := by
-  have hunif := (map_uniformOfFintype_equiv (anchorSeedEquiv s)).symm
   simp only [clDist, Cslib.Probability.PMF.anchorPair,
-    Cslib.Probability.PMF.coin_eq_uniformOfFintype hα, PMF.map_comp]
-  rw [hunif, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_bind]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun a => ?_)
-  rw [PMF.map_comp, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_bind]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun b => ?_)
-  simp only [PMF.map_comp]
-  refine congrArg (fun g => (PMF.uniformOfFintype (Fin s → ZMod 2)).map g) (funext fun r => ?_)
+    Cslib.Probability.PMF.coin_eq_uniformOfFintype hα]
+  relabel_uniform (anchorSeedEquiv s) with p
+  rcases p with ⟨a, b, r⟩
   have ha : (anchorSeedEquiv s (a, b, r)) (anchorIdx .alice s) = bitEquiv.symm a := by
     simp [anchorSeedEquiv, anchorIdx, anchorPos]
   have hb : (anchorSeedEquiv s (a, b, r)) (anchorIdx .bob s) = bitEquiv.symm b := by
@@ -924,7 +938,7 @@ theorem clDist_anchor_eq_anchorPair {s ℓ : ℕ}
     simp only [anchorSeedEquiv, Equiv.coe_fn_mk, Function.comp_apply, Fin.val_natAdd,
       show 2 + i.val ≠ 0 by omega, show 2 + i.val ≠ 1 by omega, ↓reduceDIte]
     exact congrArg r (Fin.ext (by simp))
-  simp only [Function.comp_apply, decodeAnchor_eval_anchor, ha, hb, hr]
+  simp only [decodeAnchor_eval_anchor, ha, hb, hr]
   cases a <;> cases b <;> rfl
 
 /-- Marginals `1 ≤ j ≤ 2` of `P.anchor w` expose only `w`'s anchor bit. -/
@@ -945,14 +959,14 @@ theorem eval_truncate_anchor_le_two {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 
       Pi.zero_apply, add_zero]
     by_cases hi : i = anchorIdx w s <;> simp [hi]
 
-/-- Marginals `j ≥ 3` of `P.anchor w` evaluate `(P.embedRight 2).truncate (j - 2)` when `w`'s
+/-- Marginals `j ≥ 2` of `P.anchor w` evaluate `(P.embedRight 2).truncate (j - 2)` when `w`'s
 anchor bit is `0` and expose only `w`'s anchor bit when it is `1`. -/
-theorem eval_truncate_anchor_ge_three {s ℓ : ℕ} (w : Player)
-    (P : CLFun (ZMod 2) (Fin s) ℓ) {j : ℕ} (hj3 : 3 ≤ j) (x : Fin (2 + s) → ZMod 2) :
+theorem eval_truncate_anchor_ge_two {s ℓ : ℕ} (w : Player)
+    (P : CLFun (ZMod 2) (Fin s) ℓ) {j : ℕ} (hj2 : 2 ≤ j) (x : Fin (2 + s) → ZMod 2) :
     ((P.anchor w).truncate j).eval x =
       if x (anchorIdx w s) = 0 then ((P.embedRight 2).truncate (j - 2)).eval x
       else fun i => if i = anchorIdx w s then x (anchorIdx w s) else 0 := by
-  obtain ⟨k, rfl⟩ : ∃ k, j = k + 3 := ⟨j - 3, by omega⟩
+  obtain ⟨k, rfl⟩ : ∃ k, j = k + 2 := ⟨j - 2, by omega⟩
   split_ifs with hx
   · funext i
     simp only [CLFun.anchor, CLFun.truncate_succ_cons, CLFun.eval_cons, RegLinear.id_apply,
@@ -974,7 +988,7 @@ theorem eval_truncate_anchor_ge_three {s ℓ : ℕ} (w : Player)
           Fin.ext (by simp [Nat.add_sub_of_le hge]), CLFun.embedRight,
           P.eval_truncate_mapEmb_emb (Fin.natAddEmb 2),
           P.eval_truncate_mapEmb_emb (Fin.natAddEmb 2)]
-        exact congrFun (congrArg (P.truncate (k + 1)).eval (regComplProj_anchor_comp_natAdd w x)) _
+        exact congrFun (congrArg (P.truncate k).eval (regComplProj_anchor_comp_natAdd w x)) _
   · funext i
     simp only [CLFun.anchor, CLFun.truncate_succ_cons, CLFun.eval_cons, RegLinear.id_apply,
       RegLinear.zero_apply, regProj_apply, Finset.mem_singleton, Pi.add_apply, hx, ↓reduceIte,

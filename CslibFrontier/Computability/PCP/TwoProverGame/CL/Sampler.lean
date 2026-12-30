@@ -16,6 +16,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
 
 /-!
@@ -100,7 +101,9 @@ plus 2 extra levels for independent anchoring masks supporting BVY17 anchored pa
 * Direct `CslibFrontier` dependencies authored by Christian Reitwiessner (`ZModSpace`),
   Erik Demaine (`Encodings/Decoder/Partial`), and Karn Seth (`Complexity/PolyTime/Nat/Binary`) in
   `https://github.com/cslib-community/cslib-frontier` (commit
-  `01a5bc9c1a33869a895df29b7fa39e61270773a5`, Apache-2.0).
+  `01a5bc9c1a33869a895df29b7fa39e61270773a5`, Apache-2.0), and upstream `Cslib.Probability.PMF`
+  authored by Josha Dekker, Devon Tuma, and Kexing Ying in `https://github.com/leanprover/cslib`
+  (commit `b4c4db6e49352b4aafc625fd2a1e793002aca4dd`, Apache-2.0).
 -/
 
 public section
@@ -315,8 +318,7 @@ closed under universal simulation even when `T(n)` is polynomial in `n` (exponen
   ∀ x : List Bool,
     (Universal.runWord d (encIndexedBits (n, x)) (T * (x.length + 1) ^ deg)).isSome = true
 
-/-- Determinism of `Universal.runWord`: any two halted runs on the same input agree on output. -/
-theorem runWord_eq_of_eq_some {d : Universal.Desc} {w o₁ o₂ : List Bool} {t₁ t₂ : ℕ}
+private theorem runWord_eq_of_eq_some {d : Universal.Desc} {w o₁ o₂ : List Bool} {t₁ t₂ : ℕ}
     (h₁ : Universal.runWord d w t₁ = some o₁) (h₂ : Universal.runWord d w t₂ = some o₂) :
     o₁ = o₂ := by
   have hm₁ := Universal.runWord_mono (Nat.le_max_left t₁ t₂) h₁
@@ -371,30 +373,26 @@ theorem exists_desc_of_computableInTimeAndSpace_factored {f : ℕ × List Bool �
   obtain ⟨k, State, _, tm, htm⟩ := hf
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  refine ⟨Universal.desc eS Universal.eBit tm, fun n x => ?_, fun n x => ?_⟩
-  · obtain ⟨p, hp_head, hp_halt, hp_out, hp_len, -⟩ :=
+  let d := Universal.desc eS Universal.eBit tm
+  have hrun : ∀ n x, Universal.runWord d (encIndexedBits (n, x))
+      (T n * (x.length + 1) ^ deg) = some (f (n, x)) := by
+    intro n x
+    obtain ⟨p, hp_head, hp_halt, hp_out, hp_len, -⟩ :=
       (tm.computesInTimeAndSpace_iff_exists_runPath).mp (htm (n, x))
     have hlast : p.last = tm.runFrom (tm.initCfg (encIndexedBits (n, x))) p.length :=
       (tm.runPath_last_eq_runFrom p).trans (congrArg (fun c => tm.runFrom c p.length) hp_head)
     rw [hlast] at hp_halt hp_out
-    have hrun := Universal.runWord_desc_of_halted eS tm hp_halt hp_len
-    simpa only [hp_out, encBits_apply] using hrun
-  · obtain ⟨p, hp_head, hp_halt, hp_out, hp_len, -⟩ :=
-      (tm.computesInTimeAndSpace_iff_exists_runPath).mp (htm (n, x))
-    have hlast : p.last = tm.runFrom (tm.initCfg (encIndexedBits (n, x))) p.length :=
-      (tm.runPath_last_eq_runFrom p).trans (congrArg (fun c => tm.runFrom c p.length) hp_head)
-    rw [hlast] at hp_halt hp_out
-    rw [Universal.runWord_desc_of_halted eS tm hp_halt hp_len]
-    rfl
+    have h := Universal.runWord_desc_of_halted eS tm hp_halt hp_len
+    simpa only [hp_out, encBits_apply] using h
+  exact ⟨d, hrun, fun n x => Option.isSome_iff_exists.mpr ⟨f (n, x), hrun n x⟩⟩
 
-/-- Realize any `ComputableInOWithOutput` function with factored index/auxiliary-length bounds as a
-concrete `Universal.Desc` satisfying `DescTimeBoundAt`. Works for arbitrary `T : ℕ → ℕ` (such as
-`T n = n ^ λ`). -/
+/-- Realize any `ComputableInOWithOutput` function with a factored index/auxiliary-length time
+bound as a concrete `Universal.Desc` satisfying `DescTimeBoundAt`. Works for arbitrary `T : ℕ → ℕ`
+(such as `T n = n ^ λ`) and arbitrary space bound `s`. -/
 theorem exists_desc_of_computableInO_factored {f : ℕ × List Bool → List Bool}
-    {T S : ℕ → ℕ} {deg : ℕ}
+    {T : ℕ → ℕ} {deg : ℕ} {s : ℕ × List Bool → ℕ}
     (hf : ComputableInOWithOutput f encIndexedBits encBits
-      (fun p => T p.1 * (p.2.length + 1) ^ deg)
-      (fun p => S p.1 * (p.2.length + 1) ^ deg)) :
+      (fun p => T p.1 * (p.2.length + 1) ^ deg) s) :
     ∃ (d : Universal.Desc) (c : ℕ),
       (∀ n x, Universal.runWord d (encIndexedBits (n, x))
           (c * (T n + 1) * (x.length + 1) ^ deg) = some (f (n, x))) ∧
@@ -402,7 +400,7 @@ theorem exists_desc_of_computableInO_factored {f : ℕ × List Bool → List Boo
   obtain ⟨c, hcomp, -⟩ := hf
   have hmono : ComputableInTimeAndSpace f encIndexedBits encBits
       (fun p => (c * (T p.1 + 1)) * (p.2.length + 1) ^ deg)
-      (fun p => c * (S p.1 * (p.2.length + 1) ^ deg + 1)) :=
+      (fun p => c * (s p + 1)) :=
     hcomp.mono (fun p => by
       have hpow : 1 ≤ (p.2.length + 1) ^ deg := Nat.one_le_pow _ _ (Nat.succ_pos _)
       nlinarith) (fun _ => le_rfl)
@@ -464,20 +462,8 @@ theorem computableInPolyTime_polyClock {T : ℕ → ℕ}
     ComputableInPolyTime (fun n => C * (T n + (encNat n).length + 1) ^ K) encNat encNat := by
   have hbase : ComputableInPolyTime (fun n => T n + (encNat n).length + 1) encNat encNat := by
     polytime
-  have hpow : ∀ k : ℕ,
-      ComputableInPolyTime (fun n => (T n + (encNat n).length + 1) ^ k) encNat encNat := by
-    intro k
-    induction k with
-    | zero =>
-      change ComputableInPolyTime (fun _ : ℕ => 1) encNat encNat
-      polytime
-    | succ k ih =>
-      have heq : (fun n => (T n + (encNat n).length + 1) ^ (k + 1)) =
-          fun n => (T n + (encNat n).length + 1) ^ k * (T n + (encNat n).length + 1) :=
-        funext fun n => pow_succ _ k
-      rw [heq]
-      polytime
-  have hp := hpow K
+  have hpow : ComputableInPolyTime (fun n => (T n + (encNat n).length + 1) ^ K) encNat encNat :=
+    ComputableInPolyTime.binary_pow' hbase (ComputableInPolyTime.const K)
   polytime
 
 /-- Two-clock polynomial-time certificate for `n ↦ C * (T₁ n + T₂ n + (encNat n).length + 1) ^ K`,
@@ -517,10 +503,11 @@ theorem polyClock_succ_mul_le {a c C K M : ℕ} (hM : 1 ≤ M) (ha : a ≤ C * M
   exact Nat.mul_le_mul_left c h2
 
 /-- Compose a nested polynomial clock `C * (a + L + 1) ^ K` with a bound `a ≤ Ca * M ^ Ka` over
-`M ≥ L + 1 ≥ 1`. -/
-theorem polyClock_comp_le {a Ca Ka C K L M : ℕ} (hM : 1 ≤ M) (hL : L + 1 ≤ M)
+`M ≥ L + 1`. -/
+theorem polyClock_comp_le {a Ca Ka C K L M : ℕ} (hL : L + 1 ≤ M)
     (ha : a ≤ Ca * M ^ Ka) :
     C * (a + L + 1) ^ K ≤ C * (Ca + 1) ^ K * M ^ (max 1 Ka * K) := by
+  have hM : 1 ≤ M := le_trans (Nat.succ_pos L) hL
   have hbase : a + L + 1 ≤ (Ca + 1) * M ^ max 1 Ka := by
     have hL' : L + 1 ≤ 1 * M ^ 1 := by simpa only [one_mul, pow_one] using hL
     have h := polyClock_add_le hM hL' ha
@@ -1051,19 +1038,8 @@ theorem questionBitDist_eq_map_uniformBool (n : ℕ) :
       (PMF.uniformOfFintype (Fin (S.dim n) → Bool)).map fun r =>
         (vecToBits ((S.funOf n .alice).eval (toZModSpace (Fin (S.dim n)) r)),
           vecToBits ((S.funOf n .bob).eval (toZModSpace (Fin (S.dim n)) r))) := by
-  let e : (Fin (S.dim n) → Bool) ≃ (Fin (S.dim n) → ZMod 2) :=
-    (toZModSpace (Fin (S.dim n))).toEquiv
-  have hunif :
-      (PMF.uniformOfFintype (Fin (S.dim n) → Bool)).map e =
-        PMF.uniformOfFintype (Fin (S.dim n) → ZMod 2) := by
-    ext v
-    rw [PMF.map_apply, tsum_eq_single (e.symm v)]
-    · simp only [e.apply_symm_apply, ↓reduceIte, PMF.uniformOfFintype_apply,
-        Fintype.card_congr e]
-    · intro r hr
-      exact ite_eq_right fun h => hr (e.injective (h.symm.trans (e.apply_symm_apply v).symm))
-  rw [questionBitDist, questionDist, clDist, ← hunif, PMF.map_comp, PMF.map_comp]
-  rfl
+  simp only [questionBitDist, questionDist, clDist]
+  relabel_uniform (toZModSpace (Fin (S.dim n))).toEquiv
 
 /-- Every question pair in the support of `S.questionBitDist n` has both strings of length
 `S.dim n`. -/
