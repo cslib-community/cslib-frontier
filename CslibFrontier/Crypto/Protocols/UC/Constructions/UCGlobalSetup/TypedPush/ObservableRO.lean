@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ObservableROConcrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ObservableROExecCutSeparation
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.Bridge
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetupBridge
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.PartyOnly
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -53,91 +55,45 @@ local notation:max "ORes " n:max S:max X:max V:max => obsResource n S (fun _ : X
 
 section ObsBudgets
 
-variable {n : ℕ} {Sid X Val : Type} [DecidableEq X] [Fintype Val] [Nonempty Val]
+variable {n : ℕ} {Sid X Val : Type}
 
-/-- `obsROTranscriptProto` makes at most `1` total call per activation. -/
-theorem obsROTranscriptProto_isBounded (shouldLog : OPol Unit n) (κ : ℕ) (C : Finset (Fin n)) :
-    (obsROTranscriptProto n X Val shouldLog κ C).IsBounded 1 :=
-  isBounded_hybridClose _ _ rfl rfl
-    (fun _ _ _ s => (obsResource_runFrom_isQueryBounded_of_hashCost shouldLog κ _
-      (((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)).bind fun _ => .pure _ 0) s).mono
-        (by simp [obsROHashCost]))
-    (fun _ _ s => (obsResource_runFrom_isQueryBounded_of_hashCost shouldLog κ _
-      (((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)).bind fun _ => .pure _ 0) s).mono
-        (by simp [obsROHashCost]))
-
-/-- `(obsROTranscriptFunc n X Val logged).toProtocol` makes at most `1` call per activation. -/
-theorem obsROTranscriptFunc_isBounded (logged : Fin n → Bool) (κ : ℕ) (C : Finset (Fin n)) :
-    ((obsROTranscriptFunc n X Val logged).toProtocol κ C).IsBounded 1 := by
-  refine ⟨.pure _ 1, fun q s => ?_⟩
-  rcases q with ⟨_, x⟩ | ⟨⟩
-  · change OracleComp.IsQueryBounded (ProbOracleComp.sample (_ <$>
-      UC.ProgrammableRO.read (X := X) (V := fun _ => Val) () x s.table)) 1
-    refine Machine.isQueryBounded_sample ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_)
-    cases h : s.table.cells () x with
-    | some v =>
-      rw [UC.ProgrammableRO.read_hit () x _ v h]
-      exact .pure _ 1
-    | none =>
-      rw [UC.ProgrammableRO.read_miss () x _ h]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _))
-  · exact .pure _ 1
-
-/-- `localObsROLogProto` makes at most `1` total call per activation (`.observe` costs `0`). -/
-theorem localObsROLogProto_isBounded (shouldLog : OPol Unit 1) (κ : ℕ) (C : Finset (Fin 1)) :
-    (localObsROLogProto X Val shouldLog κ C).IsBounded 1 :=
-  isBounded_hybridClose _ _ rfl rfl
-    (fun _ _ _ s => (obsResource_runFrom_isQueryBounded_of_hashCost shouldLog κ _
-      ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-          (OracleComp.IsCostBounded.pure _ 0).bind fun _ => .pure _ 0) s).mono
-        (by simp [obsROHashCost]))
-    (fun _ _ _ => .pure _ 1)
-
-omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
-/-- `obsROReaderProto` makes at most `1` total call per activation. -/
-theorem obsROReaderProto_isBounded (t : Sid) (D : Set (Pos Sid n))
+private theorem obsROReaderProto_isBounded (t : Sid) (D : Set (Pos Sid n))
     (ht : ∀ i : Fin n, (⟨t, some i⟩ : Pos Sid n) ∈ D) (κ : ℕ) (C : Finset (Fin n)) :
     (obsROReaderProto X Val t D ht κ C).IsBounded 1 :=
-  ⟨.pure _ 1, fun | .inl _, _ => isCostBounded_seq_one _ _ | .inr _, _ => .pure _ 1⟩
+  ⟨.pure _ 1, fun
+    | .inl _, _ => (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
+    | .inr _, _ => .pure _ 1⟩
 
-omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
-/-- `obsROCheckObserveProto` makes at most `2` total calls per activation. -/
-theorem obsROCheckObserveProto_isBounded (t : Sid) (D : Set (Pos Sid n))
+private theorem obsROCheckObserveProto_isBounded (t : Sid) (D : Set (Pos Sid n))
     (hf : (⟨t, none⟩ : Pos Sid n) ∈ D) (hp : ∀ i : Fin n, (⟨t, some i⟩ : Pos Sid n) ∈ D)
     (κ : ℕ) (C : Finset (Fin n)) :
     (obsROCheckObserveProto X Val t D hf hp κ C).IsBounded 2 :=
   ⟨.pure _ 2, fun
-    | .inl _, _ => isCostBounded_seq_two _ (fun _ => _) (fun _ _ => _) fun _ => le_rfl
+    | .inl _, _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
     | .inr _, _ => .pure _ 2⟩
 
-omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
-/-- `obsROUnauthObserveProto` makes at most `2` total calls per activation. -/
-theorem obsROUnauthObserveProto_isBounded (t : Sid) (D : Set (Pos Sid 1))
+private theorem obsROUnauthObserveProto_isBounded (t : Sid) (D : Set (Pos Sid 1))
     (hp : (⟨t, some 0⟩ : Pos Sid 1) ∈ D) (κ : ℕ) (C : Finset (Fin 1)) :
     (obsROUnauthObserveProto X Val t D hp κ C).IsBounded 2 :=
   ⟨.pure _ 2, fun
-    | .inl _, _ => isCostBounded_seq_two _ (fun _ => _) (fun _ _ => _) fun _ => le_rfl
+    | .inl _, _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
     | .inr _, _ => .pure _ 2⟩
 
-omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
-/-- `obsROSelfLogProbeProto` makes at most `2` total calls per activation. -/
-theorem obsROSelfLogProbeProto_isBounded (t : Sid) (D : Set (Pos Sid 1))
+private theorem obsROSelfLogProbeProto_isBounded (t : Sid) (D : Set (Pos Sid 1))
     (hf : (⟨t, none⟩ : Pos Sid 1) ∈ D) (hp : (⟨t, some 0⟩ : Pos Sid 1) ∈ D)
     (κ : ℕ) (C : Finset (Fin 1)) :
     (obsROSelfLogProbeProto X Val t D hf hp κ C).IsBounded 2 :=
   ⟨.pure _ 2, fun
-    | .inl _, _ => isCostBounded_seq_two _ (fun _ => _) (fun _ _ => _) fun _ => le_rfl
+    | .inl _, _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
     | .inr _, _ => .pure _ 2⟩
 
-omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
-/-- `obsROFalseProto` makes `0` calls per activation. -/
-theorem obsROFalseProto_isBounded (D : Set (Pos Sid 1)) (κ : ℕ) (C : Finset (Fin 1)) :
+private theorem obsROFalseProto_isBounded (D : Set (Pos Sid 1)) (κ : ℕ) (C : Finset (Fin 1)) :
     (obsROFalseProto X Val D κ C).IsBounded 0 :=
   ⟨.pure _ 0, fun | .inl _, _ => .pure _ 0 | .inr _, _ => .pure _ 0⟩
 
-omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
 /-- Exact external-query characterization of `obsROReaderProto` (`0 < n`, `Nonempty X`). -/
 theorem obsROReaderProto_isExtQueryBounded_iff [Nonempty X] (hn : 0 < n) (t : Sid)
     (D : Set (Pos Sid n)) (hp : ∀ i : Fin n, (⟨t, some i⟩ : Pos Sid n) ∈ D)
@@ -147,14 +103,18 @@ theorem obsROReaderProto_isExtQueryBounded_iff [Nonempty X] (hn : 0 < n) (t : Si
       (OracleComp.IsCostBounded.liftBind_iff.mp (h (.inl (⟨0, hn⟩, Classical.arbitrary X)) ())).1,
     (obsROReaderProto_isBounded t D hp κ C).isExtQueryBounded.mono⟩
 
-omit [DecidableEq X] [Fintype Val] in
-/-- Exact external-query characterization of `obsROCheckObserveProto` (`0 < n`, `Nonempty X`). -/
-theorem obsROCheckObserveProto_isExtQueryBounded_iff [Nonempty X] (hn : 0 < n) (t : Sid)
-    (D : Set (Pos Sid n)) (hf : (⟨t, none⟩ : Pos Sid n) ∈ D)
+/-- Exact external-query characterization of `obsROCheckObserveProto` (`0 < n`, `Nonempty X`,
+`Nonempty Val`). -/
+theorem obsROCheckObserveProto_isExtQueryBounded_iff [Nonempty X] [Nonempty Val] (hn : 0 < n)
+    (t : Sid) (D : Set (Pos Sid n)) (hf : (⟨t, none⟩ : Pos Sid n) ∈ D)
     (hp : ∀ i : Fin n, (⟨t, some i⟩ : Pos Sid n) ∈ D) (κ : ℕ) (C : Finset (Fin n)) (q : ℕ) :
     (obsROCheckObserveProto X Val t D hf hp κ C).IsExtQueryBounded q ↔ 2 ≤ q :=
-  ⟨fun h => two_le_of_isQueryBounded_seq_two (h (.inl (⟨0, hn⟩, Classical.arbitrary X)) ())
-      (Classical.arbitrary Val),
+  ⟨fun h => by
+      obtain ⟨h1, hk1⟩ := OracleComp.IsCostBounded.liftBind_iff.mp
+        (h (.inl (⟨0, hn⟩, Classical.arbitrary X)) ())
+      obtain ⟨h2, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hk1 (Classical.arbitrary Val))
+      simp only [Sum.elim_inr] at h1 h2
+      omega,
     (obsROCheckObserveProto_isBounded t D hf hp κ C).isExtQueryBounded.mono⟩
 
 end ObsBudgets
@@ -176,11 +136,13 @@ theorem obsROTranscriptProto_typedPush_indistinguishableWithin (shouldLog : OPol
     Game.IndistinguishableWithin (ucTypedPushGame (obsROTranscriptProto n X Val shouldLog) A fuel₁)
       (ucTypedPushGame (obsROTranscriptFunc n X Val fun i =>
         shouldLog (.component ⟨(), some i⟩) ()).toProtocol A fuel₂) Within 0 :=
-  typedPush_sameAdv_indistinguishableWithin A
+  ucTypedPushGame_indistinguishableWithin
     (fun κ _ t _ => by
       dsimp only [ucGame]
       rw [eval_exec_obsROTranscriptProto, Game.advantage_self]
-      exact le_rfl) hsuff
+      exact le_rfl)
+    (fun κ r t hw => match hsuff κ r t hw with | ⟨b, a, hZ, hA, hf₁, _⟩ => ⟨b, a, hZ, hA, hf₁⟩)
+    (fun κ r t hw => match hsuff κ r t hw with | ⟨b, a, hZ, hA, _, hf₂⟩ => ⟨b, a, hZ, hA, hf₂⟩)
 
 variable [NeZero n] {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
   (decX : Turing.MultiTapeTM.Decoder encX) (decVal : Turing.MultiTapeTM.Decoder encVal)
@@ -211,13 +173,17 @@ theorem obsROTranscriptProto_typedPush_execCut_runtime (shouldLog : OPol Unit n)
           (obsROTranscriptFunc n X Val logged).toProtocol A C Z κ') z (fuel₂ κ' z)) draw κ) = 0 :=
   by
   rcases htest with ⟨⟨ht1, ht2⟩, ht3⟩
-  refine ⟨hA, ⟨⟨ht1, (protocolCap_obsROTranscriptProto_iff ..).mp ht2⟩, ht3⟩,
-    le_antisymm (typedPush_sampled_advantage_le ?_ hZb hAb hAb hf₁ hf₂) zero_le⟩
+  refine ⟨hA, ⟨⟨ht1, (protocolCap_obsROTranscriptProto_iff ..).mp ht2⟩, ht3⟩, ?_⟩
+  have h1 := ucTypedPushSampled_eq_sampled (obsROTranscriptProto n X Val shouldLog) A C Z fuel₁ draw
+    hAb fun z hz => ⟨bZ z, hZb z hz, hf₁ z hz⟩
+  have h2 := ucTypedPushSampled_eq_sampled (obsROTranscriptFunc n X Val fun i =>
+    shouldLog (.component ⟨(), some i⟩) ()).toProtocol A C Z fuel₂ draw hAb
+    fun z hz => ⟨bZ z, hZb z hz, hf₂ z hz⟩
   have heq : samp (UC.exec (obsROTranscriptProto n X Val shouldLog) A C Z) draw κ =
       samp (UC.exec (obsROTranscriptFunc n X Val fun i =>
         shouldLog (.component ⟨(), some i⟩) ()).toProtocol A C Z) draw κ :=
     PMF.bind_congr_on_support _ _ _ fun z _ => eval_exec_obsROTranscriptProto shouldLog A C Z κ z
-  rw [heq, Game.advantage_self]
+  exact (congrArg₂ Game.advantage (h1.trans heq) h2).trans (Game.advantage_self _)
 
 /-- Asymptotic `Profile.execCut` lift of `obsROTranscriptProto_execCut_emulatesOn`. -/
 theorem obsROTranscriptProto_typedPush_execCut (shouldLog : OPol Unit n) {Q R : Type}
@@ -241,7 +207,7 @@ theorem obsROTranscriptProto_typedPush_execCut (shouldLog : OPol Unit n) {Q R : 
                 (obsROTranscriptFunc n X Val logged).toProtocol A C Z κ) z (fuel₂ κ z)) :=
   ⟨hA, fun C Z ⟨hZ1, hZ2, hZ3⟩ =>
     ⟨⟨hZ1, hZ2, (protocolCap_obsROTranscriptProto_iff ..).mp hZ3⟩,
-      fun hZb hAb hf₁ hf₂ => typedPush_close_two_fuel
+      fun hZb hAb hf₁ hf₂ => typedPush_of_close_two_fuel
         (UC.Computational.Close.of_eval_eq (eval_exec_obsROTranscriptProto shouldLog A C Z))
         hZb hAb hAb hf₁ hf₂⟩⟩
 
@@ -257,8 +223,7 @@ theorem isPPT_exec_obsROTranscriptProto_typedPush (hdyad : ∃ k, Fintype.card V
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel κ z) :
     IsPPT Turing.MultiTapeTM.encBool fun κ z =>
       exec (ucTypedPushSystem (obsROTranscriptProto n X Val shouldLog) A C Z κ) z (fuel κ z) :=
-  (isPPT_exec_obsROTranscriptProto decX decVal hdyad hA hZ).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ A C Z κ z (hZb κ z) (hAb κ) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq (isPPT_exec_obsROTranscriptProto decX decVal hdyad hA hZ) hZb hAb hfuel
 
 /-- Closed strict-PPT (`IsPPT encBool`) law for the fueled ideal `obsROTranscriptFunc` run. -/
 theorem isPPT_exec_obsROTranscriptFunc_typedPush (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
@@ -273,21 +238,20 @@ theorem isPPT_exec_obsROTranscriptFunc_typedPush (hdyad : ∃ k, Fintype.card Va
     IsPPT Turing.MultiTapeTM.encBool fun κ z =>
       exec (ucTypedPushSystem (obsROTranscriptFunc n X Val logged).toProtocol S C Z κ) z
         (fuel κ z) :=
-  (isPPT_exec_obsROTranscriptFunc decX decVal hdyad hS hZ).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ S C Z κ z (hZb κ z) (hSb κ) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq (isPPT_exec_obsROTranscriptFunc decX decVal hdyad hS hZ) hZb hSb hfuel
 
 end ObsPlainUC
 
-private def localObsROProbeParty {X : Type} (x₀ : X) :
-    ProbOracleComp (UC.partySpec 1 X Bool) Bool := do
-  let r ← ProbOracleComp.query (spec := UC.partySpec 1 X Bool) ((0 : Fin 1), x₀)
-  return r.getD false
+private theorem localObsROProbeEnv_partyOnly {X Q R : Type} (x₀ : X) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.QueriesSatisfy (fun q => q.isLeft)
+      (localObsROProbeEnv X (AdvQ := Q) (AdvR := R) x₀ κ z) :=
+  OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ => .pure _
 
-private theorem localObsROProbeEnv_eq_lift {X Q R : Type} (x₀ : X) (κ : ℕ) (z : List Bool) :
-    localObsROProbeEnv X (AdvQ := Q) (AdvR := R) x₀ κ z =
-      liftPartyOnly (localObsROProbeParty x₀) := by
-  simp only [localObsROProbeEnv, localObsROProbeParty, liftPartyOnly, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+private theorem obsROReplayEnv_isExtQueryBounded {n : ℕ} {X Val : Type} [DecidableEq Val]
+    (p₀ : Fin n) (x₀ : X) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (obsROReplayEnv (Val := Val) p₀ x₀ κ z) 2 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
 
 section ObsPlainUCSep
 
@@ -302,10 +266,11 @@ theorem localObsROLogProto_typedPush_advantage_eq_one {Q R : Type} (x₀ : X)
         (localObsROProbeEnv X x₀) κ) z fuel₁).eval
       (exec (ucTypedPushSystem (localObsROLogProto X Val nonFuncLog) S ∅
         (localObsROProbeEnv X x₀) κ) z fuel₂).eval = 1 := by
-  have hp : ProbOracleComp.IsQueryBounded (localObsROProbeParty x₀) 1 :=
-    isCostBounded_seq_one (spec := UC.partySpec 1 X Bool) ((0 : Fin 1), x₀) (·.getD false)
-  rw [eval_exec_ucTypedPush_of_partyOnly _ A ∅ _ κ z _ (localObsROProbeEnv_eq_lift x₀ κ z) hp hf₁,
-      eval_exec_ucTypedPush_of_partyOnly _ S ∅ _ κ z _ (localObsROProbeEnv_eq_lift x₀ κ z) hp hf₂]
+  have hp := ext_of_total (localObsROProbeEnv_isQueryBounded X (AdvQ := Q) (AdvR := R) x₀ κ z)
+  have hpo := localObsROProbeEnv_partyOnly (Q := Q) (R := R) x₀ κ z
+  rw [ucTypedPushSystem, ucTypedPushSystem,
+    eval_exec_execSystem_of_partyOnly _ _ ∅ _ κ z A hpo hp hf₁,
+    eval_exec_execSystem_of_partyOnly _ _ ∅ _ κ z S hpo hp hf₂]
   exact localObsROLogProto_advantage_eq_one X Val x₀ A S κ z
 
 /-- Replay lower bound in `ucTypedPushSystem` for any `tS`-ext-query-bounded simulator `S`. -/
@@ -321,8 +286,7 @@ theorem advantage_obsROReplay_typedPush_ge {n : ℕ} [DecidableEq Val] {shouldLo
           (UC.dummyAdversary n _ _) ∅ (obsROReplayEnv p₀ x₀) κ) z fuel₁).eval
         (exec (ucTypedPushSystem (obsROTranscriptFunc n X Val logged').toProtocol S ∅
           (obsROReplayEnv p₀ x₀) κ) z fuel₂).eval := by
-  have hZ : ProbOracleComp.IsQueryBounded (obsROReplayEnv (Val := Val) p₀ x₀ κ z) 2 :=
-    isCostBounded_seq_two _ (fun _ => _) (fun _ _ => _) fun _ => le_rfl
+  have hZ := obsROReplayEnv_isExtQueryBounded (Val := Val) p₀ x₀ κ z
   have hD : (UC.dummyAdversary n (UC.RoutedNetQ n X Unit)
       (UC.RoutedNetR Val (List (X × Val))) κ ∅).IsExtQueryBounded 1 :=
     Machine.isExtQueryBounded_id _
@@ -458,8 +422,8 @@ theorem obsROCheckObserve_typedPush_compose {In Out NQ NR Aq Ar : Type} (shouldL
       ∀ (C : Finset (Fin n)) (Z : UC.GlobalEnvironment n In Out Aq Ar
           (Inside (outside (D ∪ E) Position.party C) (ORep Sid X Val)))
         {pZ : Polynomial ℕ}, Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel₁ fuel₂ : ℕ},
-          ucGPullBridgeFuel (pZ.eval κ) (pA.eval κ) (max (tρ κ) 1 * max 2 1) ≤ fuel₁ →
-          ucGPullBridgeFuel (pZ.eval κ) (pS.eval κ) (max (tρ κ) 1 * max 1 1) ≤ fuel₂ →
+          ucGPullBridgeFuel (pZ.eval κ) (pA.eval κ) (max (tρ κ) 1 * 2) ≤ fuel₁ →
+          ucGPullBridgeFuel (pZ.eval κ) (pS.eval κ) (max (tρ κ) 1) ≤ fuel₂ →
           Game.advantage
             (exec (ucGTypedPushSystem (ORes n Sid X Val shouldLog)
               (bindTarget (inside (D ∪ E)) (GlobalPort.compose ρ
@@ -468,10 +432,11 @@ theorem obsROCheckObserve_typedPush_compose {In Out NQ NR Aq Ar : Type} (shouldL
             (exec (ucGTypedPushSystem (ORes n Sid X Val shouldLog)
               (bindTarget (inside (D ∪ E)) (GlobalPort.compose ρ
                 (obsROReaderProto X Val t D hp))) (routeAccess S) C
-              (bindEnv (install (outside (D ∪ E) Position.party C)) Z) κ) z fuel₂).eval = 0 :=
-  typedPush_compose_auth_zero (obsROCheckObserve_compose shouldLog t D E hf hp ρ) hρ
-    (fun κ C => (obsROCheckObserveProto_isBounded t D hf hp κ C).isExtQueryBounded)
-    (fun κ C => (obsROReaderProto_isBounded t D hp κ C).isExtQueryBounded) A hA
+              (bindEnv (install (outside (D ∪ E) Position.party C)) Z) κ) z fuel₂).eval = 0 := by
+  simpa only [show max 2 1 = 2 from rfl, max_self, Nat.mul_one] using
+    typedPush_compose_auth_zero (obsROCheckObserve_compose shouldLog t D E hf hp ρ) hρ
+      (fun κ C => (obsROCheckObserveProto_isBounded t D hf hp κ C).isExtQueryBounded)
+      (fun κ C => (obsROReaderProto_isBounded t D hp κ C).isExtQueryBounded) A hA
 
 /-- Exact-`1` separation between authorized and unauthorized `.observe` at minimal fuel `7`. -/
 theorem obsRO_typedPush_checkObserve_unauth_advantage_eq_one (shouldLog : OPol Sid 1) (t : Sid)
@@ -488,24 +453,21 @@ theorem obsRO_typedPush_checkObserve_unauth_advantage_eq_one (shouldLog : OPol S
       (exec (ucGTypedPushSystem (ORes 1 Sid X Val shouldLog)
         (bindTarget (inside D) (obsROUnauthObserveProto X Val t D hp)) S ∅ Z κ) z fuel₂).eval
       = 1 := by
-  let sp := UC.partySpec 1 X Val ⊕ₒ OSt Sid 1 X Val
-  let p : ProbOracleComp sp Bool :=
-    ProbOracleComp.query (spec := sp) (.inl (0, x₀)) >>= fun r => pure r.isSome
-  have hZ : bindEnv (Prod.mk (.environment : Caller (Pos Sid 1)))
-      (obsROObserveCheckEnv (Sid := Sid) X Val (AdvQ := Q) (AdvR := R) x₀) κ z =
-      liftPartyGlobal p := by
-    uc_norm [bindEnv, rename, onRight, obsROObserveCheckEnv, liftPartyGlobal, p,
+  intro Z
+  have hZ : Z κ z = ProbOracleComp.query (.inl (.inl ((0 : Fin 1), x₀))) >>=
+      fun r => pure r.isSome := by
+    uc_norm [Z, bindEnv, rename, onRight, obsROObserveCheckEnv,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
-  have hpc : OracleComp.IsCostBounded (noAdvEnvCost 2) p 6 :=
-    (isCostBounded_seq_one (w := noAdvEnvCost 2) (spec := sp) (.inl (0, x₀))
-      Option.isSome).mono le_rfl
-  dsimp only
-  rw [eval_exec_ucGTypedPush_of_partyGlobal (ORes 1 Sid X Val shouldLog) _ A ∅ _ κ z p hZ
+  have hno : ProbOracleComp.QueriesSatisfy (Sum.elim (fun q => q.isLeft) (fun _ => True)) (Z κ z) :=
+    hZ ▸ OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ => .pure _
+  have hpc : OracleComp.IsCostBounded (ucGNoAdvCost 2) (Z κ z) 6 :=
+    hZ ▸ (OracleComp.IsCostBounded.query (cost := ucGNoAdvCost 2) _).bind fun _ => .pure _ 0
+  rw [eval_exec_ucGTypedPushSystem_of_noAdv (ORes 1 Sid X Val shouldLog) _ A ∅ Z κ z hno hpc
         (extQueryBounded_bindTarget (B := OSt Sid 1 X Val) (inside D)
-          (obsROCheckObserveProto_isBounded t D hf _ κ ∅).isExtQueryBounded) hpc hf₁,
-      eval_exec_ucGTypedPush_of_partyGlobal (ORes 1 Sid X Val shouldLog) _ S ∅ _ κ z p hZ
+          (obsROCheckObserveProto_isBounded t D hf _ κ ∅).isExtQueryBounded) hf₁,
+      eval_exec_ucGTypedPushSystem_of_noAdv (ORes 1 Sid X Val shouldLog) _ S ∅ Z κ z hno hpc
         (extQueryBounded_bindTarget (B := OSt Sid 1 X Val) (inside D)
-          (obsROUnauthObserveProto_isBounded t D hp κ ∅).isExtQueryBounded) hpc hf₂]
+          (obsROUnauthObserveProto_isBounded t D hp κ ∅).isExtQueryBounded) hf₂]
   exact gAdvantage_obsROCheckObserve_unauth_eq_one shouldLog t x₀ D hf hp A S κ z
 
 /-- Query minimality (`q = 1`) for `obsROSelfLogProbeProto` (`9` vs. `5`). -/
@@ -546,26 +508,23 @@ theorem obsRO_typedPush_selfLog_false_advantage_eq_one (shouldLog : OPol Sid 1) 
         (bindTarget (inside D) (obsROSelfLogProbeProto X Val t D hf hp)) A ∅ Z κ) z fuel₁).eval
       (exec (ucGTypedPushSystem (ORes 1 Sid X Val shouldLog)
         (bindTarget (inside D) (obsROFalseProto X Val D)) S ∅ Z κ) z fuel₂).eval = 1 := by
-  let sp := UC.partySpec 1 X Bool ⊕ₒ OSt Sid 1 X Val
-  let p : ProbOracleComp sp Bool :=
-    ProbOracleComp.query (spec := sp) (.inr (.environment, .hash t x₀)) >>= fun _ =>
-      ProbOracleComp.query (spec := sp) (.inl (0, x₀)) >>= fun r => pure (r.getD false)
-  have hZ : bindEnv (Prod.mk (.environment : Caller (Pos Sid 1)))
-      (obsROLogProbeEnv (Sid := Sid) X Val (AdvQ := Q) (AdvR := R) t x₀) κ z =
-      liftPartyGlobal p := by
-    uc_norm [bindEnv, rename, onRight, obsROLogProbeEnv, liftPartyGlobal, p,
+  intro Z
+  have hZ : Z κ z = ProbOracleComp.query (.inr (.environment, .hash t x₀)) >>= fun _ =>
+      ProbOracleComp.query (.inl (.inl ((0 : Fin 1), x₀))) >>= fun r => pure (r.getD false) := by
+    uc_norm [Z, bindEnv, rename, onRight, obsROLogProbeEnv,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
-  have hc (tP : ℕ) : OracleComp.IsCostBounded (noAdvEnvCost tP) p (2 + 2 * (tP + 1)) :=
-    isCostBounded_seq_two (w := noAdvEnvCost tP) (spec := sp)
-      (.inr (.environment, .hash t x₀)) (fun _ => .inl (0, x₀)) (fun _ r => r.getD false)
-      fun _ => le_rfl
-  dsimp only
-  rw [eval_exec_ucGTypedPush_of_partyGlobal (ORes 1 Sid X Val shouldLog) _ A ∅ _ κ z p hZ
+  have hno : ProbOracleComp.QueriesSatisfy (Sum.elim (fun q => q.isLeft) (fun _ => True)) (Z κ z) :=
+    hZ ▸ OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) fun _ =>
+      OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ => .pure _
+  have hc (tP : ℕ) : OracleComp.IsCostBounded (ucGNoAdvCost tP) (Z κ z) (2 + 2 * (tP + 1)) :=
+    hZ ▸ (OracleComp.IsCostBounded.query (cost := ucGNoAdvCost tP) _).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := ucGNoAdvCost tP) _).bind fun _ => .pure _ 0
+  rw [eval_exec_ucGTypedPushSystem_of_noAdv (ORes 1 Sid X Val shouldLog) _ A ∅ Z κ z hno (hc 2)
         (extQueryBounded_bindTarget (B := OSt Sid 1 X Val) (inside D)
-          (obsROSelfLogProbeProto_isBounded t D hf hp κ ∅).isExtQueryBounded) (hc 2) hf₁,
-      eval_exec_ucGTypedPush_of_partyGlobal (ORes 1 Sid X Val shouldLog) _ S ∅ _ κ z p hZ
+          (obsROSelfLogProbeProto_isBounded t D hf hp κ ∅).isExtQueryBounded) hf₁,
+      eval_exec_ucGTypedPushSystem_of_noAdv (ORes 1 Sid X Val shouldLog) _ S ∅ Z κ z hno (hc 0)
         (extQueryBounded_bindTarget (B := OSt Sid 1 X Val) (inside D)
-          (obsROFalseProto_isBounded D κ ∅).isExtQueryBounded) (hc 0) hf₂]
+          (obsROFalseProto_isBounded D κ ∅).isExtQueryBounded) hf₂]
   exact gAdvantage_obsROSelfLog_false_eq_one shouldLog t x₀ hlog D hf hp A S κ z
 
 /-- Exact-`1` `1`-query separation under `nonFuncLog` at minimal fuels `7` vs. `3`. -/
@@ -580,23 +539,21 @@ theorem obsRO_typedPush_selfLog_nonFunc_oneQuery_advantage_eq_one (t : Sid) (x�
         (bindTarget (inside D) (obsROSelfLogProbeProto X Val t D hf hp)) A ∅ Z κ) z fuel₁).eval
       (exec (ucGTypedPushSystem (ORes 1 Sid X Val nonFuncLog)
         (bindTarget (inside D) (obsROFalseProto X Val D)) S ∅ Z κ) z fuel₂).eval = 1 := by
-  let sp := UC.partySpec 1 X Bool ⊕ₒ OSt Sid 1 X Val
-  let p : ProbOracleComp sp Bool :=
-    ProbOracleComp.query (spec := sp) (.inl (0, x₀)) >>= fun r => pure (r.getD false)
-  have hZ : bindEnv (Prod.mk (.environment : Caller (Pos Sid 1)))
-      (obsROSinglePartyProbeEnv (Sid := Sid) X Val (AdvQ := Q) (AdvR := R) x₀) κ z =
-      liftPartyGlobal p := by
-    uc_norm [bindEnv, rename, onRight, obsROSinglePartyProbeEnv, liftPartyGlobal, p,
+  intro Z
+  have hZ : Z κ z = ProbOracleComp.query (.inl (.inl ((0 : Fin 1), x₀))) >>=
+      fun r => pure (r.getD false) := by
+    uc_norm [Z, bindEnv, rename, onRight, obsROSinglePartyProbeEnv,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
-  have hc (tP : ℕ) : OracleComp.IsCostBounded (noAdvEnvCost tP) p (2 * (tP + 1)) :=
-    isCostBounded_seq_one (w := noAdvEnvCost tP) (spec := sp) (.inl (0, x₀)) (·.getD false)
-  dsimp only
-  rw [eval_exec_ucGTypedPush_of_partyGlobal (ORes 1 Sid X Val nonFuncLog) _ A ∅ _ κ z p hZ
+  have hno : ProbOracleComp.QueriesSatisfy (Sum.elim (fun q => q.isLeft) (fun _ => True)) (Z κ z) :=
+    hZ ▸ OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ => .pure _
+  have hc (tP : ℕ) : OracleComp.IsCostBounded (ucGNoAdvCost tP) (Z κ z) (2 * (tP + 1)) :=
+    hZ ▸ (OracleComp.IsCostBounded.query (cost := ucGNoAdvCost tP) _).bind fun _ => .pure _ 0
+  rw [eval_exec_ucGTypedPushSystem_of_noAdv (ORes 1 Sid X Val nonFuncLog) _ A ∅ Z κ z hno (hc 2)
         (extQueryBounded_bindTarget (B := OSt Sid 1 X Val) (inside D)
-          (obsROSelfLogProbeProto_isBounded t D hf hp κ ∅).isExtQueryBounded) (hc 2) hf₁,
-      eval_exec_ucGTypedPush_of_partyGlobal (ORes 1 Sid X Val nonFuncLog) _ S ∅ _ κ z p hZ
+          (obsROSelfLogProbeProto_isBounded t D hf hp κ ∅).isExtQueryBounded) hf₁,
+      eval_exec_ucGTypedPushSystem_of_noAdv (ORes 1 Sid X Val nonFuncLog) _ S ∅ Z κ z hno (hc 0)
         (extQueryBounded_bindTarget (B := OSt Sid 1 X Val) (inside D)
-          (obsROFalseProto_isBounded D κ ∅).isExtQueryBounded) (hc 0) hf₂]
+          (obsROFalseProto_isBounded D κ ∅).isExtQueryBounded) hf₂]
   exact gAdvantage_obsROSelfLog_nonFunc_oneQuery_eq_one t x₀ D hf hp A S κ z
 
 end ObsGlobal
@@ -612,14 +569,12 @@ theorem localObsRO_typedPush_fuel_sharpness {X Val : Type} [DecidableEq X] [Fint
     let S := ucTypedPushSystem (localObsROLogProto X Val nonFuncLog) A ∅
       (localObsROProbeEnv X x₀) κ
     (run S z fuel).eval none = 1 ∧ (run S z 3).eval none = 0 := by
-  let S := ucTypedPushSystem (localObsROLogProto X Val nonFuncLog) A ∅ (localObsROProbeEnv X x₀) κ
-  have h2 : (run S z 2).eval = PMF.pure none :=
-    eval_run_ucTypedPush_of_start _ A ∅ _ κ 1 z rfl fun _ _ _ _ =>
-      eval_runFrom_node_one_none S _ rfl rfl (Finset.notMem_empty _)
-  exact ⟨by rw [eval_run_eq_pure_none_of_le S z (Nat.le_of_lt_succ hf) h2, PMF.pure_apply_self],
-    eval_run_partyOnly_none_zero _ A ∅ _ κ z _ (localObsROProbeEnv_eq_lift x₀ κ z)
-      (isCostBounded_seq_one (spec := UC.partySpec 1 X Bool) ((0 : Fin 1), x₀) (·.getD false))
-      le_rfl⟩
+  refine ⟨?_, ?_⟩
+  · rw [ucTypedPushSystem, eval_run_execSystem_party_eq_none _ _ ∅ κ rfl hf, PMF.pure_apply_self]
+  · rw [ucTypedPushSystem, eval_run_execSystem_of_partyOnly _ _ ∅ _ κ z A (fuel := 3)
+      (localObsROProbeEnv_partyOnly x₀ κ z)
+      (ext_of_total (localObsROProbeEnv_isQueryBounded X x₀ κ z)) le_rfl, PMF.map_apply]
+    simp
 
 /-- **Exact `(1, 1, 2)` vs. `(1, 1, 1)` probe fuel sharpness (`9` vs. `8` and `7` vs. `6`).** -/
 theorem obsROCheckObserve_typedPush_probe_fuel_sharpness {n : ℕ} {Sid X Val : Type}
@@ -646,13 +601,10 @@ theorem obsROCheckObserve_typedPush_probe_fuel_sharpness {n : ℕ} {Sid X Val : 
       (obsROCheckObserveProto_isBounded t D hf hp κ {i}).isExtQueryBounded)
     (extQueryBounded_bindTarget (B := OSt Sid n X Val) (inside D)
       (obsROReaderProto_isBounded t D hp κ {i}).isExtQueryBounded)
-    (eval_run_gAdvPartyProbe_eight_none _ _ (Finset.mem_singleton_self i) x₀ κ z
-      (.component ⟨t, some i⟩, .hash t x₀) (fun _ => (.component ⟨t, none⟩, .observe))
-      (fun v log? s => (cond log?.isSome (some v) none, s)) fun _ => by
-        simp [bindTarget, obsROCheckObserveProto, inside, StateT.run, ProbOracleComp.simulate_map])
-    (eval_run_gAdvPartyProbe_six_none _ _ (Finset.mem_singleton_self i) x₀ κ z
-      (.component ⟨t, some i⟩, .hash t x₀) (fun v s => (some v, s)) fun _ => by
-        simp [bindTarget, obsROReaderProto, inside, StateT.run, ProbOracleComp.simulate_map])
+    (eval_run_gAdvPartyProbe_none _ _ {i} i x₀ κ z 2 (fun _ => Finset.mem_singleton_self i)
+      fun _ _ => hasMinExtQueries_bindTarget (B := OSt Sid n X Val) (inside D) fun _ _ => trivial)
+    (eval_run_gAdvPartyProbe_none _ _ {i} i x₀ κ z 1 (fun _ => Finset.mem_singleton_self i)
+      fun _ _ => hasMinExtQueries_bindTarget (B := OSt Sid n X Val) (inside D) fun _ => trivial)
     hf₁ hf₂
 
 end ObsSharpness
@@ -679,9 +631,8 @@ private example (C : Finset (Fin 2)) :
     ⟨obsROReplayEnv_isPPT _ _ 0 [true], execCap_obsROTranscriptProto_of_cost _ _ _ net hA.1
       (UC.adversaryRequestCostBounded_dummyAdversary 2 net) C
       (obsROReplayEnv_hasPolyRequestCost _ _ 0 [true])⟩
-  have hZ : ∀ κ z, ProbOracleComp.IsQueryBounded
-      (obsROReplayEnv (n := 2) (X := List Bool) (Val := Bool) 0 [true] κ z) 2 :=
-    fun _ _ => isCostBounded_seq_two _ (fun _ => _) (fun _ _ => _) fun _ => le_rfl
+  have hZ := fun κ z => obsROReplayEnv_isExtQueryBounded (n := 2) (X := List Bool) (Val := Bool)
+    0 [true] κ z
   have hAb := fun _ : ℕ => Machine.isExtQueryBounded_id
     (UC.netSpec (UC.RoutedNetQ 2 (List Bool) Unit)
       (UC.RoutedNetR Bool (List (List Bool × Bool))))

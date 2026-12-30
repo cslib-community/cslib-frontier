@@ -800,22 +800,8 @@ def progRODerangeProgProto (X Val : Type) (t : Sid) (D : Set (Position Sid 1))
     GlobalProtocol 1 X Val Unit Unit (Inside D (Reply Sid (fun _ : X => Val))) :=
   progROOverwriteProto X Val t D ht_ctrl ht_party (fun v => pure (f v))
 
-/-- `progROFreshProgProto` makes at most `3` total calls per activation (`2` setup queries plus `1`
-fresh uniform sample). -/
-theorem progROFreshProgProto_isBounded (X Val : Type) [Fintype Val] [Nonempty Val]
-    (t : Sid) (D : Set (Position Sid 1))
-    (ht_ctrl : (⟨t, none⟩ : Position Sid 1) ∈ D) (ht_party : (⟨t, some 0⟩ : Position Sid 1) ∈ D)
-    (κ : ℕ) (C : Finset (Fin 1)) :
-    (progROFreshProgProto X Val t D ht_ctrl ht_party κ C).IsBounded 3 :=
-  ⟨.pure _ 3, fun
-    | .inl _, _ => ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        (Machine.isQueryBounded_sample
-          ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _))).bind fun _ =>
-          (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)
-    | .inr _, _ => .pure _ 3⟩
-
-/-- `progROFreshProgProto` makes at most `2` external setup queries per activation (strictly tighter
-than its `3`-call total bound). -/
+/-- `progROFreshProgProto` makes at most `2` external setup queries per activation (its fresh
+uniform sample is a private coin draw). -/
 theorem progROFreshProgProto_isExtQueryBounded (X Val : Type) [Fintype Val] [Nonempty Val]
     (t : Sid) (D : Set (Position Sid 1))
     (ht_ctrl : (⟨t, none⟩ : Position Sid 1) ∈ D) (ht_party : (⟨t, some 0⟩ : Position Sid 1) ∈ D)

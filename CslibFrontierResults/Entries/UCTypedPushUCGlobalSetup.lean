@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.Bridge
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetupBridge
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.GlobalRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.ObservableRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.ProgrammableRO
@@ -19,17 +19,18 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.P
 open Cslib.Crypto.Protocols.UC.TypedPush
 
 register_result "uc-typedpush-uc-global-setup-bridge" where
-  title := "Embedded typed-push adversary-free equivalences and composition-budget bridge helpers"
+  title := "Embedded typed-push global-setup composition-budget and k-query probe-timeout helpers"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [extQueryBounded_globalPortCompose, typedPush_compose_auth_zero,
-    eval_run_ucTypedPush_of_partyOnly, eval_run_ucGTypedPush_of_partyGlobal,
-    probe_fuel_sharpness_of_none]
+    eval_run_gAdvPartyProbe_none, probe_fuel_sharpness_of_none]
   review := .recorded
-  scope := "Original formulation (no hardness assumption) in wrapper-only ucTypedPushSystem and \
-    ucGTypedPushSystem (no arbitrary native push components; no ITM UC/GUC equivalence). \
-    Adversary-free exact-fuel equivalences need no query bound on A or S."
+  scope := "Original formulation (no hardness assumption) in wrapper-only ucGTypedPushSystem (no \
+    arbitrary native push components; no ITM UC/GUC equivalence). Covers GlobalPort.compose \
+    external-query preservation, zero-error authenticated composition transfer, and inductive \
+    2 * k + 4 probe-timeout sharpness; adversary-free equivalences live in TypedPush.PartyOnly and \
+    TypedPush.GlobalSetup."
 
 register_result "uc-typedpush-uc-global-setup-global-ro" where
   title := "Embedded typed-push (UC.TypedPush) lift of GlobalRO and plain-UC localRO executions"
@@ -86,7 +87,12 @@ register_result "uc-typedpush-uc-global-setup-programmable-ro" where
     localProgRO_typedPush_drift_indistinguishableWithin, localProgRO_typedPush_drift_advantage_eq,
     progROReinstall_typedPush_eq_reader, progROReinstall_typedPush_compose,
     isPPT_globalExec_progROReinstall_typedPush_of_fixedFinite,
-    progRO_typedPush_auth_within_one_eq_zero, progRO_typedPush_mismatch_advantages,
+    progRO_typedPush_auth_indep_within_one_eq_zero,
+    progRO_typedPush_auth_freshProg_within_one_eq_zero,
+    progRO_typedPush_auth_derangeProg_within_one_eq_zero,
+    progRO_typedPush_reader_indepTypedRO_advantage_eq,
+    progRO_typedPush_reader_freshProg_advantage_eq,
+    progRO_typedPush_reader_derangeProg_advantage_eq,
     progROReinstall_typedPush_probe_fuel_sharpness, localProgRO_typedPush_fuel_sharpness]
   review := .recorded
   scope := "Original wrapper-only embedded typed-push lift of UCGlobalSetup ProgrammableRO (no \

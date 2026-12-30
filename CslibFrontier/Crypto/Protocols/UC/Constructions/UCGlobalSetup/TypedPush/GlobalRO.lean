@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ExecCut
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.TypedPush.Bridge
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetupBridge
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.PartyOnly
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -50,46 +52,14 @@ local notation "GEnvD" => UC.GlobalEnvironment 1 Bits Bits RNQ RNR GROSpec
 
 section Budgets
 
-/-- `UC.localROProto outLen κ C` makes at most `1` total call per activation. -/
-theorem localROProto_isBounded (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 1)) :
-    (UC.localROProto outLen κ C).IsBounded 1 :=
-  isBounded_hybridClose _ _ rfl rfl
-    (fun _ _ _ s => UC.gRO_runFrom_isQueryBounded outLen κ _ s
-      (OracleComp.IsCostBounded.bind ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _))
-        fun _ => .pure _ 0))
-    (fun _ _ _ => .pure _ 1)
-
-/-- `(UC.indepROFunc outLen).toProtocol κ C` makes at most `1` total call per activation. -/
-theorem indepROFunc_isBounded (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 1)) :
-    ((UC.indepROFunc outLen).toProtocol κ C).IsBounded 1 := by
-  refine ⟨.pure _ 1, fun q ⟨k, cache⟩ => ?_⟩
-  rcases q with ⟨_, x⟩ | ⟨⟩
-  · change OracleComp.IsQueryBounded (ProbOracleComp.sample ((memoize
-      (fun _ => BitString.uniformBits (outLen k)) x).run cache >>= fun r =>
-      pure (some r.1, (k, r.2)))) 1
-    exact Machine.isQueryBounded_sample ((OracleComp.IsCostBounded.memoize _ x cache
-      (BitString.uniformBits_isQueryBounded (outLen k))).bind fun _ => .pure _ 0)
-  · exact .pure _ 1
-
-/-- `UC.localUncachedROProto outLen κ C` makes at most `1` total call per activation. -/
-theorem localUncachedROProto_isBounded (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 1)) :
-    (UC.localUncachedROProto outLen κ C).IsBounded 1 :=
-  isBounded_hybridClose_liftQuery _ _ rfl rfl (fun _ _ _ => rfl) (fun _ _ => rfl) fun _ _ => by
-    change OracleComp.IsQueryBounded (ProbOracleComp.sample ((fun v => (v, ())) <$>
-      BitString.uniformBits (outLen κ))) 1
-    exact Machine.isQueryBounded_sample ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (BitString.uniformBits_isQueryBounded (outLen κ)))
-
-/-- `UC.gROReaderProto κ C` makes at most `1` total call per activation. -/
-theorem gROReaderProto_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
+private theorem gROReaderProto_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
     (UC.gROReaderProto κ C).IsBounded 1 :=
   ⟨.pure _ 1, fun
     | .inl _, _ => (OracleComp.IsCostBounded.bind
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)) fun _ => .pure _ 0)
     | .inr _, _ => .pure _ 1⟩
 
-/-- `UC.flipROProto κ C` makes at most `1` total call per activation. -/
-theorem flipROProto_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
+private theorem flipROProto_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
     (UC.flipROProto κ C).IsBounded 1 :=
   ⟨.pure _ 1, fun
     | .inl _, _ => (OracleComp.IsCostBounded.bind
@@ -124,8 +94,10 @@ theorem localROProto_typedPush_indistinguishableWithin (outLen : ℕ → ℕ) {Q
         ucPullBridgeFuel bZ tA ≤ fuel₁ κ test.aux ∧ ucPullBridgeFuel bZ tA ≤ fuel₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame (UC.localROProto outLen) A fuel₁)
       (ucTypedPushGame (UC.indepROFunc outLen).toProtocol A fuel₂) Within 0 :=
-  typedPush_sameAdv_indistinguishableWithin A
-    (UC.localROProto_indistinguishableWithin_indepROFunc outLen A Within) hsuff
+  ucTypedPushGame_indistinguishableWithin
+    (UC.localROProto_indistinguishableWithin_indepROFunc outLen A Within)
+    (fun κ r t hw => match hsuff κ r t hw with | ⟨b, a, hZ, hA, hf₁, _⟩ => ⟨b, a, hZ, hA, hf₁⟩)
+    (fun κ r t hw => match hsuff κ r t hw with | ⟨b, a, hZ, hA, _, hf₂⟩ => ⟨b, a, hZ, hA, hf₂⟩)
 
 /-- Zero-error `PPTEnvBudget` `Profile.execCut` lift of `localROProto_execCut_pptBudget_witness`. -/
 theorem localROProto_typedPush_execCut_pptBudget (outLen : ℕ → ℕ) {Q R : Type}
@@ -149,7 +121,10 @@ theorem localROProto_typedPush_execCut_pptBudget (outLen : ℕ → ℕ) {Q R : T
           draw κ) = 0 := by
   have hw := UC.localROProto_execCut_pptBudget_witness outLen control minCap hA
   exact ⟨hw.eligible, hw.carry κ b C Z draw htest, le_antisymm
-    (typedPush_sampled_advantage_le (hw.bound κ b C Z draw htest) hZb hAb hAb hf₁ hf₂) zero_le⟩
+    ((congrArg₂ Game.advantage
+      (ucTypedPushSampled_eq_sampled _ A C Z fuel₁ draw hAb fun z hz => ⟨bZ z, hZb z hz, hf₁ z hz⟩)
+      (ucTypedPushSampled_eq_sampled _ A C Z fuel₂ draw hAb fun z hz => ⟨bZ z, hZb z hz, hf₂ z hz⟩))
+      |>.trans_le (hw.bound κ b C Z draw htest)) zero_le⟩
 
 /-- Zero-error `RuntimeBudget` `Profile.execCut` lift of `localROProto_execCut_runtime_witness`. -/
 theorem localROProto_typedPush_execCut_runtime (outLen : ℕ → ℕ) {Q R : Type}
@@ -173,7 +148,10 @@ theorem localROProto_typedPush_execCut_runtime (outLen : ℕ → ℕ) {Q R : Typ
           draw κ) = 0 := by
   have hw := UC.localROProto_execCut_runtime_witness outLen control minCap hA
   exact ⟨hw.eligible, hw.carry κ b C Z draw htest, le_antisymm
-    (typedPush_sampled_advantage_le (hw.bound κ b C Z draw htest) hZb hAb hAb hf₁ hf₂) zero_le⟩
+    ((congrArg₂ Game.advantage
+      (ucTypedPushSampled_eq_sampled _ A C Z fuel₁ draw hAb fun z hz => ⟨bZ z, hZb z hz, hf₁ z hz⟩)
+      (ucTypedPushSampled_eq_sampled _ A C Z fuel₂ draw hAb fun z hz => ⟨bZ z, hZb z hz, hf₂ z hz⟩))
+      |>.trans_le (hw.bound κ b C Z draw htest)) zero_le⟩
 
 /-- Asymptotic `Profile.execCut` lift of `localROProto_execCut_witness_indepROFunc`. -/
 theorem localROProto_typedPush_execCut (outLen : ℕ → ℕ) {Q R : Type} (control : UC.WordPort Q R)
@@ -192,7 +170,7 @@ theorem localROProto_typedPush_execCut (outLen : ℕ → ℕ) {Q R : Type} (cont
                 z (fuel₂ κ z)) := by
   have hw := UC.localROProto_execCut_witness_indepROFunc outLen control hA
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hAb hf₁ hf₂ =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb hAb hAb hf₁ hf₂⟩⟩
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb hAb hAb hf₁ hf₂⟩⟩
 
 /-- Closed strict-PPT (`IsPPT encBool`) law for the fueled real `localROProto` typed-push run. -/
 theorem isPPT_real_exec_localROProto_typedPush_execCut {outLen : ℕ → ℕ}
@@ -207,8 +185,7 @@ theorem isPPT_real_exec_localROProto_typedPush_execCut {outLen : ℕ → ℕ}
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel κ z) :
     IsPPT Turing.MultiTapeTM.encBool fun κ z =>
       exec (ucTypedPushSystem (UC.localROProto outLen) A C Z κ) z (fuel κ z) :=
-  (UC.isPPT_real_exec_localROProto_execCut hout control hA C hZ).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z) (hAb κ) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq (UC.isPPT_real_exec_localROProto_execCut hout control hA C hZ) hZb hAb hfuel
 
 /-- Closed strict-PPT (`IsPPT encBool`) law for the fueled ideal `indepROFunc` typed-push run. -/
 theorem isPPT_ideal_exec_indepROFunc_typedPush_execCut {outLen : ℕ → ℕ}
@@ -223,18 +200,17 @@ theorem isPPT_ideal_exec_indepROFunc_typedPush_execCut {outLen : ℕ → ℕ}
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel κ z) :
     IsPPT Turing.MultiTapeTM.encBool fun κ z =>
       exec (ucTypedPushSystem (UC.indepROFunc outLen).toProtocol S C Z κ) z (fuel κ z) :=
-  (UC.isPPT_ideal_exec_indepROFunc_execCut hout control hS C hZ).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z) (hSb κ) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq (UC.isPPT_ideal_exec_indepROFunc_execCut hout control hS C hZ) hZb hSb hfuel
 
-private def roSameKeyParty : ProbOracleComp (UC.partySpec 1 Bits Bits) Bool := do
-  let v₁ ← ProbOracleComp.query (spec := UC.partySpec 1 Bits Bits) ((0 : Fin 1), [])
-  let v₂ ← ProbOracleComp.query (spec := UC.partySpec 1 Bits Bits) ((0 : Fin 1), [])
-  return decide (v₁ = v₂)
+private theorem roSameKeyEnv_partyOnly (κ : ℕ) (z : Bits) :
+    ProbOracleComp.QueriesSatisfy (fun q => q.isLeft) (UC.roSameKeyEnv κ z) :=
+  OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ =>
+    OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ => .pure _
 
-private theorem roSameKeyEnv_eq_lift (κ : ℕ) (z : Bits) :
-    UC.roSameKeyEnv κ z = liftPartyOnly roSameKeyParty := by
-  simp only [UC.roSameKeyEnv, UC.queryParty, roSameKeyParty, liftPartyOnly,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+private theorem roSameKeyEnv_isQueryBounded (κ : ℕ) (z : Bits) :
+    OracleComp.IsQueryBounded (UC.roSameKeyEnv κ z) 2 :=
+  ((OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)
 
 /-- Exact plain-UC uncached-RO separation at exact minimal fuel `5`, for every (unbounded) `S`. -/
 theorem advantage_localRO_uncachedRO_typedPush_eq (outLen : ℕ → ℕ) (S : LAdv1 RNQ RNR)
@@ -244,10 +220,11 @@ theorem advantage_localRO_uncachedRO_typedPush_eq (outLen : ℕ → ℕ) (S : LA
         UC.roSameKeyEnv κ) z fuel₁).eval
       (exec (ucTypedPushSystem (UC.localUncachedROProto outLen) S ∅
         UC.roSameKeyEnv κ) z fuel₂).eval = 1 - (2⁻¹ : ℝ≥0) ^ outLen κ := by
-  have hp : ProbOracleComp.IsQueryBounded roSameKeyParty 2 :=
-    isCostBounded_seq_two _ (fun _ => _) (fun v₁ v₂ => decide (v₁ = v₂)) fun _ => le_rfl
-  rw [eval_exec_ucTypedPush_of_partyOnly _ _ ∅ _ κ z _ (roSameKeyEnv_eq_lift κ z) hp hf₁,
-      eval_exec_ucTypedPush_of_partyOnly _ _ ∅ _ κ z _ (roSameKeyEnv_eq_lift κ z) hp hf₂]
+  have hp := ext_of_total (roSameKeyEnv_isQueryBounded κ z)
+  have hpo := roSameKeyEnv_partyOnly κ z
+  rw [ucTypedPushSystem, ucTypedPushSystem,
+    eval_exec_execSystem_of_partyOnly _ _ ∅ _ κ z (UC.dummyAdversary 1 _ _) hpo hp hf₁,
+    eval_exec_execSystem_of_partyOnly _ _ ∅ _ κ z S hpo hp hf₂]
   exact UC.advantage_localRO_uncachedRO_roSameKeyEnv_eq outLen S κ z
 
 /-- Non-vacuity `Profile.execCut` separation between `localROProto` and `localUncachedROProto`. -/
@@ -284,24 +261,20 @@ end LocalRO
 
 section GlobalROSep
 
-private def roMismatchPG (q₀ : Bits) : ProbOracleComp (UC.partySpec 1 Bits Bits ⊕ₒ GROSpec) Bool :=
-  do
-    let pOut ← ProbOracleComp.query (spec := UC.partySpec 1 Bits Bits ⊕ₒ GROSpec) (.inl (0, q₀))
-    let gDig ← ProbOracleComp.query (spec := UC.partySpec 1 Bits Bits ⊕ₒ GROSpec) (.inr q₀)
-    return decide (pOut = some gDig)
+private theorem roMismatchEnv_noAdv {Q R : Type} (q₀ : Bits) (κ : ℕ) (z : Bits) :
+    ProbOracleComp.QueriesSatisfy (Sum.elim (fun q => q.isLeft) (fun _ => True))
+      (UC.roMismatchEnv (AdvQ := Q) (AdvR := R) q₀ κ z) :=
+  OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query rfl) fun _ =>
+    OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) fun _ => .pure _
 
-private theorem roMismatchEnv_eq_lift {Q R : Type} (q₀ : Bits) (κ : ℕ) (z : Bits) :
-    UC.roMismatchEnv (AdvQ := Q) (AdvR := R) q₀ κ z = liftPartyGlobal (roMismatchPG q₀) := by
-  simp only [UC.roMismatchEnv, roMismatchPG, liftPartyGlobal, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
-
-private theorem roMismatchPG_cost (q₀ : Bits) (tP : ℕ) :
-    OracleComp.IsCostBounded (noAdvEnvCost tP) (roMismatchPG q₀) (2 * tP + 4) :=
-  (isCostBounded_seq_two (w := noAdvEnvCost tP) (spec := UC.partySpec 1 Bits Bits ⊕ₒ GROSpec)
-    (.inl (0, q₀)) (fun _ => .inr q₀) (fun pOut gDig => decide (pOut = some gDig))
-    (fun _ => le_rfl)).mono (by
-      simp only [noAdvEnvCost]
-      omega)
+private theorem roMismatchEnv_cost {Q R : Type} (q₀ : Bits) (κ : ℕ) (z : Bits) (tP : ℕ) :
+    OracleComp.IsCostBounded (ucGNoAdvCost tP)
+      (UC.roMismatchEnv (AdvQ := Q) (AdvR := R) q₀ κ z) (2 * tP + 4) :=
+  ((OracleComp.IsCostBounded.query (cost := ucGNoAdvCost tP) _).bind fun _ =>
+    (OracleComp.IsCostBounded.query (cost := ucGNoAdvCost tP) _).bind fun _ =>
+      .pure _ 0).mono (by
+    simp only [ucGNoAdvCost, Sum.elim_inr, Sum.elim_inl]
+    omega)
 
 /-- Query minimality (`q = 1`): `gROReaderProto` (`≥ 7`) vs. `indepROFunc` (`≥ 5`). -/
 theorem gRO_typedPush_reader_indepRO_within_one_eq_zero (outLen : ℕ → ℕ) (C : Finset (Fin 1))
@@ -327,13 +300,12 @@ theorem gRO_typedPush_reader_indepRO_advantage_eq (outLen : ℕ → ℕ) (q₀ :
         (UC.roMismatchEnv q₀) κ) z fuel₁).eval
       (exec (ucGTypedPushSystem (UC.gRO outLen) (UC.indepROFunc outLen).toGlobalProtocol S ∅
         (UC.roMismatchEnv q₀) κ) z fuel₂).eval = 1 - (2⁻¹ : ℝ≥0) ^ outLen κ := by
-  rw [eval_exec_ucGTypedPush_of_partyGlobal (UC.gRO outLen) _ _ ∅ _ κ z _
-        (roMismatchEnv_eq_lift q₀ κ z) (gROReaderProto_isBounded κ ∅).isExtQueryBounded
-        (roMismatchPG_cost q₀ 1) hf₁,
-      eval_exec_ucGTypedPush_of_partyGlobal (UC.gRO outLen) _ _ ∅ _ κ z _
-        (roMismatchEnv_eq_lift q₀ κ z)
-        (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ ∅)
-        (roMismatchPG_cost q₀ 0) hf₂]
+  rw [eval_exec_ucGTypedPushSystem_of_noAdv (UC.gRO outLen) _ _ ∅ _ κ z
+        (roMismatchEnv_noAdv q₀ κ z) (roMismatchEnv_cost q₀ κ z 1)
+        (gROReaderProto_isBounded κ ∅).isExtQueryBounded hf₁,
+      eval_exec_ucGTypedPushSystem_of_noAdv (UC.gRO outLen) _ _ ∅ _ κ z
+        (roMismatchEnv_noAdv q₀ κ z) (roMismatchEnv_cost q₀ κ z 0)
+        (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ ∅) hf₂]
   exact UC.gRO_advantage_reader_indepRO_eq outLen q₀ S κ z
 
 /-- Refutes `ucGTypedPushGame` indistinguishability of `gROReaderProto` vs. `indepROFunc`. -/
@@ -375,12 +347,12 @@ theorem gRO_typedPush_reader_flipRO_advantage_eq_one {outLen : ℕ → ℕ} {κ 
         (UC.roMismatchEnv q₀) κ) z fuel₁).eval
       (exec (ucGTypedPushSystem (UC.gRO outLen) UC.flipROProto S ∅
         (UC.roMismatchEnv q₀) κ) z fuel₂).eval = 1 := by
-  rw [eval_exec_ucGTypedPush_of_partyGlobal (UC.gRO outLen) _ _ ∅ _ κ z _
-        (roMismatchEnv_eq_lift q₀ κ z) (gROReaderProto_isBounded κ ∅).isExtQueryBounded
-        (roMismatchPG_cost q₀ 1) hf₁,
-      eval_exec_ucGTypedPush_of_partyGlobal (UC.gRO outLen) _ _ ∅ _ κ z _
-        (roMismatchEnv_eq_lift q₀ κ z) (flipROProto_isBounded κ ∅).isExtQueryBounded
-        (roMismatchPG_cost q₀ 1) hf₂]
+  rw [eval_exec_ucGTypedPushSystem_of_noAdv (UC.gRO outLen) _ _ ∅ _ κ z
+        (roMismatchEnv_noAdv q₀ κ z) (roMismatchEnv_cost q₀ κ z 1)
+        (gROReaderProto_isBounded κ ∅).isExtQueryBounded hf₁,
+      eval_exec_ucGTypedPushSystem_of_noAdv (UC.gRO outLen) _ _ ∅ _ κ z
+        (roMismatchEnv_noAdv q₀ κ z) (roMismatchEnv_cost q₀ κ z 1)
+        (flipROProto_isBounded κ ∅).isExtQueryBounded hf₂]
   exact UC.gRO_advantage_reader_flipRO_eq_one hlen q₀ S z
 
 /-- Refutes `ucGTypedPushGame` indistinguishability of `gROReaderProto` vs. `flipROProto`. -/
@@ -408,7 +380,9 @@ private theorem eval_exec_localRO_roSameKey_pure_true (outLen : ℕ → ℕ) (A 
     (run (ucTypedPushSystem (UC.indepROFunc outLen).toProtocol A ∅ UC.roSameKeyEnv κ) z 5).eval =
       PMF.pure (some true) := by
   let S := ucTypedPushSystem (UC.indepROFunc outLen).toProtocol A ∅ UC.roSameKeyEnv κ
-  refine eval_run_ucTypedPush_of_start _ A ∅ UC.roSameKeyEnv κ 4 z rfl fun _ _ sP hsP => ?_
+  refine eval_run_ucTypedPushSystem_eq_pure_of_init (π := (UC.indepROFunc outLen).toProtocol)
+    (A := A) (C := ∅) (Z := UC.roSameKeyEnv) (κ := κ) fun _ _ sP hsP => ?_
+  rw [ProbComp.eval_map, runFrom_succ_env_of_pure S 4 rfl rfl rfl]
   dsimp only [UC.IdealFunctionality.toProtocol, UC.indepROFunc] at hsP
   supp_cases hsP
   refine eval_runFrom_node_support_pure S 3 rfl rfl (Finset.notMem_empty _) fun _ hx => ?_
@@ -438,17 +412,21 @@ theorem localRO_typedPush_fuel_sharpness (outLen : ℕ → ℕ) (A S : LAdv1 RNQ
     (run SR z fuel₁).eval none = 1 ∧ (run SR z 5).eval none = 0 ∧
       Game.advantage (exec SR z fuel₁).eval (exec SI z fuel₂).eval = 1 := by
   dsimp only
-  have hR := eval_run_eq_pure_none_of_le _ z (Nat.le_of_lt_succ hf₁)
-    (eval_run_twoParty_four_none (UC.localROProto outLen) A ∅ UC.roSameKeyEnv κ z rfl fun _ => rfl)
-  have h5R := eval_run_partyOnly_none_zero (UC.localROProto outLen) A ∅ UC.roSameKeyEnv κ z
-    roSameKeyParty (roSameKeyEnv_eq_lift κ z)
-    (isCostBounded_seq_two _ (fun _ => _) (fun v₁ v₂ => decide (v₁ = v₂)) fun _ => le_rfl) le_rfl
+  have hR : (run (ucTypedPushSystem (UC.localROProto outLen) A ∅ UC.roSameKeyEnv κ) z fuel₁).eval =
+      PMF.pure none :=
+    eval_run_execSystem_party_party_eq_none _ _ ∅ κ rfl hf₁
+  have h5R : (run (ucTypedPushSystem (UC.localROProto outLen) A ∅ UC.roSameKeyEnv κ) z 5).eval
+      none = 0 := by
+    rw [ucTypedPushSystem, eval_run_execSystem_of_partyOnly _ _ ∅ _ κ z A (fuel := 5)
+      (roSameKeyEnv_partyOnly κ z) (ext_of_total (roSameKeyEnv_isQueryBounded κ z)) le_rfl,
+      PMF.map_apply]
+    simp
   have hI5 := eval_exec_localRO_roSameKey_pure_true outLen S κ z
   have hI : (run (ucTypedPushSystem (UC.indepROFunc outLen).toProtocol S ∅ UC.roSameKeyEnv κ)
       z fuel₂).eval = PMF.pure (some true) :=
     (eval_run_eq_of_none_eq_zero _ z (by simp [hI5]) hf₂).trans hI5
   exact ⟨by simp [hR], h5R,
-    (Game.advantage_comm _ _).trans (advantage_eq_one_of_pure_true_none hI hR)⟩
+    by simpa [typedPushGame] using advantage_typedPushGame_of_eval_run_eq_pure hR hI⟩
 
 /-- Refutes `ucTypedPushGame` `ucWithinCalls` below `1` when `fuel₁ κ z < 5 ≤ fuel₂ κ z`. -/
 theorem not_localRO_typedPush_indistinguishableWithin_of_fuel_lt (outLen : ℕ → ℕ)
@@ -457,8 +435,7 @@ theorem not_localRO_typedPush_indistinguishableWithin_of_fuel_lt (outLen : ℕ �
     ¬ Game.IndistinguishableWithin (ucTypedPushGame (UC.localROProto outLen) A fuel₁)
       (ucTypedPushGame (UC.indepROFunc outLen).toProtocol S fuel₂) ucWithinCalls ε := by
   refine Game.IndistinguishableWithin.not_of_lt κ 2 ⟨∅, UC.roSameKeyEnv, z⟩
-    (isCostBounded_seq_two (spec := UC.execSpec 1 Bits Bits RNQ RNR)
-      (.inl (0, [])) (fun _ => .inl (0, [])) (fun v₁ v₂ => decide (v₁ = v₂)) fun _ => le_rfl) ?_
+    (roSameKeyEnv_isQueryBounded κ z) ?_
   obtain ⟨_, _, hsep⟩ := localRO_typedPush_fuel_sharpness outLen A S κ z hf₁ hf₂
   simpa only [ucTypedPushGame, typedPushGame, hsep] using hε
 
@@ -479,9 +456,10 @@ theorem gRO_typedPush_probe_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bits) 
     Nat.zero_lt_one rfl rfl rfl rfl
     (gROReaderProto_isBounded κ {0}).isExtQueryBounded
     (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ {0})
-    (eval_run_gAdvPartyProbe_six_none _ _ (Finset.mem_singleton_self 0) q₀ κ z q₀
-      (fun r s => (some r, s)) fun _ => rfl)
-    (eval_run_gAdvPartyProbe_four_none _ _ {0} 0 q₀ κ z)
+    (eval_run_gAdvPartyProbe_none _ _ {0} 0 q₀ κ z 1 (fun _ => Finset.mem_singleton_self 0)
+      fun _ _ _ => trivial)
+    (eval_run_gAdvPartyProbe_none _ _ {0} 0 q₀ κ z 0 (by omega)
+      fun _ _ => by simp [HasMinExtQueries])
     hf₁ hf₂
 
 /-- **Exact `roMismatchEnv` fuel sharpness (`7` vs. `6` and `5` vs. `4`)** for every `A`, `S`. -/
@@ -528,12 +506,18 @@ theorem gRO_typedPush_mismatch_fuel_sharpness (outLen : ℕ → ℕ) (q₀ : Bit
         (ProbOracleComp.IsQueryBounded.sample _) hcs).1
       simp at this
   exact ⟨by rw [eval_run_eq_pure_none_of_le SR z (Nat.le_of_lt_succ hf₁) hR6, PMF.pure_apply_self],
-    eval_run_partyGlobal_none_zero _ _ _ ∅ _ κ z _ (roMismatchEnv_eq_lift q₀ κ z)
-      (gROReaderProto_isBounded κ ∅).isExtQueryBounded (roMismatchPG_cost q₀ 1) le_rfl,
+    by
+      rw [eval_run_ucGTypedPushSystem_of_noAdv _ _ _ ∅ _ κ z (roMismatchEnv_noAdv q₀ κ z)
+        (roMismatchEnv_cost q₀ κ z 1) (gROReaderProto_isBounded κ ∅).isExtQueryBounded le_rfl,
+        PMF.map_apply]
+      simp,
     by rw [eval_run_eq_pure_none_of_le SI z (Nat.le_of_lt_succ hf₂) hI4, PMF.pure_apply_self],
-    eval_run_partyGlobal_none_zero _ _ _ ∅ _ κ z _ (roMismatchEnv_eq_lift q₀ κ z)
-      (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ ∅)
-      (roMismatchPG_cost q₀ 0) le_rfl⟩
+    by
+      rw [eval_run_ucGTypedPushSystem_of_noAdv _ _ _ ∅ _ κ z (roMismatchEnv_noAdv q₀ κ z)
+        (roMismatchEnv_cost q₀ κ z 0)
+        (toGlobalProtocol_isExtQueryBounded_zero (UC.indepROFunc outLen) κ ∅) le_rfl,
+        PMF.map_apply]
+      simp⟩
 
 end Sharpness
 
@@ -552,9 +536,8 @@ private example :
   have hT := UC.localROExecCutSource_tests_of_cost
     Turing.MultiTapeTM.ComputableInPolyTime.id'.polynomiallyBounded ctl hA.1 ∅
     UC.roSameKeyEnv_isPPT UC.roSameKeyEnv_hasPolyRequestCost
-  have hZb : ∀ κ z, ProbOracleComp.IsQueryBounded (UC.roSameKeyEnv κ z) 2 := fun _ _ =>
-    isCostBounded_seq_two (spec := UC.execSpec 1 Bits Bits RNQ RNR)
-      (.inl (0, [])) (fun _ => .inl (0, [])) (fun v₁ v₂ => decide (v₁ = v₂)) fun _ => le_rfl
+  have hZb : ∀ κ z, ProbOracleComp.IsQueryBounded (UC.roSameKeyEnv κ z) 2 := fun κ z =>
+    ext_of_total (roSameKeyEnv_isQueryBounded κ z)
   have hAb := fun _ : ℕ => Machine.isExtQueryBounded_id (UC.netSpec RNQ RNR)
   have he := localROProto_typedPush_execCut id ctl hA
   exact ⟨(he.2 ∅ _ hT).2 hZb hAb (fun _ _ => by decide) (fun _ _ => by decide),
