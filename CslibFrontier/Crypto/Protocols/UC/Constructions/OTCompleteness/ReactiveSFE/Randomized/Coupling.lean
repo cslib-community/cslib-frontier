@@ -385,7 +385,8 @@ private theorem bind_tapesPosterior_submit_rhs {κ : ℕ} {i₀ i : Fin n} {r₀
         (PMF.pure []) = Function.update (g.roundPosterior (wRand κ) i₀) r₀ (PMF.pure []) :=
     funext fun r => if hrr : r = r₀ then by simp [hrr] else
       (Function.update_of_ne hrr ..).trans <| (roundPosterior_eq_of_eq (fun j => by
-        simp [b, List.lookup_cons_eq_ite, show (r, j) ≠ (r₀, i) from (hrr <| congrArg Prod.fst ·)])
+        simp only [b, List.lookup_cons_eq_ite,
+          show (r, j) ≠ (r₀, i) from (hrr <| congrArg Prod.fst ·), ↓reduceIte])
         (ht r hrr) (Function.update_of_ne hrr ..)).trans (Function.update_of_ne hrr ..).symm
   rw [ReactiveRandSFEState.onInput, ite_eq_left (by simp [hg.secParam_eq, hr₀, hx, hnone])]
   dsimp only
