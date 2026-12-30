@@ -475,11 +475,6 @@ end ConcreteSecurity
 
 /-! ### Asymptotic and execution-capped (`Profile.execCut`) push realizations -/
 
-private theorem ucPullBridgeFuel_mono_right (bZ : ℕ) {t t' : ℕ} (h : t ≤ t') :
-    ucPullBridgeFuel bZ t ≤ ucPullBridgeFuel bZ t' := by
-  unfold ucPullBridgeFuel
-  gcongr
-
 section ExecCut
 
 variable (F : DecodablePrimeOrderGroupFamily) (dd : Decoder F.encDesc)
@@ -516,7 +511,7 @@ theorem close_voprfSampled_typedPush_of_gapCDH_oneMoreGapDH_of_cost
   typedPush_of_close (close_voprfSampled_of_gapCDH_of_oneMoreGapDH_of_cost F dd hgen hout hA ha C
       hInv hGap hOM hZ hz)
     hqZ hqA (fun κ => (hqA κ).comp (voprfSimSampled_isExtQueryBounded F out κ C))
-    (fun κ z => (ucPullBridgeFuel_mono_right _ (by omega)).trans (hfuel κ z)) hfuel
+    (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega)).trans (hfuel κ z)) hfuel
 
 section Steady
 
@@ -552,7 +547,7 @@ theorem voprfSampled_typedPush_execCut_of_gapCDH_oneMoreGapDH
   exact ⟨hw.eligible, fun C Z hT => ⟨hw.carry C Z hT, fun hqZ hqA hfuel =>
     typedPush_of_close (hw.close C Z hT) hqZ hqA
       (fun κ => (hqA κ).comp (voprfSimSampled_isExtQueryBounded F out κ C))
-      (fun κ z => (ucPullBridgeFuel_mono_right _ (by omega)).trans (hfuel κ z)) hfuel⟩⟩
+      (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega)).trans (hfuel κ z)) hfuel⟩⟩
 
 /-- **Execution-capped push realization under `GapCDH`** for any corruption policy excluding `{1}`
 (`∅`, `{0}`, `{0, 1}`), deriving negligible expected inverse group order from `GapCDH.cdh`. -/
@@ -637,7 +632,7 @@ theorem voprfSampled_typedPush_dummy_execCut_of_gapCDH_oneMoreGapDH (C : Finset 
       protocolCap_fvoprf_voprfSimSampled F dd hgen hout C hB.polyBounded hqZ⟩,
     B, hB, fun hfuel => typedPush_of_close hcl' hqZ (fun _ => Machine.isExtQueryBounded_id _)
       (fun κ => voprfSimSampled_isExtQueryBounded F out κ C)
-      (fun κ z => (ucPullBridgeFuel_mono_right _ (by omega)).trans (hfuel κ z)) hfuel⟩
+      (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega)).trans (hfuel κ z)) hfuel⟩
 
 end ExecCut
 
@@ -691,17 +686,6 @@ private theorem eval_runFrom_proto_two_eq_none {n : ℕ} {In Out NetQ NetR AdvQ 
   simp only [runFrom_zero, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
   drop_uniform with o
   cases o.1 <;> exact congrArg PMF.pure ho
-
-private theorem advance_sample_bind {ι α β : Type} {spec : ι → Type} (c : ProbComp α)
-    (k : α → ProbOracleComp spec β) :
-    UC.advance (ProbOracleComp.sample c >>= k) = c >>= fun a => UC.advance (k a) := by
-  induction c using OracleComp.induction with
-  | pure a => simp [ProbOracleComp.sample_pure]
-  | query_bind m cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind, bind_assoc,
-      show (OracleComp.query m : ProbComp (Fin (m + 1))) = ProbComp.unifFin m from rfl,
-      ProbOracleComp.sample_unifFin, ← PFunctor.FreeM.bind_eq_bind, UC.advance_sample, bind_assoc]
-    exact bind_congr ih
 
 private theorem eval_run_voprf_dummy_probe_four (F : DecodablePrimeOrderGroupFamily)
     (π : Protocol 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
@@ -761,7 +745,7 @@ private theorem eval_run_voprfSimSampled_probe_six (F : DecodablePrimeOrderGroup
   simp only [voprfSimInitCoreSampled, h0, ↓reduceIte, VOPRFState.toStatus, s₀, Option.isSome_none,
     bind_assoc, pure_bind, beq_self_eq_true, voprfSimSyncBlindedSampled, Bool.false_eq_true,
     ite_self, voprfSimHandleNetSampled, voprfSimHandleNet, not_false_eq_true, Option.isNone_none,
-    and_self, queryNet, ProbOracleComp.query, advance_sample_bind, map_bind,
+    and_self, queryNet, ProbOracleComp.query, UC.advance_sample_bind, map_bind,
     ProbComp.eval_bind] at ho'
   obtain ⟨_, _, hk⟩ := (PMF.mem_support_bind_iff _ _ _).mp ho'
   have hk' : o = (.emit .netQuery _, UCAdvState.waiting _) := (PMF.mem_support_pure_iff _ _).mp hk
