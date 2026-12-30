@@ -33,7 +33,7 @@ register_result "odonnell-regularity-examples" where
     subspace of codimension k = finrank Bool (orthogonal H) is 2^(-k)-regular; for even arity 2m, \
     the {0, 1}-valued functions IP_{2m} and CQ_{2m} are 2^(-m - 1)-regular; and for odd arity \
     n = 2m + 1, Maj_n is (1 / √n)-regular via Nat.centralBinom_sq_mul_le. The random-function \
-    reference to Proposition 6.1 is not included in this entry."
+    case (Proposition 6.1) is registered separately in odonnell-random-function-regularity."
 
 register_result "odonnell-small-bias-subspace-examples" where
   title := "Maximal bias of proper affine subspaces and exact bias of {0, 1^n}"
