@@ -11,6 +11,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Exchange
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Bridge
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Family
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Zero
 
 /-! # Collected results: hybrid clause exchange versus semantic rounding -/
 
@@ -87,10 +88,10 @@ register_result "coupled-flow-majority-direct" where
   ]
   review := .recorded
   scope := "Bounds for any coupled-flow base that survives at width d, without the exchange game. \
-    For t ≤ d, the number of degree-t supports with at most w copies per block is at most the \
-    rank of the degree-t functions on the lift modulo degree-d consequences of the lifted rows. \
-    When every row meets at most 3 columns, w ≥ 1, r ≥ 1, scale(w) r ≤ d and 4r ≤ N, a semantic \
-    depth-four refutation over GF(2) of the lifted rows whose factors have degree at most w has at \
-    least exp(loss(w) r^(w + 1) / N^w) / 2 distinct nonzero product functions. A \
-    resolution-over-parities refutation of size s whose clauses are \
-    admissible inputs gives a hybrid certificate of size at most s."
+    When every row meets at most d columns and t ≤ d, the number of degree-t supports with at \
+    most w copies per block is at most the rank of the degree-t functions on the lift modulo \
+    degree-d consequences of the lifted rows. When every row meets at most 3 columns, w ≥ 1, \
+    scale(w) r ≤ d and 4r ≤ N, a semantic depth-four refutation over GF(2) of the lifted rows \
+    whose factors have degree at most w has at least exp(loss(w) r^(w + 1) / N^w) / 2 distinct \
+    nonzero product functions. For w ≥ 1, a resolution-over-parities refutation of size s whose \
+    clauses are admissible inputs gives a hybrid certificate of size at most s."

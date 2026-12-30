@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Bridge
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DisjointConjunction
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DisjointConjunction
 
 /-!
 # Degree-zero reduction to unlifted coupled-flow exchange

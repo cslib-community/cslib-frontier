@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Nat.SubPow
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Semantic
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.PCR
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Semantic
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
 
 /-!
 # Mixed clause exchange on majority-w lifts
@@ -69,7 +70,7 @@ private theorem Certificate.check (cert : Certificate H P C Γ s) (r : ℕ)
 
 open Classical in
 /-- A single set of footprints works for the entire tree. -/
-theorem Hybrid.tree (proof : Hybrid w H P Γ s) (st : Stable H F)
+private theorem Hybrid.tree (proof : Hybrid w H P Γ s) (st : Stable H F)
     (width : ∀ j, #(incidentAt H j) ≤ 3) (pos : 0 < w) (hd : scale w * r ≤ d) (hr : 0 < r)
     (hn : 4 * r ≤ Fintype.card I)
     (budget : 2 * (s : ℝ) < Real.exp (rate w (Fintype.card I) r)) :
@@ -132,9 +133,18 @@ open Classical in
 /-- Unrestricted chronological clause exchange with unlimited changes
 between the two publication modes. -/
 theorem hybrid_exp (h : Survives H d) (width : ∀ j, #(incidentAt H j) ≤ 3)
-    (pos : 0 < w) (hd : scale w * r ≤ d) (hr : 0 < r) (hn : 4 * r ≤ Fintype.card I)
+    (pos : 0 < w) (hd : scale w * r ≤ d) (hn : 4 * r ≤ Fintype.card I)
     (tree : Hybrid w H ∅ ∅ s) :
     Real.exp (rate w (Fintype.card I) r) ≤ 2 * s := by
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · have one : 1 ≤ s := by
+      cases tree with
+      | stop done => exact absurd done (Set.notMem_empty _)
+      | query => omega
+      | send => omega
+    simp only [rate, mass, Nat.cast_zero, ne_eq, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+      not_false_eq_true, zero_pow, zero_div, Real.exp_zero]
+    exact_mod_cast (show 1 ≤ 2 * s by omega)
   by_contra! small
   obtain ⟨F,st,he⟩ := saturated h
   obtain ⟨M,card,block⟩ := tree.tree st width pos hd hr hn small
@@ -212,7 +222,7 @@ theorem Hybrid.sound (tree : Hybrid w H P Γ s) {x : Word w I}
 open Classical in
 /-- Completeness by a raw decision tree, as in CoupledFlow.Exchange. -/
 private theorem complete (hn : ¬ ∃ x : Word w I, Cover H (decode x)) (P : Msg w I)
-    (S : Finset (Raw w I)) (fixed : ∀ i ∉ S, ∃ v, (i,v) ∈ P) :
+    (S : Finset (Raw w I)) (fixed : ∀ i ∉ S, ∃ v, (i, v) ∈ P) :
     ∃ s, Hybrid w H P ∅ s := by
   induction S using Finset.induction_on generalizing P with
   | empty =>
@@ -292,7 +302,7 @@ theorem coupled_flow_hybrid (w : ℕ) (pos : 0 < w) (r₀ : ℕ) :
     · simp [he]
     exact (cub.2.2 _ he).le
   refine le_trans (Real.exp_le_exp.mpr ?_)
-    (hybrid_exp surv.survives row pos le_rfl hq (by omega) tree)
+    (hybrid_exp surv.survives row pos le_rfl (by omega) tree)
   have sp : 0 < scale w := by unfold scale; omega
   refine rate_lower (hq.trans_le hn) (by positivity) ?_
   have h := size_bound (by omega) card

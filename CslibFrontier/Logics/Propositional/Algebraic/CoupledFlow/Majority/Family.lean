@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Zero
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Zero
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
 
 /-!
 # Simultaneous coupled-flow family across all bottom degrees
@@ -71,7 +73,7 @@ private theorem all_degrees (h : Survives H d) (width : ∀ j, #(incidentAt H j)
     exact_mod_cast Nat.mul_le_mul_right (Fintype.card I)
       (by decide : 2 ≤ 2 * bits (max 1 0))
   rw [max_eq_right pos]
-  exact hybrid_exp h width pos fit hr (by omega) tree
+  exact hybrid_exp h width pos fit (by omega) tree
 
 open Classical in
 /-- Choose the cubic exact-cover instance before choosing w.

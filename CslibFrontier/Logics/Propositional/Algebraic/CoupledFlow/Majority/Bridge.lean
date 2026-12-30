@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
 
 /-!
 # CNF and resolution-over-parity bridges for majority-w lifts
@@ -107,18 +108,6 @@ theorem pin_initial (l : Literal (Raw w I)) (mem : l ∈ P ∨ l ∈ C) :
     simp only [Set.mem_ofPred_eq,he l.1 (mem_singleton_self _)]
 
 open Classical in
-/-- Rank after pruning and adding past clauses, whenever a small safe
-extension would falsify the proposed publication. -/
-theorem Context.pinned_rank (ctx : Context H F a b P C Γ r) {t : ℕ} (ht : t ≤ d) :
-    let G := badSource b '' Initial H P C Γ
-    let R := ((cubeDerivableModulo ⊥ G d).comap (lowDegree K₂ (Raw w I) d).subtype).mkQ
-    (supports w I t).card ≤ Module.finrank K₂ (LinearMap.range
-      (R ∘ₗ Submodule.inclusion (lowDegree_mono ht))) := by
-  have res := rank_lower ctx.raw_axioms.2
-    (local_hard ctx.stable ctx.live (by have := ctx.pos; have := ctx.room; omega)) ht
-  exact res
-
-open Classical in
 /-- The nonempty exact-cover rows, evaluated on the lifted Boolean cube. -/
 def liftedRows (w : ℕ) (H : I → Finset J) : Set (Word w I → K₂) :=
   (fun j => fun x => if tally (incidentAt H j) (decode x) = 1 then (0 : K₂) else 1) ''
@@ -137,28 +126,34 @@ private theorem flow_projects (width : ∀ j, #(incidentAt H j) ≤ d) :
 
 open Classical in
 /-- A direct rank bound for any surviving coupled-flow base. -/
-theorem flow_rank (h : Survives H d) (hd : 0 < d)
+theorem flow_rank (h : Survives H d)
     (width : ∀ j, #(incidentAt H j) ≤ d) {t : ℕ} (ht : t ≤ d) :
     let R := ((cubeDerivableModulo ⊥ (liftedRows w H) d).comap
       (lowDegree K₂ (Raw w I) d).subtype).mkQ
     (supports w I t).card ≤ Module.finrank K₂ (LinearMap.range
       (R ∘ₗ Submodule.inclusion (lowDegree_mono ht))) := by
   obtain ⟨F,st,he⟩ := saturated h
-  exact rank_lower (flow_projects width) (local_hard st he hd) ht
+  exact rank_lower (flow_projects width) (local_hard st he) ht
 
 open Classical in
 /-- Direct semantic depth-four lower bound with bottom degree w.
 This counts only distinct nonzero product functions, with no administrative charge. -/
 theorem flow_semantic (h : Survives H d) (width : ∀ j, #(incidentAt H j) ≤ 3)
-    (pos : 0 < w) (hd : scale w * r ≤ d) (hr : 0 < r) (hn : 4 * r ≤ Fintype.card I)
+    (pos : 0 < w) (hd : scale w * r ≤ d) (hn : 4 * r ≤ Fintype.card I)
     {l : ℕ} (π : Fin l → SigmaPiSigmaPi (Raw w I)) (hw : Bottom π)
     (pr : IsSemanticRefutation ((fun g => {x | g x = 0}) '' liftedRows w H)
       (fun j => {x | (π j).eval x = 0})) :
     Real.exp (loss w * mass w (Fintype.card I) r) ≤ 2 * (topProductTerms π).ncard := by
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · have one : (1 : ℝ) ≤ (topProductTerms π).ncard := by
+      exact_mod_cast one_le_ncard_topProductTerms pr
+    simp only [mass, Nat.cast_zero, ne_eq, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+      not_false_eq_true, zero_pow, zero_div, mul_zero, Real.exp_zero]
+    linarith
   obtain ⟨F,st,he⟩ := saturated h
   have room := (scale_min w r).trans hd
   have row (j : J) : #(incidentAt H j) ≤ d := (width j).trans (by omega)
-  refine term_bound pos (flow_projects row) (local_hard st he (by omega)) ?_ hd hr hn π hw pr
+  refine term_bound pos (flow_projects row) (local_hard st he) ?_ hd hn π hw pr
   rintro _ ⟨j,hj,rfl⟩
   refine mem_lowDegree_of_dependsOn (S := incidentAt H j ×ˢ (univ : Finset (Fin (bits w)))) ?_
     (by rw [card_product, card_univ, Fintype.card_fin]

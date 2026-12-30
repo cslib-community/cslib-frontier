@@ -81,19 +81,19 @@ theorem agree.decode_eq {U : Finset I} {x y : Word w I} (h : agree U x y) :
 
 omit [Fintype I] in
 open Classical in
-theorem agrees.decode_eq {x : Word w I} (h : b.agrees x) :
+private theorem agrees.decode_eq {x : Word w I} (h : b.agrees x) :
     matchesOn b.base (decode x) := agree.decode_eq (U := b.vars) h
 
 omit [Fintype I] in
 open Classical in
-theorem decode_put {x : Word w I} {z : I → Bool} (h : decode x = z)
+private theorem decode_put {x : Word w I} {z : I → Bool} (h : decode x = z)
     (hz : matchesOn b.base z) : decode (b.put x) = z := by
   funext i
   by_cases hi : i ∈ b.vars
   · exact (agrees.decode_eq (b.put_agree x) i hi).trans (hz i hi).symm
   simpa only [decode,Pin.put,ite_eq_right hi] using congrFun h i
 open Classical in
-theorem Context.earlier (ctx : Context H F a b P C Γ r) {T : Msg w I} (ht : T ∈ Γ)
+private theorem Context.earlier (ctx : Context H F a b P C Γ r) {T : Msg w I} (ht : T ∈ Γ)
     (small : #(scope T) ≤ 2 * r) (x : Word w I)
     (hx : Allowed H F b.base (b.vars ∪ scope T) (decode (b.put x))) :
     ¬ Holds T (b.put x) := by
@@ -109,7 +109,7 @@ open Classical in
 /-- After pinning b, every source is local in at most 3r blocks and is
 satisfied under every section at any allowed completion of those blocks
 and the pins. Long earlier clauses are already true on the whole section. -/
-theorem Context.source (ctx : Context H F a b P C Γ r) {R : Set (Word w I)}
+private theorem Context.source (ctx : Context H F a b P C Γ r) {R : Set (Word w I)}
     (src : R ∈ Sources H P C Γ) :
     ∃ U : Finset I, #U ≤ 3 * r ∧
       (∀ x y, agree U x y → (b.put x ∈ R ↔ b.put y ∈ R)) ∧
@@ -166,7 +166,7 @@ theorem agree.pick {S T : Finset (Raw w I)} {x y : I → Bool} {U : Finset I}
   fun i hi => by simp [Majority.pick, h i.1 hi]
 
 open Classical in
-theorem allowed_sub {S U : Finset I} {x} (sub : S ⊆ U)
+private theorem allowed_sub {S U : Finset I} {x} (sub : S ⊆ U)
     (hx : Allowed H F b.base U x) : Allowed H F b.base S x :=
   ⟨hx.1,fun j hj h => hx.2.1 j hj (h.trans sub),
     fun u hu h => hx.2.2 u hu (h.trans sub)⟩

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Rank
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Exchange
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import CslibFrontier.Foundations.Data.Finset.FrequentMember
 import CslibFrontier.Foundations.Data.Nat.SubPow
@@ -39,9 +38,22 @@ def Local (K : Type) [Field K] (H : I → Finset J) (F : Set (Pattern I d)) (b :
     Set ((I → Bool) → K) :=
   {f | ∃ U : Finset I, #U ≤ d ∧ DependsOn f U ∧ ∀ x, Allowed H F b U x → f x = 0}
 open Classical in
-theorem local_hard (st : Stable H F) {b : Pattern I d} (ok : b ∉ F) (hd : 0 < d) :
+theorem local_hard (st : Stable H F) {b : Pattern I d} (ok : b ∉ F) :
     (1 : (I → Bool) → K) ∉ cubeDerivable (Local K H F b) d := by
   classical
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · obtain ⟨x, hx⟩ := realizePattern st ok ∅ (by simp)
+    intro der
+    have zero : cubeDerivable (Local K H F b) 0 ≤ ⊥ := by
+      refine cubeDerivable_le (fun f ⟨U, hu, dep, van⟩ _ => ?_) (fun _ p hp _ => by
+        rw [Submodule.mem_bot] at hp ⊢
+        rw [hp, mul_zero])
+      obtain rfl := card_eq_zero.mp (Nat.le_zero.mp hu)
+      rw [Submodule.mem_bot]
+      funext y
+      rw [show f y = f x from dep (by simp), van x hx]
+      rfl
+    exact one_ne_zero (congrFun ((Submodule.mem_bot K).mp (zero der)) x)
   intro der
   let L := Local K H F b
   obtain ⟨S,sub,span⟩ := (Submodule.fg_span_iff_fg_span_finset_subset L).mp
@@ -183,7 +195,7 @@ theorem trim (st : Stable H F) (hb : safe F b) (S : Finset I)
 open Classical in
 /-- An arbitrary chosen raw coordinate in a new block can be set either
 way while respecting some legal base extension, even at a forced base bit. -/
-theorem grow (hw : 0 < w) (st : Stable H F) (ha : safe F a) (room : #a.vars < d)
+private theorem grow (hw : 0 < w) (st : Stable H F) (ha : safe F a) (room : #a.vars < d)
     (v : Raw w I) (free : v.1 ∉ a.vars) (bit : Bool) :
     ∃ b, safe F b ∧ Ext a b ∧ #b.vars ≤ #a.vars + 1 ∧ v.1 ∈ b.vars ∧ b.word v = bit := by
   have sm : #(insert v.1 a.vars) ≤ d := (card_insert_le _ _).trans room
@@ -201,8 +213,8 @@ theorem grow (hw : 0 < w) (st : Stable H F) (ha : safe F a) (room : #a.vars < d)
   · simpa only [decode,y,ite_eq_right h] using (maj_free hw v.2 bit (x i)).symm
 
 open Classical in
-/-- If all coordinates of a clause are on the current path, resample
-outside that path without losing its truth. -/
+/-- A bit query at any raw coordinate `v` can be answered on a narrow path: some safe
+extension `c` of `a` hits the path `P` extended by the answer `(v, bit)`. -/
 theorem choose_query (hw : 0 < w) {P : Msg w I} (st : Stable H F) (ha : #a.vars ≤ r)
     (hd : 12 * r ≤ d) (hr : 0 < r) (e : Ext a b) (hb : safe F b) (hp : Hit b P)
     (np : Narrow a r P) (v : Raw w I) :

@@ -616,6 +616,14 @@ public theorem footprint_bound (ls : List (MvPolynomial (Literal I) K)) :
     rw [PC.size_cons, footprint, List.toFinset_cons, biUnion_insert]
     exact (card_union_le _ _).trans (Nat.add_le_add card_image_le ih)
 
+omit [Fintype I] in
+/-- Every monomial support appearing in a polynomial of `ls` lies in `footprint ls`. -/
+public theorem in_footprint {ls : List (MvPolynomial (Literal I) K)}
+    {f : MvPolynomial (Literal I) K} (hf : f ∈ ls) {m : Literal I →₀ ℕ} (hm : m ∈ f.support) :
+    m.support ∈ footprint ls := by
+  classical
+  exact mem_biUnion.mpr ⟨f, List.mem_toFinset.mpr hf, mem_image_of_mem _ hm⟩
+
 private theorem next_valid (st : Stable H F) (hw : ∀ j, #(incidentAt H j) ≤ d)
     (ha : a ∉ F) (size : #a.vars ≤ r) (hd : 4 * r ≤ d) (hr : 0 < r)
     (valid : Respects H F a P Γ) (small : ∀ T ∈ Γ, ¬ heavy H F a r T)
@@ -676,9 +684,7 @@ private theorem tree_bound {s : ℕ} (proof : Exchange H P Γ s) (hw : ∀ j, #(
       refine next a ha sz (fun T ht => small _ (mem_union_right _ ht)) ?_
         (next_valid st hw ha sz hd hr v hm (sm _ (mem_insert_self _ _)) hC input pr one ?_)
       · exact Set.forall_mem_insert.mpr ⟨hC, hm⟩
-      · intro f hf m hmem
-        exact small _ (mem_union_left _ (mem_biUnion.mpr
-          ⟨f, List.mem_toFinset.mpr hf, mem_image_of_mem _ hmem⟩))
+      · exact fun f hf m hmem => small _ (mem_union_left _ (in_footprint hf hmem))
 
 private theorem cannot_refute {s : ℕ} (tree : Exchange H P Γ s) {x : I → Bool}
     (cover : Cover H x) (path : Holds P x) (valid : ∀ T ∈ Γ, ¬ Holds T x) : False := by

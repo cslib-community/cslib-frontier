@@ -74,7 +74,7 @@ theorem decode_pick {S : Finset (Raw w I)} (h : Good S) (T : Finset (Raw w I))
   have m : (i,j) ∉ S := fun g => hj (mem_filter.mpr ⟨mem_univ _,g⟩)
   simp [pick,m]
 open Classical in
-theorem pick_coord {K : Type} [Field K] (S T : Finset (Raw w I)) (v : Raw w I) :
+private theorem pick_coord {K : Type} [Field K] (S T : Finset (Raw w I)) (v : Raw w I) :
     (fun x => bitVal K (pick S T x v)) = 0 ∨
     (fun x => bitVal K (pick S T x v)) = 1 ∨
     ∃ i, ∀ x, bitVal K (pick S T x v) = bitVal K (x i) := by
@@ -87,7 +87,7 @@ theorem pick_coord {K : Type} [Field K] (S T : Finset (Raw w I)) (v : Raw w I) :
 open Classical in
 /-- Summing over the assignments to S extracts precisely the monomial S
 among the monomials of its degree. -/
-theorem extract (S U : Finset (Raw w I)) (same : #S = #U) (x : I → Bool) :
+private theorem extract (S U : Finset (Raw w I)) (same : #S = #U) (x : I → Bool) :
     (∑ T ∈ S.powerset, monomial K₂ U (pick S T x)) = if S = U then 1 else 0 := by
   by_cases h : S = U
   · subst U
@@ -128,20 +128,16 @@ theorem extract (S U : Finset (Raw w I)) (same : #S = #U) (x : I → Bool) :
 variable [Fintype I]
 open Classical in
 /-- Index type for the `Good` supports of size `t`. -/
-abbrev Tags (w : ℕ) (I : Type) [Fintype I] (t : ℕ) := ↥(supports w I t)
+private abbrev Tags (w : ℕ) (I : Type) [Fintype I] (t : ℕ) := ↥(supports w I t)
 open Classical in
 /-- The support named by a tag. -/
-def positions (j : Tags w I t) := j.val
+private def positions (j : Tags w I t) := j.val
 open Classical in
-theorem positions_card (j : Tags w I t) : #(positions j) = t :=
+private theorem positions_card (j : Tags w I t) : #(positions j) = t :=
   (mem_powersetCard.mp (mem_filter.mp j.property).1).2
 open Classical in
-theorem positions_good (j : Tags w I t) : Good (positions j) :=
+private theorem positions_good (j : Tags w I t) : Good (positions j) :=
   (mem_filter.mp j.property).2
-open Classical in
-theorem positions_injective : Function.Injective (positions (w := w) (I := I) (t := t)) :=
-  Subtype.val_injective
-
 open Classical in
 /-- Only legal sections must pull back into the base theory. -/
 def Projects (G : Set (Word w I → K₂)) (F : Set ((I → Bool) → K₂)) :=
@@ -150,7 +146,7 @@ def Projects (G : Set (Word w I → K₂)) (F : Set ((I → Bool) → K₂)) :=
 open Classical in
 /-- Every top-degree coefficient on a good support vanishes in a bounded-degree
 consequence formed solely of such monomials. -/
-theorem annihilate {G : Set (Word w I → K₂)} {F : Set ((I → Bool) → K₂)}
+private theorem annihilate {G : Set (Word w I → K₂)} {F : Set ((I → Bool) → K₂)}
     (proj : Projects G F) (hard : (1 : (I → Bool) → K₂) ∉ cubeDerivable F D)
     (c : Tags w I t → K₂)
     (rel : (∑ j, c j • monomial K₂ (positions j)) ∈ cubeDerivable G D) :
@@ -170,7 +166,7 @@ theorem annihilate {G : Set (Word w I → K₂)} {F : Set ((I → Bool) → K₂
     have eq (j : Tags w I t) : (∑ T ∈ S.powerset, c j * monomial K₂ (positions j)
         (pick S T x)) = if i = j then c j else 0 := by
       rw [← mul_sum, extract S _ ((positions_card i).trans (positions_card j).symm)]
-      simp [S, positions_injective.eq_iff]
+      simp [S, positions]
     simp [eq]
   by_contra ne
   have one : c i = 1 := (by decide : ∀ a : ZMod 2, a ≠ 0 → a = 1) _ ne
@@ -264,11 +260,17 @@ theorem term_bound {G : Set (Word w I → K₂)} {F : Set ((I → Bool) → K₂
     (hw : 0 < w) (proj : Projects G F)
     (hard : (1 : (I → Bool) → K₂) ∉ cubeDerivable F D)
     {l : ℕ} (width : ∀ g ∈ G, g ∈ lowDegree K₂ (Raw w I) (3 * t * bits w))
-    (size : scale w * t ≤ D) (ht : 0 < t) (hn : 4 * t ≤ Fintype.card I)
+    (size : scale w * t ≤ D) (hn : 4 * t ≤ Fintype.card I)
     (π : Fin l → SigmaPiSigmaPi (Raw w I)) (bottom : Bottom π)
     (pr : IsSemanticRefutation ((fun g => {x | g x = 0}) '' G)
       (fun j => {x | (π j).eval x = 0})) :
     Real.exp (loss w * mass w (Fintype.card I) t) ≤ 2 * (topProductTerms π).ncard := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · have one : (1 : ℝ) ≤ (topProductTerms π).ncard := by
+      exact_mod_cast one_le_ncard_topProductTerms pr
+    simp only [mass, Nat.cast_zero, ne_eq, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+      not_false_eq_true, zero_pow, zero_div, mul_zero, Real.exp_zero]
+    linarith
   have budget : 3 * (t + max (3 * t * bits w) (cutoff w*t*w)) ≤ D := by
     refine le_trans ?_ size
     unfold scale
@@ -290,7 +292,7 @@ theorem term_bound {G : Set (Word w I → K₂)} {F : Set ((I → Bool) → K₂
     ring
   rw [eq] at hi
   have tl := (show t ≤ Fintype.card I by omega).trans (Nat.le_mul_of_pos_left _ bp)
-  exact balance (by exact_mod_cast Nat.choose_pos tl) (count_supports hw I ht hn) hi
+  exact balance (by exact_mod_cast Nat.choose_pos tl) (count_supports hw I hn) hi
 
 end
 end Cslib.Logic.PL.CoupledFlow.Majority

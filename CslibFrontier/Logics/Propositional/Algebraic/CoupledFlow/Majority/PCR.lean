@@ -47,10 +47,10 @@ def RuleInput (H : I → Finset J) (P C : Msg w I) (Γ : Set (Msg w I)) (f : Pol
 open Classical in
 /-- The lifted word that gives every copy of block `i` the value `x i`, overwritten by the
 pin `b` on its blocks. -/
-def view (b : Pin w I d) (x : I → Bool) : Word w I := b.put (pick ∅ ∅ x)
+private def view (b : Pin w I d) (x : I → Bool) : Word w I := b.put (pick ∅ ∅ x)
 open Classical in
 /-- Every monomial of `f`, read as a term, is `Narrow` for `a` with parameter `r`. -/
-def thin (a : Pin w I d) (r : ℕ) (f : Poly w I K) :=
+private def thin (a : Pin w I d) (r : ℕ) (f : Poly w I K) :=
   ∀ m ∈ f.support, Pin.Narrow a r m.support
 
 omit [Fintype I] in
@@ -107,12 +107,6 @@ private theorem variable_low (b : Pin w I d) (l : Literal (Raw w I)) :
   have eq := h l.1.1 (by simp)
   simp [val,view,pick,Pin.put,Literal.toPolyAssignment,Literal.eval,eq]
 open Classical in
-private theorem footprint_mem {V : Type} {L : List (MvPolynomial (Literal V) K)}
-    {f : MvPolynomial (Literal V) K} (hf : f ∈ L) {m} (hm : m ∈ f.support) :
-    m.support ∈ footprint L :=
-  mem_biUnion.mpr ⟨f,List.mem_toFinset.mpr hf,mem_image_of_mem _ hm⟩
-
-open Classical in
 /-- Every PCR publication is sound in the same live context.
 Adapted from the projection argument of CoupledFlow.Exchange. -/
 theorem Context.pcr (ctx : Context H F a b P C Γ r)
@@ -120,7 +114,7 @@ theorem Context.pcr (ctx : Context H F a b P C Γ r)
     (input : ∀ f ∈ G, RuleInput H P C Γ f) (proof : PC.IsProof G ls) (one : 1 ∈ ls)
     (sm : ∀ T ∈ footprint ls, Pin.Narrow a r T) : False := by
   have th (f) (hf : f ∈ ls) : thin a r f :=
-    fun m hm => sm _ (footprint_mem hf hm)
+    fun m hm => sm _ (in_footprint hf hm)
   have size := ctx.room
   have pos := ctx.pos
   have sim (ms) (der : PC.IsProof G ms) (sub : ms ⊆ ls) :
@@ -151,7 +145,7 @@ theorem Context.pcr (ctx : Context H F a b P C Γ r)
         (variable_low _ _) (by omega)
   have get := sim _ proof (List.Subset.refl _) 1 one
   rw [show val (1 : Poly w I K) ∘ view b = 1 by funext x; simp [val]] at get
-  exact local_hard ctx.stable ctx.live (by omega) get
+  exact local_hard ctx.stable ctx.live get
 
 end
 end Cslib.Logic.PL.CoupledFlow.Majority

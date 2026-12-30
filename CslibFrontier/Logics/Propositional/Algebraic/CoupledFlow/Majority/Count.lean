@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaPiSize
+public import Mathlib.Analysis.Complex.Exponential
+public import Mathlib.Data.ZMod.Defs
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Ring
@@ -272,10 +273,14 @@ private theorem step (hw : 0 < w)
 open Classical in
 /-- The good supports comprise at least exp(−loss(w) t^(w+1)/N^w)
 of the entire degree-t layer. The statement also covers t ≤ w. -/
-theorem count_supports (hw : 0 < w) (I : Type) [Fintype I] (ht : 0 < t)
+theorem count_supports (hw : 0 < w) (I : Type) [Fintype I]
     (hn : 4 * t ≤ Fintype.card I) :
     (((bits w * Fintype.card I).choose t : ℕ) : ℝ) ≤
       #(supports w I t) * Real.exp (loss w * mass w (Fintype.card I) t) := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · have mem : (∅ : Finset (Raw w I)) ∈ supports w I 0 := by simp [supports, Good, fiber]
+    have one : (1 : ℝ) ≤ #(supports w I 0) := by exact_mod_cast card_pos.mpr ⟨_, mem⟩
+    simpa [mass] using one
   let a := 2^(w + 1) * (t:ℝ)^(w + 1) / (Fintype.card I : ℝ)^(w + 1)
   have all (B : Finset (I × Finset (Fin (bits w)))) (hb : B ⊆ obstructions w I) :
       (#(family (I := I) (w := w) t ∅) : ℝ) ≤ #(family t B) * Real.exp ((#B : ℝ) * a) := by
