@@ -18,9 +18,8 @@ public import CslibFrontier.Logics.Polymorphism.Rectangularity
 public import Mathlib.Algebra.BigOperators.Fin
 
 import CslibFrontier.Foundations.Algebra.Group.ShiftAddSubgroup
-import CslibFrontier.Logics.Polymorphism.FourTypes
 import CslibFrontier.Logics.Polymorphism.PCLinear.HomCollapse
-import Mathlib.GroupTheory.FiniteAbelian.Basic
+import Mathlib.GroupTheory.QuotientGroup.Defs
 
 /-!
 # Parallelogram Property, Coordinate-Block Congruences, Absorption Helly, and PC-Linear Decoupling
@@ -30,7 +29,7 @@ lemmas for idempotent algebras over `AlgSig` and `wnuSig m`:
 
 1. **Hereditary absorption-freeness of additive-sum WNU algebras**
    (`isHereditarilyAbsFree_of_addCommGroup_sum`): every coordinatewise-sum `AddCommGroup` WNU
-   algebra is hereditarily absorption-free (at `m = 1` via `exists_var_eval_wnuSig_one`, and for
+   algebra is hereditarily absorption-free (at `m = 1` via `isAbsFree_of_wnuSig_one`, and for
    `2 ≤ m` by translating any nonempty subalgebra to an `AddSubgroup` via `shiftAddSubgroup` and
    `maltsev_mem_of_map_sum`).
 2. **Parallelogram property** (`HasParallelogram`,
@@ -47,14 +46,14 @@ lemmas for idempotent algebras over `AlgSig` and `wnuSig m`:
    a coordinate block `S`, `conOn R S` is a congruence of `IdemAlg.pi (fun i : S => A i.val)` with
    the common-extension characterization.
 4. **Helly property for uniform-term absorption** (`helly_of_isAbsorbingInBy`): if a finite family
-   of subalgebras `F i` (`i ∈ s`) is absorbed in `A` by a single `k`-ary term `t` (`1 ≤ k`) and
-   every subfamily of size at most `k - 1` has a common element, then all `F i` (`i ∈ s`) share a
+   of subalgebras `F i` (`i ∈ s`) is absorbed in `A` by a single `k`-ary term `t` and every
+   subfamily of size at most `k - 1` has a common element, then all `F i` (`i ∈ s`) share a
    common element.
-5. **Unbounded-codomain PC–additive-sum decoupling** (`subdirect_pc_addCommGroup_eq_univ`): every
-   subdirect subalgebra relation between a finite admissible polynomially complete `wnuSig m`
-   algebra and an arbitrary (not necessarily finite) coordinatewise-sum `AddCommGroup` WNU algebra
-   equals `Set.univ` (by reducing to a finitely generated torsion subgroup via
-   `AddCommGroup.finite_of_fg_isAddTorsion`).
+5. **Unbounded PC–additive-sum decoupling** (`subdirect_pc_addCommGroup_eq_univ`): every
+   subdirect subalgebra relation between an arbitrary polynomially complete `wnuSig m` algebra and
+   an arbitrary coordinatewise-sum `AddCommGroup` WNU algebra equals `Set.univ` (via constancy of
+   the shifted fiber subgroup under unary polynomials and
+   `eq_of_hom_sum_of_isPolynomiallyComplete`).
 
 ## Provenance
 
@@ -86,10 +85,10 @@ notions follow [Barto and Kozik][BartoKozik2012] and
   with common-extension characterization when `R` has `HasParallelogram` and projects surjectively
   onto `S`.
 * `Cslib.Logic.Polymorphism.IdemAlg.helly_of_isAbsorbingInBy`: Helly property for finite families
-  of `t`-absorbing subalgebras (`1 ≤ k`).
+  of `t`-absorbing subalgebras.
 * `Cslib.Logic.Polymorphism.IdemAlg.subdirect_pc_addCommGroup_eq_univ`: every subdirect subalgebra
-  between a finite admissible polynomially complete `wnuSig m` algebra and an arbitrary
-  coordinatewise-sum `AddCommGroup` WNU algebra equals `Set.univ`.
+  between an arbitrary polynomially complete `wnuSig m` algebra and an arbitrary coordinatewise-sum
+  `AddCommGroup` WNU algebra equals `Set.univ`.
 
 ## References
 
@@ -127,18 +126,6 @@ every coordinate bipartition `S : Set ι`. -/
 end
 
 /-! ### Internal decomposition helpers -/
-
-/-- Every `IdemAlg` over the unary idempotent signature `wnuSig 1` is absorption-free (via
-`exists_var_eval_wnuSig_one`). -/
-private theorem isAbsFree_of_wnuSig_one {α : Type u} (A : IdemAlg (wnuSig 1) α) :
-    A.IsAbsFree := by
-  rintro S ⟨r₀, hr₀⟩ hSneU ⟨k, t, _, _, _, hSabs⟩
-  obtain ⟨y, hy⟩ := Set.nonempty_compl.mpr hSneU
-  obtain ⟨i₀, hi₀⟩ := exists_var_eval_wnuSig_one A t
-  have hmem := hSabs (Function.update (fun _ => r₀) i₀ y) i₀ (fun _ => trivial) fun i hij => by
-    simpa only [Function.update_of_ne hij] using hr₀
-  rw [hi₀, Function.update_self] at hmem
-  exact hy hmem
 
 /-- For `2 ≤ m`, every nonempty subalgebra of a coordinatewise-sum `AddCommGroup` WNU algebra
 translates via `shiftAddSubgroup` and `maltsev_mem_of_map_sum` to an `AddSubgroup` WNU algebra and
@@ -298,60 +285,6 @@ private theorem mem_conOn_iff_of_hasParallelogram {ι : Type u} {α : ι → Typ
           (huS i hi).1.trans (hS ⟨i, hi⟩).1.symm⟩)
         (fun i hi => ⟨(hSc i hi).symm, huSc i hi⟩)
 
-/-- Every nontrivial `IdemAlg (wnuSig m) α` admitting a Taylor term has arity `2 ≤ m` (via
-`exists_var_eval_wnuSig_one`). -/
-private theorem two_le_of_hasTaylorTerm_nontrivial_wnuSig {m : ℕ} [NeZero m]
-    {α : Type u} [Nontrivial α] {A : IdemAlg (wnuSig m) α} (ht : A.HasTaylorTerm) :
-    2 ≤ m := by
-  by_contra hm
-  obtain rfl : m = 1 := by have := NeZero.pos m; omega
-  obtain ⟨_, t, hT⟩ := ht
-  obtain ⟨i, hi⟩ := exists_var_eval_wnuSig_one A t
-  obtain ⟨u, v, huv, heq⟩ := hT i
-  obtain ⟨x, y, hxy⟩ := exists_pair_ne α
-  have h := heq x y
-  rw [hi, hi] at h
-  cases hu : u i <;> cases hv : v i <;> simp only [hu, hv, Bool.false_eq_true, ↓reduceIte] at h huv
-  · exact huv rfl
-  · exact hxy h.symm
-  · exact hxy h
-  · exact huv rfl
-
-/-- Finite-codomain case of `subdirect_pc_addCommGroup_eq_univ`: every subdirect subalgebra
-relation between a finite nontrivial admissible polynomially complete `wnuSig m` algebra and a
-finite coordinatewise-sum `AddCommGroup` algebra (`2 ≤ m`) equals `Set.univ` (via
-`isSimple_of_isPolynomiallyComplete`, `exists_coord_equiv_of_surjHom_pc_sum` at `r = 0`, and
-`subdirect_linked_eq_univ_of_binAbs_centralFree`). -/
-private theorem subdirect_pc_addCommGroup_eq_univ_of_finite {m : ℕ} [NeZero m] (hm : 2 ≤ m)
-    {α : Type u} [Finite α] [Nontrivial α] {A : IdemAlg (wnuSig m) α}
-    (hPC : A.IsPolynomiallyComplete) (hBAF : A.IsBinAbsFree)
-    (hCF : A.IsCentralFree) (ht : A.HasTaylorTerm)
-    {β : Type v} [Finite β] [AddCommGroup β] {B : IdemAlg (wnuSig m) β}
-    (hB : ∀ x : Fin m → β, B.op (wnuOp m) x = ∑ k : Fin m, x k)
-    {R : SetRel α β} (hR : (A.prod B).IsSubalg R) (hsub : IsSubdirect R) :
-    R = Set.univ := by
-  have hcong : A.IsCong (linkedRel R) :=
-    ⟨⟨linkedRel_refl R, linkedRel_symm, linkedRel_trans⟩, isSubalg_linkedRel hR hsub.1⟩
-  rcases isSimple_of_isPolynomiallyComplete hPC _ hcong with hId | hUniv
-  · let g : β → α := fun b => (hsub.2 b).choose
-    have huniq {a : α} {b : β} (hab : (a, b) ∈ R) : g b = a :=
-      SetRel.mem_id.mp <| hId ▸ (⟨1, g b, rfl, b, (hsub.2 b).choose_spec, hab⟩ :
-        (g b, a) ∈ linkedRel R)
-    obtain ⟨j, _⟩ := exists_coord_equiv_of_surjHom_pc_sum
-      (r := 0) (β := fun _ : Fin 0 => PEmpty.{1}) (P := fun j => j.elim0)
-      (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0)
-      hB hPC (fun p => g p.2)
-      (fun x => huniq (hR.op_mem (wnuOp m) (fun i => (g (x i).2, (x i).2))
-        fun i => (hsub.2 (x i).2).choose_spec))
-      (fun a =>
-        let ⟨b, hab⟩ := hsub.1 a
-        ⟨(fun j => j.elim0, b), huniq hab⟩)
-    exact j.elim0
-  · exact subdirect_linked_eq_univ_of_binAbs_centralFree
-      ht (hasTaylorTerm_of_addCommGroup_sum hm hB) hBAF hCF
-      (fun S hne hneU hC => isAbsFree_of_addCommGroup_sum hB S hne hneU hC.1)
-      hR hsub (isLinked_of_linkedRel_eq_univ hsub.1 hUniv)
-
 public section
 
 /-! ### Headline theorems -/
@@ -486,15 +419,16 @@ theorem isCong_conOn_of_hasParallelogram {sig : AlgSig}
       exact congrArg ((A i).op f) (funext fun k => hSc k i hi)
 
 /-- Helly intersection property for a finite family of subalgebras absorbed in `A` by a common
-`k`-ary term `t` (`1 ≤ k`): if every subfamily of size at most `k - 1` has a common element, then
-the entire family has a common element. -/
+`k`-ary term `t`: if every subfamily of size at most `k - 1` has a common element, then the entire
+family has a common element. -/
 theorem helly_of_isAbsorbingInBy {sig : AlgSig} {α ι : Type*}
-    {A : IdemAlg sig α} {k : ℕ} (hk : 1 ≤ k) {t : sig.toLanguage.Term (Fin k)}
+    {A : IdemAlg sig α} {k : ℕ} {t : sig.toLanguage.Term (Fin k)}
     {s : Finset ι} (F : ι → Set α)
     (hF : ∀ i ∈ s, A.IsAbsorbingInBy t (F i) Set.univ)
     (hsub : ∀ t' ⊆ s, t'.card ≤ k - 1 → ∃ x : α, ∀ i ∈ t', x ∈ F i) :
     ∃ x : α, ∀ i ∈ s, x ∈ F i := by
   classical
+  have hk : 1 ≤ k := term_arity_pos t
   induction hn : s.card using Nat.strong_induction_on generalizing s with
   | _ n ih =>
     by_cases hcard : s.card ≤ k - 1
@@ -524,49 +458,65 @@ theorem helly_of_isAbsorbingInBy {sig : AlgSig} {α ι : Type*}
       · exact (hF i hi).1.eval_mem t fun j =>
           hx j i (Finset.mem_erase.mpr ⟨fun heq => hir (heq ▸ (e j).property), hi⟩)
 
-/-- Every subdirect subalgebra relation between a finite admissible polynomially complete
-`wnuSig m` algebra and an arbitrary (not necessarily finite) coordinatewise-sum `AddCommGroup` WNU
-algebra equals `Set.univ`. -/
+/-- Every subdirect subalgebra relation between an arbitrary polynomially complete `wnuSig m`
+algebra and an arbitrary coordinatewise-sum `AddCommGroup` WNU algebra equals `Set.univ`. -/
 theorem subdirect_pc_addCommGroup_eq_univ {m : ℕ} [NeZero m]
-    {α : Type u} [Finite α] {A : IdemAlg (wnuSig m) α}
-    (hPC : A.IsPolynomiallyComplete) (hBAF : A.IsBinAbsFree)
-    (hCF : A.IsCentralFree) (ht : A.HasTaylorTerm)
+    {α : Type u} {A : IdemAlg (wnuSig m) α}
+    (hPC : A.IsPolynomiallyComplete)
     {β : Type v} [AddCommGroup β] {B : IdemAlg (wnuSig m) β}
     (hB : ∀ x : Fin m → β, B.op (wnuOp m) x = ∑ k : Fin m, x k)
     {R : SetRel α β} (hR : (A.prod B).IsSubalg R) (hsub : IsSubdirect R) :
     R = Set.univ := by
+  classical
   rcases subsingleton_or_nontrivial α with _ | _
-  · refine Set.eq_univ_of_forall fun ⟨a, b⟩ => ?_
+  · exact Set.eq_univ_of_forall fun ⟨a, b⟩ =>
+      let ⟨a', ha'⟩ := hsub.2 b; Subsingleton.elim a a' ▸ ha'
+  · have hm : 2 ≤ m := by
+      rcases eq_or_ne m 1 with rfl | hm1
+      · exact absurd hPC not_isPolynomiallyComplete_of_wnuSig_one
+      · have := NeZero.pos m; omega
+    choose r hr using hsub.1
+    let F (a : α) : Set β := {b | (a, b) ∈ R}
+    have hM (a : α) (t u v : β) (ht : t ∈ F a) (hu : u ∈ F a) (hv : v ∈ F a) : t - u + v ∈ F a :=
+      let hF : B.IsSubalg (F a) := fun n f x hx => by
+        simpa only [F, Set.mem_ofPred_eq, prod_op, Function.comp_def, A.op_idem] using
+          hR n f (fun i => (a, x i)) hx
+      let ⟨_, hw, heq⟩ := maltsev_mem_of_map_sum hm (f := id) hB hF ht hu hv; heq ▸ hw
+    let H (a : α) : AddSubgroup β := shiftAddSubgroup (hM a) (hr a)
+    have hsum (x : Fin m → α) : (∑ k : Fin m, r (x k)) ∈ F (A.op (wnuOp m) x) := by
+      simpa only [F, Set.mem_ofPred_eq, prod_op, Function.comp_def, hB] using
+        hR.op_mem (wnuOp m) (fun k => (x k, r (x k))) fun k => hr (x k)
+    have hHmono (x : Fin m → α) (i₀ : Fin m) : H (x i₀) ≤ H (A.op (wnuOp m) x) := fun h hh => by
+      have hsh : (∑ k : Fin m, r (x k)) + h ∈ F (A.op (wnuOp m) x) := by
+        simpa only [F, Set.mem_ofPred_eq, prod_op, Function.comp_def, hB, Finset.sum_add_distrib,
+          Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using
+          hR.op_mem (wnuOp m) (fun k => (x k, r (x k) + if k = i₀ then h else 0)) fun k => by
+            split_ifs with hk
+            · exact hk ▸ mem_shiftAddSubgroup.mp hh
+            · simpa only [add_zero] using hr (x k)
+      exact mem_shiftAddSubgroup.mpr <| add_comm h (r _) ▸ add_sub_cancel_left (∑ k, r (x k)) h ▸
+        hM (A.op (wnuOp m) x) _ _ _ hsh (hsum x) (hr (A.op (wnuOp m) x))
+    have hHle (a₀ a₁ : α) : H a₀ ≤ H a₁ :=
+      Set.eq_univ_iff_forall.mp (pc_oneEntry_closed_eq_univ hPC
+        (S := {a | H a₀ ≤ H a}) ⟨a₀, Set.mem_ofPred_eq.mpr le_rfl⟩
+        fun x i hx => hx.trans (hHmono x i)) a₁
+    obtain ⟨a₀, _, _⟩ := exists_pair_ne α
+    let H₀ : AddSubgroup β := H a₀
+    have hHeq (a : α) : H a = H₀ := le_antisymm (hHle a a₀) (hHle a₀ a)
+    let φ : α → β ⧸ H₀ := fun a => QuotientAddGroup.mk' H₀ (r a)
+    have hφ (x : Fin m → α) : φ (A.op (wnuOp m) x) = ∑ k : Fin m, φ (x k) := by
+      rw [← map_sum (QuotientAddGroup.mk' H₀) (fun k => r (x k)) Finset.univ]
+      exact QuotientAddGroup.eq.mpr <| by
+        rw [← hHeq (A.op (wnuOp m) x), mem_shiftAddSubgroup, add_neg_cancel_left]
+        exact hsum x
+    refine Set.eq_univ_of_forall fun ⟨a, b⟩ => ?_
     obtain ⟨a', ha'⟩ := hsub.2 b
-    rwa [Subsingleton.elim a a']
-  · have hm : 2 ≤ m := two_le_of_hasTaylorTerm_nontrivial_wnuSig ht
-    have hm_self (b : β) : m • b = b :=
-      nsmul_eq_self_of_equiv_sum (Equiv.refl β) hB b
-    choose f hf using hsub.1
-    refine Set.eq_univ_of_forall fun ⟨a₀, b₀⟩ => ?_
-    let s : Set β := insert b₀ (Set.range f)
-    let H : AddSubgroup β := AddSubgroup.closure s
-    have hHfg : IsAddFG H :=
-      (AddSubgroup.fg_iff H).mpr ⟨s, rfl, (Set.finite_range f).insert b₀⟩
-    have hHtors : IsAddTorsion H := fun x =>
-      isOfFinAddOrder_iff_nsmul_eq_zero.mpr ⟨m - 1, by omega, Subtype.ext <|
-        add_right_cancel (b := x.val) (by
-          rw [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero, ← succ_nsmul,
-            Nat.sub_add_cancel (by omega), hm_self, zero_add])⟩
-    have : Finite H := @AddCommGroup.finite_of_fg_isAddTorsion H _ hHfg hHtors
-    let B_H : IdemAlg (wnuSig m) H :=
-      addCommGroupWNUAlg m H fun z => Subtype.ext (hm_self z.val)
-    let R_H : SetRel α H := {p | (p.1, p.2.val) ∈ R}
-    have hR_H : (A.prod B_H).IsSubalg R_H :=
-      hR.preimage (fun p : α × H => (p.1, p.2.val)) fun g x => by
-        rcases g with ⟨rfl⟩
-        exact Prod.ext rfl ((map_sum H.subtype (fun k => (x k).2) Finset.univ).trans (hB _).symm)
-    have hsub_H : IsSubdirect R_H :=
-      ⟨fun a => ⟨⟨f a, AddSubgroup.subset_closure (Set.mem_insert_of_mem b₀ ⟨a, rfl⟩)⟩, hf a⟩,
-        fun h => hsub.2 h.val⟩
-    exact Set.eq_univ_iff_forall.mp
-      (subdirect_pc_addCommGroup_eq_univ_of_finite hm hPC hBAF hCF ht (fun _ => rfl) hR_H hsub_H)
-      (a₀, ⟨b₀, AddSubgroup.subset_closure (Set.mem_insert b₀ _)⟩)
+    have hmem : (-r a + r a') + (-r a' + b) ∈ H a := (hHeq a).symm ▸ H₀.add_mem
+      (QuotientAddGroup.eq.mp (eq_of_hom_sum_of_isPolynomiallyComplete hPC φ hφ a a'))
+      (by rw [← hHeq a', mem_shiftAddSubgroup, add_neg_cancel_left]; exact ha')
+    have hcancel : r a + ((-r a + r a') + (-r a' + b)) = b := by
+      rw [← add_assoc, add_neg_cancel_left, add_neg_cancel_left]
+    exact hcancel ▸ mem_shiftAddSubgroup.mp hmem
 
 end
 

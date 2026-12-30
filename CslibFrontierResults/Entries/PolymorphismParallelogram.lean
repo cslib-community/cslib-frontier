@@ -16,7 +16,7 @@ import CslibFrontier.Logics.Polymorphism.Parallelogram
 
 register_result "idem-alg-parallelogram" where
   title := "Parallelogram property, coordinate-block congruences, uniform-term absorption Helly, \
-    and unbounded-codomain PC–additive-sum decoupling"
+    and unbounded PC–additive-sum decoupling"
   topic := "structural complexity"
   original := true
   sources := []
@@ -52,8 +52,8 @@ register_result "idem-alg-parallelogram" where
     (6) isCong_conOn_of_hasParallelogram — congruence status and common-extension characterization \
     of conOn R S from HasParallelogram and coordinate-block surjectivity; \
     (7) helly_of_isAbsorbingInBy — Helly intersection property for finite families of t-absorbing \
-    subalgebras (1 ≤ k); and \
-    (8) subdirect_pc_addCommGroup_eq_univ — every subdirect subalgebra relation between a finite \
-    admissible polynomially complete wnuSig m algebra and an arbitrary (not necessarily finite) \
-    coordinatewise-sum AddCommGroup WNU algebra equals Set.univ. \
+    subalgebras; and \
+    (8) subdirect_pc_addCommGroup_eq_univ — every subdirect subalgebra relation between an \
+    arbitrary polynomially complete wnuSig m algebra and an arbitrary coordinatewise-sum \
+    AddCommGroup WNU algebra equals Set.univ. \
     Does not cover reduction soundness or the full finite-domain CSP dichotomy algorithm."

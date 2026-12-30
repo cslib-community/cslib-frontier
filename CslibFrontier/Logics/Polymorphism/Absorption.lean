@@ -452,6 +452,35 @@ theorem IsAbsFree.pow {sig : AlgSig} {α : Type u} {A : IdemAlg sig α}
     (hA : A.IsAbsFree) (m : ℕ) : (A.pow m).IsAbsFree :=
   IsAbsFree.pi fun _ : Fin m => hA
 
+/-- Absorption-freeness descends along every surjective `IdemAlg` homomorphism. -/
+theorem isAbsFree_of_surjHom {sig : AlgSig} {γ δ : Type*}
+    {A : IdemAlg sig γ} {B : IdemAlg sig δ} (f : γ → δ)
+    (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → γ),
+      f (A.op g x) = B.op g (f ∘ x))
+    (hsurj : Function.Surjective f) (hA : A.IsAbsFree) :
+    B.IsAbsFree := by
+  rintro S ⟨b, hb⟩ hSneU ⟨k, t, hT⟩
+  obtain ⟨a, rfl⟩ := hsurj b
+  refine hA (f ⁻¹' S) ⟨a, hb⟩ (fun hU => hSneU (Set.eq_univ_of_forall fun y => ?_))
+    ⟨k, t, hT.preimage f hf⟩
+  obtain ⟨x, rfl⟩ := hsurj y
+  exact Set.eq_univ_iff_forall.mp hU x
+
+/-- Every finite indexed direct product of idempotent algebras admitting Taylor terms admits a
+Taylor term (transporting `HasTaylorTerm.pi` along `Finite.equivFin`). -/
+theorem hasTaylorTerm_pi_of_finite {sig : AlgSig} {ι : Type u} [Finite ι]
+    {α : ι → Type v} (A : ∀ i, IdemAlg sig (α i)) (ht : ∀ i, (A i).HasTaylorTerm) :
+    (IdemAlg.pi A).HasTaylorTerm := by
+  obtain ⟨r, ⟨e⟩⟩ := Finite.exists_equiv_fin ι
+  obtain ⟨k, t, hT⟩ := HasTaylorTerm.pi (fun j => ht (e.symm j))
+  refine ⟨k, t, fun c => ?_⟩
+  obtain ⟨u, v, huv, heq⟩ := hT c
+  refine ⟨u, v, huv, fun x y => funext fun i => ?_⟩
+  obtain ⟨s, rfl⟩ := e.symm.surjective i
+  have h := congrFun (heq (fun j => x (e.symm j)) (fun j => y (e.symm j))) s
+  simpa only [IdemAlg.eval_pi, apply_ite (fun f : ∀ j, α j => f (e.symm s)),
+    apply_ite (fun f : ∀ j, α (e.symm j) => f s)] using h
+
 /-- Binary intersection of subsets absorbed in `Q` by the same term `t`. -/
 theorem IsAbsorbingInBy.inter {sig : AlgSig} {α : Type*} {A : IdemAlg sig α} {k : ℕ}
     {t : sig.toLanguage.Term (Fin k)} {B₁ B₂ Q : Set α}
