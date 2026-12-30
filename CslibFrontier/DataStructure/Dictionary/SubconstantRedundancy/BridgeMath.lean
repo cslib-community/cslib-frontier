@@ -60,7 +60,6 @@ and `SubtreeRebuild` under `#5349`):
   `card_roundSlice_lt_delta`, `card_curBridgeSet_sdiff_dep_ge`,
   `bridge_two_bucket_pool_conservation`: intermediate load bounds and `2 * N₁`-bucket conservation.
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.card_le_two_mul_card_isGoodNodeSeed_of_sub`,
-  `dens_not_isGoodNodeSeed_lvl1_reduced_le`,
   `card_le_two_mul_card_isGoodNodeSeed_lvl1_reduced`: node-seed concentration on the relaxed
   bridge window `[nLow ℓ - 2 * delta ℓ, nHigh ℓ]` and its canonical level-`1` specialization.
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.leafDom_eq_of_wellFormedPadded`,
@@ -563,8 +562,6 @@ section BridgeConcentration
 /-- Arithmetic readiness conditions ensuring at least half of all `BridgeSeed P tBits` seeds
 satisfy `IsGoodBridgeSeed`. -/
 structure BridgeReady (P : TreeSchedule) (tBits : ℕ) : Prop where
-  /-- Capacity logarithm is large enough that `3 * L + 7 ≤ 4 * L ≤ 2 ^ L`. -/
-  seven_le_log_cap : 7 ≤ Nat.log 2 P.cap
   /-- Round-index bit-width fits in `Nat.log 2 P.cap`. -/
   tBits_le_log_cap : tBits ≤ Nat.log 2 P.cap
   /-- Variance-tail ratio bound ensuring `m₀ ^ 2 * nHigh 1 / (delta 1 / 4) ^ 2 ≤ 1 / 2`. -/
@@ -740,7 +737,6 @@ private theorem bridgeSeed_union_prod_le {P : TreeSchedule} {tBits : ℕ}
     (P.numNodes 1 : ℝ) * (2 * (T : ℝ) * (m0 : ℝ) * ((1 : ℝ) / 2) ^ m0) ≤ 1 / 2 := by
   intro T m0
   set L := Nat.log 2 P.cap
-  have hL7 : 7 ≤ L := hbr.seven_le_log_cap
   have hcap2 : 2 ≤ P.cap := P.two_le_cap
   have hcap_lt : P.cap < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two P.cap
   have hN1_le : P.numNodes 1 ≤ 2 ^ (L + 1) :=
@@ -749,6 +745,27 @@ private theorem bridgeSeed_union_prod_le {P : TreeSchedule} {tBits : ℕ}
   have hm0_eq : m0 = 3 * Nat.clog 2 P.cap + 4 := by
     dsimp only [m0]
     rw [FeistelPerm.childRouterHalfInd_eq, TreeSchedule.nHigh, ite_eq_left rfl, max_eq_left hcap2]
+  have hL7 : 7 ≤ L := by
+    have hcl : 1 ≤ Nat.clog 2 P.cap := Nat.clog_pos Nat.one_lt_two (by omega)
+    have hm7 : 7 ≤ m0 := by omega
+    have h0d : 0 < P.depth := Nat.zero_lt_two.trans_le P.two_le_depth
+    have hn1_pos : 1 ≤ P.nFloor 1 := P.nFloor_pos 1 h0d
+    have hd_lt : P.delta 1 < P.nFloor 1 := P.delta_lt_nFloor 1 le_rfl h0d
+    have h98 : 98 * P.nFloor 1 ≤ (P.delta 1 / 4) ^ 2 :=
+      (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hm7 2))
+        ((Nat.le_add_right _ _).trans_eq P.nHigh_one.symm)).trans hbr.var_le_quarter_sq
+    have h1568 : 1568 * P.nFloor 1 ≤ P.nFloor 1 * P.nFloor 1 :=
+      calc 1568 * P.nFloor 1 = 16 * (98 * P.nFloor 1) := by ring
+        _ ≤ 16 * (P.delta 1 / 4) ^ 2 := Nat.mul_le_mul_left 16 h98
+        _ = (4 * (P.delta 1 / 4)) * (4 * (P.delta 1 / 4)) := by ring
+        _ ≤ P.nFloor 1 * P.nFloor 1 := Nat.mul_le_mul (by omega) (by omega)
+    have hB0 : 2 ≤ 2 ^ P.branchBits 0 :=
+      (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos (P.branchBits_pos 0 h0d)
+    have hcap11 : 2 ^ 11 ≤ P.cap :=
+      ((by decide : 2 ^ 11 ≤ 2 * 1568).trans
+        (Nat.mul_le_mul hB0 (Nat.le_of_mul_le_mul_right h1568 hn1_pos))).trans
+        ((P.nFloor_step_le 0 h0d).trans_eq P.nFloor_zero)
+    exact (by decide : 7 ≤ 11).trans (Nat.le_log_of_pow_le Nat.one_lt_two hcap11)
   have hm0_lo : 3 * L + 4 ≤ m0 := by
     have hL_cl : L ≤ Nat.clog 2 P.cap :=
       (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
@@ -865,25 +882,21 @@ private theorem prefixBalanced_m0_bounds :
     let s1 := Nat.log 2 U
     let q := (cP).delta 1 / 4
     let m0 := FeistelPerm.childRouterHalfInd ((cP).nHigh 0)
-    1 ≤ m0 ∧ 1 ≤ q ∧ m0 ≤ 4 * s1 ∧ s1 ^ 6 ≤ 8 * q ∧ 2560000 ≤ s1 := by
+    m0 ≤ 4 * s1 ∧ s1 ^ 6 ≤ 8 * q ∧ 2560000 ≤ s1 := by
   have hs1_256 := log_univ_ge_2560000 h
   have := hs1_256.trans (Nat.le_self_pow (by decide : 6 ≠ 0) _)
   have := canonical_log_univ_pow_six_le_delta_one h
   have := canonicalSchedule_childRouterHalfInd_nHigh_zero_le h
   have := h.log_univ_bounds.1
-  have := FeistelPerm.childRouterHalfInd_eq ((cP).nHigh 0)
   omega
 
 /-- `canonicalSchedule h` with `bridgeStepBits (canonicalSchedule h)` satisfies `BridgeReady`. -/
 theorem canonical_bridgeReady : BridgeReady (cP) (bridgeStepBits (cP)) where
-  seven_le_log_cap := by
-    rw [canonicalSchedule_cap h]
-    exact (by decide : 7 ≤ 2560000).trans (log_n_ge_2560000 h)
   tBits_le_log_cap := by
     rw [canonicalSchedule_cap h]
     exact (canonical_bridgeStepBits_lt_log h).le
   var_le_quarter_sq := by
-    obtain ⟨_, _, hm0_le, h8q, hs1_256⟩ := prefixBalanced_m0_bounds h
+    obtain ⟨hm0_le, h8q, hs1_256⟩ := prefixBalanced_m0_bounds h
     set s1 := Nat.log 2 U
     set q := (cP).delta 1 / 4
     have h64 : 6144 * s1 ^ 11 ≤ (8 * q) ^ 2 :=
@@ -896,20 +909,6 @@ theorem canonical_bridgeReady : BridgeReady (cP) (bridgeStepBits (cP)) where
       (canonical_nHigh_one_le h)).trans (Nat.le_of_mul_le_mul_left h64' (by decide : 0 < 64))
 
 section ReducedLvl1
-
-open scoped Classical in
-/-- Level-`1` node-seed failure density is at most `3 / (nFloor 1) ^ 2` on
-`[nLow 1 - 2 * delta 1, nHigh 1]`. -/
-theorem dens_not_isGoodNodeSeed_lvl1_reduced_le (S : Finset ((cP).PrimId 1))
-    (hlo : (cP).nLow 1 - 2 * (cP).delta 1 ≤ #S) (hhi : #S ≤ (cP).nHigh 1) :
-    (dens {g : (cP).NodeSeed 1 | ¬ (cP).IsGoodNodeSeed 1 g S} : ℝ) ≤
-      3 / ((cP).nFloor 1 : ℝ) ^ 2 := by
-  have h1lt : 1 < (cP).depth := lt_of_lt_of_le Nat.one_lt_two (cP).two_le_depth
-  have := canonicalSchedule_six_mul_delta_le_nFloor h h1lt.le
-  exact (cP).dens_not_isGoodNodeSeed_of_sub_le (canonicalSchedule_concentrationReady h)
-    le_rfl h1lt.le S hlo hhi (by grind)
-    (fun _ => Or.inl ⟨canonicalSchedule_conc_bound_sub h le_rfl h1lt,
-      canonicalSchedule_window_contained_sub h le_rfl h1lt⟩)
 
 open scoped Classical in
 /-- At least half of all `NodeSeed 1` seeds satisfy `IsGoodNodeSeed 1 · S` on the reduced window. -/

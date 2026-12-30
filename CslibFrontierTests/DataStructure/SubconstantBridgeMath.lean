@@ -516,4 +516,14 @@ theorem waitEntries_buildTreeFromSeeds_test
 theorem stepWaitDeleteAt_base_eq :
     stepWaitDeleteAt canonP (fun _ _ => [(7, 1)]) 0 0 0 0 0 = [(7, 1)] := rfl
 
+/-- Non-canonical `BridgeReady` witness at `tBits = Nat.log 2 canonP.cap ≠ bridgeStepBits canonP`.
+-/
+theorem noncanonical_bridgeReady_witness :
+    let tBits := Nat.log 2 canonP.cap
+    tBits ≠ bridgeStepBits canonP ∧ BridgeReady canonP tBits := by
+  have hlt : bridgeStepBits canonP < Nat.log 2 canonP.cap :=
+    (canonical_bridgeStepBits_lt_log sublinearRegime).trans_eq
+      (congrArg (Nat.log 2) (canonicalSchedule_cap sublinearRegime).symm)
+  exact ⟨hlt.ne', ⟨le_rfl, (canonical_bridgeReady sublinearRegime).var_le_quarter_sq⟩⟩
+
 end CslibFrontierTests.DataStructure.SubconstantBridgeMath

@@ -153,10 +153,15 @@ In [LiLiangYuZhou2024] (`arXiv:2310.20536v1`):
   `Cslib.DataStructure.Dictionary.FeistelPerm.prob_childRouter_bucketLoad_outside_le`,
   `Cslib.DataStructure.Dictionary.FeistelPerm.childRouterSeedBits_pow_le`,
   `Cslib.DataStructure.Dictionary.FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_threshold`,
-  `dens_childRouter_bucketLoad_outside_quarter_le_of_domain_threshold`,
   `Cslib.DataStructure.Dictionary.FeistelPerm.dens_childRouterBit_bucketLoad_outside_le`,
   `Cslib.DataStructure.Dictionary.FeistelPerm.childRouter_conc_of_two_pow_mul_pow_four_le`:
   `Claim B.3`, `Corollary B.5`, and `Lemma 5.1` bucket-load concentration and seed-space bounds.
+* `dens_childRouter_bucketLoad_outside_quarter_le_of_domain_threshold`:
+  formalization adaptation/variant of `Corollary B.5` (PDF p. 43 / printed p. 42) with
+  multiplicative `± (1 / 4) * μ` radius and linear-mean threshold
+  `2 ^ s * (96 * childRouterHalfInd #S) ≤ #S` used when the per-bucket mean falls below the cubic
+  threshold (`Appendix C`, PDF p. 45 / printed p. 44, invokes `Corollary B.5` directly rather than
+  stating a `± (1 / 4) * μ` bound).
 * `Cslib.DataStructure.Dictionary.FeistelPerm.dens_not_injOn_feistelHead_le`,
   `Cslib.DataStructure.Dictionary.FeistelPerm.idCompressorSeedBits_le`,
   `Cslib.DataStructure.Dictionary.FeistelPerm.isKWiseIndependentHash_idCompressorRound`,
@@ -1002,11 +1007,11 @@ theorem dens_childRouter_bucketLoad_outside_le_of_domain_threshold {ε_inv α_in
     (le_two_pow_mul_childRouterCharBits hc) S
     (childRouter_code_le_of_threshold hgap S hthresh) hconc
 
-/-- Domain-threshold mixed-domain child-router concentration with multiplicative `± (1 / 4) * μ`
-deviation ([LiLiangYuZhou2024], `arXiv:2310.20536v1`, Appendix B, Corollary B.5, PDF p. 43 /
-printed p. 42, and Appendix C, PDF p. 45 / printed p. 44): replaces the `(1 / 5) * μ ^ (2 / 3)`
-radius and cubic mean threshold of `dens_childRouter_bucketLoad_outside_le_of_domain_threshold`
-with `(1 / 4) * μ` under `2 ^ s * (96 * childRouterHalfInd #S) ≤ #S`. -/
+/-- Formalization adaptation/variant of `Corollary B.5` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
+PDF p. 43 / printed p. 42) with multiplicative `± (1 / 4) * μ` radius and linear-mean threshold
+`2 ^ s * (96 * childRouterHalfInd #S) ≤ #S`, used when the per-bucket mean falls below the cubic
+threshold of `dens_childRouter_bucketLoad_outside_le_of_domain_threshold`. (Appendix C, PDF p. 45 /
+printed p. 44, invokes `Corollary B.5` directly rather than stating a `± (1 / 4) * μ` bound.) -/
 theorem dens_childRouter_bucketLoad_outside_quarter_le_of_domain_threshold {ε_inv α_inv s T : ℕ}
     (hgap : 2 ^ s * T ≤ T ^ max α_inv 1)
     (S : Finset (Fin (2 ^ s) × Fin T))

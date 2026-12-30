@@ -104,6 +104,9 @@ super-polynomial key universes (`U > n ^ (1 + α_max)`) are out of scope here.
   `2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv`.
 * `TreeSchedule.leaf_add_inner_slots_eq`, `TreeSchedule.total_value_slots_eq_cap`: telescoping
   value-slot conservation across leaves, inner storage tables, and the shared root value pool.
+
+## Implementation notes
+
 * `TreeSchedule.LevelConcWindow.mono`: monotonicity of `LevelConcWindow` in its lower load bound.
 
 ## References

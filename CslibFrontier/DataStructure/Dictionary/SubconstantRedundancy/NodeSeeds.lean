@@ -34,7 +34,8 @@ statically per level `0 ≤ ℓ < depth` via `TreeSchedule.usesDoubleTabRouter`:
 
 * **Large-node regime (`childRouterThreshold epsInv alphaInv ≤ nLow ℓ`):** uses
   `FeistelPerm.ChildRouterSeed` (`DoubleTabulation`) and bounds bucket-load deviation via
-  `FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_threshold`.
+  `FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold` and
+  `FeistelPerm.dens_childRouter_bucketLoad_outside_quarter_le_of_domain_threshold`.
 * **Small-node regime (`nLow ℓ < childRouterThreshold epsInv alphaInv`):** uses exact
   `(2 * childRouterHalfInd (nHigh ℓ))`-wise `Cslib.Probability.trinomialPolyHash`, whose degree is
   bounded by the capacity-independent constant `smallRouterMaxDegree epsInv alphaInv`
