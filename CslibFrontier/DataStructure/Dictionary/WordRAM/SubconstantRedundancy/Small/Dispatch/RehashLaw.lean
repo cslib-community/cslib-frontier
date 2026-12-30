@@ -81,42 +81,6 @@ open Cslib.DataStructure.Dictionary.SubconstantRedundancy.TreeSchedule (StepTrun
     (StepTruncResult.seeds <$>
       P.stepIdealTrunc 2 (Nat.le_succ_of_le P.two_le_depth) S' ts)
 
-private theorem pi_single {ι : Type} {spec : OracleSpec ι} {α : Type} :
-    ∀ {m : ℕ} (a : Fin m → α) (u : Fin m) (p : OracleComp spec α),
-      OracleComp.pi (fun i => if i = u then p else pure (a i)) =
-        (fun x => Function.update a u x) <$> p
-  | 0, _, u, _ => u.elim0
-  | m + 1, a, u, p => by
-    refine Fin.cases ?_ (fun u' => ?_) u
-    · rw [OracleComp.pi_succ, ite_eq_left rfl]
-      have htail :
-          (fun i : Fin m => if i.succ = (0 : Fin (m + 1)) then p else pure (a i.succ)) =
-            fun i => pure (a i.succ) :=
-        funext fun i => ite_eq_right (Fin.succ_ne_zero i)
-      rw [htail, OracleComp.pi_pure]
-      simp only [map_eq_pure_bind, pure_bind]
-      refine congrArg (p >>= ·) (funext fun x => congrArg pure (funext fun i => ?_))
-      refine Fin.cases ?_ (fun j => ?_) i
-      · rw [Fin.cons_zero, Function.update_self]
-      · rw [Fin.cons_succ, Function.update_of_ne (Fin.succ_ne_zero j)]
-    · rw [OracleComp.pi_succ, ite_eq_right (Fin.succ_ne_zero u').symm, pure_bind]
-      have htail :
-          (fun i : Fin m => if i.succ = u'.succ then p else pure (a i.succ)) =
-            fun i => if i = u' then p else pure (a i.succ) :=
-        funext fun i => by
-          by_cases hi : i = u'
-          · rw [ite_eq_left (congrArg Fin.succ hi), ite_eq_left hi]
-          · rw [ite_eq_right (mt Fin.succ_inj.mp hi), ite_eq_right hi]
-      rw [htail, pi_single (fun i => a i.succ) u' p, Functor.map_map]
-      refine congrArg (· <$> p) (funext fun x => funext fun i => ?_)
-      refine Fin.cases ?_ (fun j => ?_) i
-      · rw [Fin.cons_zero, Function.update_of_ne (Fin.succ_ne_zero u').symm]
-      · rw [Fin.cons_succ]
-        by_cases hj : j = u'
-        · subst hj
-          rw [Function.update_self, Function.update_self]
-        · rw [Function.update_of_ne hj, Function.update_of_ne (mt Fin.succ_inj.mp hj)]
-
 private theorem stepIdealTrunc_succ_of_one_bad {P : TreeSchedule} {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
     {S' : Finset (Fin P.paddedUniv)} (ts : P.TruncSeeds (ℓ + 1)) (u : Fin (P.numNodes ℓ))
     (hanc : ∀ (j : ℕ) (hj : j < ℓ) (hjd : j ≤ P.depth) (v : Fin (P.numNodes j)),
@@ -162,7 +126,7 @@ private theorem stepIdealTrunc_succ_of_one_bad {P : TreeSchedule} {ℓ : ℕ} (h
     · subst hvu
       rw [ite_eq_left rfl, ite_eq_left rfl, ts.primSetAt_restrict_eq S' le_rfl hℓ]
     · rw [ite_eq_right hvu, ite_eq_right hvu]
-  rw [hprog, pi_single (ts.lastRow hℓ) u, Functor.map_map, Functor.map_map]
+  rw [hprog, OracleComp.pi_single (ts.lastRow hℓ) u, Functor.map_map, Functor.map_map]
 
 /-- When every level-`0` and level-`1` seed of `ts` is good on `S'`, `stepTruncLaw` returns
 `PMF.pure ts`. -/
