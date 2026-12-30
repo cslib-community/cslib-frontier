@@ -18,8 +18,9 @@ public import Mathlib.SetTheory.Cardinal.Finite
 
 Every preprimitive nilpotent permutation group `Q ≤ Equiv.Perm α` on a nonempty type `α` acts
 regularly (`MulAction.stabilizer Q a = ⊥`) and therefore satisfies `Nat.card Q = Nat.card α`
-([DixonMortimer1996], Section 4.4). In particular, primitive nilpotent block quotients in Luks's
-string-isomorphism recursion have index equal to the number of blocks.
+(cf. [DixonMortimer1996], Section 4.2, Theorem 4.2A: the centralizer of a transitive group is
+semiregular, applied here to `Subgroup.center Q`). In particular, primitive nilpotent block
+quotients in Luks's string-isomorphism recursion have index equal to the number of blocks.
 
 ## Main results
 
@@ -28,8 +29,8 @@ string-isomorphism recursion have index equal to the number of blocks.
 
 ## References
 
-* [DixonMortimer1996]: Section 4.4, primitive nilpotent permutation groups act regularly of order
-  equal to their degree.
+* [DixonMortimer1996]: Section 4.2, Theorem 4.2A (semiregularity of centralizers of transitive
+  permutation groups, applied to the transitive center of a preprimitive nilpotent group).
 * [Babai2017GraphIsomorphism]: nilpotent primitive quotient bound in Luks's string-isomorphism
   framework (`https://github.com/cslib-community/cslib-frontier/issues/23324`).
 * Pure-native Mathlib permutation-group foundation supporting `Luks.Nilpotent` (whose downstream

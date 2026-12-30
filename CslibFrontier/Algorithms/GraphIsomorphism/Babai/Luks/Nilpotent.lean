@@ -22,6 +22,7 @@ public import Mathlib.SetTheory.Cardinal.Finite
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option -- shake: keep
 import CslibFrontier.Foundations.Data.List.Range
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.GroupTheory.Perm.NilpotentPrimitive
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -888,10 +889,6 @@ private theorem modeFrame_add_le {c₀ d₀ : ℕ} (hd₀ : 10 ≤ d₀) (I : St
 
 /-! ### 4. Unified parametric `RunsTo` complexity analysis (nilpotent and general) -/
 
-private theorem isNilpotent_of_le {n : ℕ} {H G : Subgroup (Perm (Fin n))} (hle : H ≤ G)
-    [Group.IsNilpotent G] : Group.IsNilpotent H :=
-  (Group.isNilpotent_congr (Subgroup.subgroupOfEquivOfLe hle)).1 inferInstance
-
 private theorem seqNextInstance_valid_of_le {J : StringIsoInstance} (hJ : J.Valid) {w : List ℕ}
     (hnd : w.Nodup) (hlt : ∀ u ∈ w, u < J.deg)
     (hinv : StringIso.IsInvariant (J.groupSubgroup hJ) {i : Fin J.deg | i.val ∈ w})
@@ -978,52 +975,6 @@ private theorem luksSolve_runsTo_seq_helper {c₀ d₀ N S idxMax : ℕ} (hd₀ 
         rw [Nat.add_assoc, ← Nat.add_one_mul,
           show 2 * (J.window.length - 1) + 1 = 2 * J.window.length - 1 by omega]
 
-private theorem luksSolve_runsTo_branch_sub {c₀ d₀ N S idxMax : ℕ} (hd₀ : 10 ≤ d₀)
-    {P : Subgroup (Perm (Fin N)) → Prop} (hP_le : ∀ {H G}, H ≤ G → P G → P H)
-    {T : ℕ → ℕ} {branchMax : ℕ → ℕ → ℕ} {J : StringIsoInstance} (hJ : J.Valid) (hN : J.deg = N)
-    (hS : strEncLen J ≤ S) (hPJ : P (hN ▸ J.groupSubgroup hJ))
-    (htr : StringIso.IsTransitiveOn (J.groupSubgroup hJ) J.windowSet) (htwo : 2 ≤ J.window.length)
-    {B₀ : List ℕ} (hB₀ : B₀ ∈ maxBlocks J.deg J.group J.window)
-    (hbk0 : B₀.length * (maxBlocks J.deg J.group J.window).length = J.window.length)
-    (hKv : (blockKernelGroup J.group (maxBlocks J.deg J.group J.window)).Valid)
-    (hKle : (blockKernelGroup J.group (maxBlocks J.deg J.group J.window)).toSubgroupAt
-      ((blockKernelGroup_deg _ _).trans hJ.group_deg) hKv ≤ J.groupSubgroup hJ)
-    (hKcap : capGroup (blockKernelGroup J.group (maxBlocks J.deg J.group J.window)) =
-      blockKernelGroup J.group (maxBlocks J.deg J.group J.window))
-    (hT_br : ∀ ws : List ℕ, (∀ x ∈ ws, 1 ≤ x ∧ x ≤ B₀.length) →
-      ws.sum = (maxBlocks J.deg J.group J.window).length * B₀.length →
-      1 + ws.length + (ws.map T).sum ≤
-        branchMax (maxBlocks J.deg J.group J.window).length B₀.length)
-    (hih : ∀ J' (hJ' : J'.Valid) (hN' : J'.deg = N),
-      J'.window.length < J.window.length → strEncLen J' ≤ S → P (hN' ▸ J'.groupSubgroup hJ') →
-      ∃ r ≤ T J'.window.length, RunsTo luksDispatch J' (luksSolve J') r
-        (modeBound c₀ d₀ N S idxMax + 2 * J'.window.length * frameBound N S idxMax))
-    {r : FinPerm}
-    (hr : r ∈ Sims.cosetRepsBounded (Sims.generate J.group)
-      (capGroup (blockKernelGroup J.group (maxBlocks J.deg J.group J.window))) J.window.length !) :
-    (∃ t ≤ branchMax (maxBlocks J.deg J.group J.window).length B₀.length,
-      RunsTo luksDispatch
-        (branchInstance J
-          (capGroup (blockKernelGroup J.group (maxBlocks J.deg J.group J.window))) r)
-        (luksSolve (branchInstance J
-          (capGroup (blockKernelGroup J.group (maxBlocks J.deg J.group J.window))) r)) t
-        (modeBound c₀ d₀ N S idxMax + (2 * J.window.length - 1) * frameBound N S idxMax)) ∧
-    ∀ c, luksSolve (branchInstance J
-      (capGroup (blockKernelGroup J.group (maxBlocks J.deg J.group J.window))) r) = some c →
-      c.deg = J.deg ∧ c.Valid := by
-  rw [hKcap] at hr ⊢
-  have hrv := Sims.cosetRepsBounded_valid ((Sims.generate_deg J.group).trans hJ.group_deg)
-    (Sims.generate_valid hJ.group_valid) r hr
-  obtain ⟨-, hJr, ⟨u₁, u₂, us, hus⟩, hu_in⟩ := branch_orbits_in_blocks hJ htr htwo hrv.1 hrv.2
-  obtain ⟨hsum_r, t, ht, hrun_r⟩ := luksSolve_runsTo_seq_helper (c₀ := c₀) (d₀ := d₀)
-    (idxMax := idxMax) hd₀ hP_le hJr hN hS (hP_le (by subst hN; exact hKle) hPJ) htwo hus hih
-  exact ⟨⟨t, ht.trans (hT_br ((u₁ :: u₂ :: us).map List.length)
-      (fun x hx => let ⟨u, hu, heq⟩ := List.mem_map.1 hx
-        heq ▸ ⟨(hu_in u (hus ▸ hu)).1, (hu_in u (hus ▸ hu)).2 B₀ hB₀⟩)
-      (by rw [hsum_r, branchInstance, ← hbk0, Nat.mul_comm])), hrun_r⟩,
-    fun c hc => let ⟨hd, hcv, _⟩ := isValidAnswer_some_iff.1 (hc ▸ luksSolve_isValidAnswer hJr)
-      ⟨hd, hcv⟩⟩
-
 private theorem cosetRepsBounded_generate_length_eq {J : StringIsoInstance} (hJ : J.Valid)
     {K : PermGroupGen} {bound : ℕ} (hKdeg : K.deg = J.deg) (hKv : K.Valid)
     (hKle : K.toSubgroupAt hKdeg hKv ≤ J.groupSubgroup hJ)
@@ -1090,11 +1041,26 @@ private theorem luksSolve_runsTo_parametric {c₀ d₀ N S idxMax : ℕ} (hd₀ 
       have hidx_P := hP_idx hJ hN hPJ htr htwo hKv
       have hidx_max := hidx_P.trans (hIdx_le bs.length
         (hk_le.trans (hN ▸ List.length_le_of_nodup_lt hJ.window_nodup hJ.window_lt)))
-      obtain ⟨r, hr, hrun⟩ := RunsTo.cosetBranch (dispatch := luksDispatch) (K := K)
-        (rMax := branchMax bs.length B₀.length)
+      obtain ⟨r, hr, hrun⟩ := RunsTo.cosetBranch (dispatch := luksDispatch) (solve := luksSolve)
+        (K := K) (rMax := branchMax bs.length B₀.length)
+        (BSub := modeBound c₀ d₀ N S idxMax + (2 * J.window.length - 1) * frameBound N S idxMax)
         hJ hKdeg hKv hKle (by simp only [luksDispatch, hw_eq, hw1, ↓reduceIte, hs, K, bs]) hif
-        (fun _ => luksSolve_runsTo_branch_sub hd₀ hP_le hJ hN hS hPJ htr htwo hB₀ hbk0 hKv hKle
-          hKcap (hT_br bs.length B₀.length · h2bs hb_pos) hih)
+        fun rep hrep => by
+          rw [hKcap] at hrep ⊢
+          have hrv := Sims.cosetRepsBounded_valid ((Sims.generate_deg J.group).trans hJ.group_deg)
+            (Sims.generate_valid hJ.group_valid) rep hrep
+          obtain ⟨-, hJr, ⟨u₁, u₂, us, hus⟩, hu_in⟩ :=
+            branch_orbits_in_blocks hJ htr htwo hrv.1 hrv.2
+          obtain ⟨hsum_r, t, ht, hrun_r⟩ := luksSolve_runsTo_seq_helper (c₀ := c₀) (d₀ := d₀)
+            (idxMax := idxMax) hd₀ hP_le hJr hN hS (hP_le (by subst hN; exact hKle) hPJ) htwo
+            hus hih
+          exact ⟨⟨t, ht.trans (hT_br bs.length B₀.length ((u₁ :: u₂ :: us).map List.length) h2bs
+              hb_pos (fun x hx => let ⟨u, hu, heq⟩ := List.mem_map.1 hx
+                heq ▸ ⟨(hu_in u (hus ▸ hu)).1, (hu_in u (hus ▸ hu)).2 B₀ hB₀⟩)
+              (by rw [hsum_r, branchInstance, ← hbk0, Nat.mul_comm])), hrun_r⟩,
+            fun c hc => let ⟨hd, hcv, _⟩ :=
+              isValidAnswer_some_iff.1 (hc ▸ luksSolve_isValidAnswer hJr)
+              ⟨hd, hcv⟩⟩
       have hcos_le := length_encState_coset_le hd₀ hJ hN hS (hKdeg.trans hN) hKv (hN ▸ hKlen)
         (hStart J.group K (hJ.group_deg.trans hN) hJ.group_valid (hN ▸ hJ.group_gens_length_le)
           (hKdeg.trans hN) hKv (hN ▸ hKlen)) hidx_max
@@ -1167,7 +1133,10 @@ theorem exists_runsTo_luksSolve_nilpotent :
   let BMax (k b : ℕ) : ℕ := 1 + 2 * (k * b) + 8 * b ^ 2 * (k * b)
   obtain ⟨r, hr, hrun⟩ := luksSolve_runsTo_parametric (c₀ := c₀) (d₀ := d₀) (N := I.deg)
     (S := strEncLen I) (idxMax := I.deg) hd₀ (hStart I.deg) (P := fun G => Group.IsNilpotent G)
-    (fun hle hG => @isNilpotent_of_le _ _ _ hle hG) (idxCap := id) (T := T) (branchMax := BMax)
+    (fun hle hG =>
+      letI := hG
+      (Group.isNilpotent_congr (Subgroup.subgroupOfEquivOfLe hle)).1 inferInstance)
+    (idxCap := id) (T := T) (branchMax := BMax)
     (fun _ _ => by dsimp only [T]; omega)
     (fun ws h2 hpos => by
       have hcu := sum_cube_add_le ws hpos
@@ -1212,11 +1181,6 @@ theorem exists_runsTo_luksSolve_nilpotent :
   exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega : I.deg + 1 ≤
     (encStringIsoInstance I).length + 1))).trans_eq (by ring)
 
-private theorem sum_map_le_mul {f : ℕ → ℕ} {ws : List ℕ} {m : ℕ}
-    (h : ∀ x ∈ ws, f x ≤ m) : (ws.map f).sum ≤ ws.length * m := by
-  simpa only [List.map_const', List.sum_const_nat] using
-    List.sum_le_sum (l := ws) (f := f) (g := fun _ => m) h
-
 /-- **General trampoline step and state-width fallback certificate:** every valid
 `StringIsoInstance` terminates under `luksDispatch` in at most
 `(I.window.length !) ^ 2 * 16 ^ I.window.length` steps with state width bounded by
@@ -1240,7 +1204,7 @@ theorem exists_runsTo_luksSolve_general :
     (fun w _ => hT_pos w)
     (fun ws h2 hpos => by
       have hlen := List.length_le_sum_of_one_le ws hpos
-      have hsum_le := (sum_map_le_mul fun x hx =>
+      have hsum_le := (List.sum_map_le_length_mul fun x hx =>
         hT_mono (mem_le_sum_sub_one h2 hpos hx)).trans (Nat.mul_le_mul_right _ hlen)
       have hstep : 16 * ws.sum * T (ws.sum - 1) ≤ T ws.sum := by
         obtain ⟨u, hu⟩ := Nat.exists_eq_succ_of_ne_zero (show ws.sum ≠ 0 by omega)
@@ -1253,7 +1217,7 @@ theorem exists_runsTo_luksSolve_general :
     (fun k b ws _ _ hmem hsum => by
       have hlen : ws.length ≤ k * b :=
         hsum ▸ List.length_le_sum_of_one_le ws fun x hx => (hmem x hx).1
-      have hsm := (sum_map_le_mul fun x hx => hT_mono (hmem x hx).2).trans
+      have hsm := (List.sum_map_le_length_mul fun x hx => hT_mono (hmem x hx).2).trans
         (Nat.mul_le_mul_right _ hlen)
       exact Nat.add_le_add (Nat.add_le_add_left hlen 1) hsm)
     (fun k b hk hb => by
