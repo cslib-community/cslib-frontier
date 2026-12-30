@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSim
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSimWord.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordState
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSimWord.Internal.PolyTime
@@ -58,6 +59,8 @@ or `cap`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fMultiHComWord_multiHComSimWord_eq`: exact UC execution
   equivalence between `(fMultiHComWord n cap, multiHComSimWord n cap)` and
   `(fMultiHCom n cap, multiHComSim n cap)`, for every `n`.
+* `Cslib.Crypto.Protocols.UC.multiHComSimWord_isExtQueryBounded`: uniform `2`-query external
+  activation bound for `multiHComSimWord n cap` across all `cap`, `κ`, and `C`.
 * `Cslib.Crypto.Protocols.UC.multiHComSimWord_isPPT`: uniform strict-PPT certificate for
   `multiHComSimWord n cap` over `(multiHComIdealNetPort n, multiHComRealNetPort n)`.
 * `Cslib.Crypto.Protocols.UC.length_multiHComSimWord_reply_le`: state-independent linear encoded
@@ -673,6 +676,29 @@ private theorem isCostBounded_handleSimWord {n : ℕ} [NeZero n] (κ c : ℕ) (C
   · exact ((isCostBounded_handleOuterWord κ c C nq s (length_compNetQ_le_real (.outer nq))).bind
       fun _ => .pure _ 0).mono (by omega)
   · exact .pure _ _
+
+/-- Every activation of `multiHComSimWord n cap` makes at most `2` external queries,
+independently of `cap`, `κ`, and `C`. -/
+theorem multiHComSimWord_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
+    (multiHComSimWord n cap κ C).IsExtQueryBounded 2 := by
+  intro q s
+  rcases q with _ | (nq | ⟨_, _⟩)
+  · exact OracleComp.IsCostBounded.pure _ 2
+  · refine OracleComp.IsCostBounded.bind ?_ (fun _ => OracleComp.IsCostBounded.pure _ 0)
+    cases nq <;>
+      (dsimp only [handleOuterWord]
+       repeat (first
+         | exact OracleComp.IsCostBounded.pure _ _
+         | exact OracleComp.IsCostBounded.bind (m := 2) (ProbOracleComp.IsQueryBounded.sample _)
+             fun _ => OracleComp.IsCostBounded.pure _ 2
+         | exact (OracleComp.IsCostBounded.bind (m := 1) (ProbOracleComp.IsQueryBounded.query _)
+             fun _ => (OracleComp.IsCostBounded.bind (m := 0)
+               (ProbOracleComp.IsQueryBounded.query _)
+               fun _ => OracleComp.IsCostBounded.pure _ 0)).mono (by decide)
+         | exact (OracleComp.IsCostBounded.bind (m := 0) (ProbOracleComp.IsQueryBounded.query _)
+             fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
+         | split_ifs))
+  · exact OracleComp.IsCostBounded.pure _ 2
 
 /-! ### Strict-PPT certificates -/
 
