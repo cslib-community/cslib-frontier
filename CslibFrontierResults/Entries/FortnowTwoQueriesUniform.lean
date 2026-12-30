@@ -36,7 +36,18 @@ register_result "fortnow-two-queries-uniform-characterization" where
     Cslib.Complexity.TwoQueries.firstLang_mem_PH,
     Cslib.Complexity.TwoQueries.mem_firstLang_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent source check (not human review). A six-point check by a \
+    separate-context Claude Code agent, not the author, on 2026-12-30 read the pinned PDF \
+    (SHA-256 bc78b0631e265b66, text extraction with printed page numbers) against \
+    twoQueryHypothesis_iff_exists_finds, exists_finds_of_twoQueryHypothesis, \
+    coNP_eq_union_of_twoQueryHypothesis, exists_finds_of_PH_subset, firstLang_mem_PH, \
+    mem_firstLang_iff and the definitions they use at commit f450c86da6 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8208167482). \
+    It passed all six points and required two page fixes, which commit 571d9d5a69 applies with \
+    its wording suggestions; a delta check by the same agent passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8208168676). \
+    It did not inspect the Lean proofs or rendered page images."
   scope := "twoQueryHypothesis_iff_exists_finds is Theorem 15, under the hypotheses of \
     Theorem 1 named below: P^{NP[2]} ⊆ P^{NP[1]} (the \
     two-queries hypothesis TwoQueryHypothesis, equivalent to the paper's (a) since one query is \

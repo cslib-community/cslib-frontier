@@ -33,8 +33,12 @@ register_result "fortnow-two-queries-dichotomy-collapse" where
     (rev 0325a7f45061, SHA-256 bc78b0631e265b66), Section 7.1, Theorem 15 (statement p. 9, proof \
     of (b) => (a) p. 10): PWithOracle_subset_PWithOracleQueries_one and twoQueryHypothesis \
     faithfully formalize (b) => (a) from a Dichotomy pair, with decision-form search, CNF-SAT vs \
-    Circuit-SAT, and omission of (a) => (b) clearly stated in scope. Note: the source is an \
-    unrefereed preprint of December 2026 (AI-assisted by its own account)."
+    Circuit-SAT, and omission of (a) => (b) clearly stated in scope. At commit 571d9d5a69 that \
+    sentence of the scope points to the entry fortnow-two-queries-uniform-characterization, \
+    which formalizes (a) => (b), and names Sections 3 to 6 for Theorem 1; a delta check by a \
+    separate-context Claude Code agent, not the author, passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8208168676). \
+    Note: the source is an unrefereed preprint of December 2026 (AI-assisted by its own account)."
   scope := "The pair (D, P) of the paper's condition (b) is a hypothesis, the structure \
     Dichotomy: a polynomial-time search algorithm search (n, z) in decision form (it answers \
     true only for satisfiable z, which is weaker than returning an assignment, so the theorem \
