@@ -39,8 +39,10 @@ of [JainLinSahai2021] (`arXiv:2008.09317v1`, Section 4, pp. 10-19) from any cons
 2. **Runtime-`(κ, n)` parameter bundle (`JLS21SPRGParams`), `HasLinearSeedLen`, and Claim 4.1
    `HasPolyStretch`:** derives `secDim κ n`, `sampleLen κ n = secDim ^ h`, and truncated
    `outLen κ n = Nat.nthRoot v (sampleLen ^ (v + 1))` so combined seed length satisfies
-   `HasLinearSeedLen`, output length satisfies uniform `HasPolyStretch`, and security holds on all
-   `PolynomiallyBounded` schedules `n` (including constant `n = 0`).
+   `HasLinearSeedLen` and output length satisfies uniform `HasPolyStretch`, while
+   `add_two_le_sampleLen` and `eventually_outLen_le_prgOutLen` keep dimensions growing with `κ`
+   even at `n = 0` (bounded-error `SPRGScheme.IsSubExpPseudorandomWithError` is proved in the
+   downstream security module).
 
 ## Main definitions
 
@@ -55,14 +57,15 @@ of [JainLinSahai2021] (`arXiv:2008.09317v1`, Section 4, pp. 10-19) from any cons
 ## Main results
 
 * `Cslib.Crypto.Obfuscation.SPRG.evalG3Terms_valid`, `evalG3_honest_eq`,
-  `lpnNoiseNum_eq_floor`, `exists_jls21SPRGParams`, `JLS21SPRGParams.seedLen_bound`,
+  `lpnNoiseNum_eq_floor`, `exists_jls21SPRGParams`, `JLS21SPRGParams.hroot_ge`,
+  `JLS21SPRGParams.add_two_le_sampleLen`, `JLS21SPRGParams.seedLen_bound`,
   `JLS21SPRGParams.stretch`, `JLS21SPRGParams.eventually_outLen_le_prgOutLen`.
 
 ## References
 
 * [A. Jain, H. Lin, A. Sahai, *Indistinguishability Obfuscation from Well-Founded
   Assumptions*][JainLinSahai2021], STOC 2021 (`arXiv:2008.09317v1`), Definitions 3.1-3.3
-  (pp. 7-8) and Section 4 (pp. 10-19).
+  (p. 7) and Section 4 (pp. 10-19).
 * Directly builds on in-repo `cslib-frontier` modules
   (`https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
   `84cdd93364589aee75231ce618c04f24e4182372`), including
@@ -189,7 +192,7 @@ structure RawLinTerm where
   /-- Private tensor variable index `< (ℓ + 1) ^ h`. -/
   privIdx : ℕ
 
-/-- Framed binary encoding of `RawLinTerm`. -/
+/-- Framed encoding of `RawLinTerm` (all fields binary: `encNat` and `encList encNat`). -/
 enc_structure encRawLinTerm : RawLinTerm where
   coeff : encNat, pubVars : (encList encNat), privIdx : encNat
 
@@ -775,11 +778,10 @@ structure JLS21SPRGParams where
   hδNum : 0 < δNum
   /-- Strict upper bound `δ = δNum / δDen < 1`. -/
   hδLt : δNum < δDen
-  /-- Integer-root exponent `q ≥ 3` for bucket scale `L = max 1 (Nat.nthRoot q ℓ)`. -/
+  /-- Integer-root exponent `q` for bucket scale `L = max 1 (Nat.nthRoot q ℓ)` (`3 ≤ q` follows
+  from `hδLt` and `hroot_rate`). -/
   rootExp : ℕ
-  /-- `q ≥ 3` ensures `L ^ 3 ≤ ℓ`. -/
-  hroot_ge : 3 ≤ rootExp
-  /-- `2 / q ≤ δ`, ensuring `L ^ 2 * ℓ ^ (-δ) ≤ 1` for Claim 4.4. -/
+  /-- `2 / q ≤ δ`, ensuring `L ^ 2 * ℓ ^ (-δ) ≤ 1` for Claim 4.4 (and `3 ≤ q`). -/
   hroot_rate : 2 * δDen ≤ rootExp * δNum
   /-- Rational stretch denominator `v` for truncated output
   `m = Nat.nthRoot v (n_prg ^ (v + 1))`. -/
@@ -799,10 +801,8 @@ theorem exists_jls21SPRGParams (prime : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (p
     {δNum δDen : ℕ} (hδNum : 0 < δNum) (hδLt : δNum < δDen) :
     Nonempty { P : JLS21SPRGParams // P.prime = prime ∧ P.prg = prg ∧
       P.δNum = δNum ∧ P.δDen = δDen } := by
-  let q := max 3 (2 * δDen)
-  have hq3 : 3 ≤ q := le_max_left 3 _
-  have hqRate : 2 * δDen ≤ q * δNum :=
-    (le_max_right 3 (2 * δDen)).trans (Nat.le_mul_of_pos_right q hδNum)
+  let q := 2 * δDen
+  have hqRate : 2 * δDen ≤ q * δNum := Nat.le_mul_of_pos_right q hδNum
   obtain ⟨v₀, hv₀⟩ := exists_nat_gt (1 / (prg.stretchExp - 1))
   let v := max (halfDeg prg.zDegree * q + 1) v₀
   have hvPos : (0 : ℝ) < v := by
@@ -815,7 +815,7 @@ theorem exists_jls21SPRGParams (prime : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (p
     have h1 : 1 / (v : ℝ) < prg.stretchExp - 1 :=
       (div_lt_iff₀ hvPos).mpr (by linarith [(div_lt_iff₀ hsub).mp hvGt])
     linarith
-  exact ⟨⟨⟨prime, prime_poly, prg, δNum, δDen, hδNum, hδLt, q, hq3, hqRate, v,
+  exact ⟨⟨⟨prime, prime_poly, prg, δNum, δDen, hδNum, hδLt, q, hqRate, v,
     le_max_left _ _, hvLt⟩, rfl, rfl, rfl, rfl⟩⟩
 
 namespace JLS21SPRGParams
@@ -854,15 +854,17 @@ instance instNeZeroBucketParamsNumBuckets (κ n : ℕ) : NeZero (P.bucketParams 
 instance instNeZeroBucketParamsMatDim (κ n : ℕ) : NeZero (P.bucketParams κ n).matDim :=
   instNeZeroJlsBucketParamsMatDim P.rootExp (P.outLen κ n) (P.secDim κ n) κ
 
-/-- Function index type `I = (A, φ)` at runtime `(κ, n)`. -/
-@[expose] def Index (κ n : ℕ) : Type :=
-  Matrix (Fin (P.sampleLen κ n)) (Fin (P.secDim κ n)) (ZMod (P.prime κ)) ×
-    (Fin (P.outLen κ n) → Fin (P.bucketParams κ n).numBuckets)
+/-- Function index `I = (A, φ)` at runtime `(κ, n)`. -/
+structure Index (P : JLS21SPRGParams) (κ n : ℕ) where
+  /-- Public LPN matrix `A ∈ (ZMod (P.prime κ))^{n_prg × ℓ}`. -/
+  matrix : Matrix (Fin (P.sampleLen κ n)) (Fin (P.secDim κ n)) (ZMod (P.prime κ))
+  /-- Bucket hash assignment `φ : Fin (P.outLen κ n) → Fin (P.bucketParams κ n).numBuckets`. -/
+  bucketMap : Fin (P.outLen κ n) → Fin (P.bucketParams κ n).numBuckets
 
-/-- Framed binary encoding of `I = (A, φ)`. -/
-@[expose] def encIndex (κ n : ℕ) : P.Index κ n ↪ List Bool :=
-  encProd (PrimeLWE.encMatrix (P.sampleLen κ n) (P.secDim κ n) (P.prime κ))
-    (encFinNatVec (P.outLen κ n) (P.bucketParams κ n).numBuckets)
+/-- Framed binary encoding of `JLS21SPRGParams.Index` (`PrimeLWE.encMatrix` and `encFinNatVec`). -/
+enc_structure encIndex (P : JLS21SPRGParams) (κ : ℕ) (n : ℕ) : Index P κ n where
+  matrix : (PrimeLWE.encMatrix (P.sampleLen κ n) (P.secDim κ n) (P.prime κ)),
+  bucketMap : (encFinNatVec (P.outLen κ n) (P.bucketParams κ n).numBuckets)
 
 /-- Public seed length `|P| = sampleLen κ n + 1`. -/
 @[expose] def pubLen (κ n : ℕ) : ℕ := P.sampleLen κ n + 1
@@ -884,14 +886,15 @@ instance instNeZeroBucketParamsMatDim (κ n : ℕ) : NeZero (P.bucketParams κ n
 @[expose] def listToZModVec (k p : ℕ) (xs : List ℕ) : Fin k → ZMod p :=
   fun i => ((xs.getD i.val 0 : ℕ) : ZMod p)
 
-/-- Strict-PPT index sampler `IdSamp'(1^κ, 1^n)` drawing approximate uniform `(A, φ)`. -/
+/-- `ProbComp` index sampler `IdSamp'(1^κ, 1^n)` drawing approximate uniform `(A, φ)`; its
+`IsPPTOn` certificate is proved in the downstream sampling module. -/
 @[expose] noncomputable def idSamp (κ n : ℕ) : ProbComp (P.Index κ n) := do
   let flatA ← OracleComp.replicate (P.sampleLen κ n * P.secDim κ n)
     (sampleModNat ((P.prime κ).size + κ) (P.prime κ))
   let flatPhi ← OracleComp.replicate (P.outLen κ n)
     (sampleModNat ((P.bucketParams κ n).numBuckets.size + κ) (P.bucketParams κ n).numBuckets)
-  return (flatToMatrix (P.sampleLen κ n) (P.secDim κ n) (P.prime κ) flatA,
-    listToFinVec (P.outLen κ n) (P.bucketParams κ n).numBuckets flatPhi)
+  return ⟨flatToMatrix (P.sampleLen κ n) (P.secDim κ n) (P.prime κ) flatA,
+    listToFinVec (P.outLen κ n) (P.bucketParams κ n).numBuckets flatPhi⟩
 
 /-- Deterministic seed-assembly helper mapping `(I, σ, s, e)` to `SeedPair`. -/
 @[expose] noncomputable def assembleSeeds (κ n : ℕ) (idx : P.Index κ n)
@@ -901,21 +904,21 @@ instance instNeZeroBucketParamsMatDim (κ n : ℕ) : NeZero (P.bucketParams κ n
   let h := halfDeg P.prg.zDegree
   let bp := P.bucketParams κ n
   let b : Fin (P.sampleLen κ n) → ZMod (P.prime κ) :=
-    idx.1 *ᵥ s + e + fun i => boolToZMod (P.prime κ) (σ i)
+    idx.matrix *ᵥ s + e + fun i => boolToZMod (P.prime κ) (σ i)
   let bad := badOutputs (fun j : Fin bp.outLen => depVars P.prg (P.sampleLen κ n) j.val) e
-  let flag := bucketFlag bp idx.2 bad
+  let flag := bucketFlag bp idx.bucketMap bad
   let act : Fin bp.outLen → Bool := fun j => decide (j ∈ bad)
   let corr : Fin bp.outLen → ZMod (P.prime κ) := fun j =>
     boolToZMod (P.prime κ) (truncEval P.prg (P.sampleLen κ n) bp.outLen σ j) -
-      prgPolyEval P.prg (P.prime κ) (P.sampleLen κ n) j.val (b - idx.1 *ᵥ s)
-  let U := if flag then factorU (R := ZMod (P.prime κ)) bp.rankCap idx.2
-      (canonicalSlot (s := bp.matDim) idx.2) act else fun _ => 0
-  let V := if flag then factorV bp.rankCap idx.2
-      (canonicalSlot (s := bp.matDim) idx.2) act corr else fun _ => 0
+      prgPolyEval P.prg (P.prime κ) (P.sampleLen κ n) j.val (b - idx.matrix *ᵥ s)
+  let U := if flag then factorU (R := ZMod (P.prime κ)) bp.rankCap idx.bucketMap
+      (canonicalSlot (s := bp.matDim) idx.bucketMap) act else fun _ => 0
+  let V := if flag then factorV bp.rankCap idx.bucketMap
+      (canonicalSlot (s := bp.matDim) idx.bucketMap) act corr else fun _ => 0
   ⟨Fin.snoc b (boolToZMod (P.prime κ) flag), privPack (tensorPow h (sBar s)) U V⟩
 
-/-- Strict-PPT joint seed sampler `SdSamp'(1^κ, 1^n, I)` drawing `(σ, s, e)` and assembling
-`(P, S)`. -/
+/-- `ProbComp` joint seed sampler `SdSamp'(1^κ, 1^n, I)` drawing `(σ, s, e)` and assembling
+`(P, S)`; its `IsPPTOn` certificate is proved in the downstream sampling module. -/
 @[expose] noncomputable def sdSamp (κ n : ℕ) (idx : P.Index κ n) :
     ProbComp (SeedPair (P.pubLen κ n) (P.privLen κ n) (P.prime κ)) := do
   let σList ← BitString.sampleList (P.sampleLen κ n)
@@ -932,13 +935,19 @@ instance instNeZeroBucketParamsMatDim (κ n : ℕ) : NeZero (P.bucketParams κ n
     List (List (SparseTerm (P.prime p.secParam))) :=
   evalG3Terms P.prg (P.prime p.secParam) (P.sampleLen p.secParam p.seedParam)
     (P.secDim p.secParam p.seedParam) (P.bucketParams p.secParam p.seedParam)
-    (matrixToNatRows idx.1) (finVecToNatList idx.2)
+    (matrixToNatRows idx.matrix) (finVecToNatList idx.bucketMap)
 
 /-- Deterministic JLS21 `sPRG` evaluator `Eval'(1^κ, 1^n, I, P, S)`. -/
 @[expose] noncomputable def eval (κ n : ℕ) (idx : P.Index κ n)
     (pub : Fin (P.pubLen κ n) → ZMod (P.prime κ))
     (priv : Fin (P.privLen κ n) → ZMod (P.prime κ)) : Fin (P.outLen κ n) → ZMod (P.prime κ) :=
-  evalG3 P.prg (P.bucketParams κ n) idx.1 idx.2 pub priv
+  evalG3 P.prg (P.bucketParams κ n) idx.matrix idx.bucketMap pub priv
+
+/-- `3 ≤ P.rootExp`, derived from `P.hδLt` (`δ < 1`) and `P.hroot_rate` (`2 / rootExp ≤ δ`). -/
+theorem hroot_ge : 3 ≤ P.rootExp := by
+  by_contra h
+  have hle : P.rootExp ≤ 2 := by omega
+  nlinarith [P.hδLt, P.hroot_rate]
 
 /-- Positivity of `P.rootExp`. -/
 theorem rootExp_pos : 0 < P.rootExp := lt_of_lt_of_le (by omega) P.hroot_ge
@@ -953,7 +962,7 @@ theorem stretchDen_pos : 0 < P.stretchDen := by
   have := P.hstretchDen_ge
   omega
 
-/-- `P.secDim κ n` always exceeds `(κ + 2) ^ (7 * P.rootExp)`. -/
+/-- `P.secDim κ n` is at least `(κ + 2) ^ (7 * P.rootExp)`. -/
 theorem pow_le_secDim (κ n : ℕ) : (κ + 2) ^ (7 * P.rootExp) ≤ P.secDim κ n :=
   Nat.le_add_left _ _
 
