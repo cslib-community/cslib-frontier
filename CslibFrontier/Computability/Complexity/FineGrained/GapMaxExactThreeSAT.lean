@@ -80,8 +80,7 @@ theorem exists_gapExactThreeSAT_power_lower_bounds {ε : ℝ}
         ErrorModel.deterministic List.length p) ∧
       (rSH → ¬SolvesWithErrorInPowerExpTime (GapExactThreeSAT (7 / 8 + ε)) encCNF
         ErrorModel.bounded List.length p) := by
-  have hs : (7 / 8 + ε : ℝ) < 1 := by linarith
-  obtain ⟨hy, hn⟩ := GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT hs
+  obtain ⟨hy, hn⟩ := GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT (s := 7 / 8 + ε)
   obtain ⟨d, hd, hlower⟩ := exists_gapMaxExactThreeSAT_one_power_lower_bounds hε hε1
   refine ⟨d, hd, fun p hp hdp => ?_⟩
   obtain ⟨hdet, hrand⟩ := hlower p hp hdp

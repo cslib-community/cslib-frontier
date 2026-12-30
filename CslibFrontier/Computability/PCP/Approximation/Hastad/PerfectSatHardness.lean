@@ -176,7 +176,7 @@ theorem GapMaxExactThreeSAT_one_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 
 
 /-- Forgetting distinctness of the three variables in each clause preserves both sides of the
 perfect-completeness promise. The formula and its encoding are unchanged. -/
-theorem GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT {s : ℝ} (hs : s < 1) :
+theorem GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT {s : ℝ} :
     Set.MapsTo id (GapMaxExactThreeSAT 1 s).yes (GapExactThreeSAT s).yes ∧
     Set.MapsTo id (GapMaxExactThreeSAT 1 s).no (GapExactThreeSAT s).no := by
   refine ⟨?_, ?_⟩
@@ -184,7 +184,9 @@ theorem GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT {s : ℝ} (hs : s < 1) :
     obtain ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
     exact yes_GapExactThreeSAT ▸ ⟨fun c hc => (hdist c hc).length_eq, hsat⟩
   · intro φ hφ
-    obtain ⟨hdist, hval⟩ := (mem_no_GapMaxExactThreeSAT hs).1 hφ
+    obtain ⟨⟨hval, hs⟩, hdist⟩ : (1 - φ.unsatVal ≤ s ∧ s < 1) ∧ φ.IsExactThreeDistinct := by
+      simpa only [GapMaxExactThreeSAT, PromiseProblem.no_restrict, Set.mem_inter_iff,
+        PromiseProblem.mem_no_gapMax, Set.mem_ofPred_eq] using hφ
     change φ ∈ (GapExactThreeSAT s).no
     exact (mem_no_GapExactThreeSAT hs).2 ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩
 
@@ -194,8 +196,7 @@ assignment satisfies at most `7 / 8 + ε` of the clauses is NP-hard, improving t
 PCP bound `Cslib.Complexity.GapExactThreeSAT_npHard`. -/
 theorem GapExactThreeSAT_seven_div_eight_add_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 / 8) :
     PromiseProblem.NPHard encCNF (GapExactThreeSAT (7 / 8 + ε)) := by
-  obtain ⟨hy, hn⟩ := GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT
-    (s := 7 / 8 + ε) (by linarith)
+  obtain ⟨hy, hn⟩ := GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT (s := 7 / 8 + ε)
   exact (GapMaxExactThreeSAT_one_npHard hε hε1).mono hy hn
 
 /-- **Corollary of Håstad's Theorem 6.5 (assignment-returning approximation form)**: whereas
