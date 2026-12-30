@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ChienSearch
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
+public import CslibFrontier.Foundations.Data.Code.PrefixProd
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -36,7 +37,8 @@ the locator of the erasures together with the errors.
   by erasure scaling, bounded synthesis, Chien search, and direct recovery.
 * `Cslib.Code.BerlekampMasseyBCHForney.mixedCandidateImpl`: compiled backend for
   `Cslib.Code.BerlekampMasseyBCHForney.mixedCandidate` using materialized arrays, a `t = 0`
-  scaling bypass, Horner root evaluation, and prefix-suffix product recovery.
+  bypass, Horner root evaluation when `t > 0`, an `O(1)` empty-target bypass, and prefix-suffix
+  product recovery via `Cslib.Code.fillPrefix`.
 
 ## Main results
 
@@ -400,17 +402,17 @@ private def evalPolyHorner {F : Type*} [Add F] [Mul F] {d : ℕ}
   | 0, _, acc => acc
   | j + 1, hj, acc => evalPolyHorner a x j (Nat.le_of_lt hj) (acc * x + a[j])
 
-private def scanPrefix {F : Type*} [Sub F] [Mul F] {m : ℕ}
-    (uLoc : Vector F m) (y : F) (r : ℕ) (cur : F) (pref : Vector F m) : Vector F m :=
-  if hr : r < m then
-    scanPrefix uLoc y (r + 1) (cur * (y - uLoc[r])) (pref.set r cur)
-  else pref
-termination_by m - r
+/-- Accumulated recovery numerators and denominators over the marked coordinates. -/
+private structure RecoveryAcc (F : Type*) (m : ℕ) where
+  /-- Accumulated numerator `∑ j, w j * weight j` for each marked position. -/
+  totals : Vector F m
+  /-- Recorded denominator `weight i` for each marked position. -/
+  denom : Vector F m
 
 private def accumSuffix {F : Type*} [Add F] [Sub F] [Mul F] {n m : ℕ}
     (uIdx : Vector (Fin n) m) (uLoc pref : Vector F m) (j : ℕ) (y vj wvj : F) :
-    (r : ℕ) → r ≤ m → F → Vector F m → Vector F m → Vector F m × Vector F m
-  | 0, _, _, totals, denom => (totals, denom)
+    (r : ℕ) → r ≤ m → F → Vector F m → Vector F m → RecoveryAcc F m
+  | 0, _, _, totals, denom => ⟨totals, denom⟩
   | r + 1, hr, suff, totals, denom =>
     let p := pref[r] * suff
     let totals' := totals.set r (totals[r] + wvj * p)
@@ -420,14 +422,14 @@ private def accumSuffix {F : Type*} [Add F] [Sub F] [Mul F] {n m : ℕ}
 
 private def accumAll {F : Type*} [Add F] [Sub F] [Mul F] (one : F) {n m : ℕ}
     (locVec vVec wVec : Vector F n) (uIdx : Vector (Fin n) m) (uLoc : Vector F m)
-    (j : ℕ) (pref totals denom : Vector F m) : Vector F m × Vector F m :=
+    (j : ℕ) (pref totals denom : Vector F m) : RecoveryAcc F m :=
   if hj : j < n then
     let y := locVec[j]
     let vj := vVec[j]
-    let pref' := scanPrefix uLoc y 0 one pref
+    let pref' := Cslib.Code.fillPrefix le_rfl uLoc y 0 one pref
     let td := accumSuffix uIdx uLoc pref' j y vj (wVec[j] * vj) m le_rfl one totals denom
-    accumAll one locVec vVec wVec uIdx uLoc (j + 1) pref' td.1 td.2
-  else (totals, denom)
+    accumAll one locVec vVec wVec uIdx uLoc (j + 1) pref' td.totals td.denom
+  else ⟨totals, denom⟩
 termination_by n - j
 
 private def writeRecovered {F : Type*} [Sub F] [Div F] {n m : ℕ}
@@ -439,20 +441,21 @@ private def writeRecovered {F : Type*} [Sub F] [Div F] {n m : ℕ}
   else out
 termination_by m - k
 
-/-- Compiled backend for `mixedCandidate`. When `E.card ≤ r`, materializes `loc`, `w`, and
-`loc i ^ b` once, skips erasure scaling when `t = (r - E.card) / 2 = 0`, evaluates the synthesized
-locator by Horner's rule, and recovers all coordinates in `U = E ∪ D` via prefix-suffix product
-accumulation, performing `O(n * |U|)` field multiplications, additions, and subtractions plus
-`|U|` field divisions for recovery (separate from syndrome scaling, check accumulation,
-`boundedBerlekampMassey` synthesis, Horner root evaluation when `t > 0`, the `[Field F]` and
-`[DecidableEq F]` implementations, and evaluating `loc`, `w`, and `E` membership). -/
+/-- Compiled backend for `mixedCandidate`. When `E.card ≤ r`, skips erasure scaling, syndrome
+checks, synthesis, and Horner root evaluation when `t = (r - E.card) / 2 = 0`, evaluates the
+synthesized locator by Horner's rule when `t > 0`, and collects the marked set `U = E ∪ D`.
+When `|U| = 0`, returns `Vector.ofFn w` immediately, skipping both the `vVec` power table and
+recovery (`0` recovery field operations). When `|U| > 0`, builds `vVec` in `n` field powers
+(separately counted) and recovers all coordinates in `U` via shared `Cslib.Code.fillPrefix` and
+fused suffix accumulation in `O(n * |U|)` field multiplications, additions, and subtractions
+plus `|U|` field divisions (separate from `[Field F]` and `[DecidableEq F]` implementations,
+evaluating `loc`, `w`, and `E` membership, `boundedBerlekampMassey` synthesis, and when `t > 0`,
+erasure scaling, check accumulation, and Horner root evaluation). -/
 def mixedCandidateImpl (loc : Fin n → F) (b r : ℕ) (E : Finset (Fin n))
     (w : Fin n → F) : Vector F n :=
   if E.card ≤ r then
     let locVec := Vector.ofFn loc
     let wVec := Vector.ofFn w
-    let vVec := Vector.ofFn fun i : Fin n => locVec[i.val] ^ b
-    let inE := Vector.ofFn fun i : Fin n => decide (i ∈ E)
     let t := (r - E.card) / 2
     let bm :=
       if t = 0 then boundedBerlekampMassey t (fun _ => (0 : F)) (2 * t)
@@ -465,14 +468,17 @@ def mixedCandidateImpl (loc : Fin n → F) (b r : ℕ) (E : Finset (Fin n))
     match bm with
     | none => wVec
     | some result =>
-      let uArr := (Array.finRange n).filter fun i => inE[i.val] ||
-        decide (evalPolyHorner result.conn (locVec[i.val])⁻¹ (t + 1) le_rfl (0 : F) = (0 : F))
+      let uArr := (Array.finRange n).filter fun i => decide (i ∈ E) || (decide (t ≠ 0) &&
+        decide (evalPolyHorner result.conn (locVec[i.val])⁻¹ (t + 1) le_rfl (0 : F) = (0 : F)))
       let m := uArr.size
-      let uIdx : Vector (Fin n) m := ⟨uArr, rfl⟩
-      let uLoc := Vector.ofFn fun k : Fin m => locVec[uIdx[k.val].val]
-      let td := accumAll (1 : F) locVec vVec wVec uIdx uLoc 0
-        (Vector.replicate m (1 : F)) (Vector.replicate m (0 : F)) (Vector.replicate m (0 : F))
-      writeRecovered uIdx td.1 td.2 0 wVec
+      if m = 0 then wVec
+      else
+        let vVec := Vector.ofFn fun i : Fin n => locVec[i.val] ^ b
+        let uIdx : Vector (Fin n) m := ⟨uArr, rfl⟩
+        let uLoc := Vector.ofFn fun k : Fin m => locVec[uIdx[k.val].val]
+        let td := accumAll (1 : F) locVec vVec wVec uIdx uLoc 0
+          (Vector.replicate m (1 : F)) (Vector.replicate m (0 : F)) (Vector.replicate m (0 : F))
+        writeRecovered uIdx td.totals td.denom 0 wVec
   else Vector.ofFn w
 
 private theorem filter_finRange_spec {n : ℕ} (p : Fin n → Bool) :
@@ -501,28 +507,13 @@ private theorem evalPolyHorner_eq {d : ℕ} (a : Vector F d) (x : F)
     ring
 
 omit [DecidableEq F] in
-private theorem scanPrefix_getElem {m : ℕ} (uLoc : Vector F m) (y : F)
-    (r : ℕ) (cur : F) (pref : Vector F m) (k : ℕ) (hk : k < m) :
-    (scanPrefix uLoc y r cur pref)[k] =
-      if r ≤ k then cur * ∏ s ∈ Ico r k, (y - uLoc[s]?.getD 0) else pref[k] := by
-  fun_induction scanPrefix with
-  | case1 r cur pref hr ih =>
-    rw [ih, Vector.getElem_set]
-    rcases lt_trichotomy r k with hlt | rfl | hgt
-    · rw [ite_eq_left (Nat.succ_le_of_lt hlt), ite_eq_left hlt.le,
-        prod_eq_prod_Ico_succ_bot hlt, Vector.getElem?_eq_getElem hr, Option.getD_some, mul_assoc]
-    · simp
-    · simp [hgt.ne', hgt.not_ge, Nat.not_le.mpr (Nat.lt_succ_of_lt hgt)]
-  | case2 r cur pref hr => rw [ite_eq_right (by omega)]
-
-omit [DecidableEq F] in
 private theorem accumSuffix_getElem {n m : ℕ} (uIdx : Vector (Fin n) m)
     (uLoc pref : Vector F m) (j : ℕ) (y vj wvj : F) (r : ℕ) (hr : r ≤ m)
     (suff : F) (totals denom : Vector F m) (k : ℕ) (hk : k < m) :
     let res := accumSuffix uIdx uLoc pref j y vj wvj r hr suff totals denom
     let p := pref[k] * (∏ s ∈ Ico (k + 1) r, (y - uLoc[s]?.getD 0)) * suff
-    res.1[k] = (if k < r then totals[k] + wvj * p else totals[k]) ∧
-    res.2[k] = (if k < r ∧ uIdx[k].val = j then vj * p else denom[k]) := by
+    res.totals[k] = (if k < r then totals[k] + wvj * p else totals[k]) ∧
+    res.denom[k] = (if k < r ∧ uIdx[k].val = j then vj * p else denom[k]) := by
   induction r generalizing suff totals denom with
   | zero => simp [accumSuffix]
   | succ r ih =>
@@ -542,13 +533,14 @@ private theorem accumAll_getElem {n m : ℕ} (locVec vVec wVec : Vector F n)
     (k : ℕ) (hk : k < m) :
     let res := accumAll (1 : F) locVec vVec wVec uIdx uLoc j pref totals denom
     let prodAt (s : ℕ) := ∏ t ∈ (range m).erase k, (locVec[s]?.getD 0 - uLoc[t]?.getD 0)
-    res.1[k] = totals[k] + ∑ s ∈ Ico j n, wVec[s]?.getD 0 * (vVec[s]?.getD 0 * prodAt s) ∧
-    res.2[k] = if j ≤ uIdx[k].val then vVec[uIdx[k].val] * prodAt uIdx[k].val else denom[k] := by
+    res.totals[k] = totals[k] + ∑ s ∈ Ico j n, wVec[s]?.getD 0 * (vVec[s]?.getD 0 * prodAt s) ∧
+    res.denom[k] =
+      if j ≤ uIdx[k].val then vVec[uIdx[k].val] * prodAt uIdx[k].val else denom[k] := by
   fun_induction accumAll with
   | case1 j pref totals denom hj y vj pref' td ih =>
     obtain ⟨hs1, hs2⟩ := accumSuffix_getElem _ _ _ _ _ _ _ _ le_rfl 1 totals denom k hk
     dsimp only at ih ⊢
-    rw [ih.1, ih.2, hs1, hs2, ite_eq_left hk, mul_one, scanPrefix_getElem _ _ _ _ _ k hk,
+    rw [ih.1, ih.2, hs1, hs2, ite_eq_left hk, mul_one, fillPrefix_getElem le_rfl _ _ _ _ _ k hk,
       ite_eq_left (Nat.zero_le k), one_mul, Nat.Ico_zero_eq_range,
       ← prod_union (disjoint_left.mpr fun s h1 h2 => by grind),
       show range k ∪ Ico (k + 1) m = (range m).erase k from Finset.ext fun s => by grind,
@@ -583,42 +575,52 @@ private theorem writeRecovered_getElem {n m : ℕ} (uIdx : Vector (Fin n) m)
   unfold mixedCandidate mixedCandidateImpl
   by_cases hEr : E.card ≤ r
   · rw [ite_eq_left hEr, ite_eq_left hEr]
-    extract_lets locVec wVec vVec inE t scaled checks syn bm
+    extract_lets locVec wVec t scaled checks syn bm vVec
     have hbm : locateOutside loc b t E w =
         bm.map fun result => chienSearch (fun i => (loc i)⁻¹) result.conn := by
       by_cases ht : t = 0 <;> simp [locateOutside, bm, ht, syn, checks, scaled]
     rw [hbm]
-    cases bm with
+    cases hres : bm with
     | none => rfl
     | some result =>
       dsimp -zeta only [Option.map_some]
       extract_lets uArr m uIdx uLoc td
       let U := E ∪ chienSearch (fun i => (loc i)⁻¹) result.conn
-      let p : Fin n → Bool := fun i => inE[i.val] ||
-        decide (evalPolyHorner result.conn (locVec[i.val])⁻¹ (t + 1) le_rfl 0 = 0)
+      let p : Fin n → Bool := fun i => decide (i ∈ E) || (decide (t ≠ 0) &&
+        decide (evalPolyHorner result.conn (locVec[i.val])⁻¹ (t + 1) le_rfl 0 = 0))
       obtain ⟨hnd, hmem, hinj, himg⟩ := filter_finRange_spec p
       have hp (i : Fin n) : p i = true ↔ i ∈ U := by
-        simp [p, U, inE, locVec, chienSearch, evalPolyHorner_eq, sum_range,
-          Vector.getElem?_eq_getElem (Fin.isLt _)]
+        by_cases ht : t = 0
+        · simp only [bm, ht, ↓reduceIte, Nat.mul_zero, boundedBerlekampMassey_eq,
+            berlekampMasseyLFSR, berlekampMasseyRun, bmInitState, Nat.zero_le,
+            Option.some.injEq] at hres
+          simp [p, U, ht, ← hres, chienSearch]
+        · simp [p, U, ht, locVec, chienSearch, evalPolyHorner_eq, sum_range,
+            Vector.getElem?_eq_getElem (Fin.isLt _)]
       have hU : univ.image (fun k : Fin m => uIdx[k.val]) = U :=
         himg.trans (Finset.ext fun i => by simp [hp])
-      ext a ha
-      rw [Vector.getElem_ofFn, recoverOn, writeRecovered_getElem uIdx td.1 td.2
-        (fun i => (∑ j, w j * (loc j ^ b * ∏ c ∈ U.erase i, (loc j - loc c))) /
-          (loc i ^ b * ∏ c ∈ U.erase i, (loc i - loc c))) hnd 0 wVec (fun s _ => ?_) a ha]
-      · simp only [List.drop_zero,
-          show (⟨a, ha⟩ : Fin n) ∈ uIdx.toList ↔ ⟨a, ha⟩ ∈ U from (hmem _).trans (hp _),
-          U, wVec, Vector.getElem_ofFn]
-      · obtain ⟨h1, h2⟩ := accumAll_getElem locVec vVec wVec uIdx uLoc 0 _ _ _ s.val s.isLt
-        have hu : Function.Injective (fun k : Fin m => uIdx[k.val]) := hinj
-        have hprod (y : F) : ∏ t ∈ (range m).erase s.val, (y - uLoc[t]?.getD 0) =
-            ∏ c ∈ U.erase uIdx[s.val], (y - loc c) := by
-          rw [← filter_ne', prod_filter, ← Fin.prod_univ_eq_prod_range, ← hU, ← filter_ne',
-            prod_filter, prod_image (fun _ _ _ _ h => hu h)]
-          exact prod_congr rfl fun r _ => by simp [uLoc, locVec, hu.eq_iff, Fin.ext_iff]
-        rw [h1, h2, Vector.getElem_replicate, zero_add, Nat.Ico_zero_eq_range,
-          ← Fin.sum_univ_eq_sum_range, ite_eq_left (Nat.zero_le _)]
-        simp [wVec, vVec, locVec, hprod]
+      by_cases hm : m = 0
+      · rw [ite_eq_left hm]
+        exact Vector.ext fun a ha => by
+          rw [Vector.getElem_ofFn, recoverOn,
+            ite_eq_right (hU ▸ by simp [hm] : (⟨a, ha⟩ : Fin n) ∉ U), Vector.getElem_ofFn]
+      · rw [ite_eq_right hm]
+        refine Vector.ext fun a ha => ?_
+        rw [Vector.getElem_ofFn, recoverOn, writeRecovered_getElem uIdx td.totals td.denom
+          (fun i => (∑ j, w j * (loc j ^ b * ∏ c ∈ U.erase i, (loc j - loc c))) /
+            (loc i ^ b * ∏ c ∈ U.erase i, (loc i - loc c))) hnd 0 wVec (fun s _ => ?_) a ha]
+        · simp only [List.drop_zero, show (⟨a, ha⟩ : Fin n) ∈ uIdx.toList ↔ ⟨a, ha⟩ ∈ U from
+            (hmem _).trans (hp _), U, wVec, Vector.getElem_ofFn]
+        · obtain ⟨h1, h2⟩ := accumAll_getElem locVec vVec wVec uIdx uLoc 0 _ _ _ s.val s.isLt
+          have hu : Function.Injective (fun k : Fin m => uIdx[k.val]) := hinj
+          have hprod (y : F) : ∏ t ∈ (range m).erase s.val, (y - uLoc[t]?.getD 0) =
+              ∏ c ∈ U.erase uIdx[s.val], (y - loc c) := by
+            rw [← filter_ne', prod_filter, ← Fin.prod_univ_eq_prod_range, ← hU, ← filter_ne',
+              prod_filter, prod_image (fun _ _ _ _ h => hu h)]
+            exact prod_congr rfl fun r _ => by simp [uLoc, locVec, hu.eq_iff, Fin.ext_iff]
+          rw [h1, h2, Vector.getElem_replicate, zero_add, Nat.Ico_zero_eq_range,
+            ← Fin.sum_univ_eq_sum_range, ite_eq_left (Nat.zero_le _)]
+          simp [wVec, vVec, locVec, hprod]
   · rw [ite_eq_right hEr, ite_eq_right hEr]
 
 end Cslib.Code.BerlekampMasseyBCHForney
