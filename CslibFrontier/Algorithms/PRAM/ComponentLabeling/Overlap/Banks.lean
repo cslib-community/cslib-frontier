@@ -109,7 +109,7 @@ the initial arrays, the journal and the transfers. -/
 private theorem volume_succ (m H : ℕ) : volume m (H + 1) = volume m H + units m H := by
   simp [volume, List.finRange_succ_last, Function.comp_def, Nat.add_assoc]
 
-theorem volume_geom (m H : ℕ) : volume m H + 7 ≤ 8 * 2 ^ H := by
+private theorem volume_geom (m H : ℕ) : volume m H + 7 ≤ 8 * 2 ^ H := by
   induction H with
   | zero => exact le_rfl
   | succ H ih =>

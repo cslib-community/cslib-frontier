@@ -82,7 +82,7 @@ contains at most `4 * b - 1` reports. -/
 @[expose] def window (d b : ℕ) : ℕ := if d = 0 then 4 * b else 8 * b - 2
 
 /-- The window covers the square of the parent cap. -/
-theorem sq_cap_parent (b : ℕ) (hq : q / 2 < 2 ^ d) :
+private theorem sq_cap_parent (b : ℕ) (hq : q / 2 < 2 ^ d) :
     cap (2 * b) (q / 2) ^ 2 ≤ 2 ^ window d b := by
   unfold cap
   refine (Nat.pow_le_pow_left (Nat.sub_le _ _) 2).trans ?_
