@@ -833,7 +833,7 @@ example :
     exact ⟨le_rfl, fun hj => by omega⟩
   change virtualWinnerAllocation w 0 = 1
   unfold virtualWinnerAllocation
-  exact if_pos ⟨hwin, by rw [hw 0]; norm_num⟩
+  exact ite_eq_left ⟨hwin, by rw [hw 0]; norm_num⟩
 
 /-- **Unconditional optimal irregular single-item auction witness (DSIC, IR, Bayes-Nash, and
 interim IR):** for 2 i.i.d. `bimodal` bidders, `myerson (Vickrey.ironedOptimalAllocation
