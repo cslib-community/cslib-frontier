@@ -375,11 +375,11 @@ theorem adaptiveGEmulates_empty_iff (mode : CorruptionMode)
 
 /-- A setup answering with its state, which starts as `false`. If `track` holds, a call sets the
 state to `true`, so that the setup reports whether it has been called before. -/
-private def flagSetup (track : Bool) : GlobalSetup (netSpec Unit Bool) := fun _ =>
+@[expose] def flagSetup (track : Bool) : GlobalSetup (netSpec Unit Bool) := fun _ =>
   { State := Bool, init := pure false, handle := fun _ s => pure (s, cond track true s) }
 
 /-- A one-party protocol that always outputs `()`, calling the setup first if `touch` holds. -/
-private def touchProto (touch : Bool) :
+@[expose] def touchProto (touch : Bool) :
     AdaptiveGlobalProtocol 1 Unit Unit Unit Unit Unit (netSpec Unit Bool) where
   machine _ :=
     { State := Unit

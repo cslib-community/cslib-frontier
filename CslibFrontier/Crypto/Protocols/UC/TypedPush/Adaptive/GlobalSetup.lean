@@ -7,10 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveGlobalSetup
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.GlobalSetup.Defs
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.NativeBridge
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveGlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Emulation
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.GlobalSetup.Emulation
@@ -35,10 +35,10 @@ separations in the four-role push runtime:
    deterministic erasing `qP`-query-bounded protocol, `0`-sampling `tA`-cascade-bounded adversary,
    and `0`-sampling `m`-emission-bounded environment time out with probability `1` below
    `gPushExecFuel m tA qP` and `0` from there on.
-3. **Stateful non-programmability and contrasts:** over `adaptiveLatchSetup true`, `activeLatchEnv`
+3. **Stateful non-programmability and contrasts:** over `UC.flagSetup true`, `activeLatchEnv`
    queries honest party `0`, activates an arbitrary (even unbounded) native `PushComponent`
-   simulator `S`, then queries `G` directly, distinguishing `adaptiveLatchProto false` from
-   `adaptiveLatchProto true` with advantage `1` at every `fuel₁ ≥ 9` and every `fuel₂ : ℕ`
+   simulator `S`, then queries `G` directly, distinguishing `UC.touchProto false` from
+   `UC.touchProto true` with advantage `1` at every `fuel₁ ≥ 9` and every `fuel₂ : ℕ`
    (refuting `PushGEmulates` at `C₀ = fun _ => ∅`). The same pair satisfies three-role
    `PushEmulates` with private latch copies and four-role `PushGEmulates` at `C₀ = fun _ => {0}`.
 
@@ -54,7 +54,6 @@ counts scheduler activations, not Turing-machine or Word-RAM time; not the PPT I
 
 ## Main definitions
 
-* `adaptiveLatchSetup`, `adaptiveLatchProto`: monotone one-bit latch and one-party erasing protocol.
 * `ActiveLatchState`, `activeLatchEnv`: deterministic `0`-sampling, `3`-emission distinguisher.
 
 ## Main results
@@ -210,31 +209,10 @@ theorem PushGEmulates.composeAdaptiveG_trans {NetQ' NetR' View' : Type}
 
 end Compose
 
-/-! ### Shared pure-step and invariant helpers -/
+/-! ### Shared invariant helper -/
 
-section Helpers
-variable {Node : Type} [DecidableEq Node] {eSig : PortSig} {nSig : Node → PortSig}
-  {S : TypedSystem eSig nSig} {f : ℕ} {ts st} {v : Option Bool}
-
-private theorem out_env_pure {d out e'} (ho : ts.output = none) (ht : ts.token = .env d)
-    (hh : S.env.handle d st.env = pure (out, e'))
-    (hk : (runFrom S f (ts.stepEnv S.wiring out) { st with env := e' }).eval.map
-      (fun x => x.1.output) = PMF.pure v) :
-    (runFrom S (f + 1) ts st).eval.map (fun x => x.1.output) = PMF.pure v := by
-  rwa [runFrom_succ_env_of_pure S f ho ht hh]
-
-private theorem out_node_pure {i inp out s'} (ho : ts.output = none) (ht : ts.token = .node i inp)
-    (hnh : ts.halted = ∅) (hh : (S.comp i).handle inp (st.node i) = pure (out, s'))
-    (hk : (runFrom S f (ts.stepNode S.wiring i out) (st.updateNode i s')).eval.map
-      (fun x => x.1.output) = PMF.pure v) :
-    (runFrom S (f + 1) ts st).eval.map (fun x => x.1.output) = PMF.pure v := by
-  rwa [runFrom_succ_node_of_pure S f ho ht (by simp [hnh]) hh]
-
-private theorem out_done {b : Bool} (ho : ts.output = some b) :
-    (runFrom S f ts st).eval.map (fun x => x.1.output) = PMF.pure (some b) := by
-  rw [runFrom_of_output_isSome S f (by simp [ho]), ProbComp.eval_pure, PMF.pure_map, ho]
-
-private theorem runFrom_inv (S : TypedSystem eSig nSig) (I : ℕ → SysCfg S → Prop)
+private theorem runFrom_inv {Node : Type} [DecidableEq Node] {eSig : PortSig}
+    {nSig : Node → PortSig} (S : TypedSystem eSig nSig) (I : ℕ → SysCfg S → Prop)
     (hstep : ∀ k x y, I (k + 1) x → y ∈ (step S x.1 x.2).eval.support → I k y) :
     ∀ f {ts st y}, y ∈ (runFrom S f ts st).eval.support → I f (ts, st) → I 0 y
   | 0, _, _, _, hm, h0 => by
@@ -244,7 +222,6 @@ private theorem runFrom_inv (S : TypedSystem eSig nSig) (I : ℕ → SysCfg S �
     rw [runFrom_succ] at hm
     supp_cases hm with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
     exact runFrom_inv S I hstep f h₂ (hstep f _ _ h0 h₁)
-end Helpers
 
 private theorem eval_exec_gExec_pure {PIn POut AIn AOut NIn NOut GIn GOut : Type}
     {G : PushComponent (gPushSetupSig GIn GOut)}
@@ -438,26 +415,9 @@ end Fuel
 
 /-! ### Active-simulator stateful global-setup non-programmability separation -/
 
-/-- One-bit global setup initialized to `false`; returns the current bit and, when `track = true`,
-permanently latches to `true`. -/
-@[expose] def adaptiveLatchSetup (track : Bool) : UC.GlobalSetup (UC.netSpec Unit Bool) := fun _ =>
-  ⟨Bool, pure false, fun _ s => pure (s, cond track true s)⟩
-
-/-- One-party erasing `UC.AdaptiveGlobalProtocol` returning `some ()` on party calls and `()` on
-network calls; when `touch = true`, each party call queries `adaptiveLatchSetup` once. -/
-@[expose] def adaptiveLatchProto (touch : Bool) :
-    UC.AdaptiveGlobalProtocol 1 Unit Unit Unit Unit Unit (UC.netSpec Unit Bool) where
-  machine _ := ⟨Unit, pure (), fun
-    | .inl _, s => if touch then (fun _ => (some (), s)) <$>
-        ProbOracleComp.query (spec := UC.netSpec Unit Bool) () else pure (some (), s)
-    | .inr _, s => pure ((), s)⟩
-  view _ _ _ := ()
-  onCorrupt _ _ s := s
-  memory := .erasing
-
-/-- `adaptiveLatchProto touch` makes at most `cond touch 1 0` setup queries per activation. -/
-theorem isExtQueryBounded_adaptiveLatchProto (touch : Bool) (κ : ℕ) :
-    ((adaptiveLatchProto touch).machine κ).IsExtQueryBounded (cond touch 1 0) := by
+/-- `UC.touchProto touch` makes at most `cond touch 1 0` setup queries per activation. -/
+private theorem isExtQueryBounded_touchProto (touch : Bool) (κ : ℕ) :
+    ((UC.touchProto touch).machine κ).IsExtQueryBounded (cond touch 1 0) := by
   rintro (_ | _) _ <;> cases touch
   exacts [.pure _ _, (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (ProbOracleComp.IsQueryBounded.query ()), .pure _ _, .pure _ _]
@@ -501,8 +461,8 @@ theorem emitBounded_activeLatchEnv : activeLatchEnv.EmitBounded 3 := by
     supp_cases hm [activeLatchEnv, EnvComponent.ofPure] <;> dsimp only [Inv] at hI ⊢ <;> omega
 
 private noncomputable abbrev latchIdealSys (mode : UC.CorruptionMode) (κ : ℕ) (S : LatchSim) :=
-  gExecSystem (ucGSetupComp (adaptiveLatchSetup true) κ)
-    (adaptiveGProtoComp mode (adaptiveLatchProto true) κ ∅) S activeLatchEnv
+  gExecSystem (ucGSetupComp (UC.flagSetup true) κ)
+    (adaptiveGProtoComp mode (UC.touchProto true) κ ∅) S activeLatchEnv
 
 private def LatchInv (mode : UC.CorruptionMode) (κ : ℕ) (S : LatchSim)
     (x : SysCfg (latchIdealSys mode κ S)) : Prop :=
@@ -558,28 +518,28 @@ theorem advantage_gExecSystem_latch_active_eq_one (mode : UC.CorruptionMode) (κ
     (S : PushComponent (adaptiveGAdvSig 1 Unit Unit Unit Unit Unit
       (UC.AdaptiveNetQ 1 Unit Unit) (UC.AdaptiveNetR Unit Unit Unit) (UC.netSpec Unit Bool))) :
     Game.advantage
-      (exec (gExecSystem (ucGSetupComp (adaptiveLatchSetup true) κ)
-        (adaptiveGProtoComp mode (adaptiveLatchProto false) κ ∅)
+      (exec (gExecSystem (ucGSetupComp (UC.flagSetup true) κ)
+        (adaptiveGProtoComp mode (UC.touchProto false) κ ∅)
         (gDummyAdvComp _ _ _ _) activeLatchEnv) z fuel₁).eval
-      (exec (gExecSystem (ucGSetupComp (adaptiveLatchSetup true) κ)
-        (adaptiveGProtoComp mode (adaptiveLatchProto true) κ ∅)
+      (exec (gExecSystem (ucGSetupComp (UC.flagSetup true) κ)
+        (adaptiveGProtoComp mode (UC.touchProto true) κ ∅)
         S activeLatchEnv) z fuel₂).eval = 1 := by
-  have hreal : (exec (gExecSystem (ucGSetupComp (adaptiveLatchSetup true) κ)
-      (adaptiveGProtoComp mode (adaptiveLatchProto false) κ ∅)
+  have hreal : (exec (gExecSystem (ucGSetupComp (UC.flagSetup true) κ)
+      (adaptiveGProtoComp mode (UC.touchProto false) κ ∅)
       (gDummyAdvComp _ _ _ _) activeLatchEnv) z fuel₁).eval = PMF.pure true := by
     obtain ⟨f, rfl⟩ : ∃ f, fuel₁ = f + 9 := ⟨fuel₁ - 9, by omega⟩
     exact eval_exec_gExec_pure (v := some true) rfl rfl rfl rfl <|
-      out_env_pure rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_env_pure rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_env_pure rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_env_pure rfl rfl rfl <| out_done rfl
-  have hideal : (exec (gExecSystem (ucGSetupComp (adaptiveLatchSetup true) κ)
-      (adaptiveGProtoComp mode (adaptiveLatchProto true) κ ∅)
+      runFrom_out_env rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_node rfl rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_done rfl
+  have hideal : (exec (gExecSystem (ucGSetupComp (UC.flagSetup true) κ)
+      (adaptiveGProtoComp mode (UC.touchProto true) κ ∅)
       S activeLatchEnv) z fuel₂).eval = PMF.pure false := by
     rw [eval_exec, eval_run, eval_init_gExecSystem]
-    simp only [activeLatchEnv, EnvComponent.ofPure, ucGSetupComp, adaptiveLatchSetup,
-      adaptiveGProtoComp, adaptiveGOpenRouter, adaptiveLatchProto, pmf_norm, Function.comp_def]
+    simp only [activeLatchEnv, EnvComponent.ofPure, ucGSetupComp, UC.flagSetup,
+      adaptiveGProtoComp, adaptiveGOpenRouter, UC.touchProto, pmf_norm, Function.comp_def]
     drop_uniform with sS
     rcases fuel₂ with _ | _ | _ | f
     · simp [runFrom_zero, SchedulerState.initial]
@@ -599,12 +559,12 @@ theorem advantage_gExecSystem_latch_active_eq_one (mode : UC.CorruptionMode) (κ
   rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability]
   simp
 
-/-- `adaptiveLatchProto false` does not push-emulate `adaptiveLatchProto true` over the shared
-`adaptiveLatchSetup true` at `C₀ = fun _ => ∅`, for any `mode` and fuel schedules `q₁, q₂`. -/
+/-- `UC.touchProto false` does not push-emulate `UC.touchProto true` over the shared
+`UC.flagSetup true` at `C₀ = fun _ => ∅`, for any `mode` and fuel schedules `q₁, q₂`. -/
 theorem not_pushGEmulates_adaptiveLatch_empty (mode : UC.CorruptionMode) (q₁ q₂ : ℕ → ℕ) :
-    ¬ PushGEmulates (ucGSetupComp (adaptiveLatchSetup true))
-      (adaptiveGPushProtocol mode (adaptiveLatchProto false) fun _ => ∅)
-      (adaptiveGPushProtocol mode (adaptiveLatchProto true) fun _ => ∅) q₁ q₂ := by
+    ¬ PushGEmulates (ucGSetupComp (UC.flagSetup true))
+      (adaptiveGPushProtocol mode (UC.touchProto false) fun _ => ∅)
+      (adaptiveGPushProtocol mode (UC.touchProto true) fun _ => ∅) q₁ q₂ := by
   intro h
   obtain ⟨S, pS, _, hadv⟩ := h.pushGEmulatesDummy
   obtain ⟨ν, hν, hb⟩ := hadv (Polynomial.C 3)
@@ -619,50 +579,50 @@ theorem not_pushGEmulates_adaptiveLatch_empty (mode : UC.CorruptionMode) (q₁ q
       (by simpa only [Polynomial.eval_C] using (le_max_left _ _).trans (le_max_right 9 _))
       (by simpa only [Polynomial.eval_C] using (le_max_right _ _).trans (le_max_right 9 _)))
 
-/-- **Local-setup contrast.** With private copies of `adaptiveLatchSetup true`,
-`adaptiveLatchProto false` push-emulates `adaptiveLatchProto true` for every `mode` and `C₀`. -/
+/-- **Local-setup contrast.** With private copies of `UC.flagSetup true`, `UC.touchProto false`
+push-emulates `UC.touchProto true` for every `mode` and `C₀`. -/
 theorem pushEmulates_adaptiveLatch_close (mode : UC.CorruptionMode) (C₀ : ℕ → Finset (Fin 1)) :
     PushEmulates
-      (adaptivePushProtocol mode ((adaptiveLatchProto false).close (adaptiveLatchSetup true)) C₀)
-      (adaptivePushProtocol mode ((adaptiveLatchProto true).close (adaptiveLatchSetup true)) C₀) :=
+      (adaptivePushProtocol mode ((UC.touchProto false).close (UC.flagSetup true)) C₀)
+      (adaptivePushProtocol mode ((UC.touchProto true).close (UC.flagSetup true)) C₀) :=
   by
   have hd : UC.AdaptiveEmulatesDummyWithin mode
-      ((adaptiveLatchProto false).close (adaptiveLatchSetup true))
-      ((adaptiveLatchProto true).close (adaptiveLatchSetup true)) 1 (fun _ _ => 0) :=
+      ((UC.touchProto false).close (UC.flagSetup true))
+      ((UC.touchProto true).close (UC.flagSetup true)) 1 (fun _ _ => 0) :=
     fun C => ⟨UC.adaptiveDummyAdversary C Unit Unit,
       UC.adaptiveDummyAdversary_polyBounded C Unit Unit, fun Z _ _ κ z => by
         rw [UC.adaptiveAdvantage, UC.adaptiveExec_dummyAdversary, UC.adaptiveExec_dummyAdversary]
         have heq := UC.Machine.eval_run_map_state
-          (UC.adaptiveRouter mode ((adaptiveLatchProto false).close (adaptiveLatchSetup true))
+          (UC.adaptiveRouter mode ((UC.touchProto false).close (UC.flagSetup true))
             κ (C κ))
-          (UC.adaptiveRouter mode ((adaptiveLatchProto true).close (adaptiveLatchSetup true))
+          (UC.adaptiveRouter mode ((UC.touchProto true).close (UC.flagSetup true))
             κ (C κ)) (fun s => { s with inner := ((), false) })
           (by simp [UC.adaptiveRouter, UC.AdaptiveProtocol.applyInitialCorruptions,
-            UC.AdaptiveGlobalProtocol.close, UC.Machine.comp, adaptiveLatchProto,
-            adaptiveLatchSetup, List.finRange_succ, PMF.pure_map])
+            UC.AdaptiveGlobalProtocol.close, UC.Machine.comp, UC.touchProto,
+            UC.flagSetup, List.finRange_succ, PMF.pure_map])
           (fun q s => by
             rcases q with (⟨i, ⟨⟩⟩ | _) | (⟨i, ⟨⟩⟩ | i | ⟨⟩) <;> try rfl
             all_goals cases mode <;> by_cases hi : i ∈ s.corrupted <;>
               simp only [UC.adaptiveRouter, UC.AdaptiveGlobalProtocol.close, UC.Machine.comp,
                 UC.AdaptiveProtocol.recordSnapshot, UC.AdaptiveProtocol.corruptionReport,
-                adaptiveLatchProto, adaptiveLatchSetup, StateT.run, hi, ↓reduceIte] <;> rfl)
+                UC.touchProto, UC.flagSetup, StateT.run, hi, ↓reduceIte] <;> rfl)
           (Z κ z)
         rw [heq, Game.advantage_self]⟩
   exact (pushEmulatesWithin_of_adaptiveEmulatesWithin hd.emulatesWithin C₀).pushEmulates
     fun _ _ => negligible_zero
 
-/-- **Single-schedule contrast.** Over the shared `adaptiveLatchSetup true`, at `C₀ = fun _ => {0}`,
-`adaptiveLatchProto false` *does* push-emulate `adaptiveLatchProto true` (even though
-`C₀ = fun _ => ∅` fails). -/
+/-- **Single-schedule contrast.** Over the shared `UC.flagSetup true`, at `C₀ = fun _ => {0}`,
+`UC.touchProto false` *does* push-emulate `UC.touchProto true` (even though `C₀ = fun _ => ∅`
+fails). -/
 theorem pushGEmulates_adaptiveLatch_corrupt (mode : UC.CorruptionMode) :
-    PushGEmulates (ucGSetupComp (adaptiveLatchSetup true))
-      (adaptiveGPushProtocol mode (adaptiveLatchProto false) fun _ => {0})
-      (adaptiveGPushProtocol mode (adaptiveLatchProto true) fun _ => {0})
+    PushGEmulates (ucGSetupComp (UC.flagSetup true))
+      (adaptiveGPushProtocol mode (UC.touchProto false) fun _ => {0})
+      (adaptiveGPushProtocol mode (UC.touchProto true) fun _ => {0})
       (fun _ => 0) (fun _ => 1) := by
-  have h0 : ∀ κ, ((adaptiveLatchProto false).machine κ).IsExtQueryBounded 0 :=
-    isExtQueryBounded_adaptiveLatchProto false
-  have h1 : ∀ κ, ((adaptiveLatchProto true).machine κ).IsExtQueryBounded 1 :=
-    isExtQueryBounded_adaptiveLatchProto true
+  have h0 : ∀ κ, ((UC.touchProto false).machine κ).IsExtQueryBounded 0 :=
+    isExtQueryBounded_touchProto false
+  have h1 : ∀ κ, ((UC.touchProto true).machine κ).IsExtQueryBounded 1 :=
+    isExtQueryBounded_touchProto true
   rw [pushGEmulates_adaptiveG_iff_dummy h0 h1 (fun _ => {0})]
   let S₀ : UC.AdaptiveGlobalAdversary 1 Unit Unit Unit Unit Unit LatchQ (Option LatchR)
       (UC.netSpec Unit Bool) := ⟨fun _ => {0}, fun _ => ⟨Unit, pure (), fun q _ =>
@@ -685,10 +645,10 @@ theorem pushGEmulates_adaptiveLatch_corrupt (mode : UC.CorruptionMode) :
       ProbOracleComp.query (Sum.inl aq) >>= fun r => pure (some r, ⟨(), false⟩) :=
     Eq.trans (pushToPullGAdvLoop.eq_1 D id 1 ⟨.advQuery, aq⟩ ⟨(), false⟩)
       (bind_congr fun r => pushToPullGAdvLoop.eq_1 D id 0 ⟨.netReply, r⟩ ⟨(), false⟩)
-  let R₁ := UC.adaptiveGRouter mode (adaptiveLatchSetup true) (adaptiveLatchProto false) κ {0}
+  let R₁ := UC.adaptiveGRouter mode (UC.flagSetup true) (UC.touchProto false) κ {0}
   let M₁ := (UC.adaptiveGLift B₁ κ).comp R₁
   let M₂ := (UC.adaptiveGLift S₀ κ).comp
-    (UC.adaptiveGRouter mode (adaptiveLatchSetup true) (adaptiveLatchProto true) κ {0})
+    (UC.adaptiveGRouter mode (UC.flagSetup true) (UC.touchProto true) κ {0})
   have hrun : ∀ (prog : ProbOracleComp (UC.adaptiveGSpec 1 Unit Unit LatchQ (Option LatchR)
       (UC.netSpec Unit Bool)) Bool) (b : Bool) (tr : Fin 1 → List Unit),
       Prod.fst <$> M₁.runFrom prog (⟨(), false⟩, ⟨((), b), {0}, tr⟩) =
@@ -763,10 +723,10 @@ private def tagLatchReply : UC.AdaptiveNetR Bool Unit Unit → UC.AdaptiveNetR B
   | .party o => .party o | .corrupt c => .corrupt c | .net () => .net true
 
 open UC in
-/-- Witness 1: all-schedule composition over `adaptiveLatchSetup true` with distinct subroutine
-network reply types (`Bool` vs. `Unit`) and a hybrid calling both the subroutine and `G`. -/
+/-- Witness 1: all-schedule composition over `UC.flagSetup true` with distinct subroutine network
+reply types (`Bool` vs. `Unit`) and a hybrid calling both the subroutine and `G`. -/
 private example (C₀ : ℕ → Finset (Fin 1)) :
-    PushGEmulates (ucGSetupComp (adaptiveLatchSetup true))
+    PushGEmulates (ucGSetupComp (flagSetup true))
       (adaptiveGPushProtocol .adaptive
         (adaptiveGCompose (callBothHybrid Bool) (readLatchProto true)) C₀)
       (adaptiveGPushProtocol .adaptive
@@ -777,22 +737,22 @@ private example (C₀ : ℕ → Finset (Fin 1)) :
       (AdaptiveNetQ 1 Unit Unit) (AdaptiveNetR Bool Bool Unit) (netSpec Unit Bool) :=
     ⟨C, fun _ => ⟨Unit, pure (), fun q s =>
       (fun r => (tagLatchReply r, s)) <$> ProbOracleComp.query (Sum.inl q)⟩⟩
-  have hd : AdaptiveGEmulatesDummyWithin .adaptive (adaptiveLatchSetup true)
+  have hd : AdaptiveGEmulatesDummyWithin .adaptive (flagSetup true)
       (readLatchProto true) (readLatchProto ()) 1 (fun _ _ => 0) := fun C =>
     ⟨S C, fun _ => ⟨.pure _ _, fun _ _ =>
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)).mono (by simp)⟩,
       fun Z _ _ κ z => by
         rw [adaptiveGAdvantage, adaptiveGExec_dummyAdversary, adaptiveGExec,
           Machine.eval_run_map_state _ ((adaptiveGLift (S C) κ).comp
-            (adaptiveGRouter .adaptive (adaptiveLatchSetup true) (readLatchProto ()) κ (C κ)))
+            (adaptiveGRouter .adaptive (flagSetup true) (readLatchProto ()) κ (C κ)))
             Prod.snd (by simp [Machine.comp, adaptiveGLift, Machine.liftRight, passRight,
               adaptiveGRouter, adaptiveRouter, AdaptiveProtocol.applyInitialCorruptions,
-              AdaptiveGlobalProtocol.close, readLatchProto, adaptiveLatchSetup, S,
+              AdaptiveGlobalProtocol.close, readLatchProto, flagSetup, S,
               List.finRange_succ, PMF.pure_map]) (fun q ⟨⟨⟩, rs⟩ => by
               rcases q with (⟨i, ⟨⟩⟩ | _) | ((⟨i, ⟨⟩⟩ | i | ⟨⟩) | ⟨⟩) <;> try rfl
               all_goals by_cases hi : i ∈ rs.corrupted <;>
                 uc_norm [Machine.comp, adaptiveGLift, Machine.liftRight, passRight, adaptiveGRouter,
-                  adaptiveRouter, AdaptiveGlobalProtocol.close, readLatchProto, adaptiveLatchSetup,
+                  adaptiveRouter, AdaptiveGlobalProtocol.close, readLatchProto, flagSetup,
                   S, tagLatchReply, StateT.run, StateT.lift, Prod.map_apply, hi, ↓reduceIte,
                   Equiv.prodAssoc_apply]) (Z κ z), Game.advantage_self]⟩
   exact ((pushGEmulatesWithin_of_adaptiveGEmulatesWithin (readLatchProto_ext true)
@@ -800,28 +760,28 @@ private example (C₀ : ℕ → Finset (Fin 1)) :
     (.of_erasing rfl) (.of_erasing rfl) (callBothHybrid_polyBounded Bool)
     (readLatchProto_ext true) (readLatchProto_ext ())).pushGEmulates fun _ _ => negligible_zero
 
-/-- Witness 2: strictly single-schedule composition at `C₀ = fun _ => {0}` over
-`adaptiveLatchSetup true`, while all-schedule `UC.AdaptiveGEmulates` is false. -/
+/-- Witness 2: strictly single-schedule composition at `C₀ = fun _ => {0}` over `UC.flagSetup true`,
+while all-schedule `UC.AdaptiveGEmulates` is false. -/
 private example :
-    ¬ UC.AdaptiveGEmulates .adaptive (adaptiveLatchSetup true)
-        (adaptiveLatchProto false) (adaptiveLatchProto true) ∧
-      PushGEmulates (ucGSetupComp (adaptiveLatchSetup true))
+    ¬ UC.AdaptiveGEmulates .adaptive (UC.flagSetup true)
+        (UC.touchProto false) (UC.touchProto true) ∧
+      PushGEmulates (ucGSetupComp (UC.flagSetup true))
         (adaptiveGPushProtocol .adaptive
-          (UC.adaptiveGCompose (callBothHybrid Unit) (adaptiveLatchProto false)) fun _ => {0})
+          (UC.adaptiveGCompose (callBothHybrid Unit) (UC.touchProto false)) fun _ => {0})
         (adaptiveGPushProtocol .adaptive
-          (UC.adaptiveGCompose (callBothHybrid Unit) (adaptiveLatchProto true)) fun _ => {0})
+          (UC.adaptiveGCompose (callBothHybrid Unit) (UC.touchProto true)) fun _ => {0})
         (fun κ => adaptiveGComposeQueryBound ((2 : Polynomial ℕ).eval κ) 0)
         (fun κ => adaptiveGComposeQueryBound ((2 : Polynomial ℕ).eval κ) 1) := by
-  have h0 : ∀ κ, ((adaptiveLatchProto false).machine κ).IsExtQueryBounded 0 :=
-    isExtQueryBounded_adaptiveLatchProto false
-  have h1 : ∀ κ, ((adaptiveLatchProto true).machine κ).IsExtQueryBounded 1 :=
-    isExtQueryBounded_adaptiveLatchProto true
+  have h0 : ∀ κ, ((UC.touchProto false).machine κ).IsExtQueryBounded 0 :=
+    isExtQueryBounded_touchProto false
+  have h1 : ∀ κ, ((UC.touchProto true).machine κ).IsExtQueryBounded 1 :=
+    isExtQueryBounded_touchProto true
   exact ⟨fun h => not_pushGEmulates_adaptiveLatch_empty .adaptive _ _
       (pushGEmulates_of_adaptiveGEmulates h0 h1 h fun _ => ∅),
     (pushGEmulates_adaptiveLatch_corrupt .adaptive).composeAdaptiveG (.of_erasing rfl)
       (.of_erasing rfl) (.of_erasing rfl) (callBothHybrid_polyBounded Unit) h0 h1⟩
 
-/-- Witness 3: at `gPushExecFuel 1 0 1 = 7`, `fuel = 6` truncates `adaptiveLatchProto true`
+/-- Witness 3: at `gPushExecFuel 1 0 1 = 7`, `fuel = 6` truncates `UC.touchProto true`
 (advantage `1`), while `fuel = 7` lets both protocols finish with `true` (advantage `0`). -/
 private example (mode : UC.CorruptionMode) :
     let Z : GPushEnvironment (UC.AdaptivePartyQ 1 Unit) (AdaptivePartyR 1 Unit) LatchQ LatchR
@@ -830,26 +790,30 @@ private example (mode : UC.CorruptionMode) :
       | .deliver ⟨.advReply, .party (some ())⟩ => .decide true
       | _ => .decide false
     let D := gPushDummyAdversary LatchQ LatchR Unit (Sigma (UC.netSpec Unit Bool))
-    let G := ucGSetupComp (adaptiveLatchSetup false)
-    let P := adaptiveGPushProtocol mode (adaptiveLatchProto false) fun _ => {0}
-    let Q := adaptiveGPushProtocol mode (adaptiveLatchProto true) fun _ => {0}
+    let G := ucGSetupComp (UC.flagSetup false)
+    let P := adaptiveGPushProtocol mode (UC.touchProto false) fun _ => {0}
+    let Q := adaptiveGPushProtocol mode (UC.touchProto true) fun _ => {0}
     gPushExecFuel 1 0 1 = 7 ∧
       gPushAdvantage G P Q D D Z 0 [] 6 = 1 ∧ gPushAdvantage G P Q D D Z 0 [] 7 = 0 := by
   intro Z D G P Q
   have hP (f : ℕ) : (gPushExec G P D Z 0 [] (f + 5)).eval = PMF.pure true :=
-    eval_exec_gExec_pure (v := some true) rfl rfl rfl rfl <| out_env_pure rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_env_pure rfl rfl rfl <| out_done rfl
+    eval_exec_gExec_pure (v := some true) rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_node rfl rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_done rfl
   have hQ6 : (gPushExec G Q D Z 0 [] 6).eval = PMF.pure false :=
-    eval_exec_gExec_pure (v := none) rfl rfl rfl rfl <| out_env_pure rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_node_pure rfl rfl rfl (dite_eq_left rfl) <|
-      out_node_pure rfl rfl rfl rfl <| by simp [runFrom_zero, SchedulerState.initial]
+    eval_exec_gExec_pure (v := none) rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_node rfl rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_node rfl rfl rfl (dite_eq_left rfl) <|
+      runFrom_out_node rfl rfl rfl rfl <| by simp [runFrom_zero, SchedulerState.initial]
   have hQ7 : (gPushExec G Q D Z 0 [] 7).eval = PMF.pure true :=
-    eval_exec_gExec_pure (v := some true) rfl rfl rfl rfl <| out_env_pure rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_node_pure rfl rfl rfl rfl <|
-      out_node_pure rfl rfl rfl rfl <| out_node_pure rfl rfl rfl (dite_eq_left rfl) <|
-      out_node_pure rfl rfl rfl rfl <| out_env_pure rfl rfl rfl <| out_done rfl
+    eval_exec_gExec_pure (v := some true) rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_node rfl rfl rfl rfl <| runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_node rfl rfl rfl (dite_eq_left rfl) <|
+      runFrom_out_node rfl rfl rfl rfl <|
+      runFrom_out_env rfl rfl rfl <| runFrom_out_done rfl
   refine ⟨rfl, ?_, by rw [gPushAdvantage, hP 2, hQ7, Game.advantage_self]⟩
   rw [gPushAdvantage, hP 1, hQ6, Game.advantage_pure_true_left, Game.failProbability]
   simp

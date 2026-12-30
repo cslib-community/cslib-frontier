@@ -56,16 +56,6 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-/-- Lift a `UC.SimPolyBound` stated against `pushPullAdvPoly pA` back to `pA`. -/
-theorem simPolyBound_pushPullAdv {g pA pS : Polynomial ℕ}
-    (h : UC.SimPolyBound g (pushPullAdvPoly pA) pS) :
-    UC.SimPolyBound (g.comp (Polynomial.X + pushPullAdvPoly Polynomial.X)) pA pS := fun κ => by
-  rw [Polynomial.eval_comp]
-  refine (h κ).trans (g.eval_mono ?_)
-  simp only [pushPullAdvPoly, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X,
-    Polynomial.eval_one, Polynomial.eval_ofNat]
-  nlinarith
-
 /-! ### Observing the initial corruption set and exact pull-environment transfer -/
 
 section Status
@@ -94,11 +84,6 @@ private theorem eval_adaptiveGExec_statusGEnv (mode : UC.CorruptionMode)
   drop_uniform with _sP
   drop_uniform with _sB
   exact PMF.pure_map Prod.fst _
-
-private theorem advantage_pure_decide_ne {D E : Finset (Fin n)} (h : E ≠ D) :
-    Game.advantage (PMF.pure (decide (D = D))) (PMF.pure (decide (E = D))) = 1 := by
-  rw [decide_eq_true rfl, decide_eq_false h, Game.advantage_pure_true_left]
-  simp [Game.failProbability]
 
 /-- **Exact single-world transfer for `pullToPushGEnv`.** -/
 theorem eval_gPushExec_pullToPushGEnv (mode : UC.CorruptionMode) (G : UC.GlobalSetup GSpec)
@@ -164,7 +149,7 @@ theorem exists_gPushAdvantage_eq_one_of_initial_ne (mode : UC.CorruptionMode)
       cases (PMF.mem_support_pure_iff _ _).mp hm <;> first | trivial | exact ⟨hk rfl, nofun⟩
   · rw [gPushAdvantage, eval_gPushExec_status mode G P C₀ _ (C₀ κ) κ aux hf,
       eval_gPushExec_status mode G Q C₁ S (C₀ κ) κ aux hf]
-    exact advantage_pure_decide_ne hne
+    exact advantage_pure_decide hne
 
 end Status
 
@@ -224,7 +209,7 @@ private theorem gPushAdvantage_pullToPushGAdv_le
       · exact .pure _ _
     refine (Game.advantage_le_one _ _).trans (le_trans ?_ (hadv _ hst κ aux))
     rw [UC.adaptiveGAdvantage, eval_adaptiveGExec_statusGEnv, eval_adaptiveGExec_statusGEnv]
-    exact (advantage_pure_decide_ne (Ne.symm hs)).ge
+    exact (advantage_pure_decide (Ne.symm hs)).ge
 
 private theorem adaptiveGAdvantage_dummy_le
     {S : GPushAdversary (UC.AdaptiveNetQ n In NetQ₁) (UC.AdaptiveNetR Out NetR₁ View₁)
@@ -414,8 +399,8 @@ theorem forall_pushGEmulates_empty_iff (mode : UC.CorruptionMode)
         (adaptiveGPushProtocol mode Q C₀) (fun _ => 0) (fun _ => 0)) ↔
       ∀ C₀, PushEmulates (adaptivePushProtocol mode (P.close UC.Ambient.emptySetup) C₀)
         (adaptivePushProtocol mode (Q.close UC.Ambient.emptySetup) C₀) :=
-  (adaptiveGEmulates_iff_pushGEmulates (fun _ => isExtQueryBounded_empty _)
-    (fun _ => isExtQueryBounded_empty _)).symm.trans
+  (adaptiveGEmulates_iff_pushGEmulates (fun _ => UC.Machine.isExtQueryBounded_empty _)
+    (fun _ => UC.Machine.isExtQueryBounded_empty _)).symm.trans
     ((UC.adaptiveGEmulates_empty_iff mode P Q).trans (adaptiveEmulates_iff_pushEmulates mode _ _))
 
 end Transfer

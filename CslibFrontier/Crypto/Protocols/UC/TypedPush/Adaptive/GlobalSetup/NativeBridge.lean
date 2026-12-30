@@ -310,16 +310,6 @@ private theorem gOut_proto_call {qP rem f : ℕ} {e a sP sG} {hb : Bool}
     exact Eq.trans (congrArg (fun p => (adaptiveGProtoNetAction <$> UC.advance p).eval.bind _)
       hid.symm) h
 
-private theorem closeEval_lift_query {ιL ιR γ δ : Type} {L : ιL → Type} {E : ιR → Type}
-    (M : UC.Machine OracleSpec.empty (L ⊕ₒ E)) (q : ιR) (k : E q → ProbOracleComp E γ)
-    (s : M.State) (g : γ × M.State → PMF δ) :
-    (UC.Machine.closeEval (M.runFrom (UC.Machine.liftRightProgram L
-        (ProbOracleComp.query q >>= k)) s)).bind g =
-      (UC.Machine.closeEval ((M.handle (.inr q)).run s)).bind fun y =>
-        (UC.Machine.closeEval (M.runFrom (UC.Machine.liftRightProgram L (k y.1)) y.2)).bind g := by
-  rw [UC.Machine.liftRightProgram_bind, UC.Machine.liftRightProgram_query,
-    UC.Machine.closeEval_runFrom_query_bind, PMF.bind_bind]
-
 private theorem closeEval_comp_pass {ι₁ ι₂ β : Type} {E₁ : ι₁ → Type} {E₂ : ι₂ → Type}
     (L : UC.Machine E₁ E₂) (M : UC.Machine OracleSpec.empty E₁) (q₁ : ι₁) (q₂ : ι₂)
     (cont : E₂ q₂ → ProbOracleComp E₂ β) (sL : L.State) (sM : M.State) (fn : E₁ q₁ → E₂ q₂)
@@ -442,12 +432,12 @@ private theorem gOut_adv_eq (out : Option AOut → R) {Inv t qP F e K}
     rcases o with ⟨_ | _ | _, msg⟩ | _ | _
     · exact hd (some msg) ⟨s', false⟩ ⟨hr.1, hr.2⟩ rfl (hok _ _ hm)
     · obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, (Nat.sub_add_cancel (hok _ _ hm).1).symm⟩
-      refine Eq.trans ?_ (closeEval_lift_query (adaptiveGRouter mode G P κ C) (.inl msg) _ _ K).symm
+      refine Eq.trans ?_ (closeEval_lift_query_bind (adaptiveGRouter ..) (.inl msg) _ _ K).symm
       exact gOut_proto_call (rem := (2 * qP + 2) * k + 1 + F) hP (.inr msg) (fun r _ _ _ _ hr' h =>
         ih k k.lt_succ_self ⟨.netReply, r⟩ ⟨s', false⟩ hr' h nofun
           (gCascadeOk_step hS _ (hok _ _ hm).2)) ⟨hr.1, hr.2⟩ rfl (by nlinarith)
     · obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, (Nat.sub_add_cancel (hok _ _ hm).1).symm⟩
-      refine Eq.trans ?_ (closeEval_lift_query (adaptiveGRouter mode G P κ C) (.inr msg) _ _ K).symm
+      refine Eq.trans ?_ (closeEval_lift_query_bind (adaptiveGRouter ..) (.inr msg) _ _ K).symm
       exact gOut_setup_call (rem := (2 * qP + 2) * k + 1 + F) .adv msg (fun r _ _ _ hr' h =>
         ih k k.lt_succ_self ⟨.globalReply, ⟨msg, r⟩⟩ ⟨s', false⟩ hr' h nofun
           (gCascadeOk_step hS _ (hok _ _ hm).2)) ⟨hr.1, hr.2⟩ rfl (by nlinarith)
@@ -677,25 +667,6 @@ theorem pullToPushGEnv_handle_getD (Z : UC.AdaptiveGlobalEnvironment n In Out AI
       (pullToPushGEnv Z dflt m κ).handle (gAdvOutcomeDelivery x) s := by
   rcases x with _ | _ <;> rcases s with _ | ⟨_ | (_ | _), _⟩ <;> rfl
 
-private theorem sample_adv_bind {ι α β σ : Type} {spec : ι → Type}
-    {act : UC.CompStep spec α → σ} {F : σ → ProbOracleComp spec β} {f : α → β}
-    {prog : ProbOracleComp spec α} {p : ProbComp σ} (hp : p = act <$> UC.advance prog) {m : ℕ}
-    (h : OracleComp.IsQueryBounded prog m) (hdone : ∀ a, F (act (.done a)) = pure (f a))
-    (hwait : ∀ q c, 1 ≤ m → (∀ r, OracleComp.IsQueryBounded (c r) (m - 1)) →
-      F (act (.wait q c)) = ProbOracleComp.query q >>= fun r => f <$> c r) :
-    (ProbOracleComp.sample p >>= F) = f <$> prog := by
-  subst hp
-  induction prog using OracleComp.induction generalizing m with
-  | pure a => exact hdone a
-  | query_bind u cont ih =>
-    obtain ⟨hle, hc⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-    rcases u with _ | q
-    · rw [UC.advance_sample, map_bind, ProbOracleComp.sample_bind, bind_assoc,
-        PFunctor.FreeM.bind_eq_bind, map_bind]
-      exact bind_congr fun a => ih a (hc a) fun q c _ hc' =>
-        hwait q c hle fun r => (hc' r).mono (Nat.sub_le _ _)
-    · exact (hwait q cont hle hc).trans (map_bind f _ cont).symm
-
 /-- Round-tripping a call-bounded pull `UC.AdaptiveGlobalEnvironment` recovers it identically. -/
 theorem pushToPullGEnv_pullToPushGEnv {Z : UC.AdaptiveGlobalEnvironment n In Out AIn AOut GSpec}
     (dflt : AOut) {m : ℕ → ℕ} (hZ : ∀ κ z, OracleComp.IsQueryBounded (Z κ z) (m κ)) :
@@ -710,7 +681,7 @@ theorem pushToPullGEnv_pullToPushGEnv {Z : UC.AdaptiveGlobalEnvironment n In Out
     | ind j ih =>
       intro i d st prog hh hp hi him
       rw [pushToPullGEnvLoop]
-      refine sample_adv_bind hh hp (fun _ => rfl) fun q c h1 hc => ?_
+      refine sample_advance_bind hh hp (fun _ => rfl) fun q c h1 hc => ?_
       obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
       rcases q with pq | (q | g) <;> refine bind_congr fun r =>
         ih k k.lt_succ_self (i - 1) _ _ (c r) ?_ (hc r) (by omega) (by omega)
@@ -757,7 +728,7 @@ theorem eval_adaptiveGExec_pushToPullGAdv_pullToPushGAdv
     | ind j ih =>
       intro i inp st prog hh hp hi hit
       rw [pushToPullGAdvLoop]
-      refine (ite_eq_right Bool.false_ne_true).trans (sample_adv_bind hh hp
+      refine (ite_eq_right Bool.false_ne_true).trans (sample_advance_bind hh hp
         (fun ⟨o, _⟩ => by cases o <;> rfl) fun q c h1 hc => ?_)
       obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
       rcases q with _ | _ <;> refine bind_congr fun r =>
@@ -851,14 +822,6 @@ theorem pushToPullGEnv_polyBounded
   simp only [pushPullEnvPoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat]
   nlinarith
 
-private theorem isQueryBounded_guarded_adv {ι α β : Type} {spec : ι → Type}
-    (act : UC.CompStep spec α → β) (prog : ProbOracleComp spec α) (fb : β) (b : ℕ)
-    [Decidable (OracleComp.IsQueryBounded prog b)] :
-    (if OracleComp.IsQueryBounded prog b then act <$> UC.advance prog else pure fb).IsQueryBounded
-      b := by
-  split_ifs with h
-  exacts [(OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance h), .pure _ _]
-
 private def GAdvContBounded {St : Type} (t k : ℕ) :
     AdaptiveGAdvState n In Out NetQ NetR View (Option AOut) St GSpec → Prop
   | .idle _ => k ≤ t
@@ -893,10 +856,11 @@ theorem pullToPushGAdv_polyBounded
   refine ⟨⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hB κ).1, fun ⟨q, m⟩ s => ?_⟩,
     GAdvContBounded (p.eval κ), fun s hs => ?_, fun {k s inp o s'} hs hm => ?_⟩
   · cases q <;> cases s <;> dsimp only [pullToPushGAdv]
-    case globalReply.waitingGlobal =>
-      rcases m with ⟨_, _⟩
-      split <;> first | exact isQueryBounded_guarded_adv _ _ _ _ | exact .pure _ _
-    all_goals first | exact isQueryBounded_guarded_adv _ _ _ _ | exact .pure _ _
+    all_goals try exact .pure _ _
+    all_goals try exact isQueryBounded_guard (fun h =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance h)) (.pure _ _)
+    split <;> first | exact .pure _ _ | exact isQueryBounded_guard (fun h =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance h)) (.pure _ _)
   · have hs' : s ∈ (AdaptiveGAdvState.idle <$> (B.machine κ).init).eval.support := hs
     rw [ProbComp.eval_map] at hs'
     obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hs'
@@ -944,9 +908,12 @@ theorem pullToPushGEnv_polyBounded {Z : UC.AdaptiveGlobalEnvironment n In Out AI
   refine ⟨⟨.pure _ _, fun d s => ?_⟩, Inv,
     fun _ hs => (PMF.mem_support_pure_iff _ _).mp hs ▸ rfl, fun {k s d o s'} hs hm => ?_⟩
   · rcases d with _ | ⟨_ | _ | _, m⟩ | _ <;> rcases s with _ | ⟨(_ | _) | (_ | _), _⟩ <;>
-      dsimp only [pullToPushGEnv] <;> (try cases m) <;>
-      first | exact isQueryBounded_guarded_adv _ _ _ _ | exact .pure _ _
-            | (split <;> first | exact isQueryBounded_guarded_adv _ _ _ _ | exact .pure _ _)
+      dsimp only [pullToPushGEnv] <;> try cases m
+    all_goals try exact .pure _ _
+    all_goals try exact isQueryBounded_guard (fun h =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance h)) (.pure _ _)
+    split <;> first | exact .pure _ _ | exact isQueryBounded_guard (fun h =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance h)) (.pure _ _)
   · have hstop : (o, s') = (.decide false, s) →
         match o with | .emit _ _ => 1 ≤ k ∧ Inv (k - 1) s' | .decide _ => True := fun h => by
       cases h

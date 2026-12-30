@@ -380,19 +380,6 @@ theorem adaptiveRouter_close_handle_eq (mode : UC.CorruptionMode) (G : UC.Global
       UC.AdaptiveGlobalProtocol.step, UC.AdaptiveProtocol.recordSnapshot, UC.Machine.comp,
       packAdaptiveGState, StateT.run, Equiv.prodAssoc_apply, Prod.map_apply, bind_pure_comp]
 
-/-- Every machine importing `OracleSpec.empty` makes zero external queries per activation. -/
-theorem isExtQueryBounded_empty {ιE : Type} {E : ιE → Type}
-    (M : UC.Machine OracleSpec.empty E) : M.IsExtQueryBounded 0 := fun q s => by
-  have h0 : ∀ {α : Type} (p : ProbOracleComp OracleSpec.empty α),
-      ProbOracleComp.IsQueryBounded p 0 := fun p => by
-    induction p using OracleComp.induction with
-    | pure _ => exact .pure _ 0
-    | query_bind u _ ih =>
-      rcases u with _ | e
-      · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, ih⟩
-      · exact e.elim
-  exact h0 ((M.handle q).run s)
-
 /-- `adaptiveGOpenRouter` preserves the per-activation external setup-query budget of `P`. -/
 theorem isExtQueryBounded_adaptiveGOpenRouter (mode : UC.CorruptionMode)
     {P : UC.AdaptiveGlobalProtocol n In Out NetQ NetR View GSpec} {κ qP : ℕ}

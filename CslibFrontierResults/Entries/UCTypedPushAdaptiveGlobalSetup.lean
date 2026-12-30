@@ -25,7 +25,7 @@ register_result "uc-typedpush-adaptive-global-setup-budgets" where
   sources := []
   theorems := [adaptiveRouter_close_handle_eq, isExtQueryBounded_adaptiveGCompose]
   corollaries := [applyInitialCorruptions_close, isExtQueryBounded_adaptiveGOpenRouter,
-    cascadeBounded_adaptiveGProtoComp, isExtQueryBounded_empty, gPushExecFuel_zero_right,
+    cascadeBounded_adaptiveGProtoComp, gPushExecFuel_zero_right,
     gPushExecFuel_succ_right, gPushExecFuel_eq_ucGPullBridgeFuel]
   review := .recorded
   scope := "Library-original independent formulation in the statistical, \
@@ -107,7 +107,7 @@ register_result "uc-typedpush-adaptive-global-setup-separation" where
   scope := "Library-original independent formulation in the statistical, \
     unbounded-local-computation, call-bounded, single-token four-role push runtime and \
     UC.AdaptiveGlobalSetup. Given a setup-query witness g0, gPushExecFuel m tA qP is the exact \
-    timeout threshold (probability 1 below, 0 at and above). Over adaptiveLatchSetup true, \
+    timeout threshold (probability 1 below, 0 at and above). Over UC.flagSetup true, \
     activeLatchEnv queries honest party 0, activates any (even unbounded) native PushComponent \
     simulator, then queries the latch directly, achieving advantage 1 at real fuel >= 9 and all \
     ideal fuels and refuting PushGEmulates at C0 = empty. The same pair satisfies three-role \
