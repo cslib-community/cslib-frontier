@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 95 | 0 | 22 | 0 | 19 | **69.9%** | 63.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 176 | 7 | 48 | 0 | 69 | **61.0%** | 59.2% |
 | Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 145 | 7 | 27 | 1 | 145 | **46.8%** | 34.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **458** | **14** | **107** | **1** | **247** | **57.1%** | **45.3%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 146 | 7 | 27 | 1 | 144 | **47.1%** | 34.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **459** | **14** | **107** | **1** | **246** | **57.2%** | **45.4%** |
 
 ### Rationale for non-reusable items
 
@@ -35,7 +35,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 85 | 0 | 13 | 0 | 8 | **80.2%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 52 | 3 | 1 | 0 | 11 | **82.1%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 53 | 3 | 1 | 0 | 10 | **83.6%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 40 | 4 | 6 | 1 | 26 | **57.1%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
@@ -404,7 +404,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **46 covered** (100.0% of f
 
 ## Chapter 5: Majority and threshold functions
 
-Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of formalizable; 52 direct, 3 source corrected), 1 partial, 11 not located.
+Audited 90 items (67 formalizable, 23 not reusable): **56 covered** (83.6% of formalizable; 53 direct, 3 source corrected), 1 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -480,7 +480,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **55 covered** (82.1% of fo
 | Ex. 5.25, Deduce W^k[Maj_n] limits from Stab_ρ[Maj_n] limit | Exercise | 137 | **Not reusable.** Alternative-proof exercise for Theorem 5.22 yielding no new theorem. |
 | Ex. 5.26, Exact spectral 1-norm of Maj_n and asymptotics | Exercise | 137 | **Not located.** Exact binomial formula and `√(2/π) n^{-1/2} 2^{n/2}` asymptotic for `‖Maj_n^‖_1` are not located. |
 | Ex. 5.27, Asymptotics of (2/π) arcsin Taylor coefficients and Corollary 5.23 | Exercise | 137 | **Covered.** Part (a) is `Real.two_div_pi_mul_centralBinom_div_mem_Icc` in [ArcsinSeries.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ArcsinSeries.lean) (registered `odonnell-arcsin-series`), and part (b) is Corollary 5.23 in [MajorityStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean). |
-| Ex. 5.28, Kravchuk polynomials K_j | Exercise | 137 | **Not located.** Kravchuk polynomial definitions and generating function are not located. |
+| Ex. 5.28, Kravchuk polynomials K_j | Exercise | 137 | **Covered.** Part (a) is `Cslib.Code.krawtchouk_eval_weight_eq_sum_powersetCard` and `Cslib.Code.natDegree_krawtchouk` in [Krawtchouk.lean](../CslibFrontier/Foundations/Data/Code/Krawtchouk.lean) (registered `odonnell-kravchuk-polynomial-degree`); parts (b)–(d) are `Cslib.BitString.sum_sum_powersetCard_chi` (b), `sum_sum_powersetCard_chi_mul_pow` / `two_pow_mul_noiseOp_ite_zero` (c, for all `ρ : ℝ`), and `coeff_one_sub_pow_mul_one_add_pow_eq_sum_powersetCard_chi` (d) in [KrawtchoukNoise.lean](../CslibFrontier/Foundations/BooleanAnalysis/KrawtchoukNoise.lean) (registered `odonnell-kravchuk-noise`). |
 | Ex. 5.29, Prove Proposition 5.24 | Exercise | 137 | **Not reusable.** Proof-completion exercise duplicating Proposition 5.24 (`Cslib.BitString.levelWeight_one_ite_forall_mem_eq`) with no separate reusable statement. |
 | Ex. 5.30, Prove Proposition 5.25 via the CLT | Exercise | 137 | **Not reusable.** Proof-completion exercise duplicating Proposition 5.25 (`Cslib.BitString.tendsto_levelWeight_one_hammingBall`) with no separate reusable statement. |
 | Ex. 5.31, Prove Theorem 5.16 via Berry–Esseen | Exercise | 137 | **Covered.** [TailIntegration.lean](../CslibFrontier/Probability/BitString/Rademacher/TailIntegration.lean) checks both tails in (a) inline. The first absolute moment error is at most `2(30εT + exp(−T²/2))` for `T ≥ 0`, hence `2(30√2 + 1)ε√(log(1/ε))` for `ε ≤ exp(−1)`. Part (d) deduces `8Cε` from the nonuniform Berry–Esseen estimate supplied in the question (registered `odonnell-tail-integral-regular-linear-form` for (b–d)). |
