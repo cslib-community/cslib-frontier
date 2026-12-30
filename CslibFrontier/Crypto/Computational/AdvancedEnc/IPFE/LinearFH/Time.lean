@@ -37,18 +37,15 @@ certificates for `linFHSetupGivenDesc`, `linFHSetup`, `linFHKeyGen`, `linFHEnc`,
 
 ## Main results
 
-* `Cslib.Crypto.AdvancedEnc.IPFE.linFHFoldStep_fold_len_le`,
-  `computableInOWithOutput_linFHFoldSums`, `IsLinStream.linFHFoldSums`,
-  `isLinStream_linFHEncDetPaired`, `isLinStream_linFHEncSlotY`, `isLinStream_linFHEncDetSums`,
-  `isLinStream_linFHEncDetHdr`, `isLinStream_linFHEncDetWord`,
-  `computableInOWithOutput_linFHEncDetWord`, `computableInOWithOutput_linFHEncPack`,
-  `linFHEncDetParamSize_le_of_isBounded`, `linFHEnc_computesInTimeOn_linear`: zero-log
-  strictly linear-time streaming encryption.
+* `Cslib.Crypto.AdvancedEnc.IPFE.computableInOWithOutput_linFHFoldSums`,
+  `IsLinStream.linFHFoldSums`, `isLinStream_linFHEncSlotY`, `isLinStream_linFHEncDetWord`,
+  `linFHEnc_computesInTimeOn_linear`: zero-log strictly linear-time streaming encryption.
 * `Cslib.Crypto.AdvancedEnc.IPFE.isPPTOn_linFHSampleSlot`, `isPPTOn_linFHSetupGivenDesc`,
   `isPPTOn_linFHSetup`, `computableInPolyTime_linFHKeyExps`, `isPPTOn_linFHKeyGen`,
-  `isPPTOn_linFHEnc`, `computableInPolyTime_linFHDecGT`, `computableInPolyTime_linFHDec`,
-  `computableInPolyTime_linFHKeyInExp_on`, `computableInPolyTime_linFHEncInExp_on`,
-  `isPPTOn_linFHViewComp`: uniform strict-PPT and polynomial-time certificates.
+  `computableInPolyTime_linFHEncDetWord`, `isPPTOn_linFHEnc`, `computableInPolyTime_linFHDecGT`,
+  `computableInPolyTime_linFHDec`, `computableInPolyTime_linFHKeyInExp_on`,
+  `computableInPolyTime_linFHEncInExp_on`, `isPPTOn_linFHViewComp`: uniform strict-PPT and
+  polynomial-time certificates.
 
 ## References
 
@@ -59,8 +56,10 @@ certificates for `linFHSetupGivenDesc`, `linFHSetup`, `linFHKeyGen`, `linFHEnc`,
   `CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/Automation.lean`
   (Samuel Schlesinger, Erik Demaine), `CslibFrontier/Computability/Probabilistic/Time.lean`
   (Karn Seth, Samuel Schlesinger), `CslibFrontier/Computability/Probabilistic/Time/Capture.lean`
-  (Phillipp Schoppmann), `CslibFrontier/Tactic/EncLen.lean`
-  (Christian Reitwiessner, Samuel Schlesinger), `StreamFoldFinal.lean`, and `LinearStream.lean`.
+  (Phillipp Schoppmann), `CslibFrontier/Foundations/Data/Nat/BinarySize.lean`
+  (Samuel Schlesinger, Karn Seth, Anton Kovsharov, Erik Demaine),
+  `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger),
+  `StreamFoldFinal.lean`, and `LinearStream.lean`.
 -/
 
 public section
@@ -114,7 +113,9 @@ private theorem linFHEncDetParamSize_ge (P : BiDecodablePairingGroupFamily)
     (encNat x.rand).length + (encNat x.data.a).length ≤ linFHEncDetParamSize P x ∧
     (encNat x.data.w'0).length + (encNat x.data.w'1).length ≤ linFHEncDetParamSize P x ∧
     (encNat x.data.v'0).length + (encNat x.data.v'1).length ≤ linFHEncDetParamSize P x ∧
-    (P.G₀.encDesc x.desc).length + (encNat x.rand).length ≤ linFHEncDetParamSize P x := by
+    (P.G₀.encDesc x.desc).length + (encNat x.rand).length ≤ linFHEncDetParamSize P x ∧
+    listMax (fun sl => (encLinFHSlot sl).length) x.data.slots ≤ linFHEncDetParamSize P x ∧
+    listMax (fun a => (encNat a).length) x.msg ≤ linFHEncDetParamSize P x := by
   unfold linFHEncDetParamSize
   omega
 
@@ -184,29 +185,10 @@ enc_structure encLinFHViewInput (P : BiDecodablePairingGroupFamily) : LinFHViewI
   secParam : encUnary, dim : encUnary, desc : P.G₀.encDesc,
   keyVecs : encMatNat, msgVecs : encMatNat
 
-private theorem length_encNat_add_le_sum (a b : ℕ) :
-    (encNat (a + b)).length ≤ (encNat a).length + (encNat b).length + 1 := by
-  simp only [encNat_apply, Nat.size_eq_bits_len]
-  refine Nat.size_le.mpr ?_
-  have h1 : 2 ^ a.size ≤ 2 ^ (a.size + b.size) :=
-    Nat.pow_le_pow_right (by omega) (Nat.le_add_right _ _)
-  have h2 : 2 ^ b.size ≤ 2 ^ (a.size + b.size) :=
-    Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _)
-  have ha := Nat.lt_size_self a
-  have hb := Nat.lt_size_self b
-  rw [pow_succ]
-  omega
-
-private theorem ofBits_lt_two_pow : ∀ bs : List Bool, ofBits bs < 2 ^ bs.length
-  | [] => by simp [ofBits]
-  | b :: bs => by
-    have ih := ofBits_lt_two_pow bs
-    cases b <;> simp only [ofBits, List.foldr_cons, Nat.bit, Bool.cond_false, Bool.cond_true,
-      List.length_cons, pow_succ] at ih ⊢ <;> omega
-
-private theorem length_encNat_ofBits_le (bs : List Bool) :
-    (encNat (ofBits bs)).length ≤ bs.length := by
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le.mpr (ofBits_lt_two_pow bs)
+private theorem length_encNat_mod_order_le (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (v : ℕ) :
+    (encNat (v % P.G₀.order d)).length ≤ (encNat (P.G₀.order d)).length :=
+  length_encNat_mono (Nat.mod_lt v (P.G₀.prime_order d).pos).le
 
 private theorem encNat_if_mod_length_le (q v : ℕ) :
     (encNat (if q == 0 then 0 else v % q)).length ≤ (encNat q).length := by
@@ -215,8 +197,7 @@ private theorem encNat_if_mod_length_le (q v : ℕ) :
   · simp only [beq_false_of_ne (Nat.ne_of_gt hq), Bool.false_eq_true, ↓reduceIte]
     exact length_encNat_mono (Nat.mod_lt _ hq).le
 
-/-- Single streaming transition step for `linFHFoldSums`. -/
-@[expose] def linFHFoldStep (p : ((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) : (ℕ × ℕ) × ℕ :=
+private def linFHFoldStep (p : ((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) : (ℕ × ℕ) × ℕ :=
   let ((qm, sw), sv) := p.1
   let ((w', v'), yt) := p.2
   if qm == 0 then ((0, 0), 0)
@@ -255,8 +236,7 @@ private theorem linFHFoldStep_fold_inv (q : ℕ) (m : List ((ℕ × ℕ) × ℕ)
       have hrec := ih _ h1.1
       exact ⟨hrec.1, fun _ => hrec.2 (List.cons_ne_nil b m')⟩
 
-/-- Per-step streaming state-size invariant for `linFHFoldStep`. -/
-theorem linFHFoldStep_fold_len_le (q sw sv : ℕ) (l : List ((ℕ × ℕ) × ℕ)) (j : ℕ)
+private theorem linFHFoldStep_fold_len_le (q sw sv : ℕ) (l : List ((ℕ × ℕ) × ℕ)) (j : ℕ)
     (hj : j ≤ l.length) :
     (encLinFHFoldItem ((l.take j).foldl (fun s a => linFHFoldStep (s, a)) ((q, sw), sv))).length ≤
       7 * ((encNat q).length + (encNat sw).length + (encNat sv).length) +
@@ -264,27 +244,21 @@ theorem linFHFoldStep_fold_len_le (q sw sv : ℕ) (l : List ((ℕ × ℕ) × ℕ
   rcases j with _ | j'
   · simp only [List.take_zero, List.foldl_nil]
     enc_len
-  · have hne : l.take (j' + 1) ≠ [] := fun h => by
+  · have hne : l.take (j' + 1) ≠ [] := by
+      intro h
       have := congrArg List.length h
       simp [Nat.min_eq_left hj] at this
     have hinv := linFHFoldStep_fold_inv q (l.take (j' + 1)) ((q, sw), sv) (Or.inl rfl)
     obtain ⟨h2, h3⟩ := hinv.2 hne
     set st := (l.take (j' + 1)).foldl (fun s a => linFHFoldStep (s, a)) ((q, sw), sv)
-    have h1 : (encNat st.1.1).length ≤ (encNat q).length := by
-      rcases hinv.1 with heq | h0
-      · rw [heq]
-      · rw [h0]
-        simp [encNat_apply]
+    have h1 : (encNat st.1.1).length ≤ (encNat q).length :=
+      hinv.1.elim (fun h => h ▸ le_rfl) (fun h => by simp [h, encNat_apply])
     have h2' := length_encNat_mono h2
     have h3' := length_encNat_mono h3
-    have : (encLinFHFoldItem st).length =
-        4 * (encNat st.1.1).length + 2 * (encNat st.1.2).length + (encNat st.2).length + 3 := by
-      dsimp only [encLinFHFoldItem]
-      enc_len
+    simp only [encLinFHFoldItem, length_encProd]
     omega
 
-/-- Uniform polynomial-time initialization step for `linFHFoldSums`. -/
-theorem computableInPolyTime_linFHFoldInit :
+private theorem computableInPolyTime_linFHFoldInit :
     ComputableInPolyTime
       (fun ⟨⟨q, sw⟩, sv⟩ => ((q, if q == 0 then 0 else sw % q),
         if q == 0 then 0 else sv % q))
@@ -348,7 +322,7 @@ theorem computableInOWithOutput_linFHFoldSums :
       ((encLinFHFoldInput x).length + (N x + 1) * (M x + 1) ^ dp) +
         (x.slotY.length + 1) * (lMaxFn (((x.q, if x.q == 0 then 0 else x.initW % x.q),
           if x.q == 0 then 0 else x.initV % x.q), x.slotY) + 1) ^ D ≤
-      (22 ^ D' + 2) * ((encLinFHFoldInput x).length + (N x + 1) * (M x + 1) ^ D' + 1) := by
+      (21 ^ D' + 2) * ((encLinFHFoldInput x).length + (N x + 1) * (M x + 1) ^ D' + 1) := by
     have hlw := encNat_if_mod_length_le x.q x.initW
     have hlv := encNat_if_mod_length_le x.q x.initV
     have h0 : lMaxFn (((x.q, if x.q == 0 then 0 else x.initW % x.q),
@@ -356,12 +330,13 @@ theorem computableInOWithOutput_linFHFoldSums :
       dsimp only [lMaxFn, M]
       omega
     exact linStream_add_mul_bound (le_max_left dp D)
-      ((Nat.mul_le_mul_left _ (pow_mul_le_pow h0 (le_max_right dp D))).trans_eq (by ring))
+      ((Nat.mul_le_mul_left _ (pow_scale_le_of_pos (by omega : 1 ≤ 21)
+        (Nat.add_pos_right (M x) one_pos) (le_max_right dp D) h0)).trans_eq (by ring))
   have hsb (x : LinFHFoldInput) := (Nat.add_le_add_left (Nat.le_mul_of_pos_left
     ((lMaxFn (((x.q, if x.q == 0 then 0 else x.initW % x.q),
       if x.q == 0 then 0 else x.initV % x.q), x.slotY) + 1) ^ D)
     (Nat.add_pos_right x.slotY.length one_pos)) _).trans (hbd x)
-  exact ⟨D', ((hfold.comp hpair).mono (22 ^ D' + 2) hbd hsb).of_enc_eq fun _ => rfl⟩
+  exact ⟨D', ((hfold.comp hpair).mono (21 ^ D' + 2) hbd hsb).of_enc_eq fun _ => rfl⟩
 
 /-- Composition rule for `linFHFoldSums` inside `IsLinStream`. -/
 theorem IsLinStream.linFHFoldSums {α : Type} {encIn : α ↪ List Bool} {N M : α → ℕ}
@@ -467,18 +442,33 @@ private theorem linFHEncDet_order_bounds (P : BiDecodablePairingGroupFamily) :
     ∃ c d : ℕ, 1 ≤ c ∧ ∀ x : LinFHEncDetInput P,
       (encNat (P.G₀.order x.desc)).length ≤ c * (linFHEncDetParamSize P x + 1) ^ d ∧
       (P.G₁.encode x.desc (P.G₁.generator x.desc)).length ≤
-        c * (linFHEncDetParamSize P x + 1) ^ d := by
+        c * (linFHEncDetParamSize P x + 1) ^ d ∧
+      linFHEncDetParamSize P x + 1 ≤ (linFHEncDetParamSize P x + 1) ^ d ∧
+      9 * (encNat (P.G₀.order x.desc)).length + 8 ≤
+        (9 * c + 8) * (linFHEncDetParamSize P x + 1) ^ d := by
   obtain ⟨co, do_, ho⟩ := P.G₀.computableInPolyTime_order.polyBounded_length.exists_le
   obtain ⟨cg, dg, hg⟩ := P.G₁.toFamily.computableInPolyTime_generator.polyBounded_length.exists_le
-  refine ⟨co + cg + 1, max do_ dg, by omega, fun x => ?_⟩
+  let D := max (max do_ dg) 1
+  refine ⟨co + cg + 1, D, by omega, fun x => ?_⟩
   have hd := (linFHEncDetParamSize_ge P x).1
-  have hscale {c d : ℕ} (hc : c ≤ co + cg + 1) (hdle : d ≤ max do_ dg) {v : ℕ}
+  have hscale {c d : ℕ} (hc : c ≤ co + cg + 1) (hdle : d ≤ D) {v : ℕ}
       (hv : v ≤ c * ((P.G₀.encDesc x.desc).length + 1) ^ d) :
-      v ≤ (co + cg + 1) * (linFHEncDetParamSize P x + 1) ^ max do_ dg :=
+      v ≤ (co + cg + 1) * (linFHEncDetParamSize P x + 1) ^ D :=
     (hv.trans (Nat.mul_le_mul hc (Nat.pow_le_pow_left (by omega) d))).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.add_pos_right _ one_pos) hdle))
-  exact ⟨hscale (c := co) (by omega) (le_max_left _ _) (ho x.desc),
-    hscale (c := cg) (by omega) (le_max_right _ _) (by simpa only [encBits_apply] using hg x.desc)⟩
+  have hq := hscale (c := co) (by omega) ((le_max_left _ _).trans (le_max_left _ _)) (ho x.desc)
+  have hg1 := hscale (c := cg) (by omega) ((le_max_right _ _).trans (le_max_left _ _))
+    (by simpa only [encBits_apply] using hg x.desc)
+  have hpow : linFHEncDetParamSize P x + 1 ≤ (linFHEncDetParamSize P x + 1) ^ D :=
+    Nat.le_self_pow (by omega) _
+  exact ⟨hq, hg1, hpow, by nlinarith⟩
+
+private theorem length_linFHEncSlotY_le (P : BiDecodablePairingGroupFamily)
+    (x : LinFHEncDetInput P) :
+    (linFHEncSlotY P x.desc x.dim x.data x.msg x.rand).length ≤
+      1 * (x.dim + x.data.slots.length + x.msg.length + 1) := by
+  simp only [linFHEncSlotY, List.length_map, zipFixed, length_zipFixedBits]
+  exact (Nat.min_le_left _ _).trans (by omega)
 
 private theorem linFHEncDet_headerParams (P : BiDecodablePairingGroupFamily) :
     let enc := encLinFHEncDetInput P
@@ -491,41 +481,34 @@ private theorem linFHEncDet_headerParams (P : BiDecodablePairingGroupFamily) :
   intro enc N M
   obtain ⟨hdesc, _, ha, -, -, -, -, -, -, hrand⟩ := linFHEncDetInput_proj P
   obtain ⟨co, do_, _, hord⟩ := linFHEncDet_order_bounds P
+  have hdescLen : ∃ c e, ∀ x : LinFHEncDetInput P,
+      (P.G₀.encDesc x.desc).length ≤ c * (M x + 1) ^ e :=
+    ⟨1, 1, fun x => by
+      simpa only [one_mul, pow_one] using (linFHEncDetParamSize_ge P x).1.trans (Nat.le_succ _)⟩
   have hq : IsLinStream enc N M encNat (fun x => P.G₀.order x.desc) :=
-    hdesc.comp_polyParam P.G₀.computableInPolyTime_order
-      ⟨1, 1, fun x => by
-        simpa only [one_mul, pow_one] using
-          (linFHEncDetParamSize_ge P x).1.trans (Nat.le_succ _)⟩
+    hdesc.comp_polyParam P.G₀.computableInPolyTime_order hdescLen
   have hW : IsLinStream enc N M encUnary (fun x => 9 * (encNat (P.G₀.order x.desc)).length + 8) :=
     hq.comp_polyParam
       (((ComputableInPolyTime.const 9).unary_mul'
         (ComputableInPolyTime.encoding_length encNat)).unary_add' (.const 8))
       ⟨co, do_, fun x => (hord x).1⟩
   have hg1 : IsLinStream enc N M encBits (fun x => P.G₁.encode x.desc (P.G₁.generator x.desc)) :=
-    hdesc.comp_polyParam P.G₁.toFamily.computableInPolyTime_generator
-      ⟨1, 1, fun x => by
-        simpa only [one_mul, pow_one] using
-          (linFHEncDetParamSize_ge P x).1.trans (Nat.le_succ _)⟩
+    hdesc.comp_polyParam P.G₁.toFamily.computableInPolyTime_generator hdescLen
   have hsa : IsLinStream enc N M encNat (fun x => x.rand * x.data.a % P.G₀.order x.desc) :=
     (hq.prod (hrand.prod ha)).comp_polyParam
       (by polytime : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.2.1 * p.2.2 % p.1)
         (encProd encNat (encProd encNat encNat)) encNat)
-      ⟨2 * co + 6, max do_ 1, fun x => by
-        have h1 := (hord x).1
-        have h2 : (M x + 1) ^ do_ ≤ (M x + 1) ^ max do_ 1 :=
-          Nat.pow_le_pow_right (Nat.add_pos_right _ one_pos) (le_max_left _ _)
-        have h3 : M x + 1 ≤ (M x + 1) ^ max do_ 1 := Nat.le_self_pow (by omega) _
+      ⟨2 * co + 6, do_, fun x => by
+        obtain ⟨h1, _, h3, _⟩ := hord x
         have h4 := (linFHEncDetParamSize_ge P x).2.2.1
         have hlen : (encProd encNat (encProd encNat encNat)
             (P.G₀.order x.desc, (x.rand, x.data.a))).length =
             2 * (encNat (P.G₀.order x.desc)).length + 2 * (encNat x.rand).length +
               (encNat x.data.a).length + 2 := by enc_len
-        dsimp only [M] at h2 h3 h4
         nlinarith⟩
   exact ⟨hq, hW, hg1, hsa⟩
 
-/-- Zero-log `IsLinStream` certificate for the padded double-slot message stream `y2`. -/
-theorem isLinStream_linFHEncDetY2 (P : BiDecodablePairingGroupFamily) :
+private theorem isLinStream_linFHEncDetY2 (P : BiDecodablePairingGroupFamily) :
     let enc := encLinFHEncDetInput P
     let N (x : LinFHEncDetInput P) := x.dim + x.data.slots.length + x.msg.length
     let M := linFHEncDetParamSize P
@@ -538,27 +521,20 @@ theorem isLinStream_linFHEncDetY2 (P : BiDecodablePairingGroupFamily) :
   obtain ⟨_, hdim, -, -, -, -, -, _, hmsg, _⟩ := linFHEncDetInput_proj P
   obtain ⟨hq, hW, _, _⟩ := linFHEncDet_headerParams P
   obtain ⟨co, do_, _, hord⟩ := linFHEncDet_order_bounds P
-  have hWbd (x : LinFHEncDetInput P) :
-      9 * (encNat (P.G₀.order x.desc)).length + 8 ≤ (9 * co + 8) * (M x + 1) ^ do_ := by
-    have := (hord x).1
-    have := Nat.one_le_pow do_ (M x + 1) (Nat.add_pos_right _ one_pos)
-    nlinarith
   have hyMod := IsLinStream.streamMapWith hq hmsg (by polytime : ComputableInPolyTime
       (fun p : ℕ × ℕ => p.2 % p.1) (encProd encNat encNat) encNat)
     ⟨co, do_, fun x => (hord x).1⟩ ⟨1, fun x => by omega⟩
-    ⟨1, 1, fun x a ha => (le_listMax (f := fun b => (encNat b).length) ha).trans (by
-      unfold linFHEncDetParamSize
-      simp only [pow_one]
-      omega)⟩
+    ⟨1, 1, fun x a ha => by
+      simpa only [one_mul, pow_one] using (le_listMax (f := fun b => (encNat b).length) ha).trans
+        ((linFHEncDetParamSize_ge P x).2.2.2.2.2.2.2.trans (Nat.le_succ _))⟩
   have hy2 : IsLinStream enc N M (encList encNat) y2 :=
-    (IsLinStream.padZeroFixed hW hdim hyMod ⟨9 * co + 8, do_, hWbd⟩
+    (IsLinStream.padZeroFixed hW hdim hyMod ⟨9 * co + 8, do_, fun x => (hord x).2.2.2⟩
       ⟨1, fun x => by omega⟩ ⟨1, fun x => by
         simp only [List.length_map]
         omega⟩
       ⟨co, do_, fun x a ha => by
         rcases List.mem_map.mp ha with ⟨b, _, rfl⟩
-        exact (length_encNat_mono (Nat.mod_lt b (P.G₀.prime_order x.desc).pos).le).trans
-          (hord x).1⟩).append
+        exact (length_encNat_mod_order_le P x.desc b).trans (hord x).1⟩).append
       (IsLinStream.replicate (encIn := enc) (N := N) (M := M) (encA := encNat)
         (.const 0) hdim ⟨1, 0, fun _ => by simp [encNat_apply]⟩
         ⟨1, fun x => show x.dim ≤ 1 * (x.dim + x.data.slots.length + x.msg.length + 1) by omega⟩)
@@ -566,15 +542,12 @@ theorem isLinStream_linFHEncDetY2 (P : BiDecodablePairingGroupFamily) :
   rcases List.mem_append.mp ha with h | h
   · rcases List.mem_map.mp h with ⟨p, hp, rfl⟩
     have := (length_encNat_ofBits_le p.1).trans (mem_zipFixedBits_length_le _ _ _ hp).1
-    have := hWbd x
-    have := Nat.one_le_pow do_ (M x + 1) (Nat.add_pos_right _ one_pos)
+    obtain ⟨_, _, hpow, hWbd⟩ := hord x
     nlinarith
   · rw [(List.mem_replicate.mp h).2]
     simp [encNat_apply]
 
-/-- Zero-log `IsLinStream` and per-element length certificate for the fixed-width paired
-`(slot, y)` stream underlying `linFHEncSlotY`. -/
-theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily) :
+private theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily) :
     let enc := encLinFHEncDetInput P
     let N (x : LinFHEncDetInput P) := x.dim + x.data.slots.length + x.msg.length
     let M := linFHEncDetParamSize P
@@ -590,31 +563,24 @@ theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily) :
   obtain ⟨_, hW, _, _⟩ := linFHEncDet_headerParams P
   obtain ⟨co, do_, _, hord⟩ := linFHEncDet_order_bounds P
   obtain ⟨hy2, hy2Elem⟩ := isLinStream_linFHEncDetY2 P
-  have hWbd (x : LinFHEncDetInput P) :
-      9 * (encNat (P.G₀.order x.desc)).length + 8 ≤ (9 * co + 8) * (M x + 1) ^ do_ := by
-    have := (hord x).1
-    have := Nat.one_le_pow do_ (M x + 1) (Nat.add_pos_right _ one_pos)
-    nlinarith
   have hpaired : IsLinStream enc N M (encList (encProd encLinFHSlot encNat)) paired :=
     IsLinStream.zipFixed hW hslots hy2 computableInPolyTime_decLinFHSlot
-      Decoder.nat.computableInPolyTime ⟨9 * co + 8, do_, hWbd⟩
+      Decoder.nat.computableInPolyTime ⟨9 * co + 8, do_, fun x => (hord x).2.2.2⟩
       ⟨1, fun x => show x.data.slots.length ≤ 1 * (x.dim + x.data.slots.length + x.msg.length + 1)
         by omega⟩
       ⟨2, fun x => by
         simp [padZeroFixed, length_zipFixedBits, N]
         omega⟩
-      ⟨1, 1, fun x sl hsl => (le_listMax (f := fun s => (encLinFHSlot s).length) hsl).trans (by
-        dsimp only [M]
-        unfold linFHEncDetParamSize
-        simp only [pow_one]
-        omega)⟩ hy2Elem
+      ⟨1, 1, fun x sl hsl => by
+        simpa only [one_mul, pow_one] using
+          (le_listMax (f := fun s => (encLinFHSlot s).length) hsl).trans
+            ((linFHEncDetParamSize_ge P x).2.2.2.2.2.2.1.trans (Nat.le_succ _))⟩ hy2Elem
   obtain ⟨cd, dd, hdec⟩ := decLinFHSlot.computableInPolyTime.polyBounded_length.exists_le
   refine ⟨hpaired, 2 * cd * (18 * co + 18) ^ dd + 18 * co + 18, do_ * dd + do_, fun x q hq => ?_⟩
   rcases List.mem_map.mp hq with ⟨p, hp, rfl⟩
   obtain ⟨h1, h2⟩ := mem_zipFixedBits_length_le _ _ _ hp
+  obtain ⟨_, _, hpow, hWbd⟩ := hord x
   have hM := Nat.add_pos_right (M x) one_pos
-  have := hWbd x
-  have : 1 ≤ (M x + 1) ^ do_ := Nat.one_le_pow _ _ hM
   have h1' : p.1.length + 1 ≤ (18 * co + 18) * (M x + 1) ^ do_ := by nlinarith
   have hsl := ((by simpa only [encBits_apply] using hdec p.1 :
       (encLinFHSlot (decLinFHSlot.decode p.1)).length ≤ cd * (p.1.length + 1) ^ dd).trans
@@ -627,7 +593,7 @@ theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily) :
   have := Nat.mul_le_mul_left (18 * co + 17)
     (Nat.pow_le_pow_right hM (Nat.le_add_left do_ (do_ * dd)))
   have : 1 ≤ (M x + 1) ^ (do_ * dd + do_) := Nat.one_le_pow _ _ hM
-  have := length_encProd encLinFHSlot encNat (decLinFHSlot.decode p.1, ofBits p.2)
+  simp only [length_encProd]
   nlinarith
 
 /-- Zero-log `IsLinStream` and per-element length certificate for `linFHEncSlotY`. -/
@@ -647,26 +613,15 @@ theorem isLinStream_linFHEncSlotY (P : BiDecodablePairingGroupFamily) :
   let encQ := encProd (encProd encNat (encProd encNat encNat)) (encProd encLinFHSlot encNat)
   have hstepPoly : ComputableInPolyTime (fun q : (ℕ × (ℕ × ℕ)) × (LinFHSlot × ℕ) =>
       ((q.2.1.w', q.2.1.v'), (q.2.2 + q.1.2.1 * q.2.1.w + q.1.2.2 * q.2.1.v) % q.1.1))
-      encQ (encProd (encProd encNat encNat) encNat) := by
-    have _ : ComputableInPolyTime (fun q : _ => q.2.1.w') encQ encNat := by polytime
-    have _ : ComputableInPolyTime (fun q : _ => q.2.1.v') encQ encNat := by polytime
-    have _ : ComputableInPolyTime (fun q : _ => q.2.1.w) encQ encNat := by polytime
-    have _ : ComputableInPolyTime (fun q : _ => q.2.1.v) encQ encNat := by polytime
-    polytime
+      encQ (encProd (encProd encNat encNat) encNat) := by polytime
   have hslotY : IsLinStream enc N M (encList (encProd (encProd encNat encNat) encNat))
       (fun x => linFHEncSlotY P x.desc x.dim x.data x.msg x.rand) :=
     IsLinStream.streamMapWith (hq.prod (hrand.prod hsa)) hpaired hstepPoly
-      ⟨4 * co + 6, max do_ 1, fun x => by
-        have h1 := (hord x).1
-        have h2 := (length_encNat_mono (Nat.mod_lt (x.rand * x.data.a)
-          (P.G₀.prime_order x.desc).pos).le).trans h1
-        have h3 := Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left do_ 1)
-        have h4 : M x + 1 ≤ (M x + 1) ^ max do_ 1 := Nat.le_self_pow (by omega) _
+      ⟨4 * co + 6, do_, fun x => by
+        obtain ⟨h1, _, hpow, _⟩ := hord x
+        have h2 := (length_encNat_mod_order_le P x.desc (x.rand * x.data.a)).trans h1
         have h5 : (encNat x.rand).length ≤ M x := (linFHEncDetParamSize_ge P x).2.1
-        have : (encProd encNat (encProd encNat encNat)
-            (P.G₀.order x.desc, (x.rand, x.rand * x.data.a % P.G₀.order x.desc))).length =
-            2 * (encNat (P.G₀.order x.desc)).length + 2 * (encNat x.rand).length +
-              (encNat (x.rand * x.data.a % P.G₀.order x.desc)).length + 2 := by enc_len
+        simp only [length_encProd]
         nlinarith⟩
       ⟨1, fun x => by
         simp only [zipFixed, List.length_map, length_zipFixedBits]
@@ -675,31 +630,16 @@ theorem isLinStream_linFHEncSlotY (P : BiDecodablePairingGroupFamily) :
   refine ⟨hslotY, 6 * cp + co + 4, max ep do_, fun x p hp => ?_⟩
   rcases List.mem_map.mp hp with ⟨⟨sl, yi⟩, hmem, rfl⟩
   have hq1 := hcp x (sl, yi) hmem
-  have hwv : (encNat sl.w').length ≤ (encProd encLinFHSlot encNat (sl, yi)).length ∧
-      (encNat sl.v').length ≤ (encProd encLinFHSlot encNat (sl, yi)).length := by
-    have : (encProd encLinFHSlot encNat (sl, yi)).length = 4 * (encNat sl.w).length +
-        4 * (encNat sl.v).length + 4 * (encNat sl.w').length + 2 * (encNat sl.v').length +
-        (encNat yi).length + 7 := by enc_len [encLinFHSlot_apply, encLinFHSlotFields]
-    omega
-  have hyt := (length_encNat_mono (Nat.mod_lt
-    (yi + x.rand * sl.w + x.rand * x.data.a % P.G₀.order x.desc * sl.v)
-    (P.G₀.prime_order x.desc).pos).le).trans (hord x).1
+  simp only [length_encProd, encLinFHSlot_apply, encLinFHSlotFields] at hq1
+  have hyt := (length_encNat_mod_order_le P x.desc
+    (yi + x.rand * sl.w + x.rand * x.data.a % P.G₀.order x.desc * sl.v)).trans (hord x).1
   have := Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left ep do_)
   have := Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_right ep do_)
   have : 1 ≤ (M x + 1) ^ max ep do_ := Nat.one_le_pow _ _ (Nat.add_pos_right _ one_pos)
-  have : (encLinFHFoldItem ((sl.w', sl.v'),
-      (yi + x.rand * sl.w + x.rand * x.data.a % P.G₀.order x.desc * sl.v) %
-        P.G₀.order x.desc)).length =
-      4 * (encNat sl.w').length + 2 * (encNat sl.v').length +
-        (encNat ((yi + x.rand * sl.w +
-          x.rand * x.data.a % P.G₀.order x.desc * sl.v) % P.G₀.order x.desc)).length + 3 := by
-    dsimp only [encLinFHFoldItem]
-    enc_len
+  simp only [encLinFHFoldItem, length_encProd]
   nlinarith
 
-/-- Zero-log `IsLinStream` certificate for the header-sum fold `(sumW, sumV)` of
-`linFHEncDetWord`. -/
-theorem isLinStream_linFHEncDetSums (P : BiDecodablePairingGroupFamily) :
+private theorem isLinStream_linFHEncDetSums (P : BiDecodablePairingGroupFamily) :
     let enc := encLinFHEncDetInput P
     let N (x : LinFHEncDetInput P) := x.dim + x.data.slots.length + x.msg.length
     let M := linFHEncDetParamSize P
@@ -719,50 +659,39 @@ theorem isLinStream_linFHEncDetSums (P : BiDecodablePairingGroupFamily) :
       IsLinStream enc N M encNat
         (fun x => a x * x.rand + b x * (x.rand * x.data.a % P.G₀.order x.desc)) ∧
       ∀ x, (encNat (a x * x.rand + b x * (x.rand * x.data.a % P.G₀.order x.desc))).length ≤
-        (co + 4) * (M x + 1) ^ max do_ 1 := by
+        (co + 4) * (M x + 1) ^ do_ := by
     refine ⟨((ha'.prod hrand).prod (hb'.prod hsa)).comp_polyParam
       (by polytime : ComputableInPolyTime
         (fun p : (ℕ × ℕ) × (ℕ × ℕ) => p.1.1 * p.1.2 + p.2.1 * p.2.2)
         (encProd (encProd encNat encNat) (encProd encNat encNat)) encNat)
-      ⟨2 * co + 10, max do_ 1, fun x => ?_⟩, fun x => ?_⟩
-    · have h1 := (length_encNat_mono (Nat.mod_lt (x.rand * x.data.a)
-        (P.G₀.prime_order x.desc).pos).le).trans (hord x).1
-      have h2 := Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left do_ 1)
-      have h3 : M x + 1 ≤ (M x + 1) ^ max do_ 1 := Nat.le_self_pow (by omega) _
+      ⟨2 * co + 10, do_, fun x => ?_⟩, fun x => ?_⟩
+    · obtain ⟨hq1, _, hpow, _⟩ := hord x
+      have := (length_encNat_mod_order_le P x.desc (x.rand * x.data.a)).trans hq1
       have hr : (encNat x.rand).length ≤ M x := (linFHEncDetParamSize_ge P x).2.1
-      have : (encProd (encProd encNat encNat) (encProd encNat encNat)
-          ((a x, x.rand), (b x, x.rand * x.data.a % P.G₀.order x.desc))).length =
-          4 * (encNat (a x)).length + 2 * (encNat x.rand).length + 2 * (encNat (b x)).length +
-            (encNat (x.rand * x.data.a % P.G₀.order x.desc)).length + 4 := by enc_len
       have := hab x
+      simp only [length_encProd]
       nlinarith
-    · have hq1 := (hord x).1
-      have hmod := length_encNat_mono (Nat.mod_lt (x.rand * x.data.a)
-        (P.G₀.prime_order x.desc).pos).le
+    · obtain ⟨hq1, _, hpow, _⟩ := hord x
+      have := (length_encNat_mod_order_le P x.desc (x.rand * x.data.a)).trans hq1
       have hr : (encNat x.rand).length ≤ M x := (linFHEncDetParamSize_ge P x).2.1
       have := length_encNat_mul_le (a x) x.rand
-      have := (length_encNat_mul_le (b x) (x.rand * x.data.a % P.G₀.order x.desc)).trans
-        (Nat.add_le_add_left hmod _)
-      have := length_encNat_add_le_sum (a x * x.rand)
-        (b x * (x.rand * x.data.a % P.G₀.order x.desc))
-      have := Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left do_ 1)
-      have : M x + 1 ≤ (M x + 1) ^ max do_ 1 := Nat.le_self_pow (by omega) _
+      have := length_encNat_mul_le (b x) (x.rand * x.data.a % P.G₀.order x.desc)
+      have hadd : (encNat (a x * x.rand + b x * (x.rand * x.data.a % P.G₀.order x.desc))).length ≤
+          (encNat (a x * x.rand)).length +
+            (encNat (b x * (x.rand * x.data.a % P.G₀.order x.desc))).length + 1 := by
+        simpa only [encNat_apply, Nat.size_eq_bits_len] using
+          Nat.size_add_le (a x * x.rand) (b x * (x.rand * x.data.a % P.G₀.order x.desc))
       have := hab x
       nlinarith
   obtain ⟨hinitW, hlenW⟩ := hinitMk _ _ hw0 hw1 fun x => (linFHEncDetParamSize_ge P x).2.2.2.1
   obtain ⟨hinitV, hlenV⟩ := hinitMk _ _ hv0 hv1 fun x => (linFHEncDetParamSize_ge P x).2.2.2.2.1
   exact IsLinStream.linFHFoldSums hq hinitW hinitV hslotY
-    ⟨3 * co + 10, max do_ 1, fun x => by
-      have h1 := (hord x).1.trans (Nat.mul_le_mul_left co
-        (Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left do_ 1)))
+    ⟨3 * co + 10, do_, fun x => by
+      have := (hord x).1
       have := hlenW x
       have := hlenV x
       nlinarith⟩
-    ⟨1, fun x => by
-      simp only [linFHEncSlotY, List.length_map, zipFixed, length_zipFixedBits]
-      exact (Nat.min_le_left _ _).trans
-        (show x.data.slots.length ≤ 1 * (x.dim + x.data.slots.length + x.msg.length + 1) by omega)⟩
-    hslotElem
+    ⟨1, length_linFHEncSlotY_le P⟩ hslotElem
 
 private theorem linFHFoldSums_out_le {q initW initV : ℕ} (hq : 0 < q)
     (l : List ((ℕ × ℕ) × ℕ)) :
@@ -775,9 +704,7 @@ private theorem linFHFoldSums_out_le {q initW initV : ℕ} (hq : 0 < q)
   · exact (linFHFoldStep_fold_inv q (a :: rest) ((q, initW % q), initV % q) (Or.inl rfl)).2
       (List.cons_ne_nil a rest)
 
-/-- Zero-log `IsLinStream` certificate for the 4-element `G₁` ciphertext header of
-`linFHEncDetWord`. -/
-theorem isLinStream_linFHEncDetHdr (P : BiDecodablePairingGroupFamily) :
+private theorem isLinStream_linFHEncDetHdr (P : BiDecodablePairingGroupFamily) :
     IsLinStream (encLinFHEncDetInput P)
       (fun x => x.dim + x.data.slots.length + x.msg.length)
       (linFHEncDetParamSize P) encElemVec
@@ -808,36 +735,18 @@ theorem isLinStream_linFHEncDetHdr (P : BiDecodablePairingGroupFamily) :
       ((hsm (fun t => negModNat t.1.2.1 t.2.2) (by polytime)).cons'
         ((hsm (fun t => t.1.2.2.1 % t.1.2.1) (by polytime)).cons'
           ((hsm (fun t => t.1.2.2.2) (by polytime)).cons' (.const [])))))
-    ⟨16 * co + 24, max do_ 1, fun x => by
-      have h1 := (hord x).1
-      have h2 := (hord x).2
-      have := (length_encNat_mono (Nat.mod_lt (x.rand * x.data.a)
-        (P.G₀.prime_order x.desc).pos).le).trans h1
-      set sums := linFHFoldSums (P.G₀.order x.desc)
-        (x.data.w'0 * x.rand + x.data.w'1 * (x.rand * x.data.a % P.G₀.order x.desc))
-        (x.data.v'0 * x.rand + x.data.v'1 * (x.rand * x.data.a % P.G₀.order x.desc))
-        (linFHEncSlotY P x.desc x.dim x.data x.msg x.rand)
+    ⟨16 * co + 24, do_, fun x => by
+      obtain ⟨h1, h2, hpow, _⟩ := hord x
+      have := (length_encNat_mod_order_le P x.desc (x.rand * x.data.a)).trans h1
       obtain ⟨hs1, hs2⟩ := linFHFoldSums_out_le (P.G₀.prime_order x.desc).pos
         (initW := x.data.w'0 * x.rand + x.data.w'1 * (x.rand * x.data.a % P.G₀.order x.desc))
         (initV := x.data.v'0 * x.rand + x.data.v'1 * (x.rand * x.data.a % P.G₀.order x.desc))
         (linFHEncSlotY P x.desc x.dim x.data x.msg x.rand)
       have := (length_encNat_mono hs1).trans h1
       have := (length_encNat_mono hs2).trans h1
-      have := Nat.mul_le_mul_left co
-        (Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left do_ 1))
-      have : M x + 1 ≤ (M x + 1) ^ max do_ 1 := Nat.le_self_pow (by omega) _
       have : (P.G₀.encDesc x.desc).length + (encNat x.rand).length ≤ M x :=
-        (linFHEncDetParamSize_ge P x).2.2.2.2.2
-      have hlen : (encT (((x.desc, P.G₁.encode x.desc (P.G₁.generator x.desc)),
-          (P.G₀.order x.desc, (x.rand, x.rand * x.data.a % P.G₀.order x.desc))), sums)).length =
-          8 * (P.G₀.encDesc x.desc).length +
-          4 * (P.G₁.encode x.desc (P.G₁.generator x.desc)).length +
-          4 * (encNat (P.G₀.order x.desc)).length + 4 * (encNat x.rand).length +
-          2 * (encNat (x.rand * x.data.a % P.G₀.order x.desc)).length +
-          2 * (encNat sums.1).length + (encNat sums.2).length + 12 := by
-        dsimp only [encT]
-        enc_len
-      dsimp only [encT] at hlen
+        (linFHEncDetParamSize_ge P x).2.2.2.2.2.1
+      simp only [length_encProd, encBits_apply]
       nlinarith⟩
 
 /-- Zero-log strictly linear-time `IsLinStream` certificate for `linFHEncDetWord`. -/
@@ -854,39 +763,15 @@ theorem isLinStream_linFHEncDetWord (P : BiDecodablePairingGroupFamily) :
   have htail := IsLinStream.streamMapWith (hdesc.prod hg1) hslotY
     (P.G₁.toFamily.computableInPolyTime_smul.comp
       (g := fun q : (P.G₀.Desc × List Bool) × ((ℕ × ℕ) × ℕ) => (q.1.1, q.2.2, q.1.2)) (by polytime))
-    ⟨2 * co + 4, max do_ 1, fun x => by
-      have := (hord x).2
-      have := Nat.pow_le_pow_right (Nat.add_pos_right (M x) one_pos) (le_max_left do_ 1)
-      have : M x + 1 ≤ (M x + 1) ^ max do_ 1 := Nat.le_self_pow (by omega) _
+    ⟨2 * co + 4, do_, fun x => by
+      obtain ⟨_, h2, hpow, _⟩ := hord x
       have : (P.G₀.encDesc x.desc).length ≤ M x := (linFHEncDetParamSize_ge P x).1
-      have : (encProd P.G₀.encDesc encBits
-          (x.desc, P.G₁.encode x.desc (P.G₁.generator x.desc))).length =
-          2 * (P.G₀.encDesc x.desc).length +
-          (P.G₁.encode x.desc (P.G₁.generator x.desc)).length + 1 := by enc_len
+      simp only [length_encProd, encBits_apply]
       nlinarith⟩
-    ⟨1, fun x => by
-      simp only [linFHEncSlotY, List.length_map, zipFixed, length_zipFixedBits]
-      exact (Nat.min_le_left _ _).trans
-        (show x.data.slots.length ≤ 1 * (x.dim + x.data.slots.length + x.msg.length + 1) by
-          omega)⟩
-    hslotElem
+    ⟨1, length_linFHEncSlotY_le P⟩ hslotElem
   exact (isLinStream_linFHEncDetHdr P).append htail
 
-/-- Explicit `ComputableInOWithOutput` form of `isLinStream_linFHEncDetWord`. -/
-theorem computableInOWithOutput_linFHEncDetWord (P : BiDecodablePairingGroupFamily) :
-    ∃ D : ℕ, ComputableInOWithOutput
-      (fun x : LinFHEncDetInput P => linFHEncDetWord P x.desc x.dim x.data x.msg x.rand)
-      (encLinFHEncDetInput P) encElemVec
-      (fun x => (encLinFHEncDetInput P x).length +
-        (x.dim + x.data.slots.length + x.msg.length + 1) *
-          (linFHEncDetParamSize P x + 1) ^ D)
-      (fun x => (encLinFHEncDetInput P x).length +
-        (x.dim + x.data.slots.length + x.msg.length + 1) *
-          (linFHEncDetParamSize P x + 1) ^ D) :=
-  isLinStream_linFHEncDetWord P
-
-/-- Linear-time input repacking between `LinFHEncInput P` and `LinFHEncDetInput P`. -/
-theorem computableInOWithOutput_linFHEncPack (P : BiDecodablePairingGroupFamily) :
+private theorem computableInOWithOutput_linFHEncPack (P : BiDecodablePairingGroupFamily) :
     ComputableInOWithOutput (fun x : LinFHEncInput P => (x.secParam, x.msk.desc))
       (encLinFHEncInput P) (encProd encUnary P.G₀.encDesc)
       (fun x => (encLinFHEncInput P x).length) (fun x => (encLinFHEncInput P x).length) ∧
@@ -910,9 +795,7 @@ theorem computableInOWithOutput_linFHEncPack (P : BiDecodablePairingGroupFamily)
     ((hmsk.fst'.prod (hmsk.snd'.fst'.prod (hmsk.snd'.snd'.prod (hp1'.snd'.snd'.prod hp2)))).mono
       5 (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun p => encLinFHEncDetInput_apply P _⟩
 
-/-- Parameter-width bound on `linFHEncDetParamSize` for any bounded master key and reduced
-message. -/
-theorem linFHEncDetParamSize_le_of_isBounded (P : BiDecodablePairingGroupFamily)
+private theorem linFHEncDetParamSize_le_of_isBounded (P : BiDecodablePairingGroupFamily)
     {d : P.G₀.Desc} {ℓ : ℕ} {data : LinFHMskData} {y : List ℕ}
     (hb : data.IsBounded (P.G₀.order d) ℓ) (hy : ∀ a ∈ y, a < P.G₀.order d) :
     linFHEncDetParamSize P ⟨d, ℓ, data, y, P.G₀.order d⟩ ≤
@@ -930,8 +813,7 @@ theorem linFHEncDetParamSize_le_of_isBounded (P : BiDecodablePairingGroupFamily)
   dsimp only
   omega
 
-/-- Deterministic step-time upper bound for `linFHEnc` over supported `sampleExp` outputs. -/
-theorem linFHEnc_det_step_bound (P : BiDecodablePairingGroupFamily) (D cdet : ℕ)
+private theorem linFHEnc_det_step_bound (P : BiDecodablePairingGroupFamily) (D cdet : ℕ)
     (x : LinFHEncInput P) {s : ℕ}
     (hs : s ∈ (ProbComp.eval (P.G₀.sampleExp x.secParam x.msk.desc)).support) :
     cdet * (((encProd (encLinFHEncInput P) encNat (x, s)).length +
@@ -953,22 +835,12 @@ theorem linFHEnc_det_step_bound (P : BiDecodablePairingGroupFamily) (D cdet : �
       2 * (encLinFHEncInput P x).length + 1 + (encNat (P.G₀.order x.msk.desc)).length := by enc_len
   have hEnc2 : (encLinFHEncDetInput P ⟨x.msk.desc, x.msk.dim, x.msk.data, x.msg, s⟩).length ≤
       2 * (encLinFHEncInput P x).length + 1 + (encNat (P.G₀.order x.msk.desc)).length := by
-    have hA : (encLinFHEncInput P x).length =
-        2 * x.secParam + 4 * (P.G₀.encDesc x.msk.desc).length + 4 * x.msk.dim +
-          2 * (encLinFHMskData x.msk.data).length + (encList encNat x.msg).length + 6 := by
-      enc_len [encLinFHEncInput_apply, encLinFHEncInputFields,
-        encLinFHMsk_apply, encLinFHMskFields]
-    have hB : (encLinFHEncDetInput P ⟨x.msk.desc, x.msk.dim, x.msk.data, x.msg, s⟩).length =
-        2 * (P.G₀.encDesc x.msk.desc).length + 2 * x.msk.dim +
-          2 * (encLinFHMskData x.msk.data).length + 2 * (encList encNat x.msg).length +
-          (encNat s).length + 4 := by
-      enc_len [encLinFHEncDetInput_apply, encLinFHEncDetInputFields]
-    omega
+    enc_len [encLinFHEncInput_apply, encLinFHEncInputFields,
+      encLinFHMsk_apply, encLinFHMskFields, encLinFHEncDetInput_apply, encLinFHEncDetInputFields]
   have hpow := Nat.pow_le_pow_left (Nat.add_le_add_right hM 1) D
   exact Nat.mul_le_mul_left cdet (by nlinarith)
 
-/-- Arithmetic assembly helper for the linear `linFHEnc` step-count bound. -/
-theorem linFHEnc_step_linear_arith {c0 cprep cdet D inL qL dimL mL tsV inB qB tsB mB N : ℕ}
+private theorem linFHEnc_step_linear_arith {c0 cprep cdet D inL qL dimL mL tsV inB qB tsB mB N : ℕ}
     (hinB : 6 ≤ inB) (hN : 1 ≤ N) (hIn : inL ≤ inB * N) (hq : qL ≤ qB) (hDim : dimL ≤ 4 * N)
     (hm : mL ≤ mB) (hts : tsV ≤ tsB) :
     c0 * (inL + 1) + 2 * (2 * (cprep * (inL + 1)) + tsV + 4) +
@@ -983,14 +855,7 @@ theorem linFHEnc_step_linear_arith {c0 cprep cdet D inL qL dimL mL tsV inB qB ts
   have : c0 + 4 * cprep + 3 * cdet + 12 ≤ (c0 + 4 * cprep + 4 * cdet + 16) * inB * N :=
     (by nlinarith : _ ≤ (c0 + 4 * cprep + 4 * cdet + 16) * inB).trans
       (Nat.le_mul_of_pos_right _ hN)
-  have hexp : ((2 * c0 + 8 * cprep + 8 * cdet + 16) * inB + 2 * tsB + 4 * cdet * (mB + 1) ^ D +
-      2 * cdet * qB + 16) * N =
-      (c0 + 4 * cprep + 4 * cdet) * (inB * N) + (c0 + 4 * cprep + 4 * cdet + 16) * inB * N +
-      2 * tsB * N + cdet * (4 * N * (mB + 1) ^ D) + 2 * cdet * (qB * N) + 16 * N := by ring
-  have hlin : c0 * inL + 4 * cprep * inL + 4 * cdet * inL =
-      (c0 + 4 * cprep + 4 * cdet) * inL := by ring
-  rw [hexp]
-  linarith
+  nlinarith
 
 /-- **Strictly linear-time, zero-log `ComputesInTimeOn` certificate for `linFHEnc`**:
 for every supported master secret key `msk ← linFHSetup S κ ℓ` and reduced message `y`,
@@ -1009,7 +874,7 @@ theorem linFHEnc_computesInTimeOn_linear (S : PrimePairingSetup) :
       IsPPTOn (encProd encUnary S.P.G₀.encDesc) encNat (fun p => S.P.G₀.sampleExp p.1 p.2))
   obtain ⟨cs, ds, hcs⟩ := htsPoly.exists_le
   obtain ⟨⟨cprep, hprep, _⟩, hpack⟩ := computableInOWithOutput_linFHEncPack S.P
-  obtain ⟨D, hdet⟩ := computableInOWithOutput_linFHEncDetWord S.P
+  obtain ⟨D, hdet⟩ := isLinStream_linFHEncDetWord S.P
   obtain ⟨cdet, hdetTS, _⟩ := hdet.comp hpack
   obtain ⟨c0, hmap⟩ := ComputesInTimeOn.map_with (input := encLinFHEncInput S.P)
   have hcomp := hmap (f := fun x s => linFHEncDetWord S.P x.msk.desc x.msk.dim x.msk.data x.msg s)
@@ -1122,7 +987,9 @@ theorem computableInPolyTime_linFHKeyExps :
       enc_len [encLinFHMskData_apply, encLinFHMskDataFields]
     have := length_le_encList_of_mem encNat (List.of_mem_zip hmem).2
     have := length_encNat_mono (Nat.mod_le (acc + f sl * xi) x.q)
-    have := length_encNat_add_le_sum acc (f sl * xi)
+    have hadd : (encNat (acc + f sl * xi)).length ≤
+        (encNat acc).length + (encNat (f sl * xi)).length + 1 := by
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_add_le acc (f sl * xi)
     have := length_encNat_mul_le (f sl) xi
     have := hfLen sl
     dsimp only
@@ -1199,7 +1066,7 @@ theorem computableInPolyTime_linFHEncDetWord (P : BiDecodablePairingGroupFamily)
     ComputableInPolyTime
       (fun x : LinFHEncDetInput P => linFHEncDetWord P x.desc x.dim x.data x.msg x.rand)
       (encLinFHEncDetInput P) encElemVec := by
-  obtain ⟨D, c, hts, _⟩ := computableInOWithOutput_linFHEncDetWord P
+  obtain ⟨D, c, hts, _⟩ := isLinStream_linFHEncDetWord P
   have hbd (x : LinFHEncDetInput P) :
       c * ((encLinFHEncDetInput P x).length +
         (x.dim + x.data.slots.length + x.msg.length + 1) *

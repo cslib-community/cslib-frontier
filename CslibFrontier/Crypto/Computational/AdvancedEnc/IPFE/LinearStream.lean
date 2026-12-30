@@ -70,16 +70,6 @@ theorem encList_len_of_linBounds {β : Type} {encA : β ↪ List Bool}
     _ ≤ (cN * (N + 1)) * ((2 * c + 1) * (M + 1) ^ e) := Nat.mul_le_mul hl h2
     _ = (2 * c + 1) * cN * ((N + 1) * (M + 1) ^ e) := by ring
 
-/-- Helper scaling `(a ^ d₁)` when `a ≤ c * (b + 1)` and `d₁ ≤ d₂`. -/
-theorem pow_mul_le_pow {a b c d₁ d₂ : ℕ} (ha : a ≤ c * (b + 1)) (hd : d₁ ≤ d₂) :
-    a ^ d₁ ≤ (c + 1) ^ d₂ * (b + 1) ^ d₂ := by
-  calc a ^ d₁ ≤ ((c + 1) * (b + 1)) ^ d₁ :=
-        Nat.pow_le_pow_left (ha.trans (Nat.mul_le_mul_right _ (Nat.le_succ c))) d₁
-    _ ≤ ((c + 1) * (b + 1)) ^ d₂ :=
-        Nat.pow_le_pow_right
-          (Nat.mul_pos (Nat.add_pos_right c one_pos) (Nat.add_pos_right b one_pos)) hd
-    _ = (c + 1) ^ d₂ * (b + 1) ^ d₂ := Nat.mul_pow (c + 1) (b + 1) d₂
-
 /-- Arithmetic combination helper for streaming composition bounds. -/
 theorem linStream_combine_bound {L N M dp e d A B K : ℕ}
     (hdp : dp ≤ d) (he : e ≤ d)
