@@ -89,194 +89,7 @@ private theorem cost_query_bind {ι α : Type} {spec : ι → Type} {cost : ℕ 
     OracleComp.IsCostBounded cost (ProbOracleComp.query q >>= k) (cost (.inr q) + m) :=
   (OracleComp.IsCostBounded.query (cost := cost) (.inr q)).bind hk
 
-private theorem succProb_exec_le_of_run_eq {Node : Type} [DecidableEq Node] [FinEnum Node]
-    {eSig : PortSig} {nSig : Node → PortSig} (S : TypedSystem eSig nSig) (z : List Bool)
-    {fuel F : ℕ} {g : Game} {b : ℝ≥0}
-    (hrun : (run S z (max fuel F)).eval = g.map some) (hb : Game.succProbability g ≤ b) :
-    Game.succProbability (exec S z fuel).eval ≤ b := by
-  refine le_trans ?_ hb
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
-  calc (exec S z fuel).eval true
-      = (run S z fuel).eval (some true) := eval_typedPushGame_true S z fuel
-    _ ≤ (run S z (max fuel F)).eval (some true) :=
-        eval_run_some_mono S z (le_max_left fuel F) true
-    _ = g true := by
-        rw [hrun, PMF.map_apply, tsum_eq_single true (fun x hx => by simp [hx])]
-        simp
-
-private theorem one_sub_le_adv_of_run_true {Node₁ Node₂ : Type} [DecidableEq Node₁] [FinEnum Node₁]
-    [DecidableEq Node₂] [FinEnum Node₂] {e₁ e₂ : PortSig} {n₁ : Node₁ → PortSig}
-    {n₂ : Node₂ → PortSig} {SR : TypedSystem e₁ n₁} {SI : TypedSystem e₂ n₂} {z : List Bool}
-    {f₁ f₂ : ℕ} {b : ℝ≥0} (hR : (run SR z f₁).eval = PMF.pure (some true))
-    (hI : Game.succProbability (exec SI z f₂).eval ≤ b) :
-    1 - b ≤ Game.advantage (exec SR z f₁).eval (exec SI z f₂).eval := by
-  rw [eval_exec SR, hR, PMF.pure_map, Option.getD_some, Game.advantage_pure_true_left,
-    Game.failProbability_eq]
-  exact tsub_le_tsub_left hI 1
-
 /-! ### 1. Exact honest-completion timeout and stolen-verifier separation -/
-
-private def HasMinDummyTrueSteps : ProbOracleComp PAKEtoAPAKELocalExecSpec Bool → ℕ → Prop
-  | .pure true, k => k = 0
-  | .pure false, _ => True
-  | .liftBind (.inl _) cont, k => ∀ a, HasMinDummyTrueSteps (cont a) k
-  | .liftBind (.inr (.inl _)) cont, k => ∀ o, HasMinDummyTrueSteps (cont o) (k - 2)
-  | .liftBind (.inr (.inr _)) cont, k => ∀ r, HasMinDummyTrueSteps (cont r) (k - 4)
-
-private theorem pmf_eq_pure_of_support {α : Type} {p : PMF α} {a : α}
-    (h : ∀ x ∈ p.support, x = a) : p = PMF.pure a := by
-  simpa only [PMF.map_id] using (PMF.map_eq_pure_iff (p := p) (f := id) (b := a)).mpr h
-
-private theorem minTrue_party {p : Fin 2 × APAKEInput}
-    {k : Option (APAKEOutput (List Bool)) → ProbOracleComp PAKEtoAPAKELocalExecSpec Bool} {m : ℕ}
-    (h : ∀ o, HasMinDummyTrueSteps (k o) (m - 2)) :
-    HasMinDummyTrueSteps (ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec) (.inl p) >>= k)
-      m := h
-
-private theorem minTrue_adv {q : LocalRQ}
-    {k : LocalRR → ProbOracleComp PAKEtoAPAKELocalExecSpec Bool} {m : ℕ}
-    (h : ∀ r, HasMinDummyTrueSteps (k r) (m - 4)) :
-    HasMinDummyTrueSteps (ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec) (.inr q) >>= k)
-      m := h
-
-private theorem minTrue_pure_zero (b : Bool) :
-    HasMinDummyTrueSteps (pure b : ProbOracleComp PAKEtoAPAKELocalExecSpec Bool) 0 := by
-  cases b <;> trivial
-
-private def mkPushSt {eSig : PortSig} {nSig : PushRole → PortSig} {S : TypedSystem eSig nSig}
-    (sE : S.env.State) (sA : (S.comp .adv).State) (sP : (S.comp .proto).State) : SystemState S :=
-  ⟨sE, fun i => PushRole.casesOn i sA sP⟩
-
-private theorem mkPushSt_updA {eSig : PortSig} {nSig : PushRole → PortSig}
-    {S : TypedSystem eSig nSig} {f : ℕ} {ts : SchedulerState eSig nSig}
-    {sE : S.env.State} {sA sA' : (S.comp .adv).State} {sP : (S.comp .proto).State}
-    (h : ((fun x => x.1.output) <$> runFrom S f ts (mkPushSt sE sA' sP)).eval (some true) = 0) :
-    ((fun x => x.1.output) <$> runFrom S f ts
-      ((mkPushSt sE sA sP).updateNode .adv sA')).eval (some true) = 0 := by
-  have he : (mkPushSt (S := S) sE sA sP).updateNode .adv sA' = mkPushSt sE sA' sP :=
-    congrArg (SystemState.mk sE) (funext fun | .adv | .proto => rfl)
-  rwa [he]
-
-private theorem mkPushSt_updP {eSig : PortSig} {nSig : PushRole → PortSig}
-    {S : TypedSystem eSig nSig} {f : ℕ} {ts : SchedulerState eSig nSig}
-    {sE : S.env.State} {sA : (S.comp .adv).State} {sP sP' : (S.comp .proto).State}
-    (h : ((fun x => x.1.output) <$> runFrom S f ts (mkPushSt sE sA sP')).eval (some true) = 0) :
-    ((fun x => x.1.output) <$> runFrom S f ts
-      ((mkPushSt sE sA sP).updateNode .proto sP')).eval (some true) = 0 := by
-  have he : (mkPushSt (S := S) sE sA sP).updateNode .proto sP' = mkPushSt sE sA sP' :=
-    congrArg (SystemState.mk sE) (funext fun | .adv | .proto => rfl)
-  rwa [he]
-
-private theorem eval_map_bind_eq_zero {α β : Type} {p : ProbComp α} {c : α → ProbComp β}
-    {proj : β → Option Bool} (hc : ∀ a, (proj <$> c a).eval (some true) = 0) :
-    (proj <$> (p >>= c)).eval (some true) = 0 := by
-  rw [map_bind, ProbComp.eval_bind, PMF.bind_apply]
-  exact tsum_eq_zero_iff.mpr fun a => by rw [hc a, mul_zero]
-
-private theorem eval_map_bind_pure_eq_zero {α β γ : Type} {p : ProbComp α} {g : α → β}
-    {c : β → ProbComp γ} {proj : γ → Option Bool}
-    (hc : ∀ a, (proj <$> c (g a)).eval (some true) = 0) :
-    (proj <$> ((p >>= fun a => pure (g a)) >>= c)).eval (some true) = 0 := by
-  rw [bind_assoc]
-  exact eval_map_bind_eq_zero fun a => by simpa only [pure_bind] using hc a
-
-private theorem dummy_env_no_some_true
-    (π : UC.Protocol 2 APAKEInput (APAKEOutput (List Bool))
-      PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR)
-    (C : Finset (Fin 2)) (Z : Environment 2 APAKEInput (APAKEOutput (List Bool)) LocalRQ LocalRR)
-    (κ : ℕ) (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec Bool) :
-    let S := ucTypedPushSystem π (dummyAdversary 2 LocalRQ LocalRR) C Z κ
-    ∀ {k f : ℕ}
-      {ts : SchedulerState (ucEnvSig 2 APAKEInput (APAKEOutput (List Bool)) LocalRQ LocalRR)
-        (ucNodeSig 2 APAKEInput (APAKEOutput (List Bool))
-          PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR LocalRQ LocalRR)}
-      {sP : (π κ C).State}, HasMinDummyTrueSteps prog k → f < k →
-      ts.output = none → ts.halted = ∅ →
-      ((fun x => x.1.output) <$> ((ucEnvAction <$> UC.advance prog) >>= fun x =>
-        runFrom S f (ts.stepEnv S.wiring x.1)
-          (mkPushSt (S := S) x.2 (UCAdvState.idle ()) sP))).eval (some true) = 0 := by
-  intro S k f ts sP hprog hf ho hh
-  have hP1 (i x) (s : (S.comp .proto).State) : (S.comp .proto).handle ⟨.partyQuery, (i, x)⟩ s =
-      Machine.closeProgram (((corruptRouter C (π κ C)).handle (.inl (i, x))).run s) >>=
-        fun y => pure (.emit .partyReply y.1, y.2) := rfl
-  have hP2 (q) (s : (S.comp .proto).State) : (S.comp .proto).handle ⟨.netQuery, q⟩ s =
-      Machine.closeProgram (((corruptRouter C (π κ C)).handle (.inr q)).run s) >>=
-        fun y => pure (.emit .netReply y.1, y.2) := rfl
-  induction prog using OracleComp.induction generalizing k f ts sP with
-  | pure b =>
-    cases b
-    · simp only [UC.advance_pure, map_pure, pure_bind, ucEnvAction]
-      rw [runFrom_of_output_isSome S f (by simp)]
-      simp
-    · exact absurd (show k = 0 from hprog) (by omega)
-  | query_bind u cont ih =>
-    rcases u with _ | q
-    · rw [UC.advance_sample, map_bind (f := ucEnvAction), bind_assoc]
-      exact eval_map_bind_eq_zero fun a => ih a (hprog a) hf ho hh
-    · rw [UC.advance_query, map_pure, pure_bind]
-      rcases f with _ | f
-      · rcases q with ⟨_, _⟩ | _ <;> simp [ucEnvAction, runFrom_zero, ho]
-      rcases q with ⟨i, x⟩ | q <;> simp only [ucEnvAction]
-      · let ts₁ := ts.stepEnv S.wiring (.emit .partyQuery (i, x))
-        rw [runFrom_succ_node S f (ts := ts₁) (i := .proto) (input := ⟨.partyQuery, (i, x)⟩)
-          ho rfl (by simp [ts₁, hh]), hP1]
-        refine eval_map_bind_pure_eq_zero fun y => mkPushSt_updP ?_
-        rcases f with _ | f
-        · simp [runFrom_zero, ts₁, ho]
-        rw [runFrom_succ_env S f (ts := ts₁.stepNode S.wiring .proto (.emit .partyReply y.1))
-          (d := .deliver ⟨.partyReply, y.1⟩) ho rfl]
-        exact ih y.1 (hprog y.1) (by omega) ho (by simp [ts₁, hh])
-      · let ts₁ := ts.stepEnv S.wiring (.emit .advQuery q)
-        let ts₂ := ts₁.stepNode S.wiring .adv (.emit .netQuery q)
-        rw [runFrom_succ_node_of_pure S f (ts := ts₁) (i := .adv) (input := ⟨.advQuery, q⟩)
-          (out := .emit .netQuery q) (s' := .waiting fun r => pure (r, ()))
-          ho rfl (by simp [ts₁, hh]) rfl]
-        refine mkPushSt_updA ?_
-        rcases f with _ | f
-        · simp [runFrom_zero, ts₁, ho]
-        rw [runFrom_succ_node S f (ts := ts₂) (i := .proto) (input := ⟨.netQuery, q⟩)
-          ho rfl (by simp [ts₂, ts₁, hh]), hP2]
-        refine eval_map_bind_pure_eq_zero fun y => mkPushSt_updP ?_
-        rcases f with _ | f
-        · simp [runFrom_zero, ts₂, ts₁, ho]
-        let ts₃ := ts₂.stepNode S.wiring .proto (.emit .netReply y.1)
-        rw [runFrom_succ_node_of_pure S f (ts := ts₃) (i := .adv) (input := ⟨.netReply, y.1⟩)
-          (out := .emit .advReply y.1) (s' := .idle ()) ho rfl (by simp [ts₃, ts₂, ts₁, hh]) rfl]
-        refine mkPushSt_updA ?_
-        rcases f with _ | f
-        · simp [runFrom_zero, ts₃, ts₂, ts₁, ho]
-        rw [runFrom_succ_env S f (ts := ts₃.stepNode S.wiring .adv (.emit .advReply y.1))
-          (d := .deliver ⟨.advReply, y.1⟩) ho rfl]
-        exact ih y.1 (hprog y.1) (by omega) ho (by simp [ts₃, ts₂, ts₁, hh])
-
-private theorem eval_run_dummy_eq_none_of_minTrue
-    (π : UC.Protocol 2 APAKEInput (APAKEOutput (List Bool))
-      PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR)
-    (C : Finset (Fin 2)) (Z : Environment 2 APAKEInput (APAKEOutput (List Bool)) LocalRQ LocalRR)
-    (κ : ℕ) (z : List Bool) {k fuel : ℕ}
-    (hmin : HasMinDummyTrueSteps (Z κ z) k)
-    (hdone : (run (ucTypedPushSystem π (dummyAdversary 2 LocalRQ LocalRR) C Z κ) z (k + 1)).eval =
-      PMF.pure (some true))
-    (hfuel : fuel ≤ k) :
-    (run (ucTypedPushSystem π (dummyAdversary 2 LocalRQ LocalRR) C Z κ) z fuel).eval =
-      PMF.pure none := by
-  let S := ucTypedPushSystem π (dummyAdversary 2 LocalRQ LocalRR) C Z κ
-  rcases fuel with _ | f
-  · exact eval_run_zero S z
-  · refine pmf_eq_pure_of_support fun o ho => ?_
-    rcases o with _ | (_ | _)
-    · rfl
-    · have hf0 : (run S z (f + 1)).eval (some false) = 0 :=
-        le_antisymm ((eval_run_some_mono S z (show f + 1 ≤ k + 1 by omega) false).trans
-          (by simp [S, hdone])) zero_le
-      exact absurd hf0 ((PMF.mem_support_iff _ _).mp ho)
-    · rw [eval_run, eval_init_ucTypedPushSystem] at ho
-      obtain ⟨_, hst, hmem⟩ := (PMF.mem_support_bind_iff ..).mp ho
-      obtain ⟨⟨⟩, -, hst⟩ := (PMF.mem_support_bind_iff ..).mp hst
-      obtain ⟨sP, -, rfl⟩ := (PMF.mem_support_map_iff ..).mp hst
-      rw [← ProbComp.eval_map, runFrom_succ_env S f (d := .start z) rfl rfl] at hmem
-      exact absurd (dummy_env_no_some_true π C Z κ (Z κ z) hmin (by omega) rfl rfl)
-        ((PMF.mem_support_iff _ _).mp hmem)
 
 /-- **Exact honest-completion timeout lower bound (`fuel ≤ 46`):** matching
 `pakeToApakeLocal_typedPush_honest_complete` (`47 ≤ fuel`), `pakeToApakeHonestCompleteEnv` times out
@@ -289,19 +102,19 @@ theorem pakeToApakeLocal_typedPush_honest_complete_eq_none (allowEnvCompromise :
         (pakeToApakeSubProtocols outLen keyLen kcLen))
       (dummyAdversary 2 _ _) ∅ (pakeToApakeHonestCompleteEnv uid sid pw) κ) z fuel).eval =
       PMF.pure none := by
-  refine eval_run_dummy_eq_none_of_minTrue _ ∅ _ κ z ?_
+  refine eval_run_ucTypedPushSystem_dummy_eq_none_of_true _ ∅ _ κ z ?_
     (pakeToApakeLocal_typedPush_honest_complete allowEnvCompromise saltLen outLen keyLen kcLen
       uid sid pw κ z le_rfl) hfuel
   unfold pakeToApakeHonestCompleteEnv
-  refine minTrue_party fun _ => minTrue_adv fun _ => minTrue_party fun _ => minTrue_adv fun _ => ?_
+  refine .query_party fun _ => .query_adv fun _ => .query_party fun _ => .query_adv fun _ => ?_
   split
-  · refine minTrue_party fun _ => minTrue_adv fun _ => minTrue_adv fun _ => minTrue_adv fun _ =>
-      minTrue_adv fun _ => minTrue_adv fun _ => ?_
+  · refine .query_party fun _ => .query_adv fun _ => .query_adv fun _ => .query_adv fun _ =>
+      .query_adv fun _ => .query_adv fun _ => ?_
     split
-    · exact minTrue_adv fun _ => minTrue_adv fun _ => minTrue_party fun _ => minTrue_party fun _ =>
-        minTrue_pure_zero _
-    · trivial
-  · trivial
+    · exact .query_adv fun _ => .query_adv fun _ => .query_party fun _ => .query_party fun _ =>
+        .pure_zero _
+    · exact .pure_of_not rfl
+  · exact .pure_of_not rfl
 
 private theorem stolenVerifier_cost (keyLen : ℕ → ℕ) (cP cA κ : ℕ) (z : List Bool) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => cP) (fun _ => cA)))
@@ -352,20 +165,20 @@ theorem eval_run_pakeToApake_typedPush_stolenVerifier (allowEnvCompromise : Bool
   refine ⟨hdone, fun ha h0 fuel hf => ?_⟩
   have h25 := hdone 25 le_rfl
   rw [ha, decide_eq_true h0, Bool.and_self] at h25
-  refine eval_run_dummy_eq_none_of_minTrue
+  refine eval_run_ucTypedPushSystem_dummy_eq_none_of_true
     (localProto allowEnvCompromise saltLen outLen keyLen kcLen)
     C (stolenVerifierImpersonateEnv keyLen) κ z (k := 24) ?_ h25 hf
   have hsamp {k : List Bool → ProbOracleComp PAKEtoAPAKELocalExecSpec Bool}
-      (hk : ∀ pw, HasMinDummyTrueSteps (k pw) 24) :
-      HasMinDummyTrueSteps (ProbOracleComp.sample (BitString.uniformBits κ) >>= k) 24 :=
+      (hk : ∀ pw, HasMinDummyStepsFor id (k pw) 24) :
+      HasMinDummyStepsFor id (ProbOracleComp.sample (BitString.uniformBits κ) >>= k) 24 :=
     fun a => hk (BitString.lowBits κ a.val)
   unfold stolenVerifierImpersonateEnv
-  refine hsamp fun _ => minTrue_party fun _ => minTrue_party fun _ => minTrue_adv fun _ =>
-    minTrue_party fun _ => ?_
+  refine hsamp fun _ => .query_party fun _ => .query_party fun _ => .query_adv fun _ =>
+    .query_party fun _ => ?_
   split
-  · exact minTrue_adv fun _ => minTrue_adv fun _ => minTrue_adv fun _ => minTrue_party fun _ =>
-      minTrue_pure_zero _
-  · trivial
+  · exact .query_adv fun _ => .query_adv fun _ => .query_adv fun _ => .query_party fun _ =>
+      .pure_zero _
+  · exact .pure_of_not rfl
 
 /-- Against `pakeToApakeSim`, `stolenVerifierImpersonateEnv` attains exact advantage `1` on every
 honest-server corruption set `0 ∉ C` (`∅` and `{1}`), every `κ`, every `25 ≤ fuel₁`, and **every**
@@ -403,9 +216,9 @@ theorem advantage_pakeToApakeLocal_typedPush_stolenVerifier_sim_eq_one {C : Fins
       (pakeToApakeSim saltLen outLen keyLen kcLen) C (stolenVerifierImpersonateEnv keyLen) κ z).eval
     rw [hpull] at hadd
     exact (add_right_cancel (hadd.trans (zero_add 1).symm)).le
-  have hI0 := succProb_exec_le_of_run_eq SI z (hIrun (max fuel₂ 41) (le_max_right _ _)) hsucc0
+  have hI0 := (succProbability_exec_le_of_run_eq SI z (hIrun 41 le_rfl) fuel₂).trans hsucc0
   refine ⟨le_antisymm (Game.advantage_le_one _ _) ?_, fun hf => ?_⟩
-  · simpa only [tsub_zero] using one_sub_le_adv_of_run_true hR hI0
+  · simpa only [tsub_zero] using one_sub_le_advantage_exec_of_run_eq hR hI0
   · rw [hIrun fuel₂ hf, PMF.map_apply]
     simp
 
@@ -428,7 +241,7 @@ theorem eval_exec_fapake_typedPush_stolenVerifier_le_of_isBounded {κ qS : ℕ}
         (stolenVerifierImpersonateEnv keyLen) κ z).eval.map some := fun f hf =>
     eval_run_ucTypedPushSystem_of_cost _ S {1} _ κ z
       (stolenVerifier_cost keyLen 2 (2 * (qS + 1)) κ z) hS.isExtQueryBounded (by omega)
-  refine ⟨succProb_exec_le_of_run_eq SI z (hIrun (max fuel₂ (8 * qS + 17)) (le_max_right _ _))
+  refine ⟨(succProbability_exec_le_of_run_eq SI z (hIrun _ le_rfl) fuel₂).trans
       (eval_exec_fapake_stolenVerifier_le_of_isBounded keyLen S hS z), fun hf => ?_⟩
   rw [hIrun fuel₂ hf, PMF.map_apply]
   simp
@@ -443,7 +256,7 @@ theorem advantage_pakeToApakeLocal_typedPush_stolenVerifier_ge_of_isBounded {κ 
           (dummyAdversary 2 _ _) {1} (stolenVerifierImpersonateEnv keyLen) κ) z fuel₁).eval
         (exec (ucTypedPushSystem (fapakeUniform keyLen).toProtocol S {1}
           (stolenVerifierImpersonateEnv keyLen) κ) z fuel₂).eval :=
-  one_sub_le_adv_of_run_true
+  one_sub_le_advantage_exec_of_run_eq
     (by
       simpa [pakeToApakeLocalProtocol] using
         (eval_run_pakeToApake_typedPush_stolenVerifier saltLen outLen keyLen kcLen true {1} κ z).1
@@ -512,20 +325,6 @@ theorem eval_exec_fapake_typedPush_stolenVerifierGuessSim (κ qS : ℕ) (z : Lis
 end StolenVerifier
 
 /-! ### 2. Exact fuel-timeout sharpness and closed non-vacuity witnesses -/
-
-private theorem eval_run_pure_none_of_le {eSig : PortSig} {nSig : PushRole → PortSig}
-    (S : TypedSystem eSig nSig) (z : List Bool) {f f₀ : ℕ} (hle : f ≤ f₀)
-    (h0 : (run S z f₀).eval = PMF.pure none) : (run S z f).eval = PMF.pure none :=
-  pmf_eq_pure_of_support fun _ hx => Set.mem_singleton_iff.mp <|
-    ((PMF.apply_eq_one_iff _ none).mp (le_antisymm (PMF.coe_le_one _ _)
-      (by simpa [h0] using eval_run_none_antitone S z hle))) ▸ hx
-
-private theorem eval_run_pure_some_of_le {eSig : PortSig} {nSig : PushRole → PortSig}
-    (S : TypedSystem eSig nSig) (z : List Bool) {f₀ f : ℕ} {b : Bool} (hle : f₀ ≤ f)
-    (h0 : (run S z f₀).eval = PMF.pure (some b)) : (run S z f).eval = PMF.pure (some b) :=
-  pmf_eq_pure_of_support fun _ hx => Set.mem_singleton_iff.mp <|
-    ((PMF.apply_eq_one_iff _ (some b)).mp (le_antisymm (PMF.coe_le_one _ _)
-      (by simpa [h0] using eval_run_some_mono S z hle b))) ▸ hx
 
 private theorem eval_run_ideal_init (allow : Bool) (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (C : Finset (Fin 2)) (Z : Environment 2 APAKEInput (APAKEOutput (List Bool)) LocalRQ LocalRR)
@@ -621,7 +420,7 @@ theorem pakeToApake_typedPush_real_fuel_sharpness (allowEnvCompromise : Bool)
       (run SI z fuel₂).eval = PMF.pure (some true) ∧
       Game.advantage (exec SR z fuel₁).eval (exec SI z fuel₂).eval = 1 := by
   intro q SR SI
-  have hR := eval_run_pure_none_of_le SR z (Nat.le_of_lt_succ hfuel₁)
+  have hR := eval_run_eq_pure_none_of_le SR z (Nat.le_of_lt_succ hfuel₁)
     (eval_run_typedPush_pushProbeEnv_four _ C q κ z)
   have hR5 := eval_run_typedPush_pushProbeEnv_five
     (localProto allowEnvCompromise saltLen outLen keyLen kcLen) C q κ z le_rfl
@@ -630,7 +429,7 @@ theorem pakeToApake_typedPush_real_fuel_sharpness (allowEnvCompromise : Bool)
       runFrom_succ_node_of_pure SI 1 (i := .adv) rfl rfl (Finset.notMem_empty _) rfl,
       runFrom_succ_env_of_pure SI 0 rfl rfl rfl, runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
     rfl
-  have hI := eval_run_pure_some_of_le SI z hfuel₂ hI3
+  have hI := (eval_run_eq_of_none_eq_zero SI z (fuel₀ := 3) (by simp [hI3]) hfuel₂).trans hI3
   refine ⟨hR, hR5, hI, ?_⟩
   rw [eval_exec, hR, eval_exec, hI, PMF.pure_map, PMF.pure_map]
   exact Game.advantage_pure_of_ne (by decide)
@@ -660,7 +459,7 @@ theorem pakeToApake_typedPush_ideal_oneQuery_fuel_sharpness (allowEnvCompromise 
       runFrom_succ_node_of_pure SI (f + 1) (i := .proto) rfl rfl (Finset.notMem_empty _) rfl,
       runFrom_succ_node_of_pure SI f (i := .adv) rfl rfl (Finset.notMem_empty _) rfl]
     exact eval_runFrom_env_true_tail SI f rfl rfl rfl
-  have hI := eval_run_pure_none_of_le SI z (Nat.le_of_lt_succ hfuel₂) (by simpa using hstep 0)
+  have hI := eval_run_eq_pure_none_of_le SI z (Nat.le_of_lt_succ hfuel₂) (by simpa using hstep 0)
   have hR := eval_run_typedPush_pushProbeEnv_five
     (localProto allowEnvCompromise saltLen outLen keyLen kcLen) C q κ z hfuel₁
   refine ⟨hI, by simpa [ucPullBridgeFuel] using hstep 1, ?_⟩
@@ -770,8 +569,10 @@ theorem pakeToApake_typedPush_saltProbe_fuel_sharpness (allowEnvCompromise : Boo
       (ideal_proto_readFile _ _ _ _ _ C _ κ sF2 rfl)]
     exact eval_runFrom_node_two_unif SI f (saltLen κ) (outLen κ) (i := .adv) rfl rfl
       (Finset.notMem_empty _) rfl fun _ _ => eval_runFrom_env_true_tail SI f rfl rfl rfl
-  have hIlo (f) (hf : f ≤ 10) := eval_run_pure_none_of_le SI z hf (by simpa using hIstep 0)
-  have hIhi (f) (hf : 11 ≤ f) := eval_run_pure_some_of_le SI z hf (by simpa using hIstep 1)
+  have hIlo (f) (hf : f ≤ 10) := eval_run_eq_pure_none_of_le SI z hf (by simpa using hIstep 0)
+  have hI11 : (run SI z 11).eval = PMF.pure (some true) := by simpa using hIstep 1
+  have hIhi (f) (hf : 11 ≤ f) :=
+    (eval_run_eq_of_none_eq_zero SI z (by simp [hI11]) hf).trans hI11
   refine ⟨fun _ hf => eval_run_ucTypedPushSystem_dummy_eq_none _ C _ κ z (k := 8)
       (fun _ _ _ => rfl) hf,
     hRhi, hIlo, hIhi, fun hf1 hf2 => ?_⟩

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup.Defs
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
-import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup
 
 /-!
@@ -200,17 +199,7 @@ theorem globalOfflineCheckEnv_isExtQueryBounded {ιG : Type} {GSpec : ιG → Ty
 /-- The `.environment`-stamped `goroOfflineCheckEnv outBits` makes at most `4` external queries. -/
 theorem goroOfflineCheckEnv_isExtQueryBounded (outBits κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (goroOfflineCheckEnv outBits κ z) 4 := by
-  have heq : goroOfflineCheckEnv outBits κ z =
-      globalOfflineCheckEnv (GSpec := GOROSpec outBits)
-        (fun q => (.environment, .hash () q)) (fun _ => List.ofFn) κ z := by
-    simp only [goroOfflineCheckEnv, goroOfflineCheckEnvAuth, bindEnv, rename, globalOfflineCheckEnv,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query,
-      onRight_inl]
-    refine congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-      congrArg _ (funext fun r => ?_))))
-    rcases r with _ | (((_ | ⟨_, _⟩) | _ | _ | _) | _) <;>
-      simp [ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, onRight_inr]
-  rw [heq]
+  rw [goroOfflineCheckEnv_eq]
   exact globalOfflineCheckEnv_isExtQueryBounded _ _ κ z
 
 private theorem gDummy_isExtQueryBounded_one {ιG : Type} (GSpec : ιG → Type) (κ : ℕ)
@@ -250,19 +239,11 @@ private theorem global_offline_typedPush_sep {ιG : Type} {GSpec : ιG → Type}
       hS.isExtQueryBounded (toGlobalProtocol_isExtQueryBounded_zero (fapakeUniform keyLen) κ {0})
       (by rwa [ucGPullBridgeFuel_zero_right])
   have hsucc : Game.succProbability (exec SI z fuel₂).eval ≤
-      pakeToApakeGlobalOfflineIdealBound qS κ bits := by
-    refine le_trans ?_ hIle
-    rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
-    refine (eval_typedPushGame_true SI z fuel₂).trans_le
-      ((eval_run_some_mono SI z (le_max_left fuel₂ (ucPullBridgeFuel 4 qS)) true).trans_eq ?_)
-    rw [hIrun _ (le_max_right _ _), PMF.map_apply, tsum_eq_single true (fun _ hx => by simp [hx])]
-    simp
-  refine ⟨hsucc, ?_, fun hf => ?_⟩
-  · rw [eval_exec, hR, PMF.pure_map, Option.getD_some, Game.advantage_pure_true_left,
-      Game.failProbability_eq]
-    exact tsub_le_tsub_left hsucc 1
-  · rw [hIrun fuel₂ hf, PMF.map_apply]
-    simp
+      pakeToApakeGlobalOfflineIdealBound qS κ bits :=
+    (succProbability_exec_le_of_run_eq SI z (hIrun _ le_rfl) fuel₂).trans hIle
+  refine ⟨hsucc, one_sub_le_advantage_exec_of_run_eq hR hsucc, fun hf => ?_⟩
+  rw [hIrun fuel₂ hf, PMF.map_apply]
+  simp
 
 private theorem global_zero_sim_typedPush {ιG : Type} {GSpec : ιG → Type}
     (G : GlobalSetup GSpec) (keyLen : ℕ → ℕ)

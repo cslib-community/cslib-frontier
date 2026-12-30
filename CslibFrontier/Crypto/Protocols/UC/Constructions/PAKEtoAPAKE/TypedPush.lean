@@ -568,29 +568,6 @@ theorem pakeToApakeLocal_typedPush_honest_complete (allowEnvCompromise : Bool)
 
 section Asymptotic
 
-private theorem typedPush_close_two_fuel {AdvQ AdvR : Type}
-    {X : UC.Protocol 2 APAKEInput (APAKEOutput (List Bool))
-      PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR}
-    {F : UC.Protocol 2 APAKEInput (APAKEOutput (List Bool)) (APAKEBackQ (List Bool)) APAKEBackR}
-    {A : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
-      PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR AdvQ AdvR}
-    {S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
-      (APAKEBackQ (List Bool)) APAKEBackR AdvQ AdvR}
-    {C : Finset (Fin 2)} {Z : Environment 2 APAKEInput (APAKEOutput (List Bool)) AdvQ AdvR}
-    {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ}
-    (hclose : Computational.Close (UC.exec X A C Z) (UC.exec F S C Z))
-    (hZb : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAb : ∀ κ, (A κ C).IsExtQueryBounded (tA κ)) (hSb : ∀ κ, (S κ C).IsExtQueryBounded (tS κ))
-    (hfuel₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z)
-    (hfuel₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) :
-    Computational.Close
-      (fun κ z => exec (ucTypedPushSystem X A C Z κ) z (fuel₁ κ z))
-      (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuel₂ κ z)) :=
-  (Computational.Close.of_eval_eq fun κ z =>
-    eval_exec_ucTypedPushSystem X A C Z κ z (hZb κ z) (hAb κ) (hfuel₁ κ z)).trans <|
-    hclose.trans <| Computational.Close.of_eval_eq fun κ z =>
-      (eval_exec_ucTypedPushSystem F S C Z κ z (hZb κ z) (hSb κ) (hfuel₂ κ z)).symm
-
 /-- Asymptotic call-bounded statistical embedded typed-push lift of `pakeToApakeStaticProtocol`
 realizing `fapakeStaticUniform` (simulator budget `pA * 8 + 7`, negligible error
 `pakeToApakeLocalError`, tight ideal fuel `ucPullBridgeFuel (pZ.eval κ) (pA.eval κ * 3)`). -/
@@ -656,7 +633,7 @@ theorem pakeToApakeStatic_typedPush_dummy_execCut :
                 (pakeToApakeSimClean saltLen outLen keyLen kcLen) C Z κ) z (fuel₂ κ z)) := by
   have hw := pakeToApakeStatic_execCut_dummy_witness hP hSalt hOut hKc
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hf1 hf2 =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb (fun _ => Machine.isExtQueryBounded_id _)
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb (fun _ => Machine.isExtQueryBounded_id _)
       (fun κ => simClean_ext3 _ _ _ _ κ C) hf1 hf2⟩⟩
 
 /-- `Profile.execCut`-hardened admissible-adversary lift of `pakeToApakeStaticProtocol` into
@@ -683,7 +660,7 @@ theorem pakeToApakeStatic_typedPush_execCut {Q R : Type} (control : WordPort Q R
                 z (fuel₂ κ z)) := by
   have hw := pakeToApakeStatic_execCut_witness hP hSalt hOut hKc control hA
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hAb hf1 hf2 =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb hAb
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb hAb
       (fun κ => (hAb κ).comp (simClean_ext3 _ _ _ _ κ C)) hf1 hf2⟩⟩
 
 /-- `Profile.execCut`-hardened corrupt-server (`0 ∈ C`) dummy-adversary lift of
@@ -707,7 +684,7 @@ theorem pakeToApakeLocal_typedPush_corruptServer_dummy_execCut :
                 (pakeToApakeSimClean saltLen outLen keyLen kcLen) C Z κ) z (fuel₂ κ z)) := by
   have hw := pakeToApakeLocal_execCut_corruptServer_dummy_witness hP hSalt hOut hKc
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hf1 hf2 =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb (fun _ => Machine.isExtQueryBounded_id _)
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb (fun _ => Machine.isExtQueryBounded_id _)
       (fun κ => simClean_ext3 _ _ _ _ κ C) hf1 hf2⟩⟩
 
 /-- `Profile.execCut`-hardened corrupt-server (`0 ∈ C`) admissible-adversary lift of
@@ -734,7 +711,7 @@ theorem pakeToApakeLocal_typedPush_corruptServer_execCut {Q R : Type} (control :
                 z (fuel₂ κ z)) := by
   have hw := pakeToApakeLocal_execCut_corruptServer_witness hP hSalt hOut hKc control hA
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hAb hf1 hf2 =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb hAb
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb hAb
       (fun κ => (hAb κ).comp (simClean_ext3 _ _ _ _ κ C)) hf1 hf2⟩⟩
 
 end ExecCutLifts
