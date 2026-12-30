@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.PrimeGSW.Hiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
+import CslibFrontier.Probability.IID.List
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PMFSwap
 
@@ -73,31 +74,6 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Probability Cslib.Probability.PMF Cslib.Crypto Cslib.Crypto.SubExp
 open Turing.MultiTapeTM Filter
 open scoped _root_.Matrix NNReal ENNReal
-
-/-! ### Independent list draws over `PMF.iid` -/
-
-private theorem iid_map_ofFn_zero {α : Type} (μ : PMF α) :
-    (PMF.iid μ 0).map List.ofFn = PMF.pure [] := by
-  simp [PMF.iid]
-
-private theorem iid_map_ofFn_succ {α : Type} (μ : PMF α) (n : ℕ) :
-    (PMF.iid μ (n + 1)).map List.ofFn =
-      μ.bind fun x => ((PMF.iid μ n).map List.ofFn).map (x :: ·) := by
-  simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.map_comp, Function.comp_def,
-    List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
-
-private theorem iid_map_ofFn_succ_right {α : Type} (μ : PMF α) (n : ℕ) :
-    (PMF.iid μ (n + 1)).map List.ofFn =
-      ((PMF.iid μ n).map List.ofFn).bind fun xs => μ.map fun x => xs ++ [x] := by
-  induction n with
-  | zero =>
-    rw [iid_map_ofFn_succ, iid_map_ofFn_zero]
-    simp only [PMF.pure_bind, List.nil_append, PMF.map, Function.comp_def]
-  | succ n ih =>
-    conv_lhs => rw [iid_map_ofFn_succ, ih]
-    conv_rhs => rw [iid_map_ofFn_succ]
-    simp only [PMF.map_bind, PMF.bind_map, PMF.bind_bind, PMF.map_comp, Function.comp_def,
-      List.cons_append]
 
 private theorem eval_encryptKeyLinks_append_singleton (E : Scheme) (n : ℕ)
     (ks : List (List Bool × List Bool)) (hne : ks ≠ []) (kv : List Bool × List Bool) :
