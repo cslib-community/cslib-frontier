@@ -16,9 +16,9 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Modular Adaptive Corruption Router and Evolution for `UC.TypedPush`
 
-This module defines the singleton adaptive-protocol subsystem (`adaptiveProtoSub`), the
-three-role protocol-slot `AmbientContext` (`adaptiveExecCtx`), and the standalone, deterministic,
-zero-sampling-call adaptive corruption router `SubContext` (`adaptiveRouterCtx`) over
+This module defines the singleton adaptive-protocol subsystem (`adaptiveProtoSub`) and the
+standalone, deterministic, zero-sampling-call adaptive corruption router `SubContext`
+(`adaptiveRouterCtx`) over
 `CslibFrontier/Crypto/Protocols/UC/TypedPush/Compose.lean` (advancing `#8377`).
 
 The router wraps *any* inner `SubSystem` exposing `adaptiveInnerSig` (`.party`, `.net`, `.corrupt`,
@@ -42,8 +42,7 @@ halting) inner subsystems.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveProtoSub`, `adaptiveExecCtx`: singleton protocol
-  subsystem and three-role `AmbientContext` for the protocol slot.
+* `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveProtoSub`: singleton adaptive-protocol subsystem.
 * `Cslib.Crypto.Protocols.UC.TypedPush.AdaptiveInnerIn`, `AdaptiveInnerOut`, `adaptiveInnerSig`:
   unrouted corruptible inner-subsystem boundary signature.
 * `Cslib.Crypto.Protocols.UC.TypedPush.AdaptiveRouterPending`, `AdaptiveRouterNodeState`,
@@ -53,8 +52,6 @@ halting) inner subsystems.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_plugSystem_adaptiveExecCtx`: exact `run` equality
-  between `plugSystem (adaptiveExecCtx A Z) (singletonSub P)` and `execSystem P A Z`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_initState_plugSub_unit`: initialization factorization
   for `Unit`-node `SubContext.plugSub`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_plugSystem_adaptiveRouter_mono`,
@@ -79,7 +76,7 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Probability
 
-/-! ### Singleton subsystem, three-role `AmbientContext`, and shared `plugSystem` helpers -/
+/-! ### Singleton subsystem and shared `plugSystem` helpers -/
 
 /-- One-step standalone burst of `singletonSub C` when `C.handle` emits on a fixed port `op`
 after sampling from `m`. -/
@@ -178,65 +175,6 @@ theorem eval_run_eq_of_burstSim_none_eq_zero {Node₁ Node₂ : Type}
   · exact (hle.2 f₂ b).trans
       (congrArg (· (some b)) (eval_run_eq_of_none_eq_zero S₁ aux hnone hf12)).le
   · exact (hle.1 f₁ b).trans (eval_run_some_mono S₂ aux (Nat.mul_comm f₁ k ▸ hfuel) b)
-
-/-- Three-role `AmbientContext` placing environment `Z` at `env`, adversary `A` at `.inl ()`, and
-leaving the adaptive protocol slot as the subsystem hole. -/
-@[expose] def adaptiveExecCtx {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
-    (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
-    (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR)) :
-    AmbientContext (adaptiveEnvSig n In Out AdvQ AdvR)
-      (fun _ : Unit => adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR)
-      (adaptiveProtoSig n In Out NetQ NetR View) where
-  env := Z
-  outComp _ := A
-  fromEnv
-    | .partyQuery => .toSub .partyQuery
-    | .advQuery => .toOuter () .advQuery
-  fromOuter
-    | (), .advReply => .toEnv .advReply
-    | (), .netQuery => .toSub .netQuery
-  fromSub
-    | .partyReply => .toEnv .partyReply
-    | .netReply => .toNode () .netReply
-
-private def unitSumEquivPushRole : Unit ⊕ Unit ≃ PushRole where
-  toFun
-    | .inl () => .adv
-    | .inr () => .proto
-  invFun
-    | .adv => .inl ()
-    | .proto => .inr ()
-  left_inv x := by rcases x with ⟨⟩ | ⟨⟩ <;> rfl
-  right_inv r := by cases r <;> rfl
-
-/-- Plugging `singletonSub P` into `adaptiveExecCtx A Z` yields the exact same `run` distribution
-as `execSystem P A Z` at every fuel. -/
-theorem eval_run_plugSystem_adaptiveExecCtx {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
-    (P : PushComponent (adaptiveProtoSig n In Out NetQ NetR View))
-    (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
-    (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR))
-    (aux : List Bool) (fuel : ℕ) :
-    (run (plugSystem (adaptiveExecCtx A Z) (singletonSub P)) aux fuel).eval =
-      (run (execSystem P A Z) aux fuel).eval := by
-  let e := unitSumEquivPushRole
-  have hSig : (fun r => Sum.elim
-      (fun _ : Unit => adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR)
-      (fun _ : Unit => adaptiveProtoSig n In Out NetQ NetR View) (e.symm r)) =
-      adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR := by
-    funext r
-    cases r <;> rfl
-  rw [← eval_run_reindexSystem e]
-  refine congrArg ProbComp.eval (run_congr_sig hSig _ _ rfl (fun r => ?_) (fun q => ?_)
-    (fun r p₁ p₂ hp => ?_) aux fuel)
-  · cases r <;> exact HEq.rfl
-  · cases q
-    · exact reindexDest_toNode_heq e hSig rfl HEq.rfl
-    · exact reindexDest_toNode_heq e hSig rfl HEq.rfl
-  · cases r <;> cases eq_of_heq hp <;> cases p₁
-    · exact reindexDest_toEnv_heq e hSig
-    · exact reindexDest_toNode_heq e hSig rfl HEq.rfl
-    · exact reindexDest_toEnv_heq e hSig
-    · exact reindexDest_toNode_heq e hSig rfl HEq.rfl
 
 /-! ### Standalone adaptive corruption router (`adaptiveRouterComp`, `adaptiveRouterCtx`) -/
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Router
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose.Budgets
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -891,7 +892,7 @@ theorem exists_init_coupling_plugSystem_adaptiveRouter {OutNode : Type}
 
 /-- **Exact `UC.adaptiveExec` equivalence for the modularly routed plugged system**: once
 `3 * ucPullBridgeFuel bZ tA ≤ fuel`, running the separated router-and-inner subsystem inside
-`adaptiveExecCtx` yields the exact same `Option Bool` distribution as
+`protoHoleCtx` yields the exact same `Option Bool` distribution as
 `(UC.adaptiveExec mode P A Z κ z).eval.map some`. -/
 theorem eval_run_plugSystem_adaptiveRouter_eq_adaptiveExec {AdvQ AdvR : Type}
     (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
@@ -901,13 +902,13 @@ theorem eval_run_plugSystem_adaptiveRouter_eq_adaptiveExec {AdvQ AdvR : Type}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
     (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) tA)
     (hfuel : 3 * ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (plugSystem (adaptiveExecCtx (adaptiveAdvComp A κ) (adaptiveEnvComp Z κ))
+    (run (plugSystem (protoHoleCtx (adaptiveAdvComp A κ) (adaptiveEnvComp Z κ))
         ((adaptiveRouterCtx mode (A.initial κ)).plugSub (adaptiveInnerSub P κ (A.initial κ))))
       z fuel).eval = (UC.adaptiveExec mode P A Z κ z).eval.map some := by
-  let ctx := adaptiveExecCtx (adaptiveAdvComp A κ) (adaptiveEnvComp Z κ)
+  let ctx := protoHoleCtx (adaptiveAdvComp A κ) (adaptiveEnvComp Z κ)
   have h1 : (run (plugSystem ctx (adaptiveProtoSub mode P κ (A.initial κ))) z
       (ucPullBridgeFuel bZ tA)).eval = (UC.adaptiveExec mode P A Z κ z).eval.map some := by
-    rw [eval_run_plugSystem_adaptiveExecCtx]
+    rw [← eval_run_execSystem_eq_plug_proto]
     exact eval_run_adaptiveTypedPushSystem mode P A Z κ z hZ hA le_rfl
   have hnone : (run (plugSystem ctx (adaptiveProtoSub mode P κ (A.initial κ))) z
       (ucPullBridgeFuel bZ tA)).eval none = 0 := by
@@ -1012,7 +1013,7 @@ private example :
     let Z : UC.AdaptiveEnvironment 1 Unit Unit Unit Bool :=
       fun _ _ => ProbOracleComp.query (Sum.inr ())
     let runM (m : UC.CorruptionMode) := (run (plugSystem
-      (adaptiveExecCtx (adaptiveAdvComp A 0) (adaptiveEnvComp Z 0))
+      (protoHoleCtx (adaptiveAdvComp A 0) (adaptiveEnvComp Z 0))
       ((adaptiveRouterCtx m ∅).plugSub (adaptiveInnerSub unitAdaptProto 0 ∅))) [] 15).eval
     runM .adaptive = PMF.pure (some true) ∧ runM .static = PMF.pure (some false) := by
   intro A Z runM

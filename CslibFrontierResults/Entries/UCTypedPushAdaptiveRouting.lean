@@ -72,7 +72,6 @@ register_result "uc-typedpush-adaptive-router" where
   original := true
   sources := []
   theorems := [
-    eval_run_plugSystem_adaptiveExecCtx,
     isBounded_adaptiveRouterComp,
     support_runFrom_plugSystem_adaptiveRouter_mono,
     support_runFull_plugSystem_adaptiveRouter_corrupted
