@@ -52,13 +52,14 @@ certificates for `linFHSetupGivenDesc`, `linFHSetup`, `linFHKeyGen`, `linFHEnc`,
 * [A. Jain, H. Lin, A. Sahai, *Indistinguishability Obfuscation from Well-Founded
   Assumptions*][JainLinSahai2021] (STOC 2021; Appendix A & B).
 * Reuses `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
-  `8b755031fb6c092f1aca190f0e1644b2e5198d9f`):
+  `82f797c42b0745a3122b11706dfd8b5156f184ed`):
   `CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/Automation.lean`
   (Samuel Schlesinger, Erik Demaine), `CslibFrontier/Computability/Probabilistic/Time.lean`
   (Karn Seth, Samuel Schlesinger), `CslibFrontier/Computability/Probabilistic/Time/Capture.lean`
   (Phillipp Schoppmann), `CslibFrontier/Foundations/Data/Nat/BinarySize.lean`
   (Samuel Schlesinger, Karn Seth, Anton Kovsharov, Erik Demaine),
   `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger),
+  `CslibFrontier/Crypto/Computational/AdvancedEnc/IPFE/LinearFH/Core.lean`,
   `StreamFoldFinal.lean`, and `LinearStream.lean`.
 -/
 
@@ -512,14 +513,12 @@ private theorem isLinStream_linFHEncDetY2 (P : BiDecodablePairingGroupFamily) :
     let enc := encLinFHEncDetInput P
     let N (x : LinFHEncDetInput P) := x.dim + x.data.slots.length + x.msg.length
     let M := linFHEncDetParamSize P
-    let y2 (x : LinFHEncDetInput P) :=
-      padZeroFixed (9 * (encNat (P.G₀.order x.desc)).length + 8) x.dim
-        (x.msg.map (· % P.G₀.order x.desc)) ++ List.replicate x.dim 0
+    let y2 (x : LinFHEncDetInput P) := leftSlot x.dim (x.msg.map (· % P.G₀.order x.desc))
     IsLinStream enc N M (encList encNat) y2 ∧
     (∃ c e, ∀ x, ∀ a ∈ y2 x, (encNat a).length ≤ c * (M x + 1) ^ e) := by
   intro enc N M y2
   obtain ⟨_, hdim, -, -, -, -, -, _, hmsg, _⟩ := linFHEncDetInput_proj P
-  obtain ⟨hq, hW, _, _⟩ := linFHEncDet_headerParams P
+  obtain ⟨hq, _, _, _⟩ := linFHEncDet_headerParams P
   obtain ⟨co, do_, _, hord⟩ := linFHEncDet_order_bounds P
   have hyMod := IsLinStream.streamMapWith hq hmsg (by polytime : ComputableInPolyTime
       (fun p : ℕ × ℕ => p.2 % p.1) (encProd encNat encNat) encNat)
@@ -528,23 +527,17 @@ private theorem isLinStream_linFHEncDetY2 (P : BiDecodablePairingGroupFamily) :
       simpa only [one_mul, pow_one] using (le_listMax (f := fun b => (encNat b).length) ha).trans
         ((linFHEncDetParamSize_ge P x).2.2.2.2.2.2.2.trans (Nat.le_succ _))⟩
   have hy2 : IsLinStream enc N M (encList encNat) y2 :=
-    (IsLinStream.padZeroFixed hW hdim hyMod ⟨9 * co + 8, do_, fun x => (hord x).2.2.2⟩
-      ⟨1, fun x => by omega⟩ ⟨1, fun x => by
-        simp only [List.length_map]
-        omega⟩
-      ⟨co, do_, fun x a ha => by
-        rcases List.mem_map.mp ha with ⟨b, _, rfl⟩
-        exact (length_encNat_mod_order_le P x.desc b).trans (hord x).1⟩).append
-      (IsLinStream.replicate (encIn := enc) (N := N) (M := M) (encA := encNat)
-        (.const 0) hdim ⟨1, 0, fun _ => by simp [encNat_apply]⟩
-        ⟨1, fun x => show x.dim ≤ 1 * (x.dim + x.data.slots.length + x.msg.length + 1) by omega⟩)
-  refine ⟨hy2, 18 * co + 17, do_, fun x a ha => ?_⟩
+    (IsLinStream.padZero hdim hyMod).append (IsLinStream.padZero hdim (.const []))
+  refine ⟨hy2, co, do_, fun x a ha => ?_⟩
   rcases List.mem_append.mp ha with h | h
-  · rcases List.mem_map.mp h with ⟨p, hp, rfl⟩
-    have := (length_encNat_ofBits_le p.1).trans (mem_zipFixedBits_length_le _ _ _ hp).1
-    obtain ⟨_, _, hpow, hWbd⟩ := hord x
-    nlinarith
-  · rw [(List.mem_replicate.mp h).2]
+  · rcases List.mem_map.mp h with ⟨i, _, rfl⟩
+    cases hget : (x.msg.map (· % P.G₀.order x.desc))[i]? with
+    | none => simp [List.getD_eq_getElem?_getD, hget, encNat_apply]
+    | some m =>
+      rcases List.mem_map.mp (List.mem_of_getElem? hget) with ⟨b, _, rfl⟩
+      simpa [List.getD_eq_getElem?_getD, hget] using
+        (length_encNat_mod_order_le P x.desc b).trans (hord x).1
+  · rcases List.mem_map.mp h with ⟨_, _, rfl⟩
     simp [encNat_apply]
 
 private theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily) :
@@ -554,8 +547,7 @@ private theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily
     let paired (x : LinFHEncDetInput P) :=
       zipFixed encLinFHSlot encNat decLinFHSlot.decode ofBits
         (9 * (encNat (P.G₀.order x.desc)).length + 8) x.data.slots
-        (padZeroFixed (9 * (encNat (P.G₀.order x.desc)).length + 8) x.dim
-          (x.msg.map (· % P.G₀.order x.desc)) ++ List.replicate x.dim 0)
+        (leftSlot x.dim (x.msg.map (· % P.G₀.order x.desc)))
     IsLinStream enc N M (encList (encProd encLinFHSlot encNat)) paired ∧
     (∃ c e, ∀ x, ∀ q ∈ paired x, (encProd encLinFHSlot encNat q).length ≤ c * (M x + 1) ^ e) := by
   intro enc N M paired
@@ -564,12 +556,12 @@ private theorem isLinStream_linFHEncDetPaired (P : BiDecodablePairingGroupFamily
   obtain ⟨co, do_, _, hord⟩ := linFHEncDet_order_bounds P
   obtain ⟨hy2, hy2Elem⟩ := isLinStream_linFHEncDetY2 P
   have hpaired : IsLinStream enc N M (encList (encProd encLinFHSlot encNat)) paired :=
-    IsLinStream.zipFixed hW hslots hy2 computableInPolyTime_decLinFHSlot
+    IsLinStream.zipFixed hW hslots hy2 decLinFHSlot.computableInPolyTime
       Decoder.nat.computableInPolyTime ⟨9 * co + 8, do_, fun x => (hord x).2.2.2⟩
       ⟨1, fun x => show x.data.slots.length ≤ 1 * (x.dim + x.data.slots.length + x.msg.length + 1)
         by omega⟩
       ⟨2, fun x => by
-        simp [padZeroFixed, length_zipFixedBits, N]
+        simp [N]
         omega⟩
       ⟨1, 1, fun x sl hsl => by
         simpa only [one_mul, pow_one] using
@@ -800,15 +792,15 @@ private theorem linFHEncDetParamSize_le_of_isBounded (P : BiDecodablePairingGrou
     (hb : data.IsBounded (P.G₀.order d) ℓ) (hy : ∀ a ∈ y, a < P.G₀.order d) :
     linFHEncDetParamSize P ⟨d, ℓ, data, y, P.G₀.order d⟩ ≤
       (P.G₀.encDesc d).length + 16 * (encNat (P.G₀.order d)).length + 5 := by
-  have ha := length_encNat_le_of_lt hb.1
-  have hw0 := length_encNat_le_of_lt hb.2.2.1
-  have hw1 := length_encNat_le_of_lt hb.2.2.2.1
-  have hv0 := length_encNat_le_of_lt hb.2.2.2.2.1
-  have hv1 := length_encNat_le_of_lt hb.2.2.2.2.2.1
+  have ha := length_encNat_mono hb.1.le
+  have hw0 := length_encNat_mono hb.2.2.1.le
+  have hw1 := length_encNat_mono hb.2.2.2.1.le
+  have hv0 := length_encNat_mono hb.2.2.2.2.1.le
+  have hv1 := length_encNat_mono hb.2.2.2.2.2.1.le
   have hsl := listMax_le (f := fun sl => (encLinFHSlot sl).length) (l := data.slots)
     fun sl hsl => length_encLinFHSlot_le (hb.2.2.2.2.2.2.2 sl hsl)
   have hyM := listMax_le (f := fun a => (encNat a).length) (l := y)
-    fun a ha => length_encNat_le_of_lt (hy a ha)
+    fun a ha => length_encNat_mono (hy a ha).le
   unfold linFHEncDetParamSize
   dsimp only
   omega
@@ -825,7 +817,7 @@ private theorem linFHEnc_det_step_bound (P : BiDecodablePairingGroupFamily) (D c
       (x.msk.dim + x.msk.data.slots.length + x.msg.length + 1) *
         (linFHEncDetParamSize P ⟨x.msk.desc, x.msk.dim, x.msk.data, x.msg,
           P.G₀.order x.msk.desc⟩ + 1) ^ D + 1) := by
-  have hsLen := length_encNat_le_of_lt (P.G₀.lt_order_of_mem_support_sampleExp hs)
+  have hsLen := length_encNat_mono (P.G₀.lt_order_of_mem_support_sampleExp hs).le
   have hM : linFHEncDetParamSize P ⟨x.msk.desc, x.msk.dim, x.msk.data, x.msg, s⟩ ≤
       linFHEncDetParamSize P ⟨x.msk.desc, x.msk.dim, x.msk.data, x.msg, P.G₀.order x.msk.desc⟩ := by
     unfold linFHEncDetParamSize
@@ -904,7 +896,7 @@ theorem linFHEnc_computesInTimeOn_linear (S : PrimePairingSetup) :
     simp only [linFHSetup, supp_norm]
     exact ⟨msk.desc, hd, hgiven⟩)
   have hyEnc := length_encList_le encNat y fun a ha =>
-    (length_encNat_le_of_lt (hy a ha)).trans (hord ▸ hq)
+    (length_encNat_mono (hy a ha).le).trans (hord ▸ hq)
   have hinLen : (encLinFHEncInput S.P ⟨κ, msk, y⟩).length ≤ inB κ * (ℓ + y.length + 1) := by
     have : (encLinFHEncInput S.P ⟨κ, msk, y⟩).length = 2 * κ +
         2 * (encLinFHMsk S.P.G₀ msk).length + (encList encNat y).length + 2 := by

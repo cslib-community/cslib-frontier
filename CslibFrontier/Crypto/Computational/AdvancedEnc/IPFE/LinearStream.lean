@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.LinearZip
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearZip
+public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.DualPairingAlgebra
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.LinearFH.Core
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -19,7 +21,7 @@ Provides a compositional calculus `IsLinStream encIn N M encOut f` asserting cha
 workspace `O(|encIn x| + (N x + 1) * (M x + 1) ^ d)` strictly linear in `N x + 1` and polynomial
 in `M x + 1`, with zero logarithmic overhead. Combinators cover linear projections, products,
 list concatenation, small-parameter polynomial-time postprocessing, parameterized single-pass
-`List.map`, unary `List.replicate`, `padZeroFixed`, and `zipFixed`.
+`List.map`, unary zero-replication (`replicateZero`), `padZero`, and `zipFixed`.
 
 Shared by linear-`msk` FH-IPFE and `(ABP, deg 2)` PHFE linear-time encryption.
 
@@ -31,15 +33,18 @@ Shared by linear-`msk` FH-IPFE and `(ABP, deg 2)` PHFE linear-time encryption.
 ## Main results
 
 * `Cslib.Crypto.AdvancedEnc.IPFE.IsLinStream.of_linear`, `.const`, `.of_enc_eq`, `.prod`,
-  `.append`, `.comp_polyParam`, `.streamMapWith`, `.replicate`, `.padZeroFixed`, `.zipFixed`:
+  `.append`, `.comp_polyParam`, `.streamMapWith`, `.replicateZero`, `.padZero`, `.zipFixed`:
   compositional zero-log linear-time streaming combinators.
 
 ## References
 
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
-  Apache-2.0, commit `8b755031fb6c092f1aca190f0e1644b2e5198d9f`), including
-  `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger) and
-  `PolyTimePow.lean`, `StreamBatch.lean`, `LinearZip.lean` (Samuel Schlesinger).
+  Apache-2.0, commit `82f797c42b0745a3122b11706dfd8b5156f184ed`), including
+  `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger),
+  `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/BigO/LinearZip.lean`,
+  `CslibFrontier/Crypto/Computational/AdvancedEnc/IPFE/DualPairingAlgebra.lean`,
+  `CslibFrontier/Crypto/Computational/AdvancedEnc/IPFE/LinearFH/Core.lean`,
+  `PolyTimePow.lean`, and `StreamBatch.lean` (Samuel Schlesinger).
 -/
 
 public section
@@ -279,100 +284,21 @@ theorem streamMapWith {σ : Type} {encS : σ ↪ List Bool} {encA : β ↪ List 
       hA hB
   exact ⟨d, (hm.comp hpair).mono (3 * K + 2) hbd hbd⟩
 
-/-- Unary-count `List.replicate` stays in `IsLinStream`. -/
-theorem replicate {encA : β ↪ List Bool} {a : α → β} {k : α → ℕ}
-    (ha : IsLinStream encIn N M encA a) (hk : IsLinStream encIn N M encUnary k)
-    (haLen : ∃ c e, ∀ x, (encA (a x)).length ≤ c * (M x + 1) ^ e)
-    (hkLen : ∃ cN, ∀ x, k x ≤ cN * (N x + 1)) :
-    IsLinStream encIn N M (encList encA) (fun x => List.replicate (k x) (a x)) := by
-  obtain ⟨dp, hp⟩ := ha.prod hk
-  obtain ⟨c, e, hc⟩ := haLen
-  obtain ⟨cN, hcN⟩ := hkLen
-  let d := max dp e
-  have hbd (x : α) :
-      ((encIn x).length + (N x + 1) * (M x + 1) ^ dp) +
-        (k x + 1) * ((encA (a x)).length + 1) ≤
-      ((cN + 1) * (c + 1) + 2) * ((encIn x).length + (N x + 1) * (M x + 1) ^ d + 1) := by
-    have ha1 : (encA (a x)).length + 1 ≤ (c + 1) * (M x + 1) ^ d := by
-      have h1 := (hc x).trans (Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_right (Nat.add_pos_right _ one_pos) (le_max_right dp e)))
-      have h2 : 1 ≤ (M x + 1) ^ d := Nat.one_le_pow _ _ (Nat.add_pos_right _ one_pos)
-      nlinarith
-    have hmul : (k x + 1) * ((encA (a x)).length + 1) ≤
-        (cN + 1) * (c + 1) * ((N x + 1) * (M x + 1) ^ d) := by
-      have hk1 : k x + 1 ≤ (cN + 1) * (N x + 1) := by
-        have := hcN x
-        nlinarith
-      calc _ ≤ ((cN + 1) * (N x + 1)) * ((c + 1) * (M x + 1) ^ d) :=
-            Nat.mul_le_mul hk1 ha1
-        _ = (cN + 1) * (c + 1) * ((N x + 1) * (M x + 1) ^ d) := by ring
-    exact linStream_add_mul_bound (le_max_left dp e) hmul
-  exact ⟨d, ((computableInOWithOutput_replicate_linear encA).comp hp).mono
-    ((cN + 1) * (c + 1) + 2) hbd hbd⟩
+/-- Unary zero-replication `k ↦ List.replicate k 0` stays in `IsLinStream`. -/
+theorem replicateZero {k : α → ℕ} (hk : IsLinStream encIn N M encUnary k) :
+    IsLinStream encIn N M (encList encNat) (fun x => List.replicate (k x) 0) := by
+  obtain ⟨d, hd⟩ := hk
+  exact ⟨d,
+    (ComputableInDegree.replicate_of_enc_nil (encA := encNat) (a := 0) rfl).inO_one.comp_linear
+      hd⟩
 
-/-- Fixed-width zero-padding `padZeroFixed` stays in `IsLinStream`. -/
-theorem padZeroFixed {W ℓ : α → ℕ} {v : α → List ℕ}
-    (hW : IsLinStream encIn N M encUnary W) (hℓ : IsLinStream encIn N M encUnary ℓ)
-    (hv : IsLinStream encIn N M (encList encNat) v)
-    (hWLen : ∃ c e, ∀ x, W x ≤ c * (M x + 1) ^ e)
-    (hℓLen : ∃ cN, ∀ x, ℓ x ≤ cN * (N x + 1))
-    (hvLen : ∃ cN, ∀ x, (v x).length ≤ cN * (N x + 1))
-    (haLen : ∃ c e, ∀ x, ∀ a ∈ v x, (encNat a).length ≤ c * (M x + 1) ^ e) :
-    IsLinStream encIn N M (encList encNat) (fun x => IPFE.padZeroFixed (W x) (ℓ x) (v x)) := by
-  obtain ⟨dp, hp⟩ := (hW.prod hℓ).prod hv
-  obtain ⟨dz, hz⟩ := computableInOWithOutput_padZeroFixed
-  obtain ⟨cW, eW, hcW⟩ := hWLen
-  obtain ⟨cℓ, hcℓ⟩ := hℓLen
-  obtain ⟨cv, hcv⟩ := hvLen
-  obtain ⟨ca, ea, hca⟩ := haLen
-  let e := max eW ea
-  let d := max dp (max e (e * dz))
-  let K := max (4 * cW + 3) (max (2 * cℓ + (2 * ca + 1) * cv)
-    ((cℓ + cv + 1) * (cW + ca + 1) ^ dz)) + 1
-  have hbd (x : α) :
-      ((encIn x).length + (N x + 1) * (M x + 1) ^ dp) +
-        ((encProd (encProd encUnary encUnary) (encList encNat) ((W x, ℓ x), v x)).length +
-          (ℓ x + (v x).length + 1) * (W x + listMax (fun a => (encNat a).length) (v x) + 1) ^ dz) ≤
-      (3 * K + 2) * ((encIn x).length + (N x + 1) * (M x + 1) ^ d + 1) := by
-    have hMe : 1 ≤ (M x + 1) ^ e := Nat.one_le_pow _ _ (Nat.add_pos_right _ one_pos)
-    have hW1 := linStream_scale_val (le_max_left eW ea) (hcW x)
-    have ha1 := linStream_scale_elem (le_max_right eW ea) (hca x)
-    have hml := listMax_le ha1
-    have hvEnc := encList_len_of_linBounds (hcv x) ha1
-    have hA : (encProd (encProd encUnary encUnary) (encList encNat) ((W x, ℓ x), v x)).length ≤
-        K * ((N x + 1) * (M x + 1) ^ e) + K * (M x + 1) ^ e + K := by
-      have hlen : (encProd (encProd encUnary encUnary) (encList encNat) ((W x, ℓ x), v x)).length =
-          4 * W x + 2 * ℓ x + (encList encNat (v x)).length + 3 := by enc_len
-      have hℓ1 : 2 * ℓ x ≤ 2 * cℓ * ((N x + 1) * (M x + 1) ^ e) := by
-        have := hcℓ x
-        have : N x + 1 ≤ (N x + 1) * (M x + 1) ^ e := Nat.le_mul_of_pos_right _ hMe
-        nlinarith
-      have hK1 : 4 * cW ≤ K := by
-        dsimp only [K]
-        omega
-      have hK2 : 2 * cℓ + (2 * ca + 1) * cv ≤ K := by
-        dsimp only [K]
-        omega
-      have hK3 : 3 ≤ K := by
-        dsimp only [K]
-        omega
-      have := Nat.mul_le_mul_right ((M x + 1) ^ e) hK1
-      have := Nat.mul_le_mul_right ((N x + 1) * (M x + 1) ^ e) hK2
-      nlinarith
-    have hℓv : ℓ x + (v x).length ≤ (cℓ + cv) * (N x + 1) := by
-      have := hcℓ x
-      have := hcv x
-      nlinarith
-    have hK4 : (cℓ + cv + 1) * (cW + ca + 1) ^ dz ≤ K := by
-      dsimp only [K]
-      omega
-    have hB := linStream_termB_bound hℓv
-      (by nlinarith : W x + listMax (fun a => (encNat a).length) (v x) + 1 ≤
-        (cW + ca + 1) * (M x + 1) ^ e)
-      ((le_max_right e _).trans (le_max_right dp _)) hK4
-    exact linStream_combine_bound (le_max_left _ _) ((le_max_left e _).trans (le_max_right dp _))
-      hA hB
-  exact ⟨d, (hz.comp hp).mono (3 * K + 2) hbd hbd⟩
+/-- Zero-padding/truncation `padZero` stays in `IsLinStream`. -/
+theorem padZero {ℓ : α → ℕ} {v : α → List ℕ}
+    (hℓ : IsLinStream encIn N M encUnary ℓ)
+    (hv : IsLinStream encIn N M (encList encNat) v) :
+    IsLinStream encIn N M (encList encNat) (fun x => IPFE.padZero (ℓ x) (v x)) := by
+  obtain ⟨d, hd⟩ := hℓ.prod hv
+  exact ⟨d, computableInDegree_padZero.inO_one.comp_linear hd⟩
 
 /-- Fixed-width list zipping `zipFixed` stays in `IsLinStream`. -/
 theorem zipFixed {encA : β ↪ List Bool} {encB : γ ↪ List Bool}
@@ -389,7 +315,7 @@ theorem zipFixed {encA : β ↪ List Bool} {encB : γ ↪ List Bool}
     (haLen : ∃ c e, ∀ x, ∀ a ∈ xs x, (encA a).length ≤ c * (M x + 1) ^ e)
     (hbLen : ∃ c e, ∀ x, ∀ b ∈ ys x, (encB b).length ≤ c * (M x + 1) ^ e) :
     IsLinStream encIn N M (encList (encProd encA encB))
-      (fun x => IPFE.zipFixed encA encB decA decB (W x) (xs x) (ys x)) := by
+      (fun x => Turing.MultiTapeTM.zipFixed encA encB decA decB (W x) (xs x) (ys x)) := by
   obtain ⟨dp, hp⟩ := hW.prod (hxs.prod hys)
   obtain ⟨dz, hz⟩ := computableInOWithOutput_zipFixed hdecA hdecB
   obtain ⟨cW, eW, hcW⟩ := hWLen
