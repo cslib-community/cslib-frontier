@@ -163,8 +163,10 @@ private theorem translate_logSpace (ban : Op) :
     intro x
     rw [encProd_apply, Monotone.encCircuit_apply]
     rfl
-  have writer := Circuit.computableInLogSpace_simulate_uniform (dst := encOp) (block ban)
-    (B := 4) (by decide) raw.fst' (fun _ _ => (block_spec ban _).1)
+  have writer := Circuit.computableInLogSpace_simulate_of_blocks (dst := encOp)
+    (fun _ => block ban) raw.fst'
+    ((ComputableInLogSpace.of_finite fun op => (block ban op).program.code).comp' (.snd _ _))
+    (fun _ => ⟨4, by decide, fun _ => (block_spec ban _).1⟩)
   exact (writer.pair raw.snd').congr fun _ => rfl
 
 /-- Fix any one of AND, OR, NOT, constant true or constant false. Circuit value

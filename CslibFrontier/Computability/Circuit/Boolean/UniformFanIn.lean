@@ -469,9 +469,9 @@ theorem isLogspaceUniform_toFanInTwo {C : (n : ℕ) → Circuit signature n 1}
     Circuit.IsLogspaceUniform Boolean.encOp (fun n => toFanInTwo (C n)) := by
   refine Circuit.computableInLogSpace_simulate_of_blocks (σ := signature) (τ := Boolean.signature)
     (c := fun n => ⟨n, C n⟩) (src := encOp) (dst := Boolean.encOp)
-    (fun n => fanInBlock (encodedLength (C n))) hC
-    (blockLength_fl (encodedLength_fl hC .id)) (fun _ => Nat.zero_lt_succ _) (blockCode_fl hC) ?_
-  exact fun n i => fanInBlock_layout _ (arity_le_encodedLength (C n) i)
+    (fun n => fanInBlock (encodedLength (C n))) hC (blockCode_fl hC) ?_
+  exact fun n => ⟨blockLength (encodedLength (C n)), Nat.zero_lt_succ _,
+    fun i => fanInBlock_layout _ (arity_le_encodedLength (C n) i)⟩
 
 end Unbounded
 

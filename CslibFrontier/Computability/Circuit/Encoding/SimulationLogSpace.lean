@@ -27,9 +27,11 @@ again whenever a later gate asks for it. It reads one source gate, writes its re
 with the new wire numbers, and finally rewrites the output list. An output that directly
 selects an input keeps its original number.
 
-For instance, a compiler for unbounded fan-in gates can choose `B` from the input
-length and generate each replacement as needed. For a fixed finite source basis, the
-writer can instead keep a table of replacements in its finite control.
+The writer finds `B` by counting the gates in the first replacement. If there is
+no first gate, all outputs select inputs, so the choice of `B` is immaterial.
+A compiler for unbounded fan-in gates can generate blocks whose size depends on
+the source circuit. A compiler for a fixed finite basis can instead keep a table
+of replacements in its finite control.
 
 ## Main definitions
 
@@ -41,9 +43,6 @@ writer can instead keep a table of replacements in its finite control.
 * `Cslib.Circuits.Circuit.computableInLogSpace_simulate_of_blocks`: a logspace generator
   for local blocks gives a logspace generator for the connected circuit. The block size
   may vary from one input to the next but must be uniform within each circuit.
-* `Cslib.Circuits.Circuit.computableInLogSpace_simulate_uniform`: for a finite source
-  basis, fixed equal-size replacements with last-gate outputs give a logspace map
-  on the ordinary circuit encodings. Neither the circuit nor its input count is fixed.
 
 ## References
 
@@ -152,25 +151,43 @@ private theorem writeOutputs (hb : ComputableInLogSpace B enc encUnary)
 /-- Given a generator for local gate replacements, connect them in logarithmic space.
 The generator sees the input and the operation, not the global addresses. Its blocks
 must have a common positive size and return the last gate for operations actually used
-on this input. No finiteness or semantic assumption on the basis is needed. -/
+on this input. The size need not be supplied to the writer. No finiteness or semantic
+assumption on the basis is needed. -/
 theorem computableInLogSpace_simulate_of_blocks
     (impl : α → ∀ op : σ.Op, Circuit τ (σ.Arity op) 1)
     (hc : ComputableInLogSpace c enc (encCircuit src m))
-    (hb : ComputableInLogSpace B enc encUnary) (hB : ∀ a, 0 < B a)
     (blocks : ComputableInLogSpace (fun p : α × σ.Op => (impl p.1 p.2).program.code)
       (encProd enc src) (encList (encBlockGate dst)))
-    (h : ∀ a, ∀ j : Fin (c a).2.size, let op := ((c a).2.program.lines j).op
-      (impl a op).size = B a ∧ ((impl a op).outputs 0).toNat = σ.Arity op + B a - 1) :
+    (layout : ∀ a, ∃ k > 0, ∀ j : Fin (c a).2.size, let op := ((c a).2.program.lines j).op
+      (impl a op).size = k ∧ ((impl a op).outputs 0).toNat = σ.Arity op + k - 1) :
     ComputableInLogSpace (fun a => ⟨(c a).1, (c a).2.simulate (impl a)⟩)
       enc (encCircuit dst m) := by
+  choose k hk h using layout
+  let width (a : α) := if 0 < (c a).2.size then k a else 1
+  have hb : ComputableInLogSpace width enc encUnary := by
+    have sizes := mapWithInput (f := fun a g => (impl a g.1).program.code.length)
+      (readCode hc).snd'.fst' (listLength.comp' (blocks.comp' (pair (fst _ _) (snd _ _).fst')))
+    refine ((listHeadD 1).comp' sizes).congr_fun fun a => ?_
+    simp only [width, List.headD_eq_head?_getD, List.head?_eq_getElem?, List.getElem?_map,
+      code, Program.code_eq_ofFn_lines, List.getElem?_ofFn, List.length_ofFn]
+    split
+    · rename_i hj
+      exact (h a ⟨0, hj⟩).1.symm
+    · rfl
+  have pos (a : α) : 0 < width a := by
+    unfold width
+    split <;> [exact hk a; decide]
+  have spec (a : α) := code_simulate_uniform (c a).2 (impl a) (pos a) (fun j => by
+    rw [show width a = k a from ite_eq_left (Nat.zero_lt_of_lt j.isLt)]
+    exact h a j)
   suffices rows : ComputableInLogSpace (fun a => ((c a).2.simulate (impl a)).code.1)
       enc (encList (encGate dst)) by
     refine (pair (readCode hc).fst' (pair rows (writeOutputs hb hc))).congr fun a => ?_
-    rw [encCircuit_apply, code_simulate_uniform _ (impl a) (hB a) (h a)]
+    rw [encCircuit_apply, spec a]
   cases isEmpty_or_nonempty σ.Op with
   | inl he =>
     refine (const []).congr_fun fun a => ?_
-    rw [code_simulate_uniform _ (impl a) (hB a) (h a)]
+    rw [spec a]
     have hzero : (c a).2.size = 0 := Nat.eq_zero_of_not_pos fun hp =>
       he.false ((c a).2.program.lines ⟨0, hp⟩).op
     simp [List.finRange_eq_nil_iff.mpr hzero]
@@ -182,8 +199,7 @@ theorem computableInLogSpace_simulate_of_blocks
     have body := writeBlock d (hc.comp' input) (snd enc encUnary) (hb.comp' input)
       (blocks.comp' (pair input row.fst'))
     refine (count.flatMap_range_of_logSpace body).congr_fun fun a => ?_
-    rw [code_simulate_uniform _ (impl a) (hB a) (h a), length_code_fst,
-      ← List.map_coe_finRange_eq_range, List.flatMap_map]
+    rw [spec a, length_code_fst, ← List.map_coe_finRange_eq_range, List.flatMap_map]
     dsimp only
     congr 1
     funext j
@@ -191,19 +207,5 @@ theorem computableInLogSpace_simulate_of_blocks
       (c a).2.program.getD_code j _
     rw [hrow, relocateBlock, Line.length_code_snd]
     rfl
-
-/-- Replace every source gate by a fixed block that returns its last gate, using
-logarithmic work space. The source basis is finite, but the input count and
-the number of gates can grow. Only operations used by the supplied circuits need
-meet the block layout. No semantic assumption on the replacements is required. -/
-theorem computableInLogSpace_simulate_uniform [Finite σ.Op]
-    (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) {B : ℕ} (hB : 0 < B)
-    (hc : ComputableInLogSpace c enc (encCircuit src m))
-    (h : ∀ a, ∀ j : Fin (c a).2.size, let op := ((c a).2.program.lines j).op
-      (impl op).size = B ∧ ((impl op).outputs 0).toNat = σ.Arity op + B - 1) :
-    ComputableInLogSpace (fun a => ⟨(c a).1, (c a).2.simulate impl⟩)
-      enc (encCircuit dst m) :=
-  computableInLogSpace_simulate_of_blocks (fun _ => impl) hc (.const B) (fun _ => hB)
-    ((of_finite fun op => (impl op).program.code).comp' (snd enc src)) h
 
 end Cslib.Circuits.Circuit
