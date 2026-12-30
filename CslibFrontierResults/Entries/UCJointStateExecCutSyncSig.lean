@@ -20,7 +20,6 @@ register_result "uc-joint-state-execcut-syncsig" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.SteadyMultiHybrid.isPPT_compose_toJoint,
     Cslib.Crypto.Protocols.UC.execCap_jucMultiSyncSigHybrid_of_cost,
     Cslib.Crypto.Protocols.UC.jucMultiSyncSigCompose_execCut_admissible_witness,
     Cslib.Crypto.Protocols.UC.jucMultiSyncSigCompose_emulatesOn_execCut_admissible,
@@ -36,10 +35,7 @@ register_result "uc-joint-state-execcut-syncsig" where
     Cslib.Crypto.Protocols.UC.not_isReplyBounded_multiSessionProtocol_fMultiSyncSigWord,
     Cslib.Crypto.Protocols.UC.not_isReplyBounded_multiSyncSigProtocol,
     Cslib.Crypto.Protocols.UC.not_isReplyBounded_jucMultiSyncSigProtocol,
-    Cslib.Crypto.Protocols.UC.not_isReplyBounded_multiSyncSigSim,
-    Cslib.Crypto.Protocols.UC.jucMultiSyncSig_echoDoubling_execCut_separation,
-    Cslib.Crypto.Protocols.UC.jucSyncSig_echoDoubling_execCut_separation,
-    Cslib.Crypto.Protocols.UC.jucFsyncSig_echoDoubling_execCut_separation
+    Cslib.Crypto.Protocols.UC.not_isReplyBounded_multiSyncSigSim
   ]
   review := .recorded
   scope := "Independent instantiation (original := true, sources := []) in this library's \
@@ -67,8 +63,7 @@ register_result "uc-joint-state-execcut-syncsig" where
     fSyncSigWord.multiSessionProtocol, fMultiSyncSigWord.multiSessionProtocol, \
     multiSyncSigProtocol, jucMultiSyncSigProtocol, and multiSyncSigSim (explaining why \
     emulatesOn_execCut_compose_toJoint_of_replyBounded and \
-    concreteWitness_execCut_compose_toJoint_{pptBudget,runtime_of_calls} do not apply verbatim), \
-    plus echo-doubling Profile.execCut separations reusing juc_echoDoubling_execCut_separation."
+    concreteWitness_execCut_compose_toJoint_{pptBudget,runtime_of_calls} do not apply verbatim)."
 
 register_result "uc-joint-state-execcut-syncsig-subroutine" where
   title := "Standalone fixed-m shared-key SyncSig subroutine realization at Profile.execCut under \
@@ -93,3 +88,24 @@ register_result "uc-joint-state-execcut-syncsig-subroutine" where
     environments), plus the unconditional (n - C.card)-loss concrete EUF-CMA advantage bound and \
     strict IsOraclePPT certificate for multiSyncSigCutForger. Not ITM JUC [CanettiRabin2003], \
     ITM UC [Canetti2020], or Computational.Realizes."
+
+register_result "uc-joint-state-execcut-steady" where
+  title := "Steady-growth cost-based transport for fixed-m execution-capped joint-state UC \
+    composition in the static-corruption pull-only word-port model"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Crypto.Protocols.UC.SteadyMultiHybrid.isPPT_compose_toJoint,
+    Cslib.Crypto.Protocols.UC.SteadyMultiHybrid.hasPolyRequestCost_innerTester,
+    Cslib.Crypto.Protocols.UC.SteadyMultiHybrid.isPPT_innerTester,
+    Cslib.Crypto.Protocols.UC.adversaryRequestCostBounded_jointDemuxRelay
+  ]
+  review := .recorded
+  scope := "Generic transport layer (original := true, sources := []) in this library's \
+    fixed-session (m ≥ 1), fixed-party (n ≥ 1), static-corruption, pull-only, uniform strict-PPT \
+    word-port UC model. Bundles steady-growth PPTCertificate and per-activation request-cost \
+    budgets in SteadyMultiHybrid, preserves strict PPT under compose ρ.toJoint σ, lifts \
+    HasPolyRequestCost and Environment.IsPPT into Computational.innerTester, and certifies \
+    AdversaryRequestCostBounded for jointDemuxRelay. Not ITM JUC [CanettiRabin2003] or ITM UC \
+    [Canetti2020]."

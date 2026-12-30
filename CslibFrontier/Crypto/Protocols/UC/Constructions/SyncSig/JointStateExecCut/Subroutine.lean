@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.JointStateExecCut.Reindex
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.MultiWordExecCut
+public import CslibFrontier.Crypto.Protocols.UC.PPT.JointStateExecCut
+public import CslibFrontier.Crypto.Protocols.UC.PPT.QueryReindex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.MultiWordCertificates
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
@@ -208,7 +209,7 @@ All `m * cap κ` sub-sessions share one `n`-party honest signing key table sampl
     (cap msgCap : ℕ → ℕ) :
     Protocol n (SubSessionInput (Fin m) (MultiSyncSigIn n)) (SyncSigOut n (List Bool))
       (JucMultiSyncSigNetQ m n) (SyncSigFullNetR n) :=
-  SyncSigJUC.reindexProto (jucPackMultiIn m) (jucPackMultiNetQ m)
+  reindexProto (jucPackMultiIn m) (jucPackMultiNetQ m)
     (multiSyncSigProtocol S n rounds (fun κ => m * cap κ) msgCap)
 
 /-- Straight-line lazy-signing dummy-adversary simulator for `jucMultiSyncSigProtocol` targeting
@@ -219,7 +220,7 @@ All `m * cap κ` sub-sessions share one `n`-party honest signing key table sampl
     ExecAdversary n (SubSessionInput (Fin m) (MultiSyncSigIn n)) (SyncSigOut n (List Bool))
       (SubSessionBackdoor (Fin m) (MultiSyncSigBackQ n)) (SyncSigBackR n (List Bool))
       (JucMultiSyncSigRealQ m n) (SyncSigRealR n) :=
-  SyncSigJUC.reindexSim (jucPackMultiRealQ m) (jucUnpackMultiIdealQ m)
+  reindexSim (jucPackMultiRealQ m) (jucUnpackMultiIdealQ m)
     (multiSyncSigSim S n rounds (fun κ => m * cap κ))
 
 /-- Environment lifting `Z` from the `jucMultiSyncSigProtocol` interface onto
@@ -229,7 +230,7 @@ All `m * cap κ` sub-sessions share one `n`-party honest signing key table sampl
       (JucMultiSyncSigRealQ m n) (SyncSigRealR n)) :
     Environment n (MultiSyncSigIn n) (SyncSigOut n (List Bool))
       (MultiSyncSigRealQ n) (SyncSigRealR n) :=
-  SyncSigJUC.liftEnv (jucPackMultiIn m) (jucPackMultiRealQ m) Z
+  liftEnv (jucPackMultiIn m) (jucPackMultiRealQ m) Z
 
 /-- Simulator- and parameter-independent execution-capped source profile for
 `jucMultiSyncSigProtocol`. -/
@@ -408,8 +409,7 @@ private theorem cpt_jucPackMultiParty (m n : ℕ) [NeZero m] [NeZero n] :
   ((ComputableInPolyTime.fst _ _).prod ((cpt_jucPackMultiIn m n).comp (.snd _ _))).of_enc_eq
     fun _ => rfl
 
-/-- `multiSyncSigFullNetQEquiv n |>.symm` is computable in polynomial time. -/
-theorem SyncSigJUC.cpt_multiSyncSigFullNetQEquiv_symm (n : ℕ) [NeZero n] :
+private theorem cpt_multiSyncSigFullNetQEquiv_symm (n : ℕ) [NeZero n] :
     ComputableInPolyTime (multiSyncSigFullNetQEquiv n).symm
       (encProd (encMultiBCSid n) (syncSigFullNetPort n).query)
       (multiSyncSigFullNetPort n).query := by
@@ -466,7 +466,7 @@ private theorem cpt_jucPackMultiNetQ (m n : ℕ) [NeZero m] [NeZero n] :
       (jucMultiSyncSigNetPort m n).query e := .of_eq fun _ => rfl
   have heq := (computable_multiSyncSigFullNetQEquiv n).comp hf.snd'
   have hpk := (cpt_jucPackSid m n).comp (hf.fst'.prod heq.fst')
-  exact (SyncSigJUC.cpt_multiSyncSigFullNetQEquiv_symm n).comp (hpk.prod heq.snd')
+  exact (cpt_multiSyncSigFullNetQEquiv_symm n).comp (hpk.prod heq.snd')
 
 private theorem cpt_jucPackMultiRealQ (m n : ℕ) [NeZero m] [NeZero n] :
     ComputableInPolyTime (jucPackMultiRealQ (n := n) m)
@@ -650,7 +650,7 @@ private theorem jucMultiIdealRel_bisim {m n rounds : ℕ} (cap msgCap : ℕ → 
     (C : Finset (Fin n)) (κ : ℕ)
     (prog : ProbOracleComp (execSpec n (SubSessionInput (Fin m) (MultiSyncSigIn n))
       (SyncSigOut n (List Bool)) (JucMultiSyncSigIdealQ m n) (SyncSigIdealR n)) Bool) :
-    let F₁ := SyncSigJUC.reindexIdeal (jucPackMultiIn m) (jucPackMultiBackQ m)
+    let F₁ := reindexIdeal (jucPackMultiIn m) (jucPackMultiBackQ m)
       (fMultiSyncSigWord n rounds (fun k => m * cap k) msgCap)
     let F₂ := (fMultiSyncSigWord n rounds cap msgCap).multiSession (Fin m)
     ((corruptRouter C (F₁.toProtocol κ C)).run prog =
@@ -664,7 +664,7 @@ private theorem jucMultiIdealRel_bisim {m n rounds : ℕ} (cap msgCap : ℕ → 
           (WordInterface.exec (jucMultiSyncSigPartyPort m n) (jucMultiSyncSigIdealNetPort m n))
           b L o prog ⟨κ, C, fun _ => none⟩ sO := by
   intro F₁ F₂
-  have hres := SyncSigJUC.pure_ideal_bisim (F₁ := F₁) (F₂ := F₂)
+  have hres := pure_ideal_bisim (F₁ := F₁) (F₂ := F₂)
     (JucMultiIdealRel m n κ (cap κ) (msgCap κ) C) C κ
     (MultiSyncSigWordState.init (m * cap κ) (msgCap κ) C) ⟨κ, C, fun _ => none⟩ rfl rfl
     ⟨rfl, rfl, rfl, rfl, rfl, (fun _ _ h => by cases h),
@@ -705,7 +705,7 @@ theorem eval_exec_jucMultiSyncSigReal_eq {n : ℕ} {AdvQ AdvR : Type} (S : WordS
     (exec (jucMultiSyncSigProtocol S m n rounds cap msgCap) A C Z κ z).eval =
       (exec (multiSyncSigProtocol S n rounds (fun k => m * cap k) msgCap) (dummyAdversary n _ _) C
         (jucMultiSyncSigLiftEnv m (absorbAdversary C A Z)) κ z).eval :=
-  SyncSigJUC.eval_exec_reindexProto (jucPackMultiIn m) (jucPackMultiNetQ m) _ A C Z κ z
+  eval_exec_reindexProto (jucPackMultiIn m) (jucPackMultiNetQ m) _ A C Z κ z
 
 /-- Exact ideal-world execution equality relating `(fMultiSyncSigWord ...).multiSession (Fin m)`
 paired with `compSim (jucMultiSyncSigSim ...) A` to `fMultiSyncSigWord ... (m * cap)`. -/
@@ -720,9 +720,9 @@ theorem eval_exec_jucMultiSyncSigIdeal_eq {n : ℕ} {AdvQ AdvR : Type} (S : Word
   rw [exec_compSim, exec_eq_exec_dummy, exec_dummyAdversary, exec_eq_exec_dummy,
     exec_dummyAdversary]
   refine congrArg ProbComp.eval ((jucMultiIdealRel_bisim cap msgCap C κ _).1.symm.trans ?_)
-  rw [SyncSigJUC.mapExec_run_ideal]
+  rw [mapExec_run_ideal]
   exact congrArg (fun p => (corruptRouter C _).run p)
-    (SyncSigJUC.mapExec_absorb_reindexSim (jucPackMultiIn m) (jucPackMultiRealQ m)
+    (mapExec_absorb_reindexSim (jucPackMultiIn m) (jucPackMultiRealQ m)
       (jucUnpackMultiIdealQ m) (jucPackMultiIdealQ m)
       (multiSyncSigSim S n rounds (fun k => m * cap k)) C (absorbAdversary C A Z) κ z
       (ProbOracleComp.QueriesSatisfy.of_forall
@@ -737,7 +737,7 @@ theorem jucMultiSyncSigProtocol_isPPT (S : WordSignatureScheme) (m n rounds : �
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat) :
     (jucMultiSyncSigProtocol S m n rounds cap msgCap).IsPPT
       (jucMultiSyncSigPartyPort m n) (jucMultiSyncSigNetPort m n) :=
-  SyncSigJUC.reindexProto_isPPT (by rfl) (by rfl) (cpt_jucPackMultiParty m n)
+  reindexProto_isPPT (by rfl) (by rfl) (cpt_jucPackMultiParty m n)
     (cpt_jucPackMultiNetQ m n)
     (multiSyncSigProtocol_isPPT S n rounds (ComputableInPolyTime.binary_mul' (.const m) hcap)
       hmsgCap)
@@ -747,7 +747,7 @@ theorem jucMultiSyncSigSim_isPPT (S : WordSignatureScheme) (m n rounds : ℕ)
     [NeZero m] [NeZero n] {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
     (jucMultiSyncSigSim S m n rounds cap).IsPPT
       (jucMultiSyncSigIdealNetPort m n) (jucMultiSyncSigRealNetPort m n) :=
-  SyncSigJUC.reindexSim_isPPT (by rfl) (by rfl) (cpt_jucPackMultiRealQ m n)
+  reindexSim_isPPT (by rfl) (by rfl) (cpt_jucPackMultiRealQ m n)
     (cpt_jucUnpackMultiIdealQ m n)
     (multiSyncSigSim_isPPT S n rounds (ComputableInPolyTime.binary_mul' (.const m) hcap))
 
@@ -756,7 +756,7 @@ theorem isPPT_jucMultiSyncSigLiftEnv {m n : ℕ} [NeZero m] [NeZero n]
     {Z : JucMultiSyncSigEnv m n (JucMultiSyncSigRealQ m n) (SyncSigRealR n)}
     (hZ : Z.IsPPT (jucMultiSyncSigPartyPort m n) (jucMultiSyncSigRealNetPort m n)) :
     (jucMultiSyncSigLiftEnv m Z).IsPPT (multiSyncSigPartyPort n) (multiSyncSigRealNetPort n) :=
-  SyncSigJUC.liftEnv_isPPT (by rfl) (by rfl) (cpt_jucPackMultiParty m n)
+  liftEnv_isPPT (by rfl) (by rfl) (cpt_jucPackMultiParty m n)
     (cpt_jucPackMultiRealQ m n) hZ
 
 /-- `jucMultiSyncSigLiftEnv m` preserves `HasPolyRequestCost` (linear factor `8 * m + 5`). -/
@@ -765,7 +765,7 @@ theorem hasPolyRequestCost_jucMultiSyncSigLiftEnv {m n : ℕ} [NeZero m] [NeZero
     (hZ : HasPolyRequestCost (jucMultiSyncSigPartyPort m n) (jucMultiSyncSigRealNetPort m n) Z) :
     HasPolyRequestCost (multiSyncSigPartyPort n) (multiSyncSigRealNetPort n)
       (jucMultiSyncSigLiftEnv m Z) :=
-  SyncSigJUC.liftEnv_hasPolyRequestCost (8 * m + 5)
+  liftEnv_hasPolyRequestCost (8 * m + 5)
     length_jucPackMultiIn_le length_jucPackMultiRealQ_le hZ
 
 /-- Per-activation outgoing `WordInterface.requestCost` bound for `jucMultiSyncSigSim` in terms of
@@ -818,7 +818,7 @@ theorem protocolCap_jucMultiSyncSigProtocol_of_cost (S : WordSignatureScheme) (m
       (absorbAdversary C A Z)) :
     Computational.ProtocolCap (jucMultiSyncSigPartyPort m n) (jucMultiSyncSigNetPort m n)
       (jucMultiSyncSigProtocol S m n rounds cap msgCap) A C Z :=
-  SyncSigJUC.protocolCap_reindexProto (by rfl) (by rfl) (jucPackMultiIn m) (jucPackMultiNetQ m) _
+  protocolCap_reindexProto (by rfl) (by rfl) (jucPackMultiIn m) (jucPackMultiNetQ m) _
     A C Z (protocolCap_multiSyncSigProtocol_of_cost S n rounds (fun k => m * cap k) msgCap
       (dummyAdversary n _ _) C (jucMultiSyncSigLiftEnv m (absorbAdversary C A Z))
       (by simpa only [absorbAdversary_dummy] using hasPolyRequestCost_jucMultiSyncSigLiftEnv hZ))
@@ -852,7 +852,7 @@ theorem protocolCap_multiSession_fMultiSyncSigWord_jucSim_of_cost (S : WordSigna
   refine ⟨L, hL, fun e σ o sO s₀ hs₀ => ?_⟩
   obtain rfl : s₀ = ⟨e.secParam, C, fun _ => none⟩ := (PMF.mem_support_pure_iff _ _).mp hs₀
   refine (jucMultiIdealRel_bisim cap msgCap C e.secParam _).2 o sO
-    (SyncSigJUC.mapExec_repliesFitOn_ideal (p₁ := jucMultiSyncSigPartyPort m n)
+    (mapExec_repliesFitOn_ideal (p₁ := jucMultiSyncSigPartyPort m n)
       (p₂ := multiSyncSigPartyPort n) (b₁ := jucMultiSyncSigBackPort m n)
       (b₂ := multiSyncSigBackPort n) rfl rfl (jucPackMultiIn m) (jucPackMultiBackQ m) _ C
       e.secParam o _ _ sO (Eq.mpr (congrArg (fun p => RepliesFitOn
@@ -861,7 +861,7 @@ theorem protocolCap_multiSession_fMultiSyncSigWord_jucSim_of_cost (S : WordSigna
         (WordInterface.exec (multiSyncSigPartyPort n) (multiSyncSigIdealNetPort n))
         e.replyBound (L e) o p
         (MultiSyncSigWordState.init (m * cap e.secParam) (msgCap e.secParam) C) sO)
-        (SyncSigJUC.mapExec_absorb_reindexSim (jucPackMultiIn m) (jucPackMultiRealQ m)
+        (mapExec_absorb_reindexSim (jucPackMultiIn m) (jucPackMultiRealQ m)
           (jucUnpackMultiIdealQ m) (jucPackMultiIdealQ m)
           (multiSyncSigSim S n rounds (fun k => m * cap k)) C Z e.secParam e.aux
           (ProbOracleComp.QueriesSatisfy.of_forall

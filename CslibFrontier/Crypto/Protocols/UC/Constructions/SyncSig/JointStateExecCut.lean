@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.JointStateExecCut.Subroutine
+public import CslibFrontier.Crypto.Protocols.UC.PPT.JointStateExecCut.Steady
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
-import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyExecCut
 import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -23,14 +21,12 @@ import CslibFrontier.Tactic.SuppCases
 # Execution-capped joint-state UC composition for `SyncSig`
 
 Instantiates `Computational.Profile.execCut` joint-state UC composition
-(`CslibFrontier/Crypto/Protocols/UC/PPT/JointStateExecCut.lean`) on fixed-`m`-session protocols
-compiled via `MultiHybridProtocol.toJoint` over one shared-key `multiSyncSigProtocol` instance under
-`WordSignatureScheme.EUFCMA`:
+(`CslibFrontier/Crypto/Protocols/UC/PPT/JointStateExecCut.lean` and
+`CslibFrontier/Crypto/Protocols/UC/PPT/JointStateExecCut/Steady.lean`) on fixed-`m`-session
+protocols compiled via `MultiHybridProtocol.toJoint` over one shared-key `multiSyncSigProtocol`
+instance under `WordSignatureScheme.EUFCMA`:
 
-1. **`SteadyMultiHybrid` transport:** bundles steady-growth `PPTCertificate` and per-activation
-   request-cost budget; preserves strict PPT under `compose ρ.toJoint σ` and lifts
-   `HasPolyRequestCost` and `Environment.IsPPT` to `Computational.innerTester ρ.toJoint`.
-2. **Composed `fMultiSyncSigWord` JUC realization (`jucMultiSyncSigProtocol`):**
+1. **Composed `fMultiSyncSigWord` JUC realization (`jucMultiSyncSigProtocol`):**
    `jucMultiSyncSigCompose_execCut_admissible_witness`,
    `jucMultiSyncSigCompose_emulatesOn_execCut_admissible`, `execCap_jucMultiSyncSigHybrid_of_cost`,
    closed `IsPPT encBool` output laws (`isPPT_exec_jucMultiSyncSigCompose_of_cost`), concrete
@@ -38,10 +34,10 @@ compiled via `MultiHybridProtocol.toJoint` over one shared-key `multiSyncSigProt
    `m` and `cap`) with `isOraclePPT_jucMultiSyncSigComposeCutForger`, exact `0`-error endpoints at
    `C = ∅` and `C = Finset.univ`, and zero-error `ConcreteEmulates` over
    `ConcreteProfile.ofPPTBudget` and `ConcreteProfile.ofRuntime` (not `ofFullRuntime`).
-3. **Obstructions & separations:** universal-state `¬ Machine.IsReplyBounded` for
-   `fMultiSyncSigWord`, `fSyncSigWord.multiSessionProtocol`,
-   `fMultiSyncSigWord.multiSessionProtocol`, `multiSyncSigProtocol`, `jucMultiSyncSigProtocol`, and
-   `multiSyncSigSim`, plus echo-doubling separations reusing `juc_echoDoubling_execCut_separation`.
+2. **Obstructions:** universal-state `¬ Machine.IsReplyBounded` for `fMultiSyncSigWord`,
+   `fSyncSigWord.multiSessionProtocol`, `fMultiSyncSigWord.multiSessionProtocol`,
+   `multiSyncSigProtocol`, `jucMultiSyncSigProtocol`, and `multiSyncSigSim`
+   (for any `∃ k, 1 ≤ cap k`).
 
 Model boundary: fixed `m, n ≥ 1`, fixed `rounds`, static corruption, pull-only, untagged-output
 word-port UC over `fMultiSyncNet` (round-`0` rogue-key-capable PKI). No equivalence with ITM JUC
@@ -59,306 +55,7 @@ open DolevStrong
     multiSyncSigBackPort multiSyncSigIdealNetPort fMultiSyncSigWord)
 open scoped ENNReal NNReal
 
-/-! ### 1. `SteadyMultiHybrid` and generic cost-based `toJoint` transport -/
-
-/-- Steady-growth, per-activation request-cost-bounded strict-PPT certificate for a fixed-`m`
-`MultiHybridProtocol` (matching the exact parent hypotheses of
-`isPPT_exec_compose_toJoint_multiSession_of_execCut` and `composeFamily_isPPT_of_steady`). -/
-structure SteadyMultiHybrid {m n : ℕ} [NeZero m] [NeZero n]
-    {In Out NetQ NetR SubIn SubOut : Type}
-    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
-    (subIn : WordPort SubIn SubOut)
-    (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut) where
-  /-- Strict-PPT certificate on the multi-session party interface. -/
-  cert : PPTCertificate ρ (hetMultiPartyInterface fun _ : Fin m => WordPort.party (n := n) subIn)
-    (WordInterface.protocol party raw)
-  /-- Additive state growth does not depend on the oracle reply bound. -/
-  steady : ∀ p b w, cert.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ cert.growth p w
-  /-- Per-activation subroutine request-cost budget (unary output). -/
-  budget : PPTParam n → List Bool → ℕ
-  /-- `budget` is computable in polynomial time. -/
-  budget_poly : ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
-    (encProd (encPPTParam n) encBits) encUnary
-  /-- Every decoded activation emits subroutine queries of total request cost at most `budget`. -/
-  sends : ∀ p (req : (WordInterface.protocol party raw).Channel × List Bool) s,
-    OracleComp.IsCostBounded (hetMultiPartyInterface fun _ : Fin m =>
-        WordPort.party (n := n) subIn).requestCost
-      (((ρ p.secParam p.corrupted).handle
-        ((WordInterface.protocol party raw).decodeQuery req.1 req.2)).run s)
-      (budget p req.2)
-
-section GenericSteady
-variable {m n : ℕ} [NeZero m] [NeZero n] {In Out NetQ NetR SubIn SubOut NQ NR BackQ BackR
-  AdvQ AdvR : Type}
-  {party : WordPort (Fin n × In) (Option Out)} {raw : WordPort NetQ NetR}
-  {subIn : WordPort SubIn SubOut}
-
-private noncomputable def toJointPM : WordInterface.PortMap
-    (hetMultiPartyInterface (m := m) fun _ : Fin m => WordPort.party (n := n) subIn)
-    (WordInterface.net (jointSubPartyPort m n subIn)) where
-  queryMap c := (c.party, ⟨c.session, c.input⟩)
-  replyBack _ r := r
-  channelMap _ := ()
-  wordMap j w := delimit (undelimit w) ++ (delimit (encFinEnum (Fin m) j) ++ dropDelimited w)
-  replyMap _ w := w
-  channelMap_channel _ := rfl
-  wordMap_request c := by
-    change delimit (undelimit (delimit (encFinEnum (Fin n) c.party) ++ subIn.query c.input)) ++
-      (delimit (encFinEnum (Fin m) c.session) ++
-        dropDelimited (delimit (encFinEnum (Fin n) c.party) ++ subIn.query c.input)) = _
-    rw [undelimit_delimit_append, dropDelimited_delimit_append]
-    rfl
-  decodeReply_replyMap _ _ := rfl
-  wordMap_poly := by
-    have _ : ComputableInPolyTime (encFinEnum (Fin m)) (encFinite (Fin m)) encBits := .of_finite _
-    realize_ppt
-  replyMap_poly := by realize_ppt
-
-private noncomputable def certToJoint {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    (hρ : SteadyMultiHybrid party raw subIn ρ) :
-    PPTCertificate ρ.toJoint (WordInterface.net (jointSubPartyPort m n subIn))
-      (WordInterface.protocol party raw) :=
-  let hstep : CertifiedStep hρ.cert (WordInterface.net (jointSubPartyPort m n subIn))
-      (chOut := (WordInterface.protocol party raw).Channel) hρ.cert.growth
-      (fun p ch w st => wordHandle ρ.toJoint (WordInterface.net (jointSubPartyPort m n subIn))
-        (WordInterface.protocol party raw) hρ.cert.codec p (ch, w) st) :=
-    CertifiedStep.byChannel fun ch => (CertifiedStep.adapt
-      (chOut := (WordInterface.protocol party raw).Channel) hρ.cert (toJointPM (m := m) (n := n))
-      _root_.id ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
-      (fun p _ w => List.length_take_le p.replyBound w) ch _root_.id ComputableInPolyTime.id'
-      (fun _ _ => le_rfl)).congr fun p _ w st => by
-        dsimp only [wordHandle, MultiHybridProtocol.toJoint, StateT.run, id_eq,
-          WordInterface.PortMap.adapt, toJointPM]
-        rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-        exact congrArg (fun f => _ <$> ProbOracleComp.lowerWith _ p.replyBound f)
-          (congrArg (OracleComp.interpret · _) (funext fun
-            | .inl _ => rfl
-            | .inr _ => (id_map _).symm))
-  ⟨hρ.cert.codec, hρ.cert.init, hstep.ppt, hρ.cert.normalize, hρ.cert.growth,
-    hρ.cert.growth_poly, fun p req s res hr => hstep.preserve p req.1 req.2 s res hr⟩
-
-private theorem toJoint_sends_le {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    (hρ : SteadyMultiHybrid party raw subIn ρ) (p : PPTParam n)
-    (req : (WordInterface.protocol party raw).Channel × List Bool)
-    (s : (ρ p.secParam p.corrupted).State) :
-    OracleComp.IsCostBounded (WordInterface.net (jointSubPartyPort m n subIn)).requestCost
-      (((ρ.toJoint p.secParam p.corrupted).handle
-        ((WordInterface.protocol party raw).decodeQuery req.1 req.2)).run s)
-      (hρ.budget p req.2 * (2 * m + 3)) := by
-  have hbase := (hρ.sends p req s).mul_of_le (c := 2 * m + 3)
-    (cost' := Sum.elim (fun _ => 0) fun c =>
-      ((jointSubPartyPort m n subIn).query (c.party, ⟨c.session, c.input⟩)).length + 1) fun op => by
-      rcases op with _ | c
-      · exact Nat.zero_le _
-      · have hmod : (encFinEnum (Fin m) c.session).length < m := by
-          simp [encFinEnum_fin_apply, c.session.isLt]
-        have hlen : ((jointSubPartyPort m n subIn).query (c.party, ⟨c.session, c.input⟩)).length ≤
-            ((WordPort.party (n := n) subIn).query (c.party, c.input)).length + 2 * m + 2 := by
-          change (encProd (encFinEnum (Fin n)) (encProd (encFinEnum (Fin m)) subIn.query)
-              (c.party, (c.session, c.input))).length ≤
-            (encProd (encFinEnum (Fin n)) subIn.query (c.party, c.input)).length + 2 * m + 2
-          enc_len
-        change ((jointSubPartyPort m n subIn).query _).length + 1 ≤
-          (((WordPort.party (n := n) subIn).query _).length + 1) * (2 * m + 3)
-        nlinarith
-  exact hbase.interpret fun
-    | .inl c => OracleComp.IsCostBounded.query (spec := probOracleSpec
-        (partySpec n (SubSessionInput (Fin m) SubIn) SubOut)) (Sum.inl c)
-    | .inr c => OracleComp.IsCostBounded.query (spec := probOracleSpec
-        (partySpec n (SubSessionInput (Fin m) SubIn) SubOut))
-        (Sum.inr (c.party, SubSessionInput.mk c.session c.input))
-
-/-- Composing `ρ.toJoint` with any strict-PPT joint subroutine `σ` stays uniform strict PPT when
-`ρ` is `SteadyMultiHybrid`. -/
-theorem SteadyMultiHybrid.isPPT_compose_toJoint
-    {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    (hρ : SteadyMultiHybrid party raw subIn ρ) {subNet : WordPort NQ NR}
-    {σ : Protocol n (SubSessionInput (Fin m) SubIn) SubOut NQ NR}
-    (hσ : σ.IsPPT (jointSubPartyPort m n subIn) subNet) :
-    (compose ρ.toJoint σ).IsPPT party (jointRealNetPort m n raw subIn subNet) := by
-  let subR := WordPort.sum (jointSubPartyPort m n subIn) subNet
-  let cJ := certToJoint hρ
-  let cW := cJ.hybridWrap (nq := subR)
-  have hsub := hσ.corruptRouter (WordPort.computable_partyIndex
-    (subSessionInputPort (WordPort.finDecoder m) subIn))
-  let wb (p : PPTParam n) (w : List Bool) :=
-    hρ.budget p w * (2 * m + 3) + hρ.budget p w.tail * (2 * m + 3) +
-      ((subR.query (subR.queryDecoder.decode w.tail)).length + 3)
-  have hwb : ComputableInPolyTime (fun x : PPTParam n × List Bool => wb x.1 x.2)
-      (encProd (encPPTParam n) encBits) encUnary := by
-    have _ := hρ.budget_poly
-    have _ := subR.queryDecoder.computableInPolyTime.encoding_comp
-    realize_ppt [wb]
-  refine cW.isPPT_comp_of_steady_cost hsub (fun p b w => by
-      dsimp only [cW, PPTCertificate.hybridWrap, cJ, certToJoint]
-      exact Nat.add_le_add (hρ.steady p b w) (hρ.steady p b w.tail)) wb hwb fun p req st => ?_
-  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · dsimp only
-    exact (isCostBounded_liftParty subR (toJoint_sends_le hρ p (.inl (), w) st)).mono (by
-      dsimp only [wb, List.tail_cons]
-      omega)
-  · rcases w with _ | ⟨_ | _, u⟩
-    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inl
-        (ρ.toJoint p.secParam p.corrupted) _ st)).mpr (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_liftParty subR (toJoint_sends_le hρ p (.inr (), []) st))).mono (by
-          dsimp only [wb, List.tail_nil]
-          omega))
-    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inl
-        (ρ.toJoint p.secParam p.corrupted) _ st)).mpr (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_liftParty subR (toJoint_sends_le hρ p (.inr (), u) st))).mono (by
-          dsimp only [wb, List.tail_cons]
-          omega))
-    · exact (congrArg (OracleComp.IsCostBounded _ · _) (hybridWrap_handle_inr_inr
-        (ρ.toJoint p.secParam p.corrupted) (subR.queryDecoder.decode u) st)).mpr
-        (((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query
-          (spec := probOracleSpec (protocolSpec n (SubSessionInput (Fin m) SubIn) SubOut
-            (RoutedNetQ n (SubSessionInput (Fin m) SubIn) NQ) (RoutedNetR SubOut NR)))
-          (Sum.inr (Sum.inr (subR.queryDecoder.decode u))))).mono (by
-            change (subR.query (subR.queryDecoder.decode u)).length + 1 ≤ wb p (true :: u)
-            dsimp only [wb, List.tail_cons]
-            omega))
-
-private theorem toJoint_requestCostBounded {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn
-    SubOut} (hρ : SteadyMultiHybrid party raw subIn ρ) : Machine.IsRequestCostBounded ρ.toJoint
-      (WordInterface.net (jointSubPartyPort m n subIn)) (WordInterface.protocol party raw) := by
-  let b (p : PPTParam n) (w : List Bool) := hρ.budget p w * (2 * m + 3)
-  have _ := hρ.budget_poly
-  refine ⟨b, by simpa only [encUnary_apply, List.length_replicate] using (show ComputableInPolyTime
-    (fun x : PPTParam n × List Bool => b x.1 x.2) (encProd (encPPTParam n) encBits) encUnary by
-      realize_ppt [b]).polyBounded_length, fun p q s => ?_⟩
-  have h := toJoint_sends_le hρ p ((WordInterface.protocol party raw).channel q,
-    (WordInterface.protocol party raw).request q) s
-  rwa [(WordInterface.protocol party raw).decodeQuery_request] at h
-
-/-- `innerTester ρ.toJoint C A Z` inherits `HasPolyRequestCost`. -/
-theorem SteadyMultiHybrid.hasPolyRequestCost_innerTester {ρ : MultiHybridProtocol m n In Out NetQ
-    NetR SubIn SubOut} (hρ : SteadyMultiHybrid party raw subIn ρ) {subNet : WordPort NQ NR}
-    {control : WordPort AdvQ AdvR} {A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n
-      (SubSessionInput (Fin m) SubIn) NQ) (NetR ⊕ RoutedNetR SubOut NR) AdvQ AdvR}
-    (hA_cost : AdversaryRequestCostBounded
-      (WordPort.sum party (jointRealNetPort m n raw subIn subNet)) control A)
-    (C : Finset (Fin n)) {Z : Environment n In Out AdvQ AdvR}
-    (hZ : HasPolyRequestCost party control Z) :
-    HasPolyRequestCost (jointSubPartyPort m n subIn) (WordPort.sum (jointSubPartyPort m n subIn)
-      subNet) (Computational.innerTester ρ.toJoint C A Z) :=
-  ((toJoint_requestCostBounded hρ).routeCorrupt_hybridWrap
-    (WordPort.sum (jointSubPartyPort m n subIn) subNet)).link C
-    (hasPolyRequestCost_absorbAdversary party _ control hA_cost C Z hZ)
-
-/-- `innerTester ρ.toJoint C A Z` inherits `Environment.IsPPT`. -/
-theorem SteadyMultiHybrid.isPPT_innerTester (hparty : ComputableInPolyTime
-    (fun w => (party.queryDecoder.decode w).1) encBits (encFinite (Fin n)))
-    {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    (hρ : SteadyMultiHybrid party raw subIn ρ) {subNet : WordPort NQ NR}
-    {control : WordPort AdvQ AdvR} {A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n
-      (SubSessionInput (Fin m) SubIn) NQ) (NetR ⊕ RoutedNetR SubOut NR) AdvQ AdvR}
-    (hA : A.IsPPT (WordPort.sum party (jointRealNetPort m n raw subIn subNet)) control)
-    (hA_cost : AdversaryRequestCostBounded
-      (WordPort.sum party (jointRealNetPort m n raw subIn subNet)) control A)
-    (C : Finset (Fin n)) {Z : Environment n In Out AdvQ AdvR} (hZ : Z.IsPPT party control)
-    (hZ_cost : HasPolyRequestCost party control Z) :
-    (Computational.innerTester ρ.toJoint C A Z).IsPPT (jointSubPartyPort m n subIn)
-      (WordPort.sum (jointSubPartyPort m n subIn) subNet) :=
-  Computational.innerTester_ppt_of_cuts (HetMultiHybridProtocol.IsPPT.toJoint ⟨hρ.cert⟩) hparty
-    hA hZ ((hA.liftAdversary (party := party)).replyCapOn_of_cost C Z hZ_cost)
-    ((Machine.IsPPTFamily.routeCorrupt hparty ⟨(certToJoint hρ).hybridWrap
-        (nq := WordPort.sum (jointSubPartyPort m n subIn) subNet)⟩).replyCapOn_of_cost C
-      (absorbAdversary C A Z)
-      (hasPolyRequestCost_absorbAdversary party _ control hA_cost C Z hZ_cost))
-
-omit [NeZero n] in
-private theorem hasPolyRequestCost_absorb_of_injectedSize {Q R : Type} (net : WordPort NQ NR)
-    (ctrl : WordPort Q R) (Sim : Adversary n Q R NQ NR) (sz : ∀ κ C, (Sim κ C).State → ℕ)
-    (hinit : ∀ κ C s, s ∈ (Sim κ C).init.eval.support → sz κ C s = 0) (gF mF : ℕ)
-    (hstep : ∀ κ C q s,
-      OracleComp.IsCostBounded (WordInterface.net net).requestCost (((Sim κ C).handle q).run s)
-        ((n * (n + 4) + sz κ C s * (sz κ C s + 2 * n + 5) + 2) *
-          (((ctrl.query q).length + 1) * mF + 1) * mF) ∧
-      ∀ y ∈ OracleComp.support (((Sim κ C).handle q).run s),
-        sz κ C y.2 ≤ sz κ C s + ((ctrl.query q).length + 1) * gF)
-    (C : Finset (Fin n)) {Z : Environment n In Out Q R} (hZ : HasPolyRequestCost party ctrl Z) :
-    HasPolyRequestCost party net (absorbAdversary C Sim Z) := by
-  obtain ⟨B, hB, hZB⟩ := hZ
-  let mStep b := (n * (n + 4) + b * gF * (b * gF + 2 * n + 5) + 2) * ((b + 1) * mF + 1) * mF
-  refine ⟨fun p => B p * max 1 (mStep (B p)), by realize_ppt [mStep], fun κ z => ?_⟩
-  let b := B (κ, z)
-  let gate : Adversary n Q R NQ NR := fun κ' C' => ⟨(Sim κ' C').State, (Sim κ' C').init, fun q s =>
-    if (ctrl.query q).length ≤ b then ((Sim κ' C').handle q).run s
-    else pure (ctrl.replyDecoder.decode [], s)⟩
-  let M₁ := liftAdversary (n := n) (In := In) (Out := Out) (gate κ C)
-  let M₂ := liftAdversary (n := n) (In := In) (Out := Out) (Sim κ C)
-  have hrun (s : (Sim κ C).State) : ∀ {α : Type} {prog : ProbOracleComp (execSpec n In Out Q R) α},
-      prog.QueriesSatisfy (fun q => ((WordInterface.exec party ctrl).request q).length ≤ b) →
-      M₁.runFrom prog s = M₂.runFrom prog s := by
-    intro _ prog hp
-    induction prog using ProbOracleComp.induction generalizing s with
-    | pure _ => rfl
-    | sample_bind k c ih =>
-      have hs (M : Machine (protocolSpec n In Out NQ NR) (execSpec n In Out Q R)) (t : M.State) :=
-        (M.runFrom_bind (ProbOracleComp.sample (ProbComp.unifFin k)) c t).trans
-          ((congrArg (· >>= _) (M.runFrom_sample _ t)).trans (bind_map_left _ _ _))
-      exact (hs M₁ s).trans ((bind_congr fun a =>
-        ih a s ((OracleComp.QueriesSatisfy.liftBind_iff.mp hp).2 a)).trans (hs M₂ s).symm)
-    | query_bind q c ih =>
-      obtain ⟨hq, hc⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-      have hhd : (M₁.handle q).run s = (M₂.handle q).run s := match q with
-        | .inl _ => rfl
-        | .inr _ => congrArg (Machine.liftRightProgram (partySpec n In Out)) (ite_eq_left hq)
-      have hq' (M : Machine (protocolSpec n In Out NQ NR) (execSpec n In Out Q R)) (t : M.State) :=
-        (M.runFrom_bind (ProbOracleComp.query q) c t).trans
-          (congrArg (· >>= _) (M.runFrom_query q t))
-      exact (hq' M₁ s).trans ((congrArg₂ Bind.bind hhd
-        (funext fun y => ih y.1 y.2 (hc y.1))).trans (hq' M₂ s).symm)
-  rw [show absorbAdversary C Sim Z κ z = absorbAdversary C gate Z κ z from (bind_congr fun st =>
-    congrArg (Prod.fst <$> ·) (hrun st (queriesSatisfy_of_cost _ (hZB κ z)))).symm]
-  refine isCostBounded_absorbAdversary_of_growth party net ctrl gate C Z κ z b gF (b * gF) (mStep b)
-    (sz κ C) (fun st hst => hinit κ C st hst ▸ (Nat.zero_add _).le) (fun q st hst => ?_) (hZB κ z)
-  by_cases hq : (ctrl.query q).length ≤ b
-  · obtain ⟨hc, hg⟩ := hstep κ C q st
-    rw [show ((gate κ C).handle q).run st = _ from ite_eq_left hq]
-    exact ⟨hc.mono (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.add_le_add_right
-      (Nat.add_le_add_left (Nat.mul_le_mul hst (by omega)) _) _)
-      (Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.succ_le_succ hq)) _))), hg⟩
-  · rw [show ((gate κ C).handle q).run st = _ from ite_eq_right hq]
-    exact ⟨.pure _ _, fun _ hy => OracleComp.eq_of_mem_supportWith_pure hy ▸ Nat.le_add_right _ _⟩
-
-/-- `jointDemuxRelay` is length-preserving and satisfies `AdversaryRequestCostBounded`. -/
-theorem adversaryRequestCostBounded_jointDemuxRelay (back : WordPort BackQ BackR) :
-    AdversaryRequestCostBounded (WordPort.sum party (jointMultiNetPort m n raw subIn back))
-      (WordPort.sum party (jointHybridNetPort m n raw subIn back))
-      (jointDemuxRelay (m := m) (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        (SubIn := SubIn) (SubOut := SubOut) (BackQ := BackQ) (BackR := BackR)) := by
-  let p₁ := WordPort.sum party (jointHybridNetPort m n raw subIn back)
-  let p₂ := WordPort.sum party (jointMultiNetPort m n raw subIn back)
-  refine ⟨fun _ w => (p₁.query (p₁.queryDecoder.decode w)).length + 1, by
-      have _ := p₁.queryDecoder.computableInPolyTime.encoding_comp
-      simpa only [encUnary_apply, List.length_replicate] using
-        (show ComputableInPolyTime (fun x : PPTParam n × List Bool =>
-          (p₁.query (p₁.queryDecoder.decode x.2)).length + 1)
-          (encProd (encPPTParam n) encBits) encUnary by realize_ppt).polyBounded_length,
-    fun p w _ => ?_⟩
-  let q := p₁.queryDecoder.decode w
-  have hle : (p₂.query (demuxNetQuery q)).length ≤ (p₁.query q).length := by
-    rcases q with _ | _ | ⟨i, ⟨j, x⟩⟩ | ⟨j, bq⟩
-    · exact le_rfl
-    · exact le_rfl
-    · change (true :: true :: (delimit (encFinEnum (Fin m) j) ++
-          (false :: (delimit (encFinEnum (Fin n) i) ++ subIn.query x)))).length ≤
-        (true :: true :: false :: (delimit (encFinEnum (Fin n) i) ++
-          (delimit (encFinEnum (Fin m) j) ++ subIn.query x))).length
-      simp only [List.length_cons, List.length_append]
-      omega
-    · change (true :: true :: (delimit (encFinEnum (Fin m) j) ++ (true :: back.query bq))).length ≤
-        (true :: true :: true :: (delimit (encFinEnum (Fin m) j) ++ back.query bq)).length
-      simp only [List.length_cons, List.length_append]
-      omega
-  refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query (Sum.inr (demuxNetQuery q)))).mono ?_
-  change (p₂.query (demuxNetQuery q)).length + 1 ≤ (p₁.query q).length + 1
-  omega
-
-end GenericSteady
-
-/-! ### 2. `toJoint` JUC composition over `fMultiSyncSigWord` (`jucMultiSyncSigProtocol`) -/
+/-! ### 1. `toJoint` JUC composition over `fMultiSyncSigWord` (`jucMultiSyncSigProtocol`) -/
 
 /-- Fixed-`m` parent hybrid protocol invoking `fMultiSyncSigWord`. -/
 abbrev JucMultiSyncSigHybrid (m n : ℕ) (In Out NetQ NetR : Type) : Type 1 :=
@@ -412,15 +109,18 @@ private theorem hasPolyRequestCost_absorb_hybrid_jucMultiSim (S : WordSignatureS
       (RoutedNetR Out (NetR ⊕ SyncSigRealR n))} (hZ : HasPolyRequestCost party compRealNet Z) :
     HasPolyRequestCost party compHybNet
       (absorbAdversary C (hybridSim (jucMultiSyncSigSim S m n rounds cap)) Z) := by
-  refine hasPolyRequestCost_absorb_of_injectedSize compHybNet compRealNet
+  let gF := 16 * m + 10
+  let mF := 24 * m + 15
+  let mStep b := (n * (n + 4) + b * gF * (b * gF + 2 * n + 5) + 2) * ((b + 1) * mF + 1) * mF
+  refine hasPolyRequestCost_absorb_of_growth party compHybNet compRealNet
     (hybridSim (jucMultiSyncSigSim S m n rounds cap)) (fun _ _ s => s.injectedSize)
     (fun _ _ _ hst => by
-      supp_cases hst [hybridSim, hybridSimMachine, jucMultiSyncSigSim, SyncSigJUC.reindexSim,
+      supp_cases hst [hybridSim, hybridSimMachine, jucMultiSyncSigSim, reindexSim,
         multiSyncSigSim, ProbComp.eval_map] with ⟨_, -, rfl⟩
-      rfl) (16 * m + 10) (24 * m + 15) (fun κ C' q st => ?_) C hZ
-  have h1 (k : ℕ) : k + 1 ≤ (n * (n + 4) + st.injectedSize * (st.injectedSize + 2 * n + 5) + 2) *
-      ((k + 1) * (24 * m + 15) + 1) * (24 * m + 15) :=
-    (show k + 1 ≤ (k + 1) * (24 * m + 15) + 1 by nlinarith).trans
+      rfl) gF mStep (by realize_ppt [mStep]) (fun b κ C' q st hst hq => ?_) C hZ
+  have h1 (k : ℕ) (hk : k ≤ b) : k + 1 ≤ mStep b := by
+    dsimp only [mStep, mF, gF]
+    exact (show k + 1 ≤ (b + 1) * (24 * m + 15) + 1 by nlinarith).trans
       ((Nat.le_mul_of_pos_left _ (by omega)).trans (Nat.le_mul_of_pos_right _ (by omega)))
   have hstEq (q' : RoutedNetQ n In (NetQ ⊕ JucMultiSyncSigIdealQ m n))
       (rMap : RoutedNetR Out (NetR ⊕ SyncSigIdealR n) → RoutedNetR Out (NetR ⊕ SyncSigRealR n)) :
@@ -428,16 +128,19 @@ private theorem hasPolyRequestCost_absorb_hybrid_jucMultiSim (S : WordSignatureS
     fun _ hy => (fun ⟨_, _, h⟩ => (Prod.mk.inj h).2) (OracleComp.mem_supportWith_map_iff.mp hy)
   rcases q with pq | nq | sq
   · exact ⟨((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query (Sum.inr (Sum.inl pq)))).mono
-      (h1 _), fun _ hy => hstEq _ _ _ hy ▸ Nat.le_add_right _ _⟩
+      (h1 _ hq), fun _ hy => hstEq _ _ _ hy ▸ Nat.le_add_right _ _⟩
   · exact ⟨((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (.query (Sum.inr (Sum.inr (Sum.inl nq))))).mono (h1 _),
+      (.query (Sum.inr (Sum.inr (Sum.inl nq))))).mono (h1 _ hq),
       fun _ hy => hstEq _ _ _ hy ▸ Nat.le_add_right _ _⟩
   · have hl : ((jucMultiSyncSigRealNetPort m n).query sq).length + 2 =
         ((compRealNet).query (.inr (.inr sq))).length := rfl
     refine ⟨(isCostBounded_liftSubNet party raw _ ((isCostBounded_jucMultiSyncSigSim S rounds cap κ
         C' sq st).bind fun a => .pure (Sum.inr (Sum.inr a.1), a.2) 0)).mono (by
+          dsimp only [mStep, mF, gF] at hst ⊢
           rw [Nat.add_zero, Nat.mul_assoc]
-          exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by nlinarith)) (by omega)), fun y hy => ?_⟩
+          exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right
+            (Nat.add_le_add_left (Nat.mul_le_mul hst (by omega)) _) _) (by nlinarith)) (by omega)),
+      fun y hy => ?_⟩
     simp only [hybridSim, hybridSimMachine, StateT.run, liftSubNet, OracleComp.support,
       OracleComp.supportWith_interpret] at hy
     obtain ⟨u, hu, hr⟩ := OracleComp.mem_supportWith_bind_iff.mp (show y ∈ OracleComp.support
@@ -445,8 +148,11 @@ private theorem hasPolyRequestCost_absorb_hybrid_jucMultiSim (S : WordSignatureS
           fun a => pure (Sum.inr (Sum.inr a.1), a.2)) from
       OracleComp.supportWith_mono (fun _ _ _ => Set.mem_univ _) _ hy)
     have h' : y.2 = u.2 := (Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hr)).2
-    exact h' ▸ by nlinarith [injectedSize_jucMultiSyncSigSim_step_le S rounds cap κ C' sq st u hu]
+    exact h' ▸ by
+      dsimp only [gF]
+      nlinarith [injectedSize_jucMultiSyncSigSim_step_le S rounds cap κ C' sq st u hu]
 
+omit [NeZero m] in
 private theorem protocolCap_composeMulti_fMultiSyncSigWord_of_cost (rounds : ℕ)
     (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1) encBits
       (encFinite (Fin n))) {ρ : JucMultiSyncSigHybrid m n In Out NetQ NetR}
@@ -687,15 +393,7 @@ end PPTCompose
 
 end MultiCompose
 
-/-! ### 3. Sharp `¬ Machine.IsReplyBounded` obstructions and echo-doubling separations -/
-
-private theorem length_inbox_singleton_gt {n : ℕ} [NeZero n] (r B : ℕ)
-    (ch : SyncSigChain n (List Bool)) (hch : B ≤ ch.msg.length) :
-    B < ((syncSigPartyPort n).reply (some (.inbox r {ch}))).length := by
-  rw [length_syncSigPartyPort_reply]
-  dsimp only
-  rw [encChainSet, length_encSortedFinset, Finset.sum_singleton, length_encSyncSigChain]
-  omega
+/-! ### 2. Sharp `¬ Machine.IsReplyBounded` obstructions -/
 
 private theorem not_isReplyBounded_multiSession_of_inbox {m n : ℕ} [NeZero m] [NeZero n]
     {SubIn BackQ BackR : Type} (F : IdealFunctionality n SubIn (SyncSigOut n (List Bool)) BackQ
@@ -812,25 +510,26 @@ theorem not_isReplyBounded_jucMultiSyncSigProtocol (S : WordSignatureScheme) (m 
           p.corrupted).handle (.inr z)).run s)))
         (by simp [jucPackMultiNetQ, jucPackSid_unpack, e])).mpr hx)
 
-/-- Universal-state `Machine.IsReplyBounded` fails for `multiSyncSigSim` when `1 ≤ cap 0`. -/
+/-- Universal-state `Machine.IsReplyBounded` fails for `multiSyncSigSim` when `∃ k, 1 ≤ cap k`. -/
 theorem not_isReplyBounded_multiSyncSigSim (S : WordSignatureScheme) (n rounds : ℕ) [NeZero n]
-    (cap : ℕ → ℕ) (hcap : 1 ≤ cap 0) :
+    (cap : ℕ → ℕ) (hcap : ∃ k, 1 ≤ cap k) :
     ¬ Machine.IsReplyBounded (multiSyncSigSim S n rounds cap)
       (WordInterface.net (multiSyncSigIdealNetPort n))
       (WordInterface.net (multiSyncSigRealNetPort n)) := by
+  obtain ⟨k, hk⟩ := hcap
   rintro ⟨bound, -, hle⟩
   let i0 : Fin n := ⟨0, NeZero.pos n⟩
-  obtain ⟨keys, _⟩ := (sampleHonestKeysBounded S n 0 {i0}).eval.support_nonempty
-  let p : PPTParam n := ⟨0, 0, {i0}⟩
+  obtain ⟨keys, _⟩ := (sampleHonestKeysBounded S n k {i0}).eval.support_nonempty
+  let p : PPTParam n := ⟨k, 0, {i0}⟩
   let k0 : MultiBCSid n := ⟨0, i0⟩
   let pk := List.replicate (bound p) false
-  let st : MultiSyncSigSimState S n 0 :=
+  let st : MultiSyncSigSimState S n k :=
     { keys, sessions := [(k0, { corrupt := {i0}, pks := fun _ => some pk })] }
   have h1 := hle p (.inr (.inr (.inr (k0, .inspectKey i0)))) st
     (.inr (.inr (.inr (.key (some pk)))), st) (by
       simp only [multiSyncSigSim, multiSyncSigNetQFits, multiSyncSigFullNetQEquiv,
         MultiSyncSigSimState.getSession, syncSigSim, p, st, k0, Finset.mem_singleton, ↓reduceIte,
-        show 0 < cap 0 by omega, decide_true, ProbOracleComp.lowerWith]
+        show 0 < cap k by omega, decide_true, ProbOracleComp.lowerWith]
       rfl)
   have h2 := length_inspectKey_some_gt (n := n) pk
   simp only [WordInterface.net,
@@ -839,62 +538,7 @@ theorem not_isReplyBounded_multiSyncSigSim (S : WordSignatureScheme) (n rounds :
     List.length_replicate] at h1 h2
   omega
 
-/-- Echo-doubling `Profile.execCut` separation predicate. -/
-@[expose] def JucEchoDoublingSep {m n : ℕ} [NeZero m] [NeZero n]
-    {In Out NetQ NetR SubIn SubOut BackQ BackR : Type} (party : WordPort (Fin n × In) (Option Out))
-    (raw : WordPort NetQ NetR) (subIn : WordPort SubIn SubOut) (back : WordPort BackQ BackR)
-    (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
-    (F : IdealFunctionality n SubIn SubOut BackQ BackR) (C : Finset (Fin n)) : Prop :=
-  let bp := WordPort.ofDecoder Decoder.bits Decoder.bits
-  let netJ := WordPort.sum party (jointHybridNetPort m n raw subIn back)
-  let netM := WordPort.sum party (jointMultiNetPort m n raw subIn back)
-  ∃ (A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
-      (SubSessionBackdoor (Fin m) BackQ)) (NetR ⊕ RoutedNetR SubOut BackR) (List Bool)
-      (List Bool)) (Z : Environment n In Out (List Bool) (List Bool)),
-    (Computational.Profile.all netJ).Eligible bp A ∧
-    (Computational.Profile.all netM).Eligible bp (compSim jointDemuxRelay A) ∧
-    (Computational.Profile.all netJ).Tests party bp A C Z ∧
-    (Computational.Profile.all netM).Tests party bp (compSim jointDemuxRelay A) C Z ∧
-    ¬ Computational.AdversaryCap party netJ bp A C Z ∧
-    ¬ Computational.AdversaryCap party netM bp (compSim jointDemuxRelay A) C Z ∧
-    ¬ (Computational.Profile.execCut party (jointHybridNetPort m n raw subIn back) bp
-        (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol)).Tests party bp A C Z ∧
-    ¬ (Computational.Profile.execCut party (jointMultiNetPort m n raw subIn back) bp
-        (composeMulti ρ F.toProtocol)).Tests party bp (compSim jointDemuxRelay A) C Z
-
-section EchoSep
-variable {m n : ℕ} [NeZero m] [NeZero n] {In Out NetQ NetR : Type}
-  (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
-
-/-- Echo-doubling `Profile.execCut` separation on `fMultiSyncSigWord`. -/
-theorem jucMultiSyncSig_echoDoubling_execCut_separation (rounds : ℕ) (cap msgCap : ℕ → ℕ)
-    (ρ : JucMultiSyncSigHybrid m n In Out NetQ NetR) (C : Finset (Fin n)) :
-    JucEchoDoublingSep party raw (multiSyncSigInPort n) (multiSyncSigBackPort n) ρ
-      (fMultiSyncSigWord n rounds cap msgCap) C :=
-  juc_echoDoubling_execCut_separation party raw (multiSyncSigInPort n) (multiSyncSigBackPort n)
-    ρ (fMultiSyncSigWord n rounds cap msgCap) C
-
-/-- Echo-doubling `Profile.execCut` separation on `fSyncSigWord`. -/
-theorem jucSyncSig_echoDoubling_execCut_separation (sender : Fin n) (rounds : ℕ)
-    (ρ : MultiHybridProtocol m n In Out NetQ NetR (SyncSigIn n (List Bool))
-      (SyncSigOut n (List Bool))) (C : Finset (Fin n)) :
-    JucEchoDoublingSep party raw (syncSigInPort n) (syncSigBackPort n) ρ
-      (fSyncSigWord n sender rounds) C :=
-  juc_echoDoubling_execCut_separation party raw (syncSigInPort n) (syncSigBackPort n)
-    ρ (fSyncSigWord n sender rounds) C
-
-/-- Echo-doubling `Profile.execCut` separation on `fsyncSig`. -/
-theorem jucFsyncSig_echoDoubling_execCut_separation (sender : Fin n) (rounds : ℕ)
-    (ρ : MultiHybridProtocol m n In Out NetQ NetR (SyncSigIn n (List Bool))
-      (SyncSigOut n (List Bool))) (C : Finset (Fin n)) :
-    JucEchoDoublingSep party raw (syncSigInPort n) (syncSigBackPort n) ρ
-      (fsyncSig n sender rounds (List Bool)) C :=
-  juc_echoDoubling_execCut_separation party raw (syncSigInPort n) (syncSigBackPort n)
-    ρ (fsyncSig n sender rounds (List Bool)) C
-
-end EchoSep
-
-/-! ### 4. Closed non-vacuous inline witnesses (`<= 35L` each) -/
+/-! ### 3. Closed non-vacuous inline witnesses (`<= 35L` each) -/
 
 private abbrev unitNetPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
 
@@ -1048,7 +692,6 @@ private example (S : WordSignatureScheme)
       (SyncSigOut 2 (List Bool)) Unit Unit Unit Unit)
     (Z : Environment 2 (SubSessionInput (Fin 3) (MultiSyncSigIn 2))
       (SyncSigOut 2 (List Bool)) Unit Unit) (draw : Computational.Sampler) (κ : ℕ) :
-    let p := jointSubPartyPort 3 2 (multiSyncSigInPort 2)
     let C : Finset (Fin 2) := {⟨1, by omega⟩}
     let F := fMultiSyncSigWord 2 1 (fun _ => 5) (fun _ => 8)
     Game.advantage (Computational.sampled (exec (compose (fwdMulti 3 2 _ _).toJoint
@@ -1058,13 +701,10 @@ private example (S : WordSignatureScheme)
             A)) C Z) draw κ) ≤
       1 * Game.succProbability (S.eufCmaGame (multiSyncSigForger S 2 1 (fun _ => 15) (fun _ => 8)
         C (jucMultiSyncSigLiftEnv 3 (Computational.innerTester (fwdMulti 3 2 _ _).toJoint C A Z))
-        draw) κ).eval ∧
-    JucEchoDoublingSep p unitNetPort (multiSyncSigInPort 2) (multiSyncSigBackPort 2)
-      (fwdMulti 3 2 _ _) F C :=
-  ⟨by simpa only [Finset.card_singleton, Nat.reduceSub, Nat.cast_one] using
-      advantage_jucMultiSyncSigCompose_le_eufCma S 1 (fun _ => 5) (fun _ => 8) (fwdMulti 3 2 _ _) A
-        ({⟨1, by omega⟩} : Finset (Fin 2)) Z draw κ,
-    jucMultiSyncSig_echoDoubling_execCut_separation _ _ 1 _ _ _ _⟩
+        draw) κ).eval := by
+  simpa only [Finset.card_singleton, Nat.reduceSub, Nat.cast_one] using
+    advantage_jucMultiSyncSigCompose_le_eufCma S 1 (fun _ => 5) (fun _ => 8) (fwdMulti 3 2 _ _) A
+      ({⟨1, by omega⟩} : Finset (Fin 2)) Z draw κ
 
 end Cslib.Crypto.Protocols.UC
 end
