@@ -76,7 +76,7 @@ def Block.scatter (block : Block n M) (index value : Fin n → Expr) : Stage P :
 /-- The destinations are exclusive if the computed indices are injective. -/
 theorem Block.scatter_spec (block : Block n M) (lanes : n ≤ P)
     {index value : Fin n → Expr} {memory : Memory M w} {dest : Fin n → Fin n}
-    {data : Fin n → ℕ} {t r s u : ℕ} (width : M ≤ 2 ^ w)
+    {data : Fin n → ℕ} {t r s u : ℕ} (addresses : ∀ i, Fits w (block.cell i).val)
     (unique : Function.Injective dest)
     (loc : ∀ i, Evaluates memory (index i) (dest i).val t r)
     (eval : ∀ i, Evaluates memory (value i) (data i) s u) (rule : WriteRule) :
@@ -90,7 +90,7 @@ theorem Block.scatter_spec (block : Block n M) (lanes : n ≤ P)
     lanes (List.nodup_finRange n) (fun i _ => block.cell (dest i)) (fun i _ => data i) ?_
     (fun _ _ _ _ eq => unique (block.cell_injective eq)) (fun i _ => ⟨_, rfl⟩)).map ?_
   · intro i _
-    have fit : Fits w (block.base + (dest i).val) := (block.cell (dest i)).isLt.trans_le width
+    have fit : Fits w (block.base + (dest i).val) := addresses (dest i)
     have addr := (loc i).bin (op := .add)
       (.literal memory (fit.of_le (Nat.le_add_right _ _)))
       (show Fits w ((dest i).val + block.base) by rwa [Nat.add_comm])

@@ -291,7 +291,7 @@ def finish (T : Tables (size n m) M) (R : ℕ) : Program P :=
 /-- Reuse the links and cyclic successors of `stored`. The current marks need only
 select a forest contained in those lists. -/
 theorem finish_spec (h : T.Holds ρ memory)
-    (workers : 7 * Cole.bankSize (Nat.clog 2 (n + 2 * m)) ≤ P) (width : M ≤ 2 ^ w)
+    (ln : n ≤ P) (ld : 2 * m + 2 * m ≤ P) (width : M ≤ 2 ^ w)
     (hr : 2 * m ≤ 2 ^ R) {ends : Fin m → Sym2 (Fin n)} {lv rv : Fin m → Fin n}
     {F : Set (Fin m)} (hends : ∀ j, ends j = s(lv j, rv j))
     (hl : ∀ j : Fin m, ρ .left j = lv j) (hr' : ∀ j : Fin m, ρ .right j = rv j)
@@ -304,7 +304,7 @@ theorem finish_spec (h : T.Holds ρ memory)
         (∀ v, lab (lab v) = lab v) ∧ ∀ v v', lab v = lab v' ↔ Joins ends F v v') := by
   have fit := (Cole.padded_fits (n := n + 2 * m) (T.block .scratch) width).of_le
     (Nat.le_pow_clog Nat.one_lt_two _)
-  obtain ⟨ln, lm, ld⟩ := lanes_le workers
+  have lm : 2 * m ≤ P := (Nat.le_add_right _ _).trans ld
   refine (Tables.assign_spec (a := Name.ptr) h lm width (tour_spec fit hr hn) .crew).seqWithin
     (Set.subset_union_right.trans Set.subset_union_left) ?_
   intro s hp
@@ -363,8 +363,8 @@ theorem program_spec (h : T.Holds ρ memory)
   rw [← hleft] at hl
   rw [← hright] at hr'
   rw [← hmark] at hm
-  exact finish_spec hs workers width hr hends hl hr' hm forest (fun j hj => (hm j).2 hj)
-    hv hlinks hn
+  obtain ⟨ln, _, ld⟩ := lanes_le workers
+  exact finish_spec hs ln ld width hr hends hl hr' hm forest (fun j hj => (hm j).2 hj) hv hlinks hn
 
 /-- Exact time budget. Choosing `R = Nat.clog 2 (n + 2 * m)` gives logarithmic time. -/
 theorem limit_time (n m M R : ℕ) :
@@ -402,7 +402,7 @@ theorem sum_size (n m : ℕ) : (names.map (size n m)).sum =
   omega
 
 /-- A packed layout using at most 23 padded arrays, with the input at the start. -/
-def packed (n m : ℕ) : Tables (size n m) (23 * Cole.padded (n + 2 * m)) :=
+@[expose] def packed (n m : ℕ) : Tables (size n m) (23 * Cole.padded (n + 2 * m)) :=
   Tables.packed _ mem_names ⟨0, by
     have hp : n + 2 * m ≤ Cole.padded (n + 2 * m) := Nat.le_pow_clog Nat.one_lt_two _
     rw [sum_size]

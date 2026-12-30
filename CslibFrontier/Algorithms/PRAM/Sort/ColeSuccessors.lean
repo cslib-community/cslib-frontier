@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.PRAM.Sort.ColePermutation
 import CslibFrontier.Computability.PRAM.BlockWrite
-import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # Linking equal keys in input order
@@ -79,44 +78,6 @@ theorem nextSlot_le {key : Fin n → ℕ} {x y : Fin n} (lt : x < y) (same : key
   rw [nextSlot, Equiv.symm_apply_apply, runNext, dite_eq_left h]
   exact (ite_eq_left eq).trans_le (Tuple.isStable_sort key (show k ≤ j from hij) (eq.trans same))
 
-private def packedRead (scratch : Block (permutationWords n) M) (i : Fin n) : Expr :=
-  .readAt ((permutationOutput scratch).cell (i.castLE (Nat.le_pow_clog Nat.one_lt_two n)))
-
-/-- Recover an original slot from a tagged output word. -/
-def sourceCode (scratch : Block (permutationWords n) M) (i : Fin n) : Expr :=
-  .bin .mod (packedRead scratch i) (.literal (padded n))
-
-/-- Recover the primary key from a tagged output word. -/
-def keyAt (scratch : Block (permutationWords n) M) (i : Fin n) : Expr :=
-  .bin .div (packedRead scratch i) (.literal (padded n))
-
-/-- Read the original slot and the primary key out of each word of a sorted prefix. -/
-theorem permutation_reads {scratch : Block (permutationWords n) M} {mem : Memory M w}
-    {key : Fin n → ℕ} (width : M ≤ 2 ^ w)
-    (sorted : ∀ i, (mem ((permutationOutput scratch).cell
-      (i.castLE (Nat.le_pow_clog Nat.one_lt_two n)))).val =
-        packedKey (padded n) (key (Tuple.sort key i)) (Tuple.sort key i).val) :
-    (∀ i, Evaluates mem (sourceCode scratch i) (Tuple.sort key i).val 4 2) ∧
-    ∀ i, Evaluates mem (keyAt scratch i) (key (Tuple.sort key i)) 4 2 := by
-  have size := padded_fits scratch width
-  have fits : n ≤ padded n := Nat.le_pow_clog Nat.one_lt_two n
-  have lit := Evaluates.literal mem size
-  have get (i : Fin n) := Evaluates.readAt mem
-    ((permutationOutput scratch).cell (i.castLE fits)) (Fin.val_lt_of_le _ width)
-  have src (i : Fin n) : Evaluates mem (sourceCode scratch i) (Tuple.sort key i).val 4 2 := by
-    have residue := (get i).bin (op := .mod) lit
-      (size.of_le (Nat.mod_lt _ (Nat.two_pow_pos _)).le)
-    rw [WordRAM.BinOp.eval, sorted, packedKey,
-      Nat.mul_add_mod_of_lt ((Tuple.sort key i).isLt.trans_le fits)] at residue
-    exact residue
-  have keys (i : Fin n) : Evaluates mem (keyAt scratch i) (key (Tuple.sort key i)) 4 2 := by
-    have quot := (get i).bin (op := .div) lit
-      ((mem _).property.of_le (Nat.div_le_self _ _))
-    rw [WordRAM.BinOp.eval, sorted, packedKey,
-      Nat.mul_add_div_of_lt _ ((Tuple.sort key i).isLt.trans_le fits)] at quot
-    exact quot
-  exact ⟨src, keys⟩
-
 private def nextCode (scratch : Block (permutationWords n) M) (i : Fin n) : Expr :=
   if h : i.val + 1 < n then
     let j : Fin n := ⟨i.val + 1, h⟩
@@ -166,9 +127,9 @@ theorem linkProgram_spec (scratch : Block (permutationWords n) M) (output : Bloc
     keySpace read).seq ?_
   intro mem sorted
   have size := padded_fits scratch width
-  obtain ⟨src, keys⟩ := permutation_reads (scratch := scratch) (key := key) width sorted
+  obtain ⟨src, keys⟩ := permutation_reads (scratch := scratch) width sorted
   have lanes : n ≤ P := by simpa using fieldLanes (f := 1) workers (by decide)
-  refine (output.scatter_spec lanes width
+  refine (output.scatter_spec lanes (fun i => Fin.val_lt_of_le (output.cell i) width)
     (Tuple.sort key).injective src (next_eval size src keys) .crew).map ?_
   intro after done i
   simpa only [Equiv.apply_symm_apply, nextSlot] using done ((Tuple.sort key).symm i)
