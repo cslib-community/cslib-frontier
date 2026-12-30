@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.GapLabelCover
 import CslibFrontier.Computability.Complexity.FineGrained.GapLabelCoverRepeated
 import CslibFrontier.Computability.Complexity.FineGrained.GapLin
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxCut
+import CslibFrontier.Computability.Complexity.FineGrained.GapMaxExactThreeLin
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxExactThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxTwoSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapSetCover
@@ -492,6 +493,50 @@ register_result "sh-max-lin-search-approximation" where
     seeded clock includes seed preparation. The same bound holds when the approximation \
     guarantee is required only for systems with at most three occurrences per equation."
 
+register_result "sh-max-lin-half-approximation" where
+  title := "Width-three MaxLin approximation lower bounds above one half"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Hastad2001,
+      theorem := "Theorem 5.4 (gap reduction background)",
+      locator := "§5, author PDF pp. 27–29" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.exists_gapLin_widthThree_power_lower_bounds,
+    Cslib.Complexity.exists_maxLin_widthThree_approximation_power_lower_bounds
+  ]
+  scope := "On binary-encoded Boolean systems of width at most three, the decision result \
+    separates value at least 1 − δ from value strictly below 1/2 + ε for positive separated \
+    δ and ε. For each retained fraction ρ > 1/2, the search result rules out returning an \
+    assignment meeting that fraction of optimum. Each result gives a positive k, depending on \
+    the gap or ratio, for which SH and randomized SH rule out deterministic and bounded-error \
+    algorithms, respectively, in 2^O((m + 1)^p) times a polynomial in the encoded input length \
+    for 0 < p < 1/k. The measure m counts listed equations and the search output follows the \
+    compressed variable labels."
+
+register_result "sh-gap-max-exact-three-lin" where
+  title := "SH and randomized SH equation-count lower bounds for Max-E3LIN-2"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Hastad2001,
+      theorem := "Theorem 5.4 (gap reduction background)",
+      locator := "§5, author PDF pp. 27–29" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (gap transfer background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.exists_gapExactThreeLin_power_lower_bounds]
+  scope := "For fixed δ, ε > 0 with 1/2 + ε < 1 − δ, some k ≥ 1 gives a lower bound for \
+    distinguishing value at least 1 − δ from value at most 1/2 + ε. Every equation uses three \
+    distinct variables. Under SH and randomized SH, respectively, deterministic and \
+    bounded-error seeded multitape solvers cannot run in time 2^O((m + 1)^p) times a polynomial \
+    in the encoded input length for 0 < p < 1/k, where m counts listed parity equations."
+
 register_result "sh-gap-max-exact-three-sat" where
   title := "SH and randomized SH clause-count lower bounds for perfect-completeness Max-E3SAT"
   topic := "fine-grained complexity"
@@ -505,12 +550,19 @@ register_result "sh-gap-max-exact-three-sat" where
       locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
   ]
   theorems := [Cslib.Complexity.exists_gapMaxExactThreeSAT_one_power_lower_bounds]
+  corollaries := [
+    Cslib.Complexity.exists_maxExactThreeSAT_satisfiable_approximation_power_lower_bounds
+  ]
   scope := "For every ε in (0, 1/8), some d ≥ 1 gives a lower bound for distinguishing \
     satisfiable formulas from formulas of value at most 7/8 + ε, with exactly three distinct \
     variables per clause in both branches. Under SH and randomized SH, respectively, \
     deterministic and bounded-error seeded multitape solvers cannot run in time \
     2^O((m + 1)^p) times a polynomial in encoded formula length for 0 < p < 1/d, where m \
-    counts listed clauses."
+    counts listed clauses. For every approximation factor 1 ≤ r < 8/7, the search corollary \
+    gives a positive d for which the same power range rules out returning an assignment \
+    satisfying at least m/r clauses on satisfiable distinct-variable exact 3-CNF. The search \
+    uses first-occurrence assignment bits and has error zero under SH or at most one third \
+    under randomized SH."
 
 register_result "sh-gap-max-two-sat" where
   title := "Gap Max-2SAT clause-count lower bounds under SH and randomized SH"
