@@ -23,9 +23,10 @@ along the iteration. The constant depends only on the block tables.
 The room of a frame is affine in its volume by `NativeBlock.exists_roomBound_le`, its frontier and
 the next cursor's base are at most its cursor's base plus a constant times its volume by
 `NativeBlock.linkedBase_le`, and the other words of its refresh admission are at most its refresh
-maxima, plus the end of its raw refresh indices, plus a constant times its volume times the square
-of its terminal width. An induction on the visits sums these bounds, since the volume never grows
-from one visit to the next by `BlockTables.positions_eq`.
+maxima, plus the end of its raw refresh indices, plus its volume times the square of its terminal
+width times the same words for one base, no suffix lanes and the zero cursor. An induction on the
+visits sums these bounds, since the volume never grows from one visit to the next by
+`BlockTables.positions_eq`.
 
 Separately, every frame of `NativeBlock.publicLayouts` has at most the input volume, and its two
 private tapes end at or below the reservations `NativeBlock.guessSize` and
@@ -88,66 +89,49 @@ open NativeBlock ForbiddenRows
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D)
 
-/-- For fixed block tables there is a constant `A` such that, for every frame `x` with
-`0 < x.n`, `scanBound` is at most the start of the refresh maxima, plus the end
-`x.raw + x.indexWords T` of the raw refresh indices, plus `A` times the volume
-`x.n * 2 ^ x.suffix` times `(middleBound T x + 1) ^ 2`. -/
-private theorem exists_scanBound_le :
-    ∃ A, ∀ x : FrameLayout, 0 < x.n →
-      scanBound T x ≤ (x.arena T).refreshArrays.maxima + (x.raw + x.indexWords T) +
-        x.n * 2 ^ x.suffix * (middleBound T x + 1) ^ 2 * A := by
-  let b := beforeRefresh T.degrees.tail (2 ^ tagBits (2 ^ T.degrees.headD T.port))
-  let ports := 2 ^ T.port
-  let old := 2 * (ports * ports)
-  let stride := ports * Fintype.card D
-  let P := T.power + Finset.univ.sup fun z => (T.table z).bound
-  let a₂ := 2 ^ T.degrees.headD T.port * T.portRate.den * (stride * P ^ 2) +
-    ports * (-T.portRate.num).toNat * old
-  let a₃ := ports * T.portRate.num.toNat * old + ports * T.portRate.den * T.portCharge
-  let A := b * (2 + old) + old + stride + T.resolution + P + a₂ + a₃
-  refine ⟨A, fun x pos => ?_⟩
-  generalize hW : middleBound T x = W
-  generalize hQ : x.n * 2 ^ x.suffix * (W + 1) ^ 2 = Q
-  have sq : (W + 1) ^ 2 ≤ Q :=
-    hQ ▸ Nat.le_mul_of_pos_left _ (Nat.mul_pos pos (Nat.two_pow_pos _))
-  have const (e : ℕ) : e ≤ Q * e := Nat.le_mul_of_pos_left e ((pow_pos W.succ_pos 2).trans_le sq)
-  have key {y e : ℕ} (hy : y ≤ Q * e) (he : e ≤ A) :
-      y ≤ (x.arena T).refreshArrays.maxima + (x.raw + x.indexWords T) + Q * A :=
-    (hy.trans (Nat.mul_le_mul_left Q he)).trans (Nat.le_add_left ..)
-  have oldW : old * W ^ 2 ≤ Q * old := by
-    rw [Nat.mul_comm Q]
-    exact Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left W.le_succ 2).trans sq)
-  have bQ : (W + 1) * T.power + (W + 1) * Finset.univ.sup (fun z => (T.table z).bound) ≤ Q * P :=
-    (Nat.mul_add ..).symm.trans_le
-      (Nat.mul_le_mul_right P ((Nat.le_self_pow two_ne_zero _).trans sq))
-  have b2 : ((W + 1) * T.power + (W + 1) * Finset.univ.sup (fun z => (T.table z).bound)) ^ 2 ≤
-      Q * P ^ 2 := by
-    rw [← Nat.mul_add, mul_pow]
-    exact Nat.mul_le_mul_right _ sq
-  simp only [scanBound, hW, max_le_iff]
-  refine ⟨⟨?_, ?_⟩, ⟨key (const _) (by omega), key bQ (by omega)⟩, key oldW (by omega), ?_, ?_⟩
-  · change (x.arena T).refreshArrays.maxima + x.nodes T * 2 ^ x.suffix +
-      x.nodes T * 2 ^ x.suffix + x.nodes T * 2 ^ x.suffix * old + old ≤ _
-    have hr : x.nodes T * 2 ^ x.suffix ≤ Q * b := by
-      rw [show x.nodes T = x.n * b from beforeRefresh_scale .., Nat.mul_right_comm]
-      exact Nat.mul_le_mul_right b (hQ ▸ Nat.le_mul_of_pos_right _ (pow_pos W.succ_pos 2))
-    generalize x.nodes T * 2 ^ x.suffix = r at hr ⊢
-    have := Nat.mul_le_mul_left Q (show b * (2 + old) + old ≤ A by omega)
-    have : r + r + r * old + old ≤ Q * (b * (2 + old) + old) := by
-      nlinarith [Nat.mul_le_mul_right old hr, const old]
-    omega
+/-- The frame with one base, no suffix lanes, the zero cursor and no raw refresh indices: every
+frame's refresh admission scales from it. -/
+private def unitFrame : FrameLayout := ⟨1, 0, ⟨⟨0, 0, 0, 0⟩, 0, 0, 0, 0⟩, 0, 0⟩
+
+/-- For every frame `f` with `0 < f.n`, `scanBound` is at most the start of the refresh maxima,
+plus the end `f.raw + f.indexWords T` of the raw refresh indices, plus the volume
+`f.n * 2 ^ f.suffix` times `(f.cursor.widthBound + 1) ^ 2` times the `scanBound` of
+`unitFrame`. -/
+private theorem scanBound_le_unit (f : FrameLayout) (pos : 0 < f.n) :
+    scanBound T f ≤ (f.arena T).refreshArrays.maxima + (f.raw + f.indexWords T) +
+      f.n * 2 ^ f.suffix * (f.cursor.widthBound + 1) ^ 2 * scanBound T unitFrame := by
+  have mid : middleBound T f = middleBound T unitFrame * (f.cursor.widthBound + 1) := by
+    simp [middleBound, unitFrame]
+  have hr : f.nodes T * 2 ^ f.suffix =
+      f.n * 2 ^ f.suffix * (unitFrame.nodes T * 2 ^ unitFrame.suffix) := by
+    simp [FrameLayout.nodes, unitFrame, beforeRefresh_scale]
+    ring
+  have v1 : 1 ≤ f.n * 2 ^ f.suffix := Nat.mul_pos pos (Nat.two_pow_pos _)
+  have W1 : 1 ≤ f.cursor.widthBound + 1 := Nat.succ_pos _
+  simp only [scanBound, FrameLayout.indexWords, mid, hr, ← Nat.mul_max_mul_left, ← max_add_add_left]
+  generalize f.n * 2 ^ f.suffix = v at *
+  generalize f.cursor.widthBound + 1 = W at *
+  generalize middleBound T unitFrame = m
+  generalize unitFrame.nodes T * 2 ^ unitFrame.suffix = r
+  generalize 2 * (2 ^ T.port * 2 ^ T.port) = o
+  have up {a b c : ℕ} (h : a ≤ W ^ 2 * b) : a ≤ c + v * W ^ 2 * b :=
+    le_add_left (h.trans (Nat.mul_le_mul_right b (Nat.le_mul_of_pos_left _ v1)))
+  have b4 : (m * W + 1) * T.power + (m * W + 1) * Finset.univ.sup (fun z => (T.table z).bound) ≤
+      W * ((m + 1) * T.power + (m + 1) * Finset.univ.sup fun z => (T.table z).bound) := by
+    nlinarith
+  refine max_le_max (max_le_max ?_ ?_)
+    (max_le_max (max_le_max ?_ ?_) (max_le_max ?_ (max_le_max ?_ ?_)))
+  · nlinarith [Nat.mul_le_mul_right (r + r + r * o + o) (Nat.le_mul_of_pos_right v (pow_pos W1 2)),
+      Nat.le_mul_of_pos_left o v1, Nat.zero_le (v * r * (2 ^ T.port * Fintype.card D)),
+      Nat.zero_le (v * W ^ 2 * (unitFrame.arena T).refreshArrays.maxima)]
   · exact Nat.add_le_add (Nat.le_add_left _ _)
-      ((const stride).trans (Nat.mul_le_mul_left Q (by omega)))
-  · refine key (e := a₂) ?_ (by omega)
-    calc _ ≤ 2 ^ T.degrees.headD T.port * T.portRate.den * (stride * (Q * P ^ 2)) +
-          ports * (-T.portRate.num).toNat * (Q * old) := by gcongr
-      _ = _ := by ring
-  · refine key (e := a₃) ?_ (by omega)
-    calc _ ≤ ports * T.portRate.num.toNat * (Q * old) +
-          ports * T.portRate.den * (Q * T.portCharge) := by
-          gcongr
-          exact const _
-      _ = _ := by ring
+      ((Nat.le_add_left _ _).trans (Nat.le_mul_of_pos_left _ (Nat.mul_pos v1 (pow_pos W1 2))))
+  all_goals refine up ?_
+  all_goals linarith [Nat.le_mul_of_pos_left T.resolution (pow_pos W1 2),
+    b4.trans (Nat.mul_le_mul_right _ (Nat.le_self_pow two_ne_zero W)),
+    Nat.mul_le_mul_left (2 ^ T.degrees.headD T.port * T.portRate.den *
+      (2 ^ T.port * Fintype.card D)) (Nat.pow_le_pow_left b4 2),
+    Nat.le_mul_of_pos_left (2 ^ T.port * T.portRate.den * T.portCharge) (pow_pos W1 2)]
 
 /-- For fixed block tables there is a constant `K` such that every frame `y` with `0 < y.n` asks
 to fit at most `y.cursor.base + y.raw` plus `K` times its volume `y.n * 2 ^ y.suffix` times
@@ -158,56 +142,39 @@ private theorem exists_frame_le :
       frameBound T y ≤ y.cursor.base + y.raw +
           y.n * 2 ^ y.suffix * (y.cursor.widthBound + 1) ^ 2 * K ∧
         (y.nextCursor T).base + y.indexWords T ≤ y.cursor.base + y.n * 2 ^ y.suffix * K := by
-  have next (y : FrameLayout) :
-      (y.nextCursor T).base ≤ linkedAdvance T y.n y.suffix y.cursor.base := by
+  obtain ⟨R, hR⟩ := exists_roomBound_le T.grid T.port T.degrees.tail (T.degrees.headD T.port)
+  refine ⟨linkedAdvance T 1 0 0 + unitFrame.indexWords T + R + scanBound T unitFrame +
+    T.fieldGrowth, fun y pos => ?_⟩
+  have nb : (y.nextCursor T).base ≤ y.cursor.base + y.n * 2 ^ y.suffix * linkedAdvance T 1 0 0 := by
+    refine le_trans ?_ (linkedBase_le _ _ _ _ _ _ _ _ pos)
     have bases : T.nextBases y.n ≤ y.nodes T * 2 ^ T.port := by
       cases h : T.degrees <;> simp [BlockTables.nextBases, FrameLayout.nodes, h, beforeRefresh,
         Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)]
     have := Nat.mul_le_mul_right (2 ^ T.degrees.headD T.port) bases
     simp only [FrameLayout.nextCursor, FrameLayout.frontier, FrameLayout.work, FrameLayout.arena,
-      linkedAdvance, linkedBase, entryCursor, workspace, NativeNextLabels.frontier,
+      linkedBase, entryCursor, workspace, NativeNextLabels.frontier,
       NativeNextLabels.scratchBase, NativeNextLabels.labelBase, NativeChildGraph.rawGraph,
       show beforeRefresh (T.degrees.headD T.port :: T.degrees.tail) y.n = y.nodes T from rfl]
     omega
-  obtain ⟨A, hA⟩ := exists_scanBound_le T
-  obtain ⟨R, hR⟩ := exists_roomBound_le T.grid T.port T.degrees.tail (T.degrees.headD T.port)
-  let E := (T.grid.fieldFactor + 1) ^ T.degrees.length
-  refine ⟨linkedBase T.port 0 T.degrees.tail 1 (T.degrees.headD T.port) (T.degrees.headD T.port)
-    (Fintype.card D) 0 + beforeRefresh T.degrees.tail (2 ^ tagBits (2 ^ T.degrees.headD T.port)) *
-    (2 ^ T.port * Fintype.card D) + R + (E + 1) ^ 2 * A + T.fieldGrowth, fun y pos => ?_⟩
-  have words : y.indexWords T = y.n * 2 ^ y.suffix *
-      (beforeRefresh T.degrees.tail (2 ^ tagBits (2 ^ T.degrees.headD T.port)) *
-        (2 ^ T.port * Fintype.card D)) := by
-    simp only [FrameLayout.indexWords, FrameLayout.nodes, beforeRefresh_scale]
+  have words : y.indexWords T = y.n * 2 ^ y.suffix * unitFrame.indexWords T := by
+    simp [FrameLayout.indexWords, FrameLayout.nodes, unitFrame, beforeRefresh_scale]
     ring
-  have mid : middleBound T y + 1 ≤ (E + 1) * (y.cursor.widthBound + 1) :=
-    (Nat.add_le_add_left (Nat.le_add_left 1 _) _).trans_eq (Nat.succ_mul ..).symm
-  have room := hR y.suffix y.n y.cursor pos
-  have scan := hA y pos
-  have nb := (next y).trans (linkedBase_le _ _ _ _ _ _ _ _ pos)
   have front := (y.frontier_le_nextCursor T).trans nb
   have maxima : (y.arena T).refreshArrays.maxima ≤ y.frontier T := y.arenaEnd_le_frontier T
-  have base := y.base_le_frontier T
+  have room := hR y.suffix y.n y.cursor pos
+  have scan := scanBound_le_unit T y pos
   have v1 : 1 ≤ y.n * 2 ^ y.suffix := Nat.mul_pos pos (Nat.two_pow_pos _)
   have W2 : 1 ≤ (y.cursor.widthBound + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   simp only [frameBound, max_le_iff]
   rw [words] at scan ⊢
   generalize y.n * 2 ^ y.suffix = v at *
   generalize y.cursor.widthBound + 1 = W at *
-  generalize linkedBase T.port 0 T.degrees.tail 1 (T.degrees.headD T.port) (T.degrees.headD T.port)
-    (Fintype.card D) 0 = u at *
-  generalize beforeRefresh T.degrees.tail (2 ^ tagBits (2 ^ T.degrees.headD T.port)) *
-    (2 ^ T.port * Fintype.card D) = w at *
-  have hu := Nat.mul_le_mul_right u (Nat.le_mul_of_pos_right v W2)
-  have hw := Nat.mul_le_mul_right w (Nat.le_mul_of_pos_right v W2)
-  have hg : T.fieldGrowth * W ≤ v * W ^ 2 * T.fieldGrowth := by
-    rw [Nat.mul_comm]
-    exact Nat.mul_le_mul_right _
-      ((Nat.le_self_pow two_ne_zero W).trans (Nat.le_mul_of_pos_left _ v1))
-  have hA' : v * (middleBound T y + 1) ^ 2 * A ≤ v * W ^ 2 * ((E + 1) ^ 2 * A) :=
-    calc _ ≤ v * ((E + 1) * W) ^ 2 * A := by gcongr
-      _ = _ := by ring
-  simp only [Nat.mul_add]
+  have hv (e : ℕ) : v * e ≤ v * W ^ 2 * e := Nat.mul_le_mul_right e (Nat.le_mul_of_pos_right v W2)
+  have hg := Nat.mul_le_mul_right T.fieldGrowth
+    ((Nat.le_self_pow two_ne_zero W).trans (Nat.le_mul_of_pos_left _ v1))
+  have := hv (linkedAdvance T 1 0 0)
+  have := hv (unitFrame.indexWords T)
+  simp only [Nat.mul_add, Nat.mul_comm T.fieldGrowth W]
   omega
 
 /-- **The table bound is affine in the input volume.** For fixed block tables there is a constant
@@ -230,8 +197,7 @@ theorem exists_tableBound_le :
       intro n c raw pos
       let y : FrameLayout := ⟨n, T.inputLanes suffix k, c, raw, shapes⟩
       obtain ⟨head, next⟩ := hK y pos
-      have tail := ih (T.nextBases n) (y.nextCursor T) (raw + y.indexWords T)
-        (pos.trans_le (T.le_nextBases n))
+      have tail := ih _ (y.nextCursor T) (raw + y.indexWords T) (pos.trans_le (T.le_nextBases n))
       have vol : T.nextBases n * 2 ^ T.inputLanes suffix k ≤ n * 2 ^ T.inputLanes suffix (k + 1) :=
         (Nat.le_mul_of_pos_right _ (divisor_pos _)).trans_eq (T.positions_eq n _).symm
       have vol' := (Nat.mul_le_mul_right (2 ^ T.inputLanes suffix k) (T.le_nextBases n)).trans vol
@@ -248,13 +214,12 @@ theorem exists_tableBound_le :
       have e : V * (k + 1 + M ^ 2) * K = V * (k + M ^ 2) * K + V * K := by ring
       simp only [tableBound, y] at head next tail h₂ ⊢
       exact max_le (head.trans (by omega)) (tail.trans (by omega))
-  have hd (depth w : ℕ) : depth ≤ ((T.fieldGrowth + 1) ^ depth * (w + 1)) ^ 2 :=
-    Nat.lt_two_pow_self.le.trans ((Nat.pow_le_pow_left (Nat.succ_le_succ (Nat.mul_pos
-      (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _)))) _).trans
-        ((Nat.le_mul_of_pos_right _ w.succ_pos).trans (Nat.le_self_pow two_ne_zero _)))
   refine ⟨2 * K, fun suffix shapes depth n c raw pos => (step suffix shapes depth n c raw pos).trans
-    (Nat.add_le_add_left ((Nat.mul_le_mul_right K (Nat.mul_le_mul_left _
-      (Nat.add_le_add_right (hd depth c.widthBound) _))).trans_eq (by ring)) _)⟩
+    (Nat.add_le_add_left ((Nat.mul_le_mul_right K (Nat.mul_le_mul_left _ (Nat.add_le_add_right
+      (show depth ≤ ((T.fieldGrowth + 1) ^ depth * (c.widthBound + 1)) ^ 2 from (Nat.lt_pow_self
+        (Nat.succ_lt_succ (Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _))))).le.trans
+          ((Nat.le_mul_of_pos_right _ c.widthBound.succ_pos).trans (Nat.le_self_pow two_ne_zero _)))
+      _))).trans_eq (by ring)) _)⟩
 
 end NativeDecidingGraph.Block
 
