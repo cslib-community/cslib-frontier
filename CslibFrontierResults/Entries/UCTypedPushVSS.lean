@@ -21,12 +21,7 @@ register_result "uc-typedpush-vss" where
   theorems := [
     Cslib.Crypto.Protocols.UC.UCVSS.isQueryBounded_run_vssProtocol_typedPush,
     Cslib.Crypto.Protocols.UC.UCVSS.isQueryBounded_run_fvss_typedPush,
-    Cslib.Crypto.Protocols.UC.UCVSS.isQueryBounded_run_fvssCommitted_compSim_typedPush,
-    Cslib.Crypto.Protocols.UC.UCVSS.eval_run_fvssCommitted_vssSim_typedPush_none_eq_zero,
-    Cslib.Crypto.Protocols.UC.UCVSS.eval_run_fvssCommitted_compSim_typedPush_none_eq_zero,
     Cslib.Crypto.Protocols.UC.UCVSS.eval_exec_vssProtocol_dummy_typedPush_eq,
-    Cslib.Crypto.Protocols.UC.UCVSS.eval_exec_vssProtocol_typedPush_eq_of_honestDealer,
-    Cslib.Crypto.Protocols.UC.UCVSS.eval_exec_vssProtocol_typedPush_eq_of_corruptDealer,
     Cslib.Crypto.Protocols.UC.UCVSS.eval_exec_vssProtocol_compSim_typedPush_eq,
     Cslib.Crypto.Protocols.UC.UCVSS.vssProtocol_dummy_typedPush_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.UCVSS.vssProtocol_compSim_typedPush_indistinguishableWithin,
@@ -66,13 +61,18 @@ register_result "uc-typedpush-vss" where
     polynomial-time codec.dec, exact dyadic sampling (∃ k, Fintype.card F ^ params.threshold = \
     2 ^ k), HasPolyRequestCost on Z, uniform strict-PPT auxiliary-input samplers in \
     Computational.Close, SteadyAdversaryAdmissible on general A (dropped in \
-    isPPT_exec_vss_typedPush), and an explicit request-uniform Machine.IsExtQueryBounded bound tA \
-    on general A (deriving compSim's tA * 2 bound internally, and tA * 3 for hybridSim in \
-    vssProtocol_compose_typedPush_indistinguishableWithin; for dummyAdversary, \
-    vss_execCut_dummy_typedPush_close extracts a polynomial-time-computable bZ from \
-    HasPolyRequestCost). Against fvssHiding, commitLeakEnv (C = ∅, 3 external queries plus 1 coin \
-    draw) achieves exact advantage 1 / 2 at sufficient fuel and refutes both \
-    Game.IndistinguishableWithin and Computational.Close for arbitrary ideal fuel schedules. \
+    isPPT_exec_vss_typedPush, which certifies output laws via pull equivalence \
+    (eval_exec_ucTypedPushSystem) rather than a Turing machine running TypedPush), and an explicit \
+    request-uniform Machine.IsExtQueryBounded bound tA on general A (deriving compSim's tA * 2 \
+    bound internally, and tA * 2 for compSim (hybridSim (vssSim ...)) A in \
+    vssProtocol_compose_typedPush_indistinguishableWithin since hybridSim makes max 1 2 = 2 \
+    external queries per activation; for dummyAdversary, vss_execCut_dummy_typedPush_close \
+    extracts a polynomial-time-computable bZ from HasPolyRequestCost). Against fvssHiding, \
+    commitLeakEnv (C = ∅, 3 external queries plus 1 coin draw) achieves exact advantage 1 / 2 for \
+    any Machine.IsExtQueryBounded simulator at sufficient real and ideal fuel, and refutes both \
+    Game.IndistinguishableWithin (at sufficient real fuel) and Computational.Close (at eventually \
+    sufficient real fuel) for arbitrary simulators (with no Machine.IsExtQueryBounded hypothesis) \
+    and arbitrary ideal fuel schedules. \
     vss_typedPush_fuel_sharpness proves exact single-step sharpness of the real-side threshold \
     ucPullBridgeFuel bZ 1 = 4 * bZ + 1 on vssProbeEnv and advantage 1 against (fvssCommitted, \
     vssSim) for all 2 * bZ + 1 ≤ fuel < 4 * bZ + 1 (0 at 4 * bZ + 1); the ideal-side sufficient \

@@ -21,7 +21,7 @@ Lifts the `n`-party `(fsmt, fbc)`-hybrid Feldman VSS protocol `vssProtocol`, ide
 (`fvssCommitted`, `fvssHiding`), `2`-call simulator `vssSim`, `compSim`, concrete security,
 `fvssHiding` separation, and `vssExecCutSource` / `Computational.Profile.execCut` realizations
 (`UCVSS.Protocol`, `UCVSS.Realize`, `UCVSS.Concrete`, `UCVSS.ExecCut`) into `UC.TypedPush` via
-`ucTypedPushSystem` (`#8377`, `#11047`, `#10521`). Original library infrastructure (no cited
+`ucTypedPushSystem` (`#11047`). Original library infrastructure (no cited
 quantitative theorem), mirroring `TypedPush.PullBridgeConcrete` and `TypedPush.Concrete`.
 
 ## Scope and model boundary
@@ -39,14 +39,17 @@ quantitative theorem), mirroring `TypedPush.PullBridgeConcrete` and `TypedPush.C
 * **External-query fuel vs. total sampling budgets.** `ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) +
   1` counts external queries only: `1` for `dummyAdversary`, `2` for `vssSim`, `tA * 2` for
   `compSim (vssSim ...) A` (tighter than total-call `ucCompSimBound 2 tA = tA * 3 + 2`), and
-  `tA * 3` for `compSim (hybridSim (vssSim ...)) A` (via `hybridSim_isBounded_at`).
+  `tA * 2` for `compSim (hybridSim (vssSim ...)) A` (`hybridSim` makes `max 1 2 = 2` external
+  queries per activation).
 * **`fvssCommitted` leakage & early-open (`#11047`).** Leaks `s • g` (determining `s` when `g ≠ 0`
   unboundedly, and in constant time for fixed finite `F, G`), not statistical secrecy of `s`;
   unlocks `openedSecret` on the first single honest `.openReq` after `.deliverDeal`.
-* **Execution-capped strict-PPT layer (`#10521`, `#5293`).** Inherits `[NeZero n]`, `[Finite G]`,
+* **Execution-capped strict-PPT layer (`#5293`).** Inherits `[NeZero n]`, `[Finite G]`,
   polytime `codec.dec`, dyadic `∃ k, Fintype.card F ^ params.threshold = 2 ^ k`,
   `HasPolyRequestCost` on `Z`, uniform strict-PPT samplers (`Computational.Close`), and
-  `SteadyAdversaryAdmissible` on general `A` (dropped in `isPPT_exec_vss_typedPush`).
+  `SteadyAdversaryAdmissible` on general `A` (dropped in `isPPT_exec_vss_typedPush`, which certifies
+  output laws via pull equivalence `eval_exec_ucTypedPushSystem` rather than a TM running
+  `TypedPush`).
   `vss_execCut_dummy_typedPush_close` extracts a polytime-computable `bZ` from `HasPolyRequestCost`;
   general `A` takes a request-uniform `Machine.IsExtQueryBounded` bound `tA` and derives `tA * 2`.
 * **Sharpness & `fvssHiding` separation.** On `vssProbeEnv`, `ucPullBridgeFuel bZ 1 = 4 * bZ + 1` is
@@ -54,8 +57,11 @@ quantitative theorem), mirroring `TypedPush.PullBridgeConcrete` and `TypedPush.C
   `2 * bZ + 1` (advantage `1` on `2 * bZ + 1 ≤ f < 4 * bZ + 1`, `0` at `4 * bZ + 1`).
   `ucPullBridgeFuel bZ 2` is not claimed tight from init; `not_vssSim_isExtQueryBounded_one` shows
   `vssSim`'s per-activation bound `2` is tight when some party is honest. Against `fvssHiding`,
-  `commitLeakEnv` (`C = ∅`, `3` external queries, `1` coin) gives advantage `1 / 2` and refutes
-  `Game.IndistinguishableWithin` and `Computational.Close` for arbitrary ideal fuel schedules.
+  `commitLeakEnv` (`C = ∅`, `3` external queries, `1` coin) gives exact advantage `1 / 2` for any
+  `Machine.IsExtQueryBounded` simulator at sufficient real and ideal fuel, and refutes
+  `Game.IndistinguishableWithin` (at sufficient real fuel) and `Computational.Close` (at eventually
+  sufficient real fuel) for arbitrary simulators (no `Machine.IsExtQueryBounded` bound) and
+  arbitrary ideal fuel schedules.
 
 ## Main definitions
 
@@ -63,13 +69,9 @@ quantitative theorem), mirroring `TypedPush.PullBridgeConcrete` and `TypedPush.C
 
 ## Main results
 
-* **Budgets & completion:** `isQueryBounded_run_fvss_typedPush`,
-  `isQueryBounded_run_vssProtocol_typedPush`, `isQueryBounded_run_fvssCommitted_compSim_typedPush`,
-  `eval_run_fvssCommitted_vssSim_typedPush_none_eq_zero`,
-  `eval_run_fvssCommitted_compSim_typedPush_none_eq_zero`.
+* **Sampling budgets:** `isQueryBounded_run_fvss_typedPush`,
+  `isQueryBounded_run_vssProtocol_typedPush`.
 * **`fvssCommitted` lifts:** `eval_exec_vssProtocol_dummy_typedPush_eq`,
-  `eval_exec_vssProtocol_typedPush_eq_of_honestDealer`,
-  `eval_exec_vssProtocol_typedPush_eq_of_corruptDealer`,
   `eval_exec_vssProtocol_compSim_typedPush_eq`,
   `vssProtocol_dummy_typedPush_indistinguishableWithin`,
   `vssProtocol_compSim_typedPush_indistinguishableWithin`,
@@ -104,7 +106,7 @@ open Cslib.Crypto.Protocols.UC.TypedPush Cslib.Probability Turing.MultiTapeTM
 open _root_.Cslib.Crypto.Protocols.UC.Computational (ConcreteProfile RuntimeBudget Sampler sampled)
 open scoped NNReal
 
-/-! ### 1. Reachable-run sampling budgets and zero-timeout completion -/
+/-! ### 1. Reachable-run sampling budgets -/
 
 /-- Reachable-run sampling-call budget for `fvss` (`fvssCommitted`, `fvssHiding`), all `C, fuel`. -/
 theorem isQueryBounded_run_fvss_typedPush (n : ℕ) (dealer : Fin n) (S L : Type) (leak : S → L)
@@ -119,56 +121,20 @@ theorem isQueryBounded_run_fvss_typedPush (n : ℕ) (dealer : Fin n) (S L : Type
     simpa only [Polynomial.eval_zero] using fvss_polyBounded n dealer S L leak κ C
   simpa only [Nat.add_zero, Nat.max_zero] using isQueryBounded_run_ucTypedPushSystem hF hA hZ fuel
 
-section BudgetsAndCompletion
-
-variable (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] [Fintype F]
-  [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
-  (codec : ShareCodec F) {AdvQ AdvR : Type} {A : ExecAdversary n (VSSInput F) (VSSOutput F)
-    (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) AdvQ AdvR}
-  {C : Finset (Fin n)} {Z : Environment n (VSSInput F) (VSSOutput F) AdvQ AdvR}
-  {κ tA tZ : ℕ} {z : List Bool}
-
 /-- Reachable-run sampling-call budget for `(vssProtocol, A)` (all `C`, all `fuel`, no `g ≠ 0`). -/
-theorem isQueryBounded_run_vssProtocol_typedPush (hA : (A κ C).IsBounded tA)
+theorem isQueryBounded_run_vssProtocol_typedPush (n : ℕ) (dealer : Fin n) (F G : Type) [Field F]
+    [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n))
+    (g : G) (codec : ShareCodec F) {AdvQ AdvR : Type}
+    {A : ExecAdversary n (VSSInput F) (VSSOutput F)
+      (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) AdvQ AdvR}
+    {C : Finset (Fin n)} {Z : Environment n (VSSInput F) (VSSOutput F) AdvQ AdvR}
+    {κ tA tZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded tA)
     (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
     (TypedPush.run (ucTypedPushSystem (vssProtocol n dealer F G params g codec) A C Z κ) z
       fuel).IsQueryBounded (tA + (n + 3) + fuel * max tZ (max tA (n + 3))) :=
   isQueryBounded_run_ucTypedPushSystem (by
     simpa only [Polynomial.eval_C] using vssProtocol_polyBounded n dealer F G params g codec κ C)
     hA hZ fuel
-
-/-- Sampling-call budget for `(fvssCommitted, compSim vssSim A)` (`ucCompSimBound 2 tA`). -/
-theorem isQueryBounded_run_fvssCommitted_compSim_typedPush (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (TypedPush.run (ucTypedPushSystem (fvssCommitted n dealer F G g).toProtocol
-      (compSim (vssSim n dealer F G params g codec) A) C Z κ) z fuel).IsQueryBounded
-      (ucCompSimBound 2 tA + fuel * max tZ (ucCompSimBound 2 tA)) :=
-  isQueryBounded_run_fvss_typedPush n dealer F G (fun s => s • g)
-    (hA.comp (vssSim_isBounded n dealer F G params g codec κ C)) hZ fuel
-
-/-- Zero-timeout completion of `(fvssCommitted, compSim vssSim A)` (all `C`, no `g ≠ 0`). -/
-theorem eval_run_fvssCommitted_compSim_typedPush_none_eq_zero (C : Finset (Fin n))
-    (Z : Environment n (VSSInput F) (VSSOutput F) AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ C).IsExtQueryBounded tA) (hfuel : ucPullBridgeFuel bZ (tA * 2) ≤ fuel) :
-    (TypedPush.run (ucTypedPushSystem (fvssCommitted n dealer F G g).toProtocol
-      (compSim (vssSim n dealer F G params g codec) A) C Z κ) z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero _ (compSim _ A) C Z κ z hZ
-    (hA.comp (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded) hfuel
-
-/-- Zero-timeout completion for `(fvssCommitted, vssSim)` at `ucPullBridgeFuel bZ 2 ≤ fuel`. -/
-theorem eval_run_fvssCommitted_vssSim_typedPush_none_eq_zero (C : Finset (Fin n))
-    (Z : Environment n (VSSInput F) (VSSOutput F)
-      (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G params.threshold))
-      (RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold))) (κ : ℕ) (z : List Bool)
-    {bZ fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hfuel : ucPullBridgeFuel bZ 2 ≤ fuel) :
-    (TypedPush.run (ucTypedPushSystem (fvssCommitted n dealer F G g).toProtocol
-      (vssSim n dealer F G params g codec) C Z κ) z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero _ (vssSim n dealer F G params g codec) C Z κ z hZ
-    (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded hfuel
-
-end BudgetsAndCompletion
 
 /-! ### 2. Exact `0`-error, concrete, and composition lifts for `fvssCommitted` -/
 
@@ -180,19 +146,13 @@ variable (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] [Fintype F]
 
 include hg
 
-section DummyExec
-
-variable (C : Finset (Fin n))
-  (Z : Environment n (VSSInput F) (VSSOutput F)
-    (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G params.threshold))
-    (RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold)))
-  (κ : ℕ) (z : List Bool) {bZ fuel₁ fuel₂ : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-  (hfuel₁ : ucPullBridgeFuel bZ 1 ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ 2 ≤ fuel₂)
-
-include hZ hfuel₁ hfuel₂
-
 /-- Exact `0`-error dummy-adversary `TypedPush.exec` equality under `VSSCorruptAdmissible`. -/
-theorem eval_exec_vssProtocol_dummy_typedPush_eq
+theorem eval_exec_vssProtocol_dummy_typedPush_eq (C : Finset (Fin n))
+    (Z : Environment n (VSSInput F) (VSSOutput F)
+      (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G params.threshold))
+      (RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold)))
+    (κ : ℕ) (z : List Bool) {bZ fuel₁ fuel₂ : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
+    (hfuel₁ : ucPullBridgeFuel bZ 1 ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ 2 ≤ fuel₂)
     (hC : VSSCorruptAdmissible dealer params.threshold C) :
     (TypedPush.exec (ucTypedPushSystem (vssProtocol n dealer F G params g codec)
         (dummyAdversary n _ _) C Z κ) z fuel₁).eval =
@@ -204,28 +164,6 @@ theorem eval_exec_vssProtocol_dummy_typedPush_eq
       (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded hfuel₂,
     exec_dummyAdversary]
   exact eval_exec_vssProtocol_eq_ideal dealer params hg codec κ C hC.1 hC.2 (Z κ z)
-
-/-- Honest-dealer (`dealer ∉ C`, `C.card ≤ params.threshold`) `TypedPush.exec` equality. -/
-theorem eval_exec_vssProtocol_typedPush_eq_of_honestDealer
-    (hd : dealer ∉ C) (hC : C.card ≤ params.threshold) :
-    (TypedPush.exec (ucTypedPushSystem (vssProtocol n dealer F G params g codec)
-        (dummyAdversary n _ _) C Z κ) z fuel₁).eval =
-      (TypedPush.exec (ucTypedPushSystem (fvssCommitted n dealer F G g).toProtocol
-        (vssSim n dealer F G params g codec) C Z κ) z fuel₂).eval :=
-  eval_exec_vssProtocol_dummy_typedPush_eq n dealer F G params hg codec C Z κ z hZ hfuel₁ hfuel₂
-    ⟨fun _ => hC, fun hmem => (hd hmem).elim⟩
-
-/-- Corrupt-dealer (`dealer ∈ C`, `params.threshold + C.card < n`) `TypedPush.exec` equality. -/
-theorem eval_exec_vssProtocol_typedPush_eq_of_corruptDealer
-    (hd : dealer ∈ C) (hSum : params.threshold + C.card < n) :
-    (TypedPush.exec (ucTypedPushSystem (vssProtocol n dealer F G params g codec)
-        (dummyAdversary n _ _) C Z κ) z fuel₁).eval =
-      (TypedPush.exec (ucTypedPushSystem (fvssCommitted n dealer F G g).toProtocol
-        (vssSim n dealer F G params g codec) C Z κ) z fuel₂).eval :=
-  eval_exec_vssProtocol_dummy_typedPush_eq n dealer F G params hg codec C Z κ z hZ hfuel₁ hfuel₂
-    ⟨fun hnot => (hnot hd).elim, fun _ => hSum⟩
-
-end DummyExec
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` lift for `(dummyAdversary, vssSim)`. -/
 theorem vssProtocol_dummy_typedPush_indistinguishableWithin {Resource : Type*}
@@ -250,7 +188,8 @@ theorem vssProtocol_dummy_typedPush_indistinguishableWithin {Resource : Type*}
       hfuel₂ κ r t hw⟩)
 
 /-- Concrete `0`-error single-session UC composition lift in `ucTypedPushGame` for any hybrid
-protocol `ρ`, with simulator external-query budget `tA κ * 3` via `hybridSim_isBounded_at`. -/
+protocol `ρ`, with simulator external-query budget `tA κ * 2` (`hybridSim` makes `max 1 2 = 2`
+external queries per activation). -/
 theorem vssProtocol_compose_typedPush_indistinguishableWithin
     {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
     (ρ : HybridProtocol n In Out NetQ NetR (VSSInput F) (VSSOutput F)) (A : ExecAdversary n In Out
@@ -262,21 +201,50 @@ theorem vssProtocol_compose_typedPush_indistinguishableWithin
     (hAdm : ∀ κ r t, Within κ r t → VSSCorruptAdmissible dealer params.threshold t.corrupted)
     (hZ : ∀ κ r t, Within κ r t → ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
     (hfuel₁ : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuel₁ κ t.aux)
-    (hfuel₂ : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (tA κ * 3) ≤ fuel₂ κ t.aux) :
+    (hfuel₂ : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (tA κ * 2) ≤ fuel₂ κ t.aux) :
     (∀ κ C, (compSim (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        (vssSim n dealer F G params g codec)) A κ C).IsExtQueryBounded (tA κ * 3)) ∧
+        (vssSim n dealer F G params g codec)) A κ C).IsExtQueryBounded (tA κ * 2)) ∧
       Game.IndistinguishableWithin
         (ucTypedPushGame (UC.compose ρ (vssProtocol n dealer F G params g codec)) A fuel₁)
         (ucTypedPushGame (UC.compose ρ (fvssCommitted n dealer F G g).toProtocol)
           (compSim (hybridSim (vssSim n dealer F G params g codec)) A) fuel₂)
-        Within (fun _ _ => 0) :=
-  have hS κ C := (hA κ C).comp (hybridSim_isBounded_at (In := In) (Out := Out) (NetQ := NetQ)
-    (NetR := NetR) (vssSim_isBounded n dealer F G params g codec κ C)).isExtQueryBounded
-  ⟨hS, ucTypedPushGame_indistinguishableWithin
+        Within (fun _ _ => 0) := by
+  have hS κ C : (compSim (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (vssSim n dealer F G params g codec)) A κ C).IsExtQueryBounded (tA κ * 2) := by
+    refine (hA κ C).comp fun q s => ?_
+    have hfwd (rq : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n (VSSInput F) (VSSBackQ n F))) :
+        ProbOracleComp.IsQueryBounded
+          ((StateT.lift (outerReply (OuterR₁ := RoutedNetR (VSSOutput F)
+            (VSSFullNetR n F G params.threshold)) <$>
+            queryNet (NetR := RoutedNetR Out
+              (NetR ⊕ RoutedNetR (VSSOutput F) (VSSBackR n F G))) rq)).run s) 2 := by
+      simp only [StateT.run_lift, bind_pure_comp, Functor.map_map,
+        OracleComp.isCostBounded_map_iff]
+      exact (ProbOracleComp.IsQueryBounded.query rq).mono (by omega)
+    rcases q with p | q | q
+    · exact hfwd (.inl p)
+    · exact hfwd (.inr (.inl q))
+    · let S₀ := vssSim n dealer F G params g codec κ C
+      let emb : RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold) →
+          RoutedNetR Out (NetR ⊕ RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold)) :=
+        fun r => .inr (.inr r)
+      have hmap : liftSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+          ((emb <$> S₀.handle q).run s) =
+          (fun p => (emb p.1, p.2)) <$> liftSubNet ((S₀.handle q).run s) :=
+        (congrArg liftSubNet (StateT.run_map _ _ _)).trans (OracleComp.interpret_map _ _ _)
+      change ProbOracleComp.IsQueryBounded (liftSubNet ((emb <$> S₀.handle q).run s)) 2
+      rw [hmap]
+      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+      exact ((vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded q s).interpret
+        fun
+          | .inl _ => OracleComp.IsCostBounded.query _
+          | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+              (ProbOracleComp.IsQueryBounded.query _)
+  exact ⟨hS, ucTypedPushGame_indistinguishableWithin
     ((vssProtocol_compose_indistinguishableWithin n dealer F G params hg codec ρ A).of_within
       (fun _ r => r) hAdm)
     (fun κ r t hw => ⟨bZ κ r, tA κ, hZ κ r t hw, hA κ t.corrupted, hfuel₁ κ r t hw⟩)
-    (fun κ r t hw => ⟨bZ κ r, tA κ * 3, hZ κ r t hw, hS κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
+    (fun κ r t hw => ⟨bZ κ r, tA κ * 2, hZ κ r t hw, hS κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
 
 section GeneralAdv
 
@@ -417,7 +385,9 @@ variable (n : ℕ) [NeZero n] (dealer : Fin n) {F G : Type}
 include hdec hdyad
 
 /-- Uniform closed strict-PPT output laws for sufficiently fueled embedded `(vssProtocol, A)` and
-`(fvssCommitted, compSim vssSim A)` (all `C`, no `g ≠ 0`, no `SteadyAdversaryAdmissible`). -/
+`(fvssCommitted, compSim vssSim A)` (all `C`, no `g ≠ 0`, no `SteadyAdversaryAdmissible`),
+certified via pull equivalence (`eval_exec_ucTypedPushSystem`) rather than a TM running
+`TypedPush`. -/
 theorem isPPT_exec_vss_typedPush {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary n (VSSInput F) (VSSOutput F)
       (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) Q R}
@@ -588,6 +558,104 @@ private theorem commitLeakEnv_isExtQueryBounded (n : ℕ) (dealer : Fin n) (F G 
     (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
     OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
+private def truncExt {ι : Type} {spec : ι → Type} {α : Type} (dflt : α) :
+    ProbOracleComp spec α → ℕ → ProbOracleComp spec α
+  | .pure a, _ => .pure a
+  | .liftBind (.inl m) cont, k => .liftBind (.inl m) fun r => truncExt dflt (cont r) k
+  | .liftBind (.inr _) _, 0 => .pure dflt
+  | .liftBind (.inr q) cont, k + 1 => .liftBind (.inr q) fun r => truncExt dflt (cont r) k
+
+private def truncAdv {n : ℕ} {I O NQ NR Q R : Type} (r₀ : R) (f : ℕ)
+    (A : ExecAdversary n I O NQ NR Q R) : ExecAdversary n I O NQ NR Q R := fun κ C =>
+  { State := (A κ C).State, init := (A κ C).init,
+    handle := fun q s => truncExt (r₀, s) (((A κ C).handle q).run s) f }
+
+private theorem truncExt_isQueryBounded {ι : Type} {spec : ι → Type} {α : Type} (dflt : α)
+    (p : ProbOracleComp spec α) (k : ℕ) :
+    ProbOracleComp.IsQueryBounded (truncExt dflt p k) k := by
+  induction p generalizing k with
+  | pure a => exact .pure a k
+  | liftBind u _ ih =>
+    rcases u with _ | _
+    · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le _, fun r => ih r k⟩
+    · cases k with
+      | zero => exact .pure dflt 0
+      | succ k => exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.succ_pos _, fun r => ih r k⟩
+
+private theorem advance_truncExt_succ {ι : Type} {spec : ι → Type} {α : Type} (dflt : α)
+    (p : ProbOracleComp spec α) (k : ℕ) :
+    UC.advance (truncExt dflt p (k + 1)) =
+      (fun | .done a => .done a | .wait q c => .wait q fun r => truncExt dflt (c r) k) <$>
+        UC.advance p := by
+  induction p with
+  | pure _ => rfl
+  | liftBind u _ ih =>
+    rcases u with _ | _
+    · simp only [truncExt, UC.advance, map_bind]
+      exact bind_congr ih
+    · rfl
+
+private theorem eval_run_truncAdv {n : ℕ} {I O NQ NR Q R : Type}
+    (π : Protocol n I O NQ NR) (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n))
+    (Z : Environment n I O Q R) (κ : ℕ) (z : List Bool) (r₀ : R) (f : ℕ) :
+    (TypedPush.run (ucTypedPushSystem π A C Z κ) z f).eval =
+      (TypedPush.run (ucTypedPushSystem π (truncAdv r₀ f A) C Z κ) z f).eval := by
+  let S₁ := ucTypedPushSystem π A C Z κ
+  let S₂ := ucTypedPushSystem π (truncAdv r₀ f A) C Z κ
+  let Rel (m : ℕ) (a₁ a₂ : UCAdvState n I O NQ NR R (A κ C).State) : Prop :=
+    (∃ s, a₁ = .idle s ∧ a₂ = .idle s) ∨
+      ∃ d k c, m ≤ k ∧ a₁ = .waiting c ∧ a₂ = .waiting fun r => truncExt d (c r) k
+  have hloop : ∀ m, m ≤ f → ∀ ts (st₁ : SystemState S₁) (st₂ : SystemState S₂),
+      st₁.env = st₂.env → st₁.node .proto = st₂.node .proto →
+      Rel m (st₁.node .adv) (st₂.node .adv) →
+      (fun x => x.1.output) <$> runFrom S₁ m ts st₁ =
+        (fun x => x.1.output) <$> runFrom S₂ m ts st₂ := by
+    intro m
+    induction m with
+    | zero => exact fun _ _ _ _ _ _ _ => by simp [runFrom_zero]
+    | succ m ih =>
+      intro hmf ts st₁ st₂ hE hP hA
+      have hm := Nat.le_of_succ_le hmf
+      have hAm : Rel m _ _ := hA.imp id fun ⟨d, k, c, hk, h1, h2⟩ => ⟨d, k, c, by omega, h1, h2⟩
+      cases ho : ts.output with
+      | some _ => simp [runFrom_of_output_isSome, ho]
+      | none =>
+        cases ht : ts.token with
+        | env d =>
+          simp only [runFrom_succ_env _ m ho ht, map_bind]
+          exact (congrArg (· >>= _) (congrArg (S₁.env.handle d) hE)).trans
+            (bind_congr fun _ => ih hm _ _ _ rfl hP hAm)
+        | node i inp =>
+          by_cases hh : i ∈ ts.halted
+          · simpa only [runFrom_succ_node_of_mem_halted _ m ho ht hh] using ih hm _ _ _ hE hP hAm
+          · simp only [runFrom_succ_node _ m ho ht hh, map_bind]
+            cases i with
+            | proto =>
+              exact (congrArg (· >>= _) (congrArg ((S₁.comp .proto).handle inp) hP)).trans
+                (bind_congr fun _ => ih hm _ _ _ hE rfl hAm)
+            | adv =>
+              have hadv (p) (d : R × (A κ C).State) {k : ℕ} (hk : m + 1 ≤ k) :
+                  ((ucAdvAction <$> UC.advance p) >>= fun x => (fun y => y.1.output) <$>
+                      runFrom S₁ m (ts.stepNode S₁.wiring .adv x.1) (st₁.updateNode .adv x.2)) =
+                    ((ucAdvAction <$> UC.advance (truncExt d p k)) >>= fun x =>
+                      (fun y => y.1.output) <$> runFrom S₂ m (ts.stepNode S₂.wiring .adv x.1)
+                        (st₂.updateNode .adv x.2)) := by
+                obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+                simp only [advance_truncExt_succ, bind_map_left]
+                exact bind_congr fun
+                  | .done (_, s') => ih hm _ _ _ hE hP (.inl ⟨s', rfl, rfl⟩)
+                  | .wait _ c => ih hm _ _ _ hE hP (.inr ⟨d, k', c, by omega, rfl, rfl⟩)
+              rcases inp with ⟨_ | _, v⟩ <;> rcases hA with ⟨s, h1, h2⟩ | ⟨d, k, c, hk, h1, h2⟩ <;>
+                rw [h1, h2]
+              · exact hadv _ (r₀, s) hmf
+              · exact ih hm _ _ _ hE hP (.inr ⟨d, k, c, by omega, rfl, rfl⟩)
+              · exact ih hm _ _ _ hE hP (.inl ⟨s, rfl, rfl⟩)
+              · exact hadv (c v) d hk
+  simp only [eval_run, eval_init_ucTypedPushSystem, pmf_norm, Function.comp_def]
+  refine congrArg _ (funext fun sA => congrArg _ (funext fun sP => ?_))
+  simpa only [ProbComp.eval_map] using congrArg ProbComp.eval
+    (hloop f le_rfl (SchedulerState.initial z) _ _ rfl rfl (.inl ⟨sA, rfl, rfl⟩))
+
 section HidingSeparation
 
 variable (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] [Fintype F]
@@ -615,25 +683,25 @@ theorem advantage_vssProtocol_fvssHiding_typedPush_commitLeakTest
   exact advantage_vssProtocol_fvssHiding_commitLeakTest n dealer F G params hg codec S κ
 
 private theorem half_le_advantage_fvssHiding_typedPush {fuel₁ : ℕ → List Bool → ℕ}
-    (fuel₂ : ℕ → List Bool → ℕ) {κ tS : ℕ} (hS : (S κ ∅).IsExtQueryBounded tS)
-    (hfuel₁ : ucPullBridgeFuel 3 1 ≤ fuel₁ κ []) :
+    (fuel₂ : ℕ → List Bool → ℕ) {κ : ℕ} (hfuel₁ : ucPullBridgeFuel 3 1 ≤ fuel₁ κ []) :
     let t := commitLeakTest n dealer F G params.threshold g
     (1 / 2 : ℝ≥0) ≤ Game.advantage
       (ucTypedPushGame (vssProtocol n dealer F G params g codec) (dummyAdversary n _ _) fuel₁ t κ)
       (ucTypedPushGame (fvssHiding n dealer F).toProtocol S fuel₂ t κ) := by
   intro t
-  let f₂' : ℕ → List Bool → ℕ := fun _ _ => max (fuel₂ κ []) (ucPullBridgeFuel 3 tS)
+  let S' := truncAdv (.inl none) (fuel₂ κ []) S
+  let f₂' : ℕ → List Bool → ℕ := fun _ _ => ucPullBridgeFuel 3 (fuel₂ κ [])
   have hZ := commitLeakEnv_isExtQueryBounded n dealer F G params.threshold g κ []
-  have hmono : Game.succProbability
-      (ucTypedPushGame (fvssHiding n dealer F).toProtocol S fuel₂ t κ) ≤ 1 / 2 := by
-    rw [← succProbability_fvssHiding_commitLeakTest n dealer F G params.threshold g S κ,
-      ← ucTypedPushGame_eq_ucGame _ S f₂' (test := t) hZ hS (le_max_right _ _)]
-    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
-    simpa only [ucTypedPushGame, t, commitLeakTest, f₂', eval_typedPushGame_true] using
-      eval_run_some_mono _ [] (le_max_left (fuel₂ κ []) (ucPullBridgeFuel 3 tS)) true
-  have hmonoR : (Game.succProbability
+  have hmono : (Game.succProbability
       (ucTypedPushGame (fvssHiding n dealer F).toProtocol S fuel₂ t κ) : ℝ) ≤ 1 / 2 := by
-    exact_mod_cast hmono
+    exact_mod_cast show Game.succProbability _ ≤ (1 / 2 : ℝ≥0) by
+      rw [← succProbability_fvssHiding_commitLeakTest n dealer F G params.threshold g S' κ,
+        ← ucTypedPushGame_eq_ucGame _ S' f₂' (test := t) hZ
+          (fun _ _ => truncExt_isQueryBounded _ _ _) le_rfl]
+      refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
+      simp only [ucTypedPushGame, t, commitLeakTest, f₂', eval_typedPushGame_true]
+      rw [eval_run_truncAdv _ S ∅ _ κ [] (.inl none) (fuel₂ κ [])]
+      exact eval_run_some_mono _ [] (by dsimp only [ucPullBridgeFuel]; omega) true
   have hr : (ucGame (vssProtocol n dealer F G params g codec)
       (dummyAdversary n _ _) t κ).succProbability = 1 :=
     succProbability_vssProtocol_commitLeakTest n dealer F G params hg codec κ
@@ -642,25 +710,26 @@ private theorem half_le_advantage_fvssHiding_typedPush {fuel₁ : ℕ → List B
     NNReal.coe_one, abs_of_nonneg (by linarith), show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num]
   linarith
 
-/-- Concrete impossibility of realizing `fvssHiding` on admissible tests, for any `fuel₂`. -/
+/-- Concrete impossibility of realizing `fvssHiding` on admissible tests, for any `S` and
+`fuel₂` (no `Machine.IsExtQueryBounded` hypothesis on `S`). -/
 theorem not_vssProtocol_fvssHiding_typedPush_indistinguishableWithin
-    {fuel₁ : ℕ → List Bool → ℕ} (fuel₂ : ℕ → List Bool → ℕ) (ε : ℕ → ℕ → ℝ≥0) {κ tS : ℕ}
-    (hS : (S κ ∅).IsExtQueryBounded tS) (hfuel₁ : ucPullBridgeFuel 3 1 ≤ fuel₁ κ [])
-    (hgap : ε κ 4 < 1 / 2) :
+    {fuel₁ : ℕ → List Bool → ℕ} (fuel₂ : ℕ → List Bool → ℕ) (ε : ℕ → ℕ → ℝ≥0) {κ : ℕ}
+    (hfuel₁ : ucPullBridgeFuel 3 1 ≤ fuel₁ κ []) (hgap : ε κ 4 < 1 / 2) :
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (vssProtocol n dealer F G params g codec) (dummyAdversary n _ _) fuel₁)
         (ucTypedPushGame (fvssHiding n dealer F).toProtocol S fuel₂)
         (fun κ' qZ test => VSSCorruptAdmissible dealer params.threshold test.corrupted ∧
           ucWithinCalls κ' qZ test) ε := fun h =>
   not_lt_of_ge ((half_le_advantage_fvssHiding_typedPush n dealer F G params hg codec
-    S fuel₂ hS hfuel₁).trans (h κ 4 (commitLeakTest n dealer F G params.threshold g)
+    S fuel₂ hfuel₁).trans (h κ 4 (commitLeakTest n dealer F G params.threshold g)
       ⟨⟨fun _ => Nat.zero_le _, fun hm => (Finset.notMem_empty _ hm).elim⟩,
         ucWithinCalls_commitLeakTest n dealer F G params.threshold g κ⟩)) hgap
 
-/-- Asymptotic separation against `fvssHiding` at `C = ∅` for any `tS : ℕ → ℕ` and `fuel₂`. -/
-theorem not_vssProtocol_fvssHiding_typedPush_close {tS : ℕ → ℕ}
-    (hS : ∀ κ, (S κ ∅).IsExtQueryBounded (tS κ)) {fuel₁ : ℕ → List Bool → ℕ}
-    (fuel₂ : ℕ → List Bool → ℕ) (hfuel₁ : ∀ κ, ucPullBridgeFuel 3 1 ≤ fuel₁ κ []) :
+/-- Asymptotic separation against `fvssHiding` at `C = ∅` for any simulator `S`, any ideal fuel
+schedule `fuel₂`, and any eventually sufficient real fuel schedule `fuel₁`. -/
+theorem not_vssProtocol_fvssHiding_typedPush_close {fuel₁ : ℕ → List Bool → ℕ}
+    (fuel₂ : ℕ → List Bool → ℕ)
+    (hfuel₁ : ∀ᶠ κ in Filter.atTop, ucPullBridgeFuel 3 1 ≤ fuel₁ κ []) :
     ¬ Computational.Close
         (fun κ z => TypedPush.exec (ucTypedPushSystem (vssProtocol n dealer F G params g codec)
           (dummyAdversary n _ _) ∅ (commitLeakEnv n dealer F G params.threshold g) κ) z (fuel₁ κ z))
@@ -675,9 +744,10 @@ theorem not_vssProtocol_fvssHiding_typedPush_close {tS : ℕ → ℕ}
       (ucTypedPushGame (fvssHiding n dealer F).toProtocol S fuel₂ t κ)) Filter.atTop (nhds 0) := by
     simpa [sampled, ProbComp.eval_pure, PMF.pure_bind, ucTypedPushGame, typedPushGame, t,
       commitLeakTest] using hneg 0
-  obtain ⟨κ, hκ⟩ := (ht.eventually_lt_const (by norm_num : (0 : ℝ≥0) < 1 / 2)).exists
+  obtain ⟨κ, hκ, hf₁⟩ :=
+    ((ht.eventually_lt_const (by norm_num : (0 : ℝ≥0) < 1 / 2)).and hfuel₁).exists
   exact not_lt_of_ge (half_le_advantage_fvssHiding_typedPush n dealer F G params hg codec
-    S fuel₂ (hS κ) (hfuel₁ κ)) hκ
+    S fuel₂ hf₁) hκ
 
 end HidingSeparation
 
@@ -898,15 +968,15 @@ private example :
   generalize h13 : (13 : ℕ) = f13, h19 : (19 : ℕ) = f19
   have h1 : (1 : ExF4) ≠ 0 := one_ne_zero
   have hZ := commitLeakEnv_isExtQueryBounded 3 0 ExF4 ExF4 exParamsF4.threshold 1 0 []
-  exact ⟨eval_exec_vssProtocol_typedPush_eq_of_honestDealer 3 0 ExF4 ExF4 exParamsF4 h1 exCodecF4
-      {2} Z 0 [] hZ h13.le h19.le (by decide) (by decide),
-    eval_exec_vssProtocol_typedPush_eq_of_corruptDealer 3 0 ExF4 ExF4 exParamsF4 h1 exCodecF4
-      {0} Z 0 [] hZ h13.le h19.le (by decide) (by decide),
+  exact ⟨eval_exec_vssProtocol_dummy_typedPush_eq 3 0 ExF4 ExF4 exParamsF4 h1 exCodecF4
+      {2} Z 0 [] hZ h13.le h19.le ⟨fun _ => by decide, fun h => absurd h (by decide)⟩,
+    eval_exec_vssProtocol_dummy_typedPush_eq 3 0 ExF4 ExF4 exParamsF4 h1 exCodecF4
+      {0} Z 0 [] hZ h13.le h19.le ⟨fun h => absurd (by decide) h, fun _ => by decide⟩,
     isQueryBounded_run_vssProtocol_typedPush 3 0 ExF4 ExF4 exParamsF4 1 exCodecF4
       (A := dummyAdversary 3 _ _) (Z := Z) (Machine.isBounded_id _)
       (ucWithinCalls_commitLeakTest 3 0 ExF4 ExF4 exParamsF4.threshold 1 0) f13,
-    eval_run_fvssCommitted_vssSim_typedPush_none_eq_zero 3 0 ExF4 ExF4 exParamsF4 1 exCodecF4
-      {0} Z 0 [] hZ h19.le,
+    eval_run_ucTypedPushSystem_none_eq_zero φ S {0} Z 0 [] hZ
+      (vssSim_isBounded 3 0 ExF4 ExF4 exParamsF4 1 exCodecF4 0 {0}).isExtQueryBounded h19.le,
     vssProtocol_threshold_typedPush_indistinguishableWithin 3 0 ExF4 ExF4 exParamsF4 h1
       exCodecF4 (dummyAdversary 3 _ _) (fun _ _ => Machine.isExtQueryBounded_id _)
       (bZ := fun _ _ => 3) (fun _ _ _ h => h.2) (fun _ _ _ _ => h13.le)
@@ -979,7 +1049,7 @@ private example :
     advantage_vssProtocol_fvssHiding_typedPush_commitLeakTest 3 0 ExF4 ExF4 exParamsF4 h1
       exCodecF4 _ (fun _ _ => .pure _ 0) h13.le h7.le,
     not_vssProtocol_fvssHiding_typedPush_close 3 0 ExF4 ExF4 exParamsF4 h1 exCodecF4 _
-      (fun _ _ _ => .pure _ 0) (fun _ _ => 0) (fun _ => h13.le)⟩
+      (fun _ _ => 0) (.of_forall fun _ => h13.le)⟩
   rw [Game.succProbability, eval_typedPushTimeoutGame_true,
     show (TypedPush.run Sr [] f4).eval = PMF.pure none from hRlt f4 (show f4 < 5 by omega),
     PMF.pure_apply, ite_eq_left rfl, ENNReal.toNNReal_one]
