@@ -203,7 +203,7 @@ theorem vssProtocol_compose_typedPush_indistinguishableWithin
         Within (fun _ _ => 0) := by
   have hS κ C : (compSim (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
       (vssSim n dealer F G params g codec)) A κ C).IsExtQueryBounded (tA κ * 2) :=
-    (hA κ C).comp (isExtQueryBounded_hybridSim
+    (hA κ C).comp (hybridSim_isExtQueryBounded
       (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded)
   exact ⟨hS, ucTypedPushGame_indistinguishableWithin
     ((vssProtocol_compose_indistinguishableWithin n dealer F G params hg codec ρ A).of_within

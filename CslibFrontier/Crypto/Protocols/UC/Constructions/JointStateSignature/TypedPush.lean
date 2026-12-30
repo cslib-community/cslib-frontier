@@ -360,14 +360,15 @@ theorem jucSig_compose_toJoint_typedPush_indistinguishableWithin {m : ℕ}
         (ucTypedPushGame (UC.compose ρ.toJoint (jucSigProtocol m)) A fuel₁)
         (ucTypedPushGame (UC.composeMulti ρ fsig.toProtocol) S fuel₂) Within (fun _ _ => 0) := by
   intro S
-  refine ⟨fun κ C _ hA q => UC.jointDemux_handle_isCostBounded ((hA.comp
-      (isExtQueryBounded_hybridSim (jucSigSim_isBounded m κ C).isExtQueryBounded)) q),
+  have hH κ C : (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (jucSigSim m) κ C).IsExtQueryBounded (max 1 (jucSigSimBudget m C)) := by
+    rw [Nat.max_comm]
+    exact hybridSim_isExtQueryBounded (jucSigSim_isBounded m κ C).isExtQueryBounded
+  refine ⟨fun κ C _ hA q => UC.jointDemux_handle_isCostBounded ((hA.comp (hH κ C)) q),
     fun κ r test hw => ?_⟩
   obtain ⟨bZ, tA, hZ, hA, hf₁, hf₂⟩ := hsuff κ r test hw
   have hB : (compSim (hybridSim (jucSigSim m)) A κ test.corrupted).IsExtQueryBounded
-      (tA * max 1 (jucSigSimBudget m test.corrupted)) :=
-    hA.comp (isExtQueryBounded_hybridSim
-      (jucSigSim_isBounded m κ test.corrupted).isExtQueryBounded)
+      (tA * max 1 (jucSigSimBudget m test.corrupted)) := hA.comp (hH κ test.corrupted)
   have hpull : (UC.exec (UC.compose ρ.toJoint (jucSigProtocol m)) A
         test.corrupted test.env κ test.aux).eval =
       (UC.exec (UC.compose ρ.toJoint (fsig.multiSession (Fin m)).toProtocol)
