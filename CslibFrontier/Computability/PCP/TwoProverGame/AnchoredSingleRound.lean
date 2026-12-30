@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
-import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
+import CslibFrontier.Foundations.Quantum.POVM.Quotient
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -78,225 +77,6 @@ namespace Cslib.PCP.AnchoredDependency
 open Matrix Quantum Finset Cslib.Probability.PMF
 open ParallelRepetition (Revealed Shared)
 open scoped unitInterval Kronecker MatrixOrder ComplexOrder
-
-section QuotientPOVM
-
-variable {α ι : Type*} [Fintype α] [Fintype ι] [DecidableEq ι]
-
-private noncomputable def invSqrtMat (M : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
-  cfc (fun x : ℝ => if 0 < x then (Real.sqrt x)⁻¹ else 0) M
-
-private noncomputable def kerProjMat (M : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
-  cfc (fun x : ℝ => if 0 < x then (0 : ℝ) else 1) M
-
-private noncomputable def suppProjMat (M : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
-  cfc (fun x : ℝ => if 0 < x then (1 : ℝ) else 0) M
-
-private theorem isHermitian_invSqrtMat (M : Matrix ι ι ℂ) :
-    (invSqrtMat M).IsHermitian := by
-  rw [invSqrtMat, isHermitian_iff_isSelfAdjoint]
-  exact cfc_predicate _ M
-
-private theorem isHermitian_kerProjMat (M : Matrix ι ι ℂ) :
-    (kerProjMat M).IsHermitian := by
-  rw [kerProjMat, isHermitian_iff_isSelfAdjoint]
-  exact cfc_predicate _ M
-
-private theorem posSemidef_kerProjMat {M : Matrix ι ι ℂ} (hM : M.IsHermitian) :
-    (kerProjMat M).PosSemidef := by
-  rw [kerProjMat, ← Matrix.nonneg_iff_posSemidef, ← cfc_zero ℝ M]
-  exact hM.cfc_le_cfc_iff.mpr fun _ => by split_ifs <;> norm_num
-
-private theorem invSqrtMat_mul_self_add_kerProj {M : Matrix ι ι ℂ} (hM : M.PosSemidef) :
-    invSqrtMat M * M * invSqrtMat M + kerProjMat M = 1 := by
-  have hH := hM.isHermitian
-  have hc := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix M
-  have h1 : invSqrtMat M * M =
-      cfc (fun x : ℝ => (if 0 < x then (Real.sqrt x)⁻¹ else 0) * x) M := by
-    conv_lhs =>
-      rhs
-      rw [← cfc_id ℝ M (ha := hH.isSelfAdjoint)]
-    exact (cfc_mul _ id M (hc _) continuousOn_id).symm
-  have h2 : invSqrtMat M * M * invSqrtMat M =
-      cfc (fun x : ℝ => (if 0 < x then (Real.sqrt x)⁻¹ else 0) * x *
-        (if 0 < x then (Real.sqrt x)⁻¹ else 0)) M := by
-    rw [h1]
-    exact (cfc_mul _ _ M (hc _) (hc _)).symm
-  rw [h2, kerProjMat]
-  rw [← cfc_add (R := ℝ) (a := M) (hf := hc _) (hg := hc _)]
-  refine (cfc_congr fun x hx => ?_).trans (cfc_const_one ℝ M (ha := hH.isSelfAdjoint))
-  obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
-  by_cases hpos : 0 < hH.eigenvalues i
-  · simp only [hpos, ↓reduceIte, add_zero]
-    rw [mul_right_comm, ← sq, inv_pow, Real.sq_sqrt hpos.le, inv_mul_cancel₀ hpos.ne']
-  · simp [hpos]
-
-private theorem sqrt_mul_invSqrtMat {M : Matrix ι ι ℂ} (hM : M.PosSemidef) :
-    CFC.sqrt M * invSqrtMat M = suppProjMat M := by
-  have hH := hM.isHermitian
-  have hc := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix M
-  rw [CFC.sqrt_eq_real_sqrt M hM.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero),
-    invSqrtMat, suppProjMat, ← cfc_mul _ _ M (hc _) (hc _)]
-  refine cfc_congr fun x hx => ?_
-  obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
-  by_cases hpos : 0 < hH.eigenvalues i
-  · simp only [hpos, ↓reduceIte, mul_inv_cancel₀ (Real.sqrt_pos.mpr hpos).ne']
-  · simp [hpos]
-
-private theorem invSqrtMat_mul_sqrt {M : Matrix ι ι ℂ} (hM : M.PosSemidef) :
-    invSqrtMat M * CFC.sqrt M = suppProjMat M := by
-  have hH := hM.isHermitian
-  have hc := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix M
-  rw [CFC.sqrt_eq_real_sqrt M hM.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero),
-    invSqrtMat, suppProjMat, ← cfc_mul _ _ M (hc _) (hc _)]
-  refine cfc_congr fun x hx => ?_
-  obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
-  by_cases hpos : 0 < hH.eigenvalues i
-  · simp only [hpos, ↓reduceIte, inv_mul_cancel₀ (Real.sqrt_pos.mpr hpos).ne']
-  · simp [hpos]
-
-private theorem sqrt_mul_kerProjMat {M : Matrix ι ι ℂ} (hM : M.PosSemidef) :
-    CFC.sqrt M * kerProjMat M = 0 := by
-  have hH := hM.isHermitian
-  have hc := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix M
-  rw [CFC.sqrt_eq_real_sqrt M hM.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero),
-    kerProjMat, ← cfc_mul _ _ M (hc _) (hc _)]
-  refine (cfc_congr fun x hx => ?_).trans (cfc_zero ℝ M)
-  obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
-  have hnn := hM.eigenvalues_nonneg i
-  by_cases hpos : 0 < hH.eigenvalues i
-  · simp [hpos]
-  · have hzero : hH.eigenvalues i = 0 := le_antisymm (not_lt.mp hpos) hnn
-    simp [hzero]
-
-private theorem suppProjMat_add_kerProjMat {M : Matrix ι ι ℂ} (hM : M.IsHermitian) :
-    suppProjMat M + kerProjMat M = 1 := by
-  have hc := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix M
-  rw [suppProjMat, kerProjMat, ← cfc_add (R := ℝ) (a := M) (hf := hc _) (hg := hc _)]
-  refine (cfc_congr fun x _ => ?_).trans (cfc_const_one ℝ M (ha := hM.isSelfAdjoint))
-  by_cases hpos : 0 < x <;> simp [hpos]
-
-private theorem kerProjMat_mul_self_mul {M : Matrix ι ι ℂ} (hM : M.PosSemidef) :
-    kerProjMat M * M * kerProjMat M = 0 := by
-  have hH := hM.isHermitian
-  have hc := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix M
-  have h1 : kerProjMat M * M = cfc (fun x : ℝ => (if 0 < x then (0 : ℝ) else 1) * x) M := by
-    conv_lhs =>
-      rhs
-      rw [← cfc_id ℝ M (ha := hH.isSelfAdjoint)]
-    exact (cfc_mul _ id M (hc _) continuousOn_id).symm
-  rw [h1, kerProjMat, ← cfc_mul _ _ M (hc _) (hc _)]
-  refine (cfc_congr fun x hx => ?_).trans (cfc_zero ℝ M)
-  obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
-  have hnn := hM.eigenvalues_nonneg i
-  by_cases hpos : 0 < hH.eigenvalues i
-  · simp [hpos]
-  · have hzero : hH.eigenvalues i = 0 := le_antisymm (not_lt.mp hpos) hnn
-    simp [hzero]
-
-private theorem suppProjMat_mul_eq_of_le {E M : Matrix ι ι ℂ}
-    (hE : E.PosSemidef) (hM : M.PosSemidef) (hEM : E ≤ M) :
-    suppProjMat M * E * suppProjMat M = E := by
-  set P := kerProjMat M
-  have hPh : Pᴴ = P := (isHermitian_kerProjMat M).eq
-  have hP0 : P * M * P = 0 := kerProjMat_mul_self_mul hM
-  have hPEP0 : P * E * P = 0 := by
-    have hlow : 0 ≤ P * E * P := by
-      simpa only [hPh] using (hE.conjTranspose_mul_mul_same P).nonneg
-    have hhigh : P * E * P ≤ 0 := by
-      rw [← hP0]
-      have hdiff := (Matrix.le_iff.mp hEM).conjTranspose_mul_mul_same P
-      rw [hPh, Matrix.mul_sub, Matrix.sub_mul] at hdiff
-      exact Matrix.le_iff.mpr hdiff
-    exact le_antisymm hhigh hlow
-  have hEP : E * P = 0 := by
-    set L := CFC.sqrt E
-    have hLh : Lᴴ = L := (CFC.sqrt_nonneg E).posSemidef.isHermitian.eq
-    have hL2 : L * L = E := CFC.sqrt_mul_sqrt_self E hE.nonneg
-    have hLP0 : (L * P)ᴴ * (L * P) = 0 := by
-      rw [conjTranspose_mul, hPh, hLh, Matrix.mul_assoc, ← Matrix.mul_assoc L L, hL2,
-        ← Matrix.mul_assoc, hPEP0]
-    have hLP : L * P = 0 :=
-      Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp (by rw [hLP0, trace_zero])
-    rw [← hL2, Matrix.mul_assoc, hLP, Matrix.mul_zero]
-  have hPE : P * E = 0 := by
-    rw [← conjTranspose_conjTranspose (P * E), conjTranspose_mul, hPh, hE.isHermitian.eq, hEP,
-      conjTranspose_zero]
-  have hS : suppProjMat M = 1 - P := eq_sub_of_add_eq (suppProjMat_add_kerProjMat hM.isHermitian)
-  rw [hS, sub_mul, one_mul, hPE, sub_zero, mul_sub, mul_one, hEP, sub_zero]
-
-private noncomputable def quotientPOVM [DecidableEq α] (E : α → Matrix ι ι ℂ)
-    (hE : ∀ a, (E a).PosSemidef) (a₀ : α) : POVM α ι where
-  effect a :=
-    let M := ∑ b, E b
-    invSqrtMat M * E a * invSqrtMat M + if a = a₀ then kerProjMat M else 0
-  posSemidef a := by
-    set M := ∑ b, E b
-    have hM : M.PosSemidef := posSemidef_sum _ fun b _ => hE b
-    have hinv : (invSqrtMat M)ᴴ = invSqrtMat M := (isHermitian_invSqrtMat M).eq
-    refine PosSemidef.add ?_ ?_
-    · simpa only [hinv] using (hE a).conjTranspose_mul_mul_same (invSqrtMat M)
-    · split_ifs
-      · exact posSemidef_kerProjMat hM.isHermitian
-      · exact PosSemidef.zero
-  sum_effect := by
-    set M := ∑ b, E b
-    have hM : M.PosSemidef := posSemidef_sum _ fun b _ => hE b
-    simp only [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, Finset.sum_ite_eq',
-      Finset.mem_univ, ↓reduceIte]
-    exact invSqrtMat_mul_self_add_kerProj hM
-
-private theorem sqrt_mul_quotientPOVM_mul_sqrt [DecidableEq α] (E : α → Matrix ι ι ℂ)
-    (hE : ∀ a, (E a).PosSemidef) (a₀ a : α) :
-    let M := ∑ b, E b
-    CFC.sqrt M * (quotientPOVM E hE a₀).effect a * CFC.sqrt M = E a := by
-  intro M
-  have hM : M.PosSemidef := posSemidef_sum _ fun b _ => hE b
-  have hEM : E a ≤ M :=
-    Finset.single_le_sum (fun b _ => (hE b).nonneg) (Finset.mem_univ a)
-  change CFC.sqrt M * (invSqrtMat M * E a * invSqrtMat M +
-      if a = a₀ then kerProjMat M else 0) * CFC.sqrt M = E a
-  rw [Matrix.mul_add, Matrix.add_mul]
-  have hker : CFC.sqrt M * (if a = a₀ then kerProjMat M else 0) * CFC.sqrt M = 0 := by
-    split_ifs
-    · rw [sqrt_mul_kerProjMat hM, Matrix.zero_mul]
-    · simp
-  rw [hker, add_zero, ← Matrix.mul_assoc, ← Matrix.mul_assoc, sqrt_mul_invSqrtMat hM,
-    Matrix.mul_assoc (suppProjMat M * E a), invSqrtMat_mul_sqrt hM]
-  exact suppProjMat_mul_eq_of_le (hE a) hM hEM
-
-private theorem sum_prob_sub_le_two_mul_norm_sub {D : Type*} [Fintype D] [DecidableEq D]
-    (M : POVM α D) (S : Finset α) {u v : EuclideanSpace ℂ D}
-    (hu : ‖u‖ ≤ 1) (hv : ‖v‖ ≤ 1) :
-    (∑ a ∈ S, M.prob v a) - (∑ a ∈ S, M.prob u a) ≤ 2 * ‖u - v‖ := by
-  set Q : Matrix D D ℂ := ∑ a ∈ S, M.effect a
-  have hQ : Q.PosSemidef := posSemidef_sum _ fun a _ => M.posSemidef a
-  set R : Matrix D D ℂ := CFC.sqrt Q
-  have hRh : Rᴴ = R := (CFC.sqrt_nonneg Q).posSemidef.isHermitian.eq
-  have hR2 : R * R = Q := CFC.sqrt_mul_sqrt_self Q hQ.nonneg
-  let f := toEuclideanCLM (𝕜 := ℂ) R
-  have hprob (w : EuclideanSpace ℂ D) : ∑ a ∈ S, M.prob w a = ‖f w‖ ^ 2 := by
-    apply Complex.ofReal_injective
-    push_cast
-    simp_rw [POVM.ofReal_prob]
-    rw [← dotProduct_sum, ← sum_mulVec]
-    change star w.ofLp ⬝ᵥ (Q *ᵥ w.ofLp) = (‖f w‖ : ℂ) ^ 2
-    rw [← hR2, ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq]
-    change star w.ofLp ⬝ᵥ ((R * R) *ᵥ w.ofLp) = star (R *ᵥ w.ofLp) ⬝ᵥ (R *ᵥ w.ofLp)
-    rw [star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, hRh]
-  have hle (w : EuclideanSpace ℂ D) : ‖f w‖ ≤ ‖w‖ := by
-    refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-    rw [← hprob w, ← M.sum_prob w]
-    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S)
-      fun _ _ _ => POVM.prob_nonneg _ _ _
-  rw [hprob v, hprob u]
-  have hsub : ‖f v‖ - ‖f u‖ ≤ ‖u - v‖ :=
-    (norm_sub_norm_le _ _).trans <| (by rw [← map_sub] : ‖f v - f u‖ = ‖f (v - u)‖).trans_le <|
-      (hle (v - u)).trans_eq (norm_sub_rev v u)
-  have hadd : ‖f v‖ + ‖f u‖ ≤ 2 := by linarith [hle v, hle u]
-  nlinarith [norm_nonneg (f v), norm_nonneg (f u), norm_nonneg (u - v)]
-
-end QuotientPOVM
 
 section SingleRound
 
@@ -588,13 +368,13 @@ private theorem sum_bobSubEffect [DecidableEq B] (S : RepeatedStrategy) (j : Fre
 -/
 noncomputable def aliceSinglePOVM [DecidableEq A] (S : RepeatedStrategy) (j : Free)
     (t : Saved j) (x : Option X) (aC : C → A) (a₀ : A) : POVM A ι :=
-  quotientPOVM (aliceSubEffect G α C S j t x aC)
+  POVM.quotient (aliceSubEffect G α C S j t x aC)
     (posSemidef_aliceSubEffect G α C S j t x aC) a₀
 
 /-- Bob's pseudoinverse-conjugated single-round POVM at coordinate `j` on his original space `κ`. -/
 noncomputable def bobSinglePOVM [DecidableEq B] (S : RepeatedStrategy) (j : Free)
     (t : Saved j) (y : Option Y) (bC : C → B) (b₀ : B) : POVM B κ :=
-  quotientPOVM (bobSubEffect G α C S j t y bC)
+  POVM.quotient (bobSubEffect G α C S j t y bC)
     (posSemidef_bobSubEffect G α C S j t y bC) b₀
 
 private theorem kronecker_subEffect_eq [DecidableEq A] [DecidableEq B]
@@ -645,14 +425,12 @@ theorem prob_singlePOVM_checkedVector [DecidableEq A] [DecidableEq B]
     rfl
   have hA : MA.sqrtEffect aC * (aliceSinglePOVM G α C S j t q.1 aC a₀).effect a *
       MA.sqrtEffect aC = aliceSubEffect G α C S j t q.1 aC a := by
-    simpa only [MA, POVM.sqrtEffect, aliceSinglePOVM, sum_aliceSubEffect] using
-      sqrt_mul_quotientPOVM_mul_sqrt (aliceSubEffect G α C S j t q.1 aC)
-        (posSemidef_aliceSubEffect G α C S j t q.1 aC) a₀ a
+    rw [POVM.sqrtEffect, ← sum_aliceSubEffect, aliceSinglePOVM,
+      POVM.sqrt_mul_quotient_effect_mul_sqrt]
   have hB : MB.sqrtEffect bC * (bobSinglePOVM G α C S j t q.2 bC b₀).effect b *
       MB.sqrtEffect bC = bobSubEffect G α C S j t q.2 bC b := by
-    simpa only [MB, POVM.sqrtEffect, bobSinglePOVM, sum_bobSubEffect] using
-      sqrt_mul_quotientPOVM_mul_sqrt (bobSubEffect G α C S j t q.2 bC)
-        (posSemidef_bobSubEffect G α C S j t q.2 bC) b₀ b
+    rw [POVM.sqrtEffect, ← sum_bobSubEffect, bobSinglePOVM,
+      POVM.sqrt_mul_quotient_effect_mul_sqrt]
   have hstep : ((aliceSinglePOVM G α C S j t q.1 aC a₀).kronecker
       (bobSinglePOVM G α C S j t q.2 bC b₀)).prob
       (checkedVectorGivenRest G α C S j t q aC bC) (a, b) =
@@ -670,18 +448,6 @@ theorem prob_singlePOVM_checkedVector [DecidableEq A] [DecidableEq B]
   rw [hstep, kronecker_subEffect_eq]
   simp only [sum_mulVec, smul_mulVec, dotProduct_sum, dotProduct_smul, Complex.re_sum,
     Complex.smul_re, smul_eq_mul, QuantumStrategy.prob_eq]
-
-private theorem prob_singlePOVM_eq_norm_sq_mul
-    (M : POVM (A × B) (ι × κ)) (v : EuclideanSpace ℂ (ι × κ)) (ab : A × B) :
-    M.prob v ab = ‖v‖ ^ 2 * M.prob (NormedSpace.normalize v) ab := by
-  have hsmul : v.ofLp = (‖v‖ : ℂ) • (NormedSpace.normalize v).ofLp := by
-    funext p
-    have h := congrFun (congrArg WithLp.ofLp (NormedSpace.norm_smul_normalize v).symm) p
-    simpa only [WithLp.ofLp_smul, Pi.smul_apply, Complex.real_smul, smul_eq_mul] using h
-  rw [POVM.prob, hsmul, mulVec_smul, dotProduct_smul, star_smul, smul_dotProduct,
-    smul_eq_mul, smul_eq_mul, Complex.star_def, Complex.conj_ofReal]
-  simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, POVM.prob]
-  ring
 
 private def restEquiv (j : Free) : Rest j ≃ Saved j × (C → A × B) where
   toFun r := (restQuestions C j r, r.answers)
@@ -854,7 +620,7 @@ theorem quantumWinProbOn_insert_eq_sum [DecidableEq A] [DecidableEq B]
     refine Finset.sum_congr rfl fun b _ => ?_
     by_cases hab : (G.anchored α).accepts q.1 q.2 a b
     · simp only [hab, ↓reduceIte, restKernel_apply_toReal_eq_norm_sq, restQuestions_mk]
-      rw [mul_assoc, ← prob_singlePOVM_eq_norm_sq_mul, prob_singlePOVM_checkedVector]
+      rw [mul_assoc, ← POVM.prob_eq_norm_sq_mul_normalize, prob_singlePOVM_checkedVector]
       simp only [Fintype.sum_prod_type, Finset.mul_sum]
     · simp [hab]
   · simp
@@ -900,13 +666,6 @@ theorem prob_anchoredSingleRoundStrategy [DecidableEq A] [DecidableEq B]
   rw [star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, mulVec_mulVec, conjTranspose_kronecker,
     ← mul_kronecker_mul, ← mul_kronecker_mul]
 
-private theorem nonempty_of_povm {γ D : Type*} [Fintype γ] [Fintype D] [DecidableEq D]
-    (M : POVM γ D) (d : D) : Nonempty γ := by
-  by_contra h
-  rw [not_nonempty_iff] at h
-  have hsum := congrFun (congrFun M.sum_effect d) d
-  simp [Finset.univ_eq_empty] at hsum
-
 omit [Fintype X] [Fintype Y] in
 private theorem nonempty_answers_of_free (S : RepeatedStrategy) (j : Free) :
     Nonempty A ∧ Nonempty B := by
@@ -917,8 +676,10 @@ private theorem nonempty_answers_of_free (S : RepeatedStrategy) (j : Free) :
     rw [Subsingleton.elim S.state (0 : EuclideanSpace ℂ (ι × κ)), norm_zero] at h1
     norm_num at h1
   obtain ⟨i₀, k₀⟩ := hne
-  exact ⟨⟨Classical.choice (nonempty_of_povm (S.alice fun _ => none) i₀) j.val⟩,
-    ⟨Classical.choice (nonempty_of_povm (S.bob fun _ => none) k₀) j.val⟩⟩
+  have : Nonempty ι := ⟨i₀⟩
+  have : Nonempty κ := ⟨k₀⟩
+  exact ⟨⟨Classical.choice (S.alice fun _ => none).nonempty_outcomes j.val⟩,
+    ⟨Classical.choice (S.bob fun _ => none).nonempty_outcomes j.val⟩⟩
 
 /-- Measuring the prepared two-anchor state with `aliceSinglePOVM ⊗ bobSinglePOVM` wins at most
 the best single-round winning probability `v` on the same local Hilbert spaces `(ι, κ)`. -/
@@ -1013,7 +774,7 @@ theorem quantumWinProbOn_insert_le_of_prepared (S : RepeatedStrategy) (j : Free)
     (U : Rest j → Option X → Matrix ι ι ℂ) (V : Rest j → Option Y → Matrix κ κ ℂ)
     (hU : ∀ r x, U r x ∈ unitaryGroup ι ℂ) (hV : ∀ r y, V r y ∈ unitaryGroup κ ℂ)
     (hwin : ∃ r ∈ winsOnRest G α C j, r ∈ (restKernel G α C S j (none, none)).support)
-    {v prepErr : ℝ} (hv0 : 0 ≤ v)
+    {v prepErr : ℝ}
     (hv : ∀ T : QuantumStrategy (Option X) (Option Y) A B ι κ,
       (G.anchored α).quantumWinProb T ≤ v) :
     let R := (restKernel G α C S j (none, none)).filter (winsOnRest G α C j) hwin
@@ -1027,6 +788,8 @@ theorem quantumWinProbOn_insert_le_of_prepared (S : RepeatedStrategy) (j : Free)
         restKernelWinL1 G α C S j := by
   classical
   intro R hprep
+  have hv0 : 0 ≤ v :=
+    (quantumWinProbOn_nonneg G α {j.val} S).trans (quantumWinProbOn_singleton_le G α S j.val hv)
   obtain ⟨⟨a₀⟩, ⟨b₀⟩⟩ := nonempty_answers_of_free C S j
   set p := quantumWinProbOn G α C S
   set p₀ := anchorWinProbability G α C S j
@@ -1059,7 +822,8 @@ theorem quantumWinProbOn_insert_le_of_prepared (S : RepeatedStrategy) (j : Free)
       have hv' := Cslib.ForMathlib.NormedSpace.norm_normalize_le_one
         (checkedVectorGivenRest G α C S j (restQuestions C j r) q (Prod.fst ∘ r.answers)
           (Prod.snd ∘ r.answers))
-      linarith [sum_prob_sub_le_two_mul_norm_sub (M q r) (acc q) hu hv']
+      linarith [(abs_sub_le_iff.mp
+        (POVM.abs_sum_prob_sub_le_two_mul_norm_sub (M q r) (acc q) hu hv')).2]
     have hmono := anchoredPairRestScore_mono C G α j R hpt
     rw [anchoredPairRestScore_add, anchoredPairRestScore_mul] at hmono
     linarith [anchoredPairRestScore_prepared_le G α C S j U V hU hV hwin a₀ b₀ hv]
