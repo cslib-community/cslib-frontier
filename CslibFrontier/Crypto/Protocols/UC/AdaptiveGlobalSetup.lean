@@ -51,9 +51,10 @@ simulator. We apply it to the subroutine and its setup encoded as one closed pro
 whose network port and party port also accept setup calls. The simulator for the encoded subroutine
 answers a setup call of the environment by one setup call, so the resulting simulator does not sit
 between the environment and the setup. Decoding the calls gives back executions with a shared
-setup. The port encodings and single-step bisimulation live in `AdaptiveGlobalSetup.Comp`, and the
-execution- and simulator-transport lemmas live in the privately imported module
-`AdaptiveGlobalSetup.Transport`.
+setup. The encoded subroutine and port-encoding helpers live in `AdaptiveGlobalSetup.Internal`,
+the composed-protocol encoding and single-step bisimulation live in `AdaptiveGlobalSetup.Comp`, and
+the execution- and simulator-transport lemmas live in `AdaptiveGlobalSetup.Transport`, all reached
+privately through `AdaptiveGlobalSetup.Transport`.
 
 ## References
 

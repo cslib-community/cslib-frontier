@@ -284,7 +284,8 @@ private theorem encodeSim_isBounded
   rw [PortEncoding.decodeQuery]
   split
   · refine (congrArg (OracleComp.IsQueryBounded · (t + 1)) (runFrom_map_query ..)).mpr ?_
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((isBounded_passRight_succ h).2 _ s)
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((isBounded_passRight (h.mono (Nat.le_succ t))).2 _ s)
   · exact .pure _ _
 
 /-- The composed simulator adds at most two queries per activation to the subroutine simulator. -/

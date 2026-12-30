@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.AdaptiveGlobalSetup.Defs
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveGlobalSetup.Internal
 
 /-!
 # Adaptive UC composition with a shared global setup: composed-protocol encoding
