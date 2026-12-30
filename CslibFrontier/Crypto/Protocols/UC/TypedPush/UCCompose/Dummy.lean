@@ -423,36 +423,6 @@ private theorem eval_exec_pure_execSystem {PIn POut AIn AOut NIn NOut : Type}
       (fun | .adv => ha | .proto => hp), PMF.map_comp]
   rfl
 
-private theorem runFrom_output_congr {Node : Type} [DecidableEq Node]
-    {eSig : PortSig} {nSig : Node → PortSig} (Sys : TypedSystem eSig nSig) (k : ℕ) :
-    ∀ (ts₁ ts₂ : SchedulerState eSig nSig) (st : SystemState Sys),
-      ts₁.token = ts₂.token → ts₁.halted = ts₂.halted → ts₁.output = ts₂.output →
-      (runFrom Sys k ts₁ st).eval.map (fun x => x.1.output) =
-        (runFrom Sys k ts₂ st).eval.map (fun x => x.1.output) := by
-  induction k with
-  | zero =>
-    intro _ _ _ _ _ ho
-    simp [PMF.pure_map, ho]
-  | succ k ih =>
-    intro ts₁ ts₂ st ht hh ho
-    simp only [runFrom_succ, step, ho, ht, hh]
-    cases ts₂.output with
-    | some _ => simp [ih _ _ _ ht hh ho]
-    | none =>
-      cases ts₂.token with
-      | env _ =>
-        simp only [pmf_norm]
-        exact congrArg _ (funext fun ⟨o, _⟩ => by
-          cases o <;> exact ih _ _ _ (by simp [ht]) hh (by simp [ho]))
-      | node _ _ =>
-        dsimp only
-        split_ifs
-        · simp only [pmf_norm]
-          exact ih _ _ _ rfl rfl rfl
-        · simp only [pmf_norm]
-          exact congrArg _ (funext fun ⟨o, _⟩ => by
-            cases o <;> exact ih _ _ _ rfl (by simp [hh]) ho)
-
 private theorem eval_coin_bind_eq_half {α β : Type} (g : Fin 2 → α) (p : ProbComp α)
     (k : α → ProbComp β) (out : β → Bool) (hp : p = g <$> ProbComp.unifFin 1)
     (hk : ∀ c : Fin 2, (k (g c)).eval.map out = PMF.pure (c == 0)) :
@@ -464,9 +434,7 @@ private theorem eval_coin_bind_eq_half {α β : Type} (g : Fin 2 → α) (p : Pr
 
 private theorem exists_pure_of_isQueryBounded_zero {α : Type} {p : ProbComp α}
     (hp : p.IsQueryBounded 0) : ∃ r, p = pure r := by
-  cases p with
-  | pure r => exact ⟨r, rfl⟩
-  | liftBind _ _ => exact absurd (OracleComp.IsCostBounded.liftBind_iff.mp hp).1 (by omega)
+  cases hp with | pure r _ => exact ⟨r, rfl⟩
 
 /-- Sharp fuel-insufficiency separation witness: for a `0`-bounded simulator `sTrue`, at
 `fuel = 4 < 5 = pushExecFuel 1 0`, `(πTrue, pushDummyAdversary)` times out (5 steps needed) while
@@ -576,7 +544,7 @@ private example :
     simp only [eval_exec, eval_run, hinit, PMF.bind_bind, PMF.bind_map, Function.comp_def]
     refine congrArg (PMF.map _) (congrArg _ (funext fun sA => congrArg _ (funext fun sP => ?_)))
     rw [h2 true sA sP, h2 false sA sP]
-    exact runFrom_output_congr Sys d _ _ _ rfl rfl rfl
+    exact eval_runFrom_output_congr Sys d _ rfl rfl rfl
   have hT : (pushAdvantage πLeak φHide (pushDummyAdversary Unit Bool) S Z κ [true] fuel : ℝ) ≤
       ν κ := by exact_mod_cast hb Z hZ κ [true] fuel le_rfl
   have hF : (pushAdvantage πLeak φHide (pushDummyAdversary Unit Bool) S Z κ [false] fuel : ℝ) ≤

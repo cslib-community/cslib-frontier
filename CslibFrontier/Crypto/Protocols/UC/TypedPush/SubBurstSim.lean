@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Compose
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Option.Compare
 import CslibFrontier.Probability.PMF.Pullback
 import CslibFrontier.Tactic.SuppCases
@@ -66,7 +67,8 @@ requires zero-error coupled standalone bursts (`SubBurstCoupling`).
 ## Interface lemmas
 
 `SubBurstCoupling.refl`, `SubBurstCoupling.ofSubExitsWithin`, `SubBurstCoupling.mono`,
-`SubBurstCoupling.symm`, `SubBurstCoupling.trans`, `eval_exec_plugSystem_eq_of_none_eq_zero`.
+`SubBurstCoupling.symm`, `SubBurstCoupling.trans`, `eval_exec_plugSystem_eq_of_none_eq_zero`,
+`eval_runFrom_output_congr`.
 
 ## References
 
@@ -633,9 +635,11 @@ discharged automatically by `subExitsWithin_of_subReactiveWiring`). -/
     obtain ⟨_, hb2, hb3⟩ := hR₂₃ _ h2
     exact ⟨ha1, ha2.trans hb2, ⟨r₂.state, ha3, hb3⟩⟩
 
-/-! #### Private scheduler-congruence and plugged-burst unpacking helpers -/
+/-! #### Scheduler-congruence and private plugged-burst unpacking helpers -/
 
-private theorem eval_runFrom_output_congr {Node : Type} [DecidableEq Node]
+/-- Two scheduler states sharing `token`, `halted`, and `output` induce identical output
+distributions from the same `SystemState` and remaining fuel. -/
+theorem eval_runFrom_output_congr {Node : Type} [DecidableEq Node]
     {envSig : PortSig} {nodeSig : Node → PortSig} (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     {ts₁ ts₂ : SchedulerState envSig nodeSig} (st : SystemState S)
     (htok : ts₁.token = ts₂.token) (hhalt : ts₁.halted = ts₂.halted)
@@ -1316,8 +1320,9 @@ theorem eval_run_plugSystem_eq_of_coupling {Out Sub₁ Sub₂ : Type}
     (hnone₁ : (run (plugSystem ctx sub₁) aux f₁).eval none = 0)
     (hf₂ : f₁ * (b₂ + 1) ≤ f₂) :
     (run (plugSystem ctx sub₂) aux f₂).eval = (run (plugSystem ctx sub₁) aux f₁).eval :=
-  PMF.eq_of_le_of_none_eq_zero hnone₁ fun b =>
-    (eval_run_plugSystem_le ctx c aux f₁ b).trans (eval_run_some_mono _ aux hf₂ b)
+  Eq.symm <| PMF.eq_of_le fun
+    | none => by simp [hnone₁]
+    | some b => (eval_run_plugSystem_le ctx c aux f₁ b).trans (eval_run_some_mono _ aux hf₂ b)
 
 /-- Exact `run` equality across a `SubBurstCoupling` when `sub₁.EntersNode` (tightened factor
 `max 1 b₂`). -/
@@ -1332,9 +1337,11 @@ theorem eval_run_plugSystem_eq_of_coupling_entersNode {Out Sub₁ Sub₂ : Type}
     (aux : List Bool) (hnone₁ : (run (plugSystem ctx sub₁) aux f₁).eval none = 0)
     (hf₂ : f₁ * max 1 b₂ ≤ f₂) :
     (run (plugSystem ctx sub₂) aux f₂).eval = (run (plugSystem ctx sub₁) aux f₁).eval :=
-  PMF.eq_of_le_of_none_eq_zero hnone₁ fun b =>
-    (eval_run_plugSystem_le_of_entersNode ctx c hEnter aux f₁ b).trans
-      (eval_run_some_mono _ aux hf₂ b)
+  Eq.symm <| PMF.eq_of_le fun
+    | none => by simp [hnone₁]
+    | some b =>
+      (eval_run_plugSystem_le_of_entersNode ctx c hEnter aux f₁ b).trans
+        (eval_run_some_mono _ aux hf₂ b)
 
 /-- **Exact zero-error reactive contextual substitution (`run`)**: whenever both plugged systems
 have zero timeout mass at fuels `f₁` and `f₂` (for instance from `ReactiveTime`), any
