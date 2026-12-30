@@ -43,9 +43,15 @@ register_result "uc-typedpush-dolevstrong" where
     [Canetti2020]). Fixed n and t with static corruptions; omits the two-value relay cap and \
     O(n^2) communication bound of [DolevStrong1983] Theorem 3. Concrete \
     Game.IndistinguishableWithin bounds hold at error 0 for arbitrary thresholds C.card <= t or \
-    C = Finset.univ and dishonest majority t = n - 1 (under per-test external-query bounds \
-    ProbOracleComp.IsQueryBounded on the environment), plus dynamic multi-session composition \
-    under ucWithinCalls. Honest completeness on honestBroadcastEnv holds unconditionally at \
+    C = Finset.univ and dishonest majority t = n - 1 under per-test external-query bounds \
+    ProbOracleComp.IsQueryBounded on the environment (the threshold-t general-adversary lift takes \
+    a per-activation external-query bound tA k with ideal fuel ucPullBridgeFuel b (tA k * 2), and \
+    dishonest-majority typedPush_dsProtocol_indistinguishableWithin retains \
+    Machine.IsBounded (qA k) to also certify the composed simulator's total-call bound \
+    ucCompSimBound 2 (qA k) with ideal fuel ucPullBridgeFuel b (qA k * 2)), plus dynamic \
+    multi-session composition under ucWithinCalls at ideal fuel ucPullBridgeFuel qZ 2 (since \
+    dynHybridSim makes at most 2 external queries per activation, sampling per-session initial \
+    state privately). Honest completeness on honestBroadcastEnv holds unconditionally at \
     ucPullBridgeFuel ((t + 3) * n + t + 2) 1 via honestBroadcastEnv_isQueryBounded. Word-state \
     dummy and general-adversary simulations hold as exact .eval equalities (Computational.Close \
     follows directly via Computational.Close.of_eval_eq without Profile.execCut hypotheses). \

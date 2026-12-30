@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concre
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordState
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # Statically Typed Push-Bridge Lift of UC Dolev–Strong Broadcast
@@ -18,7 +20,7 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordState
 Lifts the uncapped `fsyncSig`-hybrid and word-state `fSyncSigWord`-hybrid Dolev–Strong broadcast
 realizations (`CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/Protocol.lean` and
 `Realize.lean`, `Concrete.lean`, `WordRealize.lean`, `ExecCut.lean`; adapted from
-`[DolevStrong1983]` §4, Theorem 3, pp. 662–663; `#11047`, `#1212`) across the statically typed
+`[DolevStrong1983]` §4, Theorem 3, pp. 662–663; `#1212`) across the statically typed
 three-role pull-to-push bridge (`UC.TypedPush`).
 
 ## Main definitions and results
@@ -93,15 +95,6 @@ private theorem dsWordSim_isBounded (n : ℕ) (sender : Fin n) (t : ℕ) (κ : �
     ((dsWordSim n sender t) κ C).IsBounded 2 := by
   simpa only [Polynomial.eval_ofNat] using dsWordSim_polyBounded n sender t κ C
 
-private theorem dummyAdv_isBounded (n : ℕ) (NQ NR : Type) (κ : ℕ) (C : Finset (Fin n)) :
-    ((dummyAdversary n NQ NR) κ C).IsBounded 1 := by
-  simpa only [Polynomial.eval_one] using dummyAdversary_polyBounded n NQ NR κ C
-
-private theorem extQB_of_isBounded {ι₁ ι₂ : Type} {I : ι₁ → Type} {E : ι₂ → Type}
-    {m : Machine I E} {t : ℕ} (hm : m.IsBounded t) (q : ι₂) (s : m.State) :
-    ProbOracleComp.IsQueryBounded ((m.handle q).run s) t :=
-  (hm.2 q s).of_le fun q' => by cases q' <;> simp
-
 private theorem ucPullBridgeFuel_mono_right (bZ : ℕ) {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂) :
     ucPullBridgeFuel bZ t₁ ≤ ucPullBridgeFuel bZ t₂ :=
   Nat.add_le_add_right (Nat.mul_le_mul_left (2 * bZ) (Nat.add_le_add_right ht 1)) 1
@@ -125,10 +118,11 @@ theorem eval_exec_ucTypedPushSystem_dsProtocol_eq_ideal (sender : Fin n) (t : �
     (TypedPush.exec (ucTypedPushSystem (dsProtocol n sender t M) (dummyAdversary n _ _) C Z κ)
       z fuel).eval = (TypedPush.exec (ucTypedPushSystem (fbc n sender M).toProtocol
       (dsSim n sender t M) C Z κ) z fuel).eval := by
-  rw [eval_exec_ucTypedPushSystem _ _ C Z κ z hZ (extQB_of_isBounded (dummyAdv_isBounded n _ _ κ C))
-      ((ucPullBridgeFuel_mono_right bZ (by omega : 1 ≤ 2)).trans hfuel),
-    eval_exec_ucTypedPushSystem _ _ C Z κ z hZ
-      (extQB_of_isBounded (dsSim_isBounded n sender t M κ C)) hfuel]
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) C Z κ z hZ
+        (Machine.isExtQueryBounded_id _)
+        ((ucPullBridgeFuel_mono_right bZ (by omega : 1 ≤ 2)).trans hfuel),
+    eval_exec_ucTypedPushSystem _ (dsSim n sender t M) C Z κ z hZ
+      (dsSim_isBounded n sender t M κ C).isExtQueryBounded hfuel]
   exact eval_exec_dolevStrong_eq_ideal sender t C hC Z κ z
 
 /-- Honest completeness of `dsProtocol` inside `ucTypedPushSystem` on `honestBroadcastEnv`,
@@ -138,9 +132,9 @@ theorem eval_exec_ucTypedPushSystem_dsProtocol_honest_complete (sender : Fin n) 
     (hfuel : ucPullBridgeFuel ((t + 3) * n + t + 2) 1 ≤ fuel) :
     (TypedPush.exec (ucTypedPushSystem (dsProtocol n sender t M) (dummyAdversary n _ _) ∅
       (honestBroadcastEnv n sender t M m) κ) z fuel).eval = PMF.pure true := by
-  rw [eval_exec_ucTypedPushSystem _ _ ∅ _ κ z
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) ∅ _ κ z
     (honestBroadcastEnv_isQueryBounded n sender t M m κ z)
-    (extQB_of_isBounded (dummyAdv_isBounded n _ _ κ ∅)) hfuel]
+    (Machine.isExtQueryBounded_id _) hfuel]
   exact eval_exec_dolevStrong_honest_complete sender t m κ z
 
 /-- Concrete `0`-error threshold-`t` dummy realization inside `ucTypedPushGame`. -/
@@ -160,21 +154,24 @@ theorem typedPush_dsProtocol_dummy_indistinguishableWithin_of_card_le (sender : 
     (fun κ r test hw => ds_indistinguishableWithin_dummy_of_card_le sender t κ r test
       (hTh κ r test hw))
     (fun κ r test hw => let ⟨b, hZ, hf⟩ := h₁ κ r test hw
-      ⟨b, 1, hZ, extQB_of_isBounded (dummyAdv_isBounded n _ _ κ _), hf⟩)
+      ⟨b, 1, hZ, Machine.isExtQueryBounded_id _, hf⟩)
     (fun κ r test hw => let ⟨b, hZ, hf⟩ := h₂ κ r test hw
-      ⟨b, 2, hZ, extQB_of_isBounded (dsSim_isBounded n sender t M κ _), hf⟩)
+      ⟨b, 2, hZ, (dsSim_isBounded n sender t M κ _).isExtQueryBounded, hf⟩)
 
-/-- Concrete `0`-error threshold-`t` general-adversary realization inside `ucTypedPushGame`. -/
+/-- Concrete `0`-error threshold-`t` general-adversary realization inside `ucTypedPushGame`,
+requiring only a per-activation external-query bound `tA κ` on `A` and ideal fuel
+`ucPullBridgeFuel b (tA κ * 2)`. -/
 theorem typedPush_dsProtocol_indistinguishableWithin_of_card_le (sender : Fin n) (t : ℕ)
     {Q R : Type} (A : ExecAdversary n (BroadcastInput M) (BroadcastOutput M)
-      (DSFullNetQ n M) (DSFullNetR n M) Q R) {qA : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
+      (DSFullNetQ n M) (DSFullNetR n M) Q R) {tA : ℕ → ℕ}
+    (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
     {Res : Type*} {Within : ℕ → Res → UCTest n (BroadcastInput M) (BroadcastOutput M) Q R → Prop}
     {f₁ f₂ : ℕ → List Bool → ℕ}
     (hTh : ∀ κ r test, Within κ r test → DSThresholdWithin (Resource := Res) t κ r test)
     (h₁ : ∀ κ r test, Within κ r test → ∃ b, ProbOracleComp.IsQueryBounded (test.env κ test.aux) b
-      ∧ ucPullBridgeFuel b (qA κ) ≤ f₁ κ test.aux)
+      ∧ ucPullBridgeFuel b (tA κ) ≤ f₁ κ test.aux)
     (h₂ : ∀ κ r test, Within κ r test → ∃ b, ProbOracleComp.IsQueryBounded (test.env κ test.aux) b
-      ∧ ucPullBridgeFuel b (ucCompSimBound 2 (qA κ)) ≤ f₂ κ test.aux) :
+      ∧ ucPullBridgeFuel b (tA κ * 2) ≤ f₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame (dsProtocol n sender t M) A f₁)
       (ucTypedPushGame (fbc n sender M).toProtocol (compSim (dsSim n sender t M) A) f₂)
       Within (fun _ _ => 0) :=
@@ -182,10 +179,10 @@ theorem typedPush_dsProtocol_indistinguishableWithin_of_card_le (sender : Fin n)
     (fun κ r test hw => ds_indistinguishableWithin_of_card_le sender t A κ r test
       (hTh κ r test hw))
     (fun κ r test hw => let ⟨b, hZ, hf⟩ := h₁ κ r test hw
-      ⟨b, qA κ, hZ, extQB_of_isBounded (hA κ test.corrupted), hf⟩)
+      ⟨b, tA κ, hZ, hA κ test.corrupted, hf⟩)
     (fun κ r test hw => let ⟨b, hZ, hf⟩ := h₂ κ r test hw
-      ⟨b, ucCompSimBound 2 (qA κ), hZ, extQB_of_isBounded
-        ((hA κ _).comp (dsSim_isBounded n sender t M κ _)), hf⟩)
+      ⟨b, tA κ * 2, hZ, Machine.IsExtQueryBounded.comp (hA κ _)
+        (dsSim_isBounded n sender t M κ _).isExtQueryBounded, hf⟩)
 
 /-- Concrete `0`-error dishonest-majority (`t = n - 1`) dummy realization in `ucTypedPushGame`. -/
 theorem typedPush_dsProtocol_dummy_indistinguishableWithin (sender : Fin n) {Res : Type*}
@@ -203,8 +200,12 @@ theorem typedPush_dsProtocol_dummy_indistinguishableWithin (sender : Fin n) {Res
     (fun _ _ test _ => card_le_pred_or_eq_univ test.corrupted) h₁ h₂
 
 /-- Concrete `0`-error dishonest-majority (`t = n - 1`) general-adversary lift in
-`ucTypedPushGame`, assuming only per-test external-query bounds (`ProbOracleComp.IsQueryBounded`)
-on the environment. -/
+`ucTypedPushGame`, pairing the composed simulator's total-call bound `ucCompSimBound 2 (qA κ)`
+(from `hA`) with `Game.IndistinguishableWithin` under per-test external-query bounds
+(`ProbOracleComp.IsQueryBounded`) on the environment and ideal fuel
+`ucPullBridgeFuel b (qA κ * 2)`. For adversaries with only an external-query bound, apply
+`typedPush_dsProtocol_indistinguishableWithin_of_card_le` at `t = n - 1` with
+`card_le_pred_or_eq_univ`. -/
 theorem typedPush_dsProtocol_indistinguishableWithin (sender : Fin n) {Q R : Type}
     (A : ExecAdversary n (BroadcastInput M) (BroadcastOutput M)
       (DSFullNetQ n M) (DSFullNetR n M) Q R) {qA : ℕ → ℕ} (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
@@ -213,17 +214,20 @@ theorem typedPush_dsProtocol_indistinguishableWithin (sender : Fin n) {Q R : Typ
     (h₁ : ∀ κ r test, Within κ r test → ∃ b, ProbOracleComp.IsQueryBounded (test.env κ test.aux) b
       ∧ ucPullBridgeFuel b (qA κ) ≤ f₁ κ test.aux)
     (h₂ : ∀ κ r test, Within κ r test → ∃ b, ProbOracleComp.IsQueryBounded (test.env κ test.aux) b
-      ∧ ucPullBridgeFuel b (ucCompSimBound 2 (qA κ)) ≤ f₂ κ test.aux) :
+      ∧ ucPullBridgeFuel b (qA κ * 2) ≤ f₂ κ test.aux) :
     (∀ κ C, ((compSim (dsSim n sender (n - 1) M) A) κ C).IsBounded (ucCompSimBound 2 (qA κ))) ∧
       Game.IndistinguishableWithin (ucTypedPushGame (dsProtocol n sender (n - 1) M) A f₁)
         (ucTypedPushGame (fbc n sender M).toProtocol (compSim (dsSim n sender (n - 1) M) A) f₂)
         Within (fun _ _ => 0) :=
   ⟨fun κ C => (hA κ C).comp (dsSim_isBounded n sender (n - 1) M κ C),
-    typedPush_dsProtocol_indistinguishableWithin_of_card_le sender (n - 1) A hA
+    typedPush_dsProtocol_indistinguishableWithin_of_card_le sender (n - 1) A
+      (fun κ C => (hA κ C).isExtQueryBounded)
       (fun _ _ test _ => card_le_pred_or_eq_univ test.corrupted) h₁ h₂⟩
 
-/-- Concrete `0`-error dynamic multi-session (`composeDyn`) lift under `ucWithinCalls`
-(simulator call budget `5 = 2 * 2 + 1` via `dynHybridSim_polyBounded`). -/
+/-- Concrete `0`-error dynamic multi-session (`composeDyn`) lift under `ucWithinCalls` at ideal fuel
+`ucPullBridgeFuel qZ 2`: `dynHybridSim` makes at most `2` external queries per activation (`.inl`
+and `.outer` make `1`; `.sub` draws `dsSim`'s initial state privately with `0` external queries and
+lifts at most `2` external queries through `liftDynSubNet`). -/
 theorem typedPush_dsProtocol_composeDyn_dummy_indistinguishableWithin
     {SID I O NQ NR : Type} [DecidableEq SID] (sender : Fin n)
     (ρ : DynHybridProtocol SID n I O NQ NR (BroadcastInput M) (BroadcastOutput M))
@@ -233,23 +237,36 @@ theorem typedPush_dsProtocol_composeDyn_dummy_indistinguishableWithin
       (DSFullNetR n M)))), ucWithinCalls κ qZ test → ucPullBridgeFuel qZ 1 ≤ f₁ κ test.aux)
     (h₂ : ∀ κ qZ (test : UCTest n I O (RoutedNetQ n I (DynNetQ SID NQ (RoutedNetQ n
       (BroadcastInput M) (DSFullNetQ n M)))) (RoutedNetR O (NR ⊕ RoutedNetR (BroadcastOutput M)
-      (DSFullNetR n M)))), ucWithinCalls κ qZ test → ucPullBridgeFuel qZ 5 ≤ f₂ κ test.aux) :
+      (DSFullNetR n M)))), ucWithinCalls κ qZ test → ucPullBridgeFuel qZ 2 ≤ f₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame (composeDyn ρ (dsProtocol n sender (n - 1) M))
       (dummyAdversary n _ _) f₁) (ucTypedPushGame (composeDyn ρ (fbc n sender M).toProtocol)
       (dynHybridSim (SID := SID) (In := I) (Out := O) (NetQ := NQ) (NetR := NR)
         (dsSim n sender (n - 1) M)) f₂) ucWithinCalls (fun _ _ => 0) :=
   have hS : ∀ κ C, ((dynHybridSim (SID := SID) (In := I) (Out := O) (NetQ := NQ) (NetR := NR)
-      (dsSim n sender (n - 1) M)) κ C).IsBounded 5 := fun κ C => by
-    have h := dynHybridSim_polyBounded (SID := SID) (In := I) (Out := O) (NetQ := NQ) (NetR := NR)
-      (dsSim_polyBounded n sender (n - 1) M) κ C
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
-      Polynomial.eval_one] at h
-    exact h
+      (dsSim n sender (n - 1) M)) κ C).IsExtQueryBounded 2 := fun κ C q s => by
+    match q with
+    | .inl _ | .inr (.outer _) =>
+      exact (OracleComp.isCostBounded_run_lift_map s).mpr
+        ((ProbOracleComp.IsQueryBounded.query _).mono (by omega))
+    | .inr (.sub sid sq) =>
+      dsimp only [dynHybridSim, dynHybridSimMachine, liftDynSubNet, StateT.run] at s ⊢
+      change ProbOracleComp.IsQueryBounded _ (0 + 2)
+      cases s sid <;> refine OracleComp.IsCostBounded.bind ?_ (fun st => by
+        refine OracleComp.IsCostBounded.interpret (fun q => ?_)
+          ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+            ((dsSim_isBounded n sender (n - 1) M κ C).isExtQueryBounded sq st))
+        cases q with
+        | inl k => exact OracleComp.IsCostBounded.query (Sum.inl k)
+        | inr _ =>
+          exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+            (ProbOracleComp.IsQueryBounded.query _))
+      · exact ProbOracleComp.IsQueryBounded.sample _
+      · exact .pure _ 0
   ucTypedPushGame_indistinguishableWithin (ds_composeDyn_indistinguishableWithin_dummy sender ρ hρ)
     (fun κ qZ test hw => ⟨qZ, 1, hw.of_le fun q => by cases q <;> simp,
-      extQB_of_isBounded (dummyAdv_isBounded n _ _ κ _), h₁ κ qZ test hw⟩)
-    (fun κ qZ test hw => ⟨qZ, 5, hw.of_le fun q => by cases q <;> simp,
-      extQB_of_isBounded (hS κ test.corrupted), h₂ κ qZ test hw⟩)
+      Machine.isExtQueryBounded_id _, h₁ κ qZ test hw⟩)
+    (fun κ qZ test hw => ⟨qZ, 2, hw.of_le fun q => by cases q <;> simp,
+      hS κ test.corrupted, h₂ κ qZ test hw⟩)
 
 /-- Lift of `realizesWithin_dolevStrong` into embedded `ucTypedPushSystem` runs (`= 0`). -/
 theorem typedPush_of_realizesWithin_dolevStrong (sender : Fin n) {Q R : Type}
@@ -274,47 +291,6 @@ end SingleWordLifts
 
 section WordAndExecCutLifts
 
-private theorem extQB_comp_runFrom {ι₁ ι₂ α : Type} {E₁ : ι₁ → Type} {E₂ : ι₂ → Type}
-    (m₂ : Machine E₁ E₂) {qD : ℕ}
-    (hm₂ : ∀ q s₂, ProbOracleComp.IsQueryBounded ((m₂.handle q).run s₂) qD)
-    (prog : ProbOracleComp E₂ α) {tA : ℕ} (hprog : ProbOracleComp.IsQueryBounded prog tA)
-    (s₂ : m₂.State) : ProbOracleComp.IsQueryBounded (m₂.runFrom prog s₂) (tA * qD) := by
-  induction prog using OracleComp.induction generalizing tA s₂ with
-  | pure a => exact .pure (a, s₂) _
-  | query_bind u cont ih =>
-    rcases OracleComp.IsCostBounded.liftBind_iff.mp hprog with ⟨hu, hcont⟩
-    rw [show PFunctor.FreeM.bind (OracleComp.query u) cont =
-      (OracleComp.query u >>= cont) from rfl, Machine.runFrom_bind]
-    cases u with
-    | inl k =>
-      simp only [Sum.elim_inl, Nat.sub_zero] at hcont
-      rw [Machine.runFrom_query_inl, bind_map_left]
-      exact (OracleComp.IsCostBounded.liftBind (cost := Sum.elim (fun _ => 0) fun _ => 1)
-        (Sum.inl k) (fun a => m₂.runFrom (cont a) s₂) (tA * qD)
-        fun a => ih a (hcont a) s₂).mono (by simp)
-    | inr q =>
-      simp only [Sum.elim_inr] at hu hcont
-      rw [show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
-        Machine.runFrom_query]
-      refine ((hm₂ q s₂).bind fun y => ih y.1 (hcont y.1) y.2).mono ?_
-      have hsub : tA = (tA - 1) + 1 := by omega
-      exact le_of_eq (by calc
-        qD + (tA - 1) * qD = (tA - 1 + 1) * qD := by rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
-        _ = tA * qD := by rw [← hsub])
-
-private theorem extQB_compSim_dsWordSim {n : ℕ} {Q R : Type} (sender : Fin n) (t : ℕ)
-    (A : ExecAdversary n (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
-      (DSFullNetQ n (List Bool)) (DSFullNetR n (List Bool)) Q R)
-    {C : Finset (Fin n)} {κ tA : ℕ}
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
-    (q : Q) (s : (A κ C).State × (dsWordSim n sender t κ C).State) :
-    ProbOracleComp.IsQueryBounded (((compSim (dsWordSim n sender t) A κ C).handle q).run s)
-      (tA * 2) := by
-  have hm := extQB_comp_runFrom (dsWordSim n sender t κ C)
-    (extQB_of_isBounded (dsWordSim_isBounded n sender t κ C)) (((A κ C).handle q).run s.1)
-    (hA q s.1) s.2
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hm
-
 /-- Exact `0`-error dummy-adversary simulation of `dsWordProtocol` inside `ucTypedPushSystem` once
 `ucPullBridgeFuel bZ 2 ≤ fuel`. Apply `Computational.Close.of_eval_eq` to obtain
 `Computational.Close` (and `card_le_pred_or_eq_univ` for dishonest majority `t = n - 1`). -/
@@ -328,10 +304,11 @@ theorem eval_exec_ucTypedPushSystem_dsWordProtocol_eq_ideal {n : ℕ} (sender : 
     (TypedPush.exec (ucTypedPushSystem (dsWordProtocol n sender t) (dummyAdversary n _ _) C Z κ)
       z fuel).eval = (TypedPush.exec (ucTypedPushSystem (fbc n sender (List Bool)).toProtocol
       (dsWordSim n sender t) C Z κ) z fuel).eval := by
-  rw [eval_exec_ucTypedPushSystem _ _ C Z κ z hZ (extQB_of_isBounded (dummyAdv_isBounded n _ _ κ C))
-      ((ucPullBridgeFuel_mono_right bZ (by omega : 1 ≤ 2)).trans hfuel),
-    eval_exec_ucTypedPushSystem _ _ C Z κ z hZ
-      (extQB_of_isBounded (dsWordSim_isBounded n sender t κ C)) hfuel]
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) C Z κ z hZ
+        (Machine.isExtQueryBounded_id _)
+        ((ucPullBridgeFuel_mono_right bZ (by omega : 1 ≤ 2)).trans hfuel),
+    eval_exec_ucTypedPushSystem _ (dsWordSim n sender t) C Z κ z hZ
+      (dsWordSim_isBounded n sender t κ C).isExtQueryBounded hfuel]
   exact eval_exec_dsWordProtocol_eq_ideal sender t C hC Z κ z
 
 /-- Exact `0`-error general-adversary simulation of `dsWordProtocol` inside `ucTypedPushSystem`.
@@ -350,7 +327,9 @@ theorem eval_exec_ucTypedPushSystem_dsWordProtocol_eq_ideal_adv {n : ℕ} {Q R :
       (compSim (dsWordSim n sender t) A) C Z κ) z fuel).eval := by
   rw [eval_exec_ucTypedPushSystem _ _ C Z κ z hZ hA
       ((ucPullBridgeFuel_mono_right bZ (by omega : tA ≤ tA * 2)).trans hfuel),
-    eval_exec_ucTypedPushSystem _ _ C Z κ z hZ (extQB_compSim_dsWordSim sender t A hA) hfuel]
+    eval_exec_ucTypedPushSystem _ (compSim (dsWordSim n sender t) A) C Z κ z hZ
+      (Machine.IsExtQueryBounded.comp hA (dsWordSim_isBounded n sender t κ C).isExtQueryBounded)
+      hfuel]
   exact eval_exec_dsWordProtocol_eq_ideal_adv sender t A C hC Z κ z
 
 /-- Honest completeness of `dsWordProtocol` inside `ucTypedPushSystem` on `honestBroadcastEnv`,
@@ -360,9 +339,9 @@ theorem eval_exec_ucTypedPushSystem_dsWordProtocol_honest_complete {n : ℕ} (se
     (hfuel : ucPullBridgeFuel ((t + 3) * n + t + 2) 1 ≤ fuel) :
     (TypedPush.exec (ucTypedPushSystem (dsWordProtocol n sender t) (dummyAdversary n _ _) ∅
       (honestBroadcastEnv n sender t (List Bool) m) κ) z fuel).eval = PMF.pure true := by
-  rw [eval_exec_ucTypedPushSystem _ _ ∅ _ κ z
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) ∅ _ κ z
     (honestBroadcastEnv_isQueryBounded n sender t (List Bool) m κ z)
-    (extQB_of_isBounded (dummyAdv_isBounded n _ _ κ ∅)) hfuel]
+    (Machine.isExtQueryBounded_id _) hfuel]
   exact eval_exec_dsWordProtocol_honest_complete sender t m κ z
 
 private theorem isPPT_ideal_exec_dsWord_execCut_dummy (n : ℕ) [NeZero n] (sender : Fin n)
@@ -393,7 +372,7 @@ theorem isPPT_ideal_exec_dsWord_execCut_dummy_typedPush (n : ℕ) [NeZero n] (se
       (fbc n sender (List Bool)).toProtocol (dsWordSim n sender (n - 1)) C Z κ) z (fuel κ z)) :=
   (isPPT_ideal_exec_dsWord_execCut_dummy n sender C Z hZ).congr fun κ z =>
     (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z)
-      (extQB_of_isBounded (dsWordSim_isBounded n sender (n - 1) κ C)) (hfuel κ z)).symm
+      (dsWordSim_isBounded n sender (n - 1) κ C).isExtQueryBounded (hfuel κ z)).symm
 
 /-- Uniform closed strict-PPT output law for the dummy-adversary `execCut` real execution at tight
 real-only fuel `ucPullBridgeFuel (bZ κ z) 1` (`= 4 * bZ κ z + 1`). -/
@@ -408,8 +387,8 @@ theorem isPPT_real_exec_dsWord_execCut_dummy_typedPush (n : ℕ) [NeZero n] (sen
     IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem (dsWordProtocol n sender (n - 1))
       (dummyAdversary n _ _) C Z κ) z (fuel κ z)) :=
   (isPPT_ideal_exec_dsWord_execCut_dummy n sender C Z hZ).congr fun κ z => by
-    rw [eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z)
-      (extQB_of_isBounded (dummyAdv_isBounded n _ _ κ C)) (hfuel κ z)]
+    rw [eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) C Z κ z (hZb κ z)
+      (Machine.isExtQueryBounded_id _) (hfuel κ z)]
     exact (eval_exec_dsWordProtocol_eq_ideal sender (n - 1) C
       (card_le_pred_or_eq_univ C) Z κ z).symm
 
@@ -427,8 +406,9 @@ theorem isPPT_ideal_exec_dsWord_execCut_typedPush_of_card_le (n : ℕ) [NeZero n
     IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem (fbc n sender
       (List Bool)).toProtocol (compSim (dsWordSim n sender t) A) C Z κ) z (fuel κ z)) :=
   (isPPT_ideal_exec_dsWord_execCut_of_card_le n sender t ctrl hA C hZ).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z)
-      (extQB_compSim_dsWordSim sender t A (hAb κ)) (hfuel κ z)).symm
+    (eval_exec_ucTypedPushSystem _ (compSim (dsWordSim n sender t) A) C Z κ z (hZb κ z)
+      (Machine.IsExtQueryBounded.comp (hAb κ)
+        (dsWordSim_isBounded n sender t κ C).isExtQueryBounded) (hfuel κ z)).symm
 
 /-- Uniform closed strict-PPT output law for the threshold-`t` real execution. -/
 theorem isPPT_real_exec_dsWord_execCut_typedPush_of_card_le (n : ℕ) [NeZero n] (sender : Fin n)
