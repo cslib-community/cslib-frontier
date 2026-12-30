@@ -8,218 +8,66 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.OfBCBitOT
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushOfBitOT.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # External-Query Budgets for `RandSFE/OfBCBitOT`
 
-Proves `κ`-independent, capacity-independent external-query budgets (`Machine.IsExtQueryBounded`,
-where private coin draws cost `0`) across all five layers of the verbatim word-state simulator
-`randSFESimOfBCBitOT` (reusing `multiHComSimWord_isExtQueryBounded` from `MultiHComSimWord.lean`)
-and the total-call bound `1` for `fsfeRandCircuitFamily`.
+Proves the total-call bound `1` for `fsfeRandCircuitFamily` and a `κ`-, width-, and
+circuit-independent per-activation external-query budget (`Machine.IsExtQueryBounded`, where private
+coin draws cost `0`) for the verbatim word-state simulator `randSFESimOfBCBitOT`.
+
+## Model and scope
+
+Original library infrastructure supporting `#1212` and `#5285` for the fixed-`n`, single-session,
+static-corruption, pull-based simulator `randSFESimOfBCBitOT` (all `n : ℕ`, including `0`, arbitrary
+widths and circuit families, no hardness assumptions), retaining the synchronous-barrier stand-ins
+and local ideal subroutines of `OfBCBitOT.lean`.
+
+* **Subroutine-query collapse:** `authGMWWordTailSimOfBCBitOT` (`hetMultiHybridSim`) keeps every
+  `.sub` activation inside `.sub`. Above it, `authGMWSimWordOfBC` answers slot `0` (`fMultiBCWord`)
+  purely and forwards every slot `j.succ` to `AuthGMWSimWordState.simSubWord`, which makes `0`
+  external queries (only local shadow-state updates and private coins). None of the lower-layer
+  commitment, multiplication, or bit-OT simulators (`multiHComSimWord`, `hComMulSimWord`,
+  `comAndSimWord`, `hCom2BitOTSimWord`, `hComSim0Word`) are unfolded.
+* **Reuse of `RandSFE.TypedPushOfBitOT.Budgets`:** general outer `AuthGMWNetQ` activations of
+  `authGMWSimWord` composed through `maliciousGMWCircuitFamilySim` and `randSFEHonestSim` are
+  bounded directly by `randSFESimOfBitOTExtBound Cset` via `isExtQueryBounded_randSFESimOfBitOT`
+  and `randSFEOfBitOT_honest_handle_outer`. The broadcast relay's auxiliary `syncChallenge`,
+  `syncRespond`, and corrupted-party `startOpen` pushes emit `0` external queries, so for `n ≠ 1`
+  the budget stays `randSFESimOfBitOTExtBound Cset`. At `n = 1` with `Cset = ∅`,
+  `AuthGMWBCRelay.relay1OpenReady` performs two direct status backdoor queries (`queryWire`,
+  `queryOpen`) plus one `startOpen 0 w 0`, giving budget `3`. Only upper bounds are proved here;
+  sharpness of `randSFESimOfBCBitOTExtBudget` and total sampling-call `Machine.IsBounded` bounds for
+  `randSFESimOfBCBitOT` are not claimed.
 
 ## Main definitions
 
 In `Cslib.Crypto.Protocols.UC`:
 
-* `authGMWSimWordOfBCExtBudget`, `multiHComSimOfBCBitOTExtBudget`,
-  `randSFESimOfBCBitOTExtBudget`: closed-form `κ`- and capacity-independent external-query budgets.
+* `randSFESimOfBCBitOTExtBudget`: per-activation external-query budget of `randSFESimOfBCBitOT`
+  (`0` at `Cset = Finset.univ`, `3` at `n = 1, Cset = ∅`, `2` at `n ≥ 2, Cset = ∅`, and
+  `2 * Cset.card + 4` for nonempty proper `Cset`).
 
 ## Main results
 
 In `Cslib.Crypto.Protocols.UC`:
 
 * `fsfeRandCircuitFamily_isBounded`: total-call bound `1` for the ideal functionality.
-* `randSFEHonestSim_isExtQueryBounded`, `maliciousGMWCircuitFamilySim_isExtQueryBounded`,
-  `hComSim0Word_isExtQueryBounded`, `hCom2BitOTSimWord_isExtQueryBounded`,
-  `comAndSimWord_isExtQueryBounded`, `hComMulSimWord_isExtQueryBounded`,
-  `hComMulWordSimOfBitOT_isExtQueryBounded`, `multiHComBCRelay_isExtQueryBounded`,
-  `multiHComWordSimOfBCBitOT_isExtQueryBounded`, `authGMWSimWord_isExtQueryBounded`,
-  `authGMWSimWordOfBC_isExtQueryBounded`, `randSFESimOfBCBitOT_isExtQueryBounded`: uniform
-  per-layer and composed external-query budgets.
+* `randSFESimOfBCBitOT_isExtQueryBounded`: per-activation external-query budget
+  `randSFESimOfBCBitOTExtBudget Cset` for `randSFESimOfBCBitOT`.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Circuits Cslib.Probability
-open scoped NNReal
-
-/-! ### Internal query-counting and combinator helpers -/
-
-section Combinators
-
-variable {n m : ℕ} {In Out NetQ NetR SubIn SubOut : Type}
-
-private theorem isExt_pure {ι : Type} {I : ι → Type} {α : Type} (a : α) (k : ℕ) :
-    ProbOracleComp.IsQueryBounded (spec := I) (pure a) k :=
-  OracleComp.IsCostBounded.pure a k
-
-private theorem isExt_sample_bind {ι : Type} {I : ι → Type} {α β : Type}
-    (p : ProbComp α) {f : α → ProbOracleComp I β} {k : ℕ}
-    (hf : ∀ a, ProbOracleComp.IsQueryBounded (f a) k) :
-    ProbOracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) p >>= f) k := by
-  simpa only [Nat.zero_add] using (ProbOracleComp.IsQueryBounded.sample (spec := I) p).bind hf
-
-private theorem isExt_query_bind {ι : Type} {I : ι → Type} {α : Type}
-    (q : ι) {f : I q → ProbOracleComp I α} {k : ℕ}
-    (hf : ∀ r, ProbOracleComp.IsQueryBounded (f r) k) :
-    ProbOracleComp.IsQueryBounded (ProbOracleComp.query (spec := I) q >>= f) (k + 1) := by
-  simpa only [Nat.add_comm] using (ProbOracleComp.IsQueryBounded.query (spec := I) q).bind hf
-
-private theorem isExt_query_map {ι : Type} {I : ι → Type} {α : Type}
-    (q : ι) (f : I q → α) {k : ℕ} (hk : 1 ≤ k) :
-    ProbOracleComp.IsQueryBounded (f <$> ProbOracleComp.query (spec := I) q) k :=
-  (OracleComp.isCostBounded_map_iff f _ _).mpr ((ProbOracleComp.IsQueryBounded.query q).mono hk)
-
-private theorem isExt_run_lift_query {ι : Type} {I : ι → Type} {σ α : Type}
-    (q : ι) (f : I q → α) (s : σ) {k : ℕ} (hk : 1 ≤ k) :
-    ProbOracleComp.IsQueryBounded
-      ((StateT.lift (f <$> ProbOracleComp.query (spec := I) q)).run s) k := by
-  rw [StateT.run_lift]
-  simpa only [Nat.add_zero] using (isExt_query_map q f hk).bind fun _ => isExt_pure _ 0
-
-private theorem isExt_foldlM_guarded {ι : Type} {I : ι → Type} (C : Finset (Fin n))
-    (f : Fin n → ProbOracleComp I Unit) (hf : ∀ j, ProbOracleComp.IsQueryBounded (f j) 1) :
-    ProbOracleComp.IsQueryBounded
-      ((List.finRange n).foldlM (fun _ j => if j ∈ C then f j else pure ()) ()) n := by
-  have hstep (_ : Unit) (j : Fin n) :
-      ProbOracleComp.IsQueryBounded (if j ∈ C then f j else pure ()) 1 := by
-    split_ifs
-    · exact hf j
-    · exact isExt_pure () 1
-  simpa only [List.length_finRange, Nat.mul_one] using
-    OracleComp.IsCostBounded.foldlM hstep () (List.finRange n)
-
-private theorem isExt_interpret_sum {ι ι' : Type} {I : ι → Type} {I' : ι' → Type} {α : Type}
-    {p : ProbOracleComp I α} {k : ℕ} (hp : ProbOracleComp.IsQueryBounded p k)
-    {right : (q : ι) → ProbOracleComp I' (I q)}
-    (hright : ∀ q, ProbOracleComp.IsQueryBounded (right q) 1) :
-    ProbOracleComp.IsQueryBounded (OracleComp.interpret
-      (OracleComp.sumHandler (fun c => OracleComp.query (Sum.inl c)) right) p) k :=
-  OracleComp.IsCostBounded.interpret
-    (fun
-      | .inl c => OracleComp.IsCostBounded.query (Sum.inl c)
-      | .inr q => hright q) hp
-
-/-- `multiHybridSim` preserves per-activation external-query budgets with floor `1`. -/
-private theorem isExtQueryBounded_multiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR₂ : Type}
-    {S : Fin m → Adversary n (RoutedNetQ n SubIn' NQ₁) (RoutedNetR SubOut' NR₁)
-      (RoutedNetQ n SubIn' NQ₂) (RoutedNetR SubOut' NR₂)}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : ∀ j, (S j κ C).IsExtQueryBounded qS) :
-    (multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      S κ C).IsExtQueryBounded (max qS 1) := by
-  intro q s
-  rcases q with p | (oq | ⟨j, sq⟩)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · exact (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS j sq (s j)))
-      fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
-
-/-- `hetMultiHybridSim` preserves per-activation external-query budgets with floor `1`. -/
-private theorem isExtQueryBounded_hetMultiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
-    {S : (j : Fin m) → Adversary n (RoutedNetQ n (SubIn' j) (NQ₁ j))
-      (RoutedNetR (SubOut' j) (NR₁ j)) (RoutedNetQ n (SubIn' j) (NQ₂ j))
-      (RoutedNetR (SubOut' j) (NR₂ j))}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : ∀ j, (S j κ C).IsExtQueryBounded qS) :
-    (hetMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      S κ C).IsExtQueryBounded (max qS 1) := by
-  rw [hetMultiHybridSim_apply]
-  intro q s
-  rcases q with p | (oq | ⟨j, sq⟩)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · exact (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS j sq (s j)))
-      fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
-
-/-- `embedDummySim` preserves per-activation external-query budgets verbatim. -/
-private theorem isExtQueryBounded_embedDummySim {NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    {S : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ (pairCorrupt p0 p1 hne C)).IsExtQueryBounded qS) :
-    (embedDummySim p0 p1 hne S κ C).IsExtQueryBounded qS := by
-  intro q s
-  rcases q with ⟨i, x⟩ | nq
-  · dsimp only [embedDummySim, liftRoutedProgram, StateT.run]
-    cases pairIndex p0 p1 hne i with
-    | none => exact isExt_pure _ qS
-    | some j =>
-      exact isExt_interpret_sum (hS (Sum.inl (j, x)) s) fun _ =>
-        ProbOracleComp.IsQueryBounded.query _
-  · exact isExt_interpret_sum (hS (Sum.inr nq) s) fun _ => ProbOracleComp.IsQueryBounded.query _
-
-private theorem isExtQueryBounded_singleSlotSim {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type}
-    {TailNQ TailNR : Fin m → Type} {SubIn' SubOut' : Fin (m + 1) → Type}
-    {S₀ : Adversary n (RoutedNetQ n (SubIn' 0) NQ₁₀) (RoutedNetR (SubOut' 0) NR₁₀)
-      (RoutedNetQ n (SubIn' 0) NQ₂₀) (RoutedNetR (SubOut' 0) NR₂₀)}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S₀ κ C).IsExtQueryBounded qS) :
-    (singleSlotSim (m := m) (SubIn := SubIn') (SubOut := SubOut')
-      (NQ₁₀ := NQ₁₀) (NR₁₀ := NR₁₀) (NQ₂₀ := NQ₂₀) (NR₂₀ := NR₂₀)
-      (TailNQ := TailNQ) (TailNR := TailNR) In Out NetQ NetR S₀ κ C).IsExtQueryBounded
-      (max qS 1) := by
-  intro q s
-  rcases q with p | (oq | ⟨j, sq⟩)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · cases j using Fin.cases with
-    | zero =>
-      exact (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq s))
-        fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
-    | succ e =>
-      dsimp only [singleSlotSim]
-      exact isExt_query_map _ _ (le_max_right qS 1)
-
-private theorem isExtQueryBounded_cast_execAdv {NQ₁ NR₁ : Type}
-    {SubIn' SubOut' A B C' D' : Fin (m + 1) → Type} (hA : A = B) (hC : C' = D')
-    {κ qS : ℕ} {C : Finset (Fin n)}
-    (M : ExecAdversary n In Out
-      (HetMultiNetQ (m + 1) NetQ fun j => RoutedNetQ n (SubIn' j) (A j))
-      (NetR ⊕ ((i : Fin (m + 1)) × RoutedNetR (SubOut' i) (C' i))) NQ₁ NR₁)
-    (hM : (M κ C).IsExtQueryBounded qS) :
-    ((cast (by rw [hA, hC]) M : ExecAdversary n In Out
-      (HetMultiNetQ (m + 1) NetQ fun j => RoutedNetQ n (SubIn' j) (B j))
-      (NetR ⊕ ((i : Fin (m + 1)) × RoutedNetR (SubOut' i) (D' i))) NQ₁ NR₁) κ
-      C).IsExtQueryBounded qS := by
-  subst hA
-  subst hC
-  exact hM
-
-private theorem isExtQueryBounded_singleSlotSimAt {NQ₁₀ NR₁₀ : Type}
-    {SubIn' SubOut' NQ₂ NR₂ : Fin (m + 1) → Type}
-    {S₀ : Adversary n (RoutedNetQ n (SubIn' 0) NQ₁₀) (RoutedNetR (SubOut' 0) NR₁₀)
-      (RoutedNetQ n (SubIn' 0) (NQ₂ 0)) (RoutedNetR (SubOut' 0) (NR₂ 0))}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S₀ κ C).IsExtQueryBounded qS) :
-    (singleSlotSimAt (m := m) (SubIn := SubIn') (SubOut := SubOut')
-      (NQ₁₀ := NQ₁₀) (NR₁₀ := NR₁₀) (NQ₂ := NQ₂) (NR₂ := NR₂)
-      In Out NetQ NetR S₀ κ C).IsExtQueryBounded (max qS 1) := by
-  dsimp only [singleSlotSimAt]
-  exact isExtQueryBounded_cast_execAdv
-    (funext (Fin.cases rfl fun _ => rfl)) (funext (Fin.cases rfl fun _ => rfl)) _
-    (isExtQueryBounded_singleSlotSim (NQ₂₀ := NQ₂ 0) (NR₂₀ := NR₂ 0)
-      (TailNQ := fun e => NQ₂ e.succ) (TailNR := fun e => NR₂ e.succ) hS)
-
-private theorem isExtQueryBounded_slot1Sim {SubIn' SubOut' NQ₂ NR₂ : Fin 2 → Type} {NQ₁ NR₁ : Type}
-    {S : Adversary n (RoutedNetQ n (SubIn' 1) NQ₁) (RoutedNetR (SubOut' 1) NR₁)
-      (RoutedNetQ n (SubIn' 1) (NQ₂ 1)) (RoutedNetR (SubOut' 1) (NR₂ 1))}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded qS) :
-    (slot1Sim (SubIn := SubIn') (SubOut := SubOut') (NQ₂ := NQ₂) (NR₂ := NR₂)
-      (NQ₁ := NQ₁) (NR₁ := NR₁) In Out NetQ NetR S κ C).IsExtQueryBounded (max qS 1) := by
-  have hrel {Q R Q' R' : Type} (fq : Q → Q') (fr : Q → R' → R) :
-      (relayAdversary n fq fr κ C).IsExtQueryBounded 1 :=
-    fun _ _ => isExt_query_map _ _ le_rfl
-  have h2 := isExtQueryBounded_singleSlotSim (m := 1) (In := In) (Out := Out)
-    (NetQ := NetQ) (NetR := NetR)
-    (SubIn' := fun j => SubIn' j.rev) (SubOut' := fun j => SubOut' j.rev)
-    (NQ₁₀ := NQ₁) (NR₁₀ := NR₁) (NQ₂₀ := NQ₂ 1) (NR₂₀ := NR₂ 1)
-    (TailNQ := fun _ => NQ₂ 0) (TailNR := fun _ => NR₂ 0) hS
-  dsimp only [slot1Sim, compSim]
-  simpa only [Nat.one_mul, Nat.mul_one] using (hrel _ _).comp (h2.comp (hrel _ _))
-
-end Combinators
+open Cslib.Circuits Cslib.Probability AuthGMWSimWordState AuthGMWBCRelay
 
 /-! ### Ideal functionality total-call bound -/
 
@@ -240,494 +88,382 @@ theorem fsfeRandCircuitFamily_isBounded (n : ℕ) (wIn wRand wOut : ℕ → ℕ)
   · exact .pure _ 1
   · exact .pure _ 1
 
-/-! ### Leaf external-query budgets for the five-layer simulator stack -/
+/-! ### Simulator external-query budget via subroutine-query collapse -/
 
-section LeafBudgets
+/-- Per-activation external-query budget of `randSFESimOfBCBitOT` for static corruption set `Cset`:
+`3` when `n = 1` and `Cset = ∅` (from `AuthGMWBCRelay.relay1OpenReady`), and
+`randSFESimOfBitOTExtBound Cset` otherwise (`0` under full corruption including `n = 0`, `2` when
+`n ≥ 2` and `Cset = ∅`, and `2 * Cset.card + 4` under partial corruption). Independent of `κ`,
+widths, and the circuit; sharpness is not claimed. -/
+@[expose] def randSFESimOfBCBitOTExtBudget {n : ℕ} (Cset : Finset (Fin n)) : ℕ :=
+  if n = 1 ∧ Cset = ∅ then 3 else randSFESimOfBitOTExtBound Cset
 
-/-- Every activation of `randSFEHonestSim` makes at most `1` external query. -/
-theorem randSFEHonestSim_isExtQueryBounded (n : ℕ) (wIn wRand : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin n)) :
-    (randSFEHonestSim n wIn wRand κ Cset).IsExtQueryBounded 1 := fun q s => by
-  rw [show ((randSFEHonestSim n wIn wRand κ Cset).handle q).run s =
-      ((randSFEHonestSim n wIn wRand κ Cset).handle q).run PUnit.unit from rfl,
-    randSFEHonestSim_handle_run]
-  exact isExt_query_map _ _ le_rfl
+private def bcOuterCost {n : ℕ} {SubQ : Fin (pairCount n + 2) → Type} (B : ℕ) :
+    RoutedNetQ n (AuthGMWInput n) (HetMultiNetQ (pairCount n + 2) (AuthGMWBCNetQ n) SubQ) → ℕ
+  | .inr (.outer _) => B
+  | _ => 0
 
-/-- Every activation of `maliciousGMWCircuitFamilySim` makes at most `n + 2` external queries. -/
-theorem maliciousGMWCircuitFamilySim_isExtQueryBounded (n : ℕ) (wIn wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (κ : ℕ) (Cset : Finset (Fin n)) :
-    (maliciousGMWCircuitFamilySim n wIn wOut C κ Cset).IsExtQueryBounded (n + 2) :=
-  fun q s => (isQueryBounded_maliciousGMWCircuitFamilySimHandle n wIn wOut C κ Cset q s).of_le
-    fun c => by cases c <;> simp
+private def idealQCost {n : ℕ} : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n) → ℕ
+  | .inr (.queryWire _ _) | .inr (.queryOpen _ _) => 1
+  | _ => n + 2
 
-/-- Every activation of `hComSim0Word` makes at most `2` external queries (all GF(2) and mask
-sampling draws are private coins). -/
-theorem hComSim0Word_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (hComSim0Word cap κ C).IsExtQueryBounded 2 := by
-  have hsettle (ids : List ℕ) (y : Bool) (tag delta : List Bool) (s : HCom.HComSimWordState) :
-      ProbOracleComp.IsQueryBounded (s.settleOpen κ ids y tag delta) 2 := by
-    dsimp only [HCom.HComSimWordState.settleOpen]
-    split_ifs
-    · exact isExt_query_bind _ fun _ => isExt_query_bind _ fun _ => isExt_pure _ 0
-    · exact isExt_query_bind _ fun _ => isExt_pure _ 1
-  intro q s
-  rcases q with _ | (nq | ⟨sid, rq⟩)
-  · exact isExt_pure _ 2
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    cases nq <;>
-      (dsimp only [HCom.HComSimWordState.netHandle, HCom.HComSimWordState.netSendSetupChallenge,
-        HCom.HComSimWordState.netSendSetupResponse, HCom.HComSimWordState.netVerifySetup,
-        HCom.HComSimWordState.netSendCommit, HCom.HComSimWordState.netSendOpen,
-        HCom.HComSimWordState.netRecvCommit, HCom.HComSimWordState.netRecvOpen]
-       repeat (first
-        | exact isExt_pure _ 2
-        | exact hsettle _ _ _ _ _
-        | exact isExt_query_bind _ fun _ => isExt_query_bind _ fun _ => isExt_pure _ 0
-        | exact isExt_query_bind _ fun _ => isExt_pure _ 1
-        | refine isExt_query_bind _ fun _ => ?_
-        | refine isExt_sample_bind _ fun _ => ?_
-        | exact isExt_pure _ 1
-        | split_ifs
-        | split))
-  · dsimp only [hComSim0Word, StateT.run]
-    split_ifs
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 2))
-    · exact isExt_pure _ 2
+private def agCost {n : ℕ} (Cset : Finset (Fin n)) : AuthGMWRealQ n → ℕ
+  | .inl _ | .inr (.sub _ _) => 0
+  | .inr (.outer (.syncChallenge _ _)) | .inr (.outer (.syncRespond _ _)) => 0
+  | .inr (.outer (.startOpen j _ _)) => if j ∈ Cset then 0 else 1
+  | .inr (.outer _) => randSFESimOfBitOTExtBound Cset
 
-/-- Every activation of `hCom2BitOTSimWord` makes at most `16` external queries, independently of
-`cap`, `κ`, and `C`. -/
-theorem hCom2BitOTSimWord_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (hCom2BitOTSimWord cap κ C).IsExtQueryBounded 16 := by
-  have h0 (C' : Finset (Fin 2)) : (hComBitOTSimWord cap κ C').IsExtQueryBounded 16 := by
-    have hot' : (stringOTSimWord (hComOTLen cap) κ C').IsExtQueryBounded 8 := by
-      have h := (stringOTSimWord_polyBounded (hComOTLen cap) κ C').isExtQueryBounded
-      simpa only [Polynomial.eval_ofNat] using h
-    have hdyn' := dynHybridSimWord_isExtQueryBounded (SID := ℕ) (In := HComInput)
-      (Out := HComOutput) (NetQ := HCom.HComNetQ) (NetR := HCom.HComNetR) hot'
-    dsimp only [hComBitOTSimWord, compSim]
-    exact (hdyn'.comp (hComSim0Word_isExtQueryBounded cap κ C')).mono (by decide)
-  have hpair : (multiHybridSim (In := HComInput) (Out := HComOutput) (NetQ := Empty) (NetR := Empty)
-      ![hComBitOTSimWord cap,
-        embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComBitOTSimWord cap)]
-      κ C).IsExtQueryBounded 16 := by
-    have hf : ∀ j : Fin 2,
-        ((![hComBitOTSimWord cap,
-            embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComBitOTSimWord cap)] j)
-          κ C).IsExtQueryBounded 16 :=
-      Fin.forall_fin_two.mpr ⟨h0 C,
-        isExtQueryBounded_embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide)
-          (h0 (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C))⟩
-    have hm := isExtQueryBounded_multiHybridSim
-      (In := HComInput) (Out := HComOutput) (NetQ := Empty) (NetR := Empty) hf
-    exact hm.mono (by decide : max 16 1 ≤ 16)
-  dsimp only [hCom2BitOTSimWord, compSim]
-  exact (hpair.comp (hCom2Sim_isBounded κ C).isExtQueryBounded).mono (by decide : 16 * 1 ≤ 16)
+private abbrev randSFECap {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ)) : ℕ → ℕ :=
+  gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut (xorRandCircuit n wIn wRand wOut C)
 
-/-- Every activation of `comAndSimWord` makes at most `2` external queries. -/
-theorem comAndSimWord_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (comAndSimWord cap κ C).IsExtQueryBounded 2 := by
-  have hmaybe (c : Bool) (q : RoutedNetQ 2 HComAndInput HComAndBackdoor) :
-      ProbOracleComp.IsQueryBounded (ComAndWordInternal.maybeQueryNetWord c q) 1 := by
-    cases c
-    · exact isExt_pure _ 1
-    · exact isExt_query_bind _ fun _ => isExt_pure _ 0
-  have hsyncIf (skip : Bool) (q : HComAndBackdoor) (f) (s) :
-      ProbOracleComp.IsQueryBounded (ComAndWordInternal.syncIfWord skip q f s) 1 := by
-    cases skip
-    · exact isExt_query_bind _ fun _ => isExt_pure _ 0
-    · exact isExt_pure _ 1
-  have hsyncS (sender : Fin 2) (id : ℕ) (s) :
-      ProbOracleComp.IsQueryBounded (ComAndWordInternal.simSyncSlotWord C (cap κ) κ sender id s)
-        1 := by
-    dsimp only [ComAndWordInternal.simSyncSlotWord, ComAndWordInternal.simSyncProofWord]
-    repeat (first | exact isExt_pure _ 1 | exact hsyncIf _ _ _ _ | split_ifs)
-  have hif {ι : Type} {I : ι → Type} {α : Type} {P : Prop} [Decidable P] (a : α)
-      {p : ProbOracleComp I α} (hp : ¬P → ProbOracleComp.IsQueryBounded p 2) :
-      ProbOracleComp.IsQueryBounded (if P then pure a else p) 2 := by
-    by_cases h : P
-    · rw [ite_eq_left h]
-      exact isExt_pure _ 2
-    · rw [ite_eq_right h]
-      exact hp h
-  intro q (s : ComAndWordInternal.ComAndSimWordState)
-  rcases q with _ | (nq | (⟨i, cmd⟩ | ⟨sender, bq⟩))
-  · exact isExt_pure _ 2
-  · dsimp only [comAndSimWord, ComAndWordInternal.comAndSimWordHandle,
-      ComAndWordInternal.simSyncProofWord, StateT.run]
+private abbrev gmwSim {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
+    (κ : ℕ) (Cset : Finset (Fin n)) :=
+  maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut
+    (xorRandCircuit n wIn wRand wOut C) κ Cset
+
+private abbrev runGH {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
+    (κ : ℕ) (Cset : Finset (Fin n)) {α : Type}
+    (p : ProbOracleComp (AuthGMWSim.IdealNetSpec n) α)
+    (sD : (gmwSim wIn wRand wOut C κ Cset).State)
+    (sH : (randSFEHonestSim n wIn wRand κ Cset).State := PUnit.unit) :=
+  (randSFEHonestSim n wIn wRand κ Cset).runFrom
+    (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+      (NetQ := Unit) (NetR := Unit)
+      ((gmwSim wIn wRand wOut C κ Cset).runFrom
+        (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+          (NetQ := Unit) (NetR := Unit) p) sD)) sH
+
+private theorem one_le_extBound {n : ℕ} {Cset : Finset (Fin n)} (hC : Cset ≠ Finset.univ) :
+    1 ≤ randSFESimOfBitOTExtBound Cset := by
+  simp only [randSFESimOfBitOTExtBound, hC, ↓reduceIte]
+  split_ifs <;> omega
+
+private theorem isCB_map_q {Q R α : Type} (c : Q → ℕ) (q : Q) (f : R → α) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c)
+      (f <$> ProbOracleComp.query (spec := netSpec Q R) q) (c q) :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query c q)
+
+private theorem isCB_map_q_pure {Q R α β : Type} (c : Q → ℕ) (q : Q) (f : R → α) (g : α → β)
+    {b : ℕ} (hb : c q ≤ b) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c)
+      ((f <$> ProbOracleComp.query (spec := netSpec Q R) q) >>= fun a => pure (g a)) b :=
+  (isCB_map_q c q f).bind_pure.mono hb
+
+private theorem isCB_lift_q {Q R α σ : Type} (c : Q → ℕ) (q : Q) (f : R → α) (s : σ)
+    {b : ℕ} (hb : c q ≤ b) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c)
+      ((StateT.lift (f <$> ProbOracleComp.query (spec := netSpec Q R) q)).run s) b :=
+  (OracleComp.isCostBounded_run_lift_map s).mpr ((ProbOracleComp.isCostBounded_query c q).mono hb)
+
+private theorem isQB_runH {n : ℕ} {wIn wRand : ℕ → ℕ} {κ b : ℕ} {Cset : Finset (Fin n)} {α : Type}
+    {p : ProbOracleComp (netSpec (RandSFERealQ n) (RandSFERealR n)) α}
+    (hp : ProbOracleComp.IsQueryBounded p b)
+    (sH : (randSFEHonestSim n wIn wRand κ Cset).State) :
+    ProbOracleComp.IsQueryBounded ((randSFEHonestSim n wIn wRand κ Cset).runFrom p sH) b :=
+  ProbOracleComp.IsCostBounded.run_interpret
+    (fun q s => isCB_lift_q (fun _ => 1) (randSFESimQuery (wIn κ) (wRand κ) q)
+      (randSFESimReply q) s le_rfl) hp sH
+
+section RunGH
+
+variable {n : ℕ} {wIn wRand wOut : ℕ → ℕ}
+  {C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ)}
+  {κ : ℕ} {Cset : Finset (Fin n)}
+
+private theorem isQB_runGH_map {α β : Type} (f : α → β)
+    {p : ProbOracleComp (AuthGMWSim.IdealNetSpec n) α}
+    {sD : (gmwSim wIn wRand wOut C κ Cset).State}
+    {sH : (randSFEHonestSim n wIn wRand κ Cset).State} {b : ℕ}
+    (hp : ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset p sD sH) b) :
+    ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset (f <$> p) sD sH) b := by
+  simp only [runGH, liftSubNet, OracleComp.interpret_map, Machine.runFrom_map]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hp
+
+private theorem isQB_runGH_bind {α β : Type}
+    {p : ProbOracleComp (AuthGMWSim.IdealNetSpec n) α}
+    {k : α → ProbOracleComp (AuthGMWSim.IdealNetSpec n) β}
+    {sD : (gmwSim wIn wRand wOut C κ Cset).State}
+    {sH : (randSFEHonestSim n wIn wRand κ Cset).State} {b₁ b₂ : ℕ}
+    (hp : ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset p sD sH) b₁)
+    (hk : ∀ a sD' sH',
+      ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset (k a) sD' sH') b₂) :
+    ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset (p >>= k) sD sH) (b₁ + b₂) := by
+  simp only [runGH, liftSubNet, OracleComp.interpret_bind, Machine.runFrom_bind]
+  exact hp.bind fun ⟨⟨a, sD'⟩, sH'⟩ => hk a sD' sH'
+
+private theorem isQB_runGH_runFrom {ι : Type} {S₁ : ι → Type} {α : Type}
+    (X : Machine (AuthGMWSim.IdealNetSpec n) S₁) {c : ι → ℕ}
+    (hX : ∀ q sX sD sH, ProbOracleComp.IsQueryBounded
+      (runGH wIn wRand wOut C κ Cset ((X.handle q).run sX) sD sH) (c q))
+    {p : ProbOracleComp S₁ α} {b : ℕ} (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c) p b)
+    (sX : X.State) (sD : (gmwSim wIn wRand wOut C κ Cset).State)
+    (sH : (randSFEHonestSim n wIn wRand κ Cset).State) :
+    ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset (X.runFrom p sX) sD sH) b := by
+  induction hp generalizing sX sD sH with
+  | pure _ _ => exact .pure _ _
+  | liftBind q cont m _ ih =>
+    rcases q with k | q
+    · rw [Machine.runFrom_bind, runFrom_query_sample, bind_map_left]
+      simp only [runGH, liftSubNet, OracleComp.interpret_bind, OracleComp.interpret_query,
+        OracleComp.sumHandler, Machine.runFrom_bind]
+      exact .liftBind (Sum.inl k) _ m fun a => ih a sX sD sH
+    · rw [Machine.runFrom_bind, show X.runFrom (OracleComp.query (Sum.inr q)) sX =
+        (X.handle q).run sX from Machine.runFrom_query X q sX]
+      exact (isQB_runGH_bind (hX q sX sD sH) fun ⟨r, sX'⟩ sD' sH' => ih r sX' sD' sH').mono
+        (Nat.add_comm _ _).le
+
+private theorem isQB_runGH_of_zero {α : Type}
+    {p : ProbOracleComp (AuthGMWSim.IdealNetSpec n) α}
+    (hp : ProbOracleComp.IsQueryBounded p 0)
+    (sD : (gmwSim wIn wRand wOut C κ Cset).State)
+    (sH : (randSFEHonestSim n wIn wRand κ Cset).State) :
+    ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset p sD sH) 0 := by
+  induction p with
+  | pure _ => exact .pure _ 0
+  | liftBind q cont ih =>
+    obtain ⟨hq, hc⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
+    rcases q with k | _
+    · change ProbOracleComp.IsQueryBounded
+        (runGH wIn wRand wOut C κ Cset (OracleComp.query (Sum.inl k) >>= cont) sD sH) 0
+      simp only [runGH, liftSubNet, OracleComp.interpret_bind, OracleComp.interpret_query,
+        OracleComp.sumHandler, Machine.runFrom_bind]
+      exact .liftBind (Sum.inl k) _ 0 fun a => ih a (hc a)
+    · exact absurd hq (Nat.not_succ_le_zero 0)
+
+private theorem isQB_runGH_idealQ (iq : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
+    (sD : (gmwSim wIn wRand wOut C κ Cset).State)
+    (sH : (randSFEHonestSim n wIn wRand κ Cset).State) :
+    ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset (queryNet iq) sD sH)
+      (idealQCost iq) := by
+  have hG : ProbOracleComp.IsQueryBounded
+      (((gmwSim wIn wRand wOut C κ Cset).handle (.inr (.inr iq))).run sD) (idealQCost iq) := by
+    have hall : ProbOracleComp.IsQueryBounded
+        (((gmwSim wIn wRand wOut C κ Cset).handle (.inr (.inr iq))).run sD) (n + 2) :=
+      (isQueryBounded_maliciousGMWCircuitFamilySimHandle n (fun κ => wIn κ + wRand κ) wOut
+        (xorRandCircuit n wIn wRand wOut C) κ Cset (.inr (.inr iq)) sD).of_le
+        (fun c => by cases c <;> simp)
+    have hpoll : ProbOracleComp.IsQueryBounded (gmwFamilyPollSubmitted n) 1 :=
+      (ProbOracleComp.IsQueryBounded.query _).bind_zero_right fun r => by
+        rcases r with _ | (_ | _) <;> exact .pure _ 0
+    rcases iq with _ | bq
+    · exact hall
+    · cases bq with
+      | queryWire _ _ | queryOpen _ _ =>
+        dsimp only [gmwSim, maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle,
+          StateT.run, idealQCost]
+        split
+        · exact .pure _ 1
+        · exact hpoll.bind_zero_right fun _ => .pure _ 0
+      | _ => exact hall
+  have hq : liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+      (NetQ := Unit) (NetR := Unit)
+      (queryNet (NetR := RoutedNetR AuthGMWOutput (AuthGMWBackR n)) iq) =
+      subReply <$> ProbOracleComp.query (Sum.inr (Sum.inr iq)) :=
+    OracleComp.interpret_query _ _
+  have hrun : ProbOracleComp.IsQueryBounded ((gmwSim wIn wRand wOut C κ Cset).runFrom
+      (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+        (NetQ := Unit) (NetR := Unit) (queryNet iq)) sD) (idealQCost iq) := by
+    rw [hq, Machine.runFrom_map, Machine.runFrom_query]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hG
+  exact isQB_runH (isExtQueryBounded_liftSubNet hrun) sH
+
+private theorem agCost_outer_le (hC : Cset ≠ Finset.univ) (nq : AuthGMWNetQ n) :
+    agCost Cset (.inr (.outer nq)) ≤ randSFESimOfBitOTExtBound Cset := by
+  have h1 := one_le_extBound hC
+  cases nq <;> dsimp only [agCost] <;> try exact le_rfl
+  · exact Nat.zero_le _
+  · exact Nat.zero_le _
+  · split_ifs <;> omega
+
+private theorem isQB_runGH_ag (hC : Cset ≠ Finset.univ) (q : AuthGMWRealQ n)
+    (sAG : AuthGMWSimWordState n) (sD : (gmwSim wIn wRand wOut C κ Cset).State)
+    (sH : (randSFEHonestSim n wIn wRand κ Cset).State) :
+    ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset
+      (((authGMWSimWord n (randSFECap wIn wRand wOut C) κ Cset).handle q).run sAG) sD sH)
+      (agCost Cset q) := by
+  let cap := randSFECap wIn wRand wOut C
+  have houter (nq : AuthGMWNetQ n) : ProbOracleComp.IsQueryBounded
+      (runGH wIn wRand wOut C κ Cset (simNetWord κ (cap κ) Cset nq sAG) sD sH)
+      (randSFESimOfBitOTExtBound Cset) := by
+    obtain ⟨sSlot, _⟩ := (authGMWWordSlotSimOfBitOT n cap κ Cset).init.eval.support_nonempty
+    obtain ⟨sTail, _⟩ := (authGMWWordTailSimOfHCom2OT n cap κ Cset).init.eval.support_nonempty
+    obtain ⟨sMH, _⟩ := (authGMWWordSimOfHCom2 n cap κ Cset).init.eval.support_nonempty
+    have h := isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset
+    rw [show randSFESimOfBitOT n wIn wRand wOut C κ Cset = _ from ite_eq_right hC] at h
+    let sD₀ : DenseAuthState n := sD
+    have hq := h (randSFEOfBitOTOuterQ nq) (((sSlot, (sTail, sMH), sAG), sD₀), PUnit.unit)
+    rw [randSFEOfBitOT_honest_handle_outer] at hq
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mp hq
+  rcases q with _ | nq | ⟨j, sq⟩
+  · exact .pure _ 0
+  · refine isQB_runGH_map _ ?_
     cases nq with
-    | readProof sender _ =>
-      exact hif _ fun _ => ((hsyncIf _ _ _ _).bind fun _ => isExt_pure _ 0).mono (by decide)
-    | sendChallenge sender _ _ _ =>
-      refine hif _ fun _ => ((hsyncIf _ _ _ _).bind (m := 1) fun s1 => ?_).mono (by decide)
-      cases s1.verifier _ _ <;> dsimp only <;> repeat (first
-        | exact isExt_pure _ 1 | refine isExt_sample_bind _ fun _ => ?_ | split_ifs)
-    | deliverChallenge sender _ _ =>
-      refine hif _ fun _ => ((hsyncIf _ _ _ _).bind (m := 1) fun s1 => ?_).mono (by decide)
-      cases s1.prover _ _ <;> repeat (first
-        | exact isExt_pure _ 1 | refine isExt_sample_bind _ fun _ => ?_ | split_ifs)
-    | finishVerify sender _ =>
-      refine hif _ fun _ => ?_
-      cases s.verifier _ _ <;> repeat (first
-        | exact isExt_pure _ 2 | exact isExt_query_bind _ fun _ => isExt_pure _ 1
-        | exact ((hmaybe _ _).bind (m := 1) fun _ =>
-            isExt_query_bind _ fun _ => isExt_pure _ 0).mono (by decide) | split_ifs | split)
-  · dsimp only [comAndSimWord, ComAndWordInternal.comAndSimWordHandle, StateT.run]
-    refine hif _ fun _ => ?_
-    cases cmd <;> dsimp only <;> first
-      | exact isExt_pure _ 2
-      | exact ((hmaybe _ _).bind (m := 0) fun _ => isExt_pure _ 0).mono (by decide)
-  · cases bq with
-    | queryCommit id | deliverCommit id =>
-      exact (hsyncS sender id s).bind fun _ => (hmaybe _ _).bind fun _ => isExt_pure _ 0
-    | queryOpen _ | deliverOpen _ =>
-      exact (hsyncIf _ _ _ s).bind fun _ => (hmaybe _ _).bind fun _ => isExt_pure _ 0
-    | abort => exact ((hmaybe true _).bind fun _ => isExt_pure _ 0).mono (by decide)
+    | syncChallenge _ _ | syncRespond _ _ =>
+      refine isQB_runGH_of_zero ?_ sD sH
+      dsimp only [simNetWord, simSyncChallengeWord, simSyncRespondWord]
+      repeat' first
+        | exact .pure _ 0
+        | refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
+        | split
+    | startOpen j w r =>
+      refine isQB_runGH_map _ ?_
+      dsimp only [simStartOpenWord, agCost]
+      by_cases hj : j ∈ Cset
+      · simp only [hj, ↓reduceIte]
+        split <;> exact .pure _ 0
+      · simp only [hj, ↓reduceIte]
+        split
+        · dsimp only [AuthGMWSim.qIdealBack]
+          refine isQB_runGH_bind (b₁ := 1) (b₂ := 0) ?_ fun _ _ _ => by split <;> exact .pure _ 0
+          exact isQB_runGH_bind (b₁ := 1) (b₂ := 0)
+            (isQB_runGH_idealQ (.inr (.queryOpen w r)) sD sH)
+            fun rep _ _ => by cases rep <;> exact .pure _ 0
+        · exact .pure _ 1
+    | _ => exact houter _
+  · refine isQB_runGH_of_zero ?_ sD sH
+    exact Fin.cases (fun _ => .pure _ 0)
+      (fun _ _ => ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0) j sq
 
-private theorem isExt_hComMul_q :
-    (∀ i x, ProbOracleComp.IsQueryBounded (spec := HComMulIdealNetSpec) (qIdealParty i x) 1) ∧
-    (∀ b, ProbOracleComp.IsQueryBounded (spec := HComMulIdealNetSpec) (qIdealBack b) 1) ∧
-    (∀ b, ProbOracleComp.IsQueryBounded (spec := HComMulIdealNetSpec) (qIdealHComBack b) 1) :=
-  ⟨fun _ _ => isExt_query_bind _ fun r => by cases r <;> exact isExt_pure _ 0,
-   fun _ => isExt_query_bind _ fun r => by cases r <;> exact isExt_pure _ 0,
-   fun _ => isExt_query_bind _ fun r => by
-     cases r with
-     | inl _ => exact isExt_pure _ 0
-     | inr r' => cases r' <;> exact isExt_pure _ 0⟩
-
-private theorem isExt_hComMul_commit {β : Type} (qhb : ProbOracleComp HComMulIdealNetSpec β)
-    (h1 : ProbOracleComp.IsQueryBounded qhb 1)
-    {α : Type} {f : β → ProbOracleComp HComMulIdealNetSpec α}
-    (hf : ∀ r, ProbOracleComp.IsQueryBounded (f r) 3) :
-    ProbOracleComp.IsQueryBounded (qhb >>= f) 4 :=
-  (h1.bind hf).mono (by decide)
-
-/-- Every activation of `hComMulSimWord` makes at most `4` external queries. -/
-theorem hComMulSimWord_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (hComMulSimWord cap κ C).IsExtQueryBounded 4 := by
-  obtain ⟨hqp, hqb, hqhb⟩ := isExt_hComMul_q
-  have hsample (K : ℕ) (o : Option (List Bool)) (k : ℕ) :
-      ProbOracleComp.IsQueryBounded (HComMulSimWord.Internal.sampleOrPure K o) k := by
-    cases o <;> first
-      | exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le k) | exact isExt_pure _ k
-  have hsub0 (subQ) (s) :
-      ProbOracleComp.IsQueryBounded (HComMulSimWord.Internal.simSub0Word (cap κ) C subQ s) 1 := by
-    rcases subQ with ⟨i, x⟩ | bq
-    · dsimp only [HComMulSimWord.Internal.simSub0Word, HComMulSimWord.Internal.simSub0PartyWord]
-      split_ifs
-      · cases x <;> dsimp only <;> repeat first
-          | exact isExt_pure _ 1 | exact (hqp _ _).bind (m := 0) fun _ => isExt_pure _ 0
-          | exact (hqhb _).bind (m := 0) fun _ => by split_ifs <;> exact isExt_pure _ 0
-          | split_ifs
-      · exact isExt_pure _ 1
-    · dsimp only [HComMulSimWord.Internal.simSub0Word, HComMulSimWord.Internal.simSub0BackWord]
-      cases bq with
-      | hcom h =>
-        cases h with | mk _ cmd => cases cmd <;> dsimp only <;> repeat first
-          | exact isExt_pure _ 1 | exact (hqb _).bind fun _ => isExt_pure _ 0
-          | exact (hqhb _).bind fun _ => isExt_pure _ 0 | split_ifs
-      | queryAnd _ _ | deliverAnd _ _ | abortAnd _ _ =>
-        dsimp only
-        repeat first
-          | exact isExt_pure _ 1 | exact (hqb _).bind fun _ => isExt_pure _ 0
-          | exact (hqhb _).bind fun _ => isExt_pure _ 0 | split_ifs
-  intro q s
-  rcases q with _ | (nq | ⟨j, subQ⟩)
-  · exact isExt_pure _ 4
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    cases nq <;>
-      (dsimp only [HComMulSimWord.Internal.simNetWord, HComMulSimWord.Internal.simInitRWord,
-        HComMulSimWord.Internal.simStartOT1Word, HComMulSimWord.Internal.simOpenDWord,
-        HComMulSimWord.Internal.simOpenEWord, HComMulSimWord.Internal.simCommitOT1Word,
-        HComMulSimWord.Internal.simVerifyChal1Word, HComMulSimWord.Internal.simRespondChal2Word,
-        HComMulSimWord.Internal.simVerifyChal2Word, HComMulSimWord.Internal.simFinish0Word,
-        HComMulSimWord.Internal.simFinish1Word, HComMulSimWord.Internal.simCheck0ComWord,
-        HComMulSimWord.Internal.simSendChal1Word, HComMulSimWord.Internal.simRespondChal1Word,
-        HComMulSimWord.Internal.simSendChal2Word, HComMulSimWord.Internal.simCommitUWord,
-        HComMulSimWord.Internal.simCommitVWord, HComMulSimWord.Internal.simAbortPartyWord]
-       repeat first
-        | exact isExt_pure _ _ | refine isExt_sample_bind _ fun _ => ?_
-        | refine isExt_hComMul_commit _ (hqhb _) fun _ => ?_
-        | refine ((hqb _).bind (m := 3) fun _ => ?_).mono (by decide)
-        | refine ((hsample _ _ 0).bind (m := 3) fun _ => ?_).mono (by decide)
-        | exact ((hqp _ _).bind fun _ => (hqb _).bind fun _ =>
-            (hqb _).bind fun _ => isExt_pure _ 0).mono (by decide)
-        | exact ((hqb _).bind fun _ => (hqb _).bind fun _ => isExt_pure _ 0).mono (by decide)
-        | exact ((hqb _).bind fun _ => isExt_pure _ 0).mono (by decide) | split_ifs | split)
-  · cases j using Fin.cases with
-    | zero => exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((hsub0 subQ s).mono (by decide))
-    | succ e =>
-      cases Fin.eq_zero e
-      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      dsimp only [HComMulSimWord.Internal.simSub1Word, HComMulSimWord.Internal.simSub1BackWord]
-      rcases subQ with ⟨i, x⟩ | bq <;> dsimp only <;> repeat first
-        | exact isExt_pure _ 4 | refine isExt_sample_bind _ fun _ => ?_
-        | refine (hsample _ _ 0).bind (m := 4) fun _ => ?_ | split_ifs | split
-
-/-- Every activation of `hComMulWordSimOfBitOT` makes at most `4480` (`4 * 2 * 35 * 16`) external
-queries, independently of `cap`, `κ`, and `C`. -/
-theorem hComMulWordSimOfBitOT_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (hComMulWordSimOfBitOT cap κ C).IsExtQueryBounded 4480 := by
-  dsimp only [hComMulWordSimOfBitOT, hComMulWordSimOfHCom2OT, hComMulWordSimOfHCom2,
-    hComMulWordSlotSimOfHCom2, hComMulWordSlotSimOfOT, hComMulWordSlotSimOfBitOT, compSim]
-  have hslot2 := isExtQueryBounded_singleSlotSimAt (m := 1) (In := HComMulInput)
-    (Out := HComMulOutput) (NetQ := MulNetQ) (NetR := MulNetR) (SubIn' := HComMulSubIn)
-    (SubOut' := HComMulSubOut) (NQ₂ := HComMulIdealNQ) (NR₂ := HComMulIdealNR)
-    (comAndSimWord_isExtQueryBounded (mulExtCap cap) κ C)
-  have hot : (dynStringOTWordSim MulOTSID mulOTLen κ C).IsExtQueryBounded 35 := by
-    simpa only [Polynomial.eval_ofNat] using
-      (dynStringOTWordSim_polyBounded MulOTSID mulOTLen κ C).isExtQueryBounded
-  have hslotOT := isExtQueryBounded_slot1Sim (In := HComMulInput) (Out := HComMulOutput)
-    (NetQ := MulNetQ) (NetR := MulNetR) (SubIn' := HComMulSubIn) (SubOut' := HComMulSubOut)
-    (NQ₂ := HComMulOfHCom2NQ) (NR₂ := HComMulOfHCom2NR) hot
-  have hbit := isExtQueryBounded_singleSlotSim (m := 1) (In := HComMulInput)
-    (Out := HComMulOutput) (NetQ := MulNetQ) (NetR := MulNetR) (SubIn' := HComMulSubIn)
-    (SubOut' := HComMulSubOut) (TailNQ := fun _ => DynStringOTCompNetQ MulOTSID)
-    (TailNR := fun _ => DynStringOTCompNetR)
-    (hybridSim_isExtQueryBounded (In := HComAndInput) (Out := HComAndOutput)
-      (NetQ := ComAndNetQ) (NetR := ComAndNetR)
-      (hCom2BitOTSimWord_isExtQueryBounded (extCap (mulExtCap cap)) κ C))
-  exact (hbit.comp (hslotOT.comp (hslot2.comp (hComMulSimWord_isExtQueryBounded cap κ C)))).mono
-    (by decide)
-
-/-- Every activation of `multiHComBCRelay` makes at most `2 * n + 4` external queries. -/
-theorem multiHComBCRelay_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
-    (multiHComBCRelay n cap κ C).IsExtQueryBounded (2 * n + 4) := by
-  have hrc (q) : ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relayCall (n := n) q) 1 :=
-    isExt_query_map _ _ le_rfl
-  have hsync (f : Fin n → MultiHComNetQ n) :
-      ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relaySyncPeers C f) n :=
-    isExt_foldlM_guarded C _ fun _ => (hrc _).bind fun _ => isExt_pure _ 0
-  have hvert (vk : VerKey n) (ch z : Bool) (log) :
-      ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relayVerify κ C vk ch z log) (2 * n + 4) := by
-    dsimp only [MultiHComBCRelay.relayVerify]
-    split_ifs
-    · refine ((hrc _).bind (m := 2 * n + 3) fun _ => ?_).mono (by omega)
-      split_ifs
-      · exact ((hsync _).bind fun _ => (hrc _).bind fun _ => (hrc _).bind fun _ =>
-          (hsync _).bind fun _ => (hrc _).bind fun _ => isExt_pure _ 0).mono (by omega)
-      · exact isExt_pure _ (2 * n + 3)
-    · exact isExt_pure _ (2 * n + 4)
-    · exact isExt_pure _ (2 * n + 4)
-  intro q s
-  rcases q with _ | (q' | ⟨j, jq⟩)
-  · exact isExt_pure _ (2 * n + 4)
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    dsimp only [MultiHComBCRelay.relayOuter, MultiHComBCRelay.relayEstablish]
-    repeat (first
-      | exact isExt_pure _ _
-      | exact hvert _ _ _ _
-      | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      | exact ((hsync _).bind fun _ => (hrc _).bind fun _ =>
-          (hrc _).bind fun _ => isExt_pure _ 0).mono (by omega)
-      | exact ((hsync _).bind fun _ => (hrc _).bind fun _ => isExt_pure _ 0).mono (by omega)
-      | exact ((hrc _).bind fun _ => isExt_pure _ 0).mono (by omega)
-      | split_ifs
-      | split)
-  · cases j using Fin.cases with
-    | zero =>
-      dsimp only [multiHComBCRelay]
-      exact isExt_pure _ (2 * n + 4)
-    | succ _ =>
-      dsimp only [multiHComBCRelay]
-      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      dsimp only [MultiHComBCRelay.relayPair]
-      rcases jq with _ | _
-      · dsimp only
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((hrc _).mono (Nat.succ_le_succ (Nat.zero_le _)))
-      · dsimp only
-        exact ((hrc _).bind fun _ => (hrc _).bind fun _ => isExt_pure _ 0).mono
-          (by change 0 + 1 + 1 ≤ 2 * n + 4; omega)
-
-/-- External-query budget `64 * n + 128` of `multiHComWordSimOfBCBitOT n cap`. -/
-@[expose] def multiHComSimOfBCBitOTExtBudget (n : ℕ) : ℕ :=
-  64 * n + 128
-
-/-- Every activation of `multiHComWordSimOfBCBitOT n cap` makes at most
-`multiHComSimOfBCBitOTExtBudget n` (`64 * n + 128`) external queries, independently of `cap`, `κ`,
-and `C`. -/
-theorem multiHComWordSimOfBCBitOT_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) :
-    (multiHComWordSimOfBCBitOT n cap κ C).IsExtQueryBounded (multiHComSimOfBCBitOTExtBudget n) := by
-  have hbc : (multiHComSimWordOfBC n cap κ C).IsExtQueryBounded (4 * n + 8) :=
-    ((multiHComBCRelay_isExtQueryBounded n cap κ C).comp
-      (multiHComSimWord_isExtQueryBounded n cap κ C)).mono (by omega)
-  have hslot : (multiHComPairSlotSimOfBitOT n cap (MultiBCBackQ n)
-      (BroadcastBackR n (List Bool)) κ C).IsExtQueryBounded 16 := by
-    refine (isExtQueryBounded_hetMultiHybridSim (qS := 16) (Fin.cases ?_ fun e => ?_)).mono
-      (by decide)
-    · exact (Machine.isExtQueryBounded_id _).mono (by decide)
-    · exact isExtQueryBounded_embedDummySim (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-        (hCom2BitOTSimWord_isExtQueryBounded (multiHComPairCap n cap) κ _)
-  exact (hslot.comp hbc).mono (by dsimp only [multiHComSimOfBCBitOTExtBudget]; omega)
-
-/-- Every activation of `authGMWSimWord` makes at most `n + 2` external queries. -/
-theorem authGMWSimWord_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
-    (authGMWSimWord n cap κ C).IsExtQueryBounded (n + 2) := by
-  have hqp (i : Fin n) (x : AuthGMWInput n) :
-      ProbOracleComp.IsQueryBounded (AuthGMWSim.qIdealParty i x) 1 :=
-    isExt_query_bind _ fun r => by cases r <;> exact isExt_pure _ 0
-  have hqb (b : AuthGMWBackQ n) :
-      ProbOracleComp.IsQueryBounded (AuthGMWSim.qIdealBack b) 1 :=
-    isExt_query_bind _ fun r => by cases r <;> exact isExt_pure _ 0
-  have hfc (f : Fin n → AuthGMWInput n) :
-      ProbOracleComp.IsQueryBounded (AuthGMWSim.forCorrupt C f) n :=
-    isExt_foldlM_guarded C _ fun j => (hqp j _).bind fun _ => isExt_pure _ 0
-  intro q s
-  rcases q with _ | (nq | ⟨j, subQ⟩)
-  · exact isExt_pure _ (n + 2)
-  · dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord]
+private theorem isExtQB_of_bcRelay {Q R : Type} {B : ℕ} {c : Q → ℕ}
+    (hC : Cset ≠ Finset.univ) (h1 : 1 ≤ B)
+    (X : Machine (AuthGMWSim.IdealNetSpec n) (netSpec Q R))
+    (rel : Machine (netSpec Q R) (netSpec (AuthGMWBCRealQ n) (AuthGMWBCRealR n)))
+    (hsim : authGMWSimWordOfBC n (randSFECap wIn wRand wOut C) κ Cset = rel.comp X)
+    (hX : ∀ q sX sD sH, ProbOracleComp.IsQueryBounded
+      (runGH wIn wRand wOut C κ Cset ((X.handle q).run sX) sD sH) (c q))
+    (hrel : ∀ q s, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c)
+      ((rel.handle q).run s) (bcOuterCost B q)) :
+    (randSFESimOfBCBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded B := by
+  have hagbc : ∀ q (s : (authGMWSimWordOfBC n (randSFECap wIn wRand wOut C) κ Cset).State) sD sH,
+      ProbOracleComp.IsQueryBounded (runGH wIn wRand wOut C κ Cset
+        (((authGMWSimWordOfBC n (randSFECap wIn wRand wOut C) κ Cset).handle q).run s) sD sH)
+        (bcOuterCost B q) := by
+    rw [hsim]
+    exact fun q ⟨sR, sX⟩ sD sH => isQB_runGH_map _ (isQB_runGH_runFrom X hX (hrel q sR) sX sD sH)
+  dsimp only [randSFESimOfBCBitOT, fullCorruptionSim]
+  rw [ite_eq_right hC]
+  rintro q ⟨⟨⟨sTail, sBC⟩, sD⟩, sH⟩
+  match q with
+  | .inl _ | .inr (.inl ()) =>
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (isQB_runH (isCB_lift_q (fun _ => 1) _ _ _ h1) sH)
+  | .inr (.inr (.inl _)) | .inr (.inr (.inr (.inl ()))) => exact .pure _ B
+  | .inr (.inr (.inr (.inr aq))) =>
+    let T := authGMWWordTailSimOfBCBitOT n (randSFECap wIn wRand wOut C) κ Cset
+    have htail : ∀ q (st : T.State),
+        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (bcOuterCost B))
+          ((T.handle q).run st) (bcOuterCost B q) := by
+      dsimp only [T, authGMWWordTailSimOfBCBitOT]
+      rw [hetMultiHybridSim_eq_pkg]
+      rintro (p | nq | ⟨j, _⟩) st
+      · exact isCB_lift_q (bcOuterCost B) (.inl p) _ st le_rfl
+      · exact isCB_lift_q (bcOuterCost B) (.inr (.outer nq)) _ st le_rfl
+      · exact (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0)
+          (fun _ => rfl) _).interpret fun
+          | .inl k => .query (Sum.inl k)
+          | .inr q' => isCB_map_q (Q := AuthGMWBCRealQ n) (bcOuterCost B) (Sum.inr (.sub j q')) _
+    let A := authGMWWordSimOfBCBitOT n (randSFECap wIn wRand wOut C) κ Cset
+    let M := (hybridSimMachine A).comp (gmwSim wIn wRand wOut C κ Cset)
+    let sA : A.State := (sTail, sBC)
+    let sM : M.State := (sA, sD)
+    have hM : (M.handle (.inr (.inr aq))).run sM =
+        (fun ((r, sA'), sD') => (Sum.inr (Sum.inr r), (sA', sD'))) <$>
+          (gmwSim wIn wRand wOut C κ Cset).runFrom (liftSubNet ((A.handle aq).run sA)) sD := by
+      change Equiv.prodAssoc _ _ _ <$> (gmwSim wIn wRand wOut C κ Cset).runFrom
+        (liftSubNet (((fun r => Sum.inr (Sum.inr r)) <$> A.handle aq).run sA)) sD = _
+      simp only [StateT.run_map, liftSubNet, OracleComp.interpret_map, Machine.runFrom_map,
+        Functor.map_map]
+      rfl
     refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    cases nq <;>
-      (dsimp only [AuthGMWSimWordState.simNetWord,
-        AuthGMWSimWordState.simStartWireWord,
-        AuthGMWSimWordState.simSacStartWord, AuthGMWSimWordState.simSacCommitCoinWord,
-        AuthGMWSimWordState.simSacOpenCoinWord, AuthGMWSimWordState.simSacOpenDWord,
-        AuthGMWSimWordState.simSyncCommitMaskWord, AuthGMWSimWordState.simSyncChallengeWord,
-        AuthGMWSimWordState.simSyncRespondWord,
-        AuthGMWSimWordState.simStartOpenWord, AuthGMWSimWordState.simAbortWord,
-        AuthGMWSimWordState.simSendOpenWord, AuthGMWSimWordState.simFinalizeOpenWord,
-        AuthGMWSimWordState.simFinalizeWireWord]
-       repeat (first
-        | exact isExt_pure _ (n + 2)
-        | refine isExt_sample_bind _ fun _ => ?_
-        | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-        | exact ((hfc _).bind (m := 2) fun _ => (hqb _).bind (m := 1) fun _ =>
-            (hqp _ _).bind (m := 0) fun _ => isExt_pure _ 0).mono (by omega)
-        | exact ((hfc _).bind (m := 1) fun _ => (hqb _).bind (m := 0) fun _ =>
-            isExt_pure _ 0).mono (by omega)
-        | exact ((hqb _).bind (m := 0) fun _ => isExt_pure _ 0).mono (by omega)
-        | exact ((hqb _).bind (m := 0) fun _ => by split_ifs <;> exact isExt_pure _ 0).mono
-            (by omega)
-        | split_ifs
-        | split))
-  · cases j using Fin.cases with
-    | zero =>
-      dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord, AuthGMWSimWordState.simSubWord]
-      exact isExt_pure _ (n + 2)
-    | succ _ =>
-      dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord, AuthGMWSimWordState.simSubWord]
-      exact isExt_sample_bind _ fun _ => isExt_pure _ (n + 2)
+    change ProbOracleComp.IsQueryBounded ((randSFEHonestSim n wIn wRand κ Cset).runFrom
+      (liftSubNet (((fun r => Sum.inr (Sum.inr r)) <$> M.handle (.inr (.inr aq))).run sM)) sH) B
+    simp only [StateT.run_map, hM, liftSubNet, OracleComp.interpret_map, Machine.runFrom_map,
+      Functor.map_map]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((isQB_runGH_map (Equiv.prodAssoc _ _ _)
+      (isQB_runGH_runFrom _ hagbc (htail aq sTail) sBC sD sH)).mono
+      (by rcases aq with _ | _ | _ <;> simp [bcOuterCost]))
 
-/-- External-query budget of `authGMWSimWordOfBC n cap`. -/
-@[expose] def authGMWSimWordOfBCExtBudget (n : ℕ) : ℕ :=
-  if n = 1 then 9 else (n + 2) * max (n + 1) 2
+private theorem isExtQB_one
+    {C₁ : (κ : ℕ) → Circuit Boolean.signature (1 * wIn κ + wRand κ) (1 * wOut κ)}
+    {Cset₁ : Finset (Fin 1)} (hC : Cset₁ ≠ Finset.univ) :
+    (randSFESimOfBCBitOT 1 wIn wRand wOut C₁ κ Cset₁).IsExtQueryBounded
+      (randSFESimOfBCBitOTExtBudget Cset₁) := by
+  obtain rfl : Cset₁ = ∅ := Finset.eq_empty_of_forall_notMem fun i hi =>
+    hC (Finset.eq_univ_of_forall fun j => Subsingleton.elim j i ▸ hi)
+  simp only [randSFESimOfBCBitOTExtBudget, and_self, ↓reduceIte]
+  let pc : PeekQ → ℕ := Sum.elim idealQCost (agCost ∅)
+  refine isExtQB_of_bcRelay (c := pc) hC (by decide)
+    (peekSim (authGMWSimWord 1 (randSFECap wIn wRand wOut C₁)) κ ∅) (relayOne _ κ ∅) rfl
+    (fun pq sAG sD' sH' => match pq with
+      | .inl iq => isQB_runGH_map _ (isQB_runGH_idealQ iq sD' sH')
+      | .inr rq => isQB_runGH_map _ (isQB_runGH_ag hC rq sAG sD' sH'))
+    (fun q _ => ?_)
+  rcases q with _ | _ | ⟨j, sq⟩
+  · exact .pure _ 0
+  · dsimp only [relayOne, relay1Outer, relay1OpenReady, StateT.run, bcOuterCost]
+    repeat' first
+      | exact .pure _ 3 | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_ | split
+    · exact isCB_map_q_pure pc _ _ _ ((agCost_outer_le hC _).trans (by decide))
+    · exact ((isCB_map_q pc _ _).bind fun _ => (isCB_map_q pc _ _).bind fun _ =>
+        isCB_map_q_pure pc _ _ _ le_rfl).mono (by simp [pc, idealQCost, agCost])
+  · exact Fin.cases (fun _ => .pure _ 0) (fun j' q' =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (isCB_map_q pc (.inr (.inr (.sub j' q'))) _))
+      j sq
 
-/-- Every activation of `authGMWSimWordOfBC n cap` makes at most
-`authGMWSimWordOfBCExtBudget n` external queries. -/
-theorem authGMWSimWordOfBC_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
-    (authGMWSimWordOfBC n cap κ C).IsExtQueryBounded (authGMWSimWordOfBCExtBudget n) := by
-  have hq1 {ι : Type} {I : ι → Type} {α β : Type} (p : ProbOracleComp I α)
-      (hp : ProbOracleComp.IsQueryBounded p 1) (b : β) :
-      ProbOracleComp.IsQueryBounded (p >>= fun _ => pure b) 1 :=
-    hp.bind fun _ => isExt_pure b 0
-  by_cases hn : n = 1
-  · subst hn
-    have hpeek : (AuthGMWBCRelay.peekSim (authGMWSimWord 1 cap) κ C).IsExtQueryBounded 3 :=
-      fun | .inl _, _ => isExt_query_map _ _ (by decide)
-          | .inr rq, s => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-              (authGMWSimWord_isExtQueryBounded 1 cap κ C rq s)
-    have h1 : (AuthGMWBCRelay.relayOne cap κ C).IsExtQueryBounded 3 := fun q _ => by
-      rcases q with _ | (oq | ⟨j, _⟩)
-      · exact isExt_pure _ 3
-      · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-        dsimp only [AuthGMWBCRelay.relay1Outer, AuthGMWBCRelay.relay1OpenReady]
-        repeat first
-          | exact isExt_pure _ 3 | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-          | exact (hq1 _ (isExt_query_map _ _ le_rfl) _).mono (by decide)
-          | exact ((isExt_query_map _ _ le_rfl).bind fun _ => (isExt_query_map _ _ le_rfl).bind
-              fun _ => hq1 _ (isExt_query_map _ _ le_rfl) _).mono (by decide)
-          | split_ifs | split
-      · cases j using Fin.cases with
-        | zero => exact isExt_pure _ 3
-        | succ _ =>
-          exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isExt_query_map _ _ (by decide))
-    exact h1.comp hpeek
-  · have hsync (f : Fin n → AuthGMWNetQ n) :
-        ProbOracleComp.IsQueryBounded (AuthGMWBCRelay.relaySyncPeers C f) n :=
-      isExt_foldlM_guarded C _ fun _ => hq1 _ (isExt_query_map _ _ le_rfl) ()
-    have hrel : (authGMWBCRelay n cap κ C).IsExtQueryBounded (max (n + 1) 2) := fun q _ => by
-      rcases q with _ | (oq | ⟨j, _⟩)
-      · exact isExt_pure _ _
-      · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-        dsimp only [AuthGMWBCRelay.relayOuter, AuthGMWBCRelay.relayPrivate,
-          AuthGMWBCRelay.relayEstablish]
-        repeat first
-          | exact isExt_pure _ _ | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-          | exact ((hsync _).bind fun _ => hq1 _ (isExt_query_map _ _ le_rfl) _).mono (by omega)
-          | exact ((isExt_query_map _ _ le_rfl).bind fun _ =>
-              isExt_query_map _ _ le_rfl).mono (by omega)
-          | exact (hq1 _ (isExt_query_map _ _ le_rfl) _).mono (by omega)
-          | exact (isExt_query_map _ _ le_rfl).mono (by omega) | split_ifs | split
-      · cases j using Fin.cases with
-        | zero => exact isExt_pure _ _
-        | succ _ =>
-          exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isExt_query_map _ _ (by omega))
-    have hcs : (compSim (authGMWSimWord n cap) (authGMWBCRelay n cap) κ C).IsExtQueryBounded
-        (authGMWSimWordOfBCExtBudget n) := by
-      simpa only [compSim, authGMWSimWordOfBCExtBudget, hn, ↓reduceIte, Nat.mul_comm] using
-        hrel.comp (authGMWSimWord_isExtQueryBounded n cap κ C)
-    match n with
-    | 0 | _ + 2 => exact hcs
-    | 1 => exact absurd rfl hn
+private theorem isExtQB_ge_two {k : ℕ}
+    {C₂ : (κ : ℕ) → Circuit Boolean.signature ((k + 2) * wIn κ + wRand κ) ((k + 2) * wOut κ)}
+    {Cset₂ : Finset (Fin (k + 2))} (hC : Cset₂ ≠ Finset.univ) :
+    (randSFESimOfBCBitOT (k + 2) wIn wRand wOut C₂ κ Cset₂).IsExtQueryBounded
+      (randSFESimOfBCBitOTExtBudget Cset₂) := by
+  let c := agCost Cset₂
+  simp only [randSFESimOfBCBitOTExtBudget, show k + 2 ≠ 1 by omega, false_and, ↓reduceIte]
+  refine isExtQB_of_bcRelay hC (one_le_extBound hC)
+    (authGMWSimWord (k + 2) (randSFECap wIn wRand wOut C₂) κ Cset₂)
+    (authGMWBCRelay (k + 2) _ κ Cset₂) rfl (isQB_runGH_ag hC) (fun q _ => ?_)
+  rcases q with _ | _ | ⟨j, sq⟩
+  · exact .pure _ 0
+  · dsimp only [authGMWBCRelay, relayOuter, relayPrivate, relayEstablish, relaySyncPeers,
+      StateT.run, bcOuterCost]
+    repeat' first
+      | exact .pure _ _ | refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_ | split
+    · exact isCB_map_q_pure c _ _ _ (agCost_outer_le hC _)
+    · exact (isCB_map_q c (.inr (.outer (.syncRespond _ _))) _).bind_zero_left fun _ =>
+        isCB_map_q_pure c _ _ _ (agCost_outer_le hC _)
+    · refine OracleComp.IsCostBounded.bind_zero_left ?_ fun _ =>
+        isCB_map_q_pure c _ _ _ (agCost_outer_le hC _)
+      simpa only [Nat.mul_zero] using OracleComp.IsCostBounded.foldlM (k := 0) (fun _ j => by
+        split_ifs with hj <;>
+          first | exact isCB_map_q_pure c _ _ _ (by simp [c, agCost, hj]) | exact .pure () 0)
+        () (List.finRange (k + 2))
+    · exact (ProbOracleComp.isCostBounded_query c _).mono (by simp [c, agCost])
+    · exact ((isCB_map_q c (.inr (.outer (.syncChallenge _ _))) _).bind_zero_left fun _ =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (isCB_map_q c (.inr (.outer (.syncRespond _ _))) _)).mono (Nat.zero_le _)
+    · exact ((isCB_map_q c (.inr (.outer (.startOpen _ _ _))) _).bind_zero_right fun _ =>
+        isCB_map_q_pure c (.inr (.sub _ _)) _ _ le_rfl).mono (agCost_outer_le hC _)
+  · exact Fin.cases (fun _ => .pure _ 0) (fun j' q' =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (isCB_map_q c (.inr (.sub j' q')) _)) j sq
 
-/-- External-query budget of `randSFESimOfBCBitOT n wIn wRand wOut C` when some party is honest
-(`Cset ≠ Finset.univ`). -/
-@[expose] def randSFESimOfBCBitOTExtBudget (n : ℕ) : ℕ :=
-  (n + 2) * (authGMWSimWordOfBCExtBudget n * max (multiHComSimOfBCBitOTExtBudget n) 4480)
+end RunGH
 
-/-- Every activation of the verbatim word-state simulator `randSFESimOfBCBitOT` makes `0` external
-queries when `Cset = Finset.univ` and at most `randSFESimOfBCBitOTExtBudget n` otherwise. -/
+/-- Every activation of the verbatim word-state simulator `randSFESimOfBCBitOT` makes at most
+`randSFESimOfBCBitOTExtBudget Cset` external queries (`0` when `Cset = Finset.univ`, `3` when
+`n = 1` and `Cset = ∅`, `2` when `n ≥ 2` and `Cset = ∅`, and `2 * Cset.card + 4` otherwise), for
+every `n` (including `0`), circuit family, `κ`, and static corruption set `Cset`. -/
 theorem randSFESimOfBCBitOT_isExtQueryBounded (n : ℕ) (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
     (κ : ℕ) (Cset : Finset (Fin n)) :
     (randSFESimOfBCBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded
-      (if Cset = Finset.univ then 0 else randSFESimOfBCBitOTExtBudget n) := by
-  dsimp only [randSFESimOfBCBitOT, fullCorruptionSim]
-  split_ifs with hU
-  · intro q s
-    exact (ProbOracleComp.IsQueryBounded.sample _).mono le_rfl
-  · let gmwCap := gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-      (xorRandCircuit n wIn wRand wOut C)
-    have htail : (authGMWWordTailSimOfBCBitOT n gmwCap κ Cset).IsExtQueryBounded
-        (max (multiHComSimOfBCBitOTExtBudget n) 4480) := by
-      refine (isExtQueryBounded_hetMultiHybridSim
-        (qS := max (multiHComSimOfBCBitOTExtBudget n) 4480)
-        (Fin.cases ?_ (Fin.cases ?_ fun e => ?_))).mono
-        (max_le le_rfl (le_trans (by decide : 1 ≤ 4480) (le_max_right _ _)))
-      · exact (Machine.isExtQueryBounded_id _).mono
-          (le_trans (by decide : 1 ≤ 4480) (le_max_right _ _))
-      · exact (multiHComWordSimOfBCBitOT_isExtQueryBounded n _ κ Cset).mono (le_max_left _ _)
-      · exact (isExtQueryBounded_embedDummySim (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-          (hComMulWordSimOfBitOT_isExtQueryBounded (authGMWPairCap gmwCap) κ _)).mono
-          (le_max_right _ _)
-    have hauth : (authGMWWordSimOfBCBitOT n gmwCap κ Cset).IsExtQueryBounded
-        (authGMWSimWordOfBCExtBudget n * max (multiHComSimOfBCBitOTExtBudget n) 4480) :=
-      (htail.comp (authGMWSimWordOfBC_isExtQueryBounded n gmwCap κ Cset)).mono
-        (Nat.mul_comm _ _).le
-    have hpos : 1 ≤ authGMWSimWordOfBCExtBudget n * max (multiHComSimOfBCBitOTExtBudget n) 4480 :=
-      Nat.mul_pos (by
-        dsimp only [authGMWSimWordOfBCExtBudget]
-        split_ifs
-        · decide
-        · exact Nat.mul_pos (by omega) (by omega))
-        (le_trans (by decide : 1 ≤ 4480) (le_max_right _ _))
-    have hmal : (maliciousGMWCircuitFamilySimOfBCBitOT n (fun κ => wIn κ + wRand κ) wOut
-        (xorRandCircuit n wIn wRand wOut C) κ Cset).IsExtQueryBounded
-        (randSFESimOfBCBitOTExtBudget n) := by
-      refine ((hybridSim_isExtQueryBounded hauth).comp
-        (maliciousGMWCircuitFamilySim_isExtQueryBounded n (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit n wIn wRand wOut C) κ Cset)).mono ?_
-      rw [max_eq_left hpos, Nat.mul_comm]
-      exact le_rfl
-    have hpos' : 1 ≤ randSFESimOfBCBitOTExtBudget n :=
-      Nat.mul_pos (by omega) hpos
-    refine ((hybridSim_isExtQueryBounded hmal).comp
-      (randSFEHonestSim_isExtQueryBounded n wIn wRand κ Cset)).mono ?_
-    rw [max_eq_left hpos', Nat.mul_one]
-
-end LeafBudgets
+      (randSFESimOfBCBitOTExtBudget Cset) := by
+  by_cases hC : Cset = Finset.univ
+  · simp only [randSFESimOfBCBitOT, fullCorruptionSim, hC, ↓reduceIte]
+    exact fun _ _ => (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le _)
+  · match n with
+    | 0 => exact absurd (Subsingleton.elim Cset Finset.univ) hC
+    | 1 => exact isExtQB_one hC
+    | _ + 2 => exact isExtQB_ge_two hC
 
 end Cslib.Crypto.Protocols.UC
