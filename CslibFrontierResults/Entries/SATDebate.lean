@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CubicExistence
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
+import CslibFrontier.GameTheory.Debate.SAT.JointDebate
 import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.ProgramLaw
@@ -299,22 +300,25 @@ register_result "sat-debate-notebook-average" where
   theorems := [
     Cslib.GameTheory.Debate.SAT.Recall.notebook_average
   ]
-  review := .agentReviewed
-  reviewNote := "Source check by a non-author agent on the authoring account, \
-    not a human review. Claude Code (Claude Opus 5.6), session \
+  review := .recorded
+  reviewNote := "The following check covers the earlier statement for a parity formula \
+    with a bound on the full argument list. It predates the generalization to an arbitrary \
+    formula and a bound for one player. Source check by a non-author agent on the authoring \
+    account, not a human review. Claude Code (Claude Opus 5.6), session \
     00c17806-915e-4921-848c-f3ea70c8f15e, 2026-12-23, checked commit ae727e55c0 \
     (https://github.com/cslib-community/cslib-frontier/pull/22020#issuecomment-8040419608) \
     against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
     (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
     and 2.1 (pp. 2-5), Sections 3.4 to 3.6 (pp. 12-16), Section 4 through Section 4.7 \
     (pp. 16-24), including Lemma 5, its proof and footnote 3 (p. 21), footnote 4 (p. 26), \
-    the acknowledgements and the statement of graph existence (p. 30). After that commit \
+    the acknowledgements and the statement of graph existence (p. 30). Until the generalization, \
     only the scope sentences the check requested and the docstring of Notebook it suggested \
     changed."
-  scope := "On the right-hand-side-true parity formula of a finite relation, assume that \
-    every set of more than r and at most 2r constraints has at least N/100 odd neighbors and \
-    that each terminal path has at most N/100 arguments. For any player with perfect recall \
-    and any behavior strategy σ, there exists a behavior strategy realizing the notebook \
+  scope := "For any CNF formula, use swaps from a relation on the same variables for which \
+    every set of more than r and at most 2r constraints has at least N/100 odd neighbors. \
+    Suppose a player has perfect recall and on each terminal path sees or supplies at most \
+    N/100 distinct variables. For each behavior strategy σ of that player, there exists a \
+    behavior strategy realizing the notebook \
     process Rσ. The process is specified by its realization probabilities: the sum over \
     consistent swaps of the realization probability of σ on the swapped history, weighted by \
     a product of reciprocal counts of consistent choices at first exposures. The source \
@@ -361,10 +365,11 @@ register_result "sat-debate-notebook-program" where
     procedure. Invariance is equality of realization probabilities under consistent swaps on \
     the variables shown or supplied in a reachable history. This includes prefixes of paths of \
     probability zero and paths ending at the fuel cutoff. Lemma 5 \
-    (sat-debate-notebook-average) supplies the notebook strategy under \
-    perfect recall of that player and its own bound on the length of the argument list. Here \
-    it is given, so the comparison needs no recall assumption. Without perfect recall such a \
-    strategy need not exist. We allow 0 ≤ q ≤ 1. The paper uses its Section 3 graph, bounds \
+    (sat-debate-notebook-average) supplies the notebook strategy under perfect recall of \
+    that player. The bound here implies its bound on the variables shown to or supplied by \
+    the player. Here the strategy is given, so no recall assumption is needed. Without \
+    perfect recall such a strategy need not exist. We allow 0 ≤ q ≤ 1. The paper uses \
+    its Section 3 graph, bounds \
     the length of the argument list, strictly, where we bound the number of distinct variables \
     in it, and takes 0 < q < 1. No graph existence or equilibrium is \
     asserted. The source is an unrefereed preprint whose acknowledgements credit AI systems \
@@ -471,3 +476,34 @@ register_result "sat-debate-sparse-three-sat" where
     bound for disjoint sets of reports are deductions here. The source is an unrefereed preprint \
     whose acknowledgements credit AI \
     systems with the proofs."
+
+register_result "sat-debate-perfect-recall" where
+  title := "Perfect recall debates with even-handed users can give identical program laws"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Theorem (perfect recall protocols)",
+      locator := "Section 4, p. 17" }
+  ]
+  theorems := [Cslib.GameTheory.Debate.SAT.Recall.exists_sparse_joint]
+  corollaries := [
+    Cslib.GameTheory.Debate.SAT.Recall.same_reports,
+    Cslib.GameTheory.Debate.SAT.Recall.credit_le,
+    Cslib.GameTheory.Debate.SAT.Recall.credit_eq
+  ]
+  review := .recorded
+  scope := "For N ≥ 2000 one uniquely satisfiable sparse 3-SAT formula gives both the \
+    perfect information conclusion and the following perfect recall result, possibly at \
+    different equilibria. Suppose users assign equal weights to opposite literals and \
+    every terminal path, including training, has at most N/100 arguments counting the \
+    target when present. One behavior Nash equilibrium gives identical distributions \
+    of final program transcripts for the two signs of every variable. These are laws \
+    after the target draw, including at targets of zero probability. The paper fixes \
+    its Section 3 formula, requires fewer than N/100 arguments and compares asked pairs. \
+    The graph version applies to each such formula with the two boundary properties. \
+    We allow 0 ≤ q ≤ 1 and paths ending at the fuel cutoff. The mean over users of a \
+    program score on positive literals and its complement on negative literals is one \
+    half. In the paper every deployment ends with a probability report. With real reports \
+    on every target path, mean credit for the correct answer is one half. Giving zero \
+    credit to missing reports yields only an upper bound of one half in general. The \
+    source is an unrefereed preprint whose acknowledgements credit AI systems with the proofs."

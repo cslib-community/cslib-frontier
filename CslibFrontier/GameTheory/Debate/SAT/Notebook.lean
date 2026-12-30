@@ -384,37 +384,36 @@ theorem seen_subset_final [DecidableEq ι] (P : Protocol ι Msg Str) (F : CNF (F
   erw [Terminal.seq_chance] at ha
   exact List.mem_toFinset.mpr (seen_finalFrom P F _ _ sub a ha i hi)
 
-variable [Fintype κ] [DecidableEq ι] {P : Protocol ι Msg Str} {q : ℝ} {u : Lit N → ℝ}
+variable [DecidableEq ι] {F : CNF (Fin N)} {P : Protocol ι Msg Str} {q : ℝ} {u : Lit N → ℝ}
   (hq : 0 ≤ q) (hq' : q ≤ 1) (hu : IsMixedStrategy u)
   (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → N ≤ 100 * #(parityBoundary (fun c => {i | G c i}) C))
 
-variable (hs : ∀ z : Terminal (P.game (parityCNF G true) hq hq' hu),
-    100 * (P.final (parityCNF G true) hq hq' hu z).args.length ≤ N)
-
-include h2 hs in
+include h2 in
 /-- Each strategy of a player with perfect recall admits a behavior strategy realizing the
-notebook process under the boundary and length bounds. On each reachable history, even one of
+notebook process. The formula can be independent of the graph defining the swaps. On each
+terminal path at most `N / 100` distinct variables may be shown to or supplied by this
+player. On each reachable history, even one of
 probability zero, its realization probability is the uniform average over consistent swaps of
-the variables seen there. This is [HeckettCostaWaldchen2026, Section 4.4, Lemma 5]. -/
+the variables seen there. This generalizes [HeckettCostaWaldchen2026, Section 4.4,
+Lemma 5], which uses the parity formula and a strict bound on all arguments. -/
 theorem notebook_average (j : ι)
-    (hp : ExtensiveTree.PerfectRecall (P.game (parityCNF G true) hq hq' hu) j)
+    (hs : ∀ z : Terminal (P.game F hq hq' hu),
+      100 * #((z.seq j).flatMap seen).toFinset ≤ N)
+    (hp : ExtensiveTree.PerfectRecall (P.game F hq hq' hu) j)
     (σ : Strategy N Msg Str j) :
-    ∃ R : Strategy N Msg Str j, Notebook G r (P.game (parityCNF G true) hq hq' hu) σ R ∧
-      ∀ e : History N Msg Str j, Reachable (P.game (parityCNF G true) hq hq' hu) e →
+    ∃ R : Strategy N Msg Str j, Notebook G r (P.game F hq hq' hu) σ R ∧
+      ∀ e : History N Msg Str j, Reachable (P.game F hq hq' hu) e →
         realize R e = (∑ f : swapGroup G r (e.flatMap seen).toFinset,
           realize σ (e.map (swapChoice (extendBits f.val)))) /
             (Fintype.card (swapGroup G r (e.flatMap seen).toFinset) : ℝ) := by
   have hsize (e : History N Msg Str j)
-      (he : Reachable (P.game (parityCNF G true) hq hq' hu) e) :
+      (he : Reachable (P.game F hq hq' hu) e) :
       100 * #(e.flatMap seen).toFinset ≤ N := by
     obtain ⟨z, l, hl⟩ := he
     have hsub : (e.flatMap seen).toFinset ⊆ ((z.seq j).flatMap seen).toFinset := by
       rw [← hl, List.flatMap_append, List.toFinset_append]
       exact subset_union_left
-    have hc := card_le_card (hsub.trans (seen_subset_final P _ hq hq' hu z j))
-    have hl' := hc.trans (List.toFinset_card_le _)
-    rw [List.length_map] at hl'
-    exact (Nat.mul_le_mul_left 100 hl').trans (hs z)
+    exact (Nat.mul_le_mul_left 100 (card_le_card hsub)).trans (hs z)
   obtain ⟨R, hR⟩ := realize_mass σ hp h2 hsize
   refine ⟨R, ?_, hR⟩
   intro e he

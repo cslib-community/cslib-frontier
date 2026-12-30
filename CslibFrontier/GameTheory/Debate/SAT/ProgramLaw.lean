@@ -225,7 +225,7 @@ include hr h2 hs hu' in
 strategy by any strategy realizing its notebook preserves the distribution of the final
 program transcript [HeckettCostaWaldchen2026, Section 4.5, Lemma 6, p. 22].
 `notebook_average` supplies such an `R` for a player with perfect recall under that
-lemma's bound on the length of the argument list. -/
+lemma's bound on the distinct variables shown to or supplied by that player. -/
 theorem notebook_program (β : ∀ j : ι, Strategy N Msg Str j) (j : ι)
     (hi : ∀ m, m ≠ j → Invariant G r (P.game (parityCNF G true) hq hq' hu) (β m))
     (σ R : Strategy N Msg Str j)
