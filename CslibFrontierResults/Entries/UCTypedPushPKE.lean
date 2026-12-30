@@ -17,7 +17,7 @@ section
 open Cslib.Crypto.Protocols.UC.TypedPush
 
 register_result "uc-typedpush-pke" where
-  title := "Budgets, IND-CCA2/ExecCut lifts, and fuel-timeout sharpness for UCPKE in UC.TypedPush"
+  title := "Budgets, IND-CCA2/ExecCut lifts, and fuel-timeout separation for UCPKE in UC.TypedPush"
   topic := "cryptography"
   original := true
   sources := []
@@ -33,8 +33,6 @@ register_result "uc-typedpush-pke" where
     typedPush_of_pkeProtocol_execCut_dummy,
     typedPush_of_pkeProtocol_execCut,
     typedPush_of_pkeProtocol_boundedEmulation,
-    eval_run_ucTypedPushSystem_pkeDeliver0Env_four,
-    eval_run_ucTypedPushSystem_pkeDeliver0Env_five,
     eval_run_ucTypedPushSystem_pkeKeyGenEnv_real,
     eval_run_ucTypedPushSystem_pkeKeyGenEnv_separation
   ]
@@ -58,9 +56,8 @@ register_result "uc-typedpush-pke" where
     _of_reduction_within concrete bounds (general and WordINDCCA2/fpkeWord); (4) general \
     pkeExecCutSource/pkeExecCutTarget (dummy and compSim) and matched Profile.execCut \
     bounded-emulation transfers with strict-PPT output-law certificates via typedPush_of_witness; \
-    and (5) exact ucPullBridgeFuel 1 1 = 5 sharpness (pkeDeliver0Env times out with probability 1 \
-    at fuel 4 and finishes with probability 1 at fuel 5 for all E, C, kappa, z) plus the \
-    pkeKeyGenEnv real-vs-ideal fuel-timeout separation for 0 not in C (advantage 1 at fuel 10, \
-    collapsing to 0 at fuel 11)."
+    and (5) the pkeKeyGenEnv real-vs-ideal fuel-timeout separation for 0 not in C (advantage 1 at \
+    fuel 10, collapsing to 0 at fuel 11). Protocol-generic ucPullBridgeFuel 1 1 = 5 sharpness is \
+    registered separately in uc-typedpush-pullbridge-fuel-sharpness."
 
 end

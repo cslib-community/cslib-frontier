@@ -383,12 +383,7 @@ theorem typedPush_of_pkeProtocol_boundedEmulation {E : WordPKEScheme} (hPPT : E.
     (fun ht => ht.2) hZ hAext (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
     (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
 
-/-! ### 5. Exact fuel-timeout sharpness and real-vs-ideal separation -/
-
-/-- One-query environment invoking `.deliver0` through the adversary port and deciding `true`. -/
-@[expose] def pkeDeliver0Env : Environment 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ)
-    (RoutedNetR PKEOutput Unit) :=
-  fun _ _ => ProbOracleComp.query (.inr (.inr .deliver0)) >>= fun _ => pure true
+/-! ### 5. Real-vs-ideal fuel-timeout separation -/
 
 /-- Three-query environment executing party `0`'s `keyGen`, `.deliver0`, and `poll`. -/
 @[expose] def pkeKeyGenEnv : Environment 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ)
@@ -401,82 +396,6 @@ theorem typedPush_of_pkeProtocol_boundedEmulation {E : WordPKEScheme} (hPPT : E.
 private def pkePollCont : Option PKEOutput → ProbOracleComp (execSpec 2 PKEInput PKEOutput
     (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) Bool :=
   fun r => pure (match r with | some (.publicKey _) => true | _ => false)
-
-private theorem pkeDeliver0Env_run_prefix (E : WordPKEScheme) (C : Finset (Fin 2)) (κ : ℕ)
-    (z : List Bool) (g : ℕ) :
-    let S := ucTypedPushSystem (pkeProtocol E)
-      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
-      C pkeDeliver0Env κ
-    ∃ ts, ts.token = .env (.deliver ⟨.advReply, .inr ()⟩) ∧ ts.output = none ∧
-      (run S z (g + 4)).eval = ((fun x => x.1.output) <$> runFrom S g ts
-        (SystemState.mk (some ⟨.inr (.inr .deliver0), fun _ => pure true⟩)
-          (fun i => PushRole.casesOn i (.idle ())
-            (⟨none, none, none, none, none⟩ : RealPKEState)))).eval := by
-  dsimp only
-  let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
-  let S := ucTypedPushSystem (pkeProtocol E) D C pkeDeliver0Env κ
-  let W := S.wiring
-  refine ⟨(SchedulerState.initial z).stepEnv W (.emit .advQuery (Sum.inr .deliver0))
-    |>.stepNode W .adv (.emit .netQuery (Sum.inr .deliver0))
-    |>.stepNode W .proto (.emit .netReply (Sum.inr ()))
-    |>.stepNode W .adv (.emit .advReply (Sum.inr ())), rfl, rfl, ?_⟩
-  rw [eval_run_ucTypedPush_pure_init (pkeProtocol E) D C pkeDeliver0Env κ z (g + 4)
-    (sA := ()) (sP := ⟨none, none, none, none, none⟩) (ProbComp.eval_pure _) (ProbComp.eval_pure _),
-    show g + 4 = g + 3 + 1 by omega,
-    runFrom_succ_env_of_pure S (g + 3) (out := .emit .advQuery (Sum.inr PKENetQ.deliver0))
-      (e' := some ⟨.inr (.inr .deliver0), fun _ => pure true⟩) rfl rfl rfl,
-    runFrom_succ_node_of_pure S (g + 2) (i := .adv)
-      (out := .emit .netQuery (Sum.inr PKENetQ.deliver0))
-      (s' := .waiting fun rr => pure (rr, ())) rfl rfl (by simp [SchedulerState.initial]) rfl,
-    runFrom_succ_node_of_pure S (g + 1) (i := .proto) (out := .emit .netReply (Sum.inr ()))
-      (s' := (⟨none, none, none, none, none⟩ : RealPKEState)) rfl rfl
-      (by simp [SchedulerState.initial]) (by uc_norm [S, ucTypedPushSystem, execSystem, ucProtoComp,
-        pkeProtocol, UC.corruptRouter_handle_inr_inr, StateT.run]),
-    runFrom_succ_node_of_pure S g (i := .adv) (out := .emit .advReply (Sum.inr ()))
-      (s' := .idle ()) rfl rfl (by simp [SchedulerState.initial]) rfl]
-  dsimp only
-  congr 1
-  congr 1
-  exact congrArg (runFrom S g _) (sysState_eq_of_roles (S := S) rfl rfl rfl)
-
-/-- Exact sharpness of `ucPullBridgeFuel 1 1 = 5`: `pkeDeliver0Env` times out at fuel `4`. -/
-theorem eval_run_ucTypedPushSystem_pkeDeliver0Env_four (E : WordPKEScheme) (C : Finset (Fin 2))
-    (κ : ℕ) (z : List Bool) :
-    let S := ucTypedPushSystem (pkeProtocol E)
-      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
-      C pkeDeliver0Env κ
-    (run S z (ucPullBridgeFuel 1 1 - 1)).eval none = 1 ∧
-      typedPushTimeoutGame S z (ucPullBridgeFuel 1 1 - 1) true = 1 ∧
-      typedPushGame S z (ucPullBridgeFuel 1 1 - 1) true = 0 := by
-  intro S
-  obtain ⟨ts, _, ho, hr⟩ := pkeDeliver0Env_run_prefix E C κ z 0
-  have h4 : (run S z 4).eval = PMF.pure none := by
-    simpa only [Nat.zero_add, runFrom_zero, map_pure, ProbComp.eval_pure, ho] using hr
-  refine ⟨by simp [ucPullBridgeFuel, h4], ?_, ?_⟩
-  · rw [eval_typedPushTimeoutGame_true]
-    simp [ucPullBridgeFuel, h4]
-  · rw [eval_typedPushGame_true]
-    simp [ucPullBridgeFuel, h4]
-
-/-- Exact completion at `ucPullBridgeFuel 1 1 = 5`: `pkeDeliver0Env` decides `true`. -/
-theorem eval_run_ucTypedPushSystem_pkeDeliver0Env_five (E : WordPKEScheme) (C : Finset (Fin 2))
-    (κ : ℕ) (z : List Bool) :
-    let S := ucTypedPushSystem (pkeProtocol E)
-      (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
-      C pkeDeliver0Env κ
-    (run S z (ucPullBridgeFuel 1 1)).eval none = 0 ∧
-      typedPushGame S z (ucPullBridgeFuel 1 1) true = 1 := by
-  intro S
-  obtain ⟨ts, ht, ho, hr⟩ := pkeDeliver0Env_run_prefix E C κ z 1
-  have h5 : (run S z 5).eval = PMF.pure (some true) := by
-    rw [show (5 : ℕ) = 1 + 4 by rfl, hr, runFrom_succ_env _ 0 ho ht]
-    dsimp only [S, ucTypedPushSystem, execSystem, ucEnvComp, ucEnvAction]
-    simp only [UC.advance_pure, map_pure, pure_bind]
-    rw [runFrom_of_output_isSome _ _ rfl]
-    rfl
-  refine ⟨by simp [ucPullBridgeFuel, h5], ?_⟩
-  rw [eval_typedPushGame_true]
-  simp [ucPullBridgeFuel, h5]
 
 /-- Real execution of `pkeKeyGenEnv` completes with `some true` at every fuel `9 + d` (`0 ∉ C`). -/
 theorem eval_run_ucTypedPushSystem_pkeKeyGenEnv_real (E : WordPKEScheme) {C : Finset (Fin 2)}
@@ -665,23 +584,30 @@ private theorem isQueryBounded_pkeAuxProbeLoop (κ : ℕ) (aux : List Bool) :
 
 private example :
     let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
-    let S := ucTypedPushSystem (pkeProtocol emptyMsgPKEScheme) D ∅ pkeDeliver0Env 0
+    let S := ucTypedPushSystem (pkeProtocol emptyMsgPKEScheme) D ∅
+      (pushProbeEnv (.inr .deliver0)) 0
     (run S [] (ucPullBridgeFuel 1 1 - 1)).eval none = 1 ∧
       (run S [] (ucPullBridgeFuel 1 1)).eval none = 0 ∧
       (run S [] (ucPullBridgeFuel 1 1)).IsQueryBounded 6 := by
   have hD : (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ)
       (RoutedNetR PKEOutput Unit) 0 ∅).IsBounded 1 := Machine.isBounded_id _
-  have hZ : OracleComp.IsQueryBounded (pkeDeliver0Env 0 []) 1 :=
-    (OracleComp.IsCostBounded.query (cost := fun _ => 1)
-      (Sum.inr (Sum.inr (Sum.inr PKENetQ.deliver0)))).bind fun _ => .pure true 0
   have hEnc : ∀ pk m, emptyMsgPKEScheme.validMsg 0 m = true →
       (emptyMsgPKEScheme.encrypt 0 pk m).IsQueryBounded 0 := by
     intro _ m hm
     cases m with
     | nil => exact .pure [] 0
     | cons _ _ => simp [emptyMsgPKEScheme] at hm
-  refine ⟨(eval_run_ucTypedPushSystem_pkeDeliver0Env_four emptyMsgPKEScheme ∅ 0 []).1,
-    (eval_run_ucTypedPushSystem_pkeDeliver0Env_five emptyMsgPKEScheme ∅ 0 []).1, ?_⟩
+  have h4 := eval_run_typedPush_pushProbeEnv_four (pkeProtocol emptyMsgPKEScheme) ∅
+    (.inr .deliver0) 0 []
+  have h5 := eval_run_typedPush_pushProbeEnv_five (pkeProtocol emptyMsgPKEScheme) ∅
+    (.inr .deliver0) 0 [] le_rfl
+  refine ⟨by simp [ucPullBridgeFuel, h4], by simp [ucPullBridgeFuel, h5], ?_⟩
+  have hZ : OracleComp.IsQueryBounded
+      (pushProbeEnv (n := 2) (In := PKEInput) (Out := PKEOutput)
+        (AdvQ := RoutedNetQ 2 PKEInput PKENetQ) (AdvR := RoutedNetR PKEOutput Unit)
+        (.inr .deliver0) 0 []) 1 :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (OracleComp.IsCostBounded.query (cost := fun _ => 1) _)
   simpa [ucPullBridgeFuel] using isQueryBounded_run_ucTypedPushSystem
     (pkeProtocol_isBounded (E := emptyMsgPKEScheme) (.pure _ 0) hEnc ∅) hD hZ
     (ucPullBridgeFuel 1 1)
