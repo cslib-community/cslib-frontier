@@ -78,9 +78,9 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 ## Interface lemmas
 
 `eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `succProbability_exec_le_of_run_eq`,
-`one_sub_le_advantage_exec_of_run_eq`, `ucTypedPushGame_eq_ucGame`,
-`ucTypedPushSampled_eq_sampled`, `eval_exec_pushProbeEnv`,
-`advantage_typedPushGame_of_eval_run_eq_pure`, `repeatPushProbeEnv_isQueryBounded`.
+`one_sub_le_advantage_exec_of_run_eq`, `advantage_typedPushGame_of_eval_run_eq_pure`,
+`ucTypedPushGame_eq_ucGame`, `ucTypedPushSampled_eq_sampled`, `eval_exec_pushProbeEnv`,
+`repeatPushProbeEnv_isQueryBounded`.
 
 ## References
 
