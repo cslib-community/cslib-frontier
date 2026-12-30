@@ -58,9 +58,10 @@ small-bias and fooling bridge, and the derivative-graded complex Viola induction
 * `Cslib.Probability.map_modBindAdd`, `Cslib.Probability.map_modSumDist`,
   `Cslib.Probability.modSumDist_eq_modBindAdd_last`: functoriality and last-summand peeling for
   additive `PMF` convolution.
-* `Cslib.Probability.viola_iter_foolsPhase`, `Cslib.Probability.viola_modSumDist_foolsPhase`,
-  `Cslib.Probability.viola_modSumDist_foolsPhase_nine`: generalized complex Viola induction
-  (constants `16` and tight constant `9`) for derivative-graded classes over `ι → ZMod p`.
+* `Cslib.Probability.viola_iter_foolsPhase`, `Cslib.Probability.viola_modSumDist_foolsPhase`:
+  parameterized generalized complex Viola induction with leading constant `t ^ 2` for any `3 ≤ t`
+  (in particular `9` at `t = 3` and `16` at `t = 4`) for derivative-graded classes over
+  `ι → ZMod p`.
 * `Cslib.Probability.zmodPiChar_toZModSpace`,
   `Cslib.Probability.isModSmallBias_two_map_toZModSpace_iff`,
   `Cslib.Probability.foolsPhase_map_toZModSpace_iff`: exact `Bool ↔ ZMod 2` bridge
@@ -587,8 +588,13 @@ private theorem exists_mem_zero_of_deriv {G : Type*} [AddZeroClass G] :
       exists_mem_zero_of_deriv (fun t => ℱ t.castSucc) (fun t => hderiv t.castSucc)
         _ (hderiv (Fin.last d) F (by simpa only [Fin.succ_last] using hF) 0)
 
-/-- Parameterized generalized Viola iteration with leading constant `t ^ 2` for any `3 ≤ t`. -/
-private theorem viola_iter_foolsPhase_sq {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
+/-- **Generalized Viola lemma for derivative-graded classes over `ι → ZMod p`**
+[O'Donnell, §6.5, Viola's Theorem, pp. 161–163][ODonnell2014]: for any real `t ≥ 3` (giving
+leading constant `t ^ 2`, in particular `9` at `t = 3` and `16` at `t = 4`), if every function in
+`ℱ s` satisfies `‖F x‖ ≤ 1`, `Y` `(t ^ 2 * lam)`-fools `ℱ 0`, and
+`S : Fin d → PMF (ι → ZMod p)` are `lam`-biased, then `modBindAdd (modSumDist S) Y`
+`(t ^ 2 * lam ^ ((1 / 2) ^ d))`-fools `ℱ d`. -/
+theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
     (t : ℝ) (ht : 3 ≤ t) :
     ∀ (d : ℕ) (ℱ : Fin (d + 1) → Set ((ι → ZMod p) → ℂ)),
       (∀ s (F : (ι → ZMod p) → ℂ), F ∈ ℱ s → ∀ x, ‖F x‖ ≤ 1) →
@@ -612,7 +618,7 @@ private theorem viola_iter_foolsPhase_sq {ι : Type*} [Fintype ι] [DecidableEq 
     · let Y' : PMF (ι → ZMod p) := modBindAdd (modSumDist fun j => S j.succ) Y
       have hY' : ∀ G ∈ ℱ (Fin.last d).castSucc,
           FoolsPhase Y' (t ^ 2 * lam ^ ((1 / 2 : ℝ) ^ d)) G :=
-        viola_iter_foolsPhase_sq t ht d (fun s => ℱ s.castSucc)
+        viola_iter_foolsPhase t ht d (fun s => ℱ s.castSucc)
           (fun s => hnorm s.castSucc) (fun s => hshift s.castSucc)
           (fun s => hderiv s.castSucc) Y (fun j => S j.succ) hY (fun j => hS j.succ)
       rw [modSumDist_succ, ← modBindAdd_assoc]
@@ -653,63 +659,24 @@ private theorem viola_iter_foolsPhase_sq {ι : Type*} [Fintype ι] [DecidableEq 
         (∑ x : ι → ZMod p, ((modBindAdd (modSumDist S) Y x).toReal : ℂ) * F x)
         ((Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x : ι → ZMod p, F x)]
 
-/-- **Generalized Viola lemma for derivative-graded classes over `ι → ZMod p`**:
-if every function in `ℱ t` satisfies `‖F x‖ ≤ 1`, `Y` `(16 * lam)`-fools `ℱ 0`, and
-`S : Fin d → PMF (ι → ZMod p)` are `lam`-biased, then `modBindAdd (modSumDist S) Y`
-`(16 * lam ^ ((1 / 2) ^ d))`-fools `ℱ d`. -/
-theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
-    (d : ℕ) (ℱ : Fin (d + 1) → Set ((ι → ZMod p) → ℂ))
-    (hnorm : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ ≤ 1)
-    (hshift : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ z, (fun x => F (z + x)) ∈ ℱ t)
-    (hderiv : ∀ (t : Fin d) (F : (ι → ZMod p) → ℂ), F ∈ ℱ t.succ → ∀ y,
-      (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc)
-    (Y : PMF (ι → ZMod p)) (S : Fin d → PMF (ι → ZMod p)) {lam : ℝ}
-    (hY : ∀ F ∈ ℱ 0, FoolsPhase Y (16 * lam) F)
-    (hS : ∀ j : Fin d, IsModSmallBias p lam (S j))
-    (F : (ι → ZMod p) → ℂ) (hF : F ∈ ℱ (Fin.last d)) :
-    FoolsPhase (modBindAdd (modSumDist S) Y) (16 * lam ^ ((1 / 2 : ℝ) ^ d)) F := by
-  have h16 : (4 : ℝ) ^ 2 = 16 := by norm_num
-  rw [← h16] at hY ⊢
-  exact viola_iter_foolsPhase_sq 4 (by norm_num) d ℱ hnorm hshift hderiv Y S hY hS F hF
-
-/-- **Generalized Viola lemma for `modSumDist`**: if `S : Fin (k + 1) → PMF (ι → ZMod p)` has its
-first `k` summands `lam`-biased and its last summand `(16 * lam)`-fooling `ℱ 0`, then
-`modSumDist S` `(16 * lam ^ ((1 / 2) ^ k))`-fools `ℱ (Fin.last k)`. -/
-theorem viola_modSumDist_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
-    (k : ℕ) (ℱ : Fin (k + 1) → Set ((ι → ZMod p) → ℂ))
-    (hnorm : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ ≤ 1)
-    (hshift : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ z, (fun x => F (z + x)) ∈ ℱ t)
-    (hderiv : ∀ (t : Fin k) (F : (ι → ZMod p) → ℂ), F ∈ ℱ t.succ → ∀ y,
-      (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc)
-    (S : Fin (k + 1) → PMF (ι → ZMod p)) {lam : ℝ}
-    (hlast : ∀ F ∈ ℱ 0, FoolsPhase (S (Fin.last k)) (16 * lam) F)
-    (hS : ∀ j : Fin k, IsModSmallBias p lam (S j.castSucc))
-    {F : (ι → ZMod p) → ℂ} (hF : F ∈ ℱ (Fin.last k)) :
-    FoolsPhase (modSumDist S) (16 * lam ^ ((1 / 2 : ℝ) ^ k)) F := by
-  rw [modSumDist_eq_modBindAdd_last]
-  exact viola_iter_foolsPhase k ℱ hnorm hshift hderiv (S (Fin.last k))
-    (fun j => S j.castSucc) hlast hS F hF
-
-/-- **Tight constant-`9` generalized Viola lemma for `modSumDist`**
-[O'Donnell, §6.5, Viola's Theorem, pp. 161–163][ODonnell2014]: if
+/-- **Generalized Viola lemma for `modSumDist`**
+[O'Donnell, §6.5, Viola's Theorem, pp. 161–163][ODonnell2014]: for any real `t ≥ 3`, if
 `S : Fin (k + 1) → PMF (ι → ZMod p)` has its first `k` summands `lam`-biased and its last summand
-`(9 * lam)`-fooling `ℱ 0`, then `modSumDist S` `(9 * lam ^ ((1 / 2) ^ k))`-fools
-`ℱ (Fin.last k)`. -/
-theorem viola_modSumDist_foolsPhase_nine {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
-    (k : ℕ) (ℱ : Fin (k + 1) → Set ((ι → ZMod p) → ℂ))
-    (hnorm : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ ≤ 1)
-    (hshift : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ z, (fun x => F (z + x)) ∈ ℱ t)
-    (hderiv : ∀ (t : Fin k) (F : (ι → ZMod p) → ℂ), F ∈ ℱ t.succ → ∀ y,
-      (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc)
+`(t ^ 2 * lam)`-fooling `ℱ 0`, then `modSumDist S` `(t ^ 2 * lam ^ ((1 / 2) ^ k))`-fools
+`ℱ (Fin.last k)` (in particular giving constant `9` at `t = 3` and constant `16` at `t = 4`). -/
+theorem viola_modSumDist_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
+    (t : ℝ) (ht : 3 ≤ t) (k : ℕ) (ℱ : Fin (k + 1) → Set ((ι → ZMod p) → ℂ))
+    (hnorm : ∀ s (F : (ι → ZMod p) → ℂ), F ∈ ℱ s → ∀ x, ‖F x‖ ≤ 1)
+    (hshift : ∀ s (F : (ι → ZMod p) → ℂ), F ∈ ℱ s → ∀ z, (fun x => F (z + x)) ∈ ℱ s)
+    (hderiv : ∀ (s : Fin k) (F : (ι → ZMod p) → ℂ), F ∈ ℱ s.succ → ∀ y,
+      (fun x => F (x + y) * star (F x)) ∈ ℱ s.castSucc)
     (S : Fin (k + 1) → PMF (ι → ZMod p)) {lam : ℝ}
-    (hlast : ∀ F ∈ ℱ 0, FoolsPhase (S (Fin.last k)) (9 * lam) F)
+    (hlast : ∀ F ∈ ℱ 0, FoolsPhase (S (Fin.last k)) (t ^ 2 * lam) F)
     (hS : ∀ j : Fin k, IsModSmallBias p lam (S j.castSucc))
     {F : (ι → ZMod p) → ℂ} (hF : F ∈ ℱ (Fin.last k)) :
-    FoolsPhase (modSumDist S) (9 * lam ^ ((1 / 2 : ℝ) ^ k)) F := by
-  have h9 : (3 : ℝ) ^ 2 = 9 := by norm_num
-  rw [modSumDist_eq_modBindAdd_last, ← h9]
-  rw [← h9] at hlast
-  exact viola_iter_foolsPhase_sq 3 le_rfl k ℱ hnorm hshift hderiv (S (Fin.last k))
+    FoolsPhase (modSumDist S) (t ^ 2 * lam ^ ((1 / 2 : ℝ) ^ k)) F := by
+  rw [modSumDist_eq_modBindAdd_last]
+  exact viola_iter_foolsPhase t ht k ℱ hnorm hshift hderiv (S (Fin.last k))
     (fun j => S j.castSucc) hlast hS F hF
 
 /-! ### 4. Boolean-cube (`ι → Bool`) to `ι → ZMod 2` small-bias and fooling bridge -/

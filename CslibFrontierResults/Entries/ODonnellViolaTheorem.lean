@@ -22,8 +22,8 @@ register_result "odonnell-viola-fooling-f2-polynomials" where
       locator := "arXiv:2105.10386v1, §6.5, printed pp. 161–163" }
   ]
   theorems := [
-    Cslib.BitString.viola_xor_fools_signVal_nine,
-    Cslib.BitString.viola_xor_fools_lowDegree_nine
+    Cslib.BitString.viola_xor_fools_signVal,
+    Cslib.BitString.viola_xor_fools_lowDegree
   ]
   scope := "Any d independent ε-biased distributions X : Fin d → PMF (ι → Bool) (0 ≤ ε, including \
     d = 0 where degree-0 polynomials are constant with error 0 and ε > 1; in particular d \

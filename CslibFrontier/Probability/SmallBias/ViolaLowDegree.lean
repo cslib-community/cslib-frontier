@@ -29,15 +29,14 @@ import Mathlib.Tactic.Ring
 
 Formalizes Emanuele Viola's theorem [Viola2009, §1.1, Theorem 2] (author manuscript dated April 15,
 2009; journal version *Computational Complexity* 18(2), 209–217, 2009; preliminary version IEEE
-CCC 2008) and O'Donnell's tight constant-`9` bound [ODonnell2014, §6.5, pp. 161–163]: the
-coordinatewise XOR (`+` on `ι → Bool`) of `d` independent `ε`-biased distributions (`0 ≤ ε`) fools
-the `{±1}` sign character `x ↦ signVal (bitEquiv (p x))` of every polynomial
-`p ∈ lowDegree (ZMod 2) ι d` within `9 · ε ^ (1 / 2 ^ (d - 1))` (and its `{0, 1}` output
-`x ↦ bitVal ℝ (bitEquiv (p x))` within `(9 / 2) · ε ^ (1 / 2 ^ (d - 1))`), implying the
-`16 · ε ^ (1 / 2 ^ (d - 1))` and `8 · ε ^ (1 / 2 ^ (d - 1))` bounds.
+CCC 2008) with O'Donnell's constant-`9` bound [ODonnell2014, §6.5, pp. 161–163]: the coordinatewise
+XOR (`+` on `ι → Bool`) of `d` independent `ε`-biased distributions (`0 ≤ ε`) fools the `{±1}` sign
+character `x ↦ signVal (bitEquiv (p x))` of every polynomial `p ∈ lowDegree (ZMod 2) ι d` within
+`9 · ε ^ (1 / 2 ^ (d - 1))` (and its `{0, 1}` output `x ↦ bitVal ℝ (bitEquiv (p x))` within
+`(9 / 2) · ε ^ (1 / 2 ^ (d - 1))`).
 
 The proof delegates the `d ≥ 1` Viola induction [Viola2009, §2, Lemmas 3–4] to the general-field
-engine `Cslib.Probability.viola_modSumDist_foolsPhase_nine` in
+engine `Cslib.Probability.viola_modSumDist_foolsPhase` (at `t = 3`) in
 `CslibFrontier.Probability.SmallBias.Modular` via the canonical `Bool ↔ ZMod 2` isomorphism
 `Cslib.BitString.toZModSpace`, supplying only the `d = 0` constant base case, the
 `d = 1` affine character base case, and characteristic-two directional differentiation
@@ -60,14 +59,11 @@ generator `Cslib.BitString.violaGen` of seed length `O(d log n + d 2 ^ (d - 1) l
 
 ## Main results
 
-* `Cslib.BitString.viola_xor_fools_signVal_nine`, `Cslib.BitString.viola_xor_fools_lowDegree_nine`:
-  [ODonnell2014, §6.5, Viola's Theorem, pp. 161–163] — tight constant-`9` bound: XORing `d`
+* `Cslib.BitString.viola_xor_fools_signVal`, `Cslib.BitString.viola_xor_fools_lowDegree`:
+  [ODonnell2014, §6.5, Viola's Theorem, pp. 161–163] [Viola2009, §1.1, Theorem 2] — XORing `d`
   independent `ε`-biased distributions (`0 ≤ ε`) fools every `p ∈ lowDegree (ZMod 2) ι d` within
   `9 * ε ^ ((1 / 2 : ℝ) ^ (d - 1))` (`signVal`) and `(9 / 2) * ε ^ ((1 / 2 : ℝ) ^ (d - 1))`
   (`bitVal`).
-* `Cslib.BitString.viola_xor_fools_signVal`, `Cslib.BitString.viola_xor_fools_lowDegree`:
-  [Viola2009, §1.1, Theorem 2] — weakened constant-`16` (`signVal`) and constant-`8` (`bitVal`)
-  bounds derived from the tight constant-`9` theorems.
 * `Cslib.BitString.violaGen_fools_signVal`, `Cslib.BitString.violaGen_fools_lowDegree`:
   fooling bounds for the concrete algebraic generator `violaGen` parametrized by
   `bits : F ≃+ BitString m`.
@@ -210,13 +206,12 @@ private theorem fools_degOne_of_isSmallBias [Fintype ι] [DecidableEq ι]
       exact hD S (ne_empty_iff_nonempty.1 hS)
   linarith
 
-/-- **Viola's Theorem with O'Donnell's leading constant `9`**
-[O'Donnell, §6.5, Viola's Theorem, pp. 161–163][ODonnell2014] [Viola2009]: the coordinatewise XOR
-of `d` independent `ε`-biased distributions (`0 ≤ ε`) fools the `{±1}` sign character
-`x ↦ signVal (bitEquiv (p x))` of every polynomial `p ∈ lowDegree (ZMod 2) ι d` within
-`9 * ε ^ ((1 / 2 : ℝ) ^ (d - 1))` (for `d = 0`, `0 - 1 = 0` in `ℕ` and degree-`0` polynomials are
-constant so the fooling error is `0`). -/
-theorem viola_xor_fools_signVal_nine [Fintype ι] [DecidableEq ι] {d : ℕ}
+/-- **Viola's Theorem** [O'Donnell, §6.5, Viola's Theorem, pp. 161–163][ODonnell2014]
+[Viola2009, §1.1, Theorem 2]: the coordinatewise XOR of `d` independent `ε`-biased distributions
+(`0 ≤ ε`) fools the `{±1}` sign character `x ↦ signVal (bitEquiv (p x))` of every polynomial
+`p ∈ lowDegree (ZMod 2) ι d` within `9 * ε ^ ((1 / 2 : ℝ) ^ (d - 1))` (for `d = 0`, `0 - 1 = 0` in
+`ℕ` and degree-`0` polynomials are constant so the fooling error is `0`). -/
+theorem viola_xor_fools_signVal [Fintype ι] [DecidableEq ι] {d : ℕ}
     (X : Fin d → PMF (ι → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
     (hX : ∀ j, IsSmallBias ε (X j)) {p : (ι → Bool) → ZMod 2}
     (hp : p ∈ lowDegree (ZMod 2) ι d) :
@@ -232,9 +227,10 @@ theorem viola_xor_fools_signVal_nine [Fintype ι] [DecidableEq ι] {d : ℕ}
     let ℱ : Fin (k + 1) → Set ((ι → ZMod 2) → ℂ) := fun t =>
       {F | ∃ q ∈ lowDegree (ZMod 2) ι (t.val + 1),
         ∀ y, F y = (signVal (bitEquiv (q (e.symm y))) : ℂ)}
+    have h9 : (3 : ℝ) ^ 2 = 9 := by norm_num
     rw [Nat.add_sub_cancel, ← foolsPhase_map_toZModSpace_iff, xorDist_eq_modSumDist,
-      map_modSumDist e]
-    refine viola_modSumDist_foolsPhase_nine k ℱ ?_ ?_ ?_ (fun j => (X j).map e) ?_ ?_
+      map_modSumDist e, ← h9]
+    refine viola_modSumDist_foolsPhase 3 le_rfl k ℱ ?_ ?_ ?_ (fun j => (X j).map e) ?_ ?_
       ⟨p, hp, fun _ => rfl⟩
     · rintro _ _ ⟨q, _, hq⟩ y
       rw [hq y, Complex.norm_real, Real.norm_eq_abs, abs_signVal]
@@ -251,7 +247,7 @@ theorem viola_xor_fools_signVal_nine [Fintype ι] [DecidableEq ι] {d : ℕ}
         ← Complex.ofReal_mul, mul_comm, ← signVal_bitEquiv_add]
     · rintro F ⟨q, hq_mem, hq⟩
       have hF : F = fun y => (signVal (bitEquiv (q (e.symm y))) : ℂ) := funext hq
-      rw [hF]
+      rw [hF, h9]
       exact (foolsPhase_map_toZModSpace_iff _ _ (fun x => signVal (bitEquiv (q x)))).2
         (fools_degOne_of_isSmallBias hε (hX (Fin.last k)) hq_mem)
     · exact fun j => isModSmallBias_two_map_toZModSpace_iff.2 (hX j.castSucc)
@@ -260,13 +256,13 @@ theorem viola_xor_fools_signVal_nine [Fintype ι] [DecidableEq ι] {d : ℕ}
 [O'Donnell, §6.5, pp. 161–163][ODonnell2014] [Viola2009]: the XOR of `d` independent `ε`-biased
 distributions (`0 ≤ ε`) fools `x ↦ bitVal ℝ (bitEquiv (p x))` for every
 `p ∈ lowDegree (ZMod 2) ι d` within `(9 / 2) * ε ^ ((1 / 2 : ℝ) ^ (d - 1))`. -/
-theorem viola_xor_fools_lowDegree_nine [Fintype ι] [DecidableEq ι] {d : ℕ}
+theorem viola_xor_fools_lowDegree [Fintype ι] [DecidableEq ι] {d : ℕ}
     (X : Fin d → PMF (ι → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
     (hX : ∀ j, IsSmallBias ε (X j)) {p : (ι → Bool) → ZMod 2}
     (hp : p ∈ lowDegree (ZMod 2) ι d) :
     Fools (xorDist X) ((9 / 2) * ε ^ ((1 / 2 : ℝ) ^ (d - 1)))
       (fun x => bitVal ℝ (bitEquiv (p x))) := by
-  have hsign := viola_xor_fools_signVal_nine X hε hX hp
+  have hsign := viola_xor_fools_signVal X hε hX hp
   rw [Fools] at hsign ⊢
   have hsum : ∑ x : ι → Bool, (xorDist X x).toReal * signVal (bitEquiv (p x)) =
       1 - 2 * ∑ x : ι → Bool, (xorDist X x).toReal * bitVal ℝ (bitEquiv (p x)) := by
@@ -283,30 +279,6 @@ theorem viola_xor_fools_lowDegree_nine [Fintype ι] [DecidableEq ι] {d : ℕ}
         𝔼 u : ι → Bool, bitVal ℝ (bitEquiv (p u)))) by ring,
     abs_neg, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at hsign
   linarith
-
-/-- **Viola (2009, §1.1, Theorem 2)**: the coordinatewise XOR of `d` independent `ε`-biased
-distributions (`0 ≤ ε`) fools the `{±1}` sign character `x ↦ signVal (bitEquiv (p x))` of every
-polynomial `p ∈ lowDegree (ZMod 2) ι d` within `16 * ε ^ ((1 / 2 : ℝ) ^ (d - 1))` (exact Theorem 2
-bound for all `d ≥ 1`; for `d = 0`, `0 - 1 = 0` and degree-`0` polynomials have error `0`). -/
-theorem viola_xor_fools_signVal [Fintype ι] [DecidableEq ι] {d : ℕ}
-    (X : Fin d → PMF (ι → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
-    (hX : ∀ j, IsSmallBias ε (X j)) {p : (ι → Bool) → ZMod 2}
-    (hp : p ∈ lowDegree (ZMod 2) ι d) :
-    Fools (xorDist X) (16 * ε ^ ((1 / 2 : ℝ) ^ (d - 1))) (fun x => signVal (bitEquiv (p x))) :=
-  (viola_xor_fools_signVal_nine X hε hX hp).mono <|
-    mul_le_mul_of_nonneg_right (by norm_num) (Real.rpow_nonneg hε _)
-
-/-- **Viola (2009) Boolean fooling**: the XOR of `d` independent `ε`-biased distributions
-(`0 ≤ ε`) fools the `{0, 1}` output `x ↦ bitVal ℝ (bitEquiv (p x))` of every `ZMod 2`-polynomial
-`p ∈ lowDegree (ZMod 2) ι d` within `8 * ε ^ ((1 / 2 : ℝ) ^ (d - 1))`. -/
-theorem viola_xor_fools_lowDegree [Fintype ι] [DecidableEq ι] {d : ℕ}
-    (X : Fin d → PMF (ι → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
-    (hX : ∀ j, IsSmallBias ε (X j)) {p : (ι → Bool) → ZMod 2}
-    (hp : p ∈ lowDegree (ZMod 2) ι d) :
-    Fools (xorDist X) (8 * ε ^ ((1 / 2 : ℝ) ^ (d - 1)))
-      (fun x => bitVal ℝ (bitEquiv (p x))) :=
-  (viola_xor_fools_lowDegree_nine X hε hX hp).mono <|
-    mul_le_mul_of_nonneg_right (by norm_num) (Real.rpow_nonneg hε _)
 
 end ViolaProof
 
@@ -400,8 +372,9 @@ theorem violaGen_fools_signVal {F : Type*} [Field F] {m : ℕ}
       (fun x => signVal (bitEquiv (p x))) := by
   let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
   rw [map_violaGen_eq_xorDist]
-  exact viola_xor_fools_signVal _ (by positivity)
-    (fun _ => isSmallBias_powering_of_addEquiv bits n) hp
+  exact (viola_xor_fools_signVal _ (by positivity)
+    (fun _ => isSmallBias_powering_of_addEquiv bits n) hp).mono <|
+    mul_le_mul_of_nonneg_right (by norm_num) (Real.rpow_nonneg (by positivity) _)
 
 /-- **Algebraic Viola (2009) Boolean fooling**: for any finite field `F` with additive encoding
 `bits : F ≃+ BitString m`, `violaGen bits n d` fools `x ↦ bitVal ℝ (bitEquiv (p x))` for every
@@ -414,8 +387,9 @@ theorem violaGen_fools_lowDegree {F : Type*} [Field F] {m : ℕ}
       (fun x => bitVal ℝ (bitEquiv (p x))) := by
   let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
   rw [map_violaGen_eq_xorDist]
-  exact viola_xor_fools_lowDegree _ (by positivity)
-    (fun _ => isSmallBias_powering_of_addEquiv bits n) hp
+  exact (viola_xor_fools_lowDegree _ (by positivity)
+    (fun _ => isSmallBias_powering_of_addEquiv bits n) hp).mono <|
+    mul_le_mul_of_nonneg_right (by norm_num) (Real.rpow_nonneg (by positivity) _)
 
 private theorem pow_violaSmallBiasExp_ge (n d : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     (n : ℝ) * (16 / δ) ^ (2 ^ (d - 1)) ≤ (2 : ℝ) ^ violaSmallBiasExp n d δ := by
