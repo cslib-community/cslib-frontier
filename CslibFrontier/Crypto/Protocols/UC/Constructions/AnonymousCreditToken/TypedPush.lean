@@ -99,7 +99,7 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 open Cslib.Crypto Cslib.Crypto.Protocols.UC.VOLEACT Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Native three-role systems for `voleACTProtocol` and `fact` -/
+/-! ### Native three-role system for `voleACTProtocol` -/
 
 section Systems
 
@@ -155,21 +155,22 @@ private theorem ucProtoComp_voleACT_fullInv
     (h : (out, (sP', sN')) ∈
       ((ucProtoComp (voleACTProtocol cfg n) κ C).handle inp (sP, sN)).eval.support) :
     VOLEACTFullInv cfg κ C sP' sN' := by
-  have hstep : ∀ q y, y ∈ (Machine.closeEval (((corruptRouter C (voleACTProtocol cfg n κ C)).handle
-      q).run (sP, sN))).support → VOLEACTFullInv cfg κ C y.2.1 y.2.2 := fun q y hy =>
+  have hstep : ∀ q out sP' sN', (out, (sP', sN')) ∈
+      (Machine.closeEval (((corruptRouter C (voleACTProtocol cfg n κ C)).handle
+        q).run (sP, sN))).support → VOLEACTFullInv cfg κ C sP' sN' := fun q out sP' sN' hy =>
     corruptRouter_invariant_of_mem_support_runFrom C (voleACTProtocol cfg n κ C)
       (fun s₁ s₂ => VOLEACTFullInv cfg κ C s₁.1 s₁.2 → VOLEACTFullInv cfg κ C s₂.1 s₂.2)
       (fun _ h => h) (fun h1 h2 h => h2 (h1 h))
       (fun q₀ ⟨sP, sN⟩ ⟨out, sP', sN'⟩ hr hs =>
         voleACTProtocol_step_preserves_fullInv C q₀ sP sN hs out sP' sN' hr)
-      (ProbOracleComp.query q) (sP, sN) (x := y)
-      ((congrArg (fun p => y ∈ (Machine.closeEval p).support) (Machine.runFrom_query
-        (corruptRouter C (voleACTProtocol cfg n κ C)) q (sP, sN))).mpr hy) hs
+      (ProbOracleComp.query q) (sP, sN) (x := (out, (sP', sN')))
+      ((congrArg (fun p => (out, (sP', sN')) ∈ (Machine.closeEval p).support)
+        (Machine.runFrom_query (corruptRouter C (voleACTProtocol cfg n κ C)) q (sP, sN))).mpr hy) hs
   rcases inp with ⟨_ | _, q⟩
   · supp_cases h [ucProtoComp] with ⟨⟨_, _, _⟩, hy, _, rfl, rfl⟩
-    exact hstep (.inl q) _ hy
+    exact hstep (.inl q) _ _ _ hy
   · supp_cases h [ucProtoComp] with ⟨⟨_, _, _⟩, hy, _, rfl, rfl⟩
-    exact hstep (.inr q) _ hy
+    exact hstep (.inr q) _ _ _ hy
 
 /-- **Push-native full-execution invariant:** every state reachable by `voleACTProtocol cfg n` in a
 `fuel`-step push run satisfies `VOLEACTFullInv cfg κ C`, for every native adversary component,
@@ -216,7 +217,8 @@ private theorem ucProtoComp_voleACT_pollPendingSpend (h0 : (0 : Fin (n + 1)) ∉
   have hstep : ((corruptRouter C (voleACTProtocol cfg n κ C)).handle
       (.inl (0, .pollPendingSpend))).run (sP, sN) = pure (sP.nextPendingSpend, (sP, sN)) := by
     simp only [corruptRouter, h0, ↓reduceIte]
-    change (fun p : (Option (ACTOutput n) × VOLEACTState n) × P.State => (p.1.1, (p.1.2, p.2)))
+    change ((fun ⟨⟨out, sP'⟩, sN'⟩ => (out, (sP', sN'))) :
+        (Option (ACTOutput n) × VOLEACTState n) × P.State → _)
       <$> P.runFrom (liftParty (if sP.secParam = κ then pure (sP.nextPendingSpend, sP)
         else pure (none, sP))) sN = _
     rw [hsec]
@@ -356,7 +358,7 @@ theorem isPPT_real_exec_voleACT_typedPush_execCut
 
 /-- Typed-push lift of `voleACT_spendAuthSoundness_execCut`. For every eligible `A` and admitted
 `Z`, the environment `Zpoll` that appends the final issuer poll stays admitted by
-`voleACTExecCutSource` and `voleACTExecCutTarget`, its push run at fuel
+`voleACTExecCutSource` and `voleACTExecCutTarget`, its push run at any fuel at least
 `ucPullBridgeFuel (bZ κ z + 1) (tA κ)` never times out and has a closed strict-PPT output law, and
 `voleACTPushSpendAuthGame` on `Z` has success probability `0` at every step budget. -/
 theorem voleACT_typedPush_spendAuthSoundness_execCut
@@ -374,14 +376,14 @@ theorem voleACT_typedPush_spendAuthSoundness_execCut
       ∀ κ z f, Game.succProbability (voleACTPushSpendAuthGame cfg n (fun κ => ucAdvComp A κ C) C z
         f (fun κ => ucEnvComp Z κ) κ) = 0 := by
   intro Zpoll
-  have hpull := voleACT_spendAuthSoundness_execCut cfg n hnull hmax hctx hstmt hwit hproof hreq hrep
-    control hA C hZ
+  obtain ⟨hsrc, htgt, _⟩ := voleACT_spendAuthSoundness_execCut cfg n hnull hmax hctx hstmt hwit
+    hproof hreq hrep control hA C hZ
   have hZpb : ∀ κ z, ProbOracleComp.IsQueryBounded (Zpoll κ z) (bZ κ z + 1) := fun κ z =>
     ((hZb κ z).bind fun _ => (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0)
-  exact ⟨hpull.1, hpull.2.1,
+  exact ⟨hsrc, htgt,
     fun κ z => eval_run_ucTypedPushSystem_none_eq_zero _ A C Zpoll κ z (hZpb κ z) (hAb κ)
       (hfuel κ z),
-    isPPT_real_exec_voleACT_typedPush_execCut hnull hmax hctx hstmt hwit hproof hreq hrep hA hpull.1
+    isPPT_real_exec_voleACT_typedPush_execCut hnull hmax hctx hstmt hwit hproof hreq hrep hA hsrc
       hZpb hAb hfuel,
     fun κ z f => le_antisymm (voleACT_typedPush_spendAuthSoundness_succWithin cfg n _ C z f
       (fun _ (_ : Unit) _ => True) κ () _ trivial) zero_le⟩
