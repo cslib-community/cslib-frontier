@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSecurity
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Compose
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.PolyTime
@@ -67,10 +66,9 @@ In `Cslib.Crypto.Protocols.UC`:
 
 In `Cslib.Crypto.Protocols.UC`:
 
-* `advantage_authGMWWordOfHCom2_slot0_le`, `reactiveSFEOfHCom2Source_eligible_dummy`,
-  `advantage_reactiveSFEOfHCom2_dummy_le`, `advantage_reactiveSFEOfHCom2_compSim_le`,
-  `eval_exec_reactiveSFEOfHCom2_eq_of_empty_or_univ`, `eval_exec_reactiveSFEOfHCom2_eq_of_le_one`,
-  `negligible_reactiveSFEOfHCom2Err`.
+* `reactiveSFEOfHCom2Source_eligible_dummy`, `advantage_reactiveSFEOfHCom2_dummy_le`,
+  `advantage_reactiveSFEOfHCom2_compSim_le`, `eval_exec_reactiveSFEOfHCom2_eq_of_empty_or_univ`,
+  `eval_exec_reactiveSFEOfHCom2_eq_of_le_one`, `negligible_reactiveSFEOfHCom2Err`.
 * `reactiveSFEProtocolOfHCom2_isPPT`, `reactiveSFESimOfHCom2_isPPT`,
   `isPPT_compSim_reactiveSFESimOfHCom2`, `reactiveSFEOfHCom2_dummy_concreteWitness_of_syncBarrier`,
   `reactiveSFEOfHCom2_concreteWitness_of_syncBarrier`,
@@ -96,38 +94,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Circuits Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
-
-/-- Sharp slot-`0` (`multiHComWordProtocol` → `fMultiHComWord`) distinguishing advantage bound
-`multiHComErr n (authGMWMultiCap n cap) Cset κ` (vanishes at `Cset = ∅`, `Cset = Finset.univ`,
-and all `n ≤ 2`; shared with `ReactiveSFE.OfMultiParty`). -/
-theorem advantage_authGMWWordOfHCom2_slot0_le (n : ℕ) (cap : ℕ → ℕ)
-    (Cset : Finset (Fin n))
-    (Z : Environment n (AuthGMWInput n) AuthGMWOutput
-      (AuthGMWOfHCom2RealQ n) (AuthGMWOfHCom2RealR n))
-    (κ : ℕ) (z : List Bool) :
-    advantage (authGMWWordProtocolOfHCom2 n cap) (authGMWWordProtocol n cap)
-        (dummyAdversary n _ _) (authGMWWordSimOfHCom2 n cap) Cset Z κ z ≤
-      multiHComErr n (authGMWMultiCap n cap) Cset κ := by
-  have hφ : singleSlotProto (SubIn := AuthGMWSubIn n) (SubOut := AuthGMWSubOut n)
-      (fMultiHComWord n (authGMWMultiCap n cap)).toProtocol
-      (fun e => authGMWSubFamilyWord n cap e.succ) = authGMWSubFamilyWord n cap :=
-    funext (Fin.cases rfl fun _ => rfl)
-  have hstep := advantage_composeHetFamily_singleSlot_le (authGMWHybridWord n cap)
-    (multiHComWordProtocol n (authGMWMultiCap n cap))
-    (fMultiHComWord n (authGMWMultiCap n cap)).toProtocol
-    (fun e => authGMWSubFamilyWord n cap e.succ)
-    (multiHComSimWord n (authGMWMultiCap n cap)) Cset Z κ z
-  rw [hφ] at hstep
-  refine hstep.trans ?_
-  let D : Environment n (MultiHComInput n) (MultiHComOutput n)
-      (MultiHComRealQ n) (MultiHComRealR n) :=
-    hetSessionHopEnv Cset (authGMWHybridWord n cap)
-      (authGMWSubFamilyOfHCom2 n cap) (authGMWSubFamilyWord n cap)
-      (singleSlotSimFamily (multiHComSimWord n (authGMWMultiCap n cap))) Z 0
-  have hmh := advantage_multiHComWord_compSim_le (authGMWMultiCap n cap)
-    (dummyAdversary n (MultiHComRealQ n) (MultiHComRealR n)) Cset D κ z
-  dsimp only [MultiHComRealQ, MultiHComRealR] at hmh
-  rwa [advantage_compSim_dummy] at hmh
 
 /-- Raw network query type of `reactiveSFEProtocolOfHCom2`. -/
 abbrev ReactiveSFEOfHCom2NetQ (n : ℕ) : Type := ReactiveSFEComposeNetQ n (AuthGMWOfHCom2CompNetQ n)
@@ -296,7 +262,7 @@ include hR hwS hwI hC
 theorem reactiveSFEProtocolOfHCom2_isPPT :
     (reactiveSFEProtocolOfHCom2 n cfg C).IsPPT
       (reactiveSFEPartyPort n) (reactiveSFEOfHCom2NetPort n) :=
-  reactiveSFECompose_isPPT n C hR hwS hwI hC
+  reactiveSFEHybrid_isPPT_compose n C hR hwS hwI hC
     (authGMWWordProtocolOfHCom2_isPPT n
       (computableInPolyTime_reactiveSFECap_binary n hR hwS hwI hC))
 
@@ -373,7 +339,7 @@ theorem reactiveSFEOfHCom2_dummy_concreteWitness_of_syncBarrier :
       (reactiveSFEProtocolOfHCom2 n cfg C) (fReactiveSFE n cfg F).toProtocol
       (dummyAdversary n _ _) (reactiveSFESimOfHCom2 n cfg C) (fun _ b => b)
       (fun κ _ => reactiveSFEOfHCom2Err n cfg C κ) :=
-  reactiveSFECompose_dummy_concreteWitness n (reactiveSFESimOfHCom2_isPPT n C hR hwS hwI hC)
+  reactiveSFECompose_concreteWitness n (reactiveSFESimOfHCom2_isPPT n C hR hwS hwI hC)
     fun κ Cset Z z => (advantage_reactiveSFEOfHCom2_dummy_le n cfg C κ (hCeval κ) Cset Z z).trans
       (add_le_add (multiHComErr_le_global n _ Cset κ) (corruptErr_le_authGMWWordErr _ Cset κ))
 
@@ -386,7 +352,7 @@ theorem reactiveSFEOfHCom2_concreteWitness_of_syncBarrier (ctl : WordPort AdvQ A
       (reactiveSFEProtocolOfHCom2 n cfg C) (fReactiveSFE n cfg F).toProtocol
       A (compSim (reactiveSFESimOfHCom2 n cfg C) A) (fun _ b => b)
       (fun κ _ => reactiveSFEOfHCom2Err n cfg C κ) :=
-  reactiveSFECompose_concreteWitness n (reactiveSFESimOfHCom2_isPPT n C hR hwS hwI hC) hA
+  reactiveSFECompose_concreteWitness n (isPPT_compSim_reactiveSFESimOfHCom2 n C hR hwS hwI hC hA.2)
     fun κ Cset Z z => (advantage_reactiveSFEOfHCom2_compSim_le n cfg C κ (hCeval κ) A Cset Z
       z).trans (add_le_add (multiHComErr_le_global n _ Cset κ)
         (corruptErr_le_authGMWWordErr _ Cset κ))
@@ -420,7 +386,7 @@ theorem reactiveSFEOfHCom2_execCut_dummy_witness_of_syncBarrier :
         (reactiveSFEOfHCom2RealNetPort n) (fReactiveSFE n cfg F).toProtocol)
       (reactiveSFEProtocolOfHCom2 n cfg C) (fReactiveSFE n cfg F).toProtocol
       (dummyAdversary n _ _) (reactiveSFESimOfHCom2 n cfg C) :=
-  reactiveSFECompose_execCut_dummy_witness_of_runtime n
+  reactiveSFECompose_execCut_witness_of_runtime n
     (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded
     (reactiveSFEOfHCom2_dummy_concreteWitness_of_syncBarrier n C hR hwS hwI hC hCeval)
     (negligible_reactiveSFEOfHCom2Err n C
@@ -438,7 +404,6 @@ theorem reactiveSFEOfHCom2_execCut_witness_of_syncBarrier (ctl : WordPort AdvQ A
       A (compSim (reactiveSFESimOfHCom2 n cfg C) A) :=
   reactiveSFECompose_execCut_witness_of_runtime n
     (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded
-    (reactiveSFESimOfHCom2_isPPT n C hR hwS hwI hC) hA
     (reactiveSFEOfHCom2_concreteWitness_of_syncBarrier n C hR hwS hwI hC hCeval ctl hA)
     (negligible_reactiveSFEOfHCom2Err n C
       (computableInPolyTime_reactiveSFECap_unary n hR hwS hwI hC).polynomiallyBounded)

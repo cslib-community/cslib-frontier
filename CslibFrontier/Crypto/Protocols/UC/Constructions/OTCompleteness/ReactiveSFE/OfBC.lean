@@ -233,7 +233,7 @@ include hR hwS hwI hC
 /-- `reactiveSFEProtocolOfBC` is uniform strict PPT (requires only binary `cfg.maxRounds`). -/
 theorem reactiveSFEProtocolOfBC_isPPT :
     (reactiveSFEProtocolOfBC n cfg C).IsPPT (reactiveSFEPartyPort n) (reactiveSFEOfBCNetPort n) :=
-  reactiveSFECompose_isPPT n C hR hwS hwI hC
+  reactiveSFEHybrid_isPPT_compose n C hR hwS hwI hC
     (authGMWWordProtocolOfBC_isPPT n (computableInPolyTime_reactiveSFECap_binary n hR hwS hwI hC))
 
 /-- Real-side `Computational.ExecCap` of `reactiveSFEProtocolOfBC` (no steadiness, binary
@@ -306,7 +306,7 @@ theorem reactiveSFEOfBC_dummy_concreteWitness_of_syncBarrier :
       (reactiveSFEProtocolOfBC n cfg C) (fReactiveSFE n cfg F).toProtocol
       (dummyAdversary n _ _) (reactiveSFESimOfBC n cfg C) (fun _ b => b)
       (fun κ _ => authGMWWordErr n (reactiveSFECap n cfg C) κ) :=
-  reactiveSFECompose_dummy_concreteWitness n (reactiveSFESimOfBC_isPPT n C hR hwS hwI hC)
+  reactiveSFECompose_concreteWitness n (reactiveSFESimOfBC_isPPT n C hR hwS hwI hC)
     fun κ Cset Z z => (advantage_reactiveSFEOfBC_dummy_le n cfg C κ (hCeval κ) Cset Z z).trans
       (corruptErr_le_authGMWWordErr _ Cset κ)
 
@@ -319,7 +319,7 @@ theorem reactiveSFEOfBC_concreteWitness_of_syncBarrier (ctl : WordPort AdvQ AdvR
       (reactiveSFEProtocolOfBC n cfg C) (fReactiveSFE n cfg F).toProtocol
       A (compSim (reactiveSFESimOfBC n cfg C) A) (fun _ b => b)
       (fun κ _ => authGMWWordErr n (reactiveSFECap n cfg C) κ) :=
-  reactiveSFECompose_concreteWitness n (reactiveSFESimOfBC_isPPT n C hR hwS hwI hC) hA
+  reactiveSFECompose_concreteWitness n (isPPT_compSim_reactiveSFESimOfBC n C hR hwS hwI hC hA.2)
     fun κ Cset Z z => (advantage_reactiveSFEOfBC_compSim_le n cfg C κ (hCeval κ) A Cset Z z).trans
       (corruptErr_le_authGMWWordErr _ Cset κ)
 
@@ -353,7 +353,7 @@ theorem reactiveSFEOfBC_execCut_dummy_witness_of_syncBarrier :
         (reactiveSFEOfBCRealNetPort n) (fReactiveSFE n cfg F).toProtocol)
       (reactiveSFEProtocolOfBC n cfg C) (fReactiveSFE n cfg F).toProtocol
       (dummyAdversary n _ _) (reactiveSFESimOfBC n cfg C) :=
-  reactiveSFECompose_execCut_dummy_witness_of_runtime n
+  reactiveSFECompose_execCut_witness_of_runtime n
     (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded
     (reactiveSFEOfBC_dummy_concreteWitness_of_syncBarrier n C hR hwS hwI hC hCeval)
     (negligible_authGMWWordErr n
@@ -371,7 +371,6 @@ theorem reactiveSFEOfBC_execCut_witness_of_syncBarrier (ctl : WordPort AdvQ AdvR
       A (compSim (reactiveSFESimOfBC n cfg C) A) :=
   reactiveSFECompose_execCut_witness_of_runtime n
     (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded
-    (reactiveSFESimOfBC_isPPT n C hR hwS hwI hC) hA
     (reactiveSFEOfBC_concreteWitness_of_syncBarrier n C hR hwS hwI hC hCeval ctl hA)
     (negligible_authGMWWordErr n
       (computableInPolyTime_reactiveSFECap_unary n hR hwS hwI hC).polynomiallyBounded)

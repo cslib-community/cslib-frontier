@@ -382,7 +382,7 @@ include hR hwS hwI hC
 theorem reactiveSFEProtocolOfHCom2OT_isPPT :
     (reactiveSFEProtocolOfHCom2OT n cfg C).IsPPT
       (reactiveSFEPartyPort n) (reactiveSFEOfHCom2OTNetPort n) :=
-  reactiveSFECompose_isPPT n C hR hwS hwI hC
+  reactiveSFEHybrid_isPPT_compose n C hR hwS hwI hC
     (authGMWWordProtocolOfHCom2OT_isPPT n
       (computableInPolyTime_reactiveSFECap_binary n hR hwS hwI hC))
 
@@ -540,7 +540,7 @@ theorem reactiveSFEOfHCom2OT_execCut_dummy_witness_of_syncBarrier :
         (reactiveSFEOfHCom2OTRealNetPort n) (fReactiveSFE n cfg F).toProtocol)
       (reactiveSFEProtocolOfHCom2OT n cfg C) (fReactiveSFE n cfg F).toProtocol
       (dummyAdversary n _ _) (reactiveSFESimOfHCom2OT n cfg C) :=
-  reactiveSFECompose_execCut_dummy_witness n
+  reactiveSFECompose_execCut_witness n
     (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded
     (reactiveSFESimOfHCom2OT_isPPT n C hR hwS hwI hC) fun Cset _ _ hcostZ =>
       (close_reactiveSFEOfHCom2OT_of_cost n C hR hwS hwI hC hCeval
@@ -560,7 +560,7 @@ theorem reactiveSFEOfHCom2OT_execCut_witness_of_syncBarrier (ctl : WordPort AdvQ
       A (compSim (reactiveSFESimOfHCom2OT n cfg C) A) :=
   reactiveSFECompose_execCut_witness n
     (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded
-    (reactiveSFESimOfHCom2OT_isPPT n C hR hwS hwI hC) hA fun Cset _ _ hcostZ =>
+    (isPPT_compSim_reactiveSFESimOfHCom2OT n C hR hwS hwI hC hA.2) fun Cset _ _ hcostZ =>
       close_reactiveSFEOfHCom2OT_of_cost n C hR hwS hwI hC hCeval hA.2.requestCostBounded Cset
         hcostZ
 
