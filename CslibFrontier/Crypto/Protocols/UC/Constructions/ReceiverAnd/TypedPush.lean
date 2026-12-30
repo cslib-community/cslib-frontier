@@ -12,9 +12,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.MaskCo
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Push-Semantics (`UC.TypedPush`) Lift of Receiver-Output AND
@@ -24,9 +23,9 @@ realization (`compose inOT (fot Bool).toProtocol` realizing `functionality.toPro
 `simulator` and `compSim simulator A`) into the statically typed three-role pull-to-push bridge
 `UC.TypedPush.ucTypedPushSystem`. All definitions and theorems are original library results built
 additively on `ReceiverAnd`, `ReceiverAnd.ExecCut`, `ReceiverAnd.MaskConcrete`,
-`TypedPush.PullBridge`, `TypedPush.PullBridgeConcrete`, and `TypedPush.Concrete` (no cited
-quantitative theorem; background context in [BonehShoup2023] Sections 23.5.3 and 23.5.7 and
-[Canetti2020] Section 4).
+`ComposeStepConcrete`, `TypedPush.PullBridge`, `TypedPush.PullBridgeConcrete`, and
+`TypedPush.Concrete` (no cited quantitative theorem; background context in [BonehShoup2023]
+Sections 23.5.3 and 23.5.7 and [Canetti2020] Section 4).
 
 ## Model and scope
 
@@ -39,8 +38,9 @@ quantitative theorem; background context in [BonehShoup2023] Sections 23.5.3 and
   of scope.
 * **Tight `1:1` query and fuel budgets:** `functionality.toProtocol` and
   `compose inOT (fot Bool).toProtocol` are deterministic and make `0` calls per activation
-  (`Machine.IsBounded 0`), `inOT` and `simulator` make at most `1` call per activation
-  (`not_simulator_extQueryBounded_zero` shows `1` is tight for `simulator`), and
+  (`Machine.IsBounded 0`), `simulator` makes at most `1` external query per activation
+  (`simulator_extQueryBounded`, tight by `not_simulator_extQueryBounded_zero`; total-call bounds of
+  `1` on `inOT` and `simulator` come from `inOT_polyBounded` and `simulator_polyBounded`), and
   `compSim simulator A` preserves both `Machine.IsBounded tA` and `Machine.IsExtQueryBounded tA`
   with factor `1`. Both real and ideal runs therefore finish with zero timeout mass at the same
   scheduler fuel threshold `ucPullBridgeFuel bZ tA`.
@@ -64,22 +64,20 @@ quantitative theorem; background context in [BonehShoup2023] Sections 23.5.3 and
 
 ## Main results
 
-* Tight call/query budgets: `functionality_isBounded`, `inOT_isBounded`,
-  `compose_inOT_fot_isBounded`, `simulator_isBounded`, `simulator_extQueryBounded`,
-  `not_simulator_extQueryBounded_zero`, `compSim_simulator_isBounded`,
+* Tight call/query budgets: `functionality_isBounded`, `compose_inOT_fot_isBounded`,
+  `simulator_extQueryBounded`, `not_simulator_extQueryBounded_zero`, `compSim_simulator_isBounded`,
   `compSim_simulator_extQueryBounded`.
 * Sampling budgets and completion: `isQueryBounded_run_inOT_fot_dummy_typedPush`,
   `isQueryBounded_run_functionality_sim_typedPush`, `isQueryBounded_run_inOT_fot_typedPush`,
   `isQueryBounded_run_functionality_compSim_typedPush`,
   `eval_run_inOT_fot_dummy_typedPush_none_eq_zero`,
   `eval_run_functionality_sim_typedPush_none_eq_zero`,
-  `eval_run_inOT_fot_typedPush_none_eq_zero`,
   `eval_run_functionality_compSim_typedPush_none_eq_zero`.
 * Exact equality and concrete bounds: `eval_exec_inOT_fot_dummy_typedPush_eq`,
-  `eval_exec_inOT_fot_compSim_typedPush_eq`, `inOT_fot_dummy_typedPush_indistinguishableWithin`,
+  `eval_exec_inOT_fot_compSim_typedPush_eq` (sampled `UC.Computational.Close` follows immediately
+  via `Computational.Close.of_eval_eq`), `inOT_fot_dummy_typedPush_indistinguishableWithin`,
   `inOT_fot_compSim_typedPush_indistinguishableWithin`.
-* `Profile.execCut` and `RuntimeBudget` lifts: `close_inOT_fot_execCut_dummy_typedPush`,
-  `close_inOT_fot_execCut_typedPush`, `concrete_execCut_inOT_fot_typedPush`,
+* `Profile.execCut` and `RuntimeBudget` lifts: `concrete_execCut_inOT_fot_typedPush`,
   `close_compose_inOT_execCut_dummy_typedPush_of_fot`.
 * Completion, sharpness, and separation: `receiverAnd_honest_typedPush_completion`,
   `receiverAnd_typedPush_fuel_sharpness`, `advantage_noRecvMask_typedPush_eq_one`,
@@ -99,7 +97,8 @@ namespace Cslib.Crypto.Protocols.UC.ReceiverAnd
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-open TypedPush (ucTypedPushSystem ucPullBridgeFuel ucTypedPushGame)
+open TypedPush (ucTypedPushSystem ucPullBridgeFuel ucTypedPushGame
+  eval_init_ucTypedPush_pure runFrom_party_round runFrom_adv_round)
 
 /-! ### 1. Tight call and external-query budgets -/
 
@@ -117,91 +116,16 @@ theorem functionality_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
         Gate.deliver, Gate.abort, Gate.Receiver, fsfe, SFEState.backdoor, StateT.run] <;>
       (try split_ifs) <;> exact OracleComp.IsCostBounded.pure _ 0
 
-/-- `inOT` makes at most one OT call and zero private coin draws per activation. -/
-theorem inOT_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (inOT κ C).IsBounded 1 := by
-  simpa only [Polynomial.eval_one] using inOT_polyBounded κ C
-
-private theorem pure_fot_routed_step (κ : ℕ) (C : Finset (Fin 2))
-    (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) OTBackdoor) (s : OTState Bool) :
-    ∃ v, ((corruptRouter C ((fot Bool).toProtocol κ C)).handle q).run s = pure v := by
-  have hIn (i : Fin 2) (x : OTInput Bool) : ∃ v, (fot Bool).onInput i x s = pure v := by
-    fin_cases i <;> cases x <;> dsimp only [fot] <;> split_ifs <;> exact ⟨_, rfl⟩
-  have hBk (b : OTBackdoor) : ∃ v, (fot Bool).onBackdoor b s = pure v := by
-    cases b <;> dsimp only [fot] <;> (try split_ifs) <;> exact ⟨_, rfl⟩
-  have hmap {α β : Type} (g : α → β) {p : ProbComp (α × OTState Bool)} {r : α} {s' : OTState Bool}
-      (hp : p = pure (r, s')) :
-      (fun x : α × OTState Bool => (g x.1, x.2)) <$>
-        ProbOracleComp.sample (spec := OracleSpec.empty) p = pure (g r, s') := by
-    rw [hp, ProbOracleComp.sample_pure, map_pure]
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | b)
-  · by_cases hi : i ∈ C <;> simp only [corruptRouter, hi, ↓reduceIte]
-    · exact ⟨(none, s), rfl⟩
-    · obtain ⟨v, hv⟩ := hIn i x
-      exact ⟨v, (congrArg (ProbOracleComp.sample (spec := OracleSpec.empty)) hv).trans
-        (ProbOracleComp.sample_pure v)⟩
-  · by_cases hi : i ∈ C <;> simp only [corruptRouter, routeNet, hi, ↓reduceIte]
-    · obtain ⟨⟨r, s'⟩, hv⟩ := hIn i x
-      exact ⟨(.inl r, s'), (StateT.run_map _ _ _).trans (hmap Sum.inl hv)⟩
-    · exact ⟨(.inl none, s), rfl⟩
-  · obtain ⟨⟨r, s'⟩, hv⟩ := hBk b
-    exact ⟨(.inr r, s'), (StateT.run_map _ _ _).trans (hmap Sum.inr hv)⟩
-
-private theorem runFrom_query_pure {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type} {α β : Type}
-    (M : Machine I E) (q : ιE) (f : E q → α) (g : α × M.State → β) {o : E q} {s s' : M.State}
-    (hM : (M.handle q).run s = pure (o, s')) :
-    g <$> M.runFrom (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) fun u => pure (f u)) s =
-      pure (g (f o, s')) := by
-  rw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
-  change g <$> (M.runFrom (ProbOracleComp.query q) s >>= fun x => M.runFrom (pure (f x.1)) x.2) = _
-  rw [Machine.runFrom_query, hM, pure_bind, Machine.runFrom_pure, map_pure]
-
 /-- The composed OT-hybrid protocol `compose inOT (fot Bool).toProtocol` is deterministic and
 makes zero oracle or sampling calls per activation. -/
 theorem compose_inOT_fot_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
     (compose inOT (fot Bool).toProtocol κ C).IsBounded 0 := by
-  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q ⟨s1, s2⟩ => ?_⟩
-  let K := corruptRouter C ((fot Bool).toProtocol κ C)
-  change OracleComp.IsQueryBounded (Equiv.prodAssoc _ _ _ <$>
-    K.runFrom (((hybridWrap (inOT κ C)).handle q).run s1) s2) 0
-  have hpure : ∃ v, Equiv.prodAssoc _ _ _ <$>
-      K.runFrom (((hybridWrap (inOT κ C)).handle q).run s1) s2 = pure v := by
-    rcases q with ⟨i, x⟩ | (⟨⟩ | sq)
-    · rw [hybridWrap_handle_inl (inOT κ C) (i, x) s1]
-      fin_cases i
-      · cases x with
-        | input a =>
-          obtain ⟨⟨o, s2'⟩, hK⟩ := pure_fot_routed_step κ C (.inl (0, .send ⟨false, a⟩)) s2
-          exact ⟨(none, (s1, s2')), runFrom_query_pure K _ (fun _ => (none, s1)) _ hK⟩
-        | query => exact ⟨(none, (s1, s2)), rfl⟩
-      · cases x with
-        | input b =>
-          obtain ⟨⟨o, s2'⟩, hK⟩ := pure_fot_routed_step κ C (.inl (1, .choose b)) s2
-          exact ⟨(none, (s1.or (some b), s2')),
-            runFrom_query_pure K _ (fun _ => (none, s1.or (some b))) _ hK⟩
-        | query =>
-          obtain ⟨⟨o, s2'⟩, hK⟩ := pure_fot_routed_step κ C (.inl (1, .query)) s2
-          let f : Option (OTOutput Bool) → Option (SFEOutput Bool) × Option Bool := fun u =>
-            (u.map fun | .delivered b => .output (s1.getD false && b) | .aborted => .aborted, s1)
-          exact ⟨((f o).1, (s1, s2')), runFrom_query_pure K _ f _ hK⟩
-    · exact ⟨(.inl (), (s1, s2)), rfl⟩
-    · obtain ⟨⟨r, s2'⟩, hK⟩ := pure_fot_routed_step κ C (.inr sq) s2
-      have hK' : (K.handle (.inr sq)).run s2 = pure (r, s2') := hK
-      have hrun : K.runFrom ((fun u => (Sum.inr (α := Unit) u, s1)) <$>
-          ProbOracleComp.query (spec := partySpec 2 (OTInput Bool) (OTOutput Bool) ⊕ₒ
-            netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-              (RoutedNetR (OTOutput Bool) OTBackdoorReply)) (.inr sq)) s2 =
-          pure ((Sum.inr r, s1), s2') := by
-        rw [Machine.runFrom_map, Machine.runFrom_query, hK']
-        rfl
-      rw [hybridWrap_handle_inr_inr (inOT κ C) sq s1]
-      refine ⟨(.inr r, (s1, s2')), ?_⟩
-      exact (congrArg (Equiv.prodAssoc _ _ _ <$> ·) hrun).trans (map_pure _ _)
-  obtain ⟨v, hv⟩ := hpure
-  rw [hv]
-  exact OracleComp.IsCostBounded.pure v 0
+  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
+  obtain ⟨v, hv⟩ := exists_pure_compose_inOT_fot_handle κ C q s
+  exact hv.symm ▸ OracleComp.IsCostBounded.pure v 0
 
-/-- `simulator` makes at most one ideal call and zero private draws per activation. -/
-theorem simulator_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (simulator κ C).IsBounded 1 := by
+private theorem simulator_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
+    (simulator κ C).IsBounded 1 := by
   simpa only [Polynomial.eval_one] using simulator_polyBounded κ C
 
 /-- `simulator` makes at most one external ideal query per activation. -/
@@ -319,17 +243,6 @@ theorem eval_run_functionality_sim_typedPush_none_eq_zero (C : Finset (Fin 2))
   TypedPush.eval_run_ucTypedPushSystem_none_eq_zero functionality.toProtocol simulator
     C Z κ z hZ (simulator_extQueryBounded κ C) hfuel
 
-/-- Zero timeout probability for real `compose inOT (fot Bool).toProtocol` with any adversary `A`
-issuing at most `tA` external queries per activation once `ucPullBridgeFuel bZ tA <= fuel`. -/
-theorem eval_run_inOT_fot_typedPush_none_eq_zero {Q R : Type}
-    (A : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) ProtocolNetQ ProtocolNetR Q R)
-    (C : Finset (Fin 2)) (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R)
-    (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ C).IsExtQueryBounded tA) (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (TypedPush.run (ucTypedPushSystem (compose inOT (fot Bool).toProtocol) A C Z κ)
-      z fuel).eval none = 0 :=
-  TypedPush.eval_run_ucTypedPushSystem_none_eq_zero _ A C Z κ z hZ hA hfuel
-
 /-- Zero timeout probability for ideal `functionality.toProtocol` with `compSim simulator A`
 once `ucPullBridgeFuel bZ tA <= fuel`. -/
 theorem eval_run_functionality_compSim_typedPush_none_eq_zero {Q R : Type}
@@ -421,61 +334,15 @@ theorem inOT_fot_compSim_typedPush_indistinguishableWithin {Q R : Type} {Resourc
 
 /-! ### 4. Concrete and `Profile.execCut` emulation lifts -/
 
-/-- Lift `execCut_dummy_witness` into `UC.Computational.Close` between embedded
-`ucTypedPushSystem` executions via `TypedPush.typedPush_of_close`, conditional on explicit
-external-query bounds on `Z` and `fuel` meeting `ucPullBridgeFuel (bZ κ z) 1`. -/
-theorem close_inOT_fot_execCut_dummy_typedPush
-    (party : WordPort (Fin 2 × SFEInput Bool) (Option (SFEOutput Bool)))
-    (realNet : WordPort ProtocolNetQ ProtocolNetR) (back : WordPort OTBackdoor OTBackdoorReply)
-    (C : Finset (Fin 2)) (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) NetQ NetR)
-    (hZ : Z.IsPPT party (WordPort.sum party realNet))
-    {bZ : ℕ → List Bool → ℕ} {fuel : ℕ → List Bool → ℕ}
-    (hZq : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) 1 ≤ fuel κ z) :
-    Computational.Close
-      (fun κ z => TypedPush.exec (ucTypedPushSystem (compose inOT (fot Bool).toProtocol)
-        (dummyAdversary 2 NetQ NetR) C Z κ) z (fuel κ z))
-      (fun κ z => TypedPush.exec (ucTypedPushSystem functionality.toProtocol simulator C Z κ)
-        z (fuel κ z)) :=
-  TypedPush.typedPush_of_close
-    ((execCut_dummy_witness party realNet back).close C Z
-      (execCutSource_tests_dummy party realNet C hZ))
-    hZq (fun _ => Machine.isExtQueryBounded_id _) (fun κ => simulator_extQueryBounded κ C) hfuel
-    hfuel
-
-/-- Lift `execCut_witness` into `UC.Computational.Close` between embedded `ucTypedPushSystem`
-executions via `TypedPush.typedPush_of_close`, with tight `1:1` fuel threshold
-`ucPullBridgeFuel (bZ κ z) (tA κ)`. -/
-theorem close_inOT_fot_execCut_typedPush {Q R : Type}
-    (party : WordPort (Fin 2 × SFEInput Bool) (Option (SFEOutput Bool)))
-    (realNet : WordPort ProtocolNetQ ProtocolNetR) (back : WordPort OTBackdoor OTBackdoorReply)
-    (ctl : WordPort Q R)
-    {A : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) ProtocolNetQ ProtocolNetR Q R}
-    (hA : (execCutSource party realNet ctl).Eligible ctl A) (C : Finset (Fin 2))
-    (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R)
-    (hZ : (execCutSource party realNet ctl).Tests party ctl A C Z)
-    {bZ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ} {fuel : ℕ → List Bool → ℕ}
-    (hZq : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAq : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel κ z) :
-    Computational.Close
-      (fun κ z => TypedPush.exec (ucTypedPushSystem (compose inOT (fot Bool).toProtocol) A C Z κ)
-        z (fuel κ z))
-      (fun κ z => TypedPush.exec (ucTypedPushSystem functionality.toProtocol (compSim simulator A)
-        C Z κ) z (fuel κ z)) :=
-  TypedPush.typedPush_of_close ((execCut_witness party realNet back ctl hA).close C Z hZ)
-    hZq hAq (fun κ => compSim_simulator_extQueryBounded A C (hAq κ)) hfuel hfuel
-
 /-- Concrete `RuntimeBudget` `execCut` lift: every admitted test carries from
-`execCutRuntimeSource` to `execCutRuntimeTarget` at the exact same budget `r`, and its sampled
-`ucTypedPushSystem` executions have distinguishing advantage `0` once both fuels meet
-`ucPullBridgeFuel (bZ z) tA`. -/
+`execCutRuntimeSource` to `execCutRuntimeTarget` at the exact same budget `r` (without requiring
+adversary `Eligible` / strict-PPT on `A`), and its sampled `ucTypedPushSystem` executions have
+distinguishing advantage `0` once both fuels meet `ucPullBridgeFuel (bZ z) tA`. -/
 theorem concrete_execCut_inOT_fot_typedPush {Q R : Type}
     (party : WordPort (Fin 2 × SFEInput Bool) (Option (SFEOutput Bool)))
     (realNet : WordPort ProtocolNetQ ProtocolNetR) (back : WordPort OTBackdoor OTBackdoorReply)
     (ctl : WordPort Q R)
-    {A : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) ProtocolNetQ ProtocolNetR Q R}
-    (hA : (execCutSource party realNet ctl).Eligible ctl A) {κ : ℕ}
+    {A : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) ProtocolNetQ ProtocolNetR Q R} {κ : ℕ}
     {r : Computational.RuntimeBudget} {C : Finset (Fin 2)}
     {Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R} {draw : Computational.Sampler}
     (hT : (execCutRuntimeSource party realNet ctl).tester κ r A C Z draw)
@@ -492,58 +359,25 @@ theorem concrete_execCut_inOT_fot_typedPush {Q R : Type}
         ((draw κ).eval.bind fun z =>
           (TypedPush.exec (ucTypedPushSystem functionality.toProtocol (compSim simulator A) C Z κ)
             z (fuelI z)).eval) = 0 := by
-  have hcw := execCut_concreteWitness party realNet back ctl hA
+  rcases hT with ⟨⟨_, hcapA⟩, hrt⟩
+  have hcarry : (execCutRuntimeTarget party back ctl).tester κ r (compSim simulator A) C Z draw :=
+    ⟨⟨Computational.adversaryCap_compSim
+        (simulator_isReplyBounded (WordPort.sum party back) (WordPort.sum party realNet)) hcapA,
+      protocolCap_functionality party back _ C Z⟩, hrt⟩
   have hEq := PMF.bind_congr_on_support (draw κ).eval _ _ fun z hz =>
     eval_exec_inOT_fot_compSim_typedPush_eq A C Z κ z (hZq z hz) hAq (hfuelR z hz) (hfuelI z hz)
-  exact ⟨hcw.carry κ r C Z draw hT, by rw [hEq, Game.advantage_self]⟩
+  exact ⟨hcarry, by rw [hEq, Game.advantage_self]⟩
 
-private theorem isExtQueryBounded_liftSubNet {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR α : Type}
-    {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
-    {t : ℕ} (h : ProbOracleComp.IsQueryBounded program t) :
-    ProbOracleComp.IsQueryBounded
-      (liftSubNet (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) program) t := by
-  refine (h.interpret fun k => ?_).mono le_rfl
-  cases k with
-  | inl _ => exact OracleComp.IsCostBounded.query _
-  | inr _ =>
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-
-private theorem hybridSim_isExtQueryBounded {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ1 NR1 NQ2 NR2 : Type}
-    {S : Adversary n (RoutedNetQ n SubIn NQ1) (RoutedNetR SubOut NR1)
-      (RoutedNetQ n SubIn NQ2) (RoutedNetR SubOut NR2)}
-    {κ tS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded tS) :
-    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C).IsExtQueryBounded
-      (max tS 1) := by
-  intro q s
-  rcases q with p | q | q
-  · dsimp only [hybridSim, hybridSimMachine, StateT.run, StateT.lift, queryNet]
-    simp only [bind_pure_comp, Functor.map_map]
-    refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_).mono (le_max_right tS 1)
-    exact OracleComp.IsCostBounded.query (Sum.inr _)
-  · dsimp only [hybridSim, hybridSimMachine, StateT.run, StateT.lift, queryNet]
-    simp only [bind_pure_comp, Functor.map_map]
-    refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_).mono (le_max_right tS 1)
-    exact OracleComp.IsCostBounded.query (Sum.inr _)
-  · let f : RoutedNetR SubOut NR1 → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR1) :=
-      fun r => Sum.inr (Sum.inr r)
-    change ProbOracleComp.IsQueryBounded (liftSubNet ((f <$> (S κ C).handle q).run s)) (max tS 1)
-    have hinner : ((f <$> (S κ C).handle q).run s).IsQueryBounded tS := by
-      change (StateT.run (StateT.map f ((S κ C).handle q)) s).IsQueryBounded tS
-      dsimp only [StateT.map, StateT.run]
-      exact (hS q s).bind fun _ => .pure _ 0
-    exact (isExtQueryBounded_liftSubNet hinner).mono (le_max_left tS 1)
-
-/-- Composition-transfer `UC.Computational.Close` lift of `execCut_dummy_witness_of_fot` into
-`ucTypedPushSystem`: substituting any strict-PPT bit-OT realization `pi` whose dummy simulator `S`
+/-- Composition-transfer `UC.Computational.Close` lift of `close_compose_inOT_execCut_dummy_of_fot`
+into `ucTypedPushSystem`: substituting any strict-PPT bit-OT realization `pi` (with a witness into
+an arbitrary child target profile `pf`; only `child.close` is used) whose dummy simulator `S`
 satisfies `(S κ C).IsExtQueryBounded (tS κ)` yields `UC.Computational.Close` once `fuel` meets
 `ucPullBridgeFuel (bZ κ z) (max (tS κ) 1)`. -/
 theorem close_compose_inOT_execCut_dummy_typedPush_of_fot {NQ NR : Type}
     (party : WordPort (Fin 2 × SFEInput Bool) (Option (SFEOutput Bool)))
     (raw : WordPort Unit Unit)
     (otParty : WordPort (Fin 2 × OTInput Bool) (Option (OTOutput Bool)))
-    (back : WordPort OTBackdoor OTBackdoorReply) (subNet : WordPort NQ NR)
+    (subNet : WordPort NQ NR)
     {pi : Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
     {pf : Computational.Profile 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
       (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
@@ -553,7 +387,6 @@ theorem close_compose_inOT_execCut_dummy_typedPush_of_fot {NQ NR : Type}
     (child : Computational.Witness otParty (WordPort.sum otParty subNet)
       (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) pi) pf
       pi (fot Bool).toProtocol (dummyAdversary 2 _ _) S)
-    (hpf : pf.network = WordPort.sum otParty back)
     (C : Finset (Fin 2))
     (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool)
       (RoutedNetQ 2 (SFEInput Bool) (Unit ⊕ RoutedNetQ 2 (OTInput Bool) NQ))
@@ -570,130 +403,16 @@ theorem close_compose_inOT_execCut_dummy_typedPush_of_fot {NQ NR : Type}
         (dummyAdversary 2 _ _) C Z κ) z (fuel κ z))
       (fun κ z => TypedPush.exec (ucTypedPushSystem functionality.toProtocol
         (compSim simulator (hybridSim S)) C Z κ) z (fuel κ z)) := by
-  have hw := execCut_dummy_witness_of_fot party raw otParty back subNet hpi child hpf
-  refine TypedPush.typedPush_of_close (hw.close C Z hZ) hZq
+  have hc := close_compose_inOT_execCut_dummy_of_fot party raw otParty subNet hpi child C Z hZ
+  refine TypedPush.typedPush_of_close hc hZq
     (fun _ => Machine.isExtQueryBounded_id _)
     (fun κ => compSim_simulator_extQueryBounded (hybridSim S) C
       (hybridSim_isExtQueryBounded (hSq κ)))
-    (fun κ z => (show TypedPush.ucPullBridgeFuel (bZ κ z) 1 ≤
-        TypedPush.ucPullBridgeFuel (bZ κ z) (max (tS κ) 1) by
-      dsimp only [TypedPush.ucPullBridgeFuel]
-      nlinarith [le_max_right (tS κ) 1]).trans (hfuel κ z))
+    (fun κ z => (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * bZ κ z)
+      (Nat.add_le_add_right (le_max_right (tS κ) 1) 1)) 1).trans (hfuel κ z))
     hfuel
 
 /-! ### 5. Honest-run completion and sharp fuel lower bounds -/
-
-private theorem runFrom_party_round {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR} {κ f : ℕ}
-    {ts : TypedPush.SchedulerState (TypedPush.ucEnvSig n In Out AdvQ AdvR)
-      (TypedPush.ucNodeSig n In Out NetQ NetR AdvQ AdvR)}
-    {st : TypedPush.SystemState (TypedPush.ucTypedPushSystem π A C Z κ)}
-    {d : TypedPush.EnvDelivery (TypedPush.ucEnvSig n In Out AdvQ AdvR)}
-    {i : Fin n} {x : In} {o : Option Out} {sP' : (π κ C).State}
-    {cont : Option Out → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool}
-    (ho : ts.output = none) (hh : ts.halted = ∅) (ht : ts.token = .env d)
-    (hE : (TypedPush.ucTypedPushSystem π A C Z κ).env.handle d st.env =
-      pure (.emit .partyQuery (i, x), some ⟨.inl (i, x), cont⟩))
-    (hP : ((corruptRouter C (π κ C)).handle (.inl (i, x))).run (st.node .proto) = pure (o, sP')) :
-    TypedPush.runFrom (TypedPush.ucTypedPushSystem π A C Z κ) (f + 2) ts st =
-      TypedPush.runFrom (TypedPush.ucTypedPushSystem π A C Z κ) f
-        ((ts.stepEnv (TypedPush.ucWiring n In Out NetQ NetR AdvQ AdvR) (.emit .partyQuery (i, x)))
-          |>.stepNode (TypedPush.ucWiring n In Out NetQ NetR AdvQ AdvR) .proto
-            (.emit .partyReply o))
-        ({ st with env := (some ⟨.inl (i, x), cont⟩ :
-            Option (TypedPush.UCEnvCont n In Out AdvQ AdvR)) }.updateNode .proto sP') := by
-  let S := TypedPush.ucTypedPushSystem π A C Z κ
-  let st1 : TypedPush.SystemState S :=
-    { st with env := (some ⟨.inl (i, x), cont⟩ :
-        Option (TypedPush.UCEnvCont n In Out AdvQ AdvR)) }
-  have hPc : (S.comp .proto).handle ⟨.partyQuery, (i, x)⟩ (st1.node .proto) =
-      pure (.emit TypedPush.PushProtoOut.partyReply o, (sP' : (S.comp .proto).State)) := by
-    let p : ProbOracleComp OracleSpec.empty
-        (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) (.inl (i, x)) ×
-          (corruptRouter C (π κ C)).State) :=
-      ((corruptRouter C (π κ C)).handle (.inl (i, x))).run (st.node .proto)
-    have hP' : p = pure (o, sP') := hP
-    have hcl : Machine.closeProgram p = pure (o, sP') :=
-      (congrArg Machine.closeProgram hP').trans (Machine.closeProgram_pure (o, sP'))
-    change (Machine.closeProgram p >>= fun y =>
-      pure ((TypedPush.PushOutcome.emit TypedPush.PushProtoOut.partyReply y.1 :
-        TypedPush.PushOutcome (TypedPush.ucProtoSig n In Out NetQ NetR)), y.2)) = _
-    rw [hcl]
-    rfl
-  rw [TypedPush.runFrom_succ_env_of_pure S (f + 1) ho ht hE,
-    TypedPush.runFrom_succ_node_of_pure S f (st := st1) (by simp [ho]) rfl (by simp [hh]) hPc]
-  rfl
-
-private theorem runFrom_adv_round {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR} {κ f : ℕ}
-    {ts : TypedPush.SchedulerState (TypedPush.ucEnvSig n In Out AdvQ AdvR)
-      (TypedPush.ucNodeSig n In Out NetQ NetR AdvQ AdvR)}
-    {st : TypedPush.SystemState (TypedPush.ucTypedPushSystem π A C Z κ)}
-    {d : TypedPush.EnvDelivery (TypedPush.ucEnvSig n In Out AdvQ AdvR)}
-    {q : AdvQ} {rq : RoutedNetQ n In NetQ} {rr : RoutedNetR Out NetR} {r : AdvR}
-    {sA sA' : (A κ C).State} {sP' : (π κ C).State}
-    {cont : AdvR → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool}
-    {k : RoutedNetR Out NetR →
-      ProbOracleComp (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) (AdvR × (A κ C).State)}
-    (ho : ts.output = none) (hh : ts.halted = ∅) (ht : ts.token = .env d)
-    (hAs : st.node .adv = .idle sA)
-    (hE : (TypedPush.ucTypedPushSystem π A C Z κ).env.handle d st.env =
-      pure (.emit .advQuery q, some ⟨.inr q, cont⟩))
-    (hA1 : ((A κ C).handle q).run sA =
-      PFunctor.FreeM.bind (OracleComp.query (Sum.inr rq)) k)
-    (hP : ((corruptRouter C (π κ C)).handle (.inr rq)).run (st.node .proto) = pure (rr, sP'))
-    (hA2 : k rr = pure (r, sA')) :
-    TypedPush.runFrom (TypedPush.ucTypedPushSystem π A C Z κ) (f + 4) ts st =
-      TypedPush.runFrom (TypedPush.ucTypedPushSystem π A C Z κ) f
-        ((((ts.stepEnv (TypedPush.ucWiring n In Out NetQ NetR AdvQ AdvR) (.emit .advQuery q))
-          |>.stepNode (TypedPush.ucWiring n In Out NetQ NetR AdvQ AdvR) .adv (.emit .netQuery rq))
-          |>.stepNode (TypedPush.ucWiring n In Out NetQ NetR AdvQ AdvR) .proto (.emit .netReply rr))
-          |>.stepNode (TypedPush.ucWiring n In Out NetQ NetR AdvQ AdvR) .adv (.emit .advReply r))
-        (({ st with env := (some ⟨.inr q, cont⟩ :
-            Option (TypedPush.UCEnvCont n In Out AdvQ AdvR)) }.updateNode .adv
-          (.idle sA')).updateNode .proto sP') := by
-  let S := TypedPush.ucTypedPushSystem π A C Z κ
-  let wA : TypedPush.UCAdvState n In Out NetQ NetR AdvR (A κ C).State := .waiting k
-  let st1 : TypedPush.SystemState S :=
-    { st with env := (some ⟨.inr q, cont⟩ : Option (TypedPush.UCEnvCont n In Out AdvQ AdvR)) }
-  let st2 : TypedPush.SystemState S := st1.updateNode .adv wA
-  let st3 : TypedPush.SystemState S := st2.updateNode .proto sP'
-  have hAc1 : (S.comp .adv).handle ⟨TypedPush.PushAdvIn.advQuery, q⟩ (st1.node .adv) =
-      pure (.emit .netQuery rq, wA) := by
-    have h1 : st1.node .adv = .idle sA := hAs
-    rw [h1]
-    change TypedPush.ucAdvAction <$> advance (((A κ C).handle q).run sA) = _
-    rw [hA1, advance_query, map_pure]
-    rfl
-  have hPc : (S.comp .proto).handle ⟨TypedPush.PushProtoIn.netQuery, rq⟩ (st2.node .proto) =
-      pure (.emit TypedPush.PushProtoOut.netReply rr, (sP' : (S.comp .proto).State)) := by
-    let p : ProbOracleComp OracleSpec.empty
-        (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) (.inr rq) ×
-          (corruptRouter C (π κ C)).State) :=
-      ((corruptRouter C (π κ C)).handle (.inr rq)).run (st.node .proto)
-    have hP' : p = pure (rr, sP') := hP
-    have hcl : Machine.closeProgram p = pure (rr, sP') :=
-      (congrArg Machine.closeProgram hP').trans (Machine.closeProgram_pure (rr, sP'))
-    change (Machine.closeProgram p >>= fun y =>
-      pure ((TypedPush.PushOutcome.emit TypedPush.PushProtoOut.netReply y.1 :
-        TypedPush.PushOutcome (TypedPush.ucProtoSig n In Out NetQ NetR)), y.2)) = _
-    rw [hcl]
-    rfl
-  have hAc2 : (S.comp .adv).handle ⟨TypedPush.PushAdvIn.netReply, rr⟩ (st3.node .adv) =
-      pure (.emit .advReply r, .idle sA') := by
-    change TypedPush.ucAdvAction <$> advance (k rr) = _
-    rw [hA2, advance_pure, map_pure]
-    rfl
-  rw [TypedPush.runFrom_succ_env_of_pure S (f + 3) ho ht hE,
-    TypedPush.runFrom_succ_node_of_pure S (f + 2) (st := st1) (by simp [ho]) rfl (by simp [hh])
-      hAc1,
-    TypedPush.runFrom_succ_node_of_pure S (f + 1) (st := st2) (by simp [ho]) rfl (by simp [hh]) hPc,
-    TypedPush.runFrom_succ_node_of_pure S f (st := st3) (by simp [ho]) rfl (by simp [hh]) hAc2]
-  refine congrArg (TypedPush.runFrom S f _) (congrArg (TypedPush.SystemState.mk _) ?_)
-  funext i
-  cases i <;> rfl
 
 /-- Deterministic 4-query honest execution environment: party `0` inputs `a`, party `1` inputs `b`,
 the adversary delivers the OT/AND output, and party `1` polls and checks `a && b`. -/
@@ -719,16 +438,6 @@ theorem honestEnv_isQueryBounded (a b : Bool) (κ : ℕ) (z : List Bool) :
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0
-
-private theorem eval_init_ucTypedPush_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR} {κ : ℕ}
-    {sA : (A κ C).State} {sP : (π κ C).State}
-    (hA : (A κ C).init = pure sA) (hP : (π κ C).init = pure sP) :
-    (TypedPush.initSystem (TypedPush.ucTypedPushSystem π A C Z κ)).eval =
-      PMF.pure ⟨none, fun i => TypedPush.PushRole.casesOn i (.idle sA) sP⟩ := by
-  rw [TypedPush.eval_init_ucTypedPushSystem, hA, hP]
-  simp only [pmf_norm, PMF.pure_bind]
 
 private theorem eval_run_honest_steps {NQ NR : Type}
     {π : Protocol 2 (SFEInput Bool) (SFEOutput Bool) NQ NR}
@@ -1091,6 +800,20 @@ private example (κ : ℕ) (z : List Bool) :
   advantage_noRecvMask_typedPush_eq_one simulator κ z (simulator_extQueryBounded κ {0})
     (by decide : TypedPush.ucPullBridgeFuel 4 1 ≤ 17)
     (by decide : TypedPush.ucPullBridgeFuel 4 1 ≤ 17)
+
+-- Sampled `Computational.Close` follows directly from `eval_exec_inOT_fot_compSim_typedPush_eq`
+-- via `Computational.Close.of_eval_eq` with no `WordPort` or `execCut` premises.
+private example (C : Finset (Fin 2)) :
+    Computational.Close
+      (fun κ z => TypedPush.exec (ucTypedPushSystem (compose inOT (fot Bool).toProtocol)
+        (dummyAdversary 2 NetQ NetR) C receiverAndProbeEnv κ) z 5)
+      (fun κ z => TypedPush.exec (ucTypedPushSystem functionality.toProtocol
+        (compSim simulator (dummyAdversary 2 NetQ NetR)) C receiverAndProbeEnv κ) z 5) :=
+  Computational.Close.of_eval_eq fun κ z =>
+    eval_exec_inOT_fot_compSim_typedPush_eq (dummyAdversary 2 NetQ NetR) C receiverAndProbeEnv κ z
+      ((receiverAndProbeEnv_isQueryBounded κ z).of_le fun q => by cases q <;> simp)
+      (Machine.isExtQueryBounded_id _)
+      (by decide : ucPullBridgeFuel 1 1 ≤ 5) (by decide : ucPullBridgeFuel 1 1 ≤ 5)
 
 end Cslib.Crypto.Protocols.UC.ReceiverAnd
 
