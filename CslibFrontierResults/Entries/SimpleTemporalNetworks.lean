@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCost
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostDescent
 import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostOptimality
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.IncrementalPathConsistency
@@ -23,12 +24,13 @@ import CslibFrontier.Algorithms.TemporalNetworks.Rigidity
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimultaneousTimePoints
 import CslibFrontier.Algorithms.TemporalNetworks.StartTimePoint
+import CslibFrontier.Algorithms.TemporalNetworks.TotalWidth
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening
 
 /-!
 # Simple temporal networks
 
-Consistency, minimal networks, difference costs, dispatchability and decoupling.
+Consistency, minimal networks, difference costs, dispatchability, decoupling and optimal windows.
 -/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
@@ -117,6 +119,22 @@ register_result "dechter-meiri-pearl-stp-minimal-network" where
     matrix gives each pair of time-points one interval, where the source's networks may give \
     several. No running-time claim."
 
+register_result "stn-optimal-weighted-window-midpoints" where
+  title := "Both rounded midpoints of optimal integer decoupling windows are optimal"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_isDecoupling_hasTimeWindows_weightedWidth_midpoints
+  ]
+  review := .recorded
+  scope := "A fixed integer network and owner map, with a shared reference and natural weights on \
+    a finite set of free events. Given two attained endpoint pairs of greatest weighted width, \
+    rounding all midpoint endpoints down or all up gives attained pairs of the same greatest \
+    weighted width. The result assumes optimality of the inputs and gives no representation or \
+    running-time claim. Murota, Discrete Convex Analysis (SIAM, 2003), Section 5.5 is mathematical \
+    background for midpoint rounding."
+
 register_result "murota-integer-schedule-distance-representation" where
   title := "Canonical distance bounds represent closed integer schedule families (Murota 2003)"
   topic := "graph algorithms"
@@ -190,6 +208,26 @@ register_result "murota-anchored-integer-stn-local-optimality" where
     and the penalty index type is arbitrary finite. The source tests both signs for every \
     subset of free events. An infeasible move passes the comparison by its infinite cost. \
     The equivalence is pointwise at the incumbent and requires no global attainment hypothesis."
+
+register_result "bounded-integer-stn-difference-cost-descent" where
+  title := "Executable subset descent minimizes difference cost on bounded anchored integer STNs"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [Cslib.Algorithms.TemporalNetworks.minimizeDifferenceCost_spec]
+  review := .recorded
+  reviewNote := "Recorded for #24498 as an independent formulation. The module credits Murota, \
+    Discrete Convex Analysis (SIAM, 2003), Section 10.3.1, printed pp. 305–307, for background \
+    on signed subset moves and the stopping criterion."
+  scope := "Starting from a feasible integer schedule with the reference event fixed at zero, \
+    the optimizer returns a feasible anchored schedule minimizing differenceCost on the whole \
+    anchored slice. Finite coordinate intervals must cover every feasible anchored schedule. \
+    There are finitely enumerable free events and finitely many integer duration penalties with \
+    nondecreasing first differences. The implementation enumerates both signs for every subset \
+    of free events and takes the first feasible strict improvement. Murota's implementation \
+    chooses a steepest move by minimizing two submodular set functions. The entry records \
+    correctness for the executable STN specialization and claims no Murota endpoint, running \
+    time, or historical novelty."
 
 register_result "morris-stn-dispatchability" where
   title := "A simple temporal network is dispatchable iff joined time-points have vee-paths \
