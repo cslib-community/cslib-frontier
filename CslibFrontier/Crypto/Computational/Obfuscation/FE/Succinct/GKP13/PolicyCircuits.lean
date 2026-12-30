@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
 public import CslibFrontier.Crypto.Computational.Homomorphic.PrimeGSW.Basic
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.CompactFE
 public import CslibFrontier.Crypto.Computational.Obfuscation.FE.Succinct.GKP13.NandCircuit
@@ -17,6 +18,8 @@ import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
+import CslibFrontier.Computability.Circuit.Encoding.AppendFamily
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Blocks
@@ -74,14 +77,18 @@ functional encryption construction:
 * S. Goldwasser, Y. T. Kalai, R. A. Popa, V. Vaikuntanathan, and N. Zeldovich, *Reusable Garbled
   Circuits and Succinct Functional Encryption*, STOC 2013 (background; exact section locators are
   not audited here).
-* Builds natively on `cslib-frontier` (Apache-2.0, `origin/main` commit
-  `f9e4ca3e6d8df92b0231df8a556aa24f8885babf`):
+* Builds natively on `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
+  Apache-2.0, base commit `fbc2742de5115cfc533e4e3d2b611c7b81d6e93e`):
   `CslibFrontier/Crypto/Computational/Obfuscation/FE/Succinct/GKP13/NandCircuit.lean`,
   `CslibFrontier/Crypto/Computational/Obfuscation/FE/CompactFE.lean`,
   `CslibFrontier/Crypto/Computational/Homomorphic/PrimeGSW/Basic.lean`,
   `CslibFrontier/Computability/Circuit/Boolean/Layered/Compile/Correctness.lean`,
   `CslibFrontier/Computability/Circuit/Boolean/Layered/Compile/PolyTime.lean`,
-  `CslibFrontier/Computability/Circuit/Boolean/BalancedCode.lean`, and
+  `CslibFrontier/Computability/Circuit/Boolean/BalancedCode.lean`,
+  `CslibFrontier/Computability/Circuit/Boolean/EncodingSize.lean`,
+  `CslibFrontier/Computability/Circuit/Boolean/WordConstant.lean`,
+  `CslibFrontier/Computability/Circuit/Boolean/WordConstant/PolyTime.lean`,
+  `CslibFrontier/Computability/Circuit/Encoding/AppendFamily.lean`, and
   `CslibFrontier/Foundations/Data/List/Blocks.lean` (Samuel Schlesinger);
   with supporting imports from
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/List/Range.lean`
@@ -357,14 +364,14 @@ private theorem eval_evalNodeCircuit {k p w : ℕ} {node : Layered.Node} (hvalid
 
 private def evalLayerCircuit (k p w : ℕ) (layer : List Layered.Node) :
     Circuit signature (w * ciphertextWidth k p) (layer.length * ciphertextWidth k p) :=
-  concatCircuits layer.length fun j => evalNodeCircuit k p w layer[j]
+  Circuit.appendFamily fun j : Fin layer.length => evalNodeCircuit k p w layer[j]
 
 private def evalLayerCode (k p w : ℕ) (layer : List Layered.Node) : Code :=
   appendCodes (w * ciphertextWidth k p) (layer.map (evalNodeCode k p w))
 
 private theorem evalLayerCode_eq_code (k p w : ℕ) (layer : List Layered.Node) :
     evalLayerCode k p w layer = (evalLayerCircuit k p w layer).code := by
-  rw [evalLayerCircuit, code_concatCircuits, evalLayerCode]
+  rw [evalLayerCircuit, Circuit.code_appendFamily, evalLayerCode]
   refine congrArg (appendCodes _) (List.ext_getElem (by simp) fun j hj _ => ?_)
   have hj' : j < layer.length := by simpa using hj
   simp only [List.getElem_map, List.getElem_ofFn]
@@ -372,11 +379,13 @@ private theorem evalLayerCode_eq_code (k p w : ℕ) (layer : List Layered.Node) 
 
 private theorem depth_evalLayerCircuit_le (k p w : ℕ) (layer : List Layered.Node) :
     (evalLayerCircuit k p w layer).depth ≤ nandDepthBound k p :=
-  depth_concatCircuits_le _ fun j => depth_evalNodeCircuit_le k p w layer[j]
+  Circuit.depth_appendFamily_le _ fun j => depth_evalNodeCircuit_le k p w layer[j]
 
 private theorem size_evalLayerCircuit_le (k p w : ℕ) (layer : List Layered.Node) :
-    (evalLayerCircuit k p w layer).size ≤ layer.length * max 2 (nandCircuit k p).size :=
-  size_concatCircuits_le _ fun j => size_evalNodeCircuit_le k p w layer[j]
+    (evalLayerCircuit k p w layer).size ≤ layer.length * max 2 (nandCircuit k p).size := by
+  rw [evalLayerCircuit, Circuit.size_appendFamily]
+  exact (Finset.sum_le_card_nsmul _ _ _ fun j _ =>
+    size_evalNodeCircuit_le k p w layer[j]).trans_eq (by simp)
 
 private theorem eval_evalLayerCircuit {k p w : ℕ} {layer : List Layered.Node}
     (hvalid : ∀ node ∈ layer, node.Valid w) {ws : List (List Bool)} (hlen : ws.length = w)
@@ -384,7 +393,7 @@ private theorem eval_evalLayerCircuit {k p w : ℕ} {layer : List Layered.Node}
     List.ofFn ((evalLayerCircuit k p w layer).eval interpretation
         (ofList (w * ciphertextWidth k p) ws.flatten)) =
       (PrimeGSW.evaluateLayer k p ws layer).flatten := by
-  rw [evalLayerCircuit, ofFn_eval_concatCircuits, PrimeGSW.evaluateLayer]
+  rw [evalLayerCircuit, Circuit.ofFn_eval_appendFamily, PrimeGSW.evaluateLayer]
   refine congrArg List.flatten (List.ext_getElem (by simp) fun j hj _ => ?_)
   simp only [List.getElem_ofFn, List.getElem_map]
   exact eval_evalNodeCircuit (hvalid _ (List.getElem_mem (by simpa using hj))) hlen heach
