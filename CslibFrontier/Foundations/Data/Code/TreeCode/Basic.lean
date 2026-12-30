@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -17,21 +19,22 @@ import Mathlib.Tactic.Positivity
 /-!
 # Online tree codes and relative suffix distance
 
-A *tree code* (`Cslib.Code.TreeCode`) labels every edge of the infinite rooted `α`-ary tree with a
-symbol from an output alphabet `β`, defining an online (prefix-preserving) encoder on finite lists
-(`Cslib.Code.TreeCode.encodeList`) and length-`n` vectors (`Cslib.Code.TreeCode.encodeVec`)
-[Schulman1993; Schulman1996; BravermanRao2014, Section 3; Gelles2017, Definition 2.1].
+Developed for coding interactive communication over noisy channels
+[Schulman1992; Schulman1993; Schulman1996], a *tree code* (`Cslib.Code.TreeCode`) labels every
+edge of the infinite rooted `α`-ary tree with a symbol from an output alphabet `β`, defining an
+online (prefix-preserving) encoder on finite lists (`Cslib.Code.TreeCode.encodeList`) and
+length-`n` vectors (`Cslib.Code.TreeCode.encodeVec`)
+[BravermanRao2014, Section 3; Gelles2017, Definition 2.1].
 
 Given two distinct length-`n` input vectors `u` and `v`, `Cslib.Code.TreeCode.firstDiff` is their
 first index of disagreement and `Cslib.Code.TreeCode.divergenceLen` is the suffix length
 `n - (firstDiff u v h).val`. A tree code has relative distance `δ`
 (`Cslib.Code.TreeCode.HasDistance`, or up to finite depth `N`,
-`Cslib.Code.TreeCode.HasDistanceUpTo`) if distinct length-`n` messages
-produce codewords at Hamming distance at least `δ * divergenceLen u v h`. We also define the
-block-level distance predicates (`Cslib.Code.TreeCode.HasBlockDistance`,
+`Cslib.Code.TreeCode.HasDistanceUpTo`) if distinct length-`n` messages produce codewords at
+Hamming distance at least `δ * divergenceLen u v h`. We also define the block-level distance
+predicates (`Cslib.Code.TreeCode.HasBlockDistance`,
 `Cslib.Code.TreeCode.HasBlockDistanceUpTo`) for block alphabets such as `Fin b → Bool`
-[BravermanRao2014, Section 7], and the `k`-local distance relaxation
-(`Cslib.Code.TreeCode.HasLocalDistance`) [Gelles2017, Definition 3.1].
+[BravermanRao2014, Section 7].
 
 The relative suffix distance `Cslib.Code.TreeCode.relSuffixDist` [Gelles2017, Definition 2.2]
 maximizes `suffixHammingDist x y j / (n - j)` over all nonempty suffixes (and equals `0` at
@@ -55,8 +58,6 @@ over any finite output alphabet (`Cslib.Code.TreeCode.not_exists_treeCode_hasDis
   finite-horizon tree-code distance predicates [Gelles2017, Definition 2.1].
 * `Cslib.Code.TreeCode.HasBlockDistance`, `Cslib.Code.TreeCode.HasBlockDistanceUpTo`: block-level
   tree-code distance predicates [BravermanRao2014, Section 7].
-* `Cslib.Code.TreeCode.HasLocalDistance`: `k`-local tree-code distance predicate
-  [Gelles2017, Definition 3.1].
 
 ## Main results
 
@@ -68,14 +69,16 @@ over any finite output alphabet (`Cslib.Code.TreeCode.not_exists_treeCode_hasDis
   `Fintype.card α ≤ Fintype.card β` for positive distance.
 * `Cslib.Code.TreeCode.card_pow_le_card_of_hasDistanceUpTo_one`,
   `Cslib.Code.TreeCode.not_exists_treeCode_hasDistance_one`: sharp `δ = 1` impossibility for
-  finite output alphabets when `2 ≤ Fintype.card α`.
+  finite output alphabets over any nontrivial input alphabet `α`.
 
 ## References
 
 * [M. Braverman, A. Rao, *Toward Coding for Maximum Errors in Interactive Communication*]
   [BravermanRao2014], Section 3 and Section 7.
-* [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Definitions 2.1, 2.2,
-  3.1 and Lemma 2.1 (v1.3, pp. 8-9, 26-27).
+* [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Definitions 2.1, 2.2
+  and Lemma 2.1 (v1.3, pp. 8-9).
+* [L. J. Schulman, *Communication on Noisy Channels: A Coding Theorem for Computation*]
+  [Schulman1992].
 * [L. J. Schulman, *Deterministic Coding for Interactive Communication*][Schulman1993].
 * [L. J. Schulman, *Coding for Interactive Communication*][Schulman1996].
 * In-repo Hamming-distance lemmas from `CslibFrontier.Foundations.Data.Hamming` (Samuel
@@ -335,17 +338,6 @@ theorem suffixHammingDist_comm [DecidableEq β] {n : ℕ} (x y : Fin n → β) (
   ext i
   simp [ne_comm]
 
-private theorem card_filter_ge_eq_sub (n j : ℕ) :
-    #(univ.filter fun i : Fin n => j ≤ i.val) = n - j := by
-  refine (card_nbij (fun i : Fin n => i.val) ?_ ?_ ?_).trans (Nat.card_Ico j n)
-  · intro i hi
-    exact mem_Ico.mpr ⟨(mem_filter.mp hi).right, i.isLt⟩
-  · intro a _ b _ hab
-    exact Fin.ext hab
-  · intro k hk
-    obtain ⟨hjk, hkn⟩ := mem_Ico.mp hk
-    exact ⟨⟨k, hkn⟩, mem_filter.mpr ⟨mem_univ _, hjk⟩, rfl⟩
-
 /-- Suffix Hamming distance from `j` is at most the suffix length `n - j`. -/
 theorem suffixHammingDist_le [DecidableEq β] {n : ℕ} (x y : Fin n → β) (j : ℕ) :
     suffixHammingDist x y j ≤ n - j := by
@@ -353,7 +345,7 @@ theorem suffixHammingDist_le [DecidableEq β] {n : ℕ} (x y : Fin n → β) (j 
     suffixHammingDist x y j
         ≤ #(univ.filter fun i : Fin n => j ≤ i.val) :=
       card_le_card fun i hi => mem_filter.mpr ⟨mem_univ i, (mem_filter.mp hi).right.left⟩
-    _ = n - j := card_filter_ge_eq_sub n j
+    _ = n - j := Cslib.ForMathlib.Fin.card_filter_le_val j
 
 scoped grind_pattern suffixHammingDist_le => suffixHammingDist x y j
 
@@ -373,17 +365,9 @@ theorem suffixHammingDist_anti [DecidableEq β] {n : ℕ} (x y : Fin n → β) {
 
 /-- Triangle inequality for suffix Hamming distance. -/
 theorem suffixHammingDist_triangle [DecidableEq β] {n : ℕ} (x y z : Fin n → β) (j : ℕ) :
-    suffixHammingDist x z j ≤ suffixHammingDist x y j + suffixHammingDist y z j := by
-  calc
-    suffixHammingDist x z j
-        ≤ #((univ.filter fun i : Fin n => j ≤ i.val ∧ x i ≠ y i) ∪
-            (univ.filter fun i : Fin n => j ≤ i.val ∧ y i ≠ z i)) := by
-      refine card_le_card fun i hi => ?_
-      obtain ⟨_, hji, hxz⟩ := mem_filter.mp hi
-      by_cases hxy : x i = y i
-      · exact mem_union_right _ (mem_filter.mpr ⟨mem_univ i, hji, hxy ▸ hxz⟩)
-      · exact mem_union_left _ (mem_filter.mpr ⟨mem_univ i, hji, hxy⟩)
-    _ ≤ suffixHammingDist x y j + suffixHammingDist y z j := card_union_le _ _
+    suffixHammingDist x z j ≤ suffixHammingDist x y j + suffixHammingDist y z j :=
+  card_filter_le_add univ fun i _ ⟨hji, hxz⟩ =>
+    if hxy : x i = y i then Or.inr ⟨hji, hxy ▸ hxz⟩ else Or.inl ⟨hji, hxy⟩
 
 /-- If `x` and `y` agree strictly before `j`, then `suffixHammingDist x y j = hammingDist x y`. -/
 theorem suffixHammingDist_eq_hammingDist_of_eq_lt [DecidableEq β] {n : ℕ} {x y : Fin n → β}
@@ -411,21 +395,11 @@ theorem suffixHammingDist_encodeVec_firstDiff [DecidableEq α] [DecidableEq β]
 theorem suffixHammingDist_prefix_add [DecidableEq β] {n : ℕ} (x y : Fin n → β) (j : ℕ) :
     #(univ.filter fun i : Fin n => i.val < j ∧ x i ≠ y i) + suffixHammingDist x y j =
       hammingDist x y := by
-  rw [suffixHammingDist, hammingDist, ← card_union_of_disjoint]
-  · congr 1
-    ext i
-    simp only [mem_union, mem_filter, mem_univ, true_and]
-    constructor
-    · rintro (⟨_, h⟩ | ⟨_, h⟩) <;> exact h
-    · intro h
-      rcases lt_or_ge i.val j with hlt | hge
-      · exact Or.inl ⟨hlt, h⟩
-      · exact Or.inr ⟨hge, h⟩
-  · rw [disjoint_left]
-    intro i hi₁ hi₂
-    have h₁ := (mem_filter.mp hi₁).right.left
-    have h₂ := (mem_filter.mp hi₂).right.left
-    omega
+  rw [suffixHammingDist, hammingDist]
+  exact (card_filter_eq_add univ
+    (fun i _ => ⟨fun h => (lt_or_ge i.val j).imp (fun hlt => ⟨hlt, h⟩) (fun hge => ⟨hge, h⟩),
+      fun h => h.elim And.right And.right⟩)
+    (fun _ _ h₁ h₂ => (not_le_of_gt h₁.left) h₂.left)).symm
 
 /-- Splitting `suffixHammingDist x y j` at an intermediate position `k` (`j ≤ k ≤ n`) into the
 prefix restriction up to `k` plus the tail from `k` onward. -/
@@ -445,23 +419,13 @@ theorem suffixHammingDist_split [DecidableEq β] {n k : ℕ} (hk : k ≤ n) (x y
     · intro i hi
       obtain ⟨_, hji, hik, hne⟩ := mem_filter.mp hi
       exact ⟨⟨i.val, hik⟩, mem_filter.mpr ⟨mem_univ _, hji, hne⟩, Fin.ext rfl⟩
-  rw [hcard, suffixHammingDist, suffixHammingDist, ← card_union_of_disjoint]
-  · congr 1
-    ext i
-    simp only [mem_union, mem_filter, mem_univ, true_and]
-    constructor
-    · rintro (⟨hji, _, hne⟩ | ⟨hki, hne⟩)
-      · exact ⟨hji, hne⟩
-      · exact ⟨le_trans hjk hki, hne⟩
-    · rintro ⟨hji, hne⟩
-      rcases lt_or_ge i.val k with hik | hki
-      · exact Or.inl ⟨hji, hik, hne⟩
-      · exact Or.inr ⟨hki, hne⟩
-  · rw [disjoint_left]
-    intro i hi₁ hi₂
-    have h₁ := (mem_filter.mp hi₁).right.right.left
-    have h₂ := (mem_filter.mp hi₂).right.left
-    omega
+  rw [hcard, suffixHammingDist, suffixHammingDist]
+  exact (card_filter_eq_add univ
+    (fun i _ => ⟨fun ⟨hji, hne⟩ =>
+        (lt_or_ge i.val k).imp (fun hik => ⟨hji, hik, hne⟩) (fun hki => ⟨hki, hne⟩),
+      fun h => h.elim (fun ⟨hji, _, hne⟩ => ⟨hji, hne⟩)
+        (fun ⟨hki, hne⟩ => ⟨le_trans hjk hki, hne⟩)⟩)
+    (fun _ _ h₁ h₂ => (not_le_of_gt h₁.right.left) h₂.left)).symm
 
 /-- Relative suffix distance of two length-`n` words [Gelles2017, Definition 2.2]: the maximum of
 `suffixHammingDist x y j / (n - j)` over all nonempty suffixes `j : Fin n`, and `0` when `n = 0`.
@@ -635,7 +599,7 @@ theorem suffixBlockHammingDist_le {κ γ : Type*} [Fintype κ] [DecidableEq γ] 
         ≤ ∑ _i ∈ univ.filter fun i : Fin n => j ≤ i.val, Fintype.card κ :=
       sum_le_sum fun i _ => hammingDist_le_card_fintype
     _ = #(univ.filter fun i : Fin n => j ≤ i.val) * Fintype.card κ := by simp
-    _ = Fintype.card κ * (n - j) := by rw [card_filter_ge_eq_sub, mul_comm]
+    _ = Fintype.card κ * (n - j) := by rw [Cslib.ForMathlib.Fin.card_filter_le_val, mul_comm]
 
 scoped grind_pattern suffixBlockHammingDist_le => suffixBlockHammingDist x y j
 
@@ -726,14 +690,6 @@ alphabets `κ → γ` (in particular `Fin b → Bool` or `Fin b → ZMod 2`). -/
     δ * ((Fintype.card κ * divergenceLen u v h : ℕ) : ℝ) ≤
       (hammingDist (Function.uncurry (T.encodeVec u)) (Function.uncurry (T.encodeVec v)) : ℝ)
 
-/-- `k`-local tree-code distance predicate [Gelles2017, Definition 3.1]: the distance guarantee
-holds for every pair of distinct paths of arbitrary depth whose divergence length is at most `k`.
--/
-@[expose] def HasLocalDistance [DecidableEq α] [DecidableEq β]
-    (T : TreeCode α β) (δ : ℝ) (k : ℕ) : Prop :=
-  ∀ (n : ℕ) (u v : Fin n → α) (h : u ≠ v), divergenceLen u v h ≤ k →
-    δ * (divergenceLen u v h : ℝ) ≤ (hammingDist (T.encodeVec u) (T.encodeVec v) : ℝ)
-
 /-- Infinite-depth distance restricts to any finite depth `N`. -/
 theorem HasDistance.hasDistanceUpTo [DecidableEq α] [DecidableEq β] {T : TreeCode α β} {δ : ℝ}
     (hT : T.HasDistance δ) (N : ℕ) : T.HasDistanceUpTo δ N :=
@@ -763,22 +719,6 @@ theorem HasBlockDistance.hasBlockDistanceUpTo [DecidableEq α] {κ γ : Type*} [
     [DecidableEq γ] {T : TreeCode α (κ → γ)} {δ : ℝ} (hT : T.HasBlockDistance δ) (N : ℕ) :
     T.HasBlockDistanceUpTo δ N :=
   fun n _ => hT n
-
-/-- Infinite-depth distance implies `k`-local distance for every window `k`. -/
-theorem HasDistance.hasLocalDistance [DecidableEq α] [DecidableEq β] {T : TreeCode α β} {δ : ℝ}
-    (hT : T.HasDistance δ) (k : ℕ) : T.HasLocalDistance δ k :=
-  fun n u v h _ => hT n u v h
-
-/-- `k`-local distance implies finite-horizon distance up to depth `k`. -/
-theorem HasLocalDistance.hasDistanceUpTo [DecidableEq α] [DecidableEq β] {T : TreeCode α β}
-    {δ : ℝ} {k : ℕ} (hT : T.HasLocalDistance δ k) : T.HasDistanceUpTo δ k :=
-  fun n hn u v h => hT n u v h (le_trans (divergenceLen_le u v h) hn)
-
-/-- Infinite-depth distance holds iff `k`-local distance holds for every `k`. -/
-theorem hasDistance_iff_forall_hasLocalDistance [DecidableEq α] [DecidableEq β]
-    {T : TreeCode α β} {δ : ℝ} :
-    T.HasDistance δ ↔ ∀ k, T.HasLocalDistance δ k :=
-  ⟨fun hT k => hT.hasLocalDistance k, fun h n u v hne => h n n u v hne (divergenceLen_le u v hne)⟩
 
 /-! ### Suffix-distance equivalence, injectivity, and sharp `δ = 1` impossibility -/
 
@@ -889,7 +829,8 @@ theorem card_pow_le_card_of_hasDistanceUpTo_one [Fintype α] [Fintype β]
     have hsub : (univ.filter fun i : Fin n => j.val ≤ i.val ∧ T.encodeVec u i ≠ T.encodeVec v i) ⊆
         (univ.filter fun i : Fin n => j.val ≤ i.val) :=
       fun i hi => mem_filter.mpr ⟨mem_univ i, (mem_filter.mp hi).right.left⟩
-    have hEq := eq_of_subset_of_card_le hsub ((card_filter_ge_eq_sub n j.val).symm ▸ hdist)
+    have hEq := eq_of_subset_of_card_le hsub
+      ((Cslib.ForMathlib.Fin.card_filter_le_val (n := n) j.val).symm ▸ hdist)
     have hlast_mem : last ∈ univ.filter fun i : Fin n => j.val ≤ i.val :=
       mem_filter.mpr ⟨mem_univ _, Nat.le_sub_one_of_lt j.isLt⟩
     rw [← hEq] at hlast_mem
@@ -897,17 +838,42 @@ theorem card_pow_le_card_of_hasDistanceUpTo_one [Fintype α] [Fintype β]
   simpa using Fintype.card_le_of_injective _ hinj
 
 /-- **Sharp `δ = 1` impossibility for infinite tree codes**: no tree code over a nontrivial input
-alphabet (`2 ≤ Fintype.card α`) and finite output alphabet `β` can achieve relative distance `1`.
-Hence `δ < 1` is necessary for constant-alphabet infinite tree codes. -/
-theorem not_exists_treeCode_hasDistance_one [Fintype α] [Finite β]
-    [DecidableEq α] [DecidableEq β] (hα : 2 ≤ Fintype.card α) :
+alphabet `α` and finite output alphabet `β` can achieve relative distance `1`. Hence `δ < 1` is
+necessary for constant-alphabet infinite tree codes. -/
+theorem not_exists_treeCode_hasDistance_one [Nontrivial α] [Finite β]
+    [DecidableEq α] [DecidableEq β] :
     ¬∃ T : TreeCode α β, T.HasDistance 1 := by
   have := Fintype.ofFinite β
   rintro ⟨T, hT⟩
+  obtain ⟨a₀, a₁, hab⟩ := exists_pair_ne α
+  let f : Bool → α := fun b => cond b a₁ a₀
+  have hf : Function.Injective f := by
+    intro b₁ b₂ h
+    cases b₁ <;> cases b₂
+    · rfl
+    · exact (hab h).elim
+    · exact (hab h.symm).elim
+    · rfl
+  let T' : TreeCode Bool β := ⟨fun hist b => T.edgeLabel (hist.map f) (f b)⟩
+  have hEnc : ∀ {n : ℕ} (u : Fin n → Bool), T'.encodeVec u = T.encodeVec (f ∘ u) := by
+    intro n u
+    funext i
+    simp [T', encodeVec_apply, List.map_ofFn, Function.comp_def]
+  have hT' : T'.HasDistance 1 := by
+    intro n u v hne
+    have hne' : f ∘ u ≠ f ∘ v := fun heq => hne (funext fun i => hf (congrFun heq i))
+    have hfd : firstDiff (f ∘ u) (f ∘ v) hne' = firstDiff u v hne := by
+      rw [firstDiff_eq_iff]
+      exact ⟨hf.ne (apply_firstDiff_ne u v hne),
+        fun j hj => congrArg f (eq_of_lt_firstDiff hne hj)⟩
+    have hlen : divergenceLen (f ∘ u) (f ∘ v) hne' = divergenceLen u v hne := by
+      rw [divergenceLen_eq, divergenceLen_eq, hfd]
+    rw [hEnc u, hEnc v, ← hlen]
+    exact hT n (f ∘ u) (f ∘ v) hne'
   set n := Fintype.card β + 1
-  have hle := card_pow_le_card_of_hasDistanceUpTo_one (T := T) (n := n) (Nat.succ_pos _)
-    (hT.hasDistanceUpTo n)
-  have hpow : 2 ^ n ≤ Fintype.card α ^ n := Nat.pow_le_pow_left hα n
+  have hle := card_pow_le_card_of_hasDistanceUpTo_one (T := T') (n := n) (Nat.succ_pos _)
+    (hT'.hasDistanceUpTo n)
+  simp only [Fintype.card_bool] at hle
   have hlt : Fintype.card β < 2 ^ n := lt_trans (Nat.lt_succ_self _) Nat.lt_two_pow_self
   omega
 
@@ -942,24 +908,23 @@ private example :
         List.getLast?_singleton, Option.some.injEq] at hget
       exact apply_firstDiff_ne u v hne (by simpa [Fin.ext hEq.symm] using hget)
   rw [one_mul, divergenceLen_eq]
-  exact_mod_cast (card_filter_ge_eq_sub n j.val) ▸ card_le_card hsub
+  exact_mod_cast (Cslib.ForMathlib.Fin.card_filter_le_val (n := n) j.val) ▸ card_le_card hsub
 
 -- Positive and negative boundary witness: the memoryless identity tree code on `Bool` achieves
--- finite-horizon distance `1 / 2` up to depth `2` (and `2`-local distance `1 / 2`), but fails
--- `HasDistance δ` for every `0 < δ`.
+-- finite-horizon distance `1 / 2` up to depth `2`, but fails `HasDistance δ` for every `0 < δ`.
 private example :
     let T : TreeCode Bool Bool := ⟨fun _ a => a⟩
-    T.HasDistanceUpTo (1 / 2) 2 ∧ T.HasLocalDistance (1 / 2) 2 ∧
-      ∀ δ : ℝ, 0 < δ → ¬T.HasDistance δ := by
+    T.HasDistanceUpTo (1 / 2) 2 ∧ ∀ δ : ℝ, 0 < δ → ¬T.HasDistance δ := by
   intro T
   have hEnc : ∀ {n : ℕ} (u : Fin n → Bool), T.encodeVec u = u := fun _ => rfl
-  have hloc : T.HasLocalDistance (1 / 2) 2 := by
-    intro n u v hne hlen
+  have hup : T.HasDistanceUpTo (1 / 2) 2 := by
+    intro n hn u v hne
     rw [hEnc, hEnc]
     have hpos : (1 : ℝ) ≤ (hammingDist u v : ℝ) := by exact_mod_cast hammingDist_pos.mpr hne
-    have hlen' : (divergenceLen u v hne : ℝ) ≤ 2 := by exact_mod_cast hlen
+    have hlen' : (divergenceLen u v hne : ℝ) ≤ 2 := by
+      exact_mod_cast le_trans (divergenceLen_le u v hne) hn
     linarith
-  refine ⟨hloc.hasDistanceUpTo, hloc, fun δ hδ hT => ?_⟩
+  refine ⟨hup, fun δ hδ hT => ?_⟩
   obtain ⟨m, hm⟩ := exists_nat_gt (1 / δ)
   have hm0 : 0 < m := by
     by_contra h0
