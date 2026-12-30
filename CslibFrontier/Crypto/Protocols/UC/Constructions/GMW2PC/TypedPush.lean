@@ -55,7 +55,8 @@ realization (`gmwPassiveProtocol`), `Profile.execCut` strict-PPT output laws, ac
 ## Main results
 
 * `gmwPassiveProtocol_isBounded`, `gmwFotProtocol_isBounded`, `gmwPassiveSim_isBounded_tight`,
-  `isQueryBounded_run_ucTypedPushSystem_fsfe_compSim`: tight call and sampling budgets.
+  `isQueryBounded_run_ucTypedPushSystem_fsfe_compSim`: sharp-constant call upper bounds and ideal
+  reachable-run sampling budget.
 * `eval_run_ucTypedPushSystem_gmwPassiveProtocol_eq`,
   `eval_run_ucTypedPushSystem_gmwPassiveProtocol_dummy_eq`,
   `ucTypedPushGame_gmwPassiveProtocol_indistinguishableWithin`: exact `PMF (Option Bool)` equality
@@ -82,13 +83,13 @@ namespace Cslib.Crypto.Protocols.UC.GMW2PC
 
 open Cslib Cslib.Circuits Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.MPC (circuitFunctionality)
-open TypedPush (EnvDelivery EnvOutcome PortInput PortSig PushComponent PushOutcome PushRole
-  SchedulerState SystemState TypedSystem UCEnvCont UCAdvState execSystem ucAdvAction ucAdvComp
-  ucAdvSig ucEnvAction ucEnvComp ucEnvSig ucNodeSig ucProtoComp ucPullBridgeFuel ucTypedPushGame
-  ucTypedPushSystem)
+open TypedPush (ActiveToken EnvDelivery EnvOutcome PortInput PortSig PushComponent PushOutcome
+  PushRole SchedulerState SystemState TypedSystem UCEnvCont UCAdvState execSystem pushWiring
+  ucAdvAction ucAdvComp ucAdvSig ucEnvAction ucEnvComp ucEnvSig ucNodeSig ucProtoComp
+  ucPullBridgeFuel ucTypedPushGame ucTypedPushSystem)
 open scoped ENNReal NNReal
 
-/-! ### 1. Tight call budgets and reachable-run sampling budget -/
+/-! ### 1. Call upper bounds and reachable-run sampling budget -/
 
 private theorem pmf_eq_pure {α : Type*} {p : PMF α} {a : α} (h : p a = 1) : p = PMF.pure a := by
   have hs : p.support = {a} := (PMF.apply_eq_one_iff p a).mp h
@@ -155,17 +156,20 @@ private theorem isBounded_gmwComposed (κ : ℕ) (C C' : Finset (Fin 2)) :
     exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _)
       fun _ => .pure _ 2).mono (by simp only [Sum.elim_inr, Nat.zero_add, le_rfl])
 
-/-- Tight `2`-call budget for `gmwPassiveProtocol C_circ` after discharging `0`-call `fot Bool`
-queries; pair with `TypedPush.isQueryBounded_run_ucTypedPushSystem` on the real side. -/
+/-- Sharp-constant `2`-call upper bound for `gmwPassiveProtocol C_circ` (reached on multiplication
+gates) after discharging `0`-call `fot Bool` queries; pair with
+`TypedPush.isQueryBounded_run_ucTypedPushSystem` on the real side. -/
 theorem gmwPassiveProtocol_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
     (gmwPassiveProtocol C_circ κ C).IsBounded 2 := isBounded_gmwComposed C_circ κ C ∅
 
-/-- Tight `2`-call budget for `gmwFotProtocol C_circ` after discharging `0`-call `fot Bool`. -/
+/-- Sharp-constant `2`-call upper bound for `gmwFotProtocol C_circ` (reached on multiplication
+gates) after discharging `0`-call `fot Bool` queries. -/
 theorem gmwFotProtocol_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
     (gmwFotProtocol C_circ κ C).IsBounded 2 := isBounded_gmwComposed C_circ κ C C
 
-/-- Tight per-activation call budget for `gmwPassiveSim C_circ`: `1` when `C = ∅` and `2` when
-`C.Nonempty`. Apply `Machine.IsBounded.isExtQueryBounded` for the matching external-query bound. -/
+/-- Sharp-constant per-activation upper bound for `gmwPassiveSim C_circ`: `1` when `C = ∅`
+(improving the uniform `2` bound) and `2` when `C.Nonempty`. Apply
+`Machine.IsBounded.isExtQueryBounded` for the matching external-query bound. -/
 theorem gmwPassiveSim_isBounded_tight (κ : ℕ) (C : Finset (Fin 2)) :
     (gmwPassiveSim C_circ κ C).IsBounded (if C = ∅ then 1 else 2) := by
   by_cases hC : C = ∅
@@ -348,154 +352,74 @@ end Positive
 
 /-! ### 4. Active-OT separation against arbitrary native `PushComponent` simulators -/
 
-private abbrev andExecSpec :=
-  execSpec 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR
-private abbrev AndEnvSig :=
-  ucEnvSig 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR
-private abbrev AndNodeSig :=
-  ucNodeSig 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-    (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR
-private abbrev AndSim :=
-  PushComponent (ucAdvSig 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-    (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR)
 private abbrev andFsfe := fsfe (circuitFunctionality 2 1 1 andCircuit)
-private abbrev AndEnvCont :=
-  UCEnvCont 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR
-private abbrev AndSched := SchedulerState AndEnvSig AndNodeSig
 
-private def andIdealSys (κ : ℕ) (S : AndSim) :=
-  execSystem (ucProtoComp andFsfe.toProtocol κ {0}) S (ucEnvComp maliciousAndEnv κ)
+private def SafeAndComp : ProbOracleComp (execSpec 2 (SFEInput (BitString 1))
+    (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR) Bool → Prop
+  | .pure b => b ≠ true
+  | .liftBind (.inl _) _ => False
+  | .liftBind (.inr (.inl _)) c => ∀ r, r ≠ some (.output fun _ => true) → SafeAndComp (c r)
+  | .liftBind (.inr (.inr _)) c => ∀ r, SafeAndComp (c r)
 
-private def maliciousAndMid : ProbOracleComp andExecSpec Unit := do
-  let _ ← queryAdv (.inl (0, .input fun _ => false))
-  let _ ← queryAdv (.inr (.outer (.shareInput 0)))
-  let _ ← queryAdv (.inr (.outer (.shareInput 1)))
-  let _ ← queryAdv (.inr (.outer .prepMulGate))
-  let vr ← queryAdv (.inr (.outer (.readView 0)))
-  let (c₀, a₁) := extractAttackPair vr
-  let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inl (0, .send ⟨!c₀, !(xor c₀ a₁)⟩))))
-  let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inl (0, .send ⟨false, false⟩))))
-  let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inr .deliver)))
-  let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inr .deliver)))
-  let _ ← queryAdv (.inr (.outer .finishMulGate))
-  let _ ← queryAdv (.inr (.outer (.deliverOutput 1)))
-  return ()
-
-private def maliciousAndTail : ProbOracleComp andExecSpec Bool := do
-  let out1 ← queryParty 1 .query
-  return decide (out1 = some (.output fun _ => true))
-private def AdvOnly (p : ProbOracleComp andExecSpec Unit) : Prop :=
-  OracleComp.QueriesSatisfy
-    (Sum.elim (fun _ => True) fun | .inl _ => False | .inr _ => True) p
-private def SafeAndEnv : Option AndEnvCont → Prop
-  | none => True
-  | some ⟨.inr _, cont⟩ => ∃ k : ActiveNetR → ProbOracleComp andExecSpec Unit,
-      (∀ r, AdvOnly (k r)) ∧ cont = fun r => k r >>= fun _ => maliciousAndTail
-  | some ⟨.inl q, cont⟩ =>
-    q = (1, .query) ∧ cont = fun out1 => pure (decide (out1 = some (.output fun _ => true)))
-
-private def SafeTok : TypedPush.ActiveToken AndEnvSig AndNodeSig → Prop
-  | .env (.start _) => False
-  | .env (.deliver ⟨.partyReply, r⟩) => r ≠ some (.output fun _ => true)
-  | .node .proto ⟨.partyQuery, q⟩ => q = (1, .query)
-  | _ => True
-private def PostLock {κ : ℕ} {S : AndSim} (ts : AndSched)
-    (st : SystemState (andIdealSys κ S)) : Prop :=
-  (st.node .proto).inputs 1 = some (fun _ => false) ∧
-    ts.output ≠ some true ∧ SafeTok ts.token ∧ SafeAndEnv st.env
-
-private theorem advance_advOnly_bind_tail {p : ProbOracleComp andExecSpec Unit} (hp : AdvOnly p)
-    {y : EnvOutcome AndEnvSig × Option AndEnvCont}
-    (hy : y ∈ (ucEnvAction <$> advance (p >>= fun _ => maliciousAndTail)).eval.support) :
-    SafeAndEnv y.2 ∧ (∀ b, y.1 ≠ .decide b) ∧
-      (∀ q, y.1 = .emit .partyQuery q → q = (1, .query)) := by
-  induction p using OracleComp.induction with
-  | pure u =>
-    cases u
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp
-      (hy : y ∈ (pure (.emit .partyQuery (1, .query), some ⟨.inl (1, .query), fun out1 =>
-        pure (decide (out1 = some (.output fun _ => true)))⟩) : ProbComp _).eval.support)
-    exact ⟨⟨rfl, rfl⟩, fun _ => nofun, fun | _, rfl => rfl⟩
-  | query_bind cmd cont ih =>
-    obtain ⟨hcmd, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    rcases cmd with _ | _ | _
-    · rw [PFunctor.FreeM.bind_eq_bind, bind_assoc, ← PFunctor.FreeM.bind_eq_bind, advance_sample,
-        map_bind, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy
-      exact hy.elim fun a ha => ih a (hcont a) ha.2
-    · exact hcmd.elim
-    · rw [PFunctor.FreeM.bind_eq_bind, bind_assoc, ← PFunctor.FreeM.bind_eq_bind, advance_query,
-        map_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
-      subst hy
-      exact ⟨⟨cont, hcont, rfl⟩, fun _ => nofun, fun _ => nofun⟩
-
-private theorem postLock_of_advOnly {κ : ℕ} {S : AndSim} {ts : AndSched}
-    {st : SystemState (andIdealSys κ S)} {p : ProbOracleComp andExecSpec Unit}
-    {o : EnvOutcome AndEnvSig} {e' : Option AndEnvCont}
-    (hlock : (st.node .proto).inputs 1 = some (fun _ => false)) (ho : ts.output = none)
-    (hp : AdvOnly p)
-    (hy : (o, e') ∈ (ucEnvAction <$> advance (p >>= fun _ => maliciousAndTail)).eval.support) :
-    PostLock (ts.stepEnv (andIdealSys κ S).wiring o) { st with env := e' } := by
-  obtain ⟨he', hnd, hpq'⟩ := advance_advOnly_bind_tail hp hy
-  rcases o with ⟨_ | _, m⟩ | b
-  · exact ⟨hlock, by simp [ho], hpq' m rfl, he'⟩
-  · exact ⟨hlock, by simp [ho], trivial, he'⟩
-  · exact absurd rfl (hnd b)
-
-private theorem andProto_party1 {κ : ℕ} (S : AndSim) (q : SFEInput (BitString 1))
-    (s : ((andIdealSys κ S).comp .proto).State) :
-    ((andIdealSys κ S).comp .proto).handle ⟨.partyQuery, (1, q)⟩ s =
-      let p := s.input (circuitFunctionality 2 1 1 andCircuit) 1 q
-      pure (.emit .partyReply p.1, p.2) := by
-  simp only [andIdealSys, execSystem, ucProtoComp, bind_pure_comp,
-    corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset _)),
-    IdealFunctionality.toProtocol, andFsfe, fsfe, StateT.run, ProbOracleComp.sample_pure]
-  rfl
-
-private theorem postLock_step {κ : ℕ} (S : AndSim) {ts st} (h : PostLock (κ := κ) (S := S) ts st)
-    {y} (hy : y ∈ (TypedPush.step (andIdealSys κ S) ts st).eval.support) : PostLock y.1 y.2 := by
-  obtain ⟨hlock, hout, htok, henv⟩ := h
-  rcases ho : ts.output with _ | _
-  · rcases ht : ts.token with d | ⟨i, inp⟩ <;> rw [ht] at htok
-    · supp_cases hy [TypedPush.step, ho, ht] with ⟨⟨o, e'⟩, hsup, rfl⟩
-      have hf {e₀} (he₀ : st.env = e₀) (hr : (o, e') = (.decide false, e₀)) :
-          PostLock (ts.stepEnv (andIdealSys κ S).wiring o) { st with env := e' } := by
-        cases hr
-        exact ⟨hlock, by simp, by simp [ht, htok], he₀ ▸ henv⟩
-      dsimp only [andIdealSys, execSystem, ucEnvComp] at hsup
-      rcases d with _ | ⟨_ | _, m⟩ | _ <;> rcases he : st.env with _ | ⟨_ | _, _⟩ <;>
-        (try exact htok.elim) <;> (rw [he] at hsup) <;> first
-        | exact hf he ((PMF.mem_support_pure_iff _ _).mp hsup)
-        | (obtain ⟨rfl, rfl⟩ := he ▸ henv
-           cases (PMF.mem_support_pure_iff _ _).mp hsup
-           exact ⟨hlock, fun hEq => htok (of_decide_eq_true (Option.some.inj hEq)),
-             by simpa only [TypedPush.SchedulerState.stepEnv, ht] using htok, trivial⟩)
-        | (obtain ⟨k, hk, rfl⟩ := he ▸ henv
-           exact postLock_of_advOnly hlock ho (hk m) hsup)
-    · by_cases hh : i ∈ ts.halted
-      · supp_cases hy [TypedPush.step, ho, ht, hh]
-        exact ⟨hlock, by simp, trivial, henv⟩
-      · supp_cases hy [TypedPush.step, ho, ht, hh] with ⟨⟨o, s'⟩, hsup, rfl⟩
-        rcases i with _ | _
-        · rcases o with ⟨_ | _, _⟩ | _ | _ <;> exact ⟨hlock, by simp [ho], trivial, henv⟩
-        · rcases inp with ⟨_ | _, q⟩
-          · obtain rfl := htok
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj
-              ((PMF.mem_support_pure_iff _ _).mp (andProto_party1 S .query (st.node .proto) ▸ hsup))
-            refine ⟨hlock, by simp [ho], fun htr => ?_, henv⟩
-            dsimp only [SFEState.input, SFEState.partyOutput, SFEState.eval?] at htr
-            split_ifs at htr with _ hall _ <;> simp only [Option.map_some, Option.map_none,
-              Option.some.injEq, SFEOutput.output.injEq, reduceCtorEq] at htr
-            have h0 : _ && ((st.node .proto).inputs 1).get (hall 1) 0 = true := congrFun htr 0
-            simp [Option.some.inj ((Option.some_get (hall 1)).trans hlock)] at h0
-          · supp_cases hsup [andIdealSys, execSystem, ucProtoComp, bind_pure_comp] with
-              ⟨⟨r, sP'⟩, hm, heq⟩
-            cases heq
-            exact ⟨(TypedPush.SystemState.updateNode_node_self st .proto sP').symm ▸
-              (SFEState.monotone_of_mem_support_runFrom _ κ {0} _ _ <|
-                (Machine.runFrom_query (corruptRouter {0} (andFsfe.toProtocol κ {0})) (.inr q)
-                  _).symm ▸ hm).inputs_lock 1 _ hlock, by simp [ho], trivial, henv⟩
-  · supp_cases hy [TypedPush.step, ho]
-    exact ⟨hlock, hout, htok, henv⟩
+private theorem runFrom_safeAndComp {κ : ℕ} {S} (m : ℕ) :
+    ∀ {ts st y}, y ∈ (TypedPush.runFrom (execSystem (ucProtoComp andFsfe.toProtocol κ {0}) S
+      (ucEnvComp maliciousAndEnv κ)) m ts st).eval.support →
+    (st.node .proto).inputs 1 = some (fun _ => false) → (∀ w, ts.token ≠ .env (.start w)) →
+    ts.output ≠ some true → ts.token ≠ .env (.deliver ⟨.partyReply, some (.output fun _ => true)⟩) →
+    (∀ x c, st.env = some ⟨.inl x, c⟩ → ∀ r, r ≠ some (.output fun _ => true) → SafeAndComp (c r)) →
+    (∀ q c, st.env = some ⟨.inr q, c⟩ → ∀ r, SafeAndComp (c r)) → y.1.output ≠ some true := by
+  induction m with
+  | zero => exact fun hy _ _ hout _ _ _ => by simp_all [TypedPush.runFrom_zero]
+  | succ m ih =>
+    intro ts st y hy hlock hns hout hnb he1 he2
+    supp_cases hy [TypedPush.runFrom_succ] with ⟨x, hx, hy'⟩
+    rcases ho : ts.output with _ | _
+    · rcases ht : ts.token with d | ⟨i, inp⟩
+      · supp_cases hx [TypedPush.step, ho, ht] with ⟨⟨o, e'⟩, hsup, rfl⟩
+        have hadv {p} (hp : SafeAndComp p) (h : (o, e') ∈ (ucEnvAction <$> advance p).eval.support)
+            : y.1.output ≠ some true := by
+          rcases p with b | ⟨_ | _ | _, c⟩
+          case liftBind.inl => exact hp.elim
+          all_goals obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
+          · exact ih hy' hlock hns (fun h => hp (Option.some.inj h)) hnb nofun nofun
+          · exact ih hy' hlock nofun hout nofun (fun | _, _, rfl => hp) nofun
+          · exact ih hy' hlock nofun hout nofun nofun (fun | _, _, rfl => hp)
+        rcases d with w | ⟨_ | _, r⟩ | _ <;> rcases he : st.env with _ | ⟨_ | _, _⟩ <;>
+          (try exact absurd ht (hns w)) <;> rw [he] at hsup
+        case deliver.partyReply.some.inl => exact hadv (he1 _ _ he r fun hr => hnb (hr ▸ ht)) hsup
+        case deliver.advReply.some.inr => exact hadv (he2 _ _ he r) hsup
+        all_goals obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hsup)
+        all_goals exact ih hy' hlock hns (by simp) hnb (he ▸ he1) (he ▸ he2)
+      · by_cases hh : i ∈ ts.halted
+        · supp_cases hx [TypedPush.step, ho, ht, hh]
+          exact ih hy' hlock nofun nofun nofun he1 he2
+        · supp_cases hx [TypedPush.step, ho, ht, hh] with ⟨⟨o, s'⟩, hsup, rfl⟩
+          rcases i with _ | _
+          · rcases o with ⟨_ | _, _⟩ | _ | _ <;> exact ih hy' hlock nofun hout nofun he1 he2
+          · rcases inp with ⟨_ | _, q⟩ <;>
+              supp_cases hsup [execSystem, ucProtoComp, bind_pure_comp] with ⟨⟨r, sP'⟩, hm, heq⟩ <;>
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+            · rcases q with ⟨p, q⟩
+              fin_cases p <;> simp only [corruptRouter, Finset.mem_singleton, Fin.mk_zero,
+                Fin.mk_one, IdealFunctionality.toProtocol, andFsfe, fsfe, StateT.run,
+                ProbOracleComp.sample_pure, ↓reduceIte, one_ne_zero] at hm <;>
+                obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
+              · exact ih hy' (by simpa using hlock) nofun hout nofun he1 he2
+              · refine ih hy' (by cases q <;> simp [SFEState.input, hlock]) nofun hout ?_ he1 he2
+                rcases q with _ | _ <;> intro htr <;> simp only [SchedulerState.stepNode_emit,
+                  execSystem, pushWiring, ActiveToken.ofDest, SFEState.input, SFEState.partyOutput,
+                  SFEState.eval?] at htr
+                · simp [hlock] at htr
+                · split_ifs at htr with _ hall _
+                  · have h0 : _ && ((st.node .proto).inputs 1).get (hall 1) 0 = true :=
+                      congrFun (by simpa using htr : _ = fun _ : Fin 1 => true) 0
+                    simp [Option.some.inj ((Option.some_get (hall 1)).trans hlock)] at h0
+                  all_goals simp at htr
+            · exact ih hy' ((SystemState.updateNode_node_self st .proto sP').symm ▸
+                (SFEState.monotone_of_mem_support_runFrom _ κ {0} _ _ <| (Machine.runFrom_query _
+                  (Sum.inr q) _).symm ▸ hm).inputs_lock 1 _ hlock) nofun hout nofun he1 he2
+    · supp_cases hx [TypedPush.step, ho]
+      exact ih hy' hlock hns hout hnb he1 he2
 
 /-- Ideal-world rejection against every native `PushComponent` simulator `S` at every `fuel : ℕ`
 for `maliciousAndEnv` against `fsfe (circuitFunctionality 2 1 1 andCircuit)` at `C = {0}`. -/
@@ -505,48 +429,30 @@ theorem eval_exec_execSystem_fsfe_maliciousAndEnv_eq_false (κ : ℕ)
     (TypedPush.exec (execSystem
       (ucProtoComp (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol κ {0})
       S (ucEnvComp maliciousAndEnv κ)) z fuel).eval = PMF.pure false := by
-  let S0 := andIdealSys κ S
-  change (TypedPush.exec S0 z fuel).eval = PMF.pure false
-  have hmid : AdvOnly maliciousAndMid := by
-    dsimp only [maliciousAndMid, queryAdv, ProbOracleComp.query, AdvOnly]
-    repeat first | exact .pure _ | exact .query trivial | refine .bind ?_ fun _ => ?_
-  have hiter : ∀ m (ts : AndSched) st, PostLock ts st →
-      ∀ y ∈ (TypedPush.runFrom S0 m ts st).eval.support, y.1.output ≠ some true :=
-    Nat.rec (fun _ _ ⟨_, ho, _⟩ _ hy => (PMF.mem_support_pure_iff _ _).mp
-        (by simpa only [TypedPush.runFrom_zero, ProbComp.eval_pure] using hy) ▸ ho)
-      (fun _ ih _ _ h _ hy => by
-        supp_cases hy [TypedPush.runFrom_succ] with ⟨x, hx, hy'⟩
-        exact ih x.1 x.2 (postLock_step S h hx) _ hy')
+  let S0 := execSystem (ucProtoComp andFsfe.toProtocol κ {0}) S (ucEnvComp maliciousAndEnv κ)
   have hnt : true ∉ (TypedPush.exec S0 z fuel).eval.support := fun ht => by
     supp_cases ht [TypedPush.eval_exec, TypedPush.eval_run] with
-      ⟨out, ⟨_, hinit, ⟨ts, st⟩, hrun, hts⟩, ho⟩
-    obtain rfl : out = some true := by rcases out with _ | _ | _ <;> simp_all
-    supp_cases hinit [S0, andIdealSys, TypedPush.eval_initSystem_execSystem] with
-      ⟨_, hsE, sS, _, sF, hsF, rfl⟩
+      ⟨_ | _ | _, ⟨_, hinit, ⟨ts, st⟩, hrun, hts⟩, ho⟩ <;> cases ho
+    supp_cases hinit [S0, TypedPush.eval_initSystem_execSystem] with ⟨_, hsE, sS, _, _, hsF, rfl⟩
     supp_cases hsE [ucEnvComp]
     supp_cases hsF [ucProtoComp, IdealFunctionality.toProtocol, andFsfe, fsfe]
-    let sF1 : SFEState 2 (BitString 1) :=
-      { inputs := Function.update (fun _ => none) 1 (some fun _ => false) }
-    have h2 : (S0.comp .proto).handle ⟨.partyQuery, (1, .input fun _ => false)⟩ {} =
-        pure (.emit .partyReply none, sF1) := andProto_party1 S _ {}
-    have h1 : S0.env.handle (.start z) none = pure (.emit .partyQuery (1, .input fun _ => false),
-        some ⟨.inl (1, .input fun _ => false),
-          fun _ => maliciousAndMid >>= fun _ => maliciousAndTail⟩) := rfl
-    let st1 : SystemState S0 := ⟨none, fun i => PushRole.casesOn i sS ({} : SFEState 2 _)⟩
-    change (ts, st) ∈ (TypedPush.runFrom S0 fuel (.initial z) st1).eval.support at hrun
-    rcases fuel with _ | _ | _ | m
-    case succ.succ.succ =>
-      rw [TypedPush.runFrom_succ_env_of_pure S0 (m + 2) rfl rfl h1,
-        TypedPush.runFrom_succ_node_of_pure S0 (m + 1) rfl rfl (Finset.notMem_empty _) h2,
-        TypedPush.runFrom_succ_env S0 m rfl rfl] at hrun
-      supp_cases hrun with ⟨_, hsup, hrun'⟩
-      exact hiter m _ _ (postLock_of_advOnly ((TypedPush.SystemState.updateNode_node_self st1
-        .proto sF1).symm ▸ (by simp [sF1])) rfl hmid hsup) _ hrun' hts
-    all_goals
-      try rw [TypedPush.runFrom_succ_env_of_pure S0 _ rfl rfl h1] at hrun
-      try rw [TypedPush.runFrom_succ_node_of_pure S0 0 rfl rfl (Finset.notMem_empty _) h2] at hrun
-      rw [TypedPush.runFrom_zero S0, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrun
-      cases (congrArg (fun p => p.1.output) hrun).symm.trans hts
+    obtain ⟨k₁, h1, hk₁⟩ : ∃ k₁, S0.env.handle (.start z) none = pure (.emit .partyQuery
+        (1, .input fun _ => false), some ⟨.inl (1, .input fun _ => false), k₁⟩) ∧
+        ∀ r, r ≠ some (SFEOutput.output fun _ => true) → SafeAndComp (k₁ r) :=
+      ⟨_, rfl, fun _ _ _ _ _ _ vr => match extractAttackPair vr with
+        | (_, _) => fun _ _ _ _ _ _ _ h => decide_eq_true_iff.not.mpr h⟩
+    have h2 : (S0.comp .proto).handle ⟨.partyQuery, (1, .input fun _ => false)⟩ {} = pure (.emit
+        .partyReply none, { inputs := Function.update (fun _ => none) 1 (some fun _ => false) }) :=
+      by simp [S0, execSystem, ucProtoComp, corruptRouter, IdealFunctionality.toProtocol, andFsfe,
+        fsfe, StateT.run, SFEState.input]
+    rcases fuel with _ | _ | m
+    case succ.succ =>
+      rw [TypedPush.runFrom_succ_env_of_pure S0 (m + 1) rfl rfl h1,
+        TypedPush.runFrom_succ_node_of_pure S0 m rfl rfl (Finset.notMem_empty _) h2] at hrun
+      exact runFrom_safeAndComp m hrun (by simp [S0, SystemState.updateNode, Function.update])
+        nofun nofun nofun (fun | _, _, rfl => hk₁) nofun hts
+    all_goals try rw [TypedPush.runFrom_succ_env_of_pure S0 0 rfl rfl h1] at hrun
+    all_goals simp_all [TypedPush.runFrom_zero, SchedulerState.initial]
   have hsum := (TypedPush.exec S0 z fuel).eval.tsum_coe
   exact pmf_eq_pure (by rwa [tsum_bool, (PMF.apply_eq_zero_iff _ _).mpr hnt, add_zero] at hsum)
 

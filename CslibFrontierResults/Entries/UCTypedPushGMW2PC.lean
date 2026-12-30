@@ -53,9 +53,10 @@ register_result "uc-typedpush-gmw2pc" where
     cumulative-import ITM UC model), with explicit external-query \
     (`ProbOracleComp.IsQueryBounded`, \
     `Machine.IsExtQueryBounded`) and scheduler fuel (`ucPullBridgeFuel`) budgets. Covers: \
-    (1) tight `Machine.IsBounded 2` budgets for `gmwPassiveProtocol` and `gmwFotProtocol` after \
-    discharging deterministic `fot Bool` queries, tight `Machine.IsBounded (if C = ∅ then 1 else \
-    2)` for `gmwPassiveSim`, and the ideal reachable-run sampling budget; (2) exact \
+    (1) sharp-constant `Machine.IsBounded 2` upper bounds for `gmwPassiveProtocol` and \
+    `gmwFotProtocol` (reached on multiplication gates) after discharging deterministic `fot Bool` \
+    queries, `Machine.IsBounded (if C = ∅ then 1 else 2)` for `gmwPassiveSim` (improving the \
+    uniform `2` bound when `C = ∅`), and the ideal reachable-run sampling budget; (2) exact \
     `PMF (Option Bool)` output-distribution equality for both `compSim (gmwPassiveSim C_circ) A` \
     and direct `dummyAdversary` vs. `gmwPassiveSim C_circ` (from which `TypedPush.exec` equality, \
     `CloseTo.refl`, and `UC.Computational.Close.of_eval_eq` follow directly), plus concrete \
@@ -63,7 +64,7 @@ register_result "uc-typedpush-gmw2pc" where
     output laws (`IsPPT encBool`) transferred from `GMW2PC.ExecCut` via pull-equivalence \
     (`TypedPush.eval_exec_ucTypedPushSystem`, rather than constructing a TM that executes \
     `TypedPush`), including a steadiness-free `WordInterface.requestCost` variant requiring no \
-    `WordInterface.requestCost` variant requiring no separate query-bound hypothesis and a direct \
+    separate query-bound hypothesis and a direct \
     dummy-adversary variant; (4) active-OT separation at `C = {0}` on `andCircuit` ruling out \
     every native `PushComponent` simulator on `ucAdvSig` (and hence every pull simulator `S` with \
     no `IsExtQueryBounded` assumption) at every ideal fuel `fuel₂ : ℕ` once real fuel meets \
