@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.MultiWordRealize
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
@@ -554,27 +556,45 @@ theorem multiSyncSig_exact_dummy_indistinguishableWithin {Resource : Type*}
   rw [exec_compSim, absorbAdversary_dummy] at heq
   simp only [ucDummyGame, ucGame, heq, Game.advantage_self, le_rfl]
 
-/-- Statistical `UC.Realizes` for `n = 0`, `rounds = 0`, or `∀ κ, cap κ = 0` (poly `keyGen`). -/
-theorem multiSyncSig_realizes_of_inactive (h : n = 0 ∨ rounds = 0 ∨ ∀ κ, cap κ = 0)
-    {pK : Polynomial ℕ} (hK : ∀ κ, OracleComp.IsQueryBounded (S.keyGen κ) (pK.eval κ)) :
+/-- Statistical `UC.Realizes` for `n = 0`, `rounds = 0`, or `∀ κ, cap κ = 0` (no extra coin-call
+bound on `S.keyGen`; `multiSyncSigSim` runs on a `1`-call seeded sampler from `S.keyGen_ppt`). -/
+theorem multiSyncSig_realizes_of_inactive (h : n = 0 ∨ rounds = 0 ∨ ∀ κ, cap κ = 0) :
     Realizes (multiSyncSigProtocol S n rounds cap msgCap)
       (fMultiSyncSigWord n rounds cap msgCap) := by
-  have hSim : (multiSyncSigSim S n rounds cap).PolyBounded
-      (Polynomial.C n * pK + Polynomial.C n) := fun κ C => by
+  obtain ⟨c, d, evalK, -, hlaw⟩ := S.keyGen_ppt.exists_seeded_evaluator
+  let keyGen' (κ : ℕ) : ProbComp (List Bool × List Bool) :=
+    evalK κ <$> BitString.uniformBits (c * (κ + 1) ^ d)
+  have heval (κ : ℕ) : (keyGen' κ).eval = (S.keyGen κ).eval := by
+    simpa [keyGen'] using (hlaw κ).symm
+  let S' : WordSignatureScheme :=
+    { S with
+      keyGen := keyGen'
+      keyGen_ppt := S.keyGen_ppt.congr fun κ => (heval κ).symm
+      verify_sign := fun κ pk sk hkp => S.verify_sign κ pk sk (heval κ ▸ hkp) }
+  have hSim : (multiSyncSigSim S' n rounds cap).PolyBounded (Polynomial.C n) := fun κ C => by
     have hin := h.elim Or.inl fun h' => h'.elim (Or.inr ∘ Or.inr) fun hc => Or.inr (Or.inl (hc κ))
-    refine (isBounded_multiSyncSigSim_of_inactive S rounds cap κ (pK.eval κ) C hin (hK κ)).mono ?_
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      multiSyncSigSimZeroBound]
-    have hmul := Nat.mul_le_mul_right (pK.eval κ) (Nat.sub_le n C.card)
+    have hK : OracleComp.IsQueryBounded (S'.keyGen κ) 1 :=
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (BitString.uniformBits_isQueryBounded _)
+    refine (isBounded_multiSyncSigSim_of_inactive S' rounds cap κ 1 C hin hK).mono ?_
+    simp only [Polynomial.eval_C, mul_one, multiSyncSigSimZeroBound]
     split_ifs <;> omega
   intro _ _ A' _ hA'
-  refine ⟨compSim (multiSyncSigSim S n rounds cap) A', _, compSim_polyBounded hSim hA',
+  refine ⟨compSim (multiSyncSigSim S' n rounds cap) A', _, compSim_polyBounded hSim hA',
     fun _ => ⟨fun _ => 0, negligible_zero, fun C Z' _ κ z => ?_⟩⟩
   have hex : IsExactMultiSyncSigRegime rounds (cap κ) C := h.elim
     (fun hn => isExactMultiSyncSigRegime_of_le_one (by omega) _ _ C)
     fun h' => h'.elim Or.inl fun hc => Or.inr (Or.inl (hc κ))
+  have hkeys : (sampleHonestKeys S n κ C).eval = (sampleHonestKeys S' n κ C).eval :=
+    ProbComp.eval_pi_congr fun i => by by_cases hi : i ∈ C <;> simp [hi, S', heval κ]
+  have hideal : (exec (fMultiSyncSigWord n rounds cap msgCap).toProtocol
+        (compSim (multiSyncSigSim S n rounds cap) A') C Z' κ z).eval =
+      (exec (fMultiSyncSigWord n rounds cap msgCap).toProtocol
+        (compSim (multiSyncSigSim S' n rounds cap) A') C Z' κ z).eval := by
+    rw [exec_compSim, exec_compSim, eval_exec_multiSyncSigIdeal_eq_joint,
+      eval_exec_multiSyncSigIdeal_eq_joint, hkeys]
+    rfl
   simp only [advantage, eval_exec_multiSyncSigProtocol_of_exact S rounds cap msgCap A' Z' hex z,
-    Game.advantage_self, le_rfl]
+    hideal, Game.advantage_self, le_rfl]
 
 /-! ### 3. Monitored honest-sender unforgeability and conditional EUF-CMA transfer -/
 
@@ -1163,12 +1183,10 @@ private example :
         ucWithinCalls (fun _ _ => 0) ∧
       Game.IndistinguishableWithin (ucDummyGame (multiSyncSigProtocol aaSig 2 1 c1 c0))
         (ucGame (fMultiSyncSigWord 2 1 c1 c0).toProtocol (multiSyncSigSim aaSig 2 1 c1))
-        (fun _ (_ : ℕ) t => t.corrupted = Finset.univ) (fun _ _ => 0) := by
-  have hK : ∀ κ, OracleComp.IsQueryBounded (aaSig.keyGen κ) ((0 : Polynomial ℕ).eval κ) :=
-    fun _ => .pure _ _
-  exact ⟨multiSyncSig_realizes_of_inactive aaSig 1 _ _ (.inl rfl) hK,
-    multiSyncSig_realizes_of_inactive aaSig 0 _ _ (.inr (.inl rfl)) hK,
-    multiSyncSig_realizes_of_inactive aaSig 1 _ _ (.inr (.inr fun _ => rfl)) hK,
+        (fun _ (_ : ℕ) t => t.corrupted = Finset.univ) (fun _ _ => 0) :=
+  ⟨multiSyncSig_realizes_of_inactive aaSig 1 _ _ (.inl rfl),
+    multiSyncSig_realizes_of_inactive aaSig 0 _ _ (.inr (.inl rfl)),
+    multiSyncSig_realizes_of_inactive aaSig 1 _ _ (.inr (.inr fun _ => rfl)),
     multiSyncSig_exact_dummy_indistinguishableWithin aaSig 1 _ _ _
       fun _ _ t _ => isExactMultiSyncSigRegime_of_le_one le_rfl 1 1 t.corrupted,
     multiSyncSig_exact_dummy_indistinguishableWithin aaSig 1 _ _ _

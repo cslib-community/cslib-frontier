@@ -79,8 +79,9 @@ register_result "uc-syncsig-multiword-concrete-security-and-separations" where
     equivalence). Covers: (1) exact 0-error regime IsExactMultiSyncSigRegime \
     (rounds = 0 ∨ c = 0 ∨ C = ∅ ∨ C = Finset.univ, including n ≤ 1), unconditional execution \
     equality, 0-error Game.IndistinguishableWithin (general and dummy adversary), and statistical \
-    call-bounded UC.Realizes for n = 0, rounds = 0, or ∀ κ, cap κ = 0 given a polynomial \
-    coin-call bound on S.keyGen; (2) per-session honest-sender outer-interface forgery monitor \
+    call-bounded UC.Realizes for n = 0, rounds = 0, or ∀ κ, cap κ = 0 with no extra coin-call \
+    bound on S.keyGen (replacing S.keyGen in multiSyncSigSim with a 1-call seeded sampler from \
+    S.keyGen_ppt); (2) per-session honest-sender outer-interface forgery monitor \
     (tracks honest-sender payload origin only: payloads with signers = [k.sender] from acked \
     round-0 sendRound calls by honest k.sender, catching cross-session replay and not whitelisting \
     r >= 1 or malformed chains; stale/repeated round-0 calls also record them, and relay signature \
