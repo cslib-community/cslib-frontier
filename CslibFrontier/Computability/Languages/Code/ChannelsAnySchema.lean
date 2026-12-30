@@ -608,6 +608,27 @@ end FullChannel
 
 /-! ### Bounds and convexity of the positions of an instance -/
 
+/-- A strictly monotone map on a convex set of integers grows at least as fast as the
+identity. -/
+theorem add_sub_le_of_strictMonoOn {g : ℤ → ℤ} {S : Set ℤ} (hS : S.OrdConnected)
+    (hg : StrictMonoOn g S) {i j : ℤ} (hi : i ∈ S) (hj : j ∈ S) (hij : i ≤ j) :
+    g i + (j - i) ≤ g j := by
+  have key : ∀ k : ℕ, i + k ∈ S → g i + k ≤ g (i + k) := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      intro hk
+      have e : i + ((k + 1 : ℕ) : ℤ) = i + k + 1 := by omega
+      rw [e] at hk ⊢
+      have hk' : i + k ∈ S := hS.out hi hk ⟨by omega, by omega⟩
+      have := hg hk' hk (by omega)
+      have := ih hk'
+      omega
+  have := key (j - i).toNat (by rwa [show i + ((j - i).toNat : ℤ) = j by omega])
+  rw [show i + ((j - i).toNat : ℤ) = j by omega] at this
+  omega
+
 namespace AnySchema
 
 /-- An instance at time `n` is the instance at time `0`, shifted by `n`. -/
