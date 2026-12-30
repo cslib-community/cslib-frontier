@@ -75,10 +75,10 @@ register_result "uc-typedpush-joint-state-sig" where
     (eval_run_jucSig_honest_typedPush) at C = empty for all j0, j1 : Fin m and pk, msg, sig, \
     verifying shared-key reuse without a second deliverKeyGen, signing, completeness on j0, and \
     cross-session rejection on j1 when j0 != j1 at fuels ucPullBridgeFuel 20 1 = 81 and \
-    ucPullBridgeFuel 20 2 = 121; and (5) sharp fuel lower bounds: on jucSigRepeatEnv with \
+    ucPullBridgeFuel 20 2 = 121; and (5) sharp fuel lower bounds: on repeatPushProbeEnv with \
     pollSign, ucPullBridgeFuel bZ 1 = 4 * bZ + 1 is single-step sharp on the real side and \
     ucPullBridgeFuel bZ 0 = 2 * bZ + 1 on the ideal side (exact for m = 0), giving advantage 1 on \
-    2 * bZ + 1 <= f < 4 * bZ + 1 and 0 at 4 * bZ + 1; on jucSigRepeatEnv with JucNetQ.key j \
+    2 * bZ + 1 <= f < 4 * bZ + 1 and 0 at 4 * bZ + 1; on repeatPushProbeEnv with JucNetQ.key j \
     (m > 0), ucPullBridgeFuel bZ 1 is single-step sharp on the ideal side (exact when 0 in C); and \
     under-fueling either side refutes ucWithinCalls bounds below 1. For m > 0 and 0 not in C, \
     jucSigSimBudget m C = 2 is the exact per-activation IsExtQueryBounded bound (attained in a \
