@@ -36,7 +36,6 @@ register_result "uc-typedpush-cointossing" where
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_roCommit_typedPush_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_typedPush_of_emulatesWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_typedPush_of_emulates,
-    Cslib.Crypto.Protocols.UC.TypedPush.coinToss_compose_typedPush_of_emulates,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_execCut_typedPush_of_close,
     Cslib.Crypto.Protocols.UC.TypedPush.coinToss_typedPush_fuel_sharpness
   ]
@@ -51,7 +50,9 @@ register_result "uc-typedpush-cointossing" where
     fcom across all static corruption sets C : Finset (Fin 2); (3) concrete vertical composition \
     through coinTossHybrid (including end-to-end ROCommitment -> CoinTossing over the local \
     programmable froDyadic oracle); (4) call-bounded (typedPush_of_emulatesWithin, \
-    typedPush_of_emulates) and Profile.execCut (typedPush_of_close) lifts; and \
+    typedPush_of_emulates) and Profile.execCut (typedPush_of_close) lifts \
+    (coinToss_compose_typedPush_of_emulates stays documented in TypedPush.lean rather than listed \
+    here because Protocols.UC.Emulates is classified novel in assumptions.md); and \
     (5) coinToss_typedPush_fuel_sharpness, showing on coinTossProbeEnv (bZ = 1, tA = 1, \
     ucPullBridgeFuel 1 1 = 5) at C = {1} that fuel = 4 gives timeout probability 1 and \
     real-vs-ideal advantage 1 whereas fuel = 5 gives timeout probability 0. \

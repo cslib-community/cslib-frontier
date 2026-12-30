@@ -451,11 +451,11 @@ theorem coinToss_typedPush_of_emulates {AdvQ AdvR : Type}
                   (exec (ucTypedPushSystem fcoin.toProtocol S C Z κ) z fuel).eval ≤ ν κ :=
   typedPush_of_emulates realizes_coinToss A hA
 
-/-- Asymptotic call-bounded lift of `realizes_compose_coinToss hπ` into `ucTypedPushSystem` for
-any commitment realization `π` of `fcom` via `typedPush_of_emulates` (embedded pull components
-only; not ITM UC [Canetti2020]). -/
+/-- Asymptotic call-bounded step lifting `realizes_compose_coinToss hπ` into `ucTypedPushSystem`
+for any commitment protocol `π` with `Emulates π fcom.toProtocol`, via `typedPush_of_emulates`
+(embedded pull components only; not ITM UC [Canetti2020]). -/
 theorem coinToss_compose_typedPush_of_emulates {NQ NR AdvQ AdvR : Type}
-    {π : Protocol 2 CommitmentInput CommitmentOutput NQ NR} (hπ : Realizes π fcom)
+    {π : Protocol 2 CommitmentInput CommitmentOutput NQ NR} (hπ : Emulates π fcom.toProtocol)
     (A : ExecAdversary 2 CoinTossInput CoinTossOutput
       (CoinTossNetQ ⊕ RoutedNetQ 2 CommitmentInput NQ)
       (CoinTossNetR ⊕ RoutedNetR CommitmentOutput NR) AdvQ AdvR)
