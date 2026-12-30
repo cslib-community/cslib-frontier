@@ -28,8 +28,8 @@ instead of appending to `CslibFrontier/Crypto/Protocols/UC/Execution.lean`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.advance_sample_bind`: `advance` commutes with sampling an embedded
-  closed `ProbComp`.
+* `Cslib.Crypto.Protocols.UC.advance_sample_bind`: unfolding `advance` across
+  `ProbOracleComp.sample` followed by a continuation.
 * `Cslib.Crypto.Protocols.UC.machine_runFrom_sample`: unfolding `M.runFrom` across an internal
   coin flip for any `Machine I E`.
 * `Cslib.Crypto.Protocols.UC.liftRight_runFrom_sample`,
@@ -92,17 +92,19 @@ theorem advance_query {ι : Type} {spec : ι → Type} {α : Type} (q : ι)
         cont) =
       pure (.wait q cont) := rfl
 
-/-- Advancing past an embedded closed sampler `p` samples `p` and then advances its continuation. -/
-theorem advance_sample_bind {ι α β : Type} {spec : ι → Type}
-    (p : ProbComp α) (f : α → ProbOracleComp spec β) :
-    advance (ProbOracleComp.sample p >>= f) = p >>= fun a => advance (f a) := by
-  induction p using OracleComp.induction with
-  | pure _ => rw [ProbOracleComp.sample_pure, pure_bind, pure_bind]
-  | query_bind k g ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind,
-      show OracleComp.query k = ProbComp.unifFin k from rfl, ProbOracleComp.sample_unifFin,
-      bind_assoc, bind_assoc, ← PFunctor.FreeM.bind_eq_bind, advance_sample]
-    exact bind_congr ih
+/-- Advancing a private `ProbComp` sample followed by `f` samples `m` and then advances `f`. -/
+theorem advance_sample_bind {ι α β : Type} {spec : ι → Type} (m : ProbComp α)
+    (f : α → ProbOracleComp spec β) :
+    advance (ProbOracleComp.sample m >>= f) = m >>= fun a => advance (f a) := by
+  induction m using OracleComp.induction with
+  | pure a => simp only [ProbOracleComp.sample_pure, pure_bind]
+  | query_bind k cont ih =>
+    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind, bind_assoc]
+    change advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k))
+      (fun a => ProbOracleComp.sample (cont a) >>= f)) = _
+    rw [advance_sample, bind_assoc]
+    simp only [ih]
+    rfl
 
 /-- Unfolding `Machine.runFrom` across an internal coin flip for any machine `M`. -/
 theorem machine_runFrom_sample {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
