@@ -46,21 +46,24 @@ register_result "dp-point-functions-synthetic" where
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
     PASS (6/6, not human review) by tholop-source-dp-point-functions-synthetic on 2026-12-30 at \
-    commit 65ca5bb9d4fa0d7e08c1e041162d79f9743a4b78 (meaning hash 9ea3c3754a26a595, 32 tracked \
-    definitions) against Salil Vadhan, The Complexity of Differential Privacy (August 9, 2016 \
-    tutorial manuscript PDF, SHA-256 \
+    commit 46897a3030912c67aa1d71221c9dacc06c852d30 (meaning hash 4794857686ed5a41, 31 tracked \
+    definitions; delta re-check after replacing univList with Finset.univ.toList and sharing \
+    stabilityPointQueries_error_le_vadhan, following initial check at \
+    65ca5bb9d4fa0d7e08c1e041162d79f9743a4b78) against Salil Vadhan, The Complexity of Differential \
+    Privacy (August 9, 2016 tutorial manuscript PDF, SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §7.1 printed pp. 58–59 / \
     PDF pp. 59–60, Theorem 7.1 printed p. 59 / PDF p. 60, bibliography [2] printed p. 83 / PDF \
     p. 84; Balcer–Vadhan [2] not inspected directly). Verified original := true, sources := [] \
     framing leaving Vadhan §7.1 Theorem 7.1's poly(n, log |X|) runtime and finite-coin \
     order-statistic sampling open; ideal PMF semantics; same-mechanism coupling across \
     topKLaplacePointQueries, topKLaplaceSynthetic, stabilitySynthetic, and \
-    pointFunctionsSynthetic; minimal audited hypotheses; reuse of List.selectLargest, \
-    Cslib.ForMathlib.Fin.balancedBlockSize, and LogTwoPow; standard-3 axioms only; all 3 inline \
+    pointFunctionsSynthetic; minimal audited hypotheses; reuse of List.selectLargest over \
+    Finset.univ.toList, Cslib.ForMathlib.Fin.balancedBlockSize, \
+    stabilityPointQueries_error_le_vadhan, and LogTwoPow; standard-3 axioms only; all 3 inline \
     private example witnesses covering active < 1 error regimes of both log |X| and log (1 / δ) \
     branches plus pointFunctionsSyntheticSize_le; and consistency across docstrings, scope, and \
-    manual/sources.md (#vadhan2016). Full 6-point report recorded in the PR body for branch \
-    feat/vadhan-point-functions-synthetic-data."
+    manual/sources.md (#vadhan2016). Full 6-point report recorded at \
+    https://github.com/cslib-community/cslib-frontier/pull/24516."
   scope := "Independent discrete-PMF formalization (original := true, sources := []) of the \
     information-theoretic and synthetic-dataset core inspired by Salil Vadhan's The Complexity of \
     Differential Privacy (August 9, 2016 tutorial manuscript PDF, SHA-256 \
