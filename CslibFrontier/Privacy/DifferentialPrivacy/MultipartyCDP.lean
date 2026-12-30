@@ -8,21 +8,19 @@ module
 -- upstream: candidate
 
 public import Cslib.Computability.Encoding.Delimit
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
-public import CslibFrontier.Crypto.Protocols.MPC.OT1N
-public import CslibFrontier.Crypto.Protocols.MPC.PolyTime
+public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Privacy.DifferentialPrivacy.ComputationalDP
-public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.Multiparty
 
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Crypto.Protocols.MPC.PolyTime
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Finset
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -31,8 +29,7 @@ import Mathlib.Tactic.Ring
 This module formalizes multiparty computational differential privacy and the reduction from
 centralized computational differential privacy to multiparty computational differential privacy
 via semi-honest secure multiparty computation ([Vadhan2016, §10.2, Theorem 10.2, printed
-pp. 78–79 / PDF pp. 79–80]), together with the §10.2 accuracy corollary for counting queries and
-normalized inner product (`O(1 / (ε n))` error).
+pp. 78–79 / PDF pp. 79–80]).
 
 ## Overview
 
@@ -53,7 +50,8 @@ normalized inner product (`O(1 / (ε n))` error).
    This general theorem allows the party count `m : ℕ → ℕ` to grow with `n` (including `m n = n`)
    and holds for any `ε : ℝ`.
 3. **End-to-end instantiation via polynomial-time GMW from oblivious transfer
-   (`exists_multipartyCompDP_ot14_of_polyTime`, `exists_perfectSemiHonestPrivate_ot12_broadcast`):**
+   (`exists_polySize_circuit_of_coalitionSimulator_isPPT`,
+   `exists_multipartyCompDP_ot14_of_polyTime`):**
    Compiles uniform strict-PPT coalition simulators (`MPC.CoalitionSimulator.Family.IsPPT`) into
    polynomial-size De Morgan Boolean circuits via `IsPPTOn.exists_polyTime_coin_evaluator`,
    `exists_uniformCircuitFamily`, and `Boolean.prefixCircuit`, and instantiates
@@ -66,23 +64,6 @@ normalized inner product (`O(1 / (ε n))` error).
    2. exact output-distribution equality with the centralized mechanism for every party;
    3. uniform oracle-PPT execution (`MPC.Protocol.Family.IsOraclePPT`) and uniform polynomial-time
       circuit compilation.
-   Composing with `bcrOT1NProtocol 2 Bool` (`OT1N.lean`) further reduces the ideal oracle from
-   `ot14World` to 1-out-of-2 bit oblivious transfer (`otWorld Bool`) with exact zero-error
-   proper-coalition semi-honest privacy and identical output distribution.
-4. **Counting-query and normalized inner-product `O(1 / (ε n))` accuracy corollary
-   (`clampedDiscreteLaplaceCount`, `clampedDiscreteLaplaceCount_error_le`,
-   `multipartyCompDP_countingQuery_accuracy`, `clampedDiscreteLaplaceInnerProduct_cdp_and_error`):**
-   Clamping `addNoise` with `discreteLaplace (1 / ε)` (`DiscreteLaplace.lean`) to `{0, …, n}`
-   preserves exact `(ε, 0)`-differential privacy, encodes into `Nat.clog 2 (n + 1)` bits, and
-   achieves error at most `Real.log (2 / β) / (ε * n)` with probability at least `1 - β` for every
-   `n ≠ 0`, `ε > 0`, and `β > 0`. `multipartyCompDP_countingQuery_accuracy` transfers this
-   conditionally through `multipartyCompDP_of_semiHonestMPC` for any caller-supplied `n`-party
-   semi-honest MPC protocol realizing `clampedDiscreteLaplaceCount`, while
-   `clampedDiscreteLaplaceInnerProduct_cdp_and_error` proves the corresponding centralized
-   computational `ε`-DP and `O(1 / (ε n))` accuracy bounds for the two-party normalized inner
-   product (no existential OT protocol for `discreteLaplace` is constructed here because
-   `discreteLaplace` is an ideal infinite-support `PMF` and
-   `exists_multipartyCompDP_ot14_of_polyTime` fixes `m`).
 
 ## Scope and model disclosures relative to [Vadhan2016, §10.2, pp. 78–79]
 
@@ -92,12 +73,10 @@ normalized inner product (`O(1 / (ε n))` error).
   polynomial-time GMW instantiation `exists_multipartyCompDP_ot14_of_polyTime` builds on
   `MPC.exists_perfectSemiHonestPrivate_ot14_of_polyTime` (`PolyTime.lean`) in the ideal
   $\text{OT}_1^4$-hybrid model (`ot14World`), where `MPC.Protocol.Family.IsOraclePPT` certifies
-  the centralized joint word-level runner rather than separate per-party local PPT machines, and
-  `exists_perfectSemiHonestPrivate_ot12_broadcast` reduces `ot14World` to ideal 1-out-of-2 bit OT
-  (`otWorld Bool`) via `bcrOT1NProtocol 2 Bool`. Replacing the ideal OT oracle with a plain-model
-  computationally secure OT protocol across polynomially many sequential rounds requires asymptotic
-  computational MPC composition over growing schedules, which is not yet formalized in
-  `Crypto/Protocols/MPC`.
+  the centralized joint word-level runner rather than separate per-party local PPT machines.
+  Replacing the ideal OT oracle with a plain-model computationally secure OT protocol across
+  polynomially many sequential rounds requires asymptotic computational MPC composition over
+  growing schedules, which is not yet formalized in `Crypto/Protocols/MPC`.
 * **Fixed vs. growing party count `m`:** `MultipartyCompDP` and
   `multipartyCompDP_of_semiHonestMPC` support arbitrary `m : ℕ → ℕ` (including `m n = n`).
   `exists_multipartyCompDP_ot14_of_polyTime` fixes `m : ℕ` (`[NeZero m]`), inherited from
@@ -109,16 +88,12 @@ normalized inner product (`O(1 / (ε n))` error).
   variable-length `List Bool` coalition views `encodeCoalitionView (encGMWPartyView ...)` of
   polynomially bounded length `≤ viewBound n` are embedded injectively into
   `BitString (2 * viewBound n + 1)` via `padDelimited`.
-* **Ideal vs. finite-coin noise and conditional accuracy corollary:** `clampedDiscreteLaplaceCount`
-  and `clampedDiscreteLaplaceInnerProduct` use the exact `PMF ℤ` distribution `discreteLaplace`
-  (`DiscreteLaplace.lean`) clamped to `{0, …, n}` rather than a finite-coin Turing-machine sampler;
-  `multipartyCompDP_countingQuery_accuracy` is conditional on a caller-supplied `n`-party
-  semi-honest MPC protocol realizing `clampedDiscreteLaplaceCount`, and
-  `clampedDiscreteLaplaceInnerProduct_cdp_and_error` is centralized-only (no existential `n`-party
-  or `2`-party `MPC.Protocol` from OT is constructed for `discreteLaplace` because `discreteLaplace`
-  has infinite support and `exists_multipartyCompDP_ot14_of_polyTime` fixes `m`). The inline
-  positive witness for `exists_multipartyCompDP_ot14_of_polyTime` additionally constructs an
-  explicit polynomial-time finite-coin mechanism.
+* **Accuracy corollaries left open:** The §10.2 `O(1 / (ε n))` multiparty counting-query and
+  normalized inner-product accuracy corollaries (requiring finite-coin polynomial-time discrete
+  noise samplers rather than irrational-mass `discreteLaplace` `PMF`s, and growing-`m` OT-based
+  MPC for the `n`-party case) are left open; the inline positive witness for
+  `exists_multipartyCompDP_ot14_of_polyTime` instantiates an explicit finite-coin polynomial-time
+  2-party XOR-with-randomized-response mechanism.
 * **Minor printed slips in [Vadhan2016, p. 79]:** The proof sketch on printed p. 79 writes
   "changing one row of the input to party `j`" where `k` is meant (matching `P_k` and
   `x_1, …, x_{k-1}, x_{k+1}, …, x_m`), and writes `=` instead of `≤` at the start of line 2 of the
@@ -132,11 +107,8 @@ normalized inner product (`O(1 / (ε n))` error).
   superpolynomial-size De Morgan Boolean circuits.
 * `Cslib.Privacy.padDelimited`: fixed-width delimited bit-string embedding for bounded-length
   `List Bool` words.
-* `Cslib.Privacy.broadcastWord`, `Cslib.Privacy.wordMechanism`: single-output centralized word
-  mechanism and its `m`-party broadcast wrapper for `MPC.wordRandomizedFunctionality`.
-* `Cslib.Privacy.clampedDiscreteLaplaceCount`, `Cslib.Privacy.clampedDiscreteLaplaceInnerProduct`:
-  clamped discrete Laplace counting-query and two-party inner-product mechanisms into
-  `BitString (Nat.clog 2 (n + 1))`.
+* `Cslib.Privacy.wordMechanism`: single-output centralized randomized word mechanism on `m`-party
+  bit-string inputs.
 
 ## Main results
 
@@ -147,21 +119,15 @@ normalized inner product (`O(1 / (ε n))` error).
 * `Cslib.Privacy.testDifferentiallyPrivate_mpc_realView`,
   `Cslib.Privacy.multipartyCompDP_of_semiHonestMPC`: semi-honest MPC of a computationally `ε`-DP
   mechanism yields multiparty computational `ε`-DP ([Vadhan2016, §10.2, Theorem 10.2, pp. 78–79]).
+* `Cslib.Privacy.exists_polySize_circuit_of_coalitionSimulator_isPPT`: compiles any uniform
+  strict-PPT coalition simulator family into polynomial-size randomized De Morgan circuits.
 * `Cslib.Privacy.exists_multipartyCompDP_ot14_of_polyTime`: end-to-end 3-item instantiation of
   Theorem 10.2 via polynomial-time GMW in `ot14World`.
-* `Cslib.Privacy.exists_perfectSemiHonestPrivate_ot12_broadcast`: exact zero-error reduction from
-  `ot14World` to 1-out-of-2 bit OT (`otWorld Bool`).
-* `Cslib.Privacy.clampedDiscreteLaplaceCount_error_le`,
-  `Cslib.Privacy.multipartyCompDP_countingQuery_accuracy`,
-  `Cslib.Privacy.clampedDiscreteLaplaceInnerProduct_cdp_and_error`: `O(1 / (ε n))` accuracy
-  corollary for counting queries (conditionally via semi-honest MPC) and centralized two-party
-  normalized inner product ([Vadhan2016, §10.2, p. 79]).
 
 ## References
 
-* [S. Vadhan, *The Complexity of Differential Privacy*][Vadhan2016], §10.2, Theorem 10.2 and
-  accompanying accuracy corollary (August 9, 2016 tutorial manuscript, printed pp. 78–79 / PDF
-  pp. 79–80).
+* [S. Vadhan, *The Complexity of Differential Privacy*][Vadhan2016], §10.2, Theorem 10.2 (August 9,
+  2016 tutorial manuscript, printed pp. 78–79 / PDF pp. 79–80).
 -/
 
 open scoped ENNReal NNReal BigOperators
@@ -315,26 +281,6 @@ theorem MultipartyCompDP.toComputationallyDifferentiallyPrivate {m : ℕ} {In : 
       (fun n => viewLaw n k) ε := by
   obtain ⟨s, δ, hs, hδ, hdp⟩ := h
   exact ⟨s, δ, hs, hδ, fun n => hdp n k⟩
-
-/-- Subtracting a polynomially bounded function from a superpolynomial function remains
-superpolynomial. -/
-private theorem superPolynomial_tsub {s p : ℕ → ℕ} (hs : SuperPolynomial s)
-    (hp : PolynomiallyBounded p) : SuperPolynomial (fun n => s n - p n) := by
-  intro d
-  obtain ⟨k, hk⟩ := hp
-  let e : ℕ := max d k + 1
-  filter_upwards [hs e, hk, Filter.eventually_ge_atTop 2] with n hse hnk hn2
-  have h1 : n ^ d ≤ n ^ max d k := Nat.pow_le_pow_right (by omega) (le_max_left d k)
-  have h2 : n ^ k ≤ n ^ max d k := Nat.pow_le_pow_right (by omega) (le_max_right d k)
-  have h3 : n ^ max d k + n ^ max d k ≤ n ^ e := by
-    have : 2 * n ^ max d k ≤ n * n ^ max d k := Nat.mul_le_mul_right _ hn2
-    simpa [e, Nat.pow_succ, two_mul, Nat.mul_comm] using this
-  omega
-
-/-- Pointwise minimum of two superpolynomial functions is superpolynomial. -/
-private theorem superPolynomial_min {s₁ s₂ : ℕ → ℕ} (h₁ : SuperPolynomial s₁)
-    (h₂ : SuperPolynomial s₂) : SuperPolynomial (fun n => min (s₁ n) (s₂ n)) := fun d =>
-  ((h₁ d).and (h₂ d)).mono fun _ ⟨ha, hb⟩ => le_min ha hb
 
 /-- **Non-asymptotic Theorem 10.2 hybrid for a single `MPC.Protocol`** ([Vadhan2016, §10.2,
 p. 79]): suppose an `m`-party protocol `proto` in oracle world `W` approximates the broadcast
@@ -517,7 +463,7 @@ private theorem eval_padZeroCircuit (k k' : ℕ) (x : BitString k) (j : Fin k') 
   · rfl
   · rfl
 
-private theorem padZeroCircuit_padDelimited {L L' : ℕ} (_h : L ≤ L') {w : List Bool}
+private theorem padZeroCircuit_padDelimited {L L' : ℕ} {w : List Bool}
     (hw : w.length ≤ L) :
     (padZeroCircuit (2 * L + 1) (2 * L' + 1)).eval Boolean.interpretation
       (padDelimited L w) = padDelimited L' w := by
@@ -675,7 +621,7 @@ theorem exists_polySize_circuit_of_coalitionSimulator_isPPT {m : ℕ}
 
 /-- Broadcast a single `outLen p.1`-bit word evaluator `F` across all `m` parties so
 `MPC.wordRandomizedFunctionality` delivers the identical output to every party. -/
-@[expose] def broadcastWord (m : ℕ) (outLen : ℕ → ℕ) (F : ℕ × List Bool → List Bool)
+private def broadcastWord (m : ℕ) (outLen : ℕ → ℕ) (F : ℕ × List Bool → List Bool)
     (p : ℕ × List Bool) : List Bool :=
   (List.replicate m
     ((F p).take (outLen p.1) ++ List.replicate (outLen p.1 - (F p).length) false)).flatten
@@ -709,7 +655,7 @@ private theorem getD_broadcastWord (m : ℕ) (outLen : ℕ → ℕ) (F : ℕ × 
       List.getElem?_eq_none (Nat.le_of_not_lt hlt), Option.getD_none]
     split_ifs <;> rfl
 
-theorem eval_wordRandomizedFunctionality_broadcastWord (m : ℕ)
+private theorem eval_wordRandomizedFunctionality_broadcastWord (m : ℕ)
     (coins inLen outLen : ℕ → ℕ) (F : ℕ × List Bool → List Bool) (n : ℕ)
     (x : Fin m → BitString (inLen n)) :
     ProbComp.eval (MPC.wordRandomizedFunctionality m coins inLen outLen
@@ -739,42 +685,6 @@ private theorem computableInPolyTime_broadcastWord (m : ℕ) {outLen : ℕ → �
   | succ m ih =>
     exact (hy.bitsAppend ih).of_enc_eq fun p => by
       simp only [broadcastWord, List.replicate_succ, List.flatten_cons, encBits_apply]
-
-private theorem polynomiallyBounded_finset_sup {m : ℕ} (g : Fin m → ℕ → ℕ)
-    (hg : ∀ k, PolynomiallyBounded (g k)) :
-    PolynomiallyBounded (fun n => Finset.univ.sup fun k : Fin m => g k n) := by
-  have hsum : ∀ s : Finset (Fin m), PolynomiallyBounded (fun n => ∑ k ∈ s, g k n) := by
-    intro s
-    induction s using Finset.induction with
-    | empty => simpa using PolynomiallyBounded.const 0
-    | insert a s ha ih => simpa [Finset.sum_insert ha] using (hg a).add ih
-  exact (hsum Finset.univ).mono_of_le fun n =>
-    Finset.sup_le fun k hk =>
-      Finset.single_le_sum (f := fun j => g j n) (fun _ _ => Nat.zero_le _) hk
-
-private theorem map_snd_evalWith_of_perfectProper {m : ℕ} [NeZero m]
-    {spec : MPC.MultiOracleSpec} {sc : MPC.Schedule m spec} {In Coins Out : Fin m → Type}
-    {P : MPC.Protocol m spec sc In Coins Out} {W : MPC.MultiOracleWorld spec}
-    {f : MPC.Functionality m In Out}
-    {S : (I : Finset (Fin m)) → MPC.CoalitionSimulator sc In Coins Out I}
-    (hPriv : MPC.PerfectSemiHonestPrivateProper P W f S) (x : (i : Fin m) → In i) :
-    (P.evalWith W x).map Prod.snd = ProbComp.eval (f x) := by
-  have hne : Finset.univ.erase (0 : Fin m) ≠ Finset.univ := fun h =>
-    (Finset.notMem_erase (0 : Fin m) Finset.univ) (h.symm ▸ Finset.mem_univ 0)
-  have h1 := congrArg (PMF.map Prod.snd) (hPriv (Finset.univ.erase 0) hne x)
-  have hlhs : (ProbComp.eval (MPC.idealJoint f (Finset.univ.erase 0)
-      (S (Finset.univ.erase 0)) x)).map Prod.snd = ProbComp.eval (f x) := by
-    simp only [MPC.eval_idealJoint, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    have hconst (a : (i : Fin m) → Out i) :
-        (ProbComp.eval (S (Finset.univ.erase 0) ((Finset.univ.erase 0).restrict x)
-          ((Finset.univ.erase 0).restrict a))).map (fun _ => a) = PMF.pure a :=
-      PMF.map_const _ _
-    simp_rw [hconst, PMF.bind_pure]
-  have hrhs : (P.realJoint W (Finset.univ.erase 0) x).map Prod.snd =
-      (P.evalWith W x).map Prod.snd := by
-    simp only [MPC.Protocol.realJoint, PMF.map_comp]
-    rfl
-  exact hrhs.symm.trans (h1.symm.trans hlhs)
 
 /-- **End-to-end 3-item instantiation of [Vadhan2016, §10.2, Theorem 10.2, pp. 78–79] via
 polynomial-time GMW in `ot14World`:** given any fixed party count `m ≥ 1` (`[NeZero m]`) and any
@@ -853,7 +763,7 @@ theorem exists_multipartyCompDP_ot14_of_polyTime (m : ℕ) [NeZero m]
     hvB_len k n xI y _ (by
       rw [ProbComp.eval_map, PMF.mem_support_map_iff]
       exact ⟨v, hv, rfl⟩)
-  refine ⟨C, viewBound, hC_code, polynomiallyBounded_finset_sup vB hvB_poly, ?_,
+  refine ⟨C, viewBound, hC_code, PolynomiallyBounded.finset_sup _ fun k _ => hvB_poly k, ?_,
     multipartyCompDP_of_semiHonestMPC (m := fun _ => m) P (fun _ => MPC.ot14World)
       (MPC.wordRandomizedFunctionality m coins inLen outLen (broadcastWord m outLen F))
       (wordMechanism m coins inLen outLen F)
@@ -866,8 +776,8 @@ theorem exists_multipartyCompDP_ot14_of_polyTime (m : ℕ) [NeZero m]
         have h1 := congrArg (PMF.map (padMap k n)) (hSimLaw k n xI y)
         rw [PMF.map_comp, PMF.map_comp] at h1
         exact (PMF.map_congr_on_support _ _ _ fun v hv =>
-          (padZeroCircuit_padDelimited (hvB_le k n) (hlen_sim n k xI y v hv)).symm).trans h1)
-      ((polynomiallyBounded_finset_sup sS hsS_poly).add (PolynomiallyBounded.const 1))
+          (padZeroCircuit_padDelimited (hlen_sim n k xI y v hv)).symm).trans h1)
+      ((PolynomiallyBounded.finset_sup _ fun k _ => hsS_poly k).add (PolynomiallyBounded.const 1))
       (fun n k xI r hr => by
         obtain ⟨c, hc, hcs⟩ := hSimCirc k n xI r hr
         exact ⟨(padZeroCircuit (2 * vB k n + 1) (2 * viewBound n + 1)).comp c,
@@ -877,7 +787,7 @@ theorem exists_multipartyCompDP_ot14_of_polyTime (m : ℕ) [NeZero m]
       superPolynomial_two_pow Crypto.negligible_zero
       (fun n k x _ _ => ((MPC.semiHonestAdvantage_eq_zero_iff _ _ _ _ _ _).mpr
         (hPriv n (Finset.univ.erase k) (hne k) x) _).le),
-    fun n x => (map_snd_evalWith_of_perfectProper (hPriv n) x).trans
+    fun n x => ((hPriv n).map_snd_evalWith x).trans
       (eval_wordRandomizedFunctionality_broadcastWord m coins inLen outLen F n x),
     hProtoPPT⟩
   intro n k x v hv
@@ -890,284 +800,9 @@ theorem exists_multipartyCompDP_ot14_of_polyTime (m : ℕ) [NeZero m]
   obtain ⟨v', hv'supp, rfl⟩ := hv'
   exact (hlen_sim n k _ y v' hv'supp).trans (hvB_le k n)
 
-/-- **Reduction from $\text{OT}_1^4$-hybrid to 1-out-of-2 bit OT (`otWorld Bool`):** composing
-`gmwOT14RandomizedProtocol` with `bcrOT1NProtocol 2 Bool` (`OT1N.lean`) realizes the exact
-broadcast functionality of any polynomial-time randomized mechanism in `otWorld Bool` with exact
-zero-error proper-coalition semi-honest privacy and identical output distribution. -/
-theorem exists_perfectSemiHonestPrivate_ot12_broadcast (m : ℕ) [NeZero m]
-    {coins inLen outLen : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
-    (hcoins : ComputableInPolyTime coins encUnary encUnary)
-    (hin : ComputableInPolyTime inLen encUnary encUnary)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    (hF : ComputableInPolyTime F (encProd encUnary encBits) encBits) :
-    ∃ C : (n : ℕ) → Circuit Boolean.signature (m * inLen n + coins n) (m * outLen n),
-      ComputableInPolyTime (fun n => (C n).code) encUnary Boolean.encCode ∧
-      (∀ n, MPC.PerfectSemiHonestPrivateProper
-        ((MPC.gmwOT14RandomizedProtocol m (coins n) (inLen n) (outLen n) (C n)).compose
-          (fun _ => MPC.bcrOT1NProtocol 2 Bool))
-        (MPC.otWorld Bool)
-        (MPC.wordRandomizedFunctionality m coins inLen outLen (broadcastWord m outLen F) n)
-        (fun I => MPC.composeSim
-          (MPC.gmwOT14RandomizedProtocol m (coins n) (inLen n) (outLen n) (C n))
-          (MPC.gmwOT14RandomizedSim m (coins n) (inLen n) (outLen n) (C n) I)
-          (fun _ => MPC.bcrOT1NSim 2 Bool))) ∧
-      (∀ n x,
-        (((MPC.gmwOT14RandomizedProtocol m (coins n) (inLen n) (outLen n) (C n)).compose
-          (fun _ => MPC.bcrOT1NProtocol 2 Bool)).evalWith (MPC.otWorld Bool) x).map Prod.snd =
-        (wordMechanism m coins inLen outLen F n x).map (fun y _ => y)) := by
-  obtain ⟨C, hC_code, _, hPriv, _, _⟩ :=
-    MPC.exists_perfectSemiHonestPrivate_ot14_of_polyTime m hcoins hin hout
-      (computableInPolyTime_broadcastWord m hout hF)
-  have hPrivOT12 := fun n =>
-    (hPriv n).compose (fun _ => MPC.perfectSemiHonestPrivate_bcrOT1N 2 Bool)
-  exact ⟨C, hC_code, hPrivOT12, fun n x =>
-    (map_snd_evalWith_of_perfectProper (hPrivOT12 n) x).trans
-      (eval_wordRandomizedFunctionality_broadcastWord m coins inLen outLen F n x)⟩
-
 end GMWInstantiation
 
-/-! ### Section 4: `O(1 / (ε n))` accuracy corollary for counting queries and inner product -/
-
-section AccuracyCorollary
-
-/-- Clamp an integer to `{0, …, n}` as a natural number. -/
-@[expose] def clampCount (n : ℕ) (z : ℤ) : ℕ :=
-  min n z.toNat
-
-/-- Encode a natural number into `BitString w` via `BitVec.ofNat`. -/
-@[expose] def encodeCountBitString (w k : ℕ) : BitString w :=
-  BitString.equivBitVec.symm (BitVec.ofNat w k)
-
-/-- Decode a `BitString w` to its unsigned natural value. -/
-@[expose] def decodeCountBitString {w : ℕ} (z : BitString w) : ℕ :=
-  (BitString.equivBitVec z).toNat
-
-theorem decodeCountBitString_encodeCountBitString {w k : ℕ} (hk : k < 2 ^ w) :
-    decodeCountBitString (encodeCountBitString w k) = k := by
-  simp [decodeCountBitString, encodeCountBitString, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hk]
-
-private theorem abs_clampCount_sub_le (n c : ℕ) (hc : c ≤ n) (z : ℤ) :
-    |((clampCount n ((c : ℤ) + z) : ℕ) : ℝ) - (c : ℝ)| ≤ |(z : ℝ)| := by
-  have hZ : |((clampCount n ((c : ℤ) + z) : ℕ) : ℤ) - (c : ℤ)| ≤ |z| := by
-    simp only [clampCount]
-    by_cases hneg : (c : ℤ) + z ≤ 0
-    · rw [Int.toNat_of_nonpos hneg, Nat.min_zero, Nat.cast_zero, zero_sub, abs_neg,
-        abs_of_nonneg (Nat.cast_nonneg c), abs_of_nonpos (by omega)]
-      omega
-    · rw [Nat.cast_min, Int.toNat_of_nonneg (le_of_not_ge hneg), abs_le]
-      rcases le_total z 0 with hz | hz
-      · rw [abs_of_nonpos hz]
-        constructor <;> omega
-      · rw [abs_of_nonneg hz]
-        constructor <;> omega
-  exact_mod_cast hZ
-
-/-- Integer-valued count `∑ i : Fin n, 1_{q (x i)}` on an `n`-row dataset. -/
-@[expose] def countQueryInt {n : ℕ} {X : Type*} (q : X → Bool) (x : Fin n → X) : ℤ :=
-  ∑ i : Fin n, if q (x i) then (1 : ℤ) else 0
-
-private theorem sensitivity_countQueryInt {n : ℕ} {X : Type*} (q : X → Bool) :
-    Sensitivity (HammingAdjacent (ι := Fin n) (X := X))
-      (fun x => (countQueryInt q x : ℝ)) 1 := by
-  intro x y hxy
-  dsimp only
-  by_cases heq : x = y
-  · subst heq
-    simp
-  · obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
-    have hdiff : countQueryInt q x - countQueryInt q y =
-        (if q (x i) then (1 : ℤ) else 0) - (if q (y i) then (1 : ℤ) else 0) := by
-      simp only [countQueryInt, ← Finset.sum_sub_distrib]
-      refine Finset.sum_eq_single i (fun j _ hj => ?_) (fun h => absurd (Finset.mem_univ i) h)
-      rw [hxy.eq_of_ne hi hj, sub_self]
-    have habs : |(countQueryInt q x - countQueryInt q y : ℤ)| ≤ 1 := by
-      rw [hdiff]
-      cases q (x i) <;> cases q (y i) <;> decide
-    exact_mod_cast habs
-
-/-- **Clamped discrete Laplace counting-query mechanism** releasing `min n (max 0 (count + Z))`
-where `Z ← discreteLaplace (1 / ε)`, encoded into `Nat.clog 2 (n + 1)` bits. -/
-@[expose] noncomputable def clampedDiscreteLaplaceCount {X : Type*} (q : X → Bool) {ε : ℝ}
-    (hε : 0 < ε) (n : ℕ) (x : Fin n → X) : PMF (BitString (Nat.clog 2 (n + 1))) :=
-  (addNoise (countQueryInt q) (discreteLaplace (1 / ε) (by positivity)) x).map
-    (fun z => encodeCountBitString (Nat.clog 2 (n + 1)) (clampCount n z))
-
-/-- `clampedDiscreteLaplaceCount` is information-theoretically `(ε, 0)`-differentially private
-under `HammingAdjacent`. -/
-theorem differentiallyPrivate_clampedDiscreteLaplaceCount {X : Type*} (q : X → Bool) {ε : ℝ}
-    (hε : 0 < ε) (n : ℕ) :
-    DifferentiallyPrivate (HammingAdjacent (ι := Fin n) (X := X))
-      (clampedDiscreteLaplaceCount q hε n) ε 0 :=
-  (differentiallyPrivate_addNoise_discreteLaplace one_pos (sensitivity_countQueryInt q) hε).map _
-
-/-- `clampedDiscreteLaplaceCount` is computationally `ε`-differentially private under
-single-party changes `∃ k, PartyAdjacent (fun _ _ => True) k`. -/
-theorem computationallyDifferentiallyPrivate_clampedDiscreteLaplaceCount {X : Type*} (q : X → Bool)
-    {ε : ℝ} (hε : 0 < ε) :
-    ComputationallyDifferentiallyPrivate
-      (fun n (x x' : Fin n → X) => ∃ k : Fin n, PartyAdjacent (fun _ _ => True) k x x')
-      (clampedDiscreteLaplaceCount q hε) ε := by
-  refine ComputationallyDifferentiallyPrivate.of_differentiallyPrivate Crypto.negligible_zero
-    fun n => (differentiallyPrivate_clampedDiscreteLaplaceCount q hε n).mono_adj ?_
-  rintro x x' ⟨k, _, hother⟩ i hi j hj
-  have hik : i = k := by
-    by_contra hne
-    exact hi (hother i hne)
-  have hjk : j = k := by
-    by_contra hne
-    exact hj (hother j hne)
-  exact hik.trans hjk.symm
-
-/-- **Exact `O(1 / (ε n))` accuracy bound for `clampedDiscreteLaplaceCount`** ([Vadhan2016, §10.2,
-p. 79]): for every `n ≠ 0`, `ε > 0`, `β > 0`, and dataset `x : Fin n → X`, the decoded normalized
-estimate exceeds error `Real.log (2 / β) / (ε * n)` with probability at most `β`. -/
-theorem clampedDiscreteLaplaceCount_error_le {X : Type*} (q : X → Bool) {ε : ℝ} (hε : 0 < ε)
-    {n : ℕ} (hn : n ≠ 0) {β : ℝ} (hβ : 0 < β) (x : Fin n → X) :
-    (clampedDiscreteLaplaceCount q hε n x).toOuterMeasure
-      {z | Real.log (2 / β) / (ε * n) <
-        |(decodeCountBitString z : ℝ) / n - (countQueryInt q x : ℝ) / n|} ≤
-      ENNReal.ofReal β := by
-  by_cases hβ2 : 2 < β
-  · exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (by
-      rw [← ENNReal.ofReal_one]
-      exact ENNReal.ofReal_le_ofReal (by linarith))
-  · have ha0 : 0 ≤ Real.log (2 / β) / ε :=
-      div_nonneg (Real.log_nonneg ((one_le_div hβ).mpr (not_lt.mp hβ2))) hε.le
-    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
-    have hcount_le : (Finset.univ.filter fun i : Fin n => q (x i) = true).card ≤ n :=
-      (Finset.card_filter_le _ _).trans (by simp)
-    have hcount_eq : countQueryInt q x =
-        ((Finset.univ.filter fun i : Fin n => q (x i) = true).card : ℤ) := by
-      simp [countQueryInt, Finset.sum_boole]
-    have hpow : n < 2 ^ Nat.clog 2 (n + 1) :=
-      Nat.lt_of_succ_le (Nat.le_pow_clog Nat.one_lt_two (n + 1))
-    rw [clampedDiscreteLaplaceCount, addNoise_eq_map, PMF.map_comp, PMF.toOuterMeasure_map_apply]
-    have hsub :
-        ((fun z => encodeCountBitString (Nat.clog 2 (n + 1))
-          (clampCount n (countQueryInt q x + z))) ⁻¹'
-          {z | Real.log (2 / β) / (ε * n) <
-            |(decodeCountBitString z : ℝ) / n - (countQueryInt q x : ℝ) / n|}) ⊆
-        {z : ℤ | Real.log (2 / β) / ε < |(z : ℝ)|} := by
-      intro z hz
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq] at hz ⊢
-      rw [decodeCountBitString_encodeCountBitString
-        (lt_of_le_of_lt (Nat.min_le_left _ _) hpow :
-          clampCount n (countQueryInt q x + z) < 2 ^ Nat.clog 2 (n + 1))] at hz
-      have hdiv : |((clampCount n (countQueryInt q x + z) : ℕ) : ℝ) / n -
-          (countQueryInt q x : ℝ) / n| ≤ |(z : ℝ)| / n := by
-        rw [← sub_div, abs_div, abs_of_pos hn_pos]
-        exact div_le_div_of_nonneg_right
-          (hcount_eq ▸ abs_clampCount_sub_le n _ hcount_le z) hn_pos.le
-      have hlt : (Real.log (2 / β) / ε) / n < |(z : ℝ)| / n := by
-        have hrew : (Real.log (2 / β) / ε) / n = Real.log (2 / β) / (ε * n) := by field_simp
-        exact hrew.symm ▸ lt_of_lt_of_le hz hdiv
-      exact (div_lt_div_iff_of_pos_right hn_pos).mp hlt
-    refine (MeasureTheory.measure_mono hsub).trans
-      ((discreteLaplace_toOuterMeasure_lt_abs_le (1 / ε) (by positivity) ha0).trans
-        (ENNReal.ofReal_le_ofReal ?_))
-    have hexp : -(Real.log (2 / β) / ε) / (1 / ε) = -Real.log (2 / β) := by field_simp
-    rw [hexp, Real.exp_neg, Real.exp_log (div_pos two_pos hβ)]
-    field_simp
-    exact le_rfl
-
-/-- **Multiparty CDP `O(1 / (ε n))` counting-query accuracy corollary** ([Vadhan2016, §10.2,
-p. 79]): any `n`-party semi-honest MPC protocol realizing the broadcast functionality of
-`clampedDiscreteLaplaceCount q hε` with polynomial-size randomized simulators and negligible
-distinguishing advantage against superpolynomial-size circuits is computationally `ε`-multiparty DP
-(`MultipartyCompDP` in the local-input `n`-party model) and, whenever its output distribution
-matches `clampedDiscreteLaplaceCount q hε`, achieves error at most `Real.log (2 / β) / (ε * n)`
-with probability at least `1 - β` for every `n ≠ 0`, `ε > 0`, and `β > 0`. -/
-theorem multipartyCompDP_countingQuery_accuracy {X : Type} (q : X → Bool) {ε : ℝ} (hε : 0 < ε)
-    {spec : ℕ → MPC.MultiOracleSpec} {sc : ∀ n, MPC.Schedule n (spec n)}
-    {Coins : ∀ n, Fin n → Type} {viewLen : ℕ → ℕ}
-    (P : ∀ n, MPC.Protocol n (spec n) (sc n) (fun _ => X) (Coins n)
-      (fun _ => BitString (Nat.clog 2 (n + 1))))
-    (W : ∀ n, MPC.MultiOracleWorld (spec n))
-    (f : ∀ n, MPC.Functionality n (fun _ => X) (fun _ => BitString (Nat.clog 2 (n + 1))))
-    (hf : ∀ n x, ProbComp.eval (f n x) =
-      (clampedDiscreteLaplaceCount q hε n x).map (fun y _ => y))
-    (S : ∀ n (k : Fin n), MPC.CoalitionSimulator (sc n) (fun _ => X) (Coins n)
-      (fun _ => BitString (Nat.clog 2 (n + 1))) (Finset.univ.erase k))
-    (encView : ∀ n (k : Fin n),
-      ((i : Finset.univ.erase k) → MPC.PartyView (fun _ => X) (Coins n) (sc n) i.val) →
-        BitString (viewLen n))
-    {Ω : ℕ → Type*} (μ : ∀ n (k : Fin n), ((i : Finset.univ.erase k) → X) → PMF (Ω n))
-    (simDet : ∀ n (k : Fin n), ((i : Finset.univ.erase k) → X) →
-      Ω n → BitString (Nat.clog 2 (n + 1)) → BitString (viewLen n))
-    (hSimLaw : ∀ n (k : Fin n) xI y,
-      (ProbComp.eval (S n k xI (fun _ => y))).map (encView n k) =
-        (μ n k xI).map (simDet n k xI · y))
-    {simSize : ℕ → ℕ} (hSimSize : PolynomiallyBounded simSize)
-    (hSimCirc : ∀ n (k : Fin n) xI, ∀ ω ∈ (μ n k xI).support,
-      ∃ c : Circuit Boolean.signature (Nat.clog 2 (n + 1)) (viewLen n),
-        c.Computes Boolean.interpretation (simDet n k xI ω) ∧ c.size ≤ simSize n)
-    {sSim : ℕ → ℕ} {δSim : ℕ → ℝ≥0} (hsSim : SuperPolynomial sSim) (hδSim : Crypto.Negligible δSim)
-    (hInd : ∀ n (k : Fin n) x, ∀ T ∈ circuitTests (viewLen n) (sSim n),
-      MPC.semiHonestAdvantage (P n) (W n) (f n) (Finset.univ.erase k) (S n k) x
-        (fun r => pure (T (encView n k r.1))) ≤ δSim n)
-    (hOut : ∀ n (i : Fin n) x,
-      ((P n).evalWith (W n) x).map (fun r => r.2 i) = clampedDiscreteLaplaceCount q hε n x) :
-    MultipartyCompDP (m := id) (fun _ _ _ => True)
-      (fun n k x => ((P n).realJoint (W n) (Finset.univ.erase k) x).map (encView n k ∘ Prod.fst))
-      ε ∧
-    ∀ {n : ℕ}, n ≠ 0 → ∀ (i : Fin n) {β : ℝ}, 0 < β → ∀ x : Fin n → X,
-      (((P n).evalWith (W n) x).map (fun r => r.2 i)).toOuterMeasure
-        {z | Real.log (2 / β) / (ε * n) <
-          |(decodeCountBitString z : ℝ) / n - (countQueryInt q x : ℝ) / n|} ≤
-        ENNReal.ofReal β := by
-  refine ⟨multipartyCompDP_of_semiHonestMPC P W f (clampedDiscreteLaplaceCount q hε) hf S encView
-    (computationallyDifferentiallyPrivate_clampedDiscreteLaplaceCount q hε) μ simDet hSimLaw
-    hSimSize hSimCirc hsSim hδSim hInd, ?_⟩
-  intro n hn i β hβ x
-  rw [hOut n i x]
-  exact clampedDiscreteLaplaceCount_error_le q hε hn hβ x
-
-/-- Integer-valued inner product `∑ i : Fin n, 1_{x 0 i && x 1 i}` of two parties' `n`-bit
-vectors. -/
-@[expose] def innerProdCountInt {n : ℕ} (x : Fin 2 → Fin n → Bool) : ℤ :=
-  countQueryInt (fun p : Bool × Bool => p.1 && p.2) (fun i => (x 0 i, x 1 i))
-
-/-- **Clamped discrete Laplace two-party normalized inner-product mechanism**: party `0` holds
-`x 0 : Fin n → Bool`, party `1` holds `x 1 : Fin n → Bool`, and the mechanism releases the clamped
-noisy inner product in `BitString (Nat.clog 2 (n + 1))`. -/
-@[expose] noncomputable def clampedDiscreteLaplaceInnerProduct {ε : ℝ} (hε : 0 < ε) (n : ℕ)
-    (x : Fin 2 → Fin n → Bool) : PMF (BitString (Nat.clog 2 (n + 1))) :=
-  clampedDiscreteLaplaceCount (fun p : Bool × Bool => p.1 && p.2) hε n (fun i => (x 0 i, x 1 i))
-
-/-- `clampedDiscreteLaplaceInnerProduct` is computationally `ε`-DP under single-party
-`HammingAdjacent` changes and achieves `Real.log (2 / β) / (ε * n)` error for every `n ≠ 0`,
-`ε > 0`, and `β > 0` ([Vadhan2016, §10.2, p. 79]). -/
-theorem clampedDiscreteLaplaceInnerProduct_cdp_and_error {ε : ℝ} (hε : 0 < ε) :
-    ComputationallyDifferentiallyPrivate
-      (fun n (x x' : Fin 2 → Fin n → Bool) =>
-        ∃ k : Fin 2, PartyAdjacent HammingAdjacent k x x')
-      (clampedDiscreteLaplaceInnerProduct hε) ε ∧
-    ∀ {n : ℕ}, n ≠ 0 → ∀ {β : ℝ}, 0 < β → ∀ x : Fin 2 → Fin n → Bool,
-      (clampedDiscreteLaplaceInnerProduct hε n x).toOuterMeasure
-        {z | Real.log (2 / β) / (ε * n) <
-          |(decodeCountBitString z : ℝ) / n - (innerProdCountInt x : ℝ) / n|} ≤
-        ENNReal.ofReal β := by
-  refine ⟨ComputationallyDifferentiallyPrivate.of_differentiallyPrivate Crypto.negligible_zero
-    fun n => ?_, fun {_} hn {_} hβ x =>
-      clampedDiscreteLaplaceCount_error_le (fun p : Bool × Bool => p.1 && p.2) hε hn hβ _⟩
-  intro x x' hxx' S
-  refine differentiallyPrivate_clampedDiscreteLaplaceCount
-    (fun p : Bool × Bool => p.1 && p.2) hε n ?_ S
-  obtain ⟨k, hk, hother⟩ := hxx'
-  intro i hi j hj
-  fin_cases k
-  · have h1 : x 1 = x' 1 := hother 1 (by decide)
-    have hne_i : x 0 i ≠ x' 0 i := fun h0 => hi (Prod.ext h0 (congrFun h1 i))
-    have hne_j : x 0 j ≠ x' 0 j := fun h0 => hj (Prod.ext h0 (congrFun h1 j))
-    exact hk hne_i hne_j
-  · have h0 : x 0 = x' 0 := hother 0 (by decide)
-    have hne_i : x 1 i ≠ x' 1 i := fun h1 => hi (Prod.ext (congrFun h0 i) h1)
-    have hne_j : x 1 j ≠ x' 1 j := fun h1 => hj (Prod.ext (congrFun h0 j) h1)
-    exact hk hne_i hne_j
-
-end AccuracyCorollary
-
-/-! ### Section 5: Non-vacuous positive and falsification witnesses -/
+/-! ### Section 4: Non-vacuous positive and falsification witnesses -/
 
 section Witnesses
 
@@ -1252,20 +887,6 @@ private example :
       (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1) hF_pt
       (ComputationallyDifferentiallyPrivate.of_differentiallyPrivate Crypto.negligible_zero hdp)
   exact ⟨C, viewBound, hC_code, hvB, hMCDP, hOut, hPPT⟩
-
--- Positive witness 2: `clampedDiscreteLaplaceCount` gives computational `1`-DP and concrete
--- quantitative accuracy at `n = 10`, `ε = 1`, `β = 1 / 4` on the all-`true` dataset.
-private example :
-    ComputationallyDifferentiallyPrivate
-      (fun n (x x' : Fin n → Bool) => ∃ k : Fin n, PartyAdjacent (fun _ _ => True) k x x')
-      (clampedDiscreteLaplaceCount id zero_lt_one) 1 ∧
-    (clampedDiscreteLaplaceCount id zero_lt_one 10 (fun _ : Fin 10 => true)).toOuterMeasure
-      {z | Real.log (2 / (1 / 4 : ℝ)) / (1 * (10 : ℕ)) <
-        |(decodeCountBitString z : ℝ) / (10 : ℕ) -
-          (countQueryInt id (fun _ : Fin 10 => true) : ℝ) / (10 : ℕ)|} ≤
-      ENNReal.ofReal (1 / 4 : ℝ) :=
-  ⟨computationallyDifferentiallyPrivate_clampedDiscreteLaplaceCount id zero_lt_one,
-    clampedDiscreteLaplaceCount_error_le id zero_lt_one (by decide) (by norm_num) _⟩
 
 -- Falsification witness: a 2-party protocol whose passive-adversary view for `k = 0` directly
 -- exposes party `0`'s raw input bit fails `MultipartyCompDP` for every `ε : ℝ`, witnessed by a
