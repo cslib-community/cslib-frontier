@@ -837,7 +837,7 @@ open scoped Classical in
 
 open scoped Classical in
 /-- Lifting step bound for a range-ticket certificate. -/
-private theorem step_bound (st : Stable H F) (hc : Cubic H) (hd : 4 * t ≤ d)
+public theorem step_bound (st : Stable H F) (hc : Cubic H) (hd : 4 * t ≤ d)
     (hr : 3 ≤ t) (hn : t ≤ Fintype.card I) (hb : b = 1000 * Nat.clog 2 (Fintype.card I))
     (room : (cap + 1) * t ≤ d) (ticket : RangeTicket cap H Γ P C s) (cost : s < 2 ^ t) :
     ∃ M : Finset (Term I b), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
@@ -934,7 +934,7 @@ public theorem Ticket.of_semantic {φ : CNF (Bit I b)} (ok : LocalCNF H Γ P C �
   · exact .inr step
 
 /-- Every ticket hits an available source term. -/
-private theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bool}
+public theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bool}
     (hp : Holds P z) (hc : Holds C z) : ∃ T, Available H Γ T ∧ Holds T z := by
   classical
   cases pr with

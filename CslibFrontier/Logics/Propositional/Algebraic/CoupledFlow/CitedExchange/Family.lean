@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Engines
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Tree
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SemanticExchange
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
 
 /-!
 # Cited Res(⊕) exchange: `Family`
@@ -30,28 +32,7 @@ variable {I J : Type} [Fintype I] {w b d t s : ℕ} {H : I → Finset J}
 
 variable {r : ℕ}
 open Classical in
-/-- The factor from the base instance size, before scaling the width. -/
-theorem size_bound {N d : ℕ} (hd : 0 < d)
-    (card : N = 39 * (6000000 * d * (Nat.log 2 (2 * (48 * d + 1)) + 2) + 96 * d)) :
-    N ≤ d * (10 ^ 9 * (Nat.log 2 N + 2)) := by
-  have logle := Nat.log_mono_right (b := 2) (show 2 * (48 * d + 1) ≤ N by omega)
-  have step := Nat.mul_le_mul_left (6000000 * d) (Nat.add_le_add_right logle 2)
-  simp only [Nat.mul_assoc,Nat.mul_add] at step card ⊢
-  rw [Nat.mul_left_comm d (10 ^ 9)]
-  omega
-
-open Classical in
-/-- Transfer a linear-in-N width up to the factor L to the common exponent. -/
-theorem rate_lower {N q : ℕ} {L : ℝ} (np : 0 < N) (lp : 0 < L)
-    (bound : (N : ℝ) ≤ q * L) :
-    (N : ℝ) / (2 * (Majority.bits w:ℝ) * L^(w + 1)) ≤ rate w N q := by
-  unfold rate Majority.mass
-  rw [mul_comm (2 * (Majority.bits w:ℝ)), ← div_div]
-  refine div_le_div_of_nonneg_right ?_ (by positivity)
-  rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm (N : ℝ), ← pow_succ, ← mul_pow]
-  exact pow_le_pow_left₀ (by positivity) bound _
-open Classical in
-theorem effective (d w : ℕ) :
+private theorem effective (d w : ℕ) :
     ∃ r : ℕ, 0 < r ∧ d ≤ r * (3 * scale w) ∧ (r = 1 ∨ (3 ≤ r ∧ scale w * r ≤ d)) := by
   have sp : 0 < scale w := by unfold scale; omega
   have h := Nat.lt_mul_div_succ d sp
@@ -64,7 +45,7 @@ theorem effective (d w : ℕ) :
   rw [one_mul,mul_comm 3]
   exact Nat.mul_le_mul_left _ (by omega)
 open Classical in
-theorem exp_rate_le {N : ℕ} (pos : 0 < w) (np : 0 < N) (cap : t ≤ N) :
+private theorem exp_rate_le {N : ℕ} (pos : 0 < w) (np : 0 < N) (cap : t ≤ N) :
     Real.exp (rate w N t) ≤ ((4 : ℝ)/3)^t := by
   have ratio := rate_le_prune pos np cap
   have bp : 0 < Majority.bits w := Nat.succ_pos _

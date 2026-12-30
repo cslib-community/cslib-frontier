@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Fixed
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Count
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SwitchedIndex
+public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Data.BitString.ZModTwo
 
 /-!
 # Cited Res(⊕) exchange: `Fiber`
@@ -19,9 +22,9 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExch
 namespace Cslib.Logic.PL.CoupledFlow.CitedExchange.Persistent
 noncomputable section
 open Finset Cslib Cslib.BitString Cslib.Logic.PL Cslib.Logic.PL.PC
-open Cslib.Logic.PL.CoupledFlow Cslib.Logic.PL.SemanticPC
+open Cslib.Logic.PL.CoupledFlow
 open Cslib.Logic.PL.CoupledFlow.SwitchedIndex
-open Cslib.Logic.PL.CoupledFlow.Majority Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined
+open Cslib.Logic.PL.CoupledFlow.Majority
 variable {I J : Type} {w b d t s : ℕ} {H : I → Finset J}
   {F : Set (Pattern I d)} {a : Pattern I d} {ρ : I → Mode}
   {P C T : Term I b} {Γ : Set (Term I b)}
@@ -30,11 +33,6 @@ open Classical in
 /-- A binary linear form with arbitrary support. -/
 def dot {V : Type} (S : Finset V) (x : V → Bool) : K₂ :=
   ∑ j ∈ S, bitVal K₂ (x j)
-open Classical in
-private def asBool (c : K₂) := decide (c = 1)
-open Classical in
-private theorem asBool_val (c : K₂) : bitVal K₂ (asBool c) = c := by
-  exact (by decide : ∀ a : ZMod 2, bitVal K₂ (asBool a) = a) c
 open Classical in
 private def put (p : Fin (b + 1)) (v : Bool) (x : Fin b → Bool) : Fin (b + 1) → Bool :=
   Fin.insertNth (α := fun _ => Bool) p v x
@@ -55,9 +53,9 @@ open Classical in
 private theorem fix_dot {V : Type} [DecidableEq V] {S : Finset V} {p : V} (hp : p ∈ S)
     (x y : V → Bool) (c : K₂)
     (other : ∀ j, j ≠ p → y j = x j)
-    (atp : y p = asBool (c - dot (S.erase p) x)) : dot S y = c := by
+    (atp : y p = bitEquiv (c - dot (S.erase p) x)) : dot S y = c := by
   unfold dot
-  rw [← sum_erase_add _ _ hp,atp,asBool_val]
+  rw [← sum_erase_add _ _ hp,atp,bitVal_zmod_two_bitEquiv]
   have e : ∑ j ∈ S.erase p, bitVal K₂ (y j) = dot (S.erase p) x :=
     sum_congr rfl fun j hj => by rw [other j (mem_erase.mp hj).1]
   rw [e,add_sub_cancel]
@@ -70,13 +68,13 @@ private theorem address_fiber {S : Finset (Fin (b + 1))} (non : S.Nonempty) (c :
       ∀ x, dot S (e x) = c := by
   obtain ⟨p,hp⟩ := non
   let v (x : Fin b → Bool) := put p false x
-  let f (x : Fin b → Bool) := asBool (c - dot (S.erase p) (v x))
+  let f (x : Fin b → Bool) := bitEquiv (c - dot (S.erase p) (v x))
   refine ⟨_,put_inj p f,put_lin p f ?_,fun x => ?_⟩
   · have le := sum_mem_lowDegree (S.erase p)
       (f := fun j x => bitVal K₂ (v x j)) (fun j _ =>
         put_lin p (fun _ => false) (const_mem_lowDegree 1 _) j)
     have h := Submodule.sub_mem _ (const_mem_lowDegree 1 c) le
-    simpa only [f,asBool_val,dot,Pi.sub_def,Finset.sum_apply] using h
+    simpa only [f,bitVal_zmod_two_bitEquiv,dot,Pi.sub_def,Finset.sum_apply] using h
   · refine fix_dot hp (v x) _ _ ?_ (by simp only [put,Fin.insertNth_apply_same,f])
     intro j
     induction j using Fin.succAboveCases p with
@@ -118,7 +116,7 @@ private theorem table_fiber {D : Finset (Addr (b + 1))} {p : Addr (b + 1)} (hp :
     ∃ B : DataWord b → DataWord (b + 1), (∀ x y, B y (A x) = y x) ∧
       ∀ y, dot D (B y) = c := by
   let raw (y : DataWord b) := Function.extend A y (fun _ => false)
-  let B (y : DataWord b) := Function.update (raw y) p (asBool (c - dot (D.erase p) (raw y)))
+  let B (y : DataWord b) := Function.update (raw y) p (bitEquiv (c - dot (D.erase p) (raw y)))
   refine ⟨B,fun x y => ?_,fun y => ?_⟩
   · unfold B raw
     rw [Function.update_of_ne (miss x),inj.extend_apply]

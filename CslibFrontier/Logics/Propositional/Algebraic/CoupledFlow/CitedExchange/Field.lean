@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Algebra
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 
 /-!
 # Cited Res(⊕) exchange: `Field`
@@ -53,7 +54,7 @@ theorem rejects_of_prior {P T : Term I b} {Γ : Set (Term I b)} (prior : Prior H
 open Classical in
 /-- Pull a cited polynomial back to the base. Its nonzero set may be global.
 A smaller indicator of the projected nonzero set acts as a local multiplier. -/
-theorem local_factor (a : Pattern I d) (F : Set (Pattern I d)) {S : Finset I}
+private theorem local_factor (a : Pattern I d) (F : Set (Pattern I d)) {S : Finset I}
     {p : (I → Bool) → K} (deg : p ∈ lowDegree K I t) (cap : #S + t ≤ d)
     (bad : ∀ x, Allowed H F a S x → ∀ y, p y ≠ 0 → (∀ i ∈ S, y i = x i) → False) :
     ∃ g : MvPolynomial I K, Input H F a g ∧ g.totalDegree ≤ d ∧
@@ -64,7 +65,7 @@ theorem local_factor (a : Pattern I d) (F : Set (Pattern I d)) {S : Finset I}
     fun ⟨z,hz,h⟩ => ⟨z,hz,fun i hi => (h i hi).trans (he i hi)⟩
   have dep (x y : I → Bool) (he : ∀ i ∈ S, x i = y i) : u x = u y :=
     if_congr ⟨move he,move (fun i h => (he i h).symm)⟩ rfl rfl
-  have low := local_low (le_refl #S) dep
+  have low := mem_lowDegree_of_dependsOn dep (le_refl #S)
   have rep := low
   rw [lowDegree_eq_map_restrictTotalDegree] at rep
   obtain ⟨g,hg,e⟩ := rep
@@ -115,8 +116,7 @@ theorem field_step_of {O : Type} {ok : O → Prop} {sat : O → Domain I (b + 1)
   refine projected_of_local st (r := t) (by omega) (k := 0) (by omega)
     (.start (B := []) pr) one z (by simp) low ?_ ?_
   · intro l
-    apply local_low (U := {owner l.1}) (by simp)
-    intro x y he
+    refine mem_lowDegree_of_dependsOn (S := {owner l.1}) (fun x y he => ?_) (by simp)
     rw [pe,pe,eval_X,eval_X]
     have eq := local_bit ρ (fun i => pair i (x i)) (fun i => pair i (y i)) l.1
       (by rw [he _ (mem_singleton_self _)])

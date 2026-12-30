@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Citations
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Exceptional
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.SafeBank
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.CitedSemantic
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Persistence
 
 /-!
 # Cited Res(⊕) exchange: `Lower`
@@ -32,6 +36,22 @@ open Cslib.Communication.Lifting
 variable [Fintype I]
 
 open Classical in
+private theorem field_step {K : Type} [Field K] (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
+    (prior : Localized H Γ Q F ρ P t) (f : Frame F ρ P D t m)
+    {G ls : List (MvPolynomial (Literal (Bit I (b + 1))) K)}
+    (input : ∀ p ∈ G, Polynomial H Γ Q D p) (pr : PC.IsProof G ls) (one : 1 ∈ ls)
+    (short : ∀ T ∈ footprint ls, Short ρ t T) : False :=
+  field_step_of (ok := (· ∈ Pool H Γ Q)) (sat := id) st hd hr prior f input pr one short
+
+open Classical in
+private theorem counter_step (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
+    (hn : 4 * t ≤ Fintype.card I) (hb : 24 * Nat.clog 2 (Fintype.card I) ≤ m ∧ m ≤ addrLen
+      (Fintype.card I))
+    (prior : Localized H Γ Q F ρ P t) (f : Frame F ρ P D t m)
+    (pr : Cited.Counter H Γ Q D s) : 2^t ≤ s :=
+  counter_step_of (ok := (· ∈ Pool H Γ Q)) (sat := id) st hd hr hn hb prior f pr
+
+open Classical in
 /-- Single-premise weakenings of trace inputs need no rank restriction. -/
 def Permit (H : I → Finset J) (m t : ℕ) (q : Message I b) :=
   Writable m t q ∨ ∃ c ∈ traceCNF H b, ∀ z, c.eval z = true → z ∈ region q
@@ -44,15 +64,15 @@ theorem copy_permitted {c : Clause (Bit I (b + 1))} (hc : c ∈ traceCNF H (b + 
     Permit H m t (clauseToLinClause c) :=
   .inr ⟨c,hc,fun _ hit => (holds_clauseToLinClause_iff _ _).mpr hit⟩
 open Classical in
-theorem check (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
+private theorem check (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
     (wide : Majority.bits w ≤ m) (hd : scale w * t ≤ d)
     (hr : 3 ≤ t) (hn : 4 * t ≤ Fintype.card I) (hb : 24 * Nat.clog 2
       (Fintype.card I) ≤ m ∧ m ≤ addrLen (Fintype.card I))
     (pr : Cert w H Γ Q D s) (cost : Budget w (Fintype.card I) t s) :
     ∃ M : Finset (Term I (b + 1)), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
-      Short ρ t P → Bank F ρ t P Γ → Kept F ρ P Q t → Frame F ρ P D t m → False := by
+      Short ρ t P → Valid F ρ t P Γ → Kept F ρ P Q t → Frame F ρ P D t m → False := by
   have room := (scale_min w t).trans hd
-  have old {ρ} (hp : Short ρ t P) (bank : Bank F ρ t P Γ) : Prior H Γ F ρ P t :=
+  have old {ρ} (hp : Short ρ t P) (bank : Valid F ρ t P Γ) : Prior H Γ F ρ P t :=
     fun _ => row_safe st hc hr (by omega) hp bank
   cases pr with
   | count p =>

@@ -9,12 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Sources
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Basis
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Semantic
 
 /-!
 # Cited Res(⊕) exchange: `CitedSemantic`
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.CoupledFlow.CitedExchange.Cited
 open Cslib.Logic.PL.CoupledFlow.CitedExchange.AffineBank
@@ -34,18 +37,18 @@ variable [Fintype I]
 open Classical in
 /-- For testing an earlier premise only its existential projection to
 the rejecting scope is needed. -/
-def shadow (S : Finset I) (A : Set (Word w I)) :=
+private def shadow (S : Finset I) (A : Set (Word w I)) :=
   {z : Word w I | ∃ y ∈ A, ∀ i ∈ S, ∀ j, z (i, j) = y (i, j)}
 
 omit [Fintype I] in
 open Classical in
-theorem shadow_congr {S : Finset I} {A : Set (Word w I)} {x y : Word w I}
+private theorem shadow_congr {S : Finset I} {A : Set (Word w I)} {x y : Word w I}
     (e : ∀ i ∈ S, ∀ j, x (i, j) = y (i, j)) : x ∈ shadow S A → y ∈ shadow S A := by
   rintro ⟨z,hz,he⟩
   exact ⟨z,hz,fun i hi j => (e i hi j).symm.trans (he i hi j)⟩
 omit [Fintype I] in
 open Classical in
-theorem shadow_flat [Finite I] (S : Finset I) {A : Set (Word w I)} (h : Flat A) :
+private theorem shadow_flat [Finite I] (S : Finset I) {A : Set (Word w I)} (h : Flat A) :
     Flat (shadow S A) := by
   let := Fintype.ofFinite I
   let V := (univ : Finset (Raw w I)).filter (fun l => l.1 ∉ S)
@@ -59,12 +62,12 @@ theorem shadow_flat [Finite I] (S : Finset I) {A : Set (Word w I)} (h : Flat A) 
 
 open Classical in
 /-- All short projected axioms licensed by the public invariant. -/
-def Laws (F : Set (Pattern I d)) (a : Pattern I d) (t w : ℕ) : Set (Fn (Raw w I)) :=
+private def Laws (F : Set (Pattern I d)) (a : Pattern I d) (t w : ℕ) : Set (Fn (Raw w I)) :=
   {g | g ∈ lowDegree K₂ (Raw w I) (3 * t*Majority.bits w) ∧
     (∀ S : Finset (Raw w I), Good S → ∀ T, (fun x => g (pick S T x)) ∈ Local K₂ H F a) ∧
     ∀ B, g ∈ B → Repr w B g}
 open Classical in
-theorem law_cover (f : Frame F ρ P D t m) (pos : 0 < w)
+private theorem law_cover (f : Frame F ρ P D t m) (pos : 0 < w)
     (wide : Majority.bits w ≤ m) (hd : 4 * t ≤ d) (prior : Localized H Γ Q F ρ P t) :
     ∀ A ∈ Set.preimage (f.project wide) '' Inputs H Γ Q D,
       ∃ g ∈ Laws (H := H) F f.a t w, Z g ⊆ A := by
@@ -85,10 +88,10 @@ theorem law_cover (f : Frame F ρ P D t m) (pos : 0 < w)
     exact ((by decide : ∀ v : ZMod 2, v ≠ 0 →
       v = 1) _ h).trans ((by decide : ∀ v : ZMod 2, v ≠ 0 → v = 1) _ (same.mp h)).symm
   refine ⟨p.eval,⟨?_,?_,?_⟩,?_⟩
-  · refine local_low (U := V ×ˢ (univ : Finset (Fin (Majority.bits w)))) ?_ ?_
-    · rw [card_product,card_univ,Fintype.card_fin]
-      exact Nat.mul_le_mul_right _ (by omega)
-    exact fun x y h => cmp x y (fun i hi j => h _ (mem_product.mpr ⟨hi,mem_univ _⟩))
+  · refine mem_lowDegree_of_dependsOn (S := V ×ˢ (univ : Finset (Fin (Majority.bits w))))
+      (fun x y h => cmp x y (fun i hi j => h _ (mem_product.mpr ⟨hi,mem_univ _⟩))) ?_
+    rw [card_product,card_univ,Fintype.card_fin]
+    exact Nat.mul_le_mul_right _ (by omega)
   · intro S good T
     refine ⟨f.a.vars ∪ V,(card_union_le _ _).trans (by have := f.small; omega),?_,?_⟩
     · intro x y he
@@ -131,10 +134,10 @@ theorem semantic (st : Stable H F) (pos : 0 < w)
     (frame : Frame F ρ P D t m) :
     Real.exp (loss w * Majority.mass w (Fintype.card I) t) ≤ 4 * (topProductTerms π).ncard := by
   let φ := frame.project wide
-  let L := fun i => restrictLine φ (π i)
+  let L := fun i => pullbackSigmaPiSigmaPi φ (π i)
   have der : IsSemanticRefutation (Set.preimage φ '' Inputs H Γ Q D)
       (fun i => Z (L i).eval) := by
-    simp only [L,restrictLine_eval,Z,Function.comp_apply]
+    simp only [L,Z,eval_pullbackSigmaPiSigmaPi]
     exact valid.preimage φ
   have room := (scale_min w t).trans hd
   let G := Laws (H := H) F frame.a t w
@@ -143,10 +146,10 @@ theorem semantic (st : Stable H F) (pos : 0 < w)
   obtain ⟨m,σ,degree,ref,cost⟩ := strengthen L
     (restrict_degree φ π (frame.linear wide) hw) der (law_cover frame pos wide (by omega) prior)
     (fun g hg => hg.2.2)
-  have lower := term_bound pos proj (local_hard st frame.safe (by omega)) low hd (by omega) hn
+  have lower := term_bound pos proj (local_hard st frame.safe) low hd hn
     σ degree ref
   refine lower.trans ?_
-  have le := cost.trans (Nat.mul_le_mul_left 2 (restrict_cost φ π))
+  have le := cost.trans (Nat.mul_le_mul_left 2 (ncard_topProductTerms_pullback_le φ π))
   exact_mod_cast (show 2 * (topProductTerms σ).ncard ≤ 4 * (topProductTerms π).ncard by omega)
 
 

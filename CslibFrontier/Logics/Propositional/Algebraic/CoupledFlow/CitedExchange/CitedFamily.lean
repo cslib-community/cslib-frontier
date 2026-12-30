@@ -9,6 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Lower
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Fixed
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Interfaces
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Hybrid
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
 
 /-!
 # Cited Res(⊕) exchange: `CitedFamily`
@@ -35,7 +39,7 @@ variable {ok : Policy I b}
 open Classical in
 /-- Replaying the old construction with exactly the policy of the lower
 bound. All its messages are allowed even with no rank condition on them. -/
-theorem free_copy (unsat : ¬ (traceCNF H b).Satisfiable) :
+private theorem free_copy (unsat : ¬ (traceCNF H b).Satisfiable) :
     Game (Permit H m t) w H (∅ : Term I b) ∅ Set.univ (3 * (traceCNF H b).length + 3) := by
   have go (F : CNF (Bit I b)) (sub : F ⊆ traceCNF H b)
       (D : Domain I b) (bad : ∀ z ∈ D, CNF.eval z F = true → False) :

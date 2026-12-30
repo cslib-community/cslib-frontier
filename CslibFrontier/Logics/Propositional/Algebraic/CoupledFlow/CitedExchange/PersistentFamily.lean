@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Persistence
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Messages
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Fixed
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Persistence
 
 /-!
 # Cited Res(⊕) exchange: `PersistentFamily`
@@ -28,7 +30,7 @@ variable {I J : Type} {w b d t s : ℕ} {H : I → Finset J}
 open Cslib.Communication.Lifting
 variable [Fintype I] {D : Domain I b}
 open Classical in
-theorem common_bound (h : Survives H d) (hc : Cubic H) (np : 0 < Fintype.card I)
+private theorem common_bound (h : Survives H d) (hc : Cubic H) (np : 0 < Fintype.card I)
     (dn : d ≤ Fintype.card I)
     (upper : Fintype.card I ≤ d * (10 ^ 9 * (Nat.log 2 (Fintype.card I) + 2)))
     (pos : 0 < w) (wide : Majority.bits w < addrLen (Fintype.card I))

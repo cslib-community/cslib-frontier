@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Publish
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Shadow
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
 
 /-!
 # Cited Res(⊕) exchange: `Sources`
@@ -39,7 +41,7 @@ def Pool (H : I → Finset J) (Γ : Set (Term I b)) (Q : Set (Message I b)) :=
 
 omit [Fintype I] in
 open Classical in
-theorem false_flat (q : Message I b) : Flat (region q)ᶜ := by
+private theorem false_flat (q : Message I b) : Flat (region q)ᶜ := by
   refine ⟨q.toList.map (fun e => e.toAffineForm.eval),?_,?_⟩
   · intro f hf
     obtain ⟨e,_,rfl⟩ := List.mem_map.mp hf

@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Rank
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Count
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaPiSize
+public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Cited Res(⊕) exchange: `Derive`

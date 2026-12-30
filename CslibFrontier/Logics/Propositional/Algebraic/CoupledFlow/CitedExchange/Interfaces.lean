@@ -8,6 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Messages
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Engines
 public import
 CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.PersistentFamily
 
@@ -32,7 +36,7 @@ variable [Fintype I] {D : Domain I b}
 open Classical in
 /-- The blockwise notation is exhaustive. Any raw support and either
 right-hand side can be published as a single equation. -/
-theorem arbitrary_equation (S : Finset (Bit I b)) (r : K₂) :
+private theorem arbitrary_equation (S : Finset (Bit I b)) (r : K₂) :
     ∃ q : Equation I b, q.set = {z | dot S z = r} := by
   let mem (l : Bit I b) : Bool := decide (l ∈ S)
   let q : Equation I b := {

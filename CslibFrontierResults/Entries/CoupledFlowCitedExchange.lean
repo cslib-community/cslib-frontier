@@ -7,7 +7,14 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Boundary
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.CitedFamily
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.CitedInterfaces
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Collapse
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Cosets
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Family
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Fixed
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.PersistentFamily
 
 /-! # Collected results: cooperating certificates and cited Res(⊕) clauses -/
 
@@ -103,3 +110,16 @@ register_result "coupled-flow-cited-res-xor" where
   scope := "In the cited game, a semantic refutation whose lines are linear clauses over GF(2) and \
     whose premises are admissible inputs, earlier linear clauses included, gives a certificate \
     of cost at most its number of lines. No expansion into an ordinary CNF is needed."
+
+register_result "linear-rank-free-block" where
+  title := "One of r + 1 disjoint blocks stays free below a linear map of rank r"
+  topic := "combinatorics"
+  original := true
+  sources := []
+  theorems := [Cslib.Logic.PL.CoupledFlow.CitedExchange.AffineBank.free_table]
+  review := .recorded
+  scope := "Let M be a linear map on functions β → GF(2) whose range has dimension at most r, and \
+    let r + 1 injective maps A_i : α → β between finite types have pairwise disjoint images. Then \
+    for some i, every Boolean function y on α extends along A_i to a Boolean function B(y) on β, \
+    with B(y)(A_i x) = y(x), whose bits have the same image under M as the bits of a fixed \
+    Boolean function on β."

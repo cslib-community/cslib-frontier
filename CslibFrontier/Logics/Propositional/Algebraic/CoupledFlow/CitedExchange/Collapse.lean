@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Publish
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Interfaces
 
 /-!
 # Cited Res(⊕) exchange: `Collapse`
@@ -71,7 +72,7 @@ theorem piece_iff (z : V → Bool) (c : Clause V) (r : K₂) :
   rw [LinEq.Holds,LinEq.eval_add,e,one]
   decide
 open Classical in
-theorem split_iff (z : V → Bool) (c : Clause V) :
+private theorem split_iff (z : V → Bool) (c : Clause V) :
     (piece c 0).Holds z ∧ (piece c 1).Holds z ↔ c.eval z = true := by
   rw [piece_iff,piece_iff]
   have e : (mask V 1).eval z = 1 + (mask V 0).eval z := by simp [mask,LinEq.eval]
@@ -79,7 +80,7 @@ theorem split_iff (z : V → Bool) (c : Clause V) :
   have either := (by decide : ∀ a : ZMod 2, a = 0 ∨ 1 + a = 0) ((mask V 0).eval z)
   tauto
 open Classical in
-theorem piece_length (c : Clause V) (r : K₂) : #(piece c r) ≤ c.length + 1 := by
+private theorem piece_length (c : Clause V) (r : K₂) : #(piece c r) ≤ c.length + 1 := by
   apply (card_insert_le _ _).trans
   exact Nat.add_le_add_right ((List.toFinset_card_le _).trans (by rw [List.length_map])) _
 
@@ -87,7 +88,7 @@ open Classical in
 /-- All equations in the split version mention at least L-1 of L variables. -/
 def dense (q : Message I b) := ∀ e ∈ q, Fintype.card (Bit I b) ≤ #e.coeff.support + 1
 open Classical in
-theorem piece_dense (c : Clause (Bit I b)) (r : K₂) : dense (piece c r) := by
+private theorem piece_dense (c : Clause (Bit I b)) (r : K₂) : dense (piece c r) := by
   intro e he
   have all (v : Bit I b) : (mask (Bit I b) r).coeff v = 1 := by simp [mask]
   simp only [piece,mem_insert,List.mem_toFinset] at he

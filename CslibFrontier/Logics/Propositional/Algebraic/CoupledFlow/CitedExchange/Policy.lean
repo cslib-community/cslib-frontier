@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Cosets
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Publish
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Cosets
 
 /-!
 # Cited Res(⊕) exchange: `Policy`
@@ -73,11 +74,11 @@ theorem fits_of_twice {q : Message I b} (room : m + 2 * #q ≤ b) : fits m q := 
   have h : Nat.clog 2 (#q + 1) ≤ #q := Nat.clog_le_of_le_pow Nat.lt_two_pow_self
   exact fits_of_width (by omega)
 open Classical in
-theorem regroup (q : Message I b) (e : ↥q) (z : Bit I b → Bool) :
+private theorem regroup (q : Message I b) (e : ↥q) (z : Bit I b → Bool) :
     e.val.eval z = e.val.const + ∑ i,
       (e.val.coeff (.inl (i, none)) * bitVal K₂ (z (.inl (i, none))) +
-        ∑ c : Bool, (address q i c (vector (fun j => z (.inl (i,some (c, j))))) e +
-          data q i c (vector (fun j => z (.inr (i,c,j)))) e)) := by
+        ∑ c : Bool, (address q i c (SemanticPC.bits (fun j => z (.inl (i,some (c, j))))) e +
+          data q i c (SemanticPC.bits (fun j => z (.inr (i,c,j)))) e)) := by
   rw [LinEq.eval,Finsupp.sum_fintype _ _ (by simp)]
   have eq (l : Bit I b) : (if z l then e.val.coeff l else 0) =
       e.val.coeff l * bitVal K₂ (z l) := by cases h : z l <;> simp [bitVal]
@@ -98,9 +99,10 @@ and data rows of `q` on the blocks that `a` leaves free. -/
 theorem patch_region [Finite I] (q : Message I b) (ρ : I → Mode) (v : I → Block b)
     {L : I → Grid m b} (a : Pattern I d) (u : I → Block m)
     (keep : ∀ i, i ∉ a.vars →
-      address q i (ρ i).1 (vector ((BitString.equivFin b).symm ((L i).run (u i)).1)) =
-        address q i (ρ i).1 (vector ((BitString.equivFin b).symm (v i).1)) ∧
-      data q i (ρ i).1 (vector ((L i).run (u i)).2) = data q i (ρ i).1 (vector (v i).2)) :
+      address q i (ρ i).1 (SemanticPC.bits ((BitString.equivFin b).symm ((L i).run (u i)).1)) =
+        address q i (ρ i).1 (SemanticPC.bits ((BitString.equivFin b).symm (v i).1)) ∧
+      data q i (ρ i).1 (SemanticPC.bits ((L i).run (u i)).2) =
+        data q i (ρ i).1 (SemanticPC.bits (v i).2)) :
     place ρ (patch a v (fun i => (L i).run (u i))) ∈ region q ↔ place ρ v ∈ region q := by
   let := Fintype.ofFinite I
   let y := patch a v (fun i => (L i).run (u i))

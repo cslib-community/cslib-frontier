@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Derive
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Project
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Local
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 
 /-!
 # Cited Res(⊕) exchange: `Guards`
@@ -121,10 +124,11 @@ theorem exact_low {φ : Word w I → Bit I b → Bool}
   by_cases zero : g = 0
   · rw [zero]; exact Submodule.zero_mem _
   obtain ⟨T,hT,rfl⟩ := (Set.mem_insert_iff.mp hg).resolve_left zero
-  refine local_low (U := SwitchedIndex.scope T ×ˢ (univ : Finset (Fin (Majority.bits w)))) ?_ ?_
+  refine mem_lowDegree_of_dependsOn
+    (S := SwitchedIndex.scope T ×ˢ (univ : Finset (Fin (Majority.bits w)))) (fun x y he => ?_) ?_
+  swap
   · rw [card_product,card_univ,Fintype.card_fin]
     exact Nat.mul_le_mul_right _ ((guard_short short hT zero).trans (by omega))
-  intro x y he
   have s := same T x y (fun i hi j => he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩))
   have r := same T y x (fun i hi j => (he (i, j) (mem_product.mpr ⟨hi,mem_univ _⟩)).symm)
   exact if_congr ⟨s,r⟩ rfl rfl

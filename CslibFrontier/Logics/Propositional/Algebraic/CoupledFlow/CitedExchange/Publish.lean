@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Interfaces
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Messages
+public import CslibFrontier.Logics.Propositional.Resolution.ResLin
 
 /-!
 # Cited Res(⊕) exchange: `Publish`
@@ -61,7 +62,7 @@ inductive Game (ok : Policy I b) (w : ℕ) (H : I → Finset J) :
 
 variable {ok : Policy I b}
 open Classical in
-theorem Game.of_previous (p : Persistent.Exchange w H P Γ D s) : Game ok w H P Γ D s := by
+private theorem Game.of_previous (p : Persistent.Exchange w H P Γ D s) : Game ok w H P Γ D s := by
   induction p with
   | stop done => exact .stop done
   | query i _ _ l r => exact .query i l r
@@ -77,7 +78,7 @@ theorem Game.mono {ok' : Policy I b} (h : ∀ q, ok q → ok' q) (p : Game ok w 
   | parity q proof _ ih => exact .parity q proof ih
   | send q allow proof _ ih => exact .send q (h q allow) proof ih
 open Classical in
-theorem Game.sound (pr : Game ok w H P Γ D s) {z : Bit I b → Bool}
+private theorem Game.sound (pr : Game ok w H P Γ D s) {z : Bit I b → Bool}
     (cover : Cover H (read z)) (hp : Holds P z) (good : ∀ T ∈ Γ, ¬ Holds T z) (hz : z ∈ D) :
     False := by
   induction pr with

@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Semantic
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Guards
+import CslibFrontier.Foundations.Data.Nat.SubPow
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Semantic
 
 /-!
 # Cited Res(⊕) exchange: `Tree`
@@ -48,7 +50,7 @@ inductive Tree (w : ℕ) (H : I → Finset J) :
   | publish {P C Γ k s : _} (proof : Cert w H Γ P C k) (tail : Tree w H P (insert C Γ) s) :
       Tree w H P Γ (k + 2+s)
 open Classical in
-theorem of_mixed (p : Mixed H P Γ s) : Tree w H P Γ s := by
+private theorem of_mixed (p : Mixed H P Γ s) : Tree w H P Γ s := by
   induction p with
   | stop done => exact .stop done
   | query i _ _ left right => exact .query i left right
@@ -57,7 +59,7 @@ open Classical in
 private theorem Cert.hit (pr : Cert w H Γ P C s) {z : Bit I b → Bool}
     (hp : Holds P z) (hc : Holds C z) : ∃ T, Available H Γ T ∧ Holds T z := by
   cases pr with
-  | old pr => exact old_hit pr hp hc
+  | old pr => exact ticket_hit (pr.toRange 0) hp hc
   | alg π _ ref =>
     by_contra miss
     apply ref.not_exists_forall_mem
@@ -117,7 +119,7 @@ long as the bank holds and the game's invariant `Inv` holds at the path. -/
 def Bounded (F : Set (Pattern I d)) (t : ℕ) (Inv : (I → Mode) → Term I b → Prop)
     (P : Term I b) (Γ : Set (Term I b)) (s : ℕ) : Prop :=
   ∃ M : Finset (Term I b), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
-    Bank F ρ t P Γ → Inv ρ P → ¬ Live F ρ P
+    Valid F ρ t P Γ → Inv ρ P → ¬ Live F ρ P
 
 section Bounded
 variable {Inv : (I → Mode) → Term I b → Prop}
@@ -142,9 +144,9 @@ theorem Bounded.query (st : Stable H F) (hd : t ≤ d) (pos : 0 < d)
     fun ρ sm v keep live => ?_⟩
   obtain ⟨z, hit⟩ := branch st hd pos (sm _ (mem_insert_self _ _)) live i
   cases z
-  · exact left ρ (fun T h => sm _ (mem_insert_of_mem (mem_union_left _ h))) (v.next _)
+  · exact left ρ (fun T h => sm _ (mem_insert_of_mem (mem_union_left _ h))) (v.extend _)
       (next ρ _ keep) hit
-  · exact right ρ (fun T h => sm _ (mem_insert_of_mem (mem_union_right _ h))) (v.next _)
+  · exact right ρ (fun T h => sm _ (mem_insert_of_mem (mem_union_right _ h))) (v.extend _)
       (next ρ _ keep) hit
 
 omit [Fintype I] in
@@ -153,7 +155,7 @@ open Classical in
 short terms, and the certificate must refute every path live through both, which touches at
 most `2 * t` blocks. -/
 theorem Bounded.publish {L : Finset (Term I b)} {k : ℕ} (hl : #L ≤ k)
-    (first : ∀ ρ : I → Mode, (∀ T ∈ L, Short ρ t T) → Short ρ t P → Bank F ρ t P Γ →
+    (first : ∀ ρ : I → Mode, (∀ T ∈ L, Short ρ t T) → Short ρ t P → Valid F ρ t P Γ →
       Inv ρ P → Live F ρ (P ∪ C) → #(SwitchedIndex.scope (P ∪ C)) ≤ 2 * t → False)
     (next : Bounded F t Inv P (insert C Γ) s) :
     Bounded F t Inv P Γ (k + 2 + s) := by
@@ -169,9 +171,9 @@ theorem Bounded.publish {L : Finset (Term I b)} {k : ℕ} (hl : #L ≤ k)
   refine next ρ (fun _ h => small _ (mem_union_right _ h))
     (Set.forall_mem_insert.mpr ⟨⟨hC, fun h => ?_⟩, valid⟩) keep
   have sp : #(SwitchedIndex.scope P) ≤ t :=
-    (live_sub h subset_union_left).elim (fun w hw => hp w hw.1)
+    (h.mono subset_union_left).elim (fun w hw => hp w hw.1)
   have sc : #(SwitchedIndex.scope C) ≤ t :=
-    (live_sub h subset_union_right).elim (fun w hw => hC w hw.1)
+    (h.mono subset_union_right).elim (fun w hw => hC w hw.1)
   have sz : #(SwitchedIndex.scope (P ∪ C)) ≤ 2 * t := by
     rw [SwitchedIndex.scope, image_union]
     exact (card_union_le (SwitchedIndex.scope P) (SwitchedIndex.scope C)).trans (by omega)
@@ -191,17 +193,11 @@ theorem tradeoff_of_root {Inv : Set (Pattern I d) → (I → Mode) → Term I b 
     4 ^ t ≤ s * 3 ^ t ∨ Real.exp (loss w * mass w (Fintype.card I) t) ≤ 4 * s := by
   obtain ⟨F,st,he⟩ := saturated h
   by_contra! small
-  have cost : s < 2 ^ t := by
-    by_contra! le
-    have ge := Nat.mul_le_mul_right (3 ^ t) le
-    rw [← mul_pow] at ge
-    exact small.1.not_ge ((Nat.pow_le_pow_left (by decide) _).trans ge)
+  have cost : s < 2 ^ t := Cslib.ForMathlib.Nat.lt_pow_of_mul_pow_lt small.1 (by decide)
   obtain ⟨M,hM,fail⟩ := root st ⟨cost,small.2⟩
   obtain ⟨ρ,sm⟩ := switches ∅ (false, false) (by simp [SwitchedIndex.scope]) M
     ((Nat.mul_le_mul_right _ hM).trans_lt small.1)
-  obtain ⟨x,hx⟩ := realizePattern st he (SwitchedIndex.scope (∅ : Term I b))
-    (by simp [SwitchedIndex.scope])
-  exact fail _ sm (by simp [Bank]) (init F _) ⟨plain b x,by simp [Holds],hx.2.2⟩
+  exact fail _ sm (by simp [Valid]) (init F _) (live_empty st he ρ)
 
 open Classical in
 private theorem check (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
@@ -211,10 +207,10 @@ private theorem check (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
     ∃ M : Finset (Term I b), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
       ∀ a : Pattern I d, a ∉ F → #a.vars ≤ 2 * t → a.vars = SwitchedIndex.scope (P ∪ C) →
       ∀ v : I → Block b, a.bits = bit v → Holds (P ∪ C) (place ρ v) →
-      Short ρ t P → Bank F ρ t P Γ → False := by
+      Short ρ t P → Valid F ρ t P Γ → False := by
   have room := (scale_min w t).trans hd
   cases ticket with
-  | old pr => exact old_step st hc (by omega) hr (by omega) hb pr cost.1
+  | old pr => exact step_bound st hc (by omega) hr (by omega) hb (by omega) (pr.toRange 0) cost.1
   | alg π hw ref =>
     exact ⟨∅,Nat.zero_le _,fun _ _ _ ha sz av v eq hit hp val =>
       cost.2.not_ge (semantic_step st hc pos wide hd hr hn π hw ref ha sz av v eq hit hp val)⟩
@@ -233,7 +229,7 @@ private theorem tree_bound (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
   | @publish P C Γ k s ticket _ ih =>
     obtain ⟨L, hl, first⟩ := check st hc pos wide hd hr hn hb ticket (cost.down (by omega))
     refine .publish hl (fun ρ sm hp valid _ h sz => ?_) (ih (cost.down (by omega)))
-    obtain ⟨a, w, ha, av, eq, hit⟩ := pin_live h (sz.trans (by omega))
+    obtain ⟨a, w, ha, av, eq, hit⟩ := SwitchedIndex.pin h (sz.trans (by omega))
     exact first ρ sm a ha (av.symm ▸ sz) av w eq hit hp valid
 
 open Classical in

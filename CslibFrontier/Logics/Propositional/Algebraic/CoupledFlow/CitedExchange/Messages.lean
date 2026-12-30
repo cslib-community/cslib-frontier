@@ -79,17 +79,8 @@ private theorem Proof.hit (proof : Proof w H Γ D s) {z : Bit I b → Bool}
     let x := z ∘ Sum.inl
     let y := z ∘ Sum.inr
     have eq : Sum.elim x y = z := by ext i; cases i <;> rfl
-    have h : Sum.elim x y ∈ D := eq.symm ▸ hz
     rw [← eq]
-    suffices ∀ j, (pr.score j).test x y → ∃ T, Answer H Γ x y T from
-      this _ (pr.top x y h)
-    intro j
-    induction j using WellFoundedLT.induction with
-    | ind j ih =>
-      intro e
-      rcases pr.step j with ⟨T,leaf⟩ | ⟨i,k,step⟩
-      · exact ⟨T,leaf x y h e⟩
-      exact (step x y h e).elim (ih _ i.isLt) (ih _ k.isLt)
+    exact pr.answer x y (eq.symm ▸ hz)
 open Classical in
 theorem Proof.reject (p : Proof w H Γ D s) {z : Bit I b → Bool}
     (cover : Cover H (read z)) (good : ∀ T ∈ Γ, ¬ Holds T z) : z ∉ D := by

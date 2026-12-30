@@ -60,9 +60,9 @@ theorem check {m : ℕ} (st : Stable H F) (hc : Cubic H) (pos : 0 < w)
       (Fintype.card I) ≤ m ∧ m ≤ addrLen (Fintype.card I))
     (pr : Proof w H Γ D s) (cost : Budget w (Fintype.card I) t s) :
     ∃ M : Finset (Term I (b + 1)), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
-      Short ρ t P → Bank F ρ t P Γ → Frame F ρ P D t m → False := by
+      Short ρ t P → Valid F ρ t P Γ → Frame F ρ P D t m → False := by
   have room := (scale_min w t).trans hd
-  have old {ρ} (hp : Short ρ t P) (bank : Bank F ρ t P Γ) : Prior H Γ F ρ P t :=
+  have old {ρ} (hp : Short ρ t P) (bank : Valid F ρ t P Γ) : Prior H Γ F ρ P t :=
     fun _ => row_safe st hc hr (by omega) hp bank
   cases pr with
   | count p =>
@@ -86,7 +86,7 @@ open Classical in
 a path live through the path and the clause. -/
 theorem bounded_clause [Finite I] (hd : 4 * t ≤ d) {L : Finset (Term I (b + 1))} {k : ℕ}
     (hl : #L ≤ k)
-    (first : ∀ ρ : I → Mode, (∀ T ∈ L, Short ρ t T) → Short ρ t P → Bank F ρ t P Γ →
+    (first : ∀ ρ : I → Mode, (∀ T ∈ L, Short ρ t T) → Short ρ t P → Valid F ρ t P Γ →
       Frame F ρ P (onPath (P ∪ C) D) t b → False)
     (next : Bounded F t (fun ρ P => Protected F ρ P D) P (insert C Γ) s) :
     Bounded F t (fun ρ P => Protected F ρ P D) P Γ (k + 2 + s) := by
@@ -103,7 +103,7 @@ open Classical in
 certificate refutes every frame that pins a protected path outside the parity's truth set. -/
 theorem bounded_parity (hd : 4 * t ≤ d) {L : Finset (Term I (b + 1))} {k : ℕ} (hl : #L ≤ k)
     (q : Equation I (b + 1))
-    (first : ∀ ρ : I → Mode, (∀ T ∈ L, Short ρ t T) → Short ρ t P → Bank F ρ t P Γ →
+    (first : ∀ ρ : I → Mode, (∀ T ∈ L, Short ρ t T) → Short ρ t P → Valid F ρ t P Γ →
       Frame F ρ P (onPath P D \ q.set) t b → False)
     (next : Bounded F t (fun ρ P => Protected F ρ P (D ∩ q.set)) P Γ s) :
     Bounded F t (fun ρ P => Protected F ρ P D) P Γ (k + 2 + s) := by

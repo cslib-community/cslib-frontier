@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.CitedCounting
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Sources
+import Mathlib.RingTheory.LocalRing.Basic
 
 /-!
 # Cited Res(⊕) exchange: `Citations`
@@ -73,7 +74,7 @@ theorem Tree.mono {ok' : Policy I b} (le : ∀ q, ok q → ok' q) (pr : Tree ok 
   | clause p _ t => exact .clause p t
   | send q a p _ t => exact .send q (le q a) p t
 open Classical in
-theorem Cert.hit (proof : Cert w H Γ Q D s) {z : Bit I b → Bool}
+private theorem Cert.hit (proof : Cert w H Γ Q D s) {z : Bit I b → Bool}
     (hz : z ∈ D) : ∃ R ∈ Pool H Γ Q, z ∈ R := by
   cases proof with
   | poly input pr one =>
@@ -93,19 +94,10 @@ theorem Cert.hit (proof : Cert w H Γ Q D s) {z : Bit I b → Bool}
     let x := z ∘ Sum.inl
     let y := z ∘ Sum.inr
     have eq : Sum.elim x y = z := by ext i; cases i <;> rfl
-    have h : Sum.elim x y ∈ D := eq.symm ▸ hz
     rw [← eq]
-    suffices ∀ j, (pr.score j).test x y → ∃ R, Answer H Γ Q x y R from
-      this _ (pr.top x y h)
-    intro j
-    induction j using WellFoundedLT.induction with
-    | ind j ih =>
-      intro e
-      rcases pr.step j with ⟨T,leaf⟩ | ⟨i,k,step⟩
-      · exact ⟨T,leaf x y h e⟩
-      exact (step x y h e).elim (ih _ i.isLt) (ih _ k.isLt)
+    exact pr.answer x y (eq.symm ▸ hz)
 open Classical in
-theorem Cert.reject (p : Cert w H Γ Q D s) {z : Bit I b → Bool}
+private theorem Cert.reject (p : Cert w H Γ Q D s) {z : Bit I b → Bool}
     (cover : Cover H (read z)) (good : ∀ T ∈ Γ, ¬ Holds T z)
     (bank : ∀ q ∈ Q, z ∈ region q) : z ∉ D := by
   intro hz
@@ -116,7 +108,7 @@ theorem Cert.reject (p : Cert w H Γ Q D s) {z : Bit I b → Bool}
     exact bad z hit (cover j hj)
   exact hit (bank q h)
 open Classical in
-theorem Tree.sound (pr : Tree ok w H P Γ Q s) {z : Bit I b → Bool}
+private theorem Tree.sound (pr : Tree ok w H P Γ Q s) {z : Bit I b → Bool}
     (cover : Cover H (read z)) (hp : Holds P z) (good : ∀ T ∈ Γ, ¬ Holds T z)
     (bank : ∀ q ∈ Q, z ∈ region q) : False := by
   induction pr with
@@ -141,7 +133,7 @@ theorem Tree.sound (pr : Tree ok w H P Γ Q s) {z : Bit I b → Bool}
 open Classical in
 /-- Existing private certificates still work without reading any public
 parity clause. -/
-theorem of_private (p : Persistent.Proof w H Γ D s) : Cert w H Γ Q D s := by
+private theorem of_private (p : Persistent.Proof w H Γ D s) : Cert w H Γ Q D s := by
   cases p with
   | poly input pr one =>
     refine .poly ?_ pr one
@@ -164,7 +156,7 @@ theorem of_private (p : Persistent.Proof w H Γ D s) : Cert w H Γ Q D s := by
       exact .inl (.inl (fun z hz => by by_contra bad; exact av (hT z hz bad).1))
     exact .inr other
 open Classical in
-theorem of_combined (pr : Combined.Tree w H P Γ s) : Tree ok w H P Γ Q s := by
+private theorem of_combined (pr : Combined.Tree w H P Γ s) : Tree ok w H P Γ Q s := by
   induction pr with
   | stop done => exact .stop done
   | query i _ _ il ir => exact .query i il ir

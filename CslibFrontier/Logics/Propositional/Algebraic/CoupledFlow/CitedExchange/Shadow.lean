@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Count
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaPiSize
+public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Boundary
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Derive
 
 /-!
 # Cited Res(⊕) exchange: `Shadow`
@@ -18,13 +21,10 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExch
 @[expose] public section
 
 namespace Cslib.Logic.PL.CoupledFlow.CitedExchange.Cited
-open Cslib.Logic.PL.CoupledFlow.CitedExchange.AffineBank
-open Cslib.Logic.PL.CoupledFlow.CitedExchange.Persistent
 noncomputable section
 open Finset Cslib Cslib.BitString Cslib.Logic.PL Cslib.Logic.PL.PC
 open Cslib.Logic.PL.CoupledFlow Cslib.Logic.PL.SemanticPC
-open Cslib.Logic.PL.CoupledFlow.SwitchedIndex
-open Cslib.Logic.PL.CoupledFlow.Majority Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined ResLin
+open Cslib.Logic.PL.CoupledFlow.Majority Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined
 
 variable {V U : Type}
 
@@ -93,7 +93,7 @@ private theorem pin_low (i : V) (a : (V → Bool) → Bool)
 
 open Classical in
 /-- Eliminate a single coordinate by solving any nontrivial pivot equation. -/
-theorem Flat.forget (h : Flat A) (i : V) :
+private theorem Flat.forget (h : Flat A) (i : V) :
     Flat {x | ∃ b, Function.update x i b ∈ A} := by
   obtain ⟨p,hp,e⟩ := h
   by_cases dep : ∃ f ∈ p, ∃ y, f (Function.update y i true) ≠ f (Function.update y i false)

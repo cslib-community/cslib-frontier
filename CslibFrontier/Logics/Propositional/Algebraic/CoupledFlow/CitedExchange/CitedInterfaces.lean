@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.CitedFamily
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Citations
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Engines
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Interfaces
 
 /-!
 # Cited Res(⊕) exchange: `CitedInterfaces`

@@ -19,9 +19,9 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExch
 namespace Cslib.Logic.PL.CoupledFlow.CitedExchange.Persistent
 noncomputable section
 open Finset Cslib Cslib.BitString Cslib.Logic.PL Cslib.Logic.PL.PC
-open Cslib.Logic.PL.CoupledFlow Cslib.Logic.PL.SemanticPC
+open Cslib.Logic.PL.CoupledFlow
 open Cslib.Logic.PL.CoupledFlow.SwitchedIndex
-open Cslib.Logic.PL.CoupledFlow.Majority Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined
+open Cslib.Logic.PL.CoupledFlow.Majority
 variable {I J : Type} {w b d t s : ℕ} {H : I → Finset J}
   {F : Set (Pattern I d)} {a : Pattern I d} {ρ : I → Mode}
   {P C T : Term I b} {Γ : Set (Term I b)}

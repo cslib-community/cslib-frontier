@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Adapter
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Basis
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Local
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Rank
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SwitchedIndex
 import Mathlib.RingTheory.Noetherian.Basic
 
 /-!

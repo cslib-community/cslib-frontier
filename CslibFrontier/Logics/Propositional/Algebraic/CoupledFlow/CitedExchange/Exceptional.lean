@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Citations
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Collapse
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Policy
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Cosets
 
 /-!
 # Cited Res(⊕) exchange: `Exceptional`
@@ -64,9 +66,10 @@ theorem grids_off [Finite I] {q : Message I b} (cap : m ≤ b)
       place ρ (patch a v (fun i => (L i).run (u i))) ∈ region q ↔ place ρ v ∈ region q := by
   let := Fintype.ofFinite I
   have aux (i : I) : ∃ L : Grid m b, i ∉ U → ∀ u,
-      address q i (ρ i).1 (vector ((BitString.equivFin b).symm (L.run u).1)) =
-        address q i (ρ i).1 (vector ((BitString.equivFin b).symm (v i).1)) ∧
-      data q i (ρ i).1 (vector (L.run u).2) = data q i (ρ i).1 (vector (v i).2) := by
+      address q i (ρ i).1 (SemanticPC.bits ((BitString.equivFin b).symm (L.run u).1)) =
+        address q i (ρ i).1 (SemanticPC.bits ((BitString.equivFin b).symm (v i).1)) ∧
+      data q i (ρ i).1 (SemanticPC.bits (L.run u).2) =
+        data q i (ρ i).1 (SemanticPC.bits (v i).2) := by
     by_cases inside : i ∈ U
     · have h0 : fits m (∅ : Message I b) := fits_of_twice (by simpa using cap)
       obtain ⟨L,_⟩ := grids (d := 0) _ h0 ρ v

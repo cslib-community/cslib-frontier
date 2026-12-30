@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Family
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Field
-public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Nonbinary
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.Nonbinary
 
 /-!
 # Cited Res(⊕) exchange: `Counting`
@@ -50,9 +51,7 @@ private def Rel {O : Type} (e : Fin n ≃ I) (f : Frame F ρ P D t m) (ok : O �
 open Classical in
 private theorem bound_scope {O : Type} {S : (Fin n → Fin 2) → O → Prop}
     {U : Finset (Fin n)} {x : Fin n → Fin 2} (h : Narrow S t U x) : #U ≤ t := by
-  cases h with
-  | answer h => exact h
-  | branch h => exact h
+  cases h <;> assumption
 
 open Classical in
 /-- At a binary cover step realize the union of both child scopes.
@@ -76,9 +75,7 @@ private theorem not_narrow {O : Type} {ok : O → Prop} {sat : O → Domain I (b
       have zx (i) (hi : i ∈ U) : finTwoEquiv.symm (x (e i)) = z i :=
         finTwoEquiv.symm_apply_eq.mpr ((hx.1 _ (agree i hi).1).trans (agree i hi).2)
       obtain ⟨_,v,hv,bits⟩ := sound (fun i => finTwoEquiv.symm (x (e i))) zx
-      have out : bit v = x := by
-        funext i
-        simpa using bits (e.symm i)
+      have out : bit v = x := funext fun i => by simpa using bits (e.symm i)
       apply bad _ (f.pins v) hv
       have pins : matchesOn f.a x := fun i hi => (hx.1 i (ext.1 hi)).trans (ext.2 i hi)
       rw [f.output _ pins out]
@@ -89,11 +86,8 @@ private theorem not_narrow {O : Type} {ok : O → Prop} {sat : O → Domain I (b
       have small (i) : #(S i) ≤ t := card_image_le.trans
         ((bound_scope (child i)).trans (Nat.sub_le _ _))
       let V := f.a.vars ∪ S 0 ∪ S 1
-      have sm : #V ≤ d := (card_union_le _ _).trans (by
-        have := card_union_le f.a.vars (S 0)
-        have := small 0
-        have := small 1
-        omega)
+      have sm : #V ≤ d := (card_union_le _ _).trans
+        (by linarith [card_union_le f.a.vars (S 0), small 0, small 1])
       obtain ⟨x,hx⟩ := realizePattern st ha V (by omega)
       obtain ⟨i,hi⟩ := cover (fun j => finTwoEquiv.symm (x (e j))) (fun j hj =>
         finTwoEquiv.symm_apply_eq.mpr ((hx.1 _ (agree j hj).1).trans (agree j hj).2))
@@ -133,7 +127,7 @@ private theorem lift_dag {O : Type} {ok : O → Prop} {sat : O → Domain I (b +
 
 open Classical in
 /-- The nonbinary lifting estimate works with a shorter address. -/
-theorem slack (hn : 2 ≤ n) (ht : t ≤ n) (hb : 24 * Nat.clog 2 n ≤ b ∧ b ≤ addrLen n) :
+private theorem slack (hn : 2 ≤ n) (ht : t ≤ n) (hb : 24 * Nat.clog 2 n ≤ b ∧ b ≤ addrLen n) :
     4 * (72 * 2 * t * (Nat.log 2 (2^b*n) + 1)) ≤ 2^b := by
   let k := Nat.clog 2 n
   have kp : 1 ≤ k := Nat.clog_pos (by decide) hn

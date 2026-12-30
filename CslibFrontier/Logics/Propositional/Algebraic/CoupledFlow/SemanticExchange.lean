@@ -351,6 +351,15 @@ public theorem mem_traceCNF {c : Clause (Bit I b)} (hc : c ∈ traceCNF H b) :
   obtain ⟨T, ht, rfl⟩ := List.mem_map.mp hc
   exact ⟨T, (mem_filter.mp (mem_toList.mp ht)).2, rfl⟩
 
+/-- Every clause of `traceCNF` is local: a falsifying point hits an available term. -/
+public theorem trace_local {Γ : Set (Term I b)} {P C : Term I b} :
+    LocalCNF H Γ P C (traceCNF H b) := by
+  classical
+  intro c hc
+  obtain ⟨T, avail, rfl⟩ := mem_traceCNF hc
+  exact ⟨T, fun z hz _ _ =>
+    ⟨.inr (avail.resolve_left (by simp)), (deny_eval T z).mp hz⟩⟩
+
 /-- Each row uses at most three blocks of one selector, one address and
 one data value. Repeated terms may be dropped. -/
 public theorem traceCNF_bounds (hc : Cubic H) (b : ℕ) :

@@ -8,8 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Derive
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Project
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Public
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Basis
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Semantic
 
 /-!
 # Cited Res(⊕) exchange: `Algebra`
@@ -98,7 +102,7 @@ theorem same (hb : Majority.bits w ≤ m) {z y : Word w I}
     simp [addr,he i hi]
   simp [active,eq]
 open Classical in
-theorem exact_source (hb : Majority.bits w ≤ m) (pos : 0 < w)
+private theorem exact_source (hb : Majority.bits w ≤ m) (pos : 0 < w)
     (g : Fn (Raw w I)) (hg : g ∈ Exact H Γ (f.project hb)) (U : Set (Fn (Raw w I))) (mem : g ∈ U) :
     Repr w U g := by
   rcases hg with rfl | ⟨T,_,rfl⟩
@@ -106,7 +110,7 @@ theorem exact_source (hb : Majority.bits w ≤ m) (pos : 0 < w)
   obtain ⟨p,e,deg⟩ := guard_product (f.linear hb) pos T
   exact ⟨[p], ⟨by simpa [Degree] using deg,by simp [e,mem]⟩,by simp [e]⟩
 open Classical in
-theorem cover (hb : Majority.bits w ≤ m) :
+private theorem cover (hb : Majority.bits w ≤ m) :
     ∀ B ∈ Set.preimage (f.project hb) '' Assumptions H Γ D,
       ∃ g ∈ Exact H Γ (f.project hb), Z g ⊆ B := by
   rintro _ ⟨B,⟨T,hT⟩,rfl⟩
@@ -118,7 +122,7 @@ theorem cover (hb : Majority.bits w ≤ m) :
     simp [Z,Combined.guard,h] at hx
   exact ⟨0, Set.mem_insert _ _,fun x _ => by by_contra miss; exact ok (hit x miss).1⟩
 open Classical in
-theorem license (hb : Majority.bits w ≤ m) (hd : 4 * t ≤ d) (prior : Prior H Γ F ρ P t) :
+private theorem license (hb : Majority.bits w ≤ m) (hd : 4 * t ≤ d) (prior : Prior H Γ F ρ P t) :
     let G := Exact H Γ (f.project hb)
     (∀ g ∈ G, g ∈ lowDegree K₂ (Raw w I) (3 * t*Majority.bits w)) ∧
     Projects G (Local K₂ H F f.a) := by
@@ -154,20 +158,20 @@ theorem semantic (st : Stable H F) (pos : 0 < w)
     (frame : Frame F ρ P D t m) :
     Real.exp (loss w * Majority.mass w (Fintype.card I) t) ≤ 4 * (topProductTerms π).ncard := by
   let φ := frame.project wide
-  let L := fun i => restrictLine φ (π i)
+  let L := fun i => pullbackSigmaPiSigmaPi φ (π i)
   have der : IsSemanticRefutation (Set.preimage φ '' Assumptions H Γ D)
       (fun i => Z (L i).eval) := by
-    simp only [L,restrictLine_eval,Z,Function.comp_apply]
+    simp only [L,Z,eval_pullbackSigmaPiSigmaPi]
     exact valid.preimage φ
   have room := (scale_min w t).trans hd
   obtain ⟨low,proj⟩ := frame.license wide (by omega) prior
   obtain ⟨m,σ,degree,ref,cost⟩ := strengthen L
     (restrict_degree φ π (frame.linear wide) hw) der (frame.cover wide)
     (frame.exact_source wide pos)
-  have lower := term_bound pos proj (local_hard st frame.safe (by omega)) low hd (by omega) hn
+  have lower := term_bound pos proj (local_hard st frame.safe) low hd hn
     σ degree ref
   refine lower.trans ?_
-  have le := cost.trans (Nat.mul_le_mul_left 2 (restrict_cost φ π))
+  have le := cost.trans (Nat.mul_le_mul_left 2 (ncard_topProductTerms_pullback_le φ π))
   exact_mod_cast (show 2 * (topProductTerms σ).ncard ≤ 4 * (topProductTerms π).ncard by omega)
 
 end Frame

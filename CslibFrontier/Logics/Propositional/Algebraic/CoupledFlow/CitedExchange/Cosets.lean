@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Fiber
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
 # Cited Res(⊕) exchange: `Cosets`
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.CoupledFlow.CitedExchange.AffineBank
 open Cslib.Logic.PL.CoupledFlow.CitedExchange.Persistent
@@ -23,50 +24,38 @@ noncomputable section
 open Finset Cslib Cslib.BitString Cslib.Logic.PL Cslib.Logic.PL.PC
 open Cslib.Logic.PL.CoupledFlow Cslib.Logic.PL.SemanticPC
 open Cslib.Logic.PL.CoupledFlow.SwitchedIndex
-open Cslib.Logic.PL.CoupledFlow.Majority Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined ResLin
+open Cslib.Logic.PL.CoupledFlow.Majority
 
 open Module
 variable {b m r : ℕ} {ι κ : Type}
 open Classical in
-/-- A Boolean vector read in `K₂`. -/
-def vector (z : ι → Bool) : ι → K₂ := fun i => bitVal K₂ (z i)
-open Classical in
-/-- A vector over `K₂` read as a Boolean vector. -/
-def binary (v : ι → K₂) : ι → Bool := fun i => decide (v i = 1)
-open Classical in
-@[simp] theorem vector_binary (v : ι → K₂) : vector (binary v) = v := by
-  funext i
-  exact (by decide : ∀ a : ZMod 2, bitVal K₂ (decide (a = 1)) = a) _
-open Classical in
-@[simp] theorem binary_vector (z : ι → Bool) : binary (vector z) = z := by
-  funext i
-  exact (by decide : ∀ b : Bool, decide (bitVal K₂ b = 1) = b) _
-
-open Classical in
-/-- Among more pairwise disjoint address sets than the table rank,
-one set can carry arbitrary data while the table measurements stay fixed. -/
-theorem free_table (M : (Addr b → K₂) →ₗ[K₂] (κ → K₂))
+/-- **A free block below a linear map of small rank.** Let `M` be a linear map on functions
+`β → 𝔽₂` whose range has dimension at most `r`, and let `r + 1` injective maps `A i : α → β` have
+pairwise disjoint images. For some `i`, every Boolean function on `α` extends along `A i` to a
+Boolean function on `β` with the same image under `M` as a fixed `base`. -/
+theorem free_table {α β : Type} [Finite β] (M : (β → K₂) →ₗ[K₂] (κ → K₂))
     (cap : finrank K₂ M.range ≤ r)
-    (A : Fin (r + 1) → Addr m → Addr b)
+    (A : Fin (r + 1) → α → β)
     (sep : ∀ i j x y, A i x = A j y → i = j ∧ x = y)
-    (base : DataWord b) :
-    ∃ i, ∃ B : DataWord m → DataWord b,
-      (∀ x y, B y (A i x) = y x) ∧ ∀ y, M (vector (B y)) = M (vector base) := by
-  suffices ∃ i, ∀ u : Addr m → K₂, ∃ v : Addr b → K₂, M v = 0 ∧ ∀ x, v (A i x) = u x by
+    (base : β → Bool) :
+    ∃ i, ∃ B : (α → Bool) → β → Bool,
+      (∀ x y, B y (A i x) = y x) ∧
+        ∀ y, M (SemanticPC.bits (B y)) = M (SemanticPC.bits base) := by
+  suffices ∃ i, ∀ u : α → K₂, ∃ v : β → K₂, M v = 0 ∧ ∀ x, v (A i x) = u x by
     obtain ⟨i,h⟩ := this
     choose v hz eq using h
-    let shift (y : DataWord m) (x : Addr m) := vector y x - vector base (A i x)
-    refine ⟨i,fun y => binary (v (shift y) + vector base),?_,?_⟩
+    let shift (y : α → Bool) (x : α) := SemanticPC.bits y x - SemanticPC.bits base (A i x)
+    refine ⟨i,fun y => bitEquiv ∘ (v (shift y) + SemanticPC.bits base),?_,?_⟩
     · intro x y
-      have e : (v (shift y) + vector base) (A i x) = vector y x := by
+      have e : (v (shift y) + SemanticPC.bits base) (A i x) = SemanticPC.bits y x := by
         rw [Pi.add_apply,eq]
         exact sub_add_cancel _ _
-      exact (congrArg (fun c : K₂ => decide (c = 1)) e).trans (congrFun (binary_vector y) x)
+      exact (congrArg bitEquiv e).trans (congrFun (bitEquiv_comp_bits y) x)
     · intro y
-      simp only [vector_binary,map_add,hz,zero_add]
+      simp only [bits_comp_bitEquiv,map_add,hz,zero_add]
   by_contra! h
   choose u bad using h
-  let f (i : Fin (r + 1)) : Addr b → K₂ := Function.extend (A i) (u i) (fun _ => 0)
+  let f (i : Fin (r + 1)) : β → K₂ := Function.extend (A i) (u i) (fun _ => 0)
   have ind : LinearIndependent K₂ (fun i => M.rangeRestrict (f i)) := by
     rw [Fintype.linearIndependent_iff]
     intro c hc i
@@ -98,11 +87,12 @@ open Classical in
 private theorem linear_coord {k : ℕ}
     (E : (Fin m ⊕ Fin k → K₂) →ₗ[K₂] (Fin b → K₂))
     (tag : Fin k → K₂) (v : Fin b → K₂) (j : Fin b) :
-    (fun z : Fin m → Bool => (v + E (Sum.elim (vector z) tag)) j) ∈
+    (fun z : Fin m → Bool => (v + E (Sum.elim (SemanticPC.bits z) tag)) j) ∈
       lowDegree K₂ (Fin m) 1 := by
   let g (i : Fin m) : Fin m ⊕ Fin k → K₂ := Pi.single (.inl i) (1 : K₂)
   let c : Fin m ⊕ Fin k → K₂ := Sum.elim (fun _ => 0) tag
-  have eq (z : Fin m → Bool) : Sum.elim (vector z) tag = c + ∑ i, vector z i • g i := by
+  have eq (z : Fin m → Bool) :
+      Sum.elim (SemanticPC.bits z) tag = c + ∑ i, SemanticPC.bits z i • g i := by
     funext l
     cases l with
     | inl a =>
@@ -113,9 +103,9 @@ private theorem linear_coord {k : ℕ}
         simp [g,Ne.symm ne]
       simp
     | inr j => simp [g,c,Finset.sum_apply]
-  have low := sum_mem_lowDegree univ (f := fun i z => vector z i * E (g i) j)
+  have low := sum_mem_lowDegree univ (f := fun i z => SemanticPC.bits z i * E (g i) j)
     (a := 1) (fun i _ => by
-      simpa only [Pi.smul_def,smul_eq_mul,mul_comm,vector] using
+      simpa only [Pi.smul_def,smul_eq_mul,mul_comm,SemanticPC.bits] using
         (lowDegree K₂ (Fin m) 1).smul_mem (E (g i) j) (bitVal_mem_lowDegree i))
   have h := (lowDegree K₂ (Fin m) 1).add_mem (const_mem_lowDegree 1 (v j + E c j)) low
   simp only [eq,map_add,map_sum,map_smul,Pi.add_apply,Pi.smul_apply,Finset.sum_apply,
@@ -130,9 +120,9 @@ theorem grid_of_ranks (X : (Fin b → K₂) →ₗ[K₂] (κ → K₂))
     (room : m + k + finrank K₂ X.range ≤ b)
     (tabs : finrank K₂ Y.range < 2 ^ k) (v : Block b) :
     ∃ G : Grid m b, ∀ u,
-      X (vector ((BitString.equivFin b).symm (G.run u).1)) =
-        X (vector ((BitString.equivFin b).symm v.1)) ∧
-      Y (vector (G.run u).2) = Y (vector v.2) := by
+      X (SemanticPC.bits ((BitString.equivFin b).symm (G.run u).1)) =
+        X (SemanticPC.bits ((BitString.equivFin b).symm v.1)) ∧
+      Y (SemanticPC.bits (G.run u).2) = Y (SemanticPC.bits v.2) := by
   let r := finrank K₂ Y.range
   have dim := X.finrank_range_add_finrank_ker
   rw [Module.finrank_pi,Fintype.card_fin] at dim
@@ -150,26 +140,27 @@ theorem grid_of_ranks (X : (Fin b → K₂) →ₗ[K₂] (κ → K₂))
     X.ker.subtype_injective.comp
       (((Module.finBasis K₂ X.ker).linearIndependent.comp index
 index.injective).fintypeLinearCombination_injective)
-  let a := vector ((BitString.equivFin b).symm v.1)
+  let a := SemanticPC.bits ((BitString.equivFin b).symm v.1)
   let code (i : Fin (r + 1)) (x : Addr m) :=
-    Sum.elim (vector ((BitString.equivFin m).symm x)) (tag i)
-  let A (i : Fin (r + 1)) (x : Addr m) := BitString.equivFin b (binary (a + E (code i x)))
+    Sum.elim (SemanticPC.bits ((BitString.equivFin m).symm x)) (tag i)
+  let A (i : Fin (r + 1)) (x : Addr m) := BitString.equivFin b (bitEquiv ∘ (a + E (code i x)))
   have sep (i j) (x y) (h : A i x = A j y) : i = j ∧ x = y := by
-    have e := congrArg vector ((BitString.equivFin b).injective h)
-    simp only [vector_binary] at e
+    have e := congrArg SemanticPC.bits ((BitString.equivFin b).injective h)
+    simp only [bits_comp_bitEquiv] at e
     have hh := inj (add_left_cancel e)
     refine ⟨tag.injective (funext fun l => congrFun hh (.inr l)),?_⟩
-    have he : vector ((BitString.equivFin m).symm x) =
-        vector ((BitString.equivFin m).symm y) := funext fun l => congrFun hh (.inl l)
-    simpa using congrArg binary he
+    have he : SemanticPC.bits ((BitString.equivFin m).symm x) =
+        SemanticPC.bits ((BitString.equivFin m).symm y) := funext fun l => congrFun hh (.inl l)
+    simpa using congrArg (bitEquiv ∘ ·) he
   obtain ⟨i,B,hit,data⟩ := free_table Y (le_refl r) A sep v.2
   refine ⟨⟨A i,B,hit,?_⟩,fun u => ⟨?_,data _⟩⟩
   · intro j
     simp only [A,code,Equiv.symm_apply_apply]
-    change (fun z => vector (binary (a + E (Sum.elim (vector z) (tag i)))) j) ∈ _
-    simp only [vector_binary]
+    change (fun z =>
+      SemanticPC.bits (bitEquiv ∘ (a + E (Sum.elim (SemanticPC.bits z) (tag i)))) j) ∈ _
+    simp only [bits_comp_bitEquiv]
     exact linear_coord E (tag i) a j
-  · simp only [Grid.run,A,Equiv.symm_apply_apply,vector_binary,map_add]
+  · simp only [Grid.run,A,Equiv.symm_apply_apply,bits_comp_bitEquiv,map_add]
     have zero : X (E (code i u.1)) = 0 :=
       LinearMap.mem_ker.mp ((Fintype.linearCombination K₂ basis) (code i u.1)).property
     rw [zero,add_zero]

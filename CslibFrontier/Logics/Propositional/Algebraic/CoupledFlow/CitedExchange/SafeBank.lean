@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Policy
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Persistence
 
 /-!
 # Cited Res(⊕) exchange: `SafeBank`

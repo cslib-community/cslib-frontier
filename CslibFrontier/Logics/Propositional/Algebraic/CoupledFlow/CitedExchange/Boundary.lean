@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.SafeBank
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Collapse
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.SafeBank
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.CitedExchange.Fixed
 
 /-!
 # Cited Res(⊕) exchange: `Boundary`
@@ -30,7 +31,7 @@ variable {I J : Type} {w b d t s : ℕ} {H : I → Finset J}
 open Cslib.Communication.Lifting
 variable [Fintype I] {D : Domain I b}
 open Classical in
-theorem common_bound (h : Survives H d) (hc : Cubic H) (np : 0 < Fintype.card I)
+private theorem common_bound (h : Survives H d) (hc : Cubic H) (np : 0 < Fintype.card I)
     (dn : d ≤ Fintype.card I)
     (upper : Fintype.card I ≤ d * (10 ^ 9 * (Nat.log 2 (Fintype.card I) + 2)))
     (pos : 0 < w) (wide : Majority.bits w ≤ reserve (Fintype.card I))
@@ -103,7 +104,7 @@ theorem fixed_degree (w : ℕ) (pos : 0 < w) (N₀ : ℕ) :
 
 open Classical in
 /-- Unrestricted supports and interactions among up to 960 log disjuncts. -/
-theorem logarithmic {q : Message I (addrLen (Fintype.card I))}
+private theorem logarithmic {q : Message I (addrLen (Fintype.card I))}
     (hn : 2 ≤ Fintype.card I) (h : #q ≤ 960 * Nat.clog 2 (Fintype.card I)) :
     fits (reserve (Fintype.card I)) q := by
   let k := Nat.clog 2 (Fintype.card I)
