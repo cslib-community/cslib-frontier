@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFN
+public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFNSoundness
 
 import CslibFrontier.Crypto.Computational.OneWayToPRF
-import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFNSoundness
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -113,16 +113,6 @@ namespace Cslib.Privacy
 open Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 
 section Theorem64Main
-
-/-- **Zero completeness failure for `cfnScheme` + `cfnTracer`**: for every `1 ≤ n`, `1 ≤ b`,
-every coalition `S`, and every (even computationally unbounded) stateful pirate `P`, a cooperative
-pirate never causes `cfnTracer` to output `none`. -/
-theorem cfn_statefulCompletenessFailure_eq_zero (family : List Bool → List Bool → List Bool)
-    {d n b : ℕ} (hn : 1 ≤ n) (hb : 1 ≤ b) (S : Finset (Fin n))
-    (P : (S → List Bool) → (Fin ((n + 1) * b) → List (List Bool)) →
-      PMF (Fin ((n + 1) * b) → Bool)) :
-    (cfnScheme family d n).statefulCompletenessFailure (cfnTracer family d n b) S P = 0 :=
-  cfn_statefulCompletenessFailure_eq_zero_aux family hn hb S P
 
 /-- **Chor–Fiat–Naor + Boneh–Shaw traitor tracing from any uniform PRF**
 (`[Vadhan2016, §6.1, Theorem 6.4, pp. 52–53]`): if `family` is a uniform `PseudorandomFunction` and

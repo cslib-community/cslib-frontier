@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodeReduction
 import CslibFrontier.Probability.PMF.Bind
@@ -36,8 +37,9 @@ import Mathlib.Tactic.Ring
 
 Internal 3-hop soundness reduction (multi-key PRF → ideal random tables → one-time pads up to
 nonce collision → ideal column permutation + Boneh–Shaw soundness) proving negligible
-false-accusation probability (`cfn_soundness_negligible`) for `cfnUniformTraitorTracing`.
-Imported privately by `CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing`.
+false-accusation probability (`cfn_soundness_negligible`) and zero completeness failure
+(`cfn_statefulCompletenessFailure_eq_zero`) for `cfnUniformTraitorTracing`.
+Re-exported by `CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing`.
 -/
 
 open scoped ENNReal NNReal BigOperators
@@ -212,8 +214,10 @@ private theorem cfnCodebookBit_block_last {n b : ℕ} (π : Equiv.Perm (Fin ((n 
     huniv.symm ▸ Finset.mem_univ i
   exact (Finset.mem_filter.mp hi).2
 
-/-- Internal completeness proof for `cfnScheme` + `cfnTracer` (re-exported in `TraitorTracing`). -/
-theorem cfn_statefulCompletenessFailure_eq_zero_aux (family : List Bool → List Bool → List Bool)
+/-- **Zero completeness failure for `cfnScheme` + `cfnTracer`**: for every `1 ≤ n`, `1 ≤ b`,
+every coalition `S`, and every (even computationally unbounded) stateful pirate `P`, a cooperative
+pirate never causes `cfnTracer` to output `none`. -/
+theorem cfn_statefulCompletenessFailure_eq_zero (family : List Bool → List Bool → List Bool)
     {d n b : ℕ} (hn : 1 ≤ n) (hb : 1 ≤ b) (S : Finset (Fin n))
     (P : (S → List Bool) → (Fin ((n + 1) * b) → List (List Bool)) →
       PMF (Fin ((n + 1) * b) → Bool)) :
@@ -321,7 +325,7 @@ theorem cfn_completeness_negligible
       rw [PMF.toOuterMeasure_bind_apply, tsum_eq_zero_iff]
       intro mask
       rw [PMF.toOuterMeasure_map_apply]
-      have hcomp0 := cfn_statefulCompletenessFailure_eq_zero_aux family (d := d) (hn_pos d)
+      have hcomp0 := cfn_statefulCompletenessFailure_eq_zero family (d := d) (hn_pos d)
         (one_le_cfnBlockLen (hn_pos d)) (maskToFinset (n d) mask)
         (uniformPirateToFin (P d) (maskToFinset (n d) mask))
       unfold TraitorTracingScheme.statefulCompletenessFailure at hcomp0
@@ -629,10 +633,6 @@ private theorem isOraclePPT_cfnSoundnessDistinguisher
   exact h1.bind_with (h2.bind_with (h3.bind_with (h4.bind_with (h5.bind_with
     (h6.bind_with (h7.isOraclePPTOn (Operation := Unit)))))))
 
-private theorem map_range_eq_ofFn {α : Type*} (n : ℕ) (f : ℕ → α) :
-    (List.range n).map f = List.ofFn fun i : Fin n => f i.val :=
-  List.ext_getElem (by simp) fun _ _ _ => by simp
-
 private theorem evalWith_mapM_pure {α β : Type} {Operation : Type}
     (O : Operation × List Bool → PMF (List Bool))
     (xs : List α) (prog : α → FunctionOracleComp Operation β) (g : α → β)
@@ -648,9 +648,6 @@ private theorem evalWith_mapM_pure {α β : Type} {Operation : Type}
       hpure x (List.mem_cons_self ..), PMF.pure_bind,
       ih (fun y hy => hpure y (List.mem_cons_of_mem _ hy)), OracleComp.evalWith_pure,
       List.map_cons]
-
-private theorem headD_take_one (l : List Bool) : (l.take 1).headD false = l.headD false := by
-  cases l <;> rfl
 
 private theorem evalWith_cfnBuildCiphertexts_pure
     (family : List Bool → List Bool → List Bool)
@@ -675,17 +672,18 @@ private theorem evalWith_cfnBuildCiphertexts_pure
         else
           r ++ [((f ((), encMultiKeyRequest (i, r))).headD false) ^^ bit])]
   · congr 1
-    rw [map_range_eq_ofFn]
+    rw [List.map_range_eq_ofFn]
     congr 1
     funext j
-    rw [map_range_eq_ofFn]
+    rw [List.map_range_eq_ofFn]
   · intro j _
     refine evalWith_mapM_pure _ _ _ _ fun i _ => ?_
     dsimp only
     by_cases hm : mask.getD i false = true
     · simp only [ite_eq_left hm, OracleComp.evalWith_pure]
     · simp only [ite_eq_right hm, OracleComp.evalWith_eq_interpret, OracleComp.interpret_map,
-        ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.pure_map, headD_take_one]
+        ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.pure_map]
+      cases f ((), encMultiKeyRequest (i, BitString.listRow d (j * n + i) nonceWord)) <;> rfl
 
 private theorem bonehShawBlockCountList_ofFn_getD {n b : ℕ} (perm : List ℕ) (k : ℕ)
     (ans : List Bool) :
@@ -730,7 +728,7 @@ private theorem cfnCoalitionViewFromWord_eq {d n : ℕ} (mask : List Bool) (sks 
       coalitionView (maskToFinset n mask)
         (fun i => encodeUserKey n i.val (List.ofFn (sks i))) := by
   unfold cfnCoalitionViewFromWord coalitionView
-  rw [map_range_eq_ofFn]
+  rw [List.map_range_eq_ofFn]
   congr 1
   funext i
   simp only [maskToFinset, Finset.mem_filter, Finset.mem_univ, true_and, hsk i]

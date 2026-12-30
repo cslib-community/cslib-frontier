@@ -15,7 +15,6 @@ public import Mathlib.GroupTheory.Perm.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -24,6 +23,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -830,8 +830,8 @@ theorem closeTo_samplePermList_uniform (n fuel : ℕ) :
     (samplePermState_bind_fisherYatesTarget n fuel)
   rw [PMF.map_bind] at huni
   rw [← huni, samplePermList, ProbComp.eval_map, ← PMF.bind_pure_comp]
-  refine (Cslib.Interactive.CloseTo.bind_of_eq_on _ _ _ {p | p.1 < n} fun st hst hge => ?_).mono
-    (toOuterMeasure_samplePermState_lt_le n fuel)
+  refine (CloseTo.bind_of_bad _ {p | p.1 < n} (δ := 0) fun st hst hge => ?_).mono
+    (by simpa only [add_zero] using toOuterMeasure_samplePermState_lt_le n fuel)
   obtain ⟨i, π, hi, rfl⟩ := samplePermState_support n fuel st hst
   obtain rfl : i = n := le_antisymm hi (not_lt.mp hge)
   simp [permFromList_permOfEquiv, fisherYatesTarget_of_ge le_rfl]
