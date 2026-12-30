@@ -50,14 +50,15 @@ register_result "awpp-subset-a0pp" where
   ]
   theorems := [Cslib.Complexity.AWPP_subset_A0PP]
   review := .agentReviewed
-  reviewNote := "Independent six-point source check by a GitHub Copilot research agent \
-    (2026-12-29, not human review), against the 3 April 2003 manuscript, pp. 2–4, via a PDF \
-    preview of https://web.archive.org/web/20260927085922id_/https://eccc.weizmann.ac.il/\
-    report/2003/021/download/ (preview SHA-256 fab61e27e460e842)."
+  reviewNote := "Independent six-point source check by codex-awpp-primary-24446 (agent, not \
+    human review) against Vyalyi's 3 April 2003 manuscript, §1, pp. 3–4 (archived ECCC PDF, \
+    SHA-256 d4daccdf5635c732): \
+    https://github.com/cslib-community/cslib-frontier/pull/24446#pullrequestreview-6553609434"
   scope := "For every input encoding, Lean uses differences of verifier counts and AWPP's \
-    dyadic denominator N rather than the paper's general FP denominator. The weak AWPP bounds \
-    are strict since three does not divide N. Gap 3g and binary FP threshold 2N avoid rounding \
-    the threshold up to the gap on members."
+    dyadic denominator N rather than the paper's general FP denominator. The two membership \
+    decision inequalities become strict since three divides neither N nor 2N. The range bounds \
+    0 ≤ g ≤ N still allow equality. Gap 3g and binary FP threshold 2N avoid rounding the \
+    threshold up to the gap on members."
 
 register_result "a0pp-subset-pp" where
   title := "A₀PP is contained in PP"
