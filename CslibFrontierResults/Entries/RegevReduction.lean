@@ -217,6 +217,9 @@ register_result "regev-2009-worst-case-to-average-case-lwe" where
     CslibFrontierTests.Crypto.QuantumLatticeHardness). (6) Accepted deviations: IsHybridQPTOn vs. \
     single-circuit BQP; fixed-width quantum-circuit LWE oracles rather than arbitrary stateful \
     hybrid-QPT oracles; fine-grid torusGridGaussian (depth g ≥ sweepGridDepth, matching Regev §2 \
-    p. 13) vs. unrounded real Ψ_α; DGS threshold 2 * √n / α vs. √(2 * n) / α (factor √2); rational \
-    alphaSq ≤ 1; GapSVP routed through fine-grid primal BDD rather than Lemma 3.20 GapCVP'; \
-    full-rank integer bases B ∈ ℤ^{n × n} and positive rational squared thresholds dSq and w."
+    p. 13) vs. unrounded real Ψ_α; DGS threshold 2 * √n / α vs. √(2 * n) / α (factor √2); \
+    arbitrary inverse-polynomial 1 / (invErr n + 1) half-L¹ DGS distance (with sampler S depending \
+    on invErr) rather than a single algorithm with exponentially small 2 ^ (-Ω(n)) / negligible \
+    distance ([Regev2009] §2 p. 13, Lemma 3.2 p. 19, and Lemma 3.14 p. 28); rational alphaSq ≤ 1; \
+    GapSVP routed through fine-grid primal BDD rather than Lemma 3.20 GapCVP'; full-rank integer \
+    bases B ∈ ℤ^{n × n} and positive rational squared thresholds dSq and w."

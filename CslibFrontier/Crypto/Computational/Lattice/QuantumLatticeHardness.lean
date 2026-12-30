@@ -20,7 +20,8 @@ Worst-case hardness predicates for `SIVP_γ` and `GapSVP_γ` on full-rank intege
 against uniform strict hybrid quantum-classical polynomial-time algorithms
 (`Cslib.Quantum.IsHybridQPTOn`), providing the quantum counterparts of
 `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard` and `Cslib.Crypto.GapSVP.WorstCaseHard` for the
-asymptotic quantum worst-case to average-case LWE reductions (background: [Regev2009]).
+asymptotic quantum worst-case to average-case LWE reductions ([Regev2009], Section 1, p. 3, and
+Section 2, Definitions 2.6-2.7, p. 16, in the author's version of May 2, 2009).
 
 ## Scope and differences from the sources
 
@@ -67,15 +68,18 @@ asymptotic quantum worst-case to average-case LWE reductions (background: [Regev
 
 ## References
 
-Cited only as general background (internal section, definition, theorem, and page locators were not
-separately audited against the primary PDFs and are omitted):
-
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009].
+  Cryptography*][Regev2009], author's version of May 2, 2009
+  (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp., SHA-256
+  `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): Section 1 (p. 3,
+  post-quantum worst-case hardness conjecture for `GapSVP` and `SIVP`) and Section 2 (Definition
+  2.6 for `GapSVP_γ` and Definition 2.7 for `SIVP_γ`, p. 16).
 * [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
-  Measures*][MicciancioRegev2007].
+  Measures*][MicciancioRegev2007] (background for classical `WorstCaseSIVPHard` via
+  `MR07Asymptotic`).
 * [Anthropic, *Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction
-  to decision LWE in dimension kn with exponential modulus*][AnthropicLattices2026P04].
+  to decision LWE in dimension kn with exponential modulus*][AnthropicLattices2026P04] (background
+  for classical `GapSVP.WorstCaseHard` via `GapSVPHard`).
 
 Builds on in-repo definitions and reductions by Phillipp Schoppmann (`HybridQPT`, `MR07Asymptotic`),
 Mayank Rathee (`MR07Asymptotic`), and Abdulrahman Diaa (`GapSVPHard`).
@@ -89,14 +93,14 @@ open Cslib Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.Qua
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open scoped Real
 
-/-- **Worst-case hybrid-QPT hardness of `SIVP_γ`** (background: [Regev2009],
-[MicciancioRegev2007]; quantum counterpart of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`): no
-uniform strict hybrid quantum-classical polynomial-time algorithm
-(`IsHybridQPTOn GIVPInput.enc IntTable.enc`) outputs an `SIVP_{γ κ}` solution on every full-rank
-integer basis `B ∈ ℤ^{n(κ) × n(κ)}` with probability at least `2 / 3` for infinitely many `κ`. The
-eventual guard `∀ᶠ κ in atTop, 1 ≤ γ κ` excludes impossible subunit approximation factors. Integer
-bases, unary `κ`, and the fresh-register `GateCode` hybrid-QPT model follow the differences
-documented in this module. -/
+/-- **Worst-case hybrid-QPT hardness of `SIVP_γ`** ([Regev2009], Section 1, p. 3, and Section 2,
+Definition 2.7, p. 16, in the author's version of May 2, 2009; quantum counterpart of
+`Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`, cf. [MicciancioRegev2007]): no uniform strict hybrid
+quantum-classical polynomial-time algorithm (`IsHybridQPTOn GIVPInput.enc IntTable.enc`) outputs an
+`SIVP_{γ κ}` solution on every full-rank integer basis `B ∈ ℤ^{n(κ) × n(κ)}` with probability at
+least `2 / 3` for infinitely many `κ`. The eventual guard `∀ᶠ κ in atTop, 1 ≤ γ κ` excludes
+impossible subunit approximation factors. Integer bases, unary `κ`, and the fresh-register
+`GateCode` hybrid-QPT model follow the differences documented in this module. -/
 @[expose] def WorstCaseQuantumSIVPHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
   (∀ᶠ κ in atTop, 1 ≤ γ κ) ∧
   ∀ A : GIVPInput → PMF IntTable,
@@ -124,14 +128,15 @@ theorem WorstCaseQuantumSIVPHard.worstCaseSIVPHard {n : ℕ → ℕ} {γ : ℕ �
     (h : WorstCaseQuantumSIVPHard n γ) : WorstCaseSIVPHard n γ :=
   ⟨h.1, fun A hA => h.2 (fun inp => ProbComp.eval (A inp)) hA.isHybridQPTOn⟩
 
-/-- **Worst-case hybrid-QPT hardness of `GapSVP_γ`** (background: [Regev2009],
-[MicciancioRegev2007], [AnthropicLattices2026P04]; quantum counterpart of
-`Cslib.Crypto.GapSVP.WorstCaseHard`): no uniform strict hybrid quantum-classical polynomial-time
-algorithm (`IsHybridQPTOn GapSVPInput.enc encBool`) decides `GapSVP_{γ κ}` with probability at
-least `2 / 3` on every full-rank integer basis of rank `n κ` and every rational squared threshold
-`distSq > 0` for infinitely many `κ`. Outside the promise every Boolean answer is correct; the
-eventual guard `∀ᶠ κ in atTop, 1 ≤ γ κ` makes the YES and NO promises disjoint at all sufficiently
-large parameters. -/
+/-- **Worst-case hybrid-QPT hardness of `GapSVP_γ`** ([Regev2009], Section 1, p. 3, and Section 2,
+Definition 2.6, p. 16, in the author's version of May 2, 2009; quantum counterpart of
+`Cslib.Crypto.GapSVP.WorstCaseHard`, cf. [MicciancioRegev2007], [AnthropicLattices2026P04]): no
+uniform strict hybrid quantum-classical polynomial-time algorithm
+(`IsHybridQPTOn GapSVPInput.enc encBool`) decides `GapSVP_{γ κ}` with probability at least `2 / 3`
+on every full-rank integer basis of rank `n κ` and every rational squared threshold `distSq > 0`
+for infinitely many `κ`. Outside the promise every Boolean answer is correct; the eventual guard
+`∀ᶠ κ in atTop, 1 ≤ γ κ` makes the YES and NO promises disjoint at all sufficiently large
+parameters. -/
 @[expose] def GapSVP.WorstCaseQuantumHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
   (∀ᶠ κ in atTop, 1 ≤ γ κ) ∧
   ∀ A : GapSVPInput → PMF Bool,

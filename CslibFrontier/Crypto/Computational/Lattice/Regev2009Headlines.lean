@@ -90,8 +90,12 @@ logarithmic drift across all three approximation regimes:
      fine-grid `torusGridGaussian` at depth `g n ≥ sweepGridDepth` rather than unrounded real
      `Ψ_α` (following [Regev2009] §2, p. 13), and `alphaSq : ℕ → ℚ` is binary-polytime rational
      with `alphaSq n ≤ 1` (covering `α ∈ (0, 1]`).
-  4. **`DGS` threshold constant (`2 * √n` vs. `√(2 * n)`) and `GapSVP` route:** the `DGS` target
-     lower bound uses `2 * √n / α * η_{2 ^ (-n)}(L)` (a `√2` factor above `√(2 * n) / α`), and
+  4. **`DGS` threshold (`2 * √n` vs. `√(2 * n)`), `DGS` statistical distance, and `GapSVP` route:**
+     the `DGS` target lower bound uses `2 * √n / α * η_{2 ^ (-n)}(L)` (a `√2` factor above
+     `√(2 * n) / α`), the `DGS` sampler achieves caller-supplied arbitrary inverse-polynomial
+     half-`L¹` statistical distance `1 / (invErr n + 1)` (with the sampler `S` depending on
+     `invErr`) rather than a single algorithm with exponentially small `2 ^ (-Ω(n))` / negligible
+     distance ([Regev2009] §2 p. 13, Lemma 3.2 p. 19, and Lemma 3.14 p. 28), and
      `GapSVP_{16 * n / α}` routes through fine-grid primal `BDD` (`GapSVPFromBDD` +
      `PrimalBDDFromDual`) rather than [Regev2009] Lemma 3.20 (`GapCVP'`).
   5. **Integer bases and squared rational thresholds:** lattice instances are full-rank integer
@@ -125,9 +129,10 @@ logarithmic drift across all three approximation regimes:
 
 * [O. Regev, *On lattices, learning with errors, random linear codes, and cryptography*][Regev2009],
   author's version of May 2, 2009 (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp.,
-  SHA-256 `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): Theorem 1.1 (p. 2),
-  §2 (pp. 13-17), Theorem 3.1 (p. 18), Lemmas 3.6-3.7 (pp. 20-21), §3.3 (pp. 28-30), Lemmas 4.1-4.4
-  (pp. 30-31), and §5 (p. 34).
+  SHA-256 `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): §1 (Theorem 1.1 p. 2,
+  post-quantum `GapSVP`/`SIVP` conjecture p. 3), §2 (pp. 13-17, Definitions 2.6-2.10, Lemmas
+  2.11-2.12), Theorem 3.1 (p. 18), Lemma 3.2 (p. 19), Lemmas 3.6-3.7 (pp. 20-21), Lemma 3.14
+  (pp. 24-28), §3.3 (pp. 28-30), Lemmas 4.1-4.4 (pp. 30-31), and §5 (p. 34).
 * [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
   Measures*][MicciancioRegev2007], via `SIVPFromDGS` and `QuantumLatticeHardness`.
 
@@ -245,7 +250,9 @@ within `1 / (invErr n + 1)` half-`L¹` distance at width threshold
 
 ([Regev2009], May 2, 2009 author PDF, Theorem 3.1, p. 18, with §2 p. 13 finite-precision torus
 representation; accepted deviations: `IsHybridQPTOn` vs. `BQP`, `2 * √n` vs. `√(2 * n)` threshold,
-fine-grid `torusGridGaussian` vs. unrounded real `Ψ_α`, rational `alphaSq ≤ 1`, integer bases.) -/
+arbitrary inverse-polynomial `1 / (invErr n + 1)` half-`L¹` `DGS` distance vs. exponentially small
+`2 ^ (-Ω(n))` / negligible distance, fine-grid `torusGridGaussian` vs. unrounded real `Ψ_α`,
+rational `alphaSq ≤ 1`, integer bases.) -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_quantumTorusLWE_rank [∀ n, NeZero (q n)] {g invErr : ℕ → ℕ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
