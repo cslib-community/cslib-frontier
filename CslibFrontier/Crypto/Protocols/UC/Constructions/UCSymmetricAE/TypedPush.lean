@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ExecCut
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
@@ -47,7 +47,10 @@ library results built additively on `UCSymmetricAE`, `UCSymmetricAE.Concrete`,
   bounds on `Z` and per-activation bounds on `A` (strict-PPT eligibility alone supplies none).
 * **Hardness assumptions:** completion, sampling budgets, corrupted exact-`0` equality, honest
   `1:1` advantage equality, and fuel sharpness are unconditional. Concrete transfers assume
-  `Game.WithinQueries` AE security; asymptotic lifts assume `SymmetricCipher.RealIdealAE` (or
+  `Game.WithinQueries` AE security (which counts external oracle queries only and leaves finite
+  control and local runtime unbounded, so fixed-key computational ciphers can be broken by
+  unbounded-time key search; the non-trivial regime is information-theoretic bounded-query AE
+  ahead of `#5285`); asymptotic lifts assume `SymmetricCipher.RealIdealAE` (or
   `PseudorandomFunction` for `prfEncryptThenMAC`).
 * **Exact fuel-timeout sharpness (`ucTypedPushSystem_aeProtocol_fuel_sharpness`):** `aeGetKeyEnv`
   (`bZ = 1`) with `dummyAdversary` (`tA = 1`, `ucPullBridgeFuel 1 1 = 5`) times out with prob `1`
@@ -64,11 +67,11 @@ library results built additively on `UCSymmetricAE`, `UCSymmetricAE.Concrete`,
 
 ## Main results
 
-* `aeProtocol_extQueryBounded`, `aeProtocol_isBounded`, `aeSimOf_extQueryBounded`,
-  `aeSim_extQueryBounded`, `aeSimOf_isBounded`, `aeSim_isBounded`, `compSim_aeSim_extQueryBounded`:
-  external-query and total-call budgets for `aeProtocol`, `aeSim`, and `compSim (aeSim E) A`.
-* `eval_run_ucTypedPushSystem_aeProtocol_none_eq_zero`,
-  `eval_run_ucTypedPushSystem_faeFixedLen_compSim_none_eq_zero`,
+* `aeProtocol_isBounded`, `aeSimOf_extQueryBounded`, `aeSim_extQueryBounded`, `aeSimOf_isBounded`,
+  `aeSim_isBounded`, `compSim_aeSim_extQueryBounded`: external-query (`Machine.IsExtQueryBounded`)
+  and total-call (`Machine.IsBounded`) budgets for `aeProtocol`, `aeSim`, and
+  `compSim (aeSim E) A`.
+* `eval_run_ucTypedPushSystem_faeFixedLen_compSim_none_eq_zero`,
   `isQueryBounded_run_ucTypedPushSystem_aeProtocol`,
   `isQueryBounded_run_ucTypedPushSystem_faeFixedLen_compSim`: completion and sampling budgets.
 * `eval_exec_ucTypedPushSystem_aeProtocol_of_nonempty`,
@@ -105,41 +108,7 @@ private theorem ucPullBridgeFuel_mono {b₁ b₂ t₁ t₂ : ℕ} (hb : b₁ ≤
   dsimp only [TypedPush.ucPullBridgeFuel]
   nlinarith
 
-private theorem isQueryBounded_runFrom_ext {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
-    {α : Type} (P : Machine I J) {tP tA : ℕ}
-    (hP : ∀ j s, ProbOracleComp.IsQueryBounded ((P.handle j).run s) tP)
-    (sub : ProbOracleComp J α) (hsub : ProbOracleComp.IsQueryBounded sub tA) (sP : P.State) :
-    ProbOracleComp.IsQueryBounded (P.runFrom sub sP) (tP * tA) := by
-  induction sub using OracleComp.induction generalizing tA sP with
-  | pure a =>
-    exact OracleComp.IsCostBounded.pure _ _
-  | query_bind u cont ih =>
-    rcases u with k | j
-    · have hc := (OracleComp.IsCostBounded.liftBind_iff.mp hsub).2
-      rw [UC.machine_runFrom_sample]
-      exact ProbOracleComp.isCostBounded_sample_bind fun a => ih a (hc a) sP
-    · obtain ⟨hle, hc⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hsub
-      simp only [Sum.elim_inr] at hle hc
-      rw [PFunctor.FreeM.bind_eq_bind]
-      change ProbOracleComp.IsQueryBounded (P.runFrom (ProbOracleComp.query j >>= cont) sP) _
-      rw [Machine.runFrom_bind, Machine.runFrom_query]
-      refine ((hP j sP).bind fun r => ih r.1 (hc r.1) r.2).mono ?_
-      calc
-        tP + tP * (tA - 1) = tP * (1 + (tA - 1)) := by ring
-        _ ≤ tP * tA := Nat.mul_le_mul_left tP (by omega)
-
 /-! ### Call and external-query budgets for `aeProtocol`, `aeSim`, and `compSim (aeSim E) A` -/
-
-/-- `aeProtocol E` makes zero external oracle queries in every activation. -/
-theorem aeProtocol_extQueryBounded (E : SymmetricCipher) (κ : ℕ) (C : Finset (Fin 2))
-    (q : Fin 2 × AEInput ⊕ AENetQ) (s : RealAEState) :
-    ProbOracleComp.IsQueryBounded (((aeProtocol E κ C).handle q).run s) 0 := by
-  cases q with
-  | inl p =>
-    rcases p with ⟨i, inp⟩
-    exact OracleComp.IsCostBounded.pure _ 0
-  | inr nq =>
-    exact ProbOracleComp.IsQueryBounded.sample (RealAEState.netStep E κ C nq s)
 
 /-- Total-call budget (`Machine.IsBounded`) for `aeProtocol E` from `keyGen` and `encrypt`
 sampling budgets. -/
@@ -166,8 +135,8 @@ theorem aeProtocol_isBounded (E : SymmetricCipher) {κ tK tE : ℕ} (C : Finset 
 
 /-- `aeSimOf E keyBound` issues at most `2` external queries per activation. -/
 theorem aeSimOf_extQueryBounded (E : SymmetricCipher) (keyBound : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2)) (q : RoutedNetQ 2 AEInput AENetQ) (k : List Bool) :
-    ProbOracleComp.IsQueryBounded (((aeSimOf E keyBound κ C).handle q).run k) 2 := by
+    (C : Finset (Fin 2)) : (aeSimOf E keyBound κ C).IsExtQueryBounded 2 := by
+  intro q k
   cases q with
   | inl p =>
     rcases p with ⟨i, inp⟩
@@ -207,10 +176,9 @@ theorem aeSimOf_extQueryBounded (E : SymmetricCipher) (keyBound : ℕ → ℕ) (
       exact OracleComp.IsCostBounded.pure _ 2
 
 /-- The canonical simulator `aeSim E` issues at most `2` external queries per activation. -/
-theorem aeSim_extQueryBounded (E : SymmetricCipher) (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 AEInput AENetQ) (k : List Bool) :
-    ProbOracleComp.IsQueryBounded (((aeSim E κ C).handle q).run k) 2 :=
-  aeSimOf_extQueryBounded E (keyLenBound E) κ C q k
+theorem aeSim_extQueryBounded (E : SymmetricCipher) (κ : ℕ) (C : Finset (Fin 2)) :
+    (aeSim E κ C).IsExtQueryBounded 2 :=
+  aeSimOf_extQueryBounded E (keyLenBound E) κ C
 
 /-- Total-call budget (`Machine.IsBounded`) for `aeSimOf E keyBound` from `keyGen` and `encrypt`
 sampling budgets. -/
@@ -263,27 +231,11 @@ theorem aeSim_isBounded (E : SymmetricCipher) {κ tK tE : ℕ} (C : Finset (Fin 
 external queries, then each activation of `compSim (aeSim E) A κ C` issues at most `2 * tA`. -/
 theorem compSim_aeSim_extQueryBounded (E : SymmetricCipher) {Q R : Type}
     (A : ExecAdversary 2 AEInput AEOutput AENetQ AENetR Q R) {κ tA : ℕ} (C : Finset (Fin 2))
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
-    (q : Q) (s : (compSim (aeSim E) A κ C).State) :
-    ProbOracleComp.IsQueryBounded (((compSim (aeSim E) A κ C).handle q).run s) (2 * tA) := by
-  rcases s with ⟨sA, sS⟩
-  dsimp only [compSim, Machine.comp, StateT.run]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
-    isQueryBounded_runFrom_ext (aeSim E κ C) (aeSim_extQueryBounded E κ C)
-      (((A κ C).handle q).run sA) (hA q sA) sS
+    (hA : (A κ C).IsExtQueryBounded tA) :
+    (compSim (aeSim E) A κ C).IsExtQueryBounded (2 * tA) := by
+  simpa only [compSim, Nat.mul_comm] using hA.comp (aeSim_extQueryBounded E κ C)
 
 /-! ### Zero-timeout completion, reachable-run sampling budgets, and corrupted exact equality -/
-
-/-- Zero timeout probability for real `ucTypedPushSystem (aeProtocol E) A C Z κ` once `fuel`
-meets `ucPullBridgeFuel bZ tA`. -/
-theorem eval_run_ucTypedPushSystem_aeProtocol_none_eq_zero {Q R : Type} (E : SymmetricCipher)
-    (A : ExecAdversary 2 AEInput AEOutput AENetQ AENetR Q R) (C : Finset (Fin 2))
-    (Z : Environment 2 AEInput AEOutput Q R) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
-    (hfuel : TypedPush.ucPullBridgeFuel bZ tA ≤ fuel) :
-    (TypedPush.run (TypedPush.ucTypedPushSystem (aeProtocol E) A C Z κ) z fuel).eval none = 0 :=
-  TypedPush.eval_run_ucTypedPushSystem_none_eq_zero (aeProtocol E) A C Z κ z hZ hA hfuel
 
 /-- Zero timeout probability for ideal `ucTypedPushSystem faeFixedLen.toProtocol
 (compSim (aeSim E) A) C Z κ` once `fuel` meets `ucPullBridgeFuel bZ (2 * tA)`. -/
@@ -292,7 +244,7 @@ theorem eval_run_ucTypedPushSystem_faeFixedLen_compSim_none_eq_zero {Q R : Type}
     (C : Finset (Fin 2)) (Z : Environment 2 AEInput AEOutput Q R) (κ : ℕ) (z : List Bool)
     {bZ tA fuel : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hA : (A κ C).IsExtQueryBounded tA)
     (hfuel : TypedPush.ucPullBridgeFuel bZ (2 * tA) ≤ fuel) :
     (TypedPush.run
       (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) A) C Z κ) z fuel).eval
@@ -337,7 +289,7 @@ theorem eval_exec_ucTypedPushSystem_aeProtocol_of_nonempty {Q R : Type} (E : Sym
     {C : Finset (Fin 2)} (hC : C.Nonempty) (Z : Environment 2 AEInput AEOutput Q R)
     (κ : ℕ) (z : List Bool) {bZ tA fuelR fuelI : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hA : (A κ C).IsExtQueryBounded tA)
     (hfuelR : TypedPush.ucPullBridgeFuel bZ tA ≤ fuelR)
     (hfuelI : TypedPush.ucPullBridgeFuel bZ (2 * tA) ≤ fuelI) :
     (TypedPush.exec (TypedPush.ucTypedPushSystem (aeProtocol E) A C Z κ) z fuelR).eval =
@@ -364,10 +316,9 @@ theorem eval_exec_ucTypedPushSystem_aeProtocol_dummy_of_nonempty (E : SymmetricC
         C Z κ) z fuelR).eval =
       (TypedPush.exec
         (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (aeSim E) C Z κ) z fuelI).eval := by
-  have hd : ∀ q s, ProbOracleComp.IsQueryBounded
-      (((dummyAdversary 2 (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) κ C).handle
-        q).run s) 1 :=
-    fun q s => ((Machine.isBounded_id _).2 q s).of_le fun q' => by cases q' <;> simp
+  have hd : (dummyAdversary 2 (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) κ
+      C).IsExtQueryBounded 1 :=
+    Machine.isExtQueryBounded_id _
   rw [TypedPush.eval_exec_ucTypedPushSystem (aeProtocol E) _ C Z κ z hZ hd hfuelR,
     TypedPush.eval_exec_ucTypedPushSystem faeFixedLen.toProtocol (aeSim E) C Z κ z hZ
       (aeSim_extQueryBounded E κ C) hfuelI]
@@ -383,7 +334,7 @@ theorem advantage_ucTypedPushSystem_aeProtocol_eq_realIdealAE {Q R : Type} (E : 
     (Z : Environment 2 AEInput AEOutput Q R) (draw : Computational.Sampler) (κ : ℕ)
     {bZ : List Bool → ℕ} {tA : ℕ} {fuelR fuelI : List Bool → ℕ}
     (hZ : ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ ∅).handle q).run s) tA)
+    (hA : (A κ ∅).IsExtQueryBounded tA)
     (hfuelR : ∀ z ∈ (draw κ).eval.support, TypedPush.ucPullBridgeFuel (bZ z) tA ≤ fuelR z)
     (hfuelI : ∀ z ∈ (draw κ).eval.support, TypedPush.ucPullBridgeFuel (bZ z) (2 * tA) ≤ fuelI z) :
     Game.advantage
@@ -421,7 +372,7 @@ theorem closeTo_ucTypedPushSystem_aeProtocol_of_advantage_le {Q R : Type} (E : S
     (Z : Environment 2 AEInput AEOutput Q R) (draw : Computational.Sampler) (κ : ℕ)
     {bZ : List Bool → ℕ} {tA : ℕ} {fuelR fuelI : List Bool → ℕ} {ε : ℝ≥0}
     (hZ : ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hA : (A κ C).IsExtQueryBounded tA)
     (hfuelR : ∀ z ∈ (draw κ).eval.support, TypedPush.ucPullBridgeFuel (bZ z) tA ≤ fuelR z)
     (hfuelI : ∀ z ∈ (draw κ).eval.support, TypedPush.ucPullBridgeFuel (bZ z) (2 * tA) ≤ fuelI z)
     (hAE : C = ∅ →
@@ -479,8 +430,8 @@ theorem ucTypedPush_ae_indistinguishableWithin_of_queryWithin {Q R : Type} {E : 
       (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
       (Game.WithinQueries (α := Bool)) εQ)
     (A : ExecAdversary 2 AEInput AEOutput AENetQ AENetR Q R) (tA : ℕ → ℕ)
-    (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
-    (C : Finset (Fin 2)) (fuelR fuelI : ℕ → List Bool → ℕ) :
+    (C : Finset (Fin 2)) (hA : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
+    (fuelR fuelI : ℕ → List Bool → ℕ) :
     Game.IndistinguishableWithin
       (fun tester κ =>
         (tester.2 κ).eval.bind fun z =>
@@ -499,7 +450,7 @@ theorem ucTypedPush_ae_indistinguishableWithin_of_queryWithin {Q R : Type} {E : 
       Computational.sampled (exec (aeProtocol E) A C tester.1) tester.2 κ :=
     PMF.bind_congr_on_support _ _ _ fun z hz => by
       obtain ⟨bZ, hZ, hfR, _⟩ := hF z hz
-      exact TypedPush.eval_exec_ucTypedPushSystem (aeProtocol E) A C tester.1 κ z hZ (hA κ C) hfR
+      exact TypedPush.eval_exec_ucTypedPushSystem (aeProtocol E) A C tester.1 κ z hZ (hA κ) hfR
   have hI : ((tester.2 κ).eval.bind fun z =>
       (TypedPush.exec
         (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) A) C tester.1 κ) z
@@ -509,13 +460,14 @@ theorem ucTypedPush_ae_indistinguishableWithin_of_queryWithin {Q R : Type} {E : 
     PMF.bind_congr_on_support _ _ _ fun z hz => by
       obtain ⟨bZ, hZ, _, hfI⟩ := hF z hz
       exact TypedPush.eval_exec_ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) A) C
-        tester.1 κ z hZ (compSim_aeSim_extQueryBounded E A C (hA κ C)) hfI
+        tester.1 κ z hZ (compSim_aeSim_extQueryBounded E A C (hA κ)) hfI
   dsimp only
   rw [hR, hI]
   exact uc_ae_indistinguishableWithin_of_queryWithin hAE A C κ q tester hQ
 
 /-- Deterministic-auxiliary-input `ucTypedPushGame` corollary of
-`ucTypedPush_ae_indistinguishableWithin_of_queryWithin`, reusing `ucTypedPushGame_eq_ucGame`. -/
+`ucTypedPush_ae_indistinguishableWithin_of_queryWithin`, instantiating `draw := fun _ => pure
+test.aux`. -/
 theorem ucTypedPushGame_aeProtocol_indistinguishableWithin_of_queryWithin {Q R : Type}
     {E : SymmetricCipher} {εQ : ℕ → ℕ → ℝ≥0}
     (hAE : Game.IndistinguishableWithin
@@ -523,8 +475,8 @@ theorem ucTypedPushGame_aeProtocol_indistinguishableWithin_of_queryWithin {Q R :
       (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
       (Game.WithinQueries (α := Bool)) εQ)
     (A : ExecAdversary 2 AEInput AEOutput AENetQ AENetR Q R) (tA : ℕ → ℕ)
-    (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
-    (C : Finset (Fin 2)) (fuelR fuelI : ℕ → List Bool → ℕ) :
+    (C : Finset (Fin 2)) (hA : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
+    (fuelR fuelI : ℕ → List Bool → ℕ) :
     Game.IndistinguishableWithin
       (TypedPush.ucTypedPushGame (aeProtocol E) A fuelR)
       (TypedPush.ucTypedPushGame faeFixedLen.toProtocol (compSim (aeSim E) A) fuelI)
@@ -543,7 +495,7 @@ theorem ucTypedPushGame_aeProtocol_indistinguishableWithin_of_queryWithin {Q R :
     rfl
   have hadm : AEUCTypedPushWithin A tA C fuelR fuelI κ q (test.env, draw) :=
     ⟨fun hCe z hz => (hmem z hz) ▸ hQ hCe, fun z hz => (hmem z hz) ▸ ⟨bZ, hZ, hfR, hfI⟩⟩
-  have hbound := ucTypedPush_ae_indistinguishableWithin_of_queryWithin hAE A tA hA C fuelR fuelI
+  have hbound := ucTypedPush_ae_indistinguishableWithin_of_queryWithin hAE A tA C hA fuelR fuelI
     κ q (test.env, draw) hadm
   simpa only [TypedPush.ucTypedPushGame, TypedPush.typedPushGame, hcor, draw, ProbComp.eval_pure,
     PMF.pure_bind] using hbound
@@ -562,7 +514,7 @@ theorem close_ucTypedPushSystem_aeProtocol_of_realIdealAE {Q R : Type} (E : Symm
     (hZ : (aeExecCutSource control).Tests aePartyPort control A C Z)
     {bZ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ} {fuel : ℕ → List Bool → ℕ}
     (hZq : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAq : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
+    (hAq : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
     (hfuel : ∀ κ z, TypedPush.ucPullBridgeFuel (bZ κ z) (2 * tA κ) ≤ fuel κ z) :
     Computational.Close
       (fun κ z => TypedPush.exec (TypedPush.ucTypedPushSystem (aeProtocol E) A C Z κ) z (fuel κ z))
@@ -594,7 +546,7 @@ theorem close_ucTypedPushSystem_aeProtocol_dummy_of_realIdealAE (E : SymmetricCi
           (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (aeSim E) C Z κ) z (fuel κ z)) :=
   TypedPush.typedPush_of_close
     ((witness_aeProtocol_execCut_dummy E hAE).close C Z (aeExecCutSource_tests_dummy C hZ))
-    hZq (fun _ q s => ((Machine.isBounded_id _).2 q s).of_le fun q' => by cases q' <;> simp)
+    hZq (fun _ => Machine.isExtQueryBounded_id _)
     (fun κ => aeSim_extQueryBounded E κ C)
     (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega)).trans (hfuel κ z)) hfuel
 
@@ -610,7 +562,7 @@ theorem close_ucTypedPushSystem_prfEncryptThenMAC {Q R : Type}
     (hZ : (aeExecCutSource control).Tests aePartyPort control A C Z)
     {bZ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ} {fuel : ℕ → List Bool → ℕ}
     (hZq : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAq : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
+    (hAq : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
     (hfuel : ∀ κ z, TypedPush.ucPullBridgeFuel (bZ κ z) (2 * tA κ) ≤ fuel κ z) :
     Computational.Close
       (fun κ z =>
@@ -826,14 +778,13 @@ private example :
   have hE : ∀ k m, (E.encrypt 1 k m).IsQueryBounded 0 :=
     fun _ _ => OracleComp.IsCostBounded.pure _ 0
   have hD : (D 1 C).IsBounded 1 := Machine.isBounded_id _
-  have hDext : ∀ q s, ProbOracleComp.IsQueryBounded (((D 1 C).handle q).run s) 1 :=
-    fun q s => (hD.2 q s).of_le fun q' => by cases q' <;> simp
+  have hDext : (D 1 C).IsExtQueryBounded 1 := Machine.isExtQueryBounded_id _
   have hZ : OracleComp.IsQueryBounded (aeGetKeyEnv 1 []) 1 :=
     (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
   have hZext : ProbOracleComp.IsQueryBounded (aeGetKeyEnv 1 []) 1 :=
     hZ.of_le fun q => by cases q <;> simp
-  exact ⟨eval_run_ucTypedPushSystem_aeProtocol_none_eq_zero E D C aeGetKeyEnv 1 [] hZext hDext
-      (by simp [TypedPush.ucPullBridgeFuel]),
+  exact ⟨TypedPush.eval_run_ucTypedPushSystem_none_eq_zero (aeProtocol E) D C aeGetKeyEnv 1 []
+      hZext hDext (by simp [TypedPush.ucPullBridgeFuel]),
     by simpa only [Nat.max_self, Nat.max_zero] using
       isQueryBounded_run_ucTypedPushSystem_aeProtocol E D C aeGetKeyEnv hK hE hD hZ 5,
     eval_exec_ucTypedPushSystem_aeProtocol_dummy_of_nonempty E (Finset.singleton_nonempty 0)
@@ -879,8 +830,7 @@ private example :
       (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
       (Game.WithinQueries (α := Bool)) (fun _ _ => 1) :=
     fun _ _ _ _ => Game.advantage_le_one _ _
-  have hDext : ∀ κ C' q s, ProbOracleComp.IsQueryBounded (((D κ C').handle q).run s) 1 :=
-    fun κ C' q s => ((Machine.isBounded_id _).2 q s).of_le fun q' => by cases q' <;> simp
+  have hDext : ∀ κ, (D κ C).IsExtQueryBounded 1 := fun _ => Machine.isExtQueryBounded_id _
   have hZext : ProbOracleComp.IsQueryBounded (aeGetKeyEnv 1 []) 1 :=
     (ProbOracleComp.isCostBounded_query_bind
       (cost := fun _ : (Fin 2 × AEInput) ⊕ RoutedNetQ 2 AEInput AENetQ => 1)
@@ -892,7 +842,168 @@ private example :
       supp_cases hz
       exact ⟨1, hZext, le_rfl, le_rfl⟩⟩
   simpa only [hCne, ↓reduceIte] using
-    ucTypedPush_ae_indistinguishableWithin_of_queryWithin hAE D (fun _ => 1) hDext C fuelR fuelI
+    ucTypedPush_ae_indistinguishableWithin_of_queryWithin hAE D (fun _ => 1) C hDext fuelR fuelI
       1 0 (aeGetKeyEnv, draw) hadm
+
+/-- Two-query honest-case (`C = ∅`) forgery environment reading `κ` and auxiliary input `z`:
+delivers `z` (when `z.length = κ`, otherwise `0^κ`) as an unregistered ciphertext to receiver `1`,
+polls receiver `1`, and accepts iff receiver `1` outputs a plaintext. -/
+private def aeForgeEnv :
+    Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
+  fun κ z => do
+    let c := if z.length == κ then z else List.replicate κ false
+    let _ ← ProbOracleComp.query
+      (spec := execSpec 2 AEInput AEOutput
+        (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR))
+      (.inr (.inr (.deliverRecv c)))
+    let r ← ProbOracleComp.query
+      (spec := execSpec 2 AEInput AEOutput
+        (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR))
+      (.inl (1, .poll))
+    pure (match r with | some (.received (some _)) => true | _ => false)
+
+private theorem isQueryBounded_aeForgeEnv (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (aeForgeEnv κ z) 2 :=
+  (OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+
+private theorem eval_exec_demoOTPCipher_real_aeForgeEnv (κ : ℕ) (z : List Bool) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR)
+    (exec (aeProtocol demoOTPCipher) D ∅ aeForgeEnv κ z).eval = PMF.pure true := by
+  intro D
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  refine (PMF.bind_congr_on_support _ _ _ fun s hs => ?_).trans (PMF.bind_const _ _)
+  supp_cases hs [corruptRouter, aeProtocol, demoOTPCipher] with ⟨k, hk, rfl⟩
+  supp_cases hk [BitString.eval_sampleList]
+  have hklen := BitString.length_of_mem_support_uniformList hk
+  let c := if z.length == κ then z else List.replicate κ false
+  have hclen : c.length = κ := by
+    dsimp only [c]
+    split_ifs with h
+    · exact eq_of_beq h
+    · exact List.length_replicate
+  let M := corruptRouter ∅ (aeProtocol demoOTPCipher κ ∅)
+  let s0 : M.State := ({ key := k } : RealAEState)
+  let s1 : M.State := ({ key := k, ready1 := some c } : RealAEState)
+  have h1 : (M.handle (.inr (.inr (.deliverRecv c)))).run s0 = pure (.inr none, s1) := by
+    simp only [M, s0, s1, aeProtocol, RealAEState.netStep, corruptRouter_handle_inr_inr,
+      StateT.run, ProbOracleComp.sample_pure]
+    rfl
+  have h2 : (M.handle (.inl (1, .poll))).run s1 =
+      pure (some (.received (some (List.zipWith xor k c))), s0) := by
+    simp only [M, s0, s1, aeProtocol, RealAEState.partyStep, corruptRouter_handle_inl_of_notMem,
+      Finset.notMem_empty, not_false_eq_true, SymmetricCipher.decryptChecked, demoOTPCipher,
+      StateT.run, Fin.one_eq_zero_iff, ↓reduceIte, hclen, hklen, beq_self_eq_true,
+      Option.filter_some, List.length_zipWith, min_self]
+    rfl
+  change Prod.fst <$> Machine.closeEval
+    (M.runFrom
+      (ProbOracleComp.query (.inr (.inr (.deliverRecv c))) >>= fun _ =>
+        ProbOracleComp.query (.inl (1, .poll)) >>= fun r =>
+          pure (match r with | some (.received (some _)) => true | _ => false))
+      s0) = PMF.pure true
+  rw [Machine.runFrom_bind, Machine.runFrom_query, h1, pure_bind,
+    Machine.runFrom_bind, Machine.runFrom_query, h2, pure_bind, Machine.runFrom_pure]
+  rw [Machine.closeEval_pure]
+  exact PMF.pure_map Prod.fst (true, s0)
+
+private theorem eval_exec_demoOTPCipher_ideal_aeForgeEnv (κ : ℕ) (z : List Bool) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR)
+    (exec faeFixedLen.toProtocol (compSim (aeSim demoOTPCipher) D) ∅ aeForgeEnv κ z).eval =
+      PMF.pure false := by
+  intro D
+  rw [exec_compSim, absorbAdversary_dummy, eval_exec_eq_bind_closeProgram]
+  refine (PMF.bind_congr_on_support _ _ _ fun k _ => ?_).trans (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ _ fun sP hsP => ?_).trans (PMF.bind_const _ _)
+  supp_cases hsP [faeFixedLen, fae, IdealFunctionality.toProtocol]
+  let c := if z.length == κ then z else List.replicate κ false
+  let M := execMachine faeFixedLen.toProtocol (aeSim demoOTPCipher) κ ∅
+  let s0 : M.State := (k, ({ secParam := κ, anyCorrupt := false } : AEState))
+  let s1 : M.State :=
+    (k, ({ secParam := κ, anyCorrupt := false, ready1 := some (.tableRef c) } : AEState))
+  have h1 : (M.handle (.inr (.inr (.deliverRecv c)))).run s0 = pure (.inr none, s1) := by
+    simp only [M, s0, s1, execMachine, aeSim, aeSimOf, faeFixedLen, fae,
+      IdealFunctionality.toProtocol, AEState.backdoor, Machine.comp, Machine.liftRight,
+      liftAdversary, StateT.run, ProbOracleComp.sample_pure]
+    rfl
+  have h2 : (M.handle (.inl (1, .poll))).run s1 = pure (some (.received none), s0) := by
+    simp only [M, s0, s1, execMachine, faeFixedLen, fae, IdealFunctionality.toProtocol,
+      AEState.input, AEReady1.resolve, Machine.comp, Machine.liftRight,
+      liftAdversary, StateT.run, ProbOracleComp.sample_pure]
+    rfl
+  change (Prod.fst <$> Machine.closeProgram
+    (M.runFrom
+      (ProbOracleComp.query (.inr (.inr (.deliverRecv c))) >>= fun _ =>
+        ProbOracleComp.query (.inl (1, .poll)) >>= fun r =>
+          pure (match r with | some (.received (some _)) => true | _ => false))
+      s0)).eval = PMF.pure false
+  rw [Machine.runFrom_bind, Machine.runFrom_query, h1, pure_bind,
+    Machine.runFrom_bind, Machine.runFrom_query, h2, pure_bind, Machine.runFrom_pure]
+  simp only [Machine.closeProgram_pure, map_pure, ProbComp.eval_pure]
+
+/-- Non-vacuous honest-case (`C = ∅`, `q = 2 ≥ 1`) witness: `aeForgeEnv` reading `κ = 1` and
+`z = [true]` satisfies `AEUCTypedPushWithin` at `C = ∅, q = 2`, separates real and ideal
+`demoOTPCipher` executions in `ucTypedPushSystem` with advantage `1`, and refutes every bound
+`εQ 1 2 < 1` passed to `ucTypedPush_ae_indistinguishableWithin_of_queryWithin`. -/
+private example :
+    let E := demoOTPCipher
+    let D := dummyAdversary 2 (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR)
+    let fuelR : ℕ → List Bool → ℕ := fun _ _ => TypedPush.ucPullBridgeFuel 2 1
+    let fuelI : ℕ → List Bool → ℕ := fun _ _ => TypedPush.ucPullBridgeFuel 2 2
+    let draw : Computational.Sampler := fun κ => pure (List.replicate κ true)
+    AEUCTypedPushWithin D (fun _ => 1) ∅ fuelR fuelI 1 2 (aeForgeEnv, draw) ∧
+      Game.advantage
+        ((draw 1).eval.bind fun z =>
+          (TypedPush.exec
+            (TypedPush.ucTypedPushSystem (aeProtocol E) D ∅ aeForgeEnv 1) z (fuelR 1 z)).eval)
+        ((draw 1).eval.bind fun z =>
+          (TypedPush.exec
+            (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) D) ∅
+              aeForgeEnv 1) z (fuelI 1 z)).eval) = 1 ∧
+      ∀ εQ : ℕ → ℕ → ℝ≥0,
+        Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval (E.aeRealGame adversary n))
+          (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
+          (Game.WithinQueries (α := Bool)) εQ →
+        1 ≤ εQ 1 2 := by
+  intro E D fuelR fuelI draw
+  have hDext : ∀ κ, (D κ ∅).IsExtQueryBounded 1 := fun _ => Machine.isExtQueryBounded_id _
+  have hZext : ∀ z, ProbOracleComp.IsQueryBounded (aeForgeEnv 1 z) 2 := fun z =>
+    (isQueryBounded_aeForgeEnv 1 z).of_le fun q => by cases q <;> simp
+  have hadm : AEUCTypedPushWithin D (fun _ => 1) ∅ fuelR fuelI 1 2 (aeForgeEnv, draw) :=
+    ⟨fun _ z _ => by
+      dsimp only [D]
+      simpa only [absorbAdversary_dummy] using hZext z,
+      fun z _ => ⟨2, hZext z, le_rfl, le_rfl⟩⟩
+  have hR : ((draw 1).eval.bind fun z =>
+      (TypedPush.exec
+        (TypedPush.ucTypedPushSystem (aeProtocol E) D ∅ aeForgeEnv 1) z (fuelR 1 z)).eval) =
+      PMF.pure true := by
+    refine (PMF.bind_congr_on_support _ _ _ fun z _ => ?_).trans (PMF.bind_const _ _)
+    exact (TypedPush.eval_exec_ucTypedPushSystem (aeProtocol E) D ∅ aeForgeEnv 1 z (hZext z)
+      (hDext 1) (fuel := fuelR 1 z) (by simp [fuelR, TypedPush.ucPullBridgeFuel])).trans
+      (eval_exec_demoOTPCipher_real_aeForgeEnv 1 z)
+  have hI : ((draw 1).eval.bind fun z =>
+      (TypedPush.exec
+        (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) D) ∅
+          aeForgeEnv 1) z (fuelI 1 z)).eval) = PMF.pure false := by
+    refine (PMF.bind_congr_on_support _ _ _ fun z _ => ?_).trans (PMF.bind_const _ _)
+    exact (TypedPush.eval_exec_ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) D) ∅
+      aeForgeEnv 1 z (hZext z) (compSim_aeSim_extQueryBounded E D ∅ (hDext 1))
+      (fuel := fuelI 1 z) (by simp [fuelI, TypedPush.ucPullBridgeFuel])).trans
+      (eval_exec_demoOTPCipher_ideal_aeForgeEnv 1 z)
+  have hadv : Game.advantage
+      ((draw 1).eval.bind fun z =>
+        (TypedPush.exec
+          (TypedPush.ucTypedPushSystem (aeProtocol E) D ∅ aeForgeEnv 1) z (fuelR 1 z)).eval)
+      ((draw 1).eval.bind fun z =>
+        (TypedPush.exec
+          (TypedPush.ucTypedPushSystem faeFixedLen.toProtocol (compSim (aeSim E) D) ∅
+            aeForgeEnv 1) z (fuelI 1 z)).eval) = 1 := by
+    rw [hR, hI, Game.advantage]; simp [Game.succProbability]
+  exact ⟨hadm, hadv, fun εQ hAE => by
+    simpa only [↓reduceIte, hadv] using
+      ucTypedPush_ae_indistinguishableWithin_of_queryWithin hAE D (fun _ => 1) ∅ hDext
+        fuelR fuelI 1 2 (aeForgeEnv, draw) hadm⟩
 
 end Cslib.Crypto.Protocols.UC

@@ -21,7 +21,6 @@ register_result "uc-typedpush-symmetric-ae" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.eval_run_ucTypedPushSystem_aeProtocol_none_eq_zero,
     Cslib.Crypto.Protocols.UC.eval_run_ucTypedPushSystem_faeFixedLen_compSim_none_eq_zero,
     Cslib.Crypto.Protocols.UC.isQueryBounded_run_ucTypedPushSystem_aeProtocol,
     Cslib.Crypto.Protocols.UC.isQueryBounded_run_ucTypedPushSystem_faeFixedLen_compSim,
@@ -46,16 +45,20 @@ register_result "uc-typedpush-symmetric-ae" where
     static-corruption (`C : Finset (Fin 2)`), fixed-`κ`-bit plaintext, post-key-exchange \
     word-port model of `UCSymmetricAE` and `UCSymmetricAE.ExecCut` (no key exchange, forward \
     secrecy, or adaptive corruption). All completion, sampling-budget, corrupted-case equality, \
-    concrete `Game.IndistinguishableWithin`, and asymptotic `UC.Computational.Close` theorems \
-    carry explicit scheduler fuel (`ucPullBridgeFuel`) and external-query/sampling budgets \
-    (`bZ`, `tA`, `tK`, `tE`, `tZ`); strict-PPT eligibility alone does not supply query bounds. \
-    Covers: \
+    concrete `Game.IndistinguishableWithin` (noting that `Game.WithinQueries` counts external \
+    oracle queries only and leaves finite control and local runtime unbounded, so fixed-key \
+    computational ciphers can be broken by unbounded-time key search; the non-trivial regime is \
+    information-theoretic bounded-query AE ahead of `#5285`), and asymptotic \
+    `UC.Computational.Close` theorems carry explicit scheduler fuel (`ucPullBridgeFuel`) and \
+    external-query/sampling \
+    budgets (`bZ`, `tA`, `tK`, `tE`, `tZ`); strict-PPT eligibility alone does not supply query \
+    bounds. Covers: \
     (1) zero-timeout completion and reachable-run sampling budgets for real and simulated ideal \
     executions; (2) exact `PMF Bool` equality (advantage `0`, TV distance `0`) for every nonempty \
     static corruption set with no cryptographic or efficiency assumption; (3) loss-free `1:1` \
     honest-case (`C = ∅`) advantage equality with `ucToAEAdversary`, concrete TV-distance \
-    (`Game.CloseTo`), and `1:1` query-bounded `Game.IndistinguishableWithin` transfers (plus \
-    `ucTypedPushGame` adapter); (4) asymptotic `UC.Computational.Close` lifts via \
+    (`Cslib.Probability.CloseTo`), and `1:1` query-bounded `Game.IndistinguishableWithin` \
+    transfers (plus `ucTypedPushGame` adapter); (4) asymptotic `UC.Computational.Close` lifts via \
     `TypedPush.typedPush_of_close` from `SymmetricCipher.RealIdealAE` (general and dummy \
     adversaries) and `PseudorandomFunction` (`prfEncryptThenMAC`); and (5) exact fuel-timeout \
     sharpness on `aeGetKeyEnv` (`bZ = 1`, `tA = 1`, `ucPullBridgeFuel 1 1 = 5`), witnessing \
