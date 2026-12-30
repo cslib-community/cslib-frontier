@@ -423,13 +423,15 @@ at most `exp (-((α¹⁶ * (1 - v)⁹ * n) / (8192 * 4096⁸ * max (log (|A| |B|
 theorem quantumWinProb_anchored_pow_le_of_le [Finite X] [Finite Y]
     (G : TwoProverGame X Y A B) (α : I) (n : ℕ)
     (S : QuantumStrategy (Fin n → Option X) (Fin n → Option Y) (Fin n → A) (Fin n → B) ι κ)
-    (hα : 0 < (α : ℝ)) {v : ℝ}
+    {v : ℝ}
     (hv : ∀ T : QuantumStrategy (Option X) (Option Y) A B ι κ,
       (G.anchored α).quantumWinProb T ≤ v) :
     ((G.anchored α).pow n).quantumWinProb S ≤
       Real.exp (-((α : ℝ) ^ 16 * (1 - v) ^ 9 * (n : ℝ) /
         (8192 * anchoredStepConst ^ 8 *
           max (Real.log ((Fintype.card A : ℝ) * (Fintype.card B : ℝ))) 1))) := by
+  rcases eq_or_lt_of_le α.property.1 with hα0 | hα
+  · simpa [← hα0] using ((G.anchored α).pow n).quantumWinProb_le_one S
   classical
   let := Fintype.ofFinite X
   let := Fintype.ofFinite Y
