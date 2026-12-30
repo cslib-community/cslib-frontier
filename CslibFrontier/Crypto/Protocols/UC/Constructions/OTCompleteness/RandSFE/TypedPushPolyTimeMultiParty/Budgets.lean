@@ -30,9 +30,10 @@ families, no hardness assumptions). Private coins are uncharged, and total sampl
 
 * **Transfer from bit OT.** The four simulators run `authGMWSimWord` behind different subroutine
   simulators that forward every outer `AuthGMWNetQ` query and answer all other queries without an
-  external query. Hence for `b ≥ 1` the budget `b` holds for `randSFESimOfHCom2`,
+  external query. Hence every external-query budget `b` holds for `randSFESimOfHCom2`,
   `randSFESimOfHCom2OT`, and (when `n ≠ 1`) `randSFESimOfBC` if and only if it holds for
-  `randSFESimOfBitOT`, so upper and lower bounds transfer from `TypedPushOfBitOT.Budgets`.
+  `randSFESimOfBitOT` (at `b = 0`, both sides hold iff `Cset = Finset.univ`), so upper and lower
+  bounds transfer from `TypedPushOfBitOT.Budgets`.
 * **Explicit broadcast.** `authGMWBCRelay` adds only outer queries on which `authGMWSimWord` stays
   silent, so it leaves the budget unchanged for `n ≠ 1`. At `n = 1`, `Cset = ∅`, `relayOne` polls
   the ideal functionality twice before forwarding `startOpen`, raising the budget from `2` to `3`.
@@ -287,14 +288,12 @@ private theorem forwards_hetMulti {SI SO NQ₁ NR₁ NQ₂ NR₂ : Fin m → Typ
   rw [hetMultiHybridSim_apply]
   refine ⟨fun q s => StateT.run_lift_map outerReply _ s, ?_⟩
   rintro (p | nq | ⟨j, sq⟩) hq s
-  · exact (OracleComp.isCostBounded_run_lift_map s).mpr
-      (isCostBounded_query_zero rfl)
+  · exact (OracleComp.isCostBounded_run_lift_map s).mpr (isCostBounded_query_zero rfl)
   · cases hq
   · exact (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0)
       (fun _ => rfl) _).interpret fun
       | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-      | .inr q' => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (isCostBounded_query_zero rfl)
+      | .inr q' => (OracleComp.isCostBounded_map_iff _ _ _).mpr (isCostBounded_query_zero rfl)
 
 end Forwarding
 
@@ -316,17 +315,14 @@ private theorem forwards_simOfHCom2 {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (Cs
   outer _ _ := rfl
   sub q hq s := by
     rcases q with p | nq | ⟨j, sq⟩
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_query_zero rfl)
+    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isCostBounded_query_zero rfl)
     · cases hq
     · refine Fin.cases (fun q₀ => ?_) (fun e qe => ?_) j sq
       · exact (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0)
           (fun _ => rfl) _).interpret fun
           | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-          | .inr q' => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-              (isCostBounded_query_zero rfl)
-      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (isCostBounded_query_zero rfl)
+          | .inr q' => (OracleComp.isCostBounded_map_iff _ _ _).mpr (isCostBounded_query_zero rfl)
+      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isCostBounded_query_zero rfl)
 
 private def outerSimOfHCom2 {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
     OuterSim κ (cap κ) Cset (compSim (authGMWSimWord n cap) (authGMWWordSimOfHCom2 n cap) κ Cset) :=
@@ -401,28 +397,38 @@ private theorem honSim_isExt {b : ℕ} (hb : 1 ≤ b)
   have hH := isExt_honestSim n wIn wRand κ Cset
   have hm (q) (s : (midSim wIn wRand wOut C κ Cset S).State)
       (h : ProbOracleComp.IsQueryBounded
-        (((midSim wIn wRand wOut C κ Cset S).handle q).run s) 0) :
-      ProbOracleComp.IsQueryBounded (((honSim wIn wRand wOut C κ Cset S).handle
-        (.inr (.inr q))).run (s, PUnit.unit)) b :=
+        (((midSim wIn wRand wOut C κ Cset S).handle q).run s) 0) :=
     layer_handle (randSFEHonestSim n wIn wRand κ Cset) _ q s PUnit.unit ▸
       (OracleComp.isCostBounded_map_iff _ _ _).mpr ((Machine.isExtQueryBounded_runFrom hH
         (isExtQueryBounded_liftSubNet h) PUnit.unit).mono (Nat.zero_le b))
-  have h1 (q : RoutedNetQ n (SFEInput (List Bool)) (Unit ⊕ RoutedNetQ n
-      (SFEInput (List Bool)) (Unit ⊕ RoutedNetQ n (AuthGMWInput n) Q)))
-      (s : (midSim wIn wRand wOut C κ Cset S).State) (h : ProbOracleComp.IsQueryBounded
-        (((hybridSimMachine (midSim wIn wRand wOut C κ Cset S)).handle q).run s) 1) :
-      ProbOracleComp.IsQueryBounded (((honSim wIn wRand wOut C κ Cset S).handle q).run
-        (s, PUnit.unit)) b :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((Machine.isExtQueryBounded_runFrom hH h PUnit.unit).mono hb)
   rintro (p | ⟨⟩ | (p | ⟨⟩ | q)) ⟨⟨sS, sD⟩, ⟨⟩⟩
-  · exact h1 _ _ ((OracleComp.isCostBounded_run_lift_map _).mpr
-      (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
-  · exact h1 _ _ ((OracleComp.isCostBounded_run_lift_map _).mpr
-      (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
-  · exact hm (.inl p) (sS, sD) (.pure _ 0)
-  · exact hm (.inr (.inl ())) (sS, sD) (.pure _ 0)
-  · exact honSim_handle q sS sD ▸ (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS q sS sD)
+  case inl | inr.inl =>
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((Machine.isExtQueryBounded_runFrom hH
+      ((OracleComp.isCostBounded_run_lift_map _).mpr
+        (ProbOracleComp.isCostBounded_query (fun _ => 1) _)) PUnit.unit).mono hb)
+  case inr.inr.inl => exact hm (.inl p) (sS, sD) (.pure _ 0)
+  case inr.inr.inr.inl => exact hm (.inr (.inl ())) (sS, sD) (.pure _ 0)
+  case inr.inr.inr.inr =>
+    exact honSim_handle q sS sD ▸ (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS q sS sD)
+
+private theorem not_honSim_isExt_zero
+    (h : (honSim wIn wRand wOut C κ Cset S).IsExtQueryBounded 0) : False := by
+  let M := midSim wIn wRand wOut C κ Cset S
+  obtain ⟨sM, _⟩ := M.init.eval.support_nonempty
+  have heq : ((hybridSimMachine (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+      (NetQ := Unit) (NetR := Unit) M).handle (.inr (.inl ()))).run sM =
+      (fun r => (outerReply r, sM)) <$> queryNet (.inr (.inl ())) :=
+    StateT.run_lift_map outerReply _ sM
+  have h1 : ProbOracleComp.IsQueryBounded ((randSFEHonestSim n wIn wRand κ Cset).runFrom
+      ((fun r => (outerReply r, sM)) <$> queryNet (.inr (.inl ()))) PUnit.unit) 0 :=
+    heq ▸ (OracleComp.isCostBounded_map_iff _ _ _).mp (h (.inr (.inl ())) (sM, PUnit.unit))
+  have h2 : ProbOracleComp.IsQueryBounded (queryNet (NetQ := RoutedNetQ n (SFEInput (List Bool))
+      (SFEBackdoor n)) (NetR := RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n))
+      (.inr .query)) 0 :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mp (randSFEHonestSim_handle_run n wIn wRand κ Cset
+      (.inr (.inl ())) PUnit.unit ▸ Machine.runFrom_query _ _ _ ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mp (Machine.runFrom_map _ _ _ _ ▸ h1))
+  exact absurd (OracleComp.IsCostBounded.liftBind_iff.mp h2).1 (Nat.not_succ_le_zero 0)
 
 private theorem within_of_honSim {b : ℕ}
     (h : (honSim wIn wRand wOut C κ Cset S).IsExtQueryBounded b) (q) (s) :
@@ -696,7 +702,10 @@ private theorem within_of_relay (hU : Cset ≠ Finset.univ) {cap : ℕ → ℕ} 
       Within wIn wRand wOut C κ Cset (simNetWord κ (cap κ) Cset nq s) b :=
     ((within_map_iff _).mp (within_authGMWSimWord hU hB (.inr (.outer nq)) s)).mono (hq.trans hb)
   cases nq
-  case startOpen i w r => exact hkey (by dsimp only [relayCost]; split_ifs <;> omega)
+  case startOpen i w r =>
+    refine hkey ?_
+    dsimp only [relayCost]
+    split_ifs <;> omega
   case syncChallenge | syncRespond => exact hkey (Nat.zero_le _)
   case syncVerify => exact .zero (.pure _ 0) b
   case sendOpen i w r =>
@@ -864,40 +873,35 @@ private theorem isExt_ofBC_iff_relay {b : ℕ} (hn : n ≠ 1) (hC : Cset ≠ Fin
   | 0 | _ + 2 => rfl
   | 1 => exact absurd rfl hn
 
-private theorem isExt_iff_bitOT {m : ℕ} {SQ : Fin m → Type} {SR : Type}
-    {S : Machine (IdealNetSpec n) (netSpec (OuterQ n m (AuthGMWInput n) (AuthGMWNetQ n) SQ)
-      (OuterR AuthGMWOutput AuthGMWNetR SR))} {b : ℕ}
-    (hS : OuterSim κ (gcap wIn wRand wOut C κ) Cset S)
+private theorem isExt_iff_bitOT {Q R : Type} {S : Machine (IdealNetSpec n)
+      (netSpec (RoutedNetQ n (AuthGMWInput n) Q) (RoutedNetR AuthGMWOutput R))} {b : ℕ}
     (hU : Cset = Finset.univ → X.IsExtQueryBounded b) (hX : Cset ≠ Finset.univ →
       (X.IsExtQueryBounded b ↔ (honSim wIn wRand wOut C κ Cset S).IsExtQueryBounded b))
-    (hb : 1 ≤ b) : X.IsExtQueryBounded b ↔
+    (hpos : Cset ≠ Finset.univ → 1 ≤ b → ((honSim wIn wRand wOut C κ Cset S).IsExtQueryBounded b ↔
+      ∀ nq s, Within wIn wRand wOut C κ Cset
+        (simNetWord κ (gcap wIn wRand wOut C κ) Cset nq s) b)) :
+    X.IsExtQueryBounded b ↔
       (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b := by
   by_cases hC : Cset = Finset.univ
   · exact iff_of_true (hU hC) (fullSim_isExt_univ _ _ κ b hC)
-  · exact ((hX hC).trans (isExt_iff_simNetWord hS hb)).trans (isExt_bitOT_iff hC hb).symm
-
-private theorem isExt_of_iff (hU : Cset = Finset.univ → X.IsExtQueryBounded 0)
-    (h : ∀ {b}, 1 ≤ b → (X.IsExtQueryBounded b ↔
-      (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b)) :
-    X.IsExtQueryBounded (randSFESimOfBitOTExtBound Cset) := by
-  by_cases hC : Cset = Finset.univ
-  · exact (hU hC).mono (Nat.zero_le _)
-  · exact (h (one_le_bitOTExtBound hC)).mpr
-      (isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset)
+  · rcases b with _ | b
+    · exact iff_of_false (fun h => not_honSim_isExt_zero ((hX hC).mp h))
+        (fun h => not_honSim_isExt_zero ((fullSim_isExt_iff hC).mp h))
+    · exact ((hX hC).trans (hpos hC (Nat.succ_pos b))).trans
+        (isExt_bitOT_iff hC (Nat.succ_pos b)).symm
 
 private theorem isLeast_succ {b : ℕ} (hb : X.IsExtQueryBounded (b + 1))
     (hn : ¬ X.IsExtQueryBounded b) : IsLeast {b | X.IsExtQueryBounded b} (b + 1) :=
   ⟨hb, fun _ h => Nat.lt_of_not_le fun hle => hn (Machine.IsExtQueryBounded.mono h hle)⟩
 
 private theorem isLeast_of_iff (hwOut : 0 < wOut κ) (hne0 : Cset.Nonempty)
-    (hneU : Cset ≠ Finset.univ) (h : ∀ {b}, 1 ≤ b → (X.IsExtQueryBounded b ↔
-      (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b)) :
+    (hneU : Cset ≠ Finset.univ) (h : ∀ {b}, X.IsExtQueryBounded b ↔
+      (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b) :
     IsLeast {b | X.IsExtQueryBounded b} (2 * Cset.card + 4) :=
   isLeast_succ (by
     simpa only [randSFESimOfBitOTExtBound, hneU, hne0.ne_empty, ↓reduceIte] using
-      isExt_of_iff (absurd · hneU) h) fun h' =>
-    not_isExtQueryBounded_randSFESimOfBitOT_pred wIn wRand wOut C hwOut hne0 hneU
-      ((h (by omega)).mp h')
+      h.mpr (isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset)) fun h' =>
+    not_isExtQueryBounded_randSFESimOfBitOT_pred wIn wRand wOut C hwOut hne0 hneU (h.mp h')
 
 end Generic
 
@@ -907,29 +911,29 @@ variable (n : ℕ) (wIn wRand wOut : ℕ → ℕ)
   (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ)) (κ : ℕ)
   (Cset : Finset (Fin n))
 
-/-- For `b ≥ 1`, the external-query budget `b` holds for `randSFESimOfHCom2` exactly when it holds
+/-- For every `b`, the external-query budget `b` holds for `randSFESimOfHCom2` exactly when it holds
 for `randSFESimOfBitOT` (every `n`, `κ`, and corruption set). -/
-theorem isExtQueryBounded_randSFESimOfHCom2_iff {b : ℕ} (hb : 1 ≤ b) :
+theorem isExtQueryBounded_randSFESimOfHCom2_iff {b : ℕ} :
     (randSFESimOfHCom2 n wIn wRand wOut C κ Cset).IsExtQueryBounded b ↔
       (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b :=
-  isExt_iff_bitOT (outerSimOfHCom2 _ κ Cset) (fullSim_isExt_univ _ _ κ b) fullSim_isExt_iff hb
+  isExt_iff_bitOT (fullSim_isExt_univ _ _ κ b) fullSim_isExt_iff fun _ =>
+    isExt_iff_simNetWord (outerSimOfHCom2 _ κ Cset)
 
-/-- For `b ≥ 1`, the external-query budget `b` holds for `randSFESimOfHCom2OT` exactly when it holds
-for `randSFESimOfBitOT` (every `n`, `κ`, and corruption set). -/
-theorem isExtQueryBounded_randSFESimOfHCom2OT_iff {b : ℕ} (hb : 1 ≤ b) :
+/-- For every `b`, the external-query budget `b` holds for `randSFESimOfHCom2OT` exactly when it
+holds for `randSFESimOfBitOT` (every `n`, `κ`, and corruption set). -/
+theorem isExtQueryBounded_randSFESimOfHCom2OT_iff {b : ℕ} :
     (randSFESimOfHCom2OT n wIn wRand wOut C κ Cset).IsExtQueryBounded b ↔
       (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b :=
-  isExt_iff_bitOT (outerSimOfHCom2OT _ κ Cset) (fullSim_isExt_univ _ _ κ b) fullSim_isExt_iff hb
+  isExt_iff_bitOT (fullSim_isExt_univ _ _ κ b) fullSim_isExt_iff fun _ =>
+    isExt_iff_simNetWord (outerSimOfHCom2OT _ κ Cset)
 
-/-- For `n ≠ 1` and `b ≥ 1`, the external-query budget `b` holds for `randSFESimOfBC` exactly when
+/-- For `n ≠ 1` and every `b`, the external-query budget `b` holds for `randSFESimOfBC` exactly when
 it holds for `randSFESimOfBitOT`: relaying through `fMultiBCWord` costs no external query. -/
-theorem isExtQueryBounded_randSFESimOfBC_iff (hn : n ≠ 1) {b : ℕ} (hb : 1 ≤ b) :
+theorem isExtQueryBounded_randSFESimOfBC_iff (hn : n ≠ 1) {b : ℕ} :
     (randSFESimOfBC n wIn wRand wOut C κ Cset).IsExtQueryBounded b ↔
-      (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b := by
-  by_cases hC : Cset = Finset.univ
-  · exact iff_of_true (fullSim_isExt_univ _ _ κ b hC) (fullSim_isExt_univ _ _ κ b hC)
-  · rw [isExt_ofBC_iff_relay hn hC, isExt_bitOT_iff hC hb]
-    exact ⟨fun h => within_of_relay (cap := gcap wIn wRand wOut C) hC hb
+      (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b :=
+  isExt_iff_bitOT (fullSim_isExt_univ _ _ κ b) (isExt_ofBC_iff_relay hn) fun hC hb =>
+    ⟨fun h => within_of_relay (cap := gcap wIn wRand wOut C) hC hb
       ((isExt_bitOT_iff hC (one_le_bitOTExtBound hC)).mp
         (isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset)) (within_of_honSim h),
       fun h => honSim_isExt hb (within_relay (cap := gcap wIn wRand wOut C) hC hb h)⟩
@@ -938,15 +942,15 @@ theorem isExtQueryBounded_randSFESimOfBC_iff (hn : n ≠ 1) {b : ℕ} (hb : 1 �
 queries. -/
 theorem isExtQueryBounded_randSFESimOfHCom2 : (randSFESimOfHCom2 n wIn wRand wOut C κ
     Cset).IsExtQueryBounded (randSFESimOfBitOTExtBound Cset) :=
-  isExt_of_iff (fullSim_isExt_univ _ _ κ 0)
-    (isExtQueryBounded_randSFESimOfHCom2_iff n wIn wRand wOut C κ Cset)
+  (isExtQueryBounded_randSFESimOfHCom2_iff n wIn wRand wOut C κ Cset).mpr
+    (isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset)
 
 /-- Each activation of `randSFESimOfHCom2OT` makes at most `randSFESimOfBitOTExtBound Cset` external
 queries. -/
 theorem isExtQueryBounded_randSFESimOfHCom2OT : (randSFESimOfHCom2OT n wIn wRand wOut C κ
     Cset).IsExtQueryBounded (randSFESimOfBitOTExtBound Cset) :=
-  isExt_of_iff (fullSim_isExt_univ _ _ κ 0)
-    (isExtQueryBounded_randSFESimOfHCom2OT_iff n wIn wRand wOut C κ Cset)
+  (isExtQueryBounded_randSFESimOfHCom2OT_iff n wIn wRand wOut C κ Cset).mpr
+    (isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset)
 
 /-- Each activation of `randSFESimOfBC` makes at most `randSFESimOfBCExtBound Cset` external queries
 (every `n`, including `0` and `1`). -/
@@ -1008,14 +1012,14 @@ theorem isLeast_extQueryBound_randSFESimOfHCom2_empty_one :
     IsLeast {b | (randSFESimOfHCom2 1 wIn wRand wOut C κ ∅).IsExtQueryBounded b} 2 :=
   isLeast_succ (isExtQueryBounded_randSFESimOfHCom2 1 wIn wRand wOut C κ ∅) fun h =>
     not_isExtQueryBounded_randSFESimOfBitOT_empty_one wIn wRand wOut C κ
-      ((isExtQueryBounded_randSFESimOfHCom2_iff 1 wIn wRand wOut C κ ∅ le_rfl).mp h)
+      ((isExtQueryBounded_randSFESimOfHCom2_iff 1 wIn wRand wOut C κ ∅).mp h)
 
 /-- Least budget `2` of `randSFESimOfHCom2OT` at `n = 1`, `Cset = ∅` over arbitrary pre-states. -/
 theorem isLeast_extQueryBound_randSFESimOfHCom2OT_empty_one :
     IsLeast {b | (randSFESimOfHCom2OT 1 wIn wRand wOut C κ ∅).IsExtQueryBounded b} 2 :=
   isLeast_succ (isExtQueryBounded_randSFESimOfHCom2OT 1 wIn wRand wOut C κ ∅) fun h =>
     not_isExtQueryBounded_randSFESimOfBitOT_empty_one wIn wRand wOut C κ
-      ((isExtQueryBounded_randSFESimOfHCom2OT_iff 1 wIn wRand wOut C κ ∅ le_rfl).mp h)
+      ((isExtQueryBounded_randSFESimOfHCom2OT_iff 1 wIn wRand wOut C κ ∅).mp h)
 
 /-- Least budget `3` of `randSFESimOfBC` at `n = 1`, `Cset = ∅` over arbitrary pre-states: on
 `startOpen`, `relayOne` polls the ideal functionality twice before `authGMWSimWord` queries it. -/
@@ -1045,13 +1049,10 @@ private theorem honSim_handle_outer {m : ℕ} {SQ : Fin m → Type} {SR : Type}
       (fun x => (.inr (.inr (.inr (.inr (.inr (.inl x.1.1.1))))),
         ((hS.put sS x.1.1.2, x.1.2), x.2))) <$> coreRun wIn wRand wOut C κ Cset
           (simNetWord κ (gcap wIn wRand wOut C κ) Cset nq (hS.get sS)) sD := by
-  have h := (congrArg (fun p => coreRun wIn wRand wOut C κ Cset p sD) (hS.outer nq sS)).trans
-    (coreRun_map wIn wRand wOut C κ Cset _ _ sD)
   refine (honSim_handle (wIn := wIn) (wRand := wRand) (wOut := wOut) (C := C) (κ := κ)
     (Cset := Cset) (S := S) (.inr (.outer nq)) sS sD).trans ?_
-  refine (congrArg (_ <$> ·) h).trans ?_
-  generalize coreRun wIn wRand wOut C κ Cset _ sD = X
-  exact Functor.map_map _ _ X
+  rw [hS.outer nq sS, coreRun_map]
+  exact Functor.map_map _ _ _
 
 /-- On `randSFEOuterQ nq`, the honest-branch simulator of `randSFESimOfHCom2` leaves its commitment
 simulator state unchanged and runs `simNetWord` through `maliciousGMWCircuitFamilySim` and

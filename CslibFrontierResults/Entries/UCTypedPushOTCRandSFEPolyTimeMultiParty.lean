@@ -38,9 +38,10 @@ register_result "uc-typedpush-otc-randsfe-polytime-multiparty-budgets" where
   scope := "Original library result (original := true, sources := []) supporting #1212 and #5285, \
     with no computational hardness assumptions, for the fixed-n, single-session, \
     static-corruption, pull-based simulators randSFESimOfBC, randSFESimOfHCom2, and \
-    randSFESimOfHCom2OT (arbitrary widths and circuit families). For every b >= 1 the \
+    randSFESimOfHCom2OT (arbitrary widths and circuit families). For every b, the \
     external-query budget b holds for each simulator exactly when it holds for randSFESimOfBitOT \
-    (for randSFESimOfBC when n != 1). The least budget is 2 * |Cset| + 4 at every nonempty proper \
+    (for randSFESimOfBC when n != 1; at b = 0 both hold iff Cset = univ). The least budget is \
+    2 * |Cset| + 4 at every nonempty proper \
     Cset with 0 < wOut kappa, and at n = 1 and empty Cset it is 3 for randSFESimOfBC and 2 for the \
     other two. Upper bounds are 0 at univ and 2 at empty Cset for n >= 2. Sharpness ranges over \
     arbitrary simulator pre-states (reachability from init is not claimed). No lower bound is \
@@ -68,7 +69,8 @@ register_result "uc-typedpush-otc-randsfe-polytime-multiparty-thresholds" where
     with no computational hardness assumptions, for the fixed-n, single-session, \
     static-corruption protocols of RandSFE.OfMultiParty. (1) Outer-scheduling environments have \
     the same ideal output distribution under randSFESimOfHCom2, randSFESimOfHCom2OT, and \
-    randSFESimOfBitOT whenever some party is honest. (2) randSFEProtocolOfHCom2 realizes \
+    randSFESimOfBitOT for every corruption set (including univ and n = 0). (2) \
+    randSFEProtocolOfHCom2 realizes \
     fsfeRandCircuitFamily with equal output distributions at empty Cset and univ, and \
     randSFEProtocolOfHCom2OT at univ and for n <= 1. (3) At univ, bZ coin-sharing probes \
     complete at ideal fuel exactly 2 * bZ + 1 and real fuel exactly 4 * bZ + 1, for every \

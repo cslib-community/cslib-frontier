@@ -28,10 +28,11 @@ static-corruption, pull-bridge model of `RandSFE.TypedPushPolyTimeMultiParty`, w
 assumptions. Every timeout gap is a scheduler timeout, not a protocol attack.
 
 * **Outer scheduling.** An environment over the scheduling queries `AuthGMWNetQ n` alone runs over
-  any of the bit-OT, `OfHCom2`, and `OfHCom2OT` networks through `randSFEOuterEnv`. When some party
-  is honest, the ideal executions with `randSFESimOfHCom2` and `randSFESimOfHCom2OT` have the output
-  distribution of the one with `randSFESimOfBitOT`, over every ideal protocol. `randSFESimOfBC` is
-  excluded, because its relay issues additional `.query` and `.queryOpen` polls.
+  any of the bit-OT, `OfHCom2`, and `OfHCom2OT` networks through `randSFEOuterEnv`. For every
+  corruption set (including `Finset.univ` and `n = 0`), the ideal executions with
+  `randSFESimOfHCom2` and `randSFESimOfHCom2OT` have the output distribution of the one with
+  `randSFESimOfBitOT`, over every ideal protocol. `randSFESimOfBC` is excluded, because its relay
+  issues additional `.query` and `.queryOpen` polls.
 * **Exact boundaries.** `randSFEProtocolOfHCom2` realizes `fsfeRandCircuitFamily` exactly at `∅` and
   `Finset.univ` for every `n`, and `randSFEProtocolOfHCom2OT` at `Finset.univ` and for `n ≤ 1`.
 * **Full-corruption threshold.** At `Finset.univ` the local simulator answers the coin-sharing port
@@ -68,6 +69,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols.UC.TypedPush Cslib.Probability
+  AuthGMWWordState
 
 /-! ### Outer-scheduling environments -/
 
@@ -221,21 +223,125 @@ private abbrev HonestSim {NQ NR : Type} (S : (ℕ → ℕ) → Adversary n
   compSim (randSFEHonestSim n wIn wRand) (hybridSim (maliciousGMWCircuitFamilyComposeSim n
     (fun κ => wIn κ + wRand κ) wOut (xorRandCircuit n wIn wRand wOut C) S))
 
-variable {n wIn wRand wOut C} {Cset : Finset (Fin n)} (hU : Cset ≠ Finset.univ)
+private abbrev OuterProto {NQ NR : Fin (pairCount n + 1) → Type}
+    (σ : (ℕ → ℕ) → (j : Fin (pairCount n + 1)) →
+      Protocol n (AuthGMWSubIn n j) (AuthGMWSubOut n j) (NQ j) (NR j)) :=
+  maliciousGMWCircuitFamilyComposeProtocol n (fun κ => wIn κ + wRand κ) wOut
+    (xorRandCircuit n wIn wRand wOut C) fun cap =>
+      composeHetFamily (authGMWHybridWord n cap) (σ cap)
+
+private theorem exists_netHandleWord_univ {n : ℕ} (κ c : ℕ) (q : AuthGMWNetQ n)
+    (st : HybridState n) : ∃ y, netHandleWord κ c Finset.univ q st = pure y := by
+  cases q with
+  | finalizeWire w op =>
+    have hfold : ∀ l : List (Fin n), l.foldlM (m := ProbOracleComp (AuthGMWSubSpec n))
+        (fun ok _ => pure ok) true = pure true :=
+      List.rec rfl fun _ _ ih => by simp only [List.foldlM_cons, pure_bind, ih]
+    simp only [netHandleWord, netFinalizeWire, partyCanFinalize, Finset.mem_univ, ↓reduceIte,
+      pure_bind, Bool.and_true, hfold]
+    exact ⟨_, rfl⟩
+  | syncRespond sk b =>
+    simp only [netHandleWord, netSyncRespond, Finset.mem_univ, ↓reduceIte]
+    split_ifs <;>
+      first | exact ⟨_, rfl⟩ | (cases st.pub.syncChallenge.lookup sk <;> exact ⟨_, rfl⟩)
+  | syncCommitMask _ | syncVerify _ | syncChallenge _ _ | startOpen _ _ _ | sendOpen _ _ _ =>
+    simp only [netHandleWord, netSyncCommitMask, netSyncChallenge, netSyncVerify, netStartOpen,
+      netSendOpen, Finset.mem_univ, not_true_eq_false, decide_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> exact ⟨_, rfl⟩
+  | _ =>
+    simp only [netHandleWord, netInitZero, netStartWire, netFinishInput, netFinishAnd, netSacStart,
+      netSacFinishProd, netSacCommitCoin, netSacOpenCoin, netSacOpenD, netSacOpenV, netSacVerify,
+      netFinalizeOpen, Finset.mem_univ, ↓reduceIte]
+    exact ⟨_, rfl⟩
+
+private theorem corruptRouter_compose_handle_sub {n : ℕ} {I O Q R SI SO NQ NR : Type}
+    (ρ : HybridProtocol n I O Q R SI SO) (σ : Protocol n SI SO NQ NR)
+    (κ : ℕ) (C : Finset (Fin n)) (q : RoutedNetQ n SI NQ) (s : (compose ρ σ κ C).State) :
+    ((corruptRouter C (compose ρ σ κ C)).handle (.inr (.inr (.inr q)))).run s =
+      (fun x => (.inr (.inr x.1), (s.1, x.2))) <$>
+        ((corruptRouter C (σ κ C)).handle (.inr q)).run s.2 := by
+  refine (StateT.run_map _ _ s).trans ?_
+  dsimp only [compose, Machine.comp, hybridWrap, hybridWrapWith]
+  simp only [StateT.run_lift, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query,
+    Functor.map_map]
+  exact Functor.map_map _ _ _
+
+variable {n wIn wRand wOut C}
   (φ : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) (SFEBackdoor n)
     (SFEBackdoorReply n))
+  (Cset : Finset (Fin n))
   (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) (AuthGMWNetQ n) AuthGMWNetR)
   (κ : ℕ) (z : List Bool)
-include hU
 
-/-- Whenever some party is honest, every outer-scheduling environment has the same output
-distribution in the ideal execution with `randSFESimOfHCom2` as in the one with `randSFESimOfBitOT`,
-over an arbitrary protocol `φ` on the ideal SFE network. -/
+private theorem eval_exec_outerEnv_of_honest {NQ NR : Fin (pairCount n + 1) → Type}
+    (σ : (ℕ → ℕ) → (j : Fin (pairCount n + 1)) →
+      Protocol n (AuthGMWSubIn n j) (AuthGMWSubOut n j) (NQ j) (NR j))
+    (S : (ℕ → ℕ) → Adversary n _ _ _ _) (hhon : Cset ≠ Finset.univ →
+      (UC.exec φ (HonestSim n wIn wRand wOut C S) Cset (randSFEOuterEnv Z) κ z).eval =
+        (UC.exec φ (HonestSim n wIn wRand wOut C (authGMWWordSimOfBitOT n)) Cset
+          (randSFEOuterEnv Z) κ z).eval) :
+    (UC.exec φ (fullCorruptionSim (compose (randSFEHybrid n wRand)
+        (OuterProto n wIn wRand wOut C σ)) (HonestSim n wIn wRand wOut C S)) Cset
+        (randSFEOuterEnv Z) κ z).eval =
+      (UC.exec φ (randSFESimOfBitOT n wIn wRand wOut C) Cset (randSFEOuterEnv Z) κ z).eval := by
+  by_cases hU : Cset = Finset.univ
+  · subst hU
+    let cap := outerCap n wIn wRand wOut C
+    let A₀ : Machine (netSpec (RoutedNetQ n (SFEInput (List Bool)) (SFEBackdoor n))
+        (RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n)))
+        (netSpec (RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfBitOTNetQ n))
+          (RoutedNetR (SFEOutput (List Bool)) (RandSFEOfBitOTNetR n))) :=
+      { State := HybridState n, init := pure {}, handle := fun
+        | .inr (.inr (.inr (.inr (.inr (.outer nq))))) => fun s =>
+            let y := (exists_netHandleWord_univ κ (cap κ) nq s).choose
+            pure (.inr (.inr (.inr (.inr (.inr (.inl y.1))))), y.2)
+        | _ => fun s => pure (.inl none, s) }
+    have hσ {NQ' NR' : Fin (pairCount n + 1) → Type} (σ' : (ℕ → ℕ) → (j : Fin (pairCount n + 1)) →
+        Protocol n (AuthGMWSubIn n j) (AuthGMWSubOut n j) (NQ' j) (NR' j)) :
+        (UC.exec φ (localSim (compose (randSFEHybrid n wRand) (OuterProto n wIn wRand wOut C σ')))
+          Finset.univ (randSFEOuterEnv Z) κ z).eval = (((liftAdversary A₀).comp
+            (corruptRouter Finset.univ (φ κ Finset.univ))).run (randSFEOuterEnv Z κ z)).eval := by
+      let rep (s : (compose (randSFEHybrid n wRand) (OuterProto n wIn wRand wOut C σ') κ
+          Finset.univ).State) := s.2.2.1
+      refine (eval_run_outerEnv (A₁ := A₀) rep ?_ (fun nq s => ?_) Z κ z).symm
+      · refine (PMF.map_comp (Prod.snd ∘ Prod.snd) _ Prod.fst).symm.trans
+          ((congrArg (PMF.map Prod.fst) ((PMF.map_comp Prod.snd _ Prod.snd).symm.trans
+            ((congrArg (PMF.map Prod.snd) (init_comp_map_snd _ _)).trans
+              (init_comp_map_snd _ _)))).trans ?_)
+        simp only [corruptRouter, composeHetFamily, pkgComposeHetFamily, eval_init_comp,
+          pkgMultiHybridWrap, authGMWHybridWord, PMF.map_bind, PMF.pure_map, ProbComp.eval_pure,
+          PMF.pure_bind, PMF.bind_const, A₀]
+      · rcases s with ⟨sR, sG, sH, sS⟩
+        have h3 := (StateT.run_map (Sum.inr (α := Option AuthGMWOutput)) ((composeHetFamily
+          (authGMWHybridWord n cap) (σ' cap) κ Finset.univ).handle (.inr (.outer nq)))
+          (sH, sS)).trans (congrArg (fun p => Prod.map (Sum.inr (α := Option AuthGMWOutput)) id <$>
+            Equiv.prodAssoc _ _ _ <$>
+            (hetSessionRouter Finset.univ _).runFrom (liftHetMultiParty p) sS)
+            ((StateT.run_map (Sum.inl (β := (j : Fin _) × RoutedNetR _ (NR' j)))
+              ((authGMWHybridWord n cap κ Finset.univ).handle (.inr nq)) sH).trans
+              (congrArg (_ <$> ·) (exists_netHandleWord_univ κ (cap κ) nq sH).choose_spec)))
+        exact (congrArg (fun p => Prod.map id rep <$> (fun y => (randSFEOuterReply y.1, y.2)) <$>
+          ProbOracleComp.sample (Machine.closeProgram p))
+            ((corruptRouter_compose_handle_sub (randSFEHybrid n wRand)
+              (OuterProto n wIn wRand wOut C σ') κ Finset.univ (.inr (.inr (.inr (.outer nq))))
+              (sR, (sG, (sH, sS)))).trans ((congrArg (_ <$> ·) ((corruptRouter_compose_handle_sub
+                (maliciousGMWCircuitFamilyHybrid n _ wOut _) (composeHetFamily
+                  (authGMWHybridWord n cap) (σ' cap)) κ Finset.univ (.inr (.outer nq))
+                (sG, (sH, sS))).trans (congrArg (_ <$> ·) h3))).trans rfl))).symm
+    simp only [randSFESimOfBitOT, exec, execMachine, fullCorruptionSim, ↓reduceIte]
+    exact (hσ σ).trans (hσ (authGMWSubFamilyOfBitOT n)).symm
+  · rw [randSFESimOfBitOT, exec_fullCorruptionSim_of_ne _ _ _ hU,
+      exec_fullCorruptionSim_of_ne _ _ _ hU]
+    exact hhon hU
+
+/-- For every corruption set (including `Finset.univ` and `n = 0`), every outer-scheduling
+environment has the same output distribution in the ideal execution with `randSFESimOfHCom2` as in
+the one with `randSFESimOfBitOT`, over an arbitrary protocol `φ` on the ideal SFE network. -/
 theorem eval_exec_randSFESimOfHCom2_outerEnv :
     (UC.exec φ (randSFESimOfHCom2 n wIn wRand wOut C) Cset (randSFEOuterEnv Z) κ z).eval =
       (UC.exec φ (randSFESimOfBitOT n wIn wRand wOut C) Cset (randSFEOuterEnv Z) κ z).eval := by
-  rw [randSFESimOfHCom2, randSFESimOfBitOT, exec_fullCorruptionSim_of_ne _ _ _ hU,
-    exec_fullCorruptionSim_of_ne _ _ _ hU]
+  refine eval_exec_outerEnv_of_honest φ Cset Z κ z (authGMWSubFamilyOfHCom2 n) _ fun _ => ?_
   let S₁ := compSim (authGMWSimWord n (outerCap n wIn wRand wOut C))
     (authGMWWordSimOfHCom2 n (outerCap n wIn wRand wOut C)) κ Cset
   let r (s : (authGMWWordSimOfBitOT n (outerCap n wIn wRand wOut C) κ Cset).State) : S₁.State :=
@@ -256,14 +362,13 @@ theorem eval_exec_randSFESimOfHCom2_outerEnv :
     refine Eq.trans ?_ (congrArg (Prod.map id _ <$> ·) (Functor.map_map _ _ _)).symm
     exact map_map_congr _ fun _ => rfl
 
-/-- Whenever some party is honest, every outer-scheduling environment has the same output
-distribution in the ideal execution with `randSFESimOfHCom2OT` as in the one with
-`randSFESimOfBitOT`, over an arbitrary protocol `φ` on the ideal SFE network. -/
+/-- For every corruption set (including `Finset.univ` and `n = 0`), every outer-scheduling
+environment has the same output distribution in the ideal execution with `randSFESimOfHCom2OT` as in
+the one with `randSFESimOfBitOT`, over an arbitrary protocol `φ` on the ideal SFE network. -/
 theorem eval_exec_randSFESimOfHCom2OT_outerEnv :
     (UC.exec φ (randSFESimOfHCom2OT n wIn wRand wOut C) Cset (randSFEOuterEnv Z) κ z).eval =
       (UC.exec φ (randSFESimOfBitOT n wIn wRand wOut C) Cset (randSFEOuterEnv Z) κ z).eval := by
-  rw [randSFESimOfHCom2OT, randSFESimOfBitOT, exec_fullCorruptionSim_of_ne _ _ _ hU,
-    exec_fullCorruptionSim_of_ne _ _ _ hU]
+  refine eval_exec_outerEnv_of_honest φ Cset Z κ z (authGMWSubFamilyOfHCom2OT n) _ fun _ => ?_
   refine eval_run_outerEnv (A₁ := HonestSim n wIn wRand wOut C (authGMWWordSimOfHCom2OT n) κ Cset)
     (A₂ := HonestSim n wIn wRand wOut C (authGMWWordSimOfBitOT n) κ Cset)
     (Prod.map (Prod.map Prod.snd id) id)
@@ -509,7 +614,7 @@ theorem eval_run_ucTypedPushSystem_randSFEOfHCom2_honest_threshold :
       ∀ f₁ f₂, 101 ≤ f₂ → Game.advantage (typedPushGame real z f₁) (typedPushGame ideal z f₂) =
         if f₁ ≤ 68 then 1 else 0 :=
   honest_threshold b κ z (isExtQueryBounded_randSFESimOfHCom2 1 _ _ _ _ κ ∅)
-    (eval_exec_randSFESimOfHCom2_outerEnv (by decide) _ _ κ z)
+    (eval_exec_randSFESimOfHCom2_outerEnv _ ∅ _ κ z)
     (eval_exec_randSFEOfHCom2_eq_of_empty_or_univ _ _ _ _ _ (.inl rfl) _ κ z)
 
 /-- **Honest completion and exact real threshold of `randSFEProtocolOfHCom2OT`** for the 1-bit
@@ -531,7 +636,7 @@ theorem eval_run_ucTypedPushSystem_randSFEOfHCom2OT_honest_threshold :
       ∀ f₁ f₂, 101 ≤ f₂ → Game.advantage (typedPushGame real z f₁) (typedPushGame ideal z f₂) =
         if f₁ ≤ 68 then 1 else 0 :=
   honest_threshold b κ z (isExtQueryBounded_randSFESimOfHCom2OT 1 _ _ _ _ κ ∅)
-    (eval_exec_randSFESimOfHCom2OT_outerEnv (by decide) _ _ κ z)
+    (eval_exec_randSFESimOfHCom2OT_outerEnv _ ∅ _ κ z)
     (eval_exec_randSFEOfHCom2OT_eq_of_univ_or_le_one _ _ _ _ _ (.inr le_rfl) _ κ z)
 
 end Honest
