@@ -3729,9 +3729,24 @@ This development uses the least entry number as leader and tests whether the lis
 For step 2(b) it takes a minimum for each entry where §5.1 (p. 312) sorts by the list identities received from available mates.
 For step 3(a) it implements selection by counting strictly lighter cleaned entries.
 The file gives recurrences without a machine program.
+[PhaseProgram.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ShortLists/PhaseProgram.lean) implements the same phase on edge records ordered by rank.
+Two segmented sorts share the list geometry.
+The first groups stored mates by the leader of the opposite list, with a separate bucket for missing mates.
+The second puts the cleaned entries first in rank order.
+The trace uses `26 + 35 * R` barriers, including doubling and the final links.
+[Leaf.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ShortLists/Leaf.lean) computes just the retention flags for a cap of one in `7 + 3 * R` barriers.
+It compares odd slot codes with even cutoffs so that equality in weight rejects the edge.
+Both traces are original implementations of the table recurrences.
 [ThreadTables.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ThreadTables.lean) iterates the phase on tables given the earlier reports and reads the output, which is the report at the last phase.
 It uses `(c + 1) ^ 2` in place of `c ^ 2` for the length test, a power of two for the bounds `c = 2 ^ k - 1` of a thread.
 This can change individual reports while retaining the guarantee that the reports are Borůvka stages.
+[Dyadic.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Dyadic.lean) gives an original variant of the threads in §§3–5.
+A binary tree shares each parent’s lists between its two children.
+Each child uses the prefix of reports required for its own interval.
+[Schedule.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/Overlap/Schedule.lean) runs one workspace per non-root level and records the latest report number for each edge.
+The trace starts with the lists of a simple graph whose edge numbers give weight ranks.
+Once the report count suffices for each component, the nonzero entries mark the minimum spanning forest.
+This schedule has its own deadlines and does not reproduce the supersteps in §3.2.
 Not formalized: the running times stated in §2 (p. 301), the supersteps at which the phases of §3.2 run, the pointers and the `O(1)` time of the merging of §3.3 with its remark on missing mates, and the time and processor bounds of §6.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
@@ -11322,6 +11337,9 @@ Read in the arXiv edition on 2026-12-30 UTC: §6.5, pp. 161–163, Viola's Theor
 [SmallBias/Modular](../CslibFrontier/Probability/SmallBias/Modular.lean) parameterizes `viola_iter_foolsPhase` and `viola_modSumDist_foolsPhase` to any leading constant `t^2` with `3 ≤ t` (giving `9` at `t = 3` and `16` at `t = 4`), and [SmallBias/ViolaLowDegree](../CslibFrontier/Probability/SmallBias/ViolaLowDegree.lean) proves `viola_xor_fools_signVal` (`9 * ε ^ (1 / 2 ^ (d - 1))`) and `viola_xor_fools_lowDegree` (`(9 / 2) * ε ^ (1 / 2 ^ (d - 1))`).
 Read in the arXiv edition on 2026-12-30 UTC: §6.6, p. 165, Exercise 6.19 (Dickson rank decomposition eq. (6.8), uniqueness of the rank `k`, and three-way equivalence for even-arity quadratic functions between bentness, maximal rank `k = n / 2`, and arising from `IP_n` as in Proposition 6.28).
 [QuadraticBentEquiv](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/QuadraticBentEquiv.lean) defines `HasDicksonRank` and `innerProdZMod2` and proves `two_mul_add_finrank_polarRadical_of_hasDicksonRank`, `existsUnique_hasDicksonRank`, `isBent_innerProdZMod2`, and `quadratic_isBent_tfae` on top of [DicksonClassification](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/DicksonClassification.lean) and [DicksonNormalForm](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/DicksonNormalForm.lean).
+Read in the arXiv edition on 2026-12-30 UTC: §6.1, p. 144, Example 6.4 (affine subspace indicator `2^(-k)`-regularity, `{0, 1}`-valued `IP_{2m}` and `CQ_{2m}` `2^(-m-1)`-regularity, and `Maj_{2m+1}` `(1/√(2m+1))`-regularity) and Example 6.6 (proper affine subspace maximal bias and `E = {0, (1, …, 1)}`).
+[RegularityExamples](../CslibFrontier/Foundations/BooleanAnalysis/RegularityExamples.lean) proves `isFourierRegular_ite_add_mem`, `isFourierRegular_bitVal_dotProduct_fstBits_sndBits`, `isFourierRegular_bitVal_completeQuadratic`, and `isFourierRegular_signVal_majority`, and [SmallBias/Regularity](../CslibFrontier/Probability/SmallBias/Regularity.lean) proves `bias_uniformOfFinset_add_mem`, `not_isSmallBias_uniformOfFinset_add_mem`, `bias_uniformOfFinset_zero_constTrue`, `isSmallBias_zero_uniformOfFinset_zero_constTrue`, and `not_isSmallBias_uniformOfFinset_zero_constTrue`.
+Source issue: the final sentence of Example 6.6 on p. 144 claims that `E = {(0, …, 0), (1, …, 1)}` is a `1/2`-biased set, which is false for every `n ≥ 2` because `E` is a `1`-dimensional subspace of `𝔽₂^n` and every nonempty even-sized set `S` (in particular any `2`-element subset) has bias `1`, so `E` is not `ε`-biased for any `ε < 1` (while for `n ≤ 1`, `E = 𝔽₂^n` is `0`-biased).
 Read in the arXiv edition on 2026-12-30 UTC: §6.3, pp. 154–155, Corollary 6.33 (deterministic `poly(n^k)` algorithm outputting a `k`-wise independent subspace `A ≤ 𝔽₂^n` of cardinality at most `2^k n^(k - 1)` for `1 ≤ k ≤ n`) and Theorem 6.35 (deterministic `poly(n / ε)` algorithm outputting a power-of-two `(ε, k)`-wise independent multiset `A ⊆ 𝔽₂^n` of cardinality `O(k log(n) / ε)^2` for `1 ≤ k ≤ n` and `0 < ε ≤ 1 / 2`).
 [PolyTime/BitString/KWiseSmallBias](../CslibFrontier/Computability/PolyTime/BitString/KWiseSmallBias.lean) constructs the executable binary BCH parity-check columns `bchColWords` in uniform polynomial time (`bchColWords_polyTime`, `sum_bchColVec_ne_zero`), certifies Corollary 6.33 via the deduplicated linear subspace `bchSubspace` (`bchSubspace_spec`, `bchSubspace_length_le`, `isKWiseSmallBias_bchSubspace`, and the uniform multi-tape TM `poly(n^k)` bound `exists_bchSubspace_computableInO`), and certifies Theorem 6.35 via `kWiseSmallBiasMasks` (`kWiseSmallBiasMasks_size`, `kWiseSmallBiasMasks_polyTime`, `kWiseSmallBiasMasks_ceil_length_le` with explicit constant `64` for `2 ≤ n`, `1 ≤ k`, `0 < ε ≤ 2`, and `isKWiseSmallBias_kWiseSmallBiasMasks_ceil`).
 
