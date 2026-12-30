@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -245,15 +246,7 @@ theorem exists_repeatAll_amplified [Fintype Q] (hT : T.IsLocalTester 𝒞 lam)
       (∀ π, (∀ g ∈ 𝒞, ε ≤ (hammingDist π g : ℝ) / Fintype.card P) →
         (T.repeatAll k).acceptProb π ≤ δ) := by
   have hlamε : 0 < lam * ε := mul_pos hT.lam_pos hε0
-  have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by
-    have h1 : (1 / 2 : ℝ) ≤ Real.exp (-(1 / 2 : ℝ)) := by
-      linarith [Real.add_one_le_exp (-(1 / 2 : ℝ))]
-    have h2 : Real.exp (1 / 2 : ℝ) ≤ 2 := by
-      rw [Real.exp_neg] at h1
-      have hpos : 0 < Real.exp (1 / 2 : ℝ) := Real.exp_pos _
-      rw [le_inv_comm₀ (by positivity) hpos] at h1
-      linarith
-    exact (Real.le_log_iff_exp_le (by norm_num)).mpr h2
+  have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hlog : (1 / 2 : ℝ) ≤ Real.log (1 / δ) :=
     hlog2.trans (Real.log_le_log (by norm_num) (by rw [le_div_iff₀ hδ0]; linarith))
   by_cases hgt : 1 < lam * ε
