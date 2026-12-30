@@ -477,8 +477,8 @@ private example :
     rw [pow_zero, one_mul, h1 d, NNReal.coe_one] at hd
     exact lt_irrefl _ hd
 
-/-- Concrete quantitative witness: evaluates `traitorTracing_dp_tradeoff_strong_sum` at admitted
-non-trivial parameters (`n = 1`, `d = 1`, `b = 1`, `ε = 0`, `δ = 1 / 2`, `β = 1 / 2`) on
+/-- Concrete quantitative witness: evaluates `traitorTracing_dp_tradeoff_strong_sum` at concrete
+admissible parameters (`n = 1`, `d = 1`, `b = 1`, `ε = 0`, `δ = 1 / 2`, `β = 1 / 2`) on
 `cfnScheme` + `cfnTracer`, together with concrete `cfnQueryCount` and `cfnScheme_keyLength`. -/
 private example :
     let tts := cfnScheme (fun _ _ => [false]) 1 2
