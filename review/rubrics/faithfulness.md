@@ -8,19 +8,24 @@ results inventory claim. This angle may `block`.
 Approach every new or changed definition and statement adversarially: try to break it, satisfy it
 vacuously, or show it is weaker than advertised. Approve only after you try and fail.
 
-## 1. Read the Lean statement before the prose, and open what it names
+## 1. Pass 1 (soundness) before Pass 2 (claims): read Lean before prose
 
-For every new or changed headline theorem (anything presented as a cited result or advertising
-"security", "soundness", "hardness", "completeness", "proof of knowledge", "is PPT", or a running
-time):
-1. Read the **Lean signature first**, ignoring the docstring and PR title, and state what it actually
-   proves.
-2. **Open every referenced definition** — games, schemes, predicates, machine models, encodings,
-   samplers, and assumption definitions — by reading their source files. A clean hypothesis list can
-   still hide an idealized game, a stand-in scheme, or a trivial predicate.
-3. Compare the actual statement with its name, docstring, PR title, and any `register_result` entry.
-   An admitted limitation in a docstring or "Limitations" section does **not** excuse a weaker
-   headline (`policy/statements.md#faithful-headlines` rule 2).
+Split every review of new or changed definitions, security games, or headline theorems (anything
+presented as a cited result or advertising "security", "soundness", "hardness", "completeness",
+"proof of knowledge", "is PPT", or a running time) into two passes:
+
+1. **Pass 1 (soundness, bare Lean first):** read the **Lean signatures, opened definitions, and
+   non-vacuity test witnesses before** reading docstrings, the PR body, or prior approvals. Open
+   every referenced game, scheme, predicate, machine model, encoding, sampler, and assumption file.
+   Actively try to build a cheating implementation, trivial witness, or broken parameter schedule,
+   and attack every test witness itself (closed, scaling, non-toy, not cryptographically broken).
+   Check quantifier direction before flagging: universal `∀` over a parameter strengthens a theorem
+   and never makes it vacuous; verify whether `∃` sits on a premise or post-adversary in the goal.
+2. **Pass 2 (claims and attribution):** only after Pass 1, compare the actual statement against its
+   name, docstring, PR title, and any `register_result` entry. An admitted limitation in a
+   docstring or "Limitations" section does **not** excuse a weaker headline
+   (`policy/statements.md#faithful-headlines` rule 2). On re-review of an updated head, also check
+   unresolved prior-round `REQUEST_CHANGES` and newly merged `main` PRs for overlap.
 
 ## 2. Classify every hypothesis of cited headlines: (i)–(iv)
 
@@ -49,11 +54,17 @@ the cited objective open. Check that any faithful headline removes or demotes su
 ## 3. Cryptography security theorems
 
 For `CslibFrontier/Crypto/` security results:
-- Confirm every reduction is an **explicit program** with an efficiency witness (`isPPT_…`,
-  `isOraclePPT_…`, or circuit-size bound) proved from the adversary's certificate, applied directly
-  to the named hardness assumption.
+- Confirm every reduction on a scaling family is an **explicit program** with an efficiency witness
+  (`isPPT_…`, `isOraclePPT_…`, or circuit-size bound) proved from the adversary's certificate,
+  applied directly to the named hardness assumption.
+- **Fixed-width / fixed-curve / `encUnit` carve-out:** `block` any asymptotic `IsPPTOn` or
+  `IsOraclePPTOn` hardness premise attached to a fixed-width or fixed-curve type (or `encUnit`
+  without a scaling parameter), because constant-time brute force makes it vacuous. Until a
+  concrete runtime-and-description-cost model lands on `main`, accept either a genuinely scaling
+  family or an explicit concrete/query-only step that leaves the cited security headline open.
 - Reject any constructed-object premise, caller-supplied simulator/extractor whose existence is the
-  theorem, or concrete-bound-only (`Adv(A) ≤ f(Adv(B_A))`) theorem presented as a security headline.
+  theorem, or concrete-bound-only (`Adv(A) <= f(Adv(B_A))`) lemma presented as a cited security
+  headline.
 - Verify the model (standard, random-oracle, ideal, query-bounded, information-theoretic) and notion
   (single- vs multi-challenge, adaptive vs static, semi-honest vs malicious) match name and prose.
 

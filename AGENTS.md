@@ -58,26 +58,34 @@ choices, no `enc%` (#1830), general encoding for restricted classes.
 ### Security theorems
 
 Assume only named hardness assumptions ([assumptions.md](manual/programs-crypto-and-probability/assumptions.md)),
-admitted adversary class, and source-given component properties—never constructed-object properties,
+admitted adversary class, and source-given component properties, never constructed-object properties,
 idealized own algorithms, or post-adversary `∃`. Provide explicit reductions with efficiency
-witnesses; lead with asymptotics (`check_hardness_assumptions.py`, `check_reduction_witnesses.py`,
-`check_security_premises.py`; [details](policy/statements.md#security-theorems)).
+witnesses, leading with asymptotics on scaling families; never attach asymptotic `IsPPTOn` /
+`IsOraclePPTOn` hardness to fixed-width or fixed-curve types or `encUnit`
+([fixed-width rule](policy/statements.md#security-theorems); `check_hardness_assumptions.py`,
+`check_reduction_witnesses.py`, `check_security_premises.py`).
 
 ## Review cycle
 
-Follow [reviewer conduct](review/rubrics/_conduct.md) on every head.
-Every PR requires [independent non-author agent review](policy/review.md#review-cycle) (same
-account in separate context allowed; never wait for human review): check headlines & hypotheses
-(i)–(iv) first; run separate [6-point source checks](policy/statements.md#the-cited-result-is-the-unit-of-quality)
-(parallel fresh context encouraged, same-fleet/account allowed); use the `SigSnapshot` (#17900,
-`check_sig_unchanged.py` strict mode from trusted `main`) fast-lane on unchanged-signature
-refactors while still inspecting unchecked surfaces, long-proof/ROI rules, and the 5-field
-[review record](policy/review.md#review-record); block only on
-[hard blockers](policy/review.md#severity-tiers-hard-blockers-vs-non-blocking-notes) (do not
-bounce `SigSnapshot`-clean net-negative refactors over non-blocking polish); require
-[removals](policy/taste.md) and the
-[first real property](policy/taste.md#prove-the-first-real-property-with-the-definition); fresh
-whole reviewer after [substantial changes](policy/review.md#fresh-review-after-substantial-change).
+Follow [reviewer conduct](review/rubrics/_conduct.md) and
+[faithfulness rubric](review/rubrics/faithfulness.md) on every head (local preflight:
+`scripts/pr_preflight.py`; dry-run multi-angle audit: `scripts/review_pr.py`):
+
+- **Independence:** every PR requires independent non-author agent review under
+  [risk-tiered independence](policy/review.md#risk-tiered-review-independence) (never wait for
+  human review).
+- **Soundness first:** on high-risk PRs, split Pass 1 (bare Lean signatures, opened definitions,
+  and test witnesses before prose) from Pass 2 (claims, hypotheses (i)-(iv), hygiene), plus
+  separate parallel [6-point source checks](policy/statements.md#the-cited-result-is-the-unit-of-quality).
+- **Fast-lane and severity:** use the `SigSnapshot` (#17900, `check_sig_unchanged.py` strict mode
+  from trusted `main`) fast-lane on unchanged-signature refactors; block only on
+  [hard blockers](policy/review.md#severity-tiers-hard-blockers-vs-non-blocking-notes) (do not
+  bounce `SigSnapshot`-clean net-negative refactors over non-blocking notes).
+- **Concise record and follow-up:** keep native reviews concise and blocker-first with `Scope:` on
+  line 2 and the 5-field [review record](policy/review.md#review-record); require
+  [removals](policy/taste.md), the
+  [first real property](policy/taste.md#prove-the-first-real-property-with-the-definition), and
+  fresh whole review after [substantial changes](policy/review.md#fresh-review-after-substantial-change).
 
 ### Approve and queue
 
@@ -91,15 +99,19 @@ broken-CI/tool bug fixes, and non-weakening net-zero/net-negative cleanups are e
 
 ### Verdicts, claims and holds
 
-Write-access accounts only ([exact formats](policy/review.md#verdicts-claims-and-holds)): `CLAIM`
-first (≤45m, 1 renewal); non-maintainer `HOLD` capped at **one non-renewable ≤2h window**
-(`owner=ci-wait:<id>` ≤25m, tool-capped) and **must not impose stricter-than-policy gates** (e.g.,
-outside-fleet source checks); expiry never waives required reviews, maintainer sign-off, or
-dependencies; `Supersedes:` for overrides; sweep expired holds and 12h unreviewed heads.
+Write-access accounts and allowlisted bots only ([exact formats](policy/review.md#verdicts-claims-and-holds)):
+`CLAIM` first (<=45m, 1 renewal); non-maintainer `HOLD` capped at **one non-renewable <=2h window**
+(`owner=ci-wait:<id>` <=25m, tool-capped) and **must not impose stricter-than-policy gates** (e.g.,
+outside-fleet source checks); pair confirmed blocking `SOURCE FAIL`/`OBJECTION` with
+`**REQUEST_CHANGES**` (not an expiring `HOLD`); non-writers label local pre-reviews in plain prose
+(never literal verdict lines, as `queue_pr.py` flags uncounted verdicts as advisories); expiry
+never waives required reviews, maintainer sign-off, or dependencies; `Supersedes:` for overrides;
+sweep expired holds and 12h unreviewed heads.
 
 ### Restacks
 
-Merge `main` only for conflicts, CI fixes, or landed lower layers; dequeue before pushing; use
+Merge `main` only for conflicts, CI fixes, or landed lower layers; never push while a PR sits in
+the merge queue (ask a coordinator to dequeue first, or open a follow-up PR); use
 `scripts/restack_mechanical.py`, verify via `scripts/check_restack.py` from `origin/main`
 ([details](policy/review.md#restacks)), never `merge=union`.
 
@@ -108,7 +120,8 @@ Merge `main` only for conflicts, CI fixes, or landed lower layers; dequeue befor
 Deviate only when a rule worsens the case (explain in PR and propose amending it):
 
 - No `sorry`, custom `axiom`, `native_decide`, or library `opaque` (`check_hygiene.py`).
-- New `.lean` files ≤2000L; no new `Foundations/` → downstream imports (`check_foundations_layering.py`).
+- New `.lean` files <=2000L per file ([PR sizing and batch pacing](policy/workflow.md#pr-sizing-and-batch-pacing));
+  no new `Foundations/` -> downstream imports (`check_foundations_layering.py`).
 - `maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 need allowlist entries (`scripts/{heartbeat,rec_depth}_allowlist.txt`).
 - No `@[simp]` on machine step functions/transition tables; non-terminal `simp` → `simp only` (terminal with `omega`/`linarith`/`nlinarith`/`norm_num`/`ring`/`grind`/`tauto`/`lrat_tauto`; `linter.flexible`, `check_hygiene.py`).
 - Prefer term-mode `def`s and `do` for sequential monads (keep explicit `bind` in bind laws, `PMF.bind`, point-free).

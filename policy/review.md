@@ -5,30 +5,59 @@ and stacked chains.
 
 ## Review cycle
 
-Every PR requires independent, adversarial review by a non-author (same coordinator/account allowed
-in a separate context; self-checks and coordinator summaries never count). One non-author suffices
-unless expertise is missing. Never wait for human review or call agent review human. When one
-defect class appears, scan the whole PR and list every instance in one verdict.
+Every PR requires independent, adversarial review by a non-author (self-checks and coordinator
+summaries never count). Never wait for human review or call agent review human. Read the
+[faithfulness rubric](../review/rubrics/faithfulness.md) and the matching trusted area trap card
+under `review/rubrics/traps/` from `origin/main` (optional local dry-run: `scripts/review_pr.py`;
+author preflight: `scripts/pr_preflight.py`). When one defect class appears, scan the whole PR and
+list every instance in one verdict.
+
+### Risk-tiered review independence
+
+- **Routine PRs** (small non-Crypto PRs, docs/manual/test fixes, `SigSnapshot`-clean refactors,
+  and net-zero file moves/splits): one fast independent non-author reviewer suffices (including an
+  allowlisted review bot or a separate-context agent on the same account), unless expertise is
+  missing.
+- **High-risk PRs** (new or semantically changed public security games, models, hardness
+  assumptions, or headline specs under `CslibFrontier/Crypto/`, `Privacy/`, or `GameTheory/`;
+  PRs adding over 2,000 library lines excluding `SigSnapshot`-clean net-negative refactors and
+  net-zero moves/splits; and meta/toolchain-bump PRs): require a **cross-account** independent
+  approval (ideally from a different model family; neither same-account-only nor bot-only), and do
+  not let a same-account approval clear or supersede a prior cross-account `**REQUEST_CHANGES**`
+  on those PRs. *(This cross-account rule is currently a reviewer/coordinator policy check and is
+  not yet mechanically enforced by `scripts/queue_pr.py`.)*
 
 1. **[Reviewer conduct](../review/rubrics/_conduct.md)** governs all contributor interactions.
    Reviewers own the five checks on library PRs (reuse, automation, hypotheses, proof structure
    and public API) and record findings in the [review record](#review-record). Authors remain
    responsible for checking their work. The `Quality pass:` form and receipts are optional.
    Investigate substantive discrepancies in any supplied evidence.
-2. **Headlines first ([Faithful headlines](statements.md#faithful-headlines)).** Read the Lean
-   statement *before* prose and open every named game, scheme, and predicate. Quote the abridged
-   statement; compare name, docstring, PR title, and [results inventory](../results/README.md).
-   Classify cited hypotheses: **(i)** verified source assumption (crypto: checked locator in
-   [assumptions.md](../manual/programs-crypto-and-probability/assumptions.md); verify supplied
-   instances for parametric/vocabulary notions); **(ii)** admitted adversary/input class (unfold
-   it; check reduction witnesses, length caps, machine charges,
-   [pointwise resource checks](../manual/workflows/probabilistic-workflows.md#carry-the-certificate-into-a-security-proof));
-   **(iii)** source-given generic-component property; **(iv)** anything else (proof step,
-   constructed object, caller-supplied extractor/simulator, idealized own algorithms). Block
-   vacuity, any (iv), undisclosed deviations, and stand-ins (never defer as "milestone"; fix via
-   faithful proof or rule-2 step and remove/demote superseded stand-ins per rule 4). For independent
-   formulations, verify scope, non-vacuity, and reuse. Inspect `check_security_premises.py` and
-   `check_reduction_witnesses.py` (baselines are not clearances; clean scans are not proof).
+2. **Headlines first, split soundness from hygiene ([Faithful headlines](statements.md#faithful-headlines)).**
+   On high-risk PRs, split the review into two passes. **Pass 1 (soundness):** read bare changed
+   Lean signatures, opened definitions (games, schemes, predicates, encoders), and test witnesses
+   *before* docstrings, PR body, or prior approvals; actively try to build a cheating
+   implementation, trivial witness, or broken parameter schedule, and attack every non-vacuity test
+   witness directly (closed, scaling, non-toy, not cryptographically broken). Check quantifier
+   direction carefully: universal `∀` over a parameter makes a theorem stronger, never vacuous;
+   verify whether `∃` sits on a premise or post-adversary in the goal before flagging it. **Pass 2
+   (claims and hygiene):** compare against docstring, PR title, and
+   [results inventory](../results/README.md), classify cited hypotheses **(i)-(iv)** below, and run
+   the reuse/import/proof-length pass.
+   - **(i)** verified source assumption (crypto: checked locator in
+     [assumptions.md](../manual/programs-crypto-and-probability/assumptions.md); verify supplied
+     instances for parametric/vocabulary notions);
+   - **(ii)** admitted adversary/input class (unfold it; check reduction witnesses, length caps,
+     machine charges,
+     [pointwise resource checks](../manual/workflows/probabilistic-workflows.md#carry-the-certificate-into-a-security-proof));
+   - **(iii)** source-given generic-component property;
+   - **(iv)** anything else (proof step, constructed object, caller-supplied extractor/simulator,
+     idealized own algorithms).
+   Block vacuity, any (iv), undisclosed deviations, and stand-ins (never defer as "milestone"; fix
+   via faithful proof or rule-2 step and remove/demote superseded stand-ins per rule 4). For
+   independent formulations, verify scope, non-vacuity, and reuse. Inspect
+   `check_security_premises.py` and `check_reduction_witnesses.py` (baselines are not clearances;
+   clean scans are not proof). On re-review of an updated head, also check every unresolved
+   prior-round `**REQUEST_CHANGES**` and newly merged `main` PRs for overlap before approving.
 3. **Primary-source check (for cited-result registration).** Separate from code review, a
    non-author in a separate context (same fleet/account permitted) reads cited source passages
    directly, opens named definitions, and records the 6 points of
@@ -83,7 +112,7 @@ optional follow-ups without blocking approval.
 | Tier | Examples | Action |
 |---|---|---|
 | **Hard Blockers** | **Soundness & faithfulness:** unfaithful headlines, class-(iv) / conclusion-assuming hypotheses, undisclosed deviations, unreplaced stand-ins ([statements.md](statements.md#faithful-headlines)).<br>**Axioms & kernel bypasses:** `sorry`, custom `axiom`, `native_decide`, library `opaque`, `TimeM` / hand-charged cost monads, or non-standard axioms.<br>**Vacuity & boundary junk:** contradictory premises, collapsed models, or broken boundary/junk values ([taste.md](taste.md#check-lean-junk-values-at-boundaries)).<br>**CI & elaboration regressions:** failing checks, `--wfail --iofail` warnings, or unjustified `maxHeartbeats`/`maxRecDepth` regressions.<br>**Duplicate APIs & missing reuse:** parallel public or private defs/theorems duplicating Mathlib/CSLib/`CslibFrontier` or unaddressed `parallel_defs.py`/`proof_copies.py` collisions.<br>**Broken imports & layering:** `Foundations/` → downstream imports, broken `checkInitImports`, proof-only hub `public import`s, or new `import all`.<br>**Unverified cited sources:** missing/inaccurate primary-source citations, unverified `assumptions.md` locators, or missing 6-point primary-source check for registration.<br>**Unchecked-surface regressions:** unexposed `public def` / `private` `@[implemented_by]` / `partial def` `._unsafe_rec` / `initialize` body regressions or breaking automation/attribute/doc regressions on `SigSnapshot` refactors.<br>**API, scope & contract violations:** unused surface, one-line restatements, shared helpers in leaves, 1-to-1 test files, missing first real property / definitions-only framing, structure/encoding/witness defects, unnecessary public hypotheses, or needed PR splits.<br>**Unjustified proof bloat & metric gaming:** added, lengthened, or non-shrinking modified proofs `>100L` without valid rationale, shifting proof lines into single-use `private` helpers / `def` / `instance`, `;`-packing, or failing the refactor/automation ROI bar. | `**REQUEST_CHANGES**` (list all instances in one verdict). |
-| **Non-Blocking Notes** | **PR-body prose count slips:** minor line/declaration-count discrepancies in PR prose when verified by git diff or `scripts/proof_lengths.py` / `scripts/cslib_check.py`.<br>**Benign internal naming/style taste:** `private` helper names, local binder names, or style preferences that pass linters and do not hurt public API clarity.<br>**Single harmless unused local argument:** one unused local/`private` argument compiling cleanly with zero warnings under `--wfail` and zero public-API or soundness impact.<br>**Missing `>100L` prose rationale on a shrinking proof:** omitting an author-written `>100L` rationale when an existing proof *strictly shrank* (and `proof_lengths.py --file-totals` confirms net proof lines shrank without shifting lines into single-use helpers, `def`/`instance`, or `;`-packing). | **Note inline**; do **not** block approval. |
+| **Non-Blocking Notes** | **PR-body prose slips & stale summaries:** minor line/declaration-count slips or stale PR-body prose after follow-up commits when the code, docstrings, and live coverage claims are accurate (verified by git diff or `scripts/proof_lengths.py` / `scripts/cslib_check.py`).<br>**Inherited canonical-bridge conventions:** typeclass or bridge arguments (such as `[MeasurableSingletonClass R]`) carried directly from an existing canonical bridge on `main`.<br>**Benign internal naming/style taste:** `private` helper names, local binder names, minor doc wording tweaks, or style preferences that pass linters and do not hurt public API clarity.<br>**Single harmless unused local argument:** one unused local/`private` argument compiling cleanly with zero warnings under `--wfail` and zero public-API or soundness impact.<br>**Missing `>100L` prose rationale on a shrinking proof:** omitting an author-written `>100L` rationale when an existing proof *strictly shrank* (and `proof_lengths.py --file-totals` confirms net proof lines shrank without shifting lines into single-use helpers, `def`/`instance`, or `;`-packing). | **Note inline**; do **not** block approval. |
 
 **Do not bounce `SigSnapshot`-clean net-negative refactors over non-blocking polish.** When
 `scripts/check_sig_unchanged.py` (strict mode, from trusted `main`, without
@@ -95,25 +124,43 @@ the PR and record any non-blocking notes inline rather than issuing `**REQUEST_C
 
 ### Review record
 
+Keep native GitHub reviews concise and blocker-first: aim for **1,000 to 2,000 characters** on
+clean approvals and **1,500 to 2,500 characters** on typical 1-2 blocker reviews (up to roughly
+**3,500 characters** only on multi-blocker PRs). Put `Scope:` on **line 2** right under the
+verdict line, followed by hard blockers (if any), optional non-blocking notes, and the five
+labelled record lines:
+
+- **Never repeat blockers inside the 5-field lines:** cross-reference `(see Blocker #1)` instead.
+- **Never echo negative checklists:** write `None found.` when a check is clean rather than listing
+  every absent defect class. Still check reuse of new `private` helpers, reporting only concrete
+  duplicates or the searched area.
+- **Per-field budget:** keep `Callers:`, `Nearest results:`, `Strength:`, and `Removals:` to 1-2
+  short clauses (**<= ~250 characters each**), grouping related declarations by module/family.
+- **Reserved labels:** never start a blocker or note bullet with `Scope:`, `Callers:`,
+  `Nearest results:`, `Strength:`, `Proofs:`, or `Removals:` (first match wins in `queue_pr.py`).
+
 Library PR approvals and whole `**REQUEST_CHANGES**` verdicts must answer all five labelled lines
 with declaration names:
 
 - **Callers:** Library caller, tracked issue next step, or cited result for each new public decl
-  (interface lemmas count with their def; declaring file, tests, and "reusable primitive" do not);
-  verify shared helpers live in low-fan-out topic modules, not leaves.
-- **Nearest results:** Closest library/CSLib/Mathlib results for each headline, hand-built object,
-  and new helper (incl. `private`), checking `parallel_defs.py --theorems` + semantic search; note
-  what on `main` can be replaced ("None found" names searches).
+  group (interface lemmas count with their def; declaring file, tests, and "reusable primitive" do
+  not); verify shared helpers live in low-fan-out topic modules, not leaves.
+- **Nearest results:** Closest library/CSLib/Mathlib results for headlines and hand-built objects
+  (plus any duplicate `private` helper found), checking `parallel_defs.py --theorems` + semantic
+  search; note what on `main` can be replaced ("None found" names searches).
 - **Strength:** Added value, boundary/junk-value checks ([taste.md](taste.md#check-lean-junk-values-at-boundaries)),
   and hypothesis/generality audit ([taste.md](taste.md#hypotheses-are-checked-one-at-a-time)).
-- **Proofs:** Every added/lengthened proof `>60L` (or longest new/rewritten proof) and refactored
-  proof still `>100L`: one-sentence idea + *Route*, *Facts*, *Tactics* (plus `;`-packing and
-  `>60L` unnamed `example`s). Over `100L`, request changes on added, lengthened, or non-shrinking
-  modified proofs unless all three are ruled out and no reusable lemma extracts; for strictly
-  shrinking refactors of existing `>100L` proofs, note the remaining proof and cause inline without
-  blocking solely on missing author prose rationale. Single-use `_aux` chains count with caller.
-- **Removals:** Declarations, files, imports, and tests to delete/merge/move/privatize (or "none
-  found"): unused helpers/imports (library & tests), `module` headers on new tests, proof-only or
+- **Proofs:** Name **every** added/lengthened proof `>60L` (and refactored proof still `>100L`)
+  inline so `queue_pr.py` can verify coverage (single-use `_aux` chains count with caller; check
+  `;`-packing and `>60L` unnamed `example`s). Give *Route / Facts / Tactics* (one compact sentence
+  each) for **`>100L` or blocking proofs** (request changes over `100L` on added, lengthened, or
+  non-shrinking proofs unless all three are ruled out and no reusable lemma extracts; for strictly
+  shrinking refactors of existing `>100L` proofs, note the remaining cause inline without blocking
+  on missing author prose rationale). For non-blocking `61-100L` proofs, write `` `name` (<N>L, ok:
+  <3-5 word idea>) ``; when no proof exceeds `60L`, write one clause: ``None >60L; longest `name`
+  (<N>L, clean).``
+- **Removals:** Declarations, files, imports, and tests to delete/merge/move/privatize (or `None
+  found.`): unused helpers/imports (library & tests), `module` headers on new tests, proof-only or
   heavy-leaf `public import`s, new `import all`, data-bearing `def ... := by`, vacuous tests
   (registered `[simp]`/`fun_prop`/`grind`/Aesop/local `instance` count as used).
 
@@ -127,12 +174,37 @@ Proofs: ...
 Removals: ...
 ```
 
+```text
+**REQUEST_CHANGES** at <sha> by <reviewer-id>
+Scope: whole
+
+### Hard blockers
+1. **<issue>** (`<file>:<line>`): <evidence / what breaks>. **Fix:** <smallest fix>.
+
+### Non-blocking notes (optional)
+- <optional note>
+
+Callers: ...
+Nearest results: ...
+Strength: ...
+Proofs: ...
+Removals: ...
+```
+
 Use `Scope: delta from <sha>`, `Scope: restack of <sha>`, or `Scope: whole` (rollups link layer
 records + long-proof names). `scripts/queue_pr.py` enforces completeness back to a whole verdict
-and long-proof names (pre-2026-12-07 / 2026-12-14 exempt). **Do not ask for tests by default**
-beyond [criterion 8](../CONTRIBUTING.md#library-quality-standard) (ask only for a named uncovered
-risk). State unread parts (unread statements/proofs block approval). One PR per context; post
-`CLAIM` before reading.
+and long-proof names (pre-2026-12-07 / 2026-12-14 exempt). If you add an optional auxiliary
+inventory inside `<details>`, place it after a blank line following `Removals:`, keep all
+`>60L`/`>100L` proof names inline in `Proofs:`, and fence any quoted `HOLD`/`CLAIM`/`Supersedes:`
+lines inside `<details>` (`queue_pr.py` ignores `<details>` tags when scanning unfenced control
+lines). **Do not ask for tests by default** beyond
+[criterion 8](../CONTRIBUTING.md#library-quality-standard) (ask only for a named uncovered risk).
+**Incomplete or abstain exit:** if you observe a `>2,000L` split violation or concrete defect,
+post `**REQUEST_CHANGES**`. If instead you ran out of review budget on an otherwise valid PR and
+could not read every changed statement, definition, or proof, do **not** rush `**APPROVE**` or
+emit a fake `**REQUEST_CHANGES**`; release your claim via
+`CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=incomplete: <unread scope>` and ask for
+a second reviewer. One PR per context; post `CLAIM` before reading.
 
 ### Fresh review after substantial change
 
@@ -146,17 +218,20 @@ whole review. A reviewer supplying code/statements cannot approve.
 
 ### Verdicts, claims and holds
 
-Standalone case-sensitive lines (leading whitespace/`**` tolerated; UTC `YYYY-MM-DDTHH:MMZ`). Only
-**write-access accounts** and repository-installed review bots allowlisted in `scripts/queue_pr.py`
+Standalone case-sensitive lines (leading whitespace/`**` tolerated; UTC `YYYY-MM-DDTHH:MMZ`). Only **write-access accounts** and repository-installed review bots allowlisted in `scripts/queue_pr.py`
 (currently `cslib-frontier-auto-reviewer[bot]`) count as independent non-author reviewers
 (`queue_pr.py` ignores other non-write/bot posts; `owner=maintainer` / maintainer-login holds
-release only from the maintainer's account, never by a bot).
+release only from the maintainer's account, never by a bot). Contributors without write access who
+post local pre-reviews should label them in plain prose (for example, "author-side pre-review") and
+omit literal `**APPROVE**` or `**REQUEST_CHANGES**` lines (because `queue_pr.py` flags uncounted
+verdicts as advisories).
 
 | Record | Format & rules |
 |---|---|
-| **Verdict** | First non-empty line: `**APPROVE** at <sha> by <reviewer-id>` or `**REQUEST_CHANGES** at <sha> by <reviewer-id>` (`<sha>` ≥7 hex; omit `by <id>` only on single-reviewer accounts). Re-read comments first; overriding another reviewer's `**REQUEST_CHANGES**` at that head needs unfenced `Supersedes: <reviewer-id> — <reason>` (or `Supersedes: <reason>` if unlabelled). |
-| **Claim** | `CLAIM review head=<40-hex sha> by=<reviewer-id> until=<time>` (≤45m, 1 renewal; re-read and yield to earlier unexpired claim). Exclusive lease except arranged second expertise reviewer. Ended by verdict or `CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>`. |
-| **Hold** | `HOLD owner=<id> until=<time> reason=<text>`; release via `HOLD-RELEASED by=<id> reason=<text>`. Non-maintainer holds are capped at **one single non-renewable ≤2h window (no manual or silent renewal)**. **Reviewers and bots must not use `HOLD` to impose stricter-than-policy gates (such as demanding an "outside-authoring-fleet" primary-source check)**: any separate-context non-author agent (including same-fleet/same-account) is authorized for the 6-point check. CI-only holds use `owner=ci-wait:<reviewer-id>` (or `owner=ci-wait`) `≤25m` (only `ci-wait` is currently tool-capped; any write-access non-author may release early once `ci-checks` passes and notices are recorded). Expiry ends the hold, never a policy-required gate (pending reviews, maintainer sign-off, or declared dependencies). |
+| **Verdict** | First non-empty line: `**APPROVE** at <sha> by <reviewer-id>` or `**REQUEST_CHANGES** at <sha> by <reviewer-id>` (`<sha>` >=7 hex; omit `by <id>` only on single-reviewer accounts). Re-read comments first; overriding another reviewer's `**REQUEST_CHANGES**` at that head needs unfenced `Supersedes: <reviewer-id>: <reason>` (`: ` or ` - ` separator with spaces; or `Supersedes: <reason>` if unlabelled; see risk-tiered cross-account rule above). |
+| **Claim** | `CLAIM review head=<40-hex sha> by=<reviewer-id> until=<time>` (<=45m, 1 renewal; re-read and yield to earlier unexpired claim). Exclusive lease except arranged second expertise reviewer. Ended by verdict or `CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>` (full 40-hex SHA required; also used for incomplete/abstain exits). |
+| **Hold** | `HOLD owner=<id> until=<time> reason=<text>`; release via `HOLD-RELEASED by=<id> reason=<text>`. Non-maintainer holds are capped at **one single non-renewable <=2h window (no manual or silent renewal)**. **Reviewers and bots must not use `HOLD` to impose stricter-than-policy gates (such as demanding an "outside-authoring-fleet" primary-source check)**: any separate-context non-author agent (including same-fleet/same-account) is authorized for the 6-point check. CI-only holds use `owner=ci-wait:<reviewer-id>` (or `owner=ci-wait`) `<=25m` (only `ci-wait` is currently tool-capped; any write-access non-author may release early once `ci-checks` passes and notices are recorded). Expiry ends the hold, never a policy-required gate (pending reviews, maintainer sign-off, or declared dependencies). |
+| **Source check** | `SOURCE PASS` / `SOURCE FAIL` / `SOURCE OBJECTION` document primary-source check results, but `scripts/queue_pr.py` does not yet parse negative `SOURCE *` lines. Always pair a **confirmed blocking** `SOURCE FAIL` / `SOURCE OBJECTION` (or confirmed blocker on manual dequeue) with a non-expiring `**REQUEST_CHANGES** at <sha> by <id>` line; reserve `<=2h` `HOLD` strictly for *pending* checks (`owner=source-check`) or brief dequeue investigation windows. |
 | **Release** | `RELEASED by=<id> reason=<text>` (PR author's account) hands PR to coordinators after `TAKEOVER by=<id>` (collaborator/member/owner, or returning author if unclaimed). Review rules unchanged. |
 
 Never queue during active holds, unexpired other-reviewer claims, or uncleared `**REQUEST_CHANGES**`.
@@ -195,8 +270,10 @@ owners). Only holder may use `queue_pr.py --jump`; keep freezes short.
 
 ### Restacks
 
-Merge `main` only for conflicts, CI fixes, or landed lower layers; **dequeue before pushing** (UI
-or GraphQL `dequeuePullRequest`) — never trust `merge=union`. For
+Merge `main` only for conflicts, CI fixes, or landed lower layers. **Never push follow-up commits
+while a PR sits in the merge queue** (GitHub rejects or disrupts queued entries, and fork authors
+cannot dequeue directly): ask a coordinator to dequeue first (UI or GraphQL `dequeuePullRequest`),
+or open a follow-up PR. Never trust `merge=union`. For
 mechanical conflicts limited to `references.bib`, `bib/*.bib`, `manual/sources.md`,
 `manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md`, or
 `scripts/reduction_witnesses_baseline.json`, run `python3 scripts/restack_mechanical.py <PR>

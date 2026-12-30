@@ -9,16 +9,16 @@ Local rules for `CslibFrontier/Crypto/`. Read [AGENTS.md](../../AGENTS.md),
 
 ## Single-Def Rule & Core Spine
 
-**Single-Def Rule:** Every core primitive has ONE canonical spine below; import and instantiate it
-(`OracleCodec`/`WordInterface`), never define a parallel game or custom `Advantage`.
+Every core primitive has ONE canonical spine below; import and instantiate it (`OracleCodec` /
+`WordInterface`), no parallel games or custom `Advantage`.
 
-- **Games & two-stage:** `Game.lean` (`Game.advantage`, `Game.Indistinguishable`), `Game/CloseTo.lean`,
+- **Games:** `Game.lean` (`Game.advantage`, `Game.Indistinguishable`), `Game/CloseTo.lean`,
   `Negligible.lean`, `Languages/Probabilistic/Notation.lean` (`Pr[e]`, `$ᵗ α`),
   `Computational/TwoStage.lean` (`TwoStage`, `MessagePair`, `lrExperiment`). Advantages in `ℝ≥0`,
   probs in `ℝ`, hops via `ProbComp.eval`, `ℝ≥0∞` private.
 - **UC:** `Protocols/UC/{Execution,Emulation,Computational,WordInterface,Norm}.lean` (`Witness`,
   `EmulatesOn`, `WordInterface`, `uc_norm`).
-- **Encodings & tactics:** `structure` + `enc_structure`/`dec_structure` (no `.1.2`), `OracleCodec`,
+- **Tactics:** `structure` + `enc_structure`/`dec_structure` (no `.1.2`), `OracleCodec`,
   `pmf_norm`, `runWith_norm`, `pmf_swap`/`pmf_hoist`, `peel_binds`/`game_trans`, `supp_cases`,
   `ppt`/`realize_ppt`, `negligible`, `do`.
 
@@ -43,14 +43,15 @@ Under `CslibFrontier/Crypto/Computational/` unless prefixed `Languages/`, `Proto
 
 ## Quick Map
 
-1. **AEAD/SIV/chunked/nonce-ext:** `NonceCipher` (`NonceBased/Basic.lean` zero-TM; spine `NonceBased.lean`) → `AE`/`MRAE`/`CMT1`/`CMT4`/`AEAD`.
-2. **KEM/HPKE/PQ hybrid:** `KEM` + `KEMINDCPA`/`kemCCARealGame` + `KeyDerivation.Secure`.
+1. **AEAD/SIV/chunked:** `NonceCipher` (`NonceBased/Basic.lean` zero-TM; spine `NonceBased.lean`) -> `AE`/`MRAE`/`CMT1`/`CMT4`/`AEAD`.
+2. **KEM/HPKE/PQ:** `KEM` + `KEMINDCPA`/`kemCCARealGame` + `KeyDerivation.Secure`.
 3. **Sig/MAC/hash:** `WordSignatureScheme` / `MACScheme` / `NonceMACScheme` / `CollisionResistantOn`.
 4. **ROM/UC:** `RandomOracle.answer` or `UC.fro` (local) / `UC.gRO`, `UC.GlobalSetup` (global).
 
 ## Security & Hygiene
 
-- Explicit reductions/simulators (`IsPPTOn`/`IsOraclePPTOn`), asymptotic first; register in
-  [assumptions](../../manual/programs-crypto-and-probability/assumptions.md) and run
+- Explicit reductions/simulators (`IsPPTOn`/`IsOraclePPTOn`), scaling families only (no asymptotic
+  hardness on fixed-width/curve types or `encUnit`; [statements](../../policy/statements.md#security-theorems)).
+  Register in [assumptions](../../manual/programs-crypto-and-probability/assumptions.md); run
   `check_hardness_assumptions.py` + `check_security_premises.py`.
-- Minimal `public import`s, no `import all`; edit registries only (not frozen chapters).
+- Minimal `public import`s, no `import all`; edit registries only.

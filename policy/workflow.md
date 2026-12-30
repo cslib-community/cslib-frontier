@@ -121,10 +121,11 @@ duplicates on the evidence above.
    ([Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)), validate,
    document mappings, and update affected manuals/registries ([CONTRIBUTING.md](../CONTRIBUTING.md#maintaining-the-manuals)).
 5. **Open PR:** State validation/limitations, link the issue and mark ready for review. Keep the issue open until landing.
-6. **Respond first:** Fix `REQUEST_CHANGES` first; never self-approve. **48h** unanswered
-   `REQUEST_CHANGES` → draft (unless `RELEASED`). **7d** draft inactivity → one check-in
-   (`stale_notices.py --draft-days 7`); **14d** total (≥7d post-notice, no active recent milestone
-   issue) → close draft keeping branch.
+6. **Respond first:** Fix `REQUEST_CHANGES` first; never self-approve. Do not push follow-up
+   commits while a PR is in the merge queue (ask a coordinator to dequeue first, or open a
+   follow-up PR). **48h** unanswered `REQUEST_CHANGES` -> draft (unless `RELEASED`). **7d** draft
+   inactivity -> one check-in (`stale_notices.py --draft-days 7`); **14d** total (>=7d post-notice,
+   no active recent milestone issue) -> close draft keeping branch.
 
 Plain status comments (`active`, `blocked`, `available`, `awaiting review`, `changes requested`)
 suffice—no heartbeat spam.
@@ -139,15 +140,26 @@ shared accounts, post one brief verdict comment (never call agent review human).
 
 #### Landmark-first work selection
 
-When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3)
-[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #891, #892,
-#1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
-splits or unlinked micro-lemmas.
+When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3) active open
+landmarks in [`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) and open tracking
+issues; (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors, ahead of leaf splits
+or unlinked micro-lemmas.
 
 ## Working on changes
 
 Use branches/isolated worktrees, preserve credit, stay within the
 [3-layer stacked-chain cap](review.md#stacked-chains), and record unfinished work in `ROADMAP.md`.
+
+### PR sizing and batch pacing
+
+- The `<= 2,000` line limit in `AGENTS.md` applies **per new `.lean` file**, not as a target PR
+  size.
+- Aim for roughly **300 to 600 lines per PR** and stay under ~1,000 lines when practical. Split
+  work past **2,000 added library lines** by default (exempting `SigSnapshot`-clean net-negative
+  refactors, net-zero file moves/splits, and briefly justified indivisible milestones), and combine
+  tiny sequential micro-lemmas instead of opening one PR per lemma.
+- As advisory batch pacing when introducing a new model, encoding, or convention, **pilot 3 to 5
+  PRs** through review and landing before launching a large wave.
 
 ### Repository isolation
 

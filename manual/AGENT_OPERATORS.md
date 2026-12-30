@@ -21,8 +21,10 @@ a session; the repository defaults an unspecified agent to **worker**.
 | Independent reviewer | Inspects a change without having designed or implemented it | Specific findings or an approval of an identified revision, with the scope and limits of the review |
 
 Reviewer is a review assignment, not an exemption from the worker/coordinator rules. An author
-cannot become independent by changing their role name. Agents using the same account can be
-independent reviewers, but an agent verdict is not human or platform approval.
+cannot become independent by changing their role name. Same-account agents in separate contexts can
+independently review routine PRs, while high-risk PRs require cross-account approval
+([risk-tiered independence](../policy/review.md#risk-tiered-review-independence)); no agent verdict
+is human or platform approval.
 
 Use a worker for one proof, API improvement or bounded investigation. Use a coordinator when
 several tasks or PRs need sequencing, review and integration. Identify the coordinator responsible
@@ -38,10 +40,20 @@ instructions, check ownership and existing work, and use the appropriate branch 
 A bounded implementation request can be as simple as:
 
 > Act as a worker on issue `<number>`. Read the current project instructions and inspect existing
-> work first. Implement `<concrete result>` with a representative checked client. Preserve the
-> intended model and hypotheses; report a narrower milestone as such. Update any procedure
-> page or registry the change affects. Validate the change and prepare it for independent
+> work first. Implement `<concrete result>` with a representative checked client, following
+> [PR sizing and batch pacing](../policy/workflow.md#pr-sizing-and-batch-pacing). Preserve the
+> intended model and hypotheses; report a narrower milestone as such, and stop cleanly if the goal
+> is blocked or out of scope. Update any procedure page or registry the change affects. Run
+> `python3 -B scripts/pr_preflight.py` and targeted validation, and prepare the PR for independent
 > review.
+
+Avoid open-ended campaign goals ("ship N PRs" or "drain the backlog to zero") without an explicit
+stop condition; pilot 3 to 5 PRs through review and landing before starting a larger batch. Keep
+repository issues focused on concrete bugs, policy questions, and active roadmap gaps rather than
+bulk automated tracking issues, and never run silent bulk issue closures (always follow
+[checking interest before closing issues](../policy/workflow.md#checking-interest-before-closing-issues)).
+Separate your human `admin` account from any `write`-only agent account so automated tokens cannot
+bypass branch protection or release maintainer holds.
 
 For an investigation, ask for a decision you can use:
 
@@ -96,18 +108,24 @@ failure. The [codebase troubleshooting chapter](workflows/troubleshooting.md) ex
 
 ## Ask for review that answers the real question
 
-Give reviewers the [shared conduct instructions](../review/rubrics/_conduct.md) from trusted
-main. Have the coordinator resolve disagreements and arrange follow-up after a push.
+Give reviewers the [shared conduct instructions](../review/rubrics/_conduct.md),
+[faithfulness rubric](../review/rubrics/faithfulness.md), and the matching area trap card under
+`review/rubrics/traps/` from trusted main (for a local dry-run pilot across all four angles, run
+`python3 -B scripts/review_pr.py`). Have the coordinator resolve disagreements and arrange
+follow-up after a push.
 
 Assign review to an agent that did not design or implement the change. For example:
 
 > Independently review PR `<number>` at its current revision. Follow the
-> [review cycle](../policy/review.md#review-cycle) and
-> [faithful headlines rules](../policy/statements.md#faithful-headlines).
-> Read the statements, definitions and representative callers. Check what the mathematics
-> establishes, what the PR claims, and which declarations or duplicated arguments can go.
-> Gather evidence yourself. Give one verdict and arrange any necessary follow-up.
-> Before queueing, verify holds, authorization and all required CI material at this head.
+> [review cycle](../policy/review.md#review-cycle),
+> [faithfulness rubric](../review/rubrics/faithfulness.md), and
+> [faithful headlines rules](../policy/statements.md#faithful-headlines) from trusted `main`.
+> On high-risk PRs, read bare changed Lean signatures, opened definitions, and test witnesses before
+> docstrings or the PR body. Check what the mathematics establishes, what the PR claims, and which
+> declarations or duplicated arguments can go. Gather evidence yourself. Keep the native review
+> concise and blocker-first (1,000 to 2,500 chars typical, `Scope:` on line 2) with one verdict, or
+> release the claim if you run out of budget before finishing. Before queueing, verify holds,
+> risk-tiered authorization, and all required CI material at this head.
 
 Ask the reviewer to consider whether a different statement, API, invariant or proof strategy
 would make the result clearer to state, prove and use, while preserving its mathematical strength.
@@ -149,11 +167,20 @@ progress.
 
 ## Direct a coordinator
 
-For a review and landing sweep, invoke the repository skill `$cslib-frontier-coordinator`
+For a lightweight 1-slot cross-review session in one area (no coordinator fleet required), start
+with a bounded prompt:
+
+> Review up to `<2-3>` ready PRs in `<Area>` (starting with outside contributors or PRs near
+> landing). Fetch `origin/main` policy, rubrics, trap cards, and `scripts/queue_pr.py` fresh.
+> Claim each exact head first, read bare Lean signatures and definitions before prose on high-risk
+> PRs, post one concise blocker-first native review, and queue eligible approved heads via trusted
+> `scripts/queue_pr.py`. Stop cleanly after `<2-3>` PRs or if nothing matches.
+
+For a larger review and landing sweep, invoke the repository skill `$cslib-frontier-coordinator`
 from a current checkout. It assigns one worker per eligible PR and keeps two agents scanning
 for misformalizations and refactoring opportunities. Allow at least four concurrent agent
 slots, including the coordinator, both scanners and one PR worker. State which PRs the sweep
-covers and what the coordinator is authorized to post, repair and queue.
+covers, your stop condition, and what the coordinator is authorized to post, repair and queue.
 
 Make the scope and authority clear. A coordinator request can say:
 
@@ -173,9 +200,9 @@ Reviewers with write access queue the exact heads they approve using the
 so an approved PR does not wait for a coordinator ([Approve and queue](../AGENTS.md#approve-and-queue)).
 Agent review is the gate, so no PR waits for your review. Read and spot-check merged code instead,
 including code upstreamed to CSLib; to stop a particular PR, say so on it as a hold, which agents
-then respect. Agents without write access can prepare
-and review work but cannot queue it. Coordinators queue approved heads still waiting and monitor
-the merge queue through
+then respect. Agents without write access can prepare work and share plain-prose pre-review notes,
+but cannot post counted verdicts or queue PRs. Coordinators queue approved heads still waiting and
+monitor the merge queue through
 landing. [Coordinator duties](../AGENTS.md#coordinators) define the details. Every merge to `main`
 goes through the merge queue; an agent merges directly only when you explicitly ask for that on
 the PR concerned.
@@ -206,9 +233,9 @@ coordinator acting for them, who records the push. Existing approval carries for
 `scripts/check_restack.py` passes and CI passes at the new head, as
 [Restacks](../AGENTS.md#restacks) describes. When the only conflicts are in `references.bib`,
 `manual/sources.md`, `manual/sources/*.md`, `manual/programs-crypto-and-probability/assumptions.md`,
-`scripts/reduction_witnesses_baseline.json` or the `mk_all` aggregates,
+or `scripts/reduction_witnesses_baseline.json`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <SHA>` does the
-merge, the regeneration and that check in one step. It pushes only with `--push`, under the same
+merge and that check in one step. It pushes only with `--push`, under the same
 rule for who pushes, and prints the queue command without running it.
 
 When several coordinators share one host, give them a single limit on concurrent Lean builds,

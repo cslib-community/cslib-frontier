@@ -92,10 +92,12 @@ context (same fleet/account permitted; [review.md](review.md#review-cycle)) open
 definitions and answering in prose: (1) adversary class & resource bound; (2) randomness sampling
 (scheme's own samplers vs exact/ideal); (3) object proved secure = object proved correct; (4)
 quantifiers/parameters vs source; (5) assumptions used (source's or implied by it); (6) accepted
-deviations (non-adversarial results answer 1–3 for their machines/inputs/objects or N/A). Meaning-
+deviations (non-adversarial results answer 1-3 for their machines/inputs/objects or N/A). Meaning-
 changing edits re-check affected points as a delta. Headline hardness assumptions must fix an
-efficient adversary class, never leave it free. Register or reword existing unregistered cited
-headlines when next touched.
+efficient adversary class, never leave it free. Distinguish a bot-blocked HTTP fetch (403/429 or
+anti-bot challenge) from a paywall: never bypass a CAPTCHA or "verify you are human" gate; record
+the exact unchecked claim and escalate to a human with a browser or a sanctioned open-access source.
+Register or reword existing unregistered cited headlines when next touched.
 
 ### Structures for domain objects and records
 
@@ -142,9 +144,15 @@ primitive's own security notion; review checks supplied instance). Keep `"locato
 until source-checked in a PR and confirmed by a reviewer.
 
 Write explicit reductions with efficiency witnesses (`isPPT_…`, `isOraclePPT_…`, circuit bound)
-from the adversary certificate; lead with asymptotics (#4088;
+from the adversary certificate; lead with asymptotics on genuinely scaling families (#4088;
 [pattern](../manual/programs-crypto-and-probability/security-games-and-primitives.md#security-theorems-and-efficiency-witnesses)).
-`Adv(A) ≤ f(Adv(B_A))` and `…_of_reduction_le` are lemmas, not security theorems. State model,
+Never attach an asymptotic `IsPPTOn` or `IsOraclePPTOn` hardness premise to a fixed-width or
+fixed-curve type (for example P-256, P-384, Ristretto255, or fixed digest/block types) or to
+`encUnit` without a scaling security parameter: constant-time brute force or table lookup refutes
+the asymptotic hardness premise, making the security implication vacuous. Until a concrete
+runtime-and-description-cost model lands on `main`, either parameterize over a genuinely scaling
+family or state an explicit concrete/query-only step and leave the cited security headline open.
+`Adv(A) <= f(Adv(B_A))` and `…_of_reduction_le` are lemmas, not security theorems. State model,
 notion, and deviations; remove/demote replaced misformalizations (#5293).
 
 **Automated checks (supplement review):** `scripts/check_hardness_assumptions.py`
