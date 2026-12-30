@@ -61,8 +61,9 @@ asymptotic quantum worst-case to average-case LWE reductions (background: [Regev
   factors.
 * `Cslib.Crypto.GapSVP.WorstCaseQuantumHard.worstCaseHard`: quantum worst-case `GapSVP_γ`
   hardness implies classical `Cslib.Crypto.GapSVP.WorstCaseHard`.
-* `Cslib.Crypto.eventually_sivp_factor_of_omega`: absorbs adversary-dependent unary polynomial-time
-  schedules into a super-logarithmic `SIVP_{ω((n / α) √(log κ))}` approximation factor.
+* `Cslib.Crypto.exists_sivp_log_const`, `Cslib.Crypto.eventually_sivp_factor_of_omega`: absorb
+  adversary-dependent unary polynomial-time schedules into a fixed `O(n √(log κ))` constant or a
+  super-logarithmic `SIVP_{ω((n / α) √(log κ))}` approximation factor.
 
 ## References
 
@@ -75,6 +76,9 @@ separately audited against the primary PDFs and are omitted):
   Measures*][MicciancioRegev2007].
 * [Anthropic, *Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction
   to decision LWE in dimension kn with exponential modulus*][AnthropicLattices2026P04].
+
+Builds on in-repo definitions and reductions by Phillipp Schoppmann (`HybridQPT`, `MR07Asymptotic`),
+Mayank Rathee (`MR07Asymptotic`), and Abdulrahman Diaa (`GapSVPHard`).
 -/
 
 public section
@@ -161,6 +165,37 @@ theorem GapSVP.WorstCaseQuantumHard.worstCaseHard {n : ℕ → ℕ} {γ : ℕ �
     (h : GapSVP.WorstCaseQuantumHard n γ) : GapSVP.WorstCaseHard n γ :=
   ⟨h.1, fun A hA => h.2 (fun inp => ProbComp.eval (A inp)) hA.isHybridQPTOn⟩
 
+/-- Absorbs adversary-dependent unary polynomial-time schedules `m` and `p` into a fixed
+adversary-degree-dependent constant `C > 0`, yielding the eventual `O(n √(log κ))` factor bound
+shared by constructive fixed-adversary and contrapositive `ω((n / α) √(log κ))` Regev `SIVP`
+reductions. -/
+theorem exists_sivp_log_const {n m p : ℕ → ℕ}
+    (hn_pt : ComputableInPolyTime n encUnary encUnary)
+    (hm_pt : ComputableInPolyTime m encUnary encUnary)
+    (hp_pt : ComputableInPolyTime p encUnary encUnary) :
+    ∃ C : ℝ, 0 < C ∧ ∀ᶠ κ in atTop,
+      16 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) * (p κ + 1) + 2 : ℕ) : ℝ)) ≤
+        C * (n κ : ℝ) * √(Real.log ((κ : ℝ) + 2)) := by
+  let V : ℕ → ℕ := fun κ => n κ * (m κ + 1) * (p κ + 1) + 2
+  have hV_pt : ComputableInPolyTime V encUnary encUnary := by polytime [V]
+  obtain ⟨c, d, hcd⟩ := hV_pt.polyBounded_length.exists_le
+  refine ⟨16 * √((d + 1 : ℕ) : ℝ), by positivity, ?_⟩
+  filter_upwards [eventually_ge_atTop c] with κ hκc
+  have hV_nat : V κ ≤ (κ + 2) ^ (d + 1) := calc
+    V κ ≤ c * (κ + 1) ^ d := by simpa only [encUnary_apply, List.length_replicate] using hcd κ
+    _ ≤ (κ + 2) * (κ + 2) ^ d :=
+        Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) d)
+    _ = (κ + 2) ^ (d + 1) := by rw [pow_succ']
+  have hV_le : (V κ : ℝ) ≤ ((κ : ℝ) + 2) ^ (d + 1) := by exact_mod_cast hV_nat
+  have hlog : Real.log (V κ : ℝ) ≤ ((d + 1 : ℕ) : ℝ) * Real.log ((κ : ℝ) + 2) := by
+    have h := Real.log_le_log (by dsimp [V]; positivity) hV_le
+    rwa [Real.log_pow] at h
+  have hsqrt : √(Real.log (V κ : ℝ)) ≤ √((d + 1 : ℕ) : ℝ) * √(Real.log ((κ : ℝ) + 2)) :=
+    (Real.sqrt_le_sqrt hlog).trans_eq (Real.sqrt_mul (Nat.cast_nonneg _) _)
+  calc 16 * (n κ : ℝ) * √(Real.log (V κ : ℝ))
+      ≤ 16 * (n κ : ℝ) * (√((d + 1 : ℕ) : ℝ) * √(Real.log ((κ : ℝ) + 2))) := by gcongr
+    _ = 16 * √((d + 1 : ℕ) : ℝ) * (n κ : ℝ) * √(Real.log ((κ : ℝ) + 2)) := by ring
+
 /-- Absorbs adversary-dependent unary polynomial-time schedules `m` and `p` into a
 super-logarithmic `SIVP_{ω((n / α) √(log κ))}` approximation factor, yielding the eventual
 `16 * n * √(log (n * (m + 1) * (p + 1) + 2))` bound needed by the Regev `SIVP` reductions. -/
@@ -173,27 +208,7 @@ theorem eventually_sivp_factor_of_omega {n m p : ℕ → ℕ} {alphaSq : ℕ →
     ∀ᶠ κ in atTop,
       16 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) * (p κ + 1) + 2 : ℕ) : ℝ)) ≤
         √(alphaSq κ : ℝ) * γ κ := by
-  let V : ℕ → ℕ := fun κ => n κ * (m κ + 1) * (p κ + 1) + 2
-  have hV_pt : ComputableInPolyTime V encUnary encUnary := by polytime [V]
-  obtain ⟨c, d, hcd⟩ := hV_pt.polyBounded_length.exists_le
-  filter_upwards [hγ (16 * √((d + 1 : ℕ) : ℝ)), eventually_ge_atTop c] with κ hγκ hκc
-  have hV_nat : V κ ≤ (κ + 2) ^ (d + 1) := calc
-    V κ ≤ c * (κ + 1) ^ d := by simpa only [encUnary_apply, List.length_replicate] using hcd κ
-    _ ≤ (κ + 2) * (κ + 2) ^ d :=
-        Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) d)
-    _ = (κ + 2) ^ (d + 1) := by rw [pow_succ']
-  have hV_le : (V κ : ℝ) ≤ ((κ : ℝ) + 2) ^ (d + 1) := by exact_mod_cast hV_nat
-  have hlog : Real.log (V κ : ℝ) ≤ ((d + 1 : ℕ) : ℝ) * Real.log ((κ : ℝ) + 2) := by
-    have h := Real.log_le_log (by dsimp [V]; positivity) hV_le
-    rwa [Real.log_pow] at h
-  have hsqrt : √(Real.log (V κ : ℝ)) ≤ √((d + 1 : ℕ) : ℝ) * √(Real.log ((κ : ℝ) + 2)) := by
-    calc √(Real.log (V κ : ℝ))
-        ≤ √(((d + 1 : ℕ) : ℝ) * Real.log ((κ : ℝ) + 2)) := Real.sqrt_le_sqrt hlog
-      _ = √((d + 1 : ℕ) : ℝ) * √(Real.log ((κ : ℝ) + 2)) :=
-          Real.sqrt_mul (Nat.cast_nonneg _) _
-  calc 16 * (n κ : ℝ) * √(Real.log (V κ : ℝ))
-      ≤ 16 * (n κ : ℝ) * (√((d + 1 : ℕ) : ℝ) * √(Real.log ((κ : ℝ) + 2))) := by gcongr
-    _ = 16 * √((d + 1 : ℕ) : ℝ) * (n κ : ℝ) * √(Real.log ((κ : ℝ) + 2)) := by ring
-    _ ≤ √(alphaSq κ : ℝ) * γ κ := hγκ
+  obtain ⟨C, _, hC⟩ := exists_sivp_log_const hn_pt hm_pt hp_pt
+  exact (hC.and (hγ C)).mono fun _ ⟨h1, h2⟩ => h1.trans h2
 
 end Cslib.Crypto

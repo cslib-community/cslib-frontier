@@ -42,7 +42,6 @@ Priorities live in this list.
 1. [Completeness of oblivious transfer](roadmap/cryptography.md#cryptographic-landmarks) ([#1212](https://github.com/cslib-community/cslib-frontier/issues/1212))
 2. [The Kabanets–Impagliazzo theorem](roadmap/circuits.md) ([#891](https://github.com/cslib-community/cslib-frontier/issues/891))
 3. [MIP = NEXP](roadmap/complexity.md#interactive-proofs) ([#892](https://github.com/cslib-community/cslib-frontier/issues/892))
-4. [Regev's worst-case to average-case reduction](roadmap/cryptography.md#cryptographic-landmarks) ([#1213](https://github.com/cslib-community/cslib-frontier/issues/1213))
 
 ### Optional landmark projects
 
