@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
+import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Tactic.FieldSimp
@@ -275,22 +276,6 @@ private theorem sum_erase_zero_min_le_two_mul_Icc (k : ℕ) [NeZero k] {f : ℕ 
           have hlt := r.isLt
           exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩) (fun u _ _ => hf u)
 
-private theorem sum_inv_sub_inv_Icc_le (L N : ℕ) :
-    ∑ u ∈ Finset.Icc (L + 1) N, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) ≤ 1 / (L : ℝ) := by
-  by_cases hLN : L ≤ N
-  · have htel : ∀ n, L ≤ n →
-        ∑ u ∈ Finset.Icc (L + 1) n, (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) =
-          1 / (L : ℝ) - 1 / (n : ℝ) := fun n hn => by
-      induction n, hn using Nat.le_induction with
-      | base => simp
-      | succ k hk ih =>
-        rw [Finset.sum_Icc_succ_top (by omega), ih, Nat.add_sub_cancel]
-        ring
-    rw [htel N hLN]
-    linarith [show (0 : ℝ) ≤ 1 / (N : ℝ) by positivity]
-  · rw [Finset.Icc_eq_empty (by omega), Finset.sum_empty]
-    positivity
-
 /-- Discrete Gaussian frequency tail sum bound on `Fin k \ {0}`: for `0 < c`,
 `(1 / k) * ∑_{r ≠ 0} exp (-c * (min r (k - r) / k) ^ 2) ≤ 4 / √c + 2 / k`. -/
 theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
@@ -300,22 +285,14 @@ theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
   have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr (NeZero.pos k)
   set L : ℕ := Nat.ceil ((k : ℝ) / Real.sqrt c)
   have hL_pos : 1 ≤ L := Nat.ceil_pos.mpr (by positivity)
-  have htail (u : ℕ) (hu : 2 ≤ u) :
-      Real.exp (-c * ((u : ℝ) / k) ^ 2) ≤
-        ((k : ℝ) ^ 2 / c) * (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) := by
+  have htail (u : ℕ) (hu : 1 ≤ u) :
+      Real.exp (-c * ((u : ℝ) / k) ^ 2) ≤ ((k : ℝ) ^ 2 / c) * ((1 : ℝ) / ((u : ℝ) ^ 2)) := by
     have hu_pos : (0 : ℝ) < u := by exact_mod_cast (show 0 < u by omega)
     have hinv : Real.exp (-c * ((u : ℝ) / k) ^ 2) ≤ 1 / (c * ((u : ℝ) / k) ^ 2) := by
       rw [neg_mul, Real.exp_neg, one_div]
       exact inv_anti₀ (by positivity)
         (by linarith [Real.add_one_le_exp (c * ((u : ℝ) / k) ^ 2)])
-    have hsub : 1 / ((u : ℝ) ^ 2) ≤ 1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ) := by
-      have hu1 : (0 : ℝ) < (u : ℝ) - 1 := by cast_linarith
-      rw [Nat.cast_sub (show 1 ≤ u by omega), Nat.cast_one,
-        div_sub_div _ _ hu1.ne' hu_pos.ne', one_mul, mul_one,
-        show (u : ℝ) - ((u : ℝ) - 1) = 1 by ring]
-      exact one_div_le_one_div_of_le (by positivity) (by nlinarith)
-    exact (hinv.trans_eq (by field_simp [hc.ne', hk'.ne', hu_pos.ne'])).trans
-      (mul_le_mul_of_nonneg_left hsub (by positivity))
+    exact hinv.trans_eq (by field_simp [hc.ne', hk'.ne', hu_pos.ne'])
   have hsum_Icc : ∑ u ∈ Finset.Icc 1 (k / 2), Real.exp (-c * ((u : ℝ) / k) ^ 2) ≤
       2 * (k : ℝ) / Real.sqrt c + 1 := by
     rw [← Finset.sum_filter_add_sum_filter_not (Finset.Icc 1 (k / 2)) (· ≤ L)]
@@ -330,21 +307,26 @@ theorem sum_exp_neg_sq_le {c : ℝ} (hc : 0 < c) (k : ℕ) [NeZero k] :
               (Finset.mem_filter.mp hu).2⟩)
     have htail_sum : ∑ u ∈ (Finset.Icc 1 (k / 2)).filter (fun u => ¬ u ≤ L),
         Real.exp (-c * ((u : ℝ) / k) ^ 2) ≤ (k : ℝ) / Real.sqrt c := by
-      calc _ ≤ ∑ u ∈ Finset.Icc (L + 1) (k / 2), Real.exp (-c * ((u : ℝ) / k) ^ 2) :=
+      calc _ ≤ ∑ u ∈ Finset.Ico (L + 1) (k / 2 + 1), Real.exp (-c * ((u : ℝ) / k) ^ 2) :=
             Finset.sum_le_sum_of_subset_of_nonneg (fun u hu => by
-              simp only [Finset.mem_filter, Finset.mem_Icc] at hu ⊢
+              simp only [Finset.mem_filter, Finset.mem_Icc, Finset.mem_Ico] at hu ⊢
               omega) fun _ _ _ => (Real.exp_pos _).le
         _ ≤ ((k : ℝ) ^ 2 / c) *
-              ∑ u ∈ Finset.Icc (L + 1) (k / 2), (1 / ((u - 1 : ℕ) : ℝ) - 1 / (u : ℝ)) := by
+              ∑ u ∈ Finset.Ico (L + 1) (k / 2 + 1), (1 : ℝ) / ((u : ℝ) ^ 2) := by
             rw [Finset.mul_sum]
             exact Finset.sum_le_sum fun u hu => htail u (by
-              have := (Finset.mem_Icc.mp hu).1
+              have := (Finset.mem_Ico.mp hu).1
               omega)
-        _ ≤ ((k : ℝ) ^ 2 / c) * (Real.sqrt c / k) :=
-            mul_le_mul_of_nonneg_left ((sum_inv_sub_inv_Icc_le L (k / 2)).trans <| by
-              rw [div_le_div_iff₀ (by exact_mod_cast (show 0 < L by omega)) hk']
-              linarith [(div_le_iff₀ (Real.sqrt_pos.mpr hc)).mp
-                (Nat.le_ceil ((k : ℝ) / Real.sqrt c))]) (by positivity)
+        _ ≤ ((k : ℝ) ^ 2 / c) * (Real.sqrt c / k) := by
+            have hinv_le : ∑ u ∈ Finset.Ico (L + 1) (k / 2 + 1), (1 : ℝ) / ((u : ℝ) ^ 2) ≤
+                1 / (L : ℝ) :=
+              (Finset.sum_Ico_inv_sq_le (a := L + 1) (b := k / 2 + 1) (by omega)).trans_eq (by
+                push_cast
+                ring)
+            refine mul_le_mul_of_nonneg_left (hinv_le.trans ?_) (by positivity)
+            rw [div_le_div_iff₀ (by exact_mod_cast (show 0 < L by omega)) hk']
+            linarith [(div_le_iff₀ (Real.sqrt_pos.mpr hc)).mp
+              (Nat.le_ceil ((k : ℝ) / Real.sqrt c))]
         _ = (k : ℝ) / Real.sqrt c := by
             have hsq : Real.sqrt c * Real.sqrt c = c := Real.mul_self_sqrt hc.le
             field_simp [hc.ne', hk'.ne', (Real.sqrt_pos.mpr hc).ne']

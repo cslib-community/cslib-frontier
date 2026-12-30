@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+import CslibFrontier.Foundations.Data.Finset.IntervalCard
 import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Anticoncentration
@@ -52,8 +53,6 @@ inverse-count identity yield `1 / √(2 * a * (n + 1))`.
   `Binomial(m, 1 / 2)`.
 * `Cslib.Probability.PMF.pi_bool_count_eq_le`: point-mass anticoncentration for independent
   bounded-bias Bernoulli sums.
-* `Cslib.Probability.PMF.card_filter_abs_sub_le`: cardinality bound `≤ 2 * r + 1` for natural
-  numbers in `[c - r, c + r]`.
 * `Cslib.Probability.PMF.pi_bool_count_abs_sub_le`: interval anticoncentration for independent
   bounded-bias Bernoulli sums.
 -/
@@ -230,31 +229,6 @@ theorem pi_bool_count_eq_le {n : ℕ} (ν : Fin n → PMF Bool) {a : ℝ} (ha0 :
     ((le_of_eq (Finset.sum_congr rfl fun g _ => ?_)).trans hsq_exp)))
   simp only [one_div, inv_pow, Real.sq_sqrt (by positivity : (0 : ℝ) ≤ (weight g : ℝ) + 1)]
 
-/-- Any finite set of natural numbers in the closed real interval `[c - r, c + r]` (for `0 ≤ r`)
-has cardinality at most `2 * r + 1`. -/
-theorem card_filter_abs_sub_le (s : Finset ℕ) (c : ℝ) {r : ℝ} (hr : 0 ≤ r)
-    [DecidablePred fun k : ℕ => |(k : ℝ) - c| ≤ r] :
-    ((s.filter fun k : ℕ => |(k : ℝ) - c| ≤ r).card : ℝ) ≤ 2 * r + 1 := by
-  set K : Finset ℕ := s.filter fun k : ℕ => |(k : ℝ) - c| ≤ r
-  rcases K.eq_empty_or_nonempty with hE | hNE
-  · rw [hE, Finset.card_empty, Nat.cast_zero]
-    linarith
-  · let lo := K.min' hNE
-    let hi := K.max' hNE
-    have hle : lo ≤ hi := Finset.min'_le K hi (Finset.max'_mem K hNE)
-    have hcard : K.card ≤ hi - lo + 1 := by
-      have h1 := Finset.card_le_card (s := K) (t := Finset.Icc lo hi) fun k hk =>
-        Finset.mem_Icc.mpr ⟨Finset.min'_le K k hk, Finset.le_max' K k hk⟩
-      rw [Nat.card_Icc] at h1
-      omega
-    have hlo_ge : c - r ≤ (lo : ℝ) := by
-      linarith [(abs_le.mp (Finset.mem_filter.mp (Finset.min'_mem K hNE)).2).1]
-    have hhi_le : (hi : ℝ) ≤ c + r := by
-      linarith [(abs_le.mp (Finset.mem_filter.mp (Finset.max'_mem K hNE)).2).2]
-    have hcardR : (K.card : ℝ) ≤ ((hi - lo : ℕ) : ℝ) + 1 := by exact_mod_cast hcard
-    rw [Nat.cast_sub hle] at hcardR
-    linarith
-
 /-- **Interval anticoncentration for independent bounded-bias Bernoulli sums:** if
 `ν : Fin n → PMF Bool` satisfies `a ≤ (ν i true).toReal ≤ 1 - a` for `0 < a ≤ 1 / 2`, then for
 every center `c : ℝ` and radius `0 ≤ r`, the count of `true` coordinates under `PMF.pi ν` falls
@@ -267,7 +241,8 @@ theorem pi_bool_count_abs_sub_le {n : ℕ} (ν : Fin n → PMF Bool) {a : ℝ} (
       (2 * r + 1) / Real.sqrt (2 * a * (n + 1 : ℝ)) := by
   classical
   set K : Finset ℕ := (range (n + 1)).filter fun k => |(k : ℝ) - c| ≤ r
-  have hKcard : (K.card : ℝ) ≤ 2 * r + 1 := card_filter_abs_sub_le (range (n + 1)) c hr
+  have hKcard : (K.card : ℝ) ≤ 2 * r + 1 :=
+    Cslib.ForMathlib.Finset.card_filter_abs_sub_le (range (n + 1)) c hr
   have hdecomp :
       ((pi ν).toOuterMeasure
         {x | |((Finset.univ.filter fun i => x i = true).card : ℝ) - c| ≤ r}).toReal =

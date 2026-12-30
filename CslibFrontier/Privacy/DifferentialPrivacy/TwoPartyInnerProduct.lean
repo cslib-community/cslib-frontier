@@ -12,11 +12,12 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Multiparty
 public import Mathlib.Analysis.Complex.Exponential
 
 import CslibFrontier.Foundations.Analysis.Fourier.DiscreteGaussianSum
+import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.IntervalCard
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Anticoncentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PoissonBinomial.Anticoncentration
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -726,14 +727,8 @@ bit changes its probability mass by at most a factor of `exp ε` [Vadhan2016, §
     HammingAdjacent x x' → μ x ≤ ENNReal.ofReal (Real.exp ε) * μ x'
 
 private theorem hammingRatioBounded_eps_nonneg {m : ℕ} {ε : ℝ} {μ : PMF (Fin m → Bool)}
-    (hμ : HammingRatioBounded ε μ) : 0 ≤ ε := by
-  obtain ⟨x₀, hx₀⟩ := μ.support_nonempty
-  have h := hμ (HammingAdjacent.refl x₀)
-  have h1 : (1 : ℝ) ≤ Real.exp ε := by
-    have hpos : (0 : ℝ) < (μ x₀).toReal := ENNReal.toReal_pos hx₀ (μ.apply_ne_top x₀)
-    have hr : (μ x₀).toReal ≤ Real.exp ε * (μ x₀).toReal := by ennreal_to_real using h
-    nlinarith
-  exact Real.one_le_exp_iff.mp h1
+    (hμ : HammingRatioBounded ε μ) : 0 ≤ ε :=
+  nonneg_of_apply_le_exp_mul fun x => hμ (HammingAdjacent.refl x)
 
 private theorem hammingRatioBounded_apply_ne_zero {m : ℕ} {ε : ℝ} {μ : PMF (Fin m → Bool)}
     (hμ : HammingRatioBounded ε μ) (x : Fin m → Bool) : μ x ≠ 0 := by
@@ -746,27 +741,12 @@ private theorem hammingRatioBounded_apply_ne_zero {m : ℕ} {ε : ℝ} {μ : PMF
       rwa [← hammingDist_eq_zero.mp (Nat.le_zero.mp hle)]
     | succ k ih =>
       intro u v hle hu
-      by_cases huv : u = v
-      · rwa [← huv]
-      · obtain ⟨i, hi⟩ := Function.ne_iff.mp huv
-        let w := Function.update u i (v i)
-        have hwu : HammingAdjacent u w := hammingAdjacent_update u i (v i)
-        have hw0 : μ w ≠ 0 := fun hw => by
-          have h := hμ hwu
-          rw [hw, mul_zero] at h
-          exact hu (le_antisymm h zero_le)
-        have hdist : hammingDist w v < hammingDist u v := by
-          refine Finset.card_lt_card ⟨fun j hj => ?_, ?_⟩
-          · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-            by_cases hji : j = i
-            · subst hji
-              simp [w] at hj
-            · simpa only [w, Function.update_of_ne hji] using hj
-          · intro hsub
-            have hi_mem : i ∈ Finset.univ.filter (fun j => w j ≠ v j) :=
-              hsub (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)
-            simp [w] at hi_mem
-        exact ih w v (by omega) hw0
+      obtain ⟨w, huw, hwv⟩ := exists_hammingDist_le_and_hammingAdjacent hle
+      have hw0 : μ w ≠ 0 := ih u w huw hu
+      intro hv0
+      have h := hμ hwv
+      rw [hv0, mul_zero] at h
+      exact hw0 (le_antisymm h zero_le)
   obtain ⟨x₀, hx₀⟩ := μ.support_nonempty
   exact hstep (hammingDist x₀ x) x₀ x le_rfl hx₀
 
@@ -800,15 +780,6 @@ private theorem boolInnerProduct_cons {m : ℕ} (b c : Bool) (x y : Fin m → Bo
       (if b = true ∧ c = true then 1 else 0) + boolInnerProduct x y := by
   simp only [boolInnerProduct, Finset.card_filter, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ]
 
-private theorem sum_fin_succ_bool {m : ℕ} {β : Type*} [AddCommMonoid β]
-    (f : (Fin (m + 1) → Bool) → β) :
-    ∑ x : Fin (m + 1) → Bool, f x =
-      (∑ x' : Fin m → Bool, f (Fin.cons (α := fun _ => Bool) false x')) +
-        ∑ x' : Fin m → Bool, f (Fin.cons (α := fun _ => Bool) true x') := by
-  rw [← (Fin.consEquiv (fun _ : Fin (m + 1) => Bool)).sum_comp, Fintype.sum_prod_type,
-    Fintype.sum_bool, add_comm]
-  rfl
-
 private theorem one_sub_inv_exp_add_one (ε : ℝ) :
     1 - 1 / (Real.exp ε + 1) = Real.exp ε / (Real.exp ε + 1) := by
   have hden : Real.exp ε + 1 ≠ 0 := by positivity
@@ -823,7 +794,7 @@ private noncomputable def tailMarginal {m : ℕ} (ν : PMF (Fin (m + 1) → Bool
     (fun y' => ν (Fin.cons (α := fun _ => Bool) false y') +
       ν (Fin.cons (α := fun _ => Bool) true y'))
     (by
-      rw [Finset.sum_add_distrib, ← sum_fin_succ_bool (fun y => ν y)]
+      rw [Finset.sum_add_distrib, ← Fin.sum_univ_cons_bool (fun y => ν y)]
       simpa only [tsum_fintype] using ν.tsum_coe)
 
 private theorem hammingRatioBounded_tailMarginal {m : ℕ} {ε : ℝ}
@@ -860,9 +831,12 @@ private theorem hammingRatioBounded_headCond {m : ℕ} {ε : ℝ} {μ : PMF (Fin
 
 private theorem headMass_toReal_sum {m : ℕ} (μ : PMF (Fin (m + 1) → Bool)) :
     (headMass μ false).toReal + (headMass μ true).toReal = 1 := by
-  have h1 : ∑ x : Fin (m + 1) → Bool, μ x = 1 := by simpa only [tsum_fintype] using μ.tsum_coe
-  rw [← ENNReal.toReal_add (headMass_ne_top μ false) (headMass_ne_top μ true),
-    headMass, headMass, ← sum_fin_succ_bool (fun x => μ x), h1, ENNReal.toReal_one]
+  have h1 : headMass μ false + headMass μ true = 1 := by
+    rw [headMass, headMass, ← Fin.sum_univ_cons_bool (fun x => μ x)]
+    simpa only [tsum_fintype] using μ.tsum_coe
+  have hnt0 := headMass_ne_top μ false
+  have hnt1 := headMass_ne_top μ true
+  ennreal_to_real using h1
 
 private theorem headMass_toReal_mem_Icc {m : ℕ} {ε : ℝ} {μ : PMF (Fin (m + 1) → Bool)}
     (hμ : HammingRatioBounded ε μ) :
@@ -916,7 +890,7 @@ private theorem innerProduct_charFun_sq_step {m : ℕ} {ε : ℝ}
         ((headMass μ false).toReal : ℂ) * f false y' +
           ((headMass μ true).toReal : ℂ) *
             (if c then Complex.exp (Complex.I * θ) else 1) * f true y' := by
-    rw [sum_fin_succ_bool]
+    rw [Fin.sum_univ_cons_bool]
     congr 1 <;> rw [Finset.mul_sum] <;> refine Finset.sum_congr rfl fun x' _ => ?_
     · simp only [hμ_fac, boolInnerProduct_cons, Bool.false_eq_true, false_and, ↓reduceIte,
         zero_add, Complex.ofReal_mul, mul_assoc]
@@ -953,7 +927,7 @@ private theorem innerProduct_charFun_sq_step {m : ℕ} {ε : ℝ}
     rw [mul_add, ← mul_assoc, mul_div_cancel₀ _ hw_pos.ne', ← mul_assoc,
       mul_div_cancel₀ _ hw_pos.ne'] at hstep
     linarith
-  rw [sum_fin_succ_bool, ← Finset.sum_add_distrib]
+  rw [Fin.sum_univ_cons_bool, ← Finset.sum_add_distrib]
   have hfac_nn : 0 ≤ 1 - a ^ 2 * (1 - a) * (1 - Real.cos θ) := by
     have : 1 - Real.cos θ ≤ 2 := by linarith [Real.neg_one_le_cos θ]
     have : a ^ 2 * (1 - a) ≤ 1 / 4 := by nlinarith
@@ -1285,7 +1259,7 @@ theorem innerProduct_abs_sub_le {m : ℕ} (hm : m ≠ 0) {ε : ℝ} {μ ν : PMF
   set P := μ.bind fun x => ν.map fun y => boolInnerProduct x y
   set K : Finset ℕ := (Finset.range (m + 1)).filter fun k => |(k : ℝ) - c| ≤ r
   have hKcard : (K.card : ℝ) ≤ 2 * r + 1 :=
-    Probability.PMF.card_filter_abs_sub_le (Finset.range (m + 1)) c hr
+    Cslib.ForMathlib.Finset.card_filter_abs_sub_le (Finset.range (m + 1)) c hr
   have hP_le : (P.toOuterMeasure {k | |(k : ℝ) - c| ≤ r}).toReal ≤
       ∑ k ∈ K, (P.toOuterMeasure {j | j = k}).toReal := by
     have hsub : P.toOuterMeasure {k | |(k : ℝ) - c| ≤ r} ≤
