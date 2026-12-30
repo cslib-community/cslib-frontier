@@ -327,7 +327,7 @@ private theorem outDist_advStep_eq {Inv : ℕ → S.State → Prop} {t F j f : �
       ts.halted = ∅ → 1 ≤ j → Inv (j - 1) s' →
       outDist (adaptiveProtoComp mode P κ C) S Z f ts e s' sP =
         (UC.Machine.closeEval ((UC.adaptiveRouter mode P κ C).runFrom
-          (UC.liftAdaptiveNet (next q s')) sP)).bind fun y => G y.1.1 y.1.2 y.2)
+          (UC.liftAdaptiveNet (next q s')) sP)).bind fun ⟨⟨r, s''⟩, sP'⟩ => G r s'' sP')
     {inp : PortInput (adaptiveAdvSig n In Out NetQ NetR View AIn AOut)}
     {s : HybridSimState S.State} {ts : SchedulerState (adaptiveEnvSig n In Out AIn AOut)
       (adaptiveNodeSig n In Out NetQ NetR View AIn AOut)}
@@ -337,7 +337,7 @@ private theorem outDist_advStep_eq {Inv : ℕ → S.State → Prop} {t F j f : �
     outDist (adaptiveProtoComp mode P κ C) S Z (f + 1) ts e s.sim sP =
       (UC.Machine.closeEval ((UC.adaptiveRouter mode P κ C).runFrom
         (UC.liftAdaptiveNet (pushToPullAdvStep S out inp s next)) sP)).bind
-          fun y => G y.1.1 y.1.2 y.2 := by
+          fun ⟨⟨r, s'⟩, sP'⟩ => G r s' sP' := by
   rcases s with ⟨a, _ | _⟩
   · refine (outDist_adv _ _ _ _ _ _ _ ho ht (hh ▸ Finset.notMem_empty _)).trans
       (Eq.trans ?_ (closeEval_lift_sample_bind _ _ _ _ _).symm)
@@ -369,7 +369,7 @@ private theorem outDist_adv_eq {Inv : ℕ → S.State → Prop} {t : ℕ}
       outDist (adaptiveProtoComp mode P κ C) S Z f ts e s.sim sP =
         (UC.Machine.closeEval ((UC.adaptiveRouter mode P κ C).runFrom
           (UC.liftAdaptiveNet (pushToPullAdvLoop S out j inp s)) sP)).bind
-            fun y => G y.1.1 y.1.2 y.2 := by
+            fun ⟨⟨r, s'⟩, sP'⟩ => G r s' sP' := by
   intro j
   induction j with
   | zero =>
@@ -410,8 +410,8 @@ private theorem closeEval_execMachine_adv {β : Type}
         (ProbOracleComp.query (Sum.inr q) >>= cont) (s, sP)) =
       (UC.Machine.closeEval ((UC.adaptiveRouter mode P κ (B.initial κ)).runFrom
         (UC.liftAdaptiveNet (((B.machine κ).handle q).run s)) sP)).bind
-          fun y => UC.Machine.closeEval ((UC.adaptiveExecMachine mode P B κ).runFrom
-            (cont y.1.1) (y.1.2, y.2)) := by
+          fun ⟨⟨r, s'⟩, sP'⟩ => UC.Machine.closeEval ((UC.adaptiveExecMachine mode P B κ).runFrom
+            (cont r) (s', sP')) := by
   uc_norm [UC.adaptiveExecMachine, UC.liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
     StateT.run, Equiv.prodAssoc_apply]
 
@@ -796,13 +796,14 @@ theorem pushToPullAdv_polyBounded
     {p : Polynomial ℕ} (hS : S.PolyBounded p) (C₀ : ℕ → Finset (Fin n)) (out : Option AOut → R) :
     (pushToPullAdv S C₀ p.eval out).PolyBounded (pushPullAdvPoly p) := by
   intro κ
+  obtain ⟨⟨hinit, hstep⟩, _⟩ := hS κ
   have hb : (pushPullAdvPoly p).eval κ = (p.eval κ + 1 + 1) * p.eval κ + (p.eval κ + 1) := by
     simp only [pushPullAdvPoly, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one,
       Polynomial.eval_ofNat]
     ring
   rw [hb]
-  exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr ((hS κ).1.1.mono (by nlinarith)),
-    fun q s => isQueryBounded_pushToPullAdvLoop out (hS κ).1 _ _ s⟩
+  exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hinit.mono (by nlinarith)),
+    fun q s => isQueryBounded_pushToPullAdvLoop out ⟨hinit, hstep⟩ _ _ s⟩
 
 /-- The pull view of a `p`-bounded native push environment is `pushPullEnvPoly p`-bounded. -/
 theorem pushToPullEnv_polyBounded
@@ -810,22 +811,23 @@ theorem pushToPullEnv_polyBounded
     {p : Polynomial ℕ} (hZ : Z.PolyBounded p) (back : R → Option AOut) :
     (pushToPullEnv Z p.eval back).PolyBounded (pushPullEnvPoly p) := by
   intro κ z
+  obtain ⟨⟨hinit, hstep⟩, _⟩ := hZ κ
   have hloop : ∀ k d s, OracleComp.IsQueryBounded (pushToPullEnvLoop (Z κ) back k d s)
       ((k + 1) * p.eval κ + k) := by
     intro k
     induction k with
     | zero =>
-      refine fun d s => ((isQueryBounded_sample ((hZ κ).1.2 d s)).bind (m := 0)
+      refine fun d s => ((isQueryBounded_sample (hstep d s)).bind (m := 0)
         fun ⟨o, _⟩ => ?_).mono (by omega)
       cases o <;> exact .pure _ _
     | succ k ih =>
-      refine fun d s => ((isQueryBounded_sample ((hZ κ).1.2 d s)).bind
+      refine fun d s => ((isQueryBounded_sample (hstep d s)).bind
         (m := 1 + ((k + 1) * p.eval κ + k)) fun ⟨o, _⟩ => ?_).mono (by nlinarith)
       rcases o with (_ | _) | _
       · exact (OracleComp.IsCostBounded.query _).bind fun _ => ih _ _
       · exact (OracleComp.IsCostBounded.query _).bind fun _ => ih _ _
       · exact .pure _ _
-  refine ((isQueryBounded_sample (hZ κ).1.1).bind fun s => hloop _ _ s).mono ?_
+  refine ((isQueryBounded_sample hinit).bind fun s => hloop _ _ s).mono ?_
   simp only [pushPullEnvPoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat]
   nlinarith
 
@@ -867,7 +869,7 @@ theorem pullToPushAdv_polyBounded
     · exact ⟨le_rfl, fun _ h => nomatch h⟩
     · exact ⟨le_rfl, fun _ h => nomatch h⟩
     · obtain ⟨h1, hc⟩ := UC.mem_support_advance_wait_isCostBounded hp hcs
-      exact ⟨h1, by omega, fun _ h => by cases h; exact hc⟩
+      exact ⟨h1, by omega, fun _ h => AdaptiveAdvState.waiting.inj h ▸ hc⟩
   refine ⟨⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hB κ).1, fun ⟨q, _⟩ s => ?_⟩,
     AdvContBounded (p.eval κ), fun s hs => ?_, fun {k s inp o s'} hs hm => ?_⟩
   · cases q <;> cases s <;> try exact .pure _ _

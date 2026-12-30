@@ -88,10 +88,11 @@ register_result "uc-typedpush-adaptive-separation" where
     adaptive-corruption model UC.Adaptive. A fixed one-party erasing pair push-emulates under \
     static corruption for every initial corruption schedule but not under adaptive corruption, \
     where every polynomially call-bounded native simulator has advantage exactly 1/2 against one \
-    explicit environment. For every adaptive protocol whose network interface has a query, \
-    pushExecFuel m t is the exact fuel threshold: some deterministic participants within the \
-    budgets time out with probability 1 below it and with probability 0 from there on. Fuel counts \
-    scheduler steps, not Word-RAM or Turing-machine time."
+    explicit environment. For every adaptive protocol with a nonempty network-query type \
+    (given an explicit query witness in UC.AdaptiveNetQ n In NetQ), pushExecFuel m t is the exact \
+    fuel threshold: some deterministic participants within the budgets time out with probability 1 \
+    below it and with probability 0 from there on. Fuel counts scheduler steps, not Word-RAM or \
+    Turing-machine time."
 
 register_result "uc-typedpush-adaptive-composition" where
   title := "Single-subroutine adaptive UC composition in call-bounded statistical push semantics"

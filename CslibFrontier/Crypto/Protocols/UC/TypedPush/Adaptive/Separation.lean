@@ -23,9 +23,10 @@ that the scheduler fuel in the emulation definitions cannot be lowered.
 * `UC.staticVsAdaptReal` push-emulates `UC.staticVsAdaptIdeal` under static corruption for every
   initial corruption schedule. Under adaptive corruption, one explicit native environment has
   advantage exactly `1 / 2` against every native push simulator.
-* For every adaptive protocol and all budgets `m` and `t`, a deterministic adversary and environment
-  meet those budgets and need exactly `pushExecFuel m t` scheduler steps. With less fuel the run
-  times out with probability `1`.
+* For every adaptive protocol with a nonempty network-query type (given a query
+  `q₀ : UC.AdaptiveNetQ n In NetQ`) and all budgets `m` and `t`, a deterministic adversary and
+  environment meet those budgets and need exactly `pushExecFuel m t` scheduler steps. With less
+  fuel the run times out with probability `1`.
 
 ## Model and scope
 
@@ -41,7 +42,8 @@ scheduler activations, not Turing-machine or Word-RAM time.
 * `Cslib.Crypto.Protocols.UC.TypedPush.pushEmulates_static_and_not_adaptive_sepAdapt`: static push
   emulation without adaptive push emulation.
 * `Cslib.Crypto.Protocols.UC.TypedPush.exists_eval_run_none_eq_ite_pushExecFuel`: `pushExecFuel`
-  is the exact fuel threshold for every adaptive protocol.
+  is the exact fuel threshold for every adaptive protocol with a nonempty network-query type
+  (given `q₀ : UC.AdaptiveNetQ n In NetQ`).
 
 ## References
 
@@ -175,11 +177,15 @@ private theorem stepsLeft_step (mode : UC.CorruptionMode)
     · exact ⟨ho, hh, stepsLeft_emit htok⟩
   · supp_cases hm [step, ho, ht, hh, Finset.notMem_empty, ↓reduceIte] with ⟨⟨o, a'⟩, hs, rfl, rfl⟩
     cases (PMF.mem_support_pure_iff _ _).mp hs
-    exact ⟨ho, hh, by rw [SystemState.updateNode_node_self]; exact Nat.succ_injective htok⟩
+    refine ⟨ho, hh, ?_⟩
+    rw [SystemState.updateNode_node_self]
+    exact Nat.succ_injective htok
   · supp_cases hm [step, ho, ht, hh, Finset.notMem_empty, ↓reduceIte] with ⟨⟨o, a'⟩, hs, rfl, rfl⟩
     rcases maxCascadeAdv_reply hs with ⟨hj, _, rfl⟩ | ⟨hj, rfl⟩ <;> rw [hj] at htok
     · exact ⟨ho, hh, Nat.succ_injective htok⟩
-    · exact ⟨ho, hh, by rw [SystemState.updateNode_node_self]; exact Nat.succ_injective htok⟩
+    · refine ⟨ho, hh, ?_⟩
+      rw [SystemState.updateNode_node_self]
+      exact Nat.succ_injective htok
   · supp_cases hm [step, ho, ht, hh, Finset.notMem_empty, ↓reduceIte] with ⟨⟨o, p'⟩, hs, rfl, rfl⟩
     obtain ⟨r, rfl⟩ := adaptiveProtoComp_net_emit hs
     refine ⟨ho, hh, ?_⟩
@@ -205,7 +211,8 @@ private theorem output_none_of_stepsLeft (mode : UC.CorruptionMode)
     supp_cases hm with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
     exact ih (by omega) (stepsLeft_step mode P κ C q₀ m t (by omega) h h₁) h₂
 
-/-- **`pushExecFuel` is exact for every adaptive protocol.** For all budgets `m` and `t`, some
+/-- **`pushExecFuel` is exact for every adaptive protocol with a nonempty network-query type.**
+Given a network query `q₀ : UC.AdaptiveNetQ n In NetQ`, for all budgets `m` and `t`, some
 deterministic native adversary with at most `t` reply rounds and some environment with at most `m`
 emissions time out with probability `1` below fuel `pushExecFuel m t` and with probability `0` from
 there on. -/
