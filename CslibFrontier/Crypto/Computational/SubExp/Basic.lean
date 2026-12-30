@@ -15,7 +15,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.BitString
 public import Cslib.Computability.Circuit.Composition
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
+public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Boolean.TMToCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Sub-exponential De Morgan circuit indistinguishability
@@ -45,6 +46,8 @@ substitution costing at most two gates, and fixed-width ensembles embed into and
 
 * `Cslib.Crypto.toFixedBitString`: length-preserving framed embedding of `List Bool` (up to
   length `w`) into `BitString (2 * w + 1)`.
+* `Cslib.Crypto.delimitExactSub`: wire/constant substitution framing an exact-width `BitString w`
+  into `BitString (2 * w + 1)`.
 * `Cslib.Crypto.circuitDistinguishingAdvantage`: `Game.advantage` of a De Morgan circuit
   distinguisher between two word distributions.
 * `Cslib.Crypto.CircuitIndistinguishableAt`: concrete `(sizeBound, err)` circuit
@@ -56,14 +59,17 @@ substitution costing at most two gates, and fixed-width ensembles embed into and
 
 ## Main results
 
-* `Cslib.Crypto.undelimit_ofFn_toFixedBitString`, `Cslib.Crypto.toFixedBitString_injective_on`:
-  framed words of length at most `w` round-trip through `Cslib.Encoding.undelimit`.
+* `Cslib.Crypto.undelimit_ofFn_toFixedBitString`, `Cslib.Crypto.toFixedBitString_injective_on`,
+  `Cslib.Crypto.toFixedBitString_ofFn_eq_substitute`:
+  framed words of length at most `w` round-trip through `Cslib.Encoding.undelimit`, and framing an
+  exact-width `BitString w` equals `substitute (delimitExactSub w)`.
 * `Cslib.Crypto.CircuitIndistinguishableAt.refl`,
   `Cslib.Crypto.CircuitIndistinguishableAt.symm`,
   `Cslib.Crypto.CircuitIndistinguishableAt.trans`,
   `Cslib.Crypto.CircuitIndistinguishableAt.mono`,
   `Cslib.Crypto.CircuitIndistinguishableAt.of_width_le`,
   `Cslib.Crypto.CircuitIndistinguishableAt.of_width_ge`,
+  `Cslib.Crypto.CircuitIndistinguishableAt.switch_width`,
   `Cslib.Crypto.CircuitIndistinguishableAt.map_circuit`,
   `Cslib.Crypto.CircuitIndistinguishableAt.bind_of_support`,
   `Cslib.Crypto.CircuitIndistinguishableAt.bind_map_append`:
@@ -74,7 +80,9 @@ substitution costing at most two gates, and fixed-width ensembles embed into and
 * `Cslib.Crypto.CircuitIndistinguishableAt.advantage_le_of_computableInTime`,
   `Cslib.Crypto.CircuitIndistinguishableAt.advantage_le_of_computableInPolyTime`: concrete bridges
   from circuit indistinguishability to time-bounded and polynomial-time deterministic advised tests.
-* `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp.nonuniformlyIndistinguishable`,
+* `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp.of_width_le`,
+  `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp.eventually_const_error`,
+  `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp.nonuniformlyIndistinguishable`,
   `Cslib.Crypto.SubExpCircuitIndistinguishable.nonuniformlyIndistinguishable`,
   `Cslib.Crypto.SubExpCircuitIndistinguishable.computationallyIndistinguishable`: sub-exponential
   circuit indistinguishability (at polynomially bounded width) implies nonuniform and uniform
@@ -204,12 +212,17 @@ private theorem toFixedBitString_pad_eq_substitute {w₁ w₂ : ℕ} {bs : List 
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen]
     rfl
 
-private def delimitExactSub (w : ℕ) (j : Fin (2 * w + 1)) : Fin w ⊕ Bool :=
+/-- Wire/constant substitution framing an exact-width `w`-bit string `y` into
+`toFixedBitString w (List.ofFn y)` (`true` at even positions `< 2 * w`, `y (j / 2)` at odd
+positions `< 2 * w`, and terminating `false` at position `2 * w`). -/
+@[expose] def delimitExactSub (w : ℕ) (j : Fin (2 * w + 1)) : Fin w ⊕ Bool :=
   if h : j.val < 2 * w then
     if j.val % 2 = 0 then .inr true else .inl ⟨j.val / 2, by omega⟩
   else .inr false
 
-private theorem toFixedBitString_ofFn_eq_substitute {w : ℕ} (y : BitString w) :
+/-- Framing an exact-width `BitString w` via `toFixedBitString w ∘ List.ofFn` is realized by the
+wire/constant substitution `delimitExactSub w`. -/
+theorem toFixedBitString_ofFn_eq_substitute {w : ℕ} (y : BitString w) :
     toFixedBitString w (List.ofFn y) = substitute (delimitExactSub w) y := by
   funext j
   simp only [toFixedBitString, BitString.ofList, substitute, delimitExactSub]
@@ -382,6 +395,16 @@ theorem of_width_ge {w₁ w₂ sizeBound : ℕ} {err : ℝ≥0} {X Y : PMF (List
   exact hsec (D.comp F) (by
     simp only [Circuit.size_comp, F, Circuit.size_wiring, zero_add]
     exact hD)
+
+/-- Switching the declared width bound from `w₁` to any `w₂` that still bounds both supports costs
+at most two gates (zero when `w₂ ≤ w₁`, at most two when `w₁ ≤ w₂`). -/
+theorem switch_width {w₁ w₂ sizeBound : ℕ} {err : ℝ≥0} {X Y : PMF (List Bool)}
+    (hX : ∀ bs ∈ X.support, bs.length ≤ w₂) (hY : ∀ bs ∈ Y.support, bs.length ≤ w₂)
+    (h : CircuitIndistinguishableAt w₁ (sizeBound + 2) err X Y) :
+    CircuitIndistinguishableAt w₂ sizeBound err X Y := by
+  rcases le_total w₁ w₂ with hle | hle
+  · exact h.of_width_le hle
+  · exact (h.mono (Nat.le_add_right sizeBound 2) le_rfl).of_width_ge hle hX hY
 
 /-- Postprocessing both word distributions by a function `f` (whose outputs on both supports have
 length at most `w₂`) realized on framed words by a circuit `F` of size at most `overhead` preserves
@@ -622,6 +645,40 @@ theorem trans {d₁ d₂ : ℕ} {width : ℕ → ℕ} {X Y Z : ℕ → PMF (List
     rw [← two_mul, pow_succ', mul_inv, ← mul_assoc, mul_inv_cancel₀ (by norm_num), one_mul]
   exact hsum.le
 
+/-- Widening the declared width schedule from `w₁` to `w₂ ≥ w₁` preserves sub-exponential circuit
+indistinguishability at reciprocal exponent `d + 1`. -/
+theorem of_width_le {d : ℕ} {w₁ w₂ : ℕ → ℕ} {X Y : ℕ → PMF (List Bool)}
+    (hw : ∀ κ, w₁ κ ≤ w₂ κ) (h : SubExpCircuitIndistinguishableWithExp d w₁ X Y) :
+    SubExpCircuitIndistinguishableWithExp (d + 1) w₂ X Y := by
+  obtain ⟨-, hX, hY, hS⟩ := h
+  refine ⟨Nat.succ_pos d, fun κ bs hbs => (hX κ bs hbs).trans (hw κ),
+    fun κ bs hbs => (hY κ bs hbs).trans (hw κ), ?_⟩
+  filter_upwards [hS, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 1 2] with κ hκ hsh m hm
+  have hsz : 2 ^ m + 2 ≤ 2 ^ (m + 2) := by
+    have := Nat.one_le_pow m 2 (by omega)
+    have : 2 ^ (m + 2) = 4 * 2 ^ m := by ring
+    omega
+  refine ((hκ (m + 2) (by simpa only [one_mul] using hsh m hm)).mono hsz ?_).of_width_le (hw κ)
+  exact inv_anti₀ (by positivity)
+    (by exact_mod_cast Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : m ≤ m + 2))
+
+/-- Sub-exponential circuit indistinguishability implies concrete `(2 ^ m, γ)` circuit
+indistinguishability for any constant tolerance `γ > 0` at the same reciprocal exponent `d`. -/
+theorem eventually_const_error {d : ℕ} {width : ℕ → ℕ} {X Y : ℕ → PMF (List Bool)}
+    (h : SubExpCircuitIndistinguishableWithExp d width X Y) {γ : ℝ≥0} (hγ : 0 < γ) :
+    ∀ᶠ κ in atTop, ∀ m : ℕ, m ^ d ≤ κ →
+      CircuitIndistinguishableAt (width κ) (2 ^ m) γ (X κ) (Y κ) := by
+  obtain ⟨hd, -, -, hS⟩ := h
+  have hrootLow : PolynomiallyLowerBounded (Nat.nthRoot d) :=
+    ⟨1, d, fun κ => by simpa only [one_mul] using (Nat.lt_pow_nthRoot_add_one hd.ne' κ).le⟩
+  have h0 : Tendsto (fun κ => ((2 : ℝ≥0) ^ Nat.nthRoot d κ)⁻¹) atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using
+      negligible_inv_two_pow_of_polynomiallyLowerBounded hrootLow 0
+  have hneg := h0.eventually (Iio_mem_nhds hγ)
+  exact hS.mp (hneg.mono fun κ hlt hκ m hm =>
+    (hκ (Nat.nthRoot d κ) (Nat.pow_nthRoot_le (.inl hd.ne'))).mono
+      (Nat.pow_le_pow_right (by omega) ((Nat.le_nthRoot_iff hd.ne').2 hm)) hlt.le)
+
 /-- Forget the explicit reciprocal exponent to obtain `SubExpCircuitIndistinguishable`. -/
 theorem subExp {d : ℕ} {width : ℕ → ℕ} {X Y : ℕ → PMF (List Bool)}
     (h : SubExpCircuitIndistinguishableWithExp d width X Y) :
@@ -680,8 +737,8 @@ private theorem distinguishingGame_advised_eq_bind_coins
   intro pre coinLen
   rw [distinguishingGame_eq_bind]
   refine (PMF.bind_congr_on_support P _
-    (fun word => (BitString.uniformList coinLen).map fun coins =>
-      (rawEval coins (pre ++ word)).headD false) fun word hword => ?_).trans ?_
+    (fun word => (BitString.uniformList coinLen).bind fun coins =>
+      PMF.pure ((rawEval coins (pre ++ word)).headD false)) fun word hword => ?_).trans ?_
   · have hEnc : encAdvisedInput ((κ, adv), word) = pre ++ word :=
       encAdvisedInput_eq_delimit_append κ adv word
     have hlen : (encAdvisedInput ((κ, adv), word)).length ≤ pre.length + width := by
@@ -690,8 +747,8 @@ private theorem distinguishingGame_advised_eq_bind_coins
     rw [← hEnc]
     exact hlaw ((κ, adv), word) coinLen
       (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dCoin))
-  · simp only [PMF.map, Function.comp_def]
-    exact PMF.bind_comm P (BitString.uniformList coinLen) _
+  · simp only [PMF.map, rhl_inline]
+    rhl_swap left coins to_front
 
 /-- **Sub-exponential circuit indistinguishability implies nonuniform computational
 indistinguishability**: if `X` and `Y` are sub-exponentially indistinguishable against De Morgan
@@ -793,21 +850,11 @@ theorem CircuitIndistinguishableAt.prg_secure {Seed : Type*} [Fintype Seed] [Non
       wire.eval interpretation (toFixedBitString w (List.ofFn y)) = y := by
     funext i
     simp [wire, toFixedBitString_odd, List.getD_eq_getElem?_getD]
-  have hreal : G.realExperiment (fun input => PMF.pure (D.eval interpretation input 0)) =
-      (G.outputDist.map List.ofFn).map
-        (fun bs => (D.comp wire).eval interpretation (toFixedBitString w bs) 0) := by
-    simp only [PRG.Generator.realExperiment, PMF.map, Function.comp_def,
-      PMF.bind_bind, PMF.pure_bind, Circuit.eval_comp, hwire]
-  have hideal : PRG.Generator.idealExperiment
-        (fun input => PMF.pure (D.eval interpretation input 0)) =
-      (BitString.uniformList w).map
-        (fun bs => (D.comp wire).eval interpretation (toFixedBitString w bs) 0) := by
-    simp only [PRG.Generator.idealExperiment, BitString.uniformList, PMF.map,
-      Function.comp_def, PMF.bind_bind, PMF.pure_bind, Circuit.eval_comp, hwire]
-  rw [PRG.Generator.advantage_eq_game, hreal, hideal]
-  exact NNReal.coe_le_coe.mpr (hsec (D.comp wire) (by
-    simp only [Circuit.size_comp, wire, Circuit.size_wiring, zero_add]
-    exact hDsize))
+  simpa only [PRG.Generator.advantage_eq_game, PRG.Generator.realExperiment,
+    PRG.Generator.idealExperiment, BitString.uniformList, circuitDistinguishingAdvantage, PMF.map,
+    rhl_inline, Circuit.eval_comp, hwire] using
+    NNReal.coe_le_coe.mpr (hsec (D.comp wire) (by
+      simpa only [Circuit.size_comp, wire, Circuit.size_wiring, zero_add] using hDsize))
 
 /-- Concrete `PRG.Generator.Secure` against `PRG.IsCircuitTest (sizeBound + 2)` implies concrete
 circuit indistinguishability `CircuitIndistinguishableAt w sizeBound err` of the generator's word
@@ -831,19 +878,10 @@ theorem CircuitIndistinguishableAt.of_prg_secure {Seed : Type*} [Fintype Seed] [
         (fun y => PMF.pure ((D.comp F).eval interpretation y 0)) :=
       (PRG.isCircuitTest_iff_exists_circuit _).mpr
         ⟨D.comp F, by simp only [Circuit.size_comp, F, size_substituteCircuit]; omega, rfl⟩
-    have hreal : (G.outputDist.map List.ofFn).map
-          (fun bs => D.eval interpretation (toFixedBitString w bs) 0) =
-        G.realExperiment (fun y => PMF.pure ((D.comp F).eval interpretation y 0)) := by
-      simp only [PRG.Generator.realExperiment, PMF.map, Function.comp_def,
-        PMF.bind_bind, PMF.pure_bind, Circuit.eval_comp, hF]
-    have hideal : (BitString.uniformList w).map
-          (fun bs => D.eval interpretation (toFixedBitString w bs) 0) =
-        PRG.Generator.idealExperiment (fun y => PMF.pure ((D.comp F).eval interpretation y 0)) := by
-      simp only [PRG.Generator.idealExperiment, BitString.uniformList, PMF.map,
-        Function.comp_def, PMF.bind_bind, PMF.pure_bind, Circuit.eval_comp, hF]
     rw [← NNReal.coe_le_coe]
-    simpa only [circuitDistinguishingAdvantage, hreal, hideal, ← PRG.Generator.advantage_eq_game]
-      using h _ hadm
+    simpa only [circuitDistinguishingAdvantage, PRG.Generator.advantage_eq_game,
+      PRG.Generator.realExperiment, PRG.Generator.idealExperiment, BitString.uniformList, PMF.map,
+      rhl_inline, Circuit.eval_comp, hF] using h _ hadm
 
 /-- Sub-exponential circuit indistinguishability of a length-doubling generator family implies
 `Cslib.Crypto.PRG.IsSubexponentiallySecure` with the exact same reciprocal exponent `d`. -/

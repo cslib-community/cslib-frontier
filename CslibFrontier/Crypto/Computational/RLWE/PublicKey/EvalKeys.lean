@@ -27,23 +27,24 @@ import Mathlib.RingTheory.Polynomial.Cyclotomic.Roots
 # Word-Level BFV/BGV Evaluation-Key Generation and Conditional IND-CPA
 
 Extends `CslibFrontier/Crypto/Computational/RLWE/PublicKey.lean` with uniform strict PPT
-evaluation-key generation and conditional `Encryption.INDCPAOf` security steps with public
+evaluation-key generation and conditional `Encryption.INDCPAOn` security steps with public
 evaluation keys (background: [LyubashevskyPeikertRegev2010], [FanVercauteren2012],
 [BrakerskiGentryVaikuntanathan2014]):
 
 1. **Extended-key `IND-CPA` bridge**: delegates extended-key encryption (`encryptWithAuxKey`,
    `encryptWithAuxKey_encProd`, `isPPTOn_encryptWithAuxKey`) and the auxiliary-data `IND-CPA` step
-   (`indCPAOf_withAuxKey_of_keyIndistinguishable`) to
+   (`indCPAOn_withAuxKey_of_keyIndistinguishable`) to
    `CslibFrontier/Crypto/Computational/RLWE/PublicKey.lean`, adding a short statistical-closeness
    wrapper for ideal evaluation keys.
 2. **BFV and BGV evaluation-key generation and conditional IND-CPA** (`bfvKeyGenWithRelin`,
-   `isPPTOn_bfvKeyGenWithRelin`, `bfv_indCPAOf_withRelin_of_circularSecure`,
+   `isPPTOn_bfvKeyGenWithRelin`, `bfv_indCPAOn_withRelin_of_circularSecure`,
    `bgvKeyGenWithEvalKeys`, `isPPTOn_bgvKeyGenWithEvalKeys`,
-   `bgv_indCPAOf_withEvalKeys_of_circularSecure`): samples relinearization keys (`s^2 → s`) and,
+   `bgv_indCPAOn_withEvalKeys_of_circularSecure`): samples relinearization keys (`s^2 → s`) and,
    for BGV, substitution keys (`τ_k(s) → s`, reusing `galoisAutomorphResidues`; Galois when
    `Nat.Coprime k d`) alongside the shared conditional public-key draw `Family.samplePKWord`,
-   proving conditional `Encryption.INDCPAOf` steps directly from `RLWE.BFV.CircularSecure` /
-   `RLWE.BGV.CircularSecure` and rank-1 two-sample `DecisionModuleLWEWith`.
+   proving conditional `Encryption.INDCPAOn F.validMessages` steps directly from
+   `RLWE.BFV.CircularSecure` / `RLWE.BGV.CircularSecure` and rank-1 two-sample
+   `DecisionModuleLWEWith`.
 
 ## Scope
 
@@ -63,6 +64,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
+* `Cslib.Crypto.RLWE.PublicKey.sampleUniformKSKRes`: shared approximate uniform key-switching key
+  residue-list sampler reused across evaluation-key and collective key-generation modules.
 * `Cslib.Crypto.RLWE.PublicKey.bfvKeyGenWithRelin` (interface lemmas `eval_bfvKeyGenWithRelin`,
   `bfvKeyGenWithRelin_map_pk_sk`), `Cslib.Crypto.RLWE.PublicKey.bgvKeyGenWithEvalKeys` (interface
   lemmas `eval_bgvKeyGenWithEvalKeys`, `bgvKeyGenWithEvalKeys_map_pk_sk`): word-level BFV key
@@ -70,11 +73,14 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.PublicKey.closeTo_sampleUniformKSKRes`,
+  `Cslib.Crypto.RLWE.PublicKey.isPPTOn_sampleUniformKSKRes`: statistical closeness and uniform
+  strict PPT realizability of `sampleUniformKSKRes`.
 * `Cslib.Crypto.RLWE.PublicKey.isPPTOn_bfvKeyGenWithRelin`,
-  `Cslib.Crypto.RLWE.PublicKey.bfv_indCPAOf_withRelin_of_circularSecure`: PPT realizability and
+  `Cslib.Crypto.RLWE.PublicKey.bfv_indCPAOn_withRelin_of_circularSecure`: PPT realizability and
   conditional `IND-CPA` step for BFV with a public relinearization key.
 * `Cslib.Crypto.RLWE.PublicKey.isPPTOn_bgvKeyGenWithEvalKeys`,
-  `Cslib.Crypto.RLWE.PublicKey.bgv_indCPAOf_withEvalKeys_of_circularSecure`: PPT realizability and
+  `Cslib.Crypto.RLWE.PublicKey.bgv_indCPAOn_withEvalKeys_of_circularSecure`: PPT realizability and
   conditional `IND-CPA` step for BGV with public relinearization and substitution keys.
 
 ## References
@@ -99,10 +105,10 @@ open scoped NNReal
 
 /-! ### 1. Generic `IND-CPA` with Auxiliary Public Evaluation Key -/
 
-/-- Step deriving `Encryption.INDCPAOf` with public evaluation keys assuming key-generator
-indistinguishability: bridges `idealEvk` to `sampleIdealEvk` by statistical closeness, then
-delegates to `indCPAOf_withAuxKey_of_keyIndistinguishable`. -/
-private theorem indCPAOf_withEvalKey_of_keyIndistinguishable {F : Family}
+/-- Step deriving `Encryption.INDCPAOn F.validMessages` with public evaluation keys assuming
+key-generator indistinguishability: bridges `idealEvk` to `sampleIdealEvk` by statistical
+closeness, then delegates to `indCPAOn_withAuxKey_of_keyIndistinguishable`. -/
+private theorem indCPAOn_withEvalKey_of_keyIndistinguishable {F : Family}
     (extKeyGen : ℕ → ProbComp (List Bool × List Bool))
     (idealEvk : ℕ → PMF (List Bool)) (sampleIdealEvk : ℕ → ProbComp (List Bool))
     (hsample_ppt : IsPPTOn encUnary encBits sampleIdealEvk)
@@ -120,7 +126,7 @@ private theorem indCPAOf_withEvalKey_of_keyIndistinguishable {F : Family}
     (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1)
     (hcop : ∀ κ, Nat.Coprime (F.η κ) (F.q κ))
     (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw) :
-    Encryption.INDCPAOf encBits extKeyGen (encryptWithAuxKey F) := by
+    Encryption.INDCPAOn F.validMessages encBits extKeyGen (encryptWithAuxKey F) := by
   have hstat_pair : StatisticallyIndistinguishable
       (fun κ => (ProbComp.eval (sampleIdealEvk κ)).bind fun evk =>
         (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ).map fun pk =>
@@ -130,15 +136,15 @@ private theorem indCPAOf_withEvalKey_of_keyIndistinguishable {F : Family}
           encProd encBits encBits (evk, pk)) := by
     obtain ⟨ε, hε, hclose⟩ := hsample_stat
     exact ⟨ε, hε, fun κ => (hclose κ).bind_left _⟩
-  exact indCPAOf_withAuxKey_of_keyIndistinguishable extKeyGen sampleIdealEvk hsample_ppt
+  exact indCPAOn_withAuxKey_of_keyIndistinguishable extKeyGen sampleIdealEvk hsample_ppt
     (hkey_ind.trans hstat_pair.computationallyIndistinguishable.symm)
     hd hq hη hU hE0 hE1 hcop henc
 
 /-! ### 2. Shared Key-Switching Key Samplers and BFV/BGV `IND-CPA` -/
 
-private def formatUniformKSK (d q ℓ : ℕ) (raw : List ℕ) : List Bool :=
-  encList encBits ((List.range ℓ).map fun j =>
-    ctWord d q ((raw.drop (2 * j * d)).take d) ((raw.drop ((2 * j + 1) * d)).take d))
+private def formatUniformKSKRes (d ℓ : ℕ) (raw : List ℕ) : List (List ℕ × List ℕ) :=
+  (List.range ℓ).map fun j =>
+    ((raw.drop (2 * j * d)).take d, (raw.drop ((2 * j + 1) * d)).take d)
 
 private def formatKSK (d q η b ℓ : ℕ) (sRes payloadRes rawA : List ℕ)
     (eList : List (List ℕ)) : List Bool :=
@@ -148,9 +154,15 @@ private def formatKSK (d q η b ℓ : ℕ) (sRes payloadRes rawA : List ℕ)
       (scaleResidues q (powMod q 2 (j * b)) (padResidues d q payloadRes))
     ctWord d q a body)
 
-private noncomputable def sampleUniformKSK (κ d q ℓ : ℕ) : ProbComp (List Bool) := do
+/-- Sample an approximate uniform key-switching key residue list, drawing `2 * ℓ * d` independent
+`κ + 2 * ℓ * d + q.size`-bit residues modulo `q`. -/
+noncomputable def sampleUniformKSKRes (κ d q ℓ : ℕ) : ProbComp (List (List ℕ × List ℕ)) := do
   let raw ← OracleComp.replicate (2 * ℓ * d) (ProbComp.sampleModNat (κ + 2 * ℓ * d + q.size) q)
-  return formatUniformKSK d q ℓ raw
+  return formatUniformKSKRes d ℓ raw
+
+private noncomputable def sampleUniformKSK (κ d q ℓ : ℕ) : ProbComp (List Bool) := do
+  let res ← sampleUniformKSKRes κ d q ℓ
+  return encList encBits (res.map fun p => ctWord d q p.1 p.2)
 
 private noncomputable def sampleKSK (κ d q η b ℓ : ℕ) (sampleE : ProbComp (List ℕ))
     (sRes payloadRes : List ℕ) : ProbComp (List Bool) := do
@@ -171,30 +183,45 @@ private def flatToPairsEquiv (ℓ d q : ℕ) :
         ((Equiv.curry _ _ _).trans
           (Equiv.arrowCongr (Equiv.refl _) (piFinTwoEquiv fun _ => Negacyclic (ZMod q) d)))))
 
-private theorem closeTo_sampleUniformKSK (κ d q ℓ : ℕ) [NeZero q] :
-    CloseTo (ProbComp.eval (sampleUniformKSK κ d q ℓ))
-      ((uniformKSK d q ℓ).map encodeKSK) (1 / 2 ^ κ) := by
+/-- `sampleUniformKSKRes` is within statistical distance `1 / 2 ^ κ` of `uniformKSK d q ℓ` mapped
+to canonical `(mask, body)` residue lists. -/
+theorem closeTo_sampleUniformKSKRes (κ d q ℓ : ℕ) [NeZero q] :
+    CloseTo (ProbComp.eval (sampleUniformKSKRes κ d q ℓ))
+      ((uniformKSK d q ℓ).map fun ksk =>
+        List.ofFn fun j => (polyResidues (ksk.entries j).mask.coeffs,
+          polyResidues (ksk.entries j).body.coeffs))
+      (1 / 2 ^ κ) := by
   have h1 := ((ProbComp.closeTo_replicate_sampleModNat_add_size (2 * ℓ * d) κ q).symm).map
-    (formatUniformKSK d q ℓ)
+    (formatUniformKSKRes d ℓ)
   convert h1 using 1
-  · simp [sampleUniformKSK, pmf_norm]
+  · simp [sampleUniformKSKRes, pmf_norm]
   · unfold uniformKSK
     simp only [PMF.map_comp, Function.comp_def]
     symm
     relabel_uniform (flatToPairsEquiv ℓ d q)
-    unfold formatUniformKSK encodeKSK
-    congr 1
-    refine List.ext_getElem (by simp) fun j hj _ => ?_
-    have hjℓ : j < ℓ := by simpa using hj
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
+    refine List.ext_getElem (by simp [formatUniformKSKRes]) fun j hj _ => ?_
+    have hjℓ : j < ℓ := by simpa [formatUniformKSKRes] using hj
+    simp only [formatUniformKSKRes, List.getElem_map, List.getElem_range, List.getElem_ofFn,
+      polyResidues]
     rw [Cslib.ForMathlib.List.drop_take_ofFn _ (by nlinarith [Nat.succ_le_of_lt hjℓ]),
-      Cslib.ForMathlib.List.drop_take_ofFn _ (by nlinarith [Nat.succ_le_of_lt hjℓ]), ← ctWord_eq]
+      Cslib.ForMathlib.List.drop_take_ofFn _ (by nlinarith [Nat.succ_le_of_lt hjℓ])]
     congr 1
     · refine congrArg List.ofFn (funext fun i => congrArg ZMod.val (congrArg _ (Fin.ext ?_)))
       simp [Nat.add_comm, Nat.mul_comm]
     · refine congrArg List.ofFn (funext fun i => congrArg ZMod.val (congrArg _ (Fin.ext ?_)))
       simp only [show (2 * j + 1) * d + i.val = i.val + d * (1 + 2 * j) by ring]
       simp
+
+private theorem closeTo_sampleUniformKSK (κ d q ℓ : ℕ) [NeZero q] :
+    CloseTo (ProbComp.eval (sampleUniformKSK κ d q ℓ))
+      ((uniformKSK d q ℓ).map encodeKSK) (1 / 2 ^ κ) := by
+  have h1 := (closeTo_sampleUniformKSKRes κ d q ℓ).map
+    fun res => encList encBits (res.map fun p => ctWord d q p.1 p.2)
+  convert h1 using 1
+  · simp [sampleUniformKSK, pmf_norm]
+  · rw [PMF.map_comp]
+    refine congrArg (fun f => PMF.map f (uniformKSK d q ℓ)) (funext fun ksk => ?_)
+    simp only [Function.comp_def, encodeKSK, List.map_ofFn, ctWord_eq]
 
 private theorem formatKSK_eq_encodeKSK_list {d q : ℕ} [NeZero q] (η b ℓ : ℕ)
     (s payload rawA : List ℕ) (eList : List (List ℕ)) :
@@ -293,15 +320,25 @@ private theorem negacyclicMulResidues_sq {d q : ℕ} [NeZero q] (s : List ℕ) :
   rw [negacyclicMulResidues_ofFn (NeZero.pos q)]
   exact Negacyclic.ext (funext fun i => by simp [decodePolyResidues, sq, coeffs_mul])
 
+/-- `sampleUniformKSKRes` is uniform strict PPT for unary `d, ℓ` and binary `q`. -/
+theorem isPPTOn_sampleUniformKSKRes {d q ℓ : ℕ → ℕ}
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
+    IsPPTOn encUnary (encList (encProd (encList encNat) (encList encNat)))
+      (fun κ => sampleUniformKSKRes κ (d κ) (q κ) (ℓ κ)) := by
+  have hs : IsPPTOn encUnary encNat
+      (fun κ => ProbComp.sampleModNat (κ + 2 * ℓ κ * d κ + (q κ).size) (q κ)) :=
+    isPPTOn_sampleModNat (by realize_ppt) hq
+  realize_ppt [sampleUniformKSKRes, formatUniformKSKRes]
+
 private theorem isPPTOn_sampleUniformKSK {d q ℓ : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     IsPPTOn encUnary encBits (fun κ => sampleUniformKSK κ (d κ) (q κ) (ℓ κ)) := by
-  have hs : IsPPTOn encUnary encNat
-      (fun κ => ProbComp.sampleModNat (κ + 2 * ℓ κ * d κ + (q κ).size) (q κ)) :=
-    isPPTOn_sampleModNat (by realize_ppt) hq
-  realize_ppt [sampleUniformKSK, formatUniformKSK, ctWord]
+  have _ := isPPTOn_sampleUniformKSKRes hd hq hℓ
+  realize_ppt [sampleUniformKSK, ctWord]
 
 /-- BFV key generation returning `(encProd encBits encBits (rlk, pk), sk)` with unscaled
 relinearization key `rlk` (`s^2 → s`) and public key `pk` (`η = 1`). -/
@@ -413,7 +450,7 @@ theorem isPPTOn_bfvKeyGenWithRelin {F : Family} {b ℓ : ℕ → ℕ}
 
 /-- Conditional step deriving BFV `IND-CPA` with a public relinearization key (`F.η κ = 1`):
 follows from `RLWE.BFV.CircularSecure` and rank-1 two-sample `DecisionModuleLWEWith`. -/
-theorem bfv_indCPAOf_withRelin_of_circularSecure {F : Family} {b ℓ : ℕ → ℕ}
+theorem bfv_indCPAOn_withRelin_of_circularSecure {F : Family} {b ℓ : ℕ → ℕ}
     (hη1 : ∀ κ, F.η κ = 1)
     (hd : ComputableInPolyTime F.d encUnary encUnary)
     (hq : ComputableInPolyTime F.q encUnary encNat)
@@ -423,7 +460,8 @@ theorem bfv_indCPAOf_withRelin_of_circularSecure {F : Family} {b ℓ : ℕ → �
     (hE1 : IsPPTOn encUnary (encList encNat) F.sampleE1)
     (hcirc : BFV.CircularSecure F.d F.q b ℓ F.secretLaw F.pkErrorLaw)
     (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw) :
-    Encryption.INDCPAOf encBits (bfvKeyGenWithRelin F b ℓ) (encryptWithAuxKey F) := by
+    Encryption.INDCPAOn F.validMessages encBits (bfvKeyGenWithRelin F b ℓ)
+      (encryptWithAuxKey F) := by
   have hη : ComputableInPolyTime F.η encUnary encNat :=
     (ComputableInPolyTime.const 1).of_enc_eq fun κ => congrArg encNat (hη1 κ)
   have hstat_evk : StatisticallyIndistinguishable
@@ -475,7 +513,7 @@ theorem bfv_indCPAOf_withRelin_of_circularSecure {F : Family} {b ℓ : ℕ → �
           encProd encBits encBits (evk, pk)) := funext fun κ => by
     simp [BFV.circularIdealEnsemble, BFV.encodeRelinAndSample, ModuleLWE.uniformEnsemble,
       PMF.map, pmf_norm]
-  exact indCPAOf_withEvalKey_of_keyIndistinguishable (bfvKeyGenWithRelin F b ℓ) _ _
+  exact indCPAOn_withEvalKey_of_keyIndistinguishable (bfvKeyGenWithRelin F b ℓ) _ _
     (isPPTOn_sampleUniformKSK hd hq hℓ) hstat_evk
     (hstat_real.computationallyIndistinguishable.trans (hideal ▸ hcirc))
     hd hq hη hU hE0 hE1 (fun κ => (hη1 κ).symm ▸ Nat.coprime_one_left _) henc
@@ -636,7 +674,7 @@ private theorem statInd_bgvReal (F : Family) (b ℓ k : ℕ → ℕ) (hk_odd : �
 /-- Conditional step deriving BGV `IND-CPA` with public relinearization and substitution keys:
 follows from `RLWE.BGV.CircularSecure` (post-processed via `BGV.evalKeyScaleShiftWord` at `m = 0`),
 `Nat.Coprime (F.η κ) (F.q κ)`, and rank-1 two-sample `DecisionModuleLWEWith`. -/
-theorem bgv_indCPAOf_withEvalKeys_of_circularSecure {F : Family} {b ℓ k : ℕ → ℕ}
+theorem bgv_indCPAOn_withEvalKeys_of_circularSecure {F : Family} {b ℓ k : ℕ → ℕ}
     (hk_odd : ∀ κ, Odd (k κ))
     (hd : ComputableInPolyTime F.d encUnary encUnary)
     (hq : ComputableInPolyTime F.q encUnary encNat)
@@ -648,7 +686,8 @@ theorem bgv_indCPAOf_withEvalKeys_of_circularSecure {F : Family} {b ℓ k : ℕ 
     (hcop : ∀ κ, Nat.Coprime (F.η κ) (F.q κ))
     (hcirc : BGV.CircularSecure F.d F.q F.η b ℓ k hk_odd F.secretLaw F.pkErrorLaw)
     (henc : DecisionModuleLWEWith (fun _ => 2) (fun _ => 1) F.d F.q F.ephemLaw F.encErrorLaw) :
-    Encryption.INDCPAOf encBits (bgvKeyGenWithEvalKeys F b ℓ k) (encryptWithAuxKey F) := by
+    Encryption.INDCPAOn F.validMessages encBits (bgvKeyGenWithEvalKeys F b ℓ k)
+      (encryptWithAuxKey F) := by
   let samplePair (κ : ℕ) : ProbComp (List Bool) := do
     let rlk ← sampleUniformKSK κ (F.d κ) (F.q κ) (ℓ κ)
     let autk ← sampleUniformKSK κ (F.d κ) (F.q κ) (ℓ κ)
@@ -666,7 +705,7 @@ theorem bgv_indCPAOf_withEvalKeys_of_circularSecure {F : Family} {b ℓ k : ℕ 
       (encList encNat)).of_enc_eq fun κ => congrArg (encList encNat) (List.ext_getElem
         (by simp [mc0, coeffResidues]) fun _ _ _ => by
           simp [mc0, coeffResidues, centerLiftPoly, flattenPolyVec, Fin.modNat])
-  refine indCPAOf_withEvalKey_of_keyIndistinguishable (bgvKeyGenWithEvalKeys F b ℓ k)
+  refine indCPAOn_withEvalKey_of_keyIndistinguishable (bgvKeyGenWithEvalKeys F b ℓ k)
     idealPair samplePair
     hsample_ppt (statInd_bgvIdealPair F.d F.q ℓ)
     ((statInd_bgvReal F b ℓ k hk_odd).computationallyIndistinguishable.trans ?_)
