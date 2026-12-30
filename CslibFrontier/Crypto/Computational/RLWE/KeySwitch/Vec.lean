@@ -24,7 +24,8 @@ lemmas relating them to the specifications in
 
 This module supplies shared low-level `Vector (ZMod q) d` computational primitives and algebraic
 equivalence proofs for `@[csimp]` RLWE backends (`RGSW`, `TFHE.Automorphic`,
-`TFHE.WindowedAutomorphic`, `SchemeSwitch`, and sibling RLWE schemes). No asymptotic runtime
+`TFHE.WindowedAutomorphic`, `SchemeSwitch`, `MultiKey.Basic`, `MultiKey.TFHE`,
+`SlotBatching.Linear`, and sibling RLWE schemes). No asymptotic runtime
 theorems, security reductions, or `CslibFrontierResults/` entries are claimed.
 
 ## Main definitions
@@ -39,8 +40,8 @@ theorems, security reductions, or `CslibFrontierResults/` entries are claimed.
 * `Cslib.Crypto.RLWE.negacyclicMulAddVec`, `Cslib.Crypto.RLWE.negacyclicMulVec`,
   `Cslib.Crypto.RLWE.ctVecMulAdd`, `Cslib.Crypto.RLWE.negacyclicMulMonomialVec`,
   `Cslib.Crypto.RLWE.ctVecMulMonomial`: fused negacyclic multiply-add, negacyclic multiplication,
-  fused ciphertext-pair multiply-add, and `O(d)` negacyclic monomial multiplication over
-  `Vector (ZMod q) d`.
+  fused ciphertext-pair multiply-add, and single-pass shifted-index negacyclic monomial
+  multiplication over `Vector (ZMod q) d`.
 * `Cslib.Crypto.RLWE.polyDigitVec`, `Cslib.Crypto.RLWE.gadgetDotVec`,
   `Cslib.Crypto.RLWE.keySwitchVec`, `Cslib.Crypto.RLWE.galoisAutomorphVec`,
   `Cslib.Crypto.RLWE.automorphKeySwitchVec`, `Cslib.Crypto.RLWE.conjKeySwitchVec`: bitshift
@@ -50,10 +51,6 @@ theorems, security reductions, or `CslibFrontierResults/` entries are claimed.
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.vecGetFn_apply`, `Cslib.Crypto.RLWE.vecToPoly_polyToVec`,
-  `Cslib.Crypto.RLWE.vecToPoly_replicate_zero`, `Cslib.Crypto.RLWE.vecToCt_ctToVec`,
-  `Cslib.Crypto.RLWE.vecToCt_ctVecZero`, `Cslib.Crypto.RLWE.vecToCt_ctVecAdd`: lookup,
-  round-trip, zero, and addition equivalence lemmas.
 * `Cslib.Crypto.RLWE.vecToPoly_negacyclicMulAddVec`,
   `Cslib.Crypto.RLWE.vecToPoly_negacyclicMulVec`, `Cslib.Crypto.RLWE.vecToCt_ctVecMulAdd`,
   `Cslib.Crypto.RLWE.vecToPoly_negacyclicMulMonomialVec`,
@@ -179,7 +176,8 @@ theorem vecToCt_ctVecMulAdd {d q : ℕ} (acc : CtVec d q) (u : Vector (ZMod q) d
     simp only [vecToCt, ctVecMulAdd, Ciphertext.mask_add, Ciphertext.body_add, Ciphertext.mulConst,
       vecToPoly_negacyclicMulAddVec]
 
-/-- Multiply a `Vector (ZMod q) d` polynomial by the negacyclic monomial `X^e` in `O(d)` time. -/
+/-- Multiply a `Vector (ZMod q) d` polynomial by the negacyclic monomial `X^e` via a single
+shifted-index pass (intended for `O(d)` compiled execution; no runtime bound is proved). -/
 @[expose] def negacyclicMulMonomialVec {d q : ℕ} (e : ℕ) (v : Vector (ZMod q) d) :
     Vector (ZMod q) d :=
   if hd : d = 0 then v
@@ -206,8 +204,9 @@ theorem vecToPoly_negacyclicMulMonomialVec {d q : ℕ} (e : ℕ) (v : Vector (ZM
     by_cases h : e % d ≤ i.val <;>
     simp [h, pow_succ, hpow, hpar]
 
-/-- Multiply a materialized ciphertext `CtVec d q` by the negacyclic monomial `X^e` in `O(d)`
-time. -/
+/-- Multiply a materialized ciphertext `CtVec d q` by the negacyclic monomial `X^e` via a single
+shifted-index pass per component (intended for `O(d)` compiled execution; no runtime bound is
+proved). -/
 @[expose] def ctVecMulMonomial {d q : ℕ} (e : ℕ) (c : CtVec d q) : CtVec d q :=
   (negacyclicMulMonomialVec e c.1, negacyclicMulMonomialVec e c.2)
 

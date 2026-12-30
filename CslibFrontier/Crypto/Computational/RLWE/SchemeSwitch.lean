@@ -326,9 +326,9 @@ theorem ckksToLWETable_getElem {m q ℓ : ℕ} (b : ℕ)
     vecToCt_ctVecAdd, vecToCt_diagLinearVec, vecToCt_ctToVec, slotToCoeff]
 
 /-- Materialized `Vector`-backed compiler implementation of `ckksToLWE`, memoizing
-`ckksToLWETable` in a shared `Thunk` so repeated slot lookups on a bound switch function reuse the
-extracted LWE ciphertext table in `O(1)` time instead of re-evaluating `CKKS.slotToCoeff` under
-arity lifting. -/
+`ckksToLWETable` in a shared `Thunk` so repeated slot lookups on a bound switch function index the
+cached LWE ciphertext table directly (intended for `O(1)` compiled lookup instead of re-evaluating
+`CKKS.slotToCoeff` under arity lifting; no runtime bound is proved). -/
 @[expose, macro_inline] def ckksToLWEImpl {m q ℓ : ℕ} (b : ℕ)
     (rotPow : Fin (2 ^ m / 2) → KeySwitchKey (2 ^ m) q ℓ)
     (diagLo diagHi : Fin (2 ^ m / 2) → Negacyclic ℤ (2 ^ m))
@@ -1345,28 +1345,21 @@ private example :
       simpa [witFVal, show ¬ (2 ^ 3 / 2 + j.val < 4) by omega] using hbdHi j) hE_lt,
     by norm_num [witQ]⟩
 
--- Witness 5: concrete check of `ckksToLWEImpl`, `lweToCKKSHalfImpl`, `lweToCKKSImpl`, and an
--- independent `decide +kernel` check of `packLWEsVec` against `InspiRING.pack` at `m = 1`
--- (`d = 2, q = 17, b = 2, ℓ = 2`) and at the `m = 0` (`d = 1`) boundary.
+-- Witness 5: independent `decide +kernel` check of `packLWEsVec` against `InspiRING.pack` and
+-- `InspiRING.preprocessPack` at `m = 1` (`d = 2, q = 17, b = 2, ℓ = 2`) and at the `m = 0`
+-- (`d = 1`) boundary.
 private example :
     let rot1 : Fin (2 ^ 1 / 2) → KeySwitchKey (2 ^ 1) 17 2 := fun _ =>
       ⟨fun j => ⟨Negacyclic.ofCoeffs ![j.val + 1, j.val + 2],
         Negacyclic.ofCoeffs ![j.val + 3, j.val + 4]⟩⟩
-    let dLo1 : Fin (2 ^ 1 / 2) → Negacyclic ℤ (2 ^ 1) := fun _ => Negacyclic.ofCoeffs ![1, 2]
-    let dHi1 : Fin (2 ^ 1 / 2) → Negacyclic ℤ (2 ^ 1) := fun _ => Negacyclic.ofCoeffs ![3, 4]
-    let ctLo1 : Ciphertext (2 ^ 1) 17 := ⟨Negacyclic.ofCoeffs ![2, 5], Negacyclic.ofCoeffs ![7, 9]⟩
-    let ctHi1 : Ciphertext (2 ^ 1) 17 := ⟨Negacyclic.ofCoeffs ![4, 6], Negacyclic.ofCoeffs ![8, 10]⟩
     let kb1 : InspiRING.KeyBundle (2 ^ 1) 17 2 := ⟨rot1 ⟨0, by decide⟩, rot1 ⟨0, by decide⟩⟩
     let cts1 : Fin (2 ^ 1) → LWECiphertext (2 ^ 1) 17 := fun r =>
       ⟨fun i => (r.val + i.val + 1 : ZMod 17), (r.val + 3 : ZMod 17)⟩
     let ctVec1 : Vector (LWEVec (2 ^ 1) 17) (2 ^ 1) :=
       Vector.ofFn fun r => ⟨Vector.ofFn (cts1 r).mask, (cts1 r).body⟩
-    let rot0 : Fin (2 ^ 0 / 2) → KeySwitchKey (2 ^ 0) 17 2 := Fin.elim0
-    let diag0 : Fin (2 ^ 0 / 2) → Negacyclic ℤ (2 ^ 0) := Fin.elim0
     let ck0 : KeySwitchKey (2 ^ 0) 17 2 :=
       ⟨fun _ => ⟨Negacyclic.ofCoeffs ![1], Negacyclic.ofCoeffs ![2]⟩⟩
     let kb0 : InspiRING.KeyBundle (2 ^ 0) 17 2 := ⟨ck0, ck0⟩
-    let ct0 : Ciphertext (2 ^ 0) 17 := ⟨Negacyclic.ofCoeffs ![3], Negacyclic.ofCoeffs ![5]⟩
     let cts0 : Fin (2 ^ 0) → LWECiphertext (2 ^ 0) 17 := fun _ => ⟨fun _ => 2, 4⟩
     let ctVec0 : Vector (LWEVec (2 ^ 0) 17) (2 ^ 0) :=
       Vector.ofFn fun r => ⟨Vector.ofFn (cts0 r).mask, (cts0 r).body⟩
@@ -1377,20 +1370,13 @@ private example :
       (vecToCt (packLWEsVec 2 ctVec1 kb1)).body.coeffs i =
         (InspiRING.pack (InspiRING.preprocessPack 2 (fun r => (cts1 r).mask) kb1)
           (fun r => (cts1 r).body)).body.coeffs i) ∧
+    ((vecToCt (packLWEsVec 2 ctVec0 kb0)).mask.coeffs ⟨0, by decide⟩ =
+      (InspiRING.pack (InspiRING.preprocessPack 2 (fun r => (cts0 r).mask) kb0)
+        (fun r => (cts0 r).body)).mask.coeffs ⟨0, by decide⟩) ∧
     ((vecToCt (packLWEsVec 2 ctVec0 kb0)).body.coeffs ⟨0, by decide⟩ =
       (InspiRING.pack (InspiRING.preprocessPack 2 (fun r => (cts0 r).mask) kb0)
-        (fun r => (cts0 r).body)).body.coeffs ⟨0, by decide⟩) ∧
-    (ckksToLWEImpl 2 rot1 dLo1 dHi1 ctLo1 ctHi1 = ckksToLWE 2 rot1 dLo1 dHi1 ctLo1 ctHi1) ∧
-    (lweToCKKSHalfImpl 2 2 kb1 rot1 (rot1 ⟨0, by decide⟩) dLo1 cts1 =
-      lweToCKKSHalf 2 2 kb1 rot1 (rot1 ⟨0, by decide⟩) dLo1 cts1) ∧
-    (lweToCKKSImpl 2 2 kb1 rot1 (rot1 ⟨0, by decide⟩) dLo1 dHi1 cts1 =
-      lweToCKKS 2 2 kb1 rot1 (rot1 ⟨0, by decide⟩) dLo1 dHi1 cts1) ∧
-    (ckksToLWEImpl 2 rot0 diag0 diag0 ct0 ct0 = ckksToLWE 2 rot0 diag0 diag0 ct0 ct0) ∧
-    (lweToCKKSImpl 2 2 kb0 rot0 ck0 diag0 diag0 cts0 =
-      lweToCKKS 2 2 kb0 rot0 ck0 diag0 diag0 cts0) := by
-  intro rot1 dLo1 dHi1 ctLo1 ctHi1 kb1 cts1 ctVec1 rot0 diag0 ck0 kb0 ct0 cts0 ctVec0
-  refine ⟨by decide +kernel, by decide +kernel, by rw [ckksToLWE_eq_ckksToLWEImpl],
-    by rw [lweToCKKSHalf_eq_lweToCKKSHalfImpl], by rw [lweToCKKS_eq_lweToCKKSImpl],
-    by rw [ckksToLWE_eq_ckksToLWEImpl], by rw [lweToCKKS_eq_lweToCKKSImpl]⟩
+        (fun r => (cts0 r).body)).body.coeffs ⟨0, by decide⟩) := by
+  intro rot1 kb1 cts1 ctVec1 ck0 kb0 cts0 ctVec0
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 end Cslib.Crypto.RLWE.SchemeSwitch
