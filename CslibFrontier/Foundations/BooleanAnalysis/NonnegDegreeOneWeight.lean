@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.Polarization
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Field.GeomSum
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp

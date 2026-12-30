@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Hom.Defs
+public import Mathlib.Algebra.Group.Int.Defs
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Algebra.BigOperators.Group.List.Basic
@@ -52,6 +53,11 @@ and vertex enumeration `vs : List V` for the executable algorithm).
 
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.IsFeasiblePotential.le_add_walkWeight`: a feasible
   potential grows along a walk by at most the weight of the walk.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsFeasiblePotential.min`,
+  `ArcGraph.IsFeasiblePotential.sup`, and `ArcGraph.isFeasiblePotential_add_const_iff`: feasible
+  potentials are closed under pointwise minimum, supremum, and constant shifts.
+* `ArcGraph.IsFeasiblePotential.floorMidpoint` and `ArcGraph.IsFeasiblePotential.ceilMidpoint`:
+  integer feasible potentials are closed under both coordinatewise rounded midpoints.
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential_spec`: `findNegCycleOrPotential`
   returns either a negative-weight simple directed cycle or a feasible vertex potential.
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`
@@ -216,6 +222,60 @@ variable {V E W : Type*}
 @[expose] def IsFeasiblePotential [AddMonoid W] [LE W] (G : ArcGraph V E W) (p : E → Prop)
     (π : V → W) : Prop :=
   ∀ e, p e → π (G.dst e) ≤ π (G.src e) + G.weight e
+
+/-- The pointwise minimum of two feasible potentials for the same active arcs is feasible. -/
+theorem IsFeasiblePotential.min [AddMonoid W] [LinearOrder W]
+    {G : ArcGraph V E W} {p : E → Prop} {s t : V → W}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) :
+    G.IsFeasiblePotential p (fun v => min (s v) (t v)) := by
+  intro e he
+  rcases min_choice (s (G.src e)) (t (G.src e)) with h | h
+  · simpa only [h] using (min_le_left (s (G.dst e)) (t (G.dst e))).trans (hs e he)
+  · simpa only [h] using (min_le_right (s (G.dst e)) (t (G.dst e))).trans (ht e he)
+
+/-- The pointwise supremum of two feasible potentials for the same active arcs is feasible. -/
+theorem IsFeasiblePotential.sup [AddMonoid W] [SemilatticeSup W] [AddRightMono W]
+    {G : ArcGraph V E W} {p : E → Prop} {s t : V → W}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) :
+    G.IsFeasiblePotential p (fun v => s v ⊔ t v) := fun e he =>
+  sup_le ((hs e he).trans (add_le_add_left le_sup_left _))
+    ((ht e he).trans (add_le_add_left le_sup_right _))
+
+/-- Adding a common constant to every vertex preserves and reflects feasibility. -/
+theorem isFeasiblePotential_add_const_iff [AddCommMonoid W] [LE W] [AddRightMono W]
+    [AddRightReflectLE W] {G : ArcGraph V E W} {p : E → Prop} {s : V → W} (c : W) :
+    G.IsFeasiblePotential p (fun v => s v + c) ↔ G.IsFeasiblePotential p s := by
+  simp only [IsFeasiblePotential, add_right_comm _ c, add_le_add_iff_right]
+
+private theorem IsFeasiblePotential.midpointWithOffset
+    {G : ArcGraph V E ℤ} {p : E → Prop} {s t : V → ℤ}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) (k : ℤ) :
+    G.IsFeasiblePotential p (fun v => (s v + t v + k) / 2) := by
+  intro e he
+  have hsum : s (G.dst e) + t (G.dst e) + k ≤
+      s (G.src e) + t (G.src e) + k + G.weight e * 2 := by
+    have hse := hs e he
+    have hte := ht e he
+    omega
+  have hdiv := Int.ediv_le_ediv (by decide : 0 < (2 : ℤ)) hsum
+  rwa [Int.add_mul_ediv_right _ _ (by decide : (2 : ℤ) ≠ 0)] at hdiv
+
+/-- Rounding the average of two integer feasible potentials down at every vertex preserves
+feasibility for the same active arcs. Integer division by two rounds toward negative infinity. -/
+theorem IsFeasiblePotential.floorMidpoint
+    {G : ArcGraph V E ℤ} {p : E → Prop} {s t : V → ℤ}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) :
+    G.IsFeasiblePotential p (fun v => (s v + t v) / 2) := by
+  simpa only [add_zero] using hs.midpointWithOffset ht 0
+
+/-- Rounding the average of two integer feasible potentials up at every vertex preserves
+feasibility for the same active arcs. The ceiling of half an integer is the floor of half its
+successor. -/
+theorem IsFeasiblePotential.ceilMidpoint
+    {G : ArcGraph V E ℤ} {p : E → Prop} {s t : V → ℤ}
+    (hs : G.IsFeasiblePotential p s) (ht : G.IsFeasiblePotential p t) :
+    G.IsFeasiblePotential p (fun v => (s v + t v + 1) / 2) :=
+  hs.midpointWithOffset ht 1
 
 /-- A feasible potential grows along a walk by at most the weight of the walk. -/
 theorem IsFeasiblePotential.le_add_walkWeight [AddCommMonoid W] [Preorder W]

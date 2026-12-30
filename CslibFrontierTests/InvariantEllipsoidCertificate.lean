@@ -5,9 +5,12 @@ Authors: Matthew Doty
 -/
 
 module
--- upstream: local-only (tests of the output bounds for bounded inputs)
+-- upstream: local-only (tests of the certificates of invariant sets)
 
+import CslibFrontier.Algorithms.LinearAlgebra.ClippedFeedbackRegionCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.InvariantEllipsoidCertificate
+import CslibFrontier.Algorithms.LinearAlgebra.InvariantPolyhedronCertificate
+import Mathlib.Analysis.Calculus.ContDiff.RCLike
 import Mathlib.Analysis.Calculus.Deriv.Prod
 
 /-! # Tests for output bounds of a linear system with several bounded inputs
@@ -158,4 +161,204 @@ example {x : ℝ → Fin 1 → ℝ} {w : ℝ → Fin 1 → ℝ} {a b : ℝ}
   (InvariantEllipsoidCert.stays_of_isStateOutput offsetCert_check (by decide +kernel) hx hw h₀
     ht).2
 
+/-! ### A polyhedron that a clocked system never leaves
+
+One state and a comparator that subtracts `1` when `x ≥ 0` and adds `1` when `x ≤ 0`:
+`x' = x + w - 1` or `x' = x + w + 1`, with `|w| ≤ 3/5`. At `x = 0` both modes are allowed. The
+interval `[-8/5, 8/5]` is never left. -/
+
+/-- The system: one mode for each decision of the comparator. -/
+def comparator : PiecewiseAffine where
+  modes := [⟨[[1]], [[1]], [-1], [⟨[-1], 0⟩]⟩, ⟨[[1]], [[1]], [1], [⟨[1], 0⟩]⟩]
+  input := [⟨[1], 3 / 5⟩, ⟨[-1], 3 / 5⟩]
+
+/-- The interval, and why it is never left: for `x ≥ 0`, `x + w - 1 ≤ x` and
+`x + w - 1 ≥ w - 1`, and the same for `x ≤ 0`. -/
+def interval : InvariantPolyhedronCert where
+  region := [⟨[1], 8 / 5⟩, ⟨[-1], 8 / 5⟩]
+  start := [0]
+  input := [0]
+  mult := [[[1, 0, 0, 1], [0, 0, 1, 0, 1]], [[0, 0, 1, 1], [0, 1, 0, 0, 1]]]
+
+theorem interval_check : interval.check comparator 1 1 = true := by decide +kernel
+
+/-- The statement in plain terms. -/
+theorem comparator_bounded {x w q : ℕ → ℝ} (hw : ∀ t, |w t| ≤ 3 / 5) (h0 : |x 0| ≤ 8 / 5)
+    (hq : ∀ t, q t = 1 ∧ 0 ≤ x t ∨ q t = -1 ∧ x t ≤ 0)
+    (hx : ∀ t, x (t + 1) = x t + w t - q t) (t : ℕ) : |x t| ≤ 8 / 5 := by
+  have hdot (a : ℚ) (y : ℝ) : realOfList 1 [a] ⬝ᵥ (fun _ => y) = a * y := by
+    simp [dotProduct, realOfList, ofList_apply]
+  have hmem (y : ℝ) (b : ℚ) :
+      (fun _ => y) ∈ polyhedron 1 [⟨[1], b⟩, ⟨[-1], b⟩] ↔ |y| ≤ b := by
+    simp [polyhedron, hdot, abs_le, neg_le, and_comm]
+  have hnext (m : AffineMode) (hm : m ∈ comparator.modes) (y v : ℝ) :
+      m.next 1 1 (fun _ => y) (fun _ => v) = fun _ => y + v + ((m.c.getD 0 0 : ℚ) : ℝ) := by
+    simp only [comparator, List.mem_cons, List.not_mem_nil, or_false] at hm
+    funext i
+    rcases hm with rfl | rfl <;>
+      simp [AffineMode.next, Matrix.mulVec, dotProduct, realOfRows, realOfList, ofLists_apply,
+        ofList_apply]
+  have key := InvariantPolyhedronCert.mem_of_check interval_check (x := fun t _ => x t)
+    ((hmem _ _).2 (by simpa using h0)) (fun t => ?_) t
+  · simpa using (hmem _ _).1 key
+  · have hw' := (hmem (w t) (3 / 5)).2 (by simpa using hw t)
+    rcases hq t with ⟨h, h'⟩ | ⟨h, h'⟩
+    · have hm : ⟨[[1]], [[1]], [-1], [⟨[-1], 0⟩]⟩ ∈ comparator.modes := List.mem_cons_self ..
+      exact ⟨_, hm, by simpa [polyhedron, hdot] using h', _, hw', by
+        rw [hnext _ hm]; simp [hx, h, sub_eq_add_neg]⟩
+    · have hm : ⟨[[1]], [[1]], [1], [⟨[1], 0⟩]⟩ ∈ comparator.modes :=
+        List.mem_cons_of_mem _ (List.mem_cons_self ..)
+      exact ⟨_, hm, by simpa [polyhedron, hdot] using h', _, hw', by
+        rw [hnext _ hm]; simp [hx, h]⟩
+
+/-- The certificate is about something: the region has a point, and there is an input. -/
+example : (polyhedron 1 interval.region).Nonempty ∧ (polyhedron 1 comparator.input).Nonempty :=
+  ⟨⟨_, InvariantPolyhedronCert.start_mem interval_check⟩,
+    ⟨_, InvariantPolyhedronCert.input_mem interval_check⟩⟩
+
+/-- A smaller interval is rejected: from `0` the state can reach `8/5`. -/
+example : ({ interval with region := [⟨[1], 3 / 2⟩, ⟨[-1], 3 / 2⟩] } :
+    InvariantPolyhedronCert).check comparator 1 1 = false := by decide +kernel
+
+/-- Rejected: a negative multiplier, although the combination is the right inequality with a small
+enough bound. -/
+example : ({ interval with mult := [[[0, 0, -1, 1], [0, 0, 1, 0, 1]], interval.mult.getD 1 []] } :
+    InvariantPolyhedronCert).check comparator 1 1 = false := by decide +kernel
+
+/-- Rejected: a start outside the region, an input that is not allowed, and multipliers for one
+mode only. -/
+example : ({ interval with start := [2] } : InvariantPolyhedronCert).check comparator 1 1 = false ∧
+    ({ interval with input := [1] } : InvariantPolyhedronCert).check comparator 1 1 = false ∧
+    ({ interval with mult := interval.mult.take 1 } : InvariantPolyhedronCert).check comparator 1 1
+      = false := by
+  decide +kernel
+
+/-- Rejected: a start and an input of the wrong length. -/
+example : ({ interval with start := [0, 7] } : InvariantPolyhedronCert).check comparator 1 1
+      = false ∧
+    ({ interval with input := [] } : InvariantPolyhedronCert).check comparator 1 1 = false := by
+  decide +kernel
+
+/-- Rejected: a system without modes, and one with a row that is too long in the first matrix. Only
+the shape is wrong there: the multipliers fit, because the arithmetic ignores the extra entry. -/
+example : ({ interval with mult := [] } : InvariantPolyhedronCert).check ⟨[], comparator.input⟩ 1 1
+      = false ∧
+    interval.check { comparator with
+      modes := ⟨[[1, 0]], [[1]], [-1], [⟨[-1], 0⟩]⟩ :: comparator.modes.drop 1 } 1 1 = false := by
+  decide +kernel
+
 end CslibFrontierTests.InvariantEllipsoidCertificate
+
+/-! ### A region from which clamps to rails recover
+
+An unstable quantity `p' = p / 2 + v` is held by an amplifier `v' = -20 p - 10 v` whose output `v`
+is clamped to `± 1` behind a resistance. The closed loop is stable, but it does not recover from
+every start: with the clamp of `law` it can rest at `v = 10 / 7`. It does recover from `|p| ≤ 2`,
+`|v| ≤ 1`, although the clamp acts on the way.
+-/
+
+namespace CslibFrontierTests.ClippedFeedbackRegion
+
+open Matrix Set Filter Topology Cslib.ForMathlib Cslib.ForMathlib.ClippedFeedback
+open Cslib.LinearAlgebra Mathlib.Tactic.Matrix
+
+/-- The loop, with the clamp current as input and minus the clamp voltage as output. -/
+def loop : RatLTI 2 1 1 := ⟨[[1/2, 1], [-20, -10]], [[0], [-1]], [[0, -1]], [[0]]⟩
+
+def cert : ClipRegionCert where
+  P := [[109/500, 7/1000], [7/1000, 1/125]]
+  H := [[231/500, 251/250]]
+  energy := [1/5000]
+  sector := [79/5000]
+  storage := ⟨[[1], [7/218, 1]], [109/500, 339/43600]⟩
+  rails := [⟨[[1], [1288/1139, 1]], [1139/125000, 1229/284750]⟩]
+  rate := ⟨[[1], [17/124, 1], [9251/155000, -1974859/44898750, 1]],
+    [31/500, 35919/248000, 241264073/1122468750000]⟩
+
+theorem cert_check : cert.check loop [1/100] [1] = true := by decide +kernel
+
+/-- Rails twice as close: the same region reaches too far. -/
+example : cert.check loop [1/100] [1/2] = false := by decide +kernel
+
+/-- A stiffer clamp than declared to the certificate. -/
+example : cert.check loop [0] [1] = false := by decide +kernel
+
+/-- A missing witness for the rails. -/
+example : { cert with rails := [] }.check loop [1/100] [1] = false := by decide +kernel
+
+/-- A negative factor of the energy. -/
+example : { cert with energy := [-1/5000] }.check loop [1/100] [1] = false := by decide +kernel
+
+/-- A clamp to `± 1` behind a resistance of `1 / 100`. -/
+noncomputable def law (v : ℝ) : ℝ := 100 * (max (v - 1) 0 + min (v + 1) 0)
+
+theorem isRailLaw_law : IsRailLaw (1 / 100) (-1) 1 law where
+  continuous := by unfold law; fun_prop
+  eq_zero v hv := by simp [law, max_eq_right (sub_nonpos.2 hv.2), min_eq_right (by linarith [hv.1] :
+    (0 : ℝ) ≤ v + 1)]
+  nonneg v hv := by
+    rw [law, max_eq_left (by linarith), min_eq_right (by linarith)]
+    linarith
+  mul_le v hv := by
+    rw [law, max_eq_left (by linarith), min_eq_right (by linarith)]
+    linarith
+  nonpos v hv := by
+    rw [law, max_eq_right (by linarith), min_eq_left (by linarith)]
+    linarith
+  le_mul v hv := by
+    rw [law, max_eq_right (by linarith), min_eq_left (by linarith)]
+    linarith
+
+theorem locallyLipschitz_law : LocallyLipschitz law :=
+  ((contDiff_const_smul (𝕜 := ℝ) (100 : ℝ)).locallyLipschitz (𝕂 := ℝ)).comp
+    ((((contDiff_id.sub contDiff_const).locallyLipschitz (𝕂 := ℝ)).max (.const 0)).add
+      (((contDiff_id.add contDiff_const).locallyLipschitz (𝕂 := ℝ)).min (.const 0)))
+
+/-- The field of the loop with the clamp. -/
+noncomputable abbrev loopField : (Fin 2 → ℝ) → Fin 2 → ℝ :=
+  field loop.toSystem.A loop.toSystem.B loop.toSystem.C (fun _ => law) 0 0
+
+theorem loopField_zero : loopField 0 = 0 := by
+  simp [loopField, field, law, funext_iff, mulVec, dotProduct]
+
+/-- **Recovery from a stated range**: from every start with `|p| ≤ 2` and `|v| ≤ 1` there is a
+solution, and every solution from there converges to the rest point. -/
+theorem recovers {a : Fin 2 → ℝ} (h₀ : |a 0| ≤ 2) (h₁ : |a 1| ≤ 1) :
+    (∃ x : ℝ → Fin 2 → ℝ, x 0 = a ∧ ∀ t ≥ 0, HasDerivWithinAt x (loopField (x t)) (Ici 0) t) ∧
+      ∀ x : ℝ → Fin 2 → ℝ, x 0 = a →
+        (∀ t ≥ 0, HasDerivWithinAt x (loopField (x t)) (Ici 0) t) → Tendsto x atTop (𝓝 0) := by
+  obtain ⟨δ, h⟩ := ClipRegionCert.exists_isRegionStorage_of_check cert_check
+  have hd (k : Fin 1) : (-1 : ℝ) + (([1].getD k 0 : ℚ) : ℝ) ≤
+      (0 : Fin 1 → ℝ) k - (loop.toSystem.C *ᵥ 0) k ∧
+      (0 : Fin 1 → ℝ) k - (loop.toSystem.C *ᵥ 0) k + (([1].getD k 0 : ℚ) : ℝ) ≤ 1 := by
+    fin_cases k
+    simp
+  have hg (k : Fin 1) : IsRailLaw (([1/100].getD k 0 : ℚ) : ℝ) (-1) 1 law := by
+    fin_cases k
+    simpa using isRailLaw_law
+  have hstart : regionStorage loop.toSystem.C ((ofLists 2 2 cert.P).map (↑))
+      (fun k => ((cert.energy.getD k 0 : ℚ) : ℝ)) (fun _ => law) 0 0 a ≤ 1 := by
+    have hz (k : Fin 1) : ∫ σ in (0 : ℝ)..-(loop.toSystem.C *ᵥ (a - 0)) k,
+        law ((0 : Fin 1 → ℝ) k - (loop.toSystem.C *ᵥ 0) k + σ) = 0 := by
+      refine isRailLaw_law.integral_eq_zero (by simp) ?_
+      fin_cases k
+      simpa [loop, RatLTI.toSystem, mulVec, dotProduct, ofLists_apply, ofList_apply,
+        ← abs_le] using h₁
+    simp only [regionStorage, hz]
+    have := abs_le.1 h₀
+    have := abs_le.1 h₁
+    simp [cert, mulVec, dotProduct, Fin.sum_univ_two, ofLists_apply, ofList_apply]
+    nlinarith [sq_nonneg (a 0 - 2 * a 1), sq_nonneg (a 0 + 2 * a 1)]
+  refine ⟨h.exists_solution hg (fun _ => locallyLipschitz_law) hd loopField_zero hstart, ?_⟩
+  rintro x rfl hx
+  exact h.tendsto hg hd loopField_zero hx hstart
+
+/-- **Not from every start**: the loop can also rest with its output beyond the rail. -/
+theorem loopField_stuck : loopField ![-20 / 7, 10 / 7] = 0 := by
+  have h : law (10 / 7) = 300 / 7 := by norm_num [law]
+  funext i
+  fin_cases i <;>
+    norm_num [loopField, field, loop, RatLTI.toSystem, mulVec, dotProduct, Fin.sum_univ_two,
+      ofLists_apply, ofList_apply, h]
+
+end CslibFrontierTests.ClippedFeedbackRegion
