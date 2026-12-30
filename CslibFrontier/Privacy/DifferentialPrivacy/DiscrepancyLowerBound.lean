@@ -10,8 +10,8 @@ module
 public import Cslib.MachineLearning.PACLearning.VCDimension
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Partial
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
+public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
-import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -232,11 +232,11 @@ end BlatantNonPrivacy
 section PartialDiscrepancyReconstruction
 
 /-- Normalized inner-product query `⟨q_j, x⟩ / |ι|` on bitstrings `x : ι → Bool`
-([Vadhan2016, §5.1.1, p. 33]). By convention, on an empty dataset (`IsEmpty ι`) this evaluates to
-`0` (`normInnerProd_of_isEmpty`). -/
+([Vadhan2016, §5.1.1, p. 33]), expressed via `subsetCount`. By convention, on an empty dataset
+(`IsEmpty ι`) this evaluates to `0` (`normInnerProd_of_isEmpty`). -/
 @[expose] noncomputable def normInnerProd {Q ι : Type*} [Fintype ι]
     (q : Q → ι → Bool) (x : ι → Bool) (j : Q) : ℝ :=
-  ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) / Fintype.card ι
+  (subsetCount x (Finset.univ.filter fun i => q j i = true) : ℝ) / Fintype.card ι
 
 /-- On an empty dataset (`IsEmpty ι`), `normInnerProd` returns `0` by convention. -/
 @[simp]
@@ -253,8 +253,8 @@ theorem normInnerProd_of_isEmpty {Q ι : Type*} [Fintype ι] [IsEmpty ι]
 private theorem sum_queryMatrix_mul_diffPattern {Q ι : Type*} [Fintype ι]
     (q : Q → ι → Bool) (x x' : ι → Bool) (j : Q) :
     ∑ i : ι, queryMatrix q j i * (diffPattern x' x i : ℝ) =
-      ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) -
-        ((Finset.univ.filter fun i => q j i = true ∧ x' i = true).card : ℝ) := by
+      (subsetCount x (Finset.univ.filter fun i => q j i = true) : ℝ) -
+        (subsetCount x' (Finset.univ.filter fun i => q j i = true) : ℝ) := by
   calc ∑ i : ι, queryMatrix q j i * (diffPattern x' x i : ℝ)
       = ∑ i : ι, ((if q j i = true ∧ x i = true then (1 : ℝ) else 0) -
           (if q j i = true ∧ x' i = true then (1 : ℝ) else 0)) :=
@@ -264,9 +264,9 @@ private theorem sum_queryMatrix_mul_diffPattern {Q ι : Type*} [Fintype ι]
     _ = (∑ i : ι, if q j i = true ∧ x i = true then (1 : ℝ) else 0) -
           ∑ i : ι, if q j i = true ∧ x' i = true then (1 : ℝ) else 0 :=
         Finset.sum_sub_distrib _ _
-    _ = ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) -
-          ((Finset.univ.filter fun i => q j i = true ∧ x' i = true).card : ℝ) := by
-        simp only [Finset.sum_boole]
+    _ = (subsetCount x (Finset.univ.filter fun i => q j i = true) : ℝ) -
+          (subsetCount x' (Finset.univ.filter fun i => q j i = true) : ℝ) := by
+        simp only [subsetCount_apply, Finset.filter_filter, Finset.sum_boole]
 
 /-- **Deterministic partial-discrepancy reconstruction bound** ([Vadhan2016, §5.1.1, Theorem 5.5
 proof, p. 35]): if two bitstrings `x, x' : ι → Bool` both fit answers `y : Q → ℝ` within additive
@@ -290,8 +290,8 @@ theorem hammingDist_le_div_ten_of_normInnerProd_within {Q ι : Type*} [Fintype Q
     rw [colorDiscrepancy_le_iff]
     refine ⟨by positivity, fun j => ?_⟩
     rw [sum_queryMatrix_mul_diffPattern]
-    have hdiff : ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) -
-        ((Finset.univ.filter fun i => q j i = true ∧ x' i = true).card : ℝ) =
+    have hdiff : (subsetCount x (Finset.univ.filter fun i => q j i = true) : ℝ) -
+        (subsetCount x' (Finset.univ.filter fun i => q j i = true) : ℝ) =
         (normInnerProd q x j - normInnerProd q x' j) * Fintype.card ι := by
       have hn : (Fintype.card ι : ℝ) ≠ 0 := by
         have hpos : 0 < hammingDist x x' := by omega
@@ -422,12 +422,13 @@ private theorem countingQueryVec_paired_eq {Q ι X : Type*} [Fintype ι] [Decida
     (w₀ : X) (q : Q → X → Bool) (c : Fin m → Bool) (j : Q) :
     (Fintype.card ι : ℝ) * countingQueryVec q
         (padDataset pos w₀ fun k => (e (if c k then Sum.inl k else Sum.inr k)).val) j =
-      ((Finset.univ.filter fun s : S => q j s.val = true ∧ pairedIndicator e c s = true).card : ℝ) +
+      (subsetCount (pairedIndicator e c) (Finset.univ.filter fun s : S => q j s.val = true) : ℝ) +
         ((Finset.univ.map pos)ᶜ.filter fun _ => q j w₀ = true).card := by
   set y : Fin m → X := fun k => (e (if c k then Sum.inl k else Sum.inr k)).val
   have hcard := card_filter_padDataset pos w₀ y (fun x => q j x = true)
   have hbij : (Finset.univ.filter fun k : Fin m => q j (y k) = true).card =
-      (Finset.univ.filter fun s : S => q j s.val = true ∧ pairedIndicator e c s = true).card := by
+      subsetCount (pairedIndicator e c) (Finset.univ.filter fun s : S => q j s.val = true) := by
+    rw [subsetCount_apply, Finset.filter_filter]
     simp only [Finset.card_filter]
     rw [← Equiv.sum_comp e, Fintype.sum_sum_type, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun k _ => ?_
@@ -718,18 +719,9 @@ theorem singularValues_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype
         ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩ ≤
       partialDiscrepancy ((queryMatrix qT).submatrix id (Subtype.val : S → X)) := by
     rw [hmat]
-    have h1 := sqrt_div_ten_mul_singularValues_le_partialDiscrepancy
-      ((queryMatrix q).submatrix (Subtype.val : T → Q) (Subtype.val : S → X))
-    have hconst : (1 / 10 : ℝ) * Real.sqrt ((S.card : ℝ) / T.card) ≤
-        Real.sqrt ((Fintype.card S : ℝ) / (10 * Fintype.card T)) := by
-      rw [Fintype.card_coe, Fintype.card_coe,
-        ← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 10), ← Real.sqrt_mul (by positivity)]
-      refine Real.sqrt_le_sqrt ?_
-      have hnn : 0 ≤ (S.card : ℝ) / T.card := by positivity
-      rw [div_mul_eq_div_div_swap]
-      linarith
-    exact (mul_le_mul_of_nonneg_right hconst
-      (Cslib.ForMathlib.Matrix.singularValues_nonneg _ _)).trans h1
+    simpa only [Fintype.card_coe] using
+      singularValues_mul_sqrt_le_partialDiscrepancy
+        ((queryMatrix q).submatrix (Subtype.val : T → Q) (Subtype.val : S → X))
   have h58 := (hM.map res).partialDiscrepancy_div_two_mul_card_le (q := qT) hδ hα0 hparam
     (fun x => (hacc x).trans (by
       rw [PMF.toOuterMeasure_map_apply]
