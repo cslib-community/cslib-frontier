@@ -47,7 +47,10 @@ register_result "fortnow-two-queries-uniform-characterization" where
     It passed all six points and required two page fixes, which commit 571d9d5a69 applies with \
     its wording suggestions; a delta check by the same agent passed there \
     (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8208168676). \
-    It did not inspect the Lean proofs or rendered page images."
+    After review, commit 02c97f847a changed the word code behind firstLang, and a delta check \
+    by the same agent passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8213522229). \
+    The checks did not inspect the Lean proofs or rendered page images."
   scope := "twoQueryHypothesis_iff_exists_finds is Theorem 15, under the hypotheses of \
     Theorem 1 named below: P^{NP[2]} ⊆ P^{NP[1]} (the \
     two-queries hypothesis TwoQueryHypothesis, equivalent to the paper's (a) since one query is \
