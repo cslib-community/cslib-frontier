@@ -7,7 +7,8 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.VolumeOrder
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Analysis.Analytic.Order
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 import Mathlib.Analysis.SpecialFunctions.Complex.Analytic
@@ -31,7 +32,9 @@ import Mathlib.Analysis.Calculus.Deriv.MeanValue
 * `IsAbsPowerChart.tendsto_sublevel` gives the leading constant in the small-threshold
   volume asymptotic. Dividing the sublevel length by the threshold to the power `1/n`
   gives a limit of twice the derivative of the inverse coordinate at zero.
-* `IsAbsPowerChart.volumeOrder` gives multiplicity one and the reciprocal exponent.
+
+At such a zero, `hasVolumeOrder_unit_mul_abs_sub_rpow` already gives exponent `1 / n`
+and multiplicity one. This file gives the exact sublevel length and its leading constant.
 -/
 
 public section
@@ -208,46 +211,6 @@ private theorem exact_volume (hn : 0 < n)
   rw [heq, Real.volume_Icc, ENNReal.toReal_ofReal (sub_nonneg.mpr (hm.monotoneOn ht₁ ht₂ hle))]
   exact ⟨rfl, rfl⟩
 
-private theorem vol_asymptotic (hn : 0 < n) (hv : AnalyticAt ℝ v 0) (hp : 0 < deriv v 0)
-    (he : ∀ᶠ ε : ℝ in 𝓝[>] 0,
-      let t := ε ^ ((n : ℝ)⁻¹)
-      sublevelVolume K w r ε = ENNReal.ofReal (v t - v (-t)) ∧
-      (sublevelVolume K w r ε).toReal = v t - v (-t)) :
-    VolumeBounds K w r ((n : ℝ)⁻¹) 0 ∧
-    Tendsto (fun ε : ℝ => (sublevelVolume K w r ε).toReal / ε ^ ((n : ℝ)⁻¹))
-      (𝓝[>] 0) (𝓝 (2 * deriv v 0)) := by
-  let l := (n : ℝ)⁻¹
-  have hl : 0 < l := by unfold l; positivity
-  have ht : Tendsto (fun ε : ℝ => ε ^ l) (𝓝[>] 0) (𝓝[≠] 0) := by
-    have h := (Real.continuousAt_rpow_const 0 _ (Or.inr hl.le)).tendsto
-    rw [Real.zero_rpow hl.ne'] at h
-    refine tendsto_nhdsWithin_iff.mpr ⟨h.mono_left nhdsWithin_le_nhds, ?_⟩
-    filter_upwards [self_mem_nhdsWithin] with ε hε
-    exact (Real.rpow_pos_of_pos hε l).ne'
-  have hd := hv.differentiableAt.hasDerivAt
-  have hm : HasDerivAt (fun t => v (-t)) (deriv v 0 * -1) 0 := by
-    have hd' : HasDerivAt v (deriv v 0) (-0) := by rwa [neg_zero]
-    exact hd'.comp 0 (hasDerivAt_id' (0 : ℝ)).neg
-  have hd' : HasDerivAt (fun t => v t - v (-t)) (2 * deriv v 0) 0 := by
-    rw [show 2 * deriv v 0 = deriv v 0 - deriv v 0 * -1 by ring]
-    exact hd.sub hm
-  have hlim : Tendsto (fun ε : ℝ => (sublevelVolume K w r ε).toReal / ε ^ l)
-      (𝓝[>] 0) (𝓝 (2 * deriv v 0)) := by
-    apply (hd'.tendsto_slope_zero.comp ht).congr'
-    filter_upwards [he] with ε hε
-    simp only [Function.comp_apply, smul_eq_mul, zero_add, neg_zero, sub_self, sub_zero,
-      div_eq_inv_mul, hε.2, l]
-  refine ⟨⟨deriv v 0, 3 * deriv v 0, hp, by linarith, ?_⟩, hlim⟩
-  have hh := hlim.eventually (Ioo_mem_nhds (show deriv v 0 < 2 * deriv v 0 by linarith)
-    (show 2 * deriv v 0 < 3 * deriv v 0 by linarith))
-  filter_upwards [he, hh, self_mem_nhdsWithin] with ε he' hh' hp'
-  have hε := Real.rpow_pos_of_pos (show 0 < ε from hp') l
-  have heq : ENNReal.ofReal (sublevelVolume K w r ε).toReal = sublevelVolume K w r ε := by
-    rw [he'.2, ← he'.1]
-  simp only [pow_zero, mul_one]
-  exact ⟨(ENNReal.ofReal_le_ofReal ((lt_div_iff₀ hε).mp hh'.1).le).trans_eq heq,
-    heq.symm.trans_le (ENNReal.ofReal_le_ofReal ((div_lt_iff₀ hε).mp hh'.2).le)⟩
-
 private theorem widths (H : IsAbsPowerChart K w n v) :
     ∀ᶠ r : ℝ in 𝓝[>] 0, ∀ᶠ ε : ℝ in 𝓝[>] 0,
       let t := ε ^ ((n : ℝ)⁻¹)
@@ -267,13 +230,27 @@ to twice the slope of the chart at zero. -/
 theorem IsAbsPowerChart.tendsto_sublevel (H : IsAbsPowerChart K w n v) :
     ∀ᶠ r : ℝ in 𝓝[>] 0,
       Tendsto (fun ε : ℝ => (sublevelVolume (fun x => |K x|) w r ε).toReal /
-        ε ^ ((n : ℝ)⁻¹)) (𝓝[>] 0) (𝓝 (2 * deriv v 0)) :=
-  (widths H).mono fun _ hr => (vol_asymptotic H.pos H.analytic H.slope hr).2
-
-/-- The chart gives reciprocal exponent and multiplicity one. -/
-theorem IsAbsPowerChart.volumeOrder (H : IsAbsPowerChart K w n v) :
-    HasVolumeOrder (fun x => |K x|) w ((n : ℝ)⁻¹) 1 :=
-  ⟨by positivity, by decide,
-    (widths H).mono fun _ hr => (vol_asymptotic H.pos H.analytic H.slope hr).1⟩
+        ε ^ ((n : ℝ)⁻¹)) (𝓝[>] 0) (𝓝 (2 * deriv v 0)) := by
+  have hn := H.pos
+  let l := (n : ℝ)⁻¹
+  have hl : 0 < l := by unfold l; positivity
+  have ht : Tendsto (fun ε : ℝ => ε ^ l) (𝓝[>] 0) (𝓝[≠] 0) := by
+    have h := (Real.continuousAt_rpow_const 0 _ (Or.inr hl.le)).tendsto
+    rw [Real.zero_rpow hl.ne'] at h
+    refine tendsto_nhdsWithin_iff.mpr ⟨h.mono_left nhdsWithin_le_nhds, ?_⟩
+    filter_upwards [self_mem_nhdsWithin] with ε hε
+    exact (Real.rpow_pos_of_pos hε l).ne'
+  have hd := H.analytic.differentiableAt.hasDerivAt
+  have hm : HasDerivAt (fun t => v (-t)) (deriv v 0 * -1) 0 := by
+    have hd' : HasDerivAt v (deriv v 0) (-0) := by rwa [neg_zero]
+    exact hd'.comp 0 (hasDerivAt_id' (0 : ℝ)).neg
+  have hd' : HasDerivAt (fun t => v t - v (-t)) (2 * deriv v 0) 0 := by
+    rw [show 2 * deriv v 0 = deriv v 0 - deriv v 0 * -1 by ring]
+    exact hd.sub hm
+  filter_upwards [widths H] with r he
+  apply (hd'.tendsto_slope_zero.comp ht).congr'
+  filter_upwards [he] with ε hε
+  simp only [Function.comp_apply, smul_eq_mul, zero_add, neg_zero, sub_self, sub_zero,
+    div_eq_inv_mul, hε.2, l]
 
 end Cslib.MachineLearning

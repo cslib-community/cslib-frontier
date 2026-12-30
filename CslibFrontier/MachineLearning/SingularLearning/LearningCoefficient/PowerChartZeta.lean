@@ -135,7 +135,7 @@ theorem IsAbsPowerChart.continuation (H : IsAbsPowerChart K w n v)
   filter_upwards [H.intervals] with r ⟨a,b,ha,hb,hl,hu,he⟩
   have hc : ContinuousOn (deriv v) (Icc (-a) b) :=
     fun t ht => (he t ht).1.deriv.continuousAt.continuousWithinAt
-  obtain ⟨F,E,hF⟩ := exists_abs_cpow_expansion ha hb
+  obtain ⟨F,E,hF⟩ := exists_abs_cpow_expansion_of_hasFPowerSeriesAt ha hb
     (hc.integrableOn_Icc.mono_set Ioo_subset_Icc_self) hq
   refine ⟨fun z => F (n * z), ?_, fun z hz => ?_⟩
   · have heq : (fun k : ℕ => ((k : ℂ) + 1) * (p.coeff (k+1) : ℂ) / n) =

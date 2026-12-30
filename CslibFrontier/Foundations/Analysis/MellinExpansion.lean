@@ -32,10 +32,10 @@ For a density extended by zero outside `(0, a]`, the one-sided integral is Mathl
 
 * `exists_cpow_expansion` continues a one-sided integral and gives its exact
   domain of convergence. Subtracting successive terms moves the Mellin strip to the left.
-* `exists_abs_cpow_expansion_of_isBigO` allows independent expansions on the two sides.
+* `exists_abs_cpow_expansion` allows independent expansions on the two sides.
   The residues add, but convergence requires both integrals to converge.
-* `exists_abs_cpow_expansion` specializes to an analytic density at zero. Reflection
-  cancels the odd coefficients even when the interval is asymmetric.
+* `exists_abs_cpow_expansion_of_hasFPowerSeriesAt` specializes to an analytic density at zero.
+  Reflection cancels the odd coefficients even when the interval is asymmetric.
 
 ## References
 
@@ -43,8 +43,9 @@ These are independent formulations for Lebesgue integrals on finite intervals.
 * [FlajoletGourdonDumas1995], Theorem 3(i), p. 16. The Mellin parameter here is z + 1.
   We assume approximations to all orders in nonnegative integer powers, without logarithms,
   and determine the exact convergence region as well as the principal parts.
-* [GelfandShilov1959], vol. 1, Chapter I, §3, item 2, pp. 68 to 71. We subtract powers
-  from integrable densities with separate expansions on the two sides of zero.
+* [GelfandShilov1959], vol. 1, Chapter I, §3, item 2, pp. 68 to 71, on the two half-lines,
+  and item 3, pp. 72 to 73, on even and odd combinations. We subtract powers from
+  integrable densities with separate expansions on the two sides of zero.
   The statements concern scalar integrals and do not assert distributional identities.
 -/
 
@@ -458,7 +459,7 @@ private theorem Data.pair (H : Data a f c) {g : ℝ → ℂ} (J : Data b g d) :
 
 /-- Independent right and reflected left jets add for residues. Lebesgue
 convergence requires both regions even when a residue cancels. -/
-theorem exists_abs_cpow_expansion_of_isBigO (ha : 0 < a) (hb : 0 < b)
+theorem exists_abs_cpow_expansion (ha : 0 < a) (hb : 0 < b)
     (hi : IntegrableOn f (Ioo (-a) b))
     (hc : ∀ N : ℕ, (fun t : ℝ => f t - ∑ k ∈ Finset.range N, c k * (t : ℂ) ^ k)
       =O[𝓝[>] 0] (fun t : ℝ => t ^ N))
@@ -545,7 +546,7 @@ private theorem common_expansion (ha : 0 < a) (hb : 0 < b)
     change ‖remn g d N t‖ ≤ C * ‖t ^ N‖
     rw [e]
     simpa [remn, norm_pow] using ht
-  obtain ⟨F, hF, _, he⟩ := exists_abs_cpow_expansion_of_isBigO ha hb hi hc hd
+  obtain ⟨F, hF, _, he⟩ := exists_abs_cpow_expansion ha hb hi hc hd
   have hcd : c + d = fun k => (1 + (-1 : ℂ) ^ k) * c k := by
     ext k
     simp [d, add_mul]
@@ -555,7 +556,7 @@ private theorem common_expansion (ha : 0 < a) (hb : 0 < b)
     fun k _ => by linarith [Nat.cast_nonneg (α := ℝ) k]⟩
 
 /-- An analytic germ with integrable tails supplies the asymptotic coefficients. -/
-theorem exists_abs_cpow_expansion {a b : ℝ} {h : ℝ → ℝ}
+theorem exists_abs_cpow_expansion_of_hasFPowerSeriesAt {a b : ℝ} {h : ℝ → ℝ}
     {p : FormalMultilinearSeries ℝ ℝ ℝ} (ha : 0 < a) (hb : 0 < b)
     (hi : IntegrableOn h (Ioo (-a) b)) (hp : HasFPowerSeriesAt h p 0) :
     ∃ F : ℂ → ℂ, HasSimpleExpansion F 1
