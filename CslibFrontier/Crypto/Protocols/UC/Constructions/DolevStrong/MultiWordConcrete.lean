@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concre
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.MultiWordOfEUFCMA
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.MultiWordOfEUFCMARealize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -26,7 +27,7 @@ multi-sender, word-state Dolev–Strong broadcast: `multiDSWordProtocol` (and
 `UC.compose multiDSHybrid fMultiSyncSigWord.toProtocol`) with `multiDSWordSim` against
 `fMultiBCWord`, and `multiDSWordProtocolOfEUFCMA` over `fMultiSyncNet` with
 `multiDSWordSimOfEUFCMA`. Complements `DolevStrong.Concrete` (reusing `DSThresholdWithin`) without
-duplicating `MultiWordState`, `MultiWordSim`, or `MultiWordOfEUFCMA`.
+duplicating `MultiWordState`, `MultiWordSim`, `MultiWordOfEUFCMA`, or `MultiWordOfEUFCMARealize`.
 
 ## Model and scope
 Fixed-`n`, fixed-`t`, static-corruption, pull-based, monolithic-state UC port model with unbounded
@@ -34,7 +35,8 @@ local computation (`#6043`, `#11047`); no equivalence with ITM UC [Canetti2020] 
 `multiDSHybrid` omits the two-value relay cap and `O(n²)` bound of [DolevStrong1983], §4, Thm. 3.
 `Machine.IsBounded`/`ucWithinCalls` charge `1` per external query and private coin;
 `Machine.IsExtQueryBounded` charges external queries only. Because `multiDSWordSim` handles
-`.inr (.inr _)` purely, `multiDSWordSimOfEUFCMA` stays `IsExtQueryBounded 2` (`0` if `cap κ = 0` or
+`.inr (.inr _)` purely, `multiDSWordSimOfEUFCMA` stays `IsExtQueryBounded 2` (see
+`isQueryBounded_multiDSWordSimOfEUFCMA` in `MultiWordOfEUFCMARealize`; `0` if `cap κ = 0` or
 `C = Finset.univ`). `multiDSWordOfEUFCMA_indistinguishableWithin_of_eufCma_of_reduction_within` is a
 conditional algebraic transfer helper (`#5285`, **not** a standalone computational theorem) assuming
 forger-class admissibility of `multiSyncSigForger`; see `multiDSWordOfEUFCMA_close_of_card_le` and
@@ -52,9 +54,9 @@ In `Cslib.Crypto.Protocols.UC.DolevStrong`:
 * **Budgets:** `multiDSHybrid_isBounded`, `multiDSHybrid_isBounded_zero`,
   `not_isExtQueryBounded_one_multiDSHybrid`,
   `compose_multiDSHybrid_fMultiSyncSigWord_isBounded_zero`, `multiDSWordSim_isBounded_zero`,
-  `not_isExtQueryBounded_one_multiDSWordSim`,
-  `multiDSWordSimOfEUFCMA_isExtQueryBounded`, `multiDSWordSimOfEUFCMA_isExtQueryBounded_zero`,
-  `not_isExtQueryBounded_one_multiDSWordSimOfEUFCMA`.
+  `not_isExtQueryBounded_one_multiDSWordSim`, `multiDSWordSimOfEUFCMA_isExtQueryBounded_zero`,
+  `not_isExtQueryBounded_one_multiDSWordSimOfEUFCMA` (complementing
+  `isQueryBounded_multiDSWordSimOfEUFCMA` in `MultiWordOfEUFCMARealize`).
 * **Hybrid realization:** `multiDSWord_indistinguishableWithin_dummy_of_card_le`,
   `multiDSWord_indistinguishableWithin_of_card_le`,
   `multiDSWord_compose_indistinguishableWithin_of_card_le`,
@@ -265,53 +267,13 @@ theorem not_isExtQueryBounded_one_multiDSWordSim (n t : ℕ) (cap msgCap : ℕ �
   simp only [Pure.pure, Sum.elim_inr, Nat.sub_self] at hc
   exact Nat.not_succ_le_zero 0 (IsCostBounded.liftBind_iff.mp hc).1
 
-private theorem multiDSWordSimOfEUFCMA_ext_of {n t b : ℕ} (S : WordSignatureScheme)
-    (cap msgCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (hstep : (multiDSWordSim n t cap msgCap κ C).IsExtQueryBounded b) :
-    (multiDSWordSimOfEUFCMA S n t cap msgCap κ C).IsExtQueryBounded b := by
-  rintro (p | (dq | sq)) ⟨stS, tbl⟩
-  · change ProbOracleComp.IsQueryBounded (Equiv.prodAssoc _ _ _ <$>
-      (multiDSWordSim n t cap msgCap κ C).runFrom ((fun a => (outerReply a, stS)) <$>
-        queryNet (.inl p)) tbl) b
-    uc_norm [queryNet, multiDSWordSim]
-    exact .pure _ b
-  · change ProbOracleComp.IsQueryBounded (Equiv.prodAssoc _ _ _ <$> (multiDSWordSim n t cap msgCap κ
-      C).runFrom ((fun a => (outerReply a, stS)) <$> queryNet (.inr (.inl dq))) tbl) b
-    uc_norm [queryNet, isCostBounded_map_iff]
-    exact hstep (.inr (.inl dq)) tbl
-  · refine (isCostBounded_map_iff _ _ _).mpr ((?_ : ∀ {α : Type} (prog : ProbOracleComp
-        (netSpec (MultiSyncSigIdealQ n) (SyncSigIdealR n)) α) (t₀ : MultiDSWordSimState n),
-        ProbOracleComp.IsQueryBounded ((multiDSWordSim n t cap msgCap κ C).runFrom (liftSubNet
-          (In := DSIn n) (Out := DSOut) (NetQ := MultiDSNetQ n) (NetR := DSNetR) prog) t₀) b) _ tbl)
-    intro α prog
-    induction prog using ProbOracleComp.induction with
-    | pure _ => exact fun _ => .pure _ b
-    | sample_bind k _ ih =>
-      intro t₀
-      uc_norm [liftSubNet, ProbOracleComp.sample, ProbComp.unifFin, OracleComp.interpret_bind,
-        OracleComp.substitute_query, OracleComp.interpret_query, OracleComp.sumHandler_inl,
-        Machine.runFrom_query_inl]
-      exact .liftBind (Sum.inl k) _ b fun a => ih a t₀
-    | query_bind r _ ih =>
-      intro t₀
-      uc_norm [liftSubNet, ProbOracleComp.query, OracleComp.interpret_bind,
-        OracleComp.interpret_query, OracleComp.sumHandler_inr, queryNet, bind_map_left]
-      exact (ext_le_total (multiDSWordSim_inr_inr_zero (t := t) cap msgCap κ C r
-        t₀)).bind_zero_left fun y => ih (subReply y.1) y.2
-
-/-- `multiDSWordSimOfEUFCMA` makes at most `2` external `fMultiBCWord` queries per activation. -/
-theorem multiDSWordSimOfEUFCMA_isExtQueryBounded (S : WordSignatureScheme) (n t : ℕ)
-    (cap msgCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
-    (multiDSWordSimOfEUFCMA S n t cap msgCap κ C).IsExtQueryBounded 2 :=
-  multiDSWordSimOfEUFCMA_ext_of S cap msgCap κ C (Machine.IsBounded.isExtQueryBounded
-    (by simpa only [Polynomial.eval_ofNat] using multiDSWordSim_polyBounded n t cap msgCap κ C))
-
 /-- At `cap κ = 0 ∨ C = Finset.univ`, `multiDSWordSimOfEUFCMA` makes `0` external queries. -/
 theorem multiDSWordSimOfEUFCMA_isExtQueryBounded_zero (S : WordSignatureScheme) (n t : ℕ)
     (cap msgCap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin n)} (h : cap κ = 0 ∨ C = Finset.univ) :
-    (multiDSWordSimOfEUFCMA S n t cap msgCap κ C).IsExtQueryBounded 0 :=
-  multiDSWordSimOfEUFCMA_ext_of S cap msgCap κ C
-    (multiDSWordSim_isBounded_zero n t cap msgCap κ h).isExtQueryBounded
+    (multiDSWordSimOfEUFCMA S n t cap msgCap κ C).IsExtQueryBounded 0 := fun q s =>
+  isCostBounded_multiDSWordSimOfEUFCMA_of_step (cost := fun _ => 1) (g := fun _ => 0)
+    (fun u st => (multiDSWordSim_isBounded_zero n t cap msgCap κ h).isExtQueryBounded
+      (.inr (.inl u)) st) q s fun _ _ => le_rfl
 
 /-- Tightness at `0 < cap κ`, `C ≠ Finset.univ`: not `IsExtQueryBounded 1`. -/
 theorem not_isExtQueryBounded_one_multiDSWordSimOfEUFCMA (S : WordSignatureScheme) (n t : ℕ)

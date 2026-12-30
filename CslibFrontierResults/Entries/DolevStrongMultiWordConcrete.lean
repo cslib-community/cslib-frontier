@@ -27,7 +27,6 @@ register_result "uc-dolevstrong-multiword-concrete-budgets" where
     DolevStrong.compose_multiDSHybrid_fMultiSyncSigWord_isBounded_zero,
     DolevStrong.multiDSWordSim_isBounded_zero,
     DolevStrong.not_isExtQueryBounded_one_multiDSWordSim,
-    DolevStrong.multiDSWordSimOfEUFCMA_isExtQueryBounded,
     DolevStrong.multiDSWordSimOfEUFCMA_isExtQueryBounded_zero,
     DolevStrong.not_isExtQueryBounded_one_multiDSWordSimOfEUFCMA
   ]
@@ -35,9 +34,10 @@ register_result "uc-dolevstrong-multiword-concrete-budgets" where
   scope := "Library-original per-activation call and external-query bounds in the fixed-n, \
     fixed-t, static-corruption, pull-based, monolithic-state UC port model for multi-session \
     word-state Dolev-Strong (multiDSHybrid, UC.compose with fMultiSyncSigWord, multiDSWordSim, \
-    and multiDSWordSimOfEUFCMA). Machine.IsBounded charges 1 per external query and 1 per private \
-    coin; Machine.IsExtQueryBounded charges external queries only. Does not formalize Dolev-Strong \
-    1983 O(n^2) message complexity."
+    and the 0-query drop and 1-query lower bound for multiDSWordSimOfEUFCMA, complementing \
+    isQueryBounded_multiDSWordSimOfEUFCMA in MultiWordOfEUFCMARealize). Machine.IsBounded charges \
+    1 per external query and 1 per private coin; Machine.IsExtQueryBounded charges external \
+    queries only. Does not formalize Dolev-Strong 1983 O(n^2) message complexity."
 
 register_result "uc-dolevstrong-multiword-concrete-realization" where
   title := "Concrete UC realization and conditional EUF-CMA transfer for multi-word Dolev-Strong"
