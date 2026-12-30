@@ -68,7 +68,7 @@ private theorem idealExperiment_eq_half_of_surj {m : ℕ} (φ : BitString m →+
 def constFalseFamily : NC0PRGFamily :=
   NC0PRGFamily.ofLocality (fun n => n ^ 2) (fun _ _ _ => false) 0 2 (by norm_num)
     eventually_floor_sq (by fun_prop)
-    (fun _ _ => ⟨∅, by simp, fun _ _ _ => rfl⟩)
+    (fun _ _ => by simp [BitString.essVars_const_false])
     (by
       have heq : (fun p : ℕ × List Bool =>
           List.ofFn (fun _ : Fin (p.1 ^ 2) => false)) =
@@ -150,15 +150,16 @@ def copySeedFamily : NC0PRGFamily :=
     eventually_floor_sq (by fun_prop)
     (fun n j => by
       by_cases hj : j.val < n
-      · refine ⟨{⟨j.val, hj⟩}, by simp, fun x y hxy => ?_⟩
-        simp only [copySeedEval, dite_eq_left hj]
-        exact hxy ⟨j.val, hj⟩ (by simp)
+      · have heq : (fun x => copySeedEval n x j) = fun x => x ⟨j.val, hj⟩ :=
+          funext fun x => by simp only [copySeedEval, dite_eq_left hj]
+        simp [heq, BitString.essVars_coord]
       · by_cases h0 : 0 < n
-        · refine ⟨{⟨0, h0⟩}, by simp, fun x y hxy => ?_⟩
-          simp only [copySeedEval, dite_eq_right hj, dite_eq_left h0]
-          exact hxy ⟨0, h0⟩ (by simp)
-        · refine ⟨∅, by simp, fun x y _ => ?_⟩
-          simp only [copySeedEval, dite_eq_right hj, dite_eq_right h0])
+        · have heq : (fun x => copySeedEval n x j) = fun x => x ⟨0, h0⟩ :=
+            funext fun x => by simp only [copySeedEval, dite_eq_right hj, dite_eq_left h0]
+          simp [heq, BitString.essVars_coord]
+        · have heq : (fun x => copySeedEval n x j) = fun _ => false :=
+            funext fun x => by simp only [copySeedEval, dite_eq_right hj, dite_eq_right h0]
+          simp [heq, BitString.essVars_const_false])
     (by
       have heq : (fun p : ℕ × List Bool =>
           List.ofFn (copySeedEval p.1 (BitString.ofList p.1 p.2))) =
@@ -173,10 +174,12 @@ def copySeedFamily : NC0PRGFamily :=
 /-- **Sharp locality boundary**: `copySeedFamily.eval` does not have locality `0`. -/
 theorem not_hasLocality_zero_copySeed : ¬ HasLocality 0 copySeedFamily.eval := by
   intro h
-  obtain ⟨vars, hcard, hdep⟩ := h 1 ⟨0, by simp [copySeedFamily, NC0PRGFamily.ofLocality]⟩
-  have hempty : vars = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp hcard)
-  have heq := hdep (fun _ => false) (fun _ => true) (by simp [hempty])
-  simp [copySeedFamily, NC0PRGFamily.ofLocality, copySeedEval] at heq
+  have h0 := h 1 ⟨0, by simp [copySeedFamily, NC0PRGFamily.ofLocality]⟩
+  have heq : (fun x => copySeedFamily.eval 1 x
+      ⟨0, by simp [copySeedFamily, NC0PRGFamily.ofLocality]⟩) = fun x : BitString 1 => x 0 :=
+    funext fun x => by simp [copySeedFamily, NC0PRGFamily.ofLocality, copySeedEval]
+  rw [heq, BitString.essVars_coord] at h0
+  simp at h0
 
 /-- **Non-vacuity of `SubExpNC0PRG` (copy-seed)**: `copySeedFamily` is not a sub-exponentially
 secure `NC⁰` PRG, refuted by a `5`-gate XOR (`diff`) circuit testing `y 0 ≠ y n`. -/

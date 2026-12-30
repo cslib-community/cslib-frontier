@@ -14,8 +14,9 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Crypto.Primitives.PRG.NC0
 import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Crypto.Computational.GGM.Circuit
+import CslibFrontier.Crypto.Computational.SubExp.Reduction
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Reduction
-import CslibFrontier.Crypto.Primitives.PuncturablePRF.SubExp
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 
 /-!
@@ -30,7 +31,7 @@ sub-exponential length-doubling PRG, and hence directly from `Cslib.Crypto.PRG.S
 
 Reusing `Garbling.advantage_realGame_simGame_le`, `PRF.advantage_label`,
 `PointPermute.eval_prvView`, `PointPermute.eval_simWord`, `PointPermute.slotTweak_injective`, and
-`PuncturablePRF.ggm_multiQuery_advantage_le`:
+`GGM.ggm_multiQuery_advantage_le`:
 
 1. **Bitwise affine-circuit wrapper**: because every gate of a valid conventional circuit has
    strictly distinct argument wires (`A g < B g`), at most one argument slot per gate targets wire
@@ -76,7 +77,10 @@ Reusing `Garbling.advantage_realGame_simGame_le`, `PRF.advantage_label`,
 * [O. Goldreich, S. Goldwasser, S. Micali, *How to construct random functions*][GGM1986]
 * [M. Bellare, V. T. Hoang, P. Rogaway, *Foundations of Garbled Circuits*][BellareHoangRogaway2012]
 * [A. Jain, H. Lin, A. Sahai, *Indistinguishability Obfuscation from Well-Founded
-  Assumptions*][JainLinSahai2021], Theorem 5.5.
+  Assumptions*][JainLinSahai2021], Theorem 5.5 (p. 22, `arXiv:2008.09317v1`).
+
+Built on `CslibFrontier/Crypto/Primitives/Garbling/Scheme.lean` (Karn Seth) and
+`CslibFrontier/Foundations/Data/Nat/NthRootGrowth.lean` (Samuel Schlesinger, Olivia Daniels).
 -/
 
 public section
@@ -414,7 +418,7 @@ private theorem prf_advantage_garbling_reduction_le {k sizeBound : ℕ}
           fun i => g (slotQueries k f i)) :=
     funext fun p => by simp [oracleOfVals, slotQueries, PRF.label]
   simpa only [hview, PMF.map, Function.comp_def, viewBit] using
-    PuncturablePRF.ggm_multiQuery_advantage_le G hG (slotQueries k f) viewBit
+    GGM.ggm_multiQuery_advantage_le G hG (slotQueries k f) viewBit
       ((complexity_comp_le _ (single fun z => D.eval interpretation z 0)).trans <|
         (Nat.add_le_add (complexity_hybridView_le k f F x j key perm R)
           ((complexity_le_of_computes D
@@ -441,7 +445,7 @@ theorem circuitIndistinguishableAt_pointPermute_ggm {k sizeBound : ℕ}
       (prvViewSimWordDist (GGM.eval gen) k f x) := by
   have hatLevel : PRF.atLevel (GGM.eval gen) (k + 1) = GGM.evalBits G := by
     funext key q
-    rw [PRF.atLevel, ← PuncturablePRF.ofFn_ggmEvalBits_eq_eval G hgen key q, BitString.ofList_ofFn]
+    rw [PRF.atLevel, ← GGM.ofFn_ggmEvalBits_eq_eval G hgen key q, BitString.ofList_ofFn]
   have hevalX : BitString.ofList f.val.m (f.val.evalCirc x) =
       (toCircuit f).eval fullInterpretation (BitString.ofList f.val.n x) := by
     conv_lhs => rw [← BitString.ofFn_ofList hx, ← ConventionalCircuit.eval_toCircuit f]
@@ -543,8 +547,7 @@ theorem eventually_circuitIndistinguishableAt_pointPermute_ggm
       Nat.mul_le_mul (Nat.mul_le_mul_right _ hnqcap) (Nat.mul_le_mul_left 16 hqcap)
     dsimp only [ov] at hov_r
     omega
-  obtain ⟨hsz, hadv⟩ := PuncturablePRF.subexp_budget_absorb (r := r) (le_max_left m _) hovTerm
-    hlossTerm
+  obtain ⟨hsz, hadv⟩ := subexp_budget_absorb (r := r) (le_max_left m _) hovTerm hlossTerm
   have hsec : (G (k + 1)).Secure (PRG.IsCircuitTest
       (2 ^ m + (2 * prvViewWidth k f.val.n f.val.m f.val.q + 1) +
         16 * f.val.q * (k + 1) * ((k + 1) * complexity interpretation ⇑(G (k + 1)) + 1)))
@@ -606,13 +609,15 @@ theorem subExpCircuitIndistinguishable_pointPermute_ggm
 scheme over valid conventional circuits. -/
 theorem pointPermute_nc0_isEfficient (G : PRG.NC0PRGFamily) :
     (PointPermute.scheme (GGM.eval G.doublingWord)).IsEfficient encValidCircuit :=
-  PointPermute.scheme_isEfficient (PuncturablePRF.computableInPolyTime_ggmEval_doublingWord G)
+  PointPermute.scheme_isEfficient
+    (GGM.computableInPolyTime_eval G.computableInPolyTime_doublingWord)
 
 /-- `PointPermute.simWord (GGM.eval G.doublingWord)` runs in uniform strict PPT. -/
 theorem pointPermute_nc0_isPPTOn_simWord (G : PRG.NC0PRGFamily) :
     IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
       (fun (k, y, t) => PointPermute.simWord (GGM.eval G.doublingWord) k y t) :=
-  PointPermute.isPPTOn_simWord (PuncturablePRF.computableInPolyTime_ggmEval_doublingWord G)
+  PointPermute.isPPTOn_simWord
+    (GGM.computableInPolyTime_eval G.computableInPolyTime_doublingWord)
 
 /-- **Sub-exponential circuit privacy of point-and-permute Yao garbled circuits from
 `PRG.SubExpNC0PRG`**: for every polynomially bounded family of valid circuits `f` and valid inputs

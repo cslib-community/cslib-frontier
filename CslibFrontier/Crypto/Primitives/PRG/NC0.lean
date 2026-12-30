@@ -11,8 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Crypto.Computational.SubExp.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.Circuit
+public import CslibFrontier.Foundations.BooleanAnalysis.Degree
+public import CslibFrontier.Foundations.Data.BitString.EssentialVars
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
@@ -20,11 +23,12 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Boolean pseudorandom generators in `NC⁰`
 
-Defines constant input locality (`HasLocality`), multilinear integer degree (`HasZDegree`),
+Defines constant input locality (`HasLocality`, via `Cslib.BitString.essVars`), multilinear
+integer degree (`HasZDegree`, via `Cslib.BitString.totalDegree` and `Cslib.BitString.bitVal`),
 uniform polynomial-time `NC⁰` Boolean PRG families with polynomial stretch (`NC0PRGFamily`), and
 the sub-exponential `NC⁰` PRG hardness assumption (`SubExpNC0PRG`), following [JainLinSahai2021]
-(Definition 3.4, Section 3, p. 8, and Theorem 5.5, p. 23) and aligning with the integer-root
-De Morgan circuit security convention of `Cslib.Crypto.PRG.IsSubexponentiallySecure`
+(Definition 2.1, p. 5, and Theorem 5.5, p. 22, `arXiv:2008.09317v1`) and aligning with the
+integer-root De Morgan circuit security convention of `Cslib.Crypto.PRG.IsSubexponentiallySecure`
 [RazborovRudich1997].
 
 Every `c`-local Boolean function depends on at most `c` seed bits, so it admits both a multilinear
@@ -43,7 +47,8 @@ yielding both `IsSubexponentiallySecure` and `SubExpCircuitIndistinguishable`.
 * `Cslib.Crypto.PRG.NC0PRGFamily`: uniform polynomial-time `NC⁰` PRG family with polynomial
   stretch `n ^ τ` (`τ > 1`), constant locality, and multilinear `ℤ`-degree.
 * `Cslib.Crypto.PRG.SubExpNC0PRG`: sub-exponential De Morgan circuit pseudorandomness of an
-  `NC0PRGFamily` ([JainLinSahai2021], Definition 3.4; [RazborovRudich1997], Section 4).
+  `NC0PRGFamily` ([JainLinSahai2021], Definition 2.1, p. 5, and Theorem 5.5, p. 22;
+  [RazborovRudich1997], Section 4).
 * `Cslib.Crypto.PRG.NC0PRGFamily.doublingGen`,
   `Cslib.Crypto.PRG.NC0PRGFamily.doublingWord`: length-doubling generator derived by prefix
   truncation (zero-padded at small seed lengths).
@@ -70,8 +75,12 @@ yielding both `IsSubexponentiallySecure` and `SubExpCircuitIndistinguishable`.
 ## References
 
 * [A. Jain, H. Lin, A. Sahai, *Indistinguishability Obfuscation from Well-Founded
-  Assumptions*][JainLinSahai2021], Definition 3.4 (Section 3, p. 8) and Theorem 5.5 (p. 23).
+  Assumptions*][JainLinSahai2021], Definition 2.1 (p. 5) and Theorem 5.5 (p. 22)
+  (`arXiv:2008.09317v1`).
 * [A. A. Razborov, S. Rudich, *Natural proofs*][RazborovRudich1997], Section 4 (p. 30).
+
+Uses `CslibFrontier/Foundations/Data/Nat/NthRootGrowth.lean` (Samuel Schlesinger, Olivia Daniels)
+and `CslibFrontier/Probability/Uniform.lean` (Karn Seth, Samuel Schlesinger).
 -/
 
 public section
@@ -85,66 +94,51 @@ open scoped BigOperators NNReal
 /-! ### Constant input locality and multilinear `ℤ`-degree -/
 
 /-- A Boolean function family `G : ∀ n, BitString n → BitString (m n)` has **constant input
-locality `c`** when every output bit `j : Fin (m n)` depends on at most `c` input coordinates. -/
+locality `c`** when every output bit `j : Fin (m n)` has at most `c` essential input coordinates
+(`BitString.essVars`). -/
 @[expose] def HasLocality (c : ℕ) {m : ℕ → ℕ}
     (G : ∀ n, BitString n → BitString (m n)) : Prop :=
-  ∀ (n : ℕ) (j : Fin (m n)),
-    ∃ vars : Finset (Fin n), vars.card ≤ c ∧
-      ∀ x y : BitString n, (∀ i ∈ vars, x i = y i) → G n x j = G n y j
+  ∀ (n : ℕ) (j : Fin (m n)), (BitString.essVars (fun x => G n x j)).card ≤ c
 
 /-- Monotonicity of constant input locality. -/
 theorem HasLocality.mono {c₁ c₂ : ℕ} {m : ℕ → ℕ} {G : ∀ n, BitString n → BitString (m n)}
-    (h : HasLocality c₁ G) (hc : c₁ ≤ c₂) : HasLocality c₂ G := fun n j =>
-  let ⟨vars, hcard, hdep⟩ := h n j
-  ⟨vars, hcard.trans hc, hdep⟩
+    (h : HasLocality c₁ G) (hc : c₁ ≤ c₂) : HasLocality c₂ G :=
+  fun n j => (h n j).trans hc
 
 /-- A Boolean function family `G : ∀ n, BitString n → BitString (m n)` has **multilinear
-`ℤ`-degree at most `d`** when every output bit `j : Fin (m n)`, viewed as a `{0, 1}`-valued
-function over `ℤ`, is a `ℤ`-linear combination of square-free monomials of degree at most `d`. -/
+`ℤ`-degree at most `d`** when every output bit `j : Fin (m n)`, read as `0`/`1` in `ℤ` via
+`BitString.bitVal ℤ`, has multilinear total degree at most `d` (`BitString.totalDegree`). -/
 @[expose] def HasZDegree (d : ℕ) {m : ℕ → ℕ}
     (G : ∀ n, BitString n → BitString (m n)) : Prop :=
-  ∀ (n : ℕ) (j : Fin (m n)),
-    ∃ (S : Finset (Finset (Fin n))) (coeff : Finset (Fin n) → ℤ),
-      (∀ s ∈ S, s.card ≤ d) ∧
-      ∀ x : BitString n,
-        (if G n x j then (1 : ℤ) else 0) =
-          ∑ s ∈ S, coeff s * ∏ i ∈ s, (if x i then (1 : ℤ) else 0)
+  ∀ (n : ℕ) (j : Fin (m n)), BitString.totalDegree (fun x => BitString.bitVal ℤ (G n x j)) ≤ d
 
 /-- Monotonicity of multilinear `ℤ`-degree. -/
 theorem HasZDegree.mono {d₁ d₂ : ℕ} {m : ℕ → ℕ} {G : ∀ n, BitString n → BitString (m n)}
-    (h : HasZDegree d₁ G) (hd : d₁ ≤ d₂) : HasZDegree d₂ G := fun n j =>
-  let ⟨S, coeff, hdeg, heval⟩ := h n j
-  ⟨S, coeff, fun s hs => (hdeg s hs).trans hd, heval⟩
+    (h : HasZDegree d₁ G) (hd : d₁ ≤ d₂) : HasZDegree d₂ G :=
+  fun n j => (h n j).trans hd
 
 /-! ### Circuit complexity and multilinear expansion from locality -/
 
-private theorem dependsOn_update {n : ℕ} {i : Fin n} {s : Finset (Fin n)} {f : BooleanFunction n}
-    (hi : i ∉ s) (hdep : ∀ x y : BitString n, (∀ k ∈ insert i s, x k = y k) → f x = f y)
-    (b : Bool) :
-    ∀ x y : BitString n, (∀ k ∈ s, x k = y k) →
-      f (Function.update x i b) = f (Function.update y i b) := fun x y hxy =>
-  hdep _ _ fun k hk => by
-    rcases Finset.mem_insert.mp hk with rfl | hks
-    · simp
-    · simp [ne_of_mem_of_not_mem hks hi, hxy k hks]
-
-/-- Any Boolean function depending only on `vars : Finset (Fin n)` is synthesized over the De
-Morgan basis with at most `5 * 2 ^ vars.card - 4` gates. -/
-private theorem synthesis_of_dependsOn {n : ℕ} (vars : Finset (Fin n)) (f : BooleanFunction n)
-    (hdep : ∀ x y : BitString n, (∀ i ∈ vars, x i = y i) → f x = f y) :
+/-- Any Boolean function whose essential variables lie in `vars : Finset (Fin n)` is synthesized
+over the De Morgan basis with at most `5 * 2 ^ vars.card - 4` gates. -/
+private theorem synthesis_of_essVars_subset {n : ℕ} (vars : Finset (Fin n)) (f : BooleanFunction n)
+    (hsub : BitString.essVars f ⊆ vars) :
     Synthesis interpretation (inputs n) {f} (5 * 2 ^ vars.card - 4) := by
   classical
   induction vars using Finset.induction_on generalizing f with
   | empty =>
     have hconst : f = fun _ => f (fun _ => false) :=
-      funext fun x => hdep x (fun _ => false) (by simp)
+      funext fun x => BitString.eq_of_agree_on_essVars f fun i hi => absurd (hsub hi) (by simp)
     rw [hconst, Finset.card_empty, pow_zero]
     exact Synthesis.const (f fun _ => false)
   | insert i s hi ih =>
     let fT : BooleanFunction n := fun x => f (Function.update x i true)
     let fF : BooleanFunction n := fun x => f (Function.update x i false)
-    have hT := ih fT (dependsOn_update hi hdep true)
-    have hF := ih fF (dependsOn_update hi hdep false)
+    have hstep (b : Bool) : BitString.essVars (fun x => f (Function.update x i b)) ⊆ s :=
+      (BitString.essVars_cofactor_subset f i b).trans
+        ((Finset.erase_subset_erase i hsub).trans (Finset.erase_insert hi).le)
+    have hT := ih fT (hstep true)
+    have hF := ih fF (hstep false)
     have hxi : Synthesis interpretation (inputs n) {fun x => x i} 0 :=
       Synthesis.of_mem ⟨i, rfl⟩
     have hcomb := (hxi.and hT).or (hxi.not.and hF)
@@ -161,10 +155,10 @@ private theorem synthesis_of_dependsOn {n : ℕ} (vars : Finset (Fin n)) (f : Bo
 `5 * 2 ^ c`. -/
 theorem HasLocality.complexity_coord_le {c : ℕ} {m : ℕ → ℕ}
     {G : ∀ n, BitString n → BitString (m n)} (h : HasLocality c G) (n : ℕ) (j : Fin (m n)) :
-    complexity interpretation (single fun x => G n x j) ≤ 5 * 2 ^ c := by
-  obtain ⟨vars, hcard, hdep⟩ := h n j
-  exact ((synthesis_of_dependsOn vars (fun x => G n x j) hdep).complexity_le.trans
-    (Nat.sub_le _ _)).trans (Nat.mul_le_mul_left 5 (Nat.pow_le_pow_right (by omega) hcard))
+    complexity interpretation (single fun x => G n x j) ≤ 5 * 2 ^ c :=
+  ((synthesis_of_essVars_subset (BitString.essVars fun x => G n x j) (fun x => G n x j)
+    Subset.rfl).complexity_le.trans (Nat.sub_le _ _)).trans
+    (Nat.mul_le_mul_left 5 (Nat.pow_le_pow_right (by omega) (h n j)))
 
 /-- A `c`-local Boolean family has De Morgan circuit complexity at most `m n * (5 * 2 ^ c)`. -/
 theorem HasLocality.complexity_le {c : ℕ} {m : ℕ → ℕ}
@@ -174,78 +168,21 @@ theorem HasLocality.complexity_le {c : ℕ} {m : ℕ → ℕ}
   refine (Finset.sum_le_sum fun j _ => h.complexity_coord_le n j).trans_eq ?_
   simp
 
-/-- Any Boolean function depending only on `vars : Finset (Fin n)` admits a multilinear
-`ℤ`-polynomial expansion over subsets of `vars`. -/
-private theorem exists_multilinear_of_dependsOn {n : ℕ} (vars : Finset (Fin n))
-    (f : BooleanFunction n) (hdep : ∀ x y : BitString n, (∀ i ∈ vars, x i = y i) → f x = f y) :
-    ∃ coeff : Finset (Fin n) → ℤ, ∀ x : BitString n,
-      (if f x then (1 : ℤ) else 0) =
-        ∑ s ∈ vars.powerset, coeff s * ∏ i ∈ s, (if x i then (1 : ℤ) else 0) := by
-  classical
-  induction vars using Finset.induction_on generalizing f with
-  | empty =>
-    refine ⟨fun _ => if f (fun _ => false) then 1 else 0, fun x => ?_⟩
-    rw [Finset.powerset_empty, Finset.sum_singleton, Finset.prod_empty, mul_one,
-      hdep x (fun _ => false) (by simp)]
-  | insert a s ha ih =>
-    obtain ⟨cT, hcT⟩ := ih (fun x => f (Function.update x a true)) (dependsOn_update ha hdep true)
-    obtain ⟨cF, hcF⟩ := ih (fun x => f (Function.update x a false)) (dependsOn_update ha hdep false)
-    refine ⟨fun t => if a ∈ t then cT (t.erase a) - cF (t.erase a) else cF t, fun x => ?_⟩
-    rw [Finset.powerset_insert, Finset.sum_union]
-    · have h1 :
-          ∑ t ∈ s.powerset,
-            (if a ∈ t then cT (t.erase a) - cF (t.erase a) else cF t) *
-              ∏ i ∈ t, (if x i then (1 : ℤ) else 0) =
-            ∑ t ∈ s.powerset, cF t * ∏ i ∈ t, (if x i then (1 : ℤ) else 0) :=
-        Finset.sum_congr rfl fun t ht => by
-          have hat : a ∉ t := fun h => ha (Finset.mem_powerset.mp ht h)
-          simp [hat]
-      have h2 :
-          ∑ t ∈ s.powerset.image (insert a),
-            (if a ∈ t then cT (t.erase a) - cF (t.erase a) else cF t) *
-              ∏ i ∈ t, (if x i then (1 : ℤ) else 0) =
-            (if x a then (1 : ℤ) else 0) *
-              ∑ t ∈ s.powerset, (cT t - cF t) * ∏ i ∈ t, (if x i then (1 : ℤ) else 0) := by
-        rw [Finset.sum_image, Finset.mul_sum]
-        · refine Finset.sum_congr rfl fun t ht => ?_
-          have hat : a ∉ t := fun h => ha (Finset.mem_powerset.mp ht h)
-          rw [ite_eq_left (Finset.mem_insert_self a t), Finset.erase_insert hat,
-            Finset.prod_insert hat]
-          ring
-        · intro t₁ ht₁ t₂ ht₂ heq
-          have ha₁ : a ∉ t₁ := fun h => ha (Finset.mem_powerset.mp ht₁ h)
-          have ha₂ : a ∉ t₂ := fun h => ha (Finset.mem_powerset.mp ht₂ h)
-          rw [← Finset.erase_insert ha₁, ← Finset.erase_insert ha₂, heq]
-      rw [h1, h2]
-      have hsub :
-          ∑ t ∈ s.powerset, (cT t - cF t) * ∏ i ∈ t, (if x i then (1 : ℤ) else 0) =
-            (if f (Function.update x a true) then (1 : ℤ) else 0) -
-              (if f (Function.update x a false) then (1 : ℤ) else 0) := by
-        rw [hcT x, hcF x, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun t _ => by ring
-      rw [← hcF x, hsub]
-      have hu : Function.update x a (x a) = x := Function.update_eq_self a x
-      cases hxa : x a <;> (rw [hxa] at hu; simp [hu])
-    · rw [Finset.disjoint_left]
-      intro t ht₁ ht₂
-      obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp ht₂
-      exact ha (Finset.mem_powerset.mp ht₁ (Finset.mem_insert_self a u))
-
 /-- Every `c`-local Boolean family has multilinear `ℤ`-degree at most `c`. -/
 theorem HasLocality.hasZDegree {c : ℕ} {m : ℕ → ℕ}
-    {G : ∀ n, BitString n → BitString (m n)} (h : HasLocality c G) : HasZDegree c G := by
-  intro n j
-  obtain ⟨vars, hcard, hdep⟩ := h n j
-  obtain ⟨coeff, hcoeff⟩ := exists_multilinear_of_dependsOn vars (fun x => G n x j) hdep
-  exact ⟨vars.powerset, coeff,
-    fun s hs => (Finset.card_le_card (Finset.mem_powerset.mp hs)).trans hcard, hcoeff⟩
+    {G : ∀ n, BitString n → BitString (m n)} (h : HasLocality c G) : HasZDegree c G :=
+  fun n j => BitString.totalDegree_le_of_mem_lowDegree <|
+    BitString.mem_lowDegree_of_dependsOn
+      (fun _ _ hxy => congrArg (BitString.bitVal ℤ)
+        (BitString.eq_of_agree_on_essVars (fun x => G n x j) fun i hi => hxy i hi))
+      (h n j)
 
 /-! ### `NC⁰` PRG family and sub-exponential assumption -/
 
-/-- **Uniform polynomial-time Boolean PRG family in `NC⁰`** ([JainLinSahai2021], Definition 3.4,
-Section 3, p. 8): uniform polynomial-time evaluation, constant input locality `locality`,
-multilinear `ℤ`-degree `zDegree ≤ locality`, and polynomial stretch `outLen n ≥ ⌊n ^ stretchExp⌋₊`
-for a constant `stretchExp > 1`. -/
+/-- **Uniform polynomial-time Boolean PRG family in `NC⁰`** ([JainLinSahai2021], Theorem 5.5,
+p. 22, `arXiv:2008.09317v1`): uniform polynomial-time evaluation, constant input locality
+`locality`, multilinear `ℤ`-degree `zDegree ≤ locality`, and polynomial stretch
+`outLen n ≥ ⌊n ^ stretchExp⌋₊` for a constant `stretchExp > 1`. -/
 structure NC0PRGFamily where
   /-- Output bit-length schedule `m(n)`. -/
   outLen : ℕ → ℕ
@@ -298,10 +235,10 @@ structure NC0PRGFamily where
   zDegree_le_locality := le_rfl
   eval_poly := eval_poly
 
-/-- **Sub-exponentially secure Boolean PRG in `NC⁰`** ([JainLinSahai2021], Definition 3.4,
-Section 3, p. 8, and Theorem 5.5, p. 23; following the integer-root circuit-security convention of
-`Cslib.Crypto.PRG.IsSubexponentiallySecure` [RazborovRudich1997], Section 4, p. 30): there exists a
-reciprocal exponent `d > 0` such that for all sufficiently large seed lengths `n` and every `m`
+/-- **Sub-exponentially secure Boolean PRG in `NC⁰`** ([JainLinSahai2021], Definition 2.1, p. 5,
+and Theorem 5.5, p. 22, `arXiv:2008.09317v1`; following the integer-root circuit-security convention
+of `Cslib.Crypto.PRG.IsSubexponentiallySecure` [RazborovRudich1997], Section 4, p. 30): there exists
+a reciprocal exponent `d > 0` such that for all sufficiently large seed lengths `n` and every `m`
 with `m ^ d ≤ n`, `G.eval n` resists De Morgan circuit tests of size at most `2 ^ m` with
 advantage at most `(2 ^ m)⁻¹`. -/
 @[expose] def SubExpNC0PRG (G : NC0PRGFamily) : Prop :=
@@ -373,12 +310,14 @@ theorem computableInPolyTime_doublingWord :
 theorem hasLocality_doublingGen : HasLocality G.locality (fun n => ⇑(G.doublingGen n)) := by
   intro n j
   by_cases hj : j.val < G.outLen n
-  · obtain ⟨vars, hcard, hdep⟩ := G.hasLocality n ⟨j.val, hj⟩
-    refine ⟨vars, hcard, fun x y hxy => ?_⟩
-    simp only [doublingGen, Generator.coe_mk, dite_eq_left hj]
-    exact hdep x y hxy
-  · refine ⟨∅, Nat.zero_le _, fun x y _ => ?_⟩
-    simp only [doublingGen, Generator.coe_mk, dite_eq_right hj]
+  · have heq : (fun x => G.doublingGen n x j) = fun x => G.eval n x ⟨j.val, hj⟩ :=
+      funext fun x => by simp only [doublingGen, Generator.coe_mk, dite_eq_left hj]
+    rw [heq]
+    exact G.hasLocality n ⟨j.val, hj⟩
+  · have heq : (fun x => G.doublingGen n x j) = fun _ => false :=
+      funext fun x => by simp only [doublingGen, Generator.coe_mk, dite_eq_right hj]
+    rw [heq, BitString.essVars_const_false, Finset.card_empty]
+    exact Nat.zero_le _
 
 /-- Linear De Morgan circuit-size upper bound for `G.doublingGen n`. -/
 theorem complexity_doublingGen_le (n : ℕ) :
