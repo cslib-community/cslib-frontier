@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose.Defs
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -765,12 +764,6 @@ cascade has at most `p + 2` activations of `p` samples each and `p + 1` network 
 @[expose] noncomputable def pushPullAdvPoly (p : Polynomial ℕ) : Polynomial ℕ :=
   p * (p + 3) + 1
 
-private theorem isQueryBounded_sample {ι α : Type} {spec : ι → Type} {p : ProbComp α} {b : ℕ}
-    (hp : p.IsQueryBounded b) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) p) b := by
-  rw [ProbOracleComp.sample_eq_liftLeft]
-  exact hp.liftLeft fun _ => le_rfl
-
 private theorem isQueryBounded_pushToPullAdvLoop
     {S : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AIn AOut)} (out : Option AOut → R)
     {b : ℕ} (hS : S.IsBounded b) : ∀ j inp s,
@@ -781,7 +774,7 @@ private theorem isQueryBounded_pushToPullAdvLoop
     rw [pushToPullAdvStep]
     split_ifs
     · exact .pure _ _
-    · refine (isQueryBounded_sample (hS.2 inp s.sim)).bind fun ⟨o, s'⟩ => ?_
+    · refine (UC.Machine.isQueryBounded_sample (hS.2 inp s.sim)).bind fun ⟨o, s'⟩ => ?_
       rcases o with (_ | _) | _ | _ <;> first | exact hnext _ _ | exact .pure _ _
   intro j
   induction j with
@@ -817,17 +810,17 @@ theorem pushToPullEnv_polyBounded
     intro k
     induction k with
     | zero =>
-      refine fun d s => ((isQueryBounded_sample (hstep d s)).bind (m := 0)
+      refine fun d s => ((UC.Machine.isQueryBounded_sample (hstep d s)).bind (m := 0)
         fun ⟨o, _⟩ => ?_).mono (by omega)
       cases o <;> exact .pure _ _
     | succ k ih =>
-      refine fun d s => ((isQueryBounded_sample (hstep d s)).bind
+      refine fun d s => ((UC.Machine.isQueryBounded_sample (hstep d s)).bind
         (m := 1 + ((k + 1) * p.eval κ + k)) fun ⟨o, _⟩ => ?_).mono (by nlinarith)
       rcases o with (_ | _) | _
       · exact (OracleComp.IsCostBounded.query _).bind fun _ => ih _ _
       · exact (OracleComp.IsCostBounded.query _).bind fun _ => ih _ _
       · exact .pure _ _
-  refine ((isQueryBounded_sample hinit).bind fun s => hloop _ _ s).mono ?_
+  refine ((UC.Machine.isQueryBounded_sample hinit).bind fun s => hloop _ _ s).mono ?_
   simp only [pushPullEnvPoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat]
   nlinarith
 
