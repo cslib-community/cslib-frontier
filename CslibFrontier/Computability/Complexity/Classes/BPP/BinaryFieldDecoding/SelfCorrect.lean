@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 
 import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.Internal
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.SelfCorrection -- shake: keep
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
@@ -439,28 +440,16 @@ def bfSelfCorrectImpl (tab : List (List (List Bool))) (w m d : ℕ)
       bfLagrangeDecodeImpl tab w m nodeWts evalG ptArr dir.toArray)
 
 private theorem wordOfNatGo_eq (k : ℕ) :
-    ∀ n acc, wordOfNatGo k n acc = (List.range n).map k.testBit ++ acc
-  | 0, acc => by simp [wordOfNatGo]
+    ∀ n acc, wordOfNatGo k n acc = BitString.lowBits n k ++ acc
+  | 0, acc => by simp [wordOfNatGo, BitString.lowBits]
   | n + 1, acc => by
-    simp [wordOfNatGo, wordOfNatGo_eq k n, List.range_succ]
-
-private theorem enumList_eq_map_testBit (w : ℕ) :
-    BitString.enumList w = (List.range (2 ^ w)).map fun k => (List.range w).map k.testBit := by
-  rw [BitString.enumList_eq_ofFn, List.map_range_eq_ofFn]
-  refine congrArg List.ofFn (funext fun i => (List.map_range_eq_ofFn w _).symm ▸
-    congrArg List.ofFn (funext fun j => ?_))
-  have hfin (x : Fin 2) : finTwoEquiv x = decide ((x : ℕ) = 1) := by
-    rcases x with ⟨_ | _ | _, h⟩ <;> rfl
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  simp only [BitString.equivFin, Equiv.symm_trans_apply, Equiv.arrowCongr_symm, Equiv.refl_symm,
-    Equiv.symm_symm, Equiv.arrowCongr_apply, Function.comp_apply, Equiv.refl_apply, hfin]
-  rfl
+    simp [wordOfNatGo, wordOfNatGo_eq k n, BitString.lowBits, List.range_succ]
 
 private theorem bfNonzeroNodesGo_eq (w : ℕ) :
     ∀ rem k acc,
       bfNonzeroNodesGo w rem k acc =
         acc.reverse ++ (List.range (min rem (2 ^ w - k))).map
-          fun i => (List.range w).map (k + i).testBit
+          fun i => BitString.lowBits w (k + i)
   | 0, _, acc => by simp [bfNonzeroNodesGo]
   | rem + 1, k, acc => by
     rw [bfNonzeroNodesGo]
@@ -477,25 +466,27 @@ private theorem bfNonzeroNodesGo_eq (w : ℕ) :
 private theorem bfNonzeroNodes_eq_go (w d : ℕ) :
     bfNonzeroNodes w d = bfNonzeroNodesGo w (d + 1) 1 [] := by
   have hwpos := Nat.two_pow_pos w
-  rw [bfNonzeroNodes, enumList_eq_map_testBit, show 2 ^ w = (2 ^ w - 1) + 1 by omega,
+  have henum : BitString.enumList w = (List.range (2 ^ w)).map (BitString.lowBits w) := by
+    simp only [BitString.enumList_eq_ofFn, List.map_range_eq_ofFn,
+      ← BitString.lowBits_eq_ofFn_equivFin_symm]
+  rw [bfNonzeroNodes, henum, show 2 ^ w = (2 ^ w - 1) + 1 by omega,
     List.range_succ_eq_map, List.map_cons, List.map_map, List.filter_cons,
-    ite_eq_right (by simpa [bfIsZero, -List.getD_eq_getElem?_getD] using
+    ite_eq_right (by simpa [bfIsZero, BitString.lowBits, -List.getD_eq_getElem?_getD] using
       fun x hx => (List.getD_map_range _ false hx).trans (Nat.zero_testBit x))]
   simp only [Function.comp_def, Nat.succ_eq_add_one]
-  have hnz : ∀ x ∈ (List.range (2 ^ w - 1)).map (fun i => (List.range w).map (i + 1).testBit),
+  have hnz : ∀ x ∈ (List.range (2 ^ w - 1)).map (fun i => BitString.lowBits w (i + 1)),
       (!bfIsZero w x) = true := by
     intro _ hx
     obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx
     rw [List.mem_range] at hi
-    rw [Bool.not_eq_true', Bool.eq_false_iff]
+    simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, bfIsZero, List.all_eq_true]
     intro hz
-    rw [bfIsZero, List.all_eq_true] at hz
-    have h0 : i + 1 = 0 := Nat.eq_of_testBit_eq fun j => by
-      by_cases hj : j < w
-      · simpa [-List.getD_eq_getElem?_getD, List.getD_map_range _ false hj] using
-          hz j (List.mem_range.2 hj)
-      · rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le (show i + 1 < 2 ^ w by omega)
-          (Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hj))), Nat.zero_testBit]
+    have h0 : BitString.lowBits w (i + 1) = BitString.lowBits w 0 :=
+      List.map_congr_left fun j hj => by
+        simpa [BitString.lowBits, -List.getD_eq_getElem?_getD,
+          List.getD_map_range _ false (List.mem_range.1 hj)] using hz j hj
+    have hval := congrArg BitString.lsbValue h0
+    rw [BitString.lsbValue_lowBits (by omega), BitString.lsbValue_lowBits hwpos] at hval
     omega
   rw [List.filter_eq_self.2 hnz, ← List.map_take, List.take_range, bfNonzeroNodesGo_eq]
   simp [Nat.add_comm 1]
