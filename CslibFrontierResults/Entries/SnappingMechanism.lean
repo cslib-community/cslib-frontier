@@ -134,20 +134,18 @@ register_result "dp-perturbed-grid-snapping-mechanism" where
     Cslib.Privacy.snappingMechanism_accuracy
   ]
   corollaries := [
-    Cslib.Privacy.snappingIdxPMF_apply,
     Cslib.Privacy.snappingIdxPMF_support_subset,
     Cslib.Privacy.snappingIdxPMF_apply_le,
-    Cslib.Privacy.snappingPMF_eq_map,
     Cslib.Privacy.snappingPMF_apply_mul,
     Cslib.Privacy.snappingPMF_support_subset
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point audit by \
     tholop-source-floating-point-snapping at commit \
-    47cef556b922c691d9293c16f6570cd65a800503 (meaning hash cde270d52f2bf8bb; not human review): \
+    dc8bc7a87275ecc63246271969e4f80e579a3ae8 (meaning hash df70238195e8e0c6; not human review): \
     6/6 SOURCE PASS for library-original entry (original := true, sources := []), verifying \
     snappingIdxPMF, snappingPMF, snappingMechanism, snappingMeasurement, all 4 registered \
-    theorems and 6 corollaries, exact γ = 0 and k-bit rounded-noise binFloat specializations, \
+    theorems and 4 corollaries, exact γ = 0 and k-bit rounded-noise binFloat specializations, \
     standard-3 axioms [propext, Classical.choice, Quot.sound], scope disclosures, and concrete \
     k = 52 existential witness (ε < 1 + 1 / 1000, tail < 1)."
   scope := "Library-original Lean formalization of a perturbed-grid clamped Laplace snapping \
