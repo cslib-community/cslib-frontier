@@ -68,7 +68,8 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Another Solution Problem (ASP) framework:** ASP reductions with certified polynomial-time forward and inverse witness maps, starting from the parsimonious reductions to positive exact-one SAT and its planar three-occurrence variants.
   Exact count preservation alone does not supply the ASP runtime certificates.
 - **Exact counting by determinants** ([#3081](https://github.com/cslib-community/cslib-frontier/issues/3081)): Kasteleyn's Pfaffian method for counting perfect matchings of planar graphs in polynomial time, in contrast with permanent #P-completeness.
-- **Target-relativized counting classes:** `LWPP^A`, `WPP^A` and `SBP^A` with `FP^A` targets; adaptive WPP closure and UP-oracle containment.
+- **Target-relativized counting classes:** `LWPP^A` and `WPP^A` with `FP^A` targets; adaptive WPP closure and UP-oracle containment.
+  For `SBP^A`, [the threshold equivalence](../CslibFrontier/Computability/Complexity/Classes/SharpP/Lowness.lean) (`mem_SBPWithFixedTarget_iff_exists_oracle_threshold`) shows that `FP^A` thresholds give the same languages as ordinary `FP` thresholds.
 - **Native oracle counting machines:** efficient encoded oracle checking, response-access costs and oracle-machine characterizations, with resource bounds uniform over admissible oracles.
 
 ### Interactive proofs
