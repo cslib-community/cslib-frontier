@@ -419,7 +419,7 @@ theorem isSelfDualNormalElem_selfDualNormalGen (t : ℕ) :
     rw [mul_add, ← pow_add, hsub, add_comm]
   have hγ_fix : γ ^ (2 ^ (3 ^ t)) = γ := by
     dsimp only [γ]
-    rw [add_pow_char_pow, one_pow, sum_pow_two_pow]
+    rw [add_pow_char_pow, one_pow, sum_pow_char_pow]
     congr 1
     refine Finset.sum_congr rfl fun s _ => ?_
     rw [add_pow_char_pow, inv_pow, ← pow_mul, mul_comm (3 ^ s.val), pow_mul,
@@ -427,21 +427,10 @@ theorem isSelfDualNormalElem_selfDualNormalGen (t : ℕ) :
   have hω3 : ω ^ 3 = 1 := by
     dsimp only [ω]
     rw [← pow_mul, ← pow_succ, root_pow_three_pow_succ]
-  have hω_pow : ∀ j : ℕ, ω ^ (2 ^ j) = if Even j then ω else ω ^ 2 := fun j => by
-    induction j with
-    | zero => simp
-    | succ j ih =>
-      rw [pow_succ, pow_mul, ih]
-      by_cases hj : Even j
-      · simp [hj, show ¬ Even (j + 1) by simpa [Nat.even_add_one] using hj]
-      · have h4 : (ω ^ 2) ^ 2 = ω := by
-          calc (ω ^ 2) ^ 2 = ω ^ 3 * ω := by ring
-            _ = ω := by rw [hω3, one_mul]
-        simp [hj, show Even (j + 1) by simpa [Nat.even_add_one] using hj, h4]
   rw [isSelfDualNormalElem_iff_zero]
   intro j
   rw [hβ_eq, mul_pow, show ω * γ * (ω ^ (2 ^ j.val) * γ ^ (2 ^ j.val)) =
-    (ω * ω ^ (2 ^ j.val)) * (γ * γ ^ (2 ^ j.val)) by ring, hω_pow j.val]
+    (ω * ω ^ (2 ^ j.val)) * (γ * γ ^ (2 ^ j.val)) by ring, pow_two_pow_of_cube_one hω3 j.val]
   by_cases hj_even : Even j.val
   · simp only [hj_even, ↓reduceIte]
     have hω2 : ω * ω = α ^ (2 * 3 ^ t) := by
@@ -450,7 +439,7 @@ theorem isSelfDualNormalElem_selfDualNormalGen (t : ℕ) :
     have hγ_pow : γ ^ (2 ^ j.val) =
         1 + ∑ u : Fin t, (α ^ (3 ^ u.val * 2 ^ j.val) + (α ^ (3 ^ u.val * 2 ^ j.val))⁻¹) := by
       dsimp only [γ]
-      rw [add_pow_char_pow, one_pow, sum_pow_two_pow]
+      rw [add_pow_char_pow, one_pow, sum_pow_char_pow]
       congr 1
       refine Finset.sum_congr rfl fun u _ => by rw [add_pow_char_pow, inv_pow, ← pow_mul]
     rw [hω2, hγ_pow]
