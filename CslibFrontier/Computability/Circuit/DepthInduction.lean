@@ -17,8 +17,8 @@ This module lifts `Program.trace_rel` and `Program.wire_induction` from
 `CslibFrontier/Computability/Circuit/Program.lean` and `Depth.lean` to two reusable induction
 principles for arbitrary circuits `Circuit σ n m`:
 
-* `Cslib.Circuits.Circuit.eval_rel`: lifts a relation `R : U → V → Prop` preserved by all
-  operations occurring in `C` from inputs to every output wire of `C`.
+* `Cslib.Circuits.Circuit.eval_rel`: lifts a relation `R : U → V → Prop` preserved by every
+  operation `op : σ.Op` from inputs to every output wire of `C`.
 * `Cslib.Circuits.Program.trace_depth_bound` and `Cslib.Circuits.Circuit.eval_depth_bound`:
   propagate a monotone depth-indexed predicate `P : ℕ → U → Prop` from depth `0` on inputs through
   each gate (`d ↦ d + 1`) to depth `C.depth` on every circuit output.
