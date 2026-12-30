@@ -8,24 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.OfEUFCMA
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized
-import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Functionality
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Functionality
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Hybrid
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Compose
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Simulation
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionExecCut.Separations
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSessionExecCut
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Randomized Multi-Round Reactive SFE from EUF-CMA Signatures and Bit OT
 
 Library-original synchronous-barrier intermediate step (background context: `#1212`, `#5285`,
-`#5293`, and `#10521`; no external source endpoint is claimed) composing the per-round XOR
+and `#5293`; no external source endpoint is claimed) composing the per-round XOR
 coin-sharing hybrid `reactiveRandHybrid` (`ReactiveSFE.Randomized.Hybrid`) with
 `reactiveSFEProtocolOfEUFCMA` (`ReactiveSFE.OfEUFCMA`) for the deterministic augmented transition
 `reactiveRandDetF n cfg wRand F` on `reactiveRandDetCfg cfg wRand`.
@@ -97,7 +95,7 @@ interactive Turing machine UC [Canetti2020] is claimed.
   itself needs only unary `wRand`). No separate `wOut` premise appears except in
   `exists_reactiveRandSFEOfEUFCMA_emulatesOn_of_syncBarrier_of_eufCma`, and no `hF` premise appears
   in protocol/simulator PPT, `ExecCap`, real output law, or circuit-family witness/emulation.
-* **Adversaries, environments, and auxiliary input (`#5293`, `#10521`).**
+* **Adversaries, environments, and auxiliary input (`#5293`).**
   `reactiveRandOfEUFCMAThresholdSource` restricts adversaries to strict-PPT
   `SteadyAdversaryAdmissible` (`dummyAdversary` is eligible and has a direct witness), environments
   to strict-PPT `HasPolyRequestCost` (over all reply sequences, not only reachable ones), and
@@ -225,7 +223,7 @@ honest, and runs `reactiveRandProtocolOfEUFCMA` locally via `fullCorruptionSim` 
 
 /-- Execution-cut threshold source profile for `reactiveRandProtocolOfEUFCMA`:
 `SteadyAdversaryAdmissible` adversaries (`#5293`), `HasPolyRequestCost` environments over all reply
-sequences (`#10521`), and static corruption sets with `Cset.card ≤ t ∨ Cset = Finset.univ`. -/
+sequences, and static corruption sets with `Cset.card ≤ t ∨ Cset = Finset.univ`. -/
 @[expose] noncomputable def reactiveRandOfEUFCMAThresholdSource (n t : ℕ) [NeZero n]
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :
     Computational.Profile n ReactiveSFEInput (SFEOutput (List Bool))
@@ -406,53 +404,6 @@ end Concrete
 
 /-! ### Uniform strict-PPT certificates, `Profile.execCut` emulation, and closed executions -/
 
--- Kept private because `ReactiveSFE.Randomized.Hybrid` leaves `reactiveRandHybridCert` private
--- and this module is strictly additive (no edits to existing files).
-private theorem reactiveRandHybrid_isPPT {n : ℕ} [NeZero n] {wRand : ℕ → ℕ}
-    (hwR : ComputableInPolyTime wRand encUnary encUnary) : (reactiveRandHybrid n wRand).IsPPT
-      (reactiveSFEPartyPort n) (WordPort.ofDecoder Decoder.unit Decoder.unit)
-      (reactiveSFEPartyPort n) := by
-  open ComputableInPolyTime ProbOracleComp in
-  let pf := reactiveSFEPartyPort n
-  let eH := encHandlerCall (encPPTParam n) (encFinite (Unit ⊕ Unit)) encBits
-  let dq : PPTParam n × ((Unit ⊕ Unit) × List Bool) × List Bool → _ := fun (_, (_, w), _) =>
-    pf.queryDecoder.decode w
-  have hdq : ComputableInPolyTime dq eH pf.query :=
-    pf.queryDecoder.computableInPolyTime.comp ((snd _ _).comp ((fst _ _).comp (snd _ _)))
-  have hlim : ComputableInPolyTime (fun x => x.1.replyBound) eH encUnary := by realize_ppt [eH]
-  have hp : ComputableInPolyTime (fun x => reactiveSFEInputEquiv (dq x).2) eH
-      (encProd encNat (encSilentOption encBits)) := hdq.snd'.of_enc_eq fun _ => rfl
-  let mk (y : Fin n × ReactiveSFEInput) t := (y.1, ReactiveSFEInput.input
-    (reactiveSFEInputEquiv y.2).1 ((reactiveSFEInputEquiv y.2).2.getD [] ++ t))
-  have hreq : ComputableInPolyTime (fun p => mk (dq p.1) p.2) (encProd eH encBits) pf.query :=
-    (hdq.fst'.comp (fst _ _)).prod (((hp.fst'.comp (fst _ _)).prod ((optionSome _).comp
-      ((optionGetDWithInput (hp.snd'.comp (fst _ _)) (const [])).bitsAppend (snd _ _)))).of_enc_eq
-        fun _ => rfl)
-  have hbody := (IsOraclePPTOn.cond hp.snd'.optionIsSome (pf.lowerWith_sampleBind
-    (lim := fun x => x.1.replyBound) (k := fun x t => queryNet (mk (dq x) t))
-    (uniformBits (hwR.comp (encPPTParam_secParam_polyTime n (fst (encPPTParam n) _))))
-    (pf.isOraclePPTOn_netCall hreq (hlim.comp (fst _ _))))
-    (pf.isOraclePPTOn_netCall hdq hlim)).of_eq (g := fun a => lowerWith (WordInterface.net pf)
-      a.1.replyBound (match dq a with
-        | (i, .input r x) => sample (BitString.uniformBits (wRand a.1.secParam)) >>= fun t =>
-            queryNet (i, .input r (x ++ t))
-        | (i, .query r) => queryNet (i, .query r))) fun a => by rcases dq a with ⟨_, _ | _⟩ <;> rfl
-  let nilB : List Bool := []
-  refine ⟨⟨fun _ _ => punitWordCodec, (const nilB).isPPTOn, (IsOraclePPTOn.cond
-    (by realize_ppt [eH] : ComputableInPolyTime (fun (_, (t, _), _) => decide (t = .inl ())) eH _)
-    (hbody.map ((of_eq (f := pf.reply) (encOut := encBits) fun _ => rfl).prod
-      (const (encOut := encBits) nilB))) (by realize_ppt [eH] : IsOraclePPTOn _ _
-      (fun _ => pure (nilB, nilB)))).of_eq ?_, const nilB, fun _ _ => 0, .const 0, fun _ _ _ _ h =>
-    (OracleComp.mem_supportWith_map_iff.mp h).elim fun _ ⟨_, e⟩ => e ▸ le_rfl⟩⟩
-  rintro ⟨p, ⟨⟨⟩ | ⟨⟩, w⟩, sw⟩
-  · rw [ite_eq_left (by simp)]
-    dsimp only [wordHandle, reactiveRandHybrid, WordInterface.protocol, WordInterface.sum,
-      WordInterface.net, dq, pf]
-    rcases (reactiveSFEPartyPort n).queryDecoder.decode w with ⟨_, ⟨_, _⟩ | ⟨_⟩⟩ <;> simp only
-      [StateT.run_lift, map_eq_pure_bind, lowerWith_bind, lowerWith_pure, bind_assoc, pure_bind,
-        punitWordCodec] <;> rfl
-  · exact ite_eq_right (by simp)
-
 private theorem absorb_reactiveRandHybrid {n : ℕ} [NeZero n] {wRand : ℕ → ℕ}
     (hwR : ComputableInPolyTime wRand encUnary encUnary) {Cset : Finset (Fin n)} {Z}
     (hZ : Environment.IsPPT Z (reactiveSFEPartyPort n) (reactiveRandOfEUFCMARealNetPort n))
@@ -464,7 +415,7 @@ private theorem absorb_reactiveRandHybrid {n : ℕ} [NeZero n] {wRand : ℕ → 
   open OracleComp in
   let party := WordPort.computable_partyIndex (n := n) reactiveSFEInputPort
   let nq := reactiveSFEOfEUFCMARealNetPort n
-  have hρ := reactiveRandHybrid_isPPT (n := n) hwR
+  have hρ := reactiveRandHybrid_isPPT n hwR
   obtain ⟨cap, hcap, hreach⟩ :=
     ((hρ.hybridWrap (nq := nq)).routeCorrupt party).replyCapOn_of_cost Cset Z hcost
   refine ⟨hZ.absorbHybrid_of_reachable party hρ Cset cap hcap hreach,
@@ -473,25 +424,17 @@ private theorem absorb_reactiveRandHybrid {n : ℕ} [NeZero n] {wRand : ℕ → 
       (budget := fun p w => w.length + wRand p.secParam + 1) ?_ (fun κ q s => ?_) hcost⟩
   · have := hwR.comp (encPPTParam_secParam_polyTime n (.fst (encPPTParam n) encBits))
     exact ComputableInPolyTime.polyBounded (by realize_ppt)
-  · rcases q with ⟨i, ⟨r, x⟩ | ⟨r⟩⟩ | ⟨⟩ | sq
-    · refine (hybridWrap_handle_inl _ _ s).symm ▸ isCostBounded_liftParty nq ?_
-      rw [show (((reactiveRandHybrid n wRand κ Cset).handle (.inl (i, .input r x))).run s) = _ from
-        StateT.run_lift _ _, bind_assoc]
-      refine (IsCostBounded.bind_on_support (n := 0) (m := _) (ProbOracleComp.isCostBounded_sample
-        _ _) fun t ht => ((IsCostBounded.query _).bind fun _ => .pure _ 0).mono (le_of_eq ?_)).mono
-        (le_of_eq (Nat.zero_add _))
-      have htl : t.length = wRand κ := BitString.length_of_mem_support_uniformList (by
-        rwa [ProbOracleComp.support_sample, BitString.eval_uniformBits] at ht)
-      let e := encProd (encFinEnum (Fin n)) (encProd encNat (encSilentOption encBits))
-      change (e (i, (r, some (x ++ t)))).length + 1 + 0 = (e (i, (r, some x))).length + wRand κ + 1
-      enc_len [e, encSilentOption_some, htl]
-    · exact (hybridWrap_handle_inl _ _ s).symm ▸ isCostBounded_liftParty nq
-        ((show (((reactiveRandHybrid n wRand κ Cset).handle (.inl (i, .query r))).run s) = _ from
-          StateT.run_lift _ _).symm ▸ ((IsCostBounded.query _).bind fun _ => .pure _ 0).mono
-          ((Nat.add_zero _).trans_le (Nat.add_le_add_right (Nat.le_add_right _ _) 1)))
-    · exact (hybridWrap_handle_inr_inl _ () s).symm ▸ (isCostBounded_map_iff _ _ _).mpr (.pure _ _)
-    · exact (hybridWrap_handle_inr_inr _ sq s).symm ▸ (isCostBounded_map_iff _ _ _).mpr
-        ((IsCostBounded.query _).mono (Nat.le_add_right_of_le (Nat.le_add_right _ _)))
+  · cases s
+    rcases q with pq | ⟨⟩ | sq
+    · exact (hybridWrap_handle_inl _ _ _).symm ▸
+        isCostBounded_liftParty nq
+          (reactiveRandHybrid_isCostBounded n wRand κ Cset (.inl pq) PUnit.unit)
+    · exact (hybridWrap_handle_inr_inl _ () _).symm ▸ (isCostBounded_map_iff _ _ _).mpr (.pure _ _)
+    · refine (hybridWrap_handle_inr_inr _ sq _).symm ▸
+        (isCostBounded_map_iff _ _ _).mpr ((IsCostBounded.query _).mono ?_)
+      change (nq.query sq).length + 1 ≤ (true :: nq.query sq).length + wRand κ + 1
+      rw [List.length_cons]
+      omega
 
 section Uniform
 
@@ -536,7 +479,7 @@ theorem reactiveRandSimOfEUFCMA_isPPT :
 /-- Synchronous-barrier intermediate step under `S.EUFCMA` (retaining `AuthGMWNetQ.finalizeWire`,
 `AuthGMWNetQ.abort`, and `MultiHComNetQ.abort` over local bidirectional `fot Bool` and two separate
 local `fMultiSyncNet` instances; fixed `n ≥ 1` and `t`, `Cset.card ≤ t ∨ Cset = Finset.univ`,
-`SteadyAdversaryAdmissible` adversaries `#5293`, `HasPolyRequestCost` environments `#10521`; neither
+`SteadyAdversaryAdmissible` adversaries `#5293`, `HasPolyRequestCost` environments; neither
 `Computational.Realizes`, nor `Computational.BoundedEmulation`, nor ITM UC [Canetti2020]): explicit
 `Computational.Witness` pairing every eligible `A` with
 `compSim (reactiveRandSimOfEUFCMA S n t cfg wRand C) A` into `reactiveRandExecCutTarget`. -/
@@ -629,8 +572,8 @@ include hA hcostA
 /-- Real-side `Computational.ExecCap` of `reactiveRandProtocolOfEUFCMA` for every signature scheme
 `S` and static corruption set `Cset`, requiring only `A.IsPPT` and `AdversaryRequestCostBounded` on
 the adversary (without `S.EUFCMA`, `SteadyAdversaryAdmissible`, `Cset.card ≤ t`, or `Z.IsPPT`),
-given `[NeZero n]`, the parameter/circuit computability premises, and `HasPolyRequestCost` on `Z`
-(`#10521`). -/
+given `[NeZero n]`, the parameter/circuit computability premises, and `HasPolyRequestCost` on
+`Z`. -/
 theorem execCap_reactiveRandProtocolOfEUFCMA_of_cost
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     Computational.ExecCap (reactiveSFEPartyPort n) (reactiveRandOfEUFCMANetPort n) ctl
@@ -641,8 +584,7 @@ theorem execCap_reactiveRandProtocolOfEUFCMA_of_cost
 /-- Uniform closed strict-PPT output law of the untruncated real execution of
 `reactiveRandProtocolOfEUFCMA`, requiring only `A.IsPPT` and `AdversaryRequestCostBounded` on the
 adversary (without `S.EUFCMA`, `SteadyAdversaryAdmissible`, or `Cset.card ≤ t`), given `[NeZero n]`,
-the parameter/circuit computability premises, `Z.IsPPT`, and `HasPolyRequestCost` on `Z` (`#10521`).
--/
+the parameter/circuit computability premises, `Z.IsPPT`, and `HasPolyRequestCost` on `Z`. -/
 theorem isPPT_real_exec_reactiveRandOfEUFCMA_of_cost
     (hZ : Z.IsPPT (reactiveSFEPartyPort n) ctl)
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
@@ -656,7 +598,7 @@ theorem isPPT_real_exec_reactiveRandOfEUFCMA_of_cost
 requiring only `A.IsPPT` and `AdversaryRequestCostBounded` on the adversary (without `S.EUFCMA`,
 `SteadyAdversaryAdmissible`, `Cset.card ≤ t`, `hCeval`, or a separate `wOut` premise), given
 `[NeZero n]`, the parameter/circuit/transition computability premises, `Z.IsPPT`, and
-`HasPolyRequestCost` on `Z` (`#10521`). -/
+`HasPolyRequestCost` on `Z`. -/
 theorem isPPT_ideal_exec_reactiveRandOfEUFCMA_of_cost
     (hF : ComputableInPolyTime F (encProd encUnary encBits) encBits)
     (hZ : Z.IsPPT (reactiveSFEPartyPort n) ctl)
@@ -681,7 +623,7 @@ end Uniform
 /-! ### Existential compilation for randomized polynomial-time reactive transitions -/
 
 /-- Synchronous-barrier intermediate step under `S.EUFCMA` (background context: `#1212`, `#5285`,
-`#5293`, `#10521`; retaining `AuthGMWNetQ.finalizeWire`, `AuthGMWNetQ.abort`, and
+`#5293`; retaining `AuthGMWNetQ.finalizeWire`, `AuthGMWNetQ.abort`, and
 `MultiHComNetQ.abort` over local bidirectional `fot Bool` and two separate local `fMultiSyncNet`
 instances with per-session round-`0` rogue-key-capable PKI and independent honest keys; exact
 per-round fixed-length uniform tapes `BitString.uniformBits (wRand κ)`, fixed `n ≥ 1` and `t`,
@@ -757,7 +699,7 @@ theorem exists_reactiveRandSFEOfEUFCMA_emulatesOn_of_syncBarrier_of_eufCma
                 isPPT_ideal_exec_reactiveRandOfEUFCMA_of_cost S n t C hR hwS hwI hwR hcode hAppt
                   hAst.requestCostBounded Cset hF hZppt hZcost⟩⟩⟩⟩
 
-/-! ### Checked boundary, non-vacuity, and `#10521` separation witnesses -/
+/-! ### Checked boundary, non-vacuity, and echo-doubling separation witnesses -/
 
 /-- Closed non-vacuity and threshold-boundary witness at `n = 3`: `dummyAdversary` is eligible,
 `t = 1` admits an auxiliary-input-reading environment precisely outside the three two-party sets,
@@ -838,7 +780,7 @@ private example :
           (eval_exec_reactiveRandOfEUFCMA_eq_of_univ S₀ 3 1 cfg _ C F _ _ _ _)).trans
           (Game.advantage_self _)⟩, corruptSet_empty_or_univ_of_le_one⟩
 
-/-- Closed `#10521` echo-doubling separation (reusing `dynEchoBitsPort`, `dynDoublingAdv`,
+/-- Closed echo-doubling separation (reusing `dynEchoBitsPort`, `dynDoublingAdv`,
 `dynFeedbackEnv`, and `not_adversaryCap_dynFeedbackEnv`): `Computational.Profile.all` admits
 `(A, Z)` and `reactiveRandOfEUFCMAThresholdSource 3 1` admits `A`, yet both the source and
 `reactiveRandExecCutTarget` (under `compSim (reactiveRandSimOfEUFCMA …) A`) reject `Z` for every
