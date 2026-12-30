@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Embedded `UC.TypedPush` Lift of Word-State Committed-AND
@@ -45,8 +44,8 @@ Per-activation budgets, reachable-run sampling budgets, ideal zero-timeout compl
   `1 - (cap κ : ℝ≥0) * 2⁻¹ ^ κ`).
 * `comAndWord_typedPush_real_fuel_sharpness`, `comAndWord_typedPush_ideal_fuel_sharpness`,
   `not_comAndWord_typedPush_indistinguishableWithin_of_fuel_lt`: exact one-query fuel-timeout
-  sharpness for every `C : Finset (Fin 2)` (reusing `pushProbeEnv` and
-  `eval_run_typedPush_pushProbeEnv_four`).
+  sharpness for every `C : Finset (Fin 2)` (reusing `pushProbeEnv` and the `repeatPushProbeEnv`
+  sharpness helpers).
 
 ## Scope and model boundary
 
@@ -162,14 +161,12 @@ theorem comAndWord_typedPush_execCut_runtime {cap : ℕ → ℕ}
             (fuel₂ κ' z)) draw κ) ≤
         (cap κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ := by
   have hw := comAndWord_execCut_concreteWitness hcap control hA
-  refine ⟨hw.eligible, hw.carry κ b C Z draw htest, ?_⟩
-  have hbd := hw.bound κ b C Z draw htest
-  dsimp only [Computational.sampled] at hbd ⊢
-  rwa [bind_eval_exec_ucTypedPushSystem
-      (comAndWordProtocol cap) A C Z (draw κ).eval κ hZb hAb hfuel₁,
-    bind_eval_exec_ucTypedPushSystem
-      (fHComAndWord cap).toProtocol (compSim (comAndSimWord cap) A) C Z (draw κ).eval κ hZb
-      (isExtQueryBounded_compSim_comAndSimWord cap hAb) hfuel₂]
+  refine ⟨hw.eligible, hw.carry κ b C Z draw htest, (congrArg₂ Game.advantage
+    (ucTypedPushSampled_eq_sampled (comAndWordProtocol cap) A C Z fuel₁ draw hAb
+      fun z hz => ⟨bZ z, hZb z hz, hfuel₁ z hz⟩)
+    (ucTypedPushSampled_eq_sampled (fHComAndWord cap).toProtocol (compSim (comAndSimWord cap) A)
+      C Z fuel₂ draw (isExtQueryBounded_compSim_comAndSimWord cap hAb)
+      fun z hz => ⟨bZ z, hZb z hz, hfuel₂ z hz⟩)).trans_le (hw.bound κ b C Z draw htest)⟩
 
 /-! ### Asymptotic, `Profile.execCut`, and closed strict-PPT output-law lifts -/
 
@@ -336,8 +333,8 @@ theorem isPPT_real_exec_comAndWord_typedPush_of_cost
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel κ z) :
     IsPPT encBool fun κ z =>
       exec (ucTypedPushSystem (comAndWordProtocol cap) A C Z κ) z (fuel κ z) :=
-  (isPPT_real_exec_comAndWord_execCut hcap control hA hAcost C hZ hcost).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z) (hAb κ) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq
+    (isPPT_real_exec_comAndWord_execCut hcap control hA hAcost C hZ hcost) hZb hAb hfuel
 
 /-- Steadiness-free closed strict-PPT law for the fueled ideal `compSim (comAndSimWord cap) A` run
 against `(fHComAndWord cap).toProtocol` (no `PolynomiallyBounded cap`). -/
@@ -346,9 +343,9 @@ theorem isPPT_ideal_exec_comAndWord_typedPush_of_cost
     IsPPT encBool fun κ z =>
       exec (ucTypedPushSystem (fHComAndWord cap).toProtocol (compSim (comAndSimWord cap) A) C Z κ)
         z (fuel κ z) :=
-  (isPPT_ideal_exec_comAndWord_execCut hcap control hA hAcost C hZ hcost).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z)
-      (isExtQueryBounded_compSim_comAndSimWord cap (hAb κ)) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq
+    (isPPT_ideal_exec_comAndWord_execCut hcap control hA hAcost C hZ hcost) hZb
+    (fun κ => isExtQueryBounded_compSim_comAndSimWord cap (hAb κ)) hfuel
 end OfCost
 
 /-- Closed strict-PPT law for direct `comAndSimWord cap` under `comAndWordExecCutSource` (no
@@ -441,18 +438,16 @@ private theorem eval_run_ideal_probe_none (cap : ℕ → ℕ) (C : Finset (Fin 2
     (run (probeSys (fHComAndWord cap).toProtocol (comAndSimWord cap) C (idealProbeQ C) κ)
       z fuel₂).eval = PMF.pure none := by
   by_cases hboth : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∈ C
-  · refine eval_run_eq_pure_none_of_le _ z (fuel₂ := 4)
-      (Nat.le_of_lt_succ (by
-        simpa [ucPullBridgeFuel, comAndSimWordExtQueries, hboth] using hfuel₂))
-      (eval_run_probe_of_adv 3 z fun sA hsA _ => ?_)
-    obtain rfl : sA = ComAndSimWordState.init (extCap cap κ) :=
-      (PMF.mem_support_pure_iff _ _).mp hsA
-    refine eval_runFrom_adv_net_round 1 rfl rfl rfl (rq := .inr (.hcom ⟨0, .abort⟩)) (by
-        simp only [idealProbeQ, hboth, and_self, ↓reduceIte, ucTypedPushSystem,
-          execSystem, ucAdvComp, comAndSimWord, comAndSimWordHandle, simBackdoorStepWord,
-          maybeQueryNetWord, StateT.run, bind_assoc, pure_bind]
-        rfl) fun _ _ =>
-      eval_runFrom_node_one_none _ _ rfl rfl (Finset.notMem_empty _)
+  · exact (eval_run_repeatPushProbeEnv_of_forward (fHComAndWord cap).toProtocol
+        (comAndSimWord cap) C (idealProbeQ C) κ z 1 (fun _ _ => True)
+        (fun _ _ _ _ => trivial) fun sA _ _ =>
+          ⟨.inr (.hcom ⟨0, .abort⟩), fun _ =>
+              let res := sA.stepBackdoorWord C (cap κ) κ 0 .abort
+              pure (.inr (.inr (.inr res.1)), res.2), by
+            simp only [idealProbeQ, hboth, and_self, ↓reduceIte, comAndSimWord,
+              comAndSimWordHandle, simBackdoorStepWord, maybeQueryNetWord, StateT.run,
+              bind_assoc, pure_bind], fun _ _ => ⟨_, _, rfl, trivial⟩⟩).1 fuel₂
+      (by simpa [comAndSimWordExtQueries, hboth] using hfuel₂)
   · refine eval_run_eq_pure_none_of_le _ z (fuel₂ := 6)
       (Nat.le_of_lt_succ (by
         simpa [ucPullBridgeFuel, comAndSimWordExtQueries, hboth] using hfuel₂))
@@ -509,28 +504,13 @@ theorem comAndWord_typedPush_real_fuel_sharpness (cap : ℕ → ℕ) (C : Finset
       (pushProbeEnv q) κ
     (run SR z fuel₁).eval none = 1 ∧ (run SR z (ucPullBridgeFuel 1 1)).eval none = 0 ∧
       Game.advantage (exec SR z fuel₁).eval (exec SI z fuel₂).eval = 1 := by
-  dsimp only
-  let q : RoutedNetQ 2 HComAndInput ComAndFullNetQ := .inl (0, .queryCommit 0)
-  let SI := probeSys (fHComAndWord cap).toProtocol (comAndSimWord cap) C q κ
-  have hR := eval_run_eq_pure_none_of_le
-    (probeSys (comAndWordProtocol cap) (dummyAdversary 2 _ _) C q κ) z (fuel₂ := 4)
-    (Nat.le_of_lt_succ hfuel₁) (eval_run_typedPush_pushProbeEnv_four _ C q κ z)
-  have h3 : (run SI z 3).eval = PMF.pure (some true) :=
-    eval_run_probe_of_adv 2 z fun sA _ _ => by
-      rw [runFrom_succ_node_of_pure SI 1 (i := .adv) (input := ⟨.advQuery, q⟩) rfl rfl
-          (Finset.notMem_empty _) (out := .emit .advReply (.inl none)) (s' := .idle sA) rfl,
-        runFrom_succ_env_of_pure SI 0 (d := .deliver ⟨.advReply, .inl none⟩) rfl rfl
-          (out := .decide true) (e' := none) rfl,
-        runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-      rfl
-  dsimp only [probeSys, q] at hR
-  refine ⟨by simp [hR], eval_run_ucTypedPushSystem_none_eq_zero _ _ C _ κ z
-    (pushProbeEnv_isExtQueryBounded q κ z) (Machine.isExtQueryBounded_id _) le_rfl, ?_⟩
-  rw [show (exec (ucTypedPushSystem (fHComAndWord cap).toProtocol (comAndSimWord cap) C
-        (pushProbeEnv q) κ) z fuel₂).eval = (exec SI z 3).eval from
-      eval_exec_eq_of_none_eq_zero SI z (by simp [h3]) hfuel₂,
-    eval_exec, hR, eval_exec, h3, PMF.pure_map, PMF.pure_map]
-  simp [Game.advantage, Game.succProbability]
+  intro q SR SI
+  obtain ⟨hRlt, hRge⟩ := eval_run_repeatPushProbeEnv_dummy (comAndWordProtocol cap) C q κ z 1
+  obtain ⟨_, hIge⟩ := eval_run_repeatPushProbeEnv_of_reply (fHComAndWord cap).toProtocol
+    (comAndSimWord cap) C q κ z 1 fun _ => ⟨_, _, rfl⟩
+  exact ⟨(congrArg (· none) (hRlt _ hfuel₁)).trans (by simp),
+    (congrArg (· none) (hRge _ le_rfl)).trans (by simp),
+    (advantage_typedPushGame_of_eval_run_eq_pure (hRlt _ hfuel₁) (hIge _ hfuel₂)).trans rfl⟩
 
 /-- **Exact ideal-side one-query fuel sharpness for every `C : Finset (Fin 2)`** (`{0, 1}` at `5`,
 all other `C` at `7`): probing `comAndSimWord cap` with `abort` (`C = {0, 1}`) or `deliverOpen []`
@@ -551,25 +531,12 @@ theorem comAndWord_typedPush_ideal_fuel_sharpness (cap : ℕ → ℕ) (C : Finse
       Game.advantage (exec (ucTypedPushSystem (comAndWordProtocol cap)
         (dummyAdversary 2 _ _) C (pushProbeEnv q) κ) z fuel₁).eval
         (exec SI z fuel₂).eval = 1 := by
-  dsimp only
-  have hI : (run (probeSys (fHComAndWord cap).toProtocol (comAndSimWord cap) C
-      (idealProbeQ C) κ) z fuel₂).eval = PMF.pure none :=
-    eval_run_ideal_probe_none cap C κ z hfuel₂
-  dsimp only [probeSys, idealProbeQ] at hI
-  have hZ : ProbOracleComp.IsQueryBounded (pushProbeEnv (n := 2) (In := HComAndInput)
-      (Out := HComAndOutput) (AdvR := RoutedNetR HComAndOutput ComAndFullNetR)
-      (idealProbeQ C) κ z) 1 := pushProbeEnv_isExtQueryBounded _ κ z
-  refine ⟨by
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, true_and, not_true_eq_false, ↓reduceIte] at hI ⊢
-      simp [hI]
-    · simp only [h0, false_and, not_false_eq_true, ↓reduceIte] at hI ⊢
-      simp [hI],
-    eval_run_fHComAndWord_comAndSimWord_typedPush_none_eq_zero cap hZ le_rfl, ?_⟩
-  rw [eval_exec_ucTypedPushSystem (comAndWordProtocol cap) (dummyAdversary 2 _ _)
-      C _ κ z hZ (Machine.isExtQueryBounded_id _) hfuel₁,
-    eval_exec_pushProbeEnv, eval_exec, hI, PMF.pure_map]
-  simp [Game.advantage, Game.succProbability]
+  intro q SI
+  have hI : (run SI z fuel₂).eval = PMF.pure none := eval_run_ideal_probe_none cap C κ z hfuel₂
+  exact ⟨by simp [hI], eval_run_fHComAndWord_comAndSimWord_typedPush_none_eq_zero cap
+      (pushProbeEnv_isExtQueryBounded q κ z) le_rfl,
+    (advantage_typedPushGame_of_eval_run_eq_pure
+      ((eval_run_repeatPushProbeEnv_dummy _ C q κ z 1).2 _ hfuel₁) hI).trans rfl⟩
 
 /-- Single-point under-fueling separation: at `(C, κ, z)`, under-fueling either side below its
 exact one-query `ucPullBridgeFuel` threshold refutes every one-call `ucWithinCalls` bound
@@ -588,11 +555,11 @@ theorem not_comAndWord_typedPush_indistinguishableWithin_of_fuel_lt (cap : ℕ �
   intro hInd
   rcases hfuel with ⟨hf1, hf2⟩ | ⟨hf1, hf2⟩
   · have hle := hInd κ 1 ⟨C, pushProbeEnv (.inl (0, .queryCommit 0)), z⟩
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _))
+      (repeatPushProbeEnv_isQueryBounded _ 1 κ z)
     obtain ⟨_, _, hsep⟩ := comAndWord_typedPush_real_fuel_sharpness cap C κ z hf1 hf2
     exact hε.not_ge (by simpa only [ucTypedPushGame, typedPushGame, hsep] using hle)
   · have hle := hInd κ 1 ⟨C, pushProbeEnv (idealProbeQ C), z⟩
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _))
+      (repeatPushProbeEnv_isQueryBounded _ 1 κ z)
     obtain ⟨_, _, hsep⟩ := comAndWord_typedPush_ideal_fuel_sharpness cap C κ z hf1 hf2
     exact hε.not_ge (by simpa only [ucTypedPushGame, typedPushGame, idealProbeQ, hsep] using hle)
 

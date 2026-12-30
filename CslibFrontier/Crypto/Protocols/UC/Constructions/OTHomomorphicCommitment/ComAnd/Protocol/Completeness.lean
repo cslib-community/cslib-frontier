@@ -22,6 +22,10 @@ with probability `1` (`eval_exec_comAndHonestEnv`).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.deliverAuxComEnv`: delivers the `k` auxiliary commitment pairs for a
+  committed-AND proof.
+* `Cslib.Crypto.Protocols.UC.deliverAuxOpenEnv`: queries and delivers the `k` auxiliary linear
+  opening pairs for a committed-AND proof.
 * `Cslib.Crypto.Protocols.UC.comAndHonestEnv`: explicit honest-delivery completeness environment.
 
 ## Main results

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Typed-Push (`UC.TypedPush`) Lift of Random-Oracle UC Bit Commitment
@@ -418,15 +417,13 @@ theorem roCommit_typedPush_execCut_dummy_runtime {saltBits outBits : ℕ → ℕ
           (roCommitSim saltBits outBits) C Z κ') z (fuel₂ κ' z)) draw κ) ≤
         roCommitConcreteDummyError saltBits outBits κ (2 * b.env.steps) := by
   have hw := roCommit_execCut_dummy_concreteWitness hp
-  refine ⟨hw.eligible, hw.carry κ b C Z draw htest, ?_⟩
-  have hbd := hw.bound κ b C Z draw htest
-  dsimp only [Computational.sampled] at hbd ⊢
-  rwa [bind_eval_exec_ucTypedPushSystem
-      (roCommitProtocol saltBits outBits) (dummyAdversary 2 _ _) C Z (draw κ).eval κ
-      hZb (Machine.isExtQueryBounded_id _) hfuel₁,
-    bind_eval_exec_ucTypedPushSystem
-      fcom.toProtocol (roCommitSim saltBits outBits) C Z (draw κ).eval κ
-      hZb (roCommitSim_isExtQueryBounded saltBits outBits κ C) hfuel₂]
+  refine ⟨hw.eligible, hw.carry κ b C Z draw htest, (congrArg₂ Game.advantage
+    (ucTypedPushSampled_eq_sampled (roCommitProtocol saltBits outBits)
+      (dummyAdversary 2 _ _) C Z fuel₁ draw (Machine.isExtQueryBounded_id _)
+      fun z hz => ⟨bZ z, hZb z hz, hfuel₁ z hz⟩)
+    (ucTypedPushSampled_eq_sampled fcom.toProtocol (roCommitSim saltBits outBits)
+      C Z fuel₂ draw (roCommitSim_isExtQueryBounded saltBits outBits κ C)
+      fun z hz => ⟨bZ z, hZb z hz, hfuel₂ z hz⟩)).trans_le (hw.bound κ b C Z draw htest)⟩
 
 /-! ### Asymptotic, `Profile.execCut`, and closed strict-PPT output-law lifts -/
 
@@ -707,13 +704,11 @@ theorem roCommit_typedPush_ideal_fuel_sharpness (saltBits outBits : ℕ → ℕ)
             execSystem, ucAdvComp, roCommitSim, StateT.run]
           rfl) fun _ _ =>
         eval_runFrom_node_one_none _ _ rfl rfl (Finset.notMem_empty _)
-    · exact eval_run_eq_pure_none_of_le _ z (fuel₂ := 2)
-        (Nat.le_of_lt_succ (by simpa [ucPullBridgeFuel, roCommitSimExtQueries] using hfuel₂))
-        (eval_run_probe_of_adv 1 z fun _ _ _ =>
-          eval_runFrom_node_one_none _ _ rfl rfl (Finset.notMem_empty _))
+    · exact (eval_run_repeatPushProbeEnv_of_reply _ _ _ q κ z 1 fun _ => ⟨_, _, rfl⟩).1 _
+        (by simpa [roCommitSimExtQueries] using hfuel₂)
   dsimp only [probeSys] at hI
   exact ⟨by simp [hI], eval_run_fcom_roCommitSim_typedPush_none_eq_zero saltBits outBits
-      ((repeatPushProbeEnv_isQueryBounded q 1 κ z).of_le fun op => by cases op <;> simp) le_rfl,
+      (pushProbeEnv_isExtQueryBounded q κ z) le_rfl,
     (advantage_typedPushGame_of_eval_run_eq_pure
       ((eval_run_repeatPushProbeEnv_dummy _ C q κ z 1).2 _ hfuel₁) hI).trans rfl⟩
 
@@ -794,9 +789,8 @@ private example :
       (dummyAdversary 2 _ _) {0} (repeatPushProbeEnv q 1) :=
     ⟨hZppt, fun _ => (roCommitRealNetPort.query q).length + 1, .const _, fun _ _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ => .pure true 0⟩
-  have hZb : ∀ κ z, ProbOracleComp.IsQueryBounded ((repeatPushProbeEnv q 1 :
-      Environment 2 CommitmentInput CommitmentOutput _ ROCommitRoutedR) κ z) 1 := fun κ z =>
-    (repeatPushProbeEnv_isQueryBounded q 1 κ z).of_le fun op => by cases op <;> simp
+  have hZb := fun κ z => pushProbeEnv_isExtQueryBounded (n := 2) (In := CommitmentInput)
+    (Out := CommitmentOutput) (AdvR := ROCommitRoutedR) q κ z
   have hId : ∀ᶠ κ : ℕ in Filter.atTop, κ ≤ id κ := .of_forall fun _ => le_rfl
   exact ⟨((roCommit_typedPush_dummy_execCut hp hId hId).2 {0} _ hT).2 hZb
       (fun _ _ => by decide) (fun _ _ => by decide),

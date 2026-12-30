@@ -61,7 +61,7 @@ register_result "uc-typedpush-ot-homomorphic-commitment" where
     completeness on comAndHonestEnv (5 * kappa + 12 queries, real PMF.pure (some true), ideal zero \
     timeout and success probability >= 1 - (cap kappa : NNReal) * 2⁻¹ ^ kappa, reusing \
     ComAnd.Protocol.Completeness.eval_exec_comAndHonestEnv); and (4) exact one-query (bZ = 1) \
-    sharpness reusing pushProbeEnv and eval_run_typedPush_pushProbeEnv_four across every \
+    sharpness reusing pushProbeEnv and the repeatPushProbeEnv sharpness helpers across every \
     C : Finset (Fin 2) (real threshold 5, ideal threshold 5 at {0, 1} and 7 otherwise, attaining \
     advantage 1) and single-point (C, kappa, z) under-fueling separation. Per-activation and \
     reachable-run budgets live in uc-typedpush-ot-homomorphic-commitment-budgets."
