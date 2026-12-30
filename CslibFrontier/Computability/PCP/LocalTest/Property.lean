@@ -145,37 +145,43 @@ theorem mono (hT : T.IsLocalTester 𝒞 lam) {lam' : ℝ} (hpos : 0 < lam') (hle
   sound π ε hε0 hε1 hacc :=
     hT.sound π ε hε0 hε1 (by nlinarith)
 
-/-- Contrapositive soundness: if `π` is strictly `ε`-far from `𝒞` (`0 ≤ ε ≤ 1`), then `T` rejects
+/-- Contrapositive soundness: if `π` is strictly `ε`-far from `𝒞` (`ε ≤ 1`), then `T` rejects
 `π` with probability strictly greater than `lam * ε`. -/
 theorem acceptProb_lt_of_far (hT : T.IsLocalTester 𝒞 lam) {π : P → Γ} {ε : ℝ}
-    (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+    (hε1 : ε ≤ 1)
     (hfar : ∀ g ∈ 𝒞, ε < (hammingDist π g : ℝ) / Fintype.card P) :
     T.acceptProb π < 1 - lam * ε := by
-  by_contra h
-  push Not at h
-  obtain ⟨g, hg, hdist⟩ := hT.sound π ε hε0 hε1 h
-  exact absurd hdist (not_le_of_gt (hfar g hg))
+  by_cases hε0 : 0 ≤ ε
+  · by_contra h
+    push Not at h
+    obtain ⟨g, hg, hdist⟩ := hT.sound π ε hε0 hε1 h
+    exact absurd hdist (not_le_of_gt (hfar g hg))
+  · push Not at hε0
+    have hneg : lam * ε < 0 := mul_neg_of_pos_of_neg hT.lam_pos hε0
+    linarith [T.acceptProb_le_one π]
 
 /-- Weak-inequality soundness: if `π` is at relative Hamming distance at least `ε` from every
-`g ∈ 𝒞` (`0 ≤ ε ≤ 1`), then `T` accepts `π` with probability at most `1 - lam * ε`. -/
+`g ∈ 𝒞` (`ε ≤ 1`), then `T` accepts `π` with probability at most `1 - lam * ε`. -/
 theorem acceptProb_le_of_far (hT : T.IsLocalTester 𝒞 lam) {π : P → Γ} {ε : ℝ}
-    (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+    (hε1 : ε ≤ 1)
     (hfar : ∀ g ∈ 𝒞, ε ≤ (hammingDist π g : ℝ) / Fintype.card P) :
     T.acceptProb π ≤ 1 - lam * ε := by
-  rcases hε0.eq_or_lt with rfl | hε_pos
-  · simpa only [mul_zero, sub_zero] using T.acceptProb_le_one π
-  by_contra h
-  push Not at h
-  set δ := min (ε / 2) ((T.acceptProb π - (1 - lam * ε)) / (2 * lam))
-  have hδ_pos : 0 < δ := lt_min (by positivity) (div_pos (by linarith) (by linarith [hT.lam_pos]))
-  have hδ_le₁ : δ ≤ ε / 2 := min_le_left _ _
-  have hδ_le₂ : δ ≤ (T.acceptProb π - (1 - lam * ε)) / (2 * lam) := min_le_right _ _
-  have hlamδ : 2 * lam * δ ≤ T.acceptProb π - (1 - lam * ε) := by
-    have h2 : 0 < 2 * lam := by linarith [hT.lam_pos]
-    exact (le_div_iff₀' h2).mp hδ_le₂
-  have hacc : 1 - lam * (ε - δ) ≤ T.acceptProb π := by linarith [mul_pos hT.lam_pos hδ_pos]
-  obtain ⟨g, hg, hdist⟩ := hT.sound π (ε - δ) (by linarith) (by linarith) hacc
-  linarith [hfar g hg]
+  by_cases hε_pos : 0 < ε
+  · by_contra h
+    push Not at h
+    set δ := min (ε / 2) ((T.acceptProb π - (1 - lam * ε)) / (2 * lam))
+    have hδ_pos : 0 < δ := lt_min (by positivity) (div_pos (by linarith) (by linarith [hT.lam_pos]))
+    have hδ_le₁ : δ ≤ ε / 2 := min_le_left _ _
+    have hδ_le₂ : δ ≤ (T.acceptProb π - (1 - lam * ε)) / (2 * lam) := min_le_right _ _
+    have hlamδ : 2 * lam * δ ≤ T.acceptProb π - (1 - lam * ε) := by
+      have h2 : 0 < 2 * lam := by linarith [hT.lam_pos]
+      exact (le_div_iff₀' h2).mp hδ_le₂
+    have hacc : 1 - lam * (ε - δ) ≤ T.acceptProb π := by linarith [mul_pos hT.lam_pos hδ_pos]
+    obtain ⟨g, hg, hdist⟩ := hT.sound π (ε - δ) (by linarith) (by linarith) hacc
+    linarith [hfar g hg]
+  · push Not at hε_pos
+    have hle : lam * ε ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hT.lam_pos.le hε_pos
+    linarith [T.acceptProb_le_one π]
 
 /-- Taking `ε = 0` in Definition 7.2/7.11: a local tester characterizes membership in `𝒞` via
 acceptance probability `1`. -/
@@ -207,7 +213,7 @@ theorem acceptProb_repeatAll_le_of_far (hT : T.IsLocalTester 𝒞 lam) {π : P �
   by_cases hδ1 : 1 ≤ δ
   · exact ((T.repeatAll k).acceptProb_le_one π).trans hδ1
   push Not at hδ1
-  have hacc : T.acceptProb π ≤ 1 - lam * ε := hT.acceptProb_le_of_far hε0.le hε1 hfar
+  have hacc : T.acceptProb π ≤ 1 - lam * ε := hT.acceptProb_le_of_far hε1 hfar
   have hnonneg : 0 ≤ T.acceptProb π := T.acceptProb_nonneg π
   have hlamε : 0 < lam * ε := mul_pos hT.lam_pos hε0
   have hlog_pos : 0 < Real.log (1 / δ) := Real.log_pos (one_lt_one_div hδ0 hδ1)
