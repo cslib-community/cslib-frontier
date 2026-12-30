@@ -13,8 +13,8 @@ public import CslibFrontier.GameTheory.Debate.SAT.StubBoundary
 # Counting small odd boundaries by weights
 
 In a column, selecting zero, one, two or three stubs has multiplicity one, three, three
-or one. Mark the number selected by `z` and odd occupancy by `y`, as in
-[HeckettCostaWaldchen2026, Appendix A.2, equation (3), p. 32].
+or one. Mark the number selected by `z` and odd occupancy by `y`, as in the display
+just before (3) in [HeckettCostaWaldchen2026, Appendix A.2, p. 32].
 
 The coefficient calculation and the large-set bound use the same generating polynomial.
 

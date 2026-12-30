@@ -128,7 +128,8 @@ theorem card_oddStubs_singleton (N l : ℕ) :
   ring
 
 /-- The total number of pairs of a permutation and an empty-boundary set of
-`2 * t` rows. It vanishes for `3 * t > N`, since each occupied column needs two stubs. -/
+`2 * t` rows. Dividing this total by `(3 * N)!` gives the mean on p. 36.
+The total vanishes for `3 * t > N`, since each occupied column needs two stubs. -/
 theorem mean_empty_stubBoundary (N t : ℕ) :
     ∑ σ : Equiv.Perm (Fin N × Fin 3),
       #{C ∈ powersetCard (2 * t) univ | stubBoundary σ C = ∅} =

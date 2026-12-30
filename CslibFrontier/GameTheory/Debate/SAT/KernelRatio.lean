@@ -19,9 +19,10 @@ import Mathlib.Tactic.Linarith
 /-!
 # Successive kernel terms in the configuration model
 
-A step toward Lemma A.3 of [HeckettCostaWaldchen2026, p. 36].
-
-The kernel sum uses the even weights. The singleton estimate uses the odd weights.
+For the even weights in Lemma A.3 we use recurrence (8) of
+[HeckettCostaWaldchen2026, p. 36]. For the odd weights in the singleton boundary
+estimate (E2), we derive a separate recurrence for an upper bound on each size's
+contribution to the expectation. The paper treats three ranges separately on pp. 33 to 34.
 
 ## Main definitions
 

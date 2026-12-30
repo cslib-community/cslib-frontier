@@ -25,7 +25,8 @@ matchings above each simple graph to give the input for the invertibility estima
 
 ## References
 
-* [HeckettCostaWaldchen2026, A.6, (7) and (10), pp. 36 to 37]
+* [HeckettCostaWaldchen2026, A.1, p. 31] for the `6^(2N)` matchings per simple graph
+* [HeckettCostaWaldchen2026, A.5 and A.6, (6), (7) and (10), pp. 36 to 37]
 -/
 
 public section

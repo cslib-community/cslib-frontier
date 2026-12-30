@@ -419,8 +419,9 @@ register_result "sat-debate-cubic-existence" where
   theorems := [Cslib.GameTheory.Debate.SAT.exists_cubic]
   review := .recorded
   scope := "For each N ≥ 2000 there is a cubic bipartite graph with N vertices per side and \
-    an odd number of perfect matchings. Put r = floor(7N/80). No set of at most r rows has \
-    exactly one odd neighbor. Every set of more than r and at most 2r rows has strictly more \
-    than N/100 odd neighbors, strengthening the non-strict bound on p. 30. No formula or \
-    equilibrium is asserted. The source is an unrefereed preprint whose acknowledgements \
-    credit AI systems with the proofs."
+    an odd number of perfect matchings. Rows are constraints and columns are variables. \
+    Put r = floor(7N/80). No set of at most r rows has exactly one column with an odd \
+    number of neighbors in the set. For sets of more than r and at most 2r rows, the number \
+    of such columns is strictly greater than N/100, strengthening the non-strict bound on \
+    p. 30. No formula or equilibrium is asserted. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
