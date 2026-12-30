@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
 /-!
 # Universal composition with joint state (step theorems and lazy multi-session functionality)
@@ -92,6 +92,8 @@ without importing the UC ideal-functionality or execution modules.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol`: protocol-level budget-
   preserving lazy multi-session extension capturing `κ` and `C` at machine construction.
 * `Cslib.Crypto.Protocols.UC.MultiHybridProtocol.toJoint`: relabelling `π̃` targeting `F̂`.
+* `Cslib.Crypto.Protocols.UC.mapNetMachine`, `Cslib.Crypto.Protocols.UC.mapRightHandler`:
+  generic network-query machine translation and right-summand simulation handler.
 * `Cslib.Crypto.Protocols.UC.demuxNetQuery`, `Cslib.Crypto.Protocols.UC.muxNetQuery`,
   `Cslib.Crypto.Protocols.UC.jointDemux`, `Cslib.Crypto.Protocols.UC.jointMux`: explicit
   demultiplexing and multiplexing adversaries.
@@ -103,9 +105,13 @@ without importing the UC ideal-functionality or execution modules.
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol_isBounded`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol_polyBounded`,
   `Cslib.Crypto.Protocols.UC.toJoint_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.isBounded_mapNetMachine`,
   `Cslib.Crypto.Protocols.UC.jointDemux_polyBounded`,
   `Cslib.Crypto.Protocols.UC.jointMux_polyBounded`: call-budget preservation.
+* `Cslib.Crypto.Protocols.UC.mapNetMachine_left_inv`: left-inverse cancellation for
+  `mapNetMachine`.
 * `Cslib.Crypto.Protocols.UC.exec_multiSessionProtocol_eq`,
+  `Cslib.Crypto.Protocols.UC.eval_run_compose_toJoint_multiSession`,
   `Cslib.Crypto.Protocols.UC.exec_compose_toJoint_multiSession`,
   `Cslib.Crypto.Protocols.UC.exec_composeMulti_toJoint`,
   `Cslib.Crypto.Protocols.UC.exec_compose_toJoint_multiSessionProtocol`,
@@ -389,7 +395,7 @@ end DemuxMuxDefs
 
 /-- Translate the network query interface of a machine via `f` without modifying replies or
 state. -/
-private def mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
+@[expose] def mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
     (A : Machine (netSpec NQ₁ R) (netSpec AdvQ AdvR)) :
     Machine (netSpec NQ₂ R) (netSpec AdvQ AdvR) where
   State := A.State
@@ -401,10 +407,31 @@ private def mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
         fun nq => do ProbOracleComp.query (spec := netSpec NQ₂ R) (f nq))
       ((A.handle q).run s)
 
-private theorem isBounded_mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
+/-- Translating a machine's network queries via `mapNetMachine` preserves its call budget `t`. -/
+theorem isBounded_mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
     {A : Machine (netSpec NQ₁ R) (netSpec AdvQ AdvR)} {t : ℕ} (h : A.IsBounded t) :
     (mapNetMachine f A).IsBounded t :=
   ⟨h.1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) (h.2 q s)⟩
+
+/-- Translating a machine's network queries by `g` and then by a left inverse `f` recovers `A`. -/
+theorem mapNetMachine_left_inv {NQ₁ NQ₂ R AdvQ AdvR : Type} {f : NQ₁ → NQ₂} {g : NQ₂ → NQ₁}
+    (hfg : Function.LeftInverse f g) (A : Machine (netSpec NQ₂ R) (netSpec AdvQ AdvR)) :
+    mapNetMachine f (mapNetMachine g A) = A := by
+  cases A with
+  | mk State init handle =>
+    dsimp only [mapNetMachine]
+    congr 1
+    funext q s
+    change OracleComp.interpret _ (OracleComp.interpret _ ((handle q).run s)) = _
+    rw [OracleComp.interpret_interpret]
+    refine (congrFun (congrArg OracleComp.interpret ?_) ((handle q).run s)).trans
+      (OracleComp.interpret_query_eq_self _)
+    ext (_ | nq)
+    · rfl
+    · exact (OracleComp.interpret_query _ _).trans (by
+        dsimp only [sumHandler]
+        rw [hfg nq]
+        rfl)
 
 /-- Explicit demultiplexing adversary for `compose ρ.toJoint (F.multiSession (Fin m)).toProtocol`
 running against `composeMulti ρ F.toProtocol` ([CanettiRabin2003], §3, "The Composition Operation",
@@ -469,7 +496,9 @@ section DemuxProof
 
 variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
 
-private def mapRightHandler {ιL ιR₁ ιR₂ : Type} {L : ιL → Type}
+/-- Simulation handler forwarding left-summand queries unchanged and translating right-summand
+queries via `f`. -/
+@[expose] def mapRightHandler {ιL ιR₁ ιR₂ : Type} {L : ιL → Type}
     {R : ιR₂ → Type} (f : ιR₁ → ιR₂) :
     (q : ιL ⊕ ιR₁) → ProbOracleComp (L ⊕ₒ R) ((L ⊕ₒ (R ∘ f)) q)
   | .inl p => ProbOracleComp.query (spec := L ⊕ₒ R) (.inl p)
@@ -784,23 +813,9 @@ private theorem jointDemux_jointMux
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR) :
     jointDemux (m := m) (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
       (SubIn := SubIn) (SubOut := SubOut) (BackQ := BackQ) (BackR := BackR)
-      (jointMux A) = A := by
-  funext κ C
-  dsimp only [jointDemux, jointMux, mapNetMachine]
-  cases A κ C with
-  | mk State init handle =>
-    congr 1
-    funext q s
-    change OracleComp.interpret _ (OracleComp.interpret _ ((handle q).run s)) = _
-    rw [OracleComp.interpret_interpret]
-    refine (congrFun (congrArg OracleComp.interpret ?_) ((handle q).run s)).trans
-      (OracleComp.interpret_query_eq_self _)
-    ext (_ | nq)
-    · rfl
-    · exact (OracleComp.interpret_query _ _).trans (by
-        dsimp only [sumHandler]
-        rw [demuxNetQuery_muxNetQuery]
-        rfl)
+      (jointMux A) = A :=
+  funext fun κ => funext fun C =>
+    mapNetMachine_left_inv demuxNetQuery_muxNetQuery (A κ C)
 
 private theorem handle_multiSession_map_state (SSID : Type) [DecidableEq SSID]
     (F : IdealFunctionality n SubIn SubOut BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
@@ -843,6 +858,36 @@ section JointExecTheorems
 
 variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
 
+/-- Program-level fixed-session joint-state execution identity (the core step of
+`exec_compose_toJoint_multiSession`): running any caller program `prog` against
+`corruptRouter C (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol κ C)` has the same output
+distribution as running the `demuxNetQuery`-translated program against
+`corruptRouter C (composeMulti ρ F.toProtocol κ C)`. -/
+theorem eval_run_compose_toJoint_multiSession {α : Type}
+    (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
+    (F : IdealFunctionality n SubIn SubOut BackQ BackR) (C : Finset (Fin n)) (κ : ℕ)
+    (prog : ProbOracleComp
+      (execSpec n In Out
+        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn)
+          (SubSessionBackdoor (Fin m) BackQ)))
+        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut BackR))) α) :
+    ((corruptRouter C (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol κ C)).run prog).eval =
+      ((corruptRouter C (composeMulti ρ F.toProtocol κ C)).run
+        (ProbOracleComp.simulate
+          (spec' := execSpec n In Out
+            (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ)))
+            (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut BackR)))
+          (sumHandler
+            (fun p => ProbOracleComp.query (Sum.inl p))
+            (fun nq => ProbOracleComp.query (Sum.inr (demuxNetQuery nq))))
+          prog)).eval := by
+  simp only [compose, composeMulti, composeFamily, pkgComposeHetFamily,
+    corruptRouter_comp, Machine.run_comp]
+  rw [link_toJoint_eq_relabelSessionProg, eval_run_multiSession_relabel]
+  exact congrArg (fun h => ((SSP.parFinDep fun _ : Fin m => corruptRouter C (F.toProtocol κ C)).run
+    ((routeCorrupt C (multiHybridWrap (ρ κ C))).link (ProbOracleComp.simulate h prog))).eval)
+    (funext fun | .inl _ => rfl | .inr _ => rfl)
+
 /-- A step of the proof of Theorem 1 of [CanettiRabin2003] (the step showing that "protocol `π̃`
 in the `F̂`-hybrid model emulates protocol `π` in the `F`-hybrid model"), not that theorem;
 fixed-session joint-state execution identity for this library's call-bounded UC execution model:
@@ -857,11 +902,11 @@ theorem exec_compose_toJoint_multiSession
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     (exec (compose ρ.toJoint (F.multiSession (Fin m)).toProtocol) A C Z κ z).eval =
       (exec (composeMulti ρ F.toProtocol) (jointDemux A) C Z κ z).eval := by
-  simp only [exec, execMachine, compose, composeMulti, composeFamily, pkgComposeHetFamily,
-    corruptRouter_comp, Machine.run_comp]
-  rw [link_toJoint_eq_relabelSessionProg, eval_run_multiSession_relabel,
-    ← link_liftAdversary_mapNetMachine]
-  rfl
+  simp only [exec, execMachine, Machine.run_comp]
+  refine (eval_run_compose_toJoint_multiSession ρ F C κ _).trans
+    (congrArg (fun p => ((corruptRouter C (composeMulti ρ F.toProtocol κ C)).run p).eval) ?_)
+  refine Eq.trans ?_ (link_liftAdversary_mapNetMachine demuxNetQuery (A κ C) (Z κ z)).symm
+  exact congrArg (ProbOracleComp.simulate · _) (funext fun | .inl _ => rfl | .inr _ => rfl)
 
 /-- A step of the proof of Theorem 1 of [CanettiRabin2003] (the step showing that "protocol `π̃`
 in the `F̂`-hybrid model emulates protocol `π` in the `F`-hybrid model"), not that theorem;

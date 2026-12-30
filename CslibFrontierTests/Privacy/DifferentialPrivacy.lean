@@ -5,12 +5,14 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.MachineLearning.StatisticalQuery.LowDegree
 import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
 import CslibFrontier.Privacy.DifferentialPrivacy.Combinators
 import CslibFrontier.Privacy.DifferentialPrivacy.Composition
+import CslibFrontier.Privacy.DifferentialPrivacy.ContinuousGaussian
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
 import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
@@ -18,6 +20,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.LocalSensitivity
+import CslibFrontier.Privacy.DifferentialPrivacy.Multiparty
 import CslibFrontier.Privacy.DifferentialPrivacy.PackingCharacterization
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivateParities
@@ -27,6 +30,8 @@ import CslibFrontier.Privacy.DifferentialPrivacy.SmallDB
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmoothedDP
 import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
+import CslibFrontier.Probability.Divergence.Renyi.Gaussian
+import CslibFrontier.Probability.PoissonBinomial.Anticoncentration
 import CslibFrontierTests.StatisticalQuery
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -2328,3 +2333,264 @@ example :
   exact h
 
 end CslibFrontierTests.Privacy.OpenDPCombinators
+
+/-! ### Multiparty & local differential privacy ([Vadhan2016, §§9.1–9.2]) -/
+
+namespace CslibFrontierTests.Privacy.Multiparty
+
+open Cslib Cslib.Privacy Cslib.Probability.PMF
+open scoped ENNReal unitInterval
+
+/-- Fair binomial point-mass anticoncentration witness on `m = 3`: every point mass is at most
+`1 / √4 = 1 / 2`. -/
+example (k : ℕ) :
+    (poissonBinomial (List.replicate 3 ⟨1 / 2, by norm_num, by norm_num⟩) k).toReal ≤ 1 / 2 := by
+  refine (poissonBinomial_replicate_half_le 3 k).trans_eq ?_
+  rw [show ((3 : ℕ) : ℝ) + 1 = 2 ^ 2 by norm_num, Real.sqrt_sq zero_le_two]
+
+/-- Bounded-bias Bernoulli point-mass anticoncentration witness on `n = 7` and `a = 1 / 4`:
+every count value has probability at most `1 / √(2 * (1 / 4) * 8) = 1 / 2`. -/
+example (ν : Fin 7 → PMF Bool) (hlo : ∀ i, (1 / 4 : ℝ) ≤ (ν i true).toReal)
+    (hhi : ∀ i, (ν i true).toReal ≤ 3 / 4) (k : ℕ) :
+    ((pi ν).toOuterMeasure {x | (Finset.univ.filter fun i => x i = true).card = k}).toReal ≤
+      1 / 2 := by
+  refine (pi_bool_count_eq_le ν (a := 1 / 4) (by norm_num) (by norm_num) hlo
+    (fun i => by linarith [hhi i]) k).trans_eq ?_
+  rw [show (2 * (1 / 4 : ℝ) * (((7 : ℕ) : ℝ) + 1)) = 2 ^ 2 by norm_num, Real.sqrt_sq zero_le_two]
+
+/-- Non-vacuousness of Definition 9.1: a 1-round protocol that broadcasts every party's input bit
+in the clear is not `(ε, δ)`-locally differentially private for any `ε` and `δ < 1`. -/
+example (ε : ℝ) {δ : ℝ≥0∞} (hδ : δ < 1) :
+    ¬ LocalDifferentiallyPrivate
+      ({ randLaw := fun _ => PMF.pure ()
+         send := fun _ _ x _ _ => x
+         output := fun _ => () } : BroadcastProtocol (Fin 2) Bool Unit Bool Unit 1) ε δ := by
+  intro h
+  have h0 := (multipartyDifferentiallyPrivate_iff_partyMsgsViewLaw.mp h 0)
+    (x := ![true, false]) (y := ![false, false])
+    ⟨trivial, fun j hj => by fin_cases j <;> simp at hj ⊢⟩
+    {v | v.partyMsgs 0 = true}
+  simp only [BroadcastProtocol.partyMsgsViewLaw, PMF.toOuterMeasure_map_apply,
+    BroadcastProtocol.transcript, BroadcastProtocol.transcriptPrefix,
+    Set.preimage_ofPred_eq] at h0
+  have hpi : piFintype (fun _ : Fin 2 => PMF.pure ()) = PMF.pure (fun _ => ()) := by
+    ext ρ
+    simp only [piFintype_apply, PMF.pure_apply]
+    by_cases hρ : ρ = fun _ => ()
+    · simp only [↓reduceIte, Finset.prod_const_one]
+    · exact absurd (funext fun i => Subsingleton.elim (ρ i) ()) hρ
+  rw [hpi] at h0
+  simp only [PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq] at h0
+  rw [ite_eq_left (by decide), ite_eq_right (by decide), mul_zero, zero_add] at h0
+  exact absurd hδ (not_lt.mpr h0)
+
+/-- Theorem 9.2 concrete non-vacuous witness (Hoeffding): at `n = 1000`, `ε = 1`, `β = 1 / 10`,
+`localRandomizedResponseProtocol id 1` is `(1, 0)`-locally DP and achieves additive error strictly
+below `1 / 2` with failure probability at most `1 / 10 < 1`. -/
+example (x : Fin 1000 → Bool) :
+    LocalDifferentiallyPrivate
+        (localRandomizedResponseProtocol (id : Bool → Bool) 1 (n := 1000)) 1 0 ∧
+    ∃ α : ℝ, α < 1 / 2 ∧
+      ((localRandomizedResponseProtocol (id : Bool → Bool) 1).outputLaw x).toOuterMeasure
+          {y | α ≤ |y - (Finset.univ.filter fun i => x i = true).card / 1000|} ≤
+        ENNReal.ofReal (1 / 10) := by
+  refine ⟨localDifferentiallyPrivate_localRandomizedResponseProtocol id zero_le_one,
+    4 / 1 * Real.sqrt (Real.log (2 / (1 / 10 : ℝ)) / (2 * (1000 : ℕ))), ?_,
+    localRandomizedResponseProtocol_outputLaw_error_ge_hoeffding_le_one id one_pos le_rfl
+      (by norm_num) x (by norm_num)⟩
+  have hlog : Real.log (2 / (1 / 10 : ℝ)) < 4 := by
+    rw [show (2 / (1 / 10 : ℝ)) = 20 by norm_num, Real.log_lt_iff_lt_exp (by norm_num)]
+    have h2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+    have hpow : Real.exp 4 = Real.exp 1 ^ 4 := by
+      rw [show (4 : ℝ) = ((4 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+    rw [hpow]
+    have h4 : (2.7 : ℝ) ^ 4 < Real.exp 1 ^ 4 := pow_lt_pow_left₀ h2 (by norm_num) (by norm_num)
+    linarith [show (20 : ℝ) < (2.7 : ℝ) ^ 4 by norm_num]
+  have hsqrt : Real.sqrt (Real.log (2 / (1 / 10 : ℝ)) / (2 * (1000 : ℕ))) < 1 / 8 := by
+    rw [Real.sqrt_lt' (by norm_num)]
+    push_cast
+    linarith
+  linarith
+
+/-- Theorem 9.2 concrete non-vacuous witness (Chebyshev): at `n = 1000`, `ε = 1`, `β = 1 / 10`,
+the unconditional Chebyshev error is `1 / 10 < 1` with failure probability at most `1 / 10 < 1`. -/
+example (x : Fin 1000 → Bool) :
+    ((localRandomizedResponseProtocol (id : Bool → Bool) 1).outputLaw x).toOuterMeasure
+        {y | (1 / 10 : ℝ) ≤ |y - (Finset.univ.filter fun i => x i = true).card / 1000|} ≤
+      ENNReal.ofReal (1 / 10) := by
+  have h := localRandomizedResponseProtocol_outputLaw_error_ge_chebyshev (id : Bool → Bool)
+    one_pos (by norm_num) x (β := 1 / 10) (by norm_num)
+  have hval : 1 / (1 * Real.sqrt ((1 / 10 : ℝ) * 1000)) = (1 / 10 : ℝ) := by
+    rw [show ((1 / 10 : ℝ) * 1000) = 10 ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 10), one_mul]
+  simpa only [Nat.cast_ofNat, hval, id_eq] using h
+
+/-- Theorem 9.3 concrete non-vacuous witness: for `n = 800` and `β = 1 / 10`, every `(1, 0)`-locally
+DP `r`-round interactive protocol on `Fin 800 → Bool` incurs additive error strictly greater than
+`1 / 1600 > 0` with probability at least `9 / 10 > 0` on some dataset. -/
+example {Rand Msg : Type*} {r : ℕ} (P : BroadcastProtocol (Fin 800) Bool Rand Msg ℝ r)
+    (hP : LocalDifferentiallyPrivate P 1 0) :
+    ∃ x : Fin 800 → Bool,
+      (9 / 10 : ℝ) ≤ ((P.outputLaw x).toOuterMeasure
+        {y | (1 / 1600 : ℝ) <
+          |y - (Finset.univ.filter fun i => x i = true).card / 800|}).toReal := by
+  have h := hP.exists_dataset_error_gt_one (q := id) ⟨false, true, by decide⟩
+    (β := 1 / 10) (by norm_num) (by norm_num)
+  have hval : (1 / 10 : ℝ) / (4 * Real.sqrt (2 * 800)) = 1 / 1600 := by
+    rw [show (2 * 800 : ℝ) = 40 ^ 2 by norm_num, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 40)]
+    norm_num
+  simpa only [Nat.cast_ofNat, hval, id_eq, show (1 - (1 / 10 : ℝ)) = 9 / 10 by norm_num] using h
+
+/-- Theorem 9.3 posterior bias witness at `ε = 1`: conditioned on any observable transcript, each
+coordinate's posterior bit probability lies strictly inside `(1 / 4, 3 / 4)`. -/
+example {Rand Msg Out : Type*} {n r : ℕ} (P : BroadcastProtocol (Fin n) Bool Rand Msg Out r)
+    (hP : LocalDifferentiallyPrivate P 1 0) {t : Fin r → Fin n → Msg}
+    (ht : t ∈ (P.uniformTranscriptJoint.map Prod.fst).support) (i : Fin n) :
+    1 / 4 < (P.posteriorBit t ht i true).toReal ∧ (P.posteriorBit t ht i true).toReal < 3 / 4 :=
+  hP.posteriorBit_mem_Ioo_one ht i
+
+end CslibFrontierTests.Privacy.Multiparty
+
+namespace CslibFrontierTests.Privacy.ContinuousGaussian
+
+open MeasureTheory ProbabilityTheory Cslib.Probability Cslib.Privacy
+open scoped ENNReal NNReal
+
+/-! ### Exact continuous Gaussian Rényi divergence -/
+
+/-- For unit-variance scalar Gaussians `N(1, 1)` and `N(0, 1)`, the order-`2` Rényi divergence is
+exactly `1` (`α (m₀ - m₁)² / (2 v) = 2 · 1 / 2 = 1`). -/
+example :
+    measureRenyiDiv 2 (gaussianReal 1 1) (gaussianReal 0 1) = ENNReal.ofReal 1 := by
+  rw [renyiDiv_gaussianReal (by norm_num) 1 0 one_ne_zero]
+  norm_num
+
+/-- For two isotropic `Fin 2` Gaussians with means `![1, 1]` and `![0, 0]` and variance `1`,
+the order-`3` Rényi divergence is `3`. -/
+example :
+    measureRenyiDiv 3
+        (Measure.pi fun i : Fin 2 => gaussianReal (![1, 1] i) 1)
+        (Measure.pi fun i : Fin 2 => gaussianReal (![0, 0] i) 1) =
+      ENNReal.ofReal 3 := by
+  rw [renyiDiv_pi_gaussianReal_const (by norm_num) ![1, 1] ![0, 0] one_ne_zero]
+  simp [Fin.sum_univ_two]
+  norm_num
+
+/-- Order monotonicity and definiteness on distinct continuous Gaussians:
+`0 < D_2(N(1, 1) ‖ N(0, 1)) ≤ D_3(N(1, 1) ‖ N(0, 1))`. -/
+example :
+    measureRenyiDiv 2 (gaussianReal 1 1) (gaussianReal 0 1) ≠ 0 ∧
+    measureRenyiDiv 2 (gaussianReal 1 1) (gaussianReal 0 1) ≤
+      measureRenyiDiv 3 (gaussianReal 1 1) (gaussianReal 0 1) := by
+  refine ⟨?_, measureRenyiDiv_mono (by norm_num) (by norm_num) _ _⟩
+  rw [renyiDiv_gaussianReal (by norm_num) 1 0 one_ne_zero]
+  norm_num
+
+/-- Exact bridge to discrete `PMF.renyiDiv`: `PMF.pure true` and `PMF.pure false` agree with
+`PMF.renyiDiv` and have infinite measure-level Rényi divergence. -/
+example :
+    measureRenyiDiv 2 (PMF.pure true).toMeasure (PMF.pure false).toMeasure =
+      PMF.renyiDiv 2 (PMF.pure true) (PMF.pure false) ∧
+    measureRenyiDiv 2 (PMF.pure true).toMeasure (PMF.pure false).toMeasure = ⊤ := by
+  refine ⟨measureRenyiDiv_toMeasure_eq (by norm_num) _ _,
+    measureRenyiDiv_of_not_ac 2 fun hac => ?_⟩
+  have h0 : (PMF.pure false).toMeasure {true} = 0 := by simp
+  have h1 : (PMF.pure true).toMeasure {true} = 0 := hac h0
+  simp at h1
+
+/-! ### Continuous Gaussian zCDP and non-vacuous approximate-DP conversion -/
+
+/-- A single-bit indicator query `b ↦ (if b then 1 else 0)` has sensitivity `1`; adding `N(0, 2)`
+gives `(1 / 4)`-zCDP, hence `(1, δ)`-DP with `δ ≤ exp (-9 / 16) < 1` via the sharp CKS20
+conversion. -/
+example :
+    let M : Bool → Measure ℝ := fun b => gaussianReal (if b then 1 else 0) 2
+    MeasureZeroConcentratedDP (fun _ _ : Bool => True) M (1 / 4) ∧
+    MeasureDifferentiallyPrivate (fun _ _ : Bool => True) M 1
+      (ENNReal.ofReal (Real.exp (-(9 / 16 : ℝ)))) ∧
+    ENNReal.ofReal (Real.exp (-(9 / 16 : ℝ))) < 1 := by
+  let M : Bool → Measure ℝ := fun b => gaussianReal (if b then 1 else 0) 2
+  have hsens : ∀ ⦃x y : Bool⦄, True → |(if x then (1 : ℝ) else 0) - (if y then 1 else 0)| ≤ 1 := by
+    intro x y _
+    cases x <;> cases y <;> norm_num
+  have hzcdp : MeasureZeroConcentratedDP (fun _ _ : Bool => True) M (1 / 4) := by
+    have h := measureZeroConcentratedDP_gaussianReal (Adj := fun _ _ : Bool => True)
+      (q := fun b : Bool => if b then (1 : ℝ) else 0) (v := 2) (by norm_num) hsens
+    simpa [M] using h.mono (by norm_num : (1 : ℝ) ^ 2 / (2 * (2 : ℝ≥0)) ≤ 1 / 4)
+  have hdp_sharp := hzcdp.measureDifferentiallyPrivate_sharp 1
+  have hdelta_le : zcdpDelta (1 / 4) 1 ≤ ENNReal.ofReal (Real.exp (-(9 / 16 : ℝ))) := by
+    have h := zcdpDelta_le_exp_sq (ρ := 1 / 4) (ε := 1) (by norm_num) (by norm_num)
+    convert h using 3
+    norm_num
+  refine ⟨hzcdp, hdp_sharp.mono le_rfl hdelta_le, ?_⟩
+  rw [← ENNReal.ofReal_one]
+  exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (Real.exp_lt_one_iff.mpr (by norm_num))
+
+/-! ### Balle–Wang (2018) analytic Gaussian characterization -/
+
+/-- Exact `↔` characterization ([BalleWang2018, Theorem 8, eq. (6), p. 5]) on a 1-D indicator query
+with exact global `ℓ₂` sensitivity `Δ = 1`: for arbitrary `ε : ℝ`, releasing `N(q x, σ²)` is
+`(ε, δ)`-DP if and only if `analyticGaussianDelta ε 1 σ ≤ δ`. -/
+example {ε σ δ : ℝ} (hσ : 0 < σ) (hδ : 0 ≤ δ) :
+    MeasureDifferentiallyPrivate (fun _ _ : Bool => True)
+        (fun b => Measure.pi fun _ : Unit => gaussianReal (if b then 1 else 0) ⟨σ ^ 2, sq_nonneg _⟩)
+        ε (ENNReal.ofReal δ) ↔
+      analyticGaussianDelta ε 1 σ ≤ δ := by
+  let q : Bool → Unit → ℝ := fun b _ => if b then 1 else 0
+  have hS : {d : ℝ | ∃ x y : Bool, True ∧ d = √(∑ i : Unit, (q x i - q y i) ^ 2)} = {0, 1} := by
+    ext d
+    simp only [Set.mem_ofPred_eq, true_and, Set.mem_insert_iff, Set.mem_singleton_iff,
+      Fintype.sum_unique, q]
+    constructor
+    · rintro ⟨x, y, rfl⟩
+      cases x <;> cases y <;> norm_num
+    · rintro (rfl | rfl)
+      · exact ⟨false, false, by norm_num⟩
+      · exact ⟨true, false, by norm_num⟩
+  have hbdd : BddAbove {d : ℝ | ∃ x y : Bool, True ∧ d = √(∑ i : Unit, (q x i - q y i) ^ 2)} := by
+    rw [hS]
+    exact ⟨1, by rintro d (rfl | rfl) <;> norm_num⟩
+  have hsup : sSup {d : ℝ | ∃ x y : Bool, True ∧ d = √(∑ i : Unit, (q x i - q y i) ^ 2)} = 1 := by
+    rw [hS]
+    refine le_antisymm (csSup_le (by simp) (by rintro d (rfl | rfl) <;> norm_num))
+      (le_csSup ⟨1, by rintro d (rfl | rfl) <;> norm_num⟩ (by simp))
+  exact measureDifferentiallyPrivate_pi_gaussianReal_iff_analyticGaussianDelta_le
+    one_pos hσ hδ hbdd hsup
+
+/-- Concrete positive-`ε` Balle–Wang witness ([BalleWang2018, Theorem 8]): for sensitivity `Δ = 1`,
+`ε = 1`, and `σ = 1`, `analyticGaussianDelta 1 1 1 = Φ(-1/2) - e · Φ(-3/2) ≤ Φ(0) = 1 / 2 < 1`,
+yielding `(1, 1 / 2)`-DP. -/
+example :
+    MeasureDifferentiallyPrivate (fun _ _ : Bool => True)
+        (fun b => Measure.pi fun _ : Unit =>
+          gaussianReal (if b then 1 else 0) ⟨(1 : ℝ) ^ 2, sq_nonneg _⟩)
+        1 (ENNReal.ofReal (1 / 2)) ∧
+      ENNReal.ofReal (1 / 2) < 1 := by
+  refine ⟨measureDifferentiallyPrivate_pi_gaussianReal_of_analyticGaussianDelta_le
+    one_pos one_pos (fun x y _ => by cases x <;> cases y <;> simp) ?_, ?_⟩
+  · have hmono : cdf (gaussianReal 0 1) (1 / (2 * 1) - 1 * 1 / 1) ≤ cdf (gaussianReal 0 1) 0 :=
+      (monotone_cdf (gaussianReal 0 1)) (by norm_num)
+    have hzero : cdf (gaussianReal 0 1) 0 = 2⁻¹ :=
+      ProbabilityTheory.cdf_gaussianReal_zero_zero one_ne_zero
+    have hnn : 0 ≤ Real.exp 1 * cdf (gaussianReal 0 1) (-1 / (2 * 1) - 1 * 1 / 1) :=
+      mul_nonneg (Real.exp_pos 1).le (cdf_nonneg _ _)
+    unfold analyticGaussianDelta
+    linarith
+  · rw [← ENNReal.ofReal_one]
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by norm_num)
+
+/-- High-privacy `(0, δ)`-DP witness ([BalleWang2018, Theorem 2, p. 3]): for sensitivity `Δ = 1`
+and `δ = 1 / 4 < 1`, variance `σ² = (1 / (2 · (1 / 4)))² = 4` achieves `(0, 1 / 4)`-DP. -/
+example :
+    MeasureDifferentiallyPrivate (fun _ _ : Bool => True)
+        (fun b => Measure.pi fun _ : Unit =>
+          gaussianReal (if b then 1 else 0) ⟨(1 / (2 * (1 / 4 : ℝ))) ^ 2, sq_nonneg _⟩)
+        0 (ENNReal.ofReal (1 / 4)) ∧
+      ENNReal.ofReal (1 / 4) < 1 := by
+  refine ⟨measureDifferentiallyPrivate_pi_gaussianReal_zero one_pos (by norm_num) ?_, ?_⟩
+  · intro x y _
+    cases x <;> cases y <;> simp
+  · rw [← ENNReal.ofReal_one]
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by norm_num)
+
+end CslibFrontierTests.Privacy.ContinuousGaussian
