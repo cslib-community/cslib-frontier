@@ -231,12 +231,7 @@ private theorem exists_maxCut_approximation_power_lower_bounds_of_gap {ρ : ℝ}
     ∃ d : ℕ, 0 < d ∧ ∀ p : ℝ, 0 < p → (d : ℝ) * p < 1 →
       (SH → ¬ApproximatesMaxCutInPowerExpTimeWithMeasure μ ρ 0 p) ∧
       (rSH → ¬ApproximatesMaxCutInPowerExpTimeWithMeasure μ ρ (1 / 3) p) := by
-  have hthreshold : (155 / 168 : ℝ) < ρ * (97 / 105) := calc
-    _ = (775 / 776 : ℝ) * (97 / 105) := by norm_num
-    _ < _ := mul_lt_mul_of_pos_right hρ (by norm_num)
-  obtain ⟨s, hs, hupper⟩ := exists_between
-    (lt_min (by norm_num : (155 / 168 : ℝ) < 97 / 105) hthreshold)
-  obtain ⟨hsc, hgap⟩ := lt_min_iff.mp hupper
+  obtain ⟨s, hs, hsc, hgap⟩ := GapSimpleMaxCut.exists_soundness_of_retained_fraction hρ
   obtain ⟨d, hd, hlower⟩ := hDecision s hs hsc
   exact ⟨d, hd, fun p hp hdp =>
     maxCut_approximation_power_lower_bounds_of_gap hgap (hlower p hp hdp)⟩
