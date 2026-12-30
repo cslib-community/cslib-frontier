@@ -37,7 +37,7 @@ mirrored locally, so `hybridSim S_com` adds zero external queries for any (even 
 
 * `sigmaZKSimExtQueries`, `sigmaZKCompSimExtQueries`, `sigmaZKPushError`: bare and saturated
   composed-simulator external-query bounds, and per-corruption-set statistical error.
-* `sigmaZKProbeEnv`, `sigmaZKCorruptProveAdv`: fuel-sharpness probe witnesses.
+* `sigmaZKCorruptProveAdv`: fuel-sharpness witness adversary (probed by `pushProbeEnv`).
 
 ## Main results
 
@@ -596,13 +596,6 @@ end Asymptotic
 
 /-! ### 4. Exact single-step fuel-timeout sharpness and truncation separations -/
 
-/-- Single-query environment sending `.inl (0, .query)` to the adversary and deciding `true`. -/
-@[expose] def sigmaZKProbeEnv {W X T E Z : Type} :
-    Environment 2 (ZKInput X W) (ZKOutput X)
-      (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
-      (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)) :=
-  fun _ _ => (fun _ => true) <$> ProbOracleComp.query (.inr (.inl (0, .query)))
-
 /-- Stateless 4-query adversary driving a full corrupted-prover round in one activation. -/
 @[expose] def sigmaZKCorruptProveAdv {W X T E Z : Type} (x : X) (t : T) (resp : E → Z) :
     ExecAdversary 2 (ZKInput X W) (ZKOutput X)
@@ -675,18 +668,6 @@ private theorem eval_runFrom_proto_net (f : ℕ) {tr wl}
   refine (PMF.bind_congr_on_support _ _ _ fun y _ => ?_).trans (PMF.bind_const _ _)
   rw [pure_bind]
   exact hcont y.1 y.2 _ _
-
-private theorem eval_run_const_true_query (q : AdvQ) (z : List Bool) {tA : ℕ}
-    (hA : (A κ C).IsExtQueryBounded tA) :
-    (run (ucTypedPushSystem π A C (fun _ _ => (fun _ => true) <$> ProbOracleComp.query (.inr q)) κ)
-      z (ucPullBridgeFuel 1 tA)).eval = PMF.pure (some true) := by
-  dsimp only [ucPullBridgeFuel]
-  rw [eval_run_ucTypedPushSystem π A C _ κ z
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)) hA le_rfl,
-    UC.exec, Machine.run, Machine.link]
-  simp only [Machine.runFrom_map, Functor.map_map, Prod.map_fst]
-  rw [← map_bind, Machine.closeProgram_map, ProbComp.eval_map, PMF.map_comp]
-  exact PMF.map_const _ _
 end StepHelpers
 
 section Sharpness
@@ -694,11 +675,12 @@ variable {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
   [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T] [DecidableEq Z]
   (simComp : ℕ → X → E → ProbComp (T × Z))
 
-/-- **Exact single-step probe fuel sharpness (all `C, κ, z`):** `sigmaZKProbeEnv` hits `5` (real;
+/-- **Exact single-step probe fuel sharpness (all `C, κ, z`):** `pushProbeEnv` hits `5` (real;
 advantage `1` for `f₂ ≥ 3`, including equal fuels `3, 4`) and `3` (ideal, exact at `{0, 1}`;
 advantage `1` for `f₁ ≥ 5`). -/
 theorem sigmaZK_typedPush_probe_fuel_sharpness (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool) :
-    let Zenv := sigmaZKProbeEnv (W := W) (X := X) (T := T) (E := E) (Z := Z)
+    let Zenv : Environment 2 (ZKInput X W) (ZKOutput X) (RoutedNetQ 2 _ (SigmaZKFullNetQ X T E Z))
+      (RoutedNetR _ (SigmaZKFullNetR X T E Z)) := pushProbeEnv (.inl (0, .query))
     let SR := ucTypedPushSystem (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) C Zenv κ
     let SI := ucTypedPushSystem (fzkMembership cfg.rel).toProtocol (sigmaZKSim cfg simComp) C Zenv κ
     ProbOracleComp.IsQueryBounded (Zenv κ z) 1 ∧
@@ -723,23 +705,12 @@ theorem sigmaZK_typedPush_probe_fuel_sharpness (C : Finset (Fin 2)) (κ : ℕ) (
       · rw [show true.toNat = 0 + 1 from rfl, runFrom_succ_env_of_pure SI 0 rfl rfl
           (out := .decide true) (e' := (none : SI.env.State)) rfl, runFrom_zero]
         simp
-  have hR4 : (run SR z 4).eval = PMF.pure none := eval_run_of_init z 4 fun ⟨⟩ _ _ => by
-    let e' : SR.env.State := some ⟨.inr (.inl (0, .query)), fun _ => pure true⟩
-    let sw : (SR.comp .adv).State := .waiting fun r => pure (r, PUnit.unit)
-    rw [runFrom_succ_env_of_pure SR 3 (d := .start z) rfl rfl
-        (out := .emit .advQuery (.inl (0, .query))) (e' := e') rfl,
-      runFrom_succ_node_of_pure SR 2 (i := .adv) rfl rfl (Finset.notMem_empty _)
-        (out := .emit .netQuery (.inl (0, .query))) (s' := sw) rfl]
-    refine eval_runFrom_proto_net 1 fun rr _ _ _ => ?_
-    rw [runFrom_succ_node_of_pure SR 0 (i := .adv) rfl rfl (Finset.notMem_empty _)
-      (out := .emit .advReply rr) (s' := (.idle PUnit.unit : (SR.comp .adv).State)) rfl,
-      runFrom_zero]
-    simp
   have hR5 : (run SR z (ucPullBridgeFuel 1 1)).eval = PMF.pure (some true) :=
-    eval_run_const_true_query (A := dummyAdversary 2 _ _) _ z (Machine.isExtQueryBounded_id _)
+    eval_run_typedPush_pushProbeEnv_five _ C _ κ z le_rfl
   refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _), by simp [hR5],
     by simpa [ucPullBridgeFuel] using congrArg (· none) (hI true),
-    fun h1 h2 => timeout_and_advantage_one z (Nat.le_of_lt_succ h1) h2 hR4 (hI true),
+    fun h1 h2 => timeout_and_advantage_one z (Nat.le_of_lt_succ h1) h2
+      (eval_run_typedPush_pushProbeEnv_four _ C _ κ z) (hI true),
     fun h1 h2 => ?_⟩
   obtain ⟨hn, ha⟩ := timeout_and_advantage_one z (Nat.le_of_lt_succ h2) h1 (hI false) hR5
   exact ⟨hn, (Game.advantage_comm _ _).trans ha⟩
@@ -753,8 +724,7 @@ theorem sigmaZK_typedPush_ideal_corruptProver_fuel_sharpness (κ : ℕ) (z : Lis
     {fuel₁ fuel₂ : ℕ} (hfuel₁ : ucPullBridgeFuel 1 4 ≤ fuel₁)
     (hfuel₂ : fuel₂ < ucPullBridgeFuel 1 (sigmaZKCompSimExtQueries {0} 4)) :
     let A := sigmaZKCorruptProveAdv (W := W) x t resp
-    let Zenv : Environment 2 (ZKInput X W) (ZKOutput X) Unit Unit :=
-      fun _ _ => (fun _ => true) <$> ProbOracleComp.query (.inr ())
+    let Zenv : Environment 2 (ZKInput X W) (ZKOutput X) Unit Unit := pushProbeEnv ()
     let SR := ucTypedPushSystem (sigmaZKProtocol cfg) A {0} Zenv κ
     let SI := ucTypedPushSystem (fzkMembership cfg.rel).toProtocol
       (compSim (sigmaZKSim cfg simComp) A) {0} Zenv κ
@@ -817,7 +787,8 @@ theorem sigmaZK_typedPush_ideal_corruptProver_fuel_sharpness (κ : ℕ) (z : Lis
     simp
   obtain ⟨hn, hadv⟩ := timeout_and_advantage_one (f₁ := fuel₂) (f₂ := fuel₁) z
     (by simpa [ucPullBridgeFuel, sigmaZKCompSimExtQueries] using Nat.le_of_lt_succ hfuel₂)
-    hfuel₁ h6 (eval_run_const_true_query (π := sigmaZKProtocol cfg) () z hAb)
+    hfuel₁ h6 ((eval_run_ucTypedPushSystem (sigmaZKProtocol cfg) A {0} Zenv κ z hZb hAb
+      le_rfl).trans (by rw [eval_exec_pushProbeEnv, PMF.pure_map]))
   exact ⟨hZb, hAb, hn, eval_run_ucTypedPushSystem_none_eq_zero _ _ {0} Zenv κ z hZb
     (compSim_sigmaZKSim_isExtQueryBounded cfg simComp hAb) le_rfl,
     (Game.advantage_comm _ _).trans hadv⟩
@@ -965,14 +936,14 @@ private example (κ : ℕ) (z : List Bool) :
     let F := (fzkMembership exCfg.rel).toProtocol
     let A := sigmaZKCorruptProveAdv (W := Bool) [true] (List.replicate (κ + 1) false)
       (fun _ : List Bool => List.replicate (κ + 1) true)
-    let Z1 : Environment 2 (ZKInput (List Bool) Bool) (ZKOutput (List Bool)) Unit Unit :=
-      fun _ _ => (fun _ => true) <$> ProbOracleComp.query (.inr ())
+    let Zq := pushProbeEnv (.inl (0, .query))
+    let Z1 := pushProbeEnv ()
     ¬ Game.IndistinguishableWithin (ucTypedPushGame (sigmaZKProtocol exCfg) D fun _ _ => 4)
         (ucTypedPushGame F (sigmaZKSim exCfg exRepSim) fun _ _ => 4)
         (fun n (_ : Unit) t => ProbOracleComp.IsQueryBounded (t.env n t.aux) 1) (fun _ _ => 1 / 2) ∧
       Game.advantage
-        (exec (ucTypedPushSystem (sigmaZKProtocol exCfg) D {0, 1} sigmaZKProbeEnv κ) z 5).eval
-        (exec (ucTypedPushSystem F (sigmaZKSim exCfg exRepSim) {0, 1} sigmaZKProbeEnv κ) z 2).eval
+        (exec (ucTypedPushSystem (sigmaZKProtocol exCfg) D {0, 1} Zq κ) z 5).eval
+        (exec (ucTypedPushSystem F (sigmaZKSim exCfg exRepSim) {0, 1} Zq κ) z 2).eval
         = 1 ∧
       Game.advantage (exec (ucTypedPushSystem (sigmaZKProtocol exCfg) A {0} Z1 κ) z 11).eval
         (exec (ucTypedPushSystem F (compSim (sigmaZKSim exCfg exRepSim) A) {0} Z1 κ) z 6).eval
@@ -985,7 +956,7 @@ private example (κ : ℕ) (z : List Bool) :
     (fuel₁ := 11) (fuel₂ := 6) (by decide) (by decide)
   refine ⟨fun hInd => (by norm_num : ¬ (1 : ℝ≥0) ≤ 1 / 2)
       ((hR (f₁ := 4) (f₂ := 4) (by decide) (by decide)).2.symm.le.trans
-        (hInd κ () ⟨∅, sigmaZKProbeEnv, z⟩ hZb)),
+        (hInd κ () ⟨∅, pushProbeEnv (.inl (0, .query)), z⟩ hZb)),
     (hI (f₁ := 5) (f₂ := 2) (by decide) (by decide)).2, hc⟩
 end Examples
 
