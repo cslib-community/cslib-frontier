@@ -57,9 +57,9 @@ the Schreier-Sims, Luks, Split-or-Johnson, local-certificate, and DFS-trampoline
   `StringIsoInstance.matchesPerm`, `StringIsoInstance.normalizeCoset`: concrete string-isomorphism
   instance contract, encoding, validity check, semantic decoding, and coset normalization.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.encLabelTable`, `BabaiHint`, `encBabaiHint`,
-  `BabaiHint.listSetEq`, `BabaiHint.Valid`, `BabaiHint.isValid`, `BabaiHint.baseSet`,
-  `BabaiHint.baseHom`, `BabaiHint.labelFinset`: concrete extended-degree hint contract, list-set
-  equality, encoding, validity check, and base-action decoding.
+  `BabaiHint.Valid`, `BabaiHint.isValid`, `BabaiHint.baseSet`, `BabaiHint.baseHom`,
+  `BabaiHint.labelFinset`: concrete extended-degree hint contract, encoding, validity check, and
+  base-action decoding.
 
 ## Main results
 
@@ -79,11 +79,10 @@ the Schreier-Sims, Luks, Split-or-Johnson, local-certificate, and DFS-trampoline
   `StringIsoInstance.solutionSet_eq_smul_normalizeCoset`,
   `StringIsoInstance.computableInPolyTime_normalizeCoset`: polynomial-time validity checking,
   generated-subgroup window invariance, coset dichotomy, and polytime coset normalization.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.BabaiHint.listSetEq_eq_true_iff`,
-  `BabaiHint.computableInPolyTime_listSetEq`, `BabaiHint.isValid_eq_true_iff`,
+* `Cslib.Algorithms.GraphIsomorphism.Babai.BabaiHint.isValid_eq_true_iff`,
   `BabaiHint.computableInPolyTime_isValid`, `BabaiHint.Valid.isInvariant_baseSet`,
   `BabaiHint.Valid.labelFinset_apply`, `BabaiHint.Valid.exists_labelFinset_ne`: polynomial-time
-  list-set comparison, hint validity checking, and full generated-subgroup equivariance.
+  hint validity checking and full generated-subgroup equivariance.
 
 ## References
 
@@ -590,19 +589,16 @@ enc_structure encBabaiHint : BabaiHint where
 
 namespace BabaiHint
 
-/-- List-level set equality on `List ℕ`. -/
-@[expose] def listSetEq (xs ys : List ℕ) : Bool :=
+private def listSetEq (xs ys : List ℕ) : Bool :=
   (xs.all fun a => decide (a ∈ ys)) && (ys.all fun b => decide (b ∈ xs))
 
-/-- `BabaiHint.listSetEq` decides equality of underlying `Finset ℕ`s. -/
-@[simp, scoped grind =] theorem listSetEq_eq_true_iff (xs ys : List ℕ) :
+private theorem listSetEq_eq_true_iff (xs ys : List ℕ) :
     listSetEq xs ys = true ↔ xs.toFinset = ys.toFinset := by
   simp only [listSetEq, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Finset.ext_iff,
     List.mem_toFinset]
   exact ⟨fun ⟨h1, h2⟩ x => ⟨h1 x, h2 x⟩, fun h => ⟨fun x hx => (h x).1 hx, fun x hx => (h x).2 hx⟩⟩
 
-/-- `BabaiHint.listSetEq` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_listSetEq {γ : Type}
+@[local fun_prop] private theorem computableInPolyTime_listSetEq {γ : Type}
     {encIn : γ ↪ List Bool} {xs ys : γ → List ℕ}
     (hxs : ComputableInPolyTime xs encIn (encList encUnary))
     (hys : ComputableInPolyTime ys encIn (encList encUnary)) :
