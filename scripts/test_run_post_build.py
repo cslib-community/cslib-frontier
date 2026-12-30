@@ -32,6 +32,7 @@ class SelectChecksTests(unittest.TestCase):
         expected_pr_and_local = [
             "Tidy statement ratchet",
             "Security premise report (changed modules)",
+            "Elaborated semantic notices (changed modules)",
             "Reduction witness ratchet (changed modules)",
             "Named assumptions (whole library)",
             "Result registry references",
@@ -82,6 +83,7 @@ class SelectChecksTests(unittest.TestCase):
             for check, cmd in runner.select_checks("pull_request", "abc1234")
         )
         self.assertIn("abc1234", selected["Security premise report (changed modules)"])
+        self.assertIn("abc1234", selected["Elaborated semantic notices (changed modules)"])
         self.assertIn("abc1234", selected["Reduction witness ratchet (changed modules)"])
         self.assertIn("abc1234", selected["Changed-file lints"])
         self.assertIn("abc1234", selected["Dead code (changed files)"])
@@ -178,6 +180,7 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertTrue(bundle.lean_heavy)
         self.assertEqual(runner.SCAN_WEIGHT_GIB, 4)
         self.assertEqual(bundle.memory_weight_gib, runner.SCAN_WEIGHT_GIB)
+        self.assertEqual(bundle.est_seconds, 360)
         self.assertIn("--bundle", bundle.command)
         # Without a compiled `.lake/build/bin/security_premises` in `self.root`, fall back cleanly.
         self.assertEqual(
@@ -185,12 +188,13 @@ class SharedScanPlanTests(unittest.TestCase):
             ("lake", "env", "lean", "--run", runner.csp.TOOL),
         )
         bundle_idx = bundle.command.index("--bundle")
-        prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
-        self.assertNotIn("-", (prem_arg, assump_arg, red_arg))
+        prem_arg, assump_arg, red_arg, sem_arg = bundle.command[bundle_idx + 1 : bundle_idx + 5]
+        self.assertNotIn("-", (prem_arg, assump_arg, red_arg, sem_arg))
         self.assertIn("CslibFrontier.Crypto.Sample", bundle.stdin_text or "")
 
         by_name = {t.name: t for t in tasks if not t.is_producer}
         prem = by_name["Security premise report (changed modules)"]
+        sem = by_name["Elaborated semantic notices (changed modules)"]
         red = by_name["Reduction witness ratchet (changed modules)"]
         assump = by_name["Named assumptions (whole library)"]
         reg = by_name["Result registry references"]
@@ -200,6 +204,12 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertEqual(prem.memory_weight_gib, 1)
         self.assertIn("--scan-output", prem.command)
         self.assertIn(prem_arg, prem.command)
+
+        self.assertEqual(sem.deps, frozenset({runner.SECURITY_BUNDLE_KEY}))
+        self.assertFalse(sem.lean_heavy)
+        self.assertEqual(sem.memory_weight_gib, 1)
+        self.assertIn("--scan-output", sem.command)
+        self.assertIn(sem_arg, sem.command)
 
         self.assertEqual(red.deps, frozenset({runner.SECURITY_BUNDLE_KEY}))
         self.assertFalse(red.lean_heavy)
@@ -240,6 +250,17 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertNotIn(runner.SECURITY_BUNDLE_KEY, push_ids)
         self.assertNotIn(runner.RESULTS_EXPORT_KEY, push_ids)
 
+        # A 3-kind security bundle without `"semantic"` keeps the 3-arg CLI and 300 s LPT estimate.
+        non_sem_selected = [
+            item for item in runner.select_checks("pull_request", "abc1234")
+            if item[0].security_scan_kind != "semantic"
+        ]
+        non_sem_tasks = runner._plan_tasks(non_sem_selected, root=self.root, tmp_dir=self.tmp_dir)
+        non_sem_bundle = next(t for t in non_sem_tasks if t.task_id == runner.SECURITY_BUNDLE_KEY)
+        self.assertEqual(non_sem_bundle.est_seconds, 300)
+        bundle_idx = non_sem_bundle.command.index("--bundle")
+        self.assertEqual(len(non_sem_bundle.command) - (bundle_idx + 1), 3)
+
     def test_malformed_reduction_baseline_unbundles_only_reductions(self) -> None:
         (self.root / "scripts/reduction_witnesses_baseline.json").write_text(
             "{not valid json", encoding="utf-8"
@@ -249,10 +270,11 @@ class SharedScanPlanTests(unittest.TestCase):
         by_id = {t.task_id: t for t in tasks}
         bundle = by_id[runner.SECURITY_BUNDLE_KEY]
         bundle_idx = bundle.command.index("--bundle")
-        prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
+        prem_arg, assump_arg, red_arg, sem_arg = bundle.command[bundle_idx + 1 : bundle_idx + 5]
         self.assertNotEqual(prem_arg, "-")
         self.assertNotEqual(assump_arg, "-")
         self.assertEqual(red_arg, "-")
+        self.assertNotEqual(sem_arg, "-")
 
         by_name = {t.name: t for t in tasks if not t.is_producer}
         self.assertEqual(by_name["Reduction witness ratchet (changed modules)"].deps, frozenset())
@@ -260,6 +282,7 @@ class SharedScanPlanTests(unittest.TestCase):
             "--scan-output", by_name["Reduction witness ratchet (changed modules)"].command
         )
         self.assertIn("--scan-output", by_name["Security premise report (changed modules)"].command)
+        self.assertIn("--scan-output", by_name["Elaborated semantic notices (changed modules)"].command)
         self.assertIn("--scan-output", by_name["Named assumptions (whole library)"].command)
 
     def test_security_bundle_uses_fresh_native_binary_and_falls_back_when_stale(self) -> None:
@@ -339,6 +362,83 @@ class IncrementalAxiomGatingTests(unittest.TestCase):
         names = [c.name for c, _ in selected]
         self.assertIn("Security premise report (changed modules)", names)
         self.assertNotIn("check_axioms", names)
+
+    def test_pull_request_scopes_security_bundle_unless_checker_or_full_ci(self) -> None:
+        selected = runner.select_checks("pull_request", "abc1234", root=self.root)
+        scoped_tasks = runner._plan_tasks(
+            selected,
+            root=self.root,
+            tmp_dir=self.tmp_dir,
+            security_scope_modules=("CslibFrontier.Complexity.Sample",),
+        )
+        bundle = next(t for t in scoped_tasks if t.task_id == runner.SECURITY_BUNDLE_KEY)
+        stdin_lines = (bundle.stdin_text or "").splitlines()
+        self.assertIn("scope_mode\t1", stdin_lines)
+        self.assertIn("scope\tCslibFrontier.Complexity.Sample", stdin_lines)
+        self.assertEqual(bundle.est_seconds, 220)
+
+        non_sem_selected = [item for item in selected if item[0].security_scan_kind != "semantic"]
+        non_sem_scoped = runner._plan_tasks(
+            non_sem_selected,
+            root=self.root,
+            tmp_dir=self.tmp_dir,
+            security_scope_modules=("CslibFrontier.Complexity.Sample",),
+        )
+        non_sem_bundle = next(
+            t for t in non_sem_scoped if t.task_id == runner.SECURITY_BUNDLE_KEY
+        )
+        self.assertEqual(non_sem_bundle.est_seconds, 150)
+
+        empty_scope_tasks = runner._plan_tasks(
+            selected,
+            root=self.root,
+            tmp_dir=self.tmp_dir,
+            security_scope_modules=(),
+        )
+        empty_bundle = next(t for t in empty_scope_tasks if t.task_id == runner.SECURITY_BUNDLE_KEY)
+        empty_lines = (empty_bundle.stdin_text or "").splitlines()
+        self.assertIn("scope_mode\t1", empty_lines)
+        self.assertFalse(any(line.startswith("scope\t") for line in empty_lines))
+
+        unscoped_tasks = runner._plan_tasks(selected, root=self.root, tmp_dir=self.tmp_dir)
+        unscoped_bundle = next(
+            t for t in unscoped_tasks if t.task_id == runner.SECURITY_BUNDLE_KEY
+        )
+        unscoped_lines = (unscoped_bundle.stdin_text or "").splitlines()
+        self.assertNotIn("scope_mode\t1", unscoped_lines)
+        self.assertEqual(unscoped_bundle.est_seconds, 360)
+
+        with patch.object(runner.csp, "checker_changed", return_value=False), \
+                patch.object(runner.crw, "checker_changed", return_value=False), \
+                patch.object(
+                    runner.cer,
+                    "touched_modules",
+                    return_value={
+                        "CslibFrontier/Complexity/Sample.lean",
+                        "CslibFrontierTests/Other.lean",
+                    },
+                ):
+            self.assertEqual(
+                runner.security_scope_for_pr(
+                    self.root, "abc1234", ("CslibFrontier/Complexity/Sample.lean",)
+                ),
+                ("CslibFrontier.Complexity.Sample",),
+            )
+        with patch.object(runner.csp, "checker_changed", return_value=True):
+            self.assertIsNone(
+                runner.security_scope_for_pr(
+                    self.root, "abc1234", ("scripts/SecurityPremises.lean",)
+                )
+            )
+        with patch.object(runner.csp, "checker_changed", return_value=False), \
+                patch.object(runner.crw, "checker_changed", return_value=True):
+            self.assertIsNone(
+                runner.security_scope_for_pr(
+                    self.root, "abc1234", ("scripts/reduction_witnesses_baseline.json",)
+                )
+            )
+        self.assertIsNone(runner.security_scope_for_pr(self.root, "", ("README.md",)))
+        self.assertIsNone(runner.security_scope_for_pr(self.root, "abc1234", None))
 
     def test_metaprogram_syntax_simproc_notation_in_prefix_meta_and_attrs_force_full_scan(self) -> None:
         samples = {

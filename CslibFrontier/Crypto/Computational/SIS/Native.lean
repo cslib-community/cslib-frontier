@@ -36,8 +36,10 @@ representation algebra; it supplies neither a new encryption algorithm nor a sec
 
 ## Main results
 
-* `negacyclicMulResidues_ofFn`: exact canonical coefficients for positive moduli.
-* `addResidues_polyResidues`, `scaleResidues_polyResidues`, `padResidues_eq_polyResidues`,
+* `negacyclicMulResidues_ofFn`, `negacyclicMulIntResidues_ofFn`: exact canonical coefficients for
+  positive moduli and exact integer negacyclic products for all dimensions.
+* `addResidues_polyResidues`, `addResidues_replicate_zero`, `scaleResidues_polyResidues`,
+  `padResidues_eq_polyResidues`,
   `negacyclicInnerResidues_polyVecResidues`, `valMinAbsResidue_eq`, `valMinAbsResidue_val`: the
   list and centered-residue operations match algebraic operations.
 * `Turing.MultiTapeTM.ComputableInPolyTime.addResidues`,
@@ -80,6 +82,18 @@ theorem negacyclicMulResidues_ofFn {n q : ℕ} (hq : 0 < q)
     ← coeff_ofCoeffList, coeff_ofCoeffList_mulZJet (by omega),
     ← negacyclicMul_eq_coeff_mul ai bi ⟨i, hin⟩, ← ZMod.val_intCast]
   simpa only [Int.toNat_natCast] using congrArg ZMod.val (hcast ⟨i, hin⟩)
+
+/-- `negacyclicMulIntResidues` agrees with `negacyclicMul` on `Fin d → ℤ` for all `d : ℕ`. -/
+theorem negacyclicMulIntResidues_ofFn {d : ℕ} (a b : Fin d → ℤ) :
+    negacyclicMulIntResidues d (List.ofFn a) (List.ofFn b) =
+      List.ofFn (negacyclicMul a b) := by
+  refine List.ext_getElem (by simp [negacyclicMulIntResidues]) fun i hi _ => ?_
+  have hid : i < d := by simpa [negacyclicMulIntResidues] using hi
+  simp only [negacyclicMulIntResidues, List.take_of_length_le List.length_ofFn.le,
+    List.getElem_map, List.getElem_range, List.getElem_ofFn, ← coeff_ofCoeffList,
+    coeff_ofCoeffList_mulZJet (by omega : i < 2 * d),
+    coeff_ofCoeffList_mulZJet (by omega : d + i < 2 * d),
+    ← negacyclicMul_eq_coeff_mul a b ⟨i, hid⟩]
 
 /-- The canonical residues `f₀.val, …, f_{n-1}.val` of a polynomial in coefficient form. -/
 @[expose] def polyResidues {n m : ℕ} (f : Fin n → ZMod m) : List ℕ :=
@@ -169,6 +183,12 @@ theorem addResidues_polyResidues {n q : ℕ} [NeZero q] (f g : Fin n → ZMod q)
   apply List.ext_getElem (by simp [addResidues, polyResidues])
   intro i h₁ h₂
   simp [addResidues, polyResidues, ZMod.val_add]
+
+/-- Adding two all-zero residue lists of length `d` yields `List.replicate d 0` for all
+`d, q : ℕ` (including `d = 0` and `q = 0`). -/
+theorem addResidues_replicate_zero (d q : ℕ) :
+    addResidues q (List.replicate d 0) (List.replicate d 0) = List.replicate d 0 :=
+  List.ext_getElem (by simp [addResidues]) fun _ _ _ => by simp [addResidues]
 
 /-- Native subtraction computes polynomial subtraction. -/
 theorem subResidues_polyResidues {n q : ℕ} [NeZero q] (f g : Fin n → ZMod q) :

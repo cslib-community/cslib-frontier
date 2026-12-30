@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Transportation
 public import CslibFrontier.Algorithms.TemporalNetworks.WindowNetwork
+meta import CslibFrontier.Algorithms.Lean.MaxFlow.Transportation
+meta import CslibFrontier.Algorithms.ShortestPaths.Closure
 import CslibFrontier.Algorithms.ShortestPaths.PotentialAssignment
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Group.Int -- shake: keep (ordered additive monoid instance on ℤ)
+import Mathlib.Data.FinEnum.Option
 
 /-!
 # Greatest total width of integer time windows
@@ -20,7 +23,17 @@ When each event has finite shortest distances to and from the reference, each lo
 shortest distance in the endpoint network is finite. Using these distances as assignment costs,
 the least permutation cost is the greatest total width of attained decoupling windows.
 For natural weights on events, the minimum integral transport cost with those weights
-as both margins equals the greatest weighted width of attained windows.
+as both margins equals the greatest weighted width of attained windows. Given two attained
+optimal pairs, rounding their midpoint in either direction preserves optimality.
+
+## Main definitions
+
+* `weightedWidthValue`: computes the minimum integral transport cost for the supplied integer
+  costs, with the event weights as both margins. This cost is the greatest attained weighted
+  width when the costs are finite lower-to-upper shortest distances in the window network,
+  as specified by `weightedWidthValue_correct`.
+* `weightedWidthFromConstraints`: closes the window network and computes its greatest weighted
+  width when closure succeeds and all lower-to-upper costs are finite.
 
 ## Main results
 
@@ -28,12 +41,23 @@ as both margins equals the greatest weighted width of attained windows.
   and an attained greatest total width.
 * `exists_transport_isGreatest_weightedWidth`: a least-cost integral transport plan with
   shortest-distance costs and an attained greatest weighted width.
+* `exists_isDecoupling_hasTimeWindows_weightedWidth_midpoints`: rounding all endpoints down
+  or all endpoints up at the midpoint of two attained optimal pairs gives another attained
+  pair of the same greatest weighted width.
+* `weightedWidthValue_correct`: the computed value is the greatest attained weighted width
+  when the supplied costs are lower-to-upper shortest distances in the endpoint network.
+* `weightedWidthFromConstraints_correct`: any returned value is the greatest attained weighted
+  width of decoupling windows.
+* `weightedWidthFromConstraints_some`: a shortest-distance matrix with finite distances both to
+  and from the reference guarantees a returned value.
 
 ## References
 
 This independent formulation combines the window characterization in
 `CslibFrontier.Algorithms.TemporalNetworks.WindowNetwork` with the assignment and transport
 theorems in `CslibFrontier.Algorithms.ShortestPaths.PotentialAssignment`.
+Discrete midpoint convexity in [Murota 2003][Murota2003], Section 5.5, is background for the
+rounding argument.
 -/
 
 public section
@@ -118,6 +142,143 @@ theorem exists_transport_isGreatest_weightedWidth {V ι : Type*} [Fintype V] [De
     (fun i => some (.inl i)) (fun i => some (.inr i)) w c hc
   exact ⟨e, c, X, he, hc, hX, hmin, (weightedWidths_eq owner D w).symm ▸ hbest⟩
 
+/-- For a fixed integer network and owner map, take two attained pairs with greatest weighted
+width. Averaging corresponding endpoints and rounding all of them down, or all of them up,
+gives attained pairs with the same greatest weighted width. -/
+theorem exists_isDecoupling_hasTimeWindows_weightedWidth_midpoints
+    {V ι : Type*} [Fintype V] {owner : Option V → ι} {D : Option V → Option V → WithTop ℤ}
+    (w : V → ℕ) {L₁ U₁ L₂ U₂ : Option V → ℤ} {a : ℤ}
+    (hbest : IsGreatest {b : ℤ | ∃ C L U, IsDecoupling none owner D C ∧
+      HasTimeWindows none C L U ∧ (∑ i, w i • (U (some i) - L (some i))) = b} a)
+    (h₁ : ∃ C, IsDecoupling none owner D C ∧ HasTimeWindows none C L₁ U₁ ∧
+      (∑ i, w i • (U₁ (some i) - L₁ (some i))) = a)
+    (h₂ : ∃ C, IsDecoupling none owner D C ∧ HasTimeWindows none C L₂ U₂ ∧
+      (∑ i, w i • (U₂ (some i) - L₂ (some i))) = a) :
+    let Lfloor (i : Option V) := (L₁ i + L₂ i) / 2
+    let Ufloor (i : Option V) := (U₁ i + U₂ i) / 2
+    let Lceil (i : Option V) := (L₁ i + L₂ i + 1) / 2
+    let Uceil (i : Option V) := (U₁ i + U₂ i + 1) / 2
+    (∃ C, IsDecoupling none owner D C ∧ HasTimeWindows none C Lfloor Ufloor ∧
+      (∑ i, w i • (Ufloor (some i) - Lfloor (some i))) = a) ∧
+    (∃ C, IsDecoupling none owner D C ∧ HasTimeWindows none C Lceil Uceil ∧
+      (∑ i, w i • (Uceil (some i) - Lceil (some i))) = a) := by
+  intro Lfloor Ufloor Lceil Uceil
+  obtain ⟨C₁, hd₁, hw₁, ha₁⟩ := h₁
+  obtain ⟨C₂, hd₂, hw₂, ha₂⟩ := h₂
+  obtain ⟨⟨Cf, hdf, hwf⟩, ⟨Cc, hdc, hwc⟩⟩ :=
+    exists_isDecoupling_hasTimeWindows_midpoints ⟨C₁, hd₁, hw₁⟩ ⟨C₂, hd₂, hw₂⟩
+  let width (L U : Option V → ℤ) := ∑ i, w i • (U (some i) - L (some i))
+  have hf : width Lfloor Ufloor ≤ a := hbest.2 ⟨Cf, Lfloor, Ufloor, hdf, hwf, rfl⟩
+  have hc : width Lceil Uceil ≤ a := hbest.2 ⟨Cc, Lceil, Uceil, hdc, hwc, rfl⟩
+  have hsum : width Lfloor Ufloor + width Lceil Uceil = width L₁ U₁ + width L₂ U₂ := by
+    simp only [width, ← Finset.sum_add_distrib, ← smul_add]
+    refine Finset.sum_congr rfl fun i _ => congrArg (w i • ·) ?_
+    have halves (x : ℤ) : x / 2 + (x + 1) / 2 = x := by omega
+    have hl := halves (L₁ (some i) + L₂ (some i))
+    have hu := halves (U₁ (some i) + U₂ (some i))
+    dsimp only [Lfloor, Ufloor, Lceil, Uceil]
+    omega
+  change width L₁ U₁ = a at ha₁
+  change width L₂ U₂ = a at ha₂
+  have hfloor : width Lfloor Ufloor = a := by omega
+  have hceil : width Lceil Uceil = a := by omega
+  exact ⟨⟨Cf, hdf, hwf, hfloor⟩, ⟨Cc, hdc, hwc, hceil⟩⟩
+
+/-- Compute the minimum integral transport cost for the supplied integer costs, using the
+natural event weights as both margins. When the costs are finite lower-to-upper shortest
+distances in the window network, this value is the greatest attained weighted width of
+integer decoupling windows, by `weightedWidthValue_correct`. -/
+def weightedWidthValue {n : ℕ} (w : Fin n → ℕ) (c : Fin n → Fin n → ℤ) : ℤ :=
+  let out := Lean.MaxFlow.minCostTransport w c
+  ∑ i, ∑ j, out.plan i j • c i j
+
+/-- With finite lower-to-upper shortest distances as costs, `weightedWidthValue` gives the
+greatest weighted width of attained integer decoupling windows. -/
+theorem weightedWidthValue_correct {ι : Type*} [DecidableEq ι] {n : ℕ}
+    (owner : Option (Fin n) → ι) (w : Fin n → ℕ)
+    {D : Option (Fin n) → Option (Fin n) → WithTop ℤ}
+    {e : Option (Fin n ⊕ Fin n) → Option (Fin n ⊕ Fin n) → WithTop ℤ}
+    (he : IsShortestDistanceMatrix (windowNetwork owner D) e) (c : Fin n → Fin n → ℤ)
+    (hc : ∀ i j, e (some (.inl i)) (some (.inr j)) = ↑(c i j)) :
+    IsGreatest {a : ℤ | ∃ C L U, IsDecoupling none owner D C ∧ HasTimeWindows none C L U ∧
+      (∑ i, w i • (U (some i) - L (some i))) = a} (weightedWidthValue w c) := by
+  obtain ⟨X, hX, hmin, hbest⟩ := he.exists_transport_isGreatest_sum_nsmul_sub
+    (fun i => some (.inl i)) (fun i => some (.inr i)) w c hc
+  obtain ⟨hplan, hopt, _, _⟩ := Lean.MaxFlow.minCostTransport_correct w c
+  have hvalue : weightedWidthValue w c = ∑ i, ∑ j, X i j • c i j :=
+    le_antisymm (hopt X hX) (hmin _ hplan)
+  rwa [← hvalue, ← weightedWidths_eq owner D w] at hbest
+
+@[instance_reducible]
+private def windowEndpointEnum (n : ℕ) : FinEnum (Option (Fin n ⊕ Fin n)) :=
+  -- The default Fin and Sum instances go through `ofList`, which deduplicates.
+  letI : FinEnum (Fin (n + n)) := ⟨n + n, Equiv.refl _⟩
+  letI := FinEnum.ofEquiv (Fin (n + n)) finSumFinEquiv
+  FinEnum.insertNone (Fin n ⊕ Fin n) 0
+
+private def windowEndpoints (n : ℕ) : List (Option (Fin n ⊕ Fin n)) :=
+  @FinEnum.toList _ (windowEndpointEnum n)
+
+/-- Compute the greatest attained weighted width of integer decoupling windows by closing the
+window network and sending its lower-to-upper distances to `weightedWidthValue`. Return `none`
+if closure stops or any lower-to-upper distance is infinite. A failure alone gives no conclusion
+about the existence or boundedness of windows. -/
+def weightedWidthFromConstraints {ι : Type*} [DecidableEq ι] {n : ℕ}
+    (owner : Option (Fin n) → ι) (D : Option (Fin n) → Option (Fin n) → WithTop ℤ)
+    (w : Fin n → ℕ) : Option ℤ :=
+  match close (windowNetwork owner D) (windowEndpoints n) with
+  | .inl _ => none
+  | .inr e =>
+    let cross := fun i j => zeroDiag e (some (.inl i)) (some (.inr j))
+    if h : ∀ i j, cross i j ≠ ⊤ then
+      some (weightedWidthValue w fun i j => (cross i j).untop (h i j))
+    else none
+
+/-- Every successful computation gives the greatest attained weighted width of integer
+decoupling windows for the original constraints. -/
+theorem weightedWidthFromConstraints_correct {ι : Type*} [DecidableEq ι] {n : ℕ}
+    (owner : Option (Fin n) → ι) (D : Option (Fin n) → Option (Fin n) → WithTop ℤ)
+    (w : Fin n → ℕ) {a : ℤ} (h : weightedWidthFromConstraints owner D w = some a) :
+    IsGreatest {b : ℤ | ∃ C L U, IsDecoupling none owner D C ∧ HasTimeWindows none C L U ∧
+      (∑ i, w i • (U (some i) - L (some i))) = b} a := by
+  unfold weightedWidthFromConstraints at h
+  split at h
+  · contradiction
+  · rename_i e he
+    dsimp only at h
+    split at h
+    · cases h
+      exact weightedWidthValue_correct owner w
+        (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr
+          (@FinEnum.mem_toList _ (windowEndpointEnum n)) he) _
+        (fun _ _ => (WithTop.coe_untop _ _).symm)
+    · contradiction
+
+/-- If the original constraints have shortest distances and every event has finite distances to
+and from the reference, the weighted-width computation returns a value. The shortest distances
+of the original network are used only in the proof. -/
+theorem weightedWidthFromConstraints_some {ι : Type*} [DecidableEq ι] {n : ℕ}
+    (owner : Option (Fin n) → ι) (w : Fin n → ℕ)
+    {D d : Option (Fin n) → Option (Fin n) → WithTop ℤ}
+    (hd : IsShortestDistanceMatrix D d)
+    (hto : ∀ i, d (some i) none ≠ ⊤) (hfrom : ∀ i, d none (some i) ≠ ⊤) :
+    ∃ a, weightedWidthFromConstraints owner D w = some a := by
+  obtain ⟨e, c, he, hc⟩ := exists_windowNetwork_costs owner hd hto hfrom
+  unfold weightedWidthFromConstraints
+  split
+  · rename_i k hk
+    obtain ⟨p, hp, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hk
+    exact (not_lt_of_ge
+      (exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mp ⟨e, he⟩ k p hp) hneg).elim
+  · rename_i e' he'
+    have hdist := he.unique (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr
+      (@FinEnum.mem_toList _ (windowEndpointEnum n)) he')
+    have hfinite (i j : Fin n) : zeroDiag e' (some (.inl i)) (some (.inr j)) ≠ ⊤ := by
+      rw [← hdist, hc i j]
+      exact WithTop.coe_ne_top
+    rw [dite_eq_left hfinite]
+    exact ⟨_, rfl⟩
+
 private def twoEventCosts (i j : Option (Fin 2)) : WithTop ℤ :=
   if j = none ∨ i = j then 0 else if i = none then 4 else 1
 
@@ -152,6 +313,60 @@ private theorem twoEvent_totalWidth :
   rwa [le_antisymm hupper hlower] at hbest
 
 private def twoEventWeights (i : Fin 2) : ℕ := if i = 0 then 2 else 1
+
+private example : windowEndpoints 2 =
+    [none, some (.inl 0), some (.inl 1), some (.inr 0), some (.inr 1)] := by decide
+
+private def twoEventDisconnectedCosts (i j : Option (Fin 2)) : WithTop ℤ :=
+  if i = none ∨ j = none then if i = j then 0 else ⊤ else twoEventCosts i j
+
+private def twoEventEndpointDistances : Option (Fin 2 ⊕ Fin 2) → Option (Fin 2 ⊕ Fin 2) →
+    WithTop ℤ :=
+  match close (windowNetwork id twoEventDisconnectedCosts) (windowEndpoints 2) with
+  | .inl _ => fun _ _ => ⊤
+  | .inr e => zeroDiag e
+
+private def twoEventCrossCosts (i j : Fin 2) : ℤ := if i = j then 2 else 1
+
+-- Both events lie outside the reference component, but the cross costs are finite.
+private example :
+    (∀ i, twoEventEndpointDistances (some (.inl i)) none = ⊤ ∧
+      twoEventEndpointDistances none (some (.inr i)) = ⊤) ∧
+    (∀ i j, twoEventEndpointDistances (some (.inl i)) (some (.inr j)) =
+      ↑(twoEventCrossCosts i j)) := by decide
+
+private example :
+    IsGreatest {a : ℤ | ∃ C L U, IsDecoupling none id twoEventDisconnectedCosts C ∧
+      HasTimeWindows none C L U ∧ (∑ i, (2 : ℕ) • (U (some i) - L (some i))) = a}
+      (weightedWidthValue (fun _ => 2) twoEventCrossCosts) := by
+  have hr : (close (windowNetwork id twoEventDisconnectedCosts) (windowEndpoints 2)).isRight =
+      true := by decide
+  have hd : IsShortestDistanceMatrix (windowNetwork id twoEventDisconnectedCosts)
+      twoEventEndpointDistances := by
+    cases hc : close (windowNetwork id twoEventDisconnectedCosts) (windowEndpoints 2) with
+    | inl k => simp [hc] at hr
+    | inr e =>
+      simp only [twoEventEndpointDistances, hc]
+      exact isShortestDistanceMatrix_zeroDiag_of_close_eq_inr
+        (@FinEnum.mem_toList _ (windowEndpointEnum 2)) hc
+  exact weightedWidthValue_correct id (fun _ => 2) hd twoEventCrossCosts (by decide)
+
+-- With equal priorities of two, the computed value uses the cheaper off-diagonal routes.
+/-- info: some 4 -/
+#guard_msgs in
+#eval weightedWidthFromConstraints id twoEventDisconnectedCosts (fun _ => 2)
+
+-- Giving both disconnected events the same owner leaves no lower-to-upper path.
+private example :
+    (close (windowNetwork (fun _ => ()) twoEventDisconnectedCosts) (windowEndpoints 2)).isRight =
+      true ∧ weightedWidthFromConstraints (fun _ => ()) twoEventDisconnectedCosts (fun _ => 2) =
+      none := by decide
+
+-- The evaluator also handles zero margins and an empty event type.
+/-- info: (0, 0) -/
+#guard_msgs in
+#eval (weightedWidthValue (fun _ => 0) twoEventCrossCosts,
+  weightedWidthValue (fun _ : Fin 0 => 2) (fun _ _ => 0))
 
 -- The weighted optimum is attained by [0, 2] and [1, 1].
 private example :
@@ -209,14 +424,62 @@ private example :
 private example :
     let D : Option (Fin 0) → Option (Fin 0) → WithTop ℤ := fun _ _ => 0
     IsGreatest {a : ℤ | ∃ C L U, IsDecoupling none id D C ∧ HasTimeWindows none C L U ∧
-      (∑ i : Fin 0, (2 : ℕ) • (U (some i) - L (some i))) = a} 0 := by
-  intro D
-  have hd : IsShortestDistanceMatrix D (zeroDiag D) :=
-    isShortestDistanceMatrix_zeroDiag_of_close_eq_inr (ks := [none])
-      (by decide) (close_eq_inr_self (by decide) _)
-  obtain ⟨_, _, _, _, _, _, _, hbest⟩ :=
-    exists_transport_isGreatest_weightedWidth id (fun _ => 2) hd
-      (fun i => i.elim0) (fun i => i.elim0)
-  simpa only [Fin.sum_univ_zero] using hbest
+      (∑ i : Fin 0, (2 : ℕ) • (U (some i) - L (some i))) = a} 0 :=
+  weightedWidthFromConstraints_correct id (fun _ _ => 0) (fun _ => 2) (by decide)
+
+-- With no events, the reference is still a pivot and its negative diagonal stops closure.
+private example :
+    weightedWidthFromConstraints (n := 0) id (fun _ _ => -1) (fun _ => 2) = none := by decide
+
+-- Each free event is in [-4, 0], with event 1 at most one unit after event 0.
+private def midpointCosts (i j : Option (Fin 2)) : WithTop ℤ :=
+  if i = j ∨ i = none then 0 else if j = none then 4 else if i = some 0 then 1 else ⊤
+
+-- The negative odd sums at the lower endpoint of event 0 and the upper endpoint of event 1
+-- round differently. The reference endpoints are zero in both outputs.
+private example :
+    let Lfloor (i : Option (Fin 2)) : ℤ := if i = none then 0 else if i = some 0 then -3 else -4
+    let Ufloor (i : Option (Fin 2)) : ℤ := if i = some 1 then -2 else 0
+    let Lceil (i : Option (Fin 2)) : ℤ := if i = none then 0 else if i = some 0 then -2 else -4
+    let Uceil (i : Option (Fin 2)) : ℤ := if i = some 1 then -1 else 0
+    (∃ C, IsDecoupling none id midpointCosts C ∧ HasTimeWindows none C Lfloor Ufloor ∧
+      (∑ i : Fin 2, (Ufloor (some i) - Lfloor (some i))) = 5) ∧
+    (∃ C, IsDecoupling none id midpointCosts C ∧ HasTimeWindows none C Lceil Uceil ∧
+      (∑ i : Fin 2, (Uceil (some i) - Lceil (some i))) = 5) := by
+  intro Lfloor Ufloor Lceil Uceil
+  let L₁ (i : Option (Fin 2)) : ℤ := if i = none then 0 else -4
+  let U₁ (i : Option (Fin 2)) : ℤ := if i = some 1 then -3 else 0
+  let L₂ (i : Option (Fin 2)) : ℤ := if i = none then 0 else if i = some 0 then -1 else -4
+  let U₂ (_ : Option (Fin 2)) : ℤ := 0
+  obtain ⟨C₁, hC₁, hw₁⟩ :=
+    (exists_isDecoupling_hasTimeWindows_iff none id midpointCosts L₁ U₁).mpr (by decide)
+  obtain ⟨C₂, hC₂, hw₂⟩ :=
+    (exists_isDecoupling_hasTimeWindows_iff none id midpointCosts L₂ U₂).mpr (by decide)
+  have hbest : IsGreatest {a : ℤ | ∃ C L U, IsDecoupling none id midpointCosts C ∧
+      HasTimeWindows none C L U ∧ (∑ i : Fin 2, (1 : ℕ) • (U (some i) - L (some i))) = a} 5 := by
+    refine ⟨⟨C₁, L₁, U₁, hC₁, hw₁, by decide⟩, ?_⟩
+    rintro _ ⟨C, L, U, hC, hw, rfl⟩
+    obtain ⟨hL, hU, _, hlocal, hcross⟩ :=
+      (exists_isDecoupling_hasTimeWindows_iff none id midpointCosts L U).mp ⟨C, hC, hw⟩
+    have h01 : U (some 1) - L (some 0) ≤ 1 :=
+      WithTop.coe_le_coe.mp (hcross (some 0) (some 1) (by decide))
+    have h0 : U (some 0) - U none ≤ 0 :=
+      WithTop.coe_le_coe.mp (hlocal none (some 0) (Or.inl rfl)).2
+    have h1 : L none - L (some 1) ≤ 4 :=
+      WithTop.coe_le_coe.mp (hlocal (some 1) none (Or.inr (Or.inl rfl))).1
+    simp only [Fin.sum_univ_two, one_nsmul]
+    omega
+  have hlF : (fun i => (L₁ i + L₂ i) / 2) = Lfloor := by
+    exact funext (by decide)
+  have huF : (fun i => (U₁ i + U₂ i) / 2) = Ufloor := by
+    exact funext (by decide)
+  have hlC : (fun i => (L₁ i + L₂ i + 1) / 2) = Lceil := by
+    exact funext (by decide)
+  have huC : (fun i => (U₁ i + U₂ i + 1) / 2) = Uceil := by
+    exact funext (by decide)
+  have hmid := exists_isDecoupling_hasTimeWindows_weightedWidth_midpoints (fun _ => 1)
+    hbest ⟨C₁, hC₁, hw₁, by decide⟩ ⟨C₂, hC₂, hw₂, by decide⟩
+  rw [← hlF, ← huF, ← hlC, ← huC]
+  simpa only [one_nsmul] using hmid
 
 end Cslib.Algorithms.TemporalNetworks

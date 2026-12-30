@@ -2,7 +2,8 @@
 """Add a pull request to the merge queue at exactly the approved head.
 
 Usage: python3 scripts/queue_pr.py PR SHA [--wait MINUTES] [--hold-hubs | --allow-hub]
-                                   [--reviewer ID] [--jump] [--repo OWNER/NAME]
+                                   [--reviewer ID] [--after-ejection REASON] [--jump]
+                                   [--repo OWNER/NAME]
 
 This is the queueing half of approve-and-queue (AGENTS.md, "Approve and queue"). It refuses
 unless the pull request is open, not a draft, based on `main`, has head SHA, and merges cleanly
@@ -64,7 +65,9 @@ head has a `Scope:` line that leads, through verdicts with `Scope: delta from SH
 without these lines. The `Proofs:` answers along that way must also name every proof that
 `proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
 verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
-Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
+Free-text holds cannot be parsed: posts since the approval (outside fenced code blocks, inline
+code spans, structured records, and verdict headers) that use explicit hold, wait, or do-not-merge
+wording are listed as an advisory.
 
 It also refuses while the merge queue is frozen for another landing: an open pull request or
 issue labelled `queue-freeze` with a `FREEZE` line in force (`scripts/queue_freeze.py`), unless
@@ -80,6 +83,10 @@ retarget check (a base change
 newer than the head's commit date when current `main` is not already an ancestor of the head) only
 catches the common mistake of queueing a stacked PR before it merges `main`;
 `scripts/check_restack.py` is what verifies a restacked head.
+
+It also refuses to requeue a head whose latest merge-queue removal event has reason `failed_checks`
+when no new commit or force-push has reached the PR head since that ejection (#23188), unless
+`--after-ejection REASON` is explicitly passed for an unrelated queue failure (which prints REASON).
 
 Exit status: 0 when the PR is queued (or already was), 1 when it is refused or the check is still
 running, 2 on a `gh` error. Requires an authenticated `gh` with write access to the repository.
@@ -142,7 +149,17 @@ query($owner: String!, $name: String!, $number: Int!) {
           ... on AutomaticBaseChangeSucceededEvent { createdAt }
         }
       }
-      commits(last: 1) { nodes { commit { id oid committedDate
+      mergeQueueRemovals: timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+        nodes {
+          ... on RemovedFromMergeQueueEvent { createdAt reason }
+        }
+      }
+      headForcePushes: timelineItems(last: 1, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) {
+        nodes {
+          ... on HeadRefForcePushedEvent { createdAt afterCommit { oid } }
+        }
+      }
+      commits(last: 1) { nodes { commit { id oid committedDate pushedDate
         statusCheckRollup { contexts(first: 100) {
           nodes {
             ... on CheckRun { name status conclusion startedAt checkSuite { app { databaseId } } }
@@ -450,7 +467,37 @@ def failed_other_checks(pr: dict) -> list[str]:
     })
 
 
-def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
+def failed_checks_ejection(pr: dict, sha: str) -> str | None:
+    """Return the ISO timestamp if the latest merge-queue removal was `failed_checks` and no new
+    commit or force-push has reached the PR head since then; otherwise None."""
+    removals = ((pr.get("mergeQueueRemovals") or {}).get("nodes")) or []
+    if not removals or not isinstance(removals[-1], dict):
+        return None
+    latest = removals[-1]
+    reason = str(latest.get("reason") or "").strip().lower()
+    ejected_at = latest.get("createdAt")
+    if reason != "failed_checks" or not isinstance(ejected_at, str) or not ejected_at:
+        return None
+    commits = ((pr.get("commits") or {}).get("nodes")) or []
+    commit = (commits[0] or {}).get("commit") if commits and isinstance(commits[0], dict) else {}
+    if isinstance(commit, dict):
+        committed = commit.get("committedDate")
+        if isinstance(committed, str) and committed > ejected_at:
+            return None
+        pushed = commit.get("pushedDate")
+        if isinstance(pushed, str) and pushed > ejected_at:
+            return None
+    force_pushes = ((pr.get("headForcePushes") or {}).get("nodes")) or []
+    if force_pushes and isinstance(force_pushes[-1], dict):
+        fp = force_pushes[-1]
+        fp_at = fp.get("createdAt")
+        fp_oid = ((fp.get("afterCommit") or {}).get("oid")) if isinstance(fp.get("afterCommit"), dict) else None
+        if isinstance(fp_at, str) and fp_at > ejected_at and isinstance(fp_oid, str) and fp_oid == sha:
+            return None
+    return ejected_at
+
+
+def assess(pr: dict, sha: str, *, after_ejection: str | None = None) -> tuple[str, list[str]]:
     """`queued`, `ready`, `pending` or `refused`, with reasons for a refusal or wait."""
     if pr["state"] != "OPEN":
         return "refused", [f"the pull request is {pr['state'].lower()}"]
@@ -463,6 +510,13 @@ def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
     if not commits or commits[0]["commit"]["oid"] != sha:
         return "refused", ["GitHub's latest commit for it is not the approved head; retry shortly"]
     reasons = []
+    if after_ejection is None and (ejected_at := failed_checks_ejection(pr, sha)) is not None:
+        reasons.append(
+            f"the merge queue ejected this head for failing checks at {ejected_at} and no new "
+            "commit has reached the PR since then; merge `main` or fix the head and wait for "
+            "green checks (or pass `--after-ejection REASON` if the ejection was an unrelated "
+            "queue failure)"
+        )
     retargets = [e["createdAt"] for e in pr["timelineItems"]["nodes"] if e.get("createdAt")]
     if (retargets and retargets[-1] > commits[0]["commit"]["committedDate"]
             and not pr.get("baseIsAncestor")):
@@ -521,8 +575,8 @@ VERDICT_LINE = re.compile(r"\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,4
 CLAIM_LEASE = datetime.timedelta(minutes=45)  # the longest lease a claim line can hold
 RECORD_LINES = (("HOLD", HOLD_LINE), ("HOLD-RELEASED", RELEASE_LINE), ("CLAIM", CLAIM_LINE),
                 ("CLAIM-RELEASED", CLAIM_RELEASE_LINE))
-# `owner=maintainer` names Samuel, and so does his GitHub login. Either word releases his hold, but
-# only in a post from his own account: any account can type the word.
+# `owner=maintainer` names Samuel, and so does their GitHub login. Either word releases their hold,
+# but only in a post from their own account: any account can type the word.
 MAINTAINER_LOGIN = "SamuelSchlesinger"
 MAINTAINER_IDS = frozenset({"maintainer", MAINTAINER_LOGIN})
 # Repo-installed review GitHub Apps whose CLAIM/HOLD/verdict records count
@@ -539,7 +593,111 @@ TRUSTED_REVIEWER_BOTS: dict[tuple[str, str], frozenset[str]] = {
 PERMISSIONS = frozenset({"admin", "write", "read", "none"})
 WRITE_PERMISSIONS = frozenset({"admin", "write"})
 IGNORED_SHOWN = 10  # how many ignored records the advisory prints, newest last
-LEGACY_HOLD = re.compile(r"\bhold(?:ing)?\b", re.IGNORECASE)
+# Free-text hold matcher: catch explicit legacy/informal hold, wait, and do-not-merge directives
+# while avoiding the ordinary mathematical verb "hold"/"holds"/"holding" and non-queue prose.
+_QUEUE_VERB = r"(?:en)?queu(?:e|e?ing)"
+_MERGE_VERB = r"(?:auto[- ]?|squash[- ]?(?:and[- ]?)?)?merg(?:e|ing)"
+_ACTION_VERB = rf"(?:{_MERGE_VERB}|{_QUEUE_VERB}|land(?:ing)?)"
+_PR_REF = r"(?:[Pp][Rr]\s+)?#\d+"
+_NAMED_PR = r"(?:(?:the|an?)\s+)?(?:lower|other|upstream|dependency)\s+PR\b"
+_INLINE_CHECK_NAME = r"(?:[A-Za-z][A-Za-z0-9]*-)+checks?"
+_INLINE_HOLD_TARGET = re.compile(
+    rf"(?:{_INLINE_CHECK_NAME}|{_PR_REF}|@[A-Za-z0-9_.-]+(?:\[bot\])?|CI)"
+)
+_CHECK_TARGET = (
+    rf"(?:CI\b|{_INLINE_CHECK_NAME}\b|"
+    r"(?:(?:the|an?)\s+)?(?:primary[- ]?)?source\s+checks?\b|"
+    r"(?:(?:the|an?)\s+)?clean\s+run\b|"
+    r"(?:the|an?)\s+checks?\b|checks\b)"
+)
+_REVIEW_OR_ACTOR = (
+    r"(?:@[A-Za-z0-9_.-]+(?:\[bot\])?|"
+    r"(?:(?:the|an?)\s+)?(?:(?:human|further|maintainer|second)\s+)?review\b|"
+    r"my\s+review\b|"
+    r"(?:(?:the|an?)\s+)?(?:maintainer|author|approval|sign[- ]?off|restack|confirmation)\b|"
+    r"(?:(?:the|an?)\s+)?fix(?:es)?\b)"
+)
+_UNTIL_TARGET = (
+    rf"(?:{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR}|"
+    r"human\b|merg|(?:en)?queu|land|tomorrow\b|next\b|further\b)"
+)
+_LIST_BULLET_PREFIX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
+_EMPHASIS_STAR = re.compile(r"\*+")
+_EMPHASIS_UNDER = re.compile(r"_+")
+_EMPHASIS_UNDER_OPEN_LEFT = frozenset(" \t\r\n([{\"'“‘")
+_EMPHASIS_UNDER_CLOSE_RIGHT = frozenset(" \t\r\n)]}\"'”’.,:;!?—–-")
+LEGACY_HOLD_PATTERNS = (
+    # Uppercase HOLD marker (excluding HOLD-RELEASED), e.g. malformed `HOLD owner=...` or `HOLD: ...`.
+    re.compile(r"\bHOLD\b(?!-RELEASED\b)"),
+    # Explicit hold nouns/states (`on hold`, `put/place/keep/leave/add/... a hold`).
+    re.compile(
+        r"\bon\s+hold\b"
+        r"|\b(?:puts?|putting|plac(?:es?|ed|ing)|keeps?|kept|keeping|leav(?:es?|ing)|left|"
+        r"add(?:s|ed|ing)?|is|are|was|were|has|have|had)\s+a\s+hold\b",
+        re.IGNORECASE,
+    ),
+    # Direct negative or deferring merge/queue/land directives.
+    re.compile(
+        r"\b(?:do\s+not|don['’]t|should\s+not|shouldn['’]t|must\s+not|mustn['’]t|never|avoid|"
+        r"pause|delay|defer)\s+(?:yet\s+)?"
+        rf"(?:let\s+(?:this|it|the\s+(?:PR|pull\s+request))\s+)?{_ACTION_VERB}\b",
+        re.IGNORECASE,
+    ),
+    # `hold`/`holding`/`held` with explicit PR/merge/queue/deferral context (excludes bare verbs,
+    # `hold on`, capacity phrases like `disk space to hold`, and `Holding your PR's naming to ...`).
+    re.compile(
+        r"(?:^\s*|(?<=[.!?;:])\s*)(?:please\s+)?hold(?:\s*[:—–]|\s+--?(?=\s|$))"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:off|back)\b"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|the)\s+(?:PR|pull\s+request)|PR(?:\s+#\d+)?)"
+        r"(?!['’]s\b)\b"
+        rf"|\b(?:hold(?:ing)?|held)\s+(?:the\s+)?(?:{_ACTION_VERB}|queue)\b"
+        rf"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?from\s+"
+        rf"(?:{_ACTION_VERB}|the\s+queue)\b"
+        rf"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?before\s+{_ACTION_VERB}\b"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?pending\b"
+        rf"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?until\s+{_UNTIL_TARGET}"
+        r"|(?:^\s*|(?<=[.!?;:])\s*)(?:please\s+)?hold(?:ing)?\s+(?:(?:this|that|it)\s+)?until\b"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?for\s+"
+        rf"(?:{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR}|now\b)"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?on\s+"
+        rf"(?:{_ACTION_VERB}\b|queue\b|{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR})"
+        r"|(?:^\s*|(?<=[.!?;:])\s*)please\s+hold(?:\s+(?:this|that|it))?"
+        r"(?=[.,!?;:\s]*$|\s+(?:until|pending|before|for|on|unless)\b)"
+        r"|^\s*hold\s+(?:this|that)(?:\s+(?:PR|pull\s+request))?[.,!?\s]*$",
+        re.IGNORECASE,
+    ),
+    # `wait`/`waiting`/`awaiting` with merge/queue/PR/CI/review context, plus human-review gates.
+    re.compile(
+        rf"\bwait(?:s|ing)?\s+to\s+{_ACTION_VERB}\b"
+        r"|\b(?:wait(?:s|ing)?|awaiting)\b[^.!?\n]{0,80}\b"
+        rf"(?:before\s+{_ACTION_VERB}|to\s+(?:{_ACTION_VERB}|pass))\b"
+        r"|\b(?:wait(?:s|ing)?|awaiting)\s+(?:(?:for|on)\s+)?"
+        rf"(?:{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR}|"
+        rf"(?:the\s+)?queue\b|me\b|{_ACTION_VERB}\b)"
+        rf"|\b(?:wait(?:s|ing)?|awaiting)\s+until\s+{_UNTIL_TARGET}"
+        r"|(?:^\s*|(?<=[.!?;:])\s*)(?:please\s+)?wait(?:ing)?\s+until\b"
+        r"|\bplease\s+wait\b"
+        r"|\b(?:needs?|requires?)\s+(?:an?\s+)?human\s+review\b"
+        r"|\bhuman\s+review\s+(?:is\s+|was\s+)?(?:required|pending|needed|"
+        r"requested\s+(?:before|prior\s+to))\b",
+        re.IGNORECASE,
+    ),
+    # Explicit PR sequencing directives.
+    re.compile(
+        r"\b(?:only\s+)?(?:merge|(?:en)?queue|land)\s+(?:only\s+)?(?:after|once|when)\s+"
+        rf"(?:{_PR_REF}\b|{_NAMED_PR})",
+        re.IGNORECASE,
+    ),
+)
+_HOLD_CLAUSE_BREAK = re.compile(r"[.;!?—–()]|\b(?:but|however|though|although|yet)\b",
+                                re.IGNORECASE)
+_NEGATED_HOLD_PREFIX = re.compile(
+    r"(?:^|[\s,(])(?:no\s+longer|no\s+need\s+to|need\s+not|no\s+reason\s+to|not|no|never|"
+    r"don['’]t|do\s+not|didn['’]t|did\s+not|doesn['’]t|does\s+not|"
+    r"shouldn['’]t|should\s+not|wouldn['’]t|would\s+not|isn['’]t|aren['’]t|wasn['’]t|"
+    r"weren['’]t|won['’]t|will\s+not|can['’]t|cannot|thanks\s+for)\s*$",
+    re.IGNORECASE,
+)
 SUPERSEDES_LINE = re.compile(
     r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Supersedes(?::\*\*|\*\*:|:)(.*)")
 SUPERSEDES_SEP = re.compile(r"\s*[—–]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*")
@@ -704,6 +862,114 @@ def _releases(owner: str, by: str, author: str) -> bool:
     return by == owner
 
 
+def _strip_inline_code(line: str) -> str:
+    """Replace balanced CommonMark inline backtick code spans in `line` in linear time.
+
+    Target-like spans (`ci-checks`, `#123`, `PR #123`, `@handle`, `CI`) are unwrapped with
+    surrounding spaces (`" <target> "`) so `Wait for \\`ci-checks\\`` stays detectable without fusing
+    neighbors; all other spans become `" \\x00 "` so quoted hold examples and word-fusion
+    (e.g. ``on `x` hold``) stay suppressed."""
+    runs: list[tuple[int, int]] = []
+    by_len: dict[int, list[int]] = {}
+    i, n = 0, len(line)
+    while i < n:
+        pos = line.find("`", i)
+        if pos == -1:
+            break
+        end = pos + 1
+        while end < n and line[end] == "`":
+            end += 1
+        width = end - pos
+        by_len.setdefault(width, []).append(len(runs))
+        runs.append((pos, width))
+        i = end
+    if not runs:
+        return line
+    out: list[str] = []
+    cursors: dict[int, int] = {}
+    text_pos = 0
+    run_idx = 0
+    while run_idx < len(runs):
+        start, width = runs[run_idx]
+        positions = by_len[width]
+        cur = cursors.get(width, 0)
+        while cur < len(positions) and positions[cur] <= run_idx:
+            cur += 1
+        cursors[width] = cur
+        if cur < len(positions):
+            close_idx = positions[cur]
+            close_pos, _ = runs[close_idx]
+            out.append(line[text_pos:start])
+            inner = line[start + width:close_pos].strip()
+            out.append(f" {inner} " if _INLINE_HOLD_TARGET.fullmatch(inner) else " \x00 ")
+            text_pos = close_pos + width
+            run_idx = close_idx + 1
+        else:
+            run_idx += 1
+    out.append(line[text_pos:])
+    return "".join(out)
+
+
+def _strip_emphasis(line: str) -> str:
+    """Strip Markdown `*`/`_` emphasis markers around words in linear time without touching
+    intraword underscores (e.g. `@user_name`) or whitespace-isolated operators."""
+    def strip_stars(text: str) -> str:
+        end = len(text)
+
+        def repl(match: re.Match[str]) -> str:
+            s, e = match.start(), match.end()
+            left = s > 0 and not text[s - 1].isspace()
+            right = e < end and not text[e].isspace()
+            return "" if (left or right) else match.group(0)
+
+        return _EMPHASIS_STAR.sub(repl, text)
+
+    def strip_unders(text: str) -> str:
+        end = len(text)
+
+        def repl(match: re.Match[str]) -> str:
+            s, e = match.start(), match.end()
+            opening = ((s == 0 or text[s - 1] in _EMPHASIS_UNDER_OPEN_LEFT)
+                       and e < end and not text[e].isspace())
+            closing = (s > 0 and not text[s - 1].isspace()
+                       and (e == end or text[e] in _EMPHASIS_UNDER_CLOSE_RIGHT))
+            return "" if (opening or closing) else match.group(0)
+
+        return _EMPHASIS_UNDER.sub(repl, text)
+
+    return strip_unders(strip_stars(line))
+
+
+def _is_negated_hold_match(text: str, start: int) -> bool:
+    """Whether `text[:start]` ends with a negation in the same clause as the match at `start`."""
+    window_start = max(0, start - 64)
+    clause_start = window_start
+    for sep in _HOLD_CLAUSE_BREAK.finditer(text, window_start, start):
+        clause_start = sep.end()
+    return _NEGATED_HOLD_PREFIX.search(text[clause_start:start]) is not None
+
+
+def _is_free_text_hold(line: str, *, strip_verdict_prefix: bool = False) -> bool:
+    """Whether an unfenced non-record `line` expresses an explicit free-text hold or merge wait."""
+    candidate = line
+    if strip_verdict_prefix:
+        trimmed = candidate.lstrip()
+        if verdict := VERDICT_LINE.match(trimmed):
+            candidate = trimmed[verdict.end():]
+    cleaned = _strip_inline_code(candidate)
+    if not cleaned.strip(" \t\x00"):
+        return False
+    cleaned = _LIST_BULLET_PREFIX.sub("", cleaned, count=1)
+    cleaned = _strip_emphasis(cleaned)
+    if not cleaned.strip(" \t\x00"):
+        return False
+    return any(
+        not _is_negated_hold_match(cleaned, match.start())
+        for pattern in LEGACY_HOLD_PATTERNS
+        for match in pattern.finditer(cleaned)
+    )
+
+
 def _excerpt(line: str) -> str:
     return line if len(line) <= 100 else line[:97] + "..."
 
@@ -752,8 +1018,9 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     reviewer or containing an unfenced `Supersedes:` line naming that reviewer with a non-empty
     reason (or any non-empty `Supersedes: <reason>` when unlabelled). A verdict names its reviewer
     by ` by <id>` on its line or, for ending a claim, anywhere in its post. Free-text holds cannot
-    be parsed: posts since the newest approval at `sha` (else since `since`) whose other lines
-    mention a hold are listed as advisories.
+    be parsed: posts since the newest approval at `sha` (else since `since`) whose unfenced lines
+    outside structured records, verdict headers, and inline code spans use explicit hold, wait, or
+    do-not-merge wording are listed as advisories.
 
     Records and verdicts count only in posts from write-access accounts or allowlisted review bots
     (`ReviewPost.writer`); `ignored_records` lists the others. The maintainer's hold is released
@@ -805,12 +1072,20 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
     for index, post in enumerate(posts):
+        unfenced = _unfenced_lines(post.body)
+        has_verdict = _verdict(post) is not None
+        saw_non_empty = False
         free_text = []
-        for number, raw in enumerate(_unfenced_lines(post.body)):
+        for number, raw in enumerate(unfenced):
+            stripped = raw.strip()
+            is_verdict_line = False
+            if stripped and not saw_non_empty:
+                saw_non_empty = True
+                is_verdict_line = has_verdict
             record = _record(raw)
             if record is None:
-                if LEGACY_HOLD.search(raw):
-                    free_text.append(raw.strip())
+                if _is_free_text_hold(raw, strip_verdict_prefix=is_verdict_line):
+                    free_text.append(stripped)
                 continue
             kind, match = record
             if not post.writer:
@@ -1454,11 +1729,16 @@ def main(argv: list[str] | None = None) -> int:
     hubs.add_argument("--allow-hub", action="store_true",
                       help=f"enqueue a hub PR even when more than {HUB_PACING_DEPTH} entries are "
                            "ahead (default: refuse when it adds >= 500 modules to their rebuilds)")
+    parser.add_argument("--after-ejection", metavar="REASON",
+                        help="allow requeueing a head ejected for failed_checks when the ejection "
+                             "was unrelated to this PR; prints REASON")
     parser.add_argument("--jump", action="store_true",
                         help="enqueue at the front of the queue; only for the PR that holds a "
                              "queue freeze (scripts/queue_freeze.py)")
     parser.add_argument("--repo", default=REPO, help=f"OWNER/NAME (default {REPO})")
     args = parser.parse_args(argv)
+    if args.after_ejection is not None and not args.after_ejection.strip():
+        parser.error("--after-ejection requires a non-empty reason")
     if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
         parser.error("SHA must be the full 40-character commit hash")
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
@@ -1475,7 +1755,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         while True:
             pr = fetch_pr(owner, name, args.pr)
-            status, reasons = assess(pr, args.sha)
+            status, reasons = assess(pr, args.sha, after_ejection=args.after_ejection)
             if status != "pending":
                 break
             if pr["mergeable"] == "UNKNOWN" and retries > 0:
@@ -1502,6 +1782,9 @@ def main(argv: list[str] | None = None) -> int:
             verb = "not queued yet" if status == "pending" else "not queued"
             print(f"#{args.pr} {verb}: " + "; ".join(reasons) + ".")
             return 1
+        if args.after_ejection is not None and (ejected_at := failed_checks_ejection(pr, args.sha)) is not None:
+            print(f"Override: requeueing #{args.pr} after failed_checks ejection at {ejected_at} "
+                  f"(--after-ejection: {args.after_ejection.strip()}).")
 
         def snapshot_before_replay() -> None:
             nonlocal discussion
