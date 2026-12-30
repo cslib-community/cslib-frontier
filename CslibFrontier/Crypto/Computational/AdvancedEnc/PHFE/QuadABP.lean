@@ -31,7 +31,7 @@ Defines the `(ABP, deg 2)` partially-hiding functionality class `quadABPPHFEFunc
 branching program combinator `prependOne` isolating row `0` of `ikMatrix` as `[1, 0, …, 0]`, a
 deterministic polynomial-time compiler from `SPRG.Defs.SparseTerm` lists (`HasArithNC0Deg2`) into
 `QuadABPFn`, additive zero-sum shares `zeroSumShares`, affine IK edge-coefficient extraction
-`ikEdgeCoeffs`, and reusable `PrimeLWE.encZModVec` / binary-index polynomial-time bridges.
+`ikEdgeCoeffs`, and executable division-free ABP/Schur-weight evaluation.
 
 ## Main definitions
 
@@ -46,8 +46,8 @@ deterministic polynomial-time compiler from `SPRG.Defs.SparseTerm` lists (`HasAr
   zero-sum shares, and affine IK matrix coefficients.
 * `Cslib.Crypto.PHFE.PHFEPp`, `PHFEMsk`, `PHFESk`, `PHFECt`: wire-level structured records and
   framed encodings/decoders for the `(ABP, deg 2)` `SKPHFE` construction.
-* `Cslib.Crypto.PHFE.phfeIKMatrixWord`, `phfeSchurWeights`, `phfeTermEvalAndWeights`,
-  `intToZModVal`: executable division-free ABP evaluation, Schur weights, and residue conversion.
+* `Cslib.Crypto.PHFE.phfeIKMatrixWord`, `phfeSchurWeights`, `phfeTermEvalAndWeights`: executable
+  division-free ABP evaluation and Schur weights.
 
 ## Main results
 
@@ -58,11 +58,9 @@ deterministic polynomial-time compiler from `SPRG.Defs.SparseTerm` lists (`HasAr
   `eval_compileSparsePolyListToQuadABP`, `computableInPolyTime_compileSparsePolyListToQuadABP`,
   `computableInPolyTime_compileSparsePolyList`: exactness and uniform varying-modulus
   polynomial-time certification of the `(arith-NC^0, deg 2)` compiler.
-* `Cslib.Crypto.PHFE.sum_zeroSumShares_zmod`, `dotProduct_ikEdgeCoeffs`, `sum_take_add_le`:
-  algebraic identities for zero-sum shares, affine IK edge coefficients, and prefix sums.
-* `Cslib.Crypto.PHFE.computableInPolyTime_zmod_val`, `computableInPolyTime_zmodVecToNatList`,
-  `computableInPolyTime_listGetDBin`, `computableInPolyTime_map_mul_mod`,
-  `computableInPolyTime_listSlice`: reusable polynomial-time encoding bridges.
+* `Cslib.Crypto.PHFE.sum_zeroSumShares_zmod`, `dotProduct_ikEdgeCoeffs`,
+  `phfeTermEvalAndWeights_spec`: algebraic identities for zero-sum shares, affine IK edge
+  coefficients, and executable Schur-weight soundness.
 
 ## References
 
@@ -248,15 +246,15 @@ end PrependOne
 /-! ### `(ABP, deg 2)` functionality class and `(arith-NC^0, deg 2)` compiler -/
 
 /-- Augmented vector `(1, v_0, …, v_{n-1}) : Fin (n + 1) → R`. -/
-@[expose] def augVec {R : Type*} [One R] {n : ℕ} (v : Fin n → R) : Fin (n + 1) → R :=
-  Fin.cases 1 v
+abbrev augVec {R : Type*} [One R] {n : ℕ} (v : Fin n → R) : Fin (n + 1) → R :=
+  Fin.cons 1 v
 
-@[simp, scoped grind =]
-theorem augVec_zero {R : Type*} [One R] {n : ℕ} (v : Fin n → R) : augVec v 0 = 1 := rfl
+theorem augVec_zero {R : Type*} [One R] {n : ℕ} (v : Fin n → R) : augVec v 0 = 1 :=
+  Fin.cons_zero ..
 
-@[simp, scoped grind =]
 theorem augVec_succ {R : Type*} [One R] {n : ℕ} (v : Fin n → R) (i : Fin n) :
-    augVec v i.succ = v i := rfl
+    augVec v i.succ = v i :=
+  Fin.cons_succ ..
 
 /-- One term `P(X) * Y'_{idxA} * Y'_{idxB}` of a quadratic-in-private, ABP-in-public function,
 where `Y' = (1, Y_0, …, Y_{nPriv-1})`. The ABP matrix dimension is `dimPred + 1 ≥ 1`. -/
@@ -540,107 +538,7 @@ theorem eval_compileSparsePolyListToQuadABP {q nPub nPriv : ℕ} [NeZero q]
   refine List.map_congr_left fun t ht => ?_
   exact eval_compileSparseTermToQuadABP t (hdeg _ (List.getElem_mem hr) t ht) X Y
 
-/-! ### Reusable `PrimeLWE.encZModVec`, list-slicing, and binary-index polynomial-time bridges -/
-
-/-- Prefix sum bound `((xs.take i).map g).sum + g xs[i] ≤ (xs.map g).sum` for `i < xs.length`. -/
-theorem sum_take_add_le {α : Type*} (xs : List α) (g : α → ℕ) (i : ℕ) (hi : i < xs.length) :
-    ((xs.take i).map g).sum + g xs[i] ≤ (xs.map g).sum := by
-  have hs := List.sum_take_add_sum_drop (xs.map g) i
-  have hdrop : g xs[i] ≤ ((xs.map g).drop i).sum := by
-    rw [List.drop_eq_getElem_cons (by simp [hi]), List.sum_cons, List.getElem_map]
-    omega
-  rw [← hs, List.map_take]
-  omega
-
-/-- Modular coordinate scaling `(v x).map (fun y => c x * y % q x)` is computable in polynomial
-time. -/
-theorem computableInPolyTime_map_mul_mod {α : Type} {enc : α ↪ List Bool}
-    {q c : α → ℕ} {v : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (hc : ComputableInPolyTime c enc encNat)
-    (hv : ComputableInPolyTime v enc (encList encNat)) :
-    ComputableInPolyTime (fun x => (v x).map fun y => c x * y % q x) enc (encList encNat) :=
-  ComputableInPolyTime.mapWithInput (encA := encNat) (encB := encNat) hv
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (hc.comp (by polytime)) (by polytime))
-      (hq.comp (by polytime)))
-
-/-- Slicing `((l x).drop (off x)).take (len x)` at unary offset and length is computable in
-polynomial time. -/
-theorem computableInPolyTime_listSlice {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
-    {l : α → List β} {off len : α → ℕ}
-    (hl : ComputableInPolyTime l enc (encList encB))
-    (hoff : ComputableInPolyTime off enc encUnary)
-    (hlen : ComputableInPolyTime len enc encUnary) :
-    ComputableInPolyTime (fun x => ((l x).drop (off x)).take (len x)) enc (encList encB) :=
-  ComputableInPolyTime.listTakeWithInput (ComputableInPolyTime.listDropWithInput hl hoff) hlen
-
-private theorem encZMod_eq_encIntBin_val {q : ℕ} [NeZero q] (a : ZMod q) :
-    PrimeLWE.encZMod q a = encIntBin (a.val : ℤ) := by
-  change encIntBin (ZMod.cast a : ℤ) = encIntBin (a.val : ℤ)
-  exact congrArg encIntBin (ZMod.cast_eq_val a)
-
-private theorem encList_encZMod_eq_encIntBin {q : ℕ} [NeZero q] (l : List (ZMod q)) :
-    encList (PrimeLWE.encZMod q) l = encList encIntBin (l.map fun a => (a.val : ℤ)) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp only [List.map_cons, encList_cons, encZMod_eq_encIntBin_val, ih]
-
-/-- Extracting `a.val` from `PrimeLWE.encZMod q` is computable in polynomial time. -/
-theorem computableInPolyTime_zmod_val {q : ℕ} [NeZero q] :
-    ComputableInPolyTime (fun a : ZMod q => a.val) (PrimeLWE.encZMod q) encNat :=
-  (ComputableInPolyTime.intBin_natAbs.comp
-    (ComputableInPolyTime.of_eq (f := fun a : ZMod q => (a.val : ℤ))
-      (fun a => (encZMod_eq_encIntBin_val a).symm))).of_enc_eq fun a =>
-    congrArg encNat (Int.natAbs_natCast a.val).symm
-
-/-- Extracting `zmodVecToNatList` from `PrimeLWE.encZModVec` is computable in polynomial time. -/
-theorem computableInPolyTime_zmodVecToNatList {α : Type} {encIn : α ↪ List Bool}
-    {n q : α → ℕ} [∀ a, NeZero (q a)] {v : (a : α) → Fin (n a) → ZMod (q a)}
-    (hv : ComputableInPolyTime (fun a => PrimeLWE.encZModVec (n a) (q a) (v a)) encIn encBits) :
-    ComputableInPolyTime (fun a => zmodVecToNatList (v a)) encIn (encList encNat) := by
-  have hraw : ComputableInPolyTime
-      (fun a => (List.ofFn (v a)).map fun z => (z.val : ℤ)) encIn (encList encIntBin) :=
-    hv.of_enc_eq fun a => (encList_encZMod_eq_encIntBin (List.ofFn (v a))).symm
-  exact ((ComputableInPolyTime.map ComputableInPolyTime.intBin_natAbs).comp hraw).of_enc_eq
-    fun a => congrArg (encList encNat) (by
-      simp only [Function.comp_apply, zmodVecToNatList, List.map_ofFn,
-        Function.comp_def, Int.natAbs_natCast])
-
-/-- Indexing a list by a binary natural number (`encNat`) is computable in polynomial time (by
-searching `List.range l.length` in unary). -/
-theorem computableInPolyTime_listGetDBin {α β : Type} {encIn : α ↪ List Bool}
-    {encB : β ↪ List Bool} {l : α → List β} {idx : α → ℕ} (d : β)
-    (hl : ComputableInPolyTime l encIn (encList encB))
-    (hi : ComputableInPolyTime idx encIn encNat) :
-    ComputableInPolyTime (fun a => (l a).getD (idx a) d) encIn encB := by
-  have hr : ComputableInPolyTime (fun a => List.range (l a).length) encIn (encList encUnary) :=
-    ComputableInPolyTime.unary_range' (ComputableInPolyTime.length_list' hl)
-  have hpred : ComputableInPolyTime (fun p : α × ℕ => p.2 == idx p.1)
-      (encProd encIn encUnary) encBool :=
-    (ComputableInPolyTime.unary_to_binary.comp (by polytime)).beq (hi.comp (by polytime))
-  have hfind := ComputableInPolyTime.findWithInput (test := fun a j => j == idx a) hr hpred
-  have hget : ComputableInPolyTime (fun p : α × ℕ => (l p.1).getD p.2 d)
-      (encProd encIn encUnary) encB :=
-    ComputableInPolyTime.listGetDWithInput (hl.comp (by polytime)) (by polytime) d
-  refine (hfind.optionElimWithInput (body := fun a j => (l a).getD j d) (.const d) hget).of_enc_eq
-    fun a => congrArg encB ?_
-  by_cases hlt : idx a < (l a).length
-  · have hsome : ((List.range (l a).length).find? fun j => j == idx a) = some (idx a) := by
-      cases hf : (List.range (l a).length).find? (fun j => j == idx a) with
-      | none =>
-        have := List.find?_eq_none.mp hf (idx a) (List.mem_range.mpr hlt)
-        simp at this
-      | some j =>
-        have hbeq := List.find?_some hf
-        have heq : j = idx a := beq_iff_eq.mp (by simpa using hbeq)
-        rw [heq]
-    simp [hsome]
-  · have hnone : ((List.range (l a).length).find? fun j => j == idx a) = none := by
-      refine List.find?_eq_none.mpr fun j hj => ?_
-      have hjlt : j < (l a).length := List.mem_range.mp hj
-      simp only [beq_iff_eq]
-      omega
-    simp [hnone, List.getD_eq_getElem?_getD, List.getElem?_eq_none (not_lt.mp hlt)]
+/-! ### Uniform polynomial-time compilation of sparse polynomials -/
 
 /-- `sparseUnitVec` is uniformly computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_sparseUnitVec :
@@ -682,8 +580,11 @@ private def sparseTermToRaw {q : ℕ} (t : SparseTerm q) : RawSparseTerm :=
 private theorem encSparseTerm_eq_raw {q : ℕ} [NeZero q] (t : SparseTerm q) :
     encSparseTerm q t = encRawSparseTerm (sparseTermToRaw t) := by
   rw [encSparseTerm_apply, encRawSparseTerm_apply]
-  simp only [encSparseTermFields, encRawSparseTermFields, sparseTermToRaw, encProd_apply,
-    encZMod_eq_encIntBin_val]
+  simp only [encSparseTermFields, encRawSparseTermFields, sparseTermToRaw, encProd_apply]
+  have hcoeff : PrimeLWE.encZMod q t.coeff = encIntBin (t.coeff.val : ℤ) := by
+    change encIntBin (ZMod.cast t.coeff : ℤ) = encIntBin (t.coeff.val : ℤ)
+    exact congrArg encIntBin (ZMod.cast_eq_val t.coeff)
+  rw [hcoeff]
 
 private theorem compileRawSparseTerm_toRaw {q : ℕ} (nPub nPriv : ℕ) (t : SparseTerm q) :
     compileRawSparseTerm nPub nPriv (sparseTermToRaw t) =
@@ -1089,7 +990,7 @@ dec_structure encPHFECt decPHFECt : PHFECt where
   rightElems : (Decoder.list Decoder.bits),
   ipfeCt : (Decoder.list Decoder.bits)
 
-/-! ### Executable IK matrix, division-free Schur weights, and `intToZModVal` -/
+/-! ### Executable IK matrix and division-free Schur weights -/
 
 private def phfeSafeMod (q x : ℕ) : ℕ :=
   if q == 0 then 0 else x % q
@@ -1416,39 +1317,5 @@ theorem computableInPolyTime_phfeSchurWeights :
     (by have _ := hsum; polytime)
   unfold phfeTermEvalAndWeights
   exact heval.prod ((ComputableInPolyTime.cons encNat).comp (heval.prod hw))
-
-/-- Canonical residue in `{0, …, q - 1}` matching `(z : ZMod q).val` for every integer `z : ℤ`. -/
-@[expose] def intToZModVal (q : ℕ) (z : ℤ) : ℕ :=
-  if z < 0 then (q - z.natAbs % q) % q else z.natAbs % q
-
-@[simp] theorem intToZModVal_lt {q : ℕ} (hq : 0 < q) (z : ℤ) : intToZModVal q z < q := by
-  unfold intToZModVal; split_ifs <;> exact Nat.mod_lt _ hq
-
-@[simp, scoped grind =]
-theorem intToZModVal_cast {q : ℕ} [NeZero q] (z : ℤ) :
-    (intToZModVal q z : ZMod q) = (z : ZMod q) := by
-  unfold intToZModVal
-  split_ifs with hz
-  · have hmod : z.natAbs % q ≤ q := (Nat.mod_lt _ (NeZero.pos q)).le
-    rw [ZMod.natCast_mod, Nat.cast_sub hmod, ZMod.natCast_self, zero_sub, ZMod.natCast_mod]
-    have hzeq : z = -(z.natAbs : ℤ) := by omega
-    conv_rhs => rw [hzeq]
-    simp
-  · rw [ZMod.natCast_mod]
-    have hzeq : z = (z.natAbs : ℤ) := by omega
-    conv_rhs => rw [hzeq]
-    simp
-
-/-- `intToZModVal` is uniformly computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_intToZModVal :
-    ComputableInPolyTime (fun p : ℕ × ℤ => intToZModVal p.1 p.2)
-      (encProd encNat encIntBin) encNat := by
-  have hlt : ComputableInPolyTime (fun p : ℕ × ℤ => decide (p.2 < 0))
-      (encProd encNat encIntBin) encBool :=
-    ComputableInPolyTime.intBin_lt' (by polytime) (.const 0)
-  have _ : ComputableInPolyTime (fun p : ℕ × ℤ => p.2.natAbs) (encProd encNat encIntBin) encNat :=
-    ComputableInPolyTime.intBin_natAbs.comp (by polytime)
-  unfold intToZModVal
-  simpa only [decide_eq_true_eq] using ComputableInPolyTime.ite' hlt (by polytime) (by polytime)
 
 end Cslib.Crypto.PHFE
