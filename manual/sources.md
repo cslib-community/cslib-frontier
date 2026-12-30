@@ -3729,6 +3729,14 @@ This development uses the least entry number as leader and tests whether the lis
 For step 2(b) it takes a minimum for each entry where §5.1 (p. 312) sorts by the list identities received from available mates.
 For step 3(a) it implements selection by counting strictly lighter cleaned entries.
 The file gives recurrences without a machine program.
+[PhaseProgram.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ShortLists/PhaseProgram.lean) implements the same phase on edge records ordered by rank.
+Two segmented sorts share the list geometry.
+The first groups stored mates by the leader of the opposite list, with a separate bucket for missing mates.
+The second puts the cleaned entries first in rank order.
+The trace uses `26 + 35 * R` barriers, including doubling and the final links.
+[Leaf.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ShortLists/Leaf.lean) computes just the retention flags for a cap of one in `7 + 3 * R` barriers.
+It compares odd slot codes with even cutoffs so that equality in weight rejects the edge.
+Both traces are original implementations of the table recurrences.
 [ThreadTables.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ThreadTables.lean) iterates the phase on tables given the earlier reports and reads the output, which is the report at the last phase.
 It uses `(c + 1) ^ 2` in place of `c ^ 2` for the length test, a power of two for the bounds `c = 2 ^ k - 1` of a thread.
 This can change individual reports while retaining the guarantee that the reports are Borůvka stages.
@@ -11322,6 +11330,8 @@ Read in the arXiv edition on 2026-12-30 UTC: §6.3, p. 153, Theorem 6.30 (determ
 [PolyTime/BitString/SmallBias](../CslibFrontier/Computability/PolyTime/BitString/SmallBias.lean) certifies Theorem 6.30 via uniform multi-tape TM polynomial-time generation of `poweringMasks` on unary `(n, k)` using 0-indexed powers `r^0..r^(n-1)` (`poweringMasks_polyTime`), power-of-two cardinality `≤ 16 (n / ε)^2` at `k = ⌈1 / ε⌉₊` for `n ≥ 1` and `0 < ε ≤ 2` (`poweringMasks_ceil_length_le`), and `ε`-bias for all `n` and `0 < ε` (`isSmallBias_poweringMasks_ceil`), and proves Exercise 6.22 via `poweringBit` using binary square-and-multiply (`poweringBit_eq_of_isMulTable`, `poweringBit_powerMulTable`, `poweringBit_eq_getD_poweringWord`, `poweringBit_polyTime`, and `poweringBit_powerMulTable_polyTime`, running in deterministic `poly(ℓ, log i)` time from a supplied degree-`ℓ` modulus `g`, `ℓ`-bit seeds `r, s`, and binary index `i`, without deterministic `poly(ℓ)` irreducible-modulus construction from `ℓ` alone).
 Read in the arXiv edition on 2026-12-30 UTC: §6.5, pp. 161–163, Viola's Theorem (the `d`-fold XOR convolution of `ε`-biased distributions fools every `𝔽₂`-polynomial `f : 𝔽₂^n → {-1, 1}` of degree at most `d` within `9 ε^(1 / 2^(d - 1))`).
 [SmallBias/Modular](../CslibFrontier/Probability/SmallBias/Modular.lean) parameterizes `viola_iter_foolsPhase` and `viola_modSumDist_foolsPhase` to any leading constant `t^2` with `3 ≤ t` (giving `9` at `t = 3` and `16` at `t = 4`), and [SmallBias/ViolaLowDegree](../CslibFrontier/Probability/SmallBias/ViolaLowDegree.lean) proves `viola_xor_fools_signVal` (`9 * ε ^ (1 / 2 ^ (d - 1))`) and `viola_xor_fools_lowDegree` (`(9 / 2) * ε ^ (1 / 2 ^ (d - 1))`).
+Read in the arXiv edition on 2026-12-30 UTC: §6.6, p. 165, Exercise 6.19 (Dickson rank decomposition eq. (6.8), uniqueness of the rank `k`, and three-way equivalence for even-arity quadratic functions between bentness, maximal rank `k = n / 2`, and arising from `IP_n` as in Proposition 6.28).
+[QuadraticBentEquiv](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/QuadraticBentEquiv.lean) defines `HasDicksonRank` and `innerProdZMod2` and proves `two_mul_add_finrank_polarRadical_of_hasDicksonRank`, `existsUnique_hasDicksonRank`, `isBent_innerProdZMod2`, and `quadratic_isBent_tfae` on top of [DicksonClassification](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/DicksonClassification.lean) and [DicksonNormalForm](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/DicksonNormalForm.lean).
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
