@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
+public import CslibFrontier.Logics.Propositional.CuttingPlanes
+public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
+public import CslibFrontier.Logics.Propositional.SemanticDerivation
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Exchange
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.RangeInterpolation
@@ -50,20 +54,6 @@ noncomputable section
 
 variable {I J : Type} {b n d t s : ℕ} {H : I → Finset J} {F : Set (Pattern I d)}
   {a : Pattern I d} {K : Type} [Field K]
-
-/-- A function depending on at most `r` coordinates lies in `lowDegree K I r`. -/
-public theorem local_low {I : Type} {K : Type} [Field K] {r : ℕ}
-    {f : (I → Bool) → K} {U : Finset I}
-    (hu : #U ≤ r) (dep : ∀ x y, (∀ i ∈ U, x i = y i) → f x = f y) :
-    f ∈ lowDegree K I r :=
-  mem_lowDegree_of_dependsOn dep hu
-
-/-- Every monomial support appearing in a polynomial of `ls` lies in `footprint ls`. -/
-public theorem in_footprint {ls : List (MvPolynomial (Literal I) K)}
-    {f : MvPolynomial (Literal I) K} (hf : f ∈ ls) {m : Literal I →₀ ℕ} (hm : m ∈ f.support) :
-    m.support ∈ footprint ls := by
-  classical
-  exact mem_biUnion.mpr ⟨f, List.mem_toFinset.mpr hf, mem_image_of_mem _ hm⟩
 
 public theorem projected_of_local [Fintype I] {V : Type} {r : ℕ} {b : Pattern I d} (st : Stable H F)
     (hd : r + 1 ≤ d) {k : ℕ} (rk : (k + 1) * r ≤ d)
@@ -192,6 +182,26 @@ public theorem local_bit (ρ : I → Mode) (w v : I → Block b) (l : Bit I b)
   rcases l with ⟨i, _ | ⟨c, j⟩⟩ | ⟨i, c, j⟩ <;> change w i = v i at h <;>
     simp [place, left, right, h]
 
+/-- The negative score of an inequality separates across the surviving blocks. -/
+public theorem additive [Fintype I] (L : Ineq (Bit I b)) (ρ : I → Mode) :
+    ∃ w : I → Block b → ℤ, ∀ v, -L.lhs (place ρ v) = ∑ i, w i (v i) := by
+  classical
+  refine ⟨fun i x => ∑ j : Bit I b with owner j = i,
+    -(L.coeff j * (place ρ (fun _ => x) j).toInt), fun v => ?_⟩
+  rw [Ineq.lhs_eq_sum, ← sum_neg_distrib, ← sum_fiberwise univ owner]
+  refine sum_congr rfl fun i _ => sum_congr rfl fun j hj => ?_
+  have eq := local_bit ρ v (fun _ => v i) j (by rw [(mem_filter.mp hj).2])
+  rw [eq]
+
+/-- A literal read through assignments that are local in the blocks has degree at most one. -/
+public theorem symb_low {z : (I → Bool) → Bit I b → Bool}
+    (loc : ∀ x y l, x (owner l) = y (owner l) → z x l = z y l) (l : Literal (Bit I b)) :
+    (fun x => eval (Literal.toPolyAssignment K (z x)) (X l : MvPolynomial (Literal (Bit I b)) K))
+      ∈ lowDegree K I 1 := by
+  refine mem_lowDegree_of_dependsOn (S := {owner l.1}) (fun x y h => ?_) (by simp)
+  have e : z x l.1 = z y l.1 := loc x y l.1 (h _ (mem_singleton_self _))
+  simp [Literal.toPolyAssignment, Literal.eval, e]
+
 private theorem kill (l : Literal (Bit I b)) :
     ∃ m : Mode, ∀ ρ : I → Mode, ρ (owner l.1) = m →
       ∀ w : I → Block b, place ρ w l.1 ≠ l.2 := by
@@ -310,6 +320,15 @@ open scoped Classical in
 @[expose] public def plain (b : ℕ) (x : I → Bool) (i : I) : Block b :=
   (⟨0, by positivity⟩, fun _ => x i)
 
+/-- Below a pattern outside a stable family, the empty path is live. -/
+public theorem live_empty (st : Stable H F) (ha : a ∉ F) (ρ : I → Mode) :
+    Live F ρ (∅ : Term I b) := by
+  classical
+  obtain ⟨x, hx⟩ := realizePattern st ha ∅ (by simp)
+  refine ⟨plain b x, by simp [Holds], ?_⟩
+  rw [scope, image_empty]
+  exact hx.2.2
+
 omit [Fintype I] in
 /-- A pinned section preserves every assignment extending its pins. -/
 public theorem patch_bit {w : I → Block b} {x : I → Bool}
@@ -414,7 +433,8 @@ public theorem low_on_pairs (v : I → Bool → Block b)
   simp only [im, monomial_value]
   by_cases hit : ∃ x : I → Bool, Holds m.support (place ρ (fun i => v i (x i)))
   · obtain ⟨x, hx⟩ := hit
-    refine local_low (short _ hm _ hx) fun u v eq => ?_
+    refine mem_lowDegree_of_dependsOn ?_ (short _ hm _ hx)
+    intro u v eq
     exact if_congr ⟨fun h => transfer h (fun i hi => by rw [eq i hi]),
       fun h => transfer h (fun i hi => by rw [eq i hi])⟩ rfl rfl
   · push Not at hit
@@ -509,11 +529,7 @@ private theorem pcr_step (st : Stable H F) (hr : 3 ≤ t) (hd : 4 * t ≤ d)
   apply ha
   refine projected_certificate st (r := t) (by omega) room proof one z
     (fun f hf x => pin_zero (hp x) (hc x) f hf) low ?_ ?_
-  · intro l
-    refine local_low (U := {owner l.1}) (by simp) fun x y h => ?_
-    have e : z x l.1 = z y l.1 := local_bit _ _ _ _ (by
-      simp [patch, plain, h _ (mem_singleton_self _)])
-    simp [Literal.toPolyAssignment, Literal.eval, e]
+  · exact symb_low fun x y l h => local_bit _ _ _ _ (by simp [patch, plain, h])
   · intro f hf hl
     have lowf := low f hl
     rw [lowDegree_eq_map_restrictTotalDegree] at lowf
@@ -738,24 +754,18 @@ private theorem triangle_step (e : Fin n ≃ I) (st : Stable H F) (hd : 4 * t �
     exact two_pow_lt_triangleDag_of_duplicatorStrategy S (by omega) (by omega) hn
       (by omega) (fun l hl => (ready l hl).1) this.some
   obtain ⟨A, B, patch_eq⟩ := patch_players e a ρ w
-  refine ⟨⟨fun j x => D.aliceWeight j (A x), fun j y => D.bobWeight j (B y), D.root,
-    fun x y => D.rootUniv _ _, fun j => ?_⟩⟩
-  rcases D.step j with ⟨T, leaf⟩ | ⟨k, l, step⟩
-  · refine .inl ⟨c T, fun x y h => ?_⟩
-    let v (i : I) : Block b := (x (e.symm i), y (e.symm i))
-    have same : Sum.elim (A x) (B y) = place ρ (patch a w v) := patch_eq x y
-    have hv : Holds (P ∪ C) (place ρ (patch a w v)) :=
-      transfer hit fun i hi => by simp [patch, av, hi]
-    have rel := leaf (A x) (B y) h
-    unfold Search at rel
-    rw [same] at rel
-    obtain ⟨ht, ht'⟩ := rel (fun l hl => hv l (mem_union_left _ hl))
-      (fun l hl => hv l (mem_union_right _ hl))
-    obtain ⟨ok, fals⟩ := valid T v ht ht'
-    have ev : bit v ∘ e = ind x y := by ext i; simp [v, bit, ind]
-    exact ⟨mem_toList.mpr (mem_filter.mpr ⟨mem_image_of_mem c (mem_univ _), ok⟩),
-      ev ▸ fals⟩
-  · exact .inr ⟨k, l, fun x y => step _ _⟩
+  refine ⟨D.comap A B c fun x y T rel => ?_⟩
+  let v (i : I) : Block b := (x (e.symm i), y (e.symm i))
+  have same : Sum.elim (A x) (B y) = place ρ (patch a w v) := patch_eq x y
+  have hv : Holds (P ∪ C) (place ρ (patch a w v)) :=
+    transfer hit fun i hi => by simp [patch, av, hi]
+  unfold Search at rel
+  rw [same] at rel
+  obtain ⟨ht, ht'⟩ := rel (fun l hl => hv l (mem_union_left _ hl))
+    (fun l hl => hv l (mem_union_right _ hl))
+  obtain ⟨ok, fals⟩ := valid T v ht ht'
+  have ev : bit v ∘ e = ind x y := by ext i; simp [v, bit, ind]
+  exact ⟨mem_toList.mpr (mem_filter.mpr ⟨mem_image_of_mem c (mem_univ _), ok⟩), ev ▸ fals⟩
 
 /-! ## Mixing the certificates -/
 
@@ -827,7 +837,7 @@ open scoped Classical in
 
 open scoped Classical in
 /-- Lifting step bound for a range-ticket certificate. -/
-public theorem step_bound (st : Stable H F) (hc : Cubic H) (hd : 4 * t ≤ d)
+private theorem step_bound (st : Stable H F) (hc : Cubic H) (hd : 4 * t ≤ d)
     (hr : 3 ≤ t) (hn : t ≤ Fintype.card I) (hb : b = 1000 * Nat.clog 2 (Fintype.card I))
     (room : (cap + 1) * t ≤ d) (ticket : RangeTicket cap H Γ P C s) (cost : s < 2 ^ t) :
     ∃ M : Finset (Term I b), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
@@ -924,7 +934,7 @@ public theorem Ticket.of_semantic {φ : CNF (Bit I b)} (ok : LocalCNF H Γ P C �
   · exact .inr step
 
 /-- Every ticket hits an available source term. -/
-public theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bool}
+private theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bool}
     (hp : Holds P z) (hc : Holds C z) : ∃ T, Available H Γ T ∧ Holds T z := by
   classical
   cases pr with
@@ -1049,11 +1059,7 @@ private theorem path_size (h : Survives H d) (hc : Cubic H) (hd : 4 * t ≤ d)
     rw [lookup]
     exact fun j hj => hx.2.1 j hj (subset_univ _)
   by_contra! small
-  have cost : s < 2 ^ t := by
-    by_contra! le
-    have ge := Nat.mul_le_mul_right (3 ^ t) le
-    rw [← mul_pow] at ge
-    exact small.not_ge ((Nat.pow_le_pow_left (by decide) _).trans ge)
+  have cost : s < 2 ^ t := Cslib.ForMathlib.Nat.lt_pow_of_mul_pow_lt small (by decide)
   obtain ⟨M, hM, fail⟩ := tree st hc hd hr hn hb room pr cost
   obtain ⟨ρ, sm⟩ := switches P m sp M ((Nat.mul_le_mul_right _ hM).trans_lt small)
   obtain ⟨x, hx⟩ := realizePattern st he (scope P) (by omega)

@@ -21,9 +21,9 @@ No low-degree polynomial for the full violation indicator is required.
 ## Main results
 
 * `section_of_threshold` derives every coordinatewise binary section
-  from local functions supported on small forcing assignments.
-* `anchored_span` gives the underlying decomposition on arbitrary finite
-  alphabets. The baseline minimizes each score contribution independently.
+  from local functions supported on small forcing assignments. The proof
+  decomposes the function on arbitrary finite alphabets around a baseline
+  that minimizes each score contribution independently.
 
 ## References
 
@@ -43,7 +43,7 @@ open scoped Classical in
 /-- Anchored decomposition with an arbitrary baseline. The value on each
 restricted word is enough, even though its coefficient in the expansion
 may vanish in the field. -/
-public theorem anchored_span [Finite I] (p : (I → B) → K)
+private theorem anchored_span [Finite I] (p : (I → B) → K)
     (low : ∀ v : I → Bool → B, (fun x => p (fun i => v i (x i))) ∈ lowDegree K I t)
     (base : I → B) (A : Submodule K ((I → B) → K))
     (small : ∀ S : Finset I, #S ≤ t → (fun v => p (S.piecewise v base)) ∈ A) :

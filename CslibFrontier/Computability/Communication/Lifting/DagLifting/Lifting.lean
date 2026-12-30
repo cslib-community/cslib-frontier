@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Communication.Lifting.Density
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.ErrorSets
-public import CslibFrontier.Computability.Communication.Lifting.TriangleSplit
+import CslibFrontier.Computability.Communication.Lifting.TriangleSplit
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Tactic.Linarith
@@ -118,6 +118,25 @@ structure Stage {n m w₀ : ℕ} (K d : ℕ) {φ : CNF (Fin n)}
   hQcard : 2 ^ (m * n) ≤ 2 ^ (40 * K * d) * Q.card
   /-- The whole rectangle lies in the predicate. -/
   hTri : ∀ x ∈ P, ∀ y ∈ Q, T x y
+
+/-- The table side of a stage is nonempty: its size bound excludes the empty set. -/
+theorem Stage.q_nonempty {n m w₀ K d : ℕ} {φ : CNF (Fin n)} {S : CNF.DuplicatorStrategy φ (w₀ + 1)}
+    {E : ErrorPair n m} {T : (Fin n → Fin m) → (Fin n → Fin m → Bool) → Prop}
+    (st : Stage K d S E T) : st.Q.Nonempty := by
+  by_contra! h
+  have := st.hQcard
+  rw [h, card_empty, mul_zero] at this
+  exact (Nat.two_pow_pos _).not_ge this
+
+/-- A stage stays a stage for smaller error sets and a weaker rectangle predicate. -/
+def Stage.weaken {n m w₀ K d : ℕ} {φ : CNF (Fin n)} {S : CNF.DuplicatorStrategy φ (w₀ + 1)}
+    {E E' : ErrorPair n m} {T T' : (Fin n → Fin m) → (Fin n → Fin m → Bool) → Prop}
+    (st : Stage K d S E T) (ha : E'.alice ⊆ E.alice) (hb : E'.bob ⊆ E.bob)
+    (hT : ∀ x ∈ st.P, ∀ y ∈ st.Q, T' x y) : Stage K d S E' T' :=
+  { st with
+    hPsub := st.hPsub.trans (sdiff_subset_sdiff Subset.rfl ha)
+    hQsub := st.hQsub.trans (sdiff_subset_sdiff Subset.rfl hb)
+    hTri := hT }
 
 private abbrev GoodState {n m K s w₀ : ℕ} (d : ℕ) (φ : CNF (Fin n))
     (S : CNF.DuplicatorStrategy φ (w₀ + 1)) (hK : 1 ≤ K)

@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SwitchedIndex
 import CslibFrontier.Foundations.BooleanAnalysis.RangeThreshold
+import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 
 /-!
 # Mixed exchange with public inequalities
@@ -175,17 +178,6 @@ private theorem prior (st : Stable H F) (hc : Cubic H) (hr : 3 ≤ t) (hd : 4 * 
   rw [scope, image_union]
   exact safe
 
-/-- The negative score of an inequality separates across the surviving blocks. -/
-public theorem additive (L : Ineq (Bit I b)) (ρ : I → Mode) :
-    ∃ w : I → Block b → ℤ, ∀ v, -L.lhs (place ρ v) = ∑ i, w i (v i) := by
-  classical
-  refine ⟨fun i x => ∑ j : Bit I b with owner j = i,
-    -(L.coeff j * (place ρ (fun _ => x) j).toInt), fun v => ?_⟩
-  rw [Ineq.lhs_eq_sum, ← sum_neg_distrib, ← sum_fiberwise univ owner]
-  refine sum_congr rfl fun i _ => sum_congr rfl fun j hj => ?_
-  have eq := local_bit ρ v (fun _ => v i) j (by rw [(mem_filter.mp hj).2])
-  rw [eq]
-
 omit [Fintype I] in
 private theorem cut_local [Finite I] (L : Ineq (Bit I b))
     (p : MvPolynomial (Literal (Bit I b)) K) (S : Finset K)
@@ -318,7 +310,7 @@ private theorem mask (fr : Frozen a w P Q ρ) (good : Valid F ρ W P R)
   let m (x : I → Bool) : K := if copy a ρ w x ∈ R then 1 else 0
   have dep (x y : I → Bool) (e : ∀ i ∈ U, x i = y i) : m x = m y :=
     if_congr (loc (plain b x) (plain b y) (fun i hi => by simp [plain, e _ hi])) rfl rfl
-  have lm := local_low hu dep
+  have lm := mem_lowDegree_of_dependsOn dep hu
   have lm' := lm
   rw [lowDegree_eq_map_restrictTotalDegree] at lm'
   obtain ⟨g, hg, he⟩ := lm'
@@ -358,11 +350,7 @@ private theorem refute_algebra (st : Stable H F) (hr : 3 ≤ t)
     short _ (in_footprint hf hm)
   refine projected_of_local st (by omega) budget pr one (copy a ρ w)
     (fun f hf x => aux _ hf _ (all x).1 (all x).2) low ?_ ?_
-  · intro l
-    refine local_low (U := {owner l.1}) (by simp) fun x y h => ?_
-    have e : copy a ρ w x l.1 = copy a ρ w y l.1 := local_bit _ _ _ _ (by
-      simp [patch, plain, h _ (mem_singleton_self _)])
-    simp [Literal.toPolyAssignment, Literal.eval, e]
+  · exact symb_low fun x y l h => local_bit _ _ _ _ (by simp [patch, plain, h])
   · intro f hf hl
     obtain ⟨R, known, rel⟩ := input f hf
     exact mask fr (good R known) sz room (low f hl) (fun x => rel _ (all x).1 (all x).2)
@@ -378,12 +366,7 @@ private theorem refute_dag (e : Fin n ≃ I) (st : Stable H F) (hr : 3 ≤ t)
   obtain ⟨A, B, patch_eq⟩ := patch_players e a ρ w
   let Rel (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool) :=
     Challenge H Γ P Q (A x) (B y)
-  have cut : TriangleDag Rel s := by
-    refine ⟨fun j x => D.aliceWeight j (A x), fun j y => D.bobWeight j (B y), D.root,
-      fun x y => D.rootUniv _ _, fun j => ?_⟩
-    rcases D.step j with ⟨R, leaf⟩ | ⟨i, l, step⟩
-    · exact .inl ⟨R, fun x y => leaf _ _⟩
-    · exact .inr ⟨i, l, fun x y => step _ _⟩
+  have cut : TriangleDag Rel s := D.comap A B id fun _ _ _ h => h
   let pair (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool)
       (i : I) : Block b := (x (e.symm i), y (e.symm i))
   have valid (x y R) (h : Rel x y R) :
@@ -607,19 +590,11 @@ public theorem size_bound (h : Survives H d) (hc : Cubic H) (hr : 3 ≤ t)
     obtain ⟨x, hx⟩ := realizePattern st he univ (by rw [card_univ]; omega)
     exact (proof_iff_no_cover hc _ _).mp ⟨s, pr⟩ ⟨x, fun j hj => hx.2.1 j hj (subset_univ _)⟩
   by_contra! small
-  have cost : s < 2 ^ t := by
-    by_contra! le
-    have ge := Nat.mul_le_mul_right (3 ^ t) le
-    rw [← mul_pow] at ge
-    exact small.not_ge ((Nat.pow_le_pow_left (by decide) _).trans ge)
+  have cost : s < 2 ^ t := Cslib.ForMathlib.Nat.lt_pow_of_mul_pow_lt small (by decide)
   obtain ⟨M, hM, fail⟩ := tree st hc hr room hn rfl pr cost
   obtain ⟨ρ, sm⟩ := switches ∅ (false, false) (by simp [scope]) M
     ((Nat.mul_le_mul_right _ hM).trans_lt small)
-  apply fail _ sm (by simp) (by simp [scope])
-  obtain ⟨x, hx⟩ := realizePattern st he ∅ (by simp)
-  refine ⟨plain _ x, by simp [Holds], ?_⟩
-  rw [scope, image_empty]
-  exact hx.2.2
+  exact fail _ sm (by simp) (by simp [scope]) (live_empty st he ρ)
 
 /-- Fixed-range inequality exchange needs exponential size in the base
 column count divided by its logarithm. These lifts already admit ordinary

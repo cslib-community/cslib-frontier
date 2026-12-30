@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
+import CslibFrontier.Computability.Communication.Lifting.TriangleSplit
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -28,6 +29,8 @@ comparisons can be used by any number of later certificates.
 ## Main results
 
 * `no_small_network` uses different error budgets at public and private nodes.
+* `exists_cutoffs` bins Alice's scores into `2M + 1` thresholds that fit every large rectangle
+  inside a comparison.
 
 ## References
 
@@ -123,10 +126,12 @@ comparisons, or justified by a private DAG with at most `limit` vertices. -/
 
 /-! ## A finite family of rectangles inside a comparison -/
 
-/-- Bin Alice scores by the rank they cut out among all Bob inputs.
-The maximum in each occupied bin rounds upwards and preserves at least
-half of every sufficiently large table side. -/
-private theorem cuts [Finite X] [Fintype Y] [Nonempty Y] (g : Scores X Y) (M : ℕ) (pos : 0 < M) :
+/-- **Cutoffs for a comparison.** Binning Alice's scores by the share of Bob inputs below them
+gives `2M + 1` thresholds. Every rectangle with a nonempty Alice side, at least a `1/M` share of
+Bob's inputs and inside the comparison has a threshold above all its Alice scores that keeps at
+least half of its Bob side strictly above it. -/
+public theorem exists_cutoffs [Finite X] [Fintype Y] [Nonempty Y] (g : Scores X Y) (M : ℕ)
+    (pos : 0 < M) :
     ∃ θ : Fin (2 * M + 1) → ℤ, ∀ (P : Finset X) (Q : Finset Y), P.Nonempty →
       Fintype.card Y ≤ M * #Q → (∀ x ∈ P, ∀ y ∈ Q, g.test x y) →
       ∃ i, (∀ x ∈ P, g.alice x ≤ θ i) ∧ #Q ≤ 2 * #{y ∈ Q | θ i < g.bob y} := by
@@ -225,11 +230,8 @@ private def dead (K d : ℕ) (S : CNF.DuplicatorStrategy φ (w + 1)) (E : ErrorP
     (g : Gate n m) := ¬ Nonempty (Stage K d S E g.test)
 
 private theorem dead.more {g : Gate n m} (h : dead K d S E g)
-    (a : E.alice ⊆ F.alice) (b : E.bob ⊆ F.bob) : dead K d S F g := by
-  rintro ⟨v⟩
-  exact h ⟨{ v with
-    hPsub := v.hPsub.trans (sdiff_subset_sdiff Subset.rfl a)
-    hQsub := v.hQsub.trans (sdiff_subset_sdiff Subset.rfl b) }⟩
+    (a : E.alice ⊆ F.alice) (b : E.bob ⊆ F.bob) : dead K d S F g :=
+  fun ⟨v⟩ => h ⟨v.weaken a b v.hTri⟩
 
 private def pay (d : ℕ) (hK : 1 ≤ K) (hm : m = 2 ^ (1000 * K))
     (E : ErrorPair n m) (g : Gate n m) : ErrorPair n m :=
@@ -299,6 +301,24 @@ private theorem terminal (hn : n ≤ 2 ^ K) (hK : 1 ≤ K) (hm : m = 2 ^ (1000 *
   let v' : Stage K d S E T := { v with hTri := fun _ hx _ hy => ⟨hx, hy⟩ }
   exact Stage.leaf_false hn hK hd v' no (o := o) (fun x y h => hit v x h.1 y h.2)
 
+/-- Kill nodes one at a time: if, after errors that kill the earlier nodes, a further pair of
+cost four kills the next node, then errors of cost `4 l` kill the first `l` nodes. -/
+private theorem grow {A : ℕ} {E : ErrorPair n m} (Q : ErrorPair n m → ℕ → Prop)
+    (mono : ∀ F G u, F.alice ⊆ G.alice → F.bob ⊆ G.bob → Q F u → Q G u)
+    (l : ℕ) (step : ∀ i < l, ∀ F : ErrorPair n m, (∀ u < i, Q (plus E F) u) →
+      ∃ G : ErrorPair n m, small A 4 G ∧ Q (plus (plus E F) G) i) :
+    ∃ F : ErrorPair n m, small A (4 * l) F ∧ ∀ u < l, Q (plus E F) u := by
+  induction l with
+  | zero => exact ⟨empty n m, zero_small A, by simp⟩
+  | succ l ih =>
+    obtain ⟨F, hF, ok⟩ := ih fun i hi => step i (by omega)
+    obtain ⟨G, hG, new⟩ := step l (by omega) F ok
+    refine ⟨plus F G, by simpa [Nat.mul_succ] using hF.add hG, fun u hu => ?_⟩
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu) with old | rfl
+    · exact mono _ _ _ (union_subset_union Subset.rfl subset_union_left)
+        (union_subset_union Subset.rfl subset_union_left) (ok u old)
+    · exact mono _ _ _ (by simp [plus, union_assoc]) (by simp [plus, union_assoc]) new
+
 /-- Inside one cutoff rectangle, grow exclusions one node at a time.
 The fixed complement is in E from the start and is never charged again. -/
 private theorem inside (hn : n ≤ 2 ^ K) (hK : 1 ≤ K) (hm : m = 2 ^ (1000 * K))
@@ -309,67 +329,50 @@ private theorem inside (hn : n ≤ 2 ^ K) (hK : 1 ≤ K) (hm : m = 2 ^ (1000 * K
     ∃ F : ErrorPair n m, small (2 ^ (10 * K * d)) (4 * s) F ∧
       dead K d S (plus E F) (D.score D.root) := by
   classical
-  suffices ∀ l ≤ s, ∃ F : ErrorPair n m, small (2 ^ (10 * K * d)) (4 * l) F ∧
-      ∀ i : Fin s, i.val < l → dead K d S (plus E F) (D.score i) by
-    obtain ⟨F, hF, ok⟩ := this s le_rfl
-    exact ⟨F, hF, ok _ D.root.isLt⟩
-  intro l
-  induction l with
-  | zero => exact fun _ => ⟨empty n m, by simpa using zero_small (n:=n) (m:=m) (2 ^ (10 * K * d)),
-      fun _ h => (Nat.not_lt_zero _ h).elim⟩
-  | succ l ih =>
-    intro lt
-    obtain ⟨F, hF, ok⟩ := ih (by omega)
-    let i : Fin s := ⟨l, lt⟩
-    suffices ∃ G : ErrorPair n m, small (2 ^ (10 * K * d)) 4 G ∧
-        dead K d S (plus (plus E F) G) (D.score i) by
-      obtain ⟨G, hG, new⟩ := this
-      refine ⟨plus F G, by simpa [Nat.mul_succ] using hF.add hG, fun u hu => ?_⟩
-      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu) with old | he
-      · exact (ok u old).more (union_subset_union Subset.rfl subset_union_left)
-          (union_subset_union Subset.rfl subset_union_left)
-      · rw [show u = i from Fin.ext he]
-        exact new.more (by simp [plus, union_assoc]) (by simp [plus, union_assoc])
-    rcases D.step i with ⟨o, leaf⟩ | ⟨u, v, cover⟩
-    · refine ⟨empty _ _, by simp [small, empty], ?_⟩
-      let E' := plus (plus E F) (empty n m)
-      have ans (s' : Stage K d S E' (D.score i).test)
-          (x) (hx : x ∈ s'.P) (y) (hy : y ∈ s'.Q) :=
-        leaf x y (guard x
-          (fun h => (mem_sdiff.mp (s'.hPsub hx)).2 (mem_union_left _ (mem_union_left _ h)))
-          y (fun h => (mem_sdiff.mp (s'.hQsub hy)).2 (mem_union_left _ (mem_union_left _ h))))
-          (s'.hTri _ hx _ hy)
-      cases o with
-      | inl o => exact terminal hn hK hm hd no o ans
-      | inr a =>
-        rintro ⟨st⟩
-        obtain ⟨x, hx⟩ := st.hPne
-        have ne : st.Q.Nonempty := by
-          by_contra! h
-          have := st.hQcard
-          rw [h, card_empty, mul_zero] at this
-          exact (Nat.two_pow_pos _).not_ge this
-        obtain ⟨y, hy⟩ := ne
-        have use : a < j ∧ (N a).test x y := ans st x hx y hy
-        apply prev a use.1
-        exact ⟨{ st with
-          hPsub := st.hPsub.trans (sdiff_subset_sdiff Subset.rfl
-            (subset_union_left.trans subset_union_left))
-          hQsub := st.hQsub.trans (sdiff_subset_sdiff Subset.rfl
-            (subset_union_left.trans subset_union_left))
-          hTri := fun x hx y hy => (show a < j ∧ (N a).test x y from ans st x hx y hy).2 }⟩
-    · have h₁ := ok (Fin.castLE i.isLt.le u) u.isLt
-      have h₂ := ok (Fin.castLE i.isLt.le v) v.isLt
-      exact ⟨_, (small_pay _ hn hK hm _ _).add (small_pay _ hn hK hm _ _),
-        split hn hK hm hd room h₁ h₂ (fun st x hx y hy => cover x y
-          (guard x (fun h => (mem_sdiff.mp (st.hPsub hx)).2 (mem_union_left _ (mem_union_left _ h)))
-            y (fun h => (mem_sdiff.mp (st.hQsub hy)).2 (mem_union_left _ (mem_union_left _ h))))
-          (st.hTri _ hx _ hy))⟩
+  refine (grow (A := 2 ^ (10 * K * d)) (E := E)
+    (fun F u => ∀ h : u < s, dead K d S F (D.score ⟨u, h⟩))
+    (fun _ _ _ a b h hu => (h hu).more a b) s fun l lt F ok => ?_).imp
+    fun _ h => ⟨h.1, h.2 _ D.root.isLt D.root.isLt⟩
+  let i : Fin s := ⟨l, lt⟩
+  suffices ∃ G : ErrorPair n m, small (2 ^ (10 * K * d)) 4 G ∧
+      dead K d S (plus (plus E F) G) (D.score i) from this.imp fun _ h => ⟨h.1, fun _ => h.2⟩
+  rcases D.step i with ⟨o, leaf⟩ | ⟨u, v, cover⟩
+  · refine ⟨empty _ _, by simp [small, empty], ?_⟩
+    let E' := plus (plus E F) (empty n m)
+    have ans (s' : Stage K d S E' (D.score i).test)
+        (x) (hx : x ∈ s'.P) (y) (hy : y ∈ s'.Q) :=
+      leaf x y (guard x
+        (fun h => (mem_sdiff.mp (s'.hPsub hx)).2 (mem_union_left _ (mem_union_left _ h)))
+        y (fun h => (mem_sdiff.mp (s'.hQsub hy)).2 (mem_union_left _ (mem_union_left _ h))))
+        (s'.hTri _ hx _ hy)
+    cases o with
+    | inl o => exact terminal hn hK hm hd no o ans
+    | inr a =>
+      rintro ⟨st⟩
+      obtain ⟨x, hx⟩ := st.hPne
+      obtain ⟨y, hy⟩ := st.q_nonempty
+      have use : a < j ∧ (N a).test x y := ans st x hx y hy
+      exact prev a use.1 ⟨st.weaken (subset_union_left.trans subset_union_left)
+        (subset_union_left.trans subset_union_left) fun x hx y hy => (ans st x hx y hy).2⟩
+  · have h₁ := ok u u.isLt (u.isLt.trans lt)
+    have h₂ := ok v v.isLt (v.isLt.trans lt)
+    exact ⟨_, (small_pay _ hn hK hm _ _).add (small_pay _ hn hK hm _ _),
+      split hn hK hm hd room h₁ h₂ (fun st x hx y hy => cover x y
+        (guard x (fun h => (mem_sdiff.mp (st.hPsub hx)).2 (mem_union_left _ (mem_union_left _ h)))
+          y (fun h => (mem_sdiff.mp (st.hQsub hy)).2 (mem_union_left _ (mem_union_left _ h))))
+        (st.hTri _ hx _ hy))⟩
 /-! ## Crossing a conditional proof boundary -/
 
 private def restrictErrors (E : ErrorPair n m) (g : Gate n m) (z : ℤ) : ErrorPair n m :=
   ⟨E.alice ∪ (univ.filter fun x => z < g.alice x),
    E.bob ∪ (univ.filter fun y => g.bob y ≤ z)⟩
+
+/-- An input outside the old errors and on the kept side of a cutoff avoids the new errors. -/
+private theorem fresh {α ι : Type} [Fintype α] [DecidableEq α] [Fintype ι] {A B : Finset α}
+    {f : ι → Finset α} {x : α} (i : ι) (old : x ∈ univ \ (A ∪ univ.biUnion f)) (cut : x ∉ B) :
+    x ∈ univ \ (A ∪ B ∪ f i) := by
+  simp only [mem_sdiff, mem_univ, true_and, mem_union, mem_biUnion, not_or, not_exists] at old ⊢
+  exact ⟨⟨old.1, cut⟩, old.2 i⟩
 
 /-- The state at the public comparison has budget q. Its entire Alice
 side and half of its Bob side fit one cutoff. This loss fits the private
@@ -396,29 +399,10 @@ private theorem restart {g p : Gate n m}
     v.hPfix, v.hPdense, v.Q.filter (fun y => θ i < g.bob y), ?_,
     fun y h => v.hQallow y (mem_filter.mp h).1, ?_,
     fun x hx y hy => top x y (v.hTri x hx y (mem_filter.mp hy).1)⟩⟩
-  · intro x hx
-    have old := (mem_sdiff.mp (v.hPsub hx)).2
-    refine mem_sdiff.mpr ⟨mem_univ _, ?_⟩
-    intro bad
-    rcases mem_union.mp bad with a | b
-    · rcases mem_union.mp a with c | c
-      · exact old (mem_union_left _ c)
-      · exact (left x hx).not_gt (mem_filter.mp c).2
-    · exact old (mem_union_right _ (mem_biUnion.mpr ⟨i, mem_univ _, b⟩))
-  · intro y hy
-    obtain ⟨hy, h⟩ := mem_filter.mp hy
-    have old := (mem_sdiff.mp (v.hQsub hy)).2
-    refine mem_sdiff.mpr ⟨mem_univ _, ?_⟩
-    intro bad
-    rcases mem_union.mp bad with a | b
-    · rcases mem_union.mp a with c | c
-      · exact old (mem_union_left _ c)
-      · exact h.not_ge (mem_filter.mp c).2
-    · exact old (mem_union_right _ (mem_biUnion.mpr ⟨i, mem_univ _, b⟩))
-  · have le : 40 * K * q + 1 ≤ 40 * K * (6 * q) := by
-      have := Nat.mul_pos hK hq
-      rw [show 40 * K * (6 * q) = 240 * (K * q) by ring, Nat.mul_assoc]
-      omega
+  · exact fun x hx => fresh i (v.hPsub hx) fun c => (left x hx).not_gt (mem_filter.mp c).2
+  · exact fun y hy => fresh i (v.hQsub (mem_filter.mp hy).1) fun c =>
+      (mem_filter.mp hy).2.not_ge (mem_filter.mp c).2
+  · have le : 40 * K * q + 1 ≤ 40 * K * (6 * q) := by nlinarith [Nat.mul_pos hK hq]
     refine v.hQcard.trans ((Nat.mul_le_mul_left _ right).trans ?_)
     rw [← Nat.mul_assoc, ← pow_succ]
     exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) le)
@@ -463,13 +447,11 @@ private theorem guard_step (hn : n ≤ 2 ^ K) (hK : 1 ≤ K) (hm : m = 2 ^ (1000
     ∃ F : ErrorPair n m, small (2 ^ (10 * K * q)) 4 F ∧ dead K (6 * q) S (plus E F) g := by
   classical
   have : Nonempty (Fin m) := ⟨⟨0, by rw [hm]; positivity⟩⟩
-  obtain ⟨θ, cover⟩ := cuts g (2 ^ (40 * K * q)) (by positivity)
+  obtain ⟨θ, cover⟩ := exists_cutoffs g (2 ^ (40 * K * q)) (by positivity)
   have ex (i) := inside hn hK hm hd room no D (E := restrictErrors E g (θ i))
     (fun l h => (prev l h).more subset_union_left subset_union_left)
-    (fun x hx y hy => by
-      have a : g.alice x ≤ θ i := le_of_not_gt fun h =>
-        hx (mem_union_right _ (mem_filter.mpr ⟨mem_univ _, h⟩))
-      exact a.trans_lt (lt_of_not_ge fun h =>
+    (fun x hx y hy => (le_of_not_gt fun h =>
+      hx (mem_union_right _ (mem_filter.mpr ⟨mem_univ _, h⟩))).trans_lt (lt_of_not_ge fun h =>
         hy (mem_union_right _ (mem_filter.mpr ⟨mem_univ _, h⟩))))
   choose f cost stop using ex
   have smallQ := restart hK hq θ cover f stop D.top
@@ -490,28 +472,22 @@ private theorem accumulate (hn : n ≤ 2 ^ K) (hK : 1 ≤ K) (hm : m = 2 ^ (1000
     (ok : ∀ i < j, Justified R N L i) :
     ∃ E : ErrorPair n m, small (2 ^ (10 * K * q)) (4 * j) E ∧
       ∀ i < j, dead K d S E (N i) := by
-  induction j with
-  | zero => exact ⟨empty n m, by simp [small, empty], by simp⟩
-  | succ j ih =>
-    obtain ⟨E, hE, prev⟩ := ih (fun i hi => ok i (by omega))
-    suffices ∃ F : ErrorPair n m, small (2 ^ (10 * K * q)) 4 F ∧ dead K d S (plus E F) (N j) by
-      obtain ⟨F, hF, new⟩ := this
-      refine ⟨plus E F, by simpa [Nat.mul_succ] using hE.add hF, fun i h => ?_⟩
-      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ h) with le | rfl
-      · exact (prev i le).more subset_union_left subset_union_left
-      · exact new
-    rcases ok j (by omega) with ⟨o, answer⟩ | ⟨u, hu, v, hv, cover⟩ | ⟨s, hs, ⟨D⟩⟩
-    · exact ⟨empty _ _, by simp [small, empty],
-        terminal hn hK hm hd no o (fun v x hx y hy => answer x y (v.hTri x hx y hy))⟩
-    · have h (g : Gate n m) : small (2 ^ (10 * K * q)) 2 (pay d hK hm E g) :=
-        shrink_cost (small_pay d hn hK hm E g)
-          (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by decide)
-            (Nat.mul_le_mul_left _ qd))) (by positivity)
-      exact ⟨_, (h _).add (h _), split hn hK hm hd room (prev u hu) (prev v hv)
-        (fun state x hx y hy => cover x y (state.hTri _ hx _ hy))⟩
-    · have eq := allowed (lt_of_lt_of_le (Nat.zero_le _ |>.trans_lt D.root.isLt) hs)
-      subst d
-      exact guard_step hn hK hm hq hd room no D (hs.trans limit) prev
+  refine (grow (A := 2 ^ (10 * K * q)) (E := empty n m)
+    (fun F u => dead K d S F (N u)) (fun _ _ _ a b h => h.more a b) j fun i lt F prev => ?_).elim
+    fun _ h => ⟨_, by simpa using (zero_small _).add h.1, h.2⟩
+  generalize plus (empty n m) F = E at prev ⊢
+  rcases ok i lt with ⟨o, answer⟩ | ⟨u, hu, v, hv, cover⟩ | ⟨s, hs, ⟨D⟩⟩
+  · exact ⟨empty _ _, by simp [small, empty],
+      terminal hn hK hm hd no o (fun v x hx y hy => answer x y (v.hTri x hx y hy))⟩
+  · have h (g : Gate n m) : small (2 ^ (10 * K * q)) 2 (pay d hK hm E g) :=
+      shrink_cost (small_pay d hn hK hm E g)
+        (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by decide)
+          (Nat.mul_le_mul_left _ qd))) (by positivity)
+    exact ⟨_, (h _).add (h _), split hn hK hm hd room (prev u hu) (prev v hv)
+      (fun state x hx y hy => cover x y (state.hTri _ hx _ hy))⟩
+  · have eq := allowed (lt_of_lt_of_le (Nat.zero_le _ |>.trans_lt D.root.isLt) hs)
+    subst d
+    exact guard_step hn hK hm hq hd room no D (hs.trans limit) prev
 
 /-- Two-level lifting. Each public comparison may use an independent
 conditional refutation with arbitrary earlier comparisons as premises.

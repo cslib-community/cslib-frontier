@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Conditional
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.DirectSections
-import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.InequalityExchange
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.CutCertificate
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
-public import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.SubPow
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Partition
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 
@@ -291,68 +292,6 @@ variable {r : ℕ} {S : Finset (Fin r)} {e : Fin r ≃ I} {D : ℕ}
 
 /-! ## Passing from a triangle to a dense rectangle -/
 
-private theorem choose_pins (st : Stable H F) (e : Fin r ≃ I)
-    (box : DenseBox (2 ^ b) Sᶜ D) (σ : Fin r → Bool)
-    (ha : #a.vars ≤ 3 * t) (size : #S ≤ t) (hd : 4 * t ≤ d)
-    (eq : a.bits = bit w)
-    (pins : ∀ x ∈ box.X, ∀ y ∈ box.Y, ∀ i ∈ S, ind x y i = σ i)
-    (safe : ∃ c : Pattern I d, c ∉ F ∧ ExtendsP a c ∧
-      ∀ i ∈ S, e i ∈ c.vars ∧ σ i = c.bits (e i)) :
-    ∃ (c : Pattern I d) (u : I → Block b), c ∉ F ∧ #c.vars ≤ 4 * t ∧
-      c.bits = bit u ∧ a.vars ⊆ c.vars ∧ (∀ j ∈ S, e j ∈ c.vars) ∧
-      (∀ i ∈ a.vars, u i = w i) ∧
-      ∀ x ∈ box.X, ∀ y ∈ box.Y, patch c u (pair e x y) = patch a w (pair e x y) := by
-  classical
-  obtain ⟨l, hl, sub, match'⟩ := safe
-  obtain ⟨x, hx⟩ := box.nonempty
-  have ne := box.tables_nonempty
-  obtain ⟨y, hy⟩ := ne
-  let u := patch a w (pair e x y)
-  let A := a.vars ∪ S.image e
-  have hA : #A ≤ 4 * t :=
-    (card_union_le _ _).trans ((Nat.add_le_add_left (card_image_le.trans size) _).trans (by omega))
-  let c : Pattern I d := ⟨A, by omega, bit u⟩
-  have eU (j : I) (hj : j ∈ a.vars) : u j = w j := by simp [u, patch, hj]
-  have ok : matchesOn c l.bits := by
-    intro i hi
-    by_cases h : i ∈ a.vars
-    · rw [sub.2 i h, eq]
-      simp [c, bit, eU _ h]
-    obtain ⟨j, hj, rfl⟩ := mem_image.mp ((mem_union.mp hi).resolve_left h)
-    rw [← (match' j hj).2, ← pins x hx y hy j hj]
-    simp [c, bit, u, patch, pair, h, ind]
-  have keep : A ⊆ l.vars := union_subset sub.1 (image_subset_iff.mpr fun j hj => (match' j hj).1)
-  obtain ⟨z, hz⟩ := realizePattern st hl A (by omega)
-  refine ⟨c, u, fun bad => hz.2.2 c bad Subset.rfl (fun i hi =>
-    (hz.1 i (keep hi)).trans (ok i hi)), hA, rfl, subset_union_left,
-    fun j hj => mem_union_right _ (mem_image_of_mem _ hj), eU, ?_⟩
-  intro x' hx' y' hy'
-  funext i
-  by_cases h : i ∈ a.vars
-  · simp [c, patch, A, h, eU _ h]
-  by_cases h' : i ∈ S.image e
-  · obtain ⟨j, hj, rfl⟩ := mem_image.mp h'
-    have h₁ := box.alice x hx x' hx' j (by simpa using hj)
-    have h₂ := box.bob y hy y' hy' j (by simpa using hj)
-    simp [c, u, patch, A, h, hj, pair, h₁, h₂]
-  · simp [c, patch, A, h, h']
-
-omit [Fintype I] in
-private theorem realize_bits (e : Fin r ≃ I) (box : DenseBox (2 ^ b) Sᶜ D)
-    (eq : a.bits = bit w) (outside : ∀ j ∈ S, e j ∈ a.vars)
-    (z : I → Bool) (hz : matchesOn a z) :
-    ∃ x ∈ box.X, ∃ y ∈ box.Y, bit (patch a w (pair e x y)) = z := by
-  classical
-  obtain ⟨x, hx, y, hy, hit⟩ := exists_forall_eq_of_isDense box.pos box.nonempty box.alice
-    box.dense box.bob box.large (le_trans (by gcongr; linarith) box.space) (fun _ i => z (e i))
-  refine ⟨x, hx, y, hy, ?_⟩
-  funext i
-  by_cases h : i ∈ a.vars
-  · rw [hz i h, eq]
-    simp [bit, patch, h]
-  have hi : e.symm i ∈ Sᶜ := mem_compl.mpr (fun bad => h (by simpa using outside _ bad))
-  simpa [bit, patch, pair, h] using hit (e.symm i) hi
-
 private theorem avoid_row (st : Stable H F) (hc : Cubic H) (e : Fin r ≃ I)
     (box : DenseBox (2 ^ b) Sᶜ D) (ha : a ∉ F) (eq : a.bits = bit w)
     (outside : ∀ j ∈ S, e j ∈ a.vars) (hd : 3 ≤ d) (j : J) (hj : (incidentAt H j).Nonempty) :
@@ -365,47 +304,6 @@ private theorem avoid_row (st : Stable H F) (hc : Cubic H) (e : Fin r ≃ I)
   refine ⟨x, hx, y, hy, ?_⟩
   rw [lookup, same]
   exact hz.2.1 j hj Subset.rfl
-
-omit [Fintype I] in
-/-- A rectangle on which a cut fails gives an entire section on which
-it fails. For each free block and bit, choose the word with least contribution
-to the left side. The selected words need not lie in the rectangle. -/
-private theorem failing_section (e : Fin r ≃ I) (box : DenseBox (2 ^ b) Sᶜ D)
-    (eq : a.bits = bit w) (outside : ∀ j ∈ S, e j ∈ a.vars)
-    (sub : scope P ⊆ a.vars) (hit : Holds P (place ρ w)) (L : Ineq (Bit I b))
-    (fail : ∀ x ∈ box.X, ∀ y ∈ box.Y, ¬ L.Holds (place ρ (patch a w (pair e x y)))) :
-    ∃ v : Section a b, Fixed ρ P a v ∧ ∀ z, ¬ L.Holds (place ρ (v.atBits z)) := by
-  classical
-  let _ := Fintype.ofEquiv _ e
-  obtain ⟨weight, sum⟩ := Inequality.additive L ρ
-  have best (i : I) (c : Bool) : ∃ u : Block b, u.2 u.1 = c ∧
-      ∀ p : Block b, p.2 p.1 = c → weight i p ≤ weight i u := by
-    let T := univ.filter (fun p : Block b => p.2 p.1 = c)
-    have ne : T.Nonempty := ⟨(⟨0, by positivity⟩, fun _ => c), by simp [T]⟩
-    obtain ⟨u, hu, max⟩ := exists_max_image T (weight i) ne
-    exact ⟨u, (mem_filter.mp hu).2, fun p hp => max _ (mem_filter.mpr ⟨mem_univ _, hp⟩)⟩
-  choose word decode best using best
-  let v : Section a b :=
-    { word := fun i c => if i ∈ a.vars then w i else word i c
-      fixed := fun i hi _ _ => by simp [hi]
-      decode := by
-        intro z hz
-        funext i
-        by_cases hi : i ∈ a.vars
-        · simp [bit, hi, hz i hi, eq]
-        · simp [bit, hi, decode] }
-  refine ⟨v, ⟨sub, fun z => transfer hit (fun i hi => by simp [Section.atBits, v, sub hi])⟩, ?_⟩
-  intro z
-  let z' := fun i => if i ∈ a.vars then a.bits i else z i
-  obtain ⟨x, hx, y, hy, same⟩ := realize_bits e box eq outside z' (fun i hi => by simp [z', hi])
-  have le : -L.lhs (place ρ (patch a w (pair e x y))) ≤ -L.lhs (place ρ (v.atBits z)) := by
-    rw [sum, sum]
-    refine sum_le_sum fun i _ => ?_
-    by_cases hi : i ∈ a.vars
-    · simp [patch, v, Section.atBits, hi]
-    · simp only [Section.atBits, v, hi, ite_false]
-      exact best i _ _ ((congrFun same i).trans (ite_eq_right hi))
-  exact fun good => fail x hx y hy (le_trans good (neg_le_neg_iff.mp le))
 
 private theorem avoid {σ : Fin r → Bool} (st : Stable H F) (hc : Cubic H) (e : Fin r ≃ I)
     (box : DenseBox (2 ^ b) Sᶜ D) (hr : 3 ≤ t) (hd : 4 * t ≤ d)
@@ -426,16 +324,13 @@ private theorem avoid {σ : Fin r → Bool} (st : Stable H F) (hc : Cubic H) (e 
   case inr =>
     by_contra! hall
     obtain ⟨v, fr, fail⟩ := failing_section e box val out (sub.trans incl) hu C
-      (fun x hx y hy => by
-        rw [match' x hx y hy]
-        exact hall x hx y hy)
+      (fun x hx y hy => match' x hx y hy ▸ hall x hx y hy)
     obtain ⟨z, good⟩ := tested c h sz v fr
     exact fail z good
   cases reason with
   | row j hj =>
     obtain ⟨x, hx, y, hy, holds⟩ := avoid_row (ρ := ρ) st hc e box h val out (by omega) j hj
-    rw [match' x hx y hy] at holds
-    exact ⟨x, hx, y, hy, fun bad => bad holds⟩
+    exact ⟨x, hx, y, hy, fun bad => bad (match' x hx y hy ▸ holds)⟩
   | exportLine p hp msg A small values bad =>
     obtain ⟨der, bound, short⟩ := bank (pack p) hp
     obtain ⟨left, right, glued⟩ := patch_players e c ρ u
@@ -513,16 +408,9 @@ private theorem no_root (st : Stable H F) (hc : Cubic H) (hr : 3 ≤ t)
   have hl : 0 < l := Nat.clog_pos (by decide) (by omega)
   let q := t ⌈/⌉ l
   have lo : t ≤ l * q := by rw [Nat.mul_comm]; exact Nat.le_ceilDiv_mul hl
-  have hi : l * q ≤ 2 * t := by
-    have up : q * l < t + l := Nat.ceilDiv_mul_lt hl
-    change l ≤ t at scale
-    rw [Nat.mul_comm]
-    omega
+  have hi : l * q ≤ 2 * t := by nlinarith [(Nat.ceilDiv_mul_lt hl : q * l < t + l), (scale : l ≤ t)]
   have hq : q ≤ t := (Nat.ceilDiv_le_iff hl).mpr (Nat.le_mul_of_pos_right _ hl)
-  have pos : 1 ≤ q := by
-    by_contra! h
-    rw [show q = 0 by omega, Nat.mul_zero] at lo
-    omega
+  have pos : 1 ≤ q := by nlinarith
   let a' := factor conditional
   have fa : 1 ≤ a' ∧ a' ≤ 6 := by cases conditional <;> decide
   have big : a' * q ≤ 6 * t := Nat.mul_le_mul fa.2 hq
@@ -531,31 +419,22 @@ private theorem no_root (st : Stable H F) (hc : Cubic H) (hr : 3 ≤ t)
     (φ := []) (by simp [Protected])
   obtain ⟨M, active, steps⟩ := patched e net sub hit
   have lim : limit conditional t ≤ 2 ^ (l * q) := by
-    unfold limit
-    split
-    · exact Nat.pow_le_pow_right (by decide) lo
-    · exact Nat.zero_le _
+    cases conditional <;> simp [limit, Nat.pow_le_pow_right (by decide : 0 < 2) lo]
   have on : 0 < limit conditional t → a' * q = 6 * q := by
     cases conditional <;> simp [a', factor, limit]
-  obtain ⟨i, hi', top⟩ := root
   refine Conditional.no_small_network S (Nat.le_pow_clog (by decide) _) hl
     (show 2 ^ b = _ by rw [hb]) pos leq (by omega) (by omega) ?_
     M lim on (count.le.trans (Nat.pow_le_pow_right (by decide) lo)) steps
-    ⟨i, hi', fun x y => (active i x y).mpr (top _)⟩
+    (root.imp fun i ⟨hi', top⟩ => ⟨hi', fun x y => (active i x y).mpr (top _)⟩)
   intro R σ T mem card box reserve pins
   by_contra! hall
-  have ne := box.tables_nonempty
-  have reason := (hall _ box.nonempty.choose_spec _ ne.choose_spec).1
+  have reason := (hall _ box.nonempty.choose_spec _ box.tables_nonempty.choose_spec).1
   have le : 40 * l * (a' * q) ≤ 80 * factor conditional * t := by
     change _ ≤ 80 * a' * t
-    calc
-      _ = 40 * a' * (l * q) := by ring
-      _ ≤ 40 * a' * (2 * t) := by gcongr
-      _ = _ := by ring
+    nlinarith [Nat.mul_le_mul_left (40 * a') hi]
   have bud : k * (t + 3 * (t + (40 * l * (a' * q) + l + 1 + t))) ≤ d :=
     (Nat.mul_le_mul_left k (by omega)).trans budget
-  have len : l ≤ 40 * l * (a' * q) :=
-    (by omega : l ≤ 40 * l).trans (Nat.le_mul_of_pos_right _ (by omega))
+  have len : l ≤ 40 * l * (a' * q) := by nlinarith
   obtain ⟨x, hx, y, hy, bad⟩ := avoid st hc e box hr (by omega) reserve len bud size
     (by omega) eq sub hit
     pins (safe σ T mem) bank reason
@@ -905,11 +784,6 @@ public theorem closes_iff (conditional : Bool) (H : I → Finset J) (k b : ℕ) 
     obtain ⟨s, pr⟩ := complete (conditional := conditional) (k := k) hn ∅ N univ (by simp)
     exact ⟨s, N, pr⟩
 
-/-- The direct-only specialization. -/
-public theorem refutes_iff (H : I → Finset J) (k b : ℕ) :
-    (∃ s, Refutes k H b s) ↔ ¬ ∃ x, Cover H x :=
-  closes_iff false H k b
-
 /-- Permitted initial sets for a private semantic CP refutation. A set
 may follow from the path and the negated target alone, or may cite a
 single earlier comparison or an available row or polynomial on that domain.
@@ -1010,11 +884,8 @@ private theorem size_common (surv : Survives H d) (hc : Cubic H)
   classical
   obtain ⟨F, st, he⟩ := saturated surv
   have fa : 1 ≤ factor conditional := by cases conditional <;> decide
-  have big : 256 * factor conditional * t ≤ d :=
-    (Nat.mul_le_mul_right _ (show 256 * factor conditional ≤
-      256 * factor conditional * (k + 1) from Nat.le_mul_of_pos_right _ (by omega))).trans room
-  have big' : 256 * t ≤ d :=
-    (Nat.mul_le_mul_right _ (show 256 ≤ 256 * factor conditional by omega)).trans big
+  have fk := Nat.mul_le_mul_right ((k + 1) * t) fa
+  have big' : 256 * t ≤ d := le_trans (by nlinarith [Nat.zero_le (k * t)]) room
   have hn : 6 * t ≤ Fintype.card I := by
     by_contra! lt
     obtain ⟨x, hx⟩ := realizePattern st he univ (by rw [card_univ]; omega)
@@ -1030,34 +901,15 @@ private theorem size_common (surv : Survives H d) (hc : Cubic H)
     have := (hc.2.2 _ hj).symm.trans_le (card_le_univ _)
     omega
   have bd : Budget conditional I (1000 * Nat.clog 2 (Fintype.card I)) d k t := by
-    have ft := Nat.le_mul_of_pos_left t fa
-    have interp : (k + 1) * t ≤ d := by
-      rw [Nat.mul_assoc (256 * factor conditional)] at room
-      exact (Nat.le_mul_of_pos_left _ (by positivity)).trans room
-    refine ⟨hr, hn, rfl, scale, by omega, interp, ?_⟩
-    have le : t + 3 * (t + (80 * factor conditional * t + t + 1 + t)) ≤
-        256 * factor conditional * t := by
-      rw [Nat.mul_assoc 80, Nat.mul_assoc 256]
-      omega
-    apply (Nat.mul_le_mul_left k le).trans
-    apply le_trans _ room
-    rw [← Nat.mul_assoc k, Nat.mul_comm k]
-    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_succ k))
+    refine ⟨hr, hn, rfl, scale, by omega, le_trans (by nlinarith) room, le_trans ?_ room⟩
+    nlinarith [Nat.mul_le_mul_right (k * t) fa, Nat.mul_le_mul_left k hr, Nat.mul_le_mul_right t fa]
   obtain ⟨N, pr⟩ := h
   by_contra! small
-  have cost : s < 2 ^ t := by
-    by_contra! le
-    have ge := Nat.mul_le_mul_right (3 ^ t) le
-    rw [← mul_pow] at ge
-    exact small.not_ge ((Nat.pow_le_pow_left (by decide) _).trans ge)
+  have cost : s < 2 ^ t := Cslib.ForMathlib.Nat.lt_pow_of_mul_pow_lt small (by decide)
   obtain ⟨M, hM, fail⟩ := tree st hc bd pr (by omega)
   obtain ⟨ρ, sm⟩ := switches ∅ (false, false) (by simp [scope]) M
     ((Nat.mul_le_mul_right _ hM).trans_lt small)
-  apply fail _ sm (by simp [Ordered]) (by simp [Bank]) (by simp [scope])
-  obtain ⟨x, hx⟩ := realizePattern st he ∅ (by simp)
-  refine ⟨plain _ x, by simp [Holds], ?_⟩
-  rw [scope, image_empty]
-  exact hx.2.2
+  exact fail _ sm (by simp [Ordered]) (by simp [Bank]) (by simp [scope]) (live_empty st he ρ)
 
 /-- The finite repeated-exchange bound. Width is measured in base columns.
 The bound on cited values is per address and table message. -/

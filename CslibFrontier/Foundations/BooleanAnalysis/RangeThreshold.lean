@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 
 /-!
 # Thresholds recognized by bounded-range polynomials
@@ -182,30 +183,12 @@ private theorem depends [Finite ι] {P : (ι → B) → Prop} {U : Finset ι}
     (one : ∀ i, ∀ x y, (∀ j, j ≠ i → x j = y j) → P x → ¬ P y → i ∈ U)
     (x y : ι → B) (eq : ∀ i ∈ U, x i = y i) : P x ↔ P y := by
   classical
-  let _ := Fintype.ofFinite ι
-  suffices ∀ S : Finset ι, ∀ z, (∀ i ∈ U, z i = y i) →
-      (∀ i ∉ S, z i = y i) → (P z ↔ P y) from this univ x eq (by simp)
-  intro S
-  induction S using Finset.induction_on with
-  | empty => intro z _ h; rw [show z = y from funext fun i => h i (notMem_empty _)]
-  | @insert i S hi ih =>
-    intro z h hz
-    let u := Function.update z i (y i)
-    have eu (j) (hj : j ≠ i) : z j = u j := by simp [u, hj]
-    have ok (j) (hj : j ∈ U) : u j = y j := by
-      by_cases ji : j = i
-      · simp [u, ji]
-      · exact (eu _ ji).symm.trans (h _ hj)
-    have rest (j) (hj : j ∉ S) : u j = y j := by
-      by_cases ji : j = i
-      · simp [u, ji]
-      · exact (eu _ ji).symm.trans (hz _ (by simp [ji, hj]))
-    rw [← ih u ok rest]
-    by_cases inside : i ∈ U
-    · rw [show u = z by simp [u, ← h i inside]]
-    exact ⟨fun a => Classical.byContradiction (fun b => inside (one i z u eu a b)),
-      fun a => Classical.byContradiction
-        (fun b => inside (one i u z (fun j hj => (eu j hj).symm) a b))⟩
+  refine Cslib.ForMathlib.Function.update_induction (P := fun z => P x ↔ P z) Iff.rfl ?_
+  intro z _ hz i hx hy
+  have out : i ∉ U := fun hi => hy (hx.trans (eq i hi))
+  have off (j) (hj : j ≠ i) : z j = Function.update z i (y i) j := by simp [hj]
+  exact hz.trans ⟨fun a => Classical.byContradiction fun b => out (one i _ _ off a b),
+    fun a => Classical.byContradiction fun b => out (one i _ _ (fun j hj => (off j hj).symm) a b)⟩
 
 omit [DecidableEq ι] in
 private theorem few_coordinates [Finite B] (w : ι → B → ℤ) (b : ℤ)

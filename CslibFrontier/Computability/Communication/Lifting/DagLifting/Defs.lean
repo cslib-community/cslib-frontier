@@ -114,6 +114,18 @@ theorem TriangleDag.answer {X Y O : Type*} {s : ℕ} {R : X → Y → O → Prop
       fun h => (show i.castLE (B.min' ne).isLt.le < B.min' ne from i.isLt).not_ge
         (B.min'_le _ (mem_filter.mpr ⟨mem_univ _, h⟩))
     exact ((step _ _ lt).elim (no i) (no j)).elim
+
+/-- Precompose a triangle DAG with maps of both inputs and relabel its answers by `f`. -/
+def TriangleDag.comap {X Y O X' Y' O' : Type*} {s : ℕ} {R : X → Y → O → Prop}
+    {R' : X' → Y' → O' → Prop} (D : TriangleDag R s) (A : X' → X) (B : Y' → Y) (f : O → O')
+    (hf : ∀ x y o, R (A x) (B y) o → R' x y (f o)) : TriangleDag R' s where
+  aliceWeight j x := D.aliceWeight j (A x)
+  bobWeight j y := D.bobWeight j (B y)
+  root := D.root
+  rootUniv _ _ := D.rootUniv _ _
+  step j := (D.step j).imp (fun ⟨o, h⟩ => ⟨f o, fun x y lt => hf x y o (h _ _ lt)⟩)
+    fun ⟨i₁, i₂, h⟩ => ⟨i₁, i₂, fun _ _ => h _ _⟩
+
 /-- A binary **rectangle-DAG** with `s` topologically ordered nodes solving a search problem `R` on
 `X × Y`. -/
 structure RectangleDag {X Y O : Type*} (R : X → Y → O → Prop) (s : ℕ) where

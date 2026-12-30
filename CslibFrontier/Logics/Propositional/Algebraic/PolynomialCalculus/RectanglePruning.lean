@@ -29,11 +29,10 @@ Bob's tables simultaneously for all choices of addresses and output bits.
 
 ## Main results
 
-* `exists_zero_of_sparse` trades the table degree requirement in
-  `exists_zero_of_dense` for the logarithm of the number of patterns,
-  the table deficiency and the number of repairs.
 * `two_pow_lt_of_polynomial_reasons` gives a conditional triangle-DAG
-  size bound from the section and expansion conditions.
+  size bound from the section and expansion conditions. Its proof trades
+  the table degree requirement in `exists_zero_of_dense` for the logarithm
+  of the number of patterns, the table deficiency and the number of repairs.
 
 ## References
 
@@ -156,7 +155,7 @@ variable {n m : ℕ} {U : Finset (Fin n)} {X : Finset (Fin n → Fin m)} {r : �
 on a dense rectangle. A common pattern list of size at most `2^s`
 allows table degree `3(a+D+1+s)`, regardless of initial term widths.
 The permitted number of repairs is `a` and the base degree is `b`. -/
-public theorem exists_zero_of_sparse
+private theorem exists_zero_of_sparse
     (Y : Finset ((U × Fin m) → Bool)) (hr : 0 < r) (hX : X.Nonempty)
     (fixed : ∀ x ∈ X, ∀ x' ∈ X, ∀ i ∉ U, x i = x' i) (dense : IsDense r U X)
     (large : (2 : ℝ) ^ (#U * m) ≤ 2 ^ D * #Y) (space : 16 * #U * (D + 1 + 1) ≤ r)

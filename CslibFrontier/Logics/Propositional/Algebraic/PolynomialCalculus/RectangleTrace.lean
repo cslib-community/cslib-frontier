@@ -27,10 +27,9 @@ weights. The functional need not be positive.
 
 ## Main results
 
-* `one_of_diagonal` transfers a constant diagonal on permitted tables to
-  a derivation on the base cube.
 * `exists_zero_of_dense` rules out a dense all-violation rectangle for
-  bounded-range consequences with low-degree sections.
+  bounded-range consequences with low-degree sections. Its proof transfers a
+  constant diagonal on permitted tables to a derivation on the base cube.
 * `exists_zero_of_tagged_sum` specializes to tagged local violations.
 
 ## References
@@ -145,7 +144,7 @@ omit [DecidableEq I] in
 point the dependence on the table has degree at most `b` on `B` alone.
 If the pointer monomial is standard, matching the selected entries cannot
 make the diagonal identically one unless there is a refutation. -/
-public theorem one_of_diagonal
+private theorem one_of_diagonal
     (std : IsStandard o (vanishingIdeal K B) (univ.map e))
     (Q : (V → Bool) → (I → Bool) → K)
     (der : ∀ y, Q y ∈ cubeDerivable F d)
@@ -200,7 +199,7 @@ variable {n m D : ℕ} {U₀ : Finset (Fin n)} {X : Finset (Fin n → Fin m)} {r
 
 /-- A dense set of addresses and a large set of tables have a pointer
 monomial that is standard on the tables, over any specified field. -/
-public theorem standard_pointer (K : Type) [Field K] (o : AdmissibleOrder (U₀ × Fin m))
+private theorem standard_pointer (K : Type) [Field K] (o : AdmissibleOrder (U₀ × Fin m))
     (Y : Finset ((U₀ × Fin m) → Bool)) (hr : 0 < r) (hX : X.Nonempty)
     (fixed : ∀ x ∈ X, ∀ x' ∈ X, ∀ i ∉ U₀, x i = x' i) (dense : IsDense r U₀ X)
     (large : (2 : ℝ) ^ (#U₀ * m) ≤ 2 ^ D * #Y) (space : 16 * #U₀ * (D + 1) ≤ r) :

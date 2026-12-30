@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SwitchedIndex
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.RectanglePruning
-import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.InequalityExchange
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.RectanglePruning
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ThresholdSections
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 
@@ -104,7 +105,7 @@ private theorem local_axiom {U : Finset I} {g : (I → Bool) → K}
     (size : #a.vars + #U ≤ d) (dep : ∀ x y, (∀ i ∈ U, x i = y i) → g x = g y)
     (zero : ∀ x, Allowed H F a (a.vars ∪ U) x → g x = 0) : g ∈ Axioms H F a K := by
   classical
-  have lm := local_low (r := d) (by omega : #U ≤ d) dep
+  have lm := mem_lowDegree_of_dependsOn (d := d) dep (by omega : #U ≤ d)
   rw [lowDegree_eq_map_restrictTotalDegree] at lm
   obtain ⟨p, hp, eq⟩ := lm
   refine ⟨p, ⟨?_, (mem_restrictTotalDegree _ _ _).mp hp⟩, eq⟩
@@ -179,7 +180,7 @@ private theorem from_row (hc : Cubic H) (size : #a.vars + t ≤ d) (hr : 3 ≤ t
     intro x h
     have eq : read (z x) = x := (lookup _ _).trans (v.decode x h.1)
     simp [m, eq, U, h.2.1 j hj subset_union_right]
-  have lm := local_low card.le dep
+  have lm := mem_lowDegree_of_dependsOn dep card.le
   have step := PC.mul_mem_cubeDerivable (PC.mem_cubeDerivable_of_mem mem
     (lowDegree_mono (by omega : 3 ≤ d) lm)) lm (section_low short v) (by omega)
   convert step using 1
@@ -236,7 +237,7 @@ private theorem from_cut
   have low (u : I → Bool → Block b) :
       (fun x => f (fun i => u i (x i))) ∈ lowDegree K I t :=
     low_on_pairs (fun i b => fix i (u i b)) short
-  obtain ⟨weight, sum⟩ := Inequality.additive L ρ
+  obtain ⟨weight, sum⟩ := additive L ρ
   have iff' (u : I → Block b) : 1 - L.bound ≤ ∑ i, weight i (fix i (u i)) ↔ ¬ L.Holds (z u) := by
     rw [← sum (fun i => fix i (u i))]
     unfold z Ineq.Holds
@@ -289,11 +290,7 @@ public theorem projects_of_proof (hc : Cubic H) (hr : 3 ≤ t)
     (fun _ h _ => h) (fun _ _ h h' => PC.bitVal_mul_mem_cubeDerivable h h'))
   refine pr.project (fun x => Literal.toPolyAssignment K (z x)) (by omega) budget
     (fun g hg => section_low (short g hg) v) ?_ ?_ (fun g hg x => aux g hg _ (fr.2 x)) f hf
-  · intro l
-    refine local_low (U := {owner l.1}) (by simp) fun x y h => ?_
-    have e : z x l.1 = z y l.1 := local_bit _ _ _ _ (by
-      simp [Section.atBits, h _ (mem_singleton_self _)])
-    simp [Literal.toPolyAssignment, Literal.eval, e]
+  · exact symb_low fun x y l h => local_bit _ _ _ _ (by simp [Section.atBits, h])
   · intro g hg hl
     rcases input g hg with (eq | hold | ⟨j, hj, row⟩ | ⟨L, hL, cut⟩) | temp
     · have h : (fun x => value g (z x)) = 0 := funext fun x => eq _ (fr.2 x)
@@ -376,9 +373,7 @@ private theorem mismatch (hit : Holds T (place ρ (raw e U a w x y z))) :
     have mem : (addr e U ρ v, R.bits v) ∈ T := by
       by_cases h : (addr e U ρ v, true) ∈ T
       · simp [R, pattern, h]
-      · cases c
-        · simpa [R, pattern, h] using hc
-        · contradiction
+      · cases c <;> simp_all [R, pattern]
     have hv' : place ρ (raw e U a w x y z) (addr e U ρ v) = R.bits v := hit _ mem
     by_contra h
     apply ne
@@ -412,11 +407,11 @@ private theorem expand_line (e : Fin n ≃ I) (U : Finset (Fin n)) (a : Pattern 
     unfold sectionValue value
     conv_lhs => rw [p.as_sum]
     simp only [map_sum, monomial_value, Finset.sum_apply, h]
-  · intro R _
-    constructor
+  · refine fun R _ => ⟨?_, ?_⟩
     · refine sum_mem_lowDegree _ fun m hm => ?_
       obtain ⟨_, rfl⟩ := mem_filter.mp hm
-      refine local_low le_rfl fun u v eq => ?_
+      refine mem_lowDegree_of_dependsOn (S := (pattern e U a ρ m.support).support) ?_ le_rfl
+      intro u v eq
       have same := raw_local (w := w) (x := x) (z := z) (T := m.support) eq
       exact if_congr ⟨fun hit l hl => (same _ hl).symm.trans (hit l hl),
         fun hit l hl => (same _ hl).trans (hit l hl)⟩ rfl rfl
@@ -532,7 +527,6 @@ public theorem escape (e : Fin n ≃ I) {D : ℕ} (box : DenseBox (2 ^ b) U D)
     (rangeBound : ∀ z, Holds P z → z ∈ R → value p z ∈ A (z ∘ Sum.inl))
     (bad : ∀ z ∈ R, value p z ≠ 0) :
     ∃ x ∈ box.X, ∃ y ∈ box.Y, place ρ (patch a w (pair e x y)) ∉ R := by
-  classical
   obtain ⟨M, few, cols⟩ := expand_line e U a w short
   obtain ⟨left, right, glued⟩ := patch_players e a ρ w
   suffices PC.Rectangle.PolynomialReason box (fun x y =>
@@ -542,14 +536,123 @@ public theorem escape (e : Fin n ≃ I) {D : ℕ} (box : DenseBox (2 ^ b) U D)
       logical e U ha size hd eq outside sub hit short der x y,
     fun x _ => cols x, few.trans small, fun x _ => room (left x), ?_⟩
   intro x hx y hy fail
-  dsimp only [sectionValue]
-  rw [diagonal outside]
-  have addr : place ρ (patch a w (pair e x y)) ∘ Sum.inl = left x := by
-    rw [show place ρ (patch a w (pair e x y)) = _ from (glued x y).symm]
-    rfl
+  simp only [sectionValue, diagonal outside]
+  have addr : place ρ (patch a w (pair e x y)) ∘ Sum.inl = left x :=
+    congrArg (· ∘ Sum.inl) (glued x y).symm
   refine ⟨?_, bad _ fail⟩
-  rw [Function.comp_apply, ← addr]
-  exact rangeBound _ (transfer hit (fun i hi => by simp [patch, sub hi])) fail
+  simpa only [Function.comp_apply, addr] using
+    rangeBound _ (transfer hit (fun i hi => by simp [patch, sub hi])) fail
+
+
+/-! ## Dense boxes below a pinned pattern -/
+
+variable {r : ℕ} {S : Finset (Fin r)} {D : ℕ}
+
+/-- Pin the blocks that a dense box fixes: a safe extension `c` of `a` and blocks `u` that agree
+with `w` on `a` and with every pair of the box. -/
+public theorem choose_pins (st : Stable H F) (e : Fin r ≃ I)
+    (box : DenseBox (2 ^ b) Sᶜ D) (σ : Fin r → Bool)
+    (ha : #a.vars ≤ 3 * t) (size : #S ≤ t) (hd : 4 * t ≤ d)
+    (eq : a.bits = bit w)
+    (pins : ∀ x ∈ box.X, ∀ y ∈ box.Y, ∀ i ∈ S, ind x y i = σ i)
+    (safe : ∃ c : Pattern I d, c ∉ F ∧ ExtendsP a c ∧
+      ∀ i ∈ S, e i ∈ c.vars ∧ σ i = c.bits (e i)) :
+    ∃ (c : Pattern I d) (u : I → Block b), c ∉ F ∧ #c.vars ≤ 4 * t ∧
+      c.bits = bit u ∧ a.vars ⊆ c.vars ∧ (∀ j ∈ S, e j ∈ c.vars) ∧
+      (∀ i ∈ a.vars, u i = w i) ∧
+      ∀ x ∈ box.X, ∀ y ∈ box.Y, patch c u (pair e x y) = patch a w (pair e x y) := by
+  classical
+  obtain ⟨l, hl, sub, match'⟩ := safe
+  obtain ⟨x, hx⟩ := box.nonempty
+  have ne := box.tables_nonempty
+  obtain ⟨y, hy⟩ := ne
+  let u := patch a w (pair e x y)
+  let A := a.vars ∪ S.image e
+  have hA : #A ≤ 4 * t :=
+    (card_union_le _ _).trans ((Nat.add_le_add_left (card_image_le.trans size) _).trans (by omega))
+  let c : Pattern I d := ⟨A, by omega, bit u⟩
+  have eU (j : I) (hj : j ∈ a.vars) : u j = w j := by simp [u, patch, hj]
+  have ok : matchesOn c l.bits := by
+    intro i hi
+    by_cases h : i ∈ a.vars
+    · rw [sub.2 i h, eq]
+      simp [c, bit, eU _ h]
+    obtain ⟨j, hj, rfl⟩ := mem_image.mp ((mem_union.mp hi).resolve_left h)
+    rw [← (match' j hj).2, ← pins x hx y hy j hj]
+    simp [c, bit, u, patch, pair, h, ind]
+  have keep : A ⊆ l.vars := union_subset sub.1 (image_subset_iff.mpr fun j hj => (match' j hj).1)
+  obtain ⟨z, hz⟩ := realizePattern st hl A (by omega)
+  refine ⟨c, u, fun bad => hz.2.2 c bad Subset.rfl (fun i hi =>
+    (hz.1 i (keep hi)).trans (ok i hi)), hA, rfl, subset_union_left,
+    fun j hj => mem_union_right _ (mem_image_of_mem _ hj), eU, ?_⟩
+  intro x' hx' y' hy'
+  funext i
+  by_cases h : i ∈ a.vars
+  · simp [c, patch, A, h, eU _ h]
+  by_cases h' : i ∈ S.image e
+  · obtain ⟨j, hj, rfl⟩ := mem_image.mp h'
+    have h₁ := box.alice x hx x' hx' j (by simpa using hj)
+    have h₂ := box.bob y hy y' hy' j (by simpa using hj)
+    simp [c, u, patch, A, h, hj, pair, h₁, h₂]
+  · simp [c, patch, A, h, h']
+
+omit [Fintype I] in
+/-- Every base assignment matching `a` is the output of some pair of the dense box. -/
+public theorem realize_bits (e : Fin r ≃ I) (box : DenseBox (2 ^ b) Sᶜ D)
+    (eq : a.bits = bit w) (outside : ∀ j ∈ S, e j ∈ a.vars)
+    (z : I → Bool) (hz : matchesOn a z) :
+    ∃ x ∈ box.X, ∃ y ∈ box.Y, bit (patch a w (pair e x y)) = z := by
+  classical
+  obtain ⟨x, hx, y, hy, hit⟩ := exists_forall_eq_of_isDense box.pos box.nonempty box.alice
+    box.dense box.bob box.large (le_trans (by gcongr; linarith) box.space) (fun _ i => z (e i))
+  refine ⟨x, hx, y, hy, ?_⟩
+  funext i
+  by_cases h : i ∈ a.vars
+  · rw [hz i h, eq]
+    simp [bit, patch, h]
+  have hi : e.symm i ∈ Sᶜ := mem_compl.mpr (fun bad => h (by simpa using outside _ bad))
+  simpa [bit, patch, pair, h] using hit (e.symm i) hi
+
+omit [Fintype I] in
+/-- A rectangle on which a cut fails gives an entire section on which
+it fails. For each free block and bit, choose the word with least contribution
+to the left side. The selected words need not lie in the rectangle. -/
+public theorem failing_section (e : Fin r ≃ I) (box : DenseBox (2 ^ b) Sᶜ D)
+    (eq : a.bits = bit w) (outside : ∀ j ∈ S, e j ∈ a.vars)
+    (sub : scope P ⊆ a.vars) (hit : Holds P (place ρ w)) (L : Ineq (Bit I b))
+    (fail : ∀ x ∈ box.X, ∀ y ∈ box.Y, ¬ L.Holds (place ρ (patch a w (pair e x y)))) :
+    ∃ v : Section a b, Fixed ρ P a v ∧ ∀ z, ¬ L.Holds (place ρ (v.atBits z)) := by
+  classical
+  let _ := Fintype.ofEquiv _ e
+  obtain ⟨weight, sum⟩ := additive L ρ
+  have best (i : I) (c : Bool) : ∃ u : Block b, u.2 u.1 = c ∧
+      ∀ p : Block b, p.2 p.1 = c → weight i p ≤ weight i u := by
+    let T := univ.filter (fun p : Block b => p.2 p.1 = c)
+    have ne : T.Nonempty := ⟨(⟨0, by positivity⟩, fun _ => c), by simp [T]⟩
+    obtain ⟨u, hu, max⟩ := exists_max_image T (weight i) ne
+    exact ⟨u, (mem_filter.mp hu).2, fun p hp => max _ (mem_filter.mpr ⟨mem_univ _, hp⟩)⟩
+  choose word decode best using best
+  let v : Section a b :=
+    { word := fun i c => if i ∈ a.vars then w i else word i c
+      fixed := fun i hi _ _ => by simp [hi]
+      decode := by
+        intro z hz
+        funext i
+        by_cases hi : i ∈ a.vars
+        · simp [bit, hi, hz i hi, eq]
+        · simp [bit, hi, decode] }
+  refine ⟨v, ⟨sub, fun z => transfer hit (fun i hi => by simp [Section.atBits, v, sub hi])⟩, ?_⟩
+  intro z
+  let z' := fun i => if i ∈ a.vars then a.bits i else z i
+  obtain ⟨x, hx, y, hy, same⟩ := realize_bits e box eq outside z' (fun i hi => by simp [z', hi])
+  have le : -L.lhs (place ρ (patch a w (pair e x y))) ≤ -L.lhs (place ρ (v.atBits z)) := by
+    rw [sum, sum]
+    refine sum_le_sum fun i _ => ?_
+    by_cases hi : i ∈ a.vars
+    · simp [patch, v, Section.atBits, hi]
+    · simp only [Section.atBits, v, hi, ite_false]
+      exact best i _ _ ((congrFun same i).trans (ite_eq_right hi))
+  exact fun good => fail x hx y hy (le_trans good (neg_le_neg_iff.mp le))
 
 end
 end Cslib.Logic.PL.CoupledFlow.SwitchedIndex.Direct

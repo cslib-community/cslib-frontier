@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.DirectExc
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
 # Uncharged semantic conversion of polynomial equations to inequalities
@@ -109,32 +110,42 @@ private theorem guard_zero (φ : CNF V) (v : V) (a : Bool) (x : V → Bool) :
     simpa using h i
   · simpa using h _ (List.get_mem φ i)
 
+/-- A sum of variable multiples of axioms, each with at most one monomial, has a proof of size
+at most `n ^ 2 + 2 * n` for `n` summands, with one product step per summand. -/
+private theorem sum_mulVar_proof {W ι K : Type} [Fintype ι] [Field K]
+    {F : List (MvPolynomial W K)} {D : ℕ} (x : ι → W) (p : ι → MvPolynomial W K)
+    (mem : ∀ i, p i ∈ F) (one : ∀ i, #(p i).support ≤ 1) (deg : ∀ i, (p i).totalDegree ≤ D)
+    (nz : ∑ i, X (x i) * p i ≠ 0) :
+    ∃ ls, PC.IsProof F ls ∧ (∑ i, X (x i) * p i) ∈ ls ∧
+      PC.size ls ≤ Fintype.card ι ^ 2 + 2 * Fintype.card ι ∧ PC.degree ls ≤ D + 1 := by
+  have size (i) : #(X (x i) * p i).support ≤ 1 :=
+    (card_support_mul_le _ _).trans ((Nat.mul_le_mul (card_support_X_le_one _) (one i)).trans
+      (by simp))
+  have pr := PC.exists_isProof_sum (F := F) univ (fun i => X (x i) * p i) (fun _ => 1)
+    (fun _ => 1) (fun _ => 2) (D + 1) (fun i _ => size i) (fun i _ _ => by
+      refine ⟨[X (x i) * p i, p i], .mulVar (x i) (.mem .nil (mem i)) List.mem_cons_self,
+        List.mem_cons_self, ?_, ?_⟩
+      · simp only [PC.size_cons, PC.size_nil]
+        have := one i
+        have := size i
+        omega
+      · have d : (X (x i) * p i).totalDegree ≤ D + 1 :=
+          (totalDegree_mul _ _).trans (by rw [totalDegree_X]; have := deg i; omega)
+        have := deg i
+        simp only [PC.degree_cons, PC.degree_nil, max_le_iff]
+        omega) (by simpa using nz)
+  simpa only [map_one, one_mul, sum_const, card_univ, smul_eq_mul, mul_one,
+    Nat.mul_comm (Fintype.card ι) 2] using pr
+
 private theorem guarded_proof (φ : CNF V) (v : V) (a : Bool) {w : ℕ}
     (width : ∀ c ∈ φ, c.length ≤ w) (ne : guarded φ v a ≠ 0) :
     ∃ ls, PC.IsProof (φ.map (·.toPoly ℚ)) ls ∧ guarded φ v a ∈ ls ∧
       PC.size ls ≤ φ.length ^ 2 + 2 * φ.length ∧ PC.degree ls ≤ w + 1 := by
-  let p (i : Fin φ.length) := X (v, a) * (φ.get i).toPoly ℚ
-  have hp (i) : #(p i).support ≤ 1 :=
-    (card_support_mul_le _ _).trans ((Nat.mul_le_mul (card_support_X_le_one _)
-      (toPoly_bounds _).1).trans (by simp))
-  have one (i) : (φ.get i).toPoly ℚ ∈ φ.map (·.toPoly ℚ) :=
-    List.mem_map.mpr ⟨_, List.get_mem _ i, rfl⟩
-  have sum : ∑ i, C (1 : ℚ) * p i = guarded φ v a := by simp [guarded, p]
-  have pr := PC.exists_isProof_sum (F := φ.map (·.toPoly ℚ)) univ p (fun _ => 1)
-    (fun _ => 1) (fun _ => 2) (w + 1) (fun i _ => hp i) (fun i _ _ => by
-      have deg := (toPoly_bounds (φ.get i)).2.trans (width _ (List.get_mem _ i))
-      refine ⟨[p i, (φ.get i).toPoly ℚ], .mulVar (v, a) (.mem .nil (one i)) List.mem_cons_self,
-        List.mem_cons_self, ?_, ?_⟩
-      · simp only [PC.size_cons, PC.size_nil]
-        have := (toPoly_bounds (φ.get i)).1
-        have := hp i
-        omega
-      · have d : (p i).totalDegree ≤ w + 1 :=
-          (totalDegree_mul _ _).trans (by rw [totalDegree_X]; omega)
-        simp only [PC.degree_cons, PC.degree_nil, max_le_iff]
-        omega) (by rwa [sum])
-  simpa only [sum, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one,
-    Nat.mul_comm φ.length 2] using pr
+  have pr := sum_mulVar_proof (F := φ.map (·.toPoly ℚ)) (fun _ => (v, a))
+    (fun i => (φ.get i).toPoly ℚ) (fun i => List.mem_map.mpr ⟨_, List.get_mem _ i, rfl⟩)
+    (fun i => (toPoly_bounds _).1)
+    (fun i => (toPoly_bounds (φ.get i)).2.trans (width _ (List.get_mem _ i))) ne
+  rwa [Fintype.card_fin] at pr
 
 variable [DecidableEq V]
 
@@ -725,36 +736,17 @@ private theorem cheap_sum (hc : Cubic H) (label : traces H b → Fin (2 ^ b))
         (by rw [Fintype.card_prod, Fintype.card_bool])]
     rw [Fintype.card_coe]
     simp only [M, traceCNF, traces, List.length_map, length_toList]
-  let F := (traceCNF H b).toPCRPolys (ZMod 2)
-  have size (j : TagIndex H b) : #(tagged label j).support ≤ 1 :=
-    (card_support_mul_le _ _).trans ((Nat.mul_le_mul (card_support_X_le_one _)
-      (Clause.card_support_toPCRPoly_le _)).trans (by simp))
-  have one (j : TagIndex H b) (_ : j ∈ univ) (_ : tagged label j ≠ 0) :
-      ∃ ls, PC.IsProof F ls ∧ tagged label j ∈ ls ∧ PC.size ls ≤ 2 ∧
-        PC.degree ls ≤ 3 * (b + 2) + 1 := by
-    let c := deny j.1.val
-    have mem : c ∈ traceCNF H b := List.mem_map.mpr ⟨_, mem_toList.mpr j.1.property, rfl⟩
-    let p := c.toPCRPoly (ZMod 2)
-    have deg : p.totalDegree ≤ 3 * (b + 2) := by
-      apply (Clause.totalDegree_toPCRPoly_le c).trans
-      apply le_trans _ ((traceCNF_bounds hc b).2 c mem)
-      unfold Clause.width
-      exact @List.toFinset_card_le _ (fun a b => instDecidableEqProd a b) c
-    have step : (tagged label j).totalDegree ≤ 3 * (b + 2) + 1 :=
-      (totalDegree_mul _ _).trans (by rw [totalDegree_X]; change 1 + p.totalDegree ≤ _; omega)
-    refine ⟨[tagged label j, p], .mulVar (tagBit label j, true)
-      (.mem .nil (CNF.toPCRPoly_mem_toPCRPolys mem)) List.mem_cons_self, List.mem_cons_self,
-      ?_, ?_⟩
-    · have h : #p.support ≤ 1 := Clause.card_support_toPCRPoly_le _
-      have := size j
-      simp only [PC.size_cons, PC.size_nil]
-      omega
-    · simp only [PC.degree_cons, PC.degree_nil, max_le_iff]
-      omega
-  have pr := PC.exists_isProof_sum (F := F) univ (tagged label) (fun _ => 1)
-    (fun _ => 1) (fun _ => 2) _ (fun j _ => size j) one (by simpa using nz)
-  simpa only [map_one, one_mul, sum_const, card_univ, smul_eq_mul, count, mul_one,
-    Nat.mul_comm M 2] using pr
+  have deg (j : TagIndex H b) : ((deny j.1.val).toPCRPoly (ZMod 2)).totalDegree ≤ 3 * (b + 2) := by
+    apply (Clause.totalDegree_toPCRPoly_le _).trans
+    apply le_trans _ ((traceCNF_bounds hc b).2 _
+      (List.mem_map.mpr ⟨_, mem_toList.mpr j.1.property, rfl⟩))
+    unfold Clause.width
+    exact @List.toFinset_card_le _ (fun a b => instDecidableEqProd a b) _
+  have pr := CNF.sum_mulVar_proof (F := (traceCNF H b).toPCRPolys (ZMod 2))
+    (fun j : TagIndex H b => (tagBit label j, true)) (fun j => (deny j.1.val).toPCRPoly (ZMod 2))
+    (fun j => CNF.toPCRPoly_mem_toPCRPolys (List.mem_map.mpr ⟨_, mem_toList.mpr j.1.property, rfl⟩))
+    (fun _ => Clause.card_support_toPCRPoly_le _) deg nz
+  rwa [count] at pr
 
 open scoped Classical in
 /-- Without the threshold requirement a cheaply derived equation over the
