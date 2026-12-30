@@ -297,11 +297,9 @@ private theorem witnessAGMWState_mul_some (Cset : Finset (Fin 2)) (w : ℕ) (r i
       HComMulState.cap, HComMulWordState.init, witnessAGMWState,
       HComAndWordState.toHComAndState_hcom, HCom2WordState.toHCom2State, HCom2WordState.bank,
       HComWordState.toHComState, mkBool2, agmwExtractMulShare, Fin.isValue, h10, ↓reduceIte]
-     rw [ite_eq_left ?_]
-     · simp only [List.contains_cons, List.lookup, beq_self_eq_true, Bool.true_or, ↓reduceIte]
-       rfl
-     · simp only [agmwMulPad, Fin.val_zero, Fin.val_one]
-       omega)
+     rw [ite_eq_left hm]
+     simp only [List.contains_cons, List.lookup, beq_self_eq_true, Bool.true_or, ↓reduceIte]
+     rfl)
 
 private theorem witnessAGMWState_open_some (Cset : Finset (Fin 2)) (w : ℕ) (r : Fin 2) :
     (agmwExtractOpened ((witnessAGMWState Cset w r).hm.stepInput r

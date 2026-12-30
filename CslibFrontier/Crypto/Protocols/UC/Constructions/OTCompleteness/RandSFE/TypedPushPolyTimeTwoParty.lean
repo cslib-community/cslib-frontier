@@ -607,6 +607,7 @@ theorem exists_ucTypedPush_randSFE2OfHComAnd_fsfeRandPolyTime_of_syncBarrier
     exact typedPush_ctl_of_execCut hwOut hC hS hneg hpt (fun _ _ _ h => h) hrt hppt
 
 /-! ### Zero-tape deterministic recovery in `UC.TypedPush` -/
+
 /-- Exact `ucTypedPushSystem` recovery of deterministic `fsfePolyTime` whenever `wRand κ = 0`. -/
 theorem eval_exec_ucTypedPushSystem_fsfeRandPolyTime_eq_fsfePolyTime
     {wIn wRand wOut : ℕ → ℕ} (F : ℕ × List Bool → List Bool) {κ : ℕ} (hwRand : wRand κ = 0)

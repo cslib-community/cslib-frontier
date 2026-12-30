@@ -22,7 +22,7 @@ shared-tape honest completion witness on `fsfeRandPolyTime`. Original infrastruc
 and `#5285` (no hardness assumptions; timeout separations reflect fuel exhaustion, not attacks):
 
 * Full corruption (`repeatPushProbeEnv`): ideal `2 * bZ + 1` vs. real `4 * bZ + 1` for all `bZ`.
-* Partial corruption (`pushProbeEnv` on `randSFE2OuterQ .abort`): real `4`/`5` vs. ideal `6`/`7`.
+* Partial corruption (`pushProbeEnv` on `randSFE2OuterQ .abort`): real `≥ 5` vs. ideal `6`/`7`.
 * Honest witness (`randSFE2IdealHonestEnv`, `wIn = wRand = wOut = 1`, `Cset = ∅`): `16` vs. `17`
   (below `ucPullBridgeFuel 6 1 = 25`; end-to-end runs through `hComMulSimWord` /
   `dynStringOTWordSim` are outside this module).
@@ -340,7 +340,8 @@ theorem eval_run_ucTypedPushSystem_randSFE2OfBitOT_abort_threshold
     (by rw [randSFE2SimOfBitOT, fullCorruptionSim, ite_eq_right hneU])
     (randSFE2OfBitOT_honest_handle_abort wIn wRand wOut C hne0 hneU)
 
-/-- Partial-corruption `.abort` fuel threshold for `randSFE2ProtocolOfHCom2` vs. `fsfeRandPolyTime`
+/-- Partial-corruption `.abort` fuel threshold for `randSFE2ProtocolOfHCom2` vs. `fsfeRandPolyTime`:
+ideal times out for `fuel ≤ 6` and completes from `7`, while real completes from `5`
 (reversing full corruption). -/
 theorem eval_run_ucTypedPushSystem_randSFE2OfHCom2_abort_threshold
     (wIn wRand wOut : ℕ → ℕ)
@@ -369,7 +370,8 @@ theorem eval_run_ucTypedPushSystem_randSFE2OfHCom2_abort_threshold
     (randSFE2OfHCom2_honest_handle_abort wIn wRand wOut C hne0 hneU)
 
 /-- Partial-corruption `.abort` fuel threshold for `randSFE2ProtocolOfHComAnd` vs.
-`fsfeRandPolyTime` (reversing full corruption). -/
+`fsfeRandPolyTime`: ideal times out for `fuel ≤ 6` and completes from `7`, while real completes
+from `5` (reversing full corruption). -/
 theorem eval_run_ucTypedPushSystem_randSFE2OfHComAnd_abort_threshold
     (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ + wRand κ) (2 * wOut κ))
@@ -439,125 +441,64 @@ theorem eval_run_ucTypedPushSystem_fsfeRandPolyTime_honest_threshold
       (∀ fuel, 17 ≤ fuel → (TypedPush.run sys z fuel).eval = PMF.pure (some true)) ∧
       17 < ucPullBridgeFuel 6 1 := by
   intro F Z sys
-  have hlo (fuel) (hf : fuel ≤ 16) : (TypedPush.run sys z fuel).eval = PMF.pure none :=
-    eval_run_ucTypedPushSystem_dummy_eq_none _ ∅ Z κ z (k := 16)
-      (fun _ _ _ _ _ _ => rfl) hf
-  have hhi (fuel) (hf : 17 ≤ fuel) : (TypedPush.run sys z fuel).eval = PMF.pure (some true) := by
-    let fSFE := (fsfeRandPolyTime 2 (fun _ => 1) (fun _ => 1) (fun _ => 1) F).toProtocol
-    let M := execMachine fSFE (dummyAdversary 2 _ _) κ ∅
-    let mkSt (inp : Fin 2 → Option (List Bool)) (del : Fin 2 → Bool) (t : List Bool) :
-        RandSFEFamilyState 2 :=
-      { base := { secParam := κ, sfe := { inputs := inp, delivered := del, aborted := false } }
-        tape := t }
-    have hpull : (UC.exec fSFE (dummyAdversary 2 _ _) ∅ Z κ z).eval = PMF.pure true := by
-      rw [UC.exec, Machine.eval_run_eq_bind_closeEval]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ms hms => ?_
-      let mkM (s : RandSFEFamilyState 2) : M.State := (PUnit.unit, s)
-      let s0 := mkSt (fun _ => none) (fun _ => false) [false]
-      let sA0 := mkSt (fun i => if i = 0 then some [b₀] else none) (fun _ => false) [false]
-      let inpB : Fin 2 → Option (List Bool) :=
-        fun i => if i = 0 then some [b₀] else if i = 1 then some [b₁] else none
-      have hms_eq : ms = mkM s0 := by
-        rcases ms with ⟨⟨⟩, sF⟩
-        simp only [fSFE, IdealFunctionality.toProtocol, fsfeRandPolyTime, execMachine, Machine.comp,
-          corruptRouter] at hms
-        supp_cases hms with ⟨_, _, _, -⟩
-        rfl
-      have hstep {q} {s : M.State} {v} {k : _ → PMF (Bool × M.State)}
-          (h : (M.handle q).run s = pure v) :
-          (Machine.closeEval ((M.handle q).run s)).bind k = k v := by
-        rw [h]
-        exact (congrArg (·.bind k) (Machine.closeEval_pure v)).trans (PMF.pure_bind v k)
-      have hi0 : (M.handle (.inl (0, .input [b₀]))).run (mkM s0) = pure (none, mkM sA0) := by
-        refine (execMachine_handle_inl_of_notMem fSFE _ κ ∅ (Finset.notMem_empty 0) _ _).trans ?_
-        have hin : Function.update (fun _ : Fin 2 => (none : Option (List Bool))) 0 (some [b₀]) =
-            fun i => if i = 0 then some [b₀] else none := funext fun i => by fin_cases i <;> rfl
-        have h0 : ((fSFE κ ∅).handle (.inl (0, .input [b₀]))).run s0 = pure (none, sA0) := by
-          simp [fSFE, s0, sA0, mkSt, IdealFunctionality.toProtocol, fsfeRandPolyTime,
-            RandSFEFamilyState.inputWith, SFEFamilyState.submit, SFEState.input,
-            SFEState.allSubmitted, StateT.run, Fin.forall_fin_two, Fin.isValue, hin]
-        exact (congrArg (fun p => (fun x => (x.1, PUnit.unit, x.2)) <$> p) h0).trans rfl
-      rw [hms_eq]
-      dsimp only [Z, randSFE2IdealHonestEnv, queryParty, queryAdv]
-      simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-      refine (congrArg (PMF.map Prod.fst) (hstep hi0)).trans ?_
-      rw [execMachine_handle_inl_of_notMem fSFE _ κ ∅ (Finset.notMem_empty 1) (.input [b₁]) _]
-      dsimp only [mkM]
-      rw [Machine.closeEval_map, PMF.map_bind, PMF.bind_map]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun p hp => ?_
-      have hp' : p ∈ (fun a : Fin 2 => (none,
-          { base := { secParam := κ, sfe := {
-              inputs := Function.update (fun i : Fin 2 => if i = 0 then some [b₀] else none)
-                1 (some [b₁]), delivered := fun _ => false, aborted := false } }
-            tape := BitString.lowBits 1 a.val })) '' (PMF.uniformOfFintype (Fin 2)).support := by
-        simpa [fSFE, sA0, mkSt, IdealFunctionality.toProtocol, fsfeRandPolyTime,
-          RandSFEFamilyState.inputWith, SFEFamilyState.submit, SFEState.input,
-          SFEState.allSubmitted, StateT.run, Fin.forall_fin_two, BitString.uniformBits,
-          Fin.isValue] using hp
-      obtain ⟨k, _, rfl⟩ := hp'
-      have hupd : Function.update (fun i : Fin 2 => if i = 0 then some [b₀] else none)
-          1 (some [b₁]) = inpB := funext fun i => by fin_cases i <;> rfl
-      let t := BitString.lowBits 1 k.val
-      let sD0 := mkSt inpB (fun _ => true) t
-      let out : List Bool := polyTimeSFEEval 2 1
-        (fun u => F (κ, u ++ t)) (fun i => if i = 0 then [b₀] else [b₁]) 0
-      have hd (j : Fin 2) (del del' : Fin 2 → Bool) (hdu : Function.update del j true = del') :
-          (M.handle (.inr (.inr (.deliver j)))).run (mkM (mkSt inpB del t)) =
-          pure (.inr .ack, mkM (mkSt inpB del' t)) := by
-        subst hdu
-        refine (execMachine_handle_inr fSFE (dummyAdversary 2 _ _) κ ∅ _ _).trans ?_
-        simp only [liftNet, dummyAdversary, Machine.id, mkM, StateT.run_lift]
-        have hd_raw (s : (corruptRouter ∅ (fSFE κ ∅)).State)
-            (h0 : (s.base.sfe.inputs 0).isSome = true) (h1 : (s.base.sfe.inputs 1).isSome = true)
-            (ha : s.base.sfe.aborted = false) :
-            (fun x => (x.1.1, x.1.2, x.2)) <$>
-              (corruptRouter ∅ (fSFE κ ∅)).runFrom
-                (ProbOracleComp.query (Sum.inr (Sum.inr (SFEBackdoor.deliver j))) >>= fun r =>
-                  pure (r, PUnit.unit)) s =
-              pure (.inr .ack, PUnit.unit, { s with base := { s.base with sfe := { s.base.sfe with
-                delivered := Function.update s.base.sfe.delivered j true } } }) := by
-          rw [Machine.runFrom_bind, Machine.runFrom_query]
-          have hf_step : ((fSFE κ ∅).handle (.inr (.deliver j))).run s =
-              pure (.ack, { s with base := { s.base with sfe := { s.base.sfe with
-                delivered := Function.update s.base.sfe.delivered j true } } }) := by
-            simp [fSFE, IdealFunctionality.toProtocol, fsfeRandPolyTime,
-              RandSFEFamilyState.backdoor, SFEFamilyState.backdoor, SFEState.backdoor,
-              SFEState.allSubmitted, StateT.run, Fin.forall_fin_two, h0, h1, ha]
-          change (fun x => (Sum.inr x.1, PUnit.unit, x.2)) <$>
-            ((fSFE κ ∅).handle (.inr (.deliver j))).run s = _
-          rw [hf_step]
-          rfl
-        exact hd_raw (mkSt inpB del t) rfl rfl rfl
-      have hq (i : Fin 2) : (M.handle (.inl (i, .query))).run (mkM sD0) =
-          pure (some (.output out), mkM sD0) := by
-        refine (execMachine_handle_inl_of_notMem fSFE _ κ ∅ (Finset.notMem_empty i) _ _).trans ?_
-        have hq_st (s : RandSFEFamilyState 2) (hinp : s.base.sfe.inputs = inpB)
-            (hdel : ∀ j : Fin 2, s.base.sfe.delivered j = true) (ht : s.tape = t) :
-            ((fSFE κ ∅).handle (.inl (i, .query))).run s = pure (some (.output out), s) := by
-          fin_cases i <;> simp [fSFE, IdealFunctionality.toProtocol, fsfeRandPolyTime,
-            RandSFEFamilyState.inputWith, SFEState.partyOutput, SFEState.eval?, hinp, hdel, ht,
-            inpB, StateT.run, Fin.forall_fin_two, out, polyTimeSFEEval, F, List.ofFn_succ]
-        exact (congrArg (fun p => (fun x => (x.1, PUnit.unit, x.2)) <$> p)
-          (hq_st sD0 rfl (fun _ => rfl) rfl)).trans rfl
-      rw [hupd]
-      simp only [Function.comp_apply, Machine.runFrom_pure, Machine.closeEval_pure]
-      refine (congrArg (PMF.map Prod.fst) <|
-        (hstep (hd 0 (fun _ => false) (fun i => i = 0) (funext fun i => by fin_cases i <;> rfl))
-          ).trans <| (hstep (hd 1 (fun i => i = 0) (fun _ => true)
-            (funext fun i => by fin_cases i <;> rfl))).trans <|
-        (hstep (hq 0)).trans <| hstep (hq 1)).trans ?_
-      simp [out, polyTimeSFEEval, F]
-    have hcost : OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1)))) (Z κ z) 16 := by
-      dsimp only [Z, randSFE2IdealHonestEnv]
-      exact (OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-          (OracleComp.IsCostBounded.query _).bind fun _ =>
-            (OracleComp.IsCostBounded.query _).bind fun _ =>
-              (OracleComp.IsCostBounded.query _).bind fun _ =>
-                (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
-    rw [eval_run_ucTypedPushSystem_of_cost _ (dummyAdversary 2 _ _) ∅ Z κ z hcost
-      (Machine.isExtQueryBounded_id _) hf, hpull, PMF.pure_map]
-  exact ⟨hlo, hhi, by decide⟩
+  refine ⟨fun _ hf => eval_run_ucTypedPushSystem_dummy_eq_none _ ∅ Z κ z (k := 16)
+      (fun _ _ _ _ _ _ => rfl) hf, fun fuel hf => ?_, by decide⟩
+  let IdF := fsfeRandPolyTime 2 (fun _ => 1) (fun _ => 1) (fun _ => 1) F
+  let mk (inp : Fin 2 → Option (List Bool)) (del : Fin 2 → Bool) (t : List Bool) : IdF.State :=
+    { base := { secParam := κ, sfe := { inputs := inp, delivered := del } }, tape := t }
+  have ⟨h10, h01⟩ : (1 : Fin 2) ≠ 0 ∧ (0 : Fin 2) ≠ 1 := by decide
+  let inpA := Function.update (fun _ : Fin 2 => (none : Option (List Bool))) 0 (some [b₀])
+  let inpB := Function.update inpA 1 (some [b₁])
+  let delB := Function.update (Function.update (fun _ : Fin 2 => false) 0 true) 1 true
+  let sI : IdF.State := mk (fun _ => none) (fun _ => false) [false]
+  have hpull : (UC.exec IdF.toProtocol (dummyAdversary 2 _ _) ∅ Z κ z).eval = PMF.pure true := by
+    rw [UC.exec, Machine.eval_run_eq_bind_closeEval]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨sA, s0⟩ hms => ?_
+    have hs0 : s0 = sI := by
+      simp only [IdF, IdealFunctionality.toProtocol, fsfeRandPolyTime, execMachine, Machine.comp,
+        corruptRouter] at hms
+      supp_cases hms with ⟨_, _, _, -⟩
+      rfl
+    have hi0 : ((IdF.onInput 0 (.input [b₀])).run sI).eval =
+        PMF.pure (none, mk inpA (fun _ => false) [false]) := by
+      simp [IdF, fsfeRandPolyTime, sI, mk, inpA, RandSFEFamilyState.inputWith, SFEState.input,
+        SFEFamilyState.submit, SFEState.allSubmitted, StateT.run, Fin.forall_fin_two, h10]
+    have hi1 : ((IdF.onInput 1 (.input [b₁])).run (mk inpA (fun _ => false) [false])).eval =
+        PMF.map (fun t => (none, mk inpB (fun _ => false) t)) (BitString.uniformBits 1).eval := by
+      simp [IdF, fsfeRandPolyTime, mk, inpA, inpB, RandSFEFamilyState.inputWith, SFEState.input,
+        SFEFamilyState.submit, SFEState.allSubmitted, StateT.run, Fin.forall_fin_two, h10, h01]
+    have hd (j : Fin 2) (del : Fin 2 → Bool) (t : List Bool) :
+        ((IdF.onBackdoor (.deliver j)).run (mk inpB del t)).eval =
+        PMF.pure (.ack, mk inpB (Function.update del j true) t) := by
+      simp [IdF, fsfeRandPolyTime, mk, inpA, inpB, RandSFEFamilyState.backdoor, SFEState.backdoor,
+        SFEFamilyState.backdoor, SFEState.allSubmitted, StateT.run, Fin.forall_fin_two, h01]
+    have hq (i : Fin 2) (t : List Bool) : ((IdF.onInput i .query).run (mk inpB delB t)).eval =
+        PMF.pure (some (.output [b₀ != (b₁ != t[0]?.getD false)]), mk inpB delB t) := by
+      fin_cases i <;> simp [IdF, fsfeRandPolyTime, mk, inpA, inpB, delB,
+        RandSFEFamilyState.inputWith, SFEState.partyOutput, SFEState.eval?, StateT.run,
+        Fin.forall_fin_two, h01, polyTimeSFEEval, F, List.ofFn_succ]
+    subst hs0
+    have hqp (i : Fin 2) (x) := closeEval_execMachine_ideal_queryParty (α := Bool) IdF
+      (dummyAdversary 2 _ _) κ (Finset.notMem_empty i) x
+    have hbd (j : Fin 2) := closeEval_execMachine_ideal_dummyBack (α := Bool) IdF κ ∅ (.deliver j)
+    have hstep {α β : Type} {p : PMF α} {v : α} {k : α → PMF β} (hp : p = PMF.pure v) :
+        p.bind k = k v := hp ▸ PMF.pure_bind v k
+    refine (congrArg (PMF.map Prod.fst) <| (hqp 0 (.input [b₀]) _ sA _).trans <|
+      (hstep hi0).trans <| (hqp 1 (.input [b₁]) _ sA _).trans (hi1 ▸ PMF.bind_map ..)).trans ?_
+    refine (PMF.map_bind ..).trans (Probability.PMF.bind_eq_pure_of_forall_mem_support fun t _ =>
+      (congrArg (PMF.map Prod.fst) ?_).trans (PMF.pure_map Prod.fst (true, sA, mk inpB delB t)))
+    exact (hbd 0 _ sA _).trans <| (hstep (hd 0 _ t)).trans <| (hbd 1 _ sA _).trans <|
+      (hstep (hd 1 _ t)).trans <| (hqp 0 .query _ sA _).trans <| (hstep (hq 0 t)).trans <|
+      (hqp 1 .query _ sA _).trans <| (hstep (hq 1 t)).trans <| (congrArg Machine.closeEval
+        (Machine.runFrom_pure _ _ _)).trans <| (Machine.closeEval_pure _).trans <|
+          congrArg PMF.pure (Prod.ext (decide_eq_true rfl) rfl)
+  have hcost : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1)))) (Z κ z) 16 := by
+    dsimp only [Z, randSFE2IdealHonestEnv, queryParty, queryAdv]
+    have hq := @OracleComp.IsCostBounded.query
+    exact (hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind fun _ =>
+      (hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind fun _ => .pure _ 0
+  rw [eval_run_ucTypedPushSystem_of_cost _ (dummyAdversary 2 _ _) ∅ Z κ z hcost
+    (Machine.isExtQueryBounded_id _) hf, hpull, PMF.pure_map]
 
 end Cslib.Crypto.Protocols.UC
