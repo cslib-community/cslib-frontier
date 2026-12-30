@@ -43,10 +43,10 @@ arguments use `encUnary` (matching `PermRep`), polynomial-time bounds here are p
 permutation degree `n` (the natural input size for graph isomorphism on an `n`-vertex graph, rather
 than binary `log n`):
 
-* **Concrete transpositions and 3-cycles (`swapPerm`, `threeCyclePerm`):** total `FinPerm`
-  constructors with `ComputableInPolyTime` certificates and the exact generating criterion
-  `alternatingGroup_le_iff_threeCycles` (`Alt(n) ≤ H` iff `(0 1)(0 j) ∈ H` for all `2 ≤ j < n`,
-  requiring `n - 2` Schreier-Sims membership queries with zero CFSG).
+* **Concrete 3-cycles (`threeCyclePerm`):** total `FinPerm` 3-cycle constructor built from
+  `Babai.swapPerm` (in `PermRep`) with a `ComputableInPolyTime` certificate and the exact
+  generating criterion `alternatingGroup_le_iff_threeCycles` (`Alt(n) ≤ H` iff `(0 1)(0 j) ∈ H`
+  for all `2 ≤ j < n`, requiring `n - 2` Schreier-Sims membership queries with zero CFSG).
 * **Exact giant and symmetric recognition (`isGiantTable`, `isGiant`, `isSymmetric`):** decides
   `alternatingGroup (Fin n) ≤ G` (`isGiant_eq_true_iff`) and `G = ⊤` (`isSymmetric_eq_true_iff`)
   in `ComputableInPolyTime`.
@@ -68,9 +68,8 @@ than binary `log n`):
 
 ## Main definitions
 
-* `Cslib.Algorithms.GraphIsomorphism.Babai.swapPerm`,
-  `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.threeCyclePerm`: concrete transpositions
-  (re-exported from `PermRep`) and 3-cycles on `Fin n`.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.threeCyclePerm`: concrete 3-cycles on `Fin n`
+  (built from `Cslib.Algorithms.GraphIsomorphism.Babai.swapPerm` in `PermRep`).
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.isGiantTable`, `isGiant`, `isSymmetric`: exact
   polynomial-time giant and full-symmetric-group detectors.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.BaseAction`, `encBaseAction`, `BaseAction.Valid`,
@@ -132,11 +131,7 @@ open Equiv Turing.MultiTapeTM ComputableInPolyTime Cslib.GroupTheory
 open Cslib.Algorithms.GraphIsomorphism.Babai.Sims
 open Cslib.GroupTheory.Perm Cslib.GroupTheory.Perm.AltQuotient
 
-/-! ### 1. Concrete transpositions, 3-cycles, and alternating-group generation -/
-
-export Cslib.Algorithms.GraphIsomorphism.Babai
-  (swapPerm swapPerm_deg swapPerm_applyNat swapPerm_valid toPermAt_swapPerm
-    computableInPolyTime_swapPerm)
+/-! ### 1. Concrete 3-cycles and alternating-group generation -/
 
 /-- Concrete 3-cycle `(a b) ∘ (a c)` on `Fin n`, sending `a ↦ c ↦ b ↦ a` when distinct `< n`. -/
 @[expose] def threeCyclePerm (n a b c : ℕ) : FinPerm :=
