@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Con
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
 # Embedded `UC.TypedPush` Concrete Security, Composition, and Separations for Malicious GMW
@@ -42,14 +44,14 @@ hybrid malicious `n`-party Boolean-circuit GMW `maliciousGMWAuthProtocol`) into 
   while tightening fuel via `max 1 (gmwAuthSimExtBound Cset)` for `hybridSim`/`dynHybridSim`.
 * **Honest completion, separations, & sharpness:** `maliciousGMWAuthHonestEnv` completes to
   `PMF.pure (some true)` on real (`ucPullBridgeFuel _ 1`) and ideal (`ucPullBridgeFuel _ 2`,
-  independent of `n`) runs and separates wrong `fsfe g` (advantage `1`, every external-query-bounded
-  `S`, every ideal `fuel₂`). `gmwAbortEnv` is sharp at `6` vs. `7` steps and separates every
-  `0`-external-query `S` (advantage `1`, `fuel₁ ≥ 7`, every `fuel₂`). `gmwRepeatAdvEnv` is all-`bZ`
-  real-side sharp at `ucPullBridgeFuel bZ 1 = 4 * bZ + 1`.
+  independent of `n`) runs and separates wrong `fsfe g` (advantage `1`, every simulator `S` with no
+  query bound, every ideal `fuel₂`). `gmwAbortEnv` is sharp at `6` vs. `7` steps and separates every
+  `0`-external-query `S` (advantage `1`, `fuel₁ ≥ 7`, every `fuel₂`). `repeatPushProbeEnv` is
+  all-`bZ` real-side sharp at `ucPullBridgeFuel bZ 1 = 4 * bZ + 1`.
 
 ## Main definitions
 
-`gmwAuthSimExtBound`, `gmwHonestEnvQueries`, `gmwRepeatAdvEnv`.
+`gmwAuthSimExtBound`, `gmwHonestEnvQueries`.
 
 ## Main results
 
@@ -95,38 +97,6 @@ all-honest coalition `∅`, independent of `n`, and always `≤ n + 2`). -/
 @[expose] def gmwAuthSimExtBound {n : ℕ} (Cset : Finset (Fin n)) : ℕ :=
   if Cset = Finset.univ then 0 else Cset.card + 2
 
-private theorem isCostBounded_noSamples_of_queriesSatisfy {ιI : Type} {I : ιI → Type} {α : Type}
-    {prog : ProbOracleComp I α}
-    (h : OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) prog) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) prog 0 := by
-  induction prog using OracleComp.induction with
-  | pure a => exact .pure a 0
-  | query_bind u cont ih =>
-    obtain ⟨hu, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp h
-    cases u with
-    | inl k => exact hu.elim
-    | inr q =>
-      exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le 0, fun r => ih r (hcont r)⟩
-
-private theorem isQueryBounded_zero_runFrom_of_noSamples {ιI : Type} {I : ιI → Type} {α : Type}
-    {M : Machine OracleSpec.empty I} (hM : M.IsBounded 0)
-    {prog : ProbOracleComp I α}
-    (hns : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) prog 0)
-    (s : M.State) : OracleComp.IsQueryBounded (M.runFrom prog s) 0 := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a => exact .pure _ 0
-  | query_bind u cont ih =>
-    obtain ⟨hu, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hns
-    cases u with
-    | inl k =>
-      simp only [Sum.elim_inl] at hu
-      omega
-    | inr q =>
-      rw [PFunctor.FreeM.bind_eq_bind]
-      change OracleComp.IsQueryBounded (M.runFrom (ProbOracleComp.query q >>= cont) s) 0
-      rw [Machine.runFrom_bind, Machine.runFrom_query]
-      exact (hM.2 q s).bind fun y => ih y.1 (hcont y.1) y.2
-
 /-- `maliciousGMWAuthProtocol` is deterministic and draws zero private coins per initialization
 and activation (tightening `gmwHybridBudget n wIn wOut C + 1` to `0`). -/
 theorem maliciousGMWAuthProtocol_isBounded_zero (n wIn wOut : ℕ)
@@ -142,7 +112,21 @@ theorem maliciousGMWAuthProtocol_isBounded_zero (n wIn wOut : ℕ)
     exact (OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
       hf.1.bind fun _ => OracleComp.IsCostBounded.pure _ 0
   · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (isQueryBounded_zero_runFrom_of_noSamples hf ?_ sF)
+      (OracleComp.IsCostBounded.run_interpret (cost := Sum.elim (fun _ => 1) (fun _ => 0))
+        (fun
+          | .inl k, _ => by
+            simp only [Machine.handler, OracleComp.sumHandler, StateT.run_lift, bind_pure_comp,
+              OracleComp.isCostBounded_map_iff, ProbOracleComp.sample_unifFin, Sum.elim_inl]
+            exact OracleComp.IsCostBounded.query (Sum.inl k)
+          | .inr u, s => hf.2 u s) ?_ sF)
+    have hnoSample : ∀ {α : Type}
+        {p : ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput) α},
+        OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) p →
+        OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) p 0 := fun hp =>
+      (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0) (fun _ => rfl)
+        _).mul_of_le_of_queriesSatisfy (c := 0) hp fun
+          | .inl _, h => h.elim
+          | .inr _, _ => Nat.zero_le 0
     have hlift : ∀ {α : Type}
         {p : ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput) α},
         OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) p 0 →
@@ -153,16 +137,14 @@ theorem maliciousGMWAuthProtocol_isBounded_zero (n wIn wOut : ℕ)
         | .inl _ => OracleComp.IsCostBounded.query _
         | .inr _ => OracleComp.IsCostBounded.query _
     rcases q with p | ⟨⟩ | sq
-    · exact hlift (isCostBounded_noSamples_of_queriesSatisfy
-        (queriesSatisfy_maliciousGMWAuthHybridHandle n wIn wOut C (.inl p) sH))
+    · exact hlift (hnoSample (queriesSatisfy_maliciousGMWAuthHybridHandle n wIn wOut C (.inl p) sH))
     · refine hlift ?_
       let sH' : Fin n → Bool := sH
       change OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
         ((Sum.inl <$> maliciousGMWAuthHybridHandle n wIn wOut C (.inr ())).run sH') 0
       rw [StateT.run_map]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_noSamples_of_queriesSatisfy
-          (queriesSatisfy_maliciousGMWAuthHybridHandle n wIn wOut C (.inr ()) sH'))
+        (hnoSample (queriesSatisfy_maliciousGMWAuthHybridHandle n wIn wOut C (.inr ()) sH'))
     · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
         (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr sq)))).bind fun _ => .pure _ 0
 
@@ -244,64 +226,6 @@ theorem maliciousGMWAuthSim_isBounded (n wIn wOut : ℕ)
         · exact hfl.bind (m := 1) fun _ => .pure _ 1
         · exact .pure _ (Cset.card + 1)
       | _ => exact .pure _ (Cset.card + 1)
-
-private theorem isExtQueryBounded_fwdOuter {n : ℕ} {In Out NetQ NetR OuterR₁ OuterR₂ St : Type}
-    (rq : RoutedNetQ n In NetQ) (s : St) {t : ℕ} (ht : 1 ≤ t) :
-    ProbOracleComp.IsQueryBounded
-      ((StateT.lift (outerReply (OuterR₁ := OuterR₁) <$>
-        queryNet (NetR := RoutedNetR Out (NetR ⊕ OuterR₂)) rq)).run s) t := by
-  simp only [StateT.run_lift, bind_pure_comp, Functor.map_map, OracleComp.isCostBounded_map_iff]
-  exact (ProbOracleComp.IsQueryBounded.query rq).mono ht
-
-private theorem isExtQueryBounded_hybridSim {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁
-    NQ₂ NR₂ : Type}
-    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
-    {κ tS : ℕ} {Cset : Finset (Fin n)} (hS : (S κ Cset).IsExtQueryBounded tS) :
-    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ Cset).IsExtQueryBounded
-      (max 1 tS) := by
-  intro q s
-  rcases q with p | oq | sq
-  · exact isExtQueryBounded_fwdOuter (.inl p) s (le_max_left 1 tS)
-  · exact isExtQueryBounded_fwdOuter (.inr (Sum.inl oq)) s (le_max_left 1 tS)
-  · let emb : RoutedNetR SubOut NR₁ → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) := (.inr ∘ .inr)
-    let s' : (S κ Cset).State := s
-    change ProbOracleComp.IsQueryBounded (liftSubNet ((emb <$> (S κ Cset).handle sq).run s')) _
-    rw [(congrArg liftSubNet (StateT.run_map _ _ _)).trans (OracleComp.interpret_map _ _ _)]
-    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (((hS sq s').interpret fun
-      | .inl _ => OracleComp.IsCostBounded.query _
-      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query _)).mono (le_max_right 1 tS))
-
-private theorem isExtQueryBounded_dynHybridSim {SID : Type} [DecidableEq SID] {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
-    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
-    {κ tS : ℕ} {Cset : Finset (Fin n)} (hS : (S κ Cset).IsExtQueryBounded tS) :
-    (dynHybridSim (SID := SID) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      S κ Cset).IsExtQueryBounded (max 1 tS) := by
-  intro q s
-  rcases q with p | oq | ⟨sid, sq⟩
-  · exact isExtQueryBounded_fwdOuter (.inl p) s (le_max_left 1 tS)
-  · exact isExtQueryBounded_fwdOuter (.inr (DynNetQ.outer oq)) s (le_max_left 1 tS)
-  · let emb : RoutedNetR SubOut NR₁ × (S κ Cset).State →
-        RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) × (SID → Option (S κ Cset).State) :=
-      fun x => (.inr (.inr x.1), Function.update s sid (some x.2))
-    have hstep (st : (S κ Cset).State) :
-        ProbOracleComp.IsQueryBounded (liftDynSubNet (In := In) (Out := Out) (NetQ := NetQ)
-          (NetR := NetR) sid (emb <$> ((S κ Cset).handle sq).run st)) (max 1 tS) := by
-      rw [liftDynSubNet, OracleComp.interpret_map]
-      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (((hS sq st).interpret fun
-        | .inl _ => OracleComp.IsCostBounded.query _
-        | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (ProbOracleComp.IsQueryBounded.query _)).mono (le_max_right 1 tS))
-    dsimp only [dynHybridSim, dynHybridSimMachine, StateT.run]
-    cases s sid with
-    | some st =>
-      simp only [pure_bind]
-      exact hstep st
-    | none =>
-      exact ((ProbOracleComp.IsQueryBounded.sample (S κ Cset).init).bind hstep).mono (by omega)
 
 section RunBudgets
 
@@ -469,11 +393,6 @@ end Realization
 
 section Composition
 
-private theorem ucWithinCalls_ext {n : ℕ} {In Out AdvQ AdvR : Type} {κ qZ : ℕ}
-    {test : UCTest n In Out AdvQ AdvR} (h : ucWithinCalls κ qZ test) :
-    ProbOracleComp.IsQueryBounded (test.env κ test.aux) qZ :=
-  h.of_le fun u => by cases u <;> simp
-
 variable (n wIn wOut : ℕ) (C : Circuit Boolean.signature (n * wIn) (n * wOut))
 
 section InnerCompose
@@ -512,13 +431,15 @@ theorem maliciousGMWAuth_compose_auth_dummy_typedPush_indistinguishableWithin {R
         Within (fun κ r => εAuth κ (ucAbsorbBound (qZ κ r) (gmwHybridBudget n wIn wOut C))) := by
   obtain ⟨hSB, hInd⟩ := maliciousGMWAuth_compose_auth_dummy_indistinguishableWithin n wIn wOut C
     πAuth SAuth hSAuth hAuth Within qZ hW
-  have hSext κ Cset := (isExtQueryBounded_hybridSim (hSAuth κ Cset).isExtQueryBounded).comp
-    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded
+  have hSext κ Cset :=
+    ((hybridSim_isExtQueryBounded (hSAuth κ Cset).isExtQueryBounded).mono
+      (Nat.max_comm _ _).le).comp
+      (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded
   refine ⟨hSB, hSext, ucTypedPushGame_indistinguishableWithin hInd
-    (fun κ r t hw => ⟨qZ κ r, 1, ucWithinCalls_ext (hW κ r t hw),
+    (fun κ r t hw => ⟨qZ κ r, 1, ucWithinCalls_to_isQueryBounded (hW κ r t hw),
       Machine.isExtQueryBounded_id _, hfuel₁ κ r t hw⟩)
     (fun κ r t hw => ⟨qZ κ r, max 1 (qAuth κ) * gmwAuthSimExtBound t.corrupted,
-      ucWithinCalls_ext (hW κ r t hw), hSext κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
+      ucWithinCalls_to_isQueryBounded (hW κ r t hw), hSext κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
 
 /-- Modular inner `fAuthGMW` substitution in `ucTypedPushGame` against any `qA`-bounded `A`. -/
 theorem maliciousGMWAuth_compose_auth_typedPush_indistinguishableWithin {AdvQ AdvR : Type}
@@ -548,13 +469,14 @@ theorem maliciousGMWAuth_compose_auth_typedPush_indistinguishableWithin {AdvQ Ad
   obtain ⟨hSB, hInd⟩ := maliciousGMWAuth_compose_auth_indistinguishableWithin n wIn wOut C
     πAuth SAuth hSAuth hAuth A hA
   have hSext κ Cset := (hA κ Cset).isExtQueryBounded.comp
-    ((isExtQueryBounded_hybridSim (hSAuth κ Cset).isExtQueryBounded).comp
+    (((hybridSim_isExtQueryBounded (hSAuth κ Cset).isExtQueryBounded).mono
+      (Nat.max_comm _ _).le).comp
       (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded)
   refine ⟨hSB, hSext, ucTypedPushGame_indistinguishableWithin (hInd.of_within qZ hW)
-    (fun κ r t hw => ⟨qZ κ r, qA κ, ucWithinCalls_ext (hW κ r t hw),
+    (fun κ r t hw => ⟨qZ κ r, qA κ, ucWithinCalls_to_isQueryBounded (hW κ r t hw),
       (hA κ t.corrupted).isExtQueryBounded, hfuel₁ κ r t hw⟩)
     (fun κ r t hw => ⟨qZ κ r, qA κ * (max 1 (qAuth κ) * gmwAuthSimExtBound t.corrupted),
-      ucWithinCalls_ext (hW κ r t hw), hSext κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
+      ucWithinCalls_to_isQueryBounded (hW κ r t hw), hSext κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
 
 end InnerCompose
 
@@ -578,8 +500,9 @@ theorem maliciousGMWAuth_compose_typedPush_indistinguishableWithin
         (ucTypedPushGame (UC.compose ρ (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol)
           (compSim (hybridSim (maliciousGMWAuthSim n wIn wOut C)) A) fuel₂)
         Within (fun _ _ => 0) :=
-  have hS κ Cset := (hA κ Cset).comp (isExtQueryBounded_hybridSim
-    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded)
+  have hS κ Cset := (hA κ Cset).comp ((hybridSim_isExtQueryBounded
+    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded).mono
+    (Nat.max_comm _ _).le)
   ⟨hS, ucTypedPushGame_indistinguishableWithin
     (maliciousGMWAuth_compose_indistinguishableWithin n wIn wOut C ρ A Within)
     (fun κ r t hw => ⟨bZ κ r, tA κ, hZ κ r t hw, hA κ t.corrupted, hfuel₁ κ r t hw⟩)
@@ -612,9 +535,10 @@ theorem maliciousGMWAuth_composeDyn_dummy_typedPush_indistinguishableWithin {Res
           (dummyAdversary n _ _) fuel₁)
         (ucTypedPushGame (composeDyn ρ (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol)
           (dynHybridSim (maliciousGMWAuthSim n wIn wOut C)) fuel₂) Within (fun _ _ => 0) :=
-  have hS κ Cset := isExtQueryBounded_dynHybridSim (SID := SID) (In := In) (Out := Out)
+  have hS κ Cset := (isExtQueryBounded_dynHybridSim (SID := SID) (In := In) (Out := Out)
     (NetQ := NetQ) (NetR := NetR)
-    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded
+    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded).mono
+    (Nat.max_comm _ _).le
   ⟨hS, ucTypedPushGame_indistinguishableWithin
     ((maliciousGMWAuth_composeDyn_dummy_indistinguishableWithin n wIn wOut C ρ).of_within bR hR)
     (fun κ r t hw => ⟨bZ κ r, 1, hZ κ r t hw, Machine.isExtQueryBounded_id _, hfuel₁ κ r t hw⟩)
@@ -646,13 +570,14 @@ theorem maliciousGMWAuth_composeDyn_typedPush_indistinguishableWithin {AdvQ AdvR
         Within (fun _ _ => 0) := by
   obtain ⟨hSB, hInd⟩ :=
     maliciousGMWAuth_composeDyn_indistinguishableWithin n wIn wOut C ρ A hρ hA
-  have hSext κ Cset := (hA κ Cset).isExtQueryBounded.comp (isExtQueryBounded_dynHybridSim
-    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded)
+  have hSext κ Cset := (hA κ Cset).isExtQueryBounded.comp ((isExtQueryBounded_dynHybridSim
+    (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded).mono
+    (Nat.max_comm _ _).le)
   refine ⟨hSB, hSext, ucTypedPushGame_indistinguishableWithin (hInd.of_within qZ hW)
-    (fun κ r t hw => ⟨qZ κ r, qA κ, ucWithinCalls_ext (hW κ r t hw),
+    (fun κ r t hw => ⟨qZ κ r, qA κ, ucWithinCalls_to_isQueryBounded (hW κ r t hw),
       (hA κ t.corrupted).isExtQueryBounded, hfuel₁ κ r t hw⟩)
     (fun κ r t hw => ⟨qZ κ r, qA κ * max 1 (gmwAuthSimExtBound t.corrupted),
-      ucWithinCalls_ext (hW κ r t hw), hSext κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
+      ucWithinCalls_to_isQueryBounded (hW κ r t hw), hSext κ t.corrupted, hfuel₂ κ r t hw⟩)⟩
 
 end OuterDyn
 
@@ -666,32 +591,6 @@ section HonestAndWrongSFE
 @[expose] def gmwHonestEnvQueries (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (target : Fin n) : ℕ :=
   n + (gmwWireSpec n wIn wOut C).length + (gmwPartyOpenWires n wIn wOut C target).length + 1
-
-private theorem eval_exec_typedPush_eq_pure_false_of_pull_false {n : ℕ}
-    {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (Cset : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ Cset).IsExtQueryBounded tA)
-    (hfalse : (UC.exec π A Cset Z κ z).eval = PMF.pure false) (fuel : ℕ) :
-    (exec (ucTypedPushSystem π A Cset Z κ) z fuel).eval = PMF.pure false := by
-  let S := ucTypedPushSystem π A Cset Z κ
-  let F := max fuel (ucPullBridgeFuel bZ tA)
-  have hF : (run S z F).eval = PMF.pure (some false) := by
-    have hle : 2 * bZ * (tA + 1) + 1 ≤ F := le_max_right fuel (ucPullBridgeFuel bZ tA)
-    rw [eval_run_ucTypedPushSystem π A Cset Z κ z hZ hA hle, hfalse, PMF.pure_map]
-  have htrue : (exec S z fuel).eval true = 0 := by
-    have hle : (run S z fuel).eval (some true) ≤ (run S z F).eval (some true) :=
-      eval_run_some_mono S z (le_max_left _ _) true
-    rw [hF, PMF.pure_apply] at hle
-    have hzero : (run S z fuel).eval (some true) = 0 := le_antisymm (by simpa using hle) bot_le
-    simpa only [typedPushGame] using (eval_typedPushGame_true S z fuel).trans hzero
-  have hsum := (exec S z fuel).eval.tsum_coe
-  rw [tsum_bool, htrue, add_zero] at hsum
-  change (exec S z fuel).eval = PMF.pure false
-  exact PMF.ext fun
-    | false => by simpa only [PMF.pure_apply, ↓reduceIte] using hsum
-    | true => by simpa only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte] using htrue
 
 /-- **Honest-run `UC.TypedPush` completion:** with `Cset = ∅`, both real
 `(maliciousGMWAuthProtocol, dummyAdversary)` (at `ucPullBridgeFuel _ 1 ≤ fuel₁`) and ideal
@@ -710,8 +609,9 @@ theorem eval_run_maliciousGMWAuthHonestEnv_typedPush (n wIn wOut : ℕ)
         PMF.pure (some true) := by
   have hZ : ProbOracleComp.IsQueryBounded (maliciousGMWAuthHonestEnv n wIn wOut C x target κ z)
       (gmwHonestEnvQueries n wIn wOut C target) :=
-    (maliciousGMWAuthHonestEnv_isQueryBounded n wIn wOut C x target κ z).of_le
-      fun u => by cases u <;> simp
+    ucWithinCalls_to_isQueryBounded
+      (test := ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, z⟩)
+      (maliciousGMWAuthHonestEnv_isQueryBounded n wIn wOut C x target κ z)
   have hne : (∅ : Finset (Fin n)) ≠ Finset.univ := fun h => by
     have : target ∈ (∅ : Finset (Fin n)) := h ▸ Finset.mem_univ target
     exact Finset.notMem_empty target this
@@ -735,10 +635,10 @@ variable {n wIn wOut : ℕ} (C : Circuit Boolean.signature (n * wIn) (n * wOut))
 
 /-- **Wrong-circuit `UC.TypedPush` separation (`= 1` advantage):** whenever `g x target ≠
 MPC.circuitFunctionality n wIn wOut C x target`, `maliciousGMWAuthHonestEnv` achieves advantage `1`
-against every external-query-bounded simulator `S` and every ideal fuel `fuel₂ : ℕ`. -/
+against every simulator `S` (with no query-bound assumption) and every ideal fuel `fuel₂ : ℕ`. -/
 theorem advantage_maliciousGMWAuth_wrongSFE_typedPush_eq_one (x : Fin n → BitString wIn)
     (target : Fin n) (hne : g x target ≠ MPC.circuitFunctionality n wIn wOut C x target)
-    (κ : ℕ) (z : List Bool) {tS fuel₁ : ℕ} (hS : (S κ ∅).IsExtQueryBounded tS)
+    (κ : ℕ) (z : List Bool) {fuel₁ : ℕ}
     (hfuel₁ : ucPullBridgeFuel (gmwHonestEnvQueries n wIn wOut C target) 1 ≤ fuel₁)
     (fuel₂ : ℕ) :
     Game.advantage
@@ -746,10 +646,6 @@ theorem advantage_maliciousGMWAuth_wrongSFE_typedPush_eq_one (x : Fin n → BitS
         (fun _ _ => fuel₁) ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, z⟩ κ)
       (ucTypedPushGame (fsfe g).toProtocol S (fun _ _ => fuel₂)
         ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, z⟩ κ) = 1 := by
-  have hZ : ProbOracleComp.IsQueryBounded (maliciousGMWAuthHonestEnv n wIn wOut C x target κ z)
-      (gmwHonestEnvQueries n wIn wOut C target) :=
-    (maliciousGMWAuthHonestEnv_isQueryBounded n wIn wOut C x target κ z).of_le
-      fun u => by cases u <;> simp
   have hR : ucTypedPushGame (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _)
       (fun _ _ => fuel₁) ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, z⟩ κ =
       PMF.pure true := by
@@ -758,23 +654,23 @@ theorem advantage_maliciousGMWAuth_wrongSFE_typedPush_eq_one (x : Fin n → BitS
       PMF.pure_map, Option.getD_some]
   have hI : ucTypedPushGame (fsfe g).toProtocol S (fun _ _ => fuel₂)
       ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, z⟩ κ = PMF.pure false :=
-    eval_exec_typedPush_eq_pure_false_of_pull_false (fsfe g).toProtocol S ∅ _ κ z hZ hS
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fsfe g).toProtocol S ∅ _ κ z
       (eval_exec_fsfe_maliciousGMWAuthHonestEnv_ne C g S x target hne κ z) fuel₂
   rw [hR, hI]
   exact Game.advantage_pure_of_ne (by decide)
 
 /-- Concrete `Game.IndistinguishableWithin` refutation on `ucTypedPushGame` against any wrong
-`fsfe g`, for every external-query-bounded simulator `S`, arbitrary `fuel₂`, and `ε κ r < 1`. -/
+`fsfe g`, for every simulator `S` (with no query-bound assumption), arbitrary `fuel₂`, and
+`ε κ r < 1`. -/
 theorem not_indistinguishableWithin_maliciousGMWAuth_wrongSFE_typedPush {Resource : Type*}
     {Within : ℕ → Resource →
       UCTest n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
         (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ tS : ℕ} {r : Resource}
+    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
     (x : Fin n → BitString wIn) (target : Fin n)
     (hne : g x target ≠ MPC.circuitFunctionality n wIn wOut C x target)
     (aux : List Bool) {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
     (hw : Within κ r ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, aux⟩)
-    (hS : (S κ ∅).IsExtQueryBounded tS)
     (hfuel₁ : ucPullBridgeFuel (gmwHonestEnvQueries n wIn wOut C target) 1 ≤ fuel₁ κ aux)
     (hε : ε κ r < 1) :
     ¬ Game.IndistinguishableWithin
@@ -783,7 +679,7 @@ theorem not_indistinguishableWithin_maliciousGMWAuth_wrongSFE_typedPush {Resourc
   refine Game.IndistinguishableWithin.not_of_lt κ r
     ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, aux⟩ hw ?_
   have hadv := advantage_maliciousGMWAuth_wrongSFE_typedPush_eq_one C g S x target hne κ aux
-    hS hfuel₁ (fuel₂ κ aux)
+    hfuel₁ (fuel₂ κ aux)
   simp only [ucTypedPushGame] at hadv ⊢
   rwa [hadv]
 
@@ -841,9 +737,6 @@ theorem advantage_gmwAbortEnv_zeroCall_typedPush_eq_one {Cset : Finset (Fin n)} 
         (fun _ _ => fuel₁) ⟨Cset, gmwAbortEnv n wIn wOut i, z⟩ κ)
       (ucTypedPushGame (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol S
         (fun _ _ => fuel₂) ⟨Cset, gmwAbortEnv n wIn wOut i, z⟩ κ) = 1 := by
-  have hZ : ProbOracleComp.IsQueryBounded (gmwAbortEnv n wIn wOut i κ z) 2 :=
-    (gmwAbortEnv_withinCalls (wIn := wIn) (wOut := wOut) (κ := κ) Cset i z le_rfl).of_le
-      fun u => by cases u <;> simp
   have hR : ucTypedPushGame (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _)
       (fun _ _ => fuel₁) ⟨Cset, gmwAbortEnv n wIn wOut i, z⟩ κ = PMF.pure true := by
     rw [ucTypedPushGame, typedPushGame, eval_exec,
@@ -851,7 +744,7 @@ theorem advantage_gmwAbortEnv_zeroCall_typedPush_eq_one {Cset : Finset (Fin n)} 
       PMF.pure_map, Option.getD_some]
   have hI : ucTypedPushGame (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol S
       (fun _ _ => fuel₂) ⟨Cset, gmwAbortEnv n wIn wOut i, z⟩ κ = PMF.pure false :=
-    eval_exec_typedPush_eq_pure_false_of_pull_false _ S Cset _ κ z hZ h0
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false _ S Cset _ κ z
       (eval_exec_gmwAbortEnv_ideal_zero _ S h0 z) fuel₂
   rw [hR, hI]
   exact Game.advantage_pure_of_ne (by decide)
@@ -878,60 +771,15 @@ theorem not_indistinguishableWithin_maliciousGMWAuth_zeroCall_typedPush {Resourc
 
 end AbortSep
 
-/-- Environment issuing `bZ` repeated adversary queries `q` and then deciding `true`. -/
-@[expose] def gmwRepeatAdvEnv (n wIn wOut : ℕ) (q : GMWAuthRealQ n wIn) :
-    ℕ → Environment n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
-      (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut)
-  | 0 => fun _ _ => pure true
-  | k + 1 => fun κ z => queryAdv q >>= fun _ => gmwRepeatAdvEnv n wIn wOut q k κ z
-
-private theorem gmwRepeatAdvEnv_isQueryBounded (n wIn wOut : ℕ) (q : GMWAuthRealQ n wIn)
-    (bZ κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (gmwRepeatAdvEnv n wIn wOut q bZ κ z) bZ := by
-  induction bZ with
-  | zero => exact .pure _ 0
-  | succ k ih =>
-    exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inr q))).bind fun _ => ih).mono (by omega)
-
-private theorem gmwRepeatAdvEnv_hasMinDummySteps (n wIn wOut : ℕ) (q : GMWAuthRealQ n wIn)
-    (bZ κ : ℕ) (z : List Bool) :
-    HasMinDummySteps (gmwRepeatAdvEnv n wIn wOut q bZ κ z) (4 * bZ) := by
-  induction bZ with
-  | zero => rfl
-  | succ k ih =>
-    intro _
-    change HasMinDummySteps (gmwRepeatAdvEnv n wIn wOut q k κ z) (4 * (k + 1) - 4)
-    simpa only [show 4 * (k + 1) - 4 = 4 * k by omega] using ih
-
-private theorem eval_exec_gmwRepeatAdvEnv {n wIn wOut : ℕ}
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
-    (Cset : Finset (Fin n)) (q : GMWAuthRealQ n wIn) (bZ κ : ℕ) (z : List Bool) :
-    (UC.exec (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _) Cset
-      (gmwRepeatAdvEnv n wIn wOut q bZ) κ z).eval = PMF.pure true := by
-  let M := corruptRouter Cset (maliciousGMWAuthProtocol n wIn wOut C κ Cset)
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  have htrue : ∀ k (s : M.State),
-      (Machine.closeEval (M.runFrom (gmwRepeatAdvEnv n wIn wOut q k κ z) s)).map Prod.fst =
-        PMF.pure true := by
-    intro k
-    induction k with
-    | zero => exact fun _ => by simp [gmwRepeatAdvEnv]
-    | succ k ih =>
-      intro s
-      rw [gmwRepeatAdvEnv, Machine.closeEval_runFrom, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, PMF.map_bind]
-      exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ => by
-        simpa only [Machine.closeEval_runFrom] using ih y.2
-  exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ => htrue bZ s
-
 /-- **Exact all-`bZ` real-side sharpness of `ucPullBridgeFuel bZ 1 = 4 * bZ + 1`:**
-`gmwRepeatAdvEnv n wIn wOut q bZ` makes at most `bZ` calls, times out (`PMF.pure none`) below
+`repeatPushProbeEnv q bZ` makes at most `bZ` calls, times out (`PMF.pure none`) below
 `ucPullBridgeFuel bZ 1` (advantage `1` against `(fsfe, maliciousGMWAuthSim)` at sufficient `fuel₂`),
 and completes with `PMF.pure (some true)` from `ucPullBridgeFuel bZ 1` on (advantage `0`). -/
 theorem maliciousGMWAuth_typedPush_fuel_sharpness (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     (Cset : Finset (Fin n)) (q : GMWAuthRealQ n wIn) (bZ κ : ℕ) (z : List Bool) :
-    let env := gmwRepeatAdvEnv n wIn wOut q bZ
+    let env : Environment n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
+        (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut) := repeatPushProbeEnv q bZ
     ucWithinCalls κ bZ ⟨Cset, env, z⟩ ∧
       (∀ fuel < ucPullBridgeFuel bZ 1,
         (run (ucTypedPushSystem (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _)
@@ -954,31 +802,23 @@ theorem maliciousGMWAuth_typedPush_fuel_sharpness (n wIn wOut : ℕ)
           (ucTypedPushGame (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
             (maliciousGMWAuthSim n wIn wOut C) (fun _ _ => fuel₂) ⟨Cset, env, z⟩ κ) = 0) := by
   intro env
-  have hcalls := gmwRepeatAdvEnv_isQueryBounded n wIn wOut q bZ κ z
-  have hZ : ProbOracleComp.IsQueryBounded (env κ z) bZ := hcalls.of_le fun u => by cases u <;> simp
-  have hlt : ∀ fuel < ucPullBridgeFuel bZ 1,
-      (run (ucTypedPushSystem (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _)
-        Cset env κ) z fuel).eval = PMF.pure none := fun fuel hf =>
-    eval_run_ucTypedPushSystem_dummy_eq_none _ Cset _ κ z
-      (gmwRepeatAdvEnv_hasMinDummySteps n wIn wOut q bZ κ z) (by
-        dsimp only [ucPullBridgeFuel] at hf
-        omega)
-  have hge : ∀ fuel, ucPullBridgeFuel bZ 1 ≤ fuel →
-      (run (ucTypedPushSystem (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _)
-        Cset env κ) z fuel).eval = PMF.pure (some true) := fun fuel hf => by
-    rw [eval_run_ucTypedPushSystem _ (dummyAdversary n _ _) Cset _ κ z hZ
-        (Machine.isExtQueryBounded_id _) hf,
-      eval_exec_gmwRepeatAdvEnv, PMF.pure_map]
+  have hcalls : ucWithinCalls κ bZ ⟨Cset, env, z⟩ :=
+    repeatPushProbeEnv_isQueryBounded q bZ κ z
+  have hZ : ProbOracleComp.IsQueryBounded (env κ z) bZ :=
+    ucWithinCalls_to_isQueryBounded hcalls
+  obtain ⟨hlt, hge⟩ :=
+    eval_run_repeatPushProbeEnv_dummy (maliciousGMWAuthProtocol n wIn wOut C) Cset q κ z bZ
   have hI : ∀ fuel₂, ucPullBridgeFuel bZ (gmwAuthSimExtBound Cset) ≤ fuel₂ →
       (run (ucTypedPushSystem (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
-        (maliciousGMWAuthSim n wIn wOut C) Cset env κ) z fuel₂).eval = PMF.pure (some true) :=
+        (maliciousGMWAuthSim n wIn wOut C) Cset (repeatPushProbeEnv q bZ) κ) z fuel₂).eval =
+        PMF.pure (some true) :=
     fun fuel₂ hf₂ => (eval_run_maliciousGMWAuth_dummy_typedPush_eq n wIn wOut C Cset env κ z
       hZ le_rfl hf₂).symm.trans (hge _ le_rfl)
   refine ⟨hcalls, hlt, hge, fun fuel₁ hf₁ fuel₂ hf₂ => ?_, fun fuel₁ hf₁ fuel₂ hf₂ => ?_⟩
-  · simp only [ucTypedPushGame, typedPushGame, eval_exec, hlt fuel₁ hf₁, hI fuel₂ hf₂,
+  · simp only [env, ucTypedPushGame, typedPushGame, eval_exec, hlt fuel₁ hf₁, hI fuel₂ hf₂,
       PMF.pure_map, Option.getD_none, Option.getD_some]
     exact Game.advantage_pure_of_ne (by decide)
-  · simp only [ucTypedPushGame, typedPushGame, eval_exec, hge fuel₁ hf₁, hI fuel₂ hf₂,
+  · simp only [env, ucTypedPushGame, typedPushGame, eval_exec, hge fuel₁ hf₁, hI fuel₂ hf₂,
       PMF.pure_map, Option.getD_some, Game.advantage_self]
 
 end AbortAndSharpness
@@ -1038,7 +878,7 @@ private example
 private example
     (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
       (SFEBackdoor 2) (SFEBackdoorReply 2) (GMWAuthRealQ 2 1) (GMWAuthRealR 2 1))
-    {tS : ℕ} (hS : (S 0 ∅).IsExtQueryBounded tS) (fuel₂ : ℕ → List Bool → ℕ) :
+    (fuel₂ : ℕ → List Bool → ℕ) :
     let P := maliciousGMWAuthProtocol 2 1 1 gmwTypedPushAnd2
     let qH := gmwHonestEnvQueries 2 1 1 gmwTypedPushAnd2 0
     let qP : GMWAuthRealQ 2 1 := .inr (.inl ())
@@ -1047,9 +887,9 @@ private example
         (ucTypedPushGame P (dummyAdversary 2 _ _) fun _ _ => ucPullBridgeFuel qH 1)
         (ucTypedPushGame (fsfe gWrong).toProtocol S fuel₂)
         ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) ∧
-      (run (ucTypedPushSystem P (dummyAdversary 2 _ _) {0} (gmwRepeatAdvEnv 2 1 1 qP 2) 0) []
+      (run (ucTypedPushSystem P (dummyAdversary 2 _ _) {0} (repeatPushProbeEnv qP 2) 0) []
         8).eval = PMF.pure none ∧
-      (run (ucTypedPushSystem P (dummyAdversary 2 _ _) {0} (gmwRepeatAdvEnv 2 1 1 qP 2) 0) []
+      (run (ucTypedPushSystem P (dummyAdversary 2 _ _) {0} (repeatPushProbeEnv qP 2) 0) []
         9).eval = PMF.pure (some true) := by
   intro P qH qP gWrong
   have hne : gWrong (fun _ _ => true) (0 : Fin 2) ≠
@@ -1059,7 +899,7 @@ private example
     maliciousGMWAuth_typedPush_fuel_sharpness 2 1 1 gmwTypedPushAnd2 {0} qP 2 0 []
   exact ⟨not_indistinguishableWithin_maliciousGMWAuth_wrongSFE_typedPush gmwTypedPushAnd2 gWrong S
       (fun _ _ => true) 0 hne [] (r := qH)
-      (maliciousGMWAuthHonestEnv_isQueryBounded 2 1 1 gmwTypedPushAnd2 _ 0 0 []) hS le_rfl
+      (maliciousGMWAuthHonestEnv_isQueryBounded 2 1 1 gmwTypedPushAnd2 _ 0 0 []) le_rfl
       (by norm_num),
     hlt 8 (by decide), hge 9 (by decide)⟩
 

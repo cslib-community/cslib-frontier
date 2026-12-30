@@ -73,11 +73,11 @@ register_result "uc-typedpush-otc-concrete" where
     budget qA κ * max 1 (gmwAuthSimExtBound Cset) for dynHybridSim); (4) honest-run completion \
     of maliciousGMWAuthHonestEnv to PMF.pure (some true) on both real (ucPullBridgeFuel _ 1) and \
     ideal (ucPullBridgeFuel _ 2, independent of n) runs, plus exact advantage = 1 wrong-circuit \
-    separation against every external-query-bounded simulator and arbitrary ideal fuel schedule \
-    fuel₂; and (5) exact single-step fuel sharpness of gmwAbortEnv (timeout for fuel ≤ 6, \
+    separation against every simulator (with no query-bound assumption) and arbitrary ideal fuel \
+    schedule fuel₂; and (5) exact single-step fuel sharpness of gmwAbortEnv (timeout for fuel ≤ 6, \
     completion to PMF.pure (some true) for fuel ≥ 7), advantage = 1 separation against every \
     0-external-query simulator at fuel₁ ≥ 7 and arbitrary ideal fuel₂, and exact all-bZ real-side \
-    sharpness of ucPullBridgeFuel bZ 1 = 4 * bZ + 1 via gmwRepeatAdvEnv. Model boundary and \
+    sharpness of ucPullBridgeFuel bZ 1 = 4 * bZ + 1 via repeatPushProbeEnv. Model boundary and \
     limitations: quantifies strictly over embedded pull-model wrappers in ucTypedPushSystem, not \
     arbitrary native PushComponent adversaries or EnvComponent environments, and claims no \
     equivalence with polynomial-time interactive Turing machine UC; fixed n-party, static \

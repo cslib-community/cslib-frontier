@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 
 /-!
@@ -46,8 +47,10 @@ oracle query and private random sample** on every execution path (unlike
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_absorbDynHybrid_concrete`,
-  `Cslib.Crypto.Protocols.UC.isQueryBounded_dynSessionHopEnv_concrete`: pointwise concrete
-  call-budget transfers for `absorbDynHybrid` and `dynSessionHopEnv`.
+  `Cslib.Crypto.Protocols.UC.isQueryBounded_dynSessionHopEnv_concrete`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_dynHybridSim`: pointwise concrete call-budget
+  transfers for `absorbDynHybrid` and `dynSessionHopEnv`, and external-only query-budget transfer
+  for `dynHybridSim`.
 * `Cslib.Crypto.Protocols.UC.indistinguishableWithin_composeDyn_dummy_of_routerBound`:
   router-bounded `(b + 1) * ε` concrete dynamic multi-session composition indexed by call bound `b`.
 * `Cslib.Crypto.Protocols.UC.indistinguishableWithin_composeDyn_dummy`,
@@ -140,6 +143,43 @@ theorem isQueryBounded_dynSessionHopEnv_concrete {SID : Type} [DecidableEq SID]
       (SSP.isQueryBounded_link_allocMachine b _ hb)
   · simp only [hcond, ↓reduceIte]
     exact OracleComp.IsCostBounded.pure false _
+
+/-- Wrapping a single-session simulator `S` in `dynHybridSim` preserves external-only query bounds
+up to `max tS 1`: forwarded outer-party and outer-network queries each issue `1` external query, and
+lazy first-touch initialization of `(S κ C).init` draws only private coins (`0` external queries).
+-/
+theorem isExtQueryBounded_dynHybridSim {SID : Type} [DecidableEq SID]
+    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    {κ tS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded tS) :
+    (dynHybridSim (SID := SID) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      S κ C).IsExtQueryBounded (max tS 1) := by
+  intro q s
+  match q with
+  | .inl _ | .inr (.outer _) =>
+    dsimp only [dynHybridSim, dynHybridSimMachine, StateT.run, StateT.lift]
+    simp only [bind_pure_comp, Functor.map_map]
+    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)).mono (le_max_right tS 1)
+  | .inr (.sub sid sq) =>
+    let emb : RoutedNetR SubOut NR₁ × (S κ C).State →
+        RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) × (SID → Option (S κ C).State) :=
+      fun x => (.inr (.inr x.1), Function.update s sid (some x.2))
+    have hstep (st : (S κ C).State) :
+        ProbOracleComp.IsQueryBounded (liftDynSubNet (In := In) (Out := Out) (NetQ := NetQ)
+          (NetR := NetR) sid (emb <$> ((S κ C).handle sq).run st)) (max tS 1) := by
+      rw [liftDynSubNet, OracleComp.interpret_map]
+      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (((hS sq st).interpret fun
+        | .inl _ => OracleComp.IsCostBounded.query _
+        | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+            (ProbOracleComp.IsQueryBounded.query _)).mono (le_max_left tS 1))
+    dsimp only [dynHybridSim, dynHybridSimMachine, StateT.run]
+    cases s sid with
+    | some st =>
+      simp only [pure_bind]
+      exact hstep st
+    | none =>
+      exact ((ProbOracleComp.IsQueryBounded.sample (S κ C).init).bind hstep).mono (by omega)
 
 /-! ### Concrete dynamic multi-session composition via `Game.IndistinguishableWithin` -/
 
