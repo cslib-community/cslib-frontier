@@ -45,18 +45,15 @@ theorem Backward.iterate (B : A.Backward f) (hi : i < D) {k : ℕ} (hk : k ≤ A
     rw [Function.iterate_succ_apply']
     exact ⟨g.trans hg, by omega⟩
 
-theorem anchor_info (A : Layout D R) (hi : i < D) (h : ℕ) :
-    A.group (A.anchor h i) = A.group i ∧ A.pos (A.anchor h i) = (A.node h i).start h :=
-  A.inverse _ _ (A.anchor_lt hi h)
-
 theorem Backward.anchor_next (B : A.Backward f) (hi : i < D) (h : ℕ) :
     A.anchor (h + 1) i =
       if A.side h i then f^[2 ^ h] (A.anchor h i) else A.anchor h i := by
   split
   · rename_i hb
-    obtain ⟨hg, hp⟩ := A.anchor_info hi h
-    rw [← A.node_eq, hb, Node.start_right] at hp
     have hl := A.anchor_lt hi h
+    obtain ⟨hg, hp⟩ : A.group (A.anchor h i) = A.group i ∧
+        A.pos (A.anchor h i) = (A.node h i).start h := A.inverse _ _ hl
+    rw [← A.node_eq, hb, Node.start_right] at hp
     obtain ⟨fg, fp⟩ := B.iterate hl (show 2 ^ h ≤ A.pos (A.anchor h i) by omega)
     have eq : A.pos (f^[2 ^ h] (A.anchor h i)) = (A.node (h + 1) i).start (h + 1) := by
       omega
@@ -70,7 +67,7 @@ theorem Backward.anchor_next (B : A.Backward f) (hi : i < D) (h : ℕ) :
 @[expose] def RightSlot (A : Layout D R) (h i : ℕ) : Prop :=
   A.side h i = true ∧ A.anchor h i = i
 
-theorem RightSlot.value (H : A.RightSlot h i) :
+private theorem RightSlot.value (H : A.RightSlot h i) :
     A.first h ((A.node (h + 1) (A.anchor (h + 1) i)).child true) = i := by
   have val : A.first h ((A.node (h + 1) i).child true) = i :=
     (ite_eq_left H.1).symm.trans ((A.anchor_step h i).symm.trans H.2)

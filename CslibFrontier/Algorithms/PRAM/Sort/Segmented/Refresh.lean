@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Cross
-public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Sampling
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Sampling
 
 /-!
 # Refreshing child cuts

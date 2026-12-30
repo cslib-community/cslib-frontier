@@ -7,8 +7,9 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Geometry
 public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Pipeline
-public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Representatives
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Representatives
 
 /-!
 # Segmented sorting by backward links

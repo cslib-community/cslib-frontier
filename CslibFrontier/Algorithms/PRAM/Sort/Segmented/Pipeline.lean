@@ -7,8 +7,10 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Join
-public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Refresh
+public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Routes
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Join
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Refresh
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Sampling
 
 /-!
 # The segmented Cole pipeline

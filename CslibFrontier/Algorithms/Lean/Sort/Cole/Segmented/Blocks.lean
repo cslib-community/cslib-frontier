@@ -43,7 +43,7 @@ theorem count_sample (B : Finset ℕ) (x : ℕ) {d : ℕ} (hd : 0 < d) :
 
 namespace Layout
 
-variable {D R h s i x : ℕ} {n : Node} {b : Bool} (A : Layout D R)
+variable {D R h s i : ℕ} {n : Node} (A : Layout D R)
 
 /-- The working set at height `h` and stage `s`. -/
 @[expose] def work (h s : ℕ) (n : Node) : Finset ℕ :=
@@ -152,10 +152,6 @@ theorem disjoint (hn : n.Fits R (h + 1)) (s : ℕ) (b : Bool) :
   · exact hd.2.2.mono (sub false) (sub true)
   · exact hd.2.2.symm.mono (sub true) (sub false)
 
-theorem side_eq (hn : n.Fits R (h + 1)) (hx : x ∈ A.sent h s (n.child b)) :
-    A.node (h + 1) (x % D) = n ∧ A.side h (x % D) = b :=
-  A.parent_of_node (A.key_of_mem (hn.child b) (A.sent_all _ _ _ hx)).2.2
-
 theorem active_iff (hi : i < D) (hh : h < R) :
     A.key i ∈ A.work (h + 1) (s + 1) (A.node (h + 1) i) ↔
       A.key i ∈ A.sent h s (A.node h i) := by
@@ -163,7 +159,7 @@ theorem active_iff (hi : i < D) (hh : h < R) :
   rw [work_step _ _ _ _ (A.side h i), A.node_eq, mem_union]
   refine or_iff_left ?_
   intro H
-  have hs := (A.side_eq hn H).2
+  have hs := (A.parent_of_node (A.key_of_mem (hn.child _) (A.sent_all _ _ _ H)).2.2).2
   rw [A.decode _ hi] at hs
   revert hs
   cases A.side h i <;> decide
