@@ -69,30 +69,22 @@ the index). All definitions and results are original library infrastructure.
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.Realizes.satSub`: general-work and zero-work
   exact-basis realizations of `forRangeFold` and `satSubProg`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeWire`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storePureWire`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storePureUnit`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.storePureConst`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeBind₀`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeBranchEq`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeBranchLt`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeBranchEqConst`: generic zero-work
-  `Store.Realizes` wiring, pure, sequencing, and branching combinators over `WordEncoding`.
+  `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeBind₀`: generic zero-work `Store.Realizes`
+  wiring, constant, and sequencing combinators over `WordEncoding`.
 
 ## Implementation notes
 
-Thin base-case, peak, `StoreTriple`, and `satSubProg` helpers:
+Thin base-case, `StoreTriple`, and `satSubProg` helpers:
 `Cslib.DataStructure.WordRAM.AddressSpace.Store.whileFuel_of_not` (immediate exit when the guard is
 false), `Cslib.DataStructure.WordRAM.AddressSpace.Store.forRangeFoldWork_zero` (zero work for an
-empty range), `Cslib.DataStructure.WordRAM.AddressSpace.Store.clientState_frontier_le_peak`
-(frontier bounded above by `peak`), `Cslib.DataStructure.WordRAM.AddressSpace.Store.peak_bind_pure`
-(trailing `pure ∘ f` preserves `peak`),
-`Cslib.DataStructure.WordRAM.AddressSpace.Store.storeTriple_bind_same` (single-footprint sequential
-`StoreTriple` bind), `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeTriple_bind_client`
+empty range), `Cslib.DataStructure.WordRAM.AddressSpace.Store.storeTriple_bind_same`
+(single-footprint sequential `StoreTriple` bind),
+`Cslib.DataStructure.WordRAM.AddressSpace.Store.storeTriple_bind_client`
 (width-zero client-state `StoreTriple` bind),
 `Cslib.DataStructure.WordRAM.AddressSpace.Store.post_of_storeTriple`
-(width-zero postcondition extraction),
-`Cslib.DataStructure.WordRAM.AddressSpace.Store.satSubProg_eq`, and
-`Cslib.DataStructure.WordRAM.AddressSpace.Store.satSubProg_peak`.
+(width-zero postcondition extraction), and
+`Cslib.DataStructure.WordRAM.AddressSpace.Store.satSubProg_eq`.
 -/
 
 public section
@@ -163,21 +155,12 @@ theorem whileFuel_of_not (d : δ) (n : ℕ) (a : α) (hg : ¬guard d a) :
 
 end WhileSource
 
-/-- Every port frontier in `(spec σ 0).clientState s p` is bounded above by `peak p s`. -/
-theorem clientState_frontier_le_peak {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
+private theorem clientState_frontier_le_peak {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
     {α : Type} (p : Prog σ α) (s : AddressSpaceStore ι) (t : ι) :
     ((spec σ 0).clientState s p t).frontier ≤ peak p s t := by
   induction p generalizing s with
   | pure _ => exact le_rfl
   | liftBind o k ih => exact (ih (step s o).2 (step s o).1).trans (Nat.le_max_right _ _)
-
-/-- Trailing `pure ∘ f` preserves `peak`. -/
-theorem peak_bind_pure {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {α β : Type} (p : Prog σ α) (f : α → β) (s : AddressSpaceStore ι) (q : ι) :
-    peak (p >>= fun x => pure (f x)) s q = peak p s q := by
-  change peak (p.bind fun x => pure (f x)) s q = peak p s q
-  rw [peak_bind]
-  exact Nat.max_eq_left (clientState_frontier_le_peak p s q)
 
 /-- Fixed-footprint sequential `StoreTriple` composition. -/
 theorem storeTriple_bind_same {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
@@ -231,14 +214,6 @@ theorem satSubProg_eq {ι : Type u} {σ : AddressSpaceSig ι} (a b : ℕ) :
   by_cases h : b < a
   · simp only [satSubProg, ite_eq_left h]
   · simp only [satSubProg, ite_eq_right h, Nat.sub_eq_zero_of_le (Nat.le_of_not_lt h)]
-
-/-- `satSubProg` never allocates above the current frontier. -/
-theorem satSubProg_peak {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    (x : ℕ × ℕ) (s : AddressSpaceStore ι) (q : ι) :
-    peak (satSubProg (σ := σ) x) s q = (s q).frontier := by
-  rcases x with ⟨a, b⟩
-  rw [satSubProg_eq]
-  rfl
 
 private theorem whileFuel_storeTriple_aux {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
     {δ α : Type} {guard : δ → α → Prop} [∀ d a, Decidable (guard d a)]
@@ -1120,20 +1095,6 @@ theorem storeWire {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
       (fun w e s => safe w (fn e) s) (fun _ _ => 0) :=
   h.reindex fn WordEncoding.encode wf.ix wf.encode_eq
 
-/-- Zero-work `Store.Realizes` for returning a wired value `pure (fn e)`. -/
-theorem storePureWire {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {ε α : Type} [WordEncoding ε] [WordEncoding α] {fn : ε → α} (wf : Wire fn) :
-    Realizes σ .exact (fun e => (pure (fn e) : Prog σ α))
-      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
-  Realizes.of_pure_bounded wf.pureBounded
-
-/-- Zero-work `Store.Realizes` for `pure ()` in any `WordEncoding` environment. -/
-theorem storePureUnit {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {ε : Type} [WordEncoding ε] :
-    Realizes σ .exact (fun _ : ε => (pure () : Prog σ Unit))
-      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
-  Realizes.of_pure_bounded Wire.pureUnitBounded
-
 /-- Zero-work `Store.Realizes` for returning a compile-time constant `c`. -/
 theorem storePureConst {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
     {ε : Type} [WordEncoding ε] (c : ℕ) :
@@ -1156,67 +1117,6 @@ theorem storeBind₀ {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
           ((spec σ 0).clientState s (p d)))
       (fun _ _ => 0) :=
   (hP.bind hQ).mono_mul 1 fun _ _ => by omega
-
-private theorem storeBranch {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
-    (c : Cond (WordEncoding.width ε)) (rel : ℕ → ℕ → Prop)
-    [∀ x y, Decidable (rel x y)]
-    (hc : ∀ v, test c v ↔ rel (v (wa.ix 0)) (v (wb.ix 0)))
-    {pos neg : ε → Prog σ α} {safePos safeNeg : ℕ → ε → AddressSpaceStore ι → Prop}
-    (hp : Realizes σ .exact pos WordEncoding.encode WordEncoding.encode safePos (fun _ _ => 0))
-    (hn : Realizes σ .exact neg WordEncoding.encode WordEncoding.encode safeNeg (fun _ _ => 0)) :
-    Realizes σ .exact (fun e => if rel (a e) (b e) then pos e else neg e)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => if rel (a e) (b e) then safePos w e s else safeNeg w e s) (fun _ _ => 0) := by
-  have htest (e : ε) : test c (WordEncoding.encode e) ↔ rel (a e) (b e) := by
-    rw [hc, wa.encode_word, wb.encode_word]
-  exact ((Realizes.branch₀ c hp hn).congr
-    (fun e => if_congr (htest e) rfl rfl)).consequence_valid
-    (fun _ e _ _ _ _ h => by simpa only [htest e] using h)
-
-/-- Conditional `Store.Realizes` on `a e = b e` between wired `ℕ` registers. -/
-theorem storeBranchEq {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
-    {pos neg : ε → Prog σ α} {safePos safeNeg : ℕ → ε → AddressSpaceStore ι → Prop}
-    (hp : Realizes σ .exact pos WordEncoding.encode WordEncoding.encode safePos (fun _ _ => 0))
-    (hn : Realizes σ .exact neg WordEncoding.encode WordEncoding.encode safeNeg (fun _ _ => 0)) :
-    Realizes σ .exact (fun e => if a e = b e then pos e else neg e)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => if a e = b e then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
-  storeBranch wa wb (.eq (wa.ix 0) (wb.ix 0)) Eq (fun _ => Iff.rfl) hp hn
-
-/-- Conditional `Store.Realizes` on `a e < b e` between wired `ℕ` registers. -/
-theorem storeBranchLt {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
-    {pos neg : ε → Prog σ α} {safePos safeNeg : ℕ → ε → AddressSpaceStore ι → Prop}
-    (hp : Realizes σ .exact pos WordEncoding.encode WordEncoding.encode safePos (fun _ _ => 0))
-    (hn : Realizes σ .exact neg WordEncoding.encode WordEncoding.encode safeNeg (fun _ _ => 0)) :
-    Realizes σ .exact (fun e => if a e < b e then pos e else neg e)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => if a e < b e then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
-  storeBranch wa wb (.lt (wa.ix 0) (wb.ix 0)) LT.lt (fun _ => Iff.rfl) hp hn
-
-/-- Conditional `Store.Realizes` on `a e = c` for a wired `ℕ` register and constant `c`. -/
-theorem storeBranchEqConst {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {a : ε → ℕ} (wa : Wire a) (c : ℕ)
-    {pos neg : ε → Prog σ α} {safePos safeNeg : ℕ → ε → AddressSpaceStore ι → Prop}
-    (hp : Realizes σ .exact pos WordEncoding.encode WordEncoding.encode safePos (fun _ _ => 0))
-    (hn : Realizes σ .exact neg WordEncoding.encode WordEncoding.encode safeNeg (fun _ _ => 0)) :
-    Realizes σ .exact (fun e => if a e = c then pos e else neg e)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => Fits w c ∧ if a e = c then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
-  Realizes.consequence_valid
-    ((storeBind₀ (storePureConst (σ := σ) (ε := ε) c)
-      (storeBranchEq (wa.comp Wire.fst) Wire.snd
-        (storeWire Wire.fst hp) (storeWire Wire.fst hn))).congr
-      (fun _ => rfl))
-    (fun _ e s _ _ _ ⟨hc, hs⟩ => by
-      rw [StateTransitionSpec.clientResult_pure, StateTransitionSpec.clientState_pure]
-      exact ⟨hc, hs⟩)
 
 /-- Boundary witness at `w = 0` and `n = 0`: `forRangeFold` is safe even under a `False` body
 precondition and returns the initial accumulator at zero store cost. -/

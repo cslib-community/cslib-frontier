@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Succinct.WordRAM.RandomSwap
 public import CslibFrontier.DataStructure.Succinct.WordRAM.RandomSwap.OpsHelpers
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.RealizeLoop
 import CslibFrontier.DataStructure.Succinct.RandomSwap.Resize
-import CslibFrontier.Tactic.RealizeStore
 
 /-!
 # Generic `resizeClient` Implementation for Word-RAM Random-Swap
@@ -33,10 +32,8 @@ and results are original formalization infrastructure.
 * `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps`,
   `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps.Safe`,
   `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps.RmwContract`,
-  `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps.Contract`,
-  `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps.PeakBound`,
-  `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps.Realized`: six-operation backend
-  bundle over `RmwOpArgs` and its contracts, peak bound, and zero-work realization bundle.
+  `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.SplitOps.Contract`: six-operation backend
+  bundle over `RmwOpArgs` and its simulation contracts.
 * `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.ResizeInfoArgs`,
   `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.encResizeInfoArgs`,
   `Cslib.DataStructure.Succinct.WordRAM.RandomSwap.unswapProg`,
@@ -167,71 +164,6 @@ structure Contract {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} {Ctx
     safe.releaseBit w ctx s ∧
       StoreTriple (σ := σ) w s (ops.releaseBit ctx) (opCost e .releaseBit) F fun _ s' =>
         Rep (SplitTape.step wCell e .releaseBit).1 s'
-
-/-- Per-port peak-frontier bound for `SplitOps`. -/
-structure PeakBound {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι} {Ctx : Type}
-    (ops : SplitOps σ Ctx) (wCell : ℕ) (ctx : Ctx) (maxTotal maxWords maxBits : ℕ)
-    (Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop)
-    (q : ι) (bound : ℕ) : Prop where
-  /-- Represented states within tape caps satisfy `(s q).frontier ≤ bound`. -/
-  frontier_le : ∀ e s, Rep e s → e.wordLen ≤ maxWords → e.bitLen ≤ maxBits →
-    (s q).frontier ≤ bound
-  /-- `rmwWord` keeps port `q`'s peak frontier at most `bound`. -/
-  rmwWord_le : ∀ e s i m v, Rep e s → e.wordLen ≤ maxWords → e.bitLen ≤ maxBits →
-    SplitTape.valid wCell e (.rmwWord i m v) →
-    Store.peak (ops.rmwWord (ctx, ⟨i, m, v⟩)) s q ≤ bound
-  /-- `rmwBit` keeps port `q`'s peak frontier at most `bound`. -/
-  rmwBit_le : ∀ e s p m v, Rep e s → e.wordLen ≤ maxWords → e.bitLen ≤ maxBits →
-    SplitTape.valid wCell e (.rmwBit p m v) →
-    Store.peak (ops.rmwBit (ctx, ⟨p, m, v⟩)) s q ≤ bound
-  /-- `allocWord` keeps port `q`'s peak frontier at most `bound`. -/
-  allocWord_le : ∀ e s, Rep e s → e.totalBits + wCell ≤ maxTotal →
-    e.wordLen + 1 ≤ maxWords → e.bitLen ≤ maxBits →
-    Store.peak (ops.allocWord ctx) s q ≤ bound
-  /-- `releaseWord` keeps port `q`'s peak frontier at most `bound`. -/
-  releaseWord_le : ∀ e s, Rep e s → e.wordLen ≤ maxWords → e.bitLen ≤ maxBits →
-    SplitTape.valid wCell e .releaseWord →
-    Store.peak (ops.releaseWord ctx) s q ≤ bound
-  /-- `allocBit` keeps port `q`'s peak frontier at most `bound`. -/
-  allocBit_le : ∀ e s, Rep e s → SplitTape.valid wCell e .allocBit →
-    e.totalBits + 1 ≤ maxTotal → e.wordLen ≤ maxWords → e.bitLen + 1 ≤ maxBits →
-    Store.peak (ops.allocBit ctx) s q ≤ bound
-  /-- `releaseBit` keeps port `q`'s peak frontier at most `bound`. -/
-  releaseBit_le : ∀ e s, Rep e s → e.wordLen ≤ maxWords → e.bitLen ≤ maxBits →
-    SplitTape.valid wCell e .releaseBit →
-    Store.peak (ops.releaseBit ctx) s q ≤ bound
-
-/-- Zero-work `Store.Realizes` bundle for `SplitOps`. -/
-structure Realized {ι : Type u} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {Ctx : Type} [WordEncoding Ctx] (ops : SplitOps σ Ctx) (safe : Safe ι Ctx) : Prop where
-  /-- Zero-work realization of `rmwWord`. -/
-  rmwWord : Store.Realizes σ .exact ops.rmwWord WordEncoding.encode WordEncoding.encode
-    safe.rmwWord (fun _ _ => 0)
-  /-- Zero-work realization of `rmwBit`. -/
-  rmwBit : Store.Realizes σ .exact ops.rmwBit WordEncoding.encode WordEncoding.encode
-    safe.rmwBit (fun _ _ => 0)
-  /-- Zero-work realization of `allocWord`. -/
-  allocWord : Store.Realizes σ .exact ops.allocWord WordEncoding.encode WordEncoding.encode
-    safe.allocWord (fun _ _ => 0)
-  /-- Zero-work realization of `releaseWord`. -/
-  releaseWord : Store.Realizes σ .exact ops.releaseWord WordEncoding.encode WordEncoding.encode
-    safe.releaseWord (fun _ _ => 0)
-  /-- Zero-work realization of `allocBit`. -/
-  allocBit : Store.Realizes σ .exact ops.allocBit WordEncoding.encode WordEncoding.encode
-    safe.allocBit (fun _ _ => 0)
-  /-- Zero-work realization of `releaseBit`. -/
-  releaseBit : Store.Realizes σ .exact ops.releaseBit WordEncoding.encode WordEncoding.encode
-    safe.releaseBit (fun _ _ => 0)
-  /-- Positive store cost on safe `rmwBit` calls. -/
-  rmwBit_cost : ∀ w x s, safe.rmwBit w x s → 1 ≤ Store.cost (ops.rmwBit x) s
-  /-- Positive store cost on safe `allocWord` calls. -/
-  allocWord_cost : ∀ w x s, safe.allocWord w x s → 1 ≤ Store.cost (ops.allocWord x) s
-  /-- Positive store cost on safe `releaseWord` calls. -/
-  releaseWord_cost : ∀ w x s, safe.releaseWord w x s → 1 ≤ Store.cost (ops.releaseWord x) s
-  /-- Positive store cost on safe `allocBit` calls. -/
-  allocBit_cost : ∀ w x s, safe.allocBit w x s → 1 ≤ Store.cost (ops.allocBit x) s
-  /-- Positive store cost on safe `releaseBit` calls. -/
-  releaseBit_cost : ∀ w x s, safe.releaseBit w x s → 1 ≤ Store.cost (ops.releaseBit x) s
 
 end SplitOps
 
@@ -505,6 +437,204 @@ private theorem splitProg_bind_unit {α : Type} {w wCell : ℕ} {s : AddressSpac
   rw [hr.1]
   simpa only [StateTransitionSpec.clientState_bind] using hq s' hr.2
 
+private theorem rmwWord_bind_res {α : Type} {w wCell i m v : ℕ} {ctx : Ctx}
+    {F : StoreFootprint ι} {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : ℕ → Store.Prog σ α} {qs : ℕ → SplitTape.Prog α}
+    (hc : ops.RmwContract safe w wCell ctx F opCost Rep) (hrep : Rep e s)
+    (hv : SplitTape.valid wCell e (.rmwWord i m v))
+    (hq : ∀ s', Rep (SplitTape.step wCell e (.rmwWord i m v)).1 s' →
+      StoreTriple (σ := σ) w s' (q (SplitTape.step wCell e (.rmwWord i m v)).2)
+        ((SplitTape.spec wCell).totalCost opCost (SplitTape.step wCell e (.rmwWord i m v)).1
+          ((SplitTape.spec wCell).clientHistory (SplitTape.step wCell e (.rmwWord i m v)).1
+            (qs (SplitTape.step wCell e (.rmwWord i m v)).2)))
+        F fun r s'' =>
+          r = (SplitTape.spec wCell).clientResult (SplitTape.step wCell e (.rmwWord i m v)).1
+              (qs (SplitTape.step wCell e (.rmwWord i m v)).2) ∧
+            Rep ((SplitTape.spec wCell).clientState (SplitTape.step wCell e (.rmwWord i m v)).1
+              (qs (SplitTape.step wCell e (.rmwWord i m v)).2)) s'') :
+    StoreTriple (σ := σ) w s (ops.rmwWord (ctx, ⟨i, m, v⟩) >>= q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e (SplitTape.call (.rmwWord i m v) >>= qs)))
+      F fun r s'' =>
+        r = (SplitTape.spec wCell).clientResult e (SplitTape.call (.rmwWord i m v) >>= qs) ∧
+          Rep ((SplitTape.spec wCell).clientState e (SplitTape.call (.rmwWord i m v) >>= qs)) s'' :=
+  splitCall_bind_res (hc.rmwWord_ok e s i m v hrep hv).2 hq
+
+private theorem rmwWord_bind {w wCell i m v : ℕ} {ctx : Ctx} {F : StoreFootprint ι}
+    {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : ℕ → Store.Prog σ Unit} {qs : ℕ → SplitTape.Prog Unit}
+    (hc : ops.RmwContract safe w wCell ctx F opCost Rep) (hrep : Rep e s)
+    (hv : SplitTape.valid wCell e (.rmwWord i m v))
+    (hq : ∀ s', Rep (SplitTape.step wCell e (.rmwWord i m v)).1 s' →
+      StoreTriple (σ := σ) w s' (q (SplitTape.step wCell e (.rmwWord i m v)).2)
+        ((SplitTape.spec wCell).totalCost opCost (SplitTape.step wCell e (.rmwWord i m v)).1
+          ((SplitTape.spec wCell).clientHistory (SplitTape.step wCell e (.rmwWord i m v)).1
+            (qs (SplitTape.step wCell e (.rmwWord i m v)).2)))
+        F fun _ s'' => Rep ((SplitTape.spec wCell).clientState
+          (SplitTape.step wCell e (.rmwWord i m v)).1
+          (qs (SplitTape.step wCell e (.rmwWord i m v)).2)) s'') :
+    StoreTriple (σ := σ) w s (ops.rmwWord (ctx, ⟨i, m, v⟩) >>= q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e (SplitTape.call (.rmwWord i m v) >>= qs)))
+      F fun _ s'' =>
+        Rep ((SplitTape.spec wCell).clientState e (SplitTape.call (.rmwWord i m v) >>= qs)) s'' :=
+  splitCall_bind (hc.rmwWord_ok e s i m v hrep hv).2 hq
+
+private theorem rmwWord_pure {w wCell i m v : ℕ} {ctx : Ctx} {F : StoreFootprint ι}
+    {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    (hc : ops.RmwContract safe w wCell ctx F opCost Rep) (hrep : Rep e s)
+    (hv : SplitTape.valid wCell e (.rmwWord i m v)) :
+    StoreTriple (σ := σ) w s (ops.rmwWord (ctx, ⟨i, m, v⟩) >>= fun _ => pure ())
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e
+          (SplitTape.call (.rmwWord i m v) >>= fun _ => pure ())))
+      F fun _ s' => Rep ((SplitTape.spec wCell).clientState e
+        (SplitTape.call (.rmwWord i m v) >>= fun _ => pure ())) s' :=
+  rmwWord_bind hc hrep hv fun _ hs => StoreTriple.pure hs
+
+private theorem rmwBit_bind {w wCell p m v : ℕ} {ctx : Ctx} {F : StoreFootprint ι}
+    {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : ℕ → Store.Prog σ Unit} {qs : ℕ → SplitTape.Prog Unit}
+    (hc : ops.RmwContract safe w wCell ctx F opCost Rep) (hrep : Rep e s)
+    (hv : SplitTape.valid wCell e (.rmwBit p m v))
+    (hq : ∀ s', Rep (SplitTape.step wCell e (.rmwBit p m v)).1 s' →
+      StoreTriple (σ := σ) w s' (q (SplitTape.step wCell e (.rmwBit p m v)).2)
+        ((SplitTape.spec wCell).totalCost opCost (SplitTape.step wCell e (.rmwBit p m v)).1
+          ((SplitTape.spec wCell).clientHistory (SplitTape.step wCell e (.rmwBit p m v)).1
+            (qs (SplitTape.step wCell e (.rmwBit p m v)).2)))
+        F fun _ s'' => Rep ((SplitTape.spec wCell).clientState
+          (SplitTape.step wCell e (.rmwBit p m v)).1
+          (qs (SplitTape.step wCell e (.rmwBit p m v)).2)) s'') :
+    StoreTriple (σ := σ) w s (ops.rmwBit (ctx, ⟨p, m, v⟩) >>= q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e (SplitTape.call (.rmwBit p m v) >>= qs)))
+      F fun _ s'' =>
+        Rep ((SplitTape.spec wCell).clientState e (SplitTape.call (.rmwBit p m v) >>= qs)) s'' :=
+  splitCall_bind (hc.rmwBit_ok e s p m v hrep hv).2 hq
+
+private theorem allocWord_bind {w wCell maxTotal : ℕ} {ctx : Ctx} {F : StoreFootprint ι}
+    {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : Store.Prog σ Unit} {qs : SplitTape.Prog Unit}
+    (hc : ops.Contract safe w wCell ctx maxTotal F opCost Rep) (hrep : Rep e s)
+    (hpk : e.totalBits + wCell ≤ maxTotal)
+    (hq : ∀ s', Rep (SplitTape.step wCell e .allocWord).1 s' →
+      StoreTriple (σ := σ) w s' q
+        ((SplitTape.spec wCell).totalCost opCost (SplitTape.step wCell e .allocWord).1
+          ((SplitTape.spec wCell).clientHistory (SplitTape.step wCell e .allocWord).1 qs))
+        F fun _ s'' => Rep ((SplitTape.spec wCell).clientState
+          (SplitTape.step wCell e .allocWord).1 qs) s'') :
+    StoreTriple (σ := σ) w s (ops.allocWord ctx >>= fun _ => q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e (SplitTape.call .allocWord >>= fun _ => qs)))
+      F fun _ s'' => Rep ((SplitTape.spec wCell).clientState e
+        (SplitTape.call .allocWord >>= fun _ => qs)) s'' :=
+  splitCall_bind_unit (hc.allocWord_ok e s hrep hpk).2 hq
+
+private theorem releaseWord_bind {w wCell maxTotal : ℕ} {ctx : Ctx} {F : StoreFootprint ι}
+    {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : Store.Prog σ Unit} {qs : SplitTape.Prog Unit}
+    (hc : ops.Contract safe w wCell ctx maxTotal F opCost Rep) (hrep : Rep e s)
+    (hv : SplitTape.valid wCell e .releaseWord)
+    (hq : ∀ s', Rep (SplitTape.step wCell e .releaseWord).1 s' →
+      StoreTriple (σ := σ) w s' q
+        ((SplitTape.spec wCell).totalCost opCost (SplitTape.step wCell e .releaseWord).1
+          ((SplitTape.spec wCell).clientHistory (SplitTape.step wCell e .releaseWord).1 qs))
+        F fun _ s'' => Rep ((SplitTape.spec wCell).clientState
+          (SplitTape.step wCell e .releaseWord).1 qs) s'') :
+    StoreTriple (σ := σ) w s (ops.releaseWord ctx >>= fun _ => q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e (SplitTape.call .releaseWord >>= fun _ => qs)))
+      F fun _ s'' => Rep ((SplitTape.spec wCell).clientState e
+        (SplitTape.call .releaseWord >>= fun _ => qs)) s'' :=
+  splitCall_bind_unit (hc.releaseWord_ok e s hrep hv).2 hq
+
+private theorem rmwBits_bind_res {α : Type} {w wCell : ℕ} {a : RmwBitsArgs} {ctx : Ctx}
+    {F : StoreFootprint ι} {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : ℕ → Store.Prog σ α} {qs : ℕ → SplitTape.Prog α}
+    (hc : ops.RmwContract safe w wCell ctx F opCost Rep) (hrep : Rep e s)
+    (hv : (SplitTape.spec wCell).ValidHistory e
+      ((SplitTape.spec wCell).clientHistory e (SplitTape.rmwBits a.off a.len a.mask a.val)))
+    (hq : ∀ s', Rep ((SplitTape.spec wCell).clientState e
+        (SplitTape.rmwBits a.off a.len a.mask a.val)) s' →
+      StoreTriple (σ := σ) w s'
+        (q ((SplitTape.spec wCell).clientResult e
+          (SplitTape.rmwBits a.off a.len a.mask a.val)))
+        ((SplitTape.spec wCell).totalCost opCost
+          ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+          ((SplitTape.spec wCell).clientHistory
+            ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+            (qs ((SplitTape.spec wCell).clientResult e
+              (SplitTape.rmwBits a.off a.len a.mask a.val)))))
+        F fun r s'' =>
+          r = (SplitTape.spec wCell).clientResult
+              ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+              (qs ((SplitTape.spec wCell).clientResult e
+                (SplitTape.rmwBits a.off a.len a.mask a.val))) ∧
+            Rep ((SplitTape.spec wCell).clientState
+              ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+              (qs ((SplitTape.spec wCell).clientResult e
+                (SplitTape.rmwBits a.off a.len a.mask a.val)))) s'') :
+    StoreTriple (σ := σ) w s (rmwBitsProg ops.rmwBit (a, ctx) >>= q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e
+          (SplitTape.rmwBits a.off a.len a.mask a.val >>= qs)))
+      F fun r s'' =>
+        r = (SplitTape.spec wCell).clientResult e
+            (SplitTape.rmwBits a.off a.len a.mask a.val >>= qs) ∧
+          Rep ((SplitTape.spec wCell).clientState e
+            (SplitTape.rmwBits a.off a.len a.mask a.val >>= qs)) s'' :=
+  splitProg_bind_storeTriple
+    (rmwBitsProg_storeTriple (fun _ _ _ _ _ h' hv' => (hc.rmwBit_ok _ _ _ _ _ h' hv').2) hrep hv)
+    hq
+
+private theorem rmwBits_bind {w wCell : ℕ} {a : RmwBitsArgs} {ctx : Ctx}
+    {F : StoreFootprint ι} {opCost : SplitTape.State wCell → SplitOp → ℕ}
+    {Rep : SplitTape.State wCell → AddressSpaceStore ι → Prop}
+    {e : SplitTape.State wCell} {s : AddressSpaceStore ι}
+    {q : ℕ → Store.Prog σ Unit} {qs : ℕ → SplitTape.Prog Unit}
+    (hc : ops.RmwContract safe w wCell ctx F opCost Rep) (hrep : Rep e s)
+    (hv : (SplitTape.spec wCell).ValidHistory e
+      ((SplitTape.spec wCell).clientHistory e (SplitTape.rmwBits a.off a.len a.mask a.val)))
+    (hq : ∀ s', Rep ((SplitTape.spec wCell).clientState e
+        (SplitTape.rmwBits a.off a.len a.mask a.val)) s' →
+      StoreTriple (σ := σ) w s'
+        (q ((SplitTape.spec wCell).clientResult e
+          (SplitTape.rmwBits a.off a.len a.mask a.val)))
+        ((SplitTape.spec wCell).totalCost opCost
+          ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+          ((SplitTape.spec wCell).clientHistory
+            ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+            (qs ((SplitTape.spec wCell).clientResult e
+              (SplitTape.rmwBits a.off a.len a.mask a.val)))))
+        F fun _ s'' => Rep ((SplitTape.spec wCell).clientState
+          ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits a.off a.len a.mask a.val))
+          (qs ((SplitTape.spec wCell).clientResult e
+            (SplitTape.rmwBits a.off a.len a.mask a.val)))) s'') :
+    StoreTriple (σ := σ) w s (rmwBitsProg ops.rmwBit (a, ctx) >>= q)
+      ((SplitTape.spec wCell).totalCost opCost e
+        ((SplitTape.spec wCell).clientHistory e
+          (SplitTape.rmwBits a.off a.len a.mask a.val >>= qs)))
+      F fun _ s'' =>
+        Rep ((SplitTape.spec wCell).clientState e
+          (SplitTape.rmwBits a.off a.len a.mask a.val >>= qs)) s'' :=
+  splitProg_bind_unit
+    (rmwBitsProg_storeTriple (fun _ _ _ _ _ h' hv' => (hc.rmwBit_ok _ _ _ _ _ h' hv').2) hrep hv)
+    hq
+
 /-- `StoreTriple` simulation for `unswapProg`. -/
 theorem unswapProg_storeTriple {w K : ℕ} {a : SwapStageArgs} {sd : Seed a.wCell K}
     {ctx : Ctx} {F : StoreFootprint ι} {opCost : SplitTape.State a.wCell → SplitOp → ℕ}
@@ -538,29 +668,18 @@ theorem unswapProg_storeTriple {w K : ℕ} {a : SwapStageArgs} {sd : Seed a.wCel
     · simp only [ite_eq_left ((swapInfo_short_iff hinfo).mpr hsh), ite_eq_left hsh, hs1, hs2]
       simp only [hsh, ↓reduceIte, client_simps] at hv
       obtain ⟨hv1, hv2, hv3, hv4, -⟩ := hv
-      refine splitProg_bind_storeTriple
-        (rmwBitsProg_storeTriple (a := ⟨0, a.wCell, 0, 0⟩) hc.rmwBit_ok hrep hv1)
-        fun s1 hr1 => ?_
-      refine splitProg_bind_storeTriple
-        (rmwBitsProg_storeTriple (a := ⟨a.wCell, a.bitLen % a.wCell, 0, 0⟩) hc.rmwBit_ok hr1 hv2)
-        fun s2 hr2 => ?_
-      refine splitCall_bind_res (o := .rmwWord _ _ _)
-        (hc.rmwWord_ok _ s2 _ (2 ^ a.wCell - 1) _ hr2 hv3.1).2 fun s3 hr3 => ?_
-      refine splitCall_bind_res (o := .rmwWord _ _ _)
-        (hc.rmwWord_ok _ s3 _ (2 ^ (a.bitLen % a.wCell) - 1) _ hr3 hv4.1).2
-        fun s4 hr4 => StoreTriple.pure ?_
+      refine rmwBits_bind_res (a := ⟨0, a.wCell, 0, 0⟩) hc hrep hv1 fun _ hr1 =>
+        rmwBits_bind_res (a := ⟨a.wCell, a.bitLen % a.wCell, 0, 0⟩) hc hr1 hv2 fun _ hr2 =>
+          rmwWord_bind_res hc hr2 hv3.1 fun _ hr3 =>
+            rmwWord_bind_res hc hr3 hv4.1 fun _ hr4 => StoreTriple.pure ?_
       simp only [client_simps]
       exact ⟨trivial, hr4⟩
     · simp only [ite_eq_right (fun h => hsh ((swapInfo_short_iff hinfo).mp h)),
         ite_eq_right hsh, hs1]
       simp only [hsh, Bool.false_eq_true, ↓reduceIte, client_simps] at hv
       obtain ⟨hv1, hv2, -⟩ := hv
-      refine splitProg_bind_storeTriple
-        (rmwBitsProg_storeTriple (a := ⟨0, a.bitLen % a.wCell, 0, 0⟩) hc.rmwBit_ok hrep hv1)
-        fun s1 hr1 => ?_
-      refine splitCall_bind_res (o := .rmwWord _ _ _)
-        (hc.rmwWord_ok _ s1 _ (2 ^ (a.bitLen % a.wCell) - 1) _ hr1 hv2.1).2
-        fun s2 hr2 => StoreTriple.pure ?_
+      refine rmwBits_bind_res (a := ⟨0, a.bitLen % a.wCell, 0, 0⟩) hc hrep hv1 fun _ hr1 =>
+        rmwWord_bind_res hc hr1 hv2.1 fun _ hr2 => StoreTriple.pure ?_
       simp only [client_simps]
       exact ⟨trivial, hr2⟩
   simpa only [client_simps, List.append_nil] using haux
@@ -686,37 +805,23 @@ private theorem reswapProg_storeTriple {w K : ℕ} {a : SwapStageArgs} {buf : �
       F fun _ s' => Rep ((SplitTape.spec a.wCell).clientState e p) s' := by
   dsimp only [reswapProg, reswap] at hv ⊢
   simp only [Store.lowMaskProg, pure_bind]
-  have hs1 : a.info.slot1 = sd.slot1 (a.bitLen / a.wCell) := congrArg SwapInfo.slot1 hinfo
-  have hs2 : a.info.slot2 = sd.slot2 (a.bitLen / a.wCell) := congrArg SwapInfo.slot2 hinfo
   by_cases hsh : isShort a.wCell sd a.bitLen = true
-  · simp only [ite_eq_left ((swapInfo_short_iff hinfo).mpr hsh), ite_eq_left hsh, hs1, hs2]
+  · simp only [ite_eq_left ((swapInfo_short_iff hinfo).mpr hsh), ite_eq_left hsh,
+      congrArg SwapInfo.slot1 hinfo, congrArg SwapInfo.slot2 hinfo]
     simp only [hsh, ↓reduceIte, client_simps] at hv
     obtain ⟨hv1, hv2, hv3, hv4, -⟩ := hv
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok e s _ (2 ^ a.wCell - 1) buf.1 hrep hv1.1).2 fun s1 hs1' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s1 _ (2 ^ (a.bitLen % a.wCell) - 1) buf.2 hs1' hv2.1).2
-      fun s2 hs2' => ?_
+    refine rmwWord_bind hc hrep hv1.1 fun _ h1 => rmwWord_bind hc h1 hv2.1 fun _ h2 => ?_
     rw [splitCall_rmwWord_result, splitCall_rmwWord_state] at hv3 hv4
     rw [splitCall_rmwWord_result, splitCall_rmwWord_state] at hv4
-    refine splitProg_bind_unit
-      (rmwBitsProg_storeTriple (a := ⟨0, a.wCell, _, _⟩) hc.rmwBit_ok hs2' hv3)
-      fun s3 hs3' => ?_
-    refine splitProg_bind_unit
-      (rmwBitsProg_storeTriple (a := ⟨a.wCell, a.bitLen % a.wCell, _, _⟩)
-        hc.rmwBit_ok hs3' hv4)
-      fun s4 hs4' => StoreTriple.pure (Q := fun _ s' => Rep _ s') hs4'
+    exact rmwBits_bind hc h2 hv3 fun _ h3 =>
+      rmwBits_bind hc h3 hv4 fun _ h4 => StoreTriple.pure h4
   · simp only [ite_eq_right (fun h => hsh ((swapInfo_short_iff hinfo).mp h)),
-      ite_eq_right hsh, hs1]
+      ite_eq_right hsh, congrArg SwapInfo.slot1 hinfo]
     simp only [hsh, Bool.false_eq_true, ↓reduceIte, client_simps] at hv
     obtain ⟨hv1, hv2, -⟩ := hv
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok e s _ (2 ^ (a.bitLen % a.wCell) - 1) buf.1 hrep hv1.1).2
-      fun s1 hs1' => ?_
+    refine rmwWord_bind hc hrep hv1.1 fun _ h1 => ?_
     rw [splitCall_rmwWord_result, splitCall_rmwWord_state] at hv2
-    refine splitProg_bind_unit
-      (rmwBitsProg_storeTriple (a := ⟨0, a.bitLen % a.wCell, _, _⟩) hc.rmwBit_ok hs1' hv2)
-      fun s2 hs2' => StoreTriple.pure (Q := fun _ s' => Rep _ s') hs2'
+    exact rmwBits_bind hc h1 hv2 fun _ h2 => StoreTriple.pure h2
 
 /-- Conditional `StoreTriple` simulation for `ops.rmwWord`. -/
 theorem ite_rmwWord_storeTriple {w wCell : ℕ} {ctx : Ctx} {F : StoreFootprint ι}
@@ -792,12 +897,7 @@ private theorem slowResizeProg_eq_bind (ops : SplitOps σ Ctx) {K : ℕ} (a : Re
   rw [congrArg SwapInfo.wordLen hi0, congrArg SwapInfo.bitLen hi0,
     congrArg SwapInfo.wordLen hi1, congrArg SwapInfo.bitLen hi1]
   dsimp only [SwapInfo.ofSeed]
-  by_cases h1 : Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.newLen <
-      Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.oldLen <;>
-    by_cases h2 : Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.oldLen <
-        Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.newLen <;>
-      by_cases h3 : a.newInfo.shortFlag = 1 <;>
-        simp only [h1, h2, h3, ↓reduceIte, pure_bind]
+  split_ifs <;> simp only [pure_bind]
 
 private theorem slowResizeProg_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoArgs}
     {sd : Seed a.wCell K} {ctx : Ctx} {F : StoreFootprint ι}
@@ -824,17 +924,13 @@ private theorem slowResizeProg_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoA
   refine Store.storeTriple_bind_same (unswapProg_storeTriple hi0 hc.toRmwContract hrep hv1)
     (fun buf s1 ⟨hb, hs1⟩ => ?_) le_rfl
   rw [hb]
-  refine Store.storeTriple_bind_same (ite_rmwWord_storeTriple
-      (Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.newLen <
-        Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.oldLen)
-      hc.toRmwContract hs1 hv2) (fun wPrev s2 ⟨hw, hs2⟩ => ?_) le_rfl
+  refine Store.storeTriple_bind_same (ite_rmwWord_storeTriple _ hc.toRmwContract hs1 hv2)
+    (fun wPrev s2 ⟨hw, hs2⟩ => ?_) le_rfl
   rw [hw]
   refine Store.storeTriple_bind_same (resizeTapesProg_storeTriple hc hs2 hv3 hpk3)
-    (fun _ s3 hs3 => ?_) le_rfl
-  refine Store.storeTriple_bind_same (ite_rmwWord_storeTriple
-      (Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.oldLen <
-        Cslib.DataStructure.Succinct.RandomSwap.wordLen a.wCell sd a.newLen)
-      hc.toRmwContract hs3 hv4) (fun _ s4 ⟨_, hs4⟩ => ?_) le_rfl
+    (fun _ s3 hs3 => Store.storeTriple_bind_same
+      (ite_rmwWord_storeTriple _ hc.toRmwContract hs3 hv4)
+      (fun _ s4 ⟨_, hs4⟩ => ?_) le_rfl) le_rfl
   obtain ⟨hm0, hm1⟩ := slowResize_ite_masks_eq hw1 sd hi1
   rw [hm0, hm1]
   simpa only [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind] using
@@ -864,39 +960,30 @@ private theorem fastWordGrow_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoArg
   simp only [Store.lowMaskProg, pure_bind, hgrow,
     ite_eq_left (by omega : a.oldLen < a.oldLen + a.wCell),
     ite_eq_left (by omega : a.oldLen + a.wCell - a.oldLen = a.wCell), ↓reduceIte] at hv hpk ⊢
-  have hs1 : a.oldInfo.slot1 = sd.slot1 (a.oldLen / a.wCell) := congrArg SwapInfo.slot1 hi0
-  have hs2 : a.oldInfo.slot2 = sd.slot2 (a.oldLen / a.wCell) := congrArg SwapInfo.slot2 hi0
   by_cases hsh : isShort a.wCell sd a.oldLen = true
   · have hwlm : a.oldInfo.wordLen = a.oldLen / a.wCell - 1 := by
       rw [hi0]
       simp only [SwapInfo.ofSeed, Cslib.DataStructure.Succinct.RandomSwap.wordLen, hsh, ↓reduceIte]
-    simp only [ite_eq_left ((swapInfo_short_iff hi0).mpr hsh), hs1, hs2, hwlm]
+    simp only [ite_eq_left ((swapInfo_short_iff hi0).mpr hsh), congrArg SwapInfo.slot1 hi0,
+      congrArg SwapInfo.slot2 hi0, hwlm]
     rw [ite_eq_left hsh] at hv hpk ⊢
     simp only [client_simps] at hv
     rw [SplitTape.peakBits_bind, SplitTape.peakBits_bind] at hpk
-    obtain ⟨hv1, hv2, hv3, hv4, -⟩ := hv
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok e s _ (2 ^ (a.oldLen % a.wCell) - 1) 0 hrep hv1.1).2 fun s1 hs1' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s1 _ (2 ^ a.wCell - 1) _ hs1' hv2.1).2 fun s2 hs2' => ?_
-    have hpk3 := peakBits_allocWord_le ((Nat.le_max_right _ _).trans
-      ((Nat.le_max_right _ _).trans hpk))
-    refine splitCall_bind_unit (hc.allocWord_ok _ s2 hs2' hpk3).2 fun s3 hs3' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s3 (a.oldLen / a.wCell - 1) (2 ^ a.wCell - 1) _ hs3' hv4.1).2
-      fun s4 hs4' => StoreTriple.pure hs4'
-  · simp only [ite_eq_right (fun h => hsh ((swapInfo_short_iff hi0).mp h)), hs1]
+    obtain ⟨hv1, hv2, _, hv4, -⟩ := hv
+    exact rmwWord_bind hc.toRmwContract hrep hv1.1 fun _ hs1' =>
+      rmwWord_bind hc.toRmwContract hs1' hv2.1 fun _ hs2' =>
+        allocWord_bind hc hs2' (peakBits_allocWord_le ((Nat.le_max_right _ _).trans
+          ((Nat.le_max_right _ _).trans hpk))) fun _ hs3' =>
+          rmwWord_pure hc.toRmwContract hs3' hv4.1
+  · simp only [ite_eq_right (fun h => hsh ((swapInfo_short_iff hi0).mp h)),
+      congrArg SwapInfo.slot1 hi0]
     rw [ite_eq_right hsh] at hv hpk ⊢
     simp only [client_simps] at hv
     rw [SplitTape.peakBits_bind] at hpk
-    obtain ⟨hv1, hv2, hv3, -⟩ := hv
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok e s _ (2 ^ (a.oldLen % a.wCell) - 1) 0 hrep hv1.1).2 fun s1 hs1' => ?_
-    refine splitCall_bind_unit (hc.allocWord_ok _ s1 hs1'
-      (peakBits_allocWord_le ((Nat.le_max_right _ _).trans hpk))).2 fun s2 hs2' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s2 (a.oldLen / a.wCell) (2 ^ a.wCell - 1) _ hs2' hv3.1).2
-      fun s3 hs3' => StoreTriple.pure hs3'
+    obtain ⟨hv1, _, hv3, -⟩ := hv
+    exact rmwWord_bind hc.toRmwContract hrep hv1.1 fun _ hs1' => allocWord_bind hc hs1'
+      (peakBits_allocWord_le ((Nat.le_max_right _ _).trans hpk)) fun _ hs2' =>
+      rmwWord_pure hc.toRmwContract hs2' hv3.1
 
 omit [DecidableEq ι] in
 /-- Reduce `fastWordResizeProg` to the shrink branch when `a.newLen ≠ a.oldLen + a.wCell`. -/
@@ -942,31 +1029,22 @@ private theorem fastWordShrink_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoA
   dsimp only [resizeClient] at hv ⊢
   rw [hfast] at hv ⊢
   simp only [↓reduceIte, ite_eq_right hne1, ite_eq_right hne2, ite_eq_right hngrow] at hv ⊢
-  have hs1 : a.oldInfo.slot1 = sd.slot1 (a.oldLen / a.wCell) := congrArg SwapInfo.slot1 hi0
-  have hs2 : a.oldInfo.slot2 = sd.slot2 (a.oldLen / a.wCell) := congrArg SwapInfo.slot2 hi0
   by_cases hsh : isShort a.wCell sd a.oldLen = true
-  · simp only [ite_eq_left ((swapInfo_short_iff hi0).mpr hsh), hs1, hs2]
-    rw [ite_eq_left hsh] at hv ⊢
+  · simp only [ite_eq_left ((swapInfo_short_iff hi0).mpr hsh),
+      congrArg SwapInfo.slot1 hi0, congrArg SwapInfo.slot2 hi0, ite_eq_left hsh] at hv ⊢
     simp only [client_simps] at hv
     obtain ⟨hv1, hv2, hv3, hv4, -⟩ := hv
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok e s (a.oldLen / a.wCell - 2) 0 0 hrep hv1.1).2 fun s1 hs1' => ?_
-    refine splitCall_bind_unit (hc.releaseWord_ok _ s1 hs1' hv2.1).2 fun s2 hs2' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s2 _ (2 ^ a.wCell - 1) _ hs2' hv3.1).2 fun s3 hs3' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s3 _ (2 ^ (a.oldLen % a.wCell) - 1) _ hs3' hv4.1).2
-      fun s4 hs4' => StoreTriple.pure hs4'
-  · simp only [ite_eq_right (fun h => hsh ((swapInfo_short_iff hi0).mp h)), hs1]
-    rw [ite_eq_right hsh] at hv ⊢
+    exact rmwWord_bind hc.toRmwContract hrep hv1.1 fun _ hs1' =>
+      releaseWord_bind hc hs1' hv2.1 fun _ hs2' =>
+        rmwWord_bind hc.toRmwContract hs2' hv3.1 fun _ hs3' =>
+          rmwWord_pure hc.toRmwContract hs3' hv4.1
+  · simp only [ite_eq_right (fun h => hsh ((swapInfo_short_iff hi0).mp h)),
+      congrArg SwapInfo.slot1 hi0, ite_eq_right hsh] at hv ⊢
     simp only [client_simps] at hv
     obtain ⟨hv1, hv2, hv3, -⟩ := hv
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok e s (a.oldLen / a.wCell - 1) 0 0 hrep hv1.1).2 fun s1 hs1' => ?_
-    refine splitCall_bind_unit (hc.releaseWord_ok _ s1 hs1' hv2.1).2 fun s2 hs2' => ?_
-    refine splitCall_bind (o := .rmwWord _ _ _)
-      (hc.rmwWord_ok _ s2 _ (2 ^ (a.oldLen % a.wCell) - 1) _ hs2' hv3.1).2
-      fun s3 hs3' => StoreTriple.pure hs3'
+    exact rmwWord_bind hc.toRmwContract hrep hv1.1 fun _ hs1' =>
+      releaseWord_bind hc hs1' hv2.1 fun _ hs2' =>
+        rmwWord_pure hc.toRmwContract hs2' hv3.1
 
 omit [DecidableEq ι] in
 /-- Reduce `fastResizeProg` to `fastWordResizeProg` when neither length changes by `1`. -/
@@ -985,50 +1063,6 @@ theorem fastResizeProg_word_eq (ops : SplitOps σ Ctx) (a : ResizeInfoArgs) (ctx
         Nat.zero_ne_one, ↓reduceIte]
     · simp only [ite_eq_right h1, ite_eq_right h2, pure_bind, Nat.zero_ne_one, ↓reduceIte]
 
-private theorem fastAdd1_core {w K maxTotal : ℕ} {a : ResizeInfoArgs} {sd : Seed a.wCell K}
-    {ctx : Ctx} {F : StoreFootprint ι} {opCost : SplitTape.State a.wCell → SplitOp → ℕ}
-    {Rep : SplitTape.State a.wCell → AddressSpaceStore ι → Prop}
-    {e : SplitTape.State a.wCell} {s : AddressSpaceStore ι} (slot : ℕ)
-    (hc : ops.Contract safe w a.wCell ctx maxTotal F opCost Rep) (hrep : Rep e s)
-    (hv : (SplitTape.spec a.wCell).ValidHistory e ((SplitTape.spec a.wCell).clientHistory e (do
-      let old ← SplitTape.call (.rmwWord slot (1 <<< (a.oldLen % a.wCell)) 0)
-      SplitTape.call .allocBit
-      let _ ← SplitTape.call (.rmwBit
-        (Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd a.oldLen) 1
-        ((old >>> (a.oldLen % a.wCell)) &&& 1))
-      pure ())))
-    (hpk : SplitTape.peakBits a.wCell (do
-      let old ← SplitTape.call (.rmwWord slot (1 <<< (a.oldLen % a.wCell)) 0)
-      SplitTape.call .allocBit
-      let _ ← SplitTape.call (.rmwBit
-        (Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd a.oldLen) 1
-        ((old >>> (a.oldLen % a.wCell)) &&& 1))
-      pure ()) e ≤ maxTotal) :
-    let p : SplitTape.Prog Unit := do
-      let old ← SplitTape.call (.rmwWord slot (1 <<< (a.oldLen % a.wCell)) 0)
-      SplitTape.call .allocBit
-      let _ ← SplitTape.call (.rmwBit
-        (Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd a.oldLen) 1
-        ((old >>> (a.oldLen % a.wCell)) &&& 1))
-      pure ()
-    StoreTriple (σ := σ) w s (do
-      let old ← ops.rmwWord (ctx, ⟨slot, 1 <<< (a.oldLen % a.wCell), 0⟩)
-      let _ ← ops.allocBit ctx
-      let _ ← ops.rmwBit (ctx, ⟨Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd
-        a.oldLen, 1, (old >>> (a.oldLen % a.wCell)) &&& 1⟩)
-      pure ())
-      ((SplitTape.spec a.wCell).totalCost opCost e ((SplitTape.spec a.wCell).clientHistory e p))
-      F fun _ s' => Rep ((SplitTape.spec a.wCell).clientState e p) s' := by
-  simp only [client_simps] at hv
-  rw [SplitTape.peakBits_bind] at hpk
-  obtain ⟨hv1, hv2, hv3, -⟩ := hv
-  refine splitCall_bind (o := .rmwWord _ _ _)
-    (hc.rmwWord_ok e s slot (1 <<< (a.oldLen % a.wCell)) 0 hrep hv1.1).2 fun s1 hs1' => ?_
-  refine splitCall_bind_unit (hc.allocBit_ok _ s1 hs1' hv2.1
-    (peakBits_allocBit_le hv2.1 ((Nat.le_max_right _ _).trans hpk))).2 fun s2 hs2' => ?_
-  refine splitCall_bind (o := .rmwBit _ _ _) (hc.rmwBit_ok _ s2 _ 1 _ hs2' hv3.1).2
-    fun s3 hs3' => StoreTriple.pure hs3'
-
 private theorem fastResizeProg_add1_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoArgs}
     {sd : Seed a.wCell K} {ctx : Ctx} {F : StoreFootprint ι}
     {opCost : SplitTape.State a.wCell → SplitOp → ℕ}
@@ -1045,59 +1079,26 @@ private theorem fastResizeProg_add1_storeTriple {w K maxTotal : ℕ} {a : Resize
       ((SplitTape.spec a.wCell).totalCost opCost e ((SplitTape.spec a.wCell).clientHistory e p))
       F fun _ s' => Rep ((SplitTape.spec a.wCell).clientState e p) s' := by
   dsimp only [fastResizeProg, resizeClient] at hv hpk ⊢
-  rw [hfast] at hv hpk ⊢
-  simp only [ite_eq_left ha1, ↓reduceIte] at hv hpk ⊢
+  rw [hfast, ite_eq_left ha1] at hv hpk ⊢
   simp only [ite_eq_left (by omega : a.oldLen < a.newLen),
     ite_eq_left (by omega : a.newLen - a.oldLen = 1),
     ite_eq_right (by omega : ¬ a.newLen < a.oldLen), pure_bind,
-    congrArg SwapInfo.bitLen hi0, ↓reduceIte]
-  dsimp only [SwapInfo.ofSeed]
-  by_cases hsh : isShort a.wCell sd a.oldLen = true
-  · simp only [(swapInfo_short_iff hi0).mpr hsh, congrArg SwapInfo.slot2 hi0, ↓reduceIte]
-    dsimp only [SwapInfo.ofSeed]
-    rw [ite_eq_left hsh] at hv hpk ⊢
-    exact fastAdd1_core _ hc hrep hv hpk
-  · simp only [show a.oldInfo.shortFlag ≠ 1 from fun h => hsh ((swapInfo_short_iff hi0).mp h),
-      congrArg SwapInfo.slot1 hi0, ↓reduceIte]
-    dsimp only [SwapInfo.ofSeed]
-    rw [ite_eq_right hsh] at hv hpk ⊢
-    exact fastAdd1_core _ hc hrep hv hpk
-
-private theorem fastSub1_core {w K maxTotal : ℕ} {a : ResizeInfoArgs} {sd : Seed a.wCell K}
-    {ctx : Ctx} {F : StoreFootprint ι} {opCost : SplitTape.State a.wCell → SplitOp → ℕ}
-    {Rep : SplitTape.State a.wCell → AddressSpaceStore ι → Prop}
-    {e : SplitTape.State a.wCell} {s : AddressSpaceStore ι} (slot : ℕ)
-    (hc : ops.Contract safe w a.wCell ctx maxTotal F opCost Rep) (hrep : Rep e s)
-    (hv : (SplitTape.spec a.wCell).ValidHistory e ((SplitTape.spec a.wCell).clientHistory e (do
-      let b ← SplitTape.call (.rmwBit
-        (Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd a.newLen) 0 0)
-      SplitTape.call .releaseBit
-      let _ ← SplitTape.call (.rmwWord slot (1 <<< (a.newLen % a.wCell))
-        (b <<< (a.newLen % a.wCell)))
-      pure ()))) :
-    let p : SplitTape.Prog Unit := do
-      let b ← SplitTape.call (.rmwBit
-        (Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd a.newLen) 0 0)
-      SplitTape.call .releaseBit
-      let _ ← SplitTape.call (.rmwWord slot (1 <<< (a.newLen % a.wCell))
-        (b <<< (a.newLen % a.wCell)))
-      pure ()
-    StoreTriple (σ := σ) w s (do
-      let b ← ops.rmwBit (ctx, ⟨Cslib.DataStructure.Succinct.RandomSwap.bitLen a.wCell sd
-        a.newLen, 0, 0⟩)
-      let _ ← ops.releaseBit ctx
-      let _ ← ops.rmwWord (ctx, ⟨slot, 1 <<< (a.newLen % a.wCell), b <<< (a.newLen % a.wCell)⟩)
-      pure ())
-      ((SplitTape.spec a.wCell).totalCost opCost e ((SplitTape.spec a.wCell).clientHistory e p))
-      F fun _ s' => Rep ((SplitTape.spec a.wCell).clientState e p) s' := by
+    congrArg SwapInfo.bitLen hi0, ↓reduceIte] at hv hpk ⊢
+  let g : ℕ → Store.Prog σ Unit := fun slot =>
+    ops.rmwWord (ctx, ⟨slot, 1 <<< (a.oldLen % a.wCell), 0⟩) >>= fun old =>
+      ops.allocBit ctx >>= fun _ => ops.rmwBit (ctx,
+        ⟨(SwapInfo.ofSeed a.wCell sd a.oldLen).bitLen, 1,
+          (old >>> (a.oldLen % a.wCell)) &&& 1⟩) >>= fun _ => pure ()
+  change StoreTriple w s (if a.oldInfo.shortFlag = 1 then g a.oldInfo.slot2 else g a.oldInfo.slot1)
+    _ F _
+  rw [← apply_ite g, swapInfo_ite_slot_eq hi0]
+  dsimp only [g]
   simp only [client_simps] at hv
+  rw [SplitTape.peakBits_bind] at hpk
   obtain ⟨hv1, hv2, hv3, -⟩ := hv
-  refine splitCall_bind (o := .rmwBit _ _ _) (hc.rmwBit_ok e s _ 0 0 hrep hv1.1).2
-    fun s1 hs1' => ?_
-  refine splitCall_bind_unit (hc.releaseBit_ok _ s1 hs1' hv2.1).2 fun s2 hs2' => ?_
-  refine splitCall_bind (o := .rmwWord _ _ _)
-    (hc.rmwWord_ok _ s2 slot (1 <<< (a.newLen % a.wCell)) _ hs2' hv3.1).2
-    fun s3 hs3' => StoreTriple.pure hs3'
+  exact rmwWord_bind hc.toRmwContract hrep hv1.1 fun s1 hs1 => splitCall_bind_unit (hc.allocBit_ok
+    _ s1 hs1 hv2.1 (peakBits_allocBit_le hv2.1 ((Nat.le_max_right _ _).trans hpk))).2 fun _ hs2 =>
+    rmwBit_bind hc.toRmwContract hs2 hv3.1 fun _ hs3 => StoreTriple.pure hs3
 
 private theorem fastResizeProg_sub1_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoArgs}
     {sd : Seed a.wCell K} {ctx : Ctx} {F : StoreFootprint ι}
@@ -1115,23 +1116,24 @@ private theorem fastResizeProg_sub1_storeTriple {w K maxTotal : ℕ} {a : Resize
       ((SplitTape.spec a.wCell).totalCost opCost e ((SplitTape.spec a.wCell).clientHistory e p))
       F fun _ s' => Rep ((SplitTape.spec a.wCell).clientState e p) s' := by
   dsimp only [fastResizeProg, resizeClient] at hv ⊢
-  rw [hfast] at hv ⊢
-  simp only [ite_eq_right ha1, ite_eq_left hs1_c, ↓reduceIte] at hv ⊢
+  rw [hfast, ite_eq_right ha1, ite_eq_left hs1_c] at hv ⊢
   simp only [ite_eq_right (by omega : ¬ a.oldLen < a.newLen),
     ite_eq_left (by omega : a.newLen < a.oldLen),
-    ite_eq_left (by omega : a.oldLen - a.newLen = 1), pure_bind, Nat.zero_ne_one, ↓reduceIte,
-    congrArg SwapInfo.bitLen hi1]
-  dsimp only [SwapInfo.ofSeed]
-  by_cases hsh : isShort a.wCell sd a.newLen = true
-  · simp only [(swapInfo_short_iff hi1).mpr hsh, congrArg SwapInfo.slot2 hi1, ↓reduceIte]
-    dsimp only [SwapInfo.ofSeed]
-    rw [ite_eq_left hsh] at hv ⊢
-    exact fastSub1_core _ hc hrep hv
-  · simp only [show a.newInfo.shortFlag ≠ 1 from fun h => hsh ((swapInfo_short_iff hi1).mp h),
-      congrArg SwapInfo.slot1 hi1, ↓reduceIte]
-    dsimp only [SwapInfo.ofSeed]
-    rw [ite_eq_right hsh] at hv ⊢
-    exact fastSub1_core _ hc hrep hv
+    ite_eq_left (by omega : a.oldLen - a.newLen = 1), pure_bind, Nat.zero_ne_one,
+    congrArg SwapInfo.bitLen hi1, ↓reduceIte] at hv ⊢
+  let g : ℕ → Store.Prog σ Unit := fun slot =>
+    ops.rmwBit (ctx, ⟨(SwapInfo.ofSeed a.wCell sd a.newLen).bitLen, 0, 0⟩) >>= fun b =>
+      ops.releaseBit ctx >>= fun _ => ops.rmwWord (ctx,
+        ⟨slot, 1 <<< (a.newLen % a.wCell), b <<< (a.newLen % a.wCell)⟩) >>= fun _ => pure ()
+  change StoreTriple w s (if a.newInfo.shortFlag = 1 then g a.newInfo.slot2 else g a.newInfo.slot1)
+    _ F _
+  rw [← apply_ite g, swapInfo_ite_slot_eq hi1]
+  dsimp only [g]
+  simp only [client_simps] at hv
+  obtain ⟨hv1, hv2, hv3, -⟩ := hv
+  exact rmwBit_bind hc.toRmwContract hrep hv1.1 fun s1 hs1 =>
+    splitCall_bind_unit (hc.releaseBit_ok _ s1 hs1 hv2.1).2 fun _ hs2 =>
+      rmwWord_pure hc.toRmwContract hs2 hv3.1
 
 private theorem fastResizeProg_storeTriple {w K maxTotal : ℕ} {a : ResizeInfoArgs}
     {sd : Seed a.wCell K} {ctx : Ctx} {F : StoreFootprint ι}
@@ -1443,87 +1445,8 @@ private theorem twoOps_contract {w wCell maxTotal : ℕ}
       (two_rep_update .bits hrep (fun h => absurd h (by decide)) (fun _ => ⟨rfl, rfl⟩))
       (hst ▸ (SplitTape.step wCell e .releaseBit).1.bounded .bits)
 
-private theorem twoOps_peakBound_words {wCell maxTotal maxWords maxBits : ℕ} :
-    twoOps.PeakBound wCell wCell maxTotal maxWords maxBits TwoRep .words maxWords where
-  frontier_le _ _ hrep hw _ := hrep.1 ▸ hw
-  rmwWord_le e s i _ _ hrep hw _ _ := by
-    change max (s .words).frontier (max (s .words).frontier
-      ((Function.update s .words (((s .words).write? i _).getD (s .words))) .words).frontier) ≤ _
-    rw [Function.update_self, AddressSpace.write?]
-    split_ifs <;> simp only [Option.getD_some, Option.getD_none, hrep.1, max_self, hw]
-  rmwBit_le e s p m v hrep hw _ _ := by
-    change max (s .words).frontier (max (s .words).frontier ((Function.update s .bits
-      (((s .bits).write? p ((s .bits).mem p ^^^ (((s .bits).mem p ^^^ v) &&& m))).getD
-        (s .bits))) .words).frontier) ≤ _
-    rw [Function.update_of_ne (by decide), hrep.1]
-    exact max_le hw (max_le hw hw)
-  allocWord_le e s hrep _ hw _ := by
-    dsimp only [SplitTape.State.wordLen] at hw
-    change max (s .words).frontier
-      ((Function.update s .words (((s .words).push? 0).getD (s .words))) .words).frontier ≤ _
-    rw [Function.update_self, AddressSpace.push?]
-    split_ifs <;> simp only [Option.getD_some, Option.getD_none, hrep.1] <;>
-      exact max_le (by omega) (by omega)
-  releaseWord_le e s hrep hw _ _ := by
-    dsimp only [SplitTape.State.wordLen] at hw
-    change max (s .words).frontier
-      ((Function.update s .words ((s .words).pop?.getD (s .words))) .words).frontier ≤ _
-    rw [Function.update_self, AddressSpace.pop?]
-    split_ifs <;> simp only [Option.getD_some, Option.getD_none, hrep.1] <;>
-      exact max_le hw (by omega)
-  allocBit_le e s hrep _ _ hw _ := by
-    change max (s .words).frontier
-      ((Function.update s .bits (((s .bits).push? 0).getD (s .bits))) .words).frontier ≤ _
-    rw [Function.update_of_ne (by decide), hrep.1, max_self]
-    exact hw
-  releaseBit_le e s hrep hw _ _ := by
-    change max (s .words).frontier
-      ((Function.update s .bits ((s .bits).pop?.getD (s .bits))) .words).frontier ≤ _
-    rw [Function.update_of_ne (by decide), hrep.1, max_self]
-    exact hw
-
-private theorem twoRmw_realized (q : TwoPort) :
-    Store.Realizes twoSig .exact (twoRmw q) WordEncoding.encode WordEncoding.encode
-      (fun w x s => (s q).width ≤ w ∧ x.2.mask < 2 ^ w ∧ x.2.val < 2 ^ w) (fun _ _ => 0) := by
-  change Store.Realizes twoSig .exact
-    (fun x : ℕ × RmwOpArgs => do
-      let old ← Store.read q x.2.idx
-      let _ ← Store.write q rfl x.2.idx (old ^^^ ((old ^^^ x.2.val) &&& x.2.mask))
-      pure old)
-    WordEncoding.encode WordEncoding.encode
-    (fun w x s => (s q).width ≤ w ∧ x.2.mask < 2 ^ w ∧ x.2.val < 2 ^ w) (fun _ _ => 0)
-  realize
-  all_goals
-    rcases d with ⟨c, a⟩
-    have hold : (s q).mem a.idx < 2 ^ w :=
-      ((hmem q).mem_fits a.idx).trans_le (Nat.pow_le_pow_right (by decide) h.1)
-    first
-      | exact Nat.xor_lt_two_pow hold (Nat.and_lt_two_pow _ h.2.1)
-      | exact Nat.xor_lt_two_pow hold h.2.2
-
-private theorem twoOps_realized : twoOps.Realized twoSafe where
-  rmwWord := (twoRmw_realized .words).consequence_valid fun _ _ _ _ _ _ h => ⟨h.2.1, h.2.2⟩
-  rmwBit := (twoRmw_realized .bits).consequence_valid fun _ _ _ _ _ _ h => ⟨h.2.1, h.2.2⟩
-  allocWord := by
-    dsimp only [twoOps]
-    realize
-  releaseWord := by
-    dsimp only [twoOps]
-    realize
-  allocBit := by
-    dsimp only [twoOps]
-    realize
-  releaseBit := by
-    dsimp only [twoOps]
-    realize
-  rmwBit_cost _ _ _ _ := Nat.le_succ _
-  allocWord_cost _ _ _ _ := le_rfl
-  releaseWord_cost _ _ _ _ := le_rfl
-  allocBit_cost _ _ _ _ := le_rfl
-  releaseBit_cost _ _ _ _ := le_rfl
-
-/-- Non-vacuity witness instantiating `SplitOps.Contract`, `SplitOps.PeakBound`,
-`SplitOps.Realized`, and `resizeFromInfoProg_storeTriple` at `w = 4, wCell = 4, M = 5 -> 6`. -/
+/-- Non-vacuity witness instantiating `SplitOps.Contract`, `ResizeFromInfoPre`, and
+`resizeFromInfoProg_storeTriple` at `w = 4, wCell = 4, M = 5 -> 6`. -/
 private example :
     let sd : Seed 4 0 := default
     let e := SplitTape.State.ofFlatBits 4 1 1 (by decide) (fun _ => false)
@@ -1531,7 +1454,7 @@ private example :
       | .words => e.store .words
       | .bits => e.store .bits
     let a : ResizeInfoArgs := ⟨4, 5, 6, SwapInfo.ofSeed 4 sd 5, SwapInfo.ofSeed 4 sd 6⟩
-    twoOps.Realized twoSafe ∧ twoOps.PeakBound 4 4 6 1 2 TwoRep .words 1 ∧
+    twoOps.Contract twoSafe 4 4 4 6 twoFp twoOpCost TwoRep ∧
       ResizeFromInfoPre twoOps twoSafe 4 (a, 4) s0 ∧
       StoreTriple (σ := twoSig) 4 s0 (resizeFromInfoProg twoOps (a, 4))
         ((SplitTape.spec 4).totalCost twoOpCost e
@@ -1571,10 +1494,10 @@ private example :
       Cslib.DataStructure.Succinct.RandomSwap.step_rmwWord_totalBits,
       show e.totalBits = 5 by decide]
     decide
+  have hc := twoOps_contract (by decide : 1 ≤ 4) le_rfl (by decide : 6 < 2 ^ 4)
   have htr := resizeFromInfoProg_storeTriple (ctx := 4) (a := a) (by decide) le_rfl rfl rfl
-    (twoOps_contract (by decide) le_rfl (by decide : 6 < 2 ^ 4)) (⟨rfl, rfl⟩ : TwoRep e s0)
-    hv hpk
-  exact ⟨twoOps_realized, twoOps_peakBound_words, htr.1, htr.2⟩
+    hc (⟨rfl, rfl⟩ : TwoRep e s0) hv hpk
+  exact ⟨hc, htr.1, htr.2⟩
 
 end Cslib.DataStructure.Succinct.WordRAM.RandomSwap
 
