@@ -68,6 +68,17 @@ theorem Computes.no (h : Computes len w ρ e x) (hx : x = 0) (k : Computes len w
 theorem Computes.congr (h : Computes len w ρ e x) (eq : x = y) : Computes len w ρ e y :=
   ⟨h.1, h.2.trans eq⟩
 
+/-- The larger of two table expressions. -/
+@[expose] def max (p q : TableTerm ι) : TableTerm ι := .ite (.lt p q) q p
+
+theorem Computes.max (hp : e.Computes len w ρ x) (hq : f.Computes len w ρ y) :
+    (max e f).Computes len w ρ (Max.max x y) := by
+  rcases Nat.lt_or_ge x y with lt | le
+  · rw [max_eq_right lt.le]
+    exact (hp.lt hq).yes (by simp [lt]) hq
+  · rw [max_eq_left le]
+    exact (hp.lt hq).no (ite_eq_right le.not_gt) hp
+
 /-- A safe row computation within the expression bounds. -/
 @[expose] def Produces (len : ι → ℕ) (w t r : ℕ) (ρ : ι → ℕ → ℕ)
     (e : TableTerm ι) (x : ℕ) : Prop :=
@@ -84,7 +95,7 @@ theorem Effect.mono (h : Effect len w t r ρ b out) (ht : t ≤ u) (hr : r ≤ s
     Effect len w u s ρ b out := by
   refine ⟨h.test, h.store, fun i => ?_, h.exclusive, h.hit, h.miss⟩
   have ⟨cost, test, idx, data⟩ := h.bound i
-  exact ⟨cost.trans (Nat.add_le_add_right ht _), test.trans hr, idx.trans hr, data.trans hr⟩
+  exact ⟨cost.trans ht, test.trans hr, idx.trans hr, data.trans hr⟩
 
 theorem Step.mono (h : Step len w L t r ρ bs σ) (hL : L ≤ K) (ht : t ≤ u) (hr : r ≤ s) :
     Step len w K u s ρ bs σ :=
@@ -97,18 +108,18 @@ theorem Step.recount (h : Step len w L t r ρ bs σ) (bound : (bs.map Batch.coun
 
 /-- Omit assignments whose target already has the desired contents. -/
 theorem Step.filter (h : Step len w L t r ρ bs σ) (keep : ι → Bool)
-    (same : ∀ a, keep a = false → σ a = ρ a) :
+    (same : ∀ b ∈ bs, keep b.table = false → σ b.table = ρ b.table) :
     Step len w L t r ρ (bs.filter (fun b => keep b.table)) σ := by
   refine ⟨h.apart.sublist (List.filter_sublist.map _),
     ((List.filter_sublist.map _).sum_le_sum fun _ _ => Nat.zero_le _).trans h.count,
     fun b hb => h.writes b (List.mem_filter.mp hb).1, ?_⟩
   intro a ha
-  by_cases go : keep a = true
-  · apply h.frame
-    intro hit
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hit
-    exact ha (List.mem_map.mpr ⟨b, List.mem_filter.mpr ⟨hb, go⟩, rfl⟩)
-  exact same a (Bool.eq_false_iff.mpr go)
+  by_cases hit : a ∈ bs.map Batch.table
+  · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hit
+    apply same b hb
+    exact Bool.eq_false_iff.mpr fun go =>
+      ha (List.mem_map.mpr ⟨b, List.mem_filter.mpr ⟨hb, go⟩, rfl⟩)
+  exact h.frame a hit
 
 theorem Run.mono (h : Run len w L t r ρ l σ) (hL : L ≤ K) (ht : t ≤ u) (hr : r ≤ s) :
     Run len w K u s ρ l σ := by
@@ -124,6 +135,21 @@ theorem Run.recount (h : Run len w L t r ρ l σ)
   | cons f _ ih =>
     exact .cons (f.recount (bound _ List.mem_cons_self))
       (ih (fun _ hb => bound _ (List.mem_cons_of_mem _ hb)))
+
+/-- A trace with no lanes evaluates no expressions, so it works at every word width. -/
+theorem Run.of_zero_lanes {v : ℕ} (h : Run len w 0 t r ρ l σ) :
+    Run len v 0 t r ρ l σ := by
+  induction h with
+  | nil => exact .nil _
+  | cons s _ ih =>
+    refine .cons ⟨s.apart, s.count, ?_, s.frame⟩ ih
+    intro b hb
+    have none : ∀ i : Fin b.count, False := fun i =>
+      (Nat.not_lt_zero i.val) (i.isLt.trans_le
+        ((List.le_sum_of_mem (List.mem_map_of_mem hb)).trans s.count))
+    exact { s.writes b hb with
+      test := fun i => (none i).elim
+      store := fun i => (none i).elim }
 
 theorem Step.run (h : Step len w L t r ρ bs σ) : Run len w L t r ρ [bs] σ :=
   .cons h (.nil _)
@@ -153,20 +179,19 @@ private theorem registers_pos (e : TableTerm ι) : 1 ≤ e.registers := by
   induction e <;> simp only [TableTerm.registers] <;> omega
 
 theorem effect_fill {f : ℕ → TableTerm ι} (size : len a = n) (width : n ≤ 2 ^ w)
-    (one : Fits w 1)
     (spec : ∀ i < n, (f i).Produces len w t r ρ (out i)) :
     Effect len w t r ρ (fill a n f) out := by
-  refine ⟨fun _ => one, fun i _ => ?_, fun i => ?_, fun _ _ _ _ eq => Fin.ext eq,
+  refine ⟨fun _ h => Bool.noConfusion h, fun i _ => ?_, fun i => ?_, fun _ _ _ _ eq => Fin.ext eq,
     fun i _ => (spec i i.isLt).1.2.symm, fun x hx h => ?_⟩
   · exact ⟨lt_of_lt_of_le i.isLt width, i.isLt.trans_eq size.symm, (spec i i.isLt).1.1⟩
   · obtain ⟨_, cost, live⟩ := spec i i.isLt
     have hr := (registers_pos _).trans live
-    exact ⟨by change 1 + 1 + (f i).steps ≤ t + 2; omega, hr, hr, live⟩
+    exact ⟨by change 0 + (f i).steps ≤ t; rwa [Nat.zero_add], hr, hr, live⟩
   · exact (h ⟨x, hx.trans_eq size⟩ (Nat.one_ne_zero) rfl).elim
 
 /-- Simultaneous assignment to two equal-sized tables. -/
 theorem pair {b : ι} {e d : ℕ → TableTerm ι} (ne : a ≠ b) (ha : len a = n) (hb : len b = n)
-    (width : n ≤ 2 ^ w) (one : Fits w 1) (lanes : n + n ≤ L)
+    (width : n ≤ 2 ^ w) (lanes : n + n ≤ L)
     (frame : ∀ c, c ≠ a → c ≠ b → σ c = ρ c)
     (left : ∀ i < n, (e i).Produces len w t r ρ (σ a i))
     (right : ∀ i < n, (d i).Produces len w t r ρ (σ b i)) :
@@ -174,8 +199,8 @@ theorem pair {b : ι} {e d : ℕ → TableTerm ι} (ne : a ≠ b) (ha : len a = 
   refine ⟨by simp [fill, ne], by simpa [fill] using lanes, ?_, ?_⟩
   · intro x hx
     rcases List.mem_pair.1 hx with rfl | rfl
-    · exact effect_fill ha width one left
-    · exact effect_fill hb width one right
+    · exact effect_fill ha width left
+    · exact effect_fill hb width right
   · intro c hc
     simp only [fill, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false,
       not_or] at hc
@@ -215,14 +240,14 @@ def many (n : ℕ) (names : List ι) (term : ι → ℕ → TableTerm ι) : List
 /-- Update any finite list of equally sized columns in parallel. -/
 theorem many_spec {names : List ι} {term : ι → ℕ → TableTerm ι}
     (nd : names.Nodup) (size : ∀ a ∈ names, len a = n)
-    (width : n ≤ 2 ^ w) (one : Fits w 1) (lanes : names.length * n ≤ L)
+    (width : n ≤ 2 ^ w) (lanes : names.length * n ≤ L)
     (frame : ∀ a, a ∉ names → σ a = ρ a)
     (eval : ∀ a ∈ names, ∀ i < n, (term a i).Produces len w t r ρ (σ a i)) :
     Step len w L t r ρ (many n names term) σ := by
   refine Step.family (indices := names) (make := fun a => fill a n (term a))
     (List.Nodup.map (f := id) Function.injective_id nd)
     lanes (fun _ _ => le_rfl) ?_ ?_
-  · exact fun a ha => effect_fill (size a ha) width one (eval a ha)
+  · exact fun a ha => effect_fill (size a ha) width (eval a ha)
   · exact fun a diff => frame a (fun ha => diff a ha rfl)
 
 theorem many_table {b : Batch ι} {names : List ι} {term : ι → ℕ → TableTerm ι}
