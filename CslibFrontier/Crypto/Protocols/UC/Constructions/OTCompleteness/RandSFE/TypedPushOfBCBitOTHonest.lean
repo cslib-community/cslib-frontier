@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushOfBCBitOT
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -16,19 +17,21 @@ import CslibFrontier.Tactic.SuppCases
 # Honest Completion and Multi-Query Fuel Sharpness for `RandSFE/OfBCBitOT`
 
 Complements `TypedPushOfBCBitOT.lean` with concrete honest-party pending-state and full-delivery
-environments and exact multi-query fuel-threshold witnesses for `fsfeRandCircuitFamily` and
-`randSFEProtocolOfBCBitOT` inside `UC.TypedPush.ucTypedPushSystem`.
+environments inside `UC.TypedPush.ucTypedPushSystem`. The exact multi-query fuel thresholds and the
+full-delivery completion theorem concern the ideal functionality `fsfeRandCircuitFamily` only; for
+the real protocol `randSFEProtocolOfBCBitOT` only a pending-state lower bound is proved.
 
 General 1-query 4-vs-5 scheduler sharpness (`pushProbeEnv`,
 `eval_run_typedPush_pushProbeEnv_four`, `eval_run_typedPush_pushProbeEnv_five`) is reused directly
 from `CslibFrontier/Crypto/Protocols/UC/TypedPush/Concrete.lean` (registered separately as
 `uc-typedpush-pullbridge-fuel-sharpness`). The witnesses proved here are construction-specific:
 
-* `randSFEOfBCBitOT_honest_party_fuel_sharp`: exact `(4 * n)`-vs-`(4 * n + 1)` multi-query
+* `fsfeRandCircuitFamily_honest_party_fuel_sharp`: exact `(4 * n)`-vs-`(4 * n + 1)` multi-query
   party-port threshold on `honestRandSFEEnv` for every `n : ℕ` (including `n = 0`).
-* `randSFEOfBCBitOT_deliver_fuel_sharp`: exact `(8 * n)`-vs-`(8 * n + 1)` full-delivery threshold
-  on `fsfeRandDeliverEnv` exercising tape sampling, `SFEBackdoor.deliver`, and
-  `length_randCircuitEval` for every `n : ℕ` (including `n = 0`).
+* `fsfeRandCircuitFamily_deliver_fuel_sharp`: exact `(8 * n)`-vs-`(8 * n + 1)` full-delivery
+  threshold on `fsfeRandDeliverEnv` for every `n : ℕ`. For `n ≥ 1` the run exercises tape sampling,
+  `SFEBackdoor.deliver`, and `length_randCircuitEval`; for `n = 0` the environment loops over the
+  empty list `List.finRange 0` and makes no query, so only the final `1`-step threshold remains.
 
 ## Main definitions
 
@@ -45,11 +48,12 @@ In `Cslib.Crypto.Protocols.UC`:
 In `Cslib.Crypto.Protocols.UC`:
 
 * `eval_exec_fsfeRandCircuitFamily_typedPush_honest_pending`,
-  `eval_exec_randSFEOfBCBitOT_typedPush_honest_pending_ge`,
-  `randSFEOfBCBitOT_honest_party_fuel_sharp`: honest pending completion and party-port fuel
-  sharpness.
+  `fsfeRandCircuitFamily_honest_party_fuel_sharp`: ideal pending-state completion and party-port
+  fuel sharpness.
+* `eval_exec_randSFEOfBCBitOT_typedPush_honest_pending_ge`: real pending-state lower bound for
+  `randSFEProtocolOfBCBitOT` against every adversary with a bounded external-query budget.
 * `eval_exec_fsfeRandCircuitFamily_typedPush_deliver_complete`,
-  `randSFEOfBCBitOT_deliver_fuel_sharp`: full-delivery completion and fuel sharpness.
+  `fsfeRandCircuitFamily_deliver_fuel_sharp`: ideal full-delivery completion and fuel sharpness.
 -/
 
 public section
@@ -267,15 +271,15 @@ private theorem eval_runFrom_queries {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     (κ : ℕ) (z : List Bool) (L : List (Fin n)) (check : Option (SFEOutput (List Bool)) → Bool)
     (sA : UCAdvState n (SFEInput (List Bool)) (SFEOutput (List Bool))
       (SFEBackdoor n) (SFEBackdoorReply n) AdvR (A κ ∅).State)
-    (sF : RandSFEFamilyState n) (acc : Bool) (f : ℕ) (hf : f = 0 ∨ f = 1)
+    (sF : RandSFEFamilyState n) (f : ℕ) (hf : f = 0 ∨ f = 1)
     (ts : SchedulerState _ _) (d : EnvDelivery _) (sE : Option _)
     (hp : ts.output = none) (ht : ts.token = .env d) (hh : ts.halted = ∅)
     (hd : ∀ z', d = .start z' → z' = z)
     (hprog : envProg Z κ z d sE =
-      L.foldlM (fun a i => (a && check ·) <$> queryParty i .query) acc)
+      L.foldlM (fun a i => (a && check ·) <$> queryParty i .query) true)
     (hcheck : ∀ i ∈ L, check (sF.base.sfe.partyOutput
       (randCircuitEval n (wIn κ) (wRand κ) (wOut κ) (C κ) sF.tape) i) = true)
-    (hsec : sF.base.secParam = κ) (hacc : acc = true) :
+    (hsec : sF.base.secParam = κ) :
     PMF.map (fun y => y.1.output) (TypedPush.runFrom
       (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol A ∅ Z κ)
       (f + 2 * L.length) ts
@@ -285,7 +289,6 @@ private theorem eval_runFrom_queries {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
   induction L generalizing d sE ts with
   | nil =>
     rw [List.foldlM_nil] at hprog
-    subst hacc
     rcases hf with rfl | rfl
     · simp only [List.length_nil, Nat.mul_zero, Nat.add_zero, runFrom_zero, ProbComp.eval_pure,
         PMF.pure_map, hp, ↓reduceIte]
@@ -315,7 +318,7 @@ private theorem eval_runFrom_queries {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     erw [PMF.pure_bind]
     exact ih _ (.deliver ⟨.partyReply, out⟩) _ hp rfl rfl
       (fun _ h => by cases h)
-      (by simp only [envProg, pure_bind, hacc, Bool.true_and, Function.comp_apply,
+      (by simp only [envProg, pure_bind, Bool.true_and, Function.comp_apply,
             show check out = true from hcheck i List.mem_cons_self])
       (fun j hj => hcheck j (List.mem_cons_of_mem i hj))
 
@@ -424,10 +427,10 @@ private theorem eval_run_honestRandSFE_aux {n : ℕ} (wIn wRand wOut : ℕ → �
     (x : Fin n → List Bool) (κ : ℕ) (hx : ∀ i, (x i).length = wIn κ)
     (z : List Bool) (f : ℕ) (hf : f = 0 ∨ f = 1) :
     (TypedPush.run (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-        A ∅ (honestRandSFEEnv x) κ) z (f + 4 * n)).eval =
+        A ∅ (honestRandSFEEnv x) κ) z (4 * n + f)).eval =
       PMF.pure (if f = 0 then none else some true) := by
   refine eval_run_fsfeRand_init wIn wRand wOut C A (honestRandSFEEnv x) κ z _ _ fun sA => ?_
-  rw [show f + 4 * n = (f + 2 * (List.finRange n).length) + 2 * (List.finRange n).length by
+  rw [show 4 * n + f = (f + 2 * (List.finRange n).length) + 2 * (List.finRange n).length by
     simp only [List.length_finRange]
     omega]
   refine (eval_runFrom_inputs wIn wRand wOut C A (honestRandSFEEnv x) x κ hx z (List.finRange n)
@@ -435,8 +438,8 @@ private theorem eval_run_honestRandSFE_aux {n : ℕ} (wIn wRand wOut : ℕ → �
     none rfl rfl rfl (fun _ h => by cases h; rfl) rfl rfl rfl (fun _ => rfl)
     fun sF' d' sE' ts' hp' ht' hh' _ _ hsec hab' hdel' hpr' hd' =>
       eval_runFrom_queries wIn wRand wOut C A (honestRandSFEEnv x) κ z (List.finRange n)
-        Option.isNone (.idle sA) sF' true f hf ts' d' sE' hp' ht' hh' hd' hpr'
-        (fun i _ => by simp [SFEState.partyOutput, hdel' i, hab']) hsec rfl).trans ?_
+        Option.isNone (.idle sA) sF' f hf ts' d' sE' hp' ht' hh' hd' hpr'
+        (fun i _ => by simp [SFEState.partyOutput, hdel' i, hab']) hsec).trans ?_
   rcases hf with rfl | rfl <;> rfl
 
 private theorem eval_run_fsfeRandDeliver_aux {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
@@ -444,11 +447,11 @@ private theorem eval_run_fsfeRandDeliver_aux {n : ℕ} (wIn wRand wOut : ℕ →
     (x : Fin n → List Bool) (κ : ℕ) (hx : ∀ i, (x i).length = wIn κ) (z : List Bool) (f : ℕ)
     (hf : f = 0 ∨ f = 1) :
     (TypedPush.run (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-        (dummyAdversary n _ _) ∅ (fsfeRandDeliverEnv wOut x) κ) z (f + 8 * n)).eval =
+        (dummyAdversary n _ _) ∅ (fsfeRandDeliverEnv wOut x) κ) z (8 * n + f)).eval =
       PMF.pure (if f = 0 then none else some true) :=
   eval_run_fsfeRand_init wIn wRand wOut C (dummyAdversary n _ _) (fsfeRandDeliverEnv wOut x) κ z
     _ _ fun sA => by
-      rw [show f + 8 * n = ((f + 2 * (List.finRange n).length) + 4 * (List.finRange n).length) +
+      rw [show 8 * n + f = ((f + 2 * (List.finRange n).length) + 4 * (List.finRange n).length) +
         2 * (List.finRange n).length by rw [List.length_finRange]; omega]
       exact (eval_runFrom_inputs wIn wRand wOut C (dummyAdversary n _ _) (fsfeRandDeliverEnv wOut x)
         x κ hx z (List.finRange n) _ (.idle sA) _ _ _ (SchedulerState.initial z) (.start z) none
@@ -460,9 +463,9 @@ private theorem eval_run_fsfeRandDeliver_aux {n : ℕ} (wIn wRand wOut : ℕ →
               eval_runFrom_queries wIn wRand wOut C (dummyAdversary n _ _)
                 (fsfeRandDeliverEnv wOut x) κ z (List.finRange n)
                 (fun | some (.output o) => decide (o.length = wOut κ) | _ => false) (.idle sA) _
-                true f hf ts'' d'' sE'' hp'' ht'' hh'' hd'' hpr''
+                f hf ts'' d'' sE'' hp'' ht'' hh'' hd'' hpr''
                 (fun i _ => by simp [SFEState.partyOutput, List.mem_finRange, SFEState.eval?, hmem,
-                  length_randCircuitEval]) hsec rfl).trans (by rcases hf with rfl | rfl <;> rfl)
+                  length_randCircuitEval]) hsec).trans (by rcases hf with rfl | rfl <;> rfl)
 
 private theorem eval_exec_pure_true_of_run {Node : Type} [DecidableEq Node] [FinEnum Node]
     {eSig : PortSig} {nSig : Node → PortSig} {S : TypedSystem eSig nSig}
@@ -491,6 +494,15 @@ private theorem eval_exec_pure_true_of_run {Node : Type} [DecidableEq Node] [Fin
   rw [TypedPush.eval_exec, hpure, PMF.pure_map]
   rfl
 
+private theorem fuel_sharp_of_run {Node : Type} [DecidableEq Node] [FinEnum Node]
+    {eSig : PortSig} {nSig : Node → PortSig} {S : TypedSystem eSig nSig} {z : List Bool} {f : ℕ}
+    (h0 : (TypedPush.run S z f).eval = PMF.pure none)
+    (h1 : (TypedPush.run S z (f + 1)).eval = PMF.pure (some true)) :
+    typedPushTimeoutGame S z f true = 1 ∧ typedPushTimeoutGame S z (f + 1) true = 0 ∧
+      Game.advantage (typedPushGame S z f) (typedPushGame S z (f + 1)) = 1 :=
+  ⟨by simp [eval_typedPushTimeoutGame_true, h0], by simp [eval_typedPushTimeoutGame_true, h1],
+    by simp [typedPushGame, TypedPush.eval_exec, h0, h1, Game.advantage, Game.succProbability]⟩
+
 /-- Honest pending-state completion of `fsfeRandCircuitFamily` inside `ucTypedPushSystem` at
 `Cset = ∅`: `honestRandSFEEnv` succeeds with probability `1` at `fuel = 4 * n + 1` (equal to
 `ucPullBridgeFuel (2 * n) 0`) for every adversary `A` and valid inputs `x`. -/
@@ -504,12 +516,12 @@ theorem eval_exec_fsfeRandCircuitFamily_typedPush_honest_pending {n : ℕ} (wIn 
     (TypedPush.exec (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
         A ∅ (honestRandSFEEnv x) κ) z fuel).eval = PMF.pure true :=
   eval_exec_pure_true_of_run
-    (show 1 + 4 * n ≤ fuel by dsimp only [ucPullBridgeFuel] at hf; omega)
-    (by simpa using eval_run_honestRandSFE_aux wIn wRand wOut C A x κ hx z 1 (.inr rfl))
+    (show 4 * n + 1 ≤ fuel by dsimp only [ucPullBridgeFuel] at hf; omega)
+    (eval_run_honestRandSFE_aux wIn wRand wOut C A x κ hx z 1 (.inr rfl))
 
 /-- Exact `(4 * n)`-vs-`(4 * n + 1)` multi-query party-port fuel sharpness of
 `fsfeRandCircuitFamily` on `honestRandSFEEnv` (`Cset = ∅`, every `n : ℕ` including `n = 0`). -/
-theorem randSFEOfBCBitOT_honest_party_fuel_sharp {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
+theorem fsfeRandCircuitFamily_honest_party_fuel_sharp {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
     {AdvQ AdvR : Type}
     (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
@@ -523,13 +535,9 @@ theorem randSFEOfBCBitOT_honest_party_fuel_sharp {n : ℕ} (wIn wRand wOut : ℕ
         (typedPushGame (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
           A ∅ (honestRandSFEEnv x) κ) z (4 * n))
         (typedPushGame (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-          A ∅ (honestRandSFEEnv x) κ) z (4 * n + 1)) = 1 := by
-  have h0 := eval_run_honestRandSFE_aux wIn wRand wOut C A x κ hx z 0 (.inl rfl)
-  have h1 := eval_run_honestRandSFE_aux wIn wRand wOut C A x κ hx z 1 (.inr rfl)
-  simp only [Nat.zero_add, ↓reduceIte] at h0
-  simp only [one_ne_zero, ↓reduceIte, show 1 + 4 * n = 4 * n + 1 by omega] at h1
-  exact ⟨by simp [eval_typedPushTimeoutGame_true, h0], by simp [eval_typedPushTimeoutGame_true, h1],
-    by simp [typedPushGame, TypedPush.eval_exec, h0, h1, Game.advantage, Game.succProbability]⟩
+          A ∅ (honestRandSFEEnv x) κ) z (4 * n + 1)) = 1 :=
+  fuel_sharp_of_run (eval_run_honestRandSFE_aux wIn wRand wOut C A x κ hx z 0 (.inl rfl))
+    (eval_run_honestRandSFE_aux wIn wRand wOut C A x κ hx z 1 (.inr rfl))
 
 /-- Full-delivery completion of `fsfeRandCircuitFamily` inside `ucTypedPushSystem` against
 `dummyAdversary` at `Cset = ∅`: `fsfeRandDeliverEnv` observes every output word of exact width
@@ -540,13 +548,13 @@ theorem eval_exec_fsfeRandCircuitFamily_typedPush_deliver_complete {n : ℕ} (wI
     (z : List Bool) {fuel : ℕ} (hf : 8 * n + 1 ≤ fuel) :
     (TypedPush.exec (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
         (dummyAdversary n _ _) ∅ (fsfeRandDeliverEnv wOut x) κ) z fuel).eval = PMF.pure true :=
-  eval_exec_pure_true_of_run (show 1 + 8 * n ≤ fuel by omega)
-    (by simpa using eval_run_fsfeRandDeliver_aux wIn wRand wOut C x κ hx z 1 (.inr rfl))
+  eval_exec_pure_true_of_run hf
+    (eval_run_fsfeRandDeliver_aux wIn wRand wOut C x κ hx z 1 (.inr rfl))
 
 /-- Exact `(8 * n)`-vs-`(8 * n + 1)` full-delivery fuel sharpness of `fsfeRandCircuitFamily` on
-`fsfeRandDeliverEnv` (`Cset = ∅`, every `n : ℕ` including `n = 0`), exercising tape sampling,
-`SFEBackdoor.deliver`, and `length_randCircuitEval`. -/
-theorem randSFEOfBCBitOT_deliver_fuel_sharp {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
+`fsfeRandDeliverEnv` (`Cset = ∅`, every `n : ℕ`). For `n ≥ 1` the run exercises tape sampling,
+`SFEBackdoor.deliver`, and `length_randCircuitEval`; for `n = 0` the environment makes no query. -/
+theorem fsfeRandCircuitFamily_deliver_fuel_sharp {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
     (x : Fin n → List Bool) (κ : ℕ) (hx : ∀ i, (x i).length = wIn κ) (z : List Bool) :
     typedPushTimeoutGame (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
@@ -557,13 +565,9 @@ theorem randSFEOfBCBitOT_deliver_fuel_sharp {n : ℕ} (wIn wRand wOut : ℕ → 
         (typedPushGame (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
           (dummyAdversary n _ _) ∅ (fsfeRandDeliverEnv wOut x) κ) z (8 * n))
         (typedPushGame (ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-          (dummyAdversary n _ _) ∅ (fsfeRandDeliverEnv wOut x) κ) z (8 * n + 1)) = 1 := by
-  have h0 := eval_run_fsfeRandDeliver_aux wIn wRand wOut C x κ hx z 0 (.inl rfl)
-  have h1 := eval_run_fsfeRandDeliver_aux wIn wRand wOut C x κ hx z 1 (.inr rfl)
-  simp only [Nat.zero_add, ↓reduceIte] at h0
-  simp only [one_ne_zero, ↓reduceIte, show 1 + 8 * n = 8 * n + 1 by omega] at h1
-  exact ⟨by simp [eval_typedPushTimeoutGame_true, h0], by simp [eval_typedPushTimeoutGame_true, h1],
-    by simp [typedPushGame, TypedPush.eval_exec, h0, h1, Game.advantage, Game.succProbability]⟩
+          (dummyAdversary n _ _) ∅ (fsfeRandDeliverEnv wOut x) κ) z (8 * n + 1)) = 1 :=
+  fuel_sharp_of_run (eval_run_fsfeRandDeliver_aux wIn wRand wOut C x κ hx z 0 (.inl rfl))
+    (eval_run_fsfeRandDeliver_aux wIn wRand wOut C x κ hx z 1 (.inr rfl))
 
 private theorem one_sub_le_of_adv_pure_true {p : PMF Bool} {err : ℝ≥0}
     (hadv : Game.advantage p (PMF.pure true) ≤ err) :
@@ -583,49 +587,40 @@ private theorem one_sub_le_of_adv_pure_true {p : PMF Bool} {err : ℝ≥0}
   linarith only [hcoe]
 
 /-- Real-world honest pending-state lower bound for `randSFEProtocolOfBCBitOT` at `Cset = ∅`:
-`honestRandSFEEnv` accepts with probability at least `1 - pairCount n * mulExtCap * 2⁻¹ ^ κ`
-(and exactly `1` when `n ≤ 1`). -/
+against every adversary `A` making at most `bA` external queries per activation at security
+parameter `κ`, `honestRandSFEEnv` accepts with probability at least
+`1 - pairCount n * mulExtCap * 2⁻¹ ^ κ` (exactly `1` when `n ≤ 1`). The environment only submits
+inputs and polls; output delivery is not claimed. -/
 theorem eval_exec_randSFEOfBCBitOT_typedPush_honest_pending_ge {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
+    {AdvQ AdvR : Type}
+    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (RandSFEOfBCBitOTNetQ n) (RandSFEOfBCBitOTNetR n) AdvQ AdvR)
     (x : Fin n → List Bool) (κ : ℕ) (hx : ∀ i, (x i).length = wIn κ)
-    (z : List Bool) {fuelR : ℕ} (hfuelR : ucPullBridgeFuel (2 * n) 1 ≤ fuelR) :
+    (z : List Bool) {bA fuelR : ℕ} (hA : (A κ ∅).IsExtQueryBounded bA)
+    (hfuelR : ucPullBridgeFuel (2 * n) bA ≤ fuelR) :
     (1 : ℝ) - ((pairCount n : ℝ≥0) *
         ((mulExtCap (authGMWPairCap (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
           (xorRandCircuit n wIn wRand wOut C))) κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ) : ℝ≥0) ≤
       ((TypedPush.exec (ucTypedPushSystem (randSFEProtocolOfBCBitOT n wIn wRand wOut C)
-        (dummyAdversary n _ _) ∅ (honestRandSFEEnv x) κ) z fuelR).eval true).toReal := by
-  let AQ := RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfBCBitOTNetQ n)
-  let AR := RoutedNetR (SFEOutput (List Bool)) (RandSFEOfBCBitOTNetR n)
-  let Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AQ AR := honestRandSFEEnv x
-  have hZb : ProbOracleComp.IsQueryBounded (Z κ z) (2 * n) := by
-    have hfold {α : Type} (L : List (Fin n)) (init : α)
-        (step : α → Fin n → ProbOracleComp (execSpec n (SFEInput (List Bool))
-          (SFEOutput (List Bool)) AQ AR) α)
-        (hstep : ∀ a i, ProbOracleComp.IsQueryBounded (step a i) 1) :
-        ProbOracleComp.IsQueryBounded (L.foldlM step init) L.length := by
-      induction L generalizing init with
-      | nil => exact OracleComp.IsCostBounded.pure init 0
-      | cons i is ih =>
-        simp only [List.foldlM_cons, List.length_cons]
-        exact ((hstep init i).bind fun a => ih a).mono (by omega)
-    dsimp only [Z, honestRandSFEEnv]
-    refine ((hfold (List.finRange n) () _ fun _ i =>
+        A ∅ (honestRandSFEEnv x) κ) z fuelR).eval true).toReal := by
+  have hZ : ProbOracleComp.IsQueryBounded (honestRandSFEEnv (AdvQ := AdvQ) (AdvR := AdvR) x κ z)
+      (2 * n) := by
+    refine ((OracleComp.IsCostBounded.foldlM (k := 1) (fun _ i =>
       (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure () 0).bind fun _ =>
-      hfold (List.finRange n) true _ fun acc i =>
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query _)).mono ?_
+        OracleComp.IsCostBounded.pure () 0) () (List.finRange n)).bind fun _ =>
+      OracleComp.IsCostBounded.foldlM (k := 1) (fun acc i =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+        true (List.finRange n)).mono ?_
     simp only [List.length_finRange]
     omega
   have hadv := advantage_randSFEOfBCBitOT_typedPush_le_of_empty n wIn wRand wOut C
-    (dummyAdversary n _ _) (honestRandSFEEnv x) κ z hZb (Machine.isExtQueryBounded_id _)
-    hfuelR le_rfl
-  have hid := eval_exec_fsfeRandCircuitFamily_typedPush_honest_pending wIn wRand wOut C
-    (compSim (randSFESimOfBCBitOT n wIn wRand wOut C) (dummyAdversary n _ _)) x κ hx z
-    (fuel := ucPullBridgeFuel (2 * n) (1 * randSFESimOfBCBitOTExtBudget n))
+    A (honestRandSFEEnv x) κ z hZ hA hfuelR le_rfl
+  rw [eval_exec_fsfeRandCircuitFamily_typedPush_honest_pending wIn wRand wOut C
+    (compSim (randSFESimOfBCBitOT n wIn wRand wOut C) A) x κ hx z
+    (fuel := ucPullBridgeFuel (2 * n) (bA * randSFESimOfBCBitOTExtBudget n))
     (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * (2 * n))
-      (Nat.add_le_add_right (Nat.zero_le _) 1)) 1)
-  rw [hid] at hadv
+      (Nat.add_le_add_right (Nat.zero_le _) 1)) 1)] at hadv
   exact one_sub_le_of_adv_pure_true hadv
 
 /-! ### Closed non-vacuous sanity check -/
@@ -644,7 +639,7 @@ private example :
         (dummyAdversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) (SFEBackdoor 2))
           (RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply 2)))
         ∅ (honestRandSFEEnv (fun _ => [false])) 0) [] (4 * 2 + 1)) = 1 :=
-  let ⟨_, _, h⟩ := randSFEOfBCBitOT_honest_party_fuel_sharp (n := 2) (fun _ => 1) (fun _ => 1)
+  let ⟨_, _, h⟩ := fsfeRandCircuitFamily_honest_party_fuel_sharp (n := 2) (fun _ => 1) (fun _ => 1)
     (fun _ => 1) (fun _ => Circuit.wiring Boolean.signature (fun _ => ⟨0, by decide⟩))
     (dummyAdversary 2 _ _) (fun _ => [false]) 0 (fun _ => rfl) []
   h
@@ -663,7 +658,7 @@ private example :
         (dummyAdversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) (SFEBackdoor 2))
           (RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply 2)))
         ∅ (fsfeRandDeliverEnv (fun _ => 1) (fun _ => [false])) 0) [] (8 * 2 + 1)) = 1 :=
-  let ⟨_, _, h⟩ := randSFEOfBCBitOT_deliver_fuel_sharp (n := 2) (fun _ => 1) (fun _ => 1)
+  let ⟨_, _, h⟩ := fsfeRandCircuitFamily_deliver_fuel_sharp (n := 2) (fun _ => 1) (fun _ => 1)
     (fun _ => 1) (fun _ => Circuit.wiring Boolean.signature (fun _ => ⟨0, by decide⟩))
     (fun _ => [false]) 0 (fun _ => rfl) []
   h

@@ -43,8 +43,9 @@ three-role pull-to-push bridge `UC.TypedPush.ucTypedPushSystem`.
   `uc-typedpush-pullbridge-fuel-sharpness`). The construction-specific separations here are:
   (1) `randSFEOfBCBitOT_univ_fuel_separation` (ideal `localSim` completes in `3` steps vs. real
   `dummyAdversary` timing out at `4` and completing at `5` when `Cset = Finset.univ`);
-  (2) `randSFEOfBCBitOT_honest_party_fuel_sharp` and (3) `randSFEOfBCBitOT_deliver_fuel_sharp`
-  live in `TypedPushOfBCBitOTHonest.lean`.
+  (2) `fsfeRandCircuitFamily_honest_party_fuel_sharp` and
+  (3) `fsfeRandCircuitFamily_deliver_fuel_sharp`, both about the ideal functionality only, live in
+  `TypedPushOfBCBitOTHonest.lean`.
 
 ## Main results
 
@@ -279,7 +280,7 @@ variable {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
 theorem randSFEOfBCBitOT_typedPush_indistinguishableWithin {q : ℕ → Resource → ℕ}
     (hZ : ∀ κ r test, Within κ r test → ProbOracleComp.IsQueryBounded (test.env κ test.aux)
       (bZ κ r))
-    (hA : ∀ κ Cset, (A κ Cset).IsExtQueryBounded (tA κ))
+    (hA : ∀ κ r test, Within κ r test → (A κ test.corrupted).IsExtQueryBounded (tA κ))
     (hq : ∀ κ r test, Within κ r test →
       ProbOracleComp.IsQueryBounded (absorbAdversary test.corrupted A test.env κ test.aux)
         (q κ r))
@@ -293,7 +294,7 @@ theorem randSFEOfBCBitOT_typedPush_indistinguishableWithin {q : ℕ → Resource
       Within (fun κ r => randSFEOfBCBitOTErr n wIn wRand wOut C κ (q κ r)) :=
   fun κ r test hw =>
     advantage_randSFEOfBCBitOT_typedPush_le n wIn wRand wOut C A test.corrupted test.env κ (q κ r)
-      test.aux (hZ κ r test hw) (hA κ test.corrupted) (hq κ r test hw) (hfuelR κ r test hw)
+      test.aux (hZ κ r test hw) (hA κ r test hw) (hq κ r test hw) (hfuelR κ r test hw)
       (hfuelI κ r test hw)
 
 /-- Call-independent concrete `Game.IndistinguishableWithin` transfer when every admissible test
@@ -303,7 +304,7 @@ theorem randSFEOfBCBitOT_typedPush_indistinguishableWithin_of_exact
       ∀ i j : Fin n, i < j → j ∈ test.corrupted → i ∈ test.corrupted)
     (hZ : ∀ κ r test, Within κ r test → ProbOracleComp.IsQueryBounded (test.env κ test.aux)
       (bZ κ r))
-    (hA : ∀ κ Cset, (A κ Cset).IsExtQueryBounded (tA κ))
+    (hA : ∀ κ r test, Within κ r test → (A κ test.corrupted).IsExtQueryBounded (tA κ))
     (hfuelR : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuelR κ test.aux)
     (hfuelI : ∀ κ r test, Within κ r test →
       ucPullBridgeFuel (bZ κ r) (tA κ * randSFESimOfBCBitOTExtBudget n) ≤ fuelI κ test.aux) :
@@ -316,7 +317,7 @@ theorem randSFEOfBCBitOT_typedPush_indistinguishableWithin_of_exact
           (xorRandCircuit n wIn wRand wOut C)) κ) :=
   fun κ r test hw =>
     advantage_randSFEOfBCBitOT_typedPush_le_of_exact n wIn wRand wOut C A (hdown κ r test hw)
-      test.env κ test.aux (hZ κ r test hw) (hA κ test.corrupted) (hfuelR κ r test hw)
+      test.env κ test.aux (hZ κ r test hw) (hA κ r test hw) (hfuelR κ r test hw)
       (hfuelI κ r test hw)
 
 /-- Concrete `Game.IndistinguishableWithin` transfer when every admissible test has no corrupted
@@ -403,10 +404,8 @@ theorem close_randSFEOfBCBitOT_typedPush_of_calls
   obtain hdown | ⟨pZ, hpZ⟩ := hZ.2
   · refine negligible_of_le (negligible_randSFEOfBCBitOTErr C hcap (.const 0)) fun κ =>
       Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ => ?_
-    obtain ⟨hR, hId⟩ := eval_exec_typedPush_pair_le wIn wRand wOut C A Cset Z κ z
-      (hZb κ z) (hAb κ) (hfuelR κ z) (hfuelI κ z)
-    rw [hR, hId]
-    exact (advantage_randSFEOfBCBitOT_compSim_le_of_exact n wIn wRand wOut C A hdown Z κ z).trans
+    exact (advantage_randSFEOfBCBitOT_typedPush_le_of_exact n wIn wRand wOut C A hdown Z κ z
+      (hZb κ z) (hAb κ) (hfuelR κ z) (hfuelI κ z)).trans
       (by rw [randSFEOfBCBitOTErr]; exact le_add_of_nonneg_right (by positivity))
   · exact negligible_of_le (negligible_randSFEOfBCBitOTErr C hcap
         (q := fun κ => pZ.eval κ) (by fun_prop)) fun κ =>

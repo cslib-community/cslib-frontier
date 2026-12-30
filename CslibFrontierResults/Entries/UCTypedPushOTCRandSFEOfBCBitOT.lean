@@ -15,16 +15,12 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Ty
 -/
 
 register_result "uc-typedpush-otc-randsfe-bc-bitot-budgets" where
-  title := "External-query budgets and combinator preservation laws for the `UC.TypedPush` lift \
-    of `RandSFE/OfBCBitOT` (`randSFEProtocolOfBCBitOT`, synchronous barriers retained)"
+  title := "External-query budgets of the simulator stack for the `UC.TypedPush` lift of \
+    `RandSFE/OfBCBitOT` (`randSFEProtocolOfBCBitOT`, synchronous barriers retained)"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.isExtQueryBounded_hybridSim,
-    Cslib.Crypto.Protocols.UC.isExtQueryBounded_hetMultiHybridSim,
-    Cslib.Crypto.Protocols.UC.isExtQueryBounded_embedDummySim,
-    Cslib.Crypto.Protocols.UC.isExtQueryBounded_dynHybridSimWord,
     Cslib.Crypto.Protocols.UC.fsfeRandCircuitFamily_isBounded,
     Cslib.Crypto.Protocols.UC.randSFEHonestSim_isExtQueryBounded,
     Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySim_isExtQueryBounded,
@@ -41,12 +37,12 @@ register_result "uc-typedpush-otc-randsfe-bc-bitot-budgets" where
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := [], 0 novel assumptions) proving \
-    `Machine.IsExtQueryBounded` combinator preservation laws (private coin draws cost `0`), the \
-    total-call bound `1` for `fsfeRandCircuitFamily`, and `κ`- and capacity-independent \
-    external-query budgets across all five layers of the verbatim word-state simulator \
-    `randSFESimOfBCBitOT` (reusing `multiHComSimWord_isExtQueryBounded` from \
-    `MultiHComSimWord.lean`, retaining synchronous barriers and local ideal subroutines). \
-    Full model boundary appears in `uc-typedpush-otc-randsfe-bc-bitot`."
+    the total-call bound `1` for `fsfeRandCircuitFamily` and `κ`- and capacity-independent \
+    external-query budgets (`Machine.IsExtQueryBounded`, private coin draws cost `0`) across all \
+    five layers of the verbatim word-state simulator `randSFESimOfBCBitOT` (reusing \
+    `multiHComSimWord_isExtQueryBounded` from `MultiHComSimWord.lean`, retaining synchronous \
+    barriers and local ideal subroutines). Full model boundary appears in \
+    `uc-typedpush-otc-randsfe-bc-bitot`."
 
 register_result "uc-typedpush-otc-randsfe-bc-bitot" where
   title := "Statically typed pull-bridge push-semantics (`UC.TypedPush`) lift of randomized \
@@ -97,23 +93,29 @@ register_result "uc-typedpush-otc-randsfe-bc-bitot" where
 
 register_result "uc-typedpush-otc-randsfe-bc-bitot-honest" where
   title := "Honest pending-state completion, full-delivery completion, and multi-query fuel \
-    sharpness for `fsfeRandCircuitFamily` inside `UC.TypedPush`"
+    sharpness for the ideal `fsfeRandCircuitFamily`, and an honest pending-state lower bound for \
+    the real `randSFEProtocolOfBCBitOT`, inside `UC.TypedPush`"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.Protocols.UC.eval_exec_fsfeRandCircuitFamily_typedPush_honest_pending,
     Cslib.Crypto.Protocols.UC.eval_exec_randSFEOfBCBitOT_typedPush_honest_pending_ge,
-    Cslib.Crypto.Protocols.UC.randSFEOfBCBitOT_honest_party_fuel_sharp,
+    Cslib.Crypto.Protocols.UC.fsfeRandCircuitFamily_honest_party_fuel_sharp,
     Cslib.Crypto.Protocols.UC.eval_exec_fsfeRandCircuitFamily_typedPush_deliver_complete,
-    Cslib.Crypto.Protocols.UC.randSFEOfBCBitOT_deliver_fuel_sharp
+    Cslib.Crypto.Protocols.UC.fsfeRandCircuitFamily_deliver_fuel_sharp
   ]
   review := .recorded
-  scope := "Original formalization (original := true, sources := [], 0 novel assumptions) proving \
-    honest `n`-party pending-state completion (`honestRandSFEEnv`), real-world honest acceptance \
-    lower bound `1 - pairCount n * mulExtCap * 2⁻¹ ^ κ` at `Cset = ∅`, exact `(4 * n)`-vs-`(4 * n \
-    + 1)` multi-query party-port fuel sharpness, full-delivery completion (`fsfeRandDeliverEnv` \
-    exercising tape sampling, `SFEBackdoor.deliver`, and `length_randCircuitEval`), and exact \
-    `(8 * n)`-vs-`(8 * n + 1)` full-delivery fuel sharpness on `fsfeRandCircuitFamily` inside \
-    `UC.TypedPush.ucTypedPushSystem`. General 1-query 4-vs-5 scheduler sharpness is registered \
-    separately in `uc-typedpush-pullbridge-fuel-sharpness`."
+  scope := "Original formalization (original := true, sources := [], 0 novel assumptions). All \
+    results are at `Cset = ∅` inside `UC.TypedPush.ucTypedPushSystem`. For the ideal functionality \
+    `fsfeRandCircuitFamily`: honest `n`-party pending-state completion (`honestRandSFEEnv`, which \
+    submits inputs and checks that undelivered polls return `none`), exact `(4 * n)`-vs-`(4 * n + \
+    1)` multi-query party-port fuel sharpness, full-delivery completion (`fsfeRandDeliverEnv` \
+    against `dummyAdversary`), and exact `(8 * n)`-vs-`(8 * n + 1)` full-delivery fuel sharpness; \
+    tape sampling, `SFEBackdoor.deliver`, and `length_randCircuitEval` are exercised when `n ≥ 1`. \
+    For the real protocol `randSFEProtocolOfBCBitOT`: only the pending-state acceptance lower \
+    bound `1 - pairCount n * mulExtCap * 2⁻¹ ^ κ` on `honestRandSFEEnv`, against every adversary \
+    with a per-activation external-query bound. Full-delivery completion is proved only for the \
+    ideal `fsfeRandCircuitFamily`, not for `randSFEProtocolOfBCBitOT`. Full model boundary appears \
+    in `uc-typedpush-otc-randsfe-bc-bitot`; general 1-query 4-vs-5 scheduler sharpness is \
+    registered separately in `uc-typedpush-pullbridge-fuel-sharpness`."

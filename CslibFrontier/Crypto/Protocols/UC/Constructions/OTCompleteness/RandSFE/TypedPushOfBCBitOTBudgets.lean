@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.OfBCBitOT
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # External-Query Budgets for `RandSFE/OfBCBitOT`
@@ -29,9 +30,6 @@ In `Cslib.Crypto.Protocols.UC`:
 
 In `Cslib.Crypto.Protocols.UC`:
 
-* `isExtQueryBounded_hybridSim`, `isExtQueryBounded_hetMultiHybridSim`,
-  `isExtQueryBounded_embedDummySim`, `isExtQueryBounded_dynHybridSimWord`: combinator preservation
-  laws for `Machine.IsExtQueryBounded`.
 * `fsfeRandCircuitFamily_isBounded`: total-call bound `1` for the ideal functionality.
 * `randSFEHonestSim_isExtQueryBounded`, `maliciousGMWCircuitFamilySim_isExtQueryBounded`,
   `hComSim0Word_isExtQueryBounded`, `hCom2BitOTSimWord_isExtQueryBounded`,
@@ -49,7 +47,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Circuits Cslib.Probability
 open scoped NNReal
 
-/-! ### Combinator preservation laws for `Machine.IsExtQueryBounded` -/
+/-! ### Internal query-counting and combinator helpers -/
 
 section Combinators
 
@@ -83,18 +81,31 @@ private theorem isExt_run_lift_query {ι : Type} {I : ι → Type} {σ α : Type
   rw [StateT.run_lift]
   simpa only [Nat.add_zero] using (isExt_query_map q f hk).bind fun _ => isExt_pure _ 0
 
-private theorem isExt_foldlM_list {ι : Type} {I : ι → Type} {α : Type}
-    (L : List α) (f : α → ProbOracleComp I Unit)
-    (hf : ∀ a, ProbOracleComp.IsQueryBounded (f a) 1) :
-    ProbOracleComp.IsQueryBounded (L.foldlM (fun _ a => f a) ()) L.length := by
-  induction L with
-  | nil => exact isExt_pure () 0
-  | cons a as ih =>
-    simp only [List.foldlM_cons, List.length_cons]
-    simpa only [Nat.add_comm] using (hf a).bind fun _ => ih
+private theorem isExt_foldlM_guarded {ι : Type} {I : ι → Type} (C : Finset (Fin n))
+    (f : Fin n → ProbOracleComp I Unit) (hf : ∀ j, ProbOracleComp.IsQueryBounded (f j) 1) :
+    ProbOracleComp.IsQueryBounded
+      ((List.finRange n).foldlM (fun _ j => if j ∈ C then f j else pure ()) ()) n := by
+  have hstep (_ : Unit) (j : Fin n) :
+      ProbOracleComp.IsQueryBounded (if j ∈ C then f j else pure ()) 1 := by
+    split_ifs
+    · exact hf j
+    · exact isExt_pure () 1
+  simpa only [List.length_finRange, Nat.mul_one] using
+    OracleComp.IsCostBounded.foldlM hstep () (List.finRange n)
+
+private theorem isExt_interpret_sum {ι ι' : Type} {I : ι → Type} {I' : ι' → Type} {α : Type}
+    {p : ProbOracleComp I α} {k : ℕ} (hp : ProbOracleComp.IsQueryBounded p k)
+    {right : (q : ι) → ProbOracleComp I' (I q)}
+    (hright : ∀ q, ProbOracleComp.IsQueryBounded (right q) 1) :
+    ProbOracleComp.IsQueryBounded (OracleComp.interpret
+      (OracleComp.sumHandler (fun c => OracleComp.query (Sum.inl c)) right) p) k :=
+  OracleComp.IsCostBounded.interpret
+    (fun
+      | .inl c => OracleComp.IsCostBounded.query (Sum.inl c)
+      | .inr q => hright q) hp
 
 /-- `hybridSim` preserves per-activation external-query budgets with floor `1`. -/
-theorem isExtQueryBounded_hybridSim {NQ₁ NR₁ NQ₂ NR₂ : Type}
+private theorem isExtQueryBounded_hybridSim {NQ₁ NR₁ NQ₂ NR₂ : Type}
     {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
       (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
     {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded qS) :
@@ -104,15 +115,11 @@ theorem isExtQueryBounded_hybridSim {NQ₁ NR₁ NQ₂ NR₂ : Type}
   rcases q with p | (oq | sq)
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · dsimp only [hybridSim, hybridSimMachine, liftSubNet, StateT.run, Functor.map, StateT.map]
-    refine (OracleComp.IsCostBounded.interpret (cost := Sum.elim (fun _ => 0) fun _ => 1)
-      (fun q' => ?_) ?_).mono (le_max_left qS 1)
-    · dsimp only [OracleComp.sumHandler]
-      cases q' with
-      | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-      | inr sq' => exact isExt_query_map _ _ le_rfl
-    · exact (OracleComp.IsCostBounded.bind (hS sq s) (m := 0)
-        fun x => OracleComp.IsCostBounded.pure (Sum.inr (Sum.inr x.1), x.2) 0).mono (le_refl _)
+  · let st : (S κ C).State := s
+    refine (isExt_interpret_sum (p := (_ <$> (S κ C).handle sq).run st) ?_
+      fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
+    rw [StateT.run_map]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st)
 
 /-- `multiHybridSim` preserves per-activation external-query budgets with floor `1`. -/
 private theorem isExtQueryBounded_multiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -125,15 +132,11 @@ private theorem isExtQueryBounded_multiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ�
   rcases q with p | (oq | ⟨j, sq⟩)
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · dsimp only [multiHybridSim, pkgMultiHybridSim, StateT.run]
-    refine (OracleComp.IsCostBounded.interpret (fun q' => ?_)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS j sq (s j)))).mono (le_max_left qS 1)
-    cases q' with
-    | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-    | inr sq' => exact isExt_query_map _ _ le_rfl
+  · exact (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS j sq (s j)))
+      fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
 
 /-- `hetMultiHybridSim` preserves per-activation external-query budgets with floor `1`. -/
-theorem isExtQueryBounded_hetMultiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
+private theorem isExtQueryBounded_hetMultiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
     {S : (j : Fin m) → Adversary n (RoutedNetQ n (SubIn' j) (NQ₁ j))
       (RoutedNetR (SubOut' j) (NR₁ j)) (RoutedNetQ n (SubIn' j) (NQ₂ j))
       (RoutedNetR (SubOut' j) (NR₂ j))}
@@ -145,15 +148,11 @@ theorem isExtQueryBounded_hetMultiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR
   rcases q with p | (oq | ⟨j, sq⟩)
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · dsimp only
-    refine (OracleComp.IsCostBounded.interpret (fun q' => ?_)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS j sq (s j)))).mono (le_max_left qS 1)
-    cases q' with
-    | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-    | inr sq' => exact isExt_query_map _ _ le_rfl
+  · exact (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS j sq (s j)))
+      fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
 
 /-- `embedDummySim` preserves per-activation external-query budgets verbatim. -/
-theorem isExtQueryBounded_embedDummySim {NQ₁ NR₁ NQ₂ NR₂ : Type}
+private theorem isExtQueryBounded_embedDummySim {NQ₁ NR₁ NQ₂ NR₂ : Type}
     (p0 p1 : Fin n) (hne : p0 ≠ p1)
     {S : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
@@ -165,18 +164,12 @@ theorem isExtQueryBounded_embedDummySim {NQ₁ NR₁ NQ₂ NR₂ : Type}
     cases pairIndex p0 p1 hne i with
     | none => exact isExt_pure _ qS
     | some j =>
-      refine OracleComp.IsCostBounded.interpret (fun q' => ?_) (hS (Sum.inl (j, x)) s)
-      cases q' with
-      | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-      | inr q' => exact OracleComp.IsCostBounded.query _
-  · dsimp only [embedDummySim, liftRoutedProgram, StateT.run]
-    refine OracleComp.IsCostBounded.interpret (fun q' => ?_) (hS (Sum.inr nq) s)
-    cases q' with
-    | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-    | inr q' => exact OracleComp.IsCostBounded.query _
+      exact isExt_interpret_sum (hS (Sum.inl (j, x)) s) fun _ =>
+        ProbOracleComp.IsQueryBounded.query _
+  · exact isExt_interpret_sum (hS (Sum.inr nq) s) fun _ => ProbOracleComp.IsQueryBounded.query _
 
 /-- `dynHybridSimWord` preserves per-activation external-query budgets with floor `1`. -/
-theorem isExtQueryBounded_dynHybridSimWord {SID NQ₁ NR₁ NQ₂ NR₂ : Type} [DecidableEq SID]
+private theorem isExtQueryBounded_dynHybridSimWord {SID NQ₁ NR₁ NQ₂ NR₂ : Type} [DecidableEq SID]
     {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
       (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
     {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded qS) :
@@ -193,13 +186,9 @@ theorem isExtQueryBounded_dynHybridSimWord {SID NQ₁ NR₁ NQ₂ NR₂ : Type} 
             ((fun x => (Sum.inr (Sum.inr x.1), Cslib.ForMathlib.List.upsertAssoc sid x.2 tbl)) <$>
               ((S κ C).handle sq).run st :
               ProbOracleComp _ (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) × _)))
-          (max qS 1) := by
-      dsimp only [liftDynSubNet]
-      refine (OracleComp.IsCostBounded.interpret (fun q' => ?_)
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))).mono (le_max_left qS 1)
-      cases q' with
-      | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-      | inr q' => exact isExt_query_map _ _ le_rfl
+          (max qS 1) :=
+      (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))
+        fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
     dsimp only [dynHybridSimWord, dynHybridSimWordMachine, StateT.run]
     cases tbl.lookup sid with
     | some st => exact hrun st
@@ -220,12 +209,8 @@ private theorem isExtQueryBounded_singleSlotSim {NQ₁₀ NR₁₀ NQ₂₀ NR�
   · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
   · cases j using Fin.cases with
     | zero =>
-      dsimp only [singleSlotSim, singleSlotLiftSub0]
-      refine (OracleComp.IsCostBounded.interpret (fun q' => ?_)
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq s))).mono (le_max_left qS 1)
-      cases q' with
-      | inl c => exact OracleComp.IsCostBounded.query (Sum.inl c)
-      | inr q' => exact isExt_query_map _ _ le_rfl
+      exact (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq s))
+        fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
     | succ e =>
       dsimp only [singleSlotSim]
       exact isExt_query_map _ _ (le_max_right qS 1)
@@ -554,15 +539,8 @@ theorem multiHComBCRelay_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : �
   have hrc (q) : ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relayCall (n := n) q) 1 :=
     isExt_query_map _ _ le_rfl
   have hsync (f : Fin n → MultiHComNetQ n) :
-      ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relaySyncPeers C f) n := by
-    simpa only [MultiHComBCRelay.relaySyncPeers, List.length_finRange] using
-      isExt_foldlM_list (List.finRange n)
-        (fun j => if j ∈ C then MultiHComBCRelay.relayCall (.outer (f j)) >>= fun _ => pure ()
-          else pure ())
-        (fun j => by
-          split_ifs
-          · exact (hrc _).bind fun _ => isExt_pure _ 0
-          · exact isExt_pure _ 1)
+      ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relaySyncPeers C f) n :=
+    isExt_foldlM_guarded C _ fun _ => (hrc _).bind fun _ => isExt_pure _ 0
   have hvert (vk : VerKey n) (ch z : Bool) (log) :
       ProbOracleComp.IsQueryBounded (MultiHComBCRelay.relayVerify κ C vk ch z log) (2 * n + 4) := by
     dsimp only [MultiHComBCRelay.relayVerify]
@@ -590,7 +568,9 @@ theorem multiHComBCRelay_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : �
       | split_ifs
       | split)
   · cases j using Fin.cases with
-    | zero => dsimp only [multiHComBCRelay]; exact isExt_pure _ (2 * n + 4)
+    | zero =>
+      dsimp only [multiHComBCRelay]
+      exact isExt_pure _ (2 * n + 4)
     | succ _ =>
       dsimp only [multiHComBCRelay]
       refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
@@ -635,14 +615,8 @@ theorem authGMWSimWord_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ
       ProbOracleComp.IsQueryBounded (AuthGMWSim.qIdealBack b) 1 :=
     isExt_query_bind _ fun r => by cases r <;> exact isExt_pure _ 0
   have hfc (f : Fin n → AuthGMWInput n) :
-      ProbOracleComp.IsQueryBounded (AuthGMWSim.forCorrupt C f) n := by
-    simpa only [AuthGMWSim.forCorrupt, List.length_finRange] using
-      isExt_foldlM_list (List.finRange n)
-        (fun j => if j ∈ C then AuthGMWSim.qIdealParty j (f j) >>= fun _ => pure () else pure ())
-        (fun j => by
-          split_ifs
-          · exact (hqp j _).bind fun _ => isExt_pure _ 0
-          · exact isExt_pure _ 1)
+      ProbOracleComp.IsQueryBounded (AuthGMWSim.forCorrupt C f) n :=
+    isExt_foldlM_guarded C _ fun j => (hqp j _).bind fun _ => isExt_pure _ 0
   intro q s
   rcases q with _ | (nq | ⟨j, subQ⟩)
   · exact isExt_pure _ (n + 2)
@@ -672,10 +646,12 @@ theorem authGMWSimWord_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ
         | split_ifs
         | split))
   · cases j using Fin.cases with
-    | zero => dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord,
-        AuthGMWSimWordState.simSubWord]; exact isExt_pure _ (n + 2)
-    | succ _ => dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord,
-        AuthGMWSimWordState.simSubWord]; exact isExt_sample_bind _ fun _ => isExt_pure _ (n + 2)
+    | zero =>
+      dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord, AuthGMWSimWordState.simSubWord]
+      exact isExt_pure _ (n + 2)
+    | succ _ =>
+      dsimp only [authGMWSimWord, AuthGMWSimWordState.handleWord, AuthGMWSimWordState.simSubWord]
+      exact isExt_sample_bind _ fun _ => isExt_pure _ (n + 2)
 
 /-- External-query budget of `authGMWSimWordOfBC n cap`. -/
 @[expose] def authGMWSimWordOfBCExtBudget (n : ℕ) : ℕ :=
@@ -712,14 +688,8 @@ theorem authGMWSimWordOfBC_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ :
           exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isExt_query_map _ _ (by decide))
     exact h1.comp hpeek
   · have hsync (f : Fin n → AuthGMWNetQ n) :
-        ProbOracleComp.IsQueryBounded (AuthGMWBCRelay.relaySyncPeers C f) n := by
-      simpa only [AuthGMWBCRelay.relaySyncPeers, List.length_finRange] using
-        isExt_foldlM_list (List.finRange n) (fun j =>
-          if j ∈ C then AuthGMWBCRelay.relayCall (.outer (f j)) >>= fun _ => pure () else pure ())
-          fun _ => by
-            split_ifs
-            · exact hq1 _ (isExt_query_map _ _ le_rfl) ()
-            · exact isExt_pure _ 1
+        ProbOracleComp.IsQueryBounded (AuthGMWBCRelay.relaySyncPeers C f) n :=
+      isExt_foldlM_guarded C _ fun _ => hq1 _ (isExt_query_map _ _ le_rfl) ()
     have hrel : (authGMWBCRelay n cap κ C).IsExtQueryBounded (max (n + 1) 2) := fun q _ => by
       rcases q with _ | (oq | ⟨j, _⟩)
       · exact isExt_pure _ _
