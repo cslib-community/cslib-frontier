@@ -114,7 +114,7 @@ private theorem sq_le_mul_add_of_le {a e x P : ℝ} (ha : 0 ≤ a) (hae : a ≤ 
 
 /-- Truncating the increasing second-moment ratio at any nonnegative threshold gives a linear
 bound below that threshold, with its exact denominator retained. -/
-private theorem mul_min_le_div {c B B' T ε u δ : ℝ} (hc : 0 ≤ c) (hB : 0 ≤ B) (hBB : B ≤ B')
+theorem mul_min_le_div {c B B' T ε u δ : ℝ} (hc : 0 ≤ c) (hB : 0 ≤ B) (hBB : B ≤ B')
     (hu : 0 ≤ u) (huε : u ≤ ε) (hδ : 0 ≤ δ) :
     c ^ 2 / (c + T ^ 2 * δ + B') * min u δ ≤ c ^ 2 * ε / (c + T ^ 2 * ε + B) := by
   rcases hc.eq_or_lt with rfl | hc
@@ -131,7 +131,7 @@ private theorem mul_min_le_div {c B B' T ε u δ : ℝ} (hc : 0 ≤ c) (hB : 0 �
 /-- **Bernoulli's inequality**, for the survival of killed walks: for `q ≥ 2` and `K ≥ 1`, a walk
 killed before each step with probability `1 / q` survives its first `2 K (q - 1)` steps with
 probability at most `1 / (2 K)`. -/
-private theorem one_sub_inv_pow_le {q K : ℕ} (hq : 2 ≤ q) (hK : 1 ≤ K) :
+theorem one_sub_inv_pow_le {q K : ℕ} (hq : 2 ≤ q) (hK : 1 ≤ K) :
     (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1)) ≤ (2 * K : ℝ)⁻¹ := by
   have hq₁ : (0 : ℝ) < q - 1 := by cast_linarith [hq]
   have hb := one_add_mul_le_pow (a := ((q : ℝ) - 1)⁻¹) (by linarith [inv_pos.2 hq₁])
