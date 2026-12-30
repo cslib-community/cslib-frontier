@@ -29,7 +29,7 @@ and lies within statistical distance `N ^ 2 / 2 ^ n + N / q` of the exact unifor
 `GL (Fin N) (ZMod q)`.
 
 Provides the linear-algebra and basis-sampling layer for `k = 1` dual pairing vector spaces
-(`DualPairingVS.lean`) and function-hiding IPFE (`FunctionHiding.lean`).
+(`DualPairingAlgebra.lean`) and function-hiding IPFE (`FunctionHiding.lean`).
 
 ## Main definitions
 

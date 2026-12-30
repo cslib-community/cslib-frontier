@@ -63,9 +63,12 @@ and left/right swap invariance, built on `DualBasisSample.lean`.
   uniform polynomial-time certificates.
 * `Cslib.Crypto.AdvancedEnc.IPFE.dpvsIdealView_basis_change`,
   `Cslib.Crypto.AdvancedEnc.IPFE.dpvsIdealView_swap`,
+  `Cslib.Crypto.AdvancedEnc.IPFE.dpvsIdealEnsemble_length_le`,
+  `Cslib.Crypto.AdvancedEnc.IPFE.dpvsIdealEnsemble_slotSwap`,
   `Cslib.Crypto.AdvancedEnc.IPFE.reduceCoeffs_spec`,
   `Cslib.Crypto.AdvancedEnc.IPFE.factorInnerProdMatrix_spec`:
-  information-theoretic basis-change/swap invariance and exact rank-`≤ ℓ` factorization.
+  information-theoretic basis-change/swap invariance, ensemble word-width/slot-swap invariants,
+  and exact rank-`≤ ℓ` factorization.
 
 ## References
 
@@ -76,11 +79,13 @@ and left/right swap invariance, built on `DualBasisSample.lean`.
   Version 0.6][BonehShoup2023], Section 15.4 (p. 625).
 * Builds on in-repo `cslib-frontier` foundations
   (https://github.com/cslib-community/cslib-frontier, commit
-  `03f8486b7fed7663767c5aedcdf252840d997666`, Apache-2.0), directly importing modules authored by
+  `47ccf9fecd6cfcb98b4370e710808b3d66ef0280`, Apache-2.0), directly importing modules authored by
   Christian Reitwiessner (`CslibFrontier.Tactic.EncLen`), Erik Demaine
   (`CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation`),
   and Phillipp Schoppmann (`CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable`,
-  `CslibFrontier.Crypto.Computational.Pairing.Decodable`).
+  `CslibFrontier.Crypto.Computational.Pairing.Decodable`), and reusing
+  `Cslib.Complexity.ZModLinAlg` (Edward Lockhart) including `finrank_spanOfBasis` relocated from
+  `CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg` (Phillipp Schoppmann).
 -/
 
 public section
@@ -553,13 +558,13 @@ theorem dpvsIdealView_support_le (F : PrimeOrderGroupFamily) (C : F.Companion)
 
 /-- **Information-theoretic basis-change invariance**: applying an invertible matrix `T` on the
 left vectors and `dualMat T` on the right vectors preserves `dpvsIdealView` whenever `T` fixes the
-randomness coordinates `rIdx` and `sIdx`. -/
+randomness coordinates `rIdx` and `sIdx` on the vectors in `U` and `V`. -/
 theorem dpvsIdealView_basis_change (F : PrimeOrderGroupFamily) (C : F.Companion)
     (d : F.Desc) {N : ℕ} (rIdx sIdx : Fin N) (T : GL (Fin N) (ZMod (F.order d)))
     (U V : List (Fin N → ZMod (F.order d)))
-    (hTr : ∀ (u : Fin N → ZMod (F.order d)) (a : ZMod (F.order d)),
+    (hTr : ∀ u ∈ U, ∀ (a : ZMod (F.order d)),
       T.val *ᵥ Function.update u rIdx a = Function.update (T.val *ᵥ u) rIdx a)
-    (hTs : ∀ (v : Fin N → ZMod (F.order d)) (b : ZMod (F.order d)),
+    (hTs : ∀ v ∈ V, ∀ (b : ZMod (F.order d)),
       dualMat T *ᵥ Function.update v sIdx b = Function.update (dualMat T *ᵥ v) sIdx b) :
     dpvsIdealView F C d rIdx sIdx (U.map (T.val *ᵥ ·)) (V.map (dualMat T *ᵥ ·)) =
       dpvsIdealView F C d rIdx sIdx U V := by
@@ -573,15 +578,15 @@ theorem dpvsIdealView_basis_change (F : PrimeOrderGroupFamily) (C : F.Companion)
     simp only [List.getElem_ofFn]
     refine List.ofFn_inj.mpr (funext fun k => ?_)
     simp only [Equiv.arrowCongr_apply, Function.comp_apply, finCongr_symm, finCongr_apply,
-      Equiv.refl_apply, Equiv.coe_mulRight, Units.val_mul, ← Matrix.mulVec_mulVec, hTr,
-      Fin.getElem_fin, List.getElem_map, Fin.cast_mk]
+      Equiv.refl_apply, Equiv.coe_mulRight, Units.val_mul, ← Matrix.mulVec_mulVec,
+      Fin.getElem_fin, List.getElem_map, Fin.cast_mk, hTr U[i] (List.getElem_mem hi)]
   · refine List.ext_getElem (by simp) fun j hj _ => ?_
     simp only [List.length_ofFn, List.length_map] at hj
     simp only [List.getElem_ofFn]
     refine List.ofFn_inj.mpr (funext fun k => ?_)
     simp only [Equiv.arrowCongr_apply, Function.comp_apply, finCongr_symm, finCongr_apply,
-      Equiv.refl_apply, Equiv.coe_mulRight, dualMat_mul, ← Matrix.mulVec_mulVec, hTs,
-      Fin.getElem_fin, List.getElem_map, Fin.cast_mk]
+      Equiv.refl_apply, Equiv.coe_mulRight, dualMat_mul, ← Matrix.mulVec_mulVec,
+      Fin.getElem_fin, List.getElem_map, Fin.cast_mk, hTs V[j] (List.getElem_mem hj)]
 
 /-- Swapping left and right groups relates `dpvsIdealView F C` to `dpvsIdealView C.toFamily` via
 `DPVSView.swap` (relabeling `B ↦ dualGL B`). -/
@@ -614,6 +619,19 @@ theorem dpvsIdealView_swap (F : PrimeOrderGroupFamily) (C : F.Companion)
   (setup κ).bind fun d =>
     dpvsIdealView F C d rIdx sIdx
       (U.map (toZModVec (F.order d) N)) (V.map (toZModVec (F.order d) N))
+
+/-- Every word in the support of `dpvsIdealEnsemble` respects `dpvsWordWidth` whenever every
+group description in the support of `setup κ` respects `descLen κ`. -/
+theorem dpvsIdealEnsemble_length_le (F : PrimeOrderGroupFamily) (C : F.Companion)
+    (setup : ℕ → PMF F.Desc) {descLen N qU qV : ℕ → ℕ} {κ : ℕ}
+    (hdesc : ∀ d ∈ (setup κ).support, (F.encDesc d).length ≤ descLen κ)
+    {rIdx sIdx : Fin (N κ)} {U V : List (List ℕ)}
+    (hU : U.length = qU κ) (hV : V.length = qV κ) :
+    ∀ bs ∈ (dpvsIdealEnsemble F C setup κ rIdx sIdx U V).support,
+      bs.length ≤ dpvsWordWidth F C descLen N qU qV κ := by
+  intro bs hbs
+  supp_cases hbs [dpvsIdealEnsemble] with ⟨d, hd, hbs'⟩
+  exact dpvsIdealView_support_le F C (hdesc d hd) (by simp [hU]) (by simp [hV]) bs hbs'
 
 /-! ### Zero-padding and polynomial-time rank-`≤ ℓ` matrix factorization over `ZMod q` -/
 
@@ -837,8 +855,26 @@ theorem dpvsIdealView_slotSwap (F : PrimeOrderGroupFamily) (C : F.Companion)
   simpa only [dualMat_slotSwapGL] using
     dpvsIdealView_basis_change F C d ⟨2 * ℓ, by omega⟩ ⟨2 * ℓ + 1, by omega⟩
       (slotSwapGL (F.order d) ℓ) _ _
-      (fun u a => slotSwapGL_mulVec_update_fixed _ ℓ u hfixR a)
-      (fun v b => by rw [dualMat_slotSwapGL]; exact slotSwapGL_mulVec_update_fixed _ ℓ v hfixS b)
+      (fun u _ a => slotSwapGL_mulVec_update_fixed _ ℓ u hfixR a)
+      (fun v _ b => by rw [dualMat_slotSwapGL]; exact slotSwapGL_mulVec_update_fixed _ ℓ v hfixS b)
+
+/-- Swapping the two `ℓ`-dimensional slots of `slotVec` preserves `dpvsIdealEnsemble`
+identically whenever every group description in the support of `setup κ` has order `q`. -/
+theorem dpvsIdealEnsemble_slotSwap (F : PrimeOrderGroupFamily) (C : F.Companion)
+    (setup : ℕ → PMF F.Desc) {κ q ℓ : ℕ}
+    (hq : ∀ d ∈ (setup κ).support, F.order d = q) (X Y : List (List ℕ)) :
+    dpvsIdealEnsemble F C setup κ
+        (⟨2 * ℓ, by omega⟩ : Fin (2 * ℓ + 2)) ⟨2 * ℓ + 1, by omega⟩
+        (X.map fun x => slotVec q ℓ [] x) (Y.map fun y => slotVec q ℓ [] y) =
+      dpvsIdealEnsemble F C setup κ
+        (⟨2 * ℓ, by omega⟩ : Fin (2 * ℓ + 2)) ⟨2 * ℓ + 1, by omega⟩
+        (X.map fun x => slotVec q ℓ x []) (Y.map fun y => slotVec q ℓ y []) := by
+  ext bs
+  simp only [dpvsIdealEnsemble, PMF.bind_apply]
+  refine tsum_congr fun d => ?_
+  by_cases hd : setup κ d = 0
+  · simp [hd]
+  · rw [← hq d hd, dpvsIdealView_slotSwap]
 
 /-- Exact `X.length × Y.length` inner-product matrix `M[i][j] = ⟨X[i], Y[j]⟩ mod q` in dimension
 `ℓ`. -/
@@ -948,52 +984,6 @@ theorem reduceCoeffs_spec {q N : ℕ} (hq : 0 < q) {B : PivotBasis} {v : List �
         toZModVec q N B[t].row = toZModVec q N (modVec q v) at hsum
   simpa only [hrem0, zero_add, toZModVec_modVec] using hsum
 
-private theorem linearIndependent_of_isPivotBasis {q N : ℕ} [Fact q.Prime] {B : PivotBasis}
-    (hB : IsPivotBasis q N B) :
-    LinearIndependent (ZMod q) (fun t : Fin B.length => toZModVec q N B[t].row) := by
-  rw [Fintype.linearIndependent_iff]
-  induction B with
-  | nil => intro _ _ i; exact i.elim0
-  | cons pr B ih =>
-    intro g hg
-    rcases hB with ⟨hmem, hpair⟩
-    obtain ⟨hrel, hpairB⟩ := List.pairwise_cons.mp hpair
-    have hpr := hmem pr (List.mem_cons_self ..)
-    have hsum : ∑ i : Fin (B.length + 1), g i • toZModVec q N (pr :: B)[i].row = 0 := hg
-    rw [Fin.sum_univ_succ] at hsum
-    have hg0 : g 0 = 0 := by
-      have hev := congrFun hsum ⟨pr.index, hpr.1⟩
-      simp only [Finset.sum_apply, Pi.add_apply, Pi.smul_apply, Pi.zero_apply, smul_eq_mul] at hev
-      have htail : ∑ t : Fin B.length,
-          g t.succ * toZModVec q N (pr :: B)[t.succ].row ⟨pr.index, hpr.1⟩ = 0 :=
-        Finset.sum_eq_zero fun t _ => by
-          have hz := (hrel B[t] (List.getElem_mem t.isLt)).2
-          change g t.succ * toZModVec q N B[t].row ⟨pr.index, hpr.1⟩ = 0
-          rw [toZModVec_apply, hz, Nat.cast_zero, mul_zero]
-      rw [htail, add_zero] at hev
-      change g 0 * toZModVec q N pr.row ⟨pr.index, hpr.1⟩ = 0 at hev
-      rw [toZModVec_apply, hpr.2.2.2, Nat.cast_one, mul_one] at hev
-      exact hev
-    have hgTail : ∑ t : Fin B.length, g t.succ • toZModVec q N B[t].row = 0 := by
-      rw [hg0, zero_smul, zero_add] at hsum
-      exact hsum
-    have hB' : IsPivotBasis q N B := ⟨fun r hr => hmem r (List.mem_cons_of_mem _ hr), hpairB⟩
-    intro i
-    exact Fin.cases hg0 (fun t => ih hB' (fun s => g s.succ) hgTail t) i
-
-private theorem isPivotBasis_length_le_of_range {q N ℓ : ℕ} [Fact q.Prime] {B : PivotBasis}
-    (hB : IsPivotBasis q N B) (T : (Fin ℓ → ZMod q) →ₗ[ZMod q] (Fin N → ZMod q))
-    (hle : spanOfBasis q N B ≤ LinearMap.range T) : B.length ≤ ℓ := by
-  let f : Fin B.length → LinearMap.range T := fun t =>
-    ⟨toZModVec q N B[t].row, hle (mem_spanOfBasis_of_mem (List.getElem_mem t.isLt))⟩
-  have hli : LinearIndependent (ZMod q) f := by
-    have hcomp : LinearIndependent (ZMod q) ((LinearMap.range T).subtype ∘ f) :=
-      linearIndependent_of_isPivotBasis hB
-    exact hcomp.of_comp _
-  have hcard : B.length ≤ Module.finrank (ZMod q) (LinearMap.range T) := by
-    simpa [Fintype.card_fin] using hli.fintype_card_le_finrank
-  exact hcard.trans ((LinearMap.finrank_range_le T).trans (by simp))
-
 private theorem innerProdMatrix_basis_length_le {q ℓ : ℕ} [Fact q.Prime] (X Y : List (List ℕ)) :
     let M := innerProdMatrix q ℓ X Y
     let B := vecListInsert q [] M
@@ -1021,7 +1011,13 @@ private theorem innerProdMatrix_basis_length_le {q ℓ : ℕ} [Fact q.Prime] (X 
     rcases List.mem_map.mp hr with ⟨x, _, rfl⟩
     refine ⟨toZModVec q ℓ x, funext fun j => ?_⟩
     simp [T, toZModVec_apply, List.getD_eq_getElem?_getD, dotProductNat_padZero]
-  exact ⟨hB, hSpan, isPivotBasis_length_le_of_range hB T hle⟩
+  have hBlen : B.length ≤ ℓ := by
+    calc B.length = Module.finrank (ZMod q) (spanOfBasis q Y.length B) :=
+          (finrank_spanOfBasis hB).symm
+      _ ≤ Module.finrank (ZMod q) (LinearMap.range T) := Submodule.finrank_mono hle
+      _ ≤ Module.finrank (ZMod q) (Fin ℓ → ZMod q) := LinearMap.finrank_range_le T
+      _ = ℓ := by simp
+  exact ⟨hB, hSpan, hBlen⟩
 
 /-- **Exact rank-`≤ ℓ` factorization theorem**: for any prime `q` and inner-product matrix
 `M = innerProdMatrix q ℓ X Y` of `ℓ`-dimensional vectors `X, Y`, `factorInnerProdMatrix`
