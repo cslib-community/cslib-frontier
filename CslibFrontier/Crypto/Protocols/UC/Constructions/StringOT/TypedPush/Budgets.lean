@@ -11,22 +11,19 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.DynWordRealize
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.Equiv
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
-# Sampling Budgets, External-Query Counts, and Completion for Typed-Push String OT
+# Sampling Budgets, External-Query Counts, and Word-State Equivalence for Typed-Push String OT
 
 Original library infrastructure (independent formulation; no cited quantitative theorem, zero
 computational hardness assumptions) establishing tightened per-activation sampling budgets, exact
-per-activation external-query counts, word-state and simulator `run` equivalences, reachable-run
-sampling budgets, and ideal zero-timeout completion for the fixed-length string-OT constructions
-(`stringOTProtocol`, `stringOTWordProtocol`, `dynStringOTWordProtocol`, `stringOTSim`, and
-`stringOTSimWord`) inside `ucTypedPushSystem`.
+per-activation external-query counts, and word-state and simulator `run` equivalences for the
+fixed-length string-OT constructions (`stringOTProtocol`, `stringOTWordProtocol`,
+`dynStringOTWordProtocol`, `stringOTSim`, and `stringOTSimWord`) inside `ucTypedPushSystem`.
 
 * **Constant `2`-call sampling budgets:** because `fot Bool` is deterministic (`0` calls) and
   `stringOTWordProtocol` initializes purely, `stringOTProtocol`, `stringOTWordProtocol`, and
@@ -35,14 +32,17 @@ sampling budgets, and ideal zero-timeout completion for the fixed-length string-
 * **Exact external-query counts:** `stringOTSimExtQueries` characterizes `Machine.IsExtQueryBounded`
   for both `stringOTSim` and `stringOTSimWord` across all message lengths and static corruption sets
   (`0` for `{0, 1}`, `2` for `∅`, `3` for `{0}`, `1` for `{1}` at length `0`, and `4` for `{1}` at
-  positive length), strictly below the total-call bound `8`. Lifting through `hybridSim`,
-  `dynHybridSim`, and `dynHybridSimWord` gives `max (stringOTSimExtQueries (len k) C) 1` (down from
-  `9` and `17`).
-* **Equivalences and completion:** `eval_run_stringOTWord_typedPush_eq` equates
-  `stringOTWordProtocol` and `stringOTProtocol` at every `fuel` (including timeout mass);
+  positive length), strictly below the total-call bound `8`. The general lemmas on `hybridSim`,
+  `dynHybridSim`, and `dynHybridSimWord` turn it into
+  `max (stringOTSimExtQueries (len k) C) 1` for the composed simulators (down from `9` and `17`).
+* **Equivalences:** `eval_run_stringOTWord_typedPush_eq` equates `stringOTWordProtocol` and
+  `stringOTProtocol` at every `fuel` (including timeout mass);
   `eval_run_stringOTSimWord_typedPush_eq` and `eval_run_compSim_stringOTSimWord_typedPush_eq` equate
-  `stringOTSimWord` and `stringOTSim` at sufficient fuel. Real-side zero-timeout completion is
-  reused directly from `eval_run_ucTypedPushSystem_none_eq_zero`.
+  `stringOTSimWord` and `stringOTSim` at sufficient fuel.
+
+Reachable-run sampling budgets and zero-timeout completion need no string-OT-specific statement:
+they are `isQueryBounded_run_ucTypedPushSystem` and `eval_run_ucTypedPushSystem_none_eq_zero` at the
+budgets above.
 
 ## Main definitions
 
@@ -53,20 +53,11 @@ sampling budgets, and ideal zero-timeout completion for the fixed-length string-
 
 * `stringOTProtocol_isBounded`, `stringOTWordProtocol_isBounded`,
   `dynStringOTWordProtocol_isBounded`: tightened constant `2`-call sampling budgets.
-* `stringOTSim_isExtQueryBounded_iff`, `stringOTSimWord_isExtQueryBounded_iff`,
-  `isExtQueryBounded_hybridSim_stringOTSim`, `isExtQueryBounded_dynHybridSim_stringOTSim`,
-  `isExtQueryBounded_dynHybridSimWord_stringOTSimWord`: exact and lifted external-query budgets.
+* `stringOTSim_isExtQueryBounded_iff`, `stringOTSimWord_isExtQueryBounded_iff`: exact external-query
+  budgets.
 * `eval_run_stringOTWord_typedPush_eq`, `eval_run_stringOTSimWord_typedPush_eq`,
   `eval_run_compSim_stringOTSimWord_typedPush_eq`: `run` distribution equivalences (including
   timeout mass).
-* `isQueryBounded_run_stringOT_typedPush`, `isQueryBounded_run_stringOTWord_typedPush`,
-  `isQueryBounded_run_dynStringOTWord_typedPush`,
-  `isQueryBounded_run_fotFixedLen_stringOTSim_typedPush`,
-  `isQueryBounded_run_fotFixedLen_compSim_stringOTSim_typedPush`,
-  `isQueryBounded_run_fotFixedLen_compSim_stringOTSimWord_typedPush`,
-  `eval_run_fotFixedLen_stringOTSim_typedPush_none_eq_zero`,
-  `eval_run_fotFixedLen_compSim_stringOTSim_typedPush_none_eq_zero`: reachable-run sampling budgets
-  and ideal zero-timeout completion.
 
 ## Scope and model boundary
 
@@ -94,40 +85,6 @@ open Cslib.Crypto.Protocols.UC.StringOT
 open Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
 
 /-! ### 1. Per-activation sampling budgets and every-fuel word-state equivalence -/
-
-private theorem isBounded_comp_of_cost {ιJ ιE : Type} {J : ιJ → Type} {E : ιE → Type}
-    {A : Machine J E} {P : Machine OracleSpec.empty J} {c t : ℕ}
-    (hAi : OracleComp.IsQueryBounded A.init 0) (hPi : OracleComp.IsQueryBounded P.init 0)
-    (hPh : ∀ j s, OracleComp.IsQueryBounded ((P.handle j).run s) c)
-    (hAh : ∀ e s, OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => c))
-      ((A.handle e).run s) t) :
-    (A.comp P).IsBounded t := by
-  refine ⟨(hPi.bind fun _ => hAi.bind fun _ => .pure _ 0).mono (Nat.zero_le t), ?_⟩
-  rintro e ⟨sA, sP⟩
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (OracleComp.IsCostBounded.run_interpret (fun q s => ?_) (hAh e sA) sP)
-  cases q with
-  | inl k =>
-    exact (OracleComp.isCostBounded_run_lift s).mpr
-      (Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k))
-  | inr j => exact hPh j s
-
-private theorem isCostBounded_stateT_map {ι : Type} {spec : OracleSpec ι} {σ α β : Type}
-    {cost : ι → ℕ} (f : α → β) {x : StateT σ (OracleComp spec) α} {s : σ} {n : ℕ}
-    (hx : OracleComp.IsCostBounded cost (x.run s) n) :
-    OracleComp.IsCostBounded cost ((f <$> x).run s) n := by
-  rw [StateT.run_map]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hx
-
-private theorem isCostBounded_liftDynParty_sample {SID : Type} {n c t : ℕ}
-    {SubIn SubOut NQ NR α : Type}
-    {p : ProbOracleComp (dynPartySpec SID n SubIn SubOut) α}
-    (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => c)) p t) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => c))
-      (liftDynParty (NQ := NQ) (NR := NR) p) t :=
-  hp.interpret fun
-    | .inl _ => OracleComp.IsCostBounded.query _
-    | .inr _ => OracleComp.IsCostBounded.query _
 
 private theorem stringOTLoops_sampleZero (r0 r1 : List Bool) (b : Bool) :
     ∀ k, OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
@@ -179,11 +136,12 @@ theorem stringOTProtocol_isBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (F
     (stringOTProtocol len κ C).IsBounded 2 := by
   have hR : (dynSessionRouter (SID := ℕ) C ((fot Bool).toProtocol κ C)).IsBounded (2 * 0) :=
     SSP.isBounded_parFinLazy fun _ : ℕ => isBounded_routeCorrupt C (fot_isBounded Bool κ C)
-  refine isBounded_comp_of_cost (c := 0) (.pure _ 0) hR.1 hR.2 fun q s => ?_
+  refine Machine.isBounded_comp_of_cost (c := 0) (.pure _ 0) hR.1 (Nat.zero_le 2) hR.2 fun q s => ?_
   rcases q with p | (oq | ⟨sid, sq⟩)
-  · exact isCostBounded_liftDynParty_sample (stringOTHybrid_sampleCost len κ C (.inl p) s)
-  · exact isCostBounded_liftDynParty_sample
-      (isCostBounded_stateT_map Sum.inl (stringOTHybrid_sampleCost len κ C (.inr oq) s))
+  · exact isCostBounded_liftDynParty_const (stringOTHybrid_sampleCost len κ C (.inl p) s)
+  · exact isCostBounded_liftDynParty_const
+      ((OracleComp.isCostBounded_run_map Sum.inl).mpr
+        (stringOTHybrid_sampleCost len κ C (.inr oq) s))
   · exact ((OracleComp.isCostBounded_run_lift_map s).mpr
       (OracleComp.IsCostBounded.query (Sum.inr (sid, Sum.inr sq)))).mono (Nat.zero_le 2)
 
@@ -231,9 +189,10 @@ theorem dynStringOTWordProtocol_isBounded (SID : Type) [DecidableEq SID] (len : 
     dsimp only [dynSessionRouterWord, parFinLazyWord, StateT.run]
     cases tbl.lookup sid <;>
       exact (OracleComp.IsCostBounded.pure _ 0).bind_zero_left fun st => (hsub.2 e st).bind_pure
-  refine isBounded_comp_of_cost (c := 2) (.pure _ 0) (.pure _ 0) hR fun q s => ?_
+  refine Machine.isBounded_comp_of_cost (c := 2) (.pure _ 0) (.pure _ 0) (Nat.zero_le 2) hR
+    fun q s => ?_
   rcases q with ⟨i, req⟩ | (⟨⟩ | ⟨sid, sq⟩)
-  · exact isCostBounded_liftDynParty_sample
+  · exact isCostBounded_liftDynParty_const
       ((OracleComp.isCostBounded_run_lift s).mpr (OracleComp.IsCostBounded.query (Sum.inr _)))
   · exact .pure _ 2
   · exact (OracleComp.isCostBounded_run_lift_map s).mpr
@@ -400,15 +359,6 @@ private theorem two_le_of_extQB_query2 {α : Type}
   obtain ⟨h2, _⟩ := le_of_extQB_query_bind r1 (.inr .ack)
   omega
 
-private theorem lookup_range_map {β : Type} (f : ℕ → β) :
-    ∀ (N j : ℕ), ((List.range N).map fun i => (i, f i)).lookup j =
-      if j < N then some (f j) else none
-  | 0, _ => rfl
-  | N + 1, j => by
-    rw [List.range_succ, List.map_append, List.lookup_append, lookup_range_map f N j]
-    simp only [List.map_singleton, List.lookup_cons_eq_ite, List.lookup_nil]
-    split_ifs <;> simp_all <;> omega
-
 private theorem stringOTSim_extQB_le (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (stringOTSim len κ C).IsExtQueryBounded (stringOTSimExtQueries (len κ) C) := by
   intro q s
@@ -518,14 +468,14 @@ theorem stringOTSimWord_isExtQueryBounded_iff (len : ℕ → ℕ) (κ : ℕ) (C 
     (i, if i = 0 then st0 else { delivered := true })
   have hsub0 (st0 : OTState Bool) :
       ({ sub := mkSub st0, recvCipher := some c0 } : StringOTSimWordState).subAt 0 = st0 := by
-    simp [StringOTSimWordState.subAt, mkSub, lookup_range_map, hN]
+    simp [StringOTSimWordState.subAt, mkSub, Cslib.ForMathlib.List.lookup_map_prodMk, hN]
   have hall (st0 : OTState Bool) :
       ({ sub := (0, { st0 with delivered := true }) :: mkSub st0, recvCipher := some c0 } :
         StringOTSimWordState).allDelivered (stringOTCount len κ) = true := by
     simp only [StringOTSimWordState.allDelivered, List.all_eq_true, List.mem_range]
     intro i hi
     by_cases hi0 : i = 0 <;> simp [StringOTSimWordState.subAt, List.lookup_cons_eq_ite, mkSub,
-      lookup_range_map, hi, hi0]
+      Cslib.ForMathlib.List.lookup_map_prodMk, hi, hi0]
   dsimp only [stringOTSimExtQueries]
   by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h0, h1, ↓reduceIte]
   · exact Nat.zero_le q
@@ -547,7 +497,7 @@ theorem stringOTSimWord_isExtQueryBounded_iff (len : ℕ → ℕ) (κ : ℕ) (C 
       have hrv : revSet (2 * len κ + stringOTHashInput len κ) ((0, false) :: rv) = Finset.univ :=
         Finset.ext fun i => by
           by_cases hi : i.val = 0 <;> simp [mem_revSet, List.lookup_cons_eq_ite, rv,
-            lookup_range_map, i.isLt, hi]
+            Cslib.ForMathlib.List.lookup_map_prodMk, i.isLt, hi]
       have hns : isSurjWord false (len κ) (stringOTHashInput len κ) [] ((0, false) :: rv) =
           false := Bool.eq_false_iff.mpr fun ht =>
         not_isSurjOn_univ hl _ (hrv ▸ (isSurjWord_eq_true_iff ..).mp ht)
@@ -570,191 +520,7 @@ theorem stringOTSimWord_isExtQueryBounded_iff (len : ℕ → ℕ) (κ : ℕ) (C 
       Bool.false_eq_true, Option.isSome_some, Bool.not_false] at hb
     exact Nat.add_le_of_le_sub ha (le_of_extQB_query_bind hb (.inr .ack)).1
 
-private theorem isExtQB_lift_map_query {Q R σ γ : Type}
-    (q : Q) (f : R → γ) (s : σ) (t : ℕ) :
-    ProbOracleComp.IsQueryBounded
-      ((StateT.lift (f <$> ProbOracleComp.query (spec := netSpec Q R) q)).run s) (max t 1) :=
-  ((OracleComp.isCostBounded_run_lift_map s).mpr
-    (ProbOracleComp.IsQueryBounded.query q)).mono (le_max_right t 1)
-
-private theorem isExtQB_dynSub_branch {SID : Type} {n t : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ St : Type}
-    {S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
-      (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))}
-    (hS : S.IsExtQueryBounded t) (sid : SID) (q : RoutedNetQ n SubIn NQ₁)
-    (opt : Option S.State) (upd : S.State → St) :
-    ProbOracleComp.IsQueryBounded
-      (do
-        let st ← match opt with
-          | some st => pure st
-          | none => ProbOracleComp.sample S.init
-        liftDynSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) sid
-          ((fun x => ((Sum.inr (Sum.inr x.1) : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁)),
-            upd x.2)) <$> (S.handle q).run st))
-      (max t 1) := by
-  have hbody (st : S.State) : ProbOracleComp.IsQueryBounded
-      (liftDynSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) sid
-        ((fun x => ((Sum.inr (Sum.inr x.1) : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁)),
-          upd x.2)) <$> (S.handle q).run st)) (max t 1) :=
-    (((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS q st)).interpret fun
-      | .inl _ => OracleComp.IsCostBounded.query _
-      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query _)).mono (le_max_left t 1)
-  cases opt with
-  | none => exact (ProbOracleComp.IsQueryBounded.sample _).bind_zero_left hbody
-  | some _ => exact (OracleComp.IsCostBounded.pure _ 0).bind_zero_left hbody
-
-/-- Tightened external-query budget `max (stringOTSimExtQueries (len κ) C) 1` for
-`hybridSim (stringOTSim len)` (down from total-call bound `9`). -/
-theorem isExtQueryBounded_hybridSim_stringOTSim {In Out NetQ NetR : Type}
-    (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      (stringOTSim len) κ C).IsExtQueryBounded (max (stringOTSimExtQueries (len κ) C) 1) := by
-  rintro (p | oq | sq) s
-  · exact isExtQB_lift_map_query _ outerReply s _
-  · exact isExtQB_lift_map_query _ outerReply s _
-  · exact ((isCostBounded_stateT_map
-      (fun r => (Sum.inr (Sum.inr r) :
-        RoutedNetR Out (NetR ⊕ RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)))
-      (stringOTSim_extQB_le len κ C sq s)).interpret fun
-      | .inl _ => OracleComp.IsCostBounded.query _
-      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query _)).mono (le_max_left _ 1)
-
-/-- Tightened external-query budget `max (stringOTSimExtQueries (len κ) C) 1` for
-`dynHybridSim (stringOTSim len)` (down from total-call bound `17`, since lazy `init` draws zero
-external queries). -/
-theorem isExtQueryBounded_dynHybridSim_stringOTSim {SID In Out NetQ NetR : Type} [DecidableEq SID]
-    (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (dynHybridSim (SID := SID) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      (stringOTSim len) κ C).IsExtQueryBounded (max (stringOTSimExtQueries (len κ) C) 1) := by
-  rintro (p | oq | ⟨sid, sq⟩) s
-  · exact isExtQB_lift_map_query _ outerReply s _
-  · exact isExtQB_lift_map_query _ outerReply s _
-  · exact isExtQB_dynSub_branch (stringOTSim_extQB_le len κ C) sid sq (s sid)
-      (fun st' => Function.update s sid (some st'))
-
-/-- Tightened external-query budget `max (stringOTSimExtQueries (len κ) C) 1` for
-`dynHybridSimWord (stringOTSimWord len)` (down from total-call bound `17`). -/
-theorem isExtQueryBounded_dynHybridSimWord_stringOTSimWord {SID In Out NetQ NetR : Type}
-    [DecidableEq SID] (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (dynHybridSimWord (SID := SID) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      (stringOTSimWord len) κ C).IsExtQueryBounded (max (stringOTSimExtQueries (len κ) C) 1) := by
-  rintro (p | oq | ⟨sid, sq⟩) tbl
-  · exact isExtQB_lift_map_query _ outerReply tbl _
-  · exact isExtQB_lift_map_query _ outerReply tbl _
-  · exact isExtQB_dynSub_branch (stringOTSimWord_extQB_le len κ C) sid sq (tbl.lookup sid)
-      (fun st' => Cslib.ForMathlib.List.upsertAssoc sid st' tbl)
-
-/-! ### 3. Reachable-run sampling budgets, completion, and `stringOTSimWord` equivalence -/
-
-/-- Reachable-run sampling budget for `stringOTProtocol len` with any `tA`-bounded adversary `A`. -/
-theorem isQueryBounded_run_stringOT_typedPush {AdvQ AdvR : Type} (len : ℕ → ℕ)
-    (A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      StringOTCompNetQ StringOTCompNetR AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) AdvQ AdvR)
-    {κ tA tZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (stringOTProtocol len) A C Z κ) z fuel).IsQueryBounded
-      (tA + 2 + fuel * max tZ (max tA 2)) :=
-  isQueryBounded_run_ucTypedPushSystem (stringOTProtocol_isBounded len κ C) hA hZ fuel
-
-/-- Reachable-run sampling budget for `stringOTWordProtocol len` with any `tA`-bounded `A`. -/
-theorem isQueryBounded_run_stringOTWord_typedPush {AdvQ AdvR : Type} (len : ℕ → ℕ)
-    (A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      StringOTCompNetQ StringOTCompNetR AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) AdvQ AdvR)
-    {κ tA tZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (stringOTWordProtocol len) A C Z κ) z fuel).IsQueryBounded
-      (tA + 2 + fuel * max tZ (max tA 2)) :=
-  isQueryBounded_run_ucTypedPushSystem (stringOTWordProtocol_isBounded len κ C) hA hZ fuel
-
-/-- Reachable-run sampling budget for `dynStringOTWordProtocol SID len` with any `tA`-bounded
-adversary `A`. -/
-theorem isQueryBounded_run_dynStringOTWord_typedPush {SID AdvQ AdvR : Type} [DecidableEq SID]
-    (len : ℕ → ℕ)
-    (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR AdvQ AdvR)
-    (C : Finset (Fin 2))
-    (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) AdvQ AdvR)
-    {κ tA tZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (dynStringOTWordProtocol SID len) A C Z κ) z fuel).IsQueryBounded
-      (tA + 2 + fuel * max tZ (max tA 2)) :=
-  isQueryBounded_run_ucTypedPushSystem (dynStringOTWordProtocol_isBounded SID len κ C) hA hZ fuel
-
-/-- Simplified reachable-run sampling budget for ideal `fotFixedLen len` with `stringOTSim len`. -/
-theorem isQueryBounded_run_fotFixedLen_stringOTSim_typedPush (len : ℕ → ℕ) (C : Finset (Fin 2))
-    (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
-    {κ tZ : ℕ} {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (fotFixedLen len).toProtocol (stringOTSim len) C Z κ)
-      z fuel).IsQueryBounded (8 + fuel * max tZ 8) := by
-  simpa only [Nat.add_zero, Nat.max_zero] using
-    isQueryBounded_run_ucTypedPushSystem (fotFixedLen_isBounded len κ C)
-      (isBounded_stringOTSim len κ C) hZ fuel
-
-/-- Simplified reachable-run sampling budget for ideal `fotFixedLen len` with
-`compSim (stringOTSim len) A`. -/
-theorem isQueryBounded_run_fotFixedLen_compSim_stringOTSim_typedPush {AdvQ AdvR : Type}
-    (len : ℕ → ℕ)
-    (A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      StringOTCompNetQ StringOTCompNetR AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) AdvQ AdvR)
-    {κ tA tZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (fotFixedLen len).toProtocol (compSim (stringOTSim len) A) C Z κ)
-      z fuel).IsQueryBounded (ucCompSimBound 8 tA + fuel * max tZ (ucCompSimBound 8 tA)) := by
-  simpa only [Nat.add_zero, Nat.max_zero] using
-    isQueryBounded_run_ucTypedPushSystem (fotFixedLen_isBounded len κ C)
-      (hA.comp (isBounded_stringOTSim len κ C)) hZ fuel
-
-/-- Simplified reachable-run sampling budget for ideal `fotFixedLen len` with
-`compSim (stringOTSimWord len) A`. -/
-theorem isQueryBounded_run_fotFixedLen_compSim_stringOTSimWord_typedPush {AdvQ AdvR : Type}
-    (len : ℕ → ℕ)
-    (A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      StringOTCompNetQ StringOTCompNetR AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) AdvQ AdvR)
-    {κ tA tZ : ℕ} {z : List Bool} (hA : (A κ C).IsBounded tA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (fotFixedLen len).toProtocol (compSim (stringOTSimWord len) A) C Z κ)
-      z fuel).IsQueryBounded (ucCompSimBound 8 tA + fuel * max tZ (ucCompSimBound 8 tA)) := by
-  have hS : (stringOTSimWord len κ C).IsBounded 8 := by
-    simpa only [Polynomial.eval_ofNat] using stringOTSimWord_polyBounded len κ C
-  simpa only [Nat.add_zero, Nat.max_zero] using
-    isQueryBounded_run_ucTypedPushSystem (fotFixedLen_isBounded len κ C) (hA.comp hS) hZ fuel
-
-/-- Zero timeout probability for ideal `fotFixedLen len` with `stringOTSim len` at the
-per-corruption-set threshold `ucPullBridgeFuel bZ (stringOTSimExtQueries (len κ) C)`. -/
-theorem eval_run_fotFixedLen_stringOTSim_typedPush_none_eq_zero (len : ℕ → ℕ) (C : Finset (Fin 2))
-    (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
-    (κ : ℕ) (z : List Bool) {bZ fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hfuel : ucPullBridgeFuel bZ (stringOTSimExtQueries (len κ) C) ≤ fuel) :
-    (run (ucTypedPushSystem (fotFixedLen len).toProtocol (stringOTSim len) C Z κ)
-      z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero (fotFixedLen len).toProtocol (stringOTSim len) C Z κ z
-    hZ (stringOTSim_extQB_le len κ C) hfuel
-
-/-- Zero timeout probability for ideal `fotFixedLen len` with `compSim (stringOTSim len) A` at
-`ucPullBridgeFuel bZ (tA * stringOTSimExtQueries (len κ) C)`. -/
-theorem eval_run_fotFixedLen_compSim_stringOTSim_typedPush_none_eq_zero {AdvQ AdvR : Type}
-    (len : ℕ → ℕ)
-    (A : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      StringOTCompNetQ StringOTCompNetR AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ (tA * stringOTSimExtQueries (len κ) C) ≤ fuel) :
-    (run (ucTypedPushSystem (fotFixedLen len).toProtocol (compSim (stringOTSim len) A) C Z κ)
-      z fuel).eval none = 0 :=
-  eval_run_ucTypedPushSystem_none_eq_zero (fotFixedLen len).toProtocol
-    (compSim (stringOTSim len) A) C Z κ z hZ (hA.comp (stringOTSim_extQB_le len κ C)) hfuel
+/-! ### 3. `stringOTSimWord` equivalence at sufficient fuel -/
 
 /-- At sufficient fuel, computable `stringOTSimWord len` and `stringOTSim len` induce identical
 `run` (hence timeout and `exec`) distributions against `fotFixedLen len` in `ucTypedPushSystem`. -/

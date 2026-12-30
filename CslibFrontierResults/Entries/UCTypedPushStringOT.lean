@@ -17,8 +17,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.TypedPush.Sharpn
 
 open Cslib.Crypto.Protocols.UC.TypedPush in
 register_result "uc-typedpush-string-ot-budgets" where
-  title := "Tightened sampling budgets, exact simulator external-query counts, run equivalences, \
-    and ideal completion for fixed-party static-corruption string OT in UC.TypedPush"
+  title := "Tightened sampling budgets, exact simulator external-query counts, and run \
+    equivalences for fixed-party static-corruption string OT in UC.TypedPush"
   topic := "cryptography"
   original := true
   sources := []
@@ -28,20 +28,9 @@ register_result "uc-typedpush-string-ot-budgets" where
     dynStringOTWordProtocol_isBounded,
     stringOTSim_isExtQueryBounded_iff,
     stringOTSimWord_isExtQueryBounded_iff,
-    isExtQueryBounded_hybridSim_stringOTSim,
-    isExtQueryBounded_dynHybridSim_stringOTSim,
-    isExtQueryBounded_dynHybridSimWord_stringOTSimWord,
     eval_run_stringOTWord_typedPush_eq,
     eval_run_stringOTSimWord_typedPush_eq,
-    eval_run_compSim_stringOTSimWord_typedPush_eq,
-    isQueryBounded_run_stringOT_typedPush,
-    isQueryBounded_run_stringOTWord_typedPush,
-    isQueryBounded_run_dynStringOTWord_typedPush,
-    isQueryBounded_run_fotFixedLen_stringOTSim_typedPush,
-    isQueryBounded_run_fotFixedLen_compSim_stringOTSim_typedPush,
-    isQueryBounded_run_fotFixedLen_compSim_stringOTSimWord_typedPush,
-    eval_run_fotFixedLen_stringOTSim_typedPush_none_eq_zero,
-    eval_run_fotFixedLen_compSim_stringOTSim_typedPush_none_eq_zero
+    eval_run_compSim_stringOTSimWord_typedPush_eq
   ]
   review := .recorded
   scope := "Independent formulation (original := true, sources := [], zero computational hardness \
@@ -52,11 +41,9 @@ register_result "uc-typedpush-string-ot-budgets" where
     8 * len k + 3 * k + 6 and 48 * len k + 18 * k + 38), exact per-activation external-query \
     counts stringOTSimExtQueries (0 for {0, 1}, 2 for empty, 3 for {0}, 1 for {1} at length 0, \
     4 for {1} at positive length, all below total-call bound 8) over all simulator states for \
-    both noncomputable stringOTSim and computable stringOTSimWord, lifted \
-    max (stringOTSimExtQueries (len k) C) 1 bounds for hybridSim, dynHybridSim, and \
-    dynHybridSimWord (down from 9 and 17), every-fuel run equality between stringOTWordProtocol \
-    and stringOTProtocol, sufficient-fuel run equality between stringOTSimWord and stringOTSim \
-    (and compSim), simplified reachable-run sampling budgets, and ideal zero-timeout completion. \
+    both noncomputable stringOTSim and computable stringOTSimWord, every-fuel run equality \
+    between stringOTWordProtocol and stringOTProtocol, and sufficient-fuel run equality between \
+    stringOTSimWord and stringOTSim (and compSim). \
     Applies strictly to embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not \
     arbitrary native PushComponent or EnvComponent participants or ITM UC (Canetti2020)."
 
@@ -110,10 +97,11 @@ register_result "uc-typedpush-string-ot" where
     eval_exec_ucTypedPushSystem, not a Turing machine executing the push scheduler directly), \
     honest-run completion on stringOTHonestEnv at sufficient (not minimal) fuels \
     ucPullBridgeFuel (N + 5) 1 and ucPullBridgeFuel (N + 5) 2, universal corrupted-receiver \
-    (1 / 3) * (3 / 4) ^ (3 * k + 9) lower bound refuting zero-error simulation at C = {1} for \
-    constant length 1 and qZ >= 9 * k + 37, and fuel-deficit refutation of non-trivial \
-    ucTypedPushGame bounds. Model boundaries: strictly embedded pull-model wrappers (ucProtoComp, \
-    ucAdvComp, ucEnvComp), not arbitrary native PushComponent or EnvComponent participants; fixed \
+    (1 / 3) * (3 / 4) ^ (3 * k + 9) lower bound at C = {1} for constant length 1, on any test \
+    class containing two explicit tests of at most 9 * k + 37 calls at one auxiliary input, and \
+    fuel-deficit refutation of non-trivial ucTypedPushGame bounds. Model boundaries: \
+    strictly embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary \
+    native PushComponent or EnvComponent participants; fixed \
     Fin 2, static corruption C : Finset (Fin 2), dynamic-SID ideal fot Bool hybrid with inline \
     authenticated 0 -> 1 ciphertext channel (not factored over fauth) and Unit outer network port \
     on dynStringOTForward; stringOTSim is noncomputable while stringOTSimWord is computable and \
@@ -130,7 +118,6 @@ register_result "uc-typedpush-string-ot-sharpness" where
   original := true
   sources := []
   theorems := [
-    stringOTProbeEnv_isQueryBounded,
     stringOT_typedPush_real_fuel_sharpness,
     stringOT_typedPush_ideal_fuel_sharpness
   ]
@@ -139,11 +126,12 @@ register_result "uc-typedpush-string-ot-sharpness" where
     assumptions; background literature: Canetti2020) proving exact bZ-query scheduler-fuel timeout \
     thresholds and maximal advantage-1 truncation separations for stringOTProtocol against \
     fotFixedLen (with both stringOTSim and stringOTSimWord) in ucTypedPushSystem for every bZ via \
-    stringOTProbeEnv. On the deliverCipher probe, the real threshold is ucPullBridgeFuel bZ 1 and \
-    the ideal threshold is ucPullBridgeFuel bZ 0 for all C (exact for C = {0, 1}), giving \
-    advantage 1 whenever fuelR < ucPullBridgeFuel bZ 1 and fuelI >= ucPullBridgeFuel bZ 0 \
-    (including equal fuel 4 * bZ for bZ >= 1). On the sub 0 query probe, whenever 0 not in C or \
-    1 not in C, the ideal threshold is ucPullBridgeFuel bZ 1 (exact for C = {1} at length 0), \
+    the protocol-independent repeatPushProbeEnv. On a probe repeating one routed party query, the \
+    ideal threshold is ucPullBridgeFuel bZ 0 while the real run needs ucPullBridgeFuel bZ 1 steps, \
+    for all C, giving advantage 1 whenever fuelR < ucPullBridgeFuel bZ 1 and \
+    fuelI >= ucPullBridgeFuel bZ 0 (including equal fuel 4 * bZ for bZ >= 1). On the sub 0 query \
+    probe, whenever 0 not in C or 1 not in C, the ideal threshold is ucPullBridgeFuel bZ 1 \
+    (matching stringOTSimExtQueries at C = {1} and length 0), \
     giving advantage 1 against any real run with fuelR >= ucPullBridgeFuel bZ 1 whenever \
     fuelI < ucPullBridgeFuel bZ 1. For C in {empty, {0}} and (C = {1}, length > 0), higher \
     stringOTSimExtQueries thresholds remain sufficient rather than tight from the initial state. \

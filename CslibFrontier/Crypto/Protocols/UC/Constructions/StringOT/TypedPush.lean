@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.DynExecCut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.TypedPush.Budgets
@@ -15,7 +16,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordExecC
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Concrete
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.ExecCutShared
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -30,16 +33,16 @@ typed three-role pull-to-push bridge `ucTypedPushSystem` (`TypedPush.PullBridge`
 `TypedPush.PullBridgeConcrete`, `TypedPush.Concrete`).
 
 This top-level module re-exports `StringOT.TypedPush.Budgets` (constant `2`-call sampling budgets,
-exact `stringOTSimExtQueries`, word-state and simulator `run` equivalences, reachable-run sampling
-budgets, and ideal zero-timeout completion) and `StringOT.TypedPush.Sharpness` (`stringOTProbeEnv`
-and exact `bZ`-query fuel-timeout sharpness), and adds the concrete, composed, asymptotic,
+exact `stringOTSimExtQueries`, and word-state and simulator `run` equivalences) and
+`StringOT.TypedPush.Sharpness` (exact `bZ`-query fuel-timeout sharpness on `repeatPushProbeEnv`),
+and adds the concrete, composed, asymptotic,
 `Profile.execCut`, closed strict-PPT (`IsPPT`), honest-run completion, and impossibility lifts,
 plus closed inline non-vacuity and boundary witnesses.
 
 ## Main definitions
 
-All public definitions (`stringOTSimExtQueries` and `stringOTProbeEnv`) live in
-`StringOT.TypedPush.Budgets` and `StringOT.TypedPush.Sharpness` and are re-exported here.
+The only public definition, `stringOTSimExtQueries`, lives in `StringOT.TypedPush.Budgets` and is
+re-exported here.
 
 ## Main results
 
@@ -67,8 +70,8 @@ All public definitions (`stringOTSimExtQueries` and `stringOTProbeEnv`) live in
 * `eval_run_stringOTHonestEnv_typedPush`,
   `not_stringOT_corruptReceiver_typedPush_indistinguishableWithin_of_lt`,
   `not_stringOT_typedPush_indistinguishableWithin_of_fuel_lt`: honest-run completion, universal
-  corrupted-receiver `(1 / 3) * (3 / 4) ^ (3 * k + 9)` zero-error impossibility, and fuel-deficit
-  refutation of non-trivial `ucTypedPushGame` bounds.
+  corrupted-receiver `(1 / 3) * (3 / 4) ^ (3 * k + 9)` lower bound on two explicit tests, and
+  fuel-deficit refutation of non-trivial `ucTypedPushGame` bounds.
 
 ## Scope and model boundary
 
@@ -293,7 +296,7 @@ theorem stringOT_exact_compose_typedPush_indistinguishableWithin
       (stringOT_exact_dummy_indistinguishableWithin len (fun _ _ _ h => h)))
     (fun κ r t hw => ⟨bZ κ r, tA κ, hZ κ r t hw, hA κ _, hfuelR κ r t hw⟩)
     (fun κ r t hw => ⟨bZ κ r, _, hZ κ r t hw,
-      (hA κ _).comp (isExtQueryBounded_hybridSim_stringOTSim len κ _), hfuelI κ r t hw⟩)
+      (hA κ _).comp (hybridSim_isExtQueryBounded (sim_extQB len κ _)), hfuelI κ r t hw⟩)
 
 /-- Unconditional single-session `UC.compose` lift into `ucTypedPushGame` within
 `(2 : ℝ≥0)⁻¹ ^ (κ + 1)`, using only external-query bounds on `A` and `Z` and ideal fuel
@@ -323,7 +326,7 @@ theorem stringOT_compose_typedPush_indistinguishableWithin
       (stringOT_dummy_indistinguishableWithin len (Within := fun _ _ _ => True)))
     (fun κ r t hw => ⟨bZ κ r, tA κ, hZ κ r t hw, hA κ _, hfuelR κ r t hw⟩)
     (fun κ r t hw => ⟨bZ κ r, _, hZ κ r t hw,
-      (hA κ _).comp (isExtQueryBounded_hybridSim_stringOTSim len κ _), hfuelI κ r t hw⟩)
+      (hA κ _).comp (hybridSim_isExtQueryBounded (sim_extQB len κ _)), hfuelI κ r t hw⟩)
 
 /-- Exact `0`-error dynamic multi-session (`composeDyn`) dummy lift into `ucTypedPushGame` whenever
 `Within` enforces `StaticDynRouterWithin ρ` and `0 ∈ C ∨ 1 ∉ C`, with ideal fuel
@@ -353,7 +356,7 @@ theorem stringOT_exact_composeDyn_dummy_typedPush_indistinguishableWithin
     (stringOT_exact_composeDyn_dummy_indistinguishableWithin len ρ hWithin)
     (fun κ b t hw => ⟨bZ κ b, 1, hZ κ b t hw, Machine.isExtQueryBounded_id _, hfuelR κ b t hw⟩)
     (fun κ b t hw => ⟨bZ κ b, _, hZ κ b t hw,
-      isExtQueryBounded_dynHybridSim_stringOTSim len κ _, hfuelI κ b t hw⟩)
+      dynHybridSim_isExtQueryBounded (sim_extQB len κ _), hfuelI κ b t hw⟩)
 
 /-- Concrete dummy `composeDyn` lift into `ucTypedPushGame` under `ucWithinCalls` (inherited for the
 session-count factor `ucAbsorbBound (bZ κ r) (qρ κ) + 1`), with ideal fuel
@@ -382,7 +385,7 @@ theorem stringOT_composeDyn_dummy_typedPush_indistinguishableWithin
     (fun κ r t hw => ⟨bZ κ r, 1, machineWithinCalls_imp_queries (D := fun k => t.env k t.aux)
       (hZ κ r t hw), Machine.isExtQueryBounded_id _, hfuelR κ r t hw⟩)
     (fun κ r t hw => ⟨bZ κ r, _, machineWithinCalls_imp_queries (D := fun k => t.env k t.aux)
-      (hZ κ r t hw), isExtQueryBounded_dynHybridSim_stringOTSim len κ _, hfuelI κ r t hw⟩)
+      (hZ κ r t hw), dynHybridSim_isExtQueryBounded (sim_extQB len κ _), hfuelI κ r t hw⟩)
 
 /-- Concrete general-adversary `composeDyn` lift into `ucTypedPushGame` under `ucWithinCalls` and
 `Machine.IsBounded` (inherited for `ucAbsorbBound`), with ideal fuel
@@ -415,7 +418,7 @@ theorem stringOT_composeDyn_typedPush_indistinguishableWithin
       (hZ κ r t hw), (hA κ _).isExtQueryBounded, hfuelR κ r t hw⟩)
     (fun κ r t hw => ⟨bZ κ r, _, machineWithinCalls_imp_queries (D := fun k => t.env k t.aux)
       (hZ κ r t hw), (hA κ _).isExtQueryBounded.comp
-        (isExtQueryBounded_dynHybridSim_stringOTSim len κ _), hfuelI κ r t hw⟩)
+        (dynHybridSim_isExtQueryBounded (sim_extQB len κ _)), hfuelI κ r t hw⟩)
 
 /-- Exact `PMF Bool` equality for `dynStringOTWordProtocol SID len` (`dummyAdversary`) vs.
 `((fotFixedLen len).multiSession SID).toProtocol` (`dynStringOTWordSim SID len`) whenever
@@ -466,24 +469,6 @@ theorem dynStringOTWord_multiSession_dummy_typedPush_indistinguishableWithin
       (hZ κ r t hw), dynSim_extQB SID len κ _, hfuelI κ r t hw⟩)
 
 /-! ### 2. Asymptotic call-bounded, `Profile.execCut`, and closed strict-PPT lifts -/
-
-private theorem close_typedPush_sep {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
-    {X : UC.Protocol n I O N₁ R₁} {F : UC.Protocol n I O N₂ R₂}
-    {A : UC.ExecAdversary n I O N₁ R₁ Q R} {S : UC.ExecAdversary n I O N₂ R₂ Q R}
-    {C : Finset (Fin n)} {Z : UC.Environment n I O Q R}
-    (hclose : UC.Computational.Close (UC.exec X A C Z) (UC.exec F S C Z))
-    {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ} {fuelR fuelI : ℕ → List Bool → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hA : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hS : ∀ κ, (S κ C).IsExtQueryBounded (tS κ))
-    (hfuelR : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuelR κ z)
-    (hfuelI : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuelI κ z) :
-    UC.Computational.Close
-      (fun κ z => exec (ucTypedPushSystem X A C Z κ) z (fuelR κ z))
-      (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuelI κ z)) := fun draw hdraw => by
-  have hL (κ z) := eval_exec_ucTypedPushSystem X A C Z κ z (hZ κ z) (hA κ) (hfuelR κ z)
-  have hR (κ z) := eval_exec_ucTypedPushSystem F S C Z κ z (hZ κ z) (hS κ) (hfuelI κ z)
-  simpa only [UC.Computational.sampled, hL, hR] using hclose draw hdraw
 
 /-- Asymptotic and concrete call-bounded statistical lift of `stringOTProtocol len` into
 `ucTypedPushSystem` with explicit simulator `compSim (stringOTSim len) A` of call budget
@@ -545,7 +530,7 @@ theorem stringOTWord_typedPush_dummy_execCut {len : ℕ → ℕ}
           (stringOTSimWord len) C Z κ) z (fuelI κ z)) :=
   let w := stringOTWordProtocol_execCut_dummy_witness hlen
   ⟨w.eligible, w.carry C Z ⟨hZ, trivial⟩,
-    close_typedPush_sep (w.close C Z ⟨hZ, trivial⟩) hZq
+    typedPush_of_close_two_fuel (w.close C Z ⟨hZ, trivial⟩) hZq
       (fun _ => Machine.isExtQueryBounded_id _) (fun κ => simWord_extQB len κ C) hfuelR hfuelI⟩
 
 /-- Execution-capped general-adversary lift of `stringOTWordProtocol_execCut_admissible_witness`
@@ -573,7 +558,7 @@ theorem stringOTWord_typedPush_admissible_execCut {len : ℕ → ℕ}
           (compSim (stringOTSimWord len) A) C Z κ) z (fuelI κ z)) :=
   let w := stringOTWordProtocol_execCut_admissible_witness hlen control hA
   ⟨w.eligible, w.carry C Z hZ,
-    close_typedPush_sep (w.close C Z hZ) hZq hAq
+    typedPush_of_close_two_fuel (w.close C Z hZ) hZq hAq
       (fun κ => (hAq κ).comp (simWord_extQB len κ C)) hfuelR hfuelI⟩
 
 /-- Closed uniform strict-PPT output law for fueled real `stringOTWordProtocol len` runs in
@@ -664,8 +649,8 @@ theorem dynStringOTWord_typedPush_admissible_execCut {SID AdvQ AdvR : Type} [Dec
           z (fuelI κ z)) :=
   let w := dynStringOTWord_execCut_admissible_witness dSID hlen control hA
   ⟨w.eligible, w.carry C Z hZ,
-    close_typedPush_sep (w.close C Z hZ) hZq hAq
-      (fun κ => (hAq κ).comp (isExtQueryBounded_dynHybridSimWord_stringOTSimWord len κ C))
+    typedPush_of_close_two_fuel (w.close C Z hZ) hZq hAq
+      (fun κ => (hAq κ).comp (dynHybridSimWord_isExtQueryBounded (simWord_extQB len κ C)))
       hfuelR hfuelI⟩
 
 /-- Execution-capped dynamic multi-session lift of
@@ -696,7 +681,7 @@ theorem dynStringOTWord_multiSession_typedPush_admissible_execCut {SID AdvQ AdvR
           z (fuelI κ z)) :=
   let w := dynStringOTWord_multiSession_execCut_admissible_witness dSID hlen control hA
   ⟨w.eligible, w.carry C Z hZ,
-    close_typedPush_sep (w.close C Z hZ) hZq hAq
+    typedPush_of_close_two_fuel (w.close C Z hZ) hZq hAq
       (fun κ => (hAq κ).comp (dynSim_extQB SID len κ C)) hfuelR hfuelI⟩
 
 /-! ### 3. Honest-run completion, `C = {1}` impossibility, and fuel-deficit refutation -/
@@ -740,90 +725,72 @@ theorem eval_run_stringOTHonestEnv_typedPush (len : ℕ → ℕ) (msgs : OTMessa
         (stringOTSimExtQueries (len κ) ∅) ≤ fuelI := by simpa [stringOTSimExtQueries] using hfuelI
     exact (eval_run_stringOTSimWord_typedPush_eq len ∅ _ κ z hZ hfI' hfI').trans hI
 
-/-- Universal corrupted-receiver (`C = {1}`) lower bound in `ucTypedPushGame`: at `len = fun _ => 1`
-and sufficient fuel, no `tS`-external-query-bounded simulator `S` achieves distinguishing error
-strictly below `(1 / 3) * (3 / 4) ^ (3 * κ + 9)` on any `Within` admitting all `ucWithinCalls κ qZ`
-tests at `C = {1}` with `9 * κ + 37 ≤ qZ` (in particular refuting `0`-error simulation). -/
-theorem not_stringOT_corruptReceiver_typedPush_indistinguishableWithin_of_lt
+/-- Universal corrupted-receiver (`C = {1}`) lower bound in `ucTypedPushGame`: at
+`len = fun _ => 1`, no `tS`-external-query-bounded simulator `S` achieves distinguishing error
+strictly below `(1 / 3) * (3 / 4) ^ (3 * κ + 9)` on any `Within` admitting the two explicit tests
+`stringOTDisjointCheckTest κ z` and `stringOTDisjointExtractTest κ z` (`4` and `9 * κ + 37` calls)
+at one resource `r` and one auxiliary input `z`, once both fuels cover `9 * κ + 37` queries at `z`.
+In particular, error `0` is impossible. -/
+theorem not_stringOT_corruptReceiver_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
     (S : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
       OTBackdoor OTBackdoorReply
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
-    {Within : ℕ → ℕ → UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
+    {Within : ℕ → Resource → UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) → Prop}
-    {fuelR fuelI : ℕ → List Bool → ℕ} (ε : ℕ → ℕ → ℝ≥0) {κ qZ tS : ℕ}
-    (hS : (S κ {1}).IsExtQueryBounded tS) (hq : 9 * κ + 37 ≤ qZ)
-    (hW : ∀ test, test.corrupted = {1} → ucWithinCalls κ qZ test → Within κ qZ test)
-    (hfuelR : ∀ z, ucPullBridgeFuel qZ 1 ≤ fuelR κ z)
-    (hfuelI : ∀ z, ucPullBridgeFuel qZ tS ≤ fuelI κ z)
-    (hlt : (ε κ qZ : ℝ) < (1 / 3 : ℝ) * (3 / 4 : ℝ) ^ (3 * κ + 9)) :
+    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0} {κ tS : ℕ} {r : Resource}
+    {z : List Bool} (hS : (S κ {1}).IsExtQueryBounded tS)
+    (hCheck : Within κ r (stringOTDisjointCheckTest κ z))
+    (hExtract : Within κ r (stringOTDisjointExtractTest κ z))
+    (hfuelR : ucPullBridgeFuel (9 * κ + 37) 1 ≤ fuelR κ z)
+    (hfuelI : ucPullBridgeFuel (9 * κ + 37) tS ≤ fuelI κ z)
+    (hlt : (ε κ r : ℝ) < (1 / 3 : ℝ) * (3 / 4 : ℝ) ^ (3 * κ + 9)) :
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (stringOTProtocol (fun _ => 1)) (dummyAdversary 2 _ _) fuelR)
         (ucTypedPushGame (fotFixedLen (fun _ => 1)).toProtocol S fuelI) Within ε := by
   intro hInd
-  let S' : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      OTBackdoor OTBackdoorReply
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) :=
-    fun k C => if C = {1} then S k C else stringOTSim (fun _ => 1) k C
-  let ε' : ℕ → ℕ → ℝ≥0 := fun k q => if k = κ ∧ q = qZ then ε κ qZ else 1
-  refine not_stringOT_corruptReceiver_indistinguishableWithin_of_lt S' ε' κ qZ hq
-    (by simpa [ε'] using hlt) fun k q test ht => ?_
-  by_cases hkq : k = κ ∧ q = qZ
-  · rcases hkq with ⟨rfl, rfl⟩
-    simp only [ε', and_self, ↓reduceIte]
-    by_cases hC : test.corrupted = {1}
-    · have hZ := machineWithinCalls_imp_queries (D := fun j => test.env j test.aux) ht
-      have hS' : (S k test.corrupted).IsExtQueryBounded tS := hC ▸ hS
-      have h1 := ucTypedPushGame_eq_ucGame (stringOTProtocol (fun _ => 1))
-        (dummyAdversary 2 _ _) fuelR hZ (Machine.isExtQueryBounded_id _) (hfuelR test.aux)
-      have h2 := ucTypedPushGame_eq_ucGame (fotFixedLen (fun _ => 1)).toProtocol S fuelI
-        hZ hS' (hfuelI test.aux)
-      have hEq : ucGame (fotFixedLen (fun _ => 1)).toProtocol S' test k =
-          ucGame (fotFixedLen (fun _ => 1)).toProtocol S test k := by
-        simp [ucGame, UC.exec, execMachine, liftAdversary, S', hC]
-      rw [hEq, ucDummyGame, ← h1, ← h2]
-      exact hInd k q test (hW test hC ht)
-    · have hnc : (0 : Fin 2) ∈ test.corrupted ∨ (1 : Fin 2) ∉ test.corrupted := by
-        by_contra h
-        push Not at h
-        refine hC (Finset.ext fun i => ?_)
-        fin_cases i <;> simp [h.1, h.2]
-      have hEq : ucGame (fotFixedLen (fun _ => 1)).toProtocol S' test k =
-          ucGame (fotFixedLen (fun _ => 1)).toProtocol (stringOTSim (fun _ => 1)) test k := by
-        simp [ucGame, UC.exec, execMachine, liftAdversary, S', hC]
-      rw [hEq, ucDummyGame, ucGame, ucGame,
-        eval_exec_stringOT_dummy_eq_of_not_corruptReceiver _ hnc, Game.advantage_self]
-      exact zero_le
-  · simp only [ε', hkq, ↓reduceIte]
-    exact Game.advantage_le_one _ _
+  have hle {Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) _ _}
+      (hw : Within κ r ⟨{1}, Z, z⟩) (hZ : ucWithinCalls κ (9 * κ + 37) ⟨{1}, Z, z⟩) :
+      (UC.advantage (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol
+        (dummyAdversary 2 _ _) S {1} Z κ z : ℝ) ≤ ε κ r := by
+    have hq : ProbOracleComp.IsQueryBounded (Z κ z) (9 * κ + 37) :=
+      machineWithinCalls_imp_queries (D := fun k => Z k z) hZ
+    have h := hInd κ r _ hw
+    rw [ucTypedPushGame_eq_ucGame (test := ⟨{1}, Z, z⟩) _ (dummyAdversary 2 _ _) fuelR hq
+        (Machine.isExtQueryBounded_id _) hfuelR,
+      ucTypedPushGame_eq_ucGame (test := ⟨{1}, Z, z⟩) _ S fuelI hq hS hfuelI] at h
+    exact NNReal.coe_le_coe.mpr h
+  exact not_le_of_gt hlt ((exists_corruptReceiver_disjoint_advantage_ge S κ z).trans (max_le
+    (hle hCheck ((ucWithinCalls_stringOTDisjointCheckTest κ z).mono (by omega)))
+    (hle hExtract (ucWithinCalls_stringOTDisjointExtractTest κ z))))
 
 /-- Dropping `fuelR κ z` below `ucPullBridgeFuel bZ 1` while `fuelI κ z ≥ ucPullBridgeFuel bZ 0`
-refutes every non-trivial (`ε κ bZ < 1`) `ucTypedPushGame` bound admitting the `bZ`-query
-`deliverCipher` probe (for both `stringOTSim` and `stringOTSimWord`). -/
-theorem not_stringOT_typedPush_indistinguishableWithin_of_fuel_lt (len : ℕ → ℕ)
-    (C : Finset (Fin 2))
-    {Within : ℕ → ℕ → UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
+refutes every non-trivial (`ε κ r < 1`) `ucTypedPushGame` bound admitting the `bZ`-query probe on
+one routed party query `p` (for both `stringOTSim` and `stringOTSimWord`). -/
+theorem not_stringOT_typedPush_indistinguishableWithin_of_fuel_lt {Resource : Type*} (len : ℕ → ℕ)
+    {C : Finset (Fin 2)}
+    {Within : ℕ → Resource → UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) → Prop}
-    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → ℕ → ℝ≥0} {bZ κ : ℕ} {z : List Bool}
-    (hW : Within κ bZ ⟨C, stringOTProbeEnv (.inr (.outer .deliverCipher)) bZ, z⟩)
+    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0} {κ bZ : ℕ} {r : Resource}
+    {p : Fin 2 × OTInput (List Bool)} {z : List Bool}
+    (hW : Within κ r ⟨C, repeatPushProbeEnv (.inl p) bZ, z⟩)
     (hfR : fuelR κ z < ucPullBridgeFuel bZ 1) (hfI : ucPullBridgeFuel bZ 0 ≤ fuelI κ z)
-    (hε : ε κ bZ < 1) :
+    (hε : ε κ r < 1) :
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (stringOTProtocol len) (dummyAdversary 2 _ _) fuelR)
         (ucTypedPushGame (fotFixedLen len).toProtocol (stringOTSim len) fuelI) Within ε ∧
       ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (stringOTProtocol len) (dummyAdversary 2 _ _) fuelR)
         (ucTypedPushGame (fotFixedLen len).toProtocol (stringOTSimWord len) fuelI) Within ε := by
-  obtain ⟨_, _, _, _, _, _, hsep⟩ := stringOT_typedPush_real_fuel_sharpness len C bZ κ z
+  obtain ⟨_, _, hsep⟩ := stringOT_typedPush_real_fuel_sharpness len C p bZ κ z
   obtain ⟨h1, h2⟩ := hsep (fuelR κ z) (fuelI κ z) hfR hfI
-  refine ⟨fun h => not_le_of_gt hε ?_, fun h => not_le_of_gt hε ?_⟩
-  · have hh := h κ bZ ⟨C, stringOTProbeEnv (.inr (.outer .deliverCipher)) bZ, z⟩ hW
+  refine ⟨fun h => hε.not_ge ?_, fun h => hε.not_ge ?_⟩
+  · have hh := h κ r _ hW
     dsimp only [ucTypedPushGame, typedPushGame] at hh
     exact h1.symm.le.trans hh
-  · have hh := h κ bZ ⟨C, stringOTProbeEnv (.inr (.outer .deliverCipher)) bZ, z⟩ hW
+  · have hh := h κ r _ hW
     dsimp only [ucTypedPushGame, typedPushGame] at hh
     exact h2.symm.le.trans hh
 
@@ -849,12 +816,13 @@ private example (b : Bool) :
   have hZ : OracleComp.IsQueryBounded (Z 0 []) 24 :=
     ucWithinCalls_stringOTHonestTest len msgs b [] 0
   exact ⟨hR, (eval_run_stringOTWord_typedPush_eq len D ∅ Z 0 [] 97).trans hR, hIw,
-    by simpa using isQueryBounded_run_stringOT_typedPush len D ∅ Z (Machine.isBounded_id _) hZ 97⟩
+    by simpa using isQueryBounded_run_ucTypedPushSystem (stringOTProtocol_isBounded len 0 ∅)
+        (A := D) (Machine.isBounded_id _) hZ 97⟩
 
 -- All four corruption sets (plus `len = 0`) and concrete `C = {1}` bound `1/4 < 1` at `κ = 1`.
 private example :
     let len : ℕ → ℕ := fun _ => 1
-    let Z1 := stringOTProbeEnv (.inr (.sub 0 (.inr .query))) 1
+    let Z1 := repeatPushProbeEnv (.inr (.sub 0 (.inr .query))) 1
     stringOTSimExtQueries 1 {0, 1} = 0 ∧ stringOTSimExtQueries 1 ∅ = 2 ∧
       stringOTSimExtQueries 1 {0} = 3 ∧ stringOTSimExtQueries 0 {1} = 1 ∧
       stringOTSimExtQueries 1 {1} = 4 ∧
@@ -879,7 +847,7 @@ private example :
       (fun k _ t ⟨_, he⟩ => by
         rw [he]
         exact machineWithinCalls_imp_queries (D := fun j => Z1 j t.aux)
-          (stringOTProbeEnv_isQueryBounded _ 1 k t.aux))
+          (repeatPushProbeEnv_isQueryBounded _ 1 k t.aux))
       (fun _ _ _ _ => hfR)
       (fun _ _ _ ⟨hc, _⟩ => by
         rw [hc]
@@ -891,7 +859,7 @@ private example :
   exact le_trans (hgen 1 5 11 (by norm_num [ucPullBridgeFuel]) (by norm_num [ucPullBridgeFuel]))
     h14
 
--- `0`-error refutation at `C = {1}, κ = 0, qZ = 37`, and equal-fuel `bZ = 2` sharpness (`8`).
+-- `0`-error refutation at `C = {1}, κ = 0` (`37` calls), and equal-fuel `bZ = 2` sharpness (`8`).
 private example :
     let len : ℕ → ℕ := fun _ => 1
     ¬ Game.IndistinguishableWithin
@@ -900,26 +868,26 @@ private example :
         (fun k q t => t.corrupted = {1} ∧ ucWithinCalls k q t) (fun _ _ => 0) ∧
       Game.advantage
         (exec (ucTypedPushSystem (stringOTProtocol len) (dummyAdversary 2 _ _) ∅
-          (stringOTProbeEnv (.inr (.outer .deliverCipher)) 2) 0) [] 8).eval
+          (repeatPushProbeEnv (.inl (0, .query)) 2) 0) [] 8).eval
         (exec (ucTypedPushSystem (fotFixedLen len).toProtocol (stringOTSim len) ∅
-          (stringOTProbeEnv (.inr (.outer .deliverCipher)) 2) 0) [] 8).eval = 1 := by
+          (repeatPushProbeEnv (.inl (0, .query)) 2) 0) [] 8).eval = 1 := by
   intro len
   refine ⟨?_, ?_⟩
-  · exact not_stringOT_corruptReceiver_typedPush_indistinguishableWithin_of_lt
-      (stringOTSim len) (Within := fun k q t => t.corrupted = {1} ∧ ucWithinCalls k q t)
-      (fuelR := fun _ _ => 149) (fuelI := fun _ _ => 371) (fun _ _ => 0)
-      (κ := 0) (qZ := 37) (tS := 4)
-      (by simpa [stringOTSimExtQueries, len] using sim_extQB len 0 {1}) le_rfl
-      (fun _ hC hq => ⟨hC, hq⟩) (fun _ => by norm_num [ucPullBridgeFuel])
-      (fun _ => by norm_num [ucPullBridgeFuel]) (by norm_num)
+  · exact not_stringOT_corruptReceiver_typedPush_indistinguishableWithin_of_lt (stringOTSim len)
+      (κ := 0) (tS := 4) (r := 37) (z := [])
+      (by simpa [stringOTSimExtQueries, len] using sim_extQB len 0 {1})
+      ⟨rfl, (ucWithinCalls_stringOTDisjointCheckTest 0 []).mono (by omega)⟩
+      ⟨rfl, ucWithinCalls_stringOTDisjointExtractTest 0 []⟩
+      (by norm_num [ucPullBridgeFuel]) (by norm_num [ucPullBridgeFuel]) (by norm_num)
   · have hgen2 (b0 k0 fR fI : ℕ) (hfR : fR < ucPullBridgeFuel b0 1)
         (hfI : ucPullBridgeFuel b0 0 ≤ fI) :
         Game.advantage
           (exec (ucTypedPushSystem (stringOTProtocol len) (dummyAdversary 2 _ _) ∅
-            (stringOTProbeEnv (.inr (.outer .deliverCipher)) b0) k0) [] fR).eval
+            (repeatPushProbeEnv (.inl (0, .query)) b0) k0) [] fR).eval
           (exec (ucTypedPushSystem (fotFixedLen len).toProtocol (stringOTSim len) ∅
-            (stringOTProbeEnv (.inr (.outer .deliverCipher)) b0) k0) [] fI).eval = 1 := by
-      obtain ⟨_, _, _, _, _, _, hsep⟩ := stringOT_typedPush_real_fuel_sharpness len ∅ b0 k0 []
+            (repeatPushProbeEnv (.inl (0, .query)) b0) k0) [] fI).eval = 1 := by
+      obtain ⟨_, _, hsep⟩ :=
+        stringOT_typedPush_real_fuel_sharpness len ∅ (0, .query) b0 k0 []
       exact (hsep fR fI hfR hfI).1
     exact hgen2 2 0 8 8 (by norm_num [ucPullBridgeFuel]) (by norm_num [ucPullBridgeFuel])
 
@@ -969,6 +937,34 @@ private example (C : Finset (Fin 2)) :
   exact ⟨isPPT_real_exec_stringOTWord_typedPush_execCut hlen stringOTRoutedNetPort
       (Adversary.isPPT_dummyAdversary 2 _) C ⟨hZ, hcost⟩ hZq
       (fun _ => Machine.isExtQueryBounded_id _) (fun _ _ => hf0 1), hcl, hcld⟩
+
+-- Interactive strict-PPT witness: `κ + 1` adversary queries at `len κ = κ`, for every `C`.
+private example (C : Finset (Fin 2)) :
+    let len : ℕ → ℕ := fun κ => κ
+    let q : RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ := .inr (.outer .deliverCipher)
+    let Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
+        (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
+        (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) := fun κ _ =>
+      OracleComp.iterate (κ + 1) (fun _ => (fun _ => ([] : List Bool)) <$> queryAdv q) [true] >>=
+        fun _ => pure true
+    Z.IsPPT fotFixedLenPartyPort stringOTRoutedNetPort ∧
+      UC.Computational.Close
+        (fun κ z => exec (ucTypedPushSystem (stringOTWordProtocol len)
+          (dummyAdversary 2 _ _) C Z κ) z (ucPullBridgeFuel (κ + 1) 1))
+        (fun κ z => exec (ucTypedPushSystem (fotFixedLen len).toProtocol
+          (stringOTSimWord len) C Z κ) z
+          (ucPullBridgeFuel (κ + 1) (stringOTSimExtQueries (len κ) C))) := by
+  intro len q Z
+  have hZ : Z.IsPPT fotFixedLenPartyPort stringOTRoutedNetPort :=
+    isPPT_echoEnv fotFixedLenPartyPort stringOTRoutedNetPort (fun _ => q) (fun _ => [])
+      (fun _ => stringOTRoutedNetPort.query q) (fun _ => []) (.const _) (.const _)
+      (fun _ => Nat.zero_le _) (fun _ => rfl) (fun _ => rfl)
+  have hZq κ z : ProbOracleComp.IsQueryBounded (Z κ z) (κ + 1) :=
+    ((OracleComp.IsCostBounded.iterate (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)) (κ + 1) [true]).bind fun _ => .pure true 0).mono
+        (by omega)
+  exact ⟨hZ, (stringOTWord_typedPush_dummy_execCut ComputableInPolyTime.id' C Z hZ hZq
+    (fun _ _ => le_rfl) (fun _ _ => le_rfl)).2.2⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush
 

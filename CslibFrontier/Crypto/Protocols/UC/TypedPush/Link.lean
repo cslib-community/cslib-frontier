@@ -72,7 +72,8 @@ The three-role pull-to-push bridge built on `TypedSystem` lives in
 * `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run`: a `fuel`-step run makes at most
   `t + FinEnum.card Node * t + fuel * t` sampling calls when every component has budget `t`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_some_mono`, `eval_run_none_antitone`,
-  `eval_run_some_le_add_none`, `eval_run_eq_of_none_eq_zero`, `eval_exec_eq_of_none_eq_zero`:
+  `eval_run_eq_pure_none_of_le`, `eval_run_some_le_add_none`, `eval_run_eq_of_none_eq_zero`,
+  `eval_exec_eq_of_none_eq_zero`:
   fuel monotonicity, two-fuel truncation upper bound, and decision stability once timeout mass
   vanishes (instantiating `CslibFrontier/Languages/Probabilistic/Iteration/Absorbing.lean`).
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_monotonicity`: append-only growth of
@@ -514,6 +515,17 @@ theorem eval_run_none_antitone (S : TypedSystem envSig nodeSig) (aux : List Bool
     (run S aux fuel₂).eval none ≤ (run S aux fuel₁).eval none := by
   simp only [run, runFull_eq_bind_iterate]
   exact ProbComp.eval_iterate_none_antitone (step_absorb S) _ h
+
+/-- If `run S aux fuel₂` times out with probability `1` (`PMF.pure none`), then every shorter run
+`fuel₁ ≤ fuel₂` also has output distribution `PMF.pure none`. -/
+theorem eval_run_eq_pure_none_of_le (S : TypedSystem envSig nodeSig) (aux : List Bool)
+    {fuel₁ fuel₂ : ℕ} (h : fuel₁ ≤ fuel₂) (hnone : (run S aux fuel₂).eval = PMF.pure none) :
+    (run S aux fuel₁).eval = PMF.pure none := by
+  ext (_ | b)
+  · rw [PMF.pure_apply, ite_eq_left rfl]
+    exact le_antisymm (PMF.coe_le_one _ _) (by simpa [hnone] using eval_run_none_antitone S aux h)
+  · rw [PMF.pure_apply, ite_eq_right (by simp)]
+    exact le_antisymm ((eval_run_some_mono S aux h b).trans (by simp [hnone])) zero_le
 
 /-- Extra fuel shifts at most the earlier timeout mass `(run ... fuel₁).eval none` into `some b`. -/
 theorem eval_run_some_le_add_none (S : TypedSystem envSig nodeSig) (aux : List Bool)

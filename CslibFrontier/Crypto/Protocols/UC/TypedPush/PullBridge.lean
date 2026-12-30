@@ -114,9 +114,9 @@ strict-PPT eligibility alone does not supply query bounds.
   (`PMF.pure none`) for any protocol under `UC.dummyAdversary` when `fuel` does not exceed a
   `HasMinDummySteps` lower bound.
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_of_emulatesWithin`, `typedPush_of_emulates`,
-  `typedPush_of_close`, `typedPush_of_witness`: lifting call-bounded `UC.EmulatesWithin`,
-  `UC.Emulates` (hence `UC.Realizes`), query-bounded `UC.Computational.Close`, and
-  execution-capped `UC.Computational.Witness` (with strict-PPT output-law certificates) into
+  `typedPush_of_close_two_fuel`, `typedPush_of_close`, `typedPush_of_witness`: lifting call-bounded
+  `UC.EmulatesWithin`, `UC.Emulates` (hence `UC.Realizes`), query-bounded `UC.Computational.Close`,
+  and execution-capped `UC.Computational.Witness` (with strict-PPT output-law certificates) into
   embedded typed-push indistinguishability.
 
 ## References
@@ -726,6 +726,32 @@ theorem typedPush_of_emulates {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ 
   exact hbound C Z hZ κ z
 
 /-- Lift `UC.Computational.Close` between pull executions into `UC.Computational.Close` between
+embedded `ucTypedPushSystem` executions with separate real and ideal fuel schedules `fuel₁` and
+`fuel₂`, conditional on explicit per-run query bounds on `Z`, per-activation external-query bounds
+on `A` and `S`, and each fuel meeting its own query-bound threshold (embedded pull components only;
+strict-PPT eligibility alone does not supply query bounds). -/
+theorem typedPush_of_close_two_fuel {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
+    {X : UC.Protocol n I O N₁ R₁} {F : UC.Protocol n I O N₂ R₂}
+    {A : UC.ExecAdversary n I O N₁ R₁ Q R} {S : UC.ExecAdversary n I O N₂ R₂ Q R}
+    {C : Finset (Fin n)} {Z : UC.Environment n I O Q R}
+    (hclose : UC.Computational.Close (UC.exec X A C Z) (UC.exec F S C Z))
+    {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
+    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
+    (hA : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
+    (hS : ∀ κ q s, ProbOracleComp.IsQueryBounded (((S κ C).handle q).run s) (tS κ))
+    (hfuelA : ∀ κ z, 2 * bZ κ z * (tA κ + 1) + 1 ≤ fuel₁ κ z)
+    (hfuelS : ∀ κ z, 2 * bZ κ z * (tS κ + 1) + 1 ≤ fuel₂ κ z) :
+    UC.Computational.Close
+      (fun κ z => exec (ucTypedPushSystem X A C Z κ) z (fuel₁ κ z))
+      (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuel₂ κ z)) :=
+  Game.Indistinguishable.trans
+    (UC.Computational.Close.of_eval_eq fun κ z =>
+      eval_exec_ucTypedPushSystem X A C Z κ z (hZ κ z) (hA κ) (hfuelA κ z))
+    (Game.Indistinguishable.trans hclose
+      (UC.Computational.Close.of_eval_eq fun κ z =>
+        (eval_exec_ucTypedPushSystem F S C Z κ z (hZ κ z) (hS κ) (hfuelS κ z)).symm))
+
+/-- Lift `UC.Computational.Close` between pull executions into `UC.Computational.Close` between
 embedded `ucTypedPushSystem` executions, conditional on explicit per-run query bounds on `Z`,
 per-activation external-query bounds on `A` and `S`, and `fuel` meeting both query-bound thresholds
 (embedded pull components only; strict-PPT eligibility alone does not supply query bounds). -/
@@ -743,12 +769,7 @@ theorem typedPush_of_close {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
     UC.Computational.Close
       (fun κ z => exec (ucTypedPushSystem X A C Z κ) z (fuel κ z))
       (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuel κ z)) :=
-  Game.Indistinguishable.trans
-    (UC.Computational.Close.of_eval_eq fun κ z =>
-      eval_exec_ucTypedPushSystem X A C Z κ z (hZ κ z) (hA κ) (hfuelA κ z))
-    (Game.Indistinguishable.trans hclose
-      (UC.Computational.Close.of_eval_eq fun κ z =>
-        (eval_exec_ucTypedPushSystem F S C Z κ z (hZ κ z) (hS κ) (hfuelS κ z)).symm))
+  typedPush_of_close_two_fuel hclose hZ hA hS hfuelA hfuelS
 
 /-- Transport a strict-PPT output-law certificate (`IsPPT encBool`) from `UC.exec` to
 `exec (ucTypedPushSystem ...)` once `fuel` meets `2 * bZ κ z * (tA κ + 1) + 1`. -/
