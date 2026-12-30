@@ -80,9 +80,6 @@ reductions (`PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT 1 (7 / 8 + ε))`)
   numerical): any polynomial-time algorithm satisfying at least `ρ * φ.length` clauses
   (`7 / 8 < ρ`) on every satisfiable `CNF.IsExactThreeDistinct` formula implies `P = NP`.
 
-The public promise adapter `Cslib.Complexity.GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT`
-forgets distinctness at perfect completeness and preserves membership in both promise sides.
-
 ## References
 
 * [J. Håstad, *Some optimal inapproximability results*][Hastad2001], Section 6, Theorem 6.5
@@ -95,14 +92,6 @@ namespace Cslib.Complexity
 
 open Cslib.Logic.PL Cslib.PCP Cslib.PCP.Encoded Cslib.PCP.Hastad Cslib.PCP.Hastad.SatReduction
   Turing.MultiTapeTM ComputableInPolyTime
-
-/-- Yes-instances of `GapMaxExactThreeSAT 1 s` are exactly the satisfiable E3-CNF formulas with
-three distinct variables per clause (`CNF.IsExactThreeDistinct ∧ CNF.Satisfiable`). -/
-theorem mem_yes_GapMaxExactThreeSAT_one {s : ℝ} {φ : CNF ℕ} :
-    φ ∈ (GapMaxExactThreeSAT 1 s).yes ↔ φ.IsExactThreeDistinct ∧ φ.Satisfiable := by
-  rw [mem_yes_GapMaxExactThreeSAT, ← CNF.unsatVal_eq_zero_iff]
-  exact and_congr_right fun _ =>
-    ⟨fun h => le_antisymm (by linarith) φ.unsatVal_nonneg, fun h => by linarith⟩
 
 /-- For any `ε ∈ (0, 1/8)`, choose the smooth Label Cover thresholds needed by Håstad's
 perfect-completeness reduction. For fixed finite nonempty alphabets the reduction is
@@ -173,22 +162,6 @@ theorem GapMaxExactThreeSAT_one_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 
     exists_GapSmoothLabelCover_npHard hη0 hη1 hζ minImg
   obtain ⟨f, _, hf, hy, hn, _⟩ := hred (β := β) encG
   exact hLC.trans ⟨f, hf, hy, hn⟩
-
-/-- Forgetting distinctness of the three variables in each clause preserves both sides of the
-perfect-completeness promise. The formula and its encoding are unchanged. -/
-theorem GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT {s : ℝ} :
-    Set.MapsTo id (GapMaxExactThreeSAT 1 s).yes (GapExactThreeSAT s).yes ∧
-    Set.MapsTo id (GapMaxExactThreeSAT 1 s).no (GapExactThreeSAT s).no := by
-  refine ⟨?_, ?_⟩
-  · intro φ hφ
-    obtain ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
-    exact yes_GapExactThreeSAT ▸ ⟨fun c hc => (hdist c hc).length_eq, hsat⟩
-  · intro φ hφ
-    obtain ⟨⟨hval, hs⟩, hdist⟩ : (1 - φ.unsatVal ≤ s ∧ s < 1) ∧ φ.IsExactThreeDistinct := by
-      simpa only [GapMaxExactThreeSAT, PromiseProblem.no_restrict, Set.mem_inter_iff,
-        PromiseProblem.mem_no_gapMax, Set.mem_ofPred_eq] using hφ
-    change φ ∈ (GapExactThreeSAT s).no
-    exact (mem_no_GapExactThreeSAT hs).2 ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩
 
 /-- **Håstad's Theorem 6.5 on `GapExactThreeSAT`**: for every `0 < ε < 1 / 8`, distinguishing
 satisfiable exact 3-CNF formulas (with repeated literals permitted) from those in which every
