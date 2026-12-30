@@ -110,7 +110,7 @@ theorem RoundLayout.saturate_spec {L : Language} (layout : RoundLayout n s M)
       rw [hpartition, hsteps, stabilizes]
       exact round_eq_self_iff.mpr (G.closure_childClosed requests)
     have step := layout.program_spec kernels hP m width pck haveLabels encoding data mr mc
-      (cost := labelCost k) (fun strict => by simp [labelCost, (remaining strict).ne'])
+      (cost := labelCost k) (fun _ strict => by simp [labelCost, (remaining strict).ne'])
     refine step.withFrame.map ?_
     rintro after ⟨frame, next, outLabels, result, anchors⟩
     have kept := data.preserved (frame.eqOn kernels.static_safe)

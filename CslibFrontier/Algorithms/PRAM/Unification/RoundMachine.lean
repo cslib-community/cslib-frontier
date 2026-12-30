@@ -529,14 +529,14 @@ private theorem controls_le (layout : RoundLayout n s M) (publish label : Usage)
 
 /-- Each executed iteration either rejects a constructor clash, stops at a fixed
 point, or advances by exactly one Huet round. Only a strict round needs a labeling
-budget, since a fixed point must take the stop branch. All paths preserve the graph. -/
+budget, and only in the absence of a clash. All paths preserve the graph. -/
 theorem program_spec (layout : RoundLayout n s M) (kernels : layout.Kernels rule P w)
     (hP : 2 ^ layout.exponent ≤ P) (mem : Memory M w) (width : M ≤ 2 ^ w)
     (packed : Packed G input) (labels : layout.graph.components.ReadsFlatLabels mem input.label)
     (encoding : TagEncoding G tag) (data : layout.StaticReads input tag mem)
     (running : (mem layout.running).val = 1) (noClash : (mem layout.clash).val = 0)
-    {cost : Usage} (charge : G.round (Setoid.ker input.label) ≠ Setoid.ker input.label →
-      kernels.labeling.limit ≤ cost) :
+    {cost : Usage} (charge : G.ClashFree (Setoid.ker input.label) →
+      G.round (Setoid.ker input.label) ≠ Setoid.ker input.label → kernels.labeling.limit ≤ cost) :
     (layout.program kernels).FramedSpec rule mem kernels.writes
       (layout.limit kernels.publisher.limit cost)
       (layout.Completed G input.label tag) := by
@@ -557,7 +557,8 @@ theorem program_spec (layout : RoundLayout n s M) (kernels : layout.Kernels rule
       omega)
   refine test_spec width ?_ ?_
   · intro noHit
-    exact forward_spec kernels hP width tested packed encoding (free.mp noHit) kept charge
+    have ok := free.mp noHit
+    exact forward_spec kernels hP width tested packed encoding ok kept (charge ok)
   · intro hit
     exact (reject_spec ((Nat.two_pow_pos _).trans_le hP) width tested.labels kept
       (mt free.mpr hit) rule).mono (fun _ h => .inl (.inl (.inl h))) (layout.reject_le _)

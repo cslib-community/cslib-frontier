@@ -83,7 +83,7 @@ def InferenceLayout.program (layout : InferenceLayout n M) {rule : WriteRule}
   (setupLimit n M kernels.labeling.limit).thenDo
     ((layout.finish.round.saturationLimit kernels.publisher.limit kernels.labeling.limit
       rounds).thenDo
-      (layout.finish.limit ⟨0, 0, 0⟩ waves))
+      (layout.finish.limit waves))
 
 /-- The output retains the least flat partition and its ordered descriptors.
 The root and all reported ports are located through the same label column. -/

@@ -34,9 +34,8 @@ The first flag word is zero exactly when every row has been marked.
 
 With reduction capacity `2 ^ e`, finalization after saturation costs at most
 `64 + W * (54 + 16 * e)` steps and `O((W + 1) * 2 ^ e)` additional work for `W` waves.
-A standalone call to `FinishLayout.program` also pays for publication. The execution
-bounds exclude program generation and storage, input packing, initial labeling
-and expansion of the shared output into trees.
+The bounds exclude program generation and storage, input packing, initial
+labeling and expansion of the shared output into trees.
 -/
 
 public section
@@ -73,18 +72,11 @@ The table may overlap the labeler's temporary workspace. -/
 private def extract (layout : FinishLayout n s M) : Program P :=
   (QuotientSetup.prepare layout.round.graph layout.base layout.capacity).seq (peelLoop layout.peel)
 
-/-- Publish the saturated anchors, write the descriptor table and peel its leaves. -/
-def FinishLayout.program (layout : FinishLayout n s M) {rule : WriteRule}
-    (kernels : layout.round.Kernels rule P w) : Program P :=
-  kernels.publisher.code.seq (extract layout)
-
-/-- Bounds for finalization. After saturation the publication charge is zero. -/
-@[expose] def FinishLayout.limit (layout : FinishLayout n s M)
-    (publish : Usage) (waves : ℕ) : Usage :=
-  ⟨64 + publish.time + waves * (54 + 16 * layout.round.exponent),
-   15 + 49 * n + publish.work +
-     waves * (20 + 20 * n + 30 * 2 ^ layout.round.exponent),
-   max (M + 4 * 2 ^ layout.round.exponent) publish.liveWords⟩
+/-- Bounds for finalization using the anchors left by saturation. -/
+@[expose] def FinishLayout.limit (layout : FinishLayout n s M) (waves : ℕ) : Usage :=
+  ⟨64 + waves * (54 + 16 * layout.round.exponent),
+   15 + 49 * n + waves * (20 + 20 * n + 30 * 2 ^ layout.round.exponent),
+   M + 4 * 2 ^ layout.round.exponent⟩
 
 private theorem binary_anchors_published (G : RankedTermGraph L (Fin n)) (arrow : L.Functions 2)
     (binary : ∀ i, G.node i = .var ∨ ∃ args, G.node i = .app arrow args)
@@ -134,22 +126,10 @@ theorem FinishLayout.saturate_within (layout : FinishLayout n s M) {rule : Write
     Fin.ext_iff, h, or_false] at ha
   omega
 
-/-- Ordered descriptors, exact marks at the first exit wave and the cycle test. -/
-abbrev FinishLayout.Checked (layout : FinishLayout n s M)
-    (G : RankedTermGraph L (Fin n)) (arrow : L.Functions 2)
-    (label : Fin n → Fin n) (waves : ℕ) (m : Memory M w) : Prop :=
-  BinaryGraphReads layout.peel.binary m (paddedQuotient G label) arrow ∧
-    (∀ i, (m (layout.peel.binary.done.cell i)).val = 1 ↔
-      (paddedQuotient G label).peeled waves i) ∧
-    (m layout.peel.flagRoot).val ≤ 1 ∧
-    ((m layout.peel.flagRoot).val = 0 ↔
-      Acyclic (G.quotientGraph (Setoid.ker label)).Child)
-
 private theorem extract_spec (layout : FinishLayout n s M)
     (G : RankedTermGraph L (Fin n)) (arrow : L.Functions 2)
     (binary : ∀ i, G.node i = .var ∨ ∃ args, G.node i = .app arrow args)
     (rule : WriteRule)
-    (kernels : layout.round.Kernels rule P w)
     (hP : 2 ^ layout.round.exponent ≤ P) (memory : Memory M w) (width : M ≤ 2 ^ w)
     (input : ChildRequests.Inputs n s)
     (packed : Packed G input)
@@ -162,9 +142,14 @@ private theorem extract_spec (layout : FinishLayout n s M)
     {waves : ℕ} (first : IsLeast {k | PeelExit (paddedQuotient G input.label) k} waves) :
     (extract layout : Program P).FramedSpec rule memory
       ((Set.range layout.round.graph.components.labels.cell ∪
-        Set.range layout.round.graph.static.cell)ᶜ ∩ layout.workspace kernels)
-      (layout.limit ⟨0, 0, 0⟩ waves)
-      (layout.Checked G arrow input.label waves) := by
+        Set.range layout.round.graph.static.cell)ᶜ ∩ {a | layout.round.graph.base ≤ a.val})
+      (layout.limit waves)
+      (fun m => BinaryGraphReads layout.peel.binary m (paddedQuotient G input.label) arrow ∧
+        (∀ i, (m (layout.peel.binary.done.cell i)).val = 1 ↔
+          (paddedQuotient G input.label).peeled waves i) ∧
+        (m layout.peel.flagRoot).val ≤ 1 ∧
+        ((m layout.peel.flagRoot).val = 0 ↔
+          Acyclic (G.quotientGraph (Setoid.ker input.label)).Child)) := by
   let q := 2 ^ layout.round.exponent
   have hSize : n ≤ q := layout.peel.size
   have hcap₁ := layout.round.flagsAfter
@@ -197,51 +182,9 @@ private theorem extract_spec (layout : FinishLayout n s M)
       simp only [Set.mem_compl_iff, PeelControllerLayout.writes, FinishLayout.peel,
         PeelControllerLayout.binary, BinaryPeelingLayout.contiguous, Set.mem_union,
         Block.mem_range_cell, ChildRequests.Layout.components, ChildRequests.Layout.static,
-        FinishLayout.workspace, Set.mem_ofPred_eq, not_or] at ha ⊢ <;>
+        Set.mem_ofPred_eq] at ha ⊢ <;>
       omega
   · simp only [Usage.le_iff, Usage.thenDo, FinishLayout.limit, max_le_iff]
-    omega
-
-/-- Finalization preserves the labels and static input and writes the ordered quotient.
-Status zero is equivalent to acyclicity of this quotient. -/
-theorem FinishLayout.program_spec (layout : FinishLayout n s M)
-    (G : RankedTermGraph L (Fin n)) (arrow : L.Functions 2)
-    (binary : ∀ i, G.node i = .var ∨ ∃ args, G.node i = .app arrow args)
-    (rule : WriteRule)
-    (kernels : layout.round.Kernels rule P w)
-    (hP : 2 ^ layout.round.exponent ≤ P) (memory : Memory M w) (width : M ≤ 2 ^ w)
-    (input : ChildRequests.Inputs n s)
-    (packed : Packed G input)
-    {tag : Fin n → ℕ}
-    (encoding : TagEncoding G tag)
-    (static : layout.round.StaticReads input tag memory)
-    (labels : layout.round.graph.components.ReadsFlatLabels memory input.label)
-    (closed : G.ChildClosed (Setoid.ker input.label))
-    {waves : ℕ} (first : IsLeast {k | PeelExit (paddedQuotient G input.label) k} waves) :
-    (layout.program kernels).FramedSpec rule memory
-      ((Set.range layout.round.graph.components.labels.cell ∪
-        Set.range layout.round.graph.static.cell)ᶜ ∩ layout.workspace kernels)
-      (layout.limit kernels.publisher.limit waves)
-      (layout.Checked G arrow input.label waves) := by
-  obtain ⟨pub, hpub, pubFrame, pubCost, published⟩ :=
-    kernels.publisher.correct width labels.1 static.1
-  have kept := pubFrame.eqOn kernels.publication_safe
-  have data : layout.round.StaticReads input tag pub.memory :=
-    static.preserved (fun _ h => kept (.inl (.inr h)))
-  have reads : layout.round.graph.components.ReadsFlatLabels pub.memory input.label :=
-    ⟨fun i => (congrArg Subtype.val (kept (.inl (.inl ⟨i, rfl⟩)))).trans (labels.1 i), labels.2⟩
-  obtain ⟨out, run, frame, cost, result⟩ :=
-    extract_spec layout G arrow binary rule kernels hP pub.memory width input packed
-      encoding data reads published closed first
-  refine ⟨_, Program.run_seq hpub run, ?_, (Usage.thenDo_mono pubCost cost).trans ?_, result⟩
-  · apply Modifies.trans _ frame
-    intro a ha
-    rw [Set.compl_inter, compl_compl] at ha
-    rcases ha with live | outside
-    · exact kept (.inl live)
-    · exact pubFrame (fun h => outside (h.imp_left fun hd =>
-        ((layout.round.graph.anchors.mem_range_cell a).mp hd).1))
-  · simp only [Usage.le_iff, Usage.thenDo, FinishLayout.limit]
     omega
 
 /-- Saturate a packed graph and check the resulting ordered binary quotient. -/
@@ -342,7 +285,7 @@ theorem FinishLayout.solve_spec (layout : FinishLayout n s M)
     ∃ waves, (layout.solve kernels budget).FramedSpec rule memory
       ((Set.range layout.round.graph.static.cell)ᶜ ∩ layout.workspace kernels)
       ((layout.round.saturationLimit kernels.publisher.limit kernels.labeling.limit limit).thenDo
-        (layout.limit ⟨0, 0, 0⟩ waves))
+        (layout.limit waves))
       (fun m => BinarySolveResult layout G arrow requests m waves) := by
   have free := G.clashFree_of_single_symbol arrow binary
   obtain ⟨sat, satRun, satFrame, satCost, satLabels, labels, exit, _, satStatic, published⟩ :=
@@ -358,7 +301,7 @@ theorem FinishLayout.solve_spec (layout : FinishLayout n s M)
   have closed : G.ChildClosed (Setoid.ker satLabels) := least.symm ▸ G.closure_childClosed _
   obtain ⟨waves, bound, first⟩ := PeelExit.exists_first (paddedQuotient G satLabels)
   obtain ⟨out, finished, frame, cost, descriptors, marks, bit, accepts⟩ :=
-    extract_spec layout G arrow binary rule kernels hP sat.memory width data pck
+    extract_spec layout G arrow binary rule hP sat.memory width data pck
       encoding satStatic labels published closed first
   change _ ↔ Acyclic (G.quotientGraph (Setoid.ker satLabels)).Child at accepts
   rw [least] at accepts
@@ -375,7 +318,7 @@ theorem FinishLayout.solve_spec (layout : FinishLayout n s M)
       (layout.saturate_within kernels))).trans (by
         intro a ha
         rw [Set.compl_inter, compl_compl] at ha
-        exact frame (ha.imp_left Or.inr)),
+        exact frame (ha.imp Or.inr (fun h hx => h (.inl hx)))),
     Usage.thenDo_mono satCost cost,
     ⟨⟨satLabels, final, least, descriptors, first⟩, marks, bit, accepts, free _, bound⟩⟩
 
@@ -411,7 +354,7 @@ theorem FinishLayout.solve_minCrcw (layout : FinishLayout n s M)
     let kernels := layout.round.crcwKernels (w := w) layout.base layout.fresh room lanes
     ∃ waves, (layout.solve kernels (n + 1)).FramedSpec .minCrcw mem
       (Set.range layout.round.graph.static.cell)ᶜ
-      ((layout.round.minCrcwLimit d).thenDo (layout.limit ⟨0, 0, 0⟩ waves))
+      ((layout.round.minCrcwLimit d).thenDo (layout.limit waves))
       (fun m => BinarySolveResult layout G arrow requests m waves) := by
   intro d kernels
   have stable : n ∈ {i | G.rounds requests i = G.closure requests} := by
