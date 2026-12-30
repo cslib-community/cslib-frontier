@@ -449,7 +449,6 @@ theorem exists_halfModulus_scaled_le {d q B_in : ℕ} [NeZero q]
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · refine ⟨0, ?_⟩
     simp [hq_pos.ne']
-  have : NeZero d := ⟨hd.ne'⟩
   refine ⟨if m.val < d then 0 else 1, ?_⟩
   have hm_eq : ((m + (d : ZMod (2 * d))).val : ℚ) +
       ((if m.val < d then (0 : ℤ) else 1 : ℤ) : ℚ) * (2 * d : ℚ) = (m.val : ℚ) + d := by

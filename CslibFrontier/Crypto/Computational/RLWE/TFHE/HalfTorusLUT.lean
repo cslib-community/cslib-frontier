@@ -93,8 +93,7 @@ theorem isNegacyclicLUT_halfTorusBucketLUT (d q total : ℕ) (f : ℕ → ZMod q
   intro x
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · simp [halfTorusBucketLUT]
-  · have : NeZero d := ⟨hd.ne'⟩
-    have : NeZero (2 * d) := ⟨by omega⟩
+  · have : NeZero (2 * d) := ⟨by omega⟩
     have hx : x.val < 2 * d := ZMod.val_lt x
     have hshift := Cslib.ForMathlib.ZMod.val_add_half x
     by_cases hlt : x.val < d

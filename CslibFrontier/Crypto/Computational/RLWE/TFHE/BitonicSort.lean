@@ -161,8 +161,7 @@ theorem isNegacyclicLUT_tfheReluLUT (d q S B r : ℕ) :
   intro k
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · simp [tfheReluLUT]
-  · have : NeZero d := ⟨hd.ne'⟩
-    have : NeZero (2 * d) := ⟨by omega⟩
+  · have : NeZero (2 * d) := ⟨by omega⟩
     have hk : k.val < 2 * d := ZMod.val_lt k
     dsimp only [tfheReluLUT]
     rw [Cslib.ForMathlib.ZMod.val_add_half]

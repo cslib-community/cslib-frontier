@@ -180,7 +180,6 @@ theorem isNegacyclicLUT_treeLeafLUT {B d q : ℕ} [NeZero d] (hBd : B ∣ d)
     (leaf : Fin B → ZMod q) :
     IsNegacyclicLUT d q (treeLeafLUT B d hBd leaf) := by
   intro x
-  have hd : 0 < d := NeZero.pos d
   have : NeZero (2 * d) := ⟨Nat.mul_ne_zero two_ne_zero (NeZero.ne d)⟩
   have hx : x.val < 2 * d := ZMod.val_lt x
   have hadd := Cslib.ForMathlib.ZMod.val_add_half x
