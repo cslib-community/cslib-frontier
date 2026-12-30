@@ -291,9 +291,10 @@ theorem bridgeSeed_and_curBridgeSet_test :
     curBridgeSet_end (bridgeStepBits canonP) θ Ao An node10,
     curBridgeSet_succ_eq (bridgeStepBits canonP) θ Ao An node10 1,
     hbds.1, hbds.2,
-    card_roundSlice_lt_delta (canonical_nHigh_one_lt_quarter_delta_mul_steps sublinearRegime)
-      (hg node10).1 hhiA hr1,
-    card_curBridgeSet_sdiff_dep_ge (canonical_nHigh_one_lt_quarter_delta_mul_steps sublinearRegime)
+    card_roundSlice_lt_delta (hg node10).1
+      (hhiA.trans_lt (canonical_nHigh_one_lt_quarter_delta_mul_steps sublinearRegime)) hr1,
+    card_curBridgeSet_sdiff_dep_ge ((canonP.nLow_le_nHigh 1).trans
+      (canonical_nHigh_one_lt_quarter_delta_mul_steps sublinearRegime).le)
       node10 (hg node10).1 (hg node10).2 hloA hloB hr1⟩
 
 /-! ## Group 3: Relaxed Level-1 Concentration, Pool Params, and `2 * N₁` Conservation -/

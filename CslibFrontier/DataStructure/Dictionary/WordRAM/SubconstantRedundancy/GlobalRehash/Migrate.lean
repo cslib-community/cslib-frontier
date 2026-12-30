@@ -1338,8 +1338,8 @@ private theorem mg_phaseA_loop {B : MgBundle} {E : MgEnv h} {src : Fin 4 → Fin
       let u₁ : Fin (P.numNodes 1) := ⟨i, hi⟩
       have hd0 : (roundSlice P (bridgeStepBits P) E.θ (tr u₁) rd).card ≤ P.delta 1 - 0 :=
         ((Finset.card_le_card (hIw.dep_sub u₁)).trans_lt
-          (card_roundSlice_lt_delta (canonical_nHigh_one_lt_quarter_delta_mul_steps h)
-            (E.br_good u₁).1 (mg_Ao_bounds E u₁).2 hrd)).le.trans (by
+          (card_roundSlice_lt_delta (E.br_good u₁).1 ((mg_Ao_bounds E u₁).2.trans_lt
+            (canonical_nHigh_one_lt_quarter_delta_mul_steps h)) hrd)).le.trans (by
             dsimp only [P]
             omega)
       obtain ⟨μk, hk, hsk⟩ := mg_for_state (cnt := P.delta 1) (idx := mgIdx 26) (lim := mgIdx 14)

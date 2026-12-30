@@ -441,8 +441,8 @@ theorem mg_phaseA_ovf_room {E : MgEnv h} {rd i : ℕ} {tree ovf}
   have hc := (mi_ovfSet_card (hI.nodup v)).symm.trans_le
     ((Finset.card_le_card hsub).trans (Finset.card_union_le _ _))
   have hold := hI.old_le v
-  have hrs := card_roundSlice_lt_delta (A := E.An v)
-    (canonical_nHigh_one_lt_quarter_delta_mul_steps h) (E.br_good v).2 (mi_An_bounds E v).2 hrd
+  have hrs := card_roundSlice_lt_delta (A := E.An v) (E.br_good v).2
+    ((mi_An_bounds E v).2.trans_lt (canonical_nHigh_one_lt_quarter_delta_mul_steps h)) hrd
   dsimp only [P] at hc
   omega
 
@@ -463,7 +463,8 @@ theorem mg_phaseA_erase_bd {E : MgEnv h} {rd i : ℕ} {tree ovf}
           (E.Ao u₁) rd).card := by
     rw [← hI.union_old u₁, Finset.card_union_of_disjoint (hI.disj_old u₁)]
   have hge := card_curBridgeSet_sdiff_dep_ge (Ao := E.Ao) (An := E.An)
-    (canonical_nHigh_one_lt_quarter_delta_mul_steps h) u₁
+    (((canonicalSchedule h).nLow_le_nHigh 1).trans
+      (canonical_nHigh_one_lt_quarter_delta_mul_steps h).le) u₁
     (E.br_good u₁).1 (E.br_good u₁).2 (mg_Ao_bounds E u₁).1 (mi_An_bounds E u₁).1 hrd
   have hold := hI.old_le u₁
   have hle := Finset.card_le_card hsub

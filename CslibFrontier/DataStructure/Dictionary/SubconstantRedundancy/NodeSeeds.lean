@@ -62,9 +62,10 @@ Both regimes satisfy the identical bucket-window failure bound `≤ 1 / (nFloor 
 * `TreeSchedule.dens_routerRound_outside_bounds_le`: unified `1 / (nFloor ℓ) ^ 2` child-load failure
   bound across both child-router regimes (`Lemma 5.1(c)`, PDF p. 32 / printed p. 31).
 * `TreeSchedule.dens_not_isGoodNodeSeed_le`, `TreeSchedule.dens_not_isGoodNodeSeed_of_sub_le`,
-  `TreeSchedule.exists_isGoodNodeSeed`: unified `3 / (nFloor ℓ) ^ 2` node-seed failure bounds
-  (including the relaxed `[nLow ℓ - 2 * delta ℓ, nHigh ℓ]` window) and good-seed existence
-  (`Section 5.5`, PDF p. 34 / printed p. 33).
+  `TreeSchedule.exists_isGoodNodeSeed`: unified `3 / (nFloor ℓ) ^ 2` node-seed failure bound,
+  relaxed `[nLow ℓ - 2 * delta ℓ, nHigh ℓ]` window bound
+  `2 / (nFloor ℓ) ^ 2 + max (1 / (4 * (max #S 1) ^ 2)) (1 / (nFloor ℓ) ^ 2)`, and good-seed
+  existence (`Section 5.5`, PDF p. 34 / printed p. 33).
 
 ## References
 
@@ -452,13 +453,13 @@ open scoped Classical in
 private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady) {ℓ lo : ℕ}
     (hℓ : ℓ < P.depth)
     (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
-    (hlo : lo ≤ #S) (hhi : #S ≤ P.nHigh ℓ) (h2m : P.nFloor ℓ ≤ 2 * #S)
+    (hlo : lo ≤ #S) (hhi : #S ≤ P.nHigh ℓ)
     (hcw : P.LevelConcWindow ℓ lo) :
     (dens {θ : P.RouterSeed ℓ |
       ¬ ∀ b : Fin (2 ^ P.branchBits ℓ),
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
           FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ≤ P.nHigh (ℓ + 1)} : ℝ) ≤
-      1 / (P.nFloor ℓ : ℝ) ^ 2 := by
+      max (1 / (4 * (max (#S : ℝ) 1) ^ 2)) (1 / (P.nFloor ℓ : ℝ) ^ 2) := by
   by_cases hdt : P.usesDoubleTabRouter ℓ
   · rw [← Fintype.dens_filter_comp_equiv (P.routerSeedDoubleTabEquiv hdt)]
     have hm_mono :
@@ -466,10 +467,14 @@ private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady
       have := Nat.clog_mono_right 2 (max_le_max_right 2 hhi)
       rw [FeistelPerm.childRouterHalfInd_eq, FeistelPerm.childRouterHalfInd_eq]
       omega
-    have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by
-      exact_mod_cast (show P.nFloor ℓ ^ 2 ≤ 4 * #S ^ 2 by nlinarith)
-    have hinv : (1 : ℝ) / (4 * (#S : ℝ) ^ 2) ≤ 1 / (P.nFloor ℓ : ℝ) ^ 2 :=
-      one_div_le_one_div_of_le (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le))) h4S
+    have hm_pos : 0 < FeistelPerm.childRouterHalfInd (P.nHigh ℓ) :=
+      FeistelPerm.childRouterHalfInd_eq _ ▸ Nat.succ_pos _
+    have hS1 : 1 ≤ #S := hcw.elim
+      (fun ⟨hc, _⟩ => (Nat.mul_pos (Nat.two_pow_pos _) (by positivity)).trans_le (hc.trans hlo))
+      (fun ⟨hc, _⟩ => (Nat.mul_pos (Nat.two_pow_pos _) (by positivity)).trans_le (hc.trans hlo))
+    have hinv : (1 : ℝ) / (4 * (#S : ℝ) ^ 2) ≤
+        max (1 / (4 * (max (#S : ℝ) 1) ^ 2)) (1 / (P.nFloor ℓ : ℝ) ^ 2) :=
+      (max_eq_left (show (1 : ℝ) ≤ (#S : ℝ) by exact_mod_cast hS1)).symm ▸ le_max_left _ _
     rcases hcw with ⟨hconc, hwin⟩ | ⟨hconc, hwin⟩
     · refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
         ((FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold
@@ -490,14 +495,16 @@ private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady
   · rcases hcw with ⟨hconc, hwin⟩ | ⟨hconc, hwin⟩
     · have hconc_hi := hconc.trans hlo
       obtain ⟨hm1, hmμ, ha_pos, hrat⟩ := trinomial_conc_params S hconc_hi
-      exact dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi
+      exact (dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi
         ((Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.mul_pos (by decide) hm1))).trans hconc_hi)
-        hm1 hmμ ha_pos hrat fun _ hf b => hwin #S _ hlo hhi (hf b).1 (hf b).2
+        hm1 hmμ ha_pos hrat fun _ hf b => hwin #S _ hlo hhi (hf b).1 (hf b).2).trans
+        (le_max_right _ _)
     · have hconc_hi := hconc.trans hlo
       obtain ⟨hm1, hmμ, ha_pos, hrat⟩ := trinomial_conc_params_quarter S hconc_hi
-      exact dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi
+      exact (dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi
         ((Nat.le_mul_of_pos_right _ (Nat.mul_pos (by decide) hm1)).trans hconc_hi)
-        hm1 hmμ ha_pos hrat fun _ hf b => hwin #S _ hlo hhi (hf b).1 (hf b).2
+        hm1 hmμ ha_pos hrat fun _ hf b => hwin #S _ hlo hhi (hf b).1 (hf b).2).trans
+        (le_max_right _ _)
 
 open scoped Classical in
 /-- **Unified child-router bucket-load concentration (`Lemma 5.1(c)` across both regimes)**:
@@ -514,9 +521,14 @@ theorem dens_routerRound_outside_bounds_le (hcr : P.ConcentrationReady) {ℓ : �
       ¬ ∀ b : Fin (2 ^ P.branchBits ℓ),
         P.nLow (ℓ + 1) ≤ FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ∧
           FeistelPerm.bucketLoad (P.routerRound ℓ θ) S b ≤ P.nHigh (ℓ + 1)} : ℝ) ≤
-      1 / (P.nFloor ℓ : ℝ) ^ 2 :=
-  P.dens_routerRound_outside_bounds_core hcr hℓ S hlo hhi
-    (P.nFloor_le_two_mul_of_nLow_le hcr hℓ.le hlo) (hcr.conc_window ℓ hℓ)
+      1 / (P.nFloor ℓ : ℝ) ^ 2 := by
+  have h2m : (P.nFloor ℓ : ℝ) ≤ 2 * (#S : ℝ) := by
+    exact_mod_cast P.nFloor_le_two_mul_of_nLow_le hcr hℓ.le hlo
+  have hS_le : (#S : ℝ) ≤ max (#S : ℝ) 1 := le_max_left _ _
+  exact (P.dens_routerRound_outside_bounds_core hcr hℓ S hlo hhi (hcr.conc_window ℓ hℓ)).trans
+    (max_le (one_div_le_one_div_of_le
+      (sq_pos_of_pos (Nat.cast_pos.mpr (P.nFloor_pos ℓ hℓ.le)))
+      (by nlinarith [Nat.cast_nonneg (α := ℝ) (P.nFloor ℓ)])) le_rfl)
 
 /-! ## Section 2: Grouped per-node hash seeds `g_u` and unified `3 / n_ℓ ^ 2` bound -/
 
@@ -667,6 +679,7 @@ def IsGoodNodeSeed : ∀ ℓ : ℕ, P.NodeSeed ℓ → Finset (P.PrimId ℓ) →
 open scoped Classical in
 private theorem dens_not_isGoodNodeSeed_succ_core (hcr : P.ConcentrationReady) {j : ℕ}
     (hℓ : j + 1 ≤ P.depth) (S : Finset (P.PrimId (j + 1))) (hhi : #S ≤ P.nHigh (j + 1))
+    {p : ℝ} (hp : 0 ≤ p)
     (hrouter : j + 1 < P.depth →
       ∀ (S_id : Finset (Fin (2 ^ P.branchBits (j + 1)) × Fin (P.routerRightUniv (j + 1)))),
       #S_id = #S →
@@ -674,9 +687,9 @@ private theorem dens_not_isGoodNodeSeed_succ_core (hcr : P.ConcentrationReady) {
         ¬ ∀ b : Fin (2 ^ P.branchBits (j + 1)),
           P.nLow (j + 2) ≤ FeistelPerm.bucketLoad (P.routerRound (j + 1) r) S_id b ∧
             FeistelPerm.bucketLoad (P.routerRound (j + 1) r) S_id b ≤ P.nHigh (j + 2)} : ℝ) ≤
-        1 / (P.nFloor (j + 1) : ℝ) ^ 2) :
+        p) :
     (dens {g : P.NodeSeed (j + 1) | ¬ P.IsGoodNodeSeed (j + 1) g S} : ℝ) ≤
-      3 / (P.nFloor (j + 1) : ℝ) ^ 2 := by
+      2 / (P.nFloor (j + 1) : ℝ) ^ 2 + p := by
   have hid_le := FeistelPerm.dens_not_injOn_idCompressorHead_le_two_div_sq S hhi
     (P.nFloor_pos (j + 1) hℓ) (hcr.id_collision_bound (j + 1) (by omega) hℓ)
   by_cases hlt : j + 1 < P.depth
@@ -684,10 +697,9 @@ private theorem dens_not_isGoodNodeSeed_succ_core (hcr : P.ConcentrationReady) {
     have hsL : P.branchBits (j + 1) ≤ P.idBits (j + 1) := by
       have := P.idBits_step_le (j + 1) (by omega) hlt
       omega
-    refine (dens_prod_le_add_of_good _
+    refine dens_prod_le_add_of_good _
       (fun p => ¬ P.IsGoodNodeSeed (j + 1) (.inner hlt p.1 p.2) S)
-      (p := 1 / (P.nFloor (j + 1) : ℝ) ^ 2) hid_le (by positivity) fun idS hinj => ?_).trans_eq
-      (by ring)
+      (p := p) hid_le hp fun idS hinj => ?_
     refine (NNRat.cast_le.mpr (dens_le_dens fun r hr => by
       simp only [mem_filter, Finset.mem_univ, true_and, IsGoodNodeSeed] at hr ⊢
       exact fun hall => hr ⟨hinj, hall⟩)).trans
@@ -695,7 +707,7 @@ private theorem dens_not_isGoodNodeSeed_succ_core (hcr : P.ConcentrationReady) {
   · rw [← Fintype.dens_filter_comp_equiv (P.nodeSeedLeafEquiv hlt)]
     exact (NNRat.cast_le.mpr (dens_le_dens fun θ hθ =>
       by simpa [IsGoodNodeSeed] using hθ)).trans
-      (hid_le.trans (div_le_div_of_nonneg_right (by norm_num) (sq_nonneg _)))
+      (hid_le.trans (le_add_of_nonneg_right hp))
 
 open scoped Classical in
 /-- **Unified `3 / n_ℓ ^ 2` single-set node-seed failure bound (`Section 5.5`)**:
@@ -714,25 +726,29 @@ theorem dens_not_isGoodNodeSeed_le (hcr : P.ConcentrationReady) {ℓ : ℕ} (h�
       ((P.dens_routerRound_outside_bounds_le hcr (Nat.zero_lt_two.trans_le P.two_le_depth) S hlo
         hhi).trans (div_le_div_of_nonneg_right (by norm_num) (sq_nonneg _)))
   | succ j =>
-    exact P.dens_not_isGoodNodeSeed_succ_core hcr hℓ S hhi fun hlt S_id hcard_id =>
-      P.dens_routerRound_outside_bounds_le hcr hlt S_id (hcard_id.symm ▸ hlo) (hcard_id.symm ▸ hhi)
+    exact (P.dens_not_isGoodNodeSeed_succ_core hcr hℓ S hhi
+      (p := 1 / (P.nFloor (j + 1) : ℝ) ^ 2) (by positivity)
+      fun hlt S_id hcard_id =>
+        P.dens_routerRound_outside_bounds_le hcr hlt S_id
+          (hcard_id.symm ▸ hlo) (hcard_id.symm ▸ hhi)).trans_eq (by ring)
 
 open scoped Classical in
-/-- Relaxed-window `3 / n_ℓ ^ 2` node-seed failure bound on
-`nLow ℓ - 2 * delta ℓ ≤ #S ≤ nHigh ℓ` for `1 ≤ ℓ ≤ depth`. -/
+/-- Relaxed-window node-seed failure bound on `nLow ℓ - 2 * delta ℓ ≤ #S ≤ nHigh ℓ` for
+`1 ≤ ℓ ≤ depth` (specializing to `3 / (nFloor ℓ) ^ 2` whenever `nFloor ℓ ≤ 2 * #S`). -/
 theorem dens_not_isGoodNodeSeed_of_sub_le (hcr : P.ConcentrationReady) {ℓ : ℕ}
     (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (S : Finset (P.PrimId ℓ))
     (hlo : P.nLow ℓ - 2 * P.delta ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ)
-    (h2m : P.nFloor ℓ ≤ 2 * #S)
     (hcw : ℓ < P.depth → P.LevelConcWindow ℓ (P.nLow ℓ - 2 * P.delta ℓ)) :
     (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} : ℝ) ≤
-      3 / (P.nFloor ℓ : ℝ) ^ 2 := by
+      2 / (P.nFloor ℓ : ℝ) ^ 2 +
+        max (1 / (4 * (max (#S : ℝ) 1) ^ 2)) (1 / (P.nFloor ℓ : ℝ) ^ 2) := by
   cases ℓ with
   | zero => omega
   | succ j =>
-    exact P.dens_not_isGoodNodeSeed_succ_core hcr hℓ S hhi fun hlt S_id hcard_id =>
-      P.dens_routerRound_outside_bounds_core hcr hlt S_id (hcard_id.symm ▸ hlo)
-        (hcard_id.symm ▸ hhi) (hcard_id.symm ▸ h2m) (hcw hlt)
+    exact P.dens_not_isGoodNodeSeed_succ_core hcr hℓ S hhi
+      (le_trans (by positivity) (le_max_right _ _)) fun hlt S_id hcard_id =>
+      hcard_id ▸ P.dens_routerRound_outside_bounds_core hcr hlt S_id (hcard_id.symm ▸ hlo)
+        (hcard_id.symm ▸ hhi) (hcw hlt)
 
 open scoped Classical in
 /-- Under `P.ConcentrationReady`, at least `(1 - 3 / n_ℓ ^ 2) ≥ 11 / 12` of all seeds in

@@ -571,11 +571,9 @@ structure BridgeReady (P : TreeSchedule) (tBits : ℕ) : Prop where
 /-- Under `PrefixBalanced`, each round slice has strictly fewer than `3 * (delta 1 / 4)` keys. -/
 theorem card_roundSlice_lt_delta {P : TreeSchedule} {tBits : ℕ}
     {θ : BridgeSeed P tBits} {A : Finset (P.PrimId 1)}
-    (hsteps : P.nHigh 1 < (P.delta 1 / 4) * 2 ^ tBits)
-    (hb : PrefixBalanced P tBits θ A) (hhi : #A ≤ P.nHigh 1)
+    (hb : PrefixBalanced P tBits θ A) (hA : #A < (P.delta 1 / 4) * 2 ^ tBits)
     {r : ℕ} (hr : r < 2 ^ tBits) :
     #(roundSlice P tBits θ A r) < 3 * (P.delta 1 / 4) := by
-  have hA_lt := hhi.trans_lt hsteps
   have hb0_lo := (prefixBalanced_at P hb hr.le).1
   have hb1_hi := (prefixBalanced_at P hb (Nat.succ_le_of_lt hr)).2
   rw [prefixRoundLoad_succ] at hb1_hi
@@ -586,7 +584,7 @@ theorem card_roundSlice_lt_delta {P : TreeSchedule} {tBits : ℕ}
 `nLow 1 - 3 * (delta 1 / 4)`. -/
 theorem card_curBridgeSet_sdiff_dep_ge {P : TreeSchedule} {tBits : ℕ}
     {θ : BridgeSeed P tBits} {Ao An : Fin (P.numNodes 1) → Finset (P.PrimId 1)}
-    (hsteps : P.nHigh 1 < (P.delta 1 / 4) * 2 ^ tBits)
+    (hsteps : P.nLow 1 ≤ (P.delta 1 / 4) * 2 ^ tBits)
     (u : Fin (P.numNodes 1))
     (hbo : PrefixBalanced P tBits θ (Ao u)) (hbn : PrefixBalanced P tBits θ (An u))
     (ho : P.nLow 1 ≤ #(Ao u)) (hn : P.nLow 1 ≤ #(An u))
@@ -602,11 +600,9 @@ theorem card_curBridgeSet_sdiff_dep_ge {P : TreeSchedule} {tBits : ℕ}
     Nat.sub_sub, ← prefixRoundLoad_succ, Nat.sub_le_iff_le_add]
   have hbo_hi := (prefixBalanced_at P hbo (Nat.succ_le_of_lt hr)).2
   have hbn_lo := (prefixBalanced_at P hbn hr.le).1
-  have hlow_lt_qT := (P.nLow_le_nHigh 1).trans_lt hsteps
   refine Nat.le_of_mul_le_mul_right (c := 2 ^ tBits) ?_ (Nat.two_pow_pos _)
-  zify [hpo_le] at hbo_hi hbn_lo ho hn hr hlow_lt_qT ⊢
-  rcases le_total (#(Ao u) : ℤ) ((P.delta 1 / 4 : ℕ) * (2 ^ tBits : ℕ)) with
-    _ | _ <;> nlinarith
+  zify [hpo_le] at hbo_hi hbn_lo ho hn hr hsteps ⊢
+  nlinarith [Nat.cast_nonneg (α := ℤ) r]
 
 private theorem bridgeInd_expect_eq {T : ℕ} (t : Fin T) :
     (𝔼 y : Fin T, if y.val < t.val + 1 then (1 : ℝ) else 0) =
@@ -852,18 +848,20 @@ open scoped Classical in
 `[P.nLow ℓ - 2 * P.delta ℓ, P.nHigh ℓ]` for `1 ≤ ℓ ≤ P.depth`. -/
 theorem card_le_two_mul_card_isGoodNodeSeed_of_sub {P : TreeSchedule}
     (hcr : P.ConcentrationReady) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
-    (h6d : 6 * P.delta ℓ ≤ P.nFloor ℓ)
     (hcw : ℓ < P.depth → P.LevelConcWindow ℓ (P.nLow ℓ - 2 * P.delta ℓ))
     (S : Finset (P.PrimId ℓ))
     (hlo : P.nLow ℓ - 2 * P.delta ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ) :
     Fintype.card (P.NodeSeed ℓ) ≤ 2 * #{g : P.NodeSeed ℓ | P.IsGoodNodeSeed ℓ g S} := by
-  have h2m : P.nFloor ℓ ≤ 2 * #S := by
-    rw [TreeSchedule.nLow, ite_eq_right (by omega)] at hlo
-    omega
-  have hdens := P.dens_not_isGoodNodeSeed_of_sub_le hcr h1 hℓ S hlo hhi h2m hcw
+  have hdens := P.dens_not_isGoodNodeSeed_of_sub_le hcr h1 hℓ S hlo hhi hcw
   have hn6 : (6 : ℝ) ≤ (P.nFloor ℓ : ℝ) := by exact_mod_cast hcr.six_le_nFloor ℓ hℓ
-  have hdens_half : (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} : ℝ) ≤ 1 / 2 :=
-    hdens.trans ((div_le_div_iff₀ (by positivity) (by norm_num)).mpr (by nlinarith))
+  have h1S : (1 : ℝ) ≤ max (#S : ℝ) 1 := le_max_right _ _
+  have hid : (2 : ℝ) / (P.nFloor ℓ : ℝ) ^ 2 ≤ 2 / 36 :=
+    div_le_div_of_nonneg_left (by norm_num) (by norm_num) (by nlinarith)
+  have hmax : max ((1 : ℝ) / (4 * (max (#S : ℝ) 1) ^ 2)) (1 / (P.nFloor ℓ : ℝ) ^ 2) ≤ 1 / 4 :=
+    max_le (one_div_le_one_div_of_le (by norm_num) (by nlinarith))
+      (one_div_le_one_div_of_le (by norm_num) (by nlinarith))
+  have hdens_half : (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} : ℝ) ≤ 1 / 2 := by
+    linarith
   exact Fintype.card_le_two_mul_card_filter_of_dens_not_le_half _
     ((NNRat.cast_le (K := ℝ)).mp (by
       rw [NNRat.cast_div, NNRat.cast_one, NNRat.cast_ofNat]
@@ -917,7 +915,7 @@ theorem card_le_two_mul_card_isGoodNodeSeed_lvl1_reduced (S : Finset ((cP).PrimI
     Fintype.card ((cP).NodeSeed 1) ≤ 2 * #{g : (cP).NodeSeed 1 | (cP).IsGoodNodeSeed 1 g S} := by
   have h1lt : 1 < (cP).depth := lt_of_lt_of_le Nat.one_lt_two (cP).two_le_depth
   exact card_le_two_mul_card_isGoodNodeSeed_of_sub (canonicalSchedule_concentrationReady h)
-    le_rfl h1lt.le (canonicalSchedule_six_mul_delta_le_nFloor h h1lt.le)
+    le_rfl h1lt.le
     (fun _ => Or.inl ⟨canonicalSchedule_conc_bound_sub h le_rfl h1lt,
       canonicalSchedule_window_contained_sub h le_rfl h1lt⟩) S hlo hhi
 
