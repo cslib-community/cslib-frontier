@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Iteration.Add
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -94,7 +95,8 @@ helpers: `step_of_output_isSome`, `step_env`, `step_node_of_mem_halted`,
 `runFrom_of_output_isSome`, `runFrom_succ_env`, `runFrom_succ_node`, `runFrom_succ_env_of_pure`,
 `runFrom_succ_node_of_pure`, `runFrom_succ_node_of_mem_halted`, `eval_initSystem`,
 `eval_runFull`, `eval_run`, `eval_exec`, `eval_initSystem_of_pure`, `eval_runFull_of_pure_init`,
-`eval_runFrom_some_mono`, `eval_run_zero`, `isQueryBounded_initSystem`, `isQueryBounded_step`,
+`eval_runFrom_some_mono`, `eval_run_zero`, `eval_run_eq_pure_none_of_some_eq_zero`,
+`isQueryBounded_initSystem`, `isQueryBounded_step`,
 `isQueryBounded_runFrom`, `StateSim.mapState_env`, `StateSim.mapState_node`,
 `StateSim.replaceNode_mapEnv`, `StateSim.replaceNode_mapNode_self`,
 `StateSim.replaceNode_mapNode_ne`.
@@ -408,6 +410,15 @@ theorem eval_runFull_of_pure_init (S : TypedSystem envSig nodeSig)
     (hEnv : S.env.init = pure st₀.env) (hNode : ∀ i : Node, (S.comp i).init = pure (st₀.node i)) :
     (runFull S aux fuel).eval = (runFrom S fuel (SchedulerState.initial aux) st₀).eval := by
   simp only [runFull, ProbComp.eval_bind, eval_initSystem_of_pure S st₀ hEnv hNode, PMF.pure_bind]
+
+/-- A run deciding each bit with probability `0` times out with probability `1`. -/
+theorem eval_run_eq_pure_none_of_some_eq_zero (S : TypedSystem envSig nodeSig) (aux : List Bool)
+    {fuel : ℕ} (h : ∀ b, (run S aux fuel).eval (some b) = 0) :
+    (run S aux fuel).eval = PMF.pure none := by
+  rw [← PMF.map_id (run S aux fuel).eval, PMF.map_eq_pure_iff]
+  rintro (_ | b) hb
+  · rfl
+  · exact absurd (h b) ((PMF.mem_support_iff _ _).mp hb)
 
 /-- A zero-fuel run evaluates to `PMF.pure none`. -/
 theorem eval_run_zero (S : TypedSystem envSig nodeSig) (aux : List Bool) :
