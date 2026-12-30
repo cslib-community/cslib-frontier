@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWCircuitFamilyOfEUFCMA
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfEUFCMA
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Simulation
@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionExecCut.Separations
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSessionExecCut
-import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.RealizePPT
 
@@ -315,14 +314,6 @@ end Concrete
 
 /-! ### Uniform strict-PPT certificates, `Profile.execCut` emulation, and closed executions -/
 
-private theorem steady_authGMWBroadcastSim (S : WordSignatureScheme) (n t : ℕ) [NeZero n]
-    {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encUnary) :
-    SteadyAdversaryAdmissible (authGMWOfBCBitOTRealNetPort n) (authGMWOfEUFCMARealNetPort n)
-      (hetMultiHybridSim (authGMWWordSlotSimsOfEUFCMA S n t cap)) :=
-  .hetMultiHybridSim (authGMWPartyPort n) (authGMWBCNetPort n) (authGMWBCSubPartyPort n)
-    (authGMWOfEUFCMASubBackPort n) (authGMWOfBCBitOTSubBackPort n)
-    (steadyAdversaryAdmissible_authGMWWordSlotSimsOfEUFCMA S n t hcap)
-
 section Uniform
 
 variable (S : WordSignatureScheme) (n t : ℕ) [NeZero n] {cfg : ReactiveSFEParams}
@@ -353,7 +344,8 @@ theorem reactiveSFESimOfEUFCMA_isPPT :
       (reactiveSFEIdealNetPort n) (reactiveSFEOfEUFCMARealNetPort n) :=
   have hcap := computableInPolyTime_reactiveSFECap_unary n hR hwS hwI hC
   isPPT_compSim_reactiveSFESim n C hR hwS hwI hC _
-    (((steady_authGMWBroadcastSim S n t hcap).isPPT_compSim
+    (((steadyAdversaryAdmissible_hetMultiHybridSim_authGMWWordSlotSimsOfEUFCMA S n t
+      (ComputableInPolyTime.unary_to_binary.comp hcap)).isPPT_compSim
       (authGMWWordSimOfBCBitOT_isPPT n hcap)).hybridSim
         (reactiveSFEPartyPort n) (WordPort.ofDecoder Decoder.unit Decoder.unit))
 
@@ -385,6 +377,7 @@ theorem reactiveSFEOfEUFCMA_execCut_witness_of_syncBarrier_of_eufCma
   let unitPort := WordPort.ofDecoder Decoder.unit Decoder.unit
   have hRB := ComputableInPolyTime.unary_to_binary.comp hR
   have hcap := computableInPolyTime_reactiveSFECap_unary n hR hwS hwI hC
+  have hcapB := ComputableInPolyTime.unary_to_binary.comp hcap
   have hZ₁ := hZppt.absorbAdversary_of_reachable hAppt Cset
     ((hAppt.liftAdversary (party := reactiveSFEPartyPort n)).replyCapOn_of_cost Cset Z hZcost)
   have hZ₁cost := hasPolyRequestCost_absorbAdversary (reactiveSFEPartyPort n)
@@ -412,9 +405,9 @@ theorem reactiveSFEOfEUFCMA_execCut_witness_of_syncBarrier_of_eufCma
         · exact le_rfl) hZ₁cost
     have hstr := computableInPolyTime_reactiveSFECodeStride n hwS hwI hC
     have hcapW : ComputableInPolyTime (fun κ => encNat (reactiveSFECap n cfg C κ))
-        encUnary encBits := (ComputableInPolyTime.unary_to_binary.comp hcap).encoding_comp
+        encUnary encBits := hcapB.encoding_comp
     exact ComputableInPolyTime.polyBounded (by realize_ppt)
-  have hBst := steady_authGMWBroadcastSim S n t hcap
+  have hBst := steadyAdversaryAdmissible_hetMultiHybridSim_authGMWWordSlotSimsOfEUFCMA S n t hcapB
   have hbc := close_authGMWWordProtocolOfEUFCMA_of_eufCma n hcap eufCma hCset hE hEcost
   have hot := (authGMWWordOfBCBitOT_execCut_admissible_witness_of_syncBarrier n hcap
     (authGMWOfEUFCMARealNetPort n) ⟨⟨hBst.steady.choose⟩, hBst⟩).close Cset _ ⟨hE, hEcost⟩
