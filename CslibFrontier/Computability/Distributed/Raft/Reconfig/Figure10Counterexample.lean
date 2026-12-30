@@ -86,48 +86,8 @@ private def fig10NewMembers : Finset (Fin 5) := {0, 1, 2, 3, 4}
 private def fig10InitCfg : RaftConfig (Fin 5) := .single fig10OldMembers
 private def fig10NewCfg : RaftConfig (Fin 5) := .single fig10NewMembers
 
-private def normServer (st : ServerState (Fin 5) (ReconfigPayload ℕ (Fin 5))) :
-    ServerState (Fin 5) (ReconfigPayload ℕ (Fin 5)) :=
-  let m0 := st.matchIndex 0
-  let m1 := st.matchIndex 1
-  let m2 := st.matchIndex 2
-  let m3 := st.matchIndex 3
-  let m4 := st.matchIndex 4
-  let n0 := st.nextIndex 0
-  let n1 := st.nextIndex 1
-  let n2 := st.nextIndex 2
-  let n3 := st.nextIndex 3
-  let n4 := st.nextIndex 4
-  { st with
-    matchIndex := fun | 0 => m0 | 1 => m1 | 2 => m2 | 3 => m3 | 4 => m4
-    nextIndex := fun | 0 => n0 | 1 => n1 | 2 => n2 | 3 => n3 | 4 => n4 }
-
-private def normState (s : Fig10State) : Fig10State :=
-  let s0 := normServer (s.servers 0)
-  let s1 := normServer (s.servers 1)
-  let s2 := normServer (s.servers 2)
-  let s3 := normServer (s.servers 3)
-  let s4 := normServer (s.servers 4)
-  { s with servers := fun | 0 => s0 | 1 => s1 | 2 => s2 | 3 => s3 | 4 => s4 }
-
-private lemma fin5_funext {α : Type*} {f g : Fin 5 → α}
-    (h0 : f 0 = g 0) (h1 : f 1 = g 1) (h2 : f 2 = g 2) (h3 : f 3 = g 3) (h4 : f 4 = g 4) :
-    f = g := by
-  funext q
-  rcases q with ⟨_ | _ | _ | _ | _ | _, _⟩
-  exacts [h0, h1, h2, h3, h4, by omega]
-
-private lemma normServer_eq (st : ServerState (Fin 5) (ReconfigPayload ℕ (Fin 5))) :
-    normServer st = st :=
-  ServerState.ext rfl rfl rfl rfl rfl rfl
-    (fin5_funext rfl rfl rfl rfl rfl) (fin5_funext rfl rfl rfl rfl rfl)
-
-private lemma normState_eq (s : Fig10State) : normState s = s :=
-  RaftState.ext rfl (fin5_funext (normServer_eq _) (normServer_eq _) (normServer_eq _)
-    (normServer_eq _) (normServer_eq _))
-
 private def stepNorm (s : Fig10State) (act : Fig10Action) : Fig10State :=
-  normState (reconfigStep fig10InitCfg s act)
+  normFin5State (reconfigStep fig10InitCfg s act)
 
 private def validSafeTrace (s : Fig10State) : List Fig10Action → Bool
   | [] => true
@@ -144,7 +104,7 @@ private lemma safe_mTr_of_valid (s : Fig10State) (xl : List Fig10Action)
   | nil => exact LTS.MTr.refl
   | cons act rest ih =>
     simp only [validSafeTrace, Bool.and_eq_true, decide_eq_true_eq] at hv
-    exact LTS.MTr.stepL ⟨hv.1, normState_eq _⟩ (ih (stepNorm s act) hv.2)
+    exact LTS.MTr.stepL ⟨hv.1, normFin5State_eq _⟩ (ih (stepNorm s act) hv.2)
 
 private lemma direct_tr_of_safe {s s' : Fig10State} {act : Fig10Action}
     (htr : (reconfigLts fig10InitCfg).Tr s act s') :
@@ -209,7 +169,7 @@ private def fig10SplitElectionActions : List Fig10Action :=
   , .drop (.requestVoteReply 2 4 3 true)
   , .becomeLeader 3 ]
 
-private def fig10State0 : Fig10State := normState raftInitState
+private def fig10State0 : Fig10State := normFin5State raftInitState
 private def fig10Pre : Fig10State := runTrace fig10State0 fig10SetupActions
 private def fig10PostDirect : Fig10State := stepNorm fig10Pre fig10DirectAct
 private def fig10PostRepl : Fig10State := runTrace fig10PostDirect fig10ReplicateActions
@@ -248,7 +208,7 @@ theorem exists_direct_reconfig_split_brain :
       activeConfig (.single ({0, 1, 2} : Finset (Fin 5))) (s₂.servers p₂).log =
         .single ({0, 1, 2, 3, 4} : Finset (Fin 5)) := by
   have hmPreSafe : (reconfigLts fig10InitCfg).MTr raftInitState fig10SetupActions fig10Pre := by
-    rw [← normState_eq raftInitState]
+    rw [← normFin5State_eq raftInitState]
     exact safe_mTr_of_valid fig10State0 fig10SetupActions (by decide)
   have hmPostSafe : (reconfigLts fig10InitCfg).MTr fig10PostDirect
       (fig10ReplicateActions ++ fig10SplitElectionActions) fig10Final :=
@@ -256,7 +216,7 @@ theorem exists_direct_reconfig_split_brain :
       (safe_mTr_of_valid fig10PostDirect fig10ReplicateActions (by decide))
       (safe_mTr_of_valid fig10PostRepl fig10SplitElectionActions (by decide))
   have htrDirect : (DirectReconfigLts fig10InitCfg).Tr fig10Pre fig10DirectAct fig10PostDirect :=
-    ⟨by decide, normState_eq _⟩
+    ⟨by decide, normFin5State_eq _⟩
   have hmPreDirect := direct_mTr_of_safe hmPreSafe
   have hmPostDirect := direct_mTr_of_safe hmPostSafe
   have hmAllDirect := LTS.MTr.comp (DirectReconfigLts fig10InitCfg) hmPreDirect
