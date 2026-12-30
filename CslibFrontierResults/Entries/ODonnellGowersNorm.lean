@@ -29,6 +29,7 @@ register_result "odonnell-gowers-norm-properties" where
     Cslib.Fourier.gowersInner_const,
     Cslib.Fourier.gowersNormPow_re_nonneg,
     Cslib.Fourier.gowersNormPow_eq_ofReal_norm,
+    Cslib.Fourier.gowersInner_update_eq_ofReal_norm,
     Cslib.Fourier.norm_gowersInner_le_sqrt_mul_sqrt_update,
     Cslib.Fourier.norm_gowersInner_le_prod_gowersNorm,
     Cslib.Fourier.gowersNorm_add_le,
