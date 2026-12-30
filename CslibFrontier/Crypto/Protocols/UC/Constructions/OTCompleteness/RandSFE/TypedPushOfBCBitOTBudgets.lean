@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.OfBCBitOT
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
@@ -104,23 +105,6 @@ private theorem isExt_interpret_sum {ι ι' : Type} {I : ι → Type} {I' : ι' 
       | .inl c => OracleComp.IsCostBounded.query (Sum.inl c)
       | .inr q => hright q) hp
 
-/-- `hybridSim` preserves per-activation external-query budgets with floor `1`. -/
-private theorem isExtQueryBounded_hybridSim {NQ₁ NR₁ NQ₂ NR₂ : Type}
-    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded qS) :
-    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C).IsExtQueryBounded
-      (max qS 1) := by
-  intro q s
-  rcases q with p | (oq | sq)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · exact isExt_run_lift_query _ _ s (le_max_right qS 1)
-  · let st : (S κ C).State := s
-    refine (isExt_interpret_sum (p := (_ <$> (S κ C).handle sq).run st) ?_
-      fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
-    rw [StateT.run_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st)
-
 /-- `multiHybridSim` preserves per-activation external-query budgets with floor `1`. -/
 private theorem isExtQueryBounded_multiHybridSim {SubIn' SubOut' NQ₁ NR₁ NQ₂ NR₂ : Type}
     {S : Fin m → Adversary n (RoutedNetQ n SubIn' NQ₁) (RoutedNetR SubOut' NR₁)
@@ -167,32 +151,6 @@ private theorem isExtQueryBounded_embedDummySim {NQ₁ NR₁ NQ₂ NR₂ : Type}
       exact isExt_interpret_sum (hS (Sum.inl (j, x)) s) fun _ =>
         ProbOracleComp.IsQueryBounded.query _
   · exact isExt_interpret_sum (hS (Sum.inr nq) s) fun _ => ProbOracleComp.IsQueryBounded.query _
-
-/-- `dynHybridSimWord` preserves per-activation external-query budgets with floor `1`. -/
-private theorem isExtQueryBounded_dynHybridSimWord {SID NQ₁ NR₁ NQ₂ NR₂ : Type} [DecidableEq SID]
-    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
-    {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded qS) :
-    (dynHybridSimWord (SID := SID) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      S κ C).IsExtQueryBounded (max qS 1) := by
-  intro q tbl
-  rcases q with p | (oq | ⟨sid, sq⟩)
-  · exact isExt_run_lift_query _ _ tbl (le_max_right qS 1)
-  · exact isExt_run_lift_query _ _ tbl (le_max_right qS 1)
-  · have hrun (st : (S κ C).State) :
-        ProbOracleComp.IsQueryBounded
-          (liftDynSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (NQ := NQ₂)
-            (NR := NR₂) sid
-            ((fun x => (Sum.inr (Sum.inr x.1), Cslib.ForMathlib.List.upsertAssoc sid x.2 tbl)) <$>
-              ((S κ C).handle sq).run st :
-              ProbOracleComp _ (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) × _)))
-          (max qS 1) :=
-      (isExt_interpret_sum ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))
-        fun _ => isExt_query_map _ _ le_rfl).mono (le_max_left qS 1)
-    dsimp only [dynHybridSimWord, dynHybridSimWordMachine, StateT.run]
-    cases tbl.lookup sid with
-    | some st => exact hrun st
-    | none => exact isExt_sample_bind (S κ C).init hrun
 
 private theorem isExtQueryBounded_singleSlotSim {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type}
     {TailNQ TailNR : Fin m → Type} {SubIn' SubOut' : Fin (m + 1) → Type}
@@ -346,7 +304,7 @@ theorem hCom2BitOTSimWord_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : 
     have hot' : (stringOTSimWord (hComOTLen cap) κ C').IsExtQueryBounded 8 := by
       have h := (stringOTSimWord_polyBounded (hComOTLen cap) κ C').isExtQueryBounded
       simpa only [Polynomial.eval_ofNat] using h
-    have hdyn' := isExtQueryBounded_dynHybridSimWord (SID := ℕ) (In := HComInput)
+    have hdyn' := dynHybridSimWord_isExtQueryBounded (SID := ℕ) (In := HComInput)
       (Out := HComOutput) (NetQ := HCom.HComNetQ) (NetR := HCom.HComNetR) hot'
     dsimp only [hComBitOTSimWord, compSim]
     exact (hdyn'.comp (hComSim0Word_isExtQueryBounded cap κ C')).mono (by decide)
@@ -527,7 +485,7 @@ theorem hComMulWordSimOfBitOT_isExtQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (
     (Out := HComMulOutput) (NetQ := MulNetQ) (NetR := MulNetR) (SubIn' := HComMulSubIn)
     (SubOut' := HComMulSubOut) (TailNQ := fun _ => DynStringOTCompNetQ MulOTSID)
     (TailNR := fun _ => DynStringOTCompNetR)
-    (isExtQueryBounded_hybridSim (In := HComAndInput) (Out := HComAndOutput)
+    (hybridSim_isExtQueryBounded (In := HComAndInput) (Out := HComAndOutput)
       (NetQ := ComAndNetQ) (NetR := ComAndNetR)
       (hCom2BitOTSimWord_isExtQueryBounded (extCap (mulExtCap cap)) κ C))
   exact (hbit.comp (hslotOT.comp (hslot2.comp (hComMulSimWord_isExtQueryBounded cap κ C)))).mono
@@ -759,14 +717,14 @@ theorem randSFESimOfBCBitOT_isExtQueryBounded (n : ℕ) (wIn wRand wOut : ℕ �
     have hmal : (maliciousGMWCircuitFamilySimOfBCBitOT n (fun κ => wIn κ + wRand κ) wOut
         (xorRandCircuit n wIn wRand wOut C) κ Cset).IsExtQueryBounded
         (randSFESimOfBCBitOTExtBudget n) := by
-      refine ((isExtQueryBounded_hybridSim hauth).comp
+      refine ((hybridSim_isExtQueryBounded hauth).comp
         (maliciousGMWCircuitFamilySim_isExtQueryBounded n (fun κ => wIn κ + wRand κ) wOut
           (xorRandCircuit n wIn wRand wOut C) κ Cset)).mono ?_
       rw [max_eq_left hpos, Nat.mul_comm]
       exact le_rfl
     have hpos' : 1 ≤ randSFESimOfBCBitOTExtBudget n :=
       Nat.mul_pos (by omega) hpos
-    refine ((isExtQueryBounded_hybridSim hmal).comp
+    refine ((hybridSim_isExtQueryBounded hmal).comp
       (randSFEHonestSim_isExtQueryBounded n wIn wRand κ Cset)).mono ?_
     rw [max_eq_left hpos', Nat.mul_one]
 
