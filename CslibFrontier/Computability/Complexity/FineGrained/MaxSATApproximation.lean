@@ -17,10 +17,11 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Search approximation for fixed-width Max-SAT
 
-An algorithm returns assignment bits in first-occurrence order. A rational threshold for the
-fraction of falsified clauses separates scores from successful approximation outputs on yes-inputs
-from scores of every output on no-inputs. Testing this threshold uses one search call and a
-polynomial-time score computation. Empty formulas are accepted directly.
+The score reads each variable's bit at its first occurrence position in the full literal list,
+with missing bits read as false. A rational threshold for the fraction of falsified clauses
+separates scores from successful approximation outputs on yes-inputs from scores of every output
+on no-inputs. Testing this threshold uses one search call and a polynomial-time score computation.
+Empty formulas are accepted directly.
 
 ## Main definitions
 
@@ -48,7 +49,8 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 
 /-- On formulas in `D`, return an assignment whose satisfied-clause count
 multiplied by `r` is at least the optimum, with failure probability at most `ε`.
-The output uses `SAT.assignment`, with missing bits interpreted as false.
+`SAT.assignment` reads the bit at each variable's first occurrence position in the full literal
+list, with missing bits interpreted as false.
 The running time is exponential in the `p`-th power of `μ`, with a polynomial factor in the
 encoded input length. -/
 @[expose] def ApproximatesMaxSATOnInPowerExpTimeWithMeasure (D : Set (CNF ℕ))
@@ -154,17 +156,6 @@ theorem ApproximatesMaxSATOnInPowerExpTimeWithMeasure.solves_gap_of_score_bounds
       exact_mod_cast hcut
     simp [passesCutoff, List.ne_nil_of_length_pos hm, Nat.not_lt.mpr hcut_nat]
 
-/-- For the clause-count clock, the score test decides a gap whose yes-inputs belong to the
-search domain. -/
-theorem ApproximatesMaxSATOnInPowerExpTime.solves_gap_of_score_bounds
-    {Q : PromiseProblem (CNF ℕ)} {D : Set (CNF ℕ)} {r c s p : ℝ} {E : ErrorModel}
-    (h : ApproximatesMaxSATOnInPowerExpTime D r E.yesErr p)
-    (hr : 0 < r) (hs : s < 1) (hgap : s < c / r)
-    (hy : ∀ φ ∈ Q.yes, φ ∈ D ∧ φ.unsatVal ≤ 1 - c)
-    (hn : ∀ φ ∈ Q.no, 1 - s ≤ φ.unsatVal) :
-    SolvesWithErrorInPowerExpTime Q encCNF E List.length p :=
-  ApproximatesMaxSATOnInPowerExpTimeWithMeasure.solves_gap_of_score_bounds h hr hs hgap hy hn
-
 /-- When soundness is below completeness divided by `r`, a single approximation call solves
 the gap problem. On no-instances the score test rejects every returned assignment. -/
 theorem ApproximatesMaxSATInPowerExpTime.solves_gap {P : GapKSATSpec} {r p : ℝ} {E : ErrorModel}
@@ -175,7 +166,7 @@ theorem ApproximatesMaxSATInPowerExpTime.solves_gap {P : GapKSATSpec} {r p : ℝ
     by_contra! hle
     exact (not_lt_of_ge (div_nonpos_of_nonneg_of_nonpos P.completeness_pos.le hle))
       (P.soundness_nonneg.trans_lt hgap)
-  exact ApproximatesMaxSATOnInPowerExpTime.solves_gap_of_score_bounds h hr
+  exact ApproximatesMaxSATOnInPowerExpTimeWithMeasure.solves_gap_of_score_bounds h hr
     (P.soundness_lt_completeness.trans_le P.completeness_le_one)
     hgap (fun _ hφ => mem_yes_GapKSAT.mp hφ) (fun _ hφ => (mem_no_GapKSAT.mp hφ).2)
 
@@ -188,7 +179,7 @@ theorem ApproximatesMaxThreeSATInPowerExpTime.solves_gap {r s p : ℝ} {E : Erro
     (hr : 1 ≤ r) (hgap : s < 1 / r) :
     SolvesWithErrorInPowerExpTime (GapThreeSAT s) encCNF E List.length p := by
   have hs : s < 1 := hgap.trans_le ((div_le_iff₀ (zero_lt_one.trans_le hr)).mpr (by simpa using hr))
-  refine ApproximatesMaxSATOnInPowerExpTime.solves_gap_of_score_bounds h
+  refine ApproximatesMaxSATOnInPowerExpTimeWithMeasure.solves_gap_of_score_bounds h
     (zero_lt_one.trans_le hr) hs hgap (fun φ hφ => ?_)
     (fun _ hφ => ((mem_no_GapThreeSAT hs).mp hφ).2)
   obtain ⟨hwidth, hsat⟩ := yes_GapThreeSAT (s := s) ▸ hφ

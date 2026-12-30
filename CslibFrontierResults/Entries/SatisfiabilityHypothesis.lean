@@ -471,7 +471,8 @@ register_result "sh-gap-max-exact-three-sat-num-vars" where
     in encoded formula length for 0 < p < 1/d, where n counts distinct occurring variables. \
     For each approximation factor 1 ≤ r < 8/7 the search corollary gives a positive d for \
     the same power range, requiring an assignment satisfying at least m/r of the m clauses \
-    only on satisfiable inputs. Output bits follow first-occurrence order."
+    only on satisfiable inputs. Each variable reads the bit at its first occurrence position \
+    in the full literal list, and missing bits are read as false."
 
 register_result "sh-gap-lin" where
   title := "GapLin equation-count lower bounds under SH and randomized SH"
