@@ -605,29 +605,37 @@ theorem transferFunction_mergeCapacitors
 
 /-! ### Breaking a loop -/
 
-private theorem branch_loopNetlist_of_capacitor {b x : ℕ} {C : ℚ}
-    (h : (c.branch x).elem = .capacitor C) : (c.loopNetlist b).branch x = c.branch x := by
-  have hx := lt_of_capacitor h
-  have h' : (c.branches[x]).elem = .capacitor C := by
-    simpa [branch, List.getD_eq_getElem?_getD, hx] using h
-  simp only [branch, loopNetlist, openBranches_eq_mapIdx, List.getD_eq_getElem?_getD,
-    List.getElem?_mapIdx, List.getElem?_eq_getElem hx, Option.map_some, Option.getD_some, h',
-    Element.openLoop, Element.zeroSource, ite_self]
-  rw [← h']
+private theorem capacitance?_loopNetlist (b x : ℕ) :
+    (c.loopNetlist b).capacitance? x = c.capacitance? x := by
+  simp only [capacitance?, branch, loopNetlist, openBranches_eq_mapIdx,
+    List.getD_eq_getElem?_getD, List.getElem?_mapIdx]
+  cases c.branches[x]? with
+  | none => rfl
+  | some br =>
+    obtain ⟨p, n, e⟩ := br
+    cases e <;> simp only [Option.map_some, Option.getD_some] <;> split_ifs <;> rfl
 
-/-- Parallel capacitors stay parallel when a loop is broken. -/
-theorem parallelCapacitors_loopNetlist (h : c.parallelCapacitors a d = true) (b : ℕ) :
-    (c.loopNetlist b).parallelCapacitors a d = true := by
-  obtain ⟨σ, Ca, Cd, hP⟩ := exists_pair h
-  simpa only [parallelCapacitors, capacitance?, branch_loopNetlist_of_capacitor hP.elem_a,
-    branch_loopNetlist_of_capacitor hP.elem_d] using h
+private theorem pos_loopNetlist (b x : ℕ) :
+    ((c.loopNetlist b).branch x).pos = (c.branch x).pos := by
+  simp only [branch, loopNetlist, openBranches_eq_mapIdx, List.getD_eq_getElem?_getD,
+    List.getElem?_mapIdx]
+  cases c.branches[x]? <;> rfl
+
+private theorem neg_loopNetlist (b x : ℕ) :
+    ((c.loopNetlist b).branch x).neg = (c.branch x).neg := by
+  simp only [branch, loopNetlist, openBranches_eq_mapIdx, List.getD_eq_getElem?_getD,
+    List.getElem?_mapIdx]
+  cases c.branches[x]? <;> rfl
+
+/-- Breaking a loop does not change which capacitors are parallel. -/
+theorem parallelCapacitors_loopNetlist (b : ℕ) :
+    (c.loopNetlist b).parallelCapacitors a d = c.parallelCapacitors a d := by
+  simp only [parallelCapacitors, capacitance?_loopNetlist, pos_loopNetlist, neg_loopNetlist]
 
 /-- **Merging commutes with breaking the loop** at any branch `b`. -/
-theorem loopNetlist_mergeCapacitors (h : c.parallelCapacitors a d = true) (b : ℕ) :
+theorem loopNetlist_mergeCapacitors (b : ℕ) :
     (c.mergeCapacitors a d).loopNetlist b = (c.loopNetlist b).mergeCapacitors a d := by
-  obtain ⟨σ, Ca, Cd, hP⟩ := exists_pair h
-  simp only [mergeCapacitors, capacitance?, branch_loopNetlist_of_capacitor hP.elem_a,
-    branch_loopNetlist_of_capacitor hP.elem_d]
+  simp only [mergeCapacitors, capacitance?_loopNetlist, pos_loopNetlist, neg_loopNetlist]
   simp [loopNetlist, openBranches_eq_mapIdx, List.mapIdx_set, Element.openLoop,
     Element.zeroSource]
 
