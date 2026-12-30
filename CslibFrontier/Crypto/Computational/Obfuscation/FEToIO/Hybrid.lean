@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Obfuscation.FEToIO.Wrappers
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -22,9 +23,12 @@ import Mathlib.Tactic.Ring
 
 Proves concrete and asymptotic sub-exponential indistinguishability obfuscation security for the
 depth-`n` binary `CompactPKFE` evaluation-tree obfuscator `feToIOObf` from any uniform strict-PPT
-sublinear-encryption-time sub-exponentially IND-secure `CompactPKFE` and any sub-exponentially
-secure `NC⁰` PRG family (`SubExpNC0PRG`), following Ananth-Jain (CRYPTO 2015),
+sublinear-encryption-time sub-exponentially IND-secure `CompactPKFE` together with an explicit
+sub-exponentially secure `NC⁰` PRG family (`PRG.SubExpNC0PRG`), following Ananth-Jain (CRYPTO 2015),
 Bitansky-Vaikuntanathan (FOCS 2015 / JACM 2018), and Jain-Lin-Sahai (STOC 2021, Theorem 5.4).
+Requiring an explicit `PRG.SubExpNC0PRG` strengthens the PKFE-only hypothesis of JLS21 Theorem 5.4
+(`arXiv:2008.09317v1`, pp. 21-22) / AJ15 / BV15 (leaving the PKFE-only variant open), while
+matching the combined hypothesis budget of JLS21 Theorem 5.5.
 
 At height `0` (leaf level `n - 1`), `subTreeViewDist` transitions from `C₀` to `C₁` in a single
 `CompactPKFE` hop via `leafChallenge_admissible`. At each internal height `r + 1`
@@ -44,10 +48,10 @@ reduces asymptotic `SubExpCircuitIndistinguishableWithExp 1` at leveraged inner 
 ## Main results
 
 * `Cslib.Crypto.Obfuscation.FEToIO.TreeChallenge.admissible`,
-  `TreeChallenge.polynomiallyBounded_enc`: admissibility and polynomial encoding-size bounds for
-  `TreeChallenge` sequences.
-* `Cslib.Crypto.Obfuscation.FEToIO.subTreeViewDist_ind`, `feToIOObf_ind_of_challenges`: inductive
-  concrete height-`r` and root `2^n`-step `CircuitIndistinguishableAt` hybrid bounds.
+  `TreeChallenge.encLength_le`: admissibility and single-challenge encoding-length bounds for
+  `TreeChallenge` instances.
+* `Cslib.Crypto.Obfuscation.FEToIO.feToIOObf_ind_of_challenges`: concrete `2^n`-step root
+  `CircuitIndistinguishableAt` hybrid bound for `feToIOObf`.
 * `Cslib.Crypto.Obfuscation.FEToIO.feToIOObf_subExp_of_exp`: asymptotic
   `SubExpCircuitIndistinguishableWithExp 1` security of `feToIOObf` for any `κExp` exceeding both
   the `CompactPKFE` and `NC⁰` PRG reciprocal exponents.
@@ -60,14 +64,15 @@ reduces asymptotic `SubExpCircuitIndistinguishableWithExp 1` at leveraged inner 
   FOCS 2015 / JACM 2018.
 * [O. Goldreich, S. Goldwasser, S. Micali, *How to construct random functions*][GGM1986], Sec. 3.2.
 * A. Jain, H. Lin, A. Sahai, *Indistinguishability Obfuscation from Well-Founded Assumptions*,
-  STOC 2021 (arXiv:2008.09317v1), Theorem 5.4.
+  STOC 2021 (arXiv:2008.09317v1), Theorem 5.4, pp. 21-22.
 * Builds on existing `cslib-frontier` modules (https://github.com/cslib-community/cslib-frontier,
-  Apache-2.0, commit `ac171fabdf40925be260658ddd070ad34829406d`), including
-  `CslibFrontier/Foundations/Data/Nat/NthRootGrowth.lean` (Samuel Schlesinger, Olivia Daniels),
-  `CslibFrontier/Foundations/Data/Nat/Subexponential.lean` (Samuel Schlesinger,
-  Christian Reitwiessner), `CslibFrontier/Probability/PMF/Bind.lean` (Josha Dekker, Devon Tuma,
-  Kexing Ying, Karn Seth, Samuel Schlesinger), and `CslibFrontier/Tactic/EncLen.lean`
-  (Christian Reitwiessner, Samuel Schlesinger).
+  Apache-2.0, commit `4a767d601e1a5536a8e0456407d8f54421cd1764`), including
+  `CslibFrontier/Foundations/Data/Nat/Clog.lean` (Samuel Schlesinger, Mayank Rathee,
+  Christian Reitwiessner), `CslibFrontier/Foundations/Data/Nat/NthRootGrowth.lean`
+  (Samuel Schlesinger, Olivia Daniels), `CslibFrontier/Foundations/Data/Nat/Subexponential.lean`
+  (Samuel Schlesinger, Christian Reitwiessner), `CslibFrontier/Probability/PMF/Bind.lean`
+  (Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Samuel Schlesinger), and
+  `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger).
 -/
 
 public section
@@ -127,6 +132,28 @@ theorem TreeChallenge.admissible {E : CompactPKFE} {hEnc : E.HasSublinearEncTime
     · simpa only [Bool.false_eq_true, ↓reduceIte] using hadm
     · simpa only [↓reduceIte] using hadm.symm
 
+-- Boundary witness: dropping `FuncEquiv` yields a concrete leaf `TreeChallenge` (comparing
+-- constant `false` against constant `true`) that is not `FEChallenge.Admissible`.
+private example {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
+    (G : PRG.NC0PRGFamily) (κ₂ S : ℕ) :
+    let C₀ : BoolCircuit := ⟨1, Circuit.oneGate (.const false) Fin.elim0⟩
+    let C₁ : BoolCircuit := ⟨1, Circuit.oneGate (.const true) Fin.elim0⟩
+    ∃ ch : FEChallenge, TreeChallenge hEnc G κ₂ C₀ C₁ ch ∧ ¬ ch.Admissible S := by
+  intro C₀ C₁
+  let pt₀ : NodePlaintext κ₂ 1 1 := normalPlaintext (fun _ => false)
+    (toFixedBitString (encCircuitBound 1 1) (encCircuit 1 C₀)) (fun _ => false)
+  let pt₁ : NodePlaintext κ₂ 1 1 := normalPlaintext (fun _ => false)
+    (toFixedBitString (encCircuitBound 1 1) (encCircuit 1 C₁)) (fun _ => false)
+  refine ⟨⟨leafMultiCircuit 1 1 κ₂, encodeNodePlaintext pt₀, encodeNodePlaintext pt₁⟩,
+    Or.inl ⟨fun _ => false, fun _ => false, rfl⟩, fun hAdm => ?_⟩
+  have hev := congrArg (fun l => l.getD 0 false) hAdm.eval_eq
+  simp only [MultiBoolCircuit.evalList, leafMultiCircuit, ofList_encodeNodePlaintext,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, show (0 : ℕ) < 2 by omega, ↓reduceDIte,
+    Option.getD_some] at hev
+  rw [eval_leafCircuit (by simp [C₀]) C₀.2 (by decide) pt₀ rfl ⟨0, by omega⟩,
+    eval_leafCircuit (by simp [C₁]) C₁.2 (by decide) pt₁ rfl ⟨0, by omega⟩] at hev
+  simp [C₀, C₁, interpretation] at hev
+
 private theorem TreeChallenge.shape {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
     {G : PRG.NC0PRGFamily} {κ₂ : ℕ} {C₀ C₁ : BoolCircuit} {ch : FEChallenge}
     (hch : TreeChallenge hEnc G κ₂ C₀ C₁ ch) :
@@ -142,6 +169,37 @@ private theorem TreeChallenge.shape {E : CompactPKFE} {hEnc : E.HasSublinearEncT
   · cases dir <;> exact ⟨rfl, by simp [nodeMultiCircuit, treeCtLen],
       size_nodeCircuit_le hEnc G κ₂ _ _ level mpk _,
       length_encodeNodePlaintext _, length_encodeNodePlaintext _⟩
+
+/-- Single-challenge encoding-length bound for any `TreeChallenge` in terms of `TreeWidthData.poly`
+at any upper bound `u ≥ κ₂ + C₀.1 + C₀.2.size`. -/
+theorem TreeChallenge.encLength_le {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
+    {G : PRG.NC0PRGFamily} (B : TreeWidthData E hEnc G) {κ₂ u : ℕ} {C₀ C₁ : BoolCircuit}
+    {ch : FEChallenge} (hch : TreeChallenge hEnc G κ₂ C₀ C₁ ch)
+    (hu : κ₂ + C₀.1 + C₀.2.size ≤ u) :
+    let msgB := nodeMsgLen u u u
+    let outB := 4 * B.poly u + 4
+    treeSizeMax hEnc G κ₂ C₀.1 C₀.2.size + (encMultiBoolCircuit ch.circuit).length ≤
+      B.poly u + (2 * outB + 1 + (2 * msgB + 1 +
+        (2 * B.poly u * (23 + 8 * (msgB + B.poly u)) + 1 +
+          outB * (2 * (msgB + B.poly u) + 1)))) := by
+  intro msgB outB
+  have hsh := hch.shape
+  have hszP : treeSizeMax hEnc G κ₂ C₀.1 C₀.2.size ≤ B.poly u :=
+    (B.sizeMax_le κ₂ C₀.1 C₀.2.size).trans (B.poly_mono hu)
+  have hCszP : ch.circuit.circuit.size ≤ B.poly u := hsh.2.2.1.trans hszP
+  have hOutP : ch.circuit.numOutputs ≤ outB := by
+    have hT := (B.encTime_le κ₂ C₀.1 C₀.2.size).trans (B.poly_mono hu)
+    have hO := hsh.2.1
+    unfold treeCtLen at hO
+    dsimp only [outB]
+    omega
+  have hInP : ch.circuit.numInputs ≤ msgB := by
+    rw [hsh.1]
+    unfold msgB nodeMsgLen codeLen encCircuitBound
+    have : 2 * C₀.2.size * (23 + 8 * (C₀.1 + C₀.2.size)) ≤
+        2 * u * (23 + 8 * (u + u)) := by gcongr <;> omega
+    omega
+  exact Nat.add_le_add hszP ((length_encMultiBoolCircuit_le ch.circuit).trans (by gcongr))
 
 /-! ### Helper hybrid distributions and small list / PMF lemmas -/
 
@@ -789,7 +847,7 @@ private theorem tree_err_step (r : ℕ) (e : ℝ≥0) :
 /-- **Inductive concrete height-`r` hybrid theorem**: under concrete `CompactPKFE` security on
 `TreeChallenge` and concrete `G.doublingGen κ₂` security, `subTreeViewDist` at height `r < C₀.1`
 is `(S_base + (C₀.1 - 1 - r) * ov, (7 * 2 ^ r - 6) * (ε_fe + maxQ * maxDepth * ε_ggm))`-secure. -/
-theorem subTreeViewDist_ind {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
+private theorem subTreeViewDist_ind {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
     {G : PRG.NC0PRGFamily} {B : TreeWidthData E hEnc G} (O : TreeHopOverheads E hEnc G B)
     {κ₂ S_base : ℕ} {ε_fe ε_ggm : ℝ≥0} {C₀ C₁ : BoolCircuit}
     (hκ : 1 ≤ κ₂)
@@ -819,23 +877,16 @@ theorem subTreeViewDist_ind {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
   induction r with
   | zero =>
     intro hr pref
-    let ov := O.ov (κ₂ + C₀.1 + C₀.2.size)
-    have hS : S_base + (C₀.1 - 1 - 0) * ov + ov ≤ S_base + C₀.1 * ov := by
+    have hS : S_base + (C₀.1 - 1 - 0) * O.ov (κ₂ + C₀.1 + C₀.2.size) +
+        O.ov (κ₂ + C₀.1 + C₀.2.size) ≤ S_base + C₀.1 * O.ov (κ₂ + C₀.1 + C₀.2.size) := by
       rw [Nat.sub_zero, Nat.add_assoc, ← Nat.add_one_mul, Nat.sub_add_cancel hr]
     exact (subTreeViewDist_zero_ind O pref fun ch hch => (hFE ch hch).mono hS le_rfl).mono
       le_rfl (by simp)
   | succ r ih =>
-    intro hr pref
-    let n := C₀.1
-    let S_C := C₀.2.size
-    let T := treeEncTimeMax hEnc G κ₂ n S_C
+    intro hr pref n S_C T maxQ maxD code₀ code₁
     let ov := O.ov (κ₂ + n + S_C)
     let S := S_base + (n - 1 - (r + 1)) * ov
-    let maxQ := max (2 * treeCtLen hEnc G κ₂ n S_C) (prfNumQueries T)
-    let maxD := max (otpDepth T) (prfDepth T)
     let hopErr : ℝ≥0 := ε_fe + ((maxD * maxQ : ℕ) : ℝ≥0) * ε_ggm
-    let code₀ := toFixedBitString (encCircuitBound n S_C) (encCircuit 1 C₀)
-    let code₁ := toFixedBitString (encCircuitBound n S_C) (encCircuit 1 C₁)
     have hSov : S + ov = S_base + (n - 1 - r) * ov := by
       dsimp only [S]
       rw [Nat.add_assoc, ← Nat.add_one_mul, show n - 1 - (r + 1) + 1 = n - 1 - r by omega]
@@ -846,28 +897,27 @@ theorem subTreeViewDist_ind {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
           (d * complexity interpretation ⇑(G.doublingGen κ₂) + 1))) ε_ggm :=
       hG.of_admissible fun _ ⟨f, hf, hA⟩ => ⟨f, hf.trans (by gcongr), hA⟩
     have hEsub {q d : ℕ} (hq : q ≤ maxQ) (hd : d ≤ maxD) :
-        (d : ℝ≥0) * (q : ℝ≥0) * ε_ggm ≤ hopErr := by
-      refine le_trans ?_ (le_add_of_nonneg_left zero_le)
-      rw [Nat.cast_mul maxD maxQ]
-      gcongr
-    have hOtpG := hGsub (le_max_left _ _) (le_max_left _ _)
-    have hPrfG := hGsub (le_max_right _ _) (le_max_right _ _)
-    have hOtpErr := hEsub (le_max_left _ _) (le_max_left _ _)
-    have hPrfErr := hEsub (le_max_right _ _) (le_max_right _ _)
+        (d : ℝ≥0) * (q : ℝ≥0) * ε_ggm ≤ hopErr :=
+      le_trans (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.mul_le_mul hd hq) zero_le)
+        (le_add_of_nonneg_left zero_le)
+    have hOG := hGsub (le_max_left _ _) (le_max_left _ _)
+    have hPG := hGsub (le_max_right _ _) (le_max_right _ _)
+    have hOE := hEsub (le_max_left _ _) (le_max_left _ _)
+    have hPE := hEsub (le_max_right _ _) (le_max_right _ _)
     have hFeErr : ε_fe ≤ hopErr := le_add_of_nonneg_right zero_le
-    have h1 := ((subTreeViewDist_ind_hybOtpDist O hκ hr pref code₀ hOtpG).symm).mono le_rfl hOtpErr
-    have h2 := (hybOtpDist_ind_hybTrapPrfDist O hκ hr C₀ C₁ rfl rfl pref code₀ false
-      fun ch hch => (hFE ch hch).mono hSfe le_rfl).mono le_rfl hFeErr
-    have h3 := (hybTrapPrfDist_ind_hybChildrenDist O hκ hr pref code₀ hPrfG).mono le_rfl hPrfErr
-    have h4 := hybChildrenDist_lift_hop O hκ hr pref code₀ code₁ code₀ false
-      ((ih (by omega) _).mono hSov.le le_rfl)
-    have h5 := hybChildrenDist_lift_hop O hκ hr pref code₀ code₁ code₁ true
-      ((ih (by omega) _).mono hSov.le le_rfl)
-    have h6 := ((hybTrapPrfDist_ind_hybChildrenDist O hκ hr pref code₁ hPrfG).symm).mono
-      le_rfl hPrfErr
-    have h7 := (hybOtpDist_ind_hybTrapPrfDist O hκ hr C₀ C₁ rfl rfl pref code₁ true
-      fun ch hch => (hFE ch hch).mono hSfe le_rfl).mono le_rfl hFeErr
-    have h8 := (subTreeViewDist_ind_hybOtpDist O hκ hr pref code₁ hOtpG).mono le_rfl hOtpErr
+    have hFEs ch hch := (hFE ch hch).mono hSfe le_rfl
+    have hCh (b : Bool) := (ih (by omega)
+      (fun j => if j.val = n - 2 - r then b else pref j)).mono hSov.le le_rfl
+    have h1 := (subTreeViewDist_ind_hybOtpDist O hκ hr pref code₀ hOG).symm.mono le_rfl hOE
+    have h2 := (hybOtpDist_ind_hybTrapPrfDist O hκ hr C₀ C₁ rfl rfl pref code₀ false hFEs).mono
+      le_rfl hFeErr
+    have h3 := (hybTrapPrfDist_ind_hybChildrenDist O hκ hr pref code₀ hPG).mono le_rfl hPE
+    have h4 := hybChildrenDist_lift_hop O hκ hr pref code₀ code₁ code₀ false (hCh false)
+    have h5 := hybChildrenDist_lift_hop O hκ hr pref code₀ code₁ code₁ true (hCh true)
+    have h6 := (hybTrapPrfDist_ind_hybChildrenDist O hκ hr pref code₁ hPG).symm.mono le_rfl hPE
+    have h7 := (hybOtpDist_ind_hybTrapPrfDist O hκ hr C₀ C₁ rfl rfl pref code₁ true hFEs).mono
+      le_rfl hFeErr
+    have h8 := (subTreeViewDist_ind_hybOtpDist O hκ hr pref code₁ hOG).mono le_rfl hOE
     simp only [Bool.false_eq_true, ↓reduceIte] at h2 h4 h5 h7
     exact (((((((h1.trans h2).trans h3).trans h4).trans h5).trans h6).trans h7).trans h8).mono
       le_rfl (tree_err_step r hopErr).le
@@ -901,64 +951,34 @@ theorem feToIOObf_ind_of_challenges {E : CompactPKFE} {hEnc : E.HasSublinearEncT
       (((7 * 2 ^ n : ℕ) : ℝ≥0) * (ε_fe + ((maxD * maxQ : ℕ) : ℝ≥0) * ε_ggm))
       (ProbComp.eval (feToIOObf hEnc G κExp κ C₀))
       (ProbComp.eval (feToIOObf hEnc G κExp κ C₁)) := by
-  intro n S_C κ₂ T maxQ maxD
-  have h1 : C₁.1 ≠ 0 := hshape.1 ▸ h0
-  rw [eval_feToIOObf_eq_map_subTreeView hEnc G κExp κ h0,
-    eval_feToIOObf_eq_map_subTreeView hEnc G κExp κ h1]
-  have hC1dist : (subTreeViewDist hEnc G (innerSecParam κExp κ C₁.1) C₁.1 C₁.2.size (C₁.1 - 1)
-      (fun _ => false) (toFixedBitString (encCircuitBound C₁.1 C₁.2.size) (encCircuit 1 C₁))).map
-        (treeProgOfSubTreeView (innerSecParam κExp κ C₁.1)
-          (treeCtLen hEnc G (innerSecParam κExp κ C₁.1) C₁.1 C₁.2.size)) =
-      (subTreeViewDist hEnc G κ₂ n S_C (n - 1) (fun _ => false)
-        (toFixedBitString (encCircuitBound n S_C) (encCircuit 1 C₁))).map
-        (treeProgOfSubTreeView κ₂ (treeCtLen hEnc G κ₂ n S_C)) :=
-    (show ∀ n₁ s₁, n₁ = n → s₁ = S_C →
-        (subTreeViewDist hEnc G (innerSecParam κExp κ n₁) n₁ s₁ (n₁ - 1) (fun _ => false)
-          (toFixedBitString (encCircuitBound n₁ s₁) (encCircuit 1 C₁))).map
-          (treeProgOfSubTreeView (innerSecParam κExp κ n₁)
-            (treeCtLen hEnc G (innerSecParam κExp κ n₁) n₁ s₁)) =
-        (subTreeViewDist hEnc G κ₂ n S_C (n - 1) (fun _ => false)
-          (toFixedBitString (encCircuitBound n S_C) (encCircuit 1 C₁))).map
-          (treeProgOfSubTreeView κ₂ (treeCtLen hEnc G κ₂ n S_C)) by
-      rintro _ _ rfl rfl
-      rfl) C₁.1 C₁.2.size hshape.1.symm hshape.2.symm
-  rw [hC1dist]
-  let ov := O.ov (innerSecParam κExp κ C₀.1 + C₀.1 + C₀.2.size)
-  have hS : S_top + ov + C₀.1 * ov = S_top + (C₀.1 + 1) * ov := by ring
-  dsimp only at hG
-  have hroot := subTreeViewDist_ind O (S_base := S_top + ov) (one_le_innerSecParam κExp κ C₀.1)
-    (hS.symm ▸ hFE) (hS.symm ▸ hG) (C₀.1 - 1) (by omega) (fun _ => false)
+  rcases C₀, C₁, hshape with ⟨⟨n, c₀⟩, ⟨_, c₁⟩, rfl, hs⟩
+  dsimp only at h0 hs hFE hG ⊢
+  set κ₂ := innerSecParam κExp κ n
+  rw [eval_feToIOObf_eq_map_subTreeView hEnc G κExp κ (C := ⟨n, c₀⟩) h0,
+    eval_feToIOObf_eq_map_subTreeView hEnc G κExp κ (C := ⟨n, c₁⟩) h0]
+  have hC1 := congrArg (fun s => (subTreeViewDist hEnc G κ₂ n s (n - 1) (fun _ => false)
+    (toFixedBitString (encCircuitBound n s) (encCircuit 1 ⟨n, c₁⟩))).map
+      (treeProgOfSubTreeView κ₂ (treeCtLen hEnc G κ₂ n s))) hs
+  rw [← hC1]
+  have hS : S_top + O.ov (κ₂ + n + c₀.size) + n * O.ov (κ₂ + n + c₀.size) =
+      S_top + (n + 1) * O.ov (κ₂ + n + c₀.size) := by ring
+  have hroot := subTreeViewDist_ind O (S_base := S_top + O.ov (κ₂ + n + c₀.size))
+    (one_le_innerSecParam κExp κ n) (hS.symm ▸ hFE) (hS.symm ▸ hG) (n - 1)
+    (Nat.sub_lt (Nat.pos_of_ne_zero h0) Nat.one_pos) (fun _ => false)
   simp only [Nat.sub_self, zero_mul, add_zero] at hroot
-  have hlen (code : BitString (codeLen n S_C)) :
-      ∀ w ∈ (subTreeViewDist hEnc G κ₂ n S_C (n - 1) (fun _ => false) code).support,
-        (treeProgOfSubTreeView κ₂ (treeCtLen hEnc G κ₂ n S_C) w).length ≤
-          obfWidthFor B κ₂ n S_C := by
-    intro w hw
-    have hwB := length_mem_support_subTreeViewDist B (by omega) (fun _ => false) code hw
-    simp only [subTreeViewDist, PMF.mem_support_map_iff] at hw
-    obtain ⟨v, -, rfl⟩ := hw
-    exact length_treeProgOfSubTreeView_le B v hwB
-  refine (O.top_transfer κ₂ n S_C S_top _ _ _ (hlen _) (hlen _) hroot).mono le_rfl ?_
+  have hlen (code : BitString (codeLen n c₀.size)) w
+      (hw : w ∈ (subTreeViewDist hEnc G κ₂ n c₀.size (n - 1) (fun _ => false) code).support) :
+      (treeProgOfSubTreeView κ₂ (treeCtLen hEnc G κ₂ n c₀.size) w).length ≤
+        obfWidthFor B κ₂ n c₀.size :=
+    have hwB := length_mem_support_subTreeViewDist B (Nat.sub_le n 1) (fun _ => false) code hw
+    let ⟨v, _, hv⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
+    hv ▸ length_treeProgOfSubTreeView_le B v (hv.symm ▸ hwB)
+  refine (O.top_transfer κ₂ n c₀.size S_top _ _ _ (hlen _) (hlen _) hroot).mono le_rfl ?_
   have hle : 7 * 2 ^ (n - 1) - 6 ≤ 7 * 2 ^ n :=
     (Nat.sub_le _ _).trans (Nat.mul_le_mul_left 7 (Nat.pow_le_pow_right (by omega) (by omega)))
   gcongr
 
 /-! ### Asymptotic complexity leveraging and contrapositive extraction -/
-
-private theorem size_le_length_encCircuit (C : BoolCircuit) :
-    C.2.size ≤ (encCircuit 1 C).length := by
-  have hlist : ∀ (l : List (Op × List ℕ)), l.length ≤ (encList encGate l).length := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons g gs ih =>
-      enc_len
-  have hcode : C.2.code.1.length = C.2.size := Program.length_code C.2.program
-  have h1 := hlist C.2.code.1
-  rw [encCircuit_apply, length_encProd, encCode, Circuit.encCode, length_encProd]
-  change C.2.size ≤ 2 * (encUnary C.1).length + 1 +
-    (2 * (encList encGate C.2.code.1).length + 1 + (encList encNat C.2.code.2).length)
-  omega
 
 private theorem length_feToIOObf_le {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
     {G : PRG.NC0PRGFamily} (B : TreeWidthData E hEnc G) (κExp κ : ℕ) (C : BoolCircuit)
@@ -974,21 +994,6 @@ private theorem length_feToIOObf_le {E : CompactPKFE} {hEnc : E.HasSublinearEncT
     simp only [subTreeViewDist, PMF.mem_support_map_iff] at hw
     obtain ⟨v, -, rfl⟩ := hw
     exact length_treeProgOfSubTreeView_le B v hwB
-
-private theorem normalize_pkfe_width {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
-    {G : PRG.NC0PRGFamily} (B : TreeWidthData E hEnc G) {κ₂ n S_C wFE S : ℕ} {err : ℝ≥0}
-    {ch : FEChallenge}
-    (hIn : ch.circuit.numInputs = nodeMsgLen κ₂ n S_C)
-    (hOut : ch.circuit.numOutputs ≤ 2 * treeCtLen hEnc G κ₂ n S_C + 2)
-    (hCsz : ch.circuit.circuit.size ≤ treeSizeMax hEnc G κ₂ n S_C)
-    (hm0 : ch.msg₀.length = nodeMsgLen κ₂ n S_C) (hm1 : ch.msg₁.length = nodeMsgLen κ₂ n S_C)
-    (hIND : E.IsINDAt κ₂ (treeSizeMax hEnc G κ₂ n S_C) wFE (S + 2) err ch) :
-    E.IsINDAt κ₂ (treeSizeMax hEnc G κ₂ n S_C) (B.pkfeMax κ₂ n S_C) S err ch := by
-  by_cases hle : wFE ≤ B.pkfeMax κ₂ n S_C
-  · exact hIND.of_width_le hle
-  · exact (hIND.mono (by omega) le_rfl).of_width_ge (le_of_not_ge hle)
-      (fun w hw => B.pkfeView_le κ₂ n S_C ch.circuit ch.msg₀ hIn hOut hCsz hm0 w hw)
-      (fun w hw => B.pkfeView_le κ₂ n S_C ch.circuit ch.msg₁ hIn hOut hCsz hm1 w hw)
 
 private theorem leveraging_size_le {u m extra : ℕ} (hu : 2 ≤ u) (hm : m ≤ u)
     (hex : extra ≤ 2 ^ u) : 2 ^ m + extra + 2 ≤ 2 ^ (5 * u) := by
@@ -1024,69 +1029,38 @@ private def treeEnvBound {E : CompactPKFE} {hEnc : E.HasSublinearEncTime} {G : P
     maxQU * v ^ κExp * (maxQU * (2 * v ^ κExp * (5 * 2 ^ G.locality)) + 1) +
     (1 + maxQU * maxQU)
 
-/-- Any challenge sequence whose entries are either `TreeChallenge` instances at
-`k = innerSecParam κExp κ (C₀ κ).1` or the empty zero-input challenge has polynomially bounded
-`sizeB k + (encMultiBoolCircuit (ch k).circuit).length`. -/
-theorem TreeChallenge.polynomiallyBounded_enc {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
-    {G : PRG.NC0PRGFamily} (B : TreeWidthData E hEnc G) {κExp : ℕ} (hκExp : 1 ≤ κExp)
-    {C₀ C₁ : ℕ → BoolCircuit} (hC₀ : PolynomiallyBounded fun κ => (encCircuit 1 (C₀ κ)).length)
-    (sizeB : ℕ → ℕ) (ch : ℕ → FEChallenge)
+private def treeChallengeEncBound {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
+    {G : PRG.NC0PRGFamily} (B : TreeWidthData E hEnc G) (u : ℕ) : ℕ :=
+  let msgB := nodeMsgLen u u u
+  let outB := 4 * B.poly u + 4
+  B.poly u + (2 * outB + 1 + (2 * msgB + 1 +
+    (2 * B.poly u * (23 + 8 * (msgB + B.poly u)) + 1 + outB * (2 * (msgB + B.poly u) + 1))))
+
+private def dummyFEChallenge : FEChallenge :=
+  ⟨⟨0, 0, Circuit.wiring signature Fin.elim0⟩, [], []⟩
+
+private theorem TreeChallenge.polynomiallyBounded_enc {E : CompactPKFE}
+    {hEnc : E.HasSublinearEncTime} {G : PRG.NC0PRGFamily} (B : TreeWidthData E hEnc G)
+    {κExp cS dS : ℕ} (hκExp : 1 ≤ κExp) {C₀ C₁ : ℕ → BoolCircuit}
+    (hS : ∀ κ, (C₀ κ).2.size ≤ cS * (κ + 1) ^ dS) (sizeB : ℕ → ℕ) (ch : ℕ → FEChallenge)
     (hspec : ∀ k, (∃ κ, innerSecParam κExp κ (C₀ κ).1 = k ∧
         sizeB k = treeSizeMax hEnc G k (C₀ κ).1 (C₀ κ).2.size ∧
         TreeChallenge hEnc G k (C₀ κ) (C₁ κ) (ch k)) ∨
-      (sizeB k = 0 ∧ ch k = ⟨⟨0, 0, Circuit.wiring signature Fin.elim0⟩, [], []⟩)) :
+      (sizeB k = 0 ∧ ch k = dummyFEChallenge)) :
     PolynomiallyBounded (fun k => sizeB k + (encMultiBoolCircuit (ch k).circuit).length) := by
-  obtain ⟨cS, dS, hS⟩ := polynomiallyBounded_iff_le.mp
-    (PolynomiallyBounded.mono_of_le hC₀ fun κ => size_le_length_encCircuit (C₀ κ))
-  let msgB (u : ℕ) :=
-    1 + u + (2 * (2 * u + 1 + (2 * u * (23 + 8 * (u + u)) + 1 + (2 * (u + u) + 1))) + 1) + u + u
-  let argK (k : ℕ) := k + k + cS * (k + 1) ^ dS
-  let outB (u : ℕ) := 4 * B.poly u + 4
-  let env (k : ℕ) := B.poly (argK k) + (2 * outB (argK k) + 1 + (2 * msgB (argK k) + 1 +
-    (2 * B.poly (argK k) * (23 + 8 * (msgB (argK k) + B.poly (argK k))) + 1 +
-      outB (argK k) * (2 * (msgB (argK k) + B.poly (argK k)) + 1)))) + 10
-  refine PolynomiallyBounded.mono_of_le (g := env) (by
-    have := B.poly_pb
-    unfold env outB msgB argK
-    fun_prop) fun k => ?_
+  refine PolynomiallyBounded.mono_of_le
+    (g := fun k => treeChallengeEncBound B (k + k + cS * (k + 1) ^ dS) + 10) (by
+      have := B.poly_pb
+      dsimp only [treeChallengeEncBound, nodeMsgLen, codeLen, encCircuitBound]
+      fun_prop) fun k => ?_
   rcases hspec k with ⟨κ, hkEq, hszEq, hch⟩ | ⟨hszEq, hchEq⟩
-  · have hκle : κ ≤ k :=
-      hkEq ▸ (by omega : κ ≤ (C₀ κ).1 + κ + 1).trans (Nat.le_self_pow (by omega) _)
-    have hnle : (C₀ κ).1 ≤ k :=
-      hkEq ▸ (by omega : (C₀ κ).1 ≤ (C₀ κ).1 + κ + 1).trans (Nat.le_self_pow (by omega) _)
+  · have hle : max κ (C₀ κ).1 ≤ k :=
+      hkEq ▸ (by omega : max κ (C₀ κ).1 ≤ (C₀ κ).1 + κ + 1).trans (Nat.le_self_pow (by omega) _)
     have hSle : (C₀ κ).2.size ≤ cS * (k + 1) ^ dS :=
       (hS κ).trans (Nat.mul_le_mul_left cS (Nat.pow_le_pow_left (by omega) dS))
-    have hargLe : k + (C₀ κ).1 + (C₀ κ).2.size ≤ argK k := by
-      dsimp [argK]
-      omega
-    have hsh := hch.shape
-    have hszP : sizeB k ≤ B.poly (argK k) :=
-      hszEq ▸ (B.sizeMax_le k (C₀ κ).1 (C₀ κ).2.size).trans (B.poly_mono hargLe)
-    have hCszP : (ch k).circuit.circuit.size ≤ B.poly (argK k) :=
-      hsh.2.2.1.trans ((B.sizeMax_le k (C₀ κ).1 (C₀ κ).2.size).trans (B.poly_mono hargLe))
-    have hOutP : (ch k).circuit.numOutputs ≤ outB (argK k) := by
-      have hT := (B.encTime_le k (C₀ κ).1 (C₀ κ).2.size).trans (B.poly_mono hargLe)
-      have hO := hsh.2.1
-      unfold treeCtLen at hO
-      dsimp only [outB]
-      omega
-    have hInP : (ch k).circuit.numInputs ≤ msgB (argK k) := by
-      rw [hsh.1]
-      unfold nodeMsgLen codeLen encCircuitBound msgB
-      have : 2 * (C₀ κ).2.size * (23 + 8 * ((C₀ κ).1 + (C₀ κ).2.size)) ≤
-          2 * argK k * (23 + 8 * (argK k + argK k)) := by gcongr <;> omega
-      omega
-    have hCLen : (encMultiBoolCircuit (ch k).circuit).length ≤
-        2 * outB (argK k) + 1 + (2 * msgB (argK k) + 1 +
-          (2 * B.poly (argK k) * (23 + 8 * (msgB (argK k) + B.poly (argK k))) + 1 +
-            outB (argK k) * (2 * (msgB (argK k) + B.poly (argK k)) + 1))) :=
-      (length_encMultiBoolCircuit_le (ch k).circuit).trans (by gcongr)
-    dsimp only [env]
-    omega
-  · rw [hszEq, hchEq]
-    have h0 := length_encMultiBoolCircuit_le ⟨0, 0, Circuit.wiring signature Fin.elim0⟩
-    simp only [Circuit.size_wiring] at h0
-    dsimp only [env]
+    exact hszEq ▸ (hch.encLength_le B (by omega)).trans (Nat.le_add_right _ 10)
+  · have h0 := length_encMultiBoolCircuit_le dummyFEChallenge.circuit
+    simp only [hszEq, hchEq, dummyFEChallenge, Circuit.size_wiring] at h0 ⊢
     omega
 
 private def GoodEnv {E : CompactPKFE} {hEnc : E.HasSublinearEncTime} {G : PRG.NC0PRGFamily}
@@ -1096,9 +1070,6 @@ private def GoodEnv {E : CompactPKFE} {hEnc : E.HasSublinearEncTime} {G : PRG.NC
   let κ₂ := innerSecParam κExp κ C₀.1
   1 ≤ κ ∧ (5 * u) ^ dFE ≤ κ₂ ∧ treeEnvBound O κExp cS dS u ≤ 2 ^ u ∧
     (G.doublingGen κ₂).Secure (PRG.IsCircuitTest (2 ^ (5 * u))) (((2 : ℝ≥0) ^ (5 * u))⁻¹)
-
-private theorem nat_clog_two_le (k : ℕ) : Nat.clog 2 k ≤ k :=
-  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr Nat.lt_two_pow_self.le
 
 private theorem exists_bad_challenge_of_env {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
     {G : PRG.NC0PRGFamily} {B : TreeWidthData E hEnc G} (O : TreeHopOverheads E hEnc G B)
@@ -1133,8 +1104,8 @@ private theorem exists_bad_challenge_of_env {E : CompactPKFE} {hEnc : E.HasSubli
   have hT := (B.encTime_le κ₂ C₀.1 C₀.2.size).trans (B.poly_mono harg)
   have ⟨hQ, hD⟩ : maxQ ≤ 4 * B.poly (u ^ κExp + u + cS * (u + 1) ^ dS) + 4 ∧
       maxD ≤ 4 * B.poly (u ^ κExp + u + cS * (u + 1) ^ dS) + 4 := by
-    have := nat_clog_two_le (2 * (2 * T + 1) + 1)
-    have := nat_clog_two_le (prfNumQueries T + 1)
+    have := Nat.clog_le_self 2 (2 * (2 * T + 1) + 1)
+    have := Nat.clog_le_self 2 (prfNumQueries T + 1)
     simp only [maxQ, maxD, otpDepth, prfDepth, treeCtLen, prfNumQueries] at *
     omega
   have hm1 := Nat.mul_le_mul (by omega : C₀.1 + 1 ≤ u + 1) (O.ov_mono harg)
@@ -1156,11 +1127,9 @@ private theorem exists_bad_challenge_of_env {E : CompactPKFE} {hEnc : E.HasSubli
   by_contra hAll
   push Not at hAll
   dsimp only [κ₂, T, maxQ, maxD, u] at hsz hAll hGκ
-  have hInd := feToIOObf_ind_of_challenges O h0 hshape
-    (fun ch hch => hAll ch hch (by omega))
-    (hGκ.of_admissible fun _ ⟨f, hf, hA⟩ => ⟨f, hf.trans (by omega), hA⟩)
-  exact hFail (hInd.mono le_rfl (by
-    simpa only [Nat.cast_add, Nat.cast_one, add_mul, one_mul] using hadv))
+  exact hFail ((feToIOObf_ind_of_challenges O h0 hshape (fun ch hch => hAll ch hch (by omega))
+    (hGκ.of_admissible fun _ ⟨f, hf, hA⟩ => ⟨f, hf.trans (by omega), hA⟩)).mono le_rfl (by
+      simpa only [Nat.cast_add, Nat.cast_one, add_mul, one_mul] using hadv))
 
 private theorem pb_treeEnvBound {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
     {G : PRG.NC0PRGFamily} {B : TreeWidthData E hEnc G} (O : TreeHopOverheads E hEnc G B)
@@ -1179,7 +1148,7 @@ private theorem pb_obfWidthFor {E : CompactPKFE} {hEnc : E.HasSublinearEncTime}
   have hnPB : PolynomiallyBounded fun κ => (C₀ κ).1 :=
     hC₀.mono_of_le fun κ => le_length_encCircuit (C₀ κ)
   have hSPB : PolynomiallyBounded fun κ => (C₀ κ).2.size :=
-    hC₀.mono_of_le fun κ => size_le_length_encCircuit (C₀ κ)
+    hC₀.mono_of_le fun κ => Circuit.size_le_length_encCircuit (σ := signature) encOp (C₀ κ)
   have := B.poly_pb
   refine PolynomiallyBounded.mono_of_le (g := fun κ => 22 + 2 * innerSecParam κExp κ (C₀ κ).1 +
     5 * B.poly (innerSecParam κExp κ (C₀ κ).1 + (C₀ κ).1 + (C₀ κ).2.size)) (by
@@ -1210,11 +1179,11 @@ private theorem eventually_good_env {E : CompactPKFE} {hEnc : E.HasSublinearEncT
   exact ⟨hκ1, by simpa only [add_zero] using hshFE _ (Nat.pow_le_pow_right hu1 (by omega)),
     hpoly, hGκ _ (by simpa only [add_zero] using hshPRG _ (Nat.pow_le_pow_right hu1 (by omega)))⟩
 
-private def dummyFEChallenge : FEChallenge :=
-  ⟨⟨0, 0, Circuit.wiring signature Fin.elim0⟩, [], []⟩
-
 /-- **Asymptotic sub-exponential security of `feToIOObf`** for any leveraging exponent `κExp`
-strictly exceeding both the `CompactPKFE` and `NC⁰` PRG reciprocal exponents. -/
+strictly exceeding both the `CompactPKFE` and `NC⁰` PRG reciprocal exponents. Passing an explicit
+sub-exponentially secure `NC⁰` PRG (`G.doublingGen`) alongside `CompactPKFE` strengthens the
+PKFE-only hypothesis of JLS21 Theorem 5.4 (`arXiv:2008.09317v1`, pp. 21-22) / AJ15 / BV15 (left
+open), while matching the combined hypothesis budget of JLS21 Theorem 5.5. -/
 theorem feToIOObf_subExp_of_exp {E : CompactPKFE} (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime)
     (G : PRG.NC0PRGFamily) {dFE dPRG κExp : ℕ}
     (hκFE : dFE < κExp) (hκPRG : dPRG < κExp)
@@ -1237,8 +1206,8 @@ theorem feToIOObf_subExp_of_exp {E : CompactPKFE} (hPPT : E.IsPPT) (hEnc : E.Has
   let B := Classical.choice (exists_treeWidthData hPPT hEnc G)
   let O := Classical.choice (exists_treeHopOverheads hPPT hEnc G B)
   let κ₂ (κ : ℕ) := innerSecParam κExp κ (C₀ κ).1
-  obtain ⟨cS, dS, hSc⟩ :=
-    polynomiallyBounded_iff_le.mp (hC₀.mono_of_le fun κ => size_le_length_encCircuit (C₀ κ))
+  obtain ⟨cS, dS, hSc⟩ := polynomiallyBounded_iff_le.mp
+    (hC₀.mono_of_le fun κ => Circuit.size_le_length_encCircuit (σ := signature) encOp (C₀ κ))
   refine ⟨fun κ => obfWidthFor B (κ₂ κ) (C₀ κ).1 (C₀ κ).2.size, pb_obfWidthFor B hC₀, Nat.one_pos,
     fun κ P hP => length_feToIOObf_le B κExp κ (C₀ κ) hP,
     fun κ P hP => (length_feToIOObf_le B κExp κ (C₁ κ) hP).trans_eq (by
@@ -1262,12 +1231,13 @@ theorem feToIOObf_subExp_of_exp {E : CompactPKFE} (hPPT : E.IsPPT) (hEnc : E.Has
   have hPick (k : ℕ) (h : HasBad k) : TreeChallenge hEnc G k (C₀ h.choose) (C₁ h.choose) (chSeq k) ∧
       (chSeq k).Admissible (sizeB k) := by
     have hs := (hBadEx h.choose h.choose_spec.1).2.choose_spec.1
-    simpa only [sizeB, chSeq, dite_eq_left h] using Eq.mp (congrArg (fun k' =>
-      TreeChallenge hEnc G k' (C₀ h.choose) (C₁ h.choose) _ ∧
-      FEChallenge.Admissible (treeSizeMax hEnc G k' (C₀ h.choose).1 (C₀ h.choose).2.size) _)
-      h.choose_spec.2) ⟨hs, hs.admissible (hBadEx h.choose h.choose_spec.1).1 (hShape _) (hEq _)⟩
+    simpa only [sizeB, chSeq, dite_eq_left h] using
+      h.choose_spec.2.subst (motive := fun k' =>
+        TreeChallenge hEnc G k' (C₀ h.choose) (C₁ h.choose) _ ∧
+        FEChallenge.Admissible (treeSizeMax hEnc G k' (C₀ h.choose).1 (C₀ h.choose).2.size) _)
+        ⟨hs, hs.admissible (hBadEx h.choose h.choose_spec.1).1 (hShape _) (hEq _)⟩
   obtain ⟨wFE, -, -, -, -, hFEev⟩ := hFE sizeB chSeq
-    (TreeChallenge.polynomiallyBounded_enc B (by omega : 1 ≤ κExp) (C₁ := C₁) hC₀ sizeB chSeq
+    (TreeChallenge.polynomiallyBounded_enc B (by omega : 1 ≤ κExp) (C₁ := C₁) hSc sizeB chSeq
       fun k => if h : HasBad k then Or.inl ⟨_, h.choose_spec.2, dite_eq_left h, (hPick k h).1⟩
         else Or.inr ⟨dite_eq_right h, dite_eq_right h⟩)
     (fun k => if h : HasBad k then (hPick k h).2 else by
@@ -1276,17 +1246,18 @@ theorem feToIOObf_subExp_of_exp {E : CompactPKFE} (hPPT : E.IsPPT) (hEnc : E.Has
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hFEev
   obtain ⟨κ₀, hκ₀N, hκ₀Bad⟩ := Filter.frequently_atTop.mp hFreq N
   have hHas : HasBad (κ₂ κ₀) := ⟨κ₀, hκ₀Bad, rfl⟩
-  have hIND := Eq.mp (congrArg (fun k' => E.IsINDAt k'
-      (treeSizeMax hEnc G k' (C₀ hHas.choose).1 (C₀ hHas.choose).2.size) (wFE k')
+  have hIND := hHas.choose_spec.2.symm.subst (motive := fun k' => E.IsINDAt k'
+      (treeSizeMax hEnc G k' (C₀ hHas.choose).1 (C₀ hHas.choose).2.size) (wFE (κ₂ κ₀))
       (2 ^ (5 * ((C₀ hHas.choose).1 + hHas.choose + 1)))
-      (((2 : ℝ≥0) ^ (5 * ((C₀ hHas.choose).1 + hHas.choose + 1)))⁻¹) _) hHas.choose_spec.2.symm)
-    (by
-      simpa only [CompactPKFE.IsINDAt, sizeB, chSeq, dite_eq_left hHas] using
-        hN (κ₂ κ₀) (hκ₀N.trans (((Nat.le_add_left κ₀ _).trans (Nat.le_add_right _ 1)).trans
-          (Nat.le_self_pow (by omega : κExp ≠ 0) _))) _
-          (hHas.choose_spec.1.1.2.1.trans_eq hHas.choose_spec.2))
+      (((2 : ℝ≥0) ^ (5 * ((C₀ hHas.choose).1 + hHas.choose + 1)))⁻¹) _) (by
+    simpa only [CompactPKFE.IsINDAt, sizeB, chSeq, dite_eq_left hHas] using
+      hN (κ₂ κ₀) (hκ₀N.trans (((Nat.le_add_left κ₀ _).trans (Nat.le_add_right _ 1)).trans
+        (Nat.le_self_pow (by omega : κExp ≠ 0) _))) _
+        (hHas.choose_spec.1.1.2.1.trans_eq hHas.choose_spec.2))
   obtain ⟨hTr, hSz, hNot⟩ := (hBadEx hHas.choose hHas.choose_spec.1).2.choose_spec
-  exact hNot (normalize_pkfe_width B hTr.shape.1 hTr.shape.2.1 hTr.shape.2.2.1
-    hTr.shape.2.2.2.1 hTr.shape.2.2.2.2 (hIND.mono hSz le_rfl))
+  exact hNot (CircuitIndistinguishableAt.switch_width
+    (B.pkfeView_le _ _ _ _ _ hTr.shape.1 hTr.shape.2.1 hTr.shape.2.2.1 hTr.shape.2.2.2.1)
+    (B.pkfeView_le _ _ _ _ _ hTr.shape.1 hTr.shape.2.1 hTr.shape.2.2.1 hTr.shape.2.2.2.2)
+    (hIND.mono hSz le_rfl))
 
 end Cslib.Crypto.Obfuscation.FEToIO

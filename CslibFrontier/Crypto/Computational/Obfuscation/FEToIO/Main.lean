@@ -8,18 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.Obfuscation.FEToIO.Hybrid
+public import CslibFrontier.Crypto.Computational.Obfuscation.FEToIO.Tree
+import CslibFrontier.Crypto.Computational.Obfuscation.FEToIO.Hybrid
 
 /-!
-# Indistinguishability obfuscation from sublinear-encryption-time `CompactPKFE`
+# Indistinguishability obfuscation from sublinear-encryption-time `CompactPKFE` and an `NC⁰` PRG
 
-Assembles the full Ananth-Jain (CRYPTO 2015) / Bitansky-Vaikuntanathan (FOCS 2015 / JACM 2018) /
-Jain-Lin-Sahai (STOC 2021, Theorem 5.4) transformation turning any uniform strict-PPT, perfectly
-correct, sublinear-encryption-time, sub-exponentially IND-secure 1-key weakly-selective
-`CompactPKFE` together with any sub-exponentially secure `NC⁰` PRG family (`PRG.SubExpNC0PRG`)
-into a sub-exponential indistinguishability obfuscator
-(`IndistinguishabilityObfuscator.IsSubExpIO`), with immediate nonuniform `P/poly`
-(`IsNonuniformIO`) and uniform strict-PPT (`IsUniformIO`) corollaries.
+Assembles the Ananth-Jain (CRYPTO 2015) / Bitansky-Vaikuntanathan (FOCS 2015 / JACM 2018) /
+Jain-Lin-Sahai (STOC 2021, Theorem 5.4) tree-obfuscation security reduction turning any uniform
+strict-PPT, perfectly correct, sublinear-encryption-time, sub-exponentially IND-secure 1-key
+weakly-selective `CompactPKFE` together with an explicit sub-exponentially secure `NC⁰` PRG family
+(`PRG.SubExpNC0PRG`) into a sub-exponential indistinguishability obfuscator
+(`IndistinguishabilityObfuscator.IsSubExpIO`).
+
+**Hypothesis-budget note:** JLS21 (`arXiv:2008.09317v1`, Theorem 5.4, pp. 21-22), AJ15, and BV15
+state the FE-to-`iO` transformation from sublinear-encryption-time 1-key weakly-selective
+sub-exponentially secure `CompactPKFE` alone (constructing the PRG internally from the FE scheme).
+The theorems below take an explicit `PRG.SubExpNC0PRG G` alongside `CompactPKFE`, which is a
+strictly stronger hypothesis than the PKFE-only form of JLS21 Theorem 5.4 (leaving the PKFE-only
+variant open), while matching the combined hypothesis budget consumed by JLS21 Theorem 5.5.
+Nonuniform `P/poly` (`IsNonuniformIO`) and uniform strict-PPT (`IsUniformIO`) security follow
+directly via `IndistinguishabilityObfuscator.IsSubExpIO.toNonuniformIO` and `.toUniformIO`.
 
 ## Main definitions
 
@@ -34,11 +43,9 @@ into a sub-exponential indistinguishability obfuscator
   both the `CompactPKFE` and `NC⁰` PRG reciprocal exponents.
 * `Cslib.Crypto.Obfuscation.FEToIO.feToIO_isSubExpIO`: `feToIO E hEnc G (feToIOKappaExp hIND hG)`
   satisfies `IndistinguishabilityObfuscator.IsSubExpIO`.
-* `Cslib.Crypto.Obfuscation.FEToIO.feToIO_isNonuniformIO`: nonuniform `P/poly` `iO` corollary.
-* `Cslib.Crypto.Obfuscation.FEToIO.feToIO_isUniformIO`: uniform strict-PPT `iO` corollary.
-* `Cslib.Crypto.Obfuscation.FEToIO.exists_subExpIO_of_sublinearTimePKFE`,
-  `exists_nonuniformIO_of_sublinearTimePKFE`, `exists_uniformIO_of_sublinearTimePKFE`: standalone
-  existential headlines for downstream composition (`JLS21` Theorem 5.4 / Theorem 5.5).
+* `Cslib.Crypto.Obfuscation.FEToIO.exists_subExpIO_of_sublinearTimePKFE_nc0PRG`: standalone
+  existential headline producing a sub-exponential indistinguishability obfuscator from a
+  sublinear-encryption-time `CompactPKFE` together with a `PRG.SubExpNC0PRG`.
 
 ## References
 
@@ -62,9 +69,12 @@ noncomputable def feToIOKappaExp {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) : ℕ :=
   max hIND.choose hG.choose + 1
 
-/-- Explicit-exponent **AJ15/BV15 / JLS21 Theorem 5.4**: for any leveraging exponent `κExp`
-strictly exceeding both the `CompactPKFE` reciprocal exponent `dFE` and the `NC⁰` PRG reciprocal
-exponent `dPRG`, `feToIO E hEnc G κExp` is a sub-exponential indistinguishability obfuscator. -/
+/-- Explicit-exponent **AJ15/BV15 / JLS21 Theorem 5.4 (with explicit `NC⁰` PRG)**: for any
+leveraging exponent `κExp` strictly exceeding both the `CompactPKFE` reciprocal exponent `dFE` and
+the `NC⁰` PRG reciprocal exponent `dPRG`, `feToIO E hEnc G κExp` is a sub-exponential
+indistinguishability obfuscator. Compared with the PKFE-only form of JLS21 Theorem 5.4
+(`arXiv:2008.09317v1`, pp. 21-22) / AJ15 / BV15 (left open), this statement assumes an explicit
+sub-exponentially secure `NC⁰` PRG family alongside `CompactPKFE`, matching JLS21 Theorem 5.5. -/
 theorem feToIO_isSubExpIO_of_exp {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
     {dFE dPRG κExp : ℕ} (hκFE : dFE < κExp) (hκPRG : dPRG < κExp)
@@ -80,10 +90,13 @@ theorem feToIO_isSubExpIO_of_exp {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     fun _ _ hC₀ hShape hEq =>
       feToIOObf_subExp_of_exp hPPT hEnc G hκFE hκPRG hFE hG hC₀ hShape hEq⟩
 
-/-- **AJ15/BV15 / JLS21 Theorem 5.4 (concrete obfuscator)**: `feToIO E hEnc G (feToIOKappaExp hIND
-hG)` is a sub-exponential indistinguishability obfuscator from any uniform strict-PPT, perfectly
-correct, sublinear-encryption-time, sub-exponentially IND-secure 1-key `CompactPKFE` and any
-sub-exponentially secure `NC⁰` PRG family. -/
+/-- **AJ15/BV15 / JLS21 Theorem 5.4 (concrete obfuscator, with explicit `NC⁰` PRG)**:
+`feToIO E hEnc G (feToIOKappaExp hIND hG)` is a sub-exponential indistinguishability obfuscator
+from any uniform strict-PPT, perfectly correct, sublinear-encryption-time, sub-exponentially
+IND-secure 1-key `CompactPKFE` together with an explicit `PRG.SubExpNC0PRG G`. Requiring an
+explicit `PRG.SubExpNC0PRG` strengthens the PKFE-only hypothesis of JLS21 Theorem 5.4
+(`arXiv:2008.09317v1`, pp. 21-22) / AJ15 / BV15 (left open) and matches the hypothesis budget of
+JLS21 Theorem 5.5. -/
 theorem feToIO_isSubExpIO {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
     (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) :
@@ -95,42 +108,28 @@ theorem feToIO_isSubExpIO {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     (Nat.lt_succ_of_le (le_max_left _ _)) (Nat.lt_succ_of_le (le_max_right _ _))
     hIND.choose_spec.2 hGdbl
 
-/-- Nonuniform `P/poly` indistinguishability obfuscation corollary for `feToIO`. -/
-theorem feToIO_isNonuniformIO {E : CompactPKFE} {G : PRG.NC0PRGFamily}
-    (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
-    (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) :
-    (feToIO E hEnc G (feToIOKappaExp hIND hG)).IsNonuniformIO :=
-  (feToIO_isSubExpIO hPPT hEnc hCorr hIND hG).toNonuniformIO
-
-/-- Uniform strict-PPT indistinguishability obfuscation corollary for `feToIO`. -/
-theorem feToIO_isUniformIO {E : CompactPKFE} {G : PRG.NC0PRGFamily}
-    (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
-    (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) :
-    (feToIO E hEnc G (feToIOKappaExp hIND hG)).IsUniformIO :=
-  (feToIO_isSubExpIO hPPT hEnc hCorr hIND hG).toUniformIO
-
-/-- **Headline existential AJ15/BV15 / JLS21 Theorem 5.4**: any uniform strict-PPT, perfectly
-correct, sublinear-encryption-time, sub-exponentially IND-secure 1-key `CompactPKFE` together with
-any sub-exponentially secure `NC⁰` PRG family implies the existence of a sub-exponential
-indistinguishability obfuscator. -/
-theorem exists_subExpIO_of_sublinearTimePKFE {E : CompactPKFE} {G : PRG.NC0PRGFamily}
+/-- **Headline existential AJ15/BV15 / JLS21 Theorem 5.4 (with explicit `NC⁰` PRG)**: any uniform
+strict-PPT, perfectly correct, sublinear-encryption-time, sub-exponentially IND-secure 1-key
+`CompactPKFE` together with an explicit `PRG.SubExpNC0PRG G` implies the existence of a
+sub-exponential indistinguishability obfuscator. This strengthens the PKFE-only hypothesis of JLS21
+Theorem 5.4 (`arXiv:2008.09317v1`, pp. 21-22) / AJ15 / BV15 (left open), while matching the
+combined hypothesis budget of JLS21 Theorem 5.5. -/
+theorem exists_subExpIO_of_sublinearTimePKFE_nc0PRG {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
     (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) :
     ∃ O : IndistinguishabilityObfuscator, O.IsSubExpIO :=
   ⟨feToIO E hEnc G (feToIOKappaExp hIND hG), feToIO_isSubExpIO hPPT hEnc hCorr hIND hG⟩
 
-/-- Existential nonuniform `P/poly` indistinguishability obfuscation corollary. -/
-theorem exists_nonuniformIO_of_sublinearTimePKFE {E : CompactPKFE} {G : PRG.NC0PRGFamily}
+-- Usability check: downstream callers compose the concrete and existential headlines directly
+-- with `IsSubExpIO.toNonuniformIO` and `IsSubExpIO.toUniformIO`.
+private example {E : CompactPKFE} {G : PRG.NC0PRGFamily}
     (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
     (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) :
-    ∃ O : IndistinguishabilityObfuscator, O.IsNonuniformIO :=
-  ⟨feToIO E hEnc G (feToIOKappaExp hIND hG), feToIO_isNonuniformIO hPPT hEnc hCorr hIND hG⟩
-
-/-- Existential uniform strict-PPT indistinguishability obfuscation corollary. -/
-theorem exists_uniformIO_of_sublinearTimePKFE {E : CompactPKFE} {G : PRG.NC0PRGFamily}
-    (hPPT : E.IsPPT) (hEnc : E.HasSublinearEncTime) (hCorr : E.Correct)
-    (hIND : E.IsSubExpIND) (hG : PRG.SubExpNC0PRG G) :
-    ∃ O : IndistinguishabilityObfuscator, O.IsUniformIO :=
-  ⟨feToIO E hEnc G (feToIOKappaExp hIND hG), feToIO_isUniformIO hPPT hEnc hCorr hIND hG⟩
+    (feToIO E hEnc G (feToIOKappaExp hIND hG)).IsNonuniformIO ∧
+      (feToIO E hEnc G (feToIOKappaExp hIND hG)).IsUniformIO ∧
+      (∃ O : IndistinguishabilityObfuscator, O.IsSubExpIO) :=
+  ⟨(feToIO_isSubExpIO hPPT hEnc hCorr hIND hG).toNonuniformIO,
+   (feToIO_isSubExpIO hPPT hEnc hCorr hIND hG).toUniformIO,
+   exists_subExpIO_of_sublinearTimePKFE_nc0PRG hPPT hEnc hCorr hIND hG⟩
 
 end Cslib.Crypto.Obfuscation.FEToIO
