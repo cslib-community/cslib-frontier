@@ -71,7 +71,11 @@ in `CslibFrontier/Crypto/Computational/LWE/Trapdoor/Basic.lean`).
 * Material deviations from [MicciancioPeikert2012], Section 5.2 (Algorithm 1 and Theorem 5.1;
   numbering following IACR ePrint 2011/501; `manual/sources.md` records bibliographic metadata
   only):
-  1. The modulus is fixed to a power of two `q = 2 ^ w` rather than a general modulus `q`.
+  1. The gadget-trapdoor regularity theorems (`closeTo_mul_binaryTrapdoor_uniform`,
+     `closeTo_mul_sampleTrapdoorMatrix_uniform`, `closeTo_genTrap_fst_genTrapIdeal`,
+     `closeTo_genTrap_fst_uniform`) fix the modulus to a power of two `q = 2 ^ w`, whereas the
+     underlying binary-matrix leftover-hash theorem `closeTo_mul_binary_uniform` covers arbitrary
+     `[NeZero q]` and finite column index types `Cols`.
   2. Trapdoor matrices `R` are drawn uniformly from `{0, 1}` (`sampleBinaryTrapdoor`) or from
      independent centered binomials (`sampleTrapdoorMatrix mbar n w η` with `1 ≤ η`), rather than
      discrete Gaussians, and regularity is proved via the GSW-style row-subset-sum leftover hash

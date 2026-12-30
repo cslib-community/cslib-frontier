@@ -695,10 +695,9 @@ theorem closeTo_pptSampleLeft_modCosetGaussian {n mbar w q : ℕ} (hq : 1 ≤ q)
     {sSq sGSq : ℚ} {s sG : ℝ} (hs : 0 < s)
     (hs_eq : (sSq : ℝ) = s ^ 2) (hsG_eq : (sGSq : ℝ) = sG ^ 2)
     (hdouble : 2 * (sGSq : ℝ) * (1 + trapdoorSpectralNorm R ^ 2) ≤ (sSq : ℝ))
-    (tail prec maxTrials : ℕ) (_ht : 1 ≤ tail) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
+    (tail prec maxTrials : ℕ) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
     {ε : ℝ} (hε0 : 0 < ε) (hε_half : ε ≤ 1 / 2)
-    (hδG : (1 + ε) ^ w < 2) (_hδz : (1 + ε) ^ (n * w) < 2)
-    (hsG1 : Real.sqrt 5 ≤ sG)
+    (hδG : (1 + ε) ^ w < 2) (hsG1 : Real.sqrt 5 ≤ sG)
     (hηG : Real.sqrt 5 * ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤ sG)
     {u : Fin n → ZMod q} {t : Fin (mbar + n * w + n * w) → ℤ}
     (ht_syn : hcatModMatrix (mpToModMatrix (taggedMatrixMod q w Abar R 1)) M *ᵥ (Int.cast ∘ t) =

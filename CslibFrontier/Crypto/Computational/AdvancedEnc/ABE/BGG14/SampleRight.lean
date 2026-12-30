@@ -37,15 +37,15 @@ reduction:
   general-modulus leftover-hash regularity over any `[NeZero q]` (in particular prime `q = p`),
   built directly on `Cslib.Crypto.LWE.Trapdoor.closeTo_mul_binary_uniform` and
   `Cslib.ProbComp.eval_sampleCenteredBinomial_succ`.
-* `mkMpk`, `mkCt`, `getD_ofFn_finProd`, `assembleSetupOutput_exact`, `assembleCiphertext_exact`:
+* `mkMpk`, `mkCt`, `assembleSetupOutput_exact`, `assembleCiphertext_exact`:
   canonical algebraic encoders and exact assembly identities.
 
 ## Main definitions
 
 * `Cslib.Crypto.AdvancedEnc.BGG14.unflattenTrapdoor`, `negIntTable`, `SampleRightInput`,
   `pptSampleRight`: general-modulus `SampleRight` adapter.
-* `Cslib.Crypto.AdvancedEnc.BGG14.primeLhlBound`, `flatMatEquiv`: general-modulus leftover-hash
-  bound `mCols * √(q ^ n / 2 ^ mbar) / 2` and flattened matrix equivalence.
+* `Cslib.Crypto.AdvancedEnc.BGG14.primeLhlBound`: general-modulus leftover-hash bound
+  `mCols * √(q ^ n / 2 ^ mbar) / 2`.
 * `Cslib.Crypto.AdvancedEnc.BGG14.mkMpk`, `mkCt`: canonical algebraic-to-executable encoders for
   BGG+14 master public keys and ciphertexts.
 
@@ -62,8 +62,8 @@ reduction:
   public matrices and centered-binomial trapdoors.
 * `Cslib.Crypto.AdvancedEnc.BGG14.length_enc_encodeModMatrix_le`, `length_enc_ofMatrix_le`,
   `length_enc_encodeModVec_le`: bit-length bounds for canonical matrix and vector encodings.
-* `Cslib.Crypto.AdvancedEnc.BGG14.getD_ofFn_finProd`, `assembleSetupOutput_exact`,
-  `assembleCiphertext_exact`: exact algebraic decoding identities for setup and encryption assembly.
+* `Cslib.Crypto.AdvancedEnc.BGG14.assembleSetupOutput_exact`, `assembleCiphertext_exact`:
+  exact algebraic decoding identities for setup and encryption assembly.
 
 ## References
 
@@ -74,8 +74,9 @@ reduction:
 * [D. Micciancio and C. Peikert, *Trapdoors for Lattices: Simpler, Tighter, Faster,
   Smaller*][MicciancioPeikert2012] (customary Sections 5.2 and 5.4; exact paper locators are not
   audited here).
-* Builds natively on `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/Construction.lean`
-  and `CslibFrontier/Crypto/Computational/LWE/Trapdoor/PPTSampler.lean` (Samuel Schlesinger),
+* Builds natively on `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/Construction.lean`,
+  `CslibFrontier/Crypto/Computational/LWE/Trapdoor/PPTSampler.lean`, and
+  `CslibFrontier/Foundations/Data/BitString/Block.lean` (Samuel Schlesinger),
   `CslibFrontier/Crypto/Computational/LWE/Trapdoor/Regularity.lean` and
   `CslibFrontier/Languages/Probabilistic/CenteredBinomial/Split.lean` (Abdulrahman Diaa,
   Samuel Schlesinger),
@@ -315,10 +316,9 @@ theorem closeTo_pptSampleRight_modCosetGaussian {n mA w q : ℕ} (hq : 1 ≤ q) 
     (u : Fin n → ZMod q) {sSq sGSq : ℚ} {s sG : ℝ} (hs : 0 < s)
     (hs_eq : (sSq : ℝ) = s ^ 2) (hsG_eq : (sGSq : ℝ) = sG ^ 2)
     (hdouble : 2 * (sGSq : ℝ) * (1 + trapdoorSpectralNorm (unflattenTrapdoor R) ^ 2) ≤ (sSq : ℝ))
-    (tail prec maxTrials : ℕ) (_ht : 1 ≤ tail) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
+    (tail prec maxTrials : ℕ) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
     {ε : ℝ} (hε0 : 0 < ε) (hε_half : ε ≤ 1 / 2)
-    (hδG : (1 + ε) ^ w < 2) (_hδz : (1 + ε) ^ (n * w) < 2)
-    (hsG1 : Real.sqrt 5 ≤ sG)
+    (hδG : (1 + ε) ^ w < 2) (hsG1 : Real.sqrt 5 ≤ sG)
     (hηG : Real.sqrt 5 * ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤ sG)
     {t : Fin (mA + n * w) → ℤ}
     (ht_syn : hcatModMatrix A (A * R.map (Int.cast : ℤ → ZMod q) + flatGadget n q w) *ᵥ
@@ -353,9 +353,8 @@ theorem closeTo_pptSampleLeft_pptSampleRight {n mbar w q : ℕ} (hq : 1 ≤ q) (
     (hsG5 : (5 : ℝ) ≤ (sGSq : ℝ))
     (hdoubleL : 2 * (sGSq : ℝ) * (1 + trapdoorSpectralNorm R_A ^ 2) ≤ (sSq : ℝ))
     (hdoubleR : 2 * (sGSq : ℝ) * (1 + trapdoorSpectralNorm (unflattenTrapdoor R_C) ^ 2) ≤ (sSq : ℝ))
-    (tail prec maxTrials : ℕ) (ht : 1 ≤ tail) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
-    {ε : ℝ} (hε0 : 0 < ε) (hε_half : ε ≤ 1 / 2)
-    (hδG : (1 + ε) ^ w < 2) (hδz : (1 + ε) ^ (n * w) < 2)
+    (tail prec maxTrials : ℕ) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
+    {ε : ℝ} (hε0 : 0 < ε) (hε_half : ε ≤ 1 / 2) (hδG : (1 + ε) ^ w < 2)
     (hηG : Real.sqrt 5 * ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
       Real.sqrt (sGSq : ℝ)) :
     let A := mpToModMatrix (taggedMatrixMod q w Abar R_A 1)
@@ -386,9 +385,9 @@ theorem closeTo_pptSampleLeft_pptSampleRight {n mbar w q : ℕ} (hq : 1 ≤ q) (
     exact mpToModMatrix_mulVec_invertSyndromeMod hq hqw
       (isHTagTrapdoorMod_taggedMatrixMod q w A (-unflattenTrapdoor R_C) isUnit_one) (mul_one 1) u
   have hL := closeTo_pptSampleLeft_modCosetGaussian hq hqw Abar R_A M hs hs_eq hsG_eq
-    hdoubleL tail prec maxTrials ht hprec hε0 hε_half hδG hδz hsG1 hηG ht_syn
+    hdoubleL tail prec maxTrials hprec hε0 hε_half hδG hsG1 hηG ht_syn
   have hR := (closeTo_pptSampleRight_modCosetGaussian hq hqw A R_C u hs hs_eq hsG_eq
-    hdoubleR tail prec maxTrials ht hprec hε0 hε_half hδG hδz hsG1 hηG ht_syn).symm
+    hdoubleR tail prec maxTrials hprec hε0 hε_half hδG hsG1 hηG ht_syn).symm
   have hvec := (hL.trans hR).map List.ofFn
   have hround {μ : PMF (List ℤ)} (hlen : ∀ l ∈ μ.support, l.length = mbar + n * w + n * w) :
       ((μ.map fun l (i : Fin (mbar + n * w + n * w)) => l.getD i.val 0).map List.ofFn) = μ := by
@@ -417,19 +416,6 @@ private def flatBlockEquiv {ℓ a b : ℕ} {α : Type*} :
   right_inv M := _root_.Matrix.ext fun i k => by
     change M i (finProdFinEquiv (finProdFinEquiv.symm k)) = M i k
     rw [finProdFinEquiv.apply_symm_apply]
-
-/-- Equivalence between flat `(mbar * mCols)`-vectors and `mbar × mCols` matrices. -/
-@[expose] def flatMatEquiv (mbar mCols : ℕ) {α : Type} :
-    (Fin (mbar * mCols) → α) ≃ _root_.Matrix (Fin mbar) (Fin mCols) α where
-  toFun v j c := v (finProdFinEquiv (j, c))
-  invFun M idx := M (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2
-  left_inv v := funext fun idx => by
-    change v (finProdFinEquiv ((finProdFinEquiv.symm idx).1, (finProdFinEquiv.symm idx).2)) = v idx
-    rw [Prod.mk.eta, finProdFinEquiv.apply_symm_apply]
-  right_inv M := _root_.Matrix.ext fun j c => by
-    change M (finProdFinEquiv.symm (finProdFinEquiv (j, c))).1
-      (finProdFinEquiv.symm (finProdFinEquiv (j, c))).2 = M j c
-    rw [finProdFinEquiv.symm_apply_apply]
 
 /-- Multi-matrix programmed binary leftover-hash lemma: for any challenge attribute vector `xStar`,
 `(Abar, fun i => Abar * R_top i - xStar i • G)` is within `primeLhlBound n mbar (ℓ * (n * w)) q`
@@ -509,8 +495,7 @@ theorem closeTo_primeLHL_centeredBinomial (n mbar w q : ℕ) [NeZero q] {η : �
   let eSplit : (Fin (mbar * (n * w)) → Bool × (Fin (2 * k + 1) → Bool)) ≃
       _root_.Matrix (Fin mbar) (Fin (n * w)) Bool ×
         _root_.Matrix (Fin mbar) (Fin (n * w)) (Fin (2 * k + 1) → Bool) :=
-    (Equiv.arrowProdEquivProdArrow _ _ _).trans
-      (Equiv.prodCongr (flatMatEquiv mbar (n * w)) (flatMatEquiv mbar (n * w)))
+    (Equiv.arrowProdEquivProdArrow _ _ _).trans (Equiv.prodCongr blocksEquiv blocksEquiv)
   have hpoint (S : _root_.Matrix (Fin mbar) (Fin (n * w)) (Fin (2 * k + 1) → Bool)) :
       CloseTo
         ((PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin mbar) (ZMod q))).bind fun Abar =>
@@ -579,17 +564,6 @@ theorem closeTo_primeLHL_centeredBinomial (n mbar w q : ℕ) [NeZero q] {η : �
     (cB : Fin P.attrLen → Fin P.mG → ZMod P.modulus)
     (cu : ZMod P.modulus) : BGG14Ct :=
   ⟨List.ofFn xStar, encodeModVec c0, List.ofFn fun idx => encodeModVec (cB idx), cu.val⟩
-
-/-- Reading flat row-major index `i * b + j` from a `finProdFinEquiv`-flattened `List.ofFn`
-recovers `f (⟨i, hi⟩, ⟨j, hj⟩)`. -/
-theorem getD_ofFn_finProd {α : Type*} {a b : ℕ} (f : Fin a × Fin b → α) (d : α)
-    {i j : ℕ} (hi : i < a) (hj : j < b) :
-    (List.ofFn fun k : Fin (a * b) => f (finProdFinEquiv.symm k)).getD (i * b + j) d =
-      f (⟨i, hi⟩, ⟨j, hj⟩) := by
-  have hidx : i * b + j < a * b := by nlinarith
-  rw [List.getD_eq_getElem _ _ (by simp [hidx]), List.getElem_ofFn,
-    show (⟨i * b + j, hidx⟩ : Fin (a * b)) = finProdFinEquiv (⟨i, hi⟩, ⟨j, hj⟩) from
-      Fin.ext (by simp [finProdFinEquiv]; ring), finProdFinEquiv.symm_apply_apply]
 
 private theorem trapGenPublicEntry_exact {P : BGG14Params} (hq : 1 ≤ P.modulus)
     (Abar : _root_.Matrix (Fin P.n) (Fin P.mbar) (ZMod P.modulus))
@@ -667,7 +641,8 @@ theorem assembleSetupOutput_exact {P : BGG14Params} (hq : 1 ≤ P.modulus)
       RowTable.numCols_tabulate] at hi hj
     simp only [tgOut, assembleTrapGenOutput, encodeModMatrix, RowTable.entry_tabulate_of_lt _ hi hj,
       hi, hj, ↓reduceDIte]
-    exact congrArg Nat.cast (getD_ofFn_finProd (fun p => (Abar p.1 p.2).val) 0 hi hj)
+    exact congrArg Nat.cast
+      (ForMathlib.List.getD_ofFn_finProd (fun p => (Abar p.1 p.2).val) 0 hi hj)
   have hR_eq : tgOut.trapdoor = RowTable.ofMatrix (flattenTrapdoor R_A) := by
     refine RowTable.eq_of_wellFormed_of_entry_eq (RowTable.wellFormed_tabulate _ _ _)
       (RowTable.wellFormed_ofMatrix _) (by simp [tgOut, assembleTrapGenOutput])
@@ -676,7 +651,7 @@ theorem assembleSetupOutput_exact {P : BGG14Params} (hq : 1 ≤ P.modulus)
       RowTable.numCols_tabulate] at hj hc
     rw [show tgOut.trapdoor.entry j c = rList.getD (j * P.mG + c) 0 from
       RowTable.entry_tabulate_of_lt _ hj hc, RowTable.entry_ofMatrix_of_lt _ hj hc]
-    exact getD_ofFn_finProd (fun p => R_A p.1 (finProdFinEquiv.symm p.2)) 0 hj hc
+    exact ForMathlib.List.getD_ofFn_finProd (fun p => R_A p.1 (finProdFinEquiv.symm p.2)) 0 hj hc
   have hA_eq : tgOut.publicMatrix =
       encodeModMatrix (mpToModMatrix (taggedMatrixMod P.modulus P.width Abar R_A 1)) := by
     refine RowTable.eq_of_wellFormed_of_entry_eq (RowTable.wellFormed_tabulate _ _ _)
@@ -702,7 +677,7 @@ theorem assembleSetupOutput_exact {P : BGG14Params} (hq : 1 ≤ P.modulus)
     have hp : i * P.mG + j < P.n * P.mG := by nlinarith
     simp only [encodeModMatrix, RowTable.entry_tabulate_of_lt _ hi hj, hi, hj, ↓reduceDIte]
     rw [show (idx * P.n + i) * P.mG + j = idx * (P.n * P.mG) + (i * P.mG + j) by ring,
-      getD_ofFn_finProd (a := P.attrLen) (b := P.n * P.mG)
+      ForMathlib.List.getD_ofFn_finProd (a := P.attrLen) (b := P.n * P.mG)
         (fun p => (B p.1 (finProdFinEquiv.symm p.2).1 (finProdFinEquiv.symm p.2).2).val) 0 hidx hp,
       show (⟨i * P.mG + j, hp⟩ : Fin (P.n * P.mG)) = finProdFinEquiv (⟨i, hi⟩, ⟨j, hj⟩) from
         Fin.ext (by simp [finProdFinEquiv]; ring), finProdFinEquiv.symm_apply_apply]
@@ -733,7 +708,7 @@ private theorem assembleCiphertext_cB_exact {P : BGG14Params} (hq : 1 ≤ P.modu
   simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
   refine canonModNat_eq_val_of_cast hq ?_
   rw [Int.cast_add, List.sum_map_range, Int.cast_sum,
-    getD_ofFn_finProd (fun p => eB p.1 p.2) 0 hidx hc']
+    ForMathlib.List.getD_ofFn_finProd (fun p => eB p.1 p.2) 0 hidx hc']
   simp only [Pi.add_apply, _root_.Matrix.vecMul, dotProduct]
   congr 1; refine Finset.sum_congr rfl fun i _ => ?_
   rw [Int.cast_mul, Int.cast_natCast, List.getD_eq_getElem _ _ (by simp [sList, i.isLt]),
