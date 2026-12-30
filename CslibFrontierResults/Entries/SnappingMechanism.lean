@@ -1,0 +1,122 @@
+/-
+Copyright (c) 2026 Pierre Tholoniat. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Pierre Tholoniat
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Privacy.DifferentialPrivacy.FloatingPointSafety
+import CslibFrontier.Privacy.DifferentialPrivacy.SnappingMechanism
+
+/-!
+# Collected results: floating-point safety, sensitivity underestimation, and the snapping mechanism
+-/
+
+register_result "hdhsh22-floating-point-precision-attack" where
+  title := "Floating-point addition granularity and precision-based attack on additive-noise \
+    differential privacy"
+  topic := "differential privacy"
+  sources := [
+    { paper := HaneyDesfontainesHartmanShresthaHay2022,
+      theorem := "Theorem 2 (floating-point addition granularity) and §2 / Appendix A \
+        precision-based attack on additive-noise mechanisms",
+      locator := "arXiv:2207.13793v1, §2 (p. 3) and Appendix A (p. 10)" }
+  ]
+  theorems := [
+    Cslib.Privacy.fpAdd_isIntMultiple_half_ulp,
+    Cslib.Privacy.not_differentiallyPrivate_fpAddNoise_of_not_intMultiple
+  ]
+  corollaries := [
+    Cslib.Privacy.not_differentiallyPrivate_zero_fpAddNoise
+  ]
+  review := .recorded
+  scope := "Normal k-bit binary floating-point model augmented with zero (IsBinFloat k), omitting \
+    subnormals, signed zeros, ±∞, and NaN (matching Appendix A, p. 10 of arXiv:2207.13793v1) and \
+    generalizing IEEE-754 double precision (k = 52) to arbitrary mantissa width k : ℕ and any \
+    nearest-float rounding operator IsNearestBinFloat k. fpAdd_isIntMultiple_half_ulp proves that \
+    for x in binade [2^e, 2^{e+1}), every nearest-float sum of x + y is an integer multiple of \
+    ulp(x) / 2 = 2^{e - k - 1}. not_differentiallyPrivate_fpAddNoise_of_not_intMultiple proves \
+    that adding any floating-point noise N supported on IsBinFloat k to a 0/1 query breaks \
+    (ε, δ)-DP for every ε : ℝ and every δ < Pr[N ∉ 2^{-(k + 1)} ℤ] (with pure-DP corollary \
+    not_differentiallyPrivate_zero_fpAddNoise). Does not formalize the paper's interval-refining \
+    sampler (Algorithm 1 / Theorem 1) or quantile-mechanism attacks."
+
+register_result "csvw22-floating-point-sensitivity-underestimation" where
+  title := "Floating-point bounded-sum sensitivity underestimation, accuracy-to-sensitivity \
+    bounds, and float-to-integer discretization"
+  topic := "differential privacy"
+  sources := [
+    { paper := CasacubertaShoemateVadhanWagaman2022,
+      theorem := "Lemma 2.27, Theorem 5.12 & Remark 5.15 (rounding-based sensitivity blow-up), \
+        Lemma 6.21, Theorem 6.22(1), Theorem 6.23(1), and Method 6.40 / Theorem 6.42 / \
+        Corollaries 6.43–6.44 / Theorem 6.47 (reducing floats to integers)",
+      locator := "arXiv:2207.10635v2, §§2.5.1, 5.4, 6.5, 6.7, pp. 30–31, 43–45, 64–66, 76–78" }
+  ]
+  theorems := [
+    Cslib.Privacy.isNormalBinFloat_iff_isIntMultiple,
+    Cslib.Privacy.isNormalFloat_iff_isIntMultiple,
+    Cslib.Privacy.exists_fpSum_sensitivity_blowup,
+    Cslib.Privacy.sensitivity_of_approx,
+    Cslib.Privacy.fpSum_sub_sum_le,
+    Cslib.Privacy.fpBoundedSum_accuracy_le,
+    Cslib.Privacy.fpBoundedSum_sensitivity_le,
+    Cslib.Privacy.float2Int_sum_error_le,
+    Cslib.Privacy.float2IntLaplaceMeasurement_accuracy
+  ]
+  corollaries := [
+    Cslib.Privacy.abs_sub_le_unitRoundoff_mul,
+    Cslib.Privacy.exists_bankersRound,
+    Cslib.Privacy.fpIterSum_sub_sum_le
+  ]
+  review := .recorded
+  scope := "Normal k-bit binary floating-point model (IsNormalBinFloat k, IsNormalFloat k eMin \
+    eMax, IsBinFloat k) with nearest-float and ties-to-even banker's rounding (IsNearestBinFloat, \
+    IsBankersRound), omitting subnormals and ±∞ saturation (matching the no-overflow normal-float \
+    regime of §§2.5.1, 5.4, 6.5). exists_fpSum_sensitivity_blowup proves Theorem 5.12 and Remark \
+    5.15 for any 1 < j with 2 j < k + 1, m : ℤ, n = 2^j + 1, and any banker's rounding function, \
+    yielding Hamming-adjacent [L, U]-bounded float datasets whose iterative and idealized \
+    compensated sums both differ by 2^{j + m - k} = (n - 1) · (U - L). fpSum_sub_sum_le proves \
+    the unconditional exact recurrence error ((1 + 2^{-(k + 1)})^{n - 1} - 1) · ∑ |u_i| from the \
+    p. 65 proof, while fpBoundedSum_accuracy_le and fpBoundedSum_sensitivity_le (packaged as \
+    fpBoundedSumTransformation via approxTransformation) establish the quadratic n^2 / 2^{k + 1} \
+    and (U - L) + n^2 / 2^k bounds under the explicit range guard n * (n - 1) ≤ 2 ^ (k + 1) \
+    (needed because (1 + u)^{n - 1} - 1 exceeds n · u when n > 2^{k + 1}). \
+    float2IntTransformation, float2IntLaplaceMeasurement, float2Int_sum_error_le, and \
+    float2IntLaplaceMeasurement_accuracy formalize Method 6.40 / Theorem 6.42 / Corollaries \
+    6.43–6.44 / Theorem 6.47 over exact discreteLaplace PMF laws without modeling fixed-width \
+    integer overflow or randomized rounding (Theorems 6.48–6.50). Does not cover integer \
+    repeated-rounding attacks (§§5.5–5.6), pairwise/Kahan summation (Theorems 6.22–6.23(2–3)), or \
+    split summation with random permutation (§6.6)."
+
+register_result "dp-perturbed-grid-snapping-mechanism" where
+  title := "Perturbed-grid clamped Laplace snapping mechanism: pure differential privacy under \
+    compact-box approximate addition and unconditional accuracy"
+  topic := "differential privacy"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Privacy.differentiallyPrivate_snappingMechanism,
+    Cslib.Privacy.differentiallyPrivate_snappingMechanism_exact,
+    Cslib.Privacy.differentiallyPrivate_snappingMechanism_binFloat,
+    Cslib.Privacy.snappingMechanism_accuracy
+  ]
+  corollaries := [
+    Cslib.Privacy.snappingIdxPMF_apply,
+    Cslib.Privacy.snappingPMF_eq_map,
+    Cslib.Privacy.snappingPMF_apply_mul
+  ]
+  review := .recorded
+  scope := "Library-original Lean formalization of a perturbed-grid clamped Laplace snapping \
+    mechanism over exact continuous laplaceMeasure 0 σ noise plus an arbitrary monotone \
+    approximate adder fpAdd satisfying a compact-box error bound |fpAdd w z - (w + z)| ≤ γ < Λ / 2 \
+    on |w + z| ≤ (M + 1) Λ. Output values are clamped and snapped onto the finite uniform grid \
+    {k Λ | -M ≤ k ≤ M} and packaged as a finite-support PMF ℝ (snappingPMF, snappingMechanism) and \
+    an OpenDP pureDPMeasure Measurement (snappingMeasurement). Proves exact pure \
+    ((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)-DP via affine cell change-of-variables \
+    (reducing to Δ / σ at γ = 0 and specializing to k-bit nearest-float addition with \
+    γ = 2^{-(k + 1)} (M + 1) Λ whenever M + 1 < 2^k), together with the unconditional tail bound \
+    Pr[|Y - q x| > r + γ + Λ / 2] ≤ exp (-r / σ) for |q x| ≤ M Λ and all r : ℝ. Does not formalize \
+    finite-bit sampling of ln(U) or IEEE-754 hardware Float instructions, and does not claim \
+    numbered theorem correspondence to uninspected snapping-mechanism papers."
