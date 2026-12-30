@@ -300,13 +300,14 @@ theorem roundSubmitted_eq_true {n : ℕ} (s : ReactiveSFEState n) (r : ℕ) :
 
 /-- Whether every party has submitted an input in every round `t ≤ r`. -/
 @[expose] def prefixSubmitted {n : ℕ} (s : ReactiveSFEState n) (r : ℕ) : Bool :=
-  (List.range (r + 1)).all fun t => s.roundSubmitted t
+  (List.range (r + 1)).all fun t =>
+    (List.finRange n).all fun j => (s.inputs.lookup (t, j)).isSome
 
 /-- `s.prefixSubmitted r = true` iff every party has a recorded input in every round `t ≤ r`. -/
 theorem prefixSubmitted_eq_true {n : ℕ} (s : ReactiveSFEState n) (r : ℕ) :
     s.prefixSubmitted r = true ↔ ∀ t ≤ r, ∀ j : Fin n, (s.inputs.lookup (t, j)).isSome = true := by
-  simp only [prefixSubmitted, List.all_eq_true, List.mem_range, Nat.lt_succ_iff,
-    roundSubmitted_eq_true]
+  simp only [prefixSubmitted, List.all_eq_true, List.mem_range, List.mem_finRange,
+    forall_true_left, Nat.lt_succ_iff]
 
 /-- Non-leaking status flags for round `r` (all-false arrival/delivery flags when `r ≥ R`). -/
 @[expose] def roundStatus {n : ℕ} (s : ReactiveSFEState n) (R r : ℕ) : SFEStatus n :=
