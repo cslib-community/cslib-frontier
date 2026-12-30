@@ -18,8 +18,8 @@ Generic stateless reply-preserving query-reindexing wrappers and pure-step `Idea
 bisimulation in this library's fixed-party, static-corruption, pull-only word-port UC model
 (`#6043`, `#10521`; no equivalence with interactive Turing machine UC [Canetti2020] is claimed):
 
-* `reindexProto`, `reindexSim`, `mapExec`, `liftEnv`, `reindexIdeal`, `reindexClosedMachine`:
-  stateless query-reindexing wrappers preserving reply types and decoders.
+* `reindexProto`, `reindexSim`, `mapExec`, `liftEnv`, `reindexIdeal`, `reindexClosedMachine`,
+  `statelessRelayMachine`: stateless query-reindexing wrappers preserving reply types and decoders.
 * Strict-PPT and request-cost preservation (`reindexProto_isPPT`, `reindexSim_isPPT`,
   `liftEnv_isPPT`, `liftEnv_hasPolyRequestCost`).
 * Stateless relay linking, execution equalities, and `RepliesFitOn` / `ProtocolCap` transport
@@ -84,6 +84,12 @@ variable {n : ℕ} {I₁ I₂ O N₁ N₂ R Q₁ Q₂ J₁ J₂ RJ B₁ B₂ BR 
     (M : Machine OracleSpec.empty (execSpec n I₁ O Q₂ R)) :
     Machine OracleSpec.empty (execSpec n I₁ O Q₁ R) :=
   ⟨M.State, M.init, fun | .inl p => M.handle (.inl p) | .inr nq => M.handle (.inr (f nq))⟩
+
+/-- Stateless query-relay machine mapping each network query `q` along `f`. -/
+@[expose] def statelessRelayMachine (f : Q₁ → Q₂) : Machine (netSpec Q₂ R) (netSpec Q₁ R) where
+  State := PUnit
+  init := pure PUnit.unit
+  handle q := StateT.lift (queryNet (f q))
 
 private theorem mapExec_sample_bind {β : Type} (fIn : I₁ → I₂) (fQ : Q₁ → Q₂)
     (d : ProbComp β) (k : β → ProbOracleComp (execSpec n I₁ O Q₁ R) α) :
@@ -232,13 +238,10 @@ private theorem mapExec_runFrom_eq (fIn : I₁ → I₂) (fQ : Q₁ → Q₂) (g
 /-- Linking a lifted stateless query-relay adversary executes `mapExec _root_.id f`. -/
 theorem link_liftAdversary_statelessRelay (f : Q₁ → Q₂)
     (prog : ProbOracleComp (execSpec n I₁ O Q₁ R) α) :
-    (liftAdversary (n := n) (In := I₁) (Out := O)
-      ⟨PUnit, pure PUnit.unit, fun q => StateT.lift (queryNet (f q))⟩).link prog =
+    (liftAdversary (n := n) (In := I₁) (Out := O) (statelessRelayMachine f)).link prog =
       mapExec _root_.id f prog := by
   let LA : Machine (protocolSpec n I₁ O Q₂ R) (execSpec n I₁ O Q₁ R) :=
-    liftAdversary (n := n) (In := I₁) (Out := O)
-      (⟨PUnit, pure PUnit.unit, fun q => StateT.lift (queryNet (f q))⟩ :
-        Machine (netSpec Q₂ R) (netSpec Q₁ R))
+    liftAdversary (n := n) (In := I₁) (Out := O) (statelessRelayMachine f)
   let s0 : LA.State := PUnit.unit
   have hrun (p : ProbOracleComp (execSpec n I₁ O Q₁ R) α) :
       LA.runFrom p s0 = (·, s0) <$> mapExec _root_.id f p := by
