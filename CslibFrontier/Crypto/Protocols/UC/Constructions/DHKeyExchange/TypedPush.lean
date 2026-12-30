@@ -7,15 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -38,21 +36,19 @@ components; no equivalence with Canetti's ITM UC model [Canetti2020] is claimed.
   `dummyAdversary`, `dh_typedPush_execCut_dummy_close_of_ddh` derives polytime `bZ` and
   `dhExecCutTarget` from `dhExecCutSource`, and `dh_typedPush_close_of_ddh` inherits `dhSource`'s
   `DhAdversaryAdmissible` and `AdversaryCap` restrictions.
-* **Fuel sharpness:** `repeatAdvEnv` shows `ucPullBridgeFuel k 1 = 4 * k + 1` is exact;
-  `dhCorruptReleaseEnv` (`C = {0}`) gives advantage `1` for
-  `ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m` (refuting `tS = 2` at `m = 2`, `fuel = 19`).
+* **Fuel sharpness:** `TypedPush.repeatPushProbeEnv` (from `TypedPush.Concrete`) shows
+  `ucPullBridgeFuel k 1 = 4 * k + 1` is exact; `dhCorruptReleaseEnv` (`C = {0}`) gives advantage `1`
+  for `ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m` (refuting `tS = 2` at `m = 2`, `fuel = 19`).
 
 ## Main definitions and results
 
-* `repeatAdvEnv`, `dhCorruptReleaseEnv`, `isExtQueryBounded_dhSim`.
+* `dhCorruptReleaseEnv`, `isExtQueryBounded_dhSim`.
 * `dhReal_isBounded`, `isQueryBounded_run_dhReal_typedPush`,
   `isQueryBounded_run_fkeGroup_dhSim_typedPush`.
 * `dh_typedPush_none_eq_zero`, `closeTo_run_dh_typedPush`, `eval_run_dh_typedPush_eq_of_nonempty`.
 * `dh_typedPush_close_of_ddh`, `dh_typedPush_dummy_close_of_ddh`,
   `dh_typedPush_execCut_dummy_close_of_ddh`.
-* `isQueryBounded_repeatAdvEnv`, `eval_run_dummy_repeatAdvEnv_timeout`,
-  `eval_run_dummy_repeatAdvEnv_decide`, `eval_run_fkeGroup_dhSim_corruptRelease_timeout`,
-  `advantage_dh_typedPush_corruptRelease_eq_one`.
+* `eval_run_fkeGroup_dhSim_corruptRelease_timeout`, `advantage_dh_typedPush_corruptRelease_eq_one`.
 
 ## References
 
@@ -331,7 +327,8 @@ end Asymptotic
 
 section Sharpness
 
-open TypedPush (UCEnvCont UCAdvState ucEnvSig ucNodeSig ucAdvSig ucEnvComp ucAdvComp)
+open TypedPush (UCEnvCont UCAdvState UCSched ucSysState ucEnvSig ucNodeSig ucAdvSig ucEnvComp
+  ucAdvComp)
 
 section StepHelpers
 
@@ -339,36 +336,15 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
   {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR} {κ f : ℕ}
 
-private abbrev mkUcState (sE : Option (UCEnvCont n In Out AdvQ AdvR))
-    (sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State)
-    (sP : (π κ C).State) : TypedPush.SystemState (ucTypedPushSystem π A C Z κ) :=
-  ⟨sE, fun i => TypedPush.PushRole.casesOn i sA sP⟩
-
-private theorem mkUcState_updAdv (sE : Option (UCEnvCont n In Out AdvQ AdvR))
-    (sA sA' : UCAdvState n In Out NetQ NetR AdvR (A κ C).State) (sP : (π κ C).State) :
-    (mkUcState (Z := Z) sE sA sP).updateNode .adv sA' = mkUcState sE sA' sP :=
-  congrArg (TypedPush.SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
-    (funext fun | .adv => rfl | .proto => rfl)
-
-private theorem mkUcState_updProto (sE : Option (UCEnvCont n In Out AdvQ AdvR))
-    (sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State) (sP sP' : (π κ C).State) :
-    (mkUcState (Z := Z) sE sA sP).updateNode .proto sP' = mkUcState sE sA sP' :=
-  congrArg (TypedPush.SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
-    (funext fun | .adv => rfl | .proto => rfl)
-
-private abbrev Sched (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type) : Type :=
-  TypedPush.SchedulerState (ucEnvSig n In Out AdvQ AdvR) (ucNodeSig n In Out NetQ NetR AdvQ AdvR)
-
-private abbrev Ready (ts : Sched n In Out NetQ NetR AdvQ AdvR) : Prop :=
+private abbrev Ready (ts : UCSched n In Out NetQ NetR AdvQ AdvR) : Prop :=
   ts.output = none ∧ ts.halted = ∅
 
 private abbrev RunNone (S : TypedPush.TypedSystem (ucEnvSig n In Out AdvQ AdvR)
     (ucNodeSig n In Out NetQ NetR AdvQ AdvR)) (f : ℕ)
-    (ts : Sched n In Out NetQ NetR AdvQ AdvR) (st : TypedPush.SystemState S) : Prop :=
+    (ts : UCSched n In Out NetQ NetR AdvQ AdvR) (st : TypedPush.SystemState S) : Prop :=
   ((TypedPush.runFrom S f ts st).eval).map (fun x => x.1.output) = PMF.pure none
 
-variable {ts : TypedPush.SchedulerState (ucEnvSig n In Out AdvQ AdvR)
-    (ucNodeSig n In Out NetQ NetR AdvQ AdvR)}
+variable {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
   {sE : Option (UCEnvCont n In Out AdvQ AdvR)}
   {sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State} {sP : (π κ C).State}
 
@@ -377,10 +353,11 @@ private theorem runNone_env_adv {d : TypedPush.EnvDelivery (ucEnvSig n In Out Ad
     (hr : Ready ts) (ht : ts.token = .env d)
     (henv : (ucEnvComp Z κ).handle d sE = pure (.emit .advQuery q, some ⟨.inr q, cont⟩))
     (hnext : ∀ ts', Ready ts' → ts'.token = .node .adv ⟨.advQuery, q⟩ →
-      RunNone (ucTypedPushSystem π A C Z κ) f ts' (mkUcState (some ⟨.inr q, cont⟩) sA sP)) :
-    RunNone (ucTypedPushSystem π A C Z κ) (f + 1) ts (mkUcState sE sA sP) := by
+      RunNone (ucTypedPushSystem π A C Z κ) f ts'
+        (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) sA sP)) :
+    RunNone (ucTypedPushSystem π A C Z κ) (f + 1) ts (ucSysState π A C Z κ sE sA sP) := by
   dsimp only [RunNone]
-  rw [TypedPush.runFrom_succ_env_of_pure _ f (st := mkUcState sE sA sP) hr.1 ht henv]
+  rw [TypedPush.runFrom_env_ucSysState hr.1 ht henv]
   exact hnext _ hr rfl
 
 private theorem runNone_proto_net {rq : RoutedNetQ n In NetQ}
@@ -388,8 +365,8 @@ private theorem runNone_proto_net {rq : RoutedNetQ n In NetQ}
     (hnext : ∀ y ∈ (Machine.closeProgram
         (((corruptRouter C (π κ C)).handle (.inr rq)).run sP)).eval.support,
       ∀ ts', Ready ts' → ts'.token = .node .adv ⟨.netReply, y.1⟩ →
-        RunNone (ucTypedPushSystem π A C Z κ) f ts' (mkUcState sE sA y.2)) :
-    RunNone (ucTypedPushSystem π A C Z κ) (f + 1) ts (mkUcState sE sA sP) := by
+        RunNone (ucTypedPushSystem π A C Z κ) f ts' (ucSysState π A C Z κ sE sA y.2)) :
+    RunNone (ucTypedPushSystem π A C Z κ) (f + 1) ts (ucSysState π A C Z κ sE sA sP) := by
   dsimp only [RunNone]
   rw [TypedPush.runFrom_succ_node _ f hr.1 ht (by simp [hr.2])]
   have hmap : ∀ {α β γ : Type} (p : ProbComp α) (g : α → β) (k : β → ProbComp γ)
@@ -401,7 +378,7 @@ private theorem runNone_proto_net {rq : RoutedNetQ n In NetQ}
     (fun y => (TypedPush.PushOutcome.emit
       (sig := ucNodeSig n In Out NetQ NetR AdvQ AdvR .proto) .netReply y.1, y.2))
     _ _ fun y hy => ?_
-  rw [mkUcState_updProto (Z := Z) sE sA sP y.2]
+  rw [TypedPush.ucSysState_updateProto π A C Z κ sE sA sP y.2]
   exact hnext y hy _ hr rfl
 
 private theorem runNone_adv_net {inp : TypedPush.PortInput (ucAdvSig n In Out NetQ NetR AdvQ AdvR)}
@@ -412,130 +389,24 @@ private theorem runNone_adv_net {inp : TypedPush.PortInput (ucAdvSig n In Out Ne
     (hnext : ∀ y ∈ (Machine.closeProgram
         (((corruptRouter C (π κ C)).handle (.inr rq)).run sP)).eval.support,
       ∀ ts', Ready ts' → ts'.token = .node .adv ⟨.netReply, y.1⟩ →
-        RunNone (ucTypedPushSystem π A C Z κ) f ts' (mkUcState sE (.waiting cont) y.2)) :
-    RunNone (ucTypedPushSystem π A C Z κ) (f + 2) ts (mkUcState sE sA sP) := by
+        RunNone (ucTypedPushSystem π A C Z κ) f ts' (ucSysState π A C Z κ sE (.waiting cont) y.2)) :
+    RunNone (ucTypedPushSystem π A C Z κ) (f + 2) ts (ucSysState π A C Z κ sE sA sP) := by
   dsimp only [RunNone]
-  rw [show f + 2 = (f + 1) + 1 from rfl, TypedPush.runFrom_succ_node_of_pure _ (f + 1)
-    (st := mkUcState sE sA sP) hr.1 ht (by simp [hr.2]) hadv, mkUcState_updAdv]
+  rw [show f + 2 = (f + 1) + 1 from rfl,
+    TypedPush.runFrom_adv_ucSysState hr.1 ht (by simp [hr.2]) hadv]
   exact runNone_proto_net hr rfl hnext
 
 private theorem runNone_adv_done {inp : TypedPush.PortInput (ucAdvSig n In Out NetQ NetR AdvQ AdvR)}
     {sA' : (A κ C).State} {r : AdvR} (hr : Ready ts) (ht : ts.token = .node .adv inp)
     (hadv : (ucAdvComp A κ C).handle inp sA = pure (.emit .advReply r, .idle sA'))
     (hnext : ∀ ts', Ready ts' → ts'.token = .env (.deliver ⟨.advReply, r⟩) →
-      RunNone (ucTypedPushSystem π A C Z κ) f ts' (mkUcState sE (.idle sA') sP)) :
-    RunNone (ucTypedPushSystem π A C Z κ) (f + 1) ts (mkUcState sE sA sP) := by
+      RunNone (ucTypedPushSystem π A C Z κ) f ts' (ucSysState π A C Z κ sE (.idle sA') sP)) :
+    RunNone (ucTypedPushSystem π A C Z κ) (f + 1) ts (ucSysState π A C Z κ sE sA sP) := by
   dsimp only [RunNone]
-  rw [TypedPush.runFrom_succ_node_of_pure _ f (st := mkUcState sE sA sP) hr.1 ht (by simp [hr.2])
-    hadv, mkUcState_updAdv]
+  rw [TypedPush.runFrom_adv_ucSysState hr.1 ht (by simp [hr.2]) hadv]
   exact hnext _ hr rfl
 
 end StepHelpers
-
-private theorem eval_run_eq_pure_none_of_le {Node : Type} [DecidableEq Node] [FinEnum Node]
-    {envSig : TypedPush.PortSig} {nodeSig : Node → TypedPush.PortSig}
-    (S : TypedPush.TypedSystem envSig nodeSig) (z : List Bool) {fuel fuel₀ : ℕ}
-    (hle : fuel ≤ fuel₀) (h0 : (TypedPush.run S z fuel₀).eval = PMF.pure none) :
-    (TypedPush.run S z fuel).eval = PMF.pure none := by
-  have h1 : (TypedPush.run S z fuel).eval none = 1 := le_antisymm (PMF.coe_le_one _ _)
-    ((by simp [h0] : (1 : ℝ≥0∞) = _).le.trans (TypedPush.eval_run_none_antitone S z hle))
-  have hsupp := (PMF.apply_eq_one_iff _ none).mp h1
-  refine PMF.ext fun | none => by simpa using h1 | some b => ?_
-  simp [(PMF.apply_eq_zero_iff (TypedPush.run S z fuel).eval (some b)).mpr (by simp [hsupp])]
-
-private theorem advance_sample_bind {ι α β : Type} {spec : ι → Type}
-    (p : ProbComp α) (cont : α → ProbOracleComp spec β) :
-    advance (ProbOracleComp.sample p >>= cont) = (p >>= fun a => advance (cont a)) := by
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind k f ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind, bind_assoc]
-    change advance (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
-        ProbOracleComp.sample (f a) >>= cont) =
-      ProbComp.unifFin k >>= fun a => f a >>= fun b => advance (cont b)
-    rw [ProbOracleComp.sample_unifFin]
-    exact bind_congr fun a => ih a
-
-/-- Environment that issues `k` sequential adversary queries `q` (ignoring replies) and then outputs
-`true`. Used to witness exactness of `ucPullBridgeFuel k 1 = 4 * k + 1` against `dummyAdversary`. -/
-@[expose] def repeatAdvEnv {n : ℕ} {In Out AdvQ AdvR : Type} (q : AdvQ) :
-    ℕ → Environment n In Out AdvQ AdvR
-  | 0 => fun _ _ => pure true
-  | k + 1 => fun κ z => queryAdv q >>= fun _ => repeatAdvEnv q k κ z
-
-/-- `repeatAdvEnv q k` makes at most `k` total calls (hence at most `k` external queries). -/
-theorem isQueryBounded_repeatAdvEnv {n : ℕ} {In Out AdvQ AdvR : Type} (q : AdvQ) (k κ : ℕ)
-    (z : List Bool) :
-    OracleComp.IsQueryBounded (repeatAdvEnv (n := n) (In := In) (Out := Out) (AdvR := AdvR)
-      q k κ z) k := by
-  induction k with
-  | zero => exact .pure true 0
-  | succ k ih =>
-    exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ => ih).mono
-      (Nat.add_comm 1 k).le
-
-private theorem closeEval_runFrom_repeatAdvEnv {n : ℕ} {In Out AdvQ AdvR : Type}
-    (M : Machine OracleSpec.empty (execSpec n In Out AdvQ AdvR))
-    (q : AdvQ) (k κ : ℕ) (z : List Bool) (s : M.State) :
-    (Machine.closeEval (M.runFrom (repeatAdvEnv q k κ z) s)).map Prod.fst = PMF.pure true := by
-  induction k generalizing s with
-  | zero =>
-    dsimp only [repeatAdvEnv]
-    uc_norm
-  | succ k ih =>
-    dsimp only [repeatAdvEnv, queryAdv]
-    rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-    exact PMF.bind_eq_pure_of_forall_mem_support fun y _ => ih y.2
-
-private theorem runNone_dummy_repeat {n : ℕ} {In Out NetQ NetR : Type}
-    (π : Protocol n In Out NetQ NetR) (C : Finset (Fin n))
-    (Z : Environment n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR))
-    (q : RoutedNetQ n In NetQ) (κ : ℕ) (z : List Bool) :
-    ∀ (k : ℕ) (ts : Sched n In Out NetQ NetR (RoutedNetQ n In NetQ) (RoutedNetR Out NetR))
-      (d : TypedPush.EnvDelivery (ucEnvSig n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)))
-      (sE : Option (UCEnvCont n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)))
-      (sP : (π κ C).State), Ready ts → ts.token = .env d →
-      (ucEnvComp Z κ).handle d sE = TypedPush.ucEnvAction <$> advance (repeatAdvEnv q k κ z) →
-      RunNone (ucTypedPushSystem π (dummyAdversary n _ _) C Z κ) (4 * k) ts
-        (mkUcState sE (.idle PUnit.unit) sP)
-  | 0, _, _, _, _, hr, _, _ => by simp [RunNone, TypedPush.runFrom_zero, hr.1]
-  | k + 1, _, _, _, _, hr, ht, henv => by
-    rw [show 4 * (k + 1) = ((4 * k + 1) + 2) + 1 by omega]
-    exact runNone_env_adv hr ht henv fun _ hr1 ht1 =>
-      runNone_adv_net hr1 ht1 rfl fun y _ _ hr2 ht2 =>
-        runNone_adv_done hr2 ht2 rfl fun _ hr3 ht3 =>
-          runNone_dummy_repeat π C Z q κ z k _ (.deliver ⟨.advReply, y.1⟩) _ y.2 hr3 ht3 rfl
-
-/-- **Exact lower-side fuel sharpness for `ucPullBridgeFuel k 1`:** for all `π`, `C`, `q`, and `k`,
-running `repeatAdvEnv q k` against `dummyAdversary` times out with probability `1` whenever
-`fuel ≤ 4 * k` (`= ucPullBridgeFuel k 1 - 1`). -/
-theorem eval_run_dummy_repeatAdvEnv_timeout {n : ℕ} {In Out NetQ NetR : Type}
-    (π : Protocol n In Out NetQ NetR) (C : Finset (Fin n))
-    (q : RoutedNetQ n In NetQ) (k κ : ℕ) (z : List Bool) {fuel : ℕ} (hfuel : fuel ≤ 4 * k) :
-    (TypedPush.run (ucTypedPushSystem π (dummyAdversary n _ _) C (repeatAdvEnv q k) κ)
-      z fuel).eval = PMF.pure none := by
-  refine eval_run_eq_pure_none_of_le _ z hfuel ?_
-  rw [TypedPush.eval_run, TypedPush.eval_init_ucTypedPushSystem, PMF.bind_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨⟩ _ => ?_
-  rw [PMF.bind_map]
-  exact PMF.bind_eq_pure_of_forall_mem_support fun sP _ =>
-    runNone_dummy_repeat π C (repeatAdvEnv q k) q κ z k _ (.start z) none sP ⟨rfl, rfl⟩ rfl rfl
-
-/-- **Exact upper-side completion for `repeatAdvEnv`:** for every protocol `π`, corruption set `C`,
-routed query `q`, and `k : ℕ`, running `repeatAdvEnv q k` against `dummyAdversary` decides
-`some true` with probability `1` once `ucPullBridgeFuel k 1 ≤ fuel` (`4 * k + 1 ≤ fuel`). -/
-theorem eval_run_dummy_repeatAdvEnv_decide {n : ℕ} {In Out NetQ NetR : Type}
-    (π : Protocol n In Out NetQ NetR) (C : Finset (Fin n))
-    (q : RoutedNetQ n In NetQ) (k κ : ℕ) (z : List Bool) {fuel : ℕ}
-    (hfuel : ucPullBridgeFuel k 1 ≤ fuel) :
-    (TypedPush.run (ucTypedPushSystem π (dummyAdversary n _ _) C (repeatAdvEnv q k) κ)
-      z fuel).eval = PMF.pure (some true) := by
-  rw [TypedPush.eval_run_ucTypedPushSystem π (dummyAdversary n _ _) C (repeatAdvEnv q k) κ z
-    (extBounded_of_total (isQueryBounded_repeatAdvEnv q k κ z))
-    (Machine.isExtQueryBounded_id _) hfuel, exec,
-    Machine.eval_run_eq_bind_closeEval,
-    PMF.bind_eq_pure_of_forall_mem_support (fun s _ => closeEval_runFrom_repeatAdvEnv _ q k κ z s),
-    PMF.pure_map]
 
 /-- `(m + 1)`-query corrupted-sender environment: sends `w` on slot `0` of `fauthDuplex`, releases
 slot `0` `m` times, and outputs `true`. At `C = {0}` with valid `w`, each release forces all `3`
@@ -543,7 +414,7 @@ external queries of `dhSim` (`8` scheduler steps per release after the `4`-step 
 @[expose] def dhCorruptReleaseEnv (F : DecodablePrimeOrderGroupFamily) (w : List Bool) (m : ℕ) :
     Environment 2 KeGroupInput (F.Desc ⊕ List Bool) DhRealQ (DhRealR F) := fun κ z =>
   queryAdv (.inr (.inr (.inl (0, .send w)))) >>= fun _ =>
-    repeatAdvEnv (.inr (.inr (.inr (.release 0)))) m κ z
+    TypedPush.repeatPushProbeEnv (.inr (.inr (.inr (.release 0)))) m κ z
 
 private theorem fkeGroup_backdoor_support (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (b : KeBackdoor) (sP : KeGroupState F)
@@ -555,7 +426,7 @@ private theorem fkeGroup_backdoor_support (F : DecodablePrimeOrderGroupFamily)
   exact (PMF.mem_support_pure_iff _ _).mp hy
 
 private abbrev DhSched (F : DecodablePrimeOrderGroupFamily) : Type :=
-  Sched 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F) DhRealQ (DhRealR F)
+  UCSched 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F) DhRealQ (DhRealR F)
 
 private theorem runNone_dhSim_duplex {F : DecodablePrimeOrderGroupFamily}
     {gen : ℕ → ProbComp F.Desc} {κ f : ℕ} {ts : DhSched F}
@@ -579,9 +450,11 @@ private theorem runNone_dhSim_duplex {F : DecodablePrimeOrderGroupFamily}
             ({ exps := some e, auth := auth' } : DhSimState)))).eval.support →
       RunNone (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ) f
         (ts'.stepNode (TypedPush.ucWiring _ _ _ _ _ _ _) .adv x.1)
-        (mkUcState (some ⟨.inr (.inr (.inr a)), cont⟩) x.2 sP)) :
+        (ucSysState (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ
+          (some ⟨.inr (.inr (.inr a)), cont⟩) x.2 sP)) :
     RunNone (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ) (f + 4) ts
-      (mkUcState sE (.idle { exps := ox, auth := auth }) sP) := by
+      (ucSysState (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ
+        sE (.idle { exps := ox, auth := auth }) sP) := by
   rw [show f + 4 = ((f + 1) + 2) + 1 by omega]
   refine runNone_env_adv hr ht henv fun _ hr1 ht1 =>
     runNone_adv_net hr1 ht1 rfl fun y hy ts2 hr2 ht2 => ?_
@@ -612,7 +485,7 @@ private theorem runNone_dhSim_duplex {F : DecodablePrimeOrderGroupFamily}
       ((TypedPush.runFrom (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ) f
         (ts2.stepNode (TypedPush.ucWiring _ _ _ _ _ _ _) .adv x.1) st).eval).map
           (fun r => r.1.output))
-    (mkUcState_updAdv _ _ x.2 sP)).trans (hnext e ts2 x hr2 hx')
+    (TypedPush.ucSysState_updateAdv _ _ _ _ _ _ _ x.2 sP)).trans (hnext e ts2 x hr2 hx')
 
 private theorem runNone_dhSim_release_loop (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
@@ -622,8 +495,8 @@ private theorem runNone_dhSim_release_loop (F : DecodablePrimeOrderGroupFamily)
       (sP : KeGroupState F), Ready ts → ts.token = .env (.deliver ⟨.advReply, prevR⟩) →
       F.isElem (sP.desc, w) = true → sP.ke.req1 = false →
       RunNone (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ) (8 * m) ts
-        (mkUcState (some ⟨.inr prevQ, fun _ =>
-            repeatAdvEnv (.inr (.inr (.inr (.release 0)))) m κ z⟩)
+        (ucSysState (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ (some ⟨.inr prevQ, fun _ =>
+            TypedPush.repeatPushProbeEnv (.inr (.inr (.inr (.release 0)))) m κ z⟩)
           (.idle { exps := some e,
                    auth := { secParam := κ, slot0 := { msg := some w, released := rel0 } } }) sP)
   | 0, _, _, _, _, _, _, hr, _, _, _ => by simp [RunNone, TypedPush.runFrom_zero, hr.1]
@@ -651,12 +524,9 @@ theorem eval_run_fkeGroup_dhSim_corruptRelease_timeout (F : DecodablePrimeOrderG
     {fuel : ℕ} (hfuel : fuel ≤ 4 + 8 * m) :
     (TypedPush.run (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0}
       (dhCorruptReleaseEnv F w m) κ) z fuel).eval = PMF.pure none := by
-  refine eval_run_eq_pure_none_of_le _ z hfuel ?_
-  rw [TypedPush.eval_run, TypedPush.eval_init_ucTypedPushSystem, PMF.bind_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun sA hsA => ?_
+  refine TypedPush.eval_run_eq_pure_none_of_le _ z hfuel ?_
+  refine TypedPush.eval_run_ucTypedPushSystem_eq_pure_of_init fun sA hsA sP hsP => ?_
   obtain rfl : sA = { auth := { secParam := κ } } := (PMF.mem_support_pure_iff _ _).mp hsA
-  rw [PMF.bind_map]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun sP hsP => ?_
   have hinit : ((fkeGroup F gen).init κ {0}).eval = (gen κ).eval.bind fun d =>
       PMF.pure { desc := d, ke := { secParam := κ, external := true, key := none } } := by
     simp only [fkeGroup, (Finset.singleton_nonempty (0 : Fin 2)).ne_empty, ↓reduceIte,
@@ -667,8 +537,7 @@ theorem eval_run_fkeGroup_dhSim_corruptRelease_timeout (F : DecodablePrimeOrderG
   supp_cases hsP' with ⟨d, hd, hsd⟩
   obtain rfl : sP = ({ desc := d, ke := { secParam := κ, external := true, key := none } } :
       KeGroupState F) := (PMF.mem_support_pure_iff _ _).mp hsd
-  dsimp only [Function.comp_apply]
-  rw [show 4 + 8 * m = 8 * m + 4 by omega]
+  rw [ProbComp.eval_map, show 4 + 8 * m = 8 * m + 4 by omega]
   refine runNone_dhSim_duplex (rep := .inl none)
     (auth' := { secParam := κ, slot0 := { msg := some w, released := false } })
     (qs := fun _ => []) ⟨rfl, rfl⟩ rfl rfl rfl
@@ -693,25 +562,35 @@ theorem advantage_dh_typedPush_corruptRelease_eq_one (F : DecodablePrimeOrderGro
         (dhSim F) {0} (dhCorruptReleaseEnv F w m) κ) z fuel).eval = 1 := by
   have hZ : OracleComp.IsQueryBounded (dhCorruptReleaseEnv F w m κ z) (m + 1) :=
     ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-      isQueryBounded_repeatAdvEnv _ m κ z).mono (by omega)
-  have hreal : (TypedPush.exec (ucTypedPushSystem (dhReal F gen)
-      (dummyAdversary 2 DhRealQ (DhRealR F)) {0} (dhCorruptReleaseEnv F w m) κ) z fuel).eval =
+      TypedPush.repeatPushProbeEnv_isQueryBounded _ m κ z).mono (by omega)
+  let M := execMachine (dhReal F gen) (dummyAdversary 2 DhRealQ (DhRealR F)) κ {0}
+  have hrep : ∀ k (s : M.State), (Machine.closeEval (M.runFrom
+      (TypedPush.repeatPushProbeEnv (.inr (.inr (.inr (.release 0)))) k κ z) s)).map Prod.fst =
       PMF.pure true := by
-    rw [TypedPush.eval_exec_ucTypedPushSystem _ (dummyAdversary 2 DhRealQ (DhRealR F)) {0} _ κ z
+    intro k
+    induction k with
+    | zero =>
+      intro s
+      simp only [TypedPush.repeatPushProbeEnv, Machine.runFrom_pure, Machine.closeEval_pure,
+        PMF.pure_map]
+    | succ k ih =>
+      intro s
+      dsimp only [TypedPush.repeatPushProbeEnv, queryAdv]
+      rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
+      exact PMF.bind_eq_pure_of_forall_mem_support fun y _ => ih y.2
+  have hreal : (TypedPush.run (ucTypedPushSystem (dhReal F gen)
+      (dummyAdversary 2 DhRealQ (DhRealR F)) {0} (dhCorruptReleaseEnv F w m) κ) z fuel).eval =
+      PMF.pure (some true) := by
+    rw [TypedPush.eval_run_ucTypedPushSystem _ (dummyAdversary 2 DhRealQ (DhRealR F)) {0} _ κ z
       (extBounded_of_total hZ) (Machine.isExtQueryBounded_id _) hlo,
       exec, Machine.eval_run_eq_bind_closeEval]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
+    refine (congrArg (PMF.map some) (PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_)).trans
+      (PMF.pure_map _ _)
     dsimp only [dhCorruptReleaseEnv, queryAdv]
     rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-    exact PMF.bind_eq_pure_of_forall_mem_support fun y _ =>
-      closeEval_runFrom_repeatAdvEnv _ _ m κ z y.2
-  have hideal : (TypedPush.exec (ucTypedPushSystem (fkeGroup F gen).toProtocol
-      (dhSim F) {0} (dhCorruptReleaseEnv F w m) κ) z fuel).eval = PMF.pure false := by
-    rw [TypedPush.eval_exec,
-      eval_run_fkeGroup_dhSim_corruptRelease_timeout F gen w m κ z hw hhi, PMF.pure_map]
-    rfl
-  rw [hreal, hideal, ← NNReal.coe_inj, Game.coe_advantage]
-  simp [Game.succProbability]
+    exact PMF.bind_eq_pure_of_forall_mem_support fun y _ => hrep m y.2
+  exact TypedPush.advantage_typedPushGame_of_eval_run_eq_pure hreal
+    (eval_run_fkeGroup_dhSim_corruptRelease_timeout F gen w m κ z hw hhi)
 
 end Sharpness
 
@@ -748,7 +627,7 @@ private example :
     let gen : ℕ → ProbComp d23Family.Desc := fun _ => pure ()
     let A := dummyAdversary 2 DhRealQ (DhRealR d23Family)
     let Z : Environment 2 KeGroupInput (d23Family.Desc ⊕ List Bool) DhRealQ (DhRealR d23Family) :=
-      repeatAdvEnv (.inr (.inl ())) 1
+      TypedPush.repeatPushProbeEnv (.inr (.inl ())) 1
     let rR := TypedPush.run (ucTypedPushSystem (dhReal d23Family gen) A {0} Z 2) [] 5
     let rI := TypedPush.run (ucTypedPushSystem (fkeGroup d23Family gen).toProtocol
       (compSim (dhSim d23Family) A) {0} Z 2) [] 9
@@ -763,7 +642,8 @@ private example :
   have hA : (A 2 {0}).IsBounded 1 := by
     simpa only [Polynomial.eval_one] using
       dummyAdversary_polyBounded 2 DhRealQ (DhRealR d23Family) 2 {0}
-  have hZ : OracleComp.IsQueryBounded (Z 2 []) 1 := isQueryBounded_repeatAdvEnv _ 1 2 []
+  have hZ : OracleComp.IsQueryBounded (Z 2 []) 1 :=
+    TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 2 []
   have hgen : (gen 2).IsQueryBounded 0 := .pure () 0
   have hAe : (A 2 {0}).IsExtQueryBounded 1 := hA.isExtQueryBounded
   exact ⟨dhSource_eligible_dummy d23Family Decoder.unit,
@@ -783,9 +663,9 @@ private example :
     let w := F.encode d23 (F.generator d23)
     let A := dummyAdversary 2 DhRealQ (DhRealR F)
     (TypedPush.run (ucTypedPushSystem (dhReal F gen) A ∅
-      (repeatAdvEnv (.inr (.inl ())) 2) 0) [] 8).eval = PMF.pure none ∧
+      (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 2) 0) [] 8).eval = PMF.pure none ∧
     (TypedPush.run (ucTypedPushSystem (dhReal F gen) A ∅
-      (repeatAdvEnv (.inr (.inl ())) 2) 0) [] 9).eval = PMF.pure (some true) ∧
+      (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 2) 0) [] 9).eval = PMF.pure (some true) ∧
     Game.advantage (TypedPush.exec (ucTypedPushSystem (dhReal F gen) A {0}
         (dhCorruptReleaseEnv F w 1) 0) [] 9).eval
       (TypedPush.exec (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0}
@@ -800,8 +680,8 @@ private example :
     rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst hd
     exact schnorrDecodableGroups.isElem_encode d23 _
-  exact ⟨eval_run_dummy_repeatAdvEnv_timeout _ ∅ _ 2 0 [] (by decide),
-    eval_run_dummy_repeatAdvEnv_decide _ ∅ _ 2 0 [] (by decide),
+  exact ⟨(TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).1 8 (by decide),
+    (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).2 9 (by decide),
     advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 1 0 [] hw (by decide) (by decide),
     advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 2 0 [] hw (by decide) (by decide)⟩
 

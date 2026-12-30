@@ -12,16 +12,16 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Type
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.TypedPush
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
@@ -46,7 +46,7 @@ equivalence with Canetti's ITM UC model [Canetti2020] is claimed.
   for general adversaries.
 * **Completeness and sharpness:** `dhOtpHonestDeliverEnv` delivers any valid encoded group element
   at `fuel ≥ ucPullBridgeFuel 7 1 = 29`; `advantage_dhOtp_typedPush_outerFuel_eq_one` gives
-  advantage `1` at `3 ≤ fuel ≤ 4` on `repeatAdvEnv (.inr (.outer ())) 1`.
+  advantage `1` at `3 ≤ fuel ≤ 4` on `TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1`.
 
 ## Main definitions and results
 
@@ -397,77 +397,31 @@ private theorem keGroupAdapterSim_isBounded (F : DecodablePrimeOrderGroupFamily)
     | .inr (.inr (.inl (_, .key))) | .inr (.inr (.inr _)) =>
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)⟩
 
-private theorem isExtQueryBounded_padSimCleanWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool))
-    (κ : ℕ) (C : Finset (Fin 2)) : (padSimCleanWith P gen κ C).IsExtQueryBounded 4 := fun q s => by
-  rcases q with _ | ⟨⟩ | ⟨j, a⟩
-  · exact .pure _ 4
-  · exact .pure _ 4
-  · dsimp only [padSimCleanWith, padSimWith, StateT.run]
-    let fB := if (1 : Fin 2) ∈ C then 2 else 0
-    let lB := if (1 : Fin 2) ∈ C then 1 else 3
-    refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)).bind fun st => ?_).mono
-      (show 1 + (fB + (0 + (0 + (lB + 0)))) ≤ 4 by
-        dsimp only [fB, lB]
-        split_ifs <;> omega)
-    have hfetch : ProbOracleComp.IsQueryBounded
-        (padFetch (((s.clean P κ C).observe C st).needsCt C st && decide ((1 : Fin 2) ∈ C))) fB :=
-      by
-      dsimp only [padFetch, fB]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, decide_true, Bool.and_true, ↓reduceIte]
-        split_ifs
-        · exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-            (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-        · exact .pure _ 2
-      · simp only [h1, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-        exact .pure _ 0
-    refine hfetch.bind fun _ => (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.sample _).bind fun y =>
-        ((ext_of_total (isQueryBounded_queryNetAll _)).mono ?_).bind fun _ => .pure _ 0
-    dsimp only [PadSimState.flush, lB]
-    by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-      cases y.2.ke.out0 <;> cases y.2.due <;> cases y.2.ke.key <;> cases y.2.auth.slot.msg <;>
-      simp [h0, h1]
-
 /-- Every activation of `dhOtpSim F desc κ C` makes at most `12` external queries (`≤ 3` from
 `hetMultiHybridSim` times `≤ 4` from `padSimCleanWith`), with no `orderBits` assumption. -/
 theorem isExtQueryBounded_dhOtpSim (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) : (dhOtpSim F desc κ C).IsExtQueryBounded 12 := by
-  have hlift : ∀ {ι : Type} {E : ι → Type} {σ γ : Type} (q₀ : ι) (f : E q₀ → γ) (s₀ : σ),
-      ProbOracleComp.IsQueryBounded ((StateT.lift (f <$> ProbOracleComp.query q₀)).run s₀) 3 :=
-    fun q₀ f s₀ => (ext_of_total (ProbOracleComp.isQueryBounded_run_lift_map_query q₀ f s₀)).mono
-      (by omega)
   have hsub : ∀ j, (dhOtpSubSim F desc j κ C).IsExtQueryBounded 3 := fun j => by
     fin_cases j
-    · refine Machine.IsExtQueryBounded.comp (qA := 3) (qP := 1) (fun q'' s'' => ?_)
+    · exact Machine.IsExtQueryBounded.comp (qA := 3) (qP := 1)
+        ((hybridSim_isExtQueryBounded (isExtQueryBounded_dhSim F κ C)).mono (by decide))
         (keGroupAdapterSim_isBounded F desc κ C).isExtQueryBounded
-      rcases q'' with p | u | d
-      · exact hlift _ _ _
-      · exact hlift _ _ _
-      · refine OracleComp.IsCostBounded.interpret (cost := Sum.elim (fun _ => 0) (fun _ => 1))
-          (fun | Sum.inl k => .query (Sum.inl k)
-               | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-                   (ProbOracleComp.IsQueryBounded.query _)) ?_
-        let sD : (dhSim F κ C).State := s''
-        change OracleComp.IsCostBounded _
-          (((fun r => Sum.inr (Sum.inr r)) <$> (dhSim F κ C).handle d).run sD) 3
-        rw [StateT.run_map]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isExtQueryBounded_dhSim F κ C d sD)
     · exact (Machine.isExtQueryBounded_id _).mono (by omega)
   have hM : (hetMultiHybridSim (In := SmtInput) (Out := List Bool) (NetQ := Unit) (NetR := Unit)
       (dhOtpSubSim F desc) κ C).IsExtQueryBounded 3 := by
     rw [hetMultiHybridSim_eq_pkg]
     rintro (p | u | ⟨j, q''⟩) s'
-    · exact hlift _ _ _
-    · exact hlift _ _ _
+    · exact (ext_of_total (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s')).mono (by omega)
+    · exact (ext_of_total (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s')).mono (by omega)
     · exact OracleComp.IsCostBounded.interpret (cost := Sum.elim (fun _ => 0) (fun _ => 1))
         (fun | Sum.inl k => .query (Sum.inl k)
              | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
                  (ProbOracleComp.IsQueryBounded.query _))
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hsub j q'' (s' j)))
-  exact hM.comp (isExtQueryBounded_padSimCleanWith (PadScheme.group F desc)
-    (sampleGroupKey F desc) κ C)
+  exact hM.comp ((padSimCleanWith_isExtQueryBounded_iff (PadScheme.group F desc)
+    (sampleGroupKey F desc) κ C 4).mpr (by
+      dsimp only [padSimExtBound]
+      split_ifs <;> omega))
 
 variable (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc) {AdvQ AdvR : Type}
   {A : ExecAdversary 2 SmtInput (List Bool) DhOtpNetQ (DhOtpNetR F) AdvQ AdvR}
@@ -841,47 +795,39 @@ theorem eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true (m z : List Boo
 end HonestRun
 
 /-- **Equal-fuel timeout separation for `dhOtpProtocol` (`3 ≤ fuel ≤ 4`):** on
-`repeatAdvEnv (.inr (.outer ())) 1`, `dhOtpSim` answers locally in `3` steps (deciding `true`),
-while `dhOtpProtocol` with `dummyAdversary` needs `5 = ucPullBridgeFuel 1 1` steps and times out at
-`fuel ≤ 4` (returning `false`), giving exact advantage `1` for every `C`. -/
+`TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1`, `dhOtpSim` answers locally in `3` steps
+(deciding `true`), while `dhOtpProtocol` with `dummyAdversary` needs `5 = ucPullBridgeFuel 1 1`
+steps and times out at `fuel ≤ 4` (returning `false`), giving exact advantage `1` for every `C`. -/
 theorem advantage_dhOtp_typedPush_outerFuel_eq_one (F : DecodablePrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool) {fuel : ℕ}
     (hlo : 3 ≤ fuel) (hhi : fuel ≤ 4) :
     Game.advantage (TypedPush.exec (ucTypedPushSystem (dhOtpProtocol F desc)
         (dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)) C
-        (repeatAdvEnv (.inr (.outer ())) 1) κ) z fuel).eval
+        (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) κ) z fuel).eval
       (TypedPush.exec (ucTypedPushSystem (fsmt (PadScheme.group F desc).msgDom).toProtocol
-        (dhOtpSim F desc) C (repeatAdvEnv (.inr (.outer ())) 1) κ) z fuel).eval = 1 := by
-  have hreal : (TypedPush.exec (ucTypedPushSystem (dhOtpProtocol F desc)
+        (dhOtpSim F desc) C (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) κ) z fuel).eval =
+      1 := by
+  have hreal : (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc)
       (dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)) C
-      (repeatAdvEnv (.inr (.outer ())) 1) κ) z fuel).eval = PMF.pure false := by
-    rw [TypedPush.eval_exec, eval_run_dummy_repeatAdvEnv_timeout _ C _ 1 κ z hhi, PMF.pure_map]
-    rfl
-  rw [dhOtpSim, hetMultiHybridSim_eq_pkg]
-  let Si := ucTypedPushSystem (fsmt (PadScheme.group F desc).msgDom).toProtocol
-    (compSim (padSimCleanWith (PadScheme.group F desc) (sampleGroupKey F desc))
-      (pkgMultiHybridSim (hetReplyPkg 2 padSubOut (dhOtpSubNetR F))
-        (hetReplyPkg 2 padSubOut padSubBackR) (dhOtpSubSim F desc)))
-    C (repeatAdvEnv (.inr (.outer ())) 1) κ
-  have h3 : (TypedPush.run Si z 3).eval = PMF.pure (some true) := by
-    rw [TypedPush.eval_run, TypedPush.eval_init_ucTypedPushSystem, PMF.bind_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨sM, sP⟩ _ => ?_
-    rw [PMF.bind_map]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun f _ => ?_
-    dsimp only [Function.comp_apply]
-    rw [TypedPush.runFrom_succ_env_of_pure Si 2 rfl rfl rfl,
-      TypedPush.runFrom_succ_node_of_pure Si 1 rfl rfl (Finset.notMem_empty _) rfl,
-      TypedPush.runFrom_succ_env_of_pure Si 0 rfl rfl rfl,
-      TypedPush.runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-    rfl
-  have hi1 : (TypedPush.exec Si z fuel).eval true = 1 :=
-    le_antisymm (PMF.coe_le_one _ _)
-      ((by simp [h3] : (1 : ℝ≥0∞) = (TypedPush.run Si z 3).eval (some true)).le.trans
-        ((TypedPush.eval_run_some_mono Si z hlo true).trans_eq
-          (TypedPush.eval_typedPushGame_true Si z fuel).symm))
-  have hideal : (TypedPush.exec Si z fuel).eval = PMF.pure true := PMF.ext_bool (by simpa using hi1)
-  rw [hreal, hideal, ← NNReal.coe_inj, Game.coe_advantage]
-  simp [Game.succProbability]
+      (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) κ) z fuel).eval = PMF.pure none :=
+    (TypedPush.eval_run_repeatPushProbeEnv_dummy (dhOtpProtocol F desc) C
+      (.inr (.outer ())) κ z 1).1 fuel (by
+        rw [ucPullBridgeFuel]
+        omega)
+  have hideal : (TypedPush.run (ucTypedPushSystem (fsmt (PadScheme.group F desc).msgDom).toProtocol
+      (dhOtpSim F desc) C (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) κ) z fuel).eval =
+      PMF.pure (some true) := by
+    rw [dhOtpSim, hetMultiHybridSim_eq_pkg]
+    refine (TypedPush.eval_run_repeatPushProbeEnv_of_reply _ _ C
+      (.inr (.outer ()) : DhOtpRealQ) κ z 1 ?_).2 fuel (by
+        rw [ucPullBridgeFuel]
+        omega)
+    rintro ⟨sM, sP⟩
+    exact ⟨.inr (.inl ()), (sM, sP.clean (PadScheme.group F desc) κ C), by
+      uc_norm [compSim, Machine.comp, pkgMultiHybridSim, pkgMultiHybridSimMachine,
+        padSimCleanWith, padSimWith, StateT.run, StateT.lift, bind_pure_comp, outerReply]⟩
+  simpa only [TypedPush.typedPushGame, Option.getD_none, Option.getD_some, Bool.false_eq_true,
+    ↓reduceIte] using TypedPush.advantage_typedPushGame_of_eval_run_eq_pure hreal hideal
 
 end CompletenessAndSharpness
 
@@ -923,16 +869,17 @@ private example :
     (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc) A ∅
       (dhOtpHonestDeliverEnv F m) 0) [] 0).eval = PMF.pure none ∧
     Game.advantage (TypedPush.exec (ucTypedPushSystem (dhOtpProtocol F desc) A ∅
-        (repeatAdvEnv (.inr (.outer ())) 1) 0) [] 4).eval
+        (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 4).eval
       (TypedPush.exec (ucTypedPushSystem (fsmt (PadScheme.group F desc).msgDom).toProtocol
-        (dhOtpSim F desc) ∅ (repeatAdvEnv (.inr (.outer ())) 1) 0) [] 4).eval = 1 ∧
+        (dhOtpSim F desc) ∅
+        (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 4).eval = 1 ∧
     (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F desc) A ∅
-      (repeatAdvEnv (.inr (.outer ())) 1) 0) [] 5).eval = PMF.pure (some true) :=
+      (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 5).eval = PMF.pure (some true) :=
   ⟨eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true _ _ 0 _ []
       (schnorrDecodableGroups.isElem_encode d23 _) (by decide),
     TypedPush.eval_run_zero _ [],
     advantage_dhOtp_typedPush_outerFuel_eq_one _ _ ∅ 0 [] (by decide) (by decide),
-    eval_run_dummy_repeatAdvEnv_decide _ ∅ _ 1 0 [] (by decide)⟩
+    (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 1).2 5 (by decide)⟩
 
 /-- Closed witness on `d23Fam` (`orderBits = 4`, `Decoder.unit`): strict-PPT `dhOtpSim`, steady
 dummy adversary, sampling budgets, zero-timeout completion, and corrupted equality at `C = {0}`. -/
@@ -940,7 +887,7 @@ private example :
     let desc : ℕ → d23Fam.Desc := fun _ => ()
     let A := dummyAdversary 2 DhOtpRealQ (DhOtpRealR d23Fam)
     let Z : Environment 2 SmtInput (List Bool) DhOtpRealQ (DhOtpRealR d23Fam) :=
-      repeatAdvEnv (.inr (.outer ())) 1
+      TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1
     let rR := TypedPush.run (ucTypedPushSystem (dhOtpProtocol d23Fam desc) A {0} Z 0) [] 5
     let rI := TypedPush.run (ucTypedPushSystem
       (fsmt (PadScheme.group d23Fam desc).msgDom).toProtocol
@@ -955,7 +902,8 @@ private example :
   have hord : ∀ d : d23Fam.Desc, (Encoding.encNat (d23Fam.order d)).length ≤ 4 :=
     fun _ => show (Encoding.encNat 11).length ≤ 4 by decide
   have hA : (A 0 {0}).IsBounded 1 := Machine.isBounded_id _
-  have hZ : OracleComp.IsQueryBounded (Z 0 []) 1 := isQueryBounded_repeatAdvEnv _ 1 0 []
+  have hZ : OracleComp.IsQueryBounded (Z 0 []) 1 :=
+    TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 0 []
   have hAe : (A 0 {0}).IsExtQueryBounded 1 := hA.isExtQueryBounded
   exact ⟨isPPT_dhOtpSim d23Fam Decoder.unit (.const ()),
     steadyAdversaryAdmissible_dummy 2 (dhOtpRealPort d23Fam Decoder.unit),

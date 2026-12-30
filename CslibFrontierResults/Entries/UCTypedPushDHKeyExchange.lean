@@ -42,9 +42,9 @@ register_result "uc-typedpush-dh-key-exchange" where
     and inheriting DhAdversaryAdmissible plus AdversaryCap for general dhSource adversaries), and \
     an equal-fuel corrupted-sender timeout separation of advantage 1 for \
     ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m (refuting tS = 2 at m = 2). Companion theorems \
-    give exactness of ucPullBridgeFuel k 1 = 4 * k + 1, zero-timeout completion, and reachable-run \
-    sampling budgets (uniform orderBits across F.Desc required only on the ideal side, inherited \
-    from dhSim_isBounded)."
+    give zero-timeout completion and reachable-run sampling budgets (uniform orderBits across \
+    F.Desc required only on the ideal side, inherited from dhSim_isBounded); exactness of \
+    ucPullBridgeFuel k 1 = 4 * k + 1 follows from TypedPush.eval_run_repeatPushProbeEnv_dummy."
 
 register_result "uc-typedpush-dh-otp-channel" where
   title := "Pull-bridge-embedded UC.TypedPush realization of the composed Diffie-Hellman and \
