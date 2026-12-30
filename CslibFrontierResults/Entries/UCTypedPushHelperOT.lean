@@ -23,11 +23,6 @@ register_result "uc-typedpush-helper-ot" where
   theorems := [
     Cslib.Crypto.Protocols.UC.HelperOT.isExtQueryBounded_compSim_helperOTSim,
     Cslib.Crypto.Protocols.UC.HelperOT.isExtQueryBounded_hybridSim_helperOTSim,
-    Cslib.Crypto.Protocols.UC.HelperOT.isQueryBounded_run_helperOT_typedPush,
-    Cslib.Crypto.Protocols.UC.HelperOT.isQueryBounded_run_fot_helperOTSim_typedPush,
-    Cslib.Crypto.Protocols.UC.HelperOT.isQueryBounded_run_fot_compSim_helperOTSim_typedPush,
-    Cslib.Crypto.Protocols.UC.HelperOT.eval_run_fot_helperOTSim_typedPush_none_eq_zero,
-    Cslib.Crypto.Protocols.UC.HelperOT.eval_run_fot_compSim_helperOTSim_typedPush_none_eq_zero,
     Cslib.Crypto.Protocols.UC.HelperOT.eval_exec_helperOT_dummy_typedPush_eq,
     Cslib.Crypto.Protocols.UC.HelperOT.eval_exec_helperOT_compSim_typedPush_eq,
     Cslib.Crypto.Protocols.UC.HelperOT.helperOT_dummy_typedPush_indistinguishableWithin_of_honest,
@@ -58,9 +53,9 @@ register_result "uc-typedpush-helper-ot" where
     otherwise, strictly below the total-call bound 4; proved tight via the interface lemma \
     helperOTSim_handle_extCostBounded_iff in HelperOT.lean), compSim (tA * helperOTSimExtQueries \
     C) and hybridSim (helperOTSim M, reusing UC.hybridSim_isExtQueryBounded with budget \
-    helperOTSimExtQueries C and zero + 1 overhead) external-query bounds, \
-    reachable-run sampling budgets, and ideal-side zero-timeout completion at ucPullBridgeFuel \
-    (real-side completion reuses eval_run_ucTypedPushSystem_none_eq_zero directly); \
+    helperOTSimExtQueries C and zero + 1 overhead) external-query bounds (reachable-run sampling \
+    budgets and zero-timeout completion reuse TypedPush.isQueryBounded_run_ucTypedPushSystem and \
+    TypedPush.eval_run_ucTypedPushSystem_none_eq_zero directly without wrapper aliases); \
     (2) dyadic-free honest-helper (2 not in C) exact zero-error PMF Bool equality, concrete \
     Game.IndistinguishableWithin lifts (per-test external-query bounds, separate real/ideal fuel \
     schedules), single-session UC.compose transfers (no call bound on the outer hybrid), and a \
@@ -69,9 +64,10 @@ register_result "uc-typedpush-helper-ot" where
     closed uniform strict-PPT IsPPT encBool output laws (transferred via \
     eval_exec_ucTypedPushSystem, not a Turing machine executing the push scheduler directly, and \
     taking explicit external-query and fuel schedules since strict-PPT eligibility supplies none); \
-    (4) dyadic-free corrupted-helper (C = {2}) 5-call separation giving advantage sum at least 1 \
-    and refuting error < 1 / 2 for any simulator with an explicit external-query bound tS once \
-    real and ideal fuels meet ucPullBridgeFuel 5 1 and ucPullBridgeFuel 5 tS; (5) honest-run \
+    (4) dyadic-free corrupted-helper (C = {2}) 5-call separation (2 party, 3 network) giving \
+    advantage sum at least 1 and refuting error < 1 / 2 for every simulator S (no query bound on \
+    S) and every ideal fuel fuelI once 17 <= fuelR (below ucPullBridgeFuel 5 1 = 21); (5) \
+    honest-run \
     completion and correctness (C = empty) on the 7-query helperOTHonestEnv (3 party, 4 network), \
     timing out below 23 and outputting some true (delivering msgs.select b) for all real fuel >= \
     23 (below ucPullBridgeFuel 7 1 = 29 since party queries bypass the adversary) and all ideal \

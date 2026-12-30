@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -45,13 +45,15 @@ results with no cited quantitative theorem and zero computational hardness assum
   external queries only. With `helperOTSimExtQueries C` (`1` if `0 ∈ C ∧ 1 ∈ C`, `3` if
   `0 ∉ C ∧ 1 ∈ C`, else `2`, below total-call bound `4`), `compSim (helperOTSim M) A` uses
   `tA * helperOTSimExtQueries C` and `hybridSim (helperOTSim M)` uses `helperOTSimExtQueries C`
-  (no `+ 1` since `1 ≤ helperOTSimExtQueries C`). Real-side completion reuses
-  `TypedPush.eval_run_ucTypedPushSystem_none_eq_zero` directly without an alias.
+  (no `+ 1` since `1 ≤ helperOTSimExtQueries C`). Reachable-run sampling budgets and zero-timeout
+  completion reuse `TypedPush.isQueryBounded_run_ucTypedPushSystem` (with
+  `helperOTProtocol_polyBounded`, `helperOTSim_polyBounded`, `fot_polyBounded`) and
+  `TypedPush.eval_run_ucTypedPushSystem_none_eq_zero` directly without wrapper aliases.
 * **Honest-helper vs. `C = {2}` boundary:** Zero-error realization and single-session `UC.compose`
   hold for `(2 : Fin 3) ∉ C`, dyadic-free and with no call bound on `ρ`. At `C = {2}`,
-  `corruptHelperEnv M b` (`5` calls) gives advantage sum `≥ 1` (refuting error `< 1 / 2`) for any
-  `tS`-external-query-bounded simulator once `fuelR ≥ ucPullBridgeFuel 5 1` and
-  `fuelI ≥ ucPullBridgeFuel 5 tS`.
+  `corruptHelperEnv M b` (`5` calls: `2` party, `3` network) gives advantage sum `≥ 1` (refuting
+  error `< 1 / 2`) for every simulator `S` (no query bound on `S`) and every ideal fuel `fuelI : ℕ`
+  once `17 ≤ fuelR` (`2 * 2 + 3 * 4 + 1 = 17`, below `ucPullBridgeFuel 5 1 = 21`).
 * **Fixed-dyadic strict-PPT layer (`#5285`):** `Profile.execCut` and closed `IsPPT encBool` lifts
   fix `(M, encM, decM)` with `∃ k, Fintype.card M = 2 ^ k` (sharp by
   `not_helperOTProtocol_isPPT_of_not_dyadic`, `not_helperOTSim_isPPT_of_not_dyadic`) and take
@@ -81,11 +83,8 @@ results with no cited quantitative theorem and zero computational hardness assum
 
 * `isExtQueryBounded_compSim_helperOTSim`, `isExtQueryBounded_hybridSim_helperOTSim`: tight
   external-query budgets for `compSim (helperOTSim M) A` and `hybridSim (helperOTSim M)` (reusing
-  `UC.hybridSim_isExtQueryBounded`).
-* `isQueryBounded_run_helperOT_typedPush`, `isQueryBounded_run_fot_helperOTSim_typedPush`,
-  `isQueryBounded_run_fot_compSim_helperOTSim_typedPush`,
-  `eval_run_fot_helperOTSim_typedPush_none_eq_zero`,
-  `eval_run_fot_compSim_helperOTSim_typedPush_none_eq_zero`: sampling budgets and ideal completion.
+  `UC.hybridSim_isExtQueryBounded`); pair with `TypedPush.isQueryBounded_run_ucTypedPushSystem` and
+  `TypedPush.eval_run_ucTypedPushSystem_none_eq_zero` directly for sampling budgets and completion.
 * `eval_exec_helperOT_dummy_typedPush_eq`, `eval_exec_helperOT_compSim_typedPush_eq`,
   `helperOT_dummy_typedPush_indistinguishableWithin_of_honest`,
   `helperOT_compSim_typedPush_indistinguishableWithin_of_honest`,
@@ -96,7 +95,8 @@ results with no cited quantitative theorem and zero computational hardness assum
   `isPPT_ideal_exec_helperOT_typedPush_execCut`, `isPPT_ideal_exec_helperOTSim_typedPush`:
   fixed-dyadic `Profile.execCut` transfer and all-corruption closed strict-PPT output laws.
 * `helperOT_typedPush_corruptHelper_advantage_sum`,
-  `not_helperOT_typedPush_indistinguishableWithin_corruptHelper`: dyadic-free `C = {2}` separation.
+  `not_helperOT_typedPush_indistinguishableWithin_corruptHelper`: dyadic-free `C = {2}` separation
+  for every simulator `S` and every ideal fuel `fuelI` once `17 ≤ fuelR`.
 * `helperOTHonestEnv_isQueryBounded`, `helperOT_typedPush_honest_run_complete`: honest-run
   correctness and completion at exact real threshold `23` and ideal `31`.
 * `helperOT_typedPush_real_fuel_sharpness`, `helperOT_typedPush_ideal_abort_fuel_sharpness`,
@@ -114,22 +114,18 @@ public section
 namespace Cslib.Crypto.Protocols.UC.HelperOT
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open TypedPush (ucTypedPushSystem ucTypedPushGame ucPullBridgeFuel run repeatPushProbeEnv)
+open TypedPush (ucTypedPushSystem ucTypedPushGame ucPullBridgeFuel run repeatPushProbeEnv
+  runFrom runFrom_zero runFrom_of_output_isSome runFrom_succ_env runFrom_succ_node
+  runFrom_succ_node_of_mem_halted runFrom_succ_node_of_pure runFrom_env_ucSysState
+  runFrom_proto_ucSysState ucSysState execSystem ucEnvComp ucEnvAction ucProtoComp PushOutcome
+  PushProtoOut PushRole)
 open scoped NNReal
 
-/-! ### 1. External-query budgets, sampling budgets, and zero-timeout completion -/
+/-! ### 1. External-query budgets -/
 
 private theorem helperOTSim_extQB (M : Type) [AddCommGroup M] [Fintype M] (κ : ℕ)
     (C : Finset (Fin 3)) : (helperOTSim M κ C).IsExtQueryBounded (helperOTSimExtQueries C) :=
   (helperOTSim_handle_extCostBounded_iff M κ C _).mpr le_rfl
-
-private theorem helperOTSim_isBounded (M : Type) [AddCommGroup M] [Fintype M] (κ : ℕ)
-    (C : Finset (Fin 3)) : (helperOTSim M κ C).IsBounded 4 := by
-  simpa only [Polynomial.eval_ofNat] using helperOTSim_polyBounded M κ C
-
-private theorem fot_isBounded (M : Type) (κ : ℕ) (C : Finset (Fin 3)) :
-    ((fot M).toProtocol κ C).IsBounded 0 := by
-  simpa only [Polynomial.eval_zero] using fot_polyBounded M κ C
 
 private theorem extQB_of_total {ι α : Type} {spec : ι → Type} {prog : ProbOracleComp spec α}
     {b : ℕ} (h : OracleComp.IsQueryBounded prog b) : ProbOracleComp.IsQueryBounded prog b :=
@@ -160,62 +156,6 @@ theorem isExtQueryBounded_hybridSim_helperOTSim {In Out NetQ NetR : Type}
   have h := hybridSim_isExtQueryBounded (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
     (helperOTSim_extQB M κ C)
   exact fun q s => (h q s).mono (max_le le_rfl h1)
-
-section RunBudgets
-
-variable {AdvQ AdvR : Type}
-  (A : ExecAdversary 3 (OTInput M) (OTOutput M) (HelperOTNetQ M) (HelperOTNetR M) AdvQ AdvR)
-  (C : Finset (Fin 3)) (Z : Environment 3 (OTInput M) (OTOutput M) AdvQ AdvR)
-  (κ : ℕ) (z : List Bool)
-
-/-- Reachable-run sampling-call budget for real `ucTypedPushSystem (helperOTProtocol M) A C Z κ`. -/
-theorem isQueryBounded_run_helperOT_typedPush {tA tZ : ℕ}
-    (hA : (A κ C).IsBounded tA) (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (helperOTProtocol M) A C Z κ) z fuel).IsQueryBounded
-      (tA + 3 + fuel * max tZ (max tA 3)) :=
-  TypedPush.isQueryBounded_run_ucTypedPushSystem
-    (by simpa only [Polynomial.eval_ofNat] using helperOTProtocol_polyBounded M κ C) hA hZ fuel
-
-/-- Reachable-run sampling-call budget for ideal `(fot M).toProtocol` with `compSim`. -/
-theorem isQueryBounded_run_fot_compSim_helperOTSim_typedPush {tA tZ : ℕ}
-    (hA : (A κ C).IsBounded tA) (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (fot M).toProtocol (compSim (helperOTSim M) A) C Z κ) z
-      fuel).IsQueryBounded (ucCompSimBound 4 tA + fuel * max tZ (ucCompSimBound 4 tA)) := by
-  simpa only [Nat.add_zero, Nat.max_zero] using TypedPush.isQueryBounded_run_ucTypedPushSystem
-    (fot_isBounded M κ C) (hA.comp (helperOTSim_isBounded M κ C)) hZ fuel
-
-/-- Zero timeout probability for ideal `(fot M).toProtocol` with `compSim (helperOTSim M) A` across
-all `C : Finset (Fin 3)` once `ucPullBridgeFuel bZ (tA * helperOTSimExtQueries C) ≤ fuel`. -/
-theorem eval_run_fot_compSim_helperOTSim_typedPush_none_eq_zero {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ (tA * helperOTSimExtQueries C) ≤ fuel) :
-    (run (ucTypedPushSystem (fot M).toProtocol (compSim (helperOTSim M) A) C Z κ) z fuel).eval
-      none = 0 :=
-  TypedPush.eval_run_ucTypedPushSystem_none_eq_zero (fot M).toProtocol (compSim (helperOTSim M) A)
-    C Z κ z hZ (isExtQueryBounded_compSim_helperOTSim M hA) hfuel
-
-end RunBudgets
-
-/-- Reachable-run sampling-call budget for ideal `(fot M).toProtocol` with `helperOTSim M`. -/
-theorem isQueryBounded_run_fot_helperOTSim_typedPush (C : Finset (Fin 3))
-    (Z : Environment 3 (OTInput M) (OTOutput M)
-      (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)) (RoutedNetR (OTOutput M) (HelperOTNetR M)))
-    (κ : ℕ) (z : List Bool) {tZ : ℕ} (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
-    (run (ucTypedPushSystem (fot M).toProtocol (helperOTSim M) C Z κ) z fuel).IsQueryBounded
-      (4 + fuel * max tZ 4) := by
-  simpa only [Nat.add_zero, Nat.max_zero] using TypedPush.isQueryBounded_run_ucTypedPushSystem
-    (fot_isBounded M κ C) (helperOTSim_isBounded M κ C) hZ fuel
-
-/-- Zero timeout probability for ideal `(fot M).toProtocol` with `helperOTSim M` across all
-`C : Finset (Fin 3)` once `ucPullBridgeFuel bZ (helperOTSimExtQueries C) ≤ fuel`. -/
-theorem eval_run_fot_helperOTSim_typedPush_none_eq_zero (C : Finset (Fin 3))
-    (Z : Environment 3 (OTInput M) (OTOutput M)
-      (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)) (RoutedNetR (OTOutput M) (HelperOTNetR M)))
-    (κ : ℕ) (z : List Bool) {bZ fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hfuel : ucPullBridgeFuel bZ (helperOTSimExtQueries C) ≤ fuel) :
-    (run (ucTypedPushSystem (fot M).toProtocol (helperOTSim M) C Z κ) z fuel).eval none = 0 :=
-  TypedPush.eval_run_ucTypedPushSystem_none_eq_zero (fot M).toProtocol (helperOTSim M) C Z κ z
-    hZ (helperOTSim_extQB M κ C) hfuel
 
 end Budgets
 
@@ -480,6 +420,132 @@ end ExecCutAndPPT
 
 /-! ### 4. Corrupted-helper (`C = {2}`) quantitative `1 / 2` separation -/
 
+private abbrev HOTQ (M : Type) := RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)
+private abbrev HOTR (M : Type) := RoutedNetR (OTOutput M) (HelperOTNetR M)
+private abbrev HOTAdv (M : Type) :=
+  ExecAdversary 3 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply (HOTQ M) (HOTR M)
+private abbrev HOTSched (M : Type) :=
+  TypedPush.UCSched 3 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply (HOTQ M) (HOTR M)
+private noncomputable abbrev HOTSys (M : Type) [AddCommGroup M] (S : HOTAdv M) (κ : ℕ) (b : Bool) :=
+  ucTypedPushSystem (fot M).toProtocol S {2} (corruptHelperEnv M b) κ
+private noncomputable abbrev HOTSt (M : Type) [AddCommGroup M] (S : HOTAdv M) (κ : ℕ) (b : Bool) :=
+  TypedPush.SystemState (HOTSys M S κ b)
+
+private def NetEnv {M : Type}
+    (sE : Option (TypedPush.UCEnvCont 3 (OTInput M) (OTOutput M) (HOTQ M) (HOTR M))) : Prop :=
+  sE = none ∨ ∃ (qA : HOTQ M) (k : HOTR M → ProbOracleComp (netSpec (HOTQ M) (HOTR M)) Bool),
+    sE = some ⟨.inr qA, fun r => liftNet (k r)⟩
+
+private def SafeTok {M : Type} :
+    TypedPush.ActiveToken (TypedPush.ucEnvSig 3 (OTInput M) (OTOutput M) (HOTQ M) (HOTR M))
+      (TypedPush.ucNodeSig 3 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply
+        (HOTQ M) (HOTR M)) → Prop
+  | .env (.start _) | .node .proto ⟨.partyQuery, _⟩ => False
+  | _ => True
+
+private theorem ucProtoComp_fot_corruptHelper_net {M : Type} (κ : ℕ)
+    (rq : RoutedNetQ 3 (OTInput M) OTBackdoor) (m : Option (OTMessages M)) (d a : Bool) :
+    ∃ r m' d' a', ∀ b : Bool,
+      (TypedPush.ucProtoComp (fot M).toProtocol κ {2}).handle ⟨.netQuery, rq⟩
+        ⟨m, some b, d, a⟩ = pure (.emit .netReply r, ⟨m', some b, d', a'⟩) := by
+  rcases rq with ⟨i, _⟩ | (_ | _ | _) <;> rcases m with _ | msgs <;> cases d <;> cases a
+  all_goals try fin_cases i
+  all_goals exact ⟨_, _, _, _, fun _ => by
+    uc_norm [TypedPush.ucProtoComp, corruptRouter, routeNet, fot, IdealFunctionality.toProtocol,
+      fotInput, UC.fot, OTState.status, StateT.run, Functor.map, StateT.map, Finset.mem_singleton,
+      Fin.reduceEq, Option.isSome_none, Option.isSome_some, Bool.false_and, Bool.true_and,
+      Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    rfl⟩
+
+private theorem runFrom_ideal_corruptHelper_eq {M : Type} [AddCommGroup M] (S : HOTAdv M)
+    (κ m : ℕ) (ts₁ ts₂ : HOTSched M) (st₁ : HOTSt M S κ false) (st₂ : HOTSt M S κ true)
+    (ho : ts₁.output = ts₂.output) (ht : ts₁.token = ts₂.token) (hh : ts₁.halted = ts₂.halted)
+    (hsafe : SafeTok ts₁.token) (he : st₁.env = st₂.env) (ha : st₁.node .adv = st₂.node .adv)
+    (hE : NetEnv st₁.env) (hP : ∃ msgs d a, st₁.node .proto = ⟨msgs, some false, d, a⟩ ∧
+      st₂.node .proto = ⟨msgs, some true, d, a⟩) :
+    (fun x => x.fst.output) <$> runFrom _ m ts₁ st₁ =
+      (fun x => x.fst.output) <$> runFrom _ m ts₂ st₂ := by
+  let rec hadvNet : ∀ (p : ProbOracleComp (netSpec (HOTQ M) (HOTR M)) Bool),
+      advance (liftNet (n := 3) (In := OTInput M) (Out := OTOutput M) p) =
+        (fun | .done a => .done a | .wait q c => .wait (.inr q) fun r => liftNet (c r)) <$>
+          advance p
+    | .pure _ => rfl
+    | .liftBind (.inl _) c =>
+      (bind_congr fun a => hadvNet (c a)).trans (map_bind (m := ProbComp) _ _ _).symm
+    | .liftBind (.inr _) _ => rfl
+  induction m generalizing ts₁ ts₂ st₁ st₂ with
+  | zero => simp [runFrom_zero, ho]
+  | succ m ih =>
+    cases h1 : ts₁.output with
+    | some _ => simp [runFrom_of_output_isSome, h1, ho.symm.trans h1]
+    | none =>
+      have h2 := ho.symm.trans h1
+      cases ht1 : ts₁.token with
+      | env d =>
+        rw [runFrom_succ_env _ m h1 ht1, runFrom_succ_env _ m h2 (ht.symm.trans ht1), map_bind,
+          map_bind, ← he]
+        rcases d with _ | ⟨_ | _, msg⟩ | _
+        on_goal 1 => exact (ht1 ▸ hsafe).elim
+        all_goals rcases hE with h0 | ⟨qA, k, h0⟩
+        all_goals rw [h0]
+        on_goal 4 =>
+          simp only [HOTSys, ucTypedPushSystem, execSystem, ucEnvComp, hadvNet, bind_map_left]
+          exact bind_congr fun
+            | .done _ => by simp [ucEnvAction, runFrom_of_output_isSome]
+            | .wait q c => ih _ _ _ _ ho rfl hh trivial rfl ha (.inr ⟨q, c, rfl⟩) hP
+        all_goals simp [HOTSys, ucTypedPushSystem, execSystem, ucEnvComp, runFrom_of_output_isSome]
+      | node i inp =>
+        have ht2 := ht.symm.trans ht1
+        by_cases hmem : i ∈ ts₁.halted
+        · rw [runFrom_succ_node_of_mem_halted _ m h1 ht1 hmem,
+            runFrom_succ_node_of_mem_halted _ m h2 ht2 (hh ▸ hmem)]
+          exact ih _ _ _ _ ho rfl hh trivial he ha hE hP
+        · cases i with
+          | adv =>
+            rw [runFrom_succ_node _ m h1 ht1 hmem, runFrom_succ_node _ m h2 ht2 (hh ▸ hmem),
+              map_bind, map_bind]
+            refine (congrArg (· >>= _) (congrArg _ ha)).trans (bind_congr fun ⟨out, _⟩ => ?_)
+            dsimp only [Prod.fst, Prod.snd]
+            cases out
+            on_goal 1 => rename_i port _
+            on_goal 1 => cases port
+            all_goals refine ih _ _ _ _ ?_ ?_ ?_ ?_ he ?_ hE ?_ <;>
+              first | exact ho | rfl | trivial | simp [hh]
+          | proto =>
+            rcases inp with ⟨_ | _, msg⟩
+            · exact (ht1 ▸ hsafe).elim
+            · obtain ⟨msgs, d, a, hs1, hs2⟩ := hP
+              obtain ⟨r, m', d', a', hp⟩ := ucProtoComp_fot_corruptHelper_net κ msg msgs d a
+              rw [runFrom_succ_node_of_pure _ m h1 ht1 hmem (hs1 ▸ hp false),
+                runFrom_succ_node_of_pure _ m h2 ht2 (hh ▸ hmem) (hs2 ▸ hp true)]
+              refine ih _ _ _ _ ?_ ?_ ?_ ?_ he ?_ hE ⟨m', d', a', ?_, ?_⟩ <;>
+                first | exact ho | rfl | exact hh | trivial
+
+private theorem eval_exec_real_corruptHelperEnv_typedPush (M : Type) [AddCommGroup M] [Fintype M]
+    (b : Bool) (κ : ℕ) (z : List Bool) {fuelR : ℕ} (hfuelR : 17 ≤ fuelR) :
+    (TypedPush.exec (ucTypedPushSystem (helperOTProtocol M) (dummyAdversary 3 _ _) {2}
+      (corruptHelperEnv M b) κ) z fuelR).eval = PMF.pure b := by
+  have hcost : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1))))
+      (corruptHelperEnv M b κ z) 16 := by
+    dsimp only [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet,
+      ProbOracleComp.query]
+    exact .liftBind _ _ 14 fun _ => .liftBind _ _ 12 fun _ => .liftBind _ _ 8 fun _ =>
+      .liftBind _ _ 4 fun _ => .liftBind _ _ 0 fun r => by
+        rcases r with _ | (_ | _ | _ | ⟨_ | _⟩ | _) <;> exact .pure _ 0
+  rw [TypedPush.eval_exec, TypedPush.eval_run_ucTypedPushSystem_of_cost (helperOTProtocol M)
+    (dummyAdversary 3 _ _) {2} (corruptHelperEnv M b) κ z hcost
+    (Machine.isExtQueryBounded_id _) hfuelR, PMF.map_comp,
+    show (exec (helperOTProtocol M) (dummyAdversary 3 _ _) {2} (corruptHelperEnv M b) κ z).eval =
+        PMF.pure b by
+      rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+      uc_norm [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet, corruptRouter,
+        routeNet, helperOTProtocol, helperOTPartyStep, helperOTNetStep,
+        HelperOTState.effectiveToken, StateT.run, Finset.mem_singleton, Fin.reduceEq,
+        Option.isNone_none, decide_true, decide_false, ↓reduceIte, Bool.true_and, Bool.false_or,
+        Bool.not_false, Bool.not_true, Bool.false_eq_true, Bool.xor_false], PMF.pure_map]
+  rfl
+
 section CorruptHelper
 
 variable (M : Type) [AddCommGroup M] [Fintype M]
@@ -487,11 +553,10 @@ variable (M : Type) [AddCommGroup M] [Fintype M]
     (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)) (RoutedNetR (OTOutput M) (HelperOTNetR M)))
 
 /-- Corrupted-helper (`C = {2}`) separation in `ucTypedPushSystem` (dyadic-free): on
-`corruptHelperEnv M false` and `corruptHelperEnv M true`, every `tS`-external-query-bounded
-simulator `S` incurs advantage sum at least `1` once both fuels meet `ucPullBridgeFuel`. -/
-theorem helperOT_typedPush_corruptHelper_advantage_sum (κ : ℕ) (z : List Bool) {tS fuelR fuelI : ℕ}
-    (hS : (S κ {2}).IsExtQueryBounded tS)
-    (hfuelR : ucPullBridgeFuel 5 1 ≤ fuelR) (hfuelI : ucPullBridgeFuel 5 tS ≤ fuelI) :
+`corruptHelperEnv M false` and `corruptHelperEnv M true`, every simulator `S` (with no query bound)
+at every ideal fuel `fuelI : ℕ` incurs advantage sum at least `1` once `17 ≤ fuelR`. -/
+theorem helperOT_typedPush_corruptHelper_advantage_sum (κ : ℕ) (z : List Bool) {fuelR : ℕ}
+    (fuelI : ℕ) (hfuelR : 17 ≤ fuelR) :
     (1 : ℝ≥0) ≤
       Game.advantage
         (TypedPush.exec (ucTypedPushSystem (helperOTProtocol M) (dummyAdversary 3 _ _)
@@ -503,29 +568,59 @@ theorem helperOT_typedPush_corruptHelper_advantage_sum (κ : ℕ) (z : List Bool
           {2} (corruptHelperEnv M true) κ) z fuelR).eval
         (TypedPush.exec (ucTypedPushSystem (fot M).toProtocol S
           {2} (corruptHelperEnv M true) κ) z fuelI).eval := by
-  have hZ (b : Bool) := extQB_of_total (corruptHelperEnv_isQueryBounded M b κ z)
-  rw [TypedPush.eval_exec_ucTypedPushSystem (helperOTProtocol M) (dummyAdversary 3 _ _) {2}
-        (corruptHelperEnv M false) κ z (hZ false) (Machine.isExtQueryBounded_id _) hfuelR,
-      TypedPush.eval_exec_ucTypedPushSystem (fot M).toProtocol S {2}
-        (corruptHelperEnv M false) κ z (hZ false) hS hfuelI,
-      TypedPush.eval_exec_ucTypedPushSystem (helperOTProtocol M) (dummyAdversary 3 _ _) {2}
-        (corruptHelperEnv M true) κ z (hZ true) (Machine.isExtQueryBounded_id _) hfuelR,
-      TypedPush.eval_exec_ucTypedPushSystem (fot M).toProtocol S {2}
-        (corruptHelperEnv M true) κ z (hZ true) hS hfuelI]
-  exact helperOT_not_realizes_corruptHelper M S κ z
+  have hrun : (run (HOTSys M S κ false) z fuelI).eval = (run (HOTSys M S κ true) z fuelI).eval := by
+    let sP0 : ((fot M).toProtocol κ {2}).State := ({} : OTState M)
+    let sP1 : ((fot M).toProtocol κ {2}).State := ({ senderMsgs := some ⟨0, 0⟩ } : OTState M)
+    let sP2 (b : Bool) : ((fot M).toProtocol κ {2}).State := ⟨some ⟨0, 0⟩, some b, false, false⟩
+    simp only [HOTSys, TypedPush.eval_run, TypedPush.eval_init_ucTypedPushSystem,
+      show ((fot M).toProtocol κ {2}).init.eval = PMF.pure sP0 from ProbComp.eval_pure _, pmf_norm]
+    refine congrArg ((S κ {2}).init.eval.bind) (funext fun sS => ?_)
+    rw [← ProbComp.eval_map, ← ProbComp.eval_map]
+    refine congrArg ProbComp.eval ?_
+    have hP (i : Fin 3) (hi : i ∉ ({2} : Finset (Fin 3))) (x : OTInput M)
+        {s s' : ((fot M).toProtocol κ {2}).State} (h : fotInput i x s = (none, s')) :
+        (ucProtoComp (fot M).toProtocol κ {2}).handle ⟨.partyQuery, (i, x)⟩ s =
+          pure (PushOutcome.emit PushProtoOut.partyReply none, s') := by
+      uc_norm [ucProtoComp, corruptRouter, hi, fot, IdealFunctionality.toProtocol, StateT.run,
+        ↓reduceIte, h]
+    let hn := Finset.notMem_empty (α := PushRole) .proto
+    have hE (b) := @runFrom_env_ucSysState _ _ _ _ _ _ _ (fot M).toProtocol S {2}
+      (corruptHelperEnv M b) κ
+    have hQ (b) := @runFrom_proto_ucSysState _ _ _ _ _ _ _ (fot M).toProtocol S {2}
+      (corruptHelperEnv M b) κ
+    change (fun x => x.fst.output) <$> runFrom _ fuelI _ (ucSysState _ _ _ _ _ none (.idle sS) sP0)
+      = (fun x => x.fst.output) <$> runFrom _ fuelI _ (ucSysState _ _ _ _ _ none (.idle sS) sP0)
+    rcases fuelI with _ | _ | _ | _ | _ | m
+    all_goals repeat first
+      | rw [hE false rfl rfl rfl, hE true rfl rfl rfl]
+      | rw [hQ false rfl rfl hn (hP 0 (by decide) (.send ⟨0, 0⟩) (s := sP0) (s' := sP1) rfl),
+          hQ true rfl rfl hn (hP 0 (by decide) (.send ⟨0, 0⟩) (s := sP0) (s' := sP1) rfl)]
+      | rw [hQ false rfl rfl hn (hP 1 (by decide) (.choose false) (s := sP1) (s' := sP2 false) rfl),
+          hQ true rfl rfl hn (hP 1 (by decide) (.choose true) (s := sP1) (s' := sP2 true) rfl)]
+    all_goals try rfl
+    refine runFrom_ideal_corruptHelper_eq S κ m _ _ _ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      first | rfl | trivial | exact .inr ⟨_, _, rfl⟩ | exact ⟨some ⟨0, 0⟩, false, false, rfl, rfl⟩
+  rw [eval_exec_real_corruptHelperEnv_typedPush M false κ z hfuelR,
+    eval_exec_real_corruptHelperEnv_typedPush M true κ z hfuelR,
+    show (TypedPush.exec (HOTSys M S κ false) z fuelI).eval =
+      (TypedPush.exec (HOTSys M S κ true) z fuelI).eval by simp only [TypedPush.eval_exec, hrun]]
+  have h01 : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
+    rw [Game.advantage_comm, Game.advantage_pure_false]
+    simp [Game.succProbability, PMF.pure_apply]
+  rw [← h01]
+  game_trans [(TypedPush.exec (HOTSys M S κ true) z fuelI).eval] using [le_rfl, le_rfl]
 
-/-- Refutation of `Game.IndistinguishableWithin` in `ucTypedPushGame` below error `1 / 2` whenever
-`Within` admits both `5`-call `C = {2}` tests `⟨{2}, corruptHelperEnv M b, aux⟩` at `(κ, r)` and
-both fuel schedules meet `ucPullBridgeFuel` (dyadic-free). -/
+/-- Refutation of `Game.IndistinguishableWithin` in `ucTypedPushGame` below error `1 / 2` for every
+simulator `S` and every ideal fuel schedule `fuelI` whenever `Within` admits both `5`-call `C = {2}`
+tests `⟨{2}, corruptHelperEnv M b, aux⟩` at `(κ, r)` and `17 ≤ fuelR κ aux` (dyadic-free). -/
 theorem not_helperOT_typedPush_indistinguishableWithin_corruptHelper {Resource : Type*}
     {Within : ℕ → Resource → UCTest 3 (OTInput M) (OTOutput M)
       (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
       (RoutedNetR (OTOutput M) (HelperOTNetR M)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {fuelR fuelI : ℕ → List Bool → ℕ}
-    (κ : ℕ) (r : Resource) (aux : List Bool) {tS : ℕ} (hS : (S κ {2}).IsExtQueryBounded tS)
+    {ε : ℕ → Resource → ℝ≥0} {fuelR : ℕ → List Bool → ℕ} (fuelI : ℕ → List Bool → ℕ)
+    (κ : ℕ) (r : Resource) (aux : List Bool)
     (hWithin : ∀ b : Bool, Within κ r ⟨{2}, corruptHelperEnv M b, aux⟩)
-    (hfuelR : ucPullBridgeFuel 5 1 ≤ fuelR κ aux) (hfuelI : ucPullBridgeFuel 5 tS ≤ fuelI κ aux)
-    (hε : ε κ r < 1 / 2) :
+    (hfuelR : 17 ≤ fuelR κ aux) (hε : ε κ r < 1 / 2) :
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (helperOTProtocol M) (dummyAdversary 3 _ _) fuelR)
         (ucTypedPushGame (fot M).toProtocol S fuelI) Within ε := by
@@ -536,15 +631,12 @@ theorem not_helperOT_typedPush_indistinguishableWithin_corruptHelper {Resource :
   have hsum := add_lt_add hε hε
   rw [add_halves (1 : ℝ≥0)] at hsum
   exact not_le_of_gt hsum
-    ((helperOT_typedPush_corruptHelper_advantage_sum M S κ aux hS hfuelR hfuelI).trans
+    ((helperOT_typedPush_corruptHelper_advantage_sum M S κ aux (fuelI κ aux) hfuelR).trans
       (add_le_add h0 h1))
 
 end CorruptHelper
 
 /-! ### 5. Honest-run completion and correctness (`C = ∅`, exact real threshold `23`) -/
-
-private abbrev HOTQ (M : Type) := RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)
-private abbrev HOTR (M : Type) := RoutedNetR (OTOutput M) (HelperOTNetR M)
 
 /-- Seven-query honest-execution environment: submits `msgs` for sender `0` and `b` for receiver
 `1`, schedules `deliverH2S`, `deliverH2R`, `deliverR2S`, and `deliverS2R`, polls receiver `1`, and
@@ -783,22 +875,21 @@ private example :
     isPPT_ideal_exec_helperOT_typedPush_execCut dec hdyad (helperOTRealNetPort dec) hElig.left {0}
       hZppt hcap hZb hAb (fun _ _ => by decide)⟩
 
--- Negative `ZMod 2` contrasts: `C = {2}` refutes `1 / 4` at `(21, 31)`; honest-helper
--- `ucWithinCalls` refutes `1 / 2` at equal fuels `4`, `8` and `(5, 4)` (`C = {0, 1}`).
+-- Negative `ZMod 2` contrasts: `C = {2}` refutes `1 / 4` at `(17, 0)` (no simulator query bound);
+-- honest-helper `ucWithinCalls` refutes `1 / 2` at `4`, `8`, and `(5, 4)` (`C = {0, 1}`).
 private example :
     let D := dummyAdversary 3 (HOTQ (ZMod 2)) (HOTR (ZMod 2))
     let W κ q (test : UCTest 3 (OTInput (ZMod 2)) (OTOutput (ZMod 2)) _ _) :=
       (2 : Fin 3) ∉ test.corrupted ∧ ucWithinCalls κ q test
     let GR f := ucTypedPushGame (helperOTProtocol (ZMod 2)) D fun _ _ => f
     let GI f := ucTypedPushGame (fot (ZMod 2)).toProtocol (helperOTSim (ZMod 2)) fun _ _ => f
-    ¬ Game.IndistinguishableWithin (GR 21) (GI 31) ucWithinCalls (fun _ _ => 1 / 4) ∧
+    ¬ Game.IndistinguishableWithin (GR 17) (GI 0) ucWithinCalls (fun _ _ => 1 / 4) ∧
       ¬ Game.IndistinguishableWithin (GR 4) (GI 4) W (fun _ _ => 1 / 2) ∧
       ¬ Game.IndistinguishableWithin (GR 8) (GI 8) W (fun _ _ => 1 / 2) ∧
       ¬ Game.IndistinguishableWithin (GR 5) (GI 4) W (fun _ _ => 1 / 2) :=
   ⟨not_helperOT_typedPush_indistinguishableWithin_corruptHelper (ZMod 2) (helperOTSim (ZMod 2))
-      0 5 [] (helperOTSim_extQB (ZMod 2) 0 {2})
-      (fun b => corruptHelperEnv_isQueryBounded (ZMod 2) b 0 [])
-      (by decide) (by decide) (by norm_num),
+      (fun _ _ => 0) 0 5 [] (fun b => corruptHelperEnv_isQueryBounded (ZMod 2) b 0 [])
+      (by decide) (by norm_num),
     not_helperOT_typedPush_indistinguishableWithin_of_fuel_lt (ZMod 2) ∅ 1 0 1 []
       (.inl ⟨⟨by decide, TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 0 []⟩,
         by decide, by decide⟩)
