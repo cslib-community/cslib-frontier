@@ -43,18 +43,23 @@ register_result "uc-typedpush-signature" where
     Turing machine UC [Canetti2004]/[Canetti2020] and no quantification over arbitrary native \
     PushComponent adversaries or environments). Inherits UCSignature's two-party, single-session, \
     static-corruption, three-step pull-exchange model, sealed-key corrupt-signer caveat (0 in C), \
-    and sigSource/sigExecCutSource profiles, and adds explicit external-query bounds on Z and A \
-    plus ucPullBridgeFuel scheduler budgets. Covers: (1) sharp external-query budget 2 for \
+    and sigSource/sigExecCutSource profiles; the forward lifts add explicit external-query bounds \
+    on Z and A plus ucPullBridgeFuel scheduler budgets, while the converse requires only a forger \
+    query bound and real-run ucPullBridgeFuel (no simulator query bound or ideal-fuel bound). \
+    Covers: (1) sharp external-query budget 2 for \
     sigSim S, 2 * qA for compSim (sigSim S) A, and total sampling-call budgets for fueled runs \
     of sigProtocol S and fsig.toProtocol; (2) exact 0-error corrupt-signer \
     Game.IndistinguishableWithin and a concrete EUF-CMA advantage bound for every static \
     corruption set; (3) asymptotic Computational.Close lifts of sig_close, \
     sig_execCut_witness, and sig_execCut_dummy_witness plus closed uniform strict-PPT IsPPT \
     encBool output laws on fueled typed-push runs; (4) exact advantage equality on sigForgerEnv \
-    against any tS-external-query-bounded simulator (reusing sigForgerEnv_isQueryBounded from \
-    UCSignature.Concrete) and \
-    necessity of S.EUFCMA from embedded typed-push dummy-adversary closeness (truncating keys \
-    outside S.keyGen's polynomial length bound); and (5) real-vs.-ideal fuel asymmetry (13 vs. \
+    against every simulator and every ideal fuel budget (reusing sigForgerEnv_isQueryBounded from \
+    UCSignature.Concrete and the unconditional \
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false in \
+    UC.TypedPush.PullBridge, since timeouts map to false) and necessity of S.EUFCMA from embedded \
+    typed-push dummy-adversary closeness against any simulator and any per-forger ideal fuel \
+    schedule (truncating keys outside S.keyGen's polynomial length bound); and (5) real-vs.-ideal \
+    fuel asymmetry (13 vs. \
     14/15 steps, advantage 1 -> 0) on sigKeyAndSignEnv for every WordSignatureScheme. \
     Protocol-generic fuel sharpness at ucPullBridgeFuel 1 1 = 5 is recorded separately in \
     uc-typedpush-pullbridge-fuel-sharpness."

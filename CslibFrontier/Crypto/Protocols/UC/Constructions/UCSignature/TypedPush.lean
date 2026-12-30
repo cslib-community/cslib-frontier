@@ -29,14 +29,17 @@ Concrete}`).
 ## Scope and model boundary
 
 Every theorem holds strictly for the **embedded** pull-model wrappers (`ucProtoComp`, `ucAdvComp`,
-`ucEnvComp`) inside `ucTypedPushSystem` over the three-role `PushRole` wiring, with explicit
-external-query bounds on `Z` and `A` and sufficient fuel `ucPullBridgeFuel`. No equivalence to
-interactive Turing machine UC security ([Canetti2004], [Canetti2020]) or arbitrary native
-`PushComponent` adversaries/environments is claimed. `UCSignature` boundaries remain in force:
-three-step pull exchanges (`tickKeyGen`, `tickSign`, `tickVerify`); sealed `(pk, sk)` in
+`ucEnvComp`) inside `ucTypedPushSystem` over the three-role `PushRole` wiring. The forward lifts
+carry explicit external-query bounds on `Z` and `A` and sufficient fuel `ucPullBridgeFuel`; the
+Section 4 converse theorems require a query bound on the forger and sufficient `ucPullBridgeFuel`
+only on the real run, holding unconditionally against every simulator `sim` (no query or runtime
+bound) and every ideal fuel budget (because `TypedPush.exec` maps timeout `none` to `false`). No
+equivalence to interactive Turing machine UC security ([Canetti2004], [Canetti2020]) or arbitrary
+native `PushComponent` adversaries/environments is claimed. `UCSignature` boundaries remain in
+force: three-step pull exchanges (`tickKeyGen`, `tickSign`, `tickVerify`); sealed `(pk, sk)` in
 `sigResource S` for corrupt signer `0 ∈ C`; and `sigSource` / `sigExecCutSource`
 (`AdversaryRequestCostBounded` and poly-time `WordInterface.requestCost` bounds on `Z`, `#5293`)
-plus explicit external-query and fuel hypotheses.
+plus the explicit external-query and fuel hypotheses above.
 
 ## References
 
@@ -322,15 +325,14 @@ theorem isPPT_ideal_exec_sig_typedPush_execCut (S : WordSignatureScheme) {Q R : 
 
 /-! ### 4. Converse and unforgeability separation on `ucTypedPushSystem` -/
 
-/-- Exact typed-push unforgeability separation at `C = ∅` against any `tS`-query simulator. -/
+/-- Exact typed-push unforgeability separation at `C = ∅` against every simulator `sim` (no query
+or runtime bound) and every ideal scheduler budget `fuel₂ : ℕ`. -/
 theorem sig_typedPush_advantage_sigForgerEnv_eq (S : WordSignatureScheme)
     (sim : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
       (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit))
-    (forger : Forger) (κ q tS fuel₁ fuel₂ : ℕ) (z : List Bool)
+    (forger : Forger) (κ q fuel₁ fuel₂ : ℕ) (z : List Bool)
     (hf : ∀ pk, ProbOracleComp.IsQueryBounded (forger κ pk) q)
-    (hsim : (sim κ ∅).IsExtQueryBounded tS)
-    (hfuel₁ : ucPullBridgeFuel (3 * q + 6) 1 ≤ fuel₁)
-    (hfuel₂ : ucPullBridgeFuel (3 * q + 6) tS ≤ fuel₂) :
+    (hfuel₁ : ucPullBridgeFuel (3 * q + 6) 1 ≤ fuel₁) :
     Game.advantage
         (exec (ucTypedPushSystem (sigProtocol S)
           (dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit))
@@ -341,9 +343,9 @@ theorem sig_typedPush_advantage_sigForgerEnv_eq (S : WordSignatureScheme)
   rw [eval_exec_ucTypedPushSystem (sigProtocol S)
       (dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit)) ∅
       (sigForgerEnv forger) κ z hZ (Machine.isExtQueryBounded_id _) hfuel₁,
-    eval_exec_ucTypedPushSystem fsig.toProtocol sim ∅ (sigForgerEnv forger) κ z hZ hsim hfuel₂,
-    eval_exec_sigProtocol_sigForgerEnv S forger κ z, eval_exec_fsig_sigForgerEnv sim forger κ z,
-    Game.advantage_pure_false]
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false fsig.toProtocol sim ∅
+      (sigForgerEnv forger) κ z (eval_exec_fsig_sigForgerEnv sim forger κ z) fuel₂,
+    eval_exec_sigProtocol_sigForgerEnv S forger κ z, Game.advantage_pure_false]
 
 private def truncForger (K : ℕ → ℕ) (forger : Forger) : Forger :=
   fun κ pk => if pk.length ≤ K κ then forger κ pk else pure ([], [])
@@ -360,20 +362,21 @@ private theorem isOraclePPT_truncForger {K : ℕ → ℕ}
       else ProbOracleComp.sample (pure ([], []))) = fun p => truncForger K forger p.1 p.2 from
     funext fun _ => by simp only [truncForger, ProbOracleComp.sample_pure]] at hite
 
-/-- Necessity of `S.EUFCMA` from embedded typed-push dummy-adversary closeness with uniform
-`pk`-independent forger query bounds (truncating keys outside `S.keyGen`'s length bound). -/
+/-- Necessity of `S.EUFCMA` from embedded typed-push dummy-adversary closeness against any
+simulator `sim` (no query or runtime bound) and any per-forger ideal fuel schedule `fuel₂`, with
+uniform `pk`-independent forger query bounds (truncating keys outside `S.keyGen`'s length bound). -/
 theorem eufCma_of_typedPush_dummy (S : WordSignatureScheme)
     (sim : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
       (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit))
-    (tS : ℕ → ℕ) (hsim : ∀ κ, (sim κ ∅).IsExtQueryBounded (tS κ))
     (hclose : ∀ (forger : Forger), IsOraclePPT (encProd encBits encBits) forger →
       ∀ (qF : ℕ → ℕ), (∀ κ pk, ProbOracleComp.IsQueryBounded (forger κ pk) (qF κ)) →
-      Computational.Close
-        (fun κ z => exec (ucTypedPushSystem (sigProtocol S)
-          (dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit))
-          ∅ (sigForgerEnv forger) κ) z (ucPullBridgeFuel (3 * qF κ + 6) 1))
-        (fun κ z => exec (ucTypedPushSystem fsig.toProtocol sim
-          ∅ (sigForgerEnv forger) κ) z (ucPullBridgeFuel (3 * qF κ + 6) (tS κ)))) :
+      ∃ fuel₂ : ℕ → List Bool → ℕ,
+        Computational.Close
+          (fun κ z => exec (ucTypedPushSystem (sigProtocol S)
+            (dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit))
+            ∅ (sigForgerEnv forger) κ) z (ucPullBridgeFuel (3 * qF κ + 6) 1))
+          (fun κ z => exec (ucTypedPushSystem fsig.toProtocol sim
+            ∅ (sigForgerEnv forger) κ) z (fuel₂ κ z))) :
     S.EUFCMA := by
   obtain ⟨ck, dk, hkeyLen⟩ := S.keyGen_ppt.length_le
   let K : ℕ → ℕ := fun κ => ck * (κ + 1) ^ dk
@@ -393,8 +396,9 @@ theorem eufCma_of_typedPush_dummy (S : WordSignatureScheme)
       exact (hb.of_le fun q => by cases q <;> simp).mono
         (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
     · exact OracleComp.IsCostBounded.pure _ _
-  have hcl := hclose (truncForger K forger) (isOraclePPT_truncForger hK hforger) qF htruncQB
-    (fun _ => pure []) (ComputableInPolyTime.const []).isPPTOn
+  obtain ⟨fuel₂, hcl₀⟩ := hclose (truncForger K forger) (isOraclePPT_truncForger hK hforger)
+    qF htruncQB
+  have hcl := hcl₀ (fun _ => pure []) (ComputableInPolyTime.const []).isPPTOn
   refine negligible_of_le hcl fun κ => ?_
   have heval : (S.eufCmaGame (truncForger K forger) κ).eval = (S.eufCmaGame forger κ).eval := by
     simp only [WordSignatureScheme.eufCmaGame, ProbComp.eval_bind]
@@ -406,7 +410,7 @@ theorem eufCma_of_typedPush_dummy (S : WordSignatureScheme)
       omega
     simp only [truncForger, hpk, ↓reduceIte]
   have hadv := sig_typedPush_advantage_sigForgerEnv_eq S sim (truncForger K forger) κ (qF κ)
-    (tS κ) _ _ [] (htruncQB κ) (hsim κ) le_rfl le_rfl
+    _ (fuel₂ κ []) [] (htruncQB κ) le_rfl
   rw [heval] at hadv
   simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind, hadv] using
     (le_rfl : Game.succProbability (S.eufCmaGame forger κ).eval ≤ _)
@@ -646,14 +650,14 @@ private example :
   exact ⟨sigSim_isExtQueryBounded_two trivialSig 0 ∅,
     not_isExtQueryBounded_one_sigSim trivialSig 0 ∅, hreal, hadv⟩
 
-private example :
+private example : ∀ fuel₂ : ℕ,
     Game.advantage (exec (ucTypedPushSystem (sigProtocol trivialSig) sigDummy ∅
         (sigForgerEnv (fun _ _ => pure ([], []))) 0) [] (ucPullBridgeFuel 6 1)).eval
       (exec (ucTypedPushSystem fsig.toProtocol (sigSim trivialSig) ∅
-        (sigForgerEnv (fun _ _ => pure ([], []))) 0) [] (ucPullBridgeFuel 6 2)).eval = 1 := by
+        (sigForgerEnv (fun _ _ => pure ([], []))) 0) [] fuel₂).eval = 1 := by
+  intro fuel₂
   rw [sig_typedPush_advantage_sigForgerEnv_eq trivialSig (sigSim trivialSig)
-    (fun _ _ => pure ([], [])) 0 0 2 _ _ [] (fun _ => OracleComp.IsCostBounded.pure _ 0)
-    (sigSim_isExtQueryBounded_two trivialSig 0 ∅) le_rfl le_rfl]
+    (fun _ _ => pure ([], [])) 0 0 _ fuel₂ [] (fun _ => OracleComp.IsCostBounded.pure _ 0) le_rfl]
   simp [WordSignatureScheme.eufCmaGame, trivialSig, Game.succProbability]
 
 end Cslib.Crypto.Protocols.UC.TypedPush
