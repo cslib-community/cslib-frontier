@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.JointState.PortRouter
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.JointState.Defs
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.JointState
 
@@ -15,19 +16,38 @@ import CslibFrontier.Crypto.Protocols.UC.TypedPush.JointState
 # Collected results: push-semantics multi-session and joint-state multiplexing for `UC.TypedPush`
 -/
 
-register_result "uc-typedpush-joint-state-routers-and-budgets" where
-  title := "Push-semantics multi-session budgets, isolation, and port-router burst laws"
+register_result "uc-typedpush-port-router-laws" where
+  title := "Stateless bidirectional port-router round-trip and burst-exit laws"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Crypto.Protocols.UC.TypedPush.eval_run_plugSystem_portRouter_roundtrip_eq,
+    Cslib.Crypto.Protocols.UC.TypedPush.outerExitsWithin_portRouterEnvCtx,
+    Cslib.Crypto.Protocols.UC.TypedPush.isBounded_absorbEnv_portRouterEnvCtx
+  ]
+  review := .recorded
+  scope := "Independent library-original infrastructure in UC.TypedPush's statistical, \
+    unbounded-local-computation, call-bounded, finite-fuel, single-token push runtime (motivated \
+    by Canetti-Rabin 2003 Section 3 and Canetti 2020 Section 3.1.2; not PPT ITM JUC). Stateless \
+    one-node portRouterContext (instantiated downstream as pushJointMux and pushJointDemux; zero \
+    sampling calls via the interface lemma isBounded_portRouterContext) cancels on round-trip for \
+    any subsystem (with no standalone burst-exit assumption, proved via a direct factor-5 \
+    StepBurstSim matching each step in 1, 3, or 5 steps) whenever both plugged runs have zero \
+    timeout mass. Its environment-closed portRouterEnvCtx satisfies OuterExitsWithin at bound 3 \
+    with a sufficient (not minimal) 3 * t absorbed-environment sampling-call budget via \
+    isBounded_absorbEnv. No Turing-machine, Word-RAM, PPT, import-token, or adaptive-corruption \
+    claims are made."
+
+register_result "uc-typedpush-joint-state-budgets-and-couplings" where
+  title := "Push-semantics multi-session budgets, isolation, and burst-coupling witnesses"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.Protocols.UC.TypedPush.isBounded_pushMultiSession,
     Cslib.Crypto.Protocols.UC.TypedPush.isBounded_pushMultiSessionEager,
-    Cslib.Crypto.Protocols.UC.TypedPush.support_pushMultiSession_handle_isolation,
-    Cslib.Crypto.Protocols.UC.TypedPush.isBounded_portRouterContext,
-    Cslib.Crypto.Protocols.UC.TypedPush.isBounded_absorbEnv_portRouterEnvCtx,
-    Cslib.Crypto.Protocols.UC.TypedPush.outerExitsWithin_portRouterEnvCtx,
-    Cslib.Crypto.Protocols.UC.TypedPush.eval_run_plugSystem_portRouter_roundtrip_eq
+    Cslib.Crypto.Protocols.UC.TypedPush.support_pushMultiSession_handle_isolation
   ]
   corollaries := [
     Cslib.Crypto.Protocols.UC.TypedPush.exists_init_coupling_parToMux,
@@ -43,13 +63,8 @@ register_result "uc-typedpush-joint-state-routers-and-budgets" where
     with no automatic simultaneous ssid notification to the adversary. Eager \
     pushMultiSessionEager has budget FinEnum.card I * t over finite [FinEnum I] and backs the \
     factor-3 StepBurstSim couplings with parSessionSubSystem (and additive b + 2 lifts of (1, b) \
-    joint-state SubBurstCouplings). Stateless portRouterContext (instantiated as pushJointMux and \
-    pushJointDemux) uses 0 sampling calls, cancels on round-trip for any b-exiting subsystem when \
-    both plugged runs have zero timeout mass, and its environment-closed portRouterEnvCtx \
-    satisfies OuterExitsWithin at bound 3 with a sufficient (not minimal) 3 * t \
-    absorbed-environment sampling-call budget via isBounded_absorbEnv. No Turing-machine, \
-    Word-RAM, PPT, \
-    import-token, or adaptive-corruption claims are made."
+    joint-state SubBurstCouplings). No Turing-machine, Word-RAM, PPT, import-token, or \
+    adaptive-corruption claims are made."
 
 register_result "uc-typedpush-joint-state-composition-and-pull-bridge" where
   title := "Push-semantics joint-state equivalence, factor-1 composition, and pull-to-push bridge"
@@ -96,5 +111,6 @@ register_result "uc-typedpush-joint-state-composition-and-pull-bridge" where
     (dropping outgoing ssid tags to match the untagged pull reply API) hold for arbitrary \
     [DecidableEq I] and arbitrary native push A and Z at every fuel, lift to UC.exec at \
     ucPullBridgeFuel bZ tA <= fuel, and lift UC.exec_compose_toJoint_multiSession and \
-    UC.exec_composeMulti_toJoint (fixed Fin m, static corruptions, total call bound qA across all \
-    corruption sets C') into ucTypedPushSystem at ucPullBridgeFuel bZ qA <= fuel."
+    UC.exec_composeMulti_toJoint (fixed Fin m, static corruptions, per-activation external-query \
+    bound tA on A at the fixed corruption set C) into ucTypedPushSystem at \
+    ucPullBridgeFuel bZ tA <= fuel."

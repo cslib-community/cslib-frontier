@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.JointState
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.JointState.PortRouter
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.SubBurstSim
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -18,10 +19,12 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Push-Semantics Multi-Session Definitions, Routers, and Burst Couplings
 
-This module provides the core definitions, sampling-call budgets, per-session isolation, stateless
-multiplexing/demultiplexing `SubContext` routers, `SubBurstCoupling` / `StepBurstSim` witnesses, and
-3-step outer burst-exit and budget bounds for push-semantics joint-state multiplexing in
-`UC.TypedPush`.
+This module provides the core definitions, sampling-call budgets, per-session isolation,
+multiplexing/demultiplexing `SubContext` router instantiations, and `SubBurstCoupling` /
+`StepBurstSim` witnesses for push-semantics joint-state multiplexing in `UC.TypedPush`.
+The generic stateless bidirectional router `portRouterContext`, its unconditional round-trip
+cancellation, and its 3-step outer burst-exit and absorbed-budget bounds live in (and are publicly
+re-exported from) `CslibFrontier/Crypto/Protocols/UC/TypedPush/JointState/PortRouter.lean`.
 Execution equivalences, factor-`1` composition, pull-to-push bridges, and inline witnesses live in
 `CslibFrontier/Crypto/Protocols/UC/TypedPush/JointState.lean`.
 
@@ -51,13 +54,9 @@ per-session `PushOutcome.halt` is recorded in `PushSessionState.halted` and retu
 * `Cslib.Crypto.Protocols.UC.TypedPush.singleSubSystem`,
   `Cslib.Crypto.Protocols.UC.TypedPush.parSessionSubSystem`: single-node subsystem wrapper and
   independent `I`-node parallel-session subsystem.
-* `Cslib.Crypto.Protocols.UC.TypedPush.portRouterSig`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.portRouterContext`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.portRouterEnvCtx`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.pushJointMux`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.pushJointDemux`: stateless bidirectional port-routing
-  `SubContext`, its environment-closed `AmbientContext`, and its multiplexing/demultiplexing
-  instantiations.
+* `Cslib.Crypto.Protocols.UC.TypedPush.pushJointMux`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.pushJointDemux`: multiplexing and demultiplexing
+  instantiations of `portRouterContext`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.ucMultiSessionInputEquiv`,
   `Cslib.Crypto.Protocols.UC.TypedPush.ucUntagJointProto`: bijective input translation and
   output-tag-dropping adapter matching `UC.IdealFunctionality.multiSession`'s pull interface.
@@ -78,18 +77,11 @@ per-session `PushOutcome.halt` is recorded in `PushSessionState.halted` and retu
   `Cslib.Crypto.Protocols.UC.TypedPush.support_pushMultiSession_handle_isolation`: sampling-call
   budgets (`2 * t` independent of `I` for lazy, `FinEnum.card I * t` for eager) and per-session
   tag, state, and halt isolation.
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_plugSystem_portRouter_roundtrip_eq`: exact semantic
-  round-trip cancellation of inverse `portRouterContext` wrappers on any `b`-exiting subsystem.
-* `Cslib.Crypto.Protocols.UC.TypedPush.outerExitsWithin_portRouterEnvCtx`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.isBounded_absorbEnv_portRouterEnvCtx`: 3-step outer
-  burst-exit certificate and sufficient `3 * t` absorbed-environment sampling-call budget for
-  `portRouterEnvCtx`.
 
 ## Interface lemmas
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.isBounded_portRouterContext`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.eval_initState_singleSubSystem`: zero sampling-call budget
-  for the stateless router and `initState` unfolding for `singleSubSystem`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_initState_singleSubSystem`: `initState` unfolding for
+  `singleSubSystem`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.exists_init_coupling_parToMux`,
   `Cslib.Crypto.Protocols.UC.TypedPush.exists_init_coupling_eagerToDemux`,
   `Cslib.Crypto.Protocols.UC.TypedPush.exists_init_coupling_parOfJointCoupling`: initial-state
@@ -314,35 +306,6 @@ private theorem eval_runBurst_singleSubSystem {sig : PortSig} (C : PushComponent
   { comp := fun _ => F, entry := fun p => .toNode p.ssid p.port
     wiring := ⟨fun sid q => .toEnv ⟨sid, q⟩⟩ }
 
-/-- Local port signature of a stateless bidirectional router mediating an outer boundary `extSig`
-and an inner subsystem hole `intSig`. -/
-@[expose] def portRouterSig (extSig intSig : PortSig) : PortSig :=
-  { InPort := extSig.InPort ⊕ intSig.OutPort, inMsg := Sum.elim extSig.inMsg intSig.outMsg
-    OutPort := intSig.InPort ⊕ extSig.OutPort, outMsg := Sum.elim intSig.inMsg extSig.outMsg }
-
-/-- Stateless one-node `SubContext` translating incoming boundary tokens via `toInner` and outgoing
-inner-hole emissions via `toOuter`. Adds one scheduler step on entry and one on emission. -/
-@[expose] def portRouterContext {extSig intSig : PortSig}
-    (toInner : PortInput extSig → PortInput intSig)
-    (toOuter : PortInput intSig.dual → PortInput extSig.dual) :
-    SubContext extSig (fun _ : Unit => portRouterSig extSig intSig) intSig where
-  comp _ := PushComponent.stateless fun
-    | ⟨.inl p, m⟩ => .emit (.inl (toInner ⟨p, m⟩).1) (toInner ⟨p, m⟩).2
-    | ⟨.inr q, m⟩ => .emit (.inr (toOuter ⟨q, m⟩).1) (toOuter ⟨q, m⟩).2
-  entry p := .toOuter () (.inl p)
-  fromNode | (), .inl p => .toSub p | (), .inr q => .toEnv q
-  fromSub q := .toNode () (.inr q)
-
-/-- Close the outer boundary of `portRouterContext toInner toOuter` with `Z`, forming an
-`AmbientContext` whose `plugSystem` with `sub` matches
-`((portRouterContext toInner toOuter).plugSub sub).close Z`. -/
-@[expose] def portRouterEnvCtx {extSig intSig : PortSig} (Z : EnvComponent extSig.dual)
-    (toInner : PortInput extSig → PortInput intSig)
-    (toOuter : PortInput intSig.dual → PortInput extSig.dual) :
-    AmbientContext extSig.dual (fun _ : Unit => portRouterSig extSig intSig) intSig :=
-  let r := portRouterContext toInner toOuter
-  { env := Z, outComp := r.comp, fromEnv := r.entry, fromOuter := r.fromNode, fromSub := r.fromSub }
-
 /-- Push-semantics joint-state multiplexer wrapping a shared `jointPortSig I sig` subsystem so it
 exposes `I` separate per-session ports (`multiPortSig I sig`). -/
 @[expose] def pushJointMux (I : Type) (sig : PortSig) :
@@ -358,14 +321,6 @@ so it exposes a single session-tagged `jointPortSig I sig` interface. -/
       (fun _ : Unit => portRouterSig (jointPortSig I sig) (multiPortSig I sig))
       (multiPortSig I sig) :=
   portRouterContext (muxInputEquiv I sig).symm (muxOutputEquiv I sig)
-
-/-- The stateless router node of `portRouterContext` (hence `pushJointMux` and `pushJointDemux`)
-makes zero sampling calls. -/
-theorem isBounded_portRouterContext {extSig intSig : PortSig}
-    (toInner : PortInput extSig → PortInput intSig)
-    (toOuter : PortInput intSig.dual → PortInput extSig.dual) (u : Unit) :
-    ((portRouterContext toInner toOuter).comp u).IsBounded 0 :=
-  PushComponent.isBounded_ofPure Unit () _
 
 /-- Exact bijection between the corruption-routed input ports of pull-model
 `UC.IdealFunctionality.multiSession I F` and
@@ -415,7 +370,7 @@ variable {extSig intSig : PortSig}
 
 private def liftRouterState {sub : SubSystem intSig subSig} (sc : SubCompState sub.comp) :
     SubCompState ((portRouterContext toInner toOuter).plugSub sub).comp :=
-  ⟨fun | .inl () => () | .inr s => sc.node s, sc.halted.map Function.Embedding.inr⟩
+  ⟨Sum.rec (fun _ => ()) sc.node, sc.halted.map Function.Embedding.inr⟩
 
 private def mapRouterExit : SubBurstExit intSig → SubBurstExit extSig
   | .resume => .resume
@@ -557,31 +512,8 @@ private theorem eval_runBurst_portRouter [DecidableEq Sub] (sub : SubSystem intS
 
 private theorem eval_initState_portRouter [FinEnum Sub] (sub : SubSystem intSig subSig) :
     ((portRouterContext toInner toOuter).plugSub sub).initState.eval =
-      sub.initState.eval.map (liftRouterState toInner toOuter) := by
-  let ctx := portRouterEnvCtx (EnvComponent.stateless fun _ => .decide false) toInner toOuter
-  have h := eval_initSystem_plugSystem ctx sub
-  have hpi : piTypedEval (fun o : Unit => (ctx.outComp o).init) = PMF.pure (fun _ => ()) := by
-    simp only [piTypedEval, ctx, portRouterEnvCtx, portRouterContext, PushComponent.stateless,
-      PushComponent.ofPure, ProbComp.eval_pi_pure, PMF.pure_map]
-  rw [eval_initSystem, hpi, show (plugSystem ctx sub).env.init.eval = PMF.pure () from
-    ProbComp.eval_pure (), show ctx.env.init.eval = PMF.pure () from ProbComp.eval_pure ()] at h
-  have hm := congrArg (PMF.map fun st : SystemState (plugSystem ctx sub) =>
-    (⟨st.node, ∅⟩ : SubCompState (plugSystem ctx sub).comp))
-    ((PMF.pure_bind _ _).symm.trans (h.trans ((PMF.pure_bind _ _).trans (PMF.pure_bind _ _))))
-  rw [PMF.map_comp, PMF.map_comp] at hm
-  have hL : ((portRouterContext toInner toOuter).plugSub sub).initState.eval =
-      (ProbComp.eval (OracleComp.pi fun k =>
-        ((plugSystem ctx sub).comp (FinEnum.equiv.symm k)).init)).map fun vec =>
-        ⟨fun i => cast (congrArg (fun j => ((plugSystem ctx sub).comp j).State)
-          (FinEnum.equiv.symm_apply_apply i)) (vec (FinEnum.equiv i)), ∅⟩ := by
-    simp only [SubSystem.initState, ProbComp.eval_bind, ProbComp.eval_pure]
-    rfl
-  refine hL.trans (hm.trans ?_)
-  simp only [← PMF.bind_pure_comp, Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun sc hsc => ?_
-  supp_cases hsc [SubSystem.initState] with ⟨_, _, rfl⟩
-  exact congrArg PMF.pure (congrArg₂ SubCompState.mk
-    (funext fun | .inl () => rfl | .inr _ => rfl) (Finset.map_empty _).symm)
+      sub.initState.eval.map (liftRouterState toInner toOuter) :=
+  eval_initState_portRouterContext toInner toOuter sub
 
 end GenericRouter
 
@@ -966,130 +898,6 @@ theorem exists_init_coupling_parOfJointCoupling [FinEnum Out] {Sub : Type} [Deci
 
 end StepSims
 
-/-- **Exact semantic round-trip cancellation for inverse port routers**: wrapping any `b`-exiting
-subsystem `sub` in `portRouterContext eIn.symm eOut` followed by `portRouterContext eIn eOut.symm`
-(specializing to both `pushJointMux` after `pushJointDemux` and `pushJointDemux` after
-`pushJointMux`) preserves `run` identically whenever both plugged runs have zero timeout mass. -/
-theorem eval_run_plugSystem_portRouter_roundtrip_eq {Out Sub : Type} [DecidableEq Out] [FinEnum Out]
-    [DecidableEq Sub] [FinEnum Sub] {envSig s₁ s₂ : PortSig} {outSig : Out → PortSig}
-    {subSig : Sub → PortSig} (ctx : AmbientContext envSig outSig s₁)
-    (eIn : PortInput s₁ ≃ PortInput s₂) (eOut : PortInput s₁.dual ≃ PortInput s₂.dual)
-    (sub : SubSystem s₁ subSig) {b f₁ f₂ : ℕ} (Inv : SubCompState sub.comp → Prop)
-    (hInit : ∀ sc ∈ sub.initState.eval.support, Inv sc)
-    (hExit : ∀ sc, Inv sc → ∀ (p : s₁.InPort) (m : s₁.inMsg p),
-      ∀ r ∈ (sub.runBurst b p m sc).eval.support, r.exit.isSome ∧ Inv r.state)
-    (aux : List Bool)
-    (hnone₁ : (run (plugSystem ctx sub) aux f₁).eval none = 0)
-    (hnone₂ : (run (plugSystem ctx ((portRouterContext eIn eOut.symm).plugSub
-      ((portRouterContext eIn.symm eOut).plugSub sub))) aux f₂).eval none = 0) :
-    (run (plugSystem ctx sub) aux f₁).eval =
-      (run (plugSystem ctx ((portRouterContext eIn eOut.symm).plugSub
-        ((portRouterContext eIn.symm eOut).plugSub sub))) aux f₂).eval := by
-  let lift2 := fun sc => liftRouterState eIn eOut.symm
-    (liftRouterState eIn.symm eOut (sub := sub) sc)
-  let c : SubBurstCoupling sub ((portRouterContext eIn eOut.symm).plugSub
-      ((portRouterContext eIn.symm eOut).plugSub sub)) b (b + 4) :=
-    { Rel := fun sc₁ sc₂ => Inv sc₁ ∧ sc₂ = lift2 sc₁
-      init_coupling := ⟨sub.initState.eval.map fun sc => (sc, lift2 sc), fun q hq => by
-          supp_cases hq with ⟨sc, hsc, rfl⟩
-          exact ⟨hInit sc hsc, rfl⟩,
-        (PMF.map_comp ..).trans (PMF.map_id _),
-        by simp only [eval_initState_portRouter, PMF.map_comp, Function.comp_def, lift2]⟩
-      burst_match := fun {sc₁ _} ⟨hI, hEq⟩ p m => by
-        subst hEq
-        have hex₁ : ∀ r ∈ (sub.runBurst b p m sc₁).eval.support, r.exit.isSome :=
-          fun r hr => (hExit sc₁ hI p m r hr).1
-        have hrtIn : eIn.symm ⟨(eIn ⟨p, m⟩).1, (eIn ⟨p, m⟩).2⟩ = ⟨p, m⟩ :=
-          eIn.symm_apply_apply ⟨p, m⟩
-        have hmid := eval_runBurst_portRouter eIn.symm eOut sub b (eIn ⟨p, m⟩).1 (eIn ⟨p, m⟩).2 sc₁
-          (by rwa [hrtIn])
-        rw [hrtIn] at hmid
-        have hex₂ : ∀ r ∈ (((portRouterContext eIn.symm eOut).plugSub sub).runBurst (b + 2)
-            (eIn ⟨p, m⟩).1 (eIn ⟨p, m⟩).2 (liftRouterState eIn.symm eOut sc₁)).eval.support,
-            r.exit.isSome := fun r hr => by
-          rcases (PMF.mem_support_map_iff _ _ _).mp (hmid ▸ hr) with ⟨r₀, hr₀, rfl⟩
-          simpa [liftRouterResult] using hex₁ r₀ hr₀
-        let g := fun r : StandaloneBurstResult sub =>
-          liftRouterResult eIn eOut.symm 1 (liftRouterResult eIn.symm eOut 1 r)
-        refine ⟨(sub.runBurst b p m sc₁).eval.map fun r => (r, g r), fun q hq => ?_,
-          (PMF.map_comp ..).trans (PMF.map_id _), ?_⟩
-        · supp_cases hq with ⟨r, hr, rfl⟩
-          obtain ⟨hSome, hI'⟩ := hExit sc₁ hI p m r hr
-          obtain ⟨ex, hEx⟩ := Option.isSome_iff_exists.mp hSome
-          refine ⟨hSome, ?_, hI', rfl⟩
-          cases ex with
-          | resume => simp [g, liftRouterResult, hEx, mapRouterExit]
-          | emit q' m' =>
-            simp only [g, liftRouterResult, hEx, Option.map_some, mapRouterExit]
-            rw [show eOut.symm ⟨(eOut ⟨q', m'⟩).1, (eOut ⟨q', m'⟩).2⟩ = ⟨q', m'⟩ from
-              eOut.symm_apply_apply ⟨q', m'⟩]
-        · rw [show b + 4 = b + 2 + 2 from rfl, eval_runBurst_portRouter _ _ _ (b + 2) p m _ hex₂,
-            hmid, PMF.map_comp, PMF.map_comp]
-          rfl }
-  exact eval_run_plugSystem_eq_of_none_eq_zero ctx c aux hnone₁ hnone₂
-
 end RouterBursts
-
-/-! ### Section 4: Outer burst-exit and absorbed-budget bounds for `portRouterEnvCtx` -/
-
-/-- `portRouterEnvCtx Z toInner toOuter` exits every outer burst within `3` steps (at most one
-router hop on return delivery, one `Z` activation, and one router hop on inner-hole entry),
-preserving `() ∉ a.outHalted`. -/
-theorem outerExitsWithin_portRouterEnvCtx {extSig intSig : PortSig}
-    (Z : EnvComponent extSig.dual) (toInner : PortInput extSig → PortInput intSig)
-    (toOuter : PortInput intSig.dual → PortInput extSig.dual) :
-    (portRouterEnvCtx Z toInner toOuter).OuterExitsWithin (fun a => () ∉ a.outHalted) 3 := by
-  let rCtx := portRouterEnvCtx Z toInner toOuter
-  refine ⟨fun a ha => ?_, fun d a hna r hr => ?_⟩
-  · supp_cases ha [AmbientContext.initAbsorbState] with ⟨_, _, _, _, rfl⟩
-    exact Finset.notMem_empty _
-  · have henv : ∀ (k : ℕ) (d₀ : EnvDelivery extSig.dual) (b : AbsorbState rCtx) {r'},
-        () ∉ b.outHalted → r' ∈ (rCtx.runOuterBurst (k + 2) (.env d₀) b).eval.support →
-        match r'.1 with
-        | none => False | some (.decide _) => True | some (.emit _ _) => () ∉ r'.2.outHalted := by
-      intro k d₀ b r' hnb hb
-      rw [AmbientContext.runOuterBurst, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hb
-      rcases hb with ⟨⟨out, e'⟩, _, hc⟩
-      cases out with
-      | decide _ =>
-        exact ((PMF.mem_support_pure_iff _ _).mp
-          (by simpa only [ProbComp.eval_pure] using hc)).symm ▸ trivial
-      | emit p msg =>
-        change r' ∈ (rCtx.runOuterBurst (k + 1) (.node () ⟨.inl p, msg⟩)
-          { b with env := e' }).eval.support at hc
-        rw [AmbientContext.runOuterBurst, ite_eq_right hnb,
-          show (rCtx.outComp ()).handle ⟨.inl p, msg⟩ (b.outNode ()) =
-            pure (.emit (.inl (toInner ⟨p, msg⟩).1) (toInner ⟨p, msg⟩).2, ()) from rfl] at hc
-        have hc := (congrArg (fun c : ProbComp _ => r' ∈ c.eval.support) (pure_bind _ _)).mp hc
-        dsimp only at hc
-        rw [show rCtx.fromOuter () (.inl (toInner ⟨p, msg⟩).1) = .toSub _ rfl from rfl,
-          ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
-        subst hc
-        exact hnb
-    rcases d with aux | ⟨q, m⟩ | _
-    · exact henv 1 (.start aux) a hna hr
-    · change r ∈ (rCtx.runOuterBurst 3 (.node () ⟨.inr q, m⟩) a).eval.support at hr
-      rw [AmbientContext.runOuterBurst, ite_eq_right hna,
-        show (rCtx.outComp ()).handle ⟨.inr q, m⟩ (a.outNode ()) =
-          pure (.emit (.inr (toOuter ⟨q, m⟩).1) (toOuter ⟨q, m⟩).2, ()) from rfl] at hr
-      have hr := (congrArg (fun c : ProbComp _ => r ∈ c.eval.support) (pure_bind _ _)).mp hr
-      dsimp only at hr
-      exact henv 0 (.deliver (toOuter ⟨q, m⟩)) _ hna hr
-    · exact henv 1 .resume a hna hr
-
-/-- Sampling-call budget preservation for absorbing `portRouterEnvCtx Z toInner toOuter` at burst
-bound `3` (via `isBounded_absorbEnv`; sufficient, not minimal, since the router makes `0` sampling
-calls while `EnvComponent.IsBounded` also quantifies over unreachable halted-router states). -/
-theorem isBounded_absorbEnv_portRouterEnvCtx {extSig intSig : PortSig}
-    (Z : EnvComponent extSig.dual) (toInner : PortInput extSig → PortInput intSig)
-    (toOuter : PortInput intSig.dual → PortInput extSig.dual) {t : ℕ} (hZ : Z.IsBounded t) :
-    ((portRouterEnvCtx Z toInner toOuter).absorbEnv 3).IsBounded (3 * t) := by
-  have h := isBounded_absorbEnv (portRouterEnvCtx Z toInner toOuter) 3 hZ fun u =>
-    ⟨(isBounded_portRouterContext toInner toOuter u).1.mono (Nat.zero_le t),
-      fun inp s => ((isBounded_portRouterContext toInner toOuter u).2 inp s).mono (Nat.zero_le t)⟩
-  have hle : max (t + FinEnum.card Unit * t) (3 * t) ≤ 3 * t := by
-    rw [FinEnum.card_eq_fintypeCard, Fintype.card_unique]
-    omega
-  exact ⟨h.1.mono hle, fun d a => (h.2 d a).mono hle⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush

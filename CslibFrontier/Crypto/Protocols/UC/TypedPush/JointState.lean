@@ -841,45 +841,44 @@ theorem eval_exec_pushMultiSession_eq_ucExec
 variable {m : ℕ} {In Out NetQ NetR : Type}
 
 /-- Pull-to-push lift of `UC.exec_compose_toJoint_multiSession` into `ucTypedPushSystem` at
-sufficient fuel `ucPullBridgeFuel bZ qA ≤ fuel`. Assumes `∀ C', (A κ C').IsBounded qA` (counting
-external queries and private samples) to invoke `UC.jointDemux_isBounded_at`. -/
+sufficient fuel `ucPullBridgeFuel bZ tA ≤ fuel`, assuming only a per-activation external-query
+bound `tA` on `A κ C` (via `UC.jointDemux_handle_isCostBounded`). -/
 theorem eval_exec_ucTypedPushSystem_compose_toJoint
     (ρ : UC.MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
     (F : UC.IdealFunctionality n SubIn SubOut BackQ BackR)
     (A : UC.ExecAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n (UC.SubSessionInput (Fin m) SubIn)
       (UC.SubSessionBackdoor (Fin m) BackQ)) (NetR ⊕ UC.RoutedNetR SubOut BackR) AdvQ AdvR)
     (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ qA fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ C', (A κ C').IsBounded qA) (hfuel : ucPullBridgeFuel bZ qA ≤ fuel) :
+    {bZ tA fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
     (exec (ucTypedPushSystem (UC.compose ρ.toJoint (F.multiSession (Fin m)).toProtocol) A C Z κ)
         z fuel).eval =
       (exec (ucTypedPushSystem (UC.composeMulti ρ F.toProtocol) (UC.jointDemux A) C Z κ)
         z fuel).eval := by
-  rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ
-      (fun q s => ((hA C).2 q s).of_le fun q' => by cases q' <;> simp) hfuel,
+  rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ hA hfuel,
     eval_exec_ucTypedPushSystem _ (UC.jointDemux A) C Z κ z hZ
-      (fun q s => ((UC.jointDemux_isBounded_at hA C).2 q s).of_le fun q' => by cases q' <;> simp)
-      hfuel]
+      (fun q => UC.jointDemux_handle_isCostBounded (hA q)) hfuel]
   exact UC.exec_compose_toJoint_multiSession ρ F A C Z κ z
 
 /-- Reverse pull-to-push lift of `UC.exec_composeMulti_toJoint` into `ucTypedPushSystem` at
-sufficient fuel `ucPullBridgeFuel bZ qA ≤ fuel`, via `UC.jointMux_isBounded_at`. -/
+sufficient fuel `ucPullBridgeFuel bZ tA ≤ fuel`, assuming only a per-activation external-query
+bound `tA` on `A κ C` (via `UC.jointMux_handle_isCostBounded`). -/
 theorem eval_exec_ucTypedPushSystem_composeMulti_toJoint
     (ρ : UC.MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
     (F : UC.IdealFunctionality n SubIn SubOut BackQ BackR)
     (A : UC.ExecAdversary n In Out (UC.MultiNetQ m NetQ (UC.RoutedNetQ n SubIn BackQ))
       (NetR ⊕ UC.RoutedNetR SubOut BackR) AdvQ AdvR)
     (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ qA fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ C', (A κ C').IsBounded qA) (hfuel : ucPullBridgeFuel bZ qA ≤ fuel) :
+    {bZ tA fuel : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
     (exec (ucTypedPushSystem (UC.composeMulti ρ F.toProtocol) A C Z κ) z fuel).eval =
       (exec (ucTypedPushSystem (UC.compose ρ.toJoint (F.multiSession (Fin m)).toProtocol)
         (UC.jointMux A) C Z κ) z fuel).eval := by
-  rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ
-      (fun q s => ((hA C).2 q s).of_le fun q' => by cases q' <;> simp) hfuel,
+  rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ hA hfuel,
     eval_exec_ucTypedPushSystem _ (UC.jointMux A) C Z κ z hZ
-      (fun q s => ((UC.jointMux_isBounded_at hA C).2 q s).of_le fun q' => by cases q' <;> simp)
-      hfuel]
+      (fun q => UC.jointMux_handle_isCostBounded (hA q)) hfuel]
   exact UC.exec_composeMulti_toJoint ρ F A C Z κ z
 
 end PullCompat
