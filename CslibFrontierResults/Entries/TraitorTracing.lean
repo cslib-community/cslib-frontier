@@ -42,11 +42,12 @@ register_result "vadhan2016-traitor-tracing-dp-reduction" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
-    (checker tholop-source-vadhan-traitor-tracing; not human review) passed (SOURCE PASS) at \
-    commit 41b74ed69d3ab9742d9c3852f38600cccf660e21 (meaning hash 325c4033904f2000) on \
-    2026-12-29 UTC against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    (checker tholop-source-pr-24432-r2; not human review) passed (SOURCE PASS) at commit \
+    8dce6b706042a0438296c9d86a551b005d689080 (meaning hash 325c4033904f2000) on 2026-12-30 UTC \
+    against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §6.1 Definitions 6.1–6.3 \
-    and Theorem 6.5 (printed pp. 51–53 / PDF pp. 52–54)."
+    and Theorem 6.5 (printed pp. 51–53 / PDF pp. 52–54); recorded on \
+    https://github.com/cslib-community/cslib-frontier/pull/24432."
   scope := "Discrete PMF and uniform strict-PPT multi-tape Turing machine formalization of \
     Vadhan (2016) §6.1 Definitions 6.1–6.3 and Theorem 6.5 (printed pp. 51–53 / PDF pp. 52–54). \
     Abstract TraitorTracingScheme models setup, encryption, decryption, stateless-pirate tracing \
@@ -91,11 +92,12 @@ register_result "vadhan2016-traitor-tracing-owf" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
-    (checker tholop-source-vadhan-traitor-tracing; not human review) passed (SOURCE PASS) at \
-    commit 41b74ed69d3ab9742d9c3852f38600cccf660e21 (meaning hash 63c40deff5ed23dd) on \
-    2026-12-29 UTC against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    (checker tholop-source-pr-24432-r2; not human review) passed (SOURCE PASS) at commit \
+    8dce6b706042a0438296c9d86a551b005d689080 (meaning hash 0c0bd93d9fa24249) on 2026-12-30 UTC \
+    against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §6.1 Theorem 6.4 \
-    (printed pp. 52–53 / PDF pp. 53–54) and Corollary 6.6 (printed p. 54 / PDF p. 55)."
+    (printed pp. 52–53 / PDF pp. 53–54) and Corollary 6.6 (printed p. 54 / PDF p. 55); recorded \
+    on https://github.com/cslib-community/cslib-frontier/pull/24432."
   scope := "Uniform strict-PPT formalization of Vadhan (2016) §6.1 Theorem 6.4 (printed \
     pp. 52–53 / PDF pp. 53–54) and Corollary 6.6 (printed p. 54 / PDF p. 55) from \
     Cslib.Crypto.OneWay. Theorem 6.4 (cfn_isUniformStronglyStatefulSecure, \
