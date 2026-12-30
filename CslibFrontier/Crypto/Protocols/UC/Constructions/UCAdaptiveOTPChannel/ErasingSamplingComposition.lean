@@ -7,13 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingComposition
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingPPT
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingRealize
+public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPPT
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSampling
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.CorruptSyncSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingComposition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingCorrupt
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingPPT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingRealize
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveHybridSim
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -100,11 +103,11 @@ private theorem eval_adaptiveExec_compose_fsmt_bhOTPSimSampled
       (adaptiveHybridSim .adaptive C₀ (bhOTPSimSampled F d C₀)) E κ z).eval =
     (adaptiveExec .adaptive (fsmtGroupAdaptive F d)
       (bhOTPSimSampled F d C₀) (absorbAdaptiveHybrid .adaptive C₀ ρ E) κ z).eval :=
-  eval_adaptiveExec_compose_sim_of_invariant ρ (fsmtGroupAdaptive F d) hview (.of_erasing rfl)
+  eval_adaptiveExec_compose_sim_of_invariant ρ (fsmtGroupAdaptive F d) hview (.of_erasing rfl) κ
     (S := bhOTPSimSampled F d C₀)
-    (fun κ q _ => (queriesSatisfy_bhSimSyncSampled F κ (d κ) q _).bind fun st =>
+    (fun q _ => (queriesSatisfy_bhSimSyncSampled F κ (d κ) q _).bind fun st =>
       queriesSatisfy_bhSimBodySampled F κ (d κ) q st)
-    (fun _ st C => st.bh.corrupted ⊆ C) κ z
+    (fun st C => st.bh.corrupted ⊆ C) z
     (fun s hs => by
       supp_cases hs [bhOTPSimSampled]
       exact subset_rfl)

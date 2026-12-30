@@ -34,7 +34,7 @@ noncomputable section
 /-! ### Fixed-length corruption-set codec -/
 
 /-- Corruption sets as membership tables. -/
-def setEquiv (n : ℕ) : Finset (Fin n) ≃ (Fin n → Bool) where
+private def setEquiv (n : ℕ) : Finset (Fin n) ≃ (Fin n → Bool) where
   toFun C i := decide (i ∈ C)
   invFun f := Finset.univ.filter fun i => f i
   left_inv C := Finset.ext fun i => by simp
@@ -90,21 +90,21 @@ def toOuterNetReplyWord (w : List Bool) : List Bool :=
   else false :: party.reply none
 
 /-- `toSubPartyReply` on words. -/
-def toSubPartyReplyWord (w : List Bool) : List Bool :=
+private def toSubPartyReplyWord (w : List Bool) : List Bool :=
   if w.headD false && w.tail.headD false && w.tail.tail.headD false &&
       !w.tail.tail.tail.headD false then
     false :: sub.reply (sub.replyDecoder.decode w.tail.tail.tail.tail)
   else false :: sub.reply none
 
 /-- `toSubNetReply` on words. -/
-def toSubNetReplyWord (w : List Bool) : List Bool :=
+private def toSubNetReplyWord (w : List Bool) : List Bool :=
   if w.headD false && w.tail.headD false && w.tail.tail.headD false &&
       w.tail.tail.tail.headD false then
     true :: true :: subNet₂.reply (subNet₂.replyDecoder.decode w.tail.tail.tail.tail)
   else false :: sub.reply none
 
 /-- `toSubCorruptReply` on words. -/
-def toSubCorruptReplyWord (w : List Bool) : List Bool :=
+private def toSubCorruptReplyWord (w : List Bool) : List Bool :=
   if w.headD false && !w.tail.headD false && !w.tail.tail.isEmpty then
     true :: false :: true ::
       encCorruptionReport View₂ encView₂
@@ -112,7 +112,7 @@ def toSubCorruptReplyWord (w : List Bool) : List Bool :=
   else [true, false]
 
 /-- The three subroutine reply translations, selected by the two leading query bits. -/
-def simSubReplyWord (tag : Bool × Bool) (w : List Bool) : List Bool :=
+private def simSubReplyWord (tag : Bool × Bool) (w : List Bool) : List Bool :=
   if tag.1 then
     if tag.2 then toSubNetReplyWord sub subNet₂ w
     else toSubCorruptReplyWord dView₂ w
@@ -146,17 +146,17 @@ theorem computable_toOuterNetReplyWord :
   have _ := raw.replyDecoder.computableInPolyTime
   realize_ppt [toOuterNetReplyWord]
 
-theorem computable_toSubPartyReplyWord :
+private theorem computable_toSubPartyReplyWord :
     ComputableInPolyTime (toSubPartyReplyWord sub) encBits encBits := by
   have _ := sub.replyDecoder.computableInPolyTime
   realize_ppt [toSubPartyReplyWord]
 
-theorem computable_toSubNetReplyWord :
+private theorem computable_toSubNetReplyWord :
     ComputableInPolyTime (toSubNetReplyWord sub subNet₂) encBits encBits := by
   have _ := subNet₂.replyDecoder.computableInPolyTime
   realize_ppt [toSubNetReplyWord]
 
-theorem computable_toSubCorruptReplyWord :
+private theorem computable_toSubCorruptReplyWord :
     ComputableInPolyTime (toSubCorruptReplyWord dView₂) encBits encBits := by
   have _ := (corruptionReportDecoder dView₂).computableInPolyTime
   realize_ppt [toSubCorruptReplyWord]
@@ -185,19 +185,19 @@ theorem toOuterNetReplyWord_eq (w : List Bool) :
         ((simOuterNetPort party raw sub subNet₂ dViewρ dView₂).replyDecoder.decode w)) := by
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩⟩ <;> rfl
 
-theorem toSubPartyReplyWord_eq (w : List Bool) :
+private theorem toSubPartyReplyWord_eq (w : List Bool) :
     toSubPartyReplyWord sub w =
       (WordPort.adaptiveNet sub subNet₂ dView₂).reply (toSubPartyReply
         ((simOuterNetPort party raw sub subNet₂ dViewρ dView₂).replyDecoder.decode w)) := by
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩⟩⟩ <;> rfl
 
-theorem toSubNetReplyWord_eq (w : List Bool) :
+private theorem toSubNetReplyWord_eq (w : List Bool) :
     toSubNetReplyWord sub subNet₂ w =
       (WordPort.adaptiveNet sub subNet₂ dView₂).reply (toSubNetReply
         ((simOuterNetPort party raw sub subNet₂ dViewρ dView₂).replyDecoder.decode w)) := by
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩⟩⟩ <;> rfl
 
-theorem toSubCorruptReplyWord_eq (w : List Bool) :
+private theorem toSubCorruptReplyWord_eq (w : List Bool) :
     toSubCorruptReplyWord dView₂ w =
       (WordPort.adaptiveNet sub subNet₂ dView₂).reply (toSubCorruptReply
         ((simOuterNetPort party raw sub subNet₂ dViewρ dView₂).replyDecoder.decode w)) := by
@@ -262,7 +262,7 @@ theorem exists_subReplyFits :
     ((Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) k)).trans (Nat.le_add_right _ _))
 
 /-- One query of `liftSimSubNet C` answered through the composed port, on words. -/
-def simSubHandler [Nonempty (Fin n)] (C : Finset (Fin n)) (r : ℕ) (req : Unit × List Bool) :
+private def simSubHandler [Nonempty (Fin n)] (C : Finset (Fin n)) (r : ℕ) (req : Unit × List Bool) :
     FunctionOracleComp Unit (List Bool) :=
   let call (w : List Bool) (f : List Bool → List Bool) :=
     f <$> (List.take r <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
@@ -277,7 +277,8 @@ def simSubHandler [Nonempty (Fin n)] (C : Finset (Fin n)) (r : ℕ) (req : Unit 
 
 variable {sub subNet₂ dView₂}
 
-theorem simulate_lowerWith_liftSimSubNet_eq [Nonempty (Fin n)] (C : Finset (Fin n)) {r cap : ℕ}
+private theorem simulate_lowerWith_liftSimSubNet_eq [Nonempty (Fin n)] (C : Finset (Fin n))
+    {r cap : ℕ}
     (hfit : SubReplyFits sub subNet₂ dView₂ r cap) {γ : Type}
     (prog : ProbOracleComp
       (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂)) γ) :

@@ -53,7 +53,7 @@ abbrev WordComp {Q R : Type} (port : WordPort Q R) : Type :=
   FunctionOracleComp (WordInterface.net port).Channel (List Bool × List Bool)
 
 /-- Forward the query word `q`, translate the reply by `f`, and keep the state. -/
-def passCall (q : List Bool) (f : List Bool → List Bool) (p : PPTParam 0) (st : List Bool) :
+private def passCall (q : List Bool) (f : List Bool → List Bool) (p : PPTParam 0) (st : List Bool) :
     WordComp (simOuterNetPort party raw sub subNet₂ dViewρ dView₂) :=
   (fun w => (f (List.take p.replyBound w),
       (simCodec cert p.secParam).enc ((simCodec cert p.secParam).decode st))) <$>
@@ -61,7 +61,8 @@ def passCall (q : List Bool) (f : List Bool → List Bool) (p : PPTParam 0) (st 
 
 /-- Run the subroutine simulator on `q` through `liftSimSubNet C`, returning its reply word and its
 state word. -/
-def subCall (C : Finset (Fin n)) (q : AdaptiveNetQ n SubIn NQ₁) (p : PPTParam 0) (st : List Bool) :
+private def subCall (C : Finset (Fin n)) (q : AdaptiveNetQ n SubIn NQ₁) (p : PPTParam 0)
+    (st : List Bool) :
     WordComp (simOuterNetPort party raw sub subNet₂ dViewρ dView₂) :=
   (fun y => ((WordPort.adaptiveNet sub subNet₁ dView₁).reply y.1,
       (cert.codec p.secParam ∅).enc y.2)) <$>
@@ -71,7 +72,7 @@ def subCall (C : Finset (Fin n)) (q : AdaptiveNetQ n SubIn NQ₁) (p : PPTParam 
         ((cert.codec p.secParam ∅).decode (undelimit st))))
 
 /-- Corrupt `i` in the subroutine and then in the outer protocol, with expected corruptions `C`. -/
-def corruptCall (C : Finset (Fin n)) (i : Fin n) (p : PPTParam 0) (st : List Bool) :
+private def corruptCall (C : Finset (Fin n)) (i : Fin n) (p : PPTParam 0) (st : List Bool) :
     WordComp (simOuterNetPort party raw sub subNet₂ dViewρ dView₂) := do
   let y ← subCall party raw dViewρ cert C (.corrupt i) p st
   let w ← ProbOracleComp.query ((), true :: false :: encFinite (Fin n) i)
@@ -79,14 +80,14 @@ def corruptCall (C : Finset (Fin n)) (i : Fin n) (p : PPTParam 0) (st : List Boo
     encProd encBits encBits (y.2, (setCodec n).enc C))
 
 /-- Forward a subroutine-network query and re-encode the reply for the composed port. -/
-def routedCall (q : AdaptiveNetQ n SubIn NQ₁) (p : PPTParam 0) (st : List Bool) :
+private def routedCall (q : AdaptiveNetQ n SubIn NQ₁) (p : PPTParam 0) (st : List Bool) :
     WordComp (simOuterNetPort party raw sub subNet₂ dViewρ dView₂) :=
   let C := (setCodec n).decode (dropDelimited st)
   (fun y => (toRoutedReplyWord sub y.1, encProd encBits encBits (y.2, (setCodec n).enc C))) <$>
     subCall party raw dViewρ cert C q p st
 
 /-- Answer a `.corrupt i` query. -/
-def corruptQuery (i : Fin n) (p : PPTParam 0) (st : List Bool) :
+private def corruptQuery (i : Fin n) (p : PPTParam 0) (st : List Bool) :
     WordComp (simOuterNetPort party raw sub subNet₂ dViewρ dView₂) :=
   let C := (setCodec n).decode (dropDelimited st)
   if mode = .static ∧ i ∉ C then
@@ -113,7 +114,7 @@ def simWord [Nonempty (Fin n)] (p : PPTParam 0) (w st : List Bool) :
 /-! ### Agreement with the typed machine -/
 
 /-- One typed `adaptiveHybridSim` activation with encoded reply and state. -/
-def typedStep (q : AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁)) (p : PPTParam 0)
+private def typedStep (q : AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁)) (p : PPTParam 0)
     (st : List Bool) : WordComp (simOuterNetPort party raw sub subNet₂ dViewρ dView₂) :=
   (fun res => ((simOuterNetPort party raw sub subNet₁ dViewρ dView₁).reply res.1,
       (simCodec cert p.secParam).enc res.2)) <$>
@@ -124,7 +125,7 @@ def typedStep (q : AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁)) (p : P
 
 variable (p : PPTParam 0) (st : List Bool)
 
-theorem passCall_party_eq (q : Fin n × In) :
+private theorem passCall_party_eq (q : Fin n × In) :
     passCall party raw dViewρ cert (false :: party.query q) (toOuterPartyReplyWord party) p st =
       typedStep mode C₀ party raw dViewρ cert (.party q.1 q.2) p st := by
   simp only [passCall, typedStep, adaptiveHybridSim, adaptiveHybridSimMachine, StateT.run,
@@ -133,7 +134,7 @@ theorem passCall_party_eq (q : Fin n × In) :
     toOuterPartyReplyWord_eq party raw sub subNet₁ subNet₂ dViewρ dView₁ dView₂]
   rfl
 
-theorem passCall_net_eq (q : NetQ) :
+private theorem passCall_net_eq (q : NetQ) :
     passCall party raw dViewρ cert (true :: true :: false :: raw.query q)
         (toOuterNetReplyWord party raw) p st =
       typedStep mode C₀ party raw dViewρ cert (.net (.inl q)) p st := by
@@ -143,7 +144,7 @@ theorem passCall_net_eq (q : NetQ) :
     toOuterNetReplyWord_eq party raw sub subNet₁ subNet₂ dViewρ dView₁ dView₂]
   rfl
 
-theorem routedCall_eq (q : RoutedNetQ n SubIn NQ₁) :
+private theorem routedCall_eq (q : RoutedNetQ n SubIn NQ₁) :
     routedCall party raw dViewρ cert (routedToAdaptiveNetQ q) p st =
       typedStep mode C₀ party raw dViewρ cert (.net (.inr q)) p st := by
   dsimp only [routedCall, subCall, typedStep, adaptiveHybridSim, adaptiveHybridSimMachine,
@@ -153,7 +154,7 @@ theorem routedCall_eq (q : RoutedNetQ n SubIn NQ₁) :
     toRoutedReplyWord_eq party raw sub subNet₁ dViewρ dView₁]
   rfl
 
-theorem corruptQuery_eq (i : Fin n) :
+private theorem corruptQuery_eq (i : Fin n) :
     corruptQuery mode party raw dViewρ cert i p st =
       typedStep mode C₀ party raw dViewρ cert (.corrupt i) p st := by
   dsimp only [corruptQuery, typedStep, adaptiveHybridSim_machine]
@@ -220,7 +221,7 @@ variable {α : Type} {input : α ↪ List Bool} {p : α → PPTParam 0} {st q : 
 
 include hp hst
 
-theorem isOraclePPTOn_passCall (hq : ComputableInPolyTime q input encBits)
+private theorem isOraclePPTOn_passCall (hq : ComputableInPolyTime q input encBits)
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits) :
     IsOraclePPTOn input (encProd encBits encBits) fun a =>
       passCall party raw dViewρ cert (q a) f (p a) (st a) := by
@@ -236,7 +237,8 @@ theorem isOraclePPTOn_passCall (hq : ComputableInPolyTime q input encBits)
 
 include hcap hfit
 
-theorem isOraclePPTOn_subCall (hC : ComputableInPolyTime C input (encFinite (Finset (Fin n))))
+private theorem isOraclePPTOn_subCall
+    (hC : ComputableInPolyTime C input (encFinite (Finset (Fin n))))
     (hq : ComputableInPolyTime q input encBits) :
     IsOraclePPTOn input (encProd encBits encBits) fun a =>
       subCall party raw dViewρ cert (C a)
@@ -259,7 +261,7 @@ theorem isOraclePPTOn_subCall (hC : ComputableInPolyTime C input (encFinite (Fin
   · simp only [subCall, ProbOracleComp.lowerWith, liftSimSubNet, OracleComp.interpret_map,
       ProbOracleComp.simulate_map]
 
-theorem isOraclePPTOn_routedCall (hq : ComputableInPolyTime q input encBits) :
+private theorem isOraclePPTOn_routedCall (hq : ComputableInPolyTime q input encBits) :
     IsOraclePPTOn input (encProd encBits encBits) fun a =>
       routedCall party raw dViewρ cert
         ((WordPort.adaptiveNet sub subNet₁ dView₁).queryDecoder.decode (q a)) (p a) (st a) := by
@@ -269,7 +271,8 @@ theorem isOraclePPTOn_routedCall (hq : ComputableInPolyTime q input encBits) :
   exact (isOraclePPTOn_subCall party raw dViewρ cert hp hst hcap hfit (by realize_ppt) hq).map_with
     (by realize_ppt)
 
-theorem isOraclePPTOn_corruptCall (hC : ComputableInPolyTime C input (encFinite (Finset (Fin n))))
+private theorem isOraclePPTOn_corruptCall
+    (hC : ComputableInPolyTime C input (encFinite (Finset (Fin n))))
     (hi : ComputableInPolyTime i input (encFinite (Fin n))) :
     IsOraclePPTOn input (encProd encBits encBits) fun a =>
       corruptCall party raw dViewρ cert (C a) (i a) (p a) (st a) := by
@@ -291,7 +294,7 @@ theorem isOraclePPTOn_corruptCall (hC : ComputableInPolyTime C input (encFinite 
     simp only [Functor.map_map]
     exact bind_congr fun y => (bind_pure_comp _ _).symm
 
-theorem isOraclePPTOn_corruptQuery (hi : ComputableInPolyTime i input (encFinite (Fin n))) :
+private theorem isOraclePPTOn_corruptQuery (hi : ComputableInPolyTime i input (encFinite (Fin n))) :
     IsOraclePPTOn input (encProd encBits encBits) fun a =>
       corruptQuery mode party raw dViewρ cert (i a) (p a) (st a) := by
   have _ := computable_setCodec_decode n
@@ -326,7 +329,7 @@ end Certificates
 
 /-! ### Encoded-state bound -/
 
-theorem length_simCodec_enc (κ : ℕ) (s : (S_D.machine κ).State × Finset (Fin n)) :
+private theorem length_simCodec_enc (κ : ℕ) (s : (S_D.machine κ).State × Finset (Fin n)) :
     ((simCodec cert κ).enc s).length =
       2 * ((cert.codec κ ∅).enc s.1).length + 1 + ((setCodec n).enc ∅).length := by
   change (encProd (cert.codec κ ∅).enc (setCodec n).enc s).length = _

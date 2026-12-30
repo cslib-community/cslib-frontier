@@ -53,7 +53,7 @@ private theorem bhRecvStepSampled_corrupted (F : DecodablePrimeOrderGroupFamily)
   cases hd : s.deliveredA <;> simp only [hd] at hp <;> split_ifs at hp <;> supp_cases hp <;> rfl
 
 /-- Synchronization keeps the simulated corruption set. -/
-theorem bhSimSyncSampled_corrupted_eq (F : DecodablePrimeOrderGroupFamily)
+private theorem bhSimSyncSampled_corrupted_eq (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (desc : F.Desc) (st st₁ : BHSimState)
     (h : st₁ ∈ OracleComp.support (bhSimSyncSampled F κ desc st)) :
     st₁.bh.corrupted = st.bh.corrupted := by
@@ -69,7 +69,7 @@ theorem bhSimSyncSampled_corrupted_eq (F : DecodablePrimeOrderGroupFamily)
   supp_cases h3 [bhSimSyncDeliverSampled] <;> simp [bhFinishSenderWord_corrupted]
 
 /-- An activation adds at most the party it is asked to corrupt. -/
-theorem bhSimBodySampled_corrupted (F : DecodablePrimeOrderGroupFamily)
+private theorem bhSimBodySampled_corrupted (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (desc : F.Desc) (q : AdaptiveNetQ 2 SmtInput BHNetQ) (st : BHSimState)
     {y : AdaptiveNetR (List Bool) BHNetR BHView × BHSimState}
     (hy : y ∈ OracleComp.support (bhSimBodySampled F κ desc q st)) :

@@ -34,7 +34,8 @@ register_result "uc-adaptive-otp-erasing-sampling-composition" where
     bhOTPChannelSampled F d against fsmtGroupAdaptive F d under \
     compAdaptiveSim (adaptiveHybridSim .adaptive A.initial (bhOTPSimSampled F d A.initial)) A \
     with zero call-bound or efficiency hypotheses, (2) sampled Computational.Close under \
-    PrimeOrderGroupFamily.DDH for erasing reply-bounded strict-PPT callers with no computability \
+    PrimeOrderGroupFamily.DDH for erasing reply-bounded strict-PPT callers (with a \
+    Computational.ReplyCapOn hypothesis on the lifted outer adversary) with no computability \
     hypothesis on d or A.initial (quantifying over uniform strict-PPT auxiliary-input samplers, \
     not non-uniform advice), (3) global Machine.IsReplyBounded for \
     adaptiveHybridSim .adaptive C₀ (bhOTPSimSampled F d C₀) assuming only polynomially bounded \

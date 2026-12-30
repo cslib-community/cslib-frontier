@@ -196,12 +196,12 @@ theorem AdaptiveAdversary.corruptSync_withCorruptSync
 between simulator states and corruption sets holds initially, is preserved by every activation, and
 every `.corrupt i` activation from a related state leaves `i` corrupted. -/
 theorem eval_adaptiveExec_withCorruptSync (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
-    (J : (κ : ℕ) → (S.machine κ).State → Finset (Fin n) → Prop) (κ : ℕ) (z : List Bool)
-    (hinit : ∀ s ∈ (S.machine κ).init.eval.support, J κ s (S.initial κ))
-    (hstep : ∀ q s rs, J κ s rs.corrupted →
+    (κ : ℕ) (J : (S.machine κ).State → Finset (Fin n) → Prop) (z : List Bool)
+    (hinit : ∀ s ∈ (S.machine κ).init.eval.support, J s (S.initial κ))
+    (hstep : ∀ q s rs, J s rs.corrupted →
       ∀ r s' rs', ((r, s'), rs') ∈ (closeEval ((adaptiveRouter .adaptive φ κ (S.initial κ)).runFrom
         (liftAdaptiveNet (((S.machine κ).handle q).run s)) rs)).support →
-        J κ s' rs'.corrupted ∧ ∀ i, q = .corrupt i → i ∈ rs'.corrupted)
+        J s' rs'.corrupted ∧ ∀ i, q = .corrupt i → i ∈ rs'.corrupted)
     (Z : AdaptiveEnvironment n SubIn SubOut (AdaptiveNetQ n SubIn NQ₁)
       (AdaptiveNetR SubOut NR₁ View₁)) :
     (adaptiveExec .adaptive φ S.withCorruptSync Z κ z).eval =
@@ -212,11 +212,11 @@ theorem eval_adaptiveExec_withCorruptSync (φ : AdaptiveProtocol n SubIn SubOut 
   change closeEval (M₁.link (Z κ z)) b = closeEval (M₂.link (Z κ z)) b
   simp only [Machine.link, ← bind_pure_comp]
   refine closeEval_bind_congr_of_mem_support _ _ _ b fun s₀ hs₀ => ?_
-  have hJ₀ : J κ s₀.1 s₀.2.corrupted := by
+  have hJ₀ : J s₀.1 s₀.2.corrupted := by
     uc_norm [M₁, adaptiveExecMachine, Machine.comp, adaptiveRouter] at hs₀
     supp_cases hs₀ with ⟨_, -, s, hs, rfl⟩
     exact hinit s hs
-  refine closeEval_runFrom_eq_intertwine M₁ M₂ (fun s₁ s₂ => s₁ = s₂ ∧ J κ s₁.1 s₁.2.corrupted)
+  refine closeEval_runFrom_eq_intertwine M₁ M₂ (fun s₁ s₂ => s₁ = s₂ ∧ J s₁.1 s₁.2.corrupted)
     (Z κ z) s₀ s₀ ⟨rfl, hJ₀⟩ (fun x => pure x.1) (fun x => pure x.1) b (fun _ _ _ _ => rfl) ?_
   rintro q ⟨s, rs⟩ _ k₁ k₂ ⟨rfl, hJ⟩ hcont
   rcases q with q | q
@@ -240,23 +240,42 @@ theorem eval_adaptiveExec_withCorruptSync (φ : AdaptiveProtocol n SubIn SubOut 
 theorem eval_adaptiveExec_compose_sim_of_invariant
     (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
     (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
-    (hρ : ρ.ViewStableOnCorrupt) (hφ : φ.ViewStableOnCorrupt)
-    (hS : ∀ κ q s, ProbOracleComp.QueriesSatisfy
+    (hρ : ρ.ViewStableOnCorrupt) (hφ : φ.ViewStableOnCorrupt) (κ : ℕ)
+    (hS : ∀ q s, ProbOracleComp.QueriesSatisfy
       (fun q' => ∀ i, q' = .corrupt i → q = .corrupt i) (((S.machine κ).handle q).run s))
-    (J : (κ : ℕ) → (S.machine κ).State → Finset (Fin n) → Prop) (κ : ℕ) (z : List Bool)
-    (hinit : ∀ s ∈ (S.machine κ).init.eval.support, J κ s (S.initial κ))
-    (hstep : ∀ q s rs, J κ s rs.corrupted →
+    (J : (S.machine κ).State → Finset (Fin n) → Prop) (z : List Bool)
+    (hinit : ∀ s ∈ (S.machine κ).init.eval.support, J s (S.initial κ))
+    (hstep : ∀ q s rs, J s rs.corrupted →
       ∀ r s' rs', ((r, s'), rs') ∈ (closeEval ((adaptiveRouter .adaptive φ κ (S.initial κ)).runFrom
         (liftAdaptiveNet (((S.machine κ).handle q).run s)) rs)).support →
-        J κ s' rs'.corrupted ∧ ∀ i, q = .corrupt i → i ∈ rs'.corrupted)
+        J s' rs'.corrupted ∧ ∀ i, q = .corrupt i → i ∈ rs'.corrupted)
     (Z : AdaptiveEnvironment n In Out (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁))
       (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁))) :
     (adaptiveExec .adaptive (composeAdaptive ρ φ) (adaptiveHybridSim .adaptive S.initial S)
         Z κ z).eval =
       (adaptiveExec .adaptive φ S (absorbAdaptiveHybrid .adaptive S.initial ρ Z) κ z).eval := by
-  rw [← eval_adaptiveExec_withCorruptSync φ J κ z hinit hstep,
-    ← eval_adaptiveExec_compose_sim_of_corruptSync .adaptive S.initial ρ φ hρ hφ _
-      (AdaptiveAdversary.corruptSync_withCorruptSync φ hS),
-    adaptiveExec, adaptiveExec, adaptiveExecMachine_adaptiveHybridSim_withCorruptSync]
+  let φκ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂ :=
+    { machine := fun _ => φ.machine κ
+      view := fun _ => φ.view κ
+      onCorrupt := fun _ => φ.onCorrupt κ
+      memory := φ.memory }
+  let Sκ : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁) :=
+    { initial := S.initial
+      machine := fun _ => S.machine κ }
+  have hφκ : φκ.ViewStableOnCorrupt := fun hne _ i j s => hφ hne κ i j s
+  have hSync : Sκ.withCorruptSync.CorruptSync .adaptive Sκ.initial φκ :=
+    AdaptiveAdversary.corruptSync_withCorruptSync φκ (fun _ q s => hS q s)
+  rw [← eval_adaptiveExec_withCorruptSync φ κ J z hinit hstep]
+  refine Eq.trans ?_ (eval_adaptiveExec_compose_sim_of_corruptSync .adaptive Sκ.initial ρ φκ hρ hφκ
+    Sκ.withCorruptSync hSync Z κ z)
+  rw [adaptiveExec, adaptiveExec, adaptiveExecMachine_adaptiveHybridSim_withCorruptSync]
+  have hrouter : adaptiveRouter .adaptive (composeAdaptive ρ φ) κ (S.initial κ) =
+      adaptiveRouter .adaptive (composeAdaptive ρ φκ) κ (S.initial κ) := by
+    simp only [adaptiveRouter, AdaptiveProtocol.applyInitialCorruptions, composeAdaptive,
+      subPartyMachine, AdaptiveProtocol.recordSnapshot, AdaptiveProtocol.corruptionReport, φκ]
+    rfl
+  exact congrArg (fun M => ((liftAdaptiveAdversary (adaptiveHybridSimMachine .adaptive
+    (S.initial κ) (S.machine κ))).comp M |>.run (Z κ z)).eval) hrouter
 
 end Cslib.Crypto.Protocols.UC
