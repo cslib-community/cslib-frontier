@@ -182,7 +182,9 @@ structure NodePlaintext (κ₂ n S_C : ℕ) where
     pt.prfSeed ⟨i.val - (1 + n + codeLen n S_C), by omega⟩
   else
     pt.otpSeed ⟨i.val - (1 + n + codeLen n S_C + κ₂), by
-      have := i.isLt; unfold nodeMsgLen at this; omega⟩
+      have := i.isLt
+      unfold nodeMsgLen at this
+      omega⟩
 
 /-- Bit-list encoding of `NodePlaintext` of exact length `nodeMsgLen κ₂ n S_C`. -/
 @[expose] def encodeNodePlaintext {κ₂ n S_C : ℕ} (pt : NodePlaintext κ₂ n S_C) : List Bool :=
@@ -204,7 +206,9 @@ theorem encodeNodePlaintext_eq_append {κ₂ n S_C : ℕ} (pt : NodePlaintext κ
     encodeNodePlaintext pt =
       [pt.trapdoor] ++ List.ofFn pt.prefixBits ++ List.ofFn pt.circCode ++
         List.ofFn pt.prfSeed ++ List.ofFn pt.otpSeed := by
-  refine List.ext_getElem (by simp [length_encodeNodePlaintext, nodeMsgLen]; omega) fun j hj _ => ?_
+  refine List.ext_getElem (by
+    simp only [length_encodeNodePlaintext, nodeMsgLen, List.length_append, List.length_singleton,
+      List.length_ofFn]) fun j hj _ => ?_
   simp only [encodeNodePlaintext, List.getElem_ofFn, packNodePlaintext, List.getElem_append,
     List.length_append, List.length_singleton, List.length_ofFn, List.getElem_singleton]
   split_ifs
@@ -247,7 +251,10 @@ private theorem packNodePlaintext_otp {κ₂ n S_C : ℕ} (pt : NodePlaintext κ
 
 private def leafBranchSub (n S_C κ₂ : ℕ) (b : Bool) :
     Fin (universalInputWidth n S_C) → Fin (nodeMsgLen κ₂ n S_C) ⊕ Bool := fun i =>
-  if h1 : i.val < codeLen n S_C then .inl ⟨1 + n + i.val, by unfold nodeMsgLen; omega⟩
+  if h1 : i.val < codeLen n S_C then
+    .inl ⟨1 + n + i.val, by
+      unfold nodeMsgLen
+      omega⟩
   else
     let j := i.val - codeLen n S_C
     if j = n - 1 then .inr b
@@ -322,9 +329,13 @@ theorem computableInPolyTime_code_leafCircuit :
   have hq0 := computableInPolyTime_withFinUnary_fst (id' (encIn := encPb))
   have hb0 := computableInPolyTime_withFinUnary_val_binary (id' (encIn := encPb))
   have hMsgP : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => nodeMsgLen p.1.1 p.1.2 p.2)
-      encP encUnary := by unfold nodeMsgLen codeLen encCircuitBound; polytime
+      encP encUnary := by
+    unfold nodeMsgLen codeLen encCircuitBound
+    polytime
   have hUnivW : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => universalInputWidth p.1.2 p.2)
-      encP encUnary := by unfold universalInputWidth encCircuitBound; polytime
+      encP encUnary := by
+    unfold universalInputWidth encCircuitBound
+    polytime
   have hWire : ComputableCircuitCode (fun q : Σ p : (ℕ × ℕ) × ℕ, Fin 2 =>
       substituteCircuit (leafBranchSub q.1.1.2 q.1.2 q.1.1.1 (q.2.val == 1))) encPb encOp := by
     refine computableCircuitCode_of_computableInPolyTime
@@ -337,9 +348,11 @@ theorem computableInPolyTime_code_leafCircuit :
     have hi1 := computableInPolyTime_withFinUnary_val_binary (id' (encIn := encI))
     have hnb := unary_to_binary.comp
       (((snd encUnary encUnary).comp (fst _ encUnary)).comp (hq0.comp hq1))
-    have hcb := unary_to_binary.comp ((by unfold codeLen encCircuitBound; polytime :
-      ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => codeLen p.1.2 p.2) encP encUnary).comp
-        (hq0.comp hq1))
+    have hCodeP : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => codeLen p.1.2 p.2)
+        encP encUnary := by
+      unfold codeLen encCircuitBound
+      polytime
+    have hcb := unary_to_binary.comp (hCodeP.comp (hq0.comp hq1))
     have hmb := unary_to_binary.comp ((hMsgP.comp hq0).comp hq1)
     have hbb := hb0.comp hq1
     polytime
@@ -371,14 +384,16 @@ theorem computableInPolyTime_code_leafCircuit :
     (prfSeed : BitString κ₂) (b : Bool) : BitString κ₂ := fun j =>
   prfExpandBits G κ₂ T prfSeed ⟨(if b then κ₂ else 0) + j.val, by
     have hj := j.isLt
-    unfold prfNumQueries; cases b <;> dsimp <;> nlinarith⟩
+    unfold prfNumQueries
+    cases b <;> dsimp <;> nlinarith⟩
 
 /-- Child `b`'s `T`-bit encryption coins projected from `prfExpandBits` (for `1 ≤ κ₂`). -/
 @[expose] def prfChildCoins (G : PRG.NC0PRGFamily) (κ₂ T : ℕ) (hκ : 1 ≤ κ₂)
     (prfSeed : BitString κ₂) (b : Bool) : BitString T := fun j =>
   prfExpandBits G κ₂ T prfSeed ⟨2 * κ₂ + (if b then T else 0) + j.val, by
     have hj := j.isLt
-    unfold prfNumQueries; cases b <;> dsimp <;> nlinarith⟩
+    unfold prfNumQueries
+    cases b <;> dsimp <;> nlinarith⟩
 
 /-- `2 * (2 * T + 1)`-bit trapdoor OTP mask evaluated from `otpSeed` via `GGM.evalBits`. -/
 @[expose] def otpMaskBits (G : PRG.NC0PRGFamily) (κ₂ T : ℕ) (hκ : 1 ≤ κ₂)
@@ -421,8 +436,14 @@ private def encChildBody (κ₂ n S_C level T : ℕ) (b : Bool) (m : ℕ) :
   let W := M + prfNumQueries T * κ₂
   if m = 0 then .inr false
   else if h1 : m < 1 + n then
-    if m - 1 = level then .inr b else .inl ⟨m, by unfold nodeMsgLen; omega⟩
-  else if h2 : m < 1 + n + codeLen n S_C then .inl ⟨m, by unfold nodeMsgLen; omega⟩
+    if m - 1 = level then .inr b
+    else .inl ⟨m, by
+      unfold nodeMsgLen
+      omega⟩
+  else if h2 : m < 1 + n + codeLen n S_C then
+    .inl ⟨m, by
+      unfold nodeMsgLen
+      omega⟩
   else if m < 1 + n + codeLen n S_C + κ₂ then
     let idx := M + (if b then κ₂ else 0) + (m - (1 + n + codeLen n S_C))
     if hidx : idx < W then .inl ⟨idx, hidx⟩ else .inr false
@@ -473,7 +494,9 @@ private def nodeCombineIdx (ctLen κ₂ j r : ℕ) : ℕ :=
 
 private def nodeCombineWire (ctLen κ₂ j : ℕ) :
     Fin 3 → Fin (1 + (2 * ctLen + 2 * ctLen * κ₂)) := fun r =>
-  ⟨nodeCombineIdx ctLen κ₂ j r.val, by unfold nodeCombineIdx; split_ifs <;> omega⟩
+  ⟨nodeCombineIdx ctLen κ₂ j r.val, by
+    unfold nodeCombineIdx
+    split_ifs <;> omega⟩
 
 private noncomputable def normalBranchCirc {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (G : PRG.NC0PRGFamily) (κ₂ n S_C level T : ℕ) (mpk : List Bool) :
@@ -499,7 +522,9 @@ noncomputable def nodeCircuit {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     Circuit signature (nodeMsgLen κ₂ n S_C) (2 * (2 * T + 1)) :=
   let ctLen := 2 * T + 1
   let trapSel : Circuit signature (nodeMsgLen κ₂ n S_C) 1 :=
-    Circuit.wiring signature fun _ => ⟨0, by unfold nodeMsgLen; omega⟩
+    Circuit.wiring signature fun _ => ⟨0, by
+      unfold nodeMsgLen
+      omega⟩
   let otpSel : Circuit signature (nodeMsgLen κ₂ n S_C) κ₂ :=
     Circuit.wiring signature fun j : Fin κ₂ =>
       ⟨1 + n + codeLen n S_C + κ₂ + j.val, Nat.add_lt_add_left j.isLt _⟩
@@ -540,8 +565,12 @@ private theorem eval_encChildBody {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (le
             unfold prfNumQueries
             cases b <;> dsimp <;> nlinarith
           simp only [hm0, hm1, hm2, hm3, hlt, ↓reduceIte, ↓reduceDIte, Sum.elim_inl]
-          rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (by dsimp only; omega))]
-          exact congrArg (prfExpandBits G κ₂ T pt.prfSeed) (Fin.ext (by dsimp only; omega))
+          rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (by
+            dsimp only
+            omega))]
+          exact congrArg (prfExpandBits G κ₂ T pt.prfSeed) (Fin.ext (by
+            dsimp only
+            omega))
         · simp [hm0, hm1, hm2, hm3]
 
 private theorem eval_encChildWire {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (level T : ℕ)
@@ -561,8 +590,12 @@ private theorem eval_encChildWire {κ₂ n S_C : ℕ} (G : PRG.NC0PRGFamily) (le
       cases b <;> dsimp <;> nlinarith
     simp only [h1, hlt, ↓reduceIte, ↓reduceDIte, Sum.elim_inl]
     rw [BitString.append_apply_lt _ _ _ h1,
-      BitString.append_apply_ge _ _ _ (not_lt.mpr (by dsimp only; omega))]
-    exact congrArg (prfExpandBits G κ₂ T pt.prfSeed) (Fin.ext (by dsimp only; omega))
+      BitString.append_apply_ge _ _ _ (not_lt.mpr (by
+        dsimp only
+        omega))]
+    exact congrArg (prfExpandBits G κ₂ T pt.prfSeed) (Fin.ext (by
+      dsimp only
+      omega))
   · simp only [h1, ↓reduceIte]
     rw [BitString.append_apply_ge _ _ _ h1]
     simp only [BitString.ofList, encFEEncInput_eq_prefix_append, List.getD_eq_getElem?_getD]
@@ -603,7 +636,9 @@ private theorem eval_nodeCircuit {E : CompactPKFE} (hEnc : E.HasSublinearEncTime
       if pt.trapdoor then trapdoorNodeOut G κ₂ T hκ maskedTrap pt.otpSeed
       else normalNodeOut hEnc G T level hκ mpk pt := by
   have hotpSel : (fun j : Fin κ₂ => packNodePlaintext pt
-      ⟨1 + n + codeLen n S_C + κ₂ + j.val, by unfold nodeMsgLen; omega⟩) = pt.otpSeed :=
+      ⟨1 + n + codeLen n S_C + κ₂ + j.val, by
+        unfold nodeMsgLen
+        omega⟩) = pt.otpSeed :=
     funext fun j => packNodePlaintext_otp pt j _
   funext j
   simp only [nodeCircuit, Circuit.eval_comp, Circuit.eval_pi, Circuit.eval_append,
@@ -611,7 +646,9 @@ private theorem eval_nodeCircuit {E : CompactPKFE} (hEnc : E.HasSublinearEncTime
     eval_ggmExpandCircuit]
   let ctLen := 2 * T + 1
   have harg : (fun r : Fin 3 => Fin.append (fun _ : Fin 1 => packNodePlaintext pt
-      ⟨0, by unfold nodeMsgLen; omega⟩) (Fin.append (normalNodeOut hEnc G T level hκ mpk pt)
+      ⟨0, by
+        unfold nodeMsgLen
+        omega⟩) (Fin.append (normalNodeOut hEnc G T level hκ mpk pt)
         ((BitString.blocksEquiv (m := 2 * ctLen) (k := κ₂)).symm fun idx =>
           GGM.evalBits (G.doublingGen κ₂) pt.otpSeed (queryBits (otpDepth T) idx.val)))
       (nodeCombineWire ctLen κ₂ j.val r)) = fun r : Fin 3 =>
@@ -624,19 +661,34 @@ private theorem eval_nodeCircuit {E : CompactPKFE} (hEnc : E.HasSublinearEncTime
         BitString.append_apply_lt _ _ _ (by omega : 0 < 1)]
       exact packNodePlaintext_zero pt _
     · simp only [one_ne_zero, ↓reduceIte,
-        show 1 + j.val < 1 + (2 * ctLen + 2 * ctLen * κ₂) by have := j.isLt; omega]
-      rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (by dsimp only; omega)),
-        BitString.append_apply_lt _ _ _ (by have := j.isLt; dsimp only; omega)]
-      exact congrArg (normalNodeOut hEnc G T level hκ mpk pt) (Fin.ext (by dsimp only; omega))
+        show 1 + j.val < 1 + (2 * ctLen + 2 * ctLen * κ₂) by
+          have := j.isLt
+          omega]
+      rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (by
+          dsimp only
+          omega)),
+        BitString.append_apply_lt _ _ _ (by
+          have := j.isLt
+          dsimp only
+          omega)]
+      exact congrArg (normalNodeOut hEnc G T level hκ mpk pt) (Fin.ext (by
+        dsimp only
+        omega))
     · simp only [OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, ↓reduceIte,
         show 1 + 2 * ctLen + j.val * κ₂ < 1 + (2 * ctLen + 2 * ctLen * κ₂) by
           have := j.isLt
           dsimp only [ctLen] at *
           nlinarith]
-      rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (by dsimp only; omega)),
-        BitString.append_apply_ge _ _ _ (not_lt.mpr (by dsimp only; omega)),
+      rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (by
+          dsimp only
+          omega)),
+        BitString.append_apply_ge _ _ _ (not_lt.mpr (by
+          dsimp only
+          omega)),
         show (⟨_, _⟩ : Fin (2 * ctLen * κ₂)) = finProdFinEquiv (j, ⟨0, hκ⟩) from
-          Fin.ext (by simp [finProdFinEquiv, Nat.mul_comm, ctLen]; omega)]
+          Fin.ext (by
+            simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk, Nat.mul_comm, ctLen]
+            omega)]
       exact congrFun (congrFun (BitString.block_blocksEquiv_symm _) j) ⟨0, hκ⟩
   rw [harg, eval_muxXor1]
   cases pt.trapdoor <;> rfl
@@ -701,15 +753,21 @@ theorem size_nodeCircuit_le {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
   have hlogT : T + 2 < 2 ^ L := Nat.lt_pow_succ_log_self (by omega) (T + 2)
   have hdp : prfDepth T ≤ 2 * L := (Nat.clog_le_iff_le_pow (by omega)).mpr <| by
     have h2L : 2 ^ (L + 1) ≤ 2 ^ (2 * L) := Nat.pow_le_pow_right (by omega) (by omega)
-    unfold prfNumQueries; rw [pow_succ'] at h2L; omega
+    unfold prfNumQueries
+    rw [pow_succ'] at h2L
+    omega
   have hdo : otpDepth T ≤ 3 * L := (Nat.clog_le_iff_le_pow (by omega)).mpr <| by
     have h3L : 2 ^ (L + 2) ≤ 2 ^ (3 * L) := Nat.pow_le_pow_right (by omega) (by omega)
-    rw [pow_add] at h3L; norm_num at h3L; omega
+    rw [pow_add] at h3L
+    norm_num at h3L
+    omega
   have hcomb : (Circuit.pi fun j : Fin (2 * (2 * T + 1)) =>
       (muxXor1 (maskedTrap j)).comp (Circuit.wiring signature (nodeCombineWire (2 * T + 1) κ₂
         j.val))).size ≤ 20 * (T + 2) := by
     simp only [Circuit.size_pi, Circuit.size_comp, Circuit.size_wiring, zero_add]
-    exact (Finset.sum_le_sum fun _ _ => size_muxXor1_le _).trans (by simp; omega)
+    exact (Finset.sum_le_sum fun _ _ => size_muxXor1_le _).trans (by
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+      omega)
   have hptm : (feEncCircuit hEnc T ((encPrefixBits κ₂ mpk).length + nodeMsgLen κ₂ n S_C)).size ≤
       treePtmCoeff hEnc * (T + 2) * L ^ 2 :=
     size_feEncCircuit_le hEnc T ((encPrefixBits κ₂ mpk).length + nodeMsgLen κ₂ n S_C)
@@ -718,7 +776,9 @@ theorem size_nodeCircuit_le {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
       4 * κ₂ * (g.cG * (κ₂ + 1) ^ g.dG) * (T + 2) * L ^ 2 :=
     calc prfNumQueries T * κ₂ * (prfDepth T * (doublingCirc G κ₂).size)
         ≤ (2 * (T + 2)) * κ₂ * ((2 * L) * (g.cG * (κ₂ + 1) ^ g.dG)) := by
-          have : prfNumQueries T ≤ 2 * (T + 2) := by unfold prfNumQueries; omega
+          have : prfNumQueries T ≤ 2 * (T + 2) := by
+            unfold prfNumQueries
+            omega
           gcongr
       _ = 4 * κ₂ * (g.cG * (κ₂ + 1) ^ g.dG) * (T + 2) * L := by ring
       _ ≤ _ := by gcongr
@@ -739,7 +799,8 @@ theorem size_nodeCircuit_le {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
         2 * (treePtmCoeff hEnc * (T + 2) * L ^ 2) +
         4 * κ₂ * (g.cG * (κ₂ + 1) ^ g.dG) * (T + 2) * L ^ 2 +
         12 * κ₂ * (g.cG * (κ₂ + 1) ^ g.dG) * (T + 2) * L ^ 2 + 40 * (T + 2) * L ^ 2 := by
-      unfold treeNodeCoeff; ring
+      unfold treeNodeCoeff
+      ring
     linarith
   exact hsz.trans ((Nat.le_add_right _ _).trans
     (treeSizeMaxFor_contraction hEnc g.cG g.dG κ₂ n S_C))
@@ -781,8 +842,14 @@ private theorem computableInPolyTime_nodeCircParams :
   have hS := encNodeCircInput_circSize_polyTime id'
   have hT := encNodeCircInput_encTime_polyTime id'
   have hCode : ComputableInPolyTime (fun q : NodeCircInput => codeLen q.arity q.circSize)
-      encNodeCircInput encUnary := by unfold codeLen encCircuitBound; polytime
-  exact ⟨hk2, hn, hS, hT, hCode, by unfold nodeMsgLen; polytime⟩
+      encNodeCircInput encUnary := by
+    unfold codeLen encCircuitBound
+    polytime
+  have hMsg : ComputableInPolyTime (fun q : NodeCircInput =>
+      nodeMsgLen q.secParam q.arity q.circSize) encNodeCircInput encUnary := by
+    unfold nodeMsgLen
+    polytime
+  exact ⟨hk2, hn, hS, hT, hCode, hMsg⟩
 
 open Circuit ComputableInPolyTime in
 private theorem computableCircuitCode_encChildWire (b : Bool) :
@@ -797,7 +864,9 @@ private theorem computableCircuitCode_encChildWire (b : Bool) :
   have hpreL := length_bits.comp hpre
   have hW : ComputableInPolyTime (fun q : NodeCircInput =>
       nodeMsgLen q.secParam q.arity q.circSize + prfNumQueries q.encTime * q.secParam)
-      encNodeCircInput encUnary := by unfold prfNumQueries; polytime
+      encNodeCircInput encUnary := by
+    unfold prfNumQueries
+    polytime
   refine computableCircuitCode_of_computableInPolyTime
     (computableInPolyTime_substituteCircuit (by polytime) ?_)
   simp only [toNat_outputs_substituteCircuit, encChildSub, encChildBody,
@@ -860,7 +929,9 @@ private theorem computableCircuitCode_normalBranchCirc {E : CompactPKFE}
       ((encPrefixBits q.secParam q.mpk).length + nodeMsgLen q.secParam q.arity q.circSize))
     ((computableInPolyTime_code_feEncCircuit hEnc).comp (hT.prod (unary_add' hpreL hMsg)))
   have hPrfQ : ComputableInPolyTime (fun q : NodeCircInput => prfNumQueries q.encTime)
-      encNodeCircInput encUnary := by unfold prfNumQueries; polytime
+      encNodeCircInput encUnary := by
+    unfold prfNumQueries
+    polytime
   have hWInB := unary_to_binary.comp (by polytime : ComputableInPolyTime (fun q : NodeCircInput =>
       nodeMsgLen q.secParam q.arity q.circSize + prfNumQueries q.encTime * q.secParam)
       encNodeCircInput encUnary)
@@ -895,8 +966,9 @@ theorem computableInPolyTime_code_nodeCircuit {E : CompactPKFE} (hEnc : E.HasSub
     (fun _ j => Nat.add_lt_add_left j.isLt _)
   have hBody := computableCircuitCode_append hMsgB
     (computableCircuitCode_wiring (sel := fun q : NodeCircInput =>
-      fun _ : Fin 1 => (⟨0, by unfold nodeMsgLen; omega⟩ : Fin (nodeMsgLen q.secParam q.arity
-        q.circSize))) (.const 1) (.const 0))
+      fun _ : Fin 1 => (⟨0, by
+        unfold nodeMsgLen
+        omega⟩ : Fin (nodeMsgLen q.secParam q.arity q.circSize))) (.const 1) (.const 0))
     (computableCircuitCode_append hMsgB (computableCircuitCode_normalBranchCirc hEnc G) hOtpExp)
   let encJ := encWithFinUnary encNodeCircInput (fun q => 2 * (2 * q.encTime + 1))
   have hqJ := computableInPolyTime_withFinUnary_fst (id' (encIn := encJ))

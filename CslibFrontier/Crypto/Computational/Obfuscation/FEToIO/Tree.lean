@@ -178,15 +178,24 @@ def feToIOEval (E : CompactPKFE) (progWord x : List Bool) : Bool :=
 private theorem ofFn_append_cast {w : ℕ} (u v : BitString w) :
     List.ofFn (Fin.append u v ∘ Fin.cast (by omega : 2 * w = w + w)) =
       List.ofFn u ++ List.ofFn v :=
-  List.ext_getElem (by simp; omega) fun j hj _ => by
+  List.ext_getElem (by
+    simp only [List.length_ofFn, List.length_append]
+    omega) fun j hj _ => by
     by_cases hj1 : j < w
     · rw [List.getElem_ofFn, List.getElem_append_left (by simpa using hj1), List.getElem_ofFn]
       simpa [Function.comp_apply] using Fin.append_left u v ⟨j, hj1⟩
-    · rw [List.getElem_ofFn, List.getElem_append_right (by simp; omega), List.getElem_ofFn]
+    · rw [List.getElem_ofFn, List.getElem_append_right (by simpa using Nat.le_of_not_lt hj1),
+        List.getElem_ofFn]
       simp only [Function.comp_apply, List.length_ofFn]
-      rw [show Fin.cast (by omega : 2 * w = w + w) ⟨j, by simpa using hj⟩ =
-          Fin.natAdd w ⟨j - w, by simp at hj; omega⟩ from Fin.ext (by dsimp; omega),
-        Fin.append_right]
+      have hj' : j < 2 * w := by simpa using hj
+      rw [show Fin.cast (by omega : 2 * w = w + w) ⟨j, hj'⟩ = Fin.natAdd w ⟨j - w, by omega⟩ from
+          Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt hj1)).symm, Fin.append_right]
+
+private theorem treeEncTimeMax_le_treeCtLen {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
+    (G : PRG.NC0PRGFamily) (κ₂ n S_C : ℕ) :
+    treeEncTimeMax hEnc G κ₂ n S_C ≤ treeCtLen hEnc G κ₂ n S_C := by
+  unfold treeCtLen
+  omega
 
 private theorem feToIOEval_node_step {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (hCorr : E.Correct) (G : PRG.NC0PRGFamily) {κ₂ n S_C : ℕ} (hκ : 1 ≤ κ₂) (k : ℕ) (b : Bool)
@@ -225,10 +234,10 @@ private theorem feToIOEval_node_step {E : CompactPKFE} (hEnc : E.HasSublinearEnc
     simp [treeCtLen, T]
   cases b <;> simp only [Bool.false_eq_true, ↓reduceIte]
   · rw [List.take_left' (hl _), undelimit_ofFn_toFixedBitString (hlenOut false),
-      List.take_of_length_le ((hlenOut false).trans (by unfold treeCtLen; omega))]
+      List.take_of_length_le ((hlenOut false).trans (treeEncTimeMax_le_treeCtLen ..))]
     exact feEncRunCoins_mem_support_tree hEnc G κ₂ n S_C _ (length_encodeNodePlaintext _) hkpNext _
   · rw [List.drop_left' (hl _), undelimit_ofFn_toFixedBitString (hlenOut true),
-      List.take_of_length_le ((hlenOut true).trans (by unfold treeCtLen; omega))]
+      List.take_of_length_le ((hlenOut true).trans (treeEncTimeMax_le_treeCtLen ..))]
     exact feEncRunCoins_mem_support_tree hEnc G κ₂ n S_C _ (length_encodeNodePlaintext _) hkpNext _
 
 private def treeSeedAt (G : PRG.NC0PRGFamily) (κ₂ T : ℕ) (rootSeed x : List Bool) :
@@ -267,12 +276,12 @@ private theorem feToIOEval_walk_mem_support {E : CompactPKFE} (hEnc : E.HasSubli
     intro _
     have hlen := length_enc_le_treeEncTimeMax hEnc G κ₂ n S_C _ (length_encodeNodePlaintext _)
       (hkpAt 0 (by omega)) hrootCt
-    simpa [treeSeedAt, List.take_of_length_le (show rootCt.length ≤ treeCtLen hEnc G κ₂ n S_C by
-      unfold treeCtLen; omega)] using hrootCt
+    simpa [treeSeedAt,
+      List.take_of_length_le (hlen.trans (treeEncTimeMax_le_treeCtLen ..))] using hrootCt
   | succ k ih =>
     intro hk
-    rw [List.take_succ_eq_append_getElem (by simp [hsksLen]; omega), List.foldl_append,
-      List.foldl_cons, List.foldl_nil, List.getElem_zipIdx]
+    rw [List.take_succ_eq_append_getElem (by simpa [hsksLen] using Nat.lt_of_succ_le hk),
+      List.foldl_append, List.foldl_cons, List.foldl_nil, List.getElem_zipIdx]
     have hstep := feToIOEval_node_step hEnc hCorr G hκ k ((List.ofFn x).getD k false)
       (hkpAt k (by omega)) (hkpAt (k + 1) (by omega)) (hskAt k (by omega)) (ih (by omega))
     have hpref : (fun j : Fin n => if j.val = k then (List.ofFn x).getD k false
@@ -315,14 +324,14 @@ theorem feToIO_correct {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
         (E.setup κ₂ (nodeMsgLen κ₂ n S_C) (treeSizeMax hEnc G κ₂ n S_C))).support := by
       simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : i < kps.length),
         Option.getD_some, List.get_eq_getElem] using
-        hkpsMem i (by rw [List.length_range]; exact hi) (by omega)
+        hkpsMem i (by simpa using hi) (by omega)
     have hskAt (i : ℕ) (hi : i < n - 1) := by
       simpa only [List.get_eq_getElem, List.getElem_range] using
-        hsksMem i (by rw [List.length_range]; exact hi) (by omega)
+        hsksMem i (by simpa using hi) (by omega)
     have hleafCt := feToIOEval_walk_mem_support hEnc hCorr G hκ hn1
       (toFixedBitString (encCircuitBound n S_C) (encCircuit 1 C)) rootSeed x hsksLen.symm hkpAt
       hskAt hrootCt (n - 1) le_rfl
-    rw [List.take_of_length_le (by rw [List.length_zipIdx]; omega)] at hleafCt
+    rw [List.take_of_length_le (by simpa using hsksLen.symm.le)] at hleafCt
     simp only [feToIOEval, decTreeProgram_encTreeProgram, Bool.false_eq_true, ↓reduceIte,
       hsksLen.symm]
     rw [hCorr κ₂ (treeSizeMax hEnc G κ₂ n S_C) (leafMultiCircuit n S_C κ₂)
@@ -332,7 +341,7 @@ theorem feToIO_correct {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     simp only [MultiBoolCircuit.evalList, leafMultiCircuit, ofList_encodeNodePlaintext]
     rw [List.getD_ofFn_of_lt _ (show (if x ⟨n - 1, by omega⟩ = true then 1 else 0) < 2 by
         cases x ⟨n - 1, by omega⟩ <;> simp),
-      eval_leafCircuit hn1 C.2 le_rfl _ (by cases C; rfl)]
+      eval_leafCircuit hn1 C.2 le_rfl _ rfl]
     refine congrArg (C.2.eval interpretation · 0) (funext fun j => ?_)
     by_cases hjl : j = ⟨n - 1, by omega⟩
     · subst hjl
@@ -369,6 +378,16 @@ private theorem computableInPolyTime_decTreeProgram :
       dropDelimited (dropDelimited (dropDelimited (dropDelimited (dropDelimited
         (dropDelimited bs)))))) encBits encBits := by polytime
   exact encTreeProgram_mk_polyTime h1 h2 h3 h4 h5 h6 h7
+
+private theorem maxCtLen_decTreeProgram_le (bs : List Bool) :
+    (decTreeProgram bs).maxCtLen ≤ bs.length := by
+  have hd (l : List Bool) := length_undelimit_add_dropDelimited_le l
+  have h1 := hd bs
+  have h2 := hd (dropDelimited bs)
+  have h3 := hd (dropDelimited (dropDelimited bs))
+  have h4 := hd (dropDelimited (dropDelimited (dropDelimited bs)))
+  dsimp only [decTreeProgram]
+  omega
 
 open ComputableInPolyTime in
 /-- `feToIOEval` is deterministic polynomial time on `encEvalInput`. -/
@@ -410,16 +429,13 @@ theorem computableInPolyTime_feToIOEval {E : CompactPKFE}
   have hB : PolyBounded (fun q : EvalInput => (encEvalInput q).length)
       (fun q => (decTreeProgram q.program).maxCtLen) :=
     PolyBounded.of_forall_le 1 1 fun q => by
-      have hd (l : List Bool) := length_undelimit_add_dropDelimited_le l
-      have h1 := hd q.program
-      have h2 := hd (dropDelimited q.program)
-      have h3 := hd (dropDelimited (dropDelimited q.program))
-      have h4 := hd (dropDelimited (dropDelimited (dropDelimited q.program)))
+      have hmax := maxCtLen_decTreeProgram_le q.program
       have hp : q.program.length ≤ (encEvalInput q).length := by
         simp only [encEvalInput_apply, encEvalInputFields, Turing.MultiTapeTM.encProd_apply,
           Turing.MultiTapeTM.encBits_apply, List.length_append, length_delimit]
         omega
-      simp only [decTreeProgram, pow_one, one_mul]; omega
+      simp only [pow_one, one_mul]
+      omega
   have hfold := foldlWith (encIn := encEvalInput) (encP := encPar) (encA := encStep)
     (encB := encBits) (encL := encList encStep) (step := stepFn) ((hSec.prod hMax).prod hx)
     ((zipIdx encBits).comp hSks) (bitsTakeWithInput (encTreeProgram_rootCt_polyTime hP) hMax)
@@ -444,6 +460,8 @@ private theorem computableInPolyTime_obfParams (κExp : ℕ) :
     ComputableInPolyTime (fun x : ObfInput => x.circuit.2.size) encObfInput encUnary ∧
     ComputableInPolyTime (fun x : ObfInput => innerSecParam κExp x.secParam x.circuit.1)
       encObfInput encUnary ∧
+    ComputableInPolyTime (fun x : ObfInput => encCircuitBound x.circuit.1 x.circuit.2.size)
+      encObfInput encUnary ∧
     ComputableInPolyTime (fun x : ObfInput =>
       nodeMsgLen (innerSecParam κExp x.secParam x.circuit.1) x.circuit.1 x.circuit.2.size)
       encObfInput encUnary := by
@@ -457,7 +475,17 @@ private theorem computableInPolyTime_obfParams (κExp : ℕ) :
       congrArg encUnary (Circuit.length_code_fst x.circuit.2).symm
   have hk2 : ComputableInPolyTime (fun x : ObfInput => innerSecParam κExp x.secParam x.circuit.1)
       encObfInput encUnary := (unary_pow κExp).comp (by polytime)
-  exact ⟨hn, hS, hk2, by unfold nodeMsgLen codeLen encCircuitBound; polytime⟩
+  have hBound : ComputableInPolyTime
+      (fun x : ObfInput => encCircuitBound x.circuit.1 x.circuit.2.size)
+      encObfInput encUnary := by
+    unfold encCircuitBound
+    polytime
+  have hMsg : ComputableInPolyTime (fun x : ObfInput =>
+      nodeMsgLen (innerSecParam κExp x.secParam x.circuit.1) x.circuit.1 x.circuit.2.size)
+      encObfInput encUnary := by
+    unfold nodeMsgLen codeLen
+    polytime
+  exact ⟨hn, hS, hk2, hBound, hMsg⟩
 
 open ComputableInPolyTime in
 private theorem computableInPolyTime_encodeRootPlaintext {κExp : ℕ} :
@@ -470,24 +498,25 @@ private theorem computableInPolyTime_encodeRootPlaintext {κExp : ℕ} :
       (encProd encObfInput encBits) encBits := by
   let encQ := encProd encObfInput encBits
   have hObf := fst encObfInput encBits
-  obtain ⟨hn0, hS0, hk20, _⟩ := computableInPolyTime_obfParams κExp
+  obtain ⟨hn0, _, hk20, hBound0, _⟩ := computableInPolyTime_obfParams κExp
   have hn := hn0.comp hObf
-  have hS := hS0.comp hObf
   have hk2 := hk20.comp hObf
-  have hPad := computableInPolyTime_ofFn_ofList_delimit.comp
-    ((by unfold encCircuitBound; polytime : ComputableInPolyTime
-      (fun q : ObfInput × List Bool => encCircuitBound q.1.circuit.1 q.1.circuit.2.size)
-      encQ encUnary).prod ((encObfInput_circuit_polyTime hObf).of_enc_eq fun _ => rfl))
-  have hSeedPad : ComputableInPolyTime (fun q : ObfInput × List Bool =>
-      List.ofFn (BitString.ofList (innerSecParam κExp q.1.secParam q.1.circuit.1) q.2))
-      encQ encBits :=
-    (bitsTakeWithInput (bitsAppend (snd encObfInput encBits) ((bitsReplicate false).comp hk2))
-      hk2).of_enc_eq fun q => congrArg encBits (BitString.ofFn_ofList_eq_take _ _)
-  exact (bitsAppend (bitsAppend (bitsAppend (bitsAppend (.const [false])
-      ((bitsReplicate false).comp hn)) hPad) hSeedPad)
-      ((bitsReplicate false).comp hk2)).of_enc_eq fun q => congrArg encBits <| by
-    rw [encodeNodePlaintext_eq_append]
-    simp only [Function.comp_apply, normalPlaintext, toFixedBitString, List.ofFn_const]
+  have hSeed := snd encObfInput encBits
+  have hPad : ComputableInPolyTime (fun q : ObfInput × List Bool =>
+      List.ofFn (BitString.ofList (2 * encCircuitBound q.1.circuit.1 q.1.circuit.2.size + 1)
+        (delimit (encCircuit 1 q.1.circuit)))) encQ encBits :=
+    computableInPolyTime_ofFn_ofList_delimit.comp
+      ((hBound0.comp hObf).prod ((encObfInput_circuit_polyTime hObf).of_enc_eq fun _ => rfl))
+  exact (by polytime : ComputableInPolyTime (fun q : ObfInput × List Bool =>
+      [false] ++ List.replicate q.1.circuit.1 false ++
+        List.ofFn (BitString.ofList (2 * encCircuitBound q.1.circuit.1 q.1.circuit.2.size + 1)
+          (delimit (encCircuit 1 q.1.circuit))) ++
+        (q.2 ++ List.replicate (innerSecParam κExp q.1.secParam q.1.circuit.1) false).take
+          (innerSecParam κExp q.1.secParam q.1.circuit.1) ++
+        List.replicate (innerSecParam κExp q.1.secParam q.1.circuit.1) false)
+      encQ encBits).of_enc_eq fun q => congrArg encBits <| by
+    rw [encodeNodePlaintext_eq_append, ← BitString.ofFn_ofList_eq_take]
+    simp only [normalPlaintext, toFixedBitString, List.ofFn_const]
     rfl
 
 open ComputableInPolyTime in
@@ -508,7 +537,7 @@ private theorem isPPTOn_feToIOObf_nodeSks {E : CompactPKFE} (hEnc : E.HasSubline
   have hx := (fst encObfInput (encList encMasterKeyPair)).comp ((fst _ (encList encBits)).comp
     (fst encSt encUnary))
   have hi := snd encSt encUnary
-  obtain ⟨hn0, hS0, hk20, hMsg0⟩ := computableInPolyTime_obfParams κExp
+  obtain ⟨hn0, hS0, hk20, _, hMsg0⟩ := computableInPolyTime_obfParams κExp
   have hT := (computableInPolyTime_treeEncTimeMax hEnc G).comp
     (((hk20.comp hx).prod (hn0.comp hx)).prod (hS0.comp hx))
   have h2Ct : ComputableInPolyTime (fun p :
@@ -533,15 +562,15 @@ private theorem feToIOObf_isPPT {E : CompactPKFE} (hEnc : E.HasSublinearEncTime)
     (G : PRG.NC0PRGFamily) (κExp : ℕ) :
     IsPPTOn encObfInput encBits
       (fun x : ObfInput => feToIOObf hEnc G κExp x.secParam x.circuit) := by
-  obtain ⟨hn, hS, hk2, hMsg⟩ := computableInPolyTime_obfParams κExp
+  obtain ⟨hn, hS, hk2, _, hMsg⟩ := computableInPolyTime_obfParams κExp
   have hCode := (snd encUnary encCode).comp
     ((Boolean.computableInPolyTime_arity_code 1).comp (encObfInput_circuit_polyTime id'))
   have hTrip := (hk2.prod hn).prod hS
   have hSz := (computableInPolyTime_treeSizeMax hEnc G).comp hTrip
   have hT := (computableInPolyTime_treeEncTimeMax hEnc G).comp hTrip
-  have hCt : ComputableInPolyTime (fun x : ObfInput =>
-      treeCtLen hEnc G (innerSecParam κExp x.secParam x.circuit.1) x.circuit.1 x.circuit.2.size)
-      encObfInput encUnary := by unfold treeCtLen; polytime
+  have hCt : ComputableInPolyTime (fun x : ObfInput => treeCtLen hEnc G
+      (innerSecParam κExp x.secParam x.circuit.1) x.circuit.1 x.circuit.2.size)
+      encObfInput encUnary := unary_add' (unary_mul' (.const 2) hT) (.const 1)
   have hZeroBit : ComputableInPolyTime (fun x : ObfInput =>
       (Cslib.Complexity.evalCircuitOutputs x.circuit.2.code []).getD 0 false)
       encObfInput encBool :=
@@ -604,7 +633,8 @@ theorem feToIOObf_zero_eq_of_funcEquiv {E : CompactPKFE} (hEnc : E.HasSublinearE
   have hb (C : BoolCircuit) (hC : C.1 = 0) (v : Fin C.1 → Bool) :
       (Cslib.Complexity.evalCircuitOutputs C.2.code []).getD 0 false =
         C.2.eval interpretation v 0 := by
-    rw [← (by simp [hC] : List.ofFn v = []), Cslib.Complexity.evalCircuitOutputs_code]; simp
+    rw [← (by simp [hC] : List.ofFn v = []), Cslib.Complexity.evalCircuitOutputs_code]
+    simp
   rw [hb C₀ h0 (Fin.elim0 ∘ Fin.cast h0), hb C₁ h1 ((Fin.elim0 ∘ Fin.cast h0) ∘ Fin.cast har.symm),
     hev]
 
@@ -654,7 +684,8 @@ theorem leafChallenge_admissible {E : CompactPKFE} (hEnc : E.HasSublinearEncTime
       ⟨n - 1, Nat.sub_lt hn1 Nat.one_pos⟩ (b.val == 1) :=
     funext fun j => by
       by_cases hjl : j = ⟨n - 1, Nat.sub_lt hn1 Nat.one_pos⟩
-      · subst hjl; simp
+      · subst hjl
+        simp
       · rw [Function.update_of_ne hjl, Function.update_of_ne hjl]
         exact hpref j (Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt j.isLt) (fun h => hjl (Fin.ext h)))
   rw [hupd]
@@ -684,8 +715,12 @@ private theorem plainPKFE_props :
       simp [encMultiBoolCircuit, encCircuit_apply, Turing.MultiTapeTM.encProd_apply, encCode,
         Circuit.encCode]
   have hPPT : plainPKFE.IsPPT :=
-    ⟨by unfold plainPKFE; realize_ppt,
-     by unfold plainPKFE; realize_ppt,
+    ⟨by
+       unfold plainPKFE
+       realize_ppt,
+     by
+       unfold plainPKFE
+       realize_ppt,
      by
        unfold plainPKFE
        have hm := encFEEncInput_msg_polyTime .id'
@@ -702,7 +737,10 @@ private theorem plainPKFE_props :
       PMF.mem_support_pure_iff] at hkey
     subst hkey
     have hlen : (encFEEncInput ⟨κ, [], msg⟩).length = 2 * κ + 2 + msgLen := by
-      simp [encFEEncInput_apply, encFEEncInputFields, Turing.MultiTapeTM.encProd_apply, hmsg]; omega
+      simp only [encFEEncInput_apply, encFEEncInputFields, Turing.MultiTapeTM.encProd_apply,
+        Turing.MultiTapeTM.encUnary_apply, Turing.MultiTapeTM.encBits_apply, List.length_append,
+        length_delimit, List.length_nil, List.length_replicate, hmsg]
+      omega
     simp only [IsSublinearBound, pow_one, pow_zero, mul_one, hlen]
     exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
   have hCorr : plainPKFE.Correct := by
@@ -718,8 +756,11 @@ private theorem plainPKFE_props :
 private def witnessNC0PRG : PRG.NC0PRGFamily :=
   PRG.NC0PRGFamily.ofLocality (fun n => n ^ 2) (fun _ _ _ => false) 0 2 (by norm_num)
     (Filter.Eventually.of_forall fun n => by
-      rw [show (n : ℝ) ^ (2 : ℝ) = ((n ^ 2 : ℕ) : ℝ) by rw [Real.rpow_two]; push_cast; ring,
-        Nat.floor_natCast])
+      have hpow : (n : ℝ) ^ (2 : ℝ) = ((n ^ 2 : ℕ) : ℝ) := by
+        rw [Real.rpow_two]
+        push_cast
+        ring
+      rw [hpow, Nat.floor_natCast])
     (fun _ _ => by simp [BitString.essVars_const_false])
     ((ComputableInPolyTime.bitsReplicate false |>.comp
       (by polytime : ComputableInPolyTime (fun p : ℕ × List Bool => p.1 ^ 2)
