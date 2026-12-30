@@ -74,6 +74,6 @@ register_result "vadhan2016-pmw" where
     marginal distribution of the first r answers on qs equals running on qs.take r), without \
     modeling an adaptive adversary choosing later queries from prior answers; (4) Claim 4.4's \
     KL-potential step uses Hoeffding's lemma (Probability.PMF.log_sum_mul_exp_le) unconditionally \
-    for all η : ℝ, yielding drop 15 / 512 · α² at η = α / 8 (sharper than Vadhan's α² / 64 \
-    derived from e^z ≤ 1 + z + z²); (5) computational runtime (poly(n, |X|) per query) and exact \
+    for all η : ℝ, yielding the explicit formal constant 15 / 512 · α² at η = α / 8 for Vadhan's \
+    Ω(α²) drop; (5) computational runtime (poly(n, |X|) per query) and exact \
     discrete sampling cost are not modeled in the semantic PMF kernel setting and remain open."

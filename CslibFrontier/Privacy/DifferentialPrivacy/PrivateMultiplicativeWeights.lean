@@ -63,9 +63,12 @@ threshold `n · α / 2`:
   giving exact `(4 ε₀, 0)`-DP (`differentiallyPrivate_pmwRound`). Composing `T` adaptive rounds
   via `DifferentiallyPrivate.advancedComposition_sqrt` and deterministically post-processing the
   transcript via `pmwAnswers` gives `differentiallyPrivate_pmwMechanism`.
-* **Utility analysis:** an exact `3 · qs.length` noise-draw union bound (matching Vadhan's
-  "at most `3 |Q|` samples" on p. 31 with zero `T` factor inside the log) combined with Claim 4.4
-  yields `pmwMechanism_accuracy` (simultaneous error `≤ 3 α / 4` except with probability
+* **Utility analysis:** a `3 · qs.length` union bound on accuracy-affecting noise draws
+  (`pmwTranscript_not_good_le`, with zero `T` factor inside the log; this bounds bad-transcript
+  probability via accuracy-affecting draws rather than counting total draws of the modeled
+  computation, since e.g. on empty `qs` with `T = 1`, `aboveThreshold` still binds a threshold
+  draw before returning `none` with certainty and accuracy failure bound `0`) combined with
+  Claim 4.4 yields `pmwMechanism_accuracy` (simultaneous error `≤ 3 α / 4` except with probability
   `≤ 6 · qs.length · exp (-ε₀ n α / 16)`).
 * **Online prefix-causality:** `pmwMechanism_map_take` and `pmwTuned_map_take` prove that
   answering a prefix `qs.take r` has the exact same output distribution as taking the first `r`
@@ -1050,8 +1053,9 @@ private theorem toOuterMeasure_bind_tail_step {α β : Type*} (μ : PMF α) (f :
     ((add_le_add htail le_rfl).trans_eq (by
       rw [← hc, Nat.cast_add, Nat.cast_one, add_mul, one_mul]))
 
-/-- Inner-loop induction for the exact `3 · |rem|` noise-draw bound: for a fixed threshold draw
-`|r| ≤ n · α / 8`, `pmwInnerRun` fails `PMWTraceGood` with prob at most `(3 · |rem| - 1) · p`. -/
+/-- Inner-loop induction for the `3 · |rem|` accuracy-affecting noise-draw bound: for a fixed
+threshold draw `|r| ≤ n · α / 8`, `pmwInnerRun` fails `PMWTraceGood` with probability at most
+`(3 · |rem| - 1) · p`. -/
 private theorem pmwInner_not_good_le (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (k : ℕ) (hk : 0 < k)
     (qs : List (X → ℝ)) (x : ι → X) (hα : 0 < α)
     (hk_grid : 1 / ((k : ℝ) * Fintype.card ι) < α / 16) (T : ℕ)
@@ -1104,9 +1108,9 @@ private theorem pmwInner_not_good_le (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (k : 
       exact (MeasureTheory.measure_mono hsub).trans ((ih (pos + 1) hm_len).trans
         (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by omega)) zero_le))
 
-/-- Exact `3 · |qs|` union bound on the probability that `pmwTranscriptFrom` violates
-`PMWTraceGood` (matching [Vadhan2016, §4.2, p. 31]'s "at most `3 |Q|` samples", with zero
-dependence on `T`). -/
+/-- Union bound with factor `3 · |qs.drop pos|` on the probability that `pmwTranscriptFrom`
+violates `PMWTraceGood` (counting accuracy-affecting noise draws, with zero dependence on `T`,
+rather than total draws of the modeled computation when `qs.drop pos = []`). -/
 private theorem pmwTranscriptFrom_not_good_le (α ε₀ : ℝ) (hε₀ : 0 < ε₀) (k : ℕ) (hk : 0 < k)
     (qs : List (X → ℝ)) (x : ι → X) (hα : 0 < α)
     (hk_grid : 1 / ((k : ℝ) * Fintype.card ι) < α / 16) (T : ℕ) :
@@ -1132,9 +1136,11 @@ private theorem pmwTranscriptFrom_not_good_le (α ε₀ : ℝ) (hε₀ : 0 < ε�
         (by simpa only [Set.compl_ofPred, not_le] using pmwNoise_tail_le (ι := ι) α ε₀ hα hε₀)
         fun r _ hr => pmwInner_not_good_le α ε₀ hε₀ k hk qs x hα hk_grid T ih h hr pos
 
-/-- Exact `3 · |qs|` union bound on the probability that `pmwTranscript` violates `PMWTraceGood`
-([Vadhan2016, §4.2, p. 31]: at most `3 |Q|` noise samples are drawn across all rounds, with zero
-dependence on `T`). -/
+/-- Union bound with factor `3 · |qs|` on the probability that `pmwTranscript` violates
+`PMWTraceGood` (counting accuracy-affecting noise draws, with zero dependence on `T`; this does
+not bound total draws of the modeled computation — e.g. on empty `qs` with `T = 1`,
+`aboveThreshold` still binds a threshold draw before returning `none` with certainty, giving
+accuracy failure bound `0`). -/
 theorem pmwTranscript_not_good_le [Nonempty X] {α ε₀ : ℝ} (hε₀ : 0 < ε₀) (k : ℕ)
     (hk : 0 < k) (hk_grid : 1 / ((k : ℝ) * Fintype.card ι) < α / 16)
     (qs : List (X → ℝ)) (T : ℕ) (x : ι → X) :
