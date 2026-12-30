@@ -32,7 +32,7 @@ register_result "uc-reactive-rand-sfe-of-multiparty" where
     reactiveRandCompose_execCut_witness
   ]
   review := .recorded
-  scope := "Original library composition (intermediate step toward #1212, #5285, and #10521) in \
+  scope := "Original library composition (intermediate step toward #1212 and #5285) in \
     this library's constant-party, single-session, static-corruption, pull-based, uniform \
     strict-PPT word-port UC model, with no computational hardness assumptions relative to the \
     local (non-global) ideal subroutines. Neither unrestricted Computational.Realizes nor \

@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.OfMultiParty
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized
-public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Functionality
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionExecCut.Separations
+import CslibFrontier.Crypto.Protocols.UC.PPT.EchoSeparation
 import CslibFrontier.Crypto.Protocols.UC.PPT.RequestCostCalls
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.RealizePPT
@@ -23,8 +24,8 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Randomized Multi-Round Reactive `n`-Party SFE over Multiparty Malicious GMW Hybrids
 
-Original library composition (no cited external theorem; intermediate step toward `#1212`, `#5285`,
-and `#10521`). The coin-sharing hybrid `reactiveRandHybrid` of `ReactiveSFE.Randomized` runs on top
+Original library composition (no cited external theorem; intermediate step toward `#1212` and
+`#5285`). The coin-sharing hybrid `reactiveRandHybrid` of `ReactiveSFE.Randomized` runs on top
 of each of the three deterministic multiparty protocols of `ReactiveSFE.OfMultiParty`, realizing the
 stateful randomized functionality `fReactiveRandSFE n cfg wRand F` over
 * explicit local broadcast `fMultiBCWord`, `fMultiHComWord`, and pairwise `fHComMulWord`
@@ -61,7 +62,7 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
   draws a fresh tape `BitString.uniformBits (wRand κ)`; other distributions are not treated. The
   party count `n` is a constant. Pointwise bounds and the exactness results hold for every `n`
   (including `0`); word ports, strict-PPT certificates, and emulation need `[NeZero n]`.
-* **Adversaries and environments (`#5293`, `#10521`).** Emulation and concrete witnesses need
+* **Adversaries and environments (`#5293`).** Emulation and concrete witnesses need
   `SteadyAdversaryAdmissible` adversaries (`dummyAdversary` is eligible). Execution caps and closed
   output laws need only `Adversary.IsPPT` and `AdversaryRequestCostBounded`.
   `Computational.Profile.execCut` targets pair with `HasPolyRequestCost` environments. The uncapped
@@ -88,13 +89,15 @@ In `Cslib.Crypto.Protocols.UC`:
 
 In `Cslib.Crypto.Protocols.UC`:
 
-* `isExtQueryBounded_absorbHybrid`, `advantage_reactiveRandCompose_compSim_le`,
-  `eval_exec_reactiveRandCompose_eq`, `reactiveRandCompose_execCut_witness`,
-  `execCap_and_isPPT_exec_reactiveRandCompose_of_cost`: generic transfer of call bounds, advantage
-  bounds, exact simulation, execution-cut witnesses, and strict-PPT output laws.
-* `reactiveRandOfBC_concreteWitness_of_syncBarrier`,
+* `advantage_reactiveRandCompose_compSim_le`, `eval_exec_reactiveRandCompose_eq`,
+  `reactiveRandCompose_execCut_witness`, `reactiveRandCompose_concreteWitness`,
+  `execCap_and_isPPT_exec_reactiveRandCompose_of_cost`: generic transfer of advantage bounds, exact
+  simulation, execution-cut and concrete witnesses, and strict-PPT output laws.
+* `advantage_reactiveRandOfHCom2OT_compSim_le`,
+  `reactiveRandOfBC_concreteWitness_of_syncBarrier`,
   `reactiveRandOfHCom2_concreteWitness_of_syncBarrier`,
-  `reactiveRandOfHCom2OT_concreteWitness_of_syncBarrier`: concrete security of the three protocols.
+  `reactiveRandOfHCom2OT_concreteWitness_of_syncBarrier`: pointwise bit-OT bounds and concrete
+  security of the three protocols.
 * `exists_reactiveRandSFEOfMultiParty_emulatesOn_of_syncBarrier`: all three from one compilation.
 
 ## References
@@ -111,43 +114,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Circuits Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### External calls of an absorbed hybrid protocol -/
-
-/-- If a hybrid protocol makes at most one external call per activation, then absorbing it into an
-environment preserves bounds on external calls. Private coins are not counted. -/
-theorem isExtQueryBounded_absorbHybrid {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut} {κ : ℕ} {Cset : Finset (Fin n)}
-    (hρ : (ρ κ Cset).IsExtQueryBounded 1)
-    {Z : Environment n In Out (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
-      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))} {q : ℕ} {z : List Bool}
-    (hq : ProbOracleComp.IsQueryBounded (Z κ z) q) :
-    ProbOracleComp.IsQueryBounded (absorbHybrid Cset ρ Z κ z) q := by
-  let P := hybridWrap (NQ := RoutedNetQ n SubIn NQ) (NR := RoutedNetR SubOut NR) (ρ κ Cset)
-  have hlift {α : Type} {p : ProbOracleComp (partySpec n SubIn SubOut) α}
-      (hp : ProbOracleComp.IsQueryBounded p 1) : ProbOracleComp.IsQueryBounded
-        (liftParty (NetQ := RoutedNetQ n SubIn NQ) (NetR := RoutedNetR SubOut NR) p) 1 :=
-    hp.interpret fun
-      | .inl _ => OracleComp.IsCostBounded.query _
-      | .inr _ => ProbOracleComp.IsQueryBounded.query _
-  have hP : P.IsExtQueryBounded 1 := by
-    rintro (p | oq | sq) s
-    · exact (hybridWrap_handle_inl _ p s).symm ▸ hlift (hρ (.inl p) s)
-    · exact (hybridWrap_handle_inr_inl _ oq s).symm ▸
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (hlift (hρ (.inr oq) s))
-    · exact (hybridWrap_handle_inr_inr _ sq s).symm ▸
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-  have hM : (routeCorrupt Cset P).IsExtQueryBounded 1 := by
-    rintro (⟨i, x⟩ | ⟨i, x⟩ | nq) s
-    · refine (routeCorrupt_handle_inl Cset P i x s).symm ▸ ?_
-      split_ifs
-      exacts [.pure _ _, hP (.inl (i, x)) s]
-    · refine (routeCorrupt_handle_inr_inl Cset P i x s).symm ▸ ?_
-      split_ifs
-      exacts [(OracleComp.isCostBounded_map_iff _ _ _).mpr (hP (.inl (i, x)) s), .pure _ _]
-    · exact (routeCorrupt_handle_inr_inr Cset P nq s).symm ▸
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP (.inr nq) s)
-  change ProbOracleComp.IsQueryBounded ((routeCorrupt Cset P).link (Z κ z)) q
-  simpa only [Nat.one_mul] using Machine.isExtQueryBounded_link hM hq
+/-! ### External calls of `reactiveRandHybrid` -/
 
 private theorem isExtQueryBounded_reactiveRandHybrid (n : ℕ) (wRand : ℕ → ℕ) (κ : ℕ)
     (Cset : Finset (Fin n)) : (reactiveRandHybrid n wRand κ Cset).IsExtQueryBounded 1 := by
@@ -211,7 +178,7 @@ party is honest, and otherwise runs the composed protocol locally. -/
   tester _ _ _ := True
 
 /-- Execution-cut source profile of `compose (reactiveRandHybrid n wRand) π`: as
-`reactiveRandComposeSource`, but with `HasPolyRequestCost` environments (`#10521`). -/
+`reactiveRandComposeSource`, but with `HasPolyRequestCost` environments. -/
 @[expose] noncomputable def reactiveRandComposeExecCutSource (n : ℕ) [NeZero n]
     {NQ NR AdvQ AdvR : Type} (net : WordPort NQ NR) (ctl : WordPort AdvQ AdvR) :
     Computational.Profile n ReactiveSFEInput (SFEOutput (List Bool))
@@ -268,30 +235,31 @@ theorem eval_exec_reactiveRandCompose_eq
     (Cset : Finset (Fin n))
     (Z : Environment n ReactiveSFEInput (SFEOutput (List Bool)) AdvQ AdvR)
     (κ : ℕ) (z : List Bool)
-    (h : Cset ≠ Finset.univ → advantage π
-      (fReactiveSFE n (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F)).toProtocol
-      (dummyAdversary n _ _) S Cset
-      (absorbHybrid Cset (reactiveRandHybrid n wRand) (absorbAdversary Cset A Z)) κ z = 0) :
+    (h : Cset ≠ Finset.univ →
+      (exec π (dummyAdversary n _ _) Cset
+        (absorbHybrid Cset (reactiveRandHybrid n wRand) (absorbAdversary Cset A Z)) κ z).eval =
+      (exec (fReactiveSFE n (reactiveRandDetCfg cfg wRand)
+          (reactiveRandDetF n cfg wRand F)).toProtocol S Cset
+        (absorbHybrid Cset (reactiveRandHybrid n wRand) (absorbAdversary Cset A Z)) κ z).eval) :
     (exec (compose (reactiveRandHybrid n wRand) π) A Cset Z κ z).eval =
       (exec (fReactiveRandSFE n cfg wRand F).toProtocol
         (compSim (reactiveRandComposeSim n cfg wRand π S) A) Cset Z κ z).eval :=
   Game.advantage_eq_zero_iff.mp (le_antisymm
-    (advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun hne => (h hne).le) zero_le)
+    (advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun hne => by
+      rw [advantage, h hne, Game.advantage_self]) zero_le)
 
 variable [NeZero n] {net : WordPort NQ NR} {ctl : WordPort AdvQ AdvR}
 
-/-- Call-indexed advantage bounds `ε` for `π`, negligible at every polynomial call count, make the
-composed protocol computationally close to `fReactiveRandSFE` for `HasPolyRequestCost` environments,
-with no call bound (`#10521`). -/
-theorem close_reactiveRandCompose_of_cost {ε : ℕ → ℕ → ℝ≥0}
-    (hadv : ∀ κ q Cset Z z, ProbOracleComp.IsQueryBounded (Z κ z) q → advantage π
-      (fReactiveSFE n (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F)).toProtocol
-      (dummyAdversary n _ _) S Cset Z κ z ≤ ε κ q)
+private theorem close_reactiveRandCompose_of_cost {ε : ℕ → ℕ → ℝ≥0}
+    (Cset : Finset (Fin n))
+    (hadv : Cset ≠ Finset.univ → ∀ κ q Z' z, ProbOracleComp.IsQueryBounded (Z' κ z) q →
+      advantage π
+        (fReactiveSFE n (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F)).toProtocol
+        (dummyAdversary n _ _) S Cset Z' κ z ≤ ε κ q)
     (hneg : ∀ q, PolynomiallyBounded q → Negligible fun κ => ε κ (q κ))
     {A : ExecAdversary n ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveRandComposeNetQ n NQ) (ReactiveRandComposeNetR NR) AdvQ AdvR}
     (hcostA : AdversaryRequestCostBounded (reactiveRandComposeRealNetPort n net) ctl A)
-    (Cset : Finset (Fin n))
     {Z : Environment n ReactiveSFEInput (SFEOutput (List Bool)) AdvQ AdvR}
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     Computational.Close (exec (compose (reactiveRandHybrid n wRand) π) A Cset Z)
@@ -303,9 +271,9 @@ theorem close_reactiveRandCompose_of_cost {ε : ℕ → ℕ → ℝ≥0}
       (reactiveRandComposeRealNetPort n net) ctl hcostA Cset Z hcostZ) hdraw
   exact negligible_of_le (hneg q hq) fun κ =>
     Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z hz =>
-      advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun _ => hadv κ (q κ) Cset _ z
-        (isExtQueryBounded_absorbHybrid (isExtQueryBounded_reactiveRandHybrid n wRand κ Cset)
-          (hcalls κ z hz))
+      advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun hne => hadv hne κ (q κ) _ z (by
+        simpa only [max_self, Nat.one_mul] using isExtQueryBounded_absorbHybrid
+          (isExtQueryBounded_reactiveRandHybrid n wRand κ Cset) (hcalls κ z hz))
 
 variable (hwI : ComputableInPolyTime cfg.wIn encUnary encUnary)
   (hwR : ComputableInPolyTime wRand encUnary encUnary)
@@ -326,13 +294,15 @@ theorem reactiveRandComposeSim_isPPT :
     (reactiveRandHybrid_isPPT_compose n hwR hπ)
 
 /-- Execution-cut witnesses for the composed protocol from strict-PPT certificates and call-indexed
-advantage bounds for `π`: `reactiveRandComposeSim` itself for `dummyAdversary`, and its composition
-with `A` for every eligible adversary `A` at every control port. -/
+advantage bounds for `π` (needed only when `Cset ≠ Finset.univ`): `reactiveRandComposeSim` itself
+for `dummyAdversary`, and its composition with `A` for every eligible adversary `A` at every control
+port. -/
 theorem reactiveRandCompose_execCut_witness {ε : ℕ → ℕ → ℝ≥0}
     (hwO : PolynomiallyBounded cfg.wOut)
-    (hadv : ∀ κ q Cset Z z, ProbOracleComp.IsQueryBounded (Z κ z) q → advantage π
-      (fReactiveSFE n (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F)).toProtocol
-      (dummyAdversary n _ _) S Cset Z κ z ≤ ε κ q)
+    (hadv : ∀ κ q Cset, Cset ≠ Finset.univ → ∀ Z z, ProbOracleComp.IsQueryBounded (Z κ z) q →
+      advantage π
+        (fReactiveSFE n (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F)).toProtocol
+        (dummyAdversary n _ _) S Cset Z κ z ≤ ε κ q)
     (hneg : ∀ q, PolynomiallyBounded q → Negligible fun κ => ε κ (q κ)) :
     Computational.Witness (reactiveSFEPartyPort n) (reactiveRandComposeRealNetPort n net)
       (reactiveRandComposeExecCutSource n net (reactiveRandComposeRealNetPort n net))
@@ -350,18 +320,19 @@ theorem reactiveRandCompose_execCut_witness {ε : ℕ → ℕ → ℝ≥0}
   have hD := reactiveRandComposeSim_isPPT hwI hwR hπ hS
   refine ⟨⟨⟨hD, trivial⟩, fun Cset _ hZ => ⟨hZ.1, execCap_fReactiveRandSFE_of_cost n cfg wRand F
       hwO hD Cset hZ.2⟩, fun Cset _ hZ => ?_⟩, fun ctl A hA => ?_⟩
-  · exact (close_reactiveRandCompose_of_cost hadv hneg
-      (reactiveRandComposeSource_eligible_dummy n net).2.requestCostBounded Cset hZ.2).trans
+  · exact (close_reactiveRandCompose_of_cost Cset (fun hne κ q => hadv κ q Cset hne) hneg
+      (reactiveRandComposeSource_eligible_dummy n net).2.requestCostBounded hZ.2).trans
         (Computational.Close.of_eval_eq fun κ z => by rw [exec_compSim, absorbAdversary_dummy])
   · have hSA := hA.2.isPPT_compSim hD
     exact ⟨⟨hSA, trivial⟩, fun Cset _ hZ => ⟨hZ.1, execCap_fReactiveRandSFE_of_cost n cfg wRand F
-      hwO hSA Cset hZ.2⟩, fun Cset _ hZ => close_reactiveRandCompose_of_cost hadv hneg
-        hA.2.requestCostBounded Cset hZ.2⟩
+      hwO hSA Cset hZ.2⟩, fun Cset _ hZ => close_reactiveRandCompose_of_cost Cset
+        (fun hne κ q => hadv κ q Cset hne) hneg hA.2.requestCostBounded hZ.2⟩
 
-/-- Call-free advantage bounds `ε` for `π` give a `Computational.RuntimeBudget`-indexed concrete
-witness for the composed protocol and every eligible adversary into the uncapped target. -/
+/-- Call-free advantage bounds `ε` for `π` (needed only when `Cset ≠ Finset.univ`) give a
+`Computational.RuntimeBudget`-indexed concrete witness for the composed protocol and every eligible
+adversary into the uncapped target. -/
 theorem reactiveRandCompose_concreteWitness {ε : ℕ → ℝ≥0}
-    (hadv : ∀ κ Cset Z z, advantage π
+    (hadv : ∀ κ Cset, Cset ≠ Finset.univ → ∀ Z z, advantage π
       (fReactiveSFE n (reactiveRandDetCfg cfg wRand) (reactiveRandDetF n cfg wRand F)).toProtocol
       (dummyAdversary n _ _) S Cset Z κ z ≤ ε κ)
     {A : ExecAdversary n ReactiveSFEInput (SFEOutput (List Bool))
@@ -376,11 +347,11 @@ theorem reactiveRandCompose_concreteWitness {ε : ℕ → ℝ≥0}
   eligible := ⟨hA.2.isPPT_compSim (reactiveRandComposeSim_isPPT hwI hwR hπ hS), trivial⟩
   carry _ _ _ _ _ h := h
   bound κ _ Cset Z draw _ := Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
-    advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun _ => hadv κ Cset _ z
+    advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun hne => hadv κ Cset hne _ z
 
 /-- Execution cap and uniform closed strict-PPT output laws of the untruncated real and ideal
 executions of the composed protocol, for every strict-PPT `AdversaryRequestCostBounded` adversary
-(no steadiness; `#10521`). -/
+(no steadiness). -/
 theorem execCap_and_isPPT_exec_reactiveRandCompose_of_cost
     (hR : ComputableInPolyTime cfg.maxRounds encUnary encUnary)
     (hwS : ComputableInPolyTime cfg.wState encUnary encUnary)
@@ -482,7 +453,7 @@ end Protocols
 
 /-- Uncapped source profile of `reactiveRandProtocolOfHCom2OT`: `SteadyAdversaryAdmissible`
 adversaries and either a downward-closed `Cset` or polynomially many external calls (private coins
-uncharged; `#5293`, `#10521`). -/
+uncharged; `#5293`). -/
 @[expose] noncomputable def reactiveRandOfHCom2OTSource (n : ℕ) [NeZero n] {AdvQ AdvR : Type}
     (ctl : WordPort AdvQ AdvR) :
     Computational.Profile n ReactiveSFEInput (SFEOutput (List Bool))
@@ -529,8 +500,9 @@ theorem advantage_reactiveRandOfHCom2OT_compSim_le (n : ℕ) (cfg : ReactiveSFEP
         (compSim (reactiveRandSimOfHCom2OT n cfg wRand C) A) Cset Z κ z ≤
           authGMWOfHCom2OTBaseErr n (reactiveSFECap n (reactiveRandDetCfg cfg wRand) C) κ) :=
   ⟨fun q hq => advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun _ =>
-      advantage_reactiveSFEOfHCom2OT_dummy_le n _ C κ q hCeval Cset _ z
-        (isExtQueryBounded_absorbHybrid (isExtQueryBounded_reactiveRandHybrid n wRand κ Cset) hq),
+      advantage_reactiveSFEOfHCom2OT_dummy_le n _ C κ q hCeval Cset _ z (by
+        simpa only [max_self, Nat.one_mul] using isExtQueryBounded_absorbHybrid
+          (isExtQueryBounded_reactiveRandHybrid n wRand κ Cset) hq),
     fun hdown => advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun _ =>
       advantage_reactiveSFEOfHCom2OT_dummy_le_of_exact n _ C κ hCeval hdown _ z⟩
 
@@ -610,8 +582,8 @@ variable {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
 include hCeval
 
 /-- Concrete security of `reactiveRandProtocolOfBC` for every eligible adversary, with error
-`authGMWWordErr` at the compiled capacity (synchronous barriers `#1212`, uncapped target `#10521`,
-not ITM UC [Canetti2020]). -/
+`authGMWWordErr` at the compiled capacity (synchronous barriers `#1212`, uncapped target, not ITM
+UC [Canetti2020]). -/
 theorem reactiveRandOfBC_concreteWitness_of_syncBarrier
     {A : ExecAdversary n ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveRandComposeNetQ n (ReactiveSFEOfBCNetQ n))
@@ -627,12 +599,12 @@ theorem reactiveRandOfBC_concreteWitness_of_syncBarrier
   reactiveRandCompose_concreteWitness hwI hwR
     (reactiveSFEProtocolOfBC_isPPT n C (by polytime) hwS (hwI.unary_add' hwR) hC)
     (reactiveSFESimOfBC_isPPT n C hR hwS (hwI.unary_add' hwR) hC)
-    (fun κ Cset Z z => (advantage_reactiveSFEOfBC_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
+    (fun κ Cset _ Z z => (advantage_reactiveSFEOfBC_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
       (corruptErr_le_authGMWWordErr _ Cset κ)) hA
 
 /-- Concrete security of `reactiveRandProtocolOfHCom2` for every eligible adversary, with error
-`reactiveSFEOfHCom2Err` (synchronous barriers and implicit broadcast `#1212`, uncapped target
-`#10521`, not ITM UC [Canetti2020]). -/
+`reactiveSFEOfHCom2Err` (synchronous barriers and implicit broadcast `#1212`, uncapped target, not
+ITM UC [Canetti2020]). -/
 theorem reactiveRandOfHCom2_concreteWitness_of_syncBarrier
     {A : ExecAdversary n ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveRandComposeNetQ n (ReactiveSFEOfHCom2NetQ n))
@@ -648,12 +620,12 @@ theorem reactiveRandOfHCom2_concreteWitness_of_syncBarrier
   reactiveRandCompose_concreteWitness hwI hwR
     (reactiveSFEProtocolOfHCom2_isPPT n C (by polytime) hwS (hwI.unary_add' hwR) hC)
     (reactiveSFESimOfHCom2_isPPT n C hR hwS (hwI.unary_add' hwR) hC)
-    (fun κ Cset Z z => (advantage_reactiveSFEOfHCom2_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
+    (fun κ Cset _ Z z => (advantage_reactiveSFEOfHCom2_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
       (add_le_add (multiHComErr_le_global n _ Cset κ) (corruptErr_le_authGMWWordErr _ Cset κ))) hA
 
 /-- Call-indexed concrete security of `reactiveRandProtocolOfHCom2OT` for every eligible adversary,
 with error `reactiveSFEOfHCom2OTErr` at the same call count (synchronous barriers, implicit
-broadcast, and inline channels `#1212`, uncapped target `#10521`, not ITM UC [Canetti2020]). -/
+broadcast, and inline channels `#1212`, uncapped target, not ITM UC [Canetti2020]). -/
 theorem reactiveRandOfHCom2OT_concreteWitness_of_syncBarrier
     {A : ExecAdversary n ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveRandComposeNetQ n (ReactiveSFEOfHCom2OTNetQ n))
@@ -676,7 +648,7 @@ end Emulation
 /-! ### All three protocols from a single compilation -/
 
 /-- **Randomized multi-round reactive `n`-party SFE over the three multiparty malicious GMW
-hybrids**, an intermediate step toward `#1212`, `#5285`, and `#10521` under the module's model
+hybrids**, an intermediate step toward `#1212` and `#5285` under the module's model
 boundary (synchronous barriers, implicit broadcast except over `fMultiBCWord`, inline channels over
 bit OT, fresh uniform tapes per round, constant `n ≥ 1`, one session, static corruption,
 `SteadyAdversaryAdmissible` adversaries `#5293`; neither `Computational.Realizes` nor
@@ -778,16 +750,18 @@ theorem exists_reactiveRandSFEOfMultiParty_emulatesOn_of_syncBarrier (n : ℕ) [
   have hSot := reactiveSFESimOfHCom2OT_isPPT n C hR hwS hwI' hC
   have wbc := reactiveRandCompose_execCut_witness (F := F) hwI hwR hπbc hSbc
     hwO.polynomiallyBounded
-    (fun κ _ Cset Z z _ => (advantage_reactiveSFEOfBC_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
+    (fun κ _ Cset _ Z z _ => (advantage_reactiveSFEOfBC_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
       (corruptErr_le_authGMWWordErr _ Cset κ)) fun _ _ => hnbc
   have whc := reactiveRandCompose_execCut_witness (F := F) hwI hwR hπhc hShc
     hwO.polynomiallyBounded
-    (fun κ _ Cset Z z _ => (advantage_reactiveSFEOfHCom2_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
-      (add_le_add (multiHComErr_le_global n _ Cset κ) (corruptErr_le_authGMWWordErr _ Cset κ)))
+    (fun κ _ Cset _ Z z _ =>
+      (advantage_reactiveSFEOfHCom2_dummy_le n _ C κ (hCeval κ) Cset Z z).trans
+        (add_le_add (multiHComErr_le_global n _ Cset κ) (corruptErr_le_authGMWWordErr _ Cset κ)))
     fun _ _ => hnhc
   have wot := reactiveRandCompose_execCut_witness (F := F) hwI hwR hπot hSot
     hwO.polynomiallyBounded
-    (fun κ q Cset Z z => advantage_reactiveSFEOfHCom2OT_dummy_le n _ C κ q (hCeval κ) Cset Z z) hnot
+    (fun κ q Cset _ Z z => advantage_reactiveSFEOfHCom2OT_dummy_le n _ C κ q (hCeval κ) Cset Z z)
+    hnot
   exact ⟨C, hC, hCeval, ⟨reactiveRandProtocolOfBC_isPPT n C hRB hwS hwI hwR hC,
       reactiveRandProtocolOfHCom2_isPPT n C hRB hwS hwI hwR hC,
       reactiveRandProtocolOfHCom2OT_isPPT n C hRB hwS hwI hwR hC⟩,
@@ -840,10 +814,11 @@ private theorem coinLatch_poly :
   unfold coinLatch
   realize_ppt
 
-/-- Party `0` submits an input, the adversary receives `q`, and party `0` polls round `0`. -/
+/-- Party `0` submits a `(κ + 1)`-bit input matching `latchCfg.wIn κ`, the adversary receives `q`,
+and party `0` polls round `0`. -/
 private def latchEnv {Q R : Type} (q : Q) :
-    Environment 3 ReactiveSFEInput (SFEOutput (List Bool)) Q R := fun _ _ => do
-  let _ ← queryParty (AdvQ := Q) (AdvR := R) (0 : Fin 3) (.input 0 [true])
+    Environment 3 ReactiveSFEInput (SFEOutput (List Bool)) Q R := fun κ _ => do
+  let _ ← queryParty (AdvQ := Q) (AdvR := R) (0 : Fin 3) (.input 0 (List.replicate (κ + 1) true))
   let _ ← queryAdv (n := 3) (In := ReactiveSFEInput) (Out := SFEOutput (List Bool)) (AdvR := R) q
   let _ ← queryParty (AdvQ := Q) (AdvR := R) (0 : Fin 3) (.query 0)
   pure true
@@ -852,14 +827,29 @@ private theorem latchEnv_isPPT {Q R : Type} (ctl : WordPort Q R) (q : Q) :
     (latchEnv (R := R) q).IsPPT (reactiveSFEPartyPort 3) ctl ∧
       HasPolyRequestCost (reactiveSFEPartyPort 3) ctl (latchEnv (R := R) q) := by
   let iE := WordInterface.exec (reactiveSFEPartyPort 3) ctl
+  have hcomp {γ : Type} {encIn : γ ↪ List Bool} {v : γ → List Bool}
+      (hv : ComputableInPolyTime v encIn encBits) :
+      ComputableInPolyTime (fun x => (reactiveSFEPartyPort 3).query ((0 : Fin 3), .input 0 (v x)))
+        encIn encBits :=
+    (show ComputableInPolyTime (fun x => ((0 : Fin 3), (0, some (v x)))) encIn
+        (encProd (encFinEnum (Fin 3)) (encProd encNat (encOption encBits))) by
+      polytime).encoding_comp
   have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
+  have hq0 := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl ())
+    (hcomp (show ComputableInPolyTime (fun e : EnvParam => List.replicate (e.secParam + 1) true)
+      encEnvParam encBits by realize_ppt)) hlim
   have hq (c : iE.Channel) (w : List Bool) :=
     IsOraclePPTOn.query_take (Operation := iE.Channel) c (.const (encOut := encBits) w) hlim
-  refine ⟨((hq (.inl ()) ((reactiveSFEPartyPort 3).query (0, .input 0 [true]))).seq
-    ((hq (.inr ()) (ctl.query q)).seq ((hq (.inl ()) ((reactiveSFEPartyPort 3).query
+  have _ := hcomp (show ComputableInPolyTime (fun p : ℕ × List Bool =>
+      List.replicate (p.1 + 1) true) (encProd encUnary encBits) encBits by realize_ppt)
+  refine ⟨(hq0.seq ((hq (.inr ()) (ctl.query q)).seq ((hq (.inl ()) ((reactiveSFEPartyPort 3).query
       (0, .query 0))).map (.const true)))).congr fun _ _ o t =>
         congrArg (fun prog => ProbOracleComp.runWith o prog t) ?_,
-    _, .const _, fun _ _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+    fun p => (((reactiveSFEPartyPort 3).query
+        ((0 : Fin 3), .input 0 (List.replicate (p.1 + 1) true))).length + 1) +
+      (((ctl.query q).length + 1) +
+        ((((reactiveSFEPartyPort 3).query ((0 : Fin 3), .query 0)).length + 1) + 0)),
+    by realize_ppt, fun _ _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0⟩
   simp only [latchEnv, queryParty, queryAdv, ProbOracleComp.lowerWith,
@@ -867,6 +857,64 @@ private theorem latchEnv_isPPT {Q R : Type} (ctl : WordPort Q R) (q : Q) :
     WordInterface.lowerQuery, map_eq_bind_pure_comp, iE, WordInterface.exec, WordInterface.sum,
     WordInterface.net, Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr]
   rfl
+
+/-- Strict-PPT environment polling party `0` once per bit of its auxiliary input `z`, so its
+external-call count admits no `z`-independent bound `q κ`. -/
+private def pollAuxEnv {Q R : Type} :
+    Environment 3 ReactiveSFEInput (SFEOutput (List Bool)) Q R := fun _ z =>
+  OracleComp.iterate z.length (fun _ =>
+    queryParty (AdvQ := Q) (AdvR := R) (0 : Fin 3) (.query 0) >>= fun _ => pure true) true
+
+private theorem pollAuxEnv_isPPT {Q R : Type} (ctl : WordPort Q R) :
+    (pollAuxEnv (Q := Q) (R := R)).IsPPT (reactiveSFEPartyPort 3) ctl := by
+  let iE := WordInterface.exec (reactiveSFEPartyPort 3) ctl
+  have hstep : IsOraclePPTOn (encProd encEnvParam encBool) encBool fun p =>
+      ProbOracleComp.lowerWith iE p.1.replyBound
+        (queryParty (AdvQ := Q) (AdvR := R) (0 : Fin 3) (.query 0) >>= fun _ => pure true) :=
+    ((IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl ())
+      (.const ((reactiveSFEPartyPort 3).query ((0 : Fin 3), .query 0)))
+      (limit := fun p : EnvParam × Bool => p.1.replyBound) (by fun_prop)).map
+      (.const true)).of_eq fun _ => by
+        simp only [queryParty, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
+          map_eq_bind_pure_comp, iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
+          Sum.map_inl, Sum.elim_inl, Function.comp_def]
+        rfl
+  exact isOraclePPTOn_lowerWith_iterate iE (encSt := encBool)
+    (count := fun e : EnvParam => e.aux.length) (init := fun _ => true)
+    (by realize_ppt) (.const true) hstep (.const 0) fun _ s s' _ => by
+      cases s <;> cases s' <;> decide
+
+private theorem latchEnv_isQueryBounded {Q R : Type} (q : Q) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (latchEnv (R := R) q κ z) 3 :=
+  (OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
+
+private theorem not_isQueryBounded_pollAuxEnv {Q R : Type} (κ k : ℕ) :
+    ¬ ProbOracleComp.IsQueryBounded
+      (pollAuxEnv (Q := Q) (R := R) κ (List.replicate (k + 1) false)) k := by
+  let step : Bool → ProbOracleComp (execSpec 3 ReactiveSFEInput (SFEOutput (List Bool)) Q R) Bool :=
+    fun _ => queryParty (0 : Fin 3) (.query 0) >>= fun _ => pure true
+  change ¬ ProbOracleComp.IsQueryBounded
+    (OracleComp.iterate (List.replicate (k + 1) false).length step true) k
+  rw [List.length_replicate]
+  have hstep (m : ℕ) : OracleComp.iterate (m + 1) step true =
+      queryParty (0 : Fin 3) (.query 0) >>= fun _ => OracleComp.iterate m step true := by
+    simp only [OracleComp.iterate_succ_bind, step, bind_assoc, pure_bind]
+  induction k with
+  | zero =>
+    intro h
+    rw [hstep] at h
+    have h0 := (OracleComp.IsCostBounded.liftBind_iff.mp h).1
+    simp only [Sum.elim_inr] at h0
+    omega
+  | succ k ih =>
+    intro h
+    rw [hstep] at h
+    exact ih (by
+      simpa only [PFunctor.FreeM.bind_eq_bind, pure_bind, Sum.elim_inr, Nat.add_sub_cancel] using
+        (OracleComp.IsCostBounded.liftBind_iff.mp h).2 none)
 
 -- 1. Growing-width latch at `n = 3` whose transition depends on the state and on the tape: for the
 -- dishonest majority `{1, 2}` (not downward closed), the bit-OT protocol has a dummy witness that
@@ -900,6 +948,66 @@ private example :
   exact ⟨by decide, by decide, C, hdw, hdw.carry {1, 2} Z ⟨hZ, hcost⟩,
     (hot _ hA.1 hA.2.requestCostBounded).2⟩
 
+-- 1b. `reactiveRandOfHCom2OTCallSource` boundary: `{0, 1}` is downward closed so it passes at
+-- `q = 0`, whereas `{1, 2}` is not, so `latchEnv` fails at `q = 0` (and `q = 2`) and passes at
+-- `q = 3`.
+private example (κ : ℕ) :
+    let port := reactiveRandComposeRealNetPort 3 (reactiveSFEOfHCom2OTNetPort 3)
+    let csrc := reactiveRandOfHCom2OTCallSource 3 port
+    let D := dummyAdversary 3 _ (RoutedNetR (SFEOutput (List Bool)) (ReactiveRandComposeNetR
+      (ReactiveSFEOfHCom2OTNetR 3)))
+    let Z := latchEnv (R := RoutedNetR (SFEOutput (List Bool)) (ReactiveRandComposeNetR
+      (ReactiveSFEOfHCom2OTNetR 3))) (.inr (.inl ()))
+    (¬ ∀ i j : Fin 3, i < j → j ∈ ({1, 2} : Finset (Fin 3)) → i ∈ ({1, 2} : Finset (Fin 3))) ∧
+      csrc.adversary D ∧
+      csrc.tester κ 0 D {0, 1} Z (fun _ => pure []) ∧
+      ¬ csrc.tester κ 0 D {1, 2} Z (fun _ => pure []) ∧
+      ¬ csrc.tester κ 2 D {1, 2} Z (fun _ => pure []) ∧
+      csrc.tester κ 3 D {1, 2} Z (fun _ => pure []) := by
+  intro port csrc D Z
+  have hno2 : ¬ csrc.tester κ 2 D {1, 2} Z (fun _ => pure []) := by
+    rintro (hd | hq)
+    · exact absurd (hd 0 1 (by decide) (by decide)) (by decide)
+    · have h0 := hq [] (by simp)
+      rw [absorbAdversary_dummy] at h0
+      have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h0).2 none
+      have h2 := (OracleComp.IsCostBounded.liftBind_iff.mp h1).2 (.inl none)
+      have h3 := (OracleComp.IsCostBounded.liftBind_iff.mp h2).1
+      simp only [Sum.elim_inr] at h3
+      omega
+  exact ⟨fun h => absurd (h 0 1 (by decide) (by decide)) (by decide),
+    reactiveRandComposeSource_eligible_dummy 3 (reactiveSFEOfHCom2OTNetPort 3),
+    .inl (by decide), fun h => hno2 (h.imp_right fun hq z hz => (hq z hz).mono (Nat.zero_le 2)),
+    hno2, .inr fun z _ => (absorbAdversary_dummy (C := {1, 2}) (Z := Z)).symm ▸
+      latchEnv_isQueryBounded _ κ z⟩
+
+-- 1c. `reactiveRandOfHCom2OTSource` boundary: `latchEnv` passes at `{0, 1}` and `{1, 2}` (3 calls),
+-- while strict-PPT `pollAuxEnv` (`z.length` calls) passes at `{0, 1}` and fails at `{1, 2}`.
+private example :
+    let pp := reactiveSFEPartyPort 3
+    let port := reactiveRandComposeRealNetPort 3 (reactiveSFEOfHCom2OTNetPort 3)
+    let src := reactiveRandOfHCom2OTSource 3 port
+    let D := dummyAdversary 3 _ (RoutedNetR (SFEOutput (List Bool)) (ReactiveRandComposeNetR
+      (ReactiveSFEOfHCom2OTNetR 3)))
+    let Z := latchEnv (R := RoutedNetR (SFEOutput (List Bool)) (ReactiveRandComposeNetR
+      (ReactiveSFEOfHCom2OTNetR 3))) (.inr (.inl ()))
+    let Zaux := pollAuxEnv (Q := RoutedNetQ 3 ReactiveSFEInput (ReactiveRandComposeNetQ 3
+      (ReactiveSFEOfHCom2OTNetQ 3))) (R := RoutedNetR (SFEOutput (List Bool))
+      (ReactiveRandComposeNetR (ReactiveSFEOfHCom2OTNetR 3)))
+    src.Eligible port D ∧ src.Tests pp port D {0, 1} Z ∧ src.Tests pp port D {1, 2} Z ∧
+      src.Tests pp port D {0, 1} Zaux ∧ ¬ src.Tests pp port D {1, 2} Zaux := by
+  intro pp port src D Z Zaux
+  have hZ := (latchEnv_isPPT port (.inr (.inl ()))).1
+  refine ⟨reactiveRandComposeSource_eligible_dummy 3 (reactiveSFEOfHCom2OTNetPort 3),
+    ⟨hZ, .inl (by decide)⟩, ⟨hZ, .inr ⟨fun _ => 3, .const 3, fun κ z =>
+      (absorbAdversary_dummy (C := {1, 2}) (Z := Z)).symm ▸ latchEnv_isQueryBounded _ κ z⟩⟩,
+    ⟨pollAuxEnv_isPPT port, .inl (by decide)⟩, ?_⟩
+  rintro ⟨_, hd | ⟨q, _, hbd⟩⟩
+  · exact absurd (hd 0 1 (by decide) (by decide)) (by decide)
+  · have h0 := hbd 0 (List.replicate (q 0 + 1) false)
+    rw [absorbAdversary_dummy] at h0
+    exact not_isQueryBounded_pollAuxEnv 0 (q 0) h0
+
 -- 2. Exactness for every `n` (including `0`), adversary, and environment: under full corruption
 -- even if `C` does not compute the transition, and without corruption over explicit broadcast.
 private example (n : ℕ) (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ) (F : ℕ × List Bool → List Bool)
@@ -914,10 +1022,12 @@ private example (n : ℕ) (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ) (F : �
       (exec (reactiveRandProtocolOfBC n cfg wRand C) A₂ ∅ Z κ z).eval =
         (exec ideal (compSim (reactiveRandSimOfBC n cfg wRand C) A₂) ∅ Z κ z).eval) :=
   ⟨eval_exec_reactiveRandCompose_eq A₁ _ Z κ z fun h => absurd rfl h,
-    fun hC => eval_exec_reactiveRandCompose_eq A₂ ∅ Z κ z fun _ => le_antisymm
-      ((advantage_reactiveSFEOfBC_dummy_le n _ C κ hC ∅ _ z).trans_eq (by simp)) zero_le⟩
+    fun hC => eval_exec_reactiveRandCompose_eq A₂ ∅ Z κ z fun _ => by
+      simpa only [exec_compSim, absorbAdversary_dummy] using
+        eval_exec_reactiveSFEOfBC_eq_of_empty_or_univ n _ C κ hC (dummyAdversary n _ _) (.inl rfl)
+          _ z⟩
 
--- 3. Echo-doubling separation (`#10521`): at every `Cset`, the uncapped source admits the steady
+-- 3. Echo-doubling separation: at every `Cset`, the uncapped source admits the steady
 -- `dynDoublingAdv` with `dynFeedbackEnv`, but the execution-cut source and target reject the pair,
 -- so the designated simulator gives no witness from the uncapped source to the cut.
 private example (C : ReactiveSFECircuitFamily 3 (reactiveRandDetCfg latchCfg (· + 1)))
