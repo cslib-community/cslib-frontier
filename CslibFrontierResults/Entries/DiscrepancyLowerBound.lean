@@ -42,16 +42,16 @@ register_result "vadhan2016-discrepancy-lower-bounds" where
     Cslib.Privacy.DifferentiallyPrivate.vcDim_lower_bound_of_countingQueryVec
   ]
   review := .agentReviewed
-  reviewNote := "Separate-context 6-point primary-source audit (checker \
-    tholop-source-23914-layer3, 2026-12-29, commit a9d9d68c02, verdict SOURCE PASS, not human \
-    review; full Layer-3 audit following tholop-source-vadhan-discrepancy-dp and \
-    tholop-source-23914-r2): verified firsthand against Vadhan2016 August 9, 2016 tutorial \
-    manuscript PDF (SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), \
-    §5.1 (printed pp. 33–39 / PDF pp. 34–40); opened BlatantlyNonPrivate, normInnerProd, \
-    queryMatrix (via vertexVec), reconstructByPartialDiscrepancy, evenSubsetsLe, \
-    countingQueryVec, partialDiscrepancy, hereditaryPartialDiscrepancy, vcDim, and \
-    singularValues; full 6-point audit report recorded in \
-    https://github.com/cslib-community/cslib-frontier/pull/23914."
+  reviewNote := "Separate-context 6-point primary-source delta check (checker \
+    tholop-source-23914-r4, 2026-12-30, commit 16156b71caa00d43cd0c07b39510e0167c0414fb, verdict \
+    SOURCE PASS, not human review) confirming extensional preservation of normInnerProd via \
+    Reconstruction.subsetCount and byte-identical preservation of all 15 registered signatures \
+    following outside-authoring-fleet SOURCE PASS by codex-vadhan-source-23914 (@edemaine, \
+    2026-12-29, commit 816652af350e14cc84ed9acdb9cd030e5339fac3, \
+    https://github.com/cslib-community/cslib-frontier/pull/23914#issuecomment-8203139416) against \
+    Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 (printed pp. 33–39 / \
+    PDF pp. 34–40); kept .agentReviewed because normInnerProd's body changed after 816652af350e."
   scope := "Discrete mechanisms M : (ι → X) → PMF R on fixed-size datasets ι → X under \
     HammingAdjacent. Definition 5.1 (BlatantlyNonPrivate) and its DP impossibility \
     (sum_sum_toOuterMeasure_apply_eq_le, not_blatantlyNonPrivate, \
