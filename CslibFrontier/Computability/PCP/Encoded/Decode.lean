@@ -17,13 +17,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 import CslibFrontier.Computability.PCP.Encoded.Count
-import CslibFrontier.Computability.PCP.Encoded.GapTheorem
 import CslibFrontier.Computability.PCP.Encoded.Witness
 import CslibFrontier.Computability.PCP.PoweringBound
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.List.SumBounds
-import CslibFrontier.Logics.Propositional.CNF.Encoding
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -453,131 +452,6 @@ private theorem cloudLabelCount_eq_card_cloud (g : Graph C) (eval : C → α →
     exact ⟨⟨p, hend⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlab⟩, hnum⟩
 
 omit [Nonempty α] in
-private theorem cloud_disagree_le_right_unsat {V E D : Type*}
-    [Fintype E] [DecidableEq V] [Fintype D] {μ : ℝ}
-    (G : ConstraintGraph V E α) (H : ∀ v, RotationMap (G.Cloud v) D)
-    (hH : ∀ v, (H v).spectralExpansion ≤ μ) (A : E × Bool → α) (σ : V → α)
-    (hσ : ∀ v ∈ Finset.univ.image G.endpoint, ∀ b : α,
-      (Finset.univ.filter fun x : G.Cloud v => A x.val = b).card ≤
-        (Finset.univ.filter fun x : G.Cloud v => A x.val = σ v).card) :
-    (1 - μ) * Fintype.card D *
-        ((Finset.univ.filter fun p : E × Bool => A p ≠ σ (G.endpoint p)).card : ℝ) ≤
-      (((G.degreeReduce H).toConstraintGraph.unsatEdges A |>.filter (·.2.isRight)).card : ℝ) := by
-  classical
-  set T : Finset V := Finset.univ.image G.endpoint
-  set Dis : ∀ v, Finset (G.Cloud v × D) := fun v =>
-    Finset.univ.filter fun r => A r.1.val ≠ A ((H v).neighbor r.1 r.2).val
-  have hfib : (Finset.univ.filter fun p : E × Bool => A p ≠ σ (G.endpoint p)).card =
-      ∑ v ∈ T, (Finset.univ.filter fun x : G.Cloud v => A x.val ≠ σ v).card := by
-    rw [Finset.card_eq_sum_card_fiberwise (f := G.endpoint) (t := T) fun p _ =>
-      Finset.mem_image_of_mem _ (Finset.mem_univ p)]
-    refine Finset.sum_congr rfl fun v _ => (Finset.card_bij (fun x _ => x.val)
-      (fun x hx => by simpa [x.property] using hx) (fun _ _ _ _ => Subtype.ext)
-      fun p hp => ⟨⟨p, (Finset.mem_filter.mp hp).2⟩,
-        by simpa [(Finset.mem_filter.mp hp).2] using hp, rfl⟩).symm
-  calc (1 - μ) * Fintype.card D *
-          ((Finset.univ.filter fun p : E × Bool => A p ≠ σ (G.endpoint p)).card : ℝ)
-      = ∑ v ∈ T, (1 - μ) * Fintype.card D *
-          ((Finset.univ.filter fun x : G.Cloud v => A x.val ≠ σ v).card : ℝ) := by
-        rw [hfib, Nat.cast_sum, Finset.mul_sum]
-    _ ≤ ∑ v ∈ T, ((Dis v).card : ℝ) := by
-        gcongr with v hv
-        refine le_trans ?_ ((H v).mul_card_filter_ne_le_card_filter_ne_neighbor
-          (fun x => A x.val) (hσ v hv))
-        exact mul_le_mul_of_nonneg_right
-          (mul_le_mul_of_nonneg_right (sub_le_sub_left (hH v) 1) (Nat.cast_nonneg _))
-          (Nat.cast_nonneg _)
-    _ ≤ _ := by
-        rw [← Nat.cast_sum, ← Finset.card_sigma]
-        refine Nat.cast_le.mpr (Finset.card_le_card_of_injOn (fun x => (x.2.1.val, .inr x.2.2))
-          (fun ⟨v, r⟩ hx => ?_) fun ⟨v, r⟩ _ ⟨v', r'⟩ _ h => ?_)
-        · rcases r with ⟨⟨p, hp⟩, d⟩
-          subst hp
-          simp only [Finset.mem_coe, Finset.mem_sigma, Finset.mem_filter, Finset.mem_univ,
-            true_and, Dis] at hx
-          rw [Finset.mem_coe, Finset.mem_filter, ConstraintGraph.mem_unsatEdges]
-          exact ⟨by simpa [ConstraintGraph.degreeReduce, RegularConstraintGraph.toConstraintGraph,
-            ConstraintGraph.Satisfies, ConstraintGraph.cloudGraph, RotationMap.neighbor] using
-            hx.2, rfl⟩
-        · simp only [Prod.mk.injEq, Sum.inr.injEq] at h
-          obtain rfl : v = v' := r.1.property.symm.trans (h.1 ▸ r'.1.property)
-          exact Sigma.ext rfl (heq_of_eq (Prod.ext (Subtype.ext h.1) h.2))
-
-omit [Nonempty α] in
-/-- Pointwise soundness of cloud-plurality decoding on `degreeReduce`: if `σ v` maximizes cloud
-frequency at every vertex `v` touched by an edge, then `min 1 ((1 - μ) |D|) / (2 (1 + |D|))` times
-`G.unsatFrac σ` is at most `(G.degreeReduce H).toConstraintGraph.unsatFrac A`. -/
-private theorem le_unsatFrac_degreeReduce_of_plurality {V E D : Type*}
-    [Fintype E] [DecidableEq V] [Fintype D] {μ : ℝ}
-    (G : ConstraintGraph V E α) (H : ∀ v, RotationMap (G.Cloud v) D)
-    (hH : ∀ v, (H v).spectralExpansion ≤ μ) (A : E × Bool → α) (σ : V → α)
-    (hσ : ∀ v ∈ Finset.univ.image G.endpoint, ∀ b : α,
-      (Finset.univ.filter fun x : G.Cloud v => A x.val = b).card ≤
-        (Finset.univ.filter fun x : G.Cloud v => A x.val = σ v).card) :
-    min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatFrac σ ≤
-      (G.degreeReduce H).toConstraintGraph.unsatFrac A := by
-  classical
-  set c := (1 - μ) * Fintype.card D
-  rcases le_or_gt (min 1 c) 0 with hm | hm
-  · exact (mul_nonpos_of_nonpos_of_nonneg (div_nonpos_of_nonpos_of_nonneg hm (by positivity))
-      (G.unsatFrac_nonneg σ)).trans (ConstraintGraph.unsatFrac_nonneg _ _)
-  rcases isEmpty_or_nonempty E with _ | _
-  · simp [ConstraintGraph.unsatFrac]
-  set U := (G.degreeReduce H).toConstraintGraph.unsatEdges A
-  have hedge : ((G.unsatEdges σ).card : ℝ) ≤
-      ((U.filter (·.2.isLeft)).card : ℝ) +
-        ((Finset.univ.filter fun p : E × Bool => A p ≠ σ (G.endpoint p)).card : ℝ) := by
-    exact_mod_cast (Finset.card_le_card (t :=
-        (U.filter (fun q : (E × Bool) × (Unit ⊕ D) => q.2.isLeft)).image
-            (fun q : (E × Bool) × (Unit ⊕ D) => q.1.1) ∪
-          (Finset.univ.filter fun p : E × Bool => A p ≠ σ (G.endpoint p)).image Prod.fst)
-        fun e he => by
-      rw [ConstraintGraph.mem_unsatEdges] at he
-      rw [Finset.mem_union, Finset.mem_image, Finset.mem_image]
-      by_cases h₀ : A (e, false) = σ (G.src e)
-      · by_cases h₁ : A (e, true) = σ (G.dst e)
-        · refine Or.inl ⟨((e, false), .inl ()), Finset.mem_filter.mpr
-            ⟨ConstraintGraph.mem_unsatEdges.mpr ?_, rfl⟩, rfl⟩
-          simp only [ConstraintGraph.degreeReduce, RegularConstraintGraph.toConstraintGraph,
-            ConstraintGraph.Satisfies, ConstraintGraph.halfEdgeGraph, RotationMap.union,
-            RotationMap.neighbor, RotationMap.ofInvolutive, Sum.elim_inl, Prod.map_apply,
-            id_eq, Bool.not_false, h₀, h₁]
-          exact he
-        · exact Or.inr ⟨(e, true), by simpa using h₁, rfl⟩
-      · exact Or.inr ⟨(e, false), by simpa using h₀, rfl⟩).trans
-      ((Finset.card_union_le _ _).trans (Nat.add_le_add Finset.card_image_le Finset.card_image_le))
-  have hcloud := cloud_disagree_le_right_unsat G H hH A σ hσ
-  have hsplit : ((U.filter (·.2.isLeft)).card : ℝ) + ((U.filter (·.2.isRight)).card : ℝ) =
-      (U.card : ℝ) := by
-    simpa only [Nat.cast_add, Bool.not_eq_true, Sum.isLeft_eq_false] using
-      congrArg (Nat.cast (R := ℝ)) (U.card_filter_add_card_filter_not (·.2.isLeft))
-  have hU : min 1 c * ((G.unsatEdges σ).card : ℝ) ≤ (U.card : ℝ) := by
-    nlinarith [min_le_left 1 c, min_le_right 1 c,
-      Nat.cast_nonneg (α := ℝ) (U.filter (·.2.isLeft)).card,
-      Nat.cast_nonneg (α := ℝ)
-        (Finset.univ.filter fun p : E × Bool => A p ≠ σ (G.endpoint p)).card]
-  have hA := (G.degreeReduce H).card_mul_card_mul_unsatFrac A
-  simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_sum, Fintype.card_unit,
-    Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at hA
-  rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-  nlinarith [Nat.cast_pos (α := ℝ).2 (Fintype.card_pos (α := E)), G.card_mul_unsatFrac σ]
-
-omit [FinEnum α] [Nonempty α] in
-private theorem unsatFrac_addTrivial {V D D' : Type*} [Fintype V] [Fintype D] [Fintype D']
-    (R : RegularConstraintGraph V D α) (H : RotationMap V D') (σ : V → α) :
-    (R.addTrivial H).toConstraintGraph.unsatFrac σ =
-      Fintype.card D / (Fintype.card D + Fintype.card D') * R.toConstraintGraph.unsatFrac σ := by
-  rw [RegularConstraintGraph.addTrivial, RegularConstraintGraph.toConstraintGraph_union,
-    ConstraintGraph.unsatFrac_comap_equiv,
-    ConstraintGraph.unsatFrac_union_of_forall_rel _ _ fun _ _ _ => True.intro,
-    Fintype.card_prod, Fintype.card_prod]
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [ConstraintGraph.unsatFrac]
-  · have hV' : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    push_cast
-    rw [← mul_add, mul_div_mul_left _ _ hV']
-
-omit [Nonempty α] in
 private theorem retention_mul_unsatFrac_decodePreprocess_le {D : Type}
     [Fintype D]
     (g : Graph C) (hg : g.WellFormed) (eval : C → α → α → Bool)
@@ -610,7 +484,7 @@ private theorem retention_mul_unsatFrac_decodePreprocess_le {D : Type}
     rw [hσv, ← cloudLabelCount_eq_card_cloud g eval fallback default halfLabels,
       ← cloudLabelCount_eq_card_cloud g eval fallback default halfLabels]
     exact (score_le_argmaxList _ _ default 0 (Nat.zero_le _)).2 b (FinEnum.mem_toList b)
-  have hdeg := le_unsatFrac_degreeReduce_of_plurality (g.toGraph eval)
+  have hdeg := (g.toGraph eval).le_unsatFrac_degreeReduce_of_plurality
     (g.preprocessExpanders eval fallback family μ hgap).cloud
     (g.preprocessExpanders eval fallback family μ hgap).spectralExpansion_cloud_le A σ hplur
   have hreg : (g.regularPreprocess eval fallback family).toConstraintGraph.unsatFrac A =
@@ -619,7 +493,8 @@ private theorem retention_mul_unsatFrac_decodePreprocess_le {D : Type}
         2 := by
     change ((((g.toGraph eval).degreeReduce _).addTrivial _).addLoops
       Unit).toConstraintGraph.unsatFrac A = _
-    rw [RegularConstraintGraph.addLoops, unsatFrac_addTrivial, unsatFrac_addTrivial]
+    rw [RegularConstraintGraph.addLoops, RegularConstraintGraph.unsatFrac_addTrivial,
+      RegularConstraintGraph.unsatFrac_addTrivial]
     dsimp only [Graph.preprocessExpanders]
     simp only [Fintype.card_sum, Fintype.card_unit, Nat.cast_add, Nat.cast_one]
     field_simp
@@ -661,73 +536,24 @@ private theorem length_decodeArithmeticRound (g : Graph Constraint)
     (decodeArithmeticRound g labels).length = g.vertices :=
   length_decodePreprocess _ _ g _
 
-private theorem arith_round_gain_le {u₀ u_prep u_pow u_comp r c B W lam γ : ℝ}
-    (hu₀ : 0 ≤ u₀) (hr : 0 < r) (hc : 0 ≤ c) (hγ : 0 < γ) (hlam : lam < 1)
-    (hB : 2 * W / (1 - lam) ≤ B) (hprep : r * u₀ ≤ u_prep)
-    (hpow : c ^ 2 * u_prep / (c + W ^ 2 * u_prep + 2 * W / (1 - lam)) ≤ u_pow)
-    (hcomp : u_pow ≤ 840 * u_comp)
-    (hgain : 2 ≤ r * c ^ 2 / (840 * (c + W ^ 2 * (r * γ / 2) + B))) (hW : 0 ≤ W) :
+private theorem arith_round_gain_le {u₀ u_prep u_pow u_comp r a γ : ℝ}
+    (hu₀ : 0 ≤ u₀) (hr : 0 < r) (hγ : 0 < γ) (hprep : r * u₀ ≤ u_prep)
+    (hpow : a * min u_prep (r * γ / 2) ≤ u_pow) (hcomp : u_pow ≤ 840 * u_comp)
+    (hgain : 2 ≤ r * a / 840) :
     min (2 * u₀) γ ≤ u_comp := by
-  have hmin_pow := (Cslib.mul_min_le_div hc (div_nonneg (by positivity) (sub_pos.mpr hlam).le) hB
-    (mul_nonneg hr.le hu₀) hprep (div_nonneg (mul_nonneg hr.le hγ.le) zero_le_two)).trans hpow
-  set a : ℝ := c ^ 2 / (c + W ^ 2 * (r * γ / 2) + B) / 840
-  have har : 2 ≤ a * r := by
-    rw [mul_comm (840 : ℝ), ← div_div] at hgain
-    convert hgain using 1
-    dsimp only [a]
-    ring
   have ha : 0 ≤ a := nonneg_of_mul_nonneg_left (by linarith) hr
-  have hstep1 : min (2 * u₀) γ ≤ a * min (r * u₀) (r * γ / 2) := by
-    rw [mul_min_of_nonneg _ _ ha]
+  have har : 2 ≤ (a / 840) * r := by linarith
+  have hstep1 : min (2 * u₀) γ ≤ (a / 840) * min (r * u₀) (r * γ / 2) := by
+    rw [mul_min_of_nonneg _ _ (by positivity)]
     refine min_le_min ?_ ?_
     · exact (mul_le_mul_of_nonneg_right har hu₀).trans_eq (mul_assoc ..)
     · exact ((by ring : γ = 2 * (γ / 2)).trans_le
         (mul_le_mul_of_nonneg_right har (div_nonneg hγ.le zero_le_two))).trans_eq (by ring)
-  have hdiv : a * min (r * u₀) (r * γ / 2) ≤ u_pow / 840 := by
-    have heq : a * min (r * u₀) (r * γ / 2) =
-        (c ^ 2 / (c + W ^ 2 * (r * γ / 2) + B) * min (r * u₀) (r * γ / 2)) / 840 := by
-      dsimp only [a]
-      ring
-    rw [heq]
-    exact div_le_div_of_nonneg_right hmin_pow (by norm_num)
+  have hdiv : (a / 840) * min (r * u₀) (r * γ / 2) ≤ u_pow / 840 := by
+    rw [div_mul_eq_mul_div]
+    exact div_le_div_of_nonneg_right
+      ((mul_le_mul_of_nonneg_left (min_le_min_right _ hprep) ha).trans hpow) (by norm_num)
   linarith
-
-private theorem power_unsatFrac_concrete_le {V D : Type*} [Fintype V] [Fintype D] [Nonempty D]
-    (R : RegularConstraintGraph V D SelectedAlphabet)
-    (A : V → WalkLabels D walkLength → SelectedAlphabet) (hlam : R.graph.spectralExpansion < 1) :
-    let c : ℝ := ((killRate : ℝ) - 1) / (4 * (Fintype.card SelectedAlphabet : ℝ) ^ 2)
-    c ^ 2 * R.toConstraintGraph.unsatFrac (R.decode walkLength killRate A) /
-        (c + (walkLength : ℝ) ^ 2 * R.toConstraintGraph.unsatFrac (R.decode walkLength killRate A) +
-          2 * (walkLength : ℝ) / (1 - R.graph.spectralExpansion)) ≤
-      (R.power walkLength killRate).toConstraintGraph.unsatFrac A := by
-  intro c
-  set K := Fintype.card SelectedAlphabet
-  set H := 2 * K * (killRate - 1) - 1
-  have hm : 1 ≤ 2 * K * (killRate - 1) :=
-    Nat.mul_pos (Nat.mul_pos two_pos Fintype.card_pos) (Nat.sub_pos_of_lt two_le_killRate)
-  have hH : 2 * H + 1 < walkLength := by
-    have hsub : H + 1 = 2 * Fintype.card SelectedAlphabet * (killRate - 1) := Nat.sub_add_cancel hm
-    have hmul : 2 * (2 * Fintype.card SelectedAlphabet * (killRate - 1)) = walkLength := by
-      rw [walkLength_eq]
-      ring
-    omega
-  have hsurv : (1 - (killRate : ℝ)⁻¹) ^ (H + 1) ≤ (2 * K : ℝ)⁻¹ :=
-    (Nat.sub_add_cancel hm).symm ▸ Cslib.one_sub_inv_pow_le two_le_killRate Fintype.card_pos
-  have h2 : (2 : ℝ) ≤ killRate := by exact_mod_cast two_le_killRate
-  have hq' : (1 : ℝ) ≤ (killRate : ℝ) - 1 := by linarith
-  have hKpos : (0 : ℝ) < K := Nat.cast_pos.mpr Fintype.card_pos
-  have hc_nonneg : 0 ≤ c := by
-    dsimp only [c]
-    positivity
-  refine R.le_unsatFrac_power walkLength killRate A hH
-    (hsurv.trans (inv_anti₀ hKpos (by linarith))) hc_nonneg ?_ hlam
-  calc c = ((killRate : ℝ) - 1) * ((2 * (K : ℝ))⁻¹) ^ 2 := by
-        dsimp only [c]
-        field_simp
-        ring
-    _ ≤ _ := by
-        gcongr
-        linarith [show (K : ℝ)⁻¹ = 2 * (2 * (K : ℝ))⁻¹ by field_simp]
 
 /-- Pointwise single-round doubling inequality for `decodeArithmeticRound`:
 `min (2 * unsatFrac g (decodeArithmeticRound g labels)) gap ≤ unsatFrac (g.amplify ...) labels`. -/
@@ -769,25 +595,31 @@ private theorem min_le_unsatFrac_decodeArithmeticRound {g : Graph Constraint} (h
       RotationMap.arithmeticExpanderRotate_eq walkLength killRate powLabels w).symm
   have hprep := hdec_eq ▸ retention_mul_unsatFrac_decodePreprocess_le g hg id (fun _ _ => true)
     defaultSelectedAlphabet RotationMap.arithmeticExpander hspec halfLabels
-  have hRspec : R.graph.spectralExpansion ≤
-      1 - (1 - μ) * Fintype.card Label / (2 * Fintype.card Label + 2) :=
+  let μR : ℝ := 1 - (1 - μ) * Fintype.card Label / (2 * Fintype.card Label + 2)
+  have hRspec : R.graph.spectralExpansion ≤ μR :=
     (g.toGraph id).spectralExpansion_preprocessWith_le
       (g.preprocessExpanders id (fun _ _ => true) RotationMap.arithmeticExpander μ hspec)
-  have hgap_pos : 0 < (1 - μ) * Fintype.card Label / (2 * Fintype.card Label + 2) :=
-    div_pos (mul_pos (sub_pos.mpr hμ) (Nat.cast_pos.mpr Fintype.card_pos)) (by positivity)
-  have hlam : R.graph.spectralExpansion < 1 := by linarith
-  have h2 : (2 : ℝ) ≤ killRate := by exact_mod_cast two_le_killRate
-  have hgain : 2 ≤ ConstraintGraph.Amplification.gain 840 (Fintype.card SelectedAlphabet)
-      (Fintype.card Label) walkLength killRate μ gap := by
+  have hμR : μR < 1 :=
+    sub_lt_self 1 (div_pos (mul_pos (sub_pos.mpr hμ) (Nat.cast_pos.mpr Fintype.card_pos))
+      (by positivity))
+  have hr_pos := ConstraintGraph.Amplification.retention_pos (Fintype.card_pos (α := Label)) hμ
+  have hpow := R.le_unsatFrac_power_min walkLength killRate A_pow two_le_killRate walkLength_eq
+    hRspec hμR (δ := ConstraintGraph.Amplification.retention (Fintype.card Label) μ * gap / 2)
+    (div_nonneg (mul_nonneg hr_pos.le gap_pos.le) zero_le_two)
+  have hgain : 2 ≤ ConstraintGraph.Amplification.retention (Fintype.card Label) μ *
+      ((((killRate : ℝ) - 1) / (4 * Fintype.card SelectedAlphabet ^ 2)) ^ 2 /
+      (((killRate : ℝ) - 1) / (4 * Fintype.card SelectedAlphabet ^ 2) +
+        walkLength ^ 2 *
+          (ConstraintGraph.Amplification.retention (Fintype.card Label) μ * gap / 2) +
+        2 * walkLength / (1 - μR))) / 840 := by
     have hgain' := gain
-    rw [Fintype.card_eq_nat_card (α := SelectedAlphabet),
-      Fintype.card_eq_nat_card (α := Label)] at hgain' ⊢
-    exact hgain'
-  exact arith_round_gain_le (ConstraintGraph.unsatFrac_nonneg _ _)
-    (ConstraintGraph.Amplification.retention_pos Fintype.card_pos hμ)
-    (div_nonneg (by linarith) (by positivity)) gap_pos hlam
-    (div_le_div_of_nonneg_left (by positivity) hgap_pos (by linarith)) hprep
-    (power_unsatFrac_concrete_le R A_pow hlam) (hpow_eq ▸ hcomp) hgain (Nat.cast_nonneg _)
+    dsimp only [ConstraintGraph.Amplification.gain] at hgain'
+    dsimp only [μR, μ]
+    rw [sub_sub_cancel]
+    convert hgain' using 1
+    rw [← mul_div_assoc, div_div, mul_comm _ (840 : ℝ)]
+  exact arith_round_gain_le (ConstraintGraph.unsatFrac_nonneg _ _) hr_pos gap_pos hprep
+    hpow (hpow_eq ▸ hcomp) hgain
 
 private theorem isPolyTime_decodeArithmeticRound {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph Constraint} {labels : Input → List SelectedAlphabet}
@@ -932,12 +764,6 @@ private theorem satisfies_decodeArithmeticAmplify_of_unsatFrac_lt {g₀ : Graph 
     exact Nat.lt_one_iff.mp (by exact_mod_cast this)
   exact ((g₀.toGraph id).unsatEdges_eq_empty_iff.mp (Finset.card_eq_zero.mp hzero)) e
 
-private theorem length_encSelectedAlphabet_le (a : SelectedAlphabet) :
-    (encSelectedAlphabet a).length ≤ 21 := by
-  have hpi : (encPi (Index := Fin 6) encBool a.2).length ≤ 6 * (2 * 1 + 1) :=
-    length_encPi_le encBool a.2 fun _ => by simp
-  enc_len [encSelectedAlphabet]
-
 private theorem polyBounded_decodeStateBound {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph Constraint} {labels : Input → List SelectedAlphabet}
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encConstraintTable))
@@ -991,7 +817,7 @@ private theorem length_enc_decodeArithmeticStep_le (g : Graph Constraint)
     rw [hstj]
     dsimp only [decodeArithmeticStep]
     refine (length_encList_le encSelectedAlphabet _ fun a _ =>
-      length_encSelectedAlphabet_le a).trans ?_
+      Graph.length_encSelectedAlphabet a).trans ?_
     rw [length_decodeArithmeticRound]
     have hr_le : r ≤ Nat.clog 2 g.edges.length := by omega
     have hvert : (Graph.amplifyIter (fun _ _ => true) RotationMap.arithmeticExpanderRotate
@@ -1252,19 +1078,6 @@ private def graphLabelTable (g : Graph (SelectedAlphabet → SelectedAlphabet �
     let bits := selBitEquiv (labels.getD u defaultSelectedAlphabet)
     (List.finRange 7).map fun i => (Nat.pair u i.val, bits i)
 
-private theorem lookup_of_nodup_fst {α β : Type*} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} (hnodup : (l.map Prod.fst).Nodup) {a : α} {b : β} (hmem : (a, b) ∈ l) :
-    l.lookup a = some b := by
-  induction l with
-  | nil => cases hmem
-  | cons p rest ih =>
-    simp only [List.map_cons, List.nodup_cons] at hnodup
-    rcases List.mem_cons.mp hmem with rfl | hmem'
-    · simp [List.lookup]
-    · have hne : (a == p.1) = false := beq_false_of_ne fun hEq =>
-        hnodup.1 (hEq ▸ List.mem_map.mpr ⟨(a, b), hmem', rfl⟩)
-      simp [List.lookup, hne, ih hnodup.2 hmem']
-
 private theorem lookup_graphLabelTable {g : Graph (SelectedAlphabet → SelectedAlphabet → Bool)}
     {labels : List SelectedAlphabet} {u : ℕ} (hu : u < g.vertices) (i : Fin 7) :
     (graphLabelTable g labels).lookup (Nat.pair u i.val) =
@@ -1287,7 +1100,7 @@ private theorem lookup_graphLabelTable {g : Graph (SelectedAlphabet → Selected
       graphLabelTable g labels :=
     List.mem_flatMap.mpr ⟨u, List.mem_range.mpr hu,
       List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩⟩
-  exact lookup_of_nodup_fst hnodup hmem
+  exact (List.lookup_eq_some_iff_mem hnodup).mpr hmem
 
 private theorem isPolyTime_graphLabelTable {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph (SelectedAlphabet → SelectedAlphabet → Bool)}
@@ -1462,18 +1275,6 @@ private noncomputable def gapThreeSATDec (φ : CNF ℕ) (z : List Bool) : List B
         z.getD (vars.idxOf (splitVarToNat (.inl (Nat.pair u i.val)))) false
   decodeGapGraphToSAT φ labels
 
-private theorem card_unsatEdges_le_countUnsat_of_mem
-    (pairs : List (SelectedAlphabet × SelectedAlphabet)) (hpairs : ∀ p, p ∈ pairs)
-    (g : Graph (SelectedAlphabet → SelectedAlphabet → Bool)) (τ : ℕ → Bool) :
-    ((g.toGraph id).unsatEdges (Graph.readLabel selBitEquiv τ)).card ≤
-      (Graph.toCNF selBitEquiv pairs g).countUnsat τ := by
-  rw [Graph.card_unsatEdges_toGraph, CNF.countUnsat, Graph.toCNF, List.countP_flatMap]
-  refine List.countP_le_sum_map fun d _ hd => List.countP_pos_iff.mpr
-    ⟨Graph.excludeClause selBitEquiv d.src d.dst
-        (Graph.readLabel selBitEquiv τ d.src, Graph.readLabel selBitEquiv τ d.dst),
-      List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨hpairs _, by simpa using hd⟩, rfl⟩,
-      by simp [Bool.eq_false_iff, Graph.eval_excludeClause_eq_true_iff]⟩
-
 private theorem isWitness_gapThreeSATDec {φ : CNF ℕ} {z : List Bool}
     (hlt : ((compactGapThreeSAT φ).countUnsat (fun v => z.getD v false) : ℝ) <
         (1 / (3 * 2 ^ 77 : ℝ)) * (compactGapThreeSAT φ).length ∨
@@ -1506,7 +1307,7 @@ private theorem isWitness_gapThreeSATDec {φ : CNF ℕ} {z : List Bool}
     simp [ConstraintGraph.mem_unsatEdges, ConstraintGraph.Satisfies, Graph.toGraph, labels, σ,
       Graph.readLabel, List.getD_eq_getElem?_getD, he.1, he.2]
   have hcard_le : ((g.toGraph id).unsatEdges σ).card ≤ (rawGapThreeSAT φ).countUnsat τ :=
-    (card_unsatEdges_le_countUnsat_of_mem selAllPairs mem_selAllPairs g
+    (Graph.card_unsatEdges_le_countUnsat selBitEquiv selAllPairs mem_selAllPairs g
       (τ ∘ splitVarToNat ∘ Sum.inl)).trans <|
       (CNF.countUnsat_relabel ..).symm ▸
         CNF.countUnsat_comp_inl_le_countUnsat_to3CNF _ (τ ∘ splitVarToNat)
@@ -1514,12 +1315,7 @@ private theorem isWitness_gapThreeSATDec {φ : CNF ℕ} {z : List Bool}
     have hK : selAllPairs.length * max 1 (2 * 7 - 2) = 3 * 2 ^ 16 := by
       rw [length_selAllPairs]
       norm_num
-    rw [← hK, rawGapThreeSAT, toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF,
-      List.sum_map_eq_length_mul fun c hc => by
-        rw [Graph.length_of_mem_toCNF selBitEquiv selAllPairs hc],
-      ← Nat.mul_assoc, Graph.toCNF, List.length_flatMap]
-    exact Nat.mul_le_mul_right _ <| List.sum_map_le_length_mul fun _ _ =>
-      (List.length_map _).trans_le (List.length_filter_le _ _)
+    simpa only [rawGapThreeSAT, hK] using Graph.length_toThreeSAT_toCNF_le selBitEquiv selAllPairs g
   refine isWitness_decodeGapGraphToSAT (hfrac_eq ▸ ?_)
   rcases hlt with hlt | hzero
   · rcases Nat.eq_zero_or_pos g.edges.length with hE0 | hEpos
@@ -1661,7 +1457,7 @@ private theorem nodup_fst_maxTwoSATTable (ψ₃ : CNF ℕ) (z₃ : List Bool) :
 private theorem lookup_maxTwoSATTable_even (ψ₃ : CNF ℕ) (z₃ : List Bool)
     {v : ℕ} (hv : v < ψ₃.vars.length) :
     (maxTwoSATTable ψ₃ z₃).lookup (2 * v) = some (z₃.getD v false) :=
-  lookup_of_nodup_fst (nodup_fst_maxTwoSATTable ψ₃ z₃)
+  (List.lookup_eq_some_iff_mem (nodup_fst_maxTwoSATTable ψ₃ z₃)).mpr
     (List.mem_append_left _ (List.mem_map.mpr ⟨v, List.mem_range.mpr hv, rfl⟩))
 
 private theorem lookup_maxTwoSATTable_odd (ψ₃ : CNF ℕ) (z₃ : List Bool)
@@ -1671,7 +1467,7 @@ private theorem lookup_maxTwoSATTable_odd (ψ₃ : CNF ℕ) (z₃ : List Bool)
         (Literal.eval (fun v => z₃.getD v false) ((ψ₃.getD j []).headD (0, true)))
         (Literal.eval (fun v => z₃.getD v false) ((ψ₃.getD j []).tail.headD (0, true)))
         (Literal.eval (fun v => z₃.getD v false) ((ψ₃.getD j []).tail.tail.headD (0, true)))) :=
-  lookup_of_nodup_fst (nodup_fst_maxTwoSATTable ψ₃ z₃)
+  (List.lookup_eq_some_iff_mem (nodup_fst_maxTwoSATTable ψ₃ z₃)).mpr
     (List.mem_append_right _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩))
 
 private theorem isPolyTime_maxTwoSATTable {Input : Type} {input : Input ↪ List Bool}

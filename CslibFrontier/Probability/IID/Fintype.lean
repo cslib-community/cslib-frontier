@@ -332,4 +332,32 @@ theorem piFintype_finset_eq_bind_erase {α : Type*} [DecidableEq α] {β : Type*
 
 end FinsetErase
 
+/-- Swapping coordinate `j` of `n` i.i.d. draws from `μ` with an independent fresh draw from `μ`
+leaves the joint distribution of `(tuple, extra)` invariant. -/
+theorem iid_bind_swap {α : Type*} (μ : PMF α) :
+    ∀ {n : ℕ} (j : Fin n),
+      ((PMF.iid μ n).bind fun v => μ.map fun y => (Function.update v j y, v j)) =
+        (PMF.iid μ n).bind fun v => μ.map fun y => (v, y)
+  | 0, j => j.elim0
+  | k + 1, j => by
+    simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    cases j using Fin.cases with
+    | zero =>
+      simp only [Fin.update_cons_zero, Fin.cons_zero, PMF.map]
+      conv_lhs =>
+        arg 2
+        ext a
+        rw [PMF.bind_comm]
+      rw [PMF.bind_comm]
+      congr 1 with y
+      rw [PMF.bind_comm]
+      rfl
+    | succ j' =>
+      refine congrArg (μ.bind ·) (funext fun a => ?_)
+      simp only [Fin.cons_succ]
+      have hih := iid_bind_swap μ j'
+      have hmap := congrArg
+        (PMF.map fun p : (Fin k → α) × α => (Fin.cons (α := fun _ => α) a p.1, p.2)) hih
+      simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def, Fin.cons_update] using hmap
+
 end Cslib.Probability.PMF

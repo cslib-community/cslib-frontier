@@ -685,7 +685,8 @@ private theorem polyBounded_amplifyStateBound {Input : Type} {input : Input ↪ 
   unfold iterationSize
   fun_prop
 
-private theorem length_encSelectedAlphabet (a : SelectedAlphabet) :
+/-- Every encoded `SelectedAlphabet` label uses at most `21` bits. -/
+theorem length_encSelectedAlphabet (a : SelectedAlphabet) :
     (encSelectedAlphabet a).length ≤ 21 := by
   have hpi : (encPi (Index := Fin 6) encBool a.2).length ≤ 6 * (2 * 1 + 1) :=
     length_encPi_le encBool a.2 fun _ => by simp

@@ -27,6 +27,7 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.SumBounds
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.EncLen
@@ -192,66 +193,12 @@ private theorem datasetRows_ne_nil {n d : ℕ} (hn : 1 ≤ n) (x : Fin n → Bit
   simp only [datasetRows, ne_eq, List.ofFn_eq_nil_iff]
   omega
 
-private theorem list_sum_map_sub_const {α : Type*} (l : List α) (f : α → ℝ) (c : ℝ) :
-    (l.map fun a => f a - c).sum = (l.map f).sum - c * l.length := by
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one, ih]
-    ring
-
 private theorem ofFn_rowOfBits_of_length_eq {d : ℕ} {w : List Bool} (h : w.length = d) :
     List.ofFn (rowOfBits d w) = w := by
   refine List.ext_getElem (by simp [h]) fun i _ hi' => ?_
   simp [rowOfBits, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi']
 
-private theorem pmf_bind_map_toOuterMeasure_le_add {α β : Type*} (p : PMF α) (K : α → PMF β)
-    (P Q₁ Q₂ : α → β → Bool) (himp : ∀ a b, P a b = true → Q₁ a b = true ∨ Q₂ a b = true) :
-    (p.bind fun a => (K a).map (P a)).toOuterMeasure {true} ≤
-      (p.bind fun a => (K a).map (Q₁ a)).toOuterMeasure {true} +
-        (p.bind fun a => (K a).map (Q₂ a)).toOuterMeasure {true} := by
-  simp only [PMF.toOuterMeasure_apply_singleton, PMF.bind_apply, PMF.map_apply]
-  rw [← tsum_add]
-  refine tsum_le_tsum fun a => ?_
-  rw [← mul_add]
-  refine mul_le_mul_right ?_ _
-  rw [← tsum_add]
-  refine tsum_le_tsum fun b => ?_
-  by_cases hP : P a b = true
-  · rcases himp a b hP with h1 | h2
-    · simp only [hP, h1, ↓reduceIte]
-      exact le_self_add
-    · simp only [hP, h2, ↓reduceIte]
-      exact le_add_self
-  · simp [hP]
-
 /-! ### Section 2: DP Anti-Copying Bound ([Vadhan2016, §6.2, p. 57]) -/
-
-private theorem iid_bind_swap {α : Type*} (μ : PMF α) :
-    ∀ {n : ℕ} (j : Fin n),
-      ((PMF.iid μ n).bind fun v => μ.map fun y => (Function.update v j y, v j)) =
-        (PMF.iid μ n).bind fun v => μ.map fun y => (v, y)
-  | 0, j => j.elim0
-  | k + 1, j => by
-    simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-    cases j using Fin.cases with
-    | zero =>
-      simp only [Fin.update_cons_zero, Fin.cons_zero, PMF.map]
-      conv_lhs =>
-        arg 2
-        ext a
-        rw [PMF.bind_comm]
-      rw [PMF.bind_comm]
-      congr 1 with y
-      rw [PMF.bind_comm]
-      rfl
-    | succ j' =>
-      refine congrArg (μ.bind ·) (funext fun a => ?_)
-      simp only [Fin.cons_succ]
-      have hih := iid_bind_swap μ j'
-      have hmap := congrArg
-        (PMF.map fun p : (Fin k → α) × α => (Fin.cons (α := fun _ => α) a p.1, p.2)) hih
-      simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def, Fin.cons_update] using hmap
 
 private theorem toOuterMeasure_extract_eq_uniform_le {R : Type*} (κ : ℕ)
     (extract : R → Option (List Bool)) (ν : PMF R) :
@@ -328,7 +275,7 @@ private theorem prob_extract_eq_coord_le {X R : Type*} {n : ℕ} {ε : ℝ} {δ 
       ∑' p : (Fin n → List Bool × X) × (List Bool × X), joint p * ev p.1 p.2.1 := by
     have hmap : joint.map (fun p => (Function.update p.1 j p.2, p.1 j)) = joint := by
       simpa only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def] using
-        iid_bind_swap pairDist j
+        PMF.iid_bind_swap pairDist j
     simpa only [hmap] using
       (PMF.tsum_map_mul joint (fun p => (Function.update p.1 j p.2, p.1 j))
         (fun p => ev p.1 p.2.1)).symm
@@ -1063,42 +1010,50 @@ private theorem forger_win_add_copy_ge_of_key (S : SignatureScheme)
     let p := (extract κ keys.1 zHat).getD ([], [])
     (p.1.length == κ) && !(List.ofFn fun i => (v i).1).reverse.contains p.1 &&
       S.verify keys.1 p.1 p.2
+  let isCopy (v : Fin (n (dim κ)) → List Bool × BitString (dim κ)) (zHat : List (List Bool)) :=
+    decide (∃ i : Fin (n (dim κ)), (extract κ keys.1 zHat).map Prod.fst = some (v i).1)
   have hcopy := prob_extract_mem_dataset_le hdp κ
     (fun m => (ProbComp.eval (S.sign keys.2 m)).map fun σ =>
       rowOfBits (dim κ) (encodeRow κ keys.1 m σ))
     (fun zHat => (extract κ keys.1 zHat).map Prod.fst)
   simp only [PMF.map_comp, Function.comp_def] at hcopy
+  let iidP := PMF.iid pairDist (n (dim κ))
   have hgood : ENNReal.ofReal p_acc ≤
-      ((PMF.iid pairDist (n (dim κ))).bind fun v =>
-        (M_eval v).map isGood).toOuterMeasure {true} := by
+      (iidP.bind fun v => (M_eval v).map isGood).toOuterMeasure {true} := by
     rw [PMF.toOuterMeasure_apply_singleton, PMF.bind_apply, ← one_mul (ENNReal.ofReal p_acc),
-      ← (PMF.iid pairDist (n (dim κ))).tsum_coe, ← ENNReal.tsum_mul_right]
+      ← iidP.tsum_coe, ← ENNReal.tsum_mul_right]
     refine tsum_le_tsum fun v => ?_
-    by_cases hv : v ∈ (PMF.iid pairDist (n (dim κ))).support
+    by_cases hv : v ∈ iidP.support
     · refine mul_le_mul_right ((hacc (fun i => (v i).2) fun i => ?_).trans_eq ?_) _
       · obtain ⟨m, σ, hmlen, hσ, heq⟩ := mem_support_iid_signedRow S κ keys.2 _ hv i
-        exact ⟨m, σ, hmlen, hσ,
-          (congrArg (fun r => List.ofFn r.2) heq).trans
-            (ofFn_rowOfBits_of_length_eq (hlenRow m hmlen σ hσ))⟩
+        exact ⟨m, σ, hmlen, hσ, (congrArg (fun r => List.ofFn r.2) heq).trans
+          (ofFn_rowOfBits_of_length_eq (hlenRow m hmlen σ hσ))⟩
       · rw [PMF.toOuterMeasure_apply, PMF.map_apply]
         exact tsum_congr fun zHat => by
           by_cases h : ∃ mHat σHat, extract κ keys.1 zHat = some (mHat, σHat) ∧
             mHat.length = κ ∧ S.verify keys.1 mHat σHat = true
           · simp [isGood, h, M_eval]
           · simp [isGood, h]
-    · rw [PMF.mem_support_iff, not_not] at hv
-      simp [hv]
-  have hunion := pmf_bind_map_toOuterMeasure_le_add (PMF.iid pairDist (n (dim κ))) M_eval
-    (fun _ => isGood) isForge
-    (fun v zHat =>
-      decide (∃ i : Fin (n (dim κ)), (extract κ keys.1 zHat).map Prod.fst = some (v i).1))
-    (fun v zHat hz => by
-      obtain ⟨mHat, σHat, hex, hmlen, hver⟩ := of_decide_eq_true hz
+    · simp only [not_not.mp (mt (PMF.mem_support_iff _ _).mpr hv), zero_mul, le_refl]
+  have hunion :
+      (iidP.bind fun v => (M_eval v).map isGood).toOuterMeasure {true} ≤
+        (iidP.bind fun v => (M_eval v).map (isForge v)).toOuterMeasure {true} +
+        (iidP.bind fun v => (M_eval v).map (isCopy v)).toOuterMeasure {true} := by
+    simp only [PMF.toOuterMeasure_apply_singleton]
+    refine PMF.bind_apply_le_add_on_support _ true fun v _ => ?_
+    simp only [PMF.map_apply]
+    rw [← tsum_add]
+    refine tsum_le_tsum fun zHat => ?_
+    by_cases hz : isGood zHat = true
+    · obtain ⟨mHat, σHat, hex, hmlen, hver⟩ := of_decide_eq_true hz
       by_cases hmem : ∃ i : Fin (n (dim κ)), (v i).1 = mHat
       · obtain ⟨i, hi⟩ := hmem
-        exact Or.inr (decide_eq_true ⟨i, by simp [hex, hi]⟩)
-      · left
-        simpa [isForge, hex, hmlen, hver] using fun i hi => hmem ⟨i, hi⟩)
+        have h2 : isCopy v zHat = true := decide_eq_true ⟨i, by simp [hex, hi]⟩
+        simp [hz, h2]
+      · have h1 : isForge v zHat = true := by
+          simpa [isForge, hex, hmlen, hver] using fun i hi => hmem ⟨i, hi⟩
+        simp [hz, h1]
+    · simp [hz]
   rw [forger_eval_eq_iid_bind S sigBound dim n encodeRow extract M κ keys hsigLe hlenRow]
   exact hgood.trans (hunion.trans (add_le_add_right hcopy _))
 
@@ -1515,7 +1470,7 @@ private theorem not_syntheticMechanism_pcp_of_eufCMA (S : SignatureScheme) (hS :
         linarith [(abs_le.mp (abs_sub_syntheticQueryAvg_clause_le ht1 (ht3.trans (hdim3 κ)) hne
           hne_x hα (fun ρ hρ => hq_err (conjunctionQuery ρ) ⟨ρ, hρ, rfl⟩) c
           (hclen (κ, keys.1) c hc) (hφ_vars c hc))).1]
-    rw [list_sum_map_sub_const] at hle
+    rw [Cslib.ForMathlib.List.sum_map_sub_const] at hle
     linarith
   obtain ⟨w, hw, hcount⟩ := exists_row_countP_ge_of_sum_avg hφ_vars hne hsum_ge
   have hgt :
