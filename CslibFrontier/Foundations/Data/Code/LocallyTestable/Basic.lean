@@ -12,11 +12,11 @@ public import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Foundations.Data.LocalTest
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductOrthogonal
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Code.Duality
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Locally testable codes and canonical linear check testers
@@ -83,7 +83,8 @@ with `w ⬝ᵥ v ≠ 0`.
   Samuel Schlesinger), `CslibFrontier/Foundations/Data/Hamming/PropertyDistance.lean`
   (Vincent Liew), `CslibFrontier/Foundations/LinearAlgebra/Matrix/DotProductOrthogonal.lean`
   (Christian Reitwiessner, Samuel Schlesinger), `CslibFrontier/Foundations/Data/Code/Duality.lean`
-  (Abdulrahman Diaa), `CslibFrontier/Foundations/Data/Code/Linear.lean` (Samuel Schlesinger), and
+  (Abdulrahman Diaa), `CslibFrontier/Foundations/Analysis/BernoulliInequality.lean` (Samuel
+  Schlesinger), `CslibFrontier/Foundations/Data/Code/Linear.lean` (Samuel Schlesinger), and
   `CslibFrontier/Init.lean` (Samuel Schlesinger).
 -/
 
@@ -100,35 +101,16 @@ section LTC
 
 variable {ι R Q α : Type*}
 
-/-- Elementary Bernoulli-type bound: for `p ≤ 1` and any `k : ℕ`,
-`(1 + k * p) * (1 - p) ^ k ≤ 1`. -/
-private theorem one_add_mul_mul_one_sub_pow_le_one {p : ℝ} (hp1 : p ≤ 1) (k : ℕ) :
-    (1 + k * p) * (1 - p) ^ k ≤ 1 := by
-  induction k with
-  | zero =>
-    simp only [Nat.cast_zero, zero_mul, add_zero, pow_zero, mul_one, le_refl]
-  | succ k ih =>
-    have hstep : (1 + ((k + 1 : ℕ) : ℝ) * p) * (1 - p) ≤ 1 + (k : ℝ) * p := by
-      rw [Nat.cast_add_one]
-      nlinarith [sq_nonneg p, Nat.cast_nonneg (α := ℝ) k]
-    have hpow : 0 ≤ (1 - p) ^ k := pow_nonneg (by linarith) k
-    calc (1 + ((k + 1 : ℕ) : ℝ) * p) * (1 - p) ^ (k + 1)
-        = ((1 + ((k + 1 : ℕ) : ℝ) * p) * (1 - p)) * (1 - p) ^ k := by
-          rw [pow_succ']
-          ring
-      _ ≤ (1 + (k : ℝ) * p) * (1 - p) ^ k := mul_le_mul_of_nonneg_right hstep hpow
-      _ ≤ 1 := ih
-
 /-- Amplification lower bound on `rejectProb_repeatAll`: for every `k : ℕ`,
 `k * p / (1 + k * p) ≤ (T.repeatAll k).rejectProb w` where `p = T.rejectProb w`. -/
-private theorem mul_rejectProb_div_le_rejectProb_repeatAll [Fintype R] [Nonempty R]
+private theorem mul_rejectProb_div_le_rejectProb_repeatAll [Fintype R]
     (T : LocalTest ι R Q α) (k : ℕ) (w : ι → α) :
     (k : ℝ) * T.rejectProb w / (1 + k * T.rejectProb w) ≤ (T.repeatAll k).rejectProb w := by
   have hp0 : 0 ≤ T.rejectProb w := T.rejectProb_nonneg w
   have hp1 : T.rejectProb w ≤ 1 := T.rejectProb_le_one w
   have hden : 0 < 1 + (k : ℝ) * T.rejectProb w := by positivity
   rw [rejectProb_repeatAll, div_le_iff₀ hden]
-  have hber := one_add_mul_mul_one_sub_pow_le_one hp1 k
+  have hber := Real.one_sub_pow_mul_one_add_mul_le_one hp1 k
   nlinarith
 
 variable [Fintype ι] [Fintype R] [DecidableEq α]
@@ -244,7 +226,6 @@ theorem IsWeakLTC.repeatAll {T : LocalTest ι R Q α}
     rw [acceptProb_repeatAll, hT.complete w hw, one_pow]
   sound w hw := by
     have hp : δ ≤ T.rejectProb w := hT.sound w hw
-    have : Nonempty R := T.nonempty_of_rejectProb_pos (lt_of_lt_of_le hT.delta_pos hp)
     rw [rejectProb_repeatAll]
     have hpow : (1 - T.rejectProb w) ^ k ≤ (1 - δ) ^ k :=
       pow_le_pow_left₀ (by linarith [T.rejectProb_le_one w]) (by linarith) k
@@ -264,7 +245,6 @@ theorem IsStrongLTC.repeatAll {T : LocalTest ι R Q α}
   complete w hw := by
     rw [acceptProb_repeatAll, hT.complete w hw, one_pow]
   sound w := by
-    have : Nonempty R := hT.nonempty_rand
     set d := Cslib.Hamming.relDistToProperty w C hC
     set p := T.rejectProb w
     have hd1 : d ≤ 1 := Cslib.Hamming.relDistToProperty_le_one w hC

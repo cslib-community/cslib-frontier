@@ -328,22 +328,24 @@ theorem rejectProb_div_card_le_expectedRobustness [Fintype R] [Nonempty Q] (w : 
   · rw [ite_eq_right hp]
     exact T.inv_card_le_localViewDist_of_not_passes hp
 
-/-- On a nonempty coin space, expected robustness vanishes iff the tester passes on every random
-coin string. -/
-theorem expectedRobustness_eq_zero_iff [Fintype R] [Nonempty R] {w : ι → α} :
+/-- Expected robustness vanishes iff the tester passes on every random coin string. -/
+theorem expectedRobustness_eq_zero_iff [Fintype R] {w : ι → α} :
     T.expectedRobustness w = 0 ↔ ∀ r, T.Passes w r := by
-  constructor
-  · intro h r
-    rw [← T.localViewDist_eq_zero_iff w r]
-    rw [expectedRobustness_eq, Fintype.expect_eq_sum_div_card, div_eq_zero_iff] at h
-    have hcard : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have hsum : ∑ x : R, T.localViewDist w x = 0 := h.resolve_right hcard
-    exact (Finset.sum_eq_zero_iff_of_nonneg fun x _ => T.localViewDist_nonneg w x).mp hsum r
-      (Finset.mem_univ r)
-  · intro h
-    rw [expectedRobustness_eq]
-    have h0 : ∀ r : R, T.localViewDist w r = 0 := fun r => T.localViewDist_of_passes (h r)
-    simp only [h0, Finset.expect_const_zero]
+  rcases isEmpty_or_nonempty R with hemp | hne
+  · simp only [expectedRobustness_eq, Finset.univ_eq_empty, Finset.expect_empty, true_iff]
+    exact fun r => hemp.elim r
+  · constructor
+    · intro h r
+      rw [← T.localViewDist_eq_zero_iff w r]
+      rw [expectedRobustness_eq, Fintype.expect_eq_sum_div_card, div_eq_zero_iff] at h
+      have hcard : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+      have hsum : ∑ x : R, T.localViewDist w x = 0 := h.resolve_right hcard
+      exact (Finset.sum_eq_zero_iff_of_nonneg fun x _ => T.localViewDist_nonneg w x).mp hsum r
+        (Finset.mem_univ r)
+    · intro h
+      rw [expectedRobustness_eq]
+      have h0 : ∀ r : R, T.localViewDist w r = 0 := fun r => T.localViewDist_of_passes (h r)
+      simp only [h0, Finset.expect_const_zero]
 
 /-- Expected robustness of `T.map f` equals that of `T` on `w ∘ f`. -/
 @[simp, scoped grind =]

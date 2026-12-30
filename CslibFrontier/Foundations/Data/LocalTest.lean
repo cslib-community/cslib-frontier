@@ -62,10 +62,10 @@ and `LocalTest.repeatAll` (`k`-fold independent repetition with conjunction of o
 * [O. Goldreich, M. Sudan, *Locally Testable Codes and PCPs of Almost-Linear
   Length*][GoldreichSudan2006], ECCC TR02-050, Section 2.1 (pp. 3-4)
 * Hoisted from `CslibFrontier/Computability/PCP/LocalTest.lean` (Bolton Bailey, Samuel Schlesinger)
-  and `CslibFrontier/Computability/PCP/LocalTest/Repetition.lean` (Samuel Schlesinger) into
-  `Foundations/`, preserving original authorship and extending the API with `rejectProb` and
-  `scoped grind` lemmas. Directly imports `CslibFrontier/Foundations/Data/Finset/Expect.lean`
-  (Samuel Schlesinger) and `CslibFrontier/Init.lean` (Samuel Schlesinger).
+  and the former `LocalTest.Repetition` module (Samuel Schlesinger) into `Foundations/`, preserving
+  original authorship and extending the API with `rejectProb` and `scoped grind` lemmas. Directly
+  imports `CslibFrontier/Foundations/Data/Finset/Expect.lean` (Samuel Schlesinger) and
+  `CslibFrontier/Init.lean` (Samuel Schlesinger).
 -/
 
 public section
@@ -372,11 +372,13 @@ theorem acceptProb_eq_one_iff [Nonempty R] {π : P → Γ} :
     Nat.cast_inj, ← card_univ, card_filter_eq_iff]
   simp only [mem_univ, forall_const]
 
-/-- A test rejects with probability zero exactly when it passes on every random string (on a
-nonempty coin space). -/
-theorem rejectProb_eq_zero_iff [Nonempty R] {π : P → Γ} :
+/-- A test rejects with probability zero exactly when it passes on every random string. -/
+theorem rejectProb_eq_zero_iff {π : P → Γ} :
     T.rejectProb π = 0 ↔ ∀ r, T.Passes π r := by
-  rw [rejectProb_eq_one_sub_acceptProb, sub_eq_zero, eq_comm, acceptProb_eq_one_iff]
+  rcases isEmpty_or_nonempty R with hemp | hne
+  · simp only [rejectProb_eq, Finset.univ_eq_empty, Finset.expect_empty, true_iff]
+    exact fun r => hemp.elim r
+  · rw [rejectProb_eq_one_sub_acceptProb, sub_eq_zero, eq_comm, acceptProb_eq_one_iff]
 
 /-- Independent repetition raises the acceptance probability to the number of trials. -/
 @[simp, scoped grind =]
@@ -389,12 +391,19 @@ theorem acceptProb_repeatAll (k : ℕ) (π : P → Γ) :
   rw [Fintype.prod_boole]
   split_ifs <;> rfl
 
-/-- On a nonempty coin space, independent `k`-fold repetition yields rejection probability
+/-- Independent `k`-fold repetition yields rejection probability
 `1 - (1 - T.rejectProb π) ^ k`. -/
 @[scoped grind =]
-theorem rejectProb_repeatAll [Nonempty R] (k : ℕ) (π : P → Γ) :
+theorem rejectProb_repeatAll (k : ℕ) (π : P → Γ) :
     (T.repeatAll k).rejectProb π = 1 - (1 - T.rejectProb π) ^ k := by
-  rw [rejectProb_eq_one_sub_acceptProb, acceptProb_repeatAll, acceptProb_eq_one_sub_rejectProb]
+  rcases isEmpty_or_nonempty R with hemp | hne
+  · have h0 : T.rejectProb π = 0 := by
+      simp only [rejectProb_eq, Finset.univ_eq_empty, Finset.expect_empty]
+    rw [h0, sub_zero, one_pow, sub_self, rejectProb_eq_zero_iff]
+    intro r
+    rw [passes_repeatAll]
+    exact fun i => hemp.elim (r i)
+  · rw [rejectProb_eq_one_sub_acceptProb, acceptProb_repeatAll, acceptProb_eq_one_sub_rejectProb]
 
 variable {T}
 
