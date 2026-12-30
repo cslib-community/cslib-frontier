@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Obfuscation.SPRG.Sampling
-public import CslibFrontier.Crypto.Computational.SubExp.LeakageSim
 import CslibFrontier.Computability.Circuit.Boolean.TMToCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Crypto.Computational.SubExp.CloseToHybrid
+import CslibFrontier.Crypto.Computational.SubExp.LeakageSim
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.BitString.UniformSplit
@@ -31,16 +32,14 @@ Proves sub-exponential pseudorandomness of the runtime-`(κ, n)` JLS21 Section 4
 PRG `JLS21SPRGParams.toSPRGScheme : SPRGScheme` ([JainLinSahai2021], `arXiv:2008.09317v1`,
 Section 4, pp. 13-19) from registered `SubExpFieldLPN` and `PRG.SubExpNC0PRG`:
 
-1. **Word-level codecs (`shiftLPNWord`, `postMaskWord`):** pure bit-string reductions certified
-   `ComputableInPolyTime` for circuit synthesis via `TMToCircuit`.
-2. **Prefix-truncation PRG lemma & Lemma 4.1 (`circuitIndistinguishableAt_truncEval_of_le`,
+1. **Prefix-truncation PRG lemma & Lemma 4.1 (`circuitIndistinguishableAt_truncEval_of_le`,
    `lemma41_indistinguishable`):** proves `(A, φ, A*s + e + σ, truncEval G(σ))` is
-   circuit-indistinguishable from `(A, φ, u, r)` from single-secret LPN and `NC⁰` PRG security.
-3. **Leakage simulation and Claims 4.2-4.4 (`concrete_security_step`):** applies 1-bit
-   leakage simulation (`exists_leakageSim_bit_of_indistinguishable`), tests the simulated flag with
-   a 0-gate wiring circuit, postprocesses via `postMaskWord`, and transitions through `H_3` and
-   `H_4` to `idealExactDist` and `idealDist`.
-4. **Theorem 4.1 (`isSubExpPseudorandomAt_of_subExpFieldLPN`,
+   circuit-indistinguishable from `(A, φ, u, r)` from single-secret LPN and `NC⁰` PRG security,
+   using private `ComputableInPolyTime` word-level codecs synthesized into circuits.
+2. **Leakage simulation and Claims 4.2-4.4:** applies 1-bit leakage simulation, tests the simulated
+   flag with a 0-gate wiring circuit, postprocesses to `encIndexSeedOutput`, and transitions through
+   `H_3` and `H_4` to `idealExactDist` and `idealDist`.
+3. **Theorem 4.1 (`isSubExpPseudorandomAt_of_subExpFieldLPN`,
    `isSubExpPseudorandomWithError_const`):** proves per-schedule security directly from registered
    `SubExpFieldLPN` + `PRG.SubExpNC0PRG`, and uniform `SPRGScheme.IsSubExpPseudorandomWithError`
    across ALL `PolynomiallyBounded` schedules `n : ℕ → ℕ` (including constant `n = 0`/`1`),
@@ -48,18 +47,18 @@ Section 4, pp. 13-19) from registered `SubExpFieldLPN` and `PRG.SubExpNC0PRG`:
 
 ## Main definitions
 
-* `Cslib.Crypto.Obfuscation.SPRG.ShiftLPNAux`, `shiftLPNWord`, `PostMaskAux`, `postMaskWord`.
-* `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.mainRealDist`, `mainMidDist`, `mainUnifDist`,
-  `mainLPNUnifDist`, `shiftOverheadArg`, `postOverheadArg`.
+* `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.mainRealDist`,
+  `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.mainUnifDist`,
+  `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.shiftOverheadArg`.
 
 ## Main results
 
 * `Cslib.Crypto.Obfuscation.SPRG.circuitIndistinguishableAt_truncEval_of_le`: prefix truncation
   preserves `NC⁰` PRG circuit indistinguishability at cost `+ 2` gates.
 * `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.lemma41_indistinguishable`: JLS21 Lemma 4.1.
-* `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.concrete_security_step`: concrete 7-hop bound.
 * `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.isSubExpPseudorandomAt_of_subExpFieldLPN`,
-  `isSubExpPseudorandomWithError_const`: JLS21 Section 4 Theorem 4.1.
+  `Cslib.Crypto.Obfuscation.SPRG.JLS21SPRGParams.isSubExpPseudorandomWithError_const`: JLS21
+  Section 4 Theorem 4.1.
 
 ## References
 
@@ -86,24 +85,15 @@ open scoped BigOperators NNReal ENNReal _root_.Matrix
 
 /-! ### 1. Word-level reduction codecs (`shiftLPNWord`, `postMaskWord`) -/
 
-/-- Auxiliary input for shifting an LPN matrix `[b₀ | A]` into `encMainWord (A, φ, b₀ + σ, y)`. -/
-structure ShiftLPNAux where
-  /-- Prime modulus `p`. -/
+private structure ShiftLPNAux where
   modulus : ℕ
-  /-- Sample count `n_prg`. -/
   samples : ℕ
-  /-- Secret dimension `ℓ`. -/
   secDim : ℕ
-  /-- Framed `φ` word. -/
   phiWord : List Bool
-  /-- Boolean PRG seed `σ`. -/
   seedBits : List Bool
-  /-- Output bit string `y`. -/
   outBits : List Bool
 
-/-- Framed encoding of `ShiftLPNAux`: `encNat` for `modulus`, `encUnary` for `samples`/`secDim`,
-and `encBits` for `phiWord`/`seedBits`/`outBits`. -/
-enc_structure encShiftLPNAux : ShiftLPNAux where
+private enc_structure encShiftLPNAux : ShiftLPNAux where
   modulus : encNat,
   samples : encUnary,
   secDim : encUnary,
@@ -111,8 +101,7 @@ enc_structure encShiftLPNAux : ShiftLPNAux where
   seedBits : encBits,
   outBits : encBits
 
-/-- Pure word-level map converting `encMatrix n_prg (ℓ + 1) p [b₀ | A]` into `encMainWord`. -/
-@[expose] def shiftLPNWord (aux : ShiftLPNAux) (matWord : List Bool) : List Bool :=
+private def shiftLPNWord (aux : ShiftLPNAux) (matWord : List Bool) : List Bool :=
   let rows := PrimeLWE.decodeZModRows aux.modulus matWord
   let aRows := (List.range aux.samples).map fun i =>
     (List.range aux.secDim).map fun c => (rows.getD i []).getD (c + 1) 0 % aux.modulus
@@ -163,21 +152,15 @@ private theorem computableInPolyTime_shiftLPNFramed :
     encP encBits
   polytime
 
-/-- Auxiliary input for `postMaskWord`: output bit length `m` and framed main-word length `W_X`. -/
-structure PostMaskAux where
-  /-- Output bit length `m`. -/
+private structure PostMaskAux where
   outLen : ℕ
-  /-- Framed main-word bit length `2 * mainWidth + 1`. -/
   mainFramedLen : ℕ
 
-/-- Framed encoding of `PostMaskAux`: `encUnary` for both `outLen` and `mainFramedLen`. -/
-enc_structure encPostMaskAux : PostMaskAux where
+private enc_structure encPostMaskAux : PostMaskAux where
   outLen : encUnary,
   mainFramedLen : encUnary
 
-/-- Pure word-level postprocessing mapping `List.ofFn (toFixedBitString w mainWord) ++ [flag]` to
-`encIndexSeedOutput ⟨(A, φ), Fin.snoc b flag, if flag then y else 0⟩`. -/
-@[expose] def postMaskWord (aux : PostMaskAux) (word : List Bool) : List Bool :=
+private def postMaskWord (aux : PostMaskAux) (word : List Bool) : List Bool :=
   let mainWord := undelimit word
   let flag := word.getD aux.mainFramedLen false
   let idxWord := undelimit mainWord
@@ -262,8 +245,7 @@ theorem circuitIndistinguishableAt_truncEval_of_le (G : PRG.NC0PRGFamily)
 namespace JLS21SPRGParams
 variable (P : JLS21SPRGParams)
 
-/-- Exact correctness of `shiftLPNWord` on `PrimeLWE.encMatrix _ _ _ (LWE.augmentedMatrix A b₀)`. -/
-theorem shiftLPNWord_encMatrix (κ n : ℕ)
+private theorem shiftLPNWord_encMatrix (κ n : ℕ)
     (φ : Fin (P.outLen κ n) → Fin (P.bucketParams κ n).numBuckets)
     (σ : BitString (P.sampleLen κ n)) (y : BitString (P.outLen κ n))
     (A : Matrix (Fin (P.sampleLen κ n)) (Fin (P.secDim κ n)) (ZMod (P.prime κ)))
@@ -306,8 +288,7 @@ theorem shiftLPNWord_encMatrix (κ n : ℕ)
       rw [h0, ZMod.natCast_zmod_val]
       cases σ i <;> simp [boolToZMod]
 
-/-- Exact correctness of `postMaskWord` on framed main-view words paired with `flag`. -/
-theorem postMaskWord_eq (κ n : ℕ)
+private theorem postMaskWord_eq (κ n : ℕ)
     (A : Matrix (Fin (P.sampleLen κ n)) (Fin (P.secDim κ n)) (ZMod (P.prime κ)))
     (φ : Fin (P.outLen κ n) → Fin (P.bucketParams κ n).numBuckets)
     (b : Fin (P.sampleLen κ n) → ZMod (P.prime κ)) (y : BitString (P.outLen κ n)) (flag : Bool) :
@@ -382,8 +363,7 @@ theorem postMaskWord_eq (κ n : ℕ)
       (idx.matrix *ᵥ s + e + fun i => boolToZMod (P.prime κ) (σ i))
       (truncEval P.prg (P.sampleLen κ n) (P.outLen κ n) σ)
 
-/-- Intermediate distribution `X_mid = encMainWord (A, φ, u, truncEval G(σ))`. -/
-@[expose] noncomputable def mainMidDist (κ n : ℕ) : PMF (List Bool) :=
+private noncomputable def mainMidDist (κ n : ℕ) : PMF (List Bool) :=
   (PMF.uniformOfFintype (Matrix (Fin (P.sampleLen κ n)) (Fin (P.secDim κ n))
     (ZMod (P.prime κ)))).bind fun A =>
     (PMF.uniformOfFintype (Fin (P.outLen κ n) → Fin (P.bucketParams κ n).numBuckets)).bind fun φ =>
@@ -399,8 +379,7 @@ theorem postMaskWord_eq (κ n : ℕ)
     (PMF.uniformOfFintype (Fin (P.sampleLen κ n) → ZMod (P.prime κ))).bind fun u =>
     (PMF.uniformOfFintype (BitString (P.outLen κ n))).map fun r => P.encMainWord κ n A φ u r
 
-/-- Main-view distribution with LPN `b` and independent uniform `r` (used in Hop 5). -/
-@[expose] noncomputable def mainLPNUnifDist (κ n : ℕ) : PMF (List Bool) :=
+private noncomputable def mainLPNUnifDist (κ n : ℕ) : PMF (List Bool) :=
   (P.exactSeedLaw κ n).bind fun ⟨idx, σ, s, e⟩ =>
     (PMF.uniformOfFintype (BitString (P.outLen κ n))).map fun r =>
       P.encMainWord κ n idx.matrix idx.bucketMap
@@ -603,11 +582,7 @@ private theorem mainUnifDist_eq_shiftLPN (nSched : ℕ → ℕ) (κ : ℕ) :
   simp only [PMF.bind_const, pmf_norm]
   pmf_swap
 
-/-- **JLS21 Lemma 4.1 (concrete)**: `(A, φ, A*s + e + σ, truncEval G(σ))` is
-circuit-indistinguishable from `(A, φ, u, r)` from single-secret sparse LPN and `NC⁰` PRG
-circuit indistinguishability whenever
-`P.outLen κ (nSched κ) ≤ P.prg.outLen (P.sampleLen κ (nSched κ))`. -/
-theorem lemma41_indistinguishable (nSched : ℕ → ℕ) (κ : ℕ)
+private theorem lemma41_indistinguishable_of_synth (nSched : ℕ → ℕ) (κ : ℕ)
     {pShift : ℕ → ℕ} (hpMono : Monotone pShift)
     (hSynth : ∀ (aux : ShiftLPNAux) (wIn wOut : ℕ), ∃ D : Circuit signature wIn wOut,
       D.size ≤ pShift ((encShiftLPNAux aux).length + wIn + wOut) ∧
@@ -666,33 +641,42 @@ theorem lemma41_indistinguishable (nSched : ℕ → ℕ) (κ : ℕ)
       (fun _ _ => hPRG_trunc)
     simp only [pref, List.length_append, length_delimit, mainWidth]
     have h1 := P.length_encIndex_le κ n ⟨A, φ⟩
-    have h2 := length_encZModVec_le u
+    have h2 := PrimeLWE.length_encZModVec_le u
     omega
   exact hHopA.trans hHopB
 
+/-- **JLS21 Lemma 4.1 (concrete)**: there exists a universal monotone polynomially bounded
+circuit-size overhead schedule `pShift` such that for any schedule `nSched`, security parameter `κ`,
+circuit size `sizeBound`, and advantages `εLPN, εPRG`, whenever
+`P.outLen κ (nSched κ) ≤ P.prg.outLen (P.sampleLen κ (nSched κ))`, single-secret sparse LPN and
+`NC⁰` PRG circuit indistinguishability imply `(A, φ, A*s + e + σ, truncEval G(σ))` is
+circuit-indistinguishable from `(A, φ, u, r)`. -/
+theorem lemma41_indistinguishable :
+    ∃ pShift : ℕ → ℕ, PolynomiallyBounded pShift ∧ Monotone pShift ∧
+      ∀ (nSched : ℕ → ℕ) (κ sizeBound : ℕ) {εLPN εPRG : ℝ≥0},
+        P.outLen κ (nSched κ) ≤ P.prg.outLen (P.sampleLen κ (nSched κ)) →
+        CircuitIndistinguishableAt
+          (PrimeLWE.encMatrixMaxLen (P.sampleLen κ (nSched κ))
+            (P.secDim κ (nSched κ) + 1) (P.prime κ))
+          (sizeBound + pShift (P.shiftOverheadArg κ (nSched κ))) εLPN
+          (PrimeLWE.realEnsemble (fun k => P.secDim k (nSched k))
+            (fun k => P.sampleLen k (nSched k)) P.prime
+            (fun k => bernoulliFieldNoise (P.prime k) (lpnRate (P.secDim k (nSched k)) P.delta)
+              (lpnRate_le_one _ P.delta_pos.le)) κ)
+          (PrimeLWE.uniformEnsemble (fun k => P.secDim k (nSched k))
+            (fun k => P.sampleLen k (nSched k)) P.prime κ) →
+        CircuitIndistinguishableAt (P.prg.outLen (P.sampleLen κ (nSched κ)))
+          (sizeBound + 4) εPRG
+          ((PRG.Generator.mk (P.prg.eval (P.sampleLen κ (nSched κ)))).outputDist.map List.ofFn)
+          (BitString.uniformList (P.prg.outLen (P.sampleLen κ (nSched κ)))) →
+        CircuitIndistinguishableAt (P.mainWidth κ (nSched κ)) sizeBound (εLPN + εPRG)
+          (P.mainRealDist κ (nSched κ)) (P.mainUnifDist κ (nSched κ)) := by
+  obtain ⟨pShift, hpPoly, hpMono, hSynth⟩ :=
+    exists_multiOutput_circuit_of_computableInPolyTime_aux computableInPolyTime_shiftLPNFramed
+  exact ⟨pShift, hpPoly, hpMono, fun nSched κ _ _ _ hle hLPN hPRG =>
+    P.lemma41_indistinguishable_of_synth nSched κ hpMono hSynth hle hLPN hPRG⟩
+
 /-! ### 3. Hops 2-6: leakage simulation, simulator failure bound, and postprocessing -/
-
-private def frameWordSub (w : ℕ) (j : Fin (2 * w + 1)) : Fin w ⊕ Bool :=
-  if h : j.val < 2 * w then
-    if j.val % 2 = 0 then .inr true else .inl ⟨j.val / 2, by omega⟩
-  else .inr false
-
-private theorem toFixedBitString_ofFn_eq_sub {w : ℕ} (y : BitString w) :
-    toFixedBitString w (List.ofFn y) = substitute (frameWordSub w) y := by
-  funext j
-  rcases Nat.even_or_odd' j.val with ⟨k, hk | hk⟩
-  · have hjeq : j = ⟨2 * k, by omega⟩ := Fin.ext hk
-    rw [hjeq, toFixedBitString_even]
-    simp only [substitute, frameWordSub, List.length_ofFn]
-    by_cases h : 2 * k < 2 * w
-    · simp [h, show 2 * k % 2 = 0 by omega, show k < w by omega]
-    · simp [h, show ¬ k < w by omega]
-  · have hjeq : j = ⟨2 * k + 1, by omega⟩ := Fin.ext hk
-    rw [hjeq, toFixedBitString_odd]
-    simp only [substitute, frameWordSub, show 2 * k + 1 < 2 * w by omega, ↓reduceDIte,
-      show (2 * k + 1) % 2 ≠ 0 by omega, ↓reduceIte, Sum.elim_inl]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-    simp [show (2 * k + 1) / 2 = k by omega, show k < w by omega]
 
 private theorem circuitIndistinguishableAt_ofFn_toFixed {w s : ℕ} {err : ℝ≥0}
     {X Y : PMF (List Bool)} (h : CircuitIndistinguishableAt w (s + 2) err X Y) :
@@ -700,10 +684,10 @@ private theorem circuitIndistinguishableAt_ofFn_toFixed {w s : ℕ} {err : ℝ�
       (X.map fun bs => List.ofFn (toFixedBitString w bs))
       (Y.map fun bs => List.ofFn (toFixedBitString w bs)) := by
   let F : Circuit signature (2 * w + 1) (2 * (2 * w + 1) + 1) :=
-    substituteCircuit (frameWordSub (2 * w + 1))
+    substituteCircuit (delimitExactSub (2 * w + 1))
   exact h.map_circuit F (by simp [F]) (fun _ _ => by simp) (fun _ _ => by simp)
-    (fun bs _ => (eval_substituteCircuit _ _).trans (toFixedBitString_ofFn_eq_sub _).symm)
-    (fun bs _ => (eval_substituteCircuit _ _).trans (toFixedBitString_ofFn_eq_sub _).symm)
+    (fun bs _ => (eval_substituteCircuit _ _).trans (toFixedBitString_ofFn_eq_substitute _).symm)
+    (fun bs _ => (eval_substituteCircuit _ _).trans (toFixedBitString_ofFn_eq_substitute _).symm)
 
 private theorem circuitIndistinguishableAt_append_true {w s : ℕ} {err : ℝ≥0}
     {X Y : PMF (List Bool)}
@@ -730,8 +714,7 @@ private theorem circuitIndistinguishableAt_append_true {w s : ℕ} {err : ℝ≥
     (fun bs hbs => (eval_substituteCircuit _ _).trans (hsub (hXlen bs hbs)).symm)
     (fun bs hbs => (eval_substituteCircuit _ _).trans (hsub (hYlen bs hbs)).symm)
 
-/-- Polynomial input-length bound passed to the `postMaskWord` circuit-size polynomial. -/
-@[expose] def postOverheadArg (κ n : ℕ) : ℕ :=
+private def postOverheadArg (κ n : ℕ) : ℕ :=
   (2 * P.outLen κ n + 1) + (2 * P.mainWidth κ n + 1) +
     (2 * (2 * P.mainWidth κ n + 2) + 1) + (2 * P.sprgOutputWidth κ n + 1)
 
@@ -819,7 +802,7 @@ private theorem concrete_hybrid_leakage (κ n s1 : ℕ) {εSim δ41 : ℝ≥0} (
   have h4 : CircuitIndistinguishableAt (W + 1) s1 ((J.map Prod.snd) false).toNNReal
       (Yu.bind fun x => sim.law.map fun C => List.ofFn x ++ [C.eval interpretation x 0])
       (Yu.map fun x => List.ofFn x ++ [true]) :=
-    circuitIndistinguishableAt_of_closeTo hsim.2.1 (fun bs hbs => by
+    SubExp.circuitIndistinguishableAt_of_closeTo hsim.2.1 (fun bs hbs => by
       obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hbs
       simp [W]) (by
         rw [hSimWord, hOneWord, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
@@ -916,7 +899,7 @@ private theorem concrete_hop6_ideal (κ n s : ℕ) :
       bs.length ≤ P.sprgOutputWidth κ n := fun _ h => by
     obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
     exact P.length_encIndexSeedOutput_le κ n _
-  exact circuitIndistinguishableAt_of_closeTo (hlen fun _ => true) (hlen Prod.snd)
+  exact SubExp.circuitIndistinguishableAt_of_closeTo (hlen fun _ => true) (hlen Prod.snd)
     (hM6 ▸ CloseTo.map_of_bad μ6 (Prod.snd ⁻¹' {false}) _ _ fun ⟨_, b⟩ _ hb => by
       cases b <;> simp_all)
 
@@ -972,7 +955,7 @@ private theorem concrete_hop24_post (nSched : ℕ → ℕ) (κ s : ℕ)
         fun bs => bs ++ [true]).map
         (postMaskWord ⟨P.outLen κ (nSched κ), 2 * P.mainWidth κ (nSched κ) + 1⟩)) := by
   have hH24 := P.concrete_hybrid_leakage κ (nSched κ) (s + pPost (P.postOverheadArg κ (nSched κ)))
-    hεSim (P.lemma41_indistinguishable nSched κ hpShiftMono hShiftSynth hle hLPN
+    hεSim (P.lemma41_indistinguishable_of_synth nSched κ hpShiftMono hShiftSynth hle hLPN
       (hPRG.mono (by omega) le_rfl))
   exact Eq.mp (congrArg₂ (CircuitIndistinguishableAt (P.sprgOutputWidth κ (nSched κ)) s _)
     (P.postMask_real_eq κ (nSched κ)) (by simp only [PMF.map_comp, Function.comp_def]))
@@ -983,8 +966,7 @@ private theorem concrete_hop24_post (nSched : ℕ → ℕ) (κ s : ℕ)
       (fun _ h => P.postMask_len_mainUnif κ (nSched κ) (by simpa [PMF.map_comp] using h))
       (fun bs h => hFpostEv bs (hH24.1 bs h)) (fun bs h => hFpostEv bs (hH24.2.1 bs h)))
 
-/-- Concrete 7-hop assembly at schedule `nSched`, security parameter `κ`, and size `s`. -/
-theorem concrete_security_step (nSched : ℕ → ℕ) (κ s : ℕ)
+private theorem concrete_security_step (nSched : ℕ → ℕ) (κ s : ℕ)
     {pShift pPost : ℕ → ℕ} (hpShiftMono : Monotone pShift) (hpPostMono : Monotone pPost)
     (hShiftSynth : ∀ (aux : ShiftLPNAux) (wIn wOut : ℕ), ∃ D : Circuit signature wIn wOut,
       D.size ≤ pShift ((encShiftLPNAux aux).length + wIn + wOut) ∧
@@ -1030,11 +1012,11 @@ theorem concrete_security_step (nSched : ℕ → ℕ) (κ s : ℕ)
   have hHop5 := P.concrete_hop5_post nSched κ s hpShiftMono hShiftSynth Fpost hFpostLe hFpost_eq
     (hLPN.mono (by omega) le_rfl)
   have hHop6 := P.concrete_hop6_ideal κ n s
-  have hHop1 := circuitIndistinguishableAt_of_closeTo (sizeBound := s)
+  have hHop1 := SubExp.circuitIndistinguishableAt_of_closeTo (sizeBound := s)
     (fun _ hbs => ((PMF.mem_support_map_iff _ _ _).mp hbs).elim fun x ⟨_, hx⟩ =>
       hx ▸ P.length_encIndexSeedOutput_le κ n x)
     hHop24.1 (P.closeTo_realDist_realExactDist κ n)
-  have hHop7 := circuitIndistinguishableAt_of_closeTo (sizeBound := s) hHop6.2.1
+  have hHop7 := SubExp.circuitIndistinguishableAt_of_closeTo (sizeBound := s) hHop6.2.1
     (fun bs hbs => by
       dsimp only [SPRGScheme.idealDist] at hbs
       supp_cases hbs
@@ -1085,10 +1067,7 @@ private theorem lpn_width_adapt (nSched : ℕ → ℕ) (κ w s : ℕ) (hs : 2 �
           (P.prime κ) := fun bs hbs => by
     obtain ⟨M, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hbs
     exact PrimeLWE.length_encMatrix_le M
-  rcases le_total w (PrimeLWE.encMatrixMaxLen (P.sampleLen κ (nSched κ))
-      (P.secDim κ (nSched κ) + 1) (P.prime κ)) with hle | hle
-  · exact (h.mono (by omega) le_rfl).of_width_le hle
-  · exact (h.mono (Nat.sub_le _ _) le_rfl).of_width_ge hle (hsup _) (hsup _)
+  exact (h.mono (by omega) le_rfl).switch_width (hsup _) (hsup _)
 
 private theorem subexp_size_budget_le {m k r A Csim pPostV pShiftV : ℕ} {εSim : ℝ≥0}
     (hεSim : 0 < εSim) (hCsim : Real.log 2 / (εSim : ℝ) ^ 2 + 4 < (Csim : ℝ))
@@ -1196,12 +1175,13 @@ theorem isSubExpPseudorandomAt_of_subExpFieldLPN {n : ℕ → ℕ} (hn : Polynom
 
 /-- **JLS21 Section 4 uniform Theorem 4.1 (`SPRGScheme.IsSubExpPseudorandomWithError`)**:
 assuming uniform-exponent sub-exponential sparse LPN over `ZMod (P.prime κ)` across all
-polynomially bounded seed-length schedules `n` and `PRG.SubExpNC0PRG P.prg`, for every constant
-`γ > 0`, `P.toSPRGScheme` satisfies `SPRGScheme.IsSubExpPseudorandomWithError d (fun _ => γ)`. -/
+polynomially bounded seed-length schedules `n` and `PRG.SubExpNC0PRG P.prg`, there exists a single
+exponent `d` such that for every constant `γ > 0`, `P.toSPRGScheme` satisfies
+`SPRGScheme.IsSubExpPseudorandomWithError d (fun _ => γ)`. -/
 theorem isSubExpPseudorandomWithError_const
     {dLPN : ℕ}
     (hLPN : ∀ n : ℕ → ℕ, PolynomiallyBounded n →
-      ∃ wLPN : ℕ → ℕ, PolynomiallyBounded wLPN ∧
+      ∃ wLPN : ℕ → ℕ,
         SubExpCircuitIndistinguishableWithExp dLPN wLPN
           (PrimeLWE.realEnsemble (fun κ => P.secDim κ (n κ))
             (fun κ => P.sampleLen κ (n κ)) P.prime
@@ -1209,12 +1189,13 @@ theorem isSubExpPseudorandomWithError_const
               (lpnRate_le_one _ P.delta_pos.le)))
           (PrimeLWE.uniformEnsemble (fun κ => P.secDim κ (n κ))
             (fun κ => P.sampleLen κ (n κ)) P.prime))
-    (hPRG : PRG.SubExpNC0PRG P.prg) {γ : ℝ≥0} (hγ : 0 < γ) :
-    ∃ d : ℕ, P.toSPRGScheme.IsSubExpPseudorandomWithError d (fun _ => γ) := by
-  obtain ⟨_, _, hdLPN, -, -, -⟩ := hLPN (fun _ => 0) (PolynomiallyBounded.const 0)
+    (hPRG : PRG.SubExpNC0PRG P.prg) :
+    ∃ d : ℕ, ∀ {γ : ℝ≥0}, 0 < γ →
+      P.toSPRGScheme.IsSubExpPseudorandomWithError d (fun _ => γ) := by
+  obtain ⟨_, hdLPN, -, -, -⟩ := hLPN (fun _ => 0) (PolynomiallyBounded.const 0)
   obtain ⟨dPRG, -, -, -, hPRG_sec⟩ := hPRG.subExpCircuitIndistinguishable_eval
-  refine ⟨max dLPN dPRG + 1, Nat.succ_pos _, fun n hn => ?_⟩
-  obtain ⟨wLPN, -, -, -, -, hLPN_sec⟩ := hLPN n hn
+  refine ⟨max dLPN dPRG + 1, fun {γ} hγ => ⟨Nat.succ_pos _, fun n hn => ?_⟩⟩
+  obtain ⟨wLPN, -, -, -, hLPN_sec⟩ := hLPN n hn
   exact ⟨fun κ => P.sprgOutputWidth κ (n κ), P.sprgOutputWidth_polyBound hn,
     P.isSubExpPseudorandomAt_of_exp hn hdLPN hLPN_sec hPRG_sec hγ⟩
 
