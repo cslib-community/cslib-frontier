@@ -345,7 +345,7 @@ public def traceCNF (H : I → Finset J) (b : ℕ) : CNF (Bit I b) :=
   ((candidates H b).filter (Available H ∅)).toList.map deny
 
 /-- Every clause of `traceCNF` denies an available forbidden term. -/
-public theorem mem_traceCNF {c : Clause (Bit I b)} (hc : c ∈ traceCNF H b) :
+private theorem mem_traceCNF {c : Clause (Bit I b)} (hc : c ∈ traceCNF H b) :
     ∃ T, Available H ∅ T ∧ c = deny T := by
   classical
   obtain ⟨T, ht, rfl⟩ := List.mem_map.mp hc
