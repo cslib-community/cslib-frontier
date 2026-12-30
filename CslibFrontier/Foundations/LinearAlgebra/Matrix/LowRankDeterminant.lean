@@ -14,12 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TwoErrorMinor
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 /-!
 # Determinants of a low-rank matrix plus a small error, and of a unit modulo two
