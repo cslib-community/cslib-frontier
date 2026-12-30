@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Router
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose.Budgets
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -582,7 +583,7 @@ abbrev adaptiveInnerSub (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
     (κ : ℕ) (C₀ : Finset (Fin n)) :
     SubSystem (adaptiveInnerSig n In Out NetQ NetR View)
       (fun _ : Unit => adaptiveInnerSig n In Out NetQ NetR View) :=
-  adaptiveCompSub (adaptiveInnerComp P κ C₀)
+  singletonSub (adaptiveInnerComp P κ C₀)
 
 /-- `adaptiveInnerComp` preserves `(P.machine κ)`'s sampling-call budget with zero overhead. -/
 theorem isBounded_adaptiveInnerComp {P : UC.AdaptiveProtocol n In Out NetQ NetR View}
@@ -609,15 +610,15 @@ private theorem runBurst_adaptiveInnerSub_exit
   cases q with
   | party =>
     rcases msg with ⟨i, x⟩
-    supp_cases hr [SubSystem.runBurst, adaptiveInnerSub, adaptiveCompSub, SubSystem.runBurstFrom,
+    supp_cases hr [SubSystem.runBurst, adaptiveInnerSub, singletonSub, SubSystem.runBurstFrom,
       adaptiveInnerComp, Finset.notMem_empty, ↓reduceIte, bind_assoc, pure_bind] with ⟨_, _, rfl⟩
     rfl
   | net =>
-    supp_cases hr [SubSystem.runBurst, adaptiveInnerSub, adaptiveCompSub, SubSystem.runBurstFrom,
+    supp_cases hr [SubSystem.runBurst, adaptiveInnerSub, singletonSub, SubSystem.runBurstFrom,
       adaptiveInnerComp, Finset.notMem_empty, ↓reduceIte, bind_assoc, pure_bind] with ⟨_, _, rfl⟩
     rfl
   | corrupt | report =>
-    supp_cases hr [SubSystem.runBurst, adaptiveInnerSub, adaptiveCompSub, SubSystem.runBurstFrom,
+    supp_cases hr [SubSystem.runBurst, adaptiveInnerSub, singletonSub, SubSystem.runBurstFrom,
       adaptiveInnerComp, Finset.notMem_empty, ↓reduceIte, pure_bind]
     rfl
 
@@ -717,7 +718,7 @@ private theorem couple_router_fwd {α : Type}
   refine couple_router_step mode P κ C₀ m.eval 3
     (fun a => routerReplyExit rs' oq (mkO a))
     (fun a => ⟨(mkS a).inner, rs'.corrupted, (mkS a).trace⟩) h₁ ?_
-  have hb := runBurst_adaptiveCompSub_emit (adaptiveInnerComp P κ C₀) q qmsg
+  have hb := runBurst_singletonSub_emit (adaptiveInnerComp P κ C₀) q qmsg
     (fun _ => ⟨s.inner, s.trace⟩) m oq mkO mkS hH
   refine Eq.trans ?_ (congrArg ProbComp.eval hfwd).symm
   dsimp only [adaptiveInnerSub]
@@ -739,10 +740,10 @@ private theorem runBurst_adaptiveProtoSub_eq
             (((UC.adaptiveRouter mode P κ C₀).handle (.inr nq)).run (n₁ ())) := by
   cases p with
   | partyQuery =>
-    exact runBurst_adaptiveCompSub_emit (adaptiveProtoComp mode P κ C₀) .partyQuery msg n₁ _
+    exact runBurst_singletonSub_emit (adaptiveProtoComp mode P κ C₀) .partyQuery msg n₁ _
       .partyReply (fun y => AdaptivePartyR.ofSpec msg y.1) Prod.snd rfl
   | netQuery =>
-    exact runBurst_adaptiveCompSub_emit (adaptiveProtoComp mode P κ C₀) .netQuery msg n₁ _
+    exact runBurst_singletonSub_emit (adaptiveProtoComp mode P κ C₀) .netQuery msg n₁ _
       .netReply Prod.fst Prod.snd rfl
 
 private theorem routerDecomp_init_coupling :
@@ -760,12 +761,12 @@ private theorem routerDecomp_init_coupling :
     (fun s₀ => mkInnerPair mode P κ C₀ (mkS s₀) .idle) ?_ ?_
     (fun _ => ⟨rfl, by simp [mkInnerPair, mkRouterSubState], rfl, rfl, rfl⟩)
   · dsimp only [adaptiveProtoSub]
-    rw [eval_initState_adaptiveCompSub]
+    rw [eval_initState_singletonSub]
     simp [mkS, adaptiveProtoComp, adaptiveClosedProtoComp, UC.adaptiveRouter, pmf_norm,
       Function.comp_def]
   · rw [eval_initState_plugSub_unit]
     dsimp only [adaptiveInnerSub]
-    rw [eval_initState_adaptiveCompSub]
+    rw [eval_initState_singletonSub]
     simp only [mkS, mkInnerPair, adaptiveRouterCtx, adaptiveRouterComp, PushComponent.ofPure,
       adaptiveInnerComp, mkRouterSubState, Finset.map_empty, pmf_norm]
     rfl
@@ -868,7 +869,7 @@ plugging the monolithic `adaptiveProtoSub mode P κ C₀` simulates plugging the
     StepBurstSim (plugSystem ctx (adaptiveProtoSub mode P κ C₀))
       (plugSystem ctx ((adaptiveRouterCtx mode C₀).plugSub (adaptiveInnerSub P κ C₀))) 3 :=
   stepBurstSimPlugSystemOfOne ctx (subBurstCouplingAdaptiveRouter mode P κ C₀)
-    (adaptiveCompSub_entersNode _) (adaptiveRouterCtx_plugSub_entersNode mode C₀ _)
+    (singletonSub_entersNode _) (adaptiveRouterCtx_plugSub_entersNode mode C₀ _)
 
 /-- Coupled initial-state witness for `stepBurstSimPlugSystemAdaptiveRouter`. -/
 theorem exists_init_coupling_plugSystem_adaptiveRouter {OutNode : Type}
@@ -886,7 +887,7 @@ theorem exists_init_coupling_plugSystem_adaptiveRouter {OutNode : Type}
       μ₀.map Prod.snd = (initSystem (plugSystem ctx
         ((adaptiveRouterCtx mode C₀).plugSub (adaptiveInnerSub P κ C₀)))).eval :=
   exists_init_coupling_plugSystem_of_one ctx (subBurstCouplingAdaptiveRouter mode P κ C₀)
-    (adaptiveCompSub_entersNode _) (adaptiveRouterCtx_plugSub_entersNode mode C₀ _) aux
+    (singletonSub_entersNode _) (adaptiveRouterCtx_plugSub_entersNode mode C₀ _) aux
 
 /-- **Exact `UC.adaptiveExec` equivalence for the modularly routed plugged system**: once
 `3 * ucPullBridgeFuel bZ tA ≤ fuel`, running the separated router-and-inner subsystem inside
@@ -955,7 +956,7 @@ theorem adaptiveRouter_runBurst_two_exit_none
     rw [SubSystem.runBurstFrom]
     simp only [sc₁, Finset.notMem_empty, ↓reduceIte]
     refine (bind_assoc ..).trans (bind_congr fun y => (pure_bind ..).trans ?_)
-    dsimp only [sub, SubContext.plugSub, adaptiveRouterCtx, adaptiveInnerSub, adaptiveCompSub,
+    dsimp only [sub, SubContext.plugSub, adaptiveRouterCtx, adaptiveInnerSub, singletonSub,
       plugSubDest]
     rw [SubSystem.runBurstFrom, pure_bind]
     rfl
@@ -993,7 +994,7 @@ private example :
     runBurst_plugSub_router_forward .adaptive ∅ (adaptiveInnerSub unitAdaptProto 0 ∅) 1
       .partyQuery (.party 0 ()) ⟨∅, .idle⟩ ⟨∅, .envParty⟩ _ .party (0, ()) rfl
       (runBurst_adaptiveInnerSub_exit unitAdaptProto 0 ∅ _ _ _)] at hr
-  have hb := runBurst_adaptiveCompSub_emit (adaptiveInnerComp unitAdaptProto 0 ∅) .party (0, ())
+  have hb := runBurst_singletonSub_emit (adaptiveInnerComp unitAdaptProto 0 ∅) .party (0, ())
     (fun _ => ⟨(), fun _ => [()]⟩) (pure (none, ())) .party Prod.fst
     (fun _ => ⟨(), fun _ => [(), ()]⟩) (by simp [adaptiveInnerComp, unitAdaptProto, StateT.run])
   dsimp only [adaptiveInnerSub] at hr

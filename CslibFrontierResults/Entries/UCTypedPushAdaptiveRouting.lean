@@ -49,6 +49,10 @@ register_result "uc-typedpush-adaptive-static-bridge" where
   original := true
   sources := []
   theorems := [
+    eval_run_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt,
+    eval_run_adaptiveTypedPushSystem_ofStatic
+  ]
+  corollaries := [
     eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt,
     eval_exec_adaptiveTypedPushSystem_ofStatic
   ]
@@ -56,10 +60,11 @@ register_result "uc-typedpush-adaptive-static-bridge" where
   scope := "Library-original unconditional all-fuel lockstep simulation lemmas for \
     adaptiveTypedPushSystem in the statistical, unbounded-local-computation, snapshot \
     adaptive-corruption model (UC.Adaptive). Under A.NoNewCorrupt, .static and .adaptive runs \
-    agree identically at every fuel : Nat. For any CorruptionMode, lifting a static adversary \
-    via UC.AdaptiveAdversary.ofStatic and a static environment via UC.Environment.toAdaptive \
-    agrees identically with ucTypedPushSystem P.toStatic A (C κ) Z κ at every fuel : Nat. No \
-    query-budget or fuel-threshold hypotheses; no PPT/Word-RAM running-time bounds."
+    agree identically at every fuel : Nat, including the timeout mass at none. For any \
+    CorruptionMode, lifting a static adversary via UC.AdaptiveAdversary.ofStatic and a static \
+    environment via UC.Environment.toAdaptive agrees identically with \
+    ucTypedPushSystem P.toStatic A (C κ) Z κ at every fuel : Nat, again including timeout mass. \
+    No query-budget or fuel-threshold hypotheses; no PPT/Word-RAM running-time bounds."
 
 register_result "uc-typedpush-adaptive-router" where
   title := "Modular adaptive corruption router and exact (1, 3) burst decomposition in UC.TypedPush"

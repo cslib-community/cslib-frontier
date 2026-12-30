@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.SubBurstSim
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose.Defs
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Option.Compare
 import CslibFrontier.Tactic.SuppCases
@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Modular Adaptive Corruption Router and Evolution for `UC.TypedPush`
 
-This module defines the singleton subsystem wrapper (`adaptiveCompSub`, `adaptiveProtoSub`), the
+This module defines the singleton adaptive-protocol subsystem (`adaptiveProtoSub`), the
 three-role protocol-slot `AmbientContext` (`adaptiveExecCtx`), and the standalone, deterministic,
 zero-sampling-call adaptive corruption router `SubContext` (`adaptiveRouterCtx`) over
 `CslibFrontier/Crypto/Protocols/UC/TypedPush/Compose.lean` (advancing `#8377`).
@@ -42,8 +42,8 @@ halting) inner subsystems.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveCompSub`, `adaptiveProtoSub`, `adaptiveExecCtx`:
-  singleton subsystem wrapper and three-role `AmbientContext` for the protocol slot.
+* `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveProtoSub`, `adaptiveExecCtx`: singleton protocol
+  subsystem and three-role `AmbientContext` for the protocol slot.
 * `Cslib.Crypto.Protocols.UC.TypedPush.AdaptiveInnerIn`, `AdaptiveInnerOut`, `adaptiveInnerSig`:
   unrouted corruptible inner-subsystem boundary signature.
 * `Cslib.Crypto.Protocols.UC.TypedPush.AdaptiveRouterPending`, `AdaptiveRouterNodeState`,
@@ -54,7 +54,7 @@ halting) inner subsystems.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_plugSystem_adaptiveExecCtx`: exact `run` equality
-  between `plugSystem (adaptiveExecCtx A Z) (adaptiveCompSub P)` and `execSystem P A Z`.
+  between `plugSystem (adaptiveExecCtx A Z) (singletonSub P)` and `execSystem P A Z`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_initState_plugSub_unit`: initialization factorization
   for `Unit`-node `SubContext.plugSub`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_plugSystem_adaptiveRouter_mono`,
@@ -64,9 +64,8 @@ halting) inner subsystems.
 
 ## Interface lemmas
 
-`adaptiveCompSub_entersNode`, `adaptiveRouterCtx_plugSub_entersNode`,
-`isBounded_adaptiveRouterComp`, `eval_initState_adaptiveCompSub`,
-`runBurst_adaptiveCompSub_emit`, `eval_run_eq_of_burstSim_none_eq_zero`.
+`adaptiveRouterCtx_plugSub_entersNode`, `isBounded_adaptiveRouterComp`,
+`runBurst_singletonSub_emit`, `eval_run_eq_of_burstSim_none_eq_zero`.
 
 ## References
 
@@ -82,35 +81,23 @@ open Cslib.Probability
 
 /-! ### Singleton subsystem, three-role `AmbientContext`, and shared `plugSystem` helpers -/
 
-/-- Wrap a single `PushComponent sig` as a `Unit`-indexed `SubSystem` with boundary `sig`. -/
-@[expose] def adaptiveCompSub {sig : PortSig} (C : PushComponent sig) :
-    SubSystem sig (fun _ : Unit => sig) where
-  comp _ := C
-  entry p := .toNode () p
-  wiring := { fromSub := fun _ p => .toEnv p }
-
-/-- Every `adaptiveCompSub C` enters its single internal node on every boundary input port. -/
-theorem adaptiveCompSub_entersNode {sig : PortSig} (C : PushComponent sig) :
-    (adaptiveCompSub C).EntersNode :=
-  fun p => ⟨(), p, rfl, rfl⟩
-
-/-- One-step standalone burst of `adaptiveCompSub C` when `C.handle` emits on a fixed port `op`
+/-- One-step standalone burst of `singletonSub C` when `C.handle` emits on a fixed port `op`
 after sampling from `m`. -/
-theorem runBurst_adaptiveCompSub_emit {sig : PortSig} {α : Type} (C : PushComponent sig)
+theorem runBurst_singletonSub_emit {sig : PortSig} {α : Type} (C : PushComponent sig)
     (p : sig.InPort) (msg : sig.inMsg p)
-    (n₁ : (u : Unit) → ((adaptiveCompSub C).comp u).State)
+    (n₁ : (u : Unit) → ((singletonSub C).comp u).State)
     (m : ProbComp α) (op : sig.OutPort) (mk : α → sig.outMsg op) (st : α → C.State)
     (hh : C.handle ⟨p, msg⟩ (n₁ ()) = m >>= fun y => pure (.emit op (mk y), st y)) :
-    (adaptiveCompSub C).runBurst 1 p msg ⟨n₁, ∅⟩ =
+    (singletonSub C).runBurst 1 p msg ⟨n₁, ∅⟩ =
       (fun y => ⟨1, some (.emit op (mk y)), ⟨fun _ => st y, ∅⟩⟩) <$> m := by
-  change (adaptiveCompSub C).runBurstFrom 1 ⟨(), ⟨p, msg⟩⟩ ⟨n₁, ∅⟩ = _
+  change (singletonSub C).runBurstFrom 1 ⟨(), ⟨p, msg⟩⟩ ⟨n₁, ∅⟩ = _
   rw [SubSystem.runBurstFrom]
   simp only [Finset.notMem_empty, ↓reduceIte]
   change (C.handle ⟨p, msg⟩ (n₁ ()) >>= _) = _
   rw [hh, ← bind_pure_comp]
   refine (bind_assoc ..).trans (bind_congr fun y => (pure_bind ..).trans ?_)
   exact congrArg pure (congrArg (StandaloneBurstResult.mk 1 _)
-    (congrArg (fun f => SubCompState.mk (sub := (adaptiveCompSub C).comp) f ∅)
+    (congrArg (fun f => SubCompState.mk (sub := (singletonSub C).comp) f ∅)
       (funext fun (u : Unit) => match u with | () => Function.update_self () (st y) n₁)))
 
 /-- Singleton `SubSystem` wrapping `adaptiveProtoComp mode P κ C₀`. -/
@@ -119,7 +106,7 @@ abbrev adaptiveProtoSub {n : ℕ} {In Out NetQ NetR View : Type}
     (κ : ℕ) (C₀ : Finset (Fin n)) :
     SubSystem (adaptiveProtoSig n In Out NetQ NetR View)
       (fun _ : Unit => adaptiveProtoSig n In Out NetQ NetR View) :=
-  adaptiveCompSub (adaptiveProtoComp mode P κ C₀)
+  singletonSub (adaptiveProtoComp mode P κ C₀)
 
 private theorem piTypedEval_unit {β : Unit → Type} (c : ∀ u, ProbComp (β u)) :
     piTypedEval c = (c ()).eval.map fun s => fun | () => s := by
@@ -129,17 +116,6 @@ private theorem piTypedEval_unit {β : Unit → Type} (c : ∀ u, ProbComp (β u
   simp only [pmf_norm]
   exact (PMF.map_bind ..).trans (congrArg (c ()).eval.bind (funext fun _ =>
     (PMF.pure_map ..).trans (congrArg PMF.pure (funext fun ⟨⟩ => rfl))))
-
-/-- Initialization distribution of a singleton `adaptiveCompSub C`. -/
-theorem eval_initState_adaptiveCompSub {sig : PortSig} (C : PushComponent sig) :
-    (adaptiveCompSub C).initState.eval = C.init.eval.map fun s => ⟨fun _ => s, ∅⟩ := by
-  have h : (adaptiveCompSub C).initState.eval =
-      (piTypedEval fun _ : Unit => C.init).map fun f => ⟨f, ∅⟩ := by
-    simp only [SubSystem.initState, adaptiveCompSub, piTypedEval, pmf_norm, Function.comp_def]
-    rfl
-  rw [h, piTypedEval_unit, PMF.map_comp]
-  exact congrArg (fun f : C.State → SubCompState (adaptiveCompSub C).comp => C.init.eval.map f)
-    (funext fun _ => congrArg (SubCompState.mk · ∅) (funext fun ⟨⟩ => rfl))
 
 /-- Factor `(mid.plugSub inner).initState.eval` for any `Unit`-indexed `SubContext mid` and any
 `SubSystem inner` by reusing `eval_initSystem_plugSystem`. -/
@@ -233,14 +209,14 @@ private def unitSumEquivPushRole : Unit ⊕ Unit ≃ PushRole where
   left_inv x := by rcases x with ⟨⟩ | ⟨⟩ <;> rfl
   right_inv r := by cases r <;> rfl
 
-/-- Plugging `adaptiveCompSub P` into `adaptiveExecCtx A Z` yields the exact same `run` distribution
+/-- Plugging `singletonSub P` into `adaptiveExecCtx A Z` yields the exact same `run` distribution
 as `execSystem P A Z` at every fuel. -/
 theorem eval_run_plugSystem_adaptiveExecCtx {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
     (P : PushComponent (adaptiveProtoSig n In Out NetQ NetR View))
     (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
     (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR))
     (aux : List Bool) (fuel : ℕ) :
-    (run (plugSystem (adaptiveExecCtx A Z) (adaptiveCompSub P)) aux fuel).eval =
+    (run (plugSystem (adaptiveExecCtx A Z) (singletonSub P)) aux fuel).eval =
       (run (execSystem P A Z) aux fuel).eval := by
   let e := unitSumEquivPushRole
   have hSig : (fun r => Sum.elim

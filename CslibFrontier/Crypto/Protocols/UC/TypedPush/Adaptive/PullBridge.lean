@@ -224,27 +224,7 @@ Unmatched `(input, state)` pairs yield control back to the environment. -/
       (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR) :=
   execSystem (adaptiveProtoComp mode P κ (A.initial κ)) (adaptiveAdvComp A κ) (adaptiveEnvComp Z κ)
 
-/-! ### Shared three-role initialization and corruption-set evolution -/
-
-/-- Initialization distribution of any three-role `execSystem` over `PushRole`. -/
-theorem eval_init_execSystem {PIn POut AIn AOut NIn NOut : Type}
-    (P : PushComponent (pushProtoSig PIn POut NIn NOut))
-    (A : PushComponent (pushAdvSig AIn AOut NIn NOut))
-    (Z : EnvComponent (pushEnvSig PIn POut AIn AOut)) :
-    (initSystem (execSystem P A Z)).eval =
-      Z.init.eval.bind fun sE =>
-        A.init.eval.bind fun sA =>
-          P.init.eval.map fun sP =>
-            SystemState.mk sE (fun i => PushRole.casesOn i sA sP) := by
-  rw [eval_initSystem]
-  dsimp only [FinEnum.equiv, execSystem]
-  simp only [pushRoleEquivFin2, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk,
-    OracleComp.pi_succ, OracleComp.pi_zero, pmf_norm]
-  refine congrArg Z.init.eval.bind (funext fun sE =>
-    congrArg A.init.eval.bind (funext fun sA =>
-      congrArg P.init.eval.map (funext fun sP =>
-        congrArg (SystemState.mk (S := execSystem P A Z) sE) (funext fun i => ?_))))
-  cases i <;> rfl
+/-! ### Corruption-set evolution -/
 
 section CorruptionEvolution
 
@@ -406,7 +386,7 @@ theorem support_runFull_adaptiveProtoComp_corrupted
   let S := execSystem (adaptiveProtoComp mode P κ C₀) A Z
   induction fuel generalizing ts st with
   | zero =>
-    rw [eval_runFull, eval_init_execSystem] at hmem
+    rw [eval_runFull, eval_initSystem_execSystem] at hmem
     simp only [runFrom_zero, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_map_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
     rcases hmem with ⟨_, ⟨_, _, _, _, rs, hrs, rfl⟩, _, rfl⟩
@@ -733,7 +713,7 @@ theorem eval_init_adaptiveTypedPushSystem :
         (UC.adaptiveRouter mode P κ (A.initial κ)).init.eval.map fun sP =>
           SystemState.mk none (fun i => PushRole.casesOn i (AdaptiveAdvState.idle sA) sP) := by
   change (initSystem (execSystem _ _ _)).eval = _
-  rw [eval_init_execSystem]
+  rw [eval_initSystem_execSystem]
   simp only [adaptiveEnvComp, adaptiveAdvComp, adaptiveProtoComp, adaptiveClosedProtoComp, pmf_norm]
   rfl
 
