@@ -175,7 +175,7 @@ private theorem adaptiveConcreteEmulates_execCut_runtime_of_dummy_aux
     (hFR : F.IsReachableReplyBounded party net₂ encV₂) :
     ∃ netCap₁ netCap₂ : ℕ → ℕ, PolynomiallyBounded netCap₁ ∧ PolynomiallyBounded netCap₂ ∧
       ∀ (simCap minCap : ℕ → ℕ),
-        (∀ κ, netCap₁ κ ≤ simCap κ) → (∀ κ, netCap₂ κ ≤ minCap κ) → (∀ κ, simCap κ ≤ minCap κ) →
+        (∀ κ, netCap₁ κ ≤ simCap κ) → (∀ κ, netCap₂ κ ≤ minCap κ) → (∀ κ, netCap₁ κ ≤ minCap κ) →
         (∀ C₀ : ℕ → Finset (Fin n), ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))) →
           ∃ S_D : AdaptiveAdversary n I O N₂ R₂ V₂ (AdaptiveNetQ n I N₁) (AdaptiveNetR O R₁ V₁),
             ComputableInPolyTime S_D.initial encUnary (encFinite (Finset (Fin n))) ∧
@@ -207,7 +207,7 @@ private theorem adaptiveConcreteEmulates_execCut_runtime_of_dummy_aux
           P F (fun _ b => b) (fun κ b => ε κ (adaptiveAbsorbBound (2 * b.env.steps) (qA κ))) := by
   obtain ⟨c₁, hc₁, hR₁⟩ := AdaptiveExecReplyBoundedOn.of_erasing_repliesWithin dV₁ hPR hPE
   obtain ⟨c₂, hc₂, hR₂⟩ := AdaptiveExecReplyBoundedOn.of_erasing_repliesWithin dV₂ hFR hFE
-  refine ⟨c₁, c₂, hc₁, hc₂, fun simCap minCap h1s h2m hsm hD A ⟨hAppt, hAinit, hAp, hAq, hAr⟩ => ?_⟩
+  refine ⟨c₁, c₂, hc₁, hc₂, fun simCap minCap h1s h2m h1m hD A ⟨hAppt, hAinit, hAp, hAq, hAr⟩ => ?_⟩
   obtain ⟨S_D, hSDi, hSDq, hSDR, hSDrw, hcompPPT, hReal⟩ := hD A.initial hAinit
   obtain ⟨hsimB, hInd⟩ := compAdaptiveSim_indistinguishableWithin A hSDq hAq hReal
   have hArw₁ : Machine.RepliesWithin (n := 0) (fun κ _ => A.machine κ)
@@ -221,7 +221,7 @@ private theorem adaptiveConcreteEmulates_execCut_runtime_of_dummy_aux
     ⟨hcompPPT A hAppt hAp, hSDi, hsimB, hSimRW⟩ (fun _ => le_rfl)
     (fun _ h => execCut_carry_compAdaptiveSim h
       (AdaptiveExecCap.of_erasing_reachable mode dV₂ hFR hFE hSDR _))
-    (fun κ _ _ => hR₁ mode control A (fun k => (h1s k).trans (hsm k)) hArw₁ κ)
+    (fun κ _ _ => hR₁ mode control A h1m hArw₁ κ)
     (fun κ _ _ => hR₂ mode control (compAdaptiveSim S_D A) h2m hSimRW κ)⟩
 
 /-- Uniform concrete `RuntimeBudget` execution-capped dummy-adversary lift over all steady outer
@@ -235,7 +235,7 @@ theorem adaptiveConcreteEmulates_steadyExecCut_runtime_of_dummy
     (hFR : F.IsReachableReplyBounded party net₂ encV₂) :
     ∃ netCap₁ netCap₂ : ℕ → ℕ, PolynomiallyBounded netCap₁ ∧ PolynomiallyBounded netCap₂ ∧
       ∀ (simCap minCap : ℕ → ℕ),
-        (∀ κ, netCap₁ κ ≤ simCap κ) → (∀ κ, netCap₂ κ ≤ minCap κ) → (∀ κ, simCap κ ≤ minCap κ) →
+        (∀ κ, netCap₁ κ ≤ simCap κ) → (∀ κ, netCap₂ κ ≤ minCap κ) → (∀ κ, netCap₁ κ ≤ minCap κ) →
         (∀ C₀ : ℕ → Finset (Fin n), ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))) →
           ∃ S_D : AdaptiveAdversary n I O N₂ R₂ V₂ (AdaptiveNetQ n I N₁) (AdaptiveNetR O R₁ V₁),
             S_D.IsPPT (WordPort.adaptiveNet party net₂ dV₂) (WordPort.adaptiveNet party net₁ dV₁) ∧
@@ -267,8 +267,8 @@ theorem adaptiveConcreteEmulates_steadyExecCut_runtime_of_dummy
     (mode := mode) (party := party) (control := control) (net₁ := net₁) (dV₁ := dV₁)
     (net₂ := net₂) (dV₂ := dV₂) (qD := qD) (qA := qA) (ε := ε)
     (fun A => A.IsSteady (WordPort.adaptiveNet party net₁ dV₁) control) hPE hFE hPR hFR
-  refine ⟨c₁, c₂, hc₁, hc₂, fun simCap minCap h1s h2m hsm hD => ?_⟩
-  exact (hmain simCap minCap h1s h2m hsm fun C₀ hC₀ =>
+  refine ⟨c₁, c₂, hc₁, hc₂, fun simCap minCap h1s h2m h1m hD => ?_⟩
+  exact (hmain simCap minCap h1s h2m h1m fun C₀ hC₀ =>
     let ⟨S_D, hSppt, hSDi, hSDq, hSDR, hSDrw, hReal⟩ := hD C₀ hC₀
     ⟨S_D, hSDi, hSDq, hSDR, hSDrw, fun _ _ hAst => SteadyAdversaryAdmissible.isPPT_compSim hAst
       hSppt, hReal⟩).mono (fun _ b => b) (fun _ b => b) _
@@ -284,7 +284,7 @@ theorem adaptiveConcreteEmulates_execCut_runtime_of_dummy_boundedState
     (hFR : F.IsReachableReplyBounded party net₂ encV₂) :
     ∃ netCap₁ netCap₂ : ℕ → ℕ, PolynomiallyBounded netCap₁ ∧ PolynomiallyBounded netCap₂ ∧
       ∀ (simCap minCap : ℕ → ℕ),
-        (∀ κ, netCap₁ κ ≤ simCap κ) → (∀ κ, netCap₂ κ ≤ minCap κ) → (∀ κ, simCap κ ≤ minCap κ) →
+        (∀ κ, netCap₁ κ ≤ simCap κ) → (∀ κ, netCap₂ κ ≤ minCap κ) → (∀ κ, netCap₁ κ ≤ minCap κ) →
         (∀ C₀ : ℕ → Finset (Fin n), ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))) →
           ∃ S_D : AdaptiveAdversary n I O N₂ R₂ V₂ (AdaptiveNetQ n I N₁) (AdaptiveNetR O R₁ V₁),
             S_D.HasBoundedStatePPT (WordPort.adaptiveNet party net₂ dV₂)
@@ -317,8 +317,8 @@ theorem adaptiveConcreteEmulates_execCut_runtime_of_dummy_boundedState
   obtain ⟨c₁, c₂, hc₁, hc₂, hmain⟩ := adaptiveConcreteEmulates_execCut_runtime_of_dummy_aux
     (mode := mode) (party := party) (control := control) (net₁ := net₁) (dV₁ := dV₁)
     (net₂ := net₂) (dV₂ := dV₂) (qD := qD) (qA := qA) (ε := ε) (fun _ => True) hPE hFE hPR hFR
-  refine ⟨c₁, c₂, hc₁, hc₂, fun simCap minCap h1s h2m hsm hD => ?_⟩
-  exact (hmain simCap minCap h1s h2m hsm fun C₀ hC₀ =>
+  refine ⟨c₁, c₂, hc₁, hc₂, fun simCap minCap h1s h2m h1m hD => ?_⟩
+  exact (hmain simCap minCap h1s h2m h1m fun C₀ hC₀ =>
     let ⟨S_D, hBS, hSRB, hSDi, hSDq, hSDrw, hReal⟩ := hD C₀ hC₀
     ⟨S_D, hSDi, hSDq, hSRB.isReachableReplyBounded, hSDrw,
       fun _ hAppt _ => hBS.isPPT_compAdaptiveSim hSRB hAppt, hReal⟩).mono
