@@ -33,10 +33,10 @@ isomorphism algorithm (`https://github.com/cslib-community/cslib-frontier/issues
 implements and certifies the local-certificate and beard-enlargement routines while unconditionally
 maintaining the Schreier-Sims generator-count bound `gens.length ≤ deg ^ 2`:
 
-* **Test-set stabilizers (`testSetFinset`, `testSetEquiv`, `subsetThreeCycles`,
-  `setwiseStabBaseGens`, `testSetStabilizer`):** constructs a `≤ deg ^ 2` strong generating set for
-  the exact setwise stabilizer `stabA φ A` of any duplicate-free test set `A ⊆ base` under a giant
-  `BaseAction`, lifting `(Sym(A) × Sym(base \ A)) ∩ φ(G)` via `Sims.lift` alongside `Sims.kernel`.
+* **Test-set stabilizers (`testSetFinset`, `testSetEquiv`, `testSetStabilizer`):** constructs a
+  `≤ deg ^ 2` strong generating set for the exact setwise stabilizer `stabA φ A` of any
+  duplicate-free test set `A ⊆ base` under a giant `BaseAction`, lifting
+  `(Sym(A) × Sym(base \ A)) ∩ φ(G)` via `Sims.lift` alongside `Sims.kernel`.
 * **Beard steps and local certificates (`ConcreteBeardState`, `BeardEnlargeResult`, `beardInit`,
   `beardEnlarge`, `preservesStringOn`, `extractFullCert`, `extractNonFullCert`, `verifyFullCert`,
   `verifyNonFullCert`):** certifies polynomial-time beard enlargement (`beardStep.window`,
@@ -48,8 +48,7 @@ maintaining the Schreier-Sims generator-count bound `gens.length ≤ deg ^ 2`:
 ## Main definitions
 
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.testSetFinset`, `testSetEquiv`,
-  `subsetThreeCycles`, `setwiseStabBaseGens`, `testSetStabilizer`: test-set decoding and
-  polynomial-time setwise stabilizer for giant actions.
+  `testSetStabilizer`: test-set decoding and polynomial-time setwise stabilizer for giant actions.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.ConcreteBeardState`,
   `encConcreteBeardState`, `BeardEnlargeResult`, `encBeardEnlargeResult`, `beardInit`,
   `beardEnlarge`, `preservesStringOn`, `extractFullCert`, `extractNonFullCert`, `verifyFullCert`,
@@ -61,8 +60,8 @@ maintaining the Schreier-Sims generator-count bound `gens.length ≤ deg ^ 2`:
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.testSetStabilizer_gens_length_le`,
   `toSubgroup_testSetStabilizer`, `computableInPolyTime_testSetStabilizer`: generator cap, exact
   `stabA` bridge, and polytime certificate for `testSetStabilizer`.
-* `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.stabAEmbed_apply`, `stabAEmbed_eq`,
-  `stabAEmbed_injective`, `map_top_stabAEmbed`: external-module interface for `stabAEmbed`.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.stabAEmbed_injective`,
+  `map_top_stabAEmbed`: external-module interface for `stabAEmbed`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.isGiant_iff_isGiantOn`,
   `isAffectedPoint_iff_mem_aff`, `toSubgroup_psiAKernel`, `beardEnlarge_spec`,
   `preservesStringOn_eq_true_iff`, `toSubgroup_extractFullCert`, `toSubgroup_extractNonFullCert`,
@@ -148,15 +147,11 @@ def testSetEquiv {base testSet : List ℕ} (hb : base.Nodup) (ht : testSet.Nodup
   have he := Fintype.card_congr (testSetEquiv hb ht hsub)
   simpa only [Fintype.card_fin, Fintype.card_coe] using he.symm
 
-/-- Generating 3-cycles `(idx[0] idx[1]) ∘ (idx[0] idx[j + 2])` supported on an index list `idx`
-of degree `m`. -/
-@[expose] def subsetThreeCycles (m : ℕ) (idx : List ℕ) : List FinPerm :=
+private def subsetThreeCycles (m : ℕ) (idx : List ℕ) : List FinPerm :=
   (List.range (idx.length - 2)).map fun j =>
     threeCyclePerm m (idx.getD 0 0) (idx.getD 1 0) (idx.getD (j + 2) 0)
 
-/-- Concrete generators of `(Sym(idxA) × Sym(idxB)) ∩ ⟨Gbase⟩` on `Fin Gbase.deg` when `Gbase` is
-a giant and `(idxA, idxB)` partitions `Fin Gbase.deg`. -/
-@[expose] def setwiseStabBaseGens (Gbase : PermGroupGen) (idxA idxB : List ℕ) : List FinPerm :=
+private def setwiseStabBaseGens (Gbase : PermGroupGen) (idxA idxB : List ℕ) : List FinPerm :=
   let m := Gbase.deg
   let cycA := subsetThreeCycles m idxA
   let cycB := subsetThreeCycles m idxB
@@ -191,17 +186,16 @@ theorem testSetStabilizer_gens_length_le (act : BaseAction) (testSet : List ℕ)
     (testSetStabilizer act testSet).gens.length ≤ act.group.deg ^ 2 :=
   generate_gens_length_le _
 
-/-- `subsetThreeCycles` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_subsetThreeCycles {γ : Type} {encIn : γ ↪ List Bool}
-    {m : γ → ℕ} {idx : γ → List ℕ} (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem computableInPolyTime_subsetThreeCycles {γ : Type}
+    {encIn : γ ↪ List Bool} {m : γ → ℕ} {idx : γ → List ℕ}
+    (hm : ComputableInPolyTime m encIn encUnary)
     (hidx : ComputableInPolyTime idx encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => subsetThreeCycles (m x) (idx x))
       encIn (encList encFinPerm) := by
   polytime [subsetThreeCycles]
 
-/-- `setwiseStabBaseGens` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_setwiseStabBaseGens {γ : Type} {encIn : γ ↪ List Bool}
-    {Gbase : γ → PermGroupGen} {idxA idxB : γ → List ℕ}
+@[local fun_prop] private theorem computableInPolyTime_setwiseStabBaseGens {γ : Type}
+    {encIn : γ ↪ List Bool} {Gbase : γ → PermGroupGen} {idxA idxB : γ → List ℕ}
     (hG : ComputableInPolyTime Gbase encIn encPermGroupGen)
     (hA : ComputableInPolyTime idxA encIn (encList encUnary))
     (hB : ComputableInPolyTime idxB encIn (encList encUnary)) :
@@ -335,11 +329,7 @@ private theorem odd_swap_mul_even {α : Type*} [Fintype α] [DecidableEq α] {k 
     by rw [Perm.mem_alternatingGroup, Perm.sign_mul, Perm.sign_swap hne, hodd]; decide,
     by rw [Perm.mem_alternatingGroup, Perm.sign_mul, hodd, Perm.sign_swap hne]; decide⟩
 
-/-- Finite-group generator criterion for the setwise stabilizer of `A ⊆ Fin m` inside a giant
-subgroup `H ≥ Alt(m)`: any subgroup `S` containing `Alt(A)`, `Alt(Aᶜ)`, a paired double
-transposition `(a₀ a₁)(b₀ b₁)` when both sides have size `≥ 2`, and the single swaps `(a₀ a₁)` /
-`(b₀ b₁)` whenever they lie in `H` contains every `σ ∈ H` stabilizing `A`. -/
-theorem mem_of_setwiseStab_gens {m : ℕ} (A : Finset (Fin m))
+private theorem mem_of_setwiseStab_gens {m : ℕ} (A : Finset (Fin m))
     {H S : Subgroup (Perm (Fin m))} (hgiant : alternatingGroup (Fin m) ≤ H)
     {kA kB : ℕ} (eA : Fin kA ≃ {x : Fin m // x ∈ A}) (eB : Fin kB ≃ {x : Fin m // x ∉ A})
     (h3A : ∀ (j : ℕ) (hj : j + 2 < kA),
@@ -358,13 +348,14 @@ theorem mem_of_setwiseStab_gens {m : ℕ} (A : Finset (Fin m))
       Equiv.swap (eB ⟨0, by omega⟩ : Fin m) (eB ⟨1, by omega⟩ : Fin m) ∈ H →
         Equiv.swap (eB ⟨0, by omega⟩ : Fin m) (eB ⟨1, by omega⟩ : Fin m) ∈ S)
     {σ : Perm (Fin m)} (hσH : σ ∈ H) (hσA : σ • A = A) : σ ∈ S := by
-  have hA : ∀ x : Fin m, σ x ∈ A ↔ x ∈ A := fun x => by
-    conv_lhs => rw [← hσA]
-    exact Finset.smul_mem_smul_finset_iff σ
+  have hA (x : Fin m) : σ x ∈ A ↔ x ∈ A := by
+    simpa only [Perm.smul_def, hσA] using Finset.smul_mem_smul_finset_iff (a := σ) (b := x) (s := A)
   set τA := σ.subtypePerm hA
   set τB := σ.subtypePerm (p := fun x => x ∉ A) fun x => not_congr (hA x)
   have hsplit : σ = Perm.ofSubtype τA * Perm.ofSubtype τB := by
-    ext x; rw [Perm.mul_apply]; by_cases hx : x ∈ A
+    ext x
+    rw [Perm.mul_apply]
+    by_cases hx : x ∈ A
     · rw [Perm.ofSubtype_apply_of_not_mem (p := fun y => y ∉ A) τB (not_not.2 hx),
         Perm.ofSubtype_apply_of_mem (p := fun y => y ∈ A) τA hx, Perm.subtypePerm_apply]
     · rw [Perm.ofSubtype_apply_of_mem (p := fun y => y ∉ A) τB hx, Perm.subtypePerm_apply,
@@ -374,10 +365,9 @@ theorem mem_of_setwiseStab_gens {m : ℕ} (A : Finset (Fin m))
   have hodd_H (hneg : Perm.sign σ = -1) (p : Perm (Fin m)) : p ∈ H := by
     rcases Int.units_eq_one_or (Perm.sign p) with h1 | hm1
     · exact hgiant (Perm.mem_alternatingGroup.2 h1)
-    · have hev : σ * p ∈ alternatingGroup (Fin m) := by
-        rw [Perm.mem_alternatingGroup, Perm.sign_mul, hneg, hm1]; decide
-      simpa only [← mul_assoc, inv_mul_cancel, one_mul] using
-        H.mul_mem (H.inv_mem hσH) (hgiant hev)
+    · simpa only [← mul_assoc, inv_mul_cancel, one_mul] using H.mul_mem (H.inv_mem hσH)
+        (hgiant (show σ * p ∈ alternatingGroup (Fin m) from Perm.mem_alternatingGroup.2
+          (by rw [Perm.sign_mul, hneg, hm1, neg_mul_neg, one_mul])))
   have hsign : Perm.sign σ = Perm.sign τA * Perm.sign τB := by
     rw [hsplit, map_mul, Perm.sign_ofSubtype, Perm.sign_ofSubtype]
   rcases Int.units_eq_one_or (Perm.sign τA) with h1A | hm1A <;>
@@ -385,23 +375,20 @@ theorem mem_of_setwiseStab_gens {m : ℕ} (A : Finset (Fin m))
   · exact hsplit ▸ S.mul_mem (hAltA τA (Perm.mem_alternatingGroup.2 h1A))
       (hAltB τB (Perm.mem_alternatingGroup.2 h1B))
   · obtain ⟨hB2, hevB, -⟩ := odd_swap_mul_even eB hm1B
-    have hsw := hswB hB2 (hodd_H (by rw [hsign, h1A, hm1B]; decide) _)
-    have h1 := hAltB _ hevB; rw [map_mul, ofSubtype_swap_eq] at h1
     exact hsplit ▸ S.mul_mem (hAltA τA (Perm.mem_alternatingGroup.2 h1A))
-      (by simpa only [← mul_assoc, Equiv.swap_mul_self, one_mul] using S.mul_mem hsw h1)
+      (by simpa only [map_mul, ofSubtype_swap_eq, ← mul_assoc, Equiv.swap_mul_self, one_mul] using
+        S.mul_mem (hswB hB2 (hodd_H (by rw [hsign, h1A, hm1B, one_mul]) _)) (hAltB _ hevB))
   · obtain ⟨hA2, hevA, -⟩ := odd_swap_mul_even eA hm1A
-    have hsw := hswA hA2 (hodd_H (by rw [hsign, hm1A, h1B]; decide) _)
-    have h1 := hAltA _ hevA; rw [map_mul, ofSubtype_swap_eq] at h1
     exact hsplit ▸ S.mul_mem
-      (by simpa only [← mul_assoc, Equiv.swap_mul_self, one_mul] using S.mul_mem hsw h1)
+      (by simpa only [map_mul, ofSubtype_swap_eq, ← mul_assoc, Equiv.swap_mul_self, one_mul] using
+        S.mul_mem (hswA hA2 (hodd_H (by rw [hsign, hm1A, h1B, mul_one]) _)) (hAltA _ hevA))
       (hAltB τB (Perm.mem_alternatingGroup.2 h1B))
   · obtain ⟨hA2, -, hevA⟩ := odd_swap_mul_even eA hm1A
     obtain ⟨hB2, hevB, -⟩ := odd_swap_mul_even eB hm1B
-    have h1 := S.mul_mem (S.mul_mem (hAltA _ hevA) (hdbl hA2 hB2)) (hAltB _ hevB)
-    rw [map_mul, map_mul, ofSubtype_swap_eq, ofSubtype_swap_eq] at h1
-    simpa only [mul_assoc, ← mul_assoc (Equiv.swap (eA ⟨0, by omega⟩ : Fin m) _),
-      Equiv.swap_mul_self, one_mul, ← mul_assoc (Equiv.swap (eB ⟨0, by omega⟩ : Fin m) _),
-      ← hsplit] using h1
+    simpa only [map_mul, ofSubtype_swap_eq, mul_assoc,
+      ← mul_assoc (Equiv.swap (eA ⟨0, by omega⟩ : Fin m) _), Equiv.swap_mul_self, one_mul,
+      ← mul_assoc (Equiv.swap (eB ⟨0, by omega⟩ : Fin m) _), ← hsplit] using
+      S.mul_mem (S.mul_mem (hAltA _ hevA) (hdbl hA2 hB2)) (hAltB _ hevB)
 
 private theorem mem_swapBaseGen_spec {act : BaseAction} (hact : act.Valid) {testSet idx : List ℕ}
     (hlt : ∀ i < idx.length, idx.getD i 0 < act.base.length) (h2 : 2 ≤ idx.length)
@@ -451,9 +438,7 @@ private theorem mem_doubleSwapBaseGen_spec {m : ℕ} {A : Finset (Fin m)}
       decide)
   · rw [mul_smul, swap_smul_finset_eq _ _ _ hb_side, swap_smul_finset_eq _ _ _ ha_side]
 
-/-- Soundness of the base-level generating set `setwiseStabBaseGens`: every generator lies in
-`(act.hom hact).range` and stabilizes `testSetFinset act.base testSet` setwise. -/
-theorem mem_setwiseStabBaseGens_spec {act : BaseAction} (hact : act.Valid)
+private theorem mem_setwiseStabBaseGens_spec {act : BaseAction} (hact : act.Valid)
     (hG : AltQuotient.IsGiant (act.hom hact)) {testSet : List ℕ} (hnd : testSet.Nodup)
     (hsub : ∀ a ∈ testSet, a ∈ act.base) :
     let Gbase := restrictGroupRaw act.base act.group
@@ -683,24 +668,20 @@ theorem toSubgroup_testSetStabilizer {act : BaseAction} (hact : act.Valid)
       (Perm.Certificates.stabA (act.hom hact) (testSetFinset act.base testSet)).map
         (act.group.toSubgroup hact.group_valid).subtype := by
   have hraw := testSetStabilizerRaw_valid hact hG hnd hsub
-  have hS : (testSetStabilizer act testSet).toSubgroupAt (testSetStabilizer_deg act testSet)
-      (testSetStabilizer_valid hact hG hnd hsub) =
-      (testSetStabilizerRaw act testSet).toSubgroup hraw :=
-    (toSubgroupAt_generate rfl hraw).trans (PermGroupGen.toSubgroupAt_rfl _ hraw)
+  refine ((toSubgroupAt_generate rfl hraw).trans (PermGroupGen.toSubgroupAt_rfl _ hraw)).trans ?_
   set comp := act.base.filter fun u => !decide (u ∈ testSet)
   have hcomp_nd : comp.Nodup := hact.base_nodup.filter _
   have hcomp_sub : ∀ b ∈ comp, b ∈ act.base := fun _ hb => (List.mem_filter.1 hb).1
-  refine le_antisymm (hS ▸ testSetStabilizerRaw_le hact hG hnd hsub) ?_
-  let rawSub := ((testSetStabilizer act testSet).toSubgroupAt (testSetStabilizer_deg act testSet)
-    (testSetStabilizer_valid hact hG hnd hsub)).subgroupOf (act.group.toSubgroup hact.group_valid)
+  refine le_antisymm (testSetStabilizerRaw_le hact hG hnd hsub) ?_
+  let rawSub : Subgroup (act.group.toSubgroup hact.group_valid) :=
+    ((testSetStabilizerRaw act testSet).toSubgroup hraw).subgroupOf _
   have hgen {p : FinPerm} (hp : p ∈ setwiseStabBaseGens (restrictGroupRaw act.base act.group)
       (testSet.map act.base.idxOf) (comp.map act.base.idxOf)) {hpd hpv} :
       p.toPermAt hpd hpv ∈ rawSub.map (act.hom hact) :=
     let ⟨hpd', hpv', hpm, _⟩ := mem_setwiseStabBaseGens_spec hact hG hnd hsub p hp
     let ⟨_, _, hmemG, hhom⟩ := lift_in_range_spec hact hpd' hpv' hpm
-    ⟨⟨_, hmemG⟩, Subgroup.mem_subgroupOf.2 (hS.symm ▸
-      (testSetStabilizerRaw act testSet).mem_toSubgroup_of_mem_gens hraw
-        (List.mem_append_right _ (List.mem_map.2 ⟨p, hp, rfl⟩))), hhom⟩
+    ⟨⟨_, hmemG⟩, Subgroup.mem_subgroupOf.2 (PermGroupGen.mem_toSubgroup_of_mem_gens hraw
+      (List.mem_append_right _ (List.mem_map.2 ⟨p, hp, rfl⟩))), hhom⟩
   let eB : Fin comp.length ≃ {x : Fin act.base.length // x ∉ testSetFinset act.base testSet} :=
     (testSetEquiv hact.base_nodup hcomp_nd hcomp_sub).trans (Equiv.subtypeEquivRight fun j => by
       simp only [mem_testSetFinset, comp, List.mem_filter, Bool.not_eq_true',
@@ -711,18 +692,17 @@ theorem toSubgroup_testSetStabilizer {act : BaseAction} (hact : act.Valid)
     mem_of_setwiseStab_gens (testSetFinset act.base testSet) ((isGiant_iff _).1 hG)
       (testSetEquiv hact.base_nodup hnd hsub) eB
       (fun _ hj => toPermAt_threeCycle_idx hact.base_nodup hnd hsub hj ▸
-        hgen (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-          (List.mem_append_left _ (mem_subsetThreeCycles_idx hj))))))
+        hgen (by simp only [setwiseStabBaseGens, restrictGroupRaw_deg, List.mem_append,
+          mem_subsetThreeCycles_idx hj, true_or]))
       (fun _ hj => toPermAt_threeCycle_idx hact.base_nodup hcomp_nd hcomp_sub hj ▸
-        hgen (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-          (List.mem_append_right _ (mem_subsetThreeCycles_idx hj))))))
+        hgen (by simp only [setwiseStabBaseGens, restrictGroupRaw_deg, List.mem_append,
+          mem_subsetThreeCycles_idx hj, true_or, or_true]))
       (fun hA2 hB2 => toPermAt_swap_idx hact.base_nodup hnd hsub hA2 ▸
         toPermAt_swap_idx hact.base_nodup hcomp_nd hcomp_sub hB2 ▸
-        (FinPerm.toPermAt_comp (swapPerm_deg _ _ _) (swapPerm_deg _ _ _) (swapPerm_valid _ _ _)
-          (swapPerm_valid _ _ _)) ▸
-        hgen (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
-          (by simp only [restrictGroupRaw_deg, List.length_map, hA2, hB2, decide_true,
-            Bool.and_self, ↓reduceIte, List.mem_singleton])))))
+        FinPerm.toPermAt_comp (swapPerm_deg ..) (swapPerm_deg ..) (swapPerm_valid ..)
+          (swapPerm_valid ..) ▸ hgen (by simp only [setwiseStabBaseGens, restrictGroupRaw_deg,
+          List.length_map, hA2, hB2, decide_true, Bool.and_self, ↓reduceIte, List.mem_append,
+          List.mem_singleton, true_or, or_true]))
       (fun hA2 hswH => toPermAt_swap_idx hact.base_nodup hnd hsub hA2 ▸
         hgen (List.mem_append_left _ (List.mem_append_right _
           (swap_mem_setwiseStabBaseGens_map hact hnd hsub hA2 hswH))))
@@ -732,14 +712,14 @@ theorem toSubgroup_testSetStabilizer {act : BaseAction} (hact : act.Valid)
       ⟨g, rfl⟩ ((Perm.Certificates.mem_stabA _).1 hg)
   obtain ⟨r, hr, hrg⟩ := Subgroup.mem_map.1 himg
   have hkle : (kernel act.group act.base).toSubgroupAt (kernel_deg _ _)
-      (kernel_valid hact.group_valid _) ≤ (testSetStabilizerRaw act testSet).toSubgroup hraw := by
-    rw [PermGroupGen.toSubgroupAt_eq_closure]
-    exact (Subgroup.closure_le _).2 fun _ ⟨_, hk', hke⟩ => hke ▸
-      PermGroupGen.mem_toSubgroup_of_mem_gens hraw (List.mem_append_left _ hk')
-  have hker : r⁻¹ * g ∈ rawSub := Subgroup.mem_subgroupOf.2 (hS.symm ▸ hkle
+      (kernel_valid hact.group_valid _) ≤ (testSetStabilizerRaw act testSet).toSubgroup hraw :=
+    PermGroupGen.toSubgroupAt_eq_closure .. ▸ (Subgroup.closure_le _).2 fun _ ⟨_, hk', hke⟩ =>
+      hke ▸ PermGroupGen.mem_toSubgroup_of_mem_gens hraw (List.mem_append_left _ hk')
+  have hker : r⁻¹ * g ∈ rawSub := Subgroup.mem_subgroupOf.2 (hkle
     (ker_hom_eq_kernel hact ▸ Subgroup.mem_map_of_mem _ (K := (act.hom hact).ker) (x := r⁻¹ * g)
       (by rw [MonoidHom.mem_ker, map_mul, map_inv, hrg, inv_mul_cancel])))
-  exact Subgroup.mem_subgroupOf.1 (by simpa only [mul_inv_cancel_left] using rawSub.mul_mem hr hker)
+  exact Subgroup.mem_subgroupOf.1
+    (show g ∈ rawSub from by simpa only [mul_inv_cancel_left] using rawSub.mul_mem hr hker)
 
 /-! ### 2. Concrete beard step, string automorphisms, and local certificates -/
 
@@ -1176,8 +1156,9 @@ theorem toSubgroup_extractNonFullCert {act : BaseAction} (hact : act.Valid) {tes
     Perm.Certificates.certM_eq]
 
 /-- **Unconditional soundness of `verifyFullCert`:** any accepted `K` is valid with
-`gens.length ≤ deg ^ 2`, generates a subgroup of `Perm.Certificates.autG`, and certifies
-`Perm.Certificates.IsFull` on `testSetFinset act.base testSet`. -/
+`gens.length ≤ deg ^ 2`, generates a subgroup of `Perm.Certificates.autG`, embeds into
+`Perm.Certificates.stabA` as a giant (`Perm.Certificates.IsGiantOn`) on
+`testSetFinset act.base testSet`, and certifies `Perm.Certificates.IsFull`. -/
 theorem verifyFullCert_sound {act : BaseAction} (hact : act.Valid) {str testSet : List ℕ}
     (hnd : testSet.Nodup) (hsub : ∀ a ∈ testSet, a ∈ act.base) {K : PermGroupGen}
     (hv : verifyFullCert act str testSet K = true) :
@@ -1186,6 +1167,11 @@ theorem verifyFullCert_sound {act : BaseAction} (hact : act.Valid) {str testSet 
       K.toSubgroupAt hK_deg hK_val ≤
         (Perm.Certificates.autG (G := act.group.toSubgroup hact.group_valid)
           (fun i => str.getD i.val 0)).map (act.group.toSubgroup hact.group_valid).subtype ∧
+      K.toSubgroupAt hK_deg hK_val =
+        ((K.toSubgroupAt hK_deg hK_val).comap (stabAEmbed hact testSet)).map
+          (stabAEmbed hact testSet) ∧
+      Perm.Certificates.IsGiantOn (act.hom hact) (testSetFinset act.base testSet)
+        ((K.toSubgroupAt hK_deg hK_val).comap (stabAEmbed hact testSet)) ∧
       Perm.Certificates.IsFull (act.hom hact) (testSetFinset act.base testSet)
         (fun i => str.getD i.val 0) := by
   simp only [verifyFullCert, Bool.and_eq_true, decide_eq_true_eq, PermGroupGen.isValid_eq_true_iff,
@@ -1225,13 +1211,17 @@ theorem verifyFullCert_sound {act : BaseAction} (hact : act.Valid) {str testSet 
   let Ksub : Subgroup (Perm.Certificates.stabA (act.hom hact) (testSetFinset act.base testSet)) :=
     (K.toSubgroupAt hK_deg hK_val).comap (stabAEmbed hact testSet)
   have hKsub_map : K.toSubgroupAt hK_deg hK_val = Ksub.map (stabAEmbed hact testSet) := by
-    ext σ; simp only [Subgroup.mem_map, Ksub, Subgroup.mem_comap]
-    exact ⟨fun h => let ⟨a, ha⟩ := hK_stab h; ⟨a, ha.symm ▸ h, ha⟩, fun ⟨_, ha, h⟩ => h ▸ ha⟩
-  have hKg := (Perm.Certificates.isGiantOn_iff _).1
-    ((isGiant_iff_isGiantOn hact hnd hsub hK_deg hK_val hKsub_map).1 hgiant)
+    ext σ
+    simp only [Subgroup.mem_map, Ksub, Subgroup.mem_comap]
+    refine ⟨fun h => ?_, fun ⟨_, ha, h⟩ => h ▸ ha⟩
+    obtain ⟨a, ha⟩ := hK_stab h
+    exact ⟨a, ha.symm ▸ h, ha⟩
+  have hKg : Perm.Certificates.IsGiantOn (act.hom hact) (testSetFinset act.base testSet) Ksub :=
+    (isGiant_iff_isGiantOn hact hnd hsub hK_deg hK_val hKsub_map).1 hgiant
   refine ⟨hK_deg, hK_val, hK_len, fun σ hσ =>
     ⟨⟨σ, hK_le_G hσ⟩, Perm.Certificates.mem_autG.2 (hK_autG σ hσ), rfl⟩,
-    (Perm.Certificates.isFull_iff_le _).2 (hKg.trans
+    hKsub_map, hKg,
+    (Perm.Certificates.isFull_iff_le _).2 (((Perm.Certificates.isGiantOn_iff _).1 hKg).trans
       (Subgroup.map_mono fun a ha => Perm.Certificates.mem_autW.2
         ⟨Subgroup.mem_top _, Set.smul_set_univ, fun i _ => hK_autG _ ha i⟩))⟩
 

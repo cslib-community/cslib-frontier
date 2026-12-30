@@ -25,9 +25,11 @@ External `module` usability client (without `import all`) exercising `Giant.Poly
   affected vs unaffected points (`affectedPoints`, `unaffectedPoints`), `preservesStringOn`,
   `verifyFullCert`, and `verifyNonFullCert`.
 * External-module semantic API usability checks chaining `beardInit`,
-  `toSubgroup_testSetStabilizer`, `stabAEmbed` interface lemmas, and `beardEnlarge_spec`, and
-  instantiating `orbitalColorOf_isCoherent2`, `toSubgroup_aggregateCerts_le_autG`, and
-  `classifyAggCase_spec` without `import all`.
+  `toSubgroup_testSetStabilizer`, `stabAEmbed` interface lemmas, `beardEnlarge_spec`, and
+  `verifyFullCert_sound` (including `IsGiantOn` of `K`), and instantiating
+  `orbitalColorOf_isCoherent2`, `toSubgroup_aggregateCerts_le_autG`, `restrictOrbit_spec`,
+  `classifyAggCase_case2b_coherent`, and all four branches of `classifyAggCase_spec` without
+  `import all`.
 * End-to-end `ComputableInPolyTime` composition via `polytime` from an external `module`.
 -/
 
@@ -281,18 +283,99 @@ example {act : BaseAction} (hact : act.Valid) {str : List ℕ} {certs : List Per
             (fun i => str.getD i.val 0)).map (act.group.toSubgroup hact.group_valid).subtype :=
   ⟨aggregateCerts_gens_length_le _ _, toSubgroup_aggregateCerts_le_autG hact hver⟩
 
-/-- External-module check that `classifyAggCase_spec` and its generator-length bounds are directly
-usable on any valid base action `(BaseAction.mk F base).Valid`. -/
+/-- External-module check that `verifyFullCert_sound` exposes both `IsGiantOn` of `K` itself and
+`IsFull` without `import all`. -/
+example {act : BaseAction} (hact : act.Valid) {str testSet : List ℕ} (hnd : testSet.Nodup)
+    (hsub : ∀ a ∈ testSet, a ∈ act.base) {K : PermGroupGen}
+    (hv : verifyFullCert act str testSet K = true) :
+    ∃ (hK_deg : K.deg = act.group.deg) (hK_val : K.Valid),
+      Perm.Certificates.IsGiantOn (act.hom hact) (testSetFinset act.base testSet)
+        ((K.toSubgroupAt hK_deg hK_val).comap (stabAEmbed hact testSet)) ∧
+      Perm.Certificates.IsFull (act.hom hact) (testSetFinset act.base testSet)
+        (fun i => str.getD i.val 0) := by
+  obtain ⟨hK_deg, hK_val, -, -, -, hKg, hFull⟩ := verifyFullCert_sound hact hnd hsub hv
+  exact ⟨hK_deg, hK_val, hKg, hFull⟩
+
+/-- External-module check for `restrictOrbit_spec` and `classifyAggCase_case2b_coherent` without
+`import all`. -/
+example {m : ℕ} {P : PermGroupGen} (hP_deg : P.deg = m) (hP : P.Valid) {orb : List ℕ}
+    (horb : orb ∈ orbits P (List.range m)) (hng : Giant.isGiant (restrictGroup orb P) ≠ true) :
+    ∃ (hPA : (BaseAction.mk P orb).Valid),
+      let PΦ := ((BaseAction.mk P orb).hom hPA).range
+      let d := transitivityDegree (restrictGroup orb P)
+      ¬ alternatingGroup (Fin orb.length) ≤ PΦ ∧
+        MulAction.IsMultiplyPretransitive PΦ (Fin orb.length) d ∧
+        ¬ MulAction.IsMultiplyPretransitive PΦ (Fin orb.length) (d + 1) := by
+  obtain ⟨-, -, hPA, -, -, hPorb_eq, htr⟩ := restrictOrbit_spec hP_deg hP horb
+  obtain ⟨-, -, hngP, htr_d, hntr_d1, -, -, -, -, -⟩ := classifyAggCase_case2b_coherent
+    (restrictGroup_deg orb P) (generate_valid hPA.restrictGroupRaw_valid) (hPorb_eq.symm ▸ htr) hng
+  exact ⟨hPA, hPorb_eq ▸ hngP, hPorb_eq ▸ htr_d, hPorb_eq ▸ hntr_d1⟩
+
+/-- External-module check exercising all four branches of `classifyAggCase_spec` (including the
+`PΦ` orbit-action links, exact transitivity degree, tail-stabilizer correspondence, and coherent
+orbital coloring in Cases 2a and 2b) on any valid base action `(BaseAction.mk F base).Valid`. -/
 example {F : PermGroupGen} {base : List ℕ} (hF : (BaseAction.mk F base).Valid) :
     let res := classifyAggCase F base
+    let Psub := ((BaseAction.mk F base).hom hF).range
     res.baseGroup.gens.length ≤ base.length ^ 2 ∧
       res.fixedBaseGroup.gens.length ≤ res.fixedBaseGroup.deg ^ 2 ∧
       ∃ (hb_deg : res.baseGroup.deg = base.length) (hb_val : res.baseGroup.Valid),
-        res.baseGroup.toSubgroupAt hb_deg hb_val = ((BaseAction.mk F base).hom hF).range := by
-  intro res
-  obtain ⟨hb_deg, hb_val, heq, _⟩ := classifyAggCase_spec hF
-  exact ⟨classifyAggCase_baseGroup_gens_length_le F base,
-    classifyAggCase_fixedBaseGroup_gens_length_le F base, hb_deg, hb_val, heq⟩
+        res.baseGroup.toSubgroupAt hb_deg hb_val = Psub ∧
+        match res.kind with
+        | .case3SmallSupp =>
+            2 * Nat.card {j : Fin base.length // 1 < Nat.card (MulAction.orbit Psub j)} <
+              base.length
+        | .case1Balanced =>
+            Perm.Certificates.IsAdmissibleColoredPartition Finset.univ (base.length / 2)
+              (Perm.Certificates.orbitColor Psub) (Perm.Certificates.orbitBlock Psub)
+        | .case2aGiant =>
+            ∃ (hPA : (BaseAction.mk res.baseGroup res.largeOrbit).Valid)
+              (hf_deg : res.fixedBaseGroup.deg = res.largeOrbit.length)
+              (hf_val : res.fixedBaseGroup.Valid),
+              res.fixedBaseGroup.toSubgroupAt hf_deg hf_val =
+                ((BaseAction.mk res.baseGroup res.largeOrbit).hom hPA).range ∧
+                alternatingGroup (Fin res.largeOrbit.length) ≤
+                  ((BaseAction.mk res.baseGroup res.largeOrbit).hom hPA).range
+        | .case2bNonGiant =>
+            ∃ (hPA : (BaseAction.mk res.baseGroup res.largeOrbit).Valid)
+              (hf_deg : res.fixedBaseGroup.deg =
+                res.largeOrbit.length - (res.transitivityDeg - 1))
+              (hf_val : res.fixedBaseGroup.Valid),
+              let PΦ := ((BaseAction.mk res.baseGroup res.largeOrbit).hom hPA).range
+              ¬ alternatingGroup (Fin res.largeOrbit.length) ≤ PΦ ∧
+                MulAction.IsMultiplyPretransitive PΦ (Fin res.largeOrbit.length)
+                  res.transitivityDeg ∧
+                ¬ MulAction.IsMultiplyPretransitive PΦ (Fin res.largeOrbit.length)
+                  (res.transitivityDeg + 1) ∧
+                (∀ τ ∈ res.fixedBaseGroup.toSubgroupAt hf_deg hf_val,
+                  ∃ σ ∈ PΦ, (∀ i : Fin res.largeOrbit.length,
+                      i.val < res.transitivityDeg - 1 → σ i = i) ∧
+                    ∀ x : Fin (res.largeOrbit.length - (res.transitivityDeg - 1)),
+                      (τ x).val + (res.transitivityDeg - 1) =
+                        (σ ⟨res.transitivityDeg - 1 + x.val, Nat.add_lt_of_lt_sub' x.isLt⟩).val) ∧
+                Cslib.Combinatorics.CoherentConfig.IsCoherent2
+                  (fun u v : Fin (res.largeOrbit.length - (res.transitivityDeg - 1)) =>
+                    orbitalColorOf res.fixedBaseGroup u.val v.val) := by
+  intro res Psub
+  obtain ⟨hb_deg, hb_val, heq, hcase⟩ := classifyAggCase_spec hF
+  refine ⟨classifyAggCase_baseGroup_gens_length_le F base,
+    classifyAggCase_fixedBaseGroup_gens_length_le F base, hb_deg, hb_val, heq, ?_⟩
+  cases hk : res.kind with
+  | case1Balanced =>
+      rw [hk] at hcase
+      exact hcase.2
+  | case2aGiant =>
+      rw [hk] at hcase
+      obtain ⟨-, -, -, -, hPA, hf_deg, hf_val, hf_eq, hgiant⟩ := hcase
+      exact ⟨hPA, hf_deg, hf_val, hf_eq, hgiant⟩
+  | case2bNonGiant =>
+      rw [hk] at hcase
+      obtain ⟨-, -, -, -, -, -, hPA, hf_deg, hf_val, hng, htr_d, hntr_d1, -, hlift, hcoh, -, -⟩ :=
+        hcase
+      exact ⟨hPA, hf_deg, hf_val, hng, htr_d, hntr_d1, hlift, hcoh⟩
+  | case3SmallSupp =>
+      rw [hk] at hcase
+      exact hcase
 
 /-! ### 5. External-module `ComputableInPolyTime` composition witnesses -/
 

@@ -73,10 +73,11 @@ and certifies generator-capped aggregation and Babai's 4-way aggregation case cl
   aggregation soundness.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Certificates.mem_aggSupport_iff`,
   `aggSupport_length_eq_card`, `orbitColorOf_eq`, `mem_orbitBlockOf_iff`, `orbitalColorOf_eq_iff`,
-  `orbitalColorOf_isCoherent2`, `toSubgroupAt_kernel_tail_action`,
-  `classifyAggCase_baseGroup_gens_length_le`, `classifyAggCase_fixedBaseGroup_gens_length_le`,
-  `classifyAggCase_spec`, `computableInPolyTime_classifyAggCase`: exact `Certificates.Aggregate`
-  bridges and polynomial-time certificates.
+  `orbitalColorOf_isCoherent2`, `toSubgroupAt_kernel_tail_action`, `restrictOrbit_spec`,
+  `classifyAggCase_case2b_coherent`, `classifyAggCase_baseGroup_gens_length_le`,
+  `classifyAggCase_fixedBaseGroup_gens_length_le`, `classifyAggCase_spec`,
+  `computableInPolyTime_classifyAggCase`: exact `Certificates.Aggregate` bridges and
+  polynomial-time certificates.
 
 ## References
 
@@ -217,11 +218,11 @@ theorem toSubgroup_aggregateCerts_le_autG {act : BaseAction} (hact : act.Valid) 
           (fun i => str.getD i.val 0)).map (act.group.toSubgroup hact.group_valid).subtype := by
   have hc : ∀ K ∈ certs, K.deg = act.group.deg ∧ K.Valid := fun K hK => by
     obtain ⟨_, hnd, hsub, hv⟩ := hver K hK
-    obtain ⟨hdeg, hval, -, -, -⟩ := verifyFullCert_sound hact hnd hsub hv
+    obtain ⟨hdeg, hval, -, -, -, -, -⟩ := verifyFullCert_sound hact hnd hsub hv
     exact ⟨hdeg, hval⟩
   refine ⟨aggregateCerts_valid hc, (toSubgroupAt_aggregateCerts_le_iff hc _).2 fun K hK => ?_⟩
   obtain ⟨_, hnd, hsub, hv⟩ := hver K hK
-  obtain ⟨_, _, _, hle, _⟩ := verifyFullCert_sound hact hnd hsub hv
+  obtain ⟨_, _, _, hle, -, -, -⟩ := verifyFullCert_sound hact hnd hsub hv
   exact hle
 
 /-- `aggregateStep` is computable in polynomial time. -/
@@ -671,14 +672,19 @@ theorem toSubgroupAt_kernel_tail_action {n d : ℕ} {P : PermGroupGen} (hP_deg :
     rw [hK_eq, StringIso.mem_pointwiseStab] at hσK
     exact ⟨_, hσK.1, hσK.2, hact_rel σ₀⟩
 
-private theorem restrictOrbit_props {m : ℕ} {P : PermGroupGen} (hP_deg : P.deg = m)
+/-- **Orbit-restriction bridge:** for any valid `PermGroupGen` `P` of degree `m` and any orbit
+`orb ∈ orbits P (List.range m)`, `orb` is duplicate-free and in-range, `(BaseAction.mk P orb).Valid`
+holds, `orb` coincides with `MulAction.orbit (P.toSubgroupAt hP_deg hP) γ` for some `γ : Fin m`,
+`restrictGroup orb P` generates `PΦ := ((BaseAction.mk P orb).hom hPA).range`, and `PΦ` acts
+transitively on `Fin orb.length`. -/
+theorem restrictOrbit_spec {m : ℕ} {P : PermGroupGen} (hP_deg : P.deg = m)
     (hP : P.Valid) {orb : List ℕ} (horb : orb ∈ orbits P (List.range m)) :
     orb.Nodup ∧ (∀ u ∈ orb, u < m) ∧
     ∃ (hPA : (BaseAction.mk P orb).Valid) (γ : Fin m),
       (∀ u : Fin m, u.val ∈ orb ↔ u ∈ MulAction.orbit (P.toSubgroupAt hP_deg hP) γ) ∧
-      MulAction.IsPretransitive
-        ((restrictGroup orb P).toSubgroupAt (restrictGroup_deg orb P)
-          (generate_valid hPA.restrictGroupRaw_valid)) (Fin orb.length) := by
+      (restrictGroup orb P).toSubgroupAt (restrictGroup_deg orb P)
+          (generate_valid hPA.restrictGroupRaw_valid) = ((BaseAction.mk P orb).hom hPA).range ∧
+      MulAction.IsPretransitive ((BaseAction.mk P orb).hom hPA).range (Fin orb.length) := by
   subst hP_deg
   have hpart := isOrbitPartition_iff.1 (by
     simpa only [PermGroupGen.toSubgroupAt_rfl] using orbits_range_spec rfl hP)
@@ -695,15 +701,17 @@ private theorem restrictOrbit_props {m : ℕ} {P : PermGroupGen} (hP_deg : P.deg
     simpa only [FinPerm.toPermAt_apply] using (hmem _).2
       ⟨⟨_, (P.toSubgroup hP).mul_mem (P.mem_toSubgroup_of_mem_gens hP hg) hτ⟩,
         congrArg (g.toPermAt (hP g hg).1 (hP g hg).2) hτu⟩⟩
-  refine ⟨hnd, hlt, hPA, ⟨u₀, hlt u₀ hu₀⟩,
-    fun u => by rw [PermGroupGen.toSubgroupAt_rfl]; exact hmem u, ⟨fun i j => ?_⟩⟩
-  let fi (k : Fin orb.length) : Fin P.deg := ⟨orb[k.val], hlt _ (List.getElem_mem k.isLt)⟩
-  obtain ⟨σ, hσij⟩ := MulAction.mem_orbit_iff.1 ((MulAction.orbit_eq_iff.2
-    ((hmem (fi i)).1 (List.getElem_mem i.isLt))).symm ▸ (hmem (fi j)).1 (List.getElem_mem j.isLt))
-  refine ⟨⟨(BaseAction.mk P orb).hom hPA σ,
-      (toSubgroupAt_generate (G := restrictGroupRaw orb P) (restrictGroupRaw_deg orb P)
-        hPA.restrictGroupRaw_valid).symm ▸ (BaseAction.range_hom_eq ⟨P, orb⟩ hPA ▸ ⟨σ, rfl⟩)⟩,
-    Fin.ext (hnd.getElem_inj_iff.1 (by
+  have hPorb_eq : (restrictGroup orb P).toSubgroupAt (restrictGroup_deg orb P)
+      (generate_valid hPA.restrictGroupRaw_valid) = ((BaseAction.mk P orb).hom hPA).range :=
+    (toSubgroupAt_generate (restrictGroupRaw_deg orb P) hPA.restrictGroupRaw_valid).trans
+      (BaseAction.range_hom_eq ⟨P, orb⟩ hPA).symm
+  refine ⟨hnd, hlt, hPA, ⟨u₀, hlt u₀ hu₀⟩, fun u => ?_, hPorb_eq, ⟨fun i j => ?_⟩⟩
+  · rw [PermGroupGen.toSubgroupAt_rfl]
+    exact hmem u
+  · let fi (k : Fin orb.length) : Fin P.deg := ⟨orb[k.val], hlt _ (List.getElem_mem k.isLt)⟩
+    obtain ⟨σ, hσij⟩ := MulAction.mem_orbit_iff.1 ((MulAction.orbit_eq_iff.2
+      ((hmem (fi i)).1 (List.getElem_mem i.isLt))).symm ▸ (hmem (fi j)).1 (List.getElem_mem j.isLt))
+    refine ⟨⟨(BaseAction.mk P orb).hom hPA σ, ⟨σ, rfl⟩⟩, Fin.ext (hnd.getElem_inj_iff.1 (by
       have hact := BaseAction.hom_apply_getD ⟨P, orb⟩ hPA σ i
       rwa [show (windowReindex hPA.base_nodup hPA.base_lt i).val = fi i from
         Fin.ext (windowReindex_val ..),
@@ -731,29 +739,49 @@ private theorem classifyAggCase_case1_valid {m : ℕ} {P : PermGroupGen} (hP_deg
         fun u => by rw [(hpart.2 o ho).2 γ hγo u, PermGroupGen.toSubgroupAt_rfl,
           mem_orbitPoints_iff P hP γ.isLt u]).length_eq.trans
         (orbitPoints_length_eq_card rfl hP γ.isLt)
-    rw [Fintype.card_fin]; omega
+    rw [Fintype.card_fin]
+    omega
 
-private theorem classifyAggCase_case2b_coherent {k : ℕ} {Porb : PermGroupGen}
+/-- **Case 2b non-giant coherent-configuration reduction:** for any valid transitive non-giant
+group `Porb` on `Fin k` with `d := transitivityDegree Porb`, we have `1 ≤ d`, `d + 2 ≤ k`,
+`¬ alternatingGroup (Fin k) ≤ Porb`, exact `d`-transitivity (and failure of `(d + 1)`-transitivity),
+and the `(d - 1)`-point-fixed tail group `Q := restrictGroup ... (kernel Porb (List.range (d - 1)))`
+satisfies the exact tail-stabilizer correspondence with `Porb` while inducing a homogeneous
+non-clique classical coherent configuration `orbitalColorOf Q`. -/
+theorem classifyAggCase_case2b_coherent {k : ℕ} {Porb : PermGroupGen}
     (hPorb_deg : Porb.deg = k) (hPorb_val : Porb.Valid)
     (htr : MulAction.IsPretransitive (Porb.toSubgroupAt hPorb_deg hPorb_val) (Fin k))
     (hng : Giant.isGiant Porb ≠ true) :
+    let PΦ := Porb.toSubgroupAt hPorb_deg hPorb_val
     let d := transitivityDegree Porb
     let Q := restrictGroup ((List.range (k - (d - 1))).map ((d - 1) + ·))
       (kernel Porb (List.range (d - 1)))
-    1 ≤ d ∧ d + 2 ≤ k ∧ Q.deg = k - (d - 1) ∧ Q.Valid ∧
-      let c : Fin (k - (d - 1)) → Fin (k - (d - 1)) → ℕ := fun u v => orbitalColorOf Q u.val v.val
-      Cslib.Combinatorics.CoherentConfig.IsCoherent2 c ∧ (∀ x y, c x x = c y y) ∧
-        ∃ u v u' v', u ≠ v ∧ u' ≠ v' ∧ c u v ≠ c u' v' := by
-  intro d Q
+    1 ≤ d ∧ d + 2 ≤ k ∧ ¬ alternatingGroup (Fin k) ≤ PΦ ∧
+      MulAction.IsMultiplyPretransitive PΦ (Fin k) d ∧
+      ¬ MulAction.IsMultiplyPretransitive PΦ (Fin k) (d + 1) ∧
+      ∃ (hQ_deg : Q.deg = k - (d - 1)) (hQ_val : Q.Valid),
+        (∀ σ ∈ PΦ, (∀ i : Fin k, i.val < d - 1 → σ i = i) →
+          ∃ τ ∈ Q.toSubgroupAt hQ_deg hQ_val,
+            ∀ x : Fin (k - (d - 1)), (τ x).val + (d - 1) = (σ ⟨d - 1 + x.val, by omega⟩).val) ∧
+        (∀ τ ∈ Q.toSubgroupAt hQ_deg hQ_val,
+          ∃ σ ∈ PΦ, (∀ i : Fin k, i.val < d - 1 → σ i = i) ∧
+            ∀ x : Fin (k - (d - 1)), (τ x).val + (d - 1) = (σ ⟨d - 1 + x.val, by omega⟩).val) ∧
+        let c : Fin (k - (d - 1)) → Fin (k - (d - 1)) → ℕ :=
+          fun u v => orbitalColorOf Q u.val v.val
+        Cslib.Combinatorics.CoherentConfig.IsCoherent2 c ∧ (∀ x y, c x x = c y y) ∧
+          ∃ u v u' v', u ≠ v ∧ u' ≠ v' ∧ c u v ≠ c u' v' := by
+  intro PΦ d Q
   have hd_spec := transitivityDegree_spec hPorb_deg hPorb_val
-  have hd_le2 := transitivityDegree_add_two_le_of_not_giant hPorb_deg hPorb_val
-    fun h => hng ((Giant.isGiant_eq_true_iff hPorb_deg hPorb_val).2 h)
+  have hnot_giant : ¬ alternatingGroup (Fin k) ≤ PΦ := fun h =>
+    hng ((Giant.isGiant_eq_true_iff hPorb_deg hPorb_val).2 h)
+  have hd_le2 := transitivityDegree_add_two_le_of_not_giant hPorb_deg hPorb_val hnot_giant
   have hd1 : 1 ≤ d := Nat.pos_of_ne_zero fun h0 =>
     hd_spec.2 (by omega) (by simpa only [d, h0] using MulAction.is_one_pretransitive_iff.2 htr)
   have hP_step := (isMultiplyPretransitive_iff_stepwise _ (by omega)).1 hd_spec.1
   obtain ⟨hQ_deg, hQ_val, hQ_mem, hQ_lift⟩ :=
     toSubgroupAt_kernel_tail_action (d := d) hPorb_deg hPorb_val (by omega)
-  refine ⟨hd1, hd_le2, hQ_deg, hQ_val, orbitalColorOf_isCoherent2 hQ_deg hQ_val ?_ ?_⟩
+  refine ⟨hd1, hd_le2, hnot_giant, hd_spec.1, hd_spec.2 (by omega), hQ_deg, hQ_val, hQ_mem,
+    hQ_lift, orbitalColorOf_isCoherent2 hQ_deg hQ_val ?_ ?_⟩
   · rw [← MulAction.is_one_pretransitive_iff, isMultiplyPretransitive_iff_stepwise _ (by omega)]
     intro i hi j _
     obtain rfl : i = 0 := by omega
@@ -762,7 +790,8 @@ private theorem classifyAggCase_case2b_coherent {k : ℕ} {Porb : PermGroupGen}
     obtain ⟨τ, hτQ, hτeq⟩ := hQ_mem σ hσP hσfix
     refine ⟨τ, hτQ, fun _ hr => absurd hr (by omega), Fin.ext ?_⟩
     have h0 := hτeq ⟨0, by omega⟩
-    simp only [Nat.add_zero, hσeq] at h0; omega
+    simp only [Nat.add_zero, hσeq] at h0
+    omega
   · refine fun h2 => hd_spec.2 (by omega) <| (isMultiplyPretransitive_iff_stepwise _ (by omega)).2
       fun i hi j hij => (lt_or_ge i d).elim (hP_step i · j hij) fun hid => ?_
     obtain ⟨τ, hτQ, hτ0, hτ1⟩ := (isMultiplyPretransitive_iff_stepwise _ (by omega)).1 h2 1
@@ -773,18 +802,22 @@ private theorem classifyAggCase_case2b_coherent {k : ℕ} {Porb : PermGroupGen}
     · have h0 := hσeq ⟨0, by omega⟩
       rw [hτ0 ⟨0, by omega⟩ Nat.zero_lt_one,
         show (⟨d - 1 + 0, by omega⟩ : Fin k) = r from Fin.ext (by dsimp only; omega)] at h0
-      dsimp only at h0 ⊢; omega
+      dsimp only at h0 ⊢
+      omega
     · have h1 := hσeq ⟨1, by omega⟩
       rw [hτ1, show (⟨d - 1 + 1, by omega⟩ : Fin k) = ⟨i, by omega⟩ from
         Fin.ext (by dsimp only; omega)] at h1
-      dsimp only at h1 ⊢; omega
+      dsimp only at h1 ⊢
+      omega
 
 /-- **Master 4-way aggregation classification bridge:** for any valid `BaseAction` `(F, base)`,
-`classifyAggCase F base` returns `baseGroup` denoting `P := ((BaseAction.mk F base).hom hF).range`
-with `≤ base.length ^ 2` generators and satisfies the exact `Perm.Certificates.Aggregate`
-postcondition for each of Cases 1, 2a, 2b, and 3 (including the Case 1 admissible partition and the
-Case 2b homogeneous non-clique classical coherent orbital coloring
-`orbitalColorOf res.fixedBaseGroup`). -/
+`classifyAggCase F base` returns `baseGroup` denoting
+`Psub := ((BaseAction.mk F base).hom hF).range` with `≤ base.length ^ 2` generators and satisfies
+the exact `Perm.Certificates.Aggregate` postcondition for each of Cases 1, 2a, 2b, and 3, exposing
+the orbit-action group `PΦ := ((BaseAction.mk res.baseGroup res.largeOrbit).hom hPA).range` in
+Cases 2a and 2b (equated with `res.fixedBaseGroup` in Case 2a, and linked by exact transitivity
+degree, non-giantness, tail-stabilizer correspondence, and homogeneous non-clique coherent orbital
+coloring in Case 2b). -/
 theorem classifyAggCase_spec {F : PermGroupGen} {base : List ℕ}
     (hF : (BaseAction.mk F base).Valid) :
     let res := classifyAggCase F base
@@ -804,24 +837,47 @@ theorem classifyAggCase_spec {F : PermGroupGen} {base : List ℕ}
             base.length < 2 * res.largeOrbit.length ∧
             (∃ γ : Fin base.length,
               ∀ u : Fin base.length, u.val ∈ res.largeOrbit ↔ u ∈ MulAction.orbit Psub γ) ∧
-            ∃ (hf_deg : res.fixedBaseGroup.deg = res.largeOrbit.length)
+            ∃ (hPA : (BaseAction.mk res.baseGroup res.largeOrbit).Valid)
+              (hf_deg : res.fixedBaseGroup.deg = res.largeOrbit.length)
               (hf_val : res.fixedBaseGroup.Valid),
-              alternatingGroup (Fin res.largeOrbit.length) ≤
-                res.fixedBaseGroup.toSubgroupAt hf_deg hf_val
+              let PΦ := ((BaseAction.mk res.baseGroup res.largeOrbit).hom hPA).range
+              res.fixedBaseGroup.toSubgroupAt hf_deg hf_val = PΦ ∧
+                alternatingGroup (Fin res.largeOrbit.length) ≤ PΦ
       | .case2bNonGiant =>
           res.largeOrbit.Nodup ∧ (∀ u ∈ res.largeOrbit, u < base.length) ∧
             base.length < 2 * res.largeOrbit.length ∧
             1 ≤ res.transitivityDeg ∧ res.transitivityDeg + 2 ≤ res.largeOrbit.length ∧
             (∃ γ : Fin base.length,
               ∀ u : Fin base.length, u.val ∈ res.largeOrbit ↔ u ∈ MulAction.orbit Psub γ) ∧
-            res.fixedBaseGroup.deg = res.largeOrbit.length - (res.transitivityDeg - 1) ∧
-            res.fixedBaseGroup.Valid ∧
-              let c : Fin (res.largeOrbit.length - (res.transitivityDeg - 1)) →
-                  Fin (res.largeOrbit.length - (res.transitivityDeg - 1)) → ℕ :=
-                fun u v => orbitalColorOf res.fixedBaseGroup u.val v.val
-              Cslib.Combinatorics.CoherentConfig.IsCoherent2 c ∧ (∀ x y, c x x = c y y) ∧
-                ∃ u v u' v', u ≠ v ∧ u' ≠ v' ∧ c u v ≠ c u' v' := by
-  dsimp only; generalize hres : classifyAggCase F base = res
+            ∃ (hPA : (BaseAction.mk res.baseGroup res.largeOrbit).Valid)
+              (hf_deg : res.fixedBaseGroup.deg =
+                res.largeOrbit.length - (res.transitivityDeg - 1))
+              (hf_val : res.fixedBaseGroup.Valid),
+              let PΦ := ((BaseAction.mk res.baseGroup res.largeOrbit).hom hPA).range
+              ¬ alternatingGroup (Fin res.largeOrbit.length) ≤ PΦ ∧
+                MulAction.IsMultiplyPretransitive PΦ (Fin res.largeOrbit.length)
+                  res.transitivityDeg ∧
+                ¬ MulAction.IsMultiplyPretransitive PΦ (Fin res.largeOrbit.length)
+                  (res.transitivityDeg + 1) ∧
+                (∀ σ ∈ PΦ, (∀ i : Fin res.largeOrbit.length,
+                    i.val < res.transitivityDeg - 1 → σ i = i) →
+                  ∃ τ ∈ res.fixedBaseGroup.toSubgroupAt hf_deg hf_val,
+                    ∀ x : Fin (res.largeOrbit.length - (res.transitivityDeg - 1)),
+                      (τ x).val + (res.transitivityDeg - 1) =
+                        (σ ⟨res.transitivityDeg - 1 + x.val, Nat.add_lt_of_lt_sub' x.isLt⟩).val) ∧
+                (∀ τ ∈ res.fixedBaseGroup.toSubgroupAt hf_deg hf_val,
+                  ∃ σ ∈ PΦ, (∀ i : Fin res.largeOrbit.length,
+                      i.val < res.transitivityDeg - 1 → σ i = i) ∧
+                    ∀ x : Fin (res.largeOrbit.length - (res.transitivityDeg - 1)),
+                      (τ x).val + (res.transitivityDeg - 1) =
+                        (σ ⟨res.transitivityDeg - 1 + x.val, Nat.add_lt_of_lt_sub' x.isLt⟩).val) ∧
+                let c : Fin (res.largeOrbit.length - (res.transitivityDeg - 1)) →
+                    Fin (res.largeOrbit.length - (res.transitivityDeg - 1)) → ℕ :=
+                  fun u v => orbitalColorOf res.fixedBaseGroup u.val v.val
+                Cslib.Combinatorics.CoherentConfig.IsCoherent2 c ∧ (∀ x y, c x x = c y y) ∧
+                  ∃ u v u' v', u ≠ v ∧ u' ≠ v' ∧ c u v ≠ c u' v' := by
+  dsimp only
+  generalize hres : classifyAggCase F base = res
   dsimp only [classifyAggCase] at hres
   set P := restrictGroup base F
   have hP_deg : P.deg = base.length := restrictGroup_deg base F
@@ -833,11 +889,13 @@ theorem classifyAggCase_spec {F : PermGroupGen} {base : List ℕ}
   set bigOrbs := (orbits P (List.range base.length)).filter fun o =>
     decide (base.length < 2 * o.length)
   by_cases h3 : decide (2 * (aggSupport P).length < base.length) = true
-  · simp only [h3, ↓reduceIte] at hres; subst hres
+  · simp only [h3, ↓reduceIte] at hres
+    subst hres
     exact ⟨hP_deg, hP_val, hP_eq, hsupp_len ▸ of_decide_eq_true h3⟩
   · simp only [h3, Bool.false_eq_true, ↓reduceIte] at hres
     by_cases h1 : bigOrbs.isEmpty = true
-    · simp only [h1, ↓reduceIte] at hres; subst hres
+    · simp only [h1, ↓reduceIte] at hres
+      subst hres
       have hge := Nat.le_of_not_lt (hsupp_len ▸ of_decide_eq_false (Bool.eq_false_iff.2 h3))
       exact ⟨hP_deg, hP_val, hP_eq, hge,
         hP_eq ▸ classifyAggCase_case1_valid hP_deg hP_val (hP_eq.symm ▸ hge) h1⟩
@@ -845,17 +903,22 @@ theorem classifyAggCase_spec {F : PermGroupGen} {base : List ℕ}
       obtain ⟨horb_mem, hbig_len⟩ := List.mem_filter.1 (List.getD_eq_getElem bigOrbs []
         (List.length_pos_of_ne_nil (List.isEmpty_eq_false_iff.1 (Bool.eq_false_iff.2 h1))) ▸
           List.getElem_mem _)
-      obtain ⟨hnd, hlt, hPA, γ, hγ, htr⟩ := restrictOrbit_props hP_deg hP_val horb_mem
+      obtain ⟨hnd, hlt, hPA, γ, hγ, hPorb_eq, htr⟩ := restrictOrbit_spec hP_deg hP_val horb_mem
       by_cases hg : Giant.isGiant (restrictGroup (bigOrbs.getD 0 []) P) = true
-      · simp only [hg, ↓reduceIte] at hres; subst hres
+      · simp only [hg, ↓reduceIte] at hres
+        subst hres
         exact ⟨hP_deg, hP_val, hP_eq, hnd, hlt, of_decide_eq_true hbig_len,
-          ⟨γ, fun u => hP_eq ▸ hγ u⟩, restrictGroup_deg _ P,
-          generate_valid hPA.restrictGroupRaw_valid, (Giant.isGiant_eq_true_iff _ _).1 hg⟩
-      · simp only [hg, Bool.false_eq_true, ↓reduceIte] at hres; subst hres
-        obtain ⟨hd1, hd_le2, hQ_deg, hQ_val, hcoh⟩ := classifyAggCase_case2b_coherent
-          (restrictGroup_deg _ P) (generate_valid hPA.restrictGroupRaw_valid) htr hg
+          ⟨γ, fun u => hP_eq ▸ hγ u⟩, hPA, restrictGroup_deg _ P,
+          generate_valid hPA.restrictGroupRaw_valid, hPorb_eq,
+          hPorb_eq ▸ (Giant.isGiant_eq_true_iff _ _).1 hg⟩
+      · simp only [hg, Bool.false_eq_true, ↓reduceIte] at hres
+        subst hres
+        obtain ⟨hd1, hd_le2, hngP, hd_tr, hd_ntr, hQ_deg, hQ_val, hQ_mem, hQ_lift, hcoh⟩ :=
+          classifyAggCase_case2b_coherent (restrictGroup_deg _ P)
+            (generate_valid hPA.restrictGroupRaw_valid) (hPorb_eq.symm ▸ htr) hg
         exact ⟨hP_deg, hP_val, hP_eq, hnd, hlt, of_decide_eq_true hbig_len, hd1, hd_le2,
-          ⟨γ, fun u => hP_eq ▸ hγ u⟩, hQ_deg, hQ_val, hcoh⟩
+          ⟨γ, fun u => hP_eq ▸ hγ u⟩, hPA, hQ_deg, hQ_val, hPorb_eq ▸ hngP, hPorb_eq ▸ hd_tr,
+          hPorb_eq ▸ hd_ntr, hPorb_eq ▸ hQ_mem, hPorb_eq ▸ hQ_lift, hcoh⟩
 
 /-- `aggSupport` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_aggSupport {γ : Type} {encIn : γ ↪ List Bool}
