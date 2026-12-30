@@ -490,9 +490,11 @@ variable (F : DecodablePrimeOrderGroupFamily) (dd : Decoder F.encDesc)
     (VOPRFRealNetQ F) (VOPRFRealNetR F) Q R}
 include hgen hout
 
-/-- **Sampled push closeness without steadiness:** lifts
+/-- Conditional sampled push-closeness step without steadiness: lifts
 `close_voprfSampled_of_gapCDH_of_oneMoreGapDH_of_cost` for strict-PPT request-cost-bounded (possibly
-non-steady) `A` and `Z`, under exact per-corruption premises and explicit `bZ`, `tA`. -/
+non-steady) `A` and `Z`, with explicit `bZ` and `tA`. Per-corruption premises: `{0, 1}`
+unconditional, `{0}` negligible expected inverse group order, `∅` `GapCDH`, and `{1}`
+`DecodablePrimeOrderGroupFamily.OneMoreGapDH` (novel to this library); not a cited result. -/
 -- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem close_voprfSampled_typedPush_of_gapCDH_oneMoreGapDH_of_cost
     {Z : Environment 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) Q R}
@@ -522,9 +524,12 @@ variable (scope : Finset (Fin 2) → Prop)
   (ha : SteadyAdversaryAdmissible (voprfRealNetPort F dd) control A)
 include ha
 
-/-- **Execution-capped push realization with exact per-corruption premises:** carries every
-`voprfExecCutSource` test into `Computational.Profile.execCut` under
-`compSim (voprfSimSampled F out) A` with closeness at `ucPullBridgeFuel (bZ κ z) (tA κ * 2)`. -/
+/-- Conditional execution-capped push-realization step with exact per-corruption premises: carries
+every `voprfExecCutSource` test into `Computational.Profile.execCut` under
+`compSim (voprfSimSampled F out) A` with closeness at `ucPullBridgeFuel (bZ κ z) (tA κ * 2)`.
+Per-corruption premises: `{0, 1}` unconditional, negligible expected inverse group order when
+`scope {0}`, `GapCDH` when `scope ∅`, and `DecodablePrimeOrderGroupFamily.OneMoreGapDH` (novel to
+this library) when `scope {1}`; not a cited result. -/
 -- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem voprfSampled_typedPush_execCut_of_gapCDH_oneMoreGapDH
     (hInv : scope {0} → Negligible fun κ => (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
@@ -568,8 +573,10 @@ theorem voprfSampled_typedPush_execCut_of_gapCDH (hscope : ¬ scope {1})
   voprfSampled_typedPush_execCut_of_gapCDH_oneMoreGapDH F dd hgen hout control scope ha
     (fun _ => hGap.cdh.negligible_expected_inv_order) (fun _ => hGap) (fun h => (hscope h).elim)
 
-/-- **Execution-capped push realization under `OneMoreGapDH`** for any static corruption policy
-(including `fun _ => True`), deriving `GapCDH` and negligible expected inverse group order. -/
+/-- Conditional execution-capped push-realization step under
+`DecodablePrimeOrderGroupFamily.OneMoreGapDH` (novel to this library) for any static corruption
+policy `scope` (including `fun _ => True`), deriving `GapCDH` and negligible expected inverse
+group order from `OneMoreGapDH`; not a cited result. -/
 theorem voprfSampled_typedPush_execCut_of_oneMoreGapDH
     (hOM : F.OneMoreGapDH (fun κ => (gen κ).eval)) :
     let tgt := Computational.Profile.execCut (voprfPartyPort F dd) (voprfBackPort F dd) control
@@ -589,8 +596,11 @@ theorem voprfSampled_typedPush_execCut_of_oneMoreGapDH
 
 end Steady
 
-/-- **Dummy-adversary execution-capped push realization against bare `voprfSimSampled`:** derives a
-polynomial-time computable query bound `B` directly from `HasPolyRequestCost` (`tA = 1`). -/
+/-- Conditional dummy-adversary execution-capped push-realization step against bare
+`voprfSimSampled`: derives a polynomial-time computable query bound `B` directly from
+`HasPolyRequestCost` (`tA = 1`). Per-corruption premises: `{0, 1}` unconditional, `{0}` negligible
+expected inverse group order, `∅` `GapCDH`, and `{1}`
+`DecodablePrimeOrderGroupFamily.OneMoreGapDH` (novel to this library); not a cited result. -/
 -- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem voprfSampled_typedPush_dummy_execCut_of_gapCDH_oneMoreGapDH (C : Finset (Fin 2))
     (hInv : C = {0} → Negligible fun κ => (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
