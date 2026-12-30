@@ -154,18 +154,19 @@ section BackgroundMixture
 variable {D R : Type*}
 
 /-- **Pure differential privacy via background mixture** ([BalcerVadhan2018, §3, Algorithm 3.1 and
-Lemma 3.2 Part (i), eq. (1), p. 12]): if `M` is `(ε, 0)`-private (`0 ≤ ε`), `M'` is within
-statistical distance `δ` of `M` on every input, `bg` assigns probability at least `pmin` to every
-output `r`, and `δ ≤ ((exp ε - 1) / (exp ε + 1)) · (γ / (1 - γ)) · pmin` for `γ ∈ [0, 1)`, then
-releasing `bg` with probability `γ` and `M' x` with probability `1 - γ` is `(ε, 0)`-private. -/
+Lemma 3.2 Part (i), eq. (1), p. 12]): if `M` is `(ε, 0)`-private, `M'` is within statistical
+distance `δ` of `M` on every input, `bg` assigns probability at least `pmin` to every output `r`,
+and `δ ≤ ((exp ε - 1) / (exp ε + 1)) · (γ / (1 - γ)) · pmin` for `γ ∈ [0, 1)`, then releasing `bg`
+with probability `γ` and `M' x` with probability `1 - γ` is `(ε, 0)`-private. -/
 theorem DifferentiallyPrivate.mix_of_closeTo {Adj : D → D → Prop} {M M' : D → PMF R}
     {bg : PMF R} {ε δ pmin : ℝ} {γ : I}
-    (hM : DifferentiallyPrivate Adj M ε 0) (hε : 0 ≤ ε) (hγ : (γ : ℝ) < 1)
+    (hM : DifferentiallyPrivate Adj M ε 0) (hγ : (γ : ℝ) < 1)
     (hclose : ∀ x, Probability.CloseTo (M x) (M' x) (ENNReal.ofReal δ))
     (hpmin : ∀ r, ENNReal.ofReal pmin ≤ bg r)
     (hδ : δ ≤ (Real.exp ε - 1) / (Real.exp ε + 1) * ((γ : ℝ) / (1 - γ)) * pmin) :
     DifferentiallyPrivate Adj (fun x => Probability.PMF.mix γ bg (M' x)) ε 0 := by
   refine DifferentiallyPrivate.of_apply_le fun x y hxy r => ?_
+  have hε : 0 ≤ ε := nonneg_of_apply_le_exp_mul (DifferentiallyPrivate.iff_apply_le.mp hM hxy)
   have h1γ_pos : 0 < 1 - (γ : ℝ) := sub_pos.mpr hγ
   have hexp_pos : 0 < Real.exp ε := Real.exp_pos ε
   have hden_pos : 0 < Real.exp ε + 1 := by linarith
@@ -610,7 +611,7 @@ theorem basicHistogram_perQuery_accuracy {n : ℕ} (hn : Fintype.card ι ≤ n)
   rw [hpre, ← PMF.toOuterMeasure_map_apply, basicHistogram, Probability.PMF.piFintype_map_eval]
   exact hacc (rowCount D x.val) ((rowCount_le_card D x.val).trans hn)
 
-/-- **Simultaneous accuracy of `basicHistogram` (sharp independent-product bound)**
+/-- **Simultaneous accuracy of `basicHistogram` (independent-product bound)**
 ([BalcerVadhan2018, §5.1, Theorem 5.2 Part (iii), pp. 21–22]): if `M` has `(a, β)`-accuracy on
 `{0, ..., n}` (`β ≤ 1`), then all bins in `A` are simultaneously within error `a` with probability
 at least `(1 - β) ^ |A|`. -/
@@ -660,6 +661,21 @@ independently to every bin `x : X`, producing histograms with integer counts in 
 noncomputable def boundedGeometricHistogram [Fintype X] (ε : ℝ) (hε : 0 < ε) (D : ι → X) :
     PMF (Histogram X) :=
   Probability.PMF.piFintype fun x : X => boundedGeometric (Fintype.card ι) ε hε (rowCount D x)
+
+/-- Defining product equation for `boundedGeometricHistogram`. -/
+theorem boundedGeometricHistogram_eq_piFintype [Fintype X] (ε : ℝ) (hε : 0 < ε) (D : ι → X) :
+    boundedGeometricHistogram ε hε D =
+      Probability.PMF.piFintype fun x : X =>
+        boundedGeometric (Fintype.card ι) ε hε (rowCount D x) := by
+  rfl
+
+/-- Pointwise mass of `boundedGeometricHistogram`: the product of single-bin bounded geometric
+masses across all `x : X`. -/
+theorem boundedGeometricHistogram_apply [Fintype X] (ε : ℝ) (hε : 0 < ε) (D : ι → X)
+    (h : Histogram X) :
+    boundedGeometricHistogram ε hε D h =
+      ∏ x : X, boundedGeometric (Fintype.card ι) ε hε (rowCount D x) (h x) := by
+  rw [boundedGeometricHistogram_eq_piFintype, Probability.PMF.piFintype_apply]
 
 /-- `boundedGeometricHistogram` is `basicHistogram` on `A = Finset.univ` after forgetting subtype
 membership. -/
@@ -1428,7 +1444,7 @@ private example {M M' : Bool → PMF Bool}
     DifferentiallyPrivate (fun _ _ => True)
       (fun x => Probability.PMF.mix ⟨1 / 2, by norm_num, by norm_num⟩
         (Probability.PMF.coin ⟨1 / 2, by norm_num, by norm_num⟩) (M' x)) 1 0 := by
-  refine hM.mix_of_closeTo (pmin := 1 / 2) (by norm_num) (by norm_num) hclose ?_ ?_
+  refine hM.mix_of_closeTo (pmin := 1 / 2) (by norm_num) hclose ?_ ?_
   · intro r
     cases r
     · simp only [Probability.PMF.coin_apply, Bool.false_eq_true, ↓reduceIte]

@@ -19,7 +19,7 @@ register_result "balcer-vadhan-2018-finite-histograms" where
   topic := "differential privacy"
   sources := [
     { paper := BalcerVadhan2018,
-      theorem := "Lemma 3.2 Part (i), Theorem 4.6, Theorem 5.2 Parts (i)–(iii), and \
+      theorem := "Lemma 2.3, Lemma 3.2 Part (i), Theorem 4.6, Theorem 5.2 Parts (i)–(iii), and \
         Theorems 7.1–7.2 (Theorem 1.5)",
       locator := "arXiv:1709.05396v3 (Dec 24, 2018 / Jan 17, 2019), §1 p. 5, §2.1 p. 7, \
         §3 p. 12, §4 pp. 13–15, §5.1 pp. 21–23, §7 pp. 39–40" }
