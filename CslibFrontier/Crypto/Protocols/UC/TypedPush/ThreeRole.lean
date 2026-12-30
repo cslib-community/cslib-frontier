@@ -38,10 +38,14 @@ types or type-incompatible wiring definitions.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_initSystem_execSystem`: initialization distribution of
+  `execSystem P A Z`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_pushWiring_proto_netQuery_from_adv`,
   `Cslib.Crypto.Protocols.UC.TypedPush.support_pushWiring_proto_partyQuery_from_env`: multi-step
   port-capability isolation showing `.proto`'s `.netQuery` tokens come only from `.adv` and
   `.partyQuery` tokens come only from the environment, pinpointing the exact last `wireLog` entry.
+* `Cslib.Crypto.Protocols.UC.TypedPush.sysState_eq_of_roles`: extensionality for `SystemState` over
+  `PushRole` from equality of the environment, `.adv`, and `.proto` states.
 
 ## References
 
@@ -185,6 +189,26 @@ environment `Z`. -/
     | .proto => P
   wiring := pushWiring PIn POut AIn AOut NIn NOut
 
+/-- Initialization distribution of a three-role `execSystem P A Z`. -/
+theorem eval_initSystem_execSystem {PIn POut AIn AOut NIn NOut : Type}
+    (P : PushComponent (pushProtoSig PIn POut NIn NOut))
+    (A : PushComponent (pushAdvSig AIn AOut NIn NOut))
+    (Z : EnvComponent (pushEnvSig PIn POut AIn AOut)) :
+    (initSystem (execSystem P A Z)).eval =
+      Z.init.eval.bind fun sE => A.init.eval.bind fun sA => P.init.eval.map fun sP =>
+        SystemState.mk sE (fun i => PushRole.casesOn i sA sP) := by
+  rw [eval_initSystem]
+  dsimp only [FinEnum.equiv, execSystem]
+  simp only [pushRoleEquivFin2, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk,
+    OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, Fin.succ_zero_eq_one]
+  refine congrArg Z.init.eval.bind (funext fun sE =>
+    congrArg A.init.eval.bind (funext fun sA =>
+      congrArg (PMF.map · P.init.eval) (funext fun sP => ?_)))
+  congr 1
+  funext i
+  cases i <;> rfl
+
 /-- **Multi-step network-port isolation**: for *any* environment and component implementations
 wired by `pushWiring`, whenever `.proto` receives a `.netQuery` token during `runFull`, the most
 recent emission in `wireLog` is `.fromNode .adv .netQuery nq`. -/
@@ -224,5 +248,18 @@ theorem support_pushWiring_proto_partyQuery_from_env {PIn POut AIn AOut NIn NOut
   · cases p <;> cases hetok
     exact hlast
   · cases src <;> cases p <;> cases hetok
+
+/-- Two `SystemState`s of a three-role (`PushRole`) `TypedSystem` agree whenever their environment,
+`.adv`, and `.proto` states agree. -/
+theorem sysState_eq_of_roles {envSig : PortSig} {nodeSig : PushRole → PortSig}
+    {S : TypedSystem envSig nodeSig} {e₁ e₂ : S.env.State} {n₁ n₂ : ∀ i, (S.comp i).State}
+    (he : e₁ = e₂) (ha : n₁ .adv = n₂ .adv) (hp : n₁ .proto = n₂ .proto) :
+    SystemState.mk e₁ n₁ = SystemState.mk e₂ n₂ := by
+  cases he
+  congr 1
+  funext i
+  cases i
+  · exact ha
+  · exact hp
 
 end Cslib.Crypto.Protocols.UC.TypedPush

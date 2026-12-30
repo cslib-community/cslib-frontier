@@ -175,9 +175,7 @@ def load_scan_file(path: Path, parse_fn: Callable[[str, str], _T], label: str = 
 
 
 def resolve_security_premises(root: Path = ROOT) -> list[str]:
-    """Return the compiled `security_premises` command for `root` when present, executable, and
-    at least as new as `scripts/SecurityPremises.lean`; otherwise fall back to
-    `lake env lean --run scripts/SecurityPremises.lean`."""
+    """Use the native scanner when fresh by timestamp or confirmed current by Lake."""
     candidates = (
         (root / f"{BINARY_REL}.exe", root / BINARY_REL)
         if os.name == "nt"
@@ -191,14 +189,26 @@ def resolve_security_premises(root: Path = ROOT) -> list[str]:
             try:
                 if not source.is_file() or binary.stat().st_mtime_ns >= source.stat().st_mtime_ns:
                     return [str(binary)]
-            except OSError:
+                # Checkout can make unchanged sources look newer than a restored executable.
+                if not (root / "lakefile.toml").is_file():
+                    continue
+                query = subprocess.run(
+                    ["lake", "query", "--no-build", "@/security_premises"], cwd=root,
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+                )
+                if query.returncode == 0 and Path(query.stdout.strip()) == binary:
+                    return [str(binary)]
+            except (OSError, subprocess.TimeoutExpired):
                 pass
     return ["lake", "env", "lean", "--run", TOOL]
 
 
 def security_premises_command(root: Path, *args: str) -> list[str]:
     """Build the command argv for `SecurityPremises` (native binary when fresh, else fallback)."""
-    return [*resolve_security_premises(root), *args]
+    command = resolve_security_premises(root)
+    if "--bundle" in args and os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"SecurityPremises scanner: {' '.join(command)}", file=sys.stderr)
+    return [*command, *args]
 
 
 def run_lean_scan(root: Path, build_dir: Path, lines: list[str], *extra_args: str) -> str:
@@ -212,16 +222,60 @@ def run_lean_scan(root: Path, build_dir: Path, lines: list[str], *extra_args: st
     return out.stdout
 
 
-def _hits_from_output(output: str, source: str = TOOL) -> dict[str, Hit]:
-    """Parse `scripts/SecurityPremises.lean` output and fail closed on missing build outputs."""
+def validate_scoped_scan(summary: dict, paths: set[str] | None, *, whole_mode: bool,
+                         source: str = TOOL) -> bool:
+    """Validate optional scoped-scan metadata on a precomputed scan summary.
+
+    Returns `True` when `summary` is a valid scoped scan covering every `CslibFrontier/*.lean`
+    module in `paths`, `False` for an ordinary whole-library scan, and fails closed if a scoped
+    scan is passed to a whole-library mode (`--all`, `--report`, `--list`, `--update-baseline`,
+    or checker/baseline edits) or omits any changed module.
+    """
+    scoped = summary.get("scoped", False)
+    if not isinstance(scoped, bool):
+        sys.exit(f"{source}: invalid `scoped` flag in SecurityPremises summary")
+    if not scoped:
+        return False
+    scope_mods = summary.get("scope_modules")
+    if not isinstance(scope_mods, list) or not all(isinstance(m, str) for m in scope_mods):
+        sys.exit(f"{source}: scoped SecurityPremises output is missing `scope_modules`")
+    if whole_mode or paths is None:
+        sys.exit(f"{source}: scoped SecurityPremises output cannot be used for a whole-library "
+                 "check")
+    needed = {
+        p.removesuffix(".lean").replace("/", ".")
+        for p in paths
+        if p.startswith("CslibFrontier/") and p.endswith(".lean")
+    }
+    uncovered = sorted(needed - set(scope_mods))
+    if uncovered:
+        sys.exit(f"{source}: scoped SecurityPremises output omits {len(uncovered)} changed "
+                 f"module(s), e.g. {uncovered[0]}")
+    return True
+
+
+def _hits_and_summary_from_output(output: str, source: str = TOOL) -> tuple[dict[str, Hit], dict]:
+    """Parse `scripts/SecurityPremises.lean` output, validate its summary, and return both."""
     hits, summary = parse(output)
     validate_scan_summary(summary, source)
+    return hits, summary
+
+
+def _hits_from_output(output: str, source: str = TOOL) -> dict[str, Hit]:
+    """Parse `scripts/SecurityPremises.lean` output and fail closed on missing build outputs."""
+    hits, _ = _hits_and_summary_from_output(output, source)
     return hits
+
+
+def _load_scan_output_with_summary(path: Path) -> tuple[dict[str, Hit], dict]:
+    """Read precomputed `scripts/SecurityPremises.lean` stdout from `path` with summary metadata."""
+    return load_scan_file(path, _hits_and_summary_from_output)
 
 
 def load_scan_output(path: Path) -> dict[str, Hit]:
     """Read precomputed `scripts/SecurityPremises.lean` stdout from `path`."""
-    return load_scan_file(path, _hits_from_output)
+    hits, _ = _load_scan_output_with_summary(path)
+    return hits
 
 
 def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
@@ -638,10 +692,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     validate_scoped_args(parser, args)
     require_build_outputs(args.no_build_check)
-    hits = (load_scan_output(args.scan_output)
-            if args.scan_output is not None else scan(ROOT, lo.DEFAULT_BUILD_DIR))
+    scan_source = str(args.scan_output) if args.scan_output is not None else TOOL
+    if args.scan_output is not None:
+        hits, scan_summary = _load_scan_output_with_summary(args.scan_output)
+    else:
+        hits, scan_summary = scan(ROOT, lo.DEFAULT_BUILD_DIR), {}
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
+        validate_scoped_scan(scan_summary, None, whole_mode=True, source=scan_source)
         chosen = {n: h for n, h in hits.items() if h.path.startswith(args.list)}
         if not emit_json_outputs(args,
                                  lambda: json_report("list", chosen, scope_text=args.list or "all"),
@@ -651,6 +709,11 @@ def main(argv: list[str] | None = None) -> int:
     baseline = load_baseline(args.baseline) if args.baseline.exists() else {}
     paths, scope_text = resolve_scoped_paths(args, ROOT, checker_changed, "security-premise",
                                              stdout_json)
+    is_scoped_scan = validate_scoped_scan(
+        scan_summary, paths,
+        whole_mode=bool(args.all or args.report or args.update_baseline or paths is None),
+        source=scan_source,
+    )
     if args.update_baseline:
         updated = update(hits, baseline, paths)
         args.baseline.write_text(baseline_text(updated), encoding="utf-8")
@@ -660,7 +723,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     problems = compare(hits, baseline, paths)
     elsewhere = (outside(compare(hits, baseline, None), problems)
-                 if not args.report and paths is not None else None)
+                 if not args.report and not is_scoped_scan and paths is not None else None)
     mode_name = "report" if args.report else ("advisory" if args.advisory else "enforce")
     emit_json_outputs(args,
                       lambda: json_report(mode_name, hits, baseline, problems, elsewhere,
