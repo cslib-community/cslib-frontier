@@ -41,7 +41,7 @@ register_result "gaussian-projection-mechanism" where
     Cslib.Privacy.integral_avg_l1_countingQueryProjectionMechanism_le,
     Cslib.Privacy.mem_sdpRelaxation_iff_exists_unit_vectors,
     Cslib.Privacy.symmSupport_sdpRelaxation_le,
-    Cslib.Privacy.gaussianMeanWidth_sdpRelaxation_le_of_nonempty,
+    Cslib.Privacy.gaussianMeanWidth_sdpRelaxation_le_sqrt_six,
     Cslib.Privacy.measureDifferentiallyPrivate_sdpProjectionMechanism,
     Cslib.Privacy.integral_avg_l1_sdpProjectionMechanism_le,
     Cslib.Privacy.integral_avg_l1_sdpProjectionMechanism_le_of_le_log,

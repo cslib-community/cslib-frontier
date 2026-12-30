@@ -16,6 +16,7 @@ public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Probability.Gaussian.Poincare
 import CslibFrontier.Privacy.DifferentialPrivacy.ContinuousGaussian
@@ -970,23 +971,10 @@ theorem isCompact_sdpRelaxation : IsCompact (sdpRelaxation κ) := by
   rw [himg]
   exact hS_compact.image hproj_cont
 
-/-- `sdpRelaxation κ` is bounded (every entry has magnitude at most `1`, so `‖V‖ ≤ |κ|`). -/
+/-- `sdpRelaxation κ` is bounded (immediate from compactness). -/
 theorem isBounded_sdpRelaxation [Finite κ] : Bornology.IsBounded (sdpRelaxation κ) := by
   have : Fintype κ := Fintype.ofFinite κ
-  refine (Metric.isBounded_closedBall (x := (0 : EuclideanSpace ℝ (κ × κ)))
-    (r := Fintype.card κ)).subset fun V hV => ?_
-  rw [Metric.mem_closedBall, dist_zero_right]
-  obtain ⟨u, v, hu, hv, huv⟩ := (mem_sdpRelaxation_iff_exists_unit_vectors V).mp hV
-  refine (sq_le_sq₀ (norm_nonneg _) (Nat.cast_nonneg _)).mp ?_
-  rw [EuclideanSpace.real_norm_sq_eq]
-  calc ∑ p : κ × κ, (V p) ^ 2
-      ≤ ∑ _p : κ × κ, (1 : ℝ) := Finset.sum_le_sum fun p _ => by
-        rw [huv p.1 p.2, ← sq_abs]
-        have h1 : |⟪u p.1, v p.2⟫| ≤ 1 := by
-          simpa [hu p.1, hv p.2] using abs_real_inner_le_norm (u p.1) (v p.2)
-        nlinarith [abs_nonneg ⟪u p.1, v p.2⟫]
-    _ = (Fintype.card κ : ℝ) ^ 2 := by
-        simp [Fintype.card_prod, sq]
+  exact isCompact_sdpRelaxation.isBounded
 
 /-- `signOuterPolytope κ ⊆ sdpRelaxation κ`. -/
 theorem signOuterPolytope_subset_sdpRelaxation : signOuterPolytope κ ⊆ sdpRelaxation κ := by
@@ -1005,26 +993,20 @@ theorem symmSupport_signOuterPolytope_eq_inftyToOneNorm [Fintype κ]
       Cslib.ForMathlib.Matrix.inftyToOneNorm (Matrix.of fun i j => g (i, j)) := by
   classical
   let A : Matrix κ κ ℝ := Matrix.of fun i j => g (i, j)
+  have hinner (σ τ : κ → Bool) :
+      ⟪WithLp.toLp 2 (fun ij : κ × κ =>
+        (if σ ij.1 then (1 : ℝ) else -1) * (if τ ij.2 then 1 else -1)), g⟫ =
+        ∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then 1 else -1) := by
+    rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
+    simp only [star_trivial, Matrix.of_apply, A]
+    ring
   rw [signOuterPolytope, symmSupport_convexHull_range]
   refine le_antisymm (Finset.sup'_le _ _ fun ⟨σ, τ⟩ _ => ?_)
     ((Cslib.ForMathlib.Matrix.inftyToOneNorm_le_iff A).mpr fun σ τ => ?_)
-  · have hinner : ⟪WithLp.toLp 2 (fun ij : κ × κ =>
-        (if σ ij.1 then (1 : ℝ) else -1) * (if τ ij.2 then 1 else -1)), g⟫ =
-        ∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then 1 else -1) := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      simp only [star_trivial, Matrix.of_apply, A]
-      ring
-    rw [hinner]
+  · rw [hinner σ τ]
     exact Cslib.ForMathlib.Matrix.abs_sum_sign_le_inftyToOneNorm A σ τ
-  · have hinner : ∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then 1 else -1) =
-        ⟪WithLp.toLp 2 (fun ij : κ × κ =>
-          (if σ ij.1 then (1 : ℝ) else -1) * (if τ ij.2 then 1 else -1)), g⟫ := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      simp only [star_trivial, Matrix.of_apply, A]
-      ring
-    rw [hinner]
+  · rw [← hinner σ τ]
     exact Finset.le_sup' (f := fun p : (κ → Bool) × (κ → Bool) =>
       |⟪WithLp.toLp 2 (fun ij : κ × κ =>
         (if p.1 ij.1 then (1 : ℝ) else -1) * (if p.2 ij.2 then 1 else -1)), g⟫|)
@@ -1109,18 +1091,21 @@ theorem gaussianMeanWidth_sdpRelaxation_le [Fintype κ] :
     _ = Cslib.ForMathlib.Matrix.krivineConstant * Fintype.card κ *
           Real.sqrt (2 * (2 * Fintype.card κ + 1) * Real.log 2) := by ring
 
-/-- Clean `O(|κ|^{3/2})` form of `gaussianMeanWidth_sdpRelaxation_le` for nonempty `κ`:
+/-- Clean `O(|κ|^{3/2})` form of `gaussianMeanWidth_sdpRelaxation_le`:
 `gaussianMeanWidth (sdpRelaxation κ) ≤ krivineConstant · |κ| · √(6 · log 2 · |κ|)`. -/
-theorem gaussianMeanWidth_sdpRelaxation_le_of_nonempty [Fintype κ] [Nonempty κ] :
+theorem gaussianMeanWidth_sdpRelaxation_le_sqrt_six [Fintype κ] :
     gaussianMeanWidth (sdpRelaxation κ) ≤
       Cslib.ForMathlib.Matrix.krivineConstant * Fintype.card κ *
         Real.sqrt (6 * Real.log 2 * Fintype.card κ) := by
   refine gaussianMeanWidth_sdpRelaxation_le.trans ?_
-  have h1 : (1 : ℝ) ≤ Fintype.card κ := Nat.one_le_cast.mpr Fintype.card_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg one_le_two
-  have hKpos := Cslib.ForMathlib.Matrix.krivineConstant_pos.le
-  exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by nlinarith))
-    (mul_nonneg hKpos (Nat.cast_nonneg _))
+  by_cases hne : Nonempty κ
+  · have h1 : (1 : ℝ) ≤ Fintype.card κ := Nat.one_le_cast.mpr Fintype.card_pos
+    have hlog : 0 ≤ Real.log 2 := Real.log_nonneg one_le_two
+    have hKpos := Cslib.ForMathlib.Matrix.krivineConstant_pos.le
+    exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by nlinarith))
+      (mul_nonneg hKpos (Nat.cast_nonneg _))
+  · have hcard : Fintype.card κ = 0 := Fintype.card_eq_zero_iff.mpr (not_nonempty_iff.mp hne)
+    simp [hcard]
 
 end SDPRelaxation
 
@@ -1154,26 +1139,37 @@ theorem productFeatureQueryVec_mem_sdpRelaxation [Fintype ι] [Nonempty ι]
 /-- `ℓ₂`-sensitivity of `productFeatureQueryVec φ` under `HammingAdjacent` when pairwise product
 values have oscillation at most `B`. -/
 theorem norm_productFeatureQueryVec_sub_le [Fintype κ] [Fintype ι] [Nonempty ι]
-    {φ : X → κ → ℝ} {B : ℝ} (hB : 0 ≤ B)
+    {φ : X → κ → ℝ} {B : ℝ}
     (hosc : ∀ w w' a b, |φ w a * φ w b - φ w' a * φ w' b| ≤ B)
     {x y : ι → X} (hxy : HammingAdjacent x y) :
     ‖productFeatureQueryVec φ x - productFeatureQueryVec φ y‖ ≤
       B * Fintype.card κ / Fintype.card ι := by
-  have hcoord (p : κ × κ) :
-      |productFeatureQueryVec φ x p - productFeatureQueryVec φ y p| ≤ B / Fintype.card ι :=
-    sensitivity_average_of_abs_sub_le (fun w w' => hosc w w' p.1 p.2) hxy
-  have hsq : ‖productFeatureQueryVec φ x - productFeatureQueryVec φ y‖ ^ 2 ≤
-      (B * Fintype.card κ / Fintype.card ι) ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq]
-    calc ∑ p : κ × κ, (productFeatureQueryVec φ x p - productFeatureQueryVec φ y p) ^ 2
-        ≤ ∑ _p : κ × κ, (B / Fintype.card ι) ^ 2 := Finset.sum_le_sum fun p _ => by
-          rw [← sq_abs]
-          exact pow_le_pow_left₀ (abs_nonneg _) (hcoord p) 2
-      _ = (B * Fintype.card κ / Fintype.card ι) ^ 2 := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, nsmul_eq_mul,
-            Nat.cast_mul]
-          ring
-  exact (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp hsq
+  by_cases hne : Nonempty κ
+  · obtain ⟨a⟩ := hne
+    obtain ⟨i⟩ := ‹Nonempty ι›
+    have hB : 0 ≤ B := by
+      have h0 := hosc (x i) (x i) a a
+      simpa using h0
+    have hcoord (p : κ × κ) :
+        |productFeatureQueryVec φ x p - productFeatureQueryVec φ y p| ≤ B / Fintype.card ι :=
+      sensitivity_average_of_abs_sub_le (fun w w' => hosc w w' p.1 p.2) hxy
+    have hsq : ‖productFeatureQueryVec φ x - productFeatureQueryVec φ y‖ ^ 2 ≤
+        (B * Fintype.card κ / Fintype.card ι) ^ 2 := by
+      rw [EuclideanSpace.real_norm_sq_eq]
+      calc ∑ p : κ × κ, (productFeatureQueryVec φ x p - productFeatureQueryVec φ y p) ^ 2
+          ≤ ∑ _p : κ × κ, (B / Fintype.card ι) ^ 2 := Finset.sum_le_sum fun p _ => by
+            rw [← sq_abs]
+            exact pow_le_pow_left₀ (abs_nonneg _) (hcoord p) 2
+        _ = (B * Fintype.card κ / Fintype.card ι) ^ 2 := by
+            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, nsmul_eq_mul,
+              Nat.cast_mul]
+            ring
+    exact (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp hsq
+  · have : IsEmpty κ := not_nonempty_iff.mp hne
+    have hzero : productFeatureQueryVec φ x - productFeatureQueryVec φ y = 0 := by
+      ext p
+      exact isEmptyElim p.1
+    simp [hzero]
 
 /-- The calibrated **SDP projection mechanism** for product-feature queries on `κ × κ`
 (cf. [Vadhan2016, §7.3, p. 65]): adds isotropic Gaussian noise calibrated to `ℓ₂`-sensitivity
@@ -1193,7 +1189,7 @@ theorem measureDifferentiallyPrivate_sdpProjectionMechanism [Fintype κ] [Nonemp
   measureDifferentiallyPrivate_gaussianProjectionMechanism nonempty_sdpRelaxation
     isCompact_sdpRelaxation.isComplete convex_sdpRelaxation
     (div_pos (mul_pos hB (Nat.cast_pos.mpr Fintype.card_pos)) (Nat.cast_pos.mpr Fintype.card_pos))
-    hε hδ0 hδ1 fun _ _ hxy => norm_productFeatureQueryVec_sub_le hB.le hosc hxy
+    hε hδ0 hδ1 fun _ _ hxy => norm_productFeatureQueryVec_sub_le hosc hxy
 
 /-- **Average per-query error of `sdpProjectionMechanism`** (structural bound in terms of
 `gaussianProjectionScale`, holding for all `0 ≤ B`). -/
@@ -1213,7 +1209,7 @@ theorem integral_avg_l1_sdpProjectionMechanism_le [Fintype κ] [Nonempty κ]
     (productFeatureQueryVec_mem_sdpRelaxation hφ x)
   refine hbase.trans (Real.sqrt_le_sqrt ?_)
   gcongr
-  exact gaussianMeanWidth_sdpRelaxation_le_of_nonempty
+  exact gaussianMeanWidth_sdpRelaxation_le_sqrt_six
 
 /-- **Average per-query error of `sdpProjectionMechanism` in the `ε ≤ log (1 / δ)` regime**
 (cf. [Vadhan2016, §7.3, p. 65]):
@@ -1460,59 +1456,32 @@ theorem signedHalfConjFeature_mul (d k : ℕ) (w : Fin d → Bool)
   simp only [signedHalfConjFeature]
   split_ifs <;> simp_all
 
-/-- Cardinality of `k`-literal partial assignments on `Fin d`: `2 ^ k * d.choose k`. -/
+/-- Cardinality of `k`-literal partial assignments on `Fin d`: `2 ^ k * d.choose k`,
+derived from `Cslib.BitString.PartialAssignment.card_withFree` via `compl_free`. -/
 private theorem card_partialAssignment_support_eq (d k : ℕ) :
     Fintype.card {ρ : Cslib.BitString.PartialAssignment (Fin d) // ρ.support.card = k} =
       2 ^ k * d.choose k := by
-  let fiber (S : Finset (Fin d)) : Finset (Cslib.BitString.PartialAssignment (Fin d)) :=
-    Finset.univ.filter fun ρ => ρ.support = S
-  have hfiber_card (S : Finset (Fin d)) : (fiber S).card = 2 ^ S.card := by
-    let e : {ρ : Cslib.BitString.PartialAssignment (Fin d) // ρ.support = S} ≃ (S → Bool) :=
-      { toFun := fun ⟨ρ, hρ⟩ i => (ρ i.val).get
-          (Cslib.BitString.PartialAssignment.mem_support.mp (hρ.symm ▸ i.property))
-        invFun := fun f => ⟨fun i => if hi : i ∈ S then some (f ⟨i, hi⟩) else none, by
-          ext i
-          by_cases hi : i ∈ S <;> simp [Cslib.BitString.PartialAssignment.mem_support, hi]⟩
-        left_inv := fun ⟨ρ, hρ⟩ => by
-          apply Subtype.ext
-          funext i
-          by_cases hi : i ∈ S
-          · simp [hi]
-          · have hnone : ρ i = none := by
-              cases h : ρ i with
-              | none => rfl
-              | some b =>
-                exact absurd (hρ ▸ Cslib.BitString.PartialAssignment.mem_support.mpr (by simp [h]))
-                  hi
-            simp [hi, hnone]
-        right_inv := fun f => by
-          funext ⟨i, hi⟩
-          simp [hi] }
-    have h1 : (fiber S).card =
-        Fintype.card {ρ : Cslib.BitString.PartialAssignment (Fin d) // ρ.support = S} :=
-      (Fintype.card_subtype _).symm
-    rw [h1, Fintype.card_congr e, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
   rw [Fintype.card_subtype]
-  have hdecomp : (Finset.univ.filter fun ρ : Cslib.BitString.PartialAssignment (Fin d) =>
-        ρ.support.card = k).card =
-      ∑ S ∈ Finset.powersetCard k (Finset.univ : Finset (Fin d)), (fiber S).card := by
-    rw [Finset.card_eq_sum_card_fiberwise (f := Cslib.BitString.PartialAssignment.support)
-      (t := Finset.powersetCard k (Finset.univ : Finset (Fin d)))]
-    · refine Finset.sum_congr rfl fun S hS => congrArg Finset.card ?_
+  by_cases hkd : k ≤ d
+  · have hfilt : (Finset.univ.filter fun ρ : Cslib.BitString.PartialAssignment (Fin d) =>
+          ρ.support.card = k) =
+        Cslib.BitString.PartialAssignment.withFree (Fin d) (d - k) := by
       ext ρ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, fiber]
-      exact ⟨fun h => h.2, fun h => ⟨h ▸ (Finset.mem_powersetCard.mp hS).2, h⟩⟩
-    · intro ρ hρ
-      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hρ
-      exact Finset.mem_coe.mpr (Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hρ⟩)
-  rw [hdecomp]
-  calc ∑ S ∈ Finset.powersetCard k (Finset.univ : Finset (Fin d)), (fiber S).card
-      = ∑ S ∈ Finset.powersetCard k (Finset.univ : Finset (Fin d)), 2 ^ k :=
-        Finset.sum_congr rfl fun S hS => by
-          rw [hfiber_card S, (Finset.mem_powersetCard.mp hS).2]
-    _ = 2 ^ k * d.choose k := by
-        rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
-          smul_eq_mul, mul_comm]
+      rw [Finset.mem_filter, Cslib.BitString.PartialAssignment.mem_withFree]
+      have hsum : ρ.free.card + ρ.support.card = d := by
+        rw [← Cslib.BitString.PartialAssignment.compl_free, Finset.card_add_card_compl,
+          Fintype.card_fin]
+      simp only [Finset.mem_univ, true_and]
+      omega
+    rw [hfilt, Cslib.BitString.PartialAssignment.card_withFree, Fintype.card_fin,
+      Nat.choose_symm hkd, Nat.sub_sub_self hkd, mul_comm]
+  · have hempty : (Finset.univ.filter fun ρ : Cslib.BitString.PartialAssignment (Fin d) =>
+          ρ.support.card = k) = ∅ := by
+      refine Finset.filter_eq_empty_iff.mpr fun ρ _ => ?_
+      have hle : ρ.support.card ≤ d := by
+        simpa [Fintype.card_fin] using Finset.card_le_univ ρ.support
+      omega
+    rw [hempty, Finset.card_empty, Nat.choose_eq_zero_of_lt (by omega), mul_zero]
 
 /-- The SDP projection mechanism for pair-indexed general (signed) `(2 k)`-way conjunctions on
 `{0, 1}^d` (cf. [Vadhan2016, §7.3, pp. 62, 64–65]; exact measure-theoretic projection without
