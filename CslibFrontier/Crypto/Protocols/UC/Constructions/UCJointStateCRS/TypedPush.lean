@@ -13,10 +13,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Pr
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Simulation
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.JointState
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum.Prime
 
@@ -56,10 +56,6 @@ only: [CanettiRabin2003], [CanettiFischlin2001], [Canetti2020], [BonehShoup2023]
   `ProbComp.eval` via `UC.exec`, not a polynomial bound on `fuel` or a TM simulation of the push
   scheduler; no `Protocol.IsPPT` is proved for `jucCRSProtocol`.
 
-## Main definitions
-
-* `jucCRSReadCRSEnv`: `k`-query environment reading the shared `fcrs` backdoor `k` times.
-
 ## Main results
 
 * `jucCRSSim_isExtQueryBounded`, `jucCRSSim_isExtQueryBounded_of_corruptBoth`,
@@ -87,8 +83,9 @@ only: [CanettiRabin2003], [CanettiFischlin2001], [Canetti2020], [BonehShoup2023]
   `isPPT_ideal_exec_jucCRS_typedPush_compSim`: `Computational.Profile.execCut`-hardened
   `Computational.Close` lifts under DDH and DDH-free closed strict-PPT ideal output laws.
 * `jucCRS_typedPush_readCRS_fuel_sharpness`, `jucCRS_typedPush_deliverCommit_fuel_sharpness`: sharp
-  fuel lower bounds and advantage-`1` separations (`4 * k` vs. `4 * k + 1`, `2 * k` vs. `2 * k + 1`,
-  and `6` vs. `7` at `C = {0}` via `TypedPush.pushProbeEnv`, refuting `IsExtQueryBounded 1`).
+  fuel lower bounds and advantage-`1` separations (`4 * k` vs. `4 * k + 1` and `2 * k` vs.
+  `2 * k + 1` via `TypedPush.repeatPushProbeEnv`, and `6` vs. `7` at `C = {0}` via
+  `TypedPush.pushProbeEnv`, refuting `IsExtQueryBounded 1`).
 
 ## References
 
@@ -146,28 +143,9 @@ theorem jucCRSSim_isExtQueryBounded_of_corruptBoth (κ : ℕ) {C : Finset (Fin 2
 theorem jointDemux_hybridSim_jucCRSSim_isExtQueryBounded (κ : ℕ) {In Out NetQ NetR : Type}
     (C : Finset (Fin 2)) :
     ((jointDemux (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      (hybridSim (jucCRSSim F d m))) κ C).IsExtQueryBounded 2 := by
-  intro q
-  refine jointDemux_handle_isCostBounded (coinCost := fun _ => 0) (queryCost := 1) fun s => ?_
-  have hfwd (rq : RoutedNetQ 2 In (NetQ ⊕ JucIdealNetQ m)) :
-      ProbOracleComp.IsQueryBounded ((StateT.lift (outerReply (OuterR₁ := JucCRSRoutedR) <$>
-        queryNet (NetR := RoutedNetR Out (NetR ⊕ JucIdealNetR)) rq)).run s) 2 := by
-    rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query (Sum.inr rq)).mono (by simp))
-  rcases q with p | nq | sq
-  · exact hfwd (.inl p)
-  · exact hfwd (.inr (.inl nq))
-  · dsimp only [hybridSim, hybridSimMachine, liftSubNet]
-    have hS : ProbOracleComp.IsQueryBounded
-        (((fun r => (Sum.inr (Sum.inr r) : RoutedNetR Out (NetR ⊕ JucCRSRoutedR))) <$>
-          (jucCRSSim F d m κ C).handle sq).run s) 2 :=
-      (jucCRSSim_isExtQueryBounded F d m κ C sq s).bind fun _ => .pure _ 0
-    exact hS.interpret fun
-      | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-      | .inr rq => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query
-          (spec := probOracleSpec (netSpec (RoutedNetQ 2 In (NetQ ⊕ JucIdealNetQ m))
-            (RoutedNetR Out (NetR ⊕ JucIdealNetR)))) (Sum.inr (Sum.inr (Sum.inr rq))))
+      (hybridSim (jucCRSSim F d m))) κ C).IsExtQueryBounded 2 :=
+  fun q => UC.jointDemux_handle_isCostBounded
+    (UC.hybridSim_isExtQueryBounded (jucCRSSim_isExtQueryBounded F d m κ C) q)
 
 private theorem dummy_isExtQueryBounded {NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2)) :
     (dummyAdversary 2 NQ NR κ C).IsExtQueryBounded 1 := Machine.isExtQueryBounded_id _
@@ -363,9 +341,12 @@ in `ucTypedPushGame` for `0 ∈ C`, independent of `m` and `bZ` (embedded pull, 
 theorem jucCRS_corruptCommitter_typedPush_indistinguishableWithin
     {Within : ℕ → Resource → UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
       (JucCRSRoutedQ m) JucCRSRoutedR → Prop}
-    (hZ : ∀ κ r t, Within κ r t → ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
-    (hfuelR : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) 1 ≤ fuelR κ t.aux)
-    (hfuelI : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) 2 ≤ fuelI κ t.aux) :
+    (hZ : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
+    (hfuelR : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) 1 ≤ fuelR κ t.aux)
+    (hfuelI : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) 2 ≤ fuelI κ t.aux) :
     Game.IndistinguishableWithin
       (ucTypedPushGame (jucCRSProtocol F d m)
         (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) fuelR)
@@ -373,9 +354,10 @@ theorem jucCRS_corruptCommitter_typedPush_indistinguishableWithin
       (fun κ r t => (0 : Fin 2) ∈ t.corrupted ∧ Within κ r t)
       (fun κ _ => (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) :=
   ucTypedPushGame_indistinguishableWithin (jucCRS_corruptCommitter_indistinguishableWithin F d m)
-    (fun κ r t ⟨_, hw⟩ => ⟨bZ κ r, 1, hZ κ r t hw, dummy_isExtQueryBounded κ _, hfuelR κ r t hw⟩)
-    (fun κ r t ⟨_, hw⟩ =>
-      ⟨bZ κ r, 2, hZ κ r t hw, jucCRSSim_isExtQueryBounded F d m κ _, hfuelI κ r t hw⟩)
+    (fun κ r t ⟨h0, hw⟩ =>
+      ⟨bZ κ r, 1, hZ κ r t h0 hw, dummy_isExtQueryBounded κ _, hfuelR κ r t h0 hw⟩)
+    (fun κ r t ⟨h0, hw⟩ =>
+      ⟨bZ κ r, 2, hZ κ r t h0 hw, jucCRSSim_isExtQueryBounded F d m κ _, hfuelI κ r t h0 hw⟩)
 
 /-- Unconditional `compSim` transfer in `ucTypedPushGame` for `0 ∈ C` at ideal fuel
 `ucPullBridgeFuel (bZ κ r) (2 * tA κ)` (embedded pull components only, not ITM UC). -/
@@ -383,18 +365,21 @@ theorem jucCRS_corruptCommitter_compSim_typedPush_indistinguishableWithin
     {tA : ℕ → ℕ} (hA : ∀ κ C, (0 : Fin 2) ∈ C → (A κ C).IsExtQueryBounded (tA κ))
     {Within : ℕ → Resource → UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
       AdvQ AdvR → Prop}
-    (hZ : ∀ κ r t, Within κ r t → ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
-    (hfuelR : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuelR κ t.aux)
-    (hfuelI : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (2 * tA κ) ≤ fuelI κ t.aux) :
+    (hZ : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
+    (hfuelR : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuelR κ t.aux)
+    (hfuelI : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) (2 * tA κ) ≤ fuelI κ t.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame (jucCRSProtocol F d m) A fuelR)
       (ucTypedPushGame (fcom.multiSession (Fin m)).toProtocol (compSim (jucCRSSim F d m) A) fuelI)
       (fun κ r t => (0 : Fin 2) ∈ t.corrupted ∧ Within κ r t)
       (fun κ _ => (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) :=
   ucTypedPushGame_indistinguishableWithin
     (jucCRS_corruptCommitter_compSim_indistinguishableWithin F d m A)
-    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, tA κ, hZ κ r t hw, hA κ _ h0, hfuelR κ r t hw⟩)
-    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, 2 * tA κ, hZ κ r t hw,
-      compSim_jucCRSSim_isExtQueryBounded F d m A _ (hA κ _ h0), hfuelI κ r t hw⟩)
+    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, tA κ, hZ κ r t h0 hw, hA κ _ h0, hfuelR κ r t h0 hw⟩)
+    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, 2 * tA κ, hZ κ r t h0 hw,
+      compSim_jucCRSSim_isExtQueryBounded F d m A _ (hA κ _ h0), hfuelI κ r t h0 hw⟩)
 
 /-- Factor-`1` joint-state composition in `ucTypedPushGame` for `0 ∈ C`, `dummyAdversary`, and any
 outer `ρ` (no budget on `ρ`), at ideal fuel `ucPullBridgeFuel (bZ κ r) 2` (not ITM JUC). -/
@@ -403,9 +388,12 @@ theorem jucCRS_corruptCommitter_compose_toJoint_typedPush_indistinguishableWithi
     (ρ : MultiHybridProtocol m 2 In Out NetQ NetR CommitmentInput CommitmentOutput)
     {Within : ℕ → Resource → UCTest 2 In Out
       (RoutedNetQ 2 In (NetQ ⊕ JucCRSRoutedQ m)) (RoutedNetR Out (NetR ⊕ JucCRSRoutedR)) → Prop}
-    (hZ : ∀ κ r t, Within κ r t → ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
-    (hfuelR : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) 1 ≤ fuelR κ t.aux)
-    (hfuelI : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) 2 ≤ fuelI κ t.aux) :
+    (hZ : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
+    (hfuelR : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) 1 ≤ fuelR κ t.aux)
+    (hfuelI : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) 2 ≤ fuelI κ t.aux) :
     Game.IndistinguishableWithin
       (ucTypedPushGame (UC.compose ρ.toJoint (jucCRSProtocol F d m))
         (dummyAdversary 2 (RoutedNetQ 2 In (NetQ ⊕ JucCRSRoutedQ m))
@@ -416,9 +404,10 @@ theorem jucCRS_corruptCommitter_compose_toJoint_typedPush_indistinguishableWithi
       (fun κ _ => (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) :=
   ucTypedPushGame_indistinguishableWithin
     (jucCRS_corruptCommitter_compose_toJoint_indistinguishableWithin F d m ρ)
-    (fun κ r t ⟨_, hw⟩ => ⟨bZ κ r, 1, hZ κ r t hw, dummy_isExtQueryBounded κ _, hfuelR κ r t hw⟩)
-    (fun κ r t ⟨_, hw⟩ => ⟨bZ κ r, 2, hZ κ r t hw,
-      jointDemux_hybridSim_jucCRSSim_isExtQueryBounded F d m κ _, hfuelI κ r t hw⟩)
+    (fun κ r t ⟨h0, hw⟩ =>
+      ⟨bZ κ r, 1, hZ κ r t h0 hw, dummy_isExtQueryBounded κ _, hfuelR κ r t h0 hw⟩)
+    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, 2, hZ κ r t h0 hw,
+      jointDemux_hybridSim_jucCRSSim_isExtQueryBounded F d m κ _, hfuelI κ r t h0 hw⟩)
 
 /-- General-adversary factor-`1` joint-state composition in `ucTypedPushGame` for `0 ∈ C` and any
 outer `ρ` (no budget on `ρ`), at ideal fuel `ucPullBridgeFuel (bZ κ r) (2 * tA κ)` (not ITM JUC). -/
@@ -428,9 +417,12 @@ theorem jucCRS_corruptCommitter_compose_toJoint_compSim_typedPush_indistinguisha
     (A : ExecAdversary 2 In Out (NetQ ⊕ JucCRSRoutedQ m) (NetR ⊕ JucCRSRoutedR) AdvQ AdvR)
     {tA : ℕ → ℕ} (hA : ∀ κ C, (0 : Fin 2) ∈ C → (A κ C).IsExtQueryBounded (tA κ))
     {Within : ℕ → Resource → UCTest 2 In Out AdvQ AdvR → Prop}
-    (hZ : ∀ κ r t, Within κ r t → ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
-    (hfuelR : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuelR κ t.aux)
-    (hfuelI : ∀ κ r t, Within κ r t → ucPullBridgeFuel (bZ κ r) (2 * tA κ) ≤ fuelI κ t.aux) :
+    (hZ : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ProbOracleComp.IsQueryBounded (t.env κ t.aux) (bZ κ r))
+    (hfuelR : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) (tA κ) ≤ fuelR κ t.aux)
+    (hfuelI : ∀ κ r t, (0 : Fin 2) ∈ t.corrupted → Within κ r t →
+      ucPullBridgeFuel (bZ κ r) (2 * tA κ) ≤ fuelI κ t.aux) :
     Game.IndistinguishableWithin
       (ucTypedPushGame (UC.compose ρ.toJoint (jucCRSProtocol F d m)) A fuelR)
       (ucTypedPushGame (UC.composeMulti ρ fcom.toProtocol)
@@ -438,8 +430,8 @@ theorem jucCRS_corruptCommitter_compose_toJoint_compSim_typedPush_indistinguisha
       (fun κ r t => (0 : Fin 2) ∈ t.corrupted ∧ Within κ r t)
       (fun κ _ => (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) := by
   refine ucTypedPushGame_indistinguishableWithin (fun κ _ t ⟨h0, _⟩ => ?_)
-    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, tA κ, hZ κ r t hw, hA κ _ h0, hfuelR κ r t hw⟩)
-    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, 2 * tA κ, hZ κ r t hw, ?_, hfuelI κ r t hw⟩)
+    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, tA κ, hZ κ r t h0 hw, hA κ _ h0, hfuelR κ r t h0 hw⟩)
+    (fun κ r t ⟨h0, hw⟩ => ⟨bZ κ r, 2 * tA κ, hZ κ r t h0 hw, ?_, hfuelI κ r t h0 hw⟩)
   · have hd := jucCRS_corruptCommitter_compose_toJoint_indistinguishableWithin F d m ρ
       (Within := fun _ (_ : Unit) _ => True) κ ()
       ⟨t.corrupted, absorbAdversary t.corrupted A t.env, t.aux⟩ ⟨h0, trivial⟩
@@ -472,10 +464,14 @@ theorem advantage_jucCRS_dummy_typedPush_le (draw : Computational.Sampler) (κ :
         if (1 : Fin 2) ∈ C then 0 else (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ
       else Game.advantage (F.ddhRealGame g D κ) (F.ddhRandomGame g D κ) +
         ((2 * m + 5 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
-  rw [bind_eval_exec_ucTypedPushSystem (jucCRSProtocol F d m) (dummyAdversary 2 _ _) C ZD
-      (draw κ).eval κ hZ (dummy_isExtQueryBounded κ C) hfuelR,
-    bind_eval_exec_ucTypedPushSystem _ (jucCRSSim F d m) C ZD (draw κ).eval κ hZ
-      (jucCRSSim_isExtQueryBounded F d m κ C) hfuelI]
+  have hR := ucTypedPushSampled_eq_sampled (jucCRSProtocol F d m)
+    (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C ZD (fun _ => fuelR) draw
+    (dummy_isExtQueryBounded κ C) (fun z hz => ⟨bZ z, hZ z hz, hfuelR z hz⟩)
+  have hI := ucTypedPushSampled_eq_sampled (fcom.multiSession (Fin m)).toProtocol
+    (jucCRSSim F d m) C ZD (fun _ => fuelI) draw
+    (jucCRSSim_isExtQueryBounded F d m κ C) (fun z hz => ⟨bZ z, hZ z hz, hfuelI z hz⟩)
+  rw [ucTypedPushSampled, Computational.sampled, Computational.sampled] at hR hI
+  rw [hR, hI]
   exact advantage_jucCRS_dummy_le F d m C ZD draw κ
 
 /-- Unified sampled-auxiliary-input concrete DDH reduction in `ucTypedPushSystem` for `A` and
@@ -498,9 +494,13 @@ theorem advantage_jucCRS_compSim_typedPush_le (draw : Computational.Sampler) (κ
         if (1 : Fin 2) ∈ C then 0 else (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ
       else Game.advantage (F.ddhRealGame g D κ) (F.ddhRandomGame g D κ) +
         ((2 * m + 5 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
-  rw [bind_eval_exec_ucTypedPushSystem (jucCRSProtocol F d m) A C Z (draw κ).eval κ hZ hA hfuelR,
-    bind_eval_exec_ucTypedPushSystem _ (compSim (jucCRSSim F d m) A) C Z (draw κ).eval κ hZ
-      (compSim_jucCRSSim_isExtQueryBounded F d m A C hA) hfuelI]
+  have hR := ucTypedPushSampled_eq_sampled (jucCRSProtocol F d m) A C Z (fun _ => fuelR) draw hA
+    (fun z hz => ⟨bZ z, hZ z hz, hfuelR z hz⟩)
+  have hI := ucTypedPushSampled_eq_sampled (fcom.multiSession (Fin m)).toProtocol
+    (compSim (jucCRSSim F d m) A) C Z (fun _ => fuelI) draw
+    (compSim_jucCRSSim_isExtQueryBounded F d m A C hA) (fun z hz => ⟨bZ z, hZ z hz, hfuelI z hz⟩)
+  rw [ucTypedPushSampled, Computational.sampled, Computational.sampled] at hR hI
+  rw [hR, hI]
   simp only [exec_eq_exec_dummy (jucCRSProtocol F d m) A, exec_compSim]
   exact advantage_jucCRS_dummy_le F d m C (absorbAdversary C A Z) draw κ
 
@@ -630,9 +630,8 @@ theorem isPPT_ideal_exec_jucCRS_typedPush_dummy
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) 2 ≤ fuel κ z) :
     IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem
       (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) C ZD κ) z (fuel κ z)) :=
-  (isPPT_ideal_exec_jucCRS_dummy F m hd C hZ).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ (jucCRSSim F d m) C ZD κ z (hZq κ z)
-      (jucCRSSim_isExtQueryBounded F d m κ C) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq (isPPT_ideal_exec_jucCRS_dummy F m hd C hZ) hZq
+    (fun κ => jucCRSSim_isExtQueryBounded F d m κ C) hfuel
 
 /-- DDH-free strict-PPT output-distribution law (`ProbComp.eval`) for ideal `ucTypedPushSystem` with
 `compSim (jucCRSSim F d m) A` (via `UC.exec`, not a poly bound on `fuel` or a TM scheduler). -/
@@ -644,172 +643,53 @@ theorem isPPT_ideal_exec_jucCRS_typedPush_compSim
     (hfuel : ∀ κ z, ucPullBridgeFuel (bZ κ z) (2 * tA κ) ≤ fuel κ z) :
     IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem
       (fcom.multiSession (Fin m)).toProtocol (compSim (jucCRSSim F d m) A) C Z κ) z (fuel κ z)) :=
-  (isPPT_ideal_exec_jucCRS_compSim F m hd control hA C hZ hcapA).congr fun κ z =>
-    (eval_exec_ucTypedPushSystem _ (compSim (jucCRSSim F d m) A) C Z κ z (hZq κ z)
-      (compSim_jucCRSSim_isExtQueryBounded F d m A C (hAq κ)) (hfuel κ z)).symm
+  isPPT_typedPush_of_eq (isPPT_ideal_exec_jucCRS_compSim F m hd control hA C hZ hcapA) hZq
+    (fun κ => compSim_jucCRSSim_isExtQueryBounded F d m A C (hAq κ)) hfuel
 
 end ExecCutLifts
 
 /-! ### Sharp fuel lower bounds and truncation separations -/
 
-/-- `k`-query environment reading the shared `fcrs` backdoor `k` times and deciding `true`. -/
-@[expose] def jucCRSReadCRSEnv (m : ℕ) : ℕ →
-    Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
-      (JucCRSRoutedQ m) JucCRSRoutedR
-  | 0 => fun _ _ => pure true
-  | k + 1 => fun κ z =>
-    ProbOracleComp.query (spec := JucCRSExecSpec m) (.inr (.inr (.inr (.inr ())))) >>=
-      fun _ => jucCRSReadCRSEnv m k κ z
-
 section Sharpness
 
-variable {eSig : PortSig} {nSig : PushRole → PortSig}
-
-private abbrev mkUC (S : TypedSystem eSig nSig) (sE : S.env.State)
-    (sA : (S.comp .adv).State) (sP : (S.comp .proto).State) : SystemState S :=
-  ⟨sE, fun i => PushRole.casesOn i sA sP⟩
-
-private theorem runFrom_adv_pure (S : TypedSystem eSig nSig) (f : ℕ) {ts inp out sE sA sA' sP}
-    (ho : ts.output = none) (ht : ts.token = .node .adv inp) (hh : ts.halted = ∅)
-    (h : (S.comp .adv).handle inp sA = pure (out, sA')) :
-    runFrom S (f + 1) ts (mkUC S sE sA sP) =
-      runFrom S f (ts.stepNode S.wiring .adv out) (mkUC S sE sA' sP) :=
-  (runFrom_succ_node_of_pure S f ho ht (by simp [hh]) h).trans <| congrArg _ <|
-    congrArg (SystemState.mk (S := S) sE) (funext fun | .adv => rfl | .proto => rfl)
-
-private theorem runFrom_proto_pure (S : TypedSystem eSig nSig) (f : ℕ) {ts inp out sE sA sP sP'}
-    (ho : ts.output = none) (ht : ts.token = .node .proto inp) (hh : ts.halted = ∅)
-    (h : (S.comp .proto).handle inp sP = pure (out, sP')) :
-    runFrom S (f + 1) ts (mkUC S sE sA sP) =
-      runFrom S f (ts.stepNode S.wiring .proto out) (mkUC S sE sA sP') :=
-  (runFrom_succ_node_of_pure S f ho ht (by simp [hh]) h).trans <| congrArg _ <|
-    congrArg (SystemState.mk (S := S) sE) (funext fun | .adv => rfl | .proto => rfl)
-
-private theorem eval_run_uc_of_const {n : ℕ} {I O NQ NR Q R : Type}
-    (π : Protocol n I O NQ NR) (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n))
-    (Z : Environment n I O Q R) (κ : ℕ) (z : List Bool) (fuel : ℕ) (out : Option Bool)
-    (h : ∀ sA ∈ (A κ C).init.eval.support, ∀ sP ∈ (π κ C).init.eval.support,
-      ∃ ts' st', runFrom (ucTypedPushSystem π A C Z κ) fuel (SchedulerState.initial z)
-        (mkUC (ucTypedPushSystem π A C Z κ) none (.idle sA) sP) = pure (ts', st') ∧
-        ts'.output = out) :
-    (run (ucTypedPushSystem π A C Z κ) z fuel).eval = PMF.pure out := by
-  rw [eval_run, eval_init_ucTypedPushSystem, PMF.bind_bind]
-  refine (PMF.bind_congr_on_support _ _ _ fun sA hsA => ?_).trans (PMF.bind_const _ _)
-  rw [PMF.bind_map]
-  refine (PMF.bind_congr_on_support _ _ _ fun sP hsP => ?_).trans (PMF.bind_const _ _)
-  obtain ⟨_, _, hr, ho⟩ := h sA hsA sP hsP
-  simpa only [Function.comp_def, ← ProbComp.eval_map, hr, map_pure, ho] using ProbComp.eval_pure out
-
-private theorem advantage_of_none_and_true {e₁ e₂ : PortSig} {n₁ n₂ : PushRole → PortSig}
-    (S₁ : TypedSystem e₁ n₁) (S₂ : TypedSystem e₂ n₂) (z : List Bool) (f : ℕ)
-    (h1 : (run S₁ z f).eval = PMF.pure none) (h2 : (run S₂ z f).eval = PMF.pure (some true)) :
-    Game.advantage (TypedPush.exec S₁ z f).eval (TypedPush.exec S₂ z f).eval = 1 := by
-  rw [eval_exec, eval_exec, h1, h2, PMF.pure_map, PMF.pure_map]
-  simp [Game.advantage, Game.succProbability]
-
-private theorem eval_run_readCRS_of_round {m : ℕ} {NQ NR : Type}
-    (π : Protocol 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput NQ NR)
-    (A : ExecAdversary 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
-      NQ NR (JucCRSRoutedQ m) JucCRSRoutedR) (C : Finset (Fin 2)) (k κ : ℕ) (z : List Bool) (L : ℕ)
-    (hround : let S := ucTypedPushSystem π A C (jucCRSReadCRSEnv m k) κ
-      ∀ sA sP rem ts sE, ts.output = none → ts.halted = ∅ →
-        ts.token = .node .adv ⟨.advQuery, .inr (.inr (.inr ()))⟩ →
-        ∃ ts' rep sA', ts'.output = none ∧ ts'.halted = ∅ ∧
-          ts'.token = .env (.deliver ⟨.advReply, rep⟩) ∧
-          runFrom S (rem + L) ts (mkUC S sE (.idle sA) sP) =
-            runFrom S rem ts' (mkUC S sE (.idle sA') sP)) :
-    let S := ucTypedPushSystem π A C (jucCRSReadCRSEnv m k) κ
-    (run S z ((L + 1) * k)).eval = PMF.pure none ∧
-      (run S z ((L + 1) * k + 1)).eval = PMF.pure (some true) := by
-  intro S
-  let qCRS : JucCRSRoutedQ m := .inr (.inr (.inr ()))
-  let cE (r : ℕ) : S.env.State := some ⟨.inr qCRS, fun _ => jucCRSReadCRSEnv m r κ z⟩
-  have hloop : ∀ r rem sA sP ts, ts.output = none → ts.halted = ∅ →
-      ts.token = .node .adv ⟨.advQuery, qCRS⟩ →
-      ∃ ts' rep sA', ts'.output = none ∧ ts'.token = .env (.deliver ⟨.advReply, rep⟩) ∧
-        runFrom S (rem + ((L + 1) * r + L)) ts (mkUC S (cE r) (.idle sA) sP) =
-          runFrom S rem ts' (mkUC S (cE 0) (.idle sA') sP) := fun r => by
-    induction r with
-    | zero =>
-      intro rem sA sP ts ho hh ht
-      obtain ⟨ts', rep, sA', ho', _, ht', hr⟩ := hround sA sP rem ts (cE 0) ho hh ht
-      exact ⟨ts', rep, sA', ho', ht', by simpa only [Nat.mul_zero, Nat.zero_add] using hr⟩
-    | succ r ih =>
-      intro rem sA sP ts ho hh ht
-      obtain ⟨ts1, _, sA1, ho1, hh1, ht1, hr1⟩ :=
-        hround sA sP (rem + ((L + 1) * r + L) + 1) ts (cE (r + 1)) ho hh ht
-      obtain ⟨ts2, rep, sA2, ho2, ht2, hr2⟩ := ih rem sA1 sP
-        (ts1.stepEnv S.wiring (.emit .advQuery qCRS)) (by simp [ho1]) (by simp [hh1]) rfl
-      refine ⟨ts2, rep, sA2, ho2, ht2, ?_⟩
-      rw [show rem + ((L + 1) * (r + 1) + L) = (rem + ((L + 1) * r + L) + 1) + L by ring]
-      exact hr1.trans ((runFrom_succ_env_of_pure S _ ho1 ht1 rfl).trans hr2)
-  cases k with
-  | zero =>
-    exact ⟨by simpa only [Nat.mul_zero] using eval_run_zero S z,
-      eval_run_uc_of_const π A C _ κ z 1 _ fun sA _ sP _ => ⟨_, _,
-        (runFrom_succ_env_of_pure S 0 (ts := SchedulerState.initial z)
-          (st := mkUC S none (.idle sA) sP) rfl rfl rfl).trans (runFrom_zero S _ _), by simp⟩⟩
-  | succ r =>
-    have hgo rem sA sP := hloop r rem sA sP
-      ((SchedulerState.initial z).stepEnv S.wiring (.emit .advQuery qCRS)) rfl rfl rfl
-    have h0 f sA sP := runFrom_succ_env_of_pure S f (ts := SchedulerState.initial z)
-      (st := mkUC S none (.idle sA) sP) rfl rfl rfl
-    refine ⟨eval_run_uc_of_const π A C _ κ z _ _ fun sA _ sP _ => ?_,
-      eval_run_uc_of_const π A C _ κ z _ _ fun sA _ sP _ => ?_⟩
-    · obtain ⟨_, _, _, ho, _, hr⟩ := hgo 0 sA sP
-      rw [show (L + 1) * (r + 1) = (0 + ((L + 1) * r + L)) + 1 by ring]
-      exact ⟨_, _, (h0 _ sA sP).trans (hr.trans (runFrom_zero S _ _)), ho⟩
-    · obtain ⟨_, _, _, ho, ht, hr⟩ := hgo 1 sA sP
-      rw [show (L + 1) * (r + 1) + 1 = (1 + ((L + 1) * r + L)) + 1 by ring]
-      exact ⟨_, _, (h0 _ sA sP).trans (hr.trans
-        ((runFrom_succ_env_of_pure S 0 ho ht rfl).trans (runFrom_zero S _ _))), by simp⟩
-
-/-- **Exact `k`-query fuel sharpness on `jucCRSReadCRSEnv m k`:** for all `F, d, m, k, C, κ, z`,
-real (`dummyAdversary`) times out for `f ≤ 4 * k` and returns `some true` at
-`ucPullBridgeFuel k 1 = 4 * k + 1`; ideal (`jucCRSSim`) times out for `f ≤ 2 * k` and returns
-`some true` at `ucPullBridgeFuel k 0 = 2 * k + 1`; for `k ≥ 1`, `fuel = 4 * k` has advantage `1`. -/
+/-- **Exact `k`-query fuel sharpness on `repeatPushProbeEnv`:** for all `F, d, m, k, C, κ, z`,
+reading the shared `fcrs` backdoor `k` times via
+`repeatPushProbeEnv (.inr (.inr (.inr ()))) k` makes at most `k` queries; real (`dummyAdversary`)
+times out for `f ≤ 4 * k` and returns `some true` at `ucPullBridgeFuel k 1 = 4 * k + 1`; ideal
+(`jucCRSSim`) times out for `f ≤ 2 * k` and returns `some true` at
+`ucPullBridgeFuel k 0 = 2 * k + 1`; for `k ≥ 1`, `fuel = 4 * k` has advantage `1`. -/
 theorem jucCRS_typedPush_readCRS_fuel_sharpness (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m k : ℕ) (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool) :
+    let q : JucCRSRoutedQ m := .inr (.inr (.inr ()))
+    let Z : Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := repeatPushProbeEnv q k
     let SR := ucTypedPushSystem (jucCRSProtocol F d m)
-      (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C (jucCRSReadCRSEnv m k) κ
-    let SI := ucTypedPushSystem (fcom.multiSession (Fin m)).toProtocol
-      (jucCRSSim F d m) C (jucCRSReadCRSEnv m k) κ
-    OracleComp.IsQueryBounded (jucCRSReadCRSEnv m k κ z) k ∧
+      (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C Z κ
+    let SI := ucTypedPushSystem (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) C Z κ
+    OracleComp.IsQueryBounded (Z κ z) k ∧
       (∀ f ≤ 4 * k, (run SR z f).eval none = 1) ∧
       (run SR z (ucPullBridgeFuel k 1)).eval = PMF.pure (some true) ∧
       (∀ f ≤ 2 * k, (run SI z f).eval none = 1) ∧
       (run SI z (ucPullBridgeFuel k 0)).eval = PMF.pure (some true) ∧
       (1 ≤ k → Game.advantage (TypedPush.exec SR z (4 * k)).eval
         (TypedPush.exec SI z (4 * k)).eval = 1) := by
-  intro SR SI
-  have hQ : ∀ r, OracleComp.IsQueryBounded (jucCRSReadCRSEnv m r κ z) r := fun r => by
-    induction r with
-    | zero => exact .pure true 0
-    | succ _ ih => exact ((OracleComp.IsCostBounded.query _).bind fun _ => ih).mono (by omega)
-  obtain ⟨hR0, hR1⟩ := eval_run_readCRS_of_round (jucCRSProtocol F d m)
-    (dummyAdversary 2 (JucCRSRoutedQ m) JucCRSRoutedR) C k κ z 3 fun ⟨⟩ sP rem ts _ ho hh ht => by
-      have hP : (SR.comp .proto).handle ⟨.netQuery, .inr (.inr (.inr ()))⟩ sP =
-          pure (.emit .netReply (.inr (.inr (.inr sP.2))), sP) := by
-        simp only [SR, ucTypedPushSystem, execSystem, ucProtoComp, corruptRouter_handle_inr_inr,
-          jucCRSProtocol, compose, Machine.comp, hybridWrap, fcrs, IdealFunctionality.toProtocol,
-          StateT.run]
-        rfl
-      exact ⟨_, .inr (.inr (.inr sP.2)), PUnit.unit, by simp [ho], by simp [hh], rfl,
-        (runFrom_adv_pure SR (rem + 2) ho ht hh rfl).trans <|
-          (runFrom_proto_pure SR (rem + 1) (by simp [ho]) rfl (by simp [hh]) hP).trans <|
-            runFrom_adv_pure SR rem (by simp [ho]) rfl (by simp [hh]) rfl⟩
-  obtain ⟨hI0, hI1⟩ := eval_run_readCRS_of_round (fcom.multiSession (Fin m)).toProtocol
-    (jucCRSSim F d m) C k κ z 1 fun sA _ rem _ _ ho hh ht =>
-      let san := sanitizeJucCRSSimState (m := m) (F.elemLenBound (d κ)) (F.order (d κ))
-      ⟨_, .inr (.inr (.inr { h := (san sA).wh, u := (san sA).wu, v := (san sA).wv })),
-        san (san sA), by simp [ho], by simp [hh], rfl, runFrom_adv_pure SI rem ho ht hh rfl⟩
-  have hI1' : (run SI z (2 * k + 1)).eval = PMF.pure (some true) := hI1
+  intro q Z SR SI
+  have hR : (∀ f, f < ucPullBridgeFuel k 1 → (run SR z f).eval = PMF.pure none) ∧
+      (∀ f, ucPullBridgeFuel k 1 ≤ f → (run SR z f).eval = PMF.pure (some true)) :=
+    eval_run_repeatPushProbeEnv_dummy (jucCRSProtocol F d m) C q κ z k
+  have hI : (∀ f, f < ucPullBridgeFuel k 0 → (run SI z f).eval = PMF.pure none) ∧
+      (∀ f, ucPullBridgeFuel k 0 ≤ f → (run SI z f).eval = PMF.pure (some true)) :=
+    eval_run_repeatPushProbeEnv_of_reply (fcom.multiSession (Fin m)).toProtocol
+      (jucCRSSim F d m) C q κ z k fun _ => ⟨_, _, rfl⟩
   have hf1 : ucPullBridgeFuel k 1 = 4 * k + 1 := show 2 * k * 2 + 1 = 4 * k + 1 by omega
   have hf0 : ucPullBridgeFuel k 0 = 2 * k + 1 := show 2 * k * 1 + 1 = 2 * k + 1 by omega
-  exact ⟨hQ k, fun _ hf => by simp [eval_run_eq_pure_none_of_le SR z hf hR0], hf1 ▸ hR1,
-    fun _ hf => by simp [eval_run_eq_pure_none_of_le SI z hf hI0], hf0 ▸ hI1', fun _ =>
-      advantage_of_none_and_true SR SI z (4 * k) hR0
-        ((eval_run_eq_of_none_eq_zero SI z (by simp [hI1']) (by omega)).trans hI1')⟩
+  refine ⟨repeatPushProbeEnv_isQueryBounded q k κ z,
+    fun f hf => by simp [hR.1 f (by omega)], hR.2 _ le_rfl,
+    fun f hf => by simp [hI.1 f (by omega)], hI.2 _ le_rfl, fun hk => ?_⟩
+  have hadv := advantage_typedPushGame_of_eval_run_eq_pure
+    (hR.1 (4 * k) (by omega)) (hI.2 (4 * k) (by omega))
+  simpa only [typedPushGame, Option.getD_none, Option.getD_some, Bool.false_eq_true, ↓reduceIte]
+    using hadv
 
 private theorem eval_run_deliverCommit_ideal_six (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {m : ℕ} (j : Fin m) (κ : ℕ) (z : List Bool) :
@@ -819,14 +699,14 @@ private theorem eval_run_deliverCommit_ideal_six (F : PrimeOrderGroupFamily) (d 
     (run (ucTypedPushSystem (fcom.multiSession (Fin m)).toProtocol
       (jucCRSSim F d m) {0} Z κ) z 6).eval = PMF.pure none := by
   intro Z
-  let S := ucTypedPushSystem (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) {0} Z κ
-  refine eval_run_uc_of_const _ _ {0} _ κ z 6 none fun sA hsA sP hsP => ?_
+  let φ := (fcom.multiSession (Fin m)).toProtocol
+  refine eval_run_ucTypedPushSystem_eq_pure_of_init fun sA hsA sP hsP => ?_
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have hslot : (sA.slots j).recState = .waiting := by
     supp_cases hsA [jucCRSSim, jucCRSSimWith, h0, ↓reduceIte]
     rfl
-  supp_cases hsP [IdealFunctionality.toProtocol, IdealFunctionality.multiSession]
+  supp_cases hsP [φ, IdealFunctionality.toProtocol, IdealFunctionality.multiSession]
   let c0 : CRSCommitMsg := { c₁ := [], c₂ := [] }
   let san := sanitizeJucCRSSimState (m := m) (F.elemLenBound (d κ)) (F.order (d κ))
   let st := san sA
@@ -838,45 +718,43 @@ private theorem eval_run_deliverCommit_ideal_six (F : PrimeOrderGroupFamily) (d 
   let k1 : JucIdealNetR → ProbOracleComp (netSpec (JucIdealNetQ m) JucIdealNetR)
       (JucCRSRoutedR × JucCRSSimState m) := fun _ =>
     queryNet (.inr ⟨j, .deliverCommit⟩) >>= fun _ => pure (.inr (.inl .ack), sA')
-  have hadv1 : (S.comp .adv).handle ⟨.advQuery, .inr (.inl ⟨j, .deliverCommit c0⟩)⟩ (.idle sA) =
+  have hadv1 : (ucAdvComp (jucCRSSim F d m) κ {0}).handle
+      ⟨.advQuery, .inr (.inl ⟨j, .deliverCommit c0⟩)⟩ (.idle sA) =
       pure (.emit .netQuery (.inl (0, ⟨j, .commit (ext.getD false)⟩)), .waiting k1) := by
     have hv : decide (c0.c₁.length ≤ F.elemLenBound (d κ) ∧
         c0.c₂.length ≤ F.elemLenBound (d κ)) = true := by simp [c0]
-    simp only [S, ucTypedPushSystem, execSystem, ucAdvComp, jucCRSSim, jucCRSSimWith, StateT.run,
-      h1, h0, ↓reduceIte, hrec, hv, st, san, ext, sl', sA', k1]
+    simp only [ucAdvComp, jucCRSSim, jucCRSSimWith, StateT.run, h1, h0, ↓reduceIte, hrec, hv, st,
+      san, ext, sl', sA', k1]
     rfl
   let cs1 := ((ValComState.idle : CommitmentState).stepInput 0 0 (.commit (ext.getD false))).2
   let fSt1 : MultiSessionState 2 _ _ := ⟨κ, {0}, Function.update (fun _ => none) j (some cs1)⟩
   let fSt2 : MultiSessionState 2 (Fin m) CommitmentState :=
     ⟨κ, {0}, Function.update fSt1.sessions j (some (cs1.stepBackdoor .deliverCommit).2)⟩
-  have hp1 : (S.comp .proto).handle ⟨.netQuery, .inl (0, ⟨j, .commit (ext.getD false)⟩)⟩
+  have hp1 : (ucProtoComp φ κ {0}).handle ⟨.netQuery, .inl (0, ⟨j, .commit (ext.getD false)⟩)⟩
       ⟨κ, {0}, fun _ => none⟩ = pure (.emit .netReply (.inl none), fSt1) := by
-    simp only [S, ucTypedPushSystem, execSystem, ucProtoComp,
-      corruptRouter_handle_inr_inl_of_mem _ _ h0, IdealFunctionality.toProtocol,
-      IdealFunctionality.multiSession, lazySessionStep, fcom, fcomVal, StateT.run, fSt1, cs1]
+    simp only [φ, ucProtoComp, corruptRouter_handle_inr_inl_of_mem _ _ h0,
+      IdealFunctionality.toProtocol, IdealFunctionality.multiSession, lazySessionStep, fcom,
+      fcomVal, StateT.run, fSt1, cs1]
     rfl
-  have hp2 : (S.comp .proto).handle ⟨.netQuery, .inr ⟨j, .deliverCommit⟩⟩ fSt1 =
+  have hp2 : (ucProtoComp φ κ {0}).handle ⟨.netQuery, .inr ⟨j, .deliverCommit⟩⟩ fSt1 =
       pure (.emit .netReply (.inr none), fSt2) := by
-    have hstep : ((fcom.multiSession (Fin m)).toProtocol κ {0}).handle
-        (.inr ⟨j, .deliverCommit⟩) fSt1 = pure (none, fSt2) := by
-      simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, lazySessionStep,
-        fcom, fcomVal, StateT.run, fSt1, fSt2, Function.update_self]
-      rfl
-    have hrun : ((corruptRouter {0} ((fcom.multiSession (Fin m)).toProtocol κ {0})).handle
-        (.inr (.inr ⟨j, .deliverCommit⟩))).run fSt1 = pure (Sum.inr none, fSt2) :=
-      show (((fcom.multiSession (Fin m)).toProtocol κ {0}).handle (.inr ⟨j, .deliverCommit⟩) fSt1
-        >>= fun p => pure ((Sum.inr p.1 : JucIdealNetR), p.2)) = _ by
-        rw [hstep]
-        rfl
-    simp only [S, ucTypedPushSystem, execSystem, ucProtoComp, hrun]
+    refine (ucProtoComp_handle_net_inr φ {0} κ ⟨j, .deliverCommit⟩ fSt1).trans ?_
+    simp only [φ, IdealFunctionality.toProtocol, IdealFunctionality.multiSession, lazySessionStep,
+      fcom, fcomVal, StateT.run, fSt1, fSt2, Function.update_self]
     rfl
-  exact ⟨_, _, (runFrom_succ_env_of_pure S 5 (ts := SchedulerState.initial z)
-      (st := mkUC S none (.idle sA) ⟨κ, {0}, fun _ => none⟩) rfl rfl rfl).trans <|
-    (runFrom_adv_pure S 4 rfl rfl rfl hadv1).trans <|
-    (runFrom_proto_pure S 3 rfl rfl rfl hp1).trans <|
-    (runFrom_adv_pure S 2 rfl rfl rfl rfl).trans <|
-    (runFrom_proto_pure S 1 rfl rfl rfl hp2).trans <|
-    (runFrom_adv_pure S 0 rfl rfl rfl rfl).trans (runFrom_zero S _ _), rfl⟩
+  have hrun :=
+    (runFrom_env_ucSysState (π := φ) (A := jucCRSSim F d m) (C := {0}) (Z := Z) (κ := κ) (f := 5)
+      (ts := SchedulerState.initial z) (sE := none) (sA := .idle sA)
+      (sP := ⟨κ, {0}, fun _ => none⟩) rfl rfl rfl).trans <|
+    (runFrom_adv_ucSysState (f := 4) rfl rfl (by simp [SchedulerState.initial]) hadv1).trans <|
+    (runFrom_proto_ucSysState (f := 3) rfl rfl (by simp [SchedulerState.initial]) hp1).trans <|
+    (runFrom_adv_ucSysState (f := 2) rfl rfl (by simp [SchedulerState.initial]) rfl).trans <|
+    (runFrom_proto_ucSysState (f := 1) rfl rfl (by simp [SchedulerState.initial]) hp2).trans <|
+    (runFrom_adv_ucSysState (f := 0) rfl rfl (by simp [SchedulerState.initial]) rfl).trans
+      (runFrom_zero _ _ _)
+  dsimp only [φ] at hrun
+  rw [hrun, map_pure]
+  exact ProbComp.eval_pure none
 
 /-- **Exact ideal fuel sharpness (`ucPullBridgeFuel 1 2 = 7`) and simulator-budget tightness:** for
 `j : Fin m` at `C = {0}` on `pushProbeEnv` delivering `{ c₁ := [], c₂ := [] }` on session `j`, ideal
@@ -905,10 +783,13 @@ theorem jucCRS_typedPush_deliverCommit_fuel_sharpness (F : PrimeOrderGroupFamily
     rw [eval_run_ucTypedPushSystem _ (jucCRSSim F d m) {0} Z κ z hZext
       (jucCRSSim_isExtQueryBounded F d m κ {0}) (fuel := ucPullBridgeFuel 1 2) le_rfl,
       eval_exec_pushProbeEnv, PMF.pure_map]
+  have hR6 : (run SR z 6).eval = PMF.pure (some true) :=
+    eval_run_typedPush_pushProbeEnv_five (jucCRSProtocol F d m) {0} q κ z (fuel := 6) (by decide)
+  have hadv := advantage_typedPushGame_of_eval_run_eq_pure hR6 hI6
   refine ⟨hQ, fun _ hf => by simp [eval_run_eq_pure_none_of_le SI z hf hI6], hI7,
     eval_run_typedPush_pushProbeEnv_five _ {0} q κ z (fuel := ucPullBridgeFuel 1 1) (by decide),
-    Game.advantage_comm _ _ ▸ advantage_of_none_and_true SI SR z 6 hI6
-      (eval_run_typedPush_pushProbeEnv_five _ {0} q κ z (fuel := 6) (by decide)), fun h1 => ?_⟩
+    by simpa only [typedPushGame, Option.getD_none, Option.getD_some,
+      Bool.true_eq_false, ↓reduceIte] using hadv, fun h1 => ?_⟩
   have hz : (run SI z 6).eval none = 0 := eval_run_ucTypedPushSystem_none_eq_zero
     (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) {0} Z κ z hZext h1 (fuel := 6)
     (by decide)
@@ -927,6 +808,9 @@ private noncomputable def demoD23 : ℕ → schnorrGroups.Desc := fun _ => demoS
 
 private abbrev DemoEnv (m : ℕ) := Environment 2 (SubSessionInput (Fin m) CommitmentInput)
   CommitmentOutput (JucCRSRoutedQ m) JucCRSRoutedR
+
+private abbrev demoReadCRS (k : ℕ) : DemoEnv 2 :=
+  repeatPushProbeEnv (.inr (.inr (.inr ()))) k
 
 private noncomputable abbrev demoReal (m : ℕ) (C : Finset (Fin 2)) (Z : DemoEnv m) (κ : ℕ) :=
   ucTypedPushSystem (jucCRSProtocol schnorrGroups demoD23 m)
@@ -964,33 +848,34 @@ private example :
 
 -- Witness 2: corrupt-both equality (with `pushMultiSession`), `< 1/4` bound, `> 3/4` separation.
 private example :
-    (TypedPush.exec (demoReal 2 {0, 1} (jucCRSReadCRSEnv 2 1) 4) [] 5).eval =
+    (TypedPush.exec (demoReal 2 {0, 1} (demoReadCRS 1) 4) [] 5).eval =
       (TypedPush.exec (execSystem
         (ucUntagJointProto (pushMultiSession (Fin 2) (ucProtoComp fcom.toProtocol 4 {0, 1})))
         (ucAdvComp (jucCRSSim schnorrGroups demoD23 2) 4 {0, 1})
-        (ucEnvComp (jucCRSReadCRSEnv 2 1) 4)) [] 3).eval ∧
-      Game.advantage (TypedPush.exec (demoReal 2 {0} (jucCRSReadCRSEnv 2 1) 4) [] 5).eval
-        (TypedPush.exec (demoIdeal 2 {0} (jucCRSReadCRSEnv 2 1) 4) [] 7).eval < (1 / 4 : ℝ≥0) ∧
+        (ucEnvComp (demoReadCRS 1) 4)) [] 3).eval ∧
+      Game.advantage (TypedPush.exec (demoReal 2 {0} (demoReadCRS 1) 4) [] 5).eval
+        (TypedPush.exec (demoIdeal 2 {0} (demoReadCRS 1) 4) [] 7).eval < (1 / 4 : ℝ≥0) ∧
       ∃ Z, ucWithinCalls 4 1 ⟨(∅ : Finset (Fin 2)), Z, []⟩ ∧
         (3 / 4 : ℝ≥0) < Game.advantage (TypedPush.exec (demoReal 2 ∅ Z 4) [] 5).eval
           (TypedPush.exec (demoIdeal 2 ∅ Z 4) [] 7).eval := by
   dsimp only [demoReal, demoIdeal]
-  have hQ : ProbOracleComp.IsQueryBounded (jucCRSReadCRSEnv 2 1 4 []) 1 :=
-    (jucCRS_typedPush_readCRS_fuel_sharpness schnorrGroups demoD23 2 1 {0, 1} 4 []).1.of_le
-      fun q => by cases q <;> simp
+  have hQ0 : OracleComp.IsQueryBounded (demoReadCRS 1 4 []) 1 :=
+    repeatPushProbeEnv_isQueryBounded _ 1 4 []
+  have hQ : ProbOracleComp.IsQueryBounded (demoReadCRS 1 4 []) 1 :=
+    hQ0.of_le fun q => by cases q <;> simp
   have herr : (schnorrGroups.order (demoD23 4) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 4 < 1 / 4 :=
     show (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 4 < 1 / 4 by norm_num
   refine ⟨?_, ?_, ?_⟩
   · rw [eval_exec_jucCRS_corruptBoth_dummy_typedPush_eq schnorrGroups demoD23 2
-      (jucCRSReadCRSEnv 2 1) (by decide) (by decide) 4 [] hQ (by simp [ucPullBridgeFuel])
+      (demoReadCRS 1) (by decide) (by decide) 4 [] hQ (by simp [ucPullBridgeFuel])
       (fuelI := 3) (by simp [ucPullBridgeFuel]), eval_exec, eval_exec,
       eval_run_execSystem_ucUntagJointProto_pushMultiSession]
     rfl
   · have hb := jucCRS_corruptCommitter_typedPush_indistinguishableWithin schnorrGroups demoD23 2
       (Within := fun κ (_ : Unit) t => ProbOracleComp.IsQueryBounded (t.env κ t.aux) 1)
-      (bZ := fun _ _ => 1) (fuelR := fun _ _ => 5) (fuelI := fun _ _ => 7) (fun _ _ _ h => h)
-      (fun _ _ _ _ => by simp [ucPullBridgeFuel]) (fun _ _ _ _ => by simp [ucPullBridgeFuel])
-      4 () ⟨{0}, jucCRSReadCRSEnv 2 1, []⟩ ⟨by decide, hQ⟩
+      (bZ := fun _ _ => 1) (fuelR := fun _ _ => 5) (fuelI := fun _ _ => 7) (fun _ _ _ _ h => h)
+      (fun _ _ _ _ _ => by simp [ucPullBridgeFuel]) (fun _ _ _ _ _ => by simp [ucPullBridgeFuel])
+      4 () ⟨{0}, demoReadCRS 1, []⟩ ⟨by decide, hQ⟩
     dsimp only [ucTypedPushGame, typedPushGame] at hb
     exact lt_of_le_of_lt hb herr
   · obtain ⟨Z, hZ⟩ := jucCRS_honestCommitter_typedPush_advantage_ge schnorrGroups demoD23 2
@@ -1006,12 +891,12 @@ private example :
 private example :
     let Z : DemoEnv 2 :=
       pushProbeEnv (.inr (.inl ⟨(0 : Fin 2), .deliverCommit { c₁ := [], c₂ := [] }⟩))
-    Game.advantage (TypedPush.exec (demoReal 2 {0, 1} (jucCRSReadCRSEnv 2 2) 4) [] 8).eval
-        (TypedPush.exec (demoIdeal 2 {0, 1} (jucCRSReadCRSEnv 2 2) 4) [] 8).eval = 1 ∧
+    Game.advantage (TypedPush.exec (demoReal 2 {0, 1} (demoReadCRS 2) 4) [] 8).eval
+        (TypedPush.exec (demoIdeal 2 {0, 1} (demoReadCRS 2) 4) [] 8).eval = 1 ∧
       Game.advantage (TypedPush.exec (demoReal 2 {0} Z 4) [] 6).eval
         (TypedPush.exec (demoIdeal 2 {0} Z 4) [] 6).eval = 1 ∧
       ¬ (jucCRSSim schnorrGroups demoD23 2 4 {0}).IsExtQueryBounded 1 := by
-  dsimp only [demoReal, demoIdeal]
+  dsimp only [demoReal, demoIdeal, demoReadCRS]
   have hR := jucCRS_typedPush_readCRS_fuel_sharpness schnorrGroups demoD23 2 2 {0, 1} 4 []
   have hD := jucCRS_typedPush_deliverCommit_fuel_sharpness schnorrGroups demoD23 (0 : Fin 2) 4 []
   dsimp only at hR hD
@@ -1025,30 +910,31 @@ private example :
 private example :
     (jucCRSExecCutSource 2 (jucCRSRealNetPort 2)).Tests (fcomMultiPartyPort 2)
         (jucCRSRealNetPort 2) (dummyAdversary 2 (JucCRSRoutedQ 2) JucCRSRoutedR) ∅
-        (jucCRSReadCRSEnv 2 1) ∧
-      IsPPT encBool (fun κ z => TypedPush.exec (demoIdeal 2 ∅ (jucCRSReadCRSEnv 2 1) κ) z 7) := by
+        (demoReadCRS 1) ∧
+      IsPPT encBool (fun κ z => TypedPush.exec (demoIdeal 2 ∅ (demoReadCRS 1) κ) z 7) := by
   dsimp only [demoIdeal]
   have hd23 : ComputableInPolyTime demoD23 encUnary schnorrGroups.encDesc := .const demoSchnorr23
   let iface := WordInterface.exec (fcomMultiPartyPort 2) (jucCRSRealNetPort 2)
   let q : (Fin 2 × SubSessionInput (Fin 2) CommitmentInput) ⊕ JucCRSRoutedQ 2 :=
     .inr (.inr (.inr (.inr ())))
   have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
-  have hZ1ppt : (jucCRSReadCRSEnv 2 1).IsPPT (fcomMultiPartyPort 2) (jucCRSRealNetPort 2) := by
+  have hZ1ppt : (demoReadCRS 1).IsPPT (fcomMultiPartyPort 2) (jucCRSRealNetPort 2) := by
     have hq := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
       (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _) hlim
     exact ((IsOraclePPTOn.iff_encoded.mpr hq).map (.const true)).congr fun _ _ _ _ => by
-      simp only [jucCRSReadCRSEnv, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
-        map_eq_bind_pure_comp]
+      simp only [demoReadCRS, repeatPushProbeEnv, queryAdv, ProbOracleComp.lowerWith_bind,
+        ProbOracleComp.lowerWith_pure, map_eq_bind_pure_comp]
       rfl
-  have hZ1cost : ∀ κ z, OracleComp.IsCostBounded iface.requestCost (jucCRSReadCRSEnv 2 1 κ z)
+  have hZ1cost : ∀ κ z, OracleComp.IsCostBounded iface.requestCost (demoReadCRS 1 κ z)
       ((iface.request q).length + 1) := fun _ _ =>
     ((OracleComp.IsCostBounded.query (cost := iface.requestCost) (Sum.inr q)).bind
       fun _ => .pure true 0).mono (Nat.add_zero _).le
-  have hZ1q : ∀ κ z, ProbOracleComp.IsQueryBounded (jucCRSReadCRSEnv 2 1 κ z) 1 := fun _ _ =>
-    (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inr q)).bind
-      fun _ => .pure true 0
+  have hZ1q0 : ∀ κ z, OracleComp.IsQueryBounded (demoReadCRS 1 κ z) 1 :=
+    repeatPushProbeEnv_isQueryBounded _ 1
+  have hZ1q : ∀ κ z, ProbOracleComp.IsQueryBounded (demoReadCRS 1 κ z) 1 := fun κ z =>
+    (hZ1q0 κ z).of_le fun op => by cases op <;> simp
   exact ⟨⟨hZ1ppt, fun _ => (iface.request q).length + 1, .const _, hZ1cost⟩,
-    isPPT_ideal_exec_jucCRS_typedPush_dummy schnorrGroups 2 hd23 ∅ (jucCRSReadCRSEnv 2 1)
+    isPPT_ideal_exec_jucCRS_typedPush_dummy schnorrGroups 2 hd23 ∅ (demoReadCRS 1)
       (bZ := fun _ _ => 1) (fuel := fun _ _ => 7) hZ1ppt hZ1q (fun _ _ => by decide)⟩
 
 end Cslib.Crypto.Protocols.UC.JointStateCRS

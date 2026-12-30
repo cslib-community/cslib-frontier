@@ -357,6 +357,18 @@ end CommittedRealization
 
 /-! ### 4. Execution-capped (`vssExecCutSource` / `Profile.execCut`) lifts -/
 
+private theorem sampled_typedPush_eq_on_support {n : ℕ} {I O NQ NR Q R : Type}
+    (π : Protocol n I O NQ NR) (A : ExecAdversary n I O NQ NR Q R) (C : Finset (Fin n))
+    (Z : Environment n I O Q R) (draw : Sampler) (fuel : ℕ → List Bool → ℕ) (κ : ℕ)
+    {bZ : List Bool → ℕ} {tA : ℕ}
+    (hZ : ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
+    (hA : (A κ C).IsExtQueryBounded tA)
+    (hfuel : ∀ z ∈ (draw κ).eval.support, ucPullBridgeFuel (bZ z) tA ≤ fuel κ z) :
+    sampled (fun κ' z => TypedPush.exec (ucTypedPushSystem π A C Z κ') z (fuel κ' z)) draw κ =
+      sampled (UC.exec π A C Z) draw κ :=
+  PMF.bind_congr_on_support (draw κ).eval _ _ fun z hz =>
+    eval_exec_ucTypedPushSystem π A C Z κ z (hZ z hz) hA (hfuel z hz)
+
 section ExecCut
 
 variable (n : ℕ) [NeZero n] (dealer : Fin n) {F G : Type}
@@ -430,11 +442,10 @@ theorem vss_execCut_dummy_typedPush_concrete (hg : g ≠ 0) (minCap : ℕ → �
           (fvssCommitted n dealer F G g).toProtocol S C Z κ') z (fuel₂ κ' z)) draw κ) = 0 := by
   have w := vss_execCut_dummy_concreteWitness n dealer params hg codec decF decG hdec hdyad minCap
   refine ⟨w.eligible, w.carry κ r C Z draw hTest, ?_⟩
-  dsimp only [sampled]
-  rw [bind_eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) C Z (draw κ).eval κ hZext
+  rw [sampled_typedPush_eq_on_support _ (dummyAdversary n _ _) C Z draw fuel₁ κ hZext
       (Machine.isExtQueryBounded_id _) hfuel₁,
-    bind_eval_exec_ucTypedPushSystem _ (vssSim n dealer F G params g codec) C Z (draw κ).eval κ
-      hZext (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded hfuel₂]
+    sampled_typedPush_eq_on_support _ (vssSim n dealer F G params g codec) C Z draw fuel₂ κ hZext
+      (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded hfuel₂]
   exact le_antisymm (w.bound κ r C Z draw hTest) zero_le
 
 /-- Asymptotic `vssExecCutSource` → `vssExecCutTarget` lift for `(dummyAdversary, vssSim)`:
@@ -499,10 +510,9 @@ theorem vss_execCut_typedPush_concrete (minCap : ℕ → ℕ) (κ : ℕ) (r : Ru
   have w := vss_execCut_concreteWitness n dealer params hg codec decF decG hdec hdyad
     control minCap hA
   refine ⟨w.eligible, w.carry κ r C Z draw hTest, ?_⟩
-  dsimp only [sampled]
-  rw [bind_eval_exec_ucTypedPushSystem _ A C Z (draw κ).eval κ hZext hAext hfuel₁,
-    bind_eval_exec_ucTypedPushSystem _ (compSim (vssSim n dealer F G params g codec) A) C Z
-      (draw κ).eval κ hZext (hAext.comp
+  rw [sampled_typedPush_eq_on_support _ A C Z draw fuel₁ κ hZext hAext hfuel₁,
+    sampled_typedPush_eq_on_support _ (compSim (vssSim n dealer F G params g codec) A) C Z draw
+      fuel₂ κ hZext (hAext.comp
         (vssSim_isBounded n dealer F G params g codec κ C).isExtQueryBounded) hfuel₂]
   exact le_antisymm (w.bound κ r C Z draw hTest) zero_le
 

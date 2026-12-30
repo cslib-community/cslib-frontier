@@ -83,7 +83,8 @@ register_result "uc-typedpush-joint-state-crs" where
     also carry jucCRSExecCutTarget eligibility and test admission) plus DDH-free closed uniform \
     strict-PPT ideal output-distribution laws (IsPPT encBool, via equality with pull-model \
     UC.exec, not a polynomial bound on fuel or a TM simulation of the push scheduler); and \
-    (5) sharp fuel lower bounds and advantage-1 truncation separations: jucCRSReadCRSEnv m k \
+    (5) sharp fuel lower bounds and advantage-1 truncation separations: \
+    TypedPush.repeatPushProbeEnv (.inr (.inr (.inr ()))) k \
     gives real timeout 1 for all f <= 4 * k vs. completion at ucPullBridgeFuel k 1 = 4 * k + 1, \
     ideal timeout 1 for all f <= 2 * k vs. completion at ucPullBridgeFuel k 0 = 2 * k + 1, and \
     advantage 1 at fuel 4 * k for all k >= 1 and all C; TypedPush.pushProbeEnv delivering an empty \

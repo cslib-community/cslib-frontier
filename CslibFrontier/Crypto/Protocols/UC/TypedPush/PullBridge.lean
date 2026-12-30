@@ -115,10 +115,9 @@ strict-PPT eligibility alone does not supply query bounds.
   its initial states (for exact step counts below the query-bound threshold).
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem_of_cost`,
   `eval_run_ucTypedPushSystem`, `eval_exec_ucTypedPushSystem`,
-  `eval_exec_ucTypedPushSystem_of_polyBounded`, `bind_eval_exec_ucTypedPushSystem`,
-  `isPPT_typedPush_of_eq`: exact output-distribution equality with `UC.exec` (including under a
-  `PMF (List Bool)` bind on its support) and strict-PPT output-law transport once `fuel` meets
-  the weighted per-query step-cost bound or uniform query-bound threshold.
+  `eval_exec_ucTypedPushSystem_of_polyBounded`, `isPPT_typedPush_of_eq`: exact output-distribution
+  equality with `UC.exec` (and strict-PPT output-law transport) once `fuel` meets the weighted
+  per-query step-cost bound or uniform query-bound threshold.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem_some_le`,
   `eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false`: unconditional sub-distribution upper
   bound against `UC.exec` at every `fuel` (with no query bounds on `Z` or `A`) and its
@@ -1065,20 +1064,6 @@ theorem eval_exec_ucTypedPushSystem_of_polyBounded {n : ℕ} {In Out NetQ NetR A
   eval_exec_ucTypedPushSystem π A C Z κ z
     ((hZ κ z).of_le fun q => by cases q <;> simp)
     (fun q s => ((hA κ C).2 q s).of_le fun q' => by cases q' <;> simp) hfuel
-
-/-- Binding an auxiliary-input distribution `μ` over `TypedPush.exec` agrees with binding over
-`UC.exec` whenever `Z κ z` and `fuel z` satisfy the pull-to-push threshold on `μ.support`. -/
-theorem bind_eval_exec_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (μ : PMF (List Bool)) (κ : ℕ)
-    {bZ fuel : List Bool → ℕ} {tA : ℕ}
-    (hZ : ∀ z ∈ μ.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
-    (hfuel : ∀ z ∈ μ.support, 2 * bZ z * (tA + 1) + 1 ≤ fuel z) :
-    (μ.bind fun z => (exec (ucTypedPushSystem π A C Z κ) z (fuel z)).eval) =
-      μ.bind fun z => (UC.exec π A C Z κ z).eval :=
-  PMF.bind_congr_on_support μ _ _ fun z hz =>
-    eval_exec_ucTypedPushSystem π A C Z κ z (hZ z hz) hA (hfuel z hz)
 
 /-! ### Lifting `UC.Emulates` and `UC.Computational.Close` to embedded `UC.TypedPush` -/
 
