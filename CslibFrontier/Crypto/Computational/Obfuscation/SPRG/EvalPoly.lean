@@ -8,19 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.IndicatorBits
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SafeMod
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.Obfuscation.SPRG.Defs
 public import CslibFrontier.Crypto.Primitives.PRG.NC0
-public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -33,8 +32,8 @@ deterministic polynomial-time evaluation.
 
 ## Main definitions
 
-* `Cslib.Crypto.Obfuscation.SPRG.kSubsets`, `sublistsUpTo`, `boundedPowerset`, `indicatorBits`:
-  computable descending-subset enumeration and indicator-vector helpers.
+* `Cslib.Crypto.Obfuscation.SPRG.kSubsets`, `sublistsUpTo`, `boundedPowerset`:
+  computable descending-subset enumeration helpers.
 * `Cslib.Crypto.Obfuscation.SPRG.truncEval`, `truncEvalBit`: prefix-truncated (zero-padded)
   coordinate evaluation of `G.eval n`.
 * `Cslib.Crypto.Obfuscation.SPRG.mobiusPosCount`, `mobiusNegCount`, `MobiusTerm`, `encMobiusTerm`,
@@ -50,7 +49,7 @@ deterministic polynomial-time evaluation.
   `boolToZMod p (truncEval G n m σ j)` on all Boolean inputs `σ`.
 * `Cslib.Crypto.Obfuscation.SPRG.prgPolyEval_eq_of_eq_on_depVars`: dependence of `prgPolyEval`
   only on coordinates in `depVars G n j`.
-* `Cslib.Crypto.Obfuscation.SPRG.computableInPolyTime_natRoot`, `activeMonomials_poly`,
+* `Cslib.Crypto.Obfuscation.SPRG.activeMonomials_poly`,
   `prgPolyEvalNat_cast`, `prgPolyEvalNat_poly`, `evalSparsePolyWord_spec`,
   `evalSparsePolyWord_poly`: polynomial-time Möbius and generic sparse-polynomial evaluation.
 
@@ -89,10 +88,6 @@ open scoped BigOperators
   | d + 1, a :: rest =>
     let sub := boundedPowerset d rest
     sub ++ sub.map (a :: ·)
-
-/-- Characteristic bit list of length `n` for an index list `T`. -/
-@[expose] def indicatorBits (n : ℕ) (T : List ℕ) : List Bool :=
-  (List.range n).map fun i => T.contains i
 
 /-- Prefix-truncated (zero-padded) evaluation of `G.eval n` at output length `m`. -/
 @[expose] def truncEval (G : PRG.NC0PRGFamily) (n m : ℕ) (σ : BitString n) : BitString m :=
@@ -323,147 +318,6 @@ private theorem listToFinset_inj_of_pairwise {n : ℕ} {S₁ S₂ : List ℕ}
      fun ha => mem_listToFinset.mp (heq.symm ▸ mem_listToFinset.mpr
       (show (⟨a, hlt2 a ha⟩ : Fin n).val ∈ S₂ from ha))⟩
 
-private def finsetMobius {n : ℕ} (f : BitString n → Bool) (S : Finset (Fin n)) : ℤ :=
-  ∑ T ∈ S.powerset, (-1 : ℤ) ^ (S.card - T.card) *
-    (if f (fun i => decide (i ∈ T)) then (1 : ℤ) else 0)
-
-private theorem sum_powerset_sub_eq {n : ℕ} (R A : Finset (Fin n)) (hRA : R ⊆ A) :
-    ∑ S ∈ A.powerset.filter (fun S => R ⊆ S), (-1 : ℤ) ^ (S.card - R.card) =
-      if R = A then 1 else 0 := by
-  have hbij : ∑ U ∈ (A \ R).powerset, (-1 : ℤ) ^ U.card =
-      ∑ S ∈ A.powerset.filter (fun S => R ⊆ S), (-1 : ℤ) ^ (S.card - R.card) :=
-    Finset.sum_bij (fun U _ => R ∪ U)
-      (fun U hU => Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr
-          (Finset.union_subset hRA ((Finset.mem_powerset.mp hU).trans Finset.sdiff_subset)),
-          Finset.subset_union_left⟩)
-      (fun U₁ hU₁ U₂ hU₂ heq => by
-        have h1 := Finset.disjoint_of_subset_right (Finset.mem_powerset.mp hU₁)
-          disjoint_sdiff_self_right
-        have h2 := Finset.disjoint_of_subset_right (Finset.mem_powerset.mp hU₂)
-          disjoint_sdiff_self_right
-        simpa [Finset.union_sdiff_cancel_left h1, Finset.union_sdiff_cancel_left h2] using
-          congrArg (· \ R) heq)
-      (fun S hS => ⟨S \ R, Finset.mem_powerset.mpr (Finset.sdiff_subset_sdiff
-          (Finset.mem_powerset.mp (Finset.mem_filter.mp hS).1) Subset.rfl),
-        Finset.union_sdiff_of_subset (Finset.mem_filter.mp hS).2⟩)
-      (fun U hU => by
-        rw [Finset.card_union_of_disjoint (Finset.disjoint_of_subset_right
-          (Finset.mem_powerset.mp hU) disjoint_sdiff_self_right), Nat.add_sub_cancel_left])
-  rw [← hbij, Finset.sum_powerset_neg_one_pow_card]
-  simp only [Finset.sdiff_eq_empty_iff_subset]
-  by_cases hEq : R = A
-  · simp [hEq]
-  · simp [hEq, show ¬ A ⊆ R from fun h => hEq (Finset.Subset.antisymm hRA h)]
-
-private theorem finsetMobius_inversion {n : ℕ} (f : BitString n → Bool) (x : BitString n) :
-    (if f x then (1 : ℤ) else 0) =
-      ∑ S : Finset (Fin n), finsetMobius f S * ∏ i ∈ S, (if x i then (1 : ℤ) else 0) := by
-  let A : Finset (Fin n) := Finset.univ.filter fun i => x i = true
-  have hprod (S : Finset (Fin n)) :
-      ∏ i ∈ S, (if x i then (1 : ℤ) else 0) = if S ⊆ A then 1 else 0 := by
-    by_cases hSA : S ⊆ A
-    · exact (Finset.prod_eq_one fun i hi => by simp [(Finset.mem_filter.mp (hSA hi)).2]).trans
-        (ite_eq_left hSA).symm
-    · obtain ⟨i, hiS, hiA⟩ := Finset.not_subset.mp hSA
-      exact (Finset.prod_eq_zero hiS (by simp [show x i = false by simpa [A] using hiA])).trans
-        (ite_eq_right hSA).symm
-  simp_rw [hprod, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-    show (Finset.univ.filter fun S : Finset (Fin n) => S ⊆ A) = A.powerset from
-      Finset.ext fun _ => by simp, finsetMobius]
-  have hswap : ∑ S ∈ A.powerset, ∑ T ∈ S.powerset,
-        (-1 : ℤ) ^ (S.card - T.card) * (if f (fun i => decide (i ∈ T)) then 1 else 0) =
-      ∑ T ∈ A.powerset, (if f (fun i => decide (i ∈ T)) then (1 : ℤ) else 0) *
-        ∑ S ∈ A.powerset.filter (fun S => T ⊆ S), (-1 : ℤ) ^ (S.card - T.card) := by
-    trans ∑ S ∈ A.powerset, ∑ T ∈ A.powerset, if T ⊆ S then
-        (-1 : ℤ) ^ (S.card - T.card) * (if f (fun i => decide (i ∈ T)) then 1 else 0) else 0
-    · refine Finset.sum_congr rfl fun S hS => ?_
-      rw [← Finset.sum_filter]
-      exact Finset.sum_congr (Finset.ext fun T => by
-        simp only [Finset.mem_powerset, Finset.mem_filter]
-        exact ⟨fun h => ⟨h.trans (Finset.mem_powerset.mp hS), h⟩, fun h => h.2⟩) fun _ _ => rfl
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun T _ => ?_
-      rw [Finset.mul_sum, ← Finset.sum_filter]
-      exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-  rw [hswap, Finset.sum_congr rfl fun T hT =>
-      congrArg _ (sum_powerset_sub_eq T A (Finset.mem_powerset.mp hT)),
-    Finset.sum_eq_single A (fun _ _ hTA => by simp [hTA])
-      (fun hnot => absurd (Finset.mem_powerset.mpr Subset.rfl) hnot)]
-  have hxA : (fun i : Fin n => decide (i ∈ A)) = x := funext fun i => by
-    cases h : x i <;> simp [A, h]
-  simp [hxA]
-
-private theorem finsetMobius_unique {n : ℕ} (f : BitString n → Bool) (M : Finset (Finset (Fin n)))
-    (c : Finset (Fin n) → ℤ)
-    (h : ∀ x : BitString n, (if f x then (1 : ℤ) else 0) =
-      ∑ R ∈ M, c R * ∏ i ∈ R, (if x i then (1 : ℤ) else 0)) (S : Finset (Fin n)) :
-    finsetMobius f S = if S ∈ M then c S else 0 := by
-  have hsub (T : Finset (Fin n)) :
-      (if f (fun i => decide (i ∈ T)) then (1 : ℤ) else 0) =
-        ∑ R ∈ M, if R ⊆ T then c R else 0 := by
-    rw [h]
-    refine Finset.sum_congr rfl fun R _ => ?_
-    by_cases hRT : R ⊆ T
-    · rw [ite_eq_left hRT, Finset.prod_eq_one fun i hi => by simp [hRT hi], mul_one]
-    · obtain ⟨i, hiR, hiT⟩ := Finset.not_subset.mp hRT
-      rw [ite_eq_right hRT, Finset.prod_eq_zero hiR (by simp [hiT]), mul_zero]
-  simp only [finsetMobius, hsub, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  have hinner (R : Finset (Fin n)) :
-      ∑ T ∈ S.powerset, (-1 : ℤ) ^ (S.card - T.card) * (if R ⊆ T then c R else 0) =
-        if R = S then c R else 0 := by
-    by_cases hRS : R ⊆ S
-    · have hpow (T : Finset (Fin n)) (hT : T ∈ S.powerset.filter (R ⊆ ·)) :
-          (-1 : ℤ) ^ (S.card - T.card) =
-            (-1 : ℤ) ^ (S.card - R.card) * (-1 : ℤ) ^ (T.card - R.card) := by
-        have hTS : T ⊆ S := Finset.mem_powerset.mp (Finset.mem_filter.mp hT).1
-        have hRT : R ⊆ T := (Finset.mem_filter.mp hT).2
-        have heq : S.card - R.card + (T.card - R.card) =
-            S.card - T.card + 2 * (T.card - R.card) := by
-          finset_card
-        rw [← pow_add, heq, pow_add, pow_mul]
-        norm_num
-      have h1 : ∑ T ∈ S.powerset, (-1 : ℤ) ^ (S.card - T.card) * (if R ⊆ T then c R else 0) =
-          c R * (-1 : ℤ) ^ (S.card - R.card) *
-            ∑ T ∈ S.powerset.filter (R ⊆ ·), (-1 : ℤ) ^ (T.card - R.card) := by
-        simp_rw [mul_ite, mul_zero, ← Finset.sum_filter, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun T hT => by rw [hpow T hT]; ring
-      rw [h1, sum_powerset_sub_eq R S hRS]
-      split_ifs with heq <;> simp [heq]
-    · rw [ite_eq_right (fun h' => hRS h'.le)]
-      exact Finset.sum_eq_zero fun T hT => by
-        simp [show ¬ R ⊆ T from fun h' => hRS (h'.trans (Finset.mem_powerset.mp hT))]
-  rw [Finset.sum_congr rfl fun R _ => hinner R]
-  by_cases hSM : S ∈ M
-  · rw [ite_eq_left hSM, Finset.sum_eq_single S (fun _ _ hne => by simp [hne])
-      (fun hnot => absurd hSM hnot), ite_eq_left rfl]
-  · rw [ite_eq_right hSM]
-    exact Finset.sum_eq_zero fun R hR => ite_eq_right fun (h' : R = S) => hSM (h' ▸ hR)
-
-private theorem finsetMobius_eq_zero_of_not_subset {n : ℕ} (f : BitString n → Bool)
-    (V : Finset (Fin n)) (hdep : ∀ x y : BitString n, (∀ i ∈ V, x i = y i) → f x = f y)
-    {S : Finset (Fin n)} (hnot : ¬ S ⊆ V) : finsetMobius f S = 0 := by
-  obtain ⟨a, haS, haV⟩ := Finset.not_subset.mp hnot
-  have ha : a ∉ S.erase a := Finset.notMem_erase a S
-  rw [finsetMobius, ← Finset.insert_erase haS, Finset.powerset_insert, Finset.sum_union,
-    Finset.sum_image, ← Finset.sum_add_distrib]
-  · exact Finset.sum_eq_zero fun T hT => by
-      have haT : a ∉ T := fun h => ha (Finset.mem_powerset.mp hT h)
-      have hf : f (fun i => decide (i ∈ insert a T)) = f (fun i => decide (i ∈ T)) :=
-        hdep _ _ fun i hi => by simp [show i ≠ a from fun h' => haV (h' ▸ hi)]
-      have hTS : T ⊆ S.erase a := Finset.mem_powerset.mp hT
-      have hcard : (S.erase a).card + 1 - T.card =
-          ((S.erase a).card + 1 - (T.card + 1)) + 1 := by
-        finset_card
-      rw [hf, Finset.card_insert_of_notMem ha, Finset.card_insert_of_notMem haT, hcard, pow_succ]
-      ring
-  · intro U₁ hU₁ U₂ hU₂ heq
-    rw [← Finset.erase_insert (fun h => ha (Finset.mem_powerset.mp hU₁ h)),
-      ← Finset.erase_insert (fun h => ha (Finset.mem_powerset.mp hU₂ h)), heq]
-  · exact Finset.disjoint_left.mpr fun U h1 h2 => by
-      obtain ⟨V', -, rfl⟩ := Finset.mem_image.mp h2
-      exact ha (Finset.mem_powerset.mp h1 (Finset.mem_insert_self a V'))
-
 private theorem mobiusCount_diff_eq_sum (G : PRG.NC0PRGFamily) (n j : ℕ) (S : List ℕ)
     (L : List (List ℕ)) :
     ((L.filter fun T => truncEvalBit G n j (indicatorBits n T) &&
@@ -484,13 +338,16 @@ private theorem mobiusCount_diff_eq_sum (G : PRG.NC0PRGFamily) (n j : ℕ) (S : 
       | false => simp [h1, ← ih]
       | true => simp [h1, ← ih]; omega
 
-private theorem mobiusCount_sub_eq_finsetMobius (G : PRG.NC0PRGFamily) (n j : ℕ) {S : List ℕ}
+private theorem mobiusCount_sub_eq_subsetMobius (G : PRG.NC0PRGFamily) (n j : ℕ) {S : List ℕ}
     (hS : S ∈ sublistsUpTo n G.zDegree) :
     (mobiusPosCount G n j S : ℤ) - (mobiusNegCount G n j S : ℤ) =
-      finsetMobius (fun σ => truncEvalBit G n j (List.ofFn σ)) (listToFinset n S) := by
+      BitString.subsetMobius
+        (fun T : Finset (Fin n) =>
+          BitString.bitVal ℤ (truncEvalBit G n j (List.ofFn fun i => decide (i ∈ T))))
+        (listToFinset n S) := by
   obtain ⟨hlen, hpw, hlt⟩ := mem_sublistsUpTo_iff.mp hS
   have hnd : S.Nodup := hpw.imp fun h => ne_of_gt h
-  rw [mobiusPosCount, mobiusNegCount, mobiusCount_diff_eq_sum, finsetMobius,
+  rw [mobiusPosCount, mobiusNegCount, mobiusCount_diff_eq_sum, BitString.subsetMobius,
     ← List.sum_toFinset _ (nodup_boundedPowerset hlen hnd)]
   refine Finset.sum_bij (fun T _ => listToFinset n T)
     (fun T hT => Finset.mem_powerset.mpr fun i hi => mem_listToFinset.mpr
@@ -519,31 +376,25 @@ private theorem mobiusCount_sub_eq_finsetMobius (G : PRG.NC0PRGFamily) (n j : �
       have hndT : T.Nodup := (hpw.sublist hsub).imp fun h => ne_of_gt h
       have hltT : ∀ a ∈ T, a < n := fun a ha => hlt a (hsub.subset ha)
       have hind : indicatorBits n T = List.ofFn (fun i : Fin n => decide (i ∈ listToFinset n T)) :=
-        List.ext_getElem (by simp [indicatorBits]) fun i hi _ => by
-          simp only [indicatorBits, List.length_map, List.length_range] at hi
-          simp [indicatorBits, mem_listToFinset]
-      rw [hind, card_listToFinset hnd hlt, card_listToFinset hndT hltT]
+        List.ext_getElem (by simp) fun i hi _ => by simp [mem_listToFinset]
+      rw [hind, card_listToFinset hnd hlt, card_listToFinset hndT hltT, zsmul_eq_mul,
+        BitString.bitVal]
       rcases Nat.mod_two_eq_zero_or_one (S.length - T.length) with h0 | h1
       · simp [h0, (Nat.even_iff.mpr h0).neg_one_pow]
       · simp [h1, (Nat.odd_iff.mpr h1).neg_one_pow])
 
-private theorem finsetMobius_truncEvalBit_zero_of_gt_deg (G : PRG.NC0PRGFamily) (n j : ℕ)
+private theorem subsetMobius_truncEvalBit_zero_of_gt_deg (G : PRG.NC0PRGFamily) (n j : ℕ)
     {S : Finset (Fin n)} (hgt : G.zDegree < S.card) :
-    finsetMobius (fun σ => truncEvalBit G n j (List.ofFn σ)) S = 0 := by
+    BitString.subsetMobius
+      (fun T : Finset (Fin n) =>
+        BitString.bitVal ℤ (truncEvalBit G n j (List.ofFn fun i => decide (i ∈ T)))) S = 0 := by
   by_cases hj : j < G.outLen n
   · have hmem := BitString.totalDegree_le_iff_mem_lowDegree.mp (G.hasZDegree n ⟨j, hj⟩)
-    rw [BitString.lowDegree, Finsupp.mem_span_image_iff_linearCombination] at hmem
-    obtain ⟨l, hl, hlin⟩ := hmem
-    have heval (x : BitString n) : (if G.eval n x ⟨j, hj⟩ then (1 : ℤ) else 0) =
-        ∑ R ∈ l.support, l R * ∏ i ∈ R, (if x i then (1 : ℤ) else 0) := by
-      simpa [Finsupp.linearCombination_apply, Finsupp.sum, BitString.monomial,
-        BitString.bitVal] using (congrFun hlin x).symm
-    simp_rw [show ∀ σ : BitString n, truncEvalBit G n j (List.ofFn σ) = G.eval n σ ⟨j, hj⟩ from
-      fun σ => by simp [truncEvalBit, BitString.ofList_ofFn, List.getD_eq_getElem?_getD, hj]]
-    rw [finsetMobius_unique _ l.support l heval S, ite_eq_right fun h => by
-      have hcard : S.card ≤ G.zDegree := hl h
-      omega]
-  · simp [finsetMobius, truncEvalBit, List.getD_eq_getElem?_getD, hj]
+    have hbit : ∀ σ : BitString n, truncEvalBit G n j (List.ofFn σ) = G.eval n σ ⟨j, hj⟩ :=
+      fun σ => by simp [truncEvalBit, BitString.ofList_ofFn, List.getD_eq_getElem?_getD, hj]
+    simp_rw [hbit]
+    exact BitString.subsetMobius_eq_zero_of_mem_lowDegree hmem hgt
+  · simp [BitString.subsetMobius, BitString.bitVal, truncEvalBit, List.getD_eq_getElem?_getD, hj]
 
 /-- Every term `t ∈ activeMonomials G n j` has length `≤ G.zDegree`, strictly decreasing entries
 `< n`, and `t.posCount ≠ t.negCount`. -/
@@ -575,11 +426,16 @@ theorem depVars_card_le (G : PRG.NC0PRGFamily) (n j : ℕ) :
   obtain ⟨t, ht, hiMem⟩ := hi
   simp only [activeMonomials, List.mem_filter, List.mem_map, bne_iff_ne] at ht
   obtain ⟨⟨S, hS, rfl⟩, hne⟩ := ht
-  dsimp only at hne
+  dsimp only at hne hiMem
   by_contra hiV
-  have hz := finsetMobius_eq_zero_of_not_subset _ V hVdep
-    (show ¬ listToFinset n S ⊆ V from fun hsub => hiV (hsub (mem_listToFinset.mpr hiMem)))
-  have hmob := mobiusCount_sub_eq_finsetMobius G n j hS
+  have hmob := mobiusCount_sub_eq_subsetMobius G n j hS
+  rw [← Finset.insert_erase (mem_listToFinset.mpr hiMem),
+    BitString.subsetMobius_insert _ (Finset.notMem_erase i _)] at hmob
+  have hdiff (T : Finset (Fin n)) :
+      truncEvalBit G n j (List.ofFn fun k => decide (k ∈ insert i T)) =
+        truncEvalBit G n j (List.ofFn fun k => decide (k ∈ T)) :=
+    hVdep _ _ fun k hk => by simp [show k ≠ i from fun h' => hiV (h' ▸ hk)]
+  simp only [BitString.subsetMobius, hdiff, sub_self, smul_zero, Finset.sum_const_zero] at hmob
   omega
 
 private theorem prgPolyEval_eq_sum_sublistsUpTo (G : PRG.NC0PRGFamily) (p n j : ℕ)
@@ -605,11 +461,13 @@ theorem prgPolyEval_bool (G : PRG.NC0PRGFamily) (p n m : ℕ) (σ : BitString n)
     simp only [truncEvalBit, truncEval, BitString.ofList_ofFn, List.getD_eq_getElem?_getD,
       List.getElem?_ofFn]
     split_ifs <;> rfl
+  let g : BitString n → ℤ := fun x => BitString.bitVal ℤ (truncEvalBit G n j.val (List.ofFn x))
   have hinv := congrArg (Int.cast : ℤ → ZMod p)
-    (finsetMobius_inversion (fun x => truncEvalBit G n j.val (List.ofFn x)) σ)
-  have hbool (b : Bool) : Int.cast (R := ZMod p) (if b then (1 : ℤ) else 0) = boolToZMod p b := by
-    cases b <;> simp [boolToZMod]
-  rw [hbit, hbool, Int.cast_sum] at hinv
+    (congrFun (BitString.eq_sum_subsetMobius_smul_monomial g) σ)
+  have hbool (b : Bool) : Int.cast (R := ZMod p) (BitString.bitVal ℤ b) = boolToZMod p b := by
+    cases b <;> simp [BitString.bitVal, boolToZMod]
+  simp only [g, hbit, hbool, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, BitString.monomial,
+    Int.cast_sum] at hinv
   rw [hinv, prgPolyEval_eq_sum_sublistsUpTo, ← List.sum_toFinset _ (nodup_sublistsUpTo G.zDegree n)]
   symm
   rw [← Finset.sum_subset (Finset.subset_univ
@@ -618,7 +476,7 @@ theorem prgPolyEval_bool (G : PRG.NC0PRGFamily) (p n m : ℕ) (σ : BitString n)
     · refine Finset.sum_congr rfl fun S hS => ?_
       have hS' := List.mem_toFinset.mp hS
       obtain ⟨-, hpw, hlt⟩ := mem_sublistsUpTo_iff.mp hS'
-      rw [mobiusCount_sub_eq_finsetMobius G n j.val hS', Int.cast_mul, Int.cast_prod]
+      rw [mobiusCount_sub_eq_subsetMobius G n j.val hS', Int.cast_mul, Int.cast_prod]
       congr 1
       simp_rw [hbool]
       rw [← List.prod_toFinset _ (hpw.imp fun h => ne_of_gt h)]
@@ -637,7 +495,7 @@ theorem prgPolyEval_bool (G : PRG.NC0PRGFamily) (p n m : ℕ) (σ : BitString n)
     · obtain ⟨S, hlen, hpw, hlt, hfin⟩ := exists_descList_of_finset F
       exact absurd (Finset.mem_image.mpr ⟨S, List.mem_toFinset.mpr
         (mem_sublistsUpTo_iff.mpr ⟨hlen ▸ hdeg, hpw, hlt⟩), hfin⟩) hnot
-    · rw [finsetMobius_truncEvalBit_zero_of_gt_deg G n j.val (lt_of_not_ge hdeg), zero_mul,
+    · rw [subsetMobius_truncEvalBit_zero_of_gt_deg G n j.val (lt_of_not_ge hdeg), zero_mul,
         Int.cast_zero]
 
 /-- `prgPolyEval` depends only on coordinates in `depVars G n j`. -/
@@ -654,85 +512,6 @@ theorem prgPolyEval_eq_of_eq_on_depVars (G : PRG.NC0PRGFamily) (p n j : ℕ)
   · rfl
 
 /-! ### 2. Polynomial-time Möbius multilinearization and generic sparse-polynomial evaluation -/
-
-/-- Total residue `if p = 0 then 0 else x % p`, unconditionally bounded by `p`. -/
-@[expose] def safeMod (x p : ℕ) : ℕ := if p = 0 then 0 else x % p
-
-/-- `safeMod x p ≤ p` holds unconditionally for all `x, p`. -/
-theorem safeMod_le (x p : ℕ) : safeMod x p ≤ p := by
-  by_cases hp : p = 0
-  · simp [safeMod, hp]
-  · simpa [safeMod, hp] using (Nat.mod_lt x (Nat.pos_of_ne_zero hp)).le
-
-/-- For `0 < p`, `safeMod x p = x % p`. -/
-@[simp] theorem safeMod_eq_mod (x : ℕ) {p : ℕ} (hp : 0 < p) : safeMod x p = x % p := by
-  simp [safeMod, hp.ne']
-
-/-- `safeMod` is computable in binary polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_safeMod {γ : Type} {encIn : γ ↪ List Bool} {x p : γ → ℕ}
-    (hx : ComputableInPolyTime x encIn encNat) (hp : ComputableInPolyTime p encIn encNat) :
-    ComputableInPolyTime (fun a => safeMod (x a) (p a)) encIn encNat := by
-  unfold safeMod
-  polytime
-
-/-- `Nat.nthRoot d` is computable in unary polynomial time for every constant `d > 0`. -/
-theorem computableInPolyTime_natRoot {d : ℕ} (hd : 0 < d) :
-    ComputableInPolyTime (Nat.nthRoot d) encUnary encUnary := by
-  have hfold_eq (x : ℕ) : Nat.nthRoot d x = (List.range (x + 1)).foldl
-      (fun acc m => if decide (m ^ d ≤ x) = true then m else acc) 0 := by
-    have haux (k : ℕ) (hk : k ≤ x + 1) :
-        (List.range k).foldl (fun acc m => if decide (m ^ d ≤ x) = true then m else acc) 0 =
-          Nat.findGreatest (fun m => m ^ d ≤ x) (k - 1) := by
-      induction k with
-      | zero => simp
-      | succ k ih =>
-        rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-          ih (Nat.le_of_succ_le hk)]
-        cases k with
-        | zero => simp [Nat.zero_pow hd]
-        | succ k' => simp only [Nat.add_sub_cancel, decide_eq_true_eq, Nat.findGreatest_succ]
-    have hfg : Nat.nthRoot d x = Nat.findGreatest (fun m => m ^ d ≤ x) x :=
-      Nat.nthRoot_eq_of_le_of_lt
-        (Nat.findGreatest_spec (P := fun m => m ^ d ≤ x) (Nat.zero_le x)
-          (by simp [Nat.zero_pow hd]))
-        (Nat.lt_of_not_ge fun hle => by
-          have hmx := Nat.le_findGreatest (P := fun m => m ^ d ≤ x)
-            ((Nat.le_self_pow hd.ne' _).trans hle) hle
-          omega)
-    simpa [hfg] using (haux (x + 1) le_rfl).symm
-  have hstep : ComputableInPolyTime
-      (fun ((x, acc), m) => if decide (m ^ d ≤ x) = true then m else acc)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
-    polytime
-  have hfold := ComputableInPolyTime.foldlWith_inv (encIn := encUnary) (encA := encUnary)
-    (encB := encUnary) (encL := encList encUnary) (encP := encUnary)
-    (par := fun x => x) (list := fun x => List.range (x + 1)) (init := fun _ => 0)
-    (step := fun x acc m => if decide (m ^ d ≤ x) = true then m else acc)
-    (by polytime) (by polytime) (by polytime) hstep
-    (fun x acc => acc ≤ x) (fun _ => Nat.zero_le _)
-    (fun x acc m hm hacc => by
-      have hmx : m ≤ x := Nat.lt_succ_iff.mp (List.mem_range.mp hm)
-      split_ifs <;> assumption)
-    PolyBounded.self (fun x acc hacc => by simpa [encUnary_apply] using hacc)
-  exact (funext fun x => (hfold_eq x).symm) ▸ hfold
-
-/-- Decode a framed list of binary naturals (`encList encNat`). -/
-@[expose] def decodeNatList (word : List Bool) : List ℕ :=
-  (frames word).map ofBits
-
-/-- `decodeNatList` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_decodeNatList {γ : Type} {encIn : γ ↪ List Bool}
-    {word : γ → List Bool} (hword : ComputableInPolyTime word encIn encBits) :
-    ComputableInPolyTime (fun x => decodeNatList (word x)) encIn (encList encNat) := by
-  unfold decodeNatList
-  polytime
-
-/-- `decodeNatList` left-inverts `encList encNat`. -/
-theorem decodeNatList_encList (l : List ℕ) : decodeNatList (encList encNat l) = l := by
-  simp only [decodeNatList, frames_encList, List.map_map, Function.comp_def, ofBits_encNat,
-    List.map_id']
 
 /-- Encode a raw sparse monomial `(coeff, pubVars, privVars)` into the exact `encSparseTerm`
 bit-string format. -/
@@ -797,12 +576,6 @@ private theorem boundedPowerset_poly :
     refine hite.of_enc_eq fun l => congrArg (encList (encList encUnary)) ?_
     cases l <;> simp [boundedPowerset]
 
-private theorem indicatorBits_poly :
-    ComputableInPolyTime (fun p : ℕ × List ℕ => indicatorBits p.1 p.2)
-      (encProd encUnary (encList encUnary)) encBits := by
-  unfold indicatorBits
-  polytime
-
 /-- `truncEvalBit G` is computable in polynomial time from unary `(n, j)` and bit list `bits`. -/
 theorem truncEvalBit_poly (G : PRG.NC0PRGFamily) :
     ComputableInPolyTime (fun ((n, j), bits) => truncEvalBit G n j bits)
@@ -819,7 +592,7 @@ private theorem mobiusParityCount_poly (G : PRG.NC0PRGFamily) (rem : ℕ) :
             decide ((vars.length - T.length) % 2 = rem)).length)
       (encProd (encProd encUnary encUnary) (encList encUnary)) encUnary := by
   have hbp := boundedPowerset_poly G.zDegree
-  have hind := indicatorBits_poly
+  have hind := computableInPolyTime_indicatorBits
   have htr := truncEvalBit_poly G
   polytime
 
@@ -947,8 +720,8 @@ theorem prgPolyEvalNat_poly (G : PRG.NC0PRGFamily) :
   (frames polyWord).foldl (fun acc tw =>
     let coeff := (decodeIntBin (undelimit tw) % (p : ℤ)).toNat
     let varsWord := dropDelimited tw
-    let pubVars := decodeNatList (undelimit varsWord)
-    let privVars := decodeNatList (dropDelimited varsWord)
+    let pubVars := (Decoder.list Decoder.nat).decode (undelimit varsWord)
+    let privVars := (Decoder.list Decoder.nat).decode (dropDelimited varsWord)
     safeMod (acc + evalRawTermMod p pubList privList coeff pubVars privVars) p) 0
 
 private theorem evalRawTermMod_sparseTerm_cast {p nPub nPriv : ℕ} (hp : 0 < p)
@@ -957,8 +730,8 @@ private theorem evalRawTermMod_sparseTerm_cast {p nPub nPriv : ℕ} (hp : 0 < p)
     let privList := List.ofFn fun k => (priv k).val
     let tw := encSparseTerm p t
     let coeff := (decodeIntBin (undelimit tw) % (p : ℤ)).toNat
-    let pubVars := decodeNatList (undelimit (dropDelimited tw))
-    let privVars := decodeNatList (dropDelimited (dropDelimited tw))
+    let pubVars := (Decoder.list Decoder.nat).decode (undelimit (dropDelimited tw))
+    let privVars := (Decoder.list Decoder.nat).decode (dropDelimited (dropDelimited tw))
     ((evalRawTermMod p pubList privList coeff pubVars privVars : ℕ) : ZMod p) =
       t.coeff *
         (t.pubVars.map fun i => if h : i < nPub then pub ⟨i, h⟩ else 1).prod *
@@ -982,10 +755,10 @@ private theorem evalRawTermMod_sparseTerm_cast {p nPub nPriv : ℕ} (hp : 0 < p)
     exact ZMod.natCast_zmod_val t.coeff
   have hpu : pubVars = t.pubVars := by
     simp only [pubVars, tw, encSparseTerm_apply, encSparseTermFields, dropDelimited_encProd,
-      undelimit_encProd, decodeNatList_encList]
+      undelimit_encProd, (Decoder.list Decoder.nat).decode_enc]
   have hpr : privVars = t.privVars := by
     simp only [privVars, tw, encSparseTerm_apply, encSparseTermFields, dropDelimited_encProd,
-      decodeNatList_encList]
+      (Decoder.list Decoder.nat).decode_enc]
   dsimp only [evalRawTermMod]
   rw [foldl_mul_safeMod_cast hp, foldl_mul_safeMod_cast hp, safeMod_eq_mod _ hp, ZMod.natCast_mod,
     hcoeff, hpu, hpr]
@@ -1007,8 +780,9 @@ theorem evalSparsePolyWord_spec {p nPub nPriv : ℕ} (hp : 0 < p)
       let res := (ts.map (encSparseTerm p)).foldl (fun a tw =>
         let coeff := (decodeIntBin (undelimit tw) % (p : ℤ)).toNat
         let varsWord := dropDelimited tw
-        safeMod (a + evalRawTermMod p pubList privList coeff (decodeNatList (undelimit varsWord))
-          (decodeNatList (dropDelimited varsWord))) p) acc
+        safeMod (a + evalRawTermMod p pubList privList coeff
+          ((Decoder.list Decoder.nat).decode (undelimit varsWord))
+          ((Decoder.list Decoder.nat).decode (dropDelimited varsWord))) p) acc
       res < p ∧ (res : ZMod p) = (acc : ZMod p) + (ts.map fun t => t.coeff *
         (t.pubVars.map fun i => if h : i < nPub then pub ⟨i, h⟩ else 1).prod *
         (t.privVars.map fun k => if h : k < nPriv then priv ⟨k, h⟩ else 1).prod).sum := by
@@ -1019,8 +793,9 @@ theorem evalSparsePolyWord_spec {p nPub nPriv : ℕ} (hp : 0 < p)
       have hltStep :
           safeMod (acc + evalRawTermMod p pubList privList
             (decodeIntBin (undelimit (encSparseTerm p t)) % (p : ℤ)).toNat
-            (decodeNatList (undelimit (dropDelimited (encSparseTerm p t))))
-            (decodeNatList (dropDelimited (dropDelimited (encSparseTerm p t))))) p < p := by
+            ((Decoder.list Decoder.nat).decode (undelimit (dropDelimited (encSparseTerm p t))))
+            ((Decoder.list Decoder.nat).decode
+              (dropDelimited (dropDelimited (encSparseTerm p t))))) p < p := by
         rw [safeMod_eq_mod _ hp]
         exact Nat.mod_lt _ hp
       obtain ⟨hlt, hcast⟩ := ih _ hltStep
@@ -1098,13 +873,14 @@ theorem evalSparsePolyWord_poly :
         evalSparsePolyWord p.1.prime p.1.pubList p.1.privList p.2)
       (encProd encEvalPolyCtx encBits) encNat := by
   have hraw := evalRawTermMod_poly
+  have hdec := (Decoder.list Decoder.nat).computableInPolyTime
   have hstep : ComputableInPolyTime
       (fun (((ctx : EvalPolyCtx), acc), tw) =>
         let coeff := (decodeIntBin (undelimit tw) % (ctx.prime : ℤ)).toNat
         let varsWord := dropDelimited tw
         safeMod (acc + evalRawTermMod ctx.prime ctx.pubList ctx.privList coeff
-          (decodeNatList (undelimit varsWord))
-          (decodeNatList (dropDelimited varsWord))) ctx.prime)
+          ((Decoder.list Decoder.nat).decode (undelimit varsWord))
+          ((Decoder.list Decoder.nat).decode (dropDelimited varsWord))) ctx.prime)
       (encProd (encProd encEvalPolyCtx encNat) encBits) encNat := by
     have hcoeff : ComputableInPolyTime
         (fun (((ctx : EvalPolyCtx), (_ : ℕ)), tw) =>
@@ -1114,8 +890,8 @@ theorem evalSparsePolyWord_poly :
     have harg : ComputableInPolyTime
         (fun (((ctx : EvalPolyCtx), (_ : ℕ)), tw) =>
           RawTermEvalArg.mk ctx ((decodeIntBin (undelimit tw) % (ctx.prime : ℤ)).toNat)
-            (decodeNatList (undelimit (dropDelimited tw)))
-            (decodeNatList (dropDelimited (dropDelimited tw))))
+            ((Decoder.list Decoder.nat).decode (undelimit (dropDelimited tw)))
+            ((Decoder.list Decoder.nat).decode (dropDelimited (dropDelimited tw))))
         (encProd (encProd encEvalPolyCtx encNat) encBits) encRawTermEvalArg := by
       polytime
     have hterm := hraw.comp harg
@@ -1128,42 +904,9 @@ theorem evalSparsePolyWord_poly :
       let coeff := (decodeIntBin (undelimit tw) % (ctx.prime : ℤ)).toNat
       let varsWord := dropDelimited tw
       safeMod (acc + evalRawTermMod ctx.prime ctx.pubList ctx.privList coeff
-        (decodeNatList (undelimit varsWord)) (decodeNatList (dropDelimited varsWord))) ctx.prime)
+        ((Decoder.list Decoder.nat).decode (undelimit varsWord))
+        ((Decoder.list Decoder.nat).decode (dropDelimited varsWord))) ctx.prime)
     (by polytime) (by polytime) (by polytime) (by polytime) hstep
     (fun _ => Nat.zero_le _) (fun _ _ _ _ _ => safeMod_le _ _)
-
-private theorem flatMap_range_getD {s : ℕ} (g : ℕ → List ℕ) (hglen : ∀ j, (g j).length = s) :
-    ∀ (m i r : ℕ), i < m → r < s →
-      (((List.range m).flatMap g).getD (i * s + r) 0) = (g i).getD r 0
-  | 0, _, _, hi, _ => by omega
-  | m + 1, i, r, hi, hr => by
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton,
-      List.getD_eq_getElem?_getD, List.getElem?_append]
-    have hlen : ((List.range m).flatMap g).length = m * s := by
-      simp [List.length_flatMap, hglen, List.sum_replicate]
-    rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hlt | rfl
-    · have hidx : i * s + r < m * s := by
-        have := (Nat.add_one_mul i s).symm ▸ Nat.mul_le_mul_right s hlt; omega
-      rw [ite_eq_left (hlen.symm ▸ hidx)]
-      simpa [List.getD_eq_getElem?_getD] using flatMap_range_getD g hglen m i r hlt hr
-    · rw [ite_eq_right (by omega), hlen, Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD]
-
-/-- Indexing into a row-major 3-nested `flatMap` over `List.range a`, `b`, and `c`. -/
-theorem flat3_getD {a b c : ℕ} (f : ℕ → ℕ → ℕ → ℕ) (i : Fin a) (k : Fin b) (r : Fin c) :
-    (((List.range a).flatMap fun i' => (List.range b).flatMap fun k' =>
-      (List.range c).map fun r' => f i' k' r').getD ((i.val * b + k.val) * c + r.val) 0) =
-      f i.val k.val r.val := by
-  have hkr : k.val * c + r.val < b * c := by
-    have := (Nat.add_one_mul k.val c).symm ▸ Nat.mul_le_mul_right c k.isLt; omega
-  have h1 := flatMap_range_getD (s := b * c)
-    (fun i' => (List.range b).flatMap fun k' => (List.range c).map fun r' => f i' k' r')
-    (fun _ => by simp [List.length_flatMap, List.sum_replicate]) a i.val (k.val * c + r.val)
-    i.isLt hkr
-  have h2 := flatMap_range_getD (s := c)
-    (fun k' => (List.range c).map fun r' => f i.val k' r')
-    (fun _ => by simp) b k.val r.val k.isLt r.isLt
-  rw [show (i.val * b + k.val) * c + r.val = i.val * (b * c) + (k.val * c + r.val) by ring,
-    h1, h2]
-  simp [List.getD_eq_getElem?_getD, r.isLt]
 
 end Cslib.Crypto.Obfuscation.SPRG

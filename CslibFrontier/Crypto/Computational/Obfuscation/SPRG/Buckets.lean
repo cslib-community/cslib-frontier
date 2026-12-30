@@ -14,9 +14,8 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.NthRoot.Defs
-import CslibFrontier.Computability.Circuit.Boolean.CarrySave
-import CslibFrontier.Computability.Circuit.Boolean.Comparison
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
@@ -216,7 +215,7 @@ theorem bucketMatrix_apply_eq {R : Type*} [AddCommMonoid R] {m B s : ℕ}
   · exact fun hnot => absurd ((mem_bucketFiber φ (φ j) j).mpr rfl) hnot
 
 /-- Left rank-1 outer-product factor `U_i ∈ R^{s × t}` (column `a` is `e_{r_a}`). -/
-@[expose] def factorU {R : Type*} [CommSemiring R] {m B s : ℕ} (t : ℕ)
+@[expose] def factorU {R : Type*} [Semiring R] {m B s : ℕ} (t : ℕ)
     (φ : Fin m → Fin B) (ind : Fin m → Fin s × Fin s) (act : Fin m → Bool) (i : Fin B) :
     Matrix (Fin s) (Fin t) R :=
   Matrix.of fun k a =>
@@ -224,14 +223,14 @@ theorem bucketMatrix_apply_eq {R : Type*} [AddCommMonoid R] {m B s : ℕ}
       if act j = true ∧ activeRank φ act j = a.val ∧ (ind j).1 = k then (1 : R) else 0
 
 /-- Right rank-1 outer-product factor `V_i ∈ R^{t × s}` (row `a` is `corr_a * e_{c_a}^T`). -/
-@[expose] def factorV {R : Type*} [CommSemiring R] {m B s : ℕ} (t : ℕ)
+@[expose] def factorV {R : Type*} [AddCommMonoid R] {m B s : ℕ} (t : ℕ)
     (φ : Fin m → Fin B) (ind : Fin m → Fin s × Fin s) (act : Fin m → Bool)
     (corr : Fin m → R) (i : Fin B) : Matrix (Fin t) (Fin s) R :=
   Matrix.of fun a l =>
     ∑ j ∈ bucketFiber φ i,
       if act j = true ∧ activeRank φ act j = a.val ∧ (ind j).2 = l then corr j else 0
 
-private theorem factorUV_inner_sum {R : Type*} [CommSemiring R] {m B s : ℕ}
+private theorem factorUV_inner_sum {R : Type*} [Semiring R] {m B s : ℕ}
     (φ : Fin m → Fin B) (ind : Fin m → Fin s × Fin s) (act : Fin m → Bool) (corr : Fin m → R)
     (i : Fin B) (k l : Fin s) (a : ℕ) {j₂ : Fin m} (hj₂ : j₂ ∈ bucketFiber φ i) :
     ∑ j₁ ∈ bucketFiber φ i,
@@ -257,10 +256,10 @@ private theorem factorUV_inner_sum {R : Type*} [CommSemiring R] {m B s : ℕ}
     · simp [h1]
   · exact fun hnot => absurd hj₂ hnot
 
-/-- **Direct sparse rank-1 outer-product factorization (`M_i = U_i * V_i`)**: over any commutative
-semiring `R`, when inactive coordinates have `corr j = 0` and bucket `i` has at most `t` active
-entries, `factorU * factorV = bucketMatrix`. -/
-theorem factorU_mul_factorV_eq_bucketMatrix {R : Type*} [CommSemiring R] {m B s t : ℕ}
+/-- **Direct sparse rank-1 outer-product factorization (`M_i = U_i * V_i`)**: over any semiring `R`,
+when inactive coordinates have `corr j = 0` and bucket `i` has at most `t` active entries,
+`factorU * factorV = bucketMatrix`. -/
+theorem factorU_mul_factorV_eq_bucketMatrix {R : Type*} [Semiring R] {m B s t : ℕ}
     (φ : Fin m → Fin B) (ind : Fin m → Fin s × Fin s) (act : Fin m → Bool)
     (corr : Fin m → R) (i : Fin B)
     (hzero : ∀ j ∈ bucketFiber φ i, act j = false → corr j = 0)
@@ -286,7 +285,7 @@ theorem factorU_mul_factorV_eq_bucketMatrix {R : Type*} [CommSemiring R] {m B s 
 
 /-- Combined entry recovery under `UnderCapacity`, `canonicalSlot`, and per-bucket active cap `t`:
 `(factorU (φ j) * factorV (φ j)) (slot.1) (slot.2) = corr j`. -/
-theorem factorU_mul_factorV_entry_eq {R : Type*} [CommSemiring R] {m B s t : ℕ} [NeZero s]
+theorem factorU_mul_factorV_entry_eq {R : Type*} [Semiring R] {m B s t : ℕ} [NeZero s]
     (φ : Fin m → Fin B) (act : Fin m → Bool) (corr : Fin m → R) (j : Fin m)
     (hcap : UnderCapacity φ (s * s))
     (hzero : ∀ j' ∈ bucketFiber φ (φ j), act j' = false → corr j' = 0)
@@ -425,47 +424,6 @@ private theorem size_eqConstCircuit_le (w val : ℕ) : (eqConstCircuit w val).si
         obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hC
         cases ((BitString.equivFin w).symm ⟨val, h⟩ i) <;> simp [bitEqConstCircuit]
     simpa [andTreeCircuit, mul_comm] using hsz
-  · simp
-
-private def constBitsCircuit {w : ℕ} (target : BitString w) : Circuit signature w w :=
-  Circuit.pi fun i => Circuit.oneGate (.const (target i)) Fin.elim0
-
-private def leConstCircuit (w bound : ℕ) : Circuit signature w 1 :=
-  if h : bound < 2 ^ w then
-    (leCircuit w).comp ((Circuit.id signature w).append
-      (constBitsCircuit ((BitString.equivFin w).symm ⟨bound, h⟩)))
-  else Circuit.oneGate (.const true) Fin.elim0
-
-private theorem eval_leConstCircuit (w bound : ℕ) (x : BitString w) :
-    (leConstCircuit w bound).eval interpretation x 0 =
-      decide ((BitString.equivFin w x : ℕ) ≤ bound) := by
-  dsimp only [leConstCircuit]
-  split_ifs with h
-  · have hc : (constBitsCircuit ((BitString.equivFin w).symm ⟨bound, h⟩)).eval interpretation x =
-        (BitString.equivFin w).symm ⟨bound, h⟩ := funext fun i => by
-      simp [constBitsCircuit, Circuit.eval_pi, Circuit.eval_oneGate, interpretation]
-    simp [Circuit.eval_comp, Circuit.eval_append, hc, eval_leCircuit, Fin.le_iff_val_le_val]
-  · simp [Circuit.eval_oneGate, interpretation,
-      (BitString.equivFin w x).isLt.le.trans (not_lt.mp h)]
-
-private theorem depth_leConstCircuit_le (w bound : ℕ) :
-    (leConstCircuit w bound).depth ≤ 4 * w + 2 := by
-  dsimp only [leConstCircuit]
-  split_ifs with h
-  · have h3 : (constBitsCircuit ((BitString.equivFin w).symm ⟨bound, h⟩)).depth ≤ 1 := by
-      circuit_bound [constBitsCircuit]
-    have h4 := depth_leCircuit_le w
-    circuit_bound
-  · simp [Circuit.depth_oneGate]
-
-private theorem size_leConstCircuit_le (w bound : ℕ) :
-    (leConstCircuit w bound).size ≤ 6 * w + 1 := by
-  dsimp only [leConstCircuit]
-  split_ifs with h
-  · simp only [Circuit.size_comp, Circuit.size_append, Circuit.id, Circuit.size_wiring,
-      size_leCircuit, constBitsCircuit, Circuit.size_pi, Circuit.size_oneGate, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-    omega
   · simp
 
 private def prefixMaskCircuit {m : ℕ} (mask : Fin m → Bool) (j : Fin m) :
@@ -763,12 +721,14 @@ private theorem weight_maskCircuit_eq {m B : ℕ} (φ : Fin m → Fin B) (i : Fi
 /-- Certified `O(log (m + B))`-depth De Morgan circuit computing `bucketFlag` from `act`. -/
 def bucketFlagCircuit (P : BucketParams) (φ : Fin P.outLen → Fin P.numBuckets) :
     Circuit signature P.outLen 1 :=
-  let w := Nat.clog 2 (P.outLen + 1)
   if UnderCapacity φ P.capacity then
-    andGate2.comp (((leConstCircuit w P.badCap).comp (weightCircuit P.outLen)).append
-      (andTreeCircuit (List.ofFn fun i : Fin P.numBuckets =>
-        (leConstCircuit w P.rankCap).comp
-          ((weightCircuit P.outLen).comp (maskCircuit fun j => decide (φ j = i))))))
+    andGate2.comp
+      (((Circuit.oneGate Op.not id).comp
+          (thresholdDeMorganCircuit P.outLen (P.badCap + 1))).append
+        (andTreeCircuit (List.ofFn fun i : Fin P.numBuckets =>
+          ((Circuit.oneGate Op.not id).comp
+            (thresholdDeMorganCircuit P.outLen (P.rankCap + 1))).comp
+              (maskCircuit fun j => decide (φ j = i)))))
   else Circuit.oneGate (.const false) Fin.elim0
 
 /-- `bucketFlagCircuit P φ` computes `bucketFlag P φ {j | act j = true}` identically. -/
@@ -779,22 +739,29 @@ theorem eval_bucketFlagCircuit (P : BucketParams) (φ : Fin P.outLen → Fin P.n
   have hwt : BitString.weight act = (Finset.univ.filter fun j => act j = true).card := by
     rw [BitString.weight_eq_sum_toNat, Finset.card_filter]
     exact Finset.sum_congr rfl fun j _ => by cases act j <;> rfl
+  have hnot (b : ℕ) (x : BitString P.outLen) :
+      ((Circuit.oneGate (σ := signature) Op.not id).comp
+        (thresholdDeMorganCircuit P.outLen (b + 1))).eval interpretation x 0 =
+        decide (BitString.weight x ≤ b) := by
+    simp only [Circuit.eval_comp, Circuit.eval_oneGate, eval_thresholdDeMorganCircuit,
+      interpretation, single_apply, threshold_apply, id_eq]
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq, Nat.not_le,
+      Nat.lt_succ_iff]
   dsimp only [bucketFlagCircuit]
   split_ifs with hcap
-  · rw [Circuit.eval_comp, Circuit.eval_append, eval_andGate2, Circuit.eval_comp,
-      eval_leConstCircuit, val_eval_weightCircuit, hwt, eval_andTreeCircuit, Bool.eq_iff_iff,
-      Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, bucketFlag_eq_true_iff]
+  · rw [Circuit.eval_comp, Circuit.eval_append, eval_andGate2, hnot, hwt, eval_andTreeCircuit,
+      Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+      bucketFlag_eq_true_iff]
     constructor
     · rintro ⟨hbad, hall⟩
       refine ⟨hbad, hcap, fun i => ?_⟩
       have hi := hall _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
-      simpa only [Circuit.eval_comp, eval_leConstCircuit, val_eval_weightCircuit,
-        weight_maskCircuit_eq, decide_eq_true_eq] using hi
+      simpa only [Circuit.eval_comp, hnot, weight_maskCircuit_eq, decide_eq_true_eq] using hi
     · rintro ⟨hbad, -, hrank⟩
       refine ⟨hbad, fun C hC => ?_⟩
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hC
-      simpa only [Circuit.eval_comp, eval_leConstCircuit, val_eval_weightCircuit,
-        weight_maskCircuit_eq, decide_eq_true_eq] using hrank i
+      simpa only [Circuit.eval_comp, hnot, weight_maskCircuit_eq, decide_eq_true_eq] using hrank i
   · rw [Circuit.eval_oneGate, interpretation, Bool.false_eq, Bool.eq_false_iff]
     intro h
     exact hcap ((bucketFlag_eq_true_iff P φ _).mp h).2.1
@@ -805,63 +772,65 @@ theorem depth_bucketFlagCircuit_le (P : BucketParams) (φ : Fin P.outLen → Fin
       5 + 23 * Nat.clog 2 (P.outLen + 1) + Nat.clog 2 P.numBuckets := by
   dsimp only [bucketFlagCircuit]
   split_ifs
-  · have hle1 := depth_leConstCircuit_le (Nat.clog 2 (P.outLen + 1)) P.badCap
-    have hle2 := depth_leConstCircuit_le (Nat.clog 2 (P.outLen + 1)) P.rankCap
-    have hwt := depth_weightCircuit_le P.outLen
-    have hbad : ((leConstCircuit (Nat.clog 2 (P.outLen + 1)) P.badCap).comp
-        (weightCircuit P.outLen)).depth ≤ 3 + 23 * Nat.clog 2 (P.outLen + 1) := by
+  · have hnot (b : ℕ) :
+        ((Circuit.oneGate (σ := signature) Op.not id).comp
+          (thresholdDeMorganCircuit P.outLen (b + 1))).depth ≤
+            3 + 23 * Nat.clog 2 (P.outLen + 1) := by
+      have := depth_thresholdDeMorganCircuit_le P.outLen (b + 1)
       circuit_bound
     have hleaf : ∀ C ∈ List.ofFn (fun i : Fin P.numBuckets =>
-        (leConstCircuit (Nat.clog 2 (P.outLen + 1)) P.rankCap).comp
-          ((weightCircuit P.outLen).comp (maskCircuit fun j => decide (φ j = i)))),
+        ((Circuit.oneGate Op.not id).comp
+          (thresholdDeMorganCircuit P.outLen (P.rankCap + 1))).comp
+            (maskCircuit fun j => decide (φ j = i))),
         C.depth ≤ 4 + 23 * Nat.clog 2 (P.outLen + 1) := by
       intro C hC
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hC
       have hmask : (maskCircuit fun j => decide (φ j = i)).depth ≤ 1 := by
         circuit_bound [maskCircuit]
+      have := hnot P.rankCap
       circuit_bound
     have htree := depth_andTreeCircuit_le _ hleaf
     rw [List.length_ofFn] at htree
-    exact (depth_and2_comp_append_le _ _ hbad htree).trans (by omega)
+    exact (depth_and2_comp_append_le _ _ (hnot P.badCap) htree).trans (by omega)
   · simp only [Circuit.depth_oneGate]
     omega
 
 /-- `bucketFlagCircuit P φ` has polynomial size `O((B + 1) * m * log m)`. -/
 theorem size_bucketFlagCircuit_le (P : BucketParams) (φ : Fin P.outLen → Fin P.numBuckets) :
     (bucketFlagCircuit P φ).size ≤
-      4 + P.outLen + P.outLen * (40 * Nat.clog 2 (P.outLen + 1)) +
-        Nat.clog 2 (P.outLen + 1) * (20 * Nat.clog 2 (P.outLen + 1) + 7) +
-        P.numBuckets * (3 + 2 * P.outLen + P.outLen * (40 * Nat.clog 2 (P.outLen + 1)) +
-          Nat.clog 2 (P.outLen + 1) * (20 * Nat.clog 2 (P.outLen + 1) + 7)) := by
-  set W := Nat.clog 2 (P.outLen + 1)
-  set S := 2 + 2 * P.outLen + P.outLen * (40 * W) + W * (20 * W + 7)
+      7 + P.outLen + 40 * P.outLen * Nat.clog 2 (P.outLen + 1) +
+        Nat.clog 2 (P.outLen + 1) * (20 * Nat.clog 2 (P.outLen + 1) + 6) +
+        P.numBuckets * (6 + 2 * P.outLen + 40 * P.outLen * Nat.clog 2 (P.outLen + 1) +
+          Nat.clog 2 (P.outLen + 1) * (20 * Nat.clog 2 (P.outLen + 1) + 6)) := by
   dsimp only [bucketFlagCircuit]
   split_ifs
-  · have hwt := size_weightCircuit_le P.outLen
-    have hmax : max 1 P.outLen ≤ P.outLen + 1 := max_le (by omega) (by omega)
-    have hle1 := size_leConstCircuit_le W P.badCap
-    have hle2 := size_leConstCircuit_le W P.rankCap
+  · have hbad := size_thresholdDeMorganCircuit_le P.outLen (P.badCap + 1)
+    have hrk := size_thresholdDeMorganCircuit_le P.outLen (P.rankCap + 1)
+    set W := Nat.clog 2 (P.outLen + 1)
+    set S := 5 + 2 * P.outLen + 40 * P.outLen * W + W * (20 * W + 6)
     have htree := size_balanced_gate1_le andGate2 (Circuit.oneGate (.const true) Fin.elim0)
       (by simp [andGate2]) (by simp)
       (List.ofFn fun i : Fin P.numBuckets =>
-        (leConstCircuit W P.rankCap).comp
-          ((weightCircuit P.outLen).comp (maskCircuit fun j => decide (φ j = i)))) (S := S)
+        ((Circuit.oneGate Op.not id).comp
+          (thresholdDeMorganCircuit P.outLen (P.rankCap + 1))).comp
+            (maskCircuit fun j => decide (φ j = i))) (S := S)
       fun C hC => by
         obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hC
         have hmask : (maskCircuit fun j => decide (φ j = i)).size ≤ P.outLen := by
           rw [maskCircuit, Circuit.size_pi]
           exact (Finset.sum_le_card_nsmul Finset.univ _ 1 fun _ _ => by split_ifs <;> simp).trans
             (by simp)
-        simp only [Circuit.size_comp]
+        simp only [Circuit.size_comp, Circuit.size_oneGate]
         dsimp only [S]
-        nlinarith
+        omega
     simp only [Circuit.size_comp, Circuit.size_append, andGate2, Circuit.size_oneGate,
       andTreeCircuit] at htree ⊢
     rw [List.length_ofFn] at htree
-    have hS1 : S + 1 = 3 + 2 * P.outLen + P.outLen * (40 * W) + W * (20 * W + 7) := by
-      dsimp only [S]; omega
+    have hS1 : S + 1 = 6 + 2 * P.outLen + 40 * P.outLen * W + W * (20 * W + 6) := by
+      dsimp only [S]
+      omega
     rw [hS1] at htree
-    nlinarith
+    omega
   · simp only [Circuit.size_oneGate]
     omega
 
@@ -1064,13 +1033,12 @@ theorem prob_badBucketOverflow_le {m B rankCap : ℕ} [NeZero B] (S : Finset (Fi
     (E := {φ : Fin m → Fin B | ∃ i : Fin B, rankCap < (bucketFiber φ i ∩ S).card})
     (fun _ ⟨i, hi⟩ => ⟨i, Finset.mem_univ i, hi⟩) (fun i _ => hper i)
 
-/-- **JLS21 Claim 4.4, Bound 3 (bucket capacity overflow)**: whenever `4 * m ≤ B * cap` and
-`2 * rankCap ≤ cap`, `Pr_φ[¬ UnderCapacity φ cap] ≤ B * exp (-rankCap)`. -/
-theorem prob_capacityOverflow_le {m B cap rankCap : ℕ} [NeZero B]
-    (hcap : 4 * m ≤ B * cap) (hrc : 2 * rankCap ≤ cap) :
+/-- **JLS21 Claim 4.4, Bound 3 (bucket capacity overflow)**: whenever `4 * m ≤ B * cap`,
+`Pr_φ[¬ UnderCapacity φ cap] ≤ B * exp (-(cap / 2))`. -/
+theorem prob_capacityOverflow_le {m B cap : ℕ} [NeZero B] (hcap : 4 * m ≤ B * cap) :
     ((PMF.uniformOfFintype (Fin m → Fin B)).toOuterMeasure
       {φ : Fin m → Fin B | ¬ UnderCapacity φ cap}).toReal ≤
-      (B : ℝ) * Real.exp (-(rankCap : ℝ)) := by
+      (B : ℝ) * Real.exp (-((cap : ℝ) / 2)) := by
   have hBpos : (0 : ℝ) < B := by exact_mod_cast NeZero.pos B
   have hmean : ((m : ℝ) / B) * (Real.exp 1 - 1) ≤ (cap : ℝ) / 2 := by
     have h4 : (4 : ℝ) * m ≤ (B : ℝ) * cap := by exact_mod_cast hcap
@@ -1080,10 +1048,9 @@ theorem prob_capacityOverflow_le {m B cap rankCap : ℕ} [NeZero B]
     nlinarith [Real.exp_one_lt_d9, Real.add_one_le_exp (1 : ℝ)]
   have hper (i : Fin B) :
       ((PMF.uniformOfFintype (Fin m → Fin B)).toOuterMeasure
-        {φ | cap < (bucketFiber φ i).card}).toReal ≤ Real.exp (-(rankCap : ℝ)) := by
+        {φ | cap < (bucketFiber φ i).card}).toReal ≤ Real.exp (-((cap : ℝ) / 2)) := by
     have h1 := prob_singleBucket_subset_gt_le (Finset.univ : Finset (Fin m)) i cap
     simp only [Finset.inter_univ, Finset.card_univ, Fintype.card_fin] at h1
-    have h2 : (2 : ℝ) * rankCap ≤ cap := by exact_mod_cast hrc
     exact h1.trans (Real.exp_le_exp.mpr (by linarith))
   simpa using Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul
     (PMF.uniformOfFintype (Fin m → Fin B)) Finset.univ
@@ -1094,24 +1061,23 @@ theorem prob_capacityOverflow_le {m B cap rankCap : ℕ} [NeZero B]
       obtain ⟨i, hi⟩ := hnot
       exact ⟨i, Finset.mem_univ i, hi⟩) (fun i _ => hper i)
 
-/-- Under independent uniform `φ` and sparse noise `e`, the joint probability that
-`|badOutputs| ≤ badCap` while some bucket receives more than `rankCap` bad outputs is at most
-`numBuckets * exp (-rankCap)`. -/
-theorem prob_joint_badBucketOverflow_le {n p : ℕ} [NeZero p] {r : ℝ≥0} (hr : r ≤ 1)
+private theorem prob_joint_badBucketOverflow_le {n p : ℕ} [NeZero p] {r : ℝ≥0} (hr : r ≤ 1)
     (P : BucketParams) [NeZero P.numBuckets] (vars : Fin P.outLen → Finset (Fin n))
     (hbad : 2 * P.badCap ≤ P.numBuckets) :
     let μΦ := PMF.uniformOfFintype (Fin P.outLen → Fin P.numBuckets)
     let μE := PMF.pi fun _ : Fin n => bernoulliFieldNoise p r hr
-    let joint := μΦ.bind fun φ => μE.map fun e => (φ, e)
-    (joint.toOuterMeasure {q | (badOutputs vars q.2).card ≤ P.badCap ∧
-      ∃ i : Fin P.numBuckets, P.rankCap < (bucketFiber q.1 i ∩ badOutputs vars q.2).card}).toReal ≤
+    ((μΦ.bind fun φ => μE.map fun e => (φ, e)).toOuterMeasure
+      {q | (badOutputs vars q.2).card ≤ P.badCap ∧
+        ∃ i : Fin P.numBuckets,
+          P.rankCap < (bucketFiber q.1 i ∩ badOutputs vars q.2).card}).toReal ≤
       (P.numBuckets : ℝ) * Real.exp (-(P.rankCap : ℝ)) := by
-  intro μΦ μE joint
+  intro μΦ μE
   have hjoint (φ : Fin P.outLen → Fin P.numBuckets) (e : Fin n → ZMod p) :
-      (joint (φ, e)).toReal = (μΦ φ).toReal * (μE e).toReal := by
+      ((μΦ.bind fun φ' => μE.map fun e' => (φ', e')) (φ, e)).toReal =
+        (μΦ φ).toReal * (μE e).toReal := by
     rw [← ENNReal.toReal_mul]
     congr 1
-    simp only [joint, PMF.bind_apply, PMF.map_apply]
+    simp only [PMF.bind_apply, PMF.map_apply]
     rw [tsum_eq_single φ (fun _ h => by simp [h.symm]),
       tsum_eq_single e (fun _ h => by simp [h.symm])]
     simp
@@ -1143,7 +1109,7 @@ private theorem prob_bucketFlag_false_eq {n p : ℕ} [NeZero p] {r : ℝ≥0} (h
       joint.map fun q => bucketFlag P q.1 (badOutputs vars q.2) := by
     simp [joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
   rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, hmap, PMF.map_apply, tsum_fintype,
-    ENNReal.toReal_sum (fun q _ => by split_ifs <;> simp [PMF.apply_ne_top])]
+    ENNReal.toReal_sum fun _ _ => by split_ifs <;> simp [PMF.apply_ne_top]]
   exact Finset.sum_congr rfl fun q _ => by
     by_cases h : bucketFlag P q.1 (badOutputs vars q.2) = false <;> simp [h]
 
@@ -1202,14 +1168,15 @@ theorem prob_bucketFlag_false_le {n p c : ℕ} [NeZero p] {r : ℝ≥0} (hr : r 
         μΦ.toOuterMeasure {φ | ¬ UnderCapacity φ P.capacity} := by
       rw [← hmarg, PMF.toOuterMeasure_map_apply]
       rfl
-    exact hpre.symm ▸ prob_capacityOverflow_le hcap hrc
-  have h3 := prob_joint_badBucketOverflow_le (p := p) hr P vars hbad
+    have h2' : (2 : ℝ) * P.rankCap ≤ P.capacity := by exact_mod_cast hrc
+    exact hpre.symm ▸ (prob_capacityOverflow_le hcap).trans
+      (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) (Nat.cast_nonneg _))
   have hu1 :=
     Cslib.Probability.PMF.toOuterMeasure_toReal_le_add joint (s := E₁) (t := E₂ ∪ E₃) hcover
   have hu2 := Cslib.Probability.PMF.toOuterMeasure_toReal_le_add joint (E := E₂ ∪ E₃) (s := E₂)
     (t := E₃) fun _ hq => hq
   rw [prob_bucketFlag_false_eq hr P vars]
-  linarith
+  linarith [prob_joint_badBucketOverflow_le (p := p) hr P vars hbad]
 
 /-! ### 5. Concrete integer-root JLS21 bucket parameter schedule -/
 
