@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Data.List.Basic
 import CslibFrontier.Foundations.Data.List.Append
 
