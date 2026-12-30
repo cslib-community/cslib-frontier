@@ -514,7 +514,7 @@ private example (mode : CorruptionMode) :
       sepRealWO sepRealWO ∧
     AdaptiveBoundedEmulation mode uPort.party uPort uPort dUnitWO uPort dUnitWO subE subE := by
   have hSubP := unitSub_isWriteOncePPT.toWriteOnceAdaptive_erasing_isPPT
-    (viewBound := fun _ => 0) (.const 0) (fun _ _ => le_rfl)
+    (viewBound := 0) (fun _ => le_rfl)
   have hSubNE := unitSub_isWriteOncePPT.toWriteOnceAdaptive .nonErasing
   have hSubR := unitSub_erasing_reachable
   exact ⟨distWriteOnceCompose_steady_execCut_of_erasing mode uPort sepReal_ppt_rc.1 rfl rfl
@@ -598,7 +598,7 @@ private example (mode : CorruptionMode) :
     ubPort.party (uPort.sum (uPort.party.sum uPort)) (adaptiveHybridViewDecoder dUBWO dUnitWO)
     sepRealWO (C₀ := fun _ => ∅) (.const ∅)
   exact ⟨sepReal_ppt_rc.1.toWriteOnceAdaptiveHybrid_erasing_isPPT
-      (viewBound := fun _ => 0) (.const 0) (fun _ _ => le_rfl),
+      (viewBound := 0) (fun _ => le_rfl),
     not_isPPT_toWriteOnceAdaptiveHybrid_nonErasing sepReal _ _ _ .unit .bool .unit,
     not_isPPT_toWriteOnceAdaptive_nonErasing unitSub _ _ .unit .unit .unit,
     sepReal_ppt_rc.1.toWriteOnceAdaptiveHybrid .nonErasing, A, Z, hnoA, hnoE⟩

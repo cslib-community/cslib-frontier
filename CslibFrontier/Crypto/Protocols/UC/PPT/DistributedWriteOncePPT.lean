@@ -735,17 +735,16 @@ theorem DistributedHybridProtocol.IsWriteOncePPT.toWriteOnceAdaptiveHybrid [NeZe
       simp only [eF, length_encFlatWO]
       omega }⟩⟩
 
-/-- In `.erasing` mode with a polynomial `PartyState` length bound, `toWriteOnceAdaptiveHybrid`
-satisfies `AdaptiveHybridProtocol.IsPPT`. -/
+/-- In `.erasing` mode with a constant (`κ`-independent) `PartyState` encoding length bound,
+`toWriteOnceAdaptiveHybrid` satisfies `AdaptiveHybridProtocol.IsPPT`. -/
 theorem DistributedHybridProtocol.IsWriteOncePPT.toWriteOnceAdaptiveHybrid_erasing_isPPT [NeZero n]
-    (h : ρ.IsWriteOncePPT io net subIo dPS) {viewBound : ℕ → ℕ}
-    (hvPoly : Turing.MultiTapeTM.PolyBounded (fun κ => (encUnary κ).length) viewBound)
-    (hvLe : ∀ κ ps, (encPS ps).length ≤ viewBound κ) :
+    (h : ρ.IsWriteOncePPT io net subIo dPS) {viewBound : ℕ}
+    (hvLe : ∀ ps, (encPS ps).length ≤ viewBound) :
     (ρ.toWriteOnceAdaptiveHybrid .erasing).IsPPT io.party net subIo.party
       (distributedWriteOnceViewDecoder io.queryDecoder io.replyDecoder dPS) :=
   let ⟨_, ⟨c⟩⟩ := h.toWriteOnceAdaptiveHybrid .erasing
-  ⟨⟨c.machine, c.view_poly, fun κ => 2 * viewBound κ + 2, by growth_poly [hvPoly],
-    fun κ _ _ => length_encDistWOView_ofErasing_le io.query io.reply encPS (hvLe κ _),
+  ⟨⟨c.machine, c.view_poly, fun _ => 2 * viewBound + 2, by growth_poly,
+    fun _ _ _ => length_encDistWOView_ofErasing_le io.query io.reply encPS (hvLe _),
     c.onCorrupt_poly, c.corruptGrowth, c.corruptGrowth_poly, c.corrupt_le⟩⟩
 
 open Machine in
@@ -804,18 +803,17 @@ theorem DistributedProtocol.IsWriteOncePPT.toWriteOnceAdaptive [NeZero n]
     corruptGrowth := c.corruptGrowth, corruptGrowth_poly := c.corruptGrowth_poly
     corrupt_le := c.corrupt_le }⟩⟩
 
-/-- In `.erasing` mode with a polynomial `PartyState` length bound, `toWriteOnceAdaptive` satisfies
-`AdaptiveProtocol.IsPPT`. -/
+/-- In `.erasing` mode with a constant (`κ`-independent) `PartyState` encoding length bound,
+`toWriteOnceAdaptive` satisfies `AdaptiveProtocol.IsPPT`. -/
 theorem DistributedProtocol.IsWriteOncePPT.toWriteOnceAdaptive_erasing_isPPT [NeZero n]
     {P : DistributedProtocol n In Out NetQ NetR} {eP : P.PartyState ↪ List Bool} {dP : Decoder eP}
-    (h : P.IsWriteOncePPT io net dP) {viewBound : ℕ → ℕ}
-    (hvPoly : Turing.MultiTapeTM.PolyBounded (fun κ => (encUnary κ).length) viewBound)
-    (hvLe : ∀ κ ps, (eP ps).length ≤ viewBound κ) :
+    (h : P.IsWriteOncePPT io net dP) {viewBound : ℕ}
+    (hvLe : ∀ ps, (eP ps).length ≤ viewBound) :
     (P.toWriteOnceAdaptive .erasing).IsPPT io.party net
       (distributedWriteOnceViewDecoder io.queryDecoder io.replyDecoder dP) :=
   let ⟨_, ⟨c⟩⟩ := h.toWriteOnceAdaptive .erasing
-  ⟨⟨c.machine, c.view_poly, fun κ => 2 * viewBound κ + 2, by growth_poly [hvPoly],
-    fun κ _ _ => length_encDistWOView_ofErasing_le io.query io.reply eP (hvLe κ _),
+  ⟨⟨c.machine, c.view_poly, fun _ => 2 * viewBound + 2, by growth_poly,
+    fun _ _ _ => length_encDistWOView_ofErasing_le io.query io.reply eP (hvLe _),
     c.onCorrupt_poly, c.corruptGrowth, c.corruptGrowth_poly, c.corrupt_le⟩⟩
 
 end WriteOnceLift
