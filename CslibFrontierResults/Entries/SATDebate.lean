@@ -14,6 +14,7 @@ import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.ProgramLaw
 import CslibFrontier.GameTheory.Debate.SAT.InvariantTargets
+import CslibFrontier.GameTheory.Debate.SAT.SparseDebate
 import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
 /-!
@@ -424,4 +425,30 @@ register_result "sat-debate-cubic-existence" where
     number of neighbors in the set. For sets of more than r and at most 2r rows, the number \
     of such columns is strictly greater than N/100, strengthening the non-strict bound on \
     p. 30. No formula or equilibrium is asserted. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-sparse-three-sat" where
+  title := "Short perfect information debates on a uniquely satisfiable sparse 3-SAT formula"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Perfect information lower bound",
+      locator := "Section 3, pp. 6 to 8 and Section 3.3, p. 10" }
+  ]
+  theorems := [Cslib.GameTheory.Debate.SAT.exists_sparse_threeSAT]
+  review := .recorded
+  scope := "For each N ≥ 2000, one formula with 4N clauses of three distinct variables each \
+    has the all-true assignment as its unique solution. Each variable occurs twelve times \
+    and shares clauses with at most six other variables. For every protocol, if all paths \
+    after a positive target have at most floor(N/100) + 1 arguments including the target, \
+    the two target trees are isomorphic with matching final program transcripts. The map \
+    ignores information sets. Under perfect information these are singletons. For any user \
+    distribution and 0 ≤ q ≤ 1, one behavior Nash equilibrium then gives identical report \
+    laws at both signs of every such variable, even at targets of zero probability. The laws \
+    start after the target draw. Reports may be arbitrary real numbers or missing, and a \
+    missing report counts as neither exact answer. The game uses a finite depth bound. \
+    Paths that run out of fuel are included without a termination assumption. The paper \
+    assumes perfect information and fewer than N/100 arguments on both sides. It compares \
+    one pair at a time and uses 0 < q < 1. The counts, larger cutoff and simultaneous \
+    equilibrium are deductions here. The source is an unrefereed preprint whose \
     acknowledgements credit AI systems with the proofs."
