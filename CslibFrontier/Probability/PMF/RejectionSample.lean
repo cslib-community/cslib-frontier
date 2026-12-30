@@ -28,7 +28,8 @@ its one-step fixed-point equation, and the exact joint law of `(trials, output)`
 * the number of proposals `N ≥ 1` has shifted geometric law `1 + geometric (step none).toReal`
   with exact expectation `(1 - (step none).toReal)⁻¹`, and
 * the trial count `N` and accepted output `a` are mutually independent (formalizing the
-  rejection-sampling timing-independence remark in [CanonneKamathSteinke2020, §5.4, footnote 13]).
+  rejection-sampling timing-independence remark in [CanonneKamathSteinke2020, §5.4, footnote 13 in
+  arXiv v6 / footnote 12 in arXiv v5]).
 
 ## Main definitions
 

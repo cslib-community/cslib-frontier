@@ -72,13 +72,15 @@ definitions:
   exact `PMF` Las Vegas `while`-loops (`loopExit` / `rejectionSample`) over exact real-parameter
   `PMF.coin` and `uniformOfFintype` primitives (for rational `γ`, `s / t`, and `σ²`, every coin
   bias in Algorithms 1–3 is rational). We prove exact output laws, exact stopping-time /
-  acceptance-probability identities, and universal constant upper bounds on expected loop iterations
-  and recursive calls. Word-RAM machine step counts, bit-complexity of arithmetic operations,
-  uniform random bit-stream simulation of `Bernoulli(n / d)`, subexponential tail bounds on nested
-  runtimes ([CanonneKamathSteinke2020, §5.4, Lemma 37]), and physical timing side-channels are not
+  acceptance-probability identities, and universal constant upper bounds on per-level expected loop
+  iterations and recursive calls (not composed total nested subroutine iterations). Word-RAM machine
+  step counts, bit-complexity of arithmetic operations, uniform random bit-stream simulation of
+  `Bernoulli(n / d)`, subexponential tail bounds on nested runtimes
+  ([CanonneKamathSteinke2020, §5.4, Lemma 37]), and physical timing side-channels are not
   formalized here (though `Cslib.Probability.PMF.rejectionTrialLoop_eq_prod` establishes exact
   probabilistic independence between the outer rejection-loop iteration count and the accepted
-  sample, matching [CanonneKamathSteinke2020, §5.4, footnote 13]).
+  sample, matching [CanonneKamathSteinke2020, §5.4, footnote 13 in arXiv v6 / footnote 12 in
+  arXiv v5]).
 * **Minor printed proof slips noted in [CanonneKamathSteinke2020, §5]:**
   - In Proposition 33 (p. 31), the proof display writes `∏_{i=1}^ℓ` and `exp (γ - ⌊γ⌋)` instead of
     `∏_{i=1}^{ℓ - 1}` and `exp (-(γ - ⌊γ⌋))` (Algorithm 1 itself has the correct `1 to ⌊γ⌋` and
