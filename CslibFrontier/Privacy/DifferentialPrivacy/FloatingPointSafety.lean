@@ -933,36 +933,29 @@ private theorem blowup_mul_isBinFloat {k j : ℕ} {m : ℤ} (hj : 1 < j) (hjk : 
       obtain ⟨e, hlo, hhi⟩ := exists_binade hpos.ne'
       have hlt_pow : (t : ℝ) * L < (2 : ℝ) ^ (m + j) := by
         have ht1 : (t : ℝ) ≤ (2 : ℝ) ^ j - 1 := by cast_linarith [hlt]
-        have h2jk : (2 : ℝ) ^ j * (2 : ℝ) ^ ((j : ℤ) - (k + 1)) < 1 := by
-          rw [two_pow_mul_zpow (c := (2 * j : ℤ) - (k + 1)) (by omega)]
-          exact (zpow_lt_zpow_right₀ (by norm_num : (1 : ℝ) < 2) (by omega)).trans_eq (zpow_zero 2)
-        have h1 : (t : ℝ) * L ≤
-            ((2 : ℝ) ^ j - 1) * (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m := by
-          rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_right ht1 (by positivity)
-        have h2 : ((2 : ℝ) ^ j - 1) * (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) * (2 : ℝ) ^ m <
-            (2 : ℝ) ^ j * (2 : ℝ) ^ m :=
-          mul_lt_mul_of_pos_right (by nlinarith [two_zpow_pos ((j : ℤ) - (k + 1))]) (two_zpow_pos m)
-        exact (h1.trans_lt h2).trans_eq (two_pow_mul_zpow (by omega))
-      have he_le : e ≤ m + j - 1 := by
-        have : e < m + j := (zpow_lt_zpow_iff_right₀ (a := (2 : ℝ)) (by norm_num)).mp
+        have h2jk : (2 : ℝ) ^ j * (2 : ℝ) ^ ((j : ℤ) - (k + 1)) < 1 :=
+          (two_pow_mul_zpow (c := (2 * j : ℤ) - (k + 1)) (by omega)).trans_lt
+            ((zpow_lt_zpow_right₀ (by norm_num : (1 : ℝ) < 2) (by omega)).trans_eq (zpow_zero 2))
+        have hlt1 : (t : ℝ) * (1 + (2 : ℝ) ^ ((j : ℤ) - (k + 1))) < (2 : ℝ) ^ j := by
+          nlinarith [two_zpow_pos ((j : ℤ) - (k + 1))]
+        rw [← mul_assoc]
+        exact (mul_lt_mul_of_pos_right hlt1 (two_zpow_pos m)).trans_eq (two_pow_mul_zpow (by omega))
+      have he_lt : e < m + j :=
+        (zpow_lt_zpow_iff_right₀ (a := (2 : ℝ)) (by norm_num)).mp
           (hlo.trans_lt (by rwa [abs_of_pos hpos]))
-        omega
       have hmul : IsIntMultiple ((2 : ℝ) ^ (m + j - (k + 1))) ((t : ℝ) * L) := by
         refine ⟨(t : ℤ) * ((2 : ℤ) ^ (k + 1 - j) + 1), ?_⟩
-        have hp1 := two_pow_mul_zpow (a := k + 1 - j) (b := m + j - (k + 1)) (c := m) (by omega)
-        have hp2 := two_zpow_mul_zpow (a := (j : ℤ) - (k + 1)) (b := m)
-          (c := m + j - (k + 1)) (by omega)
         dsimp only [L]
         push_cast
-        linear_combination (t : ℝ) * (-hp1 + hp2)
+        linear_combination (t : ℝ) *
+          (-two_pow_mul_zpow (a := k + 1 - j) (b := m + j - (k + 1)) (c := m) (by omega) +
+            two_zpow_mul_zpow (a := (j : ℤ) - (k + 1)) (b := m) (c := m + j - (k + 1)) (by omega))
       exact Or.inr ((isNormalBinFloat_iff_isIntMultiple k hlo hhi).mpr
         (isIntMultiple_zpow_of_le (by omega) hmul))
     · refine Or.inr ⟨false, m + j, 2 ^ (j - 1), Nat.pow_lt_pow_right (by norm_num) (by omega), ?_⟩
-      have hp1 := two_pow_mul_zpow (a := j) (b := m) (c := m + j) (by omega)
-      have hp2 := two_pow_mul_zpow (a := j - 1) (b := -(k : ℤ)) (c := (j : ℤ) - (k + 1)) (by omega)
       simp only [Bool.false_eq_true, ↓reduceIte, one_mul, Nat.cast_pow, Nat.cast_ofNat, L]
-      rw [hp2, mul_left_comm, hp1]
+      rw [two_pow_mul_zpow (a := j - 1) (b := -(k : ℤ)) (c := (j : ℤ) - (k + 1)) (by omega),
+        mul_left_comm, two_pow_mul_zpow (a := j) (b := m) (c := m + j) (by omega)]
 
 private theorem blowup_q_bounds {k j : ℕ} (hj : 1 < j) (hjk : 2 * j < k + 1) :
     let q : ℤ := (2 : ℤ) ^ k + (2 : ℤ) ^ (j - 1) + (2 : ℤ) ^ (k - j)
@@ -1031,15 +1024,12 @@ theorem exists_fpSum_sensitivity_blowup {k j : ℕ} {m : ℤ} {bround : ℝ → 
       simp only [Bool.false_eq_true, ↓reduceIte, one_mul, Nat.cast_pow, Nat.cast_ofNat, L, hp_j]⟩
   have hU_norm : IsNormalBinFloat k U := by
     have h1 : 2 ^ (j - 1) < 2 ^ (k - 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-    have h2 : 2 ^ (k - 1) + 2 ^ (k - 1) = 2 ^ k := by
-      conv_rhs => rw [show k = (k - 1) + 1 by omega, pow_succ]
-      omega
-    have h3 : 1 ≤ 2 ^ (k - 1) := Nat.one_le_pow _ _ (by norm_num)
-    refine ⟨false, m, 2 ^ (j - 1) + 1, by omega, ?_⟩
-    have hp2 := two_zpow_mul_zpow (a := -(k : ℤ)) (b := m) (c := m - k) (by omega)
-    simp only [Bool.false_eq_true, ↓reduceIte, one_mul, U, L, Nat.cast_add, Nat.cast_one,
-      Nat.cast_pow, Nat.cast_ofNat]
-    linear_combination -((2 : ℝ) ^ m * hp_j + hp2)
+    have h2 : 2 * 2 ^ (k - 1) = 2 ^ k := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+    refine ⟨false, m, 2 ^ (j - 1) + 1, by linarith [Nat.one_le_pow (k - 1) 2 (by norm_num)], by
+      simp only [Bool.false_eq_true, ↓reduceIte, one_mul, U, L, Nat.cast_add, Nat.cast_one,
+        Nat.cast_pow, Nat.cast_ofNat]
+      linear_combination -((2 : ℝ) ^ m * hp_j +
+        two_zpow_mul_zpow (a := -(k : ℤ)) (b := m) (c := m - k) (by omega))⟩
   have hLU : L < U := lt_add_of_pos_right L (two_zpow_pos (m - k))
   have hpref : fpIterSum bround (List.replicate (2 ^ j) L) = (2 : ℝ) ^ j * L := by
     simpa [List.sum_replicate, nsmul_eq_mul] using
@@ -1054,12 +1044,9 @@ theorem exists_fpSum_sensitivity_blowup {k j : ℕ} {m : ℤ} {bround : ℝ → 
         simp only [List.getElem_ofFn, hw, List.getElem_append, List.length_replicate,
           List.getElem_replicate, List.getElem_singleton]
         split_ifs <;> rfl
-    refine ⟨by rw [fpSum, hlist, fpIterSum_append_singleton, hpref], ?_⟩
-    rw [Fin.sum_univ_castSucc]
-    simp only [hw, Fin.val_castSucc, Fin.is_lt, ↓reduceIte, Fin.val_last, lt_self_iff_false,
-      Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    push_cast
-    ring
+    exact ⟨by rw [fpSum, hlist, fpIterSum_append_singleton, hpref], by
+      rw [← List.sum_ofFn, hlist]
+      simp [nsmul_eq_mul]⟩
   obtain ⟨hfp_v, hsum_v⟩ := hfp_of v L fun i => by simp [v]
   obtain ⟨hfp_u, hsum_u⟩ := hfp_of u U fun _ => rfl
   obtain ⟨hq_lo, hq_lt, heven_q⟩ := blowup_q_bounds hj hjk
@@ -1068,42 +1055,32 @@ theorem exists_fpSum_sensitivity_blowup {k j : ℕ} {m : ℤ} {bround : ℝ → 
     rw [blowup_L_sum_eq hj hjk]
     exact isBankersRound_midpoint_even hq_lo hq_lt heven_q (hb _)
   have hbr_U : bround ((2 : ℝ) ^ j * L + U) = ((q + 1 : ℤ) : ℝ) * (2 : ℝ) ^ (m + j - k) := by
-    have hp5 := two_zpow_mul_zpow (a := -(j : ℤ)) (b := m + j - k) (c := m - k) (by omega)
-    have hU_eq : (2 : ℝ) ^ j * L + U =
-        ((q : ℝ) + (1 / 2 + (2 : ℝ) ^ (-(j : ℤ)))) * (2 : ℝ) ^ (m + j - k) := by
+    rw [show (2 : ℝ) ^ j * L + U = ((q : ℝ) + (1 / 2 + (2 : ℝ) ^ (-(j : ℤ)))) *
+        (2 : ℝ) ^ (m + j - k) by
       dsimp only [U]
-      linear_combination blowup_L_sum_eq (m := m) hj hjk - hp5
-    have h2j_le : (2 : ℝ) ^ (-(j : ℤ)) ≤ 1 / 4 :=
-      (zpow_le_zpow_right₀ (by norm_num) (by omega : -(j : ℤ) ≤ -2)).trans_eq (by norm_num)
-    rw [hU_eq]
-    exact isNearestBinFloat_upper_half hq_lo hq_lt
-      (by linarith [two_zpow_pos (-(j : ℤ))]) (by linarith) (hb _).1
+      linear_combination blowup_L_sum_eq (m := m) hj hjk -
+        two_zpow_mul_zpow (a := -(j : ℤ)) (b := m + j - k) (c := m - k) (by omega)]
+    exact isNearestBinFloat_upper_half (θ := 1 / 2 + (2 : ℝ) ^ (-(j : ℤ))) hq_lo hq_lt
+      (by linarith [two_zpow_pos (-(j : ℤ))])
+      (by linarith [(zpow_le_zpow_right₀ (by norm_num : (1 : ℝ) ≤ 2)
+        (by omega : -(j : ℤ) ≤ -2)).trans_eq (by norm_num : (2 : ℝ) ^ (-2 : ℤ) = 1 / 4)])
+      (hb _).1
   have hdiff : |fpSum bround u - fpSum bround v| = (2 : ℝ) ^ ((j : ℤ) + m - k) := by
-    rw [hfp_u, hfp_v, hbr_U, hbr_L, show m + (j : ℤ) - k = (j : ℤ) + m - k by omega,
-      ← sub_mul, ← Int.cast_sub, add_sub_cancel_left, Int.cast_one, one_mul,
-      abs_of_pos (two_zpow_pos _)]
+    rw [hfp_u, hfp_v, hbr_U, hbr_L, show m + (j : ℤ) - k = (j : ℤ) + m - k by omega, ← sub_mul,
+      ← Int.cast_sub, add_sub_cancel_left, Int.cast_one, one_mul, abs_of_pos (two_zpow_pos _)]
   have hscale : (2 : ℝ) ^ ((j : ℤ) + m - k) = ((n : ℝ) - 1) * (U - L) := by
-    have hn1 : (n : ℝ) - 1 = (2 : ℝ) ^ j := by
-      dsimp only [n]
-      push_cast
-      ring
-    rw [show U - L = (2 : ℝ) ^ (m - k) by simp [U], hn1,
+    rw [show U - L = (2 : ℝ) ^ (m - k) by simp [U], show (n : ℝ) - 1 = (2 : ℝ) ^ j by simp [n],
       two_pow_mul_zpow (a := j) (b := m - k) (c := (j : ℤ) + m - k) (by omega)]
-  refine ⟨u, v, fun i => ?_, fun _ => ⟨hL_norm, le_rfl, hLU.le⟩, ?_, hdiff, hdiff.trans hscale, ?_⟩
-  · dsimp only [u]
-    split_ifs <;> exact ⟨‹_›, by linarith, by linarith⟩
-  · refine Finset.card_eq_one.mpr ⟨Fin.last (2 ^ j), Finset.ext fun i => ?_⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, u, v]
-    refine ⟨fun hne => Fin.ext ?_, fun h => by
-      subst h
-      simpa [Fin.last] using hLU.ne'⟩
-    split_ifs at hne with hlt
-    · exact absurd rfl hne
-    · change i.val = 2 ^ j
-      have := i.isLt
-      omega
-  · rw [hsum_u, hsum_v, ← hfp_u, ← hfp_v]
-    exact hdiff.trans hscale
+  refine ⟨u, v, fun i => if hi : i.val < 2 ^ j then by simp [u, hi, hL_norm, hLU.le]
+      else by simp [u, hi, hU_norm, hLU.le],
+    fun _ => ⟨hL_norm, le_rfl, hLU.le⟩,
+    Finset.card_eq_one.mpr ⟨Fin.last (2 ^ j), Finset.ext fun i => ?_⟩,
+    hdiff, hdiff.trans hscale, hsum_u ▸ hsum_v ▸ hfp_u ▸ hfp_v ▸ hdiff.trans hscale⟩
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, u, v]
+  refine ⟨fun hne => Fin.ext ?_, fun h => h ▸ by simpa [Fin.last] using hLU.ne'⟩
+  split_ifs at hne with hlt
+  · exact absurd rfl hne
+  · exact Nat.eq_of_le_of_lt_succ (not_lt.mp hlt) i.isLt
 
 /-- **Relating sensitivity and accuracy** [CasacubertaShoemateVadhanWagaman2022, Lemma 6.21, p. 64]:
 if `f` has sensitivity at most `Δ` and an approximate implementation `fApprox` agrees with `f` to
