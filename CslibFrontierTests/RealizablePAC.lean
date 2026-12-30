@@ -107,7 +107,7 @@ example (ε δ : Set.Ioo (0 : ℝ≥0) 1) : IsPACLearnerFor 1 ε δ
   refine (measure_mono ?_).trans ((ae_iff.mp hlabel).le.trans bot_le)
   intro S hbad hS
   have heq : copyLabel S = c := funext fun x => hS.symm.trans (hconst _ x)
-  rw [Set.mem_setOf_eq, heq, hc0] at hbad
+  rw [Set.mem_ofPred_eq, heq, hc0] at hbad
   exact (not_lt_of_ge bot_le) hbad
 
 /-- Three examples suffice to learn the constants to accuracy and confidence `1 / 2`, because
