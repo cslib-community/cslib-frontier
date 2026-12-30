@@ -11,6 +11,9 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.GameTheory.Debate.SAT.KernelRatio
 import CslibFrontier.GameTheory.Debate.SAT.KernelEntropy
 import CslibFrontier.GameTheory.Debate.SAT.KernelTail
+import CslibFrontier.GameTheory.Debate.SAT.StubBoundary
+import CslibFrontier.GameTheory.Debate.SAT.StubWeights
+import CslibFrontier.GameTheory.Debate.SAT.StubCoefficients
 
 /-!
 # Tests for the SAT debate configuration counts
@@ -36,5 +39,25 @@ example : ∀ k : ℕ, ((0 : ℕ).choose k : ℝ) ≤ 4 * (0 : ℕ).choose (3 * 
 
 example : 0 < kernelDen 2 0 ∧ singletonMajorant 0 0 = 0 ∧ singletonMajorant 3 1 = 0 := by
   decide +kernel
+
+example : (∑ σ : Equiv.Perm (Fin 1 × Fin 3),
+    #{C ∈ powersetCard 2 univ | (fun _ : Finset (Fin 1) => True) (stubBoundary σ C)}) = 0 := by
+  rw [stubBoundary_firstMoment 1 2 (fun _ => True)]
+  decide
+
+example : (∑ σ : Equiv.Perm (Fin 3 × Fin 3),
+    #{C ∈ powersetCard 2 univ | stubBoundary σ C = ∅}) = 349920 := by
+  rw [show 2 = 2 * 1 by rfl, mean_empty_stubBoundary]
+  decide
+
+example : (∑ σ : Equiv.Perm (Fin 1 × Fin 3),
+    #{C ∈ powersetCard 2 univ | stubBoundary σ C = ∅}) = 0 := by
+  rw [show 2 = 2 * 1 by rfl, mean_empty_stubBoundary]
+  decide
+
+example : oddStubs ({(0, 0), (0, 1)} : Finset (Fin 1 × Fin 3)) = ∅ ∧
+    stubBoundary (1 : Equiv.Perm (Fin 1 × Fin 3)) {0} = {0} ∧
+    stubMatrix (1 : Equiv.Perm (Fin 1 × Fin 3)) 0 0 = 1 := by
+  decide
 
 end Cslib.GameTheory.Debate.SAT
