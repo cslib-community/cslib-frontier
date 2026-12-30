@@ -37,11 +37,10 @@ interactive Turing machine UC [Canetti2020] is claimed.
   single security parameter `κ`. Word ports, strict-PPT certificates, execution caps, and UC
   profiles fix a constant `n ≥ 1` (`[NeZero n]`).
 * **Tight round-count hypotheses.** `computableInPolyTime_reactiveSFECap_binary`,
-  `execCap_reactiveSFECompose_of_cost`, `isPPT_real_exec_reactiveSFECompose_of_cost`, and
-  `isPPT_ideal_exec_reactiveSFECompose_of_cost` require only unary-to-binary `cfg.maxRounds`
-  (admitting super-polynomial `maxRounds` when `hS` is supplied externally). Only
-  `reactiveSFEComposeSim_isPPT` requires unary-to-unary `cfg.maxRounds` (inherited from
-  `reactiveSFESim_isPPT`).
+  `execCap_reactiveSFECompose_of_cost`, and `isPPT_real_exec_reactiveSFECompose_of_cost` require
+  only unary-to-binary `cfg.maxRounds` (admitting super-polynomial `maxRounds` when `hS` is supplied
+  externally). Only `reactiveSFEComposeSim_isPPT` requires unary-to-unary `cfg.maxRounds` (inherited
+  from `reactiveSFESim_isPPT`).
 * **Profiles and execution caps (`#5293`, `#10521`).** `reactiveSFEComposeSteadySource`,
   `reactiveSFEComposeRuntimeSource`, and `reactiveSFEComposeExecCutSource` restrict general
   adversaries to `SteadyAdversaryAdmissible` (`dummyAdversary` is eligible). Uncapped
@@ -69,10 +68,11 @@ In `Cslib.Crypto.Protocols.UC`:
   `polynomiallyBounded_reactiveSFEHybridBudget`, `isBounded_reactiveSFEHybrid`: dummy eligibility,
   binary capacity computability, and hybrid query budgets.
 * `reactiveSFEComposeSim_isPPT`: simulator strict-PPT certificate.
-* `advantage_reactiveSFECompose_dummy_eq`, `advantage_reactiveSFECompose_compSim_eq`: exact
-  pointwise advantage transfer across `reactiveSFEHybrid`.
-* `execCap_reactiveSFECompose_of_cost`, `isPPT_real_exec_reactiveSFECompose_of_cost`,
-  `isPPT_ideal_exec_reactiveSFECompose_of_cost`: steadiness-free `ExecCap` and closed output laws.
+* `advantage_reactiveSFECompose_compSim_eq`: exact pointwise advantage transfer across
+  `reactiveSFEHybrid` (general adversary; dummy version lives in `ReactiveSFE.Realize`).
+* `execCap_reactiveSFECompose_of_cost`, `isPPT_real_exec_reactiveSFECompose_of_cost`:
+  steadiness-free `ExecCap` and closed real output law (ideal counterpart lives in
+  `ReactiveSFE.Realize`).
 * `reactiveSFECompose_concreteWitness`, `reactiveSFECompose_execCut_witness`,
   `reactiveSFECompose_execCut_witness_of_runtime`: shared `RuntimeBudget` and `Profile.execCut`
   witness builders.
@@ -182,16 +182,8 @@ theorem computableInPolyTime_reactiveSFECap_binary (n : ℕ) {cfg : ReactiveSFEP
 theorem polynomiallyBounded_reactiveSFEHybridBudget (n : ℕ) {cfg : ReactiveSFEParams}
     (C : ReactiveSFECircuitFamily n cfg) (hcap : PolynomiallyBounded (reactiveSFECap n cfg C)) :
     PolynomiallyBounded (reactiveSFEHybridBudget n cfg C) :=
-  (((PolynomiallyBounded.const 2).mul hcap).add (.const n)).mono_of_le fun κ => by
-    dsimp only [reactiveSFEHybridBudget, reactiveSFECap]
-    split_ifs with hR
-    · exact Nat.zero_le _
-    · have h1 : reactiveSFECodeStride n (cfg.wState κ) (cfg.wIn κ) (C κ).code ≤
-          cfg.maxRounds κ * reactiveSFECodeStride n (cfg.wState κ) (cfg.wIn κ) (C κ).code :=
-        Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hR)
-      have h2 := reactiveSFECodeStride_eq (C κ)
-      rw [Nat.mul_add, Nat.mul_one]
-      omega
+  (((PolynomiallyBounded.const 2).mul hcap).add (.const n)).mono_of_le
+    (reactiveSFEHybridBudget_le n cfg C)
 
 /-- Every corruption set over `n ≤ 1` parties is either empty or full. -/
 theorem corruptSet_empty_or_univ_of_le_one {n : ℕ} (hn : n ≤ 1) (Cset : Finset (Fin n)) :
@@ -208,28 +200,6 @@ theorem isBounded_reactiveSFEHybrid (n : ℕ) (cfg : ReactiveSFEParams)
   ⟨.pure _ _, isQueryBounded_reactiveSFEHybridHandle n cfg C κ⟩
 
 /-! ### Pointwise advantage transfer and strict-PPT certificates -/
-
-/-- Exact pointwise advantage transfer across `reactiveSFEHybrid` for `dummyAdversary` at a single
-security parameter `κ` (all `n : ℕ`). -/
-theorem advantage_reactiveSFECompose_dummy_eq (n : ℕ) (cfg : ReactiveSFEParams)
-    (C : ReactiveSFECircuitFamily n cfg) {F : ℕ × List Bool → List Bool} {NQ NR : Type}
-    (π : Protocol n (AuthGMWInput n) AuthGMWOutput NQ NR)
-    (S : Adversary n (RoutedNetQ n (AuthGMWInput n) NQ) (RoutedNetR AuthGMWOutput NR)
-      (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n)))
-    (κ : ℕ)
-    (hCeval : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    (Cset : Finset (Fin n))
-    (Z : Environment n ReactiveSFEInput (SFEOutput (List Bool))
-      (RoutedNetQ n ReactiveSFEInput (ReactiveSFEComposeNetQ n NQ))
-      (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEComposeNetR NR)))
-    (z : List Bool) :
-    advantage (compose (reactiveSFEHybrid n cfg C) π) (fReactiveSFE n cfg F).toProtocol
-        (dummyAdversary n _ _) (compSim (reactiveSFESim n cfg C) (hybridSim S)) Cset Z κ z =
-      advantage π (fAuthGMWWord n (reactiveSFECap n cfg C)).toProtocol
-        (dummyAdversary n _ _) S Cset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) Z) κ z := by
-  rw [advantage, ← eval_exec_reactiveSFE_compSim_eq n cfg C κ hCeval, ← advantage,
-    reactiveSFEProtocol, advantage_compose]
 
 /-- Exact pointwise advantage transfer across `reactiveSFEHybrid` for any adversary `A` with
 `compSim (compSim (reactiveSFESim n cfg C) (hybridSim S)) A` at a single `κ` (all `n : ℕ`). -/
@@ -249,7 +219,8 @@ theorem advantage_reactiveSFECompose_compSim_eq (n : ℕ) (cfg : ReactiveSFEPara
         (compSim (compSim (reactiveSFESim n cfg C) (hybridSim S)) A) Cset Z κ z =
       advantage π (fAuthGMWWord n (reactiveSFECap n cfg C)).toProtocol (dummyAdversary n _ _) S
         Cset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) (absorbAdversary Cset A Z)) κ z := by
-  rw [advantage_compSim, advantage_reactiveSFECompose_dummy_eq n cfg C π S κ hCeval]
+  rw [advantage_compSim, advantage_reactiveSFECompose_dummy_eq n cfg C π S κ hCeval,
+    advantage_compSim_dummy]
 
 /-- Layering `reactiveSFESim n cfg C` over `hybridSim S` is uniform strict PPT whenever `S` is
 strict PPT over `(authGMWIdealNetPort n, WordPort.sum (authGMWPartyPort n) net)`. -/
@@ -320,46 +291,6 @@ theorem isPPT_real_exec_reactiveSFECompose_of_cost
     IsPPT encBool (fun κ z => exec (compose (reactiveSFEHybrid n cfg C) π) A Cset Z κ z) :=
   isPPT_exec_of_cost (WordPort.computable_partyIndex reactiveSFEInputPort)
     (reactiveSFEHybrid_isPPT_compose n C hR hwS hwI hC hπ) hA hcostA Cset hZ hcostZ
-
-/-- Uniform closed strict-PPT output law of the untruncated ideal execution of
-`fReactiveSFE n cfg F` with `compSim S A`, requiring only `S.IsPPT`, `A.IsPPT`,
-`AdversaryRequestCostBounded`, `Z.IsPPT`, and `HasPolyRequestCost` (no steadiness and no separate
-`F` computability premise; `#10521`). -/
-theorem isPPT_ideal_exec_reactiveSFECompose_of_cost {F : ℕ × List Bool → List Bool}
-    (hR : ComputableInPolyTime cfg.maxRounds encUnary encNat)
-    (hwS : ComputableInPolyTime cfg.wState encUnary encUnary)
-    (hwI : ComputableInPolyTime cfg.wIn encUnary encNat)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
-    (hCeval : ∀ κ x j, (C κ).eval Boolean.interpretation x j =
-      (F (κ, List.ofFn x)).getD j.val false)
-    {S : Adversary n
-      (RoutedNetQ n ReactiveSFEInput (ReactiveSFEComposeNetQ n NQ))
-      (RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEComposeNetR NR))
-      (ReactiveSFEIdealQ n) (ReactiveSFEIdealR n)}
-    (hS : S.IsPPT (reactiveSFEIdealNetPort n) (reactiveSFEComposeRealNetPort n net))
-    {A : ExecAdversary n ReactiveSFEInput (SFEOutput (List Bool))
-      (ReactiveSFEComposeNetQ n NQ) (ReactiveSFEComposeNetR NR) AdvQ AdvR}
-    (hA : A.IsPPT (reactiveSFEComposeRealNetPort n net) ctl)
-    (hcostA : AdversaryRequestCostBounded (reactiveSFEComposeRealNetPort n net) ctl A)
-    (Cset : Finset (Fin n))
-    {Z : Environment n ReactiveSFEInput (SFEOutput (List Bool)) AdvQ AdvR}
-    (hZ : Z.IsPPT (reactiveSFEPartyPort n) ctl)
-    (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
-    IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
-      (compSim S A) Cset Z κ z) := by
-  have hcaps := execCap_fReactiveSFE_of_cost n cfg
-    (fun p => Cslib.Complexity.evalCircuitOutputs (C p.1).code p.2)
-    (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded hS Cset
-    (hasPolyRequestCost_absorbAdversary (reactiveSFEPartyPort n)
-      (reactiveSFEComposeRealNetPort n net) ctl hcostA Cset Z hcostZ)
-  refine (isPPT_exec_of_reachable (WordPort.computable_partyIndex reactiveSFEInputPort)
-    (fReactiveSFECircuitFamily_isPPT n C hR hwS hwI hC).toProtocol
-    hS (hZ.absorbAdversary_of_reachable hA Cset
-      ((hA.liftAdversary (party := reactiveSFEPartyPort n)).replyCapOn_of_cost Cset Z
-        hcostZ))
-    Cset hcaps.1 hcaps.2).congr fun κ z => ?_
-  rw [← exec_compSim]
-  exact eval_exec_fReactiveSFECircuitFamily_eq_fReactiveSFE (C := C) κ (hCeval κ) _ Cset Z z
 
 /-- Shared `RuntimeBudget`-indexed `Computational.ConcreteWitness` for any adversary/simulator pair
 `(A, S')` against `fReactiveSFE n cfg F` from a uniform pointwise advantage bound `ε`. -/

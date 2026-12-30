@@ -376,9 +376,8 @@ private theorem advantage_reactiveSFEOfDolevStrong_dummy_le
         ((Cset.card * (n - Cset.card) * (κ + 5) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   rw [reactiveSFEProtocolOfDolevStrong, reactiveSFESimOfDolevStrong,
     advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
-  have h := advantage_authGMWWordOfDolevStrong_compSim_le t (reactiveSFECap n cfg C)
+  exact advantage_authGMWWordOfDolevStrong_compSim_le t (reactiveSFECap n cfg C)
     (dummyAdversary n _ _) hCset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) Z) κ z
-  rwa [advantage_compSim_dummy] at h
 
 /-- Intermediate step of `#1212` (falls short of `Computational.Realizes`,
 `Computational.BoundedEmulation`, and ITM UC [Canetti2020]: no broadcast stand-in, retains
@@ -519,7 +518,7 @@ theorem isPPT_ideal_exec_reactiveSFEOfDolevStrong_of_cost {F : ℕ × List Bool 
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
       (compSim (reactiveSFESimOfDolevStrong n t cfg C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_reactiveSFECompose_of_cost n C (by realize_ppt) hwS (by realize_ppt) hC hCeval
+  isPPT_ideal_exec_fReactiveSFE_compSim_of_cost n C (by realize_ppt) hwS hwI hC hCeval
     (reactiveSFESimOfDolevStrong_isPPT n t C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
 
 end IdealExecCaps

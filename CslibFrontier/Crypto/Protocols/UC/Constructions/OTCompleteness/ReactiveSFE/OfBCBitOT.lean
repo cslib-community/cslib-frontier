@@ -320,15 +320,13 @@ theorem advantage_reactiveSFEOfBCBitOT_dummy_le (q : ℕ)
   refine hle.trans ?_
   rw [reactiveSFEProtocolOfBCBitOT, reactiveSFESimOfBCBitOT,
     advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
-  have h := advantage_authGMWWordOfBCBitOT_compSim_le (reactiveSFECap n cfg C)
+  refine advantage_authGMWWordOfBCBitOT_compSim_le (reactiveSFECap n cfg C)
     (dummyAdversary n _ _) Cset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) (fun _ _ => prog)) κ
-    (ucAbsorbBound q (reactiveSFEHybridBudget n cfg C κ)) z
-    (by
-      rw [absorbAdversary_dummy]
-      exact (Machine.isQueryBounded_link
-        (isBounded_routeCorrupt Cset (isBounded_hybridWrap (isBounded_reactiveSFEHybrid n cfg C κ
-          Cset))) hprog).of_le fun op => by cases op <;> simp)
-  rwa [advantage_compSim_dummy] at h
+    (ucAbsorbBound q (reactiveSFEHybridBudget n cfg C κ)) z ?_
+  rw [absorbAdversary_dummy]
+  exact (Machine.isQueryBounded_link
+    (isBounded_routeCorrupt Cset (isBounded_hybridWrap (isBounded_reactiveSFEHybrid n cfg C κ
+      Cset))) hprog).of_le fun op => by cases op <;> simp
 
 /-- Intermediate step of `#1212` (same synchronous-barrier model boundary as
 `advantage_reactiveSFEOfBCBitOT_dummy_le`): for downward-closed `Cset`, the dummy-adversary
@@ -346,9 +344,8 @@ theorem advantage_reactiveSFEOfBCBitOT_dummy_le_of_exact
       authGMWOfBitOTBaseErr n (reactiveSFECap n cfg C) κ := by
   rw [reactiveSFEProtocolOfBCBitOT, reactiveSFESimOfBCBitOT,
     advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
-  have h := advantage_authGMWWordOfBCBitOT_compSim_le_of_exact (reactiveSFECap n cfg C)
+  exact advantage_authGMWWordOfBCBitOT_compSim_le_of_exact (reactiveSFECap n cfg C)
     (dummyAdversary n _ _) hdown (absorbHybrid Cset (reactiveSFEHybrid n cfg C) Z) κ z
-  rwa [advantage_compSim_dummy] at h
 
 /-- Intermediate step of `#1212` (same synchronous-barrier model boundary as
 `advantage_reactiveSFEOfBCBitOT_dummy_le`): general (possibly unbounded) adversary pointwise
@@ -700,9 +697,8 @@ theorem isPPT_ideal_exec_reactiveSFEOfBCBitOT_of_cost {AdvQ AdvR : Type} {ctl : 
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
       (compSim (reactiveSFESimOfBCBitOT n cfg C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_reactiveSFECompose_of_cost n C (ComputableInPolyTime.unary_to_binary.comp hR)
-    hwS (ComputableInPolyTime.unary_to_binary.comp hwI) hC hCeval
-    (reactiveSFESimOfBCBitOT_isPPT n C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
+  isPPT_ideal_exec_fReactiveSFE_compSim_of_cost n C (ComputableInPolyTime.unary_to_binary.comp hR)
+    hwS hwI hC hCeval (reactiveSFESimOfBCBitOT_isPPT n C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
 
 end Efficient
 

@@ -161,9 +161,8 @@ theorem advantage_reactiveSFEOfBC_dummy_le (n : ℕ) (cfg : ReactiveSFEParams)
         (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   rw [reactiveSFEProtocolOfBC, reactiveSFESimOfBC,
     advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
-  have h := advantage_authGMWWordOfBC_compSim_le n (reactiveSFECap n cfg C)
+  exact advantage_authGMWWordOfBC_compSim_le n (reactiveSFECap n cfg C)
     (dummyAdversary n _ _) Cset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) Z) κ z
-  rwa [advantage_compSim_dummy] at h
 
 /-- Pointwise general-adversary advantage bound for `reactiveSFEProtocolOfBC` at a single `κ`
 (all `n : ℕ`; vanishes at `Cset = ∅`, `Cset = Finset.univ`, and all `n ≤ 1`; `#1212`). -/
@@ -398,7 +397,7 @@ theorem isPPT_ideal_exec_reactiveSFEOfBC_of_cost
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
       (compSim (reactiveSFESimOfBC n cfg C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_reactiveSFECompose_of_cost n C (by polytime) hwS (by polytime) hC hCeval
+  isPPT_ideal_exec_fReactiveSFE_compSim_of_cost n C (by polytime) hwS hwI hC hCeval
     (reactiveSFESimOfBC_isPPT n C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
 
 end UnaryBC

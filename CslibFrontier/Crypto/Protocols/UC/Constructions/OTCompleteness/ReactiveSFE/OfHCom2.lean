@@ -175,7 +175,7 @@ theorem advantage_reactiveSFEOfHCom2_dummy_le (n : ℕ) (cfg : ReactiveSFEParams
         (reactiveSFECap n cfg C κ : ℝ≥0) * ((Cset.card * (n - Cset.card) * (κ + 5) : ℕ) : ℝ≥0) *
           (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   rw [reactiveSFEProtocolOfHCom2, reactiveSFESimOfHCom2,
-    advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
+    advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval, advantage_compSim_dummy]
   exact (advantage_triangle (authGMWWordProtocolOfHCom2 n (reactiveSFECap n cfg C))
       (authGMWWordProtocol n (reactiveSFECap n cfg C))
       (fAuthGMWWord n (reactiveSFECap n cfg C)).toProtocol (dummyAdversary n _ _)
@@ -431,7 +431,7 @@ theorem isPPT_ideal_exec_reactiveSFEOfHCom2_of_cost
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
       (compSim (reactiveSFESimOfHCom2 n cfg C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_reactiveSFECompose_of_cost n C (by polytime) hwS (by polytime) hC hCeval
+  isPPT_ideal_exec_fReactiveSFE_compSim_of_cost n C (by polytime) hwS hwI hC hCeval
     (reactiveSFESimOfHCom2_isPPT n C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
 
 end UnaryHCom2

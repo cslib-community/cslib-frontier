@@ -253,13 +253,12 @@ theorem advantage_reactiveSFEOfHCom2OT_dummy_le (n : ℕ) (cfg : ReactiveSFEPara
   refine hle.trans ?_
   rw [reactiveSFEProtocolOfHCom2OT, reactiveSFESimOfHCom2OT,
     advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
-  have h := advantage_authGMWWordProtocolOfHCom2OT_compSim_le n (reactiveSFECap n cfg C)
+  refine advantage_authGMWWordProtocolOfHCom2OT_compSim_le n (reactiveSFECap n cfg C)
     (dummyAdversary n _ _) Cset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) fun _ _ => prog)
-    κ (ucAbsorbBound q (reactiveSFEHybridBudget n cfg C κ)) z (by
-      rw [absorbAdversary_dummy]
-      exact Machine.isQueryBounded_link (isBounded_routeCorrupt Cset
-        (isBounded_hybridWrap (isBounded_reactiveSFEHybrid n cfg C κ Cset))) hprog)
-  rwa [advantage_compSim_dummy] at h
+    κ (ucAbsorbBound q (reactiveSFEHybridBudget n cfg C κ)) z ?_
+  rw [absorbAdversary_dummy]
+  exact Machine.isQueryBounded_link (isBounded_routeCorrupt Cset
+    (isBounded_hybridWrap (isBounded_reactiveSFEHybrid n cfg C κ Cset))) hprog
 
 /-- Call-free pointwise dummy-adversary advantage bound for `reactiveSFEProtocolOfHCom2OT` when
 `Cset` is downward closed (all `n : ℕ`; `#1212`). -/
@@ -275,9 +274,8 @@ theorem advantage_reactiveSFEOfHCom2OT_dummy_le_of_exact (n : ℕ) (cfg : Reacti
       authGMWOfHCom2OTBaseErr n (reactiveSFECap n cfg C) κ := by
   rw [reactiveSFEProtocolOfHCom2OT, reactiveSFESimOfHCom2OT,
     advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
-  have h := advantage_authGMWWordProtocolOfHCom2OT_compSim_le_of_exact n (reactiveSFECap n cfg C)
+  exact advantage_authGMWWordProtocolOfHCom2OT_compSim_le_of_exact n (reactiveSFECap n cfg C)
     (dummyAdversary n _ _) hCset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) Z) κ z
-  rwa [advantage_compSim_dummy] at h
 
 /-- External-call-indexed pointwise general-adversary advantage bound for
 `reactiveSFEProtocolOfHCom2OT` at a single `κ` (private coins uncharged, all `n : ℕ`; `#1212`). -/
@@ -588,7 +586,7 @@ theorem isPPT_ideal_exec_reactiveSFEOfHCom2OT_of_cost
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
       (compSim (reactiveSFESimOfHCom2OT n cfg C) A) Cset Z κ z) :=
-  isPPT_ideal_exec_reactiveSFECompose_of_cost n C (by polytime) hwS (by polytime) hC hCeval
+  isPPT_ideal_exec_fReactiveSFE_compSim_of_cost n C (by polytime) hwS hwI hC hCeval
     (reactiveSFESimOfHCom2OT_isPPT n C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
 
 end UnaryHCom2OT
