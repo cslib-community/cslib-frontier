@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut
-import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -31,8 +30,9 @@ router (no equivalence to Canetti's ITM UC model [Canetti2020] or ordinary stati
   `.static` `steadyExecCut` emulation over every control port, vs. exact `1 / 2` adaptive advantage
   refuting `steadyExecCut` to `all` and `AdaptiveBoundedEmulation .adaptive`).
 * `UC.Computational.exists_unitErasing_adaptiveBoundedEmulation_static_not_adaptive`:
-  `2`-party `Unit`-view `.erasing` separation with `0`-error static `AdaptiveBoundedEmulation` over
-  every control port and exact adaptive advantage `1`.
+  `2`-party `Unit`-view `.erasing` separation with static `AdaptiveBoundedEmulation` over every
+  control port (proved via exact static execution equality) and exact adaptive advantage `1`, using
+  a shared-state `AdaptiveProtocol.onCorrupt` hook rather than isolated per-party local states.
 
 ## References
 
@@ -59,22 +59,6 @@ private noncomputable abbrev aNet1 :
     WordPort (AdaptiveNetQ 1 Unit Unit) (AdaptiveNetR Unit Unit Bool) :=
   WordPort.adaptiveNet p1 uPort Decoder.bool
 
-private def staticSepSim (C₀ : ℕ → Finset (Fin 1)) :
-    AdaptiveAdversary 1 Unit Unit Unit Unit Bool
-      (AdaptiveNetQ 1 Unit Unit) (AdaptiveNetR Unit Unit Bool) where
-  initial := C₀
-  machine κ := {
-    State := Bool
-    init := pure false
-    handle
-      | .party _ _, flag =>
-        pure (.party none, if (0 : Fin 1) ∈ C₀ κ then true else flag)
-      | .corrupt _, flag =>
-        if (0 : Fin 1) ∈ C₀ κ then
-          pure (.corrupt (some { current := flag, history := none }), flag)
-        else pure (.corrupt none, flag)
-      | .net _, flag => pure (.net (), flag) }
-
 private theorem staticVsAdaptReal_reachable :
     staticVsAdaptReal.IsReachableReplyBounded p1 uPort encBool :=
   .of_isReplyBounded staticVsAdaptReal.onCorrupt
@@ -99,9 +83,9 @@ private noncomputable def staticSepMaxRep : ℕ :=
     (aNet1.reply (.corrupt (some { current := true, history := none }))).length +
     (aNet1.reply (.corrupt none)).length + (aNet1.reply (.net ())).length
 
-private theorem staticSepSim_isPPT {C₀ : ℕ → Finset (Fin 1)}
+private theorem staticSepDummySim_isPPT {C₀ : ℕ → Finset (Fin 1)}
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin 1)))) :
-    (staticSepSim C₀).IsPPT aNet1 aNet1 := by
+    (staticSepDummySim C₀).IsPPT aNet1 aNet1 := by
   let EIn := encHandlerCall (encPPTParam 0) (encFinite (WordInterface.net aNet1).Channel) encBits
   let evalH : PPTParam 0 × ((WordInterface.net aNet1).Channel × List Bool) × List Bool →
       List Bool × List Bool := fun ⟨p, ⟨_, w⟩, st⟩ =>
@@ -120,7 +104,7 @@ private theorem staticSepSim_isPPT {C₀ : ℕ → Finset (Fin 1)}
     normalize := WordCodec.computable_normalize_ofDecoder Decoder.bool
     growth := fun _ _ => 1, growth_poly := .const 1
     handle := hh.isOraclePPTOn.of_eq fun ⟨p, ⟨ch, w⟩, st⟩ => by
-      dsimp only [wordHandle, staticSepSim, StateT.run, evalH, WordInterface.net,
+      dsimp only [wordHandle, staticSepDummySim, StateT.run, evalH, WordInterface.net,
         WordCodec.ofDecoder]
       rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;>
         by_cases h0 : (0 : Fin 1) ∈ C₀ p.secParam <;>
@@ -132,17 +116,17 @@ private theorem staticSepSim_isPPT {C₀ : ℕ → Finset (Fin 1)}
       change ([b]).length ≤ _
       simp }⟩
 
-private theorem staticSepSim_isReplyBounded (C₀ : ℕ → Finset (Fin 1)) :
-    Machine.IsReplyBounded (n := 0) (fun κ _ => (staticSepSim C₀).machine κ)
+private theorem staticSepDummySim_isReplyBounded (C₀ : ℕ → Finset (Fin 1)) :
+    Machine.IsReplyBounded (n := 0) (fun κ _ => (staticSepDummySim C₀).machine κ)
       (WordInterface.net aNet1) (WordInterface.net aNet1) :=
   ⟨fun _ => staticSepMaxRep, .const _, fun p q flag _ hx => by
     cases q with
     | party _ _ =>
-      supp_cases hx [staticSepSim, StateT.run, ProbOracleComp.lowerWith_pure]
+      supp_cases hx [staticSepDummySim, StateT.run, ProbOracleComp.lowerWith_pure]
       dsimp only [WordInterface.net, staticSepMaxRep]
       omega
     | corrupt _ =>
-      dsimp only [staticSepSim, StateT.run] at hx
+      dsimp only [staticSepDummySim, StateT.run] at hx
       by_cases h0 : (0 : Fin 1) ∈ C₀ p.secParam <;>
         simp only [h0, ↓reduceIte] at hx <;>
         supp_cases hx [ProbOracleComp.lowerWith_pure] <;>
@@ -150,63 +134,13 @@ private theorem staticSepSim_isReplyBounded (C₀ : ℕ → Finset (Fin 1)) :
       · cases flag <;> omega
       · omega
     | net _ =>
-      supp_cases hx [staticSepSim, StateT.run, ProbOracleComp.lowerWith_pure]
+      supp_cases hx [staticSepDummySim, StateT.run, ProbOracleComp.lowerWith_pure]
       dsimp only [WordInterface.net, staticSepMaxRep]
       omega⟩
 
-private theorem adaptiveExec_static_dummy_sep_eq (C₀ : ℕ → Finset (Fin 1))
-    (Z : AdaptiveEnvironment 1 Unit Unit (AdaptiveNetQ 1 Unit Unit) (AdaptiveNetR Unit Unit Bool))
-    (κ : ℕ) (z : List Bool) :
-    adaptiveExec .static staticVsAdaptReal (adaptiveDummyAdversary C₀ Unit Unit) Z κ z =
-      adaptiveExec .static staticVsAdaptIdeal (staticSepSim C₀) Z κ z := by
-  rw [adaptiveExec_dummyAdversary]
-  simp only [adaptiveExec, Machine.run, Machine.link]
-  refine congrArg Machine.closeProgram ?_
-  uc_norm [adaptiveRouter, staticVsAdaptReal, staticVsAdaptIdeal, staticSepSim,
-    AdaptiveProtocol.applyInitialCorruptions, List.finRange_succ, List.finRange_zero,
-    List.foldl_cons, List.map_nil, List.foldl_nil, ite_self, sample_adaptiveExecMachine_init,
-    map_eq_pure_bind]
-  refine Machine.runFrom_intertwine (adaptiveRouter .static staticVsAdaptReal κ (C₀ κ))
-    (adaptiveExecMachine .static staticVsAdaptIdeal (staticSepSim C₀) κ) (fun _ => True)
-    (fun rs₁ x₂ => rs₁.corrupted = C₀ κ ∧ x₂.2.corrupted = C₀ κ ∧
-      ((0 : Fin 1) ∈ C₀ κ → rs₁.inner = x₂.1))
-    (Z κ z) (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    _ (false, _) ⟨rfl, rfl, fun _ => rfl⟩ (fun x => pure x.1) (fun x => pure x.1)
-    (fun _ _ _ _ => rfl) fun q rs₁ ⟨flag, rs₂⟩ _ _ _ ⟨hc1, hc2, hfl⟩ hcont => ?_
-  rcases q with (⟨i, _⟩ | _) | (⟨i, _⟩ | i | _)
-  · obtain rfl := Fin.eq_zero i
-    uc_norm! [adaptiveExecMachine_handle_inl_party]
-    by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
-      uc_norm [adaptiveRouter, staticVsAdaptReal, staticVsAdaptIdeal, StateT.run, hc1 ▸ h0,
-        hc2 ▸ h0, ↓reduceIte]
-    · exact hcont none _ _ ⟨hc1, hc2, hfl⟩
-    · exact hcont none _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
-  · dsimp only at hc2
-    uc_norm! [adaptiveExecMachine_handle_inl_status]
-    uc_norm [adaptiveRouter, StateT.run, hc1, hc2]
-    exact hcont (C₀ κ) _ _ ⟨hc1, hc2, hfl⟩
-  · obtain rfl := Fin.eq_zero i
-    by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
-      uc_norm [adaptiveExecMachine, adaptiveRouter, liftAdaptiveAdversary, Machine.comp,
-        Machine.liftRight, staticVsAdaptReal, staticVsAdaptIdeal, staticSepSim, StateT.run,
-        hc1 ▸ h0, h0, ↓reduceIte]
-    · exact hcont (.party none) _ _ ⟨hc1, hc2, fun _ => rfl⟩
-    · exact hcont (.party none) _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
-  · obtain rfl := Fin.eq_zero i
-    by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
-      uc_norm [adaptiveExecMachine, adaptiveRouter, liftAdaptiveAdversary, Machine.comp,
-        Machine.liftRight, staticVsAdaptReal, staticVsAdaptIdeal, staticSepSim,
-        AdaptiveProtocol.corruptionReport, StateT.run, hc1 ▸ h0, h0, ↓reduceIte]
-    · rw [hfl h0]
-      exact hcont (.corrupt (some { current := flag, history := none })) _ _ ⟨hc1, hc2, hfl⟩
-    · exact hcont (.corrupt none) _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
-  · uc_norm [adaptiveExecMachine, adaptiveRouter, liftAdaptiveAdversary, Machine.comp,
-      Machine.liftRight, staticVsAdaptReal, staticVsAdaptIdeal, staticSepSim, StateT.run]
-    exact hcont (.net ()) _ _ ⟨hc1, hc2, hfl⟩
-
 /-- Execution-capped computational `.static` emulation for `staticVsAdaptReal` vs.
-`staticVsAdaptIdeal` over **every** control port `ctrl` (at `steadyExecCut → execCut` with zero
-distinguishing error). -/
+`staticVsAdaptIdeal` over **every** control port `ctrl` (at `steadyExecCut → execCut`, proved via
+exact static execution equality). -/
 theorem adaptiveEmulatesOn_static_steadyExecCut_sep {Q R : Type} (ctrl : WordPort Q R) :
     let uP : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
     let pP : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uP
@@ -216,13 +150,13 @@ theorem adaptiveEmulatesOn_static_steadyExecCut_sep {Q R : Type} (ctrl : WordPor
       staticVsAdaptReal staticVsAdaptIdeal :=
   (adaptiveEmulatesOn_steady_execCut_iff_dummy .static p1 uPort Decoder.bool uPort Decoder.bool
     staticVsAdaptReal staticVsAdaptIdeal).mpr (fun C₀ hC₀ =>
-      ⟨staticSepSim C₀, ⟨staticSepSim_isPPT hC₀, hC₀⟩,
+      ⟨staticSepDummySim C₀, ⟨staticSepDummySim_isPPT hC₀, hC₀⟩,
         fun Z ⟨hZ, _, _⟩ => ⟨hZ,
-          ((staticSepSim_isReplyBounded C₀).isReachableReplyBounded.liftRight
+          ((staticSepDummySim_isReplyBounded C₀).isReachableReplyBounded.liftRight
             (WordInterface.adaptiveParty p1)).replyCapOn Z ∅,
           staticVsAdaptIdeal_reachable.replyCapOn_router Decoder.bool rfl .static C₀ _⟩,
         fun Z _ => Close.of_eval_eq fun κ z =>
-          congrArg ProbComp.eval (adaptiveExec_static_dummy_sep_eq C₀ Z κ z)⟩) Q R ctrl
+          congrArg ProbComp.eval (adaptiveExec_static_dummy_eq C₀ Z κ z)⟩) Q R ctrl
 
 private theorem sepAdaptEnv_isPPT : sepAdaptEnv.IsPPT p1 aNet1 := by
   let iE := WordInterface.adaptiveExec p1 aNet1
@@ -323,45 +257,7 @@ private noncomputable abbrev aNet2 :
     WordPort (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit) :=
   WordPort.adaptiveNet p2 uPort Decoder.unit
 
-private def unitLeakReal : AdaptiveProtocol 2 Unit Bool Unit Unit Unit where
-  machine _ := {
-    State := Bool × Bool
-    init := pure (false, false)
-    handle
-      | .inl (0, ()), (_, leaked) => pure (none, (true, leaked))
-      | .inl (1, ()), (act0, leaked) => pure (some leaked, (act0, leaked))
-      | .inr (), s => pure ((), s) }
-  view _ _ _ := ()
-  onCorrupt _ i s := if i = 0 then (s.1, s.1) else s
-  memory := .erasing
-
-private def unitLeakIdeal : AdaptiveProtocol 2 Unit Bool Unit Unit Unit where
-  machine _ := {
-    State := Unit
-    init := pure ()
-    handle
-      | .inl (0, ()), _ => pure (none, ())
-      | .inl (1, ()), _ => pure (some false, ())
-      | .inr (), _ => pure ((), ()) }
-  view _ _ _ := ()
-  onCorrupt _ _ s := s
-  memory := .erasing
-
-private def unitLeakEnv :
-    AdaptiveEnvironment 2 Unit Bool (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit) :=
-  fun _ _ => do
-    let _ ← ProbOracleComp.query
-      (spec := adaptiveExecSpec 2 Unit Bool (AdaptiveNetQ 2 Unit Unit)
-        (AdaptiveNetR Bool Unit Unit)) (.inl (.party 0 ()))
-    let _ ← ProbOracleComp.query
-      (spec := adaptiveExecSpec 2 Unit Bool (AdaptiveNetQ 2 Unit Unit)
-        (AdaptiveNetR Bool Unit Unit)) (.inr (.corrupt 0))
-    let out : Option Bool ← ProbOracleComp.query
-      (spec := adaptiveExecSpec 2 Unit Bool (AdaptiveNetQ 2 Unit Unit)
-        (AdaptiveNetR Bool Unit Unit)) (.inl (.party 1 ()))
-    pure (out == some true)
-
-private theorem unitLeakReal_isPPT : unitLeakReal.IsPPT p2 uPort Decoder.unit := by
+private theorem adaptLeakReal_isPPT : adaptLeakReal.IsPPT p2 uPort Decoder.unit := by
   let dSt := Decoder.finite (Bool × Bool)
   let EIn := encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
   let br : Unit ⊕ Unit → PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool →
@@ -389,10 +285,9 @@ private theorem unitLeakReal_isPPT : unitLeakReal.IsPPT p2 uPort Decoder.unit :=
       growth := fun _ _ => Nat.card (Bool × Bool), growth_poly := .const _
       handle := hh.isOraclePPTOn.of_eq fun ⟨_, ⟨ch, w⟩, st⟩ => by
         rcases ch with ⟨⟩ | ⟨⟩
-        · dsimp only [wordHandle, unitLeakReal, StateT.run, br, WordInterface.protocol,
+        · dsimp only [wordHandle, adaptLeakReal, StateT.run, br, WordInterface.protocol,
             WordInterface.sum, WordInterface.net, WordCodec.ofDecoder]
-          rcases hq : p2.queryDecoder.decode w with ⟨i, ⟨⟩⟩
-          fin_cases i <;> simp [ProbOracleComp.lowerWith_pure]
+          split_ifs <;> simp [ProbOracleComp.lowerWith_pure]
         · rfl
       preserve := fun _ _ _ _ hx => by
         obtain ⟨⟨_, (s' : Bool × Bool)⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
@@ -402,13 +297,13 @@ private theorem unitLeakReal_isPPT : unitLeakReal.IsPPT p2 uPort Decoder.unit :=
     onCorrupt_poly := by
       change ComputableInPolyTime (fun x : AdaptiveStateArg 2 =>
         let st := dSt.decode x.stateWord
-        encFinite (Bool × Bool) (if x.party = 0 then (st.1, st.1) else st)) _ encBits
+        encFinite (Bool × Bool) (if x.party = 0 then (st.1, st.2 || st.1) else st)) _ encBits
       realize_ppt [dSt]
     corruptGrowth := fun _ => Nat.card (Bool × Bool), corruptGrowth_poly := .const _
     corrupt_le := fun _ _ (s : Bool × Bool) =>
       (length_encFinite_lt (α := Bool × Bool) _).le.trans (Nat.le_add_left _ _) }⟩
 
-private theorem unitLeakIdeal_isPPT : unitLeakIdeal.IsPPT p2 uPort Decoder.unit := by
+private theorem adaptLeakIdeal_isPPT : adaptLeakIdeal.IsPPT p2 uPort Decoder.unit := by
   let EIn := encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
   let br : Unit ⊕ Unit → PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool →
       List Bool × List Bool
@@ -432,10 +327,9 @@ private theorem unitLeakIdeal_isPPT : unitLeakIdeal.IsPPT p2 uPort Decoder.unit 
       growth := fun _ _ => 0, growth_poly := .const 0
       handle := hh.isOraclePPTOn.of_eq fun ⟨_, ⟨ch, w⟩, _⟩ => by
         rcases ch with ⟨⟩ | ⟨⟩
-        · dsimp only [wordHandle, unitLeakIdeal, StateT.run, br, WordInterface.protocol,
+        · dsimp only [wordHandle, adaptLeakIdeal, StateT.run, br, WordInterface.protocol,
             WordInterface.sum, WordInterface.net, WordCodec.ofDecoder]
-          rcases hq : p2.queryDecoder.decode w with ⟨i, ⟨⟩⟩
-          fin_cases i <;> simp [ProbOracleComp.lowerWith_pure]
+          split_ifs <;> simp [ProbOracleComp.lowerWith_pure]
         · rfl
       preserve := fun _ _ _ _ hx => by
         obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
@@ -445,9 +339,9 @@ private theorem unitLeakIdeal_isPPT : unitLeakIdeal.IsPPT p2 uPort Decoder.unit 
     corruptGrowth := fun _ => 0, corruptGrowth_poly := .const 0
     corrupt_le := fun _ _ _ => le_rfl }⟩
 
-private theorem unitLeakReal_reachable :
-    unitLeakReal.IsReachableReplyBounded p2 uPort encUnit :=
-  .of_isReplyBounded unitLeakReal.onCorrupt
+private theorem adaptLeak_reachable (P : AdaptiveProtocol 2 Unit Bool Unit Unit Unit) :
+    P.IsReachableReplyBounded p2 uPort encUnit :=
+  .of_isReplyBounded P.onCorrupt
     ⟨fun _ => (p2.reply none).length + (p2.reply (some false)).length +
         (p2.reply (some true)).length, .const _, fun _ q _ x _ => by
       rcases q with _ | _
@@ -457,61 +351,7 @@ private theorem unitLeakReal_reachable :
         · cases b <;> omega
       · exact Nat.zero_le _⟩ (.const 0) fun _ _ _ => le_rfl
 
-private theorem unitLeakIdeal_reachable :
-    unitLeakIdeal.IsReachableReplyBounded p2 uPort encUnit :=
-  .of_isReplyBounded unitLeakIdeal.onCorrupt
-    ⟨fun _ => (p2.reply none).length + (p2.reply (some false)).length, .const _,
-      fun _ q _ _ hx => by
-        rcases q with ⟨i, ⟨⟩⟩ | ⟨⟩
-        · fin_cases i <;>
-            supp_cases hx [unitLeakIdeal, StateT.run, ProbOracleComp.lowerWith_pure] <;>
-            dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net] <;> omega
-        · supp_cases hx [unitLeakIdeal, StateT.run, ProbOracleComp.lowerWith_pure]
-          exact Nat.zero_le _⟩
-    (.const 0) fun _ _ _ => le_rfl
-
-private theorem adaptiveExec_static_unitLeak_eq {Q R : Type}
-    (A : AdaptiveAdversary 2 Unit Bool Unit Unit Unit Q R)
-    (Z : AdaptiveEnvironment 2 Unit Bool Q R) (κ : ℕ) (z : List Bool) :
-    adaptiveExec .static unitLeakReal A Z κ z = adaptiveExec .static unitLeakIdeal A Z κ z := by
-  rw [adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary,
-    adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary]
-  simp only [Machine.run, Machine.link]
-  refine congrArg Machine.closeProgram ?_
-  uc_norm [adaptiveRouter, unitLeakReal, unitLeakIdeal, map_eq_pure_bind]
-  have hinit : (unitLeakReal.applyInitialCorruptions κ (A.initial κ) (false, false)).2 = false := by
-    simp [AdaptiveProtocol.applyInitialCorruptions, unitLeakReal, List.finRange_succ,
-      List.finRange_zero]
-  refine Machine.runFrom_intertwine (adaptiveRouter .static unitLeakReal κ (A.initial κ))
-    (adaptiveRouter .static unitLeakIdeal κ (A.initial κ)) (fun _ => True)
-    (fun r₁ r₂ => r₁.corrupted = r₂.corrupted ∧ r₁.inner.2 = false)
-    (absorbAdaptiveAdversary A Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) _ _ ⟨rfl, hinit⟩
-    (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
-    fun rq r₁ r₂ _ _ _ ⟨hC, hl⟩ hcont => ?_
-  rcases hrin : r₁.inner with ⟨act0, leaked⟩
-  have hlk : leaked = false := (congrArg Prod.snd hrin).symm.trans hl
-  have hmem : (PartyMemory.erasing = PartyMemory.nonErasing) ↔ False := by decide
-  rcases rq with (⟨i, ⟨⟩⟩ | _) | (⟨i, ⟨⟩⟩ | i | ⟨⟩)
-  · fin_cases i <;>
-      uc_norm [adaptiveRouter, unitLeakReal, unitLeakIdeal, StateT.run, hC, hrin, hlk] <;>
-      split_ifs <;>
-      uc_norm [AdaptiveProtocol.recordSnapshot] <;>
-      exact hcont _ _ _ ⟨by first | rfl | exact hC, by first | rfl | exact hl⟩
-  · uc_norm [adaptiveRouter, StateT.run, hC]
-    exact hcont r₂.corrupted _ _ ⟨hC, hl⟩
-  · fin_cases i <;>
-      uc_norm [adaptiveRouter, unitLeakReal, unitLeakIdeal, StateT.run, hC, hrin, hlk] <;>
-      split_ifs <;>
-      uc_norm [AdaptiveProtocol.recordSnapshot] <;>
-      exact hcont _ _ _ ⟨by first | rfl | exact hC, by first | rfl | exact hl⟩
-  · by_cases hi : i ∈ r₂.corrupted <;>
-      uc_norm [adaptiveRouter, unitLeakReal, unitLeakIdeal, AdaptiveProtocol.corruptionReport,
-        StateT.run, hC, hi, hmem, ↓reduceIte] <;> exact hcont _ _ _ ⟨hC, hl⟩
-  · uc_norm [adaptiveRouter, unitLeakReal, unitLeakIdeal, StateT.run, hrin, hlk]
-    exact hcont (.net ()) _ _ ⟨hC, rfl⟩
-
-private theorem unitLeakEnv_isPPT : unitLeakEnv.IsPPT p2 aNet2 := by
+private theorem adaptLeakEnv_isPPT : adaptLeakEnv.IsPPT p2 aNet2 := by
   let iE := WordInterface.adaptiveExec p2 aNet2
   have hlast : IsOraclePPTOn encEnvParam encBool fun e =>
       ProbOracleComp.lowerWith iE e.replyBound
@@ -539,10 +379,13 @@ private theorem unitLeakEnv_isPPT : unitLeakEnv.IsPPT p2 aNet2 := by
       (by fun_prop) hlast)
 
 /-- Execution-capped exact advantage `= 1` adaptive-vs-static separation for `Unit`-view `.erasing`
-protocols: `AdaptiveBoundedEmulation .static` holds over every control port (with identity
-simulator `S = A` and `0` error), yet in `.adaptive` mode a deterministic 3-query strict-PPT
-environment achieves exact sampled distinguishing advantage `1` against every simulator `S`,
-refuting `AdaptiveEmulatesOn .adaptive` even from `steadyExecCut` to `all`. -/
+protocols: `AdaptiveBoundedEmulation .static` holds over every control port (proved via exact
+static execution equality with identity simulator `S = A`), yet in `.adaptive` mode a
+deterministic 3-query strict-PPT environment achieves exact sampled distinguishing advantage `1`
+against every simulator `S`, refuting `AdaptiveEmulatesOn .adaptive` even from `steadyExecCut` to
+`all`. In the witness, corrupting party `0` runs a non-trivial `onCorrupt` hook that updates joint
+protocol state read by honest party `1`; the separation therefore concerns protocols with shared
+state rather than isolated per-party local states. -/
 theorem exists_unitErasing_adaptiveBoundedEmulation_static_not_adaptive :
     let uP : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
     let bP : WordPort Unit Bool := WordPort.ofDecoder Decoder.unit Decoder.bool
@@ -569,77 +412,62 @@ theorem exists_unitErasing_adaptiveBoundedEmulation_static_not_adaptive :
       ¬ AdaptiveBoundedEmulation .adaptive pP aNet uP Decoder.unit uP Decoder.unit P Q := by
   have hadv : ∀ S draw κ,
       Game.advantage
-        (sampled (adaptiveExec .adaptive unitLeakReal
-          (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) unitLeakEnv) draw κ)
-        (sampled (adaptiveExec .adaptive unitLeakIdeal S unitLeakEnv) draw κ) = 1 := fun S draw κ =>
-    Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => by
-      simp only [sampled, PMF.mem_support_bind_iff] at hb
-      obtain ⟨z, _, hb⟩ := hb
-      rw [adaptiveExec_dummyAdversary, Machine.eval_run_eq_bind_closeEval] at hb
-      uc_norm [adaptiveRouter, unitLeakReal, AdaptiveProtocol.applyInitialCorruptions,
-        AdaptiveProtocol.corruptionReport, AdaptiveProtocol.recordSnapshot, unitLeakEnv,
-        Finset.mem_insert, Finset.notMem_empty, or_self, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte,
-        StateT.run, List.finRange_succ, List.finRange_zero] at hb
-      simpa using hb) (fun b hb => by
-      simp only [sampled, PMF.mem_support_bind_iff] at hb
-      obtain ⟨z, _, hb⟩ := hb
-      uc_norm [adaptiveExec, Machine.eval_run_eq_bind_closeEval, unitLeakEnv] at hb
-      supp_cases hb with ⟨_, _, _, _, ⟨_, _, rs⟩, _, ⟨out, _⟩, hout, rfl⟩
-      uc_norm! [adaptiveExecMachine_handle_inl_party] at hout
-      by_cases h1 : (1 : Fin 2) ∈ rs.corrupted <;>
-        · uc_norm [unitLeakIdeal, StateT.run, h1, show (1 : Fin 2) ≠ 0 by decide,
-            ↓reduceIte] at hout
-          supp_cases hout
-          rfl)
+        (sampled (adaptiveExec .adaptive adaptLeakReal
+          (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) adaptLeakEnv) draw κ)
+        (sampled (adaptiveExec .adaptive adaptLeakIdeal S adaptLeakEnv) draw κ) = 1 := by
+    intro S draw κ
+    simpa only [sampled, adaptiveExec, adaptLeakEnv, PMF.bind_const, adaptiveAdvantage] using
+      adaptiveAdvantage_adaptLeak_eq_one S κ []
   have hnot : ¬ AdaptiveEmulatesOn .adaptive p2 aNet2
-      (AdaptiveProfile.steadyExecCut .adaptive p2 uPort Decoder.unit aNet2 unitLeakReal)
-      (AdaptiveProfile.all aNet2) unitLeakReal unitLeakIdeal := fun hem => by
+      (AdaptiveProfile.steadyExecCut .adaptive p2 uPort Decoder.unit aNet2 adaptLeakReal)
+      (AdaptiveProfile.all aNet2) adaptLeakReal adaptLeakIdeal := fun hem => by
     let D := adaptiveDummyAdversary (n := 2) (In := Unit) (Out := Bool) (View := Unit)
       (fun _ => ∅) Unit Unit
     obtain ⟨S, w⟩ := hem D ⟨Machine.isPPTFamily_id _, .const ∅, steadyAdversaryAdmissible_dummy 0 _⟩
-    have hcl := w.close unitLeakEnv
-      ⟨unitLeakEnv_isPPT, adaptiveAdversaryCap_dummy p2 aNet2 _ unitLeakEnv,
-        unitLeakReal_reachable.replyCapOn_router Decoder.unit rfl .adaptive _ _⟩
+    have hcl := w.close adaptLeakEnv
+      ⟨adaptLeakEnv_isPPT, adaptiveAdversaryCap_dummy p2 aNet2 _ adaptLeakEnv,
+        (adaptLeak_reachable adaptLeakReal).replyCapOn_router Decoder.unit rfl .adaptive _ _⟩
       _ (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
     exact not_negligible_const one_ne_zero
       ((congrArg Negligible (funext fun κ => (hadv S _ κ).symm)).mpr hcl)
-  refine ⟨unitLeakReal, unitLeakIdeal, unitLeakEnv, rfl, rfl, unitLeakReal_isPPT,
-    unitLeakIdeal_isPPT, fun ctrl =>
-      ⟨WordPort.computable_partyIndex bPort, unitLeakReal_isPPT, unitLeakIdeal_isPPT,
+  refine ⟨adaptLeakReal, adaptLeakIdeal, adaptLeakEnv, rfl, rfl, adaptLeakReal_isPPT,
+    adaptLeakIdeal_isPPT, fun ctrl =>
+      ⟨WordPort.computable_partyIndex bPort, adaptLeakReal_isPPT, adaptLeakIdeal_isPPT,
         fun A hA => ⟨A, hA, fun Z ⟨hZ', hcapA, _⟩ =>
-          ⟨hZ', hcapA, unitLeakIdeal_reachable.replyCapOn_router Decoder.unit rfl .static _ _⟩,
+          ⟨hZ', hcapA,
+            (adaptLeak_reachable adaptLeakIdeal).replyCapOn_router Decoder.unit rfl .static _ _⟩,
           fun Z _ => Close.of_eval_eq fun κ z =>
-            congrArg ProbComp.eval (adaptiveExec_static_unitLeak_eq A Z κ z)⟩⟩,
-    unitLeakEnv_isPPT, hadv, hnot, fun hb => hnot (hb.emulates.mono (fun _ ⟨h1, h2, _⟩ => ⟨h1, h2⟩)
+            congrArg ProbComp.eval (adaptiveExec_static_adaptLeak_eq A Z κ z)⟩⟩,
+    adaptLeakEnv_isPPT, hadv, hnot, fun hb => hnot (hb.emulates.mono (fun _ ⟨h1, h2, _⟩ => ⟨h1, h2⟩)
       (fun _ h => ⟨h.1, trivial⟩) (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => ⟨h.1, trivial⟩))⟩
 
 end UnitViewSep
 
 /-- Positive non-vacuity: `AdaptiveBoundedEmulation.static_of_adaptive` and
 `AdaptiveBoundedEmulation.exists_efficient_exec` hold on the closed `.erasing`,
-`IsReachableReplyBounded` protocol `unitLeakIdeal` with the strict-PPT tester `unitLeakEnv`. -/
+`IsReachableReplyBounded` protocol `adaptLeakIdeal` with the strict-PPT tester `adaptLeakEnv`. -/
 private example :
     let D := adaptiveDummyAdversary (n := 2) (In := Unit) (Out := Bool) (View := Unit)
       (fun _ => ∅) Unit Unit
     AdaptiveBoundedEmulation .static p2 aNet2 uPort Decoder.unit uPort Decoder.unit
-      unitLeakIdeal unitLeakIdeal ∧
+      adaptLeakIdeal adaptLeakIdeal ∧
     ∃ S : AdaptiveAdversary 2 Unit Bool Unit Unit Unit
         (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit),
-      IsPPT encBool (fun κ z => adaptiveExec .static unitLeakIdeal D unitLeakEnv κ z) ∧
-      IsPPT encBool (fun κ z => adaptiveExec .static unitLeakIdeal S unitLeakEnv κ z) ∧
-      Close (adaptiveExec .static unitLeakIdeal D unitLeakEnv)
-        (adaptiveExec .static unitLeakIdeal S unitLeakEnv) := by
+      IsPPT encBool (fun κ z => adaptiveExec .static adaptLeakIdeal D adaptLeakEnv κ z) ∧
+      IsPPT encBool (fun κ z => adaptiveExec .static adaptLeakIdeal S adaptLeakEnv κ z) ∧
+      Close (adaptiveExec .static adaptLeakIdeal D adaptLeakEnv)
+        (adaptiveExec .static adaptLeakIdeal S adaptLeakEnv) := by
   intro D
   have hAd : AdaptiveBoundedEmulation .adaptive p2 aNet2 uPort Decoder.unit uPort Decoder.unit
-      unitLeakIdeal unitLeakIdeal :=
-    ⟨WordPort.computable_partyIndex bPort, unitLeakIdeal_isPPT, unitLeakIdeal_isPPT,
+      adaptLeakIdeal adaptLeakIdeal :=
+    ⟨WordPort.computable_partyIndex bPort, adaptLeakIdeal_isPPT, adaptLeakIdeal_isPPT,
       fun A hA => ⟨A, hA, fun _ h => h, fun _ _ => Close.of_eval_eq fun _ _ => rfl⟩⟩
-  have hSt := hAd.static_of_adaptive rfl unitLeakIdeal_reachable
+  have hSt := hAd.static_of_adaptive rfl (adaptLeak_reachable adaptLeakIdeal)
   obtain ⟨S, w, heff⟩ := hSt.exists_efficient_exec D ⟨Machine.isPPTFamily_id _, .const ∅⟩
   have hTests : (AdaptiveProfile.execCut .static p2 uPort Decoder.unit aNet2
-      unitLeakIdeal).Tests p2 aNet2 D unitLeakEnv :=
-    ⟨unitLeakEnv_isPPT, adaptiveAdversaryCap_dummy p2 aNet2 _ unitLeakEnv,
-      unitLeakIdeal_reachable.replyCapOn_router Decoder.unit rfl .static _ _⟩
-  exact ⟨hSt, S, (heff unitLeakEnv hTests).1, (heff unitLeakEnv hTests).2, w.close _ hTests⟩
+      adaptLeakIdeal).Tests p2 aNet2 D adaptLeakEnv :=
+    ⟨adaptLeakEnv_isPPT, adaptiveAdversaryCap_dummy p2 aNet2 _ adaptLeakEnv,
+      (adaptLeak_reachable adaptLeakIdeal).replyCapOn_router Decoder.unit rfl .static _ _⟩
+  exact ⟨hSt, S, (heff adaptLeakEnv hTests).1, (heff adaptLeakEnv hTests).2, w.close _ hTests⟩
 
 end Cslib.Crypto.Protocols.UC.Computational

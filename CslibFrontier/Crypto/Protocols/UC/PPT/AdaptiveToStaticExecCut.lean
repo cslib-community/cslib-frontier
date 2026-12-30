@@ -13,10 +13,8 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut.Clamp
 import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Execution-capped computational static-from-adaptive UC emulation
@@ -42,13 +40,12 @@ adaptive UC layer `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut`
   `F.IsReachableReplyBounded`. Separations and echo-doubling sharpness live in
   `AdaptiveToStaticExecCut.Separations` and `AdaptiveToStaticExecCut.Sharpness`.
 
-## Main definitions and results
+## Main results
 
-* `Cslib.Crypto.Protocols.UC.Computational.statusProbeEnv`: uniform `.status` distinguisher
-  parameterized by `C₀ : ℕ → Finset (Fin n)` (reusing
-  `Cslib.Crypto.Protocols.UC.statusPostEnv` and `Cslib.Crypto.Protocols.UC.queryStatus`).
 * `Cslib.Crypto.Protocols.UC.Computational.sampled_advantage_static_clampStatic_le`: factor-1
-  concrete sampled distinguishing-advantage transfer.
+  concrete sampled distinguishing-advantage transfer (reusing
+  `Cslib.Crypto.Protocols.UC.statusPostEnv`, `Cslib.Crypto.Protocols.UC.statusProbeEnv`, and
+  `Cslib.Crypto.Protocols.UC.queryStatus`).
 * `Cslib.Crypto.Protocols.UC.Computational.AdaptiveWitness.static_of_adaptive_of_protocolCap`,
   `static_of_adaptive_to_adversaryCap`, `static_of_adaptive_of_erasing`,
   `static_of_adaptive_of_noNewCorrupt`, `adaptiveEmulatesOn_static_execCut_of_adaptive`,
@@ -75,16 +72,10 @@ section StatusEnvs
 
 variable {n : ℕ} {I O N₁ R₁ V₁ N₂ R₂ V₂ Q R : Type}
 
-/-- Single-query adaptive environment probing `.status` and checking equality with `C₀ κ`. -/
-@[expose] def statusProbeEnv (C₀ : ℕ → Finset (Fin n)) : AdaptiveEnvironment n I O Q R :=
-  fun κ _ => do
-    let C ← queryStatus
-    pure ((fun c : Finset (Fin n) => decide (c = C₀ κ)) C)
-
 private theorem statusProbeEnv_isPPT {party : WordPort (Fin n × I) (Option O)}
     {control : WordPort Q R} {C₀ : ℕ → Finset (Fin n)}
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n)))) :
-    (statusProbeEnv (I := I) (O := O) (Q := Q) (R := R) C₀).IsPPT party control := by
+    (statusProbeEnv (In := I) (Out := O) (AdvQ := Q) (AdvR := R) C₀).IsPPT party control := by
   let iE := WordInterface.adaptiveExec party control
   have hq := iE.isOraclePPTOn_lowerWith_query (input := encEnvParam)
     (query := fun _ => .inl .status) (limit := EnvParam.replyBound)
@@ -221,181 +212,6 @@ private theorem adaptiveExecCap_statusPost (mode : CorruptionMode)
       statusPostEnv C₀ target (absorbAdaptiveAdversary A Z) from
     funext fun κ => funext fun z => absorb_statusPostEnv A C₀ target Z κ z]
 
-private theorem mem_support_router_init_corrupted {NQ NR V : Type}
-    {mode : CorruptionMode} {P : AdaptiveProtocol n I O NQ NR V} {κ : ℕ} {C₀ : Finset (Fin n)}
-    {rs : AdaptiveRouterState (P.machine κ).State V n}
-    (hrs : rs ∈ (adaptiveRouter mode P κ C₀).init.eval.support) :
-    rs.corrupted = C₀ := by
-  supp_cases hrs [adaptiveRouter, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨_, _, rfl⟩
-  rfl
-
-private theorem router_static_step_corrupted {NQ NR V : Type}
-    (P : AdaptiveProtocol n I O NQ NR V) (κ : ℕ) (C₀ : Finset (Fin n))
-    (q : AdaptivePartyQ n I ⊕ AdaptiveNetQ n I NQ)
-    (s : AdaptiveRouterState (P.machine κ).State V n)
-    {y : adaptiveProtocolSpec n I O NQ NR V q × AdaptiveRouterState (P.machine κ).State V n}
-    (hy : y ∈ (Machine.closeEval (((adaptiveRouter .static P κ C₀).handle q).run s)).support) :
-    y.2.corrupted = s.corrupted := by
-  rcases q with (⟨i, u⟩ | _) | (⟨i, u⟩ | i | nq) <;>
-    dsimp only [adaptiveRouter, StateT.run] at hy
-  · by_cases hi : i ∈ s.corrupted <;> simp only [hi, ↓reduceIte] at hy <;>
-      supp_cases hy [Machine.closeEval_bind, Machine.closeEval_pure] <;> rfl
-  · supp_cases hy [Machine.closeEval_pure]
-    rfl
-  · by_cases hi : i ∈ s.corrupted <;> simp only [hi, ↓reduceIte] at hy <;>
-      supp_cases hy [Machine.closeEval_bind, Machine.closeEval_pure] <;> rfl
-  · by_cases hi : i ∈ s.corrupted <;> simp only [hi, ↓reduceIte] at hy <;>
-      supp_cases hy [Machine.closeEval_pure] <;> rfl
-  · supp_cases hy [Machine.closeEval_bind, Machine.closeEval_pure]
-    rfl
-
-private theorem router_adaptive_step_corrupted_subset {NQ NR V : Type}
-    (P : AdaptiveProtocol n I O NQ NR V) (κ : ℕ) (C₀ : Finset (Fin n))
-    (q : AdaptivePartyQ n I ⊕ AdaptiveNetQ n I NQ)
-    (s : AdaptiveRouterState (P.machine κ).State V n)
-    {y : adaptiveProtocolSpec n I O NQ NR V q × AdaptiveRouterState (P.machine κ).State V n}
-    (hy : y ∈ (Machine.closeEval (((adaptiveRouter .adaptive P κ C₀).handle q).run s)).support) :
-    s.corrupted ⊆ y.2.corrupted := by
-  rcases q with (⟨i, x⟩ | _) | nq
-  · dsimp only [adaptiveRouter, StateT.run] at hy
-    by_cases hi : i ∈ s.corrupted <;> simp only [hi, ↓reduceIte] at hy <;>
-      supp_cases hy [Machine.closeEval_bind, Machine.closeEval_pure] <;> exact Finset.Subset.rfl
-  · supp_cases hy [adaptiveRouter, StateT.run, Machine.closeEval_pure]
-    exact Finset.Subset.rfl
-  · have hq := Machine.runFrom_query (adaptiveRouter .adaptive P κ C₀) (.inr nq) s
-    exact corrupted_subset_of_mem_support_router P κ C₀ (ProbOracleComp.query nq) s
-      (by
-        rw [liftAdaptiveNet, Machine.liftRightProgram_query, hq]
-        exact hy)
-
-private theorem closeEval_runFrom_statusPost {NQ NR V : Type}
-    (mode : CorruptionMode) (P : AdaptiveProtocol n I O NQ NR V) (κ : ℕ)
-    (C₀ : ℕ → Finset (Fin n)) (target : Bool)
-    (Z : AdaptiveEnvironment n I O (AdaptiveNetQ n I NQ) (AdaptiveNetR O NR V)) (z : List Bool)
-    (rs : (adaptiveRouter mode P κ (C₀ κ)).State) :
-    PMF.map Prod.fst (Machine.closeEval ((adaptiveRouter mode P κ (C₀ κ)).runFrom
-        (statusPostEnv C₀ target Z κ z) rs)) =
-      (Machine.closeEval ((adaptiveRouter mode P κ (C₀ κ)).runFrom (Z κ z) rs)).map fun x =>
-        (x.1 == target) && decide (x.2.corrupted = C₀ κ) := by
-  rw [← Machine.closeEval_map, ← Machine.closeEval_map]
-  congr 1
-  have hbind := Machine.runFrom_bind (adaptiveRouter mode P κ (C₀ κ)) (Z κ z)
-    (fun b => queryStatus >>= fun C =>
-      pure ((b == target) && decide (C = C₀ κ))) rs
-  change Prod.fst <$> (adaptiveRouter mode P κ (C₀ κ)).runFrom
-    (Z κ z >>= fun b => queryStatus >>= fun C =>
-      pure ((b == target) && decide (C = C₀ κ))) rs = _
-  rw [hbind, map_bind]
-  refine (bind_congr fun ⟨b, rs'⟩ => ?_).trans (map_eq_pure_bind _ _).symm
-  uc_norm [queryStatus, adaptiveRouter, StateT.run]
-
-private theorem eval_adaptiveExec_statusProbe {NQ NR V : Type}
-    (mode : CorruptionMode) (P : AdaptiveProtocol n I O NQ NR V)
-    (A : AdaptiveAdversary n I O NQ NR V Q R) (C₀ : ℕ → Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    (adaptiveExec mode P A (statusProbeEnv C₀) κ z).eval =
-      PMF.pure (decide (A.initial κ = C₀ κ)) := by
-  rw [adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary, absorb_statusProbeEnv,
-    Machine.eval_run_eq_bind_closeEval]
-  refine (PMF.bind_congr_on_support _ _ _ fun rs hrs => ?_).trans (PMF.bind_const _ _)
-  have hC := mem_support_router_init_corrupted hrs
-  rw [← Machine.closeEval_map]
-  uc_norm [statusProbeEnv, queryStatus, adaptiveRouter, StateT.run, hC]
-  exact PMF.bind_const _ _
-
-private theorem eval_statusPost_le_static {NQ NR V : Type}
-    (Q₀ : AdaptiveProtocol n I O NQ NR V)
-    (S : AdaptiveAdversary n I O NQ NR V Q R) (Z : AdaptiveEnvironment n I O Q R)
-    (κ : ℕ) (z : List Bool) (target : Bool) :
-    (adaptiveExec .adaptive Q₀ S (statusPostEnv S.initial target Z) κ z).eval true ≤
-      (adaptiveExec .static Q₀ S Z κ z).eval target := by
-  rw [adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary,
-    adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary,
-    absorb_statusPostEnv, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
-    PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun rs => ?_
-  by_cases hrs0 : (adaptiveRouter .adaptive Q₀ κ (S.initial κ)).init.eval rs = 0
-  · simp [hrs0]
-  have hC₀ := mem_support_router_init_corrupted (hrs := hrs0)
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  let M₁ := adaptiveRouter .adaptive Q₀ κ (S.initial κ)
-  let M₂ := adaptiveRouter .static Q₀ κ (S.initial κ)
-  let prog := absorbAdaptiveAdversary S Z κ z
-  rw [show PMF.map Prod.fst (Machine.closeEval (M₁.runFrom
-        (statusPostEnv S.initial target (absorbAdaptiveAdversary S Z) κ z) rs)) true =
-      Machine.closeEval (M₁.runFrom prog rs >>= fun x =>
-        pure ((x.1 == target) && decide (x.2.corrupted = S.initial κ))) true by
-      have hc := closeEval_runFrom_statusPost .adaptive Q₀ κ S.initial target
-        (absorbAdaptiveAdversary S Z) z rs
-      dsimp only [M₁, prog]
-      rw [hc, ← Machine.closeEval_map, map_eq_pure_bind],
-    show PMF.map Prod.fst (Machine.closeEval (M₂.runFrom prog rs)) target =
-      Machine.closeEval (M₂.runFrom prog rs >>= fun x => pure (x.1 == target)) true by
-      rw [← map_eq_pure_bind, Machine.closeEval_map, PMF.map_apply, PMF.map_apply]
-      exact tsum_congr fun x => by cases target <;> cases x.1 <;> simp]
-  refine Machine.closeEval_runFrom_le_intertwine M₁ M₂ (fun _ => True)
-    (fun r₁ r₂ => r₁ = r₂ ∧ r₁.corrupted = S.initial κ) (fun r₁ => ¬ r₁.corrupted ⊆ S.initial κ)
-    prog (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    rs rs ⟨rfl, hC₀⟩ _ _ true
-    (fun _ _ _ ⟨_, hC⟩ => by simp [hC])
-    (fun _ r₁ hT => by
-      have hne : r₁.corrupted ≠ S.initial κ := fun h => hT (h ▸ Finset.Subset.rfl)
-      simp [hne, Machine.closeEval_pure])
-    (fun q s₁ _ _ hT hz hsub => hT ((router_adaptive_step_corrupted_subset Q₀ κ _ q s₁ hz).trans
-      hsub))
-    fun q r₁ _ _ _ _ ⟨rfl, hC⟩ hcont htrap => ?_
-  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
-  · by_cases hi : i ∈ r₁.corrupted <;> uc_norm [M₁, M₂, adaptiveRouter, StateT.run, hi, ↓reduceIte]
-    · exact hcont none r₁ r₁ ⟨rfl, hC⟩
-    · exact Probability.PMF.bind_apply_mono_on_support _ true fun p _ => hcont p.1 _ _ ⟨rfl, hC⟩
-  · uc_norm [M₁, M₂, adaptiveRouter, StateT.run]
-    exact hcont r₁.corrupted r₁ r₁ ⟨rfl, hC⟩
-  · by_cases hi : i ∈ r₁.corrupted <;> uc_norm [M₁, M₂, adaptiveRouter, StateT.run, hi, ↓reduceIte]
-    · exact Probability.PMF.bind_apply_mono_on_support _ true fun p _ =>
-        hcont (.party p.1) _ _ ⟨rfl, hC⟩
-    · exact hcont (.party none) r₁ r₁ ⟨rfl, hC⟩
-  · by_cases hi : i ∈ S.initial κ
-    · uc_norm [M₁, M₂, adaptiveRouter, StateT.run, hC ▸ hi, ↓reduceIte]
-      exact hcont (.corrupt (some (Q₀.corruptionReport κ i r₁))) r₁ r₁ ⟨rfl, hC⟩
-    · uc_norm [M₁, M₂, adaptiveRouter, StateT.run, hC ▸ hi, ↓reduceIte]
-      exact (htrap _ ⟨Q₀.onCorrupt κ i r₁.inner, insert i r₁.corrupted, r₁.trace⟩
-        fun hsub => hi (hsub (Finset.mem_insert_self i r₁.corrupted))).symm ▸ zero_le
-  · uc_norm [M₁, M₂, adaptiveRouter, StateT.run]
-    exact Probability.PMF.bind_apply_mono_on_support _ true fun p _ =>
-      hcont (.net p.1) _ _ ⟨rfl, hC⟩
-
-private theorem eval_statusPost_eq_static {NQ NR V : Type}
-    (P : AdaptiveProtocol n I O NQ NR V)
-    (A : AdaptiveAdversary n I O NQ NR V Q R) (Z : AdaptiveEnvironment n I O Q R)
-    (κ : ℕ) (z : List Bool) (target : Bool) :
-    (adaptiveExec .static P A (statusPostEnv A.initial target Z) κ z).eval true =
-      (adaptiveExec .static P A Z κ z).eval target := by
-  rw [adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary,
-    adaptiveExec_eq_adaptiveExec_dummy, adaptiveExec_dummyAdversary,
-    absorb_statusPostEnv, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
-    PMF.bind_apply, PMF.bind_apply]
-  refine tsum_congr fun rs => ?_
-  by_cases hrs0 : (adaptiveRouter .static P κ (A.initial κ)).init.eval rs = 0
-  · simp [hrs0]
-  have hC₀ := mem_support_router_init_corrupted (hrs := hrs0)
-  congr 1
-  let M := adaptiveRouter .static P κ (A.initial κ)
-  let prog := absorbAdaptiveAdversary A Z κ z
-  rw [closeEval_runFrom_statusPost .static P κ A.initial target (absorbAdaptiveAdversary A Z) z rs,
-    PMF.map_apply, PMF.map_apply]
-  refine tsum_congr fun x => ?_
-  by_cases hx : Machine.closeEval (M.runFrom prog rs) x = 0
-  · dsimp only [M, prog] at hx ⊢
-    simp [hx]
-  · have hC : x.2.corrupted = A.initial κ :=
-      Machine.mem_support_closeEval_runFrom_invariant M (fun _ => True)
-        (fun r₁ r₂ => r₁.corrupted = A.initial κ → r₂.corrupted = A.initial κ)
-        (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) prog
-        (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) rs hx
-        (fun q s' _ _ hy hC => (router_static_step_corrupted P κ (A.initial κ) q s' hy).trans hC)
-        hC₀
-    dsimp only [M, prog] at hx ⊢
-    cases target <;> cases x.1 <;> simp [hC]
-
 private theorem sampled_toReal_sub_le_statusPost
     (X : AdaptiveProtocol n I O N₁ R₁ V₁) (F : AdaptiveProtocol n I O N₂ R₂ V₂)
     (A : AdaptiveAdversary n I O N₁ R₁ V₁ Q R) (S : AdaptiveAdversary n I O N₂ R₂ V₂ Q R)
@@ -412,17 +228,19 @@ private theorem sampled_toReal_sub_le_statusPost
       sampled (adaptiveExec .static X A Z) draw κ target := by
     simp only [sampled, PMF.bind_apply]
     refine tsum_congr fun z => congrArg _ ?_
-    rw [← adaptiveExec_static_eq_adaptive_clampStatic, eval_statusPost_eq_static]
+    rw [adaptiveExec_static_eq_adaptive_clampStatic]
+    exact apply_true_status_post_eq_noNewCorrupt X A.clampStatic A.noNewCorrupt_clampStatic
+      Z κ z target
   have hideal : sampled (adaptiveExec .adaptive F S
         (statusPostEnv A.initial target Z)) draw κ true ≤
       sampled (adaptiveExec .static F S.clampStatic Z) draw κ target := by
     simp only [sampled, PMF.bind_apply]
     refine tsum_le_tsum fun z => mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [adaptiveExec_static_clampStatic]
+    rw [adaptiveExec_static_eq_adaptive_of_noCorrupt F S.clampStatic S.noNewCorrupt_clampStatic]
     have hcongr : statusPostEnv A.initial target Z κ z = statusPostEnv S.initial target Z κ z := by
       dsimp only [statusPostEnv]
       rw [hinit]
-    simpa only [adaptiveExec, hcongr] using eval_statusPost_le_static F S Z κ z target
+    simpa only [adaptiveExec, hcongr] using apply_true_status_post_le F S Z κ z target
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal]
   linarith [le_abs_self (((sampled (adaptiveExec .static X A Z) draw κ) target).toReal -
       ((sampled (adaptiveExec .adaptive F S (statusPostEnv A.initial target Z))
@@ -473,10 +291,11 @@ theorem sampled_advantage_static_clampStatic_le
   · refine le_trans (Game.advantage_le_one _ _) (le_trans ?_ (le_max_right _ _))
     have hL : sampled (adaptiveExec .adaptive X A.clampStatic (statusProbeEnv A.initial)) draw κ =
         PMF.pure true := by
-      simp [sampled, eval_adaptiveExec_statusProbe, AdaptiveAdversary.clampStatic, PMF.bind_const]
+      simp [sampled, eval_adaptiveExec_statusProbeEnv, AdaptiveAdversary.clampStatic,
+        PMF.bind_const]
     have hR : sampled (adaptiveExec .adaptive F S (statusProbeEnv A.initial)) draw κ =
         PMF.pure false := by
-      simp [sampled, eval_adaptiveExec_statusProbe, hinit, PMF.bind_const]
+      simp [sampled, eval_adaptiveExec_statusProbeEnv, hinit, PMF.bind_const]
     rw [hL, hR, Game.advantage_pure_true_left, Game.failProbability_eq,
       Game.succProbability_pure_false, tsub_zero]
 

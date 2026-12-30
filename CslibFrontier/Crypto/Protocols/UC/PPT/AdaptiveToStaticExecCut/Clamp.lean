@@ -680,50 +680,18 @@ private theorem clampNetProgram_eq_self_of_noNewCorrupt {α : Type} {C₀ : Fins
         simp only [hi, ↓reduceIte]
         exact bind_congr fun a => ih a (hcont a)
 
-private theorem queriesSatisfy_liftAdaptiveNet_noNewCorrupt {α : Type} {C₀ : Finset (Fin n)}
-    {netProg : ProbOracleComp (netSpec (AdaptiveNetQ n I NQ) (AdaptiveNetR O NR View)) α}
-    (hno : NoNewCorruptProgram C₀ netProg) :
-    OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) fun q => ∀ i, q = .inr (.corrupt i) → i ∈ C₀)
-      (liftAdaptiveNet (n := n) (In := I) (Out := O) netProg) := by
-  induction netProg with
-  | pure _ => exact .pure _
-  | liftBind q cont ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hno
-    cases q with
-    | inl k =>
-      rw [show PFunctor.FreeM.liftBind (Sum.inl k) cont = OracleComp.query (spec := probOracleSpec
-        (netSpec (AdaptiveNetQ n I NQ) (AdaptiveNetR O NR View))) (Sum.inl k) >>= cont from rfl,
-        liftAdaptiveNet, Machine.liftRightProgram_bind, liftAdaptiveNet_unifFin]
-      exact .bind (.query trivial) fun a => ih a (hcont a)
-    | inr nq =>
-      rw [show PFunctor.FreeM.liftBind (Sum.inr nq) cont = ProbOracleComp.query nq >>= cont from
-        rfl, liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
-      refine .bind (.query fun i h => ?_) fun a => ih a (hcont a)
-      cases h
-      exact hq
-
-private theorem queriesSatisfy_sample {ι : Type} {S : ι → Type} {α : Type}
-    (P : ι → Prop) (c : ProbComp α) :
-    OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) P)
-      (ProbOracleComp.sample (spec := S) c) := by
-  induction c with
-  | pure _ => exact .pure _
-  | liftBind k cont ih =>
-    rw [show PFunctor.FreeM.liftBind k cont = ProbComp.unifFin k >>= cont from rfl,
-      ProbOracleComp.sample_bind]
-    exact .bind (.query trivial) ih
-
 private theorem queriesSatisfy_absorb_noNewCorrupt
     (S : AdaptiveAdversary n I O NQ NR View Q R) (hno : S.NoNewCorrupt)
     (Z : AdaptiveEnvironment n I O Q R) (κ : ℕ) (z : List Bool) :
     OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) fun q => ∀ i, q = .inr (.corrupt i) → i ∈ S.initial κ)
+      (Sum.elim (fun _ => True) fun q =>
+        match q with | .inr (.corrupt i) => i ∈ S.initial κ | _ => True)
       (absorbAdaptiveAdversary S Z κ z) := by
   have hrun : ∀ {α : Type} (prog : ProbOracleComp (adaptiveExecSpec n I O Q R) α)
       (s : (S.machine κ).State),
       OracleComp.QueriesSatisfy
-        (Sum.elim (fun _ => True) fun q => ∀ i, q = .inr (.corrupt i) → i ∈ S.initial κ)
+        (Sum.elim (fun _ => True) fun q =>
+          match q with | .inr (.corrupt i) => i ∈ S.initial κ | _ => True)
         ((liftAdaptiveAdversary (S.machine κ)).runFrom prog s) := by
     intro α prog
     induction prog with
@@ -733,19 +701,18 @@ private theorem queriesSatisfy_absorb_noNewCorrupt
       cases q with
       | inl k =>
         rw [runFrom_liftBind_inl (liftAdaptiveAdversary (S.machine κ)) k cont s]
-        exact .bind (queriesSatisfy_sample _ _) fun u => ih u s
+        exact .bind (ProbOracleComp.QueriesSatisfy.sample _) fun u => ih u s
       | inr q' =>
         rw [runFrom_liftBind_inr (liftAdaptiveAdversary (S.machine κ)) q' cont s]
         cases q' with
         | inl _ =>
           simp only [liftAdaptiveAdversary, Machine.liftRight, StateT.run, StateT.lift,
             bind_assoc, pure_bind]
-          exact .bind (.query fun _ h => by cases h) fun r => ih r s
+          exact .bind (.query trivial) fun r => ih r s
         | inr aq =>
-          exact .bind (queriesSatisfy_liftAdaptiveNet_noNewCorrupt (hno κ aq s))
-            fun y => ih y.1 y.2
+          exact .bind (queriesSatisfy_liftAdaptiveNet (hno κ aq s)) fun y => ih y.1 y.2
   dsimp only [absorbAdaptiveAdversary, Machine.link]
-  refine .bind (queriesSatisfy_sample _ _) fun s => ?_
+  refine .bind (ProbOracleComp.QueriesSatisfy.sample _) fun s => ?_
   rw [map_eq_bind_pure_comp]
   exact .bind (hrun (Z κ z) s) fun _ => .pure _
 
@@ -777,7 +744,8 @@ theorem adaptiveProtocolCap_static_of_adaptive_of_noNewCorrupt
     rfl
   suffices ∀ {α : Type} (prog : ProbOracleComp (adaptiveProtocolSpec n I O NQ NR View) α),
       OracleComp.QueriesSatisfy
-        (Sum.elim (fun _ => True) fun q => ∀ i, q = .inr (.corrupt i) → i ∈ S.initial e.secParam)
+        (Sum.elim (fun _ => True) fun q =>
+          match q with | .inr (.corrupt i) => i ∈ S.initial e.secParam | _ => True)
         prog →
       ∀ (rs : (adaptiveRouter .static F e.secParam (S.initial e.secParam)).State),
         rs.corrupted = S.initial e.secParam →
@@ -801,7 +769,9 @@ theorem adaptiveProtocolCap_static_of_adaptive_of_noNewCorrupt
         ih u (hcont u) rs hrs (repliesFitOn_coin_iff.mp hf u)
     | inr q =>
       obtain ⟨heqH, hpres⟩ := router_handle_eq_and_corrupted F e.secParam e.replyBound
-        (S.initial e.secParam) o q hq rs hrs sO
+        (S.initial e.secParam) o q (fun _ hi => by
+          subst hi
+          exact hq) rs hrs sO
       refine repliesFitOn_query_iff.mpr fun r rs' t hx => ?_
       obtain ⟨hC', rfl⟩ := hpres r rs' t hx
       have hstep := repliesFitOn_query_iff.mp hf r rs' t (heqH.symm ▸ hx)

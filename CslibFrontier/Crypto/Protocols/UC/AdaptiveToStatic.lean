@@ -264,6 +264,13 @@ matches `target` while the final corrupted set equals `C₀ κ`. -/
     let C ← queryStatus
     pure ((b == target) && decide (C = C₀ κ'))
 
+/-- Single-query adaptive environment probing `.status` and checking equality with `C₀ κ`. -/
+@[expose] def statusProbeEnv (C₀ : ℕ → Finset (Fin n)) :
+    AdaptiveEnvironment n In Out AdvQ AdvR :=
+  fun κ _ => do
+    let C ← queryStatus
+    pure (decide (C = C₀ κ))
+
 private theorem eval_adaptiveExec_eq_execState_map (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View)
     (A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
@@ -295,8 +302,11 @@ private theorem eval_adaptiveExec_status_post (mode : CorruptionMode)
     uc_norm [queryStatus, adaptiveExecMachine_handle_inl_status]
   uc_norm [Machine.link, hrun]
 
-private theorem queriesSatisfy_liftAdaptiveNet {C₀ : Finset (Fin n)} {α : Type}
-    {netProg : NetProg n In Out NetQ NetR View α} (hno : NoNewCorruptProgram C₀ netProg) :
+/-- Lifting a `NoNewCorruptProgram C₀` network program via `liftAdaptiveNet` only emits
+`.inr (.corrupt i)` queries with `i ∈ C₀`. -/
+theorem queriesSatisfy_liftAdaptiveNet {C₀ : Finset (Fin n)} {α : Type}
+    {netProg : ProbOracleComp (netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View)) α}
+    (hno : NoNewCorruptProgram C₀ netProg) :
     OracleComp.QueriesSatisfy
       (Sum.elim (fun _ => True) fun q => match q with | .inr (.corrupt i) => i ∈ C₀ | _ => True)
       (liftAdaptiveNet (n := n) (In := In) (Out := Out) netProg) := by
@@ -519,7 +529,9 @@ private theorem execState_adaptive_le_clampStatic {α : Type}
     Probability.PMF.bind_apply_mono_on_support _ y fun sA _ =>
       closeEval_execMachine_adaptive_le_clampStatic P A κ program sA _ rfl y hy
 
-private theorem apply_true_status_post_le
+/-- In `.adaptive` mode, the probability that `Z` outputs `target` and `S` finishes with corruption
+set `S.initial κ` is at most the probability that `Z` outputs `target` against `S.clampStatic`. -/
+theorem apply_true_status_post_le
     (Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂)
     (S : AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂ AdvQ AdvR)
     (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) (target : Bool) :
@@ -534,7 +546,9 @@ private theorem apply_true_status_post_le
     exact execState_adaptive_le_clampStatic Q S (Z κ z) κ x h2
   all_goals simp [h1, h2, Ne.symm]
 
-private theorem apply_true_status_post_eq_noNewCorrupt
+/-- Against an adversary satisfying `A.NoNewCorrupt`, `statusPostEnv A.initial target Z` accepts in
+`.adaptive` mode with the exact probability that `Z` outputs `target`. -/
+theorem apply_true_status_post_eq_noNewCorrupt
     (P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)
     (A : AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR) (hno : A.NoNewCorrupt)
     (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) (target : Bool) :
@@ -549,15 +563,17 @@ private theorem apply_true_status_post_eq_noNewCorrupt
   · cases target <;> cases x.1 <;>
       simp [corrupted_eq_of_mem_support_execState_noNewCorrupt P A hno (Z κ z) κ hne]
 
-private theorem eval_Z_status_eq_pure
+/-- Running `statusProbeEnv C₀` deterministically outputs `decide (A.initial κ = C₀ κ)` in either
+corruption mode. -/
+theorem eval_adaptiveExec_statusProbeEnv (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View)
     (A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (C₀ : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    (adaptiveExec .adaptive P A (fun _ _ => queryStatus >>= fun C => pure (decide (C = C₀)))
-        κ z).eval =
-      PMF.pure (decide (A.initial κ = C₀)) := by
+    (C₀ : ℕ → Finset (Fin n)) (κ : ℕ) (z : List Bool) :
+    (adaptiveExec mode P A (statusProbeEnv C₀) κ z).eval =
+      PMF.pure (decide (A.initial κ = C₀ κ)) := by
   change closeEval (_ >>= _) = _
-  uc_norm! [sample_adaptiveExecMachine_init, queryStatus, adaptiveExecMachine_handle_inl_status]
+  uc_norm! [statusProbeEnv, sample_adaptiveExecMachine_init, queryStatus,
+    adaptiveExecMachine_handle_inl_status]
   drop_uniform with _s₀
   drop_uniform with _sA
 
@@ -607,12 +623,11 @@ private theorem static_advantage_le_of_adaptive_clampStatic
           (adaptiveExec .adaptive P A.clampStatic Z κ z).eval,
         Probability.PMF.toReal_true_add_toReal_false
           (adaptiveExec .adaptive Q S.clampStatic Z κ z).eval]⟩
-  · let Z_status : AdaptiveEnvironment n In Out AdvQ AdvR :=
-      fun _ _ => queryStatus >>= fun C => pure (decide (C = A.initial κ))
-    have hadv_st := hadv Z_status (fun _ _ =>
+  · have hadv_st := hadv (statusProbeEnv A.initial) (fun _ _ =>
       ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ => .pure _ 0).mono
         (by simp)) κ z
-    rw [adaptiveAdvantage, eval_Z_status_eq_pure, eval_Z_status_eq_pure] at hadv_st
+    rw [adaptiveAdvantage, eval_adaptiveExec_statusProbeEnv,
+      eval_adaptiveExec_statusProbeEnv] at hadv_st
     exact (Game.advantage_le_one _ _).trans
       (by simpa [AdaptiveAdversary.clampStatic, hinit, Game.succProbability] using hadv_st)
 

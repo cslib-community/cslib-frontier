@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Reachable reply bounds and `ReplyCapOn` composition
 
-Original library infrastructure (no cited theorem; related context: #6043, #8377, #10521),
+Original library infrastructure (no cited theorem),
 providing setup- and corruption-model-agnostic reachable reply-cap helpers shared by
 `CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetupReachable` and
 `CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveProtocolPPT`.

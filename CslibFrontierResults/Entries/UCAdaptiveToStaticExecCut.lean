@@ -65,8 +65,11 @@ register_result "uc-adaptive-to-static-execcut-separations" where
     adaptiveRouter: (1) a 1-party Bool-view .erasing pair (staticVsAdaptReal, \
     staticVsAdaptIdeal) with .static steadyExecCut-to-execCut emulation across every control port \
     and exact adaptive advantage 1/2 refuting steadyExecCut to all and AdaptiveBoundedEmulation \
-    .adaptive; and (2) a 2-party Unit-view .erasing pair with 0-error static \
-    AdaptiveBoundedEmulation across every control port and exact adaptive advantage 1."
+    .adaptive; and (2) a 2-party Unit-view .erasing pair with static AdaptiveBoundedEmulation \
+    across every control port (proved via exact static execution equality) and exact adaptive \
+    advantage 1, where corrupting party 0 runs a non-trivial onCorrupt hook updating joint \
+    protocol state read by honest party 1 (so the separation concerns protocols with shared state \
+    rather than isolated per-party local states)."
 
 register_result "uc-adaptive-to-static-execcut-sharpness" where
   title := "Sharpness of ideal-side AdaptiveProtocolCap .static under clampStatic"
