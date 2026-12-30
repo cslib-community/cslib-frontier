@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -42,7 +43,6 @@ open Cslib.Probability Turing.MultiTapeTM
 /-- Reset `s.secParam` to `κ` and clear `s.slot` unless its stored message satisfies `dom κ`. -/
 @[expose] def AuthState.clean (dom : ℕ → List Bool → Bool) (κ : ℕ) (s : AuthState) : AuthState :=
   { secParam := κ, slot := if s.slot.msg.elim true (dom κ) then s.slot else {} }
-
 /-- State-cleaning `Protocol` wrapper around `fauth dom`, agreeing with it on all clean states. -/
 @[expose] def fauthClean (dom : ℕ → List Bool → Bool) :
     Protocol 2 AuthInput (List Bool) AuthBackdoor (Option (List Bool)) := fun κ _ =>
@@ -50,7 +50,6 @@ open Cslib.Probability Turing.MultiTapeTM
     handle
       | .inl (i, x) => fun s => pure (AuthState.input dom i x (s.clean dom κ))
       | .inr b => fun s => pure (AuthState.backdoor b (s.clean dom κ)) }
-
 private theorem cleanAuth_step (dom : ℕ → List Bool → Bool) (κ : ℕ) (s : AuthState) :
     (∀ w, (s.clean dom κ).slot.msg = some w → dom κ w = true) ∧
       (∀ i x, (AuthState.input dom i x (s.clean dom κ)).2.clean dom κ =
@@ -81,11 +80,19 @@ private theorem cleanAuth_opt_len {dom : ℕ → List Bool → Bool} {ℓ : Poly
   | none => exact Nat.zero_le _
   | some w => exact Nat.add_le_add_right (hℓ κ w ((cleanAuth_step dom κ s).1 w hm)) 1
 
-/-- `fauthClean dom` is uniform strict PPT for polytime, polynomially length-bounded `dom`. -/
+private theorem length_encAuthState_clean_le (dom : ℕ → List Bool → Bool) (κ : ℕ) (s : AuthState) :
+    (encAuthState (s.clean dom κ)).length ≤ (encAuthState s).length + 2 * κ := by
+  rw [length_encAuthState, length_encAuthState]
+  dsimp only [AuthState.clean]
+  split_ifs
+  · omega
+  · change 2 * κ + 2 * 0 + 3 ≤ _
+    omega
+
+/-- `fauthClean dom` is uniform strict PPT for polytime `dom`. -/
 theorem isPPT_fauthClean {dom : ℕ → List Bool → Bool}
     (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => dom x.1 x.2)
-      (encProd encUnary encBits) encBool)
-    {ℓ : Polynomial ℕ} (hℓ : ∀ κ w, dom κ w = true → w.length ≤ ℓ.eval κ) :
+      (encProd encUnary encBits) encBool) :
     (fauthClean dom).IsPPT authPartyPort authBack := by
   let d := authStateDecoder
   let iE := WordInterface.protocol authPartyPort authBack
@@ -94,26 +101,12 @@ theorem isPPT_fauthClean {dom : ℕ → List Bool → Bool}
       (encProd encUnary encAuthState) encAuthState := by realize_ppt [AuthState.clean]
   have _ := computable_authState_input hdom
   have _ := computable_authState_backdoor
-  have hlen : ∀ κ (s : AuthState), s.clean dom κ = s →
-      (encAuthState s).length ≤ 2 * κ + 2 * (ℓ.eval κ + 1) + 3 := fun κ s hs => by
-    rw [← hs, length_encAuthState]
-    exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 2
-      (cleanAuth_opt_len hℓ κ s)) _) 3
-  have hcl : ComputableInPolyTime (fun ps : PPTParam 2 × AuthState => ps.2.clean dom ps.1.secParam)
-      ePS encAuthState := by realize_ppt
-  have hp : ComputableInPolyTime (fun ⟨⟨p, s⟩, q⟩ =>
-      AuthState.input dom q.1 q.2 (s.clean dom p.secParam))
-      (encProd ePS authPartyPort.query) (encProd authPartyPort.reply encAuthState) :=
-    (by realize_ppt : ComputableInPolyTime (fun y : (Fin 2 × AuthInput) × AuthState =>
-        let ia := y.1
-        AuthState.input dom ia.1 ia.2 y.2) (encProd authPartyPort.query encAuthState) _).comp
-      ((ComputableInPolyTime.snd _ _).prod (hcl.comp (.fst _ _)))
-  have hn : ComputableInPolyTime (fun ⟨⟨p, s⟩, b⟩ =>
-      AuthState.backdoor b (s.clean dom p.secParam))
-      (encProd ePS authBack.query) (encProd authBack.reply encAuthState) :=
-    (by realize_ppt : ComputableInPolyTime (fun y : AuthBackdoor × AuthState =>
-        AuthState.backdoor y.1 y.2) (encProd authBack.query encAuthState) _).comp
-      ((ComputableInPolyTime.snd _ _).prod (hcl.comp (.fst _ _)))
+  have hp : ComputableInPolyTime (fun ⟨⟨p, s⟩, q⟩ => AuthState.input dom q.1 q.2
+      (s.clean dom p.secParam)) (encProd ePS authPartyPort.query)
+      (encProd authPartyPort.reply encAuthState) := by realize_ppt
+  have hn : ComputableInPolyTime (fun ⟨⟨p, s⟩, b⟩ => AuthState.backdoor b
+      (s.clean dom p.secParam)) (encProd ePS authBack.query)
+      (encProd authBack.reply encAuthState) := by realize_ppt
   exact ⟨{
     codec := fun _ _ => .ofDecoder d, normalize := WordCodec.computable_normalize_ofDecoder d
     init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
@@ -130,19 +123,35 @@ theorem isPPT_fauthClean {dom : ℕ → List Bool → Bool}
       | .inr () => (PPTCertificate.ofDecoder_branch d authBack
           (WordInterface.empty.isOraclePPTOn_lowerWith_pure
             (lim := fun ⟨⟨p, _⟩, _⟩ => p.replyBound) hn)).congr fun _ _ _ _ => rfl
-    growth := fun p _ => 2 * p.secParam + 2 * (ℓ.eval p.secParam + 1) + 3
+    growth := fun p w =>
+      2 * p.secParam + 2 * ((authPartyPort.query (authPartyPort.queryDecoder.decode w)).length + 1)
     growth_poly := by
-      have hℓp : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-          (fun p => ℓ.eval p.secParam) :=
-        .of_polynomiallyBounded_comp (.polynomial_eval ℓ) (by growth_poly)
-      growth_poly [hℓp]
+      have hq : PolyBounded (fun w : List Bool => (encBits w).length)
+          (fun w => (authPartyPort.query (authPartyPort.queryDecoder.decode w)).length) :=
+        authPartyPort.queryDecoder.computableInPolyTime.polyBounded_length
+      growth_poly [hq]
     preserve := fun p req s _ hres => by
       obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      obtain ⟨-, hin, hbk⟩ := cleanAuth_step dom p.secParam (d.decode (encAuthState s))
-      refine le_trans ?_ (Nat.le_add_left _ _)
-      rcases req with ⟨⟨⟩ | ⟨⟩, _⟩
-      · exact (WordInterface.eq_of_mem_lowerWith_pure hy : y = _) ▸ hlen _ _ (hin _ _)
-      · exact (WordInterface.eq_of_mem_lowerWith_pure hy : y = _) ▸ hlen _ _ (hbk _) }⟩
+      rcases req with ⟨⟨⟩ | ⟨⟩, w⟩ <;> obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+      · change (encAuthState (AuthState.input dom (authPartyPort.queryDecoder.decode w).1
+          (authPartyPort.queryDecoder.decode w).2 ((d.decode (encAuthState s)).clean dom
+            p.secParam)).2).length ≤ (encAuthState s).length + _
+        rw [d.decode_enc s]
+        refine (length_encAuthState_input_le dom _ _ _).trans
+          ((Nat.add_le_add_right (length_encAuthState_clean_le dom p.secParam s) _).trans ?_)
+        cases hq : (authPartyPort.queryDecoder.decode w).2 with
+        | recv => exact Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (Nat.zero_le _) _
+        | send m =>
+          have hlen : m.length + 2 ≤
+              (authPartyPort.query (authPartyPort.queryDecoder.decode w)).length := by
+            change m.length + 2 ≤ (encProd (encFinEnum (Fin 2)) authIn.query _).length
+            enc_len [hq, show (authIn.query (.send m)).length = m.length + 1 from rfl]
+          dsimp only
+          omega
+      · change (encAuthState (AuthState.backdoor _ ((d.decode (encAuthState s)).clean dom
+          p.secParam)).2).length ≤ (encAuthState s).length + _
+        rw [d.decode_enc s, length_encAuthState_backdoor]
+        exact (length_encAuthState_clean_le dom p.secParam s).trans (by omega) }⟩
 
 /-- Every reply of `fauthClean dom` from any state is bounded by `ℓ.eval κ + 1` bits. -/
 theorem fauthClean_isReplyBounded {dom : ℕ → List Bool → Bool} {ℓ : Polynomial ℕ}

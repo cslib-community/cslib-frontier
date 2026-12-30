@@ -138,23 +138,18 @@ private theorem groupPad_secrecy (F : DecodablePrimeOrderGroupFamily) (d : F.Des
             | .inr st => .inr (.inr (.inr { desc := desc κ, req0 := st.1, req1 := st.2 }))
             | .inl _ => .inr (.inr (.inl none)), ())) <$> queryNet (.inr b) }
 
-/-- Unrouted network query types of the two subroutines of `dhOtpProtocol`. -/
+/-- Unrouted subroutine network query types of `dhOtpProtocol`. -/
 abbrev dhOtpSubNetQ : Fin 2 → Type | 0 => Unit ⊕ DhRealQ | 1 => AuthBackdoor
-
-/-- Unrouted network reply types of the two subroutines of `dhOtpProtocol`. -/
+/-- Unrouted subroutine network reply type of `dhOtpProtocol`. -/
 abbrev dhOtpSubNetR (F : DecodablePrimeOrderGroupFamily) : Fin 2 → Type
   | 0 => Unit ⊕ DhRealR F | 1 => Option (List Bool)
-
 /-- Unrouted network query type of `dhOtpProtocol`. -/
 abbrev DhOtpNetQ : Type := HetMultiNetQ 2 Unit fun j => RoutedNetQ 2 (padSubIn j) (dhOtpSubNetQ j)
-
 /-- Unrouted network reply type of `dhOtpProtocol`. -/
 abbrev DhOtpNetR (F : DecodablePrimeOrderGroupFamily) : Type :=
   Unit ⊕ ((j : Fin 2) × RoutedNetR (padSubOut j) (dhOtpSubNetR F j))
-
 /-- Corruption-routed network query type of `dhOtpProtocol`. -/
 abbrev DhOtpRealQ : Type := RoutedNetQ 2 SmtInput DhOtpNetQ
-
 /-- Corruption-routed network reply type of `dhOtpProtocol`. -/
 abbrev DhOtpRealR (F : DecodablePrimeOrderGroupFamily) := RoutedNetR (List Bool) (DhOtpNetR F)
 
@@ -215,16 +210,13 @@ private abbrev keAdaptNetPort :=
 private noncomputable abbrev dhOtpSubClean (desc : ℕ → F.Desc) :
     (j : Fin 2) → Protocol 2 (padSubIn j) (padSubOut j) (dhOtpSubNetQ j) (dhOtpSubNetR F j)
   | 0 => dhOtpSubProtocols F desc 0 | 1 => fauthClean (PadScheme.group F desc).ctDom
-
 private theorem dhOtpRealPort_eq :
     dhOtpRealPort F descDecoder = WordPort.sum smtParty (WordPort.hetMultiNet otpUnitPort fun j =>
       WordPort.sum (padSubPartyPort j) (dhOtpSubBackPort F descDecoder j)) := rfl
-
 private theorem ptime_of_bits {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
     {f : α → β} {g : List Bool → List Bool} (hg : ComputableInPolyTime g encBits encBits)
     (h : ∀ a, eB (f a) = g (eA a)) : ComputableInPolyTime f eA eB :=
   (hg.comp (ComputableInPolyTime.id' (encIn := eA)).encoding_comp).of_enc_eq h
-
 private theorem mem_lowerWith_map {ι α β : Type} {E : ι → Type} (I : WordInterface E)
     {lim : ℕ} {f : α → β} {p : ProbOracleComp E α} {y : β}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (f <$> p))) :
@@ -299,8 +291,7 @@ private theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
         if decide (i ∈ p.corrupted) then true :: true :: false :: true :: false ::
           F.encDesc (desc p.secParam) else [true, true, false]) (encPPTParam 2) encBits).comp
         ((ComputableInPolyTime.fst _ _).comp (.fst _ _)) |>.of_enc_eq fun ⟨⟨p, _⟩, _⟩ => by
-          by_cases hi : i ∈ p.corrupted <;> simp only [Function.comp_def, decide_eq_true_eq, hi,
-            ↓reduceIte] <;> rfl).prod (.const ()))
+          by_cases hi : i ∈ p.corrupted <;> simp [hi] <;> rfl).prod (.const ()))
     · exact ((keNet.isOraclePPTOn_netCall (limit := fun ⟨⟨p, _⟩, _⟩ => p.replyBound)
         (.const (.inl (i, ()))) (by realize_ppt)).map hkeyMap).of_eq fun _ =>
         (ProbOracleComp.lowerWith_map _ _ _ _).symm
@@ -461,8 +452,7 @@ theorem isPPT_dhOtpHopEnv {desc : ℕ → F.Desc} (hdesc : ComputableInPolyTime 
     (WordPort.computable_partyIndex smtIn) (hgt (WordPort.computable_partyIndex authIn))
     (dhOtpRealPort_eq F descDecoder ▸ hZ.absorbAdversary_of_reachable hA ∅ hcap)
     (isPPT_padProtocol _ heff.keyDom_poly heff.mask_poly heff.unmask_poly)
-    (padProtocol_isReplyBounded _ heff.unmask_poly)
-    (hgt (isPPT_fauthClean heff.ctDom_poly fun κ w hw => hℓ κ w (.inr hw)))
+    (padProtocol_isReplyBounded _ heff.unmask_poly) (hgt (isPPT_fauthClean heff.ctDom_poly))
     (hgt (fauthClean_isReplyBounded fun κ w hw => hℓ κ w (.inr hw)))
     (fun _ hj => absurd hj (Fin.not_lt_zero _)) (fun _ hj => absurd hj (Fin.not_lt_zero _))
   exact Environment.IsPPT.absorbHybrid (WordPort.computable_partyIndex keIn) (hhop.of_eq fun e =>

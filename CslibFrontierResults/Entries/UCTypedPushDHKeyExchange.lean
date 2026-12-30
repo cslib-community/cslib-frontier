@@ -48,9 +48,10 @@ register_result "uc-typedpush-dh-key-exchange" where
     and inheriting DhAdversaryAdmissible plus AdversaryCap for general dhSource adversaries), and \
     an equal-fuel corrupted-sender timeout separation of advantage 1 for \
     ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m (refuting tS = 2 at m = 2). Companion theorems \
-    give zero-timeout completion and reachable-run sampling budgets (uniform orderBits across \
-    F.Desc required only on the ideal side, inherited from dhSim_isBounded); exactness of \
-    ucPullBridgeFuel k 1 = 4 * k + 1 follows from TypedPush.eval_run_repeatPushProbeEnv_dummy."
+    give zero-timeout completion and reachable-run sampling budgets (bounding F.order d only on \
+    (gen κ).eval.support on both the real and ideal sides, with no uniform orderBits across \
+    F.Desc); exactness of ucPullBridgeFuel k 1 = 4 * k + 1 follows from \
+    TypedPush.eval_run_repeatPushProbeEnv_dummy."
 
 register_result "uc-typedpush-dh-otp-channel" where
   title := "Pull-bridge-embedded UC.TypedPush realization of the composed Diffie-Hellman and \
@@ -89,4 +90,5 @@ register_result "uc-typedpush-dh-otp-channel" where
     certificates isPPT_dhOtpSim and isPPT_dhOtpHopEnv live in OTPChannel.lean), 7-query honest-run \
     completeness at fuel ≥ 29, and an equal-fuel outer-query timeout separation of advantage 1 for \
     3 ≤ fuel ≤ 4. Companion theorems give zero-timeout completion and reachable-run sampling \
-    budgets (uniform orderBits across F.Desc required only on the ideal side)."
+    budgets using F.order (desc κ) directly on both the real and ideal sides (no uniform \
+    orderBits across F.Desc)."

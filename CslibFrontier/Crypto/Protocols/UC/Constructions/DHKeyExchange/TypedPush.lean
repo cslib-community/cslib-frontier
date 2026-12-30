@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
@@ -22,35 +21,29 @@ import CslibFrontier.Tactic.SuppCases
 # Push-semantics (`UC.TypedPush`) realization of Diffie–Hellman key exchange
 
 Lifts single-session sampled-setup Diffie–Hellman key exchange (`dhReal` vs. `fkeGroup`) into
-`TypedPush.ucTypedPushSystem`. Original formalization for fixed two-party static
-corruption and embedded pull wrappers (`ucAdvComp`, `ucEnvComp`), not arbitrary native push
-components; no equivalence with Canetti's ITM UC model [Canetti2020] is claimed.
+`TypedPush.ucTypedPushSystem`. Original formalization for fixed `Fin 2` static corruption and
+embedded pull wrappers (`ucAdvComp`, `ucEnvComp`), not arbitrary native push components; no
+equivalence with Canetti's ITM UC model [Canetti2020] is claimed.
 
-* **Scheduler fuel (no `orderBits`):** Private coins run inside one activation, so `dhSim F` makes
-  at most `3` external queries per activation (`1` status read plus `≤ 2` backdoor flushes) even on
-  unbounded-order `schnorrDecodableGroups`, giving ideal fuel `ucPullBridgeFuel bZ (3 * tA)`.
-* **Sampling budgets:** `dhReal_isBounded` bounds `F.order d` only on `(gen κ).eval.support`; the
-  ideal-side budget inherits `dhSim_isBounded`'s uniform `orderBits` bound across all `d : F.Desc`.
-* **Asymptotic DDH scope:** Under `PrimeOrderGroupFamily.DDH (fun n => (gen n).eval)` and uniform
-  strict-PPT auxiliary samplers (not non-uniform advice), `dh_typedPush_dummy_close_of_ddh` handles
-  `dummyAdversary`, `dh_typedPush_execCut_dummy_close_of_ddh` derives polytime `bZ` and
-  `dhExecCutTarget` from `dhExecCutSource`, and `dh_typedPush_close_of_ddh` inherits `dhSource`'s
-  `DhAdversaryAdmissible` and `AdversaryCap` restrictions.
-* **Fuel sharpness:** `TypedPush.repeatPushProbeEnv` (from `TypedPush.Concrete`) shows
-  `ucPullBridgeFuel k 1 = 4 * k + 1` is exact; `dhCorruptReleaseEnv` (`C = {0}`) gives advantage `1`
-  for `ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m` (refuting `tS = 2` at `m = 2`, `fuel = 19`).
+* **Scheduler fuel & sampling:** Private coins run inside one activation, so `dhSim F` makes `≤ 3`
+  external queries (`1` status + `≤ 2` backdoor flushes) giving ideal fuel
+  `ucPullBridgeFuel bZ (3 * tA)`. Both `dhReal_isBounded` and
+  `isQueryBounded_run_fkeGroup_dhSim_typedPush` bound `F.order d` only on `(gen κ).eval.support`
+  (no global uniform `orderBits` across `F.Desc`).
+* **Asymptotic DDH & sharpness:** Under `PrimeOrderGroupFamily.DDH (fun n => (gen n).eval)` and
+  uniform strict-PPT auxiliary samplers, `dh_typedPush_dummy_close_of_ddh` handles `dummyAdversary`,
+  `dh_typedPush_execCut_dummy_close_of_ddh` lifts `dhExecCutSource`, and `dh_typedPush_close_of_ddh`
+  inherits `dhSource`. `dhCorruptReleaseEnv` (`C = {0}`) gives advantage `1` for
+  `ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m` (refuting `tS = 2` at `m = 2`, `fuel = 19`).
 
 ## Main definitions and results
 
-* `dhCorruptReleaseEnv`, `extBounded_of_total`, `isExtQueryBounded_dhSim`.
-* `dhReal_isBounded`, `isQueryBounded_run_dhReal_typedPush`,
-  `isQueryBounded_run_fkeGroup_dhSim_typedPush`.
-* `dh_typedPush_none_eq_zero`, `closeTo_run_dh_typedPush`, `eval_run_dh_typedPush_eq_of_nonempty`.
-* `dh_typedPush_close_of_ddh`, `dh_typedPush_dummy_close_of_ddh`,
-  `dh_typedPush_execCut_dummy_close_of_ddh`.
-* `eval_run_fkeGroup_dhSim_corruptRelease_timeout`, `advantage_dh_typedPush_corruptRelease_eq_one`.
-* `dhD23`, `dhD23Family`: closed Schnorr-group (`p = 23`, `q = 11`) sanity-witness fixtures
-  (constant setup fails DDH), shared with the composed-channel witnesses.
+* `dhCorruptReleaseEnv`, `isExtQueryBounded_dhSim`, `dhReal_isBounded`,
+  `isQueryBounded_run_dhReal_typedPush`, `isQueryBounded_run_fkeGroup_dhSim_typedPush`,
+  `dh_typedPush_none_eq_zero`, `closeTo_run_dh_typedPush`, `eval_run_dh_typedPush_eq_of_nonempty`,
+  `dh_typedPush_close_of_ddh`, `dh_typedPush_dummy_close_of_ddh`,
+  `dh_typedPush_execCut_dummy_close_of_ddh`, `eval_run_fkeGroup_dhSim_corruptRelease_timeout`,
+  `advantage_dh_typedPush_corruptRelease_eq_one`.
 
 ## References
 
@@ -65,18 +58,12 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open TypedPush (ucTypedPushSystem ucPullBridgeFuel)
+open TypedPush (ucTypedPushSystem ucPullBridgeFuel extBounded_of_total)
 open scoped ENNReal NNReal
 
 /-! ### 1. External-query bounds (private coin draws uncharged) -/
 
 section ExternalQueries
-
-/-- Every total-call bound on a `ProbOracleComp` implies the same external-query bound (private
-coin draws are uncharged by `ProbOracleComp.IsQueryBounded`). -/
-theorem extBounded_of_total {ι α : Type} {spec : ι → Type} {p : ProbOracleComp spec α}
-    {t : ℕ} (h : OracleComp.IsQueryBounded p t) : ProbOracleComp.IsQueryBounded p t :=
-  h.of_le fun q => by cases q <;> simp
 
 /-- Every activation of `dhSim F κ C` makes at most `3` external queries (`1` status query and `≤ 2`
 backdoor flushes), with no `orderBits` bound since `dhResolveExps` uses only private coins. -/
@@ -171,16 +158,144 @@ theorem isQueryBounded_run_dhReal_typedPush (hgen : (gen κ).IsQueryBounded qGen
       (tA + (qGen + 2 * (κ + orderBits)) + fuel * max tZ (max tA (qGen + 2 * (κ + orderBits)))) :=
   TypedPush.isQueryBounded_run_ucTypedPushSystem (dhReal_isBounded F hgen hord C) hA hZ fuel
 
+private inductive GoodBounded {F : DecodablePrimeOrderGroupFamily} (R : KeGroupNetR F → Prop)
+    {α : Type} : ProbOracleComp (netSpec KeGroupNetQ (KeGroupNetR F)) α → ℕ → Prop
+  | pure a n : GoodBounded R (.pure a) n
+  | sample k {c} n : (∀ a, GoodBounded R (c a) n) → GoodBounded R (.liftBind (.inl k) c) (n + 1)
+  | query q {c} n : (∀ r, R r → GoodBounded R (c r) n) →
+      GoodBounded R (.liftBind (.inr q) c) (n + 1)
+
+private theorem GoodBounded.mono {F : DecodablePrimeOrderGroupFamily} {R : KeGroupNetR F → Prop}
+    {α} {p : ProbOracleComp _ α} {n m} (h : GoodBounded R p n) (hle : n ≤ m) :
+    GoodBounded R p m := by
+  induction h generalizing m with
+  | pure a _ => exact .pure a m
+  | sample k _ _ ih =>
+    cases m with | zero => omega | succ m => exact .sample k m fun a => ih a (by omega)
+  | query q _ _ ih =>
+    cases m with | zero => omega | succ m => exact .query q m fun r hr => ih r hr (by omega)
+private theorem GoodBounded.of_total {F : DecodablePrimeOrderGroupFamily} {R : KeGroupNetR F → Prop}
+    {α} {p : ProbOracleComp _ α} {n} (h : OracleComp.IsQueryBounded p n) : GoodBounded R p n := by
+  induction h with
+  | pure a n => exact .pure a n
+  | liftBind q _ n _ ih =>
+    cases q with | inl k => exact .sample k n ih | inr q => exact .query q n fun r _ => ih r
+private theorem GoodBounded.bind {F : DecodablePrimeOrderGroupFamily} {R : KeGroupNetR F → Prop}
+    {α β} {p : ProbOracleComp _ α} {k : α → ProbOracleComp _ β} {n m} (hp : GoodBounded R p n)
+    (hk : ∀ a, GoodBounded R (k a) m) : GoodBounded R (p >>= k) (n + m) := by
+  induction hp with
+  | pure a _ => exact (hk a).mono (Nat.le_add_left m _)
+  | sample j _ _ ih => exact Nat.succ_add _ _ ▸ .sample j _ ih
+  | query q _ _ ih => exact Nat.succ_add _ _ ▸ .query q _ ih
+private theorem GoodBounded.advance_spec {F : DecodablePrimeOrderGroupFamily}
+    {R : KeGroupNetR F → Prop} {α} {p : ProbOracleComp _ α} {n} (h : GoodBounded R p n) :
+    (advance p).IsQueryBounded n ∧
+      ∀ cs ∈ (advance p).eval.support, ∀ q c, cs = .wait q c → ∀ r, R r →
+        GoodBounded R (c r) n := by
+  induction h with
+  | pure a n => exact ⟨.pure _ n, fun cs hcs _ _ hc => by
+      cases ((PMF.mem_support_pure_iff (a := CompStep.done a) (a' := cs)).mp hcs).symm.trans hc⟩
+  | sample k m _ ih =>
+    refine ⟨((ProbComp.isQueryBounded_unifFin k).bind fun a => (ih a).1).mono (by omega),
+      fun cs hcs q' c' hw r hr => ?_⟩
+    obtain ⟨a, -, ha⟩ := (PMF.mem_support_bind_iff _ _ _).mp
+      (ProbComp.eval_bind (ProbComp.unifFin k) _ ▸ hcs)
+    exact ((ih a).2 cs ha q' c' hw r hr).mono (Nat.le_succ m)
+  | query q m h _ => exact ⟨.pure _ _, fun cs hcs _ _ hw r hr => by
+      cases ((PMF.mem_support_pure_iff (a := CompStep.wait q _) (a' := cs)).mp hcs).symm.trans hw
+      exact (h r hr).mono (Nat.le_succ m)⟩
+
+private theorem goodBounded_compSim_dhSim (hA : (A κ C).IsBounded tA) (q : AdvQ)
+    (s : (compSim (dhSim F) A κ C).State) :
+    GoodBounded (fun r : KeGroupNetR F =>
+        ∀ st, r = .inr st → (Encoding.encNat (F.order st.desc)).length ≤ orderBits)
+      (((compSim (dhSim F) A κ C).handle q).run s)
+      (ucCompSimBound (2 * (κ + orderBits) + 3) tA) := by
+  let R : KeGroupNetR F → Prop := fun r =>
+    ∀ st, r = .inr st → (Encoding.encNat (F.order st.desc)).length ≤ orderBits
+  let d := 2 * (κ + orderBits) + 3
+  have hdh (q' : DhRealQ) (sS : DhSimState) :
+      GoodBounded R (((dhSim F κ C).handle q').run sS) d := by
+    rcases q' with _ | (⟨⟩ | a)
+    · exact .pure _ _
+    · exact (GoodBounded.query (.inr .status) 0 fun r _ => by cases r <;> exact .pure _ 0).mono
+        (by omega)
+    · refine (GoodBounded.query (.inr .status) (2 * (κ + orderBits) + 2) fun r hr => ?_).mono
+        (by omega)
+      cases r with
+      | inl _ => exact .pure _ _
+      | inr st =>
+        have hres : (dhResolveExps F κ st.desc sS.exps).IsQueryBounded (2 * (κ + orderBits)) :=
+          match sS.exps with
+          | some _ => .pure _ _
+          | none =>
+            let h0 := (F.sampleExp_isQueryBounded κ st.desc).mono
+              (Nat.add_le_add_left (hr st rfl) κ)
+            (h0.bind fun _ => h0.bind fun _ => .pure _ 0).mono (by omega)
+        refine (GoodBounded.of_total (Machine.isQueryBounded_sample hres)).bind fun e =>
+          (GoodBounded.of_total ((isQueryBounded_queryNetAll _).mono ?_)).bind fun _ => .pure _ 0
+        simpa only [List.length_map] using dhFlushBackdoor_length_le F C st.desc e _
+  have hrun {α} {prog : ProbOracleComp (netSpec DhRealQ (DhRealR F)) α} {n}
+      (hp : OracleComp.IsQueryBounded prog n) (sS : (dhSim F κ C).State) :
+      GoodBounded R ((dhSim F κ C).runFrom prog sS) (n * (d + 1)) := by
+    induction hp generalizing sS with
+    | pure a m => exact .pure _ _
+    | liftBind q' cont m _ ih =>
+      cases q' with
+      | inl k =>
+        rw [← PFunctor.FreeM.bind_eq_bind, machine_runFrom_sample]
+        refine ((GoodBounded.of_total (Machine.isQueryBounded_sample
+          (ProbComp.isQueryBounded_unifFin k))).bind fun a => ih a sS).mono ?_
+        rw [Nat.succ_mul]
+        omega
+      | inr q' =>
+        refine ((hdh q' sS).bind fun y => ih y.1 y.2).mono ?_
+        rw [Nat.succ_mul]
+        omega
+  change GoodBounded R (Equiv.prodAssoc _ _ _ <$> (dhSim F κ C).runFrom (((A κ C).handle q).run s.1)
+    s.2) (ucCompSimBound d tA)
+  rw [← bind_pure_comp]
+  exact ((hrun (hA.2 q s.1) s.2).bind fun _ => .pure _ 0).mono
+    (Nat.add_zero _ ▸ Nat.le_add_right _ _)
+
 /-- Reachable-run sampling budget for the embedded ideal-world `fkeGroup` push system with
-`compSim (dhSim F) A` at any `fuel : ℕ`, under a uniform `orderBits` bound across `F.Desc`. -/
+`compSim (dhSim F) A` at any `fuel : ℕ`, bounding `F.order d` only on `(gen κ).eval.support`. -/
 theorem isQueryBounded_run_fkeGroup_dhSim_typedPush (hgen : (gen κ).IsQueryBounded qGen)
-    (hord : ∀ d : F.Desc, (Encoding.encNat (F.order d)).length ≤ orderBits)
+    (hord : ∀ d ∈ (gen κ).eval.support, (Encoding.encNat (F.order d)).length ≤ orderBits)
     (hA : (A κ C).IsBounded tA) (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
     let tS := ucCompSimBound (2 * (κ + orderBits) + 3) tA
     (TypedPush.run (ucTypedPushSystem (fkeGroup F gen).toProtocol (compSim (dhSim F) A) C Z κ)
-      z fuel).IsQueryBounded (tS + (qGen + 1) + fuel * max tZ (max tS (qGen + 1))) :=
-  TypedPush.isQueryBounded_run_ucTypedPushSystem
-    (fkeGroup_isBounded F hgen C) (hA.comp (dhSim_isBounded F hord κ C)) hZ fuel
+      z fuel).IsQueryBounded (tS + (qGen + 1) + fuel * max tZ (max tS (qGen + 1))) := by
+  intro tS
+  let P (d : F.Desc) := (Encoding.encNat (F.order d)).length ≤ orderBits
+  let R : KeGroupNetR F → Prop := fun r => ∀ st, r = .inr st → P st.desc
+  refine TypedPush.isQueryBounded_run_ucTypedPushSystem_of_inv
+    (fun sP : KeGroupState F => P sP.desc) R (fun prog => GoodBounded R prog tS)
+    (fkeGroup_isBounded F hgen C) ?_ ?_ ?_ ?_ (goodBounded_compSim_dhSim F hA)
+    (fun _ hp => hp.advance_spec) hZ fuel
+  · exact fun sP hsP => hord _ (by
+      by_cases hC : C = ∅ <;> supp_cases hsP [IdealFunctionality.toProtocol, fkeGroup, hC] <;>
+        assumption)
+  · rintro ⟨j, x⟩ sP hP y hy
+    by_cases hj : j ∈ C
+    · rw [corruptRouter_handle_inl_of_mem C _ hj] at hy
+      exact (PMF.mem_support_pure_iff _ _).mp hy ▸ hP
+    · rw [corruptRouter_handle_inl_of_notMem C _ hj] at hy
+      obtain rfl : y = KeGroupState.input j x sP := (PMF.mem_support_pure_iff _ _).mp hy
+      cases x <;> exact hP
+  · rintro (⟨j, x⟩ | b) sP hP y hy
+    · by_cases hj : j ∈ C
+      · rw [corruptRouter_handle_inr_inl_of_mem C _ hj] at hy
+        obtain rfl : y = (.inl (KeGroupState.input j x sP).1, (KeGroupState.input j x sP).2) :=
+          (PMF.mem_support_pure_iff _ _).mp hy
+        cases x <;> exact ⟨hP, fun _ h => by cases h⟩
+      · rw [corruptRouter_handle_inr_inl_of_notMem C _ hj] at hy
+        exact (PMF.mem_support_pure_iff _ _).mp hy ▸ ⟨hP, fun _ h => by cases h⟩
+    · rw [corruptRouter_handle_inr_inr] at hy
+      exact (PMF.mem_support_pure_iff _ _).mp hy ▸ ⟨hP, fun st hst => (Sum.inr.inj hst) ▸ hP⟩
+  · exact ((OracleComp.IsCostBounded.pure _ 0).bind fun _ => hA.1.bind fun _ => .pure _ 0).mono
+      (Nat.zero_add _ ▸ Nat.add_zero _ ▸ (Nat.le_mul_of_pos_right tA (Nat.succ_pos _)).trans
+        (Nat.le_add_right _ _))
 
 end SamplingBudgets
 
@@ -231,9 +346,9 @@ theorem eval_run_dh_typedPush_eq_of_nonempty {C : Finset (Fin 2)} (hC : C.Nonemp
     (TypedPush.run (ucTypedPushSystem (dhReal F gen) A C Z κ) aux fuel₁).eval =
       (TypedPush.run (ucTypedPushSystem (fkeGroup F gen).toProtocol (compSim (dhSim F) A) C Z κ)
         aux fuel₂).eval := by
-  rw [TypedPush.eval_run_ucTypedPushSystem (dhReal F gen) A C Z κ aux hZ hA hfuel₁,
-    TypedPush.eval_run_ucTypedPushSystem (fkeGroup F gen).toProtocol (compSim (dhSim F) A) C Z κ
-      aux hZ ((hA.comp (isExtQueryBounded_dhSim F κ C)).mono (Nat.mul_comm _ _).le) hfuel₂,
+  rw [TypedPush.eval_run_ucTypedPushSystem _ A C Z κ aux hZ hA hfuel₁,
+    TypedPush.eval_run_ucTypedPushSystem _ (compSim (dhSim F) A) C Z κ aux hZ
+      ((hA.comp (isExtQueryBounded_dhSim F κ C)).mono (Nat.mul_comm _ _).le) hfuel₂,
     eval_exec_dh_eq_of_nonempty F gen A hC Z κ aux]
 
 end ConcreteSecurity
@@ -293,11 +408,11 @@ theorem dh_typedPush_dummy_close_of_ddh
             (fun κ z => TypedPush.exec
               (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) C Z κ) z (fuel κ z)) := by
   have hw := dhDummyWitness_of_ddh F descDecoder gen hddh
-  refine ⟨hw.eligible.1, fun C Z hZ _ _ hZb hfuel => ?_⟩
-  exact TypedPush.typedPush_of_close (hw.close C Z (dhSource_tests_dummy F descDecoder C hZ)) hZb
+  exact ⟨hw.eligible.1, fun C Z hZ _ _ hZb hfuel => TypedPush.typedPush_of_close
+    (hw.close C Z (dhSource_tests_dummy F descDecoder C hZ)) hZb
     (fun _ => Machine.isExtQueryBounded_id _) (fun κ => isExtQueryBounded_dhSim F κ C)
     (fun κ z => (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1).trans (hfuel κ z))
-    hfuel
+    hfuel⟩
 
 /-- **Execution-capped embedded `TypedPush` DHKE realization against `dummyAdversary`.** Under
 `hgen` and DDH, every `dhExecCutSource` tester `(C, Z)` satisfies `dhExecCutTarget` and admits a
@@ -330,24 +445,18 @@ end Asymptotic
 /-! ### 5. Fuel-sharpness separations -/
 
 section Sharpness
-
 open TypedPush (UCEnvCont UCAdvState UCSched ucSysState ucEnvSig ucNodeSig ucAdvSig ucEnvComp
   ucAdvComp)
-
 section StepHelpers
-
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
   {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR} {κ f : ℕ}
-
 private abbrev Ready (ts : UCSched n In Out NetQ NetR AdvQ AdvR) : Prop :=
   ts.output = none ∧ ts.halted = ∅
-
 private abbrev RunNone (S : TypedPush.TypedSystem (ucEnvSig n In Out AdvQ AdvR)
     (ucNodeSig n In Out NetQ NetR AdvQ AdvR)) (f : ℕ)
     (ts : UCSched n In Out NetQ NetR AdvQ AdvR) (st : TypedPush.SystemState S) : Prop :=
   ((TypedPush.runFrom S f ts st).eval).map (fun x => x.1.output) = PMF.pure none
-
 variable {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
   {sE : Option (UCEnvCont n In Out AdvQ AdvR)}
   {sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State} {sP : (π κ C).State}
@@ -465,31 +574,27 @@ private theorem runNone_dhSim_duplex {F : DecodablePrimeOrderGroupFamily}
   obtain rfl := fkeGroup_backdoor_support F gen κ .status sP hy
   dsimp only [RunNone]
   rw [TypedPush.runFrom_succ_node _ f hr2.1 ht2 (by simp [hr2.2]), ProbComp.eval_bind, PMF.map_bind]
-  let k : DhExps → ProbOracleComp (netSpec KeGroupNetQ (KeGroupNetR F))
-      (DhRealR F × DhSimState) := fun e =>
-    let r := DuplexState.routed (fun _ _ => true) {0} a
-      (dhSyncAuth F {0} ⟨sP.desc, sP.ke.req0, sP.ke.req1⟩ e { auth with secParam := κ })
-    dhCallBackdoors F (dhFlushBackdoor F {0} sP.desc e r.2) >>= fun _ =>
-      pure (.inr (.inr r.1), { exps := some e, auth := r.2 })
-  have heq : (TypedPush.ucAdvAction (AdvQ := DhRealQ) <$>
-      advance (ProbOracleComp.sample (dhResolveExps F κ sP.desc ox) >>= k)).eval =
-      (dhResolveExps F κ sP.desc ox).eval.bind fun e =>
-        (TypedPush.ucAdvAction (AdvQ := DhRealQ) <$> advance (dhCallBackdoors F (qs e) >>= fun _ =>
-          pure ((Sum.inr (Sum.inr rep) : DhRealR F),
-            ({ exps := some e, auth := auth' } : DhSimState)))).eval := by
+  have heq : (TypedPush.ucAdvAction (AdvQ := DhRealQ) <$> advance (ProbOracleComp.sample
+      (dhResolveExps F κ sP.desc ox) >>= fun e =>
+        let r := DuplexState.routed (fun _ _ => true) {0} a (dhSyncAuth F {0}
+          ⟨sP.desc, sP.ke.req0, sP.ke.req1⟩ e { auth with secParam := κ })
+        dhCallBackdoors F (dhFlushBackdoor F {0} sP.desc e r.2) >>= fun _ =>
+          pure (.inr (.inr r.1), { exps := some e, auth := r.2 }))).eval =
+      (dhResolveExps F κ sP.desc ox).eval.bind fun e => (TypedPush.ucAdvAction (AdvQ := DhRealQ) <$>
+        advance (dhCallBackdoors F (qs e) >>= fun _ => pure ((Sum.inr (Sum.inr rep) : DhRealR F),
+          ({ exps := some e, auth := auth' } : DhSimState)))).eval := by
     rw [advance_sample_bind, map_bind, ProbComp.eval_bind]
     refine congrArg _ (funext fun e => ?_)
     have hsync : dhSyncAuth F {0} ⟨sP.desc, sP.ke.req0, sP.ke.req1⟩ e
         { auth with secParam := κ } = { auth with secParam := κ } := by simp [dhSyncAuth, hreq1]
-    simp only [k, hsync, hstep, hflush e]
+    simp only [hsync, hstep, hflush e]
   refine PMF.bind_eq_pure_of_forall_mem_support fun x hx => ?_
   obtain ⟨e, -, hx'⟩ := (PMF.mem_support_bind_iff _ _ x).mp
     (Eq.mp (congrArg (fun m => x ∈ m.support) heq) hx)
-  exact (congrArg (fun st =>
-      ((TypedPush.runFrom (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0} Z κ) f
-        (ts2.stepNode (TypedPush.ucWiring _ _ _ _ _ _ _) .adv x.1) st).eval).map
-          (fun r => r.1.output))
-    (TypedPush.ucSysState_updateAdv _ _ _ _ _ _ _ x.2 sP)).trans (hnext e ts2 x hr2 hx')
+  exact (congrArg (fun st => ((TypedPush.runFrom (ucTypedPushSystem (fkeGroup F gen).toProtocol
+    (dhSim F) {0} Z κ) f (ts2.stepNode (TypedPush.ucWiring _ _ _ _ _ _ _) .adv x.1) st).eval).map
+      (fun r => r.1.output)) (TypedPush.ucSysState_updateAdv _ _ _ _ _ _ _ x.2 sP)).trans
+    (hnext e ts2 x hr2 hx')
 
 private theorem runNone_dhSim_release_loop (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
@@ -546,10 +651,9 @@ theorem eval_run_fkeGroup_dhSim_corruptRelease_timeout (F : DecodablePrimeOrderG
     (auth' := { secParam := κ, slot0 := { msg := some w, released := false } })
     (qs := fun _ => []) ⟨rfl, rfl⟩ rfl rfl rfl
     (by simp [DuplexState.routed, routedPure, DuplexState.input, AuthSlot.submit])
-    (fun _ => by simp [dhFlushBackdoor]) fun e _ x hr1 hx => ?_
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
-  exact runNone_dhSim_release_loop F gen (dhCorruptReleaseEnv F w m) w κ z m _ _ _ e false _
-    hr1 rfl (hw d hd) rfl
+    (fun _ => by simp [dhFlushBackdoor]) fun e _ x hr1 hx =>
+    (PMF.mem_support_pure_iff _ _).mp hx ▸ runNone_dhSim_release_loop F gen
+      (dhCorruptReleaseEnv F w m) w κ z m _ _ _ e false _ hr1 rfl (hw d hd) rfl
 
 /-- **Equal-fuel timeout separation for DHKE (`C = {0}`):** despite pull-model advantage `0`, for
 every `m` and `ucPullBridgeFuel (m + 1) 1 ≤ fuel ≤ 4 + 8 * m` (nonempty for `m ≥ 1`),
@@ -573,11 +677,9 @@ theorem advantage_dh_typedPush_corruptRelease_eq_one (F : DecodablePrimeOrderGro
       PMF.pure true := by
     intro k
     induction k with
-    | zero =>
-      intro s
-      simp only [TypedPush.repeatPushProbeEnv, Machine.runFrom_pure, Machine.closeEval_pure,
-        PMF.pure_map]
-    | succ k ih =>
+    | zero => exact fun _ => by simp only [TypedPush.repeatPushProbeEnv, Machine.runFrom_pure,
+        Machine.closeEval_pure, PMF.pure_map]
+    | succ _ ih =>
       intro s
       dsimp only [TypedPush.repeatPushProbeEnv, queryAdv]
       rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
@@ -586,8 +688,8 @@ theorem advantage_dh_typedPush_corruptRelease_eq_one (F : DecodablePrimeOrderGro
       (dummyAdversary 2 DhRealQ (DhRealR F)) {0} (dhCorruptReleaseEnv F w m) κ) z fuel).eval =
       PMF.pure (some true) := by
     rw [TypedPush.eval_run_ucTypedPushSystem _ (dummyAdversary 2 DhRealQ (DhRealR F)) {0} _ κ z
-      (extBounded_of_total hZ) (Machine.isExtQueryBounded_id _) hlo,
-      exec, Machine.eval_run_eq_bind_closeEval]
+      (extBounded_of_total hZ) (Machine.isExtQueryBounded_id _) hlo, exec,
+      Machine.eval_run_eq_bind_closeEval]
     refine (congrArg (PMF.map some) (PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_)).trans
       (PMF.pure_map _ _)
     dsimp only [dhCorruptReleaseEnv, queryAdv]
@@ -597,101 +699,5 @@ theorem advantage_dh_typedPush_corruptRelease_eq_one (F : DecodablePrimeOrderGro
     (eval_run_fkeGroup_dhSim_corruptRelease_timeout F gen w m κ z hw hhi)
 
 end Sharpness
-
-/-! ### 6. Closed non-vacuity and sharpness witnesses -/
-
-section Witnesses
-
-/-- Schnorr group of order `11` in `(ZMod 23)ˣ` (sanity witness; constant setup fails DDH). -/
-@[expose] noncomputable def dhD23 : schnorrDecodableGroups.Desc :=
-  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
-
-/-- Singleton `Unit`-indexed restriction of `schnorrDecodableGroups` to `dhD23` (witnesses uniform
-`orderBits = 4` and `Decoder.unit`; DDH is false on this fixed group). -/
-@[expose] noncomputable def dhD23Family : DecodablePrimeOrderGroupFamily :=
-  let S := schnorrDecodableGroups
-  have c {α} {e : α ↪ List Bool} : ComputableInPolyTime (fun _ => dhD23) e S.encDesc :=
-    .const dhD23
-  { Desc := Unit, encDesc := encUnit, order := fun _ => 11, prime_order := fun _ => by decide
-    Carrier := fun _ => S.Carrier dhD23, addCommGroup := fun _ => S.addCommGroup dhD23
-    module := fun _ => S.module dhD23, generator := fun _ => S.generator dhD23
-    card_carrier := fun _ => S.card_carrier dhD23
-    generator_ne_zero := fun _ => S.generator_ne_zero _
-    encode := fun _ => S.encode dhD23, encode_injective := fun _ => S.encode_injective dhD23
-    add := fun p => S.add (dhD23, p.2), add_encode := fun _ => S.add_encode dhD23
-    smul := fun p => S.smul (dhD23, p.2), smul_encode := fun _ => S.smul_encode dhD23
-    computableInPolyTime_order := .const 11, computableInPolyTime_generator := .const _
-    computableInPolyTime_add := S.computableInPolyTime_add.comp (c.prod (by fun_prop))
-    computableInPolyTime_smul := S.computableInPolyTime_smul.comp (c.prod (by fun_prop))
-    decode := fun _ => S.decode dhD23, decode_encode := fun _ => S.decode_encode dhD23
-    encode_eq_of_decode_eq_some := S.encode_eq_of_decode_eq_some
-    computableInPolyTime_isElem := S.computableInPolyTime_isElem.comp (c.prod (by fun_prop)) }
-
-/-- Closed witness on `dhD23Family` (`orderBits = 4`, `Decoder.unit`): `dhSource` dummy eligibility,
-sampling budgets, zero-timeout completion, and corrupted equality at `κ = 2`, `C = {0}`. -/
-private example :
-    let gen : ℕ → ProbComp dhD23Family.Desc := fun _ => pure ()
-    let A := dummyAdversary 2 DhRealQ (DhRealR dhD23Family)
-    let Z : Environment 2 KeGroupInput (dhD23Family.Desc ⊕ List Bool) DhRealQ
-        (DhRealR dhD23Family) :=
-      TypedPush.repeatPushProbeEnv (.inr (.inl ())) 1
-    let rR := TypedPush.run (ucTypedPushSystem (dhReal dhD23Family gen) A {0} Z 2) [] 5
-    let rI := TypedPush.run (ucTypedPushSystem (fkeGroup dhD23Family gen).toProtocol
-      (compSim (dhSim dhD23Family) A) {0} Z 2) [] 9
-    (dhSource dhD23Family Decoder.unit (dhRealNetPort dhD23Family Decoder.unit)).Eligible
-        (dhRealNetPort dhD23Family Decoder.unit) A ∧
-      rR.IsQueryBounded 73 ∧ rI.IsQueryBounded 311 ∧
-      (rR.eval none = 0 ∧ rI.eval none = 0) ∧ rR.eval = rI.eval := by
-  intro gen A Z
-  dsimp only
-  have hord : ∀ d : dhD23Family.Desc, (Encoding.encNat (dhD23Family.order d)).length ≤ 4 :=
-    fun _ => show (Encoding.encNat 11).length ≤ 4 by decide
-  have hA : (A 2 {0}).IsBounded 1 := by
-    simpa only [Polynomial.eval_one] using
-      dummyAdversary_polyBounded 2 DhRealQ (DhRealR dhD23Family) 2 {0}
-  have hZ : OracleComp.IsQueryBounded (Z 2 []) 1 :=
-    TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 2 []
-  have hgen : (gen 2).IsQueryBounded 0 := .pure () 0
-  have hAe : (A 2 {0}).IsExtQueryBounded 1 := hA.isExtQueryBounded
-  exact ⟨dhSource_eligible_dummy dhD23Family Decoder.unit,
-    (isQueryBounded_run_dhReal_typedPush dhD23Family hgen (fun d _ => hord d) hA hZ 5).mono
-      (by decide),
-    (isQueryBounded_run_fkeGroup_dhSim_typedPush dhD23Family hgen hord hA hZ 9).mono (by decide),
-    dh_typedPush_none_eq_zero dhD23Family gen A Z 2 [] {0} (extBounded_of_total hZ) hAe
-      (by decide) (by decide),
-    eval_run_dh_typedPush_eq_of_nonempty dhD23Family gen A Z 2 [] (Finset.singleton_nonempty 0)
-      (extBounded_of_total hZ) hAe (by decide) (by decide)⟩
-
-/-- Closed witness on `schnorrDecodableGroups` at `dhD23`: exact `ucPullBridgeFuel 2 1 = 9`
-threshold and equal-fuel corrupted-party separation at `fuel = 9` (`m = 1`) and `19` (`m = 2`). -/
-private example :
-    let F := schnorrDecodableGroups
-    let gen : ℕ → ProbComp F.Desc := fun _ => pure dhD23
-    let w := F.encode dhD23 (F.generator dhD23)
-    let A := dummyAdversary 2 DhRealQ (DhRealR F)
-    (TypedPush.run (ucTypedPushSystem (dhReal F gen) A ∅
-      (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 2) 0) [] 8).eval = PMF.pure none ∧
-    (TypedPush.run (ucTypedPushSystem (dhReal F gen) A ∅
-      (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 2) 0) [] 9).eval = PMF.pure (some true) ∧
-    Game.advantage (TypedPush.exec (ucTypedPushSystem (dhReal F gen) A {0}
-        (dhCorruptReleaseEnv F w 1) 0) [] 9).eval
-      (TypedPush.exec (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0}
-        (dhCorruptReleaseEnv F w 1) 0) [] 9).eval = 1 ∧
-    Game.advantage (TypedPush.exec (ucTypedPushSystem (dhReal F gen) A {0}
-        (dhCorruptReleaseEnv F w 2) 0) [] (ucPullBridgeFuel 3 2)).eval
-      (TypedPush.exec (ucTypedPushSystem (fkeGroup F gen).toProtocol (dhSim F) {0}
-        (dhCorruptReleaseEnv F w 2) 0) [] (ucPullBridgeFuel 3 2)).eval = 1 := by
-  have hw : ∀ d ∈ (pure dhD23 : ProbComp schnorrDecodableGroups.Desc).eval.support,
-      schnorrDecodableGroups.isElem (d, schnorrDecodableGroups.encode dhD23
-        (schnorrDecodableGroups.generator dhD23)) = true := fun d hd => by
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
-    subst hd
-    exact schnorrDecodableGroups.isElem_encode dhD23 _
-  exact ⟨(TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).1 8 (by decide),
-    (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).2 9 (by decide),
-    advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 1 0 [] hw (by decide) (by decide),
-    advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 2 0 [] hw (by decide) (by decide)⟩
-
-end Witnesses
 
 end Cslib.Crypto.Protocols.UC

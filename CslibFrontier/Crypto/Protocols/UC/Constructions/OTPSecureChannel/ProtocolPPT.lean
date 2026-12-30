@@ -266,8 +266,8 @@ private theorem isOraclePPTOn_padProtocol_party :
   have hrecv : ComputableInPolyTime (fun ((k, r), c) =>
       r.elim none fun kv => c.elim none fun ct => some (P.unmask k kv ct))
       (encProd (encProd encUnary keParty.reply) authPartyPort.reply) smtParty.reply := by
-    have hu := hunmask
-    dsimp only at hu
+    have _ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => P.unmask p.1 p.2.1 p.2.2)
+        (encProd encUnary (encProd encBits encBits)) encBits := hunmask
     realize_ppt
   have hcall j q := isOraclePPTOn_hetPartyCall j (q := fun _ : X => q) (const q) hlim
   have hcond := (by realize_ppt : ComputableInPolyTime (fun s : PadState =>
