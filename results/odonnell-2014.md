@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 96 | 0 | 22 | 0 | 18 | **70.6%** | 64.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 179 | 7 | 48 | 0 | 66 | **62.0%** | 60.2% |
 | Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 151 | 7 | 28 | 1 | 138 | **48.6%** | 35.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **468** | **14** | **108** | **1** | **236** | **58.3%** | **46.3%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 152 | 7 | 28 | 1 | 137 | **48.9%** | 36.1% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **469** | **14** | **108** | **1** | **235** | **58.4%** | **46.4%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 54 | 3 | 2 | 0 | 8 | **85.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 47 | 4 | 6 | 1 | 19 | **66.2%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 48 | 4 | 6 | 1 | 18 | **67.5%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **57 covered** (85.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **51 covered** (66.2% of formalizable; 47 direct, 4 source corrected), 6 partial, 1 source issue, 19 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **52 covered** (67.5% of formalizable; 48 direct, 4 source corrected), 6 partial, 1 source issue, 18 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -576,7 +576,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **51 covered** (66.2% of fo
 | Ex. 6.16, Prove Proposition 6.27 | Exercise | 165 | **Not reusable.** Proof-completion exercise duplicating Proposition 6.27 with no separate reusable statement. |
 | Ex. 6.17, Dual bent function 2^{n/2} f̂ | Exercise | 165 | **Covered.** `Cslib.BitString.bentDual`, `Cslib.BitString.IsBent.signVal_bentDual`, `Cslib.BitString.IsBent.fourierCoeff_signVal_bentDual`, `Cslib.BitString.IsBent.isBent_bentDual`, and `Cslib.BitString.IsBent.bentDual_bentDual` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`), and `Cslib.BooleanAnalysis.DicksonBent.bentDual` with `Cslib.BooleanAnalysis.DicksonBent.isBent_bentDual_and_involutive` in [DicksonSloaneBerlekampAndBent/BentDuality.lean](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/BentDuality.lean). |
 | Ex. 6.18, Generalized Maiorana–McFarland bent functions IP_{2n}(x, π(y)) g(y) | Exercise | 165 | **Covered.** `Cslib.BitString.isBent_maioranaMcFarland` and `Cslib.BitString.isBent_dotProduct_perm_xor` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`), and `Cslib.BooleanAnalysis.DicksonBent.isBent_and_dual_maioranaMcFarland` in [DicksonSloaneBerlekampAndBent/MaioranaMcFarland.lean](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/MaioranaMcFarland.lean). |
-| Ex. 6.19, Dickson's Theorem characterization of quadratic bent functions | Exercise | 165 | **Not located.** Rank characterization of quadratic bent functions is not located. |
+| Ex. 6.19, Dickson's Theorem characterization of quadratic bent functions | Exercise | 165 | **Covered.** `Cslib.BooleanAnalysis.DicksonBent.HasDicksonRank`, `Cslib.BooleanAnalysis.DicksonBent.two_mul_add_finrank_polarRadical_of_hasDicksonRank`, `Cslib.BooleanAnalysis.DicksonBent.existsUnique_hasDicksonRank`, `Cslib.BooleanAnalysis.DicksonBent.isBent_innerProdZMod2`, and `Cslib.BooleanAnalysis.DicksonBent.quadratic_isBent_tfae` in [QuadraticBentEquiv.lean](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/QuadraticBentEquiv.lean) (registered `odonnell-quadratic-bent-equiv`), built on `existsUnique_dicksonNormalForm` and `quadratic_boolWalshSum_spectrum` in [DicksonClassification.lean](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/DicksonClassification.lean). |
 | Ex. 6.20, Elementary rank computation of the complete quadratic function | Exercise | 166 | **Not located.** Inductive quadratic decomposition of `∑_{i<j} x_i x_j` is not located. |
 | Ex. 6.21, Exact Fourier expansion and exponential regularity of mod_3 | Exercise | 166 | **Covered.** `Cslib.BitString.mod3`, `Cslib.BitString.bitVal_mod3_eq_sum`, `Cslib.BitString.fourierCoeff_bitVal_mod3_empty`, `Cslib.BitString.fourierCoeff_bitVal_mod3_of_nonempty`, and `Cslib.BitString.isFourierRegular_bitVal_mod3` in [ModThree.lean](../CslibFrontier/Foundations/BooleanAnalysis/ModThree.lean) (registered `odonnell-mod3-fourier-regularity`). |
 | Ex. 6.22, Individual bit evaluation in poly(ℓ) time for Theorem 6.30 | Exercise | 166 | **Not located.** Certified `poly(ℓ)` bit-access algorithm for AGHP powering is not located. |
