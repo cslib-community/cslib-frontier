@@ -37,8 +37,20 @@ register_result "vadhan2016-multiparty-cdp" where
     Cslib.Privacy.exists_perfectSemiHonestPrivate_ot12_broadcast,
     Cslib.Privacy.clampedDiscreteLaplaceCount_error_le
   ]
-  review := .recorded
-  reviewNote := "Pending independent non-author separate-context 6-point primary-source audit."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source audit by \
+    tholop-source-vadhan-mpc-cdp at commit d1cd43e2c3e1b4c5a1f3dfc77aef39241f13a03e (meaning hash \
+    7c146ed3b64c2618; not human review): 6/6 SOURCE PASS against Salil Vadhan, The Complexity of \
+    Differential Privacy (August 9, 2016 tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §9.1 Definition 9.1 \
+    (printed p. 73 / PDF p. 74), §10.1 Definition 10.1 (printed p. 78 / PDF p. 79), and §10.2 \
+    Theorem 10.2 and counting-query / inner-product accuracy corollary (printed pp. 78–79 / PDF \
+    pp. 79–80); verified all 11 registered theorems/corollaries, opened \
+    ComputationallyDifferentiallyPrivate / PartyAdjacent / PerfectSemiHonestPrivateProper / \
+    IsOraclePPT / CoalitionSimulator.Family.IsPPT / discreteLaplace / delimit_append_inj \
+    definitions, model disclosures, standard-3 axioms [propext, Classical.choice, Quot.sound], \
+    and all 3 inline non-vacuous positive and falsification witnesses; full audit report embedded \
+    in PR body."
   scope := "Formalizes multiparty computational ε-differential privacy (MultipartyCompDP) and the \
     semi-honest MPC reduction of Vadhan2016 §10.2 Theorem 10.2 (printed pp. 78–79 / PDF \
     pp. 79–80) together with its O(1 / (ε n)) counting-query and normalized inner-product \
