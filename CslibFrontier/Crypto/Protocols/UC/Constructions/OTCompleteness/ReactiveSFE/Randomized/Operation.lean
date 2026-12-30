@@ -239,7 +239,8 @@ theorem closeEval_reactiveRand_real_handle (cfg : ReactiveSFEParams) (wRand : �
           ((PMF.pure_map _ _).trans ?_)
         cases x with
         | query r =>
-          simp [ReactiveRandOp.ofQuery, hi, ReactiveRandOp.realStep, onInput_query_snd]
+          simp only [ReactiveRandOp.ofQuery, hi, ↓reduceIte, ReactiveRandOp.realStep, PMF.pure_map,
+            onInput_query_snd]
           rfl
         | input r y =>
           by_cases hy : y.length = cfg.wIn κ + wRand κ
