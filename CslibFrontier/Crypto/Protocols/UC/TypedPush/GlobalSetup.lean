@@ -104,21 +104,6 @@ private theorem machine_runFrom_query_bind {ιI ιE : Type} {I : ιI → Type} {
   change M.runFrom (ProbOracleComp.query q >>= cont) s = _
   rw [Machine.runFrom_bind, Machine.runFrom_query]
 
-private theorem routeCorrupt_extBound {n : ℕ} {In Out NetQ NetR ιG : Type} {GSpec : ιG → Type}
-    (C : Finset (Fin n)) {M : Machine GSpec (UC.protocolSpec n In Out NetQ NetR)} {tP : ℕ}
-    (hM : ∀ q s, ProbOracleComp.IsQueryBounded ((M.handle q).run s) tP)
-    (q : (Fin n × In) ⊕ UC.RoutedNetQ n In NetQ) (s : M.State) :
-    ProbOracleComp.IsQueryBounded (((UC.routeCorrupt C M).handle q).run s) tP := by
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | q)
-  · rw [UC.routeCorrupt_handle_inl]
-    split_ifs <;> first | exact .pure _ tP | exact hM (.inl (i, x)) s
-  · rw [UC.routeCorrupt_handle_inr_inl]
-    split_ifs <;>
-      first | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hM (.inl (i, x)) s)
-            | exact .pure _ tP
-  · rw [UC.routeCorrupt_handle_inr_inr]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hM (.inr q) s)
-
 section BridgeProof
 
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR ιG : Type} {GSpec : ιG → Type}
@@ -395,7 +380,8 @@ private theorem runGAdvStep_eq {sub : UCGAdvComp A C κ}
         refine runGProtoStep_eq .netReply ucGProtoNetAction .waitingNet (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ _ => dite_eq_left rfl) (f := f - 1)
           (ts := ts.stepNode (ucGWiring ..) .adv (.emit .netQuery rq))
-          (rem := 1 + (2 * b' * (tP + 1) + 1 + rem)) (routeCorrupt_extBound C hP (.inr rq) sP)
+          (rem := 1 + (2 * b' * (tP + 1) + 1 + rem))
+          (UC.isCostBounded_routeCorrupt C hP (.inr rq) sP)
           (fun rr _ _ _ _ ho' hh' hf' => ?_) ho hh (Nat.le_sub_of_add_le (by nlinarith))
         exact runG_enter_node (by omega) ho' hh' rfl rfl (ih rr (hk rr) ho' hh' (by omega))
       · rw [runGAdvPull_query_g, Machine.closeProgram_bind, bind_assoc]
@@ -475,7 +461,7 @@ private theorem runGEnvStep_eq
           (fun _ _ => rfl) (fun _ _ _ => dite_eq_left rfl) (f := f - 1)
           (ts := ts.stepEnv (ucGWiring n In Out NetQ NetR AdvQ AdvR GSpec) (.emit .partyQuery p))
           (rem := 1 + 2 * b' * (max tP (tA * (tP + 1)) + 1))
-          (routeCorrupt_extBound C hP (.inl p) sP)
+          (UC.isCostBounded_routeCorrupt C hP (.inl p) sP)
           (fun o _ _ _ _ ho' hh' hf' => ?_) ho hh (Nat.le_sub_of_add_le (by nlinarith))
         exact runG_enter_env (by omega) ho' rfl rfl (ih o (hk o) ho' hh' (by omega))
       · rw [gExecMachine_handle_adv qA sA sP sG, Machine.closeProgram_map, bind_map_left]

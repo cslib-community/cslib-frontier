@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.SubBurstSim
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
@@ -712,21 +713,6 @@ theorem isBounded_ucGSetupComp {G : UC.GlobalSetup GSpec} {κ tG : ℕ} (hG : (G
     simp only [ucGSetupComp, bind_pure_comp, OracleComp.isCostBounded_map_iff]
     exact Machine.isQueryBounded_closeProgram (hG.2 g sG)⟩
 
-private theorem routeCorrupt_extQueryBounded (C : Finset (Fin n))
-    {M : Machine GSpec (UC.protocolSpec n In Out NetQ NetR)} {tP : ℕ}
-    (hM : ∀ q s, ProbOracleComp.IsQueryBounded ((M.handle q).run s) tP)
-    (q : (Fin n × In) ⊕ UC.RoutedNetQ n In NetQ) (s : M.State) :
-    ProbOracleComp.IsQueryBounded (((UC.routeCorrupt C M).handle q).run s) tP := by
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | q)
-  · rw [UC.routeCorrupt_handle_inl]
-    split_ifs <;> first | exact .pure _ tP | exact hM (.inl (i, x)) s
-  · rw [UC.routeCorrupt_handle_inr_inl]
-    split_ifs
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hM (.inl (i, x)) s)
-    · exact .pure _ tP
-  · rw [UC.routeCorrupt_handle_inr_inr]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hM (.inr q) s)
-
 private theorem mem_support_map_advance {ι : Type} {spec : ι → Type} {α β : Type}
     {prog : ProbOracleComp spec α} {k : ℕ} (hp : ProbOracleComp.IsQueryBounded prog k)
     {act : UC.CompStep spec α → β} {y : β} (hy : y ∈ (act <$> UC.advance prog).eval.support) :
@@ -768,11 +754,11 @@ theorem cascadeBounded_ucGProtoComp (π : UC.GlobalProtocol n In Out NetQ NetR G
   · rcases inp with ⟨p, m⟩
     cases p <;> cases s <;> dsimp only [gPushProtoCascadeSpec] at hmem ⊢
     case partyQuery.idle sP =>
-      rcases mem_support_map_advance (routeCorrupt_extQueryBounded C hP (.inl m) sP) hmem with
+      rcases mem_support_map_advance (UC.isCostBounded_routeCorrupt C hP (.inl m) sP) hmem with
         ⟨⟨_, _⟩, h⟩ | ⟨_, _, h, _, hc⟩ <;> rcases Prod.mk.inj h with ⟨rfl, rfl⟩
       exacts [le_rfl, ⟨le_rfl, hc⟩]
     case netQuery.idle sP =>
-      rcases mem_support_map_advance (routeCorrupt_extQueryBounded C hP (.inr m) sP) hmem with
+      rcases mem_support_map_advance (UC.isCostBounded_routeCorrupt C hP (.inr m) sP) hmem with
         ⟨⟨_, _⟩, h⟩ | ⟨_, _, h, _, hc⟩ <;> rcases Prod.mk.inj h with ⟨rfl, rfl⟩
       exacts [le_rfl, ⟨le_rfl, hc⟩]
     case globalReply.waitingParty g cont | globalReply.waitingNet g cont =>
