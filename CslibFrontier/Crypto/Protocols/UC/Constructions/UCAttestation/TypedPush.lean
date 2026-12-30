@@ -24,7 +24,8 @@ Lifts the two-party (`Fin 2`), single-session, static-corruption, pull-based UC 
 quote-signing protocol `piPlatQuote S H` (realizing `fplatQuote.toProtocol` via
 `compSim (attestSim S H) A` over an idealized plaintext storage ledger) into the three-role
 pull-to-push embedding `UC.TypedPush.ucTypedPushSystem`. Original library results (no cited
-quantitative theorem; background: [Canetti2020], [BonehShoup2023], Pass–Shi–Tramèr EUROCRYPT 2017).
+quantitative theorem; background: [Canetti2020], [BonehShoup2023], Pass–Shi–Tramèr
+EUROCRYPT 2017).
 
 ## Model and scope
 
