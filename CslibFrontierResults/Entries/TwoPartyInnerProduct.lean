@@ -41,8 +41,22 @@ register_result "vadhan2016-two-party-inner-product" where
     Cslib.Privacy.MultipartyDifferentiallyPrivate.posteriorInput_hammingRatioBounded,
     Cslib.Privacy.MultipartyDifferentiallyPrivate.twoPartyUniformJoint_innerProduct_error_le
   ]
-  review := .recorded
-  reviewNote := ""
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author agent 6-point primary-source check (0 human \
+    reviews) by tholop-source-two-party-inner-product on 2026-12-30 at commit \
+    a3c0711a8ecf7849320f329f146fc6df4a40b6df (PR \
+    https://github.com/cslib-community/cslib-frontier/pull/24513) against Vadhan2016 \
+    (August 9, 2016 tutorial manuscript, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §9.3, Theorem 9.4, \
+    printed pp. 75–76 / PDF pp. 76–77): verified source locators, opened definitions \
+    (boolInnerProduct, normalizedInnerProduct, twoPartyInput, twoPartyInnerProductProtocol, \
+    HammingRatioBounded, and uniformInputTranscriptJoint, inputConsistencyMass, \
+    posteriorInput in Multiparty), all 6 primary theorems and 9 corollaries (including \
+    randomizedResponseSurveyLaw_innerProduct_error_ge_le for any p ≠ 1 / 2 and \
+    innerProduct_mod_dist_le without redundant hk), deviation disclosures, formulas, and \
+    4 non-vacuous concrete witnesses; McGregor–Mironov–Pitassi–Reingold–Talwar–Vadhan \
+    (2010) and Vazirani (1987) were not inspected directly and are omitted from sources; \
+    agent review is not human review."
   scope := "Synchronous finite-round interactive two-party broadcast protocols \
     (BroadcastProtocol (Fin 2) (Fin m → Bool) Rand Msg Out r) estimating the normalized \
     inner product IP(x, y) = ⟨x, y⟩ / m on {0, 1}^m × {0, 1}^m (where each party holds \
@@ -52,7 +66,10 @@ register_result "vadhan2016-two-party-inner-product" where
     exp ε / (exp ε + 1) and party 1 broadcasts noisy counts (⟨x̂, y⟩ + Z₁, |y| + Z₂) \
     with independent discreteLaplace (2 / ε) noise, proving exact (ε, 0)-multiparty DP \
     for all m : ℕ and ε > 0 \
-    (multipartyDifferentiallyPrivate_twoPartyInnerProductProtocol), \
+    (multipartyDifferentiallyPrivate_twoPartyInnerProductProtocol), Hoeffding \
+    concentration 2 exp(-2 m (2 p - 1)² α²) of the debiased randomized-response \
+    inner-product estimator for any coin bias p ≠ 1 / 2 \
+    (randomizedResponseSurveyLaw_innerProduct_error_ge_le), \
     explicit non-asymptotic exponential-tail accuracy \
     ((exp ε + 1) / (exp ε - 1)) · (√(log (4 / β) / (2 m)) + 4 log (8 / β) / (ε m)) for \
     all m ≠ 0, ε > 0, β > 0 (twoPartyInnerProductProtocol_outputLaw_error_gt_le), and \
