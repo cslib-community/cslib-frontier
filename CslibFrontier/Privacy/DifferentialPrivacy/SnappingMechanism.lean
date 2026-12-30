@@ -29,16 +29,24 @@ a compact-box error bound `|fpAdd w z - (w + z)| ≤ γ < Λ / 2` on `|w + z| �
 * `differentiallyPrivate_snappingMechanism`: exact pure
   `((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)`-differential privacy via affine cell
   change-of-variables, specializing to exact `Δ / σ` at `γ = 0`
-  (`differentiallyPrivate_snappingMechanism_exact`) and to IEEE-754 `k`-bit nearest-float addition
-  for `M + 1 < 2^k` (`differentiallyPrivate_snappingMechanism_binFloat`).
-* `snappingMechanism_accuracy`: unconditional tail bound
-  `Pr[|snap(x) - q x| > r + γ + Λ / 2] ≤ exp (-r / σ)` for `|q x| ≤ M Λ` and all `r : ℝ`.
+  (`differentiallyPrivate_snappingMechanism_exact`) and to IEEE-754 `k`-bit rounded-noise
+  floating-point addition `fun w z => roundFP (w + roundFP z)` for `3 * M + 3 < 2^k`
+  (`differentiallyPrivate_snappingMechanism_binFloat`).
+* `snappingMechanism_accuracy`: tail bound
+  `Pr[|snap(x) - q x| > r + γ + Λ / 2] ≤ exp (-r / σ)` for `|q x| ≤ M Λ` and every `r : ℝ`.
 
 **Scope and model disclosures:** Motivated by classical snapping mechanisms in the floating-point
-differential privacy literature, this is a library-original formulation over exact continuous
-`laplaceMeasure 0 σ` noise and a monotone compact-box approximate adder; it does not formalize
-finite-bit sampling of `ln(U)` or IEEE-754 hardware `Float` instructions, and does not claim
-numbered theorem correspondence to uninspected snapping-mechanism papers.
+differential privacy literature, this is a library-original formulation with three explicit
+deviations: classical snapping samples floating-point `λ ⊗ ln(U*)` noise, fixes `Λ` to the smallest
+power of `2` at least `λ`, and re-clamps the snapped output, whereas here the pre-rounding noise is
+exact continuous `laplaceMeasure 0 σ`, `Λ > 0` is arbitrary, and the integer grid index is clamped
+to `[-M, M]`. Note also that any approximate adder factoring through exact real addition `w + z`
+(such as `fun w z => roundFP (w + z)`) already achieves pure `(Δ / σ, 0)`-DP by deterministic
+post-processing of the clamped Laplace mechanism; the non-trivial regime addressed here is adders
+that do not factor through `w + z`, such as float-rounded noise followed by float addition
+`fun w z => roundFP (w + roundFP z)`. This module does not formalize finite-bit sampling of `ln(U)`
+or IEEE-754 hardware `Float` instructions, and does not claim numbered theorem correspondence to
+uninspected snapping-mechanism papers.
 
 ## Main definitions
 
@@ -52,13 +60,13 @@ numbered theorem correspondence to uninspected snapping-mechanism papers.
 
 * `Cslib.Privacy.snappingIdxPMF_apply`, `Cslib.Privacy.snappingIdxPMF_support_subset`,
   `Cslib.Privacy.snappingIdxPMF_apply_le`, `Cslib.Privacy.snappingPMF_eq_map`,
-  `Cslib.Privacy.snappingPMF_apply_mul`: mass, support, and pointwise ratio laws for the snapped
-  grid distribution.
+  `Cslib.Privacy.snappingPMF_apply_mul`, `Cslib.Privacy.snappingPMF_support_subset`: mass, support,
+  and pointwise ratio laws for the snapped grid distribution.
 * `Cslib.Privacy.differentiallyPrivate_snappingMechanism`,
   `Cslib.Privacy.differentiallyPrivate_snappingMechanism_exact`,
   `Cslib.Privacy.differentiallyPrivate_snappingMechanism_binFloat`: pure differential privacy under
-  monotone compact-box, exact, and `k`-bit binary floating-point addition.
-* `Cslib.Privacy.snappingMechanism_accuracy`: unconditional accuracy tail bound.
+  monotone compact-box, exact, and `k`-bit rounded-noise floating-point addition.
+* `Cslib.Privacy.snappingMechanism_accuracy`: accuracy tail bound for every `r : ℝ`.
 -/
 
 open MeasureTheory Set
@@ -183,6 +191,15 @@ theorem snappingPMF_apply_mul (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < 
   rw [snappingPMF_eq_map]
   exact Probability.PMF.map_apply_eq_of_unique _ rfl fun k' _ hk' => by
     exact_mod_cast mul_right_cancel₀ hΛ.ne' hk'
+
+/-- Support bound for `snappingPMF`: every output with nonzero mass lies on the finite uniform grid
+`{(k : ℝ) * Λ | -M ≤ k ≤ M}`. -/
+theorem snappingPMF_support_subset (M : ℕ) (Λ σ : ℝ) (hΛ : 0 < Λ) (hσ : 0 < σ)
+    (add : ℝ → ℝ) (hmono : Monotone add) :
+    (snappingPMF M Λ σ hΛ hσ add hmono).support ⊆
+      (fun k : ℤ => (k : ℝ) * Λ) '' (Finset.Icc (-(M : ℤ)) (M : ℤ) : Set ℤ) := by
+  rw [snappingPMF_eq_map, PMF.support_map]
+  exact Set.image_mono (snappingIdxPMF_support_subset M Λ σ hΛ hσ add hmono)
 
 /-- **Perturbed-grid clamped Laplace snapping mechanism** (`D → PMF ℝ`): clamps `q x` to
 `[-M Λ, M Λ]`, perturbs with `fpAdd` against `laplaceMeasure 0 σ`, and snaps to `{k Λ | -M ≤ k ≤
@@ -473,7 +490,7 @@ private theorem endpoint_shift_le {a b c x y Δ γ : ℝ}
 /-- Pointwise probability-ratio bound for `snappingIdxPMF` under a monotone approximate adder
 with compact-box error `≤ γ < Λ / 2`. -/
 theorem snappingIdxPMF_apply_le {M : ℕ} {Λ σ Δ γ x y : ℝ}
-    (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ0 : 0 ≤ γ) (hγ : 2 * γ < Λ)
+    (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ : 2 * γ < Λ)
     (hx : |x| ≤ M * Λ) (hy : |y| ≤ M * Λ) (hxy : |x - y| ≤ Δ)
     {fpAdd : ℝ → ℝ → ℝ} (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ)
@@ -481,6 +498,9 @@ theorem snappingIdxPMF_apply_le {M : ℕ} {Λ σ Δ γ x y : ℝ}
     snappingIdxPMF M Λ σ hΛ hσ (fpAdd x) (hmono x) k ≤
       ENNReal.ofReal (Real.exp ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ)))) *
         snappingIdxPMF M Λ σ hΛ hσ (fpAdd y) (hmono y) k := by
+  have hγ0 : 0 ≤ γ := (abs_nonneg _).trans
+    (herr 0 0 (by simpa using mul_nonneg (Nat.cast_nonneg M) hΛ.le)
+      (by simpa using mul_nonneg (by positivity : (0 : ℝ) ≤ (M : ℝ) + 1) hΛ.le))
   have hΔ : 0 ≤ Δ := (abs_nonneg _).trans hxy
   have hratio_ge : 1 ≤ (Λ + 2 * γ) / (Λ - 2 * γ) := (one_le_div (by linarith)).mpr (by linarith)
   have hexp_eq : Real.exp ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))) =
@@ -545,9 +565,12 @@ theorem snappingIdxPMF_apply_le {M : ℕ} {Λ σ Δ γ x y : ℝ}
 /-- **Pure differential privacy of the perturbed-grid clamped Laplace snapping mechanism**:
 for any monotone approximate adder `fpAdd` with compact-box error `≤ γ < Λ / 2` on
 `|w + z| ≤ (M + 1) Λ` and any query `q` of sensitivity `Δ`, `snappingMechanism` is pure
-`((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)`-differentially private. -/
+`((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)`-differentially private. Note that adders
+factoring through exact real addition `w + z` already attain `(Δ / σ, 0)`-DP by post-processing;
+this theorem covers general non-factoring monotone adders such as rounded-noise floating-point
+addition `fun w z => roundFP (w + roundFP z)`. -/
 theorem differentiallyPrivate_snappingMechanism {D : Type*} {Adj : D → D → Prop}
-    (M : ℕ) {Λ σ Δ γ : ℝ} (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ0 : 0 ≤ γ) (hγ : 2 * γ < Λ)
+    (M : ℕ) {Λ σ Δ γ : ℝ} (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ : 2 * γ < Λ)
     {fpAdd : ℝ → ℝ → ℝ} (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ)
     {q : D → ℝ} (hq : Sensitivity Adj q Δ) :
@@ -558,7 +581,7 @@ theorem differentiallyPrivate_snappingMechanism {D : Type*} {Adj : D → D → P
       ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))) 0 := by
     refine DifferentiallyPrivate.of_apply_le fun x y hxy k => ?_
     have hB : 0 ≤ (M : ℝ) * Λ := by positivity
-    exact snappingIdxPMF_apply_le hΛ hσ hγ0 hγ (clampReal_abs_le hB (q x))
+    exact snappingIdxPMF_apply_le hΛ hσ hγ (clampReal_abs_le hB (q x))
       (clampReal_abs_le hB (q y)) ((clampReal_sub_le (M * Λ) (q x) (q y)).trans (hq hxy))
       hmono herr k
   exact hidx.map (fun k : ℤ => (k : ℝ) * Λ)
@@ -570,59 +593,106 @@ theorem differentiallyPrivate_snappingMechanism_exact {D : Type*} {Adj : D → D
     DifferentiallyPrivate Adj
       (snappingMechanism M Λ σ hΛ hσ (· + ·) (fun _ _ _ h => add_le_add le_rfl h) q)
       (Δ / σ) 0 := by
-  have h := differentiallyPrivate_snappingMechanism M hΛ hσ le_rfl (by linarith)
+  have h := differentiallyPrivate_snappingMechanism M (γ := 0) hΛ hσ (by linarith)
     (fpAdd := (· + ·)) (fun _ _ _ h => add_le_add le_rfl h)
     (fun _ _ _ _ => by simp) hq
   simpa [div_self hΛ.ne'] using h
 
-/-- **IEEE-754 `k`-bit floating-point specialization of `snappingMechanism`**: for any nearest-float
-rounding operator `roundFP` (automatically monotone by `isNearestBinFloat_monotone`) and clamp
-bound `M + 1 < 2 ^ k`, snapping with `fpAdd x z := roundFP (x + z)` eliminates the precision-based
-attack and achieves pure `((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)`-DP with
-`γ = 2^{-(k + 1)} · (M + 1) · Λ`. -/
+private theorem binFloat_roundNoiseAdd_err {k M : ℕ} (hM : 3 * M + 3 < 2 ^ k) {Λ : ℝ} (hΛ : 0 < Λ)
+    {roundFP : ℝ → ℝ} (hround : ∀ t, IsNearestBinFloat k t (roundFP t))
+    {w z : ℝ} (hw : |w| ≤ M * Λ) (hbox : |w + z| ≤ (M + 1) * Λ) :
+    |roundFP (w + roundFP z) - (w + z)| ≤
+      (2 : ℝ) ^ (-(k + 1 : ℤ)) * ((3 * M + 3 : ℝ) * Λ) := by
+  set u : ℝ := (2 : ℝ) ^ (-(k + 1 : ℤ))
+  have hu0 : 0 ≤ u := by positivity
+  have hz : |z| ≤ (2 * M + 1 : ℝ) * Λ := by
+    have htri : |z| ≤ |w + z| + |w| := by
+      simpa [sub_eq_add_neg] using abs_sub (w + z) w
+    linarith
+  have hrz : |roundFP z - z| ≤ u * ((2 * M + 1 : ℝ) * Λ) :=
+    (abs_sub_le_unitRoundoff_mul (hround z)).trans (mul_le_mul_of_nonneg_left hz hu0)
+  have hsum : |w + roundFP z| ≤ ((M + 1 : ℝ) + u * (2 * M + 1 : ℝ)) * Λ := by
+    have htri : |w + roundFP z| ≤ |w + z| + |roundFP z - z| := by
+      rw [show w + roundFP z = (w + z) + (roundFP z - z) by ring]
+      exact abs_add_le _ _
+    linarith
+  have hrsum : |roundFP (w + roundFP z) - (w + roundFP z)| ≤
+      u * (((M + 1 : ℝ) + u * (2 * M + 1 : ℝ)) * Λ) :=
+    (abs_sub_le_unitRoundoff_mul (hround (w + roundFP z))).trans
+      (mul_le_mul_of_nonneg_left hsum hu0)
+  have hu_small : u * (2 * M + 1 : ℝ) ≤ 1 := by
+    have h2M : (2 * M + 1 : ℝ) ≤ (2 : ℝ) ^ (k + 1) := by
+      have hnat : 2 * M + 1 ≤ 2 ^ (k + 1) := by
+        have : 2 ^ k ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ k)
+        omega
+      exact_mod_cast hnat
+    have hpow : u * (2 : ℝ) ^ (k + 1) = 1 := by
+      dsimp only [u]
+      rw [show -(k + 1 : ℤ) = -((k + 1 : ℕ) : ℤ) by omega, zpow_neg, zpow_natCast]
+      field_simp
+    calc u * (2 * M + 1 : ℝ) ≤ u * (2 : ℝ) ^ (k + 1) :=
+          mul_le_mul_of_nonneg_left h2M hu0
+      _ = 1 := hpow
+  have htri_all : |roundFP (w + roundFP z) - (w + z)| ≤
+      |roundFP (w + roundFP z) - (w + roundFP z)| + |roundFP z - z| := by
+    rw [show roundFP (w + roundFP z) - (w + z) =
+      (roundFP (w + roundFP z) - (w + roundFP z)) + (roundFP z - z) by ring]
+    exact abs_add_le _ _
+  calc |roundFP (w + roundFP z) - (w + z)|
+      ≤ u * (((M + 1 : ℝ) + u * (2 * M + 1 : ℝ)) * Λ) + u * ((2 * M + 1 : ℝ) * Λ) := by
+          linarith
+    _ = u * (((3 * M + 2 : ℝ) + u * (2 * M + 1 : ℝ)) * Λ) := by ring
+    _ ≤ u * (((3 * M + 2 : ℝ) + 1) * Λ) := by gcongr
+    _ = u * ((3 * M + 3 : ℝ) * Λ) := by ring
+
+/-- **IEEE-754 `k`-bit rounded-noise floating-point specialization of `snappingMechanism`**: for any
+nearest-float rounding operator `roundFP` (automatically monotone by `isNearestBinFloat_monotone`)
+and clamp bound `3 * M + 3 < 2 ^ k`, snapping with the non-factoring floating-point adder
+`fpAdd w z := roundFP (w + roundFP z)` (rounding the noise sample to a `k`-bit float before
+floating-point addition, as in finite-precision additive-noise implementations) achieves pure
+`((Δ + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ)), 0)`-DP with `γ = 2^{-(k + 1)} · (3 M + 3) · Λ`.
+Unlike `fun w z => roundFP (w + z)`, this adder does not factor through exact real addition
+`w + z`, so post-processing of the exact Laplace mechanism does not apply. -/
 theorem differentiallyPrivate_snappingMechanism_binFloat {D : Type*} {Adj : D → D → Prop}
-    {k M : ℕ} (hM : M + 1 < 2 ^ k) {Λ σ Δ : ℝ} (hΛ : 0 < Λ) (hσ : 0 < σ)
+    {k M : ℕ} (hM : 3 * M + 3 < 2 ^ k) {Λ σ Δ : ℝ} (hΛ : 0 < Λ) (hσ : 0 < σ)
     {roundFP : ℝ → ℝ} (hround : ∀ t, IsNearestBinFloat k t (roundFP t))
     {q : D → ℝ} (hq : Sensitivity Adj q Δ) :
-    let γ : ℝ := (2 : ℝ) ^ (-(k + 1 : ℤ)) * ((M + 1 : ℝ) * Λ)
+    let γ : ℝ := (2 : ℝ) ^ (-(k + 1 : ℤ)) * ((3 * M + 3 : ℝ) * Λ)
     DifferentiallyPrivate Adj
-      (snappingMechanism M Λ σ hΛ hσ (fun w z => roundFP (w + z))
-        (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h => add_le_add le_rfl h) q)
+      (snappingMechanism M Λ σ hΛ hσ (fun w z => roundFP (w + roundFP z))
+        (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h =>
+          add_le_add le_rfl (isNearestBinFloat_monotone hround h)) q)
       ((Δ + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))) 0 := by
   intro γ
-  have hγ0 : 0 ≤ γ := by positivity
   have hγ : 2 * γ < Λ := by
-    have hM' : (M + 1 : ℝ) < (2 : ℝ) ^ k := by exact_mod_cast hM
+    have hM' : (3 * M + 3 : ℝ) < (2 : ℝ) ^ k := by exact_mod_cast hM
     have hpow : (2 : ℝ) * (2 : ℝ) ^ (-(k + 1 : ℤ)) * (2 : ℝ) ^ k = 1 := by
       rw [show -(k + 1 : ℤ) = -((k + 1 : ℕ) : ℤ) by omega, zpow_neg, zpow_natCast, pow_succ]
       field_simp
     have hpos2 : (0 : ℝ) < 2 * (2 : ℝ) ^ (-(k + 1 : ℤ)) := by positivity
-    calc 2 * γ = (2 * (2 : ℝ) ^ (-(k + 1 : ℤ)) * (M + 1 : ℝ)) * Λ := by
+    calc 2 * γ = (2 * (2 : ℝ) ^ (-(k + 1 : ℤ)) * (3 * M + 3 : ℝ)) * Λ := by
             dsimp only [γ]
             ring
       _ < (2 * (2 : ℝ) ^ (-(k + 1 : ℤ)) * (2 : ℝ) ^ k) * Λ := by gcongr
       _ = Λ := by rw [hpow, one_mul]
-  refine differentiallyPrivate_snappingMechanism M (Λ := Λ) (σ := σ) (Δ := Δ) (γ := γ)
-    hΛ hσ hγ0 hγ (fpAdd := fun w z => roundFP (w + z))
-    (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h => add_le_add le_rfl h)
-    (fun w z _ hbox => ?_) hq
-  calc |roundFP (w + z) - (w + z)|
-      ≤ (2 : ℝ) ^ (-(k + 1 : ℤ)) * |w + z| := abs_sub_le_unitRoundoff_mul (hround (w + z))
-    _ ≤ (2 : ℝ) ^ (-(k + 1 : ℤ)) * ((M + 1 : ℝ) * Λ) :=
-        mul_le_mul_of_nonneg_left hbox (by positivity)
+  exact differentiallyPrivate_snappingMechanism M (Λ := Λ) (σ := σ) (Δ := Δ) (γ := γ)
+    hΛ hσ hγ (fpAdd := fun w z => roundFP (w + roundFP z))
+    (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h =>
+      add_le_add le_rfl (isNearestBinFloat_monotone hround h))
+    (fun _ _ hw hbox => binFloat_roundNoiseAdd_err hM hΛ hround hw hbox) hq
 
 /-- **OpenDP `Measurement` for the perturbed-grid snapping mechanism**: maps `absDistMetric` to
 `pureDPMeasure` with `privacyMap d = (d + 2 γ) / σ + log ((Λ + 2 γ) / (Λ - 2 γ))`, composing
 directly with `approxTransformation` and `fpBoundedSumTransformation`. -/
 @[expose] noncomputable def snappingMeasurement (M : ℕ) (Λ σ γ : ℝ)
-    (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ0 : 0 ≤ γ) (hγ : 2 * γ < Λ)
+    (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ : 2 * γ < Λ)
     (fpAdd : ℝ → ℝ → ℝ) (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ) :
     Measurement (β := ℝ) Set.univ absDistMetric pureDPMeasure.toPrivacyMeasure where
   eval := snappingMechanism M Λ σ hΛ hσ fpAdd hmono _root_.id
   privacyMap d := (d + 2 * γ) / σ + Real.log ((Λ + 2 * γ) / (Λ - 2 * γ))
   privacy d x y _ _ hxy S := by
-    have hdp := differentiallyPrivate_snappingMechanism M hΛ hσ hγ0 hγ hmono herr
+    have hdp := differentiallyPrivate_snappingMechanism M hΛ hσ hγ hmono herr
       (Adj := fun a b : ℝ => |a - b| ≤ d) (q := _root_.id) fun _ _ h => h
     simpa only [add_zero] using hdp hxy S
 
@@ -684,17 +754,20 @@ private theorem snapIdx_abs_sub_le {M : ℕ} {Λ γ x z : ℝ} (hΛ : 0 < Λ) (h
         abs_of_nonpos (by linarith [(abs_le.mp hx).1])]
       linarith [neg_le_abs z]
 
-/-- **Unconditional accuracy tail bound for `snappingMechanism`**: for any clamped input
+/-- **Accuracy tail bound for `snappingMechanism` (for every `r : ℝ`)**: for any clamped input
 `|q x| ≤ M * Λ` and any threshold `r : ℝ`, the snapped output deviates from `q x` by more than
 `r + γ + Λ / 2` with probability at most `exp (-r / σ)`. -/
 theorem snappingMechanism_accuracy {D : Type*} (M : ℕ) {Λ σ γ : ℝ}
-    (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ0 : 0 ≤ γ) (hγ : 2 * γ < Λ)
+    (hΛ : 0 < Λ) (hσ : 0 < σ) (hγ : 2 * γ < Λ)
     {fpAdd : ℝ → ℝ → ℝ} (hmono : ∀ w, Monotone (fpAdd w))
     (herr : ∀ w z, |w| ≤ M * Λ → |w + z| ≤ (M + 1) * Λ → |fpAdd w z - (w + z)| ≤ γ)
     {q : D → ℝ} {x : D} (hx : |q x| ≤ M * Λ) (r : ℝ) :
     (snappingMechanism M Λ σ hΛ hσ fpAdd hmono q x).toOuterMeasure
         {y : ℝ | r + γ + Λ / 2 < |y - q x|} ≤
       ENNReal.ofReal (Real.exp (-r / σ)) := by
+  have hγ0 : 0 ≤ γ := (abs_nonneg _).trans
+    (herr 0 0 (by simpa using mul_nonneg (Nat.cast_nonneg M) hΛ.le)
+      (by simpa using mul_nonneg (by positivity : (0 : ℝ) ≤ (M : ℝ) + 1) hΛ.le))
   rcases le_total 0 r with hr | hr
   · have hsame : snappingMechanism M Λ σ hΛ hσ fpAdd hmono q x =
         snappingPMF M Λ σ hΛ hσ (fpAdd (q x)) (hmono (q x)) := by
@@ -742,22 +815,26 @@ end Snapping
 
 section Witnesses
 
-/-- Concrete non-vacuous witness of the IEEE-754 64-bit (`k = 52`) snapping mechanism (`M = 100`,
-`Λ = 1`, `σ = 1`) on the concrete `0`/`1` counting query, witnessing joint satisfiability of
-`IsNearestBinFloat 52` + `Monotone`, pure `ε`-DP with `ε < 2`, and non-trivial accuracy tail
+/-- Concrete non-vacuous witness of the IEEE-754 64-bit (`k = 52`) rounded-noise snapping mechanism
+(`M = 100`, `Λ = 1`, `σ = 1`, `fpAdd w z := roundFP (w + roundFP z)`) on the concrete `0`/`1`
+counting query, witnessing joint satisfiability of `IsNearestBinFloat 52` + `Monotone`, pure
+`ε`-DP with `ε < 1 + 1 / 1000`, and non-trivial accuracy tail
 `Pr[|Y - 0| > 5 + γ + 1 / 2] ≤ exp (-5) < 1`. -/
 private example :
-    let γ : ℝ := (2 : ℝ) ^ (-53 : ℤ) * 101
+    let γ : ℝ := (2 : ℝ) ^ (-53 : ℤ) * 303
     let q : Bool → ℝ := fun b => if b then 1 else 0
     ∃ (roundFP : ℝ → ℝ) (hround : ∀ t, IsNearestBinFloat 52 t (roundFP t)),
       let hmono := fun _ : ℝ =>
-        (isNearestBinFloat_monotone hround).comp fun _ _ h => add_le_add le_rfl h
+        (isNearestBinFloat_monotone hround).comp fun _ _ h =>
+          add_le_add le_rfl (isNearestBinFloat_monotone hround h)
       DifferentiallyPrivate (fun b₁ b₂ => b₁ ≠ b₂)
-        (snappingMechanism 100 1 1 zero_lt_one zero_lt_one (fun w z => roundFP (w + z)) hmono q)
+        (snappingMechanism 100 1 1 zero_lt_one zero_lt_one
+          (fun w z => roundFP (w + roundFP z)) hmono q)
         ((1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ))) 0 ∧
-      (1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ)) < 2 ∧
-      (snappingMechanism 100 1 1 zero_lt_one zero_lt_one (fun w z => roundFP (w + z)) hmono q
-        false).toOuterMeasure {y : ℝ | 5 + γ + 1 / 2 < |y - q false|} ≤
+      (1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ)) < 1 + 1 / 1000 ∧
+      (snappingMechanism 100 1 1 zero_lt_one zero_lt_one
+        (fun w z => roundFP (w + roundFP z)) hmono q false).toOuterMeasure
+        {y : ℝ | 5 + γ + 1 / 2 < |y - q false|} ≤
         ENNReal.ofReal (Real.exp (-5)) ∧
       ENNReal.ofReal (Real.exp (-5)) < 1 := by
   intro γ q
@@ -766,25 +843,24 @@ private example :
   have hq : Sensitivity (fun b₁ b₂ : Bool => b₁ ≠ b₂) q 1 := by
     intro b₁ b₂ _
     cases b₁ <;> cases b₂ <;> norm_num [q]
-  have hγ_eq : (2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ)) * (((100 : ℕ) + 1 : ℝ) * 1) = γ := by norm_num [γ]
+  have hγ_eq : (2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ)) * ((3 * (100 : ℕ) + 3 : ℝ) * 1) = γ := by
+    norm_num [γ]
   have hdp := differentiallyPrivate_snappingMechanism_binFloat (k := 52) (M := 100)
     (by norm_num) zero_lt_one zero_lt_one hround hq
   have hacc := snappingMechanism_accuracy (M := 100) (Λ := 1) (σ := 1) (γ := γ)
-    zero_lt_one zero_lt_one (by positivity) (by norm_num [γ])
-    (fpAdd := fun w z => bround (w + z))
-    (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h => add_le_add le_rfl h)
-    (fun w z _ hbox => by
-      have hbox' : |w + z| ≤ 101 := by
-        norm_num at hbox
-        exact hbox
-      calc |bround (w + z) - (w + z)|
-          ≤ (2 : ℝ) ^ (-53 : ℤ) * |w + z| := abs_sub_le_unitRoundoff_mul (hround (w + z))
-        _ ≤ (2 : ℝ) ^ (-53 : ℤ) * 101 := by gcongr)
+    zero_lt_one zero_lt_one (by norm_num [γ])
+    (fpAdd := fun w z => bround (w + bround z))
+    (fun _ => (isNearestBinFloat_monotone hround).comp fun _ _ h =>
+      add_le_add le_rfl (isNearestBinFloat_monotone hround h))
+    (fun w z hw hbox =>
+      (binFloat_roundNoiseAdd_err (k := 52) (M := 100) (by norm_num) zero_lt_one hround
+        hw hbox).trans_eq hγ_eq)
     (q := q) (x := false) (by norm_num [q]) 5
-  have hε_lt : (1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ)) < 2 := by
+  have hε_lt : (1 + 2 * γ) / 1 + Real.log ((1 + 2 * γ) / (1 - 2 * γ)) < 1 + 1 / 1000 := by
     have hlog : Real.log ((1 + 2 * γ) / (1 - 2 * γ)) ≤ (1 + 2 * γ) / (1 - 2 * γ) - 1 :=
       Real.log_le_sub_one_of_pos (by norm_num [γ])
-    have hnum : (1 + 2 * γ) / 1 + ((1 + 2 * γ) / (1 - 2 * γ) - 1) < 2 := by norm_num [γ]
+    have hnum : (1 + 2 * γ) / 1 + ((1 + 2 * γ) / (1 - 2 * γ) - 1) < 1 + 1 / 1000 := by
+      norm_num [γ]
     linarith
   refine ⟨bround, hround, ?_, hε_lt, by simpa using hacc,
     ENNReal.ofReal_lt_one.mpr (Real.exp_lt_one_iff.mpr (by norm_num))⟩

@@ -68,8 +68,11 @@ subnormals, signed zeros, `±∞`, and `NaN` (matching the explicit simplificati
 regime of [CasacubertaShoemateVadhanWagaman2022, §§2.5.1, 5.4, 6.5]). For Theorem 6.22(1) and
 Theorem 6.23(1), we prove both the unconditional exact recurrence bound `((1 + 2^{-(k+1)})^{n-1} -
 1) · n · max |L| |U|` from the p. 65 proof and the quadratic `n^2 / 2^{k+1}` (resp. `n^2 / 2^k`)
-simplification under the explicit range guard `n * (n - 1) ≤ 2 ^ (k + 1)` (necessary because
-`(1 + u)^{n-1} - 1` exceeds `n * u` for `n > 2^{k+1}`).
+simplification under the explicit range guard `n * (n - 1) ≤ 2 ^ (k + 1)`. This guard is a
+sufficient hypothesis for the quadratic simplification of the exact recurrence, tight up to a
+constant factor for that route (`(1 + u)^{n-1} - 1 ≤ n * u` already fails once
+`(n - 1)^2 ≳ 2^{k+2}`, covering `n ≲ 9.5 × 10^7` for IEEE-754 doubles `k = 52`); the printed
+unconditional statement is not formalized.
 
 ## Main definitions
 
@@ -153,14 +156,16 @@ matching [HaneyDesfontainesHartmanShresthaHay2022, Appendix A, p. 10]). -/
   IsBinFloat k r ∧ ∀ y, IsBinFloat k y → |r - x| ≤ |y - x|
 
 /-- A `k`-bit binary float `r` has an even least-significant mantissa bit (`0`, or an integer
-multiple of `2 · ulp(r)`). -/
+multiple of `2 · ulp(r)`). For `k = 0`, no nonzero float satisfies `HasEvenMantissa 0`. -/
 @[expose] def HasEvenMantissa (k : ℕ) (r : ℝ) : Prop :=
   r = 0 ∨ ∃ (e : ℤ) (z : ℤ),
     (2 : ℝ) ^ e ≤ |r| ∧ |r| < (2 : ℝ) ^ (e + 1) ∧ r = (2 * z : ℝ) * (2 : ℝ) ^ (e - k)
 
 /-- Ties-to-even banker's rounding predicate on `k`-bit binary floats
 [CasacubertaShoemateVadhanWagaman2022, Definition 2.33, p. 32]: `r` is a nearest float to `x`,
-and any tie with a distinct nearest float is broken in favor of an even mantissa. -/
+and any tie with a distinct nearest float is broken in favor of an even mantissa. Note that
+`exists_bankersRound` requires `1 ≤ k` because `HasEvenMantissa 0` has no nonzero witnesses at
+ties. -/
 @[expose] def IsBankersRound (k : ℕ) (x r : ℝ) : Prop :=
   IsNearestBinFloat k x r ∧ ∀ r', IsNearestBinFloat k x r' → r' ≠ r → HasEvenMantissa k r
 
@@ -1463,16 +1468,21 @@ end FloatSummation
 
 section Witnesses
 
-/-- Concrete non-vacuous witness of the Haney et al. (CCS 2022) precision-based attack on 64-bit
-IEEE-754 doubles (`k = 52`): adding noise supported on `2^{-54}` to a `0`/`1` counting query breaks
-both pure `(ε, 0)`-DP and approximate `(ε, 1 / 2)`-DP for every `ε : ℝ`. -/
-private example (roundFP : ℝ → ℝ) (hround : ∀ z, IsNearestBinFloat 52 z (roundFP z)) (ε : ℝ) :
-    ¬ DifferentiallyPrivate (fun b₁ b₂ : Bool => b₁ ≠ b₂)
-      (fun b => (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).map
-        (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε 0 ∧
-    ¬ DifferentiallyPrivate (fun b₁ b₂ : Bool => b₁ ≠ b₂)
-      (fun b => (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).map
-        (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε (ENNReal.ofReal (1 / 2)) := by
+/-- Concrete non-vacuous witness of the Haney et al. (2022) precision-based attack on 64-bit
+IEEE-754 doubles (`k = 52`): there exists a nearest-float rounding operator `roundFP` for which
+adding noise supported on `2^{-54}` to a `0`/`1` counting query breaks both pure `(ε, 0)`-DP and
+approximate `(ε, 1 / 2)`-DP for every `ε : ℝ`. -/
+private example :
+    ∃ roundFP : ℝ → ℝ, (∀ z, IsNearestBinFloat 52 z (roundFP z)) ∧ ∀ ε : ℝ,
+      ¬ DifferentiallyPrivate (fun b₁ b₂ : Bool => b₁ ≠ b₂)
+        (fun b => (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).map
+          (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε 0 ∧
+      ¬ DifferentiallyPrivate (fun b₁ b₂ : Bool => b₁ ≠ b₂)
+        (fun b => (PMF.pure ((2 : ℝ) ^ (-54 : ℤ))).map
+          (fun r => roundFP ((if b then (1 : ℝ) else 0) + r))) ε (ENNReal.ofReal (1 / 2)) := by
+  obtain ⟨bround, hb⟩ := exists_bankersRound (k := 52) (by omega)
+  have hround : ∀ z, IsNearestBinFloat 52 z (bround z) := fun z => (hb z).1
+  refine ⟨bround, hround, fun ε => ?_⟩
   have hnot : ¬ IsIntMultiple ((2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ))) ((2 : ℝ) ^ (-54 : ℤ)) := by
     rintro ⟨z, hz⟩
     rw [show (2 : ℝ) ^ (-((52 : ℕ) + 1 : ℤ)) = 2 * (2 : ℝ) ^ (-54 : ℤ) by norm_num] at hz
