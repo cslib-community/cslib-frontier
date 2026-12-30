@@ -103,30 +103,37 @@ theorem isPPT_fauthClean {dom : ℕ → List Bool → Bool}
     rw [← hs, length_encAuthState]
     exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 2
       (cleanAuth_opt_len hℓ κ s)) _) 3
-  have hp : ComputableInPolyTime (fun x : (PPTParam 2 × AuthState) × (Fin 2 × AuthInput) =>
-      AuthState.input dom x.2.fst x.2.snd (x.1.snd.clean dom x.1.fst.secParam))
-      (encProd ePS authPartyPort.query) (encProd authPartyPort.reply encAuthState) := by realize_ppt
-  have hn : ComputableInPolyTime (fun x : (PPTParam 2 × AuthState) × AuthBackdoor =>
-      AuthState.backdoor x.2 (x.1.snd.clean dom x.1.fst.secParam))
-      (encProd ePS authBack.query) (encProd authBack.reply encAuthState) := by realize_ppt
+  have hcl : ComputableInPolyTime (fun ps : PPTParam 2 × AuthState => ps.2.clean dom ps.1.secParam)
+      ePS encAuthState := by realize_ppt
+  have hp : ComputableInPolyTime (fun ⟨⟨p, s⟩, q⟩ =>
+      AuthState.input dom q.1 q.2 (s.clean dom p.secParam))
+      (encProd ePS authPartyPort.query) (encProd authPartyPort.reply encAuthState) :=
+    (by realize_ppt : ComputableInPolyTime (fun y : (Fin 2 × AuthInput) × AuthState =>
+        let ia := y.1
+        AuthState.input dom ia.1 ia.2 y.2) (encProd authPartyPort.query encAuthState) _).comp
+      ((ComputableInPolyTime.snd _ _).prod (hcl.comp (.fst _ _)))
+  have hn : ComputableInPolyTime (fun ⟨⟨p, s⟩, b⟩ =>
+      AuthState.backdoor b (s.clean dom p.secParam))
+      (encProd ePS authBack.query) (encProd authBack.reply encAuthState) :=
+    (by realize_ppt : ComputableInPolyTime (fun y : AuthBackdoor × AuthState =>
+        AuthState.backdoor y.1 y.2) (encProd authBack.query encAuthState) _).comp
+      ((ComputableInPolyTime.snd _ _).prod (hcl.comp (.fst _ _)))
   exact ⟨{
     codec := fun _ _ => .ofDecoder d, normalize := WordCodec.computable_normalize_ofDecoder d
     init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
       (fun p : PPTParam 2 => ({ secParam := p.secParam } : AuthState))
       (encPPTParam 2) encAuthState).isPPTOn).congr fun _ => rfl
     handle := IsOraclePPTOn.finite_cases (tagEncoding := encFinite iE.Channel)
-      (tag := fun x : PPTParam 2 × (iE.Channel × List Bool) × List Bool => x.2.fst.fst)
-      (branch := fun c x => wordHandle (fauthClean dom) WordInterface.empty iE
-        (fun _ _ => WordCodec.ofDecoder d) x.1 (c, x.2.fst.snd) x.2.snd)
-      (by
-        unfold encHandlerCall
-        realize_ppt) fun
+      (tag := fun ⟨_, ⟨c, _⟩, _⟩ => c)
+      (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ => wordHandle (fauthClean dom) WordInterface.empty iE
+        (fun _ _ => WordCodec.ofDecoder d) p (c, w) sw)
+      ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))) fun
       | .inl () => (PPTCertificate.ofDecoder_branch d authPartyPort
-          (WordInterface.empty.isOraclePPTOn_lowerWith_pure (lim := fun x => x.1.fst.replyBound)
-            hp)).congr fun _ _ _ _ => rfl
+          (WordInterface.empty.isOraclePPTOn_lowerWith_pure
+            (lim := fun ⟨⟨p, _⟩, _⟩ => p.replyBound) hp)).congr fun _ _ _ _ => rfl
       | .inr () => (PPTCertificate.ofDecoder_branch d authBack
-          (WordInterface.empty.isOraclePPTOn_lowerWith_pure (lim := fun x => x.1.fst.replyBound)
-            hn)).congr fun _ _ _ _ => rfl
+          (WordInterface.empty.isOraclePPTOn_lowerWith_pure
+            (lim := fun ⟨⟨p, _⟩, _⟩ => p.replyBound) hn)).congr fun _ _ _ _ => rfl
     growth := fun p _ => 2 * p.secParam + 2 * (ℓ.eval p.secParam + 1) + 3
     growth_poly := by growth_poly [polyBounded_param_eval ℓ]
     preserve := fun p req s _ hres => by
