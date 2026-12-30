@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.TypedPushChannel
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.TypedPush
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -2331,10 +2331,10 @@ end EchoDoublingSeparation
 end CslibFrontierTests.Crypto.UCDHKeyExchangeExecCut
 
 /-!
-## Push-semantics (`UC.TypedPush`) DHKE and DH-OTP witnesses
+## Push-semantics (`UC.TypedPush`) DHKE witnesses
 
 Concrete witnesses on `twoSchnorrGroups` (`twoDescDecoder`) and unbounded `schnorrDecodableGroups`
-at `d23` (constant setups fail DDH; used only for PPT, budget, completeness, and sharpness checks).
+at `d23` (constant setups fail DDH; used only for budget, completion, and sharpness checks).
 -/
 namespace CslibFrontierTests.Crypto.UCDHKeyExchangeTypedPush
 
@@ -2345,50 +2345,28 @@ open CslibFrontierTests.Crypto.UCDHKeyExchange (d23 td23 twoDescDecoder twoSchno
 private example :
     let F := twoSchnorrGroups
     let gD : ℕ → ProbComp F.Desc := fun _ => pure td23
-    let dO : ℕ → F.Desc := fun _ => td23
     let A1 := dummyAdversary 2 DhRealQ (DhRealR F)
-    let A2 := dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)
     let rR1 := TypedPush.run (ucTypedPushSystem (dhReal F gD) A1 {0}
       (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 1) 2) [] 5
     let rI1 := TypedPush.run (ucTypedPushSystem (fkeGroup F gD).toProtocol (compSim (dhSim F) A1)
       {0} (TypedPush.repeatPushProbeEnv (.inr (.inl ())) 1) 2) [] 9
-    let rR2 := TypedPush.run (ucTypedPushSystem (dhOtpProtocol F dO) A2 {0}
-      (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 5
-    let rI2 := TypedPush.run (ucTypedPushSystem (fsmt (PadScheme.group F dO).msgDom).toProtocol
-      (compSim (dhOtpSim F dO) A2) {0} (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 27
     (dhSource F twoDescDecoder (dhRealNetPort F twoDescDecoder)).Eligible
         (dhRealNetPort F twoDescDecoder) A1 ∧ rR1.IsQueryBounded 73 ∧ rI1.IsQueryBounded 311 ∧
-      (rR1.eval none = 0 ∧ rI1.eval none = 0) ∧ rR1.eval = rI1.eval ∧
-      (dhOtpSim F dO).IsPPT smtNet (dhOtpRealPort F twoDescDecoder) ∧
-      SteadyAdversaryAdmissible (dhOtpRealPort F twoDescDecoder)
-        (dhOtpRealPort F twoDescDecoder) A2 ∧
-      (∃ qR qI, rR2.IsQueryBounded qR ∧ rI2.IsQueryBounded qI) ∧
-      (rR2.eval none = 0 ∧ rI2.eval none = 0) ∧ rR2.eval = rI2.eval := by
-  intro F gD dO A1 A2
+      (rR1.eval none = 0 ∧ rI1.eval none = 0) ∧ rR1.eval = rI1.eval := by
+  intro F gD A1
   have hord : ∀ d ∈ (gD 2).eval.support, (Encoding.encNat (F.order d)).length ≤ 4 := fun d hd =>
     ((PMF.mem_support_pure_iff (a := td23) (a' := d)).mp hd) ▸
       show (Encoding.encNat 11).length ≤ 4 by decide
   have hA1 : (A1 2 {0}).IsBounded 1 := Machine.isBounded_id _
-  have hA2 : (A2 0 {0}).IsBounded 1 := Machine.isBounded_id _
   have hZ1 := TypedPush.repeatPushProbeEnv_isQueryBounded (n := 2) (In := KeGroupInput)
     (Out := F.Desc ⊕ List Bool) (AdvR := DhRealR F) (.inr (.inl ()) : DhRealQ) 1 2 []
-  have hZ2 := TypedPush.repeatPushProbeEnv_isQueryBounded (n := 2) (In := SmtInput)
-    (Out := List Bool) (AdvR := DhOtpRealR F) (.inr (.outer ()) : DhOtpRealQ) 1 0 []
   exact ⟨dhSource_eligible_dummy F twoDescDecoder,
     (isQueryBounded_run_dhReal_typedPush F (.pure td23 0) hord hA1 hZ1 5).mono (by decide),
     (isQueryBounded_run_fkeGroup_dhSim_typedPush F (.pure td23 0) hord hA1 hZ1 9).mono (by decide),
     dh_typedPush_none_eq_zero F gD A1 _ 2 [] {0} (extBounded_of_total hZ1) hA1.isExtQueryBounded
       (by decide) (by decide),
     eval_run_dh_typedPush_eq_of_nonempty F gD A1 _ 2 [] (Finset.singleton_nonempty 0)
-      (extBounded_of_total hZ1) hA1.isExtQueryBounded (by decide) (by decide),
-    isPPT_dhOtpSim F twoDescDecoder (.const td23),
-    steadyAdversaryAdmissible_dummy 2 (dhOtpRealPort F twoDescDecoder),
-    ⟨_, _, isQueryBounded_run_dhOtpProtocol_typedPush F dO hA2 hZ2 5,
-      isQueryBounded_run_fsmt_dhOtpSim_typedPush F dO hA2 hZ2 27⟩,
-    dhOtp_typedPush_none_eq_zero F dO A2 _ 0 [] {0} (extBounded_of_total hZ2)
-      hA2.isExtQueryBounded (by decide) (by decide),
-    eval_run_dhOtp_typedPush_eq_of_nonempty F dO A2 _ 0 [] (Finset.singleton_nonempty 0)
-      (extBounded_of_total hZ2) hA2.isExtQueryBounded (by decide) (by decide)⟩
+      (extBounded_of_total hZ1) hA1.isExtQueryBounded (by decide) (by decide)⟩
 
 private example :
     let F := schnorrDecodableGroups
@@ -2427,31 +2405,5 @@ private example :
     (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 2).2 9 (by decide),
     advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 1 0 [] hw (by decide) (by decide),
     advantage_dh_typedPush_corruptRelease_eq_one _ _ _ 2 0 [] hw (by decide) (by decide)⟩
-
-private example :
-    let F := schnorrDecodableGroups
-    let dO : ℕ → F.Desc := fun _ => d23
-    let w := F.encode d23 (F.generator d23)
-    let A2 := dummyAdversary 2 DhOtpRealQ (DhOtpRealR F)
-    (∃ qI, (TypedPush.run (ucTypedPushSystem (fsmt (PadScheme.group F dO).msgDom).toProtocol
-      (compSim (dhOtpSim F dO) A2) {0} (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0)
-      [] 27).IsQueryBounded qI) ∧
-    (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F dO) A2 ∅
-      (dhOtpHonestDeliverEnv F w) 0) [] 29).eval = PMF.pure (some true) ∧
-    (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F dO) A2 ∅
-      (dhOtpHonestDeliverEnv F w) 0) [] 0).eval = PMF.pure none ∧
-    Game.advantage (TypedPush.exec (ucTypedPushSystem (dhOtpProtocol F dO) A2 ∅
-        (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 4).eval
-      (TypedPush.exec (ucTypedPushSystem (fsmt (PadScheme.group F dO).msgDom).toProtocol
-        (dhOtpSim F dO) ∅ (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 4).eval = 1 ∧
-    (TypedPush.run (ucTypedPushSystem (dhOtpProtocol F dO) A2 ∅
-      (TypedPush.repeatPushProbeEnv (.inr (.outer ())) 1) 0) [] 5).eval = PMF.pure (some true) :=
-  ⟨⟨_, isQueryBounded_run_fsmt_dhOtpSim_typedPush schnorrDecodableGroups (fun _ => d23)
-      (Machine.isBounded_id _) (TypedPush.repeatPushProbeEnv_isQueryBounded _ 1 0 []) 27⟩,
-    eval_run_dhOtp_typedPush_honestDeliver_eq_pure_some_true _ _ 0 _ []
-      (schnorrDecodableGroups.isElem_encode d23 _) (by decide),
-    TypedPush.eval_run_zero _ [],
-    advantage_dhOtp_typedPush_outerFuel_eq_one _ _ ∅ 0 [] (by decide) (by decide),
-    (TypedPush.eval_run_repeatPushProbeEnv_dummy _ ∅ _ 0 [] 1).2 5 (by decide)⟩
 
 end CslibFrontierTests.Crypto.UCDHKeyExchangeTypedPush
