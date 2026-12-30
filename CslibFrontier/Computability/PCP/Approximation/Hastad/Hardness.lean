@@ -203,20 +203,18 @@ private theorem exists_repetition_count_of_noise_bound {η r w : ℝ} (hη : 0 <
     (hr0 : 0 ≤ r) (hr1 : r < 1) (hw : 0 < w) :
     ∃ k : ℕ, 0 < k ∧ (1 - 1 / (6000 * 2 ^ 186) : ℝ) ^ ((k : ℝ) / 21) ≤ η ∧
       r ^ Fintype.card (Fin k → SelectedAlphabet × SelectedAlphabet) < w := by
-  obtain ⟨n₁, hn₁⟩ := exists_pow_lt_of_lt_one hη
-    (by norm_num : (1 - 1 / (6000 * 2 ^ 186) : ℝ) < 1)
+  obtain ⟨k₀, hk₀, hs₀⟩ := exists_labelCover_repetitionSoundness_le hη
   obtain ⟨n₂, hn₂⟩ := exists_pow_lt_of_lt_one hw hr1
-  let n : ℕ := max n₁ n₂ + 1
-  let k : ℕ := 21 * n
-  refine ⟨k, by positivity, ?_, ?_⟩
-  · rw [show (k : ℝ) / 21 = n from by simp [k], Real.rpow_natCast]
-    exact (pow_le_pow_of_le_one (by norm_num) (by norm_num)
-      ((le_max_left n₁ n₂).trans (Nat.le_succ _))).trans hn₁.le
+  let k := max k₀ n₂
+  refine ⟨k, hk₀.trans_le (le_max_left _ _), ?_, ?_⟩
+  · refine le_trans ?_ hs₀
+    exact Real.rpow_le_rpow_of_exponent_ge (by norm_num) (by norm_num)
+      (div_le_div_of_nonneg_right (by exact_mod_cast (le_max_left k₀ n₂)) (by norm_num))
   · have hcard : n₂ ≤ Fintype.card (Fin k → SelectedAlphabet × SelectedAlphabet) := by
       rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_prod,
         ConstraintGraph.card_alphabet_composeSelected]
       calc
-        n₂ ≤ k := by dsimp [k, n]; omega
+        n₂ ≤ k := le_max_right _ _
         _ ≤ 2 ^ k := Nat.lt_two_pow_self.le
         _ ≤ (128 * 128) ^ k := Nat.pow_le_pow_left (by norm_num) k
     exact (pow_le_pow_of_le_one hr0 hr1.le hcard).trans_lt hn₂
@@ -255,7 +253,7 @@ theorem exists_GapLabelCover_GapExactThreeLin_reduction {δ ε : ℝ} (hδ : 0 <
   let y₀ : γ := fun _ => (false, fun _ => false)
   let T : Tables β γ m := Tables.ofFintype m y₀
   have hT : T.Valid := Tables.valid_ofFintype m y₀
-  obtain ⟨K, hsize⟩ := exists_length_reduce_le hm2 hT
+  obtain ⟨K, hsize⟩ := exists_length_reduce_le hT
   refine ⟨k, hk, reduce T, K,
     isPolyTime_reduce T (encPi (encProd encBool (encPi encBool))),
     fun g hg => ?_, fun g hg => ?_, hsize⟩
