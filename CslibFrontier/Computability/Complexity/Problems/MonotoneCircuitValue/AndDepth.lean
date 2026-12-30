@@ -92,12 +92,16 @@ private theorem child_le (i j : ℕ) : child x i j ≤ wireCount x := by
   · simp [child, row, hi]
   by_cases hk : i - x.arity < x.circuit.size
   · let k : Fin x.circuit.size := ⟨i - x.arity, hk⟩
-    rw [show i = x.arity + k.val by dsimp [k]; omega, child, row_gate]
+    rw [show i = x.arity + k.val by
+      dsimp [k]
+      omega, child, row_gate]
     simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
     split
     · exact (Wire.toNat_lt _).le
     · exact Nat.zero_le _
-  · have hn : x.gateList.length ≤ i - x.arity := by rw [gateList_length]; omega
+  · have hn : x.gateList.length ≤ i - x.arity := by
+      rw [gateList_length]
+      omega
     simp [child, row, hi, List.getElem?_eq_none hn]
 
 /-- Add a sink numbered `wireCount x` to the OR edges, reachable in one step from each

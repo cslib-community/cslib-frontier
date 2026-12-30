@@ -86,7 +86,8 @@ private def marks : MonotoneCircuitValueInstance where
   circuit := {
     program := Program.ofLines (line I)
     outputs := fun _ => Wire.ofNat (count I + I.t.val) (by
-      rw [Nat.add_comm I.n]; exact Nat.add_lt_add_left I.t.isLt _) }
+      rw [Nat.add_comm I.n]
+      exact Nat.add_lt_add_left I.t.isLt _) }
 
 private theorem marks_depth : (marks I).circuit.depthWith Monotone.andCost = 0 := by
   rw [Circuit.depthWith_eq_sup, Finset.univ_unique, Finset.sup_singleton]
@@ -128,7 +129,8 @@ private theorem scan_step {r : ℕ} (hr : r < I.n) (u v : Fin I.n) :
       (marks I).trace (index I r u.val v) = true ∨
       (marks I).trace (index I r 0 u) = true ∧ I.Adj u v := by
   rw [show index I r (u.val + 1) v = I.n + index I r u.val v by
-    simp only [index, ← Nat.add_assoc, Nat.mul_succ]; omega]
+    simp only [index, ← Nat.add_assoc, Nat.mul_succ]
+    omega]
   rw [marks_gate I ⟨_, index_lt I hr u v⟩, other_index]
   cases h : I.adj u v <;> simp [STCONInstance.Adj, h]
 
@@ -175,7 +177,8 @@ private theorem round_iff {r : ℕ} (hr : r ≤ I.n) (v : Fin I.n) :
 
 private theorem marks_output : ((marks I).circuit.outputs 0).toNat = count I + I.t.val :=
   Wire.toNat_ofNat (n := I.n) (k := count I) _ (by
-    rw [Nat.add_comm I.n]; exact Nat.add_lt_add_left I.t.isLt _)
+    rw [Nat.add_comm I.n]
+    exact Nat.add_lt_add_left I.t.isLt _)
 
 private theorem marks_mem_iff (d : ℕ) : marks I ∈ boundedAndDepth d ↔ I ∈ STCON := by
   have ht := (marks I).trace_toNat ((marks I).circuit.outputs 0)
