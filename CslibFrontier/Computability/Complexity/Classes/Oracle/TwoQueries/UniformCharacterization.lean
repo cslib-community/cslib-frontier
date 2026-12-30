@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.R
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.S2P
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.DichotomyCollapse
-import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinInst
 
 /-!
@@ -62,10 +61,8 @@ This is conditional on the parts of Theorems 2 and 3 of the paper that are not p
 the hypotheses state, as for Theorem 1 (`PH_eq_PNPOne_of_twoQueryHypothesis`). -/
 theorem exists_finds_of_twoQueryHypothesis (HBF : TwoQueryHypothesis → PNPCollapse)
     (HS : TwoQueryHypothesis → SigmaP 2 encBits ⊆ S2P encBits) (HG : HardTablePRG)
-    (H : TwoQueryHypothesis) : ∃ d : Dichotomy, d.Finds := by
-  obtain ⟨E, V, hE, hEs, hV, -, hVc⟩ := gap_decoding H
-  exact exists_finds_of_PH_subset hE hEs hV hVc
-    (PH_eq_PNPOne_of_twoQueryHypothesis HBF HS HG H).subset
+    (H : TwoQueryHypothesis) : ∃ d : Dichotomy, d.Finds :=
+  exists_finds_of_PH_subset (PH_eq_PNPOne_of_twoQueryHypothesis HBF HS HG H).subset
 
 /-- **[Fortnow2026, Theorem 15]: `P^{NP[1]} = P^{NP[2]}` holds exactly when there are a `SAT`
 search algorithm, which returns satisfying assignments, and a scaled proof system that cannot

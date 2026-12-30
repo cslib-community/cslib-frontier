@@ -7,12 +7,13 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.LexSearch
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Tree
 public import CslibFrontier.Computability.Complexity.Classes.PH
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 public import CslibFrontier.Foundations.Data.BitString.List.LeastBinary
 public import CslibFrontier.Foundations.Data.BitString.List.WordCode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
 import CslibFrontier.Tactic.PolyTime
 

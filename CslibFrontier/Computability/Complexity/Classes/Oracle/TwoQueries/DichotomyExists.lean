@@ -9,17 +9,21 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Dichotomy
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.FirstGap
-public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+public import CslibFrontier.Computability.Complexity.Classes.PH
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.FirstGap
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
-public import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
+import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Hypothesis
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
+import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
@@ -28,8 +32,9 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # A search algorithm and a proof system from the two-queries hypothesis
 
-[Fortnow2026, Theorem 15, (a) ⇒ (b)]. Let `E` and `V` be as in gap decoding (Lemma 6), and let
-a *gap* be an unsatisfiable string outside `E`. The least gap of each length window `[n, N n]`
+[Fortnow2026, Theorem 15, (a) ⇒ (b)]. Let `E` and `V` be as in gap decoding (Lemma 6), which
+applies because `PH ⊆ P^{NP[1]}` gives `P^{NP[1]} = P^{NP[2]}`, and let a *gap* be an
+unsatisfiable string outside `E`. The least gap of each length window `[n, N n]`
 is described by bits that form a problem in `PH` (`Cslib.Complexity.TwoQueries.firstLang`),
 hence in `P^{NP[1]}` if `PH = P^{NP[1]}` (Theorem 1 of the paper): each bit is `p ⊕ s ∘ q` for
 polynomial-time `p` and `q`, where the requests `q (n, i)` are padded to length at least
@@ -50,8 +55,8 @@ bits say there is no gap, by a proof in `E` of a padding of `z` of length at mos
 * `Cslib.Complexity.TwoQueries.Dichotomy.Finds`: the search of a pair returns satisfying
   assignments, which are found in polynomial time.
 * `Cslib.Complexity.TwoQueries.exists_finds_of_PH_subset`: a pair `(D, P)` as in
-  `Cslib.Complexity.TwoQueries.Dichotomy` whose search returns assignments, from gap decoding
-  data and `PH ⊆ P^{NP[1]}`.
+  `Cslib.Complexity.TwoQueries.Dichotomy` whose search returns assignments, from
+  `PH ⊆ P^{NP[1]}`.
 
 ## References
 
@@ -76,6 +81,17 @@ otherwise. -/
 def Dichotomy.Finds (d : Dichotomy) : Prop :=
   ∃ find : ℕ × Str → Str, ComputableInPolyTime find (encProd encUnary encBits) encBits ∧
     ∀ n z, d.search (n, z) = true ↔ ∃ φ, encCNF φ = z ∧ SAT.verifier (φ, find (n, z)) = true
+
+end Cslib.Complexity.TwoQueries
+
+end
+
+namespace Cslib.Complexity.TwoQueries
+
+open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Cslib.Complexity
+open Cslib.BitString (decodeWord encodeWord decodeWord_encodeWord length_encodeWord)
+
+local notation "𝒮" => (encCNF '' SAT : Set Str)
 
 /-- **A scaled proof system from a problem in `NP`.** The proofs at scale `n` of `z` are the
 certificates of `(n, z)`, when `|z| ≤ n`; their length is bounded by a polynomial in `n`. -/
@@ -504,16 +520,33 @@ private theorem nonempty_setup {E : Set Str} {V : Str × Str → Bool} (hE : E �
     hpd₁.comp (ComputableInPolyTime.id'.prod hq₀), fun a => hpd₁_ge a (q₀ a),
     fun a => (hpq₀ a).trans (by rw [decide_eq_decide.mpr (hpd₁_iff a (q₀ a))])⟩⟩
 
-/-- **[Fortnow2026, Theorem 15, (a) ⇒ (b)] from `PH ⊆ P^{NP[1]}`.** Given gap decoding data
-(`E ∈ NP` of unsatisfiable strings, and a polynomial-time `V` that decides the satisfiable strings
-of length at most `|u|` for every gap `u`) and `PH ⊆ P^{NP[1]}`, there are a search algorithm that
-returns satisfying assignments and a scaled proof system that cannot both fail at any scale. -/
-theorem exists_finds_of_PH_subset {E : Set Str} {V : Str × Str → Bool}
-    (hE : E ∈ NP encBits) (hEs : ∀ u ∈ E, u ∉ 𝒮)
-    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool)
-    (hVc : ∀ u z, u ∉ 𝒮 → u ∉ E → z.length ≤ u.length → (V (u, z) = true ↔ z ∈ 𝒮))
-    (hPH : PH encBits ⊆ PWithOracleQueries 𝒮 (fun _ => 1) encBits) :
-    ∃ d : Dichotomy, d.Finds :=
-  (nonempty_setup hE hEs hV hVc hPH).elim fun Z => Z.exists_finds
+/-- `PH ⊆ P^{NP[1]}` gives the two-queries hypothesis: `P^{NP[2]} ⊆ P^{NP} ⊆ Σ₂ ⊆ PH`. -/
+private theorem twoQueryHypothesis_of_PH_subset
+    (hPH : PH encBits ⊆ PWithOracleQueries 𝒮 (fun _ => 1) encBits) : TwoQueryHypothesis :=
+  fun _ hL => hPH (SigmaP_subset_PH 2
+    (PWithOracle_subset_SigmaP_two image_SAT_mem_NP (PWithOracleQueries_subset_PWithOracle hL)))
 
 end Cslib.Complexity.TwoQueries
+
+public section
+
+namespace Cslib.Complexity.TwoQueries
+
+open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Cslib.Complexity
+open Cslib.BitString (decodeWord encodeWord decodeWord_encodeWord length_encodeWord)
+
+local notation "𝒮" => (encCNF '' SAT : Set Str)
+
+/-- **[Fortnow2026, Theorem 15, (a) ⇒ (b)] from `PH ⊆ P^{NP[1]}`.** If `PH ⊆ P^{NP[1]}`, there
+are a search algorithm that returns satisfying assignments and a scaled proof system that cannot
+both fail at any scale. The gap decoding data of Lemma 6 (`gap_decoding`) come from the
+two-queries hypothesis, which `PH ⊆ P^{NP[1]}` implies. -/
+theorem exists_finds_of_PH_subset
+    (hPH : PH encBits ⊆ PWithOracleQueries 𝒮 (fun _ => 1) encBits) :
+    ∃ d : Dichotomy, d.Finds := by
+  obtain ⟨E, V, hE, hEs, hV, -, hVc⟩ := gap_decoding (twoQueryHypothesis_of_PH_subset hPH)
+  exact (nonempty_setup hE hEs hV hVc hPH).elim fun Z => Z.exists_finds
+
+end Cslib.Complexity.TwoQueries
+
+end

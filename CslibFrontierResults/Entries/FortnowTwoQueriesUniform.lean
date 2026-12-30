@@ -7,6 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.FirstGap
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.UniformCharacterization
 
 /-! # Collected results: a uniform characterization of the two-queries hypothesis -/
@@ -70,8 +71,10 @@ register_result "fortnow-two-queries-uniform-characterization" where
     which are published results the paper cites and are not in the library. \
     coNP_eq_union_of_twoQueryHypothesis is Corollary 16 as printed, from the two-queries \
     hypothesis under the same hypotheses, by Dichotomy.coNP_eq_union of the entry \
-    fortnow-two-queries-dichotomy. exists_finds_of_PH_subset is the proof of (a) ⇒ (b) from gap \
-    decoding data (Lemma 6) and PH ⊆ P^{NP[1]}, with no other hypothesis: the bits of the least \
+    fortnow-two-queries-dichotomy. exists_finds_of_PH_subset is the proof of (a) ⇒ (b) from \
+    PH ⊆ P^{NP[1]} alone, with no other hypothesis: PH ⊆ P^{NP[1]} gives the two-queries \
+    hypothesis (P^{NP[2]} ⊆ P^NP ⊆ Σ₂ ⊆ PH) and so the gap decoding data of Lemma 6 \
+    (gap_decoding of the entry fortnow-two-queries-gap-decoding); the bits of the least \
     gap (firstLang, in PH by firstLang_mem_PH, with mem_firstLang_iff describing its bits) are \
     p ⊕ s ∘ q by equation (1), the search runs the self-reduction of z with the gap decoder \
     under each request q (n, i) and returns the first result that satisfies z (the search V^s \
