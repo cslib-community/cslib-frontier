@@ -20,8 +20,8 @@ arbitrary partial functions `target : ℕ → ℕ` on `[0, n')` (encoding `none 
 `Cslib.DataStructure.Succinct.evalRelocOps` (`op = 0`: copy `src → dst`; `op = 1`: load
 `reg := slots[src]`; `op = 2`: store `slots[dst] := reg`), with zero dependencies on Word-RAM,
 `Bitstream`, `DynamicMatching`, or leaf minimap structures beyond
-`Cslib.DataStructure.Succinct.RelocOp`. It is original formalization infrastructure toward `#5349`
-([LiLiangYuZhou2024]).
+`CslibFrontier.DataStructure.Succinct.RelocOp`. It is original formalization infrastructure toward
+`#5349` ([LiLiangYuZhou2024]).
 
 The compiler executes two bounded phases of `n'` steps each:
 
@@ -49,7 +49,7 @@ The compiler executes two bounded phases of `n'` steps each:
 ## Implementation notes
 
 Pure step functions and invariant/specification helpers exposed for downstream Word-RAM realization
-(`Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocCompile`):
+(`CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocCompile`):
 `hasRefStepPure`, `hasRefStepPure_inv`, `hasRefPure`, `findLeafDstStepPure`,
 `findLeafDstStepPure_inv`, `findLeafDstPure_spec`, `relocPhase1StepPure`, `findFirstNzStepPure`,
 `findFirstNzStepPure_inv`, `findFirstNzPure_spec`, `traceCycleStepPure`, `relocPhase2StepPure`,
@@ -112,11 +112,11 @@ private theorem hasRefPure_spec (n' : ℕ) (arr : ℕ → ℕ) (dst : ℕ) :
 /-- Step invariant for `k` iterations of `findLeafDstStepPure n' arr` from `(0, 0, 0, 0)`. -/
 theorem findLeafDstStepPure_inv (n' : ℕ) (arr : ℕ → ℕ) :
     ∀ k : ℕ,
-      let out := (findLeafDstStepPure n' arr)^[k] (0, 0, 0, 0)
-      out.1 = k ∧
-      ((out.2.1 = 0 ∧ ∀ j < k, arr j ≠ 0 → ∃ d < n', arr d = 1 + j) ∨
-       (out.2.1 = 1 ∧ out.2.2.1 < k ∧ arr out.2.2.1 = 1 + out.2.2.2 ∧
-         ∀ d < n', arr d ≠ 1 + out.2.2.1))
+      let (dst, found, bestDst, bestSrc) := (findLeafDstStepPure n' arr)^[k] (0, 0, 0, 0)
+      dst = k ∧
+      ((found = 0 ∧ ∀ j < k, arr j ≠ 0 → ∃ d < n', arr d = 1 + j) ∨
+       (found = 1 ∧ bestDst < k ∧ arr bestDst = 1 + bestSrc ∧
+         ∀ d < n', arr d ≠ 1 + bestDst))
   | 0 => ⟨rfl, Or.inl ⟨rfl, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩⟩
   | k + 1 => by
     rw [Function.iterate_succ_apply']
@@ -143,9 +143,9 @@ theorem findLeafDstStepPure_inv (n' : ℕ) (arr : ℕ → ℕ) :
 
 /-- Postcondition of `n'` iterations of `findLeafDstStepPure n' arr`. -/
 theorem findLeafDstPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
-    let out := ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2
-    (out.1 = 0 ∧ ∀ dst < n', arr dst ≠ 0 → ∃ d < n', arr d = 1 + dst) ∨
-    (out.1 = 1 ∧ out.2.1 < n' ∧ arr out.2.1 = 1 + out.2.2 ∧ ∀ d < n', arr d ≠ 1 + out.2.1) :=
+    let (found, bestDst, bestSrc) := ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2
+    (found = 0 ∧ ∀ dst < n', arr dst ≠ 0 → ∃ d < n', arr d = 1 + dst) ∨
+    (found = 1 ∧ bestDst < n' ∧ arr bestDst = 1 + bestSrc ∧ ∀ d < n', arr d ≠ 1 + bestDst) :=
   (findLeafDstStepPure_inv n' arr n').2
 
 /-- One Phase 1 leaf-peeling step emitting a direct move `encodeRelocOp n' 0 src dst`. -/
@@ -169,9 +169,9 @@ theorem findLeafDstPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
 /-- Step invariant for `k` iterations of `findFirstNzStepPure arr` from `(0, 0, 0)`. -/
 theorem findFirstNzStepPure_inv (arr : ℕ → ℕ) :
     ∀ k : ℕ,
-      let out := (findFirstNzStepPure arr)^[k] (0, 0, 0)
-      out.1 = k ∧
-      ((out.2.1 = 0 ∧ ∀ j < k, arr j = 0) ∨ (out.2.1 = 1 ∧ out.2.2 < k ∧ arr out.2.2 ≠ 0))
+      let (b, found, bestB) := (findFirstNzStepPure arr)^[k] (0, 0, 0)
+      b = k ∧
+      ((found = 0 ∧ ∀ j < k, arr j = 0) ∨ (found = 1 ∧ bestB < k ∧ arr bestB ≠ 0))
   | 0 => ⟨rfl, Or.inl ⟨rfl, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩⟩
   | k + 1 => by
     rw [Function.iterate_succ_apply']
@@ -190,8 +190,8 @@ theorem findFirstNzStepPure_inv (arr : ℕ → ℕ) :
 
 /-- Postcondition of `n'` iterations of `findFirstNzStepPure arr`. -/
 theorem findFirstNzPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
-    let out := ((findFirstNzStepPure arr)^[n'] (0, 0, 0)).2
-    (out.1 = 0 ∧ ∀ b < n', arr b = 0) ∨ (out.1 = 1 ∧ out.2 < n' ∧ arr out.2 ≠ 0) :=
+    let (found, bestB) := ((findFirstNzStepPure arr)^[n'] (0, 0, 0)).2
+    (found = 0 ∧ ∀ b < n', arr b = 0) ∨ (found = 1 ∧ bestB < n' ∧ arr bestB ≠ 0) :=
   (findFirstNzStepPure_inv arr n').2
 
 /-- One cycle-tracing step emitting moves along the cycle starting at `start`. -/
@@ -358,10 +358,8 @@ private theorem relocPhase1StepPure_card (n' cap : ℕ) (st : (ℕ → ℕ) × �
     dsimp only
     have hcard := activeRelocSet_erase (arr := arr) hdst_lt (by omega)
     refine ⟨?_, Or.inl hcard.le⟩
-    have hle : 1 + 2 * (activeRelocSet n' (Function.update arr
-        ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2.2.1 0)).card ≤
-        2 * (activeRelocSet n' arr).card := by omega
-    exact (Nat.add_assoc numOps 1 _ ▸ Nat.add_le_add_left hle numOps).trans hpot
+    have hle : ∀ {x y : ℕ}, x + 1 ≤ y → 1 + 2 * x ≤ 2 * y := fun _ => by omega
+    exact (Nat.add_assoc numOps 1 _ ▸ Nat.add_le_add_left (hle hcard.le) numOps).trans hpot
 
 private theorem relocPhase1_card_all_ref {n' : ℕ} {target : ℕ → ℕ} :
     let st₁ := (relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0)
@@ -383,14 +381,17 @@ private theorem relocPhase1_card_all_ref {n' : ℕ} {target : ℕ → ℕ} :
 /-- Single-step preservation of `RelocInv` and active-set potential for `relocPhase1StepPure`. -/
 theorem relocPhase1StepPure_inv {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n') (cap : ℕ)
-    (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) (hinv : RelocInv α n' (· < 4 * n' * n') target st.1 st.2.1 st.2.2)
-    (hpot : st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap) :
-    let st' := relocPhase1StepPure n' st
-    RelocInv α n' (· < 4 * n' * n') target st'.1 st'.2.1 st'.2.2 ∧
-    st'.2.1 + 2 * (activeRelocSet n' st'.1).card ≤ cap ∧
-    ((activeRelocSet n' st'.1).card + 1 ≤ (activeRelocSet n' st.1).card ∨
-     (st' = st ∧ ∀ dst < n', st.1 dst ≠ 0 → ∃ d < n', st.1 d = 1 + dst)) := by
+    (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
+    let (arr, numOps, code) := st
+    RelocInv α n' (· < 4 * n' * n') target arr numOps code →
+    numOps + 2 * (activeRelocSet n' arr).card ≤ cap →
+    let (arr', numOps', code') := relocPhase1StepPure n' st
+    RelocInv α n' (· < 4 * n' * n') target arr' numOps' code' ∧
+    numOps' + 2 * (activeRelocSet n' arr').card ≤ cap ∧
+    ((activeRelocSet n' arr').card + 1 ≤ (activeRelocSet n' arr).card ∨
+     (relocPhase1StepPure n' st = st ∧ ∀ dst < n', arr dst ≠ 0 → ∃ d < n', arr d = 1 + dst)) := by
   rcases st with ⟨arr, numOps, code⟩
+  intro hinv hpot
   unfold relocPhase1StepPure
   dsimp only at hinv hpot ⊢
   rcases findLeafDstPure_spec n' arr with ⟨hf0, hall_ref⟩ | ⟨hf1, hdst_lt, harr_dst, hno_dst⟩
@@ -435,10 +436,10 @@ remaining active slot has an incoming edge. -/
 theorem relocPhase1_all_ref (α : Type*) {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n') (cap : ℕ)
     (hpot₀ : 0 + 2 * (activeRelocSet n' target).card ≤ cap) :
-    let st₁ := (relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0)
-    RelocInv α n' (· < 4 * n' * n') target st₁.1 st₁.2.1 st₁.2.2 ∧
-    st₁.2.1 + 2 * (activeRelocSet n' st₁.1).card ≤ cap ∧
-    ∀ dst < n', st₁.1 dst ≠ 0 → ∃ d < n', st₁.1 d = 1 + dst := by
+    let (arr₁, numOps₁, code₁) := (relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0)
+    RelocInv α n' (· < 4 * n' * n') target arr₁ numOps₁ code₁ ∧
+    numOps₁ + 2 * (activeRelocSet n' arr₁).card ≤ cap ∧
+    ∀ dst < n', arr₁ dst ≠ 0 → ∃ d < n', arr₁ d = 1 + dst := by
   obtain ⟨⟨hinv1, hpot1⟩, hprog1⟩ := iterate_inv_or_fixed (f := relocPhase1StepPure n')
     (I := fun st => RelocInv α n' (· < 4 * n' * n') target st.1 st.2.1 st.2.2 ∧
       st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap)
@@ -683,13 +684,15 @@ private theorem cycleInv_step_done0 {α : Type*} {n' start cap cur curOps : ℕ}
 theorem traceCycleStepPure_inv {α : Type*} {n' start cap : ℕ} {B : ℕ → Prop}
     {arr₀ target : ℕ → ℕ}
     (hB : ∀ op src dst, op < 4 → src < n' → dst < n' → B (encodeRelocOp n' op src dst))
-    (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ))
-    (hinv : CycleInv α n' start cap B arr₀ target st.1.1.1 st.1.1.2 st.1.2 st.2.1 st.2.2) :
-    let st' := traceCycleStepPure n' start st
-    CycleInv α n' start cap B arr₀ target st'.1.1.1 st'.1.1.2 st'.1.2 st'.2.1 st'.2.2 ∧
-    ((activeRelocSet n' st'.1.2).card + 1 ≤ (activeRelocSet n' st.1.2).card ∨
-     (st' = st ∧ st.1.1.1 = 1)) := by
+    (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)) :
+    let (((done, cur), arr), curOps, code) := st
+    CycleInv α n' start cap B arr₀ target done cur arr curOps code →
+    let (((done', cur'), arr'), curOps', code') := traceCycleStepPure n' start st
+    CycleInv α n' start cap B arr₀ target done' cur' arr' curOps' code' ∧
+    ((activeRelocSet n' arr').card + 1 ≤ (activeRelocSet n' arr).card ∨
+     (traceCycleStepPure n' start st = st ∧ done = 1)) := by
   rcases st with ⟨⟨⟨done, cur⟩, arr⟩, curOps, code⟩
+  intro hinv
   unfold traceCycleStepPure
   dsimp only at hinv ⊢
   rcases hinv.done_cases with rfl | rfl
@@ -706,16 +709,19 @@ theorem traceCycleStepPure_inv {α : Type*} {n' start cap : ℕ} {B : ℕ → Pr
 /-- Single-step preservation of `RelocInv` and active-set potential for `relocPhase2StepPure`. -/
 theorem relocPhase2StepPure_inv {α : Type*} {n' cap : ℕ} {B : ℕ → Prop} {target : ℕ → ℕ}
     (hB : ∀ op src dst, op < 4 → src < n' → dst < n' → B (encodeRelocOp n' op src dst))
-    (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) (hinv : RelocInv α n' B target st.1 st.2.1 st.2.2)
-    (hall_ref : ∀ dst < n', st.1 dst ≠ 0 → ∃ d < n', st.1 d = 1 + dst)
-    (hpot : st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap) :
-    let st' := relocPhase2StepPure n' st
-    RelocInv α n' B target st'.1 st'.2.1 st'.2.2 ∧
-    (∀ dst < n', st'.1 dst ≠ 0 → ∃ d < n', st'.1 d = 1 + dst) ∧
-    st'.2.1 + 2 * (activeRelocSet n' st'.1).card ≤ cap ∧
-    ((activeRelocSet n' st'.1).card + 1 ≤ (activeRelocSet n' st.1).card ∨
-     (st' = st ∧ ∀ b < n', st.1 b = 0)) := by
+    (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
+    let (arr, numOps, code) := st
+    RelocInv α n' B target arr numOps code →
+    (∀ dst < n', arr dst ≠ 0 → ∃ d < n', arr d = 1 + dst) →
+    numOps + 2 * (activeRelocSet n' arr).card ≤ cap →
+    let (arr', numOps', code') := relocPhase2StepPure n' st
+    RelocInv α n' B target arr' numOps' code' ∧
+    (∀ dst < n', arr' dst ≠ 0 → ∃ d < n', arr' d = 1 + dst) ∧
+    numOps' + 2 * (activeRelocSet n' arr').card ≤ cap ∧
+    ((activeRelocSet n' arr').card + 1 ≤ (activeRelocSet n' arr).card ∨
+     (relocPhase2StepPure n' st = st ∧ ∀ b < n', arr b = 0)) := by
   rcases st with ⟨arr, numOps, code⟩
+  intro hinv hall_ref hpot
   unfold relocPhase2StepPure
   dsimp only at hinv hall_ref hpot ⊢
   rcases findFirstNzPure_spec n' arr with ⟨hf0, hall0⟩ | ⟨hf1, hst_lt, hst_nz⟩

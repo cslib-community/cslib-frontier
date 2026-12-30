@@ -23,8 +23,8 @@ program `emitRelocGenProg` realizing the pure 2-phase relocation compiler
 `Cslib.DataStructure.Succinct.emitRelocPure` from
 `CslibFrontier.DataStructure.Succinct.RelocCompile`, with zero dependencies on `DynamicMatching` or
 leaf minimap structures beyond `Bitstream` (packed bitfield access) and
-`Cslib.DataStructure.Succinct.RelocCompile`. It is original formalization infrastructure toward
-`#5349` ([LiLiangYuZhou2024]).
+`CslibFrontier.DataStructure.Succinct.RelocCompile`. It is original formalization infrastructure
+toward `#5349` ([LiLiangYuZhou2024]).
 
 ## Main definitions
 
@@ -405,7 +405,10 @@ private theorem relocPhase1Step_goals {w numOps : ℕ} {e : RelocEmitEnv} {s : M
   refine ⟨rfl, hv.ba0, ⟨tb, rfl, hv⟩, hst_fl, by unfold Fits; omega, fun hf => ?_⟩
   rw [hres_fl] at hf ⊢
   set arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
-  rcases findLeafDstPure_spec e.nLeaf arr with ⟨hf0, _⟩ | ⟨hf1, hdst_lt, harr_dst, _⟩
+  have hspec := findLeafDstPure_spec e.nLeaf arr
+  change (let out := ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2
+    (out.1 = 0 ∧ _) ∨ (out.1 = 1 ∧ out.2.1 < e.nLeaf ∧ arr out.2.1 = 1 + out.2.2 ∧ _)) at hspec
+  rcases hspec with ⟨hf0, _⟩ | ⟨hf1, hdst_lt, harr_dst, _⟩
   · exact absurd (hf0.symm.trans hf) (by decide)
   · obtain ⟨hno_lt, hsrc_lt⟩ := hact hf1
     have hsrc' : ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2.2.2 < e.nLeaf := by
@@ -866,8 +869,8 @@ private theorem traceCycleStepProg_framedTriple {tb start : ℕ} {e : RelocEmitE
     refine ⟨⟨tb, rfl, hv_t, hc.cur_lt, hops.le, Or.inr ⟨hm.wf, hstart, hops,
       hm.buf cur hc.cur_lt ▸ Nat.pos_of_ne_zero harr_nz, hm.buf cur hc.cur_lt ▸ harr_le⟩⟩, ?_⟩
     have hu1 := relocMemInv_update_buf hv hc.cur_lt hops.le hm
-    have hc_next := (traceCycleStepPure_inv (fun _ _ _ => encodeRelocOp_lt)
-      (((done, cur), arr), curOps, code) hc).1
+    have hc_next := traceCycleStepPure_inv (fun _ _ _ => encodeRelocOp_lt)
+      (((done, cur), arr), curOps, code) hc
     unfold traceCycleStepProg traceCycleStepPure at hc_next ⊢
     dsimp only [encodeRelocOp] at hc_next ⊢
     simp only [ite_eq_right hd1, pure_bind] at hc_next ⊢
@@ -884,14 +887,14 @@ private theorem traceCycleStepProg_framedTriple {tb start : ℕ} {e : RelocEmitE
       subst ht3
       exact Memory.FramedTriple.pure ⟨rfl,
         relocMemInv_update_out hv hops (hv.op_lt (op := 2) (src := 0) (by omega) hv.nLeaf_pos
-          hc.cur_lt) hu1, hc_next⟩
+          hc.cur_lt) hu1, hc_next.1⟩
     · simp only [ite_eq_right h2] at hc_next ⊢
       refine (RelocEmitEnv.Valid.writeOut_ft (hu1.fr.symm ▸ hv) hops hu1.wf).call (c₂ := 0)
         subset_rfl fun _ _ ht3 _ => ?_
       subst ht3
       exact Memory.FramedTriple.pure ⟨rfl,
         relocMemInv_update_out hv hops (hv.op_lt (op := 0) (src := arr cur - 1) (by omega)
-          (by omega) hc.cur_lt) hu1, hc_next⟩
+          (by omega) hc.cur_lt) hu1, hc_next.1⟩
 
 private theorem traceCycleLoopProg_framedTriple {tb start numOps : ℕ} {e : RelocEmitEnv}
     {arr₀ target arr code : ℕ → ℕ} {s₀ t : Memory.State}
