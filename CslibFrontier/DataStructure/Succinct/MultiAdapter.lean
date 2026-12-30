@@ -644,17 +644,25 @@ single backing `shrink`. -/
   let sched := shrinkSchedule sc lens i
   relocOpsAccesses sched.2 sched.1 0
 
+private theorem emitRelocPure_relocTarget_len_le_cap {B Lm n' : ℕ} (sc : Scheme (B * Lm) Lm)
+    (lens lens' : Fin B → ℕ) :
+    (emitRelocPure n' (relocTarget sc lens lens')).1 ≤ 2 * Lm := by
+  refine emitRelocPure_len_le_card.trans (Nat.mul_le_mul_left 2 ?_)
+  refine (Finset.card_le_card fun dst hmem => ?_).trans_eq (Finset.card_range Lm)
+  obtain ⟨hdst, _⟩ := exists_of_relocTarget_ne_zero sc (Finset.mem_filter.mp hmem).2
+  exact Finset.mem_range.mpr hdst
+
 /-- Growing branch `i` emits at most `2 * Lm` relocation micro-instructions. -/
 theorem growSchedule_len_le {B Lm : ℕ} (sc : Scheme (B * Lm) Lm)
-    (lens : Fin B → ℕ) (i : Fin B) (hsum : ∑ k, lens k < Lm) :
+    (lens : Fin B → ℕ) (i : Fin B) :
     (growSchedule sc lens i).1 ≤ 2 * Lm :=
-  emitRelocPure_len_le.trans (Nat.mul_le_mul_left 2 (Nat.succ_le_of_lt hsum))
+  emitRelocPure_relocTarget_len_le_cap sc lens _
 
 /-- Shrinking branch `i` emits at most `2 * Lm` relocation micro-instructions. -/
 theorem shrinkSchedule_len_le {B Lm : ℕ} (sc : Scheme (B * Lm) Lm)
-    (lens : Fin B → ℕ) (i : Fin B) (hsum : ∑ k, lens k ≤ Lm) :
+    (lens : Fin B → ℕ) (i : Fin B) :
     (shrinkSchedule sc lens i).1 ≤ 2 * Lm :=
-  emitRelocPure_len_le.trans (Nat.mul_le_mul_left 2 hsum)
+  emitRelocPure_relocTarget_len_le_cap sc lens _
 
 /-- Every micro-instruction emitted by `growSchedule` is strictly below `4 * (L + 1) * (L + 1)`. -/
 theorem growSchedule_code_lt {B Lm : ℕ} (sc : Scheme (B * Lm) Lm)
