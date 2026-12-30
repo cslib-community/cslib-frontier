@@ -187,10 +187,13 @@ theorem symmSupport_smul (K : Set E) (c : ℝ) (g : E) :
   exact Real.sSup_smul_of_nonneg (abs_nonneg c) ((fun z => |⟪z, g⟫|) '' K)
 
 /-- Monotonicity of `symmSupport` under set inclusion. -/
-theorem symmSupport_mono {K₁ K₂ : Set E} (hsub : K₁ ⊆ K₂) (hne : K₁.Nonempty)
-    (hbdd : Bornology.IsBounded K₂) (g : E) : symmSupport K₁ g ≤ symmSupport K₂ g :=
-  (symmSupport_le_iff hne (hbdd.subset hsub)).mpr fun _ hz =>
-    abs_inner_le_symmSupport hbdd (hsub hz) g
+theorem symmSupport_mono {K₁ K₂ : Set E} (hsub : K₁ ⊆ K₂)
+    (hbdd : Bornology.IsBounded K₂) (g : E) : symmSupport K₁ g ≤ symmSupport K₂ g := by
+  by_cases hne : K₁.Nonempty
+  · exact (symmSupport_le_iff hne (hbdd.subset hsub)).mpr fun _ hz =>
+      abs_inner_le_symmSupport hbdd (hsub hz) g
+  · rw [Set.not_nonempty_iff_eq_empty.mp hne]
+    simpa [symmSupport] using symmSupport_nonneg K₂ g
 
 /-- Lipschitz continuity of `symmSupport K` for a nonempty bounded set `K ⊆ closedBall 0 R`. -/
 private theorem lipschitzWith_symmSupport {K : Set E} (hne : K.Nonempty) {R : ℝ} (hR0 : 0 ≤ R)
@@ -310,13 +313,16 @@ private theorem integrable_symmSupport_stdGaussian {K : Set (EuclideanSpace ℝ 
   exact (symmSupport_le_iff hne hbdd).mpr fun z hz =>
     (abs_real_inner_le_norm z g).trans (mul_le_mul_of_nonneg_right (hR' z hz) (norm_nonneg g))
 
-/-- Monotonicity of Gaussian mean width under set inclusion for nonempty bounded sets. -/
+/-- Monotonicity of Gaussian mean width under set inclusion for bounded sets. -/
 theorem gaussianMeanWidth_mono {K₁ K₂ : Set (EuclideanSpace ℝ Q)} (hsub : K₁ ⊆ K₂)
-    (hne : K₁.Nonempty) (hbdd : Bornology.IsBounded K₂) :
-    gaussianMeanWidth K₁ ≤ gaussianMeanWidth K₂ :=
-  integral_mono (integrable_symmSupport_stdGaussian hne (hbdd.subset hsub))
-    (integrable_symmSupport_stdGaussian (hne.mono hsub) hbdd)
-    fun g => symmSupport_mono hsub hne hbdd g
+    (hbdd : Bornology.IsBounded K₂) :
+    gaussianMeanWidth K₁ ≤ gaussianMeanWidth K₂ := by
+  by_cases hne : K₁.Nonempty
+  · exact integral_mono (integrable_symmSupport_stdGaussian hne (hbdd.subset hsub))
+      (integrable_symmSupport_stdGaussian (hne.mono hsub) hbdd)
+      fun g => symmSupport_mono hsub hbdd g
+  · rw [Set.not_nonempty_iff_eq_empty.mp hne]
+    simpa [gaussianMeanWidth, symmSupport] using gaussianMeanWidth_nonneg K₂
 
 /-- **Finite-generator Gaussian mean width bound** (cf. [Vadhan2016, §7.3, p. 63]): if
 `v : α → EuclideanSpace ℝ Q` is a nonempty finite family of vectors with `‖v w‖² ≤ R` for all `w`,
@@ -773,21 +779,18 @@ theorem measureDifferentiallyPrivate_countingQueryProjectionMechanism
     (isCompact_countingQueryPolytope q).isComplete (convex_convexHull ℝ _) hΔ hε hδ0 hδ1
     fun _ _ hxy => norm_countingQueryEuclid_sub_le q hxy
 
-/-- **Average per-query error of `countingQueryProjectionMechanism`** (unconditional over all
-`ε > 0`, `0 < δ ≤ 1`; cf. [Vadhan2016, §7.3, pp. 63–64]). -/
+/-- **Average per-query error of `countingQueryProjectionMechanism`** (structural bound in terms of
+`gaussianProjectionScale`; cf. [Vadhan2016, §7.3, pp. 63–64]). -/
 theorem integral_avg_l1_countingQueryProjectionMechanism_le
     [Fintype Q] [Nonempty Q] [Fintype X] [Nonempty X] [Fintype ι] [Nonempty ι]
-    (q : Q → X → Bool) {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1) (x : ι → X) :
+    (q : Q → X → Bool) (ε δ : ℝ) (x : ι → X) :
     ∫ yh, (Fintype.card Q : ℝ)⁻¹ * ∑ j : Q, |yh j - countingQueryVec q x j|
         ∂countingQueryProjectionMechanism q ε δ x ≤
       Real.sqrt (2 * gaussianProjectionScale (Real.sqrt (Fintype.card Q) / Fintype.card ι) ε δ *
         Real.sqrt (2 * Fintype.card Q * Real.log (2 * Fintype.card X)) / Fintype.card Q) := by
   have hcmp := isCompact_countingQueryPolytope q
-  have hΔ : 0 < Real.sqrt (Fintype.card Q) / Fintype.card ι :=
-    div_pos (Real.sqrt_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos))
-      (Nat.cast_pos.mpr Fintype.card_pos)
   have hσ : 0 ≤ gaussianProjectionScale (Real.sqrt (Fintype.card Q) / Fintype.card ι) ε δ :=
-    (gaussianProjectionScale_pos hΔ hε hδ0 hδ1).le
+    div_nonneg (div_nonneg (Real.sqrt_nonneg _) (Nat.cast_nonneg _)) (Real.sqrt_nonneg _)
   have hbase := integral_avg_l1_gaussianProjectionMechanism_le hcmp.isComplete
     (convex_convexHull ℝ _) hcmp.isBounded (countingQueryEuclid q) hσ
     (countingQueryEuclid_mem_countingQueryPolytope q x)
@@ -806,15 +809,12 @@ theorem integral_avg_l1_countingQueryProjectionMechanism_le_of_le_log
         ∂countingQueryProjectionMechanism q ε δ x ≤
       Real.sqrt (4 * Real.sqrt 2 *
         Real.sqrt (Real.log (2 * Fintype.card X) * Real.log (1 / δ)) / (ε * Fintype.card ι)) := by
-  have hδ1 : δ ≤ 1 := by
-    have h1 : 1 < 1 / δ := (Real.log_pos_iff (one_div_pos.mpr hδ0).le).mp (hε.trans_le hreg)
-    exact ((one_lt_div hδ0).mp h1).le
   have hQpos : (0 : ℝ) < Fintype.card Q := Nat.cast_pos.mpr Fintype.card_pos
   have hXpos : (1 : ℝ) ≤ 2 * Fintype.card X := by
     have : (1 : ℝ) ≤ Fintype.card X := Nat.one_le_cast.mpr Fintype.card_pos
     linarith
   have hlogX : 0 ≤ Real.log (2 * Fintype.card X) := Real.log_nonneg hXpos
-  have hbase := integral_avg_l1_countingQueryProjectionMechanism_le q hε hδ0 hδ1 x
+  have hbase := integral_avg_l1_countingQueryProjectionMechanism_le q ε δ x
   have hσle := gaussianProjectionScale_le_two_mul_sqrt_log
     (Δ := Real.sqrt (Fintype.card Q) / Fintype.card ι)
     (div_nonneg (Real.sqrt_nonneg _) (Nat.cast_nonneg _)) hε hδ0 hreg
@@ -1195,20 +1195,19 @@ theorem measureDifferentiallyPrivate_sdpProjectionMechanism [Fintype κ] [Nonemp
     (div_pos (mul_pos hB (Nat.cast_pos.mpr Fintype.card_pos)) (Nat.cast_pos.mpr Fintype.card_pos))
     hε hδ0 hδ1 fun _ _ hxy => norm_productFeatureQueryVec_sub_le hB.le hosc hxy
 
-/-- **Average per-query error of `sdpProjectionMechanism`** (unconditional over all `0 < ε`,
-`0 < δ ≤ 1`). -/
+/-- **Average per-query error of `sdpProjectionMechanism`** (structural bound in terms of
+`gaussianProjectionScale`, holding for all `0 ≤ B`). -/
 theorem integral_avg_l1_sdpProjectionMechanism_le [Fintype κ] [Nonempty κ]
     [Fintype ι] [Nonempty ι] {φ : X → κ → ℝ} (hφ : ∀ w a, |φ w a| ≤ 1)
-    {B ε δ : ℝ} (hB : 0 < B) (hε : 0 < ε) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1) (x : ι → X) :
+    {B : ℝ} (hB : 0 ≤ B) (ε δ : ℝ) (x : ι → X) :
     ∫ yh, (Fintype.card (κ × κ) : ℝ)⁻¹ * ∑ p : κ × κ, |yh p - productFeatureQueryVec φ x p|
         ∂sdpProjectionMechanism φ B ε δ x ≤
       Real.sqrt (2 * gaussianProjectionScale (B * Fintype.card κ / Fintype.card ι) ε δ *
         (Cslib.ForMathlib.Matrix.krivineConstant * Fintype.card κ *
           Real.sqrt (6 * Real.log 2 * Fintype.card κ)) / Fintype.card (κ × κ)) := by
-  have hΔ : 0 < B * Fintype.card κ / Fintype.card ι :=
-    div_pos (mul_pos hB (Nat.cast_pos.mpr Fintype.card_pos)) (Nat.cast_pos.mpr Fintype.card_pos)
   have hσ : 0 ≤ gaussianProjectionScale (B * Fintype.card κ / Fintype.card ι) ε δ :=
-    (gaussianProjectionScale_pos hΔ hε hδ0 hδ1).le
+    div_nonneg (div_nonneg (mul_nonneg hB (Nat.cast_nonneg _)) (Nat.cast_nonneg _))
+      (Real.sqrt_nonneg _)
   have hbase := integral_avg_l1_gaussianProjectionMechanism_le isCompact_sdpRelaxation.isComplete
     convex_sdpRelaxation isBounded_sdpRelaxation (productFeatureQueryVec φ) hσ
     (productFeatureQueryVec_mem_sdpRelaxation hφ x)
@@ -1222,16 +1221,13 @@ theorem integral_avg_l1_sdpProjectionMechanism_le [Fintype κ] [Nonempty κ]
   √(4 B · krivineConstant · √(6 log 2) · √|κ| · √(log (1 / δ)) / (ε |ι|))`. -/
 theorem integral_avg_l1_sdpProjectionMechanism_le_of_le_log [Fintype κ] [Nonempty κ]
     [Fintype ι] [Nonempty ι] {φ : X → κ → ℝ} (hφ : ∀ w a, |φ w a| ≤ 1)
-    {B ε δ : ℝ} (hB : 0 < B) (hε : 0 < ε) (hδ0 : 0 < δ) (hreg : ε ≤ Real.log (1 / δ))
+    {B ε δ : ℝ} (hB : 0 ≤ B) (hε : 0 < ε) (hδ0 : 0 < δ) (hreg : ε ≤ Real.log (1 / δ))
     (x : ι → X) :
     ∫ yh, (Fintype.card (κ × κ) : ℝ)⁻¹ * ∑ p : κ × κ, |yh p - productFeatureQueryVec φ x p|
         ∂sdpProjectionMechanism φ B ε δ x ≤
       Real.sqrt (4 * B * Cslib.ForMathlib.Matrix.krivineConstant * Real.sqrt (6 * Real.log 2) *
         Real.sqrt (Fintype.card κ) * Real.sqrt (Real.log (1 / δ)) / (ε * Fintype.card ι)) := by
-  have hδ1 : δ ≤ 1 := by
-    have h1 : 1 < 1 / δ := (Real.log_pos_iff (one_div_pos.mpr hδ0).le).mp (hε.trans_le hreg)
-    exact ((one_lt_div hδ0).mp h1).le
-  have hbase := integral_avg_l1_sdpProjectionMechanism_le hφ hB hε hδ0 hδ1 x
+  have hbase := integral_avg_l1_sdpProjectionMechanism_le hφ hB ε δ x
   have hσle := gaussianProjectionScale_le_two_mul_sqrt_log
     (by positivity : 0 ≤ B * Fintype.card κ / Fintype.card ι) hε hδ0 hreg
   refine hbase.trans (Real.sqrt_le_sqrt ?_)
@@ -1290,8 +1286,11 @@ theorem integral_avg_l1_twoWayParityMechanism_le_of_le_log [Fintype ι] [Nonempt
         Real.sqrt d * Real.sqrt (Real.log (1 / δ)) / (ε * Fintype.card ι)) := by
   have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
   have h := integral_avg_l1_sdpProjectionMechanism_le_of_le_log
-    (φ := twoWayParityFeature d) (fun w i => by unfold twoWayParityFeature; cases w i <;> norm_num)
-    (B := 2) two_pos hε hδ0 hreg x
+    (φ := twoWayParityFeature d)
+    (fun w i => by
+      unfold twoWayParityFeature
+      cases w i <;> norm_num)
+    (B := 2) zero_le_two hε hδ0 hreg x
   simpa only [Fintype.card_prod, Fintype.card_fin, twoWayParityMechanism,
     show (4 : ℝ) * 2 = 8 by norm_num] using h
 
@@ -1379,8 +1378,10 @@ theorem integral_avg_l1_evenMonotoneConjMechanism_le_of_le_log [Fintype ι] [Non
   have : Nonempty κ := ⟨⟨A, hAc⟩⟩
   have h := integral_avg_l1_sdpProjectionMechanism_le_of_le_log
     (φ := monotoneHalfConjFeature d k)
-    (fun w S => by unfold monotoneHalfConjFeature; split_ifs <;> norm_num)
-    (B := 1) one_pos hε hδ0 hreg x
+    (fun w S => by
+      unfold monotoneHalfConjFeature
+      split_ifs <;> norm_num)
+    (B := 1) zero_le_one hε hδ0 hreg x
   have hcard : Fintype.card κ ≤ d ^ k :=
     (card_finset_card_eq d k).le.trans (Nat.choose_le_pow d k)
   refine h.trans (Real.sqrt_le_sqrt ?_)
@@ -1450,6 +1451,14 @@ theorem exists_split_partialAssignment_of_card_eq_two_mul {d k : ℕ}
       dsimp only [σ₂]
       simp only [hi', ↓reduceIte]
       exact hb
+
+/-- Product of two half-assignment conjunction indicators equals the joint agreement indicator. -/
+theorem signedHalfConjFeature_mul (d k : ℕ) (w : Fin d → Bool)
+    (ρ₁ ρ₂ : {ρ : Cslib.BitString.PartialAssignment (Fin d) // ρ.support.card = k}) :
+    signedHalfConjFeature d k w ρ₁ * signedHalfConjFeature d k w ρ₂ =
+      if ρ₁.val.Agrees w ∧ ρ₂.val.Agrees w then 1 else 0 := by
+  simp only [signedHalfConjFeature]
+  split_ifs <;> simp_all
 
 /-- Cardinality of `k`-literal partial assignments on `Fin d`: `2 ^ k * d.choose k`. -/
 private theorem card_partialAssignment_support_eq (d k : ℕ) :
@@ -1555,8 +1564,10 @@ theorem integral_avg_l1_evenSignedConjMechanism_le_of_le_log [Fintype ι] [Nonem
   have : Nonempty κ := Fintype.card_pos_iff.mp hpos
   have h := integral_avg_l1_sdpProjectionMechanism_le_of_le_log
     (φ := signedHalfConjFeature d k)
-    (fun w ρ => by unfold signedHalfConjFeature; split_ifs <;> norm_num)
-    (B := 1) one_pos hε hδ0 hreg x
+    (fun w ρ => by
+      unfold signedHalfConjFeature
+      split_ifs <;> norm_num)
+    (B := 1) zero_le_one hε hδ0 hreg x
   have hcard : Fintype.card κ ≤ (2 * d) ^ k := by
     rw [card_partialAssignment_support_eq, mul_pow]
     exact Nat.mul_le_mul_left _ (Nat.choose_le_pow d k)

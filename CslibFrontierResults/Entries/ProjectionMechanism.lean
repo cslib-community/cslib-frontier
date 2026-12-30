@@ -66,12 +66,12 @@ register_result "gaussian-projection-mechanism" where
     elliptope relaxation sdpRelaxation κ (equivalently off-diagonal Gram matrices of unit \
     vectors), Grothendieck's inequality with explicit Krivine constant krivineConstant = \
     π / (2 log (1 + √2)) yields gaussianMeanWidth (sdpRelaxation κ) ≤ krivineConstant · |κ| · \
-    √(2 (2 |κ| + 1) log 2), instantiating to 2-way ±1 parities on {0, 1}^d (error \
-    O((√d · √(log (1 / δ)) / (ε n))^(1/2))) and pair-indexed even (2 k)-way monotone and signed \
-    conjunctions on {0, 1}^d (error O((d^(k/2) · √(log (1 / δ)) / (ε n))^(1/2)) and \
+    √(2 (2 |κ| + 1) log 2), instantiating to 2-way ±1 parities on {±1}^d (encoded as Fin d → Bool, \
+    error O((√d · √(log (1 / δ)) / (ε n))^(1/2))) and pair-indexed even (2 k)-way monotone and \
+    signed conjunctions on {0, 1}^d (error O((d^(k/2) · √(log (1 / δ)) / (ε n))^(1/2)) and \
     O(((2 d)^(k/2) · √(log (1 / δ)) / (ε n))^(1/2)), respectively, averaged over all ordered \
     half-feature pairs κ × κ; every exact (2 k)-way conjunction occurs via \
     exists_union_eq_of_card_eq_two_mul / exists_split_partialAssignment_of_card_eq_two_mul, \
     while overlapping half-features also produce lower-arity or contradictory pairs with \
     multiplicity). Secondary papers cited by Vadhan §7.3 (Nikolov–Talwar–Zhang, Dwork–Nikolov–\
-    Talwar, Dwork–Rothblum–Vadhan) were not inspected directly."
+    Talwar, Dwork–Rothblum–Vadhan, Khot–Naor) were not inspected directly."
