@@ -40,17 +40,17 @@ prefix and suffix codes [JurgensenKonstantinidis1997, §11, pp. 594–595]:
   a prefix code, which are both infinite for type `II`, `P` finite and `S` infinite for type
   `IF`, and `P` infinite and `S` finite for type `FI`.
 
-Here `0`, `1` are distinct letters `a`, `b`. Theorem 11.10(1) holds for every solid code of one
-of the five types, maximal or not. Theorems 11.10(2), 11.10(4) and 11.11 are stated for any
-alphabet: a code in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` that is maximal over a larger alphabet does not exist, so
-nothing is lost. The examples of the "moreover" parts are `{a b^j a^i b^m | 0 < j < m, 0 < i}` (type `IF`,
-for `m ≥ 2`) and `{a^{j+c+1} b^j a^i b^{max(1, i-c)} | 0 < j, 0 < i}` (type `II`, for `c ∈ ℕ`);
-the source does not give examples. In Theorem 11.10(4), "recursive" is Mathlib's `Computable`
-for `φ`, `γ : ℕ → ℕ` and `ComputablePred` for `C`, and "recursively enumerable" is `REPred`, over
-an alphabet with a `Primcodable` instance. Theorem 11.10(5) (infinitely many context-sensitive,
-non-context-free maximal solid codes) is not formalized: it needs a context-sensitive grammar or
-linear bounded automaton for a code with a non-linear exponent `φ`, and the library has no
-closure of context-sensitive languages under concatenation to build one from simpler parts.
+Here `0`, `1` are distinct letters `a`, `b`. Theorem 11.10(1) holds for every solid code of one of
+the five types, maximal or not. Theorems 11.10(2), 11.10(4) and 11.11 are stated for any alphabet: a
+code in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` that is maximal over a larger alphabet does not exist, so nothing is lost.
+The examples of the "moreover" parts are `{a b^j a^i b^m | 0 < j < m, 0 < i}` (type `IF`, for
+`m ≥ 2`) and `{a^{j+c+1} b^j a^i b^{max(1, i-c)} | 0 < j, 0 < i}` (type `II`, for `c ∈ ℕ`); the
+source does not give examples. In Theorem 11.10(4), "recursive" is Mathlib's `Computable` for `φ`,
+`γ : ℕ → ℕ` and `ComputablePred` for `C`, and "recursively enumerable" is `REPred`, over an alphabet
+with a `Primcodable` instance. Theorem 11.10(5) (infinitely many context-sensitive, non-context-free
+maximal solid codes) is not formalized: it needs a context-sensitive grammar or linear bounded
+automaton for a code with a non-linear exponent `φ`, and the library has no closure of
+context-sensitive languages under concatenation to build one from simpler parts.
 
 The chapter gives no proofs (it refers to [55]); **the proofs in this file are original**. For
 the types `II`, `IF`, `FI`, the monotonicity conditions of Theorem 11.9 give
