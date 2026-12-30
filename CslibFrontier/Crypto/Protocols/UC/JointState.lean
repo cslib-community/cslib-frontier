@@ -92,6 +92,8 @@ without importing the UC ideal-functionality or execution modules.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol`: protocol-level budget-
   preserving lazy multi-session extension capturing `κ` and `C` at machine construction.
 * `Cslib.Crypto.Protocols.UC.MultiHybridProtocol.toJoint`: relabelling `π̃` targeting `F̂`.
+* `Cslib.Crypto.Protocols.UC.mapNetMachine`, `Cslib.Crypto.Protocols.UC.mapRightHandler`:
+  generic network-query machine translation and right-summand simulation handler.
 * `Cslib.Crypto.Protocols.UC.demuxNetQuery`, `Cslib.Crypto.Protocols.UC.muxNetQuery`,
   `Cslib.Crypto.Protocols.UC.jointDemux`, `Cslib.Crypto.Protocols.UC.jointMux`: explicit
   demultiplexing and multiplexing adversaries.
@@ -103,8 +105,11 @@ without importing the UC ideal-functionality or execution modules.
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol_isBounded`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol_polyBounded`,
   `Cslib.Crypto.Protocols.UC.toJoint_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.isBounded_mapNetMachine`,
   `Cslib.Crypto.Protocols.UC.jointDemux_polyBounded`,
   `Cslib.Crypto.Protocols.UC.jointMux_polyBounded`: call-budget preservation.
+* `Cslib.Crypto.Protocols.UC.mapNetMachine_left_inv`: left-inverse cancellation for
+  `mapNetMachine`.
 * `Cslib.Crypto.Protocols.UC.exec_multiSessionProtocol_eq`,
   `Cslib.Crypto.Protocols.UC.eval_run_compose_toJoint_multiSession`,
   `Cslib.Crypto.Protocols.UC.exec_compose_toJoint_multiSession`,
@@ -126,6 +131,13 @@ without importing the UC ideal-functionality or execution modules.
   `Cslib.Crypto.Protocols.UC.Realizes.composeMulti_toJoint`: end-to-end fixed-session joint-state
   composition corollaries combining the relabelling steps with single-instance and multi-session
   composition.
+
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.UC.jointDemux_handle_isCostBounded`,
+  `Cslib.Crypto.Protocols.UC.jointMux_handle_isCostBounded`: pointwise-at-`(κ, C, q)`
+  sample/query cost-budget preservation (specializing to `ProbOracleComp.IsQueryBounded` at zero
+  sample cost and unit external-query cost).
 
 ## References
 
@@ -390,7 +402,7 @@ end DemuxMuxDefs
 
 /-- Translate the network query interface of a machine via `f` without modifying replies or
 state. -/
-private def mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
+@[expose] def mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
     (A : Machine (netSpec NQ₁ R) (netSpec AdvQ AdvR)) :
     Machine (netSpec NQ₂ R) (netSpec AdvQ AdvR) where
   State := A.State
@@ -402,10 +414,31 @@ private def mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
         fun nq => do ProbOracleComp.query (spec := netSpec NQ₂ R) (f nq))
       ((A.handle q).run s)
 
-private theorem isBounded_mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
+/-- Translating a machine's network queries via `mapNetMachine` preserves its call budget `t`. -/
+theorem isBounded_mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
     {A : Machine (netSpec NQ₁ R) (netSpec AdvQ AdvR)} {t : ℕ} (h : A.IsBounded t) :
     (mapNetMachine f A).IsBounded t :=
   ⟨h.1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) (h.2 q s)⟩
+
+/-- Translating a machine's network queries by `g` and then by a left inverse `f` recovers `A`. -/
+theorem mapNetMachine_left_inv {NQ₁ NQ₂ R AdvQ AdvR : Type} {f : NQ₁ → NQ₂} {g : NQ₂ → NQ₁}
+    (hfg : Function.LeftInverse f g) (A : Machine (netSpec NQ₂ R) (netSpec AdvQ AdvR)) :
+    mapNetMachine f (mapNetMachine g A) = A := by
+  cases A with
+  | mk State init handle =>
+    dsimp only [mapNetMachine]
+    congr 1
+    funext q s
+    change OracleComp.interpret _ (OracleComp.interpret _ ((handle q).run s)) = _
+    rw [OracleComp.interpret_interpret]
+    refine (congrFun (congrArg OracleComp.interpret ?_) ((handle q).run s)).trans
+      (OracleComp.interpret_query_eq_self _)
+    ext (_ | nq)
+    · rfl
+    · exact (OracleComp.interpret_query _ _).trans (by
+        dsimp only [sumHandler]
+        rw [hfg nq]
+        rfl)
 
 /-- Explicit demultiplexing adversary for `compose ρ.toJoint (F.multiSession (Fin m)).toProtocol`
 running against `composeMulti ρ F.toProtocol` ([CanettiRabin2003], §3, "The Composition Operation",
@@ -447,6 +480,46 @@ theorem jointMux_isBounded_at {m n κ qA : ℕ}
     ∀ C, ((jointMux A) κ C).IsBounded qA :=
   fun C => isBounded_mapNetMachine muxNetQuery (hA C)
 
+private theorem isCostBounded_mapNetMachine {NQ₁ NQ₂ R AdvQ AdvR : Type} (f : NQ₁ → NQ₂)
+    {coinCost : ℕ → ℕ} {queryCost t : ℕ}
+    {A : Machine (netSpec NQ₁ R) (netSpec AdvQ AdvR)} {q : AdvQ} {s : A.State}
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost fun _ => queryCost)
+      ((A.handle q).run s) t) :
+    OracleComp.IsCostBounded (Sum.elim coinCost fun _ => queryCost)
+      (((mapNetMachine f A).handle q).run s) t :=
+  h.interpret fun
+    | .inl k => .query (Sum.inl k)
+    | .inr nq => .query (Sum.inr (f nq))
+
+/-- `jointDemux A` preserves `A`'s per-activation `OracleComp.IsCostBounded` budget `tA` at fixed
+`(κ, C, q)` for any private-sample cost `coinCost` and uniform external-query cost `queryCost`
+(in particular `ProbOracleComp.IsQueryBounded` at `coinCost = fun _ => 0`, `queryCost = 1`). -/
+theorem jointDemux_handle_isCostBounded {m n κ tA queryCost : ℕ} {coinCost : ℕ → ℕ}
+    {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out
+      (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR}
+    {C : Finset (Fin n)} {q : AdvQ}
+    (hA : ∀ s, OracleComp.IsCostBounded (Sum.elim coinCost fun _ => queryCost)
+      (((A κ C).handle q).run s) tA) :
+    ∀ s, OracleComp.IsCostBounded (Sum.elim coinCost fun _ => queryCost)
+      ((((jointDemux A) κ C).handle q).run s) tA :=
+  fun s => isCostBounded_mapNetMachine demuxNetQuery (hA s)
+
+/-- `jointMux A` preserves `A`'s per-activation `OracleComp.IsCostBounded` budget `tA` at fixed
+`(κ, C, q)` for any private-sample cost `coinCost` and uniform external-query cost `queryCost`
+(in particular `ProbOracleComp.IsQueryBounded` at `coinCost = fun _ => 0`, `queryCost = 1`). -/
+theorem jointMux_handle_isCostBounded {m n κ tA queryCost : ℕ} {coinCost : ℕ → ℕ}
+    {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR}
+    {C : Finset (Fin n)} {q : AdvQ}
+    (hA : ∀ s, OracleComp.IsCostBounded (Sum.elim coinCost fun _ => queryCost)
+      (((A κ C).handle q).run s) tA) :
+    ∀ s, OracleComp.IsCostBounded (Sum.elim coinCost fun _ => queryCost)
+      ((((jointMux A) κ C).handle q).run s) tA :=
+  fun s => isCostBounded_mapNetMachine muxNetQuery (hA s)
+
 /-- `jointDemux A` preserves `A`'s polynomial call budget `pA`. -/
 theorem jointDemux_polyBounded {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
@@ -470,7 +543,9 @@ section DemuxProof
 
 variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
 
-private def mapRightHandler {ιL ιR₁ ιR₂ : Type} {L : ιL → Type}
+/-- Simulation handler forwarding left-summand queries unchanged and translating right-summand
+queries via `f`. -/
+@[expose] def mapRightHandler {ιL ιR₁ ιR₂ : Type} {L : ιL → Type}
     {R : ιR₂ → Type} (f : ιR₁ → ιR₂) :
     (q : ιL ⊕ ιR₁) → ProbOracleComp (L ⊕ₒ R) ((L ⊕ₒ (R ∘ f)) q)
   | .inl p => ProbOracleComp.query (spec := L ⊕ₒ R) (.inl p)
@@ -785,23 +860,9 @@ private theorem jointDemux_jointMux
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR) :
     jointDemux (m := m) (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
       (SubIn := SubIn) (SubOut := SubOut) (BackQ := BackQ) (BackR := BackR)
-      (jointMux A) = A := by
-  funext κ C
-  dsimp only [jointDemux, jointMux, mapNetMachine]
-  cases A κ C with
-  | mk State init handle =>
-    congr 1
-    funext q s
-    change OracleComp.interpret _ (OracleComp.interpret _ ((handle q).run s)) = _
-    rw [OracleComp.interpret_interpret]
-    refine (congrFun (congrArg OracleComp.interpret ?_) ((handle q).run s)).trans
-      (OracleComp.interpret_query_eq_self _)
-    ext (_ | nq)
-    · rfl
-    · exact (OracleComp.interpret_query _ _).trans (by
-        dsimp only [sumHandler]
-        rw [demuxNetQuery_muxNetQuery]
-        rfl)
+      (jointMux A) = A :=
+  funext fun κ => funext fun C =>
+    mapNetMachine_left_inv demuxNetQuery_muxNetQuery (A κ C)
 
 private theorem handle_multiSession_map_state (SSID : Type) [DecidableEq SSID]
     (F : IdealFunctionality n SubIn SubOut BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
